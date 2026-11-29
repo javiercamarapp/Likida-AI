@@ -71,6 +71,8 @@ const desdeAmbiguo = (ultimoError: string | null): Date | null => {
   const d = new Date(m[1]);
   return Number.isNaN(d.getTime()) ? null : d;
 };
+/** Excel → base64 para el adjunto (un solo lugar para la entrega suelta y el lote). */
+const aBase64 = (b: Uint8Array): string => Buffer.from(b).toString('base64');
 const TIPO_XLSX_CORREO = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 /** Lote de RH: la corrida del TMS llega en ~2 min; se espera este tiempo desde la entrega más nueva antes de mandar el correo. */
 export const ESPERA_LOTE_MS = 10 * 60_000;
@@ -470,9 +472,10 @@ const PARALELO_LOTE = 6;
 async function enParalelo<T, R>(xs: readonly T[], f: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(xs.length);
   let i = 0;
-  await Promise.all(Array.from({ length: Math.min(PARALELO_LOTE, xs.length) }, async () => {
-    while (i < xs.length) { const k = i++; out[k] = await f(xs[k]); }
-  }));
+  const trabajador = async (): Promise<void> => { while (i < xs.length) { const k = i++; out[k] = await f(xs[k]); } };
+  const trabajadores: Array<Promise<void>> = [];
+  for (let t = 0; t < Math.min(PARALELO_LOTE, xs.length); t += 1) trabajadores.push(trabajador());
+  await Promise.all(trabajadores);
   return out;
 }
 
@@ -577,7 +580,7 @@ async function procesarLoteRh(
           // de envío de Likida o su dominio padre, así que una flota no puede poner un remitente ajeno.
           remitenteCorreo: config.remitenteCorreo ?? REMITENTE_LOTE_RH,
           replyTo: REMITENTE_LOTE_RH,
-          adjuntos: grupo.map((g, k) => ({ filename: nombres[k], content: Buffer.from(g.bytes).toString('base64'), contentType: TIPO_XLSX_CORREO })),
+          adjuntos: grupo.map((g, k) => ({ filename: nombres[k], content: aBase64(g.bytes), contentType: TIPO_XLSX_CORREO })),
           corporativo: { ...(marca.logo ? { logoCliente: marca.logo } : {}), ...(marca.nombre ? { nombreCliente: marca.nombre } : {}) },
           ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
         });
@@ -717,7 +720,7 @@ async function procesarUna(
     idempotencyKey: llaveIdempotencia(e),
     tenantId: e.tenantId,
     dominioEnvio: 'liquidaciones',
-    adjuntos: [{ filename: nombreAdjunto, content: Buffer.from(bytes).toString('base64'), contentType: TIPO_XLSX_CORREO }],
+    adjuntos: [{ filename: nombreAdjunto, content: aBase64(bytes), contentType: TIPO_XLSX_CORREO }],
     corporativo: { ...(marca.logo ? { logoCliente: marca.logo } : {}), ...(marca.nombre ? { nombreCliente: marca.nombre } : {}) },
     ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
     ...(responderA ? { replyTo: responderA } : {}),
