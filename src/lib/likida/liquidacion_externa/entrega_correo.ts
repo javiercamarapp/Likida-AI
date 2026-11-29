@@ -22,7 +22,7 @@
 //     abre excepción del operador (igual que el archivo): solo el log y la entrega `fallida` visible.
 //   · Rol `rh` en LOTE (28-nov-2026, decisión del dueño de la flota): los buzones de RH/nómina reciben UN correo por corrida con todos
 //     los Excel adjuntos, no uno por bitácora. Con `agruparRh` encendido (las dependencias reales lo encienden), las entregas `rh`
-//     se juntan por flota y por buzón; se espera a que la corrida termine de llegar (ESPERA_LOTE_MS desde la entrega más nueva) y
+//     se juntan por flota en UN correo a todos los buzones de RH (con copia oculta a ventas@likida.ai); se espera a que la corrida termine de llegar (ESPERA_LOTE_MS desde la entrega más nueva) y
 //     sale un correo con hasta MAX_ADJUNTOS_LOTE Excel. Mismas reglas que una entrega suelta: interruptor, «Responder a», ventana,
 //     huella del Excel, reintentos y nada de importes en el asunto ni en el cuerpo.
 //   · PUNTO DE EXTENSIÓN del transporte del cliente (M365/Graph/SMTP, T-A1-27, NO construido): el envío sale por `EnvioCorreoPuerto`
@@ -86,7 +86,7 @@ export const REMITENTE_LOTE_RH = 'ventas@likida.ai';
 // ── Puertos ─────────────────────────────────────────────────────────────────
 
 /** Quién envía de verdad. Por omisión Resend (`enviarCorreo`); T-A1-27 aporta SMTP/Graph del cliente. */
-export type EnvioCorreoPuerto = (para: string, correo: Correo, op: OpcionesEnvio) => Promise<ResultadoEnvio>;
+export type EnvioCorreoPuerto = (para: string | string[], correo: Correo, op: OpcionesEnvio) => Promise<ResultadoEnvio>;
 
 export interface ContextoLiquidacion {
   claveExterna: string; periodoDesde: string; periodoHasta: string;
@@ -552,68 +552,72 @@ async function procesarLoteRh(
       else { await deps.marcarFallida(f.e.tenantId, f.e.id, f.e.claimToken!, f.falla); resumen.fallidas += 1; }
     }
 
-    // 4. Un correo por buzón (en partes de MAX_ADJUNTOS_LOTE), ordenado por operador.
-    const porBuzon = new Map<string, typeof listas>();
+    // 4. UN correo por corrida para TODOS los buzones de RH (en partes de MAX_ADJUNTOS_LOTE), con copia oculta a ventas@likida.ai
+    //    para que la oficina lo vea en su bandeja. Ordenado por operador.
+    const porLiq = new Map<string, { item: ItemLote; bytes: Uint8Array; entregas: EntregaCorreo[] }>();
     for (const l of listas) {
-      const k = l.e.correo.trim().toLowerCase();
-      porBuzon.set(k, [...(porBuzon.get(k) ?? []), l]);
+      const k = `${l.e.liquidacionExternaId}:g${l.e.generacion}`;
+      const ya = porLiq.get(k);
+      if (ya) ya.entregas.push(l.e);
+      else porLiq.set(k, { item: l.item, bytes: l.bytes, entregas: [l.e] });
     }
+    const desgloses = [...porLiq.values()].sort((a, b) =>
+      (a.item.ctx.operadorNombre ?? a.item.bitacora).localeCompare(b.item.ctx.operadorNombre ?? b.item.bitacora, 'es') || a.item.bitacora.localeCompare(b.item.bitacora));
     const marca: MarcaFlotaCorreo = deps.leerMarca ? await deps.leerMarca(tenantId).catch(() => ({})) : {};
-    for (const [buzon, deBuzon] of porBuzon) {
-      deBuzon.sort((a, b) => (a.item.ctx.operadorNombre ?? a.item.bitacora).localeCompare(b.item.ctx.operadorNombre ?? b.item.bitacora, 'es'));
-      const partes = Math.ceil(deBuzon.length / MAX_ADJUNTOS_LOTE);
-      for (let p = 0; p < partes; p += 1) {
-        const grupo = deBuzon.slice(p * MAX_ADJUNTOS_LOTE, (p + 1) * MAX_ADJUNTOS_LOTE);
-        const entregas = grupo.map((g) => g.e);
-        if (deps.ahora().getTime() - inicio.getTime() > PRESUPUESTO_MS) {
-          await reprogramarTodas(entregas, new Date(ahora.getTime() + 60_000), undefined);
-          continue;
-        }
-        const items = grupo.map((g) => g.item);
-        const nombres = nombresAdjuntosLote(items);
-        const correo = armarCorreoLoteRh(items, ahora, p + 1, partes);
-        const llave = `liqlote:${createHash('sha256').update(entregas.map((x) => `${x.id}:g${x.generacion}`).sort().join('|')).digest('hex').slice(0, 32)}`;
-        const res = await deps.enviar(buzon, correo, {
-          idempotencyKey: llave,
-          tenantId,
-          // El correo emisor de la flota (`remitente_correo`) manda si está; si no, ventas@likida.ai. `enviarCorreo` solo acepta el dominio
-          // de envío de Likida o su dominio padre, así que una flota no puede poner un remitente ajeno.
-          remitenteCorreo: config.remitenteCorreo ?? REMITENTE_LOTE_RH,
-          replyTo: REMITENTE_LOTE_RH,
-          adjuntos: grupo.map((g, k) => ({ filename: nombres[k], content: aBase64(g.bytes), contentType: TIPO_XLSX_CORREO })),
-          corporativo: { ...(marca.logo ? { logoCliente: marca.logo } : {}), ...(marca.nombre ? { nombreCliente: marca.nombre } : {}) },
-          ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
-        });
-        if (res.ok) {
-          const resendId = res.id || `sin-id-lote-${llave.slice(8, 20)}`;
-          for (const x of entregas) {
-            const anotada = await deps.marcarEnviada(x.tenantId, x.id, x.claimToken!, resendId, ahora);
-            if (anotada) resumen.enviadas += 1;
-            else { resumen.errores += 1; logger.error('liqcorreo.enviada_sin_anotar', { entrega: x.id, rol: x.rol, correo: enmascararCorreo(x.correo) }); }
-          }
-          resumen.correosLote = (resumen.correosLote ?? 0) + 1;
-          logger.info('liqcorreo.lote_enviado', { tenant: tenantId, correo: enmascararCorreo(buzon), desgloses: entregas.length, parte: p + 1, partes });
-          continue;
-        }
-        if (res.motivo === 'sin_configurar' || (res.motivo === 'rechazado' && esDeConfiguracion(res.status))) {
-          const det = res.motivo === 'sin_configurar' ? 'correo no configurado' : `correo no configurado (${sinCorreos(res.detalle)})`;
-          await reprogramarTodas(entregas, new Date(ahora.getTime() + ESPERA_CONFIG_MS), det);
-          resumen.sinConfigurar += entregas.length;
-          continue;
-        }
-        if (res.motivo === 'red') {
-          for (const x of entregas) await falloReintentable(x, x.claimToken!, ahora, `${MARCA_AMBIGUO} ${sinCorreos(res.detalle)}`, true, deps, resumen);
-          continue;
-        }
-        if (esTransitorio(res.status)) {
-          for (const x of entregas) await falloReintentable(x, x.claimToken!, ahora, sinCorreos(res.detalle), false, deps, resumen);
-          continue;
-        }
-        // Rechazo definitivo del buzón: las entregas quedan `fallida` visibles; RH es copia, no abre excepción del operador.
-        for (const x of entregas) await deps.marcarFallida(x.tenantId, x.id, x.claimToken!, `rechazado: ${sinCorreos(res.detalle)}`);
-        resumen.fallidas += entregas.length;
-        logger.warn('liqcorreo.lote_rechazado', { tenant: tenantId, correo: enmascararCorreo(buzon), detalle: sinCorreos(res.detalle) });
+    const partes = Math.ceil(desgloses.length / MAX_ADJUNTOS_LOTE);
+    for (let p = 0; p < partes; p += 1) {
+      const grupo = desgloses.slice(p * MAX_ADJUNTOS_LOTE, (p + 1) * MAX_ADJUNTOS_LOTE);
+      const entregas = grupo.flatMap((g) => g.entregas);
+      const buzones = [...new Set(entregas.map((x) => x.correo.trim().toLowerCase()))].sort();
+      if (deps.ahora().getTime() - inicio.getTime() > PRESUPUESTO_MS) {
+        await reprogramarTodas(entregas, new Date(ahora.getTime() + 60_000), undefined);
+        continue;
       }
+      const items = grupo.map((g) => g.item);
+      const nombres = nombresAdjuntosLote(items);
+      const correo = armarCorreoLoteRh(items, ahora, p + 1, partes);
+      const llave = `liqlote:${createHash('sha256').update(entregas.map((x) => `${x.id}:g${x.generacion}`).sort().join('|')).digest('hex').slice(0, 32)}`;
+      const res = await deps.enviar(buzones, correo, {
+        idempotencyKey: llave,
+        tenantId,
+        // El correo emisor de la flota (`remitente_correo`) manda si está; si no, ventas@likida.ai. `enviarCorreo` solo acepta el dominio
+        // de envío de Likida o su dominio padre, así que una flota no puede poner un remitente ajeno.
+        remitenteCorreo: config.remitenteCorreo ?? REMITENTE_LOTE_RH,
+        replyTo: REMITENTE_LOTE_RH,
+        bcc: [REMITENTE_LOTE_RH],
+        adjuntos: grupo.map((g, k) => ({ filename: nombres[k], content: aBase64(g.bytes), contentType: TIPO_XLSX_CORREO })),
+        corporativo: { ...(marca.logo ? { logoCliente: marca.logo } : {}), ...(marca.nombre ? { nombreCliente: marca.nombre } : {}) },
+        ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
+      });
+      if (res.ok) {
+        const resendId = res.id || `sin-id-lote-${llave.slice(8, 20)}`;
+        for (const x of entregas) {
+          const anotada = await deps.marcarEnviada(x.tenantId, x.id, x.claimToken!, resendId, ahora);
+          if (anotada) resumen.enviadas += 1;
+          else { resumen.errores += 1; logger.error('liqcorreo.enviada_sin_anotar', { entrega: x.id, rol: x.rol, correo: enmascararCorreo(x.correo) }); }
+        }
+        resumen.correosLote = (resumen.correosLote ?? 0) + 1;
+        logger.info('liqcorreo.lote_enviado', { tenant: tenantId, buzones: buzones.length, desgloses: grupo.length, parte: p + 1, partes });
+        continue;
+      }
+      if (res.motivo === 'sin_configurar' || (res.motivo === 'rechazado' && esDeConfiguracion(res.status))) {
+        const det = res.motivo === 'sin_configurar' ? 'correo no configurado' : `correo no configurado (${sinCorreos(res.detalle)})`;
+        await reprogramarTodas(entregas, new Date(ahora.getTime() + ESPERA_CONFIG_MS), det);
+        resumen.sinConfigurar += entregas.length;
+        continue;
+      }
+      if (res.motivo === 'red') {
+        for (const x of entregas) await falloReintentable(x, x.claimToken!, ahora, `${MARCA_AMBIGUO} ${sinCorreos(res.detalle)}`, true, deps, resumen);
+        continue;
+      }
+      if (esTransitorio(res.status)) {
+        for (const x of entregas) await falloReintentable(x, x.claimToken!, ahora, sinCorreos(res.detalle), false, deps, resumen);
+        continue;
+      }
+      // Rechazo definitivo: las entregas quedan `fallida` visibles; RH es copia, no abre excepción del operador.
+      for (const x of entregas) await deps.marcarFallida(x.tenantId, x.id, x.claimToken!, `rechazado: ${sinCorreos(res.detalle)}`);
+      resumen.fallidas += entregas.length;
+      logger.warn('liqcorreo.lote_rechazado', { tenant: tenantId, buzones: buzones.length, detalle: sinCorreos(res.detalle) });
     }
   }
 }

@@ -183,7 +183,7 @@ export async function ensayarMuestraTms(e: EntradaEnsayo): Promise<ResultadoEnsa
       const nombre = a ? `${String(correos.length + 1).padStart(3, '0')}-${a.filename}` : null;
       if (bytes && nombre) excels.push({ nombre, bytes });
       correos.push({
-        para, asunto: correo.asunto, adjunto: nombre,
+        para: [para].flat().join(", "), asunto: correo.asunto, adjunto: nombre,
         provisional: /PÓLIZA PROVISIONAL/.test(correo.asunto), revision: /^\[Revisión\]/.test(correo.asunto),
       });
       return { ok: true, id: `simulado_${correos.length}` };
