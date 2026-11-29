@@ -125,7 +125,8 @@ export interface DependenciasEntregaCorreo {
   descargarXlsx: (tenantId: string, ruta: string) => Promise<Uint8Array>;
   /** La marca de la flota para la cabecera del correo (logo y razón social). Opcional: sin ella, el correo lleva solo el logo de Likida. */
   leerMarca?: (tenantId: string) => Promise<MarcaFlotaCorreo>;
-  marcarEnviada: (tenantId: string, id: string, claimToken: string, resendId: string, ahora: Date) => Promise<boolean>;
+  /** `resendId` null: la entrega salió dentro de un correo de lote cuyo id ya quedó en otra fila (A63-LOTE-01). */
+  marcarEnviada: (tenantId: string, id: string, claimToken: string, resendId: string | null, ahora: Date) => Promise<boolean>;
   marcarFallida: (tenantId: string, id: string, claimToken: string | null, error: string) => Promise<boolean>;
   reprogramar: (tenantId: string, id: string, claimToken: string, intentos: number, proximo: Date, error: string | null) => Promise<boolean>;
   /** `true` si la liquidación pasó de `pendiente` a `enviada` en esta llamada. */
@@ -590,9 +591,16 @@ async function procesarLoteRh(
         ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
       });
       if (res.ok) {
+        // A63-LOTE-01: UN correo cubre N entregas, pero el proveedor devuelve UN id y
+        // `resend_id` tiene índice único PARCIAL (`0787:129-130`, «dos filas no pueden
+        // compartirlo»: el webhook casa por él). Solo la PRIMERA fila se queda con el id;
+        // las demás se anotan SIN id. Escribirlo en todas hacía que la 2.ª lanzara 23505,
+        // dejaba las filas 2..N en `enviando`, y al vencer el lease de 120 s el lote
+        // entero se reconstruía y se reenviaba: la nómina volvía a salir a los buzones de
+        // RH —y por `bcc`— una vez por pasada, indefinidamente.
         const resendId = res.id || `sin-id-lote-${llave.slice(8, 20)}`;
-        for (const x of entregas) {
-          const anotada = await deps.marcarEnviada(x.tenantId, x.id, x.claimToken!, resendId, ahora);
+        for (const [i, x] of entregas.entries()) {
+          const anotada = await deps.marcarEnviada(x.tenantId, x.id, x.claimToken!, i === 0 ? resendId : null, ahora);
           if (anotada) resumen.enviadas += 1;
           else { resumen.errores += 1; logger.error('liqcorreo.enviada_sin_anotar', { entrega: x.id, rol: x.rol, correo: enmascararCorreo(x.correo) }); }
         }

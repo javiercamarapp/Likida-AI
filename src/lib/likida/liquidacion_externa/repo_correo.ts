@@ -791,8 +791,12 @@ async function transicionarEntrega(
 
 const SIN_LEASE = { claim_token: null, claim_expira_en: null };
 
-/** Quien tiene el lease confirma que el proveedor aceptó el mensaje. Solo desde `enviando` y con SU token. */
-export const marcarEnviada = (tenantId: string, id: string, claimToken: string, resendId: string, ahora: Date): Promise<boolean> =>
+/**
+ * Quien tiene el lease confirma que el proveedor aceptó el mensaje. Solo desde `enviando` y con SU token.
+ * `resendId` null cuando el mensaje fue un correo de LOTE y su id ya quedó en otra fila: `resend_id` tiene
+ * índice único parcial (`0787:129-130`) y dos filas no pueden compartirlo. Ver A63-LOTE-01.
+ */
+export const marcarEnviada = (tenantId: string, id: string, claimToken: string, resendId: string | null, ahora: Date): Promise<boolean> =>
   transicionarEntrega(tenantId, id, ['enviando'], { estado: 'enviada', resend_id: resendId, enviada_en: ahora.toISOString(), ultimo_error: null, ...SIN_LEASE }, claimToken, 'liqcorreo.marcar_enviada');
 
 export const marcarEntregada = (tenantId: string, id: string, ahora: Date): Promise<boolean> =>

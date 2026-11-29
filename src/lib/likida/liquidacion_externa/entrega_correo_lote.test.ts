@@ -77,7 +77,9 @@ describe('lote de RH: un correo por corrida y por buzón', () => {
     expect(e.op.replyTo).toBe(REMITENTE_LOTE_RH);
     expect(e.op.bcc).toEqual([REMITENTE_LOTE_RH]);
     expect(e.asunto).toMatch(/^Desgloses de pago — 4 bitácoras/);
-    // Las 12 entregas (4 desgloses × 3 buzones) quedan enviadas con el mismo id.
+    // Las 12 entregas (4 desgloses × 3 buzones) quedan enviadas. El id del proveedor lo
+    // guarda SOLO la primera: `resend_id` es único (0787:129-130). Ver A63-LOTE-01 y
+    // `entrega_correo_lote_resend_unico.test.ts`, que es quien impone esa unicidad.
     expect(m.enviadas).toHaveLength(12);
     expect(r).toMatchObject({ enviadas: 12, correosLote: 1, fallidas: 0 });
     expect(m.descargas()).toBe(4);
