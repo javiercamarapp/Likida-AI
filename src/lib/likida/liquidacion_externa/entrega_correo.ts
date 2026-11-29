@@ -573,7 +573,9 @@ async function procesarLoteRh(
         const res = await deps.enviar(buzon, correo, {
           idempotencyKey: llave,
           tenantId,
-          remitenteCorreo: REMITENTE_LOTE_RH,
+          // El correo emisor de la flota (`remitente_correo`) manda si está; si no, ventas@likida.ai. `enviarCorreo` solo acepta el dominio
+          // de envío de Likida o su dominio padre, así que una flota no puede poner un remitente ajeno.
+          remitenteCorreo: config.remitenteCorreo ?? REMITENTE_LOTE_RH,
           replyTo: REMITENTE_LOTE_RH,
           adjuntos: grupo.map((g, k) => ({ filename: nombres[k], content: Buffer.from(g.bytes).toString('base64'), contentType: TIPO_XLSX_CORREO })),
           corporativo: { ...(marca.logo ? { logoCliente: marca.logo } : {}), ...(marca.nombre ? { nombreCliente: marca.nombre } : {}) },

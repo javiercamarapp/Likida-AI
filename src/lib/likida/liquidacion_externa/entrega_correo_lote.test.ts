@@ -139,6 +139,13 @@ describe('lote de RH: un correo por corrida y por buzón', () => {
     expect(m.envios.find((e) => e.para === 'op.prueba@ejemplo.test')?.op.adjuntos).toHaveLength(1);
   });
 
+  it('con `remitente_correo` en la configuración, el lote sale desde ese correo (la respuesta sigue yendo a ventas@)', async () => {
+    const m = montar([rh(1)], { ok: true, id: 'x' }, { remitenteCorreo: 'ventas@mail.ejemplo.test' });
+    await procesarEntregasCorreo(m.deps);
+    expect(m.envios[0]?.op.remitenteCorreo).toBe('ventas@mail.ejemplo.test');
+    expect(m.envios[0]?.op.replyTo).toBe(REMITENTE_LOTE_RH);
+  });
+
   it('sin `agruparRh` (comportamiento anterior) ⇒ un correo por entrega', async () => {
     const m = montar([rh(1), rh(2)]);
     await procesarEntregasCorreo({ ...m.deps, agruparRh: false });
