@@ -1,36 +1,49 @@
 ---
-fecha_corrida: 2026-09-20 (domingo)
+fecha_corrida: 2026-11-29 (domingo)
 ultimo_dia_barrido: 2026-09-10
-rango_pendiente: 2026-09-11 — 2026-09-19 (9 días, incluye 3 viernes:
-  11, 18-sep, y el 12 previamente reportado) sin barrer. Sigue
-  arrancando en 09-11 para la próxima corrida.
+rango_pendiente: 2026-09-11 — 2026-11-28 (79 días, incluye ~11 viernes
+  de cuota de diésel, la temporada completa de reformas y anexos de
+  fin/inicio de año fiscal 2026-2027 si la hubo) sin barrer. Sigue
+  arrancando en 09-11 para la próxima corrida — el bloqueo no ha
+  avanzado el cursor desde la corrida del 20-sep.
 notas_revisadas: 0 — ningún endpoint respondió.
 anti_silencio: no_evaluable — sin acceso a notas/ ni a diarios/porFecha
   no hay con qué cruzar.
 fichas_disparadas: 0 — no evaluable, no confirmado "sin cambios".
-cuota_diesel: no_evaluable_hoy — hoy no es viernes, y las cuotas de los
-  viernes 11 y 18-sep tampoco se pudieron verificar (mismo bloqueo).
-  Sigue sin verificar desde el 05-sep.
-etag_sat: no_aplica_hoy — no es lunes.
-deriva_ley_check: no_aplica — no es día 1 de trimestre (próxima: 01-oct-2026)
+cuota_diesel: no_evaluable_hoy — hoy no es viernes, y los ~11 viernes
+  transcurridos desde el 05-sep tampoco se pudieron verificar (mismo
+  bloqueo).
+etag_sat: no_aplica_hoy — no es lunes (29-nov-2026 es domingo).
+deriva_ley_check: no_aplica — no es día 1 de trimestre (próxima:
+  01-ene-2027).
 estado: >
-  INFRA — TERCERA corrida consecutiva bloqueada (12-sep y 15-sep
-  reportaron el mismo corte; ver latido anterior). Probado con dos rutas
-  de red independientes: curl directo por HTTPS_PROXY y la herramienta
-  WebFetch (infraestructura propia de Anthropic, no el proxy de la
-  sesión) — AMBAS devuelven bloqueo de política de egreso, no timeout ni
-  reset. curl: "CONNECT tunnel failed, response 403" contra
-  sidofqa.segob.gob.mx (notas y diarios/porFecha) y www.google.com como
-  control (también 403 — confirma que el bloqueo cubre dominios no
-  permitidos en general, no que el sitio del SIDOF esté caído). WebFetch:
-  {"error_type":"EGRESS_BLOCKED","domain":"sidofqa.segob.gob.mx"} contra
-  el mismo endpoint. /root/.ccr/__agentproxy/status muestra
-  recentRelayFailures vacío, o sea no es una caída de conexión sino un
-  rechazo de política. Per README del proxy: un 403 de política no se
-  reintenta ni se rodea, se reporta. No se leyó ninguna nota del DOF en
-  esta corrida ni en las dos anteriores. No se tocó ninguna ficha de
-  normas/. El rango sin verificar ya cubre 9 días hábiles y 3 viernes de
-  cuota de diésel. Requiere intervención humana: permitir
-  sidofqa.segob.gob.mx (y el resto de references/fuentes.md) en la
-  política de egreso de este entorno programado, o correr esta rutina
-  desde un entorno con esos dominios permitidos.
+  INFRA — persiste el MISMO bloqueo reportado el 12-sep, 15-sep y
+  20-sep (ver corrida anterior, nunca comiteada entre medio porque no
+  hubo hallazgos que abrieran PR). Sin corridas registradas entre
+  20-sep y hoy — ya sea porque el scheduler no disparó la rutina en ese
+  tramo, ya sea porque corrió y encontró el mismo bloqueo sin que nadie
+  comiteara el latido (el archivo solo se empuja a master vía commits
+  bundleados en PRs no relacionados, como el #811 del 7-nov). Probado
+  de nuevo hoy con dos rutas independientes: curl directo por
+  HTTPS_PROXY y la herramienta WebFetch (infraestructura propia de
+  Anthropic, no el proxy de la sesión) — AMBAS siguen bloqueadas. curl:
+  CONNECT devuelve 403 (connect_rejected) contra
+  sidofqa.segob.gob.mx:443 y contra www.google.com:443 como control
+  (también 403 — confirma que es bloqueo de política de egreso general
+  del entorno programado, no que el SIDOF esté caído). WebFetch:
+  "getaddrinfo ENOTFOUND sidofqa.segob.gob.mx" — el dominio no resuelve
+  para esta sesión, mismo diagnóstico de política, ruta distinta. Según
+  la nota del README de la skill (actualizada 14-nov-2026), existe
+  desde entonces un CRON DE PRODUCCIÓN real —
+  `GET /api/cron/vigilancia-normativa`, código en
+  `src/lib/likida/normas/vigilancia/` — que hace este mismo trabajo
+  dentro de la infraestructura de producción (sin el bloqueo de egreso
+  de este entorno de sesiones programadas) y manda su propio correo al
+  operador; esta rutina remota queda de respaldo. No se leyó ninguna
+  nota del DOF en esta corrida. No se tocó ninguna ficha de normas/.
+  Sigue requiriendo intervención humana si se quiere que ESTA rutina de
+  respaldo funcione: permitir sidofqa.segob.gob.mx (y el resto de
+  references/fuentes.md) en la política de egreso del entorno
+  programado, o aceptar que el cron de producción es ya la fuente real
+  y dejar esta rutina solo como segundo par de ojos inoperante hasta
+  que se abra el acceso.
