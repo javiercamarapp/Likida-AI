@@ -143,7 +143,7 @@ const depsEntrega: DepsEntrega = {
   ahora: () => AHORA,
   enviar: async (para) => {
     if (ctl.fallarEnvio) return { ok: false, motivo: 'rechazado', detalle: 'rechazo de prueba', status: 422 };
-    envios.push({ tenantId: '', para });
+    envios.push({ tenantId: '', para: [para].flat().join(', ') });
     return { ok: true, id: `re_${envios.length}` };
   },
   leerConfig: async (t) => configDe(t),

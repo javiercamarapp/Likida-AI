@@ -51,7 +51,7 @@ function montar(resultado: ResultadoEnvio | (() => ResultadoEnvio), config: Part
   const deps: DependenciasEntregaCorreo = {
     ahora: () => AHORA,
     enviar: async (para, correo, op) => {
-      e.llamadasEnviar.push({ para, asunto: correo.asunto, parrafos: correo.parrafos, op });
+      e.llamadasEnviar.push({ para: [para].flat().join(", "), asunto: correo.asunto, parrafos: correo.parrafos, op });
       return typeof resultado === 'function' ? resultado() : resultado;
     },
     leerConfig: async () => ({ ...CONFIG_CORREO_POR_DEFECTO, canal: 'correo', activa: true, responderA: 'nomina@ejemplo.test', ...config }),

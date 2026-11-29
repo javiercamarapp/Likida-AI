@@ -65,7 +65,23 @@ export function correoConfigurado(): boolean {
  * la reputación de envío, de modo que un correo marcado como spam no arrastre
  * la entregabilidad del dominio principal.
  */
-function remitente(local?: string, nombre = 'Likida', dominioEnvio?: 'liquidaciones'): string | null {
+/**
+ * 28-nov-2026: dirección COMPLETA del remitente (p. ej. `ventas@likida.ai` para el lote de desgloses a RH). Solo se acepta si su
+ * dominio es el de `RESEND_EMAIL_DOMAIN` o el dominio padre de ese subdominio (mail.likida.ai ⇒ likida.ai): nunca un dominio ajeno.
+ * Si Resend no tiene ese dominio verificado responde 403 y el llamador lo trata como «correo no configurado» (no gasta intento).
+ */
+export function remitenteCompletoValido(correo: string | undefined, dominioGlobal = process.env.RESEND_EMAIL_DOMAIN): string | null {
+  const c = (correo ?? '').trim().toLowerCase();
+  const m = /^([a-z0-9._+-]+)@([a-z0-9.-]+\.[a-z]{2,})$/.exec(c);
+  const g = (dominioGlobal ?? '').trim().toLowerCase();
+  if (!m || !g) return null;
+  const dominio = m[2];
+  return g === dominio || g.endsWith(`.${dominio}`) ? c : null;
+}
+
+function remitente(local?: string, nombre = 'Likida', dominioEnvio?: 'liquidaciones', completo?: string): string | null {
+  const exacto = remitenteCompletoValido(completo);
+  if (exacto) return `${nombre} <${exacto}>`;
   // Dominio DEDICADO del flujo de desgloses (opcional): reputación propia, separada de las campañas en frío. Solo lo
   // activa quien pide `dominioEnvio: 'liquidaciones'` Y define la variable; en cualquier otro caso, el global de siempre.
   const dedicado = dominioEnvio === 'liquidaciones' ? process.env.RESEND_EMAIL_DOMAIN_LIQUIDACIONES?.trim() : undefined;
@@ -102,6 +118,10 @@ export interface OpcionesEnvio {
    * legibilidad para quien recibe, no un canal nuevo que verificar.
    */
   remitenteLocal?: string;
+  /** Dirección completa del remitente; ver `remitenteCompletoValido` (solo el dominio de envío de Likida o su dominio padre). */
+  remitenteCorreo?: string;
+  /** Copias ocultas explícitas (además de `copiasOcultas`). Las que no parecen correo o repiten un destinatario se descartan. */
+  bcc?: string[];
   /**
    * Dominio de envío DEDICADO para el flujo transaccional de desgloses de liquidación. Con `'liquidaciones'` y la
    * variable `RESEND_EMAIL_DOMAIN_LIQUIDACIONES` definida, el remitente sale de ese dominio (parte local por omisión
@@ -185,7 +205,7 @@ export async function enviarCorreo(
     }
   }
   const llave = process.env.RESEND_API_KEY;
-  const from = remitente(op.remitenteLocal, sanearNombreRemitente(op.remitenteNombre) ?? undefined, op.dominioEnvio);
+  const from = remitente(op.remitenteLocal, sanearNombreRemitente(op.remitenteNombre) ?? undefined, op.dominioEnvio, op.remitenteCorreo);
   if (!llave || !from) {
     // A nivel `info`, no `error`: en un entorno sin correo configurado —el de
     // desarrollo, el de pruebas— esto es lo esperado, y sacarlo como error
@@ -231,7 +251,13 @@ export async function enviarCorreo(
       body: JSON.stringify({
         from,
         to: op.copiasOcultas ? destinos.slice(0, 1) : destinos,
-        ...(op.copiasOcultas && destinos.length > 1 ? { bcc: destinos.slice(1) } : {}),
+        ...(() => {
+          const ocultas = [
+            ...(op.copiasOcultas && destinos.length > 1 ? destinos.slice(1) : []),
+            ...(op.bcc ?? []).map((d) => d.trim()).filter((d) => destinatarioValido(d) && !destinos.some((x) => x.toLowerCase() === d.toLowerCase())),
+          ];
+          return ocultas.length > 0 ? { bcc: [...new Set(ocultas)] } : {};
+        })(),
         subject: correo.asunto,
         html: marcaCorp ? armarHtmlCorporativo(correo, marcaCorp) : sobrio ? armarHtmlSobrio(correo) : armarHtml(correo),
         // La parte de texto no es opcional: un correo sin ella puntúa peor en
