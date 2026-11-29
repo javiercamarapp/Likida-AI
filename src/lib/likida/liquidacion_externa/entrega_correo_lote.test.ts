@@ -1,0 +1,177 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { createHash } from 'node:crypto';
+
+vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+
+import {
+  procesarEntregasCorreo, armarCorreoLoteRh, nombresAdjuntosLote, ESPERA_LOTE_MS, MAX_ADJUNTOS_LOTE, REMITENTE_LOTE_RH,
+  type DependenciasEntregaCorreo, type ContextoLiquidacion,
+} from './entrega_correo';
+import { CONFIG_CORREO_POR_DEFECTO, type ConfigCorreo, type EntregaCorreo } from './repo_correo';
+import { remitenteCompletoValido, type ResultadoEnvio } from '@/lib/correo/enviar';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// LOTE DE RH (28-nov-2026): un correo por corrida y por buzón, con todos los Excel. Datos 100 % sintéticos.
+// ═══════════════════════════════════════════════════════════════════════════
+
+const TENANT = '11111111-1111-4111-8111-111111111111';
+const BYTES = new Uint8Array([80, 75, 3, 4, 9, 9, 9]);
+const SHA = createHash('sha256').update(BYTES).digest('hex');
+const AHORA = new Date('2026-11-28T20:30:00.000Z');
+const HACE_20_MIN = new Date(AHORA.getTime() - 20 * 60_000).toISOString();
+
+function rh(n: number, correo = 'nomina.prueba@ejemplo.test', extra: Partial<EntregaCorreo> = {}): EntregaCorreo {
+  return {
+    id: `e-${correo[0]}-${n}`, tenantId: TENANT, liquidacionExternaId: `liq-${n}`, generacion: 1, rol: 'rh', correo,
+    estado: 'enviando', intentos: 0, proximoIntentoEn: HACE_20_MIN, claimToken: `tok-${correo[0]}-${n}`, claimExpiraEn: null,
+    resendId: null, ultimoError: null, disparo: 'auto', xlsxRuta: `${TENANT}/externas/${n}.xlsx`, xlsxSha256: SHA,
+    enviadaEn: null, entregadaEn: null, rebotadaEn: null, creadaEn: HACE_20_MIN, ...extra,
+  };
+}
+
+const ctxDe = (liq: string): ContextoLiquidacion => {
+  const n = Number(liq.replace('liq-', ''));
+  return {
+    claveExterna: `BIT-${9000 + n}`, periodoDesde: '2026-11-20', periodoHasta: '2026-11-27', bitacora: String(9000 + n),
+    operadorNombre: n === 2 || n === 3 ? 'OPERADOR REPETIDO' : `OPERADOR ${n}`,
+  };
+};
+
+function montar(cola: EntregaCorreo[], resultado: ResultadoEnvio = { ok: true, id: 're_lote' }, config: Partial<ConfigCorreo> = {}) {
+  const envios: Array<{ para: string; asunto: string; parrafos: string[]; op: Parameters<DependenciasEntregaCorreo['enviar']>[2] }> = [];
+  const enviadas: string[] = [];
+  const reprogramadas: Array<{ id: string; proximo: Date; intentos: number }> = [];
+  const fallidas: string[] = [];
+  let descargas = 0;
+  const deps: DependenciasEntregaCorreo = {
+    ahora: () => AHORA,
+    enviar: async (para, correo, op) => { envios.push({ para, asunto: correo.asunto, parrafos: correo.parrafos, op }); return resultado; },
+    leerConfig: async () => ({ ...CONFIG_CORREO_POR_DEFECTO, canal: 'correo', activa: true, responderA: 'buzon@ejemplo.test', ...config }),
+    reclamar: async (limite) => cola.slice(0, limite),
+    leerContexto: async (_t, liq) => ctxDe(liq),
+    descargarXlsx: async () => { descargas += 1; return BYTES; },
+    marcarEnviada: async (_t, id) => { enviadas.push(id); return true; },
+    marcarFallida: async (_t, id) => { fallidas.push(id); return true; },
+    reprogramar: async (_t, id, _tok, intentos, proximo) => { reprogramadas.push({ id, proximo, intentos }); return true; },
+    liquidacionEnviada: async () => true,
+    registrarEvento: async () => undefined,
+    abrirExcepcion: async () => ({ id: 1, nueva: true }),
+    agruparRh: true,
+  };
+  return { deps, envios, enviadas, reprogramadas, fallidas, descargas: () => descargas };
+}
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('lote de RH: un correo por corrida y por buzón', () => {
+  it('3 buzones × 4 desgloses ⇒ 3 correos con 4 Excel cada uno, desde ventas@ y con respuesta a ventas@', async () => {
+    const buzones = ['a.prueba@ejemplo.test', 'b.prueba@ejemplo.test', 'c.prueba@ejemplo.test'];
+    const cola = buzones.flatMap((b) => [1, 2, 3, 4].map((n) => rh(n, b)));
+    const m = montar(cola);
+    const r = await procesarEntregasCorreo(m.deps);
+    expect(m.envios).toHaveLength(3);
+    expect(m.envios.map((e) => e.para).sort()).toEqual(buzones);
+    for (const e of m.envios) {
+      expect(e.op.adjuntos).toHaveLength(4);
+      expect(e.op.remitenteCorreo).toBe(REMITENTE_LOTE_RH);
+      expect(e.op.replyTo).toBe(REMITENTE_LOTE_RH);
+      expect(e.asunto).toMatch(/^Desgloses de pago — 4 bitácoras/);
+    }
+    expect(m.enviadas).toHaveLength(12);
+    expect(r).toMatchObject({ enviadas: 12, correosLote: 3, fallidas: 0 });
+    // Un Excel se descarga una vez aunque vaya a tres buzones.
+    expect(m.descargas()).toBe(4);
+  });
+
+  it('el mismo operador con dos bitácoras: ambos archivos llevan el número de bitácora', async () => {
+    const m = montar([1, 2, 3].map((n) => rh(n)));
+    await procesarEntregasCorreo(m.deps);
+    const nombres = (m.envios[0]?.op.adjuntos ?? []).map((a) => a.filename).sort();
+    expect(nombres).toEqual(['OPERADOR 1.xlsx', 'OPERADOR REPETIDO - bitacora 9002.xlsx', 'OPERADOR REPETIDO - bitacora 9003.xlsx']);
+  });
+
+  it('la corrida sigue llegando (entrega de hace 2 min) ⇒ no sale nada: espera ESPERA_LOTE_MS desde la más nueva, sin gastar intento', async () => {
+    const reciente = new Date(AHORA.getTime() - 2 * 60_000).toISOString();
+    const m = montar([rh(1), rh(2, undefined, { creadaEn: reciente })]);
+    const r = await procesarEntregasCorreo(m.deps);
+    expect(m.envios).toEqual([]);
+    expect(m.reprogramadas).toHaveLength(2);
+    expect(m.reprogramadas[0]?.proximo.getTime()).toBe(new Date(reciente).getTime() + ESPERA_LOTE_MS);
+    expect(m.reprogramadas.every((x) => x.intentos === 0)).toBe(true);
+    expect(r.esperandoLote).toBe(2);
+  });
+
+  it('envío apagado ⇒ nada sale y nada gasta intento', async () => {
+    const m = montar([rh(1), rh(2)], { ok: true, id: 'x' }, { activa: false });
+    const r = await procesarEntregasCorreo(m.deps);
+    expect(m.envios).toEqual([]);
+    expect(r.apagada).toBe(2);
+  });
+
+  it('dominio sin verificar (403) ⇒ todo el lote espera como «no configurado», sin gastar intento', async () => {
+    const m = montar([rh(1), rh(2)], { ok: false, motivo: 'rechazado', detalle: 'domain not verified', status: 403 });
+    const r = await procesarEntregasCorreo(m.deps);
+    expect(m.enviadas).toEqual([]);
+    expect(r.sinConfigurar).toBe(2);
+    expect(m.reprogramadas.every((x) => x.intentos === 0)).toBe(true);
+  });
+
+  it('429 ⇒ cada entrega del lote vuelve a la cola con un intento más', async () => {
+    const m = montar([rh(1), rh(2)], { ok: false, motivo: 'rechazado', detalle: 'HTTP 429', status: 429 });
+    const r = await procesarEntregasCorreo(m.deps);
+    expect(r.reintentar).toBe(2);
+    expect(m.reprogramadas.every((x) => x.intentos === 1)).toBe(true);
+  });
+
+  it('una corrida más grande que MAX_ADJUNTOS_LOTE sale en partes, todas en la misma pasada', async () => {
+    const total = MAX_ADJUNTOS_LOTE + 5;
+    const m = montar(Array.from({ length: total }, (_, i) => rh(i + 10)));
+    await procesarEntregasCorreo(m.deps);
+    expect(m.envios).toHaveLength(2);
+    expect(m.envios[0]?.asunto).toMatch(/parte 1 de 2/);
+    expect(m.enviadas).toHaveLength(total);
+  });
+
+  it('las entregas que no son de RH siguen saliendo una por una', async () => {
+    const m = montar([rh(1), { ...rh(5), id: 'op-5', rol: 'operador', correo: 'op.prueba@ejemplo.test' }]);
+    await procesarEntregasCorreo(m.deps);
+    expect(m.envios).toHaveLength(2);
+    expect(m.envios.find((e) => e.para === 'op.prueba@ejemplo.test')?.op.adjuntos).toHaveLength(1);
+  });
+
+  it('con `remitente_correo` en la configuración, el lote sale desde ese correo (la respuesta sigue yendo a ventas@)', async () => {
+    const m = montar([rh(1)], { ok: true, id: 'x' }, { remitenteCorreo: 'ventas@mail.ejemplo.test' });
+    await procesarEntregasCorreo(m.deps);
+    expect(m.envios[0]?.op.remitenteCorreo).toBe('ventas@mail.ejemplo.test');
+    expect(m.envios[0]?.op.replyTo).toBe(REMITENTE_LOTE_RH);
+  });
+
+  it('sin `agruparRh` (comportamiento anterior) ⇒ un correo por entrega', async () => {
+    const m = montar([rh(1), rh(2)]);
+    await procesarEntregasCorreo({ ...m.deps, agruparRh: false });
+    expect(m.envios).toHaveLength(2);
+  });
+});
+
+describe('contenido y remitente del lote', () => {
+  it('asunto y cuerpo sin importes; lista las bitácoras', () => {
+    const items = [1, 2].map((n) => ({ ctx: ctxDe(`liq-${n}`), bitacora: String(9000 + n) }));
+    const c = armarCorreoLoteRh(items, AHORA);
+    expect(c.asunto).toBe('Desgloses de pago — 2 bitácoras — 28 nov');
+    expect(c.parrafos.join(' ')).toContain('9001, 9002');
+    expect(`${c.asunto} ${c.parrafos.join(' ')}`).not.toMatch(/\$|\d+\.\d{2}/);
+  });
+
+  it('nombres únicos aunque se repita el operador', () => {
+    const items = [2, 3].map((n) => ({ ctx: ctxDe(`liq-${n}`), bitacora: String(9000 + n) }));
+    expect(new Set(nombresAdjuntosLote(items)).size).toBe(2);
+  });
+
+  it('el remitente completo solo se acepta en el dominio de envío o su dominio padre', () => {
+    expect(remitenteCompletoValido('ventas@likida.ai', 'mail.likida.ai')).toBe('ventas@likida.ai');
+    expect(remitenteCompletoValido('ventas@mail.likida.ai', 'mail.likida.ai')).toBe('ventas@mail.likida.ai');
+    expect(remitenteCompletoValido('ventas@otra-empresa.test', 'mail.likida.ai')).toBeNull();
+    expect(remitenteCompletoValido('ventas@ai', 'mail.likida.ai')).toBeNull();
+    expect(remitenteCompletoValido('ventas@likida.ai', undefined)).toBeNull();
+  });
+});
