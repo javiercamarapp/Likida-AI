@@ -215,7 +215,7 @@ const depsEntrega: DepsEntrega = {
     const a = op.adjuntos?.[0];
     const resendId = `re_${envios.length + 1}`;
     envios.push({
-      para, asunto: correo.asunto, parrafos: correo.parrafos, llave: op.idempotencyKey, resendId,
+      para: [para].flat().join(", "), asunto: correo.asunto, parrafos: correo.parrafos, llave: op.idempotencyKey, resendId,
       adjunto: a ? { filename: a.filename, contentType: a.contentType, bytes: Buffer.from(a.content as string, 'base64') } : null,
     });
     return { ok: true, id: resendId };

@@ -25,6 +25,12 @@ describe('A37-S26-04 copiasOcultas', () => {
     expect(b.to).toEqual(['a@empresa.test']);
     expect(b.bcc).toEqual(['b@empresa.test', 'c@empresa.test']);
   });
+  it('`bcc` explícito: todos siguen en to y la copia oculta va aparte; se descartan inválidos y repetidos', async () => {
+    const b = await cuerpoDe({ bcc: ['ventas@likida.ai', 'no-es-correo', 'A@empresa.test', 'ventas@likida.ai'], remitenteCorreo: 'ventas@likida.ai' });
+    expect(b.to).toHaveLength(3);
+    expect(b.bcc).toEqual(['ventas@likida.ai']);
+    expect(b.from).toBe('Likida <ventas@likida.ai>');
+  });
   it('sin la opción: comportamiento de siempre (todos en to)', async () => {
     const b = await cuerpoDe({});
     expect(b.to).toHaveLength(3);

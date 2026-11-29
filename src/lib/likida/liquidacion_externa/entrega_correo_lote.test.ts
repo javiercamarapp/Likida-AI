@@ -38,7 +38,7 @@ const ctxDe = (liq: string): ContextoLiquidacion => {
 };
 
 function montar(cola: EntregaCorreo[], resultado: ResultadoEnvio = { ok: true, id: 're_lote' }, config: Partial<ConfigCorreo> = {}) {
-  const envios: Array<{ para: string; asunto: string; parrafos: string[]; op: Parameters<DependenciasEntregaCorreo['enviar']>[2] }> = [];
+  const envios: Array<{ para: string | string[]; asunto: string; parrafos: string[]; op: Parameters<DependenciasEntregaCorreo['enviar']>[2] }> = [];
   const enviadas: string[] = [];
   const reprogramadas: Array<{ id: string; proximo: Date; intentos: number }> = [];
   const fallidas: string[] = [];
@@ -64,22 +64,22 @@ function montar(cola: EntregaCorreo[], resultado: ResultadoEnvio = { ok: true, i
 beforeEach(() => vi.clearAllMocks());
 
 describe('lote de RH: un correo por corrida y por buzón', () => {
-  it('3 buzones × 4 desgloses ⇒ 3 correos con 4 Excel cada uno, desde ventas@ y con respuesta a ventas@', async () => {
+  it('3 buzones × 4 desgloses ⇒ UN correo a los 3 con 4 Excel, desde ventas@, respuesta y copia oculta a ventas@', async () => {
     const buzones = ['a.prueba@ejemplo.test', 'b.prueba@ejemplo.test', 'c.prueba@ejemplo.test'];
     const cola = buzones.flatMap((b) => [1, 2, 3, 4].map((n) => rh(n, b)));
     const m = montar(cola);
     const r = await procesarEntregasCorreo(m.deps);
-    expect(m.envios).toHaveLength(3);
-    expect(m.envios.map((e) => e.para).sort()).toEqual(buzones);
-    for (const e of m.envios) {
-      expect(e.op.adjuntos).toHaveLength(4);
-      expect(e.op.remitenteCorreo).toBe(REMITENTE_LOTE_RH);
-      expect(e.op.replyTo).toBe(REMITENTE_LOTE_RH);
-      expect(e.asunto).toMatch(/^Desgloses de pago — 4 bitácoras/);
-    }
+    expect(m.envios).toHaveLength(1);
+    const e = m.envios[0]!;
+    expect(e.para).toEqual(buzones);
+    expect(e.op.adjuntos).toHaveLength(4);
+    expect(e.op.remitenteCorreo).toBe(REMITENTE_LOTE_RH);
+    expect(e.op.replyTo).toBe(REMITENTE_LOTE_RH);
+    expect(e.op.bcc).toEqual([REMITENTE_LOTE_RH]);
+    expect(e.asunto).toMatch(/^Desgloses de pago — 4 bitácoras/);
+    // Las 12 entregas (4 desgloses × 3 buzones) quedan enviadas con el mismo id.
     expect(m.enviadas).toHaveLength(12);
-    expect(r).toMatchObject({ enviadas: 12, correosLote: 3, fallidas: 0 });
-    // Un Excel se descarga una vez aunque vaya a tres buzones.
+    expect(r).toMatchObject({ enviadas: 12, correosLote: 1, fallidas: 0 });
     expect(m.descargas()).toBe(4);
   });
 
@@ -137,6 +137,7 @@ describe('lote de RH: un correo por corrida y por buzón', () => {
     await procesarEntregasCorreo(m.deps);
     expect(m.envios).toHaveLength(2);
     expect(m.envios.find((e) => e.para === 'op.prueba@ejemplo.test')?.op.adjuntos).toHaveLength(1);
+    expect(m.envios.find((e) => e.para !== 'op.prueba@ejemplo.test')?.op.bcc).toEqual([REMITENTE_LOTE_RH]);
   });
 
   it('con `remitente_correo` en la configuración, el lote sale desde ese correo (la respuesta sigue yendo a ventas@)', async () => {

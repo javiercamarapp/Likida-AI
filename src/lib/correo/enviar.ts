@@ -120,6 +120,8 @@ export interface OpcionesEnvio {
   remitenteLocal?: string;
   /** Dirección completa del remitente; ver `remitenteCompletoValido` (solo el dominio de envío de Likida o su dominio padre). */
   remitenteCorreo?: string;
+  /** Copias ocultas explícitas (además de `copiasOcultas`). Las que no parecen correo o repiten un destinatario se descartan. */
+  bcc?: string[];
   /**
    * Dominio de envío DEDICADO para el flujo transaccional de desgloses de liquidación. Con `'liquidaciones'` y la
    * variable `RESEND_EMAIL_DOMAIN_LIQUIDACIONES` definida, el remitente sale de ese dominio (parte local por omisión
@@ -249,7 +251,13 @@ export async function enviarCorreo(
       body: JSON.stringify({
         from,
         to: op.copiasOcultas ? destinos.slice(0, 1) : destinos,
-        ...(op.copiasOcultas && destinos.length > 1 ? { bcc: destinos.slice(1) } : {}),
+        ...(() => {
+          const ocultas = [
+            ...(op.copiasOcultas && destinos.length > 1 ? destinos.slice(1) : []),
+            ...(op.bcc ?? []).map((d) => d.trim()).filter((d) => destinatarioValido(d) && !destinos.some((x) => x.toLowerCase() === d.toLowerCase())),
+          ];
+          return ocultas.length > 0 ? { bcc: [...new Set(ocultas)] } : {};
+        })(),
         subject: correo.asunto,
         html: marcaCorp ? armarHtmlCorporativo(correo, marcaCorp) : sobrio ? armarHtmlSobrio(correo) : armarHtml(correo),
         // La parte de texto no es opcional: un correo sin ella puntúa peor en
