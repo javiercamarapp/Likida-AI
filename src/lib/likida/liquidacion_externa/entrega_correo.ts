@@ -822,8 +822,10 @@ async function procesarLoteRh(
           resumen.sinAnotar = (resumen.sinAnotar ?? 0) + (entregas.length - anotadas);
           logger.error('liqcorreo.enviada_sin_anotar', { tenant: tenantId, filas: entregas.length - anotadas });
         }
-        // C07: la liquidación deja `pendiente` cuando su desglose salió a RH (misma transición que el operador).
-        for (const g of c.grupo) {
+        // C07: la liquidación deja `pendiente` cuando su desglose salió a RH (misma transición que el operador). Solo en canal
+        // `correo`: en `ambos` la liquidación `pendiente` es el trabajo de WhatsApp al operador (`trabajoPendiente`) y cerrarla aquí
+        // lo dejaría sin su desglose (revisión 30-nov-2026).
+        for (const g of config.canal === 'correo' ? c.grupo : []) {
           const e = g.filas[0];
           try {
             const cambio = await deps.liquidacionEnviada(tenantId, e.liquidacionExternaId, ahora);

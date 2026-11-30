@@ -358,6 +358,16 @@ describe('C07 · la liquidación pasa a «enviada» cuando su entrega de RH sale
     expect(m.eventos[0]?.detalle).toMatchObject({ canal: 'correo', rol: 'rh' });
   });
 
+  it('revisión 30-nov-2026: con canal «ambos» la liquidación NO se cierra por el lote de RH (el operador la espera por WhatsApp)', async () => {
+    // `trabajoPendiente` solo excluye a las flotas de canal `correo`: en `ambos` la liquidación `pendiente` es el trabajo de WhatsApp
+    // al operador. Si el correo a RH la pasara a `enviada`, el operador no recibiría su desglose ni se reintentaría.
+    const m = montar({ canal: 'ambos' });
+    m.corrida(1, 2);
+    await procesarEntregasCorreo(m.deps);
+    expect(m.liquidacionesEnviadas).toEqual([]);
+    expect(m.eventos.filter((e) => e.tipo === 'enviada')).toHaveLength(0);
+  });
+
   it('un correo rechazado no transiciona nada', async () => {
     const m = montar();
     m.corrida(1, 1);
