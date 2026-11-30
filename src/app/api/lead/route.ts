@@ -6,6 +6,8 @@ import { rateLimit, clientIp } from '@/lib/ratelimit';
 import { leerTextoAcotado } from '@/lib/http/cuerpo_acotado';
 import { logger } from '@/lib/logger';
 import { verificarTurnstile } from '@/lib/seguridad/turnstile';
+import { alertarOperador } from '@/lib/observability/alerta';
+import { TOPE_ALTAS_LEAD_DIA, LLAVE_TOPE_ALTAS, DIA_MS } from './tope';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EL LEAD DE `/getdemo` — lo que impide que un prospecto se pierda por no
@@ -208,6 +210,15 @@ export async function POST(req: Request) {
       }
       logger.info('lead.actualizado', { empresa, tenia: previo.estado, canal: canal(atr) });
       return ok();
+    }
+
+    if (!(await rateLimit(LLAVE_TOPE_ALTAS, TOPE_ALTAS_LEAD_DIA, DIA_MS))) {
+      logger.error('lead.tope_global', { tope: TOPE_ALTAS_LEAD_DIA, canal: canal(atr) });
+      await alertarOperador('lead.tope_global', { error: `Se llegó al tope de ${TOPE_ALTAS_LEAD_DIA} altas de lead en 24 h.`, codigo: 'lead_tope_global' });
+      return NextResponse.json(
+        { ok: false, accepted: false, retryable: false, error: 'tope_global', message: 'No se pudo registrar el lead ahora. Agenda en el calendario.' },
+        { status: 429, headers: { ...cabeceras, 'Retry-After': String(DIA_MS / 1000) } },
+      );
     }
 
     try {
