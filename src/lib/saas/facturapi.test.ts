@@ -155,3 +155,18 @@ describe('A37-S61-01 · errores ambiguos del PAC', () => {
     await expect(llamar()).rejects.not.toMatchObject({ ambiguo: true });
   });
 });
+
+// C37 / R07-06: el aviso de «total del CFDI distinto al cobrado» salta con cualquier centavo, no solo con más de uno.
+describe('aviso de total que no cuadra', () => {
+  it('un centavo de diferencia entre el CFDI y lo cobrado deja error en el log', async () => {
+    process.env.FACTURAPI_SECRET_KEY = 'sk_test_abc';
+    const { logger } = await import('@/lib/logger');
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ id: 'inv_2', uuid: 'CCCC', total: 209.99 }), { status: 200 })));
+    await timbrarMensualidad({
+      receptor: RECEPTOR, subtotal: 181.03, totalEsperado: 210,
+      periodoInicio: '2026-08-01', periodoFin: '2026-08-31', referencia: 'LKPRUEBA',
+    });
+    expect(error).toHaveBeenCalledWith('facturapi.total_no_cuadra', expect.objectContaining({ totalCfdi: 209.99, totalCobrado: 210 }));
+  });
+});
