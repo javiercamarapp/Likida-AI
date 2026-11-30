@@ -328,12 +328,15 @@ export async function topeDiarioDelTenant(tenantId: string): Promise<TopeTenantR
   if (typeof admin.from !== 'function') return tope;
 
   try {
-    const rTenant = await acotada(admin.from('tenant').select('config').eq('id', tenantId).maybeSingle(), 'presupuestoLlm.tenant');
+    const rTenant = await acotada(admin.from('tenant').select('config, plan').eq('id', tenantId).maybeSingle(), 'presupuestoLlm.tenant');
     if (rTenant.error) throw new Error(`tenant.config: ${rTenant.error.message}`);
     const config = (rTenant.data?.config ?? null) as Record<string, unknown> | null;
     const declarado = config && typeof config === 'object' ? config[LLAVE_PRESUPUESTO_LLM_TENANT] : undefined;
     if (typeof declarado === 'number' && Number.isFinite(declarado) && declarado > 0) {
       tope = { topeUsd: declarado, origen: 'tenant' };
+    } else if (rTenant.data?.plan === 'demo') {
+      // C20 (auditoría 30-nov-2026): una flota DEMO (`tenant.plan = 'demo'`) no hereda el techo de una suscripción sembrada (la DEMO
+      // tenía el plan ilimitado y recibía el techo de escala). Queda en el piso; un techo propio se declara en /admin/techo-ia.
     } else {
       const rSus = await acotada(
         admin.from('suscripcion').select('plan(limite_viajes_mes)').eq('tenant_id', tenantId)
