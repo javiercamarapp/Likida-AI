@@ -152,6 +152,58 @@ describe('el IVA no acreditado ya no descuadra la póliza (auditoría 21, ALTO)'
   });
 });
 
+// ═══════════════════════════════════════════════════════════════════════════
+// AUDITORÍA 30-NOV, R07-04 (C37): un centavo de IVA no acreditado ya no se
+// pierde ni deja pasar un asiento descuadrado por ruido de punto flotante.
+// Base 862.06 + IVA acreditable 137.93 = 999.99; anticipo 1,000 y diferencia
+// 0 → el centavo restante es impuesto no acreditado. Antes, `> 0.01` lo
+// tiraba y `|999.99 − 1000.00| = 0.00999…` pasaba el cuadre.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('cuadre en centavos enteros (auditoría 30-nov, R07-04)', () => {
+  const LIQ_CENTAVO: LiquidacionParaPoliza = {
+    folioViaje: 'VJ-2026-0101',
+    operador: 'Operador de prueba',
+    fecha: '2026-11-30',
+    anticipo: 1000,
+    porConcepto: [{ concepto: 'diesel', subtotal: 862.06 }],
+    ivaAcreditable: 137.93,
+    diferencia: 0,
+  };
+
+  it('el centavo de impuesto no acreditado lleva su renglón y el asiento cuadra exacto', () => {
+    const r = polizaDeLiquidacion(LIQ_CENTAVO, CATALOGO);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const cent = (n: number) => Math.round(n * 100);
+    const cargos = r.poliza.movimientos.reduce((s, m) => s + cent(m.cargo), 0);
+    const abonos = r.poliza.movimientos.reduce((s, m) => s + cent(m.abono), 0);
+    expect(cargos).toBe(abonos);
+    const noAcred = r.poliza.movimientos.find((m) => m.cuenta === CATALOGO.ivaNoAcreditable);
+    expect(noAcred?.cargo).toBe(0.01);
+  });
+
+  it('un descuadre de un solo centavo se NIEGA, sin depender del flotante', () => {
+    // Redondeo pieza por pieza: 2 × 499.995 → 500.00 + 500.00 en los renglones,
+    // pero la suma declarada redondea a 999.99. Con diferencia 0.01, antes el
+    // centavo por cobrar no generaba renglón (`> 0.01`) y el asiento «cuadraba»
+    // en 1,000 contra 1,000 escondiendo el error; ahora el centavo se asienta y
+    // el descuadre de 1 centavo llega a la rama de cargos vs abonos.
+    const r = polizaDeLiquidacion({
+      folioViaje: 'VJ-2026-0102', operador: 'Operador de prueba', fecha: '2026-11-30',
+      anticipo: 1000,
+      porConcepto: [
+        { concepto: 'diesel', subtotal: 499.995 },
+        { concepto: 'caseta', subtotal: 499.995 },
+      ],
+      ivaAcreditable: 0,
+      diferencia: 0.01,
+    }, CATALOGO);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.falta.join(' ')).toContain('no cuadra');
+  });
+});
+
 function REDONDEO_TEST(n: number): number {
   return Math.round(n * 100) / 100;
 }

@@ -452,7 +452,7 @@ export async function ejecutarAnalista(opts: {
     timeZone: TZ_MX, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit',
   }).format(ahora);
   const system = getSystemPrompt('analista_flota', {
-    tenantId: opts.tenantId, nombreFlota: opts.nombreFlota, agentName: 'Likida', timezone: TZ_MX,
+    tenantId: opts.tenantId, nombreFlota: opts.nombreFlota, agentName: 'Likida', timezone: TZ_MX, perfil,
   }) + audiencia + `\n\nAHORA MISMO ES: ${fechaLarga} (hora de Ciudad de México). Es dato del sistema: la fecha y la hora las respondes directo, sin tools.`
     + (perfil ? '\n\nTU CUENTA TIENE UN PLAN ACOTADO: solo conversas sobre liquidación, peaje, Carta Porte, servicio al cliente, operadores y viajes. Si te piden dinero fiscal, cobranza, facturación o rentabilidad, di que no está incluido en su plan; no inventes cifras.' : '')
     + (opts.documento

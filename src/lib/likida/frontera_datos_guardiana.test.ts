@@ -766,7 +766,9 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 369;
 // del lote, el RPC 1016 de anotación atómica, y en el webhook las filas del lote por prefijo y su UPDATE por conjunto.
 // Techo global de IA (30-nov-2026, auditoría C20): 2,681 → 2,682 (+1, 0 archivos nuevos): `llm/budget.ts#gastoGlobalHoyUsd` llama la
 // RPC `resumen_costo_ia` (0062) para medir el gasto de hoy de toda la plataforma; vive junto a la reserva que frena.
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_682;
+// Reclamo de peajes sin doble cobro (30-nov-2026, C37/R07-05): 2,682 → 2,683 (+1, 0 archivos nuevos): `peajes/repo.ts#indicesEnReclamoDeOtraCategoria`
+// lee los reclamos activos de OTRAS categorías del mismo desglose (por `acotada`, con tenant_id, acotado por desglose con orden por id).
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_683;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.

@@ -86,3 +86,32 @@ describe('prompt del analista del panel — CONOCIMIENTO_PRODUCTO no le miente a
     expect(p).not.toMatch(/Resumen[^.]*y este chat/);
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// C39 / H20-03 (auditoría 30-nov): bajo el perfil `cinco_agentes` el chat del
+// panel decía que las fotos se leen solas por WhatsApp y que Facturación y
+// Motor fiscal están activos, y ordenaba derivar con `escalar_a_persona`, una
+// tool que ese perfil quita. El conocimiento y la regla de lo delicado van por
+// perfil.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('prompt del analista bajo el perfil cinco_agentes', () => {
+  const conPerfil = getSystemPrompt('analista_flota', { ...ctx, perfil: 'cinco_agentes' });
+  const sinPerfil = getSystemPrompt('analista_flota', ctx);
+
+  it('no afirma funciones que el perfil no tiene', () => {
+    expect(conPerfil).not.toMatch(/el sistema las lee solo/);
+    expect(conPerfil).not.toMatch(/menú completo está activo/);
+    expect(conPerfil).not.toMatch(/Facturación, Motor fiscal/);
+    expect(conPerfil).toMatch(/sistema de gestión de transporte/i);
+  });
+
+  it('no ordena usar escalar_a_persona (el perfil no la ofrece): dice a quién acudir', () => {
+    expect(conPerfil).not.toContain('escalar_a_persona');
+    expect(conPerfil).toMatch(/A QUIÉN ACUDIR/);
+  });
+
+  it('sin perfil el prompt sigue igual que antes (control)', () => {
+    expect(sinPerfil).toContain('escalar_a_persona');
+    expect(sinPerfil).toMatch(/el sistema las lee solo/);
+  });
+});

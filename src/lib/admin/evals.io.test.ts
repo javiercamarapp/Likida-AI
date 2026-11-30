@@ -51,6 +51,22 @@ describe('getEstadoEvals — el gate del re-examen', () => {
     expect((await getEstadoEvals('analista')).driftDePrompt).toBe(true);
   });
 
+  it('C39 / H20-02: con el hash vivo y el banco completo, un veredicto «fallo» o «revisar» NO deja vigente el examen', async () => {
+    const base = await getEstadoEvals('analista');
+    for (const veredicto of ['fallo', 'revisar', null]) {
+      corrida = { id: 'c1', prompt_hash: base.hashVivo, veredicto, iniciada_en: 'x', terminada_en: 'x', casos: 12, costo_usd: 1 };
+      const e = await getEstadoEvals('analista');
+      expect(e.examenVigente).toBe(false);
+      expect(e.motivoCompuerta).toMatch(/no pasó|sin veredicto/);
+    }
+    corrida = { id: 'c1', prompt_hash: base.hashVivo, veredicto: 'paso', iniciada_en: 'x', terminada_en: 'x', casos: 12, costo_usd: 1 };
+    const ok = await getEstadoEvals('analista');
+    expect(ok.examenVigente).toBe(true);
+    expect(ok.motivoCompuerta).toBeNull();
+    corrida = { ...corrida, prompt_hash: 'viejo' };
+    expect((await getEstadoEvals('analista')).examenVigente).toBe(false);
+  });
+
   it('un error de lectura LANZA — el panel enseña su fallo, no un verde', async () => {
     error = { message: 'db down' };
     await expect(getEstadoEvals('analista')).rejects.toThrow('db down');

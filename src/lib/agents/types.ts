@@ -19,4 +19,6 @@ export interface TenantContext {
   /** Nombre con el que se presenta el agente por WhatsApp (ej. "Likida"). */
   agentName: string;
   timezone: string;
+  /** C39 / H20-03: perfil de la flota; el prompt del analista ajusta su conocimiento y sus reglas a lo que la cuenta tiene. */
+  perfil?: 'cinco_agentes' | null;
 }
