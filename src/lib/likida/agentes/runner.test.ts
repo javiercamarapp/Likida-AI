@@ -1375,6 +1375,44 @@ describe('motivoBandejaGlobalSinAtender — PURA', () => {
 describe('el candado 5 (AGB-5) en correrRunner', () => {
   // C21 (auditoría 30-nov-2026): 25 de 27 tipos pendientes eran partes informativos (`parte_*`) y frenaban a 34 de 49 agentes. Un
   // parte se lee, no sale a un tercero: no cuenta para la contrapresión (ni para el tope ni para la pieza más vieja).
+  // C21 (H17-07): la contrapresión se avisaba con el correo de «Configuración pendiente… Esto NO es una falla», con piso semanal.
+  // Ahora tiene su propio evento, una vez al día (la corrida de la mañana, 08-12 h de México).
+  describe('C21: alerta propia «bandeja.sin_atender»', () => {
+    const LLENA = () => ({ data: Array.from({ length: topeBandejaGlobal() }, (_, i) => ({ creado_en: `2026-08-${10 + i}T00:00:00Z` })), error: null });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('en la corrida de la mañana avisa con su propio evento, el conteo de frenados y el texto de una decisión pendiente', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-30T16:00:00Z')); // 10:00 en México
+      respuestas.set('agente_definicion', [{ data: [{ id: 'talento', presupuesto_dia_usd: 0.1 }], error: null }]);
+      respuestas.set('cola_aprobacion', [LLENA()]);
+      await correrRunner(undefined, TENANT);
+      const llamada = alertarOperador.mock.calls.find((c) => c[0] === 'bandeja.sin_atender');
+      expect(llamada).toBeDefined();
+      expect(llamada?.[1]).toMatchObject({ codigo: 'bandeja_sin_atender', agentesFrenados: 1, causa: '2026-11-30' });
+      expect(JSON.stringify(llamada?.[2])).toContain('/admin/aprobaciones');
+      expect(JSON.stringify(llamada?.[2])).not.toContain('Configuración pendiente');
+    });
+
+    it('fuera de la ventana de la mañana no avisa (una vez al día, no en cada corrida)', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-30T20:00:00Z')); // 14:00 en México
+      respuestas.set('agente_definicion', [{ data: [{ id: 'talento', presupuesto_dia_usd: 0.1 }], error: null }]);
+      respuestas.set('cola_aprobacion', [LLENA()]);
+      await correrRunner(undefined, TENANT);
+      expect(alertarOperador.mock.calls.some((c) => c[0] === 'bandeja.sin_atender')).toBe(false);
+    });
+
+    it('sin contrapresión no avisa', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-30T16:00:00Z'));
+      respuestas.set('agente_definicion', [{ data: [{ id: 'talento', presupuesto_dia_usd: 0.1 }], error: null }]);
+      respuestas.set('cola_aprobacion', [{ data: [], error: null }]);
+      await correrRunner(undefined, TENANT);
+      expect(alertarOperador.mock.calls.some((c) => c[0] === 'bandeja.sin_atender')).toBe(false);
+    });
+  });
+
   it('C21: la lectura de la bandeja global deja fuera los partes informativos (parte_*)', async () => {
     filtrosNot.length = 0;
     respuestas.set('agente_definicion', [{ data: [{ id: 'talento', presupuesto_dia_usd: 0.1 }], error: null }]);
