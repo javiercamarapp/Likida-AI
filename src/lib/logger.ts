@@ -293,7 +293,9 @@ function emitExcepcion(msg: string, err: unknown, meta?: Record<string, unknown>
     ...(e?.stack ? { stack: e.stack.slice(0, MAX_STACK) } : {}),
   }, { aSentry: false });
   if (!process.env.SENTRY_DSN) return Promise.resolve();
-  const contexto = meta ? redactMeta(meta) : {};
+  // `corrida` (lista blanca de `extra`, fuera del fingerprint), igual que `emit`.
+  const rid = correlacionActual();
+  const contexto = { ...(meta ? redactMeta(meta) : {}), ...(rid ? { corrida: rid } : {}) };
   const evento = redactarTexto(msg);
   // Se devuelve la promesa para quien deba esperar a que el envío quede en
   // vuelo antes de `flushObservabilidad` (onRequestError). Nunca rechaza.

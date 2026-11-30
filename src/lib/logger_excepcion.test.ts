@@ -43,4 +43,17 @@ describe('logger.excepcion', () => {
     expect(contexto).toMatchObject({ codigo: 'err:abc' });
     expect(opciones).toEqual({ evento: 'cron.prueba.falló' });
   });
+
+  // Revisión del lote C (30-nov): dentro de una corrida, la excepción también
+  // lleva su `corrida` a Sentry (como ya hacía `logger.error`); sin ella, el
+  // issue de un cron no se podía cruzar con las líneas de esa corrida.
+  it('dentro de una corrida, la excepción lleva `corrida` en el contexto de Sentry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('SENTRY_DSN', 'https://k@o0.ingest.sentry.io/1');
+    const { logger } = await import('./logger');
+    const { conCorrelacion } = await import('./observability/correlacion');
+    conCorrelacion('rid_abcdef123456', () => { void logger.excepcion('cron.prueba.falló', new Error('x'), { codigo: 'err:abc' }); });
+    await vi.waitFor(() => expect(reportarExcepcion).toHaveBeenCalledTimes(1));
+    expect(reportarExcepcion.mock.calls[0][1]).toMatchObject({ codigo: 'err:abc', corrida: 'rid_abcdef123456' });
+  });
 });
