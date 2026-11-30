@@ -14,6 +14,9 @@
 > `db push` de `scripts/aplicar-migraciones-y-humos.sh` y del workflow
 > `deploy-preview-promote.yml` (jobs de aplicar migraciones y de `repair_migrations`): su
 > `--dry-run` listaría ~256 pendientes; si lo hace, se aborta, no se «arregla» con `--include-all`.
+> **Desde el 30-nov-2026 (C35/R08-03) esos pasos fallan cerrado contra producción:** el job de migraciones
+> del workflow y `repair_migrations` con destino `production` cortan con `exit 1` antes de tocar la base, y
+> el script corta con `exit 5` después del dry-run. Staging conserva su camino.
 > Evidencia: `likida-loop/cierre-total/audit/94-hueco-migraciones-repo-vs-base-y-repos-duplicados.md`
 > (M-01). La normalización de versiones, si algún día se quiere, es una decisión de Javier con
 > respaldo y escritura en la base; no es parte de aplicar una migración.
