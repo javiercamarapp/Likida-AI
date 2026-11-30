@@ -762,7 +762,9 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 369;
 // y las listas COMPLETAS con `traerTodo` o por tandas.
 // Reclamo de peajes sin doble cobro (30-nov-2026, C37/R07-05): 2,675 → 2,676 (+1, 0 archivos nuevos): `peajes/repo.ts#indicesEnReclamoDeOtraCategoria`
 // lee los reclamos activos de OTRAS categorías del mismo desglose (por `acotada`, con tenant_id, acotado por desglose con orden por id).
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_676;
+// Pagos a vendedores sin autorizar de más (30-nov-2026, C37/R07-07): 2,676 → 2,677 (+1, 0 archivos nuevos): `backoffice/pago-vendedor.ts#autorizarPago`
+// revierte a borrador (compare-and-set sobre estado y `autorizado_en`) la autorización que dejó el saldo del vendedor en negativo. Tabla de plataforma sin tenant.
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_677;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.
