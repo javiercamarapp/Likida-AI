@@ -3082,6 +3082,32 @@ export async function listarReclamos(tenantId: string, hoy: string): Promise<{ r
  * `ingesta.ts` con `peaje_ingesta_archivo_huella_unica`: se detecta por el MENSAJE del error, no por
  * `error.code` — PostgREST no siempre lo trae, y es lo único que la base en memoria de las pruebas puede fingir).
  */
+/**
+ * C37 / R07-05: índices de cruces de este desglose que ya van en un reclamo ACTIVO (no rechazado) de otra categoría. Por renglón
+ * cuenta la decisión «reclamado»; por categoría completa (lote 0, o sin columna `lote` antes de la 0929) cuentan sus candidatos
+ * vigentes con el mismo filtro con que se crearon (sin justificación ni decisión propia). Sin migración: no se guarda aún el detalle
+ * de cruces por reclamo, así que se reconstruye desde el cálculo.
+ */
+async function indicesEnReclamoDeOtraCategoria(
+  tenantId: string, desgloseId: string, categoria: CategoriaCobro, candidatos: ResultadoRevision['candidatos'],
+  decisiones: ReadonlyArray<DecisionCandidatoVista>, decididos: ReadonlySet<string>,
+): Promise<Set<number>> {
+  const fuera = new Set<number>();
+  for (const d of decisiones) if (d.accion === 'reclamado' && d.categoria !== categoria) fuera.add(d.indice);
+  const consulta = (columnas: string) => acotada(supabaseAdmin().from('peaje_reclamo')
+    .select(columnas).eq('tenant_id', tenantId).eq('desglose_id', desgloseId).neq('estado', 'rechazado').neq('categoria', categoria)
+    .order('id').limit(1000), 'revision_cobros.reclamos_otra_categoria');
+  let res = await consulta('categoria, lote');
+  if (res.error && faltaColumnaLote(res.error)) res = await consulta('categoria');
+  if (res.error) throw new Error(`revision_cobros.reclamos_otra_categoria: ${res.error.message}`);
+  const completas = new Set(((res.data ?? []) as unknown as Array<{ categoria: unknown; lote?: unknown }>)
+    .filter((f) => Number(f.lote ?? 0) === 0).map((f) => String(f.categoria)));
+  for (const c of candidatos) {
+    if (completas.has(c.categoria) && !c.justificacion && !decididos.has(`${c.indice}|${c.categoria}`)) fuera.add(c.indice);
+  }
+  return fuera;
+}
+
 export async function crearReclamoDeCategoria(
   tenantId: string,
   entrada: { desgloseId: string; categoria: CategoriaCobro; enviadoEn?: string | null; referenciaPortal?: string | null; notas?: string | null },
@@ -3093,8 +3119,12 @@ export async function crearReclamoDeCategoria(
   if (esCategoriaInterna(entrada.categoria)) {
     return { ok: false, motivo: `«${ETIQUETA_CATEGORIA_COBRO[entrada.categoria]}» es un asunto interno de la flota, no un cobro del proveedor: no se registra como reclamo.` };
   }
-  const decididos = new Set((await listarDecisionesCandidatos(tenantId, entrada.desgloseId)).map((d) => `${d.indice}|${d.categoria}`));
-  let cands = reporte.revision.candidatos.filter((c) => c.categoria === entrada.categoria && !c.justificacion && !decididos.has(`${c.indice}|${c.categoria}`));
+  const decisiones = await listarDecisionesCandidatos(tenantId, entrada.desgloseId);
+  const decididos = new Set(decisiones.map((d) => `${d.indice}|${d.categoria}`));
+  // C37 / R07-05 (auditoría 30-nov): un cruce puede caer en dos categorías (extemporáneo y TAG de baja, p. ej.). Si ya va en un
+  // reclamo activo de OTRA categoría —por renglón (decisión «reclamado») o por la categoría completa (lote 0)—, no se cobra otra vez.
+  const yaReclamados = await indicesEnReclamoDeOtraCategoria(tenantId, entrada.desgloseId, entrada.categoria, reporte.revision.candidatos, decisiones, decididos);
+  let cands = reporte.revision.candidatos.filter((c) => c.categoria === entrada.categoria && !c.justificacion && !decididos.has(`${c.indice}|${c.categoria}`) && !yaReclamados.has(c.indice));
   if (cands.length === 0) return { ok: false, motivo: `No hay candidatos pendientes de «${ETIQUETA_CATEGORIA_COBRO[entrada.categoria]}» en ese desglose (los que había ya se descartaron, justificaron o reclamaron).` };
   // A37-L-02: en «clase distinta de 3 y 5» el monto del reclamo es el EXCESO contra la tarifa confirmada, no el cruce completo.
   let montosClase: Map<number, number | null> | null = null;

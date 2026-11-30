@@ -263,6 +263,35 @@ describe('el seguimiento de reclamos de punta a punta', () => {
     expect(db.tablas.peaje_reclamo).toHaveLength(1);
   }, 60_000);
 
+  it('C37 / R07-05: un cruce ya incluido en un reclamo activo de OTRA categoría no se vuelve a cobrar', async () => {
+    const { id } = await subir('01 A 10 DE MARZO.xlsx', { filas: 500, inicio: '2026-03-01', extemporaneos: 10 });
+    const rep = await R.revisionDeDesglose(T, id);
+    const ext = (rep?.revision.candidatos ?? []).filter((c) => c.categoria === 'extemporaneo');
+    expect(ext.length).toBeGreaterThan(0);
+    const creadoExt = await R.crearReclamoDeCategoria(T, { desgloseId: id, categoria: 'extemporaneo', enviadoEn: '2026-03-11' });
+    if (!creadoExt.ok) throw new Error(creadoExt.motivo);
+
+    // El TAG del primer extemporáneo se da de baja antes de su cruce: ese cruce cae TAMBIÉN en «TAG dado de baja».
+    const tag = ext[0].tag as string;
+    expect(await R.altaBajaDeTag(T, { tag, bajaEn: '2026-02-01', motivo: 'Unidad vendida' })).toEqual({ ok: true });
+    const rep2 = await R.revisionDeDesglose(T, id);
+    const baja = (rep2?.revision.candidatos ?? []).filter((c) => c.categoria === 'tag_dado_de_baja');
+    const idxExt = new Set(ext.map((c) => c.indice));
+    const traslape = baja.filter((c) => idxExt.has(c.indice));
+    expect(traslape.length).toBeGreaterThan(0);
+    const libres = baja.filter((c) => !idxExt.has(c.indice));
+    const esperado = Math.round(libres.reduce((s, c) => s + c.monto, 0) * 100) / 100;
+
+    const creadoBaja = await R.crearReclamoDeCategoria(T, { desgloseId: id, categoria: 'tag_dado_de_baja' });
+    if (libres.length === 0) {
+      expect(creadoBaja.ok).toBe(false);
+      return;
+    }
+    if (!creadoBaja.ok) throw new Error(creadoBaja.motivo);
+    const fila = db.tablas.peaje_reclamo.find((f) => f.categoria === 'tag_dado_de_baja');
+    expect(fila).toMatchObject({ n_cruces: libres.length, monto_reclamado: esperado });
+  }, 60_000);
+
   it('un doble envío (dos pestañas, un reintento) choca con el candado de idempotencia y no crea una fila gemela', async () => {
     // HALLAZGO ALTO #1 (auditoría adversarial): el formulario ya deshabilita su botón mientras la
     // acción corre (useActionState), pero esa es defensa de UI. Aquí se prueba la defensa de BASE: el
