@@ -234,12 +234,15 @@ describe('retención 0332/0335: rollout concurrente y fail-closed', () => {
     expect(postgres).toContain('PGUSER=postgres bash supabase/tests/0335_db_retencion_r3_concurrencia.sh');
   });
 
-  it('staging y producción validan URL explícita o pooler enlazado antes de db push', () => {
+  it('staging valida URL explícita o pooler enlazado antes de db push; producción ya no hace db push', () => {
     expect(deploy).toContain('secrets.SUPABASE_DB_URL_STAGING');
     expect(deploy).toContain('secrets.SUPABASE_DB_URL_PRODUCTION');
     const staging = deploy.slice(deploy.indexOf('\n  supabase-dry-run:'), deploy.indexOf('\n  preview:'));
     const produccion = deploy.slice(deploy.indexOf('\n  production_migrations:'), deploy.indexOf('\n  production_candidate:'));
-    for (const [nombre, job] of [['staging', staging], ['production_migrations', produccion]] as const) {
+    // C35 / R08-03 (30-nov-2026): producción falla cerrado antes de tocar la base (historial mixto); ver sin_db_push_produccion_c35.test.ts.
+    expect(produccion).not.toContain(' db push');
+    expect(produccion).toContain('exit 1');
+    for (const [nombre, job] of [['staging', staging]] as const) {
       const preflightEnJob = job.indexOf('supabase-preflight.mjs preflight');
       expect(job.indexOf(' link --project-ref')).toBeLessThan(preflightEnJob);
       const primerPushEnJob = job.indexOf(' db push');

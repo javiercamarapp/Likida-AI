@@ -38,11 +38,15 @@ describe('cambios-ci: filtro de los checks pesados', () => {
     expect(pr('verificar', ['.github/workflows/ci.yml'])).toBe(true);
   });
 
-  it('Postgres: solo supabase/, scripts/ci/, workflows y migraciones_verificadas.test.ts', () => {
+  it('Postgres: solo supabase/, scripts/ci/, workflows, migraciones_verificadas.test.ts y liquidacion_externa/', () => {
     expect(pr('postgres', ['supabase/migrations/1000_x.sql'])).toBe(true);
     expect(pr('postgres', ['scripts/ci/banco-tenant.mjs'])).toBe(true);
     expect(pr('postgres', ['.github/workflows/ci-postgres.yml'])).toBe(true);
     expect(pr('postgres', ['src/lib/likida/migraciones_verificadas.test.ts'])).toBe(true);
+    // C24 (30-nov-2026): el lote de RH tiene prueba de integración contra el Postgres de este job; un PR que solo toca su código
+    // tiene que correrla (el correo repetido del 30-nov pasó CI porque ningún job con base real miraba ese código).
+    expect(pr('postgres', ['src/lib/likida/liquidacion_externa/entrega_correo.ts'])).toBe(true);
+    expect(pr('postgres', ['src/lib/likida/liquidacion_externa/repo_correo.ts'])).toBe(true);
     expect(pr('postgres', ['src/app/dashboard/page.tsx', 'src/lib/likida/otra.ts', 'public/a.png', 'package.json'])).toBe(false);
   });
 

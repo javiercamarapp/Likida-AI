@@ -111,6 +111,14 @@ fi
 echo "═══ 1/3 · Aplicando migraciones pendientes (project: $REF, CLI $SUPABASE_CLI_VERSION) ═══"
 echo "--- dry-run: esto es lo que se aplicaría ---"
 npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --db-url "$SUPABASE_DB_URL" ${INCLUIR[@]+"${INCLUIR[@]}"} --dry-run
+# C35 / R08-03 (auditoría 30-nov-2026): en producción el dry-run es solo diagnóstico. Su `schema_migrations` mezcla versiones
+# `0001`–`0303` con timestamps: el push real re-aplicaría cientos de migraciones. Producción se migra a mano según
+# supabase/APLICAR-EN-PRODUCCION.md (CT-BAS-08); este script solo migra staging.
+if [ "$REF_URL_CONEXION" = "$REF_PRODUCCION" ]; then
+  echo "db push contra producción está prohibido (historial mixto). Aplica a mano según supabase/APLICAR-EN-PRODUCCION.md"
+  echo "y verifica con: node scripts/ci/verificar-migraciones-aplicadas.mjs"
+  exit 5
+fi
 npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --db-url "$SUPABASE_DB_URL" ${INCLUIR[@]+"${INCLUIR[@]}"}
 
 echo "═══ 2/3 · Verificando el CONJUNTO completo contra migraciones_aplicadas() ═══"

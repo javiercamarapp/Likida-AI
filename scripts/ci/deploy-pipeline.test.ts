@@ -50,8 +50,10 @@ describe('promoción del artefacto Production probado', () => {
     expect(job('quality')).toContain('npm run test:coverage');
     expect(job('quality')).toContain('node scripts/ci/audit-runtime.mjs');
     const migrations = job('production_migrations');
-    expect(migrations.indexOf('supabase-preflight.mjs backup')).toBeGreaterThan(-1);
-    expect(migrations.indexOf('supabase-preflight.mjs backup')).toBeLessThan(migrations.indexOf('supabase-preflight.mjs preflight'));
+    // C35 / R08-03 (30-nov-2026): producción ya no se migra por este workflow (historial mixto); el job falla cerrado antes de
+    // cualquier DDL, así que ya no hay respaldo ni preflight que ordenar aquí. Ver sin_db_push_produccion_c35.test.ts.
+    expect(migrations).not.toMatch(/supabase-preflight\.mjs preflight/);
+    expect(migrations).not.toMatch(/npx[^\n]+ db push\n/);
     expect(job('supabase-dry-run')).toContain(STAGING_REF);
     expect(job('supabase-dry-run')).toMatch(/db push --dry-run\n\s+npx[^\n]+ db push\n/);
     expect(migrations).toContain(PRODUCTION_REF);

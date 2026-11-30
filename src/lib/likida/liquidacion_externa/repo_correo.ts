@@ -71,9 +71,9 @@ export interface ConfigCorreo {
   enviaCoordinador: boolean;
   enviaRh: boolean;
   /**
-   * C09 (auditoría 30-nov-2026), migración 1016: modo «solo RH». `false` = la flota NO manda el desglose al operador (acuerdo del
+   * C09 (auditoría 30-nov-2026), migración 1017: modo «solo RH». `false` = la flota NO manda el desglose al operador (acuerdo del
    * 17-nov: no se piden correos de operador): no hay entrega al operador ni se abre `operador_sin_correo`, y el panel no pinta «Sin correo».
-   * Ausente (base sin la 1016, o quien arma la config a mano) = `true`, el comportamiento de siempre.
+   * Ausente (base sin la 1017, o quien arma la config a mano) = `true`, el comportamiento de siempre.
    */
   enviaOperador?: boolean;
   etiquetaViaje: string;
@@ -239,9 +239,9 @@ const COLS_CONFIG_0933 = 'remitente_correo, revisores, primer_mes_hasta';
 const COLS_CONFIG_0940 = 'no_enviar_antes_de';
 const COLS_CONFIG_SIN_0940 = `${COLS_CONFIG_BASE}, ${COLS_CONFIG_0933}`;
 const COLS_CONFIG = `${COLS_CONFIG_SIN_0940}, ${COLS_CONFIG_0940}`;
-/** C09: la columna de la migración 1016 (modo «solo RH»). Con una base que aún no la tiene se lee sin ella (el operador sigue recibiendo). */
-const COLS_CONFIG_CON_1016 = `${COLS_CONFIG}, envia_operador`;
-const faltaColumna1016 = (e: ErrorPg): boolean => !!e && /envia_operador/.test(e.message ?? '');
+/** C09: la columna de la migración 1017 (modo «solo RH»). Con una base que aún no la tiene se lee sin ella (el operador sigue recibiendo). */
+const COLS_CONFIG_CON_1017 = `${COLS_CONFIG}, envia_operador`;
+const faltaColumna1017 = (e: ErrorPg): boolean => !!e && /envia_operador/.test(e.message ?? '');
 const faltaColumna0933 = (e: ErrorPg): boolean => !!e && /remitente_correo|revisores|primer_mes_hasta/.test(e.message ?? '');
 const faltaColumna0940 = (e: ErrorPg): boolean => !!e && /no_enviar_antes_de/.test(e.message ?? '');
 
@@ -288,10 +288,10 @@ export async function leerConfigCorreo(tenantId: string): Promise<Lectura<Config
   // Una sola consulta con las columnas que se pidan: cada respaldo de abajo solo cambia la lista.
   const leerCon = (cols: string) => acotada(supabaseAdmin().from('liquidacion_correo_config')
     .select(cols).eq('tenant_id', tenantId).maybeSingle(), 'liqcorreo.config_leer');
-  let res = await leerCon(COLS_CONFIG_CON_1016);
-  // C09: una base sin la 1016 (modo «solo RH») se lee con todo lo demás; el operador sigue recibiendo como siempre.
-  if (faltaColumna1016((res as unknown as { error: ErrorPg }).error)) {
-    logger.warn('liqcorreo.config_sin_1016', {});
+  let res = await leerCon(COLS_CONFIG_CON_1017);
+  // C09: una base sin la 1017 (modo «solo RH») se lee con todo lo demás; el operador sigue recibiendo como siempre.
+  if (faltaColumna1017((res as unknown as { error: ErrorPg }).error)) {
+    logger.warn('liqcorreo.config_sin_1017', {});
     res = await leerCon(COLS_CONFIG);
   }
   // Una base sin la 0940 (fecha de corte) pero con la 0933: se lee con todo lo demás (los revisores NO se pierden); sin corte.

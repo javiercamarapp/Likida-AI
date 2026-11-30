@@ -10,6 +10,27 @@
 
 begin;
 
+-- 30-nov-2026 (auditoría, C38/R15-H4): el check requerido falló en master el 29-nov a las 05:03 UTC con
+-- «consolidado: esperado 7, obtenido 8» sin tocar este módulo. Causa: los eventos se sembraban en
+-- `now() - 120 días` y `+ 1 hora`; ese día el primero caía el 31-jul 23:03 (hora de México) y el segundo
+-- el 1-ago 00:03, en OTRO mes que el snapshot. La prueba dependía del reloj. Ahora los eventos de 120 días
+-- se anclan a la MITAD del mes de `now() - 120 días` (día 15, 12:00 hora de México): siguen a más de 92 días
+-- (lo que esta prueba ejerce) y la hora extra nunca cruza de mes, sea cual sea la fecha de la corrida.
+create temp table ancla_0330 on commit drop as
+select ((date_trunc('month', (now() - interval '120 days') at time zone 'America/Mexico_City')
+         + interval '14 days 12 hours') at time zone 'America/Mexico_City') as t;
+
+do $ancla$
+declare a timestamptz := (select t from ancla_0330);
+begin
+  if a > now() - interval '92 days' then raise exception '0330 ancla: % no está a más de 92 días', a; end if;
+  if date_trunc('month', a at time zone 'America/Mexico_City')
+     <> date_trunc('month', (a + interval '1 hour') at time zone 'America/Mexico_City') then
+    raise exception '0330 ancla: el evento + 1 hora cruza de mes (%)', a;
+  end if;
+end
+$ancla$;
+
 insert into public.tenant(id, nombre) values
   ('33200000-0000-4000-8000-000000000001', 'Producto atrasado 0332'),
   ('33200000-0000-4000-8000-000000000002', 'Producto frontera 0332'),
@@ -21,8 +42,8 @@ insert into public.tenant(id, nombre) values
 update public.producto_evento_estado set detalle_desde = null where singleton;
 
 insert into public.producto_evento(tenant_id, pantalla, accion, created_at) values
-  ('33200000-0000-4000-8000-000000000001', 'viajes', 'pageview', now() - interval '120 days'),
-  ('33200000-0000-4000-8000-000000000001', 'resumen', 'pageview', now() - interval '120 days' + interval '1 hour');
+  ('33200000-0000-4000-8000-000000000001', 'viajes', 'pageview', (select t from ancla_0330)),
+  ('33200000-0000-4000-8000-000000000001', 'resumen', 'pageview', (select t from ancla_0330) + interval '1 hour');
 
 -- Los dos lados de la frontera. Ninguno puede desaparecer ni producir un
 -- bucket mensual parcialmente contado.
@@ -34,12 +55,12 @@ insert into public.producto_evento(tenant_id, pantalla, accion, created_at) valu
 insert into public.producto_evento_mensual(tenant_id, mes, eventos)
 values (
   '33200000-0000-4000-8000-000000000003',
-  date_trunc('month', (now() - interval '120 days') at time zone 'America/Mexico_City')::date,
+  date_trunc('month', (select t from ancla_0330) at time zone 'America/Mexico_City')::date,
   7
 );
 insert into public.producto_evento(tenant_id, pantalla, accion, created_at) values
-  ('33200000-0000-4000-8000-000000000003', 'viajes', 'pageview', now() - interval '120 days'),
-  ('33200000-0000-4000-8000-000000000003', 'resumen', 'pageview', now() - interval '120 days' + interval '1 hour');
+  ('33200000-0000-4000-8000-000000000003', 'viajes', 'pageview', (select t from ancla_0330)),
+  ('33200000-0000-4000-8000-000000000003', 'resumen', 'pageview', (select t from ancla_0330) + interval '1 hour');
 
 -- Selectividad suficiente para demostrar que, una vez publicado el watermark,
 -- el predicado temporal entra por el índice aunque el detalle viejo siga vivo.

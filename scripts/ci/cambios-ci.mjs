@@ -32,7 +32,9 @@ export const PERFILES = {
     /^supabase\//.test(f) ||
     /^scripts\/ci\//.test(f) ||
     /^\.github\/workflows\//.test(f) ||
-    f === 'src/lib/likida/migraciones_verificadas.test.ts',
+    f === 'src/lib/likida/migraciones_verificadas.test.ts' ||
+    // C24 (30-nov-2026): el lote de RH corre aquí su prueba de integración contra Postgres real.
+    /^src\/lib\/likida\/liquidacion_externa\//.test(f),
   // Navegador contra el producto: la app, lo que se sirve, la propia suite, la pila local (supabase/ trae
   // migraciones y seed que levantan la pila; scripts/ci/e2e/ la arranca) y la configuración de build.
   e2e: (f) =>

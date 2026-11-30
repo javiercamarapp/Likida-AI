@@ -167,7 +167,10 @@ describe('escala del tope (60 000 líneas)', () => {
     expect(LOTE_INSERCION_LINEAS).toBe(1000);
   });
 
-  it('importa 60 000 en lotes de 1 000, concilia y revisa (reglas+atípicos) sin pasarse de tiempo ni de memoria', async () => {
+  // 30-nov-2026 (auditoría, C38/H18-11): la corrida 45706166752 falló con «expected 107423.756 to be less than 100000» en el
+  // paso CON cobertura. La instrumentación de v8 cobra por llamada: bajo --coverage el presupuesto mide la instrumentación, no el
+  // algoritmo. Se salta ahí y corre a plena fuerza en el paso «Pruebas de tiempo (sin cobertura)» de ci.yml.
+  it.skipIf(process.env.LIKIDA_COBERTURA === '1')('importa 60 000 en lotes de 1 000, concilia y revisa (reglas+atípicos) sin pasarse de tiempo ni de memoria', async () => {
     const { buffer, esperado } = generarLibroEscala(MAX_LINEAS_DESGLOSE, { semilla: 11 });
     expect(esperado.cruces).toBe(60_000);
 
@@ -208,7 +211,7 @@ describe('escala del tope (60 000 líneas)', () => {
     expect(rssMb).toBeLessThan(1500);
   }, 300_000);
 
-  it('REN-34-1: concilia 60 000 líneas que CUADRAN (anotación distinta cada una) con ~120 escrituras, no 60 000', async () => {
+  it.skipIf(process.env.LIKIDA_COBERTURA === '1')('REN-34-1: concilia 60 000 líneas que CUADRAN (anotación distinta cada una) con ~120 escrituras, no 60 000', async () => {
     // El caso caro de verdad: cada línea con su gasto → su vínculo propio. (El test de arriba no siembra gastos: todo
     // sale «sin contraparte», el único caso en que el agrupado por «misma anotación» ya ahorraba escrituras.)
     const n = MAX_LINEAS_DESGLOSE;

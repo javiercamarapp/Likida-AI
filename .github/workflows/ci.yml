@@ -120,12 +120,14 @@ jobs:
 
       # LAS PRUEBAS DE TIEMPO, SIN INSTRUMENTAR — lo que el paso de arriba salta.
       #
+      # 30-nov-2026 (C38/H18-11): también los presupuestos de CPU de peajes/escala (60 000 líneas), que bajo cobertura
+      # medían la instrumentación (107 s contra 100 s en la corrida 45706166752).
       # Son segundos: cuatro archivos, no la suite. `pruebas_en_ci.test.ts` falla
       # si alguien añade un `skipIf(LIKIDA_COBERTURA)` en un archivo que este
       # comando no alcanza, que es como se perdieron estas dos.
       - name: Pruebas de tiempo (sin cobertura)
         if: steps.cambios.outputs.relevante == 'true'
-        run: npx vitest run fundamento duplicados
+        run: npx vitest run fundamento duplicados peajes/escala.test
 
       # El build va al final porque es el más lento, y porque los tres de arriba
       # atrapan casi todo lo que lo haría fallar. Ya cazó un fallo real que solo

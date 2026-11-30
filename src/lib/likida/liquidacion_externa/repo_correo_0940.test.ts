@@ -66,7 +66,7 @@ describe('A1-01 · lectura de la fecha de corte', () => {
   });
 });
 
-describe('C09 · modo «solo RH» (migración 1016, `envia_operador`)', () => {
+describe('C09 · modo «solo RH» (migración 1017, `envia_operador`)', () => {
   it('lee envia_operador: false ⇒ enviaOperador=false; sin valor ⇒ true', async () => {
     respuestas = [{ data: { canal: 'correo', activa: true, envia_operador: false }, error: null }];
     const c = await r.leerConfigCorreo(T);
@@ -77,9 +77,9 @@ describe('C09 · modo «solo RH» (migración 1016, `envia_operador`)', () => {
     expect(d.ok && d.valor.enviaOperador).toBe(true);
   });
 
-  it('una base SIN la 1016 vuelve a leer sin la columna (con el corte y los revisores) y el operador sigue recibiendo', async () => {
-    const sinColumna1016 = { data: null, error: { message: 'column liquidacion_correo_config.envia_operador does not exist', code: '42703' } };
-    respuestas = [sinColumna1016, { data: { canal: 'correo', activa: true, no_enviar_antes_de: '2026-11-02' }, error: null }];
+  it('una base SIN la 1017 vuelve a leer sin la columna (con el corte y los revisores) y el operador sigue recibiendo', async () => {
+    const sinColumna1017 = { data: null, error: { message: 'column liquidacion_correo_config.envia_operador does not exist', code: '42703' } };
+    respuestas = [sinColumna1017, { data: { canal: 'correo', activa: true, no_enviar_antes_de: '2026-11-02' }, error: null }];
     const c = await r.leerConfigCorreo(T);
     expect(c.ok && c.valor).toMatchObject({ enviaOperador: true, noEnviarAntes: '2026-11-02' });
     expect(llamadas).toHaveLength(2);

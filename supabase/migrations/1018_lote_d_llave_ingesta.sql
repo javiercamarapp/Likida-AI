@@ -1,4 +1,4 @@
--- 1016 (lote D, auditoría 30-nov-2026, C12) — área de llave de API «solo ingesta».
+-- 1018 (lote D, auditoría 30-nov-2026, C12) — área de llave de API «solo ingesta».
 --
 -- La llave del TMS solo podía ser `administracion` porque el POST de desgloses la exige, y con eso la misma credencial que vive
 -- en el sistema de un tercero también reescribía `/contactos`, daba de alta viajes y leía todo el dinero de la flota. El área
@@ -19,4 +19,4 @@ alter table public.tenant_api_key add constraint tenant_api_key_area_dominio
   check (area in ('operacion', 'dinero', 'administracion', 'ingesta_liquidaciones'));
 
 comment on column public.tenant_api_key.area is
-  'Qué puede leer, con el vocabulario de lib/auth/visibilidad.ts. Una llave de operación no lee el margen. ingesta_liquidaciones (1016) no lee nada: solo abre el POST de desgloses.';
+  'Qué puede leer, con el vocabulario de lib/auth/visibilidad.ts. Una llave de operación no lee el margen. ingesta_liquidaciones (1018) no lee nada: solo abre el POST de desgloses.';
