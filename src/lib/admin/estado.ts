@@ -152,6 +152,10 @@ export interface ResumenComponente {
   diasMedidos: number;
   /** Disponibilidad medida = mediciones sin caída ÷ mediciones; `null` si no hay ninguna. */
   disponibilidadPct: number | null;
+  /** C23 (30-nov): días con degradación medida (sin caída). La disponibilidad
+   *  no los descuenta, así que se publican al lado para no leer «100 %» junto
+   *  a «Degradado». */
+  diasDegradados: number;
 }
 
 /** Los 30 días terminando en `hoy` (YYYY-MM-DD en hora MX), del más antiguo al más nuevo. */
@@ -175,16 +179,18 @@ export function resumirEstado(filas: DiaEstado[], componentes: readonly Componen
     let muestras = 0;
     let caidas = 0;
     let diasMedidos = 0;
+    let diasDegradados = 0;
     const celdas = dias.map((dia) => {
       const f = delComp.get(dia);
       if (!f || f.muestras <= 0) return { dia, celda: 'sin_medicion' as const };
       diasMedidos++;
       muestras += f.muestras;
       caidas += f.caidas;
+      if (f.caidas === 0 && f.degradadas > 0) diasDegradados++;
       return { dia, celda: f.caidas > 0 ? ('caido' as const) : f.degradadas > 0 ? ('degradado' as const) : ('ok' as const) };
     });
     return {
-      componente, dias: celdas, muestras, diasMedidos,
+      componente, dias: celdas, muestras, diasMedidos, diasDegradados,
       disponibilidadPct: muestras > 0 ? Math.round(((muestras - caidas) / muestras) * 10_000) / 100 : null,
     };
   });

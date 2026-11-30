@@ -15,7 +15,7 @@ export const publico: Record<keyof typeof publicoEs, string> = {
   'est.c.base.nombre': 'Database',
   'est.c.base.mide': 'A real query to the production database, from the same check.',
   'est.c.crons.nombre': 'Scheduled jobs',
-  'est.c.crons.mide': 'Background jobs (collections, invoicing, notices) run on time and finish successfully.',
+  'est.c.crons.mide': 'Checks that background jobs (collections, invoicing, notices) run on time and finish without errors.',
   'est.c.whatsapp.nombre': 'WhatsApp',
   'est.c.whatsapp.mide': 'Our WhatsApp pipeline (receive, process and send) is up to date. It does not measure the Meta network.',
   'est.c.correo.nombre': 'Email',
@@ -40,6 +40,7 @@ export const publico: Record<keyof typeof publicoEs, string> = {
   'est.hist.ilegible': 'The history could not be read.',
   'est.hist.sin': 'No measurements in the last 30 days.',
   'est.hist.disp': 'Measured availability: {pct} % · {muestras} measurements over {dias} of 30 days.',
+  'est.hist.degradados': '{n} days with degraded performance in 30 (availability only counts outages).',
   'est.como': 'How to read it: availability is the share of measurements without an outage; a gray day has no measurements (it counts as neither good nor bad) and a red day had at least one measured outage, even if it lasted minutes. If the whole platform went down, this page would not respond either. More on how we protect your information in <enlace>Security</enlace>.',
 
   'pg.meta.titulo': 'Your invoice',
