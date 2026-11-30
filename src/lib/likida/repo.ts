@@ -7,6 +7,7 @@ import { logger } from '@/lib/logger';
 import { round2 } from '@/lib/formato';
 import { revisarAvisoIntegral, type DatosIntegral, type SenalGps } from './privacidad';
 import { urlAvisoAlojada } from './privacidad_liga';
+import { senalNominaPorCorreo } from './privacidad_nomina';
 import { CONECTORES_GPS } from './conectores/gps';
 import { acotada } from './presupuesto';
 import { traerTodo, conteo } from './pg';
@@ -1476,6 +1477,7 @@ export async function getDatosResponsable(
   // A37-S12-09: la señal de GPS (consultas con service role) se mide SOLO si la flota existe; un id inventado en /aviso/<uuid>
   // ya no cuesta dos consultas por petición.
   const gpsPromise = senalGpsFlota(tenantId);
+  const nominaPromise = senalNominaPorCorreo(tenantId); // C31 (30-nov-2026): la sección de nómina del aviso
   // AUDITORÍA 28, LEG-A2 [ALTO]: `url_aviso_privacidad` no tiene un solo
   // escritor (ninguna pantalla de /admin ni /dashboard la captura), así que
   // con la columna vacía el simplificado cerraba en "la empresa aún no lo
@@ -1505,6 +1507,7 @@ export async function getDatosResponsable(
     contactoPrivacidad: (data.contacto_privacidad as string | null) ?? null,
     // Nunca lanza: sus fallos ya son `no_medible` (caso amplio) adentro.
     gps: await gpsPromise,
+    nominaPorCorreo: await nominaPromise,
   };
   // La URL del integral NO se exige aquí. Devolver `null` por su ausencia hacía
   // que el operador no recibiera NADA: el aviso simplificado sí se puede armar

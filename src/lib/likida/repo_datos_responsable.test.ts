@@ -19,11 +19,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // ═══════════════════════════════════════════════════════════════════════════
 
 let fila: Record<string, unknown> | null = null;
+/** La fila de `liquidacion_correo_config` (C31): `null` = sin fila, canal WhatsApp por omisión. */
+let configCorreo: Record<string, unknown> | null = null;
 
 const from = vi.fn((_tabla?: string) => {
   const enlace: Record<string, unknown> = {};
   for (const m of ['select', 'eq']) enlace[m] = () => enlace;
-  enlace.maybeSingle = async () => ({ data: fila, error: null });
+  enlace.maybeSingle = async () => ({ data: _tabla === 'liquidacion_correo_config' ? configCorreo : fila, error: null });
   return enlace;
 });
 
@@ -35,7 +37,7 @@ const { getDatosResponsable } = await import('./repo');
 const { firmarAvisoFlota } = await import('./privacidad_liga');
 const { avisoSimplificado, avisoIntegral } = await import('./privacidad');
 
-beforeEach(() => { fila = null; });
+beforeEach(() => { fila = null; configCorreo = null; });
 
 describe('A37-S12-09: una flota inexistente no cuesta la consulta de GPS', () => {
   it('con el tenant desconocido solo se consulta `tenant`; con uno real, también el conector', async () => {
@@ -46,7 +48,18 @@ describe('A37-S12-09: una flota inexistente no cuesta la consulta de GPS', () =>
     fila = { razon_social: 'FLOTA SA DE CV', domicilio_fiscal: 'Calle 1', url_aviso_privacidad: '', contacto_privacidad: null };
     from.mockClear();
     await getDatosResponsable('t1');
-    expect(from.mock.calls.map((c) => (c as unknown as string[])[0])).toEqual(['tenant', 'conector_credencial']);
+    expect(from.mock.calls.map((c) => (c as unknown as string[])[0]).sort()).toEqual(['conector_credencial', 'liquidacion_correo_config', 'tenant']);
+  });
+});
+
+describe('C31 (30-nov-2026): getDatosResponsable mide si la flota manda la nómina por correo', () => {
+  it('canal correo → nominaPorCorreo; sin fila (WhatsApp) → false', async () => {
+    fila = { razon_social: 'FLOTA SA DE CV', domicilio_fiscal: 'Calle 1', url_aviso_privacidad: '', contacto_privacidad: null };
+    expect((await getDatosResponsable('t1'))?.nominaPorCorreo).toBe(false);
+    configCorreo = { canal: 'correo', activa: false };
+    expect((await getDatosResponsable('t1'))?.nominaPorCorreo).toBe(true);
+    configCorreo = { canal: 'whatsapp', activa: true };
+    expect((await getDatosResponsable('t1'))?.nominaPorCorreo).toBe(false);
   });
 });
 
