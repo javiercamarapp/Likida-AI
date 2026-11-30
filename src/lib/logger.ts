@@ -231,21 +231,38 @@ function reportarAlServidor(level: Level, msg: string, meta?: Record<string, unk
   }
 }
 
+/** C28 (30-nov): el ID de correlación vigente, si `observability/correlacion`
+ *  registró su gancho (solo servidor). Ver ese módulo. */
+const GANCHO_CORRELACION = Symbol.for('likida.correlacion');
+function correlacionActual(): string | undefined {
+  const gancho = (globalThis as unknown as Record<symbol, unknown>)[GANCHO_CORRELACION];
+  if (typeof gancho !== 'function') return undefined;
+  try {
+    const id: unknown = gancho();
+    return typeof id === 'string' && id ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function emit(level: Level, msg: string, meta?: Record<string, unknown>, opciones: { aSentry?: boolean } = {}) {
   const mensaje = redactarTexto(msg);
+  const rid = correlacionActual();
   const redactado = meta ? redactMeta(meta) : undefined;
   // `t` iba vacío "para no romper determinismo de tests" y ninguna prueba lo
   // usaba: lo que sí pasaba es que dos líneas idénticas tampoco se podían
   // ordenar en el tiempo. Se emite ISO-8601 porque es lo primero que se mira
   // cuando hay que cruzar un log con la hora de un mensaje de WhatsApp.
-  const line = { t: new Date().toISOString(), level, msg: mensaje, ...(redactado ? { meta: redactado } : {}) };
+  const line = { t: new Date().toISOString(), level, msg: mensaje, ...(rid ? { rid } : {}), ...(redactado ? { meta: redactado } : {}) };
   const out = level === 'error' || level === 'warn' ? console.error : console.log;
   out(JSON.stringify(line));
 
   // A Sentry solo lo que merece atención humana, y ya redactado. El import es
   // perezoso para no arrastrar el paquete en tests ni en el cliente.
   if ((level === 'error' || level === 'warn') && process.env.SENTRY_DSN && opciones.aSentry !== false) {
-    void import('./observability/sentry').then((s) => s.reportar(level, mensaje, redactado));
+    // `corrida` está en la lista blanca de `extra` y NO entra al fingerprint.
+    const aSentry = rid ? { ...(redactado ?? {}), corrida: rid } : redactado;
+    void import('./observability/sentry').then((s) => s.reportar(level, mensaje, aSentry));
   }
 
   // Y del cliente al servidor, para que un fallo solo-de-cliente deje rastro

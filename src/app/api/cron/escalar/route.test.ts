@@ -179,6 +179,16 @@ describe('GET /api/cron/escalar — el cron ya no miente en verde', () => {
     expect(alertarOperador).toHaveBeenCalledWith('cron.cobranza', expect.objectContaining({ codigo: expect.any(String) }));
   });
 
+  // AUDITORÍA 30-nov (C28, H16-06): una corrida = un ID de correlación, para
+  // agrupar sus líneas de log.
+  it('los motores corren dentro de un ID de correlación de la corrida', async () => {
+    const { idCorrelacionActual } = await import('@/lib/observability/correlacion');
+    let visto: string | undefined;
+    escalarViajesSinAceptar.mockImplementation(async () => { visto = idCorrelacionActual(); return { escalados: 0 }; });
+    await GET(peticion('Bearer secreto-de-prueba'));
+    expect(visto).toMatch(/^rid_[0-9a-f]{12}$/);
+  });
+
   it('sin el secreto correcto no corre nada', async () => {
     const res = await GET(peticion('Bearer equivocado'));
     expect(res.status).toBe(401);

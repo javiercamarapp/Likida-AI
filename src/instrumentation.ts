@@ -85,6 +85,9 @@ export async function onRequestError(
       tipo: context?.routeType,
       metodo: request?.method,
       digest: digestDe(err),
+      // C28 (30-nov, H16-06): el ID que la plataforma da a la petición, para
+      // cruzar esta línea con el log de Vercel sin depender de la hora.
+      peticion: request?.headers?.['x-request-id'] ?? request?.headers?.['x-vercel-id'],
     });
     // Aquí sí se puede esperar: la respuesta al usuario ya se decidió, y este es
     // el punto donde la invocación está a punto de terminar.

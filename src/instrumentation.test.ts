@@ -77,6 +77,19 @@ describe('onRequestError — el fallo de una superficie web deja línea', () => 
     expect(reportarExcepcion.mock.calls[0][1]).toMatchObject({ ruta: '/dashboard/[id]', tipo: 'render', metodo: 'GET' });
   });
 
+  // C28 (30-nov, H16-06): el ID de la petición que da la plataforma queda en la
+  // línea, para cruzarla con el log de Vercel sin depender de la hora.
+  it('la línea lleva el ID de la petición (x-vercel-id o x-request-id)', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { onRequestError } = await import('./instrumentation');
+    await onRequestError(
+      new Error('falla'),
+      { path: '/api/v1/x', method: 'POST', headers: { 'x-vercel-id': 'iad1::abcde-1764547200000-f00d' } },
+      { routerKind: 'App Router', routePath: '/api/v1/x', routeType: 'route' },
+    );
+    expect(String(spy.mock.calls[0][0])).toContain('"peticion":"iad1::abcde-1764547200000-f00d"');
+  });
+
   it('nunca lanza: un fallo del reporte no puede sumarse al fallo original', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { onRequestError } = await import('./instrumentation');

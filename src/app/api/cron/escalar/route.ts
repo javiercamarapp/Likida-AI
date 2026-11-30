@@ -10,6 +10,7 @@ import { errorDeBarrido, motivoDeFallo, motivoSinDestinatario, type MotorConFall
 import { puertaCron, registrarLatido, leerLatido, type EstadoLatido } from '@/lib/admin/salud';
 import { conRelojDuro } from '../_reloj_duro';
 import { appUrl } from '@/lib/env';
+import { conCorrelacion, nuevaCorrelacion } from '@/lib/observability/correlacion';
 import { tenantsConPerfil } from '@/lib/auth/perfil_tenant';
 
 export const runtime = 'nodejs';
@@ -189,7 +190,12 @@ function ilegible(interruptor: NombreInterruptor) {
   };
 }
 
+/** C28 (30-nov): cada corrida corre con su ID de correlación (`rid` en cada línea de log). */
 export async function GET(req: Request) {
+  return conCorrelacion(nuevaCorrelacion(), () => correr(req));
+}
+
+async function correr(req: Request) {
   // La puerta común (RES-7). Sin cuerpo en el 401 —a quien no está autorizado
   // no se le dice qué hay detrás— pero CON log y `codigo: 'cron_401'`, y con
   // alerta al operador cuando el secreto no está configurado.
