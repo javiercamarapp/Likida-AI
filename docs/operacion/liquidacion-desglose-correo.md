@@ -13,7 +13,8 @@ el asunto ni en el cuerpo. El detalle va solo en el archivo adjunto.
 Likida no edita los importes de un desglose recibido: el agente solo envía el desglose y no procesa bonos ni condiciones.
 
 Se envía **un correo por destinatario**, nunca uno solo con copias. Así el rebote o la queja de uno no oculta lo de los
-demás y cada envío tiene su propio estado.
+demás y cada envío tiene su propio estado. Excepción: desde el 28-nov-2026 el rol `rh` sale en **un correo por corrida**
+(ver 7.1, «Lote a RH»).
 
 | Rol | Quién es | De dónde sale |
 |---|---|---|
@@ -235,6 +236,94 @@ ya recibido (lo vigila la prueba `guardia_sin_edicion.test.ts`). Lo permitido es
 resolver excepciones. Si un pago está mal, se corrige en el sistema de origen y se reimporta; el camino previsto es que entre como una nueva generación, con su motivo,
 y la anterior quede como constancia (hoy reintentar la misma liquidación no pisa el desglose recibido). Si el dueño pide algún día poder editar un pago, el contrato `aprobacion_mancomunada.ts` ya fija la
 regla (dos personas distintas y bitácora sin importes); nace apagado y sin pantalla, y encenderlo es una decisión aparte.
+
+## 7.1 Lote a RH (vigente desde el 28-nov-2026)
+
+**Qué cambia.** Las entregas con rol `rh` ya no salen una por una: es la excepción a la regla de «un correo por
+destinatario» de la sección 1. Por cada corrida del sistema de origen sale **un correo** a los buzones de
+`rh_correos` (hasta 3, todos en el mismo «para»), con copia oculta y dirección de respuesta `ventas@likida.ai`. El
+remitente es `remitente_correo` de la flota si está configurado, y si no, `ventas@likida.ai`. Lleva un Excel por
+desglose. Si hay más de 60 adjuntos, sale en varias partes («parte 1 de N»). El asunto y el cuerpo no llevan importes.
+Operador, coordinador y archivo siguen saliendo uno por uno.
+
+**Cuándo sale.** Cada pasada reclama hasta 150 filas. El lote espera 10 minutos (`ESPERA_LOTE_MS`) contados desde la
+entrega `rh` **más nueva de toda la cola de la flota**, no solo desde lo reclamado; así, una corrida que llega en dos
+tandas sale en un solo correo. Se respetan `activa` y `enviar_desde_hora`, igual que en el envío suelto.
+
+**Cómo queda anotado.** La primera fila del correo lleva el id del proveedor en `resend_id` y las demás
+`<id>/<id de la entrega>`, porque `resend_id` es único en la tabla. El webhook de eventos solo casa con la primera, así
+que las demás se quedan en `enviada` (sin pasar a `entregada`): es lo esperado en este modo. La llave de idempotencia
+es `liqlote:` más una huella del **conjunto** de filas: si el conjunto cambia, el proveedor no lo deduplica.
+
+### Incidente del 30-nov-2026 (S1)
+
+El primer lote real se mandó tres veces (14:10, 14:15 y 14:20, hora de México), y el primero iba incompleto: 20 de
+31 desgloses. Hubo dos causas:
+
+1. Todas las filas del lote se anotaban con el mismo `resend_id`. La segunda anotación chocaba con el índice único, la
+   pasada se cortaba y las filas sin anotar volvían a salir cada 5 minutos, con otro conjunto y otra llave.
+2. La espera se medía solo con lo reclamado. La corrida llegó en dos tandas y la primera cumplió su espera sola.
+
+Lo detectó una persona: ningún código. La corrección está en el commit `2678649` (PR #888) y sus pruebas en
+`entrega_correo_lote.test.ts`. El estado se cerró a mano con SQL directo: 90 filas quedaron en `enviada` con el texto
+del cierre en `ultimo_error`, sin `resend_id` y sin registro en `bitacora_auditoria`. El postmortem completo, con
+datos del cliente, va en el wiki privado y no en este repositorio público.
+
+### Señales de que se repite
+
+- Línea de log `liqcorreo.enviada_sin_anotar`: el correo salió pero la fila no quedó anotada. Suma a `errores` y deja
+  el latido de `liquidaciones-externas` en `parcial`. **Es la señal que precedió al triple envío**: trátala como S1.
+- Más de un `liqcorreo.lote_enviado` de la misma flota en menos de 30 minutos (fuera de «parte N de M»).
+- Consulta de solo lectura: filas `rh` que salieron hace poco, por minuto y estado, y filas en vuelo sin `resend_id`.
+
+```sql
+select date_trunc('minute', enviada_en) as minuto, estado, count(*) as filas
+from public.liquidacion_entrega_correo
+where tenant_id = '<tenant>' and rol = 'rh' and enviada_en > now() - interval '1 day'
+group by 1, 2 order by 1 desc;
+
+select estado, count(*) as filas, min(updated_at) as desde
+from public.liquidacion_entrega_correo
+where tenant_id = '<tenant>' and rol = 'rh' and estado in ('pendiente', 'enviando') and resend_id is null
+group by 1;
+```
+
+### Pausar el lote
+
+1. **Solo esa flota.** Pon `activa = false` desde Configuración o con
+   `update public.liquidacion_correo_config set activa = false, actualizado_en = now(), actualizado_por = '<quién: motivo>' where tenant_id = '<tenant>';`.
+   En la pasada siguiente, las filas reclamadas se reprograman 6 horas y no sale nada nuevo. Lo que esté en cola se
+   conserva. Una fila que ya estaba en `enviando` termina su envío.
+2. **No cambies `canal` para pausar.** `canal = 'whatsapp'` vuelve a encender el camino anterior: es el paso 1 del
+   rollback (sección 10), no una pausa.
+3. **Todas las flotas.** Apaga el interruptor `agente:liquidacion`.
+4. **Verifica.** El latido de `liquidaciones-externas` debe contar las filas en `apagada`, y no debe aparecer otro
+   `liqcorreo.lote_enviado` de esa flota.
+
+### Cerrar filas que ya salieron, sin reenviar
+
+Regla: **no reenvíes nada a RH sin confirmar con RH qué recibió.** Un reenvío por duda duplica un pago.
+
+1. Pausa la flota (arriba).
+2. Confirma qué salió. En el panel del proveedor, busca los correos de lote por hora y buzones y anota el id de cada
+   uno. Cruza los adjuntos con las filas. El log `liqcorreo.lote_enviado` da la hora y cuántos desgloses llevó.
+3. Anota cada fila como lo haría `marcarEnviada`, dentro de una transacción y después de un `select` con el mismo
+   filtro que cuente lo esperado. Esto lo hace una persona, nunca un agente:
+
+   ```sql
+   update public.liquidacion_entrega_correo
+   set estado = 'enviada', resend_id = '<id del correo>/' || id::text, enviada_en = '<hora del correo>',
+       ultimo_error = null, claim_token = null, claim_expira_en = null, updated_at = now()
+   where tenant_id = '<tenant>' and rol = 'rh' and id in (<ids de las filas que iban en ese correo>)
+     and estado in ('pendiente', 'enviando') and resend_id is null;
+   ```
+
+   Con `resend_id` puesto, la fila queda rastreable al correo, y el índice único impide que dos filas reclamen el
+   mismo id. No pongas el texto del cierre en `ultimo_error`: ese campo es para errores.
+4. Registra quién cerró, cuándo, cuántas filas y con qué id de correo en la bitácora del incidente del wiki privado.
+   Hoy no hay una acción de la aplicación que lo deje en `bitacora_auditoria`; está pendiente (auditoría 30-nov, H16-04).
+5. Reactiva `activa = true` solo cuando la cola de esa flota no tenga filas `rh` en `pendiente` o `enviando` sin
+   `resend_id` que ya hayan salido.
 
 ## 8. Retención
 
