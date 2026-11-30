@@ -341,7 +341,7 @@ describe('recibirDesglose: sin póliza no se envía (también por push/archivo)'
     expect(b.liquidaciones).toHaveLength(0);
     expect(b.subidas).toHaveLength(0);
     expect(b.entregas).toHaveLength(0);
-    expect(b.excepciones).toEqual([{ clave: 'BIT-T1-B-0001', tipo: 'sin_poliza', detalle: { bitacora: 'B-0001', desde: f.desde } }]);
+    expect(b.excepciones).toEqual([{ clave: 'BIT-T1-B-0001', tipo: 'sin_poliza', detalle: { bitacora: 'B-0001', desde: f.desde, hasta: f.hasta } }]);
   });
 
   it('cuando la misma bitácora llega CON póliza entra normal (no queda «idempotente» contra una fila vacía) y cierra la excepción', async () => {

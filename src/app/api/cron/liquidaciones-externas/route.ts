@@ -99,7 +99,9 @@ export async function GET(req: Request) {
     const c = r.correo;
     const correoSinTerminar = !!c && (c.fallidas > 0 || c.reintentar > 0 || c.sinConfigurar > 0 || c.sinConfirmar > 0 || c.errores > 0);
     const parcial = r.fallidas > 0 || r.reintentar > 0 || r.avisos.reintentar > 0 || r.avisos.fallidos > 0
-      || correoSinTerminar || r.cortadoPorReloj === true || (r.pull?.errores ?? 0) > 0 || (r.huerfanasCorreo?.confirmadas ?? 0) > 0;
+      || correoSinTerminar || r.cortadoPorReloj === true || (r.pull?.errores ?? 0) > 0 || (r.huerfanasCorreo?.confirmadas ?? 0) > 0
+      // 30-nov-2026: una flota cuya fase «Necesitan atención» falló no avisó a su encargado.
+      || (r.atencion?.errores ?? 0) > 0;
     await registrarLatido('liquidaciones-externas', parcial ? 'parcial' : 'ok', { ...r });
     // A37-A1-liquidaciones-06: la flota deja de recibir nóminas si el pull no avanza (credencial, ítem envenenado…): el latido
     // `parcial` solo no avisa a nadie. `alertarOperador` ya limita a una alerta por hora y por incidente.

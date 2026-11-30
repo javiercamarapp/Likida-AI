@@ -38,6 +38,7 @@ import { copiarAJefePorOmision, type CopiarAJefe, type ResultadoCopia } from './
 import type { LiquidacionExternaNormalizada } from './esquema';
 import { leerConfigCorreo, type CanalEntrega } from './repo_correo';
 import type { ResumenEntregasCorreo } from './entrega_correo';
+import type { ResumenFaseAtencion } from './atencion_aviso';
 import type { ResultadoPull } from './pull_desglose';
 import type { LectorDesglosesPuerto } from './desglose_puerto';
 
@@ -74,6 +75,8 @@ export interface Dependencias {
   pullDeFlota?: (tenantId: string, lector: LectorDesglosesPuerto, opciones?: { venceEn?: number }) => Promise<ResultadoPull>;
   /** Una pasada de entregas por correo (≤ `limite`). Opcional: sin ella la fase `correo` no corre. */
   entregasCorreo?: (limite: number) => Promise<ResumenEntregasCorreo>;
+  /** 30-nov-2026: «Necesitan atención» (marca las extraordinarias y avisa al encargado, `atencion_aviso.ts`). Opcional: sin ella no corre. */
+  atencion?: (venceEn?: number) => Promise<ResumenFaseAtencion>;
 }
 
 /** Cuánto se recuerda el canal de una flota: el cron y el POST consultan lo mismo muchas veces por minuto. */
@@ -146,6 +149,11 @@ export const dependenciasPorOmision: Required<Dependencias> = {
   // Import dinámico: estos módulos arrastran la base y el proveedor de correo; solo se cargan cuando la fase corre.
   pullDeFlota: async (t, l, o) => (await import('./pull_desglose')).pullDesgloses(t, l, undefined, o),
   entregasCorreo: async (limite) => (await import('./entrega_correo')).procesarEntregasCorreo(undefined, limite),
+  // Import dinámico: el cron arma sus dependencias (correo, usuarios) solo al correr. Las flotas: las de canal correo/ambos.
+  atencion: async (venceEn) => {
+    const [a, rc] = await Promise.all([import('./atencion_aviso'), import('./repo_correo')]);
+    return a.procesarAtencion(await rc.flotasConCorreo(), await a.dependenciasAtencionPorOmision(), venceEn);
+  },
 };
 
 // ── recibir ─────────────────────────────────────────────────────────────────
@@ -417,6 +425,8 @@ export interface ResumenPasada {
   cortadoPorReloj?: boolean;
   /** Liquidaciones huérfanas de correo (hallazgo MEDIO, oct-2026): `pendiente`, canal `correo`, sin fila de desglose. */
   huerfanasCorreo?: ResumenHuerfanasCorreo;
+  /** 30-nov-2026: la fase «Necesitan atención» (marcas de extraordinaria y aviso al encargado). Ausente si no corrió. */
+  atencion?: ResumenFaseAtencion;
 }
 
 export interface ResumenHuerfanasCorreo {
@@ -611,6 +621,18 @@ export async function procesarLiquidacionesExternas(
       resumen.avisos = await procesarAvisosDiscrepancia(deps, limite);
     } catch (e) {
       logger.error('liqext.avisos_pasada_fallo', { err: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  // «Necesitan atención» al final: es aviso, no entrega; lo que no quepa en el reloj lo retoma la pasada siguiente. Mejor esfuerzo.
+  if (deps.atencion) {
+    if (relojAgotado(venceEn)) cortar();
+    else {
+      try {
+        resumen.atencion = await deps.atencion(venceEn);
+        if (resumen.atencion.cortadasPorReloj) cortar();
+      } catch (e) {
+        logger.error('liqext.atencion_pasada_fallo', { err: e instanceof Error ? e.message : String(e) });
+      }
     }
   }
   return resumen;

@@ -393,7 +393,7 @@ export async function recibirDesglose(
   const sinPoliza = d.poliza === null || d.poliza === '';
   const provisional = sinPoliza && ((deps.leerPolizaProvisional ? await deps.leerPolizaProvisional(tenantId) : false) === true);
   if (sinPoliza && !provisional) {
-    await deps.abrirExcepcion(tenantId, claveExterna, 'sin_poliza', { bitacora: d.bitacora, desde: d.desde }, ahora);
+    await deps.abrirExcepcion(tenantId, claveExterna, 'sin_poliza', { bitacora: d.bitacora, desde: d.desde, hasta: d.hasta }, ahora);
     logger.warn('liqcorreo.sin_poliza', { clave: claveExterna });
     return { estado: 'sin_poliza', claveExterna };
   }
@@ -412,8 +412,10 @@ export async function recibirDesglose(
       operador = alta;
     } else {
       // A37-A1-liquidaciones-12: la excepción distingue al operador DE BAJA (finiquito, reactivar) del que no existe (dar de alta).
+      // 30-nov-2026: el número de empleado (un id, no un nombre) para que la bandeja «Necesitan atención» diga a quién buscar.
       await deps.abrirExcepcion(tenantId, claveExterna, 'operador_no_encontrado', {
         bitacora: d.bitacora, motivo: e instanceof OperadorDeBaja ? 'baja' : e instanceof OperadorAmbiguo ? 'ambiguo' : 'no_existe',
+        ...(d.operador.numeroEmpleado ? { numeroEmpleado: d.operador.numeroEmpleado } : {}),
       }, ahora);
       return { estado: 'operador_no_encontrado', claveExterna };
     }
