@@ -59,6 +59,13 @@ describe('procesarLiquidacionesExternas: fases de pull y correo', () => {
     expect(r.correo).toEqual(correoOk);
   });
 
+  it('C02 (auditoría 30-nov-2026): la fase de correo recibe el reloj de la corrida (`venceEn`) para no enviar lo que no alcance a anotar', async () => {
+    const entregasCorreo = vi.fn(async (_limite: number, _vence?: number) => correoOk);
+    const vence = Date.now() + 30_000;
+    await procesarLiquidacionesExternas({ ...base, entregasCorreo }, 10, vence);
+    expect(entregasCorreo).toHaveBeenCalledWith(expect.any(Number), vence);
+  });
+
   it('una fase de pull que lanza NO tumba el correo ni WhatsApp, y queda contada como error sin datos personales', async () => {
     const entregasCorreo = vi.fn(async () => correoOk);
     const r = await procesarLiquidacionesExternas({
@@ -123,7 +130,7 @@ describe('procesarLiquidacionesExternas: fases de pull y correo', () => {
   it('el lote de correo se acota a LIMITE_POR_PASADA (25) aunque el lote de WhatsApp sea de 50', async () => {
     const entregasCorreo = vi.fn(async (_l: number) => correoOk);
     await procesarLiquidacionesExternas({ ...base, entregasCorreo }, 50);
-    expect(entregasCorreo).toHaveBeenCalledWith(LOTE_CORREO);
+    expect(entregasCorreo).toHaveBeenCalledWith(LOTE_CORREO, undefined);
     expect(LOTE_CORREO).toBe(LIMITE_POR_PASADA);
     expect(LOTE_CORREO).toBeLessThanOrEqual(25);
   });

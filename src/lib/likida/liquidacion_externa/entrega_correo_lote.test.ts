@@ -193,8 +193,8 @@ describe('incidente del 30-nov-2026: correo repetido cada 5 min y corrida partid
     expect(m.envios[0]?.op.adjuntos).toHaveLength(31);
     expect(m.enviadas).toHaveLength(93);
     expect(r).toMatchObject({ enviadas: 93, errores: 0, correosLote: 1 });
-    expect(ids[0]).toBe('re_lote');
-    expect(ids.slice(1).every((x) => x.startsWith('re_lote/'))).toBe(true);
+    // C03 (30-nov-2026): TODAS las filas llevan `<id>/<fila>`; el webhook las casa por prefijo.
+    expect(ids.every((x) => x.startsWith('re_lote/'))).toBe(true);
   });
 
   it('una anotación que falla no deja a las demás sin anotar', async () => {
@@ -202,7 +202,8 @@ describe('incidente del 30-nov-2026: correo repetido cada 5 min y corrida partid
     m.deps.marcarEnviada = async (_t, id) => { if (id === 'e-n-2') throw new Error('red'); m.enviadas.push(id); return true; };
     const r = await procesarEntregasCorreo(m.deps);
     expect(m.enviadas).toEqual(['e-n-1', 'e-n-3']);
-    expect(r).toMatchObject({ enviadas: 2, errores: 1, correosLote: 1 });
+    // C04: la fila sin anotar se cuenta aparte para que el cron alerte (conserva la marca del lote: no sale con otra llave).
+    expect(r).toMatchObject({ enviadas: 2, sinAnotar: 1, correosLote: 1 });
   });
 
   it('corrida en dos tandas: lo reclamado ya cumplió la espera pero hay una entrega más nueva en cola ⇒ espera a esa', async () => {
@@ -215,11 +216,12 @@ describe('incidente del 30-nov-2026: correo repetido cada 5 min y corrida partid
     expect(m.reprogramadas.every((x) => x.proximo.getTime() === new Date(enCola).getTime() + ESPERA_LOTE_MS)).toBe(true);
   });
 
-  it('si la cola no se puede leer, el lote usa lo reclamado (no se detiene)', async () => {
+  it('si la cola no se puede leer, el lote NO sale con lo reclamado: falla cerrado y espera (C04, auditoría 30-nov-2026)', async () => {
     const m = montar([rh(1)]);
     m.deps.masNuevaRhEnCola = async () => { throw new Error('base caída'); };
-    await procesarEntregasCorreo(m.deps);
-    expect(m.envios).toHaveLength(1);
+    const r = await procesarEntregasCorreo(m.deps);
+    expect(m.envios).toHaveLength(0);
+    expect(r.esperandoLote).toBe(1);
   });
 
   it('el id por fila cabe en la columna (≤ 200) y es distinto por fila', () => {
