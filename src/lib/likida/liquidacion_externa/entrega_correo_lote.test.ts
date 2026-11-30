@@ -228,3 +228,28 @@ describe('incidente del 30-nov-2026: correo repetido cada 5 min y corrida partid
     expect(idLoteDeFila('re_x', 'a')).not.toBe(idLoteDeFila('re_x', 'b'));
   });
 });
+
+describe('bitácora liberada tras revisión («Necesitan atención», 30-nov-2026)', () => {
+  it('un lote con solo liberadas lo dice en el asunto y en el cuerpo', () => {
+    const c = armarCorreoLoteRh([{ ctx: ctxDe('liq-1'), bitacora: '9001', liberada: true }], AHORA);
+    expect(c.asunto.startsWith('Liberada tras revisión — Desgloses de pago — 1 bitácora')).toBe(true);
+    expect(c.parrafos.join(' ')).toContain('LIBERADA tras revisión: 9001');
+  });
+
+  it('un lote mezclado lo cuenta en el asunto sin quitar el resto', () => {
+    const c = armarCorreoLoteRh([
+      { ctx: ctxDe('liq-1'), bitacora: '9001', liberada: true }, { ctx: ctxDe('liq-2'), bitacora: '9002' },
+    ], AHORA);
+    expect(c.asunto).toBe('Desgloses de pago — 2 bitácoras — 28 nov — 1 liberada tras revisión');
+    expect(`${c.asunto} ${c.parrafos.join(' ')}`).not.toMatch(/\$|\d+\.\d{2}/);
+  });
+
+  it('la entrega RH creada por «Liberar y enviar» (manual, generación 1) sale marcada; un reenvío (generación > 1) no', async () => {
+    const m = montar([rh(1, undefined, { disparo: 'manual' })]);
+    await procesarEntregasCorreo(m.deps);
+    expect(m.envios[0]?.asunto).toMatch(/^Liberada tras revisión — /);
+    const r = montar([rh(2, undefined, { disparo: 'manual', generacion: 2 })]);
+    await procesarEntregasCorreo(r.deps);
+    expect(r.envios[0]?.asunto).not.toMatch(/Liberada/);
+  });
+});

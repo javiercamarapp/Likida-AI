@@ -286,7 +286,11 @@ export function armarCorreoDesglose(ctx: ContextoLiquidacion, revision?: Revisio
 }
 
 /** Un desglose dentro del correo de lote. */
-export interface ItemLote { ctx: ContextoLiquidacion; bitacora: string }
+export interface ItemLote {
+  ctx: ContextoLiquidacion; bitacora: string;
+  /** 30-nov-2026: la entrega nació de «Liberar y enviar» (estaba retenida): el correo lo dice («Liberada tras revisión»). */
+  liberada?: boolean;
+}
 
 /**
  * Nombres de adjunto únicos dentro de un lote: el mismo operador con dos bitácoras lleva « - bitacora <n>» en ambos archivos,
@@ -320,14 +324,20 @@ export function armarCorreoLoteRh(items: ReadonlyArray<ItemLote>, ahora: Date, p
   const provisionales = items.filter((i) => i.ctx.polizaProvisional === true).length;
   const sufijoParte = partes > 1 ? ` (parte ${parte} de ${partes})` : '';
   const palabra = n === 1 ? 'desglose' : 'desgloses';
+  // 30-nov-2026: una bitácora liberada tras revisión llega DESPUÉS del lote de su corrida: el asunto lo dice para que RH no la confunda
+  // con un duplicado. Todo el correo liberado ⇒ prefijo; mezcla ⇒ sufijo con cuántas.
+  const liberadas = items.filter((i) => i.liberada === true);
+  const marcaLiberada = liberadas.length === 0 ? '' : liberadas.length === n ? `${n === 1 ? 'Liberada' : 'Liberadas'} tras revisión — ` : '';
+  const sufijoLiberadas = liberadas.length > 0 && liberadas.length < n ? ` — ${liberadas.length} ${liberadas.length === 1 ? 'liberada' : 'liberadas'} tras revisión` : '';
   return {
-    asunto: `Desgloses de pago — ${n} ${n === 1 ? 'bitácora' : 'bitácoras'}${fecha ? ` — ${fecha}` : ''}${sufijoParte}`,
+    asunto: `${marcaLiberada}Desgloses de pago — ${n} ${n === 1 ? 'bitácora' : 'bitácoras'}${fecha ? ` — ${fecha}` : ''}${sufijoLiberadas}${sufijoParte}`,
     avance: `${n} ${palabra} de pago adjuntos, uno por bitácora.`,
     titulo: 'Desgloses de pago',
     parrafos: [
       `Van adjuntos ${n} ${palabra} de pago de la corrida${sufijoParte}, uno por bitácora. Cada archivo lleva el nombre del operador.`,
       ...(correcciones > 0 ? [`${correcciones} ${correcciones === 1 ? 'es CORRECCIÓN' : 'son CORRECCIONES'} de un desglose enviado antes: reemplaza al anterior.`] : []),
       ...(provisionales > 0 ? [`${provisionales} ${provisionales === 1 ? 'lleva' : 'llevan'} PÓLIZA PROVISIONAL y requiere revisión.`] : []),
+      ...(liberadas.length > 0 ? [`${liberadas.length === 1 ? 'Una bitácora estaba retenida y fue LIBERADA' : `${liberadas.length} bitácoras estaban retenidas y fueron LIBERADAS`} tras revisión: ${liberadas.map((i) => i.bitacora).join(', ')}.`.slice(0, 800)] : []),
       `Bitácoras: ${items.map((i) => i.bitacora).join(', ')}.`.slice(0, 1500),
       'El detalle de percepciones y deducciones está en cada archivo de Excel.',
     ],
@@ -557,7 +567,8 @@ async function procesarLoteRh(
           return { e, falla: 'el Excel guardado no coincide con su huella; no se envía', reintentable: false };
         }
         const bitacora = ctx.bitacora && ctx.bitacora.trim() !== '' ? ctx.bitacora.trim() : bitacoraDeClave(ctx.claveExterna);
-        return { e, ok: { item: { ctx, bitacora }, bytes } };
+        // La generación 1 creada a mano es la de «Liberar y enviar» (`liberarEnvio`); un reenvío es generación > 1.
+        return { e, ok: { item: { ctx, bitacora, ...(e.disparo === 'manual' && e.generacion === 1 ? { liberada: true } : {}) }, bytes } };
       } catch (err) {
         return { e, falla: `no se pudo leer el Excel: ${err instanceof Error ? err.message : String(err)}`, reintentable: true };
       }
