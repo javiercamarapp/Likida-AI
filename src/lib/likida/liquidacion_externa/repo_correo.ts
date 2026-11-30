@@ -785,7 +785,7 @@ export async function reclamarEntregas(limite: number, ahora: Date, leaseSeg = 1
 export async function masNuevaRhEnCola(tenantId: string): Promise<string | null> {
   const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').select('created_at')
     .eq('tenant_id', tenantId).eq('rol', 'rh').in('estado', ['pendiente', 'enviando'])
-    .order('created_at', { ascending: false }).limit(1), 'liqcorreo.mas_nueva_rh');
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1), 'liqcorreo.mas_nueva_rh');
   const l = leer(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.mas_nueva_rh');
   if (!l.ok) return null;
   const f = (l.valor ?? [])[0];
