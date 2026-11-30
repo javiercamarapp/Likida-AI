@@ -165,6 +165,29 @@ export async function veredictoMfaSuperadmin(
   return edadMs <= topeAal2SuperadminMin(opts.env ?? process.env) * 60_000 ? 'ok' : 'retar';
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// C16 (auditoría 30-nov-2026, R11-03): EL PRIMER FACTOR DE UN SUPERADMIN.
+//
+// Mi perfil está exento del MFA obligatorio para poder inscribir el factor, y eso volvía el primer factor de un superadmin una
+// confianza en el primer uso: quien tuviera una sesión AAL1 de esa cuenta (enlace mágico del buzón, código OTP, un refresh token
+// viejo) inscribía SU factor y quedaba como superadmin pleno sobre todas las flotas. Ahora el primer factor de un superadmin exige
+// una autorización FUERA DE BANDA: el dueño pone el id de la cuenta en `LIKIDA_SUPERADMIN_ALTA_FACTOR` (Vercel, canal que no
+// controla quien tenga el correo), la persona lo inscribe y la variable se vacía. Sin autorización, Mi perfil no inscribe ni
+// activa (verifica) un primer factor. Los roles de flota no cambian.
+// ═══════════════════════════════════════════════════════════════════════════
+
+export function superadminPuedeInscribirPrimerFactor(
+  userId: string,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const lista = (env.LIKIDA_SUPERADMIN_ALTA_FACTOR ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  return !!userId && lista.includes(userId.trim().toLowerCase());
+}
+
+export const MSG_PRIMER_FACTOR_SUPERADMIN =
+  'El primer segundo factor de una cuenta de Likida no se inscribe desde aquí con solo la sesión: necesita una autorización '
+  + 'fuera de banda. Pide a quien administra Likida que la habilite para tu cuenta y vuelve a esta pantalla.';
+
 /** Lo que la pantalla de Mi perfil le dice a un superadmin que llegó rebotado
  *  por esta política. Uno por veredicto: «no se pudo comprobar» y «te falta
  *  inscribirlo» son cosas distintas y decir la segunda por la primera sería

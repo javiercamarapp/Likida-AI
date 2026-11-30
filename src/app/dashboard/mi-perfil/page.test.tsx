@@ -41,9 +41,13 @@ vi.mock('@/lib/auth/visibilidad', () => ({ puedeVerRuta: () => true }));
 // `hallarAction`).
 let mfaEstado: { inscrito: boolean; factorId: string | null; sinVerificar: string[] } =
   { inscrito: false, factorId: null, sinVerificar: [] };
+// C16: quién tiene autorizada FUERA DE BANDA la inscripción de su primer factor de superadmin.
+const altaFactorAutorizada = new Set<string>();
 vi.mock('@/lib/auth/mfa', () => ({
   estadoMfa: async () => mfaEstado,
   MSG_MFA_SUPERADMIN: { inscribir: 'x', retar: 'x', no_verificable: 'x' },
+  MSG_PRIMER_FACTOR_SUPERADMIN: 'PRIMER-FACTOR-BLOQUEADO',
+  superadminPuedeInscribirPrimerFactor: (userId: string) => altaFactorAutorizada.has(userId),
 }));
 
 // HALLAZGO ALTO #1 (auditoría adversarial, 21-oct-2026): `verificarMfa` y
@@ -63,6 +67,7 @@ let unenrollResultado: ResultadoMfa = { error: null };
 const mfaChallenge = vi.fn(async (_a?: unknown) => challengeResultado);
 const mfaVerify = vi.fn(async (_a?: unknown) => verifyResultado);
 const mfaUnenroll = vi.fn(async (_a?: unknown) => unenrollResultado);
+const mfaEnroll = vi.fn(async (_a?: unknown) => ({ error: null, data: { id: 'f-nuevo', type: 'totp', totp: { qr_code: 'data:qr', secret: 'SECRETO' } } }));
 vi.mock('@/lib/supabase/server', () => ({
   supabaseServer: async () => ({
     auth: {
@@ -70,6 +75,7 @@ vi.mock('@/lib/supabase/server', () => ({
         challenge: (a?: unknown) => mfaChallenge(a),
         verify: (a?: unknown) => mfaVerify(a),
         unenroll: (a?: unknown) => mfaUnenroll(a),
+        enroll: (a?: unknown) => mfaEnroll(a),
       },
       signOut: (o?: unknown) => signOut(o),
     },
@@ -149,6 +155,8 @@ beforeEach(() => {
   mfaChallenge.mockClear();
   mfaVerify.mockClear();
   mfaUnenroll.mockClear();
+  mfaEnroll.mockClear();
+  altaFactorAutorizada.clear();
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -388,3 +396,55 @@ function hallarAvatarAction(nodo: unknown): ((fd: FormData) => Promise<void>) | 
   }
   return null;
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// C16 (auditoría 30-nov, R11-03): un superadmin SIN factor inscribía el primero desde aquí con solo una sesión AAL1 (enlace mágico,
+// OTP o un refresh token viejo) y quedaba como superadmin pleno sobre todas las flotas. El primer factor de un superadmin ahora
+// exige una autorización fuera de banda; sin ella, Mi perfil no lo inscribe ni lo activa.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('C16 — primer factor de un superadmin', () => {
+  const superadmin = () => { sesion = { userId: 'u-sa', tenantId: 't-demo', rol: 'superadmin', nombre: 'SA', avatarUrl: null }; };
+
+  it('sin autorización: ?mfa=inscribir NO llama a enroll y la pantalla dice por qué', async () => {
+    superadmin();
+    const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({ mfa: 'inscribir' }) });
+    expect(mfaEnroll).not.toHaveBeenCalled();
+    expect(JSON.stringify(arbol)).toContain('PRIMER-FACTOR-BLOQUEADO');
+  });
+
+  it('sin autorización: verificar un factor (p. ej. inscrito directo contra Auth) NO lo activa', async () => {
+    superadmin();
+    // La acción se obtiene de un render con factor (es la misma server action que recibiría un POST armado a mano) y se invoca
+    // cuando el superadmin NO tiene ningún factor verificado: esa verificación sería la que activa su primer factor.
+    mfaEstado = { inscrito: true, factorId: 'f-x', sinVerificar: [] };
+    const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
+    const verificar = hallarAction(arbol, 'Verificar sesión')!;
+    mfaEstado = { inscrito: false, factorId: null, sinVerificar: ['f-x'] };
+    const fd = new FormData(); fd.set('factorId', 'f-x'); fd.set('codigo', '123456');
+    await expect(verificar(fd)).rejects.toThrow('NEXT_REDIRECT');
+    expect(redirectMock).toHaveBeenLastCalledWith(expect.stringContaining('error=mfa_primer_factor'));
+    expect(mfaVerify).not.toHaveBeenCalled();
+  });
+
+  it('con autorización fuera de banda: se inscribe como siempre', async () => {
+    superadmin();
+    altaFactorAutorizada.add('u-sa');
+    await MiPerfilFlota({ searchParams: Promise.resolve({ mfa: 'inscribir' }) });
+    expect(mfaEnroll).toHaveBeenCalledTimes(1);
+  });
+
+  it('un rol de flota no cambia: inscribe su factor sin autorización previa', async () => {
+    await MiPerfilFlota({ searchParams: Promise.resolve({ mfa: 'inscribir' }) });
+    expect(mfaEnroll).toHaveBeenCalledTimes(1);
+  });
+
+  it('un superadmin YA inscrito verifica su sesión normalmente', async () => {
+    superadmin();
+    mfaEstado = { inscrito: true, factorId: 'f-1', sinVerificar: [] };
+    const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
+    const verificar = hallarAction(arbol, 'Verificar sesión');
+    const fd = new FormData(); fd.set('factorId', 'f-1'); fd.set('codigo', '123456');
+    await expect(verificar!(fd)).rejects.toThrow('NEXT_REDIRECT');
+    expect(redirectMock).toHaveBeenLastCalledWith(expect.stringContaining('ok=mfa'));
+  });
+});

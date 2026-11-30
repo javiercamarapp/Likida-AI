@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estadoMfa, exigirAal2SiHayFactor, veredictoMfaSuperadmin, topeAal2SuperadminMin } from './mfa';
+import { estadoMfa, exigirAal2SiHayFactor, veredictoMfaSuperadmin, topeAal2SuperadminMin, superadminPuedeInscribirPrimerFactor } from './mfa';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 function sbCon(totp: Array<{ id: string; status: string }>, aal: string | null) {
@@ -119,5 +119,18 @@ describe('veredictoMfaSuperadmin — el AAL2 caduca (C17)', () => {
   });
   it('una marca futura (reloj adelantado más de 1 min) no cuenta como reciente', async () => {
     expect(await veredictoMfaSuperadmin(sbAal2(-10), { ahoraMs: AHORA, env: {} })).toBe('retar');
+  });
+});
+
+describe('superadminPuedeInscribirPrimerFactor (C16)', () => {
+  it('sin la variable nadie está autorizado (cerrado por omisión)', () => {
+    expect(superadminPuedeInscribirPrimerFactor('u-1', {})).toBe(false);
+  });
+  it('solo la cuenta listada, sin importar espacios ni mayúsculas', () => {
+    const env = { LIKIDA_SUPERADMIN_ALTA_FACTOR: ' U-1 , u-2' };
+    expect(superadminPuedeInscribirPrimerFactor('u-1', env)).toBe(true);
+    expect(superadminPuedeInscribirPrimerFactor('u-2', env)).toBe(true);
+    expect(superadminPuedeInscribirPrimerFactor('u-3', env)).toBe(false);
+    expect(superadminPuedeInscribirPrimerFactor('', env)).toBe(false);
   });
 });
