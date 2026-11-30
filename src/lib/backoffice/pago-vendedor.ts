@@ -93,24 +93,11 @@ export async function autorizarPago(pagoId: string, montoPesos: number | null, a
   const montoCent = montoPesos === null ? pago.montoCent : centavos(montoPesos);
   const v = listoParaAutorizar({ saldoCent: saldo.saldoCent, montoCent, cfdiHonorariosUuid: pago.cfdiUuid });
   if (!v.listo) throw errBo(CLAVE_FALTA[v.falta[0]], { monto: (saldo.saldoCent / 100).toFixed(2) });
-  const autorizadoEn = new Date().toISOString();
   const { data: tocadas, error } = await supabaseAdmin().from('bo_pago_vendedor')
-    .update({ estado: 'autorizado', autorizado_por: actorId, autorizado_en: autorizadoEn, monto_autorizado: pesos(montoCent) })
+    .update({ estado: 'autorizado', autorizado_por: actorId, autorizado_en: new Date().toISOString(), monto_autorizado: pesos(montoCent) })
     .eq('id', pagoId).eq('estado', 'borrador').select('id');
   if (error) throw new Error(`autorizarPago: ${error.message}`);
   if ((tocadas ?? []).length === 0) throw errBo('vend_pago.err_ya_autorizado');
-  // C37 / R07-07 (auditoría 30-nov): el compare-and-set cuida el estado de ESTE pago, no el saldo del vendedor. Dos pagos de periodos
-  // distintos autorizados a la vez leían el mismo saldo y los dos pasaban. Verificación optimista: tras escribir se vuelve a leer el
-  // saldo (que ya cuenta este pago como autorizado); si quedó negativo, este pago vuelve a borrador (solo si sigue siendo la
-  // autorización que se acaba de escribir) y se rechaza. Ante un empate pueden revertirse los dos: se reintenta, nunca se autoriza de más.
-  const despues = await leerSaldoDeVendedor(pago.vendedorId);
-  if (despues.saldoCent < 0) {
-    const { error: errRev } = await supabaseAdmin().from('bo_pago_vendedor')
-      .update({ estado: 'borrador', autorizado_por: null, autorizado_en: null, monto_autorizado: pesos(pago.montoCent) })
-      .eq('id', pagoId).eq('estado', 'autorizado').eq('autorizado_en', autorizadoEn).select('id');
-    if (errRev) throw new Error(`autorizarPago.revertir: ${errRev.message}`);
-    throw errBo('vend_pago.err_excede_saldo', { monto: (Math.max(despues.saldoCent + montoCent, 0) / 100).toFixed(2) });
-  }
   return { montoCent };
 }
 
