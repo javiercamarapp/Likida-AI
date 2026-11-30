@@ -61,6 +61,7 @@ vi.mock('./inicio-cinco-lectores', () => ({
     try { return { ...vacias, liquidacion: (await dobles.ultimasCorridas())[0] }; } catch { return { liquidacion: null, peajes: null, carta_porte: null, vigia: null, conductor: null }; }
   },
   leerViajesEnCurso: async () => 0,
+  leerActividadDesgloses: async () => undefined,
 }));
 vi.mock('./resumen-datos', async () => ({ ...(await import('./resumen-modelo')), leerDatosResumen: async () => ({
   rango: '30', hoy: '2026-10-02', veDinero: false, peajes: null, porTipo: null, kpis: null, cartaPorte: null, cierres: [], hechos: [], escalados: null,
