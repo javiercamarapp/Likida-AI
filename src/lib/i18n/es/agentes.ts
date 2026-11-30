@@ -1178,6 +1178,7 @@ export const agentes = {
   'rest.no_se_pudo_entregar': 'No se pudo entregar',
   'rest.no_se_envio': 'No se envió',
   'rest.sin_correo': 'Sin correo',
+  'rest.no_aplica_solo_rh': 'No aplica: solo RH',
   'rest.retenido_poliza_provisional': 'Retenido: póliza provisional',
   'rest.retenido_pide_revision': 'Retenido: pide revisión',
   'rest.el_correo_de_rh_no_llego': 'El correo de RH no llegó: corrígelo en la configuración.',

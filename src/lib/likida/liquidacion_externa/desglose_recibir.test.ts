@@ -438,6 +438,21 @@ describe('recibirDesglose: operador y destinatarios', () => {
     expect(b.excepciones.map((e) => e.tipo)).toEqual(['operador_sin_correo']);
   });
 
+  it('C09 · modo «solo RH» (`enviaOperador=false`): sin correo del operador NO se abre `operador_sin_correo`; RH sí recibe', async () => {
+    const b = banco({ correoOperador: null, config: { enviaOperador: false } });
+    const r = await recibirDesglose(TENANT, desglose(), b.deps);
+    expect(r).toMatchObject({ estado: 'creada', entregas: 3, excepciones: [] });
+    expect(b.entregas.map((e) => e.rol)).toEqual(['coordinador', 'rh', 'archivo']);
+    expect(b.excepciones).toHaveLength(0);
+  });
+
+  it('C09 · modo «solo RH»: aunque el operador TENGA correo, no se le manda nada', async () => {
+    const b = banco({ config: { enviaOperador: false, enviaCoordinador: false } });
+    const r = await recibirDesglose(TENANT, desglose(), b.deps);
+    expect(r).toMatchObject({ estado: 'creada', entregas: 2, excepciones: [] });
+    expect(b.entregas.map((e) => e.rol)).toEqual(['rh', 'archivo']);
+  });
+
   it('con archivo_correo => una entrega más al archivo con el mismo Excel; sin él => ninguna', async () => {
     const con = banco();
     await recibirDesglose(TENANT, desglose(), con.deps);

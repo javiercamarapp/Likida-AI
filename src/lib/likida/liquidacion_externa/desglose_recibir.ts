@@ -461,14 +461,17 @@ export async function recibirDesglose(
   if (!retenida) {
     const contacto = await deps.leerContacto(tenantId, operador.id);
     const coordinador = contacto?.coordinadorId ? await deps.leerCoordinador(tenantId, contacto.coordinadorId) : null;
+    // C09 · modo «solo RH»: la flota no manda al operador. No se le entrega nada y su falta de correo no es un faltante (ni excepción).
+    const soloRh = config.enviaOperador === false;
     ({ destinos, faltantes } = resolverDestinatarios({
-      operador: { correo: contacto?.correo ?? null, rebotadoEn: contacto?.correoRebotadoEn ?? null },
+      operador: { correo: soloRh ? null : (contacto?.correo ?? null), rebotadoEn: soloRh ? null : (contacto?.correoRebotadoEn ?? null) },
       coordinador: coordinador ? { correo: coordinador.correo, activo: coordinador.activo } : null,
       config: {
         rhCorreos: config.rhCorreos, archivoCorreo: config.archivoCorreo,
         enviaCoordinador: config.enviaCoordinador, enviaRh: config.enviaRh,
       },
     }));
+    if (soloRh) faltantes = faltantes.filter((x) => x.rol !== 'operador');
   }
   const destinosRevisor = resolverRevisores(config.revisores, revisoresVigentes, new Set(destinos.map((x) => x.correo)));
   // A1-01: un desglose anterior al corte (o ya enviado por el origen) conserva sus entregas, pero nacen `omitida`: nadie recibe nada y la
