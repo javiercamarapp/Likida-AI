@@ -754,7 +754,13 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 369;
 // un INSERT de una fila en `operador` (por `acotada`, con tenant_id), sin lectura que paginar.
 // Lote de RH sin partir (30-nov-2026): 2,659 → 2,660 (+1, 0 archivos nuevos): `liquidacion_externa/repo_correo.ts#masNuevaRhEnCola`,
 // la entrega RH más nueva de la flota en cola, para que la espera del lote no parta una corrida que llega en tandas. Filtra por tenant.
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_660;
+// Necesitan atención y ficha del operador (30-nov-2026): 2,660 → 2,675 (+15, 0 archivos nuevos), TODAS en `liquidacion_externa/repo_correo.ts`
+// (el acceso a datos del frente de correo; la lógica nueva —`atencion*.ts`— no importa `supabaseAdmin`): retenidas, resumen por ids,
+// eventos de decisión/marca/aviso (por flota y por ids), historial de operadores, desgloses recientes, excepciones abiertas y decididas
+// (2), leer y anotar una excepción (2), enumerar flotas con correo (cron), y para la ficha: operador, página, historial completo y
+// operador por número de empleado. Todas por `acotada`, con `tenant_id` (salvo la enumeración de flotas del cron, que solo lee el id)
+// y las listas COMPLETAS con `traerTodo` o por tandas.
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_675;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.
