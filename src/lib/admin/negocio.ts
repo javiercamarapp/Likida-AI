@@ -724,6 +724,10 @@ export interface ConteosPlataforma {
   operadores: number;
   /** Filas de `liquidacion` — liquidaciones generadas por el motor, histórico. */
   liquidaciones: number;
+  /** Filas de `liquidacion_externa` — liquidaciones que llegan armadas del TMS (desgloses externos), histórico (C08, 30-nov-2026). */
+  liquidacionesExternas: number;
+  /** Desgloses externos RETENIDOS (`retenida_motivo` con valor): esperan que una persona los libere. */
+  externasRetenidas: number;
   /** Filas de `wa_conversacion` — una por teléfono con conversación viva
    *  (ventana rodante de turnos, ver `getConversacionesActivas`). */
   conversacionesWa: number;
@@ -744,10 +748,11 @@ export interface ConteosPlataforma {
  * `data: null, count: null` sin error, y leerle `?? 0` pintaría un cero que
  * nadie midió — NULL no es 0, es "no se pudo contar".
  */
-async function contarFilas(tabla: 'operador' | 'liquidacion' | 'wa_conversacion'): Promise<number> {
-  const { count, error } = await acotada(supabaseAdmin()
-    .from(tabla)
-    .select('id', { count: 'exact', head: true }), `getConteosPlataforma/${tabla}`);
+async function contarFilas(tabla: 'operador' | 'liquidacion' | 'wa_conversacion' | 'liquidacion_externa' | 'liquidacion_desglose'): Promise<number> {
+  // `liquidacion_desglose` (C08) se cuenta SOLO retenida: lo que espera que una persona lo libere. Su llave es `liquidacion_externa_id`.
+  const base = supabaseAdmin().from(tabla).select(tabla === 'liquidacion_desglose' ? 'liquidacion_externa_id' : 'id', { count: 'exact', head: true });
+  const q = tabla === 'liquidacion_desglose' ? base.not('retenida_motivo', 'is', null) : base;
+  const { count, error } = await acotada(q, `getConteosPlataforma/${tabla}`);
   if (error) throw new Error(`getConteosPlataforma/${tabla}: ${error.message}`);
   if (typeof count !== 'number') {
     throw new Error(`getConteosPlataforma/${tabla}: PostgREST no devolvió el conteo — no se afirma un 0 que nadie midió.`);
@@ -757,9 +762,11 @@ async function contarFilas(tabla: 'operador' | 'liquidacion' | 'wa_conversacion'
 
 export async function getConteosPlataforma(): Promise<ConteosPlataforma> {
   const admin = supabaseAdmin();
-  const [operadores, liquidaciones, conversacionesWa, usuariosData] = await Promise.all([
+  const [operadores, liquidaciones, liquidacionesExternas, externasRetenidas, conversacionesWa, usuariosData] = await Promise.all([
     contarFilas('operador'),
     contarFilas('liquidacion'),
+    contarFilas('liquidacion_externa'),
+    contarFilas('liquidacion_desglose'),
     contarFilas('wa_conversacion'),
     // `app_user` sí se trae (solo la columna `rol`) porque además del total se
     // quiere el desglose por rol, y son pocas filas — el día que deje de
@@ -779,6 +786,8 @@ export async function getConteosPlataforma(): Promise<ConteosPlataforma> {
   return {
     operadores,
     liquidaciones,
+    liquidacionesExternas,
+    externasRetenidas,
     conversacionesWa,
     usuarios: usuariosData.length,
     usuariosPorRol: [...porRol].map(([rol, n]) => ({ rol, n })),

@@ -85,8 +85,10 @@ function crearBuilder(tabla: string) {
     filtroIlike = [col, new RegExp(`^${cuerpo}$`, 'i')];
     return b;
   };
-  b.not = (col: string, op: string, patron: string) => {
-    if (op === 'ilike') {
+  b.not = (col: string, op: string, patron: string | null) => {
+    // C08: `.not(col, 'is', null)` — los desgloses retenidos (`retenida_motivo` con valor).
+    if (op === 'is' && patron === null) filtrosNot.push([col, /^$/]); // `String(null ?? '')` = ''
+    if (op === 'ilike' && patron !== null) {
       const cuerpo = patron.split('%').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*');
       filtrosNot.push([col, new RegExp(`^${cuerpo}$`, 'i')]);
     }
@@ -707,6 +709,8 @@ describe('getConteosPlataforma', () => {
     expect(r).toEqual({
       operadores: 2,
       liquidaciones: 1,
+      liquidacionesExternas: 0,
+      externasRetenidas: 0,
       conversacionesWa: 3,
       usuarios: 4,
       usuariosPorRol: [
@@ -723,7 +727,25 @@ describe('getConteosPlataforma', () => {
 
   it('base vacía: ceros CONTADOS (0 filas de verdad), no inventados', async () => {
     const r = await getConteosPlataforma();
-    expect(r).toEqual({ operadores: 0, liquidaciones: 0, conversacionesWa: 0, usuarios: 0, usuariosPorRol: [] });
+    expect(r).toEqual({ operadores: 0, liquidaciones: 0, liquidacionesExternas: 0, externasRetenidas: 0, conversacionesWa: 0, usuarios: 0, usuariosPorRol: [] });
+  });
+
+  // C08 (auditoría 30-nov-2026): la flota que liquida por desgloses externos no escribe `liquidacion`; el superadmin la contaba en 0.
+  it('cuenta las liquidaciones externas y, aparte, los desgloses retenidos (esperan a una persona)', async () => {
+    respuestas.set('liquidacion_externa', { data: [{ id: 'e1' }, { id: 'e2' }, { id: 'e3' }], error: null });
+    respuestas.set('liquidacion_desglose', {
+      data: [{ liquidacion_externa_id: 'e1', retenida_motivo: 'neto negativo' }, { liquidacion_externa_id: 'e2', retenida_motivo: null }, { liquidacion_externa_id: 'e3', retenida_motivo: null }],
+      error: null,
+    });
+    const r = await getConteosPlataforma();
+    expect(r.liquidacionesExternas).toBe(3);
+    expect(r.externasRetenidas).toBe(1);
+    expect(rangos.get('liquidacion_externa')).toBeUndefined(); // head-count, sin traer filas
+  });
+
+  it('un fallo al contar las externas LANZA (no se pinta 0)', async () => {
+    respuestas.set('liquidacion_externa', { data: null, error: { message: 'fetch failed' } });
+    await expect(getConteosPlataforma()).rejects.toThrow('fetch failed');
   });
 
   it('un fallo de Supabase LANZA, no se lee como "no hay nadie"', async () => {
