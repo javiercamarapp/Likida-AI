@@ -103,7 +103,7 @@ describe('el arranque comprueba que la liga del aviso EXISTE, no solo que esté 
     getDatosResponsable.mockResolvedValue(null);
     await verificarAvisoDePrivacidad();
     expect(sondearAvisoIntegral).not.toHaveBeenCalled();
-    expect(String(logger.error.mock.calls.at(-1)?.[1]?.msg ?? '')).toContain('DEMO_TENANT_ID');
+    expect(String(logger.warn.mock.calls.at(-1)?.[1]?.msg ?? '')).toContain('DEMO_TENANT_ID');
   });
 
   it('sin razón social ni domicilio YA NO bloquea (auditoría ola 1, #10): avisa con warn y sigue al sondeo de la liga', async () => {
@@ -120,6 +120,15 @@ describe('no puede tumbar el arranque', () => {
     getDatosResponsable.mockImplementation(() => { throw new Error('fetch failed'); });
     await expect(verificarAvisoDePrivacidad()).resolves.toBeUndefined();
     expect(logger.warn).toHaveBeenCalledWith('startup.aviso_privacidad_skip', expect.anything());
+  });
+
+  // C20 (auditoría 30-nov-2026): una DEMO_TENANT_ID que no resuelve es un hueco de CONFIGURACIÓN (el panel ya enseña
+  // AvisoSinFlota), no una falla: como error llenaba Sentry y los logs (883 en 7 días, una por arranque en frío) y tapaba los reales.
+  it('C20: DEMO_TENANT_ID sin flota se avisa como warn, no como error', async () => {
+    getDatosResponsable.mockResolvedValue(null);
+    await verificarAvisoDePrivacidad();
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith('startup.aviso_privacidad', expect.objectContaining({ msg: expect.stringContaining('DEMO_TENANT_ID') }));
   });
 
   it('sin DEMO_TENANT_ID no hace nada: de esa ausencia ya avisa arranque.ts', async () => {

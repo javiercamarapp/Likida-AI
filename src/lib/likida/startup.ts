@@ -300,7 +300,7 @@ export async function verificarAvisoDePrivacidad(): Promise<void> {
 
     const datos = await getDatosResponsable(tenantId);
     if (!datos) {
-      logger.error('startup.aviso_privacidad', {
+      logger.warn('startup.aviso_privacidad', { // C20 (30-nov-2026): hueco de configuración, no falla (una por arranque en frío).
         msg: 'DEMO_TENANT_ID no corresponde a ningún tenant: no se puede armar el aviso de privacidad ni resolver a quién se le manda.',
       });
       return;
