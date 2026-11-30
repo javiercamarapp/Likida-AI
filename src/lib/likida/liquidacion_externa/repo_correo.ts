@@ -962,15 +962,65 @@ const enmascarar = (c: string): string => {
  * es viejo) y se abre la excepción `operador_sin_correo`. Esos efectos son idempotentes y se repiten aunque la entrega
  * ya estuviera rebotada, para que un reintento de Resend tras un fallo a medias los complete. NO suprime ninguna
  * dirección: la lista de supresión es de campañas.
+ *
+ * C03 (auditoría 30-nov-2026): un correo de LOTE de RH cubre muchas filas, cada una con `<id>/<fila>` (y, antes de la 1016, la
+ * primera con el id exacto). El evento casa TODAS por el prefijo `<id>/`: `entregada` las marca todas; un rebote o una queja solo
+ * las del buzón que el evento nombra (`direcciones`), o todas si el lote tenía un solo buzón; sin dirección y con varios buzones
+ * no se marca nada a ciegas.
  */
+/** Las filas de un correo de lote: `resend_id` que empieza con `<emailId>/` (comodines de LIKE escapados). */
+async function filasDeLote(emailId: string): Promise<EntregaCorreo[]> {
+  if (emailId.trim() === '' || emailId.includes('/')) return [];
+  const patron = `${emailId.replace(/[\\%_]/g, (c) => `\\${c}`)}/%`;
+  const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').select(COLS_ENTREGA)
+    .like('resend_id', patron).order('id').limit(5000), 'liqcorreo.confirmar_lote');
+  const l = leer(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.confirmar_lote');
+  return l.ok && Array.isArray(l.valor) ? l.valor.map(aEntrega) : [];
+}
+
+/** Aplica el evento a las filas de un correo de lote (todas de la misma flota: se ancla al `tenant_id` de cada fila). */
+async function confirmarLote(
+  filas: EntregaCorreo[], evento: EventoEntregaCorreo, ahora: Date, direcciones: readonly string[],
+): Promise<ResultadoEntregaCorreo> {
+  const nombradas = new Set(direcciones.map((d) => d.trim().toLowerCase()).filter((d) => d.includes('@')));
+  const buzones = new Set(filas.map((f) => f.correo.trim().toLowerCase()));
+  const objetivo = evento === 'entregada' ? filas
+    : nombradas.size > 0 ? filas.filter((f) => nombradas.has(f.correo.trim().toLowerCase()))
+      : buzones.size === 1 ? filas : [];
+  if (objetivo.length === 0) {
+    logger.warn('liqcorreo.lote_rebote_sin_direccion', { filas: filas.length, buzones: buzones.size, evento });
+    return { resultado: 'sin_cambio', rol: filas[0].rol };
+  }
+  const set: Fila = evento === 'entregada' ? { estado: 'entregada', entregada_en: ahora.toISOString() }
+    : evento === 'rebotada' ? { estado: 'rebotada', rebotada_en: ahora.toISOString(), ultimo_error: 'rebote (webhook Resend)' }
+      : { estado: 'queja', rebotada_en: ahora.toISOString(), ultimo_error: 'queja de spam (webhook Resend)' };
+  const desde: EstadoEntregaCorreo[] = evento === 'entregada' ? ['enviada'] : ['enviada', 'entregada'];
+  let cambiadas = 0;
+  const porFlota = new Map<string, string[]>();
+  for (const f of objetivo) porFlota.set(f.tenantId, [...(porFlota.get(f.tenantId) ?? []), f.id]);
+  for (const [tenantId, ids] of porFlota) {
+    const etiqueta = 'liqcorreo.confirmar_lote_escribir';
+    const up = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').update({ ...set, updated_at: new Date().toISOString() })
+      .eq('tenant_id', tenantId).in('id', ids).in('estado', desde).select('id'), etiqueta);
+    cambiadas += (exigirEscritura(up as unknown as { data: Fila[] | null; error: ErrorPg }, etiqueta) ?? []).length;
+  }
+  return { resultado: cambiadas > 0 ? 'aplicada' : 'sin_cambio', rol: filas[0].rol };
+}
+
 export async function confirmarEntregaCorreo(
-  emailId: string, evento: EventoEntregaCorreo, ahora: Date = new Date(),
+  emailId: string, evento: EventoEntregaCorreo, ahora: Date = new Date(), direcciones: readonly string[] = [],
 ): Promise<ResultadoEntregaCorreo> {
   const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').select(COLS_ENTREGA)
     .eq('resend_id', emailId).maybeSingle(), 'liqcorreo.confirmar_buscar');
   const l = leer(res as unknown as { data: Fila | null; error: ErrorPg }, 'liqcorreo.confirmar_buscar');
-  if (!l.ok || !l.valor) return { resultado: 'sin_entrega' };
-  const e = aEntrega(l.valor);
+  if (!l.ok) return { resultado: 'sin_entrega' };
+  const exacta = l.valor ? aEntrega(l.valor) : null;
+  if (!exacta || exacta.rol === 'rh') {
+    const lote = await filasDeLote(emailId);
+    if (lote.length > 0) return confirmarLote([...(exacta ? [exacta] : []), ...lote.filter((x) => x.id !== exacta?.id)], evento, ahora, direcciones);
+  }
+  if (!exacta) return { resultado: 'sin_entrega' };
+  const e = exacta;
 
   let cambio: boolean;
   if (evento === 'entregada') cambio = await marcarEntregada(e.tenantId, e.id, ahora);

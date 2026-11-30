@@ -760,10 +760,11 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 369;
 // (2), leer y anotar una excepción (2), enumerar flotas con correo (cron), y para la ficha: operador, página, historial completo y
 // operador por número de empleado. Todas por `acotada`, con `tenant_id` (salvo la enumeración de flotas del cron, que solo lee el id)
 // y las listas COMPLETAS con `traerTodo` o por tandas.
-// Lote de RH por corrida (lote A1, auditoría 30-nov-2026): 2,675 → 2,679 (+4, 0 archivos nuevos), TODAS en `liquidacion_externa/repo_correo.ts`
-// por `acotada` y con `tenant_id`: reclamar la cola RH de la flota, leer las filas RH de los desgloses (por tandas, `traerPorIds`), la marca
-// previa del lote y el RPC 1016 de anotación atómica.
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_679;
+// Lote de RH por corrida (lote A1, auditoría 30-nov-2026): 2,675 → 2,681 (+6, 0 archivos nuevos), TODAS en `liquidacion_externa/repo_correo.ts`
+// por `acotada` y con `tenant_id` (salvo las dos del webhook, que buscan por `resend_id` como `confirmarEntregaCorreo` y se anclan después
+// al `tenant_id` de cada fila): reclamar la cola RH de la flota, leer las filas RH de los desgloses (por tandas, `traerPorIds`), la marca previa
+// del lote, el RPC 1016 de anotación atómica, y en el webhook las filas del lote por prefijo y su UPDATE por conjunto.
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_681;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.

@@ -22,7 +22,7 @@ function constructor(tabla: string) {
   const ll: Llamada = { tabla, ops: [] };
   llamadas.push(ll);
   const b: Record<string, unknown> = {};
-  for (const m of ['select', 'insert', 'update', 'upsert', 'delete', 'eq', 'in', 'gte', 'gt', 'lt', 'or', 'is', 'not', 'order', 'range', 'limit', 'neq']) {
+  for (const m of ['select', 'insert', 'update', 'upsert', 'delete', 'eq', 'in', 'gte', 'gt', 'lt', 'or', 'is', 'not', 'order', 'range', 'limit', 'neq', 'like']) {
     b[m] = (...a: unknown[]) => { ll.ops.push([m, ...a]); return b; };
   }
   const resolver = (): Resp => (comportamiento ? comportamiento(ll) : (respuestas.shift() ?? { data: [], error: null, count: 0 }));
@@ -435,7 +435,8 @@ describe('noticia de entrega del proveedor (T-A1-18)', () => {
   it('id que no es de una entrega ⇒ sin_entrega, sin escribir nada', async () => {
     respuestas = [{ data: null, error: null }];
     expect(await r.confirmarEntregaCorreo('re_x', 'entregada', AHORA)).toEqual({ resultado: 'sin_entrega' });
-    expect(llamadas).toHaveLength(1);
+    // C03 (30-nov-2026): la búsqueda exacta y la del prefijo del correo de lote (`re_x/…`); ninguna escribe.
+    expect(llamadas).toHaveLength(2);
     expect(llamadas[0].ops.some((o) => o[0] === 'update')).toBe(false);
   });
 

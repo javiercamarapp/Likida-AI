@@ -71,6 +71,42 @@ const fila = (id: string, correo: string, extra: Fila = {}): Fila => ({
 
 beforeEach(() => { tabla.length = 0; rpcs.length = 0; rpcRespuesta = { data: 0, error: null }; });
 
+describe('C03 · el webhook de Resend casa TODAS las filas del correo de lote', () => {
+  it('«entregado» del lote ⇒ todas las filas `<id>/<fila>` pasan a entregada (no solo una)', async () => {
+    tabla.push(fila('1', 'a.rh@ejemplo.test', { resend_id: 're_lote/1' }), fila('2', 'b.rh@ejemplo.test', { resend_id: 're_lote/2' }),
+      fila('3', 'a.rh@ejemplo.test', { resend_id: 're_lote/3' }), fila('9', 'a.rh@ejemplo.test', { resend_id: 're_otro/9' }));
+    const res = await r.confirmarEntregaCorreo('re_lote', 'entregada', AHORA);
+    expect(res).toMatchObject({ resultado: 'aplicada', rol: 'rh' });
+    expect(tabla.filter((f) => f.estado === 'entregada').map((f) => f.id).sort()).toEqual(['1', '2', '3']);
+    expect(tabla.find((f) => f.id === '9')?.estado).toBe('enviada');
+  });
+
+  it('formato anterior (la fila 1 con el id exacto y las demás con sufijo) también casa completo', async () => {
+    tabla.push(fila('1', 'a.rh@ejemplo.test', { resend_id: 're_lote' }), fila('2', 'b.rh@ejemplo.test', { resend_id: 're_lote/2' }));
+    await r.confirmarEntregaCorreo('re_lote', 'entregada', AHORA);
+    expect(tabla.every((f) => f.estado === 'entregada')).toBe(true);
+  });
+
+  it('rebote: se marca SOLO el buzón que rebotó (por dirección), no la fila que quedó primero', async () => {
+    tabla.push(fila('1', 'a.rh@ejemplo.test', { resend_id: 're_lote/1' }), fila('2', 'b.rh@ejemplo.test', { resend_id: 're_lote/2' }),
+      fila('3', 'b.rh@ejemplo.test', { resend_id: 're_lote/3' }));
+    await r.confirmarEntregaCorreo('re_lote', 'rebotada', AHORA, ['B.RH@ejemplo.test']);
+    expect(tabla.filter((f) => f.estado === 'rebotada').map((f) => f.id).sort()).toEqual(['2', '3']);
+    expect(tabla.find((f) => f.id === '1')?.estado).toBe('enviada');
+  });
+
+  it('rebote sin dirección con varios buzones ⇒ no marca a ciegas', async () => {
+    tabla.push(fila('1', 'a.rh@ejemplo.test', { resend_id: 're_lote/1' }), fila('2', 'b.rh@ejemplo.test', { resend_id: 're_lote/2' }));
+    expect(await r.confirmarEntregaCorreo('re_lote', 'rebotada', AHORA)).toMatchObject({ resultado: 'sin_cambio' });
+    expect(tabla.every((f) => f.estado === 'enviada')).toBe(true);
+  });
+
+  it('un id que no es de ninguna entrega sigue siendo `sin_entrega`', async () => {
+    tabla.push(fila('1', 'a.rh@ejemplo.test', { resend_id: 're_lote/1' }));
+    expect(await r.confirmarEntregaCorreo('re_nada', 'entregada', AHORA)).toEqual({ resultado: 'sin_entrega' });
+  });
+});
+
 describe('C02 · anotación atómica y marca previa del lote', () => {
   it('anotarLoteEnviado llama UNA vez al RPC 1016 con ids y tokens alineados', async () => {
     rpcRespuesta = { data: 3, error: null };
