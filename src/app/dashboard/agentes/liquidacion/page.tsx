@@ -48,6 +48,7 @@ import { leerPorId } from '@/lib/likida/liquidacion_externa/repo';
 import { hoyMx, inicioDiaMx, finDiaMx } from '@/lib/formato';
 import { cargarDetalle, leerIdDetalle } from './detalle_desglose';
 import { PaginaConteosNomina } from './conteos-nomina';
+import { EnlaceAtencionContado } from './enlace-atencion';
 import type { Metadata } from 'next';
 import { getT, idiomaActual } from '@/lib/i18n/servidor';
 export async function generateMetadata(): Promise<Metadata> {
@@ -371,6 +372,7 @@ export default async function PaginaAgenteLiquidacion({
     ];
     return (
       <VistaDesgloses tr={tr}
+        atencion={<Bloque mensaje={tx('atn.error')} esqueleto={null}><EnlaceAtencionContado tenantId={tenantId} contexto={contexto} tr={tr} /></Bloque>}
         desgloses={
           <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={<EsqTabla filas={5} />}>
             <SeccionDesgloses lectura={lectura} filtro={filtroDes} desde={desdeDes} hasta={hastaDes} contexto={contexto} />
@@ -629,6 +631,7 @@ export default async function PaginaAgenteLiquidacion({
   return (
     <VistaAgenteLiquidacion
       tr={tr}
+      atencion={<Bloque mensaje={tx('atn.error')} esqueleto={null}><EnlaceAtencionContado tenantId={tenantId} contexto={contexto} tr={tr} /></Bloque>}
       kpis={pKpis}
       liquidaciones={pLiqs}
       cola={{ cola: pCola, filtros, terminales: pTerminales, buscar: buscarFiltro, contexto, sufijo }}

@@ -216,6 +216,7 @@ export const shell: Record<keyof typeof shellEs, string> = {
   'nav.n.descarga': 'Download',
   'nav.n.conciliacion': 'Reconciliation',
   'nav.n.panel': 'Dashboard',
+  'nav.n.atencion': 'Attention',
   'nav.n.entrega': 'Delivery',
   'nav.n.formato': 'Format',
   'nav.n.reclamacion': 'Claim',

@@ -470,6 +470,7 @@ const mensajes = (tx: TAgentes = TR_ES.t): Record<string, MensajeDesglose> => ({
   r_omitido_por_corte: { texto: tx('rest.este_desglose_es_anterior_a_la'), tono: 'bad' },
   r_reemplazado: { texto: tx('rest.este_desglose_ya_fue_reemplazado_por'), tono: 'bad' },
   r_no_liberable: { texto: tx('rest.este_desglose_trae_un_concepto_que'), tono: 'bad' },
+  r_descartada: { texto: tx('atn.msg.r_descartada'), tono: 'bad' },
 });
 
 /** Solo los códigos conocidos: un texto inventado en la URL no se pinta. */
@@ -764,14 +765,17 @@ export async function SeccionExcepciones(p: SeccionExcepcionesProps) {
 /** El marco de la pantalla de un tenant que recibe el desglose por correo: la sección y los avisos, sin los KPIs, la cola ni la estrategia del flujo de fotos.
  *  Es una tabla maestra de Rovaq: cabecera → (filtros → tira → tabla → lectura, que pinta la propia sección) → cargas → detalle → excepciones → avisos,
  *  todo apilado a 12 px en UNA columna. */
-export function VistaDesgloses({ desgloses, detalle, excepciones, notificaciones, cargas, tr = TR_ES }: {
+export function VistaDesgloses({ desgloses, detalle, excepciones, notificaciones, cargas, atencion, tr = TR_ES }: {
   desgloses: React.ReactNode; detalle?: React.ReactNode; excepciones?: React.ReactNode; notificaciones?: React.ReactNode;
   /** Ola 1 · A1: la subida de archivos (desgloses y correos de operadores) mientras el sistema del cliente no manda los datos solo. */
-  cargas?: React.ReactNode; tr?: TrAgentes;
+  cargas?: React.ReactNode;
+  /** 30-nov-2026: «N necesitan atención», el enlace a la bandeja (`enlace-atencion.tsx`). */
+  atencion?: React.ReactNode; tr?: TrAgentes;
 }) {
   const { t: tx } = tr;
   return (
-    <EsqueletoTablaMaestra titulo={tx('liquidacion.vista.liquidacion_automatica')} apoyo={tx('rest.los_desgloses_de_liquidacion_que_llegan')} acciones={cargas}>
+    <EsqueletoTablaMaestra titulo={tx('liquidacion.vista.liquidacion_automatica')} apoyo={tx('rest.los_desgloses_de_liquidacion_que_llegan')}
+      acciones={atencion || cargas ? <>{atencion}{cargas}</> : undefined}>
       <div className="rv-ag-pila">
         {desgloses}
         {detalle}

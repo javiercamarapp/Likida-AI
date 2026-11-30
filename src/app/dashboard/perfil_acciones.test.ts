@@ -35,6 +35,7 @@ const ARCHIVOS: Record<string, Clase> = {
   'agentes/liquidacion/formato/page.tsx': 'permitido',
   'agentes/liquidacion/configuracion/page.tsx': 'permitido',
   'agentes/liquidacion/page.tsx': 'permitido',
+  'agentes/liquidacion/atencion/page.tsx': 'permitido',     // «Necesitan atención» (30-nov-2026, A1)
   'agentes/peajes/configuracion/page.tsx': 'permitido',
   'agentes/peajes/page.tsx': 'permitido',
   'agentes/peajes/reclamacion/page.tsx': 'permitido',

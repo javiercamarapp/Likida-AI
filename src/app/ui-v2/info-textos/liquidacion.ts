@@ -232,6 +232,29 @@ export const INFO_LIQUIDACION = {
     'Excepciones de tu flota, ordenadas por la última vez que ocurrieron. Si no se pudieron leer, lo dice en vez de mostrar «sin excepciones».',
     'Resuelve las visibles para ver el resto; cada una dice qué corregir.',
   ),
+  // ── Necesitan atención (30-nov-2026) ─────────────────────────────────────────
+  'atencion.bandeja': V(
+    'Bandeja', 'Las bitácoras retenidas, extraordinarias o que no se guardaron, con su motivo y el estado de su decisión.',
+    'Junta los desgloses retenidos, los marcados como extraordinarios (neto mayor a 2 veces el promedio de sus últimas 8 bitácoras, o un concepto nuevo, con al menos 3 previas) y las excepciones que no dejaron guardar el desglose. Se filtra por tipo, motivo, estado, operador y fechas, y se pagina en páginas de 25 sobre la lista completa.',
+    'Desgloses, eventos y excepciones de tu flota. Si algo no se pudo leer, la bandeja lo dice en vez de mostrarse vacía.',
+    'Abre el detalle de cada una para liberarla, dejarla pendiente con una nota o descartarla.',
+  ),
+  'atencion.detalle': V(
+    'Detalle', 'Una bitácora que necesita atención, con su motivo completo, su desglose y su historial de decisiones.',
+    'No calcula el pago: muestra los renglones como llegaron. La marca de extraordinaria se recalcula al abrir el detalle con el historial del operador.',
+    'Bitácora de tu flota. Deciden el dueño de la flota y Nómina y RH; las demás personas solo la ven.',
+    'Libera y envía, deja pendiente con una nota o descarta con un motivo.',
+  ),
+  'atencion.abiertas': V(
+    'Necesitan atención', 'Cuántas bitácoras siguen sin una decisión final.',
+    'Cuenta las que están sin revisar o pendientes. Las liberadas y las descartadas ya no cuentan.',
+    'Toda la bandeja de tu flota, sin filtros.',
+  ),
+  'atencion.filtradas': V(
+    'Con este filtro', 'Cuántas bitácoras caen en el filtro que elegiste.',
+    'Cuenta la lista completa filtrada, no solo la página que se ve.',
+    'La bandeja de tu flota con los filtros de arriba.',
+  ),
   // ── Configuración del desglose por correo ────────────────────────────────────
   'liquidacion_config.entrega': V(
     'Entrega del desglose', 'Canal por el que sale el desglose, remitente y si el envío por correo está encendido.',

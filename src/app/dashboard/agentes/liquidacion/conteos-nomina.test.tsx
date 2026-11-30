@@ -176,9 +176,11 @@ describe('la pantalla del rol nomina', () => {
     for (const prohibido of ['98765', '98,765', '1200', '555.55', 'Pedro', 'Luisa', 'Marco', 'Ajeno', '@ejemplo.test', '$', 'MXN']) {
       expect(html, prohibido).not.toContain(prohibido);
     }
-    // Las fichas no son enlaces: la lista a la que llevarían trae nombres y netos.
-    expect(html).not.toContain('<a ');
-    expect(html).not.toContain('href=');
+    // Las fichas no son enlaces: la lista a la que llevarían trae nombres y netos. El ÚNICO enlace (30-nov-2026) es el de «Necesitan
+    // atención», la bandeja donde Nómina y RH decide; aquí la cuenta no se pudo leer (el doble no tiene esas tablas): se pinta sin cifra.
+    expect(html.match(/<a /g) ?? []).toHaveLength(1);
+    expect(html.match(/href="([^"]*)"/g)).toEqual(['href="/dashboard/agentes/liquidacion/atencion"']);
+    expect(html).toContain('Ver lo que necesita atención');
     // Sin formularios ni botones: no opera nada.
     expect(html).not.toContain('<form');
     expect(html).not.toContain('<button');

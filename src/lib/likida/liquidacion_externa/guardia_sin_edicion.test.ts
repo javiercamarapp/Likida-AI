@@ -156,6 +156,9 @@ describe('guardia: enumeración de rutas y acciones de servidor', () => {
       for (const m of f.texto.matchAll(/async function\s+(\w+)\s*\([^)]*\)[^{]*\{\s*['"]use server['"]/g)) acciones.push(`${relative('src/app/dashboard/agentes/liquidacion', f.ruta)}#${m[1]}`);
     }
     expect(acciones.sort()).toEqual([
+      // 30-nov-2026, «Necesitan atención»: revisada. Solo decide (liberar = `liberarEnvio` sobre el Excel ya generado; pendiente = un
+      // evento con nota; descartar = omitir lo que siga en cola y cerrar excepciones). Nunca toca un importe ni un renglón.
+      'atencion/page.tsx#decidir',
       'configuracion/page.tsx#accionGuardar',
       'formato/page.tsx#accionGuardarAjustes',
       'formato/page.tsx#accionGuardarTelefonos',
