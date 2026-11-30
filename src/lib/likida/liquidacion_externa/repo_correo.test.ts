@@ -379,6 +379,11 @@ describe('Storage del Excel', () => {
     expect(upload.mock.calls[0][2]).toMatchObject({ contentType: expect.stringContaining('spreadsheetml') });
   });
 
+  it('C32 (R09-02): el Excel se sube SIN caché (se reescribe en la misma ruta; el default del SDK es max-age=3600)', async () => {
+    await r.subirXlsx(T, 'T1-9', 'd'.repeat(64), new Uint8Array([1]));
+    expect(upload.mock.calls[0][2]).toMatchObject({ cacheControl: '0', upsert: true });
+  });
+
   it('firmar: rutas de otra flota, con «..» o que no son .xlsx se rechazan SIN llamar a Storage', async () => {
     await expect(r.firmarXlsx(T, `${OTRO}/externas/a.xlsx`, 60)).rejects.toBeInstanceOf(DatoInvalido);
     await expect(r.firmarXlsx(T, `${T}/../${OTRO}/externas/a.xlsx`, 60)).rejects.toBeInstanceOf(DatoInvalido);

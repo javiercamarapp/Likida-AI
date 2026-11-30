@@ -81,6 +81,28 @@ describe('crearLlaveApi — el secreto se devuelve, nunca se guarda', () => {
     expect(fila.prefijo).toBe(r.prefijo);
   });
 
+  it('C12: se puede emitir una llave de solo ingesta (la que debe tener el TMS)', async () => {
+    respuestas.set('tenant_api_key', { data: { id: 'llave-ing' }, error: null });
+    await crearLlaveApi(TENANT, { nombre: 'TMS ingesta', area: 'ingesta_liquidaciones', vigencia: '90' }, 'u-1');
+    const [ins] = insertsDeLlaves();
+    expect((ins.payload as Record<string, unknown>).area).toBe('ingesta_liquidaciones');
+  });
+
+  it('C12: la llave de ingesta vive 90 días como máximo — sin vigencia cae a 90, «nunca» o más larga se rechazan', async () => {
+    respuestas.set('tenant_api_key', { data: { id: 'llave-ing' }, error: null });
+    const antes = Date.now();
+    const r = await crearLlaveApi(TENANT, { nombre: 'TMS ingesta', area: 'ingesta_liquidaciones' }, 'u-1');
+    const dias = (Date.parse(r.expiraEn!) - antes) / 86_400_000;
+    expect(dias).toBeGreaterThan(89.9);
+    expect(dias).toBeLessThanOrEqual(90.01);
+    llamadas.length = 0;
+    for (const vigencia of ['nunca', '365', '730']) {
+      await expect(crearLlaveApi(TENANT, { nombre: 'TMS ingesta', area: 'ingesta_liquidaciones', vigencia }), vigencia)
+        .rejects.toThrow(DatoInvalido);
+    }
+    expect(insertsDeLlaves()).toHaveLength(0);
+  });
+
   it('la llave en claro NO viaja al insert — ni entera ni escondida en otro campo', async () => {
     respuestas.set('tenant_api_key', { data: { id: 'llave-1' }, error: null });
     const r = await crearLlaveApi(TENANT, { nombre: 'Tablero', area: 'dinero' }, 'u-1');
