@@ -438,6 +438,15 @@ describe('recibirDesglose: operador y destinatarios', () => {
     expect(b.excepciones.map((e) => e.tipo)).toEqual(['operador_sin_correo']);
   });
 
+  it('C11: la huella del cuerpo original del webhook queda en el evento «recibida»; sin ella, el evento no la lleva', async () => {
+    const con = banco();
+    await recibirDesglose(TENANT, desglose(), con.deps, { cuerpoSha256: 'a'.repeat(64) });
+    expect(con.detallesEvento[0]).toMatchObject({ cuerpo_sha256: 'a'.repeat(64) });
+    const sin = banco();
+    await recibirDesglose(TENANT, desglose(), sin.deps);
+    expect(sin.detallesEvento[0]).not.toHaveProperty('cuerpo_sha256');
+  });
+
   it('C09 · modo «solo RH» (`enviaOperador=false`): sin correo del operador NO se abre `operador_sin_correo`; RH sí recibe', async () => {
     const b = banco({ correoOperador: null, config: { enviaOperador: false } });
     const r = await recibirDesglose(TENANT, desglose(), b.deps);

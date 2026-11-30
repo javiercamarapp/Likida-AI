@@ -22,6 +22,10 @@
 //
 // ESTA RUTA NO ENTREGA: solo recibe y programa. Los correos los manda `procesarEntregasCorreo` (cron).
 //
+// C11 (auditoría 30-nov-2026): el cuerpo ORIGINAL (los bytes que mandó el TMS) se guarda en Storage privado, por flota y sha256, ANTES
+// de validar (un rechazo por formato también deja constancia y se puede reprocesar); su huella queda en el evento «recibida». Mejor
+// esfuerzo, y la simulación no lo escribe. En `muestra-tms` las altas de operador ocurren DESPUÉS de validar el sobre.
+//
 // Respuesta `{ datos: { recibidas, idempotentes, retenidas, excepciones: [{ clave, motivo }], resultados: [{ indice, bitacora, estado, motivos? }] } }`.
 //   · `resultados` (piloto 11-nov-2026) trae UNA entrada por bitácora del lote con su estado explícito: recibida | retenida | idempotente |
 //     correccion_pendiente | en_revision | no_guardada. Entregada = las cuatro primeras. Los demás campos no cambian. Ver `desglose_resultados.ts`.
@@ -46,6 +50,8 @@ import { insertarOperadorDesdeBitacora, leerPadronOperadores } from '@/lib/likid
 import { completarPadronConAltas } from '@/lib/likida/liquidacion_externa/alta_operadores_muestra';
 import { permiteAltaSinTelefono } from '@/lib/likida/operador_sin_telefono_canal';
 import { recibirDesglose } from '@/lib/likida/liquidacion_externa/desglose_recibir';
+import { guardarCuerpoWebhook } from '@/lib/likida/liquidacion_externa/cuerpo_webhook';
+import { leerBytesAcotados } from '@/lib/http/cuerpo_acotado';
 import { CONCURRENCIA_DESGLOSES, mapAcotado, type CachePeticion } from '@/lib/likida/liquidacion_externa/concurrencia';
 import {
   estadoDeConflicto, estadoDeRecepcion, leerSimulacion, type AdvertenciaResultado, type ResultadoBitacoraApi,
@@ -137,12 +143,22 @@ async function procesar(req: Request): Promise<Response> {
   const acceso = await abrir(req, 'administracion');
   if (!acceso.ok) return acceso.respuesta;
 
-  const cuerpo = await leerCuerpo(req, MAX_CUERPO_DESGLOSES_BYTES);
+  // C11: se leen los BYTES (acotados) una sola vez, para guardarlos tal cual; el JSON se interpreta con el mismo `leerCuerpo` de siempre.
+  // (Un `req.clone()` no sirve: cancelar una rama de un stream duplicado espera a la otra y el 400 por tamaño se quedaba colgado.)
+  const crudo = await leerBytesAcotados(req, MAX_CUERPO_DESGLOSES_BYTES);
+  if (!crudo.ok) {
+    return errorApi('parametro_invalido', crudo.motivo === 'demasiado_grande'
+      ? `El cuerpo no puede pasar de ${MAX_CUERPO_DESGLOSES_BYTES} bytes.` : 'No se pudo leer el cuerpo de la petición.');
+  }
+  const cuerpo = await leerCuerpo(new Request(req.url, { method: 'POST', body: crudo.datos }), MAX_CUERPO_DESGLOSES_BYTES);
   if (!cuerpo.ok) return cuerpo.respuesta;
 
   const sim = leerSimulacion(req.headers.get('likida-simular'));
   if (!sim.ok) return errorApi('parametro_invalido', sim.mensaje);
   const simular = sim.simular;
+
+  // Mejor esfuerzo (nunca lanza): sin Storage la recepción sigue y el evento va sin huella.
+  const cuerpoSha256 = simular ? null : ((await guardarCuerpoWebhook(acceso.tenantId, crudo.datos, new Date()))?.sha256 ?? null);
 
   let preparado: Preparado;
   let sistemaOrigen = SISTEMA_ORIGEN;
@@ -156,8 +172,13 @@ async function procesar(req: Request): Promise<Response> {
       if (!hab.ok) {
         return errorApi('sin_permiso', 'Este formato de entrega todavía no está habilitado para tu flota. Usa el contrato de desgloses vigente o pide que lo activen.');
       }
+      // C11 (H06-09): el sobre se valida (versión, campos, topes) ANTES de dar de alta a nadie: un 400 no deja operadores creados.
+      // `prepararMuestraTms` es pura y sus rechazos no dependen del padrón.
+      const padronBase = await leerPadronOperadores(acceso.tenantId);
+      const previa = prepararMuestraTms(cuerpo.cuerpo, padronBase);
+      if (!previa.ok) return errorApi('parametro_invalido', previa.mensaje);
       // Acuerdo del 17-nov: lo que la fuente manda es válido; el número de empleado sin alta se da de alta antes de resolver.
-      const padron = await completarPadronConAltas(acceso.tenantId, cuerpo.cuerpo, await leerPadronOperadores(acceso.tenantId), { simular }, {
+      const padron = await completarPadronConAltas(acceso.tenantId, cuerpo.cuerpo, padronBase, { simular }, {
         permite: permiteAltaSinTelefono, insertar: insertarOperadorDesdeBitacora,
       });
       const m = prepararMuestraTms(cuerpo.cuerpo, padron);
@@ -218,6 +239,7 @@ async function procesar(req: Request): Promise<Response> {
         r = await recibirDesglose(acceso.tenantId, d, undefined, {
           sistemaOrigen, cacheConfig,
           ...(simular ? { simular: true } : {}),
+          ...(cuerpoSha256 ? { cuerpoSha256 } : {}),
           ...(preparado.correccion ? { correccion: { motivo: preparado.correccion.motivo, actor: String(acceso.rol) } } : {}),
         });
       } catch (e) {
