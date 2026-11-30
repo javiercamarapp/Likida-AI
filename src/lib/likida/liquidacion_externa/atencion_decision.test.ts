@@ -1,0 +1,173 @@
+import { describe, it, expect, vi } from 'vitest';
+import { decidirAtencion, limpiarNota, MOTIVO_OMISION_DESCARTE, type DependenciasDecision } from './atencion_decision';
+import type { LiquidacionExterna } from './repo';
+import type { Desglose, Excepcion } from './repo_correo';
+import { liberarEnvio, type DependenciasLiberar } from './liberar_envio';
+
+// Decisiones de «Necesitan atención» con dependencias inyectadas (sin base). Datos sintéticos.
+
+const T = 'tenant-sintetico';
+const LIQ = '0b6f2c1e-7d3a-4c8e-9f10-123456789abc';
+const liq = { id: LIQ, claveExterna: 'T1|B-0001', operadorId: 'op-1', periodoHasta: '2026-10-07', huella: 'a'.repeat(64) } as unknown as LiquidacionExterna;
+const desglose = (retenidaMotivo: string | null): Desglose => ({ retenidaMotivo, poliza: 'P-1' } as unknown as Desglose);
+const excepcion = (extra: Partial<Excepcion> = {}): Excepcion => ({
+  id: 7, claveExterna: 'T1|B-0007', tipo: 'operador_no_encontrado', detalle: { bitacora: 'B-0007', motivo: 'no_existe' },
+  primeraVez: '2026-10-11T00:00:00Z', ultimaVez: '2026-10-11T00:00:00Z', resueltaEn: null, ...extra,
+});
+
+function deps(o: { retenida?: string | null; eventos?: Array<{ detalle: Record<string, unknown>; creadoEn: string }>; exc?: Excepcion | null } = {}) {
+  const log = { liberar: [] as unknown[], eventos: [] as Array<{ id: string; detalle: Record<string, unknown> }>, omitidas: [] as unknown[], resueltas: [] as number[], anotadas: [] as unknown[] };
+  const d: DependenciasDecision = {
+    leerLiquidacion: async (_t, id) => (id === LIQ ? liq : null),
+    leerDesglose: async () => ({ desglose: desglose(o.retenida === undefined ? 'El neto es negativo.' : o.retenida) }),
+    eventos: async () => o.eventos ?? [],
+    liberar: async (_t, id, actor) => { log.liberar.push({ id, actor }); return { estado: 'liberado', entregas: 3, roles: ['operador', 'coordinador', 'rh'] }; },
+    registrarEvento: async (_t, id, _tipo, detalle) => { log.eventos.push({ id, detalle }); },
+    excepcionesAbiertas: async () => [excepcion({ id: 70, tipo: 'neto_negativo' }), excepcion({ id: 71, tipo: 'operador_sin_correo' })],
+    resolverExcepcion: async (_t, id) => { log.resueltas.push(id); return true; },
+    omitirPendientes: async (_t, ids, motivo) => { log.omitidas.push({ ids, motivo }); return 2; },
+    leerExcepcion: async () => (o.exc === undefined ? excepcion() : o.exc),
+    anotarDecisionExcepcion: async (_t, x, decision, cerrar) => { log.anotadas.push({ id: x.id, decision, cerrar }); return true; },
+    ahora: () => new Date('2026-11-30T12:00:00Z'),
+  };
+  return { d, log };
+}
+
+const ADMIN = { userId: 'u-admin', rol: 'flota_admin' };
+const NOMINA = { userId: 'u-nomina', rol: 'nomina' };
+const CONTADOR = { userId: 'u-cont', rol: 'contador' };
+
+describe('permisos', () => {
+  it('el contador y el encargado NO deciden: nada se escribe', async () => {
+    for (const actor of [CONTADOR, { userId: 'u', rol: 'encargado' }, { userId: 'u', rol: '' }]) {
+      const { d, log } = deps();
+      expect(await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'descartar', actor, 'motivo', d)).toEqual({ estado: 'rechazado', motivo: 'sin_permiso' });
+      expect(log.eventos).toEqual([]);
+      expect(log.omitidas).toEqual([]);
+    }
+  });
+
+  it('el dueño y Nómina y RH sí deciden', async () => {
+    for (const actor of [ADMIN, NOMINA, { userId: 'u', rol: 'superadmin' }]) {
+      const { d } = deps();
+      expect(await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'pendiente', actor, 'Lo reviso con el coordinador', d)).toEqual({ estado: 'ok', accion: 'pendiente' });
+    }
+  });
+
+  it('liberarEnvio acepta a Nómina y RH y sigue rechazando al contador', async () => {
+    const base: DependenciasLiberar = {
+      leerLiquidacion: async () => null, leerDesglose: async () => null, leerConfig: async () => null, leerContacto: async () => null,
+      leerCoordinador: async () => null, entregas: async () => null, excepcionesAbiertas: async () => null, insertarEntregas: async () => 0,
+      liberarRetencion: async () => false, resolverExcepcion: async () => false, registrarEvento: async () => {}, ahora: () => new Date(),
+    };
+    expect(await liberarEnvio(T, LIQ, CONTADOR, base)).toMatchObject({ estado: 'rechazado', motivo: 'sin_permiso' });
+    expect(await liberarEnvio(T, LIQ, NOMINA, base)).toMatchObject({ estado: 'rechazado', motivo: 'no_encontrada' });
+  });
+});
+
+describe('liberar', () => {
+  it('una retenida se libera con liberarEnvio (las entregas y el evento los hace él), con la nota', async () => {
+    const { d, log } = deps();
+    expect(await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'liberar', NOMINA, '  Revisado  con RH ', d)).toEqual({ estado: 'ok', accion: 'liberar' });
+    expect(log.liberar).toEqual([{ id: LIQ, actor: { ...NOMINA, nota: 'Revisado con RH' } }]);
+    expect(log.eventos).toEqual([]);
+  });
+
+  it('un rechazo de liberarEnvio se devuelve tal cual (p. ej. sin destinatarios)', async () => {
+    const { d } = deps();
+    d.liberar = async () => ({ estado: 'rechazado', motivo: 'sin_destinatarios', mensaje: 'x' });
+    expect(await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'liberar', ADMIN, null, d)).toEqual({ estado: 'rechazado', motivo: 'sin_destinatarios' });
+  });
+
+  it('una extraordinaria NO retenida queda revisada con su evento; no se crean entregas', async () => {
+    const { d, log } = deps({ retenida: null, eventos: [{ detalle: { accion: 'marca_extraordinaria', motivos: ['neto_alto'] }, creadoEn: '2026-11-29T00:00:00Z' }] });
+    expect(await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'liberar', ADMIN, null, d)).toEqual({ estado: 'ok', accion: 'liberar' });
+    expect(log.liberar).toEqual([]);
+    expect(log.eventos).toEqual([{ id: LIQ, detalle: expect.objectContaining({ accion: 'atencion_liberar', actor: 'u-admin', extraordinaria: true }) }]);
+  });
+
+  it('una bitácora que no está retenida ni marcada no aplica', async () => {
+    const { d } = deps({ retenida: null });
+    expect(await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'liberar', ADMIN, null, d)).toEqual({ estado: 'rechazado', motivo: 'no_aplica' });
+  });
+});
+
+describe('dejar pendiente y descartar', () => {
+  it('la nota es obligatoria para dejar pendiente y para descartar', async () => {
+    for (const accion of ['pendiente', 'descartar'] as const) {
+      const { d, log } = deps();
+      expect(await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, accion, ADMIN, '   ', d)).toEqual({ estado: 'rechazado', motivo: 'nota_obligatoria' });
+      expect(log.eventos).toEqual([]);
+    }
+  });
+
+  it('pendiente deja SU evento con actor y nota', async () => {
+    const { d, log } = deps();
+    await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'pendiente', NOMINA, 'Esperando la póliza correcta', d);
+    expect(log.eventos).toEqual([{ id: LIQ, detalle: expect.objectContaining({ accion: 'atencion_pendiente', actor: 'u-nomina', rol: 'nomina', nota: 'Esperando la póliza correcta' }) }]);
+  });
+
+  it('descartar omite lo que siga en cola, cierra TODAS sus excepciones abiertas y deja el evento', async () => {
+    const { d, log } = deps();
+    expect(await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'descartar', ADMIN, 'Bitácora duplicada en el origen', d)).toEqual({ estado: 'ok', accion: 'descartar' });
+    expect(log.omitidas).toEqual([{ ids: [LIQ], motivo: MOTIVO_OMISION_DESCARTE }]);
+    expect(log.resueltas).toEqual([70, 71]);
+    expect(log.eventos).toEqual([{ id: LIQ, detalle: expect.objectContaining({ accion: 'atencion_descartar', omitidas: 2, excepcionesCerradas: 2, nota: 'Bitácora duplicada en el origen' }) }]);
+  });
+
+  it('una decisión final (liberada o descartada) no se vuelve a decidir', async () => {
+    for (const accion of ['atencion_descartar', 'liberar_envio']) {
+      const { d, log } = deps({ eventos: [{ detalle: { accion, actor: 'u-1' }, creadoEn: '2026-11-29T00:00:00Z' }] });
+      expect(await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'pendiente', ADMIN, 'otra vez', d)).toEqual({ estado: 'rechazado', motivo: 'ya_decidida' });
+      expect(log.eventos).toEqual([]);
+    }
+  });
+
+  it('una pendiente sí se puede liberar después', async () => {
+    const { d, log } = deps({ eventos: [{ detalle: { accion: 'atencion_pendiente', nota: 'x' }, creadoEn: '2026-11-29T00:00:00Z' }] });
+    expect(await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'liberar', ADMIN, null, d)).toEqual({ estado: 'ok', accion: 'liberar' });
+    expect(log.liberar).toHaveLength(1);
+  });
+
+  it('un id de otra flota (o inexistente) no se encuentra', async () => {
+    const { d } = deps();
+    expect(await decidirAtencion(T, { tipo: 'liquidacion', id: '11111111-1111-4111-8111-111111111111' }, 'pendiente', ADMIN, 'x y z', d))
+      .toEqual({ estado: 'rechazado', motivo: 'no_encontrada' });
+  });
+});
+
+describe('excepciones sin desglose', () => {
+  it('pendiente anota la decisión sin cerrar; descartar la anota y la cierra', async () => {
+    const a = deps();
+    expect(await decidirAtencion(T, { tipo: 'excepcion', id: 7 }, 'pendiente', NOMINA, 'Pedí el alta a RH', a.d)).toEqual({ estado: 'ok', accion: 'pendiente' });
+    expect(a.log.anotadas).toEqual([{ id: 7, cerrar: false, decision: { accion: 'pendiente', actor: 'u-nomina', rol: 'nomina', nota: 'Pedí el alta a RH', en: '2026-11-30T12:00:00.000Z' } }]);
+    const b = deps();
+    await decidirAtencion(T, { tipo: 'excepcion', id: 7 }, 'descartar', ADMIN, 'Operador que ya no trabaja aquí', b.d);
+    expect(b.log.anotadas).toEqual([expect.objectContaining({ id: 7, cerrar: true })]);
+  });
+
+  it('liberar una excepción no aplica (no hay desglose que enviar)', async () => {
+    const { d, log } = deps();
+    expect(await decidirAtencion(T, { tipo: 'excepcion', id: 7 }, 'liberar', ADMIN, null, d)).toEqual({ estado: 'rechazado', motivo: 'no_aplica' });
+    expect(log.anotadas).toEqual([]);
+  });
+
+  it('una resuelta o ajena a la familia no se decide; un choque de escritura es «conflicto»', async () => {
+    expect(await decidirAtencion(T, { tipo: 'excepcion', id: 7 }, 'pendiente', ADMIN, 'nota', deps({ exc: excepcion({ resueltaEn: '2026-11-01T00:00:00Z' }) }).d))
+      .toEqual({ estado: 'rechazado', motivo: 'ya_decidida' });
+    expect(await decidirAtencion(T, { tipo: 'excepcion', id: 7 }, 'pendiente', ADMIN, 'nota', deps({ exc: excepcion({ tipo: 'operador_sin_correo' }) }).d))
+      .toEqual({ estado: 'rechazado', motivo: 'no_encontrada' });
+    const c = deps();
+    c.d.anotarDecisionExcepcion = vi.fn(async () => false);
+    expect(await decidirAtencion(T, { tipo: 'excepcion', id: 7 }, 'descartar', ADMIN, 'nota', c.d)).toEqual({ estado: 'rechazado', motivo: 'conflicto' });
+  });
+});
+
+describe('limpiarNota', () => {
+  it('quita espacios de más, recorta a 500 y vacía = null', () => {
+    expect(limpiarNota('  a   b ')).toBe('a b');
+    expect(limpiarNota('x'.repeat(900))).toHaveLength(500);
+    expect(limpiarNota('   ')).toBeNull();
+    expect(limpiarNota(undefined)).toBeNull();
+  });
+});
