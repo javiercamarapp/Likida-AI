@@ -21,6 +21,10 @@ const m = vi.hoisted(() => {
     reintentar: vi.fn(async () => 'reintentada'),
     copia: vi.fn(async () => ({ estado: 'enviada' })),
     reavisar: vi.fn(async () => 'reavisada'),
+    listar: vi.fn(async (..._a: unknown[]) => ({ ok: true, valor: { items: [] as unknown[], siguiente: null } })),
+    resumen: vi.fn(async (..._a: unknown[]) => [] as unknown[]),
+    leerPorId: vi.fn(async (..._a: unknown[]) => null),
+    entregas: vi.fn(async (..._a: unknown[]) => ({ ok: true, valor: [] as unknown[] })),
   };
 });
 
@@ -45,7 +49,7 @@ vi.mock('@/lib/likida/repo', () => ({ buscarCatalogo: async () => [] }));
 vi.mock('@/lib/likida/liquidacion_externa/repo', () => ({
   contarPorEstado: m.otras(), contarNoCoincide: m.otras(), avisosDiscrepanciaDe: async () => null,
   listarLiquidacionesExternas: async () => ({ filas: [], hayMas: false, total: 0 }),
-  leerFormatoFlota: m.otras(), leerTelefonosFlota: m.otras(), leerPorId: m.otras(),
+  leerFormatoFlota: m.otras(), leerTelefonosFlota: m.otras(), leerPorId: (...a: unknown[]) => m.leerPorId(...a),
 }));
 vi.mock('@/lib/likida/liquidacion_externa/servicio', () => ({
   reintentarLiquidacionExterna: (...a: unknown[]) => (m.reintentar as (...x: unknown[]) => unknown)(...a), reenviarCopiaAJefe: (...a: unknown[]) => (m.copia as (...x: unknown[]) => unknown)(...a), reavisarDiscrepancia: (...a: unknown[]) => (m.reavisar as (...x: unknown[]) => unknown)(...a),
@@ -56,8 +60,9 @@ vi.mock('@/lib/likida/liquidacion_externa/reenvio_correo', () => ({ reenviarDesg
 vi.mock('@/lib/likida/liquidacion_externa/importar_archivo', () => ({ importarLiquidacionesDeArchivo: async () => ({}) }));
 vi.mock('@/lib/likida/liquidacion_externa/repo_correo', () => ({
   leerConfigCorreo: m.leerConfigCorreo,
-  listarDesgloses: async () => ({ ok: true, valor: { items: [], siguiente: null } }),
-  entregasDe: async () => ({ ok: true, valor: [] }),
+  listarDesgloses: (...a: unknown[]) => m.listar(...a),
+  entregasDe: (...a: unknown[]) => m.entregas(...a),
+  leerResumenLiquidaciones: (...a: unknown[]) => m.resumen(...a),
   contarParaInsights: async () => ({ ok: true, valor: { desgloses: 0, entregasPorEstado: {}, excepcionesAbiertas: 0 } }),
   listarExcepciones: async () => ({ ok: true, valor: [] }),
 }));
@@ -168,3 +173,40 @@ describe('Ola 1 · A1: las cargas por archivo viven solo en el canal correo', ()
   });
 });
 
+// C22 (auditoría 30-nov-2026, 05-H5): la lista hacía DOS consultas por fila (encabezado y entregas). El encabezado ahora se lee en UNA
+// consulta por lote (`leerResumenLiquidaciones`); un fallo de esa lectura no tumba la lista (las celdas quedan en «—», como antes).
+describe('C22: la lista de desgloses lee los encabezados por lote, no fila por fila', () => {
+  const desglose = (id: string) => ({ liquidacionExternaId: id, bitacora: `B-${id}`, folioOrigen: null, terminal: null, poliza: null, unidad: null,
+    tipoOperador: null, dias: null, totalOrigen: 'tms', enviadoOrigenEn: null, retenidaMotivo: null, creadoEn: '2026-10-01T12:00:00Z' });
+  const leerLista = async () => {
+    m.leerConfigCorreo.mockResolvedValue(config('correo'));
+    const el = (await pedir()) as ReactElement<{ desgloses: ReactElement<{ children: ReactElement<{ lectura: Promise<{ ok: boolean; filas?: Array<{ operador: string | null; neto: number | null }> }> }> }> }>;
+    return el.props.desgloses.props.children.props.lectura;
+  };
+  beforeEach(() => {
+    m.listar.mockReset().mockResolvedValue({ ok: true, valor: { items: [desglose('a'), desglose('b'), desglose('c')], siguiente: null } });
+    m.resumen.mockReset().mockResolvedValue([
+      { id: 'a', operadorNombre: 'Op A', periodoDesde: null, periodoHasta: null, neto: 10, moneda: 'MXN' },
+      { id: 'b', operadorNombre: 'Op B', periodoDesde: null, periodoHasta: null, neto: 20, moneda: 'MXN' },
+    ]);
+    m.leerPorId.mockClear();
+    m.entregas.mockClear();
+  });
+
+  it('una sola lectura de encabezados para el lote y ninguna por fila', async () => {
+    const l = await leerLista();
+    expect(l.ok).toBe(true);
+    expect(m.leerPorId).not.toHaveBeenCalled();
+    const conIds = m.resumen.mock.calls.filter((c) => Array.isArray(c[1]) && (c[1] as string[]).length === 3);
+    expect(conIds).toHaveLength(1);
+    expect(l.filas?.map((f) => f.operador)).toEqual(['Op A', 'Op B', null]);
+    expect(l.filas?.map((f) => f.neto)).toEqual([10, 20, null]);
+  });
+
+  it('si la lectura de encabezados falla, la lista sigue con las celdas en «—»', async () => {
+    m.resumen.mockRejectedValue(new Error('caída'));
+    const l = await leerLista();
+    expect(l.ok).toBe(true);
+    expect(l.filas?.map((f) => f.operador)).toEqual([null, null, null]);
+  });
+});

@@ -42,9 +42,8 @@ import {
   type FiltroDesglose, type FilaDesglose, type FilaSinPoliza, type FichasDesgloses, type LecturaDesgloses,
 } from './desgloses';
 import {
-  listarDesgloses, entregasDe, contarParaInsights, listarExcepciones, type CursorLista,
+  listarDesgloses, entregasDe, contarParaInsights, listarExcepciones, leerResumenLiquidaciones, type CursorLista,
 } from '@/lib/likida/liquidacion_externa/repo_correo';
-import { leerPorId } from '@/lib/likida/liquidacion_externa/repo';
 import { hoyMx, inicioDiaMx, finDiaMx } from '@/lib/formato';
 import { cargarDetalle, leerIdDetalle } from './detalle_desglose';
 import { PaginaConteosNomina } from './conteos-nomina';
@@ -183,12 +182,17 @@ async function cargarDesgloses(
         const t = Date.parse(d.creadoEn);
         return (cota.hasta === null || t <= cota.hasta) && (cota.desde === null || t >= cota.desde);
       });
+      // C22 (auditoría 30-nov-2026): los encabezados del lote en UNA consulta (antes, una por fila). Si esa lectura falla, las celdas
+      // quedan en «—» como antes con `leerPorId`; las entregas siguen por fila y su fallo sí tumba la lista (no se inventa un estado).
+      const encabezados = new Map((await leerResumenLiquidaciones(tenantId, dentro.map((d) => d.liquidacionExternaId)).catch(() => []))
+        .map((r) => [r.id, r] as const));
       const enriquecidos = await Promise.all(dentro.map(async (d) => {
-        const [liq, ent] = await Promise.all([leerPorId(tenantId, d.liquidacionExternaId).catch(() => null), entregasDe(tenantId, d.liquidacionExternaId)]);
+        const liq = encabezados.get(d.liquidacionExternaId) ?? null;
+        const ent = await entregasDe(tenantId, d.liquidacionExternaId);
         if (!ent.ok) throw new Error('entregas no disponibles');
         const fila: FilaDesglose = {
           liquidacionId: d.liquidacionExternaId, bitacora: bitacoraVisible(d), operador: liq?.operadorNombre ?? null,
-          periodoDesde: liq?.periodoDesde ?? null, periodoHasta: liq?.periodoHasta ?? null, neto: liq?.total ?? null,
+          periodoDesde: liq?.periodoDesde ?? null, periodoHasta: liq?.periodoHasta ?? null, neto: liq?.neto ?? null,
           moneda: liq?.moneda ?? 'MXN', terminal: d.terminal || null, destinos: destinosDe(ent.valor, d.retenidaMotivo),
         };
         return { d, fila };
