@@ -53,6 +53,43 @@ describe('onRequestError — el fallo de una superficie web deja línea', () => 
     expect(linea).toContain(huellaId(uuid));
   });
 
+  // AUDITORÍA 30-nov (C28, H16-10): `logger.error('request.fail')` mandaba un
+  // `captureMessage` (fingerprint [msg, nivel], sin ruta: todos los fallos de
+  // todas las rutas en UN issue mudo) y además `reportarExcepcion`. Un solo
+  // evento por error: la excepción con su stack.
+  it('un fallo de petición produce UN solo evento a Sentry: la excepción, sin réplica de mensaje', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('SENTRY_DSN', 'https://k@o0.ingest.sentry.io/1');
+    const reportar = vi.fn();
+    const reportarExcepcion = vi.fn();
+    vi.doMock('@/lib/observability/sentry', () => ({
+      reportar, reportarExcepcion, digestDe: () => '3155718393', flushObservabilidad: vi.fn(async () => {}),
+    }));
+    const { onRequestError } = await import('./instrumentation');
+    await onRequestError(
+      new Error('falla'),
+      { path: '/dashboard/x', method: 'GET', headers: {} },
+      { routerKind: 'App Router', routePath: '/dashboard/[id]', routeType: 'render' },
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(reportar).not.toHaveBeenCalled();
+    expect(reportarExcepcion).toHaveBeenCalledTimes(1);
+    expect(reportarExcepcion.mock.calls[0][1]).toMatchObject({ ruta: '/dashboard/[id]', tipo: 'render', metodo: 'GET' });
+  });
+
+  // C28 (30-nov, H16-06): el ID de la petición que da la plataforma queda en la
+  // línea, para cruzarla con el log de Vercel sin depender de la hora.
+  it('la línea lleva el ID de la petición (x-vercel-id o x-request-id)', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { onRequestError } = await import('./instrumentation');
+    await onRequestError(
+      new Error('falla'),
+      { path: '/api/v1/x', method: 'POST', headers: { 'x-vercel-id': 'iad1::abcde-1764547200000-f00d' } },
+      { routerKind: 'App Router', routePath: '/api/v1/x', routeType: 'route' },
+    );
+    expect(String(spy.mock.calls[0][0])).toContain('"peticion":"iad1::abcde-1764547200000-f00d"');
+  });
+
   it('nunca lanza: un fallo del reporte no puede sumarse al fallo original', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { onRequestError } = await import('./instrumentation');

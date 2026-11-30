@@ -170,6 +170,30 @@ describe('DEPLOY.md pide lo que hace falta para que el sistema no arranque ciego
     expect(readFileSync(join(RAIZ, '.github/workflows/salud-produccion.yml'), 'utf8')).toContain('/api/health');
   });
 
+  // AUDITORÍA 30-nov (C23, H17-08): el repo es PÚBLICO y el log de Actions
+  // también. El pulso imprimía `migracion` completo (con la lista de
+  // migraciones aplicadas), que CT-SEG-12 reservó a quien tiene el token.
+  it('el pulso no imprime en el log público el detalle que el health reserva al token', () => {
+    const wf = readFileSync(join(RAIZ, '.github/workflows/salud-produccion.yml'), 'utf8');
+    expect(wf).not.toContain('JSON.stringify(j.migracion)');
+    expect(wf).not.toMatch(/aplicados/);
+    expect(wf).toContain('.migracion?.atras');
+  });
+
+  // AUDITORÍA 30-nov (C29, H17-06): los runbooks del correo de liquidación no
+  // decían nada del modo «lote a RH» (vigente desde el 28-nov) ni del incidente
+  // del 30-nov: quien atendiera el siguiente no sabía cortar un lote ni cerrar
+  // filas sin reenviar.
+  it('el runbook del correo de liquidación cubre el lote a RH: pausar, diagnosticar y cerrar filas', () => {
+    const doc = readFileSync(join(RAIZ, 'docs/operacion/liquidacion-desglose-correo.md'), 'utf8');
+    expect(doc).toMatch(/## 7\.1 Lote a RH/);
+    expect(doc).toContain('30-nov-2026');
+    expect(doc).toMatch(/activa = false/);
+    expect(doc).toContain('liqcorreo.enviada_sin_anotar');
+    expect(doc).toMatch(/no cambies `canal`/i);
+    expect(doc).toMatch(/Cerrar filas/);
+  });
+
   it('dice dónde se miran los logs cuando algo falla', () => {
     // Es el documento al que se acude a las 3 a.m. y no contenía nada de lo que
     // a esa hora se necesita.

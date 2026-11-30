@@ -145,6 +145,8 @@ export default async function PaginaEstado() {
                         : r.disponibilidadPct === null
                           ? t('est.hist.sin')
                           : t('est.hist.disp', { pct: r.disponibilidadPct.toFixed(2), muestras: numero(r.muestras, idioma), dias: r.diasMedidos })}
+                      {/* C23 (30-nov): la disponibilidad solo descuenta caídas; los días degradados van al lado. */}
+                      {!estado.historialIlegible && r.diasDegradados > 0 ? ` ${t('est.hist.degradados', { n: r.diasDegradados })}` : null}
                     </td>
                   </tr>
                 );

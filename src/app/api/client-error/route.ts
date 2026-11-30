@@ -44,15 +44,23 @@ function eventoValido(nombre: string): boolean {
 const MAX_CLAVES_META = 16;
 const MAX_LARGO_VALOR = 200;
 
+// AUDITORÍA 30-nov (C28, H16-07): llaves que `discriminadores` (sentry.ts) suma
+// al fingerprint. Viniendo del navegador, cada valor nuevo abría un issue y una
+// notificación: un cliente anónimo podía inundar Sentry. Se guardan con prefijo
+// `cliente_` (quedan en el log; Sentry las descarta por no estar en su lista
+// blanca) y el issue se agrupa solo por evento y nivel.
+const LLAVES_QUE_AGRUPAN = new Set(['tenant', 'tenantId', 'codigo', 'code', 'status']);
+
 /** Meta acotada: máx. 16 claves, solo escalares (sin anidar), cadenas ≤200. */
 function acotarMeta(meta: Record<string, unknown>): Record<string, string | number | boolean> {
   const salida: Record<string, string | number | boolean> = {};
   for (const [clave, valor] of Object.entries(meta)) {
     if (Object.keys(salida).length >= MAX_CLAVES_META) break;
     if (clave.length > 40) continue;
-    if (typeof valor === 'string') salida[clave] = valor.slice(0, MAX_LARGO_VALOR);
-    else if (typeof valor === 'number' && Number.isFinite(valor)) salida[clave] = valor;
-    else if (typeof valor === 'boolean') salida[clave] = valor;
+    const destino = LLAVES_QUE_AGRUPAN.has(clave) ? `cliente_${clave}` : clave;
+    if (typeof valor === 'string') salida[destino] = valor.slice(0, MAX_LARGO_VALOR);
+    else if (typeof valor === 'number' && Number.isFinite(valor)) salida[destino] = valor;
+    else if (typeof valor === 'boolean') salida[destino] = valor;
   }
   return salida;
 }

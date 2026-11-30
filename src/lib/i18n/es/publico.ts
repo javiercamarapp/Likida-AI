@@ -18,7 +18,7 @@ export const publico = {
   'est.c.base.nombre': 'Base de datos',
   'est.c.base.mide': 'Una consulta real a la base de datos de producción, desde la misma verificación.',
   'est.c.crons.nombre': 'Procesos programados',
-  'est.c.crons.mide': 'Los procesos de fondo (cobranza, facturación, avisos) corren a su hora y terminan bien.',
+  'est.c.crons.mide': 'Mide que los procesos de fondo (cobranza, facturación, avisos) corran a su hora y terminen sin error.',
   'est.c.whatsapp.nombre': 'WhatsApp',
   'est.c.whatsapp.mide': 'Nuestra tubería de WhatsApp (recibir, procesar y enviar) está al día. No mide la red de Meta.',
   'est.c.correo.nombre': 'Correo',
@@ -43,6 +43,7 @@ export const publico = {
   'est.hist.ilegible': 'No se pudo leer el historial.',
   'est.hist.sin': 'Sin mediciones en los últimos 30 días.',
   'est.hist.disp': 'Disponibilidad medida: {pct} % · {muestras} mediciones en {dias} de 30 días.',
+  'est.hist.degradados': '{n} días con degradación en 30 (la disponibilidad solo descuenta interrupciones).',
   'est.como': 'Cómo leerlo: la disponibilidad es la proporción de mediciones sin interrupción; un día en gris no tiene mediciones (no cuenta como bueno ni como malo) y un día en rojo tuvo al menos una interrupción medida, aunque haya durado minutos. Si toda la plataforma cayera, esta página tampoco respondería. Más sobre cómo cuidamos tu información en <enlace>Seguridad</enlace>.',
 
   // ── /pago/<token> ──────────────────────────────────────────────────────────
