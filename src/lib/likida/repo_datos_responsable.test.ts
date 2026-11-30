@@ -30,7 +30,9 @@ const from = vi.fn((_tabla?: string) => {
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from }) }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
+process.env.LIKIDA_AVISO_SECRET = 'secreto-de-prueba-del-aviso';
 const { getDatosResponsable } = await import('./repo');
+const { firmarAvisoFlota } = await import('./privacidad_liga');
 const { avisoSimplificado, avisoIntegral } = await import('./privacidad');
 
 beforeEach(() => { fila = null; });
@@ -107,7 +109,7 @@ describe('getDatosResponsable — LEG-A2: la URL del integral se deriva, no se l
   it('columna vacía → URL alojada (/aviso/<tenantId>)', async () => {
     fila = { razon_social: 'FLOTA SA DE CV', domicilio_fiscal: 'Calle 1, Mérida', url_aviso_privacidad: '', contacto_privacidad: null };
     const r = await getDatosResponsable(TENANT);
-    expect(r?.urlAvisoIntegral).toBe(`https://app.likida.ai/aviso/${TENANT}`);
+    expect(r?.urlAvisoIntegral).toBe(`https://app.likida.ai/aviso/${TENANT}?k=${firmarAvisoFlota(TENANT)}`);
   });
 
   it('columna inservible de forma (localhost, sin TLD) → URL alojada', async () => {
@@ -118,13 +120,13 @@ describe('getDatosResponsable — LEG-A2: la URL del integral se deriva, no se l
     // función puede detectar sin salir a la red.
     fila = { razon_social: 'FLOTA SA DE CV', domicilio_fiscal: 'Calle 1, Mérida', url_aviso_privacidad: 'https://intranet/aviso', contacto_privacidad: null };
     const r = await getDatosResponsable(TENANT);
-    expect(r?.urlAvisoIntegral).toBe(`https://app.likida.ai/aviso/${TENANT}`);
+    expect(r?.urlAvisoIntegral).toBe(`https://app.likida.ai/aviso/${TENANT}?k=${firmarAvisoFlota(TENANT)}`);
   });
 
   it('columna con marcador de relleno (pendiente) → URL alojada', async () => {
     fila = { razon_social: 'FLOTA SA DE CV', domicilio_fiscal: 'Calle 1, Mérida', url_aviso_privacidad: 'https://flota.mx/aviso-pendiente', contacto_privacidad: null };
     const r = await getDatosResponsable(TENANT);
-    expect(r?.urlAvisoIntegral).toBe(`https://app.likida.ai/aviso/${TENANT}`);
+    expect(r?.urlAvisoIntegral).toBe(`https://app.likida.ai/aviso/${TENANT}?k=${firmarAvisoFlota(TENANT)}`);
   });
 
   it('columna válida → gana la propia de la flota, no la alojada', async () => {

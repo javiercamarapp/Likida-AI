@@ -5,8 +5,8 @@ import { desambiguarEtiquetas, pistaTelefono } from './catalogo_etiquetas';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { round2 } from '@/lib/formato';
-import { appUrl } from '@/lib/env';
 import { revisarAvisoIntegral, type DatosIntegral, type SenalGps } from './privacidad';
+import { urlAvisoAlojada } from './privacidad_liga';
 import { CONECTORES_GPS } from './conectores/gps';
 import { acotada } from './presupuesto';
 import { traerTodo, conteo } from './pg';
@@ -1496,7 +1496,7 @@ export async function getDatosResponsable(
   const columna = (data.url_aviso_privacidad as string) ?? '';
   const urlAvisoIntegral = revisarAvisoIntegral(columna) === 'ok'
     ? columna
-    : `${appUrl()}/aviso/${tenantId}`;
+    : urlAvisoAlojada(tenantId); // C30 (30-nov-2026): liga firmada, ver privacidad_liga.ts
   const r = {
     razonSocial: ((data.razon_social as string) ?? '').trim(),
     nombreFlota: (data.nombre as string | null) ?? null,
