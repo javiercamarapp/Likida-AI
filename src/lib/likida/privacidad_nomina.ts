@@ -14,8 +14,13 @@ import { logger } from '@/lib/logger';
 // envíos: el aviso tiene que existir ANTES del primer correo.
 //
 // Nunca lanza. Si la lectura falla se devuelve `false` (el texto de siempre) y
-// se registra: una caída de la base no debe cambiar la firma del aviso y
-// disparar reenvíos a todos los operadores.
+// se registra: para las flotas SIN canal de correo (la mayoría) una caída de la
+// base no cambia la firma del aviso ni dispara reenvíos.
+// LÍMITE CONOCIDO (revisión 30-nov-2026): en una flota con canal `ambos` (correo
+// y WhatsApp), una caída durante el primer mensaje de un operador registra la
+// constancia con la versión SIN la sección de nómina, y el siguiente mensaje le
+// reenvía el aviso completo. Es un reenvío de más, no un aviso de menos; evitarlo
+// exige un estado «no medible» con texto condicional, como `senalGpsFlota`.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export async function senalNominaPorCorreo(tenantId: string): Promise<boolean> {
