@@ -1015,6 +1015,18 @@ describe('getMrr', () => {
     expect(r).toEqual({ totalMxn: 4000.5, suscripcionesActivas: 2 });
   });
 
+  // C20 (auditoría 30-nov-2026): la suscripción sembrada de una flota DEMO (`tenant.plan = 'demo'`) no es un cliente que pague.
+  it('C20: no suma ni cuenta la suscripción de una flota con plan demo', async () => {
+    respuestas.set('suscripcion', {
+      data: [
+        { id: 's1', estado: 'activa', plan: { precio_mensual: 1500, precio_iva_incluido: false }, tenant: { plan: 'flota' } },
+        { id: 's2', estado: 'activa', plan: { precio_mensual: null, precio_iva_incluido: null }, tenant: { plan: 'demo' } },
+      ],
+      error: null,
+    });
+    expect(await getMrr()).toEqual({ totalMxn: 1500, suscripcionesActivas: 1 });
+  });
+
   it('sin suscripciones activas: $0 REAL (la lectura corrió, no hay nada que sumar)', async () => {
     respuestas.set('suscripcion', { data: [], error: null });
     const r = await getMrr();

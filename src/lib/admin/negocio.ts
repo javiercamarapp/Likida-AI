@@ -1166,24 +1166,28 @@ export interface ResumenMrr {
 export async function getMrr(): Promise<ResumenMrr> {
   const admin = supabaseAdmin();
   type PlanMrr = { precio_mensual: number | null; precio_iva_incluido: boolean | null };
-  const filas = await traerTodo<{ id: string; plan: PlanMrr | PlanMrr[] | null }>(
+  type TenantMrr = { plan: string | null };
+  const filas = await traerTodo<{ id: string; plan: PlanMrr | PlanMrr[] | null; tenant?: TenantMrr | TenantMrr[] | null }>(
     (d, h) => acotada(
-      admin.from('suscripcion').select('id, plan:plan_clave(precio_mensual, precio_iva_incluido)', conteo(d))
+      admin.from('suscripcion').select('id, plan:plan_clave(precio_mensual, precio_iva_incluido), tenant:tenant_id(plan)', conteo(d))
         .eq('estado', 'activa').order('id').range(d, h),
       'getMrr',
     ),
     'getMrr',
   );
+  // C20 (auditoría 30-nov-2026): la suscripción sembrada de una flota DEMO (`tenant.plan = 'demo'`) no es ingreso. Asignar un plan
+  // real desde /admin reescribe `tenant.plan`, así que una flota que paga nunca queda en 'demo'.
+  const deClientes = filas.filter((f) => (Array.isArray(f.tenant) ? f.tenant[0] : f.tenant)?.plan !== 'demo');
   let total = 0;
   let medible = true;
-  for (const f of filas) {
+  for (const f of deClientes) {
     const planRel = f.plan;
     const p = Array.isArray(planRel) ? planRel[0] : planRel;
     // Sin precio, o sin criterio de IVA declarado: no se adivina (mismo trato que `calcularMrr` de direccion.ts).
     if (!p || p.precio_mensual === null || p.precio_iva_incluido === null || p.precio_iva_incluido === undefined) { medible = false; continue; }
     total += desglosarPrecio(Number(p.precio_mensual), p.precio_iva_incluido).subtotal;
   }
-  return { totalMxn: medible ? round2(total) : null, suscripcionesActivas: filas.length };
+  return { totalMxn: medible ? round2(total) : null, suscripcionesActivas: deClientes.length };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
