@@ -222,11 +222,12 @@ export async function abrir(req: Request, area: Area): Promise<Acceso> {
   // C33 (auditoría 30-nov, R10-01): el tope anónimo de 60/min por IP (que falla CERRADO) ya no se cobra a quien trae llave: con
   // llave, un tope alto por IP antes de resolverla (contra inundaciones) y, resuelta, el tope POR LLAVE. Los dos degradan al
   // límite local si Redis falla (`fallaCerrado:false`: nunca sin tope), porque detrás está la ingesta de nómina de una flota.
-  if (!bearer && !(await rateLimit(`v1:ip:${ip}`, TASA_ANONIMA, VENTANA_MS))) {
-    return { ok: false, respuesta: errorApi('demasiadas_peticiones', `Máximo ${TASA_ANONIMA} peticiones por minuto sin identificar. Espera un momento.`) };
-  }
-  if (bearer && !(await rateLimit(`v1:ip-llave:${ip}`, TASA_IP_CON_LLAVE, VENTANA_MS, { fallaCerrado: false }))) {
-    return { ok: false, respuesta: errorApi('demasiadas_peticiones', `Máximo ${TASA_IP_CON_LLAVE} peticiones por minuto con llave desde una misma IP. Espera un momento.`) };
+  const topeIp = bearer ? TASA_IP_CON_LLAVE : TASA_ANONIMA;
+  const dentroIp = bearer
+    ? await rateLimit(`v1:ip-llave:${ip}`, TASA_IP_CON_LLAVE, VENTANA_MS, { fallaCerrado: false })
+    : await rateLimit(`v1:ip:${ip}`, TASA_ANONIMA, VENTANA_MS);
+  if (!dentroIp) {
+    return { ok: false, respuesta: errorApi('demasiadas_peticiones', `Máximo ${topeIp} peticiones por minuto sin identificar. Espera un momento.`) };
   }
 
   // ── LA LLAVE MANDA SOBRE LA COOKIE ─────────────────────────────────────

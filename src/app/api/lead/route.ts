@@ -214,9 +214,9 @@ export async function POST(req: Request) {
 
     if (!(await rateLimit(LLAVE_TOPE_ALTAS, TOPE_ALTAS_LEAD_DIA, DIA_MS))) {
       logger.error('lead.tope_global', { tope: TOPE_ALTAS_LEAD_DIA, canal: canal(atr) });
-      await alertarOperador('lead.tope_global', { error: `Se llegó al tope de ${TOPE_ALTAS_LEAD_DIA} altas de lead en 24 h.`, codigo: 'lead_tope_global' });
+      await alertarOperador('lead.tope_global', { tope: TOPE_ALTAS_LEAD_DIA, ventana_h: 24, codigo: 'lead_tope_global' });
       return NextResponse.json(
-        { ok: false, accepted: false, retryable: false, error: 'tope_global', message: 'No se pudo registrar el lead ahora. Agenda en el calendario.' },
+        { ok: false, accepted: false, retryable: false, error: 'tope_global' },
         { status: 429, headers: { ...cabeceras, 'Retry-After': String(DIA_MS / 1000) } },
       );
     }
