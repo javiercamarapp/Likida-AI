@@ -61,6 +61,15 @@ describe('liberarEnvio', () => {
     expect(log.eventos[0]).toMatchObject({ accion: 'liberar_envio', actor: 'user-1', canal: 'correo' });
   });
 
+  it('C09 · modo «solo RH» (enviaOperador=false): liberar una retenida NO le manda el desglose al operador', async () => {
+    const { log, deps } = montar();
+    const base = deps.leerConfig;
+    deps.leerConfig = async (t) => ({ ...(await base(t))!, enviaOperador: false });
+    const r = await liberarEnvio(TENANT, LIQ, ADMIN, deps);
+    expect(r).toMatchObject({ estado: 'liberado', entregas: 2 });
+    expect(log.insertadas.map((e) => e.rol).sort()).toEqual(['coordinador', 'rh']);
+  });
+
   it('un tipo sin regla también se libera', async () => {
     const { log, deps } = montar({ excepciones: [excepcion(9, 'tipo_sin_regla')] });
     expect((await liberarEnvio(TENANT, LIQ, ADMIN, deps)).estado).toBe('liberado');

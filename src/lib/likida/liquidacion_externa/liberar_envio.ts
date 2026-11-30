@@ -147,8 +147,10 @@ export async function liberarEnvio(
   if (entregas.filter((e) => e.rol !== 'revisor').length === 0) {
     const contacto = await deps.leerContacto(tenantId, liq.operadorId);
     const coordinador = contacto?.coordinadorId ? await deps.leerCoordinador(tenantId, contacto.coordinadorId) : null;
+    // C09 · modo «solo RH»: la liberación respeta la config igual que la recepción; el operador no recibe el desglose.
+    const soloRh = config.enviaOperador === false;
     const { destinos } = resolverDestinatarios({
-      operador: { correo: contacto?.correo ?? null, rebotadoEn: contacto?.correoRebotadoEn ?? null },
+      operador: { correo: soloRh ? null : (contacto?.correo ?? null), rebotadoEn: soloRh ? null : (contacto?.correoRebotadoEn ?? null) },
       coordinador: coordinador ? { correo: coordinador.correo, activo: coordinador.activo } : null,
       config: {
         rhCorreos: config.rhCorreos, archivoCorreo: config.archivoCorreo,
