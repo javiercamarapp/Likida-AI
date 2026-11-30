@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { hoyMx } from '@/lib/formato';
 import { acotada } from './presupuesto';
+import { LEGAL_CONFIG, LEGAL_PLACEHOLDERS } from '@/lib/legal/config';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // AVISO DE PRIVACIDAD EN EL CANAL — modalidad simplificada.
@@ -698,6 +699,39 @@ export interface SeccionAviso {
 export interface DatosIntegral extends DatosResponsable {
   /** Persona o departamento de datos personales. Art. 29. */
   contactoPrivacidad?: string | null;
+  /** C31 (30-nov-2026): la flota manda el desglose de pago por correo a RH
+   *  (`senalNominaPorCorreo`). Ausente o `false` = el texto de siempre. */
+  nominaPorCorreo?: boolean;
+}
+
+/**
+ * C31 · H13-03 (auditoría 30-nov-2026): la sección de la nómina, solo para la
+ * flota que la manda por correo. El agente de liquidaciones recibe del TMS el
+ * desglose de pago de cada operador y lo entrega en Excel a los buzones que la
+ * empresa designa; el aviso no lo decía.
+ *
+ * El contacto: estas flotas no tienen chat de WhatsApp con sus operadores, así
+ * que «escribe PRIVACIDAD» no les sirve. Va el de la flota (art. 29) y, si no lo
+ * ha capturado, el de Likida como encargada (`LEGAL_CONTACT_EMAIL`; sin él, el
+ * marcador `[COMPLETAR…]`, que se ve y no se confunde con un dato real).
+ * revisión legal humana recomendada antes de publicar
+ */
+function seccionNomina(r: DatosIntegral): SeccionAviso {
+  const contactoFlota = r.contactoPrivacidad?.trim();
+  const contactoLikida = LEGAL_CONFIG.contactoConfigurado ?? LEGAL_PLACEHOLDERS.contacto;
+  return {
+    titulo: 'Tu nómina: el desglose de pago que manda tu empresa',
+    fundamento: 'LFPDPPP art. 15 fr. II y III · art. 2 fr. XII · CFF art. 30',
+    parrafos: [
+      `**Qué datos:** el sistema de transporte (TMS) de tu empresa le manda a Likida el **desglose de pago** de cada viaje o periodo: tu nombre, el viaje, lo que se te paga —sueldo, viáticos y otros conceptos— y **los descuentos** que se te aplican: IMSS, Infonavit (incluido el crédito), Fonacot, préstamos y, si lo tienes, el descuento por **pensión alimenticia**, que revela una obligación familiar.`,
+      `**Para qué:** para armar tu desglose en un archivo de Excel y entregarlo a los buzones de **Recursos Humanos** y de revisión que tu empresa designa. Es una **finalidad necesaria**: deriva de tu relación de trabajo con la empresa, y no se usa para nada más.`,
+      `**Por dónde viaja:** el Excel sale como adjunto por un **proveedor de envío de correo** que trabaja por instrucción de Likida (persona encargada, no es una transferencia). El asunto y el texto del correo no llevan importes. El archivo se guarda en un almacenamiento privado, no público.`,
+      `**Cuánto se conserva:** como registro de pago de tu empresa, **al menos cinco años** (CFF art. 30). Al terminar tu empresa el servicio con Likida, se le entrega y se borra de Likida, salvo lo que la ley fiscal obliga a conservar.`,
+      contactoFlota
+        ? `**A quién dirigirte:** para ver, corregir u oponerte al uso de estos datos, escribe a **${contactoFlota}**.`
+        : `**A quién dirigirte:** tu empresa aún no ha designado un contacto de datos personales. Mientras tanto puedes escribir a Likida, que trata estos datos por encargo de ella, a **${contactoLikida}**: tu solicitud se le turna a tu empresa, que es quien la resuelve.`,
+    ],
+  };
 }
 
 /**
@@ -918,6 +952,8 @@ export function avisoIntegral(r: DatosIntegral): SeccionAviso[] {
         `Cualquier finalidad que no esté escrita aquí requiere que te vuelvan a pedir permiso. La ley vigente ya no permite ampararse en usos "compatibles o análogos".`,
       ] as Array<string | null>).filter((p): p is string => p !== null),
     },
+    // C31: solo para la flota que manda la nómina por correo; las demás conservan su texto (y su firma).
+    ...(r.nominaPorCorreo ? [seccionNomina(r)] : []),
     {
       titulo: 'Un programa revisa tus comprobantes, y puedes oponerte',
       fundamento: 'LFPDPPP art. 26 fr. II',

@@ -321,7 +321,8 @@ export async function verificarAvisoDePrivacidad(): Promise<void> {
     // La liga alojada por Likida lleva el UUID del tenant; el logger lo convierte en
     // `id:xxxxxxxxxxxx` (huella) y esa cadena NO es una URL: quien la copia del log
     // obtiene un 404. Se nombra la ruta con un marcador en vez de pegar la liga.
-    const liga = datos.urlAvisoIntegral.split(tenantId).join('<tenant>');
+    // C30 (30-nov-2026): la firma `k` de la liga alojada es la llave de lectura del aviso; tampoco va al log.
+    const liga = datos.urlAvisoIntegral.split(tenantId).join('<tenant>').replace(/([?&]k=)[^&#]*/g, '$1<firma>');
     if (sondeo.transitorio) {
       // Timeout tras reintento: no prueba que la liga esté rota (arranque en frío, red).
       logger.warn('startup.aviso_privacidad', {
