@@ -19,10 +19,11 @@
 // `repo.ts` (bucket `liquidaciones`) y las rutas direccionadas por contenido de `almacen.ts`.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { randomUUID } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { acotada } from '../presupuesto';
-import { exigir, traerTodo, traerPorIds } from '../pg';
+import { exigir, traerTodo, traerPorIds, type RespuestaPg } from '../pg';
 import { DatoInvalido } from '../errores';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { rutaPdfExterno, rutaExcelExterno } from './almacen';
@@ -792,6 +793,67 @@ export async function masNuevaRhEnCola(tenantId: string): Promise<string | null>
   return f ? String(f.created_at) : null;
 }
 
+/**
+ * C01 (auditoría 30-nov-2026): reclama la cola `rh` LISTA de la flota completa (pendientes vencidas y `enviando` con lease vencido), con
+ * un token propio. Es el complemento del reclamo global (`reclamarEntregas`, tope de 150 filas de todas las flotas): el lote de RH sale
+ * por corrida completa y no por las filas que tocaron en el reclamo. Un solo UPDATE condicionado por estado: una fila que otro trabajador
+ * tomó en el ínterin ya no cumple la condición y no se toca.
+ */
+export async function reclamarColaRhFlota(tenantId: string, ahora: Date, leaseSeg = 120): Promise<Lectura<EntregaCorreo[]>> {
+  const iso = ahora.toISOString();
+  const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo')
+    .update({ estado: 'enviando', claim_token: randomUUID(), claim_expira_en: new Date(ahora.getTime() + leaseSeg * 1000).toISOString(), updated_at: iso })
+    .eq('tenant_id', tenantId).eq('rol', 'rh')
+    .or(`and(estado.eq.pendiente,proximo_intento_en.lte.${iso}),and(estado.eq.enviando,claim_expira_en.lte.${iso})`)
+    .select(COLS_ENTREGA), 'liqcorreo.reclamar_cola_rh');
+  const l = leer(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.reclamar_cola_rh');
+  if (!l.ok) return l;
+  return { ok: true, valor: (l.valor ?? []).map(aEntrega) };
+}
+
+/** C01/C04: todas las entregas `rh` de esas liquidaciones, en cualquier estado (completitud del desglose y fusible de repetidos). */
+export async function entregasRhDe(tenantId: string, liquidacionIds: string[]): Promise<EntregaCorreo[]> {
+  const ids = [...new Set(liquidacionIds)];
+  if (ids.length === 0) return [];
+  const filas = await traerPorIds<Fila>(ids, (tanda) => acotada(supabaseAdmin().from('liquidacion_entrega_correo').select(COLS_ENTREGA)
+    .eq('tenant_id', tenantId).eq('rol', 'rh').in('liquidacion_externa_id', tanda).order('id'), 'liqcorreo.entregas_rh') as unknown as PromiseLike<RespuestaPg<Fila[]>>, 'liqcorreo.entregas_rh');
+  return filas.map(aEntrega);
+}
+
+/**
+ * C02: escribe la marca del correo de lote (`lote: [desde …] [llave …] [parte …]`) en TODAS sus filas en UN update, ANTES de llamar al
+ * proveedor. Solo filas `enviando` con el token de quien las tiene. Devuelve cuántas marcó (quien llama no envía si no son todas).
+ */
+export async function marcarLotePrevio(tenantId: string, filas: Array<{ id: string; claimToken: string }>, marca: string): Promise<number> {
+  if (filas.length === 0) return 0;
+  const etiqueta = 'liqcorreo.marcar_lote_previo';
+  const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo')
+    .update({ ultimo_error: recortar(marca), updated_at: new Date().toISOString() })
+    .eq('tenant_id', tenantId).eq('estado', 'enviando')
+    .in('id', filas.map((f) => f.id)).in('claim_token', [...new Set(filas.map((f) => f.claimToken))]).select('id'), etiqueta);
+  return (exigirEscritura(res as unknown as { data: Fila[] | null; error: ErrorPg }, etiqueta) ?? []).length;
+}
+
+/**
+ * C02/C03: anota `enviada` en TODAS las filas de un correo de lote aceptado, en UNA sentencia (RPC 1016), cada una con
+ * `<resendId>/<fila>` (único por fila; el webhook casa el lote por el prefijo `<resendId>/`). Sin la migración 1016 cae a fila por fila.
+ * Devuelve cuántas anotó.
+ */
+export async function anotarLoteEnviado(tenantId: string, filas: Array<{ id: string; claimToken: string }>, resendId: string, ahora: Date): Promise<number> {
+  if (filas.length === 0) return 0;
+  const etiqueta = 'liqcorreo.anotar_lote';
+  const res = await acotada(supabaseAdmin().rpc('marcar_lote_correo_enviado', {
+    p_tenant: tenantId, p_ids: filas.map((f) => f.id), p_tokens: filas.map((f) => f.claimToken), p_resend_id: resendId, p_ahora: ahora.toISOString(),
+  }), etiqueta) as unknown as { data: unknown; error: ErrorPg };
+  if (tablaAusente(res.error)) {
+    let n = 0;
+    for (const f of filas) if (await marcarEnviada(tenantId, f.id, f.claimToken, `${resendId}/${f.id}`, ahora)) n += 1;
+    return n;
+  }
+  if (res.error) throw new Error(`${etiqueta}: ${res.error.message ?? 'error de base'}`);
+  return Number(res.data ?? 0);
+}
+
 /** UPDATE condicionado por tenant, id, estado y (si se da) claim_token. `true` si cambió una fila. */
 async function transicionarEntrega(
   tenantId: string, id: string, desde: EstadoEntregaCorreo[], set: Fila, claimToken: string | null, etiqueta: string,
@@ -900,15 +962,65 @@ const enmascarar = (c: string): string => {
  * es viejo) y se abre la excepción `operador_sin_correo`. Esos efectos son idempotentes y se repiten aunque la entrega
  * ya estuviera rebotada, para que un reintento de Resend tras un fallo a medias los complete. NO suprime ninguna
  * dirección: la lista de supresión es de campañas.
+ *
+ * C03 (auditoría 30-nov-2026): un correo de LOTE de RH cubre muchas filas, cada una con `<id>/<fila>` (y, antes de la 1016, la
+ * primera con el id exacto). El evento casa TODAS por el prefijo `<id>/`: `entregada` las marca todas; un rebote o una queja solo
+ * las del buzón que el evento nombra (`direcciones`), o todas si el lote tenía un solo buzón; sin dirección y con varios buzones
+ * no se marca nada a ciegas.
  */
+/** Las filas de un correo de lote: `resend_id` que empieza con `<emailId>/` (comodines de LIKE escapados). */
+async function filasDeLote(emailId: string): Promise<EntregaCorreo[]> {
+  if (emailId.trim() === '' || emailId.includes('/')) return [];
+  const patron = `${emailId.replace(/[\\%_]/g, (c) => `\\${c}`)}/%`;
+  const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').select(COLS_ENTREGA)
+    .like('resend_id', patron).order('id').limit(5000), 'liqcorreo.confirmar_lote');
+  const l = leer(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.confirmar_lote');
+  return l.ok && Array.isArray(l.valor) ? l.valor.map(aEntrega) : [];
+}
+
+/** Aplica el evento a las filas de un correo de lote (todas de la misma flota: se ancla al `tenant_id` de cada fila). */
+async function confirmarLote(
+  filas: EntregaCorreo[], evento: EventoEntregaCorreo, ahora: Date, direcciones: readonly string[],
+): Promise<ResultadoEntregaCorreo> {
+  const nombradas = new Set(direcciones.map((d) => d.trim().toLowerCase()).filter((d) => d.includes('@')));
+  const buzones = new Set(filas.map((f) => f.correo.trim().toLowerCase()));
+  const objetivo = evento === 'entregada' ? filas
+    : nombradas.size > 0 ? filas.filter((f) => nombradas.has(f.correo.trim().toLowerCase()))
+      : buzones.size === 1 ? filas : [];
+  if (objetivo.length === 0) {
+    logger.warn('liqcorreo.lote_rebote_sin_direccion', { filas: filas.length, buzones: buzones.size, evento });
+    return { resultado: 'sin_cambio', rol: filas[0].rol };
+  }
+  const set: Fila = evento === 'entregada' ? { estado: 'entregada', entregada_en: ahora.toISOString() }
+    : evento === 'rebotada' ? { estado: 'rebotada', rebotada_en: ahora.toISOString(), ultimo_error: 'rebote (webhook Resend)' }
+      : { estado: 'queja', rebotada_en: ahora.toISOString(), ultimo_error: 'queja de spam (webhook Resend)' };
+  const desde: EstadoEntregaCorreo[] = evento === 'entregada' ? ['enviada'] : ['enviada', 'entregada'];
+  let cambiadas = 0;
+  const porFlota = new Map<string, string[]>();
+  for (const f of objetivo) porFlota.set(f.tenantId, [...(porFlota.get(f.tenantId) ?? []), f.id]);
+  for (const [tenantId, ids] of porFlota) {
+    const etiqueta = 'liqcorreo.confirmar_lote_escribir';
+    const up = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').update({ ...set, updated_at: new Date().toISOString() })
+      .eq('tenant_id', tenantId).in('id', ids).in('estado', desde).select('id'), etiqueta);
+    cambiadas += (exigirEscritura(up as unknown as { data: Fila[] | null; error: ErrorPg }, etiqueta) ?? []).length;
+  }
+  return { resultado: cambiadas > 0 ? 'aplicada' : 'sin_cambio', rol: filas[0].rol };
+}
+
 export async function confirmarEntregaCorreo(
-  emailId: string, evento: EventoEntregaCorreo, ahora: Date = new Date(),
+  emailId: string, evento: EventoEntregaCorreo, ahora: Date = new Date(), direcciones: readonly string[] = [],
 ): Promise<ResultadoEntregaCorreo> {
   const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').select(COLS_ENTREGA)
     .eq('resend_id', emailId).maybeSingle(), 'liqcorreo.confirmar_buscar');
   const l = leer(res as unknown as { data: Fila | null; error: ErrorPg }, 'liqcorreo.confirmar_buscar');
-  if (!l.ok || !l.valor) return { resultado: 'sin_entrega' };
-  const e = aEntrega(l.valor);
+  if (!l.ok) return { resultado: 'sin_entrega' };
+  const exacta = l.valor ? aEntrega(l.valor) : null;
+  if (!exacta || exacta.rol === 'rh') {
+    const lote = await filasDeLote(emailId);
+    if (lote.length > 0) return confirmarLote([...(exacta ? [exacta] : []), ...lote.filter((x) => x.id !== exacta?.id)], evento, ahora, direcciones);
+  }
+  if (!exacta) return { resultado: 'sin_entrega' };
+  const e = exacta;
 
   let cambio: boolean;
   if (evento === 'entregada') cambio = await marcarEntregada(e.tenantId, e.id, ahora);

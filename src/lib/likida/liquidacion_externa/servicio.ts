@@ -74,7 +74,8 @@ export interface Dependencias {
   /** Una pasada de pull para una flota. Opcional: sin ella, `pullDesgloses`. */
   pullDeFlota?: (tenantId: string, lector: LectorDesglosesPuerto, opciones?: { venceEn?: number }) => Promise<ResultadoPull>;
   /** Una pasada de entregas por correo (≤ `limite`). Opcional: sin ella la fase `correo` no corre. */
-  entregasCorreo?: (limite: number) => Promise<ResumenEntregasCorreo>;
+  /** C02 (auditoría 30-nov-2026): `venceEn` es el reloj de la corrida; la fase no envía lo que no alcance a anotar antes de él. */
+  entregasCorreo?: (limite: number, venceEn?: number) => Promise<ResumenEntregasCorreo>;
   /** 30-nov-2026: «Necesitan atención» (marca las extraordinarias y avisa al encargado, `atencion_aviso.ts`). Opcional: sin ella no corre. */
   atencion?: (venceEn?: number) => Promise<ResumenFaseAtencion>;
 }
@@ -148,7 +149,7 @@ export const dependenciasPorOmision: Required<Dependencias> = {
   lectoresPull: async () => (await import('../conectores/tms/lector_desgloses')).lectoresDesglosesTmsPorOmision(),
   // Import dinámico: estos módulos arrastran la base y el proveedor de correo; solo se cargan cuando la fase corre.
   pullDeFlota: async (t, l, o) => (await import('./pull_desglose')).pullDesgloses(t, l, undefined, o),
-  entregasCorreo: async (limite) => (await import('./entrega_correo')).procesarEntregasCorreo(undefined, limite),
+  entregasCorreo: async (limite, venceEn) => (await import('./entrega_correo')).procesarEntregasCorreo(undefined, limite, venceEn),
   // Import dinámico: el cron arma sus dependencias (correo, usuarios) solo al correr. Las flotas: las de canal correo/ambos.
   atencion: async (venceEn) => {
     const [a, rc] = await Promise.all([import('./atencion_aviso'), import('./repo_correo')]);
@@ -492,10 +493,10 @@ async function faseDePull(deps: Dependencias, venceEn?: number): Promise<Resumen
   return r;
 }
 
-async function faseDeCorreo(deps: Dependencias, limite: number): Promise<ResumenEntregasCorreo | undefined> {
+async function faseDeCorreo(deps: Dependencias, limite: number, venceEn?: number): Promise<ResumenEntregasCorreo | undefined> {
   if (!deps.entregasCorreo) return undefined;
   try {
-    return await deps.entregasCorreo(Math.max(1, Math.min(limite, LOTE_CORREO)));
+    return await deps.entregasCorreo(Math.max(1, Math.min(limite, LOTE_CORREO)), venceEn);
   } catch (e) {
     logger.error('liqext.correo_pasada_fallo', { err: e instanceof Error ? e.name : 'error' });
     return { ...CORREO_VACIO(), errores: 1 };
@@ -589,7 +590,7 @@ export async function procesarLiquidacionesExternas(
   // Cada fase aislada: una que lanza no tumba a las demás. Si el reloj de la corrida (`venceEn`) se agota, las fases que
   // no empezaron se omiten y la pasada lo declara (`cortadoPorReloj`): el cron late `parcial` y la siguiente retoma.
   const pull = await pullConTecho(deps, venceEn);
-  const correo = relojAgotado(venceEn) ? undefined : await faseDeCorreo(deps, limite);
+  const correo = relojAgotado(venceEn) ? undefined : await faseDeCorreo(deps, limite, venceEn);
   const trabajo = await trabajoPendiente(limite, deps.ahora().toISOString());
   const resumen: ResumenPasada = {
     tomadas: trabajo.length, en_cola: 0, enviadas: 0, reintentar: 0, fallidas: 0, sin_cambio: 0,
