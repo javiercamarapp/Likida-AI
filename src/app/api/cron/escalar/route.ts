@@ -6,7 +6,7 @@ import { avisarRelojesLegales, avisarVencimientos } from '@/lib/likida/relojes_l
 import { logger } from '@/lib/logger';
 import { codigoDeError } from '@/lib/observability/sentry';
 import { alertarOperador } from '@/lib/observability/alerta';
-import { motivoSinDestinatario } from '@/lib/observability/escalar_motivos';
+import { errorDeBarrido, motivoDeFallo, motivoSinDestinatario, type MotorConFallo } from '@/lib/observability/escalar_motivos';
 import { puertaCron, registrarLatido, leerLatido, type EstadoLatido } from '@/lib/admin/salud';
 import { conRelojDuro } from '../_reloj_duro';
 import { appUrl } from '@/lib/env';
@@ -266,6 +266,24 @@ export async function GET(req: Request) {
   // "verdes" sin que Vercel ni Sentry levantaran la mano. Un motor caído =
   // 500, para que la plataforma cuente el cron como FALLIDO.
   let huboFallo = false;
+  /** AUDITORÍA 30-nov (C23): QUÉ motor falló y con qué código. `huboFallo`
+   *  era un booleano y el latido salía `{cortados:0,cortesSeguidos:0}`: 13 días
+   *  en rojo sin causa consultable desde la base, el panel ni el correo. */
+  const motoresConFallo: MotorConFallo[] = [];
+  const marcarFallo = (motor: string, codigo: string, fallos?: number): void => {
+    huboFallo = true;
+    motoresConFallo.push({ motor, codigo, ...(fallos !== undefined ? { fallos } : {}) });
+  };
+  /** Un barrido que TERMINÓ pero con `fallos > 0`: mismo criterio que una
+   *  excepción (log de error + alerta + fallo). Antes solo subía `huboFallo`. */
+  const fallosEnBarrido = async (motor: string, fallos: number, evento = `cron.${motor}`): Promise<void> => {
+    logger.error(`cron.${motor}.fallos`, { fallos, codigo: 'fallos_en_barrido' });
+    await alertarOperador(evento, {
+      error: errorDeBarrido(motor, fallos),
+      codigo: 'fallos_en_barrido', cron: 'escalar', cual: motor, fallos,
+    });
+    marcarFallo(motor, 'fallos_en_barrido', fallos);
+  };
   /** Qué motor estaba corriendo si el reloj duro gana — para que el corte
    *  tenga nombre en el log y en el latido. */
   let enVuelo: string | null = null;
@@ -286,7 +304,7 @@ export async function GET(req: Request) {
       error: `El barrido "${etiqueta}" excedió su presupuesto individual (${presupuestoMs} ms) sin responder; se cortó y los barridos siguientes corrieron igual.`,
       codigo: 'timeout_individual',
     });
-    huboFallo = true;
+    marcarFallo(etiqueta, 'timeout_individual');
     return { error: `timeout individual (${presupuestoMs} ms) sin responder`, codigo: 'timeout_individual', motor: etiqueta };
   };
 
@@ -318,7 +336,7 @@ export async function GET(req: Request) {
       // El grito y el correo ya salieron de `leerInterruptor`; aquí solo se
       // cuenta como fallo para que la corrida NO salga en verde (A17).
       resultado.aceptacion = ilegible('agente:conductores');
-      huboFallo = true;
+      marcarFallo('aceptacion', 'interruptor_ilegible');
     } else if (conductores === 'apagado') {
       logger.warn('cron.conductores.saltado', { interruptor: 'agente:conductores' });
       resultado.aceptacion = { saltado: 'interruptor agente:conductores' };
@@ -352,7 +370,7 @@ export async function GET(req: Request) {
         logger.error('cron.escalar.falló', { error, codigo });
         await alertarOperador('cron.escalar', { error, codigo });
         resultado.aceptacion = { error };
-        huboFallo = true;
+        marcarFallo('aceptacion', codigo);
       }
     }
 
@@ -362,7 +380,7 @@ export async function GET(req: Request) {
     const cobranza = await leerInterruptorConReintento('agente:cobranza');
     if (cobranza === 'ilegible') {
       resultado.comprobacion = ilegible('agente:cobranza');
-      huboFallo = true;
+      marcarFallo('comprobacion', 'interruptor_ilegible');
     } else if (cobranza === 'apagado') {
       logger.warn('cron.cobranza.saltado', { interruptor: 'agente:cobranza' });
       resultado.comprobacion = { saltado: 'interruptor agente:cobranza' };
@@ -388,7 +406,7 @@ export async function GET(req: Request) {
         logger.error('cron.cobranza.falló', { error, codigo });
         await alertarOperador('cron.cobranza', { error, codigo });
         resultado.comprobacion = { error };
-        huboFallo = true;
+        marcarFallo('comprobacion', codigo);
       }
     }
 
@@ -418,7 +436,7 @@ export async function GET(req: Request) {
       logger.error('cron.calcom.falló', { error, codigo });
       await alertarOperador('cron.calcom', { error, codigo });
       resultado.calcom = { error };
-      huboFallo = true;
+      marcarFallo('calcom', codigo);
     }
 
     // ── EL TERCER BARRIDO: LOS RELOJES LEGALES (Fase 6) ─────────────────────
@@ -455,15 +473,17 @@ export async function GET(req: Request) {
         : rVencimientos;
       logger.info('cron.relojes.ok', { ...relojes, vencimientos });
       resultado.relojes = { incidencias: relojes, vencimientos };
-      if ((relojes as { fallos?: number }).fallos ?? 0) huboFallo = true;
-      if ((vencimientos as { fallos?: number }).fallos ?? 0) huboFallo = true;
+      const fallosIncidencias = Number((relojes as { fallos?: number }).fallos ?? 0);
+      const fallosVencimientos = Number((vencimientos as { fallos?: number }).fallos ?? 0);
+      if (fallosIncidencias > 0) await fallosEnBarrido('relojes_incidencias', fallosIncidencias, 'cron.relojes');
+      if (fallosVencimientos > 0) await fallosEnBarrido('vencimientos', fallosVencimientos, 'cron.relojes');
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       const codigo = codigoDeError(e);
       logger.error('cron.relojes.falló', { error, codigo });
       await alertarOperador('cron.relojes', { error, codigo });
       resultado.relojes = { error };
-      huboFallo = true;
+      marcarFallo('relojes', codigo);
     }
 
     // ── EL CUARTO BARRIDO: LAS REGLAS DE LA FLOTA (A19, mig. 0229) ──────────
@@ -494,7 +514,7 @@ export async function GET(req: Request) {
       } else {
         logger.info('cron.reglas.ok', { ...r });
         resultado.reglas = r;
-        if (r.fallos > 0) huboFallo = true;
+        if (r.fallos > 0) await fallosEnBarrido('reglas', r.fallos);
       }
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
@@ -502,7 +522,7 @@ export async function GET(req: Request) {
       logger.error('cron.reglas.falló', { error, codigo });
       await alertarOperador('cron.reglas', { error, codigo });
       resultado.reglas = { error };
-      huboFallo = true;
+      marcarFallo('reglas', codigo);
     }
 
     // ── EL QUINTO BARRIDO: EL ORQUESTADOR VIVO (P6, mig. 0651-0652) ──────────
@@ -519,7 +539,7 @@ export async function GET(req: Request) {
       } else {
         logger.info('cron.orquestador.ok', { ...orq });
         resultado.orquestador = orq;
-        if (orq.fallos > 0) huboFallo = true;
+        if (orq.fallos > 0) await fallosEnBarrido('orquestador', orq.fallos);
       }
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
@@ -527,7 +547,7 @@ export async function GET(req: Request) {
       logger.error('cron.orquestador.falló', { error, codigo });
       await alertarOperador('cron.orquestador', { error, codigo });
       resultado.orquestador = { error };
-      huboFallo = true;
+      marcarFallo('orquestador', codigo);
     }
 
     // ── EL SEXTO BARRIDO: LOS COMPROBANTES HUÉRFANOS (19-oct-2026) ──────────
@@ -553,7 +573,7 @@ export async function GET(req: Request) {
       } else {
         logger.info('cron.huerfanos.ok', { ...huerfanos });
         resultado.huerfanos = huerfanos;
-        if (huerfanos.fallos > 0) huboFallo = true;
+        if (huerfanos.fallos > 0) await fallosEnBarrido('huerfanos', huerfanos.fallos);
       }
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
@@ -561,7 +581,7 @@ export async function GET(req: Request) {
       logger.error('cron.huerfanos.falló', { error, codigo });
       await alertarOperador('cron.huerfanos', { error, codigo });
       resultado.huerfanos = { error };
-      huboFallo = true;
+      marcarFallo('huerfanos', codigo);
     }
 
     enVuelo = null;
@@ -672,6 +692,19 @@ export async function GET(req: Request) {
           }
           : { cortesSeguidos, cortados },
     };
+    if (huboFallo) {
+      // C23: el latido en `fallo` siempre nombra el motor y el código, y su
+      // `motivo` viaja tal cual al correo de `cron.estado_no_ok` (health).
+      // `configAusente:false` explícito: el motivo es prosa y no debe leerse
+      // como hueco de configuración.
+      latido.detalle = {
+        ...latido.detalle,
+        configAusente: false,
+        codigo: motoresConFallo[0]?.codigo ?? 'fallo_sin_motor',
+        motoresConFallo,
+        motivo: motivoDeFallo(motoresConFallo),
+      };
+    }
     return respuesta;
   } finally {
     // BE-7: en `finally`, y ésa es la corrección. Era la última sentencia del

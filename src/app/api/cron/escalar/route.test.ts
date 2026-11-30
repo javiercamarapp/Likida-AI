@@ -429,7 +429,30 @@ describe('el reloj se reparte y los cortes repetidos se gritan', () => {
     ejecutarCobranzaGlobal.mockRejectedValueOnce(new Error('base caída'));
     const res = await GET(peticion('Bearer secreto-de-prueba'));
     expect(res.status).toBe(500);
-    expect(registrarLatido).toHaveBeenCalledWith('escalar', 'fallo', { cortesSeguidos: 0, cortados: 0 });
+    // AUDITORÍA 30-nov (C23): el latido en `fallo` nombra el motor y su código.
+    expect(registrarLatido).toHaveBeenCalledWith('escalar', 'fallo', expect.objectContaining({
+      cortesSeguidos: 0, cortados: 0,
+      codigo: expect.any(String),
+      motoresConFallo: [expect.objectContaining({ motor: 'comprobacion', codigo: expect.any(String) })],
+    }));
+    const detalle = (registrarLatido.mock.calls.at(-1) as unknown as [string, string, Record<string, unknown>])[2];
+    expect(detalle.configAusente).toBe(false);
+  });
+
+  // AUDITORÍA 30-nov (C23): un barrido que devuelve `fallos > 0` solo subía
+  // `huboFallo`. El latido decía `{cortados:0,cortesSeguidos:0}` y ni log de
+  // error ni alerta: 13 días en rojo sin causa consultable.
+  it('un barrido con `fallos > 0` deja en el latido el motor, el código y el motivo, y avisa al operador', async () => {
+    vigilarReglas.mockResolvedValueOnce({ reglas: 4, disparadas: 0, avisos: 0, fallos: 2 });
+    const res = await GET(peticion('Bearer secreto-de-prueba'));
+    expect(res.status).toBe(500);
+    expect(registrarLatido).toHaveBeenCalledWith('escalar', 'fallo', expect.objectContaining({
+      codigo: 'fallos_en_barrido',
+      motoresConFallo: [{ motor: 'reglas', codigo: 'fallos_en_barrido', fallos: 2 }],
+      motivo: expect.stringContaining('reglas'),
+    }));
+    expect(logger.error).toHaveBeenCalledWith('cron.reglas.fallos', expect.objectContaining({ fallos: 2, codigo: 'fallos_en_barrido' }));
+    expect(alertarOperador).toHaveBeenCalledWith('cron.reglas', expect.objectContaining({ codigo: 'fallos_en_barrido', cron: 'escalar' }));
   });
 });
 
