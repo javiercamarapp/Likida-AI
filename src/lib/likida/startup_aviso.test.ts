@@ -99,6 +99,15 @@ describe('el arranque comprueba que la liga del aviso EXISTE, no solo que esté 
     expect(msg).not.toContain('11111111-1111');
   });
 
+  it('C30 (30-nov-2026): la firma `k` de la liga alojada no se escribe en el log (es la llave de lectura del aviso)', async () => {
+    getDatosResponsable.mockResolvedValue({ ...RESPONSABLE, urlAvisoIntegral: 'https://app.likida.ai/aviso/11111111-1111-1111-1111-111111111111?k=FIRMAsecretaDeLaLiga22' });
+    sondearAvisoIntegral.mockResolvedValue({ abre: false, motivo: 'http 404' });
+    await verificarAvisoDePrivacidad();
+    const msg = String(logger.error.mock.calls.at(-1)?.[1]?.msg ?? '');
+    expect(msg).toContain('/aviso/<tenant>?k=<firma>');
+    expect(msg).not.toContain('FIRMAsecreta');
+  });
+
   it('un tenant que no existe se dice y no se sondea nada', async () => {
     getDatosResponsable.mockResolvedValue(null);
     await verificarAvisoDePrivacidad();
