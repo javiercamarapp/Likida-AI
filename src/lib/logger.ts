@@ -48,6 +48,13 @@
 
 const UUID = /\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/;
 const RFC = /\b[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}\b/;
+// AUDITORÍA 30-nov (C28, H16-11): la CURP (18 caracteres) no cumplía el patrón
+// de RFC —tras los 13 primeros no hay `\b`— y salía en claro en los `err` de
+// texto libre del padrón de operadores. Va ANTES que RFC en la alternancia.
+const CURP = /\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b/;
+// NSS del IMSS: 11 dígitos EXACTOS. No choca con un epoch (10 o 13 dígitos) ni
+// con CLABE (18) o tarjeta (16).
+const NSS = /\b\d{11}\b/;
 // El wa_id que entrega Meta para México lleva un "1" después del 52
 // (`5219993700779`, 13 dígitos) y NO cabía en `\b\+?52\d{10}\b`: el webhook
 // emitía el teléfono del operador en claro en `wa.ratelimit`. El `1` opcional lo
@@ -91,7 +98,7 @@ const EMAIL = /(?<![A-Za-z0-9._%+-])\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]
 // perdía antes de llegar a la regla de UUID. Con una pasada, lo ya sustituido no
 // se vuelve a mirar.
 const SENSIBLE = new RegExp(
-  [UUID.source, EMAIL.source, RFC.source, PHONE.source, CLABE.source, TARJETA.source].join('|'),
+  [UUID.source, EMAIL.source, CURP.source, RFC.source, PHONE.source, CLABE.source, TARJETA.source, NSS.source].join('|'),
   'g',
 );
 
@@ -133,6 +140,8 @@ export function redactarTexto(s: string): string {
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(m)) return huellaId(m);
     if (/^\d{18}$/.test(m)) return '[CLABE]'; // dato patrimonial: se borra
     if (/^\d{16}$/.test(m)) return '[TARJETA]'; // dato patrimonial: se borra
+    if (/^\d{11}$/.test(m)) return '[NSS]'; // dato personal: se borra
+    if (/^[A-Z]{4}\d{6}[HM]/.test(m) && m.length === 18) return '[CURP]'; // dato personal: se borra
     if (/^[A-ZÑ&]/.test(m)) return '[RFC]'; // dato fiscal: se borra
     return '[TEL]'; // dato personal: se borra
   });
