@@ -116,7 +116,7 @@ export const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsh
 
 export async function subirArchivoExterno(ruta: string, bytes: Uint8Array, contentType: string): Promise<void> {
   const res = await acotada(supabaseAdmin().storage.from(BUCKET)
-    .upload(ruta, Buffer.from(bytes), { contentType, upsert: true }), 'liqext.subir');
+    .upload(ruta, Buffer.from(bytes), { contentType, upsert: true, cacheControl: '0' }), 'liqext.subir'); // C32 (R09-02): se reescribe en la misma ruta; sin el max-age=3600 por omisión.
   if (res.error) throw new Error(`liquidacion_externa subir ${contentType === TIPO_XLSX ? 'Excel' : 'PDF'}: ${res.error.message}`);
 }
 
