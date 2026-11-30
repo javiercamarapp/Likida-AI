@@ -6,6 +6,7 @@ import { avisarRelojesLegales, avisarVencimientos } from '@/lib/likida/relojes_l
 import { logger } from '@/lib/logger';
 import { codigoDeError } from '@/lib/observability/sentry';
 import { alertarOperador } from '@/lib/observability/alerta';
+import { motivoSinDestinatario } from '@/lib/observability/escalar_motivos';
 import { puertaCron, registrarLatido, leerLatido, type EstadoLatido } from '@/lib/admin/salud';
 import { conRelojDuro } from '../_reloj_duro';
 import { appUrl } from '@/lib/env';
@@ -643,7 +644,20 @@ export async function GET(req: Request) {
     // Sólo se marca cuando ES la única causa: si además hubo un fallo real
     // en otro motor, `huboFallo` ya manda a `fallo` y no se enmascara nada.
     const calcomSinConfigurar = (resultado.calcom as { configured?: boolean } | undefined)?.configured === false;
-    const configAusente = !huboFallo && calcomSinConfigurar;
+    // AUDITORÍA 30-nov (C23): la causa real del rojo desde el 17-nov. Una flota
+    // con vencimientos por avisar y sin teléfono de encargado/admin sumaba a
+    // `fallos` y dejaba esta corrida en 500 cada hora. Es el mismo tipo de hueco
+    // que Cal.com sin llaves: lo destraba quien captura el teléfono, no el código.
+    const sinDestinatario = Number(
+      (resultado.relojes as { vencimientos?: { sinDestinatario?: number } } | undefined)?.vencimientos?.sinDestinatario ?? 0,
+    );
+    const motivosHueco = [
+      ...(calcomSinConfigurar ? ['Cal.com no configurado: faltan API key o webhook secret'] : []),
+      ...(sinDestinatario > 0
+        ? [motivoSinDestinatario(sinDestinatario)]
+        : []),
+    ];
+    const configAusente = !huboFallo && motivosHueco.length > 0;
     const respuesta = NextResponse.json(resultado, { status: huboFallo ? 500 : 200 });
     latido = {
       estado: huboFallo ? 'fallo' : (cortados > 0 || corteDuro || configAusente) ? 'parcial' : 'ok',
@@ -651,9 +665,10 @@ export async function GET(req: Request) {
         ? { cortesSeguidos, cortados, corteDuro: enVuelo }
         : configAusente
           ? {
-            cortesSeguidos, cortados, configAusente: true, motivo: 'Cal.com no configurado: faltan API key o webhook secret',
+            cortesSeguidos, cortados, configAusente: true, motivo: motivosHueco.join('; '),
             // Ni API key ni secreto = nadie contrató Cal.com (a propósito): visible, sin correo (ver `esIntegracionNoContratada`). Con solo uno puesto, sigue avisando.
-            noContratada: !process.env.CALCOM_API_KEY && !process.env.CALCOM_WEBHOOK_SECRET,
+            // Una flota sin destinatario SÍ es pendiente: con ella el hueco nunca es «no contratado».
+            noContratada: sinDestinatario === 0 && !process.env.CALCOM_API_KEY && !process.env.CALCOM_WEBHOOK_SECRET,
           }
           : { cortesSeguidos, cortados },
     };

@@ -404,6 +404,23 @@ describe('el reloj se reparte y los cortes repetidos se gritan', () => {
     } finally { vi.unstubAllEnvs(); }
   });
 
+  // AUDITORÍA 30-nov (C23, causa real del rojo desde el 17-nov): una flota con
+  // vencimientos por avisar y sin teléfono de encargado/admin sumaba a
+  // `fallos` y dejaba `escalar` en `fallo` (500) cada hora. Es un hueco de
+  // configuración: `parcial` + `configAusente` con motivo, 200, sin alerta de
+  // regresión (el health lo manda por el canal semanal de huecos).
+  it('vencimientos sin destinatario: `parcial` con configAusente y motivo, NUNCA `fallo`', async () => {
+    avisarVencimientos.mockResolvedValueOnce({ candidatos: 67, avisados: 0, fallos: 0, cortadosPorReloj: 0, sinDestinatario: 1 } as never);
+    const res = await GET(peticion('Bearer secreto-de-prueba'));
+    expect(res.status).toBe(200);
+    expect(registrarLatido).toHaveBeenCalledWith('escalar', 'parcial', expect.objectContaining({
+      configAusente: true,
+      noContratada: false,
+      motivo: expect.stringContaining('sin teléfono'),
+    }));
+    expect(alertarOperador).not.toHaveBeenCalled();
+  });
+
   it('Cal.com sin configurar Y un fallo real en otro motor: sigue siendo `fallo` — el hueco declarado no enmascara una regresión', async () => {
     ejecutarMantenimientoCalcom.mockResolvedValueOnce({
       configured: false, completa: false, provisionado: false, revisadas: 0,

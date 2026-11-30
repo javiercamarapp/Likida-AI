@@ -461,6 +461,11 @@ export interface ResultadoVencimientos {
   /** BE-7: vencimientos (no flotas) que quedaron sin aviso porque el reloj
    *  del cron venció. Sin sello: la corrida siguiente los recoge. */
   cortadosPorReloj: number;
+  /** AUDITORÍA 30-nov (C23): flotas con vencimientos por avisar y SIN teléfono
+   *  de encargado/admin. Hueco de configuración de la flota, no regresión:
+   *  sin sello (el aviso sale en cuanto capturen el teléfono) y fuera de
+   *  `fallos`, que pintaba `escalar` en rojo cada hora. */
+  sinDestinatario: number;
 }
 
 /** Líneas por aviso de vencimientos (mismo criterio que `MAX_LINEAS_AVISO` del vigilante). */
@@ -555,7 +560,7 @@ export async function avisarVencimientos(ahora: Date = new Date(), opts: Opcione
     empuja(p.tenant_id as string, 'flota_poliza', p.id as string, 'poliza_flota', (p.aseguradora as string) || 'la flota', p.vigencia_hasta);
   }
 
-  const r: ResultadoVencimientos = { candidatos: candidatos.length, avisados: 0, fallos: 0, cortadosPorReloj: 0 };
+  const r: ResultadoVencimientos = { candidatos: candidatos.length, avisados: 0, fallos: 0, cortadosPorReloj: 0, sinDestinatario: 0 };
   if (candidatos.length === 0) return r;
 
   // ¿Cuáles ya se avisaron? Una consulta por corrida, no una por candidato.
@@ -610,7 +615,7 @@ export async function avisarVencimientos(ahora: Date = new Date(), opts: Opcione
       const tel = await telefonoJefeDe(tenantId);
       if (!tel) {
         logger.warn('vencimientos.sin_destinatario', { tenant: tenantId, items: items.length });
-        r.fallos++;
+        r.sinDestinatario++;
         continue;
       }
       // A37-S56-05: tope de líneas, como el vigilante (`MAX_LINEAS_AVISO`). Un
