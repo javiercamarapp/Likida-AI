@@ -58,6 +58,22 @@ export interface EstadoEvals {
    *  del agente sin re-examinar (la regla de 22-evaluacion.md). */
   driftDePrompt: boolean;
   casosActivos: number;
+  /**
+   * C39 / H20-02 (auditoría 30-nov): la COMPUERTA, no solo el letrero. Vigente = sin drift Y la última corrida pasó. Antes un `fallo` o
+   * un `revisar` con el hash vivo se leía como «sin drift» y el panel no acusaba nada.
+   */
+  examenVigente: boolean;
+  /** Por qué no está vigente (texto llano para el panel o para una compuerta de deploy); `null` si lo está. */
+  motivoCompuerta: string | null;
+}
+
+/** PURA. La compuerta del re-examen: qué falta para poder desplegar un cambio del agente. */
+export function compuertaExamen(e: Pick<EstadoEvals, 'ultima' | 'driftDePrompt'>): { vigente: boolean; motivo: string | null } {
+  if (!e.ultima) return { vigente: false, motivo: 'El agente nunca se ha examinado.' };
+  if (e.driftDePrompt) return { vigente: false, motivo: 'El prompt, el modelo o el corpus cambió desde el último examen completo: re-examinar antes de desplegar.' };
+  if (e.ultima.veredicto === null) return { vigente: false, motivo: 'El último examen quedó sin veredicto.' };
+  if (e.ultima.veredicto !== 'paso') return { vigente: false, motivo: `El último examen no pasó (veredicto «${e.ultima.veredicto}»).` };
+  return { vigente: true, motivo: null };
 }
 
 export async function getEstadoEvals(agente: AgenteExaminado = 'analista'): Promise<EstadoEvals> {
@@ -76,13 +92,16 @@ export async function getEstadoEvals(agente: AgenteExaminado = 'analista'): Prom
     casos: rCorrida.data.casos, costoUsd: rCorrida.data.costo_usd,
     notas: rCorrida.data.notas ?? null,
   } : null;
+  // Sin corrida NUNCA corrida = drift también: el examen no se ha hecho.
+  // A37-S03-05: una corrida que examinó MENOS casos que los activos (p. ej.
+  // `--limite 1`, o caída a la mitad) no certifica el banco: sigue siendo drift.
+  const driftDePrompt = !ultima || ultima.promptHash !== hashVivo
+    || ultima.casos == null || ultima.casos < (rCasos.count ?? 0);
+  const compuerta = compuertaExamen({ ultima, driftDePrompt });
   return {
-    agente, hashVivo, ultima,
-    // Sin corrida NUNCA corrida = drift también: el examen no se ha hecho.
-    // A37-S03-05: una corrida que examinó MENOS casos que los activos (p. ej.
-    // `--limite 1`, o caída a la mitad) no certifica el banco: sigue siendo drift.
-    driftDePrompt: !ultima || ultima.promptHash !== hashVivo
-      || ultima.casos == null || ultima.casos < (rCasos.count ?? 0),
+    agente, hashVivo, ultima, driftDePrompt,
     casosActivos: rCasos.count ?? 0,
+    examenVigente: compuerta.vigente,
+    motivoCompuerta: compuerta.motivo,
   };
 }
