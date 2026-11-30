@@ -46,6 +46,19 @@ export function puedeAdministrar(rol: string): boolean {
   return ADMINISTRA.has(rol);
 }
 
+// ── DECIDIR LO QUE «NECESITA ATENCIÓN» EN LIQUIDACIONES (30-nov-2026) ────────
+//
+// Una bitácora retenida (neto negativo, tipo sin regla, póliza provisional), una extraordinaria o una excepción que no dejó
+// guardar el desglose espera a que una PERSONA decida: liberar y enviar, dejarla pendiente con una nota, o descartarla.
+// Deciden el dueño (y el soporte de Likida) y Nómina y RH (`nomina`, 0949): es su nómina la que sale. El contador ve la
+// bandeja (área dinero) pero NO decide; el encargado no la ve. Toda decisión deja su evento con el actor.
+const DECIDE_ATENCION = new Set(['superadmin', 'flota_admin', 'nomina']);
+
+/** Liberar, dejar pendiente o descartar una bitácora que necesita atención. Ver DECIDE_ATENCION. */
+export function puedeDecidirAtencion(rol: string): boolean {
+  return DECIDE_ATENCION.has(rol);
+}
+
 /** Emitir el CFDI (y capturar los datos fiscales que van dentro). Ver TIMBRA. */
 export function puedeTimbrar(rol: string): boolean {
   return TIMBRA.has(rol);
