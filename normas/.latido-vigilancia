@@ -1,36 +1,46 @@
 ---
-fecha_corrida: 2026-09-20 (domingo)
+fecha_corrida: 2026-11-30 (lunes)
 ultimo_dia_barrido: 2026-09-10
-rango_pendiente: 2026-09-11 — 2026-09-19 (9 días, incluye 3 viernes:
-  11, 18-sep, y el 12 previamente reportado) sin barrer. Sigue
-  arrancando en 09-11 para la próxima corrida.
+rango_pendiente: 2026-09-11 — 2026-11-29 (más de dos meses y medio sin barrer;
+  esta corrida tampoco pudo avanzar el cursor). Incluye ~12 viernes de cuota
+  de diésel, ~11 lunes de ETag del SAT, y el corte trimestral del 01-oct-2026
+  (deriva de ley CFF/LISR/LIVA/LFPDPPP) sin verificar.
 notas_revisadas: 0 — ningún endpoint respondió.
-anti_silencio: no_evaluable — sin acceso a notas/ ni a diarios/porFecha
-  no hay con qué cruzar.
+anti_silencio: no_evaluable — sin acceso a notas/ ni a diarios/porFecha no
+  hay con qué cruzar.
 fichas_disparadas: 0 — no evaluable, no confirmado "sin cambios".
-cuota_diesel: no_evaluable_hoy — hoy no es viernes, y las cuotas de los
-  viernes 11 y 18-sep tampoco se pudieron verificar (mismo bloqueo).
-  Sigue sin verificar desde el 05-sep.
-etag_sat: no_aplica_hoy — no es lunes.
-deriva_ley_check: no_aplica — no es día 1 de trimestre (próxima: 01-oct-2026)
+cuota_diesel: no_evaluable_hoy — hoy no es viernes, y los ~12 viernes del
+  rango pendiente tampoco se pudieron verificar (mismo bloqueo).
+etag_sat: no_evaluable — hoy es lunes, pero el HEAD a
+  www.sat.gob.mx/minisitio/NormatividadRMFyRGCE/... también fue rechazado
+  por la política de egreso (mismo código que sidofqa). No hay ETag nuevo
+  que comparar contra el guardado.
+deriva_ley_check: no_evaluable — el corte del 01-oct-2026 quedó sin barrer;
+  diputados.gob.mx no se probó hoy (mismo bloqueo ya confirmado en corridas
+  previas y en el host de control).
 estado: >
-  INFRA — TERCERA corrida consecutiva bloqueada (12-sep y 15-sep
-  reportaron el mismo corte; ver latido anterior). Probado con dos rutas
-  de red independientes: curl directo por HTTPS_PROXY y la herramienta
-  WebFetch (infraestructura propia de Anthropic, no el proxy de la
-  sesión) — AMBAS devuelven bloqueo de política de egreso, no timeout ni
-  reset. curl: "CONNECT tunnel failed, response 403" contra
-  sidofqa.segob.gob.mx (notas y diarios/porFecha) y www.google.com como
-  control (también 403 — confirma que el bloqueo cubre dominios no
-  permitidos en general, no que el sitio del SIDOF esté caído). WebFetch:
-  {"error_type":"EGRESS_BLOCKED","domain":"sidofqa.segob.gob.mx"} contra
-  el mismo endpoint. /root/.ccr/__agentproxy/status muestra
-  recentRelayFailures vacío, o sea no es una caída de conexión sino un
-  rechazo de política. Per README del proxy: un 403 de política no se
-  reintenta ni se rodea, se reporta. No se leyó ninguna nota del DOF en
-  esta corrida ni en las dos anteriores. No se tocó ninguna ficha de
-  normas/. El rango sin verificar ya cubre 9 días hábiles y 3 viernes de
-  cuota de diésel. Requiere intervención humana: permitir
-  sidofqa.segob.gob.mx (y el resto de references/fuentes.md) en la
-  política de egreso de este entorno programado, o correr esta rutina
-  desde un entorno con esos dominios permitidos.
+  INFRA — sigue bloqueado por política de egreso del entorno, igual que las
+  corridas del 12-sep, 15-sep y 20-sep (única entrada previa del latido,
+  committeada recién el 7-nov dentro de un deploy ajeno, #811 — no por esta
+  rutina). Probado hoy con dos rutas: curl directo (HTTPS_PROXY) y WebFetch.
+  curl contra sidofqa.segob.gob.mx/dof/sidof/notas/29-11-2026 → "CONNECT
+  tunnel failed, response 403"; contra www.sat.gob.mx (HEAD al minisitio,
+  obligatorio por ser lunes) → mismo 403; contra www.google.com como
+  control → también 403, confirma que es bloqueo de política general del
+  entorno, no que los sitios estén caídos. WebFetch contra el mismo
+  endpoint de SIDOF → "getaddrinfo ENOTFOUND sidofqa.segob.gob.mx" (host
+  fuera de los dominios permitidos de la sesión). No se tocó ninguna ficha
+  de normas/. No se abrió PR.
+
+  IMPORTANTE — contexto que cambió desde la última corrida: desde el
+  14-nov-2026 existe un cron de PRODUCCIÓN (`GET
+  /api/cron/vigilancia-normativa`, diario 13:30 UTC,
+  src/lib/likida/normas/vigilancia/) que corre las tres vigilancias desde
+  la infraestructura de Vercel, SIN el bloqueo de egreso de este entorno
+  programado, y manda correo al operador con lo que encuentra. Esta rutina
+  remota es ahora el RESPALDO, documentado como tal en CLAUDE.md. El
+  vigilante real de las fichas es el cron; este latido solo registra que el
+  respaldo sigue sin poder salir a internet — no es señal de que las normas
+  no se estén vigilando. No se notificó al usuario por este bloqueo: ya es
+  conocido, ya está mitigado por el cron, y no cambió desde la última vez
+  que se documentó.
