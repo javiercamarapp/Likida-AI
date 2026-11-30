@@ -170,6 +170,16 @@ describe('DEPLOY.md pide lo que hace falta para que el sistema no arranque ciego
     expect(readFileSync(join(RAIZ, '.github/workflows/salud-produccion.yml'), 'utf8')).toContain('/api/health');
   });
 
+  // AUDITORÍA 30-nov (C23, H17-08): el repo es PÚBLICO y el log de Actions
+  // también. El pulso imprimía `migracion` completo (con la lista de
+  // migraciones aplicadas), que CT-SEG-12 reservó a quien tiene el token.
+  it('el pulso no imprime en el log público el detalle que el health reserva al token', () => {
+    const wf = readFileSync(join(RAIZ, '.github/workflows/salud-produccion.yml'), 'utf8');
+    expect(wf).not.toContain('JSON.stringify(j.migracion)');
+    expect(wf).not.toMatch(/aplicados/);
+    expect(wf).toContain('.migracion?.atras');
+  });
+
   it('dice dónde se miran los logs cuando algo falla', () => {
     // Es el documento al que se acude a las 3 a.m. y no contenía nada de lo que
     // a esa hora se necesita.
