@@ -29,8 +29,11 @@ import type { Area } from './visibilidad';
 /** Suficiente para "TMS propio (staging)"; más largo ya no es un nombre. */
 const MAX_NOMBRE = 80;
 
+/** Las áreas de la jerarquía de la app, más la de solo ingesta (C12), que no es un nivel: abre rutas exactas (ver `_comun.ts`). */
+export type AreaDeLlave = Area | 'ingesta_liquidaciones';
+
 export interface OpcionArea {
-  valor: Area;
+  valor: AreaDeLlave;
   rotulo: string;
   detalle: string;
 }
@@ -48,9 +51,11 @@ export const AREAS_DE_LLAVE: readonly OpcionArea[] = [
   { valor: 'operacion', rotulo: 'Operación', detalle: 'Lee viajes y unidades. No devuelve un peso.' },
   { valor: 'dinero', rotulo: 'Dinero', detalle: 'Lo de operación, más contribución por viaje y clientes.' },
   { valor: 'administracion', rotulo: 'Administración', detalle: 'Lee todo, y es la única que puede escribir (POST de viajes y unidades).' },
+  // C12 (auditoría 30-nov-2026): la que debe tener el TMS. No lee nada ni cambia contactos; solo entrega desgloses.
+  { valor: 'ingesta_liquidaciones', rotulo: 'Solo ingesta de liquidaciones', detalle: 'Solo envía desgloses de liquidación (POST). No lee nada ni cambia contactos.' },
 ];
 
-function esAreaDeLlave(v: string): v is Area {
+function esAreaDeLlave(v: string): v is AreaDeLlave {
   return AREAS_DE_LLAVE.some((a) => a.valor === v);
 }
 

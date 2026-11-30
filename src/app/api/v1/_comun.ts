@@ -185,8 +185,23 @@ export function areaDeLlaveAlcanza(areaLlave: string, pedida: Area): boolean {
   if (areaLlave === 'dinero') return pedida === 'dinero' || pedida === 'operacion';
   if (areaLlave === 'operacion') return pedida === 'operacion';
   // Un área desconocida no alcanza para nada: fail closed, igual que un rol
-  // desconocido en `visibilidad.ts`.
+  // desconocido en `visibilidad.ts`. `ingesta_liquidaciones` tampoco alcanza
+  // un área: abre RUTAS exactas (`llaveDeIngestaAbre`), no un nivel.
   return false;
+}
+
+/** C12 (auditoría 30-nov-2026): el área de la llave del TMS. No es un nivel de la jerarquía: solo abre lo de `RUTAS_DE_INGESTA`. */
+export const AREA_LLAVE_INGESTA = 'ingesta_liquidaciones';
+
+/**
+ * Lo ÚNICO que abre una llave de solo ingesta: método + ruta exactos. Una lista cerrada y no un prefijo, para que
+ * `/liquidaciones-externas/contactos` (reescribir a quién se le manda el pago) o una ruta nueva bajo el mismo prefijo no
+ * queden abiertas por accidente.
+ */
+const RUTAS_DE_INGESTA: ReadonlySet<string> = new Set(['POST /api/v1/liquidaciones-externas/desgloses']);
+
+export function llaveDeIngestaAbre(metodo: string, pathname: string): boolean {
+  return RUTAS_DE_INGESTA.has(`${metodo.toUpperCase()} ${pathname}`);
 }
 
 export async function abrir(req: Request, area: Area): Promise<Acceso> {
@@ -232,7 +247,10 @@ export async function abrir(req: Request, area: Area): Promise<Acceso> {
     if (await apiDenegadaPorPerfil(l.tenantId, new URL(req.url).pathname)) {
       return { ok: false, respuesta: errorApi('sin_permiso', MOTIVO_PERFIL_API) };
     }
-    if (!areaDeLlaveAlcanza(l.area, area)) {
+    const alcanza = l.area === AREA_LLAVE_INGESTA
+      ? llaveDeIngestaAbre(req.method, new URL(req.url).pathname)
+      : areaDeLlaveAlcanza(l.area, area);
+    if (!alcanza) {
       logger.warn('v1.llave_area', { area_llave: l.area, area });
       await esperarRegistro(registrarApiNegada({ tenantId: l.tenantId, pathname: new URL(req.url).pathname, causa: 'area_llave' }));
       return { ok: false, respuesta: errorApi('sin_permiso', 'Esta llave no tiene acceso a esa parte de la flota.') };
