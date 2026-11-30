@@ -347,3 +347,22 @@ describe('C04 · fusible y detector de reenvíos', () => {
     expect(m.base.filas.every((f) => f.proximoIntentoEn === new Date(new Date(enCola).getTime() + ESPERA_LOTE_MS).toISOString())).toBe(true);
   });
 });
+
+describe('C07 · la liquidación pasa a «enviada» cuando su entrega de RH sale', () => {
+  it('cada desglose del correo aceptado transiciona su liquidación y registra el evento con canal y rol', async () => {
+    const m = montar();
+    m.corrida(1, 3);
+    await procesarEntregasCorreo(m.deps);
+    expect(m.liquidacionesEnviadas.sort()).toEqual(['liq-1', 'liq-2', 'liq-3']);
+    expect(m.eventos.filter((e) => e.tipo === 'enviada')).toHaveLength(3);
+    expect(m.eventos[0]?.detalle).toMatchObject({ canal: 'correo', rol: 'rh' });
+  });
+
+  it('un correo rechazado no transiciona nada', async () => {
+    const m = montar();
+    m.corrida(1, 1);
+    m.resend.fallar(() => ({ ok: false, motivo: 'rechazado', status: 422, detalle: 'invalid' }));
+    await procesarEntregasCorreo(m.deps);
+    expect(m.liquidacionesEnviadas).toEqual([]);
+  });
+});

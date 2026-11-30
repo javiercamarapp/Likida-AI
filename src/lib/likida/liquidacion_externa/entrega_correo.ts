@@ -807,6 +807,16 @@ async function procesarLoteRh(
           resumen.sinAnotar = (resumen.sinAnotar ?? 0) + (entregas.length - anotadas);
           logger.error('liqcorreo.enviada_sin_anotar', { tenant: tenantId, filas: entregas.length - anotadas });
         }
+        // C07: la liquidación deja `pendiente` cuando su desglose salió a RH (misma transición que el operador).
+        for (const g of c.grupo) {
+          const e = g.filas[0];
+          try {
+            const cambio = await deps.liquidacionEnviada(tenantId, e.liquidacionExternaId, ahora);
+            if (cambio) await deps.registrarEvento(tenantId, e.liquidacionExternaId, 'enviada', { canal: 'correo', rol: 'rh', generacion: e.generacion });
+          } catch (err) {
+            logger.warn('liqcorreo.liquidacion_sin_transicion', { liquidacion: e.liquidacionExternaId, err: err instanceof Error ? err.message : String(err) });
+          }
+        }
         resumen.correosLote = (resumen.correosLote ?? 0) + 1;
         logger.info('liqcorreo.lote_enviado', { tenant: tenantId, buzones: buzones.length, desgloses: c.grupo.length, parte: c.parte, partes: c.partes, repetido: c.repetido });
         continue;
