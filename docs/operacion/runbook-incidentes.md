@@ -56,7 +56,8 @@ Objetivo: **dejar de hacer daño primero, entender después.**
    que `version` cambió. **Un rollback no deshace migraciones**: si el build nuevo traía una, revisar `migracion.adelante` y no
    revertir el esquema sin respaldo previo (ver `docs/operacion/restauracion-guion-y-acta.md`).
 3. **Contener los datos.** Si salió algo al cliente (WhatsApp, correo, PDF, CFDI), listar a quién y cuándo desde la bitácora
-   del agente; **no** mandar correcciones al cliente desde el sistema: lo decide Javier.
+   del agente; **no** mandar correcciones al cliente desde el sistema: lo decide Javier. Si lo que salió o se vio son datos
+   personales (de un operador, de un contacto o de quien usa el panel), además corre el reloj legal: seguir la **sección 8**.
 4. **Preservar evidencia** antes de corregir: líneas de log, filas afectadas (consulta de solo lectura), versión del build.
 5. **Corregir con una prueba que reproduzca el caso**, no solo el síntoma.
 6. **Cerrar.** Reencender los interruptores uno por uno, verificar con una flota de prueba y dejar nota en el wiki
@@ -100,3 +101,47 @@ un S3 envejece pasa a S2 por regla (SLA vencido, ARCO a 5 días).
 | `ALERTA_WA` en Vercel (Sensitive) | Javier | Las alertas de dinero y de la guardia solo llegan por correo. |
 | Segundo destinatario de alertas | Javier | Un solo punto de falla humano. |
 | `IA_GOBIERNO=encendido` y migración 0990 aplicada | Javier (corre la migración) | Sin la sonda de llave ni el aviso de tope al 80 %; el aviso al 100 % y al primer 401/402/403 sí funcionan. |
+
+## 8. Vulneración de datos personales
+
+Agregado el 30-nov-2026 (auditoría, C31 · H13-08). Antes, el aviso a la flota dependía de que alguien se acordara.
+
+**Qué es.** Cualquier pérdida, destrucción, robo, copia, uso, acceso o tratamiento no autorizado de datos personales, o un daño,
+alteración o modificación no autorizada (LFPDPPP vigente, deber de seguridad del responsable y del encargado). Ejemplos del
+producto: un Excel de nómina enviado al buzón equivocado o a uno personal, una flota que ve datos de otra, una liga o un
+archivo de Storage expuesto, una llave filtrada con acceso a la base, un correo de prueba con datos reales.
+
+**Quién avisa a quién.** Para los datos de los operadores, Likida es **persona encargada**: el responsable es la flota. Likida
+avisa a la flota; la flota decide y avisa a sus operadores (titulares) cuando la vulneración afecte de forma significativa sus
+derechos patrimoniales o morales. Para los datos de quien usa el panel y de los prospectos, Likida es responsable y avisa
+directamente a los titulares.
+
+### 8.1 Pasos y plazos
+
+| Cuándo | Qué | Quién |
+|---|---|---|
+| De inmediato | Contener: los pasos 1 a 4 de la sección 3 (apagar, revertir, listar a quién salió, preservar evidencia). Pedir el borrado de copias que no debían existir y guardar la respuesta. | Quien la detecta, con Javier |
+| Antes de 24 h | Valorar si es **significativa**: ¿hay datos patrimoniales (nómina, descuentos, cuentas, montos), de salud, de familia (pensión alimenticia) o de identificación? ¿cuántos titulares? ¿la copia sigue fuera de control? Ante la duda, es significativa. | Javier |
+| Antes de **72 h** desde que se supo | Aviso **por escrito** a la flota responsable con la plantilla de 8.2, aunque la valoración siga abierta (se completa después). | Javier |
+| Cuando la flota lo decida | Aviso a los titulares. Likida le entrega a la flota la lista de afectados y un borrador; no les escribe por su cuenta. | La flota |
+| Al cerrar | Fila en el registro de 8.3 y postmortem en el wiki privado (no en este repo: es público). | Javier |
+
+### 8.2 Plantilla para la flota
+
+> Asunto: Aviso de vulneración de datos personales — [fecha]
+>
+> Les informamos, como persona encargada del tratamiento, que el [fecha y hora] detectamos [qué ocurrió, en una frase].
+> Datos afectados: [categorías, sin copiar los datos]. Titulares afectados: [número] ([lista anexa, por canal seguro]).
+> Medidas tomadas: [contención y estado de las copias]. Lo que recomendamos: [p. ej., avisar a los operadores, vigilar cobros].
+> Lo que falta por saber y cuándo lo sabremos: [...]. Contacto para este caso: [nombre y correo de privacidad de Likida].
+
+### 8.3 Registro de vulneraciones
+
+Una fila por caso, también cuando se concluye que **no** fue significativa (la conclusión es lo que se audita). El registro
+vive en el wiki privado, no en este repo, porque nombraría flotas.
+
+| Fecha detectada | Fecha de aviso a la flota | Qué pasó | Datos y titulares | Significativa (sí/no y por qué) | Medidas | Estado |
+|---|---|---|---|---|---|---|
+
+**Pendiente fuera del código:** que el abogado revise el criterio de «significativa» y la plantilla, y que el contrato con
+cada flota (DPA, `docs/legal/01-DPA-PLANTILLA.md`) fije el mismo plazo de 72 h.
