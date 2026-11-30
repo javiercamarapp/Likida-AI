@@ -126,6 +126,7 @@ describe('OP-P5: el canal de WhatsApp para el dinero', () => {
     expect(enviarTexto).toHaveBeenCalledTimes(1);
     expect(esEventoDeDinero('finanzas.tesoreria')).toBe(true);
     expect(esEventoDeDinero('cron.purgar')).toBe(false);
+    expect(esEventoDeDinero('liqcorreo.lote_riesgo_reenvio')).toBe(true); // C04, auditoría 30-nov-2026
   });
 
   it('con ALERTA_WA y SIN ALERTA_EMAIL, el dinero igual suena en el teléfono', async () => {

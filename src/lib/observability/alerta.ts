@@ -188,7 +188,7 @@ export function redactarConservandoFolio(texto: string): string {
 // timbrado que falla — el `pdf_url` ya quedó escrito, la cifra ya se afirmó,
 // y sin este evento lo único que quedaba era un `logger.error` que nadie
 // mira a las 3 a.m.
-const EVENTOS_DE_DINERO = /^(timbre\.|finanzas\.|stripe\.|cron\.facturar|cron\.cobranza|wa\.rechazo_masivo|pdf\.no_entregado)/;
+const EVENTOS_DE_DINERO = /^(timbre\.|finanzas\.|stripe\.|cron\.facturar|cron\.cobranza|wa\.rechazo_masivo|pdf\.no_entregado|liqcorreo\.)/; // liqcorreo.: C04, auditoría 30-nov-2026 (nómina repetida a RH)
 
 /** ¿Este evento toca dinero? */
 export function esEventoDeDinero(evento: string): boolean {
