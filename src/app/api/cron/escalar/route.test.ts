@@ -71,7 +71,7 @@ const ejecutarMantenimientoCalcom = vi.fn(async () => ({
 vi.mock('@/lib/admin/calcom', () => ({
   ejecutarMantenimientoCalcom: (...a: unknown[]) => ejecutarMantenimientoCalcom(...(a as [])),
 }));
-const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), excepcion: vi.fn(async () => {}) };
 vi.mock('@/lib/logger', () => ({ logger }));
 
 // El canal de alerta al operador (auditoría 4, D1) se mockea: aquí se prueba
@@ -167,7 +167,8 @@ describe('GET /api/cron/escalar — el cron ya no miente en verde', () => {
     expect(cuerpo.comprobacion).toEqual({ tenants: 0, contactados: 0, fallos: [] });
     // D2: el fallo lleva `codigo` estable (discrimina la causa en el
     // fingerprint de Sentry). D1: la alerta al operador se dispara.
-    expect(logger.error).toHaveBeenCalledWith('cron.escalar.falló', expect.objectContaining({ codigo: expect.stringMatching(/./) }));
+    // C28 (30-nov): la excepción viaja ENTERA (con stack) por `logger.excepcion`.
+    expect(logger.excepcion).toHaveBeenCalledWith('cron.escalar.falló', expect.any(Error), expect.objectContaining({ codigo: expect.stringMatching(/./) }));
     expect(alertarOperador).toHaveBeenCalledWith('cron.escalar', expect.objectContaining({ codigo: expect.any(String) }));
   });
 

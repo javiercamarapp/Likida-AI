@@ -73,22 +73,18 @@ export async function onRequestError(
 ): Promise<void> {
   try {
     const { logger } = await import('@/lib/logger');
-    const { reportarExcepcion, digestDe, flushObservabilidad } = await import(
-      '@/lib/observability/sentry'
-    );
+    const { digestDe, flushObservabilidad } = await import('@/lib/observability/sentry');
 
-    logger.error('request.fail', {
+    // AUDITORÍA 30-nov (C28, H16-10): UN solo evento por error. Antes iban dos:
+    // el `captureMessage` de `logger.error('request.fail')` —sin ruta en el
+    // fingerprint, todos los fallos de todas las rutas en un issue mudo— y la
+    // excepción. `logger.excepcion` deja la línea con stack y manda solo la
+    // excepción (agrupada por evento + stack).
+    await logger.excepcion('request.fail', err, {
       ruta: context?.routePath ?? request?.path,
       tipo: context?.routeType,
       metodo: request?.method,
       digest: digestDe(err),
-      err: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
-    });
-
-    reportarExcepcion(err, {
-      ruta: context?.routePath ?? request?.path,
-      tipo: context?.routeType,
-      metodo: request?.method,
     });
     // Aquí sí se puede esperar: la respuesta al usuario ya se decidió, y este es
     // el punto donde la invocación está a punto de terminar.

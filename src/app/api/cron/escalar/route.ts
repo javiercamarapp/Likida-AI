@@ -367,7 +367,7 @@ export async function GET(req: Request) {
         // construcción — misma causa, mismo código, mismo issue. No hay tenant que
         // emitir: el motor corre global, sobre todas las flotas a la vez.
         const codigo = codigoDeError(e);
-        logger.error('cron.escalar.falló', { error, codigo });
+        void logger.excepcion('cron.escalar.falló', e, { codigo });
         await alertarOperador('cron.escalar', { error, codigo });
         resultado.aceptacion = { error };
         marcarFallo('aceptacion', codigo);
@@ -403,7 +403,7 @@ export async function GET(req: Request) {
         // Mismo criterio que el catch de arriba: código estable para el
         // fingerprint, alerta directa al operador del sistema.
         const codigo = codigoDeError(e);
-        logger.error('cron.cobranza.falló', { error, codigo });
+        void logger.excepcion('cron.cobranza.falló', e, { codigo });
         await alertarOperador('cron.cobranza', { error, codigo });
         resultado.comprobacion = { error };
         marcarFallo('comprobacion', codigo);
@@ -433,7 +433,7 @@ export async function GET(req: Request) {
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       const codigo = codigoDeError(e);
-      logger.error('cron.calcom.falló', { error, codigo });
+      void logger.excepcion('cron.calcom.falló', e, { codigo });
       await alertarOperador('cron.calcom', { error, codigo });
       resultado.calcom = { error };
       marcarFallo('calcom', codigo);
@@ -480,7 +480,7 @@ export async function GET(req: Request) {
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       const codigo = codigoDeError(e);
-      logger.error('cron.relojes.falló', { error, codigo });
+      void logger.excepcion('cron.relojes.falló', e, { codigo });
       await alertarOperador('cron.relojes', { error, codigo });
       resultado.relojes = { error };
       marcarFallo('relojes', codigo);
@@ -519,7 +519,7 @@ export async function GET(req: Request) {
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       const codigo = codigoDeError(e);
-      logger.error('cron.reglas.falló', { error, codigo });
+      void logger.excepcion('cron.reglas.falló', e, { codigo });
       await alertarOperador('cron.reglas', { error, codigo });
       resultado.reglas = { error };
       marcarFallo('reglas', codigo);
@@ -544,7 +544,7 @@ export async function GET(req: Request) {
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       const codigo = codigoDeError(e);
-      logger.error('cron.orquestador.falló', { error, codigo });
+      void logger.excepcion('cron.orquestador.falló', e, { codigo });
       await alertarOperador('cron.orquestador', { error, codigo });
       resultado.orquestador = { error };
       marcarFallo('orquestador', codigo);
@@ -578,7 +578,7 @@ export async function GET(req: Request) {
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       const codigo = codigoDeError(e);
-      logger.error('cron.huerfanos.falló', { error, codigo });
+      void logger.excepcion('cron.huerfanos.falló', e, { codigo });
       await alertarOperador('cron.huerfanos', { error, codigo });
       resultado.huerfanos = { error };
       marcarFallo('huerfanos', codigo);

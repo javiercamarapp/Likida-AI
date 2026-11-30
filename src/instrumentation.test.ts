@@ -53,6 +53,30 @@ describe('onRequestError — el fallo de una superficie web deja línea', () => 
     expect(linea).toContain(huellaId(uuid));
   });
 
+  // AUDITORÍA 30-nov (C28, H16-10): `logger.error('request.fail')` mandaba un
+  // `captureMessage` (fingerprint [msg, nivel], sin ruta: todos los fallos de
+  // todas las rutas en UN issue mudo) y además `reportarExcepcion`. Un solo
+  // evento por error: la excepción con su stack.
+  it('un fallo de petición produce UN solo evento a Sentry: la excepción, sin réplica de mensaje', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('SENTRY_DSN', 'https://k@o0.ingest.sentry.io/1');
+    const reportar = vi.fn();
+    const reportarExcepcion = vi.fn();
+    vi.doMock('@/lib/observability/sentry', () => ({
+      reportar, reportarExcepcion, digestDe: () => '3155718393', flushObservabilidad: vi.fn(async () => {}),
+    }));
+    const { onRequestError } = await import('./instrumentation');
+    await onRequestError(
+      new Error('falla'),
+      { path: '/dashboard/x', method: 'GET', headers: {} },
+      { routerKind: 'App Router', routePath: '/dashboard/[id]', routeType: 'render' },
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(reportar).not.toHaveBeenCalled();
+    expect(reportarExcepcion).toHaveBeenCalledTimes(1);
+    expect(reportarExcepcion.mock.calls[0][1]).toMatchObject({ ruta: '/dashboard/[id]', tipo: 'render', metodo: 'GET' });
+  });
+
   it('nunca lanza: un fallo del reporte no puede sumarse al fallo original', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { onRequestError } = await import('./instrumentation');

@@ -492,16 +492,20 @@ export function codigoDeError(err: unknown): string {
  * dicen que algo falló y no dónde. Este es el camino para las excepciones que se
  * atrapan enteras (`onRequestError`), y el único que produce stack traces.
  */
-export function reportarExcepcion(err: unknown, contexto?: Record<string, unknown>): void {
+export function reportarExcepcion(err: unknown, contexto?: Record<string, unknown>, opciones: { evento?: string } = {}): void {
   if (!sentryActivo()) return;
   intento ??= cargar();
   const limpio = anonimizar(err);
   const digest = digestDe(err);
   const extra = { ...(contexto ?? {}), ...(digest ? { digest } : {}) };
+  // C28 (30-nov): con `evento` (lo pasa `logger.excepcion`), el issue se separa
+  // por evento y causa ADEMÁS del agrupamiento por stack (`{{ default }}`):
+  // la lección de OP-A1 sin perder la traza.
+  const fingerprint = opciones.evento ? [opciones.evento, ...discriminadores(contexto), '{{ default }}'] : undefined;
   seguir(
     intento.then(async () => {
       try {
-        sentry?.captureException(limpio, { level: 'error', extra });
+        sentry?.captureException(limpio, { level: 'error', extra, ...(fingerprint ? { fingerprint } : {}) });
         await sentry?.flush(2000);
       } catch { /* la telemetría nunca rompe el flujo */ }
     }),
