@@ -230,10 +230,17 @@ async function manejarGET(req: NextRequest) {
           crons: regresiones,
           estados: regresiones.map((c) => latidos[c].ultimoEstado),
         });
-        await alertarOperador('cron.estado_no_ok', {
-          error: `Cron con resultado no sano: ${regresiones.map((c) => `${c} (${latidos[c].ultimoEstado}${causaDeLatido(latidos[c].detalle)})`).join(', ')}`,
-          codigo: 'cron_estado_no_ok',
-        });
+        // AUDITORÍA 30-nov (C23, H17-02): una alerta POR CRON. Con una sola
+        // llave (`codigo=cron_estado_no_ok`) el piso de una hora lo tomaba el
+        // rojo crónico de un cron y la regresión nueva de otro no avisaba.
+        // `cron` entra a la huella del piso (`huellaDeDetalle`).
+        for (const c of regresiones) {
+          await alertarOperador('cron.estado_no_ok', {
+            error: `Cron con resultado no sano: ${c} (${latidos[c].ultimoEstado}${causaDeLatido(latidos[c].detalle)})`,
+            codigo: 'cron_estado_no_ok',
+            cron: c,
+          });
+        }
       }
     } else if (muertos.length === 0) {
       cronCheck = 'ok';
