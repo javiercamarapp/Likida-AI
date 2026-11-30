@@ -4789,6 +4789,8 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
           // `guardar_liquidacion` se niega: es la única acción irreversible del
           // sistema y estaba disponible en todos los turnos.
           cierrePedidoPorTexto: pidioCerrar(msg.text),
+          // C39 / R19-04: la idempotencia de las mutaciones se ata al MENSAJE, no al intento (ver `turnoId` en tool-executor).
+          ...(msg.waMessageId ? { turnoId: `wa:${msg.waMessageId}` } : {}),
         },
         history,
         timeoutMs: reloj.acotar(40_000),

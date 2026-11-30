@@ -103,6 +103,24 @@ describe('D.21 — reapertura de viaje vs reintento del mismo run', () => {
     expect(claim.mock.calls[0][1]).not.toBe(claim.mock.calls[1][1]);
   });
 
+  // C39 / R19-04 (auditoría 30-nov): si el MISMO mensaje entrante se reprocesa (el cron `wa-pendientes` lo levanta tras un timeout
+  // justo después de la mutación), el turno nuevo trae otro `runId` aleatorio. La llave se ata al mensaje (`turnoId`), no al intento.
+  it('el reproceso del MISMO mensaje (otro runId, mismo turnoId) no repite la mutación', async () => {
+    const cierres = registrarCierre('cerrar_reproceso_mismo_mensaje');
+    const primero = await executeTool('cerrar_reproceso_mismo_mensaje', {}, { ...ctxBase, runId: 'run-1', turnoId: 'wa:wamid.A' });
+    const reproceso = await executeTool('cerrar_reproceso_mismo_mensaje', {}, { ...ctxBase, runId: 'run-2', turnoId: 'wa:wamid.A' });
+    expect(primero.success && reproceso.success).toBe(true);
+    expect(cierres()).toBe(1);
+    expect(reproceso.result).toEqual({ cierre: 1 });
+  });
+
+  it('un mensaje NUEVO (otro turnoId) tras reabrir sí vuelve a ejecutar', async () => {
+    const cierres = registrarCierre('cerrar_mensaje_nuevo');
+    await executeTool('cerrar_mensaje_nuevo', {}, { ...ctxBase, runId: 'run-1', turnoId: 'wa:wamid.A' });
+    await executeTool('cerrar_mensaje_nuevo', {}, { ...ctxBase, runId: 'run-2', turnoId: 'wa:wamid.B' });
+    expect(cierres()).toBe(2);
+  });
+
   it('ctx.mutationKey sigue mandando por encima de todo (el escape hatch no se rompió)', async () => {
     registrarCierre('cerrar_con_override');
     await executeTool('cerrar_con_override', {}, { ...ctxBase, runId: 'run-1', mutationKey: 'llave-explicita' });
