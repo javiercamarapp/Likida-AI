@@ -26,7 +26,7 @@ import { exigir, traerTodo, traerPorIds } from '../pg';
 import { DatoInvalido } from '../errores';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { rutaPdfExterno, rutaExcelExterno } from './almacen';
-import { subirArchivoExterno, firmarPdfExterno, leerPorId, TIPO_XLSX, type NuevaLiquidacionExterna } from './repo';
+import { subirArchivoExterno, firmarPdfExterno, leerPorId, eventosDe, TIPO_XLSX, type NuevaLiquidacionExterna } from './repo';
 import type { CursorDesglose } from './desglose_puerto';
 import type { TipoOperadorDesglose } from './desglose_contrato';
 import type { PuertoContactos, OperadorContacto } from './contactos_csv';
@@ -758,6 +758,10 @@ export async function recibirDesgloseAtomico(tenantId: string, p: PedidoRecepcio
 /**
  * ¿Quedó a medias una recepción anterior? (sin encabezado, o sin retención y sin una sola entrega). Es lo que dejaba el camino
  * no atómico tras un corte; hoy lo rescata `recibirDesglose`. Si no se puede leer, `false` (no inventa trabajo).
+ *
+ * C05 (auditoría 30-nov-2026): un desglose OMITIDO al recibirlo (anterior al corte / ya enviado por el origen) sin destinatarios
+ * configurados tampoco deja entregas, pero NO está a medias: su omisión vive en el evento `recibida`. Rescatarlo recalculaba la
+ * omisión con la config ACTUAL (un corte movido hacia atrás) y mandaba a RH un histórico sin decisión humana.
  */
 export async function desgloseIncompleto(tenantId: string, liquidacionId: string): Promise<boolean> {
   const d = await leerDesglose(tenantId, liquidacionId);
@@ -765,7 +769,13 @@ export async function desgloseIncompleto(tenantId: string, liquidacionId: string
   if (d.valor === null) return true;
   if (d.valor.retenidaMotivo !== null) return false;
   const e = await entregasDe(tenantId, liquidacionId);
-  return e.ok && e.valor.length === 0;
+  if (!(e.ok && e.valor.length === 0)) return false;
+  try {
+    const evs = await eventosDe(tenantId, liquidacionId);
+    return !evs.some((ev) => ev.tipo === 'recibida' && typeof ev.detalle.omitida === 'string' && ev.detalle.omitida !== '');
+  } catch {
+    return false;
+  }
 }
 
 /** Reclama hasta `limite` entregas listas (RPC 0787, `for update skip locked`). Cruza flotas a propósito: cada fila trae su tenant. */
