@@ -42,7 +42,7 @@ import {
   type FiltroDesglose, type FilaDesglose, type FilaSinPoliza, type FichasDesgloses, type LecturaDesgloses,
 } from './desgloses';
 import {
-  listarDesgloses, entregasDe, contarParaInsights, listarExcepciones, type CursorLista,
+  listarDesgloses, entregasDe, contarParaInsights, listarExcepciones, leerConfigCorreo, type CursorLista,
 } from '@/lib/likida/liquidacion_externa/repo_correo';
 import { leerPorId } from '@/lib/likida/liquidacion_externa/repo';
 import { hoyMx, inicioDiaMx, finDiaMx } from '@/lib/formato';
@@ -169,6 +169,9 @@ async function cargarDesgloses(
       return { ok: true, fichas, filas: [], sinPoliza, siguiente: null, sinPolizaTruncada };
     }
     const cota = { desde: desde ? Date.parse(inicioDiaMx(desde)) : null, hasta: hasta ? Date.parse(finDiaMx(hasta)) : null };
+    // C09 · modo «solo RH»: la flota no manda al operador; su falta de entrega no es «Sin correo». Si no se lee, se pinta como siempre.
+    let soloRh = false;
+    try { const c = await leerConfigCorreo(tenantId); soloRh = c.ok && c.valor.enviaOperador === false; } catch { soloRh = false; }
     const filtrando = !!(filtro || desde || hasta);
     const limite = filtrando ? LOTE_FILTRADO : PAGINA_DESGLOSES;
     const filas: FilaDesglose[] = [];
@@ -189,7 +192,7 @@ async function cargarDesgloses(
         const fila: FilaDesglose = {
           liquidacionId: d.liquidacionExternaId, bitacora: bitacoraVisible(d), operador: liq?.operadorNombre ?? null,
           periodoDesde: liq?.periodoDesde ?? null, periodoHasta: liq?.periodoHasta ?? null, neto: liq?.total ?? null,
-          moneda: liq?.moneda ?? 'MXN', terminal: d.terminal || null, destinos: destinosDe(ent.valor, d.retenidaMotivo),
+          moneda: liq?.moneda ?? 'MXN', terminal: d.terminal || null, destinos: destinosDe(ent.valor, d.retenidaMotivo, { soloRh }),
         };
         return { d, fila };
       }));

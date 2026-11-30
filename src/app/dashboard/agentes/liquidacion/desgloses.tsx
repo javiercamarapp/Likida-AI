@@ -38,7 +38,7 @@ import { rico as ricoT } from '@/lib/i18n/rico';
 export type RolVisible = 'operador' | 'coordinador' | 'rh';
 export const ROLES_VISIBLES: readonly RolVisible[] = ['operador', 'coordinador', 'rh'];
 
-export type EstadoDestino = 'entregado' | 'enviado' | 'pendiente' | 'no_entregado' | 'omitido' | 'sin_correo' | 'retenido' | 'sin_dato';
+export type EstadoDestino = 'entregado' | 'enviado' | 'pendiente' | 'no_entregado' | 'omitido' | 'sin_correo' | 'no_aplica' | 'retenido' | 'sin_dato';
 
 export interface DestinoVista {
   estado: EstadoDestino;
@@ -153,9 +153,10 @@ const ESTADO_DE_ENTREGA: Record<EstadoEntregaCorreo, EstadoDestino> = {
 /**
  * El estado de CADA destinatario de un desglose. Una reposición (generación más alta) reemplaza a la anterior; si un rol tiene
  * varios correos (RH puede tener hasta tres), manda el peor: una persona que no recibió no se tapa con otra que sí.
- * Un desglose retenido no salió a nadie. Sin entrega del operador y sin retención ⇒ «Sin correo» (no hay a dónde mandarlo).
+ * Un desglose retenido no salió a nadie. Sin entrega del operador y sin retención ⇒ «Sin correo» (no hay a dónde mandarlo), salvo
+ * en el modo «solo RH» (C09, `soloRh`): la flota no manda al operador, así que su ausencia es «No aplica», no un problema.
  */
-export function destinosDe(entregas: EntregaCorreo[], retenidaMotivo: string | null): Record<RolVisible, DestinoVista> {
+export function destinosDe(entregas: EntregaCorreo[], retenidaMotivo: string | null, opciones: { soloRh?: boolean } = {}): Record<RolVisible, DestinoVista> {
   if (retenidaMotivo) {
     const retenidoPor = /^póliza provisional/i.test(retenidaMotivo) ? 'poliza_provisional' : /neto/i.test(retenidaMotivo) ? 'neto' : 'revision';
     return { operador: { estado: 'retenido', retenidoPor }, coordinador: { estado: 'retenido', retenidoPor }, rh: { estado: 'retenido', retenidoPor } };
@@ -163,7 +164,7 @@ export function destinosDe(entregas: EntregaCorreo[], retenidaMotivo: string | n
   const out = {} as Record<RolVisible, DestinoVista>;
   for (const rol of ROLES_VISIBLES) {
     const deRol = entregas.filter((e) => e.rol === rol);
-    if (deRol.length === 0) { out[rol] = { estado: rol === 'operador' ? 'sin_correo' : 'sin_dato' }; continue; }
+    if (deRol.length === 0) { out[rol] = { estado: rol === 'operador' ? (opciones.soloRh ? 'no_aplica' : 'sin_correo') : 'sin_dato' }; continue; }
     const gen = Math.max(...deRol.map((e) => e.generacion));
     const peor = deRol.filter((e) => e.generacion === gen).sort((a, b) => PRIORIDAD[a.estado] - PRIORIDAD[b.estado])[0];
     out[rol] = { estado: ESTADO_DE_ENTREGA[peor.estado], en: peor.rebotadaEn ?? peor.entregadaEn ?? peor.enviadaEn };
@@ -199,6 +200,7 @@ export function rotuloDestino(d: DestinoVista, tx: TAgentes = TR_ES.t): { rotulo
     case 'no_entregado': return { rotulo: tx('rest.no_se_pudo_entregar'), tono: 'bad' };
     case 'omitido': return { rotulo: tx('rest.no_se_envio'), tono: 'muted' };
     case 'sin_correo': return { rotulo: tx('rest.sin_correo'), tono: 'bad' };
+    case 'no_aplica': return { rotulo: tx('rest.no_aplica_solo_rh'), tono: 'muted' };
     case 'retenido': return { rotulo: d.retenidoPor === 'neto' ? 'Retenido: neto negativo' : d.retenidoPor === 'poliza_provisional' ? tx('rest.retenido_poliza_provisional') : tx('rest.retenido_pide_revision'), tono: 'warn' };
     default: return { rotulo: '—', tono: 'muted' };
   }

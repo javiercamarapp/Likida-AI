@@ -66,6 +66,28 @@ describe('A1-01 · lectura de la fecha de corte', () => {
   });
 });
 
+describe('C09 · modo «solo RH» (migración 1016, `envia_operador`)', () => {
+  it('lee envia_operador: false ⇒ enviaOperador=false; sin valor ⇒ true', async () => {
+    respuestas = [{ data: { canal: 'correo', activa: true, envia_operador: false }, error: null }];
+    const c = await r.leerConfigCorreo(T);
+    expect(c.ok && c.valor.enviaOperador).toBe(false);
+    expect(select(llamadas[0])).toContain('envia_operador');
+    respuestas = [{ data: { canal: 'correo', activa: true }, error: null }];
+    const d = await r.leerConfigCorreo(T);
+    expect(d.ok && d.valor.enviaOperador).toBe(true);
+  });
+
+  it('una base SIN la 1016 vuelve a leer sin la columna (con el corte y los revisores) y el operador sigue recibiendo', async () => {
+    const sinColumna1016 = { data: null, error: { message: 'column liquidacion_correo_config.envia_operador does not exist', code: '42703' } };
+    respuestas = [sinColumna1016, { data: { canal: 'correo', activa: true, no_enviar_antes_de: '2026-11-02' }, error: null }];
+    const c = await r.leerConfigCorreo(T);
+    expect(c.ok && c.valor).toMatchObject({ enviaOperador: true, noEnviarAntes: '2026-11-02' });
+    expect(llamadas).toHaveLength(2);
+    expect(select(llamadas[1])).toContain('no_enviar_antes_de');
+    expect(select(llamadas[1])).not.toContain('envia_operador');
+  });
+});
+
 describe('H759-2 · base sin la 0940 bajo cinco_agentes', () => {
   it('lanza en vez de leer «sin corte» (fail-closed); sin perfil sigue leyendo sin la columna', async () => {
     (globalThis as { __perfilPrueba?: string | null }).__perfilPrueba = 'cinco_agentes';

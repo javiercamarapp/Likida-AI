@@ -1180,6 +1180,7 @@ export const agentes: Record<keyof typeof agentesEs, string> = {
   'rest.no_se_pudo_entregar': 'Could not be delivered',
   'rest.no_se_envio': 'Not sent',
   'rest.sin_correo': 'No email',
+  'rest.no_aplica_solo_rh': 'Not applicable: HR only',
   'rest.retenido_poliza_provisional': 'Held: provisional policy',
   'rest.retenido_pide_revision': 'Held: needs review',
   'rest.el_correo_de_rh_no_llego': 'The HR email did not arrive: fix it in the settings.',

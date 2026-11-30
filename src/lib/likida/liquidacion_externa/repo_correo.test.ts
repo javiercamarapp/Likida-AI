@@ -619,6 +619,22 @@ describe('recepción atómica del desglose (RPC 0857, hallazgo A35-A1-01)', () =
     comportamiento = () => ausente;
     expect(await r.desgloseIncompleto(T, LIQ)).toBe(false);
   });
+
+  it('C05: un desglose OMITIDO al recibirlo (evento «recibida» con `omitida`) NO está a medias aunque no tenga entregas: un reintento no lo rescata', async () => {
+    const fila = { liquidacion_externa_id: LIQ, bitacora: 'B-1', total_origen: 'tms', retenida_motivo: null, created_at: '2026-10-01T00:00:00Z' };
+    const conEventos = (eventos: Resp) => (l: Llamada): Resp => (l.tabla === 'liquidacion_desglose' ? { data: fila, error: null }
+      : l.tabla === 'liquidacion_externa_evento' ? eventos : { data: [], error: null });
+    comportamiento = conEventos({ data: [{ tipo: 'recibida', detalle: { canal: 'correo', omitida: 'anterior_al_corte' }, created_at: '2026-10-01T00:00:00Z' }], error: null });
+    expect(await r.desgloseIncompleto(T, LIQ)).toBe(false);
+    comportamiento = conEventos({ data: [{ tipo: 'recibida', detalle: { canal: 'correo', omitida: 'enviado_por_origen' }, created_at: '2026-10-01T00:00:00Z' }], error: null });
+    expect(await r.desgloseIncompleto(T, LIQ)).toBe(false);
+    // Sin marca de omisión sigue siendo rescatable (el comportamiento de antes).
+    comportamiento = conEventos({ data: [{ tipo: 'recibida', detalle: { canal: 'correo' }, created_at: '2026-10-01T00:00:00Z' }], error: null });
+    expect(await r.desgloseIncompleto(T, LIQ)).toBe(true);
+    // Si los eventos no se pueden leer, no se inventa trabajo: false.
+    comportamiento = conEventos({ data: null, error: { message: 'corte', code: '57014' } });
+    expect(await r.desgloseIncompleto(T, LIQ)).toBe(false);
+  });
 });
 
 

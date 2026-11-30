@@ -27,7 +27,7 @@ import { exigir, traerTodo, traerPorIds, type RespuestaPg } from '../pg';
 import { DatoInvalido } from '../errores';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { rutaPdfExterno, rutaExcelExterno } from './almacen';
-import { subirArchivoExterno, firmarPdfExterno, leerPorId, TIPO_XLSX, type NuevaLiquidacionExterna } from './repo';
+import { subirArchivoExterno, firmarPdfExterno, leerPorId, eventosDe, TIPO_XLSX, type NuevaLiquidacionExterna } from './repo';
 import type { CursorDesglose } from './desglose_puerto';
 import type { TipoOperadorDesglose } from './desglose_contrato';
 import type { PuertoContactos, OperadorContacto } from './contactos_csv';
@@ -70,6 +70,12 @@ export interface ConfigCorreo {
   archivoCorreo: string | null;
   enviaCoordinador: boolean;
   enviaRh: boolean;
+  /**
+   * C09 (auditoría 30-nov-2026), migración 1016: modo «solo RH». `false` = la flota NO manda el desglose al operador (acuerdo del
+   * 17-nov: no se piden correos de operador): no hay entrega al operador ni se abre `operador_sin_correo`, y el panel no pinta «Sin correo».
+   * Ausente (base sin la 1016, o quien arma la config a mano) = `true`, el comportamiento de siempre.
+   */
+  enviaOperador?: boolean;
   etiquetaViaje: string;
   agruparViaje: boolean;
   conceptosViaje: string[];
@@ -233,6 +239,9 @@ const COLS_CONFIG_0933 = 'remitente_correo, revisores, primer_mes_hasta';
 const COLS_CONFIG_0940 = 'no_enviar_antes_de';
 const COLS_CONFIG_SIN_0940 = `${COLS_CONFIG_BASE}, ${COLS_CONFIG_0933}`;
 const COLS_CONFIG = `${COLS_CONFIG_SIN_0940}, ${COLS_CONFIG_0940}`;
+/** C09: la columna de la migración 1016 (modo «solo RH»). Con una base que aún no la tiene se lee sin ella (el operador sigue recibiendo). */
+const COLS_CONFIG_CON_1016 = `${COLS_CONFIG}, envia_operador`;
+const faltaColumna1016 = (e: ErrorPg): boolean => !!e && /envia_operador/.test(e.message ?? '');
 const faltaColumna0933 = (e: ErrorPg): boolean => !!e && /remitente_correo|revisores|primer_mes_hasta/.test(e.message ?? '');
 const faltaColumna0940 = (e: ErrorPg): boolean => !!e && /no_enviar_antes_de/.test(e.message ?? '');
 
@@ -262,6 +271,7 @@ function aConfig(r: Fila): ConfigCorreo {
     archivoCorreo: (r.archivo_correo as string | null) ?? null,
     enviaCoordinador: r.envia_coordinador !== false,
     enviaRh: r.envia_rh !== false,
+    enviaOperador: r.envia_operador !== false,
     etiquetaViaje: String(r.etiqueta_viaje ?? CONFIG_CORREO_POR_DEFECTO.etiquetaViaje),
     agruparViaje: r.agrupar_viaje === true,
     conceptosViaje: lista(r.conceptos_viaje),
@@ -275,8 +285,15 @@ function aConfig(r: Fila): ConfigCorreo {
 
 /** Sin fila ⇒ el defecto (WhatsApp, inactiva). Tabla ausente ⇒ `no_disponible`. Cualquier otro error LANZA. */
 export async function leerConfigCorreo(tenantId: string): Promise<Lectura<ConfigCorreo>> {
-  let res = await acotada(supabaseAdmin().from('liquidacion_correo_config')
-    .select(COLS_CONFIG).eq('tenant_id', tenantId).maybeSingle(), 'liqcorreo.config_leer');
+  // Una sola consulta con las columnas que se pidan: cada respaldo de abajo solo cambia la lista.
+  const leerCon = (cols: string) => acotada(supabaseAdmin().from('liquidacion_correo_config')
+    .select(cols).eq('tenant_id', tenantId).maybeSingle(), 'liqcorreo.config_leer');
+  let res = await leerCon(COLS_CONFIG_CON_1016);
+  // C09: una base sin la 1016 (modo «solo RH») se lee con todo lo demás; el operador sigue recibiendo como siempre.
+  if (faltaColumna1016((res as unknown as { error: ErrorPg }).error)) {
+    logger.warn('liqcorreo.config_sin_1016', {});
+    res = await leerCon(COLS_CONFIG);
+  }
   // Una base sin la 0940 (fecha de corte) pero con la 0933: se lee con todo lo demás (los revisores NO se pierden); sin corte.
   if (faltaColumna0940((res as unknown as { error: ErrorPg }).error)) {
     logger.warn('liqcorreo.config_sin_0940', {});
@@ -285,14 +302,12 @@ export async function leerConfigCorreo(tenantId: string): Promise<Lectura<Config
     if ((await perfilDeTenant(tenantId)) === 'cinco_agentes') {
       throw new Error('liqcorreo.config_leer: falta la columna de la fecha de corte (migración 0940) y esta flota la exige; no se asume «sin corte».');
     }
-    res = await acotada(supabaseAdmin().from('liquidacion_correo_config')
-      .select(COLS_CONFIG_SIN_0940).eq('tenant_id', tenantId).maybeSingle(), 'liqcorreo.config_leer');
+    res = await leerCon(COLS_CONFIG_SIN_0940);
   }
   // Una base sin la 0933 no tiene las columnas nuevas: se lee con las de siempre (el modo primer mes y el correo emisor quedan apagados).
   if (faltaColumna0933((res as unknown as { error: ErrorPg }).error)) {
     logger.warn('liqcorreo.config_sin_0933', {});
-    res = await acotada(supabaseAdmin().from('liquidacion_correo_config')
-      .select(COLS_CONFIG_BASE).eq('tenant_id', tenantId).maybeSingle(), 'liqcorreo.config_leer');
+    res = await leerCon(COLS_CONFIG_BASE);
   }
   const l = leer(res as unknown as { data: Fila | null; error: ErrorPg }, 'liqcorreo.config_leer');
   if (!l.ok) return l;
@@ -759,6 +774,10 @@ export async function recibirDesgloseAtomico(tenantId: string, p: PedidoRecepcio
 /**
  * ¿Quedó a medias una recepción anterior? (sin encabezado, o sin retención y sin una sola entrega). Es lo que dejaba el camino
  * no atómico tras un corte; hoy lo rescata `recibirDesglose`. Si no se puede leer, `false` (no inventa trabajo).
+ *
+ * C05 (auditoría 30-nov-2026): un desglose OMITIDO al recibirlo (anterior al corte / ya enviado por el origen) sin destinatarios
+ * configurados tampoco deja entregas, pero NO está a medias: su omisión vive en el evento `recibida`. Rescatarlo recalculaba la
+ * omisión con la config ACTUAL (un corte movido hacia atrás) y mandaba a RH un histórico sin decisión humana.
  */
 export async function desgloseIncompleto(tenantId: string, liquidacionId: string): Promise<boolean> {
   const d = await leerDesglose(tenantId, liquidacionId);
@@ -766,7 +785,13 @@ export async function desgloseIncompleto(tenantId: string, liquidacionId: string
   if (d.valor === null) return true;
   if (d.valor.retenidaMotivo !== null) return false;
   const e = await entregasDe(tenantId, liquidacionId);
-  return e.ok && e.valor.length === 0;
+  if (!(e.ok && e.valor.length === 0)) return false;
+  try {
+    const evs = await eventosDe(tenantId, liquidacionId);
+    return !evs.some((ev) => ev.tipo === 'recibida' && typeof ev.detalle.omitida === 'string' && ev.detalle.omitida !== '');
+  } catch {
+    return false;
+  }
 }
 
 /** Reclama hasta `limite` entregas listas (RPC 0787, `for update skip locked`). Cruza flotas a propósito: cada fila trae su tenant. */

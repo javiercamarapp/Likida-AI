@@ -223,6 +223,16 @@ describe('destinosDe: el estado de cada destinatario', () => {
     expect(ayudaDestino('coordinador', d.coordinador)).toBeNull();
   });
 
+  it('C09 · modo «solo RH»: sin entrega al operador NO es «Sin correo» en rojo, sino «No aplica: solo RH» en gris y sin instrucción', () => {
+    const d = destinosDe([entrega({ rol: 'rh', correo: 'rh.prueba@ejemplo.test', estado: 'entregada' })], null, { soloRh: true });
+    expect(d.operador.estado).toBe('no_aplica');
+    expect(rotuloDestino(d.operador)).toEqual({ rotulo: 'No aplica: solo RH', tono: 'muted' });
+    expect(ayudaDestino('operador', d.operador)).toBeNull();
+    expect(d.rh.estado).toBe('entregado');
+    // Sin el modo, lo de siempre.
+    expect(destinosDe([], null).operador.estado).toBe('sin_correo');
+  });
+
   it('el filtro mira a los tres destinatarios', () => {
     const d = destinosDe([entrega({ rol: 'coordinador', estado: 'rebotada' })], null);
     expect(cumpleFiltro(d, 'rebotado')).toBe(true);

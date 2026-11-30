@@ -221,6 +221,8 @@ export interface OpcionesDesglose {
   simular?: boolean;
   /** Lectura de la configuración compartida por las bitácoras de UNA petición (se crea por petición). Sin ella se lee por bitácora. */
   cacheConfig?: CachePeticion<ConfigCorreo>;
+  /** C11: sha256 del cuerpo original del webhook ya guardado en Storage (`cuerpo_webhook.ts`); queda en el evento «recibida». */
+  cuerpoSha256?: string;
 }
 
 /** Tope de correcciones encadenadas de una misma bitácora (`-R1`…`-R20`): más allá es un error de integración, no una corrección. */
@@ -461,14 +463,17 @@ export async function recibirDesglose(
   if (!retenida) {
     const contacto = await deps.leerContacto(tenantId, operador.id);
     const coordinador = contacto?.coordinadorId ? await deps.leerCoordinador(tenantId, contacto.coordinadorId) : null;
+    // C09 · modo «solo RH»: la flota no manda al operador. No se le entrega nada y su falta de correo no es un faltante (ni excepción).
+    const soloRh = config.enviaOperador === false;
     ({ destinos, faltantes } = resolverDestinatarios({
-      operador: { correo: contacto?.correo ?? null, rebotadoEn: contacto?.correoRebotadoEn ?? null },
+      operador: { correo: soloRh ? null : (contacto?.correo ?? null), rebotadoEn: soloRh ? null : (contacto?.correoRebotadoEn ?? null) },
       coordinador: coordinador ? { correo: coordinador.correo, activo: coordinador.activo } : null,
       config: {
         rhCorreos: config.rhCorreos, archivoCorreo: config.archivoCorreo,
         enviaCoordinador: config.enviaCoordinador, enviaRh: config.enviaRh,
       },
     }));
+    if (soloRh) faltantes = faltantes.filter((x) => x.rol !== 'operador');
   }
   const destinosRevisor = resolverRevisores(config.revisores, revisoresVigentes, new Set(destinos.map((x) => x.correo)));
   // A1-01: un desglose anterior al corte (o ya enviado por el origen) conserva sus entregas, pero nacen `omitida`: nadie recibe nada y la
@@ -508,6 +513,7 @@ export async function recibirDesglose(
     origen: liq.sistemaOrigen, canal: 'correo', renglones: liq.conceptos.length, retenida, viajesEnLikida: viajeIds.length,
     ...(provisional ? { poliza: MARCA_POLIZA_PROVISIONAL } : {}),
     ...(omision ? { omitida: omision } : {}),
+    ...(opciones.cuerpoSha256 ? { cuerpo_sha256: opciones.cuerpoSha256 } : {}),
     ...(correccionDe && opciones.correccion
       ? { correccion_de: correccionDe, motivo_correccion: opciones.correccion.motivo.slice(0, 300), actor: opciones.correccion.actor.slice(0, 120) }
       : {}),
