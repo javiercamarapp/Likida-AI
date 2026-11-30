@@ -63,19 +63,24 @@ function montar(cola: EntregaCorreo[], resultado: ResultadoEnvio = { ok: true, i
 
 beforeEach(() => vi.clearAllMocks());
 
+/** Los correos que llevan Excel (la copia de la oficina es un aviso sin adjuntos, C10). */
+const conAdjuntos = <T extends { op: { adjuntos?: unknown[] } }>(xs: T[]): T[] => xs.filter((x) => (x.op.adjuntos ?? []).length > 0);
+
 describe('lote de RH: un correo por corrida y por buzón', () => {
-  it('3 buzones × 4 desgloses ⇒ UN correo a los 3 con 4 Excel, desde ventas@, respuesta y copia oculta a ventas@', async () => {
+  it('3 buzones × 4 desgloses ⇒ UN correo a los 3 con 4 Excel, desde ventas@, respuesta al «Responder a» de la flota y copia SIN adjuntos', async () => {
     const buzones = ['a.prueba@ejemplo.test', 'b.prueba@ejemplo.test', 'c.prueba@ejemplo.test'];
     const cola = buzones.flatMap((b) => [1, 2, 3, 4].map((n) => rh(n, b)));
     const m = montar(cola);
     const r = await procesarEntregasCorreo(m.deps);
-    expect(m.envios).toHaveLength(1);
-    const e = m.envios[0]!;
+    expect(conAdjuntos(m.envios)).toHaveLength(1);
+    const e = conAdjuntos(m.envios)[0]!;
     expect(e.para).toEqual(buzones);
     expect(e.op.adjuntos).toHaveLength(4);
     expect(e.op.remitenteCorreo).toBe(REMITENTE_LOTE_RH);
-    expect(e.op.replyTo).toBe(REMITENTE_LOTE_RH);
-    expect(e.op.bcc).toEqual([REMITENTE_LOTE_RH]);
+    // C10 (auditoría 30-nov-2026): la respuesta va a la flota y la nómina ya no se copia oculta a ventas@: la copia es un aviso.
+    expect(e.op.replyTo).toBe('buzon@ejemplo.test');
+    expect(e.op.bcc).toBeUndefined();
+    expect(m.envios.find((x) => (x.op.adjuntos ?? []).length === 0)?.para).toEqual([REMITENTE_LOTE_RH]);
     expect(e.asunto).toMatch(/^Desgloses de pago — 4 bitácoras/);
     // Las 12 entregas (4 desgloses × 3 buzones) quedan enviadas; cada una con su propio id (ver «resend_id único»).
     expect(m.enviadas).toHaveLength(12);
@@ -127,24 +132,24 @@ describe('lote de RH: un correo por corrida y por buzón', () => {
     const total = MAX_ADJUNTOS_LOTE + 5;
     const m = montar(Array.from({ length: total }, (_, i) => rh(i + 10)));
     await procesarEntregasCorreo(m.deps);
-    expect(m.envios).toHaveLength(2);
-    expect(m.envios[0]?.asunto).toMatch(/parte 1 de 2/);
+    expect(conAdjuntos(m.envios)).toHaveLength(2);
+    expect(conAdjuntos(m.envios)[0]?.asunto).toMatch(/parte 1 de 2/);
     expect(m.enviadas).toHaveLength(total);
   });
 
   it('las entregas que no son de RH siguen saliendo una por una', async () => {
     const m = montar([rh(1), { ...rh(5), id: 'op-5', rol: 'operador', correo: 'op.prueba@ejemplo.test' }]);
     await procesarEntregasCorreo(m.deps);
-    expect(m.envios).toHaveLength(2);
+    expect(conAdjuntos(m.envios)).toHaveLength(2);
     expect(m.envios.find((e) => e.para === 'op.prueba@ejemplo.test')?.op.adjuntos).toHaveLength(1);
-    expect(m.envios.find((e) => e.para !== 'op.prueba@ejemplo.test')?.op.bcc).toEqual([REMITENTE_LOTE_RH]);
+    expect(conAdjuntos(m.envios).find((e) => e.para !== 'op.prueba@ejemplo.test')?.op.bcc).toBeUndefined();
   });
 
-  it('con `remitente_correo` en la configuración, el lote sale desde ese correo (la respuesta sigue yendo a ventas@)', async () => {
+  it('con `remitente_correo` en la configuración, el lote sale desde ese correo (la respuesta va al «Responder a» de la flota)', async () => {
     const m = montar([rh(1)], { ok: true, id: 'x' }, { remitenteCorreo: 'ventas@mail.ejemplo.test' });
     await procesarEntregasCorreo(m.deps);
     expect(m.envios[0]?.op.remitenteCorreo).toBe('ventas@mail.ejemplo.test');
-    expect(m.envios[0]?.op.replyTo).toBe(REMITENTE_LOTE_RH);
+    expect(m.envios[0]?.op.replyTo).toBe('buzon@ejemplo.test');
   });
 
   it('sin `agruparRh` (comportamiento anterior) ⇒ un correo por entrega', async () => {
@@ -189,8 +194,8 @@ describe('incidente del 30-nov-2026: correo repetido cada 5 min y corrida partid
       usados.add(resendId); ids.push(resendId); m.enviadas.push(id); return true;
     };
     const r = await procesarEntregasCorreo(m.deps);
-    expect(m.envios).toHaveLength(1);
-    expect(m.envios[0]?.op.adjuntos).toHaveLength(31);
+    expect(conAdjuntos(m.envios)).toHaveLength(1);
+    expect(conAdjuntos(m.envios)[0]?.op.adjuntos).toHaveLength(31);
     expect(m.enviadas).toHaveLength(93);
     expect(r).toMatchObject({ enviadas: 93, errores: 0, correosLote: 1 });
     // C03 (30-nov-2026): TODAS las filas llevan `<id>/<fila>`; el webhook las casa por prefijo.

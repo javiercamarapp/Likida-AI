@@ -366,3 +366,26 @@ describe('C07 · la liquidación pasa a «enviada» cuando su entrega de RH sale
     expect(m.liquidacionesEnviadas).toEqual([]);
   });
 });
+
+describe('C10 · «Responder a» y copia salen de la configuración de la flota', () => {
+  it('el «Responder a» es el de la flota y la nómina NO va en copia oculta: la copia es un aviso SIN adjuntos', async () => {
+    const m = montar({ remitenteCorreo: 'envios@flota.ejemplo.test' });
+    m.corrida(1, 2);
+    await procesarEntregasCorreo(m.deps);
+    const lote = m.resend.correos.find((c) => c.adjuntos.length > 0)!;
+    expect(lote.op.replyTo).toBe('respuestas@flota.ejemplo.test');
+    expect(lote.op.bcc ?? []).toEqual([]);
+    const copia = m.resend.correos.find((c) => c.adjuntos.length === 0)!;
+    expect(copia.para).toEqual(['envios@flota.ejemplo.test']);
+    expect(copia.op.adjuntos ?? []).toEqual([]);
+  });
+
+  it('sin configuración de respuesta ni remitente ⇒ ventas@ por omisión (respuesta y copia)', async () => {
+    const m = montar({ responderA: null, remitenteCorreo: null });
+    m.corrida(1, 1);
+    await procesarEntregasCorreo(m.deps);
+    const lote = m.resend.correos.find((c) => c.adjuntos.length > 0)!;
+    expect(lote.op.replyTo).toBe(REMITENTE_LOTE_RH);
+    expect(m.resend.correos.find((c) => c.adjuntos.length === 0)?.para).toEqual([REMITENTE_LOTE_RH]);
+  });
+});

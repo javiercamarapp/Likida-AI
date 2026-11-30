@@ -24,9 +24,9 @@
 //     los Excel adjuntos, no uno por bitácora. Con `agruparRh` encendido (las dependencias reales lo encienden), las entregas `rh`
 //     se juntan por flota y por corrida COMPLETA (C01, 30-nov-2026: nunca se parte un desglose ni se repite uno que ya salió); se espera
 //     a que la corrida termine de llegar (ESPERA_LOTE_MS desde la entrega más nueva) y sale un correo por conjunto de buzones con hasta
-//     MAX_ADJUNTOS_LOTE Excel, con copia oculta a ventas@likida.ai. El lote se marca en sus filas antes de enviar y se anota en una sola
-//     sentencia (C02). Mismas reglas que una entrega suelta: interruptor, «Responder a», ventana, huella del Excel, reintentos y nada de
-//     importes en el asunto ni en el cuerpo.
+//     MAX_ADJUNTOS_LOTE Excel. El lote se marca en sus filas antes de enviar y se anota en una sola sentencia (C02); la respuesta y la
+//     copia (un aviso sin adjuntos) salen de la configuración de la flota, ventas@ solo por omisión (C10). Mismas reglas que una entrega
+//     suelta: interruptor, ventana, huella del Excel, reintentos y nada de importes en el asunto ni en el cuerpo.
 //   · PUNTO DE EXTENSIÓN del transporte del cliente (M365/Graph/SMTP, T-A1-27, NO construido): el envío sale por `EnvioCorreoPuerto`
 //     (`dependenciasEntregaCorreo().enviar`, hoy Resend). Un transporte propio es otra función con esa misma firma que, si la flota
 //     tiene `remitente_correo` y credenciales autorizadas por su TI, manda DESDE ese correo (para que llene su «Enviados») y devuelve
@@ -83,7 +83,7 @@ export const ESPERA_LOTE_MS = 10 * 60_000;
 export const LIMITE_RECLAMO_LOTE = 150;
 /** Adjuntos por correo del lote; una corrida más grande sale en varias partes. */
 export const MAX_ADJUNTOS_LOTE = 60;
-/** El lote de RH sale desde el buzón comercial de Likida y las respuestas vuelven ahí (decisión del dueño, 28-nov-2026). */
+/** Remitente, «Responder a» y copia del lote de RH cuando la flota no configuró los suyos (decisión del dueño, 28-nov-2026; C10). */
 export const REMITENTE_LOTE_RH = 'ventas@likida.ai';
 
 // ── Puertos ─────────────────────────────────────────────────────────────────
@@ -564,6 +564,20 @@ export function llaveLote(tenantId: string, desgloses: readonly string[], buzone
   return `liqlote:${createHash('sha256').update(base, 'utf8').digest('hex').slice(0, 32)}`;
 }
 
+/** C10: la copia del lote para la oficina es un AVISO sin adjuntos (la nómina no se copia a otro buzón). */
+export function armarCopiaLoteRh(correo: Correo, buzones: number): Correo {
+  return {
+    ...correo,
+    asunto: `[Copia] ${correo.asunto}`,
+    parrafos: [
+      `Copia sin adjuntos: los archivos de Excel salieron a ${buzones} ${buzones === 1 ? 'buzón' : 'buzones'} de nómina o RH.`,
+      ...correo.parrafos.filter((p) => !p.startsWith('Van adjuntos')),
+    ],
+    archivo: undefined,
+    porQueLoRecibes: 'Recibes esta copia como remitente de los desgloses de pago de la flota.',
+  };
+}
+
 interface DesgloseLote { llave: string; filas: EntregaCorreo[]; buzones: string[] }
 
 /**
@@ -753,6 +767,7 @@ async function procesarLoteRh(
     // 6. Enviar cada correo: marca previa (un UPDATE), proveedor, anotación atómica (un RPC), liquidación `enviada` y copia sin adjuntos.
     const marca: MarcaFlotaCorreo = deps.leerMarca ? await deps.leerMarca(tenantId).catch(() => ({})) : {};
     const remitente = config.remitenteCorreo ?? REMITENTE_LOTE_RH;
+    const responderA = responderAEfectivo(config) ?? REMITENTE_LOTE_RH;
     for (const c of correos) {
       const entregas = c.grupo.flatMap((g) => g.filas);
       const buzones = [...new Set(c.grupo.flatMap((g) => g.buzones))].sort();
@@ -785,8 +800,8 @@ async function procesarLoteRh(
         // El correo emisor de la flota (`remitente_correo`) manda si está; si no, ventas@likida.ai. `enviarCorreo` solo acepta el dominio
         // de envío de Likida o su dominio padre, así que una flota no puede poner un remitente ajeno.
         remitenteCorreo: remitente,
-        replyTo: REMITENTE_LOTE_RH,
-        bcc: [REMITENTE_LOTE_RH],
+        // C10: las respuestas de RH van a quien configuró la flota («Responder a» o su correo emisor); ventas@ solo por omisión.
+        replyTo: responderA,
         adjuntos: c.grupo.map((g, k) => ({ filename: nombres[k], content: aBase64(g.bytes), contentType: TIPO_XLSX_CORREO })),
         corporativo,
         ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
@@ -819,6 +834,14 @@ async function procesarLoteRh(
         }
         resumen.correosLote = (resumen.correosLote ?? 0) + 1;
         logger.info('liqcorreo.lote_enviado', { tenant: tenantId, buzones: buzones.length, desgloses: c.grupo.length, parte: c.parte, partes: c.partes, repetido: c.repetido });
+        // C10: la copia para la oficina es un aviso SIN adjuntos al correo emisor de la flota (ventas@ por omisión). Best-effort.
+        if (!buzones.includes(normal(remitente))) {
+          await deps.enviar([remitente], armarCopiaLoteRh(correo, buzones.length), {
+            idempotencyKey: `${c.llave}:copia`, tenantId, remitenteCorreo: remitente, replyTo: responderA, corporativo,
+            ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
+          }).then((r) => { if (!r.ok) logger.warn('liqcorreo.copia_lote_no_salio', { tenant: tenantId, motivo: r.motivo }); })
+            .catch(() => logger.warn('liqcorreo.copia_lote_no_salio', { tenant: tenantId, motivo: 'error' }));
+        }
         continue;
       }
       if (c.repetido && res.motivo === 'rechazado' && res.status === 409) {
