@@ -28,11 +28,11 @@ export function promptHashActual(agente: AgenteExaminado): string {
   if (agente === 'contador') return hashPromptContador();
   // F17: el OCR (rol de dinero) tiene examen propio; ver src/lib/evals/ocr-*.ts.
   if (agente === 'ocr') return hashPromptOcr();
-  const texto = getSystemPrompt('analista_flota', {
-    tenantId: '00000000-0000-0000-0000-000000000000',
-    nombreFlota: 'HASH', agentName: 'HASH', timezone: TZ_MX,
-  });
-  return createHash('sha256').update(texto, 'utf8').digest('hex');
+  const base = { tenantId: '00000000-0000-0000-0000-000000000000', nombreFlota: 'HASH', agentName: 'HASH', timezone: TZ_MX };
+  const texto = getSystemPrompt('analista_flota', base);
+  // C39 / H20-03: la variante con perfil `cinco_agentes` (otro conocimiento y otra regla de derivación) también es prompt vivo.
+  const textoPerfil = getSystemPrompt('analista_flota', { ...base, perfil: 'cinco_agentes' });
+  return createHash('sha256').update(texto, 'utf8').update('\n\u0000perfil:cinco_agentes\n', 'utf8').update(textoPerfil, 'utf8').digest('hex');
 }
 
 /** El veredicto AGREGADO — binario con escalamiento, jamás un promedio:
