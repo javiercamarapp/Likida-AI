@@ -507,6 +507,17 @@ describe('fundraising: las cifras reales, y la lista de las que no existen', () 
     expect(excluidos).toEqual(expect.arrayContaining([['tenant', 'id', demo], ['liquidacion', 'tenant_id', demo], ['suscripcion', 'tenant_id', demo]]));
   });
 
+  it('C20: tampoco cuentan las flotas con plan demo, aunque DEMO_TENANT_ID apunte a otra (o a ninguna)', async () => {
+    respuestas.set('cola_aprobacion', [{ count: 0, error: null }]);
+    respuestas.set('tenant', [{ count: 3, error: null }]);
+    respuestas.set('liquidacion', [{ count: 0, error: null }]);
+    respuestas.set('suscripcion', [{ data: [], error: null }]);
+    respuestas.set('factura_saas', [{ data: [], error: null }]);
+    respuestas.set('prospecto', [{ data: [], error: null }]);
+    await correrAgenteDireccionBandeja('fundraising', 'cron', HOY);
+    expect(excluidos).toEqual(expect.arrayContaining([['tenant', 'plan', 'demo'], ['liquidacion', 'tenant.plan', 'demo'], ['suscripcion', 'tenant.plan', 'demo']]));
+  });
+
   it('A37-S26-07: unas suscripciones recortadas por PostgREST (más en la base que las leídas) marcan el parte como truncado', async () => {
     respuestas.set('cola_aprobacion', [{ count: 0, error: null }]);
     respuestas.set('tenant', [{ count: 3, error: null }]);

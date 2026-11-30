@@ -33,7 +33,7 @@ import { traerTodo, conteo } from '@/lib/likida/pg';
 import { anotarBitacora } from '@/lib/likida/bitacora_escritura';
 import { datoInvalido } from '@/lib/likida/errores';
 import { logger } from '@/lib/logger';
-import { diasVencimientoPieza, motivoBandejaGlobalSinAtender, topeBandejaGlobal } from '@/lib/likida/agentes/runner';
+import { diasVencimientoPieza, motivoBandejaGlobalSinAtender, PATRON_PARTE_INFORMATIVO, topeBandejaGlobal } from '@/lib/likida/agentes/runner';
 
 /** Días de espera a partir de los cuales una pieza pendiente está vencida. */
 export const DIAS_VENCIDA_POR_OMISION = 30;
@@ -281,14 +281,15 @@ export interface ResumenBandejaCola {
   diasVencimiento: number;
 }
 
-/** Pura. Arma el resumen con los tres datos leídos. */
+/** Pura. Arma el resumen con los tres datos leídos. `freno` = lo que el runner mira (sin partes informativos, C21); por omisión, lo mismo. */
 export function armarResumenBandeja(
   pendientes: number,
   urgentes: number,
   masViejaCreadaEn: string | null,
   ahoraMs: number,
+  freno: { pendientes: number; masViejaCreadaEn: string | null } = { pendientes, masViejaCreadaEn },
 ): ResumenBandejaCola {
-  const motivoFreno = motivoBandejaGlobalSinAtender(pendientes, masViejaCreadaEn, ahoraMs);
+  const motivoFreno = motivoBandejaGlobalSinAtender(freno.pendientes, freno.masViejaCreadaEn, ahoraMs);
   return {
     pendientes, urgentes, masViejaCreadaEn,
     diasMasVieja: masViejaCreadaEn === null ? null : Math.max(0, (ahoraMs - Date.parse(masViejaCreadaEn)) / 86_400_000),
@@ -297,19 +298,21 @@ export function armarResumenBandeja(
   };
 }
 
-async function contarPendientes(prioridad: 'urgente' | null): Promise<number> {
+async function contarPendientes(prioridad: 'urgente' | null, soloLasQueFrenan = false): Promise<number> {
   let q = supabaseAdmin().from('cola_aprobacion').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente');
   if (prioridad) q = q.eq('prioridad', prioridad);
+  if (soloLasQueFrenan) q = q.not('tipo', 'like', PATRON_PARTE_INFORMATIVO);
   const { count, error } = await acotada(q, `colaAprobacion.conteo/${prioridad ?? 'todas'}`);
   if (error) throw new Error(`colaAprobacion.conteo: ${error.message}`);
   if (typeof count !== 'number') throw new Error('colaAprobacion.conteo: la base no devolvió el conteo');
   return count;
 }
 
-async function leerMasVieja(): Promise<string | null> {
+async function leerMasVieja(soloLasQueFrenan = false): Promise<string | null> {
+  let q = supabaseAdmin().from('cola_aprobacion').select('creado_en').eq('estado', 'pendiente');
+  if (soloLasQueFrenan) q = q.not('tipo', 'like', PATRON_PARTE_INFORMATIVO);
   const { data, error } = await acotada(
-    supabaseAdmin().from('cola_aprobacion').select('creado_en').eq('estado', 'pendiente')
-      .order('creado_en', { ascending: true }).order('id', { ascending: true }).limit(1),
+    q.order('creado_en', { ascending: true }).order('id', { ascending: true }).limit(1),
     'colaAprobacion.masVieja',
   );
   if (error) throw new Error(`colaAprobacion.masVieja: ${error.message}`);
@@ -319,9 +322,13 @@ async function leerMasVieja(): Promise<string | null> {
 /** NUNCA lanza: `null` = no se pudo saber (se dice «sin dato», no «0 pendientes»). */
 export async function leerResumenBandeja(ahoraMs: number = Date.now()): Promise<ResumenBandejaCola | null> {
   try {
-    // Las tres son funciones async: un fallo síncrono (p. ej. sin llave) cae como rechazo manejado por Promise.all, no suelto.
-    const [pendientes, urgentes, masVieja] = await Promise.all([contarPendientes(null), contarPendientes('urgente'), leerMasVieja()]);
-    return armarResumenBandeja(pendientes, urgentes, masVieja, ahoraMs);
+    // Todas son funciones async: un fallo síncrono (p. ej. sin llave) cae como rechazo manejado por Promise.all, no suelto.
+    // C21 (auditoría 30-nov-2026): el freno se decide como en el runner, SIN los partes informativos (`parte_*`); los totales que se
+    // ven en las pestañas siguen contando todo lo pendiente.
+    const [pendientes, urgentes, masVieja, pendientesQueFrenan, masViejaQueFrena] = await Promise.all([
+      contarPendientes(null), contarPendientes('urgente'), leerMasVieja(), contarPendientes(null, true), leerMasVieja(true),
+    ]);
+    return armarResumenBandeja(pendientes, urgentes, masVieja, ahoraMs, { pendientes: pendientesQueFrenan, masViejaCreadaEn: masViejaQueFrena });
   } catch (e) {
     logger.warn('cola_aprobacion.resumen_sin_dato', { err: e instanceof Error ? e.message : String(e) });
     return null;

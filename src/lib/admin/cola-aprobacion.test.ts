@@ -15,7 +15,7 @@ function builder(tabla: string) {
   Object.assign(b, {
     select: () => b,
     update: (p: Record<string, unknown>) => { r.op = 'update'; r.payload = p; return b; },
-    eq: f('eq'), lt: f('lt'), in: f('in'),
+    eq: f('eq'), lt: f('lt'), in: f('in'), not: (c: string, op: string, v: unknown) => { r.filtros.push(['not', c, `${op}:${String(v)}`]); return b; },
     order: () => b, range: () => b, limit: () => b,
     maybeSingle: () => Promise.resolve(resp()),
     then: (a: (x: unknown) => unknown, c: (e: unknown) => unknown) => Promise.resolve().then(resp).then(a, c),
@@ -133,10 +133,27 @@ describe('estado de la bandeja (pestañas y aviso de freno)', () => {
       { data: null, error: null, count: 100 },
       { data: null, error: null, count: 2 },
       { data: [{ creado_en: new Date(AHORA - 70 * 86_400_000).toISOString() }], error: null },
+      { data: null, error: null, count: 100 },
+      { data: [{ creado_en: new Date(AHORA - 70 * 86_400_000).toISOString() }], error: null },
     ]);
     const r = await m.leerResumenBandeja(AHORA);
     expect(r).toMatchObject({ pendientes: 100, urgentes: 2, frenaAlRunner: true });
     expect(regs.every((x) => x.op === 'select')).toBe(true);
+  });
+
+  // C21 (auditoría 30-nov-2026): el runner ya no cuenta los partes informativos (`parte_*`) para la contrapresión. El aviso del
+  // admin («la bandeja está frenando a los agentes») usa «la MISMA regla»: si contara los partes, diría que frena cuando no frena.
+  it('C21: el freno se decide SIN los partes informativos, igual que el runner; los totales visibles siguen completos', async () => {
+    respuestas.set('cola_aprobacion:select', [
+      { data: null, error: null, count: 100 }, // todas las pendientes (para las pestañas)
+      { data: null, error: null, count: 2 },
+      { data: [{ creado_en: new Date(AHORA - 70 * 86_400_000).toISOString() }], error: null }, // la más vieja es un parte
+      { data: null, error: null, count: 3 }, // las que SÍ esperan una decisión
+      { data: [{ creado_en: new Date(AHORA - 2 * 86_400_000).toISOString() }], error: null },
+    ]);
+    const r = await m.leerResumenBandeja(AHORA);
+    expect(r).toMatchObject({ pendientes: 100, urgentes: 2, frenaAlRunner: false, motivoFreno: null });
+    expect(regs.filter((x) => x.filtros.some((f) => f[0] === 'not' && f[1] === 'tipo' && f[2] === 'like:parte_%'))).toHaveLength(2);
   });
 
   it('si la base falla devuelve null (sin dato), NUNCA 0 pendientes', async () => {

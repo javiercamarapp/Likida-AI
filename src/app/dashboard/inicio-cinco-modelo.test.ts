@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CorridaRegistrada } from '@/lib/likida/agentes/corridas';
 import {
-  cifraDeAgente, contarCorridas, cuandoMx, esFlotaNueva, estadoDeAgente, filaViajesEnCurso, hechosUltimas24h, pesosCompletos,
+  cifraDeAgente, contarCorridas, cuandoMx, esFlotaNueva, liquidacionPorDesgloses, estadoDeAgente, filaViajesEnCurso, hechosUltimas24h, pesosCompletos,
 } from './inicio-cinco-modelo';
 import { cifrasSinDato } from './cinco-agentes-cifras-modelo';
 
@@ -98,6 +98,26 @@ describe('esFlotaNueva', () => {
     expect(esFlotaNueva({ ...vacio, enCurso: null })).toBe(false);
     expect(esFlotaNueva({ ...vacio, d: { cierres: null, hechos: [] } })).toBe(false);
     expect(esFlotaNueva({ ...vacio, d: { ...vacio.d, hechos: null } })).toBe(false);
+  });
+  it('C08: con desgloses externos (o su lectura caída) NO es nueva; sin canal (undefined) no cambia nada', () => {
+    expect(esFlotaNueva({ ...vacio, desgloses: { recibidos: 3, enviados: 1, ultimaLlegada: '2026-10-30T12:00:00Z' } })).toBe(false);
+    expect(esFlotaNueva({ ...vacio, desgloses: null })).toBe(false);
+    expect(esFlotaNueva({ ...vacio, desgloses: undefined })).toBe(true);
+  });
+});
+
+describe('liquidacionPorDesgloses (C08)', () => {
+  const tx = { etiqueta: 'desgloses recibidos', nota: (n: number, p: string) => `${n} enviados · ${p}`, ultimo: (c: string) => `Último desglose ${c}` };
+  it('llegada de hoy: verde, con la cifra del periodo y los enviados', () => {
+    const x = liquidacionPorDesgloses({ recibidos: 31, enviados: 12, ultimaLlegada: '2026-10-31T15:20:00Z' }, AHORA, 'últimos 30 días', tx);
+    expect(x.estado).toEqual({ punto: 'ok', texto: 'Último desglose hoy 09:20' });
+    expect(x.cifra).toEqual({ valor: '31', etiqueta: 'desgloses recibidos', nota: '12 enviados · últimos 30 días' });
+  });
+  it('llegada de otro día: gris con su fecha; 0 en el periodo se dice 0 (es medido, no falta de dato)', () => {
+    const x = liquidacionPorDesgloses({ recibidos: 0, enviados: 0, ultimaLlegada: '2026-10-20T15:20:00Z' }, AHORA, 'últimos 7 días', tx);
+    expect(x.estado.punto).toBe('muted');
+    expect(x.estado.texto).not.toContain('hoy');
+    expect(x.cifra.valor).toBe('0');
   });
 });
 

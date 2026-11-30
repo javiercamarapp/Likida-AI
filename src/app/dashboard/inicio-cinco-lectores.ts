@@ -7,6 +7,8 @@ import { leerCifrasPesosCincoAgentes } from './cinco-agentes-cifras';
 import { cifrasSinDato, type CifrasPesosCincoAgentes } from './cinco-agentes-cifras-modelo';
 import { FICHAS_CINCO_AGENTES } from './inicio-cinco-fichas';
 import { getT } from '@/lib/i18n/servidor';
+import { contarParaInsights, listarDesgloses } from '@/lib/likida/liquidacion_externa/repo_correo';
+import type { ActividadDesgloses } from './inicio-cinco-modelo';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LECTORES DEL INICIO v2 DE `cinco_agentes` (solo servidor). Reutilizan lectores que ya existen; ninguno consulta dinero de las
@@ -75,4 +77,23 @@ export async function leerUltimasCorridas(tenantId: string): Promise<Record<stri
 /** Viajes en curso = abiertos (sin cerrar ni liquidar). `null` = no se pudo contar. */
 export async function leerViajesEnCurso(tenantId: string): Promise<number | null> {
   try { return await contarViajes(tenantId, ['abierto']); } catch { return null; }
+}
+
+/**
+ * C08 (auditoría 30-nov-2026): la actividad del agente de Liquidación cuando vive en DESGLOSES EXTERNOS (`liquidacion_desglose` y sus
+ * entregas), no en viajes ni en `agente_corrida`. Del periodo [desde, hasta): recibidos y enviados (enviada + entregada); y la llegada
+ * más reciente de cualquier fecha. `undefined` = la flota no tiene ese canal (sin tablas o sin un solo desglose); `null` = la lectura falló.
+ */
+export async function leerActividadDesgloses(tenantId: string, desde: Date, hasta: Date): Promise<ActividadDesgloses | null | undefined> {
+  try {
+    const [ultimo, conteo] = await Promise.all([listarDesgloses(tenantId, { limite: 1 }), contarParaInsights(tenantId, desde, hasta)]);
+    if (!ultimo.ok || !conteo.ok) return undefined;
+    const ultimaLlegada = ultimo.valor.items[0]?.creadoEn ?? null;
+    if (ultimaLlegada === null) return undefined;
+    const e = conteo.valor.entregasPorEstado;
+    return { recibidos: conteo.valor.desgloses, enviados: (e.enviada ?? 0) + (e.entregada ?? 0), ultimaLlegada };
+  } catch (e) {
+    logger.warn('inicio_cinco.desgloses', { tenant: tenantId, err: e instanceof Error ? e.name : 'desconocido' });
+    return null;
+  }
 }

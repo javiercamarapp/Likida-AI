@@ -15,6 +15,7 @@ import type { TrDe } from '@/lib/i18n/tr_tipos';
 
 import { getT } from '@/lib/i18n/servidor';
 import { celdaCsvSegura } from '@/lib/csv_seguro';
+import { cifrasLiquidaciones } from './liquidaciones-norte';
 /**
  * Inicio de /admin = el CENTRO DE MANDO (PLAN-MAESTRO §2.1 #1 y §10.1). Orden de lectura: ¿estoy bien? (semáforo) · ¿qué espera mi
  * decisión? (Tu turno, máx. 5, con la caja al lado) · el número norte · gasto y facturas · calidad por agente · plataforma plegada ·
@@ -73,9 +74,7 @@ const ERROR_CIFRA = { estado: 'error' as const, reintentar: true };
 /** Liquidaciones totales y las que están hoy en la bandeja «revisar» (misma lectura que usa el número norte; `null` = no se pudo leer). */
 async function liquidaciones() {
   const [conteos, pan] = await Promise.all([conteosPlataforma(), panorama()]);
-  const total = conteos ? conteos.liquidaciones : null;
-  const enRevision = pan.bandeja ? pan.bandeja.conteos.liquidacionesRevisar : null;
-  return { total, enRevision, sinHumano: total === null || enRevision === null ? null : total - enRevision };
+  return cifrasLiquidaciones(conteos, pan.bandeja ? pan.bandeja.conteos.liquidacionesRevisar : null);
 }
 
 /** 3. El número norte: MRR contra la meta, % sin humano, flotas, viajes y facturas procesadas (total histórico). */
@@ -89,9 +88,10 @@ async function BloqueNorte() {
 
   // Métrica norte: numerador y denominador de lecturas que ya se pagaron. NO afirma «nunca la tocó un humano»: un re-cuadre
   // reescribe el estatus sin dejar rastro; por eso el rótulo dice «hoy» y la nota dice de dónde sale.
-  const liqTotal = conteos ? conteos.liquidaciones : null;
-  const liqEnRevision = pan.bandeja ? pan.bandeja.conteos.liquidacionesRevisar : null;
-  const liqSinHumano = liqTotal === null || liqEnRevision === null ? null : liqTotal - liqEnRevision;
+  // C08: incluye las liquidaciones externas (desgloses del TMS); sus retenidas cuentan como «en revisión».
+  const { total: liqTotal, enRevision: liqEnRevision, sinHumano: liqSinHumano } = cifrasLiquidaciones(conteos, pan.bandeja ? pan.bandeja.conteos.liquidacionesRevisar : null);
+  // Contra los viajes solo se comparan las liquidaciones INTERNAS (las externas no tienen viaje en Likida).
+  const liqDeViajes = conteos ? conteos.liquidaciones : null;
 
   const cifras: PropsCifra[] = [
     mrr === null
@@ -115,8 +115,8 @@ async function BloqueNorte() {
       ? { etiqueta: t('consola.viajes_procesados'), valor: null, ...ERROR_CIFRA }
       : {
         etiqueta: t('consola.viajes_procesados'), valor: r.viajesProcesados, formato: 'entero',
-        nota: liqTotal === null ? undefined : `${numero(liqTotal)} ${liqTotal === 1 ? t('consola.liquidacion_generada') : t('consola.liquidaciones_generadas')}`,
-        segmentos: liqTotal === null ? undefined : [{ etiqueta: t('consola.seg_con_liquidacion'), valor: Math.min(liqTotal, r.viajesProcesados) }, { etiqueta: t('consola.seg_sin_liquidacion'), valor: Math.max(0, r.viajesProcesados - liqTotal) }],
+        nota: liqDeViajes === null ? undefined : `${numero(liqDeViajes)} ${liqDeViajes === 1 ? t('consola.liquidacion_generada') : t('consola.liquidaciones_generadas')}`,
+        segmentos: liqDeViajes === null ? undefined : [{ etiqueta: t('consola.seg_con_liquidacion'), valor: Math.min(liqDeViajes, r.viajesProcesados) }, { etiqueta: t('consola.seg_sin_liquidacion'), valor: Math.max(0, r.viajesProcesados - liqDeViajes) }],
       },
     r === null
       ? { etiqueta: t('consola.facturas_procesadas_historico'), valor: null, ...ERROR_CIFRA }

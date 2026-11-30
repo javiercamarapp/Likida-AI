@@ -169,6 +169,24 @@ describe('el techo diario que llega a la RPC sale de la FLOTA, no de una env glo
       expect(techoEscala).toBeGreaterThan((5_000 / 30) * COSTO_ESTIMADO_USD.viajeCompleto);
     });
 
+    // C20 (auditoría 30-nov-2026): la DEMO tenía una suscripción sembrada al plan ilimitado y recibía el techo de escala.
+    it('C20: una flota con tenant.plan = demo NO hereda el techo de su suscripción: queda en el piso', async () => {
+      vi.stubEnv('LIKIDA_LLM_TENANT_DAILY_BUDGET_USD', '5');
+      tablas.set('tenant', { data: { config: null, plan: 'demo' }, error: null });
+      tablas.set('suscripcion', { data: { plan: { limite_viajes_mes: null } }, error: null });
+      const budget = createLlmBudget('flota-demo', RUN, 'interactivo');
+      await reserveLlmBudget(budget, 0.05);
+      expect(reservaEnviada()?.p_tope_tenant_usd).toBe(5);
+      expect(budget.origenTope).toBe('piso');
+    });
+
+    it('C20: la llave declarada de una flota demo sí cuenta (es una decisión explícita desde /admin/techo-ia)', async () => {
+      tablas.set('tenant', { data: { config: { [LLAVE_PRESUPUESTO_LLM_TENANT]: 12 }, plan: 'demo' }, error: null });
+      const budget = createLlmBudget('flota-demo', RUN, 'interactivo');
+      await reserveLlmBudget(budget, 0.05);
+      expect(reservaEnviada()?.p_tope_tenant_usd).toBe(12);
+    });
+
     it('el plan puede venir como arreglo de uno (embed de PostgREST)', async () => {
       vi.stubEnv('LIKIDA_LLM_TENANT_DAILY_BUDGET_USD', '5');
       tablas.set('tenant', { data: { config: null }, error: null });

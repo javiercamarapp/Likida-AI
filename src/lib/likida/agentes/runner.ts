@@ -32,7 +32,7 @@ import { randomUUID } from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '../presupuesto';
 import { estaApagado, INTERRUPTORES, type NombreInterruptor } from '../interruptores';
-import { hoyMx } from '@/lib/formato';
+import { horaMx, hoyMx } from '@/lib/formato';
 import { esErrorDePresupuesto, createLlmBudget, type LlmBudget } from '@/lib/llm/budget';
 import { alertarOperador } from '@/lib/observability/alerta';
 import { DatoInvalido } from '../errores';
@@ -114,6 +114,9 @@ export function motivoBandejaGlobalSinAtender(
   return null;
 }
 
+/** Los tipos de pieza informativos (`parte_costos`, `parte_seguridad`…): no cuentan para la contrapresión global (C21). */
+export const PATRON_PARTE_INFORMATIVO = 'parte_%';
+
 /** La parte con I/O: UNA consulta —`creado_en` de las pendientes, más viejas
  *  primero, topada al mismo `topeBandejaGlobal()`— basta para las dos
  *  preguntas de arriba. Fail closed: sin poder leerla, se trata como
@@ -124,6 +127,9 @@ async function leerBandejaGlobalSinAtender(): Promise<string | null> {
     .from('cola_aprobacion')
     .select('creado_en')
     .eq('estado', 'pendiente')
+    // C21 (auditoría 30-nov-2026): los partes informativos (`parte_*`) se leen, no salen a un tercero; contarlos frenaba a 34 de 49
+    // agentes por piezas que nadie tiene que aprobar. La contrapresión mira solo lo que sí espera una decisión.
+    .not('tipo', 'like', PATRON_PARTE_INFORMATIVO)
     .order('creado_en', { ascending: true })
     .order('id', { ascending: true })
     .limit(tope);
@@ -1308,7 +1314,42 @@ export async function correrRunner(
 
   avance.enVuelo = null;
   avance.pendientes = [];
+  await avisarBandejaSinAtender(agentes);
   return { apagadoGlobal: false, agentes, saltadosPorReloj };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// C21 (auditoría 30-nov-2026, H17-07) — LA ALERTA PROPIA DE LA BANDEJA SIN ATENDER.
+// Antes la contrapresión se avisaba desde /api/health con el correo de huecos de configuración («Nada se rompió… Esto NO es
+// una falla», piso semanal). No es configuración: es una decisión humana pendiente que tiene parados a varios agentes. Evento
+// propio, texto propio, UNA vez al día: solo en la corrida de la mañana (el runner corre cada 4 h; a las 10:00 de México cae una),
+// y el piso por hora de `alertarOperador` cubre una corrida manual en esa misma ventana.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** La ventana (hora de México, [desde, hasta)) en la que la corrida avisa de la bandeja sin atender. */
+export const VENTANA_AVISO_BANDEJA_MX = [8, 12] as const;
+
+async function avisarBandejaSinAtender(agentes: ReadonlyArray<AgenteDelRunner>, ahoraMs: number = Date.now()): Promise<void> {
+  const frenados = saltadosConCausa(agentes).filter((s) => s.causa === 'contrapresion_bandeja');
+  if (frenados.length === 0) return;
+  const hora = Number(horaMx(new Date(ahoraMs).toISOString()).slice(0, 2));
+  if (!(hora >= VENTANA_AVISO_BANDEJA_MX[0] && hora < VENTANA_AVISO_BANDEJA_MX[1])) return;
+  await alertarOperador('bandeja.sin_atender', {
+    codigo: 'bandeja_sin_atender',
+    causa: hoyMx(new Date(ahoraMs)),
+    agentesFrenados: frenados.length,
+    agentes: agentes.length,
+    motivo: frenados[0].motivo,
+  }, {
+    asunto: '[Likida] La bandeja de aprobación tiene agentes parados',
+    titulo: 'Bandeja de aprobación sin atender',
+    avance: `${frenados.length} de ${agentes.length} agentes no corrieron hoy porque la bandeja espera decisiones.`,
+    parrafos: [
+      'No es una falla técnica ni una configuración pendiente: hay piezas esperando una decisión humana (aprobar, editar o rechazar) y, mientras tanto, el runner no fabrica más encima.',
+      'Revísalas en /admin/aprobaciones. Las vencidas se pueden archivar en lote: primero cuéntalas y luego archívalas.',
+      'Este aviso sale una vez al día, en la corrida de la mañana, mientras la bandeja siga así.',
+    ],
+  });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

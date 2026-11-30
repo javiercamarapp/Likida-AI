@@ -122,12 +122,45 @@ export function esFlotaNueva(e: {
   corridas: ReadonlyArray<CorridaRegistrada | null | undefined>;
   enCurso: number | null;
   d: Pick<DatosResumen, 'cierres' | 'hechos'>;
+  /** Actividad de desgloses externos: con desgloses (o con la lectura caída) la flota NO es nueva (C08). */
+  desgloses?: ActividadDesgloses | null;
 }): boolean {
   if (e.corridas.some((c) => c !== undefined)) return false; // con corrida o con fallo de lectura
+  if (e.desgloses !== undefined) return false; // con desgloses, o la lectura falló (null ≠ 0)
   if (e.enCurso !== 0) return false;
   if (e.d.cierres === null || e.d.cierres.some((c) => c.valor > 0)) return false;
   if (e.d.hechos === null || e.d.hechos.length > 0) return false;
   return true;
+}
+
+// ── Liquidación por desgloses externos (C08, auditoría 30-nov-2026) ─────────
+
+/** Lo que el Inicio sabe del canal de desgloses externos de la flota (lo lee `leerActividadDesgloses`). */
+export interface ActividadDesgloses {
+  /** Desgloses recibidos en el periodo del Resumen. */
+  recibidos: number;
+  /** Entregas enviadas o entregadas en el periodo. */
+  enviados: number;
+  /** La llegada más reciente, de cualquier fecha. */
+  ultimaLlegada: string;
+}
+
+/** Textos ya traducidos que necesita la tarjeta (el modelo no importa diccionarios del servidor). */
+export interface TextosDesgloses {
+  etiqueta: string;
+  nota: (enviados: number, periodo: string) => string;
+  ultimo: (cuando: string) => string;
+}
+
+/**
+ * La tarjeta de Liquidación cuando el agente trabaja sobre desgloses y no hay corrida registrada: fase `activo`, el estado dice cuándo
+ * llegó el último desglose (verde solo si fue hoy) y la cifra son los desgloses recibidos del periodo, con los enviados en la nota.
+ */
+export function liquidacionPorDesgloses(a: ActividadDesgloses, ahora: number, periodo: string, tx: TextosDesgloses): { estado: EstadoAgente; cifra: CifraAgente } {
+  return {
+    estado: { punto: dia(a.ultimaLlegada) === dia(ahora) ? 'ok' : 'muted', texto: tx.ultimo(cuandoMx(a.ultimaLlegada, ahora)) },
+    cifra: { valor: String(a.recibidos), etiqueta: tx.etiqueta, nota: tx.nota(a.enviados, periodo) },
+  };
 }
 
 /** Cuenta aparte las corridas LEGIBLES y las que no se pudieron leer (`null`): una lectura caída no es «no corrió». */

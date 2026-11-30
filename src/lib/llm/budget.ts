@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '@/lib/likida/presupuesto';
 import { logger } from '@/lib/logger';
-import { hoyMx } from '@/lib/formato';
+import { hoyMx, inicioDiaMx } from '@/lib/formato';
 import { COSTO_ESTIMADO_USD } from './models';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -36,13 +36,15 @@ const MENSAJE_POR_SCOPE = {
     `presupuesto de IA agotado para esta corrida: se requieren ${pedido} USD y el límite es ${limite} USD`,
   tenant: (pedido: string, limite: string) =>
     `presupuesto de IA del día agotado para esta flota: se requieren ${pedido} USD y el techo diario es ${limite} USD`,
+  global: (pedido: string, limite: string) =>
+    `presupuesto GLOBAL de IA del día agotado para toda la plataforma: se requieren ${pedido} USD y el techo global es ${limite} USD`,
   proposito: (pedido: string, limite: string) =>
     `presupuesto de IA de fondo agotado por hoy (se requieren ${pedido} USD y la parte de fondo es ${limite} USD): ` +
     'la reserva restante es del camino interactivo — el chofer no se queda sin servicio por un lote de fondo. El trabajo de fondo reintenta en su siguiente corrida.',
 } as const;
 
 export class LlmBudgetExceededError extends Error {
-  constructor(public scope: 'run' | 'tenant' | 'proposito', public requestedUsd: number, public limitUsd: number) {
+  constructor(public scope: 'run' | 'tenant' | 'proposito' | 'global', public requestedUsd: number, public limitUsd: number) {
     super(MENSAJE_POR_SCOPE[scope](`$${requestedUsd.toFixed(6)}`, `$${limitUsd.toFixed(6)}`));
     this.name = 'LlmBudgetExceededError';
   }
@@ -261,6 +263,66 @@ const topesPorTenant = new Map<string, { hasta: number; tope: TopeTenantResuelto
 export function olvidarTopesDeTenant(): void {
   topesPorTenant.clear();
   alertadoTopeTenant.clear();
+  gastoGlobalCache = null;
+  avisoGlobal80 = null;
+}
+
+// ── Techo GLOBAL diario (C20, auditoría 30-nov-2026, R04-10) ───────────────
+// Los techos eran por flota y por corrida: el máximo crecía con N flotas × su techo. Con `LIKIDA_LLM_GLOBAL_DAILY_BUDGET_USD`
+// fijada, cada reserva compara el gasto de HOY (día de México) de toda la plataforma contra ese techo y falla cerrado. El gasto
+// sale de `resumen_costo_ia` (0062) y se cachea un minuto por instancia: es un techo BLANDO (puede pasarse por lo que se gaste en
+// ese minuto), no un candado en la RPC de reserva. Sin la variable no hay techo ni consulta de más.
+
+const TTL_GASTO_GLOBAL_MS = 60_000;
+let gastoGlobalCache: { hasta: number; dia: string; usd: number } | null = null;
+/** Día MX en que esta instancia ya avisó el 80 % del techo global. */
+let avisoGlobal80: string | null = null;
+
+/** El techo global diario en USD, o `null` si la variable no está fijada (o no es un número positivo). */
+export function topeGlobalDiarioUsd(): number | null {
+  const n = Number(process.env.LIKIDA_LLM_GLOBAL_DAILY_BUDGET_USD);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Gasto de IA de toda la plataforma desde el inicio del día de México. LANZA si no se puede leer. */
+async function gastoGlobalHoyUsd(): Promise<number> {
+  const dia = hoyMx();
+  const ahora = Date.now();
+  if (gastoGlobalCache && gastoGlobalCache.dia === dia && gastoGlobalCache.hasta > ahora) return gastoGlobalCache.usd;
+  const admin = supabaseAdmin() as unknown as {
+    rpc: (name: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+  };
+  const { data, error } = await acotada(admin.rpc('resumen_costo_ia', { p_desde: inicioDiaMx(dia), p_hasta: null }), 'presupuestoLlm.global');
+  if (error) throw new Error(`resumen_costo_ia: ${error.message}`);
+  const usd = Number((data as { totales?: { costoUsd?: unknown } } | null)?.totales?.costoUsd);
+  if (!Number.isFinite(usd)) throw new Error('resumen_costo_ia: sin totales.costoUsd');
+  gastoGlobalCache = { hasta: ahora + TTL_GASTO_GLOBAL_MS, dia, usd };
+  return usd;
+}
+
+/** Frena la reserva si el gasto global de hoy más lo pedido pasa el techo global. Falla cerrado si no se puede medir. */
+async function exigirTopeGlobal(amountUsd: number): Promise<void> {
+  const tope = topeGlobalDiarioUsd();
+  if (tope === null) return;
+  let usado: number;
+  try {
+    usado = await gastoGlobalHoyUsd();
+  } catch (e) {
+    logger.error('presupuesto_llm.tope_global', {
+      topeUsd: tope, err: e instanceof Error ? e.message : String(e),
+      msg: 'No se pudo medir el gasto global de IA de hoy; se falla cerrado (gastar menos, no más).',
+    });
+    throw new LlmBudgetExceededError('global', amountUsd, tope);
+  }
+  if (usado + amountUsd > tope + 1e-9) {
+    logger.error('presupuesto_llm.tope_global', { topeUsd: tope, usadoUsd: usado, pedidoUsd: amountUsd, msg: 'Techo global diario de IA alcanzado.' });
+    throw new LlmBudgetExceededError('global', amountUsd, tope);
+  }
+  const dia = hoyMx();
+  if (usado >= tope * 0.8 && avisoGlobal80 !== dia) {
+    avisoGlobal80 = dia;
+    logger.warn('presupuesto_llm.tope_global_80', { topeUsd: tope, usadoUsd: usado, msg: 'El gasto global de IA de hoy pasó el 80 % del techo.' });
+  }
 }
 
 /** El piso del techo diario: la env global de siempre, o $5.00. */
@@ -328,12 +390,15 @@ export async function topeDiarioDelTenant(tenantId: string): Promise<TopeTenantR
   if (typeof admin.from !== 'function') return tope;
 
   try {
-    const rTenant = await acotada(admin.from('tenant').select('config').eq('id', tenantId).maybeSingle(), 'presupuestoLlm.tenant');
+    const rTenant = await acotada(admin.from('tenant').select('config, plan').eq('id', tenantId).maybeSingle(), 'presupuestoLlm.tenant');
     if (rTenant.error) throw new Error(`tenant.config: ${rTenant.error.message}`);
     const config = (rTenant.data?.config ?? null) as Record<string, unknown> | null;
     const declarado = config && typeof config === 'object' ? config[LLAVE_PRESUPUESTO_LLM_TENANT] : undefined;
     if (typeof declarado === 'number' && Number.isFinite(declarado) && declarado > 0) {
       tope = { topeUsd: declarado, origen: 'tenant' };
+    } else if (rTenant.data?.plan === 'demo') {
+      // C20 (auditoría 30-nov-2026): una flota DEMO (`tenant.plan = 'demo'`) no hereda el techo de una suscripción sembrada (la DEMO
+      // tenía el plan ilimitado y recibía el techo de escala). Queda en el piso; un techo propio se declara en /admin/techo-ia.
     } else {
       const rSus = await acotada(
         admin.from('suscripcion').select('plan(limite_viajes_mes)').eq('tenant_id', tenantId)
@@ -454,6 +519,7 @@ export async function reserveLlmBudget(budget: LlmBudget, amountUsd: number): Pr
   if (budget.reservadoRunUsd + amountUsd > budget.maxRunUsd + 1e-9) {
     throw new LlmBudgetExceededError('run', budget.reservadoRunUsd + amountUsd, budget.maxRunUsd);
   }
+  await exigirTopeGlobal(amountUsd);
   // El techo de la FLOTA se resuelve aquí, una vez por budget, antes de que
   // la RPC lo aplique (ver el bloque de arriba: tenant → plan → piso).
   if (!budget.topeTenantResuelto) {

@@ -973,10 +973,15 @@ export function armarParteFundraising(c: CifrasFundraising, mrr: Mrr, mes: strin
  *  `?? 0` pintaría un cero que nadie midió. */
 async function contar(tabla: string, etiqueta: string, columnaTenant: string): Promise<number> {
   // A37-S26-07: la flota demo (plan demo, sin precio) no es un cliente: no entra al conteo que ve un inversionista.
-  const { count, error } = await acotada(supabaseAdmin()
+  // C20 (auditoría 30-nov-2026): además de DEMO_TENANT_ID (que puede apuntar a una flota que ya no existe), se excluye toda flota con
+  // `tenant.plan = 'demo'`: asignar un plan real desde /admin reescribe ese campo.
+  const esTenant = tabla === 'tenant';
+  const q = supabaseAdmin()
     .from(tabla)
-    .select('id', { count: 'exact', head: true })
-    .neq(columnaTenant, tenantDemo()), etiqueta);
+    .select(esTenant ? 'id' : 'id, tenant!inner(plan)', { count: 'exact', head: true })
+    .neq(columnaTenant, tenantDemo())
+    .neq(esTenant ? 'plan' : 'tenant.plan', 'demo');
+  const { count, error } = await acotada(q, etiqueta);
   if (error) throw new Error(`${etiqueta}: ${error.message}`);
   if (typeof count !== 'number') throw new Error(`${etiqueta}: PostgREST no devolvió el conteo — no se afirma un 0 que nadie midió.`);
   return count;
@@ -1003,8 +1008,9 @@ async function leerSuscripciones(): Promise<{ suscripciones: Suscripciones; trun
   // se cita como si fuera el total.
   const { data, error, count } = await acotada(supabaseAdmin()
     .from('suscripcion')
-    .select('estado, plan_clave, plan:plan_clave(precio_mensual, precio_iva_incluido)', { count: 'exact' })
+    .select('estado, plan_clave, plan:plan_clave(precio_mensual, precio_iva_incluido), tenant!inner(plan)', { count: 'exact' })
     .neq('tenant_id', tenantDemo())
+    .neq('tenant.plan', 'demo') // C20: ni las flotas con plan demo
     .order('id')
     .limit(2_000), 'direccion.fundraising.suscripciones');
   if (error) throw new Error(`leerSuscripciones: ${error.message}`);

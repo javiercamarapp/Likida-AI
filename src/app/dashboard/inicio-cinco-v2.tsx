@@ -13,9 +13,9 @@ import { getT } from '@/lib/i18n/servidor';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 import { AvisoSinFlota } from './sin-flota';
 import { FICHAS_CINCO_AGENTES, type FichaAgente } from './inicio-cinco-fichas';
-import { leerPesosInicio, leerUltimasCorridas, leerViajesEnCurso, type PesosLeidos } from './inicio-cinco-lectores';
+import { leerActividadDesgloses, leerPesosInicio, leerUltimasCorridas, leerViajesEnCurso, type PesosLeidos } from './inicio-cinco-lectores';
 import {
-  cifraDeAgente, contarCorridas, esFlotaNueva, estadoDeAgente, filaViajesEnCurso, hechosUltimas24h,
+  cifraDeAgente, contarCorridas, esFlotaNueva, estadoDeAgente, filaViajesEnCurso, hechosUltimas24h, liquidacionPorDesgloses, type ActividadDesgloses,
 } from './inicio-cinco-modelo';
 import { TarjetaExtemporaneos, TarjetaHizoSolo24, TarjetaImporteIave } from './inicio-cinco-piezas';
 import { TarjetaAgenteV3 } from './inicio-cinco-agente';
@@ -58,19 +58,24 @@ export async function InicioCincoV2({
 
   // La lectura pesada arranca YA, sin esperarla; las tarjetas que la necesitan la esperan dentro de su Suspense.
   const pesosP = leerPesosInicio(tenantId, rol);
-  const [d, senales, corridas, enCurso] = await Promise.all([
+  // C08: el periodo del Resumen para contar desgloses externos («todo» = desde siempre).
+  const desdeDesgloses = rango === 'todo' ? new Date(0) : new Date(ahora - Number(rango) * 86_400_000);
+  const [d, senales, corridas, enCurso, desgloses] = await Promise.all([
     leerDatosResumen(tenantId, rango, false),
     veAsistente ? leerSenalesAsistente(tenantId) : Promise.resolve(null),
     leerUltimasCorridas(tenantId),
     leerViajesEnCurso(tenantId),
+    leerActividadDesgloses(tenantId, desdeDesgloses, new Date(ahora + 60_000)),
   ]);
 
-  const flotaNueva = esFlotaNueva({ corridas: FICHAS_CINCO_AGENTES.filter((f) => f.corridas).map((f) => corridas[f.clave]), enCurso, d });
+  const flotaNueva = esFlotaNueva({ corridas: FICHAS_CINCO_AGENTES.filter((f) => f.corridas).map((f) => corridas[f.clave]), enCurso, d, desgloses });
   const filas = filasAtencion(d, principales, sufijo, 3, {
     puede, fallidos, extra: [filaViajesEnCurso(enCurso, puede('/dashboard/viajes') ? conSufijo('/dashboard/viajes', sufijo) : null, t)].filter((f) => f !== null),
   }, t);
   const cob = coberturaDe(d);
-  const { conCorrida: conCorridas, sinLectura } = contarCorridas(FICHAS_CINCO_AGENTES.filter((f) => f.corridas).map((f) => corridas[f.clave]));
+  const { conCorrida: conCorridasRegistradas, sinLectura } = contarCorridas(FICHAS_CINCO_AGENTES.filter((f) => f.corridas).map((f) => corridas[f.clave]));
+  // Liquidación sin corrida registrada pero con desgloses recibidos también cuenta como agente con actividad (C08).
+  const conCorridas = conCorridasRegistradas + (corridas.liquidacion === undefined && desgloses ? 1 : 0);
   // La serie real de cierres (ocho semanas) solo se dibuja si existe y tiene al menos una semana con cierres: nada de gráfica de ceros.
   const serieCierres = !flotaNueva && d.cierres && d.cierres.some((c) => c.valor > 0) ? d.cierres : null;
   const ambito = `${tenantId}:${userId}`;
@@ -119,7 +124,8 @@ export async function InicioCincoV2({
                 <CarrilPeajes ficha={f} pesosP={pesosP} d={d} corrida={corridas[f.clave]} ahora={ahora} puede={puede} sufijo={sufijo} senales={senales} tr={tr} t={t} />
               </Suspense>
             ) : (
-              <TarjetaDeAgente t={t} key={f.clave} ficha={f} d={d} corrida={corridas[f.clave]} ahora={ahora} puede={puede} sufijo={sufijo} senales={senales} tr={tr} />
+              <TarjetaDeAgente t={t} key={f.clave} ficha={f} d={d} corrida={corridas[f.clave]} ahora={ahora} puede={puede} sufijo={sufijo} senales={senales} tr={tr}
+                desgloses={f.clave === 'liquidacion' ? desgloses : undefined} />
             )
           ))}
         </div>
@@ -162,12 +168,23 @@ export async function InicioCincoV2({
 
 type Puede = (ruta: string) => boolean;
 
-function TarjetaDeAgente({ ficha, d, corrida, ahora, puede, sufijo, pesos, senales, tr, t = T_RESTO_ES }: {
+function TarjetaDeAgente({ ficha, d, corrida, ahora, puede, sufijo, pesos, senales, tr, t = T_RESTO_ES, desgloses }: {
   ficha: FichaAgente; d: DatosResumen; corrida: Awaited<ReturnType<typeof leerUltimasCorridas>>[string]; ahora: number; puede: Puede; sufijo: string;
   pesos?: PesosLeidos | null; senales: SenalesAsistente | null; tr: TrOperacion; t?: TResto;
+  /** Solo Liquidación: actividad de desgloses externos (C08). */
+  desgloses?: ActividadDesgloses | null;
 }) {
   // «Próximamente» (fase 2 del perfil): se ve la ficha, sin datos y con enlace al anuncio, no a la función.
   const prox = moduloProximamenteDeRuta(PERFIL, ficha.href);
+  // C08: el agente de Liquidación que trabaja sobre desgloses externos (sin corrida registrada) se pinta ACTIVO con sus cifras reales.
+  if (!prox && corrida === undefined && desgloses) {
+    const x = liquidacionPorDesgloses(desgloses, ahora, PERIODO_RANGO[d.rango], {
+      etiqueta: tr.t('ini5a.desgloses.etiqueta'),
+      nota: (n, periodo) => tr.t('ini5a.desgloses.nota', { n, periodo }),
+      ultimo: (cuando) => tr.t('ini5a.desgloses.ultimo', { cuando }),
+    });
+    return <TarjetaAgenteV3 ficha={ficha} estado={x.estado} fase="activo" cifra={x.cifra} href={puede(ficha.href) ? ficha.href : null} sufijo={sufijo} tr={tr} />;
+  }
   const o = { registraCorridas: ficha.corridas !== null, proximamente: prox !== null };
   const estado = estadoDeAgente(corrida, ahora, o, t);
   const fase = faseDeAgente(corrida, ahora, { ...o, esperaConexion: esperaConexionDe(ficha.clave as ClaveIconoAgente, senales) });

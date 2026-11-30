@@ -1174,7 +1174,7 @@ export const operacion = {
   'mapa.coordenadas': 'Coordenadas',
   // Inicio de cinco agentes: tarjetas con su fase real e iconos animados (11-nov)
   'ini5a.agentes.titulo': 'Tus cinco agentes',
-  'ini5a.agentes.resumen': '{n} de 5 con corridas registradas',
+  'ini5a.agentes.resumen': '{n} de 5 con actividad registrada',
   'ini5a.agentes.resumen.cero': 'Ninguno ha corrido todavía',
   'ini5a.agentes.resumen.sinDato': 'Sin dato de corridas',
   'ini5a.agentes.resumen.sinLectura': '{n} sin lectura',
@@ -1194,6 +1194,9 @@ export const operacion = {
   'ini5a.cierres.etiqueta': 'Liquidaciones cerradas por semana',
   'ini5a.cierres.vacio': 'Sin cierres en las últimas ocho semanas',
   'ini5a.sin_liquidados': 'Sin viajes liquidados todavía',
+  'ini5a.desgloses.etiqueta': 'desgloses recibidos',
+  'ini5a.desgloses.nota': '{n} enviados · {periodo}',
+  'ini5a.desgloses.ultimo': 'Último desglose {cuando}',
   // Ficha del operador (30-nov-2026).
   'opf.meta': 'Ficha del operador',
   'opf.titulo': 'Ficha del operador',

@@ -1174,7 +1174,7 @@ export const operacion: Record<keyof typeof operacionEs, string> = {
   'mapa.coordenadas': 'Coordinates',
   // Inicio de cinco agentes: tarjetas con su fase real e iconos animados (11-nov)
   'ini5a.agentes.titulo': 'Your five agents',
-  'ini5a.agentes.resumen': '{n} of 5 with recorded runs',
+  'ini5a.agentes.resumen': '{n} of 5 with recorded activity',
   'ini5a.agentes.resumen.cero': 'None has run yet',
   'ini5a.agentes.resumen.sinDato': 'No run data',
   'ini5a.agentes.resumen.sinLectura': '{n} unreadable',
@@ -1194,6 +1194,9 @@ export const operacion: Record<keyof typeof operacionEs, string> = {
   'ini5a.cierres.etiqueta': 'Settlements closed per week',
   'ini5a.cierres.vacio': 'No settlements in the last eight weeks',
   'ini5a.sin_liquidados': 'No settled trips yet',
+  'ini5a.desgloses.etiqueta': 'breakdowns received',
+  'ini5a.desgloses.nota': '{n} sent · {periodo}',
+  'ini5a.desgloses.ultimo': 'Last breakdown {cuando}',
   // Driver profile (30-nov-2026).
   'opf.meta': 'Driver profile',
   'opf.titulo': 'Driver profile',
