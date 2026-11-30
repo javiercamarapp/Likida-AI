@@ -114,6 +114,9 @@ export function motivoBandejaGlobalSinAtender(
   return null;
 }
 
+/** Los tipos de pieza informativos (`parte_costos`, `parte_seguridad`…): no cuentan para la contrapresión global (C21). */
+export const PATRON_PARTE_INFORMATIVO = 'parte_%';
+
 /** La parte con I/O: UNA consulta —`creado_en` de las pendientes, más viejas
  *  primero, topada al mismo `topeBandejaGlobal()`— basta para las dos
  *  preguntas de arriba. Fail closed: sin poder leerla, se trata como
@@ -124,6 +127,9 @@ async function leerBandejaGlobalSinAtender(): Promise<string | null> {
     .from('cola_aprobacion')
     .select('creado_en')
     .eq('estado', 'pendiente')
+    // C21 (auditoría 30-nov-2026): los partes informativos (`parte_*`) se leen, no salen a un tercero; contarlos frenaba a 34 de 49
+    // agentes por piezas que nadie tiene que aprobar. La contrapresión mira solo lo que sí espera una decisión.
+    .not('tipo', 'like', PATRON_PARTE_INFORMATIVO)
     .order('creado_en', { ascending: true })
     .order('id', { ascending: true })
     .limit(tope);

@@ -21,6 +21,8 @@ vi.mock('@/lib/observability/alerta', () => ({ alertarOperador: (...a: unknown[]
 
 const respuestas = new Map<string, Array<{ data?: unknown; error?: { message: string } | null; count?: number }>>();
 const llamadasRpc: Array<{ fn: string; args: Record<string, unknown> }> = [];
+/** Los `.not(...)` de cada consulta, por tabla (C21: la bandeja global deja fuera los partes informativos). */
+const filtrosNot: Array<[string, ...unknown[]]> = [];
 function builder(tabla: string) {
   const responder = () => {
     const cola = respuestas.get(tabla);
@@ -28,7 +30,7 @@ function builder(tabla: string) {
   };
   const b: Record<string, unknown> = {};
   Object.assign(b, {
-    select: () => b, eq: () => b, is: () => b, not: () => b, gte: () => b, order: () => b,
+    select: () => b, eq: () => b, is: () => b, not: (...a: unknown[]) => { filtrosNot.push([tabla, ...a]); return b; }, gte: () => b, order: () => b,
     limit: () => b, range: () => b,
     then: (res: (x: unknown) => unknown, rej: (e: unknown) => unknown) =>
       Promise.resolve().then(responder).then(res, rej),
@@ -1371,6 +1373,16 @@ describe('motivoBandejaGlobalSinAtender — PURA', () => {
 });
 
 describe('el candado 5 (AGB-5) en correrRunner', () => {
+  // C21 (auditoría 30-nov-2026): 25 de 27 tipos pendientes eran partes informativos (`parte_*`) y frenaban a 34 de 49 agentes. Un
+  // parte se lee, no sale a un tercero: no cuenta para la contrapresión (ni para el tope ni para la pieza más vieja).
+  it('C21: la lectura de la bandeja global deja fuera los partes informativos (parte_*)', async () => {
+    filtrosNot.length = 0;
+    respuestas.set('agente_definicion', [{ data: [{ id: 'talento', presupuesto_dia_usd: 0.1 }], error: null }]);
+    respuestas.set('cola_aprobacion', [{ data: [], error: null }]);
+    await correrRunner(undefined, TENANT);
+    expect(filtrosNot).toContainEqual(['cola_aprobacion', 'tipo', 'like', 'parte_%']);
+  });
+
   it('con la bandeja al tope (o por arriba), un agente que encola un parte (back office) se SALTA con el motivo "bandeja sin atender"', async () => {
     respuestas.set('agente_definicion', [{ data: [{ id: 'talento', presupuesto_dia_usd: 0.1 }], error: null }]);
     respuestas.set('cola_aprobacion', [{
