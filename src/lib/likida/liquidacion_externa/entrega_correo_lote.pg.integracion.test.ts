@@ -140,14 +140,17 @@ describe.skipIf(URL_PG === '')('lote de RH contra Postgres real (índice único 
   });
 
   it(`3 buzones × ${DESGLOSES} desgloses: UN correo, ${3 * DESGLOSES} filas anotadas, un resend_id distinto por fila`, async () => {
-    const envios: unknown[] = [];
+    const envios: Array<{ para: string[]; asunto: string; adjuntos: number; llave?: string }> = [];
     const resultado: ResultadoEnvio = { ok: true, id: ID_PROVEEDOR };
     const ctxDe = (liq: string): ContextoLiquidacion => ({
       claveExterna: `BIT-${liq.slice(0, 8)}`, periodoDesde: '2026-11-20', periodoHasta: '2026-11-27', bitacora: liq.slice(0, 8), operadorNombre: `OPERADOR ${liq.slice(0, 8)}`,
     });
     const deps: DependenciasEntregaCorreo = {
       ahora: () => AHORA,
-      enviar: async (para, correo, op) => { envios.push({ para, asunto: correo.asunto, adjuntos: op.adjuntos?.length }); return resultado; },
+      enviar: async (para, correo, op) => {
+        envios.push({ para: Array.isArray(para) ? [...para] : [para], asunto: correo.asunto, adjuntos: op.adjuntos?.length ?? 0, llave: op.idempotencyKey });
+        return resultado;
+      },
       leerConfig: async () => ({ ...CONFIG_CORREO_POR_DEFECTO, canal: 'correo', activa: true, responderA: 'buzon@ejemplo.test' }),
       reclamar: async () => filas.map(aEntrega),
       leerContexto: async (_t, liq) => ctxDe(liq),
@@ -164,7 +167,18 @@ describe.skipIf(URL_PG === '')('lote de RH contra Postgres real (índice único 
 
     const r = await procesarEntregasCorreo(deps);
 
-    expect(envios).toHaveLength(1);
+    // UN solo correo con nómina: a los 3 buzones de RH, con los 31 Excel. C10 (A1, auditoría 30-nov-2026): además sale UNA copia
+    // de aviso SIN adjuntos al remitente de la flota (ventas@ por omisión), que no es buzón de RH ni lleva la nómina.
+    const conNomina = envios.filter((e) => e.adjuntos > 0);
+    const copias = envios.filter((e) => e.adjuntos === 0);
+    expect(conNomina).toHaveLength(1);
+    expect([...conNomina[0]!.para].sort()).toEqual([...BUZONES].sort());
+    expect(conNomina[0]!.adjuntos).toBe(DESGLOSES);
+    expect(copias).toHaveLength(1);
+    expect(copias[0]!.asunto.startsWith('[Copia] ')).toBe(true);
+    expect(copias[0]!.para.some((p) => BUZONES.includes(p))).toBe(false);
+    expect(copias[0]!.llave).toBe(`${conNomina[0]!.llave}:copia`);
+    expect(envios).toHaveLength(2);
     expect(r).toMatchObject({ enviadas: 3 * DESGLOSES, correosLote: 1, fallidas: 0, errores: 0 });
     const c = estado.cliente!;
     const ids = filas.map((f) => f.id);

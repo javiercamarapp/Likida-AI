@@ -88,6 +88,32 @@ describe('lote de RH: un correo por corrida y por buzón', () => {
     expect(m.descargas()).toBe(4);
   });
 
+  it('caso del CI (C24): 3 buzones × 31 desgloses ⇒ UN correo con nómina + UNA copia sin adjuntos; 93 filas, resend_id único', async () => {
+    const buzones = ['rh.uno@ejemplo.test', 'rh.dos@ejemplo.test', 'rh.tres@ejemplo.test'];
+    const cola = buzones.flatMap((b, k) => Array.from({ length: 31 }, (_, n) => rh(n + 1, b, { id: `e-${k}-${n + 1}`, claimToken: `tok-${k}-${n + 1}` })));
+    const m = montar(cola, { ok: true, id: 're_c24' });
+    // Doble fiel del índice único `liquidacion_entrega_correo_resend_id_unico` (0787): un id repetido se rechaza.
+    const ids = new Map<string, string>();
+    m.deps.marcarEnviada = async (_t, id, _tok, resendId) => {
+      if (ids.has(resendId!)) throw new Error('duplicate key value violates unique constraint "liquidacion_entrega_correo_resend_id_unico"');
+      ids.set(resendId!, id);
+      return true;
+    };
+    m.deps.masNuevaRhEnCola = async () => HACE_20_MIN;
+    const r = await procesarEntregasCorreo(m.deps);
+    const nomina = conAdjuntos(m.envios);
+    expect(nomina).toHaveLength(1);
+    expect([...(nomina[0]!.para as string[])].sort()).toEqual([...buzones].sort());
+    expect(nomina[0]!.op.adjuntos).toHaveLength(31);
+    const copias = m.envios.filter((x) => (x.op.adjuntos ?? []).length === 0);
+    expect(copias.map((x) => x.para)).toEqual([[REMITENTE_LOTE_RH]]);
+    expect(copias[0]!.asunto.startsWith('[Copia] ')).toBe(true);
+    expect(m.envios).toHaveLength(2);
+    expect(ids.size).toBe(93);
+    expect(new Set(ids.values()).size).toBe(93);
+    expect(r).toMatchObject({ enviadas: 93, correosLote: 1, fallidas: 0, errores: 0 });
+  });
+
   it('el mismo operador con dos bitácoras: ambos archivos llevan el número de bitácora', async () => {
     const m = montar([1, 2, 3].map((n) => rh(n)));
     await procesarEntregasCorreo(m.deps);
