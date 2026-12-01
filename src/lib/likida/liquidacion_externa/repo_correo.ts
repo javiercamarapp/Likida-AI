@@ -1395,6 +1395,31 @@ export async function leerDesglosesRecientes(
 }
 
 /**
+ * Lo que llegó del TMS desde `desde` (para la copia del lote a la oficina): una fila por liquidación CON desglose, con su bitácora y su
+ * motivo de retención (`retenidaMotivo`, `null` si no está retenida: una liberada ya no lo trae). Sin importes que el correo vaya a usar.
+ * Completo o lanza (`traerTodo`: pagina con `.order('id')` y verifica el total).
+ */
+export async function leerLlegadasDesde(tenantId: string, desde: string): Promise<ResumenLiquidacionFila[]> {
+  const filas = await traerTodo<Fila>(
+    (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
+      .select('id, clave_externa, created_at, liquidacion_desglose!inner(bitacora, folio_origen, retenida_motivo)', a === 0 ? { count: 'exact' } : {})
+      .eq('tenant_id', tenantId).gte('created_at', desde).order('id').range(a, b), 'liqcorreo.corrida_llegadas') as never,
+    'liqcorreo.corrida_llegadas');
+  return filas.map(aResumenFila);
+}
+
+/** Cuántos DESGLOSES (no filas: una por buzón) salieron a RH desde `desde`. Completo o lanza. */
+export async function contarDesglosesEnviadosRhDesde(tenantId: string, desde: string): Promise<number> {
+  const filas = await traerTodo<Fila>(
+    (a, b) => acotada(supabaseAdmin().from('liquidacion_entrega_correo')
+      .select('id, liquidacion_externa_id', a === 0 ? { count: 'exact' } : {})
+      .eq('tenant_id', tenantId).eq('rol', 'rh').in('estado', ['enviada', 'entregada', 'rebotada', 'queja']).gte('enviada_en', desde)
+      .order('id').range(a, b), 'liqcorreo.corrida_enviadas') as never,
+    'liqcorreo.corrida_enviadas');
+  return new Set(filas.map((f) => String(f.liquidacion_externa_id))).size;
+}
+
+/**
  * Las excepciones de estos tipos para la bandeja: las ABIERTAS y, desde `decididasDesde`, las resueltas por una decisión humana
  * (`detalle.decisiones`), para que «descartada» se pueda filtrar. Completo o lanza.
  */
