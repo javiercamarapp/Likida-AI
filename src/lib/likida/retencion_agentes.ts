@@ -2,7 +2,7 @@
 // RETENCIÓN DE LOS AGENTES 1 Y 2 — lo que tenía RPC de purga pero ningún cron.
 //
 // Cuelga de `/api/cron/purgar` (que ya trae la puerta con secreto, el kill switch
-// y el latido). Cinco purgas, cada una con SU plazo y su porqué:
+// y el latido). Varias purgas, cada una con SU plazo y su porqué:
 //
 //   · wa_ventana_contacto      7 días  — el teléfono y la hora del último mensaje
 //                                         del chofer: la ventana de Meta dura 24 h.
@@ -16,6 +16,10 @@
 //                                         piso 12): el Excel se encola para borrado y el
 //                                         correo queda en «purgado» (mig. 0788). NO acorta
 //                                         la retención de liquidacion_externa.
+//   · cuerpo crudo del webhook  90 días — los bytes que mandó el TMS (`<flota>/webhook-tms/…`,
+//     del TMS (Storage)                      nómina con nombres e importes, C11): se encolan para
+//                                         borrado de Storage (mig. 1020, N3). Lo normalizado
+//                                         sigue en liquidacion_externa (60 meses).
 //
 // UNA purga que falla NO tumba a las demás ni a la corrida: cada una devuelve su
 // propio `{ok:false,error}` y el cron lo grita y avisa. `null`/error en el cuerpo
@@ -45,6 +49,8 @@ export const PLAZOS_AGENTES = {
   liquidacionEntregaCorreoMeses: 13,
   /** Programa de despacho (0890, A37-S62-07): historia de cambios, cargas y comentarios libres. Piso de la función: 6. */
   programaDespachoMeses: 12,
+  /** N3 (re-auditoría 1-dic-2026, mig. 1020): copia cruda del cuerpo del webhook del TMS en Storage. Piso de la función: 30. */
+  cuerpoWebhookTmsDias: 90,
   /** Tope por purga y corrida. */
   limite: 5000,
 } as const;
@@ -111,6 +117,14 @@ const LLAMADAS = (ahora: string): Llamada[] => [
     leer: (d) => ({ filas: numero(d), parcial: numero(d) !== null && (numero(d) as number) >= PLAZOS_AGENTES.limite }),
     toleraAusencia: true,
   },
+  {
+    // 1020 (N3, re-auditoría 1-dic-2026): encola para borrado de Storage los cuerpos crudos del webhook del TMS. Tolera que la 1020
+    // aún no esté aplicada (avisa, no es fallo), como la del Vigía.
+    nombre: 'cuerpo_webhook_tms', rpc: 'purgar_cuerpo_webhook_tms',
+    args: { p_dias: PLAZOS_AGENTES.cuerpoWebhookTmsDias, p_limite: 500, p_ahora: ahora },
+    leer: (d) => ({ filas: numero((d as { encolados?: unknown } | null)?.encolados), parcial: (d as { parcial?: unknown } | null)?.parcial === true }),
+    toleraAusencia: true,
+  },
 ];
 
 /** PostgREST PGRST202 / Postgres 42883: la función aún no existe en la base. */
@@ -148,7 +162,7 @@ export async function correrPurgas(llamadas: Llamada[], clavesLog = 'agentes'): 
   return salida;
 }
 
-/** Corre las purgas de los agentes (ocho). Nunca lanza. */
+/** Corre las purgas de los agentes (nueve). Nunca lanza. */
 export async function mantenerDatosAgentes(ahora: Date = new Date()): Promise<ResultadoPurgaAgente[]> {
   return correrPurgas(LLAMADAS(ahora.toISOString()), 'agentes');
 }

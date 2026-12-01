@@ -29,6 +29,12 @@ que primero suspende y no borra.
    posiciones GPS y eventos de cámara, destinatarios de correo y bitácoras de entrega, usuarios del panel de esa flota. Encolar
    el borrado de los objetos de Storage que no sean fiscales (`comprobantes` huérfanos no fiscales, Excel de nómina fuera del
    plazo fiscal). **No usar `delete from tenant`**: el borrado en cascada se llevaría también lo fiscal.
+   - **Cuerpo crudo del webhook del TMS** (`liquidaciones/<flota>/webhook-tms/…`, nómina con nombres e importes tal como la
+     mandó el TMS, C11). En operación normal la purga nocturna lo encola a los **90 días** (`purgar_cuerpo_webhook_tms`, mig.
+     1020, re-auditoría N3). Al cerrar la flota no se espera ese plazo: encolar **todos** sus objetos de esa carpeta en
+     `storage_huerfano_candidato` (motivo `retencion_cuerpo_webhook_tms`) para que el cron `purgar` los borre por la API de
+     Storage. No es evidencia fiscal: lo que respalda el pago es la liquidación normalizada (`liquidacion_externa`), que se
+     conserva según el paso 4.
 6. **Verificar.** Consultas de solo lectura que cuenten, por tabla, lo que queda de esa flota; cada número distinto de cero
    tiene que estar en la lista del paso 4.
 7. **Constancia.** Entregar a la flota, por escrito: fecha de terminación, qué se exportó (con la huella del paquete), qué se
