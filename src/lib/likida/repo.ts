@@ -2464,3 +2464,19 @@ export async function leerSenalesWebhookLiq(ahoraMs: number, ventanaMs: number):
     llavesInvalidas: llaves ? llaves.reduce((a, r) => a + suma(r.repeticiones), 0) : null,
   };
 }
+
+/**
+ * C14 (re-auditoría 1-dic-2026): la fecha más reciente de `columna` en `tabla` para la flota (el último insumo de un agente).
+ * `null` = la flota no tiene ninguna fila; `undefined` = no se pudo leer. Acotada y con `tenant_id`.
+ */
+export async function ultimaFechaDeFlota(
+  tenantId: string, tabla: string, columna: string, filtro?: { columna: string; valor: string },
+): Promise<string | null | undefined> {
+  let q = supabaseAdmin().from(tabla).select(columna).eq('tenant_id', tenantId).not(columna, 'is', null);
+  if (filtro) q = q.eq(filtro.columna, filtro.valor);
+  // orden-no-importa: se lee solo la fecha MÁS reciente; un empate en esa fecha da la misma fecha, sin importar la fila.
+  const { data, error } = await acotada(q.order(columna, { ascending: false }).limit(1), `repo.ultima_fecha.${tabla}`);
+  if (error) return undefined;
+  const fila = ((data ?? []) as unknown as Array<Record<string, unknown>>)[0];
+  return fila ? String(fila[columna]) : null;
+}

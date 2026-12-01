@@ -282,6 +282,16 @@ antes de asumir que ya corrieron.
 
 **Después:** `select proname from pg_proc where proname in ('marcar_lote_correo_enviado', 'purgar_cuerpo_webhook_tms', 'tenant_freno_borrado_fiscal');` debe dar las tres; `select pg_get_constraintdef(oid) from pg_constraint where conname = 'tenant_api_key_area_dominio';` debe incluir `ingesta_liquidaciones`; `select column_default from information_schema.columns where table_name = 'liquidacion_correo_config' and column_name = 'envia_operador';` debe dar `true`. Builds de Vercel que provoca aplicar esto: 0.
 
+## Re-auditoría 1-dic-2026, segunda ronda (1027 en adelante) — pendientes de aplicar
+
+**Qué hacen.** Aditivas e idempotentes, con la reversa en su cabecera; ninguna cambia filas existentes.
+- **1027** (C37/R07-07): función `bo_autorizar_pago_vendedor` (solo service_role). Autoriza un pago a vendedor con los pagos del vendedor bloqueados `for update` y el saldo recalculado en la misma transacción: dos autorizaciones simultáneas ya no pasan del saldo. Sin ella el código sigue por el camino anterior (sin candado por vendedor).
+- **1028** (C35/R08-08): tope de tamaño (`file_size_limit`) en los buckets que no lo tenían: `agente-insumos` y `bus` 10 MB, `buzon-facturas` 25 MB, `qa-fotos`/`qa-evidencia` 20 MB, `liquidaciones` y `cartaporte-docs` 50 MB. Cada tope queda por encima de lo que el código sube hoy; no fija tipos MIME ni pisa topes previos.
+
+**Orden:** después de la 1026, una por una (nunca `db push`), con respaldo antes. Pueden ir antes o después del despliegue del código.
+
+**Después:** `select proname from pg_proc where proname = 'bo_autorizar_pago_vendedor';` debe dar una fila; `select id, file_size_limit from storage.buckets order by id;` no debe tener `null` en los siete buckets de la 1028 (los que existan). Builds de Vercel que provoca aplicar esto: 0.
+
 ## Factores reconocidos del superadmin (1021, re-auditoría 1-dic-2026, N1) — ANTES del despliegue
 
 **Qué hace.** Tabla `superadmin_factor_aprobado` (deny-all salvo service_role) y función `reconocer_factores_superadmin_vigentes()`. Con el código de esta rama la consola del superadmin solo abre si **todos** sus factores TOTP verificados están reconocidos; un TOTP inscrito directo contra la API de Auth con una sesión AAL1 ya no abre nada. La migración corre la función una vez: reconoce los factores **ya verificados** de los superadmins activos, no borrados y **no baneados** (vía `respaldo_1021`). Así el superadmin legítimo que hoy tiene factor sigue entrando sin hacer nada.
