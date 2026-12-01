@@ -134,7 +134,7 @@ describe('la copia del lote lleva el bloque de la corrida', () => {
   });
 
   it('armarCopiaLoteRh sin bloque conserva el texto de siempre', () => {
-    const c = armarCopiaLoteRh({ asunto: 'A', avance: 'a', titulo: 't', parrafos: ['Van adjuntos 1 desglose', 'otro'] }, 2);
+    const c = armarCopiaLoteRh({ asunto: 'A', avance: 'a', titulo: 't', porQueLoRecibes: 'prueba', parrafos: ['Van adjuntos 1 desglose', 'otro'] }, 2);
     expect(c.parrafos).toEqual(['Copia sin adjuntos: los archivos de Excel salieron a 2 buzones de nómina o RH.', 'otro']);
   });
 });
