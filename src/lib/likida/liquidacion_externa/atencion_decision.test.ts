@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { decidirAtencion, limpiarNota, MOTIVO_OMISION_DESCARTE, type DependenciasDecision } from './atencion_decision';
+import { decidirAtencion, liberarSinReglaEnBloque, limpiarNota, MOTIVO_OMISION_DESCARTE, type DependenciasDecision } from './atencion_decision';
 import type { LiquidacionExterna } from './repo';
 import type { Desglose, Excepcion } from './repo_correo';
 import { liberarEnvio, type DependenciasLiberar } from './liberar_envio';
+import type { ItemAtencion } from './atencion';
 
 // Decisiones de «Necesitan atención» con dependencias inyectadas (sin base). Datos sintéticos.
 
@@ -223,5 +224,49 @@ describe('N7 · candado de la decisión final (re-auditoría 1-dic-2026)', () =>
     const sin = deps();
     sin.d.tomarDecisionFinal = async () => null;
     expect(await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'descartar', ADMIN, 'Duplicado', sin.d)).toEqual({ estado: 'ok', accion: 'descartar' });
+  });
+});
+
+// ── Liberar en bloque las retenidas por «tipo sin regla» (ronda 3, flota piloto) ──
+describe('liberarSinReglaEnBloque', () => {
+  const ID2 = '1c7f3d2f-8e4b-4d9f-a021-234567890bcd';
+  const item = (id: string | null, extra: Partial<ItemAtencion> = {}): ItemAtencion => ({
+    clave: `liq:${id}`, tipo: 'retenida', tipos: ['retenida'], liquidacionId: id, excepcionId: null, bitacora: 'B', operadorId: null, operadorNombre: null,
+    numeroEmpleado: null, fecha: '2026-11-30T00:00:00Z', periodoDesde: null, periodoHasta: null, neto: 100, moneda: 'MXN',
+    motivos: [{ tipo: 'tipo_sin_regla', tipoOperador: 'rabon' }], estado: 'sin_revisar', ultima: null, ...extra,
+  });
+
+  it('libera una por una solo las de ÚNICO motivo tipo_sin_regla, con la nota por omisión y el actor', async () => {
+    const { d, log } = deps({ retenida: 'No hay regla de envío para operadores de tipo rabon.' });
+    d.leerLiquidacion = async (_t, id) => ({ ...liq, id } as LiquidacionExterna);
+    const items = [
+      item(LIQ), item(ID2),
+      item('3d8a4e3a-9f5c-4eaa-b132-34567890cdef', { motivos: [{ tipo: 'tipo_sin_regla', tipoOperador: 'rabon' }, { tipo: 'neto_negativo', neto: -1 }] }),
+      item('4e9b5f4b-a06d-4fbb-8243-4567890def01', { estado: 'liberada' }),
+      item(null, { tipo: 'excepcion', tipos: ['excepcion'] }),
+    ];
+    const r = await liberarSinReglaEnBloque(T, items, NOMINA, null, d);
+    expect(r).toEqual({ estado: 'ok', liberadas: 2, rechazadas: 0, restantes: 0 });
+    expect(log.liberar.map((x) => (x as { id: string }).id)).toEqual([LIQ, ID2]);
+    expect((log.liberar[0] as { actor: { nota: string; userId: string } }).actor).toMatchObject({ userId: 'u-nomina', nota: 'Liberada en bloque: tipo de operador sin regla' });
+  });
+
+  it('una que no se puede liberar se cuenta como rechazada y NO frena a las demás', async () => {
+    const { d, log } = deps({ retenida: 'No hay regla de envío para operadores de tipo rabon.' });
+    d.leerLiquidacion = async (_t, id) => ({ ...liq, id } as LiquidacionExterna);
+    let n = 0;
+    d.liberar = async (_t, id) => { log.liberar.push({ id }); n += 1; return n === 1 ? { estado: 'rechazado', motivo: 'sin_destinatarios', mensaje: 'x' } : { estado: 'liberado', entregas: 1, roles: ['operador'] }; };
+    expect(await liberarSinReglaEnBloque(T, [item(LIQ), item(ID2)], ADMIN, 'ok', d)).toEqual({ estado: 'ok', liberadas: 1, rechazadas: 1, restantes: 0 });
+  });
+
+  it('sin permiso no escribe nada; sin elegibles lo dice; el tope por gesto deja el resto', async () => {
+    const { d, log } = deps();
+    expect(await liberarSinReglaEnBloque(T, [item(LIQ)], CONTADOR, null, d)).toEqual({ estado: 'rechazado', motivo: 'sin_permiso' });
+    expect(await liberarSinReglaEnBloque(T, [item(LIQ, { motivos: [{ tipo: 'sin_poliza' }] })], ADMIN, null, d)).toEqual({ estado: 'rechazado', motivo: 'nada_que_liberar' });
+    expect(log.liberar).toEqual([]);
+    const muchas = Array.from({ length: 103 }, (_, i) => item(`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`));
+    const dd = deps({ retenida: 'No hay regla de envío para operadores de tipo rabon.' });
+    dd.d.leerLiquidacion = async (_t, id) => ({ ...liq, id } as LiquidacionExterna);
+    expect(await liberarSinReglaEnBloque(T, muchas, ADMIN, null, dd.d)).toEqual({ estado: 'ok', liberadas: 100, rechazadas: 0, restantes: 3 });
   });
 });

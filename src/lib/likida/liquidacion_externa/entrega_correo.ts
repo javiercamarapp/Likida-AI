@@ -45,9 +45,11 @@ import { leerLogoCliente, leerPorId, leerRazonSocial, registrarEvento, transicio
 import {
   abrirExcepcion, anotarLoteEnviado, entregasRhDe, firmarXlsx, leerConfigCorreo, leerContactoOperador, leerDesglose, marcarEnviada, marcarFallida, marcarLotePrevio,
   masNuevaRhEnCola, reclamarColaRhFlota, reclamarEntregas, reprogramarEntrega,
+  contarDesglosesEnviadosRhDesde, leerEventosAtencion, leerLlegadasDesde,
   CONFIG_CORREO_POR_DEFECTO, responderAEfectivo,
   type ConfigCorreo, type EntregaCorreo, type TipoExcepcion,
 } from './repo_correo';
+import { ACCION_COPIA_CORRIDA, bloqueCorrida, huellaCorrida, resumirCorrida, totalRetenidas, type ResumenCorrida } from './resumen_corrida';
 
 // ── Constantes ──────────────────────────────────────────────────────────────
 
@@ -150,6 +152,13 @@ export interface DependenciasEntregaCorreo {
   marcarLotePrevio?: (tenantId: string, filas: FilaLote[], marca: string) => Promise<number>;
   /** C02: anota `enviada` con `<resendId>/<fila>` en todas las filas del correo en UNA sentencia (RPC 1016). Devuelve cuántas anotó. */
   anotarLote?: (tenantId: string, filas: FilaLote[], resendId: string, ahora: Date) => Promise<number>;
+  /**
+   * 1-dic-2026: lo que llegó del TMS HOY (hora de México) y cuántas quedaron retenidas, por motivo, para el bloque de la copia a la
+   * oficina (`resumen_corrida.ts`). Best-effort: si lanza o tarda, la copia sale sin el bloque (nunca retrasa el correo a RH).
+   */
+  resumenRetenidas?: (tenantId: string, ahora: Date) => Promise<ResumenCorrida | null>;
+  /** Huellas de los avisos de «corrida sin envíos» que ya salieron desde `desde` (evita repetir el mismo aviso cada pasada). */
+  avisosCorridaDesde?: (tenantId: string, desde: string) => Promise<string[]>;
 }
 
 /** Una fila del correo de lote con el token de su lease. */
@@ -454,7 +463,110 @@ export function dependenciasEntregaCorreo(): DependenciasEntregaCorreo {
     leerEntregasRh: entregasRhDe,
     marcarLotePrevio,
     anotarLote: anotarLoteEnviado,
+    resumenRetenidas: async (tenantId, ahora) => {
+      const desde = inicioDiaMx(ahora).toISOString();
+      const [llegadas, enviadas] = await Promise.all([
+        leerLlegadasDesde(tenantId, desde),
+        // Si el conteo de enviadas falla, el bloque sigue con lo que salió en este envío (y el aviso de «sin envíos» no se manda).
+        contarDesglosesEnviadosRhDesde(tenantId, desde).catch((err) => {
+          logger.warn('liqcorreo.corrida_enviadas_sin_leer', { tenant: tenantId, err: err instanceof Error ? err.message : String(err) });
+          return undefined;
+        }),
+      ]);
+      return resumirCorrida(llegadas, enviadas);
+    },
+    avisosCorridaDesde: async (tenantId, desde) =>
+      (await leerEventosAtencion(tenantId, [ACCION_COPIA_CORRIDA], desde)).map((e) => String(e.detalle.huella ?? '')).filter(Boolean),
   };
+}
+
+/** 00:00 de HOY en hora de México: el inicio de «la corrida» del bloque de la copia (ver `resumen_corrida.ts`). */
+export function inicioDiaMx(ahora: Date): Date {
+  const iso = aInstanteMx(hoyMx(ahora), '00:00:00');
+  const d = iso ? new Date(iso) : null;
+  return d && Number.isFinite(d.getTime()) ? d : new Date(ahora.getTime() - 24 * 3600_000);
+}
+
+/** Tope del resumen de la copia: lo que tarde más sale sin bloque. */
+const TOPE_RESUMEN_MS = 5_000;
+
+/** Lee el resumen de la corrida SIN arriesgar el envío: cualquier fallo o demora devuelve `null` (y un `warn`). */
+async function leerResumenCorrida(tenantId: string, ahora: Date, deps: DependenciasEntregaCorreo): Promise<ResumenCorrida | null> {
+  if (!deps.resumenRetenidas) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      deps.resumenRetenidas(tenantId, ahora),
+      new Promise<never>((_, rechazar) => { timer = setTimeout(() => rechazar(new Error('el resumen de la corrida tardó demasiado')), TOPE_RESUMEN_MS); }),
+    ]);
+  } catch (err) {
+    logger.warn('liqcorreo.copia_sin_resumen', { tenant: tenantId, err: err instanceof Error ? err.message : String(err) });
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export type ResultadoAvisoCorrida =
+  | { estado: 'no_aplica' }
+  | { estado: 'ya_avisada' }
+  | { estado: 'enviado'; retenidas: number }
+  | { estado: 'no_enviado'; motivo: string };
+
+/**
+ * 1-dic-2026: una corrida con bitácoras RETENIDAS y CERO enviadas no crea entregas de RH, así que el lote (y su copia) no corre y la
+ * oficina no se entera. Esta pasada, una vez por flota, avisa al correo emisor de la flota (ventas@ por omisión) con el mismo bloque.
+ *
+ * Idempotencia: la llave es fecha + flota + huella del contenido (recibidas, bitácoras por motivo): el mismo contenido manda UN solo aviso
+ * al día; si cambia (llegan más, liberan una), manda otro. Se recuerda con un evento `aviso_oficina` (`accion = copia_corrida`) anclado a
+ * una retenida y la llave viaja también al proveedor (`liqcorrida:<fecha>:<huella>`), así que si el correo salió y el evento falló, el
+ * reintento no duplica. Solo avisa si la flota tiene el desglose por correo activo, hoy NO salió ningún desglose a RH y no hay entregas
+ * esperando en la cola (en ese caso, el lote que viene lleva el bloque en su copia).
+ */
+export async function avisarCorridaSinEnvios(tenantId: string, deps: DependenciasEntregaCorreo): Promise<ResultadoAvisoCorrida> {
+  if (!deps.resumenRetenidas || !deps.avisosCorridaDesde) return { estado: 'no_aplica' };
+  const config = await deps.leerConfig(tenantId);
+  if (!config.activa || config.canal === 'whatsapp') return { estado: 'no_aplica' };
+  const ahora = deps.ahora();
+  const resumen = await leerResumenCorrida(tenantId, ahora, deps);
+  if (!resumen || totalRetenidas(resumen) === 0 || resumen.recibidasHoy === 0 || resumen.enviadasHoy !== 0) return { estado: 'no_aplica' };
+  if (deps.masNuevaRhEnCola) {
+    try { if (await deps.masNuevaRhEnCola(tenantId)) return { estado: 'no_aplica' }; } catch { return { estado: 'no_aplica' }; }
+  }
+  const fecha = hoyMx(ahora);
+  const huella = huellaCorrida(tenantId, fecha, resumen, 0);
+  try {
+    if ((await deps.avisosCorridaDesde(tenantId, inicioDiaMx(ahora).toISOString())).includes(huella)) return { estado: 'ya_avisada' };
+  } catch (err) {
+    // Sin poder saber si ya salió, no se arriesga repetirlo cada 5 minutos: espera a la siguiente pasada.
+    logger.warn('liqcorreo.aviso_corrida_sin_historial', { tenant: tenantId, err: err instanceof Error ? err.message : String(err) });
+    return { estado: 'no_aplica' };
+  }
+  const k = totalRetenidas(resumen);
+  const remitente = config.remitenteCorreo ?? REMITENTE_LOTE_RH;
+  const correo: Correo = {
+    asunto: `Liquidaciones: llegaron ${resumen.recibidasHoy}, ninguna salió, ${k} ${k === 1 ? 'retenida' : 'retenidas'}`,
+    avance: `${k} ${k === 1 ? 'bitácora retenida' : 'bitácoras retenidas'} y ningún desglose enviado a RH hoy.`,
+    titulo: 'Corrida de liquidaciones sin envíos',
+    parrafos: [
+      'En la corrida de hoy no salió ningún desglose a nómina o RH: lo que llegó del TMS quedó retenido.',
+      ...bloqueCorrida(resumen, 0),
+    ],
+    porQueLoRecibes: 'Recibes este aviso como correo emisor de los desgloses de pago de la flota.',
+  };
+  const res = await deps.enviar([remitente], correo, {
+    idempotencyKey: `liqcorrida:${fecha}:${huella}`, tenantId, remitenteCorreo: remitente, replyTo: responderAEfectivo(config) ?? REMITENTE_LOTE_RH, sobrio: true,
+    ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
+  });
+  if (!res.ok) {
+    logger.warn('liqcorreo.aviso_corrida_no_salio', { tenant: tenantId, motivo: res.motivo });
+    return { estado: 'no_enviado', motivo: res.motivo };
+  }
+  if (resumen.ancla) {
+    await deps.registrarEvento(tenantId, resumen.ancla, 'aviso_oficina', { accion: ACCION_COPIA_CORRIDA, huella, retenidas: k, recibidas: resumen.recibidasHoy })
+      .catch((err) => logger.warn('liqcorreo.aviso_corrida_sin_evento', { tenant: tenantId, err: err instanceof Error ? err.message : String(err) }));
+  }
+  return { estado: 'enviado', retenidas: k };
 }
 
 // ── Servicio ────────────────────────────────────────────────────────────────
@@ -566,12 +678,14 @@ export function llaveLote(tenantId: string, desgloses: readonly string[], buzone
 }
 
 /** C10: la copia del lote para la oficina es un AVISO sin adjuntos (la nómina no se copia a otro buzón). */
-export function armarCopiaLoteRh(correo: Correo, buzones: number): Correo {
+export function armarCopiaLoteRh(correo: Correo, buzones: number, bloque?: ReadonlyArray<string>): Correo {
   return {
     ...correo,
     asunto: `[Copia] ${correo.asunto}`,
     parrafos: [
       `Copia sin adjuntos: los archivos de Excel salieron a ${buzones} ${buzones === 1 ? 'buzón' : 'buzones'} de nómina o RH.`,
+      // 1-dic-2026: qué llegó del TMS, qué salió y qué quedó retenido (con motivo). Sin importes.
+      ...(bloque ?? []),
       ...correo.parrafos.filter((p) => !p.startsWith('Van adjuntos')),
     ],
     archivo: undefined,
@@ -765,6 +879,9 @@ async function procesarLoteRh(
       }
     }
 
+    // Lo que sale en TODA esta pasada (todas las partes): el «Enviadas» del bloque de la copia.
+    const enviadasCorrida = correos.reduce((n, c) => n + c.grupo.length, 0);
+    let resumenCorrida: Promise<ResumenCorrida | null> | undefined;
     // 6. Enviar cada correo: marca previa (un UPDATE), proveedor, anotación atómica (un RPC), liquidación `enviada` y copia sin adjuntos.
     const remitente = config.remitenteCorreo ?? REMITENTE_LOTE_RH;
     const responderA = responderAEfectivo(config) ?? REMITENTE_LOTE_RH;
@@ -842,7 +959,15 @@ async function procesarLoteRh(
         logger.info('liqcorreo.lote_enviado', { tenant: tenantId, buzones: buzones.length, desgloses: c.grupo.length, parte: c.parte, partes: c.partes, repetido: c.repetido });
         // C10: la copia para la oficina es un aviso SIN adjuntos al correo emisor de la flota (ventas@ por omisión). Best-effort.
         if (!buzones.includes(normal(remitente))) {
-          await deps.enviar([remitente], armarCopiaLoteRh(correo, buzones.length), {
+          // 1-dic-2026: el bloque «recibidas · enviadas · retenidas». Se lee DESPUÉS del envío a RH y anotado (no lo retrasa), una vez por
+          // flota y pasada; si falla o no hay reloj, la copia sale igual sin el bloque.
+          let bloque: string[] | undefined;
+          if (tope - deps.ahora().getTime() >= MARGEN_ENVIO_MS) {
+            resumenCorrida ??= leerResumenCorrida(tenantId, ahora, deps);
+            const r = await resumenCorrida;
+            if (r) bloque = bloqueCorrida(r, Math.max(r.enviadasHoy ?? 0, enviadasCorrida));
+          }
+          await deps.enviar([remitente], armarCopiaLoteRh(correo, buzones.length, bloque), {
             idempotencyKey: `${c.llave}:copia`, tenantId, remitenteCorreo: remitente, replyTo: responderA, sobrio: true,
             ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
           }).then((r) => { if (!r.ok) logger.warn('liqcorreo.copia_lote_no_salio', { tenant: tenantId, motivo: r.motivo }); })

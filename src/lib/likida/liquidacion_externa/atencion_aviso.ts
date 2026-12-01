@@ -90,6 +90,11 @@ export interface DependenciasAtencion {
   destinatarios: (tenantId: string) => Promise<string[]>;
   enviar: (para: string[], correo: Correo, op: OpcionesEnvio) => Promise<ResultadoEnvio>;
   enlaceBandeja: () => string;
+  /**
+   * 1-dic-2026: el aviso a la oficina cuando la corrida de hoy solo trajo retenidas y no salió ningún desglose a RH (sin entregas no hay
+   * lote ni copia). Best-effort: si lanza, solo se registra. Opcional: sin ella no corre. Ver `avisarCorridaSinEnvios`.
+   */
+  corridaSinEnvios?: (tenantId: string) => Promise<unknown>;
 }
 
 export async function dependenciasAtencionPorOmision(): Promise<DependenciasAtencion> {
@@ -112,6 +117,10 @@ export async function dependenciasAtencionPorOmision(): Promise<DependenciasAten
     },
     enviar: correo.enviarCorreo,
     enlaceBandeja: () => `${url.appUrl()}/dashboard/agentes/liquidacion/atencion`,
+    corridaSinEnvios: async (t) => {
+      const ec = await import('./entrega_correo');
+      return ec.avisarCorridaSinEnvios(t, ec.dependenciasEntregaCorreo());
+    },
   };
 }
 
@@ -227,6 +236,10 @@ export async function procesarAtencion(
       if (venceEn !== undefined && Date.now() >= venceEn) { r.cortadasPorReloj = (r.cortadasPorReloj ?? 0) + 1; continue; }
       const a = await avisarAtencionFlota(tenantId, deps);
       if (a.estado === 'enviado') r.avisos += 1;
+      // Aislado: que el aviso de la oficina falle no tumba el de la bandeja (ya salió) ni cuenta como error de la flota.
+      if (deps.corridaSinEnvios) {
+        await deps.corridaSinEnvios(tenantId).catch((err) => logger.warn('liqext.corrida_sin_envios_fallo', { tenantId, err: err instanceof Error ? err.message : String(err) }));
+      }
     } catch (e) {
       r.errores += 1;
       logger.error('liqext.atencion_flota_fallo', { tenantId, err: e instanceof Error ? e.message : String(e) });

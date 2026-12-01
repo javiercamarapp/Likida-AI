@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { getResumenNegocio } from '@/lib/admin/negocio';
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { getConsumoPorAgente, getPresupuestoPorProposito, type Insight, type GastoProposito } from '@/lib/admin/consumo';
 import { avisosDeTopeEncendidos, DIAS_SIN_REGISTRO_AVISO, diasSinRegistroIa, leerEstadoCreditoIa, type EstadoCreditoIa } from '@/lib/admin/estado-ia';
 import { listarAlertasTopeRecientes, type FilaAlertaTope } from '@/lib/llm/repo';
@@ -100,11 +101,11 @@ export default async function ConsumoPage() {
   const desdeAvisos = (() => { const d = new Date(`${hoy}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - (DIAS_AVISOS_TOPE - 1)); return d.toISOString().slice(0, 10); })();
   // Resiliencia POR SECCIÓN: el gasto del producto y el del back office caen por su lado; lo que no cargó LO DICE.
   const [r, consumo, proposito, credito, avisos] = await Promise.all([
-    getResumenNegocio().catch(() => null),
-    getConsumoPorAgente(ahoraMs()).catch(() => null),
-    getPresupuestoPorProposito().catch(() => null),
+    leerONull('admin.consumo.sin_resumen', getResumenNegocio()),
+    leerONull('admin.consumo.sin_consumo_agente', getConsumoPorAgente(ahoraMs())),
+    leerONull('admin.consumo.sin_presupuesto', getPresupuestoPorProposito()),
     leerEstadoCreditoIa(),
-    listarAlertasTopeRecientes(desdeAvisos).catch(() => null),
+    leerONull('admin.consumo.sin_alertas_tope', listarAlertasTopeRecientes(desdeAvisos)),
   ]);
   const todoCaido = r === null && consumo === null;
   const { t } = await getT('graficas');

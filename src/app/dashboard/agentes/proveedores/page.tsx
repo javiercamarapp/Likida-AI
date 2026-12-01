@@ -1,3 +1,4 @@
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoAccion, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
@@ -106,21 +107,21 @@ export default async function PaginaAgenteProveedores({
     // lo declara en pantalla (FE-13). Antes viajaba como default silencioso.
     // A37-S15-02: las 100 más recientes MÁS todas las pendientes (hasta 500).
     listarBandejaProveedor(tenantId, 100, 500),
-    getFiscalDeFlota(tenantId).catch(() => null),
+    leerONull('dashboard.proveedores.sin_fiscal', getFiscalDeFlota(tenantId)),
     // La ficha de corridas es SECUNDARIA: si su lectura falla, la bandeja sigue
     // y la ficha dice que no pudo leer — nunca "sin corridas" sobre una caída.
     ultimasCorridas(tenantId, 'proveedores').catch((): CorridaRegistrada[] | null => null),
     // El buzón es SECUNDARIO de esta página: si su lectura falla, la bandeja
     // sigue sirviendo, y la sección dice "no se pudo leer" — nunca "sin buzón",
     // que ofrecería generar (y rotar sin querer) encima del que quizá exista.
-    getBuzon(tenantId).catch(() => null),
+    leerONull('dashboard.proveedores.sin_buzon', getBuzon(tenantId)),
     // La entrega al contador y lo recibido por correo (Agente 9) también son SECUNDARIOS: una lectura caída
     // (`null`) se dice en su sección — nunca «sin envíos» ni «nada llegó» sobre una base ciega.
-    leerConfigEntrega(tenantId).catch(() => null),
-    listarLotes(tenantId, 15).catch(() => null),
-    contarSinEntregar(tenantId).catch(() => null),
-    listarRecepciones(tenantId, 30).catch(() => null),
-    conteoBuzon(tenantId, new Date(), 30).catch(() => null),
+    leerONull('dashboard.proveedores.sin_config_entrega', leerConfigEntrega(tenantId)),
+    leerONull('dashboard.proveedores.sin_lotes', listarLotes(tenantId, 15)),
+    leerONull('dashboard.proveedores.sin_conteo_por_entregar', contarSinEntregar(tenantId)),
+    leerONull('dashboard.proveedores.sin_recepciones', listarRecepciones(tenantId, 30)),
+    leerONull('dashboard.proveedores.sin_conteo_buzon', conteoBuzon(tenantId, new Date(), 30)),
   ]);
   const rfcFlota = fiscal?.flota?.rfc || null;
   const dominioConfigurado = dominioBuzon() !== null;
@@ -145,7 +146,7 @@ export default async function PaginaAgenteProveedores({
       return { error: tx('rest.no_pude_leerlo_como_cfdi_xml') };
     }
 
-    const rfc = (await getFiscalDeFlota(tenantId).catch(() => null))?.flota?.rfc || null;
+    const rfc = (await leerONull('dashboard.proveedores.sin_fiscal', getFiscalDeFlota(tenantId)))?.flota?.rfc || null;
     // El estatus SAT se consulta al ingerir (jamás lanza; SAT caído → 'pendiente').
     const estadoSat = await estadoSatDeCfdi(xml);
     const r = await guardarFacturaProveedor(tenantId, xml, texto, rfc, 'subida', estadoSat);
@@ -191,7 +192,7 @@ export default async function PaginaAgenteProveedores({
     if (archivo.size > MAX_FOTO_BYTES) return { error: MENSAJE_ARCHIVO_GRANDE };
 
     const dataUrl = `data:${archivo.type};base64,${Buffer.from(await archivo.arrayBuffer()).toString('base64')}`;
-    const rfc = (await getFiscalDeFlota(tenantId).catch(() => null))?.flota?.rfc || null;
+    const rfc = (await leerONull('dashboard.proveedores.sin_fiscal', getFiscalDeFlota(tenantId)))?.flota?.rfc || null;
     const r = await ingresarFacturaDesdeFoto(tenantId, dataUrl, rfc);
     if (!r.ok) {
       const mensajes: Record<typeof r.motivo, string> = {

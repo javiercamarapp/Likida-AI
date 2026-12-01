@@ -21,7 +21,7 @@ import type { Desglose, Excepcion } from './repo_correo';
 import type { ResultadoLiberar } from './liberar_envio';
 import {
   ACCION_EVENTO, ACCIONES_DECISION, ACCION_MARCA_EXTRAORDINARIA, decisionDeEvento, decisionesDeExcepcion, esEstadoFinal, estadoDeDecisiones,
-  esExcepcionSinDesglose, type AccionDecision, type DecisionRegistrada,
+  esExcepcionSinDesglose, liberablesSinRegla, TOPE_LIBERAR_EN_BLOQUE, type AccionDecision, type DecisionRegistrada, type ItemAtencion,
 } from './atencion';
 
 export type ObjetivoAtencion = { tipo: 'liquidacion'; id: string } | { tipo: 'excepcion'; id: number };
@@ -161,4 +161,36 @@ async function decidirExcepcion(
   const decision = { accion, actor: actor.userId, rol: actor.rol, nota, en: deps.ahora().toISOString() };
   const ok = await deps.anotarDecisionExcepcion(tenantId, x, decision, accion === 'descartar', deps.ahora());
   return ok ? { estado: 'ok', accion } : rechazo('conflicto');
+}
+
+export type ResultadoBloque =
+  | { estado: 'ok'; liberadas: number; rechazadas: number; restantes: number }
+  | { estado: 'rechazado'; motivo: 'sin_permiso' | 'nada_que_liberar' };
+
+/**
+ * Liberar y enviar, de un solo gesto, TODAS las retenidas cuyo único motivo es «tipo de operador sin regla» (hasta `TOPE_LIBERAR_EN_BLOQUE`
+ * por gesto). No cambia la política: es el mismo `decidirAtencion(…, 'liberar')` de una en una —mismo permiso, mismo candado de decisión
+ * final N7, mismos destinatarios, mismo evento con actor y nota—, así que una que ya no se puede liberar (sin destinatarios, ya decidida,
+ * omitida por corte) solo se cuenta como rechazada y NO frena a las demás. El llamador pasa los renglones recién leídos de la bandeja:
+ * la elegibilidad se recalcula aquí, nunca viene del navegador.
+ */
+export async function liberarSinReglaEnBloque(
+  tenantId: string, items: ReadonlyArray<ItemAtencion>, actor: { userId: string; rol: string }, notaCruda: string | null, deps: DependenciasDecision,
+): Promise<ResultadoBloque> {
+  if (!puedeDecidirAtencion(actor.rol)) return { estado: 'rechazado', motivo: 'sin_permiso' };
+  const { ids } = liberablesSinRegla(items);
+  if (ids.length === 0) return { estado: 'rechazado', motivo: 'nada_que_liberar' };
+  const lote = ids.slice(0, TOPE_LIBERAR_EN_BLOQUE);
+  const nota = limpiarNota(notaCruda) ?? 'Liberada en bloque: tipo de operador sin regla';
+  let liberadas = 0;
+  let rechazadas = 0;
+  for (const id of lote) {
+    try {
+      const r = await decidirAtencion(tenantId, { tipo: 'liquidacion', id }, 'liberar', actor, nota, deps);
+      if (r.estado === 'ok') liberadas += 1; else rechazadas += 1;
+    } catch {
+      rechazadas += 1;
+    }
+  }
+  return { estado: 'ok', liberadas, rechazadas, restantes: ids.length - lote.length };
 }

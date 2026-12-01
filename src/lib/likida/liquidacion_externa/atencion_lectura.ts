@@ -14,7 +14,7 @@ import {
   contarAbiertas, decisionDeEvento, decisionesDeExcepcion, esExcepcionSinDesglose, estadoDeDecisiones, evaluarExtraordinaria, filtrarItems,
   motivoDeExcepcion, motivosDeMarca, motivosDeRetencion, motivosDeTipos, nombreDescarga, paginarItems, POR_PAGINA_ATENCION,
   type DecisionRegistrada, type EstadoDecision, type FiltroAtencion, type ItemAtencion, type MotivoAtencion, type MotivoExtraordinaria,
-  type PerfilOperador, type ResumenLiquidacion,
+  liberablesSinRegla, type LiberablesSinRegla, type PerfilOperador, type ResumenLiquidacion,
 } from './atencion';
 import type { EventoAtencion, Excepcion, OperadorFicha, ResumenLiquidacionFila, TipoExcepcion } from './repo_correo';
 
@@ -25,7 +25,7 @@ const diaMx = (iso: string): string => hoyMx(new Date(iso));
 
 export type LecturaBandeja =
   | { ok: false }
-  | { ok: true; items: ItemAtencion[]; pagina: number; paginas: number; filtradas: number; abiertas: number; total: number };
+  | { ok: true; items: ItemAtencion[]; pagina: number; paginas: number; filtradas: number; abiertas: number; total: number; sinRegla?: LiberablesSinRegla };
 
 function agrupar(eventos: ReadonlyArray<EventoAtencion>) {
   const decisiones = new Map<string, DecisionRegistrada[]>();
@@ -63,7 +63,7 @@ export async function cargarBandeja(tenantId: string, filtro: FiltroAtencion, pa
     const todos = await leerItemsAtencion(tenantId);
     const filtrados = filtrarItems(todos, filtro, diaMx);
     const p = paginarItems(filtrados, pagina, POR_PAGINA_ATENCION);
-    return { ok: true, items: p.items, pagina: p.pagina, paginas: p.paginas, filtradas: p.total, abiertas: contarAbiertas(todos), total: todos.length };
+    return { ok: true, items: p.items, pagina: p.pagina, paginas: p.paginas, filtradas: p.total, abiertas: contarAbiertas(todos), total: todos.length, sinRegla: liberablesSinRegla(todos) };
   } catch {
     return { ok: false };
   }

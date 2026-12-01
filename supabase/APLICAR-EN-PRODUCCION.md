@@ -292,6 +292,15 @@ antes de asumir que ya corrieron.
 
 **Después:** `select proname from pg_proc where proname = 'bo_autorizar_pago_vendedor';` debe dar una fila; `select id, file_size_limit from storage.buckets order by id;` no debe tener `null` en los siete buckets de la 1028 (los que existan). Builds de Vercel que provoca aplicar esto: 0.
 
+## Re-auditoría 1-dic-2026, ronda 3 (1029) — pendiente de aplicar
+
+**Qué hace.** Aditiva e idempotente, con la reversa en su cabecera; no cambia filas.
+- **1029** (C22/R04-08): reescribe `corridas_fallidas_por_grupo` (misma firma, mismas columnas, solo service_role) sin la subconsulta correlacionada por fallo: el último ok/parcial se agrega una vez por agente y flota. Crea el índice parcial `agente_corrida_ultimo_ok_idx`. La llama el layout de `/admin` (hoy 294 ms de media). El código no cambia: sin la 1029 sigue funcionando con la formulación de la 0870.
+
+**Orden:** después de la 1028, una sola (nunca `db push`), con respaldo antes. Puede ir antes o después del despliegue del código.
+
+**Después:** `select indexname from pg_indexes where indexname = 'agente_corrida_ultimo_ok_idx';` debe dar una fila y `select count(*) from public.corridas_fallidas_por_grupo();` debe responder sin error. Builds de Vercel que provoca aplicar esto: 0.
+
 ## Factores reconocidos del superadmin (1021, re-auditoría 1-dic-2026, N1) — ANTES del despliegue
 
 **Qué hace.** Tabla `superadmin_factor_aprobado` (deny-all salvo service_role) y función `reconocer_factores_superadmin_vigentes()`. Con el código de esta rama la consola del superadmin solo abre si **todos** sus factores TOTP verificados están reconocidos; un TOTP inscrito directo contra la API de Auth con una sesión AAL1 ya no abre nada. La migración corre la función una vez: reconoce los factores **ya verificados** de los superadmins activos, no borrados y **no baneados** (vía `respaldo_1021`). Así el superadmin legítimo que hoy tiene factor sigue entrando sin hacer nada.

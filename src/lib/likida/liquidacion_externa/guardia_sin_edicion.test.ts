@@ -159,6 +159,9 @@ describe('guardia: enumeración de rutas y acciones de servidor', () => {
       // 30-nov-2026, «Necesitan atención»: revisada. Solo decide (liberar = `liberarEnvio` sobre el Excel ya generado; pendiente = un
       // evento con nota; descartar = omitir lo que siga en cola y cerrar excepciones). Nunca toca un importe ni un renglón.
       'atencion/page.tsx#decidir',
+      // 1-dic-2026: la liberación en bloque de las retenidas SOLO por «tipo de operador sin regla»: reutiliza `decidirAtencion('liberar')` una por una
+      // (mismo permiso, candado N7 y destinatarios); la lista se recalcula en el servidor y nunca toca un importe ni un renglón.
+      'atencion/page.tsx#liberarEnBloque',
       'configuracion/page.tsx#accionGuardar',
       'formato/page.tsx#accionGuardarAjustes',
       'formato/page.tsx#accionGuardarTelefonos',

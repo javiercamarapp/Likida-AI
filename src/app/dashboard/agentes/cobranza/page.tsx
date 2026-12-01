@@ -1,3 +1,4 @@
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { Tarjeta } from '@/app/ui-v2/componentes';
 import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
@@ -28,7 +29,7 @@ export const dynamic = 'force-dynamic';
 
 /** Sección secundaria que no se pudo leer → null → su leyenda honesta. */
 function safe<T>(fn: () => Promise<T>): Promise<T | null> {
-  return fn().catch(() => null);
+  return leerONull('dashboard.cobranza.seccion_sin_leer', fn);
 }
 
 type SpFlota = { vista?: string; tenant?: string; rol?: string };

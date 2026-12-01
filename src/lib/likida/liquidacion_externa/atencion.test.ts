@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   UMBRAL_EXTRAORDINARIA, armarItems, calcularPerfil, contarAbiertas, decisionDeEvento, esExcepcionSinDesglose, estadoDeDecisiones,
-  evaluarExtraordinaria, evaluarLote, filtrarItems, motivosDeRetencion, paginarItems, FILTRO_ATENCION_VACIO,
-  type BitacoraHistorial, type DecisionRegistrada, type ResumenLiquidacion,
+  evaluarExtraordinaria, evaluarLote, filtrarItems, liberablesSinRegla, motivosDeRetencion, paginarItems, FILTRO_ATENCION_VACIO,
+  type BitacoraHistorial, type DecisionRegistrada, type ItemAtencion, type ResumenLiquidacion,
 } from './atencion';
 import { MARCA_RETENIDA_OMITIDA } from './desglose_reglas';
 import type { Excepcion } from './repo_correo';
@@ -213,5 +213,25 @@ describe('perfil del operador', () => {
 
   it('sin bitácoras no inventa cifras', () => {
     expect(calcularPerfil([], 0, (i) => i)).toMatchObject({ bitacoras: 0, netoPromedio: null, netoMinimo: null, primera: null });
+  });
+});
+
+describe('liberablesSinRegla (liberar en bloque, ronda 3)', () => {
+  const it0 = (extra: Partial<ItemAtencion>): ItemAtencion => ({
+    clave: 'liq:x', tipo: 'retenida', tipos: ['retenida'], liquidacionId: 'x', excepcionId: null, bitacora: 'B', operadorId: null, operadorNombre: null,
+    numeroEmpleado: null, fecha: '2026-11-30T00:00:00Z', periodoDesde: null, periodoHasta: null, neto: 1, moneda: 'MXN',
+    motivos: [{ tipo: 'tipo_sin_regla', tipoOperador: 'rabon' }], estado: 'sin_revisar', ultima: null, ...extra,
+  });
+  it('solo cuenta retenidas abiertas cuyo ÚNICO motivo es tipo_sin_regla, agrupadas por tipo', () => {
+    const r = liberablesSinRegla([
+      it0({ liquidacionId: 'a' }), it0({ liquidacionId: 'b', estado: 'pendiente' }),
+      it0({ liquidacionId: 'c', motivos: [{ tipo: 'tipo_sin_regla', tipoOperador: null }] }),
+      it0({ liquidacionId: 'd', motivos: [{ tipo: 'tipo_sin_regla', tipoOperador: 'rabon' }, { tipo: 'sin_poliza' }] }),
+      it0({ liquidacionId: 'e', estado: 'liberada' }), it0({ liquidacionId: 'f', estado: 'descartada' }),
+      it0({ liquidacionId: 'g', tipos: ['extraordinaria'] }), it0({ liquidacionId: null, tipos: ['excepcion'] }),
+      it0({ liquidacionId: 'h', motivos: [] }),
+    ]);
+    expect(r.ids).toEqual(['a', 'b', 'c']);
+    expect(r.porTipo).toEqual({ rabon: 2, '(sin tipo)': 1 });
   });
 });
