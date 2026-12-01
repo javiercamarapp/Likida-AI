@@ -148,6 +148,22 @@ jobs:
         if: steps.cambios.outputs.relevante == 'true'
         run: node scripts/ci/e2e/sembrar-e2e.mjs
 
+      # C16 (auditoría 30-nov-2026): el primer factor de un superadmin exige autorización fuera de banda
+      # (`LIKIDA_SUPERADMIN_ALTA_FACTOR`, ids de app_user; vacía en producción = nadie lo inscribe solo con la sesión). La
+      # suite inscribe por UI el TOTP del superadmin SINTÉTICO (superadmin.e2e@likida.test, pruebas-navegador/apoyo/mfa.ts):
+      # aquí se autoriza SOLO ese id, leído de la base de la pila local (127.0.0.1:54322, efímera del runner). Va a
+      # $GITHUB_ENV y lo heredan los dos `next start` de abajo. Fail closed: sin id, el paso truena con nombre.
+      - name: Autorizar el primer factor del superadmin sintético (solo pila local)
+        if: steps.cambios.outputs.relevante == 'true'
+        run: |
+          id=$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -tA -v ON_ERROR_STOP=1 \
+            -c "select id from public.app_user where email = 'superadmin.e2e@likida.test' and rol = 'superadmin'")
+          if ! printf '%s' "$id" | grep -Eq '^[0-9a-f-]{36}$'; then
+            echo "::error::No se encontró el superadmin sintético sembrado para autorizar su primer factor."
+            exit 1
+          fi
+          echo "LIKIDA_SUPERADMIN_ALTA_FACTOR=$id" >> "$GITHUB_ENV"
+
       # Build PROPIO de este workflow: las NEXT_PUBLIC_* se hornean en el
       # bundle del cliente, así que el build de ci.yml (placeholders) no
       # sirve aquí — este apunta al Supabase del runner.
@@ -220,6 +236,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ env.SUPABASE_SERVICE_ROLE_KEY }}
           NEXT_PUBLIC_APP_URL: http://localhost:3000
           OPENROUTER_API_KEY: e2e-placeholder
+          LIKIDA_SUPERADMIN_ALTA_FACTOR: ${{ env.LIKIDA_SUPERADMIN_ALTA_FACTOR }}
 
       - name: Suite de navegador (pruebas-navegador/)
         if: steps.cambios.outputs.relevante == 'true'
@@ -264,6 +281,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ env.SUPABASE_SERVICE_ROLE_KEY }}
           NEXT_PUBLIC_APP_URL: http://localhost:3000
           OPENROUTER_API_KEY: e2e-placeholder
+          LIKIDA_SUPERADMIN_ALTA_FACTOR: ${{ env.LIKIDA_SUPERADMIN_ALTA_FACTOR }}
 
       - name: Suite de navegador con la UI v2 forzada (escritorio + Pixel 7)
         if: ${{ (!cancelled()) && steps.cambios.outputs.relevante == 'true' }}
