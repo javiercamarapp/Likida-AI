@@ -143,7 +143,10 @@ export type VeredictoMfaSuperadmin =
 export const TOPE_AAL2_SUPERADMIN_MIN_POR_OMISION = 720;
 
 /** Minutos que vale el TOTP del superadmin (`LIKIDA_SUPERADMIN_MFA_TOPE_MIN`; por omisión 12 h). Ilegible → omisión; acotado a 15–1440. */
-export function topeAal2SuperadminMin(env: Record<string, string | undefined> = process.env): number {
+// Por omisión se lee la variable POR NOMBRE (no `process.env` entero): así el inventario de `.env.example` (runbook.test.ts) la ve.
+export function topeAal2SuperadminMin(
+  env: Record<string, string | undefined> = { LIKIDA_SUPERADMIN_MFA_TOPE_MIN: process.env.LIKIDA_SUPERADMIN_MFA_TOPE_MIN },
+): number {
   const crudo = Number((env.LIKIDA_SUPERADMIN_MFA_TOPE_MIN ?? '').trim());
   if (!Number.isFinite(crudo) || crudo <= 0) return TOPE_AAL2_SUPERADMIN_MIN_POR_OMISION;
   return Math.min(1440, Math.max(15, Math.round(crudo)));
@@ -162,7 +165,7 @@ export async function veredictoMfaSuperadmin(
   const edadMs = (opts.ahoraMs ?? Date.now()) - e.totpVerificadoEn * 1000;
   // Una marca futura (reloj de Auth adelantado) no es «reciente de sobra»: un minuto de tolerancia, más allá se cierra.
   if (edadMs < -60_000) return 'retar';
-  return edadMs <= topeAal2SuperadminMin(opts.env ?? process.env) * 60_000 ? 'ok' : 'retar';
+  return edadMs <= topeAal2SuperadminMin(opts.env) * 60_000 ? 'ok' : 'retar';
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -178,7 +181,7 @@ export async function veredictoMfaSuperadmin(
 
 export function superadminPuedeInscribirPrimerFactor(
   userId: string,
-  env: Record<string, string | undefined> = process.env,
+  env: Record<string, string | undefined> = { LIKIDA_SUPERADMIN_ALTA_FACTOR: process.env.LIKIDA_SUPERADMIN_ALTA_FACTOR },
 ): boolean {
   const lista = (env.LIKIDA_SUPERADMIN_ALTA_FACTOR ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
   return !!userId && lista.includes(userId.trim().toLowerCase());
