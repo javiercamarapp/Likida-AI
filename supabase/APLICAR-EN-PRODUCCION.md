@@ -262,3 +262,16 @@ antes de asumir que ya corrieron.
 **Después:** `select pg_get_constraintdef(oid) from pg_constraint where conname='app_user_rol_dominio';` debe listar los seis roles. Humo: el dueño de una flota con perfil `cinco_agentes` invita a una persona con el rol «Nómina y RH» desde `/dashboard/usuarios` (la opción no aparece en flotas sin perfil ni para contador/encargado/superadmin); esa persona aterriza en `/dashboard/agentes/liquidacion`, ve seis conteos y ninguna otra pantalla.
 
 **Si algo se rompe:** pasar a esos usuarios a otro rol o darlos de baja, y la REVERSA de la cabecera. Builds de Vercel que provoca aplicar esto: 0.
+
+## Auditoría 30-nov y re-auditoría 1-dic-2026 (1016 a 1020) — pendientes de aplicar
+
+**Qué hacen.** Todas aditivas e idempotentes, con la reversa en su cabecera; ninguna cambia filas existentes.
+- **1016** (C02/C03): función `marcar_lote_correo_enviado`, anota en una sola sentencia todas las filas de un correo de lote de RH. Sin ella el código cae a anotar fila por fila (el modo que repitió correos el 30-nov).
+- **1017** (C09): columna `liquidacion_correo_config.envia_operador` (true por omisión). El código la tolera ausente (vale true); para el modo «solo RH» de la piloto hay que aplicarla y luego poner `envia_operador = false`.
+- **1018** (C12): amplía el CHECK `tenant_api_key_area_dominio` con `ingesta_liquidaciones`. **Va antes de emitir la llave de solo ingesta del TMS** (`docs/operacion/liquidacion-externa.md`); sin ella el insert de la llave falla.
+- **1019** (C35): disparador que frena `delete from tenant` cuando hay evidencia fiscal (`cfdi_xml` o factura no borrador), salvo QA (`ZZZ `) o baja autorizada en la transacción.
+- **1020** (N3): función `purgar_cuerpo_webhook_tms`, que encola para borrado de Storage los cuerpos crudos del webhook del TMS con más de 90 días. El cron `purgar` la tolera ausente (avisa en el log y no cuenta como fallo).
+
+**Orden:** 1016, 1017, 1018, 1019, 1020, una por una (ver «El procedimiento correcto»; nunca `db push`), con respaldo antes. Las cinco pueden ir antes del despliegue del código: ninguna rompe el código vigente.
+
+**Después:** `select proname from pg_proc where proname in ('marcar_lote_correo_enviado', 'purgar_cuerpo_webhook_tms', 'tenant_freno_borrado_fiscal');` debe dar las tres; `select pg_get_constraintdef(oid) from pg_constraint where conname = 'tenant_api_key_area_dominio';` debe incluir `ingesta_liquidaciones`; `select column_default from information_schema.columns where table_name = 'liquidacion_correo_config' and column_name = 'envia_operador';` debe dar `true`. Builds de Vercel que provoca aplicar esto: 0.
