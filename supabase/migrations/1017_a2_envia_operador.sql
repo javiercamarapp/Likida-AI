@@ -8,4 +8,4 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 alter table public.liquidacion_correo_config add column if not exists envia_operador boolean not null default true;
 comment on column public.liquidacion_correo_config.envia_operador is
-  '1016: false = modo «solo RH»: el desglose no se manda al operador ni se abre operador_sin_correo. Encendida (true) por omisión.';
+  '1017: false = modo «solo RH»: el desglose no se manda al operador ni se abre operador_sin_correo. Encendida (true) por omisión.';
