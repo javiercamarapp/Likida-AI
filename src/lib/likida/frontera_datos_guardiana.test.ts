@@ -774,7 +774,10 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 370;
 // Integración de la re-auditoría 1-dic-2026 (ramas N1 y fix/reaud-resto juntas): 2,683 → 2,685 (+2, 0 archivos nuevos). Cada rama cabía sola en el
 // techo porque la otra no estaba; juntas suman las 2 llamadas de `lib/auth/superadmin_factor.ts` (N1: leer y anotar factores reconocidos, tabla
 // deny-all solo service_role) por encima del margen que la otra rama ya consumió. Funcionalidad nueva, no código migrado.
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_685;
+// Pagos a vendedores serializados por vendedor (re-auditoría 1-dic-2026, segunda ronda, C37/R07-07): 2,685 → 2,686 (+1, 0 archivos nuevos):
+// `backoffice/pago-vendedor.ts#autorizarPago` llama la RPC `bo_autorizar_pago_vendedor` (mig. 1027, for update y saldo en la misma
+// transacción). Tabla de plataforma sin tenant; el camino anterior queda solo como respaldo sin la 1027.
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_686;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.
