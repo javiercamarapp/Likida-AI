@@ -111,6 +111,12 @@ export const publico: Record<keyof typeof publicoEs, string> = {
   'pg.xml.sin_folio': 'There is no complement XML with that folio on this invoice. Go back to the link page: it lists the ones that exist and their status.',
 
   'av.meta.titulo': 'Privacy notice',
+  'av.caducada.rotulo': 'Privacy notice',
+  'av.caducada.titulo': 'This link is no longer valid',
+  'av.caducada.apoyo': 'For your security, links to your company\'s privacy notice now carry a signature, and this one does not.',
+  'av.caducada.p1': 'The notice is still available: your company sends it with the new link together with your next pay breakdown. If you need it sooner, ask your company\'s office or Human Resources.',
+  'av.caducada.p2': 'No data about your company or about you is shown here: the old link does not reveal which company it belongs to.',
+  'av.caducada.likida': 'How Likida handles data as a data processor',
   'av.integral.rotulo': 'Full privacy notice',
   'av.integral.apoyo': 'Effective since {fecha} · Federal Law on Personal Data Protection Held by Private Parties (LFPDPPP)',
   'av.integral.pie': 'The tool that processes this data is operated by <strong>Likida</strong> as data processor, on behalf of and under the instructions of {responsable}. This notice is hosted here at the company\'s request; the company remains responsible for your data. (Courtesy translation pending legal review; the Spanish version prevails.)',

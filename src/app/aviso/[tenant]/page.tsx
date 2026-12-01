@@ -68,6 +68,18 @@ function ConNegritas({ texto }: { texto: string }) {
   );
 }
 
+function LigaCaducada({ t }: { t: Awaited<ReturnType<typeof getT>>['t'] }) {
+  return (
+    <MarcoPublico rotulo={t('av.caducada.rotulo')} titulo={t('av.caducada.titulo')} apoyo={t('av.caducada.apoyo')}>
+      <div className="rv-pub__prosa">
+        <p>{t('av.caducada.p1')}</p>
+        <p>{t('av.caducada.p2')}</p>
+        <p><a href="/privacidad">{t('av.caducada.likida')}</a></p>
+      </div>
+    </MarcoPublico>
+  );
+}
+
 export default async function AvisoIntegral({ params, searchParams }: {
   params: Promise<{ tenant: string }>;
   searchParams?: Promise<{ k?: string | string[] }>;
@@ -81,7 +93,10 @@ export default async function AvisoIntegral({ params, searchParams }: {
   // ruido de un rastreador, y `maybeSingle` con un uuid inválido devuelve error
   // de Postgres, no `null` — se leería como una caída.
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenant)) notFound();
-  // C30: sin la firma de la liga, 404 sin tocar la base (no distingue «existe» de «no existe»).
+  // N4 (re-auditoría 1-dic-2026): las ligas enviadas ANTES de la firma (sin `k`) no dan 404 mudo: explican que caducó y cómo
+  // pedir la nueva. Sin tocar la base ni nombrar a la flota, así que tampoco distingue «existe» de «no existe».
+  if (k === undefined) return <LigaCaducada t={t} />;
+  // C30: con una firma alterada o de otra flota, 404 sin tocar la base (no distingue «existe» de «no existe»).
   if (!verificarAvisoFlota(tenant, typeof k === 'string' ? k : null)) notFound();
 
   const datos = await getDatosResponsable(tenant);
