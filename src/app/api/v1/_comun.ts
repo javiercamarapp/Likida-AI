@@ -38,7 +38,7 @@
 
 import { NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
-import { rateLimit, clientIp } from '@/lib/ratelimit';
+import { rateLimit, clientIp, limiteAgotado } from '@/lib/ratelimit';
 import { resolverTenantApi } from '@/lib/auth/tenant-api';
 import { apiDenegadaPorPerfil, MOTIVO_PERFIL_API } from '@/lib/auth/perfil_tenant';
 import { llaveDelHeader, resolverLlave } from '@/lib/auth/llave-api';
@@ -146,6 +146,9 @@ export const TASA_POR_FLOTA = 240;
 export const TASA_POR_LLAVE = 240;
 /** Antes de resolver una llave (un viaje a la base por prefijo): tope ALTO por IP contra inundaciones de llaves inventadas. */
 export const TASA_IP_CON_LLAVE = 600;
+/** N8 (re-auditoría 1-dic-2026): llaves que NO abren (401) por IP y minuto. Agotado, la IP recibe 429 sin consultar la base: un
+ *  `Bearer` inventado ya no sube el tope de 60 a 600 consultas por minuto. Holgura para un TMS que se equivoca al rotar su llave. */
+export const TASA_IP_LLAVE_FALLIDA = 30;
 export const VENTANA_MS = 60_000;
 
 export type Acceso =
@@ -226,9 +229,9 @@ export async function abrir(req: Request, area: Area): Promise<Acceso> {
   const dentroIp = bearer
     ? await rateLimit(`v1:ip-llave:${ip}`, TASA_IP_CON_LLAVE, VENTANA_MS, { fallaCerrado: false })
     : await rateLimit(`v1:ip:${ip}`, TASA_ANONIMA, VENTANA_MS);
-  if (!dentroIp) {
-    return { ok: false, respuesta: errorApi('demasiadas_peticiones', `Máximo ${topeIp} peticiones por minuto sin identificar. Espera un momento.`) };
-  }
+  const topeIpAgotado = (tope: number): Acceso =>
+    ({ ok: false, respuesta: errorApi('demasiadas_peticiones', `Máximo ${tope} peticiones por minuto sin identificar. Espera un momento.`) });
+  if (!dentroIp) return topeIpAgotado(topeIp);
 
   // ── LA LLAVE MANDA SOBRE LA COOKIE ─────────────────────────────────────
   //
@@ -243,6 +246,10 @@ export async function abrir(req: Request, area: Area): Promise<Acceso> {
   // `rol` sintético para que `puedeVerArea` de abajo la aplique sin conocer la
   // diferencia. Un solo camino de autorización, dos formas de identificarse.
   if (bearer) {
+    // N8: quien ya falló demasiadas llaves desde esta IP no vuelve a costar una consulta a la base.
+    if (await limiteAgotado(`v1:ip-llave-fallida:${ip}`, TASA_IP_LLAVE_FALLIDA, VENTANA_MS)) {
+      return topeIpAgotado(TASA_IP_LLAVE_FALLIDA);
+    }
     let l: Awaited<ReturnType<typeof resolverLlave>>;
     try {
       l = await resolverLlave(bearer);
@@ -251,7 +258,10 @@ export async function abrir(req: Request, area: Area): Promise<Acceso> {
     }
     if (!l.ok) {
       // CT-SEG-11: una llave que no abre (401) deja fila con la red de la petición; un 503 de infraestructura no es un intento.
-      if (l.status === 401) await esperarRegistro(registrarLlaveInvalida(req, l.motivo));
+      if (l.status === 401) {
+        await esperarRegistro(registrarLlaveInvalida(req, l.motivo));
+        await rateLimit(`v1:ip-llave-fallida:${ip}`, TASA_IP_LLAVE_FALLIDA, VENTANA_MS, { fallaCerrado: false });
+      }
       const codigo: CodigoError = l.status === 401 ? 'no_autenticado' : 'dependencia_no_disponible';
       return { ok: false, respuesta: errorApi(codigo, l.motivo) };
     }
