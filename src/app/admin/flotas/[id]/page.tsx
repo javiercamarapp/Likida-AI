@@ -13,6 +13,7 @@ import { EstadoError } from '../../../ui-v2/componentes';
 import { EsqueletoFicha } from '../../../ui-v2/esqueletos';
 import type { ResultadoAccion } from '../../ui/forma';
 import { getResumenNegocio } from '@/lib/admin/negocio';
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { getOnboardingFlotas } from '@/lib/admin/onboarding';
 import { casillasDeArranque } from '@/lib/admin/arranque';
 import { getPersonas } from '@/lib/admin/personas';
@@ -108,20 +109,20 @@ export default async function PaginaFicha({ params, searchParams }: { params: Pr
 
   // Sección aparte, resiliente por su lado: sin la 0297 aplicada, o con la
   // lectura caída, la ficha entera NO debe dejar de mostrarse por esto.
-  const interruptoresPipeline = await getInterruptoresPipelineDeTenant(id).catch(() => null);
+  const interruptoresPipeline = await leerONull('admin.flota_ficha.sin_interruptores', getInterruptoresPipelineDeTenant(id));
 
   // `leerAgenteChoferHabilitado` nunca lanza y falla cerrado: «compuerta_ilegible» se dice como tal, no como «apagado».
   const agenteChofer = await leerAgenteChoferHabilitado(id);
 
   // Los planes, resiliente por su lado: `null` = no se pudieron leer (se dice), nunca una lista vacía que parezca «no hay planes».
-  const planes = await getPlanes().then((l) => l.map((p) => ({ clave: p.clave, nombre: p.nombre }))).catch(() => null);
+  const planes = await leerONull('admin.flota_ficha.sin_planes', getPlanes().then((l) => l.map((p) => ({ clave: p.clave, nombre: p.nombre }))));
 
   // Arranque y equipo, cada lectura por su lado: una que falle deja SU sección en «no se pudo leer» y la ficha sigue.
   const [resumen, onboarding, telefonos, personasTodas] = await Promise.all([
-    getResumenNegocio().catch(() => null),
-    getOnboardingFlotas().catch(() => null),
-    telefonosJefe([id]).catch(() => null),
-    getPersonas().catch(() => null),
+    leerONull('admin.flota_ficha.sin_resumen', getResumenNegocio()),
+    leerONull('admin.flota_ficha.sin_onboarding', getOnboardingFlotas()),
+    leerONull('admin.flota_ficha.sin_telefonos', telefonosJefe([id])),
+    leerONull('admin.flota_ficha.sin_personas', getPersonas()),
   ]);
   const fila = resumen?.flotas.find((x) => x.id === id);
   const arranque = resumen === null || !fila ? null : {

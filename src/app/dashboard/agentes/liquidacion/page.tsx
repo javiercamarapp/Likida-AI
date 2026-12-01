@@ -1,3 +1,4 @@
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoAccion, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
@@ -75,7 +76,7 @@ function puedeOperarLiquidacion(rol: string): boolean {
  *  Mismo patrón `safe` que inicio-contenido: una gráfica caída no tumba la
  *  página, pero TAMPOCO pinta un cero sin medir. */
 function safe<T>(fn: () => Promise<T>): Promise<T | null> {
-  return fn().catch(() => null);
+  return leerONull('dashboard.liquidacion.seccion_sin_leer', fn);
 }
 
 

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { getResumenNegocio } from '@/lib/admin/negocio';
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { getOnboardingFlotas, type OnboardingFlota } from '@/lib/admin/onboarding';
 import { casillasDeArranque, resumenArranque } from '@/lib/admin/arranque';
 import { telefonosJefe } from '@/lib/likida/contactos';
@@ -66,14 +67,14 @@ export default async function FlotasPage({ searchParams }: { searchParams?: Prom
   // A39-S05-01/S06-01: puerta PROPIA en el render (el layout no se re-ejecuta en una petición RSC parcial).
   await requireSuperadmin();
   const sp = (await searchParams) ?? {};
-  const r = await getResumenNegocio().catch(() => null);
+  const r = await leerONull('admin.flotas.sin_resumen', getResumenNegocio());
   if (r === null) return <PantallaClientes t={t}><EstadoError reintentar>{t('flotas.no_se_pudo_leer_3')}</EstadoError></PantallaClientes>;
 
   const [telefonos, onboarding, planes, techos] = await Promise.all([
-    r.flotas.length === 0 ? Promise.resolve<Record<string, string> | null>({}) : telefonosJefe(r.flotas.map((f) => f.id)).catch(() => null),
-    getOnboardingFlotas().catch(() => null as Map<string, OnboardingFlota> | null),
-    getPlanes().then((l) => l.map((p) => ({ clave: p.clave, nombre: p.nombre }))).catch(() => null),
-    getTechosIa().catch(() => null),
+    r.flotas.length === 0 ? Promise.resolve<Record<string, string> | null>({}) : leerONull('admin.flotas.sin_telefonos', telefonosJefe(r.flotas.map((f) => f.id))),
+    leerONull<Map<string, OnboardingFlota>>('admin.flotas.sin_onboarding', getOnboardingFlotas()),
+    leerONull('admin.flotas.sin_planes', getPlanes().then((l) => l.map((p) => ({ clave: p.clave, nombre: p.nombre })))),
+    leerONull('admin.flotas.sin_techos_ia', getTechosIa()),
   ]);
   /** Una flota sin filas en las tablas de onboarding = ceros CONTADOS (la lectura sí se completó); `null` solo si la lectura entera falló. */
   const onboardingDe = (id: string): OnboardingFlota | null => onboarding === null ? null

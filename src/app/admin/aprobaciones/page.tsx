@@ -1,5 +1,6 @@
 import { uniformes } from '@/app/admin/cifras-uniformes';
 import type { Metadata } from 'next';
+import { leerONull } from '@/lib/observability/leer_o_null';
 import type { ReactNode } from 'react';
 import { revalidatePath } from 'next/cache';
 import { requireSuperadmin } from '@/lib/auth/guard';
@@ -42,13 +43,13 @@ export default async function PaginaAprobaciones({ searchParams }: { searchParam
   const [urgente, normal, porEnviar, resueltas, rebotes, suprimidos, estadoBandeja] = await Promise.all([
     bandejaPendiente('urgente').then((p) => ({ ok: p as PiezaEnCola[] | null, error: null as string | null })).catch((e) => ({ ok: null, error: String(e instanceof Error ? e.message : e) })),
     bandejaPendiente('normal').then((p) => ({ ok: p as PiezaEnCola[] | null, error: null as string | null })).catch((e) => ({ ok: null, error: String(e instanceof Error ? e.message : e) })),
-    aprobadasSinEnviar().catch(() => null),
-    ultimasResueltas(8).catch(() => null),
+    leerONull('admin.aprobaciones.sin_por_enviar', aprobadasSinEnviar()),
+    leerONull('admin.aprobaciones.sin_resueltas', ultimasResueltas(8)),
     // `null` = no se pudo leer, y la sección lo DICE. Aplastarlo a lista
     // vacía diría «no hay rebotes», que es la conclusión tranquilizadora
     // que hace que nadie vuelva a mirar.
-    rebotesRecientes(15).catch(() => null),
-    correosSuprimidos(25).catch(() => null),
+    leerONull('admin.aprobaciones.sin_rebotes', rebotesRecientes(15)),
+    leerONull('admin.aprobaciones.sin_suprimidos', correosSuprimidos(25)),
     leerResumenBandeja(ahoraMs()),
   ]);
 
