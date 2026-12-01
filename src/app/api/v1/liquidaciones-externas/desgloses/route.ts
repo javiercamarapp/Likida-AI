@@ -40,7 +40,7 @@
 
 import { NextResponse } from 'next/server';
 import { abrir, errorApi } from '../../_comun';
-import { leerCuerpo, traducirFalla, CampoInvalido } from '../../_escritura';
+import { leerCuerpo, respuestaCuerpoIlegible, traducirFalla, CampoInvalido } from '../../_escritura';
 import { DatoInvalido } from '@/lib/likida/errores';
 import { logger } from '@/lib/logger';
 import { registrarRechazoWebhookLiq } from '@/lib/seguridad/registro_acceso';
@@ -146,10 +146,7 @@ async function procesar(req: Request): Promise<Response> {
   // C11: se leen los BYTES (acotados) una sola vez, para guardarlos tal cual; el JSON se interpreta con el mismo `leerCuerpo` de siempre.
   // (Un `req.clone()` no sirve: cancelar una rama de un stream duplicado espera a la otra y el 400 por tamaño se quedaba colgado.)
   const crudo = await leerBytesAcotados(req, MAX_CUERPO_DESGLOSES_BYTES);
-  if (!crudo.ok) {
-    return errorApi('parametro_invalido', crudo.motivo === 'demasiado_grande'
-      ? `El cuerpo no puede pasar de ${MAX_CUERPO_DESGLOSES_BYTES} bytes.` : 'No se pudo leer el cuerpo de la petición.');
-  }
+  if (!crudo.ok) return respuestaCuerpoIlegible(crudo.motivo, MAX_CUERPO_DESGLOSES_BYTES);
   const cuerpo = await leerCuerpo(new Request(req.url, { method: 'POST', body: crudo.datos }), MAX_CUERPO_DESGLOSES_BYTES);
   if (!cuerpo.ok) return cuerpo.respuesta;
 
