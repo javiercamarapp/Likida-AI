@@ -57,7 +57,8 @@ insert into public.app_user (id, tenant_id, email, rol) values
   ('10210000-0000-4000-8000-000000000002', null, 'sa-baneado-1021@example.invalid', 'superadmin'),
   ('10210000-0000-4000-8000-000000000003', '10210000-0000-4000-8000-0000000000f1', 'dueno-1021@example.invalid', 'flota_admin'),
   ('10210000-0000-4000-8000-000000000004', null, 'sa-inactivo-1021@example.invalid', 'superadmin');
-update public.app_user set activo = false where id = '10210000-0000-4000-8000-000000000004';
+-- app_user_activo_coherente: inactivo exige desactivado_en.
+update public.app_user set activo = false, desactivado_en = now() where id = '10210000-0000-4000-8000-000000000004';
 insert into auth.users (id, banned_until, deleted_at) values
   ('10210000-0000-4000-8000-000000000001', null, null),
   ('10210000-0000-4000-8000-000000000002', now() + interval '100 years', null),

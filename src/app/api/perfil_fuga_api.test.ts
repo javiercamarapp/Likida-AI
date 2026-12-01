@@ -72,7 +72,7 @@ vi.mock('@/lib/seguridad/registro_acceso', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   registrarPaginaNegada: async () => {}, registrarApiNegada: async () => {}, registrarMfaFallido: async () => {},
 }));
-vi.mock('@/lib/ratelimit', () => ({ rateLimit: async () => true, clientIp: () => '1.1.1.1' }));
+vi.mock('@/lib/ratelimit', () => ({ rateLimit: async () => true, limiteAgotado: async () => false, clientIp: () => '1.1.1.1' }));
 
 const redirect = vi.fn((_: string) => { throw new Error('NEXT_REDIRECT'); });
 vi.mock('next/navigation', () => ({
