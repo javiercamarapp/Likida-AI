@@ -41,6 +41,7 @@
 //     índice único parcial `cola_pieza_direccion_por_periodo` (0235).
 // ═══════════════════════════════════════════════════════════════════════════
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { PATRON_LIKE_CUENTA_DEMO } from '@/lib/saas/cuenta_demo';
 import { acotada } from '../presupuesto';
 import { hoyMx, numero, mxn, usd, fechaMx, fechaHoraMx, inicioDiaMx } from '@/lib/formato';
 import { estadoLatidos, CRONS, type CronId, type SaludCron } from '@/lib/admin/salud';
@@ -973,14 +974,15 @@ export function armarParteFundraising(c: CifrasFundraising, mrr: Mrr, mes: strin
  *  `?? 0` pintaría un cero que nadie midió. */
 async function contar(tabla: string, etiqueta: string, columnaTenant: string): Promise<number> {
   // A37-S26-07: la flota demo (plan demo, sin precio) no es un cliente: no entra al conteo que ve un inversionista.
-  // C20 (auditoría 30-nov-2026): además de DEMO_TENANT_ID (que puede apuntar a una flota que ya no existe), se excluye toda flota con
-  // `tenant.plan = 'demo'`: asignar un plan real desde /admin reescribe ese campo.
+  // C20 (auditoría 30-nov-2026): además de DEMO_TENANT_ID (que puede apuntar a una flota que ya no existe), se excluye toda cuenta
+  // DEMO. N2 (re-auditoría 1-dic): la marca es el nombre «DEMO …» (`cuenta_demo.ts`), no `tenant.plan = 'demo'`, que también tiene la
+  // flota real en prueba.
   const esTenant = tabla === 'tenant';
   const q = supabaseAdmin()
     .from(tabla)
-    .select(esTenant ? 'id' : 'id, tenant!inner(plan)', { count: 'exact', head: true })
+    .select(esTenant ? 'id' : 'id, tenant!inner(nombre)', { count: 'exact', head: true })
     .neq(columnaTenant, tenantDemo())
-    .neq(esTenant ? 'plan' : 'tenant.plan', 'demo');
+    .not(esTenant ? 'nombre' : 'tenant.nombre', 'like', PATRON_LIKE_CUENTA_DEMO);
   const { count, error } = await acotada(q, etiqueta);
   if (error) throw new Error(`${etiqueta}: ${error.message}`);
   if (typeof count !== 'number') throw new Error(`${etiqueta}: PostgREST no devolvió el conteo — no se afirma un 0 que nadie midió.`);
@@ -1008,9 +1010,9 @@ async function leerSuscripciones(): Promise<{ suscripciones: Suscripciones; trun
   // se cita como si fuera el total.
   const { data, error, count } = await acotada(supabaseAdmin()
     .from('suscripcion')
-    .select('estado, plan_clave, plan:plan_clave(precio_mensual, precio_iva_incluido), tenant!inner(plan)', { count: 'exact' })
+    .select('estado, plan_clave, plan:plan_clave(precio_mensual, precio_iva_incluido), tenant!inner(nombre)', { count: 'exact' })
     .neq('tenant_id', tenantDemo())
-    .neq('tenant.plan', 'demo') // C20: ni las flotas con plan demo
+    .not('tenant.nombre', 'like', PATRON_LIKE_CUENTA_DEMO) // C20/N2: ni las cuentas DEMO (por nombre, no por plan)
     .order('id')
     .limit(2_000), 'direccion.fundraising.suscripciones');
   if (error) throw new Error(`leerSuscripciones: ${error.message}`);

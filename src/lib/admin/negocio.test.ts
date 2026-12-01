@@ -1015,12 +1015,23 @@ describe('getMrr', () => {
     expect(r).toEqual({ totalMxn: 4000.5, suscripcionesActivas: 2 });
   });
 
-  // C20 (auditoría 30-nov-2026): la suscripción sembrada de una flota DEMO (`tenant.plan = 'demo'`) no es un cliente que pague.
-  it('C20: no suma ni cuenta la suscripción de una flota con plan demo', async () => {
+  // C20 (auditoría 30-nov-2026): la suscripción sembrada de una cuenta DEMO no es un cliente que pague.
+  it('C20: no suma ni cuenta la suscripción de una cuenta DEMO (nombre «DEMO …»)', async () => {
     respuestas.set('suscripcion', {
       data: [
-        { id: 's1', estado: 'activa', plan: { precio_mensual: 1500, precio_iva_incluido: false }, tenant: { plan: 'flota' } },
-        { id: 's2', estado: 'activa', plan: { precio_mensual: null, precio_iva_incluido: null }, tenant: { plan: 'demo' } },
+        { id: 's1', estado: 'activa', plan: { precio_mensual: 1500, precio_iva_incluido: false }, tenant: { nombre: 'Transportes Norte' } },
+        { id: 's2', estado: 'activa', plan: { precio_mensual: null, precio_iva_incluido: null }, tenant: { nombre: 'DEMO GENERAL' } },
+      ],
+      error: null,
+    });
+    expect(await getMrr()).toEqual({ totalMxn: 1500, suscripcionesActivas: 1 });
+  });
+
+  // N2 (re-auditoría 1-dic-2026): la flota real en prueba también tiene `tenant.plan = 'demo'`; excluir por plan la sacaba del MRR.
+  it('N2: una flota real con plan demo (nombre sin «DEMO ») sí cuenta en el MRR', async () => {
+    respuestas.set('suscripcion', {
+      data: [
+        { id: 's1', estado: 'activa', plan: { precio_mensual: 1500, precio_iva_incluido: false }, tenant: { nombre: 'Flota Piloto', plan: 'demo' } },
       ],
       error: null,
     });

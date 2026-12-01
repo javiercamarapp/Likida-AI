@@ -170,9 +170,9 @@ describe('el techo diario que llega a la RPC sale de la FLOTA, no de una env glo
     });
 
     // C20 (auditoría 30-nov-2026): la DEMO tenía una suscripción sembrada al plan ilimitado y recibía el techo de escala.
-    it('C20: una flota con tenant.plan = demo NO hereda el techo de su suscripción: queda en el piso', async () => {
+    it('C20: una cuenta DEMO (nombre «DEMO …») NO hereda el techo de su suscripción: queda en el piso', async () => {
       vi.stubEnv('LIKIDA_LLM_TENANT_DAILY_BUDGET_USD', '5');
-      tablas.set('tenant', { data: { config: null, plan: 'demo' }, error: null });
+      tablas.set('tenant', { data: { config: null, nombre: 'DEMO GENERAL', plan: 'demo' }, error: null });
       tablas.set('suscripcion', { data: { plan: { limite_viajes_mes: null } }, error: null });
       const budget = createLlmBudget('flota-demo', RUN, 'interactivo');
       await reserveLlmBudget(budget, 0.05);
@@ -180,8 +180,19 @@ describe('el techo diario que llega a la RPC sale de la FLOTA, no de una env glo
       expect(budget.origenTope).toBe('piso');
     });
 
-    it('C20: la llave declarada de una flota demo sí cuenta (es una decisión explícita desde /admin/techo-ia)', async () => {
-      tablas.set('tenant', { data: { config: { [LLAVE_PRESUPUESTO_LLM_TENANT]: 12 }, plan: 'demo' }, error: null });
+    // N2 (re-auditoría 1-dic-2026): la flota real en prueba tiene `tenant.plan = 'demo'` y una suscripción viva: hereda su techo.
+    it('N2: una flota real con plan demo (nombre sin «DEMO ») sí hereda el techo de su suscripción', async () => {
+      vi.stubEnv('LIKIDA_LLM_TENANT_DAILY_BUDGET_USD', '5');
+      tablas.set('tenant', { data: { config: null, nombre: 'Flota Piloto', plan: 'demo' }, error: null });
+      tablas.set('suscripcion', { data: { plan: { limite_viajes_mes: null } }, error: null });
+      const budget = createLlmBudget('flota-piloto', RUN, 'interactivo');
+      await reserveLlmBudget(budget, 0.05);
+      expect(budget.origenTope).toBe('plan');
+      expect(reservaEnviada()?.p_tope_tenant_usd).toBeGreaterThan(5);
+    });
+
+    it('C20: la llave declarada de una cuenta DEMO sí cuenta (es una decisión explícita desde /admin/techo-ia)', async () => {
+      tablas.set('tenant', { data: { config: { [LLAVE_PRESUPUESTO_LLM_TENANT]: 12 }, nombre: 'DEMO GENERAL' }, error: null });
       const budget = createLlmBudget('flota-demo', RUN, 'interactivo');
       await reserveLlmBudget(budget, 0.05);
       expect(reservaEnviada()?.p_tope_tenant_usd).toBe(12);

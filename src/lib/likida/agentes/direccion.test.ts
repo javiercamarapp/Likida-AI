@@ -20,7 +20,7 @@ function builder(tabla: string) {
   };
   const b: Record<string, unknown> = {};
   Object.assign(b, {
-    select: () => b, eq: () => b, is: () => b, neq: (c: string, v: unknown) => { excluidos.push([tabla, c, v]); return b; }, not: () => b,
+    select: () => b, eq: () => b, is: () => b, neq: (c: string, v: unknown) => { excluidos.push([tabla, c, v]); return b; }, not: (c: string, op: string, v: unknown) => { excluidos.push([tabla, `${c} ${op}`, v]); return b; },
     in: () => b, gte: () => b, lt: () => b, order: (...a: unknown[]) => { ordenes.push({ tabla, args: a }); return b; }, limit: () => b, range: () => b,
     maybeSingle: () => b,
     then: (res: (x: unknown) => unknown, rej: (e: unknown) => unknown) =>
@@ -507,7 +507,7 @@ describe('fundraising: las cifras reales, y la lista de las que no existen', () 
     expect(excluidos).toEqual(expect.arrayContaining([['tenant', 'id', demo], ['liquidacion', 'tenant_id', demo], ['suscripcion', 'tenant_id', demo]]));
   });
 
-  it('C20: tampoco cuentan las flotas con plan demo, aunque DEMO_TENANT_ID apunte a otra (o a ninguna)', async () => {
+  it('C20/N2: tampoco cuentan las cuentas DEMO (por nombre, no por plan), aunque DEMO_TENANT_ID apunte a otra (o a ninguna)', async () => {
     respuestas.set('cola_aprobacion', [{ count: 0, error: null }]);
     respuestas.set('tenant', [{ count: 3, error: null }]);
     respuestas.set('liquidacion', [{ count: 0, error: null }]);
@@ -515,7 +515,11 @@ describe('fundraising: las cifras reales, y la lista de las que no existen', () 
     respuestas.set('factura_saas', [{ data: [], error: null }]);
     respuestas.set('prospecto', [{ data: [], error: null }]);
     await correrAgenteDireccionBandeja('fundraising', 'cron', HOY);
-    expect(excluidos).toEqual(expect.arrayContaining([['tenant', 'plan', 'demo'], ['liquidacion', 'tenant.plan', 'demo'], ['suscripcion', 'tenant.plan', 'demo']]));
+    expect(excluidos).toEqual(expect.arrayContaining([
+      ['tenant', 'nombre like', 'DEMO %'], ['liquidacion', 'tenant.nombre like', 'DEMO %'], ['suscripcion', 'tenant.nombre like', 'DEMO %'],
+    ]));
+    // N2 (re-auditoría 1-dic-2026): `plan = 'demo'` también lo tiene la flota real en prueba; ya no es criterio de exclusión.
+    expect(excluidos.filter(([, c]) => c === 'plan' || c === 'tenant.plan')).toEqual([]);
   });
 
   it('A37-S26-07: unas suscripciones recortadas por PostgREST (más en la base que las leídas) marcan el parte como truncado', async () => {

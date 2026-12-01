@@ -67,6 +67,7 @@ import { round2, TZ_MX, hoyMx } from '@/lib/formato';
 import { anotarBitacora } from '@/lib/likida/bitacora_escritura';
 import { datoInvalido } from '@/lib/likida/errores';
 import { desglosarPrecio } from '@/lib/saas/iva';
+import { esCuentaDemo } from '@/lib/saas/cuenta_demo';
 import { facilidad15Vigente } from '@/lib/likida/perfil/preguntas';
 // Solo TIPOS: `import type` se borra al compilar, así que esto no arrastra el
 // módulo de corridas (que carga supabaseAdmin/logger al importarse) — aquí
@@ -1166,18 +1167,18 @@ export interface ResumenMrr {
 export async function getMrr(): Promise<ResumenMrr> {
   const admin = supabaseAdmin();
   type PlanMrr = { precio_mensual: number | null; precio_iva_incluido: boolean | null };
-  type TenantMrr = { plan: string | null };
+  type TenantMrr = { nombre: string | null };
   const filas = await traerTodo<{ id: string; plan: PlanMrr | PlanMrr[] | null; tenant?: TenantMrr | TenantMrr[] | null }>(
     (d, h) => acotada(
-      admin.from('suscripcion').select('id, plan:plan_clave(precio_mensual, precio_iva_incluido), tenant:tenant_id(plan)', conteo(d))
+      admin.from('suscripcion').select('id, plan:plan_clave(precio_mensual, precio_iva_incluido), tenant:tenant_id(nombre)', conteo(d))
         .eq('estado', 'activa').order('id').range(d, h),
       'getMrr',
     ),
     'getMrr',
   );
-  // C20 (auditoría 30-nov-2026): la suscripción sembrada de una flota DEMO (`tenant.plan = 'demo'`) no es ingreso. Asignar un plan
-  // real desde /admin reescribe `tenant.plan`, así que una flota que paga nunca queda en 'demo'.
-  const deClientes = filas.filter((f) => (Array.isArray(f.tenant) ? f.tenant[0] : f.tenant)?.plan !== 'demo');
+  // C20 (auditoría 30-nov-2026): la suscripción sembrada de una cuenta DEMO no es ingreso. N2 (re-auditoría 1-dic): la marca es el
+  // nombre «DEMO …» (`cuenta_demo.ts`), no `tenant.plan = 'demo'`, que también tiene la flota real en prueba.
+  const deClientes = filas.filter((f) => !esCuentaDemo((Array.isArray(f.tenant) ? f.tenant[0] : f.tenant)?.nombre));
   let total = 0;
   let medible = true;
   for (const f of deClientes) {
