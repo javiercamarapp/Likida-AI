@@ -41,7 +41,7 @@ import { esPolizaProvisional, MARCA_POLIZA_PROVISIONAL } from './poliza_provisio
 import { bitacoraVisible } from './desglose_contrato';
 import { leerLogoCliente, leerPorId, leerRazonSocial, registrarEvento, transicionar, type TipoEvento } from './repo';
 import {
-  abrirExcepcion, firmarXlsx, leerConfigCorreo, leerContactoOperador, leerDesglose, marcarEnviada, marcarFallida, reclamarEntregas, reprogramarEntrega,
+  abrirExcepcion, firmarXlsx, leerConfigCorreo, leerContactoOperador, leerDesglose, marcarEnviada, marcarFallida, masNuevaRhEnCola, reclamarEntregas, reprogramarEntrega,
   CONFIG_CORREO_POR_DEFECTO, responderAEfectivo,
   type ConfigCorreo, type EntregaCorreo, type TipoExcepcion,
 } from './repo_correo';
@@ -125,8 +125,7 @@ export interface DependenciasEntregaCorreo {
   descargarXlsx: (tenantId: string, ruta: string) => Promise<Uint8Array>;
   /** La marca de la flota para la cabecera del correo (logo y razón social). Opcional: sin ella, el correo lleva solo el logo de Likida. */
   leerMarca?: (tenantId: string) => Promise<MarcaFlotaCorreo>;
-  /** `resendId` null: la entrega salió dentro de un correo de lote cuyo id ya quedó en otra fila (A63-LOTE-01). */
-  marcarEnviada: (tenantId: string, id: string, claimToken: string, resendId: string | null, ahora: Date) => Promise<boolean>;
+  marcarEnviada: (tenantId: string, id: string, claimToken: string, resendId: string, ahora: Date) => Promise<boolean>;
   marcarFallida: (tenantId: string, id: string, claimToken: string | null, error: string) => Promise<boolean>;
   reprogramar: (tenantId: string, id: string, claimToken: string, intentos: number, proximo: Date, error: string | null) => Promise<boolean>;
   /** `true` si la liquidación pasó de `pendiente` a `enviada` en esta llamada. */
@@ -135,6 +134,11 @@ export interface DependenciasEntregaCorreo {
   abrirExcepcion: (tenantId: string, claveExterna: string, tipo: TipoExcepcion, detalle: Record<string, unknown>, ahora: Date) => Promise<unknown>;
   /** 28-nov-2026: las entregas `rh` salen en UN correo por corrida (lote). Las dependencias reales lo encienden. */
   agruparRh?: boolean;
+  /**
+   * 30-nov-2026: la entrega `rh` más nueva de la flota que sigue en cola (`pendiente` o `enviando`), reclamada o no. La espera del
+   * lote se mide contra ella: si solo se miraran las filas reclamadas, una corrida que llega en dos tandas sale en dos correos.
+   */
+  masNuevaRhEnCola?: (tenantId: string) => Promise<string | null>;
 }
 
 export interface ResumenEntregasCorreo {
@@ -301,6 +305,11 @@ export function nombresAdjuntosLote(items: ReadonlyArray<ItemLote>): string[] {
   });
 }
 
+/** Id de proveedor para la fila n > 1 de un correo de lote: único por fila (índice de `resend_id`) y rastreable al correo. */
+export function idLoteDeFila(resendId: string, entregaId: string): string {
+  return `${resendId}/${entregaId}`.slice(0, 200);
+}
+
 /** Correo de lote para RH: asunto y cuerpo SIN importes; el dato va en cada Excel. `parte`/`partes` cuando la corrida no cabe en uno. */
 export function armarCorreoLoteRh(items: ReadonlyArray<ItemLote>, ahora: Date, parte = 1, partes = 1): Correo {
   const n = items.length;
@@ -408,6 +417,7 @@ export function dependenciasEntregaCorreo(): DependenciasEntregaCorreo {
     registrarEvento,
     abrirExcepcion,
     agruparRh: true,
+    masNuevaRhEnCola,
   };
 }
 
@@ -518,7 +528,13 @@ async function procesarLoteRh(
       resumen.fueraDeVentana += deFlota.length;
       continue;
     }
-    const masNueva = Math.max(...deFlota.map((e) => new Date(e.creadaEn).getTime()).filter(Number.isFinite));
+    // La más nueva de TODA la cola RH de la flota, no solo de lo reclamado: el 30-nov la corrida llegó en dos tandas, la primera
+    // cumplió su espera antes que la segunda y salió sola (20 de 31 desgloses).
+    const enCola = deps.masNuevaRhEnCola ? await deps.masNuevaRhEnCola(tenantId).catch(() => null) : null;
+    const masNueva = Math.max(
+      ...deFlota.map((e) => new Date(e.creadaEn).getTime()).filter(Number.isFinite),
+      ...(enCola ? [new Date(enCola).getTime()].filter(Number.isFinite) : []),
+    );
     if (Number.isFinite(masNueva) && ahora.getTime() - masNueva < ESPERA_LOTE_MS) {
       await reprogramarTodas(deFlota, new Date(masNueva + ESPERA_LOTE_MS), undefined);
       resumen.esperandoLote = (resumen.esperandoLote ?? 0) + deFlota.length;
@@ -591,18 +607,23 @@ async function procesarLoteRh(
         ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
       });
       if (res.ok) {
-        // A63-LOTE-01: UN correo cubre N entregas, pero el proveedor devuelve UN id y
-        // `resend_id` tiene índice único PARCIAL (`0787:129-130`, «dos filas no pueden
-        // compartirlo»: el webhook casa por él). Solo la PRIMERA fila se queda con el id;
-        // las demás se anotan SIN id. Escribirlo en todas hacía que la 2.ª lanzara 23505,
-        // dejaba las filas 2..N en `enviando`, y al vencer el lease de 120 s el lote
-        // entero se reconstruía y se reenviaba: la nómina volvía a salir a los buzones de
-        // RH —y por `bcc`— una vez por pasada, indefinidamente.
         const resendId = res.id || `sin-id-lote-${llave.slice(8, 20)}`;
-        for (const [i, x] of entregas.entries()) {
-          const anotada = await deps.marcarEnviada(x.tenantId, x.id, x.claimToken!, i === 0 ? resendId : null, ahora);
-          if (anotada) resumen.enviadas += 1;
-          else { resumen.errores += 1; logger.error('liqcorreo.enviada_sin_anotar', { entrega: x.id, rol: x.rol, correo: enmascararCorreo(x.correo) }); }
+        // `resend_id` es único en la tabla (el webhook casa por él). Un correo de lote cubre muchas filas: la primera lleva el id
+        // del proveedor (la que actualiza el webhook) y las demás el id con su propia fila como sufijo. El 30-nov todas llevaban el
+        // mismo id: la segunda anotación chocaba con el índice, la pasada se cortaba y las filas sin anotar volvían a salir cada 5 min.
+        // Cada anotación va en su propio try: una fila que falla no deja a las demás sin anotar.
+        for (const [k, x] of entregas.entries()) {
+          const idFila = k === 0 ? resendId : idLoteDeFila(resendId, x.id);
+          try {
+            const anotada = await deps.marcarEnviada(x.tenantId, x.id, x.claimToken!, idFila, ahora);
+            if (anotada) resumen.enviadas += 1;
+            else { resumen.errores += 1; logger.error('liqcorreo.enviada_sin_anotar', { entrega: x.id, rol: x.rol, correo: enmascararCorreo(x.correo) }); }
+          } catch (err) {
+            resumen.errores += 1;
+            logger.error('liqcorreo.enviada_sin_anotar', {
+              entrega: x.id, rol: x.rol, correo: enmascararCorreo(x.correo), err: err instanceof Error ? err.message : String(err),
+            });
+          }
         }
         resumen.correosLote = (resumen.correosLote ?? 0) + 1;
         logger.info('liqcorreo.lote_enviado', { tenant: tenantId, buzones: buzones.length, desgloses: grupo.length, parte: p + 1, partes });

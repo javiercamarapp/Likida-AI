@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 import {
-  procesarEntregasCorreo, armarCorreoLoteRh, nombresAdjuntosLote, ESPERA_LOTE_MS, MAX_ADJUNTOS_LOTE, REMITENTE_LOTE_RH,
+  procesarEntregasCorreo, armarCorreoLoteRh, nombresAdjuntosLote, idLoteDeFila, ESPERA_LOTE_MS, MAX_ADJUNTOS_LOTE, REMITENTE_LOTE_RH,
   type DependenciasEntregaCorreo, type ContextoLiquidacion,
 } from './entrega_correo';
 import { CONFIG_CORREO_POR_DEFECTO, type ConfigCorreo, type EntregaCorreo } from './repo_correo';
@@ -77,9 +77,7 @@ describe('lote de RH: un correo por corrida y por buzón', () => {
     expect(e.op.replyTo).toBe(REMITENTE_LOTE_RH);
     expect(e.op.bcc).toEqual([REMITENTE_LOTE_RH]);
     expect(e.asunto).toMatch(/^Desgloses de pago — 4 bitácoras/);
-    // Las 12 entregas (4 desgloses × 3 buzones) quedan enviadas. El id del proveedor lo
-    // guarda SOLO la primera: `resend_id` es único (0787:129-130). Ver A63-LOTE-01 y
-    // `entrega_correo_lote_resend_unico.test.ts`, que es quien impone esa unicidad.
+    // Las 12 entregas (4 desgloses × 3 buzones) quedan enviadas; cada una con su propio id (ver «resend_id único»).
     expect(m.enviadas).toHaveLength(12);
     expect(r).toMatchObject({ enviadas: 12, correosLote: 1, fallidas: 0 });
     expect(m.descargas()).toBe(4);
@@ -176,5 +174,57 @@ describe('contenido y remitente del lote', () => {
     expect(remitenteCompletoValido('ventas@otra-empresa.test', 'mail.likida.ai')).toBeNull();
     expect(remitenteCompletoValido('ventas@ai', 'mail.likida.ai')).toBeNull();
     expect(remitenteCompletoValido('ventas@likida.ai', undefined)).toBeNull();
+  });
+});
+
+describe('incidente del 30-nov-2026: correo repetido cada 5 min y corrida partida', () => {
+  it('resend_id único: con un índice único simulado, las 93 filas quedan anotadas en UNA pasada y UN correo', async () => {
+    const buzones = ['a.prueba@ejemplo.test', 'b.prueba@ejemplo.test', 'c.prueba@ejemplo.test'];
+    const cola = buzones.flatMap((b) => Array.from({ length: 31 }, (_, i) => rh(i + 1, b)));
+    const m = montar(cola, { ok: true, id: 're_lote' });
+    const usados = new Set<string>();
+    const ids: string[] = [];
+    m.deps.marcarEnviada = async (_t, id, _tok, resendId) => {
+      if (usados.has(resendId)) throw new Error('duplicate key value violates unique constraint "liquidacion_entrega_correo_resend_id_unico"');
+      usados.add(resendId); ids.push(resendId); m.enviadas.push(id); return true;
+    };
+    const r = await procesarEntregasCorreo(m.deps);
+    expect(m.envios).toHaveLength(1);
+    expect(m.envios[0]?.op.adjuntos).toHaveLength(31);
+    expect(m.enviadas).toHaveLength(93);
+    expect(r).toMatchObject({ enviadas: 93, errores: 0, correosLote: 1 });
+    expect(ids[0]).toBe('re_lote');
+    expect(ids.slice(1).every((x) => x.startsWith('re_lote/'))).toBe(true);
+  });
+
+  it('una anotación que falla no deja a las demás sin anotar', async () => {
+    const m = montar([1, 2, 3].map((n) => rh(n)));
+    m.deps.marcarEnviada = async (_t, id) => { if (id === 'e-n-2') throw new Error('red'); m.enviadas.push(id); return true; };
+    const r = await procesarEntregasCorreo(m.deps);
+    expect(m.enviadas).toEqual(['e-n-1', 'e-n-3']);
+    expect(r).toMatchObject({ enviadas: 2, errores: 1, correosLote: 1 });
+  });
+
+  it('corrida en dos tandas: lo reclamado ya cumplió la espera pero hay una entrega más nueva en cola ⇒ espera a esa', async () => {
+    const enCola = new Date(AHORA.getTime() - 3 * 60_000).toISOString();
+    const m = montar([rh(1), rh(2)]);
+    m.deps.masNuevaRhEnCola = async () => enCola;
+    const r = await procesarEntregasCorreo(m.deps);
+    expect(m.envios).toEqual([]);
+    expect(r.esperandoLote).toBe(2);
+    expect(m.reprogramadas.every((x) => x.proximo.getTime() === new Date(enCola).getTime() + ESPERA_LOTE_MS)).toBe(true);
+  });
+
+  it('si la cola no se puede leer, el lote usa lo reclamado (no se detiene)', async () => {
+    const m = montar([rh(1)]);
+    m.deps.masNuevaRhEnCola = async () => { throw new Error('base caída'); };
+    await procesarEntregasCorreo(m.deps);
+    expect(m.envios).toHaveLength(1);
+  });
+
+  it('el id por fila cabe en la columna (≤ 200) y es distinto por fila', () => {
+    expect(idLoteDeFila('re_x', 'a')).toBe('re_x/a');
+    expect(idLoteDeFila('r'.repeat(190), '1234567890abc').length).toBe(200);
+    expect(idLoteDeFila('re_x', 'a')).not.toBe(idLoteDeFila('re_x', 'b'));
   });
 });

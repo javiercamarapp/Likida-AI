@@ -778,6 +778,20 @@ export async function reclamarEntregas(limite: number, ahora: Date, leaseSeg = 1
   return { ok: true, valor: (l.valor ?? []).map(aEntrega) };
 }
 
+/**
+ * 30-nov-2026: `created_at` de la entrega `rh` más nueva de la flota que sigue en cola (`pendiente` o `enviando`). El lote espera
+ * contra ella para no partir una corrida que llega en tandas. `null` si no hay o si no se pudo leer (el lote usa lo reclamado).
+ */
+export async function masNuevaRhEnCola(tenantId: string): Promise<string | null> {
+  const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').select('created_at')
+    .eq('tenant_id', tenantId).eq('rol', 'rh').in('estado', ['pendiente', 'enviando'])
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1), 'liqcorreo.mas_nueva_rh');
+  const l = leer(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.mas_nueva_rh');
+  if (!l.ok) return null;
+  const f = (l.valor ?? [])[0];
+  return f ? String(f.created_at) : null;
+}
+
 /** UPDATE condicionado por tenant, id, estado y (si se da) claim_token. `true` si cambió una fila. */
 async function transicionarEntrega(
   tenantId: string, id: string, desde: EstadoEntregaCorreo[], set: Fila, claimToken: string | null, etiqueta: string,

@@ -114,17 +114,26 @@ describe('A63-LOTE-01: el lote de RH no puede compartir `resend_id` entre filas'
     expect(r).toMatchObject({ enviadas: 12, correosLote: 1, errores: 0 });
   });
 
-  it('a lo más UNA fila se queda con el `resend_id` del proveedor; el resto queda en null', async () => {
+  // 30-nov-2026 (master `c7a08be`): la estrategia de `null` quedó SUPERADA. Las filas 2..N ya no se anotan con `null` sino con
+  // `resendId/entregaId` (`idLoteDeFila`): único por fila —cumple el índice igual que `null`— pero además RASTREABLE, así que el
+  // webhook puede casar las N filas y no solo una. Ese residual lo dejó anotado la ronda 63 como pendiente de producto; el dueño lo
+  // resolvió. Lo que esta prueba protege sigue siendo lo mismo y es lo que importa: DOS FILAS NO COMPARTEN `resend_id` (el doble
+  // lanza 23505 si se repite) y EXACTAMENTE UNA lleva el id pelado del proveedor, que es la que el webhook actualiza.
+  it('ninguna fila comparte `resend_id` y exactamente una lleva el id pelado del proveedor', async () => {
     const buzones = ['a.prueba@ejemplo.test', 'b.prueba@ejemplo.test'];
     const cola = buzones.flatMap((b) => [1, 2, 3].map((n) => rh(n, b)));
     const m = montarConIndiceUnico(cola);
 
     await procesarEntregasCorreo(m.deps);
 
-    const conId = m.anotadas.filter((a) => a.resendId !== null);
-    expect(conId).toHaveLength(1);
-    expect(conId[0]!.resendId).toBe('re_lote');
     expect(m.anotadas).toHaveLength(6);
+    // Ninguna sin anotar: una fila en `null` volvería a salir al vencer el lease.
+    expect(m.anotadas.filter((a) => a.resendId === null)).toHaveLength(0);
+    // Unicidad, el invariante del índice parcial de 0787:129-130.
+    expect(new Set(m.anotadas.map((a) => a.resendId)).size).toBe(6);
+    // Y una sola con el id pelado: las demás lo llevan con su propia fila como sufijo.
+    expect(m.anotadas.filter((a) => a.resendId === 're_lote')).toHaveLength(1);
+    expect(m.anotadas.filter((a) => a.resendId?.startsWith('re_lote/'))).toHaveLength(5);
   });
 
   it('ninguna entrega del lote se queda sin anotar: el reclamo por lease vencido no reenviaría la nómina', async () => {
