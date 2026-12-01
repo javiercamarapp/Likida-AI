@@ -827,12 +827,14 @@ export async function transicionar(
   cambios: Record<string, unknown>,
   /** Además del estado, la fila NO debe traer ya ese acuse: dos entregas del mismo botón no aplican las dos
    *  (la primera lo cambia; la segunda ve el acuse igual y no transiciona, con lo que tampoco repite su aviso). */
-  opciones: { acuseDistintoDe?: TipoAcuse } = {},
+  opciones: { acuseDistintoDe?: TipoAcuse; soloSinPdf?: boolean } = {},
 ): Promise<boolean> {
   let q = supabaseAdmin().from('liquidacion_externa')
     .update({ ...cambios, updated_at: new Date().toISOString() })
     .eq('tenant_id', tenantId).eq('id', id).in('estado', desde);
   if (opciones.acuseDistintoDe) q = q.or(`acuse_tipo.is.null,acuse_tipo.neq.${opciones.acuseDistintoDe}`);
+  // C07 (re-auditoría 1-dic-2026): solo la que NO tiene PDF, la que el camino de WhatsApp aparta en canal `ambos`.
+  if (opciones.soloSinPdf) q = q.is('pdf_ruta', null);
   const res = await acotada(q.select('id'), 'liqext.transicion');
   if (res.error) throw new Error(`liquidacion_externa transición: ${res.error.message}`);
   return (res.data ?? []).length > 0;

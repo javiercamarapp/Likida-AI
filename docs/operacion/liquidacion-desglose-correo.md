@@ -186,6 +186,25 @@ El TMS devuelve histórico: sin freno, el primer barrido mandaría a los operado
 
 Si algo sale mal después del paso 6: `activa = false` (rollback 1 de la sección 10).
 
+## 5.6 Quién ve qué en «Necesitan atención» (rol `nomina`)
+
+El rol `nomina` (Nómina y RH, mig. 0949) es de conteos en todo el agente, con **una excepción deliberada** desde el
+30-nov-2026: en `/dashboard/agentes/liquidacion/atencion` ve, de cada bitácora retenida o extraordinaria y de cada
+excepción, el **nombre del operador y el neto** (y abre su desglose), porque es quien decide liberarla, dejarla pendiente
+o descartarla (`DECIDE_ATENCION` en `src/lib/auth/permisos.ts`; puerta en `src/lib/auth/visibilidad.ts`). Fuera de esa
+bandeja sigue viendo solo conteos.
+
+| Rol | Ve la bandeja | Ve nombres y netos | Decide |
+|---|---|---|---|
+| `flota_admin` (dueño) y soporte de Likida | Sí | Sí | Sí |
+| `nomina` (Nómina y RH) | Sí | Sí, solo de lo que está en la bandeja | Sí |
+| `contador` | Sí (área dinero) | Sí | No |
+| `encargado` | No | No | No |
+
+Cambia el principio de «solo conteos» del rol (re-auditoría 1-dic-2026, N10). Pendiente del dueño: reflejarlo en la
+matriz de roles que se entrega al cliente y en el aviso de privacidad (sección de nómina, `privacidad_nomina.ts`), que
+es texto legal y no se cambia sin revisión.
+
 ## 6. Plan B si la API del origen no está disponible
 
 Ambos caminos pasan por el mismo servicio de recepción (mismas guardas, mismo Excel, mismas entregas):
@@ -307,21 +326,22 @@ Regla: **no reenvíes nada a RH sin confirmar con RH qué recibió.** Un reenví
 1. Pausa la flota (arriba).
 2. Confirma qué salió. En el panel del proveedor, busca los correos de lote por hora y buzones y anota el id de cada
    uno. Cruza los adjuntos con las filas. El log `liqcorreo.lote_enviado` da la hora y cuántos desgloses llevó.
-3. Anota cada fila como lo haría `marcarEnviada`, dentro de una transacción y después de un `select` con el mismo
-   filtro que cuente lo esperado. Esto lo hace una persona, nunca un agente:
+3. Cierra las filas con la función versionada `cerrar_entregas_correo_a_mano` (mig. 1024). Antes, un `select` con el
+   mismo filtro que cuente lo esperado. Esto lo hace una persona con service_role, nunca un agente ni la app:
 
    ```sql
-   update public.liquidacion_entrega_correo
-   set estado = 'enviada', resend_id = '<id del correo>/' || id::text, enviada_en = '<hora del correo>',
-       ultimo_error = null, claim_token = null, claim_expira_en = null, updated_at = now()
-   where tenant_id = '<tenant>' and rol = 'rh' and id in (<ids de las filas que iban en ese correo>)
-     and estado in ('pendiente', 'enviando') and resend_id is null;
+   select public.cerrar_entregas_correo_a_mano(
+     '<tenant>', 'rh', array[<ids de las filas que iban en ese correo>]::uuid[], <cuántas son>,
+     '<id del correo>', '<hora del correo>', '<quién cierra>', '<motivo: qué se confirmó con RH>');
    ```
 
-   Con `resend_id` puesto, la fila queda rastreable al correo, y el índice único impide que dos filas reclamen el
-   mismo id. No pongas el texto del cierre en `ultimo_error`: ese campo es para errores.
-4. Registra quién cerró, cuándo, cuántas filas y con qué id de correo en la bitácora del incidente del wiki privado.
-   Hoy no hay una acción de la aplicación que lo deje en `bitacora_auditoria`; está pendiente (auditoría 30-nov, H16-04).
+   Anota cada fila como lo haría `marcarEnviada` (`resend_id = <id del correo>/<fila>`, sin lease ni `ultimo_error`).
+   Solo toca filas de esa flota y ese rol sin `resend_id` en `pendiente`, `enviando` o `enviada`. Si las que puede
+   cerrar no son exactamente las que dijiste, no cambia nada y lanza un error. Deja una fila `liqcorreo.cierre_manual`
+   en `bitacora_auditoria` con quién, por qué, el id del correo y los ids (sin correos ni nombres).
+4. Las 90 filas cerradas a mano el 30-nov (`enviada`, sin `resend_id`, con el texto del cierre en `ultimo_error`) se
+   documentan igual: una llamada por correo de lote con su id y su hora. Quedan rastreables al correo y con constancia.
+   El detalle del incidente, con datos del cliente, sigue en el wiki privado.
 5. Reactiva `activa = true` solo cuando la cola de esa flota no tenga filas `rh` en `pendiente` o `enviando` sin
    `resend_id` que ya hayan salido.
 

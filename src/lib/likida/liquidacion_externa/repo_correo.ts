@@ -627,6 +627,28 @@ export async function liberarRetencionDesglose(tenantId: string, liquidacionId: 
   return (exigirEscritura(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.desglose_liberar') ?? []).length > 0;
 }
 
+/**
+ * N7 (re-auditoría 1-dic-2026): TOMA la decisión final de «Necesitan atención» (liberar/descartar) con un UPDATE condicionado a que
+ * nadie la haya tomado (mig. 1026). `true` = es nuestra; `false` = otra persona ya decidió; `null` = la base no tiene la 1026 (sin
+ * candado, como antes).
+ */
+export async function tomarDecisionFinal(tenantId: string, liquidacionId: string, accion: 'liberar' | 'descartar', ahora: Date): Promise<boolean | null> {
+  const etiqueta = 'liqcorreo.decision_final_tomar';
+  const res = await acotada(supabaseAdmin().from('liquidacion_desglose').update({ decision_final: accion, decision_final_en: ahora.toISOString() })
+    .eq('tenant_id', tenantId).eq('liquidacion_externa_id', liquidacionId).is('decision_final', null).select('liquidacion_externa_id'), etiqueta);
+  const r = res as unknown as { data: Fila[] | null; error: ErrorPg };
+  if (r.error && /decision_final/.test(r.error.message ?? '')) return null;
+  return (exigirEscritura(r, etiqueta) ?? []).length > 0;
+}
+
+/** N7: suelta la decisión final tomada si la acción no se completó (solo si sigue siendo la misma). */
+export async function soltarDecisionFinal(tenantId: string, liquidacionId: string, accion: 'liberar' | 'descartar'): Promise<void> {
+  const etiqueta = 'liqcorreo.decision_final_soltar';
+  const res = await acotada(supabaseAdmin().from('liquidacion_desglose').update({ decision_final: null, decision_final_en: null })
+    .eq('tenant_id', tenantId).eq('liquidacion_externa_id', liquidacionId).eq('decision_final', accion).select('liquidacion_externa_id'), etiqueta);
+  exigirEscritura(res as unknown as { data: Fila[] | null; error: ErrorPg }, etiqueta);
+}
+
 export interface FiltroDesgloses { bitacora?: string; terminal?: string; soloRetenidos?: boolean; limite?: number }
 export interface CursorLista { creadoEn: string; id: string }
 

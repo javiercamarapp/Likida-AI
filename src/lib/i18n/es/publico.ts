@@ -117,6 +117,12 @@ export const publico = {
   // ── /aviso (solo interfaz; el cuerpo del aviso es legal y no se traduce aquí) ──
   // LEGAL: pendiente de revisión legal en inglés; prevalece la versión en español.
   'av.meta.titulo': 'Aviso de privacidad',
+  'av.caducada.rotulo': 'Aviso de privacidad',
+  'av.caducada.titulo': 'Esta liga ya no está vigente',
+  'av.caducada.apoyo': 'Por tu seguridad, las ligas al aviso de privacidad de tu empresa ahora llevan una firma, y esta no la trae.',
+  'av.caducada.p1': 'El aviso sigue disponible: tu empresa te lo envía con la liga nueva junto con tu siguiente desglose de pago. Si lo necesitas antes, pídeselo a la oficina o a Recursos Humanos de tu empresa.',
+  'av.caducada.p2': 'Aquí no se muestra ningún dato de tu empresa ni tuyo: la liga anterior no permite saber de qué empresa se trata.',
+  'av.caducada.likida': 'Cómo trata Likida los datos como persona encargada',
   'av.integral.rotulo': 'Aviso de privacidad integral',
   'av.integral.apoyo': 'Vigente desde el {fecha} · Ley Federal de Protección de Datos Personales en Posesión de los Particulares',
   'av.integral.pie': 'La herramienta con la que se procesan estos datos la opera <strong>Likida</strong> como persona encargada, por cuenta y bajo instrucciones de {responsable}. Este aviso está alojado aquí por encargo de la empresa; la responsable de tus datos sigue siendo ella.',

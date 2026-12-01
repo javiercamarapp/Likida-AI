@@ -146,6 +146,7 @@ function montar(config: Partial<ConfigCorreo> = {}) {
   const resend = crearResend();
   let reloj = T0;
   const liquidacionesEnviadas: string[] = [];
+  const conPdf = new Set<string>();
   const eventos: Array<{ liq: string; tipo: string; detalle?: Record<string, unknown> }> = [];
   const deps: DependenciasEntregaCorreo = {
     ahora: () => reloj,
@@ -157,7 +158,10 @@ function montar(config: Partial<ConfigCorreo> = {}) {
     marcarEnviada: base.marcarEnviada,
     marcarFallida: base.marcarFallida,
     reprogramar: base.reprogramar,
-    liquidacionEnviada: async (_t, liq) => { liquidacionesEnviadas.push(liq); return true; },
+    liquidacionEnviada: async (_t, liq, _a, op) => {
+      if (op?.soloSinPdf && conPdf.has(liq)) return false; // el UPDATE real filtra `pdf_ruta is null`
+      liquidacionesEnviadas.push(liq); return true;
+    },
     registrarEvento: async (_t, liq, tipo, detalle) => { eventos.push({ liq, tipo, detalle }); },
     abrirExcepcion: async () => ({ id: 1, nueva: true }),
     agruparRh: true,
@@ -175,7 +179,7 @@ function montar(config: Partial<ConfigCorreo> = {}) {
   const pasadas = async (k: number, cada = 5 * 60_000) => {
     for (let i = 0; i < k; i += 1) { await procesarEntregasCorreo(deps); avanzar(cada); }
   };
-  return { base, resend, deps, corrida, avanzar, pasadas, liquidacionesEnviadas, eventos, ahora: () => reloj };
+  return { base, resend, deps, corrida, avanzar, pasadas, liquidacionesEnviadas, conPdf, eventos, ahora: () => reloj };
 }
 
 const maxRecibido = (m: Map<string, number>) => Math.max(0, ...m.values());
@@ -358,14 +362,38 @@ describe('C07 · la liquidación pasa a «enviada» cuando su entrega de RH sale
     expect(m.eventos[0]?.detalle).toMatchObject({ canal: 'correo', rol: 'rh' });
   });
 
-  it('revisión 30-nov-2026: con canal «ambos» la liquidación NO se cierra por el lote de RH (el operador la espera por WhatsApp)', async () => {
-    // `trabajoPendiente` solo excluye a las flotas de canal `correo`: en `ambos` la liquidación `pendiente` es el trabajo de WhatsApp
-    // al operador. Si el correo a RH la pasara a `enviada`, el operador no recibiría su desglose ni se reintentaría.
+  it('revisión 30-nov-2026: con canal «ambos» la liquidación CON PDF NO se cierra por el lote de RH (el operador la espera por WhatsApp)', async () => {
+    // `trabajoPendiente` solo excluye a las flotas de canal `correo`: en `ambos` la liquidación `pendiente` con PDF es el trabajo de
+    // WhatsApp al operador. Si el correo a RH la pasara a `enviada`, el operador no recibiría su desglose ni se reintentaría.
     const m = montar({ canal: 'ambos' });
+    m.conPdf.add('liq-1').add('liq-2');
     m.corrida(1, 2);
     await procesarEntregasCorreo(m.deps);
     expect(m.liquidacionesEnviadas).toEqual([]);
     expect(m.eventos.filter((e) => e.tipo === 'enviada')).toHaveLength(0);
+  });
+
+  it('re-auditoría 1-dic-2026: con canal «ambos» la liquidación SIN PDF (WhatsApp la aparta) sí se cierra, pidiendo el filtro sin PDF', async () => {
+    const m = montar({ canal: 'ambos' });
+    const opciones: Array<{ soloSinPdf?: boolean } | undefined> = [];
+    const original = m.deps.liquidacionEnviada;
+    m.deps.liquidacionEnviada = async (t, l, a, op) => { opciones.push(op); return original(t, l, a, op); };
+    m.conPdf.add('liq-2');
+    m.corrida(1, 2);
+    await procesarEntregasCorreo(m.deps);
+    expect(m.liquidacionesEnviadas).toEqual(['liq-1']);
+    expect(opciones.every((o) => o?.soloSinPdf === true)).toBe(true);
+    expect(m.eventos.filter((e) => e.tipo === 'enviada').map((e) => e.liq)).toEqual(['liq-1']);
+  });
+
+  it('con canal «correo» la transición no pide el filtro sin PDF', async () => {
+    const m = montar();
+    const opciones: Array<{ soloSinPdf?: boolean } | undefined> = [];
+    const original = m.deps.liquidacionEnviada;
+    m.deps.liquidacionEnviada = async (t, l, a, op) => { opciones.push(op); return original(t, l, a, op); };
+    m.corrida(1, 1);
+    await procesarEntregasCorreo(m.deps);
+    expect(opciones).toEqual([undefined]);
   });
 
   it('un correo rechazado no transiciona nada', async () => {

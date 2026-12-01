@@ -62,9 +62,23 @@ describe('/aviso/<flota>', () => {
   });
 
   // C30 · H13-01 (auditoría 30-nov-2026): el id de una flota ya no basta para leer su razón social.
-  it('con el id pero SIN la firma de la liga es 404, aunque la flota exista', async () => {
-    d.datos = { ...base, razonSocial: 'TRANSPORTES PÉREZ SA DE CV', nombreFlota: 'Pérez', domicilio: 'Calle 1, Mérida' };
-    await expect(render(TENANT, null)).rejects.toThrow('NEXT_NOT_FOUND');
+  // N4 (re-auditoría 1-dic-2026): la liga vieja SIN firma (ya enviada a operadores) explica que caducó, sin datos ni base.
+  it('con el id pero SIN la firma de la liga: página de liga caducada, sin datos de la flota y sin consultar la base', async () => {
+    let consultas = 0;
+    d.datos = new Proxy({}, { get: () => { consultas += 1; return 'TRANSPORTES PÉREZ SA DE CV'; } });
+    const html = await render(TENANT, null);
+    expect(html).toContain('Esta liga ya no está vigente');
+    expect(html).toContain('/privacidad');
+    expect(html).not.toContain('TRANSPORTES PÉREZ');
+    expect(html).not.toContain(TENANT);
+    expect(consultas).toBe(0);
+  });
+
+  it('una liga caducada de una flota que NO existe se ve igual (no distingue «existe» de «no existe»)', async () => {
+    d.datos = null;
+    const otra = await render('33333333-3333-4333-8333-333333333333', null);
+    d.datos = { ...base, razonSocial: 'X', nombreFlota: 'X', domicilio: 'Y' };
+    expect(await render(TENANT, null)).toBe(otra);
   });
 
   it('con una firma de OTRA flota o alterada es 404', async () => {

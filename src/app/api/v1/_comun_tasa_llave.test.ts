@@ -11,7 +11,7 @@ vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: 
 vi.mock('@/lib/seguridad/registro_acceso', () => ({ registrarLlaveInvalida: async () => {}, registrarApiNegada: async () => {}, registrarRateLimit: async () => {} }));
 
 const { reiniciarLimites } = await import('@/lib/ratelimit');
-const { abrir, TASA_ANONIMA, TASA_POR_LLAVE } = await import('./_comun');
+const { abrir, TASA_ANONIMA, TASA_POR_LLAVE, TASA_IP_LLAVE_FALLIDA } = await import('./_comun');
 
 const URL_DESGLOSES = 'https://app.likida.ai/api/v1/liquidaciones-externas/desgloses';
 const conLlave = (ip: string) => new Request(URL_DESGLOSES, { method: 'POST', headers: { 'x-forwarded-for': ip, authorization: 'Bearer lk_live_tms' } });
@@ -62,6 +62,37 @@ describe('tasa de /v1 con llave (C33)', () => {
       expect(r.respuesta.status).toBe(429);
       const ra = Number(r.respuesta.headers.get('retry-after'));
       expect(Number.isInteger(ra) && ra > 0 && ra <= 60).toBe(true);
+    }
+  });
+});
+
+describe('N8 · un Bearer inventado no sube el tope por IP (re-auditoría 1-dic-2026)', () => {
+  it(`tras ${TASA_IP_LLAVE_FALLIDA} llaves inválidas, la IP recibe 429 SIN consultar la base`, async () => {
+    resolverLlave.mockResolvedValue({ ok: false, status: 401, motivo: 'Llave inválida.' });
+    for (let i = 0; i < TASA_IP_LLAVE_FALLIDA; i++) {
+      const r = await abrir(conLlave('203.0.113.80'), 'administracion');
+      expect(!r.ok && r.respuesta.status).toBe(401);
+    }
+    const consultas = resolverLlave.mock.calls.length;
+    const r = await abrir(conLlave('203.0.113.80'), 'administracion');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.respuesta.status).toBe(429);
+    expect(resolverLlave.mock.calls.length).toBe(consultas);
+  });
+
+  it('las llaves válidas no se cobran en esa cubeta y otra IP no se ve afectada', async () => {
+    for (let i = 0; i < TASA_IP_LLAVE_FALLIDA + 5; i++) expect((await abrir(conLlave('203.0.113.81'), 'administracion')).ok).toBe(true);
+    resolverLlave.mockResolvedValue({ ok: false, status: 401, motivo: 'Llave inválida.' });
+    for (let i = 0; i < TASA_IP_LLAVE_FALLIDA; i++) await abrir(conLlave('203.0.113.82'), 'administracion');
+    resolverLlave.mockResolvedValue({ ok: true, tenantId: 't1', area: 'administracion', llaveId: 'k-tms' });
+    expect((await abrir(conLlave('203.0.113.83'), 'administracion')).ok).toBe(true);
+  });
+
+  it('un 503 de infraestructura no cuenta como llave fallida', async () => {
+    resolverLlave.mockResolvedValue({ ok: false, status: 503, motivo: 'Sin base.' });
+    for (let i = 0; i < TASA_IP_LLAVE_FALLIDA + 2; i++) {
+      const r = await abrir(conLlave('203.0.113.84'), 'administracion');
+      expect(!r.ok && r.respuesta.status).toBe(503);
     }
   });
 });
