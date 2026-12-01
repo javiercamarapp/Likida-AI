@@ -1315,6 +1315,7 @@ export async function correrRunner(
   avance.enVuelo = null;
   avance.pendientes = [];
   await avisarBandejaSinAtender(agentes);
+  await avisarSinInsumosEnLaManana();
   return { apagadoGlobal: false, agentes, saltadosPorReloj };
 }
 
@@ -1350,6 +1351,23 @@ async function avisarBandejaSinAtender(agentes: ReadonlyArray<AgenteDelRunner>, 
       'Este aviso sale una vez al día, en la corrida de la mañana, mientras la bandeja siga así.',
     ],
   });
+}
+
+/**
+ * C14 (re-auditoría 1-dic-2026): en la misma ventana de la mañana, la alerta de los agentes 2 a 5 de las flotas con perfil que llevan
+ * 7 días o más sin insumos (`insumos_agentes/aviso.ts`). Import perezoso: el runner no carga ese módulo fuera de la ventana. Nunca lanza.
+ */
+async function avisarSinInsumosEnLaManana(ahoraMs: number = Date.now()): Promise<void> {
+  const hora = Number(horaMx(new Date(ahoraMs).toISOString()).slice(0, 2));
+  if (!(hora >= VENTANA_AVISO_BANDEJA_MX[0] && hora < VENTANA_AVISO_BANDEJA_MX[1])) return;
+  try {
+    const [{ avisarAgentesSinInsumos }, { leerUltimosInsumos }, { tenantsConPerfil }] = await Promise.all([
+      import('../insumos_agentes/aviso'), import('../insumos_agentes/lectura'), import('@/lib/auth/perfil_tenant'),
+    ]);
+    await avisarAgentesSinInsumos({ flotas: tenantsConPerfil, ultimos: leerUltimosInsumos, alertar: alertarOperador }, new Date(ahoraMs));
+  } catch (e) {
+    logger.warn('runner.sin_insumos_error', { err: e instanceof Error ? e.message : String(e) });
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
