@@ -4,8 +4,8 @@ import '../liquidacion.css';
 import { fechaCorta, fechaHoraMx, numero } from '@/lib/formato';
 import { dinero } from '@/lib/likida/liquidacion_externa/presentacion';
 import {
-  ESTADOS_DECISION, TIPOS_ATENCION, TIPOS_MOTIVO, esEstadoFinal,
-  type EstadoDecision, type FiltroAtencion, type ItemAtencion, type MotivoAtencion, type TipoAtencion, type TipoMotivo,
+  ESTADOS_DECISION, TIPOS_ATENCION, TIPOS_MOTIVO, TOPE_LIBERAR_EN_BLOQUE, esEstadoFinal,
+  type EstadoDecision, type FiltroAtencion, type ItemAtencion, type LiberablesSinRegla, type MotivoAtencion, type TipoAtencion, type TipoMotivo,
 } from '@/lib/likida/liquidacion_externa/atencion';
 import type {
   DecisionVista, DetalleAtencionExcepcion, DetalleAtencionLiquidacion, LecturaBandeja, LecturaDetalleAtencion,
@@ -130,13 +130,16 @@ export interface MensajeAtencion { texto: string; tono: 'ok' | 'bad' }
 const CODIGOS = [
   'ok_liberar', 'ok_pendiente', 'ok_descartar', 'r_sin_permiso', 'r_nota_obligatoria', 'r_no_encontrada', 'r_ya_decidida', 'r_no_aplica',
   'r_no_disponible', 'r_conflicto', 'r_error', 'r_entrada', 'r_sin_destinatarios', 'r_omitido_por_corte', 'r_reemplazado', 'r_no_liberable',
-  'r_no_retenida', 'r_descartada',
+  'r_no_retenida', 'r_descartada', 'ok_bloque', 'ok_bloque_resto', 'r_bloque_parcial', 'r_nada_que_liberar',
 ] as const;
 
 /** Solo los códigos conocidos: un texto inventado en la URL no se pinta. */
-export function leerMensajeAtencion(v: string | undefined, tx: TAgentes = TR_ES.t): MensajeAtencion | null {
+export function leerMensajeAtencion(v: string | undefined, tx: TAgentes = TR_ES.t, cifras: { liberadas?: string; rechazadas?: string; restantes?: string } = {}): MensajeAtencion | null {
   if (!v || !(CODIGOS as readonly string[]).includes(v)) return null;
-  return { texto: tx(`atn.msg.${v}` as 'atn.msg.ok_liberar'), tono: v.startsWith('ok_') ? 'ok' : 'bad' };
+  // Las cifras de la liberación en bloque vienen de la URL: solo se pintan si son enteros chicos (un texto inventado no sale).
+  const n = (x: string | undefined): number => (x !== undefined && /^\d{1,6}$/.test(x) ? Number(x) : 0);
+  const texto = tx(`atn.msg.${v}` as 'atn.msg.ok_liberar', { liberadas: n(cifras.liberadas), rechazadas: n(cifras.rechazadas), restantes: n(cifras.restantes) });
+  return { texto, tono: v.startsWith('ok_') ? 'ok' : 'bad' };
 }
 
 // ── La bandeja ─────────────────────────────────────────────────────────────
@@ -150,6 +153,8 @@ export interface PropsVistaAtencion {
   /** El regreso a Liquidaciones con el contexto (`tenant`, `vista`, `rol`). */
   hrefVolver: string;
   tr?: TrAgentes;
+  /** La acción de servidor de «liberar todas las retenidas por tipo sin regla»; sin ella (rol que no decide) no se pinta el bloque. */
+  liberarEnBloque?: (fd: FormData) => Promise<void>;
 }
 
 function Filtros({ filtro, contexto, tx }: { filtro: FiltroAtencion; contexto: Array<[string, string]>; tx: TAgentes }) {
@@ -178,7 +183,7 @@ function Filtros({ filtro, contexto, tx }: { filtro: FiltroAtencion; contexto: A
   );
 }
 
-export function VistaAtencion({ lectura, filtro, contexto, detalle, mensaje, hrefVolver, tr = TR_ES }: PropsVistaAtencion) {
+export function VistaAtencion({ lectura, filtro, contexto, detalle, mensaje, hrefVolver, tr = TR_ES, liberarEnBloque }: PropsVistaAtencion) {
   const { t: tx } = tr;
   const params = paramsDeFiltro(filtro);
   const cifras: PropsCifra[] | undefined = lectura.ok ? [
@@ -195,6 +200,9 @@ export function VistaAtencion({ lectura, filtro, contexto, detalle, mensaje, hre
     >
       <div className="rv-ag-pila">
         {detalle}
+        {liberarEnBloque && lectura.ok && lectura.sinRegla && lectura.sinRegla.ids.length > 0 && (
+          <BloqueSinRegla sinRegla={lectura.sinRegla} liberar={liberarEnBloque} tx={tx} />
+        )}
         <div id="bandeja">
           <Tarjeta titulo={tx('atn.bandeja')} info="atencion.bandeja">
             {!lectura.ok ? (
@@ -321,6 +329,27 @@ function Renglones({ titulo, renglones, moneda, tx }: { titulo: string; renglone
           ]}
         />
       )}
+    </div>
+  );
+}
+
+/** El gesto único (con confirmación) para liberar las retenidas cuyo ÚNICO motivo es «tipo de operador sin regla». */
+function BloqueSinRegla({ sinRegla, liberar, tx }: { sinRegla: LiberablesSinRegla; liberar: (fd: FormData) => Promise<void>; tx: TAgentes }) {
+  const total = sinRegla.ids.length;
+  const tipos = Object.entries(sinRegla.porTipo).sort((a, b) => b[1] - a[1]).map(([tipo, n]) => tx('atn.bloque.tipo', { tipo, n })).join(', ');
+  return (
+    <div id="bloque-sin-regla">
+      <Tarjeta titulo={tx('atn.bloque.titulo')}>
+        <p className="rv-liq-sub">{tx('atn.bloque.texto', { total: numero(total), tipos })}</p>
+        <form action={liberar} className="rv-liq-acciones rv-liq-acciones--forma">
+          <CampoTextarea id="atn-nota-bloque" name="nota" etiqueta={tx('atn.bloque.nota')} maxLength={500} rows={2} />
+          <BotonConfirmar
+            etiqueta={tx('atn.bloque.boton')} titulo={tx('atn.bloque.boton')}
+            descripcion={tx('atn.bloque.desc', { tope: TOPE_LIBERAR_EN_BLOQUE, total: numero(total) })}
+            etiquetaConfirmar={tx('atn.bloque.si')} tono="normal" className="rv-btn rv-btn--primary"
+          />
+        </form>
+      </Tarjeta>
     </div>
   );
 }

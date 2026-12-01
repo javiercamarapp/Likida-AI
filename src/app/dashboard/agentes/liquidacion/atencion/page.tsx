@@ -6,8 +6,8 @@ import { resolverTenantAtadoAccion, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tena
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { puedeDecidirAtencion } from '@/lib/auth/permisos';
 import { getT } from '@/lib/i18n/servidor';
-import { cargarBandeja, cargarDetalleExcepcion, cargarDetalleLiquidacion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
-import { decidirAtencion, dependenciasDecisionPorOmision } from '@/lib/likida/liquidacion_externa/atencion_decision';
+import { cargarBandeja, cargarDetalleExcepcion, cargarDetalleLiquidacion, leerItemsAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
+import { decidirAtencion, dependenciasDecisionPorOmision, liberarSinReglaEnBloque } from '@/lib/likida/liquidacion_externa/atencion_decision';
 import type { AccionDecision } from '@/lib/likida/liquidacion_externa/atencion';
 import {
   PanelDetalleAtencion, RUTA_ATENCION, VistaAtencion, claveObjetivo, leerFiltroAtencion, leerMensajeAtencion, leerObjetivo, paramsDeFiltro,
@@ -30,7 +30,7 @@ const RUTA_PADRE = '/dashboard/agentes/liquidacion';
 type Sp = {
   tenant?: string; vista?: string; rol?: string;
   tipo?: string; motivo?: string; estado?: string; operador?: string; desde?: string; hasta?: string; p?: string;
-  det?: string; msg?: string;
+  det?: string; msg?: string; lib?: string; rech?: string; rest?: string;
 };
 
 export default async function PaginaAtencion({ searchParams }: { searchParams: Promise<Sp> }) {
@@ -77,6 +77,38 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
     redirect(`${RUTA_ATENCION}${qs([...paramsLista, ...(obj ? [['det', claveObjetivo(obj)] as [string, string]] : []), ['msg', codigo]])}#detalle-atencion`);
   }
 
+  /**
+   * Liberar de un solo gesto las retenidas cuyo ÚNICO motivo es «tipo de operador sin regla». NO decide la política: es la misma decisión
+   * `liberar` de una en una (mismo permiso, candado y destinatarios), con confirmación en el navegador. Alcanzable por POST directo:
+   * re-gatea con la sesión REAL, y la lista de bitácoras se recalcula aquí (jamás viene del formulario).
+   */
+  async function liberarEnBloque(fd: FormData): Promise<void> {
+    'use server';
+    const s = await resolverTenantAtadoAccion(RUTA_PADRE, sp, tenantId);
+    if (!s) throw new Error(MENSAJE_FLOTA_CAMBIO);
+    let codigo: string;
+    const extra: Array<[string, string]> = [];
+    if (!puedeVerRuta(s.rol, RUTA_PADRE) || !puedeDecidirAtencion(s.rol)) {
+      codigo = 'r_sin_permiso';
+    } else {
+      try {
+        const r = await liberarSinReglaEnBloque(s.tenantId, await leerItemsAtencion(s.tenantId), { userId: s.userId, rol: s.rol }, String(fd.get('nota') ?? ''),
+          await dependenciasDecisionPorOmision());
+        if (r.estado === 'rechazado') {
+          codigo = r.motivo === 'sin_permiso' ? 'r_sin_permiso' : 'r_nada_que_liberar';
+        } else {
+          codigo = r.rechazadas > 0 ? 'r_bloque_parcial' : r.restantes > 0 ? 'ok_bloque_resto' : 'ok_bloque';
+          extra.push(['lib', String(r.liberadas)], ['rech', String(r.rechazadas)], ['rest', String(r.restantes)]);
+        }
+      } catch {
+        codigo = 'r_error';
+      }
+    }
+    revalidatePath(RUTA_ATENCION);
+    revalidatePath(RUTA_PADRE);
+    redirect(`${RUTA_ATENCION}${qs([...paramsLista, ['msg', codigo], ...extra])}#bandeja`);
+  }
+
   const [lectura, detalle] = await Promise.all([
     cargarBandeja(tenantId, filtro, pagina),
     objetivo ? (objetivo.tipo === 'liquidacion' ? cargarDetalleLiquidacion(tenantId, objetivo.id) : cargarDetalleExcepcion(tenantId, objetivo.id)) : null,
@@ -85,7 +117,8 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
 
   return (
     <VistaAtencion
-      tr={tr} lectura={lectura} filtro={filtro} contexto={contexto} mensaje={leerMensajeAtencion(sp.msg, tr.t)}
+      tr={tr} lectura={lectura} filtro={filtro} contexto={contexto} mensaje={leerMensajeAtencion(sp.msg, tr.t, { liberadas: sp.lib, rechazadas: sp.rech, restantes: sp.rest })}
+      liberarEnBloque={puedeDecidirAtencion(rol) ? liberarEnBloque : undefined}
       hrefVolver={`${RUTA_PADRE}${contexto.length ? qs([]) : ''}`}
       detalle={detalle && (
         <PanelDetalleAtencion

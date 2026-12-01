@@ -190,3 +190,30 @@ describe('la ficha del operador', () => {
     expect(estadoFicha(false, 'sin_revisar', [{ estado: 'pendiente', rol: 'rh' }])).toBe('por_enviar');
   });
 });
+
+describe('liberar en bloque las retenidas por tipo sin regla', () => {
+  const lectura = (n: number) => ({
+    ok: true as const, items: [item({ motivos: [{ tipo: 'tipo_sin_regla' as const, tipoOperador: 'rabon' }] })], pagina: 1, paginas: 1, filtradas: 1, abiertas: 1, total: 1,
+    sinRegla: { ids: Array.from({ length: n }, (_, i) => `id${i}`), porTipo: { rabon: n } },
+  });
+  const base = { filtro: FILTRO_ATENCION_VACIO, contexto: [] as Array<[string, string]>, mensaje: null, hrefVolver: '/x' };
+
+  it('muestra el motivo con el tipo y qué hacer, y el bloque con el conteo y la confirmación', () => {
+    const html = renderToStaticMarkup(<VistaAtencion {...base} lectura={lectura(3)} liberarEnBloque={async () => {}} />);
+    expect(html).toContain('No hay regla de envío para operadores de tipo rabon');
+    expect(html).toContain('la oficina decide si se envía');
+    expect(html).toContain('Liberar todas las retenidas por tipo sin regla');
+    expect(html).toContain('rabon: 3');
+  });
+
+  it('sin la acción (rol que no decide) o sin elegibles no se pinta el bloque', () => {
+    expect(renderToStaticMarkup(<VistaAtencion {...base} lectura={lectura(3)} />)).not.toContain('Liberar todas las retenidas');
+    expect(renderToStaticMarkup(<VistaAtencion {...base} lectura={lectura(0)} liberarEnBloque={async () => {}} />)).not.toContain('Liberar todas las retenidas');
+  });
+
+  it('los mensajes llevan las cifras de la URL solo si son enteros', () => {
+    expect(leerMensajeAtencion('r_bloque_parcial', undefined, { liberadas: '4', rechazadas: '2' })?.texto).toMatch(/Se liberaron 4; 2 no se pudieron liberar/);
+    expect(leerMensajeAtencion('ok_bloque_resto', undefined, { liberadas: '100', restantes: '7' })?.texto).toMatch(/100.*Quedan 7/);
+    expect(leerMensajeAtencion('ok_bloque', undefined, { liberadas: '<b>' })?.texto).toMatch(/se liberaron 0 /);
+  });
+});
