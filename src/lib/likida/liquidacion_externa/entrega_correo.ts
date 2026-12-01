@@ -131,8 +131,8 @@ export interface DependenciasEntregaCorreo {
   marcarEnviada: (tenantId: string, id: string, claimToken: string, resendId: string, ahora: Date) => Promise<boolean>;
   marcarFallida: (tenantId: string, id: string, claimToken: string | null, error: string) => Promise<boolean>;
   reprogramar: (tenantId: string, id: string, claimToken: string, intentos: number, proximo: Date, error: string | null) => Promise<boolean>;
-  /** `true` si la liquidación pasó de `pendiente` a `enviada` en esta llamada. */
-  liquidacionEnviada: (tenantId: string, liquidacionId: string, ahora: Date) => Promise<boolean>;
+  /** `true` si la liquidación pasó de `pendiente` a `enviada` en esta llamada. `soloSinPdf`: solo si no tiene PDF (canal `ambos`). */
+  liquidacionEnviada: (tenantId: string, liquidacionId: string, ahora: Date, opciones?: { soloSinPdf?: boolean }) => Promise<boolean>;
   registrarEvento: (tenantId: string, liquidacionId: string, tipo: TipoEvento, detalle?: Record<string, unknown>) => Promise<void>;
   abrirExcepcion: (tenantId: string, claveExterna: string, tipo: TipoExcepcion, detalle: Record<string, unknown>, ahora: Date) => Promise<unknown>;
   /** 28-nov-2026: las entregas `rh` salen en UN correo por corrida (lote). Las dependencias reales lo encienden. */
@@ -438,10 +438,11 @@ export function dependenciasEntregaCorreo(): DependenciasEntregaCorreo {
     marcarEnviada,
     marcarFallida,
     reprogramar: reprogramarEntrega,
-    liquidacionEnviada: (tenantId, id, ahora) =>
+    liquidacionEnviada: (tenantId, id, ahora, opciones) =>
       // A37-S49-03: también desde 'fallida' (liquidaciones de desglose que el camino WhatsApp marcó así antes de este arreglo):
       // si el correo del operador salió, la verdad es 'enviada'.
-      transicionar(tenantId, id, ['pendiente', 'fallida'], { estado: 'enviada', enviada_en: ahora.toISOString() }),
+      transicionar(tenantId, id, ['pendiente', 'fallida'], { estado: 'enviada', enviada_en: ahora.toISOString() },
+        { soloSinPdf: opciones?.soloSinPdf === true }),
     registrarEvento,
     abrirExcepcion,
     agruparRh: true,
@@ -822,13 +823,16 @@ async function procesarLoteRh(
           resumen.sinAnotar = (resumen.sinAnotar ?? 0) + (entregas.length - anotadas);
           logger.error('liqcorreo.enviada_sin_anotar', { tenant: tenantId, filas: entregas.length - anotadas });
         }
-        // C07: la liquidación deja `pendiente` cuando su desglose salió a RH (misma transición que el operador). Solo en canal
-        // `correo`: en `ambos` la liquidación `pendiente` es el trabajo de WhatsApp al operador (`trabajoPendiente`) y cerrarla aquí
-        // lo dejaría sin su desglose (revisión 30-nov-2026).
-        for (const g of config.canal === 'correo' ? c.grupo : []) {
+        // C07: la liquidación deja `pendiente` cuando su desglose salió a RH (misma transición que el operador). En canal `ambos`
+        // la liquidación `pendiente` CON PDF es el trabajo de WhatsApp al operador (`trabajoPendiente`) y cerrarla aquí lo dejaría
+        // sin su desglose (revisión 30-nov-2026): solo se cierra la que NO tiene PDF, que WhatsApp aparta sin mandar nada
+        // (`intentarEntrega`, A37-S49-03) y que en modo «solo RH» o sin correo del operador se quedaba `pendiente` para siempre
+        // (re-auditoría 1-dic-2026). El histórico lo cierra la mig. 1022 con las mismas reglas.
+        const soloSinPdf = config.canal === 'ambos';
+        for (const g of config.canal === 'correo' || soloSinPdf ? c.grupo : []) {
           const e = g.filas[0];
           try {
-            const cambio = await deps.liquidacionEnviada(tenantId, e.liquidacionExternaId, ahora);
+            const cambio = await deps.liquidacionEnviada(tenantId, e.liquidacionExternaId, ahora, soloSinPdf ? { soloSinPdf } : undefined);
             if (cambio) await deps.registrarEvento(tenantId, e.liquidacionExternaId, 'enviada', { canal: 'correo', rol: 'rh', generacion: e.generacion });
           } catch (err) {
             logger.warn('liqcorreo.liquidacion_sin_transicion', { liquidacion: e.liquidacionExternaId, err: err instanceof Error ? err.message : String(err) });
