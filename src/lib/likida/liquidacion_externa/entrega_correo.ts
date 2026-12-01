@@ -765,7 +765,6 @@ async function procesarLoteRh(
     }
 
     // 6. Enviar cada correo: marca previa (un UPDATE), proveedor, anotación atómica (un RPC), liquidación `enviada` y copia sin adjuntos.
-    const marca: MarcaFlotaCorreo = deps.leerMarca ? await deps.leerMarca(tenantId).catch(() => ({})) : {};
     const remitente = config.remitenteCorreo ?? REMITENTE_LOTE_RH;
     const responderA = responderAEfectivo(config) ?? REMITENTE_LOTE_RH;
     for (const c of correos) {
@@ -793,7 +792,8 @@ async function procesarLoteRh(
       const items = c.grupo.map((g) => g.item);
       const nombres = nombresAdjuntosLote(items);
       const correo = armarCorreoLoteRh(items, c.fecha, c.parte, c.partes);
-      const corporativo = { ...(marca.logo ? { logoCliente: marca.logo } : {}), ...(marca.nombre ? { nombreCliente: marca.nombre } : {}) };
+      // 1-dic-2026 (decisión del dueño): el lote a RH sale con la plantilla SOBRIA (sin logos ni tarjetas). El diseño corporativo con
+      // imágenes hacía que Gmail lo clasificara en Promociones; el dato va en cada Excel adjunto.
       const res = await deps.enviar(buzones, correo, {
         idempotencyKey: c.llave,
         tenantId,
@@ -803,7 +803,7 @@ async function procesarLoteRh(
         // C10: las respuestas de RH van a quien configuró la flota («Responder a» o su correo emisor); ventas@ solo por omisión.
         replyTo: responderA,
         adjuntos: c.grupo.map((g, k) => ({ filename: nombres[k], content: aBase64(g.bytes), contentType: TIPO_XLSX_CORREO })),
-        corporativo,
+        sobrio: true,
         ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
       });
       if (res.ok) {
@@ -839,7 +839,7 @@ async function procesarLoteRh(
         // C10: la copia para la oficina es un aviso SIN adjuntos al correo emisor de la flota (ventas@ por omisión). Best-effort.
         if (!buzones.includes(normal(remitente))) {
           await deps.enviar([remitente], armarCopiaLoteRh(correo, buzones.length), {
-            idempotencyKey: `${c.llave}:copia`, tenantId, remitenteCorreo: remitente, replyTo: responderA, corporativo,
+            idempotencyKey: `${c.llave}:copia`, tenantId, remitenteCorreo: remitente, replyTo: responderA, sobrio: true,
             ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
           }).then((r) => { if (!r.ok) logger.warn('liqcorreo.copia_lote_no_salio', { tenant: tenantId, motivo: r.motivo }); })
             .catch(() => logger.warn('liqcorreo.copia_lote_no_salio', { tenant: tenantId, motivo: 'error' }));

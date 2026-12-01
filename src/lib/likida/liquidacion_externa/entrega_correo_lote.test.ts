@@ -82,6 +82,11 @@ describe('lote de RH: un correo por corrida y por buzón', () => {
     expect(e.op.bcc).toBeUndefined();
     expect(m.envios.find((x) => (x.op.adjuntos ?? []).length === 0)?.para).toEqual([REMITENTE_LOTE_RH]);
     expect(e.asunto).toMatch(/^Desgloses de pago — 4 bitácoras/);
+    // 1-dic-2026: plantilla SOBRIA (sin logos) en el correo y en la copia, para que Gmail no lo mande a Promociones.
+    for (const x of m.envios) {
+      expect(x.op.sobrio).toBe(true);
+      expect(x.op.corporativo).toBeUndefined();
+    }
     // Las 12 entregas (4 desgloses × 3 buzones) quedan enviadas; cada una con su propio id (ver «resend_id único»).
     expect(m.enviadas).toHaveLength(12);
     expect(r).toMatchObject({ enviadas: 12, correosLote: 1, fallidas: 0 });
