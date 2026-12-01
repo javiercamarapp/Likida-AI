@@ -263,7 +263,7 @@ antes de asumir que ya corrieron.
 
 **Si algo se rompe:** pasar a esos usuarios a otro rol o darlos de baja, y la REVERSA de la cabecera. Builds de Vercel que provoca aplicar esto: 0.
 
-## Auditoría 30-nov y re-auditoría 1-dic-2026 (1016 a 1020) — pendientes de aplicar
+## Auditoría 30-nov y re-auditoría 1-dic-2026 (1016 a 1026) — pendientes de aplicar
 
 **Qué hacen.** Todas aditivas e idempotentes, con la reversa en su cabecera; ninguna cambia filas existentes.
 - **1016** (C02/C03): función `marcar_lote_correo_enviado`, anota en una sola sentencia todas las filas de un correo de lote de RH. Sin ella el código cae a anotar fila por fila (el modo que repitió correos el 30-nov).
@@ -272,7 +272,13 @@ antes de asumir que ya corrieron.
 - **1019** (C35): disparador que frena `delete from tenant` cuando hay evidencia fiscal (`cfdi_xml` o factura no borrador), salvo QA (`ZZZ `) o baja autorizada en la transacción.
 - **1020** (N3): función `purgar_cuerpo_webhook_tms`, que encola para borrado de Storage los cuerpos crudos del webhook del TMS con más de 90 días. El cron `purgar` la tolera ausente (avisa en el log y no cuenta como fallo).
 
-**Orden:** 1016, 1017, 1018, 1019, 1020, una por una (ver «El procedimiento correcto»; nunca `db push`), con respaldo antes. Las cinco pueden ir antes del despliegue del código: ninguna rompe el código vigente.
+- **1022** (C07): migración de DATOS acotada e idempotente: pasa a `enviada` las liquidaciones `pendiente` cuyo desglose ya salió a RH (canal `correo`; en `ambos` solo las sin PDF) y deja evento `enviada` con origen 1022.
+- **1023** (C19): disparador de solo agregar en `bitacora_auditoria` (rebota reescribir, borrar filas de menos de 365 días y TRUNCATE; deja pasar SET NULL de FKs y la purga 0155).
+- **1024** (C03): función `cerrar_entregas_correo_a_mano` (solo service_role) con constancia en `bitacora_auditoria`; reemplaza el SQL suelto de cierre.
+- **1025** (C35/N9): el freno de la 1019 cuenta también la nómina como evidencia, frena el renombre a «ZZZ » sin baja autorizada e indexa `liquidacion.revisada_por`. **Va después de la 1019.**
+- **1026** (N7): columnas `liquidacion_desglose.decision_final`/`decision_final_en`, candado de la decisión final en «Necesitan atención».
+
+**Orden:** 1016, 1017, 1018, 1019, 1020, 1021 (ver su sección abajo), 1022, 1023, 1024, 1025, 1026, una por una (ver «El procedimiento correcto»; nunca `db push`), con respaldo antes. Todas pueden ir antes del despliegue del código: ninguna rompe el código vigente (la 1021 incluso DEBE ir antes).
 
 **Después:** `select proname from pg_proc where proname in ('marcar_lote_correo_enviado', 'purgar_cuerpo_webhook_tms', 'tenant_freno_borrado_fiscal');` debe dar las tres; `select pg_get_constraintdef(oid) from pg_constraint where conname = 'tenant_api_key_area_dominio';` debe incluir `ingesta_liquidaciones`; `select column_default from information_schema.columns where table_name = 'liquidacion_correo_config' and column_name = 'envia_operador';` debe dar `true`. Builds de Vercel que provoca aplicar esto: 0.
 
