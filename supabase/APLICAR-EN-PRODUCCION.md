@@ -275,3 +275,17 @@ antes de asumir que ya corrieron.
 **Orden:** 1016, 1017, 1018, 1019, 1020, una por una (ver «El procedimiento correcto»; nunca `db push`), con respaldo antes. Las cinco pueden ir antes del despliegue del código: ninguna rompe el código vigente.
 
 **Después:** `select proname from pg_proc where proname in ('marcar_lote_correo_enviado', 'purgar_cuerpo_webhook_tms', 'tenant_freno_borrado_fiscal');` debe dar las tres; `select pg_get_constraintdef(oid) from pg_constraint where conname = 'tenant_api_key_area_dominio';` debe incluir `ingesta_liquidaciones`; `select column_default from information_schema.columns where table_name = 'liquidacion_correo_config' and column_name = 'envia_operador';` debe dar `true`. Builds de Vercel que provoca aplicar esto: 0.
+
+## Factores reconocidos del superadmin (1021, re-auditoría 1-dic-2026, N1) — ANTES del despliegue
+
+**Qué hace.** Tabla `superadmin_factor_aprobado` (deny-all salvo service_role) y función `reconocer_factores_superadmin_vigentes()`. Con el código de esta rama la consola del superadmin solo abre si **todos** sus factores TOTP verificados están reconocidos; un TOTP inscrito directo contra la API de Auth con una sesión AAL1 ya no abre nada. La migración corre la función una vez: reconoce los factores **ya verificados** de los superadmins activos, no borrados y **no baneados** (vía `respaldo_1021`). Así el superadmin legítimo que hoy tiene factor sigue entrando sin hacer nada.
+
+**Orden (importa):**
+1. **Primero banear** en Supabase Auth las cuentas de superadmin comprometidas o dormidas (hoy `2f1f3253`) y revocar sus sesiones: lo que la 1021 reconoce se acepta, y una cuenta baneada queda fuera.
+2. Aplicar la 1021 (una por una, nunca `db push`). Revisar el `NOTICE` / el resultado de `select public.reconocer_factores_superadmin_vigentes();`: la lista `factores` debe tener solo los factores de las cuentas que reconoces. Si aparece uno que no, `delete from public.superadmin_factor_aprobado where factor_id = '<id>';` y quitar ese factor en Auth.
+3. Desplegar el código. **Si el código sale antes que la 1021, la consola del superadmin no abre** («no se pudo comprobar el segundo factor», falla cerrada); la válvula documentada es `LIKIDA_SUPERADMIN_MFA=desactivado-temporal` mientras se aplica.
+
+**Vías para reconocer un factor después:** (a) la normal: poner el id de la cuenta en `LIKIDA_SUPERADMIN_ALTA_FACTOR`, que la persona verifique su código en Mi perfil (eso lo anota con vía `mi_perfil`) y vaciar la variable; (b) excepcional, solo el dueño con service_role tras revisar la cuenta: volver a correr `select public.reconocer_factores_superadmin_vigentes();`, que reconoce los factores verificados vigentes de los superadmins no baneados y devuelve la lista.
+
+**Después:** `select factor_id, user_id, via from public.superadmin_factor_aprobado;` con los factores esperados; humo: el superadmin entra a `/admin` con su código. Builds de Vercel que provoca aplicar esto: 0.
+

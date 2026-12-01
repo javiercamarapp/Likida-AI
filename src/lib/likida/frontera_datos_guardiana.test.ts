@@ -364,7 +364,10 @@ import { join, relative } from 'node:path';
 // están hechos para datos de flota con `tenant_id`: estas tablas son de la plataforma, solo las toca `supabaseAdmin()` tras `requireSuperadmin()`, tienen RLS sin políticas y
 // grants solo a service_role, y las lecturas largas paginan con `traerTodo` (que falla cerrado sin conteo exacto). Funcionalidad nueva, no código migrado.
 // Conversaciones con operadores (17-nov-2026): +1 archivo y +8 llamadas (368 -> 369; 2,649 -> 2,657): `conductor/repo_conversaciones.ts`, el único acceso a datos de esa pestaña (viaje, viaje_hito, viaje_hito_aviso, viaje_hito_validacion, viaje_hito_evento, orquestador_escalacion), todo por `acotada` y con `tenant_id`. Funcionalidad nueva, solo lecturas.
-const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 369;
+// Factores reconocidos del superadmin (re-auditoría 1-dic-2026, N1; mig. 1021): +1 archivo (369 -> 370), `lib/auth/superadmin_factor.ts`: leer (por ids de factor de
+// la sesión) y anotar los factores reconocidos en `superadmin_factor_aprobado`, tabla deny-all para anon/authenticated que solo toca service_role, igual que el cofre
+// de líneas. No cabe en `repo.ts` (datos de flota con tenant_id): es la puerta MFA de la consola. Funcionalidad nueva, no código migrado; las 2 llamadas caben en el techo.
+const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 370;
 // Agente 4 (Vigía), T-A4-06: +1 archivo (288 → 289), `vigia/programa/repo.ts`: el acceso a datos del programa de despacho (0795: carga, filas, cambios). Es su propio
 // `repo.ts` por frente pero la frontera de este guardia solo exime el de la raíz; todo pasa por `acotada`/`traerTodo` con `tenant_id`. Funcionalidad nueva. Un techo de integración es la SUMA de los tramos.
 // WS1 «perfil de tenant» (0770): +1 archivo y +1 llamada (288 → 289 y 1,916 → 1,917). El módulo nuevo es `lib/auth/perfil_tenant.ts`: la lectura de

@@ -45,10 +45,15 @@ let mfaEstado: { inscrito: boolean; factorId: string | null; sinVerificar: strin
 const altaFactorAutorizada = new Set<string>();
 vi.mock('@/lib/auth/mfa', () => ({
   estadoMfa: async () => mfaEstado,
-  MSG_MFA_SUPERADMIN: { inscribir: 'x', retar: 'x', no_verificable: 'x' },
+  MSG_MFA_SUPERADMIN: { inscribir: 'x', retar: 'x', no_verificable: 'x', factor_no_autorizado: 'FACTOR-NO-RECONOCIDO' },
   MSG_PRIMER_FACTOR_SUPERADMIN: 'PRIMER-FACTOR-BLOQUEADO',
   superadminPuedeInscribirPrimerFactor: (userId: string) => altaFactorAutorizada.has(userId),
 }));
+
+// N1 (re-auditoría 1-dic): el registro del factor reconocido (tabla `superadmin_factor_aprobado`, service_role).
+let registroFactorOk = true;
+const registrarFactorAprobado = vi.fn(async (_u: string, _f: string) => registroFactorOk);
+vi.mock('@/lib/auth/superadmin_factor', () => ({ registrarFactorAprobado: (u: string, f: string) => registrarFactorAprobado(u, f) }));
 
 // HALLAZGO ALTO #1 (auditoría adversarial, 21-oct-2026): `verificarMfa` y
 // `quitarMfa` ahora pasan por `dentroDelLimiteMfa` (rateLimit) ANTES de
@@ -157,6 +162,8 @@ beforeEach(() => {
   mfaUnenroll.mockClear();
   mfaEnroll.mockClear();
   altaFactorAutorizada.clear();
+  registroFactorOk = true;
+  registrarFactorAprobado.mockClear();
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -446,5 +453,69 @@ describe('C16 — primer factor de un superadmin', () => {
     const fd = new FormData(); fd.set('factorId', 'f-1'); fd.set('codigo', '123456');
     await expect(verificar!(fd)).rejects.toThrow('NEXT_REDIRECT');
     expect(redirectMock).toHaveBeenLastCalledWith(expect.stringContaining('ok=mfa'));
+    // Sin autorización vigente no se reconoce ningún factor nuevo (el suyo ya lo estaba: alta previa o respaldo de la 1021).
+    expect(registrarFactorAprobado).not.toHaveBeenCalled();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// N1 (re-auditoría 1-dic-2026): la consola solo abre con factores RECONOCIDOS. Verificar en Mi perfil con la autorización fuera de
+// banda vigente es la vía que reconoce el factor; si el registro falla, no se dice «listo».
+// ═══════════════════════════════════════════════════════════════════════════
+describe('N1 — Mi perfil reconoce el factor del superadmin autorizado', () => {
+  const superadmin = () => { sesion = { userId: 'u-sa', tenantId: 't-demo', rol: 'superadmin', nombre: 'SA', avatarUrl: null }; };
+
+  it('con autorización: al activar su primer factor, queda reconocido con su id y su cuenta', async () => {
+    superadmin();
+    altaFactorAutorizada.add('u-sa');
+    const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({ mfa: 'inscribir' }) }) as ReactElement;
+    const activar = hallarAction(arbol, 'f-nuevo')!;
+    expect(activar).toBeTypeOf('function');
+    const fd = new FormData(); fd.set('factorId', 'f-nuevo'); fd.set('codigo', '123456');
+    await expect(activar(fd)).rejects.toThrow('NEXT_REDIRECT');
+    expect(registrarFactorAprobado).toHaveBeenCalledWith('u-sa', 'f-nuevo');
+    expect(redirectMock).toHaveBeenLastCalledWith(expect.stringContaining('ok=mfa'));
+  });
+
+  it('si el registro falla: error=mfa, no ok=mfa (volver a verificar lo reintenta)', async () => {
+    superadmin();
+    altaFactorAutorizada.add('u-sa');
+    registroFactorOk = false;
+    mfaEstado = { inscrito: true, factorId: 'f-1', sinVerificar: [] };
+    const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
+    const verificar = hallarAction(arbol, 'Verificar sesión')!;
+    const fd = new FormData(); fd.set('factorId', 'f-1'); fd.set('codigo', '123456');
+    await expect(verificar(fd)).rejects.toThrow('NEXT_REDIRECT');
+    expect(redirectMock).toHaveBeenLastCalledWith(expect.stringContaining('error=mfa'));
+    expect(redirectMock).not.toHaveBeenCalledWith(expect.stringContaining('ok=mfa'));
+  });
+
+  it('si Auth rechaza el código, no se reconoce nada', async () => {
+    superadmin();
+    altaFactorAutorizada.add('u-sa');
+    verifyResultado = { error: { message: 'invalid code' } };
+    mfaEstado = { inscrito: true, factorId: 'f-1', sinVerificar: [] };
+    const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
+    const verificar = hallarAction(arbol, 'Verificar sesión')!;
+    const fd = new FormData(); fd.set('factorId', 'f-1'); fd.set('codigo', '000000');
+    await expect(verificar(fd)).rejects.toThrow('NEXT_REDIRECT');
+    expect(registrarFactorAprobado).not.toHaveBeenCalled();
+  });
+
+  it('un rol de flota nunca registra factores de superadmin', async () => {
+    altaFactorAutorizada.add('u-1');
+    mfaEstado = { inscrito: true, factorId: 'f-1', sinVerificar: [] };
+    const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
+    const verificar = hallarAction(arbol, 'Verificar sesión')!;
+    const fd = new FormData(); fd.set('factorId', 'f-1'); fd.set('codigo', '123456');
+    await expect(verificar(fd)).rejects.toThrow('NEXT_REDIRECT');
+    expect(registrarFactorAprobado).not.toHaveBeenCalled();
+  });
+
+  it('el rebote ?exige=factor_no_autorizado se explica en pantalla', async () => {
+    superadmin();
+    mfaEstado = { inscrito: true, factorId: 'f-x', sinVerificar: [] };
+    const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({ exige: 'factor_no_autorizado' }) });
+    expect(JSON.stringify(arbol)).toContain('FACTOR-NO-RECONOCIDO');
   });
 });

@@ -4,6 +4,7 @@ import {
   estadoMfa, MSG_MFA_SUPERADMIN, MSG_PRIMER_FACTOR_SUPERADMIN, superadminPuedeInscribirPrimerFactor, type VeredictoMfaSuperadmin,
 } from '@/lib/auth/mfa';
 import { requireSessionTenant } from '@/lib/auth/guard';
+import { registrarFactorAprobado } from '@/lib/auth/superadmin_factor';
 import { rateLimit } from '@/lib/ratelimit';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { supabaseAdmin } from '@/lib/supabase/admin';
@@ -290,6 +291,12 @@ export default async function MiPerfilFlota({
     if (reto.error || !reto.data) redirect(volverAMiPerfil(sufijo, 'error=mfa'));
     const v = await sb2.auth.mfa.verify({ factorId, challengeId: reto.data.id, code: codigo });
     if (v.error) redirect(volverAMiPerfil(sufijo, 'error=mfa_codigo'));
+    // N1 (re-auditoría 1-dic): la consola solo abre con factores RECONOCIDOS. Verificar aquí mientras la cuenta está autorizada fuera de
+    // banda es la vía que reconoce el factor (idempotente: si falla, volver a verificar lo reintenta). Un factor verificado directo
+    // contra Auth nunca pasa por aquí y la consola lo rechaza.
+    if (rol === 'superadmin' && superadminPuedeInscribirPrimerFactor(userId)) {
+      if (!(await registrarFactorAprobado(userId, factorId))) redirect(volverAMiPerfil(sufijo, 'error=mfa'));
+    }
     redirect(volverAMiPerfil(sufijo, 'ok=mfa'));
   }
 
@@ -339,7 +346,8 @@ export default async function MiPerfilFlota({
   // rebotó. Se valida contra el catálogo: un `?exige=` inventado a mano no
   // pinta una alarma que no corresponde a nada.
   const exigencia: Exclude<VeredictoMfaSuperadmin, 'ok'> | null =
-    sp.exige === 'inscribir' || sp.exige === 'retar' || sp.exige === 'no_verificable' ? sp.exige : null;
+    sp.exige === 'inscribir' || sp.exige === 'retar' || sp.exige === 'no_verificable' || sp.exige === 'factor_no_autorizado'
+      ? sp.exige : null;
 
   return (
     <EsqueletoConfiguracion

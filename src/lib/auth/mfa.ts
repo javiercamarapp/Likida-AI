@@ -26,6 +26,8 @@ export interface EstadoMfa {
   inscrito: boolean;
   /** El id del factor verificado (para retar) o null. */
   factorId: string | null;
+  /** Los ids de TODOS los factores TOTP verificados (N1: el superadmin solo pasa si todos están reconocidos). */
+  verificados: string[];
   /** AAL actual de la sesión ('aal1' | 'aal2') — null si no se pudo leer. */
   aal: string | null;
   /** Factores sin verificar que estorban un enroll nuevo. */
@@ -68,6 +70,7 @@ export async function estadoMfa(sb: SupabaseClient): Promise<EstadoMfa> {
     legible,
     inscrito: verificado !== null,
     factorId: verificado?.id ?? null,
+    verificados: totp.filter((f) => f.status === 'verified').map((f) => f.id),
     aal: nivel?.data?.currentLevel ?? null,
     sinVerificar: totp.filter((f) => f.status !== 'verified').map((f) => f.id),
     totpVerificadoEn: legible ? ultimaMarcaTotp(nivel!.data) : null,
@@ -135,7 +138,9 @@ export type VeredictoMfaSuperadmin =
   | 'retar'
   /** No se pudo preguntar. Se trata como "no cumple" — fail CERRADO, igual
    *  que `exigirAal2SiHayFactor` con `no_verificable`. */
-  | 'no_verificable';
+  | 'no_verificable'
+  /** N1: tiene un factor verificado que el sistema no reconoce (inscrito fuera de Mi perfil o sin autorización). */
+  | 'factor_no_autorizado';
 
 // C17 (auditoría 30-nov-2026, R11-02): el AAL2 del superadmin NO caducaba. Una sesión verificada con TOTP el 1-oct seguía en AAL2
 // el 30-nov (cookie de 400 días, sesiones de Auth sin `not_after`): quien se llevara esa cookie heredaba AAL2 sobre todas las flotas
@@ -152,13 +157,36 @@ export function topeAal2SuperadminMin(
   return Math.min(1440, Math.max(15, Math.round(crudo)));
 }
 
+/** Lee cuáles de los ids dados están reconocidos; `null` = no se pudo leer. Inyectable para las pruebas. */
+export type LectorFactoresAprobados = (ids: string[]) => Promise<Set<string> | null>;
+
+const leerAprobadosPorOmision: LectorFactoresAprobados = async (ids) =>
+  (await import('./superadmin_factor')).leerFactoresAprobados(ids);
+
+// N1 (re-auditoría 1-dic-2026): la autorización del primer factor (C16) solo se revisaba en Mi perfil, y con una sesión AAL1 se podía
+// inscribir y verificar un TOTP directo contra la API de Auth (/auth/v1/factors, /challenge, /verify): AAL2 con TOTP fresco y la
+// consola abría. Ahora TODO factor verificado del superadmin tiene que estar reconocido (`superadmin_factor.ts`, mig. 1021). Todos, no
+// solo el primero: la sesión pudo subir a AAL2 con cualquiera de ellos y el JWT no dice con cuál.
 export async function veredictoMfaSuperadmin(
   sb: SupabaseClient,
-  opts: { ahoraMs?: number; env?: Record<string, string | undefined> } = {},
+  opts: { ahoraMs?: number; env?: Record<string, string | undefined>; leerAprobados?: LectorFactoresAprobados } = {},
 ): Promise<VeredictoMfaSuperadmin> {
   const e = await estadoMfa(sb);
   if (!e.legible) return 'no_verificable';
   if (!e.inscrito) return 'inscribir';
+  let reconocidos: Set<string> | null = null;
+  try {
+    reconocidos = await (opts.leerAprobados ?? leerAprobadosPorOmision)(e.verificados);
+  } catch {
+    reconocidos = null;
+  }
+  if (!reconocidos) return 'no_verificable';
+  const ajenos = e.verificados.filter((id) => !reconocidos!.has(id));
+  if (ajenos.length > 0) {
+    const { logger } = await import('@/lib/logger');
+    logger.warn('auth.mfa_superadmin.factor_no_autorizado', { factores: ajenos });
+    return 'factor_no_autorizado';
+  }
   if (e.aal !== 'aal2') return 'retar';
   // AAL2 sin marca TOTP legible: no se puede probar que sea reciente. Cerrado.
   if (e.totpVerificadoEn === null) return 'retar';
@@ -202,4 +230,6 @@ export const MSG_MFA_SUPERADMIN: Record<Exclude<VeredictoMfaSuperadmin, 'ok'>, s
     + 'Escribe el código de tu app aquí abajo y vuelve a la consola.',
   no_verificable: 'No pude comprobar tu segundo factor en este momento (el servicio de autenticación '
     + 'no contestó). Por seguridad la consola no se abre; vuelve a intentarlo en un minuto.',
+  factor_no_autorizado: 'Tu cuenta tiene un segundo factor que no se dio de alta por la vía autorizada, así que la consola no se '
+    + 'abre. Pide a quien administra Likida que revise los factores de tu cuenta y, si procede, autorice dar de alta uno nuevo aquí.',
 };
