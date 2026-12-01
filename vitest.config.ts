@@ -127,12 +127,20 @@ export default defineConfig({
       // 74.05→73, 87.11→86. Baja de aquí falla; subir exige volver a medir
       // en real (`npm run test:coverage`), nunca copiar un número de un PR
       // anterior — cada lote mueve la cobertura en ambas direcciones.
+      //
+      // Reanclado el 30-nov-2026 (auditoría 30-nov, C38/H18-10): el último reanclaje era del 7-sep y los umbrales quedaron 5 a 7
+      // puntos bajo lo medido. Medido en master `c7a08be6a9f7209a969b8bada33c3cb238be7527` (corrida 46513645200, paso «Tests (con
+      // umbral de cobertura)»): statements 88.58% (106865/120631) · branches 80.26% (84630/105436) · functions 89.37%
+      // (17620/19714) · lines 91.33% (86497/94703). Margen de ESTE reanclaje: floor(medido − 1.5) y no − 0.5, porque se mide
+      // sobre master y no sobre la rama, y el mismo lote saca de la corrida con cobertura las dos pruebas de CPU de
+      // peajes/escala (corren sin instrumentar): 91.33→89, 88.58→87, 80.26→78, 89.37→87. El siguiente reanclaje vuelve a la
+      // fórmula − 0.5 medido sobre la rama que lo cambia.
       thresholds: {
-        lines: 86,
-        statements: 83,
-        branches: 73,
-        functions: 86,
-        // F8 / CT-CAL-08 · UMBRALES POR ARCHIVO DE DINERO Y FISCAL. El global (86/83/73/86) deja que un módulo que mueve dinero baje sin
+        lines: 89,
+        statements: 87,
+        branches: 78,
+        functions: 87,
+        // F8 / CT-CAL-08 · UMBRALES POR ARCHIVO DE DINERO Y FISCAL. El global (hoy 89/87/78/87) deja que un módulo que mueve dinero baje sin
         // que nadie lo vea mientras el promedio aguanta. Medido el 4-nov-2026 con SOLO las pruebas de cada carpeta (el piso real de
         // la suite completa es igual o más alto, nunca menor): fiscal.ts 94.9/93.2/86.0/96.5, carta_porte_cfdi.ts 99.0/96.8/91.3/100,
         // liquidacion/{acreditable,deducibilidad,estadias_papel,omitidos,id}.ts 100/100/88-100/100, formato.ts 80.8/78.0/83.6/73.5
@@ -142,6 +150,13 @@ export default defineConfig({
         'src/lib/likida/carta_porte_cfdi.ts': { lines: 97, statements: 94, branches: 88, functions: 98 },
         'src/lib/likida/liquidacion/{acreditable,deducibilidad,estadias_papel,omitidos,id}.ts': { lines: 98, statements: 98, branches: 85, functions: 98 },
         'src/lib/formato.ts': { lines: 78, statements: 75, branches: 80, functions: 70 },
+        // 30-nov-2026 (C38/H18-10): el camino de nómina del agente 1 (lote de RH, cola de correo, recepción del desglose) no tenía
+        // umbral propio. Medido ese día con SOLO sus pruebas (`npx vitest run …/entrega_correo …/repo_correo …/desglose_recibir
+        // --coverage`, 9 archivos, 262 pruebas), sentencias/ramas/funciones/líneas: entrega_correo.ts 80.32/72.51/79.03/82.63,
+        // repo_correo.ts 76.34/67.24/66.35/77.87, desglose_recibir.ts 81.85/74.90/69.23/83.93. Cada umbral ~2 puntos bajo lo medido.
+        'src/lib/likida/liquidacion_externa/entrega_correo.ts': { lines: 80, statements: 78, branches: 70, functions: 77 },
+        'src/lib/likida/liquidacion_externa/repo_correo.ts': { lines: 75, statements: 74, branches: 65, functions: 64 },
+        'src/lib/likida/liquidacion_externa/desglose_recibir.ts': { lines: 81, statements: 79, branches: 72, functions: 67 },
       },
     },
   },

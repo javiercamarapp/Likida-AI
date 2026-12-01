@@ -341,7 +341,7 @@ describe('recibirDesglose: sin póliza no se envía (también por push/archivo)'
     expect(b.liquidaciones).toHaveLength(0);
     expect(b.subidas).toHaveLength(0);
     expect(b.entregas).toHaveLength(0);
-    expect(b.excepciones).toEqual([{ clave: 'BIT-T1-B-0001', tipo: 'sin_poliza', detalle: { bitacora: 'B-0001', desde: f.desde } }]);
+    expect(b.excepciones).toEqual([{ clave: 'BIT-T1-B-0001', tipo: 'sin_poliza', detalle: { bitacora: 'B-0001', desde: f.desde, hasta: f.hasta } }]);
   });
 
   it('cuando la misma bitácora llega CON póliza entra normal (no queda «idempotente» contra una fila vacía) y cierra la excepción', async () => {
@@ -436,6 +436,30 @@ describe('recibirDesglose: operador y destinatarios', () => {
     expect(r).toMatchObject({ estado: 'creada', entregas: 3, excepciones: ['operador_sin_correo'] });
     expect(b.entregas.map((e) => e.rol)).toEqual(['coordinador', 'rh', 'archivo']);
     expect(b.excepciones.map((e) => e.tipo)).toEqual(['operador_sin_correo']);
+  });
+
+  it('C11: la huella del cuerpo original del webhook queda en el evento «recibida»; sin ella, el evento no la lleva', async () => {
+    const con = banco();
+    await recibirDesglose(TENANT, desglose(), con.deps, { cuerpoSha256: 'a'.repeat(64) });
+    expect(con.detallesEvento[0]).toMatchObject({ cuerpo_sha256: 'a'.repeat(64) });
+    const sin = banco();
+    await recibirDesglose(TENANT, desglose(), sin.deps);
+    expect(sin.detallesEvento[0]).not.toHaveProperty('cuerpo_sha256');
+  });
+
+  it('C09 · modo «solo RH» (`enviaOperador=false`): sin correo del operador NO se abre `operador_sin_correo`; RH sí recibe', async () => {
+    const b = banco({ correoOperador: null, config: { enviaOperador: false } });
+    const r = await recibirDesglose(TENANT, desglose(), b.deps);
+    expect(r).toMatchObject({ estado: 'creada', entregas: 3, excepciones: [] });
+    expect(b.entregas.map((e) => e.rol)).toEqual(['coordinador', 'rh', 'archivo']);
+    expect(b.excepciones).toHaveLength(0);
+  });
+
+  it('C09 · modo «solo RH»: aunque el operador TENGA correo, no se le manda nada', async () => {
+    const b = banco({ config: { enviaOperador: false, enviaCoordinador: false } });
+    const r = await recibirDesglose(TENANT, desglose(), b.deps);
+    expect(r).toMatchObject({ estado: 'creada', entregas: 2, excepciones: [] });
+    expect(b.entregas.map((e) => e.rol)).toEqual(['rh', 'archivo']);
   });
 
   it('con archivo_correo => una entrega más al archivo con el mismo Excel; sin él => ninguna', async () => {

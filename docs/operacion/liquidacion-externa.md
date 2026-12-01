@@ -91,6 +91,22 @@ opcional, pesa hasta 1 MB ya decodificado).
 
 ## `POST /v1/liquidaciones-externas/desgloses` (formato `muestra-tms`): montos y avisos
 
+### La llave del TMS: área «Solo ingesta de liquidaciones» (auditoría 30-nov-2026, C12; mig. 1018)
+
+El área `ingesta_liquidaciones` abre **solo** `POST /api/v1/liquidaciones-externas/desgloses`. No lee nada, no confirma acuses y no
+toca `/contactos`: cualquier otra ruta o método responde 403 (la lista cerrada vive en `src/app/api/v1/_comun.ts`,
+`RUTAS_DE_INGESTA`). Toda llave válida se acota por llave (240/min, `Retry-After` en el 429), no por el tope anónimo de 60/min
+por IP.
+
+Cómo emitirla y rotar la vigente (una sola ventana coordinada con el TMS; **la llave vigente no se toca hasta que el TMS confirme**):
+
+1. Aplicar la migración 1018 (amplía el CHECK `tenant_api_key_area_dominio`). Sin ella el insert de la llave nueva falla.
+2. Con la sesión del dueño de la flota (o superadmin con la flota elegida), en `/dashboard/llaves-api` → «Emitir llave»: área
+   **Solo ingesta de liquidaciones**, vigencia **90 días**, nombre que diga el sistema y la fecha (p. ej. «TMS ingesta dic-2026»).
+3. Entregar la llave por un canal de un solo uso (nunca correo + chat, nunca pegada en una sesión de agente).
+4. El TMS cambia la llave y manda un desglose de prueba; en la lista, `último uso` de la nueva se mueve.
+5. Revocar la llave anterior de área `administracion` desde la misma pantalla. Anotar en el calendario la rotación a los 90 días.
+
 Detalle completo del formato en `prueba-liquidaciones.md`. Dos reglas de la bitácora (14-nov-2026):
 
 - **`Cargo` y `Abono` como sinónimo de `Monto`, con rigor.** En `Percepciones` el monto es `Monto` y, si no viene, `Cargo`. En

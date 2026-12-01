@@ -38,7 +38,7 @@
 
 import { NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
-import { rateLimit, clientIp } from '@/lib/ratelimit';
+import { rateLimit, clientIp, limiteAgotado } from '@/lib/ratelimit';
 import { resolverTenantApi } from '@/lib/auth/tenant-api';
 import { apiDenegadaPorPerfil, MOTIVO_PERFIL_API } from '@/lib/auth/perfil_tenant';
 import { llaveDelHeader, resolverLlave } from '@/lib/auth/llave-api';
@@ -95,7 +95,12 @@ const STATUS: Record<CodigoError, number> = {
 };
 
 export function errorApi(codigo: CodigoError, mensaje: string): NextResponse<CuerpoError> {
-  return NextResponse.json({ error: { codigo, mensaje } }, { status: STATUS[codigo] });
+  return NextResponse.json({ error: { codigo, mensaje } }, {
+    status: STATUS[codigo],
+    // C33 (auditoría 30-nov, R10-04): un 429 sin Retry-After deja al integrador reintentando a ciegas. La ventana es fija
+    // (`ratelimit.ts`), así que su largo es una cota superior honesta de cuándo vuelve a haber cupo.
+    ...(codigo === 'demasiadas_peticiones' ? { headers: { 'Retry-After': String(Math.ceil(VENTANA_MS / 1000)) } } : {}),
+  });
 }
 
 /**
@@ -136,6 +141,14 @@ export const TASA_ANONIMA = 60;
 /** Peticiones por minuto de una flota YA autenticada. Un TMS que sincroniza
  *  cada 5 minutos ni se acerca; uno en bucle infinito se topa aquí. */
 export const TASA_POR_FLOTA = 240;
+/** C33 (auditoría 30-nov, R10-01): peticiones por minuto de UNA llave válida. Sustituye al tope anónimo por IP (60) y al de
+ *  flota para quien entra con llave: el TMS ya se identificó, y varias flotas pueden salir por la misma IP de su proveedor. */
+export const TASA_POR_LLAVE = 240;
+/** Antes de resolver una llave (un viaje a la base por prefijo): tope ALTO por IP contra inundaciones de llaves inventadas. */
+export const TASA_IP_CON_LLAVE = 600;
+/** N8 (re-auditoría 1-dic-2026): llaves que NO abren (401) por IP y minuto. Agotado, la IP recibe 429 sin consultar la base: un
+ *  `Bearer` inventado ya no sube el tope de 60 a 600 consultas por minuto. Holgura para un TMS que se equivoca al rotar su llave. */
+export const TASA_IP_LLAVE_FALLIDA = 30;
 export const VENTANA_MS = 60_000;
 
 export type Acceso =
@@ -161,9 +174,11 @@ export function urlSinTenant(url: string): string {
  * La puerta de toda ruta de /v1: tasa, credencial, flota y área.
  *
  * EL ORDEN IMPORTA y es éste:
- *   1. tasa por IP — antes de gastar un viaje a Supabase averiguando quién es;
+ *   1. tasa por IP — antes de gastar un viaje a Supabase averiguando quién es
+ *      (60/min sin llave; 600/min con llave, C33);
  *   2. credencial → flota, con el `?tenant=` ya borrado;
- *   3. tasa por flota — una credencial válida en bucle también se acota;
+ *   3. tasa por llave (con llave) o por flota (con sesión) — una credencial
+ *      válida en bucle también se acota;
  *   4. ÁREA. Acotar el tenant y olvidar el rol es el patrón que este repo tiene
  *      documentado como el fallo más común del código escrito por agentes: la
  *      ruta autorizaba por sesión y por tenant, y ahí se detenía.
@@ -185,15 +200,38 @@ export function areaDeLlaveAlcanza(areaLlave: string, pedida: Area): boolean {
   if (areaLlave === 'dinero') return pedida === 'dinero' || pedida === 'operacion';
   if (areaLlave === 'operacion') return pedida === 'operacion';
   // Un área desconocida no alcanza para nada: fail closed, igual que un rol
-  // desconocido en `visibilidad.ts`.
+  // desconocido en `visibilidad.ts`. `ingesta_liquidaciones` tampoco alcanza
+  // un área: abre RUTAS exactas (`llaveDeIngestaAbre`), no un nivel.
   return false;
+}
+
+/** C12 (auditoría 30-nov-2026): el área de la llave del TMS. No es un nivel de la jerarquía: solo abre lo de `RUTAS_DE_INGESTA`. */
+export const AREA_LLAVE_INGESTA = 'ingesta_liquidaciones';
+
+/**
+ * Lo ÚNICO que abre una llave de solo ingesta: método + ruta exactos. Una lista cerrada y no un prefijo, para que
+ * `/liquidaciones-externas/contactos` (reescribir a quién se le manda el pago) o una ruta nueva bajo el mismo prefijo no
+ * queden abiertas por accidente.
+ */
+const RUTAS_DE_INGESTA: ReadonlySet<string> = new Set(['POST /api/v1/liquidaciones-externas/desgloses']);
+
+export function llaveDeIngestaAbre(metodo: string, pathname: string): boolean {
+  return RUTAS_DE_INGESTA.has(`${metodo.toUpperCase()} ${pathname}`);
 }
 
 export async function abrir(req: Request, area: Area): Promise<Acceso> {
   const ip = clientIp(req);
-  if (!(await rateLimit(`v1:ip:${ip}`, TASA_ANONIMA, VENTANA_MS))) {
-    return { ok: false, respuesta: errorApi('demasiadas_peticiones', `Máximo ${TASA_ANONIMA} peticiones por minuto sin identificar. Espera un momento.`) };
-  }
+  const bearer = llaveDelHeader(req.headers.get('authorization'));
+  // C33 (auditoría 30-nov, R10-01): el tope anónimo de 60/min por IP (que falla CERRADO) ya no se cobra a quien trae llave: con
+  // llave, un tope alto por IP antes de resolverla (contra inundaciones) y, resuelta, el tope POR LLAVE. Los dos degradan al
+  // límite local si Redis falla (`fallaCerrado:false`: nunca sin tope), porque detrás está la ingesta de nómina de una flota.
+  const topeIp = bearer ? TASA_IP_CON_LLAVE : TASA_ANONIMA;
+  const dentroIp = bearer
+    ? await rateLimit(`v1:ip-llave:${ip}`, TASA_IP_CON_LLAVE, VENTANA_MS, { fallaCerrado: false })
+    : await rateLimit(`v1:ip:${ip}`, TASA_ANONIMA, VENTANA_MS);
+  const topeIpAgotado = (tope: number): Acceso =>
+    ({ ok: false, respuesta: errorApi('demasiadas_peticiones', `Máximo ${tope} peticiones por minuto sin identificar. Espera un momento.`) });
+  if (!dentroIp) return topeIpAgotado(topeIp);
 
   // ── LA LLAVE MANDA SOBRE LA COOKIE ─────────────────────────────────────
   //
@@ -207,8 +245,11 @@ export async function abrir(req: Request, area: Area): Promise<Acceso> {
   // Una llave trae su propio área, más angosta que la del rol: se pasa como
   // `rol` sintético para que `puedeVerArea` de abajo la aplique sin conocer la
   // diferencia. Un solo camino de autorización, dos formas de identificarse.
-  const bearer = llaveDelHeader(req.headers.get('authorization'));
   if (bearer) {
+    // N8: quien ya falló demasiadas llaves desde esta IP no vuelve a costar una consulta a la base.
+    if (await limiteAgotado(`v1:ip-llave-fallida:${ip}`, TASA_IP_LLAVE_FALLIDA, VENTANA_MS)) {
+      return topeIpAgotado(TASA_IP_LLAVE_FALLIDA);
+    }
     let l: Awaited<ReturnType<typeof resolverLlave>>;
     try {
       l = await resolverLlave(bearer);
@@ -217,12 +258,15 @@ export async function abrir(req: Request, area: Area): Promise<Acceso> {
     }
     if (!l.ok) {
       // CT-SEG-11: una llave que no abre (401) deja fila con la red de la petición; un 503 de infraestructura no es un intento.
-      if (l.status === 401) await esperarRegistro(registrarLlaveInvalida(req, l.motivo));
+      if (l.status === 401) {
+        await esperarRegistro(registrarLlaveInvalida(req, l.motivo));
+        await rateLimit(`v1:ip-llave-fallida:${ip}`, TASA_IP_LLAVE_FALLIDA, VENTANA_MS, { fallaCerrado: false });
+      }
       const codigo: CodigoError = l.status === 401 ? 'no_autenticado' : 'dependencia_no_disponible';
       return { ok: false, respuesta: errorApi(codigo, l.motivo) };
     }
-    if (!(await rateLimit(`v1:flota:${l.tenantId}`, TASA_POR_FLOTA, VENTANA_MS))) {
-      return { ok: false, respuesta: errorApi('demasiadas_peticiones', `Máximo ${TASA_POR_FLOTA} peticiones por minuto por flota. Espera un momento.`) };
+    if (!(await rateLimit(`v1:llave:${l.llaveId}`, TASA_POR_LLAVE, VENTANA_MS, { fallaCerrado: false }))) {
+      return { ok: false, respuesta: errorApi('demasiadas_peticiones', `Máximo ${TASA_POR_LLAVE} peticiones por minuto por llave. Espera un momento.`) };
     }
     // El área de la llave se compara con la que pide la ruta usando el MISMO
     // orden de la app: `administracion` ve todo, `dinero` ve dinero y
@@ -232,7 +276,10 @@ export async function abrir(req: Request, area: Area): Promise<Acceso> {
     if (await apiDenegadaPorPerfil(l.tenantId, new URL(req.url).pathname)) {
       return { ok: false, respuesta: errorApi('sin_permiso', MOTIVO_PERFIL_API) };
     }
-    if (!areaDeLlaveAlcanza(l.area, area)) {
+    const alcanza = l.area === AREA_LLAVE_INGESTA
+      ? llaveDeIngestaAbre(req.method, new URL(req.url).pathname)
+      : areaDeLlaveAlcanza(l.area, area);
+    if (!alcanza) {
       logger.warn('v1.llave_area', { area_llave: l.area, area });
       await esperarRegistro(registrarApiNegada({ tenantId: l.tenantId, pathname: new URL(req.url).pathname, causa: 'area_llave' }));
       return { ok: false, respuesta: errorApi('sin_permiso', 'Esta llave no tiene acceso a esa parte de la flota.') };

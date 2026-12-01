@@ -282,7 +282,8 @@ export const ENTRADAS_DASHBOARD: readonly Entrada[] = [
 
   // Automatización (6) — nombradas por la tarea que le quitan al cliente
   entrada('liquidacion', 'automatizacion', 'Liquidación automática', Route, [
-    p('/dashboard/agentes/liquidacion', 'Panel'), p('/dashboard/agentes/liquidacion/configuracion', 'Entrega'), p('/dashboard/agentes/liquidacion/formato', 'Formato'),
+    p('/dashboard/agentes/liquidacion', 'Panel'), p('/dashboard/agentes/liquidacion/atencion', 'Atención'),
+    p('/dashboard/agentes/liquidacion/configuracion', 'Entrega'), p('/dashboard/agentes/liquidacion/formato', 'Formato'),
   ], ['liquidar', 'desglose', 'nómina']),
   entrada('peajes', 'automatizacion', 'Conciliación de peajes', Scale, [
     p('/dashboard/agentes/peajes', 'Conciliación'), p('/dashboard/agentes/peajes/reclamacion', 'Reclamación'), p('/dashboard/agentes/peajes/configuracion', 'Configuración'),

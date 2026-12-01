@@ -72,7 +72,7 @@ test.describe('PDF firmado: pendiente → reintento sin segunda firma', () => {
         expect(r.ok(), 'limpieza de objetos sintéticos por Storage API').toBeTruthy();
       }
       for (const [tabla, columna, valor] of [
-        ['bitacora_auditoria', 'entidad_id', liquidacion],
+        // bitacora_auditoria NO se limpia: desde la 1023 (C19) es de solo agregar; sus filas quedan en la base efímera del runner.
         ['liquidacion', 'id', liquidacion], ['gasto', 'id', GASTO],
         ['viaje', 'id', VIAJE], ['operador', 'id', OPERADOR],
       ]) {

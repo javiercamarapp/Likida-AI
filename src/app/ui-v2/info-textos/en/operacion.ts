@@ -40,6 +40,23 @@ export const INFO_OPERACION_EN: Record<keyof typeof INFO_OPERACION, InfoTexto> =
     'Choose the file and review the summary: the skipped folios indicate which driver, unit or customer still needs to be registered.',
   ),
   // ── drivers ──
+  'operadores.ficha_datos': V(
+    'Data', 'Who the driver is and how to reach them.',
+    'It calculates nothing: it shows the employee number, the type their latest log came with, their email, their WhatsApp, when they were added and whether they are still active.',
+    'Your fleet’s driver registry.',
+    'Use Edit data to fix anything that is wrong.',
+  ),
+  'operadores.ficha_perfil': V(
+    'Calculated profile', 'How this driver’s payments look over time.',
+    'Over all their logs: how many, the first and the latest, the average, lowest and highest net, how many per month, the most repeated items, the units they drove and how many were held or flagged as unusual.',
+    'All the driver’s logs in your fleet. Amounts are only visible to those with access to money.',
+  ),
+  'operadores.ficha_historial': V(
+    'Log history', 'All the driver’s logs, newest first.',
+    'One row per log with its date, period, net and status (sent, held, released, discarded or pending). It pages 20 at a time.',
+    'Logs from your fleet. The net and the Excel are only visible to those with access to money.',
+    'Open a log to see its detail or download its Excel.',
+  ),
   'operadores.activos': V(
     'Active drivers',
     'Drivers in your fleet marked as active.',

@@ -71,7 +71,7 @@ const ejecutarMantenimientoCalcom = vi.fn(async () => ({
 vi.mock('@/lib/admin/calcom', () => ({
   ejecutarMantenimientoCalcom: (...a: unknown[]) => ejecutarMantenimientoCalcom(...(a as [])),
 }));
-const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), excepcion: vi.fn(async () => {}) };
 vi.mock('@/lib/logger', () => ({ logger }));
 
 // El canal de alerta al operador (auditoría 4, D1) se mockea: aquí se prueba
@@ -167,7 +167,8 @@ describe('GET /api/cron/escalar — el cron ya no miente en verde', () => {
     expect(cuerpo.comprobacion).toEqual({ tenants: 0, contactados: 0, fallos: [] });
     // D2: el fallo lleva `codigo` estable (discrimina la causa en el
     // fingerprint de Sentry). D1: la alerta al operador se dispara.
-    expect(logger.error).toHaveBeenCalledWith('cron.escalar.falló', expect.objectContaining({ codigo: expect.stringMatching(/./) }));
+    // C28 (30-nov): la excepción viaja ENTERA (con stack) por `logger.excepcion`.
+    expect(logger.excepcion).toHaveBeenCalledWith('cron.escalar.falló', expect.any(Error), expect.objectContaining({ codigo: expect.stringMatching(/./) }));
     expect(alertarOperador).toHaveBeenCalledWith('cron.escalar', expect.objectContaining({ codigo: expect.any(String) }));
   });
 
@@ -176,6 +177,16 @@ describe('GET /api/cron/escalar — el cron ya no miente en verde', () => {
     const res = await GET(peticion('Bearer secreto-de-prueba'));
     expect(res.status).toBe(500);
     expect(alertarOperador).toHaveBeenCalledWith('cron.cobranza', expect.objectContaining({ codigo: expect.any(String) }));
+  });
+
+  // AUDITORÍA 30-nov (C28, H16-06): una corrida = un ID de correlación, para
+  // agrupar sus líneas de log.
+  it('los motores corren dentro de un ID de correlación de la corrida', async () => {
+    const { idCorrelacionActual } = await import('@/lib/observability/correlacion');
+    let visto: string | undefined;
+    escalarViajesSinAceptar.mockImplementation(async () => { visto = idCorrelacionActual(); return { escalados: 0 }; });
+    await GET(peticion('Bearer secreto-de-prueba'));
+    expect(visto).toMatch(/^rid_[0-9a-f]{12}$/);
   });
 
   it('sin el secreto correcto no corre nada', async () => {
@@ -404,6 +415,23 @@ describe('el reloj se reparte y los cortes repetidos se gritan', () => {
     } finally { vi.unstubAllEnvs(); }
   });
 
+  // AUDITORÍA 30-nov (C23, causa real del rojo desde el 17-nov): una flota con
+  // vencimientos por avisar y sin teléfono de encargado/admin sumaba a
+  // `fallos` y dejaba `escalar` en `fallo` (500) cada hora. Es un hueco de
+  // configuración: `parcial` + `configAusente` con motivo, 200, sin alerta de
+  // regresión (el health lo manda por el canal semanal de huecos).
+  it('vencimientos sin destinatario: `parcial` con configAusente y motivo, NUNCA `fallo`', async () => {
+    avisarVencimientos.mockResolvedValueOnce({ candidatos: 67, avisados: 0, fallos: 0, cortadosPorReloj: 0, sinDestinatario: 1 } as never);
+    const res = await GET(peticion('Bearer secreto-de-prueba'));
+    expect(res.status).toBe(200);
+    expect(registrarLatido).toHaveBeenCalledWith('escalar', 'parcial', expect.objectContaining({
+      configAusente: true,
+      noContratada: false,
+      motivo: expect.stringContaining('sin teléfono'),
+    }));
+    expect(alertarOperador).not.toHaveBeenCalled();
+  });
+
   it('Cal.com sin configurar Y un fallo real en otro motor: sigue siendo `fallo` — el hueco declarado no enmascara una regresión', async () => {
     ejecutarMantenimientoCalcom.mockResolvedValueOnce({
       configured: false, completa: false, provisionado: false, revisadas: 0,
@@ -412,7 +440,30 @@ describe('el reloj se reparte y los cortes repetidos se gritan', () => {
     ejecutarCobranzaGlobal.mockRejectedValueOnce(new Error('base caída'));
     const res = await GET(peticion('Bearer secreto-de-prueba'));
     expect(res.status).toBe(500);
-    expect(registrarLatido).toHaveBeenCalledWith('escalar', 'fallo', { cortesSeguidos: 0, cortados: 0 });
+    // AUDITORÍA 30-nov (C23): el latido en `fallo` nombra el motor y su código.
+    expect(registrarLatido).toHaveBeenCalledWith('escalar', 'fallo', expect.objectContaining({
+      cortesSeguidos: 0, cortados: 0,
+      codigo: expect.any(String),
+      motoresConFallo: [expect.objectContaining({ motor: 'comprobacion', codigo: expect.any(String) })],
+    }));
+    const detalle = (registrarLatido.mock.calls.at(-1) as unknown as [string, string, Record<string, unknown>])[2];
+    expect(detalle.configAusente).toBe(false);
+  });
+
+  // AUDITORÍA 30-nov (C23): un barrido que devuelve `fallos > 0` solo subía
+  // `huboFallo`. El latido decía `{cortados:0,cortesSeguidos:0}` y ni log de
+  // error ni alerta: 13 días en rojo sin causa consultable.
+  it('un barrido con `fallos > 0` deja en el latido el motor, el código y el motivo, y avisa al operador', async () => {
+    vigilarReglas.mockResolvedValueOnce({ reglas: 4, disparadas: 0, avisos: 0, fallos: 2 });
+    const res = await GET(peticion('Bearer secreto-de-prueba'));
+    expect(res.status).toBe(500);
+    expect(registrarLatido).toHaveBeenCalledWith('escalar', 'fallo', expect.objectContaining({
+      codigo: 'fallos_en_barrido',
+      motoresConFallo: [{ motor: 'reglas', codigo: 'fallos_en_barrido', fallos: 2 }],
+      motivo: expect.stringContaining('reglas'),
+    }));
+    expect(logger.error).toHaveBeenCalledWith('cron.reglas.fallos', expect.objectContaining({ fallos: 2, codigo: 'fallos_en_barrido' }));
+    expect(alertarOperador).toHaveBeenCalledWith('cron.reglas', expect.objectContaining({ codigo: 'fallos_en_barrido', cron: 'escalar' }));
   });
 });
 

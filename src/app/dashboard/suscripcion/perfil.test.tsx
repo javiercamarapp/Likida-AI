@@ -85,6 +85,7 @@ vi.mock('../inicio-cinco-lectores', () => ({
   leerPesosInicio: async () => null,
   leerUltimasCorridas: async () => ({ liquidacion: undefined, peajes: undefined, carta_porte: undefined, vigia: undefined, conductor: undefined }),
   leerViajesEnCurso: async () => 0,
+  leerActividadDesgloses: async () => undefined,
 }));
 vi.mock('../resumen-datos', async () => ({ ...(await import('../resumen-modelo')), leerDatosResumen: async () => ({
   rango: '30', hoy: '2026-10-02', veDinero: false, peajes: null, porTipo: null, kpis: null, cartaPorte: null, cierres: [], hechos: [], escalados: null,

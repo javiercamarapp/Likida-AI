@@ -14,6 +14,7 @@ vi.mock('./inicio-cinco-lectores', () => ({
   leerPesosInicio: (...a: unknown[]) => dobles.pesos(...a),
   leerUltimasCorridas: (...a: unknown[]) => dobles.corridas(...a),
   leerViajesEnCurso: (...a: unknown[]) => dobles.enCurso(...a),
+  leerActividadDesgloses: async () => undefined,
 }));
 vi.mock('./resumen-datos', async () => ({ ...(await import('./resumen-modelo')), leerDatosResumen: (...a: unknown[]) => dobles.datos(...a) }));
 vi.mock('@/lib/likida/asistente/senales', () => ({ leerSenalesAsistente: (...a: unknown[]) => dobles.senales(...a) }));

@@ -24,6 +24,13 @@ export interface ToolContext {
    * NUNCA — el segundo cierre recibía `cached` con el PDF viejo, en silencio.
    */
   runId?: string;
+  /**
+   * C39 / R19-04 (auditoría 30-nov): identidad ESTABLE del turno — el mensaje entrante que lo originó (p. ej. `wa:<wamid>`). Si viene,
+   * reemplaza a `runId` en la llave del efecto: un reproceso del MISMO mensaje (cron `wa-pendientes` tras un timeout) trae otro `runId`
+   * aleatorio, pero el mismo `turnoId`, y no repite la mutación (PDF, subida, aviso). Un mensaje nuevo es otro turno: tras reabrir un
+   * viaje se vuelve a liquidar (D.21 se conserva).
+   */
+  turnoId?: string;
   /** Override explícito para una mutación cuyo efecto no se identifica por viaje. */
   mutationKey?: string;
   telefono?: string;
@@ -372,7 +379,7 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Pro
 // El executor ya rechaza mutaciones sin `runId` (arriba, fail-closed), así que
 // el `?? '-'` de aquí no ocurre en una mutación real.
 function mutationEffectKey(name: string, ctx: ToolContext): string {
-  return ctx.mutationKey ?? [name, ctx.tenantId, ctx.viajeId ?? '-', ctx.operadorId ?? '-', ctx.runId ?? '-'].join(':');
+  return ctx.mutationKey ?? [name, ctx.tenantId, ctx.viajeId ?? '-', ctx.operadorId ?? '-', ctx.turnoId ?? ctx.runId ?? '-'].join(':');
 }
 
 /**

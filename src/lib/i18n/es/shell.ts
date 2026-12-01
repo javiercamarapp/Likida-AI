@@ -224,6 +224,7 @@ export const shell = {
   'nav.n.descarga': 'Descarga',
   'nav.n.conciliacion': 'Conciliación',
   'nav.n.panel': 'Panel',
+  'nav.n.atencion': 'Atención',
   'nav.n.entrega': 'Entrega',
   'nav.n.formato': 'Formato',
   'nav.n.reclamacion': 'Reclamación',

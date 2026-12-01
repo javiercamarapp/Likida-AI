@@ -336,6 +336,28 @@ export async function rateLimit(key: string, limit: number, windowMs: number, op
 }
 
 
+/**
+ * N8 (re-auditoría 1-dic-2026): ¿la cubeta `key` ya llegó a `limit` en la ventana? SOLO CONSULTA, no cobra. Para frenos que se
+ * cobran después de saber el resultado (p. ej. una llave de API que no abrió) y se miran antes de gastar la consulta cara.
+ * Si Redis no responde, `false` (abierto): quien la usa conserva su tope cobrado de siempre.
+ */
+export async function limiteAgotado(key: string, limit: number, windowMs: number): Promise<boolean> {
+  if (redisConfigurado()) {
+    try {
+      const r = await fetch(process.env.UPSTASH_REDIS_REST_URL!, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${process.env.UPSTASH_REDIS_REST_TOKEN}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(['GET', `${PREFIJO_LLAVE}${key}`]),
+        signal: AbortSignal.timeout(TIMEOUT_REDIS_MS),
+      });
+      const json = (await r.json()) as { result?: string | number | null };
+      if (r.ok && json.result !== undefined) return Number(json.result ?? 0) >= limit;
+    } catch { /* abajo: el respaldo local */ }
+  }
+  const now = Date.now();
+  return (buckets.get(key)?.sellos ?? []).filter((t) => now - t < windowMs).length >= limit;
+}
+
 /** Solo para pruebas: el Map y el aviso de arranque son de módulo y se
  *  comparten entre casos. */
 export function reiniciarLimites(): void {

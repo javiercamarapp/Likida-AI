@@ -30,12 +30,12 @@ export type DocumentoLegal = 'terminos' | 'aviso_privacidad' | 'mandato_autofact
 // real y exige que la huella coincida; como la versión lleva la huella, no se
 // puede cambiar el texto (ni la huella) sin que cambie la versión. La fecha es
 // la que imprime la página («Vigente desde»).
-export const VIGENTE_DESDE_TERMINOS = '2026-10-01';
-export const HUELLA_TERMINOS = 'c9334736bc982d10c15eb3c1f1f86574af33464eb7ceecc1af05ff70ef75a4e6';
-export const VERSION_TERMINOS = '2026-10-01+c9334736';
-export const VIGENTE_DESDE_AVISO_PRIVACIDAD = '2026-10-24';
-export const HUELLA_AVISO_PRIVACIDAD = '1ca0c8f32b899254520a801121330a59c2c26dafda414b1e1d87edf6eba4d927';
-export const VERSION_AVISO_PRIVACIDAD = '2026-10-24+1ca0c8f3';
+export const VIGENTE_DESDE_TERMINOS = '2026-11-30';
+export const HUELLA_TERMINOS = '8679ebda3bce08d0f73183b4267570639f758ca4641e2fb084463ee4f85ee75c';
+export const VERSION_TERMINOS = '2026-11-30+8679ebda';
+export const VIGENTE_DESDE_AVISO_PRIVACIDAD = '2026-11-30';
+export const HUELLA_AVISO_PRIVACIDAD = '2b096b95fed14366767864806908668ed1eb5fdc308d303e4c0e9f13f629db73';
+export const VERSION_AVISO_PRIVACIDAD = '2026-11-30+2b096b95';
 
 export const MANDATO_AUTOFACTURACION = {
   version: 'm-2026-10-01',

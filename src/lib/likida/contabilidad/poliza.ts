@@ -117,6 +117,10 @@ export type ResultadoPoliza =
   | { ok: false; falta: string[] };
 
 const REDONDEO = (n: number) => Math.round(n * 100) / 100;
+/** Centavos enteros: las comparaciones del asiento se hacen aquí, nunca con
+ *  una tolerancia en flotante (auditoría 30-nov, R07-04: `> 0.01` tiraba un
+ *  centavo real y `|a − b| > 0.01` dejaba pasar 0.00999… de descuadre). */
+const CENTAVOS = (n: number) => Math.round(n * 100);
 
 /**
  * Arma la póliza de UNA liquidación. Devuelve qué falta en vez de adivinar.
@@ -229,14 +233,14 @@ export function polizaDeLiquidacion(
   const retenciones = REDONDEO(liq.retenciones ?? 0);
   const impuestoNoAcreditado = REDONDEO(comprobado + retenciones - subtotalDeclarado - liq.ivaAcreditable);
 
-  if (retenciones > 0.01) {
+  if (CENTAVOS(retenciones) > 0) {
     if (!catalogo.retencionesPorPagar) falta.push('cuenta de retenciones por pagar (IVA/ISR retenido al proveedor)');
     else movimientos.push({
       cuenta: catalogo.retencionesPorPagar, cargo: 0, abono: retenciones,
       concepto: `IVA/ISR retenido al proveedor — viaje ${liq.folioViaje}`, referencia: ref,
     });
   }
-  if (impuestoNoAcreditado > 0.01) {
+  if (CENTAVOS(impuestoNoAcreditado) > 0) {
     if (!catalogo.ivaNoAcreditable) falta.push('cuenta de IVA/IEPS no acreditable');
     else
       movimientos.push({
@@ -246,7 +250,7 @@ export function polizaDeLiquidacion(
         concepto: `IVA/IEPS no acreditable — viaje ${liq.folioViaje}`,
         referencia: ref,
       });
-  } else if (impuestoNoAcreditado < -0.01) {
+  } else if (CENTAVOS(impuestoNoAcreditado) < 0) {
     // No tiene sentido contable: el comprobado (con impuesto) saldría MENOR
     // que la base más el IVA que sí se acreditó — un dato de origen roto, no
     // un ajuste que se pueda inventar. Se bloquea para revisión, como manda
@@ -272,7 +276,7 @@ export function polizaDeLiquidacion(
 
   // La diferencia cierra el asiento. Positiva = comprobó de MENOS, la debe.
   const dif = REDONDEO(liq.diferencia);
-  if (Math.abs(dif) > 0.01) {
+  if (CENTAVOS(dif) !== 0) {
     const cuenta = dif > 0 ? catalogo.porCobrarOperador : catalogo.porPagarOperador;
     if (!cuenta) {
       falta.push(dif > 0 ? 'cuenta por cobrar a operadores' : 'cuenta por pagar a operadores');
@@ -295,9 +299,11 @@ export function polizaDeLiquidacion(
   // ── EL CUADRE ───────────────────────────────────────────────────────────
   // Se comprueba aquí y no en el ERP: un descuadre que llega al importador es
   // un error que el contador tiene que rastrear a ciegas.
-  const cargos = REDONDEO(movimientos.reduce((s, m) => s + m.cargo, 0));
-  const abonos = REDONDEO(movimientos.reduce((s, m) => s + m.abono, 0));
-  if (Math.abs(cargos - abonos) > 0.01) {
+  const cargosC = movimientos.reduce((s, m) => s + CENTAVOS(m.cargo), 0);
+  const abonosC = movimientos.reduce((s, m) => s + CENTAVOS(m.abono), 0);
+  const cargos = cargosC / 100;
+  const abonos = abonosC / 100;
+  if (cargosC !== abonosC) {
     return {
       ok: false,
       falta: [

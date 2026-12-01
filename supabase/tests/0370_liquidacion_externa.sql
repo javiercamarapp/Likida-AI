@@ -297,7 +297,9 @@ do $$ begin
 end $$;
 reset role;
 
--- (c) borrar la flota B arrastra su liquidación; la de A queda.
+-- (c) borrar la flota B arrastra su liquidación; la de A queda. Desde la 1025 una flota con liquidaciones (nómina) solo se
+-- borra con baja autorizada en la transacción.
+select set_config('likida.baja_tenant_autorizada', '37000000-0000-4000-8000-0000000000b1', true);
 delete from public.tenant where id = '37000000-0000-4000-8000-0000000000b1';
 do $$ begin
   if exists (select 1 from public.liquidacion_externa where tenant_id = '37000000-0000-4000-8000-0000000000b1') then

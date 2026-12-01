@@ -14,7 +14,11 @@ async function cabecerasDe(ruta: string): Promise<Record<string, string>> {
 }
 
 describe('Cache-Control no-store (CT-SEG-20)', () => {
-  it.each(['/api/v1/viajes', '/api/v1/ccp-timbrado', '/dashboard', '/dashboard/agentes/proveedores'])('%s lleva no-store', async (ruta) => {
+  it.each([
+    '/api/v1/viajes', '/api/v1/ccp-timbrado', '/dashboard', '/dashboard/agentes/proveedores',
+    // C32 (auditoría 30-nov, R09-01): JSON autenticado del panel y de la consola (transcripciones, lista de flotas).
+    '/api/dashboard/conversaciones', '/api/dashboard/conversaciones/abc', '/api/admin/palette', '/api/admin/copiloto/conversaciones/abc',
+  ])('%s lleva no-store', async (ruta) => {
     const c = await cabecerasDe(ruta);
     expect(c['cache-control']).toMatch(/no-store/);
   });

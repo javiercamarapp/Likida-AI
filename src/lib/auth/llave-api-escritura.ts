@@ -29,8 +29,11 @@ import type { Area } from './visibilidad';
 /** Suficiente para "TMS propio (staging)"; más largo ya no es un nombre. */
 const MAX_NOMBRE = 80;
 
+/** Las áreas de la jerarquía de la app, más la de solo ingesta (C12), que no es un nivel: abre rutas exactas (ver `_comun.ts`). */
+export type AreaDeLlave = Area | 'ingesta_liquidaciones';
+
 export interface OpcionArea {
-  valor: Area;
+  valor: AreaDeLlave;
   rotulo: string;
   detalle: string;
 }
@@ -48,9 +51,11 @@ export const AREAS_DE_LLAVE: readonly OpcionArea[] = [
   { valor: 'operacion', rotulo: 'Operación', detalle: 'Lee viajes y unidades. No devuelve un peso.' },
   { valor: 'dinero', rotulo: 'Dinero', detalle: 'Lo de operación, más contribución por viaje y clientes.' },
   { valor: 'administracion', rotulo: 'Administración', detalle: 'Lee todo, y es la única que puede escribir (POST de viajes y unidades).' },
+  // C12 (auditoría 30-nov-2026): la que debe tener el TMS. No lee nada ni cambia contactos; solo entrega desgloses.
+  { valor: 'ingesta_liquidaciones', rotulo: 'Solo ingesta de liquidaciones', detalle: 'Solo envía desgloses de liquidación (POST). No lee nada ni cambia contactos. Vence a los 90 días.' },
 ];
 
-function esAreaDeLlave(v: string): v is Area {
+function esAreaDeLlave(v: string): v is AreaDeLlave {
   return AREAS_DE_LLAVE.some((a) => a.valor === v);
 }
 
@@ -83,6 +88,10 @@ export const VIGENCIAS_DE_LLAVE: readonly OpcionVigencia[] = [
 /** El default de la forma: un año. Ni tan corto que rompa la integración de un
  *  cliente cada trimestre, ni «para siempre». */
 export const VIGENCIA_DEFAULT = '365';
+
+/** C12: la llave de solo ingesta (TMS de un tercero) vence a los 90 días como máximo; es la única vigencia que se le acepta. */
+const VIGENCIA_INGESTA = '90';
+const VIGENCIAS_INGESTA: ReadonlySet<string> = new Set([VIGENCIA_INGESTA]);
 
 /** Tope duro: 10 años. Más que eso es «nunca» con otro nombre, y el `<select>`
  *  no lo ofrece — esto ataja un POST directo. */
@@ -170,7 +179,13 @@ export async function crearLlaveApi(
 
   // Antes de generar nada: una vigencia inválida no debe dejar una llave a
   // medias ni gastar entropía.
-  const expiraEn = expiraEnDesdeVigencia(datos.vigencia);
+  // C12 (auditoría 30-nov-2026): la llave de solo ingesta vive en el sistema de un tercero; su vida es 90 días como máximo.
+  // Sin vigencia cae a 90 (no al año por omisión); «nunca» o una más larga se rechazan antes de generar nada.
+  const vigencia = datos.area === 'ingesta_liquidaciones' ? ((datos.vigencia ?? '').trim() || VIGENCIA_INGESTA) : datos.vigencia;
+  if (datos.area === 'ingesta_liquidaciones' && !VIGENCIAS_INGESTA.has(vigencia ?? '')) {
+    throw datoInvalido('llave_api_escr.elige_una_vigencia_de_la');
+  }
+  const expiraEn = expiraEnDesdeVigencia(vigencia);
 
   const llave = generarLlave();
   const { data, error } = await acotada(supabaseAdmin().from('tenant_api_key').insert({

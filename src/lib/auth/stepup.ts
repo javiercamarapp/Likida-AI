@@ -126,6 +126,8 @@ const COLA: Record<Exclude<VeredictoMfaSuperadmin, 'ok'>, string> = {
   inscribir: ' Inscríbelo en Mi perfil → Seguridad y vuelve a intentarlo.',
   retar: ' Escribe el código de tu app en Mi perfil → Seguridad (la verificación vale unas horas) y vuelve a intentarlo.',
   no_verificable: ' No pude comprobarlo ahora (el servicio de autenticación no contestó); por seguridad no se ejecuta. Inténtalo en un minuto.',
+  // N1 (re-auditoría 1-dic): veredicto de la consola del superadmin; el step-up escalonado no lo produce, pero el tipo es el mismo.
+  factor_no_autorizado: ' Tu cuenta tiene un segundo factor que no se dio de alta por la vía autorizada; pide que lo revisen.',
 };
 
 export function mensajeStepUp(accion: AccionRiesgo, veredicto: Exclude<VeredictoMfaSuperadmin, 'ok'>): string {

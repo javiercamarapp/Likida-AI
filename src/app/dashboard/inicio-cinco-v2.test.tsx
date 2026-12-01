@@ -10,12 +10,13 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/dashboard', useSearchPa
 vi.mock('./sin-flota', () => ({ AvisoSinFlota: () => null }));
 
 const dobles = vi.hoisted(() => ({
-  pesos: vi.fn(), corridas: vi.fn(), enCurso: vi.fn(), datos: vi.fn(), senales: vi.fn(),
+  pesos: vi.fn(), corridas: vi.fn(), enCurso: vi.fn(), datos: vi.fn(), senales: vi.fn(), desgloses: vi.fn(),
 }));
 vi.mock('./inicio-cinco-lectores', () => ({
   leerPesosInicio: (...a: unknown[]) => dobles.pesos(...a),
   leerUltimasCorridas: (...a: unknown[]) => dobles.corridas(...a),
   leerViajesEnCurso: (...a: unknown[]) => dobles.enCurso(...a),
+  leerActividadDesgloses: (...a: unknown[]) => dobles.desgloses(...a),
 }));
 vi.mock('./resumen-datos', async () => ({ ...(await import('./resumen-modelo')), leerDatosResumen: (...a: unknown[]) => dobles.datos(...a) }));
 vi.mock('@/lib/likida/asistente/senales', () => ({ leerSenalesAsistente: (...a: unknown[]) => dobles.senales(...a) }));
@@ -63,6 +64,7 @@ beforeEach(() => {
   dobles.enCurso.mockReset().mockResolvedValue(4);
   dobles.datos.mockReset().mockResolvedValue(DATOS);
   dobles.senales.mockReset().mockResolvedValue(SENALES);
+  dobles.desgloses.mockReset().mockResolvedValue(undefined);
 });
 
 describe('Inicio v2 cinco_agentes: pesos por rol', () => {
@@ -214,5 +216,46 @@ describe('Inicio v2: estructura', () => {
     expect(t).toContain('4 viajes en curso');
     expect(t).toContain('3 liquidaciones por revisar');
     expect(t).toContain('2 viajes escalados');
+  });
+});
+
+// C08 (auditoría 30-nov): una flota cuyo agente de Liquidación vive en desgloses externos (sin `agente_corrida` ni viajes) NO es «nueva».
+describe('Inicio v2: liquidaciones por desgloses externos', () => {
+  const SIN_ACTIVIDAD_DE_VIAJES = () => {
+    dobles.corridas.mockResolvedValue({ liquidacion: undefined, peajes: undefined, carta_porte: undefined, vigia: undefined, conductor: undefined });
+    dobles.enCurso.mockResolvedValue(0);
+    dobles.datos.mockResolvedValue({ ...DATOS, kpis: { ...DATOS.kpis!, viajesLiquidados: 0, porRevisar: 0, conDiferencias: 0 }, cierres: [], hechos: [], escalados: 0, cartaPorte: { completas: 0, total: 0 } });
+  };
+
+  it('con desgloses recibidos, Liquidación sale activa con sus cifras reales y la flota no es «nueva»', async () => {
+    SIN_ACTIVIDAD_DE_VIAJES();
+    dobles.desgloses.mockResolvedValue({ recibidos: 31, enviados: 12, ultimaLlegada: '2026-10-31T15:20:00Z' });
+    const h = await html('flota_admin');
+    const t = texto(h);
+    expect(h).toContain('data-agente-resumen="liquidacion" data-fase="activo"');
+    expect(t).toContain('31');
+    expect(t).toContain('desgloses recibidos');
+    expect(t).toContain('12 enviados');
+    expect(t).toContain('Último desglose hoy 09:20');
+    expect(t).not.toContain('Sin viajes liquidados todavía');
+    expect(t).not.toContain('Ninguno ha corrido todavía');
+    expect(t).not.toContain('Tu flota todavía no tiene actividad');
+    expect(t).not.toContain('Flota nueva');
+    expect(t).toContain('1 de 5 con actividad registrada');
+  });
+
+  it('la lectura de desgloses caída no afirma «flota nueva» ni inventa cifras', async () => {
+    SIN_ACTIVIDAD_DE_VIAJES();
+    dobles.desgloses.mockResolvedValue(null);
+    const t = texto(await html('flota_admin'));
+    expect(t).not.toContain('Tu flota todavía no tiene actividad');
+    expect(t).not.toContain('desgloses recibidos');
+  });
+
+  it('sin canal de desgloses (undefined) todo sigue como antes', async () => {
+    SIN_ACTIVIDAD_DE_VIAJES();
+    const t = texto(await html('flota_admin'));
+    expect(t).toContain('Tu flota todavía no tiene actividad');
+    expect(t).toContain('Sin viajes liquidados todavía');
   });
 });

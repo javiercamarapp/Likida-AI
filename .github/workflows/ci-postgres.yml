@@ -202,6 +202,16 @@ jobs:
           done
           echo "$n migraciones aplicadas limpias."
 
+      # C24 / H18-01 (auditoría 30-nov-2026): el lote de RH contra ESTA base, con el índice único de `resend_id` (0787) y una
+      # corrida de 3 buzones × 31 desgloses (93 filas). El 30-nov el lote anotaba todas las filas con el mismo id, la base lo
+      # rechazaba y RH recibió el correo tres veces; las pruebas con dobles en memoria lo dejaban pasar. Superusuario de la
+      # base efímera, una sola transacción con ROLLBACK, Resend simulado: no sale ningún correo ni toca nada real.
+      - name: Integración del lote de RH contra Postgres real
+        if: steps.cambios.outputs.relevante == 'true'
+        env:
+          LIKIDA_PG_INTEGRACION_URL: ${{ env.DATABASE_URL }}
+        run: npx vitest run src/lib/likida/liquidacion_externa/entrega_correo_lote.pg.integracion.test.ts
+
       # ── Capa 0: privilegios de tabla para anon/authenticated (Ola 1 de seguridad, A1) ──
       # Estado REAL de las migraciones (0946-0948): cero grants abiertos, default ACL cerrada, sin políticas de storage, credenciales
       # sin SELECT de columna. Corre ANTES de restituir los grants previos a la 0947 (solo en esta base efímera).
@@ -474,6 +484,18 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1013_bo_fiscal_calendario.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1014_bo_libro_contable.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1015_bo_tesoreria.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1016_a1_lote_rh_anotar_enviado.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1017_a2_envia_operador.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1019_audg_freno_borrado_tenant.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1020_n3_retencion_cuerpo_webhook_tms.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1021_n1_superadmin_factor_aprobado.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1022_c07_liquidacion_enviada_por_rh.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1023_c19_bitacora_solo_agregar.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1024_c03_cerrar_entregas_correo_a_mano.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1025_c35_freno_borrado_nomina.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1026_n7_decision_final_desglose.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1027_c37_autorizar_pago_vendedor.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/1028_c35_limite_tamano_buckets.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/0935_a2_ola1_desglose_linea_icident.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/0936_a2_ola1_peaje_regla_flota.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/0937_a2_ola1_peaje_aviso_enviado.sql

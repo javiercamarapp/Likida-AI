@@ -19,14 +19,15 @@
 // `repo.ts` (bucket `liquidaciones`) y las rutas direccionadas por contenido de `almacen.ts`.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { randomUUID } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { acotada } from '../presupuesto';
-import { exigir, traerTodo } from '../pg';
+import { exigir, traerTodo, traerPorIds, type RespuestaPg } from '../pg';
 import { DatoInvalido } from '../errores';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { rutaPdfExterno, rutaExcelExterno } from './almacen';
-import { subirArchivoExterno, firmarPdfExterno, leerPorId, TIPO_XLSX, type NuevaLiquidacionExterna } from './repo';
+import { subirArchivoExterno, firmarPdfExterno, leerPorId, eventosDe, TIPO_XLSX, type NuevaLiquidacionExterna } from './repo';
 import type { CursorDesglose } from './desglose_puerto';
 import type { TipoOperadorDesglose } from './desglose_contrato';
 import type { PuertoContactos, OperadorContacto } from './contactos_csv';
@@ -69,6 +70,12 @@ export interface ConfigCorreo {
   archivoCorreo: string | null;
   enviaCoordinador: boolean;
   enviaRh: boolean;
+  /**
+   * C09 (auditoría 30-nov-2026), migración 1017: modo «solo RH». `false` = la flota NO manda el desglose al operador (acuerdo del
+   * 17-nov: no se piden correos de operador): no hay entrega al operador ni se abre `operador_sin_correo`, y el panel no pinta «Sin correo».
+   * Ausente (base sin la 1017, o quien arma la config a mano) = `true`, el comportamiento de siempre.
+   */
+  enviaOperador?: boolean;
   etiquetaViaje: string;
   agruparViaje: boolean;
   conceptosViaje: string[];
@@ -232,6 +239,9 @@ const COLS_CONFIG_0933 = 'remitente_correo, revisores, primer_mes_hasta';
 const COLS_CONFIG_0940 = 'no_enviar_antes_de';
 const COLS_CONFIG_SIN_0940 = `${COLS_CONFIG_BASE}, ${COLS_CONFIG_0933}`;
 const COLS_CONFIG = `${COLS_CONFIG_SIN_0940}, ${COLS_CONFIG_0940}`;
+/** C09: la columna de la migración 1017 (modo «solo RH»). Con una base que aún no la tiene se lee sin ella (el operador sigue recibiendo). */
+const COLS_CONFIG_CON_1017 = `${COLS_CONFIG}, envia_operador`;
+const faltaColumna1017 = (e: ErrorPg): boolean => !!e && /envia_operador/.test(e.message ?? '');
 const faltaColumna0933 = (e: ErrorPg): boolean => !!e && /remitente_correo|revisores|primer_mes_hasta/.test(e.message ?? '');
 const faltaColumna0940 = (e: ErrorPg): boolean => !!e && /no_enviar_antes_de/.test(e.message ?? '');
 
@@ -261,6 +271,7 @@ function aConfig(r: Fila): ConfigCorreo {
     archivoCorreo: (r.archivo_correo as string | null) ?? null,
     enviaCoordinador: r.envia_coordinador !== false,
     enviaRh: r.envia_rh !== false,
+    enviaOperador: r.envia_operador !== false,
     etiquetaViaje: String(r.etiqueta_viaje ?? CONFIG_CORREO_POR_DEFECTO.etiquetaViaje),
     agruparViaje: r.agrupar_viaje === true,
     conceptosViaje: lista(r.conceptos_viaje),
@@ -274,8 +285,15 @@ function aConfig(r: Fila): ConfigCorreo {
 
 /** Sin fila ⇒ el defecto (WhatsApp, inactiva). Tabla ausente ⇒ `no_disponible`. Cualquier otro error LANZA. */
 export async function leerConfigCorreo(tenantId: string): Promise<Lectura<ConfigCorreo>> {
-  let res = await acotada(supabaseAdmin().from('liquidacion_correo_config')
-    .select(COLS_CONFIG).eq('tenant_id', tenantId).maybeSingle(), 'liqcorreo.config_leer');
+  // Una sola consulta con las columnas que se pidan: cada respaldo de abajo solo cambia la lista.
+  const leerCon = (cols: string) => acotada(supabaseAdmin().from('liquidacion_correo_config')
+    .select(cols).eq('tenant_id', tenantId).maybeSingle(), 'liqcorreo.config_leer');
+  let res = await leerCon(COLS_CONFIG_CON_1017);
+  // C09: una base sin la 1017 (modo «solo RH») se lee con todo lo demás; el operador sigue recibiendo como siempre.
+  if (faltaColumna1017((res as unknown as { error: ErrorPg }).error)) {
+    logger.warn('liqcorreo.config_sin_1017', {});
+    res = await leerCon(COLS_CONFIG);
+  }
   // Una base sin la 0940 (fecha de corte) pero con la 0933: se lee con todo lo demás (los revisores NO se pierden); sin corte.
   if (faltaColumna0940((res as unknown as { error: ErrorPg }).error)) {
     logger.warn('liqcorreo.config_sin_0940', {});
@@ -284,14 +302,12 @@ export async function leerConfigCorreo(tenantId: string): Promise<Lectura<Config
     if ((await perfilDeTenant(tenantId)) === 'cinco_agentes') {
       throw new Error('liqcorreo.config_leer: falta la columna de la fecha de corte (migración 0940) y esta flota la exige; no se asume «sin corte».');
     }
-    res = await acotada(supabaseAdmin().from('liquidacion_correo_config')
-      .select(COLS_CONFIG_SIN_0940).eq('tenant_id', tenantId).maybeSingle(), 'liqcorreo.config_leer');
+    res = await leerCon(COLS_CONFIG_SIN_0940);
   }
   // Una base sin la 0933 no tiene las columnas nuevas: se lee con las de siempre (el modo primer mes y el correo emisor quedan apagados).
   if (faltaColumna0933((res as unknown as { error: ErrorPg }).error)) {
     logger.warn('liqcorreo.config_sin_0933', {});
-    res = await acotada(supabaseAdmin().from('liquidacion_correo_config')
-      .select(COLS_CONFIG_BASE).eq('tenant_id', tenantId).maybeSingle(), 'liqcorreo.config_leer');
+    res = await leerCon(COLS_CONFIG_BASE);
   }
   const l = leer(res as unknown as { data: Fila | null; error: ErrorPg }, 'liqcorreo.config_leer');
   if (!l.ok) return l;
@@ -611,6 +627,28 @@ export async function liberarRetencionDesglose(tenantId: string, liquidacionId: 
   return (exigirEscritura(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.desglose_liberar') ?? []).length > 0;
 }
 
+/**
+ * N7 (re-auditoría 1-dic-2026): TOMA la decisión final de «Necesitan atención» (liberar/descartar) con un UPDATE condicionado a que
+ * nadie la haya tomado (mig. 1026). `true` = es nuestra; `false` = otra persona ya decidió; `null` = la base no tiene la 1026 (sin
+ * candado, como antes).
+ */
+export async function tomarDecisionFinal(tenantId: string, liquidacionId: string, accion: 'liberar' | 'descartar', ahora: Date): Promise<boolean | null> {
+  const etiqueta = 'liqcorreo.decision_final_tomar';
+  const res = await acotada(supabaseAdmin().from('liquidacion_desglose').update({ decision_final: accion, decision_final_en: ahora.toISOString() })
+    .eq('tenant_id', tenantId).eq('liquidacion_externa_id', liquidacionId).is('decision_final', null).select('liquidacion_externa_id'), etiqueta);
+  const r = res as unknown as { data: Fila[] | null; error: ErrorPg };
+  if (r.error && /decision_final/.test(r.error.message ?? '')) return null;
+  return (exigirEscritura(r, etiqueta) ?? []).length > 0;
+}
+
+/** N7: suelta la decisión final tomada si la acción no se completó (solo si sigue siendo la misma). */
+export async function soltarDecisionFinal(tenantId: string, liquidacionId: string, accion: 'liberar' | 'descartar'): Promise<void> {
+  const etiqueta = 'liqcorreo.decision_final_soltar';
+  const res = await acotada(supabaseAdmin().from('liquidacion_desglose').update({ decision_final: null, decision_final_en: null })
+    .eq('tenant_id', tenantId).eq('liquidacion_externa_id', liquidacionId).eq('decision_final', accion).select('liquidacion_externa_id'), etiqueta);
+  exigirEscritura(res as unknown as { data: Fila[] | null; error: ErrorPg }, etiqueta);
+}
+
 export interface FiltroDesgloses { bitacora?: string; terminal?: string; soloRetenidos?: boolean; limite?: number }
 export interface CursorLista { creadoEn: string; id: string }
 
@@ -758,6 +796,10 @@ export async function recibirDesgloseAtomico(tenantId: string, p: PedidoRecepcio
 /**
  * ¿Quedó a medias una recepción anterior? (sin encabezado, o sin retención y sin una sola entrega). Es lo que dejaba el camino
  * no atómico tras un corte; hoy lo rescata `recibirDesglose`. Si no se puede leer, `false` (no inventa trabajo).
+ *
+ * C05 (auditoría 30-nov-2026): un desglose OMITIDO al recibirlo (anterior al corte / ya enviado por el origen) sin destinatarios
+ * configurados tampoco deja entregas, pero NO está a medias: su omisión vive en el evento `recibida`. Rescatarlo recalculaba la
+ * omisión con la config ACTUAL (un corte movido hacia atrás) y mandaba a RH un histórico sin decisión humana.
  */
 export async function desgloseIncompleto(tenantId: string, liquidacionId: string): Promise<boolean> {
   const d = await leerDesglose(tenantId, liquidacionId);
@@ -765,7 +807,13 @@ export async function desgloseIncompleto(tenantId: string, liquidacionId: string
   if (d.valor === null) return true;
   if (d.valor.retenidaMotivo !== null) return false;
   const e = await entregasDe(tenantId, liquidacionId);
-  return e.ok && e.valor.length === 0;
+  if (!(e.ok && e.valor.length === 0)) return false;
+  try {
+    const evs = await eventosDe(tenantId, liquidacionId);
+    return !evs.some((ev) => ev.tipo === 'recibida' && typeof ev.detalle.omitida === 'string' && ev.detalle.omitida !== '');
+  } catch {
+    return false;
+  }
 }
 
 /** Reclama hasta `limite` entregas listas (RPC 0787, `for update skip locked`). Cruza flotas a propósito: cada fila trae su tenant. */
@@ -790,6 +838,67 @@ export async function masNuevaRhEnCola(tenantId: string): Promise<string | null>
   if (!l.ok) return null;
   const f = (l.valor ?? [])[0];
   return f ? String(f.created_at) : null;
+}
+
+/**
+ * C01 (auditoría 30-nov-2026): reclama la cola `rh` LISTA de la flota completa (pendientes vencidas y `enviando` con lease vencido), con
+ * un token propio. Es el complemento del reclamo global (`reclamarEntregas`, tope de 150 filas de todas las flotas): el lote de RH sale
+ * por corrida completa y no por las filas que tocaron en el reclamo. Un solo UPDATE condicionado por estado: una fila que otro trabajador
+ * tomó en el ínterin ya no cumple la condición y no se toca.
+ */
+export async function reclamarColaRhFlota(tenantId: string, ahora: Date, leaseSeg = 120): Promise<Lectura<EntregaCorreo[]>> {
+  const iso = ahora.toISOString();
+  const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo')
+    .update({ estado: 'enviando', claim_token: randomUUID(), claim_expira_en: new Date(ahora.getTime() + leaseSeg * 1000).toISOString(), updated_at: iso })
+    .eq('tenant_id', tenantId).eq('rol', 'rh')
+    .or(`and(estado.eq.pendiente,proximo_intento_en.lte.${iso}),and(estado.eq.enviando,claim_expira_en.lte.${iso})`)
+    .select(COLS_ENTREGA), 'liqcorreo.reclamar_cola_rh');
+  const l = leer(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.reclamar_cola_rh');
+  if (!l.ok) return l;
+  return { ok: true, valor: (l.valor ?? []).map(aEntrega) };
+}
+
+/** C01/C04: todas las entregas `rh` de esas liquidaciones, en cualquier estado (completitud del desglose y fusible de repetidos). */
+export async function entregasRhDe(tenantId: string, liquidacionIds: string[]): Promise<EntregaCorreo[]> {
+  const ids = [...new Set(liquidacionIds)];
+  if (ids.length === 0) return [];
+  const filas = await traerPorIds<Fila>(ids, (tanda) => acotada(supabaseAdmin().from('liquidacion_entrega_correo').select(COLS_ENTREGA)
+    .eq('tenant_id', tenantId).eq('rol', 'rh').in('liquidacion_externa_id', tanda).order('id'), 'liqcorreo.entregas_rh') as unknown as PromiseLike<RespuestaPg<Fila[]>>, 'liqcorreo.entregas_rh');
+  return filas.map(aEntrega);
+}
+
+/**
+ * C02: escribe la marca del correo de lote (`lote: [desde …] [llave …] [parte …]`) en TODAS sus filas en UN update, ANTES de llamar al
+ * proveedor. Solo filas `enviando` con el token de quien las tiene. Devuelve cuántas marcó (quien llama no envía si no son todas).
+ */
+export async function marcarLotePrevio(tenantId: string, filas: Array<{ id: string; claimToken: string }>, marca: string): Promise<number> {
+  if (filas.length === 0) return 0;
+  const etiqueta = 'liqcorreo.marcar_lote_previo';
+  const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo')
+    .update({ ultimo_error: recortar(marca), updated_at: new Date().toISOString() })
+    .eq('tenant_id', tenantId).eq('estado', 'enviando')
+    .in('id', filas.map((f) => f.id)).in('claim_token', [...new Set(filas.map((f) => f.claimToken))]).select('id'), etiqueta);
+  return (exigirEscritura(res as unknown as { data: Fila[] | null; error: ErrorPg }, etiqueta) ?? []).length;
+}
+
+/**
+ * C02/C03: anota `enviada` en TODAS las filas de un correo de lote aceptado, en UNA sentencia (RPC 1016), cada una con
+ * `<resendId>/<fila>` (único por fila; el webhook casa el lote por el prefijo `<resendId>/`). Sin la migración 1016 cae a fila por fila.
+ * Devuelve cuántas anotó.
+ */
+export async function anotarLoteEnviado(tenantId: string, filas: Array<{ id: string; claimToken: string }>, resendId: string, ahora: Date): Promise<number> {
+  if (filas.length === 0) return 0;
+  const etiqueta = 'liqcorreo.anotar_lote';
+  const res = await acotada(supabaseAdmin().rpc('marcar_lote_correo_enviado', {
+    p_tenant: tenantId, p_ids: filas.map((f) => f.id), p_tokens: filas.map((f) => f.claimToken), p_resend_id: resendId, p_ahora: ahora.toISOString(),
+  }), etiqueta) as unknown as { data: unknown; error: ErrorPg };
+  if (tablaAusente(res.error)) {
+    let n = 0;
+    for (const f of filas) if (await marcarEnviada(tenantId, f.id, f.claimToken, `${resendId}/${f.id}`, ahora)) n += 1;
+    return n;
+  }
+  if (res.error) throw new Error(`${etiqueta}: ${res.error.message ?? 'error de base'}`);
+  return Number(res.data ?? 0);
 }
 
 /** UPDATE condicionado por tenant, id, estado y (si se da) claim_token. `true` si cambió una fila. */
@@ -900,15 +1009,65 @@ const enmascarar = (c: string): string => {
  * es viejo) y se abre la excepción `operador_sin_correo`. Esos efectos son idempotentes y se repiten aunque la entrega
  * ya estuviera rebotada, para que un reintento de Resend tras un fallo a medias los complete. NO suprime ninguna
  * dirección: la lista de supresión es de campañas.
+ *
+ * C03 (auditoría 30-nov-2026): un correo de LOTE de RH cubre muchas filas, cada una con `<id>/<fila>` (y, antes de la 1016, la
+ * primera con el id exacto). El evento casa TODAS por el prefijo `<id>/`: `entregada` las marca todas; un rebote o una queja solo
+ * las del buzón que el evento nombra (`direcciones`), o todas si el lote tenía un solo buzón; sin dirección y con varios buzones
+ * no se marca nada a ciegas.
  */
+/** Las filas de un correo de lote: `resend_id` que empieza con `<emailId>/` (comodines de LIKE escapados). */
+async function filasDeLote(emailId: string): Promise<EntregaCorreo[]> {
+  if (emailId.trim() === '' || emailId.includes('/')) return [];
+  const patron = `${emailId.replace(/[\\%_]/g, (c) => `\\${c}`)}/%`;
+  const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').select(COLS_ENTREGA)
+    .like('resend_id', patron).order('id').limit(5000), 'liqcorreo.confirmar_lote');
+  const l = leer(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.confirmar_lote');
+  return l.ok && Array.isArray(l.valor) ? l.valor.map(aEntrega) : [];
+}
+
+/** Aplica el evento a las filas de un correo de lote (todas de la misma flota: se ancla al `tenant_id` de cada fila). */
+async function confirmarLote(
+  filas: EntregaCorreo[], evento: EventoEntregaCorreo, ahora: Date, direcciones: readonly string[],
+): Promise<ResultadoEntregaCorreo> {
+  const nombradas = new Set(direcciones.map((d) => d.trim().toLowerCase()).filter((d) => d.includes('@')));
+  const buzones = new Set(filas.map((f) => f.correo.trim().toLowerCase()));
+  const objetivo = evento === 'entregada' ? filas
+    : nombradas.size > 0 ? filas.filter((f) => nombradas.has(f.correo.trim().toLowerCase()))
+      : buzones.size === 1 ? filas : [];
+  if (objetivo.length === 0) {
+    logger.warn('liqcorreo.lote_rebote_sin_direccion', { filas: filas.length, buzones: buzones.size, evento });
+    return { resultado: 'sin_cambio', rol: filas[0].rol };
+  }
+  const set: Fila = evento === 'entregada' ? { estado: 'entregada', entregada_en: ahora.toISOString() }
+    : evento === 'rebotada' ? { estado: 'rebotada', rebotada_en: ahora.toISOString(), ultimo_error: 'rebote (webhook Resend)' }
+      : { estado: 'queja', rebotada_en: ahora.toISOString(), ultimo_error: 'queja de spam (webhook Resend)' };
+  const desde: EstadoEntregaCorreo[] = evento === 'entregada' ? ['enviada'] : ['enviada', 'entregada'];
+  let cambiadas = 0;
+  const porFlota = new Map<string, string[]>();
+  for (const f of objetivo) porFlota.set(f.tenantId, [...(porFlota.get(f.tenantId) ?? []), f.id]);
+  for (const [tenantId, ids] of porFlota) {
+    const etiqueta = 'liqcorreo.confirmar_lote_escribir';
+    const up = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').update({ ...set, updated_at: new Date().toISOString() })
+      .eq('tenant_id', tenantId).in('id', ids).in('estado', desde).select('id'), etiqueta);
+    cambiadas += (exigirEscritura(up as unknown as { data: Fila[] | null; error: ErrorPg }, etiqueta) ?? []).length;
+  }
+  return { resultado: cambiadas > 0 ? 'aplicada' : 'sin_cambio', rol: filas[0].rol };
+}
+
 export async function confirmarEntregaCorreo(
-  emailId: string, evento: EventoEntregaCorreo, ahora: Date = new Date(),
+  emailId: string, evento: EventoEntregaCorreo, ahora: Date = new Date(), direcciones: readonly string[] = [],
 ): Promise<ResultadoEntregaCorreo> {
   const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').select(COLS_ENTREGA)
     .eq('resend_id', emailId).maybeSingle(), 'liqcorreo.confirmar_buscar');
   const l = leer(res as unknown as { data: Fila | null; error: ErrorPg }, 'liqcorreo.confirmar_buscar');
-  if (!l.ok || !l.valor) return { resultado: 'sin_entrega' };
-  const e = aEntrega(l.valor);
+  if (!l.ok) return { resultado: 'sin_entrega' };
+  const exacta = l.valor ? aEntrega(l.valor) : null;
+  if (!exacta || exacta.rol === 'rh') {
+    const lote = await filasDeLote(emailId);
+    if (lote.length > 0) return confirmarLote([...(exacta ? [exacta] : []), ...lote.filter((x) => x.id !== exacta?.id)], evento, ahora, direcciones);
+  }
+  if (!exacta) return { resultado: 'sin_entrega' };
+  const e = exacta;
 
   let cambio: boolean;
   if (evento === 'entregada') cambio = await marcarEntregada(e.tenantId, e.id, ahora);
@@ -1096,4 +1255,255 @@ export async function subirXlsx(tenantId: string, claveExterna: string, huella: 
 export async function firmarXlsx(tenantId: string, ruta: string, ttlSegundos: number, descarga?: string): Promise<string> {
   exigirRutaDelTenant(tenantId, ruta);
   return firmarPdfExterno(ruta, ttlSegundos, descarga);
+}
+
+// ── «Necesitan atención» (30-nov-2026) ──────────────────────────────────────
+// Las lecturas de la bandeja, de la ficha del operador y del aviso al encargado. TODAS con `tenant_id` (salvo `flotasConCorreo`, que
+// solo ENUMERA flotas para el cron, igual que la RPC de reclamo) y por `acotada`. Las listas se leen COMPLETAS y demostradas
+// (`traerTodo`/`traerPorIds`): la bandeja pagina en memoria sobre el conjunto entero, sin el tope silencioso de 50/200.
+
+/** Lo mínimo de una liquidación con su encabezado y su operador (la fila de la bandeja). */
+export interface ResumenLiquidacionFila {
+  id: string; claveExterna: string; bitacora: string; operadorId: string | null; operadorNombre: string | null; numeroEmpleado: string | null;
+  periodoDesde: string | null; periodoHasta: string | null; neto: number | null; moneda: 'MXN' | 'USD'; creadoEn: string;
+  retenidaMotivo: string | null; poliza: string | null; tipoOperador: string | null; unidad: string | null;
+}
+
+const COLS_RESUMEN_BASE = 'id, clave_externa, operador_id, total, moneda, periodo_desde, periodo_hasta, created_at, operador:operador_id(nombre, numero_empleado)';
+const COLS_DESGLOSE_RESUMEN = 'bitacora, folio_origen, poliza, unidad, tipo_operador, retenida_motivo';
+
+/** El encabezado embebido puede venir como objeto (uno a uno) o como lista de uno: se aceptan los dos. */
+function embebido(v: unknown): Fila | null {
+  if (Array.isArray(v)) return (v[0] as Fila | undefined) ?? null;
+  return v && typeof v === 'object' ? (v as Fila) : null;
+}
+
+function aResumenFila(r: Fila): ResumenLiquidacionFila {
+  const d = embebido(r.liquidacion_desglose);
+  const op = embebido(r.operador);
+  const folio = d && typeof d.folio_origen === 'string' && d.folio_origen.trim() !== '' ? d.folio_origen.trim() : null;
+  return {
+    id: String(r.id), claveExterna: String(r.clave_externa),
+    bitacora: folio ?? (d && typeof d.bitacora === 'string' ? d.bitacora : String(r.clave_externa)),
+    operadorId: (r.operador_id as string | null) ?? null,
+    operadorNombre: op && typeof op.nombre === 'string' ? op.nombre : null,
+    numeroEmpleado: op && typeof op.numero_empleado === 'string' ? op.numero_empleado : null,
+    periodoDesde: (r.periodo_desde as string | null) ?? null, periodoHasta: (r.periodo_hasta as string | null) ?? null,
+    neto: r.total == null ? null : Number(r.total), moneda: r.moneda === 'USD' ? 'USD' : 'MXN', creadoEn: String(r.created_at),
+    retenidaMotivo: d ? ((d.retenida_motivo as string | null) ?? null) : null, poliza: d ? ((d.poliza as string | null) ?? null) : null,
+    tipoOperador: d ? ((d.tipo_operador as string | null) ?? null) : null, unidad: d ? ((d.unidad as string | null) ?? null) : null,
+  };
+}
+
+/** TODOS los desgloses retenidos de la flota (con o sin decisión), con su liquidación y su operador. Lanza si no puede demostrar que trajo todo. */
+export async function leerRetenidasAtencion(tenantId: string): Promise<ResumenLiquidacionFila[]> {
+  const filas = await traerTodo<Fila>(
+    (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
+      .select(`${COLS_RESUMEN_BASE}, liquidacion_desglose!inner(${COLS_DESGLOSE_RESUMEN})`, a === 0 ? { count: 'exact' } : {})
+      .eq('tenant_id', tenantId).not('liquidacion_desglose.retenida_motivo', 'is', null).order('id').range(a, b), 'liqcorreo.atencion_retenidas') as never,
+    'liqcorreo.atencion_retenidas');
+  return filas.map(aResumenFila);
+}
+
+/** Las liquidaciones de estos ids (de la flota), con su encabezado si lo tienen. Sin techo: por tandas (`traerPorIds`). */
+export async function leerResumenLiquidaciones(tenantId: string, ids: string[]): Promise<ResumenLiquidacionFila[]> {
+  if (ids.length === 0) return [];
+  const filas = await traerPorIds<Fila>([...new Set(ids)],
+    (tanda) => acotada(supabaseAdmin().from('liquidacion_externa')
+      .select(`${COLS_RESUMEN_BASE}, liquidacion_desglose(${COLS_DESGLOSE_RESUMEN})`)
+      .eq('tenant_id', tenantId).in('id', tanda).order('id'), 'liqcorreo.atencion_resumen') as never,
+    'liqcorreo.atencion_resumen');
+  return filas.map(aResumenFila);
+}
+
+export interface EventoAtencion { id: number; liquidacionId: string; tipo: string; detalle: Record<string, unknown>; creadoEn: string }
+const aEventoAtencion = (r: Fila): EventoAtencion => ({
+  id: Number(r.id), liquidacionId: String(r.liquidacion_externa_id), tipo: String(r.tipo),
+  detalle: (r.detalle as Record<string, unknown> | null) ?? {}, creadoEn: String(r.created_at),
+});
+const TIPOS_EVENTO_ATENCION = ['reintento_manual', 'aviso_oficina'];
+
+/** Los eventos de la flota cuya `detalle.accion` está en `acciones` (decisiones, marcas, avisos). `desde` acota por fecha. Completo o lanza. */
+export async function leerEventosAtencion(tenantId: string, acciones: readonly string[], desde?: string): Promise<EventoAtencion[]> {
+  if (acciones.length === 0) return [];
+  const filas = await traerTodo<Fila>((a, b) => {
+    let q = supabaseAdmin().from('liquidacion_externa_evento')
+      .select('id, liquidacion_externa_id, tipo, detalle, created_at', a === 0 ? { count: 'exact' } : {})
+      .eq('tenant_id', tenantId).in('tipo', TIPOS_EVENTO_ATENCION).in('detalle->>accion', [...acciones]);
+    if (desde) q = q.gte('created_at', desde);
+    return acotada(q.order('id').range(a, b), 'liqcorreo.atencion_eventos') as never;
+  }, 'liqcorreo.atencion_eventos');
+  return filas.map(aEventoAtencion);
+}
+
+/** Los mismos eventos, pero solo de estas liquidaciones (detalle, ficha del operador). */
+export async function leerEventosAtencionDe(tenantId: string, liquidacionIds: string[], acciones: readonly string[]): Promise<EventoAtencion[]> {
+  const ids = [...new Set(liquidacionIds)];
+  if (ids.length === 0 || acciones.length === 0) return [];
+  const salida: EventoAtencion[] = [];
+  // Por tandas de 100 ids y cada tanda COMPLETA (`traerTodo`): varios eventos por liquidación no pueden recortar la lista en silencio.
+  for (let i = 0; i < ids.length; i += 100) {
+    const tanda = ids.slice(i, i + 100);
+    const filas = await traerTodo<Fila>(
+      (a, b) => acotada(supabaseAdmin().from('liquidacion_externa_evento')
+        .select('id, liquidacion_externa_id, tipo, detalle, created_at', a === 0 ? { count: 'exact' } : {})
+        .eq('tenant_id', tenantId).in('liquidacion_externa_id', tanda).in('tipo', TIPOS_EVENTO_ATENCION).in('detalle->>accion', [...acciones])
+        .order('id').range(a, b), 'liqcorreo.atencion_eventos_de') as never,
+      'liqcorreo.atencion_eventos_de');
+    salida.push(...filas.map(aEventoAtencion));
+  }
+  return salida;
+}
+
+/** El historial (neto y conceptos) de estos operadores desde `desde`: para la regla de «extraordinaria». Por tandas de 100 operadores. */
+export async function leerHistorialOperadores(
+  tenantId: string, operadorIds: string[], desde: string,
+): Promise<Array<{ id: string; operadorId: string; total: number; conceptos: Array<{ descripcion: string }>; creadoEn: string }>> {
+  const ids = [...new Set(operadorIds)];
+  const salida: Array<{ id: string; operadorId: string; total: number; conceptos: Array<{ descripcion: string }>; creadoEn: string }> = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const tanda = ids.slice(i, i + 100);
+    const filas = await traerTodo<Fila>(
+      (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
+        .select('id, operador_id, total, conceptos, created_at', a === 0 ? { count: 'exact' } : {})
+        .eq('tenant_id', tenantId).in('operador_id', tanda).gte('created_at', desde).order('id').range(a, b), 'liqcorreo.atencion_historial') as never,
+      'liqcorreo.atencion_historial');
+    for (const r of filas) {
+      salida.push({
+        id: String(r.id), operadorId: String(r.operador_id), total: Number(r.total), creadoEn: String(r.created_at),
+        conceptos: (Array.isArray(r.conceptos) ? r.conceptos : []).map((c) => ({ descripcion: String((c as { descripcion?: unknown }).descripcion ?? '') })),
+      });
+    }
+  }
+  return salida;
+}
+
+/** Las liquidaciones CON desglose que llegaron desde `desde` (las candidatas a «extraordinaria» de esta corrida). Completo o lanza. */
+export async function leerDesglosesRecientes(
+  tenantId: string, desde: string,
+): Promise<Array<{ id: string; operadorId: string; total: number; conceptos: Array<{ descripcion: string }>; creadoEn: string; retenidaMotivo: string | null }>> {
+  const filas = await traerTodo<Fila>(
+    (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
+      .select('id, operador_id, total, conceptos, created_at, liquidacion_desglose!inner(retenida_motivo)', a === 0 ? { count: 'exact' } : {})
+      .eq('tenant_id', tenantId).gte('created_at', desde).order('id').range(a, b), 'liqcorreo.atencion_recientes') as never,
+    'liqcorreo.atencion_recientes');
+  return filas.map((r) => ({
+    id: String(r.id), operadorId: String(r.operador_id), total: Number(r.total), creadoEn: String(r.created_at),
+    conceptos: (Array.isArray(r.conceptos) ? r.conceptos : []).map((c) => ({ descripcion: String((c as { descripcion?: unknown }).descripcion ?? '') })),
+    retenidaMotivo: (embebido(r.liquidacion_desglose)?.retenida_motivo as string | null | undefined) ?? null,
+  }));
+}
+
+/**
+ * Las excepciones de estos tipos para la bandeja: las ABIERTAS y, desde `decididasDesde`, las resueltas por una decisión humana
+ * (`detalle.decisiones`), para que «descartada» se pueda filtrar. Completo o lanza.
+ */
+export async function leerExcepcionesAtencion(tenantId: string, tipos: readonly TipoExcepcion[], decididasDesde: string): Promise<Excepcion[]> {
+  const abiertas = await traerTodo<Fila>(
+    (a, b) => acotada(supabaseAdmin().from('liquidacion_excepcion').select(COLS_EXCEPCION, a === 0 ? { count: 'exact' } : {})
+      .eq('tenant_id', tenantId).is('resuelta_en', null).in('tipo', [...tipos]).order('id').range(a, b), 'liqcorreo.atencion_excepciones') as never,
+    'liqcorreo.atencion_excepciones');
+  const decididas = await traerTodo<Fila>(
+    (a, b) => acotada(supabaseAdmin().from('liquidacion_excepcion').select(COLS_EXCEPCION, a === 0 ? { count: 'exact' } : {})
+      .eq('tenant_id', tenantId).not('resuelta_en', 'is', null).gte('resuelta_en', decididasDesde).not('detalle->decisiones', 'is', null)
+      .in('tipo', [...tipos]).order('id').range(a, b), 'liqcorreo.atencion_excepciones_decididas') as never,
+    'liqcorreo.atencion_excepciones_decididas');
+  return [...abiertas, ...decididas].map(aExcepcion);
+}
+
+/** UNA excepción de la flota por id. `null` = no existe en esta flota. */
+export async function leerExcepcionPorId(tenantId: string, id: number): Promise<Excepcion | null> {
+  const res = await acotada(supabaseAdmin().from('liquidacion_excepcion').select(COLS_EXCEPCION)
+    .eq('tenant_id', tenantId).eq('id', id).maybeSingle(), 'liqcorreo.excepcion_leer');
+  const fila = exigirEscritura(res as unknown as { data: Fila | null; error: ErrorPg }, 'liqcorreo.excepcion_leer');
+  return fila ? aExcepcion(fila) : null;
+}
+
+/**
+ * Anota una decisión humana en `detalle.decisiones` de una excepción ABIERTA y, si `cerrar`, la resuelve. UPDATE condicionado a que
+ * siga abierta y a que su `ultima_vez` no haya cambiado (si la recepción la refrescó entre la lectura y la escritura, no se pisa:
+ * `false`, y quien decide vuelve a intentarlo sobre el dato nuevo).
+ */
+export async function anotarDecisionExcepcion(
+  tenantId: string, x: Excepcion, decision: Record<string, unknown>, cerrar: boolean, ahora: Date,
+): Promise<boolean> {
+  const previas = Array.isArray(x.detalle.decisiones) ? x.detalle.decisiones : [];
+  const detalle = { ...x.detalle, decisiones: [...previas, decision].slice(-20) };
+  const res = await acotada(supabaseAdmin().from('liquidacion_excepcion')
+    .update({ detalle, ...(cerrar ? { resuelta_en: ahora.toISOString() } : {}) })
+    .eq('tenant_id', tenantId).eq('id', x.id).is('resuelta_en', null).eq('ultima_vez', x.ultimaVez).select('id'), 'liqcorreo.excepcion_decidir');
+  return (exigirEscritura(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.excepcion_decidir') ?? []).length > 0;
+}
+
+/**
+ * Las flotas con el desglose por correo (canal `correo` o `ambos`). Es una ENUMERACIÓN para el cron (como la RPC de reclamo): no
+ * lee datos de ninguna flota, solo su id; todo lo que se hace después se ancla a ese `tenant_id`.
+ */
+export async function flotasConCorreo(): Promise<string[]> {
+  const res = await acotada(supabaseAdmin().from('liquidacion_correo_config').select('tenant_id')
+    .in('canal', ['correo', 'ambos']).order('tenant_id').limit(1000), 'liqcorreo.flotas_correo');
+  const l = leer(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.flotas_correo');
+  return l.ok ? (l.valor ?? []).map((f) => String(f.tenant_id)) : [];
+}
+
+// ── Ficha del operador ──────────────────────────────────────────────────────
+
+export interface OperadorFicha {
+  id: string; nombre: string; telefono: string | null; numeroEmpleado: string | null; correo: string | null; activo: boolean; altaEn: string | null;
+}
+
+/** El operador de la flota para su ficha. `null` = no existe en esta flota. */
+export async function leerOperadorFicha(tenantId: string, operadorId: string): Promise<OperadorFicha | null> {
+  const res = await acotada(supabaseAdmin().from('operador').select('id, nombre, telefono, numero_empleado, correo, activo, created_at')
+    .eq('tenant_id', tenantId).eq('id', operadorId).maybeSingle(), 'liqcorreo.operador_ficha');
+  const r = exigirEscritura(res as unknown as { data: Fila | null; error: ErrorPg }, 'liqcorreo.operador_ficha');
+  if (!r) return null;
+  return {
+    id: String(r.id), nombre: String(r.nombre ?? ''), telefono: (r.telefono as string | null) ?? null,
+    numeroEmpleado: (r.numero_empleado as string | null) ?? null, correo: (r.correo as string | null) ?? null,
+    activo: r.activo !== false, altaEn: (r.created_at as string | null) ?? null,
+  };
+}
+
+/** UNA página de las liquidaciones del operador, de la más nueva a la más vieja, con el total contado por la base. */
+export async function paginaLiquidacionesOperador(
+  tenantId: string, operadorId: string, pagina: number, porPagina: number,
+): Promise<{ filas: ResumenLiquidacionFila[]; total: number }> {
+  const desde = (Math.max(1, Math.trunc(pagina)) - 1) * porPagina;
+  const res = await acotada(supabaseAdmin().from('liquidacion_externa')
+    .select(`${COLS_RESUMEN_BASE}, liquidacion_desglose(${COLS_DESGLOSE_RESUMEN})`, { count: 'exact' })
+    .eq('tenant_id', tenantId).eq('operador_id', operadorId)
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).range(desde, desde + porPagina - 1), 'liqcorreo.operador_pagina');
+  const r = res as unknown as { data: Fila[] | null; error: ErrorPg; count?: number | null };
+  const filas = exigirEscritura(r, 'liqcorreo.operador_pagina') ?? [];
+  if (typeof r.count !== 'number') throw new Error('liqcorreo.operador_pagina: la base no devolvió el total');
+  return { filas: filas.map(aResumenFila), total: r.count };
+}
+
+/** TODAS las bitácoras del operador (para su perfil calculado). Completo o lanza. */
+export async function historialCompletoOperador(
+  tenantId: string, operadorId: string,
+): Promise<Array<{ id: string; total: number; moneda: 'MXN' | 'USD'; conceptos: Array<{ descripcion: string }>; creadoEn: string; unidad: string | null; tipoOperador: string | null; retenida: boolean }>> {
+  const filas = await traerTodo<Fila>(
+    (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
+      .select('id, total, moneda, conceptos, created_at, liquidacion_desglose(unidad, tipo_operador, retenida_motivo)', a === 0 ? { count: 'exact' } : {})
+      .eq('tenant_id', tenantId).eq('operador_id', operadorId).order('id').range(a, b), 'liqcorreo.operador_historial') as never,
+    'liqcorreo.operador_historial');
+  return filas.map((r) => {
+    const d = embebido(r.liquidacion_desglose);
+    return {
+      id: String(r.id), total: Number(r.total), moneda: r.moneda === 'USD' ? 'USD' as const : 'MXN' as const, creadoEn: String(r.created_at),
+      conceptos: (Array.isArray(r.conceptos) ? r.conceptos : []).map((c) => ({ descripcion: String((c as { descripcion?: unknown }).descripcion ?? '') })),
+      unidad: d ? ((d.unidad as string | null) ?? null) : null, tipoOperador: d ? ((d.tipo_operador as string | null) ?? null) : null,
+      retenida: !!d && typeof d.retenida_motivo === 'string' && d.retenida_motivo !== '',
+    };
+  });
+}
+
+/** El operador de la flota con ese número de empleado (activo o de baja), para enlazar su ficha desde una excepción. `null` = ninguno o más de uno. */
+export async function buscarOperadorPorNumero(tenantId: string, numeroEmpleado: string): Promise<string | null> {
+  const res = await acotada(supabaseAdmin().from('operador').select('id')
+    .eq('tenant_id', tenantId).eq('numero_empleado', numeroEmpleado).order('id').limit(2), 'liqcorreo.operador_por_numero');
+  const filas = exigirEscritura(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.operador_por_numero') ?? [];
+  return filas.length === 1 ? String(filas[0].id) : null;
 }

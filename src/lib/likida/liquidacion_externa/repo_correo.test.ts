@@ -22,7 +22,7 @@ function constructor(tabla: string) {
   const ll: Llamada = { tabla, ops: [] };
   llamadas.push(ll);
   const b: Record<string, unknown> = {};
-  for (const m of ['select', 'insert', 'update', 'upsert', 'delete', 'eq', 'in', 'gte', 'gt', 'lt', 'or', 'is', 'not', 'order', 'range', 'limit', 'neq']) {
+  for (const m of ['select', 'insert', 'update', 'upsert', 'delete', 'eq', 'in', 'gte', 'gt', 'lt', 'or', 'is', 'not', 'order', 'range', 'limit', 'neq', 'like']) {
     b[m] = (...a: unknown[]) => { ll.ops.push([m, ...a]); return b; };
   }
   const resolver = (): Resp => (comportamiento ? comportamiento(ll) : (respuestas.shift() ?? { data: [], error: null, count: 0 }));
@@ -379,6 +379,11 @@ describe('Storage del Excel', () => {
     expect(upload.mock.calls[0][2]).toMatchObject({ contentType: expect.stringContaining('spreadsheetml') });
   });
 
+  it('C32 (R09-02): el Excel se sube SIN caché (se reescribe en la misma ruta; el default del SDK es max-age=3600)', async () => {
+    await r.subirXlsx(T, 'T1-9', 'd'.repeat(64), new Uint8Array([1]));
+    expect(upload.mock.calls[0][2]).toMatchObject({ cacheControl: '0', upsert: true });
+  });
+
   it('firmar: rutas de otra flota, con «..» o que no son .xlsx se rechazan SIN llamar a Storage', async () => {
     await expect(r.firmarXlsx(T, `${OTRO}/externas/a.xlsx`, 60)).rejects.toBeInstanceOf(DatoInvalido);
     await expect(r.firmarXlsx(T, `${T}/../${OTRO}/externas/a.xlsx`, 60)).rejects.toBeInstanceOf(DatoInvalido);
@@ -435,7 +440,8 @@ describe('noticia de entrega del proveedor (T-A1-18)', () => {
   it('id que no es de una entrega ⇒ sin_entrega, sin escribir nada', async () => {
     respuestas = [{ data: null, error: null }];
     expect(await r.confirmarEntregaCorreo('re_x', 'entregada', AHORA)).toEqual({ resultado: 'sin_entrega' });
-    expect(llamadas).toHaveLength(1);
+    // C03 (30-nov-2026): la búsqueda exacta y la del prefijo del correo de lote (`re_x/…`); ninguna escribe.
+    expect(llamadas).toHaveLength(2);
     expect(llamadas[0].ops.some((o) => o[0] === 'update')).toBe(false);
   });
 
@@ -616,6 +622,22 @@ describe('recepción atómica del desglose (RPC 0857, hallazgo A35-A1-01)', () =
       : { data: [{ id: 'e1', liquidacion_externa_id: LIQ, tenant_id: T, generacion: 1, rol: 'operador', correo: 'a@b.test', estado: 'pendiente', intentos: 0, disparo: 'auto', created_at: '2026-10-01T00:00:00Z' }], error: null });
     expect(await r.desgloseIncompleto(T, LIQ)).toBe(false);
     comportamiento = () => ausente;
+    expect(await r.desgloseIncompleto(T, LIQ)).toBe(false);
+  });
+
+  it('C05: un desglose OMITIDO al recibirlo (evento «recibida» con `omitida`) NO está a medias aunque no tenga entregas: un reintento no lo rescata', async () => {
+    const fila = { liquidacion_externa_id: LIQ, bitacora: 'B-1', total_origen: 'tms', retenida_motivo: null, created_at: '2026-10-01T00:00:00Z' };
+    const conEventos = (eventos: Resp) => (l: Llamada): Resp => (l.tabla === 'liquidacion_desglose' ? { data: fila, error: null }
+      : l.tabla === 'liquidacion_externa_evento' ? eventos : { data: [], error: null });
+    comportamiento = conEventos({ data: [{ tipo: 'recibida', detalle: { canal: 'correo', omitida: 'anterior_al_corte' }, created_at: '2026-10-01T00:00:00Z' }], error: null });
+    expect(await r.desgloseIncompleto(T, LIQ)).toBe(false);
+    comportamiento = conEventos({ data: [{ tipo: 'recibida', detalle: { canal: 'correo', omitida: 'enviado_por_origen' }, created_at: '2026-10-01T00:00:00Z' }], error: null });
+    expect(await r.desgloseIncompleto(T, LIQ)).toBe(false);
+    // Sin marca de omisión sigue siendo rescatable (el comportamiento de antes).
+    comportamiento = conEventos({ data: [{ tipo: 'recibida', detalle: { canal: 'correo' }, created_at: '2026-10-01T00:00:00Z' }], error: null });
+    expect(await r.desgloseIncompleto(T, LIQ)).toBe(true);
+    // Si los eventos no se pueden leer, no se inventa trabajo: false.
+    comportamiento = conEventos({ data: null, error: { message: 'corte', code: '57014' } });
     expect(await r.desgloseIncompleto(T, LIQ)).toBe(false);
   });
 });

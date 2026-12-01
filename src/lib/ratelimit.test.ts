@@ -83,7 +83,10 @@ describe('rateLimit: una inundacion de llaves no reabre una llave agotada', () =
 });
 
 // CT-SEG-11 (F2): un límite que BLOQUEA deja constancia (solo la categoría, con freno por categoría), y uno que deja pasar no.
-describe('rateLimit registra el bloqueo en evento_seguridad', () => {
+// 30-nov-2026 (auditoría, C38/H18-11): la corrida 46505861542 falló con «Test timed out in 5000ms» aquí. Cada caso hace
+// `vi.resetModules()` + import dinámico y espera el registro con `waitFor` de hasta 10 s, pero el tope por omisión de la prueba
+// es 5 s: bajo carga la prueba moría antes que su propia espera. El tope del bloque queda por encima de la espera más larga.
+describe('rateLimit registra el bloqueo en evento_seguridad', { timeout: 30_000 }, () => {
   it('bloquear llama al registro con la CATEGORÍA (nunca la llave completa) y una sola vez por minuto y categoría', async () => {
     const registrar = vi.fn(async (_categoria: string) => {});
     vi.resetModules();

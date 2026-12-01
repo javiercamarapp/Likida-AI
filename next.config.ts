@@ -319,6 +319,17 @@ const nextConfig: NextConfig = {
         source: '/dashboard/:path*',
         headers: [{ key: 'Cache-Control', value: 'no-store' }],
       },
+      // C32 (auditoría 30-nov-2026, R09-01): el JSON autenticado del panel (`/api/dashboard`: transcripciones del chat) y de la
+      // consola (`/api/admin`: copiloto con datos de varias flotas, lista de flotas) salía con el `public` por omisión de Vercel.
+      // El matcher del proxy excluye `/api`, así que su no-store no llegaba aquí.
+      {
+        source: '/api/dashboard/:path*',
+        headers: [{ key: 'Cache-Control', value: 'no-store' }],
+      },
+      {
+        source: '/api/admin/:path*',
+        headers: [{ key: 'Cache-Control', value: 'no-store' }],
+      },
       // A37-L-seguridad-tenant-04: la página de baja de correo (derecho de baja LFPDPPP) SÍ es HTML y usa
       // atributos `style` en línea; con `default-src 'none'` salía sin formato. Esta regla va DESPUÉS de la
       // general (misma clave, la última gana) y solo concede estilo en línea a esa ruta: sin script, sin

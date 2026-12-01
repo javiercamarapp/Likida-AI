@@ -53,6 +53,7 @@ import {
   VENTANA_MAXIMA,
   TASA_ANONIMA,
   TASA_POR_FLOTA,
+  TASA_POR_LLAVE,
   errorApi,
 } from '../_comun';
 
@@ -234,7 +235,7 @@ const respuestasError = {
   '400': { description: 'Parámetro inválido.', content: { 'application/json': { schema: cuerpoError } } },
   '401': { description: 'Sin credencial válida. No se devuelven datos parciales.', content: { 'application/json': { schema: cuerpoError } } },
   '403': { description: 'La credencial es válida pero el rol no ve esta área.', content: { 'application/json': { schema: cuerpoError } } },
-  '429': { description: `Límite de tasa: ${TASA_ANONIMA}/min por IP antes de identificar, ${TASA_POR_FLOTA}/min por flota después.`, content: { 'application/json': { schema: cuerpoError } } },
+  '429': { description: `Límite de tasa: con llave, ${TASA_POR_LLAVE}/min por llave; con sesión, ${TASA_ANONIMA}/min por IP antes de identificar y ${TASA_POR_FLOTA}/min por flota después. Trae \`Retry-After\` en segundos.`, content: { 'application/json': { schema: cuerpoError } } },
   '500': { description: 'Error interno, o `lectura_incompleta` si la flota rebasó lo que una lectura puede demostrar completo.', content: { 'application/json': { schema: cuerpoError } } },
   '503': { description: 'No se pudo verificar la credencial contra la base. Reintenta.', content: { 'application/json': { schema: cuerpoError } } },
 } as const;

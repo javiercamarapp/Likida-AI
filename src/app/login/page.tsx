@@ -144,8 +144,10 @@ async function dentroDelLimitePorCuenta(email: string): Promise<boolean> {
  */
 async function dentroDelLimiteCodigo(email: string): Promise<boolean> {
   const ip = await ipDelCliente();
-  const porIp = await rateLimit(`login:codigo-cuenta-ip:${email}:${ip}`, 5, 5 * 60_000, { fallaCerrado: false });
-  const global = await rateLimit(`login:codigo-cuenta:${email}`, 15, 5 * 60_000, { fallaCerrado: false });
+  // C33 (auditoría 30-nov, R11-07): CERRADO ante un blip de Redis. Aquí lo protegido es que nadie adivine el código, y el Map
+  // local multiplicaría el techo por instancias; negar de más solo cuesta volver a pedir el código. El envío del enlace sigue abierto.
+  const porIp = await rateLimit(`login:codigo-cuenta-ip:${email}:${ip}`, 5, 5 * 60_000, { fallaCerrado: true });
+  const global = await rateLimit(`login:codigo-cuenta:${email}`, 15, 5 * 60_000, { fallaCerrado: true });
   if (!(porIp && global)) void registrarLoginFallido({ motivo: 'limite_codigo', email });
   return porIp && global;
 }

@@ -12,7 +12,7 @@ const lunes8 = Date.UTC(2026, 10, 9, 14, 0, 0); // lunes 9-nov-2026, 08:00 MX
 const AHORA = lunes8 + 3 * 86_400_000 + 4 * 3_600_000; // jueves 12:00 MX
 const ENV = {} as unknown as NodeJS.ProcessEnv;
 const senales = (o: Partial<SenalesWebhookLiq> = {}): SenalesWebhookLiq => ({
-  ultimaPorTenant: [{ tenantId: '9f62ddca-0000-0000-0000-000000000000', ultima: new Date(AHORA - 3_600_000).toISOString() }],
+  ultimaPorTenant: [{ tenantId: 'c0ffee00-0000-4000-8000-000000000000', ultima: new Date(AHORA - 3_600_000).toISOString() }],
   rechazos: { cincoxx: 0, otros: 0 }, llavesInvalidas: 0, ...o,
 });
 
@@ -92,11 +92,11 @@ describe('correrAlertasWebhookLiq', () => {
     expect(luego.r.detalle!.avisado.token).toBe(true);
   });
   it('el silencio avisa con las horas hábiles y sin el uuid completo de la flota', async () => {
-    const { avisar } = await corre(senales({ ultimaPorTenant: [{ tenantId: '9f62ddca-53bd-4f00-9da5-452ad9cb4bf6', ultima: new Date(lunes8).toISOString() }] }));
+    const { avisar } = await corre(senales({ ultimaPorTenant: [{ tenantId: 'c0ffee00-1d1e-4000-8000-00000000abcd', ultima: new Date(lunes8).toISOString() }] }));
     const [evento, d] = avisar.mock.calls[0]! as unknown as [string, Record<string, string>];
     expect(evento).toBe('guardia.webhook_liq_silencio');
-    expect(d.error).toContain('flota 9f62ddca lleva 34 h hábiles');
-    expect(d.error).not.toContain('53bd');
+    expect(d.error).toContain('flota c0ffee00 lleva 34 h hábiles');
+    expect(d.error).not.toContain('1d1e');
   });
   it('una lectura caída es sin_medir y no avisa', async () => {
     const { r, avisar } = await corre(senales({ rechazos: null, llavesInvalidas: null, ultimaPorTenant: null }));

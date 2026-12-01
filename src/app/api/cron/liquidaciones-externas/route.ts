@@ -97,9 +97,12 @@ export async function GET(req: Request) {
     // Un aviso de «No coincide» que no llegó (por reintentar o ya fallido) es trabajo que tampoco terminó: la oficina no sabe.
     // Lo mismo para el correo (fallidas, por reintentar, sin configurar, sin confirmar, errores de fila) y el pull (una flota que no se pudo leer).
     const c = r.correo;
-    const correoSinTerminar = !!c && (c.fallidas > 0 || c.reintentar > 0 || c.sinConfigurar > 0 || c.sinConfirmar > 0 || c.errores > 0);
+    const riesgoReenvio = !!c && ((c.sinAnotar ?? 0) > 0 || (c.duplicadosDetenidos ?? 0) > 0);
+    const correoSinTerminar = !!c && (c.fallidas > 0 || c.reintentar > 0 || c.sinConfigurar > 0 || c.sinConfirmar > 0 || c.errores > 0 || riesgoReenvio);
     const parcial = r.fallidas > 0 || r.reintentar > 0 || r.avisos.reintentar > 0 || r.avisos.fallidos > 0
-      || correoSinTerminar || r.cortadoPorReloj === true || (r.pull?.errores ?? 0) > 0 || (r.huerfanasCorreo?.confirmadas ?? 0) > 0;
+      || correoSinTerminar || r.cortadoPorReloj === true || (r.pull?.errores ?? 0) > 0 || (r.huerfanasCorreo?.confirmadas ?? 0) > 0
+      // 30-nov-2026: una flota cuya fase «Necesitan atención» falló no avisó a su encargado.
+      || (r.atencion?.errores ?? 0) > 0;
     await registrarLatido('liquidaciones-externas', parcial ? 'parcial' : 'ok', { ...r });
     // A37-A1-liquidaciones-06: la flota deja de recibir nóminas si el pull no avanza (credencial, ítem envenenado…): el latido
     // `parcial` solo no avisa a nadie. `alertarOperador` ya limita a una alerta por hora y por incidente.
@@ -112,6 +115,11 @@ export async function GET(req: Request) {
     // desglose. Un aviso por hora (piso de `alertarOperador`), SOLO conteos: ni correos, ni flotas, ni importes.
     if (c && (c.fallidas > 0 || c.sinConfirmar > 0)) {
       await alertarOperador('cron.liquidaciones_externas.correo_fallido', { fallidas: c.fallidas, sinConfirmar: c.sinConfirmar, reclamadas: c.reclamadas });
+    }
+    // C04 (auditoría 30-nov-2026): la señal que precedió al triple envío a RH del 30-nov (un correo de lote ACEPTADO que no se pudo
+    // anotar) y el fusible que detuvo un desglose que ya había salido. El evento `liqcorreo.*` es de dinero: sale también por WhatsApp.
+    if (c && riesgoReenvio) {
+      await alertarOperador('liqcorreo.lote_riesgo_reenvio', { sinAnotar: c.sinAnotar ?? 0, duplicadosDetenidos: c.duplicadosDetenidos ?? 0 });
     }
     return NextResponse.json({ corrio: true, ...r });
   } catch (e) {

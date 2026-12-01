@@ -263,7 +263,7 @@ describe('escrituras', () => {
 describe('Storage: el bucket privado `liquidaciones`', () => {
   it('sube como application/pdf con upsert (el reintento escribe lo mismo, en la ruta direccionada por contenido)', async () => {
     await repo.subirPdfExterno('t-1/externas/x.pdf', new Uint8Array([1, 2, 3]));
-    expect(upload).toHaveBeenCalledWith('t-1/externas/x.pdf', expect.any(Buffer), { contentType: 'application/pdf', upsert: true });
+    expect(upload).toHaveBeenCalledWith('t-1/externas/x.pdf', expect.any(Buffer), { contentType: 'application/pdf', upsert: true, cacheControl: '0' });
     expect(bucketsUsados).toEqual(['liquidaciones']);
   });
 

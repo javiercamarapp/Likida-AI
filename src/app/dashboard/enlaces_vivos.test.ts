@@ -91,6 +91,10 @@ describe('los enlaces del panel', () => {
   it('la prueba MUERDE: una ruta inventada se detecta como rota', () => {
     expect(existe('/dashboard/inventada/otra')).toBe(false);
     expect(tieneHijaDinamica('/dashboard/carta-porte/borrador')).toBe(true);
-    expect(tieneHijaDinamica('/dashboard/operadores')).toBe(false);
+    // 30-nov-2026: `/dashboard/operadores` ya tiene hija dinámica (la ficha del operador, `operadores/[id]`); el caso negativo pasa
+    // a una pantalla que existe y NO tiene hija dinámica, y se fija que la de operadores sí cuenta.
+    expect(existe('/dashboard/clientes')).toBe(true);
+    expect(tieneHijaDinamica('/dashboard/clientes')).toBe(false);
+    expect(tieneHijaDinamica('/dashboard/operadores')).toBe(true);
   });
 });

@@ -44,6 +44,11 @@ describe('server action entrarConCodigo', () => {
     expect(PAGINA).toMatch(/login:codigo-cuenta:\$\{email\}`, 15, 5 \* 60_000/);
   });
 
+  it('C33 (R11-07): el límite del CÓDIGO falla CERRADO si Redis cae (el código se pide de nuevo; adivinarlo no escala por instancia)', () => {
+    expect(PAGINA).toMatch(/login:codigo-cuenta-ip:\$\{email\}:\$\{ip\}`, 5, 5 \* 60_000, \{ fallaCerrado: true \}\)/);
+    expect(PAGINA).toMatch(/login:codigo-cuenta:\$\{email\}`, 15, 5 \* 60_000, \{ fallaCerrado: true \}\)/);
+  });
+
   it('formato, límite, código malo y cuenta inexistente salen como el MISMO error (sin oráculo de enumeración)', () => {
     expect(ACCION).toMatch(/error=codigo/);
     expect(ACCION).not.toMatch(/error=(1|caducado|navegador)/);

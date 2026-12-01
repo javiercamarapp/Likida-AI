@@ -161,6 +161,16 @@ describe('la vista de 30 días', () => {
     expect(app.dias.find((d) => d.dia === '2026-10-02')?.celda).toBe('caido');
   });
 
+  // AUDITORÍA 30-nov (C23, 05-H6): /estado decía «Degradado» junto a
+  // «Disponibilidad 100.00 %». El porcentaje solo descuenta caídas; los días
+  // degradados se cuentan aparte para mostrarlos al lado.
+  it('cuenta los días degradados de la ventana, aparte de la disponibilidad', () => {
+    const [app] = resumirEstado([f('app', '2026-10-01', 100, 10, 0), f('app', '2026-10-02', 100, 0, 5), f('app', '2026-10-03', 100)], ['app'], '2026-10-03');
+    expect(app.diasDegradados).toBe(1);
+    const [limpio] = resumirEstado([f('app', '2026-10-03', 100)], ['app'], '2026-10-03');
+    expect(limpio.diasDegradados).toBe(0);
+  });
+
   it('un componente sin una sola medición: disponibilidad null (no 100 %, no 0 %)', () => {
     const [c] = resumirEstado([f('app', '2026-10-03', 10)], ['correo'], '2026-10-03');
     expect(c.disponibilidadPct).toBeNull();

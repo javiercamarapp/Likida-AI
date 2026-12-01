@@ -135,7 +135,7 @@ export async function POST(req: Request) {
     // campañas) — se marca en el operador y se abre una excepción para que una persona lo corrija. Si la base falla:
     // 500, Resend reintenta (el evento es la única fuente de este dato).
     try {
-      const d = await confirmarEntregaCorreo(emailId, estado === 'entregado' ? 'entregada' : estado === 'rebotado' ? 'rebotada' : 'queja');
+      const d = await confirmarEntregaCorreo(emailId, estado === 'entregado' ? 'entregada' : estado === 'rebotado' ? 'rebotada' : 'queja', undefined, [evento.data?.bounce?.email, evento.data?.bounce?.recipient, evento.data?.email, evento.data?.recipient].filter((c): c is string => typeof c === 'string')); // C03 (30-nov-2026): el rebote de un lote se atribuye por dirección
       if (d.resultado !== 'sin_entrega') {
         logger.info('correo.eventos.desglose', { emailId, estado, resultado: d.resultado, rol: d.rol, operadorMarcado: d.operadorMarcado === true });
         return NextResponse.json({ entregaCorreo: d.resultado, estado });
