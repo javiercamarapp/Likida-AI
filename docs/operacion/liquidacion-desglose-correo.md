@@ -186,6 +186,25 @@ El TMS devuelve histórico: sin freno, el primer barrido mandaría a los operado
 
 Si algo sale mal después del paso 6: `activa = false` (rollback 1 de la sección 10).
 
+## 5.6 Quién ve qué en «Necesitan atención» (rol `nomina`)
+
+El rol `nomina` (Nómina y RH, mig. 0949) es de conteos en todo el agente, con **una excepción deliberada** desde el
+30-nov-2026: en `/dashboard/agentes/liquidacion/atencion` ve, de cada bitácora retenida o extraordinaria y de cada
+excepción, el **nombre del operador y el neto** (y abre su desglose), porque es quien decide liberarla, dejarla pendiente
+o descartarla (`DECIDE_ATENCION` en `src/lib/auth/permisos.ts`; puerta en `src/lib/auth/visibilidad.ts`). Fuera de esa
+bandeja sigue viendo solo conteos.
+
+| Rol | Ve la bandeja | Ve nombres y netos | Decide |
+|---|---|---|---|
+| `flota_admin` (dueño) y soporte de Likida | Sí | Sí | Sí |
+| `nomina` (Nómina y RH) | Sí | Sí, solo de lo que está en la bandeja | Sí |
+| `contador` | Sí (área dinero) | Sí | No |
+| `encargado` | No | No | No |
+
+Cambia el principio de «solo conteos» del rol (re-auditoría 1-dic-2026, N10). Pendiente del dueño: reflejarlo en la
+matriz de roles que se entrega al cliente y en el aviso de privacidad (sección de nómina, `privacidad_nomina.ts`), que
+es texto legal y no se cambia sin revisión.
+
 ## 6. Plan B si la API del origen no está disponible
 
 Ambos caminos pasan por el mismo servicio de recepción (mismas guardas, mismo Excel, mismas entregas):
