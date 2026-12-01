@@ -190,6 +190,7 @@ describe.skipIf(URL_PG === '')('lote de RH contra Postgres real (índice único 
          from public.liquidacion_entrega_correo where id = any($1)`,
       [ids, ID_PROVEEDOR],
     );
-    expect(rows[0]).toEqual({ enviadas: String(3 * DESGLOSES), distintos: String(3 * DESGLOSES), principal: '1', derivados: String(3 * DESGLOSES - 1) });
+    // C03 (A1): TODAS las filas llevan `<id>/<fila>` (ninguna el id exacto); el webhook casa el lote completo por el prefijo `<id>/`.
+    expect(rows[0]).toEqual({ enviadas: String(3 * DESGLOSES), distintos: String(3 * DESGLOSES), principal: '0', derivados: String(3 * DESGLOSES) });
   }, 60_000);
 });
