@@ -10,7 +10,8 @@
 //     (`pendiente`) y no vuelve a aparecer como «sin revisar».
 //
 // Permiso: `puedeDecidirAtencion` (dueño, soporte y Nómina y RH). Liberada y descartada son FINALES: una segunda decisión se rechaza
-// (`ya_decidida`), así dos personas no se pisan. Toda decisión deja su evento (`reintento_manual` con `detalle.accion`) con actor,
+// (`ya_decidida`), así dos personas no se pisan; desde la mig. 1026 (N7) la final se toma con un UPDATE condicionado antes de actuar.
+// Toda decisión deja su evento (`reintento_manual` con `detalle.accion`) con actor,
 // fecha y nota; la de una excepción, en su `detalle.decisiones`.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -49,6 +50,10 @@ export interface DependenciasDecision {
   omitirPendientes: (tenantId: string, ids: string[], motivo: string) => Promise<number>;
   leerExcepcion: (tenantId: string, id: number) => Promise<Excepcion | null>;
   anotarDecisionExcepcion: (tenantId: string, x: Excepcion, decision: Record<string, unknown>, cerrar: boolean, ahora: Date) => Promise<boolean>;
+  /** N7: toma la decisión final con un UPDATE condicionado. `false` = otra persona ya la tomó; `null` = sin candado (base sin 1026). */
+  tomarDecisionFinal?: (tenantId: string, id: string, accion: 'liberar' | 'descartar', ahora: Date) => Promise<boolean | null>;
+  /** N7: la suelta si la acción tomada no se completó. */
+  soltarDecisionFinal?: (tenantId: string, id: string, accion: 'liberar' | 'descartar') => Promise<void>;
   ahora: () => Date;
 }
 
@@ -68,6 +73,8 @@ export async function dependenciasDecisionPorOmision(): Promise<DependenciasDeci
     omitirPendientes: rc.omitirEntregasPendientes,
     leerExcepcion: rc.leerExcepcionPorId,
     anotarDecisionExcepcion: rc.anotarDecisionExcepcion,
+    tomarDecisionFinal: rc.tomarDecisionFinal,
+    soltarDecisionFinal: rc.soltarDecisionFinal,
     ahora: () => new Date(),
   };
 }
@@ -107,9 +114,26 @@ async function decidirLiquidacion(
   if (!retenida && !extraordinaria) return rechazo('no_aplica');
   const base = { canal: 'correo', actor: actor.userId, rol: actor.rol, ...(nota ? { nota } : {}) };
 
+  if (accion === 'pendiente') {
+    await deps.registrarEvento(tenantId, id, 'reintento_manual', { ...base, accion: ACCION_EVENTO.pendiente });
+    return { estado: 'ok', accion };
+  }
+
+  // N7 (re-auditoría 1-dic-2026): la decisión FINAL se toma con un UPDATE condicionado ANTES de cualquier efecto. Un «liberar» y un
+  // «descartar» simultáneos ya no pasan los dos: el que llega segundo recibe `ya_decidida`.
+  const abiertas = accion === 'descartar' ? await deps.excepcionesAbiertas(tenantId, liq.claveExterna) : null;
+  if (accion === 'descartar' && !abiertas) return rechazo('no_disponible');
+  if (deps.tomarDecisionFinal) {
+    const tomada = await deps.tomarDecisionFinal(tenantId, id, accion, deps.ahora());
+    if (tomada === false) return rechazo('ya_decidida');
+  }
+  const soltar = async () => { if (deps.soltarDecisionFinal) await deps.soltarDecisionFinal(tenantId, id, accion).catch(() => undefined); };
+
   if (accion === 'liberar') {
     if (retenida) {
-      const r = await deps.liberar(tenantId, id, { ...actor, nota });
+      let r: ResultadoLiberar;
+      try { r = await deps.liberar(tenantId, id, { ...actor, nota }); } catch (err) { await soltar(); throw err; }
+      if (r.estado !== 'liberado') await soltar();
       return r.estado === 'liberado' ? { estado: 'ok', accion } : rechazo(r.motivo);
     }
     // Extraordinaria no retenida: su envío nunca se detuvo; la decisión la deja revisada.
@@ -117,18 +141,11 @@ async function decidirLiquidacion(
     return { estado: 'ok', accion };
   }
 
-  if (accion === 'pendiente') {
-    await deps.registrarEvento(tenantId, id, 'reintento_manual', { ...base, accion: ACCION_EVENTO.pendiente });
-    return { estado: 'ok', accion };
-  }
-
   // Descartar: primero lo que sigue en cola NO sale; luego se cierran sus excepciones; al final el evento (la decisión visible).
-  const abiertas = await deps.excepcionesAbiertas(tenantId, liq.claveExterna);
-  if (!abiertas) return rechazo('no_disponible');
   const omitidas = await deps.omitirPendientes(tenantId, [id], MOTIVO_OMISION_DESCARTE);
   const ahora = deps.ahora();
   let cerradas = 0;
-  for (const x of abiertas) if (await deps.resolverExcepcion(tenantId, x.id, ahora)) cerradas += 1;
+  for (const x of abiertas ?? []) if (await deps.resolverExcepcion(tenantId, x.id, ahora)) cerradas += 1;
   await deps.registrarEvento(tenantId, id, 'reintento_manual', { ...base, accion: ACCION_EVENTO.descartar, omitidas, excepcionesCerradas: cerradas });
   return { estado: 'ok', accion };
 }

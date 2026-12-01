@@ -171,3 +171,57 @@ describe('limpiarNota', () => {
     expect(limpiarNota(undefined)).toBeNull();
   });
 });
+
+describe('N7 · candado de la decisión final (re-auditoría 1-dic-2026)', () => {
+  /** Simula el UPDATE condicionado de la 1026: una sola decisión final por liquidación. */
+  function candado() {
+    let tomada: string | null = null;
+    const soltadas: string[] = [];
+    return {
+      tomar: async (_t: string, _id: string, accion: 'liberar' | 'descartar') => { if (tomada) return false; tomada = accion; return true; },
+      soltar: async (_t: string, _id: string, accion: 'liberar' | 'descartar') => { soltadas.push(accion); if (tomada === accion) tomada = null; },
+      tomada: () => tomada,
+      soltadas,
+    };
+  }
+
+  it('«liberar» y «descartar» simultáneos: solo uno actúa, el otro recibe ya_decidida y no escribe nada', async () => {
+    const c = candado();
+    const a = deps();
+    const b = deps();
+    a.d.tomarDecisionFinal = c.tomar; a.d.soltarDecisionFinal = c.soltar;
+    b.d.tomarDecisionFinal = c.tomar; b.d.soltarDecisionFinal = c.soltar;
+    const [r1, r2] = await Promise.all([
+      decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'liberar', ADMIN, null, a.d),
+      decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'descartar', NOMINA, 'Duplicado en el TMS', b.d),
+    ]);
+    const resultados = [r1, r2];
+    expect(resultados.filter((r) => r.estado === 'ok')).toHaveLength(1);
+    expect(resultados.filter((r) => r.estado === 'rechazado' && r.motivo === 'ya_decidida')).toHaveLength(1);
+    // Solo una de las dos tuvo efectos.
+    const efectos = [a.log.liberar.length + a.log.omitidas.length, b.log.liberar.length + b.log.omitidas.length];
+    expect(efectos.filter((n) => n > 0)).toHaveLength(1);
+  });
+
+  it('si liberar se rechaza, la decisión se suelta y otra persona puede decidir', async () => {
+    const c = candado();
+    const { d } = deps();
+    d.tomarDecisionFinal = c.tomar; d.soltarDecisionFinal = c.soltar;
+    d.liberar = async () => ({ estado: 'rechazado', motivo: 'sin_destinatarios', mensaje: 'x' } as never);
+    const r = await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'liberar', ADMIN, null, d);
+    expect(r.estado).toBe('rechazado');
+    expect(c.soltadas).toEqual(['liberar']);
+    expect(c.tomada()).toBeNull();
+  });
+
+  it('«pendiente» no toma el candado; sin la 1026 (null) la decisión sigue como antes', async () => {
+    const c = candado();
+    const { d } = deps();
+    d.tomarDecisionFinal = c.tomar;
+    expect(await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'pendiente', ADMIN, 'Lo reviso', d)).toEqual({ estado: 'ok', accion: 'pendiente' });
+    expect(c.tomada()).toBeNull();
+    const sin = deps();
+    sin.d.tomarDecisionFinal = async () => null;
+    expect(await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, 'descartar', ADMIN, 'Duplicado', sin.d)).toEqual({ estado: 'ok', accion: 'descartar' });
+  });
+});
