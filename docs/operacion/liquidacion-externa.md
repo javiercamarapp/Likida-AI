@@ -300,6 +300,19 @@ diccionario de encabezados (`formato_flota.ts`, sinónimos por campo) está cali
 con muestras sintéticas; un encabezado nuevo es una línea. El Excel real también
 decidirá si hace falta un campo más (p. ej. horas, kilómetros por concepto).
 
+## Operadores de un tipo sin regla («rabón», posturero, cargador…) — cómo se configura
+
+Hoy solo los tipos de `tipos_que_reciben` (por defecto **foráneo y local**) reciben su desglose. Una bitácora de otro tipo se **retiene** con el motivo `tipo_sin_regla` («No hay regla de envío para operadores de tipo rabon»; si el TMS no manda el tipo, «El tipo de operador no viene en el desglose»). La política —si ese tipo SÍ recibe su desglose— la decide el cliente, no el código.
+
+**Qué ve la oficina.** En «Necesitan atención» el motivo dice el tipo y qué hacer: «No hay regla de envío para operadores de tipo rabon: la oficina decide si se envía; si se aprueba, libérala». Con el filtro Motivo = «tipo sin regla» aparece, para quien puede decidir (dueño, soporte y Nómina y RH), el bloque **«Retenidas por tipo de operador sin regla»** con el conteo por tipo y el botón **«Liberar todas las retenidas por tipo sin regla»** (con confirmación). Solo junta las retenidas cuyo **único** motivo es el tipo sin regla; las que además traen neto negativo, concepto prohibido o falta de póliza se deciden una por una. Libera de una en una (mismo permiso, mismo candado de decisión final y mismos destinatarios que el botón individual), con un máximo de 100 por gesto: si quedan más, el aviso lo dice y se vuelve a pulsar. Una que no se puede liberar (sin destinatarios, ya decidida, omitida por corte) se cuenta aparte y no frena a las demás. Liberar **no** crea una regla: la siguiente bitácora de ese tipo se retendrá otra vez.
+
+**Para que ese tipo reciba su desglose sin retenerse (la regla):**
+1. En Liquidación → Configuración → «2 · Quién lo recibe» → «Tipos de operador que reciben su desglose», marca el tipo (Rabones, Posturero, Cargadores, Permisionarios) y guarda. Se guarda en `liquidacion_correo_config.tipos_que_reciben` de esa flota (máximo 10; es la `ConfigGuardasEnvio.tipos_que_reciben` de `desglose_reglas.ts`).
+2. A partir de ahí las bitácoras NUEVAS de ese tipo se envían como las de foráneo y local. Las ya retenidas siguen retenidas: libéralas desde «Necesitan atención» (en bloque o una por una).
+3. Cuidado: una lista vacía NO significa «todos»: ningún tipo recibe y todo se retiene. Solo `null` en el código (`tipos_que_reciben: null`) apaga la regla de tipo; la pantalla no lo ofrece.
+
+**Para un tipo que NO está en la lista cerrada** (`TIPOS_OPERADOR` en `desglose_contrato.ts`: foraneo, local, permisionario, rabon, posturero, cargador): hace falta código y una migración. (a) Agregarlo a `TIPOS_OPERADOR` (y, si el TMS lo manda con otro nombre, a `normalizarTipoOperador`); (b) ampliar el CHECK `liquidacion_desglose_tipo_operador_dominio` con una migración aditiva e idempotente (como la 1004); (c) agregarlo a `tiposOperador` en `configuracion/vista.tsx` con su etiqueta en el diccionario `agentes` (es y en); (d) pruebas en `desglose_reglas.test.ts` y `desglose_contrato.test.ts`. Un tipo desconocido que llega del TMS **no** se retiene por tipo: el contrato lo rechaza con «`tipoOperador` tiene que ser …».
+
 ## Retención y purgas (mig. 0562, cron `purgar`)
 
 | Dato | Plazo | Notas |
