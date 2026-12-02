@@ -31,6 +31,7 @@
 --   create or replace function public.ve_operacion() returns boolean language sql stable security definer set search_path = '' as $f$
 --     select exists (select 1 from public.app_user where id = (select auth.uid()) and rol in ('superadmin', 'flota_admin', 'encargado') and activo); $f$;
 --   (el helper public.sesion_aal2() puede quedarse: nada más lo usa.)
+-- GRANTS-ABIERTOS-OK: solo EXECUTE de funciones ayudantes de RLS a authenticated (lo mismo que 0294/0324); ninguna tabla se abre.
 begin;
 
 create or replace function public.sesion_aal2()
