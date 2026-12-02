@@ -73,7 +73,7 @@ export function csvAtlas(filas: string[][] = [filaAtlas(EMBARQUE_ATLAS)]): Buffe
 
 /** PDF con texto de «Grupo Boreal»: formulario de etiquetas «Campo: valor». */
 export async function pdfBoreal(opciones: { inyeccion?: string; folio?: string; pesoTotal?: string } = {}): Promise<Buffer> {
-  const doc = await PDFDocument.create();
+  const doc = await PDFDocument.create({ updateMetadata: false });
   const page = doc.addPage([595, 842]);
   const f = await doc.embedFont(StandardFonts.Helvetica);
   const lineas = [
@@ -110,7 +110,7 @@ export async function pdfEscaneado(): Promise<Buffer> {
     '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="white"/>'
     + '<text x="30" y="60" font-size="28" font-family="sans-serif">REMISION 5521 - Cementos del Golfo</text></svg>',
   )).png().toBuffer();
-  const doc = await PDFDocument.create();
+  const doc = await PDFDocument.create({ updateMetadata: false });
   const page = doc.addPage([595, 842]);
   const img = await doc.embedPng(png);
   page.drawImage(img, { x: 20, y: 400, width: 555, height: 416 });
