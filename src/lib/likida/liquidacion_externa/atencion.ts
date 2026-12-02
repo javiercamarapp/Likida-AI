@@ -422,20 +422,24 @@ export function filtrarItems(items: ReadonlyArray<ItemAtencion>, f: FiltroAtenci
  */
 export interface LiberablesSinRegla { ids: string[]; porTipo: Record<string, number> }
 export const TIPO_SIN_DATO = '(sin tipo)';
-export function liberablesSinRegla(items: ReadonlyArray<ItemAtencion>): LiberablesSinRegla {
+export function liberablesSinRegla(items: ReadonlyArray<ItemAtencion>, tipoElegido?: string): LiberablesSinRegla {
   const ids: string[] = [];
   const porTipo: Record<string, number> = {};
   for (const it of items) {
     if (it.liquidacionId === null || !it.tipos.includes('retenida') || esEstadoFinal(it.estado)) continue;
     if (it.motivos.length === 0 || !it.motivos.every((m) => m.tipo === 'tipo_sin_regla')) continue;
-    ids.push(it.liquidacionId);
     const tipo = it.motivos.map((m) => (m.tipo === 'tipo_sin_regla' && m.tipoOperador ? m.tipoOperador : TIPO_SIN_DATO))[0];
+    // R4 (re-auditoría 2, 1-dic): «(sin tipo)» NO se libera en bloque (no se sabe de qué tipo es: se decide una por una), y el bloque
+    // solo toca el tipo que la persona vio y confirmó.
+    if (tipo === TIPO_SIN_DATO) continue;
+    if (tipoElegido !== undefined && tipo !== tipoElegido) continue;
+    ids.push(it.liquidacionId);
     porTipo[tipo] = (porTipo[tipo] ?? 0) + 1;
   }
   return { ids, porTipo };
 }
 /** Tope por gesto: cada liberación envía correos y toma su candado; un gesto no debe correr sin límite (el resto queda para otro). */
-export const TOPE_LIBERAR_EN_BLOQUE = 100;
+export const TOPE_LIBERAR_EN_BLOQUE = 40;
 
 /** Cuántas «necesitan atención»: sin revisar o pendientes. */
 export const contarAbiertas = (items: ReadonlyArray<ItemAtencion>): number => items.filter((i) => !esEstadoFinal(i.estado)).length;

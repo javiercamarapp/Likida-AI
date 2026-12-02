@@ -231,7 +231,9 @@ describe('liberablesSinRegla (liberar en bloque, ronda 3)', () => {
       it0({ liquidacionId: 'g', tipos: ['extraordinaria'] }), it0({ liquidacionId: null, tipos: ['excepcion'] }),
       it0({ liquidacionId: 'h', motivos: [] }),
     ]);
-    expect(r.ids).toEqual(['a', 'b', 'c']);
-    expect(r.porTipo).toEqual({ rabon: 2, '(sin tipo)': 1 });
+    // R4: «(sin tipo)» (la 'c') ya no entra al bloque.
+    expect(r.ids).toEqual(['a', 'b']);
+    expect(r.porTipo).toEqual({ rabon: 2 });
+    expect(liberablesSinRegla([it0({ liquidacionId: 'a' }), it0({ liquidacionId: 'z', motivos: [{ tipo: 'tipo_sin_regla', tipoOperador: 'torton' }] })], 'torton').ids).toEqual(['z']);
   });
 });

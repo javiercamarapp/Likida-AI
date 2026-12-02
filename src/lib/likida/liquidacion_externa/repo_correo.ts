@@ -632,10 +632,19 @@ export async function liberarRetencionDesglose(tenantId: string, liquidacionId: 
  * nadie la haya tomado (mig. 1026). `true` = es nuestra; `false` = otra persona ya decidió; `null` = la base no tiene la 1026 (sin
  * candado, como antes).
  */
+/** R4: una decisión «liberar» tomada que sigue retenida pasados estos minutos se considera colgada y se puede retomar. */
+export const VENCE_DECISION_LIBERAR_MS = 10 * 60 * 1000;
 export async function tomarDecisionFinal(tenantId: string, liquidacionId: string, accion: 'liberar' | 'descartar', ahora: Date): Promise<boolean | null> {
   const etiqueta = 'liqcorreo.decision_final_tomar';
-  const res = await acotada(supabaseAdmin().from('liquidacion_desglose').update({ decision_final: accion, decision_final_en: ahora.toISOString() })
-    .eq('tenant_id', tenantId).eq('liquidacion_externa_id', liquidacionId).is('decision_final', null).select('liquidacion_externa_id'), etiqueta);
+  // R4 (re-auditoría 2): un «liberar» que murió tras tomar la decisión y ANTES de quitar la retención dejaba `ya_decidida` para siempre
+  // sin entregas. Se puede RETOMAR (misma acción, sigue retenida, tomada hace más de VENCE_DECISION_LIBERAR_MS): `liberarEnvio` es
+  // idempotente (entregas con clave única; la retención se quita con UPDATE condicionado), así que retomarla no duplica nada.
+  const base = supabaseAdmin().from('liquidacion_desglose').update({ decision_final: accion, decision_final_en: ahora.toISOString() })
+    .eq('tenant_id', tenantId).eq('liquidacion_externa_id', liquidacionId);
+  const filtrada = accion === 'liberar'
+    ? base.or(`decision_final.is.null,and(decision_final.eq.liberar,retenida_motivo.not.is.null,decision_final_en.lt.${new Date(ahora.getTime() - VENCE_DECISION_LIBERAR_MS).toISOString()})`)
+    : base.is('decision_final', null);
+  const res = await acotada(filtrada.select('liquidacion_externa_id'), etiqueta);
   const r = res as unknown as { data: Fila[] | null; error: ErrorPg };
   if (r.error && /decision_final/.test(r.error.message ?? '')) return null;
   return (exigirEscritura(r, etiqueta) ?? []).length > 0;
