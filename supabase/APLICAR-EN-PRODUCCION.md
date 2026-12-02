@@ -301,6 +301,12 @@ antes de asumir que ya corrieron.
 
 **Después:** `select indexname from pg_indexes where indexname = 'agente_corrida_ultimo_ok_idx';` debe dar una fila y `select count(*) from public.corridas_fallidas_por_grupo();` debe responder sin error. Builds de Vercel que provoca aplicar esto: 0.
 
+## Re-auditoría 1-dic-2026, ronda 5 (1031 en adelante) — pendientes de aplicar
+
+**Orden:** después de la 1029, una por una (nunca `db push`), con respaldo antes. La **1030 es un borrador aparte y NO forma parte de esta tanda**; estas migraciones no la suponen aplicada. Todas son aditivas e idempotentes, con la reversa en su cabecera. Builds de Vercel que provoca aplicarlas: 0.
+
+- **1031** (R2): tabla `superadmin_alta_factor` y las funciones `otorgar_alta_factor_superadmin(user_id, minutos, motivo)`, `alta_factor_superadmin_vigente`, `consumir_alta_factor_superadmin` (solo service_role). Autoriza el primer factor de un superadmin **sin redeploy**: `select public.otorgar_alta_factor_superadmin('<id de app_user>', 30, 'teléfono perdido');` (1 a 120 min, un solo uso, queda en `bitacora_auditoria`); la persona inscribe y verifica en Mi perfil, y la autorización se gasta al quedar reconocido el factor (si el registro falla no se gasta). La variable `LIKIDA_SUPERADMIN_ALTA_FACTOR` sigue funcionando igual. Sin la 1031 aplicada el código se comporta como hoy (solo cuenta la variable). Después: `select proname from pg_proc where proname like '%alta_factor_superadmin%';` debe dar tres filas.
+
 ## Factores reconocidos del superadmin (1021, re-auditoría 1-dic-2026, N1) — ANTES del despliegue
 
 **Qué hace.** Tabla `superadmin_factor_aprobado` (deny-all salvo service_role) y función `reconocer_factores_superadmin_vigentes()`. Con el código de esta rama la consola del superadmin solo abre si **todos** sus factores TOTP verificados están reconocidos; un TOTP inscrito directo contra la API de Auth con una sesión AAL1 ya no abre nada. La migración corre la función una vez: reconoce los factores **ya verificados** de los superadmins activos, no borrados y **no baneados** (vía `respaldo_1021`). Así el superadmin legítimo que hoy tiene factor sigue entrando sin hacer nada.

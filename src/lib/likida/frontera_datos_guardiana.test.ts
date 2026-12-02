@@ -780,7 +780,8 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 370;
 // Copia del lote a la oficina con «recibidas · enviadas · retenidas» (1-dic-2026): 2,686 → 2,688 (+2, 0 archivos nuevos con acceso a datos), las dos en
 // `liquidacion_externa/repo_correo.ts` (que ya cuenta), por `acotada`/`traerTodo` con `tenant_id` y `.order('id')`: `leerLlegadasDesde` (las liquidaciones
 // con desglose recibidas hoy, hora de México) y `contarDesglosesEnviadosRhDesde` (los desgloses ya enviados a RH hoy). Sin migración. Cubiertas por `copia_corrida.test.ts`.
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_688;
+// Alta del primer factor por fila con vencimiento (re-auditoría 1-dic-2026, R2; mig. 1031): 2,688 → 2,690 (+2, 0 archivos nuevos): `lib/auth/superadmin_factor.ts` suma las RPC `alta_factor_superadmin_vigente` y `consumir_alta_factor_superadmin` (tabla deny-all solo service_role, igual que el resto de ese archivo). Funcionalidad nueva.
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_690;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.
