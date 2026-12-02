@@ -79,10 +79,10 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -u
-          abierto=$(gh issue list --label respaldo-fallido --state open --json number --jq '.[0].number // empty')
+          abierto=$(gh issue list --label respaldo-storage-fallido --state open --json number --jq '.[0].number // empty')
           if [ -n "$abierto" ]; then echo "Ya hay un issue abierto (#$abierto); no se duplica."; exit 0; fi
-          gh label create respaldo-fallido --color D93F0B --description 'El respaldo nocturno de Storage falló: no hay copia fresca' --force >/dev/null 2>&1 || true
-          gh issue create --title 'El respaldo nocturno de Storage falló (sin copia fresca)' --label respaldo-fallido --body "$(printf 'El respaldo de Storage terminó en rojo: mientras no vuelva a verde NO hay copia fresca de la evidencia fiscal.\n\nCorrida: %s\n\nCausas probables: credencial S3 vencida (AWS_SESSION_TOKEN temporal), cambio de política del bucket o el job pasó de 45 min. Este issue se cierra solo cuando una corrida vuelva a salir verde.\n' "$RUN_URL")"
+          gh label create respaldo-storage-fallido --color D93F0B --description 'El respaldo nocturno de Storage falló: no hay copia fresca' --force >/dev/null 2>&1 || true
+          gh issue create --title 'El respaldo nocturno de Storage falló (sin copia fresca)' --label respaldo-storage-fallido --body "$(printf 'El respaldo de Storage terminó en rojo: mientras no vuelva a verde NO hay copia fresca de la evidencia fiscal.\n\nCorrida: %s\n\nCausas probables: credencial S3 vencida (AWS_SESSION_TOKEN temporal), cambio de política del bucket o el job pasó de 45 min. Este issue se cierra solo cuando una corrida vuelva a salir verde.\n' "$RUN_URL")"
 
       - name: Cerrar el issue cuando el respaldo vuelve a verde
         if: success()
@@ -91,6 +91,6 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -u
-          for n in $(gh issue list --label respaldo-fallido --state open --json number --jq '.[].number'); do
+          for n in $(gh issue list --label respaldo-storage-fallido --state open --json number --jq '.[].number'); do
             gh issue close "$n" --comment "El respaldo volvió a salir verde: $RUN_URL"
           done

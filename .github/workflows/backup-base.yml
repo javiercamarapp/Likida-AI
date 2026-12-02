@@ -8,7 +8,7 @@ name: Backup base de datos (cada 6 h)
 # Requiere en el environment `production-backup`:
 #   - secreto  SUPABASE_DB_URL          (cadena del pooler de sesión, solo la usa este job)
 #   - variable RESPALDO_AGE_RECIPIENT   (clave PÚBLICA de age, «age1…»; la privada se guarda fuera de GitHub)
-# Falla cerrado si falta cualquiera; un rojo abre un issue `respaldo-fallido` (mismo patrón que Storage).
+# Falla cerrado si falta cualquiera; un rojo abre un issue `respaldo-base-fallido` y el verde siguiente cierra SOLO los suyos (etiqueta propia: no comparte con Storage, R3 re-auditoría 2).
 # Restaurar: `age -d -i llave.txt likida-<sello>.dump.age > x.dump && pg_restore --no-owner -d <base de prueba> x.dump`.
 
 on:
@@ -105,7 +105,18 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -u
-          abierto=$(gh issue list -R "$GITHUB_REPOSITORY" --label respaldo-fallido --state open --json number --jq '.[0].number // empty')
+          abierto=$(gh issue list -R "$GITHUB_REPOSITORY" --label respaldo-base-fallido --state open --json number --jq '.[0].number // empty')
           if [ -n "$abierto" ]; then echo "Ya hay un issue abierto (#$abierto); no se duplica."; exit 0; fi
-          gh label create respaldo-fallido -R "$GITHUB_REPOSITORY" --color D93F0B --description 'Un respaldo falló: no hay copia fresca' --force >/dev/null 2>&1 || true
-          gh issue create -R "$GITHUB_REPOSITORY" --title 'El respaldo de la base (cada 6 h) falló' --label respaldo-fallido --body "$(printf 'El respaldo de la base terminó en rojo: mientras no vuelva a verde no hay copia fresca.\n\nCorrida: %s\n' "$RUN_URL")"
+          gh label create respaldo-base-fallido -R "$GITHUB_REPOSITORY" --color D93F0B --description 'Un respaldo falló: no hay copia fresca' --force >/dev/null 2>&1 || true
+          gh issue create -R "$GITHUB_REPOSITORY" --title 'El respaldo de la base (cada 6 h) falló' --label respaldo-base-fallido --body "$(printf 'El respaldo de la base terminó en rojo: mientras no vuelva a verde no hay copia fresca.\n\nCorrida: %s\n' "$RUN_URL")"
+
+      - name: Cerrar el issue cuando el respaldo vuelve a verde
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -u
+          for n in $(gh issue list -R "$GITHUB_REPOSITORY" --label respaldo-base-fallido --state open --json number --jq '.[].number'); do
+            gh issue close "$n" -R "$GITHUB_REPOSITORY" --comment "El respaldo de la base volvió a salir verde: $RUN_URL"
+          done
