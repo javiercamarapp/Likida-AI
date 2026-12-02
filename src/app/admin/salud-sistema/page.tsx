@@ -30,6 +30,7 @@ import '../sistema.css';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
 import { rico } from '@/lib/i18n/rico';
 import '../compacto-lote-a.css';
+import { leerONull } from '@/lib/observability/leer_o_null';
 
 export const dynamic = 'force-dynamic';
 
@@ -224,9 +225,9 @@ export default async function SaludSistemaPage() {
     medirSupabase(),
     detalleLatidos().catch((e: unknown) => { logger.error('admin.salud.latidos', { err: e instanceof Error ? e.message : String(e) }); return null; }),
     getSLOs().catch((e: unknown) => { logger.error('admin.salud.slos', { err: e instanceof Error ? e.message : String(e) }); return null; }),
-    obtenerPanoramaAccion().catch(() => null),
+    leerONull('admin.salud.sin_panorama', () => obtenerPanoramaAccion()),
     leerQuema(),
-    leerSilencioWebhook().catch(() => null),
+    leerONull('admin.salud.sin_silencio_webhook', () => leerSilencioWebhook()),
     getLatencias(7).catch((): LatenciasMedidas | null => null),
     getT('fuentes'),
   ]);

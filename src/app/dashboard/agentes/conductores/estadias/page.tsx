@@ -12,6 +12,7 @@ import { urlCsvEstadias } from './csv_url';
 import { VistaEstadias } from './vista';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('agentes');
   return { title: t('rest.estadias_en_anden') };
@@ -45,7 +46,7 @@ export default async function PaginaEstadias({ searchParams }: {
   const filtros = { desde, hasta, terminalId: uuidONada(sp.terminal), clienteId: uuidONada(sp.cliente), operadorId: uuidONada(sp.chofer) };
   const rango = rangoDeDias(desde, hasta, 93, zona);
 
-  const catalogos = await leerCatalogosFiltro(tenantId).catch(() => null);
+  const catalogos = await leerONull('dashboard.estadias.sin_catalogos', () => leerCatalogosFiltro(tenantId));
   let filas: ReturnType<typeof armarFilasEstadias> | null = null;
   let error: string | null = null;
   if (zonaLeida === null) error = tx('rest.no_se_pudo_leer_la_zona');

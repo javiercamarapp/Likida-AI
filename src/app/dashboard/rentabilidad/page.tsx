@@ -7,6 +7,7 @@ import { VistaRentabilidad } from './vista';
 import { desdeDelPeriodo, periodoDe } from './periodo';
 import { sufijoTenant } from '../sufijo';
 import type { Metadata } from 'next';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export async function generateMetadata(): Promise<Metadata> {
   const { t: tr } = await getT('dinero');
   return { title: tr('meta.rentabilidad') };
@@ -46,8 +47,8 @@ export default async function PaginaRentabilidad({
   // vigente de todas las facturas, no un flujo del periodo: la vista lo dice en su nota de método.
   const periodo = periodoDe(sp.periodo);
   const [rentabilidad, cobranza] = await Promise.all([
-    getRentabilidad(tenantId, desdeDelPeriodo(periodo)).catch(() => null),
-    getCobranza(tenantId, { pagina }).catch(() => null),
+    leerONull('dashboard.rentabilidad.sin_rentabilidad', () => getRentabilidad(tenantId, desdeDelPeriodo(periodo))),
+    leerONull('dashboard.rentabilidad.sin_cobranza', () => getCobranza(tenantId, { pagina })),
   ]);
 
   const { t: tr } = await getT('dinero');

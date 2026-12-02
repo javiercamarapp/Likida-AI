@@ -26,6 +26,7 @@ import '../resumen.css';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { NotaVacia } from '../nota-vacia';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export const dynamic = 'force-dynamic';
 
 /**
@@ -142,7 +143,7 @@ async function accionConciliar(_previo: ResultadoAccion, fd: FormData): Promise<
     await conciliar(id, String(fd.get('referenciaBanco') ?? ''), s.userId);
     // Huella del pago (pago.conciliado). La flota se lee DESPUÉS, solo para atribuir el asiento; si no se pudo leer, el asiento
     // sale sin flota (la factura va en `entidad_id`) en vez de perderse. La referencia del banco queda en la propia factura.
-    const tenantFactura = await tenantDeFacturaSaas(id).catch(() => null);
+    const tenantFactura = await leerONull('admin.costos_facturacion.sin_flota_de_factura', () => tenantDeFacturaSaas(id));
     const anotado = await anotarAccionAdmin({
       actor: s, tenantId: tenantFactura, accion: 'pago.conciliado', entidad: 'factura_saas', entidadId: id,
       detalle: { con_referencia_banco: true },

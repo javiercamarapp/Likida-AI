@@ -106,8 +106,8 @@ async function fichasDesgloses(tenantId: string): Promise<FichasDesgloses> {
   const manana = new Date(Date.parse(inicioDiaMx(hoy)) + DIA_MS);
   const hace30 = new Date(Date.parse(inicioDiaMx(hoy)) - 29 * DIA_MS);
   const [deHoy, de30, listaRetenidos, sinPoliza] = await Promise.all([
-    contarParaInsights(tenantId, new Date(inicioDiaMx(hoy)), manana).catch(() => null),
-    contarParaInsights(tenantId, hace30, manana).catch(() => null),
+    leerONull('dashboard.liquidacion.sin_conteo_hoy', () => contarParaInsights(tenantId, new Date(inicioDiaMx(hoy)), manana)),
+    leerONull('dashboard.liquidacion.sin_conteo_30d', () => contarParaInsights(tenantId, hace30, manana)),
     // Los retenidos se leen completos (hasta 200, sin «siguiente»): de ahí salen el conteo y cuántos son «póliza provisional». `null` = no se pudo leer.
     (async () => {
       try {

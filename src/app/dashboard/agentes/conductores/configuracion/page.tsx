@@ -21,6 +21,7 @@ import type { DatosVoluntarios, ResultadoConfig } from './forma';
 import type { ResultadoSitio } from '../sitios/formas';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('agentes');
   return { title: t('conductores.forma.configuracion_del_agente_conductor') };
@@ -111,8 +112,8 @@ export default async function PaginaConfigConductor({ searchParams }: { searchPa
 
   const [config, contactos, catalogos] = await Promise.all([
     leerConfigConductor(tenantId).catch((e) => { logger.warn('conductor.config_no_leida', { tenantId, err: e instanceof Error ? e.message : String(e) }); return null; }),
-    cargarContactosTrafico(tenantId).catch(() => null),
-    leerCatalogosFiltro(tenantId).catch(() => null),
+    leerONull('dashboard.conductores_config.sin_contactos_trafico', () => cargarContactosTrafico(tenantId)),
+    leerONull('dashboard.conductores_config.sin_catalogos', () => leerCatalogosFiltro(tenantId)),
   ]);
   // T-A5-25: el preflight del piloto (solo lectura). `null` = no se pudo leer.
   const preflight = await leerDatosPreflight(tenantId).then(evaluarPreflight)

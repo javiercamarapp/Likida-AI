@@ -37,6 +37,7 @@ import { TableroHitos, ORDEN_SEMAFORO, type FiltrosVista } from './tablero-hitos
 import type { ResultadoOficina } from './acciones-forma';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT('agentes')).t('conductores.page.titulo') };
 }
@@ -45,7 +46,7 @@ export const dynamic = 'force-dynamic';
 
 /** Sección secundaria que no se pudo leer → null → su leyenda honesta. */
 function safe<T>(fn: () => Promise<T>): Promise<T | null> {
-  return fn().catch(() => null);
+  return leerONull('dashboard.conductores.seccion_sin_leer', fn);
 }
 
 /** Los dos estatus que cuentan como "en curso" (`viaje_estatus_dominio`). */
@@ -117,7 +118,7 @@ export default async function PaginaAgenteConductores({
   const pEscalados = vigilar(contarEscalados(tenantId));
   const pEventos = safe(() => getEventosConductores(tenantId));
   // La ficha de corridas (B3): null = no se pudo leer, y la ficha lo dice.
-  const pCorridas = ultimasCorridas(tenantId, 'conductores').catch(() => null);
+  const pCorridas = leerONull('dashboard.conductores.sin_corridas', () => ultimasCorridas(tenantId, 'conductores'));
   // La estrategia (B4): sin config legible no se pinta la forma — editar
   // sobre un "valor actual" inventado guardaría a ciegas.
   const pConfig = safe(() => getConfig(tenantId));

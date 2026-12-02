@@ -21,6 +21,7 @@ import { PreguntaAlAsistente } from './pregunta';
 import { TareasAbiertas, VistaViajesEnVivo } from './vista';
 import { getT } from '@/lib/i18n/servidor';
 import type { Metadata } from 'next';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('operacion');
   return { title: t('meta.viajes-en-vivo') };
@@ -84,7 +85,7 @@ export default async function PaginaViajesEnVivo({ searchParams }: {
     if (!UUID.test(id)) return;
     // A37-S21-05: el rol se aplica a LA FILA (no solo al pintar la lista) y el resultado se le dice a quien pulsó:
     // si otra persona ya la cerró, su nota no se pierde en silencio.
-    const abiertas = await fuentes().escalacionesAbiertas(s.tenantId, 200).catch(() => null);
+    const abiertas = await leerONull('dashboard.viajes_en_vivo.sin_escalaciones_abiertas', () => fuentes().escalacionesAbiertas(s.tenantId, 200));
     const fila = abiertas?.find((t) => t.id === id);
     let motivo: string | null = null;
     if (!abiertas) motivo = 'no_se_pudo';

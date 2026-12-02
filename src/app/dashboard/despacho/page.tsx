@@ -23,6 +23,7 @@ import { getConfig } from '@/lib/likida/config';
 import { topeAnticipoParaPanel, evaluarAnticipo, MENSAJE_POLITICA_ILEGIBLE, type TopeAnticipo } from '@/lib/likida/crear_viaje_wa';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('operacion');
   return { title: t('meta.despacho') };
@@ -80,7 +81,7 @@ async function guardiaDespacho(sp: { vista?: string; tenant?: string; rol?: stri
 }
 
 function safe<T>(fn: () => Promise<T>): Promise<T | null> {
-  return fn().catch(() => null);
+  return leerONull('dashboard.despacho.seccion_sin_leer', fn);
 }
 
 /**

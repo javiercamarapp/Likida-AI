@@ -19,6 +19,7 @@ import type { Idioma } from '@/lib/i18n/idioma';
 import './calidad-evals.css';
 import '../compacto-lote-a.css';
 import { SaberesNotas } from '../saberes-notas';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export const dynamic = 'force-dynamic';
 
 /**
@@ -115,13 +116,13 @@ export default async function CalidadEvalsPage() {
   await requireSuperadmin();
   const desdeIso = new Date(ahoraMs() - DIAS_VENTANA * 24 * 3600 * 1000).toISOString();
   const [evals, evalsContador, corridas, ocr] = await Promise.all([
-    getEstadoEvals('analista').catch(() => null),
+    leerONull('admin.calidad_evals.sin_evals_analista', () => getEstadoEvals('analista')),
     // E.26 (fase 2): el examen fiscal de 32 preguntas doradas. Se lee aparte
     // y cae aparte — que el analista no se quede sin tarjeta porque el
     // corpus del contador no cargó, ni al revés.
-    getEstadoEvals('contador').catch(() => null),
-    getCalidadCorridas(desdeIso).catch(() => null),
-    getCalidadOcr().catch(() => null),
+    leerONull('admin.calidad_evals.sin_evals_contador', () => getEstadoEvals('contador')),
+    leerONull('admin.calidad_evals.sin_corridas', () => getCalidadCorridas(desdeIso)),
+    leerONull('admin.calidad_evals.sin_ocr', () => getCalidadOcr()),
   ]);
 
   const tropiezos = corridas === null ? [] : corridas.porAgente
