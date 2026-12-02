@@ -13,6 +13,7 @@ import { sufijoTenant } from '../../../sufijo';
 import { VistaConversaciones } from './vista';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('agentes');
   return { title: t('cop.titulo') };
@@ -43,7 +44,7 @@ export default async function PaginaConversaciones({ searchParams }: {
   const seleccion = uuidONada(sp.viaje);
 
   const zona = await getZonaHorariaTenant(tenantId).then(zonaOCdmx).catch(() => null) ?? TZ_MX;
-  const catalogos = await leerCatalogosFiltro(tenantId).catch(() => null);
+  const catalogos = await leerONull('dashboard.conversaciones.sin_catalogos', () => leerCatalogosFiltro(tenantId));
   let filas: ReturnType<typeof armarListaConv> = [];
   let hayMas = false;
   let error: string | null = null;

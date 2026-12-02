@@ -22,6 +22,7 @@ import { TarjetaPieza, type ResultadoPublicar } from './tarjeta-pieza';
 
 import { getT } from '@/lib/i18n/servidor';
 import { NotaVacia } from '../nota-vacia';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export const dynamic = 'force-dynamic';
 
 /**
@@ -55,10 +56,10 @@ export default async function EstudioMarketingPage() {
   await requireSuperadmin();
 
   const [hooks, referencias, pendientes, aprobadas] = await Promise.all([
-    listarHooks().catch(() => null),
-    listarReferencias().catch(() => null),
-    piezasEstudioPendientes().catch(() => null),
-    piezasEstudioAprobadasRecientes().catch(() => null),
+    leerONull('admin.marketing.sin_hooks', () => listarHooks()),
+    leerONull('admin.marketing.sin_referencias', () => listarReferencias()),
+    leerONull('admin.marketing.sin_piezas_pendientes', () => piezasEstudioPendientes()),
+    leerONull('admin.marketing.sin_piezas_aprobadas', () => piezasEstudioAprobadasRecientes()),
   ]);
 
   async function accionPedirFirmaHook(mime: string): Promise<ResultadoFirmaHook> {

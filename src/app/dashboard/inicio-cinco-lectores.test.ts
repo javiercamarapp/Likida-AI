@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cifrasSinDato } from './cinco-agentes-cifras-modelo';
 
-const d = vi.hoisted(() => ({ cifras: vi.fn(), corridas: vi.fn(), contar: vi.fn() }));
+const d = vi.hoisted(() => ({ cifras: vi.fn(), corridas: vi.fn(), contar: vi.fn(), listar: vi.fn(), insights: vi.fn() }));
 vi.mock('./cinco-agentes-cifras', () => ({ leerCifrasPesosCincoAgentes: (...a: unknown[]) => d.cifras(...a) }));
 vi.mock('@/lib/likida/agentes/corridas', () => ({ ultimasCorridas: (...a: unknown[]) => d.corridas(...a) }));
 vi.mock('@/lib/likida/analytics', () => ({ contarViajes: (...a: unknown[]) => d.contar(...a) }));
+vi.mock('@/lib/likida/liquidacion_externa/repo_correo', () => ({
+  listarDesgloses: (...a: unknown[]) => d.listar(...a), contarParaInsights: (...a: unknown[]) => d.insights(...a),
+}));
 
-const { leerPesosInicio, leerUltimasCorridas, leerViajesEnCurso } = await import('./inicio-cinco-lectores');
+const { leerActividadDesgloses, leerPesosInicio, leerUltimasCorridas, leerViajesEnCurso } = await import('./inicio-cinco-lectores');
 
 const BUENAS = { importeDecena: { valor: 1 }, extemporaneos: { valor: 2 } };
 beforeEach(() => { d.cifras.mockReset(); d.corridas.mockReset(); d.contar.mockReset(); });
@@ -59,5 +62,28 @@ describe('otros lectores', () => {
     expect(d.contar).toHaveBeenCalledWith('t-1', ['abierto']);
     d.contar.mockRejectedValue(new Error('x'));
     expect(await leerViajesEnCurso('t-1')).toBeNull();
+  });
+});
+
+describe('leerActividadDesgloses (C08)', () => {
+  const DESDE = new Date('2026-10-01T00:00:00Z');
+  const HASTA = new Date('2026-10-31T00:00:00Z');
+  it('con desgloses: recibidos del periodo, enviados (enviada + entregada) y la última llegada', async () => {
+    d.listar.mockResolvedValue({ ok: true, valor: { items: [{ creadoEn: '2026-10-30T12:00:00Z' }], siguiente: null } });
+    d.insights.mockResolvedValue({ ok: true, valor: { desgloses: 31, entregasPorEstado: { enviada: 2, entregada: 10, omitida: 19 }, excepcionesAbiertas: 0 } });
+    expect(await leerActividadDesgloses('t-1', DESDE, HASTA)).toEqual({ recibidos: 31, enviados: 12, ultimaLlegada: '2026-10-30T12:00:00Z' });
+    expect(d.insights).toHaveBeenCalledWith('t-1', DESDE, HASTA);
+  });
+  it('sin un solo desglose o sin tablas: undefined (la flota no usa ese canal)', async () => {
+    d.listar.mockResolvedValue({ ok: true, valor: { items: [], siguiente: null } });
+    d.insights.mockResolvedValue({ ok: true, valor: { desgloses: 0, entregasPorEstado: {}, excepcionesAbiertas: 0 } });
+    expect(await leerActividadDesgloses('t-1', DESDE, HASTA)).toBeUndefined();
+    d.listar.mockResolvedValue({ ok: false, motivo: 'no_disponible' });
+    expect(await leerActividadDesgloses('t-1', DESDE, HASTA)).toBeUndefined();
+  });
+  it('la lectura falla: null, nunca 0', async () => {
+    d.listar.mockRejectedValue(new Error('caída'));
+    d.insights.mockResolvedValue({ ok: true, valor: { desgloses: 0, entregasPorEstado: {}, excepcionesAbiertas: 0 } });
+    expect(await leerActividadDesgloses('t-1', DESDE, HASTA)).toBeNull();
   });
 });

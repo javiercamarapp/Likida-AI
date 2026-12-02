@@ -87,16 +87,21 @@ export type LecturaCuerpo =
  * sin esa cabecera, el contador de bytes corta el stream antes de materializar
  * un cuerpo chunked completo.
  */
+/** El 400 de un cuerpo que no se pudo leer (por tope o por falla del stream). Lo comparten `leerCuerpo` y las rutas que leen bytes. */
+export function respuestaCuerpoIlegible(
+  motivo: 'demasiado_grande' | 'lectura_fallida',
+  maxBytes: number,
+): NextResponse<CuerpoError> {
+  return motivo === 'demasiado_grande'
+    ? errorApi('parametro_invalido', `El cuerpo no puede pasar de ${maxBytes} bytes.`)
+    : errorApi('parametro_invalido', 'No se pudo leer el cuerpo de la petición.');
+}
+
 export async function leerCuerpo(req: Request, maxBytes: number = MAX_CUERPO_BYTES): Promise<LecturaCuerpo> {
   // `maxBytes` solo lo sube una ruta que de verdad recibe un archivo (el PDF de
   // `/v1/liquidaciones-externas`, en base64). Las demás conservan los 16 KB.
   const lectura = await leerTextoAcotado(req, maxBytes);
-  if (!lectura.ok && lectura.motivo === 'demasiado_grande') {
-    return { ok: false, respuesta: errorApi('parametro_invalido', `El cuerpo no puede pasar de ${maxBytes} bytes.`) };
-  }
-  if (!lectura.ok) {
-    return { ok: false, respuesta: errorApi('parametro_invalido', 'No se pudo leer el cuerpo de la petición.') };
-  }
+  if (!lectura.ok) return { ok: false, respuesta: respuestaCuerpoIlegible(lectura.motivo, maxBytes) };
   const texto = lectura.texto;
 
   let crudo: unknown;

@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getDatosResponsable } from '@/lib/likida/repo';
 import { avisoIntegral } from '@/lib/likida/privacidad';
+import { verificarAvisoFlota } from '@/lib/likida/privacidad_liga';
 import { fechaMx } from '@/lib/formato';
 import { MarcoPublico } from '../../ui-v2/componentes/marco-publico';
 import { getT } from '@/lib/i18n/servidor';
@@ -16,15 +17,18 @@ import '../../legal/publico-r2.css';
 //
 // ── QUÉ SE EXPONE, Y POR QUÉ NO ES UNA FUGA ───────────────────────────────
 //
-// La URL lleva el `tenant_id` en claro. Se revisó antes de escribirla:
+// La URL lleva el `tenant_id` en claro Y una firma: `/aviso/<flota>?k=<firma>`.
 //
-//   · Ninguna ruta de la app acepta un tenant del cliente. El webhook lo resuelve
-//     por teléfono y las de export lo leen de `DEMO_TENANT_ID`. O sea que el id
-//     no es una capacidad: tenerlo no abre nada.
-//   · Esta página devuelve razón social, domicilio y —si está— el contacto de
-//     privacidad. Los dos primeros ya se los manda el aviso simplificado por
-//     WhatsApp a cada operador, así que no hay información nueva.
-//   · El id del tenant demo lleva meses en `seed.sql`, en un repo público.
+//   · Auditoría 30-nov-2026 (C30 · H13-01): sin firma, la página convertía un id
+//     en la razón social de la flota. El id de la piloto quedó en el historial
+//     del repo público y los de las demos se adivinan. «Tenerlo no abre nada»
+//     evaluaba el acceso, no la revelación de identidad.
+//   · Ahora hace falta la liga completa, que solo reciben el operador (en el
+//     aviso simplificado) y la flota. Sin firma válida, 404 ANTES de consultar
+//     la base, igual que un id inexistente (`privacidad_liga.ts`).
+//   · Lo que la página muestra —razón social, domicilio y contacto— es lo que
+//     el simplificado ya le manda a cada operador: para su destinatario sigue
+//     siendo público, como pide el art. 16 fr. II.
 //
 // Lo que NO puede pasar de aquí: cualquier otra columna de `tenant`. El RFC, el
 // plan y la config no tienen nada que hacer en un aviso de privacidad, y
@@ -64,8 +68,12 @@ function ConNegritas({ texto }: { texto: string }) {
   );
 }
 
-export default async function AvisoIntegral({ params }: { params: Promise<{ tenant: string }> }) {
+export default async function AvisoIntegral({ params, searchParams }: {
+  params: Promise<{ tenant: string }>;
+  searchParams?: Promise<{ k?: string | string[] }>;
+}) {
   const { tenant } = await params;
+  const k = (await searchParams)?.k;
   // LEGAL: la interfaz en inglés está pendiente de revisión legal; el cuerpo del aviso (privacidad.ts) no se traduce aquí.
   const { t, tp, idioma } = await getT('publico');
 
@@ -73,6 +81,21 @@ export default async function AvisoIntegral({ params }: { params: Promise<{ tena
   // ruido de un rastreador, y `maybeSingle` con un uuid inválido devuelve error
   // de Postgres, no `null` — se leería como una caída.
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenant)) notFound();
+  // N4 (re-auditoría 1-dic-2026): las ligas enviadas ANTES de la firma (sin `k`) no dan 404 mudo: explican que caducó y cómo
+  // pedir la nueva. Sin tocar la base ni nombrar a la flota, así que tampoco distingue «existe» de «no existe».
+  if (k === undefined) {
+    return (
+      <MarcoPublico rotulo={t('av.caducada.rotulo')} titulo={t('av.caducada.titulo')} apoyo={t('av.caducada.apoyo')}>
+        <div className="rv-pub__prosa">
+          <p>{t('av.caducada.p1')}</p>
+          <p>{t('av.caducada.p2')}</p>
+          <p><a href="/privacidad">{t('av.caducada.likida')}</a></p>
+        </div>
+      </MarcoPublico>
+    );
+  }
+  // C30: con una firma alterada o de otra flota, 404 sin tocar la base (no distingue «existe» de «no existe»).
+  if (!verificarAvisoFlota(tenant, typeof k === 'string' ? k : null)) notFound();
 
   const datos = await getDatosResponsable(tenant);
   // `null` SOLO cuando la flota no existe. Ni el domicilio (auditoría 19, legal

@@ -48,6 +48,13 @@
 
 const UUID = /\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/;
 const RFC = /\b[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}\b/;
+// AUDITORÍA 30-nov (C28, H16-11): la CURP (18 caracteres) no cumplía el patrón
+// de RFC —tras los 13 primeros no hay `\b`— y salía en claro en los `err` de
+// texto libre del padrón de operadores. Va ANTES que RFC en la alternancia.
+const CURP = /\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b/;
+// NSS del IMSS: 11 dígitos EXACTOS. No choca con un epoch (10 o 13 dígitos) ni
+// con CLABE (18) o tarjeta (16).
+const NSS = /\b\d{11}\b/;
 // El wa_id que entrega Meta para México lleva un "1" después del 52
 // (`5219993700779`, 13 dígitos) y NO cabía en `\b\+?52\d{10}\b`: el webhook
 // emitía el teléfono del operador en claro en `wa.ratelimit`. El `1` opcional lo
@@ -91,7 +98,7 @@ const EMAIL = /(?<![A-Za-z0-9._%+-])\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]
 // perdía antes de llegar a la regla de UUID. Con una pasada, lo ya sustituido no
 // se vuelve a mirar.
 const SENSIBLE = new RegExp(
-  [UUID.source, EMAIL.source, RFC.source, PHONE.source, CLABE.source, TARJETA.source].join('|'),
+  [UUID.source, EMAIL.source, CURP.source, RFC.source, PHONE.source, CLABE.source, TARJETA.source, NSS.source].join('|'),
   'g',
 );
 
@@ -133,6 +140,8 @@ export function redactarTexto(s: string): string {
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(m)) return huellaId(m);
     if (/^\d{18}$/.test(m)) return '[CLABE]'; // dato patrimonial: se borra
     if (/^\d{16}$/.test(m)) return '[TARJETA]'; // dato patrimonial: se borra
+    if (/^\d{11}$/.test(m)) return '[NSS]'; // dato personal: se borra
+    if (/^[A-Z]{4}\d{6}[HM]/.test(m) && m.length === 18) return '[CURP]'; // dato personal: se borra
     if (/^[A-ZÑ&]/.test(m)) return '[RFC]'; // dato fiscal: se borra
     return '[TEL]'; // dato personal: se borra
   });
@@ -222,21 +231,38 @@ function reportarAlServidor(level: Level, msg: string, meta?: Record<string, unk
   }
 }
 
-function emit(level: Level, msg: string, meta?: Record<string, unknown>) {
+/** C28 (30-nov): el ID de correlación vigente, si `observability/correlacion`
+ *  registró su gancho (solo servidor). Ver ese módulo. */
+const GANCHO_CORRELACION = Symbol.for('likida.correlacion');
+function correlacionActual(): string | undefined {
+  const gancho = (globalThis as unknown as Record<symbol, unknown>)[GANCHO_CORRELACION];
+  if (typeof gancho !== 'function') return undefined;
+  try {
+    const id: unknown = gancho();
+    return typeof id === 'string' && id ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function emit(level: Level, msg: string, meta?: Record<string, unknown>, opciones: { aSentry?: boolean } = {}) {
   const mensaje = redactarTexto(msg);
+  const rid = correlacionActual();
   const redactado = meta ? redactMeta(meta) : undefined;
   // `t` iba vacío "para no romper determinismo de tests" y ninguna prueba lo
   // usaba: lo que sí pasaba es que dos líneas idénticas tampoco se podían
   // ordenar en el tiempo. Se emite ISO-8601 porque es lo primero que se mira
   // cuando hay que cruzar un log con la hora de un mensaje de WhatsApp.
-  const line = { t: new Date().toISOString(), level, msg: mensaje, ...(redactado ? { meta: redactado } : {}) };
+  const line = { t: new Date().toISOString(), level, msg: mensaje, ...(rid ? { rid } : {}), ...(redactado ? { meta: redactado } : {}) };
   const out = level === 'error' || level === 'warn' ? console.error : console.log;
   out(JSON.stringify(line));
 
   // A Sentry solo lo que merece atención humana, y ya redactado. El import es
   // perezoso para no arrastrar el paquete en tests ni en el cliente.
-  if ((level === 'error' || level === 'warn') && process.env.SENTRY_DSN) {
-    void import('./observability/sentry').then((s) => s.reportar(level, mensaje, redactado));
+  if ((level === 'error' || level === 'warn') && process.env.SENTRY_DSN && opciones.aSentry !== false) {
+    // `corrida` está en la lista blanca de `extra` y NO entra al fingerprint.
+    const aSentry = rid ? { ...(redactado ?? {}), corrida: rid } : redactado;
+    void import('./observability/sentry').then((s) => s.reportar(level, mensaje, aSentry));
   }
 
   // Y del cliente al servidor, para que un fallo solo-de-cliente deje rastro
@@ -247,10 +273,42 @@ function emit(level: Level, msg: string, meta?: Record<string, unknown>) {
   }
 }
 
+/** Tope del stack en la línea de log: lo que importa son los primeros marcos. */
+const MAX_STACK = 4000;
+
+/**
+ * AUDITORÍA 30-nov (C28, H16-05 y H16-10): una EXCEPCIÓN atrapada, con su stack.
+ *
+ * `logger.error` manda a Sentry un `captureMessage` con el texto: dice que algo
+ * falló y no dónde. Fuera de una petición web (crons, `after()`, agentes) ese
+ * era el único rastro, y diagnosticar exigía reproducir. Esto deja el stack
+ * REDACTADO en la línea de log y manda a Sentry UN solo evento —la excepción,
+ * no además un mensaje—, agrupado por evento + causa (`codigo`) + stack.
+ */
+function emitExcepcion(msg: string, err: unknown, meta?: Record<string, unknown>): Promise<void> {
+  const e = err instanceof Error ? err : null;
+  emit('error', msg, {
+    ...(meta ?? {}),
+    err: e ? `${e.name}: ${e.message}` : String(err),
+    ...(e?.stack ? { stack: e.stack.slice(0, MAX_STACK) } : {}),
+  }, { aSentry: false });
+  if (!process.env.SENTRY_DSN) return Promise.resolve();
+  // `corrida` (lista blanca de `extra`, fuera del fingerprint), igual que `emit`.
+  const rid = correlacionActual();
+  const contexto = { ...(meta ? redactMeta(meta) : {}), ...(rid ? { corrida: rid } : {}) };
+  const evento = redactarTexto(msg);
+  // Se devuelve la promesa para quien deba esperar a que el envío quede en
+  // vuelo antes de `flushObservabilidad` (onRequestError). Nunca rechaza.
+  return import('./observability/sentry')
+    .then((s) => s.reportarExcepcion(err, contexto, { evento }))
+    .catch(() => undefined);
+}
+
 export const logger = {
   debug: (m: string, meta?: Record<string, unknown>) =>
     process.env.NODE_ENV !== 'production' && emit('debug', m, meta),
   info: (m: string, meta?: Record<string, unknown>) => emit('info', m, meta),
   warn: (m: string, meta?: Record<string, unknown>) => emit('warn', m, meta),
   error: (m: string, meta?: Record<string, unknown>) => emit('error', m, meta),
+  excepcion: (m: string, err: unknown, meta?: Record<string, unknown>) => emitExcepcion(m, err, meta),
 };

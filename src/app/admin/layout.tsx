@@ -31,6 +31,7 @@ import '../ui-v2/movimiento.css';
 import '../ui-v2/paginas.css';
 import '../ui-v2/paginas-dominio.css';
 import '../ui-v2/carga.css';
+import { leerONull } from '@/lib/observability/leer_o_null';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,7 +51,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const { bandeja, cola } = await obtenerPanoramaAccion();
   // El número de «Avisos» del pie: la MISMA bandeja que pinta /admin/notificaciones (`resolverBandeja`): no leídos de ESTA persona, sin
   // dato (`null`) si no se pudo leer qué ya leyó. Nunca la suma de conteos de antes (19 en el pie y una lista que no los mostraba).
-  const avisos = await (async () => resolverBandeja(clienteAvisos(), { tipo: 'admin' }, userId, await leerAvisosAdmin()))().catch(() => null);
+  const avisos = await leerONull('admin.layout.sin_avisos', async () => resolverBandeja(clienteAvisos(), { tipo: 'admin' }, userId, await leerAvisosAdmin()));
   const requiereAccion: RequiereAccion = avisos ? { pendientes: avisos.noLeidos, hayUrgente: avisos.hayCritico } : SIN_DATO;
   const conteosPestanas = conteosDePestanas(bandeja, cola);
 
@@ -60,7 +61,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     const { data, error } = await supabaseAdmin().from('tenant').select('id, nombre').order('nombre');
     if (!error && data) flotas = data.map((t) => ({ id: t.id as string, nombre: (t.nombre as string) ?? (t.id as string) }));
   } catch { flotas = null; }
-  const flotaActual = await leerSeleccionFlota().catch(() => null);
+  const flotaActual = await leerONull('admin.layout.sin_seleccion_flota', () => leerSeleccionFlota());
 
   async function cerrarSesion() {
     'use server';

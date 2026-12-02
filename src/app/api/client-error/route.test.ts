@@ -48,6 +48,17 @@ describe('POST /api/client-error — el rastro de un fallo solo-de-cliente', () 
     }));
   });
 
+  // AUDITORÍA 30-nov (C28, H16-07): el `meta` lo controla el navegador y
+  // `tenant`/`tenantId`/`codigo`/`code`/`status` entran al fingerprint de
+  // Sentry: cada valor nuevo abría un issue y una notificación. Esas llaves se
+  // conservan para el log con prefijo `cliente_` y ya no agrupan.
+  it('las llaves que agrupan en Sentry llegan renombradas: un cliente no fabrica issues nuevos', async () => {
+    await POST(peticion({ level: 'error', msg: 'app.global_error', meta: { tenant: 't-1', tenantId: 't-2', codigo: 'c-9', code: 'x', status: 503, digest: 'd' } }));
+    const meta = logger.error.mock.calls.at(-1)![1] as Record<string, unknown>;
+    for (const k of ['tenant', 'tenantId', 'codigo', 'code', 'status']) expect(meta).not.toHaveProperty(k);
+    expect(meta).toMatchObject({ cliente_tenant: 't-1', cliente_codigo: 'c-9', cliente_status: 503, digest: 'd', origen: 'cliente' });
+  });
+
   it('level=warn se registra en logger.warn, no en error', async () => {
     await POST(peticion({ level: 'warn', msg: 'app.algo_no_ideal', meta: {} }));
     expect(logger.warn).toHaveBeenCalledOnce();

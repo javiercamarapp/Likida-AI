@@ -6,6 +6,7 @@ import { modoEfectivo, mandatoFiscalAceptado } from './facturacion/modo';
 import { correoConfigurado } from '@/lib/correo/enviar';
 import { CONECTORES_GPS } from './conectores/gps';
 import { lectorDe } from './conectores/posiciones';
+import { esCuentaDemo } from '@/lib/saas/cuenta_demo';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CONEXIONES (F7 del plan — el chasis de agentes): qué tiene conectado la
@@ -210,7 +211,7 @@ export async function getConexiones(tenantId: string): Promise<Conector[]> {
       .select('nombre')
       .eq('id', tenantId)
       .maybeSingle(), 'conexiones.demo')
-      .then(({ data, error }) => !error && typeof data?.nombre === 'string' && data.nombre.startsWith('DEMO ')),
+      .then(({ data, error }) => !error && esCuentaDemo(data?.nombre)),
   ]);
 
   const conectores: Conector[] = [];

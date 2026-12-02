@@ -164,6 +164,20 @@ describe('la corrida', () => {
     }
   });
 
+  it('C04 (auditoría 30-nov-2026): un lote enviado sin anotar o un desglose repetido detenido por el fusible ALERTA (evento de dinero) y late parcial', async () => {
+    const base = { tomadas: 0, en_cola: 0, enviadas: 0, reintentar: 0, fallidas: 0, sin_cambio: 0, avisos: { tomados: 0, enviados: 0, reintentar: 0, fallidos: 0, en_curso: 0 } };
+    const correoOk = { reclamadas: 3, enviadas: 3, reintentar: 0, fallidas: 0, sinConfigurar: 0, fueraDeVentana: 0, apagada: 0, sinConfirmar: 0, errores: 0 };
+    for (const extra of [{ sinAnotar: 3 }, { duplicadosDetenidos: 1 }]) {
+      alertarOperador.mockClear(); registrarLatido.mockClear();
+      procesar.mockResolvedValueOnce({ ...base, correo: { ...correoOk, ...extra } });
+      await llamar();
+      const llamada = alertarOperador.mock.calls.find((c) => c[0] === 'liqcorreo.lote_riesgo_reenvio') as [string, Record<string, unknown>] | undefined;
+      expect(llamada).toBeDefined();
+      expect(Object.keys(llamada![1]).sort()).toEqual(['duplicadosDetenidos', 'sinAnotar']);
+      expect(registrarLatido.mock.calls[0]?.[1]).toBe('parcial');
+    }
+  });
+
   it('un pull con error pero NO atascado no alerta', async () => {
     const avisos = { tomados: 0, enviados: 0, reintentar: 0, fallidos: 0, en_curso: 0 };
     procesar.mockResolvedValueOnce({ tomadas: 0, en_cola: 0, enviadas: 0, reintentar: 0, fallidas: 0, sin_cambio: 0, avisos, pull: { flotas: 1, leidas: 0, importadas: 0, excepciones: 0, errores: 1, error: 'TmsLimite: x' } });

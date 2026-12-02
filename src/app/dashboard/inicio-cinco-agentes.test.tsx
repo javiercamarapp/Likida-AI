@@ -103,3 +103,15 @@ describe('insights en el Resumen v2: por rol y ruta, y un lector caído no se om
     expect(r.fallidos).toEqual(['peajes']);
   });
 });
+
+describe('C14 · las fichas de los agentes 2 a 5 dicen su modo real (re-auditoría 1-dic-2026)', () => {
+  it('ninguna promete «en automático» y cada una nombra lo que le falta', () => {
+    const por = Object.fromEntries(FICHAS_CINCO_AGENTES.map((f) => [f.clave, f]));
+    for (const f of FICHAS_CINCO_AGENTES) expect(`${f.nombre} ${f.descripcion}`).not.toMatch(/en automático/i);
+    expect(por.peajes!.descripcion).toMatch(/Sin vínculo/);
+    expect(por.carta_porte!.nombre).toBe('Carta Porte (borrador)');
+    expect(por.carta_porte!.descripcion).toMatch(/Sin conexión con tu TMS/);
+    expect(por.vigia!.descripcion).toMatch(/por conectar/);
+    expect(por.conductor!.descripcion).toMatch(/teléfono de cada operador/);
+  });
+});

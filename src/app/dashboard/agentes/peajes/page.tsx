@@ -16,6 +16,7 @@ import { subirDesglosePorCola } from '@/lib/likida/peajes/ingesta';
 import { revisionDeDesglose, listarReclamos, listarDecisionesCandidatos } from '@/lib/likida/peajes/revision_cobros';
 import { validarPeriodoDeclarado } from '@/lib/likida/peajes/periodo';
 import { bitacoraConciliada } from '@/lib/likida/peajes/bitacora_conciliada';
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { logger } from '@/lib/logger';
 import { sufijoTenant, querystringCompleto } from '../../sufijo';
 import { avisoAgentePeajesApagado } from './apagado';
@@ -55,7 +56,7 @@ const MAX_XML_BYTES = 4 * 1024 * 1024;
 const MAX_DESGLOSE_BYTES = MAX_ARCHIVO_SUBIDA_BYTES;
 
 function safe<T>(fn: () => Promise<T>): Promise<T | null> {
-  return fn().catch(() => null);
+  return leerONull('dashboard.peajes.seccion_sin_leer', fn);
 }
 
 /**

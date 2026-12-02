@@ -71,7 +71,7 @@ async function vigiaFallidos24h(tenantId: string, ahora: Date): Promise<number |
 }
 
 /** ¿Hay al menos una fila de esta flota en la tabla? `undefined` = no se pudo saber (no se asume ni que sí ni que no). */
-async function hayFilas(tenantId: string, tabla: string, columna: string, filtro?: { columna: string; valor: boolean }): Promise<boolean | undefined> {
+async function hayFilas(tenantId: string, tabla: string, columna: string, filtro?: { columna: string; valor: boolean | string }): Promise<boolean | undefined> {
   let q = supabaseAdmin().from(tabla).select(columna).eq('tenant_id', tenantId);
   if (filtro) q = q.eq(filtro.columna, filtro.valor);
   // orden-no-importa: solo se pregunta si existe al menos una fila de la flota; cualquiera sirve y no se lee su contenido.
@@ -136,14 +136,18 @@ export function crearFuentesReales(): Fuentes {
       for (const a of AGENTES_VIGILADOS) {
         if (a.corridas) { const l = corridasDe.get(a.corridas); if (l) usa[a.id] = l.length > 0; }
       }
-      const [vigiaOn, cpDocs, portales] = await Promise.all([
+      const [vigiaOn, cpDocs, portales, reglasOn] = await Promise.all([
         sinFallar('uso_vigia', hayFilas(tenantId, 'vigia_config', 'tenant_id', { columna: 'habilitado', valor: true })),
         sinFallar('uso_carta_porte', hayFilas(tenantId, 'cp_documento', 'id')),
         sinFallar('uso_autofactura', hayFilas(tenantId, 'autofactura_portal_fase', 'comercio')),
+        // C39 / H20-04: «Mis reglas» corre dentro del cron GLOBAL `escalar`; sin esto, su latido en fallo abría una «falla de agente»
+        // en flotas sin ninguna regla. Lo usa la flota que tiene al menos una regla activa.
+        sinFallar('uso_reglas', hayFilas(tenantId, 'regla_vigilancia', 'id', { columna: 'estado', valor: 'activa' })),
       ]);
       if (vigiaOn !== null && vigiaOn !== undefined) usa.vigia = vigiaOn;
       if (cpDocs !== null && cpDocs !== undefined) usa.carta_porte = cpDocs;
       if (portales !== null && portales !== undefined) usa.autofactura = portales;
+      if (reglasOn !== null && reglasOn !== undefined) usa.reglas = reglasOn;
       const salida: Record<string, CorridaVista[] | null> = {};
       for (const [n, lista] of corridas) {
         salida[n] = lista === null ? null : lista.map((c) => ({ estado: c.estado, inicio: c.inicio, fin: c.fin, error: c.error }));

@@ -364,7 +364,10 @@ import { join, relative } from 'node:path';
 // están hechos para datos de flota con `tenant_id`: estas tablas son de la plataforma, solo las toca `supabaseAdmin()` tras `requireSuperadmin()`, tienen RLS sin políticas y
 // grants solo a service_role, y las lecturas largas paginan con `traerTodo` (que falla cerrado sin conteo exacto). Funcionalidad nueva, no código migrado.
 // Conversaciones con operadores (17-nov-2026): +1 archivo y +8 llamadas (368 -> 369; 2,649 -> 2,657): `conductor/repo_conversaciones.ts`, el único acceso a datos de esa pestaña (viaje, viaje_hito, viaje_hito_aviso, viaje_hito_validacion, viaje_hito_evento, orquestador_escalacion), todo por `acotada` y con `tenant_id`. Funcionalidad nueva, solo lecturas.
-const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 369;
+// Factores reconocidos del superadmin (re-auditoría 1-dic-2026, N1; mig. 1021): +1 archivo (369 -> 370), `lib/auth/superadmin_factor.ts`: leer (por ids de factor de
+// la sesión) y anotar los factores reconocidos en `superadmin_factor_aprobado`, tabla deny-all para anon/authenticated que solo toca service_role, igual que el cofre
+// de líneas. No cabe en `repo.ts` (datos de flota con tenant_id): es la puerta MFA de la consola. Funcionalidad nueva, no código migrado; las 2 llamadas caben en el techo.
+const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 370;
 // Agente 4 (Vigía), T-A4-06: +1 archivo (288 → 289), `vigia/programa/repo.ts`: el acceso a datos del programa de despacho (0795: carga, filas, cambios). Es su propio
 // `repo.ts` por frente pero la frontera de este guardia solo exime el de la raíz; todo pasa por `acotada`/`traerTodo` con `tenant_id`. Funcionalidad nueva. Un techo de integración es la SUMA de los tramos.
 // WS1 «perfil de tenant» (0770): +1 archivo y +1 llamada (288 → 289 y 1,916 → 1,917). El módulo nuevo es `lib/auth/perfil_tenant.ts`: la lectura de
@@ -754,7 +757,31 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 369;
 // un INSERT de una fila en `operador` (por `acotada`, con tenant_id), sin lectura que paginar.
 // Lote de RH sin partir (30-nov-2026): 2,659 → 2,660 (+1, 0 archivos nuevos): `liquidacion_externa/repo_correo.ts#masNuevaRhEnCola`,
 // la entrega RH más nueva de la flota en cola, para que la espera del lote no parta una corrida que llega en tandas. Filtra por tenant.
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_660;
+// Necesitan atención y ficha del operador (30-nov-2026): 2,660 → 2,675 (+15, 0 archivos nuevos), TODAS en `liquidacion_externa/repo_correo.ts`
+// (el acceso a datos del frente de correo; la lógica nueva —`atencion*.ts`— no importa `supabaseAdmin`): retenidas, resumen por ids,
+// eventos de decisión/marca/aviso (por flota y por ids), historial de operadores, desgloses recientes, excepciones abiertas y decididas
+// (2), leer y anotar una excepción (2), enumerar flotas con correo (cron), y para la ficha: operador, página, historial completo y
+// operador por número de empleado. Todas por `acotada`, con `tenant_id` (salvo la enumeración de flotas del cron, que solo lee el id)
+// y las listas COMPLETAS con `traerTodo` o por tandas.
+// Lote de RH por corrida (lote A1, auditoría 30-nov-2026): 2,675 → 2,681 (+6, 0 archivos nuevos), TODAS en `liquidacion_externa/repo_correo.ts`
+// por `acotada` y con `tenant_id` (salvo las dos del webhook, que buscan por `resend_id` como `confirmarEntregaCorreo` y se anclan después
+// al `tenant_id` de cada fila): reclamar la cola RH de la flota, leer las filas RH de los desgloses (por tandas, `traerPorIds`), la marca previa
+// del lote, el RPC 1016 de anotación atómica, y en el webhook las filas del lote por prefijo y su UPDATE por conjunto.
+// Techo global de IA (30-nov-2026, auditoría C20): 2,681 → 2,682 (+1, 0 archivos nuevos): `llm/budget.ts#gastoGlobalHoyUsd` llama la
+// RPC `resumen_costo_ia` (0062) para medir el gasto de hoy de toda la plataforma; vive junto a la reserva que frena.
+// Reclamo de peajes sin doble cobro (30-nov-2026, C37/R07-05): 2,682 → 2,683 (+1, 0 archivos nuevos): `peajes/repo.ts#indicesEnReclamoDeOtraCategoria`
+// lee los reclamos activos de OTRAS categorías del mismo desglose (por `acotada`, con tenant_id, acotado por desglose con orden por id).
+// Integración de la re-auditoría 1-dic-2026 (ramas N1 y fix/reaud-resto juntas): 2,683 → 2,685 (+2, 0 archivos nuevos). Cada rama cabía sola en el
+// techo porque la otra no estaba; juntas suman las 2 llamadas de `lib/auth/superadmin_factor.ts` (N1: leer y anotar factores reconocidos, tabla
+// deny-all solo service_role) por encima del margen que la otra rama ya consumió. Funcionalidad nueva, no código migrado.
+// Pagos a vendedores serializados por vendedor (re-auditoría 1-dic-2026, segunda ronda, C37/R07-07): 2,685 → 2,686 (+1, 0 archivos nuevos):
+// `backoffice/pago-vendedor.ts#autorizarPago` llama la RPC `bo_autorizar_pago_vendedor` (mig. 1027, for update y saldo en la misma
+// transacción). Tabla de plataforma sin tenant; el camino anterior queda solo como respaldo sin la 1027.
+// Copia del lote a la oficina con «recibidas · enviadas · retenidas» (1-dic-2026): 2,686 → 2,688 (+2, 0 archivos nuevos con acceso a datos), las dos en
+// `liquidacion_externa/repo_correo.ts` (que ya cuenta), por `acotada`/`traerTodo` con `tenant_id` y `.order('id')`: `leerLlegadasDesde` (las liquidaciones
+// con desglose recibidas hoy, hora de México) y `contarDesglosesEnviadosRhDesde` (los desgloses ya enviados a RH hoy). Sin migración. Cubiertas por `copia_corrida.test.ts`.
+// Alta del primer factor por fila con vencimiento (re-auditoría 1-dic-2026, R2; mig. 1031): 2,688 → 2,690 (+2, 0 archivos nuevos): `lib/auth/superadmin_factor.ts` suma las RPC `alta_factor_superadmin_vigente` y `consumir_alta_factor_superadmin` (tabla deny-all solo service_role, igual que el resto de ese archivo). Funcionalidad nueva.
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_690;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.

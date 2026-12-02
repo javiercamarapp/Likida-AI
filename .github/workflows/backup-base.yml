@@ -1,0 +1,122 @@
+name: Backup base de datos (cada 6 h)
+
+# 1-dic-2026 (decisión del dueño): respaldo propio de la base cada 6 horas en lugar de pagar PITR (~US$100/mes).
+# Pérdida máxima ~6 h. Copia FUERA de Supabase: sirve aunque se pierda el proyecto. El volcado se cifra con `age`
+# ANTES de tocar disco (el repo es público: nada en claro, ni en logs ni en artifacts) y se sube al mismo destino S3
+# del respaldo de Storage (`backup-storage.yml`), bajo `base/`. Se conservan 14 días.
+#
+# Requiere en el environment `production-backup`:
+#   - secreto  SUPABASE_DB_URL          (cadena del pooler de sesión, solo la usa este job)
+#   - variable RESPALDO_AGE_RECIPIENT   (clave PÚBLICA de age, «age1…»; la privada se guarda fuera de GitHub)
+# Falla cerrado si falta cualquiera; un rojo abre un issue `respaldo-base-fallido` y el verde siguiente cierra SOLO los suyos (etiqueta propia: no comparte con Storage, R3 re-auditoría 2).
+# Restaurar: `age -d -i llave.txt likida-<sello>.dump.age > x.dump && pg_restore --no-owner -d <base de prueba> x.dump`.
+
+on:
+  schedule:
+    - cron: '41 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: base-backup-production
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Backup base cifrado + verificación
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production-backup
+    steps:
+      - name: Fail closed si faltan secretos o destino remoto
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          REMOTE: ${{ secrets.RESPALDO_S3_DESTINO }}
+          AGE_R: ${{ vars.RESPALDO_AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          [ -n "$DB_URL" ] || { echo "::error::Falta el secreto SUPABASE_DB_URL en el environment production-backup."; exit 1; }
+          [ -n "$REMOTE" ] || { echo "::error::Falta RESPALDO_S3_DESTINO; no se declara éxito sin destino remoto."; exit 1; }
+          case "$AGE_R" in age1*) ;; *) echo "::error::Falta o es inválida la variable RESPALDO_AGE_RECIPIENT (clave pública age1…)."; exit 1 ;; esac
+          command -v aws >/dev/null || { echo "::error::AWS CLI no está disponible en el runner."; exit 1; }
+
+      - name: Instalar pg_dump 17 y age
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common age >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Volcar, cifrar y subir
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          REMOTE: ${{ secrets.RESPALDO_S3_DESTINO }}
+          AGE_R: ${{ vars.RESPALDO_AGE_RECIPIENT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+          AWS_ENDPOINT_URL: ${{ secrets.AWS_ENDPOINT_URL }}
+        run: |
+          set -euo pipefail
+          umask 077
+          SELLO=$(date -u +%Y-%m-%d_%H%M)
+          ARCHIVO="$RUNNER_TEMP/likida-$SELLO.dump.age"
+          # El volcado va directo a age: nunca existe un archivo en claro.
+          /usr/lib/postgresql/17/bin/pg_dump --format=custom --no-owner --no-privileges --dbname="$DB_URL" \
+            | age -r "$AGE_R" -o "$ARCHIVO"
+          BYTES=$(stat -c %s "$ARCHIVO")
+          # Un respaldo que no se comprueba no es respaldo: la base pesa cientos de MB; menos de 1 MB es un volcado vacío.
+          [ "$BYTES" -ge 1000000 ] || { echo "::error::El respaldo pesa $BYTES bytes: volcado vacío o truncado."; exit 1; }
+          DESTINO="${REMOTE%/}/base/likida-$SELLO.dump.age"
+          aws s3 cp --only-show-errors "$ARCHIVO" "$DESTINO"
+          REMOTO=$(aws s3 ls "$DESTINO" | awk '{print $3}')
+          [ "$REMOTO" = "$BYTES" ] || { echo "::error::El tamaño remoto ($REMOTO) no coincide con el local ($BYTES)."; exit 1; }
+          rm -f "$ARCHIVO"
+          echo "### Backup base" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Resultado: **OK** ($BYTES bytes cifrados, sello $SELLO UTC)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Conservar 14 días
+        env:
+          REMOTE: ${{ secrets.RESPALDO_S3_DESTINO }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+          AWS_ENDPOINT_URL: ${{ secrets.AWS_ENDPOINT_URL }}
+        run: |
+          set -euo pipefail
+          LIMITE=$(date -u -d '14 days ago' +%Y-%m-%d_%H%M)
+          aws s3 ls "${REMOTE%/}/base/" | awk '{print $4}' | while read -r f; do
+            case "$f" in likida-*.dump.age) ;; *) continue ;; esac
+            sello=${f#likida-}; sello=${sello%.dump.age}
+            if [[ "$sello" < "$LIMITE" ]]; then aws s3 rm --only-show-errors "${REMOTE%/}/base/$f"; fi
+          done
+
+      - name: Abrir issue si el respaldo falló
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -u
+          abierto=$(gh issue list -R "$GITHUB_REPOSITORY" --label respaldo-base-fallido --state open --json number --jq '.[0].number // empty')
+          if [ -n "$abierto" ]; then echo "Ya hay un issue abierto (#$abierto); no se duplica."; exit 0; fi
+          gh label create respaldo-base-fallido -R "$GITHUB_REPOSITORY" --color D93F0B --description 'Un respaldo falló: no hay copia fresca' --force >/dev/null 2>&1 || true
+          gh issue create -R "$GITHUB_REPOSITORY" --title 'El respaldo de la base (cada 6 h) falló' --label respaldo-base-fallido --body "$(printf 'El respaldo de la base terminó en rojo: mientras no vuelva a verde no hay copia fresca.\n\nCorrida: %s\n' "$RUN_URL")"
+
+      - name: Cerrar el issue cuando el respaldo vuelve a verde
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -u
+          for n in $(gh issue list -R "$GITHUB_REPOSITORY" --label respaldo-base-fallido --state open --json number --jq '.[].number'); do
+            gh issue close "$n" -R "$GITHUB_REPOSITORY" --comment "El respaldo de la base volvió a salir verde: $RUN_URL"
+          done

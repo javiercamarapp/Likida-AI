@@ -14,6 +14,9 @@
 > `db push` de `scripts/aplicar-migraciones-y-humos.sh` y del workflow
 > `deploy-preview-promote.yml` (jobs de aplicar migraciones y de `repair_migrations`): su
 > `--dry-run` listaría ~256 pendientes; si lo hace, se aborta, no se «arregla» con `--include-all`.
+> **Desde el 30-nov-2026 (C35/R08-03) esos pasos fallan cerrado contra producción:** el job de migraciones
+> del workflow y `repair_migrations` con destino `production` cortan con `exit 1` antes de tocar la base, y
+> el script corta con `exit 5` después del dry-run. Staging conserva su camino.
 > Evidencia: `likida-loop/cierre-total/audit/94-hueco-migraciones-repo-vs-base-y-repos-duplicados.md`
 > (M-01). La normalización de versiones, si algún día se quiere, es una decisión de Javier con
 > respaldo y escritura en la base; no es parte de aplicar una migración.
@@ -259,3 +262,77 @@ antes de asumir que ya corrieron.
 **Después:** `select pg_get_constraintdef(oid) from pg_constraint where conname='app_user_rol_dominio';` debe listar los seis roles. Humo: el dueño de una flota con perfil `cinco_agentes` invita a una persona con el rol «Nómina y RH» desde `/dashboard/usuarios` (la opción no aparece en flotas sin perfil ni para contador/encargado/superadmin); esa persona aterriza en `/dashboard/agentes/liquidacion`, ve seis conteos y ninguna otra pantalla.
 
 **Si algo se rompe:** pasar a esos usuarios a otro rol o darlos de baja, y la REVERSA de la cabecera. Builds de Vercel que provoca aplicar esto: 0.
+
+## Auditoría 30-nov y re-auditoría 1-dic-2026 (1016 a 1026) — pendientes de aplicar
+
+**Qué hacen.** Todas aditivas e idempotentes, con la reversa en su cabecera; ninguna cambia filas existentes.
+- **1016** (C02/C03): función `marcar_lote_correo_enviado`, anota en una sola sentencia todas las filas de un correo de lote de RH. Sin ella el código cae a anotar fila por fila (el modo que repitió correos el 30-nov).
+- **1017** (C09): columna `liquidacion_correo_config.envia_operador` (true por omisión). El código la tolera ausente (vale true); para el modo «solo RH» de la piloto hay que aplicarla y luego poner `envia_operador = false`.
+- **1018** (C12): amplía el CHECK `tenant_api_key_area_dominio` con `ingesta_liquidaciones`. **Va antes de emitir la llave de solo ingesta del TMS** (`docs/operacion/liquidacion-externa.md`); sin ella el insert de la llave falla.
+- **1019** (C35): disparador que frena `delete from tenant` cuando hay evidencia fiscal (`cfdi_xml` o factura no borrador), salvo QA (`ZZZ `) o baja autorizada en la transacción.
+- **1020** (N3): función `purgar_cuerpo_webhook_tms`, que encola para borrado de Storage los cuerpos crudos del webhook del TMS con más de 90 días. El cron `purgar` la tolera ausente (avisa en el log y no cuenta como fallo).
+
+- **1022** (C07): migración de DATOS acotada e idempotente: pasa a `enviada` las liquidaciones `pendiente` cuyo desglose ya salió a RH (canal `correo`; en `ambos` solo las sin PDF) y deja evento `enviada` con origen 1022.
+- **1023** (C19): disparador de solo agregar en `bitacora_auditoria` (rebota reescribir, borrar filas de menos de 365 días y TRUNCATE; deja pasar SET NULL de FKs y la purga 0155).
+- **1024** (C03): función `cerrar_entregas_correo_a_mano` (solo service_role) con constancia en `bitacora_auditoria`; reemplaza el SQL suelto de cierre.
+- **1025** (C35/N9): el freno de la 1019 cuenta también la nómina como evidencia, frena el renombre a «ZZZ » sin baja autorizada e indexa `liquidacion.revisada_por`. **Va después de la 1019.**
+- **1026** (N7): columnas `liquidacion_desglose.decision_final`/`decision_final_en`, candado de la decisión final en «Necesitan atención».
+
+**Orden:** 1016, 1017, 1018, 1019, 1020, 1021 (ver su sección abajo), 1022, 1023, 1024, 1025, 1026, una por una (ver «El procedimiento correcto»; nunca `db push`), con respaldo antes. Todas pueden ir antes del despliegue del código: ninguna rompe el código vigente (la 1021 incluso DEBE ir antes).
+
+**Después:** `select proname from pg_proc where proname in ('marcar_lote_correo_enviado', 'purgar_cuerpo_webhook_tms', 'tenant_freno_borrado_fiscal');` debe dar las tres; `select pg_get_constraintdef(oid) from pg_constraint where conname = 'tenant_api_key_area_dominio';` debe incluir `ingesta_liquidaciones`; `select column_default from information_schema.columns where table_name = 'liquidacion_correo_config' and column_name = 'envia_operador';` debe dar `true`. Builds de Vercel que provoca aplicar esto: 0.
+
+## Re-auditoría 1-dic-2026, segunda ronda (1027 en adelante) — pendientes de aplicar
+
+**Qué hacen.** Aditivas e idempotentes, con la reversa en su cabecera; ninguna cambia filas existentes.
+- **1027** (C37/R07-07): función `bo_autorizar_pago_vendedor` (solo service_role). Autoriza un pago a vendedor con los pagos del vendedor bloqueados `for update` y el saldo recalculado en la misma transacción: dos autorizaciones simultáneas ya no pasan del saldo. Sin ella el código sigue por el camino anterior (sin candado por vendedor).
+- **1028** (C35/R08-08): tope de tamaño (`file_size_limit`) en los buckets que no lo tenían: `agente-insumos` y `bus` 10 MB, `buzon-facturas` 25 MB, `qa-fotos`/`qa-evidencia` 20 MB, `liquidaciones` y `cartaporte-docs` 50 MB. Cada tope queda por encima de lo que el código sube hoy; no fija tipos MIME ni pisa topes previos.
+
+**Orden:** después de la 1026, una por una (nunca `db push`), con respaldo antes. Pueden ir antes o después del despliegue del código.
+
+**Después:** `select proname from pg_proc where proname = 'bo_autorizar_pago_vendedor';` debe dar una fila; `select id, file_size_limit from storage.buckets order by id;` no debe tener `null` en los siete buckets de la 1028 (los que existan). Builds de Vercel que provoca aplicar esto: 0.
+
+## Re-auditoría 1-dic-2026, ronda 3 (1029) — pendiente de aplicar
+
+**Qué hace.** Aditiva e idempotente, con la reversa en su cabecera; no cambia filas.
+- **1029** (C22/R04-08): reescribe `corridas_fallidas_por_grupo` (misma firma, mismas columnas, solo service_role) sin la subconsulta correlacionada por fallo: el último ok/parcial se agrega una vez por agente y flota. Crea el índice parcial `agente_corrida_ultimo_ok_idx`. La llama el layout de `/admin` (hoy 294 ms de media). El código no cambia: sin la 1029 sigue funcionando con la formulación de la 0870.
+
+**Orden:** después de la 1028, una sola (nunca `db push`), con respaldo antes. Puede ir antes o después del despliegue del código.
+
+**Después:** `select indexname from pg_indexes where indexname = 'agente_corrida_ultimo_ok_idx';` debe dar una fila y `select count(*) from public.corridas_fallidas_por_grupo();` debe responder sin error. Builds de Vercel que provoca aplicar esto: 0.
+
+## Re-auditoría 1-dic-2026, ronda 4 (1030) — R1: RLS de superadmin exige AAL2 — BORRADOR, NO APLICAR SIN LA LISTA
+
+**Qué hace.** `is_superadmin()`, `ve_finanzas()`, `administra_flota()` y `ve_operacion()` exigen `aal = 'aal2'` en el JWT SOLO en su rama de superadmin (flota_admin, contador y encargado no cambian). Sin esto, una sesión AAL1 de un superadmin lee todas las flotas por PostgREST con la llave anon, saltándose la guarda de la consola. Probada en Postgres real (`supabase/tests/1030_*.sql`): AAL1 cerrado, AAL2 abierto, service_role/worker/sin claims igual que antes, su propia fila de `app_user` sigue legible (lo que usa `session.ts`).
+
+**Por qué NO se aplica sola.** No se pudo descartar con pruebas que algún camino de la app lea con el cliente de USUARIO (RLS) como superadmin en AAL1 (p. ej. con el interruptor de emergencia `desactivado-temporal` de `mfa.ts` la consola abre en AAL1 y, con la 1030, vería vacío). Decide el dueño.
+
+**Orden:** (1) 1021 aplicada y revisada; (2) confirmar que el superadmin entra a `/admin` con su código HOY (AAL2 vivo) y tener abierta una sesión SQL de service_role; (3) aplicar la 1030 sola (nunca `db push`), con respaldo; (4) humo inmediato: el superadmin recarga `/admin`, `/admin/elegir-flota` y una flota con «ver como»; si algo sale vacío o con error de permisos, REVERSA.
+
+**Válvula de reversa:** el bloque exacto está en la cabecera de `supabase/migrations/1030_r1_superadmin_exige_aal2.sql` (cuatro `create or replace` con los cuerpos de 0294/0324); no toca datos y se aplica en segundos con service_role. Mismo remedio si algún día se usa `desactivado-temporal`.
+
+**Después:** `select public.sesion_aal2();` existe; como superadmin con sesión AAL2, `select public.is_superadmin();` = true. Builds de Vercel que provoca aplicar esto: 0.
+
+## Re-auditoría 1-dic-2026, ronda 5 (1031 en adelante) — pendientes de aplicar
+
+**Orden:** después de la 1029, una por una (nunca `db push`), con respaldo antes. La **1030 es un borrador aparte y NO forma parte de esta tanda**; estas migraciones no la suponen aplicada. Todas son aditivas e idempotentes, con la reversa en su cabecera. Builds de Vercel que provoca aplicarlas: 0.
+
+- **1031** (R2): tabla `superadmin_alta_factor` y las funciones `otorgar_alta_factor_superadmin(user_id, minutos, motivo)`, `alta_factor_superadmin_vigente`, `consumir_alta_factor_superadmin` (solo service_role). Autoriza el primer factor de un superadmin **sin redeploy**: `select public.otorgar_alta_factor_superadmin('<id de app_user>', 30, 'teléfono perdido');` (1 a 120 min, un solo uso, queda en `bitacora_auditoria`); la persona inscribe y verifica en Mi perfil, y la autorización se gasta al quedar reconocido el factor (si el registro falla no se gasta). La variable `LIKIDA_SUPERADMIN_ALTA_FACTOR` sigue funcionando igual. Sin la 1031 aplicada el código se comporta como hoy (solo cuenta la variable). Después: `select proname from pg_proc where proname like '%alta_factor_superadmin%';` debe dar tres filas.
+- **1032** (C31/R8): reemplaza el disparador de la 1023 (**requiere la 1023 aplicada**) con una excepción acotada para anonimizar el `detalle` de `bitacora_auditoria` y agrega `anonimizar_bitacora_flota(tenant)` y `cerrar_flota(tenant, fecha_corte, simular := true)` (solo service_role). `cerrar_flota` por omisión **solo simula y cuenta** lo que hay de la flota por tabla; con `simular := false` apaga su canal de correo de liquidaciones, anonimiza el detalle de su bitácora (irreversible; dejar antes el respaldo y la instrucción escrita de la flota) y deja constancia en la bitácora. **No borra** operadores, contactos, GPS ni lo fiscal: el paso 5 de `docs/legal/CIERRE-FLOTA.md` sigue siendo manual (ese documento no se editó en esta ronda: su «Lo que falta» aún dice que la RPC no existe). Orden: después de la 1031; correr primero `select public.cerrar_flota('<tenant>', current_date);` (simulación) y revisar. Reversa en su cabecera. Después: `select proname from pg_proc where proname in ('cerrar_flota','anonimizar_bitacora_flota');` debe dar dos filas y `supabase/tests/1023_c19_bitacora_solo_agregar.sql` debe seguir pasando.
+- **1033** (C35): nueve índices `create index if not exists` sobre FKs por tenant de tablas calientes de liquidaciones, entregas y atención (`liquidacion_entrega_correo`, `factura_proveedor` parcial, `vigia_conversacion` x3, `vigia_aviso_correo` x2, `incidencia`, `orquestador_escalacion`); la lista y el porqué están en su cabecera. No cambia datos; sin CONCURRENTLY (transaccional, como la 0684): si alguna de esas tablas fuera enorme en producción, crear antes el mismo índice con CONCURRENTLY. Quedan sin índice el resto de las FKs de la cuenta de la re-auditoría (tablas frías), a propósito. Después: `select count(*) from pg_indexes where indexname like '%\_fk\_idx' escape '\' and schemaname = 'public';` debe dar al menos 9.
+
+**No hecho en esta ronda (decisión de producto, no se forzó):** C19, encender por omisión `LIKIDA_BITACORA_ACCESO_SUPERADMIN` (`acceso_superadmin.ts:18`, `banderas.ts`). El propio registro de banderas la deja a decisión del dueño en el Deploy 1 (retención D7 y si la flota ve esa bitácora; la 0997 se aplica a mano), y el registro, `docs/operacion/banderas.md` y sus pruebas asumen que ninguna bandera arranca encendida. Con la 0997 aplicada y D7 decidida, la decisión es cambiar a «activo salvo `inactivo`» en `bitacoraAccesoSuperadminActiva` y moverla de lista en `banderas.ts`.
+
+## Factores reconocidos del superadmin (1021, re-auditoría 1-dic-2026, N1) — ANTES del despliegue
+
+**Qué hace.** Tabla `superadmin_factor_aprobado` (deny-all salvo service_role) y función `reconocer_factores_superadmin_vigentes()`. Con el código de esta rama la consola del superadmin solo abre si **todos** sus factores TOTP verificados están reconocidos; un TOTP inscrito directo contra la API de Auth con una sesión AAL1 ya no abre nada. La migración corre la función una vez: reconoce los factores **ya verificados** de los superadmins activos, no borrados y **no baneados** (vía `respaldo_1021`). Así el superadmin legítimo que hoy tiene factor sigue entrando sin hacer nada.
+
+**Orden (importa):**
+1. **Primero banear** en Supabase Auth las cuentas de superadmin comprometidas o dormidas (hoy `2f1f3253`) y revocar sus sesiones: lo que la 1021 reconoce se acepta, y una cuenta baneada queda fuera.
+2. Aplicar la 1021 (una por una, nunca `db push`). Revisar el `NOTICE` / el resultado de `select public.reconocer_factores_superadmin_vigentes();`: la lista `factores` debe tener solo los factores de las cuentas que reconoces. Si aparece uno que no, `delete from public.superadmin_factor_aprobado where factor_id = '<id>';` y quitar ese factor en Auth.
+3. Desplegar el código. **Si el código sale antes que la 1021, la consola del superadmin no abre** («no se pudo comprobar el segundo factor», falla cerrada); la válvula documentada es `LIKIDA_SUPERADMIN_MFA=desactivado-temporal` mientras se aplica.
+
+**Vías para reconocer un factor después:** (a) la normal: poner el id de la cuenta en `LIKIDA_SUPERADMIN_ALTA_FACTOR`, que la persona verifique su código en Mi perfil (eso lo anota con vía `mi_perfil`) y vaciar la variable; (b) excepcional, solo el dueño con service_role tras revisar la cuenta: volver a correr `select public.reconocer_factores_superadmin_vigentes();`, que reconoce los factores verificados vigentes de los superadmins no baneados y devuelve la lista.
+
+**Después:** `select factor_id, user_id, via from public.superadmin_factor_aprobado;` con los factores esperados; humo: el superadmin entra a `/admin` con su código. Builds de Vercel que provoca aplicar esto: 0.
+

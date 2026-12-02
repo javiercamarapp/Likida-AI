@@ -14,10 +14,14 @@
 // la sección E), no otro generador.
 //
 // ── LO QUE ESTE XML NO ES (y lo dice en su primer comentario) ──────────────
-// NO es un CFDI timbrado y NO ampara ningún traslado. Likida JAMÁS timbra
-// (0049) ni sella: no tiene el CSD de la flota, y un XML sellado por quien no
-// es el emisor sería una falsificación. Los atributos que solo existen al
-// emitir quedan FUERA a propósito, cada uno con su porqué:
+// NO es un CFDI timbrado y NO ampara ningún traslado. ESTA VÍA (export) no
+// timbra ni sella: el XML sale sin CSD, y un XML sellado por quien no es el
+// emisor sería una falsificación. Timbrar existe solo en el OTRO circuito
+// (`carta_porte_timbre.ts` + `pac/`, 0226): con el PAC configurado
+// (`LIKIDA_PAC_*`) y el CSD de la flota en la bóveda DEL PAC; sin esas variables está
+// apagado (R01-09: este encabezado decía «Likida JAMÁS timbra»). Los atributos
+// que solo existen al emitir quedan FUERA de este XML a propósito, cada uno
+// con su porqué:
 //
 //   · Fecha, Sello, NoCertificado, Certificado — los pone el sistema que
 //     firma con el CSD del emisor, en el momento de emitir.

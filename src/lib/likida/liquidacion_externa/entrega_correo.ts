@@ -22,9 +22,11 @@
 //     abre excepción del operador (igual que el archivo): solo el log y la entrega `fallida` visible.
 //   · Rol `rh` en LOTE (28-nov-2026, decisión del dueño de la flota): los buzones de RH/nómina reciben UN correo por corrida con todos
 //     los Excel adjuntos, no uno por bitácora. Con `agruparRh` encendido (las dependencias reales lo encienden), las entregas `rh`
-//     se juntan por flota en UN correo a todos los buzones de RH (con copia oculta a ventas@likida.ai); se espera a que la corrida termine de llegar (ESPERA_LOTE_MS desde la entrega más nueva) y
-//     sale un correo con hasta MAX_ADJUNTOS_LOTE Excel. Mismas reglas que una entrega suelta: interruptor, «Responder a», ventana,
-//     huella del Excel, reintentos y nada de importes en el asunto ni en el cuerpo.
+//     se juntan por flota y por corrida COMPLETA (C01, 30-nov-2026: nunca se parte un desglose ni se repite uno que ya salió); se espera
+//     a que la corrida termine de llegar (ESPERA_LOTE_MS desde la entrega más nueva) y sale un correo por conjunto de buzones con hasta
+//     MAX_ADJUNTOS_LOTE Excel. El lote se marca en sus filas antes de enviar y se anota en una sola sentencia (C02); la respuesta y la
+//     copia (un aviso sin adjuntos) salen de la configuración de la flota, ventas@ solo por omisión (C10). Mismas reglas que una entrega
+//     suelta: interruptor, ventana, huella del Excel, reintentos y nada de importes en el asunto ni en el cuerpo.
 //   · PUNTO DE EXTENSIÓN del transporte del cliente (M365/Graph/SMTP, T-A1-27, NO construido): el envío sale por `EnvioCorreoPuerto`
 //     (`dependenciasEntregaCorreo().enviar`, hoy Resend). Un transporte propio es otra función con esa misma firma que, si la flota
 //     tiene `remitente_correo` y credenciales autorizadas por su TI, manda DESDE ese correo (para que llene su «Enviados») y devuelve
@@ -41,10 +43,13 @@ import { esPolizaProvisional, MARCA_POLIZA_PROVISIONAL } from './poliza_provisio
 import { bitacoraVisible } from './desglose_contrato';
 import { leerLogoCliente, leerPorId, leerRazonSocial, registrarEvento, transicionar, type TipoEvento } from './repo';
 import {
-  abrirExcepcion, firmarXlsx, leerConfigCorreo, leerContactoOperador, leerDesglose, marcarEnviada, marcarFallida, masNuevaRhEnCola, reclamarEntregas, reprogramarEntrega,
+  abrirExcepcion, anotarLoteEnviado, entregasRhDe, firmarXlsx, leerConfigCorreo, leerContactoOperador, leerDesglose, marcarEnviada, marcarFallida, marcarLotePrevio,
+  masNuevaRhEnCola, reclamarColaRhFlota, reclamarEntregas, reprogramarEntrega,
+  contarDesglosesEnviadosRhDesde, leerEventosAtencion, leerLlegadasDesde,
   CONFIG_CORREO_POR_DEFECTO, responderAEfectivo,
   type ConfigCorreo, type EntregaCorreo, type TipoExcepcion,
 } from './repo_correo';
+import { ACCION_COPIA_CORRIDA, bloqueCorrida, huellaCorrida, resumirCorrida, totalRetenidas, type ResumenCorrida } from './resumen_corrida';
 
 // ── Constantes ──────────────────────────────────────────────────────────────
 
@@ -80,7 +85,7 @@ export const ESPERA_LOTE_MS = 10 * 60_000;
 export const LIMITE_RECLAMO_LOTE = 150;
 /** Adjuntos por correo del lote; una corrida más grande sale en varias partes. */
 export const MAX_ADJUNTOS_LOTE = 60;
-/** El lote de RH sale desde el buzón comercial de Likida y las respuestas vuelven ahí (decisión del dueño, 28-nov-2026). */
+/** Remitente, «Responder a» y copia del lote de RH cuando la flota no configuró los suyos (decisión del dueño, 28-nov-2026; C10). */
 export const REMITENTE_LOTE_RH = 'ventas@likida.ai';
 
 // ── Puertos ─────────────────────────────────────────────────────────────────
@@ -128,8 +133,8 @@ export interface DependenciasEntregaCorreo {
   marcarEnviada: (tenantId: string, id: string, claimToken: string, resendId: string, ahora: Date) => Promise<boolean>;
   marcarFallida: (tenantId: string, id: string, claimToken: string | null, error: string) => Promise<boolean>;
   reprogramar: (tenantId: string, id: string, claimToken: string, intentos: number, proximo: Date, error: string | null) => Promise<boolean>;
-  /** `true` si la liquidación pasó de `pendiente` a `enviada` en esta llamada. */
-  liquidacionEnviada: (tenantId: string, liquidacionId: string, ahora: Date) => Promise<boolean>;
+  /** `true` si la liquidación pasó de `pendiente` a `enviada` en esta llamada. `soloSinPdf`: solo si no tiene PDF (canal `ambos`). */
+  liquidacionEnviada: (tenantId: string, liquidacionId: string, ahora: Date, opciones?: { soloSinPdf?: boolean }) => Promise<boolean>;
   registrarEvento: (tenantId: string, liquidacionId: string, tipo: TipoEvento, detalle?: Record<string, unknown>) => Promise<void>;
   abrirExcepcion: (tenantId: string, claveExterna: string, tipo: TipoExcepcion, detalle: Record<string, unknown>, ahora: Date) => Promise<unknown>;
   /** 28-nov-2026: las entregas `rh` salen en UN correo por corrida (lote). Las dependencias reales lo encienden. */
@@ -139,7 +144,25 @@ export interface DependenciasEntregaCorreo {
    * lote se mide contra ella: si solo se miraran las filas reclamadas, una corrida que llega en dos tandas sale en dos correos.
    */
   masNuevaRhEnCola?: (tenantId: string) => Promise<string | null>;
+  /** C01 (auditoría 30-nov-2026): reclama la cola `rh` lista de la flota completa (la corrida entera, no las filas que tocaron en el reclamo global). */
+  reclamarColaRh?: (tenantId: string, ahora: Date) => Promise<EntregaCorreo[]>;
+  /** C01/C04: todas las entregas `rh` de esas liquidaciones (cualquier estado): completitud del desglose y fusible de repetidos. */
+  leerEntregasRh?: (tenantId: string, liquidacionIds: string[]) => Promise<EntregaCorreo[]>;
+  /** C02: escribe la marca del lote en todas sus filas en UN update (antes del envío). Devuelve cuántas marcó. */
+  marcarLotePrevio?: (tenantId: string, filas: FilaLote[], marca: string) => Promise<number>;
+  /** C02: anota `enviada` con `<resendId>/<fila>` en todas las filas del correo en UNA sentencia (RPC 1016). Devuelve cuántas anotó. */
+  anotarLote?: (tenantId: string, filas: FilaLote[], resendId: string, ahora: Date) => Promise<number>;
+  /**
+   * 1-dic-2026: lo que llegó del TMS HOY (hora de México) y cuántas quedaron retenidas, por motivo, para el bloque de la copia a la
+   * oficina (`resumen_corrida.ts`). Best-effort: si lanza o tarda, la copia sale sin el bloque (nunca retrasa el correo a RH).
+   */
+  resumenRetenidas?: (tenantId: string, ahora: Date) => Promise<ResumenCorrida | null>;
+  /** Huellas de los avisos de «corrida sin envíos» que ya salieron desde `desde` (evita repetir el mismo aviso cada pasada). */
+  avisosCorridaDesde?: (tenantId: string, desde: string) => Promise<string[]>;
 }
+
+/** Una fila del correo de lote con el token de su lease. */
+export interface FilaLote { id: string; claimToken: string }
 
 export interface ResumenEntregasCorreo {
   reclamadas: number;
@@ -161,11 +184,15 @@ export interface ResumenEntregasCorreo {
   esperandoLote?: number;
   /** Correos de lote aceptados por el proveedor (cada uno cuenta sus entregas en `enviadas`). */
   correosLote?: number;
+  /** C04: filas de un correo ACEPTADO que no se pudieron anotar (el cron alerta). */
+  sinAnotar?: number;
+  /** C04: desgloses que el fusible detuvo porque ya habían salido a RH en otro correo (el cron alerta). */
+  duplicadosDetenidos?: number;
 }
 
 const RESUMEN_VACIO = (): ResumenEntregasCorreo => ({
   reclamadas: 0, enviadas: 0, reintentar: 0, fallidas: 0, sinConfigurar: 0, fueraDeVentana: 0, apagada: 0, sinConfirmar: 0, errores: 0,
-  esperandoLote: 0, correosLote: 0,
+  esperandoLote: 0, correosLote: 0, sinAnotar: 0, duplicadosDetenidos: 0,
 });
 
 // ── Utilidades puras ────────────────────────────────────────────────────────
@@ -286,7 +313,11 @@ export function armarCorreoDesglose(ctx: ContextoLiquidacion, revision?: Revisio
 }
 
 /** Un desglose dentro del correo de lote. */
-export interface ItemLote { ctx: ContextoLiquidacion; bitacora: string }
+export interface ItemLote {
+  ctx: ContextoLiquidacion; bitacora: string;
+  /** 30-nov-2026: la entrega nació de «Liberar y enviar» (estaba retenida): el correo lo dice («Liberada tras revisión»). */
+  liberada?: boolean;
+}
 
 /**
  * Nombres de adjunto únicos dentro de un lote: el mismo operador con dos bitácoras lleva « - bitacora <n>» en ambos archivos,
@@ -320,14 +351,20 @@ export function armarCorreoLoteRh(items: ReadonlyArray<ItemLote>, ahora: Date, p
   const provisionales = items.filter((i) => i.ctx.polizaProvisional === true).length;
   const sufijoParte = partes > 1 ? ` (parte ${parte} de ${partes})` : '';
   const palabra = n === 1 ? 'desglose' : 'desgloses';
+  // 30-nov-2026: una bitácora liberada tras revisión llega DESPUÉS del lote de su corrida: el asunto lo dice para que RH no la confunda
+  // con un duplicado. Todo el correo liberado ⇒ prefijo; mezcla ⇒ sufijo con cuántas.
+  const liberadas = items.filter((i) => i.liberada === true);
+  const marcaLiberada = liberadas.length === 0 ? '' : liberadas.length === n ? `${n === 1 ? 'Liberada' : 'Liberadas'} tras revisión — ` : '';
+  const sufijoLiberadas = liberadas.length > 0 && liberadas.length < n ? ` — ${liberadas.length} ${liberadas.length === 1 ? 'liberada' : 'liberadas'} tras revisión` : '';
   return {
-    asunto: `Desgloses de pago — ${n} ${n === 1 ? 'bitácora' : 'bitácoras'}${fecha ? ` — ${fecha}` : ''}${sufijoParte}`,
+    asunto: `${marcaLiberada}Desgloses de pago — ${n} ${n === 1 ? 'bitácora' : 'bitácoras'}${fecha ? ` — ${fecha}` : ''}${sufijoLiberadas}${sufijoParte}`,
     avance: `${n} ${palabra} de pago adjuntos, uno por bitácora.`,
     titulo: 'Desgloses de pago',
     parrafos: [
       `Van adjuntos ${n} ${palabra} de pago de la corrida${sufijoParte}, uno por bitácora. Cada archivo lleva el nombre del operador.`,
       ...(correcciones > 0 ? [`${correcciones} ${correcciones === 1 ? 'es CORRECCIÓN' : 'son CORRECCIONES'} de un desglose enviado antes: reemplaza al anterior.`] : []),
       ...(provisionales > 0 ? [`${provisionales} ${provisionales === 1 ? 'lleva' : 'llevan'} PÓLIZA PROVISIONAL y requiere revisión.`] : []),
+      ...(liberadas.length > 0 ? [`${liberadas.length === 1 ? 'Una bitácora estaba retenida y fue LIBERADA' : `${liberadas.length} bitácoras estaban retenidas y fueron LIBERADAS`} tras revisión: ${liberadas.map((i) => i.bitacora).join(', ')}.`.slice(0, 800)] : []),
       `Bitácoras: ${items.map((i) => i.bitacora).join(', ')}.`.slice(0, 1500),
       'El detalle de percepciones y deducciones está en cada archivo de Excel.',
     ],
@@ -410,15 +447,126 @@ export function dependenciasEntregaCorreo(): DependenciasEntregaCorreo {
     marcarEnviada,
     marcarFallida,
     reprogramar: reprogramarEntrega,
-    liquidacionEnviada: (tenantId, id, ahora) =>
+    liquidacionEnviada: (tenantId, id, ahora, opciones) =>
       // A37-S49-03: también desde 'fallida' (liquidaciones de desglose que el camino WhatsApp marcó así antes de este arreglo):
       // si el correo del operador salió, la verdad es 'enviada'.
-      transicionar(tenantId, id, ['pendiente', 'fallida'], { estado: 'enviada', enviada_en: ahora.toISOString() }),
+      transicionar(tenantId, id, ['pendiente', 'fallida'], { estado: 'enviada', enviada_en: ahora.toISOString() },
+        { soloSinPdf: opciones?.soloSinPdf === true }),
     registrarEvento,
     abrirExcepcion,
     agruparRh: true,
     masNuevaRhEnCola,
+    reclamarColaRh: async (tenantId, ahora) => {
+      const r = await reclamarColaRhFlota(tenantId, ahora);
+      return r.ok ? r.valor : [];
+    },
+    leerEntregasRh: entregasRhDe,
+    marcarLotePrevio,
+    anotarLote: anotarLoteEnviado,
+    resumenRetenidas: async (tenantId, ahora) => {
+      const desde = inicioDiaMx(ahora).toISOString();
+      const [llegadas, enviadas] = await Promise.all([
+        leerLlegadasDesde(tenantId, desde),
+        // Si el conteo de enviadas falla, el bloque sigue con lo que salió en este envío (y el aviso de «sin envíos» no se manda).
+        contarDesglosesEnviadosRhDesde(tenantId, desde).catch((err) => {
+          logger.warn('liqcorreo.corrida_enviadas_sin_leer', { tenant: tenantId, err: err instanceof Error ? err.message : String(err) });
+          return undefined;
+        }),
+      ]);
+      return resumirCorrida(llegadas, enviadas);
+    },
+    avisosCorridaDesde: async (tenantId, desde) =>
+      (await leerEventosAtencion(tenantId, [ACCION_COPIA_CORRIDA], desde)).map((e) => String(e.detalle.huella ?? '')).filter(Boolean),
   };
+}
+
+/** 00:00 de HOY en hora de México: el inicio de «la corrida» del bloque de la copia (ver `resumen_corrida.ts`). */
+export function inicioDiaMx(ahora: Date): Date {
+  const iso = aInstanteMx(hoyMx(ahora), '00:00:00');
+  const d = iso ? new Date(iso) : null;
+  return d && Number.isFinite(d.getTime()) ? d : new Date(ahora.getTime() - 24 * 3600_000);
+}
+
+/** Tope del resumen de la copia: lo que tarde más sale sin bloque. */
+const TOPE_RESUMEN_MS = 5_000;
+
+/** Lee el resumen de la corrida SIN arriesgar el envío: cualquier fallo o demora devuelve `null` (y un `warn`). */
+async function leerResumenCorrida(tenantId: string, ahora: Date, deps: DependenciasEntregaCorreo): Promise<ResumenCorrida | null> {
+  if (!deps.resumenRetenidas) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      deps.resumenRetenidas(tenantId, ahora),
+      new Promise<never>((_, rechazar) => { timer = setTimeout(() => rechazar(new Error('el resumen de la corrida tardó demasiado')), TOPE_RESUMEN_MS); }),
+    ]);
+  } catch (err) {
+    logger.warn('liqcorreo.copia_sin_resumen', { tenant: tenantId, err: err instanceof Error ? err.message : String(err) });
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export type ResultadoAvisoCorrida =
+  | { estado: 'no_aplica' }
+  | { estado: 'ya_avisada' }
+  | { estado: 'enviado'; retenidas: number }
+  | { estado: 'no_enviado'; motivo: string };
+
+/**
+ * 1-dic-2026: una corrida con bitácoras RETENIDAS y CERO enviadas no crea entregas de RH, así que el lote (y su copia) no corre y la
+ * oficina no se entera. Esta pasada, una vez por flota, avisa al correo emisor de la flota (ventas@ por omisión) con el mismo bloque.
+ *
+ * Idempotencia: la llave es fecha + flota + huella del contenido (recibidas, bitácoras por motivo): el mismo contenido manda UN solo aviso
+ * al día; si cambia (llegan más, liberan una), manda otro. Se recuerda con un evento `aviso_oficina` (`accion = copia_corrida`) anclado a
+ * una retenida y la llave viaja también al proveedor (`liqcorrida:<fecha>:<huella>`), así que si el correo salió y el evento falló, el
+ * reintento no duplica. Solo avisa si la flota tiene el desglose por correo activo, hoy NO salió ningún desglose a RH y no hay entregas
+ * esperando en la cola (en ese caso, el lote que viene lleva el bloque en su copia).
+ */
+export async function avisarCorridaSinEnvios(tenantId: string, deps: DependenciasEntregaCorreo): Promise<ResultadoAvisoCorrida> {
+  if (!deps.resumenRetenidas || !deps.avisosCorridaDesde) return { estado: 'no_aplica' };
+  const config = await deps.leerConfig(tenantId);
+  if (!config.activa || config.canal === 'whatsapp') return { estado: 'no_aplica' };
+  const ahora = deps.ahora();
+  const resumen = await leerResumenCorrida(tenantId, ahora, deps);
+  if (!resumen || totalRetenidas(resumen) === 0 || resumen.recibidasHoy === 0 || resumen.enviadasHoy !== 0) return { estado: 'no_aplica' };
+  if (deps.masNuevaRhEnCola) {
+    try { if (await deps.masNuevaRhEnCola(tenantId)) return { estado: 'no_aplica' }; } catch { return { estado: 'no_aplica' }; }
+  }
+  const fecha = hoyMx(ahora);
+  const huella = huellaCorrida(tenantId, fecha, resumen, 0);
+  try {
+    if ((await deps.avisosCorridaDesde(tenantId, inicioDiaMx(ahora).toISOString())).includes(huella)) return { estado: 'ya_avisada' };
+  } catch (err) {
+    // Sin poder saber si ya salió, no se arriesga repetirlo cada 5 minutos: espera a la siguiente pasada.
+    logger.warn('liqcorreo.aviso_corrida_sin_historial', { tenant: tenantId, err: err instanceof Error ? err.message : String(err) });
+    return { estado: 'no_aplica' };
+  }
+  const k = totalRetenidas(resumen);
+  const remitente = config.remitenteCorreo ?? REMITENTE_LOTE_RH;
+  const correo: Correo = {
+    asunto: `Liquidaciones: llegaron ${resumen.recibidasHoy}, ninguna salió, ${k} ${k === 1 ? 'retenida' : 'retenidas'}`,
+    avance: `${k} ${k === 1 ? 'bitácora retenida' : 'bitácoras retenidas'} y ningún desglose enviado a RH hoy.`,
+    titulo: 'Corrida de liquidaciones sin envíos',
+    parrafos: [
+      'En la corrida de hoy no salió ningún desglose a nómina o RH: lo que llegó del TMS quedó retenido.',
+      ...bloqueCorrida(resumen, 0),
+    ],
+    porQueLoRecibes: 'Recibes este aviso como correo emisor de los desgloses de pago de la flota.',
+  };
+  const res = await deps.enviar([remitente], correo, {
+    idempotencyKey: `liqcorrida:${fecha}:${huella}`, tenantId, remitenteCorreo: remitente, replyTo: responderAEfectivo(config) ?? REMITENTE_LOTE_RH, sobrio: true,
+    ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
+  });
+  if (!res.ok) {
+    logger.warn('liqcorreo.aviso_corrida_no_salio', { tenant: tenantId, motivo: res.motivo });
+    return { estado: 'no_enviado', motivo: res.motivo };
+  }
+  if (resumen.ancla) {
+    await deps.registrarEvento(tenantId, resumen.ancla, 'aviso_oficina', { accion: ACCION_COPIA_CORRIDA, huella, retenidas: k, recibidas: resumen.recibidasHoy })
+      .catch((err) => logger.warn('liqcorreo.aviso_corrida_sin_evento', { tenant: tenantId, err: err instanceof Error ? err.message : String(err) }));
+  }
+  return { estado: 'enviado', retenidas: k };
 }
 
 // ── Servicio ────────────────────────────────────────────────────────────────
@@ -430,9 +578,12 @@ export function dependenciasEntregaCorreo(): DependenciasEntregaCorreo {
 export async function procesarEntregasCorreo(
   deps: DependenciasEntregaCorreo = dependenciasEntregaCorreo(),
   limite: number = LIMITE_POR_PASADA,
+  /** C02: el reloj de la corrida del cron (epoch ms). El trabajo de esta fase no empieza nada que no alcance a anotar antes de él. */
+  venceEn?: number,
 ): Promise<ResumenEntregasCorreo> {
   const resumen = RESUMEN_VACIO();
   const inicio = deps.ahora();
+  const relojFin = Math.min(inicio.getTime() + PRESUPUESTO_MS, venceEn ?? Infinity);
   const tope = Math.max(1, Math.min(Math.trunc(limite), LIMITE_POR_PASADA));
   const todas = await deps.reclamar(deps.agruparRh ? LIMITE_RECLAMO_LOTE : tope, inicio);
   resumen.reclamadas = todas.length;
@@ -457,7 +608,7 @@ export async function procesarEntregasCorreo(
   for (const e of filas) {
     try {
       const ahora = deps.ahora();
-      const agotado = ahora.getTime() - inicio.getTime() > PRESUPUESTO_MS;
+      const agotado = ahora.getTime() > relojFin;
       await procesarUna(e, ahora, agotado, deps, configDe, resumen);
     } catch (err) {
       resumen.errores += 1;
@@ -468,7 +619,7 @@ export async function procesarEntregasCorreo(
   }
   if (lote.length > 0) {
     try {
-      await procesarLoteRh(lote, inicio, deps, configDe, resumen);
+      await procesarLoteRh(lote, relojFin, deps, configDe, resumen);
     } catch (err) {
       resumen.errores += 1;
       logger.error('liqcorreo.lote_error', { filas: lote.length, err: err instanceof Error ? err.message : String(err) });
@@ -490,32 +641,98 @@ async function enParalelo<T, R>(xs: readonly T[], f: (x: T) => Promise<R>): Prom
   return out;
 }
 
-/** Entregas `rh` reclamadas en esta pasada: un correo por flota y buzón, con todos los Excel de la corrida. */
+/** Llave de un desglose dentro del lote: liquidación y generación (sus filas `rh` son una por buzón). */
+const llaveDesglose = (e: Pick<EntregaCorreo, 'liquidacionExternaId' | 'generacion'>): string => `${e.liquidacionExternaId}:g${e.generacion}`;
+const normal = (c: string): string => c.trim().toLowerCase();
+const ESTADOS_YA_SALIO = new Set(['enviada', 'entregada', 'rebotada', 'queja']);
+const EN_COLA = new Set(['pendiente', 'enviando']);
+/** Margen que debe quedar en el reloj para enviar una parte Y anotarla; si no alcanza, la parte espera a la siguiente pasada. */
+const MARGEN_ENVIO_MS = 8_000;
+
+/**
+ * C02 (auditoría 30-nov-2026): la marca que se escribe en TODAS las filas de un correo de lote ANTES de llamar al proveedor (un solo
+ * UPDATE por conjunto). Es el identificador persistente del lote: si la invocación muere entre el envío y la anotación, la fila vuelve
+ * con esta marca y la siguiente pasada sabe que ese correo pudo haber salido. Solo se reintenta con la MISMA llave, el MISMO cuerpo y
+ * dentro de la vigencia de la llave (Resend deduplica o contesta 409); en cualquier otro caso, «sin confirmar».
+ */
+export function marcaLote(desde: Date, llave: string, parte: number, partes: number): string {
+  return `${MARCA_LOTE} [desde ${desde.toISOString()}] [llave ${llave}] [parte ${parte}/${partes}]`;
+}
+export const MARCA_LOTE = 'lote:';
+const RE_MARCA_LOTE = /^lote:\s*\[desde (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\]\s*\[llave (liqlote:[0-9a-f]{8,64})\]\s*\[parte (\d+)\/(\d+)\]/;
+export function leerMarcaLote(ultimoError: string | null): { desde: Date; llave: string; parte: number; partes: number } | null {
+  const m = RE_MARCA_LOTE.exec(ultimoError ?? '');
+  if (!m) return null;
+  const desde = new Date(m[1]);
+  if (Number.isNaN(desde.getTime())) return null;
+  return { desde, llave: m[2], parte: Number(m[3]), partes: Number(m[4]) };
+}
+
+/**
+ * C02: la llave de idempotencia del correo de lote depende de QUÉ desgloses lleva y a QUÉ buzones, no de las filas que se reclamaron
+ * en la pasada: el mismo correo reconstruido en otra pasada lleva la misma llave y el proveedor no lo duplica.
+ */
+export function llaveLote(tenantId: string, desgloses: readonly string[], buzones: readonly string[]): string {
+  const base = `${tenantId}|${[...desgloses].sort().join(',')}|${[...buzones].map(normal).sort().join(',')}`;
+  return `liqlote:${createHash('sha256').update(base, 'utf8').digest('hex').slice(0, 32)}`;
+}
+
+/** C10: la copia del lote para la oficina es un AVISO sin adjuntos (la nómina no se copia a otro buzón). */
+export function armarCopiaLoteRh(correo: Correo, buzones: number, bloque?: ReadonlyArray<string>): Correo {
+  return {
+    ...correo,
+    asunto: `[Copia] ${correo.asunto}`,
+    parrafos: [
+      `Copia sin adjuntos: los archivos de Excel salieron a ${buzones} ${buzones === 1 ? 'buzón' : 'buzones'} de nómina o RH.`,
+      // 1-dic-2026: qué llegó del TMS, qué salió y qué quedó retenido (con motivo). Sin importes.
+      ...(bloque ?? []),
+      ...correo.parrafos.filter((p) => !p.startsWith('Van adjuntos')),
+    ],
+    archivo: undefined,
+    porQueLoRecibes: 'Recibes esta copia como remitente de los desgloses de pago de la flota.',
+  };
+}
+
+interface DesgloseLote { llave: string; filas: EntregaCorreo[]; buzones: string[] }
+
+/**
+ * Entregas `rh`: UN correo por corrida, por flota y por conjunto de buzones, con un Excel por desglose (auditoría 30-nov-2026, C01/C02/C04).
+ *
+ *   · Se reclama la cola `rh` COMPLETA de la flota (no solo lo que tocó en el reclamo global de 150 filas) y un desglose sale solo si
+ *     TODAS sus filas `rh` vivas están en la mano: nunca se parte un desglose entre correos.
+ *   · Cada buzón recibe solo los desgloses que tienen fila para él (se agrupa por conjunto de buzones, no por unión).
+ *   · Fusible: un desglose con una fila hermana que ya salió NO vuelve a salir; queda «sin confirmar» y se cuenta para la alerta.
+ *   · Antes de enviar se marca el lote en todas sus filas (un UPDATE); después se anota en UNA sentencia (`anotarLote`).
+ */
 async function procesarLoteRh(
-  filas: EntregaCorreo[], inicio: Date, deps: DependenciasEntregaCorreo,
+  filas: EntregaCorreo[], tope: number, deps: DependenciasEntregaCorreo,
   configDe: (tenantId: string) => Promise<ConfigCorreo>, resumen: ResumenEntregasCorreo,
 ): Promise<void> {
   const ahora = deps.ahora();
   const reprogramarTodas = async (xs: EntregaCorreo[], cuando: Date, error: string | null | undefined): Promise<void> => {
     for (const x of xs) if (x.claimToken) await deps.reprogramar(x.tenantId, x.id, x.claimToken, x.intentos, cuando, error === undefined ? x.ultimoError : error);
   };
-
-  // 1. Lo que no puede salir solo (sin token, ya aceptado por el proveedor) se resuelve como una entrega suelta.
-  const vivas: EntregaCorreo[] = [];
-  for (const e of filas) {
-    if (!e.claimToken) { resumen.errores += 1; logger.error('liqcorreo.sin_token', { entrega: e.id }); continue; }
-    if (e.resendId) {
-      await deps.marcarFallida(e.tenantId, e.id, e.claimToken, 'sin confirmar: ya hay un envío aceptado por el proveedor; decide una persona');
-      resumen.sinConfirmar += 1;
-      continue;
+  const sinConfirmar = async (xs: EntregaCorreo[], motivo: string): Promise<void> => {
+    for (const x of xs) await deps.marcarFallida(x.tenantId, x.id, x.claimToken, `sin confirmar: ${motivo}; decide una persona`);
+    resumen.sinConfirmar += xs.length;
+  };
+  /** Lo que no puede salir solo (sin token, ya aceptado por el proveedor) se resuelve como una entrega suelta. */
+  const depurar = async (xs: EntregaCorreo[]): Promise<EntregaCorreo[]> => {
+    const vivas: EntregaCorreo[] = [];
+    for (const e of xs) {
+      if (!e.claimToken) { resumen.errores += 1; logger.error('liqcorreo.sin_token', { entrega: e.id }); continue; }
+      if (e.resendId) { await sinConfirmar([e], 'ya hay un envío aceptado por el proveedor'); continue; }
+      vivas.push(e);
     }
-    vivas.push(e);
-  }
+    return vivas;
+  };
 
-  // 2. Por flota: interruptor, ventana y espera a que termine de llegar la corrida.
+  const vivas = await depurar(filas);
   const porFlota = new Map<string, EntregaCorreo[]>();
   for (const e of vivas) porFlota.set(e.tenantId, [...(porFlota.get(e.tenantId) ?? []), e]);
-  for (const [tenantId, deFlota] of porFlota) {
+  for (const [tenantId, reclamadas] of porFlota) {
+    let deFlota = reclamadas;
+    // 1. Interruptor, ventana y espera a que termine de llegar la corrida.
     const config = await configDe(tenantId);
     if (!config.activa) {
       await reprogramarTodas(deFlota, new Date(ahora.getTime() + ESPERA_FLOTA_APAGADA_MS), undefined);
@@ -528,9 +745,17 @@ async function procesarLoteRh(
       resumen.fueraDeVentana += deFlota.length;
       continue;
     }
-    // La más nueva de TODA la cola RH de la flota, no solo de lo reclamado: el 30-nov la corrida llegó en dos tandas, la primera
-    // cumplió su espera antes que la segunda y salió sola (20 de 31 desgloses).
-    const enCola = deps.masNuevaRhEnCola ? await deps.masNuevaRhEnCola(tenantId).catch(() => null) : null;
+    // La más nueva de TODA la cola RH de la flota, no solo de lo reclamado (30-nov: la corrida llegó en dos tandas). C04: si esa
+    // lectura falla, el lote NO sale con lo reclamado (eso partió la corrida del 30-nov): falla cerrado y espera unos minutos.
+    let enCola: string | null = null;
+    try {
+      enCola = deps.masNuevaRhEnCola ? await deps.masNuevaRhEnCola(tenantId) : null;
+    } catch (err) {
+      logger.error('liqcorreo.cola_ilegible', { tenant: tenantId, err: err instanceof Error ? err.message : String(err) });
+      await reprogramarTodas(deFlota, new Date(ahora.getTime() + 2 * 60_000), undefined);
+      resumen.esperandoLote = (resumen.esperandoLote ?? 0) + deFlota.length;
+      continue;
+    }
     const masNueva = Math.max(
       ...deFlota.map((e) => new Date(e.creadaEn).getTime()).filter(Number.isFinite),
       ...(enCola ? [new Date(enCola).getTime()].filter(Number.isFinite) : []),
@@ -541,105 +766,239 @@ async function procesarLoteRh(
       continue;
     }
 
-    // 3. Insumos: contexto y Excel de cada desglose (una sola descarga por archivo aunque vaya a varios buzones).
-    const listas: Array<{ e: EntregaCorreo; item: ItemLote; bytes: Uint8Array }> = [];
-    const cacheCtx = new Map<string, Promise<ContextoLiquidacion | null>>();
-    const cacheXlsx = new Map<string, Promise<Uint8Array>>();
-    const insumos = await enParalelo(deFlota, async (e) => {
+    // 2. C01: la corrida completa de la flota. Lo que el reclamo global no alcanzó se reclama aquí (mismo lease, mismas reglas).
+    if (deps.reclamarColaRh) {
       try {
-        if (!e.xlsxRuta) return { e, falla: 'la entrega no trae ruta del Excel' as string, reintentable: false };
-        if (!cacheCtx.has(e.liquidacionExternaId)) cacheCtx.set(e.liquidacionExternaId, deps.leerContexto(tenantId, e.liquidacionExternaId));
-        const ctx = await cacheCtx.get(e.liquidacionExternaId)!;
-        if (!ctx) return { e, falla: 'la liquidación de esta entrega ya no existe', reintentable: false };
-        if (!cacheXlsx.has(e.xlsxRuta)) cacheXlsx.set(e.xlsxRuta, deps.descargarXlsx(tenantId, e.xlsxRuta));
-        const bytes = await cacheXlsx.get(e.xlsxRuta)!;
-        if (e.xlsxSha256 && createHash('sha256').update(bytes).digest('hex') !== e.xlsxSha256) {
-          return { e, falla: 'el Excel guardado no coincide con su huella; no se envía', reintentable: false };
-        }
-        const bitacora = ctx.bitacora && ctx.bitacora.trim() !== '' ? ctx.bitacora.trim() : bitacoraDeClave(ctx.claveExterna);
-        return { e, ok: { item: { ctx, bitacora }, bytes } };
+        const ya = new Set(deFlota.map((e) => e.id));
+        const extra = (await deps.reclamarColaRh(tenantId, ahora)).filter((e) => !ya.has(e.id));
+        resumen.reclamadas += extra.length;
+        deFlota = [...deFlota, ...(await depurar(extra))];
       } catch (err) {
-        return { e, falla: `no se pudo leer el Excel: ${err instanceof Error ? err.message : String(err)}`, reintentable: true };
+        logger.warn('liqcorreo.cola_rh_sin_reclamar', { tenant: tenantId, err: err instanceof Error ? err.message : String(err) });
       }
-    });
-    for (const r of insumos) {
-      if ('ok' in r && r.ok) { listas.push({ e: r.e, ...r.ok }); continue; }
-      const f = r as { e: EntregaCorreo; falla: string; reintentable: boolean };
-      if (f.reintentable) await falloReintentable(f.e, f.e.claimToken!, ahora, f.falla, false, deps, resumen);
-      else { await deps.marcarFallida(f.e.tenantId, f.e.id, f.e.claimToken!, f.falla); resumen.fallidas += 1; }
     }
-
-    // 4. UN correo por corrida para TODOS los buzones de RH (en partes de MAX_ADJUNTOS_LOTE), con copia oculta a ventas@likida.ai
-    //    para que la oficina lo vea en su bandeja. Ordenado por operador.
-    const porLiq = new Map<string, { item: ItemLote; bytes: Uint8Array; entregas: EntregaCorreo[] }>();
-    for (const l of listas) {
-      const k = `${l.e.liquidacionExternaId}:g${l.e.generacion}`;
-      const ya = porLiq.get(k);
-      if (ya) ya.entregas.push(l.e);
-      else porLiq.set(k, { item: l.item, bytes: l.bytes, entregas: [l.e] });
-    }
-    const desgloses = [...porLiq.values()].sort((a, b) =>
-      (a.item.ctx.operadorNombre ?? a.item.bitacora).localeCompare(b.item.ctx.operadorNombre ?? b.item.bitacora, 'es') || a.item.bitacora.localeCompare(b.item.bitacora));
-    const marca: MarcaFlotaCorreo = deps.leerMarca ? await deps.leerMarca(tenantId).catch(() => ({})) : {};
-    const partes = Math.ceil(desgloses.length / MAX_ADJUNTOS_LOTE);
-    for (let p = 0; p < partes; p += 1) {
-      const grupo = desgloses.slice(p * MAX_ADJUNTOS_LOTE, (p + 1) * MAX_ADJUNTOS_LOTE);
-      const entregas = grupo.flatMap((g) => g.entregas);
-      const buzones = [...new Set(entregas.map((x) => x.correo.trim().toLowerCase()))].sort();
-      if (deps.ahora().getTime() - inicio.getTime() > PRESUPUESTO_MS) {
-        await reprogramarTodas(entregas, new Date(ahora.getTime() + 60_000), undefined);
+    // 3. Las filas hermanas de cada desglose (todas las `rh` de su liquidación y generación) deciden si sale, espera o se detiene.
+    let hermanas: EntregaCorreo[] | null = null;
+    if (deps.leerEntregasRh) {
+      try {
+        hermanas = await deps.leerEntregasRh(tenantId, [...new Set(deFlota.map((e) => e.liquidacionExternaId))]);
+      } catch (err) {
+        logger.error('liqcorreo.cola_ilegible', { tenant: tenantId, err: err instanceof Error ? err.message : String(err) });
+        await reprogramarTodas(deFlota, new Date(ahora.getTime() + 2 * 60_000), undefined);
+        resumen.esperandoLote = (resumen.esperandoLote ?? 0) + deFlota.length;
         continue;
       }
-      const items = grupo.map((g) => g.item);
+    }
+    const propias = new Map<string, EntregaCorreo[]>();
+    for (const e of deFlota) propias.set(llaveDesglose(e), [...(propias.get(llaveDesglose(e)) ?? []), e]);
+    const listos: DesgloseLote[] = [];
+    for (const [llave, mias] of propias) {
+      const idsMias = new Set(mias.map((e) => e.id));
+      const otras = (hermanas ?? []).filter((h) => h.rol === 'rh' && llaveDesglose(h) === llave && !idsMias.has(h.id));
+      if (otras.some((h) => ESTADOS_YA_SALIO.has(h.estado) || h.resendId)) {
+        // C04: fusible. Este desglose ya salió a RH en otro correo: no se repite una nómina.
+        logger.error('liqcorreo.fusible_desglose_repetido', { tenant: tenantId, liquidacion: mias[0].liquidacionExternaId, filas: mias.length });
+        resumen.duplicadosDetenidos = (resumen.duplicadosDetenidos ?? 0) + 1;
+        await sinConfirmar(mias, 'este desglose ya salió a RH en otro correo de lote');
+        continue;
+      }
+      const pendientes = otras.filter((h) => EN_COLA.has(h.estado));
+      if (pendientes.length > 0) {
+        // Una hermana sigue en cola sin estar en la mano (reintento, otro trabajador): el desglose espera completo, sin gastar intento.
+        const cuando = Math.max(ahora.getTime() + 60_000, ...pendientes.map((h) => new Date(h.proximoIntentoEn).getTime()).filter(Number.isFinite));
+        await reprogramarTodas(mias, new Date(cuando), undefined);
+        resumen.esperandoLote = (resumen.esperandoLote ?? 0) + mias.length;
+        continue;
+      }
+      listos.push({ llave, filas: mias, buzones: [...new Set(mias.map((e) => normal(e.correo)))].sort() });
+    }
+
+    // 4. Insumos: contexto y Excel de cada desglose (una sola descarga por desglose aunque vaya a varios buzones).
+    const insumos = await enParalelo(listos, async (d) => {
+      const e = d.filas[0];
+      try {
+        if (!e.xlsxRuta) return { d, falla: 'la entrega no trae ruta del Excel' as string, reintentable: false };
+        const ctx = await deps.leerContexto(tenantId, e.liquidacionExternaId);
+        if (!ctx) return { d, falla: 'la liquidación de esta entrega ya no existe', reintentable: false };
+        const bytes = await deps.descargarXlsx(tenantId, e.xlsxRuta);
+        if (e.xlsxSha256 && createHash('sha256').update(bytes).digest('hex') !== e.xlsxSha256) {
+          return { d, falla: 'el Excel guardado no coincide con su huella; no se envía', reintentable: false };
+        }
+        const bitacora = ctx.bitacora && ctx.bitacora.trim() !== '' ? ctx.bitacora.trim() : bitacoraDeClave(ctx.claveExterna);
+        // La generación 1 creada a mano es la de «Liberar y enviar» (`liberarEnvio`); un reenvío es generación > 1.
+        return { d, ok: { item: { ctx, bitacora, ...(e.disparo === 'manual' && e.generacion === 1 ? { liberada: true } : {}) } as ItemLote, bytes } };
+      } catch (err) {
+        return { d, falla: `no se pudo leer el Excel: ${err instanceof Error ? err.message : String(err)}`, reintentable: true };
+      }
+    });
+    const desgloses: Array<DesgloseLote & { item: ItemLote; bytes: Uint8Array }> = [];
+    for (const r of insumos) {
+      if ('ok' in r && r.ok) { desgloses.push({ ...r.d, ...r.ok }); continue; }
+      const f = r as { d: DesgloseLote; falla: string; reintentable: boolean };
+      for (const x of f.d.filas) {
+        if (f.reintentable) await falloReintentable(x, x.claimToken!, ahora, f.falla, false, deps, resumen);
+        else { await deps.marcarFallida(x.tenantId, x.id, x.claimToken!, f.falla); resumen.fallidas += 1; }
+      }
+    }
+
+    // 5. Los correos: los que ya se intentaron (marca de lote) se repiten idénticos o quedan «sin confirmar»; los nuevos se agrupan
+    //    por conjunto de buzones y se parten en MAX_ADJUNTOS_LOTE, numerados contra la corrida completa.
+    const orden = (a: { item: ItemLote }, b: { item: ItemLote }) =>
+      (a.item.ctx.operadorNombre ?? a.item.bitacora).localeCompare(b.item.ctx.operadorNombre ?? b.item.bitacora, 'es') || a.item.bitacora.localeCompare(b.item.bitacora);
+    const correos: Array<{ grupo: typeof desgloses; parte: number; partes: number; fecha: Date; llave: string; repetido: boolean }> = [];
+    const marcados = new Map<string, typeof desgloses>();
+    const nuevos = new Map<string, typeof desgloses>();
+    for (const d of desgloses) {
+      const marcas = d.filas.map((x) => leerMarcaLote(x.ultimoError));
+      if (marcas.every((x) => x === null)) { nuevos.set(d.buzones.join(','), [...(nuevos.get(d.buzones.join(',')) ?? []), d]); continue; }
+      const m0 = marcas[0];
+      const k = m0 ? `${m0.llave}|${m0.parte}/${m0.partes}|${m0.desde.toISOString()}` : '';
+      if (!m0 || marcas.some((x) => !x || `${x.llave}|${x.parte}/${x.partes}|${x.desde.toISOString()}` !== k)) {
+        await sinConfirmar(d.filas, 'un correo de lote anterior pudo haber salido con este desglose');
+        continue;
+      }
+      marcados.set(k, [...(marcados.get(k) ?? []), d]);
+    }
+    for (const grupo of marcados.values()) {
+      const m = leerMarcaLote(grupo[0].filas[0].ultimoError)!;
+      const buzones = [...new Set(grupo.flatMap((g) => g.buzones))].sort();
+      const vigente = ahora.getTime() - m.desde.getTime() <= VIGENCIA_LLAVE_MS;
+      if (!vigente || llaveLote(tenantId, grupo.map((g) => g.llave), buzones) !== m.llave) {
+        logger.error('liqcorreo.lote_sin_confirmar', { tenant: tenantId, desgloses: grupo.length, vigente });
+        await sinConfirmar(grupo.flatMap((g) => g.filas), 'un correo de lote anterior pudo haber salido y ya no se puede repetir idéntico');
+        continue;
+      }
+      correos.push({ grupo: [...grupo].sort(orden), parte: m.parte, partes: m.partes, fecha: m.desde, llave: m.llave, repetido: true });
+    }
+    for (const grupo of nuevos.values()) {
+      const ordenados = [...grupo].sort(orden);
+      const partes = Math.ceil(ordenados.length / MAX_ADJUNTOS_LOTE);
+      for (let p = 0; p < partes; p += 1) {
+        const parte = ordenados.slice(p * MAX_ADJUNTOS_LOTE, (p + 1) * MAX_ADJUNTOS_LOTE);
+        correos.push({ grupo: parte, parte: p + 1, partes, fecha: ahora, llave: llaveLote(tenantId, parte.map((g) => g.llave), parte[0].buzones), repetido: false });
+      }
+    }
+
+    // Lo que sale en TODA esta pasada (todas las partes): el «Enviadas» del bloque de la copia.
+    const enviadasCorrida = correos.reduce((n, c) => n + c.grupo.length, 0);
+    let resumenCorrida: Promise<ResumenCorrida | null> | undefined;
+    // 6. Enviar cada correo: marca previa (un UPDATE), proveedor, anotación atómica (un RPC), liquidación `enviada` y copia sin adjuntos.
+    const remitente = config.remitenteCorreo ?? REMITENTE_LOTE_RH;
+    const responderA = responderAEfectivo(config) ?? REMITENTE_LOTE_RH;
+    for (const c of correos) {
+      const entregas = c.grupo.flatMap((g) => g.filas);
+      const buzones = [...new Set(c.grupo.flatMap((g) => g.buzones))].sort();
+      const textoMarca = marcaLote(c.fecha, c.llave, c.parte, c.partes);
+      if (tope - deps.ahora().getTime() < MARGEN_ENVIO_MS) {
+        // Sin reloj para enviar y anotar: espera a la siguiente pasada sin gastar intento (un repetido conserva su marca).
+        await reprogramarTodas(entregas, new Date(ahora.getTime() + 60_000), c.repetido ? textoMarca : undefined);
+        continue;
+      }
+      const filasLote = entregas.map((x) => ({ id: x.id, claimToken: x.claimToken! }));
+      if (deps.marcarLotePrevio) {
+        let marcadas = 0;
+        try { marcadas = await deps.marcarLotePrevio(tenantId, filasLote, textoMarca); } catch (err) {
+          logger.error('liqcorreo.lote_sin_marca', { tenant: tenantId, err: err instanceof Error ? err.message : String(err) });
+        }
+        if (marcadas !== entregas.length) {
+          // Sin la marca en TODAS las filas no se envía: un correo que sale sin marca no se puede reconocer después.
+          resumen.errores += 1;
+          await reprogramarTodas(entregas, new Date(ahora.getTime() + 60_000), undefined);
+          continue;
+        }
+      }
+      const items = c.grupo.map((g) => g.item);
       const nombres = nombresAdjuntosLote(items);
-      const correo = armarCorreoLoteRh(items, ahora, p + 1, partes);
-      const llave = `liqlote:${createHash('sha256').update(entregas.map((x) => `${x.id}:g${x.generacion}`).sort().join('|')).digest('hex').slice(0, 32)}`;
+      const correo = armarCorreoLoteRh(items, c.fecha, c.parte, c.partes);
+      // 1-dic-2026 (decisión del dueño): el lote a RH sale con la plantilla SOBRIA (sin logos ni tarjetas). El diseño corporativo con
+      // imágenes hacía que Gmail lo clasificara en Promociones; el dato va en cada Excel adjunto.
       const res = await deps.enviar(buzones, correo, {
-        idempotencyKey: llave,
+        idempotencyKey: c.llave,
         tenantId,
         // El correo emisor de la flota (`remitente_correo`) manda si está; si no, ventas@likida.ai. `enviarCorreo` solo acepta el dominio
         // de envío de Likida o su dominio padre, así que una flota no puede poner un remitente ajeno.
-        remitenteCorreo: config.remitenteCorreo ?? REMITENTE_LOTE_RH,
-        replyTo: REMITENTE_LOTE_RH,
-        bcc: [REMITENTE_LOTE_RH],
-        adjuntos: grupo.map((g, k) => ({ filename: nombres[k], content: aBase64(g.bytes), contentType: TIPO_XLSX_CORREO })),
-        corporativo: { ...(marca.logo ? { logoCliente: marca.logo } : {}), ...(marca.nombre ? { nombreCliente: marca.nombre } : {}) },
+        remitenteCorreo: remitente,
+        // C10: las respuestas de RH van a quien configuró la flota («Responder a» o su correo emisor); ventas@ solo por omisión.
+        replyTo: responderA,
+        adjuntos: c.grupo.map((g, k) => ({ filename: nombres[k], content: aBase64(g.bytes), contentType: TIPO_XLSX_CORREO })),
+        sobrio: true,
         ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
       });
       if (res.ok) {
-        const resendId = res.id || `sin-id-lote-${llave.slice(8, 20)}`;
-        // `resend_id` es único en la tabla (el webhook casa por él). Un correo de lote cubre muchas filas: la primera lleva el id
-        // del proveedor (la que actualiza el webhook) y las demás el id con su propia fila como sufijo. El 30-nov todas llevaban el
-        // mismo id: la segunda anotación chocaba con el índice, la pasada se cortaba y las filas sin anotar volvían a salir cada 5 min.
-        // Cada anotación va en su propio try: una fila que falla no deja a las demás sin anotar.
-        for (const [k, x] of entregas.entries()) {
-          const idFila = k === 0 ? resendId : idLoteDeFila(resendId, x.id);
+        const resendId = res.id || `sin-id-lote-${c.llave.slice(8, 20)}`;
+        let anotadas = 0;
+        try {
+          anotadas = deps.anotarLote
+            ? await deps.anotarLote(tenantId, filasLote, resendId, ahora)
+            : await anotarFilaPorFila(entregas, resendId, ahora, deps);
+        } catch (err) {
+          logger.error('liqcorreo.enviada_sin_anotar', { tenant: tenantId, filas: entregas.length, err: err instanceof Error ? err.message : String(err) });
+        }
+        resumen.enviadas += anotadas;
+        if (anotadas < entregas.length) {
+          // C04: enviado pero sin anotar. Las filas conservan la marca del lote: la siguiente pasada NO las manda con otra llave.
+          resumen.sinAnotar = (resumen.sinAnotar ?? 0) + (entregas.length - anotadas);
+          logger.error('liqcorreo.enviada_sin_anotar', { tenant: tenantId, filas: entregas.length - anotadas });
+        }
+        // C07: la liquidación deja `pendiente` cuando su desglose salió a RH (misma transición que el operador). En canal `ambos`
+        // la liquidación `pendiente` CON PDF es el trabajo de WhatsApp al operador (`trabajoPendiente`) y cerrarla aquí lo dejaría
+        // sin su desglose (revisión 30-nov-2026): solo se cierra la que NO tiene PDF, que WhatsApp aparta sin mandar nada
+        // (`intentarEntrega`, A37-S49-03) y que en modo «solo RH» o sin correo del operador se quedaba `pendiente` para siempre
+        // (re-auditoría 1-dic-2026). El histórico lo cierra la mig. 1022 con las mismas reglas.
+        const soloSinPdf = config.canal === 'ambos';
+        for (const g of config.canal === 'correo' || soloSinPdf ? c.grupo : []) {
+          const e = g.filas[0];
           try {
-            const anotada = await deps.marcarEnviada(x.tenantId, x.id, x.claimToken!, idFila, ahora);
-            if (anotada) resumen.enviadas += 1;
-            else { resumen.errores += 1; logger.error('liqcorreo.enviada_sin_anotar', { entrega: x.id, rol: x.rol, correo: enmascararCorreo(x.correo) }); }
+            const cambio = await deps.liquidacionEnviada(tenantId, e.liquidacionExternaId, ahora, soloSinPdf ? { soloSinPdf } : undefined);
+            if (cambio) await deps.registrarEvento(tenantId, e.liquidacionExternaId, 'enviada', { canal: 'correo', rol: 'rh', generacion: e.generacion });
           } catch (err) {
-            resumen.errores += 1;
-            logger.error('liqcorreo.enviada_sin_anotar', {
-              entrega: x.id, rol: x.rol, correo: enmascararCorreo(x.correo), err: err instanceof Error ? err.message : String(err),
-            });
+            logger.warn('liqcorreo.liquidacion_sin_transicion', { liquidacion: e.liquidacionExternaId, err: err instanceof Error ? err.message : String(err) });
           }
         }
         resumen.correosLote = (resumen.correosLote ?? 0) + 1;
-        logger.info('liqcorreo.lote_enviado', { tenant: tenantId, buzones: buzones.length, desgloses: grupo.length, parte: p + 1, partes });
+        logger.info('liqcorreo.lote_enviado', { tenant: tenantId, buzones: buzones.length, desgloses: c.grupo.length, parte: c.parte, partes: c.partes, repetido: c.repetido });
+        // C10: la copia para la oficina es un aviso SIN adjuntos al correo emisor de la flota (ventas@ por omisión). Best-effort.
+        if (!buzones.includes(normal(remitente))) {
+          // 1-dic-2026: el bloque «recibidas · enviadas · retenidas». Se lee DESPUÉS del envío a RH y anotado (no lo retrasa), una vez por
+          // flota y pasada; si falla o no hay reloj, la copia sale igual sin el bloque.
+          let bloque: string[] | undefined;
+          if (tope - deps.ahora().getTime() >= MARGEN_ENVIO_MS) {
+            resumenCorrida ??= leerResumenCorrida(tenantId, ahora, deps);
+            const r = await resumenCorrida;
+            if (r) bloque = bloqueCorrida(r, Math.max(r.enviadasHoy ?? 0, enviadasCorrida));
+          }
+          await deps.enviar([remitente], armarCopiaLoteRh(correo, buzones.length, bloque), {
+            idempotencyKey: `${c.llave}:copia`, tenantId, remitenteCorreo: remitente, replyTo: responderA, sobrio: true,
+            ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
+          }).then((r) => { if (!r.ok) logger.warn('liqcorreo.copia_lote_no_salio', { tenant: tenantId, motivo: r.motivo }); })
+            .catch(() => logger.warn('liqcorreo.copia_lote_no_salio', { tenant: tenantId, motivo: 'error' }));
+        }
+        continue;
+      }
+      if (c.repetido && res.motivo === 'rechazado' && res.status === 409) {
+        // La misma llave con otro cuerpo: el proveedor ya tiene un correo con esa llave. No se arriesga un segundo.
+        await sinConfirmar(entregas, 'el proveedor ya tiene un correo de lote con esta llave');
         continue;
       }
       if (res.motivo === 'sin_configurar' || (res.motivo === 'rechazado' && esDeConfiguracion(res.status))) {
         const det = res.motivo === 'sin_configurar' ? 'correo no configurado' : `correo no configurado (${sinCorreos(res.detalle)})`;
-        await reprogramarTodas(entregas, new Date(ahora.getTime() + ESPERA_CONFIG_MS), det);
+        await reprogramarTodas(entregas, new Date(ahora.getTime() + ESPERA_CONFIG_MS), c.repetido ? `${textoMarca} ${det}` : det);
         resumen.sinConfigurar += entregas.length;
         continue;
       }
-      if (res.motivo === 'red') {
-        for (const x of entregas) await falloReintentable(x, x.claimToken!, ahora, `${MARCA_AMBIGUO} ${sinCorreos(res.detalle)}`, true, deps, resumen);
+      if (res.motivo === 'red' || (c.repetido && esTransitorio(res.status))) {
+        // Ambiguo (o un repetido cuyo original pudo haber salido): la marca del lote se queda y el reintento repite el MISMO correo
+        // con la MISMA llave.
+        for (const x of entregas) {
+          const intentos = x.intentos + 1;
+          if (intentos >= MAX_INTENTOS_CORREO) { await sinConfirmar([x], `el correo de lote quedó ambiguo ${MAX_INTENTOS_CORREO} veces`); continue; }
+          await deps.reprogramar(x.tenantId, x.id, x.claimToken!, intentos, new Date(ahora.getTime() + esperaCorreoMs(intentos)), `${textoMarca} ${MARCA_AMBIGUO} ${sinCorreos(res.detalle)}`);
+          resumen.reintentar += 1;
+        }
         continue;
       }
       if (esTransitorio(res.status)) {
+        // El proveedor NO aceptó (429/5xx): la marca se borra, el siguiente intento es un correo nuevo.
         for (const x of entregas) await falloReintentable(x, x.claimToken!, ahora, sinCorreos(res.detalle), false, deps, resumen);
         continue;
       }
@@ -649,6 +1008,17 @@ async function procesarLoteRh(
       logger.warn('liqcorreo.lote_rechazado', { tenant: tenantId, buzones: buzones.length, detalle: sinCorreos(res.detalle) });
     }
   }
+}
+
+/** Respaldo sin el RPC de anotación (base sin la 1016): fila por fila con `<id>/<fila>`. Devuelve cuántas quedaron anotadas. */
+async function anotarFilaPorFila(entregas: EntregaCorreo[], resendId: string, ahora: Date, deps: DependenciasEntregaCorreo): Promise<number> {
+  let n = 0;
+  for (const x of entregas) {
+    try { if (await deps.marcarEnviada(x.tenantId, x.id, x.claimToken!, idLoteDeFila(resendId, x.id), ahora)) n += 1; } catch (err) {
+      logger.error('liqcorreo.enviada_sin_anotar', { entrega: x.id, err: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return n;
 }
 
 async function procesarUna(

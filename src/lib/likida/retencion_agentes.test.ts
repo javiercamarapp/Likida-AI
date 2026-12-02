@@ -12,10 +12,13 @@ vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ rpc }) }));
 
 const { mantenerDatosAgentes, PLAZOS_AGENTES } = await import('./retencion_agentes');
 
-beforeEach(() => { respuestas.clear(); rpc.mockClear(); Object.values(logger).forEach((f) => f.mockClear()); });
+beforeEach(() => {
+  respuestas.clear(); rpc.mockClear(); Object.values(logger).forEach((f) => f.mockClear());
+  respuestas.set('purgar_cuerpo_webhook_tms', { data: { encolados: 0, parcial: false }, error: null });
+});
 
 describe('mantenerDatosAgentes', () => {
-  it('llama las OCHO purgas con su plazo y devuelve el conteo real de cada una', async () => {
+  it('llama las NUEVE purgas con su plazo y devuelve el conteo real de cada una', async () => {
     respuestas.set('purgar_wa_ventana_contacto', { data: 12, error: null });
     respuestas.set('purgar_wa_envio_registro', { data: 3, error: null });
     respuestas.set('purgar_liquidacion_externa', { data: { borradas: 2, pdfsEncolados: 2, parcial: false }, error: null });
@@ -27,7 +30,9 @@ describe('mantenerDatosAgentes', () => {
     expect(r.map((x) => [x.nombre, x.ok, x.filas])).toEqual([
       ['wa_ventana_contacto', true, 12], ['wa_envio_registro', true, 3], ['liquidacion_externa', true, 2], ['peaje_archivos_fallidos', true, 1], ['liquidacion_entrega_correo', true, 4],
       ['liquidacion_entrega_correo_residuos', true, 3], ['programa_despacho', true, 8], ['vigia_datos_personales', true, 0],
+      ['cuerpo_webhook_tms', true, 0],
     ]);
+    expect(rpc).toHaveBeenCalledWith('purgar_cuerpo_webhook_tms', { p_dias: 90, p_limite: 500, p_ahora: '2026-10-01T12:00:00.000Z' });
     expect(rpc).toHaveBeenCalledWith('purgar_liquidacion_entrega_correo_residuos', { p_meses: 13, p_limite: 500, p_ahora: '2026-10-01T12:00:00.000Z' });
     expect(rpc).toHaveBeenCalledWith('purgar_programa_despacho', { p_meses: PLAZOS_AGENTES.programaDespachoMeses, p_limite: 1000, p_ahora: '2026-10-01T12:00:00.000Z' });
     expect(rpc).toHaveBeenCalledWith('purgar_vigia_datos_personales', { p_dias: 90, p_limite: PLAZOS_AGENTES.limite });
@@ -65,7 +70,7 @@ describe('mantenerDatosAgentes', () => {
     respuestas.set('purgar_programa_despacho', { data: { cambios: 0, comentariosVaciados: 0, cargas: 0, parcial: false }, error: null });
     r = await mantenerDatosAgentes();
     expect(r.find((x) => x.nombre === 'liquidacion_entrega_correo')).toMatchObject({ ok: false, filas: null, error: 'no existe la función' });
-    expect(r.filter((x) => x.ok)).toHaveLength(7);
+    expect(r.filter((x) => x.ok)).toHaveLength(8);
     respuestas.set('purgar_liquidacion_entrega_correo', { data: {}, error: null });
     r = await mantenerDatosAgentes();
     expect(r.find((x) => x.nombre === 'liquidacion_entrega_correo')).toMatchObject({ ok: false, error: 'respuesta_invalida' });
@@ -89,7 +94,7 @@ describe('mantenerDatosAgentes', () => {
     respuestas.set('purgar_liquidacion_externa', 'lanza');
     respuestas.set('purgar_peaje_archivos_fallidos', { data: { vaciados: 0, parcial: false }, error: null });
     const r = await mantenerDatosAgentes();
-    expect(r).toHaveLength(8);
+    expect(r).toHaveLength(9);
     expect(r[1]).toMatchObject({ nombre: 'wa_envio_registro', ok: false, filas: null, error: 'boom' });
     expect(r[2]).toMatchObject({ nombre: 'liquidacion_externa', ok: false, filas: null, error: 'red caída' });
     expect(r[0].ok).toBe(true);
@@ -121,5 +126,22 @@ describe('mantenerDatosAgentes', () => {
   it('A37-S62-07: el programa de despacho se retiene al menos 6 meses (piso de la función) y no más de 24', () => {
     expect(PLAZOS_AGENTES.programaDespachoMeses).toBeGreaterThanOrEqual(6);
     expect(PLAZOS_AGENTES.programaDespachoMeses).toBeLessThanOrEqual(24);
+  });
+
+  // N3 (re-auditoría 1-dic-2026): el cuerpo crudo del webhook del TMS (nómina con nombres e importes) no tenía retención.
+  it('N3: el cuerpo crudo del webhook del TMS se encola a los 90 días (piso 30 de la 1020), cuenta lo encolado y marca parcial', async () => {
+    expect(PLAZOS_AGENTES.cuerpoWebhookTmsDias).toBeGreaterThanOrEqual(30);
+    expect(PLAZOS_AGENTES.cuerpoWebhookTmsDias).toBeLessThanOrEqual(90);
+    respuestas.set('purgar_cuerpo_webhook_tms', { data: { encolados: 500, parcial: true }, error: null });
+    let r = await mantenerDatosAgentes(new Date('2026-12-01T06:00:00Z'));
+    expect(rpc).toHaveBeenCalledWith('purgar_cuerpo_webhook_tms', { p_dias: 90, p_limite: 500, p_ahora: '2026-12-01T06:00:00.000Z' });
+    expect(r.find((x) => x.nombre === 'cuerpo_webhook_tms')).toMatchObject({ ok: true, filas: 500, parcial: true });
+    // Sin la 1020 aplicada: aviso, no fallo. Una respuesta sin `encolados` no es «cero».
+    respuestas.set('purgar_cuerpo_webhook_tms', { data: null, error: { message: 'no function', code: 'PGRST202' } as never });
+    r = await mantenerDatosAgentes();
+    expect(r.find((x) => x.nombre === 'cuerpo_webhook_tms')).toMatchObject({ ok: true, filas: 0 });
+    respuestas.set('purgar_cuerpo_webhook_tms', { data: {}, error: null });
+    r = await mantenerDatosAgentes();
+    expect(r.find((x) => x.nombre === 'cuerpo_webhook_tms')).toMatchObject({ ok: false, error: 'respuesta_invalida' });
   });
 });

@@ -64,6 +64,8 @@ export function puedeVerArea(rol: string, area: Area): boolean {
 //
 // Lo que ve: el agente de Liquidaciones (SOLO CONTEOS: desgloses recibidos, enviados, retenidos, rebotados y sin
 // póliza; jamás pesos, netos ni nombres de operador con montos) y lo de la persona (notificaciones y perfil).
+// 30-nov-2026: la sub-pantalla «Necesitan atención» (`/dashboard/agentes/liquidacion/atencion`, puerta = su padre) sí le enseña el
+// desglose de lo retenido/extraordinario: Nómina y RH decide sobre ello (`puedeDecidirAtencion`). La lista cerrada NO cambia.
 // Quedan FUERA a propósito: `/dashboard/soporte` (sus tickets se filtran por flota, no por usuario: verían los de toda la flota),
 // `/dashboard/agentes/liquidacion/formato` y `/configuracion` (muestran dinero y
 // configuración), `/dashboard/[id]` (el detalle de una liquidación trae el neto) y todo `/api/*` de sesión
@@ -239,6 +241,9 @@ const AREA_POR_RUTA: Record<string, Area> = {
   '/dashboard/agentes/liquidacion/formato': 'dinero',
   // T-A1-30: configuración de la entrega del desglose por correo (destinatarios, renglón de viaje, guardas). Dinero a la vista; solo el dueño guarda (`administracion`, comprobado en la acción).
   '/dashboard/agentes/liquidacion/configuracion': 'dinero',
+  // «Necesitan atención» (30-nov-2026): retenidas, extraordinarias y excepciones con su desglose. Dinero a la vista. Su página gatea con la de su
+  // padre (así Nómina y RH, que solo tiene al padre en su lista cerrada, también la abre); decidir lo exige `puedeDecidirAtencion` en la acción.
+  '/dashboard/agentes/liquidacion/atencion': 'dinero',
   '/dashboard/agentes/facturas': 'dinero',
   // Cobranza de COMPROBANTES (0089): la página no enseña pesos, pero es la
   // cola del cierre contable — el dolor del contador — y opera al bloque
@@ -426,6 +431,8 @@ export const RUTAS_PERFIL_CINCO_AGENTES: Readonly<Record<string, ModuloPerfil>> 
   '/dashboard/agentes/liquidacion/formato': 'liquidacion',
   // Integración Liquidación + perfil: la configuración del agente es suya.
   '/dashboard/agentes/liquidacion/configuracion': 'liquidacion',
+  // «Necesitan atención» (30-nov-2026): la bandeja de lo retenido/extraordinario es parte del agente.
+  '/dashboard/agentes/liquidacion/atencion': 'liquidacion',
   '/dashboard/[id]': 'liquidacion',
   // A2 · Peajes.
   '/dashboard/agentes/peajes': 'peajes',

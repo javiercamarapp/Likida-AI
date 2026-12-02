@@ -4,7 +4,7 @@
 // Una guarda previa al envío (neto negativo, tipo de operador sin regla) deja el desglose guardado SIN entregas y con una
 // excepción abierta (`desglose_recibir.ts`). Aquí una persona que administra la flota decide mandarlo de todos modos:
 //
-//   · Solo `puedeAdministrar`; el actor queda en el evento de auditoría.
+//   · Solo `puedeDecidirAtencion` (dueño, soporte y Nómina y RH, 30-nov-2026); el actor y su nota quedan en el evento de auditoría.
 //   · Solo se liberan las retenciones que una persona puede decidir (`neto_negativo`, `tipo_sin_regla`). Un concepto
 //     prohibido o la falta de póliza NO se liberan desde aquí: son datos que hay que corregir en el origen.
 //   · Idempotente: sin retención vigente ⇒ rechazo llano y NO se crea nada (dos clics no duplican un pago; además el índice
@@ -14,16 +14,17 @@
 //   · Orden de escritura: primero las entregas, luego se quita la retención y se resuelven sus excepciones.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { puedeAdministrar } from '@/lib/auth/permisos';
+import { puedeDecidirAtencion } from '@/lib/auth/permisos';
 import { buscarPorClave, leerPorId, registrarEvento, type LiquidacionExterna, type TipoEvento } from './repo';
 import {
   entregasDe, insertarEntregas, leerConfigCorreo, leerContactoOperador, leerDesglose, liberarRetencionDesglose,
-  listarCoordinadores, listarExcepciones, resolverExcepcion, rutaXlsxDesglose,
+  leerEventosAtencionDe, listarCoordinadores, listarExcepciones, resolverExcepcion, rutaXlsxDesglose,
   type ConfigCorreo, type ContactoOperador, type Coordinador, type Desglose, type EntregaCorreo, type Excepcion, type NuevaEntrega,
 } from './repo_correo';
 import { resolverDestinatarios } from './correo_destinatarios';
 import { MARCA_RETENIDA_OMITIDA } from './desglose_reglas';
 import { esPolizaProvisional } from './poliza_provisional';
+import { ACCIONES_DECISION, decisionDeEvento, estadoDeDecisiones, type DecisionRegistrada } from './atencion';
 
 /** Las retenciones que una persona puede decidir enviar. */
 export const TIPOS_LIBERABLES = ['neto_negativo', 'tipo_sin_regla'] as const;
@@ -34,7 +35,9 @@ export type MotivoRechazoLiberar =
   /** H759-M5: el periodo termina antes de la fecha de corte (o el origen ya lo envió): histórico que no sale. */
   | 'omitido_por_corte'
   /** H759-M5: una corrección (-R<n>) lo reemplazó: lo que se libera es la corrección, no este original. */
-  | 'reemplazado';
+  | 'reemplazado'
+  /** 30-nov-2026: una persona lo DESCARTÓ desde «Necesitan atención» (decisión final): ya no se libera. */
+  | 'descartada';
 
 export type ResultadoLiberar =
   | { estado: 'liberado'; entregas: number; roles: string[] }
@@ -55,6 +58,8 @@ export interface DependenciasLiberar {
   /** H759-M5: ¿ya existe la corrección siguiente (`<clave>-R<n+1>`) de este desglose? `null` = no se pudo leer. Opcional (pruebas). */
   existeCorreccionSiguiente?: (tenantId: string, claveExterna: string) => Promise<boolean | null>;
   registrarEvento: (tenantId: string, liquidacionId: string, tipo: TipoEvento, detalle?: Record<string, unknown>) => Promise<void>;
+  /** 30-nov-2026: ¿la última decisión sobre esta bitácora fue «descartar»? `null` = no se pudo leer. Opcional (pruebas). */
+  descartada?: (tenantId: string, liquidacionId: string) => Promise<boolean | null>;
   ahora: () => Date;
 }
 
@@ -74,6 +79,13 @@ export const dependenciasLiberarPorOmision = (): DependenciasLiberar => ({
     try { return (await buscarPorClave(t, claveSiguienteCorreccion(clave))) !== null; } catch { return null; }
   },
   registrarEvento,
+  descartada: async (t, id) => {
+    try {
+      const evs = await leerEventosAtencionDe(t, [id], ACCIONES_DECISION);
+      const ds = evs.map(decisionDeEvento).filter((d): d is DecisionRegistrada => d !== null);
+      return estadoDeDecisiones(ds) === 'descartada';
+    } catch { return null; }
+  },
   ahora: () => new Date(),
 });
 
@@ -86,10 +98,11 @@ export function claveSiguienteCorreccion(clave: string): string {
 const rechazo = (motivo: MotivoRechazoLiberar, mensaje: string): ResultadoLiberar => ({ estado: 'rechazado', motivo, mensaje });
 
 export async function liberarEnvio(
-  tenantId: string, liquidacionId: string, actor: { userId: string; rol: string },
+  tenantId: string, liquidacionId: string, actor: { userId: string; rol: string; nota?: string | null },
   deps: DependenciasLiberar = dependenciasLiberarPorOmision(),
 ): Promise<ResultadoLiberar> {
-  if (!puedeAdministrar(actor.rol)) return rechazo('sin_permiso', 'Solo quien administra la flota puede liberar un envío.');
+  // 30-nov-2026: decide quien administra la flota y también Nómina y RH (`puedeDecidirAtencion`); el contador sigue fuera.
+  if (!puedeDecidirAtencion(actor.rol)) return rechazo('sin_permiso', 'Solo quien administra la flota o Nómina y RH puede liberar un envío.');
 
   const liq = await deps.leerLiquidacion(tenantId, liquidacionId);
   if (!liq) return rechazo('no_encontrada', 'No encontré ese desglose en tu flota.');
@@ -103,6 +116,11 @@ export async function liberarEnvio(
   }
   if (!cab.desglose) return rechazo('no_encontrada', 'No encontré ese desglose en tu flota.');
   if (!cab.desglose.retenidaMotivo) return rechazo('no_retenida', 'Este desglose ya no está retenido: no hay nada que liberar.');
+  if (deps.descartada) {
+    const d = await deps.descartada(tenantId, liquidacionId);
+    if (d === null) return rechazo('no_disponible', 'No pude leer el estado de este desglose. Intenta de nuevo en unos minutos.');
+    if (d) return rechazo('descartada', 'Este desglose se descartó tras revisión: ya no se envía.');
+  }
 
   // H759-M5: un histórico omitido (periodo anterior a la fecha de corte, o ya enviado por el origen) NO se libera: saldría como correo real.
   if (cab.desglose.retenidaMotivo.startsWith(MARCA_RETENIDA_OMITIDA) || (config.noEnviarAntes !== null && liq.periodoHasta < config.noEnviarAntes)) {
@@ -129,8 +147,10 @@ export async function liberarEnvio(
   if (entregas.filter((e) => e.rol !== 'revisor').length === 0) {
     const contacto = await deps.leerContacto(tenantId, liq.operadorId);
     const coordinador = contacto?.coordinadorId ? await deps.leerCoordinador(tenantId, contacto.coordinadorId) : null;
+    // C09 · modo «solo RH»: la liberación respeta la config igual que la recepción; el operador no recibe el desglose.
+    const soloRh = config.enviaOperador === false;
     const { destinos } = resolverDestinatarios({
-      operador: { correo: contacto?.correo ?? null, rebotadoEn: contacto?.correoRebotadoEn ?? null },
+      operador: { correo: soloRh ? null : (contacto?.correo ?? null), rebotadoEn: soloRh ? null : (contacto?.correoRebotadoEn ?? null) },
       coordinador: coordinador ? { correo: coordinador.correo, activo: coordinador.activo } : null,
       config: {
         rhCorreos: config.rhCorreos, archivoCorreo: config.archivoCorreo,
@@ -153,6 +173,7 @@ export async function liberarEnvio(
 
   await deps.registrarEvento(tenantId, liquidacionId, 'reintento_manual', {
     canal: 'correo', accion: 'liberar_envio', actor: actor.userId, motivos: retenciones.map((x) => x.tipo), roles, entregas: creadas,
+    ...(actor.nota && actor.nota.trim() !== '' ? { nota: actor.nota.trim().slice(0, 500) } : {}),
   });
   return { estado: 'liberado', entregas: creadas, roles };
 }

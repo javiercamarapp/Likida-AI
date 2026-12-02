@@ -21,25 +21,26 @@ import './embudo.css';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { trAdminDineroEs } from '@/lib/i18n/tr_admin';
 import { NotaVacia } from '../nota-vacia';
+import { leerONull } from '@/lib/observability/leer_o_null';
 // ═══════════════════════════════════════════════════════════════════════════
 // BLOQUES DE CRECIMIENTO (R9c): cada bloque es un componente de servidor async con su propia lectura, envuelto por `page.tsx` en su
 // propio <Suspense> con un esqueleto compacto: un bloque lento ya no bloquea la página. Las lecturas son las MISMAS de antes (ninguna
 // nueva); `cache()` las comparte entre bloques de una misma petición y cada una conserva su propio catch, o sea su propia leyenda honesta.
 // ═══════════════════════════════════════════════════════════════════════════
 
-const resumenNegocio = cache(() => getResumenNegocio().catch(() => null));
+const resumenNegocio = cache(() => leerONull('admin.crecimiento.sin_resumen_negocio', () => getResumenNegocio()));
 // El embudo de ADQUISICIÓN sí es real desde la 0105: cae por su lado a null y se DICE (un embudo vacío por base caída afirmaría que no hay pipeline).
 // w15/perf (punto 6): el total y el conteo por etapa salen del RESUMEN compartido con Ventas y con Adquisición (una sola lectura de la
 // cartera viva), no de 15 conteos aparte con otra definición de «vivo»: 33,148 / 33,153 / 33,676 era lo que se leía antes.
-const prospectosPorEstado = cache(() => getResumenProspectos().then((r) => ({ total: r.total, porEstado: embudoCanonico(r) })).catch(() => null));
+const prospectosPorEstado = cache(() => leerONull('admin.crecimiento.sin_prospectos_por_estado', () => getResumenProspectos().then((r) => ({ total: r.total, porEstado: embudoCanonico(r) }))));
 // Costo por lead + alertas de adquisición (panel-de-adquisicion §2/§5): cae por su lado a null y se DICE.
-const adquisicionAdmin = cache(() => getAdquisicion(ahoraMs()).catch(() => null));
+const adquisicionAdmin = cache(() => leerONull('admin.crecimiento.sin_adquisicion', () => getAdquisicion(ahoraMs())));
 // El control de campañas (0123, §4) — leer y pausar; jamás crear ni subir.
-const campanasAdmin = cache(() => listarCampanasConTotal().catch(() => null));
+const campanasAdmin = cache(() => leerONull('admin.crecimiento.sin_campanas', () => listarCampanasConTotal()));
 // La mitad de PRODUCTO del funnel (0251): altas → activadas → de pago. null = no se pudo leer, y se dice.
-const embudoActivacionAdmin = cache(() => getEmbudoActivacion().catch(() => null));
+const embudoActivacionAdmin = cache(() => leerONull('admin.crecimiento.sin_embudo_activacion', () => getEmbudoActivacion()));
 // Retención por cohortes sobre producto_evento (0251). Mes sin medición = null, jamás un 0% inventado.
-const cohortesAdmin = cache(() => getCohortesUso().catch(() => null));
+const cohortesAdmin = cache(() => leerONull('admin.crecimiento.sin_cohortes', () => getCohortesUso()));
 
 export async function BloqueIntro() {
   const { t: ta } = await getT('admin_dinero');

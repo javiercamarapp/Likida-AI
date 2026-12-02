@@ -5,6 +5,8 @@ import { BloqueCifras } from '@/app/ui-v2/esqueletos';
 import './liquidacion.css';
 import { cifrasDeFichas, VistaDesgloses } from './desgloses';
 import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
+import { EnlaceAtencion } from './enlace-atencion';
+import { contarAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LA VISTA DEL ROL `nomina` (0949) — Liquidaciones, SOLO CONTEOS.
@@ -14,6 +16,10 @@ import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 // Por eso esta vista no usa `cargarDesgloses`/`fichasDesgloses` de la página del dueño (leen `total_origen` y el nombre del
 // operador para armar las filas): lee SOLO `contarParaNomina` (seis `count` con `head: true`, ninguna columna de dinero) y pinta
 // las fichas SIN enlace (la lista a la que llevarían tiene nombres y netos).
+//
+// EXCEPCIÓN DELIBERADA (30-nov-2026, decisión del dueño del producto): «Necesitan atención» (`/atencion`) SÍ se abre a Nómina y RH,
+// con neto, renglones y operador, porque son quienes deciden si una bitácora retenida o extraordinaria se libera, queda pendiente o
+// se descarta (y ya reciben esos mismos desgloses en el lote de RH). Esta vista de conteos sigue igual; solo gana el enlace a la bandeja.
 //
 // Mismas piezas y clases (`liquidacion.css`) que la pantalla del dueño. Sin ⓘ a propósito: el ⓘ es un botón y esta vista no lleva ninguno. La ficha se reutiliza de `desgloses.tsx` (sin `href` no es enlace).
 // ═══════════════════════════════════════════════════════════════════════════
@@ -47,8 +53,10 @@ export function SeccionConteosNomina({ conteos, tr = TR_ES }: { conteos: Conteos
   );
 }
 
-/** La pantalla completa del rol `nomina`: el mismo marco que la del dueño, con una sola sección. */
-export async function PaginaConteosNomina({ tenantId }: { tenantId: string }) {
-  const conteos = await leerConteosNomina(tenantId);
-  return <VistaDesgloses desgloses={<SeccionConteosNomina conteos={conteos} />} />;
+/** La pantalla completa del rol `nomina`: el mismo marco que la del dueño, con los conteos y el enlace a «Necesitan atención». */
+export async function PaginaConteosNomina({ tenantId, contexto = [] }: { tenantId: string; contexto?: Array<[string, string]> }) {
+  // 30-nov-2026: Nómina y RH decide sobre las retenidas, extraordinarias y excepciones (`puedeDecidirAtencion`): su bandeja es una
+  // sub-pantalla de ésta (`/atencion`), con su propio detalle. Aquí solo el enlace con cuántas esperan (`null` = no se pudo contar).
+  const [conteos, atencion] = await Promise.all([leerConteosNomina(tenantId), contarAtencion(tenantId)]);
+  return <VistaDesgloses desgloses={<SeccionConteosNomina conteos={conteos} />} atencion={<EnlaceAtencion n={atencion} contexto={contexto} />} />;
 }

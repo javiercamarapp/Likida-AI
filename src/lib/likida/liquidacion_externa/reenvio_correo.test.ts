@@ -333,3 +333,32 @@ describe('A40-BE-03 — la fecha de corte se revalida en el reenvío', () => {
     expect(e.insertadas).toHaveLength(1);
   });
 });
+
+// C37 / R07-02 (auditoría 30-nov): un original ya reemplazado por su corrección (`<clave>-R<n+1>`) no se reenvía; la misma
+// validación que `liberarEnvio`. Si no se puede saber, no se adivina (fail-cerrado).
+describe('reenviarDesglose: original reemplazado por una corrección', () => {
+  const conClave = (deps: DependenciasReenvio, hay: boolean | null): DependenciasReenvio => ({
+    ...deps,
+    leerLiquidacion: async () => ({ id: LIQ, tenantId: TENANT, operadorId: OPERADOR, claveExterna: 'BIT-T01-7', huella: 'h' } as unknown as LiquidacionExterna),
+    existeCorreccionSiguiente: async (_t, clave) => { expect(clave).toBe('BIT-T01-7'); return hay; },
+  });
+
+  it('existe la corrección siguiente ⇒ rechaza «reemplazado» y no escribe', async () => {
+    const { e, deps } = montar();
+    const r = await reenviarDesglose(TENANT, LIQ, op({ a: 'todos', correoNuevo: 'nuevo.prueba@ejemplo.test' }), conClave(deps, true));
+    expect(r).toMatchObject({ estado: 'rechazado', motivo: 'reemplazado' });
+    expect(e.insertadas).toHaveLength(0);
+    expect(e.correosGuardados).toHaveLength(0);
+  });
+
+  it('no se pudo leer si hay corrección ⇒ no_disponible, sin escribir', async () => {
+    const { e, deps } = montar();
+    expect(await reenviarDesglose(TENANT, LIQ, op(), conClave(deps, null))).toMatchObject({ estado: 'rechazado', motivo: 'no_disponible' });
+    expect(e.insertadas).toHaveLength(0);
+  });
+
+  it('sin corrección siguiente ⇒ se reenvía como siempre', async () => {
+    const { deps } = montar();
+    expect(await reenviarDesglose(TENANT, LIQ, op(), conClave(deps, false))).toMatchObject({ estado: 'reenviado' });
+  });
+});

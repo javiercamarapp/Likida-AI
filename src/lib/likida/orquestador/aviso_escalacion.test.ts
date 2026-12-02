@@ -84,14 +84,31 @@ describe('el aviso de una tarea escalada', () => {
     expect(r.filter((x) => x === 'ocupado' || x === 'ya_avisada')).toHaveLength(1);
   });
 
-  it('una tarea de dinero no llega al encargado: si solo él está marcado, se omite diciendo por qué', async () => {
+  it('una tarea de dinero no llega al encargado: si solo él está marcado, cae al administrador de la flota (C39); sin administrador con correo, se omite diciendo por qué', async () => {
     const dinero = armar([tarea({ destino: 'liquidacion', motivo: 'diferencia_liquidacion', resumen: 'Diferencia de $45,320' })], { conf: { eventos: ['escalado' as never], roles: ['encargado'] } });
-    expect(await avisarEscalacion(T, 't1', dinero.deps)).toBe('omitido_sin_destinatario');
-    expect(dinero.enviados).toHaveLength(0);
+    expect(await avisarEscalacion(T, 't1', dinero.deps)).toBe('enviado');
+    expect(dinero.enviados[0].a).toEqual(['dueno@flota.test']);
+    expect(dinero.filas.get('t1')!.detalle).toMatch(/respaldo/);
+    const sinAdmin = armar([tarea({ destino: 'liquidacion', motivo: 'diferencia_liquidacion' })], {
+      conf: { eventos: ['escalado' as never], roles: ['encargado'] },
+      usuarios: async () => [{ id: 'u1', nombre: 'Dueño', email: '  ', rol: 'flota_admin' }, { id: 'u2', nombre: 'Tráfico', email: 'trafico@flota.test', rol: 'encargado' }],
+    });
+    expect(await avisarEscalacion(T, 't1', sinAdmin.deps)).toBe('omitido_sin_destinatario');
+    expect(sinAdmin.enviados).toHaveLength(0);
     // con el dueño marcado, solo el dueño la recibe
     const conDueno = armar([tarea({ destino: 'liquidacion', motivo: 'diferencia_liquidacion' })]);
     expect(await avisarEscalacion(T, 't1', conDueno.deps)).toBe('enviado');
     expect(conDueno.enviados[0].a).toEqual(['dueno@flota.test']);
+  });
+
+  it('C39 / H20-04: una flota cuyo único usuario es el administrador y que no lo marcó recibe la tarea por respaldo; apagado sigue sin mandar', async () => {
+    const soloAdmin = async () => [{ id: 'u1', nombre: 'Dueño', email: 'dueno@flota.test', rol: 'flota_admin' }];
+    const r = armar([tarea({ destino: 'jefe_de_trafico', motivo: 'falla_de_agente' })], { conf: { eventos: ['escalado' as never], roles: ['encargado'] }, usuarios: soloAdmin });
+    expect(await avisarEscalacion(T, 't1', r.deps)).toBe('enviado');
+    expect(r.enviados[0].a).toEqual(['dueno@flota.test']);
+    const apagado = armar([tarea({ destino: 'jefe_de_trafico', motivo: 'falla_de_agente' })], { conf: { eventos: [], roles: ['encargado'] }, usuarios: soloAdmin });
+    expect(await avisarEscalacion(T, 't1', apagado.deps)).toBe('omitido_apagado');
+    expect(apagado.enviados).toHaveLength(0);
   });
 
   it('R09-3: una tarea dirigida al CONTADOR le llega a sus cuentas (con su propio botón) además del dueño; el encargado sigue sin verla', async () => {

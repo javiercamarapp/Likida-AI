@@ -367,7 +367,12 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: 22
-      - name: Dry-run final y aplicación real
+      # C35 / R08-03 (auditoría 30-nov-2026): producción NO se migra por aquí. Su `schema_migrations` mezcla versiones
+      # `0001`–`0303` con timestamps (0304 en adelante): `db push` coteja por versión, vería cientos de migraciones «solo local»
+      # y las re-aplicaría (muchas no son idempotentes). Las migraciones de producción se aplican a mano, una por una, según
+      # supabase/APLICAR-EN-PRODUCCION.md (CT-BAS-08). Este paso falla cerrado ANTES de tocar la base; la promoción por este
+      # workflow queda bloqueada hasta que se decida (con respaldo) la normalización del historial.
+      - name: Migraciones de producción — bloqueado (historial mixto)
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -382,6 +387,7 @@ jobs:
           [ -n "$SUPABASE_PROJECT_REF" ] || { echo "::error::Falta SUPABASE_PROJECT_REF_PRODUCTION."; exit 1; }
           command -v psql >/dev/null || { echo "::error::El runner no incluye psql; no se puede ejecutar el preflight de 0332."; exit 1; }
           [ "$SUPABASE_PROJECT_REF" = "gngoqsvrxdguxvsizpbw" ] || { echo "::error::El ref no es Production autorizado."; exit 1; }
+<<<<<<< HEAD
           node scripts/ci/supabase-preflight.mjs backup
           npx --yes "supabase@${SUPABASE_CLI_VERSION}" link --project-ref "$SUPABASE_PROJECT_REF"
           node scripts/ci/supabase-preflight.mjs preflight # 0335_preflight_retencion_indices.sql
@@ -392,6 +398,10 @@ jobs:
           [ "${DB_PUSH_AUTORIZADO:-}" = "1" ] || { echo "::error::db push está prohibido contra producción (CT-BAS-08, ver supabase/APLICAR-EN-PRODUCCION.md): re-aplicaría ~256 migraciones no idempotentes. Aplica una por una con el procedimiento de ese documento."; exit 1; }
           npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --dry-run
           npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push
+=======
+          echo "::error::db push contra producción está prohibido (historial de schema_migrations mixto, C35/R08-03). Aplica las migraciones a mano según supabase/APLICAR-EN-PRODUCCION.md y verifica con scripts/ci/verificar-migraciones-aplicadas.mjs."
+          exit 1
+>>>>>>> origin/master
 
   production_candidate:
     name: Production staged sin asignar dominios
@@ -541,6 +551,17 @@ jobs:
       # APLICAR-EN-PRODUCCION.md declara aplicado) — ese caso pasa por
       # "Producción — aplicar migraciones reales" (production_migrations /
       # promote), no por aquí. Ver scripts/ci/verificar-huerfanas-repair.mjs.
+      # C35 / R08-03 (auditoría 30-nov-2026): `migration repair` reescribe el registro de producción sin correr SQL, y su
+      # historial mezcla dos esquemas de versión. Prohibido por APLICAR-EN-PRODUCCION.md (CT-BAS-08): falla cerrado aquí.
+      - name: Rechazar repair contra producción
+        env:
+          DESTINO: ${{ inputs.repair_migrations }}
+        run: |
+          set -euo pipefail
+          if [ "$DESTINO" = "production" ]; then
+            echo "::error::migration repair contra producción está prohibido (historial mixto, C35/R08-03). Ver supabase/APLICAR-EN-PRODUCCION.md."
+            exit 1
+          fi
       - name: Verificar que el bookkeeping no marque como aplicado lo que nunca corrió
         run: node scripts/ci/verificar-huerfanas-repair.mjs
       - name: Reparar (reverted -> applied) y confirmar con dry-run

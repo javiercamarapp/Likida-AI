@@ -30,6 +30,7 @@ begin
   elsif n <> 'Flota Demo' then
     raise exception 'el tenant % se llama "%" y no es el demo: no se borra', t, n;
   else
+    perform set_config('likida.baja_tenant_autorizada', t::text, true); -- 1025 (C35/N9): la demo lleva liquidaciones (nómina)
     delete from tenant where id = t;
     raise notice 'Flota Demo borrado (cascada).';
   end if;

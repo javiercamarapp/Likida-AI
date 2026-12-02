@@ -313,7 +313,7 @@ describe('armarParteMetricas — cifra + absoluto + fuente, y el $0 verdadero', 
     const parte = armarParteMetricas({
       activas: 0, mrrMxn: 0, activasSinPrecio: 0,
       pipeline: [{ estado: 'nuevo', n: 829 }, { estado: 'won', n: 0 }],
-      conteos: { operadores: 0, liquidaciones: 0, conversacionesWa: 0, usuarios: 3, usuariosPorRol: [] },
+      conteos: { operadores: 0, liquidaciones: 0, liquidacionesExternas: 0, externasRetenidas: 0, conversacionesWa: 0, usuarios: 3, usuariosPorRol: [] },
       costoIaUsd: 12.34, viajesProcesados: 0, porCobrar: 0, porCobrarMonto: 0,
     }, '2026-08-24');
     expect(parte).toContain('MRR: $0 — 0 suscripciones activas');
@@ -326,7 +326,7 @@ describe('armarParteMetricas — cifra + absoluto + fuente, y el $0 verdadero', 
     const parte = armarParteMetricas({
       activas: 1, mrrMxn: 9_500, activasSinPrecio: 0,
       pipeline: [{ estado: 'won', n: 2 }, { estado: 'cerrado', n: 1 }],
-      conteos: { operadores: 0, liquidaciones: 0, conversacionesWa: 0, usuarios: 0, usuariosPorRol: [] },
+      conteos: { operadores: 0, liquidaciones: 0, liquidacionesExternas: 0, externasRetenidas: 0, conversacionesWa: 0, usuarios: 0, usuariosPorRol: [] },
       costoIaUsd: 0, viajesProcesados: 0, porCobrar: 0, porCobrarMonto: 0,
     }, '2026-08-24');
     expect(parte).toContain('3 cerrados');
@@ -335,7 +335,7 @@ describe('armarParteMetricas — cifra + absoluto + fuente, y el $0 verdadero', 
   it('activas sin precio configurado ⇒ el MRR se declara incompleto, no se inventa', () => {
     const parte = armarParteMetricas({
       activas: 2, mrrMxn: null, activasSinPrecio: 1,
-      pipeline: [], conteos: { operadores: 0, liquidaciones: 0, conversacionesWa: 0, usuarios: 0, usuariosPorRol: [] },
+      pipeline: [], conteos: { operadores: 0, liquidaciones: 0, liquidacionesExternas: 0, externasRetenidas: 0, conversacionesWa: 0, usuarios: 0, usuariosPorRol: [] },
       costoIaUsd: 0, viajesProcesados: 0, porCobrar: 0, porCobrarMonto: 0,
     }, '2026-08-24');
     expect(parte).toContain('SIN CIFRA COMPLETA');

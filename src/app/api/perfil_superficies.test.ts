@@ -31,7 +31,7 @@ vi.mock('@/lib/supabase/admin', () => ({
   }),
 }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock('@/lib/ratelimit', () => ({ rateLimit: async () => true, clientIp: () => '1.1.1.1' }));
+vi.mock('@/lib/ratelimit', () => ({ rateLimit: async () => true, limiteAgotado: async () => false, clientIp: () => '1.1.1.1' }));
 vi.mock('@/lib/auth/session', () => ({
   getSessionTenant: async () => ({ userId: 'u1', tenantId: tenantDeSesion, rol, nombre: 'Ana', operadorId: null, avatarUrl: null }),
   SIN_ROL: 'sin_rol',

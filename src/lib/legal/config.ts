@@ -25,7 +25,10 @@ export const LEGAL_CONFIG = {
   razonSocial: datoLegal(process.env.LEGAL_ENTITY_NAME),
   domicilio: datoLegal(process.env.LEGAL_ENTITY_ADDRESS),
   jurisdiccion: datoLegal(process.env.LEGAL_JURISDICTION),
-  contacto: contactoConfigurado ?? 'likida.ai@gmail.com',
+  // C31 · H13-06 (30-nov-2026): el respaldo era un buzón de Gmail, que debilita la constancia de recepción ARCO
+  // y contradecía al aviso del sitio de marketing. Sin LEGAL_CONTACT_EMAIL se muestra el marcador, que no se
+  // confunde con un dato real (en producción la compuerta ya exige la variable). Ver docs/legal/aviso-unico.md.
+  contacto: contactoConfigurado ?? '[COMPLETAR: correo legal o de privacidad bajo control de la entidad]',
   contactoConfigurado,
   dpaVersion: datoLegal(process.env.LEGAL_DPA_VERSION),
   slaVersion: datoLegal(process.env.LEGAL_SLA_VERSION),

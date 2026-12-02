@@ -94,7 +94,7 @@ declare
     'producto_evento_mensual', 'prospecto_correo', 'prospecto_dossier', 'proveedor_emergencia', 'qa_corrida',
     'qa_corrida_foto', 'qa_corrida_paso', 'qa_foto', 'qa_foto_lectura', 'regla_aviso', 'regla_disparo', 'regla_vigilancia',
     'rep_emitido', 'reporte_direccion', 'rutina_mantenimiento', 'sat_cfdi_descargado', 'sat_cfdi_resolucion',
-    'sat_descarga_config', 'sat_descarga_solicitud', 'sat_paquete_xml', 'sitio_evento', 'superadmin_acceso',
+    'sat_descarga_config', 'sat_descarga_solicitud', 'sat_paquete_xml', 'sitio_evento', 'superadmin_acceso', 'superadmin_alta_factor', 'superadmin_factor_aprobado',
     'tenant_exportacion', 'tenant_whatsapp_linea', 'tms_ingesta', 'tms_mapeo', 'tms_sincronizacion', 'vacante',
     'viaje_lock', 'viaje_mercancia', 'vigia_sin_atender_config', 'wa_conversacion', 'wa_drenado_cadena', 'wa_meta_receipt',
     'wa_outbox', 'wa_ventana_contacto',

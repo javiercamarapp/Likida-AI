@@ -165,6 +165,8 @@ export function VistaOperadores({ tr = TR_OPERACION_ES,
       celda: (f) => (
         <span className="rv-eq__acciones">
           <BotonEnlace href={hrefDe(f)} variante="ghost" tamano="sm">{t('op.vr.ver')}</BotonEnlace>
+          {/* La ficha (30-nov-2026): datos, historial de bitácoras y perfil calculado; el dinero se queda en el servidor sin área `dinero`. */}
+          <BotonEnlace href={`/dashboard/operadores/${f.operadorId}${sufijo}`} variante="ghost" tamano="sm">{t('opf.ver')}</BotonEnlace>
           {f.editable && f.activo && f.telefono && f.invitacion && f.invitacion.estado !== 'enviada' && (
             <InvitarUno operadorId={f.operadorId} nombre={f.nombre} reintento={f.invitacion.estado === 'fallo'} accion={invitar} />
           )}

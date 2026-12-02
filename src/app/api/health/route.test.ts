@@ -149,6 +149,26 @@ describe('/api/health', () => {
     expect(alertarOperador).toHaveBeenCalledWith('cron.estado_no_ok', expect.objectContaining({ error: expect.stringContaining('gps (fallo: interruptor_ilegible)') }));
   });
 
+  // AUDITORÍA 30-nov (C23, H17-02): el piso de `cron.estado_no_ok` era UNA
+  // llave para todos los crons (`codigo=cron_estado_no_ok`): con `escalar` en
+  // rojo cada hora, una regresión nueva de otro cron caía en el piso ya tomado
+  // y no salía aviso. Una alerta por cron, con `cron` en el detalle (que la
+  // huella del piso ya lee), separa los incidentes.
+  it('dos crons en regresión: una alerta por cron, cada una con su `cron` (piso independiente)', async () => {
+    dbFalla = false;
+    alertarOperador.mockClear();
+    const ahora = new Date().toISOString();
+    latidos = frescos(
+      { id: 'escalar', ultimo_latido: ahora, estado: 'fallo', detalle: { codigo: 'fallos_en_barrido' } },
+      { id: 'liquidaciones-externas', ultimo_latido: ahora, estado: 'parcial', detalle: { codigo: 'correo_errores' } },
+    );
+    await GET(peticion());
+    const llamadas = alertarOperador.mock.calls.filter((c) => c[0] === 'cron.estado_no_ok');
+    expect(llamadas).toHaveLength(2);
+    expect(llamadas.map((c) => (c[1] as { cron?: string }).cron).sort()).toEqual(['escalar', 'liquidaciones-externas']);
+    expect(llamadas[0][1]).toMatchObject({ codigo: 'cron_estado_no_ok' });
+  });
+
   it('un latido fresco en fallo también degrada: frescura no oculta el resultado', async () => {
     dbFalla = false;
     alertarOperador.mockClear();

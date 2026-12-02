@@ -1,3 +1,4 @@
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoAccion, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
@@ -42,12 +43,12 @@ import {
   type FiltroDesglose, type FilaDesglose, type FilaSinPoliza, type FichasDesgloses, type LecturaDesgloses,
 } from './desgloses';
 import {
-  listarDesgloses, entregasDe, contarParaInsights, listarExcepciones, type CursorLista,
+  listarDesgloses, entregasDe, contarParaInsights, listarExcepciones, leerConfigCorreo, leerResumenLiquidaciones, type CursorLista,
 } from '@/lib/likida/liquidacion_externa/repo_correo';
-import { leerPorId } from '@/lib/likida/liquidacion_externa/repo';
 import { hoyMx, inicioDiaMx, finDiaMx } from '@/lib/formato';
 import { cargarDetalle, leerIdDetalle } from './detalle_desglose';
 import { PaginaConteosNomina } from './conteos-nomina';
+import { EnlaceAtencionContado } from './enlace-atencion';
 import type { Metadata } from 'next';
 import { getT, idiomaActual } from '@/lib/i18n/servidor';
 export async function generateMetadata(): Promise<Metadata> {
@@ -75,7 +76,7 @@ function puedeOperarLiquidacion(rol: string): boolean {
  *  Mismo patrón `safe` que inicio-contenido: una gráfica caída no tumba la
  *  página, pero TAMPOCO pinta un cero sin medir. */
 function safe<T>(fn: () => Promise<T>): Promise<T | null> {
-  return fn().catch(() => null);
+  return leerONull('dashboard.liquidacion.seccion_sin_leer', fn);
 }
 
 
@@ -105,8 +106,8 @@ async function fichasDesgloses(tenantId: string): Promise<FichasDesgloses> {
   const manana = new Date(Date.parse(inicioDiaMx(hoy)) + DIA_MS);
   const hace30 = new Date(Date.parse(inicioDiaMx(hoy)) - 29 * DIA_MS);
   const [deHoy, de30, listaRetenidos, sinPoliza] = await Promise.all([
-    contarParaInsights(tenantId, new Date(inicioDiaMx(hoy)), manana).catch(() => null),
-    contarParaInsights(tenantId, hace30, manana).catch(() => null),
+    leerONull('dashboard.liquidacion.sin_conteo_hoy', () => contarParaInsights(tenantId, new Date(inicioDiaMx(hoy)), manana)),
+    leerONull('dashboard.liquidacion.sin_conteo_30d', () => contarParaInsights(tenantId, hace30, manana)),
     // Los retenidos se leen completos (hasta 200, sin «siguiente»): de ahí salen el conteo y cuántos son «póliza provisional». `null` = no se pudo leer.
     (async () => {
       try {
@@ -168,6 +169,9 @@ async function cargarDesgloses(
       return { ok: true, fichas, filas: [], sinPoliza, siguiente: null, sinPolizaTruncada };
     }
     const cota = { desde: desde ? Date.parse(inicioDiaMx(desde)) : null, hasta: hasta ? Date.parse(finDiaMx(hasta)) : null };
+    // C09 · modo «solo RH»: la flota no manda al operador; su falta de entrega no es «Sin correo». Si no se lee, se pinta como siempre.
+    let soloRh = false;
+    try { const c = await leerConfigCorreo(tenantId); soloRh = c.ok && c.valor.enviaOperador === false; } catch { soloRh = false; }
     const filtrando = !!(filtro || desde || hasta);
     const limite = filtrando ? LOTE_FILTRADO : PAGINA_DESGLOSES;
     const filas: FilaDesglose[] = [];
@@ -182,13 +186,18 @@ async function cargarDesgloses(
         const t = Date.parse(d.creadoEn);
         return (cota.hasta === null || t <= cota.hasta) && (cota.desde === null || t >= cota.desde);
       });
+      // C22 (auditoría 30-nov-2026): los encabezados del lote en UNA consulta (antes, una por fila). Si esa lectura falla, las celdas
+      // quedan en «—» como antes con `leerPorId`; las entregas siguen por fila y su fallo sí tumba la lista (no se inventa un estado).
+      const encabezados = new Map((await leerResumenLiquidaciones(tenantId, dentro.map((d) => d.liquidacionExternaId)).catch(() => []))
+        .map((r) => [r.id, r] as const));
       const enriquecidos = await Promise.all(dentro.map(async (d) => {
-        const [liq, ent] = await Promise.all([leerPorId(tenantId, d.liquidacionExternaId).catch(() => null), entregasDe(tenantId, d.liquidacionExternaId)]);
+        const liq = encabezados.get(d.liquidacionExternaId) ?? null;
+        const ent = await entregasDe(tenantId, d.liquidacionExternaId);
         if (!ent.ok) throw new Error('entregas no disponibles');
         const fila: FilaDesglose = {
           liquidacionId: d.liquidacionExternaId, bitacora: bitacoraVisible(d), operador: liq?.operadorNombre ?? null,
-          periodoDesde: liq?.periodoDesde ?? null, periodoHasta: liq?.periodoHasta ?? null, neto: liq?.total ?? null,
-          moneda: liq?.moneda ?? 'MXN', terminal: d.terminal || null, destinos: destinosDe(ent.valor, d.retenidaMotivo),
+          periodoDesde: liq?.periodoDesde ?? null, periodoHasta: liq?.periodoHasta ?? null, neto: liq?.neto ?? null,
+          moneda: liq?.moneda ?? 'MXN', terminal: d.terminal || null, destinos: destinosDe(ent.valor, d.retenidaMotivo, { soloRh }),
         };
         return { d, fila };
       }));
@@ -371,6 +380,7 @@ export default async function PaginaAgenteLiquidacion({
     ];
     return (
       <VistaDesgloses tr={tr}
+        atencion={<Bloque mensaje={tx('atn.error')} esqueleto={null}><EnlaceAtencionContado tenantId={tenantId} contexto={contexto} tr={tr} /></Bloque>}
         desgloses={
           <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={<EsqTabla filas={5} />}>
             <SeccionDesgloses lectura={lectura} filtro={filtroDes} desde={desdeDes} hasta={hastaDes} contexto={contexto} />
@@ -629,6 +639,7 @@ export default async function PaginaAgenteLiquidacion({
   return (
     <VistaAgenteLiquidacion
       tr={tr}
+      atencion={<Bloque mensaje={tx('atn.error')} esqueleto={null}><EnlaceAtencionContado tenantId={tenantId} contexto={contexto} tr={tr} /></Bloque>}
       kpis={pKpis}
       liquidaciones={pLiqs}
       cola={{ cola: pCola, filtros, terminales: pTerminales, buscar: buscarFiltro, contexto, sufijo }}

@@ -84,7 +84,10 @@ jobs:
             exit 1
           fi
           crons=$(leer '.checks?.crons')
-          migracion=$(leer '.migracion?JSON.stringify(j.migracion):"sin campo"')
+          # Auditoría 30-nov (C23, H17-08): el repo y este log son PÚBLICOS. Solo
+          # los contadores de deriva; nunca la lista de migraciones aplicadas ni
+          # el motivo, que CT-SEG-12 reserva a quien tiene el token.
+          migracion="atras=$(leer '.migracion?.atras') adelante=$(leer '.migracion?.adelante')"
           echo "http=$status estado=$estado crons=$crons migracion=$migracion"
           if [ "$crons" = "config_ausente" ]; then
             echo "::warning::Hay un cron sin configurar (checks.crons=config_ausente). NO tumba el pulso a propósito: dejarlo rojo permanente esconde un cron muerto de verdad. Destrábalo en las variables de entorno."

@@ -45,6 +45,7 @@ import { VistaConfiguracionPeajes } from './vista';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
 import { type TAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('agentes');
   return { title: t('rest.configuracion_del_conciliador_de_peajes') };
@@ -574,7 +575,7 @@ export default async function PaginaConfiguracionPeajes({
   }
 
   // El kill switch solo se MUESTRA aquí (el cruce lo respeta); configurar no es operar.
-  const aviso = await avisoAgentePeajesApagado().catch(() => null);
+  const aviso = await leerONull('dashboard.peajes.sin_aviso_apagado', () => avisoAgentePeajesApagado());
 
   return (
     <VistaConfiguracionPeajes

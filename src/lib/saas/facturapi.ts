@@ -253,7 +253,9 @@ export async function timbrarMensualidad(datos: {
   // Si el total del PAC no es el que se cobró, alguien tiene que enterarse hoy
   // —hay 24h de plazo cómodo para cancelar— y no cuando el contador del cliente
   // cruce su estado de cuenta contra su papel de trabajo en la declaración.
-  if (datos.totalEsperado !== undefined && Math.abs(factura.total - datos.totalEsperado) > 0.01) {
+  // C37 / R07-06: en centavos enteros y con CUALQUIER diferencia. Con «IVA incluido» hay totales (p. ej. $210) que ningún
+  // subtotal reproduce con el IVA calculado encima: el CFDI sale ±1 centavo y antes `> 0.01` lo callaba.
+  if (datos.totalEsperado !== undefined && Math.round(factura.total * 100) !== Math.round(datos.totalEsperado * 100)) {
     logger.error('facturapi.total_no_cuadra', {
       uuid: factura.uuid, referencia: datos.referencia,
       totalCfdi: factura.total, totalCobrado: datos.totalEsperado, subtotalEnviado: subtotal,

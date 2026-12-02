@@ -6,9 +6,11 @@ import { avisarRelojesLegales, avisarVencimientos } from '@/lib/likida/relojes_l
 import { logger } from '@/lib/logger';
 import { codigoDeError } from '@/lib/observability/sentry';
 import { alertarOperador } from '@/lib/observability/alerta';
+import { errorDeBarrido, motivoDeFallo, motivoSinDestinatario, type MotorConFallo } from '@/lib/observability/escalar_motivos';
 import { puertaCron, registrarLatido, leerLatido, type EstadoLatido } from '@/lib/admin/salud';
 import { conRelojDuro } from '../_reloj_duro';
 import { appUrl } from '@/lib/env';
+import { conCorrelacion, nuevaCorrelacion } from '@/lib/observability/correlacion';
 import { tenantsConPerfil } from '@/lib/auth/perfil_tenant';
 
 export const runtime = 'nodejs';
@@ -188,7 +190,12 @@ function ilegible(interruptor: NombreInterruptor) {
   };
 }
 
+/** C28 (30-nov): cada corrida corre con su ID de correlación (`rid` en cada línea de log). */
 export async function GET(req: Request) {
+  return conCorrelacion(nuevaCorrelacion(), () => correr(req));
+}
+
+async function correr(req: Request) {
   // La puerta común (RES-7). Sin cuerpo en el 401 —a quien no está autorizado
   // no se le dice qué hay detrás— pero CON log y `codigo: 'cron_401'`, y con
   // alerta al operador cuando el secreto no está configurado.
@@ -265,6 +272,24 @@ export async function GET(req: Request) {
   // "verdes" sin que Vercel ni Sentry levantaran la mano. Un motor caído =
   // 500, para que la plataforma cuente el cron como FALLIDO.
   let huboFallo = false;
+  /** AUDITORÍA 30-nov (C23): QUÉ motor falló y con qué código. `huboFallo`
+   *  era un booleano y el latido salía `{cortados:0,cortesSeguidos:0}`: 13 días
+   *  en rojo sin causa consultable desde la base, el panel ni el correo. */
+  const motoresConFallo: MotorConFallo[] = [];
+  const marcarFallo = (motor: string, codigo: string, fallos?: number): void => {
+    huboFallo = true;
+    motoresConFallo.push({ motor, codigo, ...(fallos !== undefined ? { fallos } : {}) });
+  };
+  /** Un barrido que TERMINÓ pero con `fallos > 0`: mismo criterio que una
+   *  excepción (log de error + alerta + fallo). Antes solo subía `huboFallo`. */
+  const fallosEnBarrido = async (motor: string, fallos: number, evento = `cron.${motor}`): Promise<void> => {
+    logger.error(`cron.${motor}.fallos`, { fallos, codigo: 'fallos_en_barrido' });
+    await alertarOperador(evento, {
+      error: errorDeBarrido(motor, fallos),
+      codigo: 'fallos_en_barrido', cron: 'escalar', cual: motor, fallos,
+    });
+    marcarFallo(motor, 'fallos_en_barrido', fallos);
+  };
   /** Qué motor estaba corriendo si el reloj duro gana — para que el corte
    *  tenga nombre en el log y en el latido. */
   let enVuelo: string | null = null;
@@ -285,7 +310,7 @@ export async function GET(req: Request) {
       error: `El barrido "${etiqueta}" excedió su presupuesto individual (${presupuestoMs} ms) sin responder; se cortó y los barridos siguientes corrieron igual.`,
       codigo: 'timeout_individual',
     });
-    huboFallo = true;
+    marcarFallo(etiqueta, 'timeout_individual');
     return { error: `timeout individual (${presupuestoMs} ms) sin responder`, codigo: 'timeout_individual', motor: etiqueta };
   };
 
@@ -317,7 +342,7 @@ export async function GET(req: Request) {
       // El grito y el correo ya salieron de `leerInterruptor`; aquí solo se
       // cuenta como fallo para que la corrida NO salga en verde (A17).
       resultado.aceptacion = ilegible('agente:conductores');
-      huboFallo = true;
+      marcarFallo('aceptacion', 'interruptor_ilegible');
     } else if (conductores === 'apagado') {
       logger.warn('cron.conductores.saltado', { interruptor: 'agente:conductores' });
       resultado.aceptacion = { saltado: 'interruptor agente:conductores' };
@@ -348,10 +373,10 @@ export async function GET(req: Request) {
         // construcción — misma causa, mismo código, mismo issue. No hay tenant que
         // emitir: el motor corre global, sobre todas las flotas a la vez.
         const codigo = codigoDeError(e);
-        logger.error('cron.escalar.falló', { error, codigo });
+        void logger.excepcion('cron.escalar.falló', e, { codigo });
         await alertarOperador('cron.escalar', { error, codigo });
         resultado.aceptacion = { error };
-        huboFallo = true;
+        marcarFallo('aceptacion', codigo);
       }
     }
 
@@ -361,7 +386,7 @@ export async function GET(req: Request) {
     const cobranza = await leerInterruptorConReintento('agente:cobranza');
     if (cobranza === 'ilegible') {
       resultado.comprobacion = ilegible('agente:cobranza');
-      huboFallo = true;
+      marcarFallo('comprobacion', 'interruptor_ilegible');
     } else if (cobranza === 'apagado') {
       logger.warn('cron.cobranza.saltado', { interruptor: 'agente:cobranza' });
       resultado.comprobacion = { saltado: 'interruptor agente:cobranza' };
@@ -384,10 +409,10 @@ export async function GET(req: Request) {
         // Mismo criterio que el catch de arriba: código estable para el
         // fingerprint, alerta directa al operador del sistema.
         const codigo = codigoDeError(e);
-        logger.error('cron.cobranza.falló', { error, codigo });
+        void logger.excepcion('cron.cobranza.falló', e, { codigo });
         await alertarOperador('cron.cobranza', { error, codigo });
         resultado.comprobacion = { error };
-        huboFallo = true;
+        marcarFallo('comprobacion', codigo);
       }
     }
 
@@ -414,10 +439,10 @@ export async function GET(req: Request) {
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       const codigo = codigoDeError(e);
-      logger.error('cron.calcom.falló', { error, codigo });
+      void logger.excepcion('cron.calcom.falló', e, { codigo });
       await alertarOperador('cron.calcom', { error, codigo });
       resultado.calcom = { error };
-      huboFallo = true;
+      marcarFallo('calcom', codigo);
     }
 
     // ── EL TERCER BARRIDO: LOS RELOJES LEGALES (Fase 6) ─────────────────────
@@ -454,15 +479,17 @@ export async function GET(req: Request) {
         : rVencimientos;
       logger.info('cron.relojes.ok', { ...relojes, vencimientos });
       resultado.relojes = { incidencias: relojes, vencimientos };
-      if ((relojes as { fallos?: number }).fallos ?? 0) huboFallo = true;
-      if ((vencimientos as { fallos?: number }).fallos ?? 0) huboFallo = true;
+      const fallosIncidencias = Number((relojes as { fallos?: number }).fallos ?? 0);
+      const fallosVencimientos = Number((vencimientos as { fallos?: number }).fallos ?? 0);
+      if (fallosIncidencias > 0) await fallosEnBarrido('relojes_incidencias', fallosIncidencias, 'cron.relojes');
+      if (fallosVencimientos > 0) await fallosEnBarrido('vencimientos', fallosVencimientos, 'cron.relojes');
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       const codigo = codigoDeError(e);
-      logger.error('cron.relojes.falló', { error, codigo });
+      void logger.excepcion('cron.relojes.falló', e, { codigo });
       await alertarOperador('cron.relojes', { error, codigo });
       resultado.relojes = { error };
-      huboFallo = true;
+      marcarFallo('relojes', codigo);
     }
 
     // ── EL CUARTO BARRIDO: LAS REGLAS DE LA FLOTA (A19, mig. 0229) ──────────
@@ -493,15 +520,15 @@ export async function GET(req: Request) {
       } else {
         logger.info('cron.reglas.ok', { ...r });
         resultado.reglas = r;
-        if (r.fallos > 0) huboFallo = true;
+        if (r.fallos > 0) await fallosEnBarrido('reglas', r.fallos);
       }
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       const codigo = codigoDeError(e);
-      logger.error('cron.reglas.falló', { error, codigo });
+      void logger.excepcion('cron.reglas.falló', e, { codigo });
       await alertarOperador('cron.reglas', { error, codigo });
       resultado.reglas = { error };
-      huboFallo = true;
+      marcarFallo('reglas', codigo);
     }
 
     // ── EL QUINTO BARRIDO: EL ORQUESTADOR VIVO (P6, mig. 0651-0652) ──────────
@@ -518,15 +545,15 @@ export async function GET(req: Request) {
       } else {
         logger.info('cron.orquestador.ok', { ...orq });
         resultado.orquestador = orq;
-        if (orq.fallos > 0) huboFallo = true;
+        if (orq.fallos > 0) await fallosEnBarrido('orquestador', orq.fallos);
       }
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       const codigo = codigoDeError(e);
-      logger.error('cron.orquestador.falló', { error, codigo });
+      void logger.excepcion('cron.orquestador.falló', e, { codigo });
       await alertarOperador('cron.orquestador', { error, codigo });
       resultado.orquestador = { error };
-      huboFallo = true;
+      marcarFallo('orquestador', codigo);
     }
 
     // ── EL SEXTO BARRIDO: LOS COMPROBANTES HUÉRFANOS (19-oct-2026) ──────────
@@ -552,15 +579,15 @@ export async function GET(req: Request) {
       } else {
         logger.info('cron.huerfanos.ok', { ...huerfanos });
         resultado.huerfanos = huerfanos;
-        if (huerfanos.fallos > 0) huboFallo = true;
+        if (huerfanos.fallos > 0) await fallosEnBarrido('huerfanos', huerfanos.fallos);
       }
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       const codigo = codigoDeError(e);
-      logger.error('cron.huerfanos.falló', { error, codigo });
+      void logger.excepcion('cron.huerfanos.falló', e, { codigo });
       await alertarOperador('cron.huerfanos', { error, codigo });
       resultado.huerfanos = { error };
-      huboFallo = true;
+      marcarFallo('huerfanos', codigo);
     }
 
     enVuelo = null;
@@ -643,7 +670,20 @@ export async function GET(req: Request) {
     // Sólo se marca cuando ES la única causa: si además hubo un fallo real
     // en otro motor, `huboFallo` ya manda a `fallo` y no se enmascara nada.
     const calcomSinConfigurar = (resultado.calcom as { configured?: boolean } | undefined)?.configured === false;
-    const configAusente = !huboFallo && calcomSinConfigurar;
+    // AUDITORÍA 30-nov (C23): la causa real del rojo desde el 17-nov. Una flota
+    // con vencimientos por avisar y sin teléfono de encargado/admin sumaba a
+    // `fallos` y dejaba esta corrida en 500 cada hora. Es el mismo tipo de hueco
+    // que Cal.com sin llaves: lo destraba quien captura el teléfono, no el código.
+    const sinDestinatario = Number(
+      (resultado.relojes as { vencimientos?: { sinDestinatario?: number } } | undefined)?.vencimientos?.sinDestinatario ?? 0,
+    );
+    const motivosHueco = [
+      ...(calcomSinConfigurar ? ['Cal.com no configurado: faltan API key o webhook secret'] : []),
+      ...(sinDestinatario > 0
+        ? [motivoSinDestinatario(sinDestinatario)]
+        : []),
+    ];
+    const configAusente = !huboFallo && motivosHueco.length > 0;
     const respuesta = NextResponse.json(resultado, { status: huboFallo ? 500 : 200 });
     latido = {
       estado: huboFallo ? 'fallo' : (cortados > 0 || corteDuro || configAusente) ? 'parcial' : 'ok',
@@ -651,12 +691,26 @@ export async function GET(req: Request) {
         ? { cortesSeguidos, cortados, corteDuro: enVuelo }
         : configAusente
           ? {
-            cortesSeguidos, cortados, configAusente: true, motivo: 'Cal.com no configurado: faltan API key o webhook secret',
+            cortesSeguidos, cortados, configAusente: true, motivo: motivosHueco.join('; '),
             // Ni API key ni secreto = nadie contrató Cal.com (a propósito): visible, sin correo (ver `esIntegracionNoContratada`). Con solo uno puesto, sigue avisando.
-            noContratada: !process.env.CALCOM_API_KEY && !process.env.CALCOM_WEBHOOK_SECRET,
+            // Una flota sin destinatario SÍ es pendiente: con ella el hueco nunca es «no contratado».
+            noContratada: sinDestinatario === 0 && !process.env.CALCOM_API_KEY && !process.env.CALCOM_WEBHOOK_SECRET,
           }
           : { cortesSeguidos, cortados },
     };
+    if (huboFallo) {
+      // C23: el latido en `fallo` siempre nombra el motor y el código, y su
+      // `motivo` viaja tal cual al correo de `cron.estado_no_ok` (health).
+      // `configAusente:false` explícito: el motivo es prosa y no debe leerse
+      // como hueco de configuración.
+      latido.detalle = {
+        ...latido.detalle,
+        configAusente: false,
+        codigo: motoresConFallo[0]?.codigo ?? 'fallo_sin_motor',
+        motoresConFallo,
+        motivo: motivoDeFallo(motoresConFallo),
+      };
+    }
     return respuesta;
   } finally {
     // BE-7: en `finally`, y ésa es la corrección. Era la última sentencia del

@@ -61,6 +61,15 @@ describe('liberarEnvio', () => {
     expect(log.eventos[0]).toMatchObject({ accion: 'liberar_envio', actor: 'user-1', canal: 'correo' });
   });
 
+  it('C09 · modo «solo RH» (enviaOperador=false): liberar una retenida NO le manda el desglose al operador', async () => {
+    const { log, deps } = montar();
+    const base = deps.leerConfig;
+    deps.leerConfig = async (t) => ({ ...(await base(t))!, enviaOperador: false });
+    const r = await liberarEnvio(TENANT, LIQ, ADMIN, deps);
+    expect(r).toMatchObject({ estado: 'liberado', entregas: 2 });
+    expect(log.insertadas.map((e) => e.rol).sort()).toEqual(['coordinador', 'rh']);
+  });
+
   it('un tipo sin regla también se libera', async () => {
     const { log, deps } = montar({ excepciones: [excepcion(9, 'tipo_sin_regla')] });
     expect((await liberarEnvio(TENANT, LIQ, ADMIN, deps)).estado).toBe('liberado');
@@ -169,5 +178,32 @@ describe('H759-M5: liberar respeta el corte y no libera un original reemplazado'
     expect(claveSiguienteCorreccion('T1-B-0001')).toBe('T1-B-0001-R1');
     expect(claveSiguienteCorreccion('T1-B-0001-R1')).toBe('T1-B-0001-R2');
     expect(claveSiguienteCorreccion('T1-B-0001-R19')).toBe('T1-B-0001-R20');
+  });
+});
+
+describe('«Necesitan atención» (30-nov-2026)', () => {
+  it('Nómina y RH puede liberar; el contador no', async () => {
+    const a = montar();
+    expect(await liberarEnvio(TENANT, LIQ, { userId: 'u-n', rol: 'nomina' }, a.deps)).toMatchObject({ estado: 'liberado' });
+    const b = montar();
+    expect(await liberarEnvio(TENANT, LIQ, { userId: 'u-c', rol: 'contador' }, b.deps)).toMatchObject({ estado: 'rechazado', motivo: 'sin_permiso' });
+    expect(b.log.insertadas).toEqual([]);
+  });
+
+  it('la nota de quien libera queda en el evento', async () => {
+    const { deps, log } = montar();
+    await liberarEnvio(TENANT, LIQ, { ...ADMIN, nota: '  Revisado con nómina ' }, deps);
+    expect(log.eventos[0]).toMatchObject({ accion: 'liberar_envio', nota: 'Revisado con nómina' });
+  });
+
+  it('una bitácora DESCARTADA tras revisión ya no se libera (ni desde el detalle del desglose)', async () => {
+    const { deps, log } = montar();
+    deps.descartada = async () => true;
+    expect(await liberarEnvio(TENANT, LIQ, ADMIN, deps)).toMatchObject({ estado: 'rechazado', motivo: 'descartada' });
+    expect(log.insertadas).toEqual([]);
+    expect(log.liberada).toBe(0);
+    const c = montar();
+    c.deps.descartada = async () => null;
+    expect(await liberarEnvio(TENANT, LIQ, ADMIN, c.deps)).toMatchObject({ estado: 'rechazado', motivo: 'no_disponible' });
   });
 });

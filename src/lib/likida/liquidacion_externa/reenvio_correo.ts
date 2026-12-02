@@ -16,13 +16,14 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { puedeAdministrar } from '@/lib/auth/permisos';
-import { leerPorId, registrarEvento, type LiquidacionExterna, type TipoEvento } from './repo';
+import { buscarPorClave, leerPorId, registrarEvento, type LiquidacionExterna, type TipoEvento } from './repo';
 import {
   entregasDe, guardarContactoOperador, insertarEntregas, leerConfigCorreo, leerContactoOperador, leerDesglose, listarCoordinadores, rutaXlsxDesglose,
   type ConfigCorreo, type ContactoOperador, type Coordinador, type EntregaCorreo, type NuevaEntrega,
 } from './repo_correo';
 import { resolverDestinatarios, type RolDestinatario } from './correo_destinatarios';
 import { inicioVentanaHoy } from './entrega_correo';
+import { claveSiguienteCorreccion } from './liberar_envio';
 
 /** Máximo de reenvíos por desglose y por día (hora de México). */
 export const MAX_REENVIOS_POR_DIA = 5;
@@ -41,7 +42,7 @@ export interface OpcionesReenvio {
 
 export type MotivoRechazo =
   | 'sin_permiso' | 'no_encontrada' | 'correo_invalido' | 'correo_nuevo_no_aplica' | 'en_curso' | 'limite_diario'
-  | 'sin_destinatarios' | 'sin_archivo' | 'no_disponible' | 'omitido_por_corte';
+  | 'sin_destinatarios' | 'sin_archivo' | 'no_disponible' | 'omitido_por_corte' | 'reemplazado';
 
 export type ResultadoReenvio =
   | { estado: 'reenviado'; generacion: number; entregas: number; roles: RolDestinatario[]; avisos: string[] }
@@ -63,6 +64,11 @@ export interface DependenciasReenvio {
    * de reenviar; sin esta dependencia el reenvío se rechaza (fail-cerrado).
    */
   leerDesglose?: (tenantId: string, liquidacionId: string) => Promise<{ existe: boolean; retenidaMotivo: string | null } | null>;
+  /**
+   * C37 / R07-02: ¿ya existe la corrección siguiente (`<clave>-R<n+1>`)? `null` = no se pudo leer. La misma validación que
+   * `liberarEnvio`: un original reemplazado no se reenvía (saldrían cifras que la flota ya corrigió).
+   */
+  existeCorreccionSiguiente?: (tenantId: string, claveExterna: string) => Promise<boolean | null>;
   /** Ruta del Excel que la recepción ya subió (direccionada por clave + huella). */
   rutaXlsx?: (tenantId: string, claveExterna: string, huella: string) => string;
 }
@@ -78,6 +84,9 @@ export const dependenciasReenvioPorOmision: DependenciasReenvio = {
   insertarEntregas,
   registrarEvento,
   leerDesglose: async (t, id) => { const l = await leerDesglose(t, id); return l.ok ? { existe: l.valor !== null, retenidaMotivo: l.valor?.retenidaMotivo ?? null } : null; },
+  existeCorreccionSiguiente: async (t, clave) => {
+    try { return (await buscarPorClave(t, claveSiguienteCorreccion(clave))) !== null; } catch { return null; }
+  },
   rutaXlsx: rutaXlsxDesglose,
 };
 
@@ -174,6 +183,12 @@ export async function reenviarDesglose(
   if (cab === null) return rechazo('no_disponible', 'No pude leer el estado de este desglose. Intenta de nuevo en unos minutos.');
   if (cab.existe && cab.retenidaMotivo) {
     return rechazo('no_disponible', 'Este desglose está retenido: decide enviarlo con «Liberar envío» en lugar de reenviarlo.');
+  }
+  // C37 / R07-02: un original ya reemplazado por su corrección no se reenvía; lo que se manda es la corrección.
+  if (deps.existeCorreccionSiguiente) {
+    const hay = await deps.existeCorreccionSiguiente(tenantId, liq.claveExterna);
+    if (hay === null) return rechazo('no_disponible', 'No pude leer el estado de este desglose. Intenta de nuevo en unos minutos.');
+    if (hay) return rechazo('reemplazado', 'Este desglose ya fue reemplazado por una corrección: reenvía la corrección, no el original.');
   }
 
   // El archivo es el mismo de la entrega original (misma huella): se hereda de la generación más reciente que lo tenga. Las entregas del

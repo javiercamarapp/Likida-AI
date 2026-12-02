@@ -6,6 +6,7 @@ export const PISTAS_EN: Readonly<Record<string, PistaEn>> = {
   '/dashboard/integraciones': { titulo: 'This screen was merged into Connections', texto: 'What you are looking for now lives in Connections. This address still opens so saved links do not break.' },
   '/dashboard/carta-porte/borrador/[id]': { titulo: 'The Carta Porte draft', texto: 'Review what is missing and who declares it. The draft is validated before stamping; nothing is issued here.' },
   '/dashboard/agentes/liquidacion/formato': { titulo: 'Your settlement format', texto: 'Likida takes the payment data and sends it to the driver in the format you already use.' },
+  '/dashboard/agentes/liquidacion/atencion': { titulo: 'What needs attention', texto: 'Held, unusual or unsaved logs. Open each one and decide: release and send, leave pending or discard.' },
   '/dashboard/agentes/liquidacion/configuracion': { titulo: 'How the statement is delivered', texto: 'Who receives it, how it looks and which items hold the delivery.' },
   '/dashboard/agentes/peajes/configuracion': { titulo: 'Reconciler settings', texto: 'Mailbox, inputs and mappings the agent uses to match the statement against the trips.' },
   '/dashboard/agentes/peajes/reclamacion': { titulo: 'Claim report', texto: 'The candidate matches for a claim, the monthly close and the follow-up of each claim.' },

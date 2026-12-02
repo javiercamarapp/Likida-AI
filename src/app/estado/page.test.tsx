@@ -14,7 +14,7 @@ const dia = (n: number) => new Date(Date.UTC(2026, 8, 4 + n)).toISOString().slic
 const resumen = (componente: EstadoPublico['resumen'][number]['componente'], celda: 'ok' | 'caido' | 'sin_medicion', pct: number | null) => ({
   componente,
   dias: Array.from({ length: 30 }, (_, i) => ({ dia: dia(i), celda: i === 29 ? celda : 'sin_medicion' as const })),
-  muestras: pct === null ? 0 : 288, diasMedidos: pct === null ? 0 : 1, disponibilidadPct: pct,
+  muestras: pct === null ? 0 : 288, diasMedidos: pct === null ? 0 : 1, disponibilidadPct: pct, diasDegradados: 0,
 });
 
 let estado: EstadoPublico | Error;
@@ -51,6 +51,18 @@ describe('M3 (ronda 19): rate limit por IP como /api/health', () => {
 });
 
 describe('la página pública de estado', () => {
+  // AUDITORÍA 30-nov (C23, 05-H6): «Degradado» al lado de «100.00 %» y de una
+  // descripción que afirmaba «terminan bien» en la misma fila.
+  it('con días degradados los cuenta junto a la disponibilidad, y la descripción no afirma que todo termina bien', async () => {
+    const e = sano();
+    e.actual.crons = 'degradado';
+    e.resumen = e.resumen.map((r) => (r.componente === 'crons' ? { ...r, diasMedidos: 13, diasDegradados: 13 } : r));
+    estado = e;
+    const h = await html();
+    expect(h).toContain('13 días con degradación');
+    expect(h).not.toContain('terminan bien');
+  });
+
   it('muestra los cinco componentes, su disponibilidad medida y 30 celdas por componente', async () => {
     const h = await html();
     for (const n of ['Aplicación', 'Base de datos', 'Procesos programados', 'WhatsApp', 'Correo']) expect(h).toContain(n);

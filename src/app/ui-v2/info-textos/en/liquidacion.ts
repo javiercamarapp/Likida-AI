@@ -233,6 +233,29 @@ export const INFO_LIQUIDACION_EN: Record<keyof typeof INFO_LIQUIDACION, InfoText
     'Your fleet’s exceptions, ordered by the last time they occurred. If they could not be read, it says so instead of showing “no exceptions”.',
     'Resolve the visible ones to see the rest; each one says what to fix.',
   ),
+  // ── Needs attention (30-nov-2026) ─────────────────────────────────────────
+  'atencion.bandeja': V(
+    'Inbox', 'Held, unusual or unsaved logs, with their reason and the status of their decision.',
+    'Gathers held breakdowns, the ones flagged as unusual (net above 2 times the average of their last 8 logs, or a new item, with at least 3 previous ones) and the exceptions that kept a breakdown from being saved. It filters by type, reason, status, driver and dates, and pages 25 at a time over the full list.',
+    'Your fleet’s breakdowns, events and exceptions. If something could not be read, the inbox says so instead of showing up empty.',
+    'Open each detail to release it, leave it pending with a note or discard it.',
+  ),
+  'atencion.detalle': V(
+    'Detail', 'A log that needs attention, with its full reason, its breakdown and its decision history.',
+    'It does not calculate the payment: it shows the lines as they arrived. The unusual flag is recalculated when the detail opens, using the driver’s history.',
+    'A log from your fleet. The fleet owner and Payroll and HR decide; everyone else can only see it.',
+    'Release and send, leave pending with a note or discard with a reason.',
+  ),
+  'atencion.abiertas': V(
+    'Need attention', 'How many logs still lack a final decision.',
+    'Counts the ones not reviewed or pending. Released and discarded ones no longer count.',
+    'Your fleet’s whole inbox, without filters.',
+  ),
+  'atencion.filtradas': V(
+    'With this filter', 'How many logs match the filter you chose.',
+    'Counts the full filtered list, not just the visible page.',
+    'Your fleet’s inbox with the filters above.',
+  ),
   // ── Email breakdown settings ─────────────────────────────────────────────────
   'liquidacion_config.entrega': V(
     'Breakdown delivery', 'Channel the breakdown goes out through, sender, and whether email sending is on.',

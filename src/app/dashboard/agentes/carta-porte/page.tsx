@@ -18,6 +18,7 @@ import { FichaCorridas } from '../ficha-corridas';
 import { Bloque, EsqTabla } from '../../bloque';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT('agentes')).t('cartaporte.page.titulo') };
 }
@@ -118,7 +119,7 @@ export default async function PaginaAgenteCartaPorte({
   // CT-A345-04: ¿están cargados los catálogos del SAT? `null` = no se pudo leer (la vista lo dice; no pinta ceros).
   const catalogosSat = (await repoDocs.contarCatalogosSat(CATALOGOS_SAT_VALIDACION.map((c) => c.catalogo))) ?? 'no_leido';
 
-  const pCorridas = ultimasCorridas(tenantId, 'carta_porte').catch(() => null);
+  const pCorridas = leerONull('dashboard.carta_porte.sin_corridas', () => ultimasCorridas(tenantId, 'carta_porte'));
 
   return (
     <VistaAgenteCartaPorte

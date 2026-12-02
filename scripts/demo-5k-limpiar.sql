@@ -42,6 +42,7 @@ begin
   -- Las cuentas web ligadas al tenant (si alguien creó alguna) caen por cascade
   -- en app_user; el usuario de auth.users NO — queda sin fila en app_user
   -- (= "alta pendiente"). La demo no crea ninguna: Javier entra con su superadmin.
+  perform set_config('likida.baja_tenant_autorizada', t::text, true); -- 1016 (C35): la demo TPS lleva facturas emitidas
   delete from tenant where id = t;
   raise notice 'TPS borrado en % (cascada: terminal, operador, unidad, cliente, tarifa, viaje, gasto, liquidacion, pod, incidencia, mantenimiento, comprobante_huerfano, factura_emitida, pago_recibido, impersonacion_dia)',
     clock_timestamp() - t0;

@@ -39,6 +39,23 @@ export const INFO_OPERACION = {
     'Elige el archivo y revisa el resumen: los folios saltados indican qué operador, unidad o cliente falta dar de alta.',
   ),
   // ── operadores ──
+  'operadores.ficha_datos': V(
+    'Datos', 'Quién es el operador y cómo localizarlo.',
+    'No calcula nada: muestra el número de empleado, el tipo con el que llegó su última bitácora, su correo, su WhatsApp, cuándo se dio de alta y si sigue activo.',
+    'El registro de operadores de tu flota.',
+    'Usa Editar datos para corregir lo que esté mal.',
+  ),
+  'operadores.ficha_perfil': V(
+    'Perfil calculado', 'Cómo se ven los pagos de este operador a lo largo del tiempo.',
+    'Sobre todas sus bitácoras: cuántas son, la primera y la última, el neto promedio, mínimo y máximo, cuántas por mes, los conceptos que más se repiten, las unidades que manejó y cuántas se retuvieron o se marcaron como extraordinarias.',
+    'Todas las bitácoras del operador en tu flota. Los importes solo los ve quien tiene acceso al dinero.',
+  ),
+  'operadores.ficha_historial': V(
+    'Historial de bitácoras', 'Todas las bitácoras del operador, de la más nueva a la más vieja.',
+    'Una fila por bitácora con su fecha, periodo, neto y estado (enviada, retenida, liberada, descartada o pendiente). Se pagina en páginas de 20.',
+    'Bitácoras de tu flota. El neto y el Excel solo los ve quien tiene acceso al dinero.',
+    'Abre una bitácora para ver su detalle o descarga su Excel.',
+  ),
   'operadores.activos': V(
     'Operadores activos',
     'Operadores de tu flota marcados como activos.',

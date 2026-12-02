@@ -29,7 +29,7 @@ type RespuestaInterruptor = { data: { apagado: boolean } | null; error: { messag
  *  (el default del catálogo: ENCENDIDO). */
 let interruptores: Record<string, RespuestaInterruptor>;
 
-const logs = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+const logs = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), excepcion: vi.fn(async () => {}) };
 vi.mock('@/lib/logger', () => ({ logger: logs }));
 
 vi.mock('@/lib/supabase/admin', () => ({

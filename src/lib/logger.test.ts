@@ -95,6 +95,27 @@ describe('logger — lo que sí es dato personal se borra entero', () => {
     expect(salida).not.toContain('XAXX010101000');
   });
 
+  // AUDITORÍA 30-nov (C28, H16-11): la CURP (18) no cumplía el patrón de RFC
+  // (falla el `\b`) y el NSS (11 dígitos) no tenía regla: un `err` de texto
+  // libre (Postgres, parser de Excel, IA) los emitía en claro. Valores
+  // genéricos de prueba, no de personas.
+  it('la CURP se borra entera, también dentro de texto libre', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    logger.error('padron.fila_invalida', { curp: 'XEXX010101HNEXXXA4', err: 'duplicado: XEXX010101HNEXXXA4 ya existe' });
+    const salida = ultimaLinea(spy);
+    expect(salida).not.toContain('XEXX010101HNEXXXA4');
+    expect(salida).toContain('[CURP]');
+  });
+
+  it('el NSS de 11 dígitos se borra, sin tocar un epoch de 10 ni de 13', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    logger.error('padron.fila_invalida', { err: 'NSS 12345678901 inválido', t10: 'epoch 1764547200', t13: 'ms 1764547200000' });
+    const salida = ultimaLinea(spy);
+    expect(salida).not.toContain('12345678901');
+    expect(salida).toContain('[NSS]');
+    expect(salida).toContain('1764547200000');
+  });
+
   it('el wa_id mexicano de 13 dígitos se redacta', () => {
     // `wa.ratelimit` en el webhook emitía "from":"5219993700779" SIN redactar:
     // el wa_id que entrega Meta lleva el "1" y no cabía en \b\+?52\d{10}\b.

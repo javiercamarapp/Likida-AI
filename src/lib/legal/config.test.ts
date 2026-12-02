@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { datoLegal, estadoLegalProduccion, exigirLegalEnProduccion, LEGAL_PLACEHOLDERS } from './config';
+import { datoLegal, estadoLegalProduccion, exigirLegalEnProduccion, LEGAL_CONFIG, LEGAL_PLACEHOLDERS } from './config';
 
 describe('gate legal enterprise', () => {
   afterEach(() => { delete process.env.LEGAL_ENFORCE_PRODUCTION; });
@@ -30,5 +30,11 @@ describe('gate legal enterprise', () => {
   it('bloquea explícitamente cuando se exige producción', () => {
     process.env.LEGAL_ENFORCE_PRODUCTION = 'true';
     expect(() => exigirLegalEnProduccion()).toThrow('LEGAL_PRODUCTION_BLOCKED');
+  });
+
+  it('C31 · H13-06 (30-nov-2026): sin LEGAL_CONTACT_EMAIL el contacto es el marcador, no un buzón de correo gratuito', () => {
+    expect(LEGAL_CONFIG.contactoConfigurado).toBeNull();
+    expect(LEGAL_CONFIG.contacto).toBe(LEGAL_PLACEHOLDERS.contacto);
+    expect(LEGAL_CONFIG.contacto).not.toMatch(/@(gmail|hotmail|outlook|yahoo)\./i);
   });
 });

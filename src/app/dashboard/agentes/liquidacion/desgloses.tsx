@@ -38,7 +38,7 @@ import { rico as ricoT } from '@/lib/i18n/rico';
 export type RolVisible = 'operador' | 'coordinador' | 'rh';
 export const ROLES_VISIBLES: readonly RolVisible[] = ['operador', 'coordinador', 'rh'];
 
-export type EstadoDestino = 'entregado' | 'enviado' | 'pendiente' | 'no_entregado' | 'omitido' | 'sin_correo' | 'retenido' | 'sin_dato';
+export type EstadoDestino = 'entregado' | 'enviado' | 'pendiente' | 'no_entregado' | 'omitido' | 'sin_correo' | 'no_aplica' | 'retenido' | 'sin_dato';
 
 export interface DestinoVista {
   estado: EstadoDestino;
@@ -153,9 +153,10 @@ const ESTADO_DE_ENTREGA: Record<EstadoEntregaCorreo, EstadoDestino> = {
 /**
  * El estado de CADA destinatario de un desglose. Una reposición (generación más alta) reemplaza a la anterior; si un rol tiene
  * varios correos (RH puede tener hasta tres), manda el peor: una persona que no recibió no se tapa con otra que sí.
- * Un desglose retenido no salió a nadie. Sin entrega del operador y sin retención ⇒ «Sin correo» (no hay a dónde mandarlo).
+ * Un desglose retenido no salió a nadie. Sin entrega del operador y sin retención ⇒ «Sin correo» (no hay a dónde mandarlo), salvo
+ * en el modo «solo RH» (C09, `soloRh`): la flota no manda al operador, así que su ausencia es «No aplica», no un problema.
  */
-export function destinosDe(entregas: EntregaCorreo[], retenidaMotivo: string | null): Record<RolVisible, DestinoVista> {
+export function destinosDe(entregas: EntregaCorreo[], retenidaMotivo: string | null, opciones: { soloRh?: boolean } = {}): Record<RolVisible, DestinoVista> {
   if (retenidaMotivo) {
     const retenidoPor = /^póliza provisional/i.test(retenidaMotivo) ? 'poliza_provisional' : /neto/i.test(retenidaMotivo) ? 'neto' : 'revision';
     return { operador: { estado: 'retenido', retenidoPor }, coordinador: { estado: 'retenido', retenidoPor }, rh: { estado: 'retenido', retenidoPor } };
@@ -163,7 +164,7 @@ export function destinosDe(entregas: EntregaCorreo[], retenidaMotivo: string | n
   const out = {} as Record<RolVisible, DestinoVista>;
   for (const rol of ROLES_VISIBLES) {
     const deRol = entregas.filter((e) => e.rol === rol);
-    if (deRol.length === 0) { out[rol] = { estado: rol === 'operador' ? 'sin_correo' : 'sin_dato' }; continue; }
+    if (deRol.length === 0) { out[rol] = { estado: rol === 'operador' ? (opciones.soloRh ? 'no_aplica' : 'sin_correo') : 'sin_dato' }; continue; }
     const gen = Math.max(...deRol.map((e) => e.generacion));
     const peor = deRol.filter((e) => e.generacion === gen).sort((a, b) => PRIORIDAD[a.estado] - PRIORIDAD[b.estado])[0];
     out[rol] = { estado: ESTADO_DE_ENTREGA[peor.estado], en: peor.rebotadaEn ?? peor.entregadaEn ?? peor.enviadaEn };
@@ -199,6 +200,7 @@ export function rotuloDestino(d: DestinoVista, tx: TAgentes = TR_ES.t): { rotulo
     case 'no_entregado': return { rotulo: tx('rest.no_se_pudo_entregar'), tono: 'bad' };
     case 'omitido': return { rotulo: tx('rest.no_se_envio'), tono: 'muted' };
     case 'sin_correo': return { rotulo: tx('rest.sin_correo'), tono: 'bad' };
+    case 'no_aplica': return { rotulo: tx('rest.no_aplica_solo_rh'), tono: 'muted' };
     case 'retenido': return { rotulo: d.retenidoPor === 'neto' ? 'Retenido: neto negativo' : d.retenidoPor === 'poliza_provisional' ? tx('rest.retenido_poliza_provisional') : tx('rest.retenido_pide_revision'), tono: 'warn' };
     default: return { rotulo: '—', tono: 'muted' };
   }
@@ -470,6 +472,7 @@ const mensajes = (tx: TAgentes = TR_ES.t): Record<string, MensajeDesglose> => ({
   r_omitido_por_corte: { texto: tx('rest.este_desglose_es_anterior_a_la'), tono: 'bad' },
   r_reemplazado: { texto: tx('rest.este_desglose_ya_fue_reemplazado_por'), tono: 'bad' },
   r_no_liberable: { texto: tx('rest.este_desglose_trae_un_concepto_que'), tono: 'bad' },
+  r_descartada: { texto: tx('atn.msg.r_descartada'), tono: 'bad' },
 });
 
 /** Solo los códigos conocidos: un texto inventado en la URL no se pinta. */
@@ -764,14 +767,17 @@ export async function SeccionExcepciones(p: SeccionExcepcionesProps) {
 /** El marco de la pantalla de un tenant que recibe el desglose por correo: la sección y los avisos, sin los KPIs, la cola ni la estrategia del flujo de fotos.
  *  Es una tabla maestra de Rovaq: cabecera → (filtros → tira → tabla → lectura, que pinta la propia sección) → cargas → detalle → excepciones → avisos,
  *  todo apilado a 12 px en UNA columna. */
-export function VistaDesgloses({ desgloses, detalle, excepciones, notificaciones, cargas, tr = TR_ES }: {
+export function VistaDesgloses({ desgloses, detalle, excepciones, notificaciones, cargas, atencion, tr = TR_ES }: {
   desgloses: React.ReactNode; detalle?: React.ReactNode; excepciones?: React.ReactNode; notificaciones?: React.ReactNode;
   /** Ola 1 · A1: la subida de archivos (desgloses y correos de operadores) mientras el sistema del cliente no manda los datos solo. */
-  cargas?: React.ReactNode; tr?: TrAgentes;
+  cargas?: React.ReactNode;
+  /** 30-nov-2026: «N necesitan atención», el enlace a la bandeja (`enlace-atencion.tsx`). */
+  atencion?: React.ReactNode; tr?: TrAgentes;
 }) {
   const { t: tx } = tr;
   return (
-    <EsqueletoTablaMaestra titulo={tx('liquidacion.vista.liquidacion_automatica')} apoyo={tx('rest.los_desgloses_de_liquidacion_que_llegan')} acciones={cargas}>
+    <EsqueletoTablaMaestra titulo={tx('liquidacion.vista.liquidacion_automatica')} apoyo={tx('rest.los_desgloses_de_liquidacion_que_llegan')}
+      acciones={atencion || cargas ? <>{atencion}{cargas}</> : undefined}>
       <div className="rv-ag-pila">
         {desgloses}
         {detalle}

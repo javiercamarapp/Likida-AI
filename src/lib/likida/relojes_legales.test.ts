@@ -285,7 +285,12 @@ describe('avisarVencimientos — un aviso por umbral, sellado después de mandar
     expect(tablas.upserts.filter((u) => u.tabla === 'aviso_vigencia').length).toBeGreaterThan(0);
   });
 
-  it('sin teléfono de jefe no se manda a nadie — y cuenta como fallo visible', async () => {
+  // AUDITORÍA 30-nov (C23): una flota sin teléfono de encargado/admin contaba
+  // como `fallos` y tenía al cron `escalar` en `fallo` cada hora desde el
+  // 17-nov (168 de 168 corridas). No es una regresión del código: es un hueco
+  // de configuración de esa flota. Se cuenta aparte, visible, sin sello (en
+  // cuanto capturen el teléfono, el aviso sale) y sin pintar la corrida en rojo.
+  it('sin teléfono de jefe no se manda a nadie — cuenta como hueco `sinDestinatario`, no como fallo', async () => {
     telefonoJefeDe.mockResolvedValueOnce(null as never);
     tablas.respuestas.set('unidad', [
       { id: 'u1', tenant_id: 't1', numero_economico: 'C2-08', poliza_vence: '2026-09-01', permiso_sict_vence: null, verificacion_vence: null },
@@ -295,8 +300,10 @@ describe('avisarVencimientos — un aviso por umbral, sellado después de mandar
     tablas.respuestas.set('aviso_vigencia', []);
 
     const r = await avisarVencimientos(AHORA);
-    expect(r.fallos).toBe(1);
+    expect(r.fallos).toBe(0);
+    expect(r.sinDestinatario).toBe(1);
     expect(sendText).not.toHaveBeenCalled();
+    expect(tablas.upserts.filter((u) => u.tabla === 'aviso_vigencia')).toHaveLength(0);
   });
 
   // ── AUDITORÍA FABLE CICLO 2 ────────────────────────────────────────────────

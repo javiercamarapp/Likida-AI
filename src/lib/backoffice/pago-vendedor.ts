@@ -82,11 +82,33 @@ export async function registrarCfdiHonorarios(
   return { pagoId: String((data as { id: string }).id), montoCent: saldo.porPagarCent };
 }
 
+const RESULTADOS_FALTA: ReadonlySet<string> = new Set<FaltaParaAutorizar>(['cfdi_honorarios', 'saldo_no_positivo', 'monto_invalido', 'monto_excede_saldo']);
+
 /**
  * Autoriza un pago. BLOQUEADO sin CFDI de honorarios, sin saldo positivo o con un monto mayor al saldo. `montoPesos` opcional: pagar menos
- * que el saldo es válido; más, no. Compare-and-set sobre el estado.
+ * que el saldo es válido; más, no.
+ * C37 / R07-07 (re-auditoría 1-dic-2026): la decisión vive en la RPC `bo_autorizar_pago_vendedor` (mig. 1027), que bloquea `for update`
+ * los pagos del vendedor y recalcula el saldo en la misma transacción: dos autorizaciones simultáneas del mismo vendedor ya no leen el
+ * mismo saldo. Sin la 1027 aplicada se sigue por el camino anterior (compare-and-set sobre el estado del pago).
  */
 export async function autorizarPago(pagoId: string, montoPesos: number | null, actorId: string): Promise<{ montoCent: number }> {
+  const { data, error } = await supabaseAdmin().rpc('bo_autorizar_pago_vendedor', {
+    p_pago: pagoId, p_monto_cent: montoPesos === null ? null : centavos(montoPesos), p_actor: actorId,
+  });
+  if (error && esTablaAusente(error)) return autorizarPagoSinCandado(pagoId, montoPesos, actorId);
+  if (error) throw new Error(`autorizarPago: ${error.message}`);
+  const r = (data ?? {}) as { resultado?: string; saldo_cent?: number | null; monto_cent?: number | null };
+  if (r.resultado === 'ok') return { montoCent: Number(r.monto_cent) };
+  if (r.resultado === 'no_existe') throw errBo('vend_pago.err_no_existe');
+  if (r.resultado === 'ya_autorizado') throw errBo('vend_pago.err_ya_autorizado');
+  if (r.resultado && RESULTADOS_FALTA.has(r.resultado)) {
+    throw errBo(CLAVE_FALTA[r.resultado as FaltaParaAutorizar], { monto: (Number(r.saldo_cent ?? 0) / 100).toFixed(2) });
+  }
+  throw new Error(`autorizarPago: respuesta inesperada de la base (${String(r.resultado)})`);
+}
+
+/** El camino previo a la 1027: lee el saldo y hace compare-and-set sobre el estado del pago (no serializa por vendedor). */
+async function autorizarPagoSinCandado(pagoId: string, montoPesos: number | null, actorId: string): Promise<{ montoCent: number }> {
   const pago = await leerPago(pagoId);
   if (pago.estado !== 'borrador') throw errBo('vend_pago.err_ya_autorizado');
   const saldo = await leerSaldoDeVendedor(pago.vendedorId);
