@@ -12,6 +12,7 @@ import { VistaSitios } from './vista';
 import type { ResultadoSitio } from './formas';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('agentes');
   return { title: t('rest.catalogo_de_sitios') };
@@ -37,10 +38,10 @@ export default async function PaginaSitios({ searchParams }: { searchParams: Pro
 
   const [lista, catalogos, sinSitio, selector] = await Promise.all([
     listarSitios(tenantId, { busqueda }).catch((e) => { logger.warn('sitios.no_leidos', { tenantId, err: e instanceof Error ? e.message : String(e) }); return null; }),
-    leerCatalogosFiltro(tenantId).catch(() => null),
+    leerONull('dashboard.sitios.sin_catalogos', () => leerCatalogosFiltro(tenantId)),
     leerTextosSinSitio(tenantId, new Date()).catch((e) => { logger.warn('equivalencias.textos_no_leidos', { tenantId, err: e instanceof Error ? e.message : String(e) }); return null; }),
     // A37-S13-03: los selectores (padre, «Textos sin sitio») NO deben heredar el tope de 200 ni el filtro ?q de la tabla.
-    listarSitios(tenantId, { limite: 500, soloActivas: true }).catch(() => null),
+    leerONull('dashboard.sitios.sin_selector_sitios', () => listarSitios(tenantId, { limite: 500, soloActivas: true })),
   ]);
   const descargaCsv = sinSitio && sinSitio.textos.length > 0 ? `data:text/csv;charset=utf-8,${encodeURIComponent(csvTextosSinSitio(sinSitio.textos))}` : null;
   const editarId = sp.editar && UUID.test(sp.editar) ? sp.editar.toLowerCase() : null;

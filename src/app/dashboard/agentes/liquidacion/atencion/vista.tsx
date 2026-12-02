@@ -341,14 +341,18 @@ function BloqueSinRegla({ sinRegla, liberar, tx }: { sinRegla: LiberablesSinRegl
     <div id="bloque-sin-regla">
       <Tarjeta titulo={tx('atn.bloque.titulo')}>
         <p className="rv-liq-sub">{tx('atn.bloque.texto', { total: numero(total), tipos })}</p>
-        <form action={liberar} className="rv-liq-acciones rv-liq-acciones--forma">
-          <CampoTextarea id="atn-nota-bloque" name="nota" etiqueta={tx('atn.bloque.nota')} maxLength={500} rows={2} />
-          <BotonConfirmar
-            etiqueta={tx('atn.bloque.boton')} titulo={tx('atn.bloque.boton')}
-            descripcion={tx('atn.bloque.desc', { tope: TOPE_LIBERAR_EN_BLOQUE, total: numero(total) })}
-            etiquetaConfirmar={tx('atn.bloque.si')} tono="normal" className="rv-btn rv-btn--primary"
-          />
-        </form>
+        {Object.entries(sinRegla.porTipo).sort((a, b) => b[1] - a[1]).map(([tipo, n], i) => (
+          <form key={tipo} action={liberar} className="rv-liq-acciones rv-liq-acciones--forma">
+            <input type="hidden" name="tipo" value={tipo} />
+            <p className="rv-liq-sub">{tx('atn.bloque.tipo', { tipo, n })}</p>
+            <CampoTextarea id={`atn-nota-bloque-${i}`} name="nota" etiqueta={tx('atn.bloque.nota')} maxLength={500} rows={2} />
+            <BotonConfirmar
+              etiqueta={tx('atn.bloque.boton')} titulo={tx('atn.bloque.boton')}
+              descripcion={tx('atn.bloque.desc', { tope: TOPE_LIBERAR_EN_BLOQUE, total: numero(n) })}
+              etiquetaConfirmar={tx('atn.bloque.si')} tono="normal" className="rv-btn rv-btn--primary"
+            />
+          </form>
+        ))}
       </Tarjeta>
     </div>
   );

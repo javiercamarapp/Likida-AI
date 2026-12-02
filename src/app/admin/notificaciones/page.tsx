@@ -11,6 +11,7 @@ import PaginaAvisos from '@/app/ui-v2/avisos/pagina-avisos';
 import { getT } from '@/lib/i18n/servidor';
 import '../resumen.css';
 import '../pulido-c.css';
+import { leerONull } from '@/lib/observability/leer_o_null';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +31,7 @@ export default async function NotificacionesPage({ searchParams }: { searchParam
   const seccion = sp.seccion === 'configuracion' ? 'configuracion' : 'avisos';
   // Tira de 2 (Rovaq «Avisos»): SIN LEER con el chip «Al día» en cero, y CARGADOS. Salen de la MISMA bandeja que la lista; si el estado de
   // lectura no se pudo leer, SIN LEER dice «No disponible», nunca 0.
-  const bandeja = seccion === 'avisos' ? await resolverBandeja(clienteAvisos(), { tipo: 'admin' }, s.userId, fuente).catch(() => null) : null;
+  const bandeja = seccion === 'avisos' ? await leerONull('admin.notificaciones.sin_bandeja', () => resolverBandeja(clienteAvisos(), { tipo: 'admin' }, s.userId, fuente)) : null;
   const cifras = seccion === 'avisos' && bandeja
     ? observadas(uniformes([
       bandeja.errorLeidas !== null

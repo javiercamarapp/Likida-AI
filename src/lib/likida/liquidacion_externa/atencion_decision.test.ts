@@ -245,10 +245,10 @@ describe('liberarSinReglaEnBloque', () => {
       item('4e9b5f4b-a06d-4fbb-8243-4567890def01', { estado: 'liberada' }),
       item(null, { tipo: 'excepcion', tipos: ['excepcion'] }),
     ];
-    const r = await liberarSinReglaEnBloque(T, items, NOMINA, null, d);
+    const r = await liberarSinReglaEnBloque(T, 'rabon', items, NOMINA, null, d);
     expect(r).toEqual({ estado: 'ok', liberadas: 2, rechazadas: 0, restantes: 0 });
     expect(log.liberar.map((x) => (x as { id: string }).id)).toEqual([LIQ, ID2]);
-    expect((log.liberar[0] as { actor: { nota: string; userId: string } }).actor).toMatchObject({ userId: 'u-nomina', nota: 'Liberada en bloque: tipo de operador sin regla' });
+    expect((log.liberar[0] as { actor: { nota: string; userId: string } }).actor).toMatchObject({ userId: 'u-nomina', nota: 'Liberada en bloque: tipo de operador sin regla (rabon)' });
   });
 
   it('una que no se puede liberar se cuenta como rechazada y NO frena a las demás', async () => {
@@ -256,17 +256,29 @@ describe('liberarSinReglaEnBloque', () => {
     d.leerLiquidacion = async (_t, id) => ({ ...liq, id } as LiquidacionExterna);
     let n = 0;
     d.liberar = async (_t, id) => { log.liberar.push({ id }); n += 1; return n === 1 ? { estado: 'rechazado', motivo: 'sin_destinatarios', mensaje: 'x' } : { estado: 'liberado', entregas: 1, roles: ['operador'] }; };
-    expect(await liberarSinReglaEnBloque(T, [item(LIQ), item(ID2)], ADMIN, 'ok', d)).toEqual({ estado: 'ok', liberadas: 1, rechazadas: 1, restantes: 0 });
+    expect(await liberarSinReglaEnBloque(T, 'rabon', [item(LIQ), item(ID2)], ADMIN, 'ok', d)).toEqual({ estado: 'ok', liberadas: 1, rechazadas: 1, restantes: 0 });
   });
 
   it('sin permiso no escribe nada; sin elegibles lo dice; el tope por gesto deja el resto', async () => {
     const { d, log } = deps();
-    expect(await liberarSinReglaEnBloque(T, [item(LIQ)], CONTADOR, null, d)).toEqual({ estado: 'rechazado', motivo: 'sin_permiso' });
-    expect(await liberarSinReglaEnBloque(T, [item(LIQ, { motivos: [{ tipo: 'sin_poliza' }] })], ADMIN, null, d)).toEqual({ estado: 'rechazado', motivo: 'nada_que_liberar' });
+    expect(await liberarSinReglaEnBloque(T, 'rabon', [item(LIQ)], CONTADOR, null, d)).toEqual({ estado: 'rechazado', motivo: 'sin_permiso' });
+    expect(await liberarSinReglaEnBloque(T, 'rabon', [item(LIQ, { motivos: [{ tipo: 'sin_poliza' }] })], ADMIN, null, d)).toEqual({ estado: 'rechazado', motivo: 'nada_que_liberar' });
     expect(log.liberar).toEqual([]);
     const muchas = Array.from({ length: 103 }, (_, i) => item(`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`));
     const dd = deps({ retenida: 'No hay regla de envío para operadores de tipo rabon.' });
     dd.d.leerLiquidacion = async (_t, id) => ({ ...liq, id } as LiquidacionExterna);
-    expect(await liberarSinReglaEnBloque(T, muchas, ADMIN, null, dd.d)).toEqual({ estado: 'ok', liberadas: 100, rechazadas: 0, restantes: 3 });
+    expect(await liberarSinReglaEnBloque(T, 'rabon', muchas, ADMIN, null, dd.d)).toEqual({ estado: 'ok', liberadas: 40, rechazadas: 0, restantes: 63 });
+  });
+
+  it('R4: el tipo es obligatorio y explícito; «(sin tipo)» y los de otro tipo NO se liberan en bloque', async () => {
+    const { d, log } = deps({ retenida: 'No hay regla de envío para operadores de tipo rabon.' });
+    d.leerLiquidacion = async (_t, id) => ({ ...liq, id } as LiquidacionExterna);
+    const sinTipo = item(ID2, { motivos: [{ tipo: 'tipo_sin_regla', tipoOperador: null }] });
+    const otro = item('3d8a4e3a-9f5c-4eaa-b132-34567890cdef', { motivos: [{ tipo: 'tipo_sin_regla', tipoOperador: 'torton' }] });
+    expect(await liberarSinReglaEnBloque(T, '', [item(LIQ)], ADMIN, null, d)).toEqual({ estado: 'rechazado', motivo: 'nada_que_liberar' });
+    expect(await liberarSinReglaEnBloque(T, '(sin tipo)', [sinTipo], ADMIN, null, d)).toEqual({ estado: 'rechazado', motivo: 'nada_que_liberar' });
+    expect(log.liberar).toEqual([]);
+    expect(await liberarSinReglaEnBloque(T, 'rabon', [item(LIQ), sinTipo, otro], ADMIN, null, d)).toEqual({ estado: 'ok', liberadas: 1, rechazadas: 0, restantes: 0 });
+    expect(log.liberar.map((x) => (x as { id: string }).id)).toEqual([LIQ]);
   });
 });

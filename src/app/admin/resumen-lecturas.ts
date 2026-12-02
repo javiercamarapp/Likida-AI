@@ -12,6 +12,7 @@ import { bandejaPendiente } from '@/lib/likida/agentes/cola';
 import { ahoraMs } from '@/lib/saludo';
 import { idiomaActual } from '@/lib/i18n/servidor';
 import type { EntradaSemaforo, EntradaTuTurno } from '@/lib/admin/centro-mando';
+import { leerONull } from '@/lib/observability/leer_o_null';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LECTURAS DEL RESUMEN (Centro de Mando). Cada una cae POR SU LADO a `null` («no se pudo leer») y `cache()` la comparte entre los
@@ -21,7 +22,7 @@ import type { EntradaSemaforo, EntradaTuTurno } from '@/lib/admin/centro-mando';
 
 export const VENTANA_FACTURAS_DIAS = 30;
 
-const sinLanzar = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
+const sinLanzar = <T>(p: Promise<T>): Promise<T | null> => leerONull('admin.resumen.lectura_sin_leer', p);
 
 export const resumenNegocio = cache(() => sinLanzar(getResumenNegocio(undefined, VENTANA_FACTURAS_DIAS)));
 export const conteosPlataforma = cache(() => sinLanzar(getConteosPlataforma()));
@@ -33,7 +34,7 @@ export const panorama = cache(() => obtenerPanoramaAccion(ahoraMs()));
 export const slos = cache(() => sinLanzar(getSLOs()));
 export const parados = cache(() => getAgentesParados(ahoraMs()));
 export const calidadAgentes = cache(() => sinLanzar(getCalidadAgentes(30)));
-export const quema = cache(() => evaluarSlosEnQuema().catch(() => null));
+export const quema = cache(() => leerONull('admin.resumen.sin_slos_en_quema', () => evaluarSlosEnQuema()));
 export const despliegues = cache(() => getAnotacionesDespliegue({ dias: 30 }));
 const entradaExtras = cache(() => leerEntradaAlertasExtra());
 

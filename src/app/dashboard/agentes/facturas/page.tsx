@@ -23,6 +23,7 @@ import { FichaCorridas } from '../ficha-corridas';
 import { ultimasCorridas } from '@/lib/likida/agentes/corridas';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT('agentes')).t('facturas.page.titulo') };
 }
@@ -57,7 +58,7 @@ export default async function PaginaAgenteFacturas({
     getPorFacturar(tenantId),
     contarConCfdi(tenantId),
     // La ficha de corridas (B3): null = no se pudo leer, y la ficha lo dice.
-    ultimasCorridas(tenantId, 'facturas').catch(() => null),
+    leerONull('dashboard.facturas.sin_corridas', () => ultimasCorridas(tenantId, 'facturas')),
     // El estado del vínculo por portal. `null` = no se pudo leer, y la sección
     // lo dice tal cual: pintar «sin vincular» sobre una lectura caída mandaría
     // al contralor a re-vincular portales que están bien.

@@ -22,6 +22,7 @@ import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
 import { rico } from '@/lib/i18n/rico';
 import type { Idioma } from '@/lib/i18n/idioma';
 import '../compacto-lote-a.css';
+import { leerONull } from '@/lib/observability/leer_o_null';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,8 +79,8 @@ export default async function DevPage() {
   // tabla `tenant` no tiene tenant_id: es la lista de tenants misma.
   // T&S (0133): errors-by-value hecho a mano — null = no se pudo leer, y la
   // tarjeta lo dice (cero eventos ≠ ciego).
-  const seguridadP: Promise<FilaSeguridad[] | null> = getEventosSeguridad(12).catch(() => null);
-  const slosP: Promise<Slo[] | null> = getSLOs().catch(() => null);
+  const seguridadP: Promise<FilaSeguridad[] | null> = leerONull('admin.dev.sin_eventos_seguridad', () => getEventosSeguridad(12));
+  const slosP: Promise<Slo[] | null> = leerONull('admin.dev.sin_slos', () => getSLOs());
   const [conteoTenants, actividad, mapa, autores, seguridad, slos] = await Promise.all([
     supabaseAdmin().from('tenant').select('id', { count: 'exact', head: true }),
     getActividadGitHub(),

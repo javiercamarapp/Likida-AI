@@ -18,6 +18,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export const dynamic = 'force-dynamic';
+// R4: el bloque libera hasta 40 de una en una (lecturas, candado y entregas cada una); sin tope de duración moría a medias.
+export const maxDuration = 60;
 
 /**
  * «Necesitan atención» (30-nov-2026): la bandeja de Liquidaciones de lo que espera a una persona. Es una sub-pantalla del agente:
@@ -92,7 +94,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
       codigo = 'r_sin_permiso';
     } else {
       try {
-        const r = await liberarSinReglaEnBloque(s.tenantId, await leerItemsAtencion(s.tenantId), { userId: s.userId, rol: s.rol }, String(fd.get('nota') ?? ''),
+        const r = await liberarSinReglaEnBloque(s.tenantId, String(fd.get('tipo') ?? '').slice(0, 80), await leerItemsAtencion(s.tenantId), { userId: s.userId, rol: s.rol }, String(fd.get('nota') ?? ''),
           await dependenciasDecisionPorOmision());
         if (r.estado === 'rechazado') {
           codigo = r.motivo === 'sin_permiso' ? 'r_sin_permiso' : 'r_nada_que_liberar';

@@ -36,6 +36,7 @@ import { sufijoTenant } from '../sufijo';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('resto');
   return { title: t('cfg.conexiones') };
@@ -89,7 +90,7 @@ export default async function PaginaConexiones({
   // Las credenciales son SECUNDARIAS de esta página: si su lectura falla, los
   // renglones de arriba siguen sirviendo y la sección dice "no se pudo leer"
   // — nunca una lista vacía, que invitaría a recapturar lo que sí existe.
-  const guardadasCrudas = await listarCredenciales(tenantId).catch(() => null);
+  const guardadasCrudas = await leerONull('dashboard.conexiones.sin_credenciales', () => listarCredenciales(tenantId));
   const guardadas: CredencialPantalla[] | null = guardadasCrudas === null ? null
     : guardadasCrudas.map((c) => ({
       conectorId: c.conectorId,

@@ -21,7 +21,7 @@ import type { Desglose, Excepcion } from './repo_correo';
 import type { ResultadoLiberar } from './liberar_envio';
 import {
   ACCION_EVENTO, ACCIONES_DECISION, ACCION_MARCA_EXTRAORDINARIA, decisionDeEvento, decisionesDeExcepcion, esEstadoFinal, estadoDeDecisiones,
-  esExcepcionSinDesglose, liberablesSinRegla, TOPE_LIBERAR_EN_BLOQUE, type AccionDecision, type DecisionRegistrada, type ItemAtencion,
+  esExcepcionSinDesglose, liberablesSinRegla, TIPO_SIN_DATO, TOPE_LIBERAR_EN_BLOQUE, type AccionDecision, type DecisionRegistrada, type ItemAtencion,
 } from './atencion';
 
 export type ObjetivoAtencion = { tipo: 'liquidacion'; id: string } | { tipo: 'excepcion'; id: number };
@@ -175,13 +175,15 @@ export type ResultadoBloque =
  * la elegibilidad se recalcula aquí, nunca viene del navegador.
  */
 export async function liberarSinReglaEnBloque(
-  tenantId: string, items: ReadonlyArray<ItemAtencion>, actor: { userId: string; rol: string }, notaCruda: string | null, deps: DependenciasDecision,
+  tenantId: string, tipo: string, items: ReadonlyArray<ItemAtencion>, actor: { userId: string; rol: string }, notaCruda: string | null, deps: DependenciasDecision,
 ): Promise<ResultadoBloque> {
   if (!puedeDecidirAtencion(actor.rol)) return { estado: 'rechazado', motivo: 'sin_permiso' };
-  const { ids } = liberablesSinRegla(items);
+  // R4: el tipo es OBLIGATORIO y explícito; «(sin tipo)» o vacío no libera nada.
+  if (tipo.trim() === '' || tipo === TIPO_SIN_DATO) return { estado: 'rechazado', motivo: 'nada_que_liberar' };
+  const { ids } = liberablesSinRegla(items, tipo);
   if (ids.length === 0) return { estado: 'rechazado', motivo: 'nada_que_liberar' };
   const lote = ids.slice(0, TOPE_LIBERAR_EN_BLOQUE);
-  const nota = limpiarNota(notaCruda) ?? 'Liberada en bloque: tipo de operador sin regla';
+  const nota = limpiarNota(notaCruda) ?? `Liberada en bloque: tipo de operador sin regla (${tipo})`;
   let liberadas = 0;
   let rechazadas = 0;
   for (const id of lote) {

@@ -19,6 +19,7 @@ import type { ResultadoLote } from '@/lib/likida/vigia/historial/lote_nombres';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
 import { type TAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
+import { leerONull } from '@/lib/observability/leer_o_null';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('agentes');
   return { title: t('rest.grupos_de_clientes_e_historico') };
@@ -56,7 +57,7 @@ export default async function PaginaHistorialVigia({ searchParams }: { searchPar
   const [grupos, clientes, config, rapidas] = await Promise.all([
     leerGrupos(tenantId).catch((e) => { logger.warn('vigia.grupos_no_leidos', { err: e instanceof Error ? e.message : String(e) }); return null; }),
     leerClientesParaGrupo(tenantId).catch(() => []),
-    crearRepoVigia().config(tenantId).catch(() => null),
+    leerONull('dashboard.vigia_historial.sin_config', () => crearRepoVigia().config(tenantId)),
     standby ? Promise.resolve(null) : leerRespuestasRapidas(tenantId).catch((e) => { logger.warn('vigia.respuestas_rapidas_no_leidas', { err: e instanceof Error ? e.message : String(e) }); return null; }),
   ]);
   const umbralMin = config?.slaCriticoMin ?? 10;
