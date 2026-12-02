@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 import {
-  procesarEntregasCorreo,
+  procesarEntregasCorreo, REMITENTE_LOTE_RH,
   type DependenciasEntregaCorreo, type ContextoLiquidacion,
 } from './entrega_correo';
 import { CONFIG_CORREO_POR_DEFECTO, type EntregaCorreo } from './repo_correo';
@@ -106,20 +106,30 @@ describe('A63-LOTE-01: el lote de RH no puede compartir `resend_id` entre filas'
 
     const r = await procesarEntregasCorreo(m.deps);
 
-    // Un solo correo, como la feature promete.
-    expect(m.envios).toHaveLength(1);
+    // Un solo correo CON LA NOMINA, como la feature promete. Ojo con el conteo: la pasada hace DOS
+    // envios, porque el segundo es la copia de la corrida a la oficina (`REMITENTE_LOTE_RH`), que
+    // va sin adjuntos y sin desgloses. Contarla como «otro correo del lote» es lo que rompia esta
+    // asercion tras el delta del 30-nov; el lote NO se partio en dos.
+    const esCopiaOficina = (e: { para: string | string[] }) => [e.para].flat().includes(REMITENTE_LOTE_RH);
+    const nomina = m.envios.filter((e) => !esCopiaOficina(e));
+    expect(nomina).toHaveLength(1);
+    expect([nomina[0]!.para].flat().sort()).toEqual([...buzones].sort());
+    expect(m.envios.filter(esCopiaOficina)).toHaveLength(1);
     // Y las DOCE filas anotadas: ninguna se queda en `enviando` esperando que el
     // lease venza para reenviar la nómina. Sin el arreglo, la 2.ª lanza y aquí hay 1.
     expect(m.anotadas).toHaveLength(12);
     expect(r).toMatchObject({ enviadas: 12, correosLote: 1, errores: 0 });
   });
 
-  // 30-nov-2026 (master `c7a08be`): la estrategia de `null` quedó SUPERADA. Las filas 2..N ya no se anotan con `null` sino con
-  // `resendId/entregaId` (`idLoteDeFila`): único por fila —cumple el índice igual que `null`— pero además RASTREABLE, así que el
-  // webhook puede casar las N filas y no solo una. Ese residual lo dejó anotado la ronda 63 como pendiente de producto; el dueño lo
-  // resolvió. Lo que esta prueba protege sigue siendo lo mismo y es lo que importa: DOS FILAS NO COMPARTEN `resend_id` (el doble
-  // lanza 23505 si se repite) y EXACTAMENTE UNA lleva el id pelado del proveedor, que es la que el webhook actualiza.
-  it('ninguna fila comparte `resend_id` y exactamente una lleva el id pelado del proveedor', async () => {
+  // 2-dic-2026 (master `d13faff`, C03) - la ronda 64 escribio aqui que «el webhook puede casar las N filas y no solo una» y que
+  // «EXACTAMENTE UNA lleva el id pelado». La primera mitad es cierta HOY; la segunda ya no, y nunca fue la razon de la primera:
+  // `C03` hizo que NINGUNA fila lleve el id pelado -todas llevan `re_lote/<entregaId>`- y lo que hace que las N se confirmen no es
+  // una fila privilegiada, es que `confirmarEntregaCorreo` dejo de casar por igualdad exacta: `filasDeLote`
+  // (`repo_correo.ts:1032-1039`) casa por PREFIJO con `.like('<emailId>/%')` y `confirmarLote` (`:1042`) aplica el evento a todas.
+  //
+  // Lo que esta prueba protege, entonces: DOS FILAS NO COMPARTEN `resend_id` (el doble lanza 23505 si se repite) y TODAS llevan el
+  // prefijo del id del proveedor con su PROPIA fila como sufijo, que es el invariante del que depende ese casado por prefijo.
+  it('ninguna fila comparte `resend_id` y todas llevan el id del proveedor con su propia fila como sufijo', async () => {
     const buzones = ['a.prueba@ejemplo.test', 'b.prueba@ejemplo.test'];
     const cola = buzones.flatMap((b) => [1, 2, 3].map((n) => rh(n, b)));
     const m = montarConIndiceUnico(cola);
@@ -131,9 +141,12 @@ describe('A63-LOTE-01: el lote de RH no puede compartir `resend_id` entre filas'
     expect(m.anotadas.filter((a) => a.resendId === null)).toHaveLength(0);
     // Unicidad, el invariante del índice parcial de 0787:129-130.
     expect(new Set(m.anotadas.map((a) => a.resendId)).size).toBe(6);
-    // Y una sola con el id pelado: las demás lo llevan con su propia fila como sufijo.
-    expect(m.anotadas.filter((a) => a.resendId === 're_lote')).toHaveLength(1);
-    expect(m.anotadas.filter((a) => a.resendId?.startsWith('re_lote/'))).toHaveLength(5);
+    // Ninguna con el id pelado: `C03` se lo quito a TODAS, incluida la primera.
+    expect(m.anotadas.filter((a) => a.resendId === 're_lote')).toHaveLength(0);
+    expect(m.anotadas.filter((a) => a.resendId?.startsWith('re_lote/'))).toHaveLength(6);
+    // Y el sufijo es la PROPIA fila: es lo que hace rastreable la confirmacion por prefijo, y lo que
+    // distingue este esquema del `null` de la ronda 63, que cumplia el indice pero no se podia casar.
+    expect(m.anotadas.every((a) => a.resendId === `re_lote/${a.id}`)).toBe(true);
   });
 
   it('ninguna entrega del lote se queda sin anotar: el reclamo por lease vencido no reenviaría la nómina', async () => {
