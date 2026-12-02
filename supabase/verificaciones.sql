@@ -17857,10 +17857,11 @@ begin
     values (p, 'Persona 0320', 'persona-0320@example.invalid', 'sitio_empresa', 'alta');
 
   set local role authenticated;
-  perform set_config('request.jwt.claims', json_build_object('sub', u_activo)::text, true);
+  -- 1030: la rama de superadmin exige aal2; se simula la sesión con segundo factor para seguir probando la baja.
+  perform set_config('request.jwt.claims', json_build_object('sub', u_activo, 'aal', 'aal2')::text, true);
   select count(*) into activo_ve_pii from public.prospecto_persona where prospecto_id = p;
 
-  perform set_config('request.jwt.claims', json_build_object('sub', u_baja)::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_baja, 'aal', 'aal2')::text, true);
   select count(*) into inactivo_ve_pii from public.prospecto_persona where prospecto_id = p;
   select count(*) into inactivo_ve_self from public.app_user where id = u_baja;
   reset role;

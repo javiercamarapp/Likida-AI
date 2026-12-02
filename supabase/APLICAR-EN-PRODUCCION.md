@@ -301,6 +301,18 @@ antes de asumir que ya corrieron.
 
 **Después:** `select indexname from pg_indexes where indexname = 'agente_corrida_ultimo_ok_idx';` debe dar una fila y `select count(*) from public.corridas_fallidas_por_grupo();` debe responder sin error. Builds de Vercel que provoca aplicar esto: 0.
 
+## Re-auditoría 1-dic-2026, ronda 4 (1030) — R1: RLS de superadmin exige AAL2 — BORRADOR, NO APLICAR SIN LA LISTA
+
+**Qué hace.** `is_superadmin()`, `ve_finanzas()`, `administra_flota()` y `ve_operacion()` exigen `aal = 'aal2'` en el JWT SOLO en su rama de superadmin (flota_admin, contador y encargado no cambian). Sin esto, una sesión AAL1 de un superadmin lee todas las flotas por PostgREST con la llave anon, saltándose la guarda de la consola. Probada en Postgres real (`supabase/tests/1030_*.sql`): AAL1 cerrado, AAL2 abierto, service_role/worker/sin claims igual que antes, su propia fila de `app_user` sigue legible (lo que usa `session.ts`).
+
+**Por qué NO se aplica sola.** No se pudo descartar con pruebas que algún camino de la app lea con el cliente de USUARIO (RLS) como superadmin en AAL1 (p. ej. con el interruptor de emergencia `desactivado-temporal` de `mfa.ts` la consola abre en AAL1 y, con la 1030, vería vacío). Decide el dueño.
+
+**Orden:** (1) 1021 aplicada y revisada; (2) confirmar que el superadmin entra a `/admin` con su código HOY (AAL2 vivo) y tener abierta una sesión SQL de service_role; (3) aplicar la 1030 sola (nunca `db push`), con respaldo; (4) humo inmediato: el superadmin recarga `/admin`, `/admin/elegir-flota` y una flota con «ver como»; si algo sale vacío o con error de permisos, REVERSA.
+
+**Válvula de reversa:** el bloque exacto está en la cabecera de `supabase/migrations/1030_r1_superadmin_exige_aal2.sql` (cuatro `create or replace` con los cuerpos de 0294/0324); no toca datos y se aplica en segundos con service_role. Mismo remedio si algún día se usa `desactivado-temporal`.
+
+**Después:** `select public.sesion_aal2();` existe; como superadmin con sesión AAL2, `select public.is_superadmin();` = true. Builds de Vercel que provoca aplicar esto: 0.
+
 ## Re-auditoría 1-dic-2026, ronda 5 (1031 en adelante) — pendientes de aplicar
 
 **Orden:** después de la 1029, una por una (nunca `db push`), con respaldo antes. La **1030 es un borrador aparte y NO forma parte de esta tanda**; estas migraciones no la suponen aplicada. Todas son aditivas e idempotentes, con la reversa en su cabecera. Builds de Vercel que provoca aplicarlas: 0.
