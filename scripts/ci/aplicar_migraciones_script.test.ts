@@ -35,7 +35,7 @@ describe('backup-storage.yml: el rojo abre issue', () => {
   const wf = readFileSync('.github/workflows/backup-storage.yml', 'utf8');
   it('puede escribir issues, abre uno en failure() sin duplicar y lo cierra al volver a verde', () => {
     expect(wf).toMatch(/permissions:\n  contents: read\n(?:  #[^\n]*\n)*  issues: write/);
-    expect(wf).toMatch(/if: failure\(\)[\s\S]*gh issue create[\s\S]*--label respaldo-fallido/);
+    expect(wf).toMatch(/if: failure\(\)[\s\S]*gh issue create[\s\S]*--label respaldo-storage-fallido/);
     expect(wf).toContain('no se duplica');
     expect(wf).toMatch(/if: success\(\)[\s\S]*gh issue close/);
   });
