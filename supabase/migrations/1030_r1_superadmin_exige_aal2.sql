@@ -1,5 +1,12 @@
 -- 1030 — R1 (re-auditoría 2, 1-dic-2026): la RLS de superadmin exige AAL2.
 --
+-- COMPUERTA: BORRADOR (ver supabase/APLICAR-EN-PRODUCCION.md:304 y :318)
+--
+-- Esta línea la lee `prefijosBorrador()` en `scripts/ci/compuerta-deploy.mjs`: mientras esté aquí, la compuerta de
+-- despliegue NO exige esta migración aplicada en la base, y lo DICE en su salida. Sin ella, `faltantes` quedaba en
+-- `['1030']` para siempre —porque el documento ordena no aplicarla— y TODO `[deploy]` quedaba bloqueado (A65-OP-01,
+-- auditoría 65, CRÍTICO). Cuando el dueño decida aplicarla siguiendo la lista de ese documento, SE BORRA esta línea.
+--
 -- HUECO. La guarda de MFA del superadmin (mfa.ts, 1021) cierra la CONSOLA, no los DATOS: `is_superadmin()` (0294) es solo
 -- `rol = 'superadmin' and activo`, y ~174 políticas RLS cuelgan de ella. Con una sesión AAL1 de un superadmin (enlace mágico u OTP)
 -- se puede llamar a PostgREST con la llave anon pública y ese JWT y leer todas las flotas sin pasar por ninguna guarda de la app.

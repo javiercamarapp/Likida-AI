@@ -28,7 +28,7 @@
 // en el asunto: construye igual y deja el aviso.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
@@ -64,6 +64,62 @@ export function prefijosMigraciones(dir = 'supabase/migrations') {
   }
   if (porPrefijo.size === 0) throw new Error(`${dir} sin migraciones`);
   return [...porPrefijo.keys()].sort();
+}
+
+/**
+ * A65-OP-01 (CRÍTICO, auditoría 65) — LA MARCA DE BORRADOR.
+ *
+ * Una migración puede estar en el repo ESCRITA A PROPÓSITO para no aplicarse: la
+ * 1030 (`r1_superadmin_exige_aal2`) es el caso vivo, y `APLICAR-EN-PRODUCCION.md`
+ * la declara «BORRADOR, NO APLICAR SIN LA LISTA» (:304) y «un borrador aparte que
+ * NO forma parte de esta tanda» (:318), porque no se pudo descartar que algún
+ * camino de la app lea como superadmin en AAL1.
+ *
+ * Sin esta marca, el cotejo por CONJUNTO de `decidir()` la veía como una migración
+ * que falta aplicar y bloqueaba TODO `[deploy]` de forma PERMANENTE: `faltantes`
+ * quedaba en `['1030']` y no se vaciaba nunca, porque el documento ordena no
+ * aplicarla. Y la única salida a la vista, `[deploy:forzar]`, anula el cotejo
+ * ENTERO —1016 incluida—, así que el remedio destruía la propiedad que la
+ * compuerta existe para sostener.
+ *
+ * La marca va EN EL ARCHIVO DE LA MIGRACIÓN, no en una lista aparte, para que no
+ * haya dos verdades que alguien tenga que recordar sincronizar:
+ *
+ *   -- COMPUERTA: BORRADOR (ver supabase/APLICAR-EN-PRODUCCION.md)
+ *
+ * Tiene que ser deliberada: se exige la línea exacta al principio de una línea de
+ * comentario, no la palabra «borrador» en prosa (varias migraciones cuentan en su
+ * cabecera que salieron de un borrador anterior).
+ */
+export const MARCA_BORRADOR = /^--[ \t]*COMPUERTA:[ \t]*BORRADOR\b/m;
+
+/** Los prefijos de `dir` cuya migración se declara BORRADOR en su propia cabecera. */
+export function prefijosBorrador(dir = 'supabase/migrations') {
+  const borradores = [];
+  for (const archivo of readdirSync(dir)) {
+    const prefijo = /^(\d{4})_.*\.sql$/.exec(archivo)?.[1];
+    if (prefijo === undefined) continue;
+    // Solo la CABECERA: la marca es una declaración del autor, no algo que aparezca
+    // a media migración. 8 KiB cubren de sobra las cabeceras de este repo.
+    let cabecera;
+    try {
+      cabecera = readFileSync(`${dir}/${archivo}`, 'utf8').slice(0, 8192);
+    } catch {
+      continue; // ilegible: NO se asume borrador (fail-closed: seguirá exigiéndose aplicada)
+    }
+    if (MARCA_BORRADOR.test(cabecera)) borradores.push(prefijo);
+  }
+  return [...new Set(borradores)].sort();
+}
+
+/**
+ * Los prefijos que la base SÍ debe tener aplicados: todos menos los borradores.
+ * `prefijosMigraciones` sigue devolviendo el repo COMPLETO a propósito, porque
+ * `verificar-migraciones-aplicadas.mjs` verifica el repo entero.
+ */
+export function prefijosAplicables(dir = 'supabase/migrations') {
+  const borradores = new Set(prefijosBorrador(dir));
+  return prefijosMigraciones(dir).filter((p) => !borradores.has(p));
 }
 
 // La MISMA regex que `decidir()` aplica a la primera línea del commit —
@@ -110,9 +166,11 @@ export function ultimoConDeployEnAsunto(commits) {
  * CONJUNTO, no por máximo — ver el comentario de arriba y `Migracion.aplicados`
  * en `src/app/api/health/migracion.ts`); `health` = el JSON de /api/health, o
  * `null` si no se pudo leer. Devuelve `{ construir, nivel: 'ok'|'aviso'|'error', motivo }`.
- * @param {{ asunto: string, codigo: string, prefijosCodigo?: string[] | null, health: unknown }} p
+ * `borradores` = prefijos declarados BORRADOR en su propio archivo (`prefijosBorrador`),
+ * que NO se exigen aplicados — ver A65-OP-01.
+ * @param {{ asunto: string, codigo: string, prefijosCodigo?: string[] | null, borradores?: string[] | null, health: unknown }} p
  */
-export function decidir({ asunto, codigo, prefijosCodigo = null, health }) {
+export function decidir({ asunto, codigo, prefijosCodigo = null, borradores = null, health }) {
   const primera = String(asunto ?? '').split('\n')[0];
   if (!FLAG_DEPLOY_RE.test(primera)) {
     return { construir: false, nivel: 'ok', motivo: 'el asunto no lleva [deploy]: este push NO construye a propósito (vercel.json).' };
@@ -143,14 +201,22 @@ export function decidir({ asunto, codigo, prefijosCodigo = null, health }) {
   // bloquea, sea o no el más alto.
   if (Array.isArray(m.aplicados) && Array.isArray(prefijosCodigo)) {
     const aplicadosSet = new Set(m.aplicados);
-    const faltantes = prefijosCodigo.filter((p) => !aplicadosSet.has(p));
+    // A65-OP-01: un borrador declarado no se exige aplicado. Se excluye del cotejo
+    // Y SE NOMBRA al construir: un borrador excluido en silencio sería el siguiente
+    // hallazgo, porque esconde que el repo trae esquema que la base no tiene.
+    const borradorSet = new Set(Array.isArray(borradores) ? borradores : []);
+    const faltantes = prefijosCodigo.filter((p) => !aplicadosSet.has(p) && !borradorSet.has(p));
+    const omitidos = prefijosCodigo.filter((p) => !aplicadosSet.has(p) && borradorSet.has(p));
+    const nota = omitidos.length > 0
+      ? ` Sin exigir ${omitidos.length} BORRADOR(es) declarado(s) en su archivo: ${omitidos.join(', ')} (\`-- COMPUERTA: BORRADOR\`, ver supabase/APLICAR-EN-PRODUCCION.md).`
+      : '';
     if (faltantes.length > 0) {
       return bloquear(
         `la base no tiene aplicada(s) ${faltantes.length} migración(es) del repo: ${faltantes.slice(0, 12).join(', ')}${faltantes.length > 12 ? '…' : ''}. ` +
         'Aplícalas primero (scripts/aplicar-migraciones-y-humos.sh, que ahora verifica el conjunto completo contra `migraciones_aplicadas()`), confirma /api/health y vuelve a pushear con [deploy].',
       );
     }
-    return { construir: true, nivel: 'ok', motivo: `base ${m.base} tiene aplicado el CONJUNTO completo de migraciones del código (${prefijosCodigo.length}): se construye.` };
+    return { construir: true, nivel: 'ok', motivo: `base ${m.base} tiene aplicado el CONJUNTO completo de migraciones exigibles del código (${prefijosCodigo.length - omitidos.length} de ${prefijosCodigo.length}): se construye.${nota}` };
   }
 
   // Sin `m.aplicados` (health de una versión anterior a esta ronda): el
@@ -220,19 +286,25 @@ async function main() {
   const url = iUrl !== -1 && args[iUrl + 1] ? args[iUrl + 1] : HEALTH_URL;
   const asunto = asuntoDelCommit(args);
   let prefijosCodigo;
+  let borradores;
   try {
     prefijosCodigo = prefijosMigraciones();
+    borradores = prefijosBorrador();
   } catch (e) {
     console.log(`compuerta: ${e instanceof Error ? e.message : String(e)}`);
     console.log('compuerta: NO construir');
     process.exit(1);
   }
-  const codigo = prefijosCodigo[prefijosCodigo.length - 1];
+  // A65-OP-01: `codigo` es el máximo EXIGIBLE. Si el borrador es el prefijo más alto
+  // (hoy lo es: la 1030), tomarlo como `codigo` bloqueaba también el cotejo débil
+  // —el que corre cuando el health es anterior a `aplicados`— para siempre.
+  const exigibles = prefijosCodigo.filter((p) => !borradores.includes(p));
+  const codigo = (exigibles.length > 0 ? exigibles : prefijosCodigo).at(-1);
   const health = await leerHealth(url);
-  const v = decidir({ asunto, codigo, prefijosCodigo, health });
+  const v = decidir({ asunto, codigo, prefijosCodigo, borradores, health });
   const enActions = !!process.env.GITHUB_ACTIONS;
   const prefijo = v.nivel === 'error' ? (enActions ? '::error::' : 'ERROR: ') : v.nivel === 'aviso' ? (enActions ? '::warning::' : 'AVISO: ') : '';
-  console.log(`compuerta de despliegue · asunto="${asunto.slice(0, 80)}" · código=${codigo} · base=${health?.migracion?.base ?? '?'}`);
+  console.log(`compuerta de despliegue · asunto="${asunto.slice(0, 80)}" · código=${codigo} · base=${health?.migracion?.base ?? '?'}${borradores.length > 0 ? ` · borradores=${borradores.join(',')}` : ''}`);
   console.log(`${prefijo}${v.motivo}`);
   console.log(v.construir ? 'compuerta: CONSTRUIR' : 'compuerta: NO construir');
   process.exit(v.construir ? 0 : 1);
