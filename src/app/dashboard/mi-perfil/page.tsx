@@ -1,10 +1,10 @@
 import { redirect } from 'next/navigation';
 import { supabaseServer } from '@/lib/supabase/server';
 import {
-  estadoMfa, MSG_MFA_SUPERADMIN, MSG_PRIMER_FACTOR_SUPERADMIN, superadminPuedeInscribirPrimerFactor, type VeredictoMfaSuperadmin,
+  estadoMfa, MSG_MFA_SUPERADMIN, MSG_PRIMER_FACTOR_SUPERADMIN, type VeredictoMfaSuperadmin,
 } from '@/lib/auth/mfa';
 import { requireSessionTenant } from '@/lib/auth/guard';
-import { registrarFactorAprobado } from '@/lib/auth/superadmin_factor';
+import { registrarFactorAprobado, altaFactorAutorizada, consumirAltaFactor } from '@/lib/auth/superadmin_factor';
 import { rateLimit } from '@/lib/ratelimit';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { supabaseAdmin } from '@/lib/supabase/admin';
@@ -150,7 +150,7 @@ export default async function MiPerfilFlota({
   const mfa = await estadoMfa(sb);
   let qr: { factorId: string; svg: string; secreto: string } | null = null;
   // C16 (auditoría 30-nov): el primer factor de un superadmin exige autorización fuera de banda (ver `mfa.ts`).
-  const primerFactorBloqueado = s.rol === 'superadmin' && !mfa.inscrito && !superadminPuedeInscribirPrimerFactor(s.userId);
+  const primerFactorBloqueado = s.rol === 'superadmin' && !mfa.inscrito && !(await altaFactorAutorizada(s.userId));
   if (sp.mfa === 'inscribir' && !mfa.inscrito && !primerFactorBloqueado) {
     for (const idViejo of mfa.sinVerificar) {
       await sb.auth.mfa.unenroll({ factorId: idViejo }).catch(() => undefined);
@@ -280,7 +280,7 @@ export default async function MiPerfilFlota({
     const sb2 = await supabaseServer();
     // C16: verificar el factor de un superadmin que aún no tiene ninguno es ACTIVAR su primer factor (aunque lo haya inscrito
     // directo contra Auth). Sin autorización fuera de banda no se hace. Se relee el estado: el del render no vale para esta llamada.
-    if (rol === 'superadmin' && !superadminPuedeInscribirPrimerFactor(userId)) {
+    if (rol === 'superadmin' && !(await altaFactorAutorizada(userId))) {
       const actual = await estadoMfa(sb2);
       if (!actual.inscrito) redirect(volverAMiPerfil(sufijo, 'error=mfa_primer_factor'));
     }
@@ -294,8 +294,11 @@ export default async function MiPerfilFlota({
     // N1 (re-auditoría 1-dic): la consola solo abre con factores RECONOCIDOS. Verificar aquí mientras la cuenta está autorizada fuera de
     // banda es la vía que reconoce el factor (idempotente: si falla, volver a verificar lo reintenta). Un factor verificado directo
     // contra Auth nunca pasa por aquí y la consola lo rechaza.
-    if (rol === 'superadmin' && superadminPuedeInscribirPrimerFactor(userId)) {
+    // R2 (re-auditoría 1-dic): la autorización puede ser la variable o una fila con vencimiento (mig. 1031). La fila se gasta SOLO
+    // cuando el factor ya quedó reconocido: si el registro falla, reintentar sigue valiendo hasta que venza.
+    if (rol === 'superadmin' && (await altaFactorAutorizada(userId))) {
       if (!(await registrarFactorAprobado(userId, factorId))) redirect(volverAMiPerfil(sufijo, 'error=mfa'));
+      await consumirAltaFactor(userId);
     }
     redirect(volverAMiPerfil(sufijo, 'ok=mfa'));
   }

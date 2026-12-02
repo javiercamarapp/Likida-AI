@@ -13,6 +13,7 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '@/lib/likida/presupuesto';
 import { logger } from '@/lib/logger';
+import { superadminPuedeInscribirPrimerFactor } from '@/lib/auth/mfa';
 
 const TABLA = 'superadmin_factor_aprobado';
 
@@ -51,5 +52,44 @@ export async function registrarFactorAprobado(userId: string, factorId: string):
   } catch (e) {
     logger.error('auth.superadmin_factor.sin_registrar', { userId, factorId, err: e instanceof Error ? e.message : String(e) });
     return false;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// AUTORIZACIÓN DEL PRIMER FACTOR (re-auditoría 1-dic-2026, R2; mig. 1031).
+//
+// Dos vías, cualquiera basta: (a) la variable `LIKIDA_SUPERADMIN_ALTA_FACTOR` (la de C16; la pila E2E de CI la usa; exige despliegue
+// para cambiarla) y (b) una fila vigente y sin usar en `superadmin_alta_factor`, que el dueño otorga con service_role
+// (`otorgar_alta_factor_superadmin(user_id, minutos)`, máx. 2 h) SIN despliegue. La fila se consume al dejar reconocido el factor.
+// Sin la tabla (migración no aplicada) o sin filas, solo cuenta la variable: igual que antes de la 1031.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** ¿Puede esta cuenta de superadmin inscribir/activar su primer factor ahora? Falla cerrado ante cualquier error de lectura. */
+export async function altaFactorAutorizada(userId: string): Promise<boolean> {
+  if (!userId) return false;
+  if (superadminPuedeInscribirPrimerFactor(userId)) return true;
+  try {
+    const { data, error } = await acotada(supabaseAdmin().rpc('alta_factor_superadmin_vigente', { p_user: userId }), 'auth.superadmin_alta_factor.vigente');
+    if (error) {
+      logger.warn('auth.superadmin_alta_factor.ilegible', { userId, err: error.message });
+      return false;
+    }
+    return data === true;
+  } catch (e) {
+    logger.warn('auth.superadmin_alta_factor.ilegible', { userId, err: e instanceof Error ? e.message : String(e) });
+    return false;
+  }
+}
+
+/**
+ * Gasta la autorización por fila DESPUÉS de dejar reconocido el factor (una inscripción por autorización). Si falla, se avisa en el
+ * log y la autorización sigue hasta vencer (máx. 2 h): nunca deja a nadie fuera. No-op si la autorización venía solo de la variable.
+ */
+export async function consumirAltaFactor(userId: string): Promise<void> {
+  try {
+    const { error } = await acotada(supabaseAdmin().rpc('consumir_alta_factor_superadmin', { p_user: userId }), 'auth.superadmin_alta_factor.consumir');
+    if (error) logger.warn('auth.superadmin_alta_factor.sin_consumir', { userId, err: error.message });
+  } catch (e) {
+    logger.warn('auth.superadmin_alta_factor.sin_consumir', { userId, err: e instanceof Error ? e.message : String(e) });
   }
 }

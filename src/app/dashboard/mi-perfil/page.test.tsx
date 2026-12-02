@@ -53,7 +53,13 @@ vi.mock('@/lib/auth/mfa', () => ({
 // N1 (re-auditoría 1-dic): el registro del factor reconocido (tabla `superadmin_factor_aprobado`, service_role).
 let registroFactorOk = true;
 const registrarFactorAprobado = vi.fn(async (_u: string, _f: string) => registroFactorOk);
-vi.mock('@/lib/auth/superadmin_factor', () => ({ registrarFactorAprobado: (u: string, f: string) => registrarFactorAprobado(u, f) }));
+// R2 (mig. 1031): la autorización vigente (variable o fila) y su consumo; aquí un solo conjunto cubre ambas vías.
+const consumirAltaFactor = vi.fn(async (_u: string) => undefined);
+vi.mock('@/lib/auth/superadmin_factor', () => ({
+  registrarFactorAprobado: (u: string, f: string) => registrarFactorAprobado(u, f),
+  altaFactorAutorizada: async (u: string) => altaFactorAutorizada.has(u),
+  consumirAltaFactor: (u: string) => consumirAltaFactor(u),
+}));
 
 // HALLAZGO ALTO #1 (auditoría adversarial, 21-oct-2026): `verificarMfa` y
 // `quitarMfa` ahora pasan por `dentroDelLimiteMfa` (rateLimit) ANTES de
@@ -164,6 +170,7 @@ beforeEach(() => {
   altaFactorAutorizada.clear();
   registroFactorOk = true;
   registrarFactorAprobado.mockClear();
+  consumirAltaFactor.mockClear();
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -475,6 +482,8 @@ describe('N1 — Mi perfil reconoce el factor del superadmin autorizado', () => 
     await expect(activar(fd)).rejects.toThrow('NEXT_REDIRECT');
     expect(registrarFactorAprobado).toHaveBeenCalledWith('u-sa', 'f-nuevo');
     expect(redirectMock).toHaveBeenLastCalledWith(expect.stringContaining('ok=mfa'));
+    // R2: reconocido el factor, se gasta la autorización por fila.
+    expect(consumirAltaFactor).toHaveBeenCalledWith('u-sa');
   });
 
   it('si el registro falla: error=mfa, no ok=mfa (volver a verificar lo reintenta)', async () => {
@@ -488,6 +497,8 @@ describe('N1 — Mi perfil reconoce el factor del superadmin autorizado', () => 
     await expect(verificar(fd)).rejects.toThrow('NEXT_REDIRECT');
     expect(redirectMock).toHaveBeenLastCalledWith(expect.stringContaining('error=mfa'));
     expect(redirectMock).not.toHaveBeenCalledWith(expect.stringContaining('ok=mfa'));
+    // R2: si el registro falla la autorización NO se gasta (reintentar sigue valiendo); antes la consola quedaba en factor_no_autorizado.
+    expect(consumirAltaFactor).not.toHaveBeenCalled();
   });
 
   it('si Auth rechaza el código, no se reconoce nada', async () => {
