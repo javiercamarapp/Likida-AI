@@ -84,18 +84,31 @@ describe('el camino EJECUTABLE no corre db push sin autorización explícita (A5
     expect(guarda).toBeLessThan(push);
   });
 
-  it('el job de migraciones de PRODUCCIÓN pide lo mismo antes del push', () => {
-    const { guarda, push } = posiciones(jobProduccion);
-    expect(push).toBeGreaterThanOrEqual(0);
-    expect(guarda).toBeGreaterThanOrEqual(0);
-    expect(guarda).toBeLessThan(push);
+  // 2-dic-2026 (auditoría 65) — ESTE CASO SE ENDURECIÓ, no se relajó. Hasta el delta del
+  // 30-nov el job de producción SÍ corría `db push`, y lo único que se podía exigir era que
+  // `DB_PUSH_AUTORIZADO` lo precediera. `C35/R08-03` lo quitó entero: ahora el job falla
+  // cerrado ANTES de tocar nada y remite al procedimiento manual. Con un push que ya no
+  // existe, «la guarda va antes del push» no tiene nada que medir —`findIndex` devuelve −1 en
+  // los dos— así que la prueba pasó a exigir la propiedad FUERTE: que no haya push ninguno.
+  //
+  // El `sh` es otra historia y por eso conserva su caso de arriba intacto:
+  // `aplicar-migraciones-y-humos.sh` sigue teniendo un `db push` real, de uso manual y local,
+  // y ahí la guarda `DB_PUSH_AUTORIZADO` sigue siendo lo único que lo separa de producción.
+  it('el job de migraciones de PRODUCCIÓN ya no hace db push: falla cerrado antes de tocar nada', () => {
+    const { push } = posiciones(jobProduccion);
+    expect(push, 'volvió a aparecer un `db push` real en el job de producción (C35/R08-03)').toBe(-1);
+    expect(jobProduccion).toMatch(/exit 1/);
   });
 
   it('la guarda manda a leer el documento y cita el ID de la decisión, no solo falla', () => {
-    for (const texto of [sh, jobProduccion]) {
-      expect(texto).toMatch(/DB_PUSH_AUTORIZADO/);
-      expect(texto).toMatch(/CT-BAS-08/);
-      expect(texto).toMatch(/APLICAR-EN-PRODUCCION\.md/);
-    }
+    // El script: sigue teniendo push, así que se le exige la guarda y su decisión.
+    expect(sh).toMatch(/DB_PUSH_AUTORIZADO/);
+    expect(sh).toMatch(/CT-BAS-08/);
+    expect(sh).toMatch(/APLICAR-EN-PRODUCCION\.md/);
+    // El job: ya no tiene push que guardar, pero NO puede limitarse a morir en silencio —
+    // tiene que decir por qué y a dónde ir, que es el punto de este archivo desde A57-OP-01.
+    expect(jobProduccion).toMatch(/C35\/R08-03/);
+    expect(jobProduccion).toMatch(/APLICAR-EN-PRODUCCION\.md/);
+    expect(jobProduccion).toMatch(/verificar-migraciones-aplicadas\.mjs/);
   });
 });
