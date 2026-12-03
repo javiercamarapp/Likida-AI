@@ -9,7 +9,10 @@
 // correcto, un client_id no compra nada.
 //
 // Lo que sí se acota es la TASA (10/min por IP): un registro es un insert, y
-// un escáner en bucle no tiene por qué escribir mil filas por hora.
+// un escáner en bucle no tiene por qué escribir mil filas por hora. Y, desde F18
+// (escaneo 2-dic-2026), el TOTAL: el tope por IP no frena a quien rota IPs, así que
+// `registrarCliente` lleva sus propios techos GLOBALES (cola de pendientes y altas
+// automáticas por hora, ver `lib/mcp/oauth.ts`) y cuando se llenan contesta 503.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { NextResponse } from 'next/server';

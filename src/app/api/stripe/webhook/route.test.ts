@@ -39,9 +39,28 @@ vi.mock('@/lib/saas/suscripcion', () => ({
   estadoDesdeStripe: vi.fn(() => 'activa'), tenantDeCustomer, planDePrice,
   cancelarFacturaDeStripe,
 }));
-vi.mock('@/lib/ratelimit', () => ({ bodyExcede: vi.fn(() => false) }));
-vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock('@/lib/seguridad/eventos', () => ({ registrarEventoSeguridad: vi.fn(async () => {}) }));
+// F41: un limitador de ventana fija DE VERDAD (cuenta por llave y niega al pasar el límite) y la IP de cada petición
+// controlable, para probar el tope por IP y el agregado.
+// R3-9: HONRA `fallaCerrado` como el real (`decidirRateLimit`, ratelimit.ts) con Redis configurado y caído a media petición:
+// sin la opción el default es CERRADO (niega) y con `fallaCerrado: false` degrada al conteo local. El doble anterior ignoraba
+// las opciones y ninguna prueba notaba si el cobro de firmas inválidas dejaba de pedirla.
+const cuentasLimite = new Map<string, number>();
+/** `true` = Redis configurado pero no responde. */
+let redisCaido = false;
+const rate = vi.fn(async (llave: string, limite: number, _ventanaMs: number, opciones?: { fallaCerrado?: boolean }) => {
+  if (redisCaido && (opciones?.fallaCerrado ?? true)) return false;
+  const n = (cuentasLimite.get(llave) ?? 0) + 1;
+  cuentasLimite.set(llave, n);
+  return n <= limite;
+});
+let ipActual = '203.0.113.7';
+vi.mock('@/lib/ratelimit', () => ({ rateLimit: rate, clientIp: () => ipActual, bodyExcede: vi.fn(() => false) }));
+const logWarn = vi.fn();
+const logError = vi.fn();
+const logInfo = vi.fn();
+vi.mock('@/lib/logger', () => ({ logger: { info: logInfo, warn: logWarn, error: logError } }));
+const registrarEvento = vi.fn(async (_ev: unknown) => {});
+vi.mock('@/lib/seguridad/eventos', () => ({ registrarEventoSeguridad: registrarEvento }));
 
 // La marca NO se borra jamás desde 0132; `borrado` queda para AFIRMAR que
 // ningún camino la borra (el modo de falla "marca huérfana" murió).
@@ -53,6 +72,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 const { POST } = await import('./route');
+const { reiniciarAvisosAcotados } = await import('@/lib/seguridad/aviso_acotado_webhook');
 
 function req(body: unknown, firma?: string): NextRequest {
   return new NextRequest('https://x/stripe/webhook', {
@@ -73,6 +93,9 @@ beforeEach(() => {
   tenantDeCustomer.mockImplementation(async () => 't-1');
   planDePrice.mockImplementation(async () => 'basico');
   cancelarFacturaDeStripe.mockClear();
+  cuentasLimite.clear(); rate.mockClear(); ipActual = '203.0.113.7'; redisCaido = false;
+  logWarn.mockClear(); logError.mockClear(); logInfo.mockClear(); registrarEvento.mockClear();
+  reiniciarAvisosAcotados();
 });
 
 describe('POST /api/stripe/webhook — la puerta del plan', () => {
@@ -476,5 +499,87 @@ describe('DAT-33 · lo que se devuelve o se anula deja de estar cobrado', () => 
       data: { object: { id: 'in-9' } },
     }));
     expect(cancelarFacturaDeStripe).toHaveBeenCalledWith('in-9', '02', undefined, 1_755_801_700);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// F41 (escaneo de seguridad 2-dic-2026): cada petición sin firma hacía un
+// `logger.warn` (en producción se replica a Sentry, con flush) y esperaba una
+// RPC. El endpoint es público: un lazo anónimo agotaba la cuota de Sentry y
+// escondía los errores de facturación de verdad. Se acota la VIGILANCIA, no
+// el tráfico: la respuesta sigue siendo 401 y un evento bien firmado no pasa
+// por ningún límite de esto.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('F41: el ruido de las firmas inválidas está acotado', () => {
+  const malo = () => req({ id: 'evt-x', type: 'x', data: { object: {} } }, 'firma-falsa');
+
+  it('200 intentos sin firma desde una IP: todos 401, a lo más 1 warn (Sentry) y 20 RPC de seguridad', async () => {
+    firmaValida.mockImplementation(() => false);
+    for (let i = 0; i < 200; i++) expect((await POST(malo())).status).toBe(401);
+    expect(logWarn).toHaveBeenCalledTimes(1); // la PRIMERA sí avisa: un secreto mal rotado sigue dando señal
+    expect(registrarEvento).toHaveBeenCalledTimes(20);
+    expect(marcar).not.toHaveBeenCalled();
+  });
+
+  it('desde 200 IPs distintas (400 intentos): el agregado también topa la RPC (120) y el warn sigue siendo 1', async () => {
+    firmaValida.mockImplementation(() => false);
+    for (let i = 0; i < 400; i++) {
+      ipActual = `198.51.100.${i % 200}`;
+      expect((await POST(malo())).status).toBe(401);
+    }
+    expect(logWarn).toHaveBeenCalledTimes(1);
+    expect(registrarEvento).toHaveBeenCalledTimes(120);
+  });
+
+  it('la primera firma inválida SÍ deja constancia: un warn y el evento de seguridad (severidad alta)', async () => {
+    firmaValida.mockImplementation(() => false);
+    expect((await POST(malo())).status).toBe(401);
+    expect(logWarn).toHaveBeenCalledWith('stripe.webhook.firma_invalida', {});
+    expect(registrarEvento).toHaveBeenCalledWith({ origen: 'stripe_webhook', tipo: 'firma_invalida', severidad: 'alta' });
+  });
+
+  it('R3-9: con Redis CAÍDO la firma inválida sigue contestando 401 y SIGUE dejando su aviso y su evento de seguridad (el cobro degrada al conteo local)', async () => {
+    firmaValida.mockImplementation(() => false);
+    redisCaido = true;
+    expect((await POST(malo())).status).toBe(401);
+    expect(logWarn, 'sin `fallaCerrado: false` el cobro se negaba y el aviso se perdía en silencio').toHaveBeenCalledWith('stripe.webhook.firma_invalida', {});
+    expect(registrarEvento).toHaveBeenCalledWith({ origen: 'stripe_webhook', tipo: 'firma_invalida', severidad: 'alta' });
+    expect(marcar).not.toHaveBeenCalled();
+  });
+
+  it('R3-9: con Redis caído el tope por IP sigue acotando el ruido con el conteo local (200 intentos: todos 401 y a lo más 20 eventos)', async () => {
+    firmaValida.mockImplementation(() => false);
+    redisCaido = true;
+    for (let i = 0; i < 200; i++) expect((await POST(malo())).status).toBe(401);
+    expect(registrarEvento).toHaveBeenCalledTimes(20);
+    expect(logWarn).toHaveBeenCalledTimes(1);
+  });
+
+  it('R3-9: el doble honra la opción — con Redis caído, un cobro SIN fallaCerrado niega y uno con fallaCerrado:false cuenta (control de la prueba)', async () => {
+    redisCaido = true;
+    expect(await rate('control', 5, 60_000)).toBe(false);
+    expect(await rate('control', 5, 60_000, { fallaCerrado: true })).toBe(false);
+    expect(await rate('control', 5, 60_000, { fallaCerrado: false })).toBe(true);
+    redisCaido = false;
+    expect(await rate('control', 5, 60_000)).toBe(true);
+  });
+
+  it('sin secreto configurado: 100 peticiones → 503 en todas y a lo más 1 logger.error', async () => {
+    configurado.mockImplementation(() => false);
+    for (let i = 0; i < 100; i++) expect((await POST(malo())).status).toBe(503);
+    expect(logError).toHaveBeenCalledTimes(1);
+    expect(marcar).not.toHaveBeenCalled();
+  });
+
+  it('LEGÍTIMO: un evento bien firmado NO pasa por los límites de firmas inválidas, aunque esa IP ya los haya agotado', async () => {
+    firmaValida.mockImplementation(() => false);
+    for (let i = 0; i < 50; i++) await POST(malo());
+    rate.mockClear();
+    firmaValida.mockImplementation(() => true);
+    const r = await POST(req({ id: 'evt-ok', type: 'tipo.que.no.nos.concierne', data: { object: {} } }));
+    expect(r.status).toBe(200);
+    expect(rate).not.toHaveBeenCalled();
+    expect(marcar).toHaveBeenCalledTimes(1);
+    expect(sellar).toHaveBeenCalledTimes(1);
   });
 });

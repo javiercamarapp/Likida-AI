@@ -1537,7 +1537,7 @@ export const admin_sistema: Record<keyof typeof admin_sistemaEs, string> = {
   'mcp_clientes.error_lectura': 'The queue could not be read. It does not mean there are no clients to approve: the query failed.',
   'mcp_clientes.cola_aprobacion': 'Approval queue',
   'mcp_clientes.vacio_titulo': 'No MCP clients pending',
-  'mcp_clientes.vacio_texto': 'Those from known hosts (Claude, ChatGPT) and loopback approve themselves.',
+  'mcp_clientes.vacio_texto': 'The official Claude and ChatGPT callbacks and loopback approve themselves.',
   'mcp_clientes.sin_nombre': 'No name',
   'mcp_clientes.registrado': 'Registered {fecha}. The name was declared by whoever registered. It would return the code to:',
   'mcp_clientes.direccion_invalida': 'invalid address',

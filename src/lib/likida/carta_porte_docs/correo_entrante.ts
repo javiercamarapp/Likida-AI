@@ -21,7 +21,7 @@
 
 import { logger } from '@/lib/logger';
 import { esTokenValido, generarToken } from '@/lib/correo/buzon';
-import { remitenteReconocido, SIN_REMITENTES_AUTORIZADOS } from '@/lib/correo/remitente';
+import { remitenteReconocido, contenidoEntreAngulos, SIN_REMITENTES_AUTORIZADOS } from '@/lib/correo/remitente';
 import { estaApagado } from '../interruptores';
 import { anotarBitacora } from '../bitacora_escritura';
 import { aceptableSinExtension } from './contenido';
@@ -58,8 +58,8 @@ export function direccionCp(token: string, dominio: string | null | undefined): 
 /** El token de una dirección `cp-<token>@<dominio>`; `null` si el dominio no es el nuestro o la forma no es. */
 export function tokenCpDeDireccion(direccion: string, dominio: string | null | undefined): string | null {
   if (!dominio) return null;
-  const angulos = /<([^>]+)>/.exec(direccion);
-  const limpia = (angulos ? angulos[1] : direccion).trim().toLowerCase();
+  const entreAngulos = contenidoEntreAngulos(direccion); // N-1: lineal (la expresión `/<([^>]+)>/` era cuadrática con muchos «<»)
+  const limpia = (entreAngulos ?? direccion).trim().toLowerCase();
   const arroba = limpia.lastIndexOf('@');
   if (arroba === -1 || limpia.slice(arroba + 1) !== dominio.toLowerCase()) return null;
   const local = limpia.slice(0, arroba);

@@ -27,7 +27,7 @@ import { logger } from '@/lib/logger';
 import { esTokenValido } from '@/lib/correo/buzon';
 import { estaApagado } from '../interruptores';
 import { reclamarCorreo, finalizarCorreo } from '../carta_porte_docs/repo';
-import { remitenteReconocido, direccionDeRemitente, SIN_REMITENTES_AUTORIZADOS } from '@/lib/correo/remitente';
+import { remitenteReconocido, direccionDeRemitente, contenidoEntreAngulos, SIN_REMITENTES_AUTORIZADOS } from '@/lib/correo/remitente';
 import { autenticacionDeRemitente, type CabecerasEntrantes } from '@/lib/correo/autenticacion_entrante';
 import type { CorreoEntrante, DescargaAdjunto } from '../carta_porte_docs/correo_entrante';
 import { buzonCorreoPeajesPorToken } from './datos';
@@ -46,8 +46,8 @@ export function direccionPj(token: string, dominio: string | null | undefined): 
 /** El token de una dirección `pj-<token>@<dominio>`; `null` si el dominio no es el nuestro o la forma no es. */
 export function tokenPjDeDireccion(direccion: string, dominio: string | null | undefined): string | null {
   if (!dominio) return null;
-  const angulos = /<([^>]+)>/.exec(direccion);
-  const limpia = (angulos ? angulos[1] : direccion).trim().toLowerCase();
+  const entreAngulos = contenidoEntreAngulos(direccion); // N-1: lineal (la expresión `/<([^>]+)>/` era cuadrática con muchos «<»)
+  const limpia = (entreAngulos ?? direccion).trim().toLowerCase();
   const arroba = limpia.lastIndexOf('@');
   if (arroba === -1 || limpia.slice(arroba + 1) !== dominio.toLowerCase()) return null;
   const local = limpia.slice(0, arroba);

@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: vi.fn() }));
 
-import { procesarPush, MAX_BYTES_PUSH, MAX_LECTURAS_PUSH, type DepsPush } from './recibir';
+import { procesarPush, MAX_BYTES_PUSH, MAX_LECTURAS_PUSH, TASA_FALLOS_ANOTADOS_PUSH, type DepsPush } from './recibir';
 import { firmarPush } from './firma';
 import type { ResultadoSync } from '../conectores/sincronizar_gps';
 
@@ -39,10 +39,10 @@ function mundo(sobre: Partial<DepsPush> = {}) {
 }
 
 const lectura = (o: Record<string, unknown> = {}) => ({ dispositivo: 'D1', lat: 20.9, lng: -89.6, fecha: '2026-10-01T15:29:00Z', velocidad_kmh: 60, rumbo: 90, ignicion: true, ...o });
-function peticion(cuerpo: unknown, opts: { secreto?: string; ts?: number; firma?: string | null; texto?: string } = {}) {
+function peticion(cuerpo: unknown, opts: { secreto?: string; ts?: number; firma?: string | null; texto?: string; ip?: string } = {}) {
   const texto = opts.texto ?? JSON.stringify(cuerpo);
   const ts = opts.ts ?? Math.floor(AHORA / 1000);
-  const h: Record<string, string> = { 'content-type': 'application/json', 'x-forwarded-for': '10.0.0.9', 'x-likida-timestamp': String(ts) };
+  const h: Record<string, string> = { 'content-type': 'application/json', 'x-forwarded-for': opts.ip ?? '10.0.0.9', 'x-likida-timestamp': String(ts) };
   if (opts.firma !== null) h['x-likida-signature'] = opts.firma ?? firmarPush(opts.secreto ?? SEC_A, ts, texto);
   return new Request('https://app.likida.ai/api/gps/push/x', { method: 'POST', headers: h, body: texto });
 }
@@ -168,5 +168,78 @@ describe('push firmado de posiciones', () => {
     const m = mundo({ uso: async () => { throw new Error('db'); } });
     expect((await procesarPush(peticion({ posiciones: [lectura()] }, { secreto: 'mala' }), A, m.deps)).estado).toBe(401);
     expect((await procesarPush(peticion({ posiciones: [lectura()] }), A, m.deps)).estado).toBe(200);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// F19 — la cota de la FLOTA se cobra solo tras la firma válida.
+// El UUID de la flota no es un secreto: con la cota cobrada antes de la firma,
+// 3 IPs mandando basura le daban 429 a los dispositivos reales de esa flota.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Un limitador de ventana fija DE VERDAD (el de `mundo()` siempre dice que sí): cuenta por llave y niega al pasar el límite. */
+function limitadorReal(niega: (llave: string) => boolean = () => false) {
+  const cuentas = new Map<string, number>();
+  const llaves: string[] = [];
+  const rate = async (llave: string, limite: number) => {
+    llaves.push(llave);
+    if (niega(llave)) return false;
+    const n = (cuentas.get(llave) ?? 0) + 1;
+    cuentas.set(llave, n);
+    return n <= limite;
+  };
+  return { rate, cuentas, llaves };
+}
+
+describe('F19: cota por flota solo con firma válida', () => {
+  it('ráfaga SIN firma desde 4 IPs (400 intentos): el dispositivo legítimo de la flota sigue entrando (antes: 429)', async () => {
+    const lim = limitadorReal();
+    const m = mundo({ rate: lim.rate });
+    for (let i = 0; i < 400; i++) {
+      const r = await procesarPush(peticion({ posiciones: [lectura()] }, { firma: 'v1=00', ip: `10.0.1.${i % 4}` }), A, m.deps);
+      expect(r.estado).toBe(401); // jamás 429: la basura no gasta la cota de la flota
+    }
+    const legitimo = await procesarPush(peticion({ posiciones: [lectura()] }), A, m.deps);
+    expect(legitimo.estado).toBe(200);
+    expect(m.asentados).toEqual([{ flota: A, n: 1 }]);
+  });
+
+  it('el orden: una firma mala no toca la llave de la flota; una buena la cobra una sola vez', async () => {
+    const lim = limitadorReal();
+    const m = mundo({ rate: lim.rate });
+    await procesarPush(peticion({ posiciones: [lectura()] }, { firma: 'v1=00' }), A, m.deps);
+    expect(lim.llaves.filter((k) => k.startsWith('gpspush:flota:'))).toEqual([]);
+    expect(lim.llaves.some((k) => k.startsWith('gpspush:ip:'))).toBe(true); // la de IP sí corre antes de la firma
+    await procesarPush(peticion({ posiciones: [lectura()] }), A, m.deps);
+    expect(lim.llaves.filter((k) => k.startsWith('gpspush:flota:'))).toEqual([`gpspush:flota:${A}`]);
+  });
+
+  it('flota inexistente o UUID inválido: tampoco gastan llave de flota (no se crean cubetas por UUID al azar)', async () => {
+    const lim = limitadorReal();
+    const m = mundo({ rate: lim.rate });
+    await procesarPush(peticion({ posiciones: [lectura()] }), 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', m.deps);
+    await procesarPush(peticion({ posiciones: [lectura()] }), 'no-es-uuid', m.deps);
+    expect(lim.llaves.filter((k) => k.startsWith('gpspush:flota:'))).toEqual([]);
+  });
+
+  it('LEGÍTIMO: la cota de la flota SÍ frena el tráfico firmado (429, sin asentar nada)', async () => {
+    const lim = limitadorReal((k) => k.startsWith('gpspush:flota:'));
+    const m = mundo({ rate: lim.rate });
+    const r = await procesarPush(peticion({ posiciones: [lectura()] }), A, m.deps);
+    expect(r).toEqual({ estado: 429, cuerpo: { error: 'demasiadas_peticiones' } });
+    expect(m.asentados).toHaveLength(0);
+    // y con la misma cota agotada, quien NO firma sigue viendo 401 (no se entera de que la cota está llena)
+    const sinFirma = await procesarPush(peticion({ posiciones: [lectura()] }, { firma: 'v1=00' }), A, m.deps);
+    expect(sinFirma.estado).toBe(401);
+  });
+
+  it('los rechazos de firma se anotan con tope por flota (30/min) y todos responden 401', async () => {
+    const lim = limitadorReal();
+    const m = mundo({ rate: lim.rate });
+    for (let i = 0; i < 100; i++) {
+      expect((await procesarPush(peticion({ posiciones: [lectura()] }, { firma: 'v1=00' }), A, m.deps)).estado).toBe(401);
+    }
+    expect(m.usos.length).toBe(TASA_FALLOS_ANOTADOS_PUSH);
+    expect(m.usos.every(([t, ok, motivo]) => t === A && ok === false && motivo === 'firma_invalida')).toBe(true);
   });
 });

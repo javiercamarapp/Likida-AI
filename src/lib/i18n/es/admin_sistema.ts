@@ -1535,7 +1535,7 @@ export const admin_sistema = {
   'mcp_clientes.error_lectura': 'No se pudo leer la cola. No significa que no haya clientes por aprobar: la consulta falló.',
   'mcp_clientes.cola_aprobacion': 'Cola de aprobación',
   'mcp_clientes.vacio_titulo': 'Sin clientes MCP pendientes',
-  'mcp_clientes.vacio_texto': 'Los de hosts conocidos (Claude, ChatGPT) y loopback se aprueban solos.',
+  'mcp_clientes.vacio_texto': 'Los callbacks oficiales de Claude y ChatGPT y el loopback se aprueban solos.',
   'mcp_clientes.sin_nombre': 'Sin nombre',
   'mcp_clientes.registrado': 'Registrado {fecha}. El nombre lo declaró quien se registró. Devolvería el código a:',
   'mcp_clientes.direccion_invalida': 'dirección inválida',

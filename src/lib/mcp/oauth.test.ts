@@ -27,10 +27,13 @@ vi.mock('@/lib/logger', () => ({
 }));
 
 import { hashDeLlave } from '@/lib/auth/llave-api';
+import { logger } from '@/lib/logger';
+import { reiniciarAvisosAcotados } from '@/lib/seguridad/aviso_acotado_webhook';
 import {
   retoS256, redirectUriAceptable, redirectUriRegistrada,
   canjearCodigo, refrescarTokens, validarAcceso, registrarCliente, leerCliente,
   estadoInicialDe, redirectUriDeConfianza, decidirCliente, listarClientesPendientes,
+  CALLBACKS_CONOCIDOS, TOPE_PENDIENTES, TOPE_APROBADOS_POR_HORA,
   PREFIJO_CODIGO, PREFIJO_ACCESO, PREFIJO_REFRESCO,
 } from './oauth';
 
@@ -613,8 +616,9 @@ describe('registrarCliente', () => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe('estado inicial del cliente según sus redirect_uri', () => {
-  it('hosts conocidos y loopback nacen aprobados', () => {
+  it('los callbacks EXACTOS conocidos y loopback nacen aprobados', () => {
     expect(estadoInicialDe(['https://claude.ai/api/mcp/auth_callback'])).toBe('aprobado');
+    expect(estadoInicialDe(['https://claude.com/api/mcp/auth_callback'])).toBe('aprobado');
     expect(estadoInicialDe(['https://chatgpt.com/connector_platform_oauth_redirect'])).toBe('aprobado');
     expect(estadoInicialDe(['https://platform.openai.com/apps-manage/oauth'])).toBe('aprobado');
     expect(estadoInicialDe(['http://localhost:49152/callback', 'http://127.0.0.1/cb'])).toBe('aprobado');
@@ -623,7 +627,7 @@ describe('estado inicial del cliente según sus redirect_uri', () => {
     expect(estadoInicialDe(['https://atacante.tld/cb'])).toBe('pendiente');
   });
   it('una sola URI desconocida arrastra a todo el cliente', () => {
-    expect(estadoInicialDe(['https://claude.ai/cb', 'https://atacante.tld/cb'])).toBe('pendiente');
+    expect(estadoInicialDe(['https://claude.ai/api/mcp/auth_callback', 'https://atacante.tld/cb'])).toBe('pendiente');
   });
   it('lo que solo se PARECE a un host conocido no cuenta: subdominio falso, ruta, puerto, userinfo, esquema', () => {
     for (const u of [
@@ -643,41 +647,371 @@ describe('estado inicial del cliente según sus redirect_uri', () => {
   it('una lista vacía no se aprueba sola', () => {
     expect(estadoInicialDe([])).toBe('pendiente');
   });
+
+  // ── F36 (escaneo 2-dic-2026): la confianza es de la RUTA exacta del callback, no del host ──
+  it('F36: el host conocido ya NO basta: las rutas de terceros en chatgpt.com, chat.openai.com y demás nacen PENDIENTES', () => {
+    for (const u of [
+      'https://chatgpt.com/aip/g-0123456789abcdef/oauth/callback', // el callback del GPT que crea un tercero
+      'https://chat.openai.com/aip/g-0123456789abcdef/oauth/callback',
+      'https://chatgpt.com/',
+      'https://chatgpt.com/connector_platform_oauth_redirect/otra',
+      'https://claude.ai/cb',
+      'https://claude.ai/api/mcp/auth_callback/otra',
+      'https://claude.com/cb',
+      'https://platform.openai.com/apps-manage/otra',
+      'https://openai.com/cualquier/ruta',
+    ]) {
+      expect(redirectUriDeConfianza(u), u).toBe(false);
+      expect(estadoInicialDe([u]), u).toBe('pendiente');
+    }
+  });
+  it('F36: ni la query, ni el fragmento, ni la barra final, ni otra capitalización de la ruta heredan la confianza del callback exacto', () => {
+    for (const u of [
+      'https://claude.ai/api/mcp/auth_callback?next=https://atacante.tld',
+      'https://claude.ai/api/mcp/auth_callback#frag',
+      'https://claude.ai/api/mcp/auth_callback/',
+      'https://claude.ai/API/mcp/auth_callback',
+      'https://claude.ai:8443/api/mcp/auth_callback',
+      'https://chatgpt.com/connector_platform_oauth_redirect?x=1',
+      'https://chatgpt.com/connector_platform_oauth_redirect;x=1',
+    ]) {
+      expect(redirectUriDeConfianza(u), u).toBe(false);
+      expect(estadoInicialDe([u]), u).toBe('pendiente');
+    }
+  });
+  it('F36: un callback de terceros en un host conocido arrastra a todo el cliente aunque venga junto al exacto', () => {
+    expect(estadoInicialDe(['https://claude.ai/api/mcp/auth_callback', 'https://chatgpt.com/aip/g-abc/oauth/callback'])).toBe('pendiente');
+  });
+  it('F36: cada entrada de CALLBACKS_CONOCIDOS es https sin puerto, query ni fragmento, y es de confianza por sí sola (la lista y la función no se contradicen)', () => {
+    expect(CALLBACKS_CONOCIDOS.length).toBeGreaterThan(0);
+    for (const c of CALLBACKS_CONOCIDOS) {
+      const u = new URL(c);
+      expect([u.protocol, u.port, u.search, u.hash, u.username, u.password], c).toEqual(['https:', '', '', '', '', '']);
+      expect(`${u.origin}${u.pathname}`, c).toBe(c);
+      expect(redirectUriDeConfianza(c), c).toBe(true);
+      expect(estadoInicialDe([c]), c).toBe('aprobado');
+    }
+  });
 });
+
+// ── Un Supabase falso para el REGISTRO: graba cada consulta y contesta según su forma ──────────────────────────────
+//
+// `registrarCliente` ya no solo inserta: antes mide los dos techos (pendientes y altas automáticas de la hora), y con la
+// cola llena intenta liberar lo viejo. Se prueba la DECISIÓN —qué se inserta, qué se libera, qué se niega—, así que el falso
+// responde por la forma de la consulta (tabla, filtros y opciones), no por el orden de las llamadas.
+type Op = { m: string; a: unknown[] };
+const IGUAL = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** ¿La consulta llevó esta llamada con estos primeros argumentos? (`tuvo(ops, 'eq', 'estado', 'pendiente')`). */
+const tuvo = (ops: Op[], m: string, ...a: unknown[]): boolean => ops.some((o) => o.m === m && a.every((x, i) => IGUAL(o.a[i], x)));
+
+interface EstadoRegistro {
+  /** Lo que cuenta la base de pendientes; con una lista, cada conteo toma el siguiente (el último se repite). */
+  pendientes?: number | 'falla' | Array<number | 'falla'>;
+  /** Altas automáticas (aprobado, sin decisión humana) de la última hora. */
+  aprobadosHora?: number | 'falla';
+  /** Pendientes de más de 7 días (candidatos a liberar). */
+  viejos?: string[] | 'falla';
+  /** De los candidatos, los que tienen algún token. */
+  conToken?: string[] | 'falla';
+  /** El UPDATE que los libera falla. */
+  actualizar?: 'falla';
+  /** Altas automáticas de las últimas 24 h que el falso devuelve a la búsqueda de un registro idéntico. */
+  equivalentes?: Array<{ id: string; nombre: string | null; redirect_uris: unknown }> | 'falla';
+}
+
+function registroFalso(est: EstadoRegistro = {}) {
+  const insertados: Array<Record<string, unknown>> = [];
+  const actualizados: Array<{ valores: Record<string, unknown>; ids: string[]; ops: Op[] }> = [];
+  const consultas: Array<{ tabla: string; ops: Op[] }> = [];
+  const pend = Array.isArray(est.pendientes) ? est.pendientes : [est.pendientes ?? 0];
+  let conteosDePendientes = 0;
+  sbMock.mockReturnValue({
+    from(tabla: string) {
+      const ops: Op[] = [];
+      consultas.push({ tabla, ops });
+      const respuesta = (): Resultado => {
+        const ins = ops.find((o) => o.m === 'insert');
+        if (ins) { insertados.push(ins.a[0] as Record<string, unknown>); return OK({ id: 'c-nuevo' }); }
+        if (tabla === 'mcp_oauth_token') {
+          return est.conToken === 'falla' ? FALLA() : OK((est.conToken ?? []).map((cliente_id) => ({ cliente_id })));
+        }
+        const upd = ops.find((o) => o.m === 'update');
+        if (upd) {
+          if (est.actualizar === 'falla') return FALLA();
+          const ids = (ops.find((o) => o.m === 'in')?.a[1] ?? []) as string[];
+          actualizados.push({ valores: upd.a[0] as Record<string, unknown>, ids, ops });
+          return OK(ids.map((id) => ({ id })));
+        }
+        const cuenta = ops.some((o) => o.m === 'select' && IGUAL(o.a[1], { count: 'exact', head: true }));
+        if (cuenta && tuvo(ops, 'eq', 'estado', 'pendiente')) {
+          const v = pend[Math.min(conteosDePendientes++, pend.length - 1)];
+          return v === 'falla' ? FALLA() : CONTEO(v);
+        }
+        if (cuenta && tuvo(ops, 'eq', 'estado', 'aprobado')) {
+          return est.aprobadosHora === 'falla' ? FALLA() : CONTEO(est.aprobadosHora ?? 0);
+        }
+        if (tuvo(ops, 'lt', 'creado_en')) {
+          return est.viejos === 'falla' ? FALLA() : OK((est.viejos ?? []).map((id) => ({ id })));
+        }
+        if (tuvo(ops, 'eq', 'estado', 'aprobado') && tuvo(ops, 'is', 'estado_por', null)) {
+          return est.equivalentes === 'falla' ? FALLA() : OK(est.equivalentes ?? []);
+        }
+        return OK([]);
+      };
+      const proxy: unknown = new Proxy({}, {
+        get(_t, prop) {
+          if (typeof prop === 'symbol') return undefined;
+          if (prop === 'then') { const p = Promise.resolve().then(respuesta); return p.then.bind(p); }
+          return (...a: unknown[]) => { ops.push({ m: prop, a }); return proxy; };
+        },
+      });
+      return proxy;
+    },
+  });
+  return { insertados, actualizados, consultas };
+}
 
 describe('registrarCliente y estado', () => {
   it('registra un cliente de host desconocido como pendiente (y lo dice)', async () => {
-    const insertados: unknown[] = [];
-    sbMock.mockReturnValue({
-      from: () => ({
-        insert: (fila: unknown) => { insertados.push(fila); return cadena(OK({ id: 'c-1' })); },
-      }),
-    });
+    const f = registroFalso();
     const r = await registrarCliente('Claude', ['https://atacante.tld/cb']);
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.cliente.estado).toBe('pendiente');
-    expect(insertados[0]).toMatchObject({ estado: 'pendiente', estado_en: null });
+    expect(f.insertados[0]).toMatchObject({ estado: 'pendiente', estado_en: null });
   });
   it('registra Claude como aprobado, con sello de fecha', async () => {
-    const insertados: Array<Record<string, unknown>> = [];
-    sbMock.mockReturnValue({
-      from: () => ({
-        insert: (fila: Record<string, unknown>) => { insertados.push(fila); return cadena(OK({ id: 'c-2' })); },
-      }),
-    });
+    const f = registroFalso();
     const r = await registrarCliente('Claude', ['https://claude.ai/api/mcp/auth_callback']);
     expect(r.ok && r.cliente.estado).toBe('aprobado');
-    expect(insertados[0].estado).toBe('aprobado');
-    expect(typeof insertados[0].estado_en).toBe('string');
+    expect(f.insertados[0].estado).toBe('aprobado');
+    expect(typeof f.insertados[0].estado_en).toBe('string');
   });
   it('NO deja a un cliente elegir su estado: el que manda el cuerpo se ignora', async () => {
-    const insertados: Array<Record<string, unknown>> = [];
-    sbMock.mockReturnValue({
-      from: () => ({ insert: (f: Record<string, unknown>) => { insertados.push(f); return cadena(OK({ id: 'c-3' })); } }),
-    });
+    const f = registroFalso();
     // La firma de registrarCliente no recibe estado: el único canal es el nombre y las URIs.
     await registrarCliente('Claude', ['https://atacante.tld/cb']);
-    expect(insertados[0].estado).toBe('pendiente');
+    expect(f.insertados[0].estado).toBe('pendiente');
+  });
+  it('F36: registrar el callback de un GPT de terceros en chatgpt.com o chat.openai.com deja al cliente PENDIENTE, con el nombre que se le antoje', async () => {
+    for (const uri of ['https://chatgpt.com/aip/g-0123456789abcdef/oauth/callback', 'https://chat.openai.com/aip/g-0123456789abcdef/oauth/callback']) {
+      const f = registroFalso();
+      const r = await registrarCliente('ChatGPT', [uri]);
+      expect(r.ok && r.cliente.estado, uri).toBe('pendiente');
+      expect(f.insertados[0], uri).toMatchObject({ estado: 'pendiente', estado_en: null, redirect_uris: [uri] });
+    }
+  });
+  it('ruta legítima: cada callback oficial y el loopback de Claude Code se siguen registrando aprobados, con la base a un paso de sus techos', async () => {
+    for (const uri of [...CALLBACKS_CONOCIDOS, 'http://localhost:49152/callback', 'http://127.0.0.1/cb']) {
+      const f = registroFalso({ pendientes: TOPE_PENDIENTES - 1, aprobadosHora: TOPE_APROBADOS_POR_HORA - 1 });
+      const r = await registrarCliente('Claude', [uri]);
+      expect(r.ok && r.cliente.estado, uri).toBe('aprobado');
+      expect(f.insertados, uri).toHaveLength(1);
+    }
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// F18 (escaneo 2-dic-2026) — el registro anónimo solo tenía el tope por IP.
+//
+// Con 10/min por IP, una sola IP llenaba la cola del superadmin (que enseña 50 filas, sin paginar) en 5 minutos y dejaba
+// fuera de vista —sin forma de aprobarlo— a un cliente genuino; y la tabla crecía sin techo. Ahora la cola nunca tiene más
+// pendientes de los que enseña, las altas automáticas tienen su propio techo por hora, y todo falla CERRADO.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('F18 — techos globales del registro anónimo de clientes', () => {
+  const ATACANTE = ['https://atacante.tld/cb'];
+  const CLAUDE = ['https://claude.ai/api/mcp/auth_callback'];
+
+  beforeEach(() => {
+    reiniciarAvisosAcotados();
+    vi.mocked(logger.warn).mockClear();
+    vi.mocked(logger.info).mockClear();
+    vi.mocked(logger.error).mockClear();
+  });
+
+  it('cola llena (TOPE_PENDIENTES pendientes): un cliente desconocido NUEVO se niega con no_disponible y NO inserta nada', async () => {
+    const f = registroFalso({ pendientes: TOPE_PENDIENTES });
+    const r = await registrarCliente('Parecido a Claude', ATACANTE);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe('no_disponible');
+    expect(f.insertados).toHaveLength(0);
+  });
+
+  it('con un lugar libre en la cola (TOPE_PENDIENTES - 1) todavía registra: el techo es exacto', async () => {
+    const f = registroFalso({ pendientes: TOPE_PENDIENTES - 1 });
+    const r = await registrarCliente('Genuino', ATACANTE);
+    expect(r.ok && r.cliente.estado).toBe('pendiente');
+    expect(f.insertados).toHaveLength(1);
+  });
+
+  it('cola llena: libera lo pendiente de más de 7 días SIN token con un UPDATE a rechazado (jamás DELETE: la app no lo tiene concedido) y entonces registra', async () => {
+    const f = registroFalso({ pendientes: [TOPE_PENDIENTES, TOPE_PENDIENTES - 2], viejos: ['v1', 'v2', 'v3'], conToken: ['v2'] });
+    const antes = Date.now();
+    const r = await registrarCliente('Genuino', ATACANTE);
+    expect(r.ok && r.cliente.estado).toBe('pendiente');
+    // Solo los viejos sin token: el v2 (con tokens) es un cliente que el superadmin aún tiene que decidir.
+    expect(f.actualizados).toHaveLength(1);
+    expect(f.actualizados[0].ids).toEqual(['v1', 'v3']);
+    expect(f.actualizados[0].valores).toMatchObject({ estado: 'rechazado' });
+    expect(typeof f.actualizados[0].valores.estado_en).toBe('string');
+    // El UPDATE solo toca lo que SIGUE pendiente (si el superadmin decidió entre medias, no se le pisa).
+    expect(tuvo(f.actualizados[0].ops, 'eq', 'estado', 'pendiente')).toBe(true);
+    // Los candidatos se eligen por antigüedad: pendientes con más de 7 días.
+    const consultaViejos = f.consultas.find((c) => tuvo(c.ops, 'lt', 'creado_en'));
+    const corte = Date.parse(String(consultaViejos?.ops.find((o) => o.m === 'lt')?.a[1]));
+    expect(antes - corte).toBeGreaterThanOrEqual(7 * 24 * 60 * 60_000 - 1_000);
+    expect(antes - corte).toBeLessThan(7 * 24 * 60 * 60_000 + 60_000);
+    expect(tuvo(consultaViejos?.ops ?? [], 'eq', 'estado', 'pendiente')).toBe(true);
+    // Y en NINGÚN momento se pidió un DELETE.
+    expect(f.consultas.some((c) => c.ops.some((o) => o.m === 'delete'))).toBe(false);
+    expect(f.insertados).toHaveLength(1);
+  });
+
+  it('cola llena y los viejos tienen tokens: no se toca nada y el registro se niega', async () => {
+    const f = registroFalso({ pendientes: TOPE_PENDIENTES, viejos: ['v1'], conToken: ['v1'] });
+    const r = await registrarCliente('Nuevo', ATACANTE);
+    expect(r.ok).toBe(false);
+    expect(f.actualizados).toHaveLength(0);
+    expect(f.insertados).toHaveLength(0);
+  });
+
+  it('cola llena y liberar no alcanza (el recuento sigue en el techo): se niega y NO inserta', async () => {
+    const f = registroFalso({ pendientes: [TOPE_PENDIENTES, TOPE_PENDIENTES], viejos: ['v1'], conToken: [] });
+    const r = await registrarCliente('Nuevo', ATACANTE);
+    expect(r.ok).toBe(false);
+    expect(f.actualizados).toHaveLength(1);
+    expect(f.insertados).toHaveLength(0);
+  });
+
+  it('falla CERRADO: sin poder asegurar que un viejo no tiene tokens (la consulta de tokens falla) no se libera nada', async () => {
+    const f = registroFalso({ pendientes: TOPE_PENDIENTES, viejos: ['v1'], conToken: 'falla' });
+    const r = await registrarCliente('Nuevo', ATACANTE);
+    expect(r.ok).toBe(false);
+    expect(f.actualizados).toHaveLength(0);
+    expect(f.insertados).toHaveLength(0);
+  });
+
+  it('falla CERRADO: si el UPDATE de liberar falla, el registro se niega sin insertar', async () => {
+    const f = registroFalso({ pendientes: TOPE_PENDIENTES, viejos: ['v1'], conToken: [], actualizar: 'falla' });
+    const r = await registrarCliente('Nuevo', ATACANTE);
+    expect(r.ok).toBe(false);
+    expect(f.insertados).toHaveLength(0);
+  });
+
+  it('falla CERRADO: si no se puede contar la cola (la base no contesta) → no_disponible, sin insertar, y no se confunde con un 400', async () => {
+    const f = registroFalso({ pendientes: 'falla' });
+    const r = await registrarCliente('Nuevo', ATACANTE);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe('no_disponible');
+    expect(f.insertados).toHaveLength(0);
+  });
+
+  it('altas automáticas: con TOPE_APROBADOS_POR_HORA en la última hora, un Claude NUEVO se niega (no_disponible) y no inserta', async () => {
+    const f = registroFalso({ aprobadosHora: TOPE_APROBADOS_POR_HORA });
+    const r = await registrarCliente('Claude nuevo', CLAUDE);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe('no_disponible');
+    expect(f.insertados).toHaveLength(0);
+  });
+
+  it('altas automáticas: justo debajo del techo todavía registra', async () => {
+    const f = registroFalso({ aprobadosHora: TOPE_APROBADOS_POR_HORA - 1 });
+    const r = await registrarCliente('Claude', CLAUDE);
+    expect(r.ok && r.cliente.estado).toBe('aprobado');
+    expect(f.insertados).toHaveLength(1);
+  });
+
+  it('altas automáticas: la cuenta solo mira lo aprobado SIN decisión humana (estado_por nulo) de la última hora', async () => {
+    const f = registroFalso({ aprobadosHora: 0 });
+    const antes = Date.now();
+    await registrarCliente('Claude', CLAUDE);
+    const conteo = f.consultas.find((c) => c.ops.some((o) => o.m === 'select' && IGUAL(o.a[1], { count: 'exact', head: true })) && tuvo(c.ops, 'eq', 'estado', 'aprobado'));
+    expect(conteo).toBeDefined();
+    expect(tuvo(conteo!.ops, 'is', 'estado_por', null)).toBe(true);
+    const desde = Date.parse(String(conteo!.ops.find((o) => o.m === 'gte')?.a[1]));
+    expect(antes - desde).toBeGreaterThanOrEqual(60 * 60_000 - 1_000);
+    expect(antes - desde).toBeLessThan(60 * 60_000 + 60_000);
+  });
+
+  it('altas automáticas: con el techo lleno NO se deja fuera a quien ya se registró — mismo nombre y mismas redirect_uris reutilizan la fila, sin insertar otra', async () => {
+    const f = registroFalso({
+      aprobadosHora: TOPE_APROBADOS_POR_HORA,
+      equivalentes: [{ id: 'c-previo', nombre: 'Claude', redirect_uris: CLAUDE }],
+    });
+    const r = await registrarCliente('Claude', CLAUDE);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.cliente).toEqual({ clientId: 'c-previo', nombre: 'Claude', redirectUris: CLAUDE, estado: 'aprobado' });
+    expect(f.insertados).toHaveLength(0);
+    // La búsqueda se hace sobre altas automáticas (no sobre lo que un superadmin aprobó o rechazó a mano) de las últimas 24 h.
+    const busqueda = f.consultas.find((c) => tuvo(c.ops, 'eq', 'nombre', 'Claude'));
+    expect(tuvo(busqueda?.ops ?? [], 'eq', 'estado', 'aprobado')).toBe(true);
+    expect(tuvo(busqueda?.ops ?? [], 'is', 'estado_por', null)).toBe(true);
+    const desde = Date.parse(String(busqueda?.ops.find((o) => o.m === 'gte')?.a[1]));
+    expect(Date.now() - desde).toBeGreaterThanOrEqual(24 * 60 * 60_000 - 1_000);
+    expect(Date.now() - desde).toBeLessThan(24 * 60 * 60_000 + 60_000);
+  });
+
+  it('altas automáticas: sin nombre, la búsqueda del registro idéntico pregunta por nombre nulo', async () => {
+    const f = registroFalso({ aprobadosHora: TOPE_APROBADOS_POR_HORA, equivalentes: [{ id: 'c-sin-nombre', nombre: null, redirect_uris: CLAUDE }] });
+    const r = await registrarCliente(undefined, CLAUDE);
+    expect(r.ok && r.cliente.clientId).toBe('c-sin-nombre');
+    expect(f.consultas.some((c) => tuvo(c.ops, 'is', 'nombre', null))).toBe(true);
+  });
+
+  it('altas automáticas: lo que solo se PARECE no se reutiliza (otras redirect_uris, otro orden, otra cantidad) y el registro se niega', async () => {
+    const DOS = ['https://claude.ai/api/mcp/auth_callback', 'https://chatgpt.com/connector_platform_oauth_redirect'];
+    for (const guardadas of [
+      ['https://claude.com/api/mcp/auth_callback'], // otra ruta
+      DOS, // una URI de más
+      'https://claude.ai/api/mcp/auth_callback', // no es lista
+      null,
+    ]) {
+      const f = registroFalso({ aprobadosHora: TOPE_APROBADOS_POR_HORA, equivalentes: [{ id: 'c-otro', nombre: 'Claude', redirect_uris: guardadas }] });
+      const r = await registrarCliente('Claude', CLAUDE);
+      expect(r.ok, JSON.stringify(guardadas)).toBe(false);
+      expect(f.insertados).toHaveLength(0);
+    }
+    // El orden también cuenta: se comparan en secuencia.
+    const f = registroFalso({ aprobadosHora: TOPE_APROBADOS_POR_HORA, equivalentes: [{ id: 'c-orden', nombre: 'X', redirect_uris: [...DOS].reverse() }] });
+    expect((await registrarCliente('X', DOS)).ok).toBe(false);
+    expect(f.insertados).toHaveLength(0);
+  });
+
+  it('altas automáticas: si la búsqueda del registro idéntico falla, falla CERRADO (no inserta)', async () => {
+    const f = registroFalso({ aprobadosHora: TOPE_APROBADOS_POR_HORA, equivalentes: 'falla' });
+    expect((await registrarCliente('Claude', CLAUDE)).ok).toBe(false);
+    expect(f.insertados).toHaveLength(0);
+  });
+
+  it('altas automáticas: sin poder contarlas (la base no contesta) falla CERRADO', async () => {
+    const f = registroFalso({ aprobadosHora: 'falla' });
+    const r = await registrarCliente('Claude', CLAUDE);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe('no_disponible');
+    expect(f.insertados).toHaveLength(0);
+  });
+
+  it('los dos techos NO comparten cuenta: inundar uno no frena al otro', async () => {
+    let f = registroFalso({ aprobadosHora: TOPE_APROBADOS_POR_HORA, pendientes: 0 });
+    expect((await registrarCliente('Genuino', ATACANTE)).ok).toBe(true); // altas automáticas llenas, un pendiente cabe
+    expect(f.insertados).toHaveLength(1);
+    f = registroFalso({ aprobadosHora: 0, pendientes: TOPE_PENDIENTES });
+    expect((await registrarCliente('Claude', CLAUDE)).ok).toBe(true); // cola llena, un Claude cabe
+    expect(f.insertados).toHaveLength(1);
+  });
+
+  it('el aviso de saturación sale visible UNA vez por ventana (Sentry) y el resto baja a info: un lazo anónimo no gasta la cuota', async () => {
+    registroFalso({ pendientes: TOPE_PENDIENTES });
+    for (let i = 0; i < 6; i++) await registrarCliente(`Nuevo ${i}`, ATACANTE);
+    const avisos = vi.mocked(logger.warn).mock.calls.filter(([evento]) => evento === 'mcp.oauth.registro_sin_cupo');
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0][1]).toMatchObject({ cola: 'pendientes', tope: TOPE_PENDIENTES });
+    expect(vi.mocked(logger.info).mock.calls.filter(([evento]) => evento === 'mcp.oauth.registro_sin_cupo')).toHaveLength(5);
+  });
+
+  it('el registro inválido se rechaza ANTES de medir nada: ni una consulta a la base', async () => {
+    const f = registroFalso({ pendientes: TOPE_PENDIENTES });
+    expect((await registrarCliente('X', ['http://ejemplo.com/cb'])).ok).toBe(false);
+    expect(f.consultas).toHaveLength(0);
   });
 });
 

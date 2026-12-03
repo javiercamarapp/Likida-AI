@@ -13,8 +13,23 @@ vi.mock('@/lib/supabase/admin', () => ({
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 const atender = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/likida/carta_porte_docs/correo_entrante', async (orig) => ({ ...(await orig<typeof import('@/lib/likida/carta_porte_docs/correo_entrante')>()), atenderCorreoCartaPorte: atender }));
+const atenderPj = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/likida/peajes/correo_entrante', async (orig) => ({ ...(await orig<typeof import('@/lib/likida/peajes/correo_entrante')>()), atenderCorreoPeajes: atenderPj }));
+// F9: el limitador REAL (en memoria), con un espía que anota qué llaves se cobran.
+const cobros = vi.hoisted(() => [] as string[]);
+vi.mock('@/lib/ratelimit', async (orig) => {
+  const real = await orig<typeof import('@/lib/ratelimit')>();
+  return {
+    ...real,
+    rateLimit: async (clave: string, limite: number, ventanaMs: number, opciones?: { fallaCerrado?: boolean }) => {
+      cobros.push(clave);
+      return real.rateLimit(clave, limite, ventanaMs, opciones);
+    },
+  };
+});
 
 const { POST } = await import('./route');
+const { reiniciarLimites } = await import('@/lib/ratelimit');
 
 const SECRETO = 'whsec_' + Buffer.from('secreto-de-webhook-para-pruebas').toString('base64');
 const TOKEN = 'abcdefghjkmnpqrstvwxyz23';
@@ -31,9 +46,10 @@ function pedir(data: Record<string, unknown>, firmar = true): Request {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks(); rpcs.length = 0;
+  vi.clearAllMocks(); rpcs.length = 0; cobros.length = 0; reiniciarLimites();
   process.env.RESEND_WEBHOOK_SECRET = SECRETO; process.env.RESEND_EMAIL_DOMAIN = 'mail.likida.ai'; process.env.RESEND_API_KEY = 'llave';
   atender.mockResolvedValue({ status: 200, cuerpo: { ok: true, recibidos: 1 } });
+  atenderPj.mockResolvedValue({ status: 200, cuerpo: { ok: true, recibidos: 1 } });
 });
 
 describe('POST /api/correo/entrante con un buzón de Carta Porte', () => {
@@ -75,5 +91,52 @@ describe('POST /api/correo/entrante con un buzón de Carta Porte', () => {
     const r = await POST(pedir({ email_id: 'e4', to: [`cp-${TOKEN}@otro-dominio.com`] }));
     expect(atender).not.toHaveBeenCalled();
     expect(r.status).toBe(200);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// F9 (escaneo de seguridad, 2-dic-2026): el cupo de los buzones cp- y pj- sale del TOKEN (con huella), ya con la firma
+// válida, y nunca de la IP de Resend: esa es la misma para todas las flotas y cualquiera puede mandar correo al dominio.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('F9 — el cupo de los buzones cp- y pj- sale del token, con la firma ya válida', () => {
+  const A = 'n'.repeat(24);
+  const B = 'p'.repeat(24);
+
+  it('el canal cp- cobra por la HUELLA del token: el token en claro no viaja al limitador', async () => {
+    await POST(pedir({ email_id: 'e9', to: [`cp-${TOKEN}@mail.likida.ai`] }));
+    expect(cobros).toHaveLength(1);
+    expect(cobros[0]).toMatch(/^correo-entrante:cp:[0-9a-f]{16}$/);
+    expect(cobros[0]).not.toContain(TOKEN);
+  });
+
+  it('el canal pj- cobra por su propia huella, separada de la de cp-', async () => {
+    const r = await POST(pedir({ email_id: 'e10', to: [`pj-${TOKEN}@mail.likida.ai`] }));
+    expect(r.status).toBe(200);
+    expect(atenderPj).toHaveBeenCalledTimes(1);
+    expect(cobros).toHaveLength(1);
+    expect(cobros[0]).toMatch(/^correo-entrante:pj:[0-9a-f]{16}$/);
+  });
+
+  it('una firma inválida no cobra el cupo del buzón: el atacante no puede gastar el de la flota', async () => {
+    // 25 < 30: debajo del corte por IP de las firmas inválidas, para que la entrega firmada de abajo siga entrando.
+    for (let i = 0; i < 25; i++) expect((await POST(pedir({ email_id: `ex${i}`, to: [`cp-${A}@mail.likida.ai`] }, false))).status).toBe(401);
+    expect(cobros.filter((c) => c.startsWith('correo-entrante:cp:'))).toEqual([]);
+    expect((await POST(pedir({ email_id: 'ok', to: [`cp-${A}@mail.likida.ai`] }))).status).toBe(200);
+  });
+
+  it('el buzón cp- que pasa de 60 correos por minuto recibe 429 SIN atenderse, y otro buzón cp- no se entera', async () => {
+    for (let i = 0; i < 60; i++) expect((await POST(pedir({ email_id: `ea${i}`, to: [`cp-${A}@mail.likida.ai`] }))).status, `correo #${i}`).toBe(200);
+    atender.mockClear();
+    expect((await POST(pedir({ email_id: 'ea60', to: [`cp-${A}@mail.likida.ai`] }))).status).toBe(429);
+    expect(atender).not.toHaveBeenCalled();
+    expect((await POST(pedir({ email_id: 'eb0', to: [`cp-${B}@mail.likida.ai`] }))).status).toBe(200);
+  });
+
+  it('el buzón pj- que pasa de 60 correos por minuto recibe 429 SIN atenderse, y el buzón cp- del mismo token no se entera', async () => {
+    for (let i = 0; i < 60; i++) expect((await POST(pedir({ email_id: `ep${i}`, to: [`pj-${A}@mail.likida.ai`] }))).status, `correo #${i}`).toBe(200);
+    atenderPj.mockClear();
+    expect((await POST(pedir({ email_id: 'ep60', to: [`pj-${A}@mail.likida.ai`] }))).status).toBe(429);
+    expect(atenderPj).not.toHaveBeenCalled();
+    expect((await POST(pedir({ email_id: 'ec0', to: [`cp-${A}@mail.likida.ai`] }))).status).toBe(200);
   });
 });
