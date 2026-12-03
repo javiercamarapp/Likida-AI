@@ -65,6 +65,23 @@ describe('reponerDecisor', () => {
   });
 });
 
+describe('F28 — reponerDecisor (mensaje del Cerebro de ventas) no imprime como nombre lo que no tiene forma de nombre', () => {
+  it.each([
+    'https://sitio-malo.example/pago',
+    'evil.example',
+    'Juan@malo.example',
+    'Ing. https://sitio-malo.example/pago',
+    '$&$&',
+  ])('«%s» se trata como «sin nombre»: saludo limpio y sin rastro del texto', (nombre) => {
+    const salida = reponerDecisor(`Hola ${MARCADOR_DECISOR}, vi que buscan`, nombre);
+    expect(salida).toBe('Hola, vi que buscan');
+  });
+  it('los nombres legítimos (acentos, guion, apóstrofo, título) pasan intactos y en todas las apariciones del marcador', () => {
+    expect(reponerDecisor(`${MARCADOR_DECISOR} y de nuevo ${MARCADOR_DECISOR}`, 'Dra. María-José Pérez')).toBe('María-José y de nuevo María-José');
+    expect(reponerDecisor(`Hola ${MARCADOR_DECISOR}`, "O'Brien Smith")).toBe("Hola O'Brien");
+  });
+});
+
 describe('A39-S55-01 — el mapa de posiciones no se desfasa con emojis', () => {
   it('el nombre del decisor se tacha ENTERO y el resto de la nota queda intacto aunque haya emojis antes', () => {
     expect(notasSinPersona('😀🚛 Llamó Ramón Treviño por la cotización 😀', 'Ing. Ramón Treviño'))

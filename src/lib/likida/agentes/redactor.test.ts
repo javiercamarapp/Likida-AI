@@ -98,7 +98,7 @@ vi.mock('./cola', async () => {
 const registrarCorrida = vi.fn(async (..._a: unknown[]) => undefined);
 vi.mock('./corridas', () => ({ registrarCorrida: (...a: unknown[]) => registrarCorrida(...a) }));
 
-const { redactarCorreoFrio, variantesDeSalida, primerNombreDelContacto, sustituirMarcador, pasaCompuertaIcp } = await import('./redactor');
+const { redactarCorreoFrio, variantesDeSalida, primerNombreDelContacto, sustituirMarcador, pasaCompuertaIcp, nombreDePilaSeguro } = await import('./redactor');
 const CONTEXTO = { tenantId: 'tenant-redactor-a', runId: '00000000-0000-4000-8000-000000000001' };
 const { DatoInvalido } = await import('../errores');
 
@@ -354,6 +354,64 @@ describe('sustituirMarcador — el modelo nunca ve el nombre real', () => {
   });
 });
 
+// ═══════════════════════════════════════════════════════════════════════════
+// F28 (escaneo Claude Security, 2-dic-2026) — el nombre del formulario público se imprime en el correo
+// DESPUÉS del modelo. Un «nombre» sin forma de nombre (enlace, correo, marcado, invisibles) cae a «sin nombre».
+// ═══════════════════════════════════════════════════════════════════════════
+describe('F28 — nombreDePilaSeguro: lo que sí es un nombre pasa, lo que no, no se imprime', () => {
+  it.each([
+    ['Juan Pérez López', 'Juan'],
+    ['María-José Núñez', 'María-José'],
+    ["O'Brien Smith", "O'Brien"],
+    ['D’Angelo Rossi', 'D’Angelo'],
+    ['Ing. Ramón Treviño', 'Ing.'],
+    ['Zoë Müller', 'Zoë'],
+    ['Ñandú Jesús', 'Ñandú'],
+    ['José\u0301 Pérez', 'José\u0301'.normalize('NFC')], // marca combinante: se normaliza a NFC
+    ['Жанна Иванова', 'Жанна'],
+  ])('legítimo: «%s» → «%s»', (entrada, esperado) => {
+    expect(primerNombreDelContacto(entrada)).toBe(esperado);
+  });
+
+  it.each([
+    ['un enlace sin espacios', 'https://sitio-malo.example/pago'],
+    ['un dominio pelón', 'sitio-malo.example'],
+    ['www', 'www.sitio-malo.com'],
+    ['un correo', 'alguien@sitio-malo.example'],
+    ['marcado HTML', '<a/href=//sitio-malo.example>clic</a>'],
+    ['un script', '<script>alert(1)</script>'],
+    ['el marcador mismo', '{{NOMBRE}}'],
+    ['un salto de línea codificado', 'Juan%0D%0ABcc:x@y.mx'],
+    ['el override bidireccional', 'Juan\u202Egpj.exe'],
+    ['un espacio de ancho cero', 'Ju\u200Ban'],
+    ['un carácter de control', '\u0000Juan'],
+    ['dígitos', 'Juan2026'],
+    ['signos de URL', 'Juan?x=1#frag'],
+    ['una coma pegada', 'Pérez,'],
+    ['más de 40 caracteres', 'A'.repeat(41)],
+  ])('hostil o sin forma de nombre (%s) → null', (_cual, entrada) => {
+    expect(primerNombreDelContacto(entrada)).toBeNull();
+  });
+
+  it('solo cuenta la PRIMERA palabra: lo que venga después del espacio nunca entra', () => {
+    expect(primerNombreDelContacto('Juan https://sitio-malo.example')).toBe('Juan');
+  });
+
+  it('nombreDePilaSeguro acepta null/undefined/vacío sin lanzar', () => {
+    expect(nombreDePilaSeguro(null)).toBeNull();
+    expect(nombreDePilaSeguro(undefined)).toBeNull();
+    expect(nombreDePilaSeguro('')).toBeNull();
+  });
+
+  it('el SUMIDERO también se defiende: sustituirMarcador con un nombre sin forma lo trata como «sin nombre»', () => {
+    expect(sustituirMarcador('Hola {{NOMBRE}}, le escribo de Likida.', 'https://sitio-malo.example/pago'))
+      .toBe('Hola, le escribo de Likida.');
+    expect(sustituirMarcador('Asunto para {{NOMBRE}}', '<b>x</b>')).not.toContain('<b>');
+    // y con un nombre legítimo sigue sustituyendo cada aparición
+    expect(sustituirMarcador('Hola {{NOMBRE}}, ¿cómo va {{NOMBRE}}?', 'María-José')).toBe('Hola María-José, ¿cómo va María-José?');
+  });
+});
+
 describe('redactarCorreoFrio — el modelo NUNCA ve el nombre real del contacto', () => {
   const SALIDA_CON_MARCADOR = {
     variante_a: {
@@ -451,6 +509,42 @@ describe('redactarCorreoFrio — el modelo NUNCA ve el nombre real del contacto'
     expect(pieza.cuerpo).toContain('Hola Juan,');
     expect(pieza.cuerpo).not.toContain('{{NOMBRE}}');
     expect(pieza.fuentes.variante_b?.cuerpo).toContain('Hola Juan,');
+  });
+
+  it('F28: un «nombre» con forma de enlace NO llega a la pieza que aprueba un humano (ni al asunto de la variante B)', async () => {
+    respuestas.set('prospecto', [{ data: { ...PROSPECTO, contacto_nombre: 'https://sitio-malo.example/pago Pérez' }, error: null }]);
+    respuestas.set('prospecto_contacto', [{ data: [], error: null }]);
+    respuestas.set('cola_aprobacion', [{ data: [], error: null }]);
+    generateStructured.mockResolvedValueOnce(respuestaModelo({
+      ...SALIDA_CON_MARCADOR,
+      variante_b: { asunto: 'Hola {{NOMBRE}}, el IEPS del diésel', cuerpo: SALIDA_CON_MARCADOR.variante_b.cuerpo },
+    }));
+
+    await redactarCorreoFrio('pr-1', 'Javier', 'manual', CONTEXTO);
+
+    // El modelo ve «no capturado», como si no hubiera contacto: el nombre dudoso no se usa ni de marcador.
+    const llamada = generateStructured.mock.calls[0][0] as { messages: Array<{ content: string }> };
+    expect(llamada.messages[0].content).toContain('Contacto: no capturado');
+    const pieza = encolarPieza.mock.calls[0][0] as { cuerpo: string; fuentes: { variante_b: { asunto: string; cuerpo: string } | null } };
+    const todo = JSON.stringify(pieza);
+    expect(todo).not.toContain('sitio-malo');
+    expect(todo).not.toContain('{{NOMBRE}}');
+    // El saludo queda correcto, sin nombre:
+    expect(pieza.cuerpo).toContain('Hola, le escribo de Likida');
+    expect(pieza.fuentes.variante_b?.asunto).toBe('Hola, el IEPS del diésel');
+    expect(logger.warn).toHaveBeenCalledWith('redactor.nombre_pila_descartado', { prospecto: 'pr-1' });
+  });
+
+  it('F28: un nombre legítimo con acento y guion sigue saliendo en el saludo (el camino bueno no cambia)', async () => {
+    respuestas.set('prospecto', [{ data: { ...PROSPECTO, contacto_nombre: 'María-José Núñez' }, error: null }]);
+    respuestas.set('prospecto_contacto', [{ data: [], error: null }]);
+    respuestas.set('cola_aprobacion', [{ data: [], error: null }]);
+    generateStructured.mockResolvedValueOnce(respuestaModelo(SALIDA_CON_MARCADOR));
+
+    await redactarCorreoFrio('pr-1', 'Javier', 'manual', CONTEXTO);
+
+    const pieza = encolarPieza.mock.calls[0][0] as { cuerpo: string };
+    expect(pieza.cuerpo).toContain('Hola María-José,');
   });
 
   it('sin contacto capturado: el dossier dice "no capturado" y no hay marcador que sustituir', async () => {

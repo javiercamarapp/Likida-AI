@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // C33 (auditoría 30-nov, R10-05): `/api/lead` solo tenía 10/min por IP. Con IPs rotativas `prospecto` crecía sin techo y el
-// Cerebro de ventas se llenaba de leads falsos. Ahora hay un tope GLOBAL diario de ALTAS nuevas, con aviso al operador; un
-// prospecto que ya existe se sigue actualizando (no es un alta).
+// Cerebro de ventas se llenaba de leads falsos. Ahora hay un tope GLOBAL diario de ALTAS nuevas, con aviso al operador.
+// F1/F20 (escaneo 2-dic-2026): ese cupo se MIRA antes de la búsqueda y contesta lo MISMO (429) al correo que existe y al que no
+// (sin oráculo de existencia); un prospecto que ya existe no se escribe, ni con el cupo lleno ni con cupo.
 const llamadas: Array<{ op: string }> = [];
 const respuestas: Array<{ data: unknown; error: { message: string } | null }> = [];
 vi.mock('@/lib/supabase/admin', () => ({
@@ -28,6 +29,7 @@ vi.mock('@/lib/ratelimit', () => ({
     contadores.set(key, n);
     return n <= limit;
   },
+  limiteAgotado: async (key: string, limit: number) => (contadores.get(key) ?? 0) >= limit,
   bodyExcede: () => false,
   clientIp: () => '1.2.3.4',
 }));
@@ -47,7 +49,6 @@ beforeEach(() => { llamadas.length = 0; respuestas.length = 0; contadores.clear(
 describe('tope global diario de altas en /api/lead (C33)', () => {
   it('pasado el tope, un alta NUEVA no se inserta: 429 con Retry-After y aviso al operador', async () => {
     contadores.set(LLAVE_TOPE_ALTAS, TOPE_ALTAS_LEAD_DIA);
-    respuestas.push({ data: [], error: null });
     const r = await postear(LEAD);
     expect(r.status).toBe(429);
     expect(Number(r.headers.get('retry-after'))).toBeGreaterThan(0);
@@ -62,11 +63,28 @@ describe('tope global diario de altas en /api/lead (C33)', () => {
     expect(llamadas.filter((l) => l.op === 'insert')).toHaveLength(1);
   });
 
-  it('un prospecto que YA existe se actualiza aunque el tope de altas esté lleno', async () => {
+  it('con el tope lleno, un prospecto que YA existe recibe LO MISMO que uno nuevo: 429 y nada escrito (sin oráculo, F20)', async () => {
     contadores.set(LLAVE_TOPE_ALTAS, TOPE_ALTAS_LEAD_DIA);
-    respuestas.push({ data: [{ id: 'p-1', estado: 'nuevo' }], error: null }, { data: null, error: null });
+    respuestas.push({ data: [{ id: 'p-1', estado: 'nuevo' }], error: null });
+    const existente = await postear(LEAD);
+    const nuevo = await postear({ empresa: 'Otra Empresa SA', correo: 'otra@prueba.test' });
+    expect(existente.status).toBe(429);
+    expect(nuevo.status).toBe(429);
+    expect(await existente.json()).toEqual(await nuevo.json());
+    expect(llamadas).toEqual([]);
+  });
+
+  it('dentro del tope, un prospecto que YA existe no se escribe (ni update ni insert) y NO gasta el cupo', async () => {
+    respuestas.push({ data: [{ id: 'p-1', estado: 'nuevo' }], error: null });
     const r = await postear(LEAD);
     expect(r.status).toBe(200);
-    expect(llamadas.map((l) => l.op)).toEqual(['update']);
+    expect(llamadas).toEqual([]);
+    expect(contadores.get(LLAVE_TOPE_ALTAS) ?? 0).toBe(0);
+  });
+
+  it('el aviso al operador sale cuando se llega al tope, con el tope y la ventana (no con datos del visitante)', async () => {
+    contadores.set(LLAVE_TOPE_ALTAS, TOPE_ALTAS_LEAD_DIA);
+    await postear(LEAD);
+    expect(alertar).toHaveBeenCalledWith('lead.tope_global', { tope: TOPE_ALTAS_LEAD_DIA, ventana_h: 24, codigo: 'lead_tope_global' });
   });
 });
