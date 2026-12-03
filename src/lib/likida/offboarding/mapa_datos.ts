@@ -13,7 +13,10 @@ import type { ModuloPerfil } from '@/lib/auth/visibilidad';
 // ═══════════════════════════════════════════════════════════════════════════
 
 export type CategoriaDato =
-  | 'identidad_usuario' | 'identidad_operador' | 'financiero' | 'fiscal' | 'ubicacion' | 'comunicaciones' | 'jornada_laboral' | 'seguridad_auditoria' | 'operativo';
+  | 'identidad_usuario' | 'identidad_operador' | 'financiero' | 'fiscal' | 'ubicacion' | 'comunicaciones' | 'jornada_laboral' | 'seguridad_auditoria' | 'operativo'
+  // Dato SENSIBLE (LFPDPPP art. 3 fr. VI). El aviso ya lo declara con esas palabras (`privacidad.ts:357`): si los dos documentos
+  // de la misma flota no dicen lo mismo, el que el cliente firma es el que miente.
+  | 'salud_sensible';
 
 export interface EntradaMapa {
   agente: ModuloPerfil;
@@ -36,9 +39,13 @@ export const MAPA_DATOS_AGENTE: Readonly<Record<ModuloPerfil, EntradaMapa>> = {
   },
   liquidacion: {
     agente: 'liquidacion', nombre: 'A1 · Liquidación',
-    tablas: ['viaje', 'gasto', 'liquidacion'],
-    categorias: ['financiero', 'fiscal', 'comunicaciones'],
-    subencargados: ['Meta (WhatsApp)', 'OpenRouter (OCR y cuadre)', 'Supabase', 'Vercel'],
+    tablas: ['viaje', 'gasto', 'liquidacion', 'liquidacion_externa', 'liquidacion_desglose', 'liquidacion_entrega_correo'],
+    categorias: ['financiero', 'fiscal', 'comunicaciones', 'identidad_operador'],
+    subencargados: ['Meta (WhatsApp)', 'OpenRouter (OCR y cuadre)', 'Supabase', 'Vercel', 'Resend (entrega del desglose por correo)'],
+    // A66-LEG-03: las tres tablas del desglose externo guardan el nombre del operador, su sueldo y sus
+    // deducciones (IMSS, Infonavit, Fonacot, préstamos y pensión alimenticia). Las escribe
+    // `liquidacion_externa/desglose_recibir.ts` y salen por Resend; omitirlas le decía al cliente que
+    // Likida no tiene su nómina.
   },
   peajes: {
     agente: 'peajes', nombre: 'A2 · Peajes',
@@ -61,14 +68,20 @@ export const MAPA_DATOS_AGENTE: Readonly<Record<ModuloPerfil, EntradaMapa>> = {
   },
   conductor: {
     agente: 'conductor', nombre: 'A5 · Conductores y jornada',
-    tablas: ['operador', 'jornada_dia', 'jornada_asiento', 'posicion'],
-    categorias: ['identidad_operador', 'jornada_laboral', 'ubicacion'],
+    tablas: ['operador', 'jornada_dia', 'jornada_asiento', 'posicion', 'incidencia', 'incidencia_evento', 'contacto_emergencia'],
+    categorias: ['identidad_operador', 'jornada_laboral', 'ubicacion', 'salud_sensible'],
     subencargados: ['Meta (WhatsApp)', 'Supabase', 'Vercel', 'Proveedor de GPS de la flota'],
-    por_conectar: 'El proveedor de GPS depende del conector que la flota active; no hay uno fijo.',
+    // A66-LEG-03: `incidencia.hay_lesionados` (mig. 0198:46) es dato de SALUD y `contacto_emergencia`
+    // es dato de un TERCERO que nunca habló con Likida. Los dos los declara el aviso; el mapa no.
+    por_conectar: 'El proveedor de GPS depende del conector que la flota active; no hay uno fijo. La pantalla de siniestros (`/dashboard/emergencias`) está en stand-by para el perfil de cinco agentes, así que `incidencia` se adscribe aquí por ser el operador el titular, no por una pantalla de este agente.',
   },
 };
 
-/** Todas las tablas del paquete, sin repetir, en orden estable. */
+/**
+ * Las tablas DECLARADAS arriba, sin repetir, en orden estable. No es «todas las de la flota»: lo que no esté
+ * declarado no se exporta y el manifiesto no lo echa de menos, así que agregar una tabla al producto obliga a
+ * declararla aquí. La guarda de A66-LEG-03 vigila las que guardan nómina, salud y datos de terceros.
+ */
 export function tablasExportables(): string[] {
   return [...new Set(Object.values(MAPA_DATOS_AGENTE).flatMap((e) => e.tablas))];
 }
