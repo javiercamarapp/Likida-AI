@@ -36,7 +36,7 @@ export const FUENTES_SEGURIDAD: readonly FuenteSeguridad[] = [
   { id: 'login_fallido', titulo: 'Login fallido: límite por IP o por cuenta, error de Google, enlace que no abrió sesión', par: { origen: 'auth', tipo: 'login_fallido' }, emite: true, donde: 'src/app/login/page.tsx y src/app/auth/callback/route.ts (vía registro_acceso.ts)' },
   { id: 'llave_invalida', titulo: 'API v1: llave que no abre (401)', par: { origen: 'api_v1', tipo: 'llave_invalida' }, emite: true, donde: 'src/app/api/v1/_comun.ts (vía registro_acceso.ts)' },
   { id: 'api_negada', titulo: 'API negada por el perfil de la flota o por el área de la llave/rol', par: { origen: 'api_v1', tipo: 'api_negada' }, emite: true, donde: 'src/lib/auth/perfil_tenant.ts y src/app/api/v1/_comun.ts' },
-  { id: 'exporte_dinero', titulo: 'Exporte de dinero autorizado (liquidaciones, póliza, facturas de proveedor, peajes)', par: { origen: 'export', tipo: 'exporte_dinero' }, emite: true, donde: 'src/lib/auth/tenant-api.ts (puerta común de /api/export; se anota al autorizar, no al terminar)' },
+  { id: 'exporte_dinero', titulo: 'Exporte de dinero autorizado (liquidaciones, póliza, facturas de proveedor, peajes)', par: { origen: 'export', tipo: 'exporte_dinero' }, emite: true, donde: 'src/lib/auth/tenant-api.ts (puerta común de /api/export y de /api/v1 con sesión de cookie; se anota al autorizar, no al terminar)' },
   { id: 'cambio_rol', titulo: 'Cambio de rol de un usuario del equipo', par: { origen: 'auth', tipo: 'cambio_rol' }, emite: true, donde: 'src/lib/auth/usuarios_escritura.ts' },
 
   // CT-SEG-11 (F2, 0971):

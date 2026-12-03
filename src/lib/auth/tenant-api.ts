@@ -6,7 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { mfaSuperadminObligatorio, veredictoMfaSuperadmin } from './mfa';
 import { apiDenegadaPorPerfil, MOTIVO_PERFIL_API } from './perfil_tenant';
 import { esRolNomina } from './roles';
-import { exigirStepUpAccion } from './stepup';
+import { exigirStepUpAccion, type AccionRiesgo } from './stepup';
 import { registrarAccesoSuperadmin } from '@/lib/seguridad/acceso_superadmin';
 import { exporteExigeStepUp, registrarExporteDinero, registrarMfaFallido } from '@/lib/seguridad/registro_acceso';
 
@@ -45,8 +45,11 @@ export type ResultadoTenantApi =
  * Devuelve el motivo en vez de lanzar: quien llama decide el formato de la
  * respuesta (texto plano para una descarga, JSON para el rail), y así los dos
  * comparten el criterio de autorización sin compartir el de presentación.
+ *
+ * `metodo` (opcional, F47): el verbo de la petición, solo para que la huella «exporte de dinero» no anote como exporte una ESCRITURA a una
+ * ruta que comparte camino con una lectura de dinero. No decide ninguna autorización; los exportes de /api/export (todos GET) no lo pasan.
  */
-export async function resolverTenantApi(url: string): Promise<ResultadoTenantApi> {
+export async function resolverTenantApi(url: string, metodo?: string): Promise<ResultadoTenantApi> {
   const s = await getSessionTenant();
   if (!s) return { ok: false, status: 401, motivo: 'Necesitas iniciar sesión.' };
 
@@ -122,11 +125,16 @@ export async function resolverTenantApi(url: string): Promise<ResultadoTenantApi
     return { ok: false, status: 403, motivo: MOTIVO_PERFIL_API };
   }
 
-  // F9 (CT-SEG-05): los exportes de dinero exigen segundo factor reciente a dueño y contador (bandera apagada por omisión, D8).
-  if (exporteExigeStepUp(url)) {
-    const pasoMfa = await exigirStepUpAccion(s.rol, 'exporte_dinero', { tenantId, userId: s.userId });
-    if (pasoMfa) return { ok: false, status: 403, motivo: pasoMfa };
-  }
+  // F9 (CT-SEG-05) + F5/F43/F47/F48 + F32 + F38: el segundo factor escalonado (bandera apagada por omisión, D8) cubre TODA petición que
+  // llega aquí por cookie, no una lista de rutas. Antes solo lo pedía `exporteExigeStepUp(url)` y lo demás —/api/v1 por cookie
+  // (dinero y escrituras), el exporte de jornada, el XML timbrado— se quedaba con la cookie sola mientras el panel ya exigía el
+  // código: una cookie AAL1 robada leía márgenes y liquidaciones por /api/v1. Lista de permitidos por URL = una ruta nueva se cuela;
+  // aquí es lo contrario: el paso se pide siempre y solo cambia el rótulo del rechazo. Alcanza a dueño y contador (`rolConStepUp`);
+  // el superadmin tiene su propia puerta arriba, y la LLAVE de API no pasa nunca por esta función (`abrir()` resuelve el Bearer
+  // antes), así que el TMS de un cliente no cambia.
+  const accion: AccionRiesgo = exporteExigeStepUp(url) ? 'exporte_dinero' : 'acceso_api';
+  const pasoMfa = await exigirStepUpAccion(s.rol, accion, { tenantId, userId: s.userId });
+  if (pasoMfa) return { ok: false, status: 403, motivo: pasoMfa };
 
   // F9 (CT-ENT-01): lectura/descarga de un superadmin sobre una flota real, en la bitácora 0997 (apagada por omisión, best-effort).
   if (s.rol === 'superadmin' && tenantId !== tenantDemo()) {
@@ -135,7 +143,7 @@ export async function resolverTenantApi(url: string): Promise<ResultadoTenantApi
   }
 
   // CT-SEG-11: quién descargó dinero. Solo registra las rutas de exporte de dinero; autorizada la descarga, no terminada.
-  void registrarExporteDinero({ url, tenantId, rol: s.rol, userId: s.userId });
+  void registrarExporteDinero({ url, tenantId, rol: s.rol, userId: s.userId, ...(metodo ? { metodo } : {}) });
 
   return { ok: true, tenantId, rol: s.rol };
 }

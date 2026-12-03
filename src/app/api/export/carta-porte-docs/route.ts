@@ -4,7 +4,7 @@ import { resolverTenantApi } from '@/lib/auth/tenant-api';
 import { getSessionTenant } from '@/lib/auth/session';
 import { puedeExportar } from '@/lib/auth/permisos';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
-import { vieneDeNuestroSitio } from '@/lib/auth/csrf';
+import { vieneDeNuestraPantalla } from '@/lib/auth/csrf';
 import { logger } from '@/lib/logger';
 import { aXlsxPlantillaTms, configEstandar, exportarDocumentos, MIME_XLSX, validarConfigExport, type ExportConfig, type FormatoExport } from '@/lib/likida/carta_porte_docs/exportacion';
 import { construirPlantilla, faltantesBloqueantes } from '@/lib/likida/carta_porte_docs/plantilla_tms';
@@ -40,7 +40,9 @@ export async function GET(req: Request) {
   // A37-L-03: esta GET SELLA «exportado» (efecto de escritura). Una navegación disparada desde OTRO sitio (un enlace
   // externo, un <img>) no la pide el dueño desde nuestra pantalla: se rechaza. Sin cabeceras (curl/TMS) pasa, igual que en
   // el resto del repo (ver auth/csrf.ts).
-  if (!vieneDeNuestroSitio(req)) {
+  // F35: tampoco pasa `Sec-Fetch-Site: none` (un enlace de un correo o chat de escritorio, un marcador): lleva la cookie lax y
+  // sellaba lo aprobado como exportado sin que nadie lo pidiera desde el botón del panel (`vieneDeNuestraPantalla`).
+  if (!vieneDeNuestraPantalla(req)) {
     logger.warn('export.cp_docs_origen_ajeno', { sitio: req.headers.get('sec-fetch-site') });
     return new NextResponse('Petición de otro sitio.', { status: 403 });
   }

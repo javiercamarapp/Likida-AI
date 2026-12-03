@@ -107,6 +107,20 @@ describe('el archivo', () => {
     expect((await GET(new Request('https://app.likida.ai/api/export/carta-porte-docs', { headers: { 'sec-fetch-site': 'same-origin' } }))).status).toBe(200);
   });
 
+  // F35 (escaneo 2-dic-2026): `Sec-Fetch-Site: none` es la navegación que NO nace en una página (el enlace de un correo de escritorio, un
+  // chat, un marcador). La cookie lax viaja y esta GET sellaba TODO lo aprobado como «exportado» sin que nadie lo pidiera desde el panel.
+  it('F35: una navegación sin página de origen (Sec-Fetch-Site: none) NO sella ni entrega (403)', async () => {
+    const r = await GET(new Request('https://app.likida.ai/api/export/carta-porte-docs', { headers: { 'sec-fetch-site': 'none' } }));
+    expect(r.status).toBe(403);
+    expect(estado.docs.get(U1)!.exportadoEn).toBeNull();
+    expect(estado.eventos).toHaveLength(0);
+  });
+
+  it('F35: el botón del panel (same-origin) y el cliente sin navegador (sin cabeceras: TMS, curl) siguen pasando', async () => {
+    expect((await GET(new Request('https://app.likida.ai/api/export/carta-porte-docs', { headers: { 'sec-fetch-site': 'same-origin' } }))).status).toBe(200);
+    expect((await GET(new Request('https://app.likida.ai/api/export/carta-porte-docs?todos=1'))).status).toBe(200);
+  });
+
   it('un ?ids= con documentos de OTRA flota no exporta nada de ella', async () => {
     const r = await GET(peticion(`?ids=${UB}`));
     expect(r.status).toBe(404);

@@ -18,6 +18,13 @@
 // (elige flota por cookie), y un token MCP que cruzara flotas violaría la
 // regla número uno del servidor. Para el panel de Javier están las llaves de
 // API por flota.
+//
+// SEGUNDO FACTOR (F4, escaneo de seguridad 2-dic-2026). Consentir emite un token
+// de hasta 60 días con el alcance del rol —dinero incluido para dueño y contador—:
+// la misma clase de credencial que una llave de API, y la llave pide el segundo
+// factor reciente (`llave_api`). Con `LIKIDA_TOTP_ESCALONADO=obligatorio` esta
+// pantalla y su server action piden `mcp_consentimiento` a dueño y contador, igual
+// que el panel; con la palanca apagada no cambia nada.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { ReactNode } from 'react';
@@ -33,6 +40,7 @@ import { Boton } from '../../ui-v2/componentes/boton';
 import '../../legal/publico-r2.css';
 import '../../legal/flujo-publico.css';
 import { perfilRestringido } from '@/lib/auth/perfil_tenant';
+import { exigirStepUpAccion } from '@/lib/auth/stepup';
 import { getT } from '@/lib/i18n/servidor';
 import { rico } from '@/lib/i18n/rico';
 
@@ -62,6 +70,21 @@ function volverA(redirectUri: string, extras: Record<string, string | null>): st
     if (v !== null) u.searchParams.set(k, v);
   }
   return u.toString();
+}
+
+/**
+ * Esta misma pantalla con los parámetros del flujo: a donde vuelve el server action cuando NO firma (no se redirige al cliente
+ * OAuth, para no regalarle nada a quien lo intenta). `error` solo cuando hay que decir qué falló en el formulario.
+ */
+function pantallaConFlujo(p: ParamsAutorizar, error: string | null): string {
+  const q = new URLSearchParams({
+    client_id: p.client_id, redirect_uri: p.redirect_uri, response_type: 'code',
+    code_challenge: p.code_challenge, code_challenge_method: 'S256',
+  });
+  if (error !== null) q.set('error', error);
+  if (p.state !== null) q.set('state', p.state);
+  if (p.resource !== null) q.set('resource', p.resource);
+  return `/mcp/autorizar?${q.toString()}`;
 }
 
 function Marco({ titulo, rotulo, children }: { titulo: string; rotulo: string; children: ReactNode }) {
@@ -161,6 +184,12 @@ export default async function Autorizar({
     return <PaginaError rotulo={rotulo} titulo={t('mcp.sinplan.titulo')} detalle={t('mcp.sinplan.detalle')} />;
   }
 
+  // F4: el segundo factor reciente, igual que el panel y que las llaves de API. Sin él no se ofrece el consentimiento (ni sus hidden
+  // inputs). Devuelve null sin tocar Supabase si la palanca está apagada o el rol no está alcanzado (encargado, etc.). El texto viene de
+  // `stepup.ts` y dice qué falta (inscribirlo, teclear el código de la app, o volver a entrar si el factor se inscribió en esta sesión).
+  const pasoMfa = await exigirStepUpAccion(s.rol, 'mcp_consentimiento', { tenantId: s.tenantId, userId: s.userId });
+  if (pasoMfa) return <PaginaError rotulo={rotulo} titulo={t('mcp.meta.titulo')} detalle={pasoMfa} />;
+
   const areas = areasDe(s.rol);
   const reforzada = requiereConfirmacionReforzada(areas);
   const nombreCliente = rc.cliente.nombre ?? t('mcp.cliente_por_omision');
@@ -195,6 +224,11 @@ export default async function Autorizar({
     if (decision !== 'autorizar') {
       redirect(volverA(p.redirect_uri, { error: 'access_denied', state: p.state }));
     }
+    // F4: el mismo paso del segundo factor, releído al firmar — un POST a mano al server action no se salta la pantalla. Va DESPUÉS
+    // de «denegar» (negarse no cuesta nada) y ANTES de evaluar y emitir. Sin él se vuelve a esta pantalla, que explica qué falta.
+    if (await exigirStepUpAccion(sesion.rol, 'mcp_consentimiento', { tenantId: sesion.tenantId, userId: sesion.userId })) {
+      redirect(pantallaConFlujo(p, null));
+    }
     // 0440: se RE-evalúa aquí (cliente aprobado + confirmación reforzada si hay
     // dinero en el alcance). Quien salta el formulario con un POST a mano no se
     // salta esto.
@@ -206,13 +240,7 @@ export default async function Autorizar({
     });
     if (!veredicto.ok) {
       // Sin redirect de vuelta al cliente: no se le regala nada a quien lo intenta.
-      const propia = new URLSearchParams({
-        client_id: p.client_id, redirect_uri: p.redirect_uri, response_type: 'code',
-        code_challenge: p.code_challenge, code_challenge_method: 'S256', error: veredicto.motivo,
-      });
-      if (p.state !== null) propia.set('state', p.state);
-      if (p.resource !== null) propia.set('resource', p.resource);
-      redirect(`/mcp/autorizar?${propia.toString()}`);
+      redirect(pantallaConFlujo(p, veredicto.motivo));
     }
     if (p.code_challenge.length < 43 || p.code_challenge.length > 128) {
       redirect(volverA(p.redirect_uri, { error: 'invalid_request', state: p.state }));
