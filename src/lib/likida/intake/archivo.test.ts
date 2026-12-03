@@ -3,7 +3,8 @@ import * as XLSX from 'xlsx';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { leerArchivoUniversal, ArchivoNoSoportado, ArchivoDemasiadoGrande, MAX_EXTRACTO } from './archivo';
 import { crearZip } from '../buzon/zip_escribir';
-import { crc32 } from 'node:zlib';
+import { crc32, deflateRawSync } from 'node:zlib';
+import { zipArtesanal, ceros, bytesDe } from '../importacion/zip_artesanal.test.util';
 
 /** Zip mínimo (entradas sin comprimir) que CONSERVA las rutas: `crearZip` aplana los nombres y un .xlsx necesita `xl/…`. */
 function zipConRutas(entradas: Array<{ nombre: string; bytes: Buffer }>): Buffer {
@@ -123,4 +124,44 @@ describe('leerArchivoUniversal — el lector del chat', () => {
     expect(r.clase).toBe('hoja');
     expect(r.extracto).toContain('a | b');
   }, 20_000);
+});
+
+// F3: la guarda de este lector solo se activaba con PK\x03\x04 y se apoyaba en tamaños DECLARADOS; SheetJS abre como zip lo que
+// empieza con PK + dos bytes < 9 y descomprime toda parte sin tope de salida. Ahora se mide lo REALMENTE inflado, siempre.
+describe('leerArchivoUniversal — la guarda anti-bomba de zips (F3)', () => {
+  const MB = 1024 * 1024;
+  /** Una parte de ceros que se infla a 9 MB (≈ 9 KB comprimida): pasa del tope por parte (8 MB) del lector del chat. */
+  const bomba = deflateRawSync(ceros(9 * MB));
+  const miente = (extra: object = {}) => ({ nombre: 'xl/worksheets/sheet1.xml', crudo: bomba, tamanoCentral: 10, tamanoLocal: 10, ...extra });
+
+  it('F3: un zip con firma PK\\x01\\x02 (la guarda anterior no lo reconocía y SheetJS sí) con una parte que se infla de más se rechaza', async () => {
+    const zip = zipArtesanal([{ nombre: 'xl/media/relleno.bin', datos: ceros(9 * MB) }], { prefijo: Uint8Array.of(0x50, 0x4b, 0x01, 0x02) });
+    await expect(leerArchivoUniversal('bomba.xlsx', Buffer.from(zip))).rejects.toBeInstanceOf(ArchivoDemasiadoGrande);
+  });
+
+  it('F3: tamaños MENTIROSOS (el directorio y el encabezado dicen 10 bytes), con o sin bit 3, y en una parte que no es .xml', async () => {
+    for (const extra of [{}, { conDescriptor: true }, { nombre: 'xl/media/relleno.bin' }]) {
+      await expect(leerArchivoUniversal('bomba.xlsx', Buffer.from(zipArtesanal([miente(extra)])))).rejects.toBeInstanceOf(ArchivoDemasiadoGrande);
+    }
+  });
+
+  it('F3: con un contenedor OLE2/CFB de versión 0.0 (SheetJS lo reenvía a su lector de zip) también se mide', async () => {
+    const cfb = new Uint8Array(512);
+    cfb.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1], 0);
+    await expect(leerArchivoUniversal('bomba.xls', Buffer.from(zipArtesanal([miente()], { prefijo: cfb })))).rejects.toBeInstanceOf(ArchivoDemasiadoGrande);
+  });
+
+  it('F3: un zip que no se puede verificar (fin de directorio con dos cuentas) se rechaza en vez de dejarlo pasar, y no se llama «grande»', async () => {
+    const zip = zipArtesanal([{ nombre: 'a.xml', datos: bytesDe('<a/>') }, miente()], { entradasEnDisco: 2, entradasTotales: 1 });
+    const error = await leerArchivoUniversal('raro.xlsx', Buffer.from(zip)).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(ArchivoDemasiadoGrande);
+    expect((error as Error).message).toMatch(/zip|dañad/);
+  });
+
+  it('un CSV que empieza con «PK,» se lee como CSV: no es zip para SheetJS ni para la guarda', async () => {
+    const r = await leerArchivoUniversal('placas.csv', Buffer.from('PK,unidad\nAAA-1,U1\n'));
+    expect(r.clase).toBe('hoja');
+    expect(r.extracto).toContain('AAA-1');
+  });
 });

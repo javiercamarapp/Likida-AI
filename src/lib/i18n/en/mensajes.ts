@@ -44,6 +44,7 @@ export const mensajes: Record<keyof typeof mensajesEs, string> = {
   'dash.chat.sin_presupuesto': 'I could not verify today\'s budget — the AI analysis is resting for a moment. Quick answers still work.',
   'dash.chat.tope': 'Today\'s AI analysis reached its daily cap (it exists to protect your cost). It renews on its own tomorrow; meanwhile, the catalog\'s quick answers still work.',
   'dash.archivo.tamano': 'The file is too large (max ~3 MB). Send me the part that matters —one sheet, a date range— and I will read it in full.',
+  'dash.archivo.lento': 'The file took too long to read. Send me fewer pages or a lighter PDF.',
   'dash.archivo.imagenes': 'images go to the receipt OCR (/api/dashboard/ingesta)',
   'dash.archivo.libro_grande': 'That workbook is too large to read safely. Turn it into a smaller file (fewer rows or sheets).',
   'dash.archivo.extension': 'I do not read {extension} files yet. I do read: PDF, Excel (xlsx/xls), CSV, CFDI XML, text — and receipt photos through the paperclip.',

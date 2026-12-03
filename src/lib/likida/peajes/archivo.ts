@@ -3,6 +3,7 @@ import { matrizDeCsv } from './csv';
 import type { Celda } from './formatos';
 import { numero } from '@/lib/formato';
 import { ArchivoPeligroso, validarZipDeLibro } from '../importacion/zip_seguro';
+import { acotarRangoHoja } from '../importacion/lectura_acotada_libro';
 
 /** Tope de bytes de un archivo de catálogo (casetas, TAGs): un CSV de miles de filas pesa decenas de KB. */
 export const MAX_CATALOGO_BYTES = 4 * 1024 * 1024;
@@ -34,7 +35,11 @@ export function matrizDeArchivoCatalogo(nombre: string, buffer: Uint8Array): { o
       if (!hoja) return { ok: false, motivo: 'El archivo no trae ninguna hoja con datos.' };
       // `!fullref` lo pone la librería solo si `sheetRows` truncó la hoja: trae demasiadas filas para ser un catálogo.
       if ('!fullref' in hoja) return { ok: false, motivo: `La hoja trae demasiadas filas (más de ${numero(MAX_FILAS_LECTURA_CATALOGO)}). Revisa que sea el archivo correcto o pártelo.` };
-      return { ok: true, matriz: XLSX.utils.sheet_to_json<Celda[]>(hoja, { header: 1, raw: true, defval: '' }).map((f) => (f.length > TOPE_COLUMNAS_CATALOGO ? f.slice(0, TOPE_COLUMNAS_CATALOGO) : f)) };
+      // F8: `sheetRows` corta las FILAS, no el ancho. Un rectángulo declarado de XFD (16,384 columnas) por 50,000 filas se
+      // materializaba entero con `defval: ''` ANTES del recorte a `TOPE_COLUMNAS_CATALOGO`. Se pide solo ese ancho: la salida es la
+      // misma (las filas ya se recortaban a esas columnas) y lo que se construye nunca pasa de filas × columnas del tope.
+      const rango = acotarRangoHoja(hoja['!ref'], { maxColumnas: TOPE_COLUMNAS_CATALOGO });
+      return { ok: true, matriz: XLSX.utils.sheet_to_json<Celda[]>(hoja, { header: 1, raw: true, defval: '', ...(rango ? { range: { s: rango.s, e: rango.e } } : {}) }).map((f) => (f.length > TOPE_COLUMNAS_CATALOGO ? f.slice(0, TOPE_COLUMNAS_CATALOGO) : f)) };
     }
     return { ok: false, motivo: `No sé leer un archivo .${ext}. Sube un CSV o un Excel.` };
   } catch (e) {

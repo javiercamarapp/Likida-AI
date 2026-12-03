@@ -52,6 +52,7 @@ export const mensajes = {
   'dash.chat.sin_presupuesto': 'No pude verificar el presupuesto del día — el análisis con IA descansa un momento. Las respuestas rápidas siguen funcionando.',
   'dash.chat.tope': 'El análisis con IA de hoy llegó a su tope diario (existe para cuidar tu costo). Mañana se renueva solo; mientras, las respuestas rápidas del catálogo siguen funcionando.',
   'dash.archivo.tamano': 'El archivo pesa demasiado (máx ~3 MB). Mándame la parte que importa —una hoja, un rango de fechas— y la leo completa.',
+  'dash.archivo.lento': 'El archivo tardó demasiado en leerse. Mándame menos páginas o un PDF más ligero.',
   'dash.archivo.imagenes': 'las imágenes van al OCR de comprobantes (/api/dashboard/ingesta)',
   'dash.archivo.libro_grande': 'Ese libro es demasiado grande para leerlo con seguridad. Pásalo a un archivo más chico (menos filas o hojas).',
   'dash.archivo.extension': 'Todavía no leo archivos {extension}. Sí leo: PDF, Excel (xlsx/xls), CSV, XML de CFDI, texto — y fotos de comprobantes por el clip.',

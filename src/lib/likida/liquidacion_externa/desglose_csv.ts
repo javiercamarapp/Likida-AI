@@ -169,9 +169,17 @@ export function desglosesDeMatriz(matriz: readonly (readonly string[])[], decima
       return visto ?? '';
     };
     // Las bitácoras del grupo en orden de aparición, cada una con SU unidad (la liquidación es por unidad).
-    const folios: string[] = [];
-    for (const { c } of g.filas) { const b = celda(c, 'bitacora'); if (!folios.includes(b)) folios.push(b); }
-    const porBitacora = folios.map((b) => ({ bitacora: b, unidad: encabezado('unidad', (v) => v, g.filas.filter(({ c }) => celda(c, 'bitacora') === b)) }));
+    // F25: el agrupado era cuadrático (`folios.includes` por fila y un `filter` de TODAS las filas por bitácora): un CSV con miles de
+    // bitácoras bajo una misma liquidación clavaba el CPU antes de que el tope de bitácoras dijera nada. Un solo recorrido con un
+    // Map; el orden de inserción del Map es el de primera aparición, igual que el de la lista de antes.
+    const filasPorFolio = new Map<string, FilaGrupo[]>();
+    for (const f of g.filas) {
+      const b = celda(f.c, 'bitacora');
+      const propias = filasPorFolio.get(b);
+      if (propias) propias.push(f); else filasPorFolio.set(b, [f]);
+    }
+    const folios = [...filasPorFolio.keys()];
+    const porBitacora = folios.map((b) => ({ bitacora: b, unidad: encabezado('unidad', (v) => v, filasPorFolio.get(b)!) }));
     const numeroLiquidacion = g.numeroLiquidacion;
     const numeroPago = encabezado('numeroPago');
     const empleado = encabezado('empleado');

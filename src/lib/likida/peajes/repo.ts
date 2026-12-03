@@ -34,6 +34,7 @@ import { traerTodo, traerPorIds, conteo, type RespuestaPg } from '../pg';
 import { normalizarNombre, normalizarTag } from './formatos';
 import { COLUMNAS_POLIGONO, conPoligonoOCirculo, geometriaDeFila } from '../conductor/geometria_datos';
 import { matrizDeArchivoCatalogo } from './archivo';
+import { textoEncabezadoCsv } from '../importacion/texto_encabezado_csv';
 import { sumarMeses, limitesDelMes, mesAnterior, validarPeriodoDeclarado, type AnclaPeriodo } from './periodo';
 import { revisarDobleEntreArchivos, VENTANA_MESES_DEFAULT, type ArchivoPrevio, type ResultadoDobleEntreArchivos } from './doble_entre_archivos';
 import { parsearCasetasMatriz, coordenadaDeCelda, validarCoordenadasMexico, RADIO_DEFAULT_M, type CasetaCatalogo } from './casetas';
@@ -3456,9 +3457,13 @@ export const ENCABEZADOS_CSV_CONCILIADA = [
 
 export function bitacoraConciliadaACsv(b: BitacoraConciliada): string {
   const r = b.resumen;
+  // F66: quitar CR/LF (abajo) no basta: una coma o un punto y coma del proveedor parte el renglón en celdas y una de ellas podría
+  // empezar con «=», «+», «-» o «@». Un texto sin separadores deja el renglón entero en UNA celda que empieza con «#».
+  const proveedor = textoEncabezadoCsv(b.proveedor ?? '');
+  const periodo = b.periodoDesde && b.periodoHasta ? ` · Periodo medido: ${textoEncabezadoCsv(b.periodoDesde)} a ${textoEncabezadoCsv(b.periodoHasta)}` : '';
   const cab = [
     ...b.leyendas.map((l) => `# ${l}`),
-    `# Desglose: ${b.desgloseId}${b.proveedor ? ` · Proveedor: ${b.proveedor}` : ''}${b.periodoDesde && b.periodoHasta ? ` · Periodo medido: ${b.periodoDesde} a ${b.periodoHasta}` : ''}`,
+    `# Desglose: ${textoEncabezadoCsv(b.desgloseId)}${proveedor ? ` · Proveedor: ${proveedor}` : ''}${periodo}`,
     `# Resumen: ${r.total} líneas · cuadra ${r.cuadra} ($${r.montoCuadra.toFixed(2)}) · sin respaldo ${r.sinRespaldo} ($${r.montoSinRespaldo.toFixed(2)}) · por verificar ${r.porVerificar} ($${r.montoPorVerificar.toFixed(2)})`,
     ...(b.sinEvaluarGps > 0 ? [`# Aviso: ${b.sinEvaluarGps} líneas no tienen evaluación GPS (el cruce es anterior a la hora del cobro): vuelve a conciliar el desglose para evaluarlas.`] : []),
     '#',

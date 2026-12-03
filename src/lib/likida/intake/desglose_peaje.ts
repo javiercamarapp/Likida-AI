@@ -47,6 +47,9 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { ArchivoPeligroso, validarZipDeLibro } from '../importacion/zip_seguro';
+import { acotarRangoHoja, ajustarRangoAPresentes, hayCeldasFueraDelRango, HojaDemasiadoDispersa } from '../importacion/lectura_acotada_libro';
+import { COLUMNAS_MAX_LECTURA } from '../importacion/archivo';
+import { textoEncabezadoCsv } from '../importacion/texto_encabezado_csv';
 import * as XLSX from 'xlsx';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '../presupuesto';
@@ -55,7 +58,7 @@ import { logger } from '@/lib/logger';
 import { enLotes } from '../lotes';
 import { round2 } from '@/lib/formato';
 import { toCsv } from '../export';
-import { leerArchivoUniversal, ArchivoNoSoportado } from './archivo';
+import { leerArchivoUniversal, ArchivoNoSoportado, ArchivoDemasiadoGrande } from './archivo';
 import { MARCA_TEXTO_SOSPECHOSO } from './ocr';
 import { VENTANA_DIAS_FECHA, TOLERANCIA_MONTO_MXN } from './consolidado';
 import { registrarCorrida } from '../agentes/corridas';
@@ -669,7 +672,22 @@ export async function parsearArchivoDesglose(nombre: string, buffer: Buffer, opc
       // `!fullref` lo pone la librería SOLO cuando `sheetRows` de verdad truncó la hoja
       // (hay más filas en el archivo de las que se leyeron): no es un cálculo nuestro.
       const lecturaAcotada = '!fullref' in hoja;
-      filas = XLSX.utils.sheet_to_json<Celda[]>(hoja, { header: 1, raw: true, defval: '' });
+      // F8: `sheetRows` corta las FILAS, no el ancho ni el rectángulo `!ref`: dos celdas sueltas (XFD1 y una lejana) declaran miles
+      // de millones de celdas y `defval: ''` las materializaba todas. Se pide solo el ancho de un desglose real; si hay DATOS
+      // más allá, se rechaza diciéndolo (un desglose a medias es peor que ninguno) en vez de recortarlos en silencio.
+      const rango = acotarRangoHoja(hoja['!ref'], { maxColumnas: COLUMNAS_MAX_LECTURA });
+      if (rango?.recortado && hayCeldasFueraDelRango(hoja, rango)) {
+        return {
+          ok: false,
+          motivo: `La hoja trae datos más allá de la columna ${COLUMNAS_MAX_LECTURA}: no parece un desglose de peajes. Revisa que sea el archivo correcto o quita las columnas de más.`,
+        };
+      }
+      // T3: con el ancho ya topado queda el ÁREA (60,000 filas × 200 columnas = 12 M de celdas de relleno `''` para un archivo de 2 KB con
+      // una celda): si pasa del presupuesto, se pide solo hasta la última fila y columna con celda. Debajo del presupuesto no cambia nada.
+      // Si aun así esa envolvente pasa del presupuesto (A1 y GR60000; o la tabla más una celda suelta muy a la derecha), lanza `HojaDemasiadoDispersa`
+      // y el `catch` de abajo dice qué corregir.
+      const rangoLectura = rango ? ajustarRangoAPresentes(hoja, rango) : null;
+      filas = XLSX.utils.sheet_to_json<Celda[]>(hoja, { header: 1, raw: true, defval: '', ...(rangoLectura ? { range: rangoLectura } : {}) });
       const r = parsearDesgloseHoja(filas, opciones);
       if (r.ok) {
         r.calidad.hojaLeida = libro.SheetNames[0];
@@ -685,6 +703,14 @@ export async function parsearArchivoDesglose(nombre: string, buffer: Buffer, opc
       return r;
     } catch (e) {
       if (e instanceof ArchivoPeligroso) return { ok: false, motivo: e.message };
+      if (e instanceof HojaDemasiadoDispersa) {
+        logger.warn('desglose_peaje.hoja_dispersa', { archivo: ext });
+        return {
+          ok: false,
+          motivo: 'La hoja abarca demasiadas filas y columnas para leerla: suele ser una celda suelta o formato muy lejos de la tabla. '
+            + 'Borra las filas y columnas sobrantes (a la derecha y debajo del desglose), guarda y vuelve a subirlo, o mándalo en CSV.',
+        };
+      }
       logger.error('desglose_peaje.parseo_hoja', { err: e instanceof Error ? e.message : String(e) });
       return { ok: false, motivo: 'No pude abrir el archivo como Excel/CSV. Revisa que no esté dañado o protegido con contraseña.' };
     }
@@ -715,6 +741,11 @@ export async function parsearArchivoDesglose(nombre: string, buffer: Buffer, opc
   } catch (e) {
     if (e instanceof ArchivoNoSoportado) {
       return { ok: false, motivo: `No sé leer archivos ${e.extension}. El desglose entra en Excel, CSV o PDF.` };
+    }
+    if (e instanceof ArchivoDemasiadoGrande) {
+      // F40: el lector acota bytes y tiempo de un PDF; si lo cortó, no está dañado: es demasiado para leerlo con seguridad.
+      logger.warn('desglose_peaje.pdf_demasiado_grande', { motivo: e.motivo });
+      return { ok: false, motivo: 'Este PDF es demasiado pesado o complejo para leerlo con seguridad. Mándame el desglose en Excel o CSV, o pártelo en menos páginas.' };
     }
     logger.error('desglose_peaje.parseo_pdf', { err: e instanceof Error ? e.message : String(e) });
     return { ok: false, motivo: 'No pude leer el PDF. Revisa que no esté dañado, o mándalo en Excel/CSV.' };
@@ -1772,9 +1803,13 @@ export async function bitacoraRmf918(tenantId: string, desgloseId: string): Prom
 const textoCsvSeguro = (t: string): string => (/^[=+\-@\t\r]/.test(t) ? `'${t}` : t);
 
 export function bitacoraACsv(b: BitacoraRmf918): string {
+  // F31: el texto libre del renglón «# Desglose» (proveedor, id) no puede traer comas, punto y coma ni saltos de línea: partirían
+  // el renglón en celdas o en renglones y una de ellas podría empezar con «=», «+», «-» o «@» (fórmula en Excel).
+  const proveedor = textoEncabezadoCsv(b.proveedor ?? '');
+  const periodo = b.periodoDesde && b.periodoHasta ? ` · Periodo medido: ${textoEncabezadoCsv(b.periodoDesde)} a ${textoEncabezadoCsv(b.periodoHasta)}` : '';
   const encabezado = [
     ...b.leyendas.map((l) => `# ${l}`),
-    `# Desglose: ${b.desgloseId}${b.proveedor ? ` · Proveedor: ${b.proveedor}` : ''}${b.periodoDesde && b.periodoHasta ? ` · Periodo medido: ${b.periodoDesde} a ${b.periodoHasta}` : ''}`,
+    `# Desglose: ${textoEncabezadoCsv(b.desgloseId)}${proveedor ? ` · Proveedor: ${proveedor}` : ''}${periodo}`,
     '#',
   ].join('\n');
   const tabla = b.filas.length === 0
