@@ -301,7 +301,9 @@ antes de asumir que ya corrieron.
 
 **Después:** `select indexname from pg_indexes where indexname = 'agente_corrida_ultimo_ok_idx';` debe dar una fila y `select count(*) from public.corridas_fallidas_por_grupo();` debe responder sin error. Builds de Vercel que provoca aplicar esto: 0.
 
-## Re-auditoría 1-dic-2026, ronda 4 (1030) — R1: RLS de superadmin exige AAL2 — BORRADOR, NO APLICAR SIN LA LISTA
+## Re-auditoría 1-dic-2026, ronda 4 (1030) — R1: RLS de superadmin exige AAL2 — APLICADA EL 2-DIC-2026
+
+**Estado.** Aplicada en producción el 2-dic-2026 (`db query -f` + registro con versión `1030`; humo con el superadmin real: AAL1 cerrado, AAL2 abierto, su fila legible). Lo que sigue es el procedimiento que se siguió y la reversa vigente; el hallazgo F7 del escaneo del 2-dic (la 1034, más abajo) endurece su helper.
 
 **Qué hace.** `is_superadmin()`, `ve_finanzas()`, `administra_flota()` y `ve_operacion()` exigen `aal = 'aal2'` en el JWT SOLO en su rama de superadmin (flota_admin, contador y encargado no cambian). Sin esto, una sesión AAL1 de un superadmin lee todas las flotas por PostgREST con la llave anon, saltándose la guarda de la consola. Probada en Postgres real (`supabase/tests/1030_*.sql`): AAL1 cerrado, AAL2 abierto, service_role/worker/sin claims igual que antes, su propia fila de `app_user` sigue legible (lo que usa `session.ts`).
 
@@ -313,7 +315,9 @@ antes de asumir que ya corrieron.
 
 **Después:** `select public.sesion_aal2();` existe; como superadmin con sesión AAL2, `select public.is_superadmin();` = true. Builds de Vercel que provoca aplicar esto: 0.
 
-## Re-auditoría 1-dic-2026, ronda 5 (1031 en adelante) — pendientes de aplicar
+## Re-auditoría 1-dic-2026, ronda 5 (1031 en adelante) — aplicadas el 1-dic-2026
+
+**Estado.** 1031 a 1033 ya están registradas en producción (1-dic, 19:30). El texto de abajo es el procedimiento que se siguió.
 
 **Orden:** después de la 1029, una por una (nunca `db push`), con respaldo antes. La **1030 es un borrador aparte y NO forma parte de esta tanda**; estas migraciones no la suponen aplicada. Todas son aditivas e idempotentes, con la reversa en su cabecera. Builds de Vercel que provoca aplicarlas: 0.
 
@@ -322,6 +326,17 @@ antes de asumir que ya corrieron.
 - **1033** (C35): nueve índices `create index if not exists` sobre FKs por tenant de tablas calientes de liquidaciones, entregas y atención (`liquidacion_entrega_correo`, `factura_proveedor` parcial, `vigia_conversacion` x3, `vigia_aviso_correo` x2, `incidencia`, `orquestador_escalacion`); la lista y el porqué están en su cabecera. No cambia datos; sin CONCURRENTLY (transaccional, como la 0684): si alguna de esas tablas fuera enorme en producción, crear antes el mismo índice con CONCURRENTLY. Quedan sin índice el resto de las FKs de la cuenta de la re-auditoría (tablas frías), a propósito. Después: `select count(*) from pg_indexes where indexname like '%\_fk\_idx' escape '\' and schemaname = 'public';` debe dar al menos 9.
 
 **No hecho en esta ronda (decisión de producto, no se forzó):** C19, encender por omisión `LIKIDA_BITACORA_ACCESO_SUPERADMIN` (`acceso_superadmin.ts:18`, `banderas.ts`). El propio registro de banderas la deja a decisión del dueño en el Deploy 1 (retención D7 y si la flota ve esa bitácora; la 0997 se aplica a mano), y el registro, `docs/operacion/banderas.md` y sus pruebas asumen que ninguna bandera arranca encendida. Con la 0997 aplicada y D7 decidida, la decisión es cambiar a «activo salvo `inactivo`» en `bitacoraAccesoSuperadminActiva` y moverla de lista en `banderas.ts`.
+
+## Escaneo Claude Security, 2-dic-2026 (1034 en adelante) — pendientes de aplicar
+
+**Orden:** una por una (NUNCA `supabase db push` NI `supabase migration repair`: ver el aviso de arriba), con `supabase db query --linked -f <archivo>` y registro en `supabase_migrations.schema_migrations`, con Javier presente. Todas son aditivas e idempotentes (`create or replace`), con su reversa exacta como comentario al final del archivo. **Antes que `[deploy]`**: `scripts/ci/compuerta-deploy.mjs` no construye si la base va atrás de la última migración del repo. Builds de Vercel que provoca aplicar cada una: 0.
+
+- **1034** (F7): `sesion_aal2()` (el helper de la 1030) exige además que la sesión del JWT (`session_id` → `auth.sessions.factor_id`) la haya subido un factor de `superadmin_factor_aprobado` (1021) de la misma cuenta. Cierra el hueco por el que un TOTP propio, inscrito con una sesión AAL1 robada, abría la RLS por PostgREST aunque la consola lo rechazara. Pasa de `sql` INVOKER a `plpgsql` DEFINER con `search_path` vacío y EXECUTE solo para `service_role` (los cuatro wrappers siguen igual). **Depende de** `public.superadmin_factor_aprobado` (nace en la 1021, ya aplicada) y de `auth.sessions` de Supabase Auth.
+  - **ANTES de aplicarla (solo lectura; si alguna falla, NO aplicar):** las dos consultas del encabezado de `supabase/migrations/1034_f7_sesion_aal2_factor_aprobado.sql`. Las sesiones AAL2 vivas del superadmin deben salir `reconocido = true`: si `auth.sessions.factor_id` viniera nulo en ellas, el superadmin perdería la RLS por PostgREST (la app no, porque lee con `service_role`).
+  - **Después:** como el superadmin real, con su sesión AAL2 vigente `select public.is_superadmin();` = true, y con una sesión AAL1 = false.
+  - **Reversa:** el comentario final de la 1034 (cuerpo exacto de la 1030); no toca datos.
+- **1035** (F34): `ejecutar_arco_cancelacion_cuenta` (cuerpo exacto de la 0902) revoca además las llaves de API vivas que creó la cuenta cancelada (`tenant_api_key.revocada_en`) y lo deja en la constancia (`llaves_api_revocadas`). **Efecto operativo:** si la cuenta cancelada creó la llave que usa un TMS, esa integración deja de autenticar; otro dueño debe emitir una llave nueva ANTES de cancelar a quien la emitió (es el mismo trato que ya recibe la baja o la degradación desde el panel). **Después:** nada que verificar en datos hasta la primera cancelación ARCO real; su prueba SQL corre en `ci-postgres`.
+- **1036** (F15): función NUEVA `reclamar_entregas_correo_equitativo(limite, ahora, lease)`: lo mismo que `reclamar_entregas_correo` (0787, no se toca) pero el tope de filas listas se reparte por TURNOS entre flotas, para que una flota con miles de entregas viejas no llene el reclamo de cada pasada del cron y deje sin turno a las demás. **El código ya la usa primero y cae solo a la 0787 si no existe o falla: aplicarla antes o después de `[deploy]` no rompe nada; hasta aplicarla el reparto equitativo del reclamo global no está activo** (el resto de la corrección F15, que es de código, sí). Aditiva e idempotente (`create or replace`); la reversa exacta es la primera línea del archivo (`drop function if exists public.reclamar_entregas_correo_equitativo(integer, timestamptz, integer);`). **Después:** nada que verificar en datos; su prueba SQL corre en `ci-postgres`. Costo: numera las filas listas (cola viva, índice parcial `liquidacion_entrega_correo_cola_idx`), unos milisegundos con miles de filas.
 
 ## Factores reconocidos del superadmin (1021, re-auditoría 1-dic-2026, N1) — ANTES del despliegue
 
