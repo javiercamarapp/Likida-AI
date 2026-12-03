@@ -22,7 +22,7 @@ export const pdfSintetico = (): Uint8Array => new TextEncoder().encode('%PDF-1.4
 
 export interface EstadoDoble {
   filas: FilaCcp[];
-  correos: Array<{ para: string; correo: Correo; adjuntos: Array<{ filename: string; content: string; contentType: string }>; llave: string }>;
+  correos: Array<{ para: string; correo: Correo; adjuntos: Array<{ filename: string; content: string; contentType: string }>; llave: string; tenantId: string }>;
   archivos: Map<string, Uint8Array>;
   logs: Array<{ evento: string; datos: Record<string, string | number | boolean> }>;
   config: { activa: boolean | 'sin_migracion' };
@@ -30,13 +30,30 @@ export interface EstadoDoble {
   correoOk: boolean;
   /** Para simular la carrera de dos hilos: el primer `marcarRespondido` pierde. */
   perderCandado: boolean;
+  /**
+   * R4-T8: el plan de la flota frena el envío COMO EL `enviarCorreo` REAL: solo si el llamador dice por cuenta de qué flota sale (`tenantId`);
+   * sin él no se consulta el plan y el correo sale. Un motivo fijo (`plan_en_pausa`, `plan_ilegible`…) frena siempre; una lista se gasta de a un
+   * intento y luego deja salir.
+   */
+  planFrenado: string | string[] | null;
+  /** Cuántas veces se llamó a `enviarCorreo`, salga o no. */
+  intentos: number;
+  /** Las esperas (ms) que pidió el módulo entre reintentos; el doble no espera de verdad. */
+  esperas: number[];
+  /** Reloj SIMULADO (ms): lo adelantan cada intento de envío (`duracionIntentoMs`) y cada espera. Nadie duerme de verdad. */
+  relojMs: number;
+  /** Cuánto tarda cada intento de `enviarCorreo` (p. ej. una lectura del plan que se cuelga hasta su tope). */
+  duracionIntentoMs: number;
+  /** El instante del reloj simulado en que ARRANCÓ cada intento. */
+  arranquesMs: number[];
 }
 
 export function dobleCcp(parcial: Partial<EstadoDoble> = {}): { deps: DepsCcp; e: EstadoDoble } {
   const e: EstadoDoble = {
     filas: [], correos: [], archivos: new Map(), logs: [], config: { activa: true },
     envios: new Map([[`${TENANT}|${REFERENCIA}`, { envioId: 'e0000000-0000-4000-8000-000000000001', documentoId: 'd0000000-0000-4000-8000-000000000001', remitente: 'Cliente Sintetico <compras@cliente-sintetico.test>', remitenteReconocido: true, folioDocumento: 'F-100', rfcsDocumento: [] }]]),
-    correoOk: true, perderCandado: false, ...parcial,
+    correoOk: true, perderCandado: false, planFrenado: null, intentos: 0, esperas: [],
+    relojMs: 0, duracionIntentoMs: 0, arranquesMs: [], ...parcial,
   };
   let n = 0;
   const deps: DepsCcp = {
@@ -67,12 +84,19 @@ export function dobleCcp(parcial: Partial<EstadoDoble> = {}): { deps: DepsCcp; e
       f.estado = 'error_envio' as EstadoCcpTimbrado; f.respondidoEn = null;
       return true;
     },
-    enviarCorreo: async (para, correo, adjuntos, llave): Promise<ResultadoEnvio> => {
+    enviarCorreo: async (para, correo, adjuntos, llave, tenantId): Promise<ResultadoEnvio> => {
+      e.intentos += 1;
+      e.arranquesMs.push(e.relojMs);
+      e.relojMs += e.duracionIntentoMs;
+      const freno = Array.isArray(e.planFrenado) ? (e.planFrenado.shift() ?? null) : e.planFrenado;
+      if (freno && tenantId) return { ok: false, motivo: 'rechazado', detalle: freno, status: 503 };
       if (!e.correoOk) return { ok: false, motivo: 'rechazado', detalle: 'HTTP 500', status: 500 };
-      e.correos.push({ para, correo, adjuntos, llave });
+      e.correos.push({ para, correo, adjuntos, llave, tenantId });
       return { ok: true, id: `mail-${e.correos.length}` };
     },
     registrar: (evento, datos) => { e.logs.push({ evento, datos }); },
+    esperar: async (ms) => { e.esperas.push(ms); e.relojMs += ms; },
+    ahoraMs: () => e.relojMs,
   };
   return { deps, e };
 }

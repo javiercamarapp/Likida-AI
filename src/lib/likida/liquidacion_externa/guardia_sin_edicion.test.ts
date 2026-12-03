@@ -122,6 +122,9 @@ describe('guardia: ninguna escritura del código real toca un importe', () => {
     const conocidos = new Set([
       'reclamar_copia_jefe', 'cerrar_copia_jefe', 'registrar_acuse_no_coincide', 'reclamar_aviso_discrepancia',
       'cerrar_aviso_discrepancia', 'rearmar_aviso_discrepancia', 'reclamar_entregas_correo', 'marcar_lote_correo_enviado',
+      // 1036 (F15): el mismo reclamo de la cola de correo (0787) repartido por turnos entre flotas. Solo cambia el orden en que se
+      // toman las filas listas: no escribe ningún importe.
+      'reclamar_entregas_correo_equitativo',
       // 0857: la recepción del desglose en una transacción. Inserta las MISMAS filas que antes insertaba `recibirDesglose`
       // (con el importe de la fuente, sin recalcular) y solo completa lo que falta con la misma huella; nunca actualiza un importe.
       'recibir_desglose_atomico',

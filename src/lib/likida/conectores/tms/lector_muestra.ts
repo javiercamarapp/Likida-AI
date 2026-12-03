@@ -25,10 +25,11 @@ import {
 import { motivoOperadorDe } from '../../liquidacion_externa/desglose_muestra_recepcion';
 import { fechaDeParametro, type ConfigPullMuestraTms } from '../../liquidacion_externa/desglose_muestra_pull_config';
 import {
-  TmsCredenciales, TmsLimite, TmsNoDisponible, type FilaDesgloseRechazada, type LectorDesglosesPuerto,
+  TmsCredenciales, TmsNoDisponible, type FilaDesgloseRechazada, type LectorDesglosesPuerto,
 } from '../../liquidacion_externa/desglose_puerto';
 import { jsonCualquiera } from '../posiciones_comun';
-import { crearLectorDeVentana, instanteDeCursor, type Entrada } from './lector_desgloses';
+import { crearLectorDeVentana, errorDeLectura, instanteDeCursor, type Entrada } from './lector_desgloses';
+import { crearPresupuestoDeLectura, type TopesDeLectura } from './presupuesto_lectura_tms';
 import type { SesionTms } from './sesion';
 
 const CODIGOS_OPERADOR: ReadonlySet<string> = new Set(['operador_vacio', 'operador_sin_padron', 'operador_no_encontrado', 'operador_homonimo', 'operador_sin_numero', 'operador_no_coincide']);
@@ -41,6 +42,8 @@ export interface OpcionesLectorMuestra {
   config: ConfigPullMuestraTms;
   /** El padrón vigente de la flota; se pide en cada lectura. Si falla, la lectura falla (cursor intacto). */
   padron: () => Promise<PadronOperadores>;
+  /** Pruebas: topes de lectura más chicos (F14). Por omisión, `TOPES_DE_LECTURA`. */
+  topes?: Partial<TopesDeLectura>;
 }
 
 function idCrudo(cruda: unknown): string {
@@ -81,9 +84,13 @@ export function crearLectorMuestraTms(o: OpcionesLectorMuestra): LectorDesgloses
   const cfg = o.config;
   const paginado = cfg.params.pagina !== null && cfg.params.tam !== null;
 
+  // F14: el presupuesto es de ESTE lector (una flota en una pasada); cada `leerVentana` abre su propia ventana dentro de él.
+  const presupuesto = crearPresupuestoDeLectura(o.topes);
+
   async function leerVentana(desde: string, hasta: string): Promise<Entrada[]> {
     const padron = await o.padron();
     const crudas: unknown[] = [];
+    const ventana = presupuesto.abrirVentana();
     let totalRegistros: number | null = null;
     for (let pagina = 1; pagina <= (paginado ? cfg.maxPaginas : 1); pagina++) {
       const query: Record<string, string | number> = {
@@ -92,14 +99,12 @@ export function crearLectorMuestraTms(o: OpcionesLectorMuestra): LectorDesgloses
       };
       if (paginado) { query[cfg.params.pagina as string] = pagina; query[cfg.params.tam as string] = cfg.tamano; }
       const r = await o.sesion.peticion({ ruta: cfg.ruta, query });
-      if (!r.ok) {
-        if (r.falla === 'credencial') throw new TmsCredenciales();
-        if (/429|l[ií]mite/i.test(r.motivo)) throw new TmsLimite();
-        throw new TmsNoDisponible();
-      }
+      if (!r.ok) throw errorDeLectura(r);
       const estado = r.r.estado;
       if (estado === 401 || estado === 403) throw new TmsCredenciales(`El sistema de transporte contestó ${estado} al leer bitácoras`);
       if (estado < 200 || estado >= 300) throw new TmsNoDisponible(`El sistema de transporte contestó ${estado} al leer bitácoras`);
+      // F14: el peso se cuenta ANTES de interpretar (JSON.parse es síncrono) y las filas ANTES de guardarlas (y del spread).
+      ventana.pesar(r.r.cuerpo);
       const cuerpo = jsonCualquiera(r.r.cuerpo);
       let items: unknown[];
       try {
@@ -108,6 +113,7 @@ export function crearLectorMuestraTms(o: OpcionesLectorMuestra): LectorDesgloses
         if (!(e instanceof EnvoltorioInvalido)) throw e;
         throw new TmsNoDisponible('La respuesta del sistema de transporte no trae la lista de bitácoras esperada');
       }
+      ventana.contar(items.length);
       crudas.push(...items);
       const totalPag = cfg.rutaTotalPaginas !== null ? Number(leerRuta(cuerpo, cfg.rutaTotalPaginas)) : NaN;
       if (cfg.rutaTotalRegistros !== null) {

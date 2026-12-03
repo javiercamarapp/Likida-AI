@@ -12,7 +12,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 type Op = [string, ...unknown[]];
 interface Llamada { tabla: string; ops: Op[] }
-type Resp = { data?: unknown; error?: { message: string; code?: string } | null; count?: number | null };
+type Resp = { data?: unknown; error?: { message: string; code?: string } | null; count?: number | null; lanza?: string };
 const llamadas: Llamada[] = [];
 const rpcs: Array<{ fn: string; args: Record<string, unknown> }> = [];
 let respuestas: Resp[] = [];
@@ -37,7 +37,12 @@ const bucketsUsados: string[] = [];
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
     from: constructor,
-    rpc: async (fn: string, args: Record<string, unknown>) => { rpcs.push({ fn, args }); return respuestas.shift() ?? { data: [], error: null }; },
+    rpc: async (fn: string, args: Record<string, unknown>) => {
+      rpcs.push({ fn, args });
+      const x = respuestas.shift() ?? { data: [], error: null };
+      if (x.lanza) throw new Error(x.lanza);
+      return x;
+    },
     storage: { from: (b: string) => { bucketsUsados.push(b); return { upload, createSignedUrl }; } },
   }),
 }));
@@ -46,6 +51,7 @@ vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: 
 vi.mock('@/lib/auth/perfil_tenant', () => ({ perfilDeTenant: async () => (globalThis as { __perfilPrueba?: string | null }).__perfilPrueba ?? null }));
 
 const r = await import('./repo_correo');
+const { logger } = await import('@/lib/logger');
 const { DatoInvalido } = await import('../errores');
 
 const T = 'tenant-sintetico-1';
@@ -237,14 +243,78 @@ describe('entregas por correo', () => {
     await expect(r.insertarEntregas(T, [{ liquidacionExternaId: LIQ, rol: 'rh', correo: '  ' }])).rejects.toBeInstanceOf(DatoInvalido);
   });
 
-  it('reclamarEntregas: RPC 0787 con límite, instante y lease; tabla/función ausente ⇒ no_disponible', async () => {
-    respuestas = [{ data: [{ id: 'e-1', tenant_id: T, liquidacion_externa_id: LIQ, generacion: 1, rol: 'rh', correo: 'rh@ejemplo.test', estado: 'enviando', intentos: 0, proximo_intento_en: 'x', claim_token: 'tok', disparo: 'auto', created_at: 'x' }], error: null }];
+  const FILA_RECLAMADA = { id: 'e-1', tenant_id: T, liquidacion_externa_id: LIQ, generacion: 1, rol: 'rh', correo: 'rh@ejemplo.test', estado: 'enviando', intentos: 0, proximo_intento_en: 'x', claim_token: 'tok', disparo: 'auto', created_at: 'x' };
+  const ARGS_RECLAMO = { p_limite: 20, p_ahora: AHORA.toISOString(), p_lease_seg: 120 };
+  const sinFuncion = { data: null, error: { message: 'function does not exist', code: '42883' } };
+
+  it('reclamarEntregas (F15): primero la RPC 1036 (turnos entre flotas) con límite, instante y lease', async () => {
+    respuestas = [{ data: [FILA_RECLAMADA], error: null }];
     const l = await r.reclamarEntregas(20, AHORA);
-    expect(rpcs).toEqual([{ fn: 'reclamar_entregas_correo', args: { p_limite: 20, p_ahora: AHORA.toISOString(), p_lease_seg: 120 } }]);
+    expect(rpcs).toEqual([{ fn: 'reclamar_entregas_correo_equitativo', args: ARGS_RECLAMO }]);
     expect(l.ok && l.valor[0]).toMatchObject({ id: 'e-1', tenantId: T, rol: 'rh', claimToken: 'tok' });
-    respuestas = [{ data: null, error: { message: 'function does not exist', code: '42883' } }];
+  });
+
+  // R4-T3: SOLO «la función no existe» (PGRST202 del caché de PostgREST, 42883 de Postgres) es «la 1036 aún no se aplicó» y cae en silencio.
+  it.each([
+    ['PGRST202', { message: 'Could not find the function public.reclamar_entregas_correo_equitativo(p_ahora, p_lease_seg, p_limite) in the schema cache', code: 'PGRST202' }],
+    ['42883', sinFuncion.error],
+  ])('reclamarEntregas (F15): sin la 1036 (%s) reclama como antes con la RPC 0787, con los mismos argumentos, sin avisar y sin contar un fallo', async (_c, error) => {
+    vi.mocked(logger.warn).mockClear();
+    vi.mocked(logger.error).mockClear();
+    respuestas = [{ data: null, error }, { data: [FILA_RECLAMADA], error: null }];
+    const l = await r.reclamarEntregas(20, AHORA);
+    expect(rpcs).toEqual([
+      { fn: 'reclamar_entregas_correo_equitativo', args: ARGS_RECLAMO },
+      { fn: 'reclamar_entregas_correo', args: ARGS_RECLAMO },
+    ]);
+    expect(l.ok && l.valor[0]).toMatchObject({ id: 'e-1', claimToken: 'tok' });
+    expect(l).not.toHaveProperty('repartoFallo');
+    expect(vi.mocked(logger.warn)).not.toHaveBeenCalled();
+    expect(vi.mocked(logger.error)).not.toHaveBeenCalled();
+  });
+
+  // R4-T3: cualquier OTRO error de la 1036 (la función SÍ existe y su ejecución falló) cae a la 0787 para que el correo salga, pero NO en
+  // silencio: `logger.error` y la marca `repartoFallo` (el cron la cuenta en su resumen y late `parcial`). Antes bastaba que el texto dijera
+  // «does not exist» o «schema cache» (una columna renombrada por otra migración) para tratarlo como «aún no aplicada» y reabrir F15 sin rastro.
+  it.each([
+    ['un timeout', { message: 'canceling statement due to statement timeout', code: '57014' }],
+    ['una columna que ya no existe (texto «does not exist», otro código)', { message: 'column e.disparo does not exist', code: '42703' }],
+    ['una relación fuera del caché de esquema (texto «schema cache», otro código)', { message: "Could not find a relationship between 'a' and 'b' in the schema cache", code: 'PGRST200' }],
+    ['una tabla que ya no existe', { message: 'relation "public.liquidacion_entrega_correo" does not exist', code: '42P01' }],
+    ['un error sin código', { message: 'algo falló en la función' }],
+  ])('reclamarEntregas (R4-T3): %s en la 1036 cae a la 0787, pero con logger.error y marcando `repartoFallo`', async (_nombre, error) => {
+    vi.mocked(logger.warn).mockClear();
+    vi.mocked(logger.error).mockClear();
+    respuestas = [{ data: null, error }, { data: [FILA_RECLAMADA], error: null }];
+    const l = await r.reclamarEntregas(20, AHORA);
+    expect(rpcs.map((x) => x.fn)).toEqual(['reclamar_entregas_correo_equitativo', 'reclamar_entregas_correo']);
+    expect(l.ok && l.valor).toHaveLength(1); // el correo no se detiene
+    expect(l.repartoFallo).toBe(true);
+    expect(vi.mocked(logger.error)).toHaveBeenCalledWith('liqcorreo.reclamo_equitativo_fallo', expect.objectContaining({ err: expect.stringContaining(error.message) }));
+  });
+
+  it('reclamarEntregas (R4-T3): si la llamada a la 1036 LANZA también cae a la 0787, con logger.error y `repartoFallo`', async () => {
+    vi.mocked(logger.error).mockClear();
+    respuestas = [{ lanza: 'fetch failed' }, { data: [FILA_RECLAMADA], error: null }];
+    const l = await r.reclamarEntregas(20, AHORA);
+    expect(rpcs.map((x) => x.fn)).toEqual(['reclamar_entregas_correo_equitativo', 'reclamar_entregas_correo']);
+    expect(l.ok && l.valor).toHaveLength(1);
+    expect(l.repartoFallo).toBe(true);
+    expect(vi.mocked(logger.error)).toHaveBeenCalledWith('liqcorreo.reclamo_equitativo_fallo', expect.objectContaining({ err: expect.stringContaining('fetch failed') }));
+  });
+
+  it('reclamarEntregas (R4-T3): el reparto sin fallo no marca nada (el camino feliz no cambia)', async () => {
+    respuestas = [{ data: [FILA_RECLAMADA], error: null }];
+    expect(await r.reclamarEntregas(20, AHORA)).not.toHaveProperty('repartoFallo');
+  });
+
+  it('reclamarEntregas: función/tabla ausente en las DOS ⇒ no_disponible; argumentos inválidos ⇒ lanza (la 0787 también los rechaza)', async () => {
+    respuestas = [sinFuncion, sinFuncion];
     expect(await r.reclamarEntregas(20, AHORA)).toEqual({ ok: false, motivo: 'no_disponible' });
-    respuestas = [{ data: null, error: { message: 'p_limite fuera de 1..500' } }];
+    // R4-T3: aunque la 0787 tampoco esté, un fallo del reparto (la 1036 SÍ existe) no se pierde.
+    respuestas = [{ data: null, error: { message: 'canceling statement due to statement timeout', code: '57014' } }, sinFuncion];
+    expect(await r.reclamarEntregas(20, AHORA)).toEqual({ ok: false, motivo: 'no_disponible', repartoFallo: true });
+    respuestas = [{ data: null, error: { message: 'p_limite fuera de 1..500' } }, { data: null, error: { message: 'p_limite fuera de 1..500' } }];
     await expect(r.reclamarEntregas(0, AHORA)).rejects.toThrow(/p_limite/);
   });
 

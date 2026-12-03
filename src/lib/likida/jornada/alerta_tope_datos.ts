@@ -149,9 +149,16 @@ export const puertosAlertaReales: PuertosAlerta = {
     // token vencido — se descartaba aquí y causaba un segundo WhatsApp real (HALLAZGO 1, A12).
     return e.ok ? { ok: true, reintentable: false } : { ok: false, reintentable: e.reintentable, encolado: e.encolado, motivo: e.mensaje };
   },
-  async enviarCorreo(para, correo) {
-    const e = await enviarCorreo(para, correo);
-    return e.ok ? { ok: true, reintentable: false } : { ok: false, reintentable: e.motivo === 'red', motivo: e.motivo === 'sin_configurar' ? 'el correo no está configurado en este entorno' : `correo ${e.motivo}` };
+  async enviarCorreo(para, correo, tenantId) {
+    // F39 (R4): sale POR CUENTA de la flota; con `tenantId`, `enviarCorreo` consulta su plan (pausada, cancelada o ilegible ⇒ no sale).
+    const e = await enviarCorreo(para, correo, { tenantId });
+    if (e.ok) return { ok: true, reintentable: false };
+    if (e.motivo === 'rechazado' && e.detalle.startsWith('plan_')) {
+      // Mismo trato que el WhatsApp de este aviso (503 en `meta/client.ts`): «vuelve más tarde», el nivel no se consume.
+      logger.warn('jornada.alerta_correo_frenado_por_plan', { tenant: tenantId, motivo: e.detalle });
+      return { ok: false, reintentable: true, motivo: `el plan de la flota frenó el correo (${e.detalle})` };
+    }
+    return { ok: false, reintentable: e.motivo === 'red', motivo: e.motivo === 'sin_configurar' ? 'el correo no está configurado en este entorno' : `correo ${e.motivo}` };
   },
   appUrl,
 };

@@ -226,8 +226,158 @@ export function clasificarFallo(args: {
 //     sesión de la credencial.
 // ═══════════════════════════════════════════════════════════════════════════
 
-interface CookieDeEstado { name?: unknown; domain?: unknown; path?: unknown }
-interface OrigenDeEstado { origin?: unknown }
+// ═══════════════════════════════════════════════════════════════════════════
+// LA FORMA DE LO QUE SE GUARDA Y SE RESTAURA (F11 del escaneo de seguridad del
+// 2-dic-2026).
+//
+// Recortar por DOMINIO no bastaba: una cookie del dominio del portal pero con la
+// forma rota (un `name` que no es texto, un `expires` fuera de rango, un
+// `sameSite` inventado, un `path` vacío…) pasaba el filtro, se guardaba cifrada
+// y, en la corrida siguiente, Playwright la rechazaba al crear el contexto
+// (`newContext({ storageState })`). Ese fallo ocurre ANTES de que el cuerpo del
+// lote corra, así que el cron lo leía como «Chromium no arrancó» y dejaba sin
+// intentar a TODAS las flotas que venían después — y como la fila rota seguía
+// guardada, se repetía en cada corrida: una flota podía dejar sin facturar a las
+// demás. (Un JSON guardado que fuera `null` tumbaba además la unión con un
+// TypeError, antes de abrir ningún navegador.)
+//
+// Por eso la forma se valida en los DOS sitios por donde pasa una sesión:
+//
+//   · AL GUARDAR (`recortarEstadoAlPortal`): lo roto no entra al cofre.
+//   · AL RESTAURAR (`unirEstados`): lo roto que YA estaba guardado no llega al
+//     navegador. Es el único productor del `storageState` que recibe Chromium.
+//
+// Cada cookie y cada origen se RECONSTRUYE solo con los campos que Playwright
+// conoce (`SetNetworkCookie` / `SetOriginStorage`): nada ajeno sobrevive.
+//
+// CRITERIO: solo se descarta lo que Playwright o Chromium rechazarían (los tipos
+// del esquema, el rango de `expires`, los límites de tamaño y de caracteres de
+// una cookie, los prefijos `__Secure-`/`__Host-` y `SameSite=None` sin `Secure`).
+// Descartar una cookie utilizable rompería una sesión que una persona pagó con un
+// captcha, así que lo dudoso se CONSERVA — y si aun así el navegador rechaza el
+// estado, el cron lo aísla por flota (`conNavegadorAislado` en `lote.ts`).
+// ═══════════════════════════════════════════════════════════════════════════
+
+type SameSite = 'Strict' | 'Lax' | 'None';
+
+/** Una cookie con la forma que Playwright acepta en `storageState.cookies`. */
+interface CookieDeSesion {
+  name: string;
+  value: string;
+  domain: string;
+  path: string;
+  expires?: number;
+  httpOnly?: boolean;
+  secure?: boolean;
+  sameSite?: SameSite;
+  partitionKey?: string;
+}
+
+/** Un origen con la forma que Playwright acepta en `storageState.origins`. */
+interface OrigenDeSesion {
+  origin: string;
+  localStorage: Array<{ name: string; value: string }>;
+}
+
+/** Chromium no fija una cookie de más de 4096 bytes entre nombre y valor, ni un atributo de más de 1024. */
+const MAX_NOMBRE_Y_VALOR_BYTES = 4_096;
+const MAX_ATRIBUTO_BYTES = 1_024;
+/** El tope de `expires` que acepta Playwright: 31-dic-9999 en segundos Unix. */
+const MAX_EXPIRA_SEGUNDOS = 253_402_300_799;
+const MAX_ORIGEN_LARGO = 2_048;
+
+const esObjetoPlano = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const codificador = new TextEncoder();
+const bytes = (s: string): number => codificador.encode(s).length;
+
+/** ¿Trae un carácter de control (U+0000–U+001F, U+007F)? `permitirTab` deja pasar el HTAB, que el estándar admite en nombre y valor. */
+function conControl(s: string, permitirTab = false): boolean {
+  for (let i = 0; i < s.length; i += 1) {
+    const c = s.charCodeAt(i);
+    if ((c < 0x20 && !(permitirTab && c === 0x09)) || c === 0x7f) return true;
+  }
+  return false;
+}
+
+const ETIQUETA_DE_DOMINIO = /^[a-z0-9_][a-z0-9_-]*$/i;
+
+/** Un nombre de dominio de cookie: etiquetas separadas por puntos, con un punto inicial opcional. */
+function dominioValido(dominio: string): boolean {
+  const d = dominio.startsWith('.') ? dominio.slice(1) : dominio;
+  if (d.length === 0 || d.length > 253) return false;
+  return d.split('.').every((et) => et.length > 0 && et.length <= 63 && ETIQUETA_DE_DOMINIO.test(et));
+}
+
+/**
+ * La cookie reconstruida con SOLO los campos que Playwright conoce, o `null` si
+ * Playwright o Chromium la rechazarían. No lanza.
+ */
+function cookieDeSesion(crudo: unknown): CookieDeSesion | null {
+  if (!esObjetoPlano(crudo)) return null;
+  const { name, value, domain, path, expires, httpOnly, secure, sameSite, partitionKey } = crudo;
+
+  // Los cuatro obligatorios del esquema, y el contenido que Chromium acepta en cada uno.
+  if (typeof name !== 'string' || typeof value !== 'string' || typeof domain !== 'string' || typeof path !== 'string') return null;
+  if (conControl(name, true) || conControl(value, true) || name.includes(';') || name.includes('=') || value.includes(';')) return null;
+  if (bytes(name) + bytes(value) > MAX_NOMBRE_Y_VALOR_BYTES) return null;
+  if (!dominioValido(domain)) return null;
+  // Playwright exige «dominio + path» (un path vacío revienta) y Chromium un path absoluto.
+  if (!path.startsWith('/') || path.includes(';') || conControl(path) || bytes(path) > MAX_ATRIBUTO_BYTES) return null;
+
+  // Los opcionales del esquema: ausentes valen; presentes, con el tipo exacto (un `null` revienta).
+  if (expires !== undefined && !(typeof expires === 'number' && Number.isFinite(expires) && (expires === -1 || (expires > 0 && expires <= MAX_EXPIRA_SEGUNDOS)))) return null;
+  if (httpOnly !== undefined && typeof httpOnly !== 'boolean') return null;
+  if (secure !== undefined && typeof secure !== 'boolean') return null;
+  if (sameSite !== undefined && sameSite !== 'Strict' && sameSite !== 'Lax' && sameSite !== 'None') return null;
+  if (partitionKey !== undefined && (typeof partitionKey !== 'string' || conControl(partitionKey) || bytes(partitionKey) > MAX_ATRIBUTO_BYTES)) return null;
+
+  // Lo que Chromium rechaza al fijar la cookie aunque el esquema la deje pasar.
+  if (sameSite === 'None' && secure !== true) return null;
+  if (/^__secure-/i.test(name) && secure !== true) return null;
+  if (/^__host-/i.test(name) && (secure !== true || path !== '/' || domain.startsWith('.'))) return null;
+
+  return {
+    name, value, domain, path,
+    ...(expires !== undefined ? { expires } : {}),
+    ...(httpOnly !== undefined ? { httpOnly } : {}),
+    ...(secure !== undefined ? { secure } : {}),
+    ...(sameSite !== undefined ? { sameSite } : {}),
+    ...(partitionKey !== undefined ? { partitionKey } : {}),
+  };
+}
+
+/**
+ * El origen reconstruido, o `null` si no es una URL http(s). Un `localStorage`
+ * ausente o roto sale como `[]` (Playwright lo EXIGE: sin él rechaza el contexto) y
+ * sus entradas rotas se descartan. Lo demás que traiga (`indexedDB`, `opfs`…) no se
+ * guarda: el navegador de Likida no lo exporta y aquí solo cabe lo conocido.
+ */
+function origenDeSesion(crudo: unknown): OrigenDeSesion | null {
+  if (!esObjetoPlano(crudo)) return null;
+  const { origin, localStorage } = crudo;
+  if (typeof origin !== 'string' || origin.length > MAX_ORIGEN_LARGO || conControl(origin)) return null;
+  try {
+    const { protocol } = new URL(origin);
+    if (protocol !== 'http:' && protocol !== 'https:') return null;
+  } catch {
+    return null;
+  }
+  const entradas: Array<{ name: string; value: string }> = [];
+  if (Array.isArray(localStorage)) {
+    for (const e of localStorage as unknown[]) {
+      if (esObjetoPlano(e) && typeof e.name === 'string' && typeof e.value === 'string') entradas.push({ name: e.name, value: e.value });
+    }
+  }
+  return { origin, localStorage: entradas };
+}
+
+/** Lo descartado se cuenta y se dice (solo cifras: ni nombres ni valores, que son la sesión). */
+function avisarDescartes(cookies: number, origenes: number): void {
+  if (cookies === 0 && origenes === 0) return;
+  logger.warn('vinculo_portal.estado_con_forma_rota', { cookiesDescartadas: cookies, origenesDescartados: origenes });
+}
 
 /** El `hostname` de una URL, o `null` si no es una URL. No lanza. */
 function anfitrion(url: string): string | null {
@@ -255,27 +405,40 @@ function cookieDelAnfitrion(dominio: string, host: string): boolean {
  * un portal del que no quedó ninguna cookie simplemente no tiene sesión que
  * conservar, y guardar una bolsa vacía haría que la pantalla dijera
  * «vinculado» sobre un vínculo que no existe.
+ *
+ * Además del dominio se valida la FORMA (F11): una cookie del portal que
+ * Playwright rechazaría no se guarda, y las que se guardan salen reconstruidas
+ * solo con los campos conocidos.
  */
 export function recortarEstadoAlPortal(storageState: string, urlPortal: string): string | null {
   const host = anfitrion(urlPortal);
   if (!host) return null;
 
-  let v: { cookies?: unknown; origins?: unknown };
+  let v: unknown;
   try {
-    v = JSON.parse(storageState) as { cookies?: unknown; origins?: unknown };
+    v = JSON.parse(storageState);
   } catch {
     return null;
   }
-  if (!Array.isArray(v.cookies) || !Array.isArray(v.origins)) return null;
+  if (!esObjetoPlano(v) || !Array.isArray(v.cookies) || !Array.isArray(v.origins)) return null;
 
-  const cookies = (v.cookies as CookieDeEstado[]).filter(
-    (c) => typeof c?.domain === 'string' && cookieDelAnfitrion(c.domain, host),
+  const cookiesDelPortal = (v.cookies as unknown[]).filter(
+    (c) => esObjetoPlano(c) && typeof c.domain === 'string' && cookieDelAnfitrion(c.domain, host),
   );
-  const origins = (v.origins as OrigenDeEstado[]).filter((o) => {
-    const h = typeof o?.origin === 'string' ? anfitrion(o.origin) : null;
+  const cookies = cookiesDelPortal.flatMap((c) => {
+    const limpia = cookieDeSesion(c);
+    return limpia ? [limpia] : [];
+  });
+  const origenesDelPortal = (v.origins as unknown[]).filter((o) => {
+    const h = esObjetoPlano(o) && typeof o.origin === 'string' ? anfitrion(o.origin) : null;
     return h !== null && (h === host || h.endsWith(`.${host}`) || host.endsWith(`.${h}`));
   });
+  const origins = origenesDelPortal.flatMap((o) => {
+    const limpio = origenDeSesion(o);
+    return limpio ? [limpio] : [];
+  });
 
+  avisarDescartes(cookiesDelPortal.length - cookies.length, origenesDelPortal.length - origins.length);
   if (cookies.length === 0 && origins.length === 0) return null;
   return JSON.stringify({ cookies, origins });
 }
@@ -287,30 +450,100 @@ export function recortarEstadoAlPortal(storageState: string, urlPortal: string):
  * Las cookies se deduplican por `(name, domain, path)` —la llave con la que un
  * navegador las identifica— y gana la ÚLTIMA: si dos filas traen la misma
  * cookie, la del portal que se re-vinculó después es la que sirve.
+ *
+ * Es el ÚNICO productor del `storageState` que recibe Chromium, así que aquí se
+ * valida la forma de cada cookie y de cada origen (F11): lo roto que ya estuviera
+ * guardado se descarta y no llega al navegador.
  */
 export function unirEstados(estados: readonly string[]): string | null {
-  const cookies = new Map<string, CookieDeEstado>();
-  const origins = new Map<string, OrigenDeEstado>();
+  const cookies = new Map<string, CookieDeSesion>();
+  const origins = new Map<string, OrigenDeSesion>();
+  let cookiesDescartadas = 0;
+  let origenesDescartados = 0;
 
   for (const crudo of estados) {
-    let v: { cookies?: unknown; origins?: unknown };
+    let v: unknown;
     try {
-      v = JSON.parse(crudo) as { cookies?: unknown; origins?: unknown };
+      v = JSON.parse(crudo);
     } catch {
       logger.warn('vinculo_portal.estado_ilegible', { detalle: 'un storageState guardado no parsea; se salta' });
       continue;
     }
+    if (!esObjetoPlano(v)) {
+      logger.warn('vinculo_portal.estado_ilegible', { detalle: 'un storageState guardado no es un objeto; se salta' });
+      continue;
+    }
     if (Array.isArray(v.cookies)) {
-      for (const c of v.cookies as CookieDeEstado[]) {
-        cookies.set(`${String(c?.name)} ${String(c?.domain)} ${String(c?.path)}`, c);
+      for (const cruda of v.cookies as unknown[]) {
+        const c = cookieDeSesion(cruda);
+        if (!c) { cookiesDescartadas += 1; continue; }
+        cookies.set(JSON.stringify([c.name, c.domain, c.path]), c);
       }
     }
     if (Array.isArray(v.origins)) {
-      for (const o of v.origins as OrigenDeEstado[]) origins.set(String(o?.origin), o);
+      for (const crudoOrigen of v.origins as unknown[]) {
+        const o = origenDeSesion(crudoOrigen);
+        if (!o) { origenesDescartados += 1; continue; }
+        origins.set(o.origin, o);
+      }
     }
   }
 
+  avisarDescartes(cookiesDescartadas, origenesDescartados);
   if (cookies.size === 0 && origins.size === 0) return null;
   return JSON.stringify({ cookies: [...cookies.values()], origins: [...origins.values()] });
 }
 
+/**
+ * Con qué empieza el error cuando falla el LANZAMIENTO de Chromium: `SesionNavegador.abrir`
+ * (`adaptadores/pagina_playwright.ts`) envuelve ese fallo con este texto. Su dueño es aquel archivo;
+ * `vinculo_senales_lanzamiento.test.ts` lo compara contra el error REAL de `abrir`, así que si alguien
+ * lo reescribe allá la prueba falla aquí y no se degrada en silencio.
+ */
+export const PREFIJO_LANZAMIENTO_DE_CHROMIUM = 'No arrancó Chromium';
+
+/**
+ * F11 · ¿El fallo fue del LANZAMIENTO de Chromium (la plataforma) y no de restaurar una sesión guardada?
+ *
+ * La sesión guardada se lee DESPUÉS de lanzar el navegador: si lo que falló fue el lanzamiento, la sesión
+ * no pudo ser la causa. Lo usa `conNavegadorAislado` (cron de facturación) para no soltar la sesión de la
+ * flota ni reintentar «sin sesión» cuando quien falla es Chromium. Vive aquí, en el módulo puro, y no en
+ * el cron: es una lectura del error, no una decisión con efectos.
+ */
+export function esFalloDeLanzamientoDeChromium(e: unknown): boolean {
+  return e instanceof Error && e.message.startsWith(PREFIJO_LANZAMIENTO_DE_CHROMIUM);
+}
+
+/**
+ * Con qué rechaza Playwright (y Chromium) una sesión guardada que `newContext({ storageState })` no acepta. Son frases del DEPENDIENTE, no
+ * nuestras: `vinculo_senales_lanzamiento.test.ts` las busca en el Playwright instalado, así que una versión que las reescriba hace fallar
+ * esa prueba en vez de degradar el criterio en silencio.
+ */
+const SENALES_DE_SESION_RECHAZADA: readonly RegExp[] = [
+  // El validador del protocolo nombra la RUTA del campo malo: «storageState.cookies[0].sameSite: expected one of (Strict|Lax|None)»,
+  // «storageState.cookies[1].expires: expected float, got string», «storageState.origins[0].localStorage[0].value: expected string…».
+  /\bstorageState\b/,
+  // `rewriteCookies`: «Cookie should have a url or a domain/path pair», «…either url or domain», «…a valid expires, only -1 or…».
+  /\bCookie should (?:not )?have\b/i,
+  // `rewriteCookies`: «Blank page can not have cookie "x"», «Data URL page can not have cookie "x"».
+  /\bcan not have cookie\b/i,
+  // Chromium (`Storage.setCookies`): una cookie con campos que el navegador no acepta.
+  /\bInvalid cookie fields\b/i,
+];
+
+/**
+ * R4-T2 (F11) · ¿El error es el de un navegador que RECHAZÓ la sesión guardada (cookies, sameSite, formato del `storageState`)?
+ *
+ * Es una LISTA POSITIVA a propósito. `conNavegadorAislado` (cron de facturación) suelta la sesión de la flota y reintenta «sin sesión» solo
+ * cuando la causa ES la sesión. Con cualquier otro fallo del arranque —Chromium que muere al crear el contexto, un timeout, un cierre
+ * inesperado, el lanzamiento mismo— la sesión puede ser perfectamente válida: soltarla haría que el reintento entrara al portal sin cookies,
+ * el portal pidiera vincular y `invalidarVinculo` apagara una sesión que una persona pagó con un captcha. Lo que no se reconoce como rechazo de
+ * la sesión es de la plataforma: el error sube y la sesión no se toca. El costo de un texto nuevo que no se reconozca es el de siempre
+ * (la corrida se marca de plataforma y se reintenta en la siguiente); el de reconocer de más sería destruir una sesión válida.
+ *
+ * Vive aquí, en el módulo puro, y no en el cron: es una lectura del error, no una decisión con efectos.
+ */
+export function esRechazoDeSesionGuardada(e: unknown): boolean {
+  if (!(e instanceof Error) || esFalloDeLanzamientoDeChromium(e)) return false;
+  return SENALES_DE_SESION_RECHAZADA.some((senal) => senal.test(e.message));
+}

@@ -40,7 +40,12 @@ export interface DepsAlertaEnvio {
   telefonoDeUsuario(userId: string, tenantId: string): Promise<string | null>;
   /** El jefe de tráfico de la flota (el destino de siempre del aviso a la oficina). */
   telefonoJefe(tenantId: string): Promise<string | null>;
-  enviarCorreo(para: string | string[], correo: Correo): Promise<ResultadoEnvio>;
+  /**
+   * F39 (R4-T8): `tenantId` es la flota POR CUENTA DE LA CUAL sale el aviso. La implementación real lo pasa a `enviarCorreo`, que con él consulta
+   * el plan de la flota (`salidas_flota.ts`, F20): pausada, cancelada o ilegible ⇒ el correo NO sale (`rechazado`) y cuenta como fallido en este
+   * canal. Sin él, una flota suspendida por Likida seguía mandando correos desde el dominio de Likida.
+   */
+  enviarCorreo(para: string | string[], correo: Correo, tenantId: string): Promise<ResultadoEnvio>;
   /** OLA1-A3: en el primer mes de la flota, los revisores por departamento reciben copia de cada aviso. Opcional; nunca debe lanzar. */
   revisoresPrimerMes?(tenantId: string): Promise<string[]>;
   avisar(telefono: string, texto: string, parametros: [string, string, string], contexto: Record<string, unknown>): Promise<ResultadoAvisoOficina>;
@@ -120,7 +125,7 @@ export function crearAlertarEnvio(deps: DepsAlertaEnvio): (a: EntradaAlerta) => 
     const razones: string[] = [];
 
     if (para) {
-      const res = await deps.enviarCorreo(para, { asunto: t.asunto, avance: t.resumen, titulo: t.asunto, parrafos: [t.cuerpo.replace(` ${liga}`, '')], boton: { texto: 'Abrir el documento', href: liga }, tono: 'atencion', porQueLoRecibes: 'Eres el destinatario de los avisos de Carta Porte de tu flota (se configura en la salida al sistema del cliente).' })
+      const res = await deps.enviarCorreo(para, { asunto: t.asunto, avance: t.resumen, titulo: t.asunto, parrafos: [t.cuerpo.replace(` ${liga}`, '')], boton: { texto: 'Abrir el documento', href: liga }, tono: 'atencion', porQueLoRecibes: 'Eres el destinatario de los avisos de Carta Porte de tu flota (se configura en la salida al sistema del cliente).' }, tenantId)
         .catch((): ResultadoEnvio => ({ ok: false, motivo: 'red', detalle: 'excepción' }));
       if (res.ok) r.correo = 'enviado'; else { r.correo = 'fallo'; razones.push(`correo ${res.motivo}`); }
     }

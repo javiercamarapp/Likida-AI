@@ -210,3 +210,69 @@ describe('SesionTms', () => {
     expect(s.logins).toBe(2);
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// F26 (escaneo de seguridad del 2-dic-2026): el vencimiento se puede fijar DESPUÉS de crear la sesión.
+//
+// El cron del pull reparte el reloj de la fase entre las flotas cuando le toca a cada una; la sesión (y sus reintentos, esperas y
+// peticiones) tiene que detenerse ahí. `acotarTiempo` solo ACOTA: nunca estira un vencimiento anterior.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('SesionTms.acotarTiempo (F26)', () => {
+  it('sin presupuesto, `venceEn` es indefinido; con `acotarTiempo` queda el instante dado', () => {
+    const rl = reloj();
+    const ses = sesionDe(async () => json(200, {}), rl);
+    expect(ses.venceEn).toBeUndefined();
+    ses.acotarTiempo(rl.op.ahora() + 5_000);
+    expect(ses.venceEn).toBe(rl.op.ahora() + 5_000);
+  });
+
+  it('un vencimiento fijado después también frena la espera: un Retry-After de 30 s no se duerme si no cabe', async () => {
+    const rl = reloj();
+    const http: Http = async (p) => (p.url.endsWith('/api/login') ? json(200, { token: 'tok' }) : json(429, {}, { 'retry-after': '30' }));
+    const ses = sesionDe(http, rl);
+    ses.acotarTiempo(rl.op.ahora() + 5_000);
+    const r = await ses.peticion({ ruta: '/api/viajes' });
+    expect(r).toMatchObject({ ok: false, falla: 'proveedor', backlog: true });
+    expect(rl.dormidas).toEqual([]);
+  });
+
+  it('vencimiento ya vencido: ni login ni petición, backlog sin culpar al proveedor', async () => {
+    const rl = reloj();
+    let llamadas = 0;
+    const ses = sesionDe(async () => { llamadas++; return json(200, { token: 'tok' }); }, rl);
+    ses.acotarTiempo(rl.op.ahora());
+    const r = await ses.peticion({ ruta: '/api/viajes' });
+    expect(r).toMatchObject({ ok: false, backlog: true });
+    expect(r.ok === false && r.falla).toBeUndefined();
+    expect(llamadas).toBe(0);
+  });
+
+  it('NUNCA estira un vencimiento anterior (el de la creación o el de una llamada previa), pero sí lo acorta', () => {
+    const rl = reloj();
+    const t0 = rl.op.ahora();
+    const ses = sesionDe(async () => json(200, {}), rl, { reloj: { ...rl.op, venceEn: t0 + 3_000 } });
+    ses.acotarTiempo(t0 + 60_000);
+    expect(ses.venceEn).toBe(t0 + 3_000);
+    ses.acotarTiempo(t0 + 1_000);
+    expect(ses.venceEn).toBe(t0 + 1_000);
+    ses.acotarTiempo(t0 + 2_000);
+    expect(ses.venceEn).toBe(t0 + 1_000);
+  });
+
+  it('un valor que no es un número finito se ignora (un NaN apagaría el reloj sin que nadie lo note)', () => {
+    const rl = reloj();
+    const ses = sesionDe(async () => json(200, {}), rl);
+    ses.acotarTiempo(Number.NaN);
+    expect(ses.venceEn).toBeUndefined();
+    ses.acotarTiempo(rl.op.ahora() + 1_000);
+    ses.acotarTiempo(Number.NaN);
+    expect(ses.venceEn).toBe(rl.op.ahora() + 1_000);
+  });
+
+  it('sin `acotarTiempo` todo sigue igual: la petición de siempre llega al transporte', async () => {
+    const rl = reloj();
+    const ses = sesionDe(async (p) => (p.url.endsWith('/api/login') ? json(200, { token: 'tok' }) : json(200, { ok: 1 })), rl);
+    const r = await ses.peticion({ ruta: '/api/viajes' });
+    expect(r.ok).toBe(true);
+  });
+});

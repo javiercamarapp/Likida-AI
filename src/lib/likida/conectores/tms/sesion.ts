@@ -24,6 +24,8 @@ import {
 } from '../posiciones_comun';
 
 const TIMEOUT_SESION_MS = 15_000;
+/** F26: lo mínimo que se le da a UNA petición cuando al presupuesto de la flota le queda poco (un tope de 0 ms no deja ni conectar). */
+const ESPERA_MINIMA_MS = 1_000;
 
 export interface ConfigLoginTms {
   /** Ruta del login, p. ej. `/api/login`. */
@@ -79,7 +81,8 @@ export class SesionTms {
   #loginEnCurso: Promise<ResultadoLogin> | undefined;
 
   constructor(o: OpcionesSesionTms) {
-    this.#http = o.http ?? ((p) => httpsPublico(p, TIMEOUT_SESION_MS));
+    // F26: el plazo de cada petición es el de siempre, salvo que el presupuesto de la flota se acabe antes (`#esperaMaxima`).
+    this.#http = o.http ?? ((p) => httpsPublico(p, this.#esperaMaxima()));
     this.#base = o.base.replace(/\/+$/, '');
     this.#login = o.login;
     this.#cred = o.credenciales;
@@ -89,6 +92,31 @@ export class SesionTms {
 
   /** Nunca expone el token ni la clave si alguien serializa o imprime la sesión. */
   toJSON(): Record<string, never> { return {}; }
+
+  /** F26: el vencimiento vigente de la sesión (instante absoluto), o `undefined` si no tiene presupuesto. */
+  get venceEn(): number | undefined { return this.#reloj.venceEn; }
+
+  /**
+   * F26 (escaneo de seguridad del 2-dic-2026): acota la sesión a un vencimiento que se conoce DESPUÉS de crearla. El cron del pull reparte
+   * el reloj de la fase entre las flotas cuando le toca a cada una; sin esto, un TMS lento (o hostil) mantenía a su lector reintentando
+   * —429 con `Retry-After`, 5xx con backoff— y pidiendo páginas sin importar cuánto reloj quedaba, y las flotas que seguían en la fila
+   * se quedaban sin turno.
+   *
+   * Solo ACOTA: nunca estira un vencimiento anterior (el que se dio al crear la sesión o una llamada previa), y un valor que no es un
+   * número finito se ignora. Con el vencimiento vencido, `llamar` no abre otra petición ni duerme (`backlog`, sin culpar al proveedor).
+   */
+  acotarTiempo(venceEn: number): void {
+    if (!Number.isFinite(venceEn)) return;
+    const actual = this.#reloj.venceEn;
+    this.#reloj.venceEn = actual === undefined ? venceEn : Math.min(actual, venceEn);
+  }
+
+  /** El plazo de UNA petición por el transporte por omisión: el de siempre, o lo que le quede al presupuesto si es menos (mínimo 1 s). */
+  #esperaMaxima(): number {
+    const vence = this.#reloj.venceEn;
+    if (vence === undefined) return TIMEOUT_SESION_MS;
+    return Math.max(ESPERA_MINIMA_MS, Math.min(TIMEOUT_SESION_MS, vence - this.#reloj.ahora()));
+  }
 
   async peticion(p: PeticionSesion): Promise<ResultadoSesion> {
     const { res: primera, tokenUsado } = await this.#intento(p);

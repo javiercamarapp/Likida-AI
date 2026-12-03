@@ -30,7 +30,7 @@ const T0 = Date.parse('2026-10-15T15:00:00Z');
 const MIN = 60_000;
 
 let config: ConfigSalida;
-let correos: Array<{ para: string | string[]; correo: Correo }>;
+let correos: Array<{ para: string | string[]; correo: Correo; tenantId: string }>;
 let avisos: Array<{ telefono: string; texto: string; parametros: [string, string, string] }>;
 let operador: Array<{ evento: string; detalle: Record<string, unknown> }>;
 let correoRes: ResultadoEnvio;
@@ -50,7 +50,7 @@ function deps(over: Partial<DepsAlertaEnvio> = {}): DepsAlertaEnvio {
     correoDeUsuario: async (u) => correosUsuario[u] ?? null,
     telefonoDeUsuario: async (u) => telefonos[u] ?? null,
     telefonoJefe: async () => telefonoJefe,
-    enviarCorreo: async (para, correo) => { correos.push({ para, correo }); return correoRes; },
+    enviarCorreo: async (para, correo, tenantId) => { correos.push({ para, correo, tenantId }); return correoRes; },
     revisoresPrimerMes: async () => primerMes,
     avisar: async (telefono, texto, parametros) => { avisos.push({ telefono, texto, parametros }); return waRes; },
     alertarOperador: async (evento, detalle) => { operador.push({ evento, detalle }); },
@@ -73,6 +73,32 @@ describe('primer mes: copia a los revisores por departamento (OLA1-A3)', () => {
     primerMes = ['captura@flota.test', 'OFICINA@flota.test'];
     await crearAlertarEnvio(deps())(entrada('reque_agotado'));
     expect(correos[0].para).toEqual(['oficina@flota.test', 'captura@flota.test']);
+  });
+});
+
+// F39 (R4-T8): el aviso sale POR CUENTA de la flota del envío; el envío real consulta el plan de ESA flota (`enviarCorreo` con `tenantId`).
+describe('F39 · el correo del aviso sale POR CUENTA de la flota del envío', () => {
+  it('el correo al destinatario de la alerta lleva el tenant del envío', async () => {
+    config = { ...config, destinatarioAlertaCorreo: 'oficina@flota.test' };
+    await crearAlertarEnvio(deps())(entrada('reque_agotado'));
+    expect(correos.map((c) => c.tenantId)).toEqual([A]);
+  });
+
+  it('el correo de rechazo (destinatario de revisión) y la copia del primer mes también', async () => {
+    config = { ...config, destinatarioRevisionCorreo: 'revision@flota.test' };
+    primerMes = ['captura@flota.test'];
+    await crearAlertarEnvio(deps())(entrada('rechazado_tms'));
+    expect(correos).toHaveLength(1); // un solo correo con la copia dentro: un solo tenant que verificar
+    expect(correos[0].para).toEqual(['revision@flota.test', 'captura@flota.test']);
+    expect(correos[0].tenantId).toBe(A);
+  });
+
+  it('con el plan frenando el correo (el doble frena como el real: solo si le dicen de qué flota) ese canal cuenta como FALLIDO y WhatsApp carga el aviso', async () => {
+    config = { ...config, destinatarioAlertaCorreo: 'oficina@flota.test' };
+    const r = await crearAlertarEnvio(deps({
+      enviarCorreo: async (_p, _c, tenantId) => (tenantId ? { ok: false, motivo: 'rechazado', detalle: 'plan_en_pausa', status: 503 } : { ok: true, id: 'c1' }),
+    }))(entrada('reque_agotado'));
+    expect(r).toMatchObject({ correo: 'fallo', whatsapp: 'enviado' });
   });
 });
 

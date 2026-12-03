@@ -268,7 +268,8 @@ export interface PuertosAlerta {
   }): Promise<boolean>;
   liberar(tenantId: string, reclamo: ReclamoAlerta): Promise<boolean>;
   enviarWa(telefono: string, msg: MensajeAviso, tenantId: string, ahora: Date, contexto: string): Promise<ResultadoEnvioAviso>;
-  enviarCorreo(para: string, correo: Correo): Promise<ResultadoEnvioAviso>;
+  /** `tenantId`: la flota por cuenta de la cual sale (su plan puede frenarlo, F39). */
+  enviarCorreo(para: string, correo: Correo, tenantId: string): Promise<ResultadoEnvioAviso>;
   appUrl(): string;
 }
 
@@ -438,7 +439,7 @@ export async function correrAlertasTope(p: PuertosAlerta, opts: { ahora?: Date; 
         }
         if ((cfg.canalEncargado === 'correo' || cfg.canalEncargado === 'ambos') && cfg.correoEncargado) {
           intentos++;
-          const e = await p.enviarCorreo(cfg.correoEncargado, armarCorreoEncargado(datos));
+          const e = await p.enviarCorreo(cfg.correoEncargado, armarCorreoEncargado(datos), f.tenantId);
           if (e.ok) { enviados++; await fijarCandado(true); } else { ultimo = e.motivo ?? 'rechazado'; if (e.reintentable || e.encolado === true) reint++; if (e.encolado === true) encol++; }
         }
         if (enviados > 0) encEstado = 'enviado';

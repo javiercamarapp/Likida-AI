@@ -4,7 +4,9 @@ import { BITACORA_MUESTRA, PADRON_MUESTRA } from './desglose_muestra_tms.fixture
 
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => { throw new Error('el ensayo local no debe tocar la base'); } }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock('@/lib/correo/enviar', () => ({ enviarCorreo: () => { throw new Error('el ensayo local no debe enviar correo real'); } }));
+// R4-T7: el correo emisor de la flota se valida con `remitenteCompletoValido` (la forma ASCII estricta del remitente) de este mismo módulo; se conserva el real
+// y solo se sustituye `enviarCorreo`, que es lo que este ensayo no puede llamar.
+vi.mock('@/lib/correo/enviar', async (importar) => ({ ...(await importar<typeof import('@/lib/correo/enviar')>()), enviarCorreo: () => { throw new Error('el ensayo local no debe enviar correo real'); } }));
 
 const { ensayarMuestraTms } = await import('./ensayo_local');
 

@@ -5,10 +5,11 @@ import { CONFIG_PULL_MUESTRA_TMS, type ConfigPullMuestraTms } from '../../liquid
 import { TmsCredenciales, TmsNoDisponible } from '../../liquidacion_externa/desglose_puerto';
 import { pullDesgloses, type DependenciasPull } from '../../liquidacion_externa/pull_desglose';
 import type { ResultadoDesglose } from '../../liquidacion_externa/desglose_recibir';
+import type { TopesDeLectura } from './presupuesto_lectura_tms';
 
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 const { crearLectorMuestraTms } = await import('./lector_muestra');
-const { lectoresDesglosesTms } = await import('./lector_desgloses');
+const { lectoresDesglosesTms, MENSAJE_TIEMPO_DE_FLOTA_AGOTADO } = await import('./lector_desgloses');
 const { SesionTms } = await import('./sesion');
 
 const AHORA = Date.parse('2026-10-15T18:00:00.000Z');
@@ -17,15 +18,15 @@ const base = (id: number, extra: Record<string, unknown> = {}): BitacoraMuestraS
   Fecha: { Inicia: '2026-10-13 06:00:00', Termina: `2026-10-14 ${String(8 + (id % 10)).padStart(2, '0')}:00:00` }, ...extra,
 });
 
-function montar(bitacoras: BitacoraMuestraSintetica[], cfg: Partial<ConfigPullMuestraTms> = {}, muestra: ConfigMuestraFalsa = {}, reloj: () => number = () => AHORA) {
+function montar(bitacoras: BitacoraMuestraSintetica[], cfg: Partial<ConfigPullMuestraTms> = {}, muestra: ConfigMuestraFalsa = {}, reloj: () => number = () => AHORA, topes?: Partial<TopesDeLectura>) {
   const servidor = crearServidorTmsFalso({ bitacorasMuestra: bitacoras, muestra, reloj, vigenciaTokenMs: 3_600_000 });
   const sesion = new SesionTms({
     http: comoHttpDeConector(servidor), base: 'https://tms.ejemplo.test', login: { ruta: '/api/login', cuerpo: { usuario: '{usuario}', clave: '{clave}' }, campo_token: 'token' },
     credenciales: { usuario: 'usuario-sintetico', clave: 'clave-sintetica' }, reloj: { ahora: () => AHORA, dormir: async () => undefined },
   });
   const config: ConfigPullMuestraTms = { ...CONFIG_PULL_MUESTRA_TMS, ruta: '/api/bitacoras', ...cfg };
-  const lector = crearLectorMuestraTms({ sesion, ahora: () => AHORA, config, padron: async () => PADRON_MUESTRA });
-  return { servidor, lector };
+  const lector = crearLectorMuestraTms({ sesion, ahora: () => AHORA, config, padron: async () => PADRON_MUESTRA, ...(topes ? { topes } : {}) });
+  return { servidor, lector, sesion };
 }
 const leer = (l: ReturnType<typeof montar>['lector'], limite = 50) => l.listar({ tenantId: 't', cursor: null, limite });
 const ENVUELTO: Partial<ConfigPullMuestraTms> = { envoltorio: 'envuelto', rutaLista: 'data.items', rutaTotalPaginas: 'data.total_paginas', rutaTotalRegistros: 'data.total', tamano: 2 };
@@ -102,7 +103,9 @@ describe('lector muestra-tms por consulta', () => {
     // el token se emite con vigencia 3.6e6 ms; se adelanta el reloj del servidor para vencerlo
     await leer(lector);
     t += 4_000_000;
-    const p = await leer(lector);
+    // R4-T1: lo ya leído en la pasada se sirve de memoria y no toca al TMS; para ejercitar el re-login la segunda lectura tiene que ser REAL
+    // (una relectura que empieza antes de la guardada).
+    const p = await lector.listar({ tenantId: 't', cursor: null, limite: 50, reLeerDesde: new Date(AHORA - 3 * 86_400_000).toISOString() });
     expect(p.items).toHaveLength(2);
     expect(servidor.logins).toBe(2);
   });
@@ -159,13 +162,13 @@ describe('lector muestra-tms por consulta', () => {
 });
 
 /** Servidor que devuelve EXACTAMENTE estas filas crudas (el falso filtra por fecha y no deja probar un campo ilegible). */
-function crearLectorCrudo(items: unknown[]) {
+function crearLectorCrudo(items: unknown[], topes?: Partial<TopesDeLectura>) {
   const s = crearServidorTmsFalso({ reloj: () => AHORA, vigenciaTokenMs: 3_600_000 });
   const b = comoHttpDeConector(s);
   const http: typeof b = async (sol) => (new URL(sol.url).pathname === '/api/bitacoras'
     ? { estado: 200, encabezados: { 'content-type': 'application/json' }, cuerpo: JSON.stringify(items) } : b(sol));
   const sesion = new SesionTms({ http, base: 'https://tms.ejemplo.test', login: { ruta: '/api/login', cuerpo: { usuario: '{usuario}', clave: '{clave}' }, campo_token: 'token' }, credenciales: { usuario: 'usuario-sintetico', clave: 'clave-sintetica' }, reloj: { ahora: () => AHORA, dormir: async () => undefined } });
-  return crearLectorMuestraTms({ sesion, ahora: () => AHORA, config: { ...CONFIG_PULL_MUESTRA_TMS, ruta: '/api/bitacoras', params: { desde: 'desde', hasta: 'hasta', pagina: null, tam: null } }, padron: async () => PADRON_MUESTRA });
+  return crearLectorMuestraTms({ sesion, ahora: () => AHORA, config: { ...CONFIG_PULL_MUESTRA_TMS, ruta: '/api/bitacoras', params: { desde: 'desde', hasta: 'hasta', pagina: null, tam: null } }, padron: async () => PADRON_MUESTRA, ...(topes ? { topes } : {}) });
 }
 
 describe('pull con muestra-tms: sin póliza ⇒ retenida, operador ⇒ revisión, idempotente', () => {
@@ -206,5 +209,58 @@ describe('selección y apagado por defecto', () => {
     const sel = { contrato: 'muestra-tms' as const, config: CONFIG_PULL_MUESTRA_TMS };
     const prev = process.env.LIKIDA_TMS_MUESTRA; delete process.env.LIKIDA_TMS_MUESTRA;
     try { expect(await lectoresDesglosesTms({ ...deps, seleccion: sel })).toHaveLength(0); } finally { if (prev !== undefined) process.env.LIKIDA_TMS_MUESTRA = prev; }
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// F14 y F26 (escaneo de seguridad del 2-dic-2026), el mismo presupuesto y el mismo vencimiento que el contrato supuesto.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('F14 · presupuesto agregado de lectura (muestra-tms)', () => {
+  it('paginado: un servidor que no deja de llenar páginas se corta en el tope de filas de la ventana, sin leer todas', async () => {
+    const { lector, servidor } = montar([1, 2, 3, 4, 5, 6].map((i) => base(i)), ENVUELTO, { envoltorio: 'items', conTotales: true }, () => AHORA, { filasVentana: 3 });
+    const e = await leer(lector).catch((x: Error) => x);
+    expect(e).toBeInstanceOf(TmsNoDisponible);
+    expect((e as Error).message).toMatch(/tope de 3 filas/);
+    expect(servidor.solicitudesDatos).toBe(2); // 2 + 2 > 3: la tercera página ya no se pide
+  });
+
+  it('sin paginar (la ventana entera en UNA respuesta): más filas que el tope se rechaza completa', async () => {
+    const e = await crearLectorCrudo([base(1), base(2), base(3), base(4), base(5)], { filasVentana: 3 }).listar({ tenantId: 't', cursor: null, limite: 10 }).catch((x: Error) => x);
+    expect(e).toBeInstanceOf(TmsNoDisponible);
+    expect((e as Error).message).toMatch(/tope de 3 filas/);
+  });
+
+  it('la PASADA suma las lecturas REALES del lector: la tercera lectura de una ventana de 2 filas ya no cabe en 5', async () => {
+    const l = crearLectorCrudo([base(1), base(2)], { filasPasada: 5 });
+    const desde = (dias: number) => new Date(AHORA - dias * 86_400_000).toISOString();
+    // R4-T1: lo ya leído en la pasada se sirve de memoria y no cuenta; cada relectura que EMPIEZA ANTES de lo guardado es otra lectura al TMS.
+    await l.listar({ tenantId: 't', cursor: null, limite: 10, reLeerDesde: desde(1) }); // 2
+    await l.listar({ tenantId: 't', cursor: null, limite: 10, reLeerDesde: desde(2) }); // 4
+    await expect(l.listar({ tenantId: 't', cursor: null, limite: 10, reLeerDesde: desde(3) })).rejects.toThrow(/esta pasada \(tope de 5 filas\)/); // 6
+  });
+
+  it('R4-T1: el pull llama a `listar` varias veces por pasada y la ventana se lee UNA vez (las páginas siguientes salen de memoria)', async () => {
+    const { lector, servidor } = montar([1, 2, 3, 4, 5].map((i) => base(i)), ENVUELTO, { envoltorio: 'items', conTotales: true });
+    const a = await lector.listar({ tenantId: 't', cursor: null, limite: 2 });
+    const b = await lector.listar({ tenantId: 't', cursor: a.siguiente, limite: 2 });
+    const c = await lector.listar({ tenantId: 't', cursor: b.siguiente, limite: 2 });
+    expect([...a.items, ...b.items, ...c.items].map((d) => d.bitacora).sort()).toEqual(['1', '2', '3', '4', '5']);
+    expect(servidor.solicitudesDatos).toBe(3); // 5 filas en páginas de 2 del TMS = UNA lectura de 3 peticiones; antes, cada `listar` volvía a pedir la ventana
+  });
+
+  it('con los topes por omisión la lectura legítima pasa igual que antes (las pruebas de arriba ya la cubren): 5 bitácoras en 3 páginas', async () => {
+    const { lector } = montar([1, 2, 3, 4, 5].map((i) => base(i)), ENVUELTO, { envoltorio: 'items', conTotales: true });
+    expect((await leer(lector)).items).toHaveLength(5);
+  });
+});
+
+describe('F26 · muestra-tms respeta el vencimiento de la flota', () => {
+  it('con el vencimiento ya vencido no se pide nada y el motivo NO es «el sistema no está disponible»', async () => {
+    const { lector, servidor, sesion } = montar([base(1)]);
+    sesion.acotarTiempo(AHORA);
+    const e = await leer(lector).catch((x: Error) => x);
+    expect(e).toBeInstanceOf(TmsNoDisponible);
+    expect((e as Error).message).toBe(MENSAJE_TIEMPO_DE_FLOTA_AGOTADO);
+    expect(servidor.solicitudesDatos).toBe(0);
   });
 });
