@@ -131,17 +131,19 @@ async function anotar(
  * cambió entre la lectura y la llamada, la función devuelve 'conflicto' en
  * vez de 'ok' y se pide recargar, en vez de pisar en silencio.
  */
-/** CT-SEG-23: revoca en UN update las llaves de API VIVAS creadas por `usuarioId` en la flota (opcionalmente solo de un area).
- *  Best-effort: devuelve los nombres revocados y si fallo (la baja/degradacion ya quedo y se DICE). */
+/** CT-SEG-23 / F33: revoca en UN update TODAS las llaves de API VIVAS creadas por `usuarioId` en la flota, de cualquier area.
+ *  Sin filtro de area a proposito: crear una llave exige ser dueno (`puedeAdministrar`), asi que ninguna de las suyas encaja con un rol
+ *  menor, y una `dinero` (lee liquidaciones, pagos y exportes) o una `ingesta_liquidaciones` (escribe desgloses) vivas tras una degradacion
+ *  dejaban justo el acceso que la degradacion queria quitar. Solo toca las que ELLA creo (`creada_por`): la llave de ingesta del TMS que
+ *  creo otro dueno no se mueve. Best-effort: devuelve los nombres revocados y si fallo (el cambio de rol/la baja ya quedo y se DICE). */
 async function revocarLlavesDe(
-  tenantId: string, usuarioId: string, area?: string,
+  tenantId: string, usuarioId: string,
 ): Promise<{ llavesApiRevocadas: string[]; llavesApiSinRevocar: boolean }> {
   try {
-    let q = supabaseAdmin().from('tenant_api_key')
+    const q = supabaseAdmin().from('tenant_api_key')
       .update({ revocada_en: new Date().toISOString() })
       .eq('tenant_id', tenantId)
       .eq('creada_por', usuarioId);
-    if (area) q = q.eq('area', area);
     const { data: llaves, error: errLlaves } = await acotada(q.is('revocada_en', null).select('id, nombre'), 'equipo.llaves_api');
     if (errLlaves) {
       logger.error('equipo.llaves_api_fallo', { usuario: usuarioId, err: errLlaves.message });
@@ -185,10 +187,12 @@ export async function cambiarRolUsuario(
   // CT-SEG-11: el cambio ya está hecho en la base; queda fila en evento_seguridad (alta si sube a dueño). Best-effort, no espera.
   void registrarCambioRol({ tenantId, actorId: actor.id, usuarioId, de: objetivo.rol, a: rolNuevo });
 
-  // CT-SEG-23: una llave `administracion` es la unica que ESCRIBE por la API con los permisos de quien la creo; degradar al dueno
-  // sin revocarla dejaba ese privilegio vivo. Solo aplica al dejar de ser dueno.
+  // CT-SEG-23 / F33: las llaves de API (`tenant_api_key.creada_por`) no consultan el rol vigente de quien las creo: `resolverLlave` solo mira
+  // `revocada_en` y la vigencia. Degradar a un dueno revocaba solo las de area `administracion` (bajo la premisa de que era la unica que
+  // escribe), pero `ingesta_liquidaciones` tambien ESCRIBE y `dinero`/`operacion` leen datos que el rol nuevo ya no ve: seguian vivas en
+  // manos de quien las conoce. Igual que en la baja (`desactivarUsuario`), se revocan TODAS las que esa persona creo. Solo aplica al dejar de ser dueno.
   if (objetivo.rol === 'flota_admin' && rolNuevo !== 'flota_admin') {
-    const rev = await revocarLlavesDe(tenantId, usuarioId, 'administracion');
+    const rev = await revocarLlavesDe(tenantId, usuarioId);
     await anotar(tenantId, 'usuario.rol_cambiado', usuarioId, {
       de: objetivo.rol, a: rolNuevo, llaves_api_revocadas: rev.llavesApiRevocadas.length, llaves_api_sin_revocar: rev.llavesApiSinRevocar,
     }, actor);

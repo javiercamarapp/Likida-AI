@@ -57,10 +57,10 @@ vi.mock('@/lib/likida/terminales', () => ({ resolverTerminalDeFlota: (...a: [str
 // propósito — `validarUnidadImportada` (real) llama a `validarUnidad` de este
 // mismo módulo, y sustituirlo entero dejaría al lote sin la validación que la
 // ruta promete compartir con el panel.
-const crearUnidad = vi.fn(async (_t: string, _u: Record<string, unknown>): Promise<string> => 'u-sola');
+const crearUnidad = vi.fn(async (_t: string, _u: Record<string, unknown>, _a?: { id?: string; email?: string }): Promise<string> => 'u-sola');
 vi.mock('@/lib/likida/operacion', async (orig) => {
   const real = (await orig()) as Record<string, unknown>;
-  return { ...real, crearUnidad: (t: string, u: Record<string, unknown>) => crearUnidad(t, u), getUnidades: vi.fn(async () => []) };
+  return { ...real, crearUnidad: (t: string, u: Record<string, unknown>, a?: { id?: string; email?: string }) => crearUnidad(t, u, a), getUnidades: vi.fn(async () => []) };
 });
 
 // La llave natural del camino de UNA unidad va a la base. Aquí no hay base:
@@ -72,6 +72,9 @@ vi.mock('@/app/api/v1/_escritura', async (orig) => {
 });
 
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+// F63: quien entra con la cookie del panel firma con su id; la llave nunca la consulta.
+const sesionDelPanel = vi.fn(async (): Promise<{ userId: string } | null> => ({ userId: 'b0b0b0b0-1111-4222-8333-444444444444' }));
+vi.mock('@/lib/auth/session', () => ({ getSessionTenant: () => sesionDelPanel() }));
 // La capa durable de idempotencia es de CONVENIENCIA y no lanza: sin base
 // responde `null` y la petición sigue por la llave natural.
 vi.mock('@/lib/supabase/admin', () => ({
@@ -98,6 +101,7 @@ beforeEach(() => {
   abrir.mockClear(); importarUnidades.mockClear();
   resolverTerminalDeFlota.mockClear(); crearUnidad.mockClear();
   buscarUnidadPorEconomico.mockClear();
+  sesionDelPanel.mockClear();
   reiniciarIdempotencia();
   abrir.mockResolvedValue({ ok: true, tenantId: 't-1', rol: 'llave:administracion' });
 });
@@ -160,6 +164,67 @@ describe('POST /v1/unidades — el lote y la forma de una no se mezclan', () => 
     expect(r.status).toBe(400);
     expect((await r.json() as { error: { mensaje: string } }).error.mensaje).toContain(String(FILAS_POR_TANDA));
     expect(importarUnidades).not.toHaveBeenCalled();
+  });
+});
+
+// F63 / F22 (escaneo 2-dic-2026): el lote firmaba con `{ id: 'llave:llave:administracion' }`; `bitacora_auditoria.actor_id` es un uuid (mig. 0053), la
+// base rechazaba el insert y `anotarBitacora` se tragaba el error: `unidad.importadas` NUNCA quedaba en la bitácora cuando el lote entraba con una
+// llave. Y la alta de UNA unidad hecha con llave llamaba `crearUnidad` sin actor, que por diseño no escribe `unidad.creada` si no hay quién firme.
+describe('POST /v1/unidades — quién firma el alta (F63)', () => {
+  const LLAVE_ID = 'a1b2c3d4-e5f6-4789-8abc-def012345678';
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const comoLlave = () => abrir.mockResolvedValue({ ok: true, tenantId: 't-1', rol: 'llave:administracion', llaveId: LLAVE_ID });
+  const comoSesion = () => abrir.mockResolvedValue({ ok: true, tenantId: 't-1', rol: 'flota_admin' });
+  const actorDelLote = () => (importarUnidades.mock.calls[0][2] as { actor?: { id?: string; email?: string } }).actor;
+
+  it('el LOTE con llave firma con `llave-api:` + los 8 primeros del id de la llave, SIN `actor_id`', async () => {
+    comoLlave();
+    const r = await postear({ unidades: [T1] });
+    expect(r.status).toBe(201);
+    expect(actorDelLote()).toEqual({ email: 'llave-api:a1b2c3d4' });
+  });
+
+  it('la fila de bitácora que sale de esa firma la acepta la base: `actor_id` nulo o uuid, y la llave queda en `actor_email`', async () => {
+    const { filaBitacora } = await import('@/lib/likida/bitacora_escritura');
+    comoLlave();
+    await postear({ unidades: [T1] });
+    const fila = filaBitacora({ tenantId: 't-1', actor: actorDelLote() ?? {}, accion: 'unidad.importadas', entidad: 'tenant', entidadId: 't-1' });
+    expect(fila.actor_id === null || UUID.test(fila.actor_id)).toBe(true);
+    expect(fila.actor_email).toBe('llave-api:a1b2c3d4');
+  });
+
+  it('UNA unidad con llave también se firma: `crearUnidad` recibe el actor y por eso deja `unidad.creada` en la bitácora', async () => {
+    comoLlave();
+    const r = await postear(T1);
+    expect(r.status).toBe(201);
+    expect(crearUnidad).toHaveBeenCalledTimes(1);
+    expect(crearUnidad.mock.calls[0][2]).toEqual({ email: 'llave-api:a1b2c3d4' });
+  });
+
+  it('con llave NO consulta la cookie, ni en el lote ni en una unidad suelta', async () => {
+    comoLlave();
+    await postear({ unidades: [T1] });
+    await postear(T2);
+    expect(sesionDelPanel).not.toHaveBeenCalled();
+  });
+
+  it('con la sesión del panel firma la persona (su id, que sí es uuid), en el lote y en la unidad suelta', async () => {
+    comoSesion();
+    await postear({ unidades: [T1] });
+    expect(actorDelLote()).toEqual({ id: 'b0b0b0b0-1111-4222-8333-444444444444' });
+    await postear(T2);
+    expect(crearUnidad.mock.calls[0][2]).toEqual({ id: 'b0b0b0b0-1111-4222-8333-444444444444' });
+  });
+
+  it('la firma NO cambia la idempotencia: reintentar el mismo lote con la misma llave devuelve lo mismo sin volver a importar', async () => {
+    comoLlave();
+    const cuerpo = { unidades: [T1] };
+    const a = await postear(cuerpo, 'misma-llave');
+    const b = await postear(cuerpo, 'misma-llave');
+    expect(a.status).toBe(201);
+    expect(b.status).toBe(201);
+    expect(b.headers.get('Idempotent-Replayed')).toBe('true');
+    expect(importarUnidades).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -278,24 +278,62 @@ const TELEFONOS_POR_CONSULTA = 40;
 /** La llave con que se casa lo que devolvió la base con la fila: el teléfono normalizado, o el marcador tal cual. */
 const claveDeTelefono = (t: string): string => (esMarcadorSinTelefono(t) ? t : destinatarioWhatsApp(t));
 
-/** Las fichas de CUALQUIER flota con alguno de estos teléfonos. Falla cerrado. */
-async function buscarExistentes(telefonos: string[]): Promise<Map<string, FilaExistente[]>> {
-  const porTelefono = new Map<string, FilaExistente[]>();
+/** Las tres tablas que el guardián de teléfono (0951) compara, y qué se lee de cada una. La misma regla de «identidad activa»
+ *  que `comprobarTelefonoLibre` (administracion.ts), la puerta del alta unitaria: así las dos puertas clasifican igual un número. */
+const LECTURA_POR_TELEFONO = {
+  operador: { columnas: 'id, tenant_id, nombre, telefono, activo', etiqueta: 'importarOperadores.existentes' },
+  app_user: { columnas: 'tenant_id, telefono, activo', etiqueta: 'importarOperadores.existentes_cuentas' },
+  vigia_contacto: { columnas: 'tenant_id, telefono', etiqueta: 'importarOperadores.existentes_contactos' },
+} as const;
+
+/** UNA tanda de la lectura por teléfono (de CUALQUIER flota) a una de las tres tablas. Falla cerrado: lanza si la base no contestó. */
+async function leerTelefonosDe(tabla: keyof typeof LECTURA_POR_TELEFONO, tanda: string[]): Promise<Array<Record<string, unknown>>> {
+  const { columnas, etiqueta } = LECTURA_POR_TELEFONO[tabla];
+  let consulta = supabaseAdmin().from(tabla).select(columnas).in('telefono', tanda.flatMap((t) => variantesTelefono(t)));
+  // Del Vigía solo cuenta el contacto ACTIVO (es lo que mira el guardián); de `app_user`, la cuenta activa (abajo).
+  if (tabla === 'vigia_contacto') consulta = consulta.eq('estado', 'activo');
+  const { data, error } = await acotada(consulta, etiqueta);
+  if (error) throw new Error(`importarOperadores: no se pudo comprobar los teléfonos — ${error.message}`);
+  return (data ?? []) as unknown as Array<Record<string, unknown>>;
+}
+
+interface ExistentesPorTelefono {
+  /** Las fichas de `operador` de CUALQUIER flota, por teléfono normalizado. */
+  operadores: Map<string, FilaExistente[]>;
+  /** Teléfonos (normalizados, como vienen en la fila) que tienen una cuenta de oficina o un contacto del Vigía ACTIVO de OTRA
+   *  flota. La base los rechaza al insertar (0951); aquí se dicen ANTES, por fila, sin tumbar la tanda. F30. */
+  deOtraFlota: Set<string>;
+}
+
+/** Las fichas de CUALQUIER flota con alguno de estos teléfonos, y cuáles tienen dueño en OFICINA o Vigía de otra flota. Falla cerrado. */
+async function buscarExistentes(tenantId: string, telefonos: string[]): Promise<ExistentesPorTelefono> {
+  const operadores = new Map<string, FilaExistente[]>();
+  const deOtraFlota = new Set<string>();
   for (const tanda of enTandas(telefonos, TELEFONOS_POR_CONSULTA)) {
-    const variantes = tanda.flatMap((t) => variantesTelefono(t));
-    const { data, error } = await acotada(
-      supabaseAdmin().from('operador').select('id, tenant_id, nombre, telefono, activo').in('telefono', variantes),
-      'importarOperadores.existentes',
-    );
-    if (error) throw new Error(`importarOperadores: no se pudo comprobar los teléfonos — ${error.message}`);
-    for (const f of (data ?? []) as FilaExistente[]) {
+    const [filasOperador, cuentas, contactos] = await Promise.all([
+      leerTelefonosDe('operador', tanda), leerTelefonosDe('app_user', tanda), leerTelefonosDe('vigia_contacto', tanda),
+    ]);
+    for (const f of filasOperador as unknown as FilaExistente[]) {
       const k = destinatarioWhatsApp(String(f.telefono));
-      const lista = porTelefono.get(k) ?? [];
+      const lista = operadores.get(k) ?? [];
       lista.push(f);
-      porTelefono.set(k, lista);
+      operadores.set(k, lista);
+    }
+    // La fila de oficina/Vigía se casa con el teléfono PEDIDO por la variante con que la encontró la base (la columna puede traer el 1 de
+    // Telmex, el «+» o la forma nacional): la misma igualdad exacta de la consulta.
+    const pedidoPorVariante = new Map<string, string>();
+    for (const t of tanda) for (const v of variantesTelefono(t)) pedidoPorVariante.set(v, t);
+    const ajenas = [
+      // La misma regla de «identidad» que la base (0950): una cuenta ACTIVA y CON flota; el superadmin/vendedor de Likida (sin flota) no cuenta.
+      ...cuentas.filter((c) => c.activo !== false && !!c.tenant_id),
+      ...contactos,
+    ].filter((c) => c.tenant_id !== tenantId);
+    for (const c of ajenas) {
+      const pedido = pedidoPorVariante.get(String(c.telefono));
+      if (pedido) deOtraFlota.add(pedido);
     }
   }
-  return porTelefono;
+  return { operadores, deOtraFlota };
 }
 
 type FilaPorEmpleado = { id: string; nombre: string; numero_empleado: string; activo: boolean };
@@ -338,10 +376,20 @@ async function buscarPorCorreo(tenantId: string, correos: string[]): Promise<Map
 const MOTIVO_CORREO_EN_USO = 'ese correo ya lo usa otro operador de la flota: no se dio de alta para que el desglose no le llegue a otra persona; corrígelo o quítaselo al otro operador';
 
 /**
- * Clasifica una fila contra lo que ya hay. `null` = libre, se escribe.
- * Misma regla que `comprobarTelefonoLibre` (administracion.ts), dicha por fila.
+ * El motivo de una fila cuyo teléfono tiene dueño en OTRA flota (un chofer, una cuenta de oficina o un contacto del Vigía): UN solo
+ * texto, salga por la lectura previa o por el guardián de la base (0951), y sin decir de quién ni de dónde. Dos textos distintos
+ * —«no se puede registrar» y «ya está registrado (en otra flota…)»— le contaban a quien manda números qué TIPO de dueño tiene
+ * cada uno (A37-L-seguridad-tenant-02; escaneo 2-dic, F12 y F30).
  */
-function clasificar(tenantId: string, f: OperadorImportado, existentes: FilaExistente[]):
+// Perezoso (se calcula al usarlo, no al cargar el módulo): una prueba que sustituye `administracion` a medias sigue cargando este archivo.
+const motivoTelefonoNoDisponible = (): string => TELEFONO_NO_DISPONIBLE.charAt(0).toLowerCase() + TELEFONO_NO_DISPONIBLE.slice(1).replace(/\.$/, '');
+
+/**
+ * Clasifica una fila contra lo que ya hay. `null` = libre, se escribe.
+ * Misma regla y mismo orden que `comprobarTelefonoLibre` (administracion.ts), dicha por fila: lo de la PROPIA flota se dice con
+ * nombre (es útil y no revela nada ajeno); lo de OTRA flota, siempre con el mismo texto.
+ */
+function clasificar(tenantId: string, f: OperadorImportado, existentes: FilaExistente[], deOtraFlota = false):
   | { tipo: 'duplicado'; d: OperadorDuplicado }
   | { tipo: 'error'; e: FilaConError }
   | null {
@@ -349,8 +397,9 @@ function clasificar(tenantId: string, f: OperadorImportado, existentes: FilaExis
   if (activa && activa.tenant_id === tenantId) {
     return { tipo: 'duplicado', d: { fila: f.fila, id: activa.id, telefono: f.telefono, motivo: `ya estaba, a nombre de ${activa.nombre}` } };
   }
-  if (activa) {
-    return { tipo: 'error', e: { fila: f.fila, motivo: TELEFONO_NO_DISPONIBLE.charAt(0).toLowerCase() + TELEFONO_NO_DISPONIBLE.slice(1).replace(/\.$/, '') } };
+  // Un chofer activo de otra flota, o (F30) una cuenta de oficina / un contacto del Vigía de otra flota: la base lo rechazaría en el insert.
+  if (activa || deOtraFlota) {
+    return { tipo: 'error', e: { fila: f.fila, motivo: motivoTelefonoNoDisponible() } };
   }
   const propiaDeBaja = existentes.find((x) => x.tenant_id === tenantId);
   if (propiaDeBaja) {
@@ -393,7 +442,12 @@ export interface PlanOperadores {
  * previa no puede prometer algo que la escritura luego no hace). Falla cerrado:
  * sin poder leer los teléfonos existentes no se afirma nada.
  */
-export async function planificarOperadores(tenantId: string, filas: OperadorImportado[]): Promise<PlanOperadores> {
+export async function planificarOperadores(
+  tenantId: string,
+  filas: OperadorImportado[],
+  /** De dónde viene la carga: decide el cupo de teléfonos revisados (F12). Sin indicar, el del panel (la vista previa). */
+  origen: 'panel' | 'api' = 'panel',
+): Promise<PlanOperadores> {
   const plan: PlanOperadores = { nuevas: [], duplicados: [], errores: [] };
   if (!filas.length) return plan;
   const conTelefono = filas.filter((f) => !f.sinTelefono);
@@ -402,11 +456,11 @@ export async function planificarOperadores(tenantId: string, filas: OperadorImpo
   if (!(await rateLimit(`tel-import:${tenantId}`, 60, 3_600_000))) {
     return { ...plan, error: 'Demasiadas importaciones de operadores en la última hora — no importé nada. Espera un rato e inténtalo de nuevo.' };
   }
-  let existentes: Map<string, FilaExistente[]> = new Map();
+  let existentes: ExistentesPorTelefono = { operadores: new Map(), deOtraFlota: new Set() };
   let porEmpleado: Map<string, FilaPorEmpleado[]> = new Map();
   let porCorreo: Map<string, FilaPorCorreo[]> = new Map();
   try {
-    if (conTelefono.length) existentes = await buscarExistentes(conTelefono.map((f) => f.telefono));
+    if (conTelefono.length) existentes = await buscarExistentes(tenantId, conTelefono.map((f) => f.telefono));
     if (sinTelefono.length) porEmpleado = await buscarPorEmpleado(tenantId, sinTelefono.map((f) => f.numeroEmpleado ?? ''));
     const correos = [...new Set(filas.map((f) => f.correo).filter((c): c is string => !!c))];
     if (correos.length) porCorreo = await buscarPorCorreo(tenantId, correos);
@@ -414,6 +468,8 @@ export async function planificarOperadores(tenantId: string, filas: OperadorImpo
     logger.error('importar_operadores.catalogo_ilegible', { tenantId, err: e instanceof Error ? e.message : String(e) });
     return { ...plan, error: 'No pude comprobar qué operadores ya existen — no importé nada. Vuelve a intentar.' };
   }
+  // F12: los teléfonos que la flota AÚN NO tiene (libres o con dueño ajeno) son los que se «revisan»; los que ya son suyos no cuestan.
+  let revisados = 0;
   for (const f of filas) {
     let c: ReturnType<typeof clasificar>;
     let idExistente: string | null = null;
@@ -425,9 +481,10 @@ export async function planificarOperadores(tenantId: string, filas: OperadorImpo
       else if (ya.length) c = { tipo: 'error', e: { fila: f.fila, motivo: `ese número de empleado es de ${ya[0].nombre}, dado de baja en tu flota: reactívalo desde Operadores en vez de darlo de alta otra vez` } };
       else c = null;
     } else {
-      const ex = existentes.get(f.telefono) ?? [];
-      c = clasificar(tenantId, f, ex);
+      const ex = existentes.operadores.get(f.telefono) ?? [];
+      c = clasificar(tenantId, f, ex, existentes.deOtraFlota.has(f.telefono));
       if (c?.tipo === 'duplicado') idExistente = c.d.id;
+      if (!ex.some((x) => x.tenant_id === tenantId)) revisados++;
     }
     // El correo nuevo no puede ser el de OTRO operador de la flota (el que ya estaba con ese teléfono/número sí es el mismo).
     if (!c && f.correo) {
@@ -438,8 +495,40 @@ export async function planificarOperadores(tenantId: string, filas: OperadorImpo
     else if (c.tipo === 'duplicado') plan.duplicados.push(c.d);
     else plan.errores.push(c.e);
   }
+  // F12: sin cupo no se afirma NADA —ni qué números son de otra flota ni cuáles están libres—, y la vista previa gasta el mismo cupo que la escritura.
+  if (!(await cobrarTelefonosRevisados(tenantId, origen, revisados))) {
+    return { nuevas: [], duplicados: [], errores: [], error: 'Demasiados teléfonos nuevos revisados en la última hora — no importé nada. Espera un rato e inténtalo de nuevo.' };
+  }
   return plan;
 }
+
+/**
+ * F12 (escaneo 2-dic): el tope de 60 llamadas por hora contaba LLAMADAS, no números: 200 por llamada de API y 2,000 por archivo del
+ * panel (cuya vista previa no escribe nada) eran hasta 120,000 números por hora preguntados sin dejar huella. Ahora cada flota tiene
+ * además un cupo de teléfonos NUEVOS —los que aún no son suyos— revisados por hora, en fichas de `TELEFONOS_POR_FICHA` números:
+ * `rateLimit` cobra de uno en uno, y cobrar los números uno por uno serían miles de viajes a Redis por archivo; por eso se cobra por
+ * bloque. Resubir el mismo archivo no gasta nada: lo que la flota ya tiene no cuenta. El texto de cupo agotado no dice nada de los
+ * números (no hay oráculo en el rechazo).
+ *
+ * Dos cupos, porque son dos usos distintos: la API es automática y una llave filtrada podría barrer números sin que nadie mire
+ * (un TMS que sincroniza su padrón solo manda altas nuevas: unas pocas al día), así que su cupo es el más corto; el panel lo usa una
+ * persona, y una carga legítima de 2,000 choferes gasta dos veces (la vista previa y la confirmación vuelven a revisar). Las cifras son
+ * una decisión de negocio: aquí van las que dejan pasar una carga completa y cortan el barrido (3,000 y 10,000 por hora).
+ */
+const TELEFONOS_POR_FICHA = 50;
+const FICHAS_POR_HORA = { api: 60, panel: 200 } as const;
+
+async function cobrarTelefonosRevisados(tenantId: string, origen: 'panel' | 'api', cuantos: number): Promise<boolean> {
+  const fichas = Math.ceil(cuantos / TELEFONOS_POR_FICHA);
+  if (fichas === 0) return true;
+  // Un bucle simple y no un constructor de arreglo con función: el guardián de la frontera de datos cuenta por TEXTO ciertas llamadas, y esto no es una consulta.
+  const cobros: Array<Promise<boolean>> = [];
+  for (let i = 0; i < fichas; i += 1) cobros.push(rateLimit(`tel-import-n:${origen}:${tenantId}`, FICHAS_POR_HORA[origen], 3_600_000));
+  return (await Promise.all(cobros)).every(Boolean);
+}
+
+/** Desde cuántas altas nuevas en una sola importación se deja una línea de aviso en el log (F12). */
+const UMBRAL_ALTA_MASIVA = 100;
 
 // `telefono_identidad_unica` (0951): el guardián de teléfono entre operador, app_user y vigia_contacto y entre flotas; salta ANTES que los índices.
 const RESTRICCIONES_TELEFONO = ['uq_operador_tenant_telefono_norm', 'uq_operador_telefono_activo', 'operador_tenant_id_telefono_key', 'uq_operador_tenant_numero_empleado_sin_tel', 'telefono_identidad_unica'];
@@ -474,7 +563,7 @@ export async function importarOperadores(
     await resolverTerminalDeFlota(tenantId, t);
   }
 
-  const plan = await planificarOperadores(tenantId, filas);
+  const plan = await planificarOperadores(tenantId, filas, opciones.origen);
   if (plan.error) return { ...salida, error: plan.error };
   salida.duplicados.push(...plan.duplicados);
   salida.errores.push(...plan.errores);
@@ -530,7 +619,9 @@ export async function importarOperadores(
           }).catch(() => null)
           : await buscarOperadorPorTelefono(tenantId, f.telefono).catch(() => null);
         if (gano) salida.duplicados.push({ fila: f.fila, id: gano.id, telefono: f.sinTelefono ? '' : f.telefono, motivo: `ya estaba, a nombre de ${gano.nombre}` });
-        else salida.errores.push({ fila: f.fila, motivo: 'ese teléfono ya está registrado (en otra flota o dado de baja)' });
+        // F30: sin ficha propia, el choque es con una identidad de OTRA flota (chofer, cuenta de oficina o contacto del Vigía): el MISMO texto
+        // que da la lectura previa, sin «otra flota». Una alta sin teléfono solo puede chocar por su número de empleado, dentro de la flota.
+        else salida.errores.push({ fila: f.fila, motivo: f.sinTelefono ? 'ese número de empleado ya está en uso en tu flota' : motivoTelefonoNoDisponible() });
       } else {
         salida.errores.push({ fila: f.fila, motivo: 'no se pudo escribir en la base; vuelve a subir el archivo' });
       }
@@ -554,6 +645,10 @@ export async function importarOperadores(
         ids: salida.creados.map((c) => c.id),
       },
     });
+  }
+  // F12: sin prueba de que el número es de quien lo da de alta, un lote grande de altas NUEVAS es lo que reservaría números ajenos: se avisa en el log.
+  if (salida.creados.length >= UMBRAL_ALTA_MASIVA) {
+    logger.warn('importar_operadores.alta_masiva', { tenantId, origen: opciones.origen, creados: salida.creados.length });
   }
   logger.info('operadores.importados', {
     tenantId, origen: opciones.origen, creados: salida.creados.length,

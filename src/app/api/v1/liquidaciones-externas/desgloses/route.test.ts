@@ -33,6 +33,12 @@ const recibir = vi.fn(async (_t: string, d: { bitacora: string; terminal?: strin
 vi.mock('@/lib/likida/liquidacion_externa/desglose_recibir', () => ({
   recibirDesglose: (...a: [string, { bitacora: string }, ...unknown[]]) => recibir(...a),
 }));
+// C11: el cuerpo original se guarda en Storage (mejor esfuerzo). Aquí no hay Storage: devuelve «sin huella», como sin base, y deja
+// afirmar que un rechazo de autorización (F37) ni siquiera lo guarda.
+const guardarCuerpo = vi.fn(async (..._a: unknown[]): Promise<{ sha256: string } | null> => null);
+vi.mock('@/lib/likida/liquidacion_externa/cuerpo_webhook', () => ({
+  guardarCuerpoWebhook: (...a: unknown[]) => guardarCuerpo(...a),
+}));
 
 const { POST } = await import('./route');
 
@@ -56,6 +62,7 @@ beforeEach(() => {
   abrir.mockReset(); abrir.mockResolvedValue({ ok: true, tenantId: 't-1', rol: 'llave:administracion' });
   recibir.mockReset();
   recibir.mockImplementation(async (_t, d) => creada(`BIT-${d.terminal ? `${d.terminal}-` : ''}${d.bitacora}`));
+  guardarCuerpo.mockClear();
 });
 
 describe('la puerta', () => {
@@ -275,4 +282,82 @@ describe('A37-A1-02: la corrección decidida por quien administra', () => {
     expect(r.status).toBe(400);
     expect(recibir).not.toHaveBeenCalled();
   });
+});
+
+// F37 (escaneo 2-dic-2026): `abrir(req, 'administracion')` deja entrar a la llave de SOLO INGESTA del TMS (`llave:ingesta_liquidaciones`),
+// y `correccion` —decision de quien administra: sustituye lo ya recibido por `<clave>-R<n>` y manda a operador y RH un aviso «CORRECCION»—
+// no miraba quien llamaba. Una llave de ingesta filtrada podia reescribir desgloses ya entregados.
+describe('F37: la corrección es de quien administra, no de la llave de solo ingesta', () => {
+  const comoLlaveDeIngesta = () => abrir.mockResolvedValue({ ok: true, tenantId: 't-1', rol: 'llave:ingesta_liquidaciones', llaveId: 'a1b2c3d4-0000-4000-8000-000000000000' });
+
+  it('una llave de solo ingesta con `correccion` recibe 403 `sin_permiso` y no se recibe, guarda ni escribe nada', async () => {
+    comoLlaveDeIngesta();
+    const r = await postear({ desgloses: [DESGLOSE()], correccion: { motivo: 'monto ajustado' } });
+    expect(r.status).toBe(403);
+    const b = await json(r);
+    expect(b.error.codigo).toBe('sin_permiso');
+    expect(b.error.mensaje).toContain('administra');
+    expect(recibir).not.toHaveBeenCalled();
+    expect(guardarCuerpo).not.toHaveBeenCalled();
+  });
+
+  it('la autorización va ANTES que la validación: con `correccion` mal formada sigue siendo 403 (no sondea el validador) y ni con simulación entra', async () => {
+    comoLlaveDeIngesta();
+    for (const correccion of [{ motivo: '' }, 'texto', null, { motivo: 'bien', extra: 1 }, {}]) {
+      const r = await postear({ desgloses: [DESGLOSE()], correccion });
+      expect(r.status, JSON.stringify(correccion)).toBe(403);
+    }
+    const sim = await POST(new Request(URL_BASE, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'likida-simular': 'si' },
+      body: JSON.stringify({ desgloses: [DESGLOSE()], correccion: { motivo: 'monto ajustado' } }),
+    }));
+    expect(sim.status).toBe(403);
+    expect(recibir).not.toHaveBeenCalled();
+  });
+
+  it('la clave `correccion` no se cuela por otro sobre: en un desglose suelto o en `muestra-tms` también es 403 para la llave de ingesta', async () => {
+    comoLlaveDeIngesta();
+    expect((await postear({ ...DESGLOSE(), correccion: { motivo: 'monto ajustado' } })).status).toBe(403);
+    expect((await postear({ formato: 'muestra-tms', version: 1, bitacoras: [], correccion: { motivo: 'monto ajustado' } })).status).toBe(403);
+    expect(recibir).not.toHaveBeenCalled();
+  });
+
+  it('lo del TMS sigue igual: la llave de ingesta recibe desgloses SIN `correccion` (201), y el servicio no recibe ninguna corrección', async () => {
+    comoLlaveDeIngesta();
+    const r = await postear({ desgloses: [DESGLOSE('B-1'), DESGLOSE('B-2')] });
+    expect(r.status).toBe(201);
+    expect((await json(r)).datos.recibidas).toBe(2);
+    expect(recibir).toHaveBeenCalledTimes(2);
+    expect((recibir.mock.calls[0][3] as Record<string, unknown>).correccion).toBeUndefined();
+    expect(guardarCuerpo).toHaveBeenCalledTimes(1);
+    // y un desglose suelto, que es lo que manda un TMS sin sobre
+    expect((await postear(DESGLOSE('B-3'))).status).toBe(201);
+  });
+
+  it('para la llave de ingesta el mismo desglose con otro contenido sigue siendo la excepción `correccion_pendiente` (no sobrescribe, no 403)', async () => {
+    comoLlaveDeIngesta();
+    recibir.mockResolvedValueOnce({ estado: 'correccion_pendiente', claveExterna: 'BIT-T1-B-1' } as Resultado);
+    const r = await postear({ desgloses: [DESGLOSE('B-1')] });
+    expect(r.status).toBe(200);
+    const d = (await json(r)).datos;
+    expect(d.excepciones).toEqual([{ clave: 'BIT-T1-B-1', motivo: 'correccion_pendiente' }]);
+    expect(d.resultados[0].estado).toBe('correccion_pendiente');
+  });
+
+  it.each(['llave:administracion', 'flota_admin', 'superadmin'])('quien administra (%s) SÍ manda la corrección y llega al servicio con su actor', async (rol) => {
+    abrir.mockResolvedValue({ ok: true, tenantId: 't-1', rol });
+    const r = await postear({ desgloses: [DESGLOSE()], correccion: { motivo: 'nómina corregida en origen' } });
+    expect(r.status).toBe(201);
+    expect(recibir.mock.calls[0][3]).toMatchObject({ correccion: { motivo: 'nómina corregida en origen', actor: rol } });
+  });
+
+  it.each(['llave:dinero', 'llave:operacion', 'contador', 'encargado', 'nomina', 'vendedor', 'llave:', 'llave:desconocida', ''])(
+    'un rol que no se reconoce como el de quien administra (%j) no corrige: falla cerrado con 403',
+    async (rol) => {
+      abrir.mockResolvedValue({ ok: true, tenantId: 't-1', rol });
+      const r = await postear({ desgloses: [DESGLOSE()], correccion: { motivo: 'monto ajustado' } });
+      expect(r.status).toBe(403);
+      expect(recibir).not.toHaveBeenCalled();
+    },
+  );
 });
