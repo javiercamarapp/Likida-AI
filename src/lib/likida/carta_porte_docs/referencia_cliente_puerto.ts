@@ -16,6 +16,19 @@ import { tablaAusente } from './repo';
 import { leerReferencia, type ClienteRef, type ReglaReferencia, type ViajeReferencia } from './referencia_cliente';
 
 const TOPE_VIAJES = 5000;
+/**
+ * Ids por lote al filtrar con `.in(...)`. PostgREST corta cada respuesta en 1,000
+ * filas (`max_rows`), así que una lista más larga que eso pierde filas sin avisar.
+ * Ver A67-REN-01 en `cargarInsumosReferencia`.
+ */
+const IDS_POR_LOTE = 1000;
+
+/** Corre `leer` por lotes de `IDS_POR_LOTE` ids y concatena. Lista vacía: cero consultas. */
+async function enLotesDeIds<T>(ids: readonly string[], leer: (lote: string[]) => Promise<T[]>): Promise<T[]> {
+  const filas: T[] = [];
+  for (let i = 0; i < ids.length; i += IDS_POR_LOTE) filas.push(...await leer(ids.slice(i, i + IDS_POR_LOTE)));
+  return filas;
+}
 const TABLA_REGLA = 'cp_cliente_referencia';
 const TABLA_REFERENCIA = 'cp_viaje_referencia';
 
@@ -63,10 +76,28 @@ export async function cargarInsumosReferencia(tenantId: string, opciones: { viaj
   if (truncado) logger.warn('cartaporte_docs.referencia_truncado', { tenantId, filas: hitos.length });
   const ids = hitos.map((h) => String(h.viaje_id));
 
-  const rViaje = await acotada(supabaseAdmin().from('viaje').select('id, cliente_id').eq('tenant_id', tenantId).in('id', ids), 'cpref.viajes');
-  const cliente = new Map(((exigir(rViaje, 'cpref.viajes') ?? []) as unknown as Array<{ id: string; cliente_id: string | null }>).map((v) => [String(v.id), v.cliente_id ? String(v.cliente_id) : null]));
-  const rRef = await acotada(supabaseAdmin().from(TABLA_REFERENCIA).select('viaje_id, referencia, capturada_en').eq('tenant_id', tenantId).in('viaje_id', ids), 'cpref.referencias');
-  const refs = new Map(((exigir(rRef, 'cpref.referencias') ?? []) as unknown as Array<{ viaje_id: string; referencia: string; capturada_en: string }>).map((r) => [String(r.viaje_id), r]));
+  // A67-REN-01 (auditoría 67, CRÍTICO): estas dos lecturas filtran por una LISTA
+  // de hasta `TOPE_VIAJES` (5,000) ids, y PostgREST corta cada respuesta en 1,000
+  // filas EN SILENCIO (`supabase/config.toml`, la misma trampa que `:41` ya
+  // resuelve con `leerConTope`). Con 1,200 viajes/mes —el primer mes de una flota
+  // de 40 unidades— los viajes a partir del 1,001 volvían con `cliente_id`
+  // ausente del mapa, salían con `clienteId: null` y `referencia_cliente.ts:81`
+  // los DESCARTABA: el tablero subcontaba sin una sola señal, y `truncado` no se
+  // encendía porque el recorte no es un error.
+  //
+  // Se piden en lotes de 1,000 ids. Filtrando por llave (`id` / `viaje_id`) cada
+  // lote devuelve a lo más una fila por id, así que ningún lote llega al tope y
+  // no hace falta paginar dentro de él.
+  const filasViaje = await enLotesDeIds(ids, async (lote) => {
+    const r = await acotada(supabaseAdmin().from('viaje').select('id, cliente_id').eq('tenant_id', tenantId).in('id', lote), 'cpref.viajes');
+    return (exigir(r, 'cpref.viajes') ?? []) as unknown as Array<{ id: string; cliente_id: string | null }>;
+  });
+  const cliente = new Map(filasViaje.map((v) => [String(v.id), v.cliente_id ? String(v.cliente_id) : null]));
+  const filasRef = await enLotesDeIds(ids, async (lote) => {
+    const r = await acotada(supabaseAdmin().from(TABLA_REFERENCIA).select('viaje_id, referencia, capturada_en').eq('tenant_id', tenantId).in('viaje_id', lote), 'cpref.referencias');
+    return (exigir(r, 'cpref.referencias') ?? []) as unknown as Array<{ viaje_id: string; referencia: string; capturada_en: string }>;
+  });
+  const refs = new Map(filasRef.map((r) => [String(r.viaje_id), r]));
 
   const viajes = hitos.map((h): ViajeReferencia => {
     const id = String(h.viaje_id);
