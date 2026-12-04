@@ -14,7 +14,9 @@ import { leerSecretosPush, registrarUsoPush, type SecretosPush } from './datos';
 // compuerta de privacidad, misma idempotencia.
 //
 // QUÉ GARANTIZA, EN ORDEN:
-//   1. Límite de tasa ANTES de leer el cuerpo (por IP y por flota).
+//   1. Límite de tasa por IP ANTES de leer el cuerpo. El de la FLOTA se cobra
+//      DESPUÉS de la firma válida (F19): quien no tiene el secreto no puede
+//      gastar la cota que comparten los dispositivos reales de esa flota.
 //   2. Cuerpo acotado (256 KiB, 500 lecturas): una ráfaga no llena memoria.
 //   3. Firma HMAC válida (secreto de LA flota del path). Flota inexistente,
 //      push apagado, firma mala o cabeceras ausentes responden IGUAL (401): la
@@ -34,6 +36,8 @@ export const MAX_LECTURAS_PUSH = 500;
 export const MAX_ANTIGUEDAD_PUSH_MS = 48 * 3_600_000;
 export const TASA_IP_PUSH = 120;
 export const TASA_FLOTA_PUSH = 300;
+/** Rechazos de firma por flota y minuto que SÍ se anotan en su salud (F19): el resto se rechaza igual, sin escribir. */
+export const TASA_FALLOS_ANOTADOS_PUSH = 30;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const Sobre = z.object({ posiciones: z.array(z.unknown()).min(1).max(MAX_LECTURAS_PUSH) }).strict();
@@ -76,10 +80,11 @@ async function anotar(d: DepsPush, tenantId: string, ok: boolean, motivo: string
 }
 
 export async function procesarPush(req: Request, flota: string, d: DepsPush = depsReales): Promise<RespuestaPush> {
-  // 1. Tasa por IP, antes de tocar el cuerpo.
+  // 1. Tasa por IP, antes de tocar el cuerpo. La de la flota NO va aquí: el UUID de la flota no es un secreto
+  //    (viaja en la configuración del dispositivo y en enlaces), y cobrarla sin firma dejaba que un tercero con 3 IPs
+  //    la agotara y le diera 429 a los dispositivos reales (F19). Se cobra tras la firma válida (paso 3b).
   if (!(await d.rate(`gpspush:ip:${clientIp(req)}`, TASA_IP_PUSH, 60_000))) return r(429, { error: 'demasiadas_peticiones' });
   const esUuid = UUID.test(flota);
-  if (esUuid && !(await d.rate(`gpspush:flota:${flota.toLowerCase()}`, TASA_FLOTA_PUSH, 60_000))) return r(429, { error: 'demasiadas_peticiones' });
 
   // 2. Cuerpo acotado.
   const leido = await leerTextoAcotado(req, MAX_BYTES_PUSH);
@@ -101,9 +106,17 @@ export async function procesarPush(req: Request, flota: string, d: DepsPush = de
   if (secretos.previo && secretos.previoVenceEn !== null && secretos.previoVenceEn > ahoraMs) candidatos.push(secretos.previo);
   const valida = candidatos.map((s) => firmaCoincide(firmarPush(s, ts, leido.texto), firma)).some(Boolean);
   if (!valida) {
-    await anotar(d, tenantId, false, 'firma_invalida');
+    // Se anota para la salud de la flota, pero acotado POR FLOTA: sin tope, cada intento sin firma era una escritura
+    // sobre la fila de la flota. Pasado el tope se rechaza igual (mismo 401) y sin escribir; nunca se cobra la cota
+    // de la flota con tráfico sin autenticar.
+    if (await d.rate(`gpspush:fallos:${tenantId}`, TASA_FALLOS_ANOTADOS_PUSH, 60_000)) {
+      await anotar(d, tenantId, false, 'firma_invalida');
+    }
     return NO_AUTORIZADO;
   }
+
+  // 3b. Firma válida: SOLO ahora se cobra la cota de la flota (mismo orden que peajes/ingesta).
+  if (!(await d.rate(`gpspush:flota:${tenantId}`, TASA_FLOTA_PUSH, 60_000))) return r(429, { error: 'demasiadas_peticiones' });
 
   // 4. Reloj (ya autenticado: informarlo no regala nada a un tercero).
   if (Math.abs(ahoraMs / 1000 - ts) > TOLERANCIA_RELOJ_S) {

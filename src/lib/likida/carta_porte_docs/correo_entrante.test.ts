@@ -63,6 +63,14 @@ describe('la dirección del buzón', () => {
     expect(tokenCpDeDestinatarios([`cp-${TOKEN_A}@${DOM}`, `cp-${TOKEN_B}@${DOM}`], DOM)).toBeNull();
     expect(tokenCpDeDestinatarios([`cp-${TOKEN_A}@${DOM}`, `cp-${TOKEN_A}@${DOM}`], DOM)).toBe(TOKEN_A);
   });
+  // N-1: corre sobre CADA to/cc de todo correo firmado, antes de saber de quién es: `/<([^>]+)>/` reintentaba hasta el final desde cada «<».
+  it('un «to» hostil (96 KB de «<» sin «>») se lee en menos de 200 ms y no tapa el buzón legítimo de al lado', () => {
+    const hostil = '<'.repeat(96_000);
+    const t0 = performance.now();
+    expect(tokenCpDeDireccion(hostil, DOM)).toBeNull();
+    expect(tokenCpDeDestinatarios([hostil, `cp-${TOKEN_A}@${DOM}`, hostil], DOM)).toBe(TOKEN_A);
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
   it('remitenteReconocido: por correo, por dominio o por @dominio; sin lista no hay veredicto', () => {
     expect(remitenteReconocido('Ana <ana@cliente.com>', [])).toBeNull();
     expect(remitenteReconocido('Ana <ana@cliente.com>', ['ana@cliente.com'])).toBe(true);

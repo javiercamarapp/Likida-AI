@@ -63,7 +63,8 @@ export function depsEnviosReales(): DepsEnvios {
     correoDeUsuario,
     telefonoDeUsuario,
     telefonoJefe: telefonoJefeDe,
-    enviarCorreo: (para, correo) => enviarCorreo(para, correo),
+    // F39 (R4-T8): con `tenantId`, `enviarCorreo` consulta el plan de la flota antes de salir (pausada, cancelada o ilegible ⇒ no sale).
+    enviarCorreo: (para, correo, tenantId) => enviarCorreo(para, correo, { tenantId }),
     revisoresPrimerMes: (tenantId) => revisoresPrimerMes(tenantId),
     avisar: (telefono, texto, parametros, contexto) => avisarOficina(telefono, texto, { parametros, contexto }),
     alertarOperador: (evento, detalle) => alertarOperador(evento, detalle),

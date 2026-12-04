@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as XLSX from 'xlsx';
-import { detectarFormato, prepararContenido, MAX_BYTES_DOC, MAX_FILAS_HOJA, MAX_HOJAS } from './contenido';
+import { detectarFormato, prepararContenido, MAX_BYTES_DOC, MAX_BYTES_LIBRO_INFLADO, MAX_COLUMNAS, MAX_FILAS_HOJA, MAX_HOJAS } from './contenido';
+import { libroXlsxMinimoConHoja, celdaTexto } from '../importacion/zip_artesanal.test.util';
 import { extraerCartaPorteXml } from './xml_ccp';
 import {
   csvAtlas, correoTexto, defectuosos, emlConAsunto, excelAtlas, fotoRemision, pdfBoreal, pdfEscaneado, xmlCartaPorte, xmlPropio, RFC,
@@ -100,6 +101,16 @@ describe('prepararContenido', () => {
     expect(c.texto).toContain('HYPERLINK');
   });
 
+  it('Excel: un libro que infla más de 32 MB se rechaza ANTES de interpretarlo (sin `sheetRows`, interpretar 96 MB costaba 23 s y 2 GB)', async () => {
+    const hoja = `<sheetData><row r="1">${celdaTexto('A1', 'Folio')}</row></sheetData>${' '.repeat(MAX_BYTES_LIBRO_INFLADO + 1)}`;
+    const espia = vi.spyOn(XLSX.utils, 'sheet_to_json');
+    try {
+      const r = await prepararContenido(libroXlsxMinimoConHoja(hoja), 'excel').then((c) => JSON.stringify(c), (e: unknown) => String(e));
+      expect(r).toMatch(/más de 32 MB/);
+      expect(espia).not.toHaveBeenCalled();
+    } finally { espia.mockRestore(); }
+  });
+
   it('Excel: topes de hojas y filas, y lo dice', async () => {
     const wb = XLSX.utils.book_new();
     for (let i = 0; i < MAX_HOJAS + 2; i++) {
@@ -111,6 +122,245 @@ describe('prepararContenido', () => {
     expect(c.tabla!.length).toBe(MAX_HOJAS);
     expect(c.tabla![0].filas.length).toBeLessThanOrEqual(MAX_FILAS_HOJA);
     expect(c.avisos.join(' ')).toMatch(/hojas/);
+  });
+
+  it('Excel: una hoja dispersa (A1 y XFD2001) se lee con el rectángulo acotado y el aviso «se recortó» sigue saliendo (F8)', async () => {
+    // Dos celdas reales declaran 2,001 × 16,384: sin acotar el rango, `sheet_to_json` tardaba ~7 s por hoja (5 hojas ≈ 35 s por carga de 16 KB).
+    const hoja = `<sheetData><row r="1">${celdaTexto('A1', 'Folio')}${celdaTexto('B1', 'Peso')}</row><row r="2">${celdaTexto('A2', 'F1')}</row><row r="2001">${celdaTexto('XFD2001', 'zzz-lejos')}</row></sheetData>`;
+    const espia = vi.spyOn(XLSX.utils, 'sheet_to_json');
+    try {
+      const t0 = Date.now();
+      const { c } = await leer(libroXlsxMinimoConHoja(hoja));
+      expect(Date.now() - t0).toBeLessThan(2000);
+      // lo que se le pide a la librería: nunca más de MAX_COLUMNAS + 1 columnas (índice base 0 ≤ MAX_COLUMNAS), no el !ref crudo
+      const lecturas = espia.mock.calls.filter(([, o]) => (o as { header?: number } | undefined)?.header === 1);
+      expect(lecturas.length).toBeGreaterThan(0);
+      for (const [, o] of lecturas) expect((o as { range?: { e: { c: number } } }).range?.e.c).toBeLessThanOrEqual(MAX_COLUMNAS);
+      // y lo que sale: las dos filas con datos, a lo más MAX_COLUMNAS de ancho, sin la celda lejana, y avisando que se recortó
+      expect(c.tabla![0].filas).toHaveLength(2);
+      expect(c.tabla![0].filas[0].slice(0, 2)).toEqual(['Folio', 'Peso']);
+      expect(Math.max(...c.tabla![0].filas.map((f) => f.length))).toBeLessThanOrEqual(MAX_COLUMNAS);
+      expect(JSON.stringify(c.tabla)).not.toContain('zzz-lejos');
+      expect(c.avisos.join(' ')).toMatch(/más de 60 columnas/);
+    } finally { espia.mockRestore(); }
+  });
+
+  // T1: la dimensión se acota sobre NÚMEROS. Antes, una `!ref` con una columna de más de 3 letras o una fila de más de 7 dígitos NO se acotaba
+  // (`acotarRangoHoja` devolvía null = sin límite): un .xlsx de 1.5 KB con `A1:ZZZZ20` costaba 2.3 s y +613 MB; un CSV de 12 MB de comas, 2 GB.
+  // El convertidor se sustituye por uno que no materializa nada: lo que se vigila es el RANGO que se le pide (determinista, sin reloj).
+  const rangoPedido = (espia: { mock: { calls: unknown[][] } }) => espia.mock.calls.map(([, o]) => (o as { range?: { e: { r: number; c: number } } }).range);
+
+  it.each([
+    ['A1:ZZZZ20', 'columnas de más de 3 letras'],
+    ['A1:AAMWTE1', 'doce millones de columnas'],
+    ['A1:B99999999', 'filas de más de 7 dígitos'],
+  ])('Excel: una dimensión declarada %s (%s) se pide acotada, sin materializarla (T1)', async (dimension) => {
+    const hoja = `<dimension ref="${dimension}"/><sheetData><row r="1">${celdaTexto('A1', 'Folio')}${celdaTexto('B1', 'Peso')}</row><row r="2">${celdaTexto('A2', 'F1')}</row></sheetData>`;
+    const espia = vi.spyOn(XLSX.utils, 'sheet_to_json').mockImplementation(() => [['Folio', 'Peso'], ['F1']]);
+    try {
+      await leer(libroXlsxMinimoConHoja(hoja));
+      const rangos = rangoPedido(espia);
+      expect(rangos).toHaveLength(1);
+      expect(rangos[0]).toBeDefined();
+      expect(rangos[0]!.e.c).toBeLessThanOrEqual(MAX_COLUMNAS);
+      expect(rangos[0]!.e.r).toBeLessThanOrEqual(MAX_FILAS_HOJA);
+    } finally { espia.mockRestore(); }
+  });
+
+  it('Excel: una hoja cuya dimensión no se puede interpretar se rechaza con una frase controlada: no se lee sin límite (T1)', async () => {
+    const espia = vi.spyOn(XLSX.utils, 'sheet_to_json').mockImplementation(() => [['x']]);
+    try {
+      const hoja = `<sheetData><row r="1">${celdaTexto('basura1', 'x')}</row></sheetData>`; // deja la `!ref` `1:A1`
+      const bytes = libroXlsxMinimoConHoja(hoja);
+      const d = detectarFormato(bytes);
+      expect(d).toMatchObject({ ok: true, clase: 'excel' });
+      await expect(prepararContenido(bytes, 'excel')).rejects.toThrow(/dañado|incompleto/);
+      expect(espia).not.toHaveBeenCalled();
+    } finally { espia.mockRestore(); }
+  });
+
+  it('CSV: una línea de 1 MB de comas (un millón de columnas declaradas) se pide acotada (T1)', async () => {
+    const espia = vi.spyOn(XLSX.utils, 'sheet_to_json').mockImplementation(() => [['Folio'], ['F1']]);
+    try {
+      await prepararContenido(Buffer.from(`Folio${','.repeat(1_000_000)}\nF1\n`), 'csv');
+      const rangos = rangoPedido(espia);
+      expect(rangos).toHaveLength(1);
+      expect(rangos[0]).toBeDefined();
+      expect(rangos[0]!.e.c).toBeLessThanOrEqual(MAX_COLUMNAS);
+    } finally { espia.mockRestore(); }
+  });
+
+  it('CSV: 1 MB de saltos de línea (un millón de filas declaradas) se lee con tope de filas y se pide acotado (T1)', async () => {
+    const espia = vi.spyOn(XLSX.utils, 'sheet_to_json').mockImplementation(() => [['Folio', 'Peso'], ['F1', '10']]);
+    try {
+      await prepararContenido(Buffer.from(`Folio,Peso\nF1,10\n${'\n'.repeat(1_000_000)}`), 'csv');
+      const [hojaLeida] = espia.mock.calls[0] as [XLSX.WorkSheet];
+      // `sheetRows` corta la lectura del propio CSV: la hoja ya no declara el millón de filas
+      expect(XLSX.utils.decode_range(hojaLeida['!ref']!).e.r).toBeLessThanOrEqual(MAX_FILAS_HOJA);
+      const rangos = rangoPedido(espia);
+      expect(rangos[0]).toBeDefined();
+      expect(rangos[0]!.e.r).toBeLessThanOrEqual(MAX_FILAS_HOJA);
+    } finally { espia.mockRestore(); }
+  });
+
+  it('CSV: más de MAX_FILAS_HOJA filas se leen hasta el tope y el aviso dice «más de», sin afirmar un conteo que la lectura topada no conoce (T1)', async () => {
+    const filas = ['Folio,Peso', ...Array.from({ length: MAX_FILAS_HOJA + 500 }, (_, i) => `F${i},${i}`)];
+    const c = await prepararContenido(Buffer.from(filas.join('\n')), 'csv');
+    expect(c.tabla![0].filas).toHaveLength(MAX_FILAS_HOJA);
+    const aviso = c.avisos.find((a) => /filas/.test(a))!;
+    expect(aviso).toContain(`más de ${MAX_FILAS_HOJA} filas`);
+    expect(aviso).not.toMatch(/tiene \d/);
+    expect(c.perdidas?.some((p) => p.bloquea)).toBe(true);
+  });
+
+  // P1 (repaso del revisor): el aviso y el recorte van por filas CON CONTENIDO. Contar las físicas daba bloqueos falsos (líneas en blanco, de solo
+  // comas, celdas de solo formato) y recortar por filas físicas perdía datos (1,500 filas con 700 blancas intercaladas leían 1,334).
+  describe('el aviso «más de MAX_FILAS_HOJA filas» y el recorte van por filas con contenido (P1)', () => {
+    const avisoDeFilas = (avisos: string[]) => avisos.find((a) => /filas/.test(a));
+    /** `datos` filas «F{i},{i}» con una línea en blanco tras cada `cada` filas, hasta `blancos` líneas en blanco. */
+    const csvConBlancos = (datos: number, blancos: number, cada: number): string => {
+      const lineas: string[] = [];
+      let puestos = 0;
+      for (let i = 0; i < datos; i++) {
+        lineas.push(`F${i},${i}`);
+        if (puestos < blancos && (i + 1) % cada === 0) { lineas.push(''); puestos++; }
+      }
+      return lineas.join('\n');
+    };
+    const lineasCsv = (n: number, sep = '\n'): string => Array.from({ length: n }, (_, i) => `F${i},${i}`).join(sep);
+
+    it('CSV con 150 líneas en blanco entre 2,100 filas de datos: se leen 2,000, avisa y bloquea', async () => {
+      const c = await prepararContenido(Buffer.from(csvConBlancos(2100, 150, 12)), 'csv');
+      expect(c.tabla![0].filas).toHaveLength(MAX_FILAS_HOJA);
+      expect(c.tabla![0].filas[1999]).toEqual(['F1999', '1999']);
+      expect(avisoDeFilas(c.avisos)).toContain(`más de ${MAX_FILAS_HOJA} filas con datos (2100 en total); se leyeron ${MAX_FILAS_HOJA}`);
+      expect(c.perdidas?.some((p) => p.bloquea)).toBe(true);
+    });
+
+    it('2,000 filas exactas pasan sin aviso, con o sin salto final, con \\n, \\r\\n o \\r; y 1,999 de datos con una línea en blanco al final también', async () => {
+      for (const texto of [lineasCsv(2000), `${lineasCsv(2000)}\n`, `${lineasCsv(2000, '\r\n')}\r\n`, lineasCsv(2000, '\r'), `${lineasCsv(1999)}\n\n`]) {
+        const c = await prepararContenido(Buffer.from(texto), 'csv');
+        expect(avisoDeFilas(c.avisos)).toBeUndefined();
+        expect(c.perdidas ?? []).toHaveLength(0);
+        expect(c.tabla![0].filas.length).toBeGreaterThanOrEqual(1999);
+      }
+    });
+
+    it('2,001 filas ya avisan: una fila de más es una fila que no se lee', async () => {
+      const c = await prepararContenido(Buffer.from(lineasCsv(MAX_FILAS_HOJA + 1)), 'csv');
+      expect(c.tabla![0].filas).toHaveLength(MAX_FILAS_HOJA);
+      expect(avisoDeFilas(c.avisos)).toContain(`más de ${MAX_FILAS_HOJA} filas`);
+      expect(c.perdidas?.some((p) => p.bloquea)).toBe(true);
+    });
+
+    it('12 MB de saltos de línea: los datos del otro lado del hueco se leen, y SheetJS nunca recibe los millones de filas', async () => {
+      const espia = vi.spyOn(XLSX.utils, 'sheet_to_json');
+      try {
+        const c = await prepararContenido(Buffer.from(`a,b\n${'\n'.repeat(12 * 1024 * 1024)}x,y`), 'csv');
+        expect(c.tabla![0].filas).toEqual([['a', 'b'], ['x', 'y']]);
+        expect(c.perdidas ?? []).toHaveLength(0);
+        expect(XLSX.utils.decode_range((espia.mock.calls[0][0] as XLSX.WorkSheet)['!ref']!).e.r).toBeLessThanOrEqual(MAX_FILAS_HOJA);
+      } finally { espia.mockRestore(); }
+      const solo = await prepararContenido(Buffer.from(`${'\n'.repeat(12 * 1024 * 1024)}x,y`), 'csv');
+      expect(solo.tabla![0].filas).toEqual([['x', 'y']]);
+    });
+
+    it('12 MB de saltos de línea con datos que sí se recortan (2,100 filas repartidas): avisa con la cifra y bloquea', async () => {
+      const hueco = '\n'.repeat(12 * 1024 * 1024 - 100_000);
+      const c = await prepararContenido(Buffer.from(`${lineasCsv(1000)}\n${hueco}${lineasCsv(1100)}`), 'csv');
+      expect(c.tabla![0].filas).toHaveLength(MAX_FILAS_HOJA);
+      expect(avisoDeFilas(c.avisos)).toContain('(2100 en total)');
+      expect(c.perdidas?.some((p) => p.bloquea)).toBe(true);
+    });
+
+    it.each([
+      ['2,000 de datos más una línea vacía final', `${lineasCsv(2000)}\n\n`, 2000],
+      ['2,000 de datos y líneas de solo comas o espacios', `${lineasCsv(2000)}\n,\n   \n , \n,,,,\n""\n`, 2000],
+      ['100 de datos y 2,500 líneas de comas', `${lineasCsv(100)}\n${',\n'.repeat(2500)}`, 100],
+      ['1,990 de datos y 20 líneas blancas', `${lineasCsv(1990)}\n${'\n'.repeat(20)}`, 1990],
+      ['1,500 de datos con 700 blancas intercaladas', csvConBlancos(1500, 700, 2), 1500],
+      ['2,500 líneas de comas ANTES de los datos', `${',\r\n'.repeat(2500)}${lineasCsv(100, '\r\n')}`, 100],
+    ])('CSV: %s: se leen todas las filas con contenido, sin aviso ni bloqueo', async (_n, texto, esperadas) => {
+      const c = await prepararContenido(Buffer.from(texto), 'csv');
+      const conDatos = c.tabla![0].filas.filter((f) => f.some((v) => v !== ''));
+      expect(conDatos).toHaveLength(esperadas);
+      expect(conDatos[esperadas - 1]).toEqual([`F${esperadas - 1}`, `${esperadas - 1}`]);
+      expect(avisoDeFilas(c.avisos)).toBeUndefined();
+      expect(c.perdidas ?? []).toHaveLength(0);
+    });
+
+    it('CSV largo con «;», campos entre comillas con saltos de línea y miles de blancas: no se parte ni se pierde nada', async () => {
+      const datos = Array.from({ length: 300 }, (_, i) => `F${i};"nota\n\n;;;\n${i}";${i}`);
+      const c = await prepararContenido(Buffer.from(`${datos.join(`\n${';;\n'.repeat(10)}`)}\n`), 'csv');
+      expect(c.tabla![0].filas).toHaveLength(300);
+      expect(c.tabla![0].filas[299]).toEqual(['F299', 'nota\n\n;;;\n299', '299']);
+      expect(c.perdidas ?? []).toHaveLength(0);
+    });
+
+    /** Filas `desde..hasta` de un .xlsx, cada una con un texto en A. */
+    const filasXlsx = (desde: number, hasta: number): string => Array.from({ length: hasta - desde + 1 }, (_, i) => `<row r="${desde + i}">${celdaTexto(`A${desde + i}`, `v${desde + i}`)}</row>`).join('');
+    const rellenoXlsx = (desde: number, hasta: number): string => Array.from({ length: hasta - desde + 1 }, (_, i) => `<row r="${desde + i}"><c r="A${desde + i}" s="0"/>${celdaTexto(`B${desde + i}`, i % 2 ? '' : '  ')}</row>`).join('');
+
+    it('Excel: pocas filas de datos y celdas de solo formato o de texto vacío más allá de la 2,001: sin aviso', async () => {
+      const { c } = await leer(libroXlsxMinimoConHoja(`<dimension ref="A1:B6000"/><sheetData>${filasXlsx(1, 20)}${rellenoXlsx(2100, 6000)}</sheetData>`));
+      expect(c.tabla![0].filas.map((f) => f[0])).toEqual(Array.from({ length: 20 }, (_, i) => `v${i + 1}`));
+      expect(c.perdidas ?? []).toHaveLength(0);
+    });
+
+    it.each([['con dimensión', '<dimension ref="A1:B3000"/>'], ['sin dimensión', ''], ['con una dimensión que se queda corta', '<dimension ref="A1:B1000"/>']])(
+      'Excel %s: 1,000 filas y otras 500 en 2501-3000 se leen las 1,500 (antes: 1,000 sin aviso)', async (_n, dimension) => {
+        const { c } = await leer(libroXlsxMinimoConHoja(`${dimension}<sheetData>${filasXlsx(1, 1000)}${filasXlsx(2501, 3000)}</sheetData>`));
+        expect(c.tabla![0].filas).toHaveLength(1500);
+        expect(c.tabla![0].filas[1499][0]).toBe('v3000');
+        expect(c.perdidas ?? []).toHaveLength(0);
+      });
+
+    it('Excel: 1,800 filas y otras 500 lejos (fila 90,001 en adelante): se leen 2,000, se avisa con la cifra y bloquea', async () => {
+      const { c } = await leer(libroXlsxMinimoConHoja(`<sheetData>${filasXlsx(1, 1800)}${filasXlsx(90_001, 90_500)}</sheetData>`));
+      expect(c.tabla![0].filas).toHaveLength(MAX_FILAS_HOJA);
+      expect(c.tabla![0].filas[1999][0]).toBe('v90200');
+      expect(avisoDeFilas(c.avisos)).toContain('(2300 en total); se leyeron 2000');
+      expect(c.perdidas?.some((p) => p.bloquea)).toBe(true);
+    });
+
+    it('Excel con un hueco de filas (datos en 1-1000 y 1151-2250): se leen 2,000, avisa y bloquea', async () => {
+      const fila = (r: number) => `<row r="${r}">${celdaTexto(`A${r}`, `v${r}`)}</row>`;
+      const filas: string[] = [];
+      for (let r = 1; r <= 1000; r++) filas.push(fila(r));
+      for (let r = 1151; r <= 2250; r++) filas.push(fila(r));
+      const { c } = await leer(libroXlsxMinimoConHoja(`<sheetData>${filas.join('')}</sheetData>`));
+      expect(c.tabla![0].filas).toHaveLength(MAX_FILAS_HOJA);
+      expect(avisoDeFilas(c.avisos)).toContain('(2100 en total)');
+      expect(c.perdidas?.some((p) => p.bloquea)).toBe(true);
+    });
+
+    it('Excel con 2,000 filas exactas, y uno normal con huecos chicos, se leen igual y sin aviso', async () => {
+      const fila = (r: number) => `<row r="${r}">${celdaTexto(`A${r}`, `v${r}`)}</row>`;
+      const exactas = await leer(libroXlsxMinimoConHoja(`<sheetData>${Array.from({ length: 2000 }, (_, i) => fila(i + 1)).join('')}</sheetData>`));
+      expect(exactas.c.tabla![0].filas).toHaveLength(2000);
+      expect(avisoDeFilas(exactas.c.avisos)).toBeUndefined();
+      expect(exactas.c.perdidas ?? []).toHaveLength(0);
+      const huecos = await leer(libroXlsxMinimoConHoja(`<sheetData>${[1, 2, 5, 9, 40].map(fila).join('')}</sheetData>`));
+      expect(huecos.c.tabla![0].filas).toEqual([['v1'], ['v2'], ['v5'], ['v9'], ['v40']]);
+      expect(huecos.c.perdidas ?? []).toHaveLength(0);
+    });
+
+    it('un CSV normal con líneas en blanco intercaladas se lee igual que siempre: mismas filas con datos, sin aviso', async () => {
+      const c = await prepararContenido(Buffer.from('Folio,Peso\nF1,100\n\nF2,200\n\n\nF3,300\n'), 'csv');
+      expect(c.tabla![0].filas).toEqual([['Folio', 'Peso'], ['F1', '100'], ['F2', '200'], ['F3', '300']]);
+      expect(avisoDeFilas(c.avisos)).toBeUndefined();
+      expect(c.perdidas ?? []).toHaveLength(0);
+    });
+  });
+
+  it('CSV y Excel normales se leen igual: mismas filas, mismas columnas, sin avisos de pérdida (T1)', async () => {
+    const c = await prepararContenido(Buffer.from('Folio,Peso,Nota\nF1,100,a\nF2,200,b\n'), 'csv');
+    expect(c.tabla![0].filas).toEqual([['Folio', 'Peso', 'Nota'], ['F1', '100', 'a'], ['F2', '200', 'b']]);
+    expect(c.perdidas ?? []).toHaveLength(0);
+    const ws = XLSX.utils.aoa_to_sheet([['Folio', 'Peso'], ['F1', 100]]);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'H');
+    const { c: x } = await leer(Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })));
+    expect(x.tabla![0].filas).toEqual([['Folio', 'Peso'], ['F1', '100']]);
   });
 
   it('CSV: se lee como TEXTO (el cero inicial del CP no se pierde)', async () => {

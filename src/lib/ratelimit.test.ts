@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { rateLimit, bodyExcede, reiniciarLimites } from './ratelimit';
+import { rateLimit, bodyExcede, reiniciarLimites, cubetaActual, limiteAgotado } from './ratelimit';
 
 afterEach(() => { reiniciarLimites(); vi.useRealTimers(); });
 
@@ -138,5 +138,58 @@ describe('rateLimit registra el bloqueo en evento_seguridad', { timeout: 30_000 
     await vi.waitFor(() => expect(intentos).toHaveBeenCalledTimes(1), { timeout: 10_000 });
     expect(await rl('mcp:x', 1, 60_000)).toBe(false);
     vi.doUnmock('@/lib/seguridad/registro_acceso');
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// `cubetaActual` (escaneo 2-dic-2026, F1/F10) — LEER cuánto lleva una cubeta SIN cobrarla. La necesitan dos frenos que se miran
+// antes de gastar y se cobran después: el cupo global de altas de /api/lead (para que un anónimo no lo agote ni lo use de oráculo
+// de existencia) y el conteo de la ventana de avisos de la calculadora.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('cubetaActual — solo lectura', () => {
+  it('una llave que nadie ha tocado lleva 0', async () => {
+    expect(await cubetaActual('cubeta-virgen', 60_000)).toBe(0);
+  });
+
+  it('cuenta lo cobrado y mirarla NO la cobra (se puede mirar N veces sin moverla)', async () => {
+    const k = 'cubeta-cuenta';
+    await rateLimit(k, 10, 60_000);
+    await rateLimit(k, 10, 60_000);
+    for (let i = 0; i < 5; i++) expect(await cubetaActual(k, 60_000)).toBe(2);
+    // y el siguiente cobro es el TERCERO, no el octavo
+    await rateLimit(k, 10, 60_000);
+    expect(await cubetaActual(k, 60_000)).toBe(3);
+  });
+
+  it('lleva la cuenta también de los intentos que NO pasaron (la cubeta agotada sigue visible)', async () => {
+    const k = 'cubeta-agotada';
+    for (let i = 0; i < 4; i++) await rateLimit(k, 2, 60_000);
+    expect(await cubetaActual(k, 60_000)).toBeGreaterThanOrEqual(2);
+    expect(await limiteAgotado(k, 2, 60_000)).toBe(true);
+  });
+
+  it('la ventana se desliza: pasado el minuto la cubeta vuelve a 0', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    await rateLimit('cubeta-ventana', 5, 60_000);
+    await rateLimit('cubeta-ventana', 5, 60_000);
+    expect(await cubetaActual('cubeta-ventana', 60_000)).toBe(2);
+    vi.setSystemTime(60_001);
+    expect(await cubetaActual('cubeta-ventana', 60_000)).toBe(0);
+  });
+
+  it('llaves distintas no se mezclan', async () => {
+    await rateLimit('cubeta-uno', 5, 60_000);
+    expect(await cubetaActual('cubeta-uno', 60_000)).toBe(1);
+    expect(await cubetaActual('cubeta-dos', 60_000)).toBe(0);
+  });
+
+  it('limiteAgotado sigue siendo cubetaActual >= límite (no cambió su contrato)', async () => {
+    const k = 'cubeta-limite';
+    await rateLimit(k, 3, 60_000);
+    await rateLimit(k, 3, 60_000);
+    expect(await limiteAgotado(k, 3, 60_000)).toBe(false);
+    await rateLimit(k, 3, 60_000);
+    expect(await limiteAgotado(k, 3, 60_000)).toBe(true);
   });
 });

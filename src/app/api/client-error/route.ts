@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { rateLimit, clientIp } from '@/lib/ratelimit';
 import { leerTextoAcotado } from '@/lib/http/cuerpo_acotado';
 import { logger } from '@/lib/logger';
+import { nombreDeEventoCliente } from './eventos_cliente';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -33,14 +34,10 @@ function sanear(valor: unknown, maxLargo: number): string {
   return valor.replace(/[\r\n\t]+/g, ' ').trim().slice(0, maxLargo);
 }
 
-// A37-S08-05: el nombre de evento lo controla quien llama. Solo se aceptan
-// identificadores con punto (`app.global_error`), cortos; cualquier otra forma
-// cae a un nombre fijo para no inflar la cardinalidad de logs/Sentry.
-const SEGMENTO_EVENTO = /^[a-z][a-z0-9_]{0,39}$/i;
-function eventoValido(nombre: string): boolean {
-  const partes = nombre.split('.');
-  return partes.length <= 4 && partes.every((p) => SEGMENTO_EVENTO.test(p));
-}
+// A37-S08-05 → F21 (escaneo 2-dic-2026): el nombre de evento lo controla quien llama, y una FORMA válida
+// (identificador con puntos) no acota nada: cada nombre distinto abría un issue de Sentry. Ahora solo
+// los nombres de los error boundaries del producto pasan tal cual; todo lo demás cae a un nombre fijo
+// (ver `eventos_cliente.ts`, que es la lista cerrada y explica por qué).
 const MAX_CLAVES_META = 16;
 const MAX_LARGO_VALOR = 200;
 
@@ -99,7 +96,7 @@ export async function POST(req: Request) {
   };
   const nivel = NIVELES.has(level as string) ? (level as 'warn' | 'error') : 'error';
   const nombre = sanear(msg, 80);
-  const evento = `client.${nombre ? (eventoValido(nombre) ? nombre : 'evento_no_reconocido') : 'sin_evento'}`;
+  const evento = `client.${nombreDeEventoCliente(nombre)}`;
   const detalle = meta && typeof meta === 'object' && !Array.isArray(meta)
     ? acotarMeta(meta as Record<string, unknown>)
     : {};

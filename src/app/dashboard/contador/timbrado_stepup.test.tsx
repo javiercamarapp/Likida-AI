@@ -26,8 +26,9 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 vi.mock('@/lib/supabase/server', () => ({
   supabaseServer: async () => ({ auth: { mfa: {
-    listFactors: async () => ({ data: { totp: [{ id: 'f1', status: 'verified' }] }, error: null }),
-    getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: m.aal, currentAuthenticationMethods: [] }, error: null }),
+    // Factor de hace 30 días y sesión iniciada hace 1 h (marca `otp`): sin AAL2 el veredicto es `retar` (falta el código), no `factor_reciente`.
+    listFactors: async () => ({ data: { totp: [{ id: 'f1', status: 'verified', created_at: new Date(Date.now() - 30 * 86_400_000).toISOString() }] }, error: null }),
+    getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: m.aal, currentAuthenticationMethods: [{ method: 'otp', timestamp: Math.floor(Date.now() / 1000) - 3600 }] }, error: null }),
   } } }),
 }));
 vi.mock('../../admin/ui/forma', () => ({ FormaConAviso: () => null }));
@@ -58,19 +59,19 @@ beforeEach(() => {
 describe('R7-A3 timbrado: perfil fiscal', () => {
   it('pasar a producción sin AAL2 vigente falla cerrado y no guarda', async () => {
     const r = await (await cargar())(null, forma('AAA010101AAA', 'produccion'));
-    expect(r.error).toMatch(/segundo factor/);
+    expect(r.error).toMatch(/Escribe el código de tu app/);
     expect(m.guardar).not.toHaveBeenCalled();
   });
   it('cambiar el RFC sin AAL2 vigente falla cerrado', async () => {
     const r = await (await cargar())(null, forma('BBB020202BBB', 'sandbox'));
-    expect(r.error).toMatch(/segundo factor/);
+    expect(r.error).toMatch(/Escribe el código de tu app/);
     expect(m.guardar).not.toHaveBeenCalled();
   });
   it('si no se pudo leer el perfil vigente, cierra', async () => {
     const accion = await cargar(); // la pantalla se pintó bien; la base cae justo antes de guardar
     m.vigente = { data: null, error: { message: 'caída' } };
     const r = await accion(null, forma('AAA010101AAA', 'sandbox'));
-    expect(r.error).toMatch(/segundo factor/);
+    expect(r.error).toMatch(/Escribe el código de tu app/);
     expect(m.guardar).not.toHaveBeenCalled();
   });
   it('con AAL2 reciente sí guarda', async () => {
@@ -78,8 +79,8 @@ describe('R7-A3 timbrado: perfil fiscal', () => {
     // un AAL2 sin marca de tiempo no se prueba reciente: se inyecta una verificación TOTP de hace un minuto
     const srv = await import('@/lib/supabase/server');
     vi.spyOn(srv, 'supabaseServer').mockResolvedValue({ auth: { mfa: {
-      listFactors: async () => ({ data: { totp: [{ id: 'f1', status: 'verified' }] }, error: null }),
-      getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal2', currentAuthenticationMethods: [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) - 60 }] }, error: null }),
+      listFactors: async () => ({ data: { totp: [{ id: 'f1', status: 'verified', created_at: new Date(Date.now() - 30 * 86_400_000).toISOString() }] }, error: null }),
+      getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal2', currentAuthenticationMethods: [{ method: 'otp', timestamp: Math.floor(Date.now() / 1000) - 3600 }, { method: 'totp', timestamp: Math.floor(Date.now() / 1000) - 60 }] }, error: null }),
     } } } as never);
     const r = await (await cargar())(null, forma('AAA010101AAA', 'produccion'));
     expect(r.ok).toMatch(/guardado/);

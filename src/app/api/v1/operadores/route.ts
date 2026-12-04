@@ -52,6 +52,7 @@ import {
   leerCuerpo, leerLlaveIdempotencia, escribir, huella,
   texto, CampoInvalido,
 } from '../_escritura';
+import { actorDeAcceso } from '../_actor_acceso';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -370,7 +371,9 @@ export async function POST(req: Request) {
       const r = await importarOperadores(acceso.tenantId, buenas, {
         origen: 'api',
         terminalId,
-        actor: { id: `llave:${acceso.rol}` },
+        // F22: quien firma es la llave (`actor_email: llave-api:<8>`) o la persona de la sesión. Antes iba `{ id: 'llave:llave:administracion' }`:
+        // no es un uuid, la base rechazaba el insert y la fila `operador.importados` de la bitácora nunca se escribía.
+        actor: await actorDeAcceso(acceso),
       });
       // `importarOperadores` solo pone `error` cuando NO escribió nada porque
       // no pudo leer el padrón. Fallar cerrado: se lanza para que salga un 503

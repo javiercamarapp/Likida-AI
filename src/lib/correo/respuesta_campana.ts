@@ -25,10 +25,16 @@
 //      pidió la baja ya no tiene datos que purgar — el paso 2 la adelantó.
 //   4. Avisa al operador: el cierre es humano; la máquina jamás contesta una
 //      respuesta.
+//
+// Una BAJA cuyo remitente NO se pudo verificar (`respuesta_campana_remitente.ts`: el `From` de un correo lo
+// falsifica cualquiera) entra con `{ bajaSinVerificar: true }` y es el caso inverso: NO suprime ni borra nada. Solo
+// detiene la cadencia (reversible) y manda un aviso PROPIO por prospecto (R3-3) para que una persona verifique al
+// remitente; nada de lo que escribió el remitente llega al historial ni al aviso.
 // ═══════════════════════════════════════════════════════════════════════════
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { suprimirCorreo } from '@/lib/likida/agentes/enviador';
-import { alertarOperador } from '@/lib/observability/alerta';
+import { alertarOperador, type TextoInformativo } from '@/lib/observability/alerta';
+import { rateLimit } from '@/lib/ratelimit';
 import { logger } from '@/lib/logger';
 import { direccionDeEncabezado } from '@/lib/correo/remitente';
 
@@ -111,15 +117,103 @@ export function esBaja(asunto: string | null, cuerpo: string | null): boolean {
   return /\bbaja\b/i.test(nuevo) || /\bunsubscribe\b/i.test(nuevo);
 }
 
-/** El texto visible de un cuerpo que puede venir en HTML (sin lo citado: blockquote / gmail_quote). */
+/**
+ * Cuántos caracteres de `text` y de `html` se leen (R3-2). El buzón de campaña (avisos@) está abierto a cualquiera, así que
+ * el cuerpo es una entrada hostil posible; el criterio de BAJA solo mira los primeros 4,000 caracteres del texto NUEVO
+ * (`textoNuevo`), que en una respuesta real van al inicio: procesar más no cambia el veredicto y sí el costo.
+ */
+export const MAX_CARACTERES_CUERPO = 50_000;
+
+/**
+ * Quita de `html` cada bloque que abre con `apertura` y cierra con el PRIMER `cierre` posterior (lo mismo que
+ * `.replace(/<x[\s\S]*?<\/x>/gi, ' ')`), pero en tiempo LINEAL: aquella expresión, con muchas aperturas y ningún cierre,
+ * recorre hasta el final desde CADA apertura (cuadrática). Aquí, si ya no hay cierre, tampoco lo habrá para las aperturas
+ * siguientes y se corta. Sin cierre no hay bloque: el texto queda como está.
+ */
+function quitarBloques(html: string, apertura: RegExp, cierre: RegExp, largoApertura: number): string {
+  let salida = '';
+  let desde = 0;
+  for (;;) {
+    apertura.lastIndex = desde;
+    const a = apertura.exec(html);
+    if (!a) break;
+    cierre.lastIndex = a.index + largoApertura;
+    const c = cierre.exec(html);
+    if (!c) break;
+    salida += `${html.slice(desde, a.index)} `;
+    desde = c.index + c[0].length;
+  }
+  return salida + html.slice(desde);
+}
+
+/**
+ * Corta desde el primer `<div …class="…gmail_quote|yahoo_quoted|moz-cite…">` hasta el final (el hilo citado de Gmail, Yahoo
+ * y Thunderbird). Equivale a `.replace(/<div[^>]*class=["'][^"']*(?:…)[^"']*["'][\s\S]*$/i, ' ')`, que es cuadrática con muchos
+ * `<div` sin `>`; esta recorre cada etiqueta una sola vez. Un `class=` solo cuenta DENTRO de la etiqueta (antes de su primer
+ * `>`), pero su valor llega hasta la siguiente comilla, aunque cruce el `>`.
+ */
+function sinHiloCitadoDeDiv(html: string): string {
+  const abre = /<div/gi;
+  const clase = /class=["']/gi;
+  const comilla = /["']/g;
+  let desde = 0;
+  for (;;) {
+    abre.lastIndex = desde;
+    const a = abre.exec(html);
+    if (!a) return html;
+    const inicio = a.index + 4;
+    const fin = html.indexOf('>', inicio);
+    const limite = fin === -1 ? html.length : fin;
+    // Solo se busca `class=` dentro de ESTA etiqueta: así cada carácter se examina una vez en todo el recorrido.
+    const etiqueta = html.slice(inicio, limite);
+    clase.lastIndex = 0;
+    for (let c = clase.exec(etiqueta); c; c = clase.exec(etiqueta)) {
+      const valorDesde = inicio + c.index + c[0].length;
+      comilla.lastIndex = valorDesde;
+      const cierra = comilla.exec(html);
+      // Sin comilla de cierre no hay valor completo, ni aquí ni en ninguna etiqueta posterior (todas necesitan su comilla).
+      if (!cierra) return html;
+      if (/gmail_quote|yahoo_quoted|moz-cite/i.test(html.slice(valorDesde, cierra.index))) return `${html.slice(0, a.index)} `;
+    }
+    if (fin === -1) return html;
+    desde = fin + 1;
+  }
+}
+
+/** Lo mismo que `.replace(/<[^>]+>/g, ' ')` (cada `<` hasta el primer `>` posterior, con al menos un carácter en medio), en tiempo lineal. */
+function sinEtiquetas(html: string): string {
+  let salida = '';
+  let desde = 0;
+  for (;;) {
+    const abre = html.indexOf('<', desde);
+    if (abre === -1) break;
+    const cierra = html.indexOf('>', abre + 1);
+    // Sin más `>` ninguna `<` posterior cierra una etiqueta: el resto es texto.
+    if (cierra === -1) break;
+    if (cierra === abre + 1) {
+      // `<>`: sin nombre no es una etiqueta; se queda como texto.
+      salida += html.slice(desde, abre + 1);
+      desde = abre + 1;
+      continue;
+    }
+    salida += `${html.slice(desde, abre)} `;
+    desde = cierra + 1;
+  }
+  return salida + html.slice(desde);
+}
+
+/**
+ * El texto visible de un cuerpo que puede venir en HTML (sin lo citado: blockquote / gmail_quote). R3-2: la entrada se acota
+ * (`MAX_CARACTERES_CUERPO`) y todo el recorrido es lineal; con expresiones perezosas un `'<style'` repetido tardaba segundos.
+ */
 export function textoPlano(texto: string | undefined, html: string | undefined): string {
-  if (texto?.trim()) return texto;
-  return (html ?? '')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<blockquote[\s\S]*?<\/blockquote>/gi, ' ')
-    .replace(/<div[^>]*class=["'][^"']*(?:gmail_quote|yahoo_quoted|moz-cite)[^"']*["'][\s\S]*$/i, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ');
+  const plano = typeof texto === 'string' ? texto.slice(0, MAX_CARACTERES_CUERPO) : '';
+  if (plano.trim()) return plano;
+  // Límite conocido (N-4): en un correo solo HTML con más de 50,000 caracteres de estilos antes del texto, la palabra BAJA queda fuera de este recorte y entra como respuesta común (nunca como BAJA falsa); hoy no se alcanza porque el webhook no trae cuerpo.
+  const crudo = typeof html === 'string' ? html.slice(0, MAX_CARACTERES_CUERPO) : '';
+  const sinEstilos = quitarBloques(crudo, /<style/gi, /<\/style>/gi, '<style'.length);
+  const sinCitas = quitarBloques(sinEstilos, /<blockquote/gi, /<\/blockquote>/gi, '<blockquote'.length);
+  return sinEtiquetas(sinHiloCitadoDeDiv(sinCitas)).replace(/\s+/g, ' ');
 }
 
 export interface RespuestaCampanaEvento {
@@ -296,25 +390,97 @@ export async function borrarDatosPersonaPorBajaPorCorreo(correo: string): Promis
 }
 
 export type ResultadoRespuesta =
-  | { ok: true; resultado: 'respuesta_registrada' | 'baja_registrada' | 'baja_sin_prospecto' | 'respuesta_sin_prospecto' | 'sin_remitente' }
+  | { ok: true; resultado: 'respuesta_registrada' | 'baja_registrada' | 'baja_sin_prospecto' | 'respuesta_sin_prospecto' | 'baja_sin_verificar' | 'sin_remitente' }
   /** El historial no se pudo escribir: el llamador contesta 503 para que el
    *  proveedor reintente — perder la respuesta deja al SDR insistiéndole a
    *  quien ya contestó. La supresión de una BAJA es idempotente, así que el
    *  reintento no duplica nada que importe. */
   | { ok: false; motivo: string };
 
+/** Cómo se procesa una respuesta que `planDeRespuesta` (`respuesta_campana_remitente.ts`) ya evaluó. */
+export interface OpcionesRespuestaCampana {
+  /**
+   * El texto plano del cuerpo YA calculado con `textoPlano` sobre este mismo evento: evita repetir lo más caro del camino
+   * (R3-2). Sin él se calcula aquí. No es una vía para afirmar una BAJA: el veredicto sigue saliendo de `esBaja`.
+   */
+  cuerpo?: string;
+  /**
+   * La respuesta pide la BAJA pero el remitente NO quedó verificado: no se suprime ni se borra nada. Se registra como una
+   * respuesta (la cadencia del SDR se detiene; eso es reversible) con un texto FIJO —del asunto o del cuerpo del remitente no
+   * se guarda nada— y el operador recibe un aviso propio por prospecto para verificar al remitente y, si es real, suprimirlo.
+   */
+  bajaSinVerificar?: boolean;
+}
+
+/** Lo que el historial guarda de una BAJA sin verificar: fijo, sin una sola palabra del remitente (puede ser un tercero). */
+export const RESUMEN_BAJA_SIN_VERIFICAR = 'Escribió pidiendo BAJA: remitente SIN verificar; no se suprimió nada, revisar a mano';
+
+/**
+ * Cuántos avisos de «BAJA sin verificar» (uno por prospecto) salen por hora. Los provoca un remitente ANÓNIMO —el buzón es
+ * abierto y el `From` se falsifica—: sin tope, quien conozca direcciones de prospectos le mandaría al operador un correo por
+ * cada una (el mismo defecto que F55 cerró en la calculadora) y gastaría la cuota de Resend que comparten los correos que sí
+ * importan. Pasado el tope sale UN aviso agregado por hora y cada respuesta sigue quedando en el historial del prospecto.
+ */
+export const TOPE_AVISOS_BAJA_SIN_VERIFICAR_HORA = 10;
+const HORA_MS = 60 * 60 * 1000;
+const LLAVE_TOPE_AVISOS_BAJA_SIN_VERIFICAR = 'campania:baja_sin_verificar:avisos';
+
+const DETALLE_BAJA_SIN_VERIFICAR =
+  'BAJA SIN VERIFICAR: un prospecto contestó pidiendo la baja y no se pudo comprobar que el mensaje fuera suyo; no se suprimió nada ni se borró ningún dato. Verifica al remitente y, si es real, suprímelo a mano.';
+
+const TEXTO_BAJA_SIN_VERIFICAR: TextoInformativo = {
+  asunto: '[Likida] BAJA SIN VERIFICAR: revisar a mano',
+  titulo: 'BAJA sin verificar',
+  avance: 'Un prospecto contestó pidiendo la baja y no se pudo comprobar que fuera él; no se suprimió nada.',
+  parrafos: [
+    'BAJA SIN VERIFICAR: alguien contestó un correo de campaña pidiendo la baja, pero no se pudo comprobar que el mensaje venga de esa persona (el remitente de un correo lo falsifica cualquiera). No se suprimió ninguna dirección ni se borró ningún dato: solo se detuvo la cadencia de envíos, que se puede reanudar.',
+    'Verifica al remitente (escríbele por otro canal desde el Cerebro de ventas) y, si la baja es real, suprímelo a mano: hoy no hay un botón para eso, es una fila en la tabla correo_suprimido. La liga de baja de un clic que va en el pie de cada correo sí actúa sola.',
+  ],
+};
+
+const TEXTO_TOPE_BAJA_SIN_VERIFICAR: TextoInformativo = {
+  asunto: '[Likida] Muchas BAJAS SIN VERIFICAR en una hora',
+  titulo: 'Muchas bajas sin verificar',
+  avance: `Llegaron más de ${TOPE_AVISOS_BAJA_SIN_VERIFICAR_HORA} respuestas que piden la baja sin poder verificar al remitente en una hora.`,
+  parrafos: [
+    `BAJAS SIN VERIFICAR: en la última hora llegaron más de ${TOPE_AVISOS_BAJA_SIN_VERIFICAR_HORA} respuestas a la campaña que piden la baja sin que se pudiera comprobar al remitente. Puede ser un envío masivo falso. No se suprimió nada ni se borró ningún dato.`,
+    'Cada respuesta quedó en el historial de su prospecto: revísalas en el Cerebro de ventas y suprime a mano (tabla correo_suprimido) las que sean reales. Para no llenar tu bandeja, hasta dentro de una hora no saldrá otro aviso de este tipo.',
+  ],
+};
+
+/** El aviso al operador por una BAJA sin verificar: uno por prospecto y hora; pasado el tope por hora, uno solo agregado. Nunca lanza. */
+async function avisarBajaSinVerificar(prospectoId: string): Promise<void> {
+  // Cuenta cada aviso que se intenta (también los que el piso por prospecto descartaría): bajo ataque la señal sigue siendo «hay un volumen anormal».
+  const cabe = await rateLimit(LLAVE_TOPE_AVISOS_BAJA_SIN_VERIFICAR, TOPE_AVISOS_BAJA_SIN_VERIFICAR_HORA, HORA_MS, { fallaCerrado: false });
+  if (!cabe) {
+    await alertarOperador(
+      'campania.baja_sin_verificar',
+      { codigo: 'campania_baja_sin_verificar_tope', error: `Más de ${TOPE_AVISOS_BAJA_SIN_VERIFICAR_HORA} bajas sin verificar en una hora; no se suprimió nada.` },
+      TEXTO_TOPE_BAJA_SIN_VERIFICAR,
+    );
+    return;
+  }
+  // `prospectoId` entra a la huella del piso de `alertarOperador`: un aviso por prospecto, no uno por hora para todos.
+  await alertarOperador(
+    'campania.baja_sin_verificar',
+    { codigo: 'campania_baja_sin_verificar', prospectoId, error: DETALLE_BAJA_SIN_VERIFICAR },
+    TEXTO_BAJA_SIN_VERIFICAR,
+  );
+}
+
 /**
  * Procesa UNA respuesta al buzón de campaña. La supresión va PRIMERO (la
  * promesa del pie no puede depender de que encontremos al prospecto); el
  * historial después; el aviso al operador al final, best-effort.
  */
-export async function procesarRespuestaCampana(d: RespuestaCampanaEvento): Promise<ResultadoRespuesta> {
+export async function procesarRespuestaCampana(d: RespuestaCampanaEvento, opciones: OpcionesRespuestaCampana = {}): Promise<ResultadoRespuesta> {
   const remitente = extraerCorreo(d.from);
   if (!remitente) return { ok: true, resultado: 'sin_remitente' };
 
-  const asunto = (d.subject ?? '').slice(0, 200);
-  const cuerpo = textoPlano(d.text, d.html);
-  const baja = esBaja(asunto, cuerpo);
+  // BAJA sin verificar: del remitente no se lee ni el asunto ni el cuerpo (no se guardan, y no se vuelve a decidir nada con ellos).
+  const sinVerificar = opciones.bajaSinVerificar === true;
+  const asunto = sinVerificar ? '' : (d.subject ?? '').slice(0, 200);
+  const baja = !sinVerificar && esBaja(asunto, opciones.cuerpo ?? textoPlano(d.text, d.html));
   if (baja) await suprimirCorreo(remitente, 'baja pedida (respuesta de campaña)');
 
   // El prospecto: por su correo principal o por cualquiera de los hallados.
@@ -323,8 +489,8 @@ export async function procesarRespuestaCampana(d: RespuestaCampanaEvento): Promi
   const { prospectoId, esContactoPrincipal } = resuelto;
 
   if (!prospectoId) {
-    logger.info('campania.respuesta_sin_prospecto', { baja });
-    return { ok: true, resultado: baja ? 'baja_sin_prospecto' : 'respuesta_sin_prospecto' };
+    logger.info('campania.respuesta_sin_prospecto', { baja, bajaSinVerificar: sinVerificar });
+    return { ok: true, resultado: baja ? 'baja_sin_prospecto' : sinVerificar ? 'baja_sin_verificar' : 'respuesta_sin_prospecto' };
   }
 
   // AUDITORÍA 25 (ALTO): el borrado real, ANTES del historial — la promesa
@@ -344,14 +510,21 @@ export async function procesarRespuestaCampana(d: RespuestaCampanaEvento): Promi
   // adelantó), pero el prospecto sigue sin calificar para la purga por este
   // mismo renglón — es un efecto del filtro de frialdad de 0258, no de esta
   // función, y no se corrige aquí porque exigiría tocar esa migración.
+  const resumen = sinVerificar ? RESUMEN_BAJA_SIN_VERIFICAR : baja ? 'Pidió BAJA' : `Contestó: «${asunto || 'sin asunto'}»`;
   const { error: errContacto } = await supabaseAdmin().from('prospecto_contacto').insert({
     prospecto_id: prospectoId, canal: 'correo', direccion: 'respuesta',
-    resumen: (baja ? 'Pidió BAJA' : `Contestó: «${asunto || 'sin asunto'}»`).slice(0, 300),
+    resumen: resumen.slice(0, 300),
     actor_id: null,
   });
   if (errContacto) return { ok: false, motivo: `historial no escrito: ${errContacto.message}` };
 
   // El humano toma la conversación — la máquina jamás contesta.
+  if (sinVerificar) {
+    // R3-3: aviso PROPIO (código y piso por prospecto): con el de «respuesta común» compartía la hora con cualquier contestación.
+    await avisarBajaSinVerificar(prospectoId);
+    logger.info('campania.respuesta', { prospecto: prospectoId, baja: false, bajaSinVerificar: true });
+    return { ok: true, resultado: 'baja_sin_verificar' };
+  }
   await alertarOperador('campania.respuesta', {
     error: baja
       ? 'Un prospecto contestó pidiendo BAJA — quedó suprimido; nada que hacer salvo tomar nota.'

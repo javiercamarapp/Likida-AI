@@ -98,7 +98,10 @@ export async function GET(req: Request) {
     // Lo mismo para el correo (fallidas, por reintentar, sin configurar, sin confirmar, errores de fila) y el pull (una flota que no se pudo leer).
     const c = r.correo;
     const riesgoReenvio = !!c && ((c.sinAnotar ?? 0) > 0 || (c.duplicadosDetenidos ?? 0) > 0);
-    const correoSinTerminar = !!c && (c.fallidas > 0 || c.reintentar > 0 || c.sinConfigurar > 0 || c.sinConfirmar > 0 || c.errores > 0 || riesgoReenvio);
+    // R4-T3/T4: también es trabajo sin terminar lo que el resumen cuenta aparte: entregas que el reloj aplazó a la pasada siguiente (con varias
+    // flotas con cola y descargas lentas el latido decía «ok» mientras nada salía) y un reclamo que cayó del reparto por turnos al de antigüedad.
+    const correoSinTerminar = !!c && (c.fallidas > 0 || c.reintentar > 0 || c.sinConfigurar > 0 || c.sinConfirmar > 0 || c.errores > 0 || riesgoReenvio
+      || (c.aplazadasPorTiempo ?? 0) > 0 || (c.reclamoEquitativoFallo ?? 0) > 0);
     const parcial = r.fallidas > 0 || r.reintentar > 0 || r.avisos.reintentar > 0 || r.avisos.fallidos > 0
       || correoSinTerminar || r.cortadoPorReloj === true || (r.pull?.errores ?? 0) > 0 || (r.huerfanasCorreo?.confirmadas ?? 0) > 0
       // 30-nov-2026: una flota cuya fase «Necesitan atención» falló no avisó a su encargado.

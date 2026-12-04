@@ -14,6 +14,7 @@ import { COLOR_EMBUDO, esProspectoTerminal } from '@/lib/admin/prospectos-mapa-c
 import { leerRespuestaMensaje } from '../respuesta_mensaje';
 import { hrefWa, hrefCorreo, mensajeWa, correoProspecto } from '../mensajes';
 import { fechaHoraMx, numero } from '@/lib/formato';
+import { hrefMailtoSeguro } from '@/lib/seguridad/forma_correo_publico';
 import { Boton, Chip, FilaTarjetas, Icono, StatusChip, Tarjeta, clasesBoton } from '../../../ui-v2/componentes';
 import { EsqueletoFicha } from '../../../ui-v2/esqueletos';
 import { observadas } from '../../sello-observado';
@@ -42,6 +43,18 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactN
       <dd data-vacio={vacio || undefined}>{vacio ? t('mapa_prospectos_detalle.no_disponible') : children}</dd>
     </div>
   );
+}
+
+/**
+ * F29 (escaneo 2-dic-2026): el correo de un prospecto puede venir de un formulario PÚBLICO. Solo se vuelve enlace `mailto:` si tiene forma
+ * de correo, y entonces va codificado (`a@b.com?bcc=x` ya no abre cabeceras en el cliente de correo); si no, se pinta como texto.
+ */
+function EnlaceCorreo({ correo: crudo, conIcono = false }: { correo: string; conIcono?: boolean }) {
+  // Un espacio final (filas del censo, pegados) no debe quitarle el enlace a un correo legítimo.
+  const correo = crudo.trim();
+  const href = hrefMailtoSeguro(correo);
+  const contenido = <>{conIcono && <Icono icono={Mail} tam={14} />}{correo}</>;
+  return href ? <a href={href}>{contenido}</a> : <span>{contenido}</span>;
 }
 
 export function Detalle({ p }: { p: DetalleProspecto }) {
@@ -126,7 +139,7 @@ export function Detalle({ p }: { p: DetalleProspecto }) {
                 </div>
                 {per.puesto && <p>{per.puesto}</p>}
                 {per.telefono && <a href={`tel:${per.telefono}`}><Icono icono={Phone} tam={14} />{per.telefono}</a>}
-                {per.correo && <a href={`mailto:${per.correo}`}><Icono icono={Mail} tam={14} />{per.correo}</a>}
+                {per.correo && <EnlaceCorreo correo={per.correo} conIcono />}
                 {per.linkedin && <a href={per.linkedin} target="_blank" rel="noreferrer"><Icono icono={Link2} tam={14} />{t('mapa_prospectos_detalle.linkedin')}</a>}
                 <p className="cer-prospecto__tenue">{origenLabel(t)[per.origen] ?? per.origen}{per.evidencia ? `: ${per.evidencia}` : ''}</p>
               </div>
@@ -139,7 +152,7 @@ export function Detalle({ p }: { p: DetalleProspecto }) {
       <Tarjeta titulo={t('mapa_prospectos_detalle.ficha')}>
         <dl className="cer-ficha__datos">
           <Dato etiqueta={t('mapa_prospectos_detalle.telefono')}>{p.telefono ? <a href={`tel:${p.telefono}`}>{p.telefono}</a> : null}</Dato>
-          <Dato etiqueta={t('mapa_prospectos_detalle.correo')}>{p.correo ? <a href={`mailto:${p.correo}`}>{p.correo}</a> : null}</Dato>
+          <Dato etiqueta={t('mapa_prospectos_detalle.correo')}>{p.correo ? <EnlaceCorreo correo={p.correo} /> : null}</Dato>
           <Dato etiqueta={t('mapa_prospectos_detalle.sitio')}>
             {p.sitio ? (
               <span>

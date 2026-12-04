@@ -173,3 +173,128 @@ describe('unirEstados', () => {
     expect(unirEstados([JSON.stringify({ cookies: [], origins: [] })])).toBeNull();
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// F11 (escaneo de seguridad del 2-dic-2026): recortar por DOMINIO no bastaba.
+//
+// Una cookie del dominio del portal pero con la forma rota (`name` que no es
+// texto, `expires` fuera de rango, `sameSite` inventado, `path` vacío…) pasaba el
+// filtro, se guardaba cifrada y, en la corrida siguiente, Playwright la rechazaba
+// al crear el contexto. Ese fallo ocurre ANTES de que el cuerpo del lote corra:
+// el cron lo leía como «Chromium no arrancó» y dejaba sin intentar a TODAS las
+// flotas que venían después — y como la fila rota seguía guardada, se repetía en
+// cada corrida. La forma se valida AL GUARDAR y AL RESTAURAR.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('F11 · la FORMA de lo que se guarda y se restaura', () => {
+  const PORTAL = 'https://facturacion.lagas.com.mx/';
+  const buena = { name: 'lg_session', value: 'abc', domain: '.lagas.com.mx', path: '/', expires: -1, httpOnly: true, secure: true, sameSite: 'Lax' };
+  const bolsa = (cookies: unknown[], origins: unknown[] = []) => JSON.stringify({ cookies, origins });
+  const nombres = (estado: string | null) => (JSON.parse(estado!) as { cookies: Array<{ name: string }> }).cookies.map((c) => c.name);
+
+  /** Cookies del dominio del portal que Playwright (o Chromium al fijarlas) rechaza. */
+  const ROTAS: Array<[string, Record<string, unknown>]> = [
+    ['un name que no es texto', { ...buena, name: 42 }],
+    ['sin value', { ...buena, value: undefined }],
+    ['un value null', { ...buena, value: null }],
+    ['un path vacío', { ...buena, path: '' }],
+    ['un path sin barra inicial', { ...buena, path: 'sin-barra' }],
+    ['un expires que no es número', { ...buena, expires: 'mañana' }],
+    ['un expires null', { ...buena, expires: null }],
+    ['un expires negativo distinto de -1', { ...buena, expires: -5 }],
+    ['un expires más allá del año 9999', { ...buena, expires: 253_402_300_800 }],
+    ['un httpOnly que no es booleano', { ...buena, httpOnly: 'sí' }],
+    ['un secure que no es booleano', { ...buena, secure: 1 }],
+    ['un sameSite inventado', { ...buena, sameSite: 'Cualquiera' }],
+    ['SameSite=None sin Secure', { ...buena, sameSite: 'None', secure: false }],
+    ['el prefijo __Secure- sin Secure', { ...buena, name: '__Secure-sid', secure: false }],
+    ['el prefijo __Host- con un path distinto de /', { ...buena, name: '__Host-sid', path: '/app' }],
+    ['un name con «;»', { ...buena, name: 'a;b' }],
+    ['un name con «=»', { ...buena, name: 'a=b' }],
+    ['un value con salto de línea', { ...buena, value: 'a\r\nSet-Cookie: x=y' }],
+    ['un nombre más un valor de más de 4 KB', { ...buena, value: 'x'.repeat(5_000) }],
+    ['un partitionKey que no es texto', { ...buena, partitionKey: 5 }],
+  ];
+
+  it.each(ROTAS)('AL GUARDAR: descarta la cookie con %s y conserva la buena', (_caso, rota) => {
+    const r = recortarEstadoAlPortal(bolsa([rota, { ...buena, name: 'sana' }]), PORTAL);
+    expect(nombres(r)).toEqual(['sana']);
+  });
+
+  it.each(ROTAS)('AL RESTAURAR: una fila ya guardada con %s no llega al navegador', (_caso, rota) => {
+    const r = unirEstados([bolsa([rota, { ...buena, name: 'sana' }])]);
+    expect(nombres(r)).toEqual(['sana']);
+  });
+
+  it('entradas que ni siquiera son objetos (null, texto, arreglo) se descartan sin lanzar', () => {
+    const r = recortarEstadoAlPortal(bolsa([null, 'galleta', [], 7, { ...buena, name: 'sana' }]), PORTAL);
+    expect(nombres(r)).toEqual(['sana']);
+    expect(nombres(unirEstados([bolsa([null, 'galleta', [], 7, { ...buena, name: 'sana' }])]))).toEqual(['sana']);
+  });
+
+  it('un expires infinito (1e999 parsea a Infinity) se descarta', () => {
+    const crudo = `{"cookies":[{"name":"inf","value":"1","domain":"lagas.com.mx","path":"/","expires":1e999},{"name":"sana","value":"1","domain":"lagas.com.mx","path":"/"}],"origins":[]}`;
+    expect(nombres(recortarEstadoAlPortal(crudo, PORTAL))).toEqual(['sana']);
+    expect(nombres(unirEstados([crudo]))).toEqual(['sana']);
+  });
+
+  it('si TODAS las cookies del portal están rotas devuelve null: no se guarda una bolsa que diga «vinculado» sobre nada', () => {
+    expect(recortarEstadoAlPortal(bolsa([{ ...buena, path: '' }, { ...buena, name: 7 }]), PORTAL)).toBeNull();
+    expect(unirEstados([bolsa([{ ...buena, path: '' }])])).toBeNull();
+  });
+
+  it('un JSON que es `null`, un arreglo o un número no lanza: devuelve null y la unión sigue con las demás', () => {
+    for (const crudo of ['null', '[]', '7', '"x"']) {
+      expect(recortarEstadoAlPortal(crudo, PORTAL), crudo).toBeNull();
+    }
+    const sana = bolsa([{ ...buena, name: 'sana' }]);
+    expect(nombres(unirEstados(['null', '[]', sana]))).toEqual(['sana']);
+  });
+
+  it('solo viajan los campos que Playwright conoce: nada ajeno llega al cofre ni al navegador', () => {
+    const conAjenos = { ...buena, name: 'con_ajenos', extra: 'ajeno', url: 'https://otro.example/', ['__proto__']: { admin: true } };
+    const r = JSON.parse(recortarEstadoAlPortal(bolsa([conAjenos]), PORTAL)!) as { cookies: Array<Record<string, unknown>> };
+    expect(Object.keys(r.cookies[0]).sort()).toEqual(['domain', 'expires', 'httpOnly', 'name', 'path', 'sameSite', 'secure', 'value']);
+    const u = JSON.parse(unirEstados([bolsa([conAjenos])])!) as { cookies: Array<Record<string, unknown>> };
+    expect(Object.keys(u.cookies[0]).sort()).toEqual(['domain', 'expires', 'httpOnly', 'name', 'path', 'sameSite', 'secure', 'value']);
+  });
+
+  it('LO LEGÍTIMO sobrevive idéntico: lo que Playwright exporta de un portal real no se toca', () => {
+    const legitimas = [
+      { name: 'ASP.NET_SessionId', value: 'a1b2c3d4e5', domain: 'facturacion.lagas.com.mx', path: '/', expires: -1, httpOnly: true, secure: false, sameSite: 'Lax' },
+      { name: '.ASPXAUTH', value: 'ABCDEF0123456789', domain: 'facturacion.lagas.com.mx', path: '/', expires: 1_893_456_000.5, httpOnly: true, secure: true, sameSite: 'None' },
+      { name: '__RequestVerificationToken', value: 'Zm9v-_YmFy=', domain: '.lagas.com.mx', path: '/Capufe/', expires: -1, httpOnly: false, secure: false, sameSite: 'Strict' },
+      { name: '__Secure-id', value: 'a "b" %20 c=d', domain: 'lagas.com.mx', path: '/', expires: -1, httpOnly: false, secure: true, sameSite: 'Lax' },
+      { name: '__Host-sid', value: 'ñandú', domain: 'facturacion.lagas.com.mx', path: '/', expires: -1, httpOnly: true, secure: true, sameSite: 'Lax' },
+      { name: 'sin_opcionales', value: '1', domain: 'lagas.com.mx', path: '/' },
+    ];
+    const guardado = JSON.parse(recortarEstadoAlPortal(bolsa(legitimas), PORTAL)!) as { cookies: unknown[] };
+    expect(guardado.cookies).toEqual(legitimas);
+    const restaurado = JSON.parse(unirEstados([bolsa(legitimas)])!) as { cookies: unknown[] };
+    expect(restaurado.cookies).toEqual(legitimas);
+  });
+
+  describe('los orígenes (localStorage)', () => {
+    it('un origen SIN `localStorage` sale con [] — Playwright lo exige y rechaza el contexto si falta', () => {
+      const origen = { origin: 'https://facturacion.lagas.com.mx' };
+      const guardado = JSON.parse(recortarEstadoAlPortal(bolsa([buena], [origen]), PORTAL)!) as { origins: unknown[] };
+      expect(guardado.origins).toEqual([{ origin: 'https://facturacion.lagas.com.mx', localStorage: [] }]);
+      const restaurado = JSON.parse(unirEstados([bolsa([buena], [origen])])!) as { origins: unknown[] };
+      expect(restaurado.origins).toEqual([{ origin: 'https://facturacion.lagas.com.mx', localStorage: [] }]);
+    });
+
+    it('las entradas de localStorage rotas se descartan y las sanas se conservan idénticas', () => {
+      const origen = {
+        origin: 'https://facturacion.lagas.com.mx',
+        localStorage: [{ name: 'u', value: '1' }, { name: 5, value: 'x' }, { name: 'k' }, null, 'texto', { name: 'v', value: 'dos' }],
+      };
+      const restaurado = JSON.parse(unirEstados([bolsa([buena], [origen])])!) as { origins: unknown[] };
+      expect(restaurado.origins).toEqual([{ origin: 'https://facturacion.lagas.com.mx', localStorage: [{ name: 'u', value: '1' }, { name: 'v', value: 'dos' }] }]);
+    });
+
+    it('un origen que no es una URL http(s) se descarta', () => {
+      const malos = [{ origin: 'javascript:alert(1)', localStorage: [] }, { origin: 'no-es-url', localStorage: [] }, { origin: 7, localStorage: [] }, null];
+      const r = JSON.parse(unirEstados([bolsa([buena], [...malos, { origin: 'https://uno.mx', localStorage: [] }])])!) as { origins: Array<{ origin: string }> };
+      expect(r.origins.map((o) => o.origin)).toEqual(['https://uno.mx']);
+    });
+  });
+});

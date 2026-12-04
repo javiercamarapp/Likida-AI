@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 import { procesarPush } from '@/lib/likida/gps_push/recibir';
 
 // Puerta pública: NO hay sesión. Su única autenticación es la firma HMAC por
-// flota (ver `lib/likida/gps_push/recibir.ts`); el límite de tasa corre antes
-// de leer el cuerpo.
+// flota (ver `lib/likida/gps_push/recibir.ts`); el límite de tasa por IP corre
+// antes de leer el cuerpo y el de la flota solo se cobra tras la firma válida.
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 

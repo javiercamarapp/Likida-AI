@@ -19,7 +19,11 @@
 //      (`remitente_reconocido`), y (c) ya se le respondió antes a ese mismo destino. La PRIMERA vez por cliente queda
 //      `pendiente_confirmacion` hasta que una persona la confirme (`confirmarYResponder`).
 //   5. El correo sale con el candado atómico de la base (`cp_ccp_marcar_respondido`): dos hilos nunca mandan dos veces.
-//      Si el correo no sale, el candado se suelta y queda `error_envio` (el siguiente aviso del mismo UUID reintenta).
+//      Si el correo no sale, el candado se suelta y queda `error_envio`. Un nuevo aviso del mismo UUID NO lo reenvía (A37-S31-08: si el
+//      proveedor aceptó el correo y la respuesta se perdió, duplicaría PDF y XML); lo reintenta una persona (`confirmarYResponder`).
+//      ÚNICA excepción (R4-T8): el plan de la flota que NO se pudo leer (`plan_ilegible`) no llegó ni al proveedor, así que repetirlo no puede
+//      duplicar nada: se reintenta dentro de la misma llamada (`ESPERAS_PLAN_ILEGIBLE_MS`), con el candado tomado y la misma llave, y
+//      ningún reintento arranca pasados ~10 s del primer intento (`PRESUPUESTO_REINTENTO_PLAN_MS`).
 //   6. Adjuntos ≤ 8 MB cada uno (`MAX_ADJUNTO_BYTES`); sin PII en logs (jamás una dirección, un folio o un UUID).
 //
 // Todo entra por `DepsCcp`: se prueba entero con dobles, sin red ni base. El acceso real vive en `ccp_respuesta_repo.ts`.
@@ -87,9 +91,19 @@ export interface DepsCcp {
   marcarRespondido(tenantId: string, id: string): Promise<boolean>;
   /** Suelta el candado cuando el correo NO salió (`cp_ccp_liberar_respuesta`). */
   liberarRespuesta(tenantId: string, id: string): Promise<boolean>;
-  enviarCorreo(para: string, correo: Correo, adjuntos: Array<{ filename: string; content: string; contentType: string }>, idempotencyKey: string): Promise<ResultadoEnvio>;
+  /**
+   * F39 (escaneo de seguridad del 2-dic-2026): `tenantId` es la flota POR CUENTA DE LA CUAL sale la respuesta. La implementación real lo pasa
+   * a `enviarCorreo`, que con él consulta el plan de la flota (`veredictoSalidasDeFlota`): pausada, cancelada o ilegible ⇒ el correo NO sale
+   * (`rechazado`, `plan_en_pausa`) y la respuesta queda en `error_envio`, como cualquier otro envío que no salió. El plan que no se pudo LEER
+   * (`rechazado`, `plan_ilegible`, sin caché) es la excepción: se reintenta (ver `responder`).
+   */
+  enviarCorreo(para: string, correo: Correo, adjuntos: Array<{ filename: string; content: string; contentType: string }>, idempotencyKey: string, tenantId: string): Promise<ResultadoEnvio>;
   /** Telemetría sin PII (nombre del evento + contadores). */
   registrar?(evento: string, datos: Record<string, string | number | boolean>): void;
+  /** La pausa entre los reintentos de un `plan_ilegible` (R4-T8). Sin ella, una espera real; las pruebas la sustituyen por un doble que no espera. */
+  esperar?(ms: number): Promise<void>;
+  /** El reloj (ms) con el que se mide `PRESUPUESTO_REINTENTO_PLAN_MS`. Sin él, `Date.now`; las pruebas ponen uno simulado. */
+  ahoraMs?(): number;
 }
 
 export type CodigoErrorCcp = 'adjunto_grande' | 'xml_invalido' | 'pdf_invalido' | 'no_encontrado' | 'sin_migracion';
@@ -194,6 +208,26 @@ export function correoCcpTimbrado(uuid: string, folio: string | null): Correo {
 
 // ── El envío con candado ────────────────────────────────────────────────────
 
+/**
+ * R4-T8: las esperas (ms) entre los reintentos de un envío que el plan de la flota frenó por NO PODER LEERSE (`plan_ilegible`: una caída de la
+ * lectura, que `enviarCorreo` no recuerda, así que el siguiente intento vuelve a leer). Ese rechazo ocurre ANTES de hablar con el proveedor: el
+ * correo no salió y repetirlo no puede duplicarlo, a diferencia de un timeout (ambiguo, A37-S31-08). Dos reintentos y, si el plan sigue sin leerse,
+ * `error_envio` como cualquier envío que no salió. Una pausa o una cancelación (`plan_en_pausa`, `plan_cancelada`) es una decisión, no una caída:
+ * no se reintenta.
+ */
+export const ESPERAS_PLAN_ILEGIBLE_MS: readonly number[] = [500, 1_500];
+
+/**
+ * R4: margen, desde el PRIMER intento, para ARRANCAR un reintento. Una lectura del plan que se cuelga gasta su tope en cada intento (8 s más 1.5 s
+ * de red de seguridad, `presupuesto.ts`): tres colgadas más las esperas rozaban los ~30 s de `maxDuration` de `/v1/ccp-timbrado`, y si la plataforma
+ * mata la función con el candado tomado la fila queda «respondido» sin correo y el reintento del TMS la ve duplicada. Con este margen una caída rápida
+ * (~2 s) reintenta igual que antes y una lectura colgada acaba en `error_envio` con el candado suelto (el bucle queda por debajo de ~20 s).
+ */
+export const PRESUPUESTO_REINTENTO_PLAN_MS = 10_000;
+
+const esperarMs = (ms: number): Promise<void> => new Promise((fin) => setTimeout(fin, ms));
+const planIlegible = (r: ResultadoEnvio): boolean => !r.ok && r.motivo === 'rechazado' && r.detalle === 'plan_ilegible';
+
 /** Toma el candado, manda el correo y, si no salió, lo suelta. Devuelve si el cliente recibió la respuesta. */
 async function responder(deps: DepsCcp, fila: FilaCcp, destino: string, xml: Uint8Array, pdf: Uint8Array, folio: string | null): Promise<{ respondido: boolean; estado: EstadoCcpTimbrado }> {
   // El destino se fija ANTES de tomar el candado: el RPC exige uno y la fila debe llevar el que se usó.
@@ -203,15 +237,29 @@ async function responder(deps: DepsCcp, fila: FilaCcp, destino: string, xml: Uin
     deps.registrar?.('ccp_respuesta.candado_perdido', { tenant: fila.tenantId });
     return { respondido: false, estado: fila.estado };
   }
-  const res = await deps.enviarCorreo(
-    destino,
-    correoCcpTimbrado(fila.uuid, folio),
-    [
-      { filename: `${fila.uuid}.pdf`, content: base64(pdf), contentType: 'application/pdf' },
-      { filename: `${fila.uuid}.xml`, content: base64(xml), contentType: 'application/xml' },
-    ],
-    `ccp-${fila.tenantId}-${fila.uuid}`,
-  ).catch((): ResultadoEnvio => ({ ok: false, motivo: 'red', detalle: 'excepción' }));
+  // El mismo correo, los mismos adjuntos y la MISMA llave de idempotencia en cada intento.
+  const correo = correoCcpTimbrado(fila.uuid, folio);
+  const adjuntos = [
+    { filename: `${fila.uuid}.pdf`, content: base64(pdf), contentType: 'application/pdf' },
+    { filename: `${fila.uuid}.xml`, content: base64(xml), contentType: 'application/xml' },
+  ];
+  const llave = `ccp-${fila.tenantId}-${fila.uuid}`;
+  const mandar = (): Promise<ResultadoEnvio> => deps.enviarCorreo(destino, correo, adjuntos, llave, fila.tenantId)
+    .catch((): ResultadoEnvio => ({ ok: false, motivo: 'red', detalle: 'excepción' }));
+  const ahoraMs = deps.ahoraMs ?? Date.now;
+  const primerIntento = ahoraMs();
+  let res = await mandar();
+  for (const espera of ESPERAS_PLAN_ILEGIBLE_MS) {
+    if (!planIlegible(res)) break;
+    const transcurrido = ahoraMs() - primerIntento;
+    if (transcurrido + espera >= PRESUPUESTO_REINTENTO_PLAN_MS) {
+      deps.registrar?.('ccp_respuesta.plan_ilegible_sin_reintento', { tenant: fila.tenantId, transcurrido_ms: transcurrido });
+      break;
+    }
+    deps.registrar?.('ccp_respuesta.plan_ilegible_reintento', { tenant: fila.tenantId, espera_ms: espera });
+    await (deps.esperar ?? esperarMs)(espera);
+    res = await mandar();
+  }
   if (res.ok) return { respondido: true, estado: 'respondido' };
   await deps.liberarRespuesta(fila.tenantId, fila.id);
   deps.registrar?.('ccp_respuesta.correo_no_salio', { tenant: fila.tenantId, motivo: res.motivo });

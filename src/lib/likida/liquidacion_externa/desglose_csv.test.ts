@@ -4,7 +4,7 @@ import { aLiquidacionExterna, type DesgloseBitacora } from './desglose_contrato'
 import { netoEnCentavos } from './desglose_reglas';
 import type { ResultadoDesglose } from './desglose_recibir';
 import {
-  desglosesDeCsv, esFormatoDesglose, fechaDeDesglose, importarDesglosesDeArchivo, MAX_BITACORAS_POR_ARCHIVO,
+  desglosesDeCsv, desglosesDeMatriz, esFormatoDesglose, fechaDeDesglose, importarDesglosesDeArchivo, MAX_BITACORAS_POR_ARCHIVO,
 } from './desglose_csv';
 
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
@@ -373,5 +373,55 @@ describe('importarDesglosesDeArchivo: A1-01 conteo de correos y omitidos, y vist
     const r = await importarDesglosesDeArchivo('t1', 'a.csv', bytes(CSV), { recibir: recibir as never }, { simular: true });
     expect(r).toMatchObject({ recibidas: 3, omitidas: 1, correos: 6 });
     expect(recibir.mock.calls.every((c) => (c as unknown[])[2] && ((c as unknown[])[2] as { simular?: boolean }).simular === true)).toBe(true);
+  });
+});
+
+// F25: la agrupación por bitácora dentro de una liquidación era cuadrática (`folios.includes` + un `filter` por bitácora): un CSV
+// con miles de bitácoras distintas bajo UN número de liquidación clavaba el CPU de la petición ANTES del tope de bitácoras.
+describe('desglosesDeMatriz: la agrupación por bitácora es lineal (F25)', () => {
+  const ENC_L = ['terminal', 'bitacora', 'numero_liquidacion', 'numero_pago', 'poliza', 'numero_empleado', 'unidad', 'desde', 'hasta', 'tipo', 'concepto', 'monto'];
+  const fila = (b: string, unidad = 'U-5', tipo = 'percepcion', monto = '100'): string[] =>
+    ['T1', b, '7', '1025', 'P-1', 'E-1', unidad, '2026-10-04', '2026-10-08', tipo, 'Sueldo', monto];
+
+  it('15 000 bitácoras distintas bajo la misma liquidación se procesan en un instante y se rechazan por el tope de la liquidación', () => {
+    const matriz = [ENC_L, ...Array.from({ length: 15_000 }, (_, i) => fila(`B-${i}`))];
+    const t0 = performance.now();
+    const r = desglosesDeMatriz(matriz);
+    const ms = performance.now() - t0;
+    expect(r.desgloses).toEqual([]);
+    expect(r.problemas).toHaveLength(1);
+    expect(r.problemas[0].motivo).toMatch(/más de 100 bitácoras/);
+    expect(ms).toBeLessThan(1_500); // lineal: decenas de ms; cuadrática: ~6 s con 15 000
+  });
+
+  it('el orden y el resultado no cambian: bitácoras intercaladas salen en orden de aparición y los renglones en el de las filas', () => {
+    const r = desglosesDeMatriz([
+      ENC_L,
+      fila('B-2', 'U-5', 'percepcion', '800'),
+      fila('B-1', 'U-5', 'percepcion', '1000'),
+      fila('B-2', 'U-5', 'deduccion', '300'),
+      fila('B-3', 'U-5', 'percepcion', '50'),
+      fila('B-1', 'U-5', 'deduccion', '10'),
+    ]);
+    expect(r.problemas).toEqual([]);
+    expect(r.desgloses).toHaveLength(1);
+    const d = r.desgloses[0];
+    expect(d.bitacora).toBe('B-2');
+    expect(d.bitacoras).toEqual(['B-2', 'B-1', 'B-3']);
+    expect(d.percepciones.map((p) => p.monto)).toEqual([800, 1000, 50]);
+    expect(d.deducciones.map((p) => p.monto)).toEqual([300, 10]);
+  });
+
+  it('dos unidades en la MISMA bitácora siguen diciendo «en la misma bitácora» (y no «liquidación»)', () => {
+    const r = desglosesDeMatriz([ENC_L, fila('B-1', 'U-5'), fila('B-2', 'U-5'), fila('B-1', 'U-9', 'deduccion')]);
+    expect(r.desgloses).toEqual([]);
+    expect(r.problemas.map((p) => p.motivo)).toContainEqual(expect.stringMatching(/unidad trae valores distintos en la misma bitácora/));
+  });
+
+  it('la unidad de la liquidación es la de la primera bitácora que la trae, aunque la primera fila no la tenga', () => {
+    const r = desglosesDeMatriz([ENC_L, fila('B-1', ''), fila('B-2', 'U-7'), fila('B-1', '', 'deduccion', '5')]);
+    expect(r.problemas).toEqual([]);
+    expect(r.desgloses[0].unidad).toBe('U-7');
+    expect(r.desgloses[0].bitacoras).toEqual(['B-1', 'B-2']);
   });
 });

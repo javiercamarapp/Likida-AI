@@ -7,6 +7,7 @@ import { puedeVerArea, puedeVerRuta } from '@/lib/auth/visibilidad';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { versionUi } from '@/lib/auth/version_ui';
 import { leerSeleccionFlota } from '@/lib/auth/admin-context';
+import { veredictoMfaDeSesion } from '@/lib/auth/superadmin-mfa';
 import { topeDiaUsd, gastoChatHoyUsd } from '@/app/api/dashboard/chat/tope';
 import DashboardChrome from './chrome';
 import DashboardChromeV2 from './shell/chrome-v2';
@@ -71,6 +72,18 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (!sesion) redirect('/login?next=%2Fdashboard');
   const { t: tA } = await getT('dashboard_a');
 
+  // F16 (escaneo de seguridad, 2-dic-2026). La puerta del segundo factor del SUPERADMIN (`exigirMfaSuperadmin`) corre en cada página, nunca
+  // aquí, y Mi perfil queda exenta a propósito (ahí se inscribe o se teclea el código): una sesión de superadmin en AAL1 (un enlace mágico
+  // phisheado) o con el AAL2 vencido recibía este layout con la lista COMPLETA de flotas (nombre y uuid, hasta 1,000) dentro del payload.
+  // El mismo veredicto, ANTES de cualquier lectura con el service-role: si no es `ok`, no se lee ni se manda ninguna flota. Para el resto de
+  // los roles, o con la política apagada, `veredictoMfaDeSesion` es `ok` sin tocar Supabase y todo queda idéntico.
+  // Si el veredicto ni siquiera se puede calcular (Auth caído, una env var ausente), se falla CERRADO —sin flotas— y la pantalla sigue
+  // pintando: Mi perfil es justo donde se arregla el segundo factor, y un layout que lanza la tumbaría.
+  let sinPuertaMfa = false;
+  if (sesion.rol === 'superadmin') {
+    try { sinPuertaMfa = (await veredictoMfaDeSesion(sesion)) !== 'ok'; } catch { sinPuertaMfa = true; }
+  }
+
   // El widget de uso del sidebar (16-ago-2026): cuánto del presupuesto
   // diario de análisis con IA lleva usado HOY el tenant — el MISMO número
   // que frena al endpoint del chat (./api/dashboard/chat/tope.ts). Solo
@@ -80,7 +93,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // El perfil de la flota (0770) recorta el menú. Para un superadmin es la flota
   // que eligió en el selector; con `?tenant=` el layout no ve el parámetro (limitación
   // de Next), pero las PÁGINAS sí aplican el perfil de la flota que miran.
-  const tenantDelMenu = sesion.tenantId ?? (sesion.rol === 'superadmin' ? await leerSeleccionFlota() : null);
+  // Un superadmin que no pasó la puerta (F16) no tiene flota de menú: ni la elegida por cookie, ni su nombre, ni su perfil.
+  const tenantDelMenu = sinPuertaMfa ? null : (sesion.tenantId ?? (sesion.rol === 'superadmin' ? await leerSeleccionFlota() : null));
   // La versión de interfaz (`tenant_ui`; sin fila = v2, por omisión) se lee en el MISMO Promise.all que el perfil. `versionUi` nunca lanza:
   // un bache de lectura sin valor previo cae en v2; solo una fila `v1` explícita deja el panel anterior.
   const jarra = await cookies();
@@ -102,7 +116,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   // Nombre de la flota para el selector «Organización» del pie (solo v2). `null` = no se pudo leer: el pie dice «Sin dato».
   let organizacion: { id: string; nombre: string } | null | undefined;
-  if (ui === 'v2' && tenantDelMenu) {
+  if (ui === 'v2' && sinPuertaMfa) {
+    organizacion = null; // F16: sin lectura; el pie dice «Sin dato» (nunca el nombre de una flota a una sesión sin segundo factor)
+  } else if (ui === 'v2' && tenantDelMenu) {
     try {
       const { data, error } = await supabaseAdmin().from('tenant').select('nombre').eq('id', tenantDelMenu).maybeSingle();
       organizacion = !error && data?.nombre ? { id: tenantDelMenu, nombre: String(data.nombre) } : null;
@@ -112,7 +128,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Solo el SUPERADMIN (v2): la lista de flotas para el pie. El layout no ve `?tenant=`; el pie (cliente) elige el nombre con esta lista y la URL.
   // Lectura acotada, con orden y desempate; caída = `null` y el pie dice «Sin dato» (nunca el nombre de otra flota). Quien es de flota no la recibe.
   let flotas: Array<{ id: string; nombre: string }> | null | undefined;
-  if (ui === 'v2' && sesion.rol === 'superadmin') {
+  if (ui === 'v2' && sinPuertaMfa) {
+    flotas = null; // F16: ni la lista ni un solo nombre ni uuid de flota viajan a una sesión que no pasó la puerta del segundo factor
+  } else if (ui === 'v2' && sesion.rol === 'superadmin') {
     try {
       const { data, error } = await supabaseAdmin().from('tenant').select('id, nombre').order('nombre').order('id').limit(1000);
       flotas = !error && data ? data.map((t) => ({ id: String(t.id), nombre: String(t.nombre ?? t.id) })) : null;

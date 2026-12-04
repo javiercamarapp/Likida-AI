@@ -68,6 +68,9 @@ vi.mock('@/lib/likida/operador_sin_telefono_canal', async (orig) => ({
 }));
 
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+// F22: quien entra con la cookie del panel firma con su id; la llave nunca la consulta.
+const sesionDelPanel = vi.fn(async (): Promise<{ userId: string } | null> => ({ userId: 'b0b0b0b0-1111-4222-8333-444444444444' }));
+vi.mock('@/lib/auth/session', () => ({ getSessionTenant: () => sesionDelPanel() }));
 // La capa durable de idempotencia es de CONVENIENCIA y no lanza: sin base
 // responde `null` y la petición sigue. Se simula caída para que estas pruebas
 // midan la ruta y no a Postgres.
@@ -94,6 +97,7 @@ beforeEach(() => {
   canalCorreo = false;
   abrir.mockClear(); importarOperadores.mockClear();
   resolverTerminalDeFlota.mockClear(); getOperadoresRegistro.mockClear();
+  sesionDelPanel.mockClear();
   reiniciarIdempotencia();
   abrir.mockResolvedValue({ ok: true, tenantId: 't-1', rol: 'llave:administracion' });
 });
@@ -243,6 +247,52 @@ describe('POST /v1/operadores — el tenant y el patio', () => {
     const patio = '11111111-2222-3333-4444-555555555555';
     await postear({ operadores: [CHOFER], terminalId: patio });
     expect(importarOperadores.mock.calls[0][2]).toMatchObject({ terminalId: patio });
+  });
+});
+
+// F22 (escaneo 2-dic-2026): el lote firmaba con `{ id: 'llave:llave:administracion' }`. `bitacora_auditoria.actor_id` es un uuid
+// (mig. 0053): la base rechazaba el insert, `anotarBitacora` se tragaba el error y `operador.importados` NUNCA quedaba en la bitácora
+// cuando el lote entraba con una llave. Lo que se fija es la FIRMA que recibe el motor y que la FILA que arma la bitácora sea aceptable.
+describe('POST /v1/operadores — quién firma el alta (F22)', () => {
+  const LLAVE_ID = 'a1b2c3d4-e5f6-4789-8abc-def012345678';
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const comoLlave = () => abrir.mockResolvedValue({ ok: true, tenantId: 't-1', rol: 'llave:administracion', llaveId: LLAVE_ID });
+  const actorDeLaLlamada = () => (importarOperadores.mock.calls[0][2] as { actor?: { id?: string; email?: string } }).actor;
+
+  it('con llave de API firma con `llave-api:` + los 8 primeros del id de la llave, SIN `actor_id`', async () => {
+    comoLlave();
+    const r = await postear(CHOFER);
+    expect(r.status).toBe(201);
+    expect(actorDeLaLlamada()).toEqual({ email: 'llave-api:a1b2c3d4' });
+  });
+
+  it('la fila de bitácora que sale de esa firma la acepta la base: `actor_id` nulo o uuid, y la llave queda en `actor_email`', async () => {
+    const { filaBitacora } = await import('@/lib/likida/bitacora_escritura');
+    comoLlave();
+    await postear(CHOFER);
+    const fila = filaBitacora({ tenantId: 't-1', actor: actorDeLaLlamada() ?? {}, accion: 'operador.importados', entidad: 'tenant', entidadId: 't-1' });
+    expect(fila.actor_id === null || UUID.test(fila.actor_id)).toBe(true);
+    expect(fila.actor_email).toBe('llave-api:a1b2c3d4');
+  });
+
+  it('con llave NO consulta la cookie: un navegador con sesión abierta no firma lo que hizo la llave', async () => {
+    comoLlave();
+    await postear(CHOFER);
+    expect(sesionDelPanel).not.toHaveBeenCalled();
+  });
+
+  it('con la sesión del panel firma la persona (su id, que sí es uuid), no un texto con el rol', async () => {
+    abrir.mockResolvedValue({ ok: true, tenantId: 't-1', rol: 'flota_admin' });
+    await postear(CHOFER);
+    expect(actorDeLaLlamada()).toEqual({ id: 'b0b0b0b0-1111-4222-8333-444444444444' });
+  });
+
+  it('si la sesión no se puede leer, el alta sigue (firma vacía, nunca un id inventado)', async () => {
+    abrir.mockResolvedValue({ ok: true, tenantId: 't-1', rol: 'flota_admin' });
+    sesionDelPanel.mockRejectedValueOnce(new Error('sin cookies'));
+    const r = await postear(CHOFER);
+    expect(r.status).toBe(201);
+    expect(actorDeLaLlamada()).toEqual({});
   });
 });
 

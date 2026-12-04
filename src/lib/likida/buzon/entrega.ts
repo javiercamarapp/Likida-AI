@@ -31,7 +31,11 @@ export interface DepsEntrega {
     'leerConfigEntrega' | 'flotasConEntregaAutomatica' | 'ultimoLoteAutomaticoEn' | 'facturasSinEntregar' | 'crearLote'
     | 'reservarFacturas' | 'ajustarLote' | 'borrarLote' | 'lotesParaEnviar' | 'reclamarLote' | 'facturasDelLote'
     | 'marcarEnviada' | 'marcarFallo' | 'anotarEvento' | 'marcarRetrasos'>;
-  enviarCorreo: (para: string[], correo: Correo, op: { idempotencyKey: string; adjuntos: Array<{ filename: string; content: string; contentType: string }> }) => Promise<ResultadoEnvio>;
+  /**
+   * F39 (R4-T8): `op.tenantId` es la flota POR CUENTA DE LA CUAL sale el lote; el envío real (`enviarCorreo`) lo usa para frenar si el plan de esa
+   * flota está pausado, cancelado o no se puede leer (F20). El lote entonces se reprograma como cualquier otro envío que no salió.
+   */
+  enviarCorreo: (para: string[], correo: Correo, op: { idempotencyKey: string; adjuntos: Array<{ filename: string; content: string; contentType: string }>; tenantId: string }) => Promise<ResultadoEnvio>;
   /** Descarga el PDF del bucket; lanza si no puede (un PDF que no baja no tumba el lote: se omite y se dice). */
   descargarPdf: (ruta: string) => Promise<Uint8Array>;
   nombreFlota: (tenantId: string) => Promise<string | null>;
@@ -160,7 +164,7 @@ export async function enviarLote(deps: DepsEntrega, lote: Entrega, vencePorReloj
     const correo: Correo = { ...t, porQueLoRecibes: 'Recibes esto porque la flota te registró como destinataria de sus facturas de proveedores aprobadas.', datos: [['Facturas', String(filas.length)], ['Total', `$${tomado.total.toFixed(2)} MXN`]] };
 
     // La llave NO lleva el intento: un reintento tras un timeout ambiguo debe deduplicarse en Resend.
-    const r = await deps.enviarCorreo(tomado.destinatarios, correo, { idempotencyKey: `buzon-entrega-${tomado.id}`, adjuntos });
+    const r = await deps.enviarCorreo(tomado.destinatarios, correo, { idempotencyKey: `buzon-entrega-${tomado.id}`, adjuntos, tenantId: tomado.tenantId });
     if (!r.ok) {
       const motivo = r.motivo === 'sin_configurar' ? 'El correo no está configurado en este entorno.'
         : r.motivo === 'rechazado' ? `Resend rechazó el envío: ${r.detalle}` : `Falló la red al enviar: ${r.detalle}`;

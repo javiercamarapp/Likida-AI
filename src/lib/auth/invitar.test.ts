@@ -149,3 +149,49 @@ describe('esCorreoYaRegistrado / mensajeAltaNeutro', () => {
     expect(m).not.toMatch(/aparece|tu equipo|aqu[ií] abajo|av[ií]sale/i);
   });
 });
+
+// ── F24 (escaneo de seguridad, 2-dic): el WhatsApp repetido tampoco es un oráculo ──
+// El guardián de 0951 rechaza (23505) un número que ya es de un chofer, de una cuenta de oficina o de un contacto del Vigía de CUALQUIER
+// flota, y lo hace sin decir de quién es. Si la puerta del DUEÑO lo traducía a un mensaje aparte («Ese WhatsApp ya identifica a otra
+// cuenta»), el formulario devolvía lo que la base evitó: «error» = ese número es de alguien en alguna flota; «Listo» = está libre, y un
+// dueño podía barrer números de la competencia. Ahora la página lo contesta igual que el alta buena (como ya hacía con el correo). La
+// puerta de /admin conserva su mensaje explícito: ahí no hay tercero a quien ocultárselo.
+describe('F24: la puerta del dueño trata el WhatsApp repetido como el correo repetido', () => {
+  const INDICE_0059 = new Error('duplicate key value violates unique constraint "app_user_telefono_uniq"');
+  const GUARDIAN_0951 = new Error(
+    'duplicate key value violates unique constraint "telefono_identidad_unica": ese teléfono ya identifica a otra cuenta o contacto en Likida y no puede usarse aquí',
+  );
+
+  it('esTelefonoYaIdentificado reconoce las dos formas del choque (índice de 0059 y guardián de 0951) y nada más', async () => {
+    const { esTelefonoYaIdentificado } = await import('./invitar');
+    expect(esTelefonoYaIdentificado(INDICE_0059)).toBe(true);
+    expect(esTelefonoYaIdentificado(GUARDIAN_0951)).toBe(true);
+    expect(esTelefonoYaIdentificado(new Error('duplicate key value violates unique constraint "app_user_email_key"'))).toBe(false);
+    expect(esTelefonoYaIdentificado(new Error('A user with this email address has already been registered'))).toBe(false);
+    expect(esTelefonoYaIdentificado(new Error('fetch failed'))).toBe(false);
+    expect(esTelefonoYaIdentificado('telefono_identidad_unica')).toBe(false); // un texto suelto no es un Error
+  });
+
+  it('la página del dueño decide con esCorreoYaRegistrado: el choque de WhatsApp cuenta igual que el de correo', async () => {
+    const { esCorreoYaRegistrado } = await import('./invitar');
+    expect(esCorreoYaRegistrado(INDICE_0059)).toBe(true);
+    expect(esCorreoYaRegistrado(GUARDIAN_0951)).toBe(true);
+  });
+
+  it('la puerta de /admin NO cambia: sigue diciendo el WhatsApp con todas sus letras', () => {
+    for (const e of [INDICE_0059, GUARDIAN_0951]) {
+      const d = descifrarErrorProvision(e);
+      expect(d).toBeInstanceOf(DatoInvalido);
+      expect(d?.message).toMatch(/Ese WhatsApp ya identifica a otra cuenta/);
+    }
+  });
+
+  it('el texto neutro cubre las dos mitades (correo y WhatsApp) sin afirmar ninguna: es el MISMO salga bien o choque', async () => {
+    const { mensajeAltaNeutro } = await import('./invitar');
+    const m = mensajeAltaNeutro('x@flota.mx');
+    expect(m).toMatch(/Si .* no tenía cuenta en Likida .*WhatsApp.* no estaba ya registrado/);
+    expect(m).toMatch(/ese WhatsApp ya estaba registrado, no se creó nada nuevo/);
+    // Ni el texto de /admin ni una frase que solo valga para un caso.
+    expect(m).not.toMatch(/ya identifica|no se complet|otro número/i);
+  });
+});

@@ -29,6 +29,7 @@ import { logger } from '@/lib/logger';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { hashDeLlave } from '@/lib/auth/llave-api';
 import { appUrl } from '@/lib/env';
+import { tocaAvisoVisible } from '@/lib/seguridad/aviso_acotado_webhook';
 
 // ── Los tiempos ────────────────────────────────────────────────────────────
 
@@ -103,25 +104,36 @@ export function redirectUriAceptable(cruda: string): boolean {
 // cliente y por tanto posee el verifier PKCE. PKCE no protege ahí.
 //
 // Defensa en tres capas (las otras dos viven en la pantalla de consentimiento):
-//   1. un cliente solo nace `aprobado` si TODAS sus redirect_uri están en un
-//      host de esta lista o son loopback; el resto nace `pendiente` y nadie
-//      puede consentir ni canjear hasta que el superadmin lo apruebe;
-//   2. la lista es de HOSTS EXACTOS (nada de sufijos: `claude.ai.atacante.tld`
-//      y `atacante.tld/claude.ai` no pasan), https y puerto por omisión;
+//   1. un cliente solo nace `aprobado` si TODAS sus redirect_uri son uno de los
+//      CALLBACKS EXACTOS de esta lista o son loopback; el resto nace `pendiente`
+//      y nadie puede consentir ni canjear hasta que el superadmin lo apruebe;
+//   2. la lista es de CALLBACKS EXACTOS —origen + ruta, https, puerto por
+//      omisión, sin query ni fragmento— y no de hosts (F36, 2-dic-2026): confiar
+//      en el host entero aprobaba solo cualquier ruta de `chatgpt.com` o de
+//      `chat.openai.com`, y esos hosts sirven callbacks que un tercero crea
+//      para su propio GPT (`/aip/g-<id>/oauth/callback`): un cliente anónimo
+//      registrado ahí nacía `aprobado`, la pantalla lo llamaba «conocido» y el
+//      código viajaba a un destino del atacante. Tampoco pasan los sufijos
+//      (`claude.ai.atacante.tld`, `atacante.tld/claude.ai`);
 //   3. loopback http se acepta porque el código no sale de la máquina del
 //      usuario (RFC 8252 §7.3).
 //
-// Si Anthropic u OpenAI publican otro host oficial de callback, se añade AQUÍ
-// con su justificación — y mientras tanto el cliente cae en `pendiente`, que
-// falla cerrado y se destraba desde /admin/mcp-clientes.
+// Si Anthropic u OpenAI publican otro callback oficial, se añade AQUÍ con su
+// justificación — y mientras tanto el cliente cae en `pendiente`, que falla
+// cerrado y se destraba desde /admin/mcp-clientes.
 
-export const HOSTS_CONOCIDOS: readonly string[] = [
-  'claude.ai',
-  'claude.com',
-  'chatgpt.com',
-  'chat.openai.com',
-  'platform.openai.com',
-  'openai.com',
+/**
+ * Los callbacks EXACTOS (origen + ruta) de los clientes oficiales, los únicos que nacen `aprobado` sin pasar por una
+ * persona. Dónde consta cada uno en este repo: el de claude.ai en el comentario de `redirectUriAceptable` y en
+ * `supabase/tests/0440…`; el de chatgpt.com en `supabase/tests/0440…`; el de platform.openai.com solo en la prueba de
+ * `estadoInicialDe`. El de claude.com NO consta aquí: es el gemelo del de claude.ai y la lista de hosts que esta
+ * reemplaza ya le daba confianza a ese host (ahora solo a esta ruta), así que no amplía nada.
+ */
+export const CALLBACKS_CONOCIDOS: readonly string[] = [
+  'https://claude.ai/api/mcp/auth_callback',
+  'https://claude.com/api/mcp/auth_callback',
+  'https://chatgpt.com/connector_platform_oauth_redirect',
+  'https://platform.openai.com/apps-manage/oauth',
 ];
 
 export type EstadoCliente = 'pendiente' | 'aprobado' | 'rechazado';
@@ -152,8 +164,11 @@ export function redirectUriDeConfianza(cruda: string): boolean {
   if (u.protocol === 'http:') return esHostLoopback(u.hostname);
   if (u.protocol !== 'https:') return false;
   // `u.port` es '' en el puerto por omisión (443): cualquier otro puerto en un
-  // host conocido es otro servicio y no hereda la confianza.
-  return u.port === '' && HOSTS_CONOCIDOS.includes(u.hostname);
+  // host conocido es otro servicio y no hereda la confianza. Y solo la RUTA exacta
+  // del callback (F36): `u.origin` ya viene normalizado (host en minúsculas, sin el
+  // puerto por omisión) y `u.pathname` conserva mayúsculas y la barra final.
+  if (u.port !== '' || u.search !== '' || u.hash !== '') return false;
+  return CALLBACKS_CONOCIDOS.includes(`${u.origin}${u.pathname}`);
 }
 
 /** El estado con el que nace un cliente según sus redirect_uri. */
@@ -221,6 +236,159 @@ export interface ClienteRegistrado {
 
 export type ResultadoRegistro = { ok: true; cliente: ClienteRegistrado } | FalloOauth;
 
+// ── Techos GLOBALES del registro anónimo (F18, 2-dic-2026) ──────────────────
+//
+// El registro (RFC 7591) es abierto y cada llamada inserta una fila. El tope por IP (10/min, en la ruta) no acota nada
+// cuando se rotan IPs, y la cola del superadmin (`listarClientesPendientes`) solo enseña `TOPE_PENDIENTES` filas: con más
+// pendientes que eso un cliente genuino queda ENTERRADO, sin forma de aprobarlo. Dos techos globales, medidos en la base
+// (valen para todas las instancias y no dependen de Redis) y que no comparten cuenta, para que una inundación de un tipo
+// no frene al otro:
+//   · PENDIENTES: nunca más de `TOPE_PENDIENTES` por revisar a la vez, o sea que todo lo pendiente cabe SIEMPRE en la cola.
+//     Al llegar al techo se libera lo que nadie revisó en 7 días y no tiene ningún token (se marca `rechazado`: el UPDATE
+//     sí está concedido a la app y el DELETE no; la purga de `mantener_mcp_oauth` lo borra después). Si no alcanza, el
+//     registro falla CERRADO (503) y lo dice.
+//   · APROBADOS AUTOMÁTICOS (callbacks conocidos y loopback): `TOPE_APROBADOS_POR_HORA` en toda la plataforma. Un conector
+//     de Claude o ChatGPT se registra una vez, al darlo de alta: el techo está muy por encima de ese uso real. Con el
+//     techo lleno no se le cierra la puerta a quien ya se registró: si hay un alta automática de las últimas 24 h con el
+//     MISMO nombre y las MISMAS redirect_uris, se le reutiliza (un cliente público no tiene secreto: dos registros idénticos
+//     son intercambiables) y no se suma otra fila; solo un cliente NUEVO se queda fuera, con 503.
+//
+// Residual que se acepta y se avisa (visible, una vez por minuto): sin una credencial de quien se registra no hay forma de
+// distinguir al legítimo del que no lo es, así que quien llene un techo puede dejar sin cupo a los registros NUEVOS de ese
+// tipo mientras dure. A los pendientes el superadmin los ve todos (caben en la cola) y los rechaza para liberar cupo.
+
+/** Tope de la cola del superadmin (A37-S60-09) Y techo de clientes pendientes a la vez (F18): una cola de revisión no
+ *  necesita 200 filas, y si pudiera haber más pendientes que filas visibles, los de más abajo no se podrían aprobar. */
+export const TOPE_PENDIENTES = 50;
+/** Altas automáticas (callbacks conocidos y loopback) por hora, en toda la plataforma (F18). */
+export const TOPE_APROBADOS_POR_HORA = 120;
+/** Cuánto vive un pendiente sin revisar antes de poder liberarse si la cola está llena (F18). */
+const VIDA_PENDIENTE_SIN_REVISAR_MS = 7 * 24 * 60 * 60_000;
+/** Candidatos que se miran por intento de liberar la cola (con un lote chico la lista de ids cabe de sobra en la URL de PostgREST). */
+const LOTE_LIBERACION = 50;
+
+const NO_SE_PUDO_REGISTRAR: FalloOauth = { ok: false, error: 'no_disponible', detalle: 'No se pudo registrar el cliente. Intenta de nuevo.' };
+
+/**
+ * Cuántos clientes hay en cada cola, medido en la base (cuenta exacta, solo el conteo): `pendientes` = lo que espera al
+ * superadmin; `aprobados_automaticos` = las altas de la última hora que nacieron `aprobado` sin que nadie las decidiera
+ * (`estado_por` nulo). `null` = no se pudo medir: el llamador falla cerrado.
+ */
+async function contarClientes(cola: 'pendientes' | 'aprobados_automaticos'): Promise<number | null> {
+  const consulta = supabaseAdmin().from('mcp_oauth_cliente').select('id', { count: 'exact', head: true });
+  const { count, error } = await (cola === 'pendientes'
+    ? consulta.eq('estado', 'pendiente')
+    : consulta.eq('estado', 'aprobado').is('estado_por', null).gte('creado_en', new Date(Date.now() - 60 * 60_000).toISOString()));
+  if (error || typeof count !== 'number') {
+    logger.error('mcp.oauth.registro_conteo', { cola, err: error?.message ?? 'PostgREST no devolvió el conteo' });
+    return null;
+  }
+  return count;
+}
+
+/**
+ * Libera cupo en la cola: marca `rechazado` lo pendiente que nadie revisó en 7 días y que NO tiene ningún token (un
+ * pendiente con tokens es un cliente de antes de la 0440 que el superadmin aún tiene que decidir: ese no se toca). Si
+ * no se puede asegurar que un candidato no tiene tokens, no se toca nada. Devuelve cuántos liberó.
+ */
+async function liberarPendientesViejos(): Promise<number> {
+  const db = supabaseAdmin();
+  const corte = new Date(Date.now() - VIDA_PENDIENTE_SIN_REVISAR_MS).toISOString();
+  const { data: viejos, error: errViejos } = await db
+    .from('mcp_oauth_cliente')
+    .select('id')
+    .eq('estado', 'pendiente')
+    .lt('creado_en', corte)
+    .order('creado_en', { ascending: true })
+    .order('id')
+    .limit(LOTE_LIBERACION);
+  if (errViejos || !viejos || viejos.length === 0) return 0;
+  const ids = viejos.map((f) => String(f.id));
+
+  const LIMITE_FILAS_DE_TOKEN = 1_000; // el tope por omisión de PostgREST: llegar a él es «quizá faltan filas», no «no hay más»
+  const { data: conToken, error: errToken } = await db
+    .from('mcp_oauth_token')
+    .select('cliente_id')
+    .in('cliente_id', ids)
+    // orden-no-importa: solo se pregunta si ALGÚN token pertenece a esos clientes; al llegar al tope no se actúa y debajo del tope vienen todas las filas
+    .limit(LIMITE_FILAS_DE_TOKEN);
+  if (errToken || !conToken || conToken.length >= LIMITE_FILAS_DE_TOKEN) return 0;
+  const usados = new Set(conToken.map((f) => String(f.cliente_id)));
+  const liberables = ids.filter((id) => !usados.has(id));
+  if (liberables.length === 0) return 0;
+
+  const { data: hechos, error: errActualizar } = await db
+    .from('mcp_oauth_cliente')
+    .update({ estado: 'rechazado', estado_en: new Date().toISOString() })
+    .in('id', liberables)
+    .eq('estado', 'pendiente')
+    .select('id');
+  if (errActualizar) {
+    logger.error('mcp.oauth.registro_liberar', { err: errActualizar.message });
+    return 0;
+  }
+  return hechos?.length ?? 0;
+}
+
+/**
+ * Un alta automática de las últimas 24 h con el MISMO nombre y las MISMAS redirect_uris, en el mismo orden (o `null`).
+ * Solo se mira lo nacido `aprobado` sin decisión humana: lo que un superadmin rechazó o aprobó a mano no se reutiliza.
+ * Ventana de 24 h: así la fila reutilizada nunca está cerca de la purga de 90 días de los clientes sin tokens.
+ */
+async function altaAutomaticaEquivalente(nombre: string | null, uris: readonly string[]): Promise<ClienteRegistrado | null> {
+  const desde = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+  const base = supabaseAdmin()
+    .from('mcp_oauth_cliente')
+    .select('id, nombre, redirect_uris')
+    .eq('estado', 'aprobado')
+    .is('estado_por', null)
+    .gte('creado_en', desde);
+  const { data, error } = await (nombre === null ? base.is('nombre', null) : base.eq('nombre', nombre))
+    .order('creado_en', { ascending: false })
+    .order('id')
+    .limit(200);
+  if (error || !Array.isArray(data)) return null;
+  const igual = data.find((f) => {
+    const guardadas: unknown = f.redirect_uris;
+    return Array.isArray(guardadas) && guardadas.length === uris.length && guardadas.every((u, i) => u === uris[i]);
+  });
+  return igual ? { clientId: String(igual.id), nombre, redirectUris: [...uris], estado: 'aprobado' } : null;
+}
+
+/** El aviso de un registro sin cupo: lo puede provocar CUALQUIERA, así que el nivel visible (Sentry) sale una vez por ventana. */
+function avisarSinCupo(cola: 'pendientes' | 'aprobados_automaticos', tope: number): void {
+  const datos = { cola, tope };
+  if (tocaAvisoVisible(`mcp.oauth.registro_sin_cupo.${cola}`)) logger.warn('mcp.oauth.registro_sin_cupo', datos);
+  else logger.info('mcp.oauth.registro_sin_cupo', datos);
+}
+
+/** ¿Cabe un cliente más de este estado? Falla CERRADO: si no se puede medir, no se registra. `reutilizar` = ya hay uno idéntico: no se inserta otro. */
+async function hayCupoParaRegistrar(
+  estado: EstadoCliente,
+  nombre: string | null,
+  uris: readonly string[],
+): Promise<{ ok: true; reutilizar?: ClienteRegistrado } | FalloOauth> {
+  const saturado: FalloOauth = { ok: false, error: 'no_disponible', detalle: 'El registro de clientes está saturado en este momento. Intenta de nuevo más tarde.' };
+  if (estado === 'aprobado') {
+    const n = await contarClientes('aprobados_automaticos');
+    if (n === null) return NO_SE_PUDO_REGISTRAR;
+    if (n < TOPE_APROBADOS_POR_HORA) return { ok: true };
+    avisarSinCupo('aprobados_automaticos', TOPE_APROBADOS_POR_HORA);
+    const igual = await altaAutomaticaEquivalente(nombre, uris);
+    return igual ? { ok: true, reutilizar: igual } : saturado;
+  }
+  let pendientes = await contarClientes('pendientes');
+  if (pendientes === null) return NO_SE_PUDO_REGISTRAR;
+  if (pendientes < TOPE_PENDIENTES) return { ok: true };
+  if ((await liberarPendientesViejos()) > 0) {
+    pendientes = await contarClientes('pendientes');
+    if (pendientes === null) return NO_SE_PUDO_REGISTRAR;
+    if (pendientes < TOPE_PENDIENTES) return { ok: true };
+  }
+  avisarSinCupo('pendientes', TOPE_PENDIENTES);
+  return saturado;
+}
+
 export async function registrarCliente(nombre: unknown, redirectUris: unknown): Promise<ResultadoRegistro> {
   if (!Array.isArray(redirectUris) || redirectUris.length === 0 || redirectUris.length > 10) {
     return { ok: false, error: 'no_valido', detalle: 'redirect_uris tiene que ser una lista de 1 a 10 URIs.' };
@@ -235,6 +403,10 @@ export async function registrarCliente(nombre: unknown, redirectUris: unknown): 
   const nombreLimpio = typeof nombre === 'string' && nombre.trim().length > 0 ? nombre.trim().slice(0, 120) : null;
 
   const estado = estadoInicialDe(uris);
+  // F18: los techos GLOBALES, antes de escribir nada (ver «Techos GLOBALES del registro anónimo»).
+  const cupo = await hayCupoParaRegistrar(estado, nombreLimpio, uris);
+  if (!cupo.ok) return cupo;
+  if (cupo.reutilizar) return { ok: true, cliente: cupo.reutilizar };
   const { data, error } = await supabaseAdmin()
     .from('mcp_oauth_cliente')
     .insert({ nombre: nombreLimpio, redirect_uris: uris, estado, estado_en: estado === 'aprobado' ? new Date().toISOString() : null })
@@ -242,7 +414,7 @@ export async function registrarCliente(nombre: unknown, redirectUris: unknown): 
     .single();
   if (error || !data) {
     logger.error('mcp.oauth.registro', { err: error?.message ?? 'sin fila' });
-    return { ok: false, error: 'no_disponible', detalle: 'No se pudo registrar el cliente. Intenta de nuevo.' };
+    return NO_SE_PUDO_REGISTRAR;
   }
   return { ok: true, cliente: { clientId: String(data.id), nombre: nombreLimpio, redirectUris: uris, estado } };
 }
@@ -758,9 +930,6 @@ async function contarTokensVivos(clientId: string): Promise<number> {
   return count;
 }
 
-/** Tope de la cola del superadmin (A37-S60-09): una pantalla de revisión no
- *  necesita 200 filas, y cada fila costaba una consulta de conteo. */
-const TOPE_PENDIENTES = 50;
 /** Concurrencia del conteo de respaldo (solo mientras la 0909 no esté aplicada). */
 const CONCURRENCIA_CONTEO = 10;
 

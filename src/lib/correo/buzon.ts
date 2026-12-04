@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { contenidoEntreAngulos } from '@/lib/correo/remitente';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EL BUZÓN DE LA FLOTA — la dirección por la que entran las facturas.
@@ -95,8 +96,9 @@ export function tokenDeDireccion(direccion: string): string | null {
   if (!dom) return null;
 
   // `Nombre <a@b>` → `a@b`
-  const conAngulos = /<([^>]+)>/.exec(direccion);
-  const limpia = (conAngulos ? conAngulos[1] : direccion).trim().toLowerCase();
+  // N-1: lineal (`/<([^>]+)>/` reintentaba hasta el final desde cada «<»: con un `to` de 96 KB de «<» tardaba segundos, antes de saber de quién era).
+  const entreAngulos = contenidoEntreAngulos(direccion);
+  const limpia = (entreAngulos ?? direccion).trim().toLowerCase();
 
   const arroba = limpia.lastIndexOf('@');
   if (arroba === -1) return null;

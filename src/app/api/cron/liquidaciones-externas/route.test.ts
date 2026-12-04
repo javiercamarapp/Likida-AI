@@ -130,6 +130,27 @@ describe('la corrida', () => {
     expect(registrarLatido).toHaveBeenCalledWith('liquidaciones-externas', 'ok', expect.objectContaining({ correo: correoOk, pull: pullOk }));
   });
 
+  // R4-T3 y R4-T4: dos cosas que el resumen del correo contaba pero el latido ignoraba.
+  it.each([
+    ['entregas aplazadas por el reloj de la pasada (varias flotas con cola y descargas lentas)', { aplazadasPorTiempo: 40 }],
+    ['un reclamo que cayó del reparto por turnos (1036) al de antigüedad por un error de la función', { reclamoEquitativoFallo: 1 }],
+  ])('R4-T3/T4: %s ⇒ el latido es `parcial` (antes «ok» mientras nada salía o F15 se reabría) y NO se agrega una alerta nueva', async (_nombre, extra) => {
+    const base = { tomadas: 0, en_cola: 0, enviadas: 0, reintentar: 0, fallidas: 0, sin_cambio: 0, avisos: { tomados: 0, enviados: 0, reintentar: 0, fallidos: 0, en_curso: 0 } };
+    const correoOk = { reclamadas: 3, enviadas: 3, reintentar: 0, fallidas: 0, sinConfigurar: 0, fueraDeVentana: 0, apagada: 0, sinConfirmar: 0, errores: 0 };
+    procesar.mockResolvedValueOnce({ ...base, correo: { ...correoOk, ...extra } });
+    await llamar();
+    expect(registrarLatido).toHaveBeenCalledWith('liquidaciones-externas', 'parcial', expect.objectContaining({ correo: { ...correoOk, ...extra } }));
+    expect(alertarOperador).not.toHaveBeenCalled();
+  });
+
+  it('R4-T3/T4: sin aplazadas ni reclamo caído el latido sigue siendo `ok` (los campos solo aparecen cuando pasó)', async () => {
+    const base = { tomadas: 0, en_cola: 0, enviadas: 0, reintentar: 0, fallidas: 0, sin_cambio: 0, avisos: { tomados: 0, enviados: 0, reintentar: 0, fallidos: 0, en_curso: 0 } };
+    const correoOk = { reclamadas: 3, enviadas: 3, reintentar: 0, fallidas: 0, sinConfigurar: 0, fueraDeVentana: 0, apagada: 0, sinConfirmar: 0, errores: 0 };
+    procesar.mockResolvedValueOnce({ ...base, correo: { ...correoOk, aplazadasPorTiempo: 0, reclamoEquitativoFallo: 0 } });
+    await llamar();
+    expect(registrarLatido.mock.calls[0]?.[1]).toBe('ok');
+  });
+
   it('A37-A1-liquidaciones-06: un pull ATASCADO de alguna flota ALERTA al operador de Likida (además del latido parcial)', async () => {
     const avisos = { tomados: 0, enviados: 0, reintentar: 0, fallidos: 0, en_curso: 0 };
     const pull = { flotas: 1, leidas: 0, importadas: 0, excepciones: 0, errores: 1, error: 'TmsCredenciales: x', flotasAtascadas: ['t-1'] };

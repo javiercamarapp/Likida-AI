@@ -95,7 +95,9 @@ opcional, pesa hasta 1 MB ya decodificado).
 
 El área `ingesta_liquidaciones` abre **solo** `POST /api/v1/liquidaciones-externas/desgloses`. No lee nada, no confirma acuses y no
 toca `/contactos`: cualquier otra ruta o método responde 403 (la lista cerrada vive en `src/app/api/v1/_comun.ts`,
-`RUTAS_DE_INGESTA`). Toda llave válida se acota por llave (240/min, `Retry-After` en el 429), no por el tope anónimo de 60/min
+`RUTAS_DE_INGESTA`). Tampoco puede mandar `correccion` en el sobre del desglose: esa decisión es de quien administra,
+y una llave de solo ingesta que la mande recibe 403 `sin_permiso` (F37, escaneo del 2-dic-2026); reenviar la misma bitácora con otro
+contenido sigue dejando la excepción `correccion_pendiente`, que una persona decide. Toda llave válida se acota por llave (240/min, `Retry-After` en el 429), no por el tope anónimo de 60/min
 por IP.
 
 Cómo emitirla y rotar la vigente (una sola ventana coordinada con el TMS; **la llave vigente no se toca hasta que el TMS confirme**):

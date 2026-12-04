@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server';
 import { atribucionDe as atribucion, canalDe as canal } from '@/lib/marketing/atribucion';
-import { mezclaQueSoloRellena, notaConLoNoAplicado } from './mezcla';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { rateLimit, clientIp } from '@/lib/ratelimit';
+import { rateLimit, limiteAgotado, clientIp } from '@/lib/ratelimit';
 import { leerTextoAcotado } from '@/lib/http/cuerpo_acotado';
 import { logger } from '@/lib/logger';
 import { verificarTurnstile } from '@/lib/seguridad/turnstile';
 import { alertarOperador } from '@/lib/observability/alerta';
-import { TOPE_ALTAS_LEAD_DIA, LLAVE_TOPE_ALTAS, DIA_MS } from './tope';
+import { correoConFormaDeCorreo } from '@/lib/seguridad/forma_correo_publico';
+import {
+  TOPE_ALTAS_LEAD_DIA, LLAVE_TOPE_ALTAS, DIA_MS, MINUTO_MS, LEADS_POR_IP_MIN, ALTAS_POR_IP_DIA, llaveIpDiaLead, huellaDeContacto,
+} from '@/lib/seguridad/cupos_formularios_publicos';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EL LEAD DE `/getdemo` — lo que impide que un prospecto se pierda por no
@@ -106,7 +108,7 @@ export async function POST(req: Request) {
     { status: 503, headers: cabeceras },
   );
 
-  if (!(await rateLimit(`lead:${clientIp(req)}`, 10, 60_000))) {
+  if (!(await rateLimit(`lead:${clientIp(req)}`, LEADS_POR_IP_MIN, MINUTO_MS))) {
     return NextResponse.json({ error: 'demasiadas peticiones' }, { status: 429, headers: cabeceras });
   }
   const lectura = await leerTextoAcotado(req, MAX_BODY);
@@ -144,6 +146,14 @@ export async function POST(req: Request) {
 
   const atr = atribucion(body.atribucion);
 
+  // F29 (escaneo 2-dic-2026): el correo lo escribe un anónimo, se guarda en `prospecto.correo` y el CRM de /admin lo pone en un
+  // `mailto:`. Sin forma de correo (`a@b.com?bcc=…&body=…`) NO se guarda: el lead entra igual, por la empresa, y queda constancia
+  // sin el valor. (El enlace del CRM además lo codifica: cerebro.tsx, `hrefMailtoSeguro`.)
+  const correoCrudo = texto(body.correo, 160);
+  const correo = correoCrudo !== null && correoConFormaDeCorreo(correoCrudo) ? correoCrudo : null;
+  // N-3: formulario público y anónimo → `info`: un `warn` se replica a Sentry y, con IPs rotativas, solo lo frenaría el tope por IP (10/min).
+  if (correoCrudo !== null && correo === null) logger.info('lead.correo_descartado', { canal: canal(atr) });
+
   // ── DOBLE CLIC (AUDITORÍA 18, B3) ──────────────────────────────────────
   // `prospecto` no tiene unique por correo ni por empresa (la 0139 explica por
   // qué: 1,227 grupos duplicados vivos), así que el "leer y luego escribir"
@@ -153,16 +163,37 @@ export async function POST(req: Request) {
   // aquí: UNA escritura por (correo | empresa) cada 10 s. El segundo clic
   // contesta 200 igual (el visitante sigue a su calendario) y no escribe: el
   // primero ya lleva los mismos datos.
-  const llaveNatural = texto(body.correo, 160) ?? empresa;
-  if (!(await rateLimit(`lead:llave:${llaveNatural.toLowerCase()}`, 1, 10_000))) {
+  const llaveNatural = correo ?? empresa;
+  if (!(await rateLimit(`lead:llave:${huellaDeContacto(llaveNatural.trim().toLowerCase())}`, 1, 10_000))) {
     logger.info('lead.duplicado_en_vuelo', { empresa, canal: canal(atr) });
     return ok();
   }
 
+  // ── LOS CUPOS (F1, escaneo 2-dic-2026) ─────────────────────────────────
+  // El cupo GLOBAL de altas (C33) lo cobra solo quien ya pasó la validación, el tope por minuto, la deduplicación y el
+  // presupuesto DIARIO de su IP; el orden y el porqué están en `lib/seguridad/cupos_formularios_publicos.ts`.
+  //  · El presupuesto diario por IP se cobra AQUÍ, antes de saber si el prospecto existe: uno que existe y uno que no
+  //    consumen igual, y el 429 no dice cuál es cuál (sin oráculo de «¿ya está en el CRM?»).
+  //  · El cupo global se MIRA aquí (sin cobrar) y se cobra justo antes del INSERT. Con el cupo lleno contestan 429 el que
+  //    existe y el que no.
+  if (!(await rateLimit(llaveIpDiaLead(clientIp(req)), ALTAS_POR_IP_DIA, DIA_MS))) {
+    logger.warn('lead.tope_ip_dia', { canal: canal(atr) });
+    return NextResponse.json({ error: 'demasiadas peticiones' }, { status: 429, headers: cabeceras });
+  }
+  const topeGlobal = async () => {
+    logger.error('lead.tope_global', { tope: TOPE_ALTAS_LEAD_DIA, canal: canal(atr) });
+    await alertarOperador('lead.tope_global', { tope: TOPE_ALTAS_LEAD_DIA, ventana_h: 24, codigo: 'lead_tope_global' });
+    return NextResponse.json(
+      { ok: false, accepted: false, retryable: false, error: 'tope_global' },
+      { status: 429, headers: { ...cabeceras, 'Retry-After': String(DIA_MS / 1000) } },
+    );
+  };
+  if (await limiteAgotado(LLAVE_TOPE_ALTAS, TOPE_ALTAS_LEAD_DIA, DIA_MS)) return topeGlobal();
+
   const campos: Record<string, unknown> = {
     empresa,
     contacto_nombre: [texto(body.nombre, 80), texto(body.apellido, 80)].filter(Boolean).join(' ') || null,
-    correo: texto(body.correo, 160),
+    correo,
     telefono: texto(body.whatsapp, 40),
     unidades: deDominio(body.unidades, UNIDADES),
     empleados: deDominio(body.empleados, EMPLEADOS),
@@ -170,66 +201,40 @@ export async function POST(req: Request) {
     atribucion: atr,
     updated_at: new Date().toISOString(),
   };
-  const clave = claveNatural(empresa, campos.correo as string | null);
-  campos.lead_clave = clave;
+  campos.lead_clave = claveNatural(empresa, correo);
 
   try {
     const db = supabaseAdmin();
 
     // Un visitante que manda el formulario dos veces —o que vuelve otro día—
     // no es dos prospectos. Se busca por correo, que es lo único estable que
-    // deja; sin correo se cae a la empresa.
-    // `select('*')`, no una lista: en una base donde la 0137 aún no corriera,
-    // pedir `unidades` por nombre haría fallar la LECTURA y —con el catch de
-    // abajo— el lead se perdería en silencio, que es justo lo que esta ruta
-    // existe para impedir. Con `*` viene lo que haya.
-    const filtro = campos.correo
-      ? db.from('prospecto').select('*').eq('correo', campos.correo as string)
-      : db.from('prospecto').select('*').eq('empresa', empresa);
+    // deja; sin correo se cae a la empresa. Solo se necesita saber SI existe:
+    // se pide `id`, que existe en cualquier base (no una lista de columnas
+    // que una 0137 sin correr haría fallar).
+    const filtro = correo
+      ? db.from('prospecto').select('id').eq('correo', correo)
+      : db.from('prospecto').select('id').eq('empresa', empresa);
     const { data: previos, error: eLeer } = await filtro.limit(1);
     if (eLeer) throw new Error(eLeer.message);
 
+    // F20 (escaneo 2-dic-2026): UN PROSPECTO QUE YA EXISTE NO SE TOCA. Ver «LO QUE UN FORMULARIO PÚBLICO PUEDE Y NO PUEDE HACERLE
+    // A UN PROSPECTO», abajo. La respuesta es la MISMA que la de un alta: quien manda el formulario no aprende si ya existía.
     if (previos && previos.length > 0) {
-      const previo = previos[0] as Record<string, unknown>;
-      const { parche, pisados } = mezclaQueSoloRellena(previo, campos);
-      if (pisados.length) {
-        // Se anota QUÉ dijo el formulario y no se aplica. El vendedor decide.
-        parche.notas = notaConLoNoAplicado(previo.notas, pisados);
-        logger.warn('lead.no_pisa_datos', { empresa, campos: pisados.map((p) => p.split('=')[0]), canal: canal(atr) });
-      }
-      try {
-        await escribir(db, 'update', parche, previo.id as string);
-      } catch (err) {
-        // A37-S10-10: una fila legada sin lead_clave que se rellena puede chocar con la 0181 si OTRA
-        // fila ya tiene esa clave. Antes: 503 y todo reintento fallaba igual (lead perdido). Ahora se
-        // reconcilia contra la fila ganadora, como hace la rama de INSERT.
-        if (!esViolacionUnica(err)) throw err;
-        await reconciliarConGanador(db, clave, campos);
-        logger.info('lead.duplicado_durable_update', { empresa, canal: canal(atr) });
-        return ok();
-      }
-      logger.info('lead.actualizado', { empresa, tenia: previo.estado, canal: canal(atr) });
+      logger.info('lead.existente_sin_cambios', { empresa, canal: canal(atr) });
       return ok();
     }
 
-    if (!(await rateLimit(LLAVE_TOPE_ALTAS, TOPE_ALTAS_LEAD_DIA, DIA_MS))) {
-      logger.error('lead.tope_global', { tope: TOPE_ALTAS_LEAD_DIA, canal: canal(atr) });
-      await alertarOperador('lead.tope_global', { tope: TOPE_ALTAS_LEAD_DIA, ventana_h: 24, codigo: 'lead_tope_global' });
-      return NextResponse.json(
-        { ok: false, accepted: false, retryable: false, error: 'tope_global' },
-        { status: 429, headers: { ...cabeceras, 'Retry-After': String(DIA_MS / 1000) } },
-      );
-    }
+    if (!(await rateLimit(LLAVE_TOPE_ALTAS, TOPE_ALTAS_LEAD_DIA, DIA_MS))) return topeGlobal();
 
     try {
-      await escribir(db, 'insert', { ...campos, fuente: canal(atr), estado: 'nuevo' });
+      await escribir(db, { ...campos, fuente: canal(atr), estado: 'nuevo' });
     } catch (err) {
       // Two instances can both miss the read above.  The 0181 unique index
-      // is the durable winner; reconcile the losing request against the row
-      // that won instead of creating a second lead.
+      // is the durable winner: la violación MISMA prueba que la fila ya existe
+      // (la creó la otra petición), así que no hay nada más que escribir.
       if (!esViolacionUnica(err)) throw err;
-      await reconciliarConGanador(db, clave, campos);
       logger.info('lead.duplicado_durable', { empresa, canal: canal(atr) });
+      return ok();
     }
     logger.info('lead.nuevo', { empresa, canal: canal(atr), urgencia: campos.urgencia });
     return ok();
@@ -242,22 +247,6 @@ export async function POST(req: Request) {
   }
 }
 
-/** Relee el prospecto que ganó la unicidad (0181) y le aplica el lead con la regla «solo rellena». */
-async function reconciliarConGanador(
-  db: ReturnType<typeof supabaseAdmin>,
-  clave: string,
-  campos: Record<string, unknown>,
-): Promise<void> {
-  const { data: ganadores, error: eGanador } = await db.from('prospecto')
-    .select('*').eq('lead_clave', clave).limit(1);
-  if (eGanador) throw new Error(eGanador.message);
-  const ganador = (ganadores as Array<Record<string, unknown>> | null)?.[0];
-  if (!ganador?.id) throw new Error('lead: la llave única chocó, pero no se pudo leer el prospecto ganador');
-  const { parche, pisados } = mezclaQueSoloRellena(ganador, campos);
-  if (pisados.length) parche.notas = notaConLoNoAplicado(ganador.notas, pisados);
-  await escribir(db, 'update', parche, String(ganador.id));
-}
-
 function esViolacionUnica(err: unknown): boolean {
   const texto = err instanceof Error ? err.message : String(err);
   return /duplicate key|unique constraint|23505|prospecto_lead_clave_unica/i.test(texto);
@@ -266,27 +255,22 @@ function esViolacionUnica(err: unknown): boolean {
 // ═══════════════════════════════════════════════════════════════════════════
 // LO QUE UN FORMULARIO PÚBLICO PUEDE Y NO PUEDE HACERLE A UN PROSPECTO.
 //
-// AUDITORÍA PROD (22-ago-2026) · SEG-2. Este endpoint no tiene sesión: basta
-// con acertarle al correo de un prospecto —o a su nombre de empresa— para
-// reescribirle `empresa`, `contacto_nombre`, `telefono`, `unidades`,
-// `empleados`, `urgencia` y `atribucion`. El daño no es "spam en el CRM": el teléfono es
-// AL QUE LLAMA EL VENDEDOR y la atribución es la que decide cuánto se cree
-// que rinde cada canal. Cambiar el teléfono de un prospecto en negociación es
-// desviar la llamada.
+// AUDITORÍA PROD (22-ago-2026) · SEG-2, y escaneo Claude Security (2-dic-2026) · F20. Este endpoint no tiene sesión: basta
+// con acertarle al correo de un prospecto —o a su nombre de empresa— para llegar a su fila. La primera regla (SEG-2) fue «un
+// lead solo AGREGA: rellena huecos y lo que llega distinto se anota en `notas`». No alcanzó: rellenar un hueco con lo que
+// diga el anónimo es dejarle escribir el teléfono AL QUE LLAMA EL VENDEDOR en la fila de otro, y la nota «sin verificar»
+// se anteponía a las notas del vendedor y las recortaba a 4,000 caracteres (el vendedor perdía las suyas en unas cuantas
+// peticiones).
 //
-// La regla nueva, que es la que ya tenía el resto del archivo llevada hasta
-// el final: **un lead entrante solo puede AGREGAR información, nunca
-// sustituirla**. Lo que llega sobre un hueco lo rellena; lo que llega sobre
-// un dato que ya existe y es distinto NO se aplica: se anota en `notas`, con
-// fecha y marcado como "sin verificar", y una persona decide.
+// La regla de ahora, que es la que cierra de verdad: **una petición pública solo puede CREAR una fila; nunca escribe en una
+// que ya existe**. Un lead sobre un prospecto existente no cambia nada (ni `notas`, ni los huecos, ni `updated_at`) y
+// contesta 200 como cualquier alta —sin oráculo de existencia—; lo único que deja es una línea de log. Lo que un visitante
+// legítimo quiera corregir sobre sí mismo lo hace por el calendario o con su vendedor, no reescribiendo el CRM.
 //
-// `estado` y `fuente` siguen intocables por lo de siempre (regresar a 'nuevo'
-// borra el avance del vendedor; repintar la fuente borra de dónde salió).
+// RESIDUAL conocido: quien llega PRIMERO con un correo ajeno crea la fila con los datos que quiera (es un alta normal de
+// un anónimo). Eso solo se cierra verificando que el correo es de quien lo manda (un enlace de confirmación) o con
+// Turnstile en modo bloqueo para `lead` (S-03, `lib/seguridad/turnstile.ts`): decisión de producto, no de esta ruta.
 // ═══════════════════════════════════════════════════════════════════════════
-
-
-
-
 
 /** Las columnas que la 0137 y la 0276 agregan y que pueden no existir todavía. */
 const DE_LA_0137 = new Set(['unidades', 'urgencia', 'atribucion', 'empleados']);
@@ -298,8 +282,9 @@ const DE_LA_0137 = new Set(['unidades', 'urgencia', 'atribucion', 'empleados']);
  * rebota por columna desconocida y —con el catch de arriba— el lead se
  * perdería EN SILENCIO, que es exactamente lo que esta ruta existe para
  * impedir. Se reintenta sin la columna que faltó y lo que traía se anota en
- * `notas`, que siempre existió. Se repite porque pueden faltar varias a la vez
- * y Postgres solo nombra UNA por intento.
+ * `notas`, que siempre existió (la fila es NUEVA: no hay notas de nadie que
+ * pisar). Se repite porque pueden faltar varias a la vez y Postgres solo
+ * nombra UNA por intento.
  *
  * Solo se sacrifican columnas de la 0137/0276: si lo que falta fuera `empresa`,
  * eso no es "todavía no migra", es que la tabla no es la que se cree, y ahí sí
@@ -307,18 +292,13 @@ const DE_LA_0137 = new Set(['unidades', 'urgencia', 'atribucion', 'empleados']);
  */
 async function escribir(
   db: ReturnType<typeof supabaseAdmin>,
-  op: 'insert' | 'update',
   fila: Record<string, unknown>,
-  id?: string,
 ): Promise<void> {
   let actual = { ...fila };
   const perdidas: string[] = [];
 
   for (let intento = 0; intento <= DE_LA_0137.size; intento++) {
-    const q = op === 'insert'
-      ? db.from('prospecto').insert(actual)
-      : db.from('prospecto').update(actual).eq('id', id as string);
-    const { error } = await q;
+    const { error } = await db.from('prospecto').insert(actual);
     if (!error) {
       if (perdidas.length) logger.warn('lead.sin_columnas_de_0137', { perdidas });
       return;
@@ -342,9 +322,7 @@ async function escribir(
     }
     const { [falta]: _fuera, ...resto } = actual;
     actual = resto;
-    // `notas` solo se rellena al INSERTAR. En un update pisaría la nota que el
-    // vendedor escribió a mano, que vale más que este apunte de emergencia.
-    if (op === 'insert' && perdidas.length) actual.notas = `De /getdemo: ${perdidas.join('; ')}`;
+    if (perdidas.length) actual.notas = `De /getdemo: ${perdidas.join('; ')}`;
   }
   throw new Error('lead: demasiadas columnas ausentes');
 }

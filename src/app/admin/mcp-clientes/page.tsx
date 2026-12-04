@@ -22,8 +22,9 @@ export const dynamic = 'force-dynamic';
  * CLIENTES OAUTH DEL MCP PENDIENTES DE APROBACIÓN (0440).
  *
  * El registro dinámico (RFC 7591) es abierto, y un cliente cuya redirect_uri no
- * está en un host conocido (claude.ai, chatgpt.com…) o loopback NO puede recibir
- * consentimiento ni canjear códigos hasta que el superadmin lo apruebe aquí.
+ * es uno de los callbacks oficiales conocidos (claude.ai, chatgpt.com: ruta exacta,
+ * F36 del escaneo del 2-dic-2026) ni loopback NO puede recibir consentimiento ni
+ * canjear códigos hasta que el superadmin lo apruebe aquí.
  * Aprobar un host desconocido es dar a ese dominio la posibilidad de recibir
  * accesos de lectura de CUALQUIER flota cuyo usuario consienta: la pantalla dice
  * a dónde irá el código y se aprueba solo lo que se reconoce.

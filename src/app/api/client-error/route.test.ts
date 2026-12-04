@@ -60,7 +60,7 @@ describe('POST /api/client-error — el rastro de un fallo solo-de-cliente', () 
   });
 
   it('level=warn se registra en logger.warn, no en error', async () => {
-    await POST(peticion({ level: 'warn', msg: 'app.algo_no_ideal', meta: {} }));
+    await POST(peticion({ level: 'warn', msg: 'panel.boundary', meta: {} }));
     expect(logger.warn).toHaveBeenCalledOnce();
     expect(logger.error).not.toHaveBeenCalled();
   });
@@ -71,16 +71,16 @@ describe('POST /api/client-error — el rastro de un fallo solo-de-cliente', () 
   });
 
   it('meta que no es un objeto plano se descarta, no revienta la ruta', async () => {
-    const r = await POST(peticion({ level: 'error', msg: 'x', meta: ['no', 'es', 'objeto'] }));
+    const r = await POST(peticion({ level: 'error', msg: 'admin.boundary', meta: ['no', 'es', 'objeto'] }));
     expect(r.status).toBe(200);
-    expect(logger.error).toHaveBeenCalledWith('client.x', expect.objectContaining({ origen: 'cliente' }));
+    expect(logger.error).toHaveBeenCalledWith('client.admin.boundary', expect.objectContaining({ origen: 'cliente' }));
   });
 
   it('msg con saltos de línea se sanea: el nombre del evento no se contamina', async () => {
     await POST(peticion({ level: 'error', msg: 'app.x\nInyectado: cosa', meta: {} }));
     const [evento] = logger.error.mock.calls[0] as [string, unknown];
     expect(evento).not.toContain('\n');
-    expect(evento.startsWith('client.')).toBe(true);
+    expect(evento).toBe('client.evento_no_reconocido');
   });
 
   it('sin msg: cae a un evento genérico, no truena', async () => {
@@ -133,5 +133,56 @@ describe('A37-S08-05 — el contenido controlado por el cliente está acotado', 
     expect(enviado).not.toHaveProperty('anidado');
     expect(enviado).not.toHaveProperty('lista');
     expect(String(enviado.largo).length).toBeLessThanOrEqual(200);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// F21 (escaneo Claude Security, 2-dic-2026) — el nombre de evento es un CONJUNTO CERRADO.
+// La guarda A37-S08-05 solo exigía una FORMA (identificador con puntos): un cliente anónimo seguía
+// pudiendo fabricar un evento —y con él un issue y una notificación de Sentry— por cada nombre distinto.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('F21 — un cliente no decide cuántos eventos distintos ve el servidor', () => {
+  it('50 nombres distintos con forma de identificador válida producen UN solo evento (sin la lista cerrada, 50)', async () => {
+    for (let i = 0; i < 50; i++) {
+      await POST(peticion({ level: 'error', msg: `atacante.evento_${i}.fase${i}`, meta: { digest: 'd' } }));
+    }
+    const eventos = new Set(logger.error.mock.calls.map((c) => c[0] as string));
+    expect(eventos).toEqual(new Set(['client.evento_no_reconocido']));
+  });
+
+  it('también con level=warn: el nombre fijo, no el del cliente', async () => {
+    await POST(peticion({ level: 'warn', msg: 'otro.nombre.valido', meta: {} }));
+    expect(logger.warn).toHaveBeenCalledWith('client.evento_no_reconocido', expect.anything());
+  });
+
+  it.each(['app.global_error', 'admin.boundary', 'panel.boundary', 'panel.agentes.boundary'])(
+    'el nombre legítimo %s pasa tal cual (el camino de los error boundaries no cambia)',
+    async (nombre) => {
+      const r = await POST(peticion({ level: 'error', msg: nombre, meta: { digest: 'abc', err: 'TypeError' } }));
+      expect(r.status).toBe(200);
+      expect(logger.error).toHaveBeenCalledWith(`client.${nombre}`, expect.objectContaining({ digest: 'abc', origen: 'cliente' }));
+    },
+  );
+
+  it('un nombre legítimo con espacios alrededor se sanea y sigue siendo ese nombre', async () => {
+    await POST(peticion({ level: 'error', msg: '  panel.boundary \n', meta: {} }));
+    expect(logger.error).toHaveBeenCalledWith('client.panel.boundary', expect.anything());
+  });
+
+  it('imitar el prefijo, cambiar mayúsculas o añadir un segmento no sirve: cae al nombre fijo', async () => {
+    for (const msg of ['client.panel.boundary', 'PANEL.BOUNDARY', 'panel.boundary.extra', 'panel', '__proto__', 'constructor']) {
+      logger.error.mockClear();
+      await POST(peticion({ level: 'error', msg, meta: {} }));
+      expect(logger.error).toHaveBeenCalledWith('client.evento_no_reconocido', expect.anything());
+    }
+  });
+
+  it('un msg que no es cadena se trata como «sin evento», no revienta', async () => {
+    for (const msg of [42, { a: 1 }, ['panel.boundary'], null, true]) {
+      logger.error.mockClear();
+      const r = await POST(peticion({ level: 'error', msg, meta: {} }));
+      expect(r.status).toBe(200);
+      expect(logger.error).toHaveBeenCalledWith('client.sin_evento', expect.anything());
+    }
   });
 });

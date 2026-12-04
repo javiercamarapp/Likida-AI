@@ -30,7 +30,7 @@ function mundo(opciones: { config?: Partial<ConfigEntrega>; facturas?: Fila[] } 
   const filas: Fila[] = opciones.facturas ?? [1, 2, 3].map((n) => ({ f: factura(n), xml: xmlDe(factura(n)), pdf: n === 1 ? `${T}/p1.pdf` : null }));
   const lotes: Entrega[] = [];
   const eventos: Array<{ id: string; evento: EventoEntrega; detalle?: string }> = [];
-  const correos: Array<{ para: string[]; asunto: string; parrafos: string[]; llave: string; adjuntos: Array<{ filename: string; content: string }> }> = [];
+  const correos: Array<{ para: string[]; asunto: string; parrafos: string[]; llave: string; adjuntos: Array<{ filename: string; content: string }>; tenantId: string }> = [];
   let ahora = new Date('2026-10-02T14:00:00Z');
   let resend: Array<ResultadoEnvio> = [];
   let n = 0;
@@ -76,7 +76,7 @@ function mundo(opciones: { config?: Partial<ConfigEntrega>; facturas?: Fila[] } 
   const deps: DepsEntrega = {
     repo,
     enviarCorreo: async (para, correo, op) => {
-      correos.push({ para, asunto: correo.asunto, parrafos: correo.parrafos, llave: op.idempotencyKey, adjuntos: op.adjuntos });
+      correos.push({ para, asunto: correo.asunto, parrafos: correo.parrafos, llave: op.idempotencyKey, adjuntos: op.adjuntos, tenantId: op.tenantId });
       return resend.shift() ?? { ok: true, id: `re_${correos.length}` };
     },
     descargarPdf: async (ruta) => new Uint8Array(Buffer.from(`%PDF-1.4 ${ruta}`)),
@@ -107,6 +107,25 @@ describe('E2E entrega al contador — del lote al correo', () => {
     expect(m.lotes[0]).toMatchObject({ estado: 'enviada', resendId: 're_1' });
     expect(m.filas.every((x) => x.f.entregadaEn !== null)).toBe(true);
     expect(m.eventos.map((e) => e.evento)).toEqual(['creada', 'intento', 'enviada']);
+  });
+
+  // F39 (R4-T8): el lote sale POR CUENTA de una flota; el envío real consulta el plan de ESA flota (`enviarCorreo` con `op.tenantId`).
+  it('F39: el correo del lote lleva el tenant de la flota (para que su plan pausado, cancelado o ilegible lo frene)', async () => {
+    const m = mundo();
+    await armarLote(m.deps, T, 'manual', null);
+    await enviarLote(m.deps, m.lotes[0]);
+    expect(m.correos.map((c) => c.tenantId)).toEqual([T]);
+  });
+
+  it('F39: si el plan frena el envío (el doble frena como el real: solo si le dicen de qué flota) el lote se reprograma como cualquier envío que no salió', async () => {
+    const m = mundo();
+    const enviar = m.deps.enviarCorreo;
+    m.deps.enviarCorreo = async (para, correo, op) => (op.tenantId === T ? { ok: false, motivo: 'rechazado', detalle: 'plan_en_pausa', status: 503 } : enviar(para, correo, op));
+    await armarLote(m.deps, T, 'manual', null);
+    expect(await procesarEntregas(m.deps)).toMatchObject({ enviados: 0, reprogramados: 1 });
+    expect(m.lotes[0]).toMatchObject({ estado: 'pendiente', intentos: 1 });
+    expect(m.lotes[0].error).toMatch(/plan_en_pausa/);
+    expect(m.correos).toHaveLength(0);
   });
 
   it('una factura NUNCA viaja en dos lotes: el segundo armado no encuentra nada que reservar', async () => {

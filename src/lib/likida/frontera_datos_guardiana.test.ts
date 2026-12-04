@@ -781,7 +781,14 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 370;
 // `liquidacion_externa/repo_correo.ts` (que ya cuenta), por `acotada`/`traerTodo` con `tenant_id` y `.order('id')`: `leerLlegadasDesde` (las liquidaciones
 // con desglose recibidas hoy, hora de México) y `contarDesglosesEnviadosRhDesde` (los desgloses ya enviados a RH hoy). Sin migración. Cubiertas por `copia_corrida.test.ts`.
 // Alta del primer factor por fila con vencimiento (re-auditoría 1-dic-2026, R2; mig. 1031): 2,688 → 2,690 (+2, 0 archivos nuevos): `lib/auth/superadmin_factor.ts` suma las RPC `alta_factor_superadmin_vigente` y `consumir_alta_factor_superadmin` (tabla deny-all solo service_role, igual que el resto de ese archivo). Funcionalidad nueva.
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_690;
+// Escaneo Claude Security, lote A4 (3-dic-2026): 2,690 → 2,693 (+3 netas, 0 archivos nuevos con acceso a datos; contadas con el criterio del guardián sobre el diff del lote).
+// `lib/mcp/oauth.ts` +5 (F18): contar los clientes de cada cola (`contarClientes`), leer los pendientes viejos, comprobar que no tienen tokens (`mcp_oauth_token`), liberarlos con un
+// UPDATE acotado y buscar un alta automática equivalente; todas con el estado del cliente en el filtro, con límite o con conteo exacto. `app/api/lead/route.ts` −2 (F1/F20, ya en el
+// lote A3): el prospecto existente se busca por id y ya no hay lectura del ganador ni UPDATE (el 200 uniforme no escribe nada). Funcionalidad nueva y simplificación, no código migrado.
+// Escaneo Claude Security, lote A6 (3-dic-2026): 2,693 → 2,696 (+3, 0 archivos nuevos con acceso a datos), TODAS en `liquidacion_externa/repo_correo.ts` (64 → 67), por `acotada` y con `tenant_id`:
+// el reclamo equitativo por flota (F15: `rpc reclamar_entregas_correo_equitativo`, mig. 1036, con respaldo a la 0787 si la función no existe), la cola de RH acotada por pasada (la lectura de los
+// ids listos, primero los marcados de un lote, que luego se reclaman por id) y `reprogramar` sin gastar intento (UPDATE por tandas de las filas reclamadas que no se alcanzaron). Total del árbol medido con el guardián: 2,696.
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_696;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.

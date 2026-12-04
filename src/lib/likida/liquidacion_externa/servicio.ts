@@ -42,6 +42,16 @@ import type { ResumenFaseAtencion } from './atencion_aviso';
 import type { ResultadoPull } from './pull_desglose';
 import type { LectorDesglosesPuerto } from './desglose_puerto';
 
+/**
+ * Una flota con lector para la fase de pull. `acotarTiempo` (F26, opcional) le dice al lector hasta cuándo puede trabajar en ESTA pasada
+ * (la parte del reloj que le toca a su flota): sin él, solo el techo duro de `pullConTecho` detiene a un TMS lento.
+ */
+export interface LectorDeFlotaPull {
+  tenantId: string;
+  lector: LectorDesglosesPuerto;
+  acotarTiempo?: (venceEn: number) => void;
+}
+
 /** Cuántas veces el cron intenta ENCOLAR (fallos nuestros, transitorios) antes
  *  de darla por fallida y pedirle a una persona que mire. */
 export const MAX_INTENTOS_ENCOLADO = 5;
@@ -70,7 +80,7 @@ export interface Dependencias {
   canalDeEntrega?: (tenantId: string) => Promise<CanalEntrega>;
   /** Las flotas con canal `correo`/`ambos` que tienen un lector del sistema de transporte (T-A1-24). Opcional: sin ella la fase `pull` no corre.
    *  La real lee el TMS por el conector (`lector_desgloses.ts`); la forma de la API es SUPUESTO-API (`desglose_tms_supuesto.ts`). */
-  lectoresPull?: () => Promise<Array<{ tenantId: string; lector: LectorDesglosesPuerto }>>;
+  lectoresPull?: () => Promise<LectorDeFlotaPull[]>;
   /** Una pasada de pull para una flota. Opcional: sin ella, `pullDesgloses`. */
   pullDeFlota?: (tenantId: string, lector: LectorDesglosesPuerto, opciones?: { venceEn?: number }) => Promise<ResultadoPull>;
   /** Una pasada de entregas por correo (≤ `limite`). Opcional: sin ella la fase `correo` no corre. */
@@ -461,6 +471,13 @@ const CORREO_VACIO = (): ResumenEntregasCorreo => ({
 
 const relojAgotado = (venceEn: number | undefined) => venceEn !== undefined && Date.now() >= venceEn;
 
+/** F26: el instante hasta el que puede trabajar una flota: ahora + (lo que queda de reloj) / (flotas que faltan, ella incluida). */
+function parteDelReloj(venceEn: number | undefined, flotasQueFaltan: number): number | undefined {
+  if (venceEn === undefined) return undefined;
+  const ahora = Date.now();
+  return Math.floor(ahora + Math.max(0, venceEn - ahora) / Math.max(1, flotasQueFaltan));
+}
+
 async function faseDePull(deps: Dependencias, venceEn?: number): Promise<ResumenPull | undefined> {
   if (!deps.lectoresPull) return undefined;
   const r: ResumenPull = { flotas: 0, leidas: 0, importadas: 0, excepciones: 0, errores: 0 };
@@ -474,11 +491,17 @@ async function faseDePull(deps: Dependencias, venceEn?: number): Promise<Resumen
     return r;
   }
   const pull = deps.pullDeFlota ?? dependenciasPorOmision.pullDeFlota;
-  for (const { tenantId, lector } of lectores) {
+  for (let i = 0; i < lectores.length; i++) {
+    const { tenantId, lector, acotarTiempo } = lectores[i];
     if (relojAgotado(venceEn)) { r.cortadasPorReloj = (r.cortadasPorReloj ?? 0) + 1; continue; }
     r.flotas++;
+    // F26: a cada flota, la parte justa de lo que QUEDA del reloj entre ella y las que siguen. Con una sola flota es todo el reloj (como
+    // antes); con varias, una que se cuelga o se arrastra no puede gastarse el techo entero y dejar sin turno a las demás: la última
+    // siempre conserva, por lo menos, 1/n del reloj de la fase.
+    const venceEnFlota = parteDelReloj(venceEn, lectores.length - i);
     try {
-      const p = await pull(tenantId, lector, { venceEn });
+      if (venceEnFlota !== undefined) acotarTiempo?.(venceEnFlota);
+      const p = await pull(tenantId, lector, { venceEn: venceEnFlota });
       r.leidas += p.leidas; r.importadas += p.importadas; r.excepciones += p.excepciones;
       if (p.estado === 'error') falla(p.error ?? 'error');
       if (p.atascado) {

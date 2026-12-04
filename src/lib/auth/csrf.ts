@@ -78,6 +78,19 @@ export function vieneDeNuestroSitio(req: Request): boolean {
   return propio !== null && deOrigen !== null && propio === deOrigen;
 }
 
+/**
+ * F35 (escaneo 2-dic-2026). Como `vieneDeNuestroSitio`, pero para un GET que ESCRIBE (sella una exportación, regenera un id, cuenta una
+ * descarga). `Sec-Fetch-Site: none` NO pasa: el navegador lo manda cuando la navegación no nació en una página web —un enlace pulsado
+ * en un correo o chat de escritorio, un marcador, la barra de direcciones—, y la cookie `lax` viaja igual en ella. Para una escritura
+ * que debe nacer de nuestra pantalla (los botones del panel son enlaces del mismo origen: `same-origin`), «no vino de una página» es
+ * justo el caso que hay que rechazar. Todo lo demás se decide como siempre, incluido el respaldo por `Origin`/`Referer` de los
+ * navegadores sin Fetch Metadata. `vieneDeNuestroSitio` NO cambia: la usan escrituras por POST y rutas de lectura donde `none` es legítimo.
+ */
+export function vieneDeNuestraPantalla(req: Request): boolean {
+  if (req.headers.get('sec-fetch-site') === 'none') return false;
+  return vieneDeNuestroSitio(req);
+}
+
 /** Los métodos que cambian algo. Un GET no necesita esta puerta. */
 export function escribe(metodo: string): boolean {
   return metodo !== 'GET' && metodo !== 'HEAD' && metodo !== 'OPTIONS';

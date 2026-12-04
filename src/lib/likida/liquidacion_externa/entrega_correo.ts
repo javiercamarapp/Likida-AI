@@ -44,12 +44,13 @@ import { bitacoraVisible } from './desglose_contrato';
 import { leerLogoCliente, leerPorId, leerRazonSocial, registrarEvento, transicionar, type TipoEvento } from './repo';
 import {
   abrirExcepcion, anotarLoteEnviado, entregasRhDe, firmarXlsx, leerConfigCorreo, leerContactoOperador, leerDesglose, marcarEnviada, marcarFallida, marcarLotePrevio,
-  masNuevaRhEnCola, reclamarColaRhFlota, reclamarEntregas, reprogramarEntrega,
+  masNuevaRhEnCola, reclamarColaRhFlota, reclamarEntregas, reprogramarEntrega, reprogramarEntregasEnLote,
   contarDesglosesEnviadosRhDesde, leerEventosAtencion, leerLlegadasDesde,
-  CONFIG_CORREO_POR_DEFECTO, responderAEfectivo,
+  CONFIG_CORREO_POR_DEFECTO, responderAEfectivo, TOPE_COLA_RH_POR_PASADA,
   type ConfigCorreo, type EntregaCorreo, type TipoExcepcion,
 } from './repo_correo';
 import { ACCION_COPIA_CORRIDA, bloqueCorrida, huellaCorrida, resumirCorrida, totalRetenidas, type ResumenCorrida } from './resumen_corrida';
+import { correoEmisorDeFlota, nombreRemitenteSeguro, REMITENTE_DE_SISTEMA } from './remitente_flota_correo';
 
 // ── Constantes ──────────────────────────────────────────────────────────────
 
@@ -86,7 +87,19 @@ export const LIMITE_RECLAMO_LOTE = 150;
 /** Adjuntos por correo del lote; una corrida más grande sale en varias partes. */
 export const MAX_ADJUNTOS_LOTE = 60;
 /** Remitente, «Responder a» y copia del lote de RH cuando la flota no configuró los suyos (decisión del dueño, 28-nov-2026; C10). */
-export const REMITENTE_LOTE_RH = 'ventas@likida.ai';
+export const REMITENTE_LOTE_RH = REMITENTE_DE_SISTEMA;
+
+/**
+ * F27: el «Responder a» de la flota —el suyo o, si falta, su correo emisor— con el correo emisor ya sin direcciones del dominio de Likida
+ * (ver `remitente_flota_correo.ts`).
+ */
+const responderADeFlota = (c: ConfigCorreo): string | null =>
+  responderAEfectivo({ responderA: c.responderA, remitenteCorreo: correoEmisorDeFlota(c.remitenteCorreo) });
+/** F27: el nombre visible del remitente solo si es seguro; si no, el correo sale con el nombre de siempre (`Likida`). */
+const opcionNombreRemitente = (c: ConfigCorreo): { remitenteNombre?: string } => {
+  const nombre = nombreRemitenteSeguro(c.remitenteNombre);
+  return nombre ? { remitenteNombre: nombre } : {};
+};
 
 // ── Puertos ─────────────────────────────────────────────────────────────────
 
@@ -125,7 +138,11 @@ export interface DependenciasEntregaCorreo {
   ahora: () => Date;
   enviar: EnvioCorreoPuerto;
   leerConfig: (tenantId: string) => Promise<ConfigCorreo>;
-  reclamar: (limite: number, ahora: Date) => Promise<EntregaCorreo[]>;
+  /**
+   * El reclamo global. Devuelve las filas, o `{ filas, repartoFallo }` cuando el reparto por turnos entre flotas (1036) falló por algo que no es «aún
+   * no se aplicó» y se reclamó por antigüedad (R4-T3): el resumen lo cuenta y el cron late `parcial`. Un arreglo plano sigue valiendo.
+   */
+  reclamar: (limite: number, ahora: Date) => Promise<EntregaCorreo[] | { filas: EntregaCorreo[]; repartoFallo?: boolean }>;
   leerContexto: (tenantId: string, liquidacionId: string) => Promise<ContextoLiquidacion | null>;
   descargarXlsx: (tenantId: string, ruta: string) => Promise<Uint8Array>;
   /** La marca de la flota para la cabecera del correo (logo y razón social). Opcional: sin ella, el correo lleva solo el logo de Likida. */
@@ -148,6 +165,12 @@ export interface DependenciasEntregaCorreo {
   reclamarColaRh?: (tenantId: string, ahora: Date) => Promise<EntregaCorreo[]>;
   /** C01/C04: todas las entregas `rh` de esas liquidaciones (cualquier estado): completitud del desglose y fusible de repetidos. */
   leerEntregasRh?: (tenantId: string, liquidacionIds: string[]) => Promise<EntregaCorreo[]>;
+  /**
+   * F15: devuelve a la cola varias entregas de UNA flota en pocas peticiones y SIN gastar intento (`error` indefinido deja el `ultimo_error` de
+   * cada fila). Es lo que se usa para soltar lo reclamado que no alcanzó el reloj: fila por fila cuesta una petición por fila, justo cuando ya
+   * no hay tiempo. Opcional: sin ella se reprograma fila por fila con `reprogramar`.
+   */
+  reprogramarLote?: (tenantId: string, filas: FilaLote[], proximo: Date, error?: string | null) => Promise<number>;
   /** C02: escribe la marca del lote en todas sus filas en UN update (antes del envío). Devuelve cuántas marcó. */
   marcarLotePrevio?: (tenantId: string, filas: FilaLote[], marca: string) => Promise<number>;
   /** C02: anota `enviada` con `<resendId>/<fila>` en todas las filas del correo en UNA sentencia (RPC 1016). Devuelve cuántas anotó. */
@@ -188,6 +211,16 @@ export interface ResumenEntregasCorreo {
   sinAnotar?: number;
   /** C04: desgloses que el fusible detuvo porque ya habían salido a RH en otro correo (el cron alerta). */
   duplicadosDetenidos?: number;
+  /**
+   * F15: entregas `rh` que volvieron a la cola SIN gastar intento porque el reloj de la pasada (o el turno de su flota) no alcanzó. Solo
+   * aparece cuando pasó: es la señal de que una flota tiene más cola de la que cabe en una pasada y sale en las siguientes.
+   */
+  aplazadasPorTiempo?: number;
+  /**
+   * R4-T3: `1` si en esta pasada el reparto por turnos entre flotas (RPC 1036) falló por algo que NO es «aún no se aplicó» y el reclamo cayó a la
+   * 0787 (por antigüedad: F15 reabierto, sin que el correo se detenga). Solo aparece cuando pasó; el cron la cuenta como trabajo sin terminar.
+   */
+  reclamoEquitativoFallo?: number;
 }
 
 const RESUMEN_VACIO = (): ResumenEntregasCorreo => ({
@@ -341,7 +374,10 @@ export function idLoteDeFila(resendId: string, entregaId: string): string {
   return `${resendId}/${entregaId}`.slice(0, 200);
 }
 
-/** Correo de lote para RH: asunto y cuerpo SIN importes; el dato va en cada Excel. `parte`/`partes` cuando la corrida no cabe en uno. */
+/**
+ * Correo de lote para RH: asunto y cuerpo SIN importes; el dato va en cada Excel. `parte`/`partes` cuando la corrida no cabe en uno.
+ * `partes = 0` es «parte `parte` sin total» (R4-T5): la pasada que lo arma NO lleva la corrida completa y no puede decir «de N».
+ */
 export function armarCorreoLoteRh(items: ReadonlyArray<ItemLote>, ahora: Date, parte = 1, partes = 1): Correo {
   const n = items.length;
   const fecha = rangoCorto(hoyMx(ahora), hoyMx(ahora));
@@ -349,7 +385,7 @@ export function armarCorreoLoteRh(items: ReadonlyArray<ItemLote>, ahora: Date, p
   const hasta = items.map((i) => i.ctx.periodoHasta.slice(0, 10)).sort().slice(-1)[0] ?? '';
   const correcciones = items.filter((i) => /-R\d+$/.test(i.ctx.claveExterna)).length;
   const provisionales = items.filter((i) => i.ctx.polizaProvisional === true).length;
-  const sufijoParte = partes > 1 ? ` (parte ${parte} de ${partes})` : '';
+  const sufijoParte = partes > 1 ? ` (parte ${parte} de ${partes})` : partes === 0 ? ` (parte ${parte})` : '';
   const palabra = n === 1 ? 'desglose' : 'desgloses';
   // 30-nov-2026: una bitácora liberada tras revisión llega DESPUÉS del lote de su corrida: el asunto lo dice para que RH no la confunda
   // con un duplicado. Todo el correo liberado ⇒ prefijo; mezcla ⇒ sufijo con cuántas.
@@ -412,7 +448,8 @@ export function dependenciasEntregaCorreo(): DependenciasEntregaCorreo {
     },
     reclamar: async (limite, ahora) => {
       const r = await reclamarEntregas(limite, ahora);
-      return r.ok ? r.valor : [];
+      const filas = r.ok ? r.valor : [];
+      return r.repartoFallo ? { filas, repartoFallo: true } : filas;
     },
     leerContexto: async (tenantId, id) => {
       const l = await leerPorId(tenantId, id);
@@ -458,9 +495,13 @@ export function dependenciasEntregaCorreo(): DependenciasEntregaCorreo {
     masNuevaRhEnCola,
     reclamarColaRh: async (tenantId, ahora) => {
       const r = await reclamarColaRhFlota(tenantId, ahora);
-      return r.ok ? r.valor : [];
+      // R4-T5: una lectura caída NO es «no hay más cola»: lanza y `procesarLoteRh` (que ya lo atrapa y sigue con lo reclamado) sabe que NO tiene
+      // la corrida completa de la flota.
+      if (!r.ok) throw new Error('cola RH no disponible');
+      return r.valor;
     },
     leerEntregasRh: entregasRhDe,
+    reprogramarLote: reprogramarEntregasEnLote,
     marcarLotePrevio,
     anotarLote: anotarLoteEnviado,
     resumenRetenidas: async (tenantId, ahora) => {
@@ -543,7 +584,8 @@ export async function avisarCorridaSinEnvios(tenantId: string, deps: Dependencia
     return { estado: 'no_aplica' };
   }
   const k = totalRetenidas(resumen);
-  const remitente = config.remitenteCorreo ?? REMITENTE_LOTE_RH;
+  // F27: una dirección del dominio de Likida elegida por la flota se sustituye por el remitente del sistema.
+  const remitente = correoEmisorDeFlota(config.remitenteCorreo) ?? REMITENTE_LOTE_RH;
   const correo: Correo = {
     asunto: `Liquidaciones: llegaron ${resumen.recibidasHoy}, ninguna salió, ${k} ${k === 1 ? 'retenida' : 'retenidas'}`,
     avance: `${k} ${k === 1 ? 'bitácora retenida' : 'bitácoras retenidas'} y ningún desglose enviado a RH hoy.`,
@@ -555,8 +597,8 @@ export async function avisarCorridaSinEnvios(tenantId: string, deps: Dependencia
     porQueLoRecibes: 'Recibes este aviso como correo emisor de los desgloses de pago de la flota.',
   };
   const res = await deps.enviar([remitente], correo, {
-    idempotencyKey: `liqcorrida:${fecha}:${huella}`, tenantId, remitenteCorreo: remitente, replyTo: responderAEfectivo(config) ?? REMITENTE_LOTE_RH, sobrio: true,
-    ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
+    idempotencyKey: `liqcorrida:${fecha}:${huella}`, tenantId, remitenteCorreo: remitente, replyTo: responderADeFlota(config) ?? REMITENTE_LOTE_RH, sobrio: true,
+    ...opcionNombreRemitente(config),
   });
   if (!res.ok) {
     logger.warn('liqcorreo.aviso_corrida_no_salio', { tenant: tenantId, motivo: res.motivo });
@@ -585,16 +627,19 @@ export async function procesarEntregasCorreo(
   const inicio = deps.ahora();
   const relojFin = Math.min(inicio.getTime() + PRESUPUESTO_MS, venceEn ?? Infinity);
   const tope = Math.max(1, Math.min(Math.trunc(limite), LIMITE_POR_PASADA));
-  const todas = await deps.reclamar(deps.agruparRh ? LIMITE_RECLAMO_LOTE : tope, inicio);
+  const reclamo = await deps.reclamar(deps.agruparRh ? LIMITE_RECLAMO_LOTE : tope, inicio);
+  const todas = Array.isArray(reclamo) ? reclamo : reclamo.filas;
+  if (!Array.isArray(reclamo) && reclamo.repartoFallo) resumen.reclamoEquitativoFallo = 1;
   resumen.reclamadas = todas.length;
   // Lote de RH: esas filas salen juntas en un correo por buzón. Las demás siguen una por una, con el mismo tope de antes; lo que
   // pase del tope se libera para la siguiente pasada sin gastar intento.
   const lote = deps.agruparRh ? todas.filter((f) => f.rol === 'rh') : [];
   const sueltas = deps.agruparRh ? todas.filter((f) => f.rol !== 'rh') : todas;
-  const filas = sueltas.slice(0, tope);
-  for (const f of sueltas.slice(tope)) {
-    if (f.claimToken) await deps.reprogramar(f.tenantId, f.id, f.claimToken, f.intentos, inicio, f.ultimoError).catch(() => false);
-  }
+  // F15: el tope de sueltas se reparte por turnos entre las flotas (la primera de cada una, luego la siguiente…): con «las primeras `tope`
+  // del reclamo» una flota con muchas filas se las llevaba todas. Con una sola flota son las mismas `tope` de siempre.
+  const filas = repartirPorFlota(sueltas, tope);
+  const elegidas = new Set(filas.map((f) => f.id));
+  await devolverACola(sueltas.filter((f) => !elegidas.has(f.id)), inicio, undefined, deps, true);
 
   const configs = new Map<string, ConfigCorreo>();
   const configDe = async (tenantId: string): Promise<ConfigCorreo> => {
@@ -629,6 +674,60 @@ export async function procesarEntregasCorreo(
   return resumen;
 }
 
+/**
+ * F15: reparte `tope` entre las flotas por TURNOS (la primera entrega de cada flota, luego la segunda de cada una…). Dentro de una flota respeta
+ * el orden en que llegaron del reclamo: con UNA sola flota devuelve exactamente las primeras `tope`, como siempre. Nunca devuelve más de `tope`
+ * ni repite filas.
+ */
+export function repartirPorFlota<T extends { tenantId: string }>(filas: readonly T[], tope: number): T[] {
+  const colas = new Map<string, T[]>();
+  for (const f of filas) {
+    const cola = colas.get(f.tenantId);
+    if (cola) cola.push(f); else colas.set(f.tenantId, [f]);
+  }
+  const ordenadas = [...colas.values()];
+  const salida: T[] = [];
+  for (let turno = 0; salida.length < tope; turno += 1) {
+    let hubo = false;
+    for (const cola of ordenadas) {
+      if (turno >= cola.length) continue;
+      hubo = true;
+      salida.push(cola[turno]);
+      if (salida.length >= tope) break;
+    }
+    if (!hubo) break;
+  }
+  return salida;
+}
+
+/**
+ * F15: devuelve a la cola, SIN gastar intento, entregas que esta pasada reclamó y no va a hacer (sin reloj, sin turno, fuera de tope). Con
+ * `reprogramarLote` es una petición por cada tanda de filas de una flota (`FILAS_POR_PETICION_LIBERAR`, hoy 60, en repo_correo.ts); sin ella,
+ * fila por fila como siempre. `error` indefinido deja el
+ * `ultimo_error` de cada fila (una con marca de lote la conserva). `tolerante`: un fallo de base no corta la liberación (la fila que no se
+ * soltó vuelve sola cuando vence su lease, con la misma Idempotency-Key).
+ */
+async function devolverACola(
+  xs: readonly EntregaCorreo[], cuando: Date, error: string | null | undefined, deps: DependenciasEntregaCorreo, tolerante = false,
+): Promise<void> {
+  const mias = xs.filter((x) => x.claimToken);
+  const intentar = async (f: () => Promise<unknown>): Promise<void> => {
+    if (!tolerante) { await f(); return; }
+    try { await f(); } catch { /* la fila vuelve sola al vencer su lease */ }
+  };
+  const lote = deps.reprogramarLote;
+  if (lote) {
+    const porFlota = new Map<string, EntregaCorreo[]>();
+    for (const x of mias) {
+      const l = porFlota.get(x.tenantId);
+      if (l) l.push(x); else porFlota.set(x.tenantId, [x]);
+    }
+    for (const [tenantId, filas] of porFlota) await intentar(() => lote(tenantId, filas.map((f) => ({ id: f.id, claimToken: f.claimToken! })), cuando, error));
+    return;
+  }
+  for (const x of mias) await intentar(() => deps.reprogramar(x.tenantId, x.id, x.claimToken!, x.intentos, cuando, error === undefined ? x.ultimoError : error));
+}
+
 /** Concurrencia de lecturas del lote (contexto + Excel): rápido sin saturar la base ni Storage. */
 const PARALELO_LOTE = 6;
 async function enParalelo<T, R>(xs: readonly T[], f: (x: T) => Promise<R>): Promise<R[]> {
@@ -648,6 +747,17 @@ const ESTADOS_YA_SALIO = new Set(['enviada', 'entregada', 'rebotada', 'queja']);
 const EN_COLA = new Set(['pendiente', 'enviando']);
 /** Margen que debe quedar en el reloj para enviar una parte Y anotarla; si no alcanza, la parte espera a la siguiente pasada. */
 const MARGEN_ENVIO_MS = 8_000;
+/**
+ * F15: el reloj de una pasada se reparte entre las flotas con filas de RH; ninguna tiene menos de este turno (salvo que ya no quede más reloj).
+ * Con una sola flota el turno es toda la pasada, como siempre.
+ */
+const TURNO_MINIMO_MS = 2 * MARGEN_ENVIO_MS;
+/** F15: holgura que se suma al margen de envío para decidir si todavía se empieza otra descarga (ver `RESERVA_DESCARGA_MS`). */
+const HOLGURA_DESCARGA_MS = 2_000;
+/** F15: con menos reloj que esto no se EMPIEZA a descargar otro Excel: hay que dejar el margen para enviar y anotar lo ya descargado. */
+export const RESERVA_DESCARGA_MS = MARGEN_ENVIO_MS + HOLGURA_DESCARGA_MS;
+/** F15: lo que el reloj aplazó vuelve a estar listo en este plazo (corto: no gasta intento y la siguiente pasada lo retoma). */
+export const ESPERA_APLAZADA_MS = 60_000;
 
 /**
  * C02 (auditoría 30-nov-2026): la marca que se escribe en TODAS las filas de un correo de lote ANTES de llamar al proveedor (un solo
@@ -709,8 +819,12 @@ async function procesarLoteRh(
   configDe: (tenantId: string) => Promise<ConfigCorreo>, resumen: ResumenEntregasCorreo,
 ): Promise<void> {
   const ahora = deps.ahora();
-  const reprogramarTodas = async (xs: EntregaCorreo[], cuando: Date, error: string | null | undefined): Promise<void> => {
-    for (const x of xs) if (x.claimToken) await deps.reprogramar(x.tenantId, x.id, x.claimToken, x.intentos, cuando, error === undefined ? x.ultimoError : error);
+  const reprogramarTodas = (xs: EntregaCorreo[], cuando: Date, error: string | null | undefined): Promise<void> => devolverACola(xs, cuando, error, deps);
+  /** F15: lo que el reloj (o el turno de la flota) no alcanzó vuelve a la cola sin gastar intento; sale en la siguiente pasada. Se cuenta. */
+  const aplazar = async (xs: EntregaCorreo[], error?: string | null): Promise<void> => {
+    if (xs.length === 0) return;
+    await reprogramarTodas(xs, new Date(ahora.getTime() + ESPERA_APLAZADA_MS), error);
+    resumen.aplazadasPorTiempo = (resumen.aplazadasPorTiempo ?? 0) + xs.length;
   };
   const sinConfirmar = async (xs: EntregaCorreo[], motivo: string): Promise<void> => {
     for (const x of xs) await deps.marcarFallida(x.tenantId, x.id, x.claimToken, `sin confirmar: ${motivo}; decide una persona`);
@@ -729,8 +843,14 @@ async function procesarLoteRh(
 
   const vivas = await depurar(filas);
   const porFlota = new Map<string, EntregaCorreo[]>();
-  for (const e of vivas) porFlota.set(e.tenantId, [...(porFlota.get(e.tenantId) ?? []), e]);
-  for (const [tenantId, reclamadas] of porFlota) {
+  for (const e of vivas) {
+    const l = porFlota.get(e.tenantId);
+    if (l) l.push(e); else porFlota.set(e.tenantId, [e]);
+  }
+  // F15: el reloj de la pasada se reparte entre las flotas. La de menos filas primero (termina pronto y el resto del reloj pasa a las demás), la
+  // que más tiene al final; así una flota con miles de entregas no se come el reloj de las otras. Con una sola flota, es toda la pasada.
+  const turnos = [...porFlota].sort((a, b) => a[1].length - b[1].length);
+  for (const [indiceTurno, [tenantId, reclamadas]] of turnos.entries()) {
     let deFlota = reclamadas;
     // 1. Interruptor, ventana y espera a que termine de llegar la corrida.
     const config = await configDe(tenantId);
@@ -766,14 +886,31 @@ async function procesarLoteRh(
       continue;
     }
 
+    // F15: el turno de reloj de esta flota (su parte de lo que queda de la pasada, nunca menos de TURNO_MINIMO_MS ni más de lo que queda). Sin
+    // reloj ni para empezar, no se reclama más cola ni se descarga nada: lo ya reclamado vuelve a la cola sin gastar intento.
+    const alAbrirTurno = deps.ahora().getTime();
+    const faltan = turnos.length - indiceTurno;
+    const finTurno = faltan <= 1 ? tope : Math.min(tope, alAbrirTurno + Math.max(TURNO_MINIMO_MS, (tope - alAbrirTurno) / faltan));
+    if (finTurno - alAbrirTurno < MARGEN_ENVIO_MS) {
+      await aplazar(deFlota);
+      continue;
+    }
+
     // 2. C01: la corrida completa de la flota. Lo que el reclamo global no alcanzó se reclama aquí (mismo lease, mismas reglas).
+    // R4-T5: `corridaEntera` = esta pasada tiene en la mano TODA la cola RH de la flota (nada sin reclamar, nada aparte). De eso depende que un
+    // correo en partes pueda decir «parte i de N»: el total de la pasada solo es el de la corrida si no queda nada para otra pasada.
+    let corridaEntera = true;
     if (deps.reclamarColaRh) {
       try {
         const ya = new Set(deFlota.map((e) => e.id));
-        const extra = (await deps.reclamarColaRh(tenantId, ahora)).filter((e) => !ya.has(e.id));
+        const listas = await deps.reclamarColaRh(tenantId, ahora);
+        // Con tantas filas como el tope del reclamo, puede haber cola sin reclamar.
+        if (listas.length >= TOPE_COLA_RH_POR_PASADA) corridaEntera = false;
+        const extra = listas.filter((e) => !ya.has(e.id));
         resumen.reclamadas += extra.length;
         deFlota = [...deFlota, ...(await depurar(extra))];
       } catch (err) {
+        corridaEntera = false; // sin el resto de la cola
         logger.warn('liqcorreo.cola_rh_sin_reclamar', { tenant: tenantId, err: err instanceof Error ? err.message : String(err) });
       }
     }
@@ -808,14 +945,23 @@ async function procesarLoteRh(
         const cuando = Math.max(ahora.getTime() + 60_000, ...pendientes.map((h) => new Date(h.proximoIntentoEn).getTime()).filter(Number.isFinite));
         await reprogramarTodas(mias, new Date(cuando), undefined);
         resumen.esperandoLote = (resumen.esperandoLote ?? 0) + mias.length;
+        corridaEntera = false; // este desglose sale en otra pasada, en otro correo
         continue;
       }
       listos.push({ llave, filas: mias, buzones: [...new Set(mias.map((e) => normal(e.correo)))].sort() });
     }
 
     // 4. Insumos: contexto y Excel de cada desglose (una sola descarga por desglose aunque vaya a varios buzones).
+    // F15: con el reloj justo se descargan primero los desgloses de un correo de lote ya marcado (hay que repetirlo completo e idéntico) y luego
+    // los más antiguos, y NO se empieza otra descarga si ya no quedaría margen para enviar y anotar lo descargado: ese desglose espera su turno.
+    // Antes se descargaba toda la cola sin mirar el reloj y, si se cortaba la función antes de enviar, la siguiente pasada repetía lo mismo.
+    const marcado = (d: DesgloseLote): boolean => d.filas.some((x) => leerMarcaLote(x.ultimoError) !== null);
+    const llegada = (d: DesgloseLote): number => { const t = Date.parse(d.filas[0].creadaEn); return Number.isFinite(t) ? t : 0; };
+    listos.sort((a, b) => Number(marcado(b)) - Number(marcado(a)) || llegada(a) - llegada(b));
     const insumos = await enParalelo(listos, async (d) => {
       const e = d.filas[0];
+      // Un desglose de un correo ya marcado nunca se pospone: partir ese grupo lo dejaría «sin confirmar».
+      if (!marcado(d) && finTurno - deps.ahora().getTime() < RESERVA_DESCARGA_MS) return { d, aplazado: true as const };
       try {
         if (!e.xlsxRuta) return { d, falla: 'la entrega no trae ruta del Excel' as string, reintentable: false };
         const ctx = await deps.leerContexto(tenantId, e.liquidacionExternaId);
@@ -832,7 +978,9 @@ async function procesarLoteRh(
       }
     });
     const desgloses: Array<DesgloseLote & { item: ItemLote; bytes: Uint8Array }> = [];
+    const aplazados: EntregaCorreo[] = [];
     for (const r of insumos) {
+      if ('aplazado' in r && r.aplazado) { aplazados.push(...r.d.filas); continue; }
       if ('ok' in r && r.ok) { desgloses.push({ ...r.d, ...r.ok }); continue; }
       const f = r as { d: DesgloseLote; falla: string; reintentable: boolean };
       for (const x of f.d.filas) {
@@ -840,9 +988,11 @@ async function procesarLoteRh(
         else { await deps.marcarFallida(x.tenantId, x.id, x.claimToken!, f.falla); resumen.fallidas += 1; }
       }
     }
+    await aplazar(aplazados);
 
     // 5. Los correos: los que ya se intentaron (marca de lote) se repiten idénticos o quedan «sin confirmar»; los nuevos se agrupan
-    //    por conjunto de buzones y se parten en MAX_ADJUNTOS_LOTE, numerados contra la corrida completa.
+    //    por conjunto de buzones y se parten en MAX_ADJUNTOS_LOTE. Se numeran «parte i de N» SOLO si esta pasada lleva la corrida completa
+    //    (R4-T5: el total se contaba por pasada y la siguiente decía «parte 1 de 2» después de «parte 1 de 6»); si no, «parte i» sin total.
     const orden = (a: { item: ItemLote }, b: { item: ItemLote }) =>
       (a.item.ctx.operadorNombre ?? a.item.bitacora).localeCompare(b.item.ctx.operadorNombre ?? b.item.bitacora, 'es') || a.item.bitacora.localeCompare(b.item.bitacora);
     const correos: Array<{ grupo: typeof desgloses; parte: number; partes: number; fecha: Date; llave: string; repetido: boolean }> = [];
@@ -878,20 +1028,26 @@ async function procesarLoteRh(
         correos.push({ grupo: parte, parte: p + 1, partes, fecha: ahora, llave: llaveLote(tenantId, parte.map((g) => g.llave), parte[0].buzones), repetido: false });
       }
     }
+    // La corrida no está entera en esta pasada si quedó cola sin reclamar o desgloses aparte (`corridaEntera`), si el reloj ya aplazó descargas o
+    // si no alcanza para enviar todas las partes con el margen de cada una: la parte que se corte se renumeraría en la pasada siguiente.
+    const corridaEnteraAqui = corridaEntera && aplazados.length === 0 && finTurno - deps.ahora().getTime() >= correos.length * MARGEN_ENVIO_MS;
+    if (!corridaEnteraAqui) for (const c of correos) if (!c.repetido && c.partes > 1) c.partes = 0;
 
     // Lo que sale en TODA esta pasada (todas las partes): el «Enviadas» del bloque de la copia.
     const enviadasCorrida = correos.reduce((n, c) => n + c.grupo.length, 0);
     let resumenCorrida: Promise<ResumenCorrida | null> | undefined;
     // 6. Enviar cada correo: marca previa (un UPDATE), proveedor, anotación atómica (un RPC), liquidación `enviada` y copia sin adjuntos.
-    const remitente = config.remitenteCorreo ?? REMITENTE_LOTE_RH;
-    const responderA = responderAEfectivo(config) ?? REMITENTE_LOTE_RH;
+    // F27: el correo emisor de la flota manda si NO es una dirección del dominio de Likida (esas se sustituyen por la del sistema).
+    const remitente = correoEmisorDeFlota(config.remitenteCorreo) ?? REMITENTE_LOTE_RH;
+    const responderA = responderADeFlota(config) ?? REMITENTE_LOTE_RH;
     for (const c of correos) {
       const entregas = c.grupo.flatMap((g) => g.filas);
       const buzones = [...new Set(c.grupo.flatMap((g) => g.buzones))].sort();
       const textoMarca = marcaLote(c.fecha, c.llave, c.parte, c.partes);
-      if (tope - deps.ahora().getTime() < MARGEN_ENVIO_MS) {
-        // Sin reloj para enviar y anotar: espera a la siguiente pasada sin gastar intento (un repetido conserva su marca).
-        await reprogramarTodas(entregas, new Date(ahora.getTime() + 60_000), c.repetido ? textoMarca : undefined);
+      if (finTurno - deps.ahora().getTime() < MARGEN_ENVIO_MS) {
+        // Sin reloj para enviar y anotar (el de la pasada o el turno de esta flota): espera a la siguiente pasada sin gastar intento (un repetido
+        // conserva su marca).
+        await aplazar(entregas, c.repetido ? textoMarca : undefined);
         continue;
       }
       const filasLote = entregas.map((x) => ({ id: x.id, claimToken: x.claimToken! }));
@@ -915,14 +1071,14 @@ async function procesarLoteRh(
       const res = await deps.enviar(buzones, correo, {
         idempotencyKey: c.llave,
         tenantId,
-        // El correo emisor de la flota (`remitente_correo`) manda si está; si no, ventas@likida.ai. `enviarCorreo` solo acepta el dominio
-        // de envío de Likida o su dominio padre, así que una flota no puede poner un remitente ajeno.
+        // El correo emisor de la flota (`remitente_correo`) manda si está; si no, ventas@likida.ai. F27: `enviarCorreo` acepta cualquier
+        // parte local del dominio de envío de Likida, así que una dirección de ese dominio elegida por la flota ya llega sustituida arriba.
         remitenteCorreo: remitente,
         // C10: las respuestas de RH van a quien configuró la flota («Responder a» o su correo emisor); ventas@ solo por omisión.
         replyTo: responderA,
         adjuntos: c.grupo.map((g, k) => ({ filename: nombres[k], content: aBase64(g.bytes), contentType: TIPO_XLSX_CORREO })),
         sobrio: true,
-        ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
+        ...opcionNombreRemitente(config),
       });
       if (res.ok) {
         const resendId = res.id || `sin-id-lote-${c.llave.slice(8, 20)}`;
@@ -969,7 +1125,7 @@ async function procesarLoteRh(
           }
           await deps.enviar([remitente], armarCopiaLoteRh(correo, buzones.length, bloque), {
             idempotencyKey: `${c.llave}:copia`, tenantId, remitenteCorreo: remitente, replyTo: responderA, sobrio: true,
-            ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
+            ...opcionNombreRemitente(config),
           }).then((r) => { if (!r.ok) logger.warn('liqcorreo.copia_lote_no_salio', { tenant: tenantId, motivo: r.motivo }); })
             .catch(() => logger.warn('liqcorreo.copia_lote_no_salio', { tenant: tenantId, motivo: 'error' }));
         }
@@ -1065,7 +1221,7 @@ async function procesarUna(
   // respuesta cae en el buzón de campañas (`avisos@`), donde se descarta sin que nadie de la flota la vea. Fail-closed: no se
   // manda un correo con una promesa falsa a una persona. Igual que apagada: no se gasta intento, la fila espera la configuración.
   // 0933: la dirección de respuesta es el «Responder a» o, si falta, el correo emisor de la flota (`responderAEfectivo`).
-  const responderA = responderAEfectivo(config);
+  const responderA = responderADeFlota(config);
   if (!responderA) {
     logger.warn('liqcorreo.sin_responder_a', { tenant: e.tenantId, entrega: e.id });
     await deps.reprogramar(e.tenantId, e.id, token, e.intentos, new Date(ahora.getTime() + ESPERA_FLOTA_APAGADA_MS), e.ultimoError);
@@ -1125,7 +1281,7 @@ async function procesarUna(
     dominioEnvio: 'liquidaciones',
     adjuntos: [{ filename: nombreAdjunto, content: aBase64(bytes), contentType: TIPO_XLSX_CORREO }],
     corporativo: { ...(marca.logo ? { logoCliente: marca.logo } : {}), ...(marca.nombre ? { nombreCliente: marca.nombre } : {}) },
-    ...(config.remitenteNombre ? { remitenteNombre: config.remitenteNombre } : {}),
+    ...opcionNombreRemitente(config),
     ...(responderA ? { replyTo: responderA } : {}),
   });
 
