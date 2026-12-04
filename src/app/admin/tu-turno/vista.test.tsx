@@ -85,6 +85,14 @@ it('Agentes que no corrieron: resumen con conteo y causa, y enlace al detalle; c
   expect(html).toContain('100 piezas pendientes');
 });
 
+it('la antigüedad de la pieza más vieja se muestra en días enteros', () => {
+  const html = render({
+    cola: { pendientes: 89, urgentes: 7, masViejaCreadaEn: null, diasMasVieja: 19.044294016203704, frenaAlRunner: false, motivoFreno: null, topeBandeja: 40, diasVencimiento: 7 },
+  });
+  expect(html).toContain('19 d');
+  expect(html).not.toContain('19.04');
+});
+
 it('Agentes que no corrieron: lectura caída se dice y NO se pinta como «ninguno parado»', () => {
   const html = render({ parados: null });
   expect(html).toContain('No es que no haya agentes parados');
