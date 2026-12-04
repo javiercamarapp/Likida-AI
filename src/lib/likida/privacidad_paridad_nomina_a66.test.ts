@@ -19,10 +19,10 @@ import { avisoSimplificado, avisoIntegral, versionAvisoVigente, type DatosIntegr
 // ═══════════════════════════════════════════════════════════════════════════
 
 const base: DatosIntegral = {
-  razonSocial: 'Transportes Innovativos SA de CV',
-  nombreFlota: 'Transportes Innovativos',
+  razonSocial: 'TRANSPORTES DEL SURESTE SA DE CV',
+  nombreFlota: 'Transportes del Sureste',
   domicilio: 'Av. Industria 400, Monterrey, NL',
-  urlAvisoIntegral: 'https://app.likida.ai/aviso/t-ti',
+  urlAvisoIntegral: 'https://app.likida.ai/aviso/t-sureste',
   gps: 'sin_conector',
 };
 
