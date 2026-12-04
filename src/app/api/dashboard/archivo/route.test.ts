@@ -125,3 +125,36 @@ describe('el tope cabe DENTRO del límite real de Vercel (ESC-14)', () => {
     expect(leer).toHaveBeenCalled();
   });
 });
+
+// F40: un PDF que el lector corta responde 413 sin hablar del «libro» (xlsx): por PESO, con el texto del peso del archivo; por PLAZO (T4),
+// con el de «tardó demasiado en leerse» (un PDF de 300 KB lento no «pesa demasiado»).
+describe('un archivo que el lector rechaza por demasiado grande (F40)', () => {
+  it('un PDF cortado por PESO: 413 con el texto de «el archivo pesa demasiado», sin hablar de libros', async () => {
+    const { ArchivoDemasiadoGrande } = await import('@/lib/likida/intake/archivo');
+    leer.mockRejectedValueOnce(new ArchivoDemasiadoGrande('el PDF pesa más de 10 MB', 'pdf'));
+    const r = await postear({ nombre: 'estado.pdf', contenido: 'data:application/pdf;base64,QUJD' });
+    expect(r.status).toBe(413);
+    const { error } = await r.json();
+    expect(error).toMatch(/pesa demasiado|parte que importa/i);
+    expect(error).not.toMatch(/libro|tardó/i);
+  });
+
+  it('un PDF cuya lectura venció por PLAZO: 413 con el texto de «tardó demasiado», no con el del peso (T4)', async () => {
+    const { ArchivoDemasiadoGrande } = await import('@/lib/likida/intake/archivo');
+    leer.mockRejectedValueOnce(new ArchivoDemasiadoGrande('el PDF tardó más de 20 s en leerse', 'pdf', 'plazo'));
+    const r = await postear({ nombre: 'lento.pdf', contenido: 'data:application/pdf;base64,QUJD' });
+    expect(r.status).toBe(413);
+    const { error } = await r.json();
+    expect(error).toMatch(/tardó demasiado en leerse/i);
+    expect(error).toMatch(/menos páginas|más ligero/i);
+    expect(error).not.toMatch(/pesa|3 MB|libro/i);
+  });
+
+  it('un libro de Excel que no se pudo medir con seguridad conserva su texto de siempre', async () => {
+    const { ArchivoDemasiadoGrande } = await import('@/lib/likida/intake/archivo');
+    leer.mockRejectedValueOnce(new ArchivoDemasiadoGrande('el libro se descomprime a un tamaño que no se puede leer con seguridad'));
+    const r = await postear({ nombre: 'raro.xlsx', contenido: 'data:application/vnd.ms-excel;base64,QUJD' });
+    expect(r.status).toBe(413);
+    expect((await r.json()).error).toMatch(/libro/i);
+  });
+});

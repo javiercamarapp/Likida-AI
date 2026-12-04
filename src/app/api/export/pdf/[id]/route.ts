@@ -4,7 +4,7 @@ import { rateLimit, clientIp } from '@/lib/ratelimit';
 import { resolverTenantApi } from '@/lib/auth/tenant-api';
 import { puedeExportar } from '@/lib/auth/permisos';
 import { puedeVerArea } from '@/lib/auth/visibilidad';
-import { vieneDeNuestroSitio } from '@/lib/auth/csrf';
+import { vieneDeNuestraPantalla } from '@/lib/auth/csrf';
 import { logger } from '@/lib/logger';
 
 export const runtime = 'nodejs';
@@ -34,7 +34,9 @@ export const maxDuration = 120;
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   // CT-SEG-17: esta GET sella la descarga (`registrar_descarga_liquidacion`: contador y `primera_descarga_*`). Una navegacion
   // desde otro sitio no la pidio el usuario.
-  if (!vieneDeNuestroSitio(req)) {
+  // F35: ni la que no nace en una pagina (`Sec-Fetch-Site: none`: enlace de un correo o chat de escritorio, marcador), que lleva la
+  // cookie lax y sellaba igual (`vieneDeNuestraPantalla`; el boton del panel es same-origin).
+  if (!vieneDeNuestraPantalla(req)) {
     logger.warn('export.pdf.origen_ajeno', { sitio: req.headers.get('sec-fetch-site') });
     return new NextResponse('Petición de otro sitio.', { status: 403 });
   }

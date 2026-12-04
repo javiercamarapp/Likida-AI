@@ -80,6 +80,22 @@ describe('GET /api/export/carta-porte-xml', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  // F35 (escaneo 2-dic-2026): esta GET sella `ccp_xml_generado_en` y con `?regenerar=1` cambia el IdCCP del viaje. `Sec-Fetch-Site: none`
+  // (un enlace de correo o chat de escritorio, un marcador) llevaba la cookie y pasaba.
+  it('F35: una navegación sin página de origen (Sec-Fetch-Site: none) no genera, no sella y no regenera el IdCCP (403)', async () => {
+    for (const url of [URL_OK, `${URL_OK}&regenerar=1`, `${URL_OK}&timbrado=1`]) {
+      const r = await GET(new Request(url, { headers: { 'sec-fetch-site': 'none' } }));
+      expect(r.status, url).toBe(403);
+    }
+    expect(update).not.toHaveBeenCalled();
+    expect(generarXmlCcp).not.toHaveBeenCalled();
+  });
+
+  it('F35: el botón del panel (same-origin) y el cliente sin navegador siguen generando', async () => {
+    expect((await GET(new Request(URL_OK, { headers: { 'sec-fetch-site': 'same-origin' } }))).status).toBe(200);
+    expect((await GET(new Request(URL_OK))).status).toBe(200);
+  });
+
   it('un operador NO baja el XML (área operacion lo permite a flota_admin/encargado, no al chofer)', async () => {
     tenant = { ok: true, tenantId: 't-1', rol: 'operador' };
     expect((await GET(new Request(URL_OK))).status).toBe(403);

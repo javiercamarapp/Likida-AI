@@ -6,7 +6,9 @@ import {
 } from '@/lib/saas/suscripcion';
 import { leerTextoAcotado } from '@/lib/http/cuerpo_acotado';
 import { logger } from '@/lib/logger';
+import { rateLimit, clientIp } from '@/lib/ratelimit';
 import { registrarEventoSeguridad } from '@/lib/seguridad/eventos';
+import { tocaAvisoVisible } from '@/lib/seguridad/aviso_acotado_webhook';
 import { hoyMx } from '@/lib/formato';
 import { desgloseDeFacturaStripe } from '@/lib/saas/iva';
 import { esperarRegistro } from '@/lib/seguridad/esperar_registro';
@@ -20,6 +22,21 @@ import { esperarRegistro } from '@/lib/seguridad/esperar_registro';
 // que el resto del archivo existe para evitar. 1 MiB deja pasar lo que Stripe
 // manda de verdad y sigue frenando un cuerpo absurdo.
 const MAX_BODY = 1024 * 1024;
+
+// ── EL RUIDO DE LAS FIRMAS INVÁLIDAS (F41) ────────────────────────────────
+//
+// El endpoint es público: cualquiera puede mandar basura sin firma. Cada intento hacía `logger.warn` (en producción
+// se replica a Sentry, con flush) y esperaba una RPC de seguridad: un lazo anónimo gastaba la cuota de Sentry y
+// escondía los errores de facturación de verdad. Lo que se acota es SOLO esa vigilancia, nunca el tráfico: una
+// firma inválida contesta 401 siempre, y un evento bien firmado no pasa por estos límites (jamás se retrasa un cobro
+// real por ruido de un tercero).
+//   · por IP (la de `x-vercel-forwarded-for`, que un cliente no fija): hasta TASA_FIRMA_INVALIDA_IP intentos por
+//     minuto llegan al registro de seguridad; el resto se rechaza en silencio.
+//   · en el agregado: TASA_FIRMA_INVALIDA_GLOBAL, para que muchas IPs juntas tampoco se vuelvan una RPC por petición.
+//   · el aviso visible (`warn`, Sentry) sale una vez por minuto y por instancia; lo demás baja a `info`.
+const TASA_FIRMA_INVALIDA_IP = 20;
+const TASA_FIRMA_INVALIDA_GLOBAL = 120;
+const VENTANA_FIRMA_INVALIDA_MS = 60_000;
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -53,7 +70,9 @@ interface EventoStripe {
 
 export async function POST(req: NextRequest) {
   if (!webhookConfigurado()) {
-    logger.error('stripe.webhook.sin_secreto', {});
+    // Sin secreto TODA petición pública cae aquí: el error visible sale una vez por ventana, no una vez por petición.
+    if (tocaAvisoVisible('stripe.sin_secreto')) logger.error('stripe.webhook.sin_secreto', {});
+    else logger.info('stripe.webhook.sin_secreto_repetido', {});
     return new NextResponse('Stripe webhook no configurado', { status: 503 });
   }
 
@@ -69,8 +88,15 @@ export async function POST(req: NextRequest) {
   // La firma va sobre el cuerpo EXACTO como llegó. Cualquier `JSON.parse` +
   // `stringify` antes de esto cambia bytes y la firma deja de validar.
   if (!verificarFirmaStripe(crudo, req.headers.get('stripe-signature'))) {
-    logger.warn('stripe.webhook.firma_invalida', {});
-    await esperarRegistro(registrarEventoSeguridad({ origen: 'stripe_webhook', tipo: 'firma_invalida', severidad: 'alta' }));
+    // F41: la respuesta no cambia (401); lo que se acota es el aviso a Sentry y la RPC. Los límites se cobran SOLO aquí,
+    // tras la firma fallida, y con `fallaCerrado: false`: si Redis falla se degrada a un tope local en vez de cortar.
+    const cabeIp = await rateLimit(`stripe-webhook:firma-invalida:${clientIp(req)}`, TASA_FIRMA_INVALIDA_IP, VENTANA_FIRMA_INVALIDA_MS, { fallaCerrado: false });
+    const cabe = cabeIp && (await rateLimit('stripe-webhook:firma-invalida:global', TASA_FIRMA_INVALIDA_GLOBAL, VENTANA_FIRMA_INVALIDA_MS, { fallaCerrado: false }));
+    if (cabe) {
+      if (tocaAvisoVisible('stripe.firma_invalida')) logger.warn('stripe.webhook.firma_invalida', {});
+      else logger.info('stripe.webhook.firma_invalida_repetida', {});
+      await esperarRegistro(registrarEventoSeguridad({ origen: 'stripe_webhook', tipo: 'firma_invalida', severidad: 'alta' }));
+    }
     return new NextResponse('Firma inválida', { status: 401 });
   }
 

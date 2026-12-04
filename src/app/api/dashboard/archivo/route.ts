@@ -78,7 +78,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(leido);
   } catch (err) {
     if (err instanceof ArchivoDemasiadoGrande) {
-      return NextResponse.json({ error: (await T()).t('dash.archivo.libro_grande') }, { status: 413 });
+      // F40: un PDF que el lector cortó no es «un libro». Si lo cortó el PESO se le dice lo mismo que al que pesa de más en la entrada; si
+      // lo cortó el PLAZO (puede pesar 300 KB), se le dice que tardó: decirle que «pesa demasiado» sería falso.
+      const clave = err.tipo !== 'pdf' ? 'dash.archivo.libro_grande' : err.causa === 'plazo' ? 'dash.archivo.lento' : 'dash.archivo.tamano';
+      return NextResponse.json({ error: (await T()).t(clave) }, { status: 413 });
     }
     if (err instanceof ArchivoNoSoportado) {
       return NextResponse.json({

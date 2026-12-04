@@ -202,3 +202,91 @@ describe('A37-S09-02: reloj de la pasada', () => {
     }
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// F26 (escaneo de seguridad del 2-dic-2026): un TMS lento no puede quedarse con toda la fase de pull.
+//
+// La fase recorre las flotas en serie bajo un presupuesto compartido (20 s). Cada flota recibía el MISMO techo (el de la fase) y su
+// lector no sabía de él: una flota cuyo endpoint se arrastra (o es hostil) se gastaba el presupuesto entero y, como el orden es fijo, las
+// que seguían en la fila se quedaban sin turno en TODAS las pasadas. Ahora cada flota recibe la parte justa de lo que QUEDA del reloj
+// entre ella y las que siguen, y se la fija a su lector (`acotarTiempo`) para que reintentos, esperas y páginas se detengan ahí.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('F26: el reloj del pull se reparte entre las flotas', () => {
+  const T0 = Date.parse('2026-12-03T12:00:00.000Z');
+  const conRelojFijo = async (f: () => Promise<void>) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try { vi.setSystemTime(T0); await f(); } finally { vi.useRealTimers(); }
+  };
+  const tres = [{ tenantId: 't-1', lector }, { tenantId: 't-2', lector }, { tenantId: 't-3', lector }];
+
+  it('cada flota recibe SU parte de lo que queda del reloj (1/3, 1/2, todo lo que queda), no el techo entero de la fase', async () => {
+    await conRelojFijo(async () => {
+      const vencimientos: number[] = [];
+      const pullDeFlota = vi.fn(async (_t: string, _l: unknown, o?: { venceEn?: number }) => { vencimientos.push((o?.venceEn ?? 0) - T0); return pullOk(); });
+      await procesarLiquidacionesExternas({ ...base, lectoresPull: async () => tres, pullDeFlota, entregasCorreo: async () => correoOk }, 10, T0 + 120_000);
+      // El techo de la fase es min(reloj de la corrida, 20 s) = 20 s. Con el tiempo detenido: 20/3, 20/2 y 20/1.
+      expect(vencimientos).toEqual([6_666, 10_000, 20_000]);
+    });
+  });
+
+  it('con UNA sola flota el pull tiene todo el reloj de la fase, como antes (el camino real de hoy no cambia)', async () => {
+    await conRelojFijo(async () => {
+      const vencimientos: number[] = [];
+      const pullDeFlota = vi.fn(async (_t: string, _l: unknown, o?: { venceEn?: number }) => { vencimientos.push((o?.venceEn ?? 0) - T0); return pullOk(); });
+      await procesarLiquidacionesExternas({ ...base, lectoresPull: async () => [tres[0]], pullDeFlota, entregasCorreo: async () => correoOk }, 10, T0 + 120_000);
+      expect(vencimientos).toEqual([20_000]);
+    });
+  });
+
+  it('una flota que se gasta SU parte completa no deja sin turno a las que siguen (antes se quedaban en `cortadasPorReloj`)', async () => {
+    await conRelojFijo(async () => {
+      const pullDeFlota = vi.fn(async (t: string, _l: unknown, o?: { venceEn?: number }) => {
+        orden.push(`pull:${t}`);
+        if (t !== 't-1') return pullOk();
+        vi.setSystemTime(o!.venceEn!); // el TMS de t-1 se arrastra hasta el último milisegundo que se le concedió
+        return pullOk({ estado: 'error', error: 'TmsNoDisponible: se agotó el tiempo' });
+      });
+      const r = await procesarLiquidacionesExternas({ ...base, lectoresPull: async () => tres, pullDeFlota, entregasCorreo: async () => correoOk }, 10, T0 + 120_000);
+      expect(orden.filter((x) => x.startsWith('pull:'))).toEqual(['pull:t-1', 'pull:t-2', 'pull:t-3']);
+      expect(r.pull).toMatchObject({ flotas: 3, errores: 1 });
+      expect(r.pull?.cortadasPorReloj).toBeUndefined();
+      expect(r.cortadoPorReloj).toBeUndefined();
+    });
+  });
+
+  it('antes de cada pull, la flota le dice a su lector hasta cuándo puede trabajar: el MISMO instante que recibe el pull', async () => {
+    await conRelojFijo(async () => {
+      const acotar1 = vi.fn((v: number) => { orden.push(`acotar:t-1:${v - T0}`); });
+      const acotar2 = vi.fn((v: number) => { orden.push(`acotar:t-2:${v - T0}`); });
+      const pullDeFlota = vi.fn(async (t: string, _l: unknown, o?: { venceEn?: number }) => { orden.push(`pull:${t}:${(o?.venceEn ?? 0) - T0}`); return pullOk(); });
+      await procesarLiquidacionesExternas({
+        ...base,
+        lectoresPull: async () => [{ tenantId: 't-1', lector, acotarTiempo: acotar1 }, { tenantId: 't-2', lector, acotarTiempo: acotar2 }],
+        pullDeFlota, entregasCorreo: async () => correoOk,
+      }, 10, T0 + 120_000);
+      expect(orden.filter((x) => /^(acotar|pull)/.test(x))).toEqual(['acotar:t-1:10000', 'pull:t-1:10000', 'acotar:t-2:20000', 'pull:t-2:20000']);
+      expect(acotar1).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('un lector sin `acotarTiempo` (dobles de prueba, otros orígenes) se lee como siempre', async () => {
+    const pullDeFlota = vi.fn(async () => pullOk());
+    const r = await procesarLiquidacionesExternas({
+      ...base, lectoresPull: async () => [{ tenantId: 't-1', lector }], pullDeFlota, entregasCorreo: async () => correoOk,
+    }, 10, Date.now() + 60_000);
+    expect(pullDeFlota).toHaveBeenCalledTimes(1);
+    expect(r.pull).toMatchObject({ flotas: 1, errores: 0 });
+  });
+
+  it('si `acotarTiempo` lanza, esa flota cuenta como error y las demás siguen (la fase no se cae)', async () => {
+    const pullDeFlota = vi.fn(async (t: string) => { orden.push(`pull:${t}`); return pullOk(); });
+    const r = await procesarLiquidacionesExternas({
+      ...base,
+      lectoresPull: async () => [{ tenantId: 't-1', lector, acotarTiempo: () => { throw new Error('operador@ejemplo.test'); } }, { tenantId: 't-2', lector }],
+      pullDeFlota, entregasCorreo: async () => correoOk,
+    }, 10, Date.now() + 60_000);
+    expect(orden.filter((x) => x.startsWith('pull:'))).toEqual(['pull:t-2']);
+    expect(r.pull).toMatchObject({ flotas: 2, errores: 1, error: 'Error' });
+    expect(JSON.stringify(r)).not.toContain('@');
+  });
+});

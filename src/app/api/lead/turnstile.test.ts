@@ -10,7 +10,7 @@ vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({ from: () => { const b: Record<string, unknown> = {}; Object.assign(b, { select: () => b, eq: () => b, limit: () => b, insert: () => b, update: () => b, then: (r: (x: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(r) }); return b; } }),
 }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
-vi.mock('@/lib/ratelimit', () => ({ rateLimit: async () => true, bodyExcede: () => false, clientIp: () => '1.2.3.4' }));
+vi.mock('@/lib/ratelimit', () => ({ rateLimit: async () => true, limiteAgotado: async () => false, bodyExcede: () => false, clientIp: () => '1.2.3.4' }));
 const { POST } = await import('./route');
 const pet = (cuerpo: unknown, headers: Record<string, string> = {}) => POST(new Request('https://app.likida.ai/api/lead', {
   method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://likida.ai', ...headers }, body: JSON.stringify(cuerpo),

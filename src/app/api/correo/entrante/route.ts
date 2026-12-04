@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
 import { cuerpoAcotado } from '../_cuerpo';
@@ -9,14 +10,16 @@ import { atenderCorreoCartaPorte, tokenCpDeDestinatarios } from '@/lib/likida/ca
 import { atenderCorreoPeajes, tokenPjDeDestinatarios } from '@/lib/likida/peajes/correo_entrante';
 import { descargadorResend } from '@/lib/likida/carta_porte_docs/resend';
 import { direccionDeCampana, esRespuestaACampana, procesarRespuestaCampana } from '@/lib/correo/respuesta_campana';
+import { planDeRespuesta } from '@/lib/correo/respuesta_campana_remitente';
 import { atenderAdjuntosBuzon, registrarAdjuntoDescartado, type AdjuntoBuzon } from '@/lib/likida/buzon/servicio';
 import { perfilRestringido } from '@/lib/auth/perfil_tenant';
 import { estaApagado } from '@/lib/likida/interruptores';
 import { registrarCorrida } from '@/lib/likida/agentes/corridas';
 import { sanitizarTexto } from '@/lib/likida/intake/sanitizar';
-import { rateLimit, clientIp } from '@/lib/ratelimit';
+import { rateLimit, limiteAgotado, clientIp } from '@/lib/ratelimit';
 import { registrarFirmaCorreoInvalida } from '@/lib/seguridad/registro_acceso';
 import { esperarRegistro } from '@/lib/seguridad/esperar_registro';
+import { tocaAvisoVisible } from '@/lib/seguridad/aviso_acotado_webhook';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,22 +33,36 @@ export const dynamic = 'force-dynamic';
 //
 // ── EL ORDEN DE LAS COMPROBACIONES NO ES ARBITRARIO ──────────────────────
 //
-//  1. RATE LIMIT por IP, antes de leer nada — mismo patrón que
-//     `/api/peajes/ingesta` (:44). La firma HMAC de Svix hace inviable
-//     forjar un webhook sin `RESEND_WEBHOOK_SECRET`, pero una vez que SÍ hay
-//     firma válida (cuenta de Resend comprometida, o un reenvío legítimo en
-//     bucle) no había techo de cuántos correos/adjuntos por minuto podía
-//     absorber un buzón. El BUZÓN (destinatario) solo se conoce tras leer y
-//     parsear el cuerpo, así que aquí el identificador es la IP — igual que
-//     peajes/ingesta antes de resolver la flota.
+//  1. FRENO BARATO PARA QUIEN NO FIRMA (F9), por IP y SOLO a la IP que ya
+//     acumuló firmas inválidas. Antes había una cubeta por IP (60/min) cobrada
+//     ANTES de la firma, y TODA entrega real sale de la misma IP de Resend: el
+//     correo basura que cualquiera mande a cualquier dirección del dominio
+//     llega como webhook bien firmado, gastaba esa cubeta compartida y le
+//     daba 429 a las facturas, la carta porte, los peajes y las BAJAS de todas
+//     las flotas. Ahora esa IP jamás gasta cupo por entregar bien.
 //  2. FIRMA después, antes de leer una sola cosa del cuerpo. Este endpoint es
 //     un POST sin autenticar y lo que dispara no es inocuo: mete una factura
 //     con su RFC, su monto y su UUID a la contabilidad de un cliente. Sin
 //     firma, Likida sería un buzón por el que cualquiera empuja gasto falso.
-//  3. TENANT después, y desde el DESTINATARIO —el buzón al que escribieron—,
+//  3. CUPO POR BUZÓN, ya con firma válida (F9) y con una llave que el atacante
+//     no controla: el token del buzón de la flota (o del canal cp-/pj-), nunca
+//     la IP de Resend. El correo a un buzón que no existe o sin buzón ni
+//     siquiera cobra cupo: se contesta 200 sin gastar nada de lo compartido.
+//     El buzón de campaña (avisos@, abierto a cualquiera) tiene su cubeta
+//     propia, para que su basura no le quite cupo a los buzones de flota.
+//     RESIDUO CONOCIDO (R3-4): esa cubeta (`correo-entrante:campana`) es UNA para todo avisos@:
+//     la comparten la basura que cualquiera le mande —llega como webhook bien firmado— y
+//     las BAJAS reales. Al agotarse, todo recibe 429 y Resend reintenta (se retrasa, no se
+//     descarta). Una inundación sostenida por más tiempo del que dura el calendario de
+//     reintentos de Resend puede hacer que se pierda una BAJA real; el aviso visible de
+//     tope (`correo_entrante.rate_limit`, canal `campana`) lo hace evidente, y quien la
+//     mandó aún puede usar la liga de baja de un clic del pie de nuestro correo, que va
+//     por otra ruta (/api/correo/baja) con su propio tope. No se separa la BAJA de la
+//     basura antes de cobrar el cupo porque habría que leer el cuerpo, y el webhook no lo trae.
+//  4. TENANT, y desde el DESTINATARIO —el buzón al que escribieron—,
 //     nunca desde el remitente. El `from` de un correo se falsifica en dos
 //     líneas; el token del destinatario no se adivina.
-//  4. IDEMPOTENCIA al final: Resend reintenta ante cualquier respuesta que no
+//  5. IDEMPOTENCIA al final: Resend reintenta ante cualquier respuesta que no
 //     sea 2xx, y sin esto un reintento duplicaría la factura.
 //
 // ── QUÉ SE CONTESTA DESPUÉS DE LA FIRMA: 200 O 503, SEGÚN LA CLASE ───────
@@ -70,14 +87,21 @@ interface EventoCorreo {
     to?: string[];
     cc?: string[];
     subject?: string;
-    /** El cuerpo de la respuesta — Resend lo entrega en el payload del
-     *  email.received; lo lee SOLO el circuito de respuestas de campaña
-     *  (c5-2) para detectar la BAJA. */
+    /** El webhook `email.received` de Resend trae SOLO metadatos (email_id, from, to, subject, message_id y los
+     *  metadatos de los adjuntos): según su documentación NO trae el cuerpo, ni las cabeceras, ni `authentication`; los
+     *  tres solo salen de GET https://api.resend.com/emails/receiving/{email_id}, que este archivo todavía NO llama
+     *  (decisión pendiente de Javier). `text` y `html` se leen aquí por si llegan, pero no se puede contar con ellos:
+     *  en el circuito de respuestas de campaña (c5-2) eso significa que una BAJA solo se detecta por el asunto y que
+     *  ninguna vía de verificación del remitente puede dispararse hoy (toda BAJA queda en revisión manual: falla cerrado). */
     text?: string;
     html?: string;
     attachments?: AdjuntoEntrante[];
-    /** Cabeceras del mensaje, si el proveedor las incluye (lista `{name,value}` o mapa). */
+    /** Cabeceras del mensaje, si ALGÚN día se consultan (lista `{name,value}` o mapa). Solo las lee el buzón de peajes;
+     *  el circuito de campaña NO las usa: las escribe el remitente y no prueban quién es. */
     headers?: unknown;
+    /** `{ spf, dkim, dmarc }` que calcula el servidor receptor (no el remitente); solo en la API de correos recibidos.
+     *  El circuito de campaña lo usa para verificar al remitente de una BAJA (`dmarc` exactamente 'pass'). */
+    authentication?: unknown;
   };
 }
 
@@ -101,6 +125,31 @@ const topeDe = (nombre: string): number => (/\.xml$/i.test(nombre) ? MAX_ADJUNTO
  * descarga de los adjuntos va por otra URL. Limitarlo ANTES de verificar HMAC
  * evita que un POST sin firma nos haga materializar decenas de MB. */
 const MAX_WEBHOOK_BYTES = 256 * 1024;
+
+// ── Los cupos (F9). Detalle del orden en la cabecera del archivo. ───────────
+/** Firmas inválidas (o cuerpos que no caben) por IP y minuto antes de cortarle el paso a esa IP. La IP de Resend nunca las acumula. */
+const TASA_FIRMA_INVALIDA_IP = 30;
+/** Correos por minuto que absorbe UN buzón de flota (o un canal cp-/pj-): el mismo 60/min de antes, ahora por buzón y no por IP. */
+const TASA_BUZON = 60;
+/** Respuestas por minuto al buzón de campaña (avisos@), que está abierto a cualquiera: cubeta propia y holgada. */
+const TASA_CAMPANA = 120;
+const VENTANA_MS = 60_000;
+
+/** El token del buzón es lo único que autoriza escribirle a la flota: a Redis solo va su huella. */
+const huellaDeToken = (token: string): string => createHash('sha256').update(token).digest('hex').slice(0, 16);
+
+/** 429 de cupo ya con firma válida: Resend reintenta (se retrasa, no se pierde). El aviso visible sale una vez por ventana. */
+function cupoAgotado(canal: string): NextResponse {
+  if (tocaAvisoVisible('correo_entrante.rate_limit')) logger.warn('correo_entrante.rate_limit', { canal });
+  else logger.info('correo_entrante.rate_limit', { canal });
+  return new NextResponse('Demasiadas peticiones', { status: 429 });
+}
+
+/** Un correo que no era para ningún buzón nuestro lo puede mandar CUALQUIERA: el aviso visible (Sentry) sale una vez por ventana. */
+function avisarDescarte(evento: string, datos: Record<string, unknown>): void {
+  if (tocaAvisoVisible(`correo_entrante.${evento}`)) logger.warn(`correo_entrante.${evento}`, datos);
+  else logger.info(`correo_entrante.${evento}`, datos);
+}
 
 
 // El tope de la función, DECLARADO: de él sale el presupuesto de las descargas
@@ -162,20 +211,24 @@ async function bajarAdjuntoResend(
 }
 
 export async function POST(req: Request) {
-  // RATE LIMIT por IP, antes de leer el cuerpo o verificar el secreto — mismo
-  // límite que `/api/peajes/ingesta` (60/min). El volumen esperado aquí es
-  // comparable (un buzón recibe facturas sueltas de proveedor, no ráfagas),
-  // así que no hay razón para un tope distinto.
-  if (!(await rateLimit(`correo-entrante:ip:${clientIp(req)}`, 60, 60_000))) {
-    logger.warn('correo_entrante.rate_limit', {});
+  // F9: SOLO consulta (no cobra): una IP que ya falló demasiadas firmas se corta antes de leer el cuerpo. La IP de
+  // Resend no acumula fallos, así que entregar bien no gasta nada de esto (ver la cabecera del archivo, punto 1).
+  const ip = clientIp(req);
+  const llaveFallos = `correo-entrante:firma-invalida:${ip}`;
+  if (await limiteAgotado(llaveFallos, TASA_FIRMA_INVALIDA_IP, VENTANA_MS)) {
     return new NextResponse('Demasiadas peticiones', { status: 429 });
   }
+  /** Cobra un intento que no pasó la puerta (firma inválida o cuerpo que no cabe). `true` = cabe: ese sí deja aviso y registro. */
+  const cobrarFallo = () => rateLimit(llaveFallos, TASA_FIRMA_INVALIDA_IP, VENTANA_MS, { fallaCerrado: false });
 
   // El cuerpo CRUDO: `JSON.parse` + `stringify` reordena llaves y la firma
   // dejaría de cuadrar. Ver `firma_entrante.ts`.
   const crudo = await cuerpoAcotado(req, MAX_WEBHOOK_BYTES);
   if (crudo === null) {
-    logger.warn('correo_entrante.cuerpo_excede', { maxBytes: MAX_WEBHOOK_BYTES });
+    if (await cobrarFallo()) {
+      if (tocaAvisoVisible('correo_entrante.cuerpo_excede')) logger.warn('correo_entrante.cuerpo_excede', { maxBytes: MAX_WEBHOOK_BYTES });
+      else logger.info('correo_entrante.cuerpo_excede', { maxBytes: MAX_WEBHOOK_BYTES });
+    }
     return new NextResponse('Payload too large', { status: 413 });
   }
 
@@ -193,9 +246,14 @@ export async function POST(req: Request) {
   if (!firma.ok) {
     // El motivo real solo al log: distinguir "firma inválida" de "fuera de
     // tiempo" le enseñaría a quien lo intenta cómo ajustar su siguiente prueba.
-    logger.warn('correo_entrante.firma', { motivo: firma.motivo });
-    // CT-SEG-11: la firma que no verifica deja evento (best-effort, nunca el cuerpo ni la firma).
-    await esperarRegistro(registrarFirmaCorreoInvalida(req, firma.motivo));
+    // F9/F41: el fallo se COBRA a la IP y solo mientras quepa deja aviso y evento; el aviso visible (Sentry) sale
+    // una vez por ventana. La respuesta no cambia: 401, siempre.
+    if (await cobrarFallo()) {
+      if (tocaAvisoVisible('correo_entrante.firma')) logger.warn('correo_entrante.firma', { motivo: firma.motivo });
+      else logger.info('correo_entrante.firma', { motivo: firma.motivo });
+      // CT-SEG-11: la firma que no verifica deja evento (best-effort, nunca el cuerpo ni la firma).
+      await esperarRegistro(registrarFirmaCorreoInvalida(req, firma.motivo));
+    }
     return new NextResponse(mensajeDeRechazo(), { status: 401 });
   }
 
@@ -229,6 +287,7 @@ export async function POST(req: Request) {
   // facturas. Va ANTES del buzón de facturas: un correo a `cp-…` jamás se lee como factura.
   const tokenCp = tokenCpDeDestinatarios(destinatarios, dominioBuzon());
   if (tokenCp) {
+    if (!(await rateLimit(`correo-entrante:cp:${huellaDeToken(tokenCp)}`, TASA_BUZON, VENTANA_MS))) return cupoAgotado('cp');
     const finCp = Date.now() + (maxDuration * 1000 - 3_000);
     const restanteCp = () => finCp - Date.now();
     const r = await atenderCorreoCartaPorte(
@@ -243,6 +302,7 @@ export async function POST(req: Request) {
   // Svix ya verificada, y la flota sale del token del DESTINATARIO. Va antes del buzón de facturas.
   const tokenPj = tokenPjDeDestinatarios(destinatarios, dominioBuzon());
   if (tokenPj) {
+    if (!(await rateLimit(`correo-entrante:pj:${huellaDeToken(tokenPj)}`, TASA_BUZON, VENTANA_MS))) return cupoAgotado('pj');
     const finPj = Date.now() + (maxDuration * 1000 - 3_000);
     const restantePj = () => finPj - Date.now();
     const r = await atenderCorreoPeajes(
@@ -263,12 +323,25 @@ export async function POST(req: Request) {
     // insistiéndole a quien ya contestó.
     const buzonCampana = direccionDeCampana();
     if (buzonCampana && esRespuestaACampana(destinatarios, buzonCampana)) {
-      const r = await procesarRespuestaCampana(d);
+      // F9: este buzón está abierto a cualquiera; su cubeta es propia para que su basura no gaste la de las flotas.
+      if (!(await rateLimit('correo-entrante:campana', TASA_CAMPANA, VENTANA_MS))) return cupoAgotado('campana');
+      // F6: el `From` de un correo no prueba quién lo escribió. Una BAJA solo suprime y borra con el remitente
+      // VERIFICADO (`authentication.dmarc` 'pass' del proveedor, o la liga de baja firmada de nuestro propio correo);
+      // si no, entra como BAJA SIN VERIFICAR —cadencia detenida, aviso propio al operador por prospecto— y queda en
+      // revisión humana, sin tocar nada. Las cabeceras (`d.headers`) NO se pasan: las escribe el remitente.
+      const plan = planDeRespuesta({ from: d.from, subject: d.subject, text: d.text, html: d.html, authentication: d.authentication });
+      if (plan.revisionManual) {
+        const motivo = plan.verificacion.verificado ? null : plan.verificacion.motivo;
+        // Cualquiera puede mandar esto: el aviso visible (Sentry) sale una vez por ventana.
+        if (tocaAvisoVisible('correo_entrante.baja_sin_verificar')) logger.warn('correo_entrante.baja_sin_verificar', { emailId, motivo });
+        else logger.info('correo_entrante.baja_sin_verificar', { emailId, motivo });
+      }
+      const r = await procesarRespuestaCampana(plan.evento, plan.opciones);
       if (!r.ok) {
         logger.error('correo_entrante.respuesta_campana', { emailId, motivo: r.motivo });
         return NextResponse.json({ error: 'no se pudo registrar la respuesta' }, { status: 503 });
       }
-      return NextResponse.json({ ok: true, campana: r.resultado });
+      return NextResponse.json({ ok: true, campana: r.resultado, ...(plan.revisionManual ? { revision_manual: true } : {}) });
     }
     // No se registra el correo del remitente: es un dato personal y este log no
     // es el lugar. El `email_id` alcanza para rastrearlo en Resend.
@@ -277,10 +350,10 @@ export async function POST(req: Request) {
     // poder buscarla. No se adivina a cuál iba (siguen sin entrar a ninguna).
     const nBuzones = tokensDeDestinatarios(destinatarios).length;
     if (nBuzones > 1) {
-      logger.warn('correo_entrante.buzon_ambiguo', { emailId, buzones: nBuzones });
+      avisarDescarte('buzon_ambiguo', { emailId, buzones: nBuzones });
       return NextResponse.json({ ok: true, ignorado: 'sin_buzon' });
     }
-    logger.warn('correo_entrante.sin_buzon', { emailId });
+    avisarDescarte('sin_buzon', { emailId });
     return NextResponse.json({ ok: true, ignorado: 'sin_buzon' });
   }
 
@@ -296,7 +369,7 @@ export async function POST(req: Request) {
   if (!flota) {
     // Token con forma buena que no corresponde a nadie: un buzón rotado. No se
     // reintenta.
-    logger.warn('correo_entrante.buzon_desconocido', { emailId });
+    avisarDescarte('buzon_desconocido', { emailId });
     return NextResponse.json({ ok: true, ignorado: 'buzon_desconocido' });
   }
 
@@ -306,6 +379,12 @@ export async function POST(req: Request) {
     logger.info('correo_entrante.sin_adjuntos', { emailId, tenantId: flota.id });
     return NextResponse.json({ ok: true, ignorado: 'sin_adjuntos' });
   }
+
+  // ── EL CUPO DE ESTE BUZÓN (F9) ───────────────────────────────────────────
+  // Con firma válida y con la flota ya resuelta por su token (que el atacante no conoce): el gasto real —perfil,
+  // interruptor, descargas— se acota POR BUZÓN y no por la IP de Resend, que es la misma para todos. Un «gracias» sin
+  // adjuntos (arriba) no lo cobra. 429 → Resend reintenta: se retrasa, no se pierde.
+  if (!(await rateLimit(`correo-entrante:flota:${flota.id}`, TASA_BUZON, VENTANA_MS))) return cupoAgotado('flota');
 
   // ── EL PERFIL DE LA FLOTA (0770), ANTES DE CONSUMIR EL CORREO (A37-TRANSVERSAL-05) ──
   // «Proveedores» está en stand-by bajo `cinco_agentes`: una flota que ya tenía buzón al aplicarle el perfil lo conserva, y sin esta

@@ -4,6 +4,7 @@ import {
   estadoMfa, MSG_MFA_SUPERADMIN, MSG_PRIMER_FACTOR_SUPERADMIN, type VeredictoMfaSuperadmin,
 } from '@/lib/auth/mfa';
 import { requireSessionTenant } from '@/lib/auth/guard';
+import { MSG_FACTOR_RECIENTE } from '@/lib/auth/stepup';
 import { registrarFactorAprobado, altaFactorAutorizada, consumirAltaFactor } from '@/lib/auth/superadmin_factor';
 import { rateLimit } from '@/lib/ratelimit';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
@@ -348,8 +349,8 @@ export default async function MiPerfilFlota({
   // El veredicto con el que `exigirMfaSuperadmin` rebotó hasta aquí, si es que
   // rebotó. Se valida contra el catálogo: un `?exige=` inventado a mano no
   // pinta una alarma que no corresponde a nada.
-  const exigencia: Exclude<VeredictoMfaSuperadmin, 'ok'> | null =
-    sp.exige === 'inscribir' || sp.exige === 'retar' || sp.exige === 'no_verificable' || sp.exige === 'factor_no_autorizado'
+  const exigencia: Exclude<VeredictoMfaSuperadmin, 'ok'> | 'factor_reciente' | null =
+    sp.exige === 'inscribir' || sp.exige === 'retar' || sp.exige === 'no_verificable' || sp.exige === 'factor_no_autorizado' || sp.exige === 'factor_reciente'
       ? sp.exige : null;
 
   return (
@@ -359,7 +360,7 @@ export default async function MiPerfilFlota({
         <>
           {sp.ok && OK[sp.ok] && <Aviso tono="ok">{OK[sp.ok]}</Aviso>}
           {/* SEG-3 (auditoría 24): por qué te rebotaron aquí. Con `LIKIDA_SUPERADMIN_MFA=obligatorio`, la puerta de /admin y la de /dashboard mandan al superadmin sin segundo factor a esta pantalla (guard.ts); sin este aviso el rebote sería un misterio. */}
-          {exigencia && <Aviso tono="error">{MSG_MFA_SUPERADMIN[exigencia]}</Aviso>}
+          {exigencia && <Aviso tono="error">{exigencia === 'factor_reciente' ? MSG_FACTOR_RECIENTE : MSG_MFA_SUPERADMIN[exigencia]}</Aviso>}
           {sp.error && ERROR[sp.error] && <Aviso tono="error">{ERROR[sp.error]}</Aviso>}
         </>
       )}

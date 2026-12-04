@@ -14,6 +14,7 @@ import * as XLSX from 'xlsx';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { llaveTexto } from './catalogos';
 import { exigirZipAcotado } from './zip_seguro';
+import { acotarRangoHoja, celdaDeDireccion, type RangoHoja } from '../importacion/lectura_acotada_libro';
 import { ETIQUETA_HTML, quitarScriptYEstilo } from './html_quitar';
 import { aBuffer, textoDeBase64, textoDeBytes, utf8DeLatin1 } from './bytes';
 
@@ -25,6 +26,8 @@ export const MAX_PAGINAS_IMAGEN = 3;
 export const MAX_HOJAS = 5;
 export const MAX_FILAS_HOJA = 2000;
 export const MAX_COLUMNAS = 60;
+/** XML inflado que se acepta de un libro de embarque. Un libro real grande mide ~22 MB; más que esto cuesta cientos de MB al interpretarlo. */
+export const MAX_BYTES_LIBRO_INFLADO = 32 * 1024 * 1024;
 /** Un JSON de embarque es chico: más de 1 MB no es un embarque, es otra cosa (o un ataque). */
 export const MAX_BYTES_JSON = 1024 * 1024;
 export const MAX_PROFUNDIDAD_JSON = 20;
@@ -261,11 +264,106 @@ function celdaATexto(v: unknown): string {
   return String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').trim().slice(0, 300);
 }
 
-/** Una hoja a filas de texto, sin fórmulas evaluadas y con topes. */
-function hojaAFilas(ws: XLSX.WorkSheet, avisos: string[], nombre: string): string[][] {
-  const filas = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: '', blankrows: false });
-  if (filas.length > MAX_FILAS_HOJA) avisarPerdida(avisos, `La hoja «${nombre}» tiene ${filas.length} filas; se leyeron ${MAX_FILAS_HOJA}: las filas siguientes (embarques o mercancías) no se leyeron.`, true);
-  return filas.slice(0, MAX_FILAS_HOJA).map((f) => {
+// ── Filas CON CONTENIDO (P1) ────────────────────────────────────────────────
+// El tope `MAX_FILAS_HOJA` y su aviso van por filas con contenido: una línea en blanco, de solo comas o espacios, o una celda de solo formato o de
+// texto vacío no es una fila. Contar las filas físicas daba bloqueos falsos (2,000 datos y una línea vacía al final) y recortar por ellas perdía
+// datos (1,500 filas con 700 blancas intercaladas leían 1,334; un .xlsx con filas en 2501-3000 las perdía sin aviso).
+
+/** Separadores que prueba SheetJS en un CSV, en su orden de desempate. */
+const SEPARADORES_CSV = [',', '\t', ';', '|'];
+
+/** El separador que elegiría SheetJS (`guess_sep`): el más repetido fuera de comillas en la muestra; sin ninguno, la coma. */
+function separadorCsv(muestra: string): string {
+  const cuentas = SEPARADORES_CSV.map((sep) => separadoresFuera(muestra, sep));
+  return SEPARADORES_CSV[cuentas.indexOf(Math.max(...cuentas))];
+}
+
+/**
+ * Un CSV con más líneas que las que se le entregan a SheetJS se reduce ANTES a sus primeras `MAX_FILAS_HOJA` líneas con contenido: así 12 MB de
+ * saltos de línea o de comas no declaran millones de filas, y los datos que vienen después de un hueco no se pierden. Recorre el texto una vez y
+ * parte los registros como SheetJS (un salto de línea dentro de un campo entre comillas no corta). `null` = es corto: se lee tal cual.
+ */
+function reducirCsv(texto: string): { texto: string; separador: string; filasConDatos: number } | null {
+  let inicio = 0;
+  let separador = '';
+  const declarado = /^sep=.(\r\n|\r|\n)/.exec(texto);
+  if (declarado) { separador = texto.charAt(4); inicio = declarado[0].length; }
+  separador ||= separadorCsv(texto.slice(0, 1024));
+  const sep = separador.charCodeAt(0);
+  const conDatos: string[] = [];
+  let registros = 0; let filasConDatos = 0; let primero = inicio;
+  let registro = inicio; let campo = inicio; let comillas = false; let hayDato = false;
+  const cerrar = (fin: number): void => {
+    registros++;
+    if (!hayDato) return;
+    if (filasConDatos++ === 0) primero = registro;
+    if (conDatos.length < MAX_FILAS_HOJA) conDatos.push(texto.slice(registro, fin));
+  };
+  for (let i = inicio; i < texto.length; i++) {
+    const c = texto.charCodeAt(i);
+    if (c === 34) { if (texto.charCodeAt(campo) === 34) comillas = !comillas; continue; }
+    if (c === sep) { if (!comillas) campo = i + 1; continue; }
+    if (c === 10 || c === 13) {
+      if (comillas) continue;
+      cerrar(i);
+      if (c === 13 && texto.charCodeAt(i + 1) === 10) i++;
+      registro = campo = i + 1; hayDato = false;
+      continue;
+    }
+    if (!hayDato && c > 32 && (c < 128 || texto.charAt(i).trim() !== '')) hayDato = true;
+  }
+  if (registro < texto.length) cerrar(texto.length);
+  if (registros <= MAX_FILAS_HOJA + 1) return null;
+  // Si había líneas antes de la primera con datos se deja una en blanco: SheetJS decide el formato por el primer carácter («ID…» sería SYLK).
+  return { texto: `${primero > inicio ? '\n' : ''}${conDatos.join('\n')}`, separador, filasConDatos };
+}
+
+/**
+ * La hoja con SOLO las filas que se van a leer, una tras otra: a lo más `MAX_FILAS_HOJA`, tomadas de las celdas presentes (no del `!ref`, que puede
+ * declarar de más o quedarse corto). Una fila de celdas de texto vacío dentro de las primeras filas físicas se conserva mientras todo quepa en el
+ * tope (un libro normal se lee igual que siempre); en cuanto no, solo cuentan las que tienen contenido.
+ */
+function filasQueSeLeen(ws: XLSX.WorkSheet, rango: RangoHoja): { hoja: XLSX.WorkSheet; rango: RangoHoja; filasConDatos: number } | null {
+  const presentes = new Map<number, boolean>(); // fila → trae contenido
+  for (const direccion in ws) {
+    if (direccion.charCodeAt(0) === 33) continue; // «!ref», «!merges»…
+    const p = celdaDeDireccion(direccion);
+    if (!p || p.c < rango.s.c || p.c > rango.e.c || presentes.get(p.r) === true) continue;
+    const celda = ws[direccion] as XLSX.CellObject;
+    presentes.set(p.r, celda.t !== 'e' && celda.t !== 'z' && celdaATexto(celda.v) !== '');
+  }
+  const conDatos: number[] = [];
+  const conRelleno: number[] = [];
+  for (const [fila, trae] of presentes) {
+    if (trae) conDatos.push(fila);
+    if (trae || fila <= rango.s.r + MAX_FILAS_HOJA) conRelleno.push(fila);
+  }
+  const filas = (conRelleno.length > MAX_FILAS_HOJA ? conDatos : conRelleno).sort((a, b) => a - b).slice(0, MAX_FILAS_HOJA);
+  if (filas.length === 0) return null;
+  const compacto: RangoHoja = { s: { r: 0, c: rango.s.c }, e: { r: filas.length - 1, c: rango.e.c } };
+  const hoja: XLSX.WorkSheet = { '!ref': XLSX.utils.encode_range(compacto) };
+  filas.forEach((fila, i) => {
+    for (let c = rango.s.c; c <= rango.e.c; c++) {
+      const celda = ws[XLSX.utils.encode_cell({ r: fila, c })] as XLSX.CellObject | undefined;
+      if (celda) hoja[XLSX.utils.encode_cell({ r: i, c })] = celda;
+    }
+  });
+  return { hoja, rango: compacto, filasConDatos: conDatos.length };
+}
+
+/** Una hoja a filas de texto, sin fórmulas evaluadas y con topes. `filasDelCsv`: las líneas con datos que traía un CSV antes de reducirlo. */
+function hojaAFilas(ws: XLSX.WorkSheet, avisos: string[], nombre: string, filasDelCsv?: number): string[][] {
+  // F8 (escaneo 2-dic-2026): `sheet_to_json` recorre TODO el rectángulo que se le pide. Un .xlsx de 16 KB con dos celdas (A1 y XFD2001) declara
+  // 2,001 × 16,384 y bloquea ~7 s por hoja (5 hojas = ~35 s por carga). Se acota a MAX_COLUMNAS + 1 columnas: UNA más que el tope, para que el
+  // aviso «se recortó» de abajo siga saliendo cuando la hoja de verdad es más ancha. Las filas se arman con las que tienen celdas (arriba), así
+  // que el alto declarado no cuesta. El acotado se hace sobre números y una `!ref` ilegible se rechaza, no se lee sin límite.
+  const rango = acotarRangoHoja(ws['!ref'], { maxColumnas: MAX_COLUMNAS + 1 });
+  const lectura = rango ? filasQueSeLeen(ws, rango) : null;
+  if (!lectura) return [];
+  const filas = XLSX.utils.sheet_to_json<unknown[]>(lectura.hoja, { header: 1, raw: true, defval: '', blankrows: false, range: lectura.rango });
+  const total = filasDelCsv ?? lectura.filasConDatos;
+  if (total > MAX_FILAS_HOJA) avisarPerdida(avisos, `La hoja «${nombre}» tiene más de ${MAX_FILAS_HOJA} filas con datos (${total} en total); se leyeron ${filas.length}: las filas siguientes (embarques o mercancías) no se leyeron.`, true);
+  return filas.map((f) => {
     if (f.length > MAX_COLUMNAS) avisarPerdida(avisos, `La hoja «${nombre}» tiene más de ${MAX_COLUMNAS} columnas; se recortó.`, false);
     return f.slice(0, MAX_COLUMNAS).map(celdaATexto);
   });
@@ -300,18 +398,27 @@ export function hojasDeDatos(nombres: readonly string[]): string[] {
 
 function prepararHoja(bytes: Uint8Array, esCsv: boolean, avisos: string[]): ContenidoDoc {
   let libro: XLSX.WorkBook;
+  let filasDelCsv: number | undefined;
   if (esCsv) {
     // raw: el CSV se lee como TEXTO — «01000» no se vuelve 1000 y «1/2/2026» no se reinterpreta.
-    libro = XLSX.read(textoDeBytes(bytes).replace(/^\ufeff/, ''), { type: 'string', raw: true, cellDates: false });
+    // Sin acotar, 12 MB de saltos de línea declaraban 12 millones de filas: un CSV largo entra ya reducido a sus líneas con datos, y `sheetRows` respalda.
+    const texto = textoDeBytes(bytes).replace(/^\ufeff/, '');
+    const reducido = reducirCsv(texto);
+    if (reducido?.filasConDatos === 0) throw new Error('El archivo no trae filas con datos.');
+    filasDelCsv = reducido?.filasConDatos;
+    const opciones = { type: 'string' as const, raw: true, cellDates: false, sheetRows: MAX_FILAS_HOJA + 1, ...(reducido ? { FS: reducido.separador } : {}) };
+    libro = XLSX.read(reducido?.texto ?? texto, opciones);
   } else {
-    exigirZipAcotado(bytes); // A37-S31-05: antes de descomprimir nada
-    libro = XLSX.read(aBuffer(bytes), { type: 'buffer', cellDates: true, cellFormula: false, cellHTML: false, cellStyles: false, sheetRows: MAX_FILAS_HOJA + 1 });
+    exigirZipAcotado(bytes, MAX_BYTES_LIBRO_INFLADO); // A37-S31-05: antes de descomprimir nada
+    // Sin `sheetRows`: cortaba por filas físicas y los datos de después de un hueco se perdían, a veces sin aviso (la `!ref` no los declaraba). Como se
+    // interpretan TODAS las filas, la cota de CPU y memoria es el tope inflado de arriba (con 96 MB de XML: 23 s y 2 GB).
+    libro = XLSX.read(aBuffer(bytes), { type: 'buffer', cellDates: true, cellFormula: false, cellHTML: false, cellStyles: false });
   }
   const nombresDatos = esCsv ? libro.SheetNames : hojasDeDatos(libro.SheetNames);
   if (nombresDatos.length < libro.SheetNames.length) avisos.push(`Plantilla del TMS: se ignoraron las hojas que no son datos (${libro.SheetNames.filter(esHojaIgnorada).join(', ')}).`);
   if (nombresDatos.length > MAX_HOJAS) avisarPerdida(avisos, `El libro tiene ${nombresDatos.length} hojas; se leyeron ${MAX_HOJAS}: las demás hojas no se leyeron.`, true);
   const hojas: Hoja[] = nombresDatos.slice(0, MAX_HOJAS)
-    .map((n) => ({ nombre: n.slice(0, 60), filas: hojaAFilas(libro.Sheets[n], avisos, n) }))
+    .map((n) => ({ nombre: n.slice(0, 60), filas: hojaAFilas(libro.Sheets[n], avisos, n, filasDelCsv) }))
     .filter((h) => h.filas.length > 0);
   if (hojas.length === 0) throw new Error('El archivo no trae filas con datos.');
   return { formato: esCsv ? 'csv' : 'excel', texto: tablaATexto(hojas), imagenes: [], tabla: hojas, xml: null, avisos };

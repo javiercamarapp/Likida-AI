@@ -32,6 +32,7 @@ import type { CursorDesglose } from './desglose_puerto';
 import type { TipoOperadorDesglose } from './desglose_contrato';
 import type { PuertoContactos, OperadorContacto } from './contactos_csv';
 import type { RolDestinatario } from './correo_destinatarios';
+import { correoEmisorEnFormaValida, esDireccionDeLikida, nombreRemitenteSeguro, REMITENTE_DE_SISTEMA } from './remitente_flota_correo';
 
 // ── Tipos públicos ──────────────────────────────────────────────────────────
 
@@ -201,6 +202,12 @@ const tablaAusente = (e: ErrorPg): boolean =>
   !!e && (e.code === '42P01' || e.code === 'PGRST205' || e.code === 'PGRST202' || e.code === '42883'
     || /does not exist|schema cache/i.test(e.message ?? ''));
 const esDuplicado = (e: ErrorPg): boolean => !!e && (e.code === '23505' || /duplicate key/i.test(e.message ?? ''));
+/**
+ * R4-T3: «la FUNCIÓN no existe» y nada más: PGRST202 (PostgREST no la halló en su caché de esquema) o 42883 (Postgres: `undefined_function`).
+ * Es lo único que dice «la migración aún no se aplicó». Va por CÓDIGO, no por texto: `tablaAusente` también acepta «does not exist» y «schema
+ * cache» sueltos, y una columna que otra migración renombró dentro de la función diría lo mismo sin que la migración falte.
+ */
+const funcionAusente = (e: ErrorPg): boolean => !!e && (e.code === 'PGRST202' || e.code === '42883');
 
 /** Lanza si la respuesta trae error; si el error es «tabla ausente», lanza uno que nombra la migración. */
 function exigirEscritura<T>(res: { data: T | null; error: ErrorPg }, consulta: string): T | null {
@@ -323,6 +330,20 @@ export async function guardarConfigCorreo(tenantId: string, c: ConfigCorreo, por
   }
   // 0933: correo emisor y modo primer mes (con sus formas, antes de tocar la base).
   const remitenteCorreo = normalizarCorreo(c.remitenteCorreo, 'remitente_correo');
+  // F27 (escaneo de seguridad del 2-dic-2026): los desgloses salen desde el dominio de envío de Likida, y `enviarCorreo` acepta cualquier parte
+  // local de ese dominio. La flota no elige ahí: el remitente del sistema (el mismo que se usa sin configurar nada) sí cabe, porque no suplanta nada.
+  if (remitenteCorreo !== null && remitenteCorreo !== REMITENTE_DE_SISTEMA && esDireccionDeLikida(remitenteCorreo)) {
+    throw new DatoInvalido('remitente_correo: pon un correo de la empresa; las direcciones del dominio de Likida no se pueden elegir (los desgloses salen desde el remitente de Likida y las respuestas llegan al «Responder a»)');
+  }
+  // R4-T7: lista blanca. El correo emisor tiene que tener la forma ASCII estricta que el envío honra; lo demás (punto final, ancho completo,
+  // caracteres de ancho cero, acentos…) se rechaza aquí y, si ya estaba guardado, `correoEmisorDeFlota` lo sustituye al enviar.
+  if (remitenteCorreo !== null && correoEmisorEnFormaValida(remitenteCorreo) === null) {
+    throw new DatoInvalido('remitente_correo: escribe la dirección solo con letras sin acentos, números y los signos . _ + - (sin espacios ni caracteres especiales)');
+  }
+  const remitenteNombre = c.remitenteNombre?.trim() || null;
+  if (remitenteNombre !== null && nombreRemitenteSeguro(remitenteNombre) === undefined) {
+    throw new DatoInvalido('remitente_nombre: escribe el nombre de la empresa (hasta 60 caracteres, en letras latinas), sin direcciones de correo, ligas ni la marca Likida');
+  }
   if (c.revisores.length > 5) throw new DatoInvalido('revisores: máximo 5 (uno por departamento)');
   const revisores = c.revisores.map((r) => {
     const departamento = (r.departamento ?? '').trim().toLowerCase();
@@ -351,7 +372,7 @@ export async function guardarConfigCorreo(tenantId: string, c: ConfigCorreo, por
     tenant_id: tenantId,
     canal: c.canal,
     activa: c.activa,
-    remitente_nombre: c.remitenteNombre?.trim() || null,
+    remitente_nombre: remitenteNombre,
     responder_a: normalizarCorreo(c.responderA, 'responder_a'),
     rh_correos: rh,
     archivo_correo: normalizarCorreo(c.archivoCorreo, 'archivo_correo'),
@@ -825,14 +846,41 @@ export async function desgloseIncompleto(tenantId: string, liquidacionId: string
   }
 }
 
-/** Reclama hasta `limite` entregas listas (RPC 0787, `for update skip locked`). Cruza flotas a propósito: cada fila trae su tenant. */
-export async function reclamarEntregas(limite: number, ahora: Date, leaseSeg = 120): Promise<Lectura<EntregaCorreo[]>> {
-  const res = await acotada(supabaseAdmin().rpc('reclamar_entregas_correo', {
-    p_limite: limite, p_ahora: ahora.toISOString(), p_lease_seg: leaseSeg,
-  }), 'liqcorreo.reclamar');
+/**
+ * Lo que devuelve el reclamo global: la lectura de siempre y, solo cuando pasó, `repartoFallo` (el reparto por turnos de la 1036 falló por algo
+ * que NO es «aún no se aplicó» y se reclamó con la 0787, por antigüedad). El cron lo cuenta en su resumen y late `parcial`.
+ */
+export type ReclamoGlobalEntregas = Lectura<EntregaCorreo[]> & { repartoFallo?: boolean };
+
+/**
+ * Reclama hasta `limite` entregas listas (`for update skip locked`). Cruza flotas a propósito: cada fila trae su tenant.
+ *
+ * F15 (escaneo Claude Security, 2-dic-2026): la RPC 1036 reparte el tope POR TURNOS entre flotas (primero la fila más antigua de cada una, luego
+ * la segunda…). La 0787 reclamaba por antigüedad de todas las flotas juntas: quien encolaba miles de entregas antes que las demás llenaba el
+ * reclamo de cada pasada y dejaba horas sin turno a las otras. Un error del reparto NUNCA detiene el correo: se reclama como antes (RPC 0787).
+ *
+ * R4-T3: pero no todo error es lo mismo. Solo «la función no existe» (PGRST202 / 42883: la 1036 aún no se aplicó) cae en silencio. Cualquier otro
+ * —un timeout, una columna que otra migración renombró, la llamada que lanza— deja `logger.error` y marca `repartoFallo`: sin eso el correo seguía
+ * saliendo por antigüedad (F15 reabierto) y nadie se enteraba.
+ */
+export async function reclamarEntregas(limite: number, ahora: Date, leaseSeg = 120): Promise<ReclamoGlobalEntregas> {
+  const args = { p_limite: limite, p_ahora: ahora.toISOString(), p_lease_seg: leaseSeg };
+  let repartoFallo = false;
+  try {
+    const eq = await acotada(supabaseAdmin().rpc('reclamar_entregas_correo_equitativo', args), 'liqcorreo.reclamar_equitativo') as unknown as { data: Fila[] | null; error: ErrorPg };
+    if (!eq.error) return { ok: true, valor: (eq.data ?? []).map(aEntrega) };
+    if (!funcionAusente(eq.error)) {
+      repartoFallo = true;
+      logger.error('liqcorreo.reclamo_equitativo_fallo', { code: eq.error.code ?? null, err: eq.error.message ?? 'error de base' });
+    }
+  } catch (err) {
+    repartoFallo = true;
+    logger.error('liqcorreo.reclamo_equitativo_fallo', { err: err instanceof Error ? err.message : String(err) });
+  }
+  const res = await acotada(supabaseAdmin().rpc('reclamar_entregas_correo', args), 'liqcorreo.reclamar');
   const l = leer(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.reclamar');
-  if (!l.ok) return l;
-  return { ok: true, valor: (l.valor ?? []).map(aEntrega) };
+  if (!l.ok) return { ...l, ...(repartoFallo ? { repartoFallo } : {}) };
+  return { ok: true, valor: (l.valor ?? []).map(aEntrega), ...(repartoFallo ? { repartoFallo } : {}) };
 }
 
 /**
@@ -850,21 +898,69 @@ export async function masNuevaRhEnCola(tenantId: string): Promise<string | null>
 }
 
 /**
- * C01 (auditoría 30-nov-2026): reclama la cola `rh` LISTA de la flota completa (pendientes vencidas y `enviando` con lease vencido), con
- * un token propio. Es el complemento del reclamo global (`reclamarEntregas`, tope de 150 filas de todas las flotas): el lote de RH sale
- * por corrida completa y no por las filas que tocaron en el reclamo. Un solo UPDATE condicionado por estado: una fila que otro trabajador
- * tomó en el ínterin ya no cumple la condición y no se toca.
+ * F15: tope de filas `rh` que UNA flota reclama por pasada. Es una página de PostgREST (`PAGINA`, 1,000: pedir más se recorta en silencio) y
+ * alcanza de sobra para lo que cabe en el reloj de una pasada (una corrida típica son 18-48 desgloses, 54-144 filas; la carga única de 447
+ * desgloses, 1,341 filas, sale en dos pasadas). Lo que pase del tope se queda `pendiente` y sale en la siguiente: una flota que encola miles
+ * de desgloses ya no reclama su cola entera ni la tiene que soltar fila por fila cuando se acaba el reloj.
  */
-export async function reclamarColaRhFlota(tenantId: string, ahora: Date, leaseSeg = 120): Promise<Lectura<EntregaCorreo[]>> {
+export const TOPE_COLA_RH_POR_PASADA = 1_000;
+/** Las filas de un correo de lote ya intentado empiezan con esto (`MARCA_LOTE` de entrega_correo.ts): se reclaman primero y completas. */
+const PREFIJO_MARCA_LOTE = 'lote:';
+/**
+ * Ids por petición al reclamar la cola `rh` y filas por petición al soltarla. La lista viaja en la URL (al soltar, también los tokens) y el
+ * criterio del proyecto (`IDS_POR_TANDA`, pg.ts) es no pasar de ~8 KB: aquí la URL lleva además los filtros y las columnas, así que cada
+ * petición lleva menos ids que una tanda de lectura por llave.
+ */
+const IDS_POR_PETICION_COLA = 100;
+const FILAS_POR_PETICION_LIBERAR = 60;
+
+/**
+ * C01 (auditoría 30-nov-2026): reclama la cola `rh` LISTA de la flota (pendientes vencidas y `enviando` con lease vencido), con un token propio.
+ * Es el complemento del reclamo global (`reclamarEntregas`, tope de 150 filas de todas las flotas): el lote de RH sale por corrida y no por las
+ * filas que tocaron en el reclamo.
+ *
+ * F15: ACOTADO a `tope` filas por pasada. Se eligen los ids (primero las de un lote ya marcado, que tienen que repetirse completas e idénticas;
+ * después por llegada, y las filas de un mismo desglose juntas para no partirlo en el borde) y se reclaman en tandas de
+ * `IDS_POR_PETICION_COLA`. Cada UPDATE sigue condicionado por estado: una fila que otro trabajador tomó en el ínterin ya no cumple la condición
+ * y no se toca. Si una tanda falla después de que otras ya reclamaron, se devuelve lo reclamado (perderlo dejaría esas filas `enviando` hasta
+ * que venza su lease) y lo que falte sale en la siguiente pasada.
+ */
+export async function reclamarColaRhFlota(
+  tenantId: string, ahora: Date, leaseSeg = 120, tope: number = TOPE_COLA_RH_POR_PASADA,
+): Promise<Lectura<EntregaCorreo[]>> {
+  const maximo = Math.min(Math.max(1, Math.trunc(tope)), TOPE_COLA_RH_POR_PASADA);
   const iso = ahora.toISOString();
-  const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo')
-    .update({ estado: 'enviando', claim_token: randomUUID(), claim_expira_en: new Date(ahora.getTime() + leaseSeg * 1000).toISOString(), updated_at: iso })
-    .eq('tenant_id', tenantId).eq('rol', 'rh')
-    .or(`and(estado.eq.pendiente,proximo_intento_en.lte.${iso}),and(estado.eq.enviando,claim_expira_en.lte.${iso})`)
-    .select(COLS_ENTREGA), 'liqcorreo.reclamar_cola_rh');
-  const l = leer(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.reclamar_cola_rh');
-  if (!l.ok) return l;
-  return { ok: true, valor: (l.valor ?? []).map(aEntrega) };
+  const listas = `and(estado.eq.pendiente,proximo_intento_en.lte.${iso}),and(estado.eq.enviando,claim_expira_en.lte.${iso})`;
+  const ids = (soloMarcadas: boolean) => {
+    let q = supabaseAdmin().from('liquidacion_entrega_correo').select('id').eq('tenant_id', tenantId).eq('rol', 'rh').or(listas);
+    if (soloMarcadas) q = q.like('ultimo_error', `${PREFIJO_MARCA_LOTE}%`);
+    return q.order('created_at').order('liquidacion_externa_id').order('id').limit(maximo);
+  };
+
+  const marcadas = leer(await acotada(ids(true), 'liqcorreo.cola_rh_marcadas') as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.cola_rh_marcadas');
+  if (!marcadas.ok) return marcadas;
+  const todas = leer(await acotada(ids(false), 'liqcorreo.cola_rh_ids') as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.cola_rh_ids');
+  if (!todas.ok) return todas;
+  const elegidas = [...new Set([...(marcadas.valor ?? []), ...(todas.valor ?? [])].map((f) => String(f.id)))].slice(0, maximo);
+
+  const token = randomUUID();
+  const vence = new Date(ahora.getTime() + leaseSeg * 1000).toISOString();
+  const reclamadas: Fila[] = [];
+  try {
+    for (let i = 0; i < elegidas.length; i += IDS_POR_PETICION_COLA) {
+      const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo')
+        .update({ estado: 'enviando', claim_token: token, claim_expira_en: vence, updated_at: iso })
+        .eq('tenant_id', tenantId).eq('rol', 'rh').in('id', elegidas.slice(i, i + IDS_POR_PETICION_COLA)).or(listas)
+        .select(COLS_ENTREGA), 'liqcorreo.reclamar_cola_rh');
+      const l = leer(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.reclamar_cola_rh');
+      if (!l.ok) return l;
+      reclamadas.push(...(l.valor ?? []));
+    }
+  } catch (err) {
+    if (reclamadas.length === 0) throw err;
+    logger.warn('liqcorreo.cola_rh_reclamo_parcial', { tenant: tenantId, reclamadas: reclamadas.length, err: err instanceof Error ? err.message : String(err) });
+  }
+  return { ok: true, valor: reclamadas.map(aEntrega) };
 }
 
 /** C01/C04: todas las entregas `rh` de esas liquidaciones, en cualquier estado (completitud del desglose y fusible de repetidos). */
@@ -991,6 +1087,39 @@ export async function omitirPendientesAnterioresAlCorte(tenantId: string, corte:
 /** Devuelve la entrega a `pendiente` con su siguiente intento (backoff lo decide quien llama). */
 export const reprogramarEntrega = (tenantId: string, id: string, claimToken: string, intentos: number, proximoIntentoEn: Date, error: string | null): Promise<boolean> =>
   transicionarEntrega(tenantId, id, ['enviando'], { estado: 'pendiente', intentos, proximo_intento_en: proximoIntentoEn.toISOString(), ultimo_error: recortar(error), ...SIN_LEASE }, claimToken, 'liqcorreo.reprogramar');
+
+/**
+ * F15: devuelve a `pendiente` VARIAS entregas de una flota en pocas peticiones (una por cada `FILAS_POR_PETICION_LIBERAR`), SIN gastar intento:
+ * los `intentos` no se tocan. Es la «liberación» de lo que una pasada reclamó y no alcanzó a hacer; hecha fila por fila (`reprogramarEntrega`)
+ * cuesta una petición por fila y, justo cuando se acabó el reloj, es lo que no hay. `error` indefinido deja el `ultimo_error` de cada fila como
+ * está (una fila con marca de lote la conserva); con texto o `null` lo escribe en todas. Solo se suelta una fila `enviando` cuyo id Y cuyo token
+ * están en la lista (los tokens son UUID del reclamo: otro trabajador que la tomó con el lease vencido tiene otro y no se toca). Una tanda que
+ * falla no impide intentar las demás; al final lanza el primer error. Devuelve cuántas liberó.
+ */
+export async function reprogramarEntregasEnLote(
+  tenantId: string, filas: Array<{ id: string; claimToken: string }>, proximoIntentoEn: Date, error?: string | null,
+): Promise<number> {
+  if (filas.length === 0) return 0;
+  const etiqueta = 'liqcorreo.reprogramar_lote';
+  const ahora = new Date().toISOString();
+  const set: Fila = { estado: 'pendiente', proximo_intento_en: proximoIntentoEn.toISOString(), ...SIN_LEASE, updated_at: ahora };
+  if (error !== undefined) set.ultimo_error = recortar(error);
+  let liberadas = 0;
+  let primerFallo: unknown = null;
+  for (let i = 0; i < filas.length; i += FILAS_POR_PETICION_LIBERAR) {
+    const tanda = filas.slice(i, i + FILAS_POR_PETICION_LIBERAR);
+    try {
+      const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').update(set)
+        .eq('tenant_id', tenantId).eq('estado', 'enviando')
+        .in('id', tanda.map((f) => f.id)).in('claim_token', [...new Set(tanda.map((f) => f.claimToken))]).select('id'), etiqueta);
+      liberadas += (exigirEscritura(res as unknown as { data: Fila[] | null; error: ErrorPg }, etiqueta) ?? []).length;
+    } catch (err) {
+      if (primerFallo === null) primerFallo = err;
+    }
+  }
+  if (primerFallo) throw primerFallo;
+  return liberadas;
+}
 
 // ── Noticia de entrega del proveedor (T-A1-18) ──────────────────────────────
 

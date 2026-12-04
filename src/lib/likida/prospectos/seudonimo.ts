@@ -124,12 +124,50 @@ export function lineaDecisor(contactoNombre: string | null): string {
     : 'Decisor: no identificado aún (no uses ningún nombre de persona).';
 }
 
+/** Largo máximo de un nombre de pila que se imprime en el correo. Por encima de esto no es un nombre: es relleno. */
+const LARGO_MAX_NOMBRE_PILA = 40;
+/**
+ * La FORMA de un nombre de pila: letras de cualquier alfabeto (acentos, ñ, ü…), sus marcas combinantes, y entre
+ * partes un apóstrofo (`O'Brien`, `D’Angelo`) o un guion (`María-José`); un punto SOLO al final (`Ing.`, `J.`).
+ * Todo lo demás se rechaza: dígitos, `@ : / \ < > & { } [ ] ( ) % = ? # ; ,`, comillas, espacios, puntos en medio
+ * (`evil.example` es un dominio, no un nombre), y los caracteres invisibles o de control (`\p{C}`: saltos,
+ * ZWSP, el override bidireccional U+202E…) que no están en la lista.
+ */
+/** Una parte de un nombre: solo letras y marcas combinantes (sin separadores). Se comprueba parte por parte, y no con una sola
+ *  expresión con cuantificadores anidados, para que sea lineal por construcción (y el linter no la marque). */
+const PARTE_DE_NOMBRE_PILA = /^[\p{L}\p{M}]+$/u;
+const SEPARADOR_DE_NOMBRE_PILA = /['’-]/;
+
+/**
+ * F28 (escaneo Claude Security, 2-dic-2026): el nombre que escribe el visitante en el formulario público
+ * llega a `prospecto.contacto_nombre` y de ahí se imprime TAL CUAL en el cuerpo y el asunto del correo
+ * frío, DESPUÉS de la completion (el modelo solo ve el marcador, así que ni el filtro del modelo ni
+ * `verificarFormatoCampana` lo miran). Un «nombre» como `https://sitio-malo.example/pago` (sin espacios,
+ * así que sobrevive al `split(/\s+/)`) salía en «Hola https://sitio-malo.example/pago,» dentro de la pieza
+ * que un humano aprueba y manda con la firma de Javier.
+ *
+ * Devuelve el nombre si TIENE FORMA de nombre de pila (ver `PARTE_DE_NOMBRE_PILA`) y cabe en
+ * `LARGO_MAX_NOMBRE_PILA`; `null` si no. Falla CERRADO a propósito: sin nombre el saludo queda sin nombre
+ * («Hola,»), que es un correo correcto; con un nombre dudoso quedaría un correo con un enlace ajeno.
+ * Los nombres legítimos —acentuados, compuestos, con apóstrofo, «Ing.»— pasan intactos (se normaliza a NFC).
+ */
+export function nombreDePilaSeguro(nombre: string | null | undefined): string | null {
+  if (!nombre) return null;
+  const compuesto = nombre.normalize('NFC');
+  if (compuesto.length > LARGO_MAX_NOMBRE_PILA) return null;
+  // Un punto SOLO al final (`Ing.`, `J.`); lo demás son partes de letras separadas por apóstrofo o guion.
+  const sinPuntoFinal = compuesto.endsWith('.') ? compuesto.slice(0, -1) : compuesto;
+  return sinPuntoFinal.split(SEPARADOR_DE_NOMBRE_PILA).every((parte) => PARTE_DE_NOMBRE_PILA.test(parte)) ? compuesto : null;
+}
+
 /** Repone el nombre de pila donde el modelo dejó el marcador. Sin contacto, el
  *  marcador se quita y se limpia el espacio que deja. */
 export function reponerDecisor(texto: string, contactoNombre: string | null): string {
-  const pila = contactoNombre ? nombreDePila(contactoNombre) : '';
-  const marcador = new RegExp(escaparRegex(MARCADOR_DECISOR), 'g');
-  if (pila) return texto.replace(marcador, pila);
+  // F28 (sumidero hermano del redactor): este texto lo manda una persona con un clic, y `contacto_nombre` lo escribió el visitante
+  // del formulario público. Un «nombre» sin forma de nombre (un enlace, un dominio…) se trata como «sin nombre»: saludo limpio.
+  const pila = nombreDePilaSeguro(contactoNombre ? nombreDePila(contactoNombre) : '');
+  // split/join y no `replace(regex, pila)`: el nombre se imprime literal, sin interpretar `$&`, `$'` ni `$1`.
+  if (pila) return texto.split(MARCADOR_DECISOR).join(pila);
   return texto
     .replace(new RegExp(`[ ,]*${escaparRegex(MARCADOR_DECISOR)}`, 'g'), '')
     .replace(/ {2,}/g, ' ')

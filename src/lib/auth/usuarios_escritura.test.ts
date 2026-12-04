@@ -139,7 +139,7 @@ describe('cambiarRolUsuario', () => {
     expect(registrarCambioRol).not.toHaveBeenCalled();
   });
 
-  it('CT-SEG-23: degradar a un dueno revoca sus llaves de area administracion vivas (no retiene privilegio)', async () => {
+  it('CT-SEG-23: degradar a un dueno revoca sus llaves vivas (no retiene privilegio)', async () => {
     colas.set('app_user', [{ data: fila({ rol: 'flota_admin' }) }]);
     colas.set('tenant_api_key', [{ data: [{ id: 'k1', nombre: 'TMS escritura' }], error: null }]);
     rpc.mockResolvedValueOnce({ data: 'ok', error: null });
@@ -147,7 +147,59 @@ describe('cambiarRolUsuario', () => {
     expect(r).toEqual({ de: 'flota_admin', a: 'contador', llavesApiRevocadas: ['TMS escritura'], llavesApiSinRevocar: false });
     const u = updatesDe('tenant_api_key');
     expect(u).toHaveLength(1);
-    expect(u[0].eq).toEqual(expect.arrayContaining([['tenant_id', TENANT], ['creada_por', U], ['area', 'administracion'], ['revocada_en is', null]]));
+    expect(u[0].eq).toEqual(expect.arrayContaining([['tenant_id', TENANT], ['creada_por', U], ['revocada_en is', null]]));
+  });
+
+  // F33 (escaneo 2-dic-2026): la degradacion revocaba SOLO el area `administracion` («la unica que escribe»). Pero `resolverLlave` no mira el
+  // rol vigente de quien creo la llave: una `dinero` (lee liquidaciones, pagos, exportes), una `operacion` o una `ingesta_liquidaciones`
+  // (ESCRIBE desgloses) seguian vivas en manos del ex dueno. La baja (`desactivarUsuario`) ya revocaba todas las areas; la degradacion tambien.
+  it('F33: la degradacion revoca las llaves de TODAS las areas (dinero, operacion, ingesta, administracion): el update no filtra por area', async () => {
+    colas.set('app_user', [{ data: fila({ rol: 'flota_admin' }) }]);
+    colas.set('tenant_api_key', [{ data: [
+      { id: 'k1', nombre: 'Panel de dinero' }, { id: 'k2', nombre: 'TMS ingesta' }, { id: 'k3', nombre: 'Operacion' }, { id: 'k4', nombre: 'Escritura' },
+    ], error: null }]);
+    rpc.mockResolvedValueOnce({ data: 'ok', error: null });
+    const r = await cambiarRolUsuario(TENANT, U, 'encargado', ACTOR);
+    expect(r).toEqual({
+      de: 'flota_admin', a: 'encargado', llavesApiSinRevocar: false,
+      llavesApiRevocadas: ['Panel de dinero', 'TMS ingesta', 'Operacion', 'Escritura'],
+    });
+    const u = updatesDe('tenant_api_key');
+    expect(u).toHaveLength(1);
+    // Ningun filtro por area (ni `.eq('area', …)` ni `.neq`): el alcance lo da solo «las que creo esta persona, vivas, en esta flota».
+    expect(u[0].eq.map(([c]) => c)).not.toContain('area');
+    expect(u[0].neq).toEqual([]);
+    expect(u[0].payload).toEqual({ revocada_en: expect.any(String) });
+    expect(anotarBitacora).toHaveBeenCalledWith(
+      expect.objectContaining({ accion: 'usuario.rol_cambiado', detalle: expect.objectContaining({ llaves_api_revocadas: 4, llaves_api_sin_revocar: false }) }),
+      expect.anything(),
+    );
+  });
+
+  it('F33: solo se revocan las llaves que CREO la persona degradada: la llave de ingesta del TMS que creo otro dueno no se toca', async () => {
+    colas.set('app_user', [{ data: fila({ rol: 'flota_admin' }) }]);
+    colas.set('tenant_api_key', [{ data: [], error: null }]);
+    rpc.mockResolvedValueOnce({ data: 'ok', error: null });
+    await cambiarRolUsuario(TENANT, U, 'contador', ACTOR);
+    const [u] = updatesDe('tenant_api_key');
+    // Ancla a la flota y a la persona: una sola condicion de autoria, la de quien se degrada (nunca la del actor ni «cualquiera»).
+    expect(u.eq.filter(([c]) => c === 'creada_por')).toEqual([['creada_por', U]]);
+    expect(u.eq.filter(([c]) => c === 'tenant_id')).toEqual([['tenant_id', TENANT]]);
+    // Solo las vivas: no se pisa el sello de una ya revocada.
+    expect(u.eq).toContainEqual(['revocada_en is', null]);
+  });
+
+  it('F33: si la revocacion de llaves falla, el cambio de rol YA quedo hecho y se DICE (llavesApiSinRevocar) y se loguea; no se finge', async () => {
+    colas.set('app_user', [{ data: fila({ rol: 'flota_admin' }) }]);
+    colas.set('tenant_api_key', [{ data: null, error: { message: 'base caida' } }]);
+    rpc.mockResolvedValueOnce({ data: 'ok', error: null });
+    const r = await cambiarRolUsuario(TENANT, U, 'contador', ACTOR);
+    expect(r).toEqual({ de: 'flota_admin', a: 'contador', llavesApiRevocadas: [], llavesApiSinRevocar: true });
+    expect(logger.error).toHaveBeenCalledWith('equipo.llaves_api_fallo', expect.objectContaining({ usuario: U }));
+    expect(anotarBitacora).toHaveBeenCalledWith(
+      expect.objectContaining({ detalle: expect.objectContaining({ llaves_api_revocadas: 0, llaves_api_sin_revocar: true }) }),
+      expect.anything(),
+    );
   });
 
   it('CT-SEG-23: cambiar el rol de quien no es dueno no toca las llaves', async () => {

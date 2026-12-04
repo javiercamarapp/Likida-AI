@@ -175,7 +175,9 @@ export function depsCcp(): DepsCcp {
     fijarDestino,
     marcarRespondido: (t, id) => rpcBooleana('cp_ccp_marcar_respondido', t, id, 'ccp.marcar_respondido'),
     liberarRespuesta: (t, id) => rpcBooleana('cp_ccp_liberar_respuesta', t, id, 'ccp.liberar_respuesta'),
-    enviarCorreo: (para, correo, adjuntos, idempotencyKey) => enviarCorreo(para, correo, { remitenteLocal: 'avisos', adjuntos, idempotencyKey }),
+    // F39: con `tenantId`, `enviarCorreo` consulta el plan de la flota antes de salir (pausada/cancelada/ilegible ⇒ no sale). Sin él, una
+    // flota suspendida por Likida seguía mandando adjuntos a terceros desde el dominio de Likida.
+    enviarCorreo: (para, correo, adjuntos, idempotencyKey, tenantId) => enviarCorreo(para, correo, { remitenteLocal: 'avisos', adjuntos, idempotencyKey, tenantId }),
     registrar: (evento, datos) => logger.info(evento, datos),
   };
 }

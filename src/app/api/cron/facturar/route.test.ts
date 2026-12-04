@@ -1255,6 +1255,148 @@ describe('la sesión persistente de portales', () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
+// F11 (escaneo de seguridad del 2-dic-2026): una sesión guardada que el
+// navegador NO puede restaurar es problema de ESA flota, no de la plataforma.
+//
+// `newContext({ storageState })` rechaza la bolsa ANTES de que el cuerpo del lote
+// corra, y la ruta leía ese fallo como «Chromium no arrancó»: marcaba
+// `falloDeArranque` y dejaba sin intentar a TODAS las flotas que venían después —
+// y como la fila rota seguía guardada, en cada corrida. Ahora, si el arranque
+// falló llevando una sesión guardada, se reintenta UNA vez con contexto limpio: si
+// arranca, el culpable era la sesión (se sigue sin ella y el portal pedirá
+// vincular); si tampoco arranca, era la plataforma y todo sigue como siempre.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('F11 — una sesión guardada que no se puede restaurar no deja sin navegador a las demás flotas', () => {
+  const ESTADO = JSON.stringify({ cookies: [{ name: 's', value: '1', domain: 'capufe.gob.mx', path: '/' }], origins: [] });
+  const conSesionGuardada = () => ({
+    porComercio: new Map<string, unknown>([['capufe', { storageState: ESTADO, capturadaEn: '2026-08-27T17:59:00.000Z' }]]),
+    storageState: ESTADO as string | null,
+    vencidasPorEdad: [] as string[],
+  });
+  const sinSesion = () => ({ porComercio: new Map<string, unknown>(), storageState: null as string | null, vencidasPorEdad: [] as string[] });
+  /** Lo que lanza Playwright cuando `newContext` rechaza el `storageState`: el cuerpo del lote NO llega a correr. */
+  const rechazoDelContexto = () => new Error('browser.newContext: storageState.cookies[0].name: expected string, got undefined');
+  const platafomaMarcada = (mapa: Map<string, unknown>) => [...mapa.values()].map((f) => f instanceof FalloDePlataforma);
+
+  beforeEach(() => {
+    cola = { data: [fila({ id: 'g-1', tenant_id: 't-1' }), fila({ id: 'g-2', tenant_id: 't-2' })], error: null };
+  });
+
+  it('la flota con la sesión rota reintenta con contexto limpio y las que siguen se atienden: NO hay 503 de plataforma', async () => {
+    // Solo la primera flota tiene sesión guardada, y su contexto no se puede restaurar.
+    sesionesVigentes.mockImplementationOnce(async () => conSesionGuardada()).mockImplementationOnce(async () => sinSesion());
+    conNavegador.mockImplementationOnce(async () => { throw rechazoDelContexto(); });
+
+    const res = await pedir();
+    const cuerpo = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(cuerpo.corrio).toBe(true);
+    // t-1 con su sesión (rechazada) → t-1 limpio → t-2.
+    expect(conNavegador).toHaveBeenCalledTimes(3);
+    expect(conNavegador.mock.calls[0][1]).toHaveProperty('storageState', ESTADO);
+    expect(conNavegador.mock.calls[1][1], 'el reintento arranca LIMPIO: sin la sesión que el navegador rechazó').not.toHaveProperty('storageState');
+    // Las DOS flotas se facturaron (antes la segunda quedaba «sin intentar»).
+    expect(facturarLoteAlVuelo.mock.calls.map((c) => (c[0] as unknown as { tenantId: string }).tenantId)).toEqual(['t-1', 't-2']);
+    // Y ninguna corrida quedó marcada como fallo: el correo «el problema es de Likida» no sale.
+    expect(avisarCorridasPorFlota).toHaveBeenCalledTimes(1);
+    const [, corridas] = avisarCorridasPorFlota.mock.calls[0] as unknown as [string, Map<string, unknown>];
+    expect([...corridas.values()]).toEqual([null, null]);
+  });
+
+  it('la flota que corre sin su sesión NO declara sesiones restauradas ni refresca una bolsa que nunca entró', async () => {
+    sesionesVigentes.mockImplementationOnce(async () => conSesionGuardada()).mockImplementationOnce(async () => sinSesion());
+    conNavegador.mockImplementationOnce(async () => { throw rechazoDelContexto(); });
+
+    await pedir();
+
+    // `sesiones` vacío = «nunca se vinculó» para el registro; declarar `capufe` diría «caducó» sobre una sesión que no se usó.
+    const opRegistro = conPortales.mock.calls[0][0] as { sesiones?: ReadonlySet<string> };
+    expect([...(opRegistro.sesiones ?? [])]).toEqual([]);
+    // Y refrescar guardaría de nuevo lo que no entró: matar la fila buena de otro portal con una bolsa que no es suya.
+    expect(refrescarSesiones.mock.calls[0][0].portales.size).toBe(0);
+    expect(logger.warn).toHaveBeenCalledWith('cron.facturar.sesion_guardada_no_restaura', expect.objectContaining({ tenant: 't-1' }));
+  });
+
+  it('un fallo de ARRANQUE de Chromium con sesión guardada NO se reintenta limpio ni toca la sesión: sigue siendo de plataforma', async () => {
+    vigentes = conSesionGuardada();
+    // `SesionNavegador.abrir` envuelve así el fallo del lanzamiento (la sesión se lee DESPUÉS de lanzar).
+    navegadorRoto = "No arrancó Chromium (browserType.launch: Executable doesn't exist). De dónde se intentó sacar el binario, en orden — …";
+
+    const res = await pedir();
+
+    expect(res.status).toBe(503);
+    expect(conNavegador, 'con el lanzamiento caído, un segundo intento solo gasta otros 30 s').toHaveBeenCalledTimes(1);
+    expect(invalidarVinculo, 'una caída de la plataforma no destruye la sesión que una persona pagó con un captcha').not.toHaveBeenCalled();
+    const [, corridas] = avisarCorridasPorFlota.mock.calls[0] as unknown as [string, Map<string, unknown>];
+    expect(platafomaMarcada(corridas)).toEqual([true, true]);
+  });
+
+  it('si el reintento limpio TAMBIÉN falla, el culpable no era la sesión: fallo de plataforma para toda la corrida y la sesión guardada intacta', async () => {
+    vigentes = conSesionGuardada();
+    // La validación rechaza la sesión guardada (se reintenta limpio) y el limpio revienta porque Chromium sí está caído.
+    conNavegador
+      .mockImplementationOnce(async () => { throw rechazoDelContexto(); })
+      .mockImplementationOnce(async () => { throw new Error('browser.newContext: Target page, context or browser has been closed'); });
+
+    const res = await pedir();
+
+    expect(res.status).toBe(503);
+    // Con sesión y limpio, solo en la PRIMERA flota: la segunda ya no se intenta (se sabe que no hay navegador).
+    expect(conNavegador).toHaveBeenCalledTimes(2);
+    expect(invalidarVinculo).not.toHaveBeenCalled();
+    expect(facturarLoteAlVuelo).not.toHaveBeenCalled();
+    const [, corridas] = avisarCorridasPorFlota.mock.calls[0] as unknown as [string, Map<string, unknown>];
+    expect(platafomaMarcada(corridas)).toEqual([true, true]);
+  });
+
+  // R4-T2: una sesión VÁLIDA nunca se suelta por un fallo que no es el de su propia validación.
+  it.each([
+    'browser.newContext: Target page, context or browser has been closed', // Chromium muere AL CREAR el contexto
+    'browser.newContext: Timeout 30000ms exceeded.',
+    'Protocol error (Target.createBrowserContext): Browser closed.',
+  ])('R4-T2: con la sesión VÁLIDA, un fallo del contexto que no es de validación (%s) no la suelta ni reintenta limpio: de plataforma', async (mensaje) => {
+    vigentes = conSesionGuardada();
+    navegadorRoto = mensaje;
+
+    const res = await pedir();
+
+    expect(res.status).toBe(503);
+    // Un reintento SIN cookies entraría al portal como si nunca se hubiera vinculado, el portal pediría vincular y `invalidarVinculo`
+    // apagaría la sesión buena que una persona pagó con un captcha.
+    expect(conNavegador, 'ni un segundo intento: sin sesión no se entra y con la plataforma caída tampoco').toHaveBeenCalledTimes(1);
+    expect(conNavegador.mock.calls[0][1]).toHaveProperty('storageState', ESTADO);
+    expect(invalidarVinculo).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalledWith('cron.facturar.sesion_guardada_no_restaura', expect.anything());
+    expect(facturarLoteAlVuelo).not.toHaveBeenCalled();
+    const [, corridas] = avisarCorridasPorFlota.mock.calls[0] as unknown as [string, Map<string, unknown>];
+    expect(platafomaMarcada(corridas)).toEqual([true, true]);
+  });
+
+  it('SIN sesión guardada un arranque fallido no se reintenta: el camino de siempre', async () => {
+    navegadorRoto = 'browserType.launch: Target page, context or browser has been closed';
+
+    const res = await pedir();
+
+    expect(res.status).toBe(503);
+    expect(conNavegador).toHaveBeenCalledTimes(1);
+  });
+
+  it('con la sesión buena el navegador abre UNA vez, con su sesión y sin reintento (el camino feliz no cambia)', async () => {
+    cola = { data: [fila({ id: 'g-1', tenant_id: 't-1' })], error: null };
+    vigentes = conSesionGuardada();
+
+    const res = await pedir();
+
+    expect(res.status).toBe(200);
+    expect(conNavegador).toHaveBeenCalledTimes(1);
+    expect(conNavegador.mock.calls[0][1]).toHaveProperty('storageState', ESTADO);
+    expect([...((conPortales.mock.calls[0][0] as { sesiones?: ReadonlySet<string> }).sesiones ?? [])]).toEqual(['capufe']);
+    expect(logger.warn).not.toHaveBeenCalledWith('cron.facturar.sesion_guardada_no_restaura', expect.anything());
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
 // AUDITORÍA 24, BE-9 (ALTO): el navegador abre, el portal revienta a media
 // escritura, `if (arranco) throw e` salía del bucle SIN `corridas.set`, y
 // como todo el cierre itera `corridas`/`bloqueadosPorFlota`, la flota

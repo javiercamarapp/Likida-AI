@@ -11,7 +11,9 @@
 //   · misma clave + mismo contenido → idempotente (no inserta ni reenvía nada);
 //   · misma clave + otro contenido  → NO sobrescribe: excepción `correccion_pendiente`. Con `"correccion": { "motivo": "…" }` en el
 //     sobre (A37-A1-02) quien administra DECIDE mandarla como corrección: entra como `<clave>-R<n>` (xlsx nuevo; el operador la
-//     recibe rotulada «CORRECCIÓN») y la original queda como constancia. Idempotente: reintentar la misma corrección no crea otra;
+//     recibe rotulada «CORRECCIÓN») y la original queda como constancia. Idempotente: reintentar la misma corrección no crea otra.
+//     F37: SOLO la manda quien administra (llave de área `administracion` o sesión del dueño); la llave de solo ingesta del TMS recibe
+//     403 aunque el sobre sea válido, y para ella el mismo desglose con otro contenido sigue siendo `correccion_pendiente`;
 //   · una guarda que retiene        → queda pendiente, sin entregas, con su excepción;
 //   · operador que no existe        → excepción `operador_no_encontrado`.
 //
@@ -42,6 +44,7 @@ import { NextResponse } from 'next/server';
 import { abrir, errorApi } from '../../_comun';
 import { leerCuerpo, respuestaCuerpoIlegible, traducirFalla, CampoInvalido } from '../../_escritura';
 import { DatoInvalido } from '@/lib/likida/errores';
+import { puedeMandarCorreccion, MENSAJE_CORRECCION_SIN_PERMISO } from '@/lib/likida/liquidacion_externa/correccion_permiso';
 import { logger } from '@/lib/logger';
 import { registrarRechazoWebhookLiq } from '@/lib/seguridad/registro_acceso';
 import { esperarRegistro } from '@/lib/seguridad/esperar_registro';
@@ -139,6 +142,7 @@ function preparar(cuerpo: Record<string, unknown>): Preparado {
   return { ok: true, desgloses: validos, indices: validos.map((_, i) => i), correccion };
 }
 
+
 async function procesar(req: Request): Promise<Response> {
   const acceso = await abrir(req, 'administracion');
   if (!acceso.ok) return acceso.respuesta;
@@ -149,6 +153,13 @@ async function procesar(req: Request): Promise<Response> {
   if (!crudo.ok) return respuestaCuerpoIlegible(crudo.motivo, MAX_CUERPO_DESGLOSES_BYTES);
   const cuerpo = await leerCuerpo(new Request(req.url, { method: 'POST', body: crudo.datos }), MAX_CUERPO_DESGLOSES_BYTES);
   if (!cuerpo.ok) return cuerpo.respuesta;
+
+  // F37: la autorización va ANTES de guardar el cuerpo y de validar el sobre: una llave sin permiso de corregir no escribe nada ni
+  // sondea el validador, venga la `correccion` bien o mal formada (y en cualquier sobre). Se mira la PRESENCIA de la clave.
+  if (Object.prototype.hasOwnProperty.call(cuerpo.cuerpo, 'correccion') && !puedeMandarCorreccion(acceso.rol)) {
+    logger.warn('v1.desgloses.correccion_sin_permiso', { tenant: acceso.tenantId, rol: acceso.rol });
+    return errorApi('sin_permiso', MENSAJE_CORRECCION_SIN_PERMISO);
+  }
 
   const sim = leerSimulacion(req.headers.get('likida-simular'));
   if (!sim.ok) return errorApi('parametro_invalido', sim.mensaje);

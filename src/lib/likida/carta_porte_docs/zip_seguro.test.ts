@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { exigirZipAcotado, MAX_BYTES_DESCOMPRIMIDOS, ZipNoSeguro } from './zip_seguro';
 import { leerPlantillaTms } from './lector_plantilla_tms';
 import { prepararContenido } from './contenido';
+import { zipArtesanal, armarEntrada, armarFin, ceros, bytesDe, unirBytes } from '../importacion/zip_artesanal.test.util';
 
 function xlsxReal(): Uint8Array {
   const ws = XLSX.utils.aoa_to_sheet([['a', 'b'], [1, 2]]);
@@ -65,5 +66,53 @@ describe('exigirZipAcotado (A37-S31-05)', () => {
     const bomba = declararDescomprimido(xlsxReal(), MAX_BYTES_DESCOMPRIMIDOS + 1);
     expect(leerPlantillaTms(bomba)).toBeNull();
     await expect(prepararContenido(bomba, 'excel')).rejects.toThrow(/El libro de Excel se descomprime/);
+  });
+});
+
+// F13: la guarda contaba las entradas del fin de directorio en EOCD+10 (totales), buscaba ese fin en una ventana que arrancaba
+// 22 bytes antes del final, tomaba el método y los tamaños del directorio central y solo se activaba con PK\x03\x04; SheetJS
+// itera las de EOCD+8 («en este disco»), toma la ÚLTIMA firma de fin de directorio del archivo, manda el método del
+// encabezado LOCAL y abre como zip cualquier PK + dos bytes < 9. Cada diferencia era una forma de esconder una bomba.
+describe('exigirZipAcotado: cuenta, ubica y mide como SheetJS (F13)', () => {
+  const MB = 1024 * 1024;
+  const TOPE = 1 * MB;
+  const bomba = deflateRawSync(ceros(5 * MB));
+  const miente = (extra: object = {}) => ({ nombre: 'xl/worksheets/sheet1.xml', crudo: bomba, tamanoCentral: 10, tamanoLocal: 10, ...extra });
+  const rechaza = (bytes: Uint8Array) => expect(() => exigirZipAcotado(bytes, TOPE)).toThrow(ZipNoSeguro);
+
+  it('F13: entradas «en este disco» (EOCD+8, las que itera SheetJS) mayores que las «totales» (EOCD+10, las que contaba la guarda)', () => {
+    const ok = { nombre: 'ok.xml', datos: bytesDe('<ok/>') };
+    rechaza(zipArtesanal([ok, miente()], { entradasEnDisco: 2, entradasTotales: 1 }));
+  });
+
+  it('F13: un fin de directorio FALSO de 20 bytes al final (SheetJS toma la última firma) que apunta a la bomba', () => {
+    const ok = armarEntrada({ nombre: 'ok.xml', datos: bytesDe('<ok/>') });
+    const trampa = armarEntrada(miente({ nombre: 'trampa.xml' }));
+    const okCD = ok.central(0);
+    const trampaCD = trampa.central(ok.local.length);
+    const cuerpo = unirBytes(ok.local, trampa.local);
+    const decoy = armarFin({ entradasEnDisco: 1, tamanoDirectorio: okCD.length, desplazamientoDirectorio: cuerpo.length });
+    const u32 = (n: number) => [n & 0xff, (n >>> 8) & 0xff, (n >>> 16) & 0xff, (n >>> 24) & 0xff];
+    const falso20 = Uint8Array.of(0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0, 1, 0, 1, 0, ...u32(trampaCD.length), ...u32(cuerpo.length + okCD.length));
+    rechaza(unirBytes(cuerpo, okCD, trampaCD, decoy, falso20));
+  });
+
+  it('F13: método del encabezado local (deflate, lo que usa SheetJS) distinto del que declara el directorio central (guardado)', () => {
+    rechaza(zipArtesanal([miente({ metodoCentral: 0, comprimidoCentral: 10, comprimidoLocal: 10 })]));
+  });
+
+  it('F13: una bomba sin tamaño declarado (bit 3, central en 0) y una con firma inicial PK\\x01\\x02 se rechazan', () => {
+    rechaza(zipArtesanal([miente({ conDescriptor: true, tamanoCentral: 0 })]));
+    rechaza(zipArtesanal([miente()], { prefijo: Uint8Array.of(0x50, 0x4b, 0x01, 0x02) }));
+  });
+
+  it('un libro real (guardado o comprimido) y un zip honesto con descriptor de datos siguen pasando', () => {
+    const ws = XLSX.utils.aoa_to_sheet([['a', 'b'], [1, 2]]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Hoja1');
+    for (const compression of [false, true]) {
+      expect(() => exigirZipAcotado(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx', compression }) as ArrayBuffer))).not.toThrow();
+    }
+    expect(() => exigirZipAcotado(zipArtesanal([{ nombre: 'a.xml', datos: bytesDe('<a/>'.repeat(100)), conDescriptor: true }]), TOPE)).not.toThrow();
   });
 });

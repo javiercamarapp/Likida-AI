@@ -261,3 +261,91 @@ describe('Redis configurado pero el intento falla — nunca rompe la petición',
     await expect(rateLimit('mayus', 5, 60_000)).resolves.toBe(false);
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// `cubetaActual` con Redis (escaneo 2-dic-2026, F1/F10): lee el contador del SERVIDOR con un GET y NO lo cobra. Si Redis falla o
+// contesta algo que no es un número, cuenta el respaldo local de la instancia y jamás lanza.
+// ═══════════════════════════════════════════════════════════════════════════
+/** Un doble de Upstash que entiende EVAL (cobra) y GET (lee, como cadena —así contesta Upstash un contador— o null). */
+function fetchRedisConGet() {
+  const contadores = new Map<string, number>();
+  const comandos: string[] = [];
+  const fn = vi.fn(async (_url: string, init: RequestInit) => {
+    const cuerpo = JSON.parse(String(init.body)) as unknown[];
+    comandos.push(String(cuerpo[0]));
+    if (cuerpo[0] === 'GET') {
+      const n = contadores.get(String(cuerpo[1]));
+      return new Response(JSON.stringify({ result: n === undefined ? null : String(n) }), { status: 200 });
+    }
+    const key = String(cuerpo[3]);
+    const n = (contadores.get(key) ?? 0) + 1;
+    contadores.set(key, n);
+    return new Response(JSON.stringify({ result: n }), { status: 200 });
+  });
+  return { fn, comandos, contadores };
+}
+
+describe('cubetaActual con Redis — lee del servidor sin cobrar', () => {
+  it('lee con GET la llave con su prefijo y el Bearer, y devuelve el conteo del SERVIDOR', async () => {
+    stubCredenciales();
+    const { fn, contadores } = fetchRedisConGet();
+    vi.stubGlobal('fetch', fn);
+    const { cubetaActual } = await import('./ratelimit');
+
+    contadores.set('likida:rl:cupo:global', 7);
+    expect(await cubetaActual('cupo:global', 60_000)).toBe(7);
+
+    const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://fake-redis.upstash.io');
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok-de-prueba');
+    expect(JSON.parse(String(init.body))).toEqual(['GET', 'likida:rl:cupo:global']);
+  });
+
+  it('una llave sin contador (null) lleva 0, y mirarla no la crea: el siguiente cobro es el primero', async () => {
+    stubCredenciales();
+    const { fn, comandos, contadores } = fetchRedisConGet();
+    vi.stubGlobal('fetch', fn);
+    const { cubetaActual, rateLimit } = await import('./ratelimit');
+
+    expect(await cubetaActual('nueva', 60_000)).toBe(0);
+    expect(await cubetaActual('nueva', 60_000)).toBe(0);
+    expect(comandos).toEqual(['GET', 'GET']);
+    expect(contadores.size).toBe(0);
+    expect(await rateLimit('nueva', 1, 60_000)).toBe(true); // el PRIMERO pasa con límite 1
+  });
+
+  it('mirar entre dos cobros no mueve el contador', async () => {
+    stubCredenciales();
+    const { fn } = fetchRedisConGet();
+    vi.stubGlobal('fetch', fn);
+    const { cubetaActual, rateLimit } = await import('./ratelimit');
+
+    await rateLimit('mira', 10, 60_000);
+    await rateLimit('mira', 10, 60_000);
+    expect(await cubetaActual('mira', 60_000)).toBe(2);
+    expect(await cubetaActual('mira', 60_000)).toBe(2);
+    await rateLimit('mira', 10, 60_000);
+    expect(await cubetaActual('mira', 60_000)).toBe(3);
+  });
+
+  it('red caída: no lanza y cuenta el respaldo local de la instancia', async () => {
+    stubCredenciales();
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('ECONNRESET'); }));
+    const { cubetaActual } = await import('./ratelimit');
+    await expect(cubetaActual('caida', 60_000)).resolves.toBe(0);
+  });
+
+  it('Upstash contesta algo que no es un número: no lanza, usa el respaldo local', async () => {
+    stubCredenciales();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ result: 'WRONGTYPE' }), { status: 200 })));
+    const { cubetaActual } = await import('./ratelimit');
+    await expect(cubetaActual('rara', 60_000)).resolves.toBe(0);
+  });
+
+  it('Upstash contesta con error HTTP: no lanza, usa el respaldo local', async () => {
+    stubCredenciales();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'ERR' }), { status: 500 })));
+    const { cubetaActual } = await import('./ratelimit');
+    await expect(cubetaActual('error', 60_000)).resolves.toBe(0);
+  });
+});

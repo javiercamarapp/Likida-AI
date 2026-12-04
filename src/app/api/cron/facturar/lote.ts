@@ -25,6 +25,7 @@ import { anotarVinculo, invalidarVinculo, refrescarSesiones, sesionesVigentes, t
 import { comercio as fichaComercio } from '@/lib/likida/facturacion/comercios';
 import { reconectarPortal } from '@/lib/likida/facturacion/relogin';
 import { conNavegador } from '@/lib/likida/facturacion/adaptadores/pagina_playwright';
+import { esRechazoDeSesionGuardada } from '@/lib/likida/facturacion/vinculo_senales';
 import type { PaginaConInventario, PaginaPortal } from '@/lib/likida/facturacion/adaptadores/playwright_base';
 import { logger } from '@/lib/logger';
 import { codigoDeError } from '@/lib/observability/sentry';
@@ -251,6 +252,65 @@ async function reconectar(
     });
   } finally {
     await pagina?.cerrar?.().catch(() => undefined);
+  }
+}
+
+/**
+ * F11 · `conNavegador`, pero una sesión guardada que el navegador RECHAZA es
+ * problema de ESA flota, no de la plataforma.
+ *
+ * `newContext({ storageState })` valida la bolsa de cookies ANTES de que el cuerpo
+ * del lote corra, y el bucle de flotas lee «el cuerpo nunca corrió» como «Chromium
+ * no arrancó»: marca `falloDeArranque` y deja sin intentar a TODAS las flotas que
+ * siguen — en cada corrida, porque la fila guardada sigue ahí. Una flota con una
+ * sesión que no se puede restaurar no puede dejar sin facturar a las demás.
+ *
+ * Si el arranque falló LLEVANDO una sesión guardada y el error es el del navegador
+ * RECHAZANDO esa sesión (`esRechazoDeSesionGuardada`: cookies, sameSite, formato del
+ * `storageState`), se reintenta UNA vez con contexto limpio:
+ *
+ *   · Si ése arranca, el culpable era la sesión: la flota sigue SIN ella
+ *     (`alSoltarLaSesion` vacía su lista de portales con sesión, para que «nunca se
+ *     vinculó» no se confunda con «caducó») y el portal pedirá vincular, que es el
+ *     camino de siempre.
+ *   · Si el limpio TAMBIÉN falla, el culpable era la plataforma: el error sube tal
+ *     cual —el bucle lo marcará como fallo de arranque— y la sesión no se toca.
+ *
+ * INVARIANTE (R4-T2): una sesión válida NUNCA se suelta por un fallo que no es el de
+ * su propia validación. Cualquier otro fallo del arranque con sesión guardada —Chromium
+ * que muere al crear el contexto, un timeout, un cierre inesperado, el lanzamiento
+ * mismo— es de la plataforma: el error sube tal cual y NO se reintenta limpio, porque
+ * el reintento entraría al portal sin cookies, el portal pediría vincular y
+ * `invalidarVinculo` apagaría una sesión buena que una persona pagó con un captcha.
+ *
+ * Qué NO hace: no decide qué cookie estaba mal ni borra nada. Lo que se apague, se
+ * apaga por los caminos de siempre (`invalidarVinculo` cuando un portal manda al
+ * login). La causa raíz —que una cookie rota llegara a guardarse o a restaurarse— la
+ * cierra `vinculo_senales.ts`; esto es la red por si el navegador rechaza algo que
+ * ahí no se previó.
+ */
+async function conNavegadorAislado(
+  cuerpo: Parameters<typeof conNavegador>[0],
+  op: Parameters<typeof conNavegador>[1],
+  alSoltarLaSesion: () => void,
+  tenantId: string,
+): Promise<void> {
+  let corrio = false;
+  const vigilado: typeof cuerpo = (abrirPagina, navegador) => {
+    corrio = true;
+    return cuerpo(abrirPagina, navegador);
+  };
+  try {
+    await conNavegador(vigilado, op);
+  } catch (e) {
+    if (corrio || !op?.storageState || !esRechazoDeSesionGuardada(e)) throw e;
+    logger.warn('cron.facturar.sesion_guardada_no_restaura', {
+      tenant: tenantId, error: e instanceof Error ? e.message : String(e),
+    });
+    alSoltarLaSesion();
+    const limpio = { ...op };
+    delete limpio.storageState;
+    await conNavegador(vigilado, limpio);
   }
 }
 
@@ -492,7 +552,9 @@ export async function procesarLoteEnCola(
       // de entrar solo el día que se escriba su adaptador. Es UNA consulta por
       // flota, y una flota sin nada vinculado devuelve un mapa vacío.
       const vigentes = await sesionesVigentes(tenantId, Date.now());
-      const conSesion = new Set(vigentes.porComercio.keys());
+      // `let`: si el navegador no puede restaurar la sesión guardada y la flota sigue
+      // sin ella (`conNavegadorAislado`, F11), esta lista se vacía.
+      let conSesion = new Set<string>(vigentes.porComercio.keys());
 
       // LO QUE EL PRE-CHEQUE DE EDAD DESCARTÓ **NO SE APAGA**. Se dice en el
       // log y ahí se queda.
@@ -545,7 +607,7 @@ export async function procesarLoteEnCola(
       let arranco = false;
       flotaEnVuelo = { tenantId, gastoIds: tickets.map((g) => g.id) };
       try {
-        await conNavegador(async (abrirPagina, navegador) => {
+        await conNavegadorAislado(async (abrirPagina, navegador) => {
           arranco = true;
           // ── EL RELOJ, HASTA DENTRO DEL LOTE (PR #152) ──────────────────
           //
@@ -662,7 +724,7 @@ export async function procesarLoteEnCola(
           pagina: process.env.LIKIDA_CAPTURAS_DIR
             ? { directorioCapturas: process.env.LIKIDA_CAPTURAS_DIR }
             : undefined,
-        });
+        }, () => { conSesion = new Set<string>(); }, tenantId);
         corridas.set(tenantId, null);
         flotaEnVuelo = null;
       } catch (e) {

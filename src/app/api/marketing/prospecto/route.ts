@@ -10,22 +10,39 @@
 //     regla, mismos mensajes — no una segunda validación que divergiría.
 //  5. El correo O el WhatsApp: sin al menos uno no hay a quién mandarle su
 //     copia, que es exactamente lo que el visitante pidió.
+//  6. F29: el correo, además, tiene que TENER FORMA de correo (sin `? & = % # , ;`…): va a
+//     `prospecto.correo` y de ahí a un `mailto:` del CRM.
+//  7. F10 (escaneo 2-dic-2026): los TOPES de lo que una petición anónima puede escribir, ya validada —
+//     presupuesto diario por IP, envíos por contacto (correo/teléfono) y día, y un cupo GLOBAL diario de
+//     altas (el orden y el porqué: `lib/seguridad/cupos_formularios_publicos.ts`). Antes cada POST era
+//     una fila, un evento de conversión y un correo al operador, sin techo.
 //
 // Lo que el visitante calculó viaja en `notas` (el descubrimiento del demo
 // arranca con datos en lugar de con preguntas — blueprint del lead magnet), y
-// el aviso a Javier sale el mismo día vía `alertarOperador` (el detalle pasa
-// por `redactarTexto` antes de viajar, como todo lo del operador).
+// el aviso a Javier sale el mismo día vía `alertarOperador`, AGRUPADO por ventana de una hora
+// (F55, `lib/seguridad/aviso_prospecto_landing.ts`): el detalle pasa por
+// `redactarTexto` antes de viajar, como todo lo del operador.
+//
+// RESIDUAL (decisión de Javier, no de esta ruta): con IPs y contactos rotativos un script sigue pudiendo llenar el cupo global
+// del día (200 filas) —ya no sin techo ni con un correo por fila—. Cerrarlo exige verificar que quien envía es una persona
+// (Turnstile en modo BLOQUEO, con el widget en el sitio de marketing: `lib/seguridad/turnstile.ts` aún no tiene una
+// superficie para esta ruta) o verificar el correo antes de crear el prospecto.
 // ═══════════════════════════════════════════════════════════════════════════
 import { NextResponse } from 'next/server';
 import { rateLimit, clientIp } from '@/lib/ratelimit';
 import { leerTextoAcotado } from '@/lib/http/cuerpo_acotado';
 import { crearProspecto, validarProspecto } from '@/lib/likida/vendedores';
-import { DatoInvalido, textoDeDato } from '@/lib/likida/errores';
-import { alertarOperador } from '@/lib/observability/alerta';
+import { DatoInvalido, datoInvalido, textoDeDato } from '@/lib/likida/errores';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { atribucionDe, canalDe } from '@/lib/marketing/atribucion';
 import { getT } from '@/lib/i18n/servidor';
+import { correoConFormaDeCorreo } from '@/lib/seguridad/forma_correo_publico';
+import { avisarProspectoLanding, avisarTopeGlobalLanding } from '@/lib/seguridad/aviso_prospecto_landing';
+import {
+  DIA_MS, ALTAS_POR_IP_DIA, ENVIOS_POR_CONTACTO_DIA, LLAVE_TOPE_ALTAS_CALCULADORA, TOPE_ALTAS_CALCULADORA_DIA,
+  llaveIpDiaCalculadora, llaveCorreoCalculadora, llaveTelefonoCalculadora,
+} from '@/lib/seguridad/cupos_formularios_publicos';
 
 /** El traductor, pedido SOLO cuando hay un texto que decir. */
 const T = () => getT('mensajes');
@@ -105,9 +122,44 @@ export async function POST(req: Request) {
       notas: nota,
       vendedorId: '',
     });
+    // F29: `validarProspecto` solo pide «sin espacios ni comillas, con @ y punto»: `a@b.com?bcc=x%40evil.com` pasa. El correo
+    // va a un `mailto:` del CRM; sin forma de correo se rechaza con el mismo mensaje que cualquier correo mal escrito.
+    if (valido.correo !== null && !correoConFormaDeCorreo(valido.correo)) {
+      throw datoInvalido('vendedores.no_se_ve_como_un', { correo: valido.correo });
+    }
+
+    // ── LOS TOPES (F10) ──────────────────────────────────────────────────
+    // Después de validar (una petición inválida no gasta nada) y antes de escribir. El cupo GLOBAL va al final: lo cobra
+    // solo quien ya pasó el presupuesto diario de su IP y el tope de su contacto, así una IP no lo vacía sola.
+    if (!(await rateLimit(llaveIpDiaCalculadora(clientIp(req)), ALTAS_POR_IP_DIA, DIA_MS))) {
+      logger.warn('marketing.tope_ip_dia', { pagina: 'calculadora' });
+      return NextResponse.json({ error: (await T()).t('mk.intentos') }, { status: 429 });
+    }
+    // El mismo correo (o teléfono) no abre filas sin fin: pasado el tope se descarta en silencio, como el honeypot. Quien ya dejó
+    // sus datos no necesita un error, y a un script no se le dice qué lo frenó.
+    const llavesDeContacto = [
+      valido.correo ? llaveCorreoCalculadora(valido.correo) : null,
+      valido.telefono ? llaveTelefonoCalculadora(valido.telefono) : null,
+    ];
+    for (const llave of llavesDeContacto) {
+      if (llave && !(await rateLimit(llave, ENVIOS_POR_CONTACTO_DIA, DIA_MS))) {
+        logger.info('marketing.tope_contacto', { pagina: 'calculadora' });
+        return NextResponse.json({ ok: true });
+      }
+    }
+    // El cupo global: un 429 honesto (jamás un 200 falso: el visitante cree que va a recibir su copia) y un aviso al operador.
+    if (!(await rateLimit(LLAVE_TOPE_ALTAS_CALCULADORA, TOPE_ALTAS_CALCULADORA_DIA, DIA_MS))) {
+      logger.error('marketing.tope_global', { tope: TOPE_ALTAS_CALCULADORA_DIA });
+      await avisarTopeGlobalLanding(TOPE_ALTAS_CALCULADORA_DIA);
+      return NextResponse.json(
+        { error: (await T()).t('mk.falla') },
+        { status: 429, headers: { 'Retry-After': String(DIA_MS / 1000) } },
+      );
+    }
+
     // F16: el canal sale de la atribución (antes iba fijo 'landing' y un lead de anuncio contaba como orgánico).
     const atr = atribucionDe(c.atribucion);
-    const id = await crearProspecto(valido, canalDe(atr), atr);
+    await crearProspecto(valido, canalDe(atr), atr);
 
     // La conversión del embudo — mejor esfuerzo: la analítica jamás tumba
     // la captura que sí importa.
@@ -118,13 +170,9 @@ export async function POST(req: Request) {
 
     // El aviso del mismo día (blueprint: "notificación a Javier el mismo
     // día"). El umbral de calificación automática quedó como DECISIÓN DE
-    // JAVIER en el blueprint — por eso aquí se avisa SIEMPRE, sin umbral.
-    await alertarOperador('prospecto.landing', {
-      prospectoId: id,
-      unidades: unidades ?? 'sin dato',
-      litrosMes: litros ?? 'sin dato',
-      casetasMes: casetas ?? 'sin dato',
-    });
+    // JAVIER en el blueprint — por eso aquí se avisa SIEMPRE, sin umbral; lo
+    // que se agrupa (F55) es el CORREO, no el aviso: ver `aviso_prospecto_landing.ts`.
+    await avisarProspectoLanding({ unidades, litros, casetas });
 
     return NextResponse.json({ ok: true });
   } catch (e) {

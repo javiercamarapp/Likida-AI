@@ -28,7 +28,7 @@ import { generateStructured, StructuredError } from '@/lib/llm/openrouter';
 import { createLlmBudget, esErrorDePresupuesto, type LlmBudget } from '@/lib/llm/budget';
 import { encolarPieza, verificarFormatoCampana } from './cola';
 import { registrarCorrida, type DisparoCorrida } from './corridas';
-import { notasSinPersona } from '@/lib/likida/prospectos/seudonimo';
+import { notasSinPersona, nombreDePilaSeguro } from '@/lib/likida/prospectos/seudonimo';
 import { logger } from '@/lib/logger';
 import { normalizarEstadoProspecto } from '../vendedores';
 
@@ -209,8 +209,12 @@ export function filtroIcpPostgrest(): string {
  *  caso. Exportada para su prueba. */
 export function primerNombreDelContacto(contactoNombre: string | null): string | null {
   const primero = contactoNombre?.trim().split(/\s+/)[0];
-  return primero || null;
+  return nombreDePilaSeguro(primero);
 }
+
+// F28: `nombreDePilaSeguro` vive en la puerta única (`prospectos/seudonimo`) para que TODO sumidero que imprima el nombre del
+// visitante —el correo frío de aquí y el mensaje del Cerebro de ventas— pase por la misma guarda. Se re-exporta por compatibilidad.
+export { nombreDePilaSeguro };
 
 /**
  * Reemplaza el marcador por el nombre de pila real DESPUÉS de la completion
@@ -220,7 +224,10 @@ export function primerNombreDelContacto(contactoNombre: string | null): string |
  * que un humano va a aprobar.
  */
 export function sustituirMarcador(texto: string, nombre: string | null): string {
-  if (nombre) return texto.split(MARCADOR_NOMBRE).join(nombre);
+  // F28: este es el SUMIDERO. Aunque el llamador ya pasó por `primerNombreDelContacto`, lo que se imprime en la
+  // pieza se vuelve a comprobar aquí: un nombre sin forma de nombre se trata como «sin nombre» (saludo limpio).
+  const seguro = nombreDePilaSeguro(nombre);
+  if (seguro) return texto.split(MARCADOR_NOMBRE).join(seguro);
   return texto
     .replace(new RegExp(`\\s*${MARCADOR_NOMBRE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*,`, 'g'), ',')
     .split(MARCADOR_NOMBRE).join('');
@@ -354,6 +361,9 @@ export async function redactarCorreoFrio(
   // solo ve el marcador `{{NOMBRE}}` (instrucción en SYSTEM); el nombre de
   // pila real se sustituye DESPUÉS de la completion, en `sustituirMarcador`.
   const primerNombre = primerNombreDelContacto(prospecto.contacto_nombre);
+  // F28: un contacto capturado cuyo primer token no tiene forma de nombre (enlace, correo, marcado, invisibles…) se descarta
+  // y el saludo sale sin nombre. Queda constancia, SIN el valor: es texto del visitante del formulario público.
+  if (prospecto.contacto_nombre?.trim() && !primerNombre) logger.warn('redactor.nombre_pila_descartado', { prospecto: prospectoId });
 
   // LA INVESTIGACIÓN (0217): si el investigador ya dejó dossier, sus hechos
   // — cada uno leído del sitio real de la empresa, con fuente — SON hechos

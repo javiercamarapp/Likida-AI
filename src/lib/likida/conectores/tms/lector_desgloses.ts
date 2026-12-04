@@ -24,11 +24,12 @@ import type { CanalEntrega } from '../../liquidacion_externa/repo_correo';
 import { seleccionarContratoDesglose, type SeleccionContrato } from '../../liquidacion_externa/desglose_muestra_pull_config';
 import type { PadronOperadores } from '../../liquidacion_externa/desglose_muestra_tms';
 import { aInstanteMx } from '../../peajes/formatos';
-import { jsonObjeto } from '../posiciones_comun';
+import { jsonObjeto, type FallaLectura } from '../posiciones_comun';
 import type { Http, ValoresCredencial } from '../tipos';
 import { SesionTms } from './sesion';
 import { crearLectorMuestraTms } from './lector_muestra';
 import { loginDe, urlBaseHttps, CONECTOR_TMS } from './acceso';
+import { crearPresupuestoDeLectura, type TopesDeLectura } from './presupuesto_lectura_tms';
 
 const DIA_MS = 86_400_000;
 
@@ -61,30 +62,52 @@ export const orden = (a: Entrada, b: Entrada): number => {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 };
 
+/**
+ * F26: el mensaje cuando se acaba el tiempo que la pasada le concedió a esta flota (ver `SesionTms.acotarTiempo`). No es culpa del TMS y no
+ * se lee como tal: la lectura se rechaza completa, el cursor no avanza y la siguiente pasada la retoma.
+ */
+export const MENSAJE_TIEMPO_DE_FLOTA_AGOTADO = 'Se agotó el tiempo que la pasada le concedió a esta flota antes de terminar de leer; la siguiente pasada continúa desde el cursor';
+
+/**
+ * La falla de una petición de lectura, como el error tipado del puerto. Compartida por `muestra-tms`. `falla` ausente = se agotó el reloj
+ * de la corrida (`llamar` no culpa al proveedor): antes caía en el `TmsNoDisponible()` genérico, que dice «el TMS no está disponible».
+ */
+export function errorDeLectura(r: { motivo: string; falla?: FallaLectura }): Error {
+  if (r.falla === 'credencial') return new TmsCredenciales();
+  if (r.falla === undefined) return new TmsNoDisponible(MENSAJE_TIEMPO_DE_FLOTA_AGOTADO);
+  if (/429|l[ií]mite/i.test(r.motivo)) return new TmsLimite();
+  return new TmsNoDisponible();
+}
+
 export interface OpcionesLectorTms {
   sesion: SesionTms;
   ahora: () => number;
   config?: ConfigApiDesglose;
+  /** Pruebas: topes de lectura más chicos (F14). Por omisión, `TOPES_DE_LECTURA`. */
+  topes?: Partial<TopesDeLectura>;
 }
 
 export function crearLectorDesglosesTms(o: OpcionesLectorTms): LectorDesglosesPuerto {
   const cfg = o.config ?? CONFIG_API_DESGLOSE;
 
+  // F14: el presupuesto es de ESTE lector (una flota en una pasada); cada `leerVentana` abre su propia ventana dentro de él.
+  const presupuesto = crearPresupuestoDeLectura(o.topes);
+
   async function leerVentana(desde: string, hasta: string): Promise<Entrada[]> {
     const crudas: unknown[] = [];
+    const ventana = presupuesto.abrirVentana();
     for (let pagina = 1; pagina <= cfg.maxPaginas; pagina++) {
       const r = await o.sesion.peticion({
         ruta: cfg.ruta,
         query: { [cfg.params.desde]: desde, [cfg.params.hasta]: hasta, [cfg.params.pagina]: pagina, [cfg.params.tam]: cfg.tamano },
       });
-      if (!r.ok) {
-        if (r.falla === 'credencial') throw new TmsCredenciales();
-        if (/429|l[ií]mite/i.test(r.motivo)) throw new TmsLimite();
-        throw new TmsNoDisponible();
-      }
+      if (!r.ok) throw errorDeLectura(r);
+      // F14: el peso se cuenta ANTES de interpretar (JSON.parse es síncrono) y las filas ANTES de guardarlas (y del spread).
+      ventana.pesar(r.r.cuerpo);
       const cuerpo = jsonObjeto(r.r.cuerpo);
       const items = cuerpo ? leerRuta(cuerpo, cfg.rutaItems) : undefined;
       if (!Array.isArray(items)) throw new TmsNoDisponible('La respuesta del sistema de transporte no trae la lista esperada');
+      ventana.contar(items.length);
       crudas.push(...items);
       const total = Number(cuerpo ? leerRuta(cuerpo, cfg.rutaTotalPaginas) : undefined);
       // A37-S38-06: sin total numérico NO se da por completa la primera página; se sigue hasta una página
@@ -101,18 +124,44 @@ export function crearLectorDesglosesTms(o: OpcionesLectorTms): LectorDesglosesPu
 }
 
 /**
+ * R4-T1 (F14): cuánto vale la lectura que el lector guardó de la pasada. Más que lo que dura una pasada (el cron corre con `maxDuration` 60 s)
+ * y poco: es la red de seguridad de un lector que se reutilice entre pasadas (hoy `lectoresDesglosesTms` crea uno nuevo por flota y por
+ * pasada), que de otro modo serviría la misma instantánea para siempre. Vencida, se lee de nuevo (y esa lectura sí cuenta en el presupuesto).
+ */
+export const VIGENCIA_DE_LECTURA_MS = 5 * 60_000;
+
+/**
  * La parte común a todo lector por consulta: dada una función que lee COMPLETA una ventana `[desde, hasta]` (o lanza), arma la
  * paginación por cursor `(desde, id)`, la relectura y el reporte de filas rechazadas. Compartida por el contrato supuesto y `muestra-tms`.
+ *
+ * LA VENTANA SE LEE UNA VEZ POR PASADA (R4-T1). `pullDesgloses` llama a `listar` varias veces por pasada —la relectura ampliada de 14 días
+ * por una póliza tardía (hasta 1 500 filas en páginas de 100) y lo nuevo, ~16 llamadas— y cada una pedía al TMS la ventana ENTERA desde su
+ * cursor: con R filas en 14 días la pasada «leía» 16·R − 12 000 y con R > ~3 250 el presupuesto de la pasada se agotaba EN CADA PASADA (el
+ * cursor no avanzaba y la flota no recibía nada nuevo hasta el aviso de atasco). Ahora el lector guarda la última lectura REAL (una
+ * instantánea de la pasada): una llamada cuya ventana empieza donde la guardada o después se contesta de memoria, sin pedir nada al TMS;
+ * una que empieza ANTES, o cuando la guardada ya venció, es otra lectura de verdad. Solo esas cuentan en el presupuesto (`leerVentana`
+ * abre su ventana en él), así que sigue acotando lo que de verdad se descarga y se interpreta. Una fila que el TMS recibe durante la pasada
+ * entra en la siguiente; el cursor, que solo avanza sobre lo que se entregó, no se salta nada.
  */
 export function crearLectorDeVentana(o: {
   ahora: () => number; ventanaInicialDias: number; leerVentana: (desde: string, hasta: string) => Promise<Entrada[]>;
 }): LectorDesglosesPuerto {
+  let guardada: { desdeMs: number; tomadaEn: number; entradas: Entrada[] } | null = null;
   return {
     async listar(p: ListarDesglosesParams): Promise<PaginaDesgloses> {
       if (!Number.isInteger(p.limite) || p.limite < 1) throw new RangeError('limite debe ser un entero >= 1');
       const ahora = o.ahora();
       const desde = p.reLeerDesde ?? p.cursor?.desde ?? new Date(ahora - o.ventanaInicialDias * DIA_MS).toISOString();
-      const leidas = await o.leerVentana(desde, new Date(ahora).toISOString());
+      const desdeMs = Date.parse(desde);
+      let leidas: Entrada[];
+      // Una fecha ilegible (`NaN`) nunca cabe en la guardada: se lee de verdad (falla cerrado), igual que antes.
+      if (guardada !== null && desdeMs >= guardada.desdeMs && ahora - guardada.tomadaEn <= VIGENCIA_DE_LECTURA_MS) {
+        // Lo mismo que habría devuelto el TMS para esta ventana: lo que cae desde `desde` (las filas sin instante no tienen lugar en una fecha).
+        leidas = guardada.entradas.filter((e) => e.sinInstante === true || Date.parse(e.desde) >= desdeMs);
+      } else {
+        leidas = await o.leerVentana(desde, new Date(ahora).toISOString());
+        guardada = { desdeMs, tomadaEn: ahora, entradas: leidas };
+      }
       // A37-S38-08: una fila SIN fecha utilizable no tiene lugar en el cursor: no entra en la secuencia (jamás lo lleva a 1970);
       // se reporta como rechazada, en la PRIMERA página de toda lectura sin cursor y de toda relectura (A37-A1-liquidaciones-18;
       // A37-O7-04: antes solo con !hayMas, y las páginas siguientes ya no traen reLeerDesde: con más de una página se perdían).
@@ -227,9 +276,16 @@ async function padronPorOmision(tenantId: string): Promise<PadronOperadores> {
   return (await import('../../liquidacion_externa/repo')).leerPadronOperadores(tenantId);
 }
 
+/**
+ * Una flota con su lector. `acotarTiempo` (F26) le dice a la sesión hasta cuándo puede trabajar EN ESTA PASADA: el cron reparte el reloj
+ * de la fase entre las flotas cuando le toca a cada una, y el lector (reintentos, esperas, páginas) se detiene ahí en vez de seguir con
+ * un presupuesto propio ilimitado. Solo acota; nunca estira un vencimiento anterior.
+ */
+export interface LectorDeFlotaTms { tenantId: string; lector: LectorDesglosesPuerto; acotarTiempo: (venceEn: number) => void }
+
 /** Los lectores de las flotas que cumplen TODO el opt-in. Una flota que falla se salta y se dice; no tumba a las demás. */
-export async function lectoresDesglosesTms(deps: DependenciasLectoresTms): Promise<Array<{ tenantId: string; lector: LectorDesglosesPuerto }>> {
-  const salida: Array<{ tenantId: string; lector: LectorDesglosesPuerto }> = [];
+export async function lectoresDesglosesTms(deps: DependenciasLectoresTms): Promise<LectorDeFlotaTms[]> {
+  const salida: LectorDeFlotaTms[] = [];
   const seleccion = deps.seleccion ?? seleccionarContratoDesglose();
   if (seleccion.contrato === 'invalido') {
     logger.warn('liqcorreo.tms_contrato_invalido', { motivo: seleccion.motivo });
@@ -256,7 +312,11 @@ export async function lectoresDesglosesTms(deps: DependenciasLectoresTms): Promi
       } else {
         lector = crearLectorDesglosesTms({ sesion, ahora: deps.ahora, ...(deps.config ? { config: deps.config } : {}) });
       }
-      salida.push({ tenantId, lector: deps.degradar ? conDegradacion(lector, tenantId, deps.degradar) : lector });
+      salida.push({
+        tenantId,
+        lector: deps.degradar ? conDegradacion(lector, tenantId, deps.degradar) : lector,
+        acotarTiempo: (venceEn) => sesion.acotarTiempo(venceEn),
+      });
     } catch (e) {
       logger.warn('liqcorreo.tms_lector_omitido', { tenantId, tipo: e instanceof Error ? e.name : 'desconocido' });
     }
@@ -265,7 +325,7 @@ export async function lectoresDesglosesTms(deps: DependenciasLectoresTms): Promi
 }
 
 /** Cableado real (lo importa el servicio solo cuando la fase de pull corre). */
-export async function lectoresDesglosesTmsPorOmision(): Promise<Array<{ tenantId: string; lector: LectorDesglosesPuerto }>> {
+export async function lectoresDesglosesTmsPorOmision(): Promise<LectorDeFlotaTms[]> {
   const [{ flotasConEnvioActivo }, { dependenciasPorOmision }, { leerCredencial, listarCredenciales, marcarProbada }, { alertarOperador }] = await Promise.all([
     import('../../liquidacion_externa/trabajo'), import('../../liquidacion_externa/servicio'), import('../credenciales'), import('@/lib/observability/alerta'),
   ]);

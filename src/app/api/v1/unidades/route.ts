@@ -36,6 +36,7 @@ import {
   buscarUnidadPorEconomico, unidadCoincide, type UnidadCreada, type ContenidoUnidad,
   ANIO_MIN_UNIDAD,
 } from '../_escritura';
+import { actorDeAcceso, type AccesoParaFirma } from '../_actor_acceso';
 import { DatoInvalido } from '@/lib/likida/errores';
 import { resolverTerminalDeFlota } from '@/lib/likida/terminales';
 // El tope de UN POST es la MISMA tanda con la que `importarUnidades` escribe
@@ -214,7 +215,7 @@ export async function POST(req: Request) {
     if (typeof cuerpo.cuerpo.numeroEconomico === 'string') {
       return errorApi('parametro_invalido', 'El cuerpo trae `unidades` (lote) y además `numeroEconomico` (unidad suelta). Manda una de las dos formas, no las dos.');
     }
-    return postLote(acceso.tenantId, acceso.rol, llave.llave, cuerpo.cuerpo);
+    return postLote(acceso.tenantId, acceso, llave.llave, cuerpo.cuerpo);
   }
 
   const v = validar('v1.unidades.post', () => normalizarUnidad(cuerpo.cuerpo));
@@ -254,8 +255,10 @@ export async function POST(req: Request) {
     mensajeConflicto:
       `Ya existe una unidad con el número económico \`${nueva.numeroEconomico}\` en tu flota, con contenido DISTINTO al que mandaste. ` +
       'Tus datos NO se guardaron. Consulta tus unidades con `GET /v1/unidades`; las correcciones se capturan en el panel.',
+    // F22/F63: con actor `crearUnidad` deja la fila `unidad.creada` en la bitácora; antes la API no pasaba ninguno y la alta de UNA unidad
+    // hecha con llave no dejaba rastro de quién la hizo.
     crear: async () => ({
-      id: await crearUnidad(acceso.tenantId, nueva),
+      id: await crearUnidad(acceso.tenantId, nueva, await actorDeAcceso(acceso)),
       numeroEconomico: nueva.numeroEconomico,
     }),
   });
@@ -332,7 +335,7 @@ function normalizarUnidadDelLote(cuerpo: Record<string, unknown>, fila: number, 
 
 async function postLote(
   tenantId: string,
-  rol: string,
+  acceso: AccesoParaFirma,
   llave: string,
   cuerpo: Record<string, unknown>,
 ): Promise<NextResponse> {
@@ -456,7 +459,9 @@ async function postLote(
       const r = await importarUnidades(tenantId, sinChoqueInterno, {
         origen: 'api',
         terminalId,
-        actor: { id: `llave:${rol}` },
+        // F63: la llave firma con `actor_email: llave-api:<8>` (o la persona de la sesión con su id). Antes iba `{ id: 'llave:llave:administracion' }`:
+        // no es un uuid, la base rechazaba el insert y la fila `unidad.importadas` de la bitácora nunca se escribía.
+        actor: await actorDeAcceso(acceso),
       });
       // `importarUnidades` solo pone `error` cuando NO escribió nada porque no
       // pudo leer el parque. Fallar cerrado: se lanza para que salga un 503 con

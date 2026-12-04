@@ -153,44 +153,64 @@ export function validarInvitacion(c: {
  * Devuelve `null` para todo lo demás: un error desconocido NO es de captura y
  * debe seguir su camino (log completo + mensaje genérico honesto).
  */
+const CORREO_YA_REGISTRADO_RE = /already (been )?registered|email_exists|app_user_email/i;
+const TELEFONO_YA_IDENTIFICADO_RE = /app_user_telefono_uniq|telefono_identidad_unica/;
+
 /**
- * ¿El alta falló porque ese correo YA tiene cuenta en Likida?
- *
- * Supabase Auth: "A user with this email address has already been registered"
- * (y variantes), o el índice único de app_user.email si el duplicado se
- * colara hasta el insert. Exportado aparte de `descifrarErrorProvision` por
- * SEG-7 (auditoría 24): la puerta del DUEÑO no puede enseñar este caso con un
- * mensaje distinto —sería un oráculo de qué correos son clientes de Likida
- * (de OTRA flota, quizá la competencia)—, así que la página lo detecta con
- * esto y contesta lo mismo que en el alta buena. La puerta de /admin
- * (superadmin) sí lo dice con todas sus letras: ahí no hay tercero a quien
- * ocultárselo.
+ * ¿El alta falló porque ese WhatsApp YA identifica a otra cuenta, chofer o contacto de Likida? El índice único de 0059
+ * (`app_user_telefono_uniq`) o el guardián de 0951 (`telefono_identidad_unica`, que mira `operador`, `app_user` y `vigia_contacto`
+ * de TODAS las flotas): el teléfono es la llave de enrutamiento del bot y no puede señalar a dos personas.
  */
-export function esCorreoYaRegistrado(e: unknown): boolean {
-  const m = e instanceof Error ? e.message : '';
-  return /already (been )?registered|email_exists|app_user_email/i.test(m);
+export function esTelefonoYaIdentificado(e: unknown): boolean {
+  return TELEFONO_YA_IDENTIFICADO_RE.test(e instanceof Error ? e.message : '');
 }
 
 /**
- * El mensaje NEUTRO del alta desde el panel del dueño: el mismo texto salga
- * bien o choque con una cuenta existente. No afirma que se creó nada ni que
- * no — dice lo que es verdad en los dos casos. Aquí y no inline en la página
- * para que la prueba lo fije junto con `esCorreoYaRegistrado`.
+ * ¿El alta falló porque la identidad que se quería dar de alta YA existe en Likida: ese correo ya tiene cuenta, o (F24, escaneo del
+ * 2-dic) ese WhatsApp ya identifica a otra cuenta, chofer o contacto?
+ *
+ * Correo: Supabase Auth "A user with this email address has already been registered" (y variantes), o el índice único de
+ * app_user.email si el duplicado se colara hasta el insert. Exportado aparte de `descifrarErrorProvision` por SEG-7 (auditoría
+ * 24): la puerta del DUEÑO no puede enseñar este caso con un mensaje distinto —sería un oráculo de qué correos son clientes de
+ * Likida (de OTRA flota, quizá la competencia)—, así que la página lo detecta con esto y contesta lo mismo que en el alta buena. La
+ * puerta de /admin (superadmin) sí lo dice con todas sus letras: ahí no hay tercero a quien ocultárselo.
+ *
+ * WhatsApp: lo MISMO, y por la misma razón. La base rechaza un número que ya es de un chofer, una cuenta de oficina o un contacto
+ * del Vigía de OTRA flota con un 23505 que a propósito no dice de quién es (0951); si el panel del dueño lo traducía a un mensaje
+ * aparte, el formulario devolvía el oráculo que la base evitó: «error» = ese número es de alguien en alguna flota, «Listo» = libre.
+ *
+ * OJO con el nombre: es histórico y la página del dueño lo importa tal cual. Quien necesite SOLO el correo (`provisionar.ts` lo usa
+ * sobre el error de Auth) no se ve afectado: el WhatsApp nunca viaja en un error de `createUser`.
+ */
+export function esCorreoYaRegistrado(e: unknown): boolean {
+  return CORREO_YA_REGISTRADO_RE.test(e instanceof Error ? e.message : '') || esTelefonoYaIdentificado(e);
+}
+
+/**
+ * El mensaje NEUTRO del alta desde el panel del dueño: el mismo texto salga bien o choque con una identidad existente (el
+ * correo ya tenía cuenta, o el WhatsApp ya era de otra cuenta, chofer o contacto). No afirma que se creó nada ni que no — dice lo
+ * que es verdad en todos los casos. Aquí y no inline en la página para que la prueba lo fije junto con `esCorreoYaRegistrado`.
  */
 // A39-S21-01: el texto no manda a mirar la lista «Tu equipo» ni a avisar a Likida si falta: esa pista
 // enseñaba a usar la lista como oráculo (aparece = cuenta nueva; no aparece = ya era cliente de otra flota).
+// F24: el WhatsApp entra en las dos mitades por la misma razón; sin eso, el texto de «Listo» sería falso cuando el número chocó
+// (no se crea nada) y la única forma de no mentir sería decir que chocó.
 export function mensajeAltaNeutro(email: string): string {
-  return `Listo. Si ${email} no tenía cuenta en Likida, ya puede entrar con su correo (enlace mágico) y le mandamos un aviso. ` +
-    'Si ya la tenía, no se creó otra y esa persona sigue entrando con el acceso que ya tiene.';
+  return `Listo. Si ${email} no tenía cuenta en Likida (y el WhatsApp que capturaste, si capturaste uno, no estaba ya registrado), ` +
+    'ya puede entrar con su correo (enlace mágico) y le mandamos un aviso. ' +
+    'Si ya la tenía, o ese WhatsApp ya estaba registrado, no se creó nada nuevo y esa persona sigue entrando con el acceso que ya tenga.';
 }
 
 export function descifrarErrorProvision(e: unknown): DatoInvalido | null {
   const m = e instanceof Error ? e.message : '';
 
+  // Esta función es de las puertas de /admin (superadmin) y de vendedores, que dicen las cosas con todas sus letras. La del DUEÑO
+  // no pasa por aquí para estos dos casos: contesta igual haya o no choque (`esCorreoYaRegistrado`, F24).
+  //
   // OJO con lo que el mensaje NO afirma: no dice "ya puede entrar" — la cuenta
   // podría existir a medias (Auth sí, app_user no) o en otra flota, y
   // afirmarlo sería inventar. Ver `esCorreoYaRegistrado`.
-  if (esCorreoYaRegistrado(e)) {
+  if (CORREO_YA_REGISTRADO_RE.test(m)) {
     return datoInvalido('invitar.ese_correo_ya_tiene_una');
   }
 
@@ -198,7 +218,7 @@ export function descifrarErrorProvision(e: unknown): DatoInvalido | null {
   // del bot y no puede señalar a dos cuentas. Falla en el insert, DESPUÉS de
   // crear el usuario de Auth — por eso el mensaje pide reintentar con otro
   // correo no: con otro NÚMERO, que es lo que estorbó.
-  if (/app_user_telefono_uniq|telefono_identidad_unica/.test(m)) {
+  if (esTelefonoYaIdentificado(e)) {
     return datoInvalido('invitar.ese_whatsapp_ya_identifica_a');
   }
 

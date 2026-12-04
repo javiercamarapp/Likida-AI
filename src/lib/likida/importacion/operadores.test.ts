@@ -230,7 +230,10 @@ describe('importarOperadores', () => {
     const r = await importarOperadores('t-1', tres, { origen: 'panel' });
     expect(tandaIntentada).toBe(true);
     expect(r.creados.map((c) => c.fila)).toEqual([2, 4]);
-    expect(r.errores).toEqual([{ fila: 3, motivo: 'ese teléfono ya está registrado (en otra flota o dado de baja)' }]);
+    // F30 (escaneo 2-dic): el choque que salta en el insert dice LO MISMO que la lectura previa para el chofer de otra flota; antes decía
+    // «ya está registrado (en otra flota o dado de baja)» y delataba que el dueño era una cuenta de oficina o un contacto del Vigía.
+    expect(r.errores).toEqual([{ fila: 3, motivo: expect.stringMatching(/^ese teléfono no se puede registrar en tu flota/) }]);
+    expect(r.errores[0].motivo).not.toMatch(/otra flota|dado de baja|ya está registrado/i);
   });
 
   it('un error de la base que NO es un choque detiene el import: las filas que faltaban salen como «no se intentó»', async () => {
@@ -260,5 +263,101 @@ describe('importarOperadores', () => {
     expect(await buscarOperadorPorTelefono('t-1', '525512345678')).toEqual({ id: 'o-1', nombre: 'Juan', numeroEmpleado: 'E-1', activo: true });
     resolver = () => ({ data: null, error: { message: 'caída' } });
     await expect(buscarOperadorPorTelefono('t-1', '525512345678')).rejects.toThrow(/caída/);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// F30 (escaneo 2-dic): el alta masiva y el alta unitaria clasifican igual un número y no delatan QUIÉN lo tiene en otra flota.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('importarOperadores — teléfonos con dueño en OFICINA o Vigía de otra flota (F30)', () => {
+  /** Arma el resolvedor: lo que contestan `operador`, `app_user` y `vigia_contacto` a la lectura previa, y qué pasa al insertar. */
+  function baseCon(opts: {
+    operadores?: Array<Record<string, unknown>>;
+    cuentas?: Array<Record<string, unknown>>;
+    contactos?: Array<Record<string, unknown>>;
+    errorEn?: string;
+  }) {
+    const visto = { inserciones: 0, insertadas: [] as Array<Record<string, unknown>>, opsVigia: [] as Op[] };
+    resolver = (tabla, ops) => {
+      if (opts.errorEn === tabla) return { data: null, error: { message: `${tabla} caída` } };
+      const ins = ops.find(([m]) => m === 'insert');
+      if (tabla === 'operador' && ins) {
+        visto.inserciones++;
+        visto.insertadas = ins[1][0] as Array<Record<string, unknown>>;
+        return { data: visto.insertadas.map((f, i) => ({ id: `o-${i}`, telefono: f.telefono })), error: null };
+      }
+      if (tabla === 'operador') return { data: opts.operadores ?? [], error: null };
+      if (tabla === 'app_user') return { data: opts.cuentas ?? [], error: null };
+      if (tabla === 'vigia_contacto') { visto.opsVigia = ops; return { data: opts.contactos ?? [], error: null }; }
+      return { data: null, error: null };
+    };
+    return visto;
+  }
+
+  it('una cuenta de oficina de OTRA flota se rechaza en la lectura previa, con el MISMO texto que un chofer ajeno, y NO tumba la tanda', async () => {
+    const visto = baseCon({
+      cuentas: [{ tenant_id: 'OTRA', telefono: '525512345679', activo: true }],                                    // fila 3: oficina ajena
+      operadores: [{ id: 'x', tenant_id: 'OTRA', nombre: 'Juan Ajeno', telefono: '5215512345670', activo: true }], // fila 4: chofer ajeno
+    });
+    const r = await importarOperadores('t-1', tres, { origen: 'api' });
+    expect(r.creados.map((c) => c.fila)).toEqual([2]);
+    expect(visto.inserciones).toBe(1);                                                                              // una tanda: no rebotó ni se reintentó fila por fila
+    expect(visto.insertadas.map((f) => f.telefono)).toEqual(['525512345678']);
+    expect(r.errores.map((e) => e.fila)).toEqual([3, 4]);
+    expect(r.errores[0].motivo).toBe(r.errores[1].motivo);                                                          // oficina y chofer: indistinguibles
+    expect(r.errores[0].motivo).toMatch(/^ese teléfono no se puede registrar en tu flota/);
+    expect(r.errores[0].motivo).not.toMatch(/otra flota|oficina|vig[ií]a|baja/i);
+  });
+
+  it('un contacto del Vigía ACTIVO de otra flota también (y a la base solo se le piden los activos)', async () => {
+    const visto = baseCon({ contactos: [{ tenant_id: 'OTRA', telefono: '525512345679' }] });
+    const r = await importarOperadores('t-1', tres, { origen: 'api' });
+    expect(r.creados.map((c) => c.fila)).toEqual([2, 4]);
+    expect(r.errores).toEqual([{ fila: 3, motivo: expect.stringMatching(/^ese teléfono no se puede registrar en tu flota/) }]);
+    expect(visto.opsVigia.some(([m, a]) => m === 'eq' && a[0] === 'estado' && a[1] === 'activo')).toBe(true);
+  });
+
+  it('el número que la oficina guardó con el 1 de Telmex o con «+» no se cuela: se casa por las variantes que la base encontró', async () => {
+    baseCon({ cuentas: [{ tenant_id: 'OTRA', telefono: '+5215512345679', activo: true }] });
+    const r = await importarOperadores('t-1', tres, { origen: 'panel' });
+    expect(r.errores.map((e) => e.fila)).toEqual([3]);
+    expect(r.creados.map((c) => c.fila)).toEqual([2, 4]);
+  });
+
+  it('lo de la PROPIA flota no estorba (el guardián permite oficina y chofer con el mismo número dentro de una flota) ni lo que la base no cuenta como identidad', async () => {
+    const visto = baseCon({
+      cuentas: [
+        { tenant_id: 't-1', telefono: '525512345678', activo: true },   // oficina PROPIA: permitido
+        { tenant_id: 'OTRA', telefono: '525512345679', activo: false }, // cuenta ajena dada de baja: no es identidad
+        { tenant_id: null, telefono: '525512345670', activo: true },    // superadmin/vendedor de Likida, sin flota: no es identidad
+      ],
+    });
+    const r = await importarOperadores('t-1', tres, { origen: 'api' });
+    expect(r.errores).toEqual([]);
+    expect(r.creados.map((c) => c.fila)).toEqual([2, 3, 4]);
+    expect(visto.insertadas).toHaveLength(3);
+  });
+
+  it('si NO se pudo leer la oficina o el Vigía, no importa NADA y lo dice (fallar cerrado, como con los operadores)', async () => {
+    for (const tabla of ['app_user', 'vigia_contacto']) {
+      const visto = baseCon({ errorEn: tabla });
+      const r = await importarOperadores('t-1', tres, { origen: 'panel' });
+      expect(r.error, tabla).toMatch(/no importé nada/);
+      expect(r.creados, tabla).toEqual([]);
+      expect(visto.inserciones, tabla).toBe(0);
+    }
+  });
+
+  it('la vista previa y la escritura dicen lo mismo: el motivo de «otra flota» es UNO solo, venga de donde venga', async () => {
+    baseCon({
+      cuentas: [{ tenant_id: 'OTRA', telefono: '525512345678', activo: true }],
+      contactos: [{ tenant_id: 'OTRA', telefono: '525512345679' }],
+      operadores: [{ id: 'x', tenant_id: 'OTRA', nombre: 'Juan Ajeno', telefono: '525512345670', activo: true }],
+    });
+    const { planificarOperadores } = await import('./operadores');
+    const plan = await planificarOperadores('t-1', tres);
+    expect(plan.nuevas).toEqual([]);
+    expect(new Set(plan.errores.map((e) => e.motivo)).size).toBe(1);
+    expect(plan.errores).toHaveLength(3);
   });
 });

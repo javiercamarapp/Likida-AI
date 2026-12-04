@@ -1,5 +1,10 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
-import { rateLimit, bodyExcede, reiniciarLimites } from './ratelimit';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { rateLimit, bodyExcede, reiniciarLimites, cubetaActual, limiteAgotado } from './ratelimit';
+
+// Un solo simulacro para TODO el archivo. Antes cada caso hacía `vi.resetModules()` + `vi.doMock` + `vi.doUnmock` mientras los
+// imports en segundo plano de casos anteriores seguían en vuelo, y en CI (3-dic) el registro esperado no llegó en 10 s.
+const registrar = vi.hoisted(() => vi.fn(async (_categoria: string) => {}));
+vi.mock('@/lib/seguridad/registro_acceso', () => ({ registrarRateLimit: registrar }));
 
 afterEach(() => { reiniciarLimites(); vi.useRealTimers(); });
 
@@ -87,56 +92,94 @@ describe('rateLimit: una inundacion de llaves no reabre una llave agotada', () =
 // `vi.resetModules()` + import dinámico y espera el registro con `waitFor` de hasta 10 s, pero el tope por omisión de la prueba
 // es 5 s: bajo carga la prueba moría antes que su propia espera. El tope del bloque queda por encima de la espera más larga.
 describe('rateLimit registra el bloqueo en evento_seguridad', { timeout: 30_000 }, () => {
+  beforeEach(() => { registrar.mockReset(); registrar.mockImplementation(async () => {}); });
+
   it('bloquear llama al registro con la CATEGORÍA (nunca la llave completa) y una sola vez por minuto y categoría', async () => {
-    const registrar = vi.fn(async (_categoria: string) => {});
-    vi.resetModules();
-    vi.doMock('@/lib/seguridad/registro_acceso', () => ({ registrarRateLimit: registrar }));
-    const { rateLimit: rl, reiniciarLimites: reiniciar } = await import('./ratelimit');
-    reiniciar();
-    expect(await rl('lead:203.0.113.7', 1, 60_000)).toBe(true);
+    expect(await rateLimit('lead:203.0.113.7', 1, 60_000)).toBe(true);
     // Solo se cuenta la categoría de ESTA prueba: los bloqueos de las pruebas anteriores (acceso, relleno…) registran en segundo plano
     // y su import dinámico puede resolver tarde, ya contra este simulacro; no son de esta prueba.
     const deLead = () => registrar.mock.calls.filter((c) => c[0] === 'lead').length;
     expect(deLead()).toBe(0); // pasar no deja evento
-    expect(await rl('lead:203.0.113.7', 1, 60_000)).toBe(false);
-    expect(await rl('lead:203.0.113.7', 1, 60_000)).toBe(false);
-    expect(await rl('lead:198.51.100.2', 1, 60_000)).toBe(true);
-    expect(await rl('lead:198.51.100.2', 1, 60_000)).toBe(false);
+    expect(await rateLimit('lead:203.0.113.7', 1, 60_000)).toBe(false);
+    expect(await rateLimit('lead:203.0.113.7', 1, 60_000)).toBe(false);
+    expect(await rateLimit('lead:198.51.100.2', 1, 60_000)).toBe(true);
+    expect(await rateLimit('lead:198.51.100.2', 1, 60_000)).toBe(false);
     // Espera por CONDICIÓN (el registro es un import dinámico en segundo plano: bajo carga tarda más de 1 s, el default de waitFor).
     await vi.waitFor(() => expect(deLead()).toBe(1), { timeout: 10_000 });
     expect(registrar).toHaveBeenCalledWith('lead'); // la IP no sale de aquí
-    vi.doUnmock('@/lib/seguridad/registro_acceso');
   });
 
   it('el límite de /login no se duplica aquí (deja su propio login_fallido)', async () => {
-    const registrar = vi.fn(async (_categoria: string) => {});
-    vi.resetModules();
-    vi.doMock('@/lib/seguridad/registro_acceso', () => ({ registrarRateLimit: registrar }));
-    const { rateLimit: rl, reiniciarLimites: reiniciar } = await import('./ratelimit');
-    reiniciar();
-    expect(await rl('login:email:1.2.3.4', 1, 60_000)).toBe(true);
-    expect(await rl('login:email:1.2.3.4', 1, 60_000)).toBe(false);
+    expect(await rateLimit('login:email:1.2.3.4', 1, 60_000)).toBe(true);
+    expect(await rateLimit('login:email:1.2.3.4', 1, 60_000)).toBe(false);
     // Antes: setTimeout fijo de 20 ms y un «no se llamó» que pasaba en vacío si el import tardaba más. Ahora un bloqueo CONTROL
     // (categoría «lead») prueba que el registro en segundo plano ya corrió; solo entonces se afirma que «login» no se registró.
-    expect(await rl('lead:control', 1, 60_000)).toBe(true);
-    expect(await rl('lead:control', 1, 60_000)).toBe(false);
+    expect(await rateLimit('lead:control', 1, 60_000)).toBe(true);
+    expect(await rateLimit('lead:control', 1, 60_000)).toBe(false);
     await vi.waitFor(() => expect(registrar).toHaveBeenCalledWith('lead'), { timeout: 10_000 });
     expect(registrar).not.toHaveBeenCalledWith('login');
     expect(registrar.mock.calls.filter((c) => c[0] === 'lead')).toHaveLength(1); // solo el control; otras categorías son de pruebas anteriores
-    vi.doUnmock('@/lib/seguridad/registro_acceso');
   });
 
   it('un registro que falla jamás cambia la decisión del límite', async () => {
-    vi.resetModules();
-    const intentos = vi.fn(async (_categoria: string) => { throw new Error('base caída'); });
-    vi.doMock('@/lib/seguridad/registro_acceso', () => ({ registrarRateLimit: intentos }));
-    const { rateLimit: rl, reiniciarLimites: reiniciar } = await import('./ratelimit');
-    reiniciar();
-    expect(await rl('mcp:x', 1, 60_000)).toBe(true);
-    expect(await rl('mcp:x', 1, 60_000)).toBe(false);
+    registrar.mockImplementation(async () => { throw new Error('base caída'); });
+    expect(await rateLimit('mcp:x', 1, 60_000)).toBe(true);
+    expect(await rateLimit('mcp:x', 1, 60_000)).toBe(false);
     // Espera por condición (no 20 ms fijos): el intento de registro, que lanza, ya ocurrió y no cambió la decisión.
-    await vi.waitFor(() => expect(intentos).toHaveBeenCalledTimes(1), { timeout: 10_000 });
-    expect(await rl('mcp:x', 1, 60_000)).toBe(false);
-    vi.doUnmock('@/lib/seguridad/registro_acceso');
+    await vi.waitFor(() => expect(registrar.mock.calls.filter((c) => c[0] === 'mcp')).toHaveLength(1), { timeout: 10_000 });
+    expect(await rateLimit('mcp:x', 1, 60_000)).toBe(false);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// `cubetaActual` (escaneo 2-dic-2026, F1/F10) — LEER cuánto lleva una cubeta SIN cobrarla. La necesitan dos frenos que se miran
+// antes de gastar y se cobran después: el cupo global de altas de /api/lead (para que un anónimo no lo agote ni lo use de oráculo
+// de existencia) y el conteo de la ventana de avisos de la calculadora.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('cubetaActual — solo lectura', () => {
+  it('una llave que nadie ha tocado lleva 0', async () => {
+    expect(await cubetaActual('cubeta-virgen', 60_000)).toBe(0);
+  });
+
+  it('cuenta lo cobrado y mirarla NO la cobra (se puede mirar N veces sin moverla)', async () => {
+    const k = 'cubeta-cuenta';
+    await rateLimit(k, 10, 60_000);
+    await rateLimit(k, 10, 60_000);
+    for (let i = 0; i < 5; i++) expect(await cubetaActual(k, 60_000)).toBe(2);
+    // y el siguiente cobro es el TERCERO, no el octavo
+    await rateLimit(k, 10, 60_000);
+    expect(await cubetaActual(k, 60_000)).toBe(3);
+  });
+
+  it('lleva la cuenta también de los intentos que NO pasaron (la cubeta agotada sigue visible)', async () => {
+    const k = 'cubeta-agotada';
+    for (let i = 0; i < 4; i++) await rateLimit(k, 2, 60_000);
+    expect(await cubetaActual(k, 60_000)).toBeGreaterThanOrEqual(2);
+    expect(await limiteAgotado(k, 2, 60_000)).toBe(true);
+  });
+
+  it('la ventana se desliza: pasado el minuto la cubeta vuelve a 0', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    await rateLimit('cubeta-ventana', 5, 60_000);
+    await rateLimit('cubeta-ventana', 5, 60_000);
+    expect(await cubetaActual('cubeta-ventana', 60_000)).toBe(2);
+    vi.setSystemTime(60_001);
+    expect(await cubetaActual('cubeta-ventana', 60_000)).toBe(0);
+  });
+
+  it('llaves distintas no se mezclan', async () => {
+    await rateLimit('cubeta-uno', 5, 60_000);
+    expect(await cubetaActual('cubeta-uno', 60_000)).toBe(1);
+    expect(await cubetaActual('cubeta-dos', 60_000)).toBe(0);
+  });
+
+  it('limiteAgotado sigue siendo cubetaActual >= límite (no cambió su contrato)', async () => {
+    const k = 'cubeta-limite';
+    await rateLimit(k, 3, 60_000);
+    await rateLimit(k, 3, 60_000);
+    expect(await limiteAgotado(k, 3, 60_000)).toBe(false);
+    await rateLimit(k, 3, 60_000);
+    expect(await limiteAgotado(k, 3, 60_000)).toBe(true);
   });
 });

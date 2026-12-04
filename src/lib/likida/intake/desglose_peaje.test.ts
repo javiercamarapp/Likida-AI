@@ -465,3 +465,51 @@ describe('bitacoraACsv — texto del proveedor no se abre como fórmula en Excel
     expect(fila).toBe("'=1+1,'+52 55,'@SUM(A1),2026-08-01,'-cmd|calc,IMDM1,-189.5,sin datos,");
   });
 });
+
+// F31: el renglón «# Desglose: …» interpolaba el proveedor TAL CUAL. Una coma lo parte en celdas (la segunda puede empezar con «=»)
+// y un salto de línea abre un renglón nuevo: en Excel eso es una fórmula. El renglón entero tiene que quedar en UNA celda que
+// empieza con «#».
+describe('bitacoraACsv — el renglón «# Desglose» con texto libre del proveedor (F31)', () => {
+  const base: BitacoraRmf918 = {
+    desgloseId: 'd-1', proveedor: 'IAVE', periodoDesde: '2026-08-01', periodoHasta: '2026-08-10', filas: [], leyendas: LEYENDAS_BITACORA_RMF_918,
+  };
+  const renglonDesglose = (b: BitacoraRmf918): string[] => bitacoraACsv(b).split('\n').filter((l) => l.startsWith('# Desglose'));
+
+  it('un proveedor normal: el renglón queda exactamente como siempre', () => {
+    expect(renglonDesglose(base)).toEqual(['# Desglose: d-1 · Proveedor: IAVE · Periodo medido: 2026-08-01 a 2026-08-10']);
+  });
+
+  it('sin proveedor ni periodo el renglón es solo el desglose (como siempre)', () => {
+    expect(renglonDesglose({ ...base, proveedor: '', periodoDesde: null, periodoHasta: null })).toEqual(['# Desglose: d-1']);
+  });
+
+  it('una coma o un punto y coma del proveedor no parten el renglón en celdas: ninguna celda puede empezar con = + - @', () => {
+    for (const proveedor of ['PASE,=HYPERLINK("http://x","clic")', "PASE;=cmd|' /C calc'!A0", 'PASE, +52 55', 'PASE,-2+3', 'PASE,@SUM(A1)']) {
+      const renglones = renglonDesglose({ ...base, proveedor });
+      expect(renglones).toHaveLength(1);
+      expect(renglones[0]).not.toMatch(/[,;]/);
+      expect(renglones[0].startsWith('# Desglose: d-1 · Proveedor: PASE')).toBe(true);
+    }
+  });
+
+  it('CR, LF, tabulador y los saltos Unicode del proveedor o del id no abren renglones ni celdas: todo renglón empieza con «#»', () => {
+    const csv = bitacoraACsv({ ...base, desgloseId: 'd-1\n=evil', proveedor: 'PASE\r\n=1+1\n+cmd\t@SUM(A1)\u2028-2\u2029=3\u0085@x' });
+    expect(csv).not.toMatch(/[\r\t\u2028\u2029\u0085]/);
+    for (const renglon of csv.split('\n').filter((l) => l !== '')) expect(renglon.startsWith('#')).toBe(true);
+    expect(renglonDesglose({ ...base, proveedor: 'PASE\r\n=1+1' })).toEqual(['# Desglose: d-1 · Proveedor: PASE =1+1 · Periodo medido: 2026-08-01 a 2026-08-10']);
+  });
+
+  it('un proveedor legítimo con coma conserva su nombre legible (sin la coma)', () => {
+    expect(renglonDesglose({ ...base, proveedor: 'Operadora de Casetas, S.A. de C.V.' })[0])
+      .toBe('# Desglose: d-1 · Proveedor: Operadora de Casetas S.A. de C.V. · Periodo medido: 2026-08-01 a 2026-08-10');
+  });
+
+  it('el resto del archivo no cambia: leyenda antes de la tabla, la tabla con su encabezado y las filas neutralizadas igual que siempre', () => {
+    const csv = bitacoraACsv({
+      ...base, proveedor: 'PASE,=1+1',
+      filas: [{ viajeFolio: 'F-001', origen: 'CDMX', destino: 'Querétaro', fechaCruce: '2026-08-05', caseta: '=Tepotzotlán', tag: 'IMDM1', montoConciliado: 189, posicionesGpsDia: 87, diferenciaAdmitida: null }],
+    });
+    expect(csv.indexOf('NO afirma')).toBeLessThan(csv.indexOf('viaje,origen,destino'));
+    expect(csv).toContain("F-001,CDMX,Querétaro,2026-08-05,'=Tepotzotlán,IMDM1,189,87");
+  });
+});

@@ -112,6 +112,27 @@ describe('bitacoraConciliadaACsv', () => {
     expect(cab).toHaveLength(1);
     expect(csv.split('\n').filter((l) => !l.startsWith('#') && l.includes('malicioso'))).toEqual([]);
   });
+
+  // F66: quitar CR/LF no basta: una COMA (o punto y coma) del proveedor parte el renglón «# Desglose» en celdas y la segunda
+  // puede empezar con «=», «+», «-» o «@».
+  it('F66: coma, punto y coma o tabulador del proveedor no parten el renglón «# Desglose» en celdas (ninguna puede ser fórmula)', async () => {
+    for (const proveedor of ['PASE,=HYPERLINK("http://x","clic")', "PASE;=cmd|' /C calc'!A0", 'PASE,+52 55', 'PASE,-2+3', 'PASE\t@SUM(A1)']) {
+      db.tablas.desglose_peaje[0].proveedor = proveedor;
+      const csv = bitacoraConciliadaACsv((await bitacoraConciliada(T, 'd1'))!);
+      const cab = csv.split('\n').filter((l) => l.startsWith('# Desglose'));
+      expect(cab).toHaveLength(1);
+      expect(cab[0]).not.toMatch(/[,;\t]/);
+      expect(cab[0].startsWith('# Desglose: d1 · Proveedor: PASE')).toBe(true);
+    }
+  });
+
+  it('F66: el encabezado legítimo no cambia, y un proveedor con coma conserva su nombre legible', async () => {
+    let csv = bitacoraConciliadaACsv((await bitacoraConciliada(T, 'd1'))!);
+    expect(csv.split('\n').find((l) => l.startsWith('# Desglose'))).toBe('# Desglose: d1 · Proveedor: PASE · Periodo medido: 2026-08-05 a 2026-08-07');
+    db.tablas.desglose_peaje[0].proveedor = 'Operadora de Casetas, S.A. de C.V.';
+    csv = bitacoraConciliadaACsv((await bitacoraConciliada(T, 'd1'))!);
+    expect(csv.split('\n').find((l) => l.startsWith('# Desglose'))).toBe('# Desglose: d1 · Proveedor: Operadora de Casetas S.A. de C.V. · Periodo medido: 2026-08-05 a 2026-08-07');
+  });
 });
 
 describe('celdaCsvSegura', () => {

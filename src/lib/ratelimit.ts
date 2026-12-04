@@ -337,11 +337,11 @@ export async function rateLimit(key: string, limit: number, windowMs: number, op
 
 
 /**
- * N8 (re-auditoría 1-dic-2026): ¿la cubeta `key` ya llegó a `limit` en la ventana? SOLO CONSULTA, no cobra. Para frenos que se
- * cobran después de saber el resultado (p. ej. una llave de API que no abrió) y se miran antes de gastar la consulta cara.
- * Si Redis no responde, `false` (abierto): quien la usa conserva su tope cobrado de siempre.
+ * F10 (escaneo 2-dic-2026): cuántos hits lleva la cubeta `key` en su ventana. SOLO CONSULTA, no cobra. Sirve para
+ * decir «van N» en un aviso sin gastar un cupo, y es la base de `limiteAgotado`. Si Redis no responde (o contesta algo
+ * que no es un número), cuenta el respaldo local de ESTA instancia: es un dato de mejor esfuerzo, nunca lanza.
  */
-export async function limiteAgotado(key: string, limit: number, windowMs: number): Promise<boolean> {
+export async function cubetaActual(key: string, windowMs: number): Promise<number> {
   if (redisConfigurado()) {
     try {
       const r = await fetch(process.env.UPSTASH_REDIS_REST_URL!, {
@@ -351,11 +351,23 @@ export async function limiteAgotado(key: string, limit: number, windowMs: number
         signal: AbortSignal.timeout(TIMEOUT_REDIS_MS),
       });
       const json = (await r.json()) as { result?: string | number | null };
-      if (r.ok && json.result !== undefined) return Number(json.result ?? 0) >= limit;
+      if (r.ok && json.result !== undefined) {
+        const n = Number(json.result ?? 0);
+        if (Number.isFinite(n)) return n;
+      }
     } catch { /* abajo: el respaldo local */ }
   }
   const now = Date.now();
-  return (buckets.get(key)?.sellos ?? []).filter((t) => now - t < windowMs).length >= limit;
+  return (buckets.get(key)?.sellos ?? []).filter((t) => now - t < windowMs).length;
+}
+
+/**
+ * N8 (re-auditoría 1-dic-2026): ¿la cubeta `key` ya llegó a `limit` en la ventana? SOLO CONSULTA, no cobra. Para frenos que se
+ * cobran después de saber el resultado (p. ej. una llave de API que no abrió) y se miran antes de gastar la consulta cara.
+ * Si Redis no responde, `false` (abierto): quien la usa conserva su tope cobrado de siempre.
+ */
+export async function limiteAgotado(key: string, limit: number, windowMs: number): Promise<boolean> {
+  return (await cubetaActual(key, windowMs)) >= limit;
 }
 
 /** Solo para pruebas: el Map y el aviso de arranque son de módulo y se

@@ -24,7 +24,7 @@ vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: 
 
 /**
  * Lo mínimo de supabase-js que usan las rutas del lote (`transicionarEntrega`, `reclamarColaRhFlota`, `masNuevaRhEnCola`,
- * `entregasRhDe`, `marcarLotePrevio`, `transicionar`, `registrarEvento`) y las RPC 0787 (`reclamar_entregas_correo`) y 1016
+ * `entregasRhDe`, `marcarLotePrevio`, `reprogramarEntregasEnLote`, `transicionar`, `registrarEvento`) y las RPC 0787 (`reclamar_entregas_correo`), 1036 (`reclamar_entregas_correo_equitativo`) y 1016
  * (`marcar_lote_correo_enviado`), traducido a SQL sobre el cliente pg. N5 (re-auditoría 1-dic-2026): así el caso de 3 × 70 corre
  * con las dependencias REALES de producción y no con dobles.
  */
@@ -34,7 +34,7 @@ vi.mock('@/lib/supabase/admin', () => {
     return `"${s}"`;
   };
   const TABLAS = new Set(['liquidacion_entrega_correo', 'liquidacion_externa', 'liquidacion_externa_evento']);
-  const OPS: Record<string, string> = { eq: '=', neq: '<>', lt: '<', lte: '<=', gt: '>', gte: '>=' };
+  const OPS: Record<string, string> = { eq: '=', neq: '<>', lt: '<', lte: '<=', gt: '>', gte: '>=', like: 'like' };
   type Filtro = { col: string; op: string; valor: unknown } | { or: string };
   /** Parte por comas de primer nivel (fuera de paréntesis). */
   const partir = (t: string): string[] => {
@@ -105,6 +105,7 @@ vi.mock('@/lib/supabase/admin', () => {
       eq(col: string, valor: unknown) { filtros.push({ col, op: 'eq', valor }); return b; },
       neq(col: string, valor: unknown) { filtros.push({ col, op: 'neq', valor }); return b; },
       lte(col: string, valor: unknown) { filtros.push({ col, op: 'lte', valor }); return b; },
+      like(col: string, valor: unknown) { filtros.push({ col, op: 'like', valor }); return b; },
       in(col: string, valor: unknown[]) { filtros.push({ col, op: 'in', valor }); return b; },
       is(col: string, valor: null) { filtros.push({ col, op: 'is', valor }); return b; },
       or(expr: string) { filtros.push({ or: expr }); return b; },
@@ -136,7 +137,8 @@ vi.mock('@/lib/supabase/admin', () => {
     }
     return b;
   }
-  const RPC = new Set(['reclamar_entregas_correo', 'marcar_lote_correo_enviado']);
+  // F15: la 1036 (reclamo por turnos entre flotas) es la que usa `reclamarEntregas`; la 0787 queda de respaldo.
+  const RPC = new Set(['reclamar_entregas_correo', 'reclamar_entregas_correo_equitativo', 'marcar_lote_correo_enviado']);
   function rpc(nombre: string, params: Record<string, unknown>) {
     if (!RPC.has(nombre)) throw new Error(`el doble no cubre la RPC ${nombre}`);
     const valores: unknown[] = [];
@@ -169,7 +171,7 @@ vi.mock('@/lib/supabase/admin', () => {
 import {
   dependenciasEntregaCorreo, leerMarcaLote, MAX_ADJUNTOS_LOTE, procesarEntregasCorreo, type ContextoLiquidacion, type DependenciasEntregaCorreo,
 } from './entrega_correo';
-import { CONFIG_CORREO_POR_DEFECTO, marcarEnviada, type EntregaCorreo } from './repo_correo';
+import { CONFIG_CORREO_POR_DEFECTO, TOPE_COLA_RH_POR_PASADA, marcarEnviada, type EntregaCorreo } from './repo_correo';
 import type { ResultadoEnvio } from '@/lib/correo/enviar';
 
 const TENANT = 'c24c24c2-0000-4000-8000-000000000001';
@@ -355,7 +357,7 @@ describe.skipIf(URL_PG === '')('N5 · la ruta real del lote de RH contra Postgre
   });
 
   /** Una flota con `n` desgloses, cada uno con una fila `rh` `pendiente` por buzón, llegada hace 20 minutos. */
-  async function sembrar(tenant: string, n: number): Promise<{ liqs: string[]; filas: string[] }> {
+  async function sembrar(tenant: string, n: number, creada: string = HACE_20_MIN): Promise<{ liqs: string[]; filas: string[] }> {
     const c = estado.cliente!;
     await c.query(`insert into public.tenant(id, nombre) values ($1, 'Flota sintética N5')`, [tenant]);
     await c.query(`insert into public.operador(id, tenant_id, nombre, telefono) values ($1, $2, 'OPERADOR SINTETICO N5', $3)`,
@@ -373,7 +375,7 @@ describe.skipIf(URL_PG === '')('N5 · la ruta real del lote de RH contra Postgre
         const f = await c.query<{ id: string }>(
           `insert into public.liquidacion_entrega_correo(tenant_id, liquidacion_externa_id, rol, correo, estado, proximo_intento_en, xlsx_ruta, xlsx_sha256, created_at)
            values ($1, $2, 'rh', $3, 'pendiente', $4, $5, $6, $4) returning id`,
-          [tenant, r.rows[0]!.id, correo, HACE_20_MIN, `${tenant}/externas/${i}.xlsx`, SHA],
+          [tenant, r.rows[0]!.id, correo, creada, `${tenant}/externas/${i}.xlsx`, SHA],
         );
         filas.push(f.rows[0]!.id);
       }
@@ -471,4 +473,95 @@ describe.skipIf(URL_PG === '')('N5 · la ruta real del lote de RH contra Postgre
     const tras2 = await estadoFilas(filas);
     expect(tras2.every((f) => f.estado === 'enviada' && f.resend_id!.startsWith(`${resend.entregados[0]!.id}/`))).toBe(true);
   }, 120_000);
+
+  // ── F15 (escaneo Claude Security, 2-dic-2026) ───────────────────────────────────────────────────────────────────────────────
+  // Una flota con miles de entregas viejas no puede dejar sin correo a las demás. Con la base REAL: el reclamo global por turnos
+  // (RPC 1036), la cola `rh` acotada (1,000 por pasada) y soltar lo no hecho en lote (sin gastar intento).
+
+  it('F15 · una flota con 400 desgloses viejos (1,200 filas) NO deja a la flota normal esperando: sale en la primera pasada; la cola acotada deja el resto para la siguiente', async () => {
+    const inundada = 'c24c24c2-0000-4000-8000-000000000091';
+    const normal = 'c24c24c2-0000-4000-8000-000000000092';
+    const vieja = new Date(AHORA.getTime() - 25 * 60_000).toISOString();
+    const A = await sembrar(inundada, 400, vieja);
+    const B = await sembrar(normal, 18);
+    const resend = resendSimulado();
+    let reloj = AHORA;
+    // Un solo juego de dependencias reales para las dos flotas (el reclamo global cruza flotas a propósito).
+    const deps = { ...depsReales(inundada, () => reloj, resend), leerConfig: async () => ({ ...CONFIG_CORREO_POR_DEFECTO, canal: 'correo' as const, activa: true, responderA: 'buzon@ejemplo.test' }) };
+
+    const r1 = await procesarEntregasCorreo(deps);
+
+    // La flota normal salió COMPLETA en la primera pasada (con el reclamo por antigüedad de la 0787 sus 54 filas ni siquiera entraban en las 150).
+    const fb = await estadoFilas(B.filas);
+    expect(fb.every((f) => f.estado === 'enviada')).toBe(true);
+    // Lo que una flota reclama por pasada está acotado: 150 del reclamo global + a lo más TOPE_COLA_RH_POR_PASADA de su cola.
+    expect(r1.reclamadas).toBeGreaterThan(150);
+    expect(r1.reclamadas).toBeLessThanOrEqual(150 + TOPE_COLA_RH_POR_PASADA);
+    // Nada queda «enviando» y nadie gastó un intento.
+    const { rows: huecos } = await estado.cliente!.query<{ enviando: string; intentos: string }>(
+      `select count(*) filter (where estado = 'enviando') as enviando, count(*) filter (where intentos <> 0) as intentos
+         from public.liquidacion_entrega_correo where id = any($1)`, [[...A.filas, ...B.filas]]);
+    expect(huecos[0]).toEqual({ enviando: '0', intentos: '0' });
+    // Quedó cola de la inundada para la pasada siguiente (el tope por pasada la parte), pero lo enviado salió completo por desglose.
+    const fa1 = await estadoFilas(A.filas);
+    const pendientes = fa1.filter((f) => f.estado === 'pendiente').length;
+    expect(pendientes).toBeGreaterThan(0);
+    expect(fa1.filter((f) => f.estado === 'enviada').length % 3).toBe(0);
+
+    // Las pasadas siguientes la terminan; cada Excel de cada flota sale UNA vez.
+    for (let i = 0; i < 4 && (await estadoFilas(A.filas)).some((f) => f.estado !== 'enviada'); i += 1) {
+      reloj = new Date(reloj.getTime() + 5 * 60_000);
+      await procesarEntregasCorreo(deps);
+    }
+    expect((await estadoFilas(A.filas)).every((f) => f.estado === 'enviada')).toBe(true);
+    const adjuntos = resend.entregados.flatMap((e) => e.adjuntos);
+    expect(adjuntos).toHaveLength(400 + 18);
+    expect(new Set(adjuntos).size).toBe(400 + 18);
+  }, 240_000);
+
+  it('F15 · el reloj no alcanza para toda la cola de la inundada: lo descargado sale, lo demás se suelta EN LOTE sin gastar intento, y las pasadas siguientes lo terminan sin duplicar', async () => {
+    const inundada = 'c24c24c2-0000-4000-8000-000000000093';
+    const normal = 'c24c24c2-0000-4000-8000-000000000094';
+    const A = await sembrar(inundada, 120, new Date(AHORA.getTime() - 25 * 60_000).toISOString());
+    const B = await sembrar(normal, 18);
+    const resend = resendSimulado();
+    let reloj = AHORA;
+    const base = depsReales(inundada, () => reloj, resend);
+    const avanzar = (ms: number) => { reloj = new Date(reloj.getTime() + ms); };
+    const deps: DependenciasEntregaCorreo = {
+      ...base,
+      leerConfig: async () => ({ ...CONFIG_CORREO_POR_DEFECTO, canal: 'correo', activa: true, responderA: 'buzon@ejemplo.test' }),
+      // Cada descarga y cada envío gastan reloj: 120 + 18 desgloses a 400 ms no caben en los 40 s de la pasada.
+      descargarXlsx: async () => { avanzar(400); return BYTES; },
+      enviar: async (para, correo, op) => { avanzar(300); return resend.enviar(para, correo, op); },
+    };
+    const liberaciones: number[] = [];
+    const liberarReal = deps.reprogramarLote!;
+    deps.reprogramarLote = async (t, xs, proximo, error) => { liberaciones.push(xs.length); return liberarReal(t, xs, proximo, error); };
+
+    const r1 = await procesarEntregasCorreo(deps);
+
+    expect((await estadoFilas(B.filas)).every((f) => f.estado === 'enviada')).toBe(true);
+    const fa = await estadoFilas(A.filas);
+    const enviadas = fa.filter((f) => f.estado === 'enviada').length;
+    const esperando = fa.filter((f) => f.estado === 'pendiente').length;
+    expect(enviadas).toBeGreaterThan(0);
+    expect(esperando).toBeGreaterThan(0);
+    expect(enviadas + esperando).toBe(360);
+    expect(r1.aplazadasPorTiempo).toBe(esperando);
+    // Soltar lo que no cupo fue en pocas peticiones (una por flota), no una por fila; sin lease, sin gastar intento.
+    expect(liberaciones.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(esperando);
+    const { rows } = await estado.cliente!.query<{ con_lease: string; intentos: string; enviando: string }>(
+      `select count(*) filter (where estado = 'pendiente' and (claim_token is not null or claim_expira_en is not null)) as con_lease,
+              count(*) filter (where intentos <> 0) as intentos, count(*) filter (where estado = 'enviando') as enviando
+         from public.liquidacion_entrega_correo where id = any($1)`, [[...A.filas, ...B.filas]]);
+    expect(rows[0]).toEqual({ con_lease: '0', intentos: '0', enviando: '0' });
+
+    for (let i = 0; i < 5 && (await estadoFilas(A.filas)).some((f) => f.estado !== 'enviada'); i += 1) { avanzar(5 * 60_000); await procesarEntregasCorreo(deps); }
+    expect((await estadoFilas(A.filas)).every((f) => f.estado === 'enviada' && f.resend_id !== null)).toBe(true);
+    const adjuntos = resend.entregados.flatMap((e) => e.adjuntos);
+    expect(adjuntos).toHaveLength(120 + 18);
+    expect(new Set(adjuntos).size).toBe(120 + 18);
+    expect((await estadoFilas(A.filas)).every((f) => f.ultimo_error === null)).toBe(true);
+  }, 240_000);
 });

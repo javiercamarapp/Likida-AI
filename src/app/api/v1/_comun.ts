@@ -310,7 +310,7 @@ export async function abrir(req: Request, area: Area): Promise<Acceso> {
 
   let t: Awaited<ReturnType<typeof resolverTenantApi>>;
   try {
-    t = await resolverTenantApi(urlSinTenant(req.url));
+    t = await resolverTenantApi(urlSinTenant(req.url), req.method);
   } catch (e) {
     // `resolverTenantApi` normalmente devuelve el motivo en vez de lanzar, pero
     // por debajo hay `supabaseAdmin()` y `cookies()`: una env var ausente o un

@@ -250,4 +250,17 @@ describe('planificar e importar operadores sin teléfono', () => {
     expect(r.creados).toEqual([]);
     expect(r.duplicados).toEqual([{ fila: 2, id: 'o-1', telefono: '', motivo: 'ya estaba, a nombre de Ana Torres' }]);
   });
+
+  it('F30: si el choque salta en el insert y la ficha de la flota ya no se ve, el motivo habla del NÚMERO DE EMPLEADO de la flota, no de un teléfono ni de «otra flota»', async () => {
+    resolver = (tabla, ops) => {
+      if (tabla === 'operador' && ops.some((o) => o[0] === 'insert')) {
+        return { data: null, error: { message: 'duplicate key value violates unique constraint "uq_operador_tenant_numero_empleado_sin_tel"' } };
+      }
+      return { data: [], error: null };
+    };
+    const r = await importarOperadores(T, filas().slice(0, 1), { origen: 'api' });
+    expect(r.creados).toEqual([]);
+    expect(r.errores).toEqual([{ fila: 2, motivo: 'ese número de empleado ya está en uso en tu flota' }]);
+    expect(r.errores[0].motivo).not.toMatch(/teléfono|otra flota|baja/i);
+  });
 });

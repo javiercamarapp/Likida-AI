@@ -136,4 +136,14 @@ describe('tokenDeDestinatarios — un correo reenviado trae varias direcciones',
     expect(tokenDeDestinatarios(['a@b.com', 'c@d.com'])).toBeNull();
     expect(tokenDeDestinatarios([])).toBeNull();
   });
+
+  // N-1: se corre sobre CADA to/cc de todo correo firmado, antes de saber de quién es. `/<([^>]+)>/` reintentaba hasta el final desde cada «<»
+  // (96 KB de «<» sin «>»: segundos por dirección).
+  it('un «to» hostil (96 KB de «<» sin «>») se lee en menos de 200 ms y no tapa el token legítimo de al lado', () => {
+    const hostil = '<'.repeat(96_000);
+    const t0 = performance.now();
+    expect(tokenDeDireccion(hostil)).toBeNull();
+    expect(tokenDeDestinatarios([hostil, `f-${T}@mail.likida.ai`, hostil])).toBe(T);
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
 });

@@ -8,16 +8,26 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // ═══════════════════════════════════════════════════════════════════════════
 
 let limiteOk = true;
+// rateLimit en miniatura (contador por llave): los topes diarios (F10) se prueban contra él, no contra un «sí» fijo.
+const contadores = new Map<string, number>();
+let ipActual = '1.2.3.4';
 vi.mock('@/lib/ratelimit', () => ({
-  rateLimit: async () => limiteOk,
-  clientIp: () => '1.2.3.4',
+  rateLimit: async (key: string, limit: number) => {
+    if (!limiteOk) return false;
+    const n = (contadores.get(key) ?? 0) + 1;
+    contadores.set(key, n);
+    return n <= limit;
+  },
+  cubetaActual: async (key: string) => contadores.get(key) ?? 0,
+  clientIp: () => ipActual,
   bodyExcede: () => false,
 }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 const alertas: Array<[string, Record<string, unknown>]> = [];
+const textosDeAlerta: Array<{ asunto: string; titulo: string } | undefined> = [];
 vi.mock('@/lib/observability/alerta', () => ({
-  alertarOperador: async (e: string, d: Record<string, unknown>) => { alertas.push([e, d]); },
+  alertarOperador: async (e: string, d: Record<string, unknown>, t?: { asunto: string; titulo: string }) => { alertas.push([e, d]); textosDeAlerta.push(t); return true; },
 }));
 
 // crearProspecto se dobla (escribe base); validarProspecto es el REAL — así
@@ -31,7 +41,8 @@ vi.mock('@/lib/likida/vendedores', async (importOriginal) => {
     crearProspecto: async (p: unknown, fuente: string, atribucion?: Record<string, string> | null) => {
       if (fallaCrear) throw new Error('base caída');
       creados.push({ p, fuente, atribucion });
-      return 'prospecto-1';
+      // Un id DISTINTO por prospecto, como en la base real: así una alerta que lo llevara en su detalle se vería única.
+      return `prospecto-${creados.length}`;
     },
   };
 });
@@ -44,6 +55,9 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 const { POST } = await import('./route');
+const { logger } = await import('@/lib/logger');
+const cupos = await import('@/lib/seguridad/cupos_formularios_publicos');
+const real = await vi.importActual<typeof import('@/lib/observability/alerta')>('@/lib/observability/alerta');
 
 function pedir(cuerpo: unknown): Request {
   return new Request('https://x/api/marketing/prospecto', {
@@ -62,9 +76,15 @@ const VALIDO = {
 beforeEach(() => {
   limiteOk = true;
   fallaCrear = false;
+  contadores.clear();
+  ipActual = '1.2.3.4';
   creados.length = 0;
   alertas.length = 0;
+  textosDeAlerta.length = 0;
   eventos.length = 0;
+  vi.mocked(logger.info).mockClear();
+  vi.mocked(logger.warn).mockClear();
+  vi.mocked(logger.error).mockClear();
 });
 
 describe('POST /api/marketing/prospecto', () => {
@@ -151,5 +171,180 @@ describe('POST /api/marketing/prospecto', () => {
     const res = await POST(pedir(VALIDO));
     expect(res.status).toBe(500);
     expect(alertas).toHaveLength(0);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Escaneo Claude Security (2-dic-2026) · F10 y F55 — cada POST anónimo era una fila, un evento de conversión y un correo
+// «urgente» al operador, sin más freno que 5 por 10 minutos por IP (que IPs rotativas esquivan).
+// ═══════════════════════════════════════════════════════════════════════════
+/** Un visitante distinto cada vez: otra IP, otro correo, otra empresa. */
+const visitante = (i: number) => ({ ...VALIDO, empresa: `Empresa ${i}`, correo: `visitante${i}@prueba.mx` });
+const desde = (ip: string) => { ipActual = ip; };
+
+describe('F10 — los topes de lo que una petición anónima puede escribir', () => {
+  it('una IP que se reinicia el tope por ventana minuto tras minuto gasta como MUCHO su presupuesto diario', async () => {
+    for (let ventana = 0; ventana < 12; ventana++) {
+      contadores.delete(`marketing-prospecto:${ipActual}`); // pasan 10 minutos: el tope de 5 por ventana se reinicia
+      for (let i = 0; i < 5; i++) await POST(pedir(visitante(ventana * 5 + i)));
+    }
+    expect(creados.length).toBeLessThanOrEqual(cupos.ALTAS_POR_IP_DIA);
+    expect(contadores.get(cupos.LLAVE_TOPE_ALTAS_CALCULADORA) ?? 0).toBeLessThanOrEqual(cupos.ALTAS_POR_IP_DIA);
+  });
+
+  it('la IP topada recibe 429 con el mismo mensaje de «demasiados intentos» y no escribe nada más', async () => {
+    contadores.set(cupos.llaveIpDiaCalculadora('1.2.3.4'), cupos.ALTAS_POR_IP_DIA);
+    const res = await POST(pedir(VALIDO));
+    expect(res.status).toBe(429);
+    expect((await res.json() as { error: string }).error).toContain('intentos');
+    expect(creados).toHaveLength(0);
+    expect(eventos).toHaveLength(0);
+    expect(alertas).toHaveLength(0);
+  });
+
+  it('el MISMO correo no abre filas sin fin aunque cambie de IP: pasado el tope se descarta en silencio (200, nada escrito)', async () => {
+    const misma = { ...VALIDO, correo: 'ana@prueba.mx' };
+    const respuestas: number[] = [];
+    for (let i = 0; i < cupos.ENVIOS_POR_CONTACTO_DIA + 2; i++) {
+      desde(`10.0.0.${i}`);
+      respuestas.push((await POST(pedir({ ...misma, empresa: `Empresa ${i}` }))).status);
+    }
+    expect(creados).toHaveLength(cupos.ENVIOS_POR_CONTACTO_DIA);
+    expect(new Set(respuestas)).toEqual(new Set([200])); // al script no se le dice qué lo frenó
+    expect(logger.info).toHaveBeenCalledWith('marketing.tope_contacto', expect.any(Object));
+  });
+
+  it('mayúsculas y espacios no esquivan el tope por correo', async () => {
+    for (let i = 0; i < cupos.ENVIOS_POR_CONTACTO_DIA; i++) {
+      desde(`10.0.1.${i}`);
+      await POST(pedir({ ...VALIDO, correo: 'ana@prueba.mx' }));
+    }
+    desde('10.0.2.1');
+    await POST(pedir({ ...VALIDO, correo: '  ANA@Prueba.MX ' }));
+    expect(creados).toHaveLength(cupos.ENVIOS_POR_CONTACTO_DIA);
+  });
+
+  it('el teléfono también cuenta: sin correo no se esquiva el tope (formato aparte, mismos dígitos)', async () => {
+    const formatos = ['5512345678', '55 1234 5678', '(55) 1234-5678', '55-1234-5678', '5512345678', '55 12 34 56 78', '5512345678'];
+    for (let i = 0; i < formatos.length; i++) {
+      desde(`10.0.3.${i}`);
+      await POST(pedir({ ...VALIDO, correo: '', telefono: formatos[i] }));
+    }
+    expect(creados).toHaveLength(cupos.ENVIOS_POR_CONTACTO_DIA);
+  });
+
+  it('el cupo GLOBAL lleno: 429 honesto (no un 200 falso), nada escrito, Retry-After y UN aviso al operador', async () => {
+    contadores.set(cupos.LLAVE_TOPE_ALTAS_CALCULADORA, cupos.TOPE_ALTAS_CALCULADORA_DIA);
+    const res = await POST(pedir(VALIDO));
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect((await res.json() as { error: string }).error).toContain('No pudimos registrar');
+    expect(creados).toHaveLength(0);
+    expect(eventos).toHaveLength(0);
+    expect(alertas).toEqual([['prospecto.landing.tope_global', { tope: cupos.TOPE_ALTAS_CALCULADORA_DIA, ventana_h: 24, codigo: 'prospecto_landing_tope_global' }]]);
+  });
+
+  it('ese cupo global es EL SUYO: el de /api/lead no lo gasta ni él gasta el de /api/lead', async () => {
+    contadores.set('lead:altas-global', 200);
+    expect((await POST(pedir(VALIDO))).status).toBe(200);
+    expect(contadores.get('lead:altas-global')).toBe(200);
+  });
+
+  it('un ataque de una sola IP no deja sin cupo a un visitante legítimo de otra', async () => {
+    for (let ventana = 0; ventana < 60; ventana++) { // 60 × 5 = 300 intentos: más que el cupo global entero
+      contadores.delete(`marketing-prospecto:${ipActual}`);
+      for (let i = 0; i < 5; i++) await POST(pedir(visitante(ventana * 5 + i)));
+    }
+    const antes = creados.length;
+    desde('9.9.9.9');
+    const res = await POST(pedir({ ...VALIDO, empresa: 'Transportes Reales', correo: 'real@transportes.mx' }));
+    expect(res.status).toBe(200);
+    expect(creados).toHaveLength(antes + 1);
+  });
+
+  it('una petición inválida no gasta ningún tope (ni el diario de la IP, ni el del contacto, ni el global)', async () => {
+    await POST(pedir({ ...VALIDO, correo: 'no-es-correo' }));
+    await POST(pedir({ ...VALIDO, empresa: '  ' }));
+    await POST(pedir({ ...VALIDO, correo: '', telefono: '' }));
+    const claves = [...contadores.keys()].filter((k) => k !== 'marketing-prospecto:1.2.3.4');
+    expect(claves).toEqual([]);
+  });
+
+  it('un visitante normal pasa con todos los topes puestos: una fila, su conversión y su aviso', async () => {
+    const res = await POST(pedir(VALIDO));
+    expect(res.status).toBe(200);
+    expect(creados).toHaveLength(1);
+    expect(eventos).toHaveLength(1);
+    expect(alertas).toHaveLength(1);
+  });
+});
+
+describe('F29 — el correo de la calculadora tiene que tener forma de correo', () => {
+  it.each([
+    'a@b.com?bcc=atacante%40evil.example',
+    'a@b.com&cc=x@evil.example&body=hola',
+    'a@b.com,otro@evil.example',
+    'a@b.com#frag',
+  ])('rechaza %j con 400 y el mensaje de siempre: no se escribe nada', async (hostil) => {
+    const res = await POST(pedir({ ...VALIDO, correo: hostil }));
+    expect(res.status).toBe(400);
+    expect((await res.json() as { error: string }).error).toContain('correo');
+    expect(creados).toHaveLength(0);
+  });
+
+  // (El apóstrofo ya lo rechaza la validación del pipeline —`CORREO_RE` excluye `'`—, por eso no está en esta lista.)
+  it.each(['ana@prueba.mx', 'ana.perez+demo@transportes-gal.com.mx', 'josé@gal.mx'])(
+    'un correo normal (%s) sigue pasando', async (bueno) => {
+      expect((await POST(pedir({ ...VALIDO, correo: bueno }))).status).toBe(200);
+      expect((creados[0].p as { correo: string }).correo).toBe(bueno);
+    });
+
+  it('solo con teléfono no hay correo que validar: pasa', async () => {
+    expect((await POST(pedir({ ...VALIDO, correo: '', telefono: '5512345678' }))).status).toBe(200);
+  });
+});
+
+describe('F55 — el aviso al operador se agrupa por ventana; ya no sale uno por POST', () => {
+  const huellas = () => new Set(alertas.filter(([e]) => e === 'prospecto.landing').map(([e, d]) => `${e}|${real.huellaDeDetalle(d)}`));
+
+  it('el detalle del aviso NO lleva identificadores del prospecto (ni prospectoId ni UUID): ya no hace único cada aviso', async () => {
+    await POST(pedir(VALIDO));
+    const detalle = alertas[0][1];
+    expect(detalle).not.toHaveProperty('prospectoId');
+    expect(JSON.stringify(detalle)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+  });
+
+  it('60 prospectos en la ventana: las huellas del piso son pocas (escalones 1, 2, 4… 32), no 60', async () => {
+    for (let i = 0; i < 60; i++) {
+      desde(`10.1.${i}.1`);
+      await POST(pedir(visitante(i)));
+    }
+    expect(creados).toHaveLength(60);
+    expect(huellas().size).toBeLessThanOrEqual(6);
+  });
+
+  it('al ritmo normal el primero y el segundo prospecto de la hora tienen cada uno su aviso (la señal no se pierde)', async () => {
+    desde('10.2.0.1'); await POST(pedir(visitante(1)));
+    desde('10.2.0.2'); await POST(pedir(visitante(2)));
+    expect(huellas().size).toBe(2);
+  });
+
+  it('el aviso lleva el conteo de la ventana', async () => {
+    for (let i = 1; i <= 5; i++) { desde(`10.3.0.${i}`); await POST(pedir(visitante(i))); }
+    expect(alertas.map(([, d]) => d.nuevosEnLaVentana)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('el aviso ya no se titula «Falló …»: es informativo y dice que se agrupa', async () => {
+    await POST(pedir(VALIDO));
+    const texto = textosDeAlerta[0];
+    expect(texto?.asunto).toContain('calculadora');
+    expect(texto?.asunto).not.toContain('Falló');
+  });
+
+  it('con el cupo global lleno hay UN solo aviso de tope por ventana aunque lleguen muchos (huella fija)', async () => {
+    contadores.set(cupos.LLAVE_TOPE_ALTAS_CALCULADORA, cupos.TOPE_ALTAS_CALCULADORA_DIA);
+    for (let i = 0; i < 20; i++) { desde(`10.4.0.${i}`); await POST(pedir(visitante(i))); }
+    const huellasTope = new Set(alertas.filter(([e]) => e === 'prospecto.landing.tope_global').map(([e, d]) => `${e}|${real.huellaDeDetalle(d)}`));
+    expect(huellasTope.size).toBe(1);
   });
 });

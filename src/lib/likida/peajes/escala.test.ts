@@ -267,7 +267,7 @@ describe('el cruce contra gastos a escala (puro, sin base)', () => {
     return { lineas, gastos };
   }
 
-  it('60 000 líneas contra ~45 000 gastos de caseta (dos meses) cruzan dentro del presupuesto', () => {
+  it.skipIf(process.env.LIKIDA_COBERTURA === '1')('60 000 líneas contra ~45 000 gastos de caseta (dos meses) cruzan dentro del presupuesto', () => {
     const { lineas, gastos } = carga(60_000, 60, 0);
     expect(gastos.length).toBeGreaterThan(40_000);
     const t = cpuAhoraMs();
@@ -292,7 +292,7 @@ describe('el cruce contra gastos a escala (puro, sin base)', () => {
 });
 
 describe('el vínculo cruce↔viaje a 65 000 (puro, sin base)', () => {
-  it('vincula 65 000 cruces contra 177 viajes dentro del presupuesto, y cada cruce recibe exactamente un veredicto', () => {
+  it.skipIf(process.env.LIKIDA_COBERTURA === '1')('vincula 65 000 cruces contra 177 viajes dentro del presupuesto, y cada cruce recibe exactamente un veredicto', () => {
     const { filas } = generarFilasEscala(65_000, { semilla: 13 });
     const cruces = filas.slice(1).map((f, i) => ({
       id: i, unidadArchivo: String(f[6]).trim(), fecha: new Date((Number(f[7]) - 25569) * 86_400_000).toISOString().slice(0, 10),

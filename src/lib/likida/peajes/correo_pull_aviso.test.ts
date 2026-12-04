@@ -44,6 +44,15 @@ describe('la dirección pj-<token>@dominio', () => {
     expect(tokenPjDeDestinatarios([], DOM)).toBeNull();
   });
 
+  // N-1: corre sobre CADA to/cc de todo correo firmado, antes de saber de quién es: `/<([^>]+)>/` reintentaba hasta el final desde cada «<».
+  it('un «to» hostil (96 KB de «<» sin «>») se lee en menos de 200 ms y no tapa el buzón legítimo de al lado', () => {
+    const hostil = '<'.repeat(96_000);
+    const t0 = performance.now();
+    expect(tokenPjDeDireccion(hostil, DOM)).toBeNull();
+    expect(tokenPjDeDestinatarios([hostil, `pj-${TOKEN}@${DOM}`, hostil], DOM)).toBe(TOKEN);
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
+
   it('el nombre del adjunto se sanea: sin rutas, sin control ni caracteres de dirección de texto', () => {
     expect(nombreAdjuntoSeguro('../../etc/passwd.csv')).toBe('passwd.csv');
     expect(nombreAdjuntoSeguro('C:\\x\\corte.xlsx')).toBe('corte.xlsx');

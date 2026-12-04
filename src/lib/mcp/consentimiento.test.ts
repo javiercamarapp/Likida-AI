@@ -25,6 +25,18 @@ describe('perfilDeDestino', () => {
       expect(perfilDeDestino(u)?.conocido, u).toBe(false);
     }
   });
+  it('F36: el host solo no basta — una ruta de GPT de terceros en chatgpt.com / chat.openai.com NO es un destino conocido, y la pantalla no la presenta como tal', () => {
+    for (const u of [
+      'https://chatgpt.com/aip/g-0123456789abcdef/oauth/callback',
+      'https://chat.openai.com/aip/g-0123456789abcdef/oauth/callback',
+      'https://claude.ai/otra/ruta',
+      'https://chatgpt.com/connector_platform_oauth_redirect?x=1',
+    ]) {
+      expect(perfilDeDestino(u)?.conocido, u).toBe(false);
+    }
+    // El host sigue mostrándose completo: quien consiente lo lee igual.
+    expect(perfilDeDestino('https://chatgpt.com/aip/g-abc/oauth/callback')).toMatchObject({ host: 'chatgpt.com', conocido: false, loopback: false });
+  });
   it('una URL inválida no tiene perfil', () => {
     expect(perfilDeDestino('no-es-url')).toBeNull();
   });

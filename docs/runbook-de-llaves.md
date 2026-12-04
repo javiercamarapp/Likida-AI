@@ -47,10 +47,19 @@ Resend → Webhooks) — sin eso `entrega_estado` de la cola nunca se llena.
 | `CALCOM_WEBHOOK_SECRET` | Verificar HMAC del endpoint `/api/webhook/calcom` | Obligatoria para aceptar eventos; no sustituir por la API key |
 | `CALCOM_EVENT_TYPE_ID` | Limitar provisioning y reconciliación al event type | Opcional; si está vacía se procesan todos los event types |
 
-El webhook registra cada evento una sola vez en `comercial_evento`. Para evitar
-una mutación cross-tenant, el metadata del event type debe incluir un UUID
-`tenant_id` (o `tenantId`); un lead público sin esa asignación se conserva en el
-ledger, pero no cambia el prospecto hasta que exista un mapeo verificable.
+El webhook registra cada evento una sola vez en `comercial_evento` y liga la reserva
+a un prospecto por el correo que el reservante teclea en Cal.com
+(`prospecto.correo_normalizado`). **Likida no verifica ese correo**, y hoy ni
+`calcom_webhook.ts` ni la RPC `aplicar_evento_calcom_tx` exigen un `tenant_id` en el
+metadata del event type (este runbook lo prometía y no existe).
+
+Hallazgo F17 del escaneo de seguridad del 2-dic-2026 (BAJO): quien agende con el
+correo de un prospecto que aún no llegó a `demo` puede moverlo de estado; agendar y
+cancelar lo deja en `cancelled`, fuera del pool de los agentes de ventas.
+Mitigación que se hace en Cal.com, no en el repo: activar «Require booker email
+verification» en el event type, y fijar `CALCOM_EVENT_TYPE_ID` (vacío = se procesan
+todos). Pendiente de decisión: enlaces de reserva con una referencia firmada por
+prospecto, y si `cancelled` debe seguir sacando al lead del pool.
 
 ## ⚪ Ausentes con DEFAULT en código (opcionales, cero urgencia)
 

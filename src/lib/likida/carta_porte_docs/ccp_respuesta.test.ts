@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
-  confirmarYResponder, correoCcpTimbrado, destinoDeRemitente, leerCcpTimbrado, procesarCcpTimbrado, MAX_ADJUNTO_BYTES,
+  confirmarYResponder, correoCcpTimbrado, destinoDeRemitente, ESPERAS_PLAN_ILEGIBLE_MS, PRESUPUESTO_REINTENTO_PLAN_MS, leerCcpTimbrado, procesarCcpTimbrado, MAX_ADJUNTO_BYTES,
+  type DepsCcp,
 } from './ccp_respuesta';
 import { dobleCcp, pdfSintetico, REFERENCIA, TENANT, OTRO_TENANT, UUID_FISCAL, xmlCcp, xmlSinCartaPorte } from './ccp_respuesta.fixture';
 
@@ -245,5 +246,177 @@ describe('utilidades', () => {
       expect(/from ['"][^'"]*(carta_porte_timbre|carta_porte_cfdi|\/pac\/|pac\/index|carta_porte_xml)['"]/.test(src), `${f} importa el timbre`).toBe(false);
       expect(/resolverPac|LIKIDA_PAC_|\.timbrar\(|timbrarCcp|timbrarCfdi/.test(src), `${f} llama al timbre`).toBe(false);
     }
+  });
+});
+
+// F39 (escaneo de seguridad del 2-dic-2026): la respuesta sale POR CUENTA de una flota; el envío real consulta el plan de ESA flota
+// (`enviarCorreo` con `tenantId` ⇒ `veredictoSalidasDeFlota`). La función de decisión tiene que decirle de cuál flota se trata.
+describe('F39 · la respuesta le dice a `enviarCorreo` por cuenta de QUÉ flota sale', () => {
+  it('el correo automático lleva el tenant de la fila (para que el plan de la flota frene o deje salir)', async () => {
+    const { deps, e } = dobleCcp(); conClienteConocido(e);
+    await procesarCcpTimbrado(deps, entrada());
+    expect(e.correos).toHaveLength(1);
+    expect(e.correos[0].tenantId).toBe(TENANT);
+  });
+
+  it('también la confirmación humana (la primera vez por cliente) manda el tenant de la fila', async () => {
+    const { deps, e } = dobleCcp();
+    await procesarCcpTimbrado(deps, entrada());
+    await confirmarYResponder(deps, TENANT, e.filas[0]);
+    expect(e.correos).toHaveLength(1);
+    expect(e.correos[0].tenantId).toBe(TENANT);
+  });
+
+  it('un envío que el plan frenó (`rechazado`, plan_en_pausa) NO cuenta como respondido: la fila queda en error_envio y se puede reintentar', async () => {
+    // R4-T8: el doble frena COMO EL `enviarCorreo` REAL, solo si la respuesta dice por cuenta de qué flota sale. Antes contestaba `rechazado` siempre,
+    // y la prueba pasaba aunque el `tenantId` no viajara (era vacua).
+    const { deps, e } = dobleCcp({ planFrenado: 'plan_en_pausa' }); conClienteConocido(e);
+    const r = await procesarCcpTimbrado(deps, entrada());
+    expect(r).toEqual({ ok: true, duplicado: false, estado: 'error_envio', respondido: false });
+    expect(e.filas.find((f) => f.uuid === UUID_FISCAL)).toMatchObject({ estado: 'error_envio', respondidoEn: null });
+    expect(e.logs.some((l) => l.evento === 'ccp_respuesta.correo_no_salio' && l.datos.motivo === 'rechazado')).toBe(true);
+    expect(e.correos).toHaveLength(0);
+    expect(e.intentos).toBe(1); // una pausa es una decisión, no una caída: no se reintenta
+    expect(e.esperas).toEqual([]);
+  });
+});
+
+// R4-T8: el plan de la flota que NO se pudo leer (`plan_ilegible`, que `enviarCorreo` no recuerda) frena el envío ANTES de hablar con el proveedor: no salió
+// nada y repetirlo no puede duplicar. Antes dejaba una respuesta de una flota ACTIVA en `error_envio` hasta que una persona la reenviara (A37-S31-08).
+describe('R4-T8 · un plan ilegible se reintenta; una pausa, una cancelación y un fallo ambiguo no', () => {
+  const LLAVE = `ccp-${TENANT}-${UUID_FISCAL}`;
+  const laFila = (e: ReturnType<typeof dobleCcp>['e']) => e.filas.find((f) => f.uuid === UUID_FISCAL)!;
+  /** Cuenta los candados tomados y soltados y las llaves de idempotencia de cada intento. */
+  function contar(deps: DepsCcp) {
+    const c = { candados: 0, liberaciones: 0, llaves: [] as string[] };
+    const marcar = deps.marcarRespondido; const liberar = deps.liberarRespuesta; const enviar = deps.enviarCorreo;
+    deps.marcarRespondido = async (...a) => { const r = await marcar(...a); if (r) c.candados += 1; return r; };
+    deps.liberarRespuesta = async (...a) => { c.liberaciones += 1; return liberar(...a); };
+    deps.enviarCorreo = async (...a) => { c.llaves.push(a[3]); return enviar(...a); };
+    return c;
+  }
+
+  it('las esperas son las declaradas: dos reintentos, y el segundo espera más', () => {
+    expect(ESPERAS_PLAN_ILEGIBLE_MS).toEqual([500, 1_500]);
+  });
+
+  it('la lectura del plan falla dos veces y a la tercera sale: UNA respuesta, la misma llave, el candado se toma una vez y no se suelta entre intentos', async () => {
+    const { deps, e } = dobleCcp({ planFrenado: ['plan_ilegible', 'plan_ilegible'] }); conClienteConocido(e);
+    const c = contar(deps);
+    const r = await procesarCcpTimbrado(deps, entrada());
+    expect(r).toEqual({ ok: true, duplicado: false, estado: 'respondido', respondido: true });
+    expect(e.intentos).toBe(3);
+    expect(e.esperas).toEqual([500, 1_500]);
+    expect(e.correos).toHaveLength(1);
+    expect(c).toEqual({ candados: 1, liberaciones: 0, llaves: [LLAVE, LLAVE, LLAVE] });
+    expect(laFila(e)).toMatchObject({ estado: 'respondido' });
+    expect(e.logs.filter((l) => l.evento === 'ccp_respuesta.plan_ilegible_reintento')).toHaveLength(2);
+  });
+
+  it('si el plan sigue sin poder leerse tras los reintentos: error_envio, sin correo y el candado se suelta UNA vez; un nuevo aviso no lo reenvía solo y la persona sí', async () => {
+    const { deps, e } = dobleCcp({ planFrenado: 'plan_ilegible' }); conClienteConocido(e);
+    const c = contar(deps);
+    const r = await procesarCcpTimbrado(deps, entrada());
+    expect(r).toEqual({ ok: true, duplicado: false, estado: 'error_envio', respondido: false });
+    expect(e.intentos).toBe(1 + ESPERAS_PLAN_ILEGIBLE_MS.length);
+    expect(e.esperas).toEqual([500, 1_500]);
+    expect(e.correos).toHaveLength(0);
+    expect(c).toMatchObject({ candados: 1, liberaciones: 1 });
+    expect(laFila(e)).toMatchObject({ estado: 'error_envio', respondidoEn: null });
+    // El plan vuelve. Un nuevo aviso del TMS del mismo UUID NO reenvía (A37-S31-08); la persona que confirma, sí, y sale una sola vez.
+    e.planFrenado = null;
+    const otro = await procesarCcpTimbrado(deps, entrada());
+    expect(otro).toMatchObject({ duplicado: true, estado: 'error_envio', respondido: false });
+    expect(e.correos).toHaveLength(0);
+    expect(await confirmarYResponder(deps, TENANT, laFila(e))).toEqual({ ok: true, respondido: true, estado: 'respondido' });
+    expect(e.correos).toHaveLength(1);
+  });
+
+  it('la confirmación humana también reintenta un plan ilegible', async () => {
+    const { deps, e } = dobleCcp();
+    await procesarCcpTimbrado(deps, entrada()); // primera vez por cliente: queda pendiente de confirmar
+    e.planFrenado = ['plan_ilegible'];
+    expect(await confirmarYResponder(deps, TENANT, laFila(e))).toEqual({ ok: true, respondido: true, estado: 'respondido' });
+    expect(e.intentos).toBe(2);
+    expect(e.esperas).toEqual([500]);
+    expect(e.correos).toHaveLength(1);
+  });
+
+  it.each(['plan_en_pausa', 'plan_cancelada'])('%s es una decisión, no una caída: UN intento, sin esperas, error_envio', async (motivo) => {
+    const { deps, e } = dobleCcp({ planFrenado: motivo }); conClienteConocido(e);
+    const r = await procesarCcpTimbrado(deps, entrada());
+    expect(r).toMatchObject({ estado: 'error_envio', respondido: false });
+    expect(e.intentos).toBe(1);
+    expect(e.esperas).toEqual([]);
+  });
+
+  it.each([
+    ['el proveedor rechazó (HTTP 500)', { ok: false, motivo: 'rechazado', detalle: 'HTTP 500', status: 500 }],
+    ['la red falló a media respuesta (ambiguo)', { ok: false, motivo: 'red', detalle: 'timeout' }],
+    ['no hay llave de correo', { ok: false, motivo: 'sin_configurar' }],
+  ] as const)('%s: UN intento, sin esperas (un reintento ciego podría duplicar PDF y XML al cliente, A37-S31-08)', async (_n, resultado) => {
+    const { deps, e } = dobleCcp(); conClienteConocido(e);
+    let llamadas = 0;
+    deps.enviarCorreo = async () => { llamadas += 1; return resultado; };
+    const r = await procesarCcpTimbrado(deps, entrada());
+    expect(r).toMatchObject({ estado: 'error_envio', respondido: false });
+    expect(llamadas).toBe(1);
+    expect(e.esperas).toEqual([]);
+  });
+});
+
+// R4 (retoque 1): `/v1/ccp-timbrado` vive con `maxDuration = 30` y los reintentos corren con el candado YA tomado. Una lectura del plan que se cuelga
+// gasta su tope en cada intento: si la plataforma mata la función a media espera, la fila queda «respondido» sin correo y el reintento del TMS la ve
+// duplicada. Pasados ~10 s desde el primer intento ya no arranca ningún otro. Reloj simulado: nadie duerme de verdad.
+describe('R4 · los reintentos de un plan ilegible no estiran la llamada más allá de ~10 s', () => {
+  const laFila = (e: ReturnType<typeof dobleCcp>['e']) => e.filas.find((f) => f.uuid === UUID_FISCAL)!;
+
+  it.each([
+    ['una caída rápida (< 1 s)', 300, 3],
+    ['una caída de ~2 s', 2_000, 3],
+    ['una lectura lenta (4 s)', 4_000, 2],
+    ['una lectura colgada hasta el tope de consulta (8 s)', 8_000, 2],
+    ['una lectura colgada hasta la red de seguridad (9.5 s)', 9_500, 1],
+    ['una lectura que tarda más que todo el margen (20 s)', 20_000, 1],
+  ])('%s (%i ms por intento): %i intentos, ninguno arranca a los 10 s o después, y queda en error_envio con el candado suelto', async (_n, duracion, intentos) => {
+    const { deps, e } = dobleCcp({ planFrenado: 'plan_ilegible', duracionIntentoMs: duracion }); conClienteConocido(e);
+    let liberaciones = 0;
+    const liberar = deps.liberarRespuesta;
+    deps.liberarRespuesta = async (...a) => { liberaciones += 1; return liberar(...a); };
+    const r = await procesarCcpTimbrado(deps, entrada());
+    expect(r).toEqual({ ok: true, duplicado: false, estado: 'error_envio', respondido: false });
+    expect(e.intentos).toBe(intentos);
+    expect(e.esperas).toEqual([500, 1_500].slice(0, intentos - 1));
+    expect(Math.max(...e.arranquesMs)).toBeLessThan(PRESUPUESTO_REINTENTO_PLAN_MS);
+    expect(liberaciones).toBe(1);
+    expect(laFila(e)).toMatchObject({ estado: 'error_envio', respondidoEn: null });
+    expect(e.correos).toHaveLength(0);
+    expect(e.logs.filter((l) => l.evento === 'ccp_respuesta.plan_ilegible_sin_reintento')).toHaveLength(intentos < 3 ? 1 : 0);
+  });
+
+  it('el margen declarado es de 10 s', () => {
+    expect(PRESUPUESTO_REINTENTO_PLAN_MS).toBe(10_000);
+  });
+
+  it('con caídas de ~2 s, la tercera todavía alcanza a salir (como siempre)', async () => {
+    const { deps, e } = dobleCcp({ planFrenado: ['plan_ilegible', 'plan_ilegible'], duracionIntentoMs: 2_000 }); conClienteConocido(e);
+    expect(await procesarCcpTimbrado(deps, entrada())).toMatchObject({ estado: 'respondido', respondido: true });
+    expect(e.arranquesMs).toEqual([0, 2_500, 6_000]);
+    expect(e.correos).toHaveLength(1);
+  });
+
+  it('el margen se cuenta desde el PRIMER intento, no desde que empezó la llamada: un reloj ya avanzado no quita reintentos', async () => {
+    const { deps, e } = dobleCcp({ planFrenado: ['plan_ilegible', 'plan_ilegible'], duracionIntentoMs: 2_000, relojMs: 1_700_000_000_000 }); conClienteConocido(e);
+    expect(await procesarCcpTimbrado(deps, entrada())).toMatchObject({ respondido: true });
+    expect(e.intentos).toBe(3);
+  });
+
+  it('la confirmación humana respeta el mismo margen', async () => {
+    const { deps, e } = dobleCcp();
+    await procesarCcpTimbrado(deps, entrada()); // queda pendiente de confirmar
+    e.planFrenado = 'plan_ilegible'; e.duracionIntentoMs = 9_500;
+    expect(await confirmarYResponder(deps, TENANT, laFila(e))).toMatchObject({ respondido: false, estado: 'error_envio' });
+    expect(e.intentos).toBe(1);
+    expect(e.esperas).toEqual([]);
   });
 });

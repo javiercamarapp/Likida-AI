@@ -43,6 +43,7 @@ import { uniformes } from '../cifras-uniformes';
 import { observadas } from '../sello-observado';
 import { idsSinTextos } from './csv_prospectos';
 import { hrefWa, hrefCorreo, esperandoTextos } from './mensajes';
+import { correoConFormaDeCorreo, hrefMailtoSeguro } from '@/lib/seguridad/forma_correo_publico';
 import { arrancarLatido, visibilidadDelNavegador } from './latido';
 import { accionRegistrarExportacion } from './acciones-exportar';
 import {
@@ -199,6 +200,16 @@ export function BarraPct({ etiqueta, pct, serie }: { etiqueta: string; pct: numb
   );
 }
 
+/**
+ * F29: el correo de un prospecto puede venir del formulario público (lo escribe un anónimo). Solo es enlace si tiene forma de
+ * correo y entonces va codificado (`hrefMailtoSeguro`): `a@b.com?bcc=otro%40x.com&body=…` ya no abre cabeceras en el cliente de
+ * correo de quien hace clic. Si no la tiene, se ve como texto, sin enlace.
+ */
+function EnlaceCorreo({ correo }: { correo: string }) {
+  const href = hrefMailtoSeguro(correo);
+  return href ? <a href={href}>{correo}</a> : <span>{correo}</span>;
+}
+
 export function TarjetaProspecto({ p, t, nuevo, afinando, onAfinar, onToque, plana, avisoIa }: {
   p: ProspectoMapa;
   /** Los textos largos de ESTE prospecto (FE-16): llegan por su cuenta, poco después de que la tarjeta se pinta. `undefined` = todavía en camino. */
@@ -214,6 +225,13 @@ export function TarjetaProspecto({ p, t, nuevo, afinando, onAfinar, onToque, pla
   // El mensaje del agente experto MANDA sobre la plantilla: mientras no llegue, el botón no se abre. Abrirlo con la plantilla mandaría
   // el texto equivocado, firmado por Javier, y eso no se deshace.
   const esperando = esperandoTextos(p, t);
+  // F29: el correo de un prospecto de la landing lo escribió un anónimo. Sin forma de correo no hay botón de Correo (el valor se ve como
+  // texto en la línea de contacto, sin enlace): ni la dirección ni un mensaje redactado van a un `mailto:` armado con ese valor.
+  // R3-6: lo que trae la base puede venir con espacios en los extremos (captura a mano, importaciones) y `correoConFormaDeCorreo` no los
+  // acepta: sin recortar, una dirección buena perdía el enlace y el botón de Correo. Se recorta UNA vez y todo lo de abajo usa el valor
+  // recortado; si aun así no tiene forma de correo, sigue viéndose como texto, sin enlace (`EnlaceCorreo`).
+  const correo = p.correo?.trim() || null;
+  const correoSeguro = correoConFormaDeCorreo(correo);
   const BTN = clasesBoton('secondary', 'sm');
   const etapa = p.estado in COLOR_EMBUDO ? p.estado : 'nuevo';
   const nivel = nivelUrgencia(p);
@@ -234,11 +252,11 @@ export function TarjetaProspecto({ p, t, nuevo, afinando, onAfinar, onToque, pla
             {p.ciudad ? ` · ${p.ciudad}` : ''}{' '}{tx('mapa_prospectos_cerebro.datos', { completitud: p.completitud })}</p>
         </div>
       </div>
-      {(p.contacto || p.telefono || p.correo) && (
+      {(p.contacto || p.telefono || correo) && (
         <div className="cer-prospecto__contacto">
           {p.contacto && <p><Icono icono={User} tam={14} /><span>{p.contacto}</span></p>}
           {p.telefono && <p><Icono icono={Phone} tam={14} /><a href={`tel:${p.telefono}`}>{p.telefono}</a></p>}
-          {p.correo && <p><Icono icono={Mail} tam={14} /><a href={`mailto:${p.correo}`}>{p.correo}</a></p>}
+          {correo && <p><Icono icono={Mail} tam={14} /><EnlaceCorreo correo={correo} /></p>}
         </div>
       )}
       {p.vacante && <p className="cer-prospecto__tenue">{tx('mapa_prospectos_cerebro.vacante')}{' '}{p.vacante}</p>}
@@ -253,23 +271,23 @@ export function TarjetaProspecto({ p, t, nuevo, afinando, onAfinar, onToque, pla
       {p.ultimoToque && (
         <p className="cer-prospecto__tenue">{tx('mapa_prospectos_cerebro.ultimo_toque')}{' '}{fechaHoraMx(p.ultimoToque, idioma)}</p>
       )}
-      {(p.telefono || p.correo || p.lat !== null) && (
+      {(p.telefono || correo || p.lat !== null) && (
         <div className="cer-prospecto__acciones">
           {p.telefono && (esperando ? (
             <span aria-disabled className={BTN} title={tx('mapa_prospectos_cerebro.el_mensaje_que_redacto_el_agente')}>{tx('mapa_prospectos_cerebro.whatsapp')}</span>
           ) : (
             <a href={hrefWa(p, t)!} target="_blank" rel="noreferrer" onClick={() => onToque?.(p.id, 'whatsapp')} className={BTN}>{tx('mapa_prospectos_cerebro.whatsapp_2')}</a>
           ))}
-          {p.correo && (esperando ? (
+          {correo && correoSeguro && (esperando ? (
             <span aria-disabled className={BTN} title={tx('mapa_prospectos_cerebro.el_correo_que_redacto_el_agente')}>{tx('mapa_prospectos_cerebro.correo')}</span>
           ) : (
-            <a href={hrefCorreo(p, t)!} onClick={() => onToque?.(p.id, 'correo')} className={BTN}>{tx('mapa_prospectos_cerebro.correo_2')}</a>
+            <a href={hrefCorreo({ ...p, correo }, t)!} onClick={() => onToque?.(p.id, 'correo')} className={BTN}>{tx('mapa_prospectos_cerebro.correo_2')}</a>
           ))}
           {p.lat !== null && (
             <a href={`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`} target="_blank" rel="noreferrer" className={BTN}>
               <Icono icono={Navigation} tam={14} />{tx('mapa_prospectos_calles.como_llegar')}</a>
           )}
-          {onAfinar && !esProspectoTerminal(p.estado) && (p.telefono || p.correo) && (
+          {onAfinar && !esProspectoTerminal(p.estado) && (p.telefono || correo) && (
             <Tooltip texto={tx('mapa_prospectos_cerebro.el_agente_experto_redacta_el_primer')}>
               <Boton tamano="sm" onClick={() => onAfinar(p.id)} disabled={afinando} icono={<Icono icono={p.mensajesGeneradosEn ? RefreshCw : Sparkles} tam={14} />}>
                 {afinando ? tx('mapa_prospectos_detalle.redactando') : p.mensajesGeneradosEn ? 'IA' : tx('mapa_prospectos_cerebro.mensaje_ia')}

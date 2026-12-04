@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { vieneDeNuestroSitio, escribe } from './csrf';
+import { vieneDeNuestroSitio, vieneDeNuestraPantalla, escribe } from './csrf';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // AUDITORÍA PROD (22-ago-2026) · SEG-9 — las escrituras por cookie no miraban
@@ -72,5 +72,36 @@ describe('escribe', () => {
   it('solo los métodos que cambian algo', () => {
     expect(['POST', 'PUT', 'PATCH', 'DELETE'].every(escribe)).toBe(true);
     expect(['GET', 'HEAD', 'OPTIONS'].some(escribe)).toBe(false);
+  });
+});
+
+// F35 (escaneo 2-dic-2026): `Sec-Fetch-Site: none` (enlace de un correo de escritorio, marcador, barra de direcciones) pasaba la comprobación
+// y las tres GET que escriben (carta-porte-docs, carta-porte-xml, export/pdf/[id]) sellaban estado con solo abrir un enlace ajeno.
+describe('vieneDeNuestraPantalla (F35: GET que escribe)', () => {
+  const get = (cabeceras: Record<string, string>) => new Request('https://app.likida.ai/api/export/carta-porte-docs', { headers: cabeceras });
+
+  it('none NO pasa (la diferencia con vieneDeNuestroSitio, que lo deja pasar)', () => {
+    expect(vieneDeNuestroSitio(get({ 'sec-fetch-site': 'none' }))).toBe(true);
+    expect(vieneDeNuestraPantalla(get({ 'sec-fetch-site': 'none' }))).toBe(false);
+    // Ni aunque lo acompañen un Referer o un Origin nuestros: Sec-Fetch-Site lo pone el navegador y manda.
+    expect(vieneDeNuestraPantalla(get({ 'sec-fetch-site': 'none', host: 'app.likida.ai', referer: 'https://app.likida.ai/dashboard' }))).toBe(false);
+    expect(vieneDeNuestraPantalla(get({ 'sec-fetch-site': 'none', host: 'app.likida.ai', origin: 'https://app.likida.ai' }))).toBe(false);
+  });
+
+  it('el botón del panel (enlace del mismo origen) sigue pasando', () => {
+    expect(vieneDeNuestraPantalla(get({ 'sec-fetch-site': 'same-origin', host: 'app.likida.ai' }))).toBe(true);
+  });
+
+  it('cross-site y same-site siguen sin pasar', () => {
+    expect(vieneDeNuestraPantalla(get({ 'sec-fetch-site': 'cross-site' }))).toBe(false);
+    expect(vieneDeNuestraPantalla(get({ 'sec-fetch-site': 'same-site', host: 'app.likida.ai' }))).toBe(false);
+  });
+
+  it('sin Fetch Metadata decide lo de siempre: Origin, luego Referer, y sin nada pasa (curl, TMS, cron)', () => {
+    expect(vieneDeNuestraPantalla(get({ origin: 'https://app.likida.ai', host: 'app.likida.ai' }))).toBe(true);
+    expect(vieneDeNuestraPantalla(get({ origin: 'https://evil.example', host: 'app.likida.ai' }))).toBe(false);
+    expect(vieneDeNuestraPantalla(get({ host: 'app.likida.ai', referer: 'https://app.likida.ai/dashboard/carta-porte' }))).toBe(true);
+    expect(vieneDeNuestraPantalla(get({ host: 'app.likida.ai', referer: 'https://malo.example/x' }))).toBe(false);
+    expect(vieneDeNuestraPantalla(get({ host: 'app.likida.ai' }))).toBe(true);
   });
 });
