@@ -1418,6 +1418,26 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
         // se declara no deducible. Se resuelve cuando reenvíen el XML.
         diferencias.push({ tipo: 'complemento_no_verificable', concepto: g.concepto, monto: 0, nota: `La factura de ${etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined)} es de combustible: reenvía el XML (el que te manda la gasolinera por correo) para verificar el complemento de hidrocarburos.`, gastoId: g.id });
       }
+
+      // A67-FIS-01 (auditoría 67, ALTO) — MEJOR EVIDENCIA, AFIRMACIÓN MÁS TIBIA.
+      //
+      // El aviso de arriba vive dentro de `if (g.xmlVerificado)` porque
+      // `combustibleFiscal` se deriva de `claveProdServ`, que sólo llega con el
+      // XML. Resultado: el CFDI de diésel CON XML salía `condicionado` y con su
+      // pie, y el que tiene UUID pero todavía NO tiene XML salía
+      // «Deducible para ISR» LISO EN VERDE — `cubetaDe` sólo exige `cfdiUuid`
+      // (`:555`). El camino de PEOR dato afirmaba con MÁS confianza.
+      //
+      // El permiso CRE es requisito de LISR 27-III (2º párrafo) y RFA 2026
+      // regla 2.9 para TODO CFDI de combustible, y no se gradúa por si tenemos
+      // el XML: si con el XML no podemos verificarlo, sin el XML menos. No se
+      // condiciona a `miraElComplemento` a propósito — el propio motor ya
+      // documenta arriba que son «dos requisitos distintos de la misma compra».
+      //
+      // Un gasto SIN `cfdiUuid` (ticket suelto) sigue fuera: cae en
+      // `por_confirmar` (`:555`) y no afirma deducibilidad, así que no hay nada
+      // que matizar. Esa decisión de la ronda 8 se conserva intacta.
+      if (!g.xmlVerificado && g.cfdiUuid) gastosSinPermisoCre.push(g);
     }
   }
 
