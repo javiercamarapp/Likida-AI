@@ -48,7 +48,8 @@ jobs:
     # 14m43s — el margen era de segundos y la suite crece. Repo público: minutos sin costo.
     # 35 (22-oct-2026): tres corridas pasaron de 25 min porque la descarga de Chromium tardó 11.6 min
     # (normal: 0.4). Con la caché de abajo debería ser raro; el margen cubre el día de red lenta.
-    timeout-minutes: 35
+    # 90 (3-dic-2026): con el repo privado el runner estándar tiene la mitad de núcleos y la suite no cabe en 35.
+    timeout-minutes: 90
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

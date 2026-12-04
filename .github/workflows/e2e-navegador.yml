@@ -60,7 +60,8 @@ jobs:
     name: Pila local + Playwright contra el producto
     runs-on: ubuntu-24.04
     # 25 (antes 15, 22-oct-2026): dos corridas se cancelaron a los 15 min por la descarga lenta de Chromium.
-    timeout-minutes: 25
+    # 50 (3-dic-2026): en repo privado el runner es más chico; la primera pasada tomó 10.6 min y la segunda se cortó a los 25.
+    timeout-minutes: 50
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
