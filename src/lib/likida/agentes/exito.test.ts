@@ -617,6 +617,15 @@ describe('soporte — el reloj se deriva, y «sin SLA» no es «vencido»', () =
     expect(alertarOperador.mock.invocationCallOrder[0]).toBeLessThan(encolarPieza.mock.invocationCallOrder[0]);
   });
 
+  it('el SLA vencido de una cuenta DEMO sale en el parte pero no alerta', async () => {
+    respuestas.set('ticket_soporte', [{ data: [{ id: TICKET.id, tenant_id: FLOTA.id, asunto: TICKET.asunto, categoria: 'facturacion', prioridad: 'alta', estado: 'abierto', abierto_en: TICKET.abiertoEn, vence_en: TICKET.venceEn, tenant: { nombre: 'DEMO GENERAL' } }], error: null }]);
+    respuestas.set('ticket_mensaje', [{ data: [], error: null }]);
+    respuestas.set('cola_aprobacion', [{ data: null, count: 0, error: null }]);
+    const r = await correrAgenteExito('soporte', 'cron', '2026-08-27', new Date(AHORA));
+    expect(alertarOperador).not.toHaveBeenCalled();
+    expect(r.piezas).toBe(1);
+  });
+
   it('sin tickets vivos no se encola nada y se dice por qué', async () => {
     respuestas.set('ticket_soporte', [{ data: [], error: null }]);
     const r = await correrAgenteExito('soporte', 'cron', '2026-08-27', new Date(AHORA));
