@@ -15,7 +15,7 @@ import { AvisoSinFlota } from './sin-flota';
 import { FICHAS_CINCO_AGENTES, type FichaAgente } from './inicio-cinco-fichas';
 import { leerActividadDesgloses, leerPesosInicio, leerUltimasCorridas, leerViajesEnCurso, type PesosLeidos } from './inicio-cinco-lectores';
 import {
-  cifraDeAgente, contarCorridas, esFlotaNueva, estadoDeAgente, filaViajesEnCurso, hechosUltimas24h, liquidacionPorDesgloses, type ActividadDesgloses,
+  cifraDeAgente, contarCorridas, esFlotaNueva, estadoDeAgente, filaAtencionDesgloses, filaViajesEnCurso, hechosUltimas24h, liquidacionPorDesgloses, type ActividadDesgloses,
 } from './inicio-cinco-modelo';
 import { TarjetaExtemporaneos, TarjetaHizoSolo24, TarjetaImporteIave } from './inicio-cinco-piezas';
 import { TarjetaAgenteV3 } from './inicio-cinco-agente';
@@ -37,6 +37,7 @@ import './inicio-cinco.css';
 // ═══════════════════════════════════════════════════════════════════════════
 
 const PERFIL = 'cinco_agentes';
+const RUTA_ATENCION = `${RUTA_LIQUIDACION}/atencion`;
 
 export async function InicioCincoV2({
   tenantId, userId, tenantNombre, nombre, tenantExiste, sufijo, soloLectura, veAsistente, rango = '30', rol, principales = [], fallidos = [], tr: trProp,
@@ -70,7 +71,10 @@ export async function InicioCincoV2({
 
   const flotaNueva = esFlotaNueva({ corridas: FICHAS_CINCO_AGENTES.filter((f) => f.corridas).map((f) => corridas[f.clave]), enCurso, d, desgloses });
   const filas = filasAtencion(d, principales, sufijo, 3, {
-    puede, fallidos, extra: [filaViajesEnCurso(enCurso, puede('/dashboard/viajes') ? conSufijo('/dashboard/viajes', sufijo) : null, t)].filter((f) => f !== null),
+    puede, fallidos, extra: [
+      filaAtencionDesgloses(desgloses?.atencion, puede(RUTA_ATENCION) ? conSufijo(RUTA_ATENCION, sufijo) : null, t),
+      filaViajesEnCurso(enCurso, puede('/dashboard/viajes') ? conSufijo('/dashboard/viajes', sufijo) : null, t),
+    ].filter((f) => f !== null),
   }, t);
   const cob = coberturaDe(d);
   const { conCorrida: conCorridasRegistradas, sinLectura } = contarCorridas(FICHAS_CINCO_AGENTES.filter((f) => f.corridas).map((f) => corridas[f.clave]));

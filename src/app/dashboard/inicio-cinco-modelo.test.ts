@@ -142,3 +142,13 @@ describe('contarCorridas: una lectura caída no es «no corrió»', () => {
     expect(contarCorridas([undefined, undefined])).toEqual({ conCorrida: 0, sinLectura: 0 });
   });
 });
+
+describe('filaAtencionDesgloses', () => {
+  it('con pendientes pide acción y enlaza; sin dato lo dice; en cero no pinta nada', async () => {
+    const { filaAtencionDesgloses } = await import('./inicio-cinco-modelo');
+    expect(filaAtencionDesgloses(133, '/x')).toMatchObject({ severidad: 'accion', titulo: 'Bitácoras que necesitan atención: 133', href: '/x' });
+    expect(filaAtencionDesgloses(null, '/x')).toMatchObject({ href: null, sinPendiente: true });
+    expect(filaAtencionDesgloses(0, '/x')).toBeNull();
+    expect(filaAtencionDesgloses(undefined, '/x')).toBeNull();
+  });
+});
