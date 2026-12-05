@@ -25,6 +25,7 @@ import { urlBaja } from '@/lib/correo/baja';
 import { pieAvisoProspectos } from '@/lib/likida/privacidad';
 import { hoyMx } from '@/lib/formato';
 import { TRACCION_PUBLICABLE, nombreTraccionNoAutorizado } from '../traccion';
+import { PATRON_LIKE_CUENTA_DEMO } from '@/lib/saas/cuenta_demo';
 
 /** El tope de correos FRÍOS aprobados por día (Fase 2: "20–40, máximo" —
  *  reputación del dominio + lo que el embudo humano digiere). Vive en
@@ -688,18 +689,29 @@ export async function enviarPiezaPorCorreo(
  * esta lectura nadie se entera de que envejecen. La consume el heartbeat de
  * 5 minutos (cron wa-pendientes). LANZA ante error: "0 vencidas" con la
  * base caída sería la mentira exacta que el SLA existe para evitar.
+ *
+ * Las piezas de cuentas DEMO (`cuenta_demo.ts`) no alertan: sus incidentes son
+ * sembrados. Se restan en vez de filtrar con un join, porque las piezas sin
+ * flota (`tenant_id` nulo) tienen que seguir contando.
  */
 export async function urgentesVencidas(minutos = 10): Promise<number> {
   const corte = new Date(Date.now() - minutos * 60_000).toISOString();
-  const { count, error } = await supabaseAdmin()
-    .from('cola_aprobacion')
-    .select('id', { count: 'exact', head: true })
-    .eq('estado', 'pendiente')
-    .eq('prioridad', 'urgente')
-    .lte('creado_en', corte);
-  if (error) throw new Error(`urgentesVencidas: ${error.message}`);
-  if (typeof count !== 'number') throw new Error('urgentesVencidas: la base no devolvió el conteo');
-  return count;
+  const contar = async (soloDemo: boolean): Promise<number> => {
+    let q = supabaseAdmin()
+      .from('cola_aprobacion')
+      .select(soloDemo ? 'id, tenant!inner(nombre)' : 'id', { count: 'exact', head: true })
+      .eq('estado', 'pendiente')
+      .eq('prioridad', 'urgente')
+      .lte('creado_en', corte);
+    if (soloDemo) q = q.like('tenant.nombre', PATRON_LIKE_CUENTA_DEMO);
+    const { count, error } = await q;
+    if (error) throw new Error(`urgentesVencidas: ${error.message}`);
+    if (typeof count !== 'number') throw new Error('urgentesVencidas: la base no devolvió el conteo');
+    return count;
+  };
+  const todas = await contar(false);
+  if (todas === 0) return 0;
+  return Math.max(0, todas - await contar(true));
 }
 
 /**

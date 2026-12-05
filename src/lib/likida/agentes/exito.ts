@@ -43,6 +43,7 @@ import { alertarOperador } from '@/lib/observability/alerta';
 import { encolarPieza } from './cola';
 import { registrarCorrida, type DisparoCorrida } from './corridas';
 import { logger } from '@/lib/logger';
+import { esCuentaDemo } from '@/lib/saas/cuenta_demo';
 
 export const AGENTES_EXITO = [
   'onboarding_cliente', 'exito_cliente', 'retencion',
@@ -1385,6 +1386,8 @@ export interface TicketVigilado {
    * una sola respuesta» sin que nadie hubiera contestado nada.
    */
   respuestas: number;
+  /** Ticket de una cuenta DEMO (`cuenta_demo.ts`): sale en el parte, pero no alerta al operador. */
+  demo?: boolean;
 }
 
 /**
@@ -1462,7 +1465,7 @@ export async function leerTicketsVivos(venceEnVuelta?: number): Promise<{ ticket
     .from('ticket_soporte')
     // `abierto_por` es el SOLICITANTE: sin él no se puede decir si el hilo
     // tiene respuesta o solo tiene al cliente insistiendo (c6-5).
-    .select('id, tenant_id, asunto, categoria, prioridad, estado, abierto_en, vence_en, abierto_por')
+    .select('id, tenant_id, asunto, categoria, prioridad, estado, abierto_en, vence_en, abierto_por, tenant(nombre)')
     .in('estado', ['abierto', 'en_proceso', 'esperando'])
     .order('abierto_en', { ascending: true })
     .limit(TOPE_TICKETS + 1), 'exito.soporte.tickets');
@@ -1513,6 +1516,7 @@ export async function leerTicketsVivos(venceEnVuelta?: number): Promise<{ ticket
       abiertoEn: String(f.abierto_en),
       venceEn: (f.vence_en as string | null) ?? null,
       respuestas,
+      demo: esCuentaDemo((f.tenant as { nombre?: unknown } | null | undefined)?.nombre),
     });
   }
   return { tickets, truncado, sinTurno: false };
@@ -1553,9 +1557,10 @@ async function correrSoporte(disparo: DisparoCorrida, hoy: string, ahora: Date, 
 
     // El SLA vencido va al operador YA. Antes de encolar: si la pieza no
     // pudiera entrar, la escalación ya salió.
-    if (vencidos.length > 0) {
+    const porAlertar = vencidos.filter((t) => !t.demo);
+    if (porAlertar.length > 0) {
       await alertarOperador('exito.soporte_sla', {
-        error: `${numero(vencidos.length)} ${vencidos.length === 1 ? 'ticket vencido' : 'tickets vencidos'}: ${vencidos.map((t) => t.asunto.slice(0, 60)).join(' | ')}`.slice(0, 900),
+        error: `${numero(porAlertar.length)} ${porAlertar.length === 1 ? 'ticket vencido' : 'tickets vencidos'}: ${porAlertar.map((t) => t.asunto.slice(0, 60)).join(' | ')}`.slice(0, 900),
         codigo: 'exito_soporte_sla_vencido',
       });
     }
