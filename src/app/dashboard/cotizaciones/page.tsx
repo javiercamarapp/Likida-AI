@@ -42,6 +42,14 @@ export const dynamic = 'force-dynamic';
 
 const RUTA = '/dashboard/cotizaciones';
 
+// '' = no declarado (null). Number('') sería 0, y un costo de $0 inventado
+// es exactamente la cotización que pierde dinero con cara de ganancia.
+// A nivel de módulo: las acciones de servidor no pueden capturar funciones de la página.
+const perilla = (v: FormDataEntryValue | null): number | null => {
+  const s = String(v ?? '').trim();
+  return s === '' ? null : parsearImporteMx(s);
+};
+
 /**
  * EL COTIZADOR DE GANANCIA REAL (0225, A8 del plan; decisión de Javier del
  * 27-ago-2026) — la etapa 1 del ciclo: saber si el viaje deja dinero ANTES
@@ -76,13 +84,6 @@ export default async function PaginaCotizaciones({
   } catch (e) {
     logger.warn('cotizador.no_leido', { tenantId, err: e instanceof Error ? e.message : String(e) });
   }
-
-  // '' = no declarado (null). Number('') sería 0, y un costo de $0 inventado
-  // es exactamente la cotización que pierde dinero con cara de ganancia.
-  const perilla = (v: FormDataEntryValue | null): number | null => {
-    const s = String(v ?? '').trim();
-    return s === '' ? null : parsearImporteMx(s);
-  };
 
   async function guardarConfig(_p: ResultadoAccion, fd: FormData): Promise<ResultadoAccion> {
     'use server';

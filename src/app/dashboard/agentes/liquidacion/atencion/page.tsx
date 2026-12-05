@@ -35,6 +35,9 @@ type Sp = {
   det?: string; msg?: string; lib?: string; rech?: string; rest?: string;
 };
 
+// A nivel de módulo a propósito: una acción de servidor serializa lo que captura de la página, y una función ahí tumba el render.
+const armarQs = (contexto: Array<[string, string]>, extra: Array<[string, string]>) => `?${new URLSearchParams([...contexto, ...extra]).toString()}`;
+
 export default async function PaginaAtencion({ searchParams }: { searchParams: Promise<Sp> }) {
   const sp = await searchParams;
   const { tenantId, rol } = await resolverTenantEfectivo(RUTA_PADRE, sp);
@@ -51,7 +54,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
   const pagina = Number.isInteger(pCruda) && pCruda >= 1 ? pCruda : 1;
   const objetivo = leerObjetivo(sp.det);
   const paramsLista: Array<[string, string]> = [...paramsDeFiltro(filtro), ['p', String(pagina)]];
-  const qs = (extra: Array<[string, string]>) => `?${new URLSearchParams([...contexto, ...extra]).toString()}`;
+  const qs = (extra: Array<[string, string]>) => armarQs(contexto, extra);
 
   /** Decide sobre UNA bitácora o excepción. Alcanzable por POST directo: re-gatea con la sesión REAL y vuelve con un código. */
   async function decidir(fd: FormData): Promise<void> {
@@ -76,7 +79,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
     }
     revalidatePath(RUTA_ATENCION);
     revalidatePath(RUTA_PADRE);
-    redirect(`${RUTA_ATENCION}${qs([...paramsLista, ...(obj ? [['det', claveObjetivo(obj)] as [string, string]] : []), ['msg', codigo]])}#detalle-atencion`);
+    redirect(`${RUTA_ATENCION}${armarQs(contexto, [...paramsLista, ...(obj ? [['det', claveObjetivo(obj)] as [string, string]] : []), ['msg', codigo]])}#detalle-atencion`);
   }
 
   /**
@@ -108,7 +111,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
     }
     revalidatePath(RUTA_ATENCION);
     revalidatePath(RUTA_PADRE);
-    redirect(`${RUTA_ATENCION}${qs([...paramsLista, ['msg', codigo], ...extra])}#bandeja`);
+    redirect(`${RUTA_ATENCION}${armarQs(contexto, [...paramsLista, ['msg', codigo], ...extra])}#bandeja`);
   }
 
   const [lectura, detalle] = await Promise.all([

@@ -47,15 +47,13 @@ export default async function PaginaSitios({ searchParams }: { searchParams: Pro
   const editarId = sp.editar && UUID.test(sp.editar) ? sp.editar.toLowerCase() : null;
   const editando = editarId ? (lista?.sitios.find((s) => s.id === editarId) ?? null) : null;
 
-  const aResultado = (r: Awaited<ReturnType<typeof guardarSitioDelPanel>>): ResultadoSitio => r;
-
   async function accionGuardar(_p: ResultadoSitio, fd: FormData): Promise<ResultadoSitio> {
     'use server';
     const { t: tx } = await getT('agentes');
     const s = await resolverTenantAtado(RUTA, sp, tenantId);
     if (!s) return { ok: false, error: MENSAJE_FLOTA_CAMBIO };
     if (!puedeVerRuta(s.rol, RUTA)) return { ok: false, error: tx('rest.solo_el_dueno_de_la_flota_9') };
-    const r = aResultado(await guardarSitioDelPanel({ tenantId: s.tenantId, rol: s.rol }, fd));
+    const r: ResultadoSitio = await guardarSitioDelPanel({ tenantId: s.tenantId, rol: s.rol }, fd);
     if (r?.ok) revalidatePath(RUTA);
     return r;
   }
@@ -73,7 +71,7 @@ export default async function PaginaSitios({ searchParams }: { searchParams: Pro
       texto = await archivo.text();
     } else if (typeof fd.get('csv') === 'string') texto = fd.get('csv') as string;
     const dTxt = typeof fd.get('radio_defecto') === 'string' ? (fd.get('radio_defecto') as string).trim() : '';
-    const r = aResultado(await importarCsvDelPanel({ tenantId: s.tenantId, rol: s.rol }, { texto, radioDefecto: /^\d+$/.test(dTxt) ? Number(dTxt) : null }));
+    const r: ResultadoSitio = await importarCsvDelPanel({ tenantId: s.tenantId, rol: s.rol }, { texto, radioDefecto: /^\d+$/.test(dTxt) ? Number(dTxt) : null });
     if (r?.ok) revalidatePath(RUTA);
     return r;
   }
@@ -90,7 +88,7 @@ export default async function PaginaSitios({ searchParams }: { searchParams: Pro
       if (archivo.size > MAX_BYTES_CSV_SITIOS) return { ok: false, error: tx('rest.el_archivo_pesa_mas_de_1') };
       texto = await archivo.text();
     } else if (typeof fd.get('csv') === 'string') texto = fd.get('csv') as string;
-    const r = aResultado(await importarEquivalenciasDelPanel({ tenantId: s.tenantId, rol: s.rol }, { texto }));
+    const r: ResultadoSitio = await importarEquivalenciasDelPanel({ tenantId: s.tenantId, rol: s.rol }, { texto });
     if (r?.ok) revalidatePath(RUTA);
     return r;
   }
@@ -106,10 +104,10 @@ export default async function PaginaSitios({ searchParams }: { searchParams: Pro
     if (archivo.size > MAX_BYTES_CATALOGO) return { ok: false, error: tx('rest.el_archivo_pesa_mas_de_8') };
     const cupo = Number(fd.get('cupo'));
     const dTxt = typeof fd.get('radio_defecto') === 'string' ? (fd.get('radio_defecto') as string).trim() : '';
-    const r = aResultado(await importarCatalogoDelPanel({ tenantId: s.tenantId, rol: s.rol }, {
+    const r: ResultadoSitio = await importarCatalogoDelPanel({ tenantId: s.tenantId, rol: s.rol }, {
       texto: await archivo.text(), modo: fd.get('modo') === 'importar' ? 'importar' : 'analizar',
       cupoDiario: Number.isFinite(cupo) ? cupo : undefined, radioDefecto: /^\d+$/.test(dTxt) ? Number(dTxt) : null,
-    }));
+    });
     if (r?.ok) revalidatePath(RUTA);
     return r;
   }
@@ -120,7 +118,7 @@ export default async function PaginaSitios({ searchParams }: { searchParams: Pro
     const s = await resolverTenantAtado(RUTA, sp, tenantId);
     if (!s) return { ok: false, error: MENSAJE_FLOTA_CAMBIO };
     if (!puedeVerRuta(s.rol, RUTA)) return { ok: false, error: tx('rest.solo_el_dueno_de_la_flota_13') };
-    const r = aResultado(await asignarEquivalenciaDelPanel({ tenantId: s.tenantId, rol: s.rol }, fd));
+    const r: ResultadoSitio = await asignarEquivalenciaDelPanel({ tenantId: s.tenantId, rol: s.rol }, fd);
     if (r?.ok) revalidatePath(RUTA);
     return r;
   }
@@ -132,7 +130,7 @@ export default async function PaginaSitios({ searchParams }: { searchParams: Pro
     if (!s) return { ok: false, error: MENSAJE_FLOTA_CAMBIO };
     if (!puedeVerRuta(s.rol, RUTA)) return { ok: false, error: tx('rest.solo_el_dueno_de_la_flota_9') };
     // A37-S13-06: el resultado se DEVUELVE (antes se descartaba): un fallo o «ya no existe» tiene que verse.
-    const r = aResultado(await archivarSitioDelPanel({ tenantId: s.tenantId, rol: s.rol }, String(fd.get('id') ?? ''), fd.get('activa') === 'si'));
+    const r: ResultadoSitio = await archivarSitioDelPanel({ tenantId: s.tenantId, rol: s.rol }, String(fd.get('id') ?? ''), fd.get('activa') === 'si');
     if (r?.ok) revalidatePath(RUTA);
     return r;
   }
