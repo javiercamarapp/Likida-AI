@@ -1,6 +1,7 @@
 // Acceso a datos de Likida (service-role, scoping por tenant a mano).
 // Mapea filas de Postgres ↔ tipos del dominio.
 
+import { PATRON_LIKE_CUENTA_DEMO } from '@/lib/saas/cuenta_demo';
 import { desambiguarEtiquetas, pistaTelefono } from './catalogo_etiquetas';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
@@ -2463,6 +2464,14 @@ export async function leerSenalesWebhookLiq(ahoraMs: number, ventanaMs: number):
       : null,
     llavesInvalidas: llaves ? llaves.reduce((a, r) => a + suma(r.repeticiones), 0) : null,
   };
+}
+
+/** Los ids de las cuentas de demostración (por nombre, ver `saas/cuenta_demo`). Lanza si no se pueden leer. */
+export async function idsDeCuentasDemo(): Promise<Set<string>> {
+  // orden-no-importa: se usa como conjunto; las cuentas demo son un puñado.
+  const { data, error } = await acotada(supabaseAdmin().from('tenant').select('id').like('nombre', PATRON_LIKE_CUENTA_DEMO).limit(1000), 'repo.cuentas_demo');
+  if (error) throw new Error(`idsDeCuentasDemo: ${error.message}`);
+  return new Set((data ?? []).map((f) => String((f as { id: unknown }).id)));
 }
 
 /**
