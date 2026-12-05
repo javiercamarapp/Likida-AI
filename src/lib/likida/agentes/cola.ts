@@ -57,6 +57,14 @@ export const TIPOS_ENVIABLES: readonly string[] = TIPOS_CAMPANA;
 // fuente que leen también el prompt del redactor, los partes y los artículos).
 export { TRACCION_PUBLICABLE };
 
+/** Las tres afirmaciones falsas que el modelo sí llegó a escribir (bandeja del 4-dic-2026). PURA. */
+function afirmaAlgoFalso(texto: string): boolean {
+  const t = texto.replace(/\s+/g, ' ');
+  return /\b(elimin|quit|evit)\w*[^.]{0,60}\bvalidaci[oó]n de facturas/i.test(t)
+    || /sin cargos? extra/i.test(t)
+    || /\bliquidar (sus |cada )?viajes? a mano (por|a|en) (solo )?\$ ?35/i.test(t);
+}
+
 /** El verificador ESTRUCTURAL del formato de campaña — los guardarraíles
  *  cazados en vivo: jamás "clientes reales" (ninguna empresa ha firmado; la
  *  frase permitida es "en pláticas con..."), sin guiones largos, y jamás un
@@ -67,6 +75,9 @@ export { TRACCION_PUBLICABLE };
 export function verificarFormatoCampana(texto: string): void {
   if (/clientes?\s+reales/i.test(texto)) {
     throw datoInvalido('cola.el_correo_dice_clientes_reales');
+  }
+  if (afirmaAlgoFalso(texto)) {
+    throw datoInvalido('cola.el_correo_afirma_algo_falso');
   }
   if (texto.includes('—')) {
     throw datoInvalido('cola.el_correo_trae_guion_largo');

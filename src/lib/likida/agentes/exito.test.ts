@@ -176,10 +176,20 @@ describe('onboarding — el checklist medible, con null distinto de pendiente', 
     respuestas.set('cola_aprobacion', [{ data: null, count: 0, error: null }]);
     respuestas.set('tenant', [{ data: [{ id: FLOTA.id, nombre: FLOTA.nombre, created_at: '2026-07-01T00:00:00Z', config: null }], error: null }]);
     respuestas.set('viaje', [{ data: null, count: 0, error: null }]);
+    respuestas.set('liquidacion_externa', [{ data: null, count: 0, error: null }]);
     const r = await correrAgenteExito('onboarding_cliente', 'cron', '2026-08-27');
     expect(r).toMatchObject({ resultado: 'corrio', piezas: 1, costoUsd: 0 });
     expect(alertarOperador).toHaveBeenCalledWith('exito.onboarding_muerto', expect.objectContaining({ codigo: 'exito_onboarding_sin_primer_viaje' }));
     expect(encolarPieza).toHaveBeenCalledWith(expect.objectContaining({ agente: 'onboarding_cliente', tipo: 'parte_onboarding' }));
+  });
+
+  it('sin viajes pero con liquidaciones externas ya arrancó: no alerta', async () => {
+    respuestas.set('cola_aprobacion', [{ data: null, count: 0, error: null }]);
+    respuestas.set('tenant', [{ data: [{ id: FLOTA.id, nombre: FLOTA.nombre, created_at: '2026-07-01T00:00:00Z', config: null }], error: null }]);
+    respuestas.set('viaje', [{ data: null, count: 0, error: null }]);
+    respuestas.set('liquidacion_externa', [{ data: null, count: 12, error: null }]);
+    await correrAgenteExito('onboarding_cliente', 'cron', '2026-08-27');
+    expect(alertarOperador).not.toHaveBeenCalledWith('exito.onboarding_muerto', expect.anything());
   });
 
   it('si el parte de hoy ya está, no se fabrica otro (idempotencia por periodo)', async () => {

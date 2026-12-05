@@ -8,6 +8,21 @@ export const INFO_CATALOGO_EN: Record<keyof typeof INFO_CATALOGO, InfoTexto> = {
     'Sum of the verified total of the settlements created in the period. Rejected reviews are not counted.',
     'Your fleet’s settlements, cut off by creation date and the period in the filter bar.',
   ),
+  'resumen.desgloses_recibidos': V(
+    'Pay breakdowns received', 'Pay breakdowns that arrived from your company’s system.',
+    'Counts the breakdowns received in the chosen period.',
+    'Settlements from your system, period from the filter bar.',
+  ),
+  'resumen.desgloses_enviados': V(
+    'Pay breakdowns sent', 'Breakdown deliveries that left or arrived.',
+    'Adds the deliveries with sent or delivered status in the chosen period.',
+    'Deliveries of your breakdowns, period from the filter bar.',
+  ),
+  'resumen.desgloses_atencion': V(
+    'Logbooks that need attention', 'What is waiting for a person to decide.',
+    'Counts the held, extraordinary or unsaved ones still without a decision.',
+    'The “Needs attention” tray, right now.',
+  ),
   'resumen.por_firmar': V(
     'To review', 'Settlements the agent left waiting for a review.',
     'Counts the period’s settlements with «review» status. Rejected ones are not counted.',

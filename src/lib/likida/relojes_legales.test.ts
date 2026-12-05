@@ -71,6 +71,7 @@ vi.mock('@/lib/supabase/admin', () => ({
             : { data: (tablas.respuestas.get(tabla) ?? [])[0] ?? null, error: null },
         ),
         range: (d: number, h: number) => { rango = [d, h]; return api; },
+        like: () => api,
         limit: (n: number) => { tope = n; tablas.llamadas.push({ tabla, metodo: 'limit', args: [n] }); return api; },
         then: (res: (v: unknown) => unknown) => Promise.resolve(respuesta()).then(res),
       };
@@ -304,6 +305,21 @@ describe('avisarVencimientos — un aviso por umbral, sellado después de mandar
     expect(r.sinDestinatario).toBe(1);
     expect(sendText).not.toHaveBeenCalled();
     expect(tablas.upserts.filter((u) => u.tabla === 'aviso_vigencia')).toHaveLength(0);
+  });
+
+  it('una cuenta DEMO sin teléfono no cuenta como hueco: no hay nada que el operador deba resolver', async () => {
+    telefonoJefeDe.mockResolvedValueOnce(null as never);
+    tablas.respuestas.set('tenant', [{ id: 't1', nombre: 'DEMO GENERAL' }]);
+    tablas.respuestas.set('unidad', [
+      { id: 'u1', tenant_id: 't1', numero_economico: 'C2-08', poliza_vence: '2026-09-01', permiso_sict_vence: null, verificacion_vence: null },
+    ]);
+    tablas.respuestas.set('operador', []);
+    tablas.respuestas.set('flota_poliza', []);
+    tablas.respuestas.set('aviso_vigencia', []);
+
+    const r = await avisarVencimientos(AHORA);
+    expect(r.sinDestinatario).toBe(0);
+    expect(sendText).not.toHaveBeenCalled();
   });
 
   // ── AUDITORÍA FABLE CICLO 2 ────────────────────────────────────────────────

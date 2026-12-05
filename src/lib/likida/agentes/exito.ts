@@ -519,7 +519,10 @@ async function correrOnboarding(disparo: DisparoCorrida, hoy: string, venceEnVue
       }
       // El conteo de viajes SÍ es duro: es la casilla que define si el
       // arranque ocurrió, y un 0 inventado diría que la flota nunca trabajó.
-      const viajes = await contarDeFlota('viaje', 'created_at', f.id, null, null, 'exito.onboarding.viajes');
+      const viajesPropios = await contarDeFlota('viaje', 'created_at', f.id, null, null, 'exito.onboarding.viajes');
+      // Una flota que opera con liquidaciones de su propio sistema no crea viajes aquí: si ya llegan, el arranque SÍ ocurrió.
+      const viajes = viajesPropios > 0 ? viajesPropios
+        : await contarDeFlota('liquidacion_externa', 'created_at', f.id, null, null, 'exito.onboarding.externas');
       const obf: OnboardingFlota | null = ob === null
         ? null
         : ob.get(f.id) ?? {

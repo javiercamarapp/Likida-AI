@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { idsDeCuentasDemo } from './repo';
 import { logger } from '@/lib/logger';
 import { acotada } from './presupuesto';
 import { traerTodo, traerPorIds, conteo } from './pg';
@@ -471,6 +472,11 @@ export interface ResultadoVencimientos {
 /** Líneas por aviso de vencimientos (mismo criterio que `MAX_LINEAS_AVISO` del vigilante). */
 const MAX_LINEAS_VENCIMIENTOS = 10;
 
+/** Si no se pudo leer se responde `false`: ante la duda el hueco se sigue reportando. */
+async function esFlotaDemo(tenantId: string): Promise<boolean> {
+  return idsDeCuentasDemo().then((demo) => demo.has(tenantId), () => false);
+}
+
 /**
  * El barrido de vencimientos. Cada (documento, umbral, fecha) avisa UNA sola
  * vez — el sello vive en `aviso_vigencia` (0202) con la fecha en la llave:
@@ -614,6 +620,8 @@ export async function avisarVencimientos(ahora: Date = new Date(), opts: Opcione
     try {
       const tel = await telefonoJefeDe(tenantId);
       if (!tel) {
+        // Una cuenta de demostración no tiene a quién avisar y no es un hueco que el operador deba resolver.
+        if (await esFlotaDemo(tenantId)) continue;
         logger.warn('vencimientos.sin_destinatario', { tenant: tenantId, items: items.length });
         r.sinDestinatario++;
         continue;

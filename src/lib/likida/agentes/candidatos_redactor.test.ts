@@ -10,6 +10,7 @@ vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: 
 vi.mock('@/lib/llm/openrouter', () => ({ generateStructured: vi.fn(), generateResponse: vi.fn() }));
 vi.mock('./cola', () => ({ encolarPieza: vi.fn(), verificarFormatoCampana: vi.fn() }));
 vi.mock('./corridas', () => ({ registrarCorrida: vi.fn() }));
+vi.mock('./dominio_correo', () => ({ dominioRecibeCorreo: async (c: string) => !c.endsWith('@sin-mx.mx') }));
 vi.mock('../interruptores', () => ({ estaApagado: async () => false }));
 
 const { candidatosDelRedactor } = await import('./candidatos_redactor');
@@ -56,6 +57,16 @@ describe('A37-S28-01 — el lote del Redactor alcanza a los que SÍ califican', 
     TABLAS.prospecto_contacto = [{ id: 'k', prospecto_id: 'reciente', direccion: 'salida', ocurrio_en: hace(1) }];
     const r = await candidatosDelRedactor(10);
     expect(r.map((c) => c.id)).toEqual(['libre']);
+  });
+
+  it('transporte de pasajeros y dominio que no recibe correo no entran', async () => {
+    TABLAS.prospecto = [
+      prospecto('tur', 4, { scian: '484', empresa: 'BUSES TURISMOS DEL SUR' }),
+      prospecto('urbano', 3, { scian: '485111' }),
+      prospecto('malo', 2, { scian: '484', correo: 'x@sin-mx.mx' }),
+      prospecto('carga', 1, { scian: '484' }),
+    ];
+    expect((await candidatosDelRedactor(10)).map((c) => c.id)).toEqual(['carga']);
   });
 
   it('sin correo o duplicado: no entran; respeta el límite pedido', async () => {

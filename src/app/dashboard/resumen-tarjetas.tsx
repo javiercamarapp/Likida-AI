@@ -55,6 +55,21 @@ export function itemsKpi(d: DatosResumen, sufijo: string, puede: PuedeRuta = sie
   ];
 }
 
+/** La tira de una flota cuyas liquidaciones llegan de SU sistema (sin viajes cerrados aquí): cuatro ceros de viajes no la describen. */
+export function itemsKpiDesgloses(
+  d: DatosResumen, a: { recibidos: number; enviados: number; atencion?: number | null }, sufijo: string, puede: PuedeRuta = siempre, t: TResto = T_RESTO_ES,
+): ItemKpi[] {
+  const enlace = (ruta: string) => (puede(ruta) ? `${ruta}${sufijo}` : undefined);
+  const periodo = `${t('op.liquidaciones_de_tu_sistema')} · ${PERIODO_RANGO[d.rango]}`;
+  const carta = itemsKpi(d, sufijo, puede, t).at(-1)!;
+  return [
+    { etiqueta: t('op.desgloses_recibidos'), metrica: 'volumen_viajes', info: 'resumen.desgloses_recibidos', href: enlace(RUTA_LIQUIDACION), valor: a.recibidos, sello: periodo, conteo: true },
+    { etiqueta: t('op.desgloses_enviados'), metrica: 'volumen_viajes', info: 'resumen.desgloses_enviados', href: enlace(RUTA_LIQUIDACION), valor: a.enviados, sello: periodo, conteo: true },
+    { etiqueta: t('op.bitacoras_en_atencion'), metrica: 'requiere_accion', info: 'resumen.desgloses_atencion', href: enlace(`${RUTA_LIQUIDACION}/atencion`), valor: a.atencion ?? null, sello: t('op.liquidaciones_de_tu_sistema_ahora'), conteo: true },
+    carta,
+  ];
+}
+
 export function TarjetaCierres({ d, t = T_RESTO_ES }: { d: DatosResumen; t?: TResto }) {
   const c = d.cierres;
   const total = c ? c.reduce((s, x) => s + x.valor, 0) : 0;

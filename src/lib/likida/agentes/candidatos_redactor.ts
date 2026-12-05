@@ -1,7 +1,8 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '../presupuesto';
 import { logger } from '@/lib/logger';
-import { filtroIcpPostgrest, pasaCompuertaIcp } from './redactor';
+import { dominioRecibeCorreo } from './dominio_correo';
+import { esTransporteDePasajeros, filtroIcpPostgrest, pasaCompuertaIcp } from './redactor';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // A37-S28-01 (ALTO) — LA VENTANA DE CANDIDATOS DEL REDACTOR AVANZA.
@@ -38,7 +39,7 @@ export async function candidatosDelRedactor(limite: number): Promise<CandidatoRe
     // AGB-3: sin correo capturado no hay pieza enviable. A37-S28-01: sin pasar la compuerta de ICP, tampoco.
     let q = supabaseAdmin()
       .from('prospecto')
-      .select('id, created_at, scian, fuente, similitud_icp_pct, vendedor:vendedor_id(nombre)')
+      .select('id, created_at, empresa, correo, scian, fuente, similitud_icp_pct, vendedor:vendedor_id(nombre)')
       .is('duplicado_de', null)
       .eq('estado', 'nuevo')
       .not('correo', 'is', null)
@@ -50,7 +51,7 @@ export async function candidatosDelRedactor(limite: number): Promise<CandidatoRe
     const { data, error } = await acotada(q, 'runner.candidatos');
     if (error) throw new Error(`loteRedactor.candidatos: ${error.message}`);
     const pagina = (data ?? []) as Array<{
-      id: string; created_at: string; scian: string | null; fuente: string; similitud_icp_pct: number | null;
+      id: string; created_at: string; empresa: string | null; correo: string | null; scian: string | null; fuente: string; similitud_icp_pct: number | null;
       vendedor: { nombre?: string } | null;
     }>;
     if (pagina.length === 0) break;
@@ -91,6 +92,8 @@ export async function candidatosDelRedactor(limite: number): Promise<CandidatoRe
       // La compuerta final (misma función que usa `redactarCorreoFrio`): si el filtro SQL y esta divergieran,
       // manda la de código.
       if (!pasaCompuertaIcp({ scian: f.scian, fuente: f.fuente, similitudIcpPct: f.similitud_icp_pct })) continue;
+      if (esTransporteDePasajeros(f)) continue;
+      if (f.correo && !(await dominioRecibeCorreo(f.correo))) continue;
       encontrados.push({ id: f.id, vendedor: f.vendedor });
     }
 

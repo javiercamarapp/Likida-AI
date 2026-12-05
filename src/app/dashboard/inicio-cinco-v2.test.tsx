@@ -244,6 +244,16 @@ describe('Inicio v2: liquidaciones por desgloses externos', () => {
     expect(t).toContain('1 de 5 con actividad registrada');
   });
 
+  it('sin viajes, la tira y «Requiere tu atención» hablan de desgloses, no de cuatro ceros ni de «sin pendientes»', async () => {
+    SIN_ACTIVIDAD_DE_VIAJES();
+    dobles.desgloses.mockResolvedValue({ recibidos: 31, enviados: 12, atencion: 4, ultimaLlegada: '2026-10-31T15:20:00Z' });
+    const t = texto(await html('flota_admin'));
+    expect(t).toContain('Desgloses enviados');
+    expect(t).toContain('Bitácoras que necesitan atención: 4');
+    expect(t).not.toContain('Liquidaciones cerradas');
+    expect(t).not.toContain('Liquidaciones por revisar');
+  });
+
   it('la lectura de desgloses caída no afirma «flota nueva» ni inventa cifras', async () => {
     SIN_ACTIVIDAD_DE_VIAJES();
     dobles.desgloses.mockResolvedValue(null);

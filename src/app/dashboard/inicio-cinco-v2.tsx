@@ -8,14 +8,14 @@ import { moduloProximamenteDeRuta, rutaProximamente } from '@/lib/auth/visibilid
 import { Chip, EsqTarjetaV2, Tarjeta } from '@/app/ui-v2/componentes';
 import { Columnas } from '@/app/ui-v2/graficas';
 import { EsqueletoPortada } from '@/app/ui-v2/esqueletos';
-import { itemsKpi } from './resumen-tarjetas';
+import { itemsKpi, itemsKpiDesgloses } from './resumen-tarjetas';
 import { getT } from '@/lib/i18n/servidor';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 import { AvisoSinFlota } from './sin-flota';
 import { FICHAS_CINCO_AGENTES, type FichaAgente } from './inicio-cinco-fichas';
 import { leerActividadDesgloses, leerPesosInicio, leerUltimasCorridas, leerViajesEnCurso, type PesosLeidos } from './inicio-cinco-lectores';
 import {
-  cifraDeAgente, contarCorridas, esFlotaNueva, estadoDeAgente, filaViajesEnCurso, hechosUltimas24h, liquidacionPorDesgloses, type ActividadDesgloses,
+  cifraDeAgente, contarCorridas, esFlotaNueva, estadoDeAgente, filaAtencionDesgloses, filaViajesEnCurso, hechosUltimas24h, liquidacionPorDesgloses, type ActividadDesgloses,
 } from './inicio-cinco-modelo';
 import { TarjetaExtemporaneos, TarjetaHizoSolo24, TarjetaImporteIave } from './inicio-cinco-piezas';
 import { TarjetaAgenteV3 } from './inicio-cinco-agente';
@@ -37,6 +37,7 @@ import './inicio-cinco.css';
 // ═══════════════════════════════════════════════════════════════════════════
 
 const PERFIL = 'cinco_agentes';
+const RUTA_ATENCION = `${RUTA_LIQUIDACION}/atencion`;
 
 export async function InicioCincoV2({
   tenantId, userId, tenantNombre, nombre, tenantExiste, sufijo, soloLectura, veAsistente, rango = '30', rol, principales = [], fallidos = [], tr: trProp,
@@ -70,7 +71,10 @@ export async function InicioCincoV2({
 
   const flotaNueva = esFlotaNueva({ corridas: FICHAS_CINCO_AGENTES.filter((f) => f.corridas).map((f) => corridas[f.clave]), enCurso, d, desgloses });
   const filas = filasAtencion(d, principales, sufijo, 3, {
-    puede, fallidos, extra: [filaViajesEnCurso(enCurso, puede('/dashboard/viajes') ? conSufijo('/dashboard/viajes', sufijo) : null, t)].filter((f) => f !== null),
+    puede, fallidos, extra: [
+      filaAtencionDesgloses(desgloses?.atencion, puede(RUTA_ATENCION) ? conSufijo(RUTA_ATENCION, sufijo) : null, t),
+      filaViajesEnCurso(enCurso, puede('/dashboard/viajes') ? conSufijo('/dashboard/viajes', sufijo) : null, t),
+    ].filter((f) => f !== null),
   }, t);
   const cob = coberturaDe(d);
   const { conCorrida: conCorridasRegistradas, sinLectura } = contarCorridas(FICHAS_CINCO_AGENTES.filter((f) => f.corridas).map((f) => corridas[f.clave]));
@@ -83,7 +87,8 @@ export async function InicioCincoV2({
   // La tira de cifras de la portada (Rovaq «Hoy»): las MISMAS cuatro del Resumen de las cuentas generales, sin pesos (esta lectura va con
   // `veDinero=false`). En una flota nueva «0 por revisar» leería como medición de algo que no existe: ahí cada celda dice «sin dato».
   // Rovaq «Hoy»: cada celda lleva su línea de procedencia («● Observado · fuente · periodo»): lo leído de la fuente se marca Observado; sin dato no hay sello.
-  const cifras = itemsKpi(d, sufijo, puede, t).map((c) => (flotaNueva ? { ...c, valor: null, sello: undefined } : c.sello && c.valor !== null && c.valor !== undefined && c.tipo === undefined ? { ...c, tipo: 'observado' as const } : c));
+  const porDesgloses = desgloses && d.kpis?.viajesLiquidados === 0 && d.kpis.porRevisar === 0 ? desgloses : null;
+  const cifras = (porDesgloses ? itemsKpiDesgloses(d, porDesgloses, sufijo, puede, t) : itemsKpi(d, sufijo, puede, t)).map((c) => (flotaNueva ? { ...c, valor: null, sello: undefined } : c.sello && c.valor !== null && c.valor !== undefined && c.tipo === undefined ? { ...c, tipo: 'observado' as const } : c));
 
   // Cifras de las filas inferiores: se pintan solo las que existen (importe/extemporáneos para dueño y finanzas, la serie real de cierres).
   const cartasInferiores = [verPesos ? 'importe' : null, verPesos ? 'extemporaneos' : null, serieCierres ? 'cierres' : null].filter((x) => x !== null);

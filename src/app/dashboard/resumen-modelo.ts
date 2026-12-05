@@ -277,7 +277,7 @@ export function filasAtencion(
   // viajes escalados son un conteo de ahora (sin ventana), y no se les cuelga un periodo que no tienen.
   const periodo = periodoRango(t)[d.rango ?? RANGO_POR_OMISION];
   const revisadas: Array<[string, string, number | null, boolean, string]> = [
-    ['por-revisar', 'Liquidaciones por revisar', porRevisar, filas.some((f) => f.id === 'por-revisar'), `Sin pendientes · ${periodo}.`],
+    ['por-revisar', 'Liquidaciones por revisar', porRevisar, filas.some((f) => f.id === 'por-revisar' || f.id.startsWith('desgloses-')), `Sin pendientes · ${periodo}.`],
     ['escalados', 'Viajes escalados', escalados, filas.some((f) => f.id === 'escalados'), 'Sin pendientes · ahora.'],
   ];
   for (const [id, rotulo, n, yaEsta, limpio] of revisadas) {
