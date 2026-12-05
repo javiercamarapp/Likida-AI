@@ -1,3 +1,4 @@
+/* eslint-disable security/detect-non-literal-fs-filename -- recorre rutas fijas del repo */
 // Una acción de servidor declarada DENTRO de una página serializa lo que captura de ella. Si captura una función local, el render
 // entero falla en producción («Functions cannot be passed directly to Client Components»), y las pruebas que montan la vista no lo ven.
 import { readdirSync, readFileSync } from 'node:fs';

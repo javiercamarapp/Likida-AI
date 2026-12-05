@@ -59,9 +59,10 @@ export { TRACCION_PUBLICABLE };
 
 /** Las tres afirmaciones falsas que el modelo sí llegó a escribir (bandeja del 4-dic-2026). PURA. */
 function afirmaAlgoFalso(texto: string): boolean {
-  return /\b(elimin|quit|evit)\w*[^.\n]{0,60}\bvalidaci[oó]n de facturas/i.test(texto)
-    || /sin cargos? extra/i.test(texto)
-    || /\bliquidar\s+(sus\s+|cada\s+)?viajes?\s+a mano\s+(por|a|en)\s+(solo\s+)?\$\s?35/i.test(texto);
+  const t = texto.replace(/\s+/g, ' ');
+  return /\b(elimin|quit|evit)\w*[^.]{0,60}\bvalidaci[oó]n de facturas/i.test(t)
+    || /sin cargos? extra/i.test(t)
+    || /\bliquidar (sus |cada )?viajes? a mano (por|a|en) (solo )?\$ ?35/i.test(t);
 }
 
 /** El verificador ESTRUCTURAL del formato de campaña — los guardarraíles
