@@ -189,6 +189,8 @@ export interface EstadoPull { cursor: CursorDesglose | null; ultimaCorrida: stri
 export interface ConteoInsights {
   desgloses: number;
   entregasPorEstado: Partial<Record<EstadoEntregaCorreo, number>>;
+  /** Desgloses DISTINTOS que salieron al destinatario (no filas de entrega, que son una por destinatario). A68-FRO-01. */
+  desglosesEnviados: number;
   excepcionesAbiertas: number;
 }
 
@@ -1397,8 +1399,8 @@ export async function contarParaInsights(tenantId: string, desde: Date, hasta: D
     if (tablaAusente(rd.error)) return { ok: false, motivo: 'no_disponible' };
     throw new Error(`liqcorreo.insights_desgloses: ${rd.error.message ?? 'error de base'}`);
   }
-  const entregas = await traerTodo<{ estado: EstadoEntregaCorreo }>(
-    (a, b) => supabaseAdmin().from('liquidacion_entrega_correo').select('estado', { count: 'exact' })
+  const entregas = await traerTodo<{ liquidacion_externa_id: string; rol: RolDestinatario; estado: EstadoEntregaCorreo }>(
+    (a, b) => supabaseAdmin().from('liquidacion_entrega_correo').select('liquidacion_externa_id, rol, estado', { count: 'exact' })
       .eq('tenant_id', tenantId).gte('created_at', d).lt('created_at', h).order('id').range(a, b) as never,
     'liqcorreo.insights_entregas');
   const ex = await acotada(supabaseAdmin().from('liquidacion_excepcion').select('id', { count: 'exact', head: true })
@@ -1406,8 +1408,18 @@ export async function contarParaInsights(tenantId: string, desde: Date, hasta: D
   const re = ex as unknown as { count?: number | null; error: ErrorPg };
   if (re.error) throw new Error(`liqcorreo.insights_excepciones: ${re.error.message ?? 'error de base'}`);
   const porEstado: Partial<Record<EstadoEntregaCorreo, number>> = {};
-  for (const e of entregas) porEstado[e.estado] = (porEstado[e.estado] ?? 0) + 1;
-  return { ok: true, valor: { desgloses: rd.count ?? 0, entregasPorEstado: porEstado, excepcionesAbiertas: re.count ?? 0 } };
+  // A68-FRO-01 · `liquidacion_entrega_correo` tiene una fila POR DESTINATARIO (ver `insertarEntregas`), así que sus
+  // filas NO son desgloses: sumar `entregasPorEstado` multiplicaba la cifra por los roles que reciben copia (con la
+  // config por omisión, 31 desgloses se leían como 93 «enviados» al lado de 31 «recibidos»). `desglosesEnviados`
+  // cuenta liquidaciones DISTINTAS que salieron al destinatario; la copia del REVISOR no es una salida, igual que en
+  // `estadoFicha` (`atencion_lectura.ts`), `reenvio_correo.ts` y `liberar_envio.ts`. Se calcula en la MISMA pasada:
+  // ni una consulta más.
+  const salieron = new Set<string>();
+  for (const e of entregas) {
+    porEstado[e.estado] = (porEstado[e.estado] ?? 0) + 1;
+    if (e.rol !== 'revisor' && (e.estado === 'enviada' || e.estado === 'entregada')) salieron.add(String(e.liquidacion_externa_id));
+  }
+  return { ok: true, valor: { desgloses: rd.count ?? 0, entregasPorEstado: porEstado, desglosesEnviados: salieron.size, excepcionesAbiertas: re.count ?? 0 } };
 }
 
 // ── Storage del .xlsx ───────────────────────────────────────────────────────
