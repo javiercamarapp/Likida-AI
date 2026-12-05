@@ -39,6 +39,7 @@ export interface InfoTexto {
 /** Clase de dato del sello del ⓘ. */
 export type ClaseDato = 'observado' | 'calculado' | 'estimado';
 
+import { INFO_DESGLOSES } from '@/lib/i18n/info_desgloses';
 import { PENDIENTE, T, V } from './info-textos/constructores';
 import { INFO_OPERACION } from './info-textos/operacion';
 import { INFO_ADMIN } from './info-textos/administracion';
@@ -55,6 +56,9 @@ export const INFO_CATALOGO = {
     'Suma del total comprobado de las liquidaciones creadas en el periodo. No cuenta las revisiones rechazadas.',
     'Liquidaciones de tu flota, con corte por la fecha de creación y el periodo de la barra de filtros.',
   ),
+  'resumen.desgloses_recibidos': V(...INFO_DESGLOSES.recibidos),
+  'resumen.desgloses_enviados': V(...INFO_DESGLOSES.enviados),
+  'resumen.desgloses_atencion': V(...INFO_DESGLOSES.atencion),
   'resumen.por_firmar': V(
     'Por revisar', 'Liquidaciones que el agente dejó esperando una revisión.',
     'Cuenta las liquidaciones del periodo con estatus «revisar». No cuenta las rechazadas.',

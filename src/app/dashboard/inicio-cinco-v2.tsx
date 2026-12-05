@@ -8,7 +8,7 @@ import { moduloProximamenteDeRuta, rutaProximamente } from '@/lib/auth/visibilid
 import { Chip, EsqTarjetaV2, Tarjeta } from '@/app/ui-v2/componentes';
 import { Columnas } from '@/app/ui-v2/graficas';
 import { EsqueletoPortada } from '@/app/ui-v2/esqueletos';
-import { itemsKpi } from './resumen-tarjetas';
+import { itemsKpi, itemsKpiDesgloses } from './resumen-tarjetas';
 import { getT } from '@/lib/i18n/servidor';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 import { AvisoSinFlota } from './sin-flota';
@@ -87,7 +87,8 @@ export async function InicioCincoV2({
   // La tira de cifras de la portada (Rovaq «Hoy»): las MISMAS cuatro del Resumen de las cuentas generales, sin pesos (esta lectura va con
   // `veDinero=false`). En una flota nueva «0 por revisar» leería como medición de algo que no existe: ahí cada celda dice «sin dato».
   // Rovaq «Hoy»: cada celda lleva su línea de procedencia («● Observado · fuente · periodo»): lo leído de la fuente se marca Observado; sin dato no hay sello.
-  const cifras = itemsKpi(d, sufijo, puede, t).map((c) => (flotaNueva ? { ...c, valor: null, sello: undefined } : c.sello && c.valor !== null && c.valor !== undefined && c.tipo === undefined ? { ...c, tipo: 'observado' as const } : c));
+  const porDesgloses = desgloses && d.kpis?.viajesLiquidados === 0 && d.kpis.porRevisar === 0 ? desgloses : null;
+  const cifras = (porDesgloses ? itemsKpiDesgloses(d, porDesgloses, sufijo, puede, t) : itemsKpi(d, sufijo, puede, t)).map((c) => (flotaNueva ? { ...c, valor: null, sello: undefined } : c.sello && c.valor !== null && c.valor !== undefined && c.tipo === undefined ? { ...c, tipo: 'observado' as const } : c));
 
   // Cifras de las filas inferiores: se pintan solo las que existen (importe/extemporáneos para dueño y finanzas, la serie real de cierres).
   const cartasInferiores = [verPesos ? 'importe' : null, verPesos ? 'extemporaneos' : null, serieCierres ? 'cierres' : null].filter((x) => x !== null);
