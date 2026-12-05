@@ -1,5 +1,5 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- arnés de prueba limitado a mkdtemp/tmp y rutas fijas del repo */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterAll, afterEach } from 'vitest';
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, chmodSync, rmSync, symlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -27,11 +27,18 @@ import { join } from 'node:path';
 // dejar un literal con forma de credencial en el diff.
 const SUPABASE_FALSO = ['postgres://postgres:', 'no-es-una-clave-real', '@db.abcdefgh.supabase.co:5432/postgres'].join('');
 
+// Un `supabase` que no responde, delante en el PATH: sin él, con una pila local encendida el caso «sin DATABASE_URL» la
+// detectaba y SEMBRABA la base local de quien corriera las pruebas.
+const SIN_PILA = mkdtempSync(join(tmpdir(), 'seed-sin-pila-'));
+writeFileSync(join(SIN_PILA, 'supabase'), '#!/bin/sh\nexit 1\n');
+chmodSync(join(SIN_PILA, 'supabase'), 0o755);
+afterAll(() => rmSync(SIN_PILA, { recursive: true, force: true }));
+
 /** Corre el seed y devuelve su salida y su código, sin dejar que lance. */
 function correrSeed(url: string, args: string[] = []) {
   try {
     const salida = execFileSync('bash', ['scripts/seed.sh', ...args], {
-      env: { ...process.env, DATABASE_URL: url },
+      env: { ...process.env, DATABASE_URL: url, SUPABASE_DB_URL: '', PATH: `${SIN_PILA}:${process.env.PATH ?? ''}` },
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     });
