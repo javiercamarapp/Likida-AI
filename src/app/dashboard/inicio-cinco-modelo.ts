@@ -137,6 +137,8 @@ export function esFlotaNueva(e: {
 
 /** Lo que el Inicio sabe del canal de desgloses externos de la flota (lo lee `leerActividadDesgloses`). */
 export interface ActividadDesgloses {
+  /** Lo que espera a una persona en «Necesitan atención». `null` = no se pudo contar. */
+  atencion?: number | null;
   /** Desgloses recibidos en el periodo del Resumen. */
   recibidos: number;
   /** Entregas enviadas o entregadas en el periodo. */
@@ -189,6 +191,17 @@ export function cuandoMx(iso: string, ahora: number): string {
 }
 
 // ── Fila «viajes en curso» de «Hoy» ───────────────────────────────────────
+
+/** La fila de lo que las liquidaciones del sistema de la flota dejan esperando decisión: sin ella el Inicio decía «sin pendientes». */
+export function filaAtencionDesgloses(n: number | null | undefined, enlace: string | null, t: TResto = T_RESTO_ES): FilaAtencion | null {
+  if (n === undefined || n === 0) return null;
+  const titulo = t('op.bitacoras_en_atencion');
+  if (n === null) return { id: 'desgloses-sin-lectura', severidad: 'atencion', titulo, detalle: t('op.no_se_pudo_leer_ahora_no'), href: null, sinPendiente: true };
+  return {
+    id: 'desgloses-atencion', severidad: 'accion', titulo: `${titulo}: ${n}`, detalle: t('op.esperan_una_decision_tuya'), href: enlace,
+    queSignifica: t('op.esperan_una_decision_tuya'), queHacer: t('op.abre_necesitan_atencion'), fuente: t('op.liquidaciones_de_tu_sistema_ahora'), textoAccion: t('op.revisar_liquidaciones'),
+  };
+}
 
 /** La fila informativa de viajes abiertos. 0 → sin fila (el relleno honesto dice «sin pendientes»); `null` → se confiesa que no se pudo leer. */
 export function filaViajesEnCurso(n: number | null, enlace: string | null, t: TResto = T_RESTO_ES): FilaAtencion | null {

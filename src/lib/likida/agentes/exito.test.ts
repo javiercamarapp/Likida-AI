@@ -176,10 +176,20 @@ describe('onboarding — el checklist medible, con null distinto de pendiente', 
     respuestas.set('cola_aprobacion', [{ data: null, count: 0, error: null }]);
     respuestas.set('tenant', [{ data: [{ id: FLOTA.id, nombre: FLOTA.nombre, created_at: '2026-07-01T00:00:00Z', config: null }], error: null }]);
     respuestas.set('viaje', [{ data: null, count: 0, error: null }]);
+    respuestas.set('liquidacion_externa', [{ data: null, count: 0, error: null }]);
     const r = await correrAgenteExito('onboarding_cliente', 'cron', '2026-08-27');
     expect(r).toMatchObject({ resultado: 'corrio', piezas: 1, costoUsd: 0 });
     expect(alertarOperador).toHaveBeenCalledWith('exito.onboarding_muerto', expect.objectContaining({ codigo: 'exito_onboarding_sin_primer_viaje' }));
     expect(encolarPieza).toHaveBeenCalledWith(expect.objectContaining({ agente: 'onboarding_cliente', tipo: 'parte_onboarding' }));
+  });
+
+  it('sin viajes pero con liquidaciones externas ya arrancó: no alerta', async () => {
+    respuestas.set('cola_aprobacion', [{ data: null, count: 0, error: null }]);
+    respuestas.set('tenant', [{ data: [{ id: FLOTA.id, nombre: FLOTA.nombre, created_at: '2026-07-01T00:00:00Z', config: null }], error: null }]);
+    respuestas.set('viaje', [{ data: null, count: 0, error: null }]);
+    respuestas.set('liquidacion_externa', [{ data: null, count: 12, error: null }]);
+    await correrAgenteExito('onboarding_cliente', 'cron', '2026-08-27');
+    expect(alertarOperador).not.toHaveBeenCalledWith('exito.onboarding_muerto', expect.anything());
   });
 
   it('si el parte de hoy ya está, no se fabrica otro (idempotencia por periodo)', async () => {
@@ -615,6 +625,15 @@ describe('soporte — el reloj se deriva, y «sin SLA» no es «vencido»', () =
     expect(r.piezas).toBe(1);
     // El orden importa: la alerta salió antes de que la pieza entrara.
     expect(alertarOperador.mock.invocationCallOrder[0]).toBeLessThan(encolarPieza.mock.invocationCallOrder[0]);
+  });
+
+  it('el SLA vencido de una cuenta DEMO sale en el parte pero no alerta', async () => {
+    respuestas.set('ticket_soporte', [{ data: [{ id: TICKET.id, tenant_id: FLOTA.id, asunto: TICKET.asunto, categoria: 'facturacion', prioridad: 'alta', estado: 'abierto', abierto_en: TICKET.abiertoEn, vence_en: TICKET.venceEn, tenant: { nombre: 'DEMO GENERAL' } }], error: null }]);
+    respuestas.set('ticket_mensaje', [{ data: [], error: null }]);
+    respuestas.set('cola_aprobacion', [{ data: null, count: 0, error: null }]);
+    const r = await correrAgenteExito('soporte', 'cron', '2026-08-27', new Date(AHORA));
+    expect(alertarOperador).not.toHaveBeenCalled();
+    expect(r.piezas).toBe(1);
   });
 
   it('sin tickets vivos no se encola nada y se dice por qué', async () => {

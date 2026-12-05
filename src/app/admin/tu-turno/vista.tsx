@@ -213,7 +213,7 @@ export function VistaTuTurno({
           },
           {
             etiqueta: t('tu_turno_vista.envios_por_aprobar'), valor: envios.length, formato: 'entero',
-            nota: cola && cola.diasMasVieja !== null ? `${t('aprobaciones.kpi_mas_vieja')}: ${t('aprobaciones.kpi_dias', { n: cola.diasMasVieja })}` : undefined,
+            nota: cola && cola.diasMasVieja !== null ? `${t('aprobaciones.kpi_mas_vieja')}: ${t('aprobaciones.kpi_dias', { n: Math.floor(cola.diasMasVieja) })}` : undefined,
           },
           {
             etiqueta: t('tu_turno_vista.cambios_por_aprobar'), formato: 'entero',

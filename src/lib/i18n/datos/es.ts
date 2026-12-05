@@ -281,6 +281,7 @@ export const datosEs = {
   'portal_pago.xml_sin_fecha': 'El XML no trae ningún pago con fecha {fechaPago}: la fecha del complemento no coincide con la que capturaste. Corrígelo, o registra el complemento sin archivo y compártelo por tu canal de siempre.',
   'portal_pago.xml_otro_importe': 'El importe del XML no coincide con el que capturaste ({importe}): revisa que sea el complemento de ese pago. Corrígelo, o registra el complemento sin archivo y compártelo por tu canal de siempre.',
   'cola.el_correo_dice_clientes_reales': 'El correo dice "clientes reales" — ninguna empresa ha firmado; la frase permitida es "en pláticas con transportistas como...". Pieza descartada.',
+  'cola.el_correo_afirma_algo_falso': 'El correo afirma algo que no es cierto (la validación ante el SAT, cargos extra o el precio de liquidar a mano). Pieza descartada.',
   'cola.el_correo_trae_guion_largo': 'El correo trae guion largo (—) — el formato de campaña los prohíbe. Pieza descartada.',
   'cola.el_correo_nombra_a_como': 'El correo nombra a "{nombreNoAutorizado}" como tracción — nombre de tercero no autorizado (TRACCION_PUBLICABLE vacía por default). Pieza descartada.',
   'cola.el_tipo_de_pieza_va': 'El tipo de pieza va en minúsculas/números/guión bajo (2-40).',

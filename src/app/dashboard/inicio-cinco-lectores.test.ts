@@ -9,6 +9,8 @@ vi.mock('@/lib/likida/liquidacion_externa/repo_correo', () => ({
   listarDesgloses: (...a: unknown[]) => d.listar(...a), contarParaInsights: (...a: unknown[]) => d.insights(...a),
 }));
 
+vi.mock('@/lib/likida/liquidacion_externa/atencion_lectura', () => ({ contarAtencion: async () => 7 }));
+
 const { leerActividadDesgloses, leerPesosInicio, leerUltimasCorridas, leerViajesEnCurso } = await import('./inicio-cinco-lectores');
 
 const BUENAS = { importeDecena: { valor: 1 }, extemporaneos: { valor: 2 } };
@@ -71,7 +73,7 @@ describe('leerActividadDesgloses (C08)', () => {
   it('con desgloses: recibidos del periodo, enviados (enviada + entregada) y la última llegada', async () => {
     d.listar.mockResolvedValue({ ok: true, valor: { items: [{ creadoEn: '2026-10-30T12:00:00Z' }], siguiente: null } });
     d.insights.mockResolvedValue({ ok: true, valor: { desgloses: 31, entregasPorEstado: { enviada: 2, entregada: 10, omitida: 19 }, excepcionesAbiertas: 0 } });
-    expect(await leerActividadDesgloses('t-1', DESDE, HASTA)).toEqual({ recibidos: 31, enviados: 12, ultimaLlegada: '2026-10-30T12:00:00Z' });
+    expect(await leerActividadDesgloses('t-1', DESDE, HASTA)).toEqual({ recibidos: 31, enviados: 12, ultimaLlegada: '2026-10-30T12:00:00Z', atencion: 7 });
     expect(d.insights).toHaveBeenCalledWith('t-1', DESDE, HASTA);
   });
   it('sin un solo desglose o sin tablas: undefined (la flota no usa ese canal)', async () => {

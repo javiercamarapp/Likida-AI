@@ -25,6 +25,7 @@ import { urlBaja } from '@/lib/correo/baja';
 import { pieAvisoProspectos } from '@/lib/likida/privacidad';
 import { hoyMx } from '@/lib/formato';
 import { TRACCION_PUBLICABLE, nombreTraccionNoAutorizado } from '../traccion';
+import { PATRON_LIKE_CUENTA_DEMO } from '@/lib/saas/cuenta_demo';
 
 /** El tope de correos FRÍOS aprobados por día (Fase 2: "20–40, máximo" —
  *  reputación del dominio + lo que el embudo humano digiere). Vive en
@@ -56,6 +57,14 @@ export const TIPOS_ENVIABLES: readonly string[] = TIPOS_CAMPANA;
 // fuente que leen también el prompt del redactor, los partes y los artículos).
 export { TRACCION_PUBLICABLE };
 
+/** Las tres afirmaciones falsas que el modelo sí llegó a escribir (bandeja del 4-dic-2026). PURA. */
+function afirmaAlgoFalso(texto: string): boolean {
+  const t = texto.replace(/\s+/g, ' ');
+  return /\b(elimin|quit|evit)\w*[^.]{0,60}\bvalidaci[oó]n de facturas/i.test(t)
+    || /sin cargos? extra/i.test(t)
+    || /\bliquidar (sus |cada )?viajes? a mano (por|a|en) (solo )?\$ ?35/i.test(t);
+}
+
 /** El verificador ESTRUCTURAL del formato de campaña — los guardarraíles
  *  cazados en vivo: jamás "clientes reales" (ninguna empresa ha firmado; la
  *  frase permitida es "en pláticas con..."), sin guiones largos, y jamás un
@@ -66,6 +75,9 @@ export { TRACCION_PUBLICABLE };
 export function verificarFormatoCampana(texto: string): void {
   if (/clientes?\s+reales/i.test(texto)) {
     throw datoInvalido('cola.el_correo_dice_clientes_reales');
+  }
+  if (afirmaAlgoFalso(texto)) {
+    throw datoInvalido('cola.el_correo_afirma_algo_falso');
   }
   if (texto.includes('—')) {
     throw datoInvalido('cola.el_correo_trae_guion_largo');
@@ -688,18 +700,29 @@ export async function enviarPiezaPorCorreo(
  * esta lectura nadie se entera de que envejecen. La consume el heartbeat de
  * 5 minutos (cron wa-pendientes). LANZA ante error: "0 vencidas" con la
  * base caída sería la mentira exacta que el SLA existe para evitar.
+ *
+ * Las piezas de cuentas DEMO (`cuenta_demo.ts`) no alertan: sus incidentes son
+ * sembrados. Se restan en vez de filtrar con un join, porque las piezas sin
+ * flota (`tenant_id` nulo) tienen que seguir contando.
  */
 export async function urgentesVencidas(minutos = 10): Promise<number> {
   const corte = new Date(Date.now() - minutos * 60_000).toISOString();
-  const { count, error } = await supabaseAdmin()
-    .from('cola_aprobacion')
-    .select('id', { count: 'exact', head: true })
-    .eq('estado', 'pendiente')
-    .eq('prioridad', 'urgente')
-    .lte('creado_en', corte);
-  if (error) throw new Error(`urgentesVencidas: ${error.message}`);
-  if (typeof count !== 'number') throw new Error('urgentesVencidas: la base no devolvió el conteo');
-  return count;
+  const contar = async (soloDemo: boolean): Promise<number> => {
+    let q = supabaseAdmin()
+      .from('cola_aprobacion')
+      .select(soloDemo ? 'id, tenant!inner(nombre)' : 'id', { count: 'exact', head: true })
+      .eq('estado', 'pendiente')
+      .eq('prioridad', 'urgente')
+      .lte('creado_en', corte);
+    if (soloDemo) q = q.like('tenant.nombre', PATRON_LIKE_CUENTA_DEMO);
+    const { count, error } = await q;
+    if (error) throw new Error(`urgentesVencidas: ${error.message}`);
+    if (typeof count !== 'number') throw new Error('urgentesVencidas: la base no devolvió el conteo');
+    return count;
+  };
+  const todas = await contar(false);
+  if (todas === 0) return 0;
+  return Math.max(0, todas - await contar(true));
 }
 
 /**

@@ -35,6 +35,7 @@ function builder(tabla: string) {
     neq: () => b,
     not: () => b,
     ilike: () => b,
+    like: () => b,
     is: (c: string, v: unknown) => { r.is.push([c, v]); return b; },
     in: (c: string, v: unknown) => { r.inn.push([c, v]); return b; },
     gte: () => b,
@@ -66,7 +67,7 @@ vi.mock('@/lib/correo/enviar', () => ({ enviarCorreo: (...a: unknown[]) => envia
 
 const {
   encolarPieza, aprobarPieza, rechazarPieza, marcarEnviada, enviarPiezaPorCorreo,
-  rebotesRecientes, correosSuprimidos, aprobadasSinEnviar, TIPOS_ENVIABLES, liberarEnvioAmbiguo,
+  rebotesRecientes, correosSuprimidos, aprobadasSinEnviar, TIPOS_ENVIABLES, liberarEnvioAmbiguo, urgentesVencidas,
 } = await import('./cola');
 const { DatoInvalido } = await import('../errores');
 const { verificarBaja } = await import('@/lib/correo/baja');
@@ -655,5 +656,35 @@ describe('A36-R11-01 — liberar un envío ambiguo tras verificar en Resend que 
     const r = await liberarEnvioAmbiguo('p-1', 'u-1');
     expect(r).toEqual({ reservaLiberada: false });
     expect(logs.error).toHaveBeenCalled();
+  });
+});
+
+describe('urgentesVencidas — las cuentas DEMO no alertan', () => {
+  const conteo = (count: number) => ({ data: null, count, error: null });
+
+  it('resta las piezas de cuentas DEMO', async () => {
+    respuestas.set('cola_aprobacion', [conteo(9), conteo(7)]);
+    expect(await urgentesVencidas()).toBe(2);
+  });
+
+  it('sin urgentes vencidas no hace la segunda lectura', async () => {
+    respuestas.set('cola_aprobacion', [conteo(0)]);
+    expect(await urgentesVencidas()).toBe(0);
+    expect(de('cola_aprobacion', 'select')).toHaveLength(1);
+  });
+
+  it('lanza si la lectura de las demo falla: no inventa un conteo', async () => {
+    respuestas.set('cola_aprobacion', [conteo(3), { data: null, error: { message: 'caída' } }]);
+    await expect(urgentesVencidas()).rejects.toThrow('urgentesVencidas: caída');
+  });
+});
+
+describe('afirmaciones falsas en un correo de campaña', () => {
+  it('se rechazan las tres que el modelo escribió; el texto correcto pasa', async () => {
+    const { verificarFormatoCampana } = await import('./cola');
+    for (const malo of ['Eliminamos la captura manual y la validación de facturas ante el SAT.', 'Paga $35 por viaje, sin cargos extra.', 'Puede liquidar viajes a mano por solo $35 MXN.']) {
+      expect(() => verificarFormatoCampana(malo)).toThrow();
+    }
+    expect(() => verificarFormatoCampana('Con Likida son $35 MXN por viaje liquidado, con validación de facturas ante el SAT.')).not.toThrow();
   });
 });

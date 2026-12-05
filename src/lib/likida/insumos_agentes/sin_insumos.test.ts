@@ -29,6 +29,11 @@ describe('agentes sin insumos', () => {
     await avisarAgentesSinInsumos({ flotas: async () => ['f2'], ultimos, alertar }, AHORA);
     expect(alertar).not.toHaveBeenCalled();
 
+    // Nunca llegó nada a ninguno: no ha arrancado, no se avisa a diario.
+    const nada = async () => ({ peajes: null, carta_porte: null, vigia: null, conductor: null });
+    await expect(avisarAgentesSinInsumos({ flotas: async () => ['f3'], ultimos: nada, alertar }, AHORA)).resolves.toEqual({ flotasConFaltantes: 0 });
+    expect(alertar).not.toHaveBeenCalled();
+
     await expect(avisarAgentesSinInsumos({ flotas: async () => { throw new Error('base caída'); }, ultimos, alertar }, AHORA)).resolves.toEqual({ flotasConFaltantes: 0 });
   });
 });

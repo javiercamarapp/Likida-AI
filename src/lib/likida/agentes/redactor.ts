@@ -37,7 +37,8 @@ import { normalizarEstadoProspecto } from '../vendedores';
 const CIFRAS_CANONICAS = `- $35 MXN por viaje liquidado, un tercio del costo del ciclo (tabulador: $38 hasta 500 viajes/mes · $35 de 500 a 5,000 · $31 arriba de 5,000; piso $9,500 MXN/mes)
 - costo del ciclo completo ≈ $105 MXN por viaje (banda $94–115), porque lo tocan cinco puestos — tráfico, liquidación, facturación y cierre contable — no solo el liquidador
 - estímulos: IEPS del diésel y 50% del peaje (sin porcentajes de ahorro inventados)
-- validación de facturas ante el SAT`;
+- validación de facturas ante el SAT (Likida SÍ valida: jamás digas que elimina, quita o evita esa validación)
+- $35 es el precio de Likida y $105 lo que hoy cuesta el ciclo: nunca digas que liquidar A MANO cuesta $35, ni prometas "sin cargos extra"`;
 
 const SYSTEM = `Eres el redactor de primeros correos de Likida (liquidación de viajes de flotas de carga en México).
 
@@ -192,6 +193,14 @@ export function pasaCompuertaIcp(p: { scian: string | null; fuente: string; simi
   if ((FUENTES_ICP_VETADAS as readonly string[]).includes(p.fuente)) return true;
   if (typeof p.similitudIcpPct === 'number' && p.similitudIcpPct >= UMBRAL_SIMILITUD_ICP) return true;
   return false;
+}
+
+/** El producto es liquidación de flotas de CARGA: el transporte de pasajeros (SCIAN 485 y 487, o un nombre que lo dice) no se
+ *  redacta solo, aunque caiga dentro del sector 48-49. PURA. */
+export function esTransporteDePasajeros(p: { scian: string | null; empresa: string | null }): boolean {
+  const scian = p.scian?.trim() ?? '';
+  if (scian.startsWith('485') || scian.startsWith('487')) return true;
+  return /\b(turismos?|tur[ií]stic\w*|pasajeros?|pasaje|colectivos|tours|taxis)\b/i.test(p.empresa ?? '');
 }
 
 /** A37-S28-01: la MISMA compuerta de ICP, pero como filtro PostgREST (`or=`) para aplicarla EN LA CONSULTA del

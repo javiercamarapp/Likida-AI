@@ -2,7 +2,7 @@
 // lleva DIAS_SIN_INSUMOS días (o nunca) sin recibir insumos. Nunca lanza: corre al final del runner y no puede tumbarlo.
 import { logger } from '@/lib/logger';
 import { hoyMx } from '@/lib/formato';
-import { DIAS_SIN_INSUMOS, agentesSinInsumos, lineaSinInsumos, type UltimosInsumos } from './sin_insumos';
+import { AGENTES_CON_INSUMO, DIAS_SIN_INSUMOS, agentesSinInsumos, lineaSinInsumos, type UltimosInsumos } from './sin_insumos';
 
 export interface DepsAvisoSinInsumos {
   flotas(): Promise<Iterable<string>>;
@@ -18,6 +18,8 @@ export async function avisarAgentesSinInsumos(deps: DepsAvisoSinInsumos, ahora: 
     const conFaltantes: Array<{ tenantId: string; linea: string }> = [];
     for (const tenantId of await deps.flotas()) {
       const faltan = agentesSinInsumos(await deps.ultimos(tenantId), ahora);
+      // Nunca llegó nada a NINGUNO: esa flota no ha arrancado estos agentes (lo vigila el onboarding), no es algo que se cortó.
+      if (faltan.length === AGENTES_CON_INSUMO.length && faltan.every((f) => f.dias === null)) continue;
       if (faltan.length > 0) conFaltantes.push({ tenantId, linea: lineaSinInsumos(faltan) });
     }
     if (conFaltantes.length === 0) return { flotasConFaltantes: 0 };

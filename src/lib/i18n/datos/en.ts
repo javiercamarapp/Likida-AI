@@ -280,6 +280,7 @@ export const datosEn: Record<keyof typeof import('./es').datosEs, string> = {
   'portal_pago.xml_sin_fecha': 'The XML has no payment dated {fechaPago}: the complement date does not match the one you entered. Correct it, or register the complement without a file and share it through your usual channel.',
   'portal_pago.xml_otro_importe': 'The XML amount does not match the one you entered ({importe}): check that it is the complement of that payment. Correct it, or register the complement without a file and share it through your usual channel.',
   'cola.el_correo_dice_clientes_reales': 'The email says "real customers" - no company has signed; the allowed phrase is "in talks with carriers such as...". Piece discarded.',
+  'cola.el_correo_afirma_algo_falso': 'The email states something untrue (SAT validation, extra charges or the price of manual settlement). Piece discarded.',
   'cola.el_correo_trae_guion_largo': 'The email contains a long dash (—) - the campaign format forbids them. Piece discarded.',
   'cola.el_correo_nombra_a_como': 'The email names "{nombreNoAutorizado}" as traction - a third-party name that is not authorized (TRACCION_PUBLICABLE is empty by default). Piece discarded.',
   'cola.el_tipo_de_pieza_va': 'The piece type must be lowercase letters/numbers/underscore (2-40).',

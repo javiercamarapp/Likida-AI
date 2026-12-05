@@ -7,6 +7,7 @@ import { leerCifrasPesosCincoAgentes } from './cinco-agentes-cifras';
 import { cifrasSinDato, type CifrasPesosCincoAgentes } from './cinco-agentes-cifras-modelo';
 import { FICHAS_CINCO_AGENTES } from './inicio-cinco-fichas';
 import { getT } from '@/lib/i18n/servidor';
+import { contarAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
 import { contarParaInsights, listarDesgloses } from '@/lib/likida/liquidacion_externa/repo_correo';
 import type { ActividadDesgloses } from './inicio-cinco-modelo';
 
@@ -91,7 +92,7 @@ export async function leerActividadDesgloses(tenantId: string, desde: Date, hast
     const ultimaLlegada = ultimo.valor.items[0]?.creadoEn ?? null;
     if (ultimaLlegada === null) return undefined;
     const e = conteo.valor.entregasPorEstado;
-    return { recibidos: conteo.valor.desgloses, enviados: (e.enviada ?? 0) + (e.entregada ?? 0), ultimaLlegada };
+    return { recibidos: conteo.valor.desgloses, enviados: (e.enviada ?? 0) + (e.entregada ?? 0), ultimaLlegada, atencion: await contarAtencion(tenantId) };
   } catch (e) {
     logger.warn('inicio_cinco.desgloses', { tenant: tenantId, err: e instanceof Error ? e.name : 'desconocido' });
     return null;

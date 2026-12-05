@@ -1361,10 +1361,10 @@ async function avisarSinInsumosEnLaManana(ahoraMs: number = Date.now()): Promise
   const hora = Number(horaMx(new Date(ahoraMs).toISOString()).slice(0, 2));
   if (!(hora >= VENTANA_AVISO_BANDEJA_MX[0] && hora < VENTANA_AVISO_BANDEJA_MX[1])) return;
   try {
-    const [{ avisarAgentesSinInsumos }, { leerUltimosInsumos }, { tenantsConPerfil }] = await Promise.all([
+    const [{ avisarAgentesSinInsumos }, { leerUltimosInsumos, sinCuentasDemo }, { tenantsConPerfil }] = await Promise.all([
       import('../insumos_agentes/aviso'), import('../insumos_agentes/lectura'), import('@/lib/auth/perfil_tenant'),
     ]);
-    await avisarAgentesSinInsumos({ flotas: tenantsConPerfil, ultimos: leerUltimosInsumos, alertar: alertarOperador }, new Date(ahoraMs));
+    await avisarAgentesSinInsumos({ flotas: async () => sinCuentasDemo(await tenantsConPerfil()), ultimos: leerUltimosInsumos, alertar: alertarOperador }, new Date(ahoraMs));
   } catch (e) {
     logger.warn('runner.sin_insumos_error', { err: e instanceof Error ? e.message : String(e) });
   }
