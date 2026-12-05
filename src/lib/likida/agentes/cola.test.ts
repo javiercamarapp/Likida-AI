@@ -678,3 +678,13 @@ describe('urgentesVencidas — las cuentas DEMO no alertan', () => {
     await expect(urgentesVencidas()).rejects.toThrow('urgentesVencidas: caída');
   });
 });
+
+describe('afirmaciones falsas en un correo de campaña', () => {
+  it('se rechazan las tres que el modelo escribió; el texto correcto pasa', async () => {
+    const { verificarFormatoCampana } = await import('./cola');
+    for (const malo of ['Eliminamos la captura manual y la validación de facturas ante el SAT.', 'Paga $35 por viaje, sin cargos extra.', 'Puede liquidar viajes a mano por solo $35 MXN.']) {
+      expect(() => verificarFormatoCampana(malo)).toThrow();
+    }
+    expect(() => verificarFormatoCampana('Con Likida son $35 MXN por viaje liquidado, con validación de facturas ante el SAT.')).not.toThrow();
+  });
+});
