@@ -8,7 +8,7 @@
 
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '@/lib/likida/presupuesto';
-import { conteo, exigir } from '@/lib/likida/pg';
+import { conteo, exigir, IDS_POR_TANDA } from '@/lib/likida/pg';
 import { leerConTope } from './lectura_paginada';
 import { logger } from '@/lib/logger';
 import { hoyMx } from '@/lib/formato';
@@ -17,11 +17,14 @@ import { leerReferencia, type ClienteRef, type ReglaReferencia, type ViajeRefere
 
 const TOPE_VIAJES = 5000;
 /**
- * Ids por lote al filtrar con `.in(...)`. PostgREST corta cada respuesta en 1,000
- * filas (`max_rows`), así que una lista más larga que eso pierde filas sin avisar.
- * Ver A67-REN-01 en `cargarInsumosReferencia`.
+ * Ids por lote al filtrar con `.in(...)`. Un `.in()` tiene DOS techos y los dos
+ * son mudos: PostgREST corta cada respuesta en 1,000 filas (`max_rows`), y la
+ * lista entera viaja EN LA URL, así que puede rebotar en el proxy antes de
+ * llegar. Se reusa `IDS_POR_TANDA` (200) de `pg.ts`, que es la medida que ya
+ * respeta los dos: 200 UUIDs son ~7.5 KB, debajo del techo típico de 8 KB.
+ * Ver A67-REN-01 (el recorte) y A68-BAC-01 (la URL) en `cargarInsumosReferencia`.
  */
-const IDS_POR_LOTE = 1000;
+const IDS_POR_LOTE = IDS_POR_TANDA;
 
 /** Corre `leer` por lotes de `IDS_POR_LOTE` ids y concatena. Lista vacía: cero consultas. */
 async function enLotesDeIds<T>(ids: readonly string[], leer: (lote: string[]) => Promise<T[]>): Promise<T[]> {
@@ -85,9 +88,10 @@ export async function cargarInsumosReferencia(tenantId: string, opciones: { viaj
   // los DESCARTABA: el tablero subcontaba sin una sola señal, y `truncado` no se
   // encendía porque el recorte no es un error.
   //
-  // Se piden en lotes de 1,000 ids. Filtrando por llave (`id` / `viaje_id`) cada
-  // lote devuelve a lo más una fila por id, así que ningún lote llega al tope y
-  // no hace falta paginar dentro de él.
+  // Se piden en lotes de `IDS_POR_LOTE` ids. Filtrando por llave (`id` / `viaje_id`)
+  // cada lote devuelve a lo más una fila por id, así que ningún lote llega al
+  // recorte de 1,000 y no hace falta paginar dentro de él; y con 200 por lote la
+  // lista tampoco desborda la URL (A68-BAC-01).
   const filasViaje = await enLotesDeIds(ids, async (lote) => {
     const r = await acotada(supabaseAdmin().from('viaje').select('id, cliente_id').eq('tenant_id', tenantId).in('id', lote), 'cpref.viajes');
     return (exigir(r, 'cpref.viajes') ?? []) as unknown as Array<{ id: string; cliente_id: string | null }>;
