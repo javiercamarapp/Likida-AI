@@ -421,7 +421,7 @@ El procedimiento, entonces:
 
 ```bash
 RESPALDO_VERIFICADO=1 bash scripts/aplicar-migraciones-y-humos.sh   # 1. migraciones a producción (dry-run + CLI fijada; A37-L-09: confirma el respaldo antes)
-curl -s https://app.likida.ai/api/health | grep -o '"migracion":{[^}]*}'   # 2. atras:0, adelante:0
+curl -s -H "x-health-token: $HEALTH_TOKEN" https://app.likida.ai/api/health | grep -o '"migracion":{[^}]*}'   # 2. atras:0, adelante:0 (sin token NO viene este campo)
 git commit -m 'fix(x): … [deploy]' && git push   # 3. ahora sí construye
 # 4. COMPROBAR QUE CONSTRUYÓ — este paso no es opcional (ver más abajo)
 curl -s https://app.likida.ai/api/health | grep -o '"version":"[^"]*"'   # ¿es tu sha corto?
@@ -522,7 +522,8 @@ consume de dos formas:
   silencioso del `ignoreCommand`.
 
 ```bash
-curl -s https://app.likida.ai/api/health   # {"ok":true,"db":"ok","sentry":"configurado","version":"553bee7",...}
+# Con token, la respuesta completa; sin token sólo el pulso (`acceso:"publico"`), que dice `ok` aunque la base esté caída.
+curl -s -H "x-health-token: $HEALTH_TOKEN" https://app.likida.ai/api/health   # {"ok":true,"status":"ok","checks":{"db":"ok","crons":"ok"},"version":"553bee7","migracion":{...},...}
 ```
 
 Lee solo el asunto a propósito: con el mensaje completo, cualquier commit que
