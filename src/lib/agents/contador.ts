@@ -45,6 +45,19 @@ RESPUESTA: la afirmación central (o la abstención, dicha claro).
 FUNDAMENTO: las citas, cada una con su nivel (ley/reglamento/regla/criterio/política).
 CERTEZA: AFIRMABLE, CON RESERVA (di cuál) o NO AFIRMABLE (di qué falta y el siguiente paso).`;
 
+/**
+ * El fin de la ÚLTIMA semana de una ficha de datos semanales
+ * (`- vigencia: YYYY-MM-DD a YYYY-MM-DD`), o null si la ficha no es de esa
+ * forma. Se toma el máximo y no la última línea: el orden del archivo no es
+ * un invariante que nadie vigile.
+ */
+function ultimaSemanaDe(texto: string): string | null {
+  const fines = [...texto.matchAll(/^\s*-\s*vigencia:\s*\d{4}-\d{2}-\d{2}\s+a\s+(\d{4}-\d{2}-\d{2})\s*$/gm)]
+    .map((m) => m[1])
+    .sort();
+  return fines.at(-1) ?? null;
+}
+
 /** El corpus tal cual viaja en el prompt: fichas separadas y nombradas. */
 export function corpusContador(hoy: Date = new Date()): string {
   const dia = hoyMx(hoy);
@@ -54,7 +67,22 @@ export function corpusContador(hoy: Date = new Date()): string {
       // Antes del vencimiento el encabezado (y por tanto el hash del prompt) no cambia.
       const hasta = /^fecha_vigencia_hasta:\s*"?(\d{4}-\d{2}-\d{2})/m.exec(f.texto)?.[1] ?? null;
       const marca = exigibleVencida(hasta, dia) ? ` — VENCIDA el ${hasta}: NO la afirmes como vigente; solo di que ya no rige` : '';
-      return `───────── FICHA ${f.archivo}${marca} ─────────\n${f.texto.trim()}`;
+      // A70-AGE-01 (heredado de A69-FIS-03): una ficha de DATOS
+      // (`normas/datos/*.yaml`) no declara `fecha_vigencia_hasta` — su vigencia
+      // son los rangos semanales de su propia tabla, y el regex de arriba no los
+      // ve porque van indentados bajo `semanas:`. La tabla de cuotas del diésel
+      // termina el 2026-09-11 y viajaba ÍNTEGRA y SIN MARCA al prompt: el agente
+      // afirmaba $0.6787/litro con «CERTEZA: AFIRMABLE» meses después, mientras
+      // la calculadora pública sí tiene candado (`cuotaDieselVigente` devuelve
+      // null fuera de rango). El agente que le habla al comprador no lo tenía.
+      // NO se reusa la palabra «VENCIDA» a propósito: esto no es una norma
+      // derogada, son DATOS que se quedaron cortos, y el agente debe decir algo
+      // distinto — «falta capturar la semana», no «ya no rige».
+      const ultimoDato = marca ? null : ultimaSemanaDe(f.texto);
+      const marcaDatos = ultimoDato !== null && ultimoDato < dia
+        ? ` — DATOS SOLO HASTA EL ${ultimoDato}: NO afirmes una cuota de una semana posterior a esa fecha; di que falta capturarla`
+        : '';
+      return `───────── FICHA ${f.archivo}${marca}${marcaDatos} ─────────\n${f.texto.trim()}`;
     })
     .join('\n\n');
 }
