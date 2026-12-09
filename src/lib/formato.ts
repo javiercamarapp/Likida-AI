@@ -363,6 +363,27 @@ export function numero(n: number, idioma: IdiomaFormato = 'es'): string {
 }
 
 /**
+ * Una cifra de dinero SIN el signo de pesos, con dos decimales: `1,000.25`,
+ * `-1,000.25`, `0.00`.
+ *
+ * Existe para las tablas donde la moneda se declara una vez (en el encabezado o
+ * en la fila del total) y repetirla en cada renglón sería ruido — el caso es la
+ * tabla de conceptos del formato de la flota.
+ *
+ * A71-PRU-01: el redondeo del cero es contrato de ESTA función, no del llamador.
+ * `render_formato.ts` armaba la celda con un `Intl.NumberFormat` propio y la
+ * columna se dibuja con signo (`montoFirmado` devuelve `-monto`), así que una
+ * deducción de `monto: 0` daba `-0` e `Intl` conserva el signo del cero:
+ * «-0.00» en el renglón y «$0.00» en el total del MISMO papel, porque el total
+ * sí pasaba por `mxn()`. Se normaliza igual que `mxn` (A37-S25-08) para que las
+ * dos cifras del mismo documento no se lean distinto.
+ */
+export function cifraSinMoneda(n: number, idioma: IdiomaFormato = 'es'): string {
+  if (Math.abs(n) < 0.005) n = 0;
+  return n.toLocaleString(LOCALE_FORMATO[idioma], { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/**
  * Un porcentaje YA CALCULADO, como lo lee una persona: `42.9%`, `50%`.
  *
  * Recibe el número EN PUNTOS PORCENTUALES (42.9 → `"42.9%"`), no la fracción:
