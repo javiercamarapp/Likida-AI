@@ -33,7 +33,21 @@ vi.mock('@/lib/admin/salud', () => {
 });
 
 let global: 'encendido' | 'apagado' | 'ilegible' = 'encendido';
-vi.mock('@/lib/likida/interruptores', () => ({ leerInterruptor: async () => global }));
+// A72-AGE-01: la palanca propia del agente de diagnóstico. `estaApagado` falla
+// cerrado en producción (ilegible = apagado); aquí se gobierna por caso.
+let palancaDiagnostico: 'encendido' | 'apagado' = 'encendido';
+vi.mock('@/lib/likida/interruptores', () => ({
+  leerInterruptor: async () => global,
+  estaApagado: async (id: string) =>
+    id === 'agente:especialistas_incidente' ? palancaDiagnostico === 'apagado' : false,
+}));
+
+// Se espía SOLO `correrDiagnostico`; el resto del módulo es el real (mock parcial).
+const correrDiagnostico = vi.fn(async (..._a: unknown[]) => undefined as unknown);
+vi.mock('@/lib/admin/guardia-mejora', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  correrDiagnostico: (...a: unknown[]) => correrDiagnostico(...a),
+}));
 
 const vacia: ClasificacionGuardia = { fuentesCiegas: [], items: [], porSeveridad: { S1: 0, S2: 0, S3: 0, no_incidente: 0 }, limites: [] };
 const incidente = { severidad: 'S2' as const, regla: 'regla x', fuente: 'corridas', titulo: 'Corrida en fallo', flota: 'Flota X', desde: '2026-10-03T00:00:00Z', vence: null, href: null };
@@ -87,6 +101,7 @@ beforeEach(() => {
   sondeo = { respondio: true, httpStatus: 200, status: 'ok', db: 'ok', crons: 'ok', migracionAlDia: true };
   latidos = { 'wa-pendientes': ok, 'wa-outbox': ok, 'buzon-entrega': ok };
   avisoSale = true; registrarLatido.mockClear(); registrarEstado.mockClear(); alertarOperador.mockClear(); purgarObservabilidad.mockClear();
+  palancaDiagnostico = 'encendido'; correrDiagnostico.mockClear();
   barrido = { estado: 'apagado', reclamados: 0, enviados: 0, fallidos: 0 }; barrerAvisosSeguridad.mockClear(); anonimizarRedEventosSeguridad.mockClear(); anonimizarRedEventosSeguridad.mockResolvedValue(4);
   vi.useRealTimers();
 });
@@ -404,5 +419,37 @@ describe('alertas del webhook de liquidaciones', () => {
     webhookLiq = { estado: 'omitido' };
     await llamar();
     expect(registrarLatido).toHaveBeenLastCalledWith('guardia', 'ok', expect.objectContaining({ webhookLiq: expect.objectContaining({ silencio: { estado: 'sin_uso' } }) }));
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// A72-AGE-01 — LA PALANCA QUE NO APAGABA NADA.
+//
+// `agente:especialistas_incidente` está en `INTERRUPTORES`, se ofrece en
+// /admin/observabilidad y la admite el CHECK de la 0842, pero solo la leía el
+// candado 1 del runner. El camino que de verdad gasta y encola es ESTE cron:
+// apagarla dejaba la pantalla diciendo «apagado» mientras el agente seguía
+// llamando al modelo (2 × US$0.25 por pasada) y metiendo piezas
+// `diagnostico_alerta` que cuentan para la contrapresión global.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('la palanca del agente de diagnóstico apaga el camino que gasta (A72-AGE-01)', () => {
+  it('con la palanca ENCENDIDA el diagnóstico corre', async () => {
+    clasificacion = { ...vacia, items: [incidente] } as ClasificacionGuardia;
+    await llamar();
+    expect(correrDiagnostico).toHaveBeenCalled();
+  });
+
+  it('con la palanca APAGADA NO se llama al diagnóstico (no gasta ni encola)', async () => {
+    clasificacion = { ...vacia, items: [incidente] } as ClasificacionGuardia;
+    palancaDiagnostico = 'apagado';
+    await llamar();
+    expect(correrDiagnostico).not.toHaveBeenCalled();
+  });
+
+  it('apagarla no tumba la guardia: sigue registrando su latido', async () => {
+    palancaDiagnostico = 'apagado';
+    const r = await llamar();
+    expect(r.status).toBe(200);
+    expect(registrarLatido).toHaveBeenCalled();
   });
 });

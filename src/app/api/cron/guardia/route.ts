@@ -6,7 +6,7 @@ import { alertasIaDeDetalle, alertasIaEncendidas, correrAlertasIa } from '@/lib/
 import { correrAlertasWebhookLiq, webhookLiqDeDetalle } from '@/lib/likida/liquidacion_externa/alertas_webhook';
 import { lineasAgrupadas } from '@/lib/admin/agrupar-alertas';
 import { correrDiagnostico, estadoDiagnosticoDeDetalle, avisoTopeDiagnostico, evaluarQuemaSegura, lineasDeQuemaNueva, resumenQuema, quemaCompacta, quemaDeDetalle, ultimoCambioVisto } from '@/lib/admin/guardia-mejora';
-import { leerInterruptor } from '@/lib/likida/interruptores';
+import { estaApagado, leerInterruptor } from '@/lib/likida/interruptores';
 import { conRelojDuro } from '../_reloj_duro';
 import { appUrl } from '@/lib/env';
 import { correoConfigurado } from '@/lib/correo/enviar';
@@ -306,7 +306,17 @@ export async function GET(req: Request) {
     // APAGADO por omisión (DIAGNOSTICO_ALERTAS=encendido). Tope de US$20 al mes y falla cerrado si el gasto no se puede leer.
     // Solo propone (pieza en Aprobaciones); no ejecuta nada. Avisa una vez al cruzar el tope; la campana lo suma desde el latido.
     let diagnosticoDetalle: Record<string, unknown> | undefined;
-    if (Date.now() < vence - 15_000) {
+    // A72-AGE-01: la palanca `agente:especialistas_incidente` EXISTE, se ofrece en
+    // Observabilidad y la admite el CHECK de la 0842, pero hasta ahora solo la leía
+    // el candado 1 del runner. Este camino —el que de verdad gasta y encola— no la
+    // consultaba: apagarla dejaba la pantalla diciendo «apagado» mientras el agente
+    // seguía llamando al modelo (2 × US$0.25 por pasada) y metiendo piezas
+    // `diagnostico_alerta` que SÍ cuentan para la contrapresión global. Una palanca
+    // que no apaga es peor que no tenerla: miente.
+    // Fail-closed heredado de `estaApagado` (igual que api/admin/copiloto/route.ts):
+    // palanca ilegible = apagado. Es un camino que gasta; ante la duda, no gasta.
+    const diagnosticoApagado = await estaApagado('agente:especialistas_incidente');
+    if (!diagnosticoApagado && Date.now() < vence - 15_000) {
       const d = await correrDiagnostico(nuevosParaDiagnostico, detallePrevioCrudo);
       if (d) {
         diagnosticoDetalle = { diagnostico: d.resultado.detalle, diagnosticadas: d.diagnosticadas };
