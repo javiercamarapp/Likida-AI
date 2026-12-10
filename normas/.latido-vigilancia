@@ -1,36 +1,47 @@
 ---
-fecha_corrida: 2026-09-20 (domingo)
+fecha_corrida: 2026-12-10 (jueves)
 ultimo_dia_barrido: 2026-09-10
-rango_pendiente: 2026-09-11 — 2026-09-19 (9 días, incluye 3 viernes:
-  11, 18-sep, y el 12 previamente reportado) sin barrer. Sigue
-  arrancando en 09-11 para la próxima corrida.
+rango_pendiente: 2026-09-11 — 2026-12-09 (sin barrer por ESTA rutina; ver nota
+  abajo sobre el cron de producción, que sí corre desde el 14-nov-2026).
 notas_revisadas: 0 — ningún endpoint respondió.
-anti_silencio: no_evaluable — sin acceso a notas/ ni a diarios/porFecha
-  no hay con qué cruzar.
+anti_silencio: no_evaluable — sin acceso a notas/ ni a diarios/porFecha no hay
+  con qué cruzar.
 fichas_disparadas: 0 — no evaluable, no confirmado "sin cambios".
-cuota_diesel: no_evaluable_hoy — hoy no es viernes, y las cuotas de los
-  viernes 11 y 18-sep tampoco se pudieron verificar (mismo bloqueo).
-  Sigue sin verificar desde el 05-sep.
+cuota_diesel: no_evaluable_hoy — hoy no es viernes.
 etag_sat: no_aplica_hoy — no es lunes.
-deriva_ley_check: no_aplica — no es día 1 de trimestre (próxima: 01-oct-2026)
+deriva_ley_check: no_aplica — no es día 1 de trimestre (próxima: 01-ene-2027)
 estado: >
-  INFRA — TERCERA corrida consecutiva bloqueada (12-sep y 15-sep
-  reportaron el mismo corte; ver latido anterior). Probado con dos rutas
-  de red independientes: curl directo por HTTPS_PROXY y la herramienta
-  WebFetch (infraestructura propia de Anthropic, no el proxy de la
-  sesión) — AMBAS devuelven bloqueo de política de egreso, no timeout ni
-  reset. curl: "CONNECT tunnel failed, response 403" contra
-  sidofqa.segob.gob.mx (notas y diarios/porFecha) y www.google.com como
-  control (también 403 — confirma que el bloqueo cubre dominios no
-  permitidos en general, no que el sitio del SIDOF esté caído). WebFetch:
-  {"error_type":"EGRESS_BLOCKED","domain":"sidofqa.segob.gob.mx"} contra
-  el mismo endpoint. /root/.ccr/__agentproxy/status muestra
-  recentRelayFailures vacío, o sea no es una caída de conexión sino un
-  rechazo de política. Per README del proxy: un 403 de política no se
-  reintenta ni se rodea, se reporta. No se leyó ninguna nota del DOF en
-  esta corrida ni en las dos anteriores. No se tocó ninguna ficha de
-  normas/. El rango sin verificar ya cubre 9 días hábiles y 3 viernes de
-  cuota de diésel. Requiere intervención humana: permitir
-  sidofqa.segob.gob.mx (y el resto de references/fuentes.md) en la
-  política de egreso de este entorno programado, o correr esta rutina
-  desde un entorno con esos dominios permitidos.
+  INFRA — bloqueo de egreso IDÉNTICO al de las corridas de 12-sep, 15-sep y
+  20-sep (ver latido anterior). Probado con curl (vía HTTPS_PROXY) y con
+  WebFetch (infraestructura propia de Anthropic, no el proxy de la sesión):
+  curl da HTTP 000 contra sidofqa.segob.gob.mx y contra www.google.com de
+  control, y 403 "Proxy refused to open a tunnel ... no rule or network
+  setting allows this host" contra sat.gob.mx y diputados.gob.mx. WebFetch da
+  "getaddrinfo ENOTFOUND sidofqa.segob.gob.mx" (dominio fuera de los permitidos
+  de la sesión). Las dos rutas de red confirman: política de egreso, no caída
+  del sitio ni timeout.
+
+  CONTEXTO QUE CAMBIÓ DESDE EL ÚLTIMO LATIDO DE ESTA RUTINA (20-sep-2026): el
+  14-nov-2026 la vigilancia se migró a un CRON DE PRODUCCIÓN —
+  `GET /api/cron/vigilancia-normativa`, diario 13:30 UTC, código en
+  `src/lib/likida/normas/vigilancia/` — que corre DESDE la infraestructura de
+  Vercel/Supabase (no desde este entorno bloqueado) y manda un correo al
+  operador con los hallazgos. Esa rutina SÍ puede alcanzar sidofqa/SAT/
+  diputados y guarda su propio cursor en `cron_latido.detalle.vigilancia` (no
+  en este archivo). Esta sesión remota no tiene acceso a esa tabla para
+  confirmar que el cron viene corriendo sin fallos desde entonces — solo
+  consta en el repo que el cron y su correo de hallazgos existen y se
+  desplegaron (commits a290ddd, 1366b2e, 691cdf9, 3f8ac46).
+
+  Por diseño, el GAP de 92 días sin barrido de ESTA rutina (11-sep al
+  9-dic-2026) ya NO es la única cobertura: si el cron de producción viene
+  corriendo diario desde el 14-nov, el hueco real sin vigilancia es más bien
+  11-sep a 13-nov (el cron no corría aún) — pero eso no lo puede confirmar
+  esta sesión sin acceso a la base. Requiere que alguien con acceso a
+  Supabase lea `cron_latido.detalle.vigilancia.ultimoDiaBarrido` y a la bandeja
+  del operador los correos "[Likida] Vigilancia normativa: ..." para saber si
+  hubo hallazgos sin leer entre el 11-sep y el 14-nov.
+
+  Esta rutina remota sigue de respaldo y sigue sin poder operar en este
+  entorno. No se tocó ninguna ficha de `normas/`.
+</content>
