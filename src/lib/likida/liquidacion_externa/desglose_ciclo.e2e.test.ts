@@ -95,9 +95,14 @@ vi.mock('./repo_correo', async (orig) => ({
   contarParaInsights: vi.fn(async (_t: string, desde: Date, hasta: Date) => {
     const dentro = (iso: string) => Date.parse(iso) >= desde.getTime() && Date.parse(iso) < hasta.getTime();
     const porEstado: Partial<Record<EstadoEntregaCorreo, number>> = {};
-    for (const e of bd.entregas.filter((x) => dentro(x.creadaEn))) porEstado[e.estado] = (porEstado[e.estado] ?? 0) + 1;
+    const salieron = new Set<string>();
+    for (const e of bd.entregas.filter((x) => dentro(x.creadaEn))) {
+      porEstado[e.estado] = (porEstado[e.estado] ?? 0) + 1;
+      if (e.rol !== 'revisor' && (e.estado === 'enviada' || e.estado === 'entregada')) salieron.add(String(e.liquidacionExternaId));
+    }
     const valor: ConteoInsights = {
-      desgloses: bd.desgloses.filter((d) => dentro(String(d.creadoEn))).length, entregasPorEstado: porEstado, excepcionesAbiertas: abiertas().length,
+      desgloses: bd.desgloses.filter((d) => dentro(String(d.creadoEn))).length, entregasPorEstado: porEstado,
+      desglosesEnviados: salieron.size, excepcionesAbiertas: abiertas().length,
     };
     return { ok: true as const, valor };
   }),
@@ -454,8 +459,12 @@ describe('E2E del desglose: webhook de Resend → pantalla → reenvío', () => 
     expect(suprimidas).toEqual([]);
 
     // la pantalla (insights): 2 desgloses, 3 entregadas + 1 rebotada, y 3 excepciones abiertas (sin póliza, negativa, correo del operador)
+    //
+    // A68-FRO-01 · `desglosesEnviados` es 1, no 3: las CUATRO entregas de esta ventana son los cuatro destinatarios
+    // (operador, coordinador, RH y archivo) de UN SOLO desglose, `liq-1`. Sumar `entregasPorEstado` daba 3 «desgloses
+    // enviados» para un desglose, al lado de «Desgloses recibidos 2». El operador rebotó, pero el desglose sí salió.
     const insights = await contarParaInsights(TENANT, new Date('2026-10-15T00:00:00.000Z'), new Date('2026-10-16T00:00:00.000Z'));
-    expect(insights).toEqual({ ok: true, valor: { desgloses: 2, entregasPorEstado: { entregada: 3, rebotada: 1 }, excepcionesAbiertas: 3 } });
+    expect(insights).toEqual({ ok: true, valor: { desgloses: 2, entregasPorEstado: { entregada: 3, rebotada: 1 }, desglosesEnviados: 1, excepcionesAbiertas: 3 } });
   });
 
   it('un evento con firma inválida o de un id desconocido no toca nada', async () => {

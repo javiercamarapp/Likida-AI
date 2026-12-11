@@ -91,8 +91,9 @@ export async function leerActividadDesgloses(tenantId: string, desde: Date, hast
     if (!ultimo.ok || !conteo.ok) return undefined;
     const ultimaLlegada = ultimo.valor.items[0]?.creadoEn ?? null;
     if (ultimaLlegada === null) return undefined;
-    const e = conteo.valor.entregasPorEstado;
-    return { recibidos: conteo.valor.desgloses, enviados: (e.enviada ?? 0) + (e.entregada ?? 0), ultimaLlegada, atencion: await contarAtencion(tenantId) };
+    // A68-FRO-01: «enviados» es cuántos DESGLOSES salieron, no cuántas filas de entrega hay — `liquidacion_entrega_correo`
+    // tiene una fila POR DESTINATARIO, así que sumar sus estados multiplicaba la cifra por los roles que reciben copia.
+    return { recibidos: conteo.valor.desgloses, enviados: conteo.valor.desglosesEnviados, ultimaLlegada, atencion: await contarAtencion(tenantId) };
   } catch (e) {
     logger.warn('inicio_cinco.desgloses', { tenant: tenantId, err: e instanceof Error ? e.name : 'desconocido' });
     return null;

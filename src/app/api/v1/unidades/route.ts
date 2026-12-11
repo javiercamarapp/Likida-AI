@@ -31,7 +31,7 @@ import { getUnidades, crearUnidad, type UnidadRow, type NuevaUnidad } from '@/li
 import { clasificarVigencia, contarVigencias, DIAS_AVISO, type EstadoVigencia } from '@/lib/likida/vigencias';
 import { abrir, leerPagina, rebanar, sobre, fallo, errorApi, type CuerpoError } from '../_comun';
 import {
-  leerCuerpo, leerLlaveIdempotencia, validar, escribir, huella,
+  leerCuerpo, MAX_CUERPO_LOTE_BYTES, leerLlaveIdempotencia, validar, escribir, huella,
   texto, entero, CampoInvalido,
   buscarUnidadPorEconomico, unidadCoincide, type UnidadCreada, type ContenidoUnidad,
   ANIO_MIN_UNIDAD,
@@ -205,7 +205,13 @@ export async function POST(req: Request) {
   const llave = leerLlaveIdempotencia(req);
   if (!llave.ok) return llave.respuesta;
 
-  const cuerpo = await leerCuerpo(req);
+  // El tope de LOTE y no el de 16 KB: aquí todavía no se sabe si el cuerpo es
+  // una unidad o un lote —eso lo decide su forma, y la forma solo se conoce
+  // después de parsear—, así que el tope tiene que ser el del caso grande o el
+  // lote de 200 filas que el contrato promete rebota antes de contarse
+  // (A73-BAK-01). El tope de NEGOCIO sigue siendo `FILAS_POR_TANDA`, unas
+  // líneas abajo.
+  const cuerpo = await leerCuerpo(req, MAX_CUERPO_LOTE_BYTES);
   if (!cuerpo.ok) return cuerpo.respuesta;
 
   // La forma del cuerpo elige el camino, y la elección es explícita: si viene

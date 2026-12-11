@@ -131,7 +131,7 @@ describe('honestidad', () => {
 
 describe('adaptadores', () => {
   it('entradaDesdeConteo suma rebotada+queja+fallida y deja lo no medido en null', () => {
-    const e = entradaDesdeConteo({ desgloses: 5, entregasPorEstado: { entregada: 3, rebotada: 1, queja: 1, fallida: 1, enviada: 2 }, excepcionesAbiertas: 0 }, 'hoy');
+    const e = entradaDesdeConteo({ desgloses: 5, entregasPorEstado: { entregada: 3, rebotada: 1, queja: 1, fallida: 1, enviada: 2 }, desglosesEnviados: 5, excepcionesAbiertas: 0 }, 'hoy');
     expect(e).toMatchObject({ desgloses: 5, entregados: 3, enviados: 2, rebotados: 3, retenidos: null, sinPoliza: null });
   });
 
