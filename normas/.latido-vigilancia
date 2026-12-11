@@ -1,36 +1,40 @@
 ---
-fecha_corrida: 2026-09-20 (domingo)
+fecha_corrida: 2026-12-11 (viernes)
 ultimo_dia_barrido: 2026-09-10
-rango_pendiente: 2026-09-11 — 2026-09-19 (9 días, incluye 3 viernes:
-  11, 18-sep, y el 12 previamente reportado) sin barrer. Sigue
-  arrancando en 09-11 para la próxima corrida.
+rango_pendiente: 2026-09-11 — 2026-12-10 (91 días, incluye ~13 viernes
+  de cuota de diésel, la deriva trimestral del 01-oct y el ETag del SAT
+  de cada lunes desde entonces) sin barrer. Sigue arrancando en 09-11
+  para la próxima corrida que tenga acceso.
 notas_revisadas: 0 — ningún endpoint respondió.
 anti_silencio: no_evaluable — sin acceso a notas/ ni a diarios/porFecha
   no hay con qué cruzar.
 fichas_disparadas: 0 — no evaluable, no confirmado "sin cambios".
-cuota_diesel: no_evaluable_hoy — hoy no es viernes, y las cuotas de los
-  viernes 11 y 18-sep tampoco se pudieron verificar (mismo bloqueo).
-  Sigue sin verificar desde el 05-sep.
+cuota_diesel: no_evaluable_hoy — hoy no es viernes; los ~13 viernes
+  transcurridos desde el 05-sep siguen sin verificar.
 etag_sat: no_aplica_hoy — no es lunes.
-deriva_ley_check: no_aplica — no es día 1 de trimestre (próxima: 01-oct-2026)
+deriva_ley_check: no_aplica — no es día 1 de trimestre (próxima: 01-ene-2027)
 estado: >
-  INFRA — TERCERA corrida consecutiva bloqueada (12-sep y 15-sep
-  reportaron el mismo corte; ver latido anterior). Probado con dos rutas
-  de red independientes: curl directo por HTTPS_PROXY y la herramienta
-  WebFetch (infraestructura propia de Anthropic, no el proxy de la
-  sesión) — AMBAS devuelven bloqueo de política de egreso, no timeout ni
-  reset. curl: "CONNECT tunnel failed, response 403" contra
-  sidofqa.segob.gob.mx (notas y diarios/porFecha) y www.google.com como
-  control (también 403 — confirma que el bloqueo cubre dominios no
-  permitidos en general, no que el sitio del SIDOF esté caído). WebFetch:
-  {"error_type":"EGRESS_BLOCKED","domain":"sidofqa.segob.gob.mx"} contra
-  el mismo endpoint. /root/.ccr/__agentproxy/status muestra
-  recentRelayFailures vacío, o sea no es una caída de conexión sino un
-  rechazo de política. Per README del proxy: un 403 de política no se
-  reintenta ni se rodea, se reporta. No se leyó ninguna nota del DOF en
-  esta corrida ni en las dos anteriores. No se tocó ninguna ficha de
-  normas/. El rango sin verificar ya cubre 9 días hábiles y 3 viernes de
-  cuota de diésel. Requiere intervención humana: permitir
-  sidofqa.segob.gob.mx (y el resto de references/fuentes.md) en la
-  política de egreso de este entorno programado, o correr esta rutina
-  desde un entorno con esos dominios permitidos.
+  INFRA — mismo bloqueo reportado el 12-sep, 15-sep y 20-sep-2026:
+  la política de egreso de este entorno programado rechaza
+  sidofqa.segob.gob.mx (y, por control, también www.google.com, con el
+  mismo 403 — confirma política general, no caída del sitio del SIDOF).
+  Verificado hoy con dos rutas independientes: curl por HTTPS_PROXY
+  ("CONNECT tunnel failed, response 403" contra sidofqa.segob.gob.mx y
+  contra www.google.com como control) y WebFetch (infraestructura propia
+  de Anthropic, no el proxy de la sesión) — "ENOTFOUND sidofqa.segob.gob.mx",
+  que el propio mensaje de error atribuye a dominio fuera de la red
+  permitida de esta sesión. No se leyó ninguna nota del DOF. No se tocó
+  ninguna ficha de normas/.
+
+  Contexto (14-nov-2026, ver .claude/skills/vigilancia-normativa/SKILL.md):
+  esta rutina remota es ahora el RESPALDO — el cron de producción
+  (GET /api/cron/vigilancia-normativa, diario 13:30 UTC, código en
+  src/lib/likida/normas/vigilancia/) hace el barrido real desde dentro
+  de Vercel, sin este bloqueo de egreso, y manda su propio correo de
+  hallazgos. Ese cron NO escribe este archivo (es de esta rutina
+  remota), así que este latido seguirá envejeciendo mientras el bloqueo
+  de egreso de este entorno no cambie — es esperado, no una alarma nueva.
+  Si se quiere que este respaldo vuelva a funcionar, hay que permitir
+  sidofqa.segob.gob.mx, sat.gob.mx y diputados.gob.mx (ver
+  references/fuentes.md) en la política de egreso de este entorno
+  programado.
