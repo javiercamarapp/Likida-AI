@@ -49,7 +49,7 @@ import { diasEntreIso } from '@/lib/likida/relojes_legales';
 import { hoyMx } from '@/lib/formato';
 import { abrir, leerPagina, sobre, fallo, errorApi, type CuerpoError } from '../_comun';
 import {
-  leerCuerpo, leerLlaveIdempotencia, escribir, huella,
+  leerCuerpo, MAX_CUERPO_LOTE_BYTES, leerLlaveIdempotencia, escribir, huella,
   texto, CampoInvalido,
 } from '../_escritura';
 import { actorDeAcceso } from '../_actor_acceso';
@@ -279,7 +279,10 @@ export async function POST(req: Request) {
   const llave = leerLlaveIdempotencia(req);
   if (!llave.ok) return llave.respuesta;
 
-  const cuerpo = await leerCuerpo(req);
+  // Tope de LOTE: el padrón entra por aquí en tandas de `FILAS_POR_TANDA`, y
+  // 200 filas de operador al largo que el contrato declara pesan ~124 KB. Con
+  // los 16 KB de omisión rebotaban por bytes antes de contarse (A73-BAK-01).
+  const cuerpo = await leerCuerpo(req, MAX_CUERPO_LOTE_BYTES);
   if (!cuerpo.ok) return cuerpo.respuesta;
 
   const lote = leerLote(cuerpo.cuerpo, 'operadores', FILAS_POR_TANDA);
