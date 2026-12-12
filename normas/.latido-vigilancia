@@ -1,36 +1,44 @@
 ---
-fecha_corrida: 2026-09-20 (domingo)
-ultimo_dia_barrido: 2026-09-10
-rango_pendiente: 2026-09-11 — 2026-09-19 (9 días, incluye 3 viernes:
-  11, 18-sep, y el 12 previamente reportado) sin barrer. Sigue
-  arrancando en 09-11 para la próxima corrida.
+fecha_corrida: 2026-12-12 (sábado)
+ultimo_dia_barrido: 2026-09-10 (sin cambio — bloqueado desde entonces)
+rango_pendiente: 2026-09-11 — 2026-12-11 (3 meses, ~63 días hábiles,
+  ~13 viernes de cuota de diésel) sin barrer por esta rutina de respaldo.
+  La cobertura real del periodo la da el cron de producción
+  (/api/cron/vigilancia-normativa, 13:30 UTC diario — ver
+  src/lib/likida/normas/vigilancia/ y route.ts, confirmados en código,
+  último commit del repo 05-dic-2026), que manda su propio correo al
+  operador y NO escribe este archivo.
 notas_revisadas: 0 — ningún endpoint respondió.
-anti_silencio: no_evaluable — sin acceso a notas/ ni a diarios/porFecha
-  no hay con qué cruzar.
+anti_silencio: no_evaluable — sin acceso a notas/ ni a diarios/porFecha.
 fichas_disparadas: 0 — no evaluable, no confirmado "sin cambios".
-cuota_diesel: no_evaluable_hoy — hoy no es viernes, y las cuotas de los
-  viernes 11 y 18-sep tampoco se pudieron verificar (mismo bloqueo).
-  Sigue sin verificar desde el 05-sep.
+cuota_diesel: no_evaluable_hoy — no es viernes; sigue sin verificar por
+  esta rutina desde el 05-sep (el cron de producción es quien debería
+  estar cubriendo esto desde el 14-nov).
 etag_sat: no_aplica_hoy — no es lunes.
-deriva_ley_check: no_aplica — no es día 1 de trimestre (próxima: 01-oct-2026)
+deriva_ley_check: no_aplica — no es día 1 de trimestre (próxima: 01-ene-2027).
 estado: >
-  INFRA — TERCERA corrida consecutiva bloqueada (12-sep y 15-sep
-  reportaron el mismo corte; ver latido anterior). Probado con dos rutas
-  de red independientes: curl directo por HTTPS_PROXY y la herramienta
-  WebFetch (infraestructura propia de Anthropic, no el proxy de la
-  sesión) — AMBAS devuelven bloqueo de política de egreso, no timeout ni
-  reset. curl: "CONNECT tunnel failed, response 403" contra
-  sidofqa.segob.gob.mx (notas y diarios/porFecha) y www.google.com como
-  control (también 403 — confirma que el bloqueo cubre dominios no
-  permitidos en general, no que el sitio del SIDOF esté caído). WebFetch:
-  {"error_type":"EGRESS_BLOCKED","domain":"sidofqa.segob.gob.mx"} contra
-  el mismo endpoint. /root/.ccr/__agentproxy/status muestra
-  recentRelayFailures vacío, o sea no es una caída de conexión sino un
-  rechazo de política. Per README del proxy: un 403 de política no se
-  reintenta ni se rodea, se reporta. No se leyó ninguna nota del DOF en
-  esta corrida ni en las dos anteriores. No se tocó ninguna ficha de
-  normas/. El rango sin verificar ya cubre 9 días hábiles y 3 viernes de
-  cuota de diésel. Requiere intervención humana: permitir
-  sidofqa.segob.gob.mx (y el resto de references/fuentes.md) en la
-  política de egreso de este entorno programado, o correr esta rutina
-  desde un entorno con esos dominios permitidos.
+  INFRA — bloqueo de política de egreso IDÉNTICO al reportado el
+  20-sep-2026, sin cambio en ~3 meses. Confirmado hoy con dos rutas
+  independientes: curl por HTTPS_PROXY contra sidofqa.segob.gob.mx y
+  contra www.google.com como control (ambos "CONNECT tunnel failed,
+  response 403" — confirma bloqueo de política general de este entorno
+  programado, no caída del sitio); y WebFetch, que devuelve
+  "ENOTFOUND sidofqa.segob.gob.mx" (DNS fuera del dominio permitido de
+  la sesión). /root/.ccr/__agentproxy/status no muestra fallas de red,
+  o sea sigue siendo rechazo de política, no timeout.
+  No se tocó ninguna ficha de normas/. No se abrió PR (no hay hallazgos
+  posibles sin poder leer el DOF).
+  DIFERENCIA CON SEPTIEMBRE: desde el 14-nov-2026 el README de esta
+  skill documenta que la vigilancia REAL ya corre como cron de
+  producción (/api/cron/vigilancia-normativa, confirmado en código) y
+  que esta rutina remota queda explícitamente de respaldo, bloqueada por
+  la misma política de egreso del entorno de Anthropic. Es decir: el
+  pedido de intervención humana del latido de septiembre fue resuelto
+  por otra vía (mover la vigilancia primaria a producción) en vez de
+  abrirle la red a este entorno — no hay evidencia de que alguien haya
+  intentado destrabar el egress de esta rutina de respaldo, y puede que
+  ya no sea necesario hacerlo.
+  No se pudo verificar desde aquí si el cron de producción en efecto
+  sigue corriendo y mandando su correo — esta sesión no tiene acceso a
+  cron_latido ni a la base. Eso solo lo confirma quien recibe esos
+  correos.
