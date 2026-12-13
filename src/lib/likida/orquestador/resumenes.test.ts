@@ -63,6 +63,18 @@ describe('resumirBuzon', () => {
   it('sin migración de entregas lo dice', () => {
     expect(resumirBuzon(conteo, null, AHORA).entregaAlContador).toMatchObject({ disponible: false });
   });
+  // A74-TOOL-01: `sinFallar` colapsaba CUALQUIER excepción (timeout, red, RLS) al
+  // mismo `null` que «la tabla no existe», y esta función le AFIRMABA una causa al
+  // contralor: «falta aplicar una migración». Era falso y tapaba la caída real.
+  // Una lectura que falló no se afirma: se dice que no se pudo leer.
+  it('una lectura que FALLÓ no se reporta como migración faltante', () => {
+    const r = resumirBuzon(conteo, 'fallo', AHORA);
+    expect(r.entregaAlContador).toMatchObject({ disponible: false });
+    expect(JSON.stringify(r.entregaAlContador)).not.toMatch(/migraci/i);
+    expect(JSON.stringify(r.entregaAlContador)).toMatch(/no se pudo leer/i);
+    // Y no se inventa un conteo de problemas a partir de una lectura que no ocurrió.
+    expect(r.entregaAlContador).not.toHaveProperty('conProblema');
+  });
   it('no expone destinatarios ni rutas', () => {
     expect(JSON.stringify(resumirBuzon(conteo, { porEstado: {}, ultimaEnviadaEn: null }, AHORA))).not.toMatch(/@|storage|ruta/i);
   });
