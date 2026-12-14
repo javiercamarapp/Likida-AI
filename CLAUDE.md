@@ -7,8 +7,13 @@ entrega la liquidación en PDF.
 ## Los dos paneles
 
 - `/admin` — la consola interna de Likida (superadmin). Costo de IA, flotas, agentes.
-  Cruza TODOS los tenants a propósito (`lib/admin/negocio.ts` es la única
-  función con ese permiso).
+  Cruza TODOS los tenants a propósito: **58 archivos** cruzan tenants hoy, cada
+  uno con su razón escrita en el `ALLOWLIST` de
+  `supabase/pruebas-aislamiento/consultas_admin_filtran_tenant.test.ts`.
+  `lib/admin/negocio.ts` es el caso canónico, NO el único. Antes de "endurecer"
+  el aislamiento de un lector de /admin, míralo contra esa lista: varios miden a
+  LIKIDA y no a una flota (salud del agente, SLOs, consumo, cola de aprobación),
+  y filtrarlos por tenant los deja devolviendo cero en silencio.
 - `/dashboard` — el panel del CLIENTE (flota_admin, contador, encargado).
   **77 páginas** (`find src/app/dashboard -name page.tsx | wc -l`), todas
   filtradas al tenant. **La librería de UI viva es `src/app/ui-v2/`**: en

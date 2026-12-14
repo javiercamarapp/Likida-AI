@@ -49,4 +49,31 @@ describe('A52-ARQ-01: las cifras que declara CLAUDE.md siguen siendo ciertas', (
     const muertos = [...new Set(citados)].filter((r) => !prefijos.some((p) => existsSync(p + r)));
     expect(muertos, `CLAUDE.md cita archivos que no existen: ${muertos.join(', ')}`).toEqual([]);
   });
+
+  /**
+   * A75-ARQ-01. El documento decía que `lib/admin/negocio.ts` «es la única
+   * función con ese permiso» (cruzar todos los tenants). El guardia real del
+   * aislamiento —`consultas_admin_filtran_tenant.test.ts`— exime a 58 archivos,
+   * cada uno con su razón, y su mensaje de fallo MANDA a agregar más. O sea: el
+   * invariante que leía cada agente antes de tocar el repo nombraba a uno de 58.
+   *
+   * Importa porque la frase invita justo al cambio equivocado: un agente que
+   * «endurece el aislamiento» le pone `.eq('tenant_id', …)` a un lector de
+   * /admin que mide a LIKIDA y no a una flota, y la consulta empieza a devolver
+   * cero en silencio. Aquí la cifra queda atada al guardia, igual que las otras.
+   */
+  it('el número de lectores que cruzan tenants es el que dice el documento', () => {
+    const guardia = readFileSync('supabase/pruebas-aislamiento/consultas_admin_filtran_tenant.test.ts', 'utf8');
+    const cuerpo = guardia.slice(guardia.indexOf('const ALLOWLIST'));
+    const exentos = cuerpo.slice(0, cuerpo.indexOf('\n};')).split('\n').filter((l) => /^ {2}'/.test(l)).length;
+    expect(exentos, 'no se pudo leer el ALLOWLIST del guardia de aislamiento').toBeGreaterThan(1);
+
+    const m = DOC.match(/\*\*(\d+) archivos\*\* cruzan tenants/);
+    expect(m, 'CLAUDE.md debe declarar «**N archivos** cruzan tenants»').not.toBeNull();
+    expect(Number(m![1]), `el ALLOWLIST del guardia exime a ${exentos} archivos`).toBe(exentos);
+
+    // La frase vieja mandaba a construir sobre una premisa falsa: no vuelve.
+    expect(DOC, 'CLAUDE.md no puede volver a llamar a negocio.ts «la única función con ese permiso»')
+      .not.toMatch(/es la única\s+función con ese permiso/);
+  });
 });
