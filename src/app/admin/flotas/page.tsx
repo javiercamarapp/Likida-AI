@@ -130,7 +130,9 @@ export default async function FlotasPage({ searchParams }: { searchParams?: Prom
   ];
 
   // Tira breve (pul9): lo que la página ya lee. El gasto de IA de hoy suma solo lo medido; sin lectura de techos queda «—», no 0.
-  const gastoHoy = techos === null ? null : techos.filas.reduce((s, x) => s + (x.usadoHoyUsd ?? 0), 0);
+  // A75-FE-02: `gastoIlegible` deja TODAS las filas en `usadoHoyUsd: null` (`techo_ia.ts:94-99`), así que el `?? 0`
+  // convertía «Sin medir» en una medición de cero. La tira calla igual que la columna y que /admin/techo-ia.
+  const gastoHoy = techos === null || techos.gastoIlegible ? null : techos.filas.reduce((s, x) => s + (x.usadoHoyUsd ?? 0), 0);
   const cifras = uniformes([
     { etiqueta: t('flotas.flotas'), valor: numero(filas.length) },
     { etiqueta: t('flotas.viajes'), valor: numero(filas.reduce((s, f) => s + f.viajes, 0)) },
