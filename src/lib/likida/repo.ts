@@ -2049,16 +2049,26 @@ export async function ejecutarCancelacionArco(
   // A37-S56-06: el nombre HAY que leerlo antes de la RPC (que lo seudonimiza)
   // para poder encontrar en `regla_disparo.evidencia` el texto que lo cita.
   let nombreOperador: string | null = null;
+  // A77-BAK-01: el fallo de ESTA lectura hay que capturarlo POR VALOR. `acotada`
+  // resuelve su tope con `{data:null,error:{...}}` (`presupuesto.ts:266-271`), no
+  // lanza, así que el `catch` solo ve los errores de transporte. Sin el `error`
+  // a la vista, un nombre ilegible quedaba como `null` indistinguible de «este
+  // operador no tiene nombre», la pasada `ilike` de aquí abajo se saltaba y la
+  // función devolvía `ok:true` sin `errorEvidencia`: el aviso al titular afirma
+  // que se sustituyó su nombre sobre una evidencia que lo sigue citando.
+  let errorNombre: string | undefined;
   if (operadorId) {
     try {
-      const { data: op } = await acotada(supabaseAdmin()
+      const { data: op, error: errNombre } = await acotada(supabaseAdmin()
         .from('operador').select('nombre').eq('id', operadorId).eq('tenant_id', tenantId).maybeSingle(),
         'ejecutarCancelacionArco.nombre');
+      if (errNombre) errorNombre = errNombre.message;
       const n = ((op as { nombre?: unknown } | null)?.nombre);
       nombreOperador = typeof n === 'string' && n.trim().length >= 3 ? n.trim() : null;
     } catch (e) {
-      logger.warn('arco.nombre_operador_no_leido', { tenant: tenantId, err: e instanceof Error ? e.message : String(e) });
+      errorNombre = e instanceof Error ? e.message : String(e);
     }
+    if (errorNombre) logger.warn('arco.nombre_operador_no_leido', { tenant: tenantId, err: errorNombre });
   }
 
   const { data, error } = await acotada(supabaseAdmin().rpc('ejecutar_arco_cancelacion', {
@@ -2087,6 +2097,12 @@ export async function ejecutarCancelacionArco(
   let errorEvidencia: string | undefined;
   if (operadorId) {
     errorEvidencia = await anonimizarEvidenciaReglasDeOperador(tenantId, operadorId, nombreOperador);
+    // A77-BAK-01: sin nombre no corrió la pasada que borra la evidencia que lo
+    // CITA, así que la anonimización quedó a medias. Se dice, igual que
+    // `errorEntregas` y `errorAvatar`: no se afirma un borrado que no ocurrió.
+    if (!errorEvidencia && errorNombre) {
+      errorEvidencia = `nombre del operador no leído (${errorNombre}): la evidencia que lo cite por nombre NO se anonimizó`;
+    }
     if (errorEvidencia) logger.error('arco.evidencia_reglas_no_anonimizada', { tenant: tenantId, err: errorEvidencia });
   }
   // A58-LEG-01 [CRÍTICO]: la RPC pone `app_user.avatar_url = null` (0902:327) y
