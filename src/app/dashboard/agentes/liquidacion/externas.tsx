@@ -138,7 +138,7 @@ function textoImportacion(m: 'importada' | 'importacion_error', imp: ExternasPro
 /** Una celda de la tira de «Liquidaciones externas»: `null` = no se pudo contar («—» con su leyenda), jamás un cero que parezca medición. */
 function cifraExterna(etiqueta: string, valor: number | null, o: { alerta?: boolean; ayuda: string; href: string }, tx: TAgentes): PropsCifra {
   return valor === null
-    ? { etiqueta, valor: null, estado: 'vacio', mensaje: tx('conductores.vista.no_se_pudo_contar'), href: o.href }
+    ? { etiqueta, valor: null, estado: 'error', mensaje: tx('conductores.vista.no_se_pudo_contar'), href: o.href }
     : { etiqueta, valor: numero(valor), nota: o.ayuda, href: o.href, tono: o.alerta && valor > 0 ? 'bad' : undefined };
 }
 
