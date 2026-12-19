@@ -4,11 +4,19 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const dobles = vi.hoisted(() => ({
   rpc: vi.fn(), enviar: vi.fn(),
+  // A78-LEG-01: la fila es MUTABLE para poder pedir el camino de «cuenta de
+  // oficina» (`titular_user_id`), que es el único que borra el avatar de Storage.
+  fila: { titular_ref: '529999990111', tipo: 'cancelacion' } as Record<string, unknown>,
+  remove: vi.fn(), deleteUser: vi.fn(), updateUser: vi.fn(),
   solicitud: { id: 's-1', tipo: 'cancelacion', estado: 'recibida', recibidaEn: '2026-08-01', venceEn: '2026-08-30', operadorNombre: 'Titular sintético', titularRef: '529999990111', resolucion: null },
 }));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => {
-  const cadena = { select: () => cadena, eq: () => cadena, maybeSingle: async () => ({ data: { titular_ref: '529999990111', tipo: 'cancelacion' }, error: null }) };
-  return { from: () => cadena, rpc: dobles.rpc };
+  const cadena = { select: () => cadena, eq: () => cadena, maybeSingle: async () => ({ data: dobles.fila, error: null }) };
+  return {
+    from: () => cadena, rpc: dobles.rpc,
+    auth: { admin: { deleteUser: dobles.deleteUser, updateUserById: dobles.updateUser } },
+    storage: { from: () => ({ remove: dobles.remove }) },
+  };
 } }));
 vi.mock('@/lib/meta/client', async importar => ({ ...await importar<typeof import('@/lib/meta/client')>(), enviarRespuestaArco: dobles.enviar }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
@@ -49,8 +57,12 @@ function exigirAlcance(texto: string) {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  dobles.fila = { titular_ref: '529999990111', tipo: 'cancelacion' };
   dobles.rpc.mockResolvedValue({ data: { ok: true, evidencia: { operador_anonimizado: 1, wa_conversacion: 1, evidencia_fiscal_retenida: true }, seudonimo: 'Operador ABC123' }, error: null });
   dobles.enviar.mockResolvedValue({ ok: true });
+  dobles.remove.mockResolvedValue({ error: null });
+  dobles.deleteUser.mockResolvedValue({ error: null });
+  dobles.updateUser.mockResolvedValue({ error: null });
 });
 it('RPC sintética exitosa produce aviso al titular con alcance y datos conservados', async () => {
   expect(await ejecutarCancelacionArco('t-1', 's-1')).toEqual({ ok: true, avisada: true });
@@ -77,4 +89,24 @@ it('RPC rechazada no fabrica aviso ni éxito', async () => {
   dobles.rpc.mockResolvedValue({ data: { ok: false, motivo: 'ya estaba cerrada' }, error: null });
   expect(await ejecutarCancelacionArco('t-1', 's-1')).toEqual({ ok: false, motivo: 'ya estaba cerrada', avisada: false });
   expect(dobles.enviar).not.toHaveBeenCalled();
+});
+
+// A78-LEG-01 [ALTO]: `ejecutarCancelacionArco` SÍ devuelve `errorAvatar` y
+// `errorEvidencia` —A58-LEG-01 y A77-BAK-01 los dejaron dentro de `conEntregas`
+// (`repo.ts:2135-2139`)—, pero esta pantalla, el ÚNICO llamador, solo surfaceaba
+// `errorAuth` y `errorEntregas`. Con Storage caído el operador leía un resultado
+// limpio mientras la cara del titular seguía descargable SIN SESIÓN del bucket
+// público `avatares` (0046:18). Es el patrón de A77-BAK-01 una capa más arriba:
+// el repo se arregló y el consumidor se quedó callando el error.
+it('A78-LEG-01: si Storage no borró la foto, la pantalla lo DICE', async () => {
+  dobles.fila = { titular_ref: '529999990111', tipo: 'cancelacion', titular_user_id: 'u-oficina' };
+  dobles.remove.mockResolvedValue({ error: { message: 'storage caído' } });
+  const pagina = await ArcoPage({ searchParams: Promise.resolve({}) });
+  const accion = accionCancelacion(pagina);
+  expect(accion).toBeTypeOf('function');
+  const fd = new FormData(); fd.set('solicitudId', 's-1');
+  const r = await accion!(null, fd);
+  const texto = `${r.ok ?? ''}${r.error ?? ''}`;
+  expect(texto).toMatch(/foto/i);
+  expect(texto).toContain('storage caído');
 });
