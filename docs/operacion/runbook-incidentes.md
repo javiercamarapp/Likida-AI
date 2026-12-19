@@ -33,9 +33,12 @@ que no tener guardia (la fuente ciega es S2 por sí misma).
 
 ## 2. Los primeros diez minutos (todas las severidades)
 
-1. **Confirmar el pulso.** `curl -s https://app.likida.ai/api/health`. Mirar `status`, `checks.crons`, `migracion.{atras,adelante,motivo}`
-   y `ratelimit`. `degraded` con `migracion.atras > 0` es la base sin migraciones que el código ya pide; `adelante > 0` es el
-   esquema aplicado con un build sin publicar. Ver `DEPLOY.md`, punto 6 de «Algo se rompió».
+1. **Confirmar el pulso.** `curl -s -H "x-health-token: $HEALTH_TOKEN" https://app.likida.ai/api/health`. Mirar `status`,
+   `checks.db`, `checks.crons` y `migracion.{atras,adelante,motivo}`. **El token no es opcional en este paso:** sin él la ruta
+   contesta sólo el pulso público (`{"ok":true,"status":"ok","acceso":"publico","version":…,"hora":…}`) y vuelve ANTES de tocar
+   la base, así que diría `ok` con la base caída y los crons muertos, y los campos de arriba no vendrían. `degraded` con
+   `migracion.atras > 0` es la base sin migraciones que el código ya pide; `adelante > 0` es el esquema aplicado con un build
+   sin publicar. Ver `DEPLOY.md`, punto 6 de «Algo se rompió».
 2. **Mirar el issue `salud-produccion`** en GitHub: si hay uno abierto, ya trae el motivo y la corrida que lo abrió.
 3. **Logs.** `vercel logs https://app.likida.ai --since 1h`. La retención de esa vista es corta y no hay log drain: si el
    incidente importa, copiar las líneas antes de cerrar la pestaña. Los identificadores salen como huella `id:xxxxxxxxxxxx`

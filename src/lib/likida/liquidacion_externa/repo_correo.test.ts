@@ -417,11 +417,16 @@ describe('conteos para insights', () => {
   it('cuenta desgloses, entregas por estado y excepciones abiertas; todo con tenant y periodo', async () => {
     respuestas = [
       { data: null, error: null, count: 12 },
-      { data: [{ estado: 'enviada' }, { estado: 'enviada' }, { estado: 'rebotada' }], error: null, count: 3 },
+      { data: [
+        { liquidacion_externa_id: LIQ, rol: 'operador', estado: 'enviada' },
+        { liquidacion_externa_id: LIQ, rol: 'coordinador', estado: 'enviada' },
+        { liquidacion_externa_id: LIQ, rol: 'rh', estado: 'rebotada' },
+      ], error: null, count: 3 },
       { data: null, error: null, count: 2 },
     ];
     const c = await r.contarParaInsights(T, new Date('2026-10-01T00:00:00Z'), new Date('2026-10-08T00:00:00Z'));
-    expect(c).toEqual({ ok: true, valor: { desgloses: 12, entregasPorEstado: { enviada: 2, rebotada: 1 }, excepcionesAbiertas: 2 } });
+    // A68-FRO-01: las tres entregas son del MISMO desglose (tres destinatarios) ⇒ un solo desglose salió.
+    expect(c).toEqual({ ok: true, valor: { desgloses: 12, entregasPorEstado: { enviada: 2, rebotada: 1 }, desglosesEnviados: 1, excepcionesAbiertas: 2 } });
     expect(llamadas.map((l) => tieneEq(l, 'tenant_id', T))).toEqual([true, true, true]);
     expect(llamadas[0].ops.some((o) => o[0] === 'gte' && o[1] === 'created_at')).toBe(true);
     expect(llamadas[0].ops.some((o) => o[0] === 'lt' && o[1] === 'created_at')).toBe(true);
@@ -758,5 +763,54 @@ describe('A37-A1-01: carga de contactos y guardia de activar', () => {
     llamadas.length = 0;
     respuestas = [{ data: null, error: null }, { data: { id: 'c-2', nombre: 'Nuevo', correo: 'n@ejemplo.test', activo: true }, error: null }];
     expect(await r.puertoContactosReal(T).asegurarCoordinador({ correo: 'n@ejemplo.test', nombre: 'Nuevo' })).toEqual({ id: 'c-2', creado: true });
+  });
+});
+
+// A68-FRO-01 · «Desgloses enviados» contaba FILAS de `liquidacion_entrega_correo`, y esa tabla tiene una fila
+// POR DESTINATARIO (`insertarEntregas`): con la config por omisión (operador + coordinador + RH) la portada
+// multiplicaba por tres el número de desgloses que salieron, al lado de «Desgloses recibidos».
+describe('contarParaInsights · desglosesEnviados (A68-FRO-01)', () => {
+  const DESDE = new Date('2026-10-01T00:00:00Z');
+  const HASTA = new Date('2026-11-01T00:00:00Z');
+  const LIQ_A = '11111111-1111-4111-8111-111111111111';
+  const LIQ_B = '22222222-2222-4222-8222-222222222222';
+  const LIQ_C = '33333333-3333-4333-8333-333333333333';
+
+  it('cuenta DESGLOSES distintos, no destinatarios; la copia del revisor no es una salida; lo omitido no salió', async () => {
+    respuestas = [
+      { data: null, error: null, count: 3 },
+      {
+        error: null,
+        count: 6,
+        data: [
+          // Un solo desglose con los tres destinatarios de la config por omisión: es UNA salida, no tres.
+          { liquidacion_externa_id: LIQ_A, rol: 'operador', estado: 'entregada' },
+          { liquidacion_externa_id: LIQ_A, rol: 'coordinador', estado: 'entregada' },
+          { liquidacion_externa_id: LIQ_A, rol: 'rh', estado: 'enviada' },
+          // Otro desglose que sí salió al operador: la segunda salida.
+          { liquidacion_externa_id: LIQ_B, rol: 'operador', estado: 'enviada' },
+          // Sólo la copia de control del revisor: al destinatario no le llegó nada.
+          { liquidacion_externa_id: LIQ_C, rol: 'revisor', estado: 'entregada' },
+          // Omitida por config: tampoco salió.
+          { liquidacion_externa_id: LIQ_C, rol: 'operador', estado: 'omitida' },
+        ],
+      },
+      { data: null, error: null, count: 0 },
+    ];
+    const c = await r.contarParaInsights(T, DESDE, HASTA);
+    expect(c.ok && c.valor.desglosesEnviados, 'una fila por destinatario NO es un desglose enviado').toBe(2);
+    // El conteo por estado NO cambia: sigue siendo entregas, que es lo que otras pantallas necesitan.
+    expect(c.ok && c.valor.entregasPorEstado).toEqual({ entregada: 3, enviada: 2, omitida: 1 });
+    expect(c.ok && c.valor.desgloses).toBe(3);
+  });
+
+  it('sin una sola entrega del periodo: cero enviados', async () => {
+    respuestas = [
+      { data: null, error: null, count: 0 },
+      { data: [], error: null, count: 0 },
+      { data: null, error: null, count: 0 },
+    ];
+    const c = await r.contarParaInsights(T, DESDE, HASTA);
+    expect(c.ok && c.valor.desglosesEnviados).toBe(0);
   });
 });

@@ -46,6 +46,20 @@ async function sinFallar<T>(etiqueta: string, p: Promise<T>): Promise<T | null> 
   }
 }
 
+// A74-TOOL-01: el buzón necesita TRES estados, no dos. `entregasBuzon` ya los
+// distingue —devuelve `null` si la tabla no existe y LANZA si la lectura falló—
+// pero `sinFallar` colapsaba el lanzamiento al mismo `null`, y `resumirBuzon` le
+// afirmaba al contralor «falta aplicar una migración» ante un simple timeout.
+// Aquí el fallo se marca como tal para que arriba nadie invente la causa.
+async function entregasBuzonLeidas(
+  tenantId: string, ahora: Date,
+): Promise<{ porEstado: Record<string, number>; ultimaEnviadaEn: string | null } | null | 'fallo'> {
+  try { return await entregasBuzon(tenantId, ahora); } catch (e) {
+    logger.warn('orquestador.fuente_sin_leer', { fuente: 'buzon_entregas', err: e instanceof Error ? e.message : String(e) });
+    return 'fallo';
+  }
+}
+
 async function entregasBuzon(tenantId: string, ahora: Date): Promise<{ porEstado: Record<string, number>; ultimaEnviadaEn: string | null } | null> {
   const desde = new Date(ahora.getTime() - 30 * DIA_MS).toISOString();
   const r = await acotada(supabaseAdmin().from('buzon_entrega').select('estado, enviada_en')
@@ -106,7 +120,7 @@ export function crearFuentesReales(): Fuentes {
     },
 
     async buzon(tenantId, ahora) {
-      const [conteo, entregas] = await Promise.all([conteoBuzon(tenantId, ahora), sinFallar('buzon_entregas', entregasBuzon(tenantId, ahora))]);
+      const [conteo, entregas] = await Promise.all([conteoBuzon(tenantId, ahora), entregasBuzonLeidas(tenantId, ahora)]);
       return { conteo, entregas };
     },
 

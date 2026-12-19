@@ -37,7 +37,8 @@ function entrega(extra: Partial<EntregaCorreo> = {}): EntregaCorreo {
 interface Estado {
   cola: EntregaCorreo[];
   llamadasEnviar: Array<{ para: string; asunto: string; parrafos: string[]; op: Parameters<DependenciasEntregaCorreo['enviar']>[2] }>;
-  enviadas: Array<{ id: string; resendId: string }>;
+  // `resendId` null: entrega salida en un correo de lote cuyo id quedó en otra fila (A63-LOTE-01).
+  enviadas: Array<{ id: string; resendId: string | null }>;
   fallidas: Array<{ id: string; error: string }>;
   reprogramadas: Array<{ id: string; intentos: number; proximo: Date; error: string | null }>;
   liquidacionEnviada: number;

@@ -524,20 +524,20 @@ export const INFO_OPERACION_EN: Record<keyof typeof INFO_OPERACION, InfoTexto> =
     'Freight income of settled trips',
     'Freight income entered for trips that already have a current settlement.',
     'Adds up the freight income entered for trips with a settlement that is not rejected. A trip with no income entered does not add: it was not worth zero, the income just has not been entered.',
-    'Your fleet’s trips and settlements, with no date limit, read when the screen opens. It is the same set of trips as the verified cost and the contribution.',
+    'Your fleet’s trips and settlements in the period selected above, read when the screen opens. It is the same set of trips as the verified cost and the contribution.',
     'Enter the income for trips that do not have it; the screen says how many are left out.',
   ),
   'rentabilidad.costo': V(
     'Verified cost',
     'What was verified on the same trips that add up in the income, according to their settlements.',
     'Adds up the verified total of the non-rejected settlements of trips that have freight income entered. It does not include driver pay, maintenance, tires, insurance, depreciation or administration.',
-    'Your fleet’s settlements and trips, with no date limit, read when the screen opens.',
+    'Your fleet’s settlements and trips in the period selected above, read when the screen opens.',
   ),
   'rentabilidad.contribucion': V(
     'Contribution',
     'Freight income minus what was verified on the trips; it is not profit.',
     'Subtracts the verified cost from the income of the same settled trips. The margin is that contribution divided by the income, only over trips with income entered.',
-    'Your fleet’s trips and settlements, with no date limit, read when the screen opens. A trip can show a healthy contribution and still have lost money.',
+    'Your fleet’s trips and settlements in the period selected above, read when the screen opens. A trip can show a healthy contribution and still have lost money.',
   ),
   'rentabilidad.por_cobrar': V(
     'Receivable',

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { sanearWinAnsi } from './winansi';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // AUDITORÍA 22 · BE-1 (ALTO) — un byte C1 cerraba la liquidación sin papel.
@@ -14,29 +14,15 @@ import { readFileSync } from 'node:fs';
 // nombre pegado desde Word), y un OCR sobre un ticket con ruido produce bytes
 // C1 sin esfuerzo.
 //
-// Se prueba contra el saneador REAL, extraído del fuente: replicarlo aquí
-// sería probar la copia, no el código. Los bytes se construyen con
-// `String.fromCharCode` a propósito — escribirlos literales en este archivo
+// A76-PRU-01 — ESTA PRUEBA LLAMA AL SANEADOR, NO LO COPIA. Antes raspaba los
+// `.replace(...)` del FUENTE con un regex y los re-ejecutaba en un pipeline
+// propio, así que `sanearWinAnsi` nunca se invocaba: mover el `.replace` de los
+// controles C1 a un helper que nadie llama reintroducía BE-1 entero con la suite
+// en VERDE (19/19). Una prueba que lee el código en vez de ejecutarlo comprueba
+// que las líneas sigan escritas, no que el papel salga. Los bytes se construyen
+// con `String.fromCharCode` a propósito — escribirlos literales en este archivo
 // los volvería invisibles al leer el diff.
 // ═══════════════════════════════════════════════════════════════════════════
-
-// El saneador vive en `winansi.ts` (lo comparten el PDF de liquidación y el acuse «solo folio»).
-const FUENTE = readFileSync('src/lib/likida/liquidacion/winansi.ts', 'utf8');
-
-/** Los `.replace(...)` de `sanearWinAnsi`, aplicados en su orden. */
-function sanearComoElModulo(s: string): string {
-  const cuerpo = FUENTE.slice(FUENTE.indexOf('export function sanearWinAnsi'));
-  const reglas = [...cuerpo.matchAll(/\.replace\((\/[^/]+\/[gu]*), '([^']*)'\)/g)];
-  // Si el saneador se reescribe de otra forma, esta prueba tiene que romperse
-  // ruidosamente en vez de pasar por vacío sobre cero reglas.
-  expect(reglas.length).toBeGreaterThan(4);
-  let out = s;
-  for (const [, re, rep] of reglas) {
-    const m = /^\/(.*)\/([gu]*)$/.exec(re)!;
-    out = out.replace(new RegExp(m[1], m[2]), rep);
-  }
-  return out;
-}
 
 const REEMPLAZO = '?';
 
@@ -44,19 +30,19 @@ describe('BE-1: los controles C1 no llegan a WinAnsi', () => {
   it('ningún byte 0x7F–0x9F sobrevive al saneador', () => {
     for (let c = 0x7f; c <= 0x9f; c++) {
       const crudo = String.fromCharCode(c);
-      const salida = sanearComoElModulo(`Juan${crudo}Perez`);
+      const salida = sanearWinAnsi(`Juan${crudo}Perez`);
       expect(salida.includes(crudo), `el byte 0x${c.toString(16)} pasó entero`).toBe(false);
       expect(salida).toBe(`Juan${REEMPLAZO}Perez`);
     }
   });
 
   it('la comilla tipográfica de Windows-1252 (0x92): el caso que llega pegando desde Word', () => {
-    const salida = sanearComoElModulo(`Transportes Bajio${String.fromCharCode(0x92)}s`);
+    const salida = sanearWinAnsi(`Transportes Bajio${String.fromCharCode(0x92)}s`);
     expect(salida.includes(String.fromCharCode(0x92))).toBe(false);
   });
 
   it('y lo que SÍ se puede imprimir se conserva: acentos, guion largo, viñeta, euro', () => {
-    const salida = sanearComoElModulo('Pérez — diésel • €');
+    const salida = sanearWinAnsi('Pérez — diésel • €');
     expect(salida).toContain('Pérez');
     expect(salida).toContain('—');
     expect(salida).toContain('•');

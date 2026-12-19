@@ -72,20 +72,22 @@ describe('leerActividadDesgloses (C08)', () => {
   const HASTA = new Date('2026-10-31T00:00:00Z');
   it('con desgloses: recibidos del periodo, enviados (enviada + entregada) y la última llegada', async () => {
     d.listar.mockResolvedValue({ ok: true, valor: { items: [{ creadoEn: '2026-10-30T12:00:00Z' }], siguiente: null } });
-    d.insights.mockResolvedValue({ ok: true, valor: { desgloses: 31, entregasPorEstado: { enviada: 2, entregada: 10, omitida: 19 }, excepcionesAbiertas: 0 } });
-    expect(await leerActividadDesgloses('t-1', DESDE, HASTA)).toEqual({ recibidos: 31, enviados: 12, ultimaLlegada: '2026-10-30T12:00:00Z', atencion: 7 });
+    // A68-FRO-01: `enviados` sale de `desglosesEnviados` (desgloses distintos que salieron), NO de sumar
+    // `entregasPorEstado`, que tiene una fila por destinatario: aquí 12 entregas son sólo 4 desgloses.
+    d.insights.mockResolvedValue({ ok: true, valor: { desgloses: 31, entregasPorEstado: { enviada: 2, entregada: 10, omitida: 19 }, desglosesEnviados: 4, excepcionesAbiertas: 0 } });
+    expect(await leerActividadDesgloses('t-1', DESDE, HASTA)).toEqual({ recibidos: 31, enviados: 4, ultimaLlegada: '2026-10-30T12:00:00Z', atencion: 7 });
     expect(d.insights).toHaveBeenCalledWith('t-1', DESDE, HASTA);
   });
   it('sin un solo desglose o sin tablas: undefined (la flota no usa ese canal)', async () => {
     d.listar.mockResolvedValue({ ok: true, valor: { items: [], siguiente: null } });
-    d.insights.mockResolvedValue({ ok: true, valor: { desgloses: 0, entregasPorEstado: {}, excepcionesAbiertas: 0 } });
+    d.insights.mockResolvedValue({ ok: true, valor: { desgloses: 0, entregasPorEstado: {}, desglosesEnviados: 0, excepcionesAbiertas: 0 } });
     expect(await leerActividadDesgloses('t-1', DESDE, HASTA)).toBeUndefined();
     d.listar.mockResolvedValue({ ok: false, motivo: 'no_disponible' });
     expect(await leerActividadDesgloses('t-1', DESDE, HASTA)).toBeUndefined();
   });
   it('la lectura falla: null, nunca 0', async () => {
     d.listar.mockRejectedValue(new Error('caída'));
-    d.insights.mockResolvedValue({ ok: true, valor: { desgloses: 0, entregasPorEstado: {}, excepcionesAbiertas: 0 } });
+    d.insights.mockResolvedValue({ ok: true, valor: { desgloses: 0, entregasPorEstado: {}, desglosesEnviados: 0, excepcionesAbiertas: 0 } });
     expect(await leerActividadDesgloses('t-1', DESDE, HASTA)).toBeNull();
   });
 });

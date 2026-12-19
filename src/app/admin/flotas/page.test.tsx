@@ -86,3 +86,19 @@ it('sin flotas dice qué falta', async () => {
   d.tel.mockResolvedValue({});
   expect(await render()).toContain('Sin flotas dadas de alta');
 });
+
+it('A75-FE-02: el gasto de IA ilegible deja la tira en "—", nunca en "US$0.00"', async () => {
+  // `getTechosIa` pone `usadoHoyUsd: null` en TODAS las filas cuando no pudo leer
+  // el gasto (`techo_ia.ts:94-99`) y lo declara con `gastoIlegible`. La tira sumaba
+  // con `?? 0`, así que doce flotas «Sin medir» se leían como una medición de cero.
+  d.techos.mockResolvedValue({
+    filas: [
+      { tenantId: 'tn-1', nombre: 'ACME', topeUsd: 5, origen: 'plan', declaradoUsd: null, usadoHoyUsd: null, pctUsado: null },
+    ],
+    pisoUsd: 1, truncado: false, gastoIlegible: true,
+  });
+  const html = await render();
+  expect(html).not.toContain('US$0.00');
+  const tira = html.slice(html.indexOf('Gasto de IA hoy'));
+  expect(tira).toContain('—');
+});

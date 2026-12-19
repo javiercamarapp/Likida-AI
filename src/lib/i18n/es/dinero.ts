@@ -2,6 +2,8 @@
 // contador, políticas, reglas, suscripción, Carta Porte, legal y ARCO). Fuente de verdad en español; `en/dinero.ts` lo espeja.
 // Los términos fiscales (SAT, CFDI, Carta Porte, PAC, RFC…) siguen el glosario: la sigla no se traduce.
 export const dinero = {
+  'arco.page.atencionNoSeAnonimizoEvidencia': 'ATENCIÓN: la evidencia de reglas que cita al operador por nombre NO se anonimizó ({errorEvidencia}); revísala antes de dar la solicitud por cerrada.',
+  'arco.page.atencionNoSeBorroFoto': 'ATENCIÓN: no se pudo borrar la foto de perfil del titular ({errorAvatar}); el bucket es público, así que sigue descargable sin sesión: bórrala a mano antes de dar la solicitud por cerrada.',
   'arco.page.atencionNoSePudieron': 'ATENCIÓN: no se pudieron cancelar las entregas de liquidación por correo pendientes de este operador ({errorEntregas}); revísalas en Liquidaciones.',
   'arco.page.cancelacion': 'Cancelación',
   'arco.page.cuandoUnOperadorEscribe': 'Cuando un operador escribe *PRIVACIDAD* por WhatsApp, la solicitud queda registrada aquí y tú, la responsable, tienes 20 días hábiles para responder.',
