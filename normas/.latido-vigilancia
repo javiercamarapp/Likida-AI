@@ -1,36 +1,43 @@
 ---
-fecha_corrida: 2026-09-20 (domingo)
+fecha_corrida: 2026-12-19 (sábado)
 ultimo_dia_barrido: 2026-09-10
-rango_pendiente: 2026-09-11 — 2026-09-19 (9 días, incluye 3 viernes:
-  11, 18-sep, y el 12 previamente reportado) sin barrer. Sigue
-  arrancando en 09-11 para la próxima corrida.
+rango_pendiente: 2026-09-11 — 2026-12-18 (sin barrer desde la corrida del
+  20-sep; sigue arrancando en 09-11 para la próxima corrida que logre
+  salir).
 notas_revisadas: 0 — ningún endpoint respondió.
-anti_silencio: no_evaluable — sin acceso a notas/ ni a diarios/porFecha
-  no hay con qué cruzar.
+anti_silencio: no_evaluable — sin acceso a notas/ ni a diarios/porFecha no
+  hay con qué cruzar.
 fichas_disparadas: 0 — no evaluable, no confirmado "sin cambios".
-cuota_diesel: no_evaluable_hoy — hoy no es viernes, y las cuotas de los
-  viernes 11 y 18-sep tampoco se pudieron verificar (mismo bloqueo).
-  Sigue sin verificar desde el 05-sep.
+cuota_diesel: no_evaluable_hoy — hoy es sábado, y los viernes del rango
+  pendiente tampoco se pudieron verificar (mismo bloqueo). Sigue sin
+  verificar desde el 05-sep.
 etag_sat: no_aplica_hoy — no es lunes.
-deriva_ley_check: no_aplica — no es día 1 de trimestre (próxima: 01-oct-2026)
+deriva_ley_check: no_aplica — no es día 1 de trimestre.
 estado: >
-  INFRA — TERCERA corrida consecutiva bloqueada (12-sep y 15-sep
-  reportaron el mismo corte; ver latido anterior). Probado con dos rutas
-  de red independientes: curl directo por HTTPS_PROXY y la herramienta
-  WebFetch (infraestructura propia de Anthropic, no el proxy de la
-  sesión) — AMBAS devuelven bloqueo de política de egreso, no timeout ni
-  reset. curl: "CONNECT tunnel failed, response 403" contra
-  sidofqa.segob.gob.mx (notas y diarios/porFecha) y www.google.com como
-  control (también 403 — confirma que el bloqueo cubre dominios no
-  permitidos en general, no que el sitio del SIDOF esté caído). WebFetch:
-  {"error_type":"EGRESS_BLOCKED","domain":"sidofqa.segob.gob.mx"} contra
-  el mismo endpoint. /root/.ccr/__agentproxy/status muestra
-  recentRelayFailures vacío, o sea no es una caída de conexión sino un
-  rechazo de política. Per README del proxy: un 403 de política no se
-  reintenta ni se rodea, se reporta. No se leyó ninguna nota del DOF en
-  esta corrida ni en las dos anteriores. No se tocó ninguna ficha de
-  normas/. El rango sin verificar ya cubre 9 días hábiles y 3 viernes de
-  cuota de diésel. Requiere intervención humana: permitir
-  sidofqa.segob.gob.mx (y el resto de references/fuentes.md) en la
-  política de egreso de este entorno programado, o correr esta rutina
-  desde un entorno con esos dominios permitidos.
+  INFRA — mismo corte de siempre, sin cambio desde el latido del
+  20-sep-2026. Reprobado con curl directo por HTTPS_PROXY: CONNECT
+  tunnel failed, response 403 contra sidofqa.segob.gob.mx y, como
+  control, contra www.google.com (también 403 — confirma que es un
+  bloqueo de política de egreso de este entorno programado, no una
+  caída puntual del SIDOF). /root/.ccr/__agentproxy/status reporta
+  "connect_rejected, HTTP 403 (this session's network settings don't
+  allow this host)" para ambos — rechazo de política, no timeout. Per
+  README del proxy, un 403 de política no se reintenta ni se rodea.
+  No se leyó ninguna nota del DOF en esta corrida. No se tocó ninguna
+  ficha de normas/.
+
+  CONTEXTO QUE CAMBIÓ DESDE EL ÚLTIMO LATIDO: la vigilancia normativa
+  real ya no depende de esta rutina remota. Desde los commits a290ddd/
+  af92da9 (mergeados a master, confirmados ancestros de HEAD en esta
+  corrida), corre un cron de producción — GET
+  /api/cron/vigilancia-normativa, diario 13:30 UTC, código en
+  src/lib/likida/normas/vigilancia/ — que hace las tres vigilancias
+  (DOF/SIDOF, ETag del SAT, deriva de ley) desde la red de Vercel, SIN
+  el bloqueo de egreso de este entorno, guarda su cursor en
+  cron_latido.detalle y manda un correo al operador con lo que
+  encuentra. Esa rutina NUNCA toca normas/ ni este archivo — este
+  latido sigue siendo solo de la rutina remota, que ahora es
+  respaldo. El bloqueo de red aquí ya no deja una ventana ciega sobre
+  el producto: la deja sobre este respaldo. Sigue valiendo la pena
+  corregirlo (dos rutas independientes valen más que una), pero ya no
+  es la única defensa.
