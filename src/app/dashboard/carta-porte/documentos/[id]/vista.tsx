@@ -6,7 +6,7 @@ import { ROTULO_CANAL, ROTULO_ESTADO, ROTULO_FORMATO, ROTULO_ORIGEN, ROTULO_ORIG
 import type { DocumentoFila, EstadoEnvioTms } from '@/lib/likida/carta_porte_docs/repo';
 import { CAUSAS_RECHAZO, type CausaRechazo } from '@/lib/likida/carta_porte_docs/metricas';
 import { propuestaVacia, type PropuestaCatalogo } from '@/lib/likida/carta_porte_docs/catalogo_pantalla';
-import { FRASE_ENVIADO_SIMULADO, ROTULO_SIMULADO } from '@/lib/likida/carta_porte_docs/salida_simulada';
+import { FRASE_ENVIADO_SIMULADO } from '@/lib/likida/carta_porte_docs/salida_simulada';
 import { lineasDelOriginal, marcaDeFila, resumenDeMarcas } from '@/lib/likida/carta_porte_docs/revision_formato';
 import { BotonEnlace, Chip, Fieldset, Icono, cx } from '@/app/ui-v2/componentes';
 import { EsqueletoFicha } from '@/app/ui-v2/esqueletos';
@@ -367,7 +367,6 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
                     <div className="space-y-1" aria-label={tr('cartaPorte.documentos.id.vista.envioAlSistemaDel')}>
                       <p className="text-[12px] font-medium flex items-center gap-1.5">
                         <Icono icono={Send} className={envio?.estado === 'rechazado_tms' ? 'text-[var(--bad)]' : envio?.estado === 'enviado' ? 'text-[var(--ok)]' : 'text-[var(--muted)]'} />{tr('cartaPorte.documentos.id.vista.envioAlSistemaDel')}
-                        {envio?.simulado && <span data-testid="rotulo-simulado"><Chip tono="warn" tamano="estado">{ROTULO_SIMULADO}</Chip></span>}
                       </p>
                       <p className="text-[12px]" role="status">{fraseEnvio(envio, tr)}</p>
                       {envio === null && <BotonEnvio variante="secundario" intencion="preparar_envio" etiqueta={tr('cartaPorte.documentos.id.vista.prepararElEnvio')} pendiente="Preparando…" icono={<Send width={14} height={14} strokeWidth={1.75} />} />}

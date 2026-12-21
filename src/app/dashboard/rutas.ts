@@ -44,7 +44,11 @@ export type Pestana = {
   /** Solo existe para una flota CON perfil (`cinco_agentes`): sin perfil esa pantalla no es para ella y el menú no la ofrece. */
   soloConPerfil?: boolean;
 };
-export type Item = { href: string; nombre: string; Icono: typeof LayoutGrid; pestanas?: readonly Pestana[] };
+export type Item = {
+  href: string; nombre: string; Icono: typeof LayoutGrid; pestanas?: readonly Pestana[];
+  /** El agente en «Próximamente» para la flota (1038): el menú lo enseña con la etiqueta y SIN enlace. Ausente = opera. */
+  proximamente?: string;
+};
 
 /** Las automatizaciones de Likida — nombradas por la TAREA que le quitan al
  *  cliente, no por la tecnología (auditoría 5, 17-ago-2026: el jefe de
@@ -283,10 +287,11 @@ export const ENTRADAS_DASHBOARD: readonly Entrada[] = [
     p('/dashboard/agentes/peajes', 'Conciliación'), p('/dashboard/agentes/peajes/reclamacion', 'Reclamación'), p('/dashboard/agentes/peajes/configuracion', 'Configuración'),
   ], ['tag', 'telepeaje', 'casetas']),
   // Carta Porte: UNA entrada (antes dos: «Carta Porte» en Dinero y «Carta Porte automática» en Automatización). El borrador y el catálogo
-  // son del agente; el timbrado y los documentos de clientes son del viaje. `Referencia` cuelga de «Panel» por prefijo de ruta.
+  // son del agente; el timbrado y los documentos de clientes son del viaje. `Referencia` y `Salida` (configuración de la salida al TMS)
+  // cuelgan de «Panel» por prefijo de ruta y por un enlace en el Panel: cinco pestañas como máximo (rediseño, Fase 4a).
   entrada('carta-porte', 'automatizacion', 'Carta Porte', ScrollText, [
     p('/dashboard/agentes/carta-porte', 'Panel'), p('/dashboard/carta-porte', 'Viajes'), p('/dashboard/carta-porte/documentos', 'Documentos'),
-    p('/dashboard/timbrado', 'Timbrado'), p('/dashboard/agentes/carta-porte/catalogo', 'Catálogo'), p('/dashboard/agentes/carta-porte/configuracion', 'Salida'),
+    p('/dashboard/timbrado', 'Timbrado'), p('/dashboard/agentes/carta-porte/catalogo', 'Catálogo'),
   ], ['cfdi', 'timbrar', 'complemento', 'borrador', 'documentos de clientes', 'carta porte automática']),
   // Servicio al cliente (Vigía): siete pestañas a cuatro. «Sin atender» cuelga de Bandeja, «Programa» de Avisos y la importación se retiró del cliente.
   entrada('servicio-cliente', 'automatizacion', 'Servicio al cliente', Headset, [

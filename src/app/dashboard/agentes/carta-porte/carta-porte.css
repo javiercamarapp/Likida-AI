@@ -55,3 +55,13 @@
 .rv-cp__pila > .rv-btn, .rv-cp__pila > button[type="submit"], .rv-cp__bloque .rv-cp__pila > .rv-btn { justify-self: start; width: auto; }
 /* Las columnas de «Cómo mandarme documentos» miden lo que mide su contenido (no se estiran a la del buzón). */
 .rv-cp__tres { align-items: start; }
+/* Rediseño estilo Skipper: un aviso es UNA línea gris con un punto de señal (el color solo en el punto, nunca de fondo). */
+.rv-cp__linea { margin: 0; font-size: var(--t-small, 12px); color: var(--muted); line-height: 1.5; }
+p.rv-cp__linea, .rv-cp__linea-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+.rv-cp__linea-cab { cursor: pointer; list-style: none; }
+.rv-cp__linea-cab::-webkit-details-marker { display: none; }
+.rv-cp__linea[open] > .rv-cp__linea-cab { margin-bottom: 6px; }
+.rv-cp__punto { flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transform: translateY(-1px); }
+.rv-cp__punto[data-tono="warn"] { background: var(--warn); }
+.rv-cp__punto[data-tono="bad"] { background: var(--bad); }
+.rv-cp__rotulo-linea { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--ink); }

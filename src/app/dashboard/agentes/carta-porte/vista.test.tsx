@@ -231,3 +231,20 @@ describe('Carta Porte: aviso de catálogos SAT sin cargar (CT-A345-04)', () => {
     expect(html()).not.toContain('data-catalogos-sat');
   });
 });
+
+describe('Carta Porte · Panel rediseñado (estilo Skipper)', () => {
+  it('«Salida» ya no es pestaña: la liga discreta aparece solo para quien puede abrir esa pantalla', () => {
+    const con = renderToStaticMarkup(<VistaAgenteCartaPorte datos={null} sufijo="?tenant=t1" enlaceSalida />);
+    expect(con).toContain('/dashboard/agentes/carta-porte/configuracion?tenant=t1');
+    expect(con).toContain('Salida al sistema de transporte');
+    expect(renderToStaticMarkup(<VistaAgenteCartaPorte datos={null} />)).not.toContain('/dashboard/agentes/carta-porte/configuracion');
+  });
+
+  it('sin el bloque «Lo que hace y lo que jamás hace»; la frase del día sale de los conteos leídos', () => {
+    const datos = { total: 0, viajes: [] } as unknown as Parameters<typeof VistaAgenteCartaPorte>[0]['datos'];
+    const html = renderToStaticMarkup(<VistaAgenteCartaPorte datos={datos} />);
+    expect(html).not.toContain('Lo que hace');
+    expect(html).toContain('No hay viajes en curso hoy.');
+    expect(renderToStaticMarkup(<VistaAgenteCartaPorte datos={null} />)).toContain('No se pudieron leer los viajes en curso.');
+  });
+});

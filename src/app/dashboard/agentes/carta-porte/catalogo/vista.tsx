@@ -13,7 +13,7 @@ import { COLUMNAS_CLAVE, ROTULO_COLUMNA, columnasDeFila, filtrarFilas, valoresDe
 import { Aviso, BotonEnvio, FormaAccion, type AccionDoc } from '../../../carta-porte/documentos/forma_accion';
 import type { EstadoImportacion } from './actions';
 import {
-  Aviso as AvisoV2, BarraFiltros, Boton, BotonEnlace, CampoArchivo, CampoSelect, CampoTexto, clasesBoton, Disclosure, Drawer, EstadoError, Icono, Tarjeta, useAbrirPorUrl,
+  BarraFiltros, Boton, BotonEnlace, CampoArchivo, CampoSelect, CampoTexto, clasesBoton, Disclosure, Drawer, EstadoError, Icono, Tarjeta, useAbrirPorUrl,
 } from '@/app/ui-v2/componentes';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import { useT } from '@/lib/i18n/proveedor';
@@ -273,7 +273,7 @@ export function VistaCatalogo({ clientes, clienteId, catalogo, lecturaFallida = 
       acciones={(
         <>
           <CajonImportador ver={ver} importar={acciones.importar} />
-          <BotonEnlace tamano="sm" variante="ghost" href={`/dashboard/agentes/carta-porte${sufijo}`} icono={<Icono icono={ArrowLeft} tam={14} />}>{tx('rest.volver_al_agente_de_carta_porte')}</BotonEnlace>
+          <BotonEnlace tamano="sm" variante="ghost" href={`/dashboard/agentes/carta-porte${sufijo}`} icono={<Icono icono={ArrowLeft} tam={14} />}>{tx('cp_frase.volver_panel')}</BotonEnlace>
         </>
       )}
       filtros={clientes.length === 0 ? undefined : (
@@ -298,8 +298,9 @@ export function VistaCatalogo({ clientes, clienteId, catalogo, lecturaFallida = 
       )}
       avisos={(
         <>
-          <AvisoV2 tono="info">{tx('rest.un_dato_del_catalogo_nunca_pisa')}</AvisoV2>
-          {elegido !== null && catalogo?.truncado ? <AvisoV2 tono="warn">{tx('rest.el_catalogo_de_este_cliente_es')}</AvisoV2> : null}
+          {/* Rediseño: sin banner azul; la regla queda como UNA línea gris y el recorte, con su punto de señal. */}
+          <p className="rv-cp__linea">{tx('rest.un_dato_del_catalogo_nunca_pisa')}</p>
+          {elegido !== null && catalogo?.truncado ? <p className="rv-cp__linea"><span className="rv-cp__punto" data-tono="warn" aria-hidden="true" />{tx('rest.el_catalogo_de_este_cliente_es')}</p> : null}
         </>
       )}
       cifras={elegido !== null && !lecturaFallida && catalogo !== null ? [

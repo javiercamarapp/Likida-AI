@@ -9,13 +9,14 @@ import { AVISO_VALOR_MERCANCIA } from '@/lib/likida/relojes_legales';
 import { numero } from '@/lib/formato';
 import { FormaDeclaracion, FormaMercancia, FormaDatosCliente, BotonBorrarMercancia, type AccionForma } from './forma';
 import {
-  Aviso, AvisoCompacto, BotonEnlace, Disclosure, EstadoError, EstadoVacio, Icono, StatusChip, TablaBase,
+  Aviso, BotonEnlace, Disclosure, EstadoError, EstadoVacio, Icono, StatusChip, TablaBase,
 } from '@/app/ui-v2/componentes';
 import type { PropsCifra } from '@/app/ui-v2/graficas';
 import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import Link from 'next/link';
 import { TarjetaTabla } from '../bloque';
 import './carta-porte.css';
+import { fraseViajesCartaPorte } from './frase';
 
 /**
  * CARTA PORTE — la pregunta del minuto tres de cualquier demo (hallazgo A3,
@@ -72,7 +73,7 @@ export function VistaCartaPorte({ datos, declarar = null, agregarMercancia = nul
   return (
     <EsqueletoTablaMaestra
       titulo={tr('cartaPorte.vista.cartaPorte')}
-      apoyo={tr('cartaPorte.vista.porCadaViajeEn')}
+      apoyo={fraseViajesCartaPorte({ total: datos === null ? null : datos.total, evaluados: evaluados.length, necesitan: cuenta('si'), faltan: cuenta('falta_declarar') }, 'es', tr)}
       cifras={cifrasUniformes(cifras)}
       selloCifras={selloHoy(tr('cartaPorte.vista.cifra.evaluados'))}
       vistaRapida={sel ? (
@@ -97,15 +98,20 @@ export function VistaCartaPorte({ datos, declarar = null, agregarMercancia = nul
       ) : null}
       avisos={(
         <>
-          <AvisoCompacto tono="info" className="rv-aviso--linea"
-            resumen={tr('cartaPorte.vista.laLeyLimitaLa')}
-            mas={<p>{rico(tr('cartaPorte.vista.seEvaluaComoStrong'), { strong: (c) => <strong>{c}</strong> })}</p>} />
+          {/* Rediseño: el alcance legal ya no es un banner azul; queda como UNA línea gris que se despliega. */}
+          <details className="rv-ccp__linea">
+            <summary className="rv-ccp__linea-cab">{tr('cp_frase.alcance')}</summary>
+            <p>{tr('cartaPorte.vista.laLeyLimitaLa')}</p>
+            <p>{rico(tr('cartaPorte.vista.seEvaluaComoStrong'), { strong: (c) => <strong>{c}</strong> })}</p>
+          </details>
 
           {/* FASE 6 (relojes legales): el aviso que nadie da ANTES del siniestro. Es incondicional a propósito — Likida hoy no captura
               ValorMercancia, así que no hay un "por viaje" que evaluar: el dato correcto es que se declara AL EMITIR con el PAC, y la
-              consecuencia de no hacerlo es una cifra concreta, no un regaño. */}
-          <AvisoCompacto tono="warn" className="rv-aviso--linea" resumen={AVISO_VALOR_MERCANCIA.titulo}
-            mas={<p>{AVISO_VALOR_MERCANCIA.cuerpo}{' '}<span className="rv-ccp__tenue">{AVISO_VALOR_MERCANCIA.fundamento}</span></p>} />
+              consecuencia de no hacerlo es una cifra concreta, no un regaño. Rediseño: línea sobria con punto de señal, sin fondo ámbar. */}
+          <details className="rv-ccp__linea">
+            <summary className="rv-ccp__linea-cab"><span className="rv-ccp__punto" data-tono="warn" aria-hidden="true" />{AVISO_VALOR_MERCANCIA.titulo}</summary>
+            <p>{AVISO_VALOR_MERCANCIA.cuerpo}{' '}<span className="rv-ccp__tenue">{AVISO_VALOR_MERCANCIA.fundamento}</span></p>
+          </details>
         </>
       )}
     >

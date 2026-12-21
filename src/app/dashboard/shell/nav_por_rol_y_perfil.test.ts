@@ -200,7 +200,7 @@ describe('grupos por propósito del rol (sin perfil)', () => {
       const nombres = menuPorPerfil(rol, null).grupos.flatMap((g) => g.items.map((i) => i.nombre));
       expect(nombres.filter((n) => /carta porte/i.test(n)), rol).toEqual(['Carta Porte']);
       const cp = menuPorPerfil(rol, null).grupos.flatMap((g) => g.items).find((i) => i.nombre === 'Carta Porte');
-      expect(cp?.pestanas?.map((p) => p.nombre), rol).toEqual(['Panel', 'Viajes', 'Documentos', 'Timbrado', 'Catálogo', 'Salida']);
+      expect(cp?.pestanas?.map((p) => p.nombre), rol).toEqual(['Panel', 'Viajes', 'Documentos', 'Timbrado', 'Catálogo']);
     }
   });
 

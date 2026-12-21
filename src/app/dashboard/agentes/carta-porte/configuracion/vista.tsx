@@ -11,7 +11,7 @@ import type { PrimerMesFila } from '@/lib/likida/carta_porte_docs/repo';
 import type { CcpRecibidoVista } from '@/lib/likida/carta_porte_docs/ccp_respuesta_repo';
 import { ROTULO_ARRANQUE, erroresEnLinea, frasePrevia, nombreDestinatario, textoDeConfig, type CamposTexto } from './formato';
 import '../carta-porte.css';
-import { Aviso, AvisoCompacto, BotonEnlace, CampoSelect, CampoTexto, Icono, Tarjeta } from '@/app/ui-v2/componentes';
+import { Aviso, BotonEnlace, CampoSelect, CampoTexto, Icono, Tarjeta } from '@/app/ui-v2/componentes';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { MarcoConfigAgente } from '@/app/dashboard/agentes/marco-config';
@@ -61,7 +61,6 @@ function Formulario({ config, personas, conector, ver }: { config: ConfigSalida;
             <option value="descarga">{tx('rest.descarga_la_subes_tu_al_sistema')}</option>
             <option value="api" disabled={apiBloqueado}>{tx('rest.api_el_agente_la_sube_solo')}{apiBloqueado ? tx('rest.todavia_no_disponible') : ''}</option>
           </CampoSelect>
-          {apiBloqueado && <AvisoCompacto tono="warn" resumen={tx('rest.la_subida_automatica_al_sistema_del')} mas={tx('rest.hasta_entonces_todo_envio_es_descarga')} />}
           <div className="rv-cp__cuad">
             <CampoSelect id="cs-plantilla" etiqueta={tx('rest.plantilla_por_defecto')} name="plantillaPorDefecto" value={t.plantillaPorDefecto} onChange={poner('plantillaPorDefecto')}>
               <option value="normal">{tx('rest.normal')}</option>
@@ -118,7 +117,7 @@ export function VistaConfiguracionSalida({ config, esArranque, personas, conecto
 }) {
   const { t: tx } = useT('agentes', agentesEs);
   return (
-    <MarcoConfigAgente titulo={tx('rest.configuracion_de_la_salida')} apoyo={tx('rest.como_sale_la_plantilla_hacia_el')} acciones={<BotonEnlace tamano="sm" href={`/dashboard/agentes/carta-porte${sufijo}`} icono={<Icono icono={ArrowLeft} tam={14} />}>{tx('rest.agente_de_carta_porte')}</BotonEnlace>}>
+    <MarcoConfigAgente titulo={tx('rest.configuracion_de_la_salida')} apoyo={tx('rest.como_sale_la_plantilla_hacia_el')} acciones={<BotonEnlace tamano="sm" href={`/dashboard/agentes/carta-porte${sufijo}`} icono={<Icono icono={ArrowLeft} tam={14} />}>{tx('cp_frase.volver_panel')}</BotonEnlace>}>
       {esArranque && <Aviso tono="warn">{ROTULO_ARRANQUE}{tx('rest.ajustalos_cuando_el_cliente_los_defina')}</Aviso>}
 
       <FormaAccion accion={acciones.guardar} className="rv-cp__pila">

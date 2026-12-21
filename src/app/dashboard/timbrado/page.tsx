@@ -12,6 +12,7 @@ import { estadoPac } from '@/lib/likida/pac';
 import { listarTimbrado, type RenglonTimbrado } from '@/lib/likida/carta_porte_timbre';
 import { logger } from '@/lib/logger';
 import { sufijoTenant } from '../sufijo';
+import { fraseTimbrado } from './frase';
 import type { Metadata } from 'next';
 export async function generateMetadata(): Promise<Metadata> {
   const { t: tr } = await getT('dinero');
@@ -68,6 +69,8 @@ export default async function PaginaTimbrado({
     const qs = q.toString();
     return qs ? `${RUTA}?${qs}` : RUTA;
   };
+  // La única línea sobre el PAC que queda: `null` en producción (nada que advertir).
+  const lineaPac: string | null = !pac.configurado ? tr('timbrado.page.sinPacConfiguradoEl') : pac.pareceSandbox ? tr('timb_frase.pac_pruebas') : null;
   const rotuloFiltro: Record<Filtro, string> = { todos: tr('e26b.timb_todos'), sin_timbre: tr('timbrado.page.sinTimbre'), bloqueados: tr('timbrado.page.bloqueados'), timbrados: tr('timbrado.page.timbrados') };
 
   const detalleTimbre = (f: RenglonTimbrado): string => (f.timbre === null
@@ -105,10 +108,19 @@ export default async function PaginaTimbrado({
           </nav>
         </div>
       ) : undefined}
-      apoyo={pac.configurado
-        ? `PAC ${pac.proveedor?.toUpperCase()} conectado — ambiente ${pac.pareceSandbox ? tr('timbrado.page.dePruebasLosTimbres') : tr('timbrado.page.deProduccion')}.`
-        : tr('timbrado.page.sinPacConfiguradoEl')}
-      avisos={!puedeTimbrar(rol) ? <Aviso tono="warn">{tr('timbrado.page.puedesVerEstaCola')}</Aviso> : undefined}
+      apoyo={fraseTimbrado(filas === null ? null : {
+        total: filas.length,
+        sinTimbre: filas.filter((f) => f.timbre === null).length,
+        bloqueados: filas.filter((f) => f.timbre?.estado === 'pendiente').length,
+      }, 'es', tr)}
+      avisos={(lineaPac || !puedeTimbrar(rol)) ? (
+        <>
+          {/* Rediseño: el estado del PAC ya no encabeza la pantalla. Solo se dice cuando cambia lo que vale un timbre: sin PAC no se
+              timbra, y en un ambiente de prueba los timbres no amparan nada (esa verdad no se esconde). En producción no hay línea. */}
+          {lineaPac && <p className="rv-timb__linea"><span className="rv-timb__punto" data-tono="warn" aria-hidden="true" />{lineaPac}</p>}
+          {!puedeTimbrar(rol) && <Aviso tono="warn">{tr('timbrado.page.puedesVerEstaCola')}</Aviso>}
+        </>
+      ) : undefined}
       cifras={filas && filas.length > 0 ? [
         { etiqueta: tr('timbrado.page.enLaCola'), info: 'timbrado.en_cola', valor: filas.length },
         { etiqueta: tr('timbrado.page.sinTimbre'), info: 'timbrado.sin_timbre', valor: filas.filter((f) => f.timbre === null).length },
@@ -116,7 +128,6 @@ export default async function PaginaTimbrado({
         { etiqueta: tr('timbrado.page.bloqueados'), info: 'timbrado.bloqueados', valor: filas.filter((f) => f.timbre?.estado === 'pendiente').length, tono: filas.some((f) => f.timbre?.estado === 'pendiente') ? 'bad' : undefined },
       ] : undefined}
       etiquetaCifras={tr('timbrado.page.viajesEnLaCola')} selloCifras={selloHoy(tr('timbrado.page.selloCola'))}
-      pie={<span className="rv-timb__nota">{visibles.length > 0 ? <>{tr('timbrado.page.primeroLoQuePide')}<br /></> : null}{tr('timbrado.page.estaColaListaLos')}</span>}
     >
       {filas === null ? (
         <EstadoError>{tr('timbrado.page.noSePudoLeer')}</EstadoError>

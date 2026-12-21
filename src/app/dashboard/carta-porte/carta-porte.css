@@ -29,3 +29,9 @@
 /* Ronda 8: el folio del registro no va subrayado (el enlace subrayado es para texto corrido); «Abrir» es botón de contorno de 28 px. */
 .rv-ccp__folio { font-weight: 500; text-decoration: none; color: var(--ink); }
 .rv-ccp__folio:hover { text-decoration: underline; text-underline-offset: 2px; }
+/* Rediseño estilo Skipper: avisos de la pantalla como UNA línea gris desplegable; el color solo en el punto de señal. */
+.rv-ccp__linea { margin: 0; font-size: var(--t-small, 12px); color: var(--muted); line-height: 1.5; }
+.rv-ccp__linea > p { margin: 6px 0 0; }
+.rv-ccp__linea-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.rv-ccp__punto { flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transform: translateY(-1px); }
+.rv-ccp__punto[data-tono="warn"] { background: var(--warn); }

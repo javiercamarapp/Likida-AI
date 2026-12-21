@@ -13,12 +13,13 @@ import type { DocumentoFila, EstadoEnvioTms } from '@/lib/likida/carta_porte_doc
 import { BotonEnvio, FormaAccion, type AccionDoc } from './forma_accion';
 import { MisCasos } from './mis_casos';
 import {
-  AvisoCompacto, Aviso, BarraFiltros, BotonEnlace, CampoArchivo, CampoSelect, CampoTexto, CampoTextarea, CamposSistema, Disclosure, EstadoError, EstadoVacio,
+  BarraFiltros, BotonEnlace, CampoArchivo, CampoSelect, CampoTexto, CampoTextarea, CamposSistema, Disclosure, EstadoError, EstadoVacio,
   FiltroOpciones, Icono, StatusChip, Tarjeta, TablaBase, type ColumnaBase, type TonoEstado,
 } from '@/app/ui-v2/componentes';
 import type { PropsCifra } from '@/app/ui-v2/graficas';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import './documentos.css';
+import { fraseDocumentos } from './frase';
 
 /**
  * LOS DOCUMENTOS DE TUS CLIENTES — la bandeja del Agente de Carta Porte multi-formato.
@@ -137,17 +138,14 @@ export function VistaDocumentos({ datos, acciones, sufijo = '', apiSufijo = '', 
   return (
     <EsqueletoTablaMaestra
       titulo={tr('cartaPorte.documentos.vista.documentosDeClientes')}
-      apoyo={tr('cartaPorte.documentos.vista.losDocumentosQueMandan')}
-      avisos={(
-        <>
-          <Aviso tono="info">
-            {rico(tr('cartaPorte.documentos.vista.tusClientesMandanLa'), { strong: (c) => <strong>{c}</strong> })}
-          </Aviso>
-          {datos?.metricas.parcial && (
-            <AvisoCompacto tono="warn" resumen={tr('cartaPorte.documentos.vista.cifrasDeLosMas', { v: numero(datos.metricas.parcial.leidos), v2: numero(datos.metricas.parcial.total) })} />
-          )}
-        </>
-      )}
+      apoyo={fraseDocumentos(datos === null ? null : datos.metricas, 'es', tr)}
+      avisos={datos?.metricas.parcial ? (
+        // Rediseño: sin el banner azul de explicación; la muestra parcial queda como UNA línea gris con punto de señal.
+        <p className="rv-doc__linea">
+          <span className="rv-doc__punto" data-tono="warn" aria-hidden="true" />
+          {tr('cartaPorte.documentos.vista.cifrasDeLosMas', { v: numero(datos.metricas.parcial.leidos), v2: numero(datos.metricas.parcial.total) })}
+        </p>
+      ) : undefined}
       cifras={datos === null ? undefined : cifrasUniformes(cifrasMetricas(datos.metricas, tr))}
       etiquetaCifras={tr('cartaPorte.documentos.vista.metricasDelAgente')}
     >
@@ -163,9 +161,15 @@ export function VistaDocumentos({ datos, acciones, sufijo = '', apiSufijo = '', 
           )}
           <Bandeja tr={tr} datos={datos} acciones={acciones} sufijo={sufijo} filtroEnvio={filtroEnvio} perfilRestringido={perfilRestringido} soloMios={soloMios} usuarioId={usuarioId} />
           {acciones.subir ? <Subir tr={tr} accion={acciones.subir} clientes={datos.clientes} metricas={datos.metricas} /> : <NotaMetricas tr={tr} m={datos.metricas} />}
-          <Canales tr={tr} buzon={datos.buzon} acciones={acciones} />
-          <Perfiles tr={tr} perfiles={datos.perfiles} acciones={acciones} />
-          <Exportacion tr={tr} configs={datos.configs} acciones={acciones} apiSufijo={apiSufijo} aprobados={datos.metricas.aprobados} />
+          {/* Rediseño: la configuración (buzón, formatos, exportación) se agrupa en un solo bloque plegable; abierto mientras no hay
+              buzón, para que «Activar buzón» siga a la vista de quien hoy lo ve. */}
+          <Disclosure titulo={tr('cpdoc_frase.config_titulo')} abierto={datos.buzon === null}>
+            <div className="rv-doc__config">
+              <Canales tr={tr} buzon={datos.buzon} acciones={acciones} />
+              <Perfiles tr={tr} perfiles={datos.perfiles} acciones={acciones} />
+              <Exportacion tr={tr} configs={datos.configs} acciones={acciones} apiSufijo={apiSufijo} aprobados={datos.metricas.aprobados} />
+            </div>
+          </Disclosure>
         </>
       )}
     </EsqueletoTablaMaestra>
@@ -367,9 +371,9 @@ function Canales({ buzon, acciones, tr = trEs }: { buzon: BuzonVista | null; acc
                 {!buzon.activo && <StatusChip tono="warn">{tr('cartaPorte.documentos.vista.apagado')}</StatusChip>}
               </p>
             ) : (
-              <AvisoCompacto tono="warn" resumen={buzon.dominioConfigurado ? tr('cartaPorte.documentos.vista.laDireccionNoSe') : tr('cartaPorte.documentos.vista.elDominioDeCorreo')} />
+              <p className="rv-doc__linea"><span className="rv-doc__punto" data-tono="warn" aria-hidden="true" />{buzon.dominioConfigurado ? tr('cartaPorte.documentos.vista.laDireccionNoSe') : tr('cartaPorte.documentos.vista.elDominioDeCorreo')}</p>
             )}
-            {buzon.activo && buzon.remitentes.length === 0 && <AvisoCompacto tono="warn" resumen={AVISO_SIN_REMITENTES} />}
+            {buzon.activo && buzon.remitentes.length === 0 && <p className="rv-doc__linea"><span className="rv-doc__punto" data-tono="warn" aria-hidden="true" />{AVISO_SIN_REMITENTES}</p>}
             {acciones.guardarRemitentes && (
               <FormaAccion accion={acciones.guardarRemitentes}>
                 <CampoTextarea id="cp-remitentes" name="remitentes" rows={3} defaultValue={buzon.remitentes.join('\n')}

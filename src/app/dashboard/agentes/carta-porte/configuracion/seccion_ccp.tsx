@@ -48,7 +48,7 @@ export function SeccionCcp({ activa, filas, ver, acciones }: {
   return (
     <Tarjeta titulo={tx('rest.ccp_timbrados_recibidos')}>
       <div className="rv-cp__pila">
-        <p className="rv-cp__nota">{tx('rest.cuando_el_sistema_del_cliente_timbra')}</p>
+        <p className="rv-cp__nota">{tx('cp_frase.ccp_nota')}</p>
         <p className="rv-cp__nota" data-tono="faint">{tx('rest.para_que_un_aviso_se_asocie')}</p>
         {activa === 'sin_migracion' || filas === 'sin_migracion' ? (
           <p className="rv-cp__nota">{tx('rest.esta_funcion_todavia_no_esta_disponible')}</p>
