@@ -14,8 +14,8 @@ export interface TextosAgente {
   placeholder: string;
   etiquetaFormulario: string;
   etiquetaCampo: string;
+  /** Las garantías de la portada: una sola línea discreta bajo las sugerencias (cada una con su explicación como ayuda). */
   chips: ChipAgente[];
-  pie: string;
 }
 
 /** Lo que cambia entre modos y NO viaja como prop: textos y temas por omisión, endpoints, fases del «pensando». Vive en el cliente. */
@@ -41,7 +41,6 @@ export const perfilCliente = (t: TResto = T_RESTO_ES): PerfilAgente => ({
       { texto: t('ch.cifras_calculadas_por_el_motor'), ayuda: t('ch.las_cifras_salen_del_motor_de') },
       { texto: t('ch.sin_consultas_libres_a_la_base'), ayuda: t('ch.la_ia_lee_tus_cifras_con') },
     ],
-    pie: t('ch.responde_con_cifras_ya_calculadas_en'),
   },
   temas: catalogoConsulta(t),
   endpoint: '/api/dashboard/chat',
@@ -63,7 +62,6 @@ export const perfilSuperadmin = (t: TResto = T_RESTO_ES): PerfilAgente => ({
       { texto: t('ch.tu_confirmas_cada_accion'), ayuda: t('ch.las_acciones_se_previsualizan_y_las') },
       { texto: t('ch.sin_consultas_libres_a_la_base'), ayuda: t('ch.el_copiloto_lee_con_herramientas_de') },
     ],
-    pie: t('ch.toda_cifra_sale_de_una_consulta'),
   },
   temas: [
     { categoria: t('ch.negocio'), preguntas: [t('ch.como_va_el_negocio'), t('ch.por_que_subio_el_costo_de')] },

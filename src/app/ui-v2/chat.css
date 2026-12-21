@@ -6,8 +6,9 @@
    y el recuadro queda anclado abajo. Medidas de Vexa: columna 46 rem (736 px), recuadro 736 × 58 (padding 8, radio 12, campo de
    40 px, 15/22), botones de 32 px (adjuntar con radio 8, enviar en píldora), chips de 32 px radio 8 con entrada escalonada.
 
-   El color sale de los TOKENS de Likida (negro / gris / blanco; primario NEGRO, sin azul): lo único con matiz son los puntos de
-   los temas y las gráficas (colores de DATOS, `--chart-n`). Todo el movimiento vive dentro de `no-preference` (la guarda
+   El color sale de los TOKENS de Likida (negro / gris / blanco; primario NEGRO, sin azul ni naranja ni morado de interfaz). Rediseño
+   21-dic (lenguaje del marco nuevo): los temas se distinguen por PESO y raya de tinta, las gráficas van en escala de grises y las
+   tarjetas usan `--r-tarjeta` con filetes finos. Todo el movimiento vive dentro de `no-preference` (la guarda
    `movimiento_css.test.ts` lo vigila): con «reducir movimiento» no se anima nada, el campo de puntos pinta UN cuadro y las
    respuestas aparecen completas. Sin `style=`: solo clases y `data-*`.
 
@@ -18,6 +19,8 @@
 .rv-chat-pagina__aviso { flex: none; margin-bottom: 8px; }
 .rv-chat {
   --col-chat: 650px;
+  /* Duraciones propias del rediseño (21-dic): toda pieza ≤ 400 ms; el único movimiento largo es el ambiental del campo de puntos. */
+  --chat-portada: 380ms; --chat-paso-portada: 70ms; --chat-revela: 320ms; --chat-grafica: 400ms; --chat-hist: 360ms;
   position: relative; display: flex; flex: 1 1 auto; min-height: 0; width: 100%; font-family: var(--font-sans-ui, inherit); }
 
 /* ── Caparazón de UNA página: nada de scroll de documento; el alto lo da 100dvh menos cabecera, barra inferior, áreas seguras y teclado ── */
@@ -43,7 +46,7 @@ html:has(.rv-chat-pagina), html:has(.rv-chat-pagina) body { height: 100dvh; over
 .rv-chat[data-has="true"] .rv-chat__pixeles { opacity: .4; }
 /* El campo de puntos pasa por detrás del texto de la portada: más tenue sin hilo y con un halo del color del lienzo en cada texto, para que ningún punto parta una letra. */
 .rv-chat[data-has="false"] .rv-chat__pixeles { opacity: .55; }
-.rv-chat__hero :is(h1, h2), .rv-chat__sub, .rv-chat__pie, .rv-chat__meta {
+.rv-chat__hero :is(h1, h2), .rv-chat__sub, .rv-chat__meta {
   text-shadow: 0 0 3px var(--canvas), 0 0 6px var(--canvas), 0 0 10px var(--canvas), 0 0 14px var(--canvas);
 }
 .rv-chat__fila { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; margin: 0 0 8px; }
@@ -57,17 +60,20 @@ html:has(.rv-chat-pagina), html:has(.rv-chat-pagina) body { height: 100dvh; over
 
 /* ── Portada vacía: marca, título, frase, recuadro y sugerencias como UN grupo centrado verticalmente (escritorio) ── */
 .rv-chat__hero { order: 1; margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 0; text-align: center; }
-.rv-chat__logo { margin-bottom: 14px; color: var(--ink); }
-.rv-chat__hero :is(h1, h2) { margin: 0 0 6px; font: 600 20px/1.25 var(--font-sans-ui, inherit); letter-spacing: 0; color: var(--ink); }
-.rv-chat__sub { margin: 0 0 20px; max-width: 34rem; font-size: 14px; line-height: 20px; text-align: center; color: var(--muted); }
+.rv-chat__logo { margin-bottom: 18px; color: var(--ink); }
+.rv-chat__hero :is(h1, h2) { margin: 0 0 8px; font: 600 20px/1.25 var(--font-sans-ui, inherit); letter-spacing: 0; color: var(--ink); }
+.rv-chat__sub { margin: 0 0 24px; max-width: 34rem; font-size: 14px; line-height: 20px; text-align: center; color: var(--muted); }
 .rv-chat__dock { order: 2; display: flex; justify-content: center; width: 100%; max-width: var(--col-chat, 46rem); padding: 0; }
 .rv-chat__agente[data-has="true"] .rv-chat__dock { padding-top: 8px; }
-.rv-chat__sug { order: 3; margin-top: 14px; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: var(--col-chat, 46rem); }
-.rv-chat__meta { order: 4; margin: 12px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.rv-chat__pie { order: 5; margin: 8px 0 auto; max-width: 34rem; text-align: center; font-size: 12px; line-height: 16px; color: var(--muted); }
+.rv-chat__sug { order: 3; margin-top: 20px; display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: 100%; max-width: var(--col-chat, 46rem); }
+/* Las garantías: UNA línea discreta, separadas por un punto medio; nada de chips de relleno. */
+.rv-chat__meta {
+  order: 4; margin: 16px 0 auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 0; max-width: var(--col-chat, 46rem);
+  font: 500 12px/16px var(--font-sans-ui, inherit); color: var(--muted);
+}
+.rv-chat__meta > span + span::before { content: "·"; margin: 0 8px; color: var(--muted); }
 @media (max-height: 760px) {
-  .rv-chat__sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-bottom: 14px; }
-  .rv-chat__pie { display: none; }
+  .rv-chat__sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-bottom: 16px; }
 }
 @media (max-height: 640px) { .rv-chat__sub, .rv-chat__meta { display: none; } }
 /* Teclado abierto o pantallas muy bajas: la portada cede (sin logo ni frase, menos preguntas) para que el recuadro nunca quede tapado. */
@@ -77,57 +83,43 @@ html:has(.rv-chat-pagina), html:has(.rv-chat-pagina) body { height: 100dvh; over
   .rv-chat__preguntas .rv-btn.rv-chat__q:nth-child(n+2) { display: none; }
 }
 
-/* ── Sugerencias: UNA fila de temas y debajo las preguntas del tema elegido ── */
-.rv-chat__temas, .rv-chat__preguntas { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; }
-[data-ui="v2"] .rv-btn.rv-chat__tema, [data-ui="v2"] .rv-btn.rv-chat__q {
-  position: relative; display: inline-flex; align-items: center; box-sizing: border-box; min-height: 32px; max-width: 100%; margin: 0;
-  border: 1px solid var(--line2, var(--line)); border-radius: 8px; background: var(--surface); color: var(--ink);
-  font: 600 13px/1 var(--font-sans-ui, inherit); letter-spacing: 0; cursor: pointer; -webkit-tap-highlight-color: transparent;
+/* ── Sugerencias agrupadas por tema: pestañas de texto sobre un filete y las preguntas del tema como filas de UNA tarjeta ── */
+.rv-chat__temas { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; width: 100%; border-bottom: var(--filete, 1px solid var(--line)); }
+[data-ui="v2"] .rv-btn.rv-chat__tema {
+  position: relative; display: inline-flex; align-items: center; box-sizing: border-box; height: 36px; min-height: 36px; margin: 0 0 -1px; padding: 0 2px;
+  border: 0; border-radius: 0; background: transparent; box-shadow: inset 0 -2px 0 transparent; white-space: nowrap;
+  font: 500 13px/1 var(--font-sans-ui, inherit); letter-spacing: 0; color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-[data-ui="v2"] .rv-btn.rv-chat__tema { gap: 8px; padding: 0 12px; white-space: nowrap; color: var(--muted); }
-[data-ui="v2"] .rv-btn.rv-chat__tema i { flex: none; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--cat, var(--muted)); }
-[data-ui="v2"] .rv-btn.rv-chat__tema[data-tema="1"] {
-  --cat: var(--chart-3, var(--muted));
+/* El tema elegido: peso 600, tinta y raya de 2 px sobre el filete (forma y peso, nunca color). */
+[data-ui="v2"] .rv-btn.rv-chat__tema[aria-pressed="true"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--ink); }
+[data-ui="v2"] .rv-btn.rv-chat__tema:hover { background: transparent; color: var(--ink); }
+[data-ui="v2"] .rv-btn.rv-chat__tema:focus-visible { outline: 2px solid var(--ui-focus, var(--ink)); outline-offset: 2px; border-radius: 4px; }
+.rv-chat__preguntas {
+  display: flex; flex-direction: column; width: 100%; overflow: hidden; box-sizing: border-box;
+  border: var(--filete, 1px solid var(--line)); border-radius: var(--r-tarjeta, 20px); background: var(--surface);
 }
-[data-ui="v2"] .rv-btn.rv-chat__tema[data-tema="2"] {
-  --cat: var(--chart-4, var(--muted));
+[data-ui="v2"] .rv-btn.rv-chat__q {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 46px; margin: 0; padding: 12px 18px;
+  border: 0; border-radius: 0; background: transparent; text-align: left; white-space: normal;
+  font: 500 14px/20px var(--font-sans-ui, inherit); letter-spacing: 0; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-[data-ui="v2"] .rv-btn.rv-chat__tema[data-tema="3"] {
-  --cat: var(--chart-5, var(--muted));
-}
-[data-ui="v2"] .rv-btn.rv-chat__tema[data-tema="4"] {
-  --cat: var(--chart-7, var(--muted));
-}
-[data-ui="v2"] .rv-btn.rv-chat__tema[data-tema="5"] {
-  --cat: var(--chart-6, var(--muted));
-}
-[data-ui="v2"] .rv-btn.rv-chat__tema[data-tema="6"] {
-  --cat: var(--chart-2, var(--muted));
-}
-[data-ui="v2"] .rv-btn.rv-chat__tema[data-tema="7"] {
-  --cat: var(--chart-1, var(--muted));
-}
-[data-ui="v2"] .rv-btn.rv-chat__tema[data-tema="8"] {
-  --cat: var(--chart-8, var(--muted));
-}
-[data-ui="v2"] .rv-btn.rv-chat__tema[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); background: color-mix(in srgb, var(--ink) 10%, var(--surface)); }
-/* Tema activo en ALTO CONTRASTE NEUTRO (11-nov-2026, punto 10 del dueño; anula el azul de Rovaq del 10-nov): borde de 1 px en tinta y fondo tinta al 10 % sobre la superficie. */
-[data-ui="v2"] .rv-btn.rv-chat__q { justify-content: flex-start; padding: 7px 12px; font-weight: 500; text-align: left; line-height: 16px; white-space: normal; }
-/* Zona táctil de 44 px por un ::after invisible. */
-[data-ui="v2"] .rv-btn.rv-chat__tema::after, [data-ui="v2"] .rv-btn.rv-chat__q::after { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -6px; }
-[data-ui="v2"] .rv-btn.rv-chat__tema:hover, [data-ui="v2"] .rv-btn.rv-chat__q:hover:not(:disabled) { background: var(--canvas); border-color: var(--input); color: var(--ink); }
-[data-ui="v2"] .rv-btn.rv-chat__tema[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--ink) 14%, var(--surface)); border-color: var(--ink); }
-[data-ui="v2"] .rv-btn.rv-chat__tema:focus-visible, [data-ui="v2"] .rv-btn.rv-chat__q:focus-visible { outline: 2px solid var(--ui-focus, var(--ink)); outline-offset: 2px; }
+[data-ui="v2"] .rv-btn.rv-chat__q + .rv-btn.rv-chat__q { border-top: var(--filete, 1px solid var(--line)); }
+[data-ui="v2"] .rv-btn.rv-chat__q svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+[data-ui="v2"] .rv-btn.rv-chat__q:hover:not(:disabled) { background: var(--canvas2, var(--canvas)); }
+[data-ui="v2"] .rv-btn.rv-chat__q:hover:not(:disabled) svg { color: var(--ink); transform: translate(1px, -1px); }
+[data-ui="v2"] .rv-btn.rv-chat__q:focus-visible { outline: 2px solid var(--ui-focus, var(--ink)); outline-offset: -3px; border-radius: 6px; }
 [data-ui="v2"] .rv-btn.rv-chat__q:disabled { opacity: .5; cursor: not-allowed; }
 
 /* ── Recuadro de escribir: campo grande redondeado, adjuntar a la izquierda y enviar a la derecha ── */
 .rv-chat__composer {
-  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 8px; width: 100%; box-sizing: border-box; padding: 8px;
-  border: 1px solid var(--line2, var(--line)); border-radius: 12px; background: var(--surface);
-  box-shadow: 0 1px 2px #0e0e100d, 0 14px 34px -20px #0e0e1040;
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 8px; width: 100%; box-sizing: border-box; padding: 10px;
+  border: 1px solid var(--line2, var(--line)); border-radius: var(--r-tarjeta, 20px); background: var(--surface);
+  box-shadow: 0 1px 2px #0e0e100a, 0 22px 44px -26px #0e0e1052;
 }
+.rv-chat__composer:hover { border-color: var(--ctl-vacio-bd, var(--input)); }
+/* Foco elegante: borde en tinta y un halo fino de tinta al 8 % (visible sin gritar; el contraste del borde es el de la tinta). */
 .rv-chat__composer:focus-within {
-  border-color: var(--input); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-focus, var(--ink)) 16%, transparent), 0 14px 34px -20px #0e0e1040;
+  border-color: var(--ink); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-focus, var(--ink)) 8%, transparent), 0 26px 52px -28px #0e0e1066;
 }
 .rv-chat__composer textarea {
   grid-column: 2; grid-row: 1; display: block; width: 100%; min-height: 40px; max-height: 144px; margin: 0; padding: 9px 4px; border: 0; border-radius: 0; outline: 0;
@@ -152,22 +144,22 @@ html:has(.rv-chat-pagina), html:has(.rv-chat-pagina) body { height: 100dvh; over
 [data-ui="v2"] .rv-btn.rv-chat__quitar:focus-visible { outline: 2px solid var(--ui-focus, var(--ink)); outline-offset: 1px; }
 /* Botones de icono de 32 px (adjuntar, cerrar el historial) y píldora (enviar, bajar) */
 .rv-chat .rv-btn.rv-chat__redondo { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; }
+.rv-chat .rv-chat__composer .rv-btn.rv-chat__redondo { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
+.rv-chat .rv-chat__composer .rv-btn.rv-chat__clip { border-radius: 12px; }
 .rv-chat .rv-btn.rv-chat__enviar, .rv-chat .rv-btn.rv-chat__bajar { border-radius: 999px; }
 .rv-chat .rv-btn.rv-chat__redondo svg { width: 16px; height: 16px; }
 .rv-chat .rv-btn.rv-chat__enviar:disabled { opacity: 1; background: var(--canvas); border-color: var(--line); color: var(--muted); }
 @media (max-width: 767.98px) {
+  .rv-chat__composer { border-radius: 16px; }
   .rv-chat__composer textarea { font-size: 16px; line-height: 22px; min-height: 44px; max-height: 120px; padding: 11px 4px; }
   /* Celular: la portada conserva el mismo grupo, pero el recuadro queda en el fondo (junto al pulgar). */
   .rv-chat__agente[data-has="false"] .rv-chat__dock { order: 6; margin-top: 12px; }
   .rv-chat__sug { order: 2; }
   .rv-chat__meta { order: 3; }
-  .rv-chat__pie { order: 4; }
-  .rv-chat__temas { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; padding: 4px 0; margin: -4px 0; scrollbar-width: none;
+  .rv-chat__temas { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none;
     -webkit-mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%); }
   .rv-chat__temas::-webkit-scrollbar { display: none; }
   .rv-chat__temas > :first-child { margin-left: auto; } .rv-chat__temas > :last-child { margin-right: auto; }
-  .rv-chat__preguntas { flex-direction: column; align-items: stretch; }
-  .rv-chat__preguntas .rv-btn.rv-chat__q { width: 100%; }
 }
 
 /* ── Hilo: SOLO él scrollea, anclado abajo; el borde se difumina en vez de cortarse ── */
@@ -305,10 +297,27 @@ summary.rv-chat__resumen::marker { content: ""; }
   .rv-chat__marca[data-estado="pensando"] { animation: rv-chat-respira var(--chat-respira) var(--ui-ease) infinite; }
   .rv-chat .rv-chat__bajar { animation: rv-chat-aparece var(--ui-motion) var(--ui-ease) both; }
 
-  /* Sugerencias: entrada escalonada 0 / 50 / 100 ms. */
+  /* Portada: entrada ESCALONADA (logo, título, frase, recuadro, temas, preguntas, garantías), 380 ms cada pieza con 70 ms entre una y
+     otra. Vuelve a correr al abrir un chat nuevo (la portada se monta otra vez). */
+  @keyframes rv-chat-portada { from { opacity: 0; transform: translateY(10px); } }
+  .rv-chat__agente[data-has="false"] :is(.rv-chat__logo, .rv-chat__hero :is(h1, h2), .rv-chat__sub, .rv-chat__dock, .rv-chat__temas, .rv-chat__preguntas, .rv-chat__meta) {
+    animation: rv-chat-portada var(--chat-portada) var(--ui-ease) both;
+  }
+  .rv-chat__agente[data-has="false"] .rv-chat__hero :is(h1, h2) { animation-delay: var(--chat-paso-portada); }
+  .rv-chat__agente[data-has="false"] .rv-chat__sub { animation-delay: calc(var(--chat-paso-portada) * 2); }
+  .rv-chat__agente[data-has="false"] .rv-chat__dock { animation-delay: calc(var(--chat-paso-portada) * 3); }
+  .rv-chat__agente[data-has="false"] .rv-chat__temas { animation-delay: calc(var(--chat-paso-portada) * 4); }
+  .rv-chat__agente[data-has="false"] .rv-chat__preguntas { animation-delay: calc(var(--chat-paso-portada) * 5); }
+  .rv-chat__agente[data-has="false"] .rv-chat__meta { animation-delay: calc(var(--chat-paso-portada) * 6); }
+  /* El campo de puntos aparece en fundido (ambiental). */
+  @keyframes rv-chat-campo { from { opacity: 0; } }
+  .rv-chat__pixeles { animation: rv-chat-campo var(--chat-portada) ease-out both; }
+
+  /* Cambiar de tema: sus preguntas entran escalonadas 0 / 50 / 100 ms; la flecha de cada fila sigue al puntero. */
   .rv-chat__preguntas .rv-btn.rv-chat__q { animation: rv-chat-entra var(--chat-chip) var(--ui-ease) both; }
   .rv-chat__preguntas .rv-btn.rv-chat__q:nth-child(2) { animation-delay: var(--chat-escalon); }
   .rv-chat__preguntas .rv-btn.rv-chat__q:nth-child(3) { animation-delay: calc(var(--chat-escalon) * 2); }
+  [data-ui="v2"] .rv-btn.rv-chat__q svg { transition: transform var(--chat-control) var(--ui-ease), color var(--chat-control) ease; }
 
   /* Gráficas de una respuesta: el trazo de la línea (380 ms, por recorte) viene del kit; la dona barre en 700 ms. */
   .rv-chat__respuesta[data-nuevo="true"] .rv-chat__bloque .rv-dona__gajo { animation: rv-barrido var(--t-sweep) var(--ui-ease) both; }
@@ -359,7 +368,7 @@ summary.rv-chat__resumen::marker { content: ""; }
 
 /* Variante PANEL (el lateral de 400 px de /admin): la misma pantalla, compacta. */
 .rv-chat[data-variante="panel"] { --col-chat: 100%; padding: 0 12px 12px; box-sizing: border-box; }
-.rv-chat[data-variante="panel"] :is(.rv-chat__pie, .rv-chat__meta) { display: none; }
+.rv-chat[data-variante="panel"] .rv-chat__meta { display: none; }
 .rv-chat[data-variante="panel"] .rv-chat__sub { margin-bottom: 14px; font-size: 13px; line-height: 18px; }
 .rv-chat[data-variante="panel"] .rv-chat__hero :is(h1, h2) { font-size: 18px; }
 

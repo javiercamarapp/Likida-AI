@@ -49,14 +49,19 @@ describe('el cliente y el superadmin comparten estructura y clases', () => {
     expect(soloSuperadmin).toEqual(['rv-btn--sm', 'rv-chat__briefing', 'rv-chat__briefing-acciones', 'rv-chat__briefing-cuerpo', 'rv-chat__briefing-resumen', 'rv-chat__briefing-titulo', 'rv-chat__nota', 'rv-tarjeta']);
   });
 
-  it.each([['cliente', cliente], ['superadmin', superadmin]])('%s: portada completa (hero, recuadro, temas con punto, chips, historial) y cero style=', (_n, html) => {
+  it.each([['cliente', cliente], ['superadmin', superadmin]])('%s: portada completa (hero, recuadro, temas, línea de garantías, historial) y cero style=', (_n, html) => {
     for (const k of ['rv-chat__hero', 'rv-chat__dock', 'rv-chat__composer', 'rv-chat__temas', 'rv-chat__tema', 'rv-chat__preguntas', 'rv-chat__meta', 'rv-chat__hist-boton', 'rv-chat__enviar']) {
       expect(html, k).toContain(k);
     }
     // El único `style=` es el del logo vectorial (LogoV2, igual en los dos modos); el resto del componente va por clases.
     expect(html.replace(/<span class="rv-chat__logo".*?<\/svg><\/span>/s, '')).not.toMatch(/\bstyle=/);
     expect(html).toContain('<textarea');
-    expect(html).toContain('data-tema="1"');
+    // Rediseño 21-dic: los temas ya no llevan punto de color (la marca no admite naranja ni morado de interfaz); el elegido se marca
+    // con aria-pressed y el CSS lo distingue por peso y raya de tinta. Las garantías son UNA línea: sin chips ni párrafo de pie.
+    expect(html).not.toContain('data-tema=');
+    expect(html).toMatch(/aria-pressed="true" class="[^"]*rv-chat__tema/);
+    expect(html).not.toContain('rv-chat__pie');
+    expect(html).not.toMatch(/rv-chat__meta">(?:(?!<\/p>)[\s\S])*rv-chip/);
   });
 
   it('cada modo lleva su título, su placeholder y sus temas; el logo y el título tienen el mismo marcado', () => {
