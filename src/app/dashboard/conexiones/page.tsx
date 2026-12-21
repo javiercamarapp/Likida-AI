@@ -255,11 +255,15 @@ export default async function PaginaConexiones({
   const ahora = ahoraMs();
   const [fuentes, silencio] = await Promise.all([leerFuentesDeFlota(tenantId, ahora), leerSilencioWebhook(ahora, tenantId)]);
 
+  // Fase 4d: el cliente ve el estado y su GPS; el catálogo de sistemas, el cofre de credenciales y el envío firmado del GPS
+  // (endpoint y secreto) los opera el equipo de Likida. El superadmin conserva todo para soporte; las acciones no cambian.
+  const vistaSoporte = rol === 'superadmin';
+
   return (
     <VistaConexiones t={t}
       conectores={conectores}
       estado={<SeccionEstado entradas={fuentes} silencio={silencio} ahoraMs={ahora} />}
-      integraciones={<SeccionIntegraciones t={t} integraciones={catalogoIntegraciones({ credencialesRastreo }).filter((i) => perfil === null || integracionPermitidaEnPerfil(perfil, i.id))} />}
+      integraciones={vistaSoporte && <SeccionIntegraciones t={t} integraciones={catalogoIntegraciones({ credencialesRastreo }).filter((i) => perfil === null || integracionPermitidaEnPerfil(perfil, i.id))} />}
       gps={panelGps.error !== null ? (
         <EstadoError titulo={t('cfg.gps_no_disponible_ahora')} reintentar>{panelGps.error}</EstadoError>
       ) : (
@@ -269,9 +273,10 @@ export default async function PaginaConexiones({
           puedeAdministrarGps={puedeAdministrar(rol)} generarSecreto={generarSecreto} mapear={mapearGps}
           plantillaCsv={plantillaGpsCsv()} hrefPatios={`/dashboard/patios${sufijoTenant(sp)}`}
           importarGeocercas={tieneTablaPropia ? importarGeocercas : undefined}
+          mostrarPush={vistaSoporte}
         />
       )}
-      credenciales={(
+      credenciales={vistaSoporte && (
         <SeccionCredenciales t={t}
           cofreListo={cofreConfigurado()}
           puedeAdministrarCofre={puedeAdministrar(rol)}

@@ -55,9 +55,25 @@ describe('A37-S17-06: el texto de «Desactivar» dice la verdad', () => {
   });
 });
 
+// Fase 4d: el cofre de credenciales ya no se pinta para el cliente (lo opera el equipo de Likida). Las actions siguen
+// vivas y se obtienen del árbol que ve el superadmin; adentro re-resuelven la sesión de quien las llama.
+async function accionesDelCofre() {
+  const real = d.sesion;
+  d.sesion = { ...real, rol: 'superadmin' };
+  const a = acciones(await PaginaConexiones({ searchParams: Promise.resolve({}) }));
+  d.sesion = real;
+  return a;
+}
+
+describe('Fase 4d: el cliente no ve el cofre', () => {
+  it('el dueño no recibe la sección de credenciales (ni sus acciones) en el árbol', async () => {
+    expect(acciones(await PaginaConexiones({ searchParams: Promise.resolve({}) }))).toBeUndefined();
+  });
+});
+
 describe('A37-S17-09: desactivar no depende del perfil', () => {
   it('un conector fuera del perfil cinco_agentes SÍ se puede desactivar (destruir el secreto propio)', async () => {
-    const a = acciones(await PaginaConexiones({ searchParams: Promise.resolve({}) }));
+    const a = await accionesDelCofre();
     const fd = new FormData();
     fd.set('conector', 'erp_fuera_de_perfil');
     const r = await a!.desactivar!(null, fd);
@@ -66,7 +82,7 @@ describe('A37-S17-09: desactivar no depende del perfil', () => {
   });
 
   it('sigue exigiendo ser dueño: la action re-resuelve el rol adentro', async () => {
-    const a = acciones(await PaginaConexiones({ searchParams: Promise.resolve({}) }));
+    const a = await accionesDelCofre();
     d.sesion = { tenantId: 't-1', rol: 'contador', userId: 'u-x' };
     const r = await a!.desactivar!(null, new FormData());
     expect(r.ok).toBe(false);
