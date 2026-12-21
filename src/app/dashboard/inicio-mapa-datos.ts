@@ -71,6 +71,7 @@ async function viajesAbiertosConUnidad(tenantId: string): Promise<ViajeAbierto[]
     .eq('estatus', 'abierto')
     .not('unidad_id', 'is', null)
     .order('created_at', { ascending: false })
+    .order('id')
     .limit(TOPE_VIAJES), 'inicio.mapa.viajes');
   if (error) throw new Error(`inicio.mapa.viajes: ${error.message}`);
   return (data ?? []).map((v) => ({
