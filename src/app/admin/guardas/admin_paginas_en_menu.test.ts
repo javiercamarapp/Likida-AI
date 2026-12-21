@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { direccionesEstaticas } from './medir';
 import { BASE_PAGINAS_FUERA_DEL_MENU } from './base';
-import { FUERA_DEL_MENU, entradaDeRuta } from '../rutas';
+import { FUERA_DEL_MENU, RETIRADAS_DEL_MENU, entradaDeRuta } from '../rutas';
 
 // Guarda `admin_paginas_en_menu` (Fase 0, K3; cerrada en la Fase 1): toda pantalla estática de /admin debe colgar de una entrada del menú
 // o de una pestaña de `rutas.ts`, o estar en la lista cerrada FUERA_DEL_MENU (campana, avatar, «ver como») o ser el Resumen (`/admin`).
 // Los stubs 308 no son pantallas (los vigila `redirecciones_308`). La base lista las que hoy no cuelgan de nada (ejecutivo y analitica,
 // que la Fase 2 convierte en stubs) y solo disminuye.
 describe('admin_paginas_en_menu', () => {
-  const permitidas = new Set(['/admin', ...FUERA_DEL_MENU.map((f) => f.href)]);
+  // Las retiradas del producto visible (propuesta cerrada del 21-dic-2026, §4) siguen vivas por URL hasta que se borren: lista cerrada y nombrada en rutas.ts.
+  const permitidas = new Set(['/admin', ...FUERA_DEL_MENU.map((f) => f.href), ...RETIRADAS_DEL_MENU]);
   const fuera = direccionesEstaticas().filter((d) => entradaDeRuta(d) === null && !permitidas.has(d));
   it('no aparece ninguna pantalla nueva fuera del menú', () => {
     const base = new Set(BASE_PAGINAS_FUERA_DEL_MENU);

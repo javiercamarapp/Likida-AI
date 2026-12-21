@@ -32,8 +32,8 @@ describe('ProveedorMarcoAdmin (PestanasHub del admin)', () => {
   });
   it('el área sale de SECCIONES (la misma etiqueta que el sidebar)', () => {
     ruta = '/admin/agente-ocr';
-    expect(areaDeRutaAdmin('/admin/agente-ocr')).toBe('Agentes');
-    expect(areaDeRutaAdmin('/admin/consumo')).toBe('Negocio');
+    expect(areaDeRutaAdmin('/admin/agente-ocr')).toBe('Compañía de agentes');
+    expect(areaDeRutaAdmin('/admin/consumo')).toBe('Sistema');
     expect(areaDeRutaAdmin('/admin')).toBeNull();
     expect(paginaConMarco()).toContain('rv-encabezado__rotulo');
   });
@@ -43,7 +43,7 @@ describe('ProveedorMarcoAdmin (PestanasHub del admin)', () => {
     expect(v?.pestanas.every((p) => p.conteo == null)).toBe(true);
   });
   it('no pinta nada en una página de grupo único o fuera de los grupos', () => {
-    ruta = '/admin/soporte';
+    ruta = '/admin/flotas';
     expect(pagina()).not.toContain('<nav');
     ruta = '/admin';
     expect(pagina()).not.toContain('<nav');
@@ -51,27 +51,29 @@ describe('ProveedorMarcoAdmin (PestanasHub del admin)', () => {
 });
 
 describe('áreas y pestañas del árbol final', () => {
-  it('Integraciones ya es del área Sistema (no existe «Plataforma») y Equipo es de Control', () => {
+  it('Integraciones es del área Sistema (pestaña de Salud), Equipo es de Clientes y Corridas de la Compañía de agentes', () => {
     expect(areaDeRutaAdmin('/admin/integraciones')).toBe('Sistema');
-    expect(areaDeRutaAdmin('/admin/whatsapp-infra')).toBe('Sistema');
-    expect(areaDeRutaAdmin('/admin/usuarios/nuevo')).toBe('Control');
-    expect(areaDeRutaAdmin('/admin/corridas/abc')).toBe('Sistema');
+    expect(areaDeRutaAdmin('/admin/usuarios/nuevo')).toBe('Clientes');
+    expect(areaDeRutaAdmin('/admin/corridas/abc')).toBe('Compañía de agentes');
+    // Retirada del producto: ya no tiene área de menú.
+    expect(areaDeRutaAdmin('/admin/whatsapp-infra')).toBeNull();
   });
-  it('Salud tiene sus 5 pestañas y la de una corrida con id es «Corridas»', () => {
-    const v = pestanasDeRuta('/admin/corridas/abc');
-    expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Estado', 'Relojes', 'Observabilidad', 'Corridas', 'Capacidad']);
-    expect(v?.actual).toBe('/admin/corridas');
+  it('Salud tiene sus 5 pestañas (Corridas ya no es una de ellas: es entrada de la Compañía de agentes)', () => {
+    const v = pestanasDeRuta('/admin/capacidad-forecast');
+    expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Estado', 'Relojes', 'Observabilidad', 'Capacidad', 'Integraciones']);
+    expect(v?.actual).toBe('/admin/capacidad-forecast');
+    expect(pestanasDeRuta('/admin/corridas/abc')).toBeNull();
   });
-  it('Back-office es una sección propia: el área y las seis pestañas salen de rutas.ts, y la entidad cuelga de la misma barra', () => {
-    expect(areaDeRutaAdmin('/admin/back-office')).toBe('Back-office');
-    expect(areaDeRutaAdmin('/admin/back-office/cierre')).toBe('Back-office');
-    expect(areaDeRutaAdmin('/admin/back-office/entidad')).toBe('Back-office');
+  it('Reportes une el Tablero y el Cierre del back-office con Crecimiento: el área y las cuatro pestañas salen de rutas.ts, y la entidad cuelga de la misma barra', () => {
+    expect(areaDeRutaAdmin('/admin/back-office')).toBe('Dinero');
+    expect(areaDeRutaAdmin('/admin/back-office/cierre')).toBe('Dinero');
+    expect(areaDeRutaAdmin('/admin/back-office/entidad')).toBe('Dinero');
     const v = pestanasDeRuta('/admin/back-office/cierre');
-    expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Tablero', 'Cierre mensual', 'Contabilidad', 'Gastos', 'Comisiones', 'Contratos']);
+    expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Tablero', 'Cierre mensual', 'Adquisición', 'Estudio']);
     expect(v?.actual).toBe('/admin/back-office/cierre');
     expect(pestanasDeRuta('/admin/back-office')?.actual).toBe('/admin/back-office');
   });
-  it('Clientes (sin pestañas) y su ficha no pintan barra', () => {
+  it('Flotas (sin pestañas) y su ficha no pintan barra', () => {
     expect(pestanasDeRuta('/admin/flotas')).toBeNull();
     expect(pestanasDeRuta('/admin/flotas/xyz')).toBeNull();
   });
@@ -110,15 +112,14 @@ describe('conteos vivos en las pestañas', () => {
     expect(conteosDePestanas(bandeja({}), cola())['/admin/tu-turno']).toEqual({ conteo: 0, atencion: false });
   });
   it('se mezclan sobre las pestañas de la ruta; las demás pestañas quedan sin número', () => {
-    const v = pestanasDeRuta('/admin/tu-turno', { '/admin/escalaciones': { conteo: 12, atencion: true } });
+    const v = pestanasDeRuta('/admin/soporte', { '/admin/escalaciones': { conteo: 12, atencion: true } });
     const por = Object.fromEntries(v!.pestanas.map((p) => [p.nombre, p]));
     expect(por.Escalaciones.conteo).toBe(12);
     expect(por.Escalaciones.atencion).toBe(true);
-    expect(por['Tu turno'].conteo).toBeUndefined();
-    expect(por.Aprobaciones.conteo).toBeUndefined();
+    expect(por.Soporte.conteo).toBeUndefined();
   });
   it('el proveedor pinta el número de Escalaciones y NO pinta uno para una lectura caída', () => {
-    ruta = '/admin/tu-turno';
+    ruta = '/admin/escalaciones';
     const con = renderToStaticMarkup(<ProveedorConteosPestanas valor={{ '/admin/escalaciones': { conteo: 12, atencion: true } }}><ProveedorMarcoAdmin><p>x</p></ProveedorMarcoAdmin></ProveedorConteosPestanas>);
     expect(con).toMatch(/Escalaciones[\s\S]{0,200}12/);
     const caido = renderToStaticMarkup(<ProveedorConteosPestanas valor={{ '/admin/escalaciones': { conteo: null } }}><ProveedorMarcoAdmin><p>x</p></ProveedorMarcoAdmin></ProveedorConteosPestanas>);

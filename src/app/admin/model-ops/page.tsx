@@ -37,7 +37,7 @@ export default async function ModelOpsPage() {
 
   return (
     <EsqueletoPanelCifras
-      area="Agentes"
+      area="Compañía de agentes"
       titulo={t('model_ops.agentes')}
       apoyo={t('model_ops.modelos_las_tres_fases_del_pipeline')}
       acciones={<BotonEnlace href="/admin/agentes" variante="secondary" tamano="sm">{t('model_ops.rol_de_modelo_por_agente')}</BotonEnlace>}

@@ -109,7 +109,7 @@ export const admin_agentes: Record<keyof typeof admin_agentesEs, string> = {
   'calidad_evals.feedback_del_contralor_sobre': 'Thumbs up/down feedback from the comptroller on analyst answers — it needs its own table (migration) and the control on the chat screen; it does not exist and is not faked.',
   'calidad_evals.csat_necesita_encuestas_a': 'CSAT — needs surveys of real users, which do not exist.',
   'calidad_evals.drift_de_calidad_en': 'Quality drift IN PRODUCTION (sampling of real conversations with a judge) — the design is in 22-evaluacion.md (J2/J4); today only the bank is examined, not the traffic.',
-  'agente_ocr.agentes': 'Agents',
+  'agente_ocr.agentes': 'Agent company',
   'agente_ocr.ocr_la_lectura_de': 'OCR: receipt reading: amount, folio and CFDI. Real cost, history, and how well it reads.',
   'agente_ocr.medir_en_calidad': 'Measure in Quality',
   'agente_ocr.gastado_en_ocr': 'Spent on OCR',

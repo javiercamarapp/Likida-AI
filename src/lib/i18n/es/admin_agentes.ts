@@ -107,7 +107,7 @@ export const admin_agentes = {
   'calidad_evals.feedback_del_contralor_sobre': 'Feedback de pulgar arriba o abajo del contralor sobre respuestas del analista — necesita su tabla propia (migración) y el control en la pantalla del chat; no existe y no se finge.',
   'calidad_evals.csat_necesita_encuestas_a': 'CSAT — necesita encuestas a usuarios reales, que no existen.',
   'calidad_evals.drift_de_calidad_en': 'Drift de calidad EN PRODUCCIÓN (muestreo de conversaciones reales con juez) — el diseño está en 22-evaluacion.md (J2/J4); hoy solo se examina el banco, no el tráfico.',
-  'agente_ocr.agentes': 'Agentes',
+  'agente_ocr.agentes': 'Compañía de agentes',
   'agente_ocr.ocr_la_lectura_de': 'OCR: la lectura de comprobantes: monto, folio y CFDI. Costo real, histórico, y qué tan bien lee.',
   'agente_ocr.medir_en_calidad': 'Medir en Calidad',
   'agente_ocr.gastado_en_ocr': 'Gastado en OCR',

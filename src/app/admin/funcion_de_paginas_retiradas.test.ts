@@ -23,14 +23,14 @@ describe('las 4 pantallas retiradas en la Fase 1 no pierden función', () => {
 
   it('Comunicación: lo único que decía era "el contenido hacia afuera vive en el estudio de marketing" (Crecimiento › Estudio)', () => {
     const e = entradaDeRuta('/admin/marketing');
-    expect(e?.nombre).toBe('Crecimiento');
+    expect(e?.nombre).toBe('Reportes'); // Crecimiento (Adquisición y Estudio) pasó a pestañas de Reportes
     expect(pestanaActiva(e!, '/admin/marketing')?.nombre).toBe('Estudio');
   });
 
   it('Configuración: su único dato real, el plan de cada flota, se pinta en Clientes (flotas) y en el Resumen', () => {
     expect(sinComentarios(leer('flotas/page.tsx'))).toMatch(/\{f\.plan\}/);
     expect(sinComentarios(leer('consola.tsx'))).toMatch(/\{f\.plan\}/);
-    expect(entradaDeRuta('/admin/flotas')?.nombre).toBe('Clientes');
+    expect(entradaDeRuta('/admin/flotas')?.nombre).toBe('Flotas');
   });
 
   it('Conocimiento / RAG: no había función (Likida no tiene RAG); nada del código depende de la pantalla', () => {

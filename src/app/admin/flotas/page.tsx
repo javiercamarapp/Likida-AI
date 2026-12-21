@@ -31,7 +31,7 @@ export const dynamic = 'force-dynamic';
 function PantallaClientes({ children, filtros, pie, vistaRapida, cifras, t }: { children: ReactNode; filtros?: ReactNode; pie?: ReactNode; vistaRapida?: ReactNode; cifras?: ReturnType<typeof uniformes>; t: TrDe<'admin_flotas'> }) {
   return (
     <EsqueletoTablaMaestra
-      area="Negocio" titulo={t('flotas.clientes')}
+      area="Clientes" titulo={t('flotas.clientes')}
       apoyo={t('flotas.flotas_dadas_de_alta')}
       // Rovaq P2: el aviso administrativo va PRIMERO y luego los filtros (el esqueleto pinta filtros antes que avisos, así que el aviso entra con ellos).
       filtros={<><Aviso tono="info">{t('flotas.aviso_admin')}</Aviso>{filtros}</>}

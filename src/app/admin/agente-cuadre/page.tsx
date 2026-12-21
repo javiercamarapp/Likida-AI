@@ -29,7 +29,7 @@ export default async function AgenteCuadrePage() {
 
   return (
     <EsqueletoPanelCifras
-      area="Agentes"
+      area="Compañía de agentes"
       titulo={t('model_ops.cuadre')}
       apoyo={t('agente_cuadre.cuadre_concilia_gastos_comprobados_contra_anticipo')}
       etiquetaCifras={t('model_ops.cuadre')}

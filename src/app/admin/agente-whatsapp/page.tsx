@@ -31,7 +31,7 @@ export default async function AgenteWhatsappPage() {
 
   return (
     <EsqueletoPanelCifras
-      area="Agentes"
+      area="Compañía de agentes"
       titulo="WhatsApp"
       apoyo={t('agente_whatsapp.whatsapp_la_conversacion_completa_con_el')}
       acciones={<BotonEnlace href="/admin/conversaciones" variante="secondary" tamano="sm">{t('agente_whatsapp.ver_conversaciones')}</BotonEnlace>}

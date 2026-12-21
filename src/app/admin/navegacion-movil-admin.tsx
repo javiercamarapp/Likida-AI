@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { LayoutGrid } from 'lucide-react';
-import { COPILOTO, SECCIONES, type Item } from './rutas';
+import { COPILOTO, BANDEJA, SECCIONES, type Item } from './rutas';
 import { PieAdmin } from './sidebar-nav';
 import { useRequiereAccion, etiquetaCampana, GuiaAdmin } from './cabecera-admin';
 import { CabeceraMovilVista } from '../dashboard/shell/cabecera-movil';
@@ -18,14 +18,14 @@ import { useT } from '@/lib/i18n/proveedor';
 // LA NAVEGACIÓN MÓVIL DE /admin (<768 px): las MISMAS piezas del dashboard (cabecera móvil, barra inferior flotante y hoja «Más»),
 // alimentadas con los destinos del admin. Antes el admin dejaba un riel de 56 px con 25 iconos sin etiqueta.
 //   · la barra lleva 4 destinos con etiqueta (Resumen, Bandeja, Agentes, Clientes) y «Más»;
-//   · «Más» abre el árbol completo (las cuatro secciones de `rutas.ts`) y, abajo, el MISMO pie compartido del sidebar.
+//   · «Más» abre el árbol completo (las cinco secciones de `rutas.ts`) y, abajo, el MISMO pie compartido del sidebar.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const RESUMEN: Item = { href: '/admin', nombre: 'Resumen', Icono: LayoutGrid };
 
-/** El menú del admin con la forma que entiende `ArbolMenu`: Resumen y Copiloto arriba (primer nivel) y las cuatro secciones como grupos. */
+/** El menú del admin con la forma que entiende `ArbolMenu`: Resumen, Copiloto y Bandeja arriba (primer nivel) y las cinco secciones como grupos. */
 export const MENU_ADMIN: MenuV2 = {
-  resumen: [RESUMEN, COPILOTO],
+  resumen: [RESUMEN, COPILOTO, BANDEJA],
   grupos: SECCIONES.map((s) => ({ id: s.titulo.toLowerCase(), titulo: s.titulo, items: s.items })),
   pie: [],
 };
@@ -39,7 +39,7 @@ const DESTINOS_BARRA: ReadonlyArray<{ href: string; etiqueta: string }> = [
 
 /** Los destinos de la barra, resueltos contra el mapa real (si una entrada desaparece de `rutas.ts`, desaparece de la barra). */
 export function destinosBarraAdmin(): DestinoMovil[] {
-  const porHref = new Map<string, Item>([RESUMEN, COPILOTO, ...SECCIONES.flatMap((s) => s.items)].map((i) => [i.href, i]));
+  const porHref = new Map<string, Item>([RESUMEN, COPILOTO, BANDEJA, ...SECCIONES.flatMap((s) => s.items)].map((i) => [i.href, i]));
   return DESTINOS_BARRA.flatMap((d) => {
     const it = porHref.get(d.href);
     return it ? [{ href: it.href, nombre: it.nombre, etiqueta: d.etiqueta, Icono: it.Icono }] : [];
