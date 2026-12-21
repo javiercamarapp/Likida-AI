@@ -38,6 +38,8 @@ export const dinero: Record<keyof typeof dineroEs, string> = {
   'arco.page.solicitudesArco': 'ARCO requests',
   'arco.page.solicitudesDeDerechosArco': 'ARCO rights requests',
   'arco.page.solicitudesDeTusOperadores': 'Requests from your drivers',
+  'arco.page.f4dSinPendientes': 'No requests awaiting a reply; the legal deadline is 20 business days.',
+  'arco.page.f4dPendientes': '{pendientes} requests awaiting a reply, {vencidas} overdue; the deadline is 20 business days.',
   'arco.page.solicitudesDeTusOperadores2': 'Requests from your drivers and how to answer them on time (LFPDPPP art. 31: 20 business days).',
   'arco.page.sustituyeNombreYTelefono': 'Replaces the name and phone number in the operational record and deletes conversations. The following are kept: the driver ID, the account email, the data subject\'s reference in the request, the tax documentation, the camera and telemetry events tied to the person (180 days, or 365 if serious), their emergency contact and their duty-shift record; these categories require review with the privacy officer. Deleting conversations cannot be undone. If the data subject is an office account (owner, accountant, supervisor), their name and email are replaced, the account is deactivated and its access, WhatsApp conversations, analyst and copilot conversations are deleted; the audit log is kept. It is not run if this is the fleet\'s only active owner: name another owner first.',
   'arco.page.titular': 'Data subject',

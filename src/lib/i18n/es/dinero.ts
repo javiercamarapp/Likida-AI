@@ -38,6 +38,8 @@ export const dinero = {
   'arco.page.solicitudesArco': 'Solicitudes ARCO',
   'arco.page.solicitudesDeDerechosArco': 'Solicitudes de derechos ARCO',
   'arco.page.solicitudesDeTusOperadores': 'Solicitudes de tus operadores',
+  'arco.page.f4dSinPendientes': 'Sin solicitudes por responder; el plazo de ley es de 20 días hábiles.',
+  'arco.page.f4dPendientes': '{pendientes} solicitudes por responder, {vencidas} vencidas; el plazo es de 20 días hábiles.',
   'arco.page.solicitudesDeTusOperadores2': 'Solicitudes de tus operadores y cómo responderlas a tiempo (LFPDPPP art. 31: 20 días hábiles).',
   'arco.page.sustituyeNombreYTelefono': 'Sustituye nombre y teléfono del registro operativo y elimina conversaciones. Se conservan el identificador del operador, el correo de la cuenta, la referencia del titular en la solicitud, la documentación fiscal, los eventos de cámara y telemetría ligados a su persona (180 días, o 365 si fueron graves), su contacto de emergencia y su registro de jornada laboral; esas categorías requieren revisión con el responsable de privacidad. No se puede deshacer la eliminación de conversaciones. Si el titular es una cuenta de oficina (dueño, contador, encargado), se sustituyen su nombre y su correo, se da de baja y se borra su acceso, sus conversaciones de WhatsApp, del analista y del copiloto; se conserva la bitácora de auditoría. No se ejecuta si es el único dueño activo de la flota: nombra a otro dueño primero.',
   'arco.page.titular': 'Titular',
