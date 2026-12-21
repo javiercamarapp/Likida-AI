@@ -205,15 +205,16 @@ export default async function PaginaCotizaciones({
   const pierden = ganancias.filter((g) => g !== null && g.pesos < 0).length;
   const sinCalcular = ganancias.filter((g) => g === null).length;
   // Con cotizaciones, las cuatro cifras medidas; sin ninguna, las mismas cuatro en «—» (nunca un 0 que parezca medición).
-  const sinCot = (etiqueta: string): PropsCifra => ({ etiqueta, valor: null, estado: 'vacio', mensaje: tr('cotizaciones.page.k.sindato'), matiz: 8 });
   const cifras: PropsCifra[] | undefined = panel ? (cot.length > 0 ? [
     { etiqueta: tr('cotizaciones.page.k.total'), valor: cot.length, formato: 'entero' as const, nota: tr('cotizaciones.page.k.total.nota') },
     { etiqueta: tr('cotizaciones.page.k.vivas'), valor: cot.filter((q) => q.estado === 'borrador' || q.estado === 'enviada').length, formato: 'entero', nota: tr('cotizaciones.page.k.vivas.nota') },
     { etiqueta: tr('cotizaciones.page.k.dejan'), valor: dejan, formato: 'entero', nota: sinCalcular > 0 ? tr('cotizaciones.page.k.sincalcular', { n: numero(sinCalcular) }) : tr('cotizaciones.page.k.dejan.nota') },
     { etiqueta: tr('cotizaciones.page.k.pierden'), valor: pierden, formato: 'entero', nota: tr('cotizaciones.page.k.pierden.nota'), ...(pierden > 0 ? { tono: 'bad' as const } : {}) },
-  ].map((c): PropsCifra => ({ ...c, formato: 'entero', matiz: 8 })) : [
-    sinCot(tr('cotizaciones.page.k.total')), sinCot(tr('cotizaciones.page.k.vivas')), sinCot(tr('cotizaciones.page.k.dejan')), sinCot(tr('cotizaciones.page.k.pierden')),
-  ]) : undefined;
+  ].map((c): PropsCifra => ({ ...c, formato: 'entero', matiz: 8 })) : undefined) : undefined;
+  // Fase 4c: sin cotizaciones no hay tira (eran cuatro celdas «sin dato»); la frase del día dice qué hay.
+  const fraseCot = !panel ? tr('cotizaciones.page.noSePudoLeer')
+    : cot.length === 0 ? tr('cot.dia.cero')
+      : tr('cot.dia', { n: numero(cot.length), d: numero(dejan), p: numero(pierden) });
 
   const columnas: ColumnaBase<CotizacionRow>[] = [
     {
@@ -263,8 +264,8 @@ export default async function PaginaCotizaciones({
   return (
     <IdiomaProvider idioma={idiomaDatos.idioma} diccionarios={idiomaDatos.diccionarios}>
     <EsqueletoTablaMaestra
-      titulo={tr('cotizaciones.page.margenYCostos')}
-      apoyo={tr('cotizaciones.page.laGananciaRealDel')}
+      titulo={tr('cot.titulo')}
+      apoyo={fraseCot}
       acciones={panel ? (
         <>
           {/* «Costos de la flota» vive UNA vez: en el aviso mientras falten costos, y aquí cuando ya están todos declarados. */}
@@ -277,7 +278,7 @@ export default async function PaginaCotizaciones({
           {tr('cotizaciones.page.sinDeclarar', { costosSinDeclarar })}. {tr('cotizaciones.page.loQueTuDeclaras')}
         </Aviso>
       ) : undefined}
-      filtros={panel ? <BarraPeriodo etiqueta={tr('cotizaciones.page.cotizaciones')} chips={[{ id: 'alcance', etiqueta: tr('cotizaciones.page.alcance') }]} /> : undefined}
+      filtros={panel && cot.length > 0 ? <BarraPeriodo etiqueta={tr('cotizaciones.page.cotizaciones')} chips={[{ id: 'alcance', etiqueta: tr('cotizaciones.page.alcance') }]} /> : undefined}
       cifras={cifras}
       etiquetaCifras={tr('cotizaciones.page.cotizaciones')}
       pie={panel && cot.length > 0 ? tr('cotizaciones.page.pie', { n: numero(cot.length) }) : undefined}
@@ -287,7 +288,7 @@ export default async function PaginaCotizaciones({
       ) : cot.length === 0 ? (
         <div className="rv-caja-vacia">
           {/* La acción («Nueva cotización») ya está en el encabezado, y es la única primaria de la pantalla: el vacío no la repite. */}
-          <EstadoVacio titulo={tr('cotizaciones.page.sinCotizaciones')} icono={FileText} pantalla>{tr('cotizaciones.page.laPrimeraSeArma')}</EstadoVacio>
+          <EstadoVacio titulo={tr('cotizaciones.page.sinCotizaciones')} icono={FileText} pantalla />
         </div>
       ) : (
         <TablaCotizaciones

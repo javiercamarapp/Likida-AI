@@ -20,13 +20,13 @@ describe('VistaRentabilidad en inglés', () => {
 
   it('sin traductor sigue hablando español (las pruebas existentes no cambian)', () => {
     const es = renderToStaticMarkup(<VistaRentabilidad rentabilidad={RENTABILIDAD} cobranza={COBRANZA} />);
-    expect(es).toContain('Esta página no tiene facturas');
+    expect(es).toContain('viajes sin ingreso quedan fuera');
     expect(es).toMatch(/Contribución/);
   });
 
-  it('el texto sale en inglés, con el mismo número de la cartera completa', () => {
-    expect(html).toContain('This page has no invoices');
-    expect(html).toContain('350');
+  it('el texto sale en inglés (la cartera ya no se pinta aquí: vive en Facturación)', () => {
+    expect(html).toContain('trips without revenue are left out');
+    expect(html).toContain('See receivables in Billing');
     expect(html).toMatch(/Contribution/);
     // Lo que pinta ESTA pantalla (los componentes compartidos de ui-v2 se traducen en su propio paquete).
     for (const frase of ['Esta página no tiene', 'Margen real', 'Cartera por cobrar', 'Rentabilidad por folio', 'Sin ingreso de flete']) expect(html).not.toContain(frase);

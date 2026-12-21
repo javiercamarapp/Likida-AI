@@ -27,7 +27,6 @@ import { BarraPeriodo, EstadoError, FilaTarjetas, Icono, StatusChip, TablaBase, 
 import { EsqueletoPanelCifras } from '@/app/ui-v2/esqueletos';
 import { BarList, Columnas, DonaMini, type ColumnaDato, type PropsCifra } from '@/app/ui-v2/graficas';
 import './combustible.css';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
 export async function generateMetadata(): Promise<Metadata> {
   const { t: tr } = await getT('dinero');
   return { title: tr('meta.combustibleCasetas') };
@@ -207,10 +206,17 @@ export default async function CombustibleCasetasPage({
   ];
   const itemsConcepto = (porConcepto ?? []).map((c) => ({ clave: c.concepto, etiqueta: etiquetaConcepto(c.concepto), valor: c.total }));
 
+  // Fase 4c: el título es el de la pestaña («Margen y costos» lo es de la entrada y se repetía con Rentabilidad). La frase del día da los dos
+  // totales y la parte sin CFDI con lo que la página ya leyó; una lectura caída se dice, no se pinta como cero.
+  const sinCargas = porConcepto !== null && !diesel && !caseta;
+  const frase = porConcepto === null ? tr('cc.dia.error')
+    : sinCargas ? tr('cc.dia.cero')
+      : tr('cc.dia', { d: mxn(diesel?.total ?? 0), c: mxn(caseta?.total ?? 0) })
+        + (sinCfdiEstado.estado === 'ok' && sinCfdiEstado.sinCfdi > 0 ? ` ${tr('cc.dia.sin_cfdi', { n: numero(sinCfdiEstado.sinCfdi), v: numero(VENTANA_DOCUMENTOS) })}` : '');
   return (
     <EsqueletoPanelCifras
-      titulo={tr('combustibleCasetas.page.margenYCostos')}
-      apoyo={tr('combustibleCasetas.page.losDosConceptosQue')}
+      titulo={tr('cc.titulo')}
+      apoyo={frase}
       acciones={<>
         {sp.ok === 'resuelta' && <StatusChip tono="ok">{tr('combustibleCasetas.page.lineaResuelta')}</StatusChip>}
         {sp.ok?.startsWith('error_') && (
@@ -224,8 +230,7 @@ export default async function CombustibleCasetasPage({
       filtros={<BarraPeriodo etiqueta={tr('combustibleCasetas.page.alcanceFiltros')}
         chips={[{ id: 'ventana', etiqueta: tr('combustibleCasetas.page.alcanceVentana', { n: numero(VENTANA_DOCUMENTOS) }) }, { id: 'historico', etiqueta: tr('combustibleCasetas.page.alcanceHistorico') }]} />}
       etiquetaCifras={tr('combustibleCasetas.page.gastosDeLaFlota')}
-      selloCifras={selloHoy(tr('combustibleCasetas.page.gastosDeLaFlota'))}
-      cifras={porConcepto === null ? undefined : ([
+      cifras={porConcepto === null || sinCargas ? undefined : ([
         {
           icono: <Icono icono={Fuel} />,
           // FE-9: `getGastoPorConcepto` no tiene ventana (histórico completo) — junto al tile vecino, que sí declara la suya ("últimos 100 comprobantes"), esto se leía como "del mes".
@@ -257,7 +262,7 @@ export default async function CombustibleCasetasPage({
         },
       ] as PropsCifra[]).map((c) => ({ ...c, matiz: c.matiz ?? 8 }))}
       variante="8-4"
-      graficas={porConcepto === null ? undefined : porConcepto.length > 1 ? [
+      graficas={porConcepto === null || sinCargas ? undefined : porConcepto.length > 1 ? [
         // Plantilla PC de Rovaq: la gráfica principal (barras mensuales de 168 px) y la secundaria (dona con su lista) en 8-4. Sin comprobantes con
         // fecha la tarjeta mensual dice qué falta (vacío punteado que la llena), no se inventa una serie.
         <Tarjeta key="b" titulo={tr('combustibleCasetas.panel.gastoPorMes')} info="combustible_casetas.gastado_combustible"
@@ -274,12 +279,8 @@ export default async function CombustibleCasetasPage({
           <BarList etiqueta={tr('combustibleCasetas.page.repartoDelGastoPor')} items={itemsConcepto} formato={mxn} />
         </Tarjeta>,
       ] : [
-        <Tarjeta key="v" titulo={tr('combustibleCasetas.page.gastoPorConcepto')} estado="vacio" mensaje={tr('combustibleCasetas.page.faltaMasDeUn')} detalle={tr('combustibleCasetas.page.haceFaltaMasDe')} iconoVacio={Fuel} contenida />,
+        <Tarjeta key="v" titulo={tr('combustibleCasetas.page.gastoPorConcepto')} estado="vacio" mensaje={tr('combustibleCasetas.page.faltaMasDeUn')} iconoVacio={Fuel} contenida />,
       ]}
-      saberes={{
-        seSabe: { titulo: tr('combustibleCasetas.panel.saberSiTitulo'), items: [tr('combustibleCasetas.panel.saberSi1'), tr('combustibleCasetas.panel.saberSi2'), tr('combustibleCasetas.panel.saberSi3')] },
-        noSeSabe: { titulo: tr('combustibleCasetas.page.queNoMideEsta'), items: [tr('combustibleCasetas.page.elRendimientoEnKm'), tr('combustibleCasetas.page.elCruceDelEstado')] },
-      }}
     >
       {porConcepto === null && <EstadoError reintentar>{tr('combustibleCasetas.page.noSePudoCargar')}</EstadoError>}
 
@@ -287,7 +288,7 @@ export default async function CombustibleCasetasPage({
       <Tarjeta titulo={tr('combustibleCasetas.page.posibleCargaRepetida')} info="combustible_casetas.carga_repetida"
         estado={anomalias === null ? 'error' : anomaliasCombustible.length === 0 ? 'vacio' : 'ok'}
         mensaje={anomalias === null ? tr('combustibleCasetas.page.noSePudoRevisar') : tr('combustibleCasetas.page.sinCargasRepetidas')}
-        detalle={tr('combustibleCasetas.page.ningunComprobanteDeCombustib')} iconoVacio={Copy}>
+        iconoVacio={Copy}>
         <ul className="rv-comb__lista">
           {anomaliasCombustible.map((a, i) => (
             <li key={i} className="rv-comb__anomalia">
@@ -307,8 +308,7 @@ export default async function CombustibleCasetasPage({
       {!conciliacion.ok ? (
         <Tarjeta titulo={tr('combustibleCasetas.page.cfdiConsolidadoMonederoY')} info="combustible_casetas.cfdi_consolidado" estado="error" mensaje={tr('combustibleCasetas.page.noSePudoCargar2')} />
       ) : conciliacion.datos === null ? (
-        <Tarjeta titulo={tr('combustibleCasetas.page.cfdiConsolidadoMonederoY')} info="combustible_casetas.cfdi_consolidado" estado="vacio" mensaje={tr('combustibleCasetas.page.sinCfdiConsolidadoTodavia')} iconoVacio={FileStack}
-          detalle={tr('combustibleCasetas.page.todaviaNoLlegaNingun')} />
+        <Tarjeta titulo={tr('combustibleCasetas.page.cfdiConsolidadoMonederoY')} info="combustible_casetas.cfdi_consolidado" estado="vacio" mensaje={tr('combustibleCasetas.page.sinCfdiConsolidadoTodavia')} iconoVacio={FileStack} />
       ) : (
         <Tarjeta titulo={tr('combustibleCasetas.page.cfdiConsolidadoMonederoY')} info="combustible_casetas.cfdi_consolidado">
           <dl className="rv-comb__datos">

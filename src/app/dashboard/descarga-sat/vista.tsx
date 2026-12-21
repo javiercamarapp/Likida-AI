@@ -16,13 +16,12 @@ import {
 } from '@/lib/likida/sat_descarga/escritura';
 import { VENTANA_MAX_DIAS } from '@/lib/likida/sat_descarga/ciclo';
 import { DIAS_AVISO_DEFECTO } from '@/lib/likida/sat_descarga/peaje_cierre';
-import { fechaMx, hoyMx } from '@/lib/formato';
+import { fechaMx, hoyMx, numero } from '@/lib/formato';
 import { sufijoTenant } from '../sufijo';
 import type { PropsCifra } from '@/app/ui-v2/graficas';
 import { EsqueletoPanelCifras } from '@/app/ui-v2/esqueletos';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
 import {
-  AvisoCompacto, CampoFecha, CampoSelect, CampoTexto, EstadoVacio, FilaTarjetas, FormaConAviso, Icono, StatusChip, TablaBase, Tarjeta,
+  AvisoCompacto, CampoFecha, Disclosure, CampoSelect, CampoTexto, EstadoVacio, FilaTarjetas, FormaConAviso, Icono, StatusChip, TablaBase, Tarjeta,
   type ColumnaBase, type ResultadoAccion,
 } from '@/app/ui-v2/componentes';
 import { CajonConfigFiscal } from '../contador/cajon-config';
@@ -293,17 +292,22 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
     </>
   );
 
+  // Fase 4c: con el buzón vacío (nada bajado ni archivado) la tira serían cuatro ceros y los atajos a la bandeja, cuatro «· 0»: no se pintan.
+  // La frase del día dice lo bajado y lo que espera a una persona; `null` = no se pudo leer, nunca 0.
+  const buzonVacio = c !== null && c !== undefined && c.descargados === 0 && c.ignorados === 0;
+  const frase = !c ? tr('sat.dia.error')
+    : buzonVacio ? tr('sat.dia.cero')
+      : tr('sat.dia', { n: numero(c.descargados), a: numero(c.ambiguos), d: numero(c.disponibles) });
   return (
     <EsqueletoPanelCifras
       titulo="SAT"
-      apoyo={tr('descargaSat.vista.losCfdiQueTus')}
+      apoyo={frase}
       avisos={avisos}
-      cifras={cifras}
+      cifras={buzonVacio ? undefined : cifras}
       etiquetaCifras={tr('descargaSat.vista.buzonDelSat')}
-      selloCifras={selloHoy(tr('descargaSat.vista.buzonDelSat'))}
     >
       {/* ── LA PUERTA A LAS FILAS (0243): los cuatro cubos que SÍ son colas de trabajo llevan a su lista, filtrada — el conteo deja de ser una cifra huérfana. */}
-      <div className="rv-sat__filas">
+      {!buzonVacio && <div className="rv-sat__filas">
         <span className="rv-sat__tenue">{tr('descargaSat.vista.verLasFilas')}</span>
         {([
           ['ambiguo', tr('descargaSat.vista.losQueEsperanTu'), c?.ambiguos ?? null],
@@ -315,9 +319,10 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
             <Icono icono={Scale3d} tam={14} />{texto}{n === null ? '' : ` · ${n}`}
           </Link>
         ))}
-      </div>
+      </div>}
 
-      {/* ── 1. QUÉ FALTA Y QUIÉN LO DESTRABA. Antes que ninguna cifra. */}
+      {/* ── 1. QUÉ ES Y QUÉ HACE FALTA: explicación, plegada (Fase 4c: los textos largos no van abiertos sobre el trabajo). */}
+      <Disclosure titulo={tr('sat.como_funciona')}>
       <Tarjeta titulo={tr('descargaSat.vista.losComprobantesQueEl')} info="descarga_sat.intro">
         <div className="rv-sat__bloque">
           <p className="rv-sat__texto">
@@ -335,16 +340,7 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
         </div>
       </Tarjeta>
 
-      {/* ── 5. LAS SOLICITUDES ────────────────────────────────────── */}
-      {datos.solicitudes.length > 0 && (
-        // FE-34: "Tus solicitudes" es siempre "las 12 más recientes" (`TOPE_SOLICITUDES`), nunca el historial completo.
-        <Tarjeta titulo={datos.solicitudes.length >= TOPE_SOLICITUDES ? tr('descargaSat.vista.tusSolicitudesLasMas', { TOPE_SOLICITUDES }) : tr('descargaSat.vista.tusSolicitudes')}>
-          <TablaBase<Solicitud> etiqueta={tr('descargaSat.vista.descargasDelSatPor')} columnas={columnas} filas={datos.solicitudes}
-            idFila={(s) => s.id} altoMaximo={false} tarjetaMovil />
-        </Tarjeta>
-      )}
-
-      {/* ── 6. EL CHECKLIST QUE NADIE MÁS TE VA A DECIR ───────────── */}
+      {/* ── 6. EL CHECKLIST QUE NADIE MÁS TE VA A DECIR (dentro del pliegue) ── */}
       <Tarjeta titulo={tr('descargaSat.vista.paraQueEstosComprobantes')}>
         <p className="rv-sat__texto">
           {tr('descargaSat.vista.laDescargaRecogeLo')}
@@ -361,6 +357,17 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
           ))}
         </ol>
       </Tarjeta>
+      </Disclosure>
+
+      {/* ── 5. LAS SOLICITUDES ────────────────────────────────────── */}
+      {datos.solicitudes.length > 0 && (
+        // FE-34: "Tus solicitudes" es siempre "las 12 más recientes" (`TOPE_SOLICITUDES`), nunca el historial completo.
+        <Tarjeta titulo={datos.solicitudes.length >= TOPE_SOLICITUDES ? tr('descargaSat.vista.tusSolicitudesLasMas', { TOPE_SOLICITUDES }) : tr('descargaSat.vista.tusSolicitudes')}>
+          <TablaBase<Solicitud> etiqueta={tr('descargaSat.vista.descargasDelSatPor')} columnas={columnas} filas={datos.solicitudes}
+            idFila={(s) => s.id} altoMaximo={false} tarjetaMovil />
+        </Tarjeta>
+      )}
+
     </EsqueletoPanelCifras>
   );
 }
