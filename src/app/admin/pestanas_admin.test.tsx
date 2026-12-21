@@ -56,18 +56,18 @@ describe('áreas y pestañas del árbol final', () => {
     expect(areaDeRutaAdmin('/admin/equipo')).toBe('Clientes');
     expect(areaDeRutaAdmin('/admin/corridas/abc')).toBe('Compañía de agentes');
   });
-  it('Salud tiene sus 4 pestañas (Observabilidad se repartió; Corridas es entrada de la Compañía de agentes)', () => {
-    const v = pestanasDeRuta('/admin/capacidad-forecast');
-    expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Estado', 'Relojes', 'Integraciones', 'Capacidad']);
-    expect(v?.actual).toBe('/admin/capacidad-forecast');
+  it('Salud tiene sus 3 pestañas (Capacidad salió del menú en la fase 6b; Corridas es entrada de la Compañía de agentes)', () => {
+    const v = pestanasDeRuta('/admin/integraciones');
+    expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Estado', 'Relojes', 'Conexiones']);
+    expect(v?.actual).toBe('/admin/integraciones');
     expect(pestanasDeRuta('/admin/corridas/abc')).toBeNull();
   });
-  it('Reportes une el Tablero y el Cierre del back-office con Crecimiento: el área y las cuatro pestañas salen de rutas.ts; la entidad es de Contabilidad', () => {
+  it('Reportes une el Tablero y el Cierre del back-office con Crecimiento: el área y las tres pestañas salen de rutas.ts; la entidad es de Contabilidad', () => {
     expect(areaDeRutaAdmin('/admin/back-office')).toBe('Dinero');
     expect(areaDeRutaAdmin('/admin/back-office/cierre')).toBe('Dinero');
     expect(areaDeRutaAdmin('/admin/back-office/entidad')).toBe('Dinero');
     const v = pestanasDeRuta('/admin/back-office/cierre');
-    expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Tablero', 'Cierre mensual', 'Adquisición', 'Estudio']);
+    expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Tablero', 'Cierre mensual', 'Adquisición']);
     expect(v?.actual).toBe('/admin/back-office/cierre');
     expect(pestanasDeRuta('/admin/back-office')?.actual).toBe('/admin/back-office');
   });

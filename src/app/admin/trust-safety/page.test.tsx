@@ -95,7 +95,7 @@ describe('/admin/trust-safety — la pantalla dice lo medido', () => {
     resumenEventosSeguridad.mockResolvedValue({ total: 0, d30: { alta: 1, media: 2, info: 3 } });
     coberturaEventosSeguridad.mockResolvedValue([fuente()]);
     const html = renderToStaticMarkup(await TrustSafetyPage({ searchParams: Promise.resolve({}) }));
-    expect(html).toContain('Eventos');
+    expect(html).toContain('Incidentes');
     expect(html).toContain('Últimos 30 días: eventos de seguridad registrados, 6; fuentes que los emiten, 1 de 1.');
     expect(html).not.toContain('Qué se registra y qué está pendiente');
     expect(html).not.toContain('jailbreak');

@@ -1,6 +1,6 @@
 import {
   LayoutGrid, Sparkles, Bot, BadgeCheck, Inbox, Truck, Cpu, Receipt, TrendingUp,
-  ShieldCheck, Users, UsersRound, HeartPulse, LifeBuoy, Bell, UserRound, Eye, Brain, Landmark, Handshake, BadgeDollarSign, WalletCards, Workflow,
+  ShieldCheck, Users, UsersRound, HeartPulse, LifeBuoy, Bell, UserRound, Eye, Brain, Landmark, Handshake, BadgeDollarSign, WalletCards, Workflow, Megaphone,
 } from 'lucide-react';
 
 /**
@@ -73,12 +73,12 @@ export const DINERO: Item[] = [
     { href: '/admin/back-office/contratistas', nombre: 'Contratistas' },
   ] },
   { href: '/admin/back-office/contratos', nombre: 'Contratos', Icono: Handshake },
-  // Reportes se construye uniendo el Tablero y el Cierre mensual del back-office con Crecimiento (adquisición y estudio).
+  // Reportes se construye uniendo el Tablero y el Cierre mensual del back-office con Crecimiento (adquisición). El Estudio de marketing
+  // (lo que produce el agente de marketing) vive en Compañía de agentes (02-superadmin §3.2).
   { href: '/admin/back-office', nombre: 'Reportes', Icono: TrendingUp, pestanas: [
     { href: '/admin/back-office', nombre: 'Tablero' },
     { href: '/admin/back-office/cierre', nombre: 'Cierre mensual' },
     { href: '/admin/crecimiento', nombre: 'Adquisición' },
-    { href: '/admin/marketing', nombre: 'Estudio' },
   ] },
 ];
 
@@ -88,11 +88,12 @@ export const COMPANIA: Item[] = [
   // las conversaciones de WhatsApp, en Soporte y escalaciones.
   { href: '/admin/agentes', nombre: 'Agentes', Icono: Bot },
   { href: '/admin/corridas', nombre: 'Corridas', Icono: Workflow },
+  // Calidad: Exámenes y Pruebas reales. El antiguo «Resumen» (`/admin/calidad-evals`) es un 308 a Exámenes (fase 6b).
   { href: '/admin/evals', nombre: 'Calidad', Icono: BadgeCheck, pestanas: [
     { href: '/admin/evals', nombre: 'Exámenes' },
     { href: '/admin/qa', nombre: 'Pruebas reales' },
-    { href: '/admin/calidad-evals', nombre: 'Resumen' },
   ] },
+  { href: '/admin/marketing', nombre: 'Estudio de marketing', Icono: Megaphone },
 ];
 
 export const SISTEMA: Item[] = [
@@ -102,13 +103,12 @@ export const SISTEMA: Item[] = [
   { href: '/admin/salud-sistema', nombre: 'Salud', Icono: HeartPulse, pestanas: [
     { href: '/admin/salud-sistema', nombre: 'Estado' },
     { href: '/admin/crons', nombre: 'Relojes' },
-    { href: '/admin/integraciones', nombre: 'Integraciones' },
-    { href: '/admin/capacidad-forecast', nombre: 'Capacidad' },
+    { href: '/admin/integraciones', nombre: 'Conexiones' },
   ] },
   { href: '/admin/compliance', nombre: 'Seguridad y datos', Icono: ShieldCheck, pestanas: [
     { href: '/admin/compliance', nombre: 'Privacidad' },
-    { href: '/admin/trust-safety', nombre: 'Eventos' },
-    { href: '/admin/mcp-clientes', nombre: 'Accesos MCP' },
+    { href: '/admin/trust-safety', nombre: 'Incidentes' },
+    { href: '/admin/mcp-clientes', nombre: 'Apps con acceso' },
     { href: '/admin/bitacora', nombre: 'Bitácora' },
   ] },
 ];

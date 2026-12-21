@@ -13,4 +13,7 @@ export const REDIRECCIONES_308: Readonly<Record<string, string>> = {
   '/admin/agente-cuadre': '/admin/consumo',
   '/admin/agente-whatsapp': '/admin/conversaciones',
   '/admin/observabilidad': '/admin/agentes',
+  // Fase 6b (21-dic-2026): fuera del menú según 02-superadmin.md. El Resumen de calidad repetía Corridas; Capacidad era una estimación.
+  '/admin/calidad-evals': '/admin/evals',
+  '/admin/capacidad-forecast': '/admin/salud-sistema',
 };

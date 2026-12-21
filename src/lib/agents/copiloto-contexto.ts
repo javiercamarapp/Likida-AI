@@ -10,7 +10,6 @@ const PANTALLAS: ReadonlyArray<readonly [prefijo: string, nombre: string]> = [
   ['/admin/consumo', 'Sistema › Consumo de IA'],
   ['/admin/evals', 'Calidad › Exámenes'],
   ['/admin/qa', 'Calidad › Pruebas reales'],
-  ['/admin/calidad-evals', 'Calidad › Resumen'],
   ['/admin/copiloto', 'Copiloto'],
   ['/admin/escalaciones', 'Bandeja › Escalaciones'],
   ['/admin/aprobaciones', 'Bandeja › Aprobaciones'],
