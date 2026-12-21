@@ -27,7 +27,6 @@ const GUARDADOS = [
   // página en blanco. OJO: `Array.from(` cuenta como `.from(` para esta
   // regex — en estos archivos se usa `[...x].map` a propósito.
   'src/lib/admin/negocio.ts',
-  'src/lib/admin/capacidad.ts',
   'src/lib/admin/corridas-cruzadas.ts',
   // ESCALA 50k (regla 5, 22-ago-2026): lo que queda del dashboard en JS va
   // envuelto en `acotada()`. El registro de viajes (RPC keyset + conteos).
