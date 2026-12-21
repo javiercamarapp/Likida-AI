@@ -724,6 +724,39 @@ describe('A37-A1-01: carga de contactos y guardia de activar', () => {
     expect(llamadas[0].ops).toContainEqual(['not', 'correo', 'is', null]);
   });
 
+  it('contarOperadoresSinCorreo cuenta solo a los activos de la flota sin correo, y un conteo ausente no es un cero', async () => {
+    respuestas = [{ data: null, error: null, count: 4 }];
+    expect(await r.contarOperadoresSinCorreo(T)).toBe(4);
+    expect(llamadas[0].tabla).toBe('operador');
+    expect(llamadas[0].ops).toContainEqual(['eq', 'tenant_id', T]);
+    expect(llamadas[0].ops).toContainEqual(['eq', 'activo', true]);
+    expect(llamadas[0].ops).toContainEqual(['is', 'correo', null]);
+    respuestas = [{ data: null, error: null }];
+    await expect(r.contarOperadoresSinCorreo(T)).rejects.toThrow(/conteo/);
+    respuestas = [{ data: null, error: { message: 'caída' } }];
+    await expect(r.contarOperadoresSinCorreo(T)).rejects.toThrow(/caída/);
+  });
+
+  it('contactosDeOperadores lee correo y coordinador solo de la flota, por tandas y sin repetir; un error se lanza (no es «sin correo»)', async () => {
+    const ids = Array.from({ length: 160 }, (_, i) => `op-${i}`);
+    respuestas = [
+      { data: [{ id: 'op-0', correo: 'op@ejemplo.test', coordinador: { nombre: 'Coordinación Norte' } }], error: null },
+      { data: [{ id: 'op-159', correo: null, coordinador: null }], error: null },
+    ];
+    const mapa = await r.contactosDeOperadores(T, [...ids, 'op-0']);
+    expect(mapa.get('op-0')).toEqual({ correo: 'op@ejemplo.test', coordinador: 'Coordinación Norte' });
+    expect(mapa.get('op-159')).toEqual({ correo: null, coordinador: null });
+    expect(llamadas).toHaveLength(2);
+    for (const l of llamadas) expect(l.ops).toContainEqual(['eq', 'tenant_id', T]);
+    expect(llamadas.map((l) => (l.ops.find((o) => o[0] === 'in')![2] as string[]).length)).toEqual([150, 10]);
+
+    llamadas.length = 0;
+    expect((await r.contactosDeOperadores(T, [])).size).toBe(0);
+    expect(llamadas).toHaveLength(0);
+    respuestas = [{ data: null, error: { message: 'caída' } }];
+    await expect(r.contactosDeOperadores(T, ['op-1'])).rejects.toThrow(/caída/);
+  });
+
   it('activar el envío por correo sin ningún correo de operador cargado se rechaza con el camino para cargarlos', async () => {
     respuestas = [{ data: null, error: null, count: 0 }];
     await expect(r.exigirContactosParaActivar(T, { activa: true, canal: 'correo' })).rejects.toThrow(/contactos/);

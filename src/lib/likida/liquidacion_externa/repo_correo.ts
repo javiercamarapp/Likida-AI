@@ -502,10 +502,43 @@ export async function guardarCoordinador(
 
 /** Cuántos operadores de la flota tienen correo cargado: sin ninguno, activar el envío abriría una excepción por cada desglose. */
 export async function contarOperadoresConCorreo(tenantId: string): Promise<number> {
-  const res = await acotada(supabaseAdmin().from('operador')
-    .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).not('correo', 'is', null), 'liqcorreo.operadores_con_correo');
+  return contarOperadoresPorCorreo(tenantId, true);
+}
+
+/** Cuántas personas ACTIVAS de la flota no tienen correo: a ellas no se les puede mandar su desglose. Lanza si no se pudo contar. */
+export async function contarOperadoresSinCorreo(tenantId: string): Promise<number> {
+  return contarOperadoresPorCorreo(tenantId, false);
+}
+
+export interface ContactoEnRegistro { correo: string | null; coordinador: string | null }
+
+/** Correo y coordinador de los operadores de UNA página del registro (siempre de esta flota). Lanza si no se pudo leer: «sin correo» no se afirma a ciegas. */
+export async function contactosDeOperadores(tenantId: string, ids: ReadonlyArray<string>): Promise<Map<string, ContactoEnRegistro>> {
+  const salida = new Map<string, ContactoEnRegistro>();
+  const unicos = [...new Set(ids)];
+  // En lotes: un `.in()` de cientos de uuids rebasa el límite de URL del gateway.
+  for (let i = 0; i < unicos.length; i += 150) {
+    const { data, error } = await acotada(
+      supabaseAdmin().from('operador').select('id, correo, coordinador:liquidacion_coordinador!operador_coordinador_tenant_fkey(nombre)')
+        .eq('tenant_id', tenantId).in('id', unicos.slice(i, i + 150)),
+      'liqcorreo.contactos_operadores',
+    );
+    if (error) throw new Error(`liqcorreo.contactos_operadores: ${error.message}`);
+    for (const f of (data ?? []) as unknown as Array<{ id: string; correo: string | null; coordinador: { nombre: string | null } | null }>) {
+      salida.set(f.id, { correo: f.correo ?? null, coordinador: f.coordinador?.nombre ?? null });
+    }
+  }
+  return salida;
+}
+
+async function contarOperadoresPorCorreo(tenantId: string, con: boolean): Promise<number> {
+  const etiqueta = con ? 'liqcorreo.operadores_con_correo' : 'liqcorreo.operadores_sin_correo';
+  const base = supabaseAdmin().from('operador').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId);
+  const res = await acotada(con ? base.not('correo', 'is', null) : base.eq('activo', true).is('correo', null), etiqueta);
   const r = res as unknown as { count: number | null; error: ErrorPg };
-  if (r.error) throw new Error(`liqcorreo.operadores_con_correo: ${r.error.message ?? 'error'}`);
+  if (r.error) throw new Error(`${etiqueta}: ${r.error.message ?? 'error'}`);
+  // Con correo: sin conteo es 0, como siempre (cierra: no deja activar el envío). Sin correo: un conteo ausente no es un cero.
+  if (!con && typeof r.count !== 'number') throw new Error(`${etiqueta}: la base no devolvió el conteo`);
   return r.count ?? 0;
 }
 

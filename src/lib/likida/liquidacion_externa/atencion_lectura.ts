@@ -8,6 +8,7 @@
 //   · todo va anclado al `tenantId` de la sesión: un id de otra flota cae en «no encontrado».
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { MARCA_RETENIDA_OMITIDA } from './desglose_reglas';
 import { hoyMx } from '@/lib/formato';
 import {
   ACCION_AVISO_ATENCION, ACCION_LIBERAR_ENVIO, ACCION_MARCA_EXTRAORDINARIA, ACCIONES_DECISION, TIPOS_NO_SE_GUARDA, armarItems, calcularPerfil,
@@ -25,7 +26,9 @@ const diaMx = (iso: string): string => hoyMx(new Date(iso));
 
 export type LecturaBandeja =
   | { ok: false }
-  | { ok: true; items: ItemAtencion[]; pagina: number; paginas: number; filtradas: number; abiertas: number; total: number; sinRegla?: LiberablesSinRegla };
+  | { ok: true; items: ItemAtencion[]; pagina: number; paginas: number; filtradas: number; abiertas: number; total: number; sinRegla?: LiberablesSinRegla;
+      /** De TODA la flota: sin revisar, dejadas pendientes por una persona y, aparte, el histórico omitido (no se envía ni pide nada). */
+      resumen?: { sinRevisar: number; pendientes: number; historicas: number } };
 
 function agrupar(eventos: ReadonlyArray<EventoAtencion>) {
   const decisiones = new Map<string, DecisionRegistrada[]>();
@@ -44,6 +47,10 @@ const aResumen = (r: ResumenLiquidacionFila): ResumenLiquidacion => r;
 
 /** TODOS los renglones de la bandeja de la flota (sin filtrar). Lanza si algo no se pudo leer completo. */
 export async function leerItemsAtencion(tenantId: string, ahora: Date = new Date()): Promise<ItemAtencion[]> {
+  return (await leerBandejaCompleta(tenantId, ahora)).items;
+}
+
+async function leerBandejaCompleta(tenantId: string, ahora: Date): Promise<{ items: ItemAtencion[]; retenidas: ResumenLiquidacionFila[] }> {
   const rc = await import('./repo_correo');
   const [retenidas, eventos, excepciones] = await Promise.all([
     rc.leerRetenidasAtencion(tenantId),
@@ -54,16 +61,23 @@ export async function leerItemsAtencion(tenantId: string, ahora: Date = new Date
   const deRetenidas = new Set(retenidas.map((r) => r.id));
   const otrasIds = [...new Set([...marcas.keys(), ...decisiones.keys()])].filter((id) => !deRetenidas.has(id));
   const otras = new Map((await rc.leerResumenLiquidaciones(tenantId, otrasIds)).map((r) => [r.id, aResumen(r)] as const));
-  return armarItems({ retenidas: retenidas.map(aResumen), marcas, otras, decisiones, motivosLiberados, excepciones });
+  return { items: armarItems({ retenidas: retenidas.map(aResumen), marcas, otras, decisiones, motivosLiberados, excepciones }), retenidas };
 }
+
+const contarHistoricas = (retenidas: ReadonlyArray<{ retenidaMotivo: string | null }>): number =>
+  retenidas.filter((r) => r.retenidaMotivo?.startsWith(MARCA_RETENIDA_OMITIDA)).length;
 
 /** La bandeja filtrada y paginada (25 por página). `abiertas` cuenta lo que necesita atención en TODA la flota, sin filtros. */
 export async function cargarBandeja(tenantId: string, filtro: FiltroAtencion, pagina: number): Promise<LecturaBandeja> {
   try {
-    const todos = await leerItemsAtencion(tenantId);
+    const { items: todos, retenidas } = await leerBandejaCompleta(tenantId, new Date());
     const filtrados = filtrarItems(todos, filtro, diaMx);
     const p = paginarItems(filtrados, pagina, POR_PAGINA_ATENCION);
-    return { ok: true, items: p.items, pagina: p.pagina, paginas: p.paginas, filtradas: p.total, abiertas: contarAbiertas(todos), total: todos.length, sinRegla: liberablesSinRegla(todos) };
+    return { ok: true, items: p.items, pagina: p.pagina, paginas: p.paginas, filtradas: p.total, abiertas: contarAbiertas(todos), total: todos.length, sinRegla: liberablesSinRegla(todos),
+      resumen: {
+        sinRevisar: todos.filter((i) => i.estado === 'sin_revisar').length, pendientes: todos.filter((i) => i.estado === 'pendiente').length,
+        historicas: contarHistoricas(retenidas),
+      } };
   } catch {
     return { ok: false };
   }
@@ -73,6 +87,21 @@ export async function cargarBandeja(tenantId: string, filtro: FiltroAtencion, pa
 export async function contarAtencion(tenantId: string): Promise<number | null> {
   try {
     return contarAbiertas(await leerItemsAtencion(tenantId));
+  } catch {
+    return null;
+  }
+}
+
+/** Las cifras de Liquidaciones con UNA lectura: cuánto necesita atención, cuántas retenidas esperan decisión y, aparte, cuántas son del
+ *  histórico omitido (no se envían ni piden nada). `null` = no se pudo leer. */
+export async function resumirAtencion(tenantId: string): Promise<{ abiertas: number; retenidasEsperan: number; retenidasHistoricas: number } | null> {
+  try {
+    const { items, retenidas } = await leerBandejaCompleta(tenantId, new Date());
+    return {
+      abiertas: contarAbiertas(items),
+      retenidasEsperan: contarAbiertas(items.filter((i) => i.tipos.includes('retenida'))),
+      retenidasHistoricas: contarHistoricas(retenidas),
+    };
   } catch {
     return null;
   }
@@ -97,6 +126,8 @@ export interface DetalleAtencionLiquidacion {
   neto: number;
   moneda: 'MXN' | 'USD';
   totalOrigen: 'tms' | 'calculado';
+  /** ¿La base guarda un PDF de esta liquidación? */
+  pdf: boolean;
   percepciones: Array<{ descripcion: string; monto: number }>;
   deducciones: Array<{ descripcion: string; monto: number }>;
   /** Folios de viaje que trae la liquidación (los «movimientos»). */
@@ -188,14 +219,16 @@ export async function cargarDetalleLiquidacion(tenantId: string, id: string): Pr
     let descargaUrl: string | null = null;
     try { descargaUrl = await rc.firmarXlsx(tenantId, ruta, DIA_SEG, nombreDescarga(visible)); } catch { descargaUrl = null; }
     const nombres = await nombresDeActores(tenantId, decisiones.map((d) => d.actor));
+    const { conceptosLegibles } = await import('./conceptos_legibles');
+    const config = await rc.leerConfigCorreo(tenantId).then((c) => (c.ok ? c.valor : null)).catch(() => null);
+    const renglones = conceptosLegibles(liq.conceptos, desglose.tipoOperador, config);
     return {
       estado: 'ok',
       detalle: {
         tipo: 'liquidacion', liquidacionId: liq.id, bitacora: visible, claveExterna: liq.claveExterna, operadorId: liq.operadorId,
         operadorNombre: liq.operadorNombre, periodoDesde: liq.periodoDesde, periodoHasta: liq.periodoHasta, terminal: desglose.terminal,
         unidad: desglose.unidad, tipoOperador: desglose.tipoOperador, neto: liq.total, moneda: liq.moneda, totalOrigen: desglose.totalOrigen,
-        percepciones: liq.conceptos.filter((c) => c.tipo === 'percepcion').map((c) => ({ descripcion: c.descripcion, monto: c.monto })),
-        deducciones: liq.conceptos.filter((c) => c.tipo === 'deduccion').map((c) => ({ descripcion: c.descripcion, monto: c.monto })),
+        ...renglones, pdf: !!liq.pdfRuta,
         viajes: liq.foliosViaje, creadoEn: liq.creadaEn, retenidaMotivo: desglose.retenidaMotivo, motivos,
         extraordinaria, marcada, estado: estadoDeDecisiones(decisiones), decisiones: conNombres(decisiones, nombres), avisadaEn: aviso,
         excepciones: abiertas,
