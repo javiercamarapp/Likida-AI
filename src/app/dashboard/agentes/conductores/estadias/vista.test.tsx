@@ -15,7 +15,7 @@ const filasDe = (hs: HitoFila[]): FilaEstadia[] =>
   valorarEstancias(viaje, calcularEstancias({ id: 'v1', estatus: 'abierto' }, hs, AHORA, { validaciones: new Map([['h-llegada_carga', 'validado']]), evidencias: new Map([['h-salida_carga', 2]]) }), { porCliente: new Map(), flota: null });
 
 const base = {
-  sufijo: '', filtros: { desde: '2026-09-26', hasta: '2026-10-02', terminalId: '', clienteId: '', operadorId: '' },
+  filtros: { desde: '2026-09-26', hasta: '2026-10-02', terminalId: '', clienteId: '', operadorId: '' },
   catalogos: { terminales: [], clientes: [], operadores: [] }, truncada: false, error: null, csvUrl: null, ocultos: {},
 };
 const pintar = (filas: FilaEstadia[], o: Partial<Parameters<typeof VistaEstadias>[0]> = {}) =>
@@ -40,7 +40,7 @@ describe('estadías en andén', () => {
     const html = pintar(filas);
     expect(html).toContain('Tiempo medio en carga');
     expect(html).toContain('sobre 1 paradas cerradas');
-    expect(html).toContain('Sin dato'); // descarga: ninguna cerrada
+    expect(html).toContain('sin dato'); // descarga: ninguna cerrada
     expect(promedioCerradas(filas, 'carga')).toEqual({ promedio: 150, n: 1 });
     expect(promedioCerradas(filas, 'descarga')).toBeNull();
   });
@@ -84,15 +84,13 @@ describe('estadías en andén', () => {
     expect(pintar(filas)).toContain('Periodo por la hora del aviso de LLEGADA');
   });
 
-  // R8: la barra es BarraPeriodo; el formulario vive en el cajón (se prueba abierto en barra_periodo_ssr).
-  it('el rango vigente sale como chip y cada criterio elegido como chip cuya «x» conserva el tenant y el resto de los parámetros', () => {
+  it('la barra trae el rango y el patio elegidos puestos en sus controles, y «Limpiar» conserva el tenant', () => {
     const html = pintar(filas, {
       ocultos: { tenant: 't-9' }, filtros: { ...base.filtros, terminalId: 'p1' },
       catalogos: { terminales: [{ id: 'p1', nombre: 'Patio Norte' }], clientes: [], operadores: [] } as never,
     });
-    expect(html).toContain('Patio: Patio Norte');
-    expect(html).toContain('aria-label="Quitar Patio: Patio Norte"');
-    expect(html).toMatch(/href="\/dashboard\/agentes\/conductores\/estadias\?desde=2026-09-26&amp;hasta=2026-10-02&amp;tenant=t-9"/); // sin `terminal`, con tenant y periodo
-    expect(html).toContain('aria-haspopup="dialog"');
+    expect(html).toMatch(/<option value="p1" selected="">Patio Norte/);
+    expect(html).toContain('type="hidden" name="tenant" value="t-9"');
+    expect(html).toContain('href="?tenant=t-9"');
   });
 });

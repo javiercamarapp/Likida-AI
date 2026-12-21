@@ -3,8 +3,9 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Upload } from 'lucide-react';
-import '../conductores.css';
-import { Boton, CampoArchivo, CampoSelect, CampoTexto, Icono } from '@/app/ui-v2/componentes';
+import {
+  Boton, CampoArchivo, CampoSelect, CampoTexto, Icono,
+} from '@/app/dashboard/agentes/piezas';
 import { Aviso, type AccionSitio } from './formas';
 import { CUPO_DEFECTO, CUPO_MAX, CUPO_MIN } from '@/lib/likida/conductor/catalogo_sitios_import';
 import { useT } from '@/lib/i18n/proveedor';
@@ -29,9 +30,9 @@ export function FormaCatalogo({ accion }: { accion: AccionSitio }) {
   const [estado, enviar] = useActionState(accion, null);
   const cupos = Array.from({ length: CUPO_MAX - CUPO_MIN + 1 }, (_, i) => CUPO_MIN + i);
   return (
-    <form action={enviar} className="rv-cd__pila" aria-label={tx('rest.analizar_o_importar_el_catalogo_depurado')} encType="multipart/form-data">
+    <form action={enviar} className="ag-pila" aria-label={tx('rest.analizar_o_importar_el_catalogo_depurado')} encType="multipart/form-data">
       <CampoArchivo etiqueta={tx('rest.archivo_csv_o_json')} name="archivo" accept=".csv,.json,text/csv,application/json,text/plain" />
-      <div className="rv-cd__cuad">
+      <div className="ag-cuad">
         <CampoSelect etiqueta={tx('conductores.vista.que_hacer')} name="modo" defaultValue="analizar">
           <option value="analizar">{tx('rest.solo_analizar_no_guarda_nada')}</option>
           <option value="importar">{tx('rest.analizar_e_importar_las_filas_listas')}</option>
@@ -41,7 +42,7 @@ export function FormaCatalogo({ accion }: { accion: AccionSitio }) {
         </CampoSelect>
         <CampoTexto etiqueta={tx('rest.radio_por_defecto_en_metros_si')} name="radio_defecto" inputMode="numeric" placeholder="150" />
       </div>
-      <div className="rv-cd__linea"><Enviar texto={tx('rest.procesar_catalogo')} /></div>
+      <div className="row"><Enviar texto={tx('rest.procesar_catalogo')} /></div>
       <Aviso r={estado} />
     </form>
   );

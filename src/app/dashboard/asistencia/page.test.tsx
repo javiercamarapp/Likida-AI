@@ -33,8 +33,12 @@ vi.mock('@/lib/likida/mesa_control', async (importar) => ({
   reescalarDesdeMesa: dobles.reescalarDesdeMesa,
 }));
 
+// El directorio y las pestañas leen por su cuenta y tienen sus propias pruebas.
+vi.mock('./directorio', () => ({ DirectorioEmergencias: () => null }));
+vi.mock('@/app/dashboard/agentes/piezas/pestanas', () => ({ PestanasAgente: () => null }));
+
 import { readFileSync } from 'node:fs';
-import { FormaConAviso } from '../../admin/ui/forma';
+import { FormaConAviso } from '@/app/dashboard/agentes/piezas';
 import { BotonAccionMesa } from './boton-accion';
 import PaginaMesaControl from './page';
 

@@ -1,4 +1,5 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 type Elemento = ReactElement<Record<string, unknown>>;
@@ -60,9 +61,13 @@ vi.mock('@/lib/likida/emergencias', async (importar) => ({
   listarContactosEmergencia: dobles.listarContactosEmergencia,
 }));
 
-import { FormaConAviso } from '../../admin/ui/forma';
+import { FormaConAviso } from '@/app/dashboard/agentes/piezas';
 import { AccionFila } from './accion-fila';
-import PaginaEmergencias from './page';
+import { DirectorioEmergencias } from './directorio';
+import PaginaRetirada from '../emergencias/page';
+
+/** El directorio tal como lo monta «Asistencia y emergencias»: la flota ya resuelta por la página. */
+const Directorio = () => DirectorioEmergencias({ sp: {}, tenantId: 't-1' });
 
 /** Aplana el árbol ya renderizado a la lista, EN ORDEN, de todo elemento
  *  `<form>` nativo — cada uno lleva su `action` (la server action real,
@@ -120,20 +125,20 @@ beforeEach(() => {
   dobles.listarContactosEmergencia.mockResolvedValue([]);
 });
 
-it.each(['contador', 'vendedor'])('%s no puede ver la página: redirect antes de tocar la base', async (rol) => {
+it.each(['contador', 'vendedor'])('la ruta retirada no deja pasar a %s: redirect al inicio', async (rol) => {
   sesion = { tenantId: 't-1', rol, userId: 'u-1' };
-  await expect(PaginaEmergencias({ searchParams: SP })).rejects.toThrow('REDIRECT:/dashboard');
-  expect(dobles.listarProveedoresEmergencia).not.toHaveBeenCalled();
+  await expect(PaginaRetirada({ searchParams: SP })).rejects.toThrow(/^REDIRECT:\/dashboard$/);
 });
 
-it.each(['flota_admin', 'superadmin', 'encargado'])('%s sí puede ver la página (área operación)', async (rol) => {
+it.each(['flota_admin', 'superadmin', 'encargado'])('la ruta retirada lleva a %s a «Asistencia y emergencias», con su contexto', async (rol) => {
   sesion = { tenantId: 't-1', rol, userId: 'u-1' };
-  await expect(PaginaEmergencias({ searchParams: SP })).resolves.toBeTruthy();
+  await expect(PaginaRetirada({ searchParams: Promise.resolve({ tenant: 't-1', abrir: 'poliza' }) })).rejects.toThrow('REDIRECT:/dashboard/asistencia?tenant=t-1&abrir=poliza#directorio');
+  await expect(PaginaRetirada({ searchParams: Promise.resolve({ abrir: '//malo' }) })).rejects.toThrow(/^REDIRECT:\/dashboard\/asistencia#directorio$/);
 });
 
 it('una lectura caída no ofrece los formularios — capturar a ciegas invita a duplicar', async () => {
   dobles.listarProveedoresEmergencia.mockRejectedValueOnce(new Error('caída'));
-  const pagina = await PaginaEmergencias({ searchParams: SP });
+  const pagina = await Directorio();
   expect(formularios(pagina)).toHaveLength(0);
   expect(accionesFila(pagina)).toHaveLength(0);
 });
@@ -148,7 +153,7 @@ function accionDelBoton(pagina: ReactNode, patron: RegExp): Accion1 {
 
 it('alta de proveedor: manda el tenant de la SESIÓN, ignora el del form', async () => {
   dobles.crearProveedorEmergencia.mockResolvedValue(undefined);
-  const pagina = await PaginaEmergencias({ searchParams: SP });
+  const pagina = await Directorio();
   const accion = accionDelBoton(pagina, /Agregar proveedor/);
   const r = await accion(null, fd({
     tipo: 'grua', nombre: 'Grúas García', telefono: '3312345678', tenantId: 'OTRO',
@@ -157,12 +162,12 @@ it('alta de proveedor: manda el tenant de la SESIÓN, ignora el del form', async
     tipo: 'grua', nombre: 'Grúas García', telefono: '3312345678',
   }));
   expect(r).toEqual(expect.objectContaining({ ok: expect.stringContaining('sin confirmar') }));
-  expect(dobles.revalidatePath).toHaveBeenCalledWith('/dashboard/emergencias');
+  expect(dobles.revalidatePath).toHaveBeenCalledWith('/dashboard/asistencia');
 });
 
 it('guardar póliza: manda el tenant de la SESIÓN, no el del form', async () => {
   dobles.guardarPoliza.mockResolvedValue(undefined);
-  const pagina = await PaginaEmergencias({ searchParams: SP });
+  const pagina = await Directorio();
   const accion = accionDelBoton(pagina, /póliza/i);
   const r = await accion(null, fd({
     aseguradora: 'GNP', numeroPoliza: 'P-1', telefonoSiniestros: '8009999999', tenantId: 'OTRO',
@@ -176,11 +181,11 @@ it('verificar proveedor: el botón "Verificado" invoca marcarProveedorVerificado
     { id: 'p-1', tipo: 'grua', nombre: 'Grúas García', telefono: '1', radioKm: null, verificadoEn: null, lat: null, lng: null, notas: null },
   ]);
   dobles.marcarProveedorVerificado.mockResolvedValue(undefined);
-  const pagina = await PaginaEmergencias({ searchParams: SP });
+  const pagina = await Directorio();
   const verificar = deFila(pagina, 'Verificado').props.accion as Accion2;
   const r = await verificar(null, fd({ id: 'p-1', userId: 'OTRO-USUARIO' }));
   expect(dobles.marcarProveedorVerificado).toHaveBeenCalledWith('t-1', 'p-1', 'u-1');
-  expect(dobles.revalidatePath).toHaveBeenCalledWith('/dashboard/emergencias');
+  expect(dobles.revalidatePath).toHaveBeenCalledWith('/dashboard/asistencia');
   expect(r).toEqual({ ok: expect.stringContaining('verificado') });
 });
 
@@ -189,7 +194,7 @@ it('borrar proveedor: id viaja por el form, tenant por la sesión', async () => 
     { id: 'p-1', tipo: 'grua', nombre: 'Grúas García', telefono: '1', radioKm: null, verificadoEn: '2026-01-01T00:00:00Z', lat: null, lng: null, notas: null },
   ]);
   dobles.borrarProveedorEmergencia.mockResolvedValue(undefined);
-  const pagina = await PaginaEmergencias({ searchParams: SP });
+  const pagina = await Directorio();
   // Ya verificado: no hay acción de "verificar", solo la de quitar.
   expect(accionesFila(pagina).map((x) => x.props.etiqueta)).toEqual(['Quitar']);
   const borrar = deFila(pagina, 'Quitar').props.accion as Accion2;
@@ -209,7 +214,7 @@ it('un fallo al verificar, quitar un proveedor o quitar un contacto LLEGA a la p
   dobles.marcarProveedorVerificado.mockRejectedValue(new Error('la base no contestó'));
   dobles.borrarProveedorEmergencia.mockRejectedValue(new Error('la base no contestó'));
   dobles.borrarContactoEmergencia.mockRejectedValue(new Error('la base no contestó'));
-  const pagina = await PaginaEmergencias({ searchParams: SP });
+  const pagina = await Directorio();
   const quitar = accionesFila(pagina).filter((x) => x.props.etiqueta === 'Quitar');
   expect(quitar).toHaveLength(2);
   for (const a of [deFila(pagina, 'Verificado'), ...quitar]) {
@@ -227,7 +232,7 @@ it('quitar un proveedor o un contacto pide confirmación con su alcance; verific
   dobles.listarContactosEmergencia.mockResolvedValue([
     { id: 'c-1', operadorId: 'op-1', operadorNombre: 'Juan', nombre: 'Ana', telefono: '1', parentesco: null, avisarSiLesionados: true },
   ]);
-  const pagina = await PaginaEmergencias({ searchParams: SP });
+  const pagina = await Directorio();
   const quitar = accionesFila(pagina).filter((x) => x.props.etiqueta === 'Quitar');
   expect(quitar).toHaveLength(2);
   for (const q of quitar) {
@@ -241,7 +246,7 @@ it('quitar un proveedor o un contacto pide confirmación con su alcance; verific
 
 it('alta de contacto: manda el tenant de la SESIÓN', async () => {
   dobles.crearContactoEmergencia.mockResolvedValue(undefined);
-  const pagina = await PaginaEmergencias({ searchParams: SP });
+  const pagina = await Directorio();
   const accion = accionDelBoton(pagina, /Agregar contacto/);
   const r = await accion(null, fd({
     operadorId: 'op-1', nombre: 'Ana', telefono: '3312345678', avisarSiLesionados: 'si', tenantId: 'OTRO',
@@ -255,7 +260,7 @@ it('borrar contacto: id viaja por el form, tenant por la sesión', async () => {
     { id: 'c-1', operadorId: 'op-1', operadorNombre: 'Juan', nombre: 'Ana', telefono: '1', parentesco: null, avisarSiLesionados: false },
   ]);
   dobles.borrarContactoEmergencia.mockResolvedValue(undefined);
-  const pagina = await PaginaEmergencias({ searchParams: SP });
+  const pagina = await Directorio();
   const borrarContacto = deFila(pagina, 'Quitar').props.accion as Accion2;
   const r = await borrarContacto(null, fd({ id: 'c-1' }));
   expect(dobles.borrarContactoEmergencia).toHaveBeenCalledWith('t-1', 'c-1');
@@ -269,7 +274,7 @@ it.each(['contador', 'vendedor'])('la puerta compartida `gate()` rechaza a %s en
   dobles.listarContactosEmergencia.mockResolvedValue([
     { id: 'c-1', operadorId: 'op-1', operadorNombre: 'Juan', nombre: 'Ana', telefono: '1', parentesco: null, avisarSiLesionados: false },
   ]);
-  const pagina = await PaginaEmergencias({ searchParams: SP });
+  const pagina = await Directorio();
   const verificar = deFila(pagina, 'Verificado').props.accion as Accion2;
   const [borrarProv, borrarCont] = accionesFila(pagina).filter((x) => x.props.etiqueta === 'Quitar').map((x) => x.props.accion as Accion2);
   const altaProveedor = accionDelBoton(pagina, /Agregar proveedor/);
@@ -292,8 +297,8 @@ it.each(['contador', 'vendedor'])('la puerta compartida `gate()` rechaza a %s en
   expect(dobles.borrarContactoEmergencia).not.toHaveBeenCalled();
 });
 
-it('Fase 4d: con el directorio vacío, la frase lo dice y no se pinta la tira de ceros', async () => {
-  const pagina = await PaginaEmergencias({ searchParams: SP }) as unknown as { props: { apoyo: string; cifras?: unknown } };
-  expect(pagina.props.apoyo).toBe('Aún no hay póliza, grúas ni contactos de emergencia; agrega el primero.');
-  expect(pagina.props.cifras).toBeUndefined();
+it('con el directorio vacío, la frase lo dice y no hay cifras en cero', async () => {
+  const html = renderToStaticMarkup(await Directorio() as Elemento);
+  expect(html).toContain('Aún no hay póliza, grúas ni contactos de emergencia; agrega el primero.');
+  expect(html).not.toContain('class="kpi');
 });

@@ -1,13 +1,13 @@
 import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo, resolverTenantAtado, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-efectivo';
 import { puedeVerRuta, puedeOperarAgente } from '@/lib/auth/visibilidad';
-import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { contarEscalados, getEventosConductores, getTiempoAceptacionChofer } from '@/lib/likida/analytics';
 import { viajesEsperandoAceptarPaginados } from '@/lib/likida/repo_paginado';
 import { acotada } from '@/lib/likida/presupuesto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { ahoraMs } from '@/lib/saludo';
+import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import { sufijoTenant } from '../../sufijo';
 import { VistaAgenteConductores, TarjetaInsights, type EsperaAceptar, type ConteosConductores, type ColaConductores } from './vista';
 import { SeccionNotificaciones } from '../seccion-notificaciones';
@@ -20,7 +20,9 @@ import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { revalidatePath } from 'next/cache';
 import { FormaEstrategiaConductores, type ResultadoEstrategia } from '../estrategia-forma';
 import { Bloque, vigilar } from '../../bloque';
-import { EsqTablaV2, EsqTarjetaV2 } from '@/app/ui-v2/componentes';
+import {
+  EsqBloque,
+} from '@/app/dashboard/agentes/piezas';
 import { calcularInsights } from '@/lib/likida/conductor/insights';
 import { mapaReubicaciones } from '@/lib/likida/conductor/reporte_llegada';
 import { csvReubicaciones, reubicacionesPorCliente, reubicacionesPorViaje } from '@/lib/likida/conductor/reubicaciones';
@@ -307,35 +309,32 @@ export default async function PaginaAgenteConductores({
     }
   }
 
-  const perfilFlota = await perfilDeTenant(tenantId);
-  // Jornada y Convenios viven en otra entrada del menú (Equipo, Clientes); aquí son tarjetas de acceso, solo si el rol y el perfil las abren.
-  const accesos = [
-    { href: '/dashboard/jornada', titulo: tx('f4b.cd.jornada'), nota: tx('f4b.cd.jornada_nota') },
-    { href: '/dashboard/convenios', titulo: tx('f4b.cd.convenios'), nota: tx('f4b.cd.convenios_nota') },
-  ].filter((a) => puedeVerRuta(rol, a.href, perfilFlota));
-
   return (
     <VistaAgenteConductores
+      pestanas={<PestanasAgente ficha="conductores" activa="seguimiento" sp={sp} rol={rol} tenantId={tenantId} />}
       tr={tr}
-      accesos={accesos}
       avisos={
-        <Bloque mensaje={tx('rest.no_se_pudo_revisar_si_la_2')} esqueleto={<EsqTarjetaV2 alto={60} />}>
+        <Bloque mensaje={tx('rest.no_se_pudo_revisar_si_la_2')} esqueleto={<EsqBloque alto={60} />}>
           <BloqueBannerPreflight pPreflight={pPreflight} sufijo={sufijoTenant(sp)} />
         </Bloque>
       }
       tablero={
         <>
-          <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_insights')} esqueleto={<EsqTarjetaV2 alto={160} />}>
-            <BloqueInsights pInsights={pInsights} pIndicadores={pIndicadores} dias={filtrosVista.dias} />
-          </Bloque>
-          <Bloque mensaje={tx('rest.no_se_pudo_leer_la_constancia')} esqueleto={<EsqTarjetaV2 alto={120} />}>
-            <BloqueConstancia pConstancia={pConstancia} dias={filtrosVista.dias} />
-          </Bloque>
-          <Bloque mensaje={tx('rest.no_se_pudo_leer_el_tablero')} esqueleto={<EsqTablaV2 />}>
+          <Bloque mensaje={tx('rest.no_se_pudo_leer_el_tablero')} esqueleto={<EsqBloque />}>
             <BloqueTableroHitos
               pTablero={pTablero} pIndicadores={pIndicadores} pCatalogos={pCatalogos} pSitios={pSitios} pEpisodios={pEpisodios} filtros={filtrosVista} ocultos={ocultos}
               accionUrl="/dashboard/agentes/conductores" puedeActuar={puedeActuar} accion={accionOficina} accionSitios={accionSitios}
             />
+          </Bloque>
+        </>
+      }
+      resultados={
+        <>
+          <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_insights')} esqueleto={<EsqBloque alto={160} />}>
+            <BloqueInsights pInsights={pInsights} pIndicadores={pIndicadores} dias={filtrosVista.dias} />
+          </Bloque>
+          <Bloque mensaje={tx('rest.no_se_pudo_leer_la_constancia')} esqueleto={<EsqBloque alto={120} />}>
+            <BloqueConstancia pConstancia={pConstancia} dias={filtrosVista.dias} />
           </Bloque>
         </>
       }
@@ -348,16 +347,16 @@ export default async function PaginaAgenteConductores({
           {/* La estrategia (B4): solo el dueño la edita, y solo con la config
               actual legible — sin ella, la forma guardaría a ciegas. */}
           {puedeAdministrar(rol) && (
-            <Bloque mensaje={tx('rest.no_se_pudo_leer_la_estrategia')} esqueleto={<EsqTarjetaV2 alto={120} />}>
+            <Bloque mensaje={tx('rest.no_se_pudo_leer_la_estrategia')} esqueleto={<EsqBloque alto={120} />}>
               <BloqueEstrategia pConfig={pConfig} accion={guardarEstrategia} />
             </Bloque>
           )}
-          <Bloque mensaje={tx('rest.no_se_pudo_leer_la_bitacora')} esqueleto={<EsqTablaV2 />}>
+          <Bloque mensaje={tx('rest.no_se_pudo_leer_la_bitacora')} esqueleto={<EsqBloque />}>
             <BloqueCorridas pCorridas={pCorridas} />
           </Bloque>
           {/* Notificaciones hace SUS propias lecturas: en su propio boundary
               no retiene a nadie. */}
-          <Bloque mensaje={tx('rest.no_se_pudo_leer_la_configuracion_2')} esqueleto={<EsqTablaV2 />}>
+          <Bloque mensaje={tx('rest.no_se_pudo_leer_la_configuracion_2')} esqueleto={<EsqBloque />}>
             <SeccionNotificaciones tenantId={tenantId} sp={sp} agenteId="conductores" />
           </Bloque>
         </>

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 // CT-SEG-22 · `'use server'` anidado: una función con la directiva dentro de un Server Component es una ACCION que el navegador
 // puede invocar. `gate()` es un ayudante interno (devuelve tenantId/userId): no debe llevarla. Las acciones reales si.
-const fuente = readFileSync(join(__dirname, 'page.tsx'), 'utf8');
+const fuente = readFileSync(join(__dirname, 'directorio.tsx'), 'utf8');
 
 function cuerpoDe(nombre: string): string {
   const ini = fuente.indexOf(`async function ${nombre}(`);

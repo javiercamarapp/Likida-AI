@@ -2,8 +2,9 @@
 
 import type { ReactNode } from 'react';
 import { Upload } from 'lucide-react';
-import { Boton, Drawer, Icono, useAbrirPorUrl } from '@/app/ui-v2/componentes';
-import '../conductores.css';
+import {
+  Boton, Drawer, Icono, useAbrirPorUrl,
+} from '@/app/dashboard/agentes/piezas';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // «IMPORTAR» DEL CATÁLOGO DE SITIOS, como en Rovaq (tabla maestra → alta o carga en CAJÓN, no formularios largos dentro de la página). Un solo botón
@@ -19,7 +20,7 @@ export function CajonImportarSitios({ disparador, titulo, descripcion, abiertoIn
     <>
       <Boton type="button" variante="secondary" tamano="sm" icono={<Icono icono={Upload} />} aria-haspopup="dialog" onClick={abrir}>{disparador}</Boton>
       <Drawer abierto={abierto} onCerrar={cerrar} titulo={titulo} descripcion={descripcion}>
-        <div className="rv-cd__cajon">{children}</div>
+        <div className="ag-cajon">{children}</div>
       </Drawer>
     </>
   );

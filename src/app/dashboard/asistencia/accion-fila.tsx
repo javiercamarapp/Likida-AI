@@ -2,7 +2,9 @@
 
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { Boton, BotonConfirmar, clasesBoton, useNotificarResultado, type AccionDeForma, type ResultadoAccion } from '@/app/ui-v2/componentes';
+import {
+  type AccionDeForma, Boton, BotonConfirmar, clasesBoton, type ResultadoAccion, useNotificarResultado,
+} from '@/app/dashboard/agentes/piezas';
 
 // Una acción de FILA del directorio de emergencia (verificar, quitar). Su resultado llega a la pantalla con el aviso del sistema —el
 // error no se va solo—, y lo que quita algo del directorio pasa por un diálogo que dice qué se pierde. Antes eran botones que

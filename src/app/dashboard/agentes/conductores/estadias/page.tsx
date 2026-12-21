@@ -7,7 +7,7 @@ import { zonaOCdmx } from '@/lib/likida/conductor/config';
 import { armarFilasEstadias, desdePorOmision, rangoDeDias } from '@/lib/likida/conductor/estadias_lectura';
 import { leerCatalogosFiltro, leerDatosEstadias } from '@/lib/likida/conductor/repo_validacion';
 import { getZonaHorariaTenant } from '@/lib/likida/repo';
-import { sufijoTenant } from '../../../sufijo';
+import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import { urlCsvEstadias } from './csv_url';
 import { VistaEstadias } from './vista';
 import type { Metadata } from 'next';
@@ -73,7 +73,7 @@ export default async function PaginaEstadias({ searchParams }: {
 
   return (
     <VistaEstadias
-      sufijo={sufijoTenant(sp)} filtros={filtros} catalogos={catalogos}
+      pestanas={<PestanasAgente ficha="conductores" activa="estadias" sp={sp} rol={rol} tenantId={tenantId} />} filtros={filtros} catalogos={catalogos}
       filas={filas?.filas ?? []}
       resumen={filas?.resumen ?? { paradas: 0, cerradas: 0, enCurso: 0, minutosCerradas: 0, minutosExcedentes: null, montoPropuesto: {}, sinPacto: 0 }}
       truncada={filas?.truncada ?? false} zonaHoraria={zona} error={error} csvUrl={veDinero ? csvUrl : null} ocultos={ocultos}

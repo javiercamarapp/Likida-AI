@@ -6,9 +6,9 @@ import { type EpisodioVista, type Excepcion, type FilaTablero, type HitoVista, t
 import type { Estancia } from '@/lib/likida/conductor/estadias_anden';
 import type { ReubicacionesCliente } from '@/lib/likida/conductor/reubicaciones';
 import { AccionesHito, FormaAsignarSitios, type AccionOficinaServidor, type ModoAccion, type OpcionSitio } from './acciones-forma';
-import './conductores.css';
-import { BarraFiltros, Disclosure, FiltroOpciones, Icono, StatusChip, Tarjeta, type TonoEstado } from '@/app/ui-v2/componentes';
-import { VacioAgente } from '../vacio-agente';
+import {
+  BarraFiltros, Disclosure, FiltroOpciones, Icono, StatusChip, Tarjeta, type TonoEstado, VacioAgente,
+} from '@/app/dashboard/agentes/piezas';
 import { type TAgentes, type TrAgentes, TR_ES, selloHoyTr } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
 import { trBCompleto, trDashboardBEs } from '@/lib/i18n/tr_dashboard_b';
@@ -70,7 +70,7 @@ function textoTiempoTr(minutosTotal: number, tb: TB): string {
   if (m < 60) return min(m);
   const h = Math.floor(m / 60);
   const r = m % 60;
-  const horas = h === 1 ? tb('th.t.hora.uno') : tb('th.t.hora.otros', { n: h });
+  const horas = h === 1 ? tb('th.t.hora.uno', { n: 1 }) : tb('th.t.hora.otros', { n: h });
   return r === 0 ? horas : tb('th.t.y', { horas, min: min(r) });
 }
 
@@ -80,8 +80,8 @@ function Def({ rotulo, valor, nota, tono, sinDato = ' Sin dato' }: { rotulo: str
   return (
     <div>
       <dt>{rotulo}</dt>
-      <dd><span className="rv-ag-indic__valor" data-vacio={valor === null || undefined}>{valor ?? '—'}{valor === null ? <span className="rv-sr">{sinDato}</span> : null}</span></dd>
-      <dd className="rv-ag-indic__nota" data-tono={tono}>{nota}</dd>
+      <dd><span className="ag-kpi-valor">{valor ?? '—'}{valor === null ? <span className="sr">{sinDato}</span> : null}</span></dd>
+      <dd className="ag-micro" data-tono={tono}>{nota}</dd>
     </div>
   );
 }
@@ -90,11 +90,11 @@ export function IndicadoresHitos({ i, dias, tr = TR_ES }: { i: IndicadoresVista 
   const { t: tx } = tr;
   const tb = trBCompleto(tr.idioma).t;
   if (i === null) {
-    return <p className="rv-cd__nota">{tx('rest.no_se_pudieron_calcular_los_indicadores')}</p>;
+    return <p className="ag-nota">{tx('rest.no_se_pudieron_calcular_los_indicadores')}</p>;
   }
   return (
-    <Tarjeta titulo={tx('f26d5.cd.indicadores_hitos')} info="conductores_tablero.sin_insistencia" acciones={<span className="rv-cd__micro">{selloHoyTr(tr, tx('conductores.vista.viajes_de_la_flota'))}</span>}>
-      <dl className="rv-ag-indic">
+    <Disclosure titulo={tx('f26d5.cd.indicadores_hitos')} resumen={selloHoyTr(tr, tx('conductores.vista.viajes_de_la_flota'))}>
+      <dl className="ag-datos">
         <Def rotulo={tx('rest.hitos_reportados_sin_insistencia')} sinDato={tb('th.sin_dato_sr')}
           valor={i.tasaSinInsistencia === null ? null : porcentaje(i.tasaSinInsistencia * 100, 0)}
           nota={i.recibidos === 0 ? tx('rest.ningun_hito_recibido_en_el_periodo') : tx('rest.de_hitos_a_lo_mas_un', { numero: numero(i.recibidos) })} />
@@ -108,10 +108,10 @@ export function IndicadoresHitos({ i, dias, tr = TR_ES }: { i: IndicadoresVista 
           tono={i.tasaValidacionDegradada !== null && i.tasaValidacionDegradada > 0 ? 'warn' : undefined}
           nota={i.llegadasValidables === 0 ? tx('rest.ninguna_llegada_validable_en_el_periodo') : tx('rest.de_llegadas_sin_geocerca_o_solo', { numero: numero(i.validacionDegradada), numero2: numero(i.llegadasValidables) })} />
       </dl>
-      <p className="rv-cd__micro">{tx(dias === 1 ? 'rest.hitos_actividad_ultimos_dias.uno' : 'rest.hitos_actividad_ultimos_dias.otros', { n: dias })}{i.capturadosOficina > 0 ? tx('rest.los_capturo_la_oficina_a_mano', { numero: numero(i.capturadosOficina) }) : ''}
+      <p className="ag-micro">{tx(dias === 1 ? 'rest.hitos_actividad_ultimos_dias.uno' : 'rest.hitos_actividad_ultimos_dias.otros', { n: dias })}{i.capturadosOficina > 0 ? tx('rest.los_capturo_la_oficina_a_mano', { numero: numero(i.capturadosOficina) }) : ''}
         {i.omitidos > 0 ? tx('rest.se_dieron_por_omitidos_el_chofer', { numero: numero(i.omitidos) }) : ''}
       </p>
-    </Tarjeta>
+    </Disclosure>
   );
 }
 
@@ -154,23 +154,23 @@ export function ColaExcepciones({ excepciones, puedeActuar, accion, tr = TR_ES }
   return (
     <Tarjeta titulo={tx('rest.cola_de_excepciones')} info="conductores_tablero.excepciones" estado={excepciones.length === 0 ? 'vacio' : 'ok'}
       mensaje={tx('rest.nada_pendiente')} detalle={tx('rest.nada_pendiente_ningun_hito_escalado_atrasado')}>
-      <p className="rv-cd__micro">{tx('rest.lo_que_pide_una_decision_tuya')}</p>
-      <ul className="rv-cd__lista">
+      <p className="ag-micro">{tx('rest.lo_que_pide_una_decision_tuya')}</p>
+      <ul className="ag-lista">
         {excepciones.slice(0, 50).map((e, i) => (
-          <li key={`${e.viajeId}-${e.tipo}-${e.hitoId ?? i}`} className="rv-cd__item">
-            <div className="rv-cd__linea">
-              <span className="rv-cd__grav" data-g={e.gravedad}>{grav[e.gravedad]}</span>
-              <span className="rv-cd__medio">{excepcion(tx, tb)[e.tipo]}</span>
-              <span className="rv-cd__medio">{e.folio ?? tx('rest.viaje_sin_folio')}</span>
-              {e.desde && <span className="rv-cd__micro rv-cd__fin">{tb('th.desde', { fecha: fechaHoraMx(e.desde, tr.idioma) })}</span>}
+          <li key={`${e.viajeId}-${e.tipo}-${e.hitoId ?? i}`} className="ag-pila--s">
+            <div className="row">
+              <span className="ag-grav" data-g={e.gravedad}>{grav[e.gravedad]}</span>
+              <span className="ag-medio">{excepcion(tx, tb)[e.tipo]}</span>
+              <span className="ag-medio">{e.folio ?? tx('rest.viaje_sin_folio')}</span>
+              {e.desde && <span className="ag-micro ag-fin">{tb('th.desde', { fecha: fechaHoraMx(e.desde, tr.idioma) })}</span>}
             </div>
-            <p className="rv-cd__nota">{e.texto}</p>
+            <p className="ag-nota">{e.texto}</p>
             {puedeActuar && <AccionesHito accion={accion} modos={modosDeExcepcion(e)} hitoId={e.hitoId} viajeId={e.viajeId} />}
           </li>
         ))}
       </ul>
       {excepciones.length > 50 && (
-        <p className="rv-cd__micro">{tx('rest.se_muestran_las_50_mas_urgentes', { numero: numero(excepciones.length) })}</p>
+        <p className="ag-micro">{tx('rest.se_muestran_las_50_mas_urgentes', { numero: numero(excepciones.length) })}</p>
       )}
     </Tarjeta>
   );
@@ -202,24 +202,24 @@ function CeldaHito({ h, puedeActuar, accion, viajeId, tr = TR_ES }: { h: HitoVis
     if (h.estado === 'recibido') modos.push('validar');
   }
   return (
-    <li className="rv-cd__hito">
-      <div className="rv-cd__hito-cab" data-e={tono}>
+    <li className="ag-hito">
+      <div className="ag-hito-cab" data-e={tono}>
         <Icono icono={icono} tam={14} />
         <span>{h.etiqueta}</span>
       </div>
       {resuelto && h.horaMensaje ? (
-        <div className="rv-ag-num" title={tx('rest.hora_del_mensaje_del_chofer_no')}>{fechaHoraMx(h.horaMensaje, tr.idioma)}</div>
+        <div className="ag-num" title={tx('rest.hora_del_mensaje_del_chofer_no')}>{fechaHoraMx(h.horaMensaje, tr.idioma)}</div>
       ) : (
-        <div className="rv-cd__faint">
+        <div className="muted">
           {h.estado === 'omitido' ? textoOmitido(h, tx, tb) : h.estado === 'escalado' ? (h.atendidaEn ? tb('th.escalado_atendido') : tb('th.escalado')) : h.tocaDesde ? tb('th.toca_desde', { fecha: fechaHoraMx(h.tocaDesde, tr.idioma) }) : tb('th.pendiente')}
         </div>
       )}
       {resuelto && (
-        <div className="rv-cd__linea rv-cd__micro" data-tono="muted">
+        <div className="row ag-micro" data-tono="muted">
           {h.fuente && <span>{tx('rest.via')}{' '}{fuenteTexto(tx, tb)[h.fuente] ?? tx('rest.otro_medio')}</span>}
-          {h.validadoPor && <span data-tono="ok" className="rv-cd__micro">{tx('rest.validado')}{h.validadoPor === 'gps' ? tx('rest.ubicacion') : h.validadoPor === 'oficina' ? tb('th.fuente.oficina') : tb('th.fuente.sistema')})</span>}
+          {h.validadoPor && <span data-tono="ok" className="ag-micro">{tx('rest.validado')}{h.validadoPor === 'gps' ? tx('rest.ubicacion') : h.validadoPor === 'oficina' ? tb('th.fuente.oficina') : tb('th.fuente.sistema')})</span>}
           {h.fotos.map((f) => (
-            <a key={f.id} href={`/api/v1/evidencias/${f.id}`} target="_blank" rel="noopener noreferrer" className="rv-cd__foto" data-alerta={f.reusoTenant || undefined}
+            <a key={f.id} href={`/api/v1/evidencias/${f.id}`} target="_blank" rel="noopener noreferrer" className="ag-foto" data-alerta={f.reusoTenant || undefined}
               title={f.reusoTenant ? tx('rest.abrir_la_foto_el_enlace_dura') : tx('rest.abrir_la_foto_el_enlace_dura_2')}>
               <Icono icono={Camera} tam={14} />{fotoTexto(tx, tb)[f.tipo]}
               {f.reusoTenant && <Icono icono={CircleAlert} tam={14} />}
@@ -227,25 +227,25 @@ function CeldaHito({ h, puedeActuar, accion, viajeId, tr = TR_ES }: { h: HitoVis
           ))}
         </div>
       )}
-      {h.contacto && <div className="rv-cd__micro" data-tono="muted">{tx('rest.lo_atiende')}{' '}{h.contacto}</div>}
-      {h.sinContacto && <div className="rv-cd__micro">{tx('rest.sin_contacto_en_anden')}</div>}
-      {h.reporte?.rampa && <div className="rv-cd__micro" data-tono="muted">{h.reporte.rampa}</div>}
+      {h.contacto && <div className="ag-micro" data-tono="muted">{tx('rest.lo_atiende')}{' '}{h.contacto}</div>}
+      {h.sinContacto && <div className="ag-micro">{tx('rest.sin_contacto_en_anden')}</div>}
+      {h.reporte?.rampa && <div className="ag-micro" data-tono="muted">{h.reporte.rampa}</div>}
       {h.reporte && h.reporte.reubicaciones > 0 && (
         <Disclosure titulo={h.reporte.reubicaciones === 1 ? tx('rest.1_cambio_de_rampa_o_contacto') : tx('rest.cambios_de_rampa_o_contacto', { reubicaciones: h.reporte.reubicaciones })} variante="linea">
-          <ol className="rv-cd__lista">
-            {h.reporte.historial.map((r) => <li key={r.en} className="rv-cd__micro" data-tono="muted"><span className="rv-ag-num">{fechaHoraMx(r.en, tr.idioma)}</span> · {r.rampa ?? tx('rest.sin_rampa_registrada')}</li>)}
+          <ol className="ag-lista">
+            {h.reporte.historial.map((r) => <li key={r.en} className="ag-micro" data-tono="muted"><span className="ag-num">{fechaHoraMx(r.en, tr.idioma)}</span> · {r.rampa ?? tx('rest.sin_rampa_registrada')}</li>)}
           </ol>
         </Disclosure>
       )}
       {h.validacion && h.validacion.resultado !== 'sin_dato' && (
-        <div className="rv-cd__icono-linea rv-cd__micro" data-tono={h.validacion.resultado === 'validado' ? 'ok' : 'warn'} title={h.validacion.texto}>
+        <div className="ag-icono-linea ag-micro" data-tono={h.validacion.resultado === 'validado' ? 'ok' : 'warn'} title={h.validacion.texto}>
           <Icono icono={h.validacion.resultado === 'validado' ? MapPin : MapPinOff} tam={14} />
           <span>{h.validacion.resultado === 'validado' ? tx('rest.en_el_sitio_m', { numero: numero(h.validacion.distanciaM ?? 0) }) : tb('th.fuera', { n: numero(h.validacion.distanciaM ?? 0) })}</span>
         </div>
       )}
-      {h.validacion?.resultado === 'sin_dato' && <div className="rv-cd__micro">{tx('rest.ubicacion_sin_dato')}</div>}
+      {h.validacion?.resultado === 'sin_dato' && <div className="ag-micro">{tx('rest.ubicacion_sin_dato')}</div>}
       {h.accionesOficina.length > 0 && (
-        <div className="rv-cd__icono-linea rv-cd__micro" data-tono="muted">
+        <div className="ag-icono-linea ag-micro" data-tono="muted">
           <Icono icono={UserCog} tam={14} />
           <span>{h.accionesOficina[0].email}: «{h.accionesOficina[0].motivo}»</span>
         </div>
@@ -267,9 +267,9 @@ function DocumentosCierreFila({ r, tr = TR_ES }: { r: ResumenDocumentosCierre; t
   const faltan = r.faltantes.length;
   const porRevisar = r.conProblemaDeCalidad.length;
   return (
-    <p className="rv-cd__icono-linea" data-tono={faltan > 0 ? 'warn' : 'ok'} aria-label={tx('rest.documentos_de_cierre')}>
+    <p className="ag-icono-linea" data-tono={faltan > 0 ? 'warn' : 'ok'} aria-label={tx('rest.documentos_de_cierre')}>
       <Icono icono={faltan > 0 ? FileWarning : FileCheck2} tam={14} />
-      <span>{ricoT(tx('rest.e0_documentos_de_cierre_e0'), { e0: (c) => <span className="rv-cd__medio">{c}</span> })}{' '}{ricoT(trBCompleto(tr.idioma).t('th.docs_recibidos', { a: numero(r.recibidos), b: numero(r.total) }), { num: (c) => <span className="rv-ag-num">{c}</span> })}
+      <span>{ricoT(tx('rest.e0_documentos_de_cierre_e0'), { e0: (c) => <span className="ag-medio">{c}</span> })}{' '}{ricoT(trBCompleto(tr.idioma).t('th.docs_recibidos', { a: numero(r.recibidos), b: numero(r.total) }), { num: (c) => <span className="ag-num">{c}</span> })}
         {faltan > 0 && <>{tx('rest.faltan')}{' '}{r.faltantes.map((f) => f.nombreSolicitado).join(', ')}</>}
         {porRevisar > 0 && <span> · {numero(porRevisar)} {porRevisar === 1 ? tx('rest.con_foto_por_revisar_calidad') : tx('rest.con_fotos_por_revisar_calidad')}</span>}
       </span>
@@ -283,7 +283,7 @@ function ResumenEstancia({ e, tr = TR_ES }: { e: Estancia; tr?: TrAgentes }) {
   const texto = e.fase === 'cerrada' ? tb('th.est.cerrada', { minutos: minutos(e.minutos ?? 0, tb) })
     : e.fase === 'en_curso' ? tx('rest.y_sigue_en_el_anden', { minutos: minutos(e.minutos ?? 0, tb) })
       : e.fase === 'incoherente' ? tb('th.est.incoherente') : e.fase === 'sin_llegada' ? tb('th.est.sin_llegada') : tb('th.est.sin_salida');
-  return <span>{e.lugar === 'carga' ? tx('rest.en_carga') : tx('rest.en_descarga')}: <span className="rv-ag-num">{texto}</span></span>;
+  return <span>{e.lugar === 'carga' ? tx('rest.en_carga') : tx('rest.en_descarga')}: <span className="ag-num">{texto}</span></span>;
 }
 
 export function TarjetaViaje({ f, puedeActuar, accion, accionSitios, sitios, sitiosHayMas = false, tr = TR_ES }: {
@@ -293,50 +293,50 @@ export function TarjetaViaje({ f, puedeActuar, accion, accionSitios, sitios, sit
   const tb = trBCompleto(tr.idioma).t;
   const v = f.viaje;
   return (
-    <li className="rv-cd__viaje" aria-label={tb('th.viaje_aria', { folio: v.folio ?? tx('cobranza.vista.sin_folio_2') })}>
-      <div className="rv-cd__semaforo-linea">
+    <li className="ag-bloque" aria-label={tb('th.viaje_aria', { folio: v.folio ?? tx('cobranza.vista.sin_folio_2') })}>
+      <div className="ag-semaforo-linea">
         <PuntoSemaforo s={f.semaforo} tr={tr} />
-        <span className="rv-cd__medio">{v.folio ?? tx('cobranza.vista.sin_folio_2')}</span>
-        <span className="rv-cd__nota">{v.operadorNombre ?? tx('conductores.vista.sin_operador')}</span>
-        <span className="rv-cd__nota" data-tono="faint">
+        <span className="ag-medio">{v.folio ?? tx('cobranza.vista.sin_folio_2')}</span>
+        <span className="ag-nota">{v.operadorNombre ?? tx('conductores.vista.sin_operador')}</span>
+        <span className="ag-nota" data-tono="faint">
           {[v.terminalNombre, v.clienteNombre].filter(Boolean).join(' · ')}
         </span>
-        <span className="rv-cd__nota rv-cd__fin">{v.origen ?? '—'} → {v.destino ?? '—'}</span>
+        <span className="ag-nota ag-fin">{v.origen ?? '—'} → {v.destino ?? '—'}</span>
       </div>
-      <p className="rv-cd__nota">{f.motivo}</p>
+      <p className="ag-nota">{f.motivo}</p>
       {v.operadorSinTelefono === true && (
-        <p role="note" className="rv-cd__icono-linea" data-tono="warn">
+        <p role="note" className="ag-icono-linea" data-tono="warn">
           <Icono icono={CircleAlert} tam={14} />{textoSinTelefono(tx)}
         </p>
       )}
-      <p className="rv-cd__icono-linea" data-tono={f.ubicacion.obsoleta ? 'warn' : 'muted'}>
+      <p className="ag-icono-linea" data-tono={f.ubicacion.obsoleta ? 'warn' : 'muted'}>
         <Icono icono={f.ubicacion.fuente === 'sin_dato' ? MapPinOff : MapPin} tam={14} />
         {f.ubicacion.texto}
       </p>
       {f.transito && (
-        <p className="rv-cd__icono-linea" data-tono="muted" aria-label={tx('rest.transito')}>
+        <p className="ag-icono-linea" data-tono="muted" aria-label={tx('rest.transito')}>
           <Icono icono={Flag} tam={14} />
-          <span>{ricoT(tx('rest.e0_transito_e0'), { e0: (c) => <span className="rv-cd__medio">{c}</span> })}{' '}{f.transito.texto}</span>
+          <span>{ricoT(tx('rest.e0_transito_e0'), { e0: (c) => <span className="ag-medio">{c}</span> })}{' '}{f.transito.texto}</span>
         </p>
       )}
       {f.salidaTms && (
-        <p className="rv-cd__icono-linea" data-tono={f.salidaTms.estado === 'discrepancia' ? 'warn' : 'muted'} aria-label={tx('rest.salida_del_tms')}>
+        <p className="ag-icono-linea" data-tono={f.salidaTms.estado === 'discrepancia' ? 'warn' : 'muted'} aria-label={tx('rest.salida_del_tms')}>
           <Icono icono={Flag} tam={14} />
           {f.salidaTms.texto}
         </p>
       )}
       {(f.sitioCarga || f.sitioDescarga) ? (
-        <p className="rv-cd__micro">{tx('rest.se_valida_contra')}{' '}{f.sitioCarga ?? tx('rest.carga_sin_sitio_asignado')} → {f.sitioDescarga ?? tx('rest.descarga_sin_sitio_asignado')}</p>
+        <p className="ag-micro">{tx('rest.se_valida_contra')}{' '}{f.sitioCarga ?? tx('rest.carga_sin_sitio_asignado')} → {f.sitioDescarga ?? tx('rest.descarga_sin_sitio_asignado')}</p>
       ) : (
-        <p className="rv-cd__micro">{tx('rest.sin_sitios_asignados_las_llegadas_de')}</p>
+        <p className="ag-micro">{tx('rest.sin_sitios_asignados_las_llegadas_de')}</p>
       )}
       {f.documentosCierre && <DocumentosCierreFila tr={tr} r={f.documentosCierre} />}
       {puedeActuar && <FormaAsignarSitios accion={accionSitios} viajeId={v.id} sitios={sitios} hayMas={sitiosHayMas} />}
-      <ol className="rv-cd__hitos">
+      <ol className="ag-hitos">
         {f.hitos.map((h) => <CeldaHito tr={tr} key={h.id} h={h} puedeActuar={puedeActuar} accion={accion} viajeId={v.id} />)}
       </ol>
       {f.estancias.length > 0 && (
-        <p className="rv-cd__linea rv-cd__nota">
+        <p className="row ag-nota">
           {f.estancias.map((e) => <ResumenEstancia tr={tr} key={e.lugar} e={e} />)}
         </p>
       )}
@@ -356,27 +356,27 @@ export function EpisodiosSenalVida({ episodios, dias, hayMas, tr = TR_ES }: { ep
       mensaje={episodios === null ? tx('rest.no_se_pudieron_leer_los_episodios') : tx('rest.ningun_episodio_sin_senal')}
       detalle={tx(dias === 1 ? 'rest.ningun_tractor_sin_senal_ultimos_dias.uno' : 'rest.ningun_tractor_sin_senal_ultimos_dias.otros', { n: dias })}>
       {episodios !== null && (
-        <ul className="rv-cd__lista">
+        <ul className="ag-lista">
           {episodios.map((e) => (
-            <li key={e.id} className="rv-cd__bloque" data-urgente={e.urgente || undefined}>
-              <div className="rv-cd__linea">
-                <span className="rv-cd__medio">{e.folio}</span>
-                <span className="rv-cd__muted">{e.chofer}</span>
+            <li key={e.id} className="ag-bloque" data-urgente={e.urgente || undefined}>
+              <div className="row">
+                <span className="ag-medio">{e.folio}</span>
+                <span className="muted">{e.chofer}</span>
                 <StatusChip tono="muted">{e.motivo}</StatusChip>
-                <span className="rv-ag-num rv-cd__micro">{trBCompleto(tr.idioma).t('th.desde', { fecha: fechaHoraMx(e.abiertoEn, tr.idioma) })}</span>
+                <span className="ag-num ag-micro">{trBCompleto(tr.idioma).t('th.desde', { fecha: fechaHoraMx(e.abiertoEn, tr.idioma) })}</span>
                 <StatusChip tono={e.urgente ? 'bad' : e.abierto ? 'warn' : 'ok'}>{e.abierto ? tx('rest.abierto') : tx('rest.cerrado')}</StatusChip>
               </div>
               <div>{e.estado}</div>
               {e.pasos.length > 0 && (
-                <ol className="rv-cd__linea rv-cd__micro" data-tono="muted">
-                  {e.pasos.map((p) => <li key={p.texto}>{p.texto} · <span className="rv-ag-num">{fechaHoraMx(p.en, tr.idioma)}</span></li>)}
+                <ol className="row ag-micro" data-tono="muted">
+                  {e.pasos.map((p) => <li key={p.texto}>{p.texto} · <span className="ag-num">{fechaHoraMx(p.en, tr.idioma)}</span></li>)}
                 </ol>
               )}
             </li>
           ))}
         </ul>
       )}
-      {hayMas && <p className="rv-cd__micro">{tx('rest.hay_mas_episodios_en_el_periodo')}</p>}
+      {hayMas && <p className="ag-micro">{tx('rest.hay_mas_episodios_en_el_periodo')}</p>}
     </Tarjeta>
   );
 }
@@ -393,28 +393,28 @@ export function ReubicacionesPorCliente({ filas, csv, tr = TR_ES }: { filas: Reu
     <Tarjeta titulo={tx('rest.reubicaciones_por_cliente')} info="conductores_tablero.reubicaciones" estado={filas.length === 0 ? 'vacio' : 'ok'}
       mensaje={tx('rest.sin_llegadas_con_reporte')} detalle={tx('rest.aun_no_hay_llegadas_con_reporte')}
       acciones={hayCsv ? (
-        <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`} download="reubicaciones-por-cliente.csv" className="rv-cd__enlace">{tx('rest.descargar_evidencia_csv')}</a>
+        <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`} download="reubicaciones-por-cliente.csv" className="ag-enlace">{tx('rest.descargar_evidencia_csv')}</a>
       ) : undefined}>
-      <div className="rv-cd__pila">
-        <ul className="rv-cd__lista">
+      <div className="ag-pila">
+        <ul className="ag-lista">
           {filas.map((f) => (
-            <li key={f.clienteId ?? 'sin-cliente'} className="rv-cd__bloque">
-              <div className="rv-cd__linea">
-                <span className="rv-cd__medio">{f.clienteNombre}</span>
+            <li key={f.clienteId ?? 'sin-cliente'} className="ag-bloque">
+              <div className="row">
+                <span className="ag-medio">{f.clienteNombre}</span>
                 {f.viajesConDato === 0 ? (
-                  <span className="rv-cd__muted">{tx('rest.sin_dato_2', { numero: numero(f.viajes) })}{' '}{f.viajes === 1 ? tb('th.viaje') : tb('th.viajes')}{' '}{tx('rest.sin_respuesta_del_chofer')}</span>
+                  <span className="muted">{tx('rest.sin_dato_2', { numero: numero(f.viajes) })}{' '}{f.viajes === 1 ? tb('th.viaje') : tb('th.viajes')}{' '}{tx('rest.sin_respuesta_del_chofer')}</span>
                 ) : (
                   <>
-                    <span><span className="rv-ag-num">{numero(f.reubicaciones ?? 0)}</span> {f.reubicaciones === 1 ? tx('rest.reubicacion') : tb('th.reubicaciones')}</span>
-                    <span><span className="rv-ag-num">{numero(f.minutos ?? 0)}</span> min</span>
-                    <span className="rv-cd__muted">{tx('rest.en_de', { numero: numero(f.viajesReubicados ?? 0), numero2: numero(f.viajesConDato) })}{' '}{f.viajesConDato === 1 ? tx('rest.viaje_con_dato') : tx('rest.viajes_con_dato')}</span>
+                    <span><span className="ag-num">{numero(f.reubicaciones ?? 0)}</span> {f.reubicaciones === 1 ? tx('rest.reubicacion') : tb('th.reubicaciones')}</span>
+                    <span><span className="ag-num">{numero(f.minutos ?? 0)}</span> min</span>
+                    <span className="muted">{tx('rest.en_de', { numero: numero(f.viajesReubicados ?? 0), numero2: numero(f.viajesConDato) })}{' '}{f.viajesConDato === 1 ? tx('rest.viaje_con_dato') : tx('rest.viajes_con_dato')}</span>
                   </>
                 )}
               </div>
             </li>
           ))}
         </ul>
-        <p className="rv-cd__micro">{tx('rest.los_minutos_van_del_primer_al')}</p>
+        <p className="ag-micro">{tx('rest.los_minutos_van_del_primer_al')}</p>
       </div>
     </Tarjeta>
   );
@@ -439,24 +439,23 @@ export function TableroHitos({
   const vacio = tablero.filas.length === 0 && !hayFiltros && tablero.excepciones.length === 0;
   return (
     <>
-      {!(vacio && indicadores !== null && indicadores.recibidos === 0 && indicadores.escalados === 0) && <IndicadoresHitos tr={tr} i={indicadores} dias={dias} />}
       <Tarjeta titulo={tx('liquidacion.vista.viajes_en_curso')} info="conductores_tablero.viajes_en_curso">
-        <div className="rv-cd__pila">
-          {!vacio && <span className="rv-cd__linea">
+        <div className="ag-pila">
+          {!vacio && <span className="row">
             {ORDEN_SEMAFORO.map((s) => (
-              <span key={s} className="rv-cd__linea">
-                <PuntoSemaforo s={s} tr={tr} /><span className="rv-ag-num rv-cd__muted">{numero(tablero.conteos[s])}</span>
+              <span key={s} className="row">
+                <PuntoSemaforo s={s} tr={tr} /><span className="ag-num muted">{numero(tablero.conteos[s])}</span>
               </span>
             ))}
           </span>}
           {!vacio && <FiltrosTablero tr={tr} f={filtros} catalogos={catalogos} ocultos={ocultos} accionUrl={accionUrl} />}
           {tablero.sinGps && (
-            <p role="note" className="rv-cd__icono-linea" data-tono="warn">
+            <p role="note" className="ag-icono-linea" data-tono="warn">
               <Icono icono={MapPinOff} tam={14} />{textoSinGps(tx)}
             </p>
           )}
           {tablero.hayMas && (
-            <p className="rv-cd__nota" data-tono="warn">{tx('rest.hay_mas_viajes_en_curso_de')}</p>
+            <p className="ag-nota" data-tono="warn">{tx('rest.hay_mas_viajes_en_curso_de')}</p>
           )}
         {tablero.filas.length === 0 ? (
           <VacioAgente icono={MapPinOff} titulo={filtros.terminalId || filtros.clienteId || filtros.operadorId || filtros.semaforo
@@ -465,7 +464,7 @@ export function TableroHitos({
             {filtros.terminalId || filtros.clienteId || filtros.operadorId || filtros.semaforo ? null : textoSinViajes(tx)}
           </VacioAgente>
         ) : (
-          <ul className="rv-cd__viajes">
+          <ul className="ag-pila">
             {tablero.filas.map((f) => <TarjetaViaje tr={tr} key={f.viaje.id} f={f} puedeActuar={puedeActuar} accion={accion} accionSitios={accionSitios} sitios={sitios} sitiosHayMas={sitiosHayMas} />)}
           </ul>
         )}
@@ -474,6 +473,7 @@ export function TableroHitos({
       {!vacio && <ColaExcepciones tr={tr} excepciones={tablero.excepciones} puedeActuar={puedeActuar} accion={accion} />}
       {tablero.reubicaciones && <ReubicacionesPorCliente tr={tr} filas={tablero.reubicaciones.porCliente} csv={tablero.reubicaciones.csv} />}
       {episodios !== undefined && !(vacio && episodios !== null && episodios.length === 0) && <EpisodiosSenalVida tr={tr} episodios={episodios} dias={dias} hayMas={hayMasEpisodios} />}
+      {!(vacio && indicadores !== null && indicadores.recibidos === 0 && indicadores.escalados === 0) && <IndicadoresHitos tr={tr} i={indicadores} dias={dias} />}
     </>
   );
 }

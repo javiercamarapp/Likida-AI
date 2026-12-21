@@ -14,6 +14,7 @@ import { DIAS_REVISION_RUTAS_DEFAULT, hoyDeLaFlota, MAX_BYTES_CSV_RUTAS, rutasPe
 import { evaluarPreflight } from '@/lib/likida/conductor/preflight_piloto';
 import { emailDeUsuario } from '@/lib/likida/conductor/trabajo';
 import { leerCatalogosFiltro } from '@/lib/likida/conductor/repo_validacion';
+import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import { sufijoTenant } from '../../../sufijo';
 import { VistaConfigConductor } from './vista';
 import { esTelefonoDemo } from '@/lib/meta/telefono_demo';
@@ -182,6 +183,7 @@ export default async function PaginaConfigConductor({ searchParams }: { searchPa
 
   return (
     <VistaConfigConductor
+      pestanas={<PestanasAgente ficha="conductores" activa="configuracion" sp={sp} rol={rol} tenantId={tenantId} />}
       sufijo={sufijoTenant(sp)} config={config} valores={config ? valoresDeForma(config) : null} contactos={contactos}
       patios={catalogos?.terminales ?? []} puedeEditar={puedeAdministrar(rol)} accionGuardar={accionGuardar}
       voluntarios={voluntarios} accionAlta={accionAlta} accionBaja={accionBaja}

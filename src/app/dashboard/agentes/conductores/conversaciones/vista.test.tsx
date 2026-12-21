@@ -9,7 +9,7 @@ const viaje = (id: string, e: Partial<ViajeConv> = {}): ViajeConv => ({
   id, folio: `F-${id}`, origen: 'León', destino: 'CDMX', operadorId: 'o', operadorNombre: `Operador ${id}`, terminalId: null, terminalNombre: 'Patio Norte',
   avisadoEn: hace(125), aceptadoEn: null, aceptadoOrigen: null, escaladoEn: null, avisosEnviados: 1, citaOrigenEn: null, citaDestinoEn: null, operadorSinTelefono: false, ...e,
 });
-const base = { sufijo: '', filtros: { estado: '' as const, terminalId: '', operadorId: '' }, catalogos: { terminales: [], clientes: [], operadores: [] }, hayMas: false, error: null, seleccion: '', hilo: null, hiloError: false, ocultos: {} };
+const base = { filtros: { estado: '' as const, terminalId: '', operadorId: '' }, catalogos: { terminales: [], clientes: [], operadores: [] }, hayMas: false, error: null, seleccion: '', hilo: null, hiloError: false, ocultos: {} };
 
 describe('vista de conversaciones', () => {
   it('formatea duraciones', () => {

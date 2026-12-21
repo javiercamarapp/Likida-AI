@@ -1,13 +1,11 @@
 import { Download } from 'lucide-react';
-import '../conductores.css';
-import { fechaMx, numero } from '@/lib/formato';
+import { numero } from '@/lib/formato';
 import { horaExactaMx, type FilaEstadia, type ResumenEstadias } from '@/lib/likida/conductor/estadias_anden';
 import { textoTiempo } from '@/lib/likida/conductor/planificador';
 import type { CatalogosFiltro } from '@/lib/likida/conductor/repo_validacion';
-import { Aviso, BarraPeriodo, BotonEnlace, clasesBoton, EstadoError, hrefConParams, Icono, StatusChip, TablaBase, Tarjeta, type ColumnaBase } from '@/app/ui-v2/componentes';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { BarList } from '@/app/ui-v2/graficas';
-import { TablaVacia } from '../../vacio-agente';
+import {
+  Aviso, BarList, BarraPeriodo, clasesBoton, type ColumnaBase, EstadoError, Icono, PantallaAgente, StatusChip, TablaBase, TablaVacia, Tarjeta,
+} from '@/app/dashboard/agentes/piezas';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -32,10 +30,12 @@ export function promedioCerradas(filas: readonly FilaEstadia[], lugar: 'carga' |
   return xs.length === 0 ? null : { promedio: Math.round(xs.reduce((a, b) => a + b, 0) / xs.length), n: xs.length };
 }
 
-export function VistaEstadias({ sufijo, filtros, catalogos, filas, resumen, truncada, error, csvUrl, ocultos, zonaHoraria, tr = TR_ES }: {
+export function VistaEstadias({ pestanas, filtros, catalogos, filas, resumen, truncada, error, csvUrl, ocultos, zonaHoraria, tr = TR_ES }: {
+  /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
+  pestanas?: React.ReactNode;
   /** Zona de la flota para las horas exactas (México por omisión). */
   zonaHoraria?: string;
-  sufijo: string; filtros: FiltrosEstadias; catalogos: CatalogosFiltro | null;
+  filtros: FiltrosEstadias; catalogos: CatalogosFiltro | null;
   filas: FilaEstadia[]; resumen: ResumenEstadias; truncada: boolean; error: string | null;
   /** Solo si el rol ve dinero: el CSV de cobro (con horas libres, tarifa y monto propuesto). */
   csvUrl: string | null; ocultos: Record<string, string>; tr?: TrAgentes;
@@ -49,25 +49,23 @@ export function VistaEstadias({ sufijo, filtros, catalogos, filas, resumen, trun
     { nombre: 'chofer', etiqueta: tx('cobranza.gasto.chofer'), valor: filtros.operadorId, opciones: [todos, ...(catalogos?.operadores ?? []).map((o) => ({ valor: o.id, rotulo: o.nombre }))] },
   ];
   // Parámetros vigentes (contexto + periodo + criterios) para armar el enlace de cada «x».
-  const base: Record<string, string> = { ...ocultos, desde: filtros.desde, hasta: filtros.hasta };
-  for (const c of criterios) if (c.valor) base[c.nombre] = c.valor;
   const hrefLimpio = `?${new URLSearchParams(ocultos).toString()}`;
   const carga = promedioCerradas(filas, 'carga');
   const descarga = promedioCerradas(filas, 'descarga');
   const COLUMNAS: readonly ColumnaBase<FilaEstadia>[] = [
-    { id: 'viaje', titulo: tx('liquidacion.vista.viaje'), principal: true, celda: (f) => <><span className="rv-cd__medio">{f.viaje.folio ?? tx('cobranza.vista.sin_folio_2')}</span><span className="rv-cd__micro rv-cd__bloquear">{f.viaje.clienteNombre ?? ''}</span></> },
-    { id: 'chofer', titulo: tx('cobranza.gasto.chofer'), celda: (f) => <>{f.viaje.operadorNombre ?? '—'}<span className="rv-cd__micro rv-cd__bloquear">{f.viaje.terminalNombre ?? ''}</span></> },
-    { id: 'parada', titulo: tx('rest.parada'), celda: (f) => <>{f.estancia.lugar === 'carga' ? tx('rest.carga') : tx('rest.descarga')}<span className="rv-cd__micro rv-cd__bloquear">{f.sitio ?? ''}</span></> },
-    { id: 'llegada', titulo: tx('rest.llegada_hora_del_mensaje'), celda: (f) => <><span className="rv-ag-num">{horaExactaMx(f.estancia.llegada?.en ?? null, zonaHoraria) || '—'}</span><span className="rv-cd__micro rv-cd__bloquear">{f.estancia.llegada ? FUENTE[f.estancia.llegada.fuente] : ''}</span></> },
-    { id: 'salida', titulo: tx('rest.salida'), celda: (f) => <><span className="rv-ag-num">{horaExactaMx(f.estancia.salida?.en ?? null, zonaHoraria) || '—'}</span><span className="rv-cd__micro rv-cd__bloquear">{f.estancia.salida ? FUENTE[f.estancia.salida.fuente] : ''}</span></> },
-    { id: 'tiempo', titulo: tx('rest.tiempo'), alinear: 'der', celda: (f) => <span className="rv-ag-num">{minutos(f.estancia.minutos)}</span> },
+    { id: 'viaje', titulo: tx('liquidacion.vista.viaje'), principal: true, celda: (f) => <><span className="ag-medio">{f.viaje.folio ?? tx('cobranza.vista.sin_folio_2')}</span><span className="ag-micro ag-sub">{f.viaje.clienteNombre ?? ''}</span></> },
+    { id: 'chofer', titulo: tx('cobranza.gasto.chofer'), celda: (f) => <>{f.viaje.operadorNombre ?? '—'}<span className="ag-micro ag-sub">{f.viaje.terminalNombre ?? ''}</span></> },
+    { id: 'parada', titulo: tx('rest.parada'), celda: (f) => <>{f.estancia.lugar === 'carga' ? tx('rest.carga') : tx('rest.descarga')}<span className="ag-micro ag-sub">{f.sitio ?? ''}</span></> },
+    { id: 'llegada', titulo: tx('rest.llegada_hora_del_mensaje'), celda: (f) => <><span className="ag-num">{horaExactaMx(f.estancia.llegada?.en ?? null, zonaHoraria) || '—'}</span><span className="ag-micro ag-sub">{f.estancia.llegada ? FUENTE[f.estancia.llegada.fuente] : ''}</span></> },
+    { id: 'salida', titulo: tx('rest.salida'), celda: (f) => <><span className="ag-num">{horaExactaMx(f.estancia.salida?.en ?? null, zonaHoraria) || '—'}</span><span className="ag-micro ag-sub">{f.estancia.salida ? FUENTE[f.estancia.salida.fuente] : ''}</span></> },
+    { id: 'tiempo', titulo: tx('rest.tiempo'), alinear: 'der', celda: (f) => <span className="ag-num">{minutos(f.estancia.minutos)}</span> },
     { id: 'estado', titulo: tx('proveedores.vista.estado'), celda: (f) => <StatusChip tono={f.estancia.fase === 'cerrada' ? 'ok' : f.estancia.fase === 'en_curso' ? 'warn' : 'muted'}>{faseTr(tx)[f.estancia.fase]}</StatusChip> },
     {
       id: 'respaldo', titulo: tx('rest.respaldo'),
       celda: (f) => (
-        <span className="rv-cd__micro" data-tono="muted">
+        <span className="ag-micro" data-tono="muted">
           {f.estancia.llegada ? (f.estancia.llegada.validacion ? validacionTr(tx)[f.estancia.llegada.validacion] : tx('rest.sin_veredicto')) : '—'}
-          <span className="rv-cd__bloquear">{(f.estancia.llegada?.evidencias ?? 0) + (f.estancia.salida?.evidencias ?? 0)} foto(s)</span>
+          <span className="ag-sub">{(f.estancia.llegada?.evidencias ?? 0) + (f.estancia.salida?.evidencias ?? 0)} foto(s)</span>
         </span>
       ),
     },
@@ -84,13 +82,8 @@ export function VistaEstadias({ sufijo, filtros, catalogos, filas, resumen, trun
     .sort((x, y) => y.promedio - x.promedio).slice(0, 8);
   const filtrosBarra = (
     <BarraPeriodo etiqueta={tx('rest.periodo_y_filtros_de_estadias')}
-      chips={[
-        { id: 'rango', etiqueta: tx('rest.del_al', { fechaMx: fechaMx(filtros.desde), fechaMx2: fechaMx(filtros.hasta) }) },
-        ...criterios.filter((c) => c.valor).map((c) => ({ id: c.nombre, etiqueta: `${c.etiqueta}: ${c.opciones.find((o) => o.valor === c.valor)?.rotulo ?? 'elegido'}`, hrefQuitar: hrefConParams(RUTA, base, { [c.nombre]: null }) })),
-      ]}
       cajon={{
         accion: RUTA, ocultos: Object.entries(ocultos), limpiarHref: hrefLimpio, nActivos: criterios.filter((c) => c.valor).length,
-        resumen: tx('rest.del_al', { fechaMx: fechaMx(filtros.desde), fechaMx2: fechaMx(filtros.hasta) }),
         periodo: { desde: filtros.desde, hasta: filtros.hasta },
         campos: { items: criterios.map((c) => ({ tipo: 'select' as const, ...c })) },
       }}
@@ -101,10 +94,9 @@ export function VistaEstadias({ sufijo, filtros, catalogos, filas, resumen, trun
   );
   // Rovaq «Auditoría»: cabecera → filtros → avisos (≤2) → tira de cifras → tabla maestra con su pie declarado.
   return (
-    <EsqueletoTablaMaestra
-      titulo={tx('rest.estadias_en_anden')}
+    <PantallaAgente pestanas={pestanas}
+      titulo={tx('ag.titulo.conductores')}
       apoyo={error ? tx('rest.el_tiempo_entre_la_llegada_y') : resumen.paradas === 0 ? tx('f4d.est.sin') : tx('f4d.est.hoy', { paradas: numero(resumen.paradas), enCurso: numero(resumen.enCurso) })}
-      acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/agentes/conductores${sufijo}`}>{tx('rest.volver_al_tablero')}</BotonEnlace>}
       filtros={filtrosBarra}
       avisos={(
         <>
@@ -118,12 +110,6 @@ export function VistaEstadias({ sufijo, filtros, catalogos, filas, resumen, trun
         { etiqueta: tx('rest.en_el_anden_ahora'), info: 'conductores_estadias.en_anden', valor: numero(resumen.enCurso), tono: resumen.enCurso > 0 ? 'warn' : undefined, nota: tx('rest.llegaron_y_aun_no_avisan_su') },
       ])}
       etiquetaCifras={tx('rest.estadias_en_anden')}
-      agrupacion={!error && porCliente.length > 0 ? (
-        <Tarjeta titulo={tx('rest.tiempo_medio_por_cliente_paradas_cerradas')}>
-          <BarList etiqueta={tx('rest.minutos_medios_de_estadia_por_cliente')} formato={minutos}
-            items={porCliente.map((c) => ({ clave: c.nombre, etiqueta: c.nombre, valor: c.promedio, texto: minutos(c.promedio), nota: `sobre ${numero(c.n)} paradas cerradas` }))} />
-        </Tarjeta>
-      ) : undefined}
       pie={(
         <>
           {tx('rest.periodo_por_la_hora_del_aviso')}
@@ -134,7 +120,7 @@ export function VistaEstadias({ sufijo, filtros, catalogos, filas, resumen, trun
       {error ? (
         <EstadoError compacto>{error}</EstadoError>
       ) : (
-        <Tarjeta titulo={tx('rest.paradas')}>
+        <Tarjeta titulo={tx('rest.paradas')} sinRelleno>
           {filas.length === 0 ? (
             <TablaVacia etiqueta={tx('rest.estadias_por_viaje_y_chofer')} titulos={COLUMNAS.filter((c) => !c.tituloOculto).map((c) => c.titulo)} titulo={tx('rest.sin_paradas_en_el_periodo')}>{tx('rest.ninguna_parada_con_llegada_registrada_en')}</TablaVacia>
           ) : (
@@ -142,7 +128,12 @@ export function VistaEstadias({ sufijo, filtros, catalogos, filas, resumen, trun
           )}
         </Tarjeta>
       )}
-      <span className="rv-ag-sin-filete-marca" hidden aria-hidden="true" />
-    </EsqueletoTablaMaestra>
+      {!error && porCliente.length > 0 ? (
+        <Tarjeta titulo={tx('rest.tiempo_medio_por_cliente_paradas_cerradas')}>
+          <BarList etiqueta={tx('rest.minutos_medios_de_estadia_por_cliente')} formato={minutos}
+            items={porCliente.map((c) => ({ clave: c.nombre, etiqueta: c.nombre, valor: c.promedio, texto: minutos(c.promedio), nota: `sobre ${numero(c.n)} paradas cerradas` }))} />
+        </Tarjeta>
+      ) : null}
+    </PantallaAgente>
   );
 }

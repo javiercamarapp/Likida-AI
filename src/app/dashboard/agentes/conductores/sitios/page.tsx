@@ -7,6 +7,7 @@ import { logger } from '@/lib/logger';
 import { csvTextosSinSitio, MAX_BYTES_CSV_SITIOS } from '@/lib/likida/conductor/sitios';
 import { archivarSitioDelPanel, asignarEquivalenciaDelPanel, guardarSitioDelPanel, importarCatalogoDelPanel, importarCsvDelPanel, importarEquivalenciasDelPanel } from '@/lib/likida/conductor/acciones_sitios';
 import { listarSitios, leerCatalogosFiltro, leerTextosSinSitio } from '@/lib/likida/conductor/repo_validacion';
+import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import { sufijoTenant } from '../../../sufijo';
 import { VistaSitios } from './vista';
 import type { ResultadoSitio } from './formas';
@@ -137,6 +138,7 @@ export default async function PaginaSitios({ searchParams }: { searchParams: Pro
 
   return (
     <VistaSitios
+      pestanas={<PestanasAgente ficha="conductores" activa="sitios" sp={sp} rol={rol} tenantId={tenantId} />}
       sufijo={sufijoTenant(sp)} sitios={lista?.sitios ?? null} hayMas={lista?.hayMas ?? false} selectorSitios={selector ? selector.sitios.map((x) => ({ id: x.id, nombre: x.nombre })) : undefined} selectorHayMas={selector?.hayMas ?? false} clientes={catalogos?.clientes ?? []}
       puedeEditar={puedeEditar} editando={editando} busqueda={busqueda}
       accionGuardar={accionGuardar} accionImportar={accionImportar} accionEstado={accionEstado}

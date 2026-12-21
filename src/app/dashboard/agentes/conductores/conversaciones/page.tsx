@@ -9,7 +9,7 @@ import { leerConversacion, leerListaConversaciones, type DatosConversacion } fro
 import { leerCatalogosFiltro } from '@/lib/likida/conductor/repo_validacion';
 import { getZonaHorariaTenant } from '@/lib/likida/repo';
 import { ahoraMs } from '@/lib/saludo';
-import { sufijoTenant } from '../../../sufijo';
+import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import { VistaConversaciones } from './vista';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
@@ -71,7 +71,8 @@ export default async function PaginaConversaciones({ searchParams }: {
   if (sp.rol) ocultos.rol = sp.rol;
 
   return (
-    <VistaConversaciones sufijo={sufijoTenant(sp)} filtros={filtros} catalogos={catalogos} filas={filas} hayMas={hayMas} error={error}
+    <VistaConversaciones
+      pestanas={<PestanasAgente ficha="conductores" activa="conversaciones" sp={sp} rol={rol} tenantId={tenantId} />} filtros={filtros} catalogos={catalogos} filas={filas} hayMas={hayMas} error={error}
       seleccion={seleccion} hilo={hilo} hiloError={hiloError} ocultos={ocultos} zonaHoraria={zona} />
   );
 }

@@ -1,8 +1,9 @@
 'use client';
 
 import { useActionState } from 'react';
-import { AvisoResultado, Boton, type AccionDeForma, type ResultadoAccion } from '@/app/ui-v2/componentes';
-import './asistencia.css';
+import {
+  type AccionDeForma, AvisoResultado, Boton, type ResultadoAccion,
+} from '@/app/dashboard/agentes/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { operacion as operacionEs } from '@/lib/i18n/es/operacion';
 
@@ -23,7 +24,7 @@ export function BotonAccionMesa({
   const { t } = useT('operacion', operacionEs);
   const [estado, enviar, pendiente] = useActionState<ResultadoAccion, FormData>(accion, null);
   return (
-    <form action={enviar} className="rv-as__boton">
+    <form action={enviar} className="ag-pila--s">
       {Object.entries(campos).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <Boton type="submit" variante="secondary" tamano="sm" loading={pendiente} className={clase} title={titulo}>
         {pendiente ? t('asist.momento') : etiqueta}

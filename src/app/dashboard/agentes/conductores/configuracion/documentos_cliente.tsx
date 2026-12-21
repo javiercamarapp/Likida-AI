@@ -3,8 +3,9 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Plus } from 'lucide-react';
-import '../conductores.css';
-import { Boton, Casilla, CampoSelect, CampoTexto, Icono } from '@/app/ui-v2/componentes';
+import {
+  Boton, CampoSelect, CampoTexto, Casilla, Icono,
+} from '@/app/dashboard/agentes/piezas';
 import { Aviso, type AccionSitio } from '../sitios/formas';
 import { catalogoDeCliente, type DocumentoCliente } from '@/lib/likida/conductor/documentos_cliente';
 import { useT } from '@/lib/i18n/proveedor';
@@ -42,11 +43,11 @@ const textoRequisitos = (d: DocumentoCliente): string => {
 function FilaDocumento({ d, accion }: { d: DocumentoCliente; accion?: AccionSitio }) {
   const [estado, enviar] = useActionState(accion ?? (async () => null), null);
   return (
-    <li className="rv-cd__item">
-      <form action={enviar} className="rv-cd__linea" aria-label={`Quitar el documento ${d.nombre}`}>
+    <li className="ag-pila--s">
+      <form action={enviar} className="row" aria-label={`Quitar el documento ${d.nombre}`}>
         <input type="hidden" name="id" value={d.id} />
-        <div>{d.nombre} <span className="rv-cd__muted">· {textoRequisitos(d)}</span></div>
-        {accion && <span className="rv-cd__fin"><BotonQuitar nombre={d.nombre} /></span>}
+        <div>{d.nombre} <span className="muted">· {textoRequisitos(d)}</span></div>
+        {accion && <span className="ag-fin"><BotonQuitar nombre={d.nombre} /></span>}
       </form>
       <Aviso r={estado} />
     </li>
@@ -57,8 +58,8 @@ function FormaAgregar({ clientes, accion }: { clientes: Array<{ id: string; nomb
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, enviar] = useActionState(accion, null);
   return (
-    <form action={enviar} className="rv-cd__pila" aria-label={tx('rest.agregar_documento_de_un_cliente')}>
-      <div className="rv-cd__cuad">
+    <form action={enviar} className="ag-pila" aria-label={tx('rest.agregar_documento_de_un_cliente')}>
+      <div className="ag-cuad">
         <CampoSelect etiqueta={tx('vigia.vista.cliente')} name="clienteId" required defaultValue="">
           <option value="" disabled>{tx('rest.elige_un_cliente')}</option>
           {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
@@ -68,12 +69,12 @@ function FormaAgregar({ clientes, accion }: { clientes: Array<{ id: string; nomb
           <option value="basico">{tx('rest.basico_sin_el_no_se_cierra')}</option>
           <option value="complementario">{tx('rest.complementario_se_pide_pero_no_frena')}</option>
         </CampoSelect>
-        <div className="rv-cd__linea">
+        <div className="row">
           <Casilla name="requiereFirma" etiqueta={tx('rest.debe_venir_firmado')} />
           <Casilla name="requiereSello" etiqueta={tx('rest.debe_venir_sellado')} />
         </div>
       </div>
-      <div className="rv-cd__linea"><BotonAgregar /></div>
+      <div className="row"><BotonAgregar /></div>
       <Aviso r={estado} />
     </form>
   );
@@ -89,7 +90,7 @@ export function DocumentosCliente({ clientes, documentos, accionAlta, accionBaja
   const { t: tx } = useT('agentes', agentesEs);
   if (documentos === null) {
     return (
-      <p role="alert" className="rv-cd__nota" data-tono="bad">{tx('rest.no_se_pudo_leer_el_catalogo_2')}</p>
+      <p role="alert" className="ag-nota" data-tono="bad">{tx('rest.no_se_pudo_leer_el_catalogo_2')}</p>
     );
   }
   const nombres = new Map(clientes.map((c) => [c.id, c.nombre]));
@@ -100,36 +101,36 @@ export function DocumentosCliente({ clientes, documentos, accionAlta, accionBaja
   const sinCatalogo = clientes.filter((c) => !catalogoDeCliente(documentos, c.id).usaCatalogo).length;
 
   return (
-    <div className="rv-cd__pila">
+    <div className="ag-pila">
       {accionAlta && (clientes.length > 0
         ? <FormaAgregar clientes={clientes} accion={accionAlta} />
-        : <p role="status" className="rv-cd__nota">{tx('rest.todavia_no_hay_clientes_dados_de')}</p>)}
+        : <p role="status" className="ag-nota">{tx('rest.todavia_no_hay_clientes_dados_de')}</p>)}
       {conCatalogo.length === 0 ? (
-        <p role="status" className="rv-cd__nota">{tx('rest.ningun_cliente_tiene_documentos_propios_todavia')}</p>
+        <p role="status" className="ag-nota">{tx('rest.ningun_cliente_tiene_documentos_propios_todavia')}</p>
       ) : (
-        <div className="rv-cd__pila">
+        <div className="ag-pila">
           {conCatalogo.map((c) => {
             const cat = catalogoDeCliente(documentos, c.id);
             return (
-              <section key={c.id} aria-label={`Documentos de ${c.nombre}`} className="rv-cd__pila--s">
-                <p className="rv-cd__medio">{c.nombre}</p>
+              <section key={c.id} aria-label={`Documentos de ${c.nombre}`} className="ag-pila--s">
+                <p className="ag-medio">{c.nombre}</p>
                 {cat.basicos.length > 0 && (
                   <div>
-                    <p className="rv-cd__nota">{tx('rest.basicos_sin_ellos_no_se_cierra')}</p>
-                    <ul className="rv-cd__lista" aria-label={tx('rest.documentos_basicos_de', { nombre: c.nombre })}>{cat.basicos.map((d) => <FilaDocumento key={d.id} d={d} accion={accionBaja} />)}</ul>
+                    <p className="ag-nota">{tx('rest.basicos_sin_ellos_no_se_cierra')}</p>
+                    <ul className="ag-lista" aria-label={tx('rest.documentos_basicos_de', { nombre: c.nombre })}>{cat.basicos.map((d) => <FilaDocumento key={d.id} d={d} accion={accionBaja} />)}</ul>
                   </div>
                 )}
                 {cat.complementarios.length > 0 && (
                   <div>
-                    <p className="rv-cd__nota">{tx('rest.complementarios_se_piden_pero_no_frenan')}</p>
-                    <ul className="rv-cd__lista" aria-label={`Documentos complementarios de ${c.nombre}`}>{cat.complementarios.map((d) => <FilaDocumento key={d.id} d={d} accion={accionBaja} />)}</ul>
+                    <p className="ag-nota">{tx('rest.complementarios_se_piden_pero_no_frenan')}</p>
+                    <ul className="ag-lista" aria-label={`Documentos complementarios de ${c.nombre}`}>{cat.complementarios.map((d) => <FilaDocumento key={d.id} d={d} accion={accionBaja} />)}</ul>
                   </div>
                 )}
               </section>
             );
           })}
           {sinCatalogo > 0 && (
-            <p className="rv-cd__nota">
+            <p className="ag-nota">
               {tx(sinCatalogo === 1 ? 'rest.n_cliente_sin_documentos_propios.uno' : 'rest.n_cliente_sin_documentos_propios.otros', { n: sinCatalogo })}</p>
           )}
         </div>

@@ -1,6 +1,7 @@
 import { numero } from '@/lib/formato';
-import './conductores.css';
-import { Tarjeta } from '@/app/ui-v2/componentes';
+import {
+  Tarjeta,
+} from '@/app/dashboard/agentes/piezas';
 import { csvConstancia, type Constancia, type EstadoConstanciaOperador } from '@/lib/likida/conductor/constancia';
 import type { TipoHito } from '@/lib/likida/conductor/tipos';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
@@ -28,35 +29,35 @@ export function ConstanciaReportes({ constancia, dias, hayMas, tr = TR_ES }: { c
   return (
     <Tarjeta titulo={tx(dias === 1 ? 'rest.constancia_de_reportes_ultimos_dias.uno' : 'rest.constancia_de_reportes_ultimos_dias.otros', { n: numero(dias) })}
       acciones={!constancia.vacio ? (
-        <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(csvConstancia(constancia))}`} download="constancia-de-reportes.csv" className="rv-cd__enlace">{tx('rest.descargar_constancia_csv')}</a>
+        <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(csvConstancia(constancia))}`} download="constancia-de-reportes.csv" className="ag-enlace">{tx('rest.descargar_constancia_csv')}</a>
       ) : undefined}>
-      <div className="rv-cd__pila">
+      <div className="ag-pila">
         {constancia.vacio ? (
-          <p className="rv-cd__nota">{textoConstanciaVacia(tx)}</p>
+          <p className="ag-nota">{textoConstanciaVacia(tx)}</p>
         ) : (
-          <ul className="rv-cd__lista">
+          <ul className="ag-lista">
             {constancia.operadores.map((o) => (
-              <li key={o.operadorId} className="rv-cd__bloque">
-                <div className="rv-cd__linea">
-                  <span className="rv-cd__medio">{o.operadorNombre ?? tx('cobranza.vista.operador_sin_nombre')}</span>
-                  <span className="rv-cd__muted">{estadoTr(tx)[o.estado]}</span>
+              <li key={o.operadorId} className="ag-bloque">
+                <div className="row">
+                  <span className="ag-medio">{o.operadorNombre ?? tx('cobranza.vista.operador_sin_nombre')}</span>
+                  <span className="muted">{estadoTr(tx)[o.estado]}</span>
                   {o.estado !== 'sin_dato' && (
-                    <span>{ricoT(tx('rest.e0_de_e0_hitos_reportados_en', { numero: numero(o.reportados), numero2: numero(o.esperados), numero3: numero(o.viajes) }), { e0: (c) => <span className="rv-ag-num">{c}</span> })}{' '}{o.viajes === 1 ? 'viaje' : 'viajes'}</span>
+                    <span>{ricoT(tx('rest.e0_de_e0_hitos_reportados_en', { numero: numero(o.reportados), numero2: numero(o.esperados), numero3: numero(o.viajes) }), { e0: (c) => <span className="ag-num">{c}</span> })}{' '}{o.viajes === 1 ? 'viaje' : 'viajes'}</span>
                   )}
                   {o.estado !== 'sin_dato' && (
-                    <span className="rv-cd__muted">{tx('rest.por_el_operador', { numero: numero(o.reportadosPorOperador), numero2: numero(o.cubiertosPorOficinaOSistema) })}{' '}{o.cubiertosPorOficinaOSistema === 1 ? 'cubierto' : 'cubiertos'}{' '}{tx('rest.por_oficina_o_sistema')}</span>
+                    <span className="muted">{tx('rest.por_el_operador', { numero: numero(o.reportadosPorOperador), numero2: numero(o.cubiertosPorOficinaOSistema) })}{' '}{o.cubiertosPorOficinaOSistema === 1 ? 'cubierto' : 'cubiertos'}{' '}{tx('rest.por_oficina_o_sistema')}</span>
                   )}
-                  {o.pendientes > 0 && <span className="rv-cd__muted">{numero(o.pendientes)}{' '}{tx('rest.pendientes_viaje_en_curso')}</span>}
+                  {o.pendientes > 0 && <span className="muted">{numero(o.pendientes)}{' '}{tx('rest.pendientes_viaje_en_curso')}</span>}
                 </div>
                 {o.faltantesLista.length > 0 && (
-                  <p className="rv-cd__nota" data-tono="warn">{tx('rest.sin_reportar', { o: o.faltantesLista.map((f) => `${f.folio ?? 'sin folio'} · ${HITO[f.tipo]}`).join('; ') })}</p>
+                  <p className="ag-nota" data-tono="warn">{tx('rest.sin_reportar', { o: o.faltantesLista.map((f) => `${f.folio ?? 'sin folio'} · ${HITO[f.tipo]}`).join('; ') })}</p>
                 )}
               </li>
             ))}
           </ul>
         )}
-        {hayMas && <p className="rv-cd__nota" data-tono="warn">{tx('rest.hay_mas_viajes_en_el_periodo')}</p>}
-        <p className="rv-cd__micro">{tx('rest.es_la_evidencia_de_lo_que')}</p>
+        {hayMas && <p className="ag-nota" data-tono="warn">{tx('rest.hay_mas_viajes_en_el_periodo')}</p>}
+        <p className="ag-micro">{tx('rest.es_la_evidencia_de_lo_que')}</p>
       </div>
     </Tarjeta>
   );
