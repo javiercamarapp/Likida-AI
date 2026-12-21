@@ -9,7 +9,7 @@ import type { Traductor } from '@/lib/i18n/traducir';
 import type { DiccionarioDe } from '@/lib/i18n/catalogo';
 import { ProveedorAreaV2 } from '../../ui-v2/componentes/contexto-area';
 import { ProveedorPestanasHub, type ValorPestanasHub } from '../../ui-v2/componentes/pestanas-hub';
-import { useMenuV2 } from './navegacion-v2';
+import { useMenuV2 } from './use-menu';
 import { areaDeRuta } from './area-de-ruta';
 import { hrefActivo, pestanaActual, type MenuV2 } from './menu-por-perfil';
 

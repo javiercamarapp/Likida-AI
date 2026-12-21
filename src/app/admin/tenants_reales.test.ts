@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { admin_inicio } from '@/lib/i18n/es/admin_inicio';
 import { fileURLToPath } from 'node:url';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -25,11 +24,6 @@ function leer(ruta: string): string {
 
 // R9c: el H1 y su párrafo viven en `bloques.tsx` (cada bloque con su propio Suspense), no en page.tsx.
 const CRECIMIENTO = leer('./crecimiento/bloques.tsx');
-// El Inicio de /admin vive en `consola.tsx` desde el 14-ago-2026 (page.tsx
-// quedó como puro gateo, convención de inicio-contenido.tsx para que el
-// preview headless monte el componente REAL) — se vigila el archivo donde la
-// etiqueta REALMENTE vive, no el cascarón.
-const ADMIN = leer('./consola.tsx');
 
 describe('admin/crecimiento: el conteo de flotas ya no es texto fijo', () => {
   it('el H1 no dice "Con 1 flota dada de alta" sin condición', () => {
@@ -48,32 +42,6 @@ describe('admin/crecimiento: el conteo de flotas ya no es texto fijo', () => {
   });
 });
 
-describe('admin/consola.tsx: "Flota (solo el demo)" ya no es incondicional', () => {
-  for (const [nombre, src] of [['admin/consola.tsx', ADMIN]] as const) {
-    it(`${nombre}: la etiqueta ya no es "r.tenants <= 1 ? 'Flota (solo el demo)'"`, () => {
-      // Esa era la forma exacta del bug: con 0 tenants, `r.tenants <= 1` es
-      // verdadero y el tile decía "0 — Flota (solo el demo)".
-      expect(src).not.toMatch(/r\.tenants <= 1 \? 'Flota \(solo el demo\)'/);
-    });
-
-    it(`${nombre}: con 0 tenants la etiqueta no puede seguir diciendo "solo el demo"`, () => {
-      // Se evalúa la MISMA expresión que el JSX usa para decidir la etiqueta,
-      // con r.tenants en 0 — el escenario real del 4/5-ago-2026 — y se
-      // comprueba que no cuela "demo" en el resultado.
-      const match = src.match(/etiqueta: (r\.tenants === 0 \?[^{}]*?: t\('consola\.flotas'\)),/);
-      expect(match, `no se encontró la etiqueta de Flotas en ${nombre}`).not.toBeNull();
-      const expr = match![1];
-      // Evaluar la expresión JSX real extraída del archivo, con r.tenants=0
-      // y sin tenant demo, es la forma más directa de probar el caso exacto
-      // del reporte sin renderizar todo el árbol de la página.
-      const evaluar = new Function('r', 'esSoloDemo', 't', `return (${expr});`);
-      // `t` = el diccionario es: el rótulo que vería la persona.
-      const resultado = evaluar({ tenants: 0, flotas: [] }, false, (k: keyof typeof admin_inicio) => admin_inicio[k]);
-      expect(resultado).not.toMatch(/demo/i);
-    });
-  }
-});
-
 // AUDITORÍA 24, ADM-5 (MEDIO) — "Likida sigue con solo el tenant demo" y
 // "Cifras reales, no de ejemplo…" en consola.tsx (y la MISMA alerta en
 // calcular-alertas.ts) usaban `r.tenants <= 1`: con el PRIMER cliente real
@@ -83,12 +51,7 @@ describe('admin/consola.tsx: "Flota (solo el demo)" ya no es incondicional', () 
 // caso funcional (llama a `calcularAlertas` de verdad).
 const CALCULAR_ALERTAS = leer('./calcular-alertas.ts');
 
-describe('admin/consola.tsx y calcular-alertas.ts: "solo el tenant demo" ya no es r.tenants <= 1', () => {
-  it('consola.tsx: el párrafo "Cifras reales" ya no cuelga de `r.tenants <= 1`', () => {
-    expect(ADMIN).not.toMatch(/\{r\.tenants <= 1 && \(/);
-    expect(ADMIN).toMatch(/\{esSoloDemo && \(/);
-  });
-
+describe('calcular-alertas.ts: "solo el tenant demo" ya no es r.tenants <= 1', () => {
   it('calcular-alertas.ts: la alerta "solo el tenant demo" ya no cuelga de `r.tenants <= 1`', () => {
     expect(CALCULAR_ALERTAS).not.toMatch(/if \(r\.tenants <= 1\)/);
     expect(CALCULAR_ALERTAS).toMatch(/esSoloDemo/);

@@ -10,14 +10,14 @@ import { numero } from '@/lib/formato';
 const f1 = (n: number) => n.toFixed(1);
 
 /** Barras verticales (`.chart .bar`). `hi` resalta una barra (tinta). */
-export function Barras({ valores, etiquetas = [], ancho = 360, alto = 150, hi, aria = 'Gráfica de barras', formato = (v: number) => numero(v) }: {
+export function Barras({ valores, etiquetas = [], ancho = 360, alto = 150, hi, aria, formato = (v: number) => numero(v) }: {
   valores: number[]; etiquetas?: string[]; ancho?: number; alto?: number; hi?: number; aria?: string; formato?: (v: number) => string;
 }) {
   const mx = Math.max(...valores, 1);
   const bw = ancho / Math.max(valores.length, 1);
   const paso = Math.ceil(valores.length / Math.max(4, Math.floor(ancho / 34)));
   return (
-    <svg className="chart" viewBox={`0 0 ${ancho} ${alto}`} role="img" aria-label={aria}>
+    <svg className="chart" viewBox={`0 0 ${ancho} ${alto}`} role={aria ? 'img' : undefined} aria-label={aria} aria-hidden={aria ? undefined : true}>
       {valores.map((v, i) => {
         const bh = (v / mx) * (alto - 26);
         return (
@@ -35,7 +35,7 @@ export function Barras({ valores, etiquetas = [], ancho = 360, alto = 150, hi, a
 }
 
 /** Línea con área (`.chart .ln`/`.area`), puntos si hay 14 o menos. */
-export function Linea({ valores, etiquetas = [], ancho = 360, alto = 150, aria = 'Gráfica de línea', formato = (v: number) => numero(v) }: {
+export function Linea({ valores, etiquetas = [], ancho = 360, alto = 150, aria, formato = (v: number) => numero(v) }: {
   valores: number[]; etiquetas?: string[]; ancho?: number; alto?: number; aria?: string; formato?: (v: number) => string;
 }) {
   const p = 16;
@@ -46,7 +46,7 @@ export function Linea({ valores, etiquetas = [], ancho = 360, alto = 150, aria =
   const step = Math.ceil(etiquetas.length / 7) || 1;
   const ultimo = pts[pts.length - 1];
   return (
-    <svg className="chart" viewBox={`0 0 ${ancho} ${alto}`} role="img" aria-label={aria}>
+    <svg className="chart" viewBox={`0 0 ${ancho} ${alto}`} role={aria ? 'img' : undefined} aria-label={aria} aria-hidden={aria ? undefined : true}>
       <line className="grid" x1={p} x2={ancho - p} y1={alto - 24} y2={alto - 24} />
       {pts.length ? <path d={`${d} L${ultimo[0]} ${alto - 24} L${pts[0][0]} ${alto - 24}Z`} className="area" /> : null}
       <path d={d} className="ln" pathLength={1} />
@@ -61,13 +61,13 @@ export function Linea({ valores, etiquetas = [], ancho = 360, alto = 150, aria =
 export interface ParteDona { etiqueta: string; valor: number }
 
 /** Dona (`.donut`): arcos en la rampa neutra y una cifra al centro. */
-export function Dona({ partes, centro, lado = 124, aria = 'Distribución' }: { partes: ParteDona[]; centro?: string; lado?: number; aria?: string }) {
+export function Dona({ partes, centro, lado = 124, aria }: { partes: ParteDona[]; centro?: string; lado?: number; aria?: string }) {
   const r = lado / 2 - 12;
   const tot = partes.reduce((a, x) => a + x.valor, 0) || 1;
   const largos = partes.map((x) => (x.valor / tot) * 100);
   const inicios = largos.map((_, i) => largos.slice(0, i).reduce((a, b) => a + b, 0));
   return (
-    <svg className="donut" viewBox={`0 0 ${lado} ${lado}`} width={lado} height={lado} role="img" aria-label={aria}>
+    <svg className="donut" viewBox={`0 0 ${lado} ${lado}`} width={lado} height={lado} role={aria ? 'img' : undefined} aria-label={aria} aria-hidden={aria ? undefined : true}>
       <g transform={`rotate(-90 ${lado / 2} ${lado / 2})`}>
         {partes.map((x, i) => {
           const visible = Math.max(largos[i] - 0.8, 0.2);
@@ -132,7 +132,7 @@ export function Spark({ valores, ancho = 120, alto = 34 }: { valores: number[]; 
   const pts = valores.map((v, i) => [p + (i * (ancho - 2 * p)) / Math.max(valores.length - 1, 1), alto - p - ((v - mn) / (mx - mn || 1)) * (alto - 2 * p)]);
   const d = pts.map((q, i) => `${i ? 'L' : 'M'}${f1(q[0])} ${f1(q[1])}`).join('');
   return (
-    <svg className="spark" viewBox={`0 0 ${ancho} ${alto}`} width={ancho} height={alto} role="img" aria-label="Tendencia">
+    <svg className="spark" viewBox={`0 0 ${ancho} ${alto}`} width={ancho} height={alto} aria-hidden="true">
       <path d={`${d} L${ancho - p} ${alto - p} L${p} ${alto - p}Z`} className="spark-fill" />
       <path d={d} className="spark-line" pathLength={1} />
     </svg>

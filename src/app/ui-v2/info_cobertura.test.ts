@@ -48,7 +48,6 @@ function etiquetas(src: string, nombre: string): string[] {
  *  cubre, su tope baja o se borra la línea. Un archivo nuevo o un tope superado hace fallar la prueba. */
 const HIJOS_SIN_CUBRIR: Record<string, number> = {
   'puesta-en-marcha/vista.tsx': 3,
-  'shell/navegacion-v2.tsx': 2,
 };
 
 describe('ⓘ: cobertura de cifras y recuadros en las páginas migradas', () => {

@@ -1,48 +1,37 @@
 import type { NombreIcono } from '@/app/ui-proto/iconos';
 import { normalizar, type Buscable, type DestinoMarco, type GrupoMarco } from '@/app/ui-proto/marco/tipos';
-import { ALIAS_BUSQUEDA, BANDEJA, COPILOTO, FUERA_DEL_MENU, SECCIONES, type Item, type Pestana } from '../rutas';
+import type { MenuDashboardProto } from '@/app/dashboard/marco/menu-dashboard';
+import { ALIAS_BUSQUEDA, COPILOTO, FUERA_DEL_MENU, HREF_MAPA, SECCIONES, type Item, type Pestana } from '../rutas';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// EL MENÚ DEL BACK-OFFICE (superadmin) en el formato del marco del prototipo. Puro y sin 'use client': se arma DESDE `rutas.ts`
-// (la única fuente del mapa de /admin), así que ninguna pantalla se pierde ni aparece dos veces. Solo cambia el dibujo: grupos
-// en píldora arriba, riel oscuro con lo diario y un dock de cuatro en el móvil.
+// EL MENÚ DEL BACK-OFFICE (superadmin) en el formato del marco del prototipo. Puro y sin 'use client': se arma DESDE `rutas.ts`, la única
+// fuente del mapa de /admin. Cuatro grupos y doce pantallas (Negocio, Ventas, Finanzas, Sistema). Con una flota elegida, los grupos de esa
+// flota (Inicio, Operación, Cuenta) van antes, como en la imagen aprobada; el panel de la flota agrega estos mismos grupos al suyo.
 // ═══════════════════════════════════════════════════════════════════════════
 
 /** El ícono del prototipo de cada entrada (por `href`; lo que no esté cae en `box`). */
 const ICONO: Record<string, NombreIcono> = {
-  '/admin': 'home',
-  '/admin/copiloto': 'agent',
-  '/admin/tu-turno': 'checkc',
+  '/admin/copiloto': 'chat',
+  '/admin/flotas': 'building',
   '/admin/aprobaciones': 'checkc',
+  '/admin/facturas': 'invoice',
+  [HREF_MAPA]: 'map',
   '/admin/mapa-prospectos': 'brain',
   '/admin/vendedores': 'users',
   '/admin/back-office/comisiones': 'percent',
-  '/admin/flotas': 'truck',
-  '/admin/soporte': 'help',
-  '/admin/equipo': 'userplus',
-  '/admin/cobranza': 'invoice',
   '/admin/back-office/contabilidad': 'book',
   '/admin/back-office/gastos': 'wallet',
-  '/admin/back-office/contratos': 'doc',
   '/admin/back-office': 'chartbar',
-  '/admin/agentes': 'agent',
-  '/admin/corridas': 'layers',
-  '/admin/evals': 'award',
-  '/admin/marketing': 'star',
   '/admin/consumo': 'cube',
   '/admin/salud-sistema': 'pulse',
-  '/admin/compliance': 'shield',
   '/admin/notificaciones': 'bell',
-  '/admin/mi-perfil': 'user',
-  '/admin/elegir-flota': 'eye',
+  '/admin/mi-perfil': 'shield',
+  '/admin/equipo': 'users',
 };
 const icono = (href: string): NombreIcono => ICONO[href] ?? 'box';
 
-/** Los grupos de la barra: el título de cada sección de `rutas.ts`, salvo «Compañía de agentes», que en la píldora se lee «Agentes». */
-const TITULO_CORTO: Record<string, string> = { 'Compañía de agentes': 'Agentes' };
-
 function destino(it: Item, contadores: Record<string, number | null | undefined>): DestinoMarco {
-  const rutas = [it.href, ...(it.pestanas ?? []).map((p: Pestana) => p.href)];
+  const rutas = it.href.includes('?') ? [] : [it.href, ...(it.pestanas ?? []).map((p: Pestana) => p.href)];
   const n = rutas.map((r) => contadores[r]).find((x) => typeof x === 'number' && x > 0);
   return { href: it.href, nombre: it.nombre, icono: icono(it.href), rutas, ...(typeof n === 'number' ? { contador: n } : {}) };
 }
@@ -57,26 +46,13 @@ export interface MenuAdmin {
   buscables: Buscable[];
 }
 
-/**
- * `contadores`: pendientes por ruta (p. ej. Aprobaciones), ya leídos por el layout. Solo números positivos llegan a insignia: un
- * conteo caído (`null`) o cero no se pinta.
- */
-export function menuAdminProto(contadores: Record<string, number | null | undefined> = {}): MenuAdmin {
-  const resumen: DestinoMarco = { href: '/admin', nombre: 'Resumen', icono: 'home', rutas: ['/admin'], sub: 'El negocio de Likida hoy' };
-  const copiloto = destino(COPILOTO, contadores);
-  const bandeja = destino(BANDEJA, contadores);
-  const grupos: GrupoMarco[] = [
-    { id: 'inicio', titulo: 'Inicio', items: [resumen, copiloto, bandeja] },
-    ...SECCIONES.map((s) => ({ id: normalizar(s.titulo).replace(/\s+/g, '-'), titulo: TITULO_CORTO[s.titulo] ?? s.titulo, items: s.items.map((it) => destino(it, contadores)) })),
-  ];
-  const porHref = new Map(grupos.flatMap((g) => g.items).map((d) => [d.href, d] as const));
-  const de = (href: string): DestinoMarco[] => { const d = porHref.get(href); return d ? [d] : []; };
-  // Lo de todos los días: el riel (escritorio) y el dock (móvil, cuatro + «Más»).
-  const rail = [resumen, ...de('/admin/tu-turno'), ...de('/admin/flotas'), ...de('/admin/mapa-prospectos'), ...de('/admin/salud-sistema')];
-  const dock = [resumen, ...de('/admin/tu-turno'), ...de('/admin/flotas'), ...de('/admin/mapa-prospectos')];
-  const menuCuenta: DestinoMarco[] = FUERA_DEL_MENU.map((f) => ({ href: f.href, nombre: f.nombre, icono: icono(f.href), rutas: [f.href] }));
+/** Los cuatro grupos del back-office. `contadores`: pendientes por ruta; solo un número positivo llega a insignia (ni `null` ni 0). */
+export function gruposBackOffice(contadores: Record<string, number | null | undefined> = {}): GrupoMarco[] {
+  return SECCIONES.map((s) => ({ id: normalizar(s.titulo), titulo: s.titulo, items: s.items.map((it) => destino(it, contadores)) }));
+}
 
-  // El buscador: cada entrada, cada pestaña («Entrada · Pestaña») y las pantallas fuera del menú, con sus alias.
+/** El buscador del back-office: cada entrada, cada pestaña («Entrada · Pestaña») y lo del menú de la cuenta, con sus alias. */
+export function buscablesBackOffice(): Buscable[] {
   const buscables: Buscable[] = [];
   const vistos = new Set<string>();
   const agregar = (href: string, nombre: string, ic: NombreIcono, alias: readonly string[] = []) => {
@@ -84,12 +60,32 @@ export function menuAdminProto(contadores: Record<string, number | null | undefi
     vistos.add(href);
     buscables.push({ href, nombre, tipo: 'Pantalla', icono: ic, busca: normalizar([nombre, ...alias, ...(ALIAS_BUSQUEDA[href] ?? [])].join(' ')) });
   };
-  agregar('/admin', 'Resumen', 'home', ['inicio', 'centro de mando']);
-  for (const it of [COPILOTO, BANDEJA, ...SECCIONES.flatMap((s) => s.items)]) {
+  for (const it of [...SECCIONES.flatMap((s) => s.items), COPILOTO]) {
     agregar(it.href, it.nombre, icono(it.href), (it.pestanas ?? []).filter((p) => p.href === it.href).map((p) => p.nombre));
     for (const p of it.pestanas ?? []) agregar(p.href, `${it.nombre} · ${p.nombre}`, icono(it.href));
   }
   for (const f of FUERA_DEL_MENU) agregar(f.href, f.nombre, icono(f.href), f.alias ?? []);
+  return buscables;
+}
 
-  return { inicio: '/admin', grupos, rail, dock, menuCuenta, preguntale: COPILOTO.href, buscables };
+/** El menú de /admin. `flota` = el menú de la flota que el superadmin tiene elegida (`null` = ninguna: la casa es Flotas). */
+export function menuAdminProto(contadores: Record<string, number | null | undefined> = {}, flota: MenuDashboardProto | null = null): MenuAdmin {
+  const grupos = gruposBackOffice(contadores);
+  const porHref = new Map(grupos.flatMap((g) => g.items).map((d) => [d.href, d] as const));
+  const de = (href: string): DestinoMarco[] => { const d = porHref.get(href); return d ? [d] : []; };
+  // Sin flota no hay Resumen ni agentes que abrir: el riel y el dock llevan lo diario del back-office.
+  const propios = [...de('/admin/flotas'), ...de('/admin/aprobaciones'), ...de('/admin/mapa-prospectos'), ...de('/admin/salud-sistema')];
+  const menuCuenta: DestinoMarco[] = [
+    { href: '/admin/mi-perfil', nombre: 'Mi perfil y seguridad', icono: 'shield', rutas: ['/admin/mi-perfil'] },
+    { href: '/admin/equipo', nombre: 'Equipo', icono: 'users', rutas: ['/admin/equipo'] },
+    destino(COPILOTO, contadores),
+  ];
+  return {
+    inicio: flota ? flota.inicio : '/admin/flotas',
+    grupos: [...(flota ? flota.grupos : []), ...grupos],
+    rail: flota ? flota.rail : propios,
+    dock: flota ? flota.dock : propios,
+    menuCuenta, preguntale: COPILOTO.href,
+    buscables: [...buscablesBackOffice(), ...(flota ? flota.buscables : [])],
+  };
 }

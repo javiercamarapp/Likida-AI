@@ -186,6 +186,10 @@ export function esDuenoDeFlota(rol: string): boolean {
  */
 const AREA_POR_RUTA: Record<string, Area> = {
   '/dashboard': 'operacion',
+  // «Agentes» (21-dic-2026): las fichas de los agentes de la flota. La abre todo rol con áreas (`RUTAS_TODO_ROL`) y adentro cada ficha se
+  // filtra con `puedeVerRuta` contra la pantalla de SU agente. Es prefijo de las rutas de agente, pero aquí se compara por clave EXACTA:
+  // no abre ni cierra ninguna de ellas. No va en `RUTAS_POR_AGENTE`: un rol de agente solo ve lo suyo.
+  '/dashboard/agentes': 'operacion',
   // Nuevo viaje — reconstruida el 12-ago-2026 (la segunda). Es `operacion`:
   // crear/asignar es del encargado también; el server action re-gatea con
   // puedeAsignar adentro.
@@ -454,6 +458,10 @@ const AREA_POR_RUTA: Record<string, Area> = {
  * cada alerta ADENTRO contra la pantalla donde se resuelve.
  */
 const RUTAS_TODO_ROL: ReadonlySet<string> = new Set([
+  // El Inicio y «Agentes» son de todo rol con áreas (21-dic-2026, se retiró la casa aparte del contador): cada tarjeta se filtra ADENTRO
+  // por el área de quien mira, así que el contador no recibe operación ni el jefe de tráfico dinero.
+  '/dashboard',
+  '/dashboard/agentes',
   '/dashboard/notificaciones',
   '/dashboard/mi-perfil',
   '/dashboard/soporte',
@@ -531,6 +539,7 @@ export const RUTAS_PERFIL_CINCO_AGENTES: Readonly<Record<string, ModuloPerfil>> 
   // Base mínima: lo que los cinco necesitan para operar (viajes, operadores,
   // unidades, conexiones al sistema del cliente, WhatsApp) y lo de la persona.
   '/dashboard': 'base',
+  '/dashboard/agentes': 'base',
   '/dashboard/despacho': 'base',
   '/dashboard/viajes': 'base',
   '/dashboard/operadores': 'base',
@@ -882,16 +891,9 @@ export function rolEfectivo(rolReal: string, rolPedido?: string | null): string 
 }
 
 /**
- * Bajo el perfil `cinco_agentes`, el aterrizaje de quien solo ve `dinero`: el
- * panel del contador (`/dashboard/contador`) queda en
- * `RUTAS_STAND_BY_PERFIL_CINCO_AGENTES`, así que no sirve de destino — es
- * exactamente el bucle de T-PER-02. La ventana del Agente de Liquidación
- * (A1) SÍ es `dinero` (`AREA_POR_RUTA`) y SÍ está en la lista cerrada del
- * perfil (`RUTAS_PERFIL_CINCO_AGENTES`), así que es una pantalla real que
- * abre para ese rol bajo ese perfil.
+ * La casa de cada rol dentro del panel. Todo rol con áreas entra al Inicio (`/dashboard`, en `RUTAS_TODO_ROL` y en la lista cerrada del
+ * perfil), también el contador desde el 21-dic-2026: su panel aparte se retiró y con él el rebote que podía hacer bucle (T-PER-02).
  */
-const INICIO_DINERO_PERFIL_CINCO_AGENTES = '/dashboard/agentes/liquidacion';
-
 export function inicioDe(rol: string, perfil?: PerfilTenant | null): string {
   // PRIMERO el panel ajeno: un rol que vive fuera de /dashboard no se rebota
   // adentro ni por accidente. Desde el 14-ago-2026 aplica al `vendedor`
@@ -908,32 +910,8 @@ export function inicioDe(rol: string, perfil?: PerfilTenant | null): string {
     return casa;
   }
 
-  // CON PERFIL: el aterrizaje tiene que ser una pantalla que el PERFIL
-  // también deje ver — si no, este rebote (por ÁREA) y el rebote de
-  // `exigirRutaDePerfil` (por LISTA CERRADA) se devuelven el uno al otro sin
-  // parar. T-PER-02: el contador bajo `cinco_agentes` rebotaba de /dashboard
-  // (que su rol no ve) a /dashboard/contador (que el perfil no ve) y de
-  // vuelta — un bucle de redirecciones real, no solo teórico.
-  if (perfil) {
-    if (puedeVerArea(rol, 'operacion') && rutaPermitidaEnPerfil(perfil, '/dashboard')) return '/dashboard';
-    if (puedeVerArea(rol, 'dinero') && rutaPermitidaEnPerfil(perfil, INICIO_DINERO_PERFIL_CINCO_AGENTES)) {
-      return INICIO_DINERO_PERFIL_CINCO_AGENTES;
-    }
-    return '/sin-acceso';
-  }
-
-  if (puedeVerArea(rol, 'operacion')) return '/dashboard';
-  // El rol que solo ve dinero aterriza en el panel del contador. La raíz se
-  // reconstruyó el 14-ago-2026: mientras estuvo borrada (10→14-ago) esta
-  // rama mandaba a `/dashboard/suscripcion` — la única pantalla de `dinero`
-  // que era suya de verdad — porque rebotar a una ruta sin área declarada
-  // habría sido un bucle (`puedeVerRuta` niega lo no clasificado). Hoy
-  // `/dashboard/contador` está declarada como `dinero` en AREA_POR_RUTA, así
-  // que por construcción el destino sí se puede ver y el bucle no existe.
-  // La rama sigue siendo por ÁREA y no por nombre de rol: cualquier rol
-  // futuro que solo vea dinero aterriza aquí sin que haya que acordarse de
-  // agregarlo.
-  if (puedeVerArea(rol, 'dinero')) return '/dashboard/contador';
+  // La MISMA regla que gatea la página: si el rol (y el perfil de la flota) no abren el Inicio, no se manda ahí (sería un bucle).
+  if (puedeVerRuta(rol, '/dashboard', perfil)) return '/dashboard';
   return '/sin-acceso';
 }
 
@@ -955,5 +933,5 @@ export function inicioDe(rol: string, perfil?: PerfilTenant | null): string {
  * también al `vendedor` y al rol sin fila). Esta función no autoriza nada.
  */
 export function puertaDeEntrada(rol: string): string {
-  return rol === 'superadmin' ? '/admin' : '/dashboard';
+  return rol === 'superadmin' ? '/admin/flotas' : '/dashboard';
 }

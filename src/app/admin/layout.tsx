@@ -4,8 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { leerSeleccionFlota } from '@/lib/auth/admin-context';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
-import { ProveedorRequiereAccion } from './cabecera-admin';
-import { obtenerPanoramaAccion, SIN_DATO, type RequiereAccion } from './requiere-accion';
+import { obtenerPanoramaAccion } from './requiere-accion';
 import { resolverBandeja } from '@/lib/avisos/bandeja';
 import { clienteAvisos } from '@/lib/avisos/cliente';
 import { leerAvisosAdmin } from '@/app/ui-v2/avisos/fuente-admin';
@@ -35,6 +34,8 @@ import EnvolturaLegada from '../dashboard/marco/envoltura-legada';
 import ProveedorMarcoAdmin from './pestanas-admin';
 import CopilotoPanel from './copiloto-panel';
 import { menuAdminProto } from './marco/menu-admin';
+import { menuDashboardProto } from '../dashboard/marco/menu-dashboard';
+import { agentesProximamenteDeTenant, perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { leerONull } from '@/lib/observability/leer_o_null';
 
 export const dynamic = 'force-dynamic';
@@ -56,7 +57,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   // El número de «Avisos» del pie: la MISMA bandeja que pinta /admin/notificaciones (`resolverBandeja`): no leídos de ESTA persona, sin
   // dato (`null`) si no se pudo leer qué ya leyó. Nunca la suma de conteos de antes (19 en el pie y una lista que no los mostraba).
   const avisos = await leerONull('admin.layout.sin_avisos', async () => resolverBandeja(clienteAvisos(), { tipo: 'admin' }, userId, await leerAvisosAdmin()));
-  const requiereAccion: RequiereAccion = avisos ? { pendientes: avisos.noLeidos, hayUrgente: avisos.hayCritico } : SIN_DATO;
   const conteosPestanas = conteosDePestanas(bandeja, cola);
 
   // Flotas para el selector del pie. Fallar cerrado y decirlo: si la lectura cae, el pie dice «Sin dato» (no una lista vacía).
@@ -76,13 +76,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   // Idioma de la interfaz (i18n P0): cookie > preferencia del usuario > es. Solo viajan al navegador los namespaces de /admin que usan
   // componentes de cliente (`useT`); los de servidor leen el suyo con `getT` y no mandan nada.
-  const idiomaDatos = await datosParaProveedor(['shell', 'avisos', 'errores', 'graficas', 'admin_inicio', 'admin_agentes', 'admin_sistema', 'admin_dinero', 'admin_flotas', 'admin_backoffice', 'admin_resto', 'onboarding', 'ui_comun', 'resto']);
+  const idiomaDatos = await datosParaProveedor(['shell', 'avisos', 'errores', 'graficas', 'admin_inicio', 'admin_agentes', 'admin_sistema', 'admin_dinero', 'admin_flotas', 'admin_backoffice', 'admin_resto', 'onboarding', 'ui_comun', 'resto', 'proto', 'admin_bo']);
 
   // El marco del prototipo: menú armado desde `rutas.ts`, con el conteo vivo de la Bandeja; las flotas entran al buscador (Ctrl K).
   const contadores: Record<string, number | null> = Object.fromEntries(
     Object.entries(conteosPestanas).map(([href, c]) => [href, c.conteo]),
   );
-  const menu = menuAdminProto(contadores);
+  // Con una flota elegida, sus grupos (Inicio, Operación, Cuenta) van antes que los del back-office, con el perfil y el «Próximamente» de ESA flota.
+  const [perfil, proximos] = flotaActual ? await Promise.all([perfilDeTenant(flotaActual), agentesProximamenteDeTenant(flotaActual)]) : [null, []];
+  const menu = menuAdminProto(contadores, flotaActual ? menuDashboardProto({ rol: 'superadmin', perfil, proximos }) : null);
   const buscables: Buscable[] = [
     ...menu.buscables,
     ...(flotas ?? []).map((f) => ({ href: `/admin/flotas/${f.id}`, nombre: f.nombre, tipo: 'Flota', icono: 'truck' as const, busca: normalizar(f.nombre) })),
@@ -99,12 +101,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <IdiomaProvider idioma={idiomaDatos.idioma} diccionarios={idiomaDatos.diccionarios}>
-    <ProveedorRequiereAccion valor={requiereAccion}>
       <ProveedorConteosPestanas valor={conteosPestanas}>
         <MarcoProto
           inicio={menu.inicio} grupos={menu.grupos} rail={menu.rail} dock={menu.dock} preguntale={menu.preguntale} buscables={buscables}
           usuario={{ nombre: nombre?.trim() || 'Tu cuenta', iniciales: inicialesDe(nombre), rolEtiqueta: 'Superadmin', flota: flotaVista }}
-          ctag="Back-office" campana={campana} menuCuenta={menu.menuCuenta} salir={salir}
+          ctag={flotaVista ?? 'Back-office'} campana={campana} menuCuenta={menu.menuCuenta} salir={salir}
           despues={<div data-ui="v2" className="tema-neutro sk-legado"><CopilotoPanel /></div>}
         >
           <EnvolturaLegada>
@@ -112,7 +113,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </EnvolturaLegada>
         </MarcoProto>
       </ProveedorConteosPestanas>
-    </ProveedorRequiereAccion>
     </IdiomaProvider>
   );
 }

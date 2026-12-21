@@ -59,7 +59,7 @@ export default function AvisoRol({ rolReal }: { rolReal: string }) {
     : null;
   // Sin rol previsualizado, esta cinta solo aplica al "ver como" por query
   // string (`?vista=demo` o `?tenant=`). Un superadmin SIN esos params está en
-  // la flota que eligió en /admin/elegir-flota (cookie de admin-context.ts,
+  // la flota que eligió en /admin/flotas (cookie de admin-context.ts,
   // 16-ago-2026) — ese camino no pasa por aquí (esto es un Client Component
   // que solo ve la URL): su aviso es el badge "viendo como superadmin ·
   // <flota>" que las páginas pintan con `tenantNombre` del servidor.
@@ -79,7 +79,7 @@ export default function AvisoRol({ rolReal }: { rolReal: string }) {
       acciones={(
         <>
           {comoRol && <Link href={`${pathname}${qs ? `?${qs}` : ''}`} className="underline">{t('avr.quitar')}</Link>}
-          <Link href="/admin" className="inline-flex items-center gap-1 font-medium underline">
+          <Link href="/admin/flotas" className="inline-flex items-center gap-1 font-medium underline">
             <ArrowLeft width={11} height={11} strokeWidth={2} aria-hidden="true" /> {t('avr.volver')}
           </Link>
         </>

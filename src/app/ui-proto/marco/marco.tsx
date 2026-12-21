@@ -2,9 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Icono } from '../iconos';
 import { Cajon, Modal, Prensa } from '../capas';
+import { proto as protoEs } from '@/lib/i18n/es/proto';
+import { shell as shellEs } from '@/lib/i18n/es/shell';
+import { useT } from '@/lib/i18n/proveedor';
+import { etiquetaNav } from '@/lib/i18n/nav';
 import { destinoActivo, filtrarBuscables, type Buscable, type CampanaMarco, type DestinoMarco, type GrupoMarco, type UsuarioMarco } from './tipos';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -36,6 +40,8 @@ export interface PropsMarco {
   menuCuenta: DestinoMarco[];
   /** Filas extra del menú de cuenta (idioma, recorrido guiado…), ya armadas. */
   extraCuenta?: ReactNode;
+  /** Las mismas filas extra, para el cajón «Todas las pantallas» del móvil. */
+  extraCajon?: ReactNode;
   /** El formulario de «Cerrar sesión» (server action armada en el servidor). */
   salir?: ReactNode;
   /** Lo que va encima del contenido (aviso de «viendo como», etc.). */
@@ -48,6 +54,8 @@ export interface PropsMarco {
 type Pop = 'campana' | 'cuenta' | null;
 
 export default function MarcoProto(p: PropsMarco) {
+  const { t } = useT('proto', protoEs);
+  const nom = useNombre();
   const pathname = usePathname() ?? '';
   // Los menús abiertos recuerdan en qué ruta se abrieron: al navegar se leen cerrados, sin un efecto que los cierre.
   const [popEn, setPopEn] = useState<{ v: Pop; ruta: string }>({ v: null, ruta: '' });
@@ -65,7 +73,8 @@ export default function MarcoProto(p: PropsMarco) {
   const barra = useRef<HTMLElement>(null);
 
   const todos = useMemo(() => [...p.grupos.flatMap((g) => g.items), ...p.rail, ...p.dock, ...p.menuCuenta], [p.grupos, p.rail, p.dock, p.menuCuenta]);
-  const activo = destinoActivo(pathname, todos);
+  const vista = useSearchParams()?.get('vista') ?? null;
+  const activo = destinoActivo(pathname, todos, vista);
   const actual = todos.find((d) => d.href === activo) ?? null;
 
 
@@ -89,52 +98,52 @@ export default function MarcoProto(p: PropsMarco) {
   return (
     <div className="sk-app" data-nav="rail top">
       <Prensa />
-      <a href="#contenido-principal" className="sk-saltar">Saltar al contenido</a>
+      <a href="#contenido-principal" className="sk-saltar">{t('m.saltar')}</a>
       <div className="sk-col">
         <header className="sk-top" ref={barra}>
-          <Link className="sk-brand" href={p.inicio} aria-label="Likida, ir al inicio">
+          <Link className="sk-brand" href={p.inicio} aria-label={t('m.inicio')}>
             {/* eslint-disable-next-line @next/next/no-img-element -- SVG estático de marca, sin optimizar */}
             <img src="/brand/likida-logo-horizontal-positivo.svg" alt="Likida" />
           </Link>
           <div className="sk-crumb">
-            <b>{actual?.nombre ?? 'Likida'}</b>
-            {actual?.sub ? <span>{actual.sub}</span> : null}
+            <b>{actual ? nom(actual.nombre) : 'Likida'}</b>
+            {actual?.sub ? <span>{t(actual.sub)}</span> : null}
           </div>
           <BarraGrupos grupos={p.grupos} activo={activo} />
           <span className="sp" />
-          {p.ctag ? <span className="sk-ctag" title="Cuenta que estás viendo">{p.ctag}</span> : null}
-          <button type="button" className="sk-search" aria-label="Buscar (Ctrl K)" onClick={abrirPaleta}>
-            <Icono nombre="search" /><span>Buscar pantalla, viaje u operador</span><kbd>Ctrl K</kbd>
+          {p.ctag ? <span className="sk-ctag" title={t('m.cuenta_vista')}>{p.ctag}</span> : null}
+          <button type="button" className="sk-search" aria-label={t('m.buscar_aria')} onClick={abrirPaleta}>
+            <Icono nombre="search" /><span>{t('m.buscar_ph')}</span><kbd>Ctrl K</kbd>
           </button>
           {p.preguntale ? (
-            <Link className="sk-iconb" href={p.preguntale} aria-label="Pregúntale" title="Pregúntale" aria-current={activo === p.preguntale ? 'page' : undefined}>
+            <Link className="sk-iconb" href={p.preguntale} data-tour="nav-chat" aria-label={nom('Pregúntale')} title={nom('Pregúntale')} aria-current={activo === p.preguntale ? 'page' : undefined}>
               <Icono nombre="chat" />
             </Link>
           ) : null}
           <div className="sk-rel">
-            <button type="button" className="sk-iconb" data-pop aria-haspopup="true" aria-expanded={pop === 'campana'}
-              aria-label={n === null ? 'Avisos (sin dato)' : n > 0 ? `Avisos, ${n} sin leer` : 'Avisos'}
+            <button type="button" className="sk-iconb" data-pop data-tour="nav-notificaciones" aria-haspopup="true" aria-expanded={pop === 'campana'}
+              aria-label={n === null ? t('m.avisos_sd') : n > 0 ? t('m.avisos_n', { n }) : t('m.avisos')}
               onClick={() => setPop((x) => (x === 'campana' ? null : 'campana'))}>
               <Icono nombre="bell" /><em className="contador" aria-hidden="true">{n && n > 0 ? (n > 99 ? '99+' : n) : ''}</em>
             </button>
-            <div className={pop === 'campana' ? 'pop on' : 'pop'} role="menu" aria-label="Avisos">
+            <div className={pop === 'campana' ? 'pop on' : 'pop'} role="menu" aria-label={t('m.avisos')}>
               <Campana campana={p.campana} />
             </div>
           </div>
           <div className="sk-user">
-            <button type="button" data-pop aria-haspopup="true" aria-expanded={pop === 'cuenta'} aria-label={`Cuenta de ${p.usuario.nombre}`}
+            <button type="button" data-pop aria-haspopup="true" aria-expanded={pop === 'cuenta'} aria-label={t('m.cuenta_de', { nombre: p.usuario.nombre })}
               onClick={() => setPop((x) => (x === 'cuenta' ? null : 'cuenta'))}>
               <span className="av" aria-hidden="true">{p.usuario.iniciales}</span><span className="nm">{p.usuario.nombre}</span>
             </button>
-            <div className={pop === 'cuenta' ? 'pop on' : 'pop'} role="menu" aria-label="Tu cuenta">
-              <div className="pop-t">Tu cuenta</div>
+            <div className={pop === 'cuenta' ? 'pop on' : 'pop'} role="menu" aria-label={t('m.tu_cuenta')}>
+              <div className="pop-t">{t('m.tu_cuenta')}</div>
               <div className="cta" role="none">
                 <Icono nombre="user" />
                 <span><b>{p.usuario.nombre}</b><span className="muted sm">{[p.usuario.rolEtiqueta, p.usuario.flota].filter(Boolean).join(' · ')}</span></span>
               </div>
               <hr />
               {p.menuCuenta.map((d) => (
-                <Link key={d.href} href={d.href} role="menuitem" data-tour={d.ancla ? `nav-${d.ancla}` : undefined}><Icono nombre={d.icono} />{d.nombre}</Link>
+                <Link key={d.href} href={d.href} role="menuitem" data-tour={d.ancla ? `nav-${d.ancla}` : undefined}><Icono nombre={d.icono} />{nom(d.nombre)}</Link>
               ))}
               {p.extraCuenta}
               {p.salir ? <><hr />{p.salir}</> : null}
@@ -147,40 +156,41 @@ export default function MarcoProto(p: PropsMarco) {
         </div>
       </div>
 
-      <aside className="sk-rail" aria-label="Accesos rápidos">
-        <Link href={p.inicio} data-tip="Likida" aria-label="Likida, ir al inicio">
+      <aside className="sk-rail" aria-label={t('m.rapidos')}>
+        <Link href={p.inicio} data-tip="Likida" aria-label={t('m.inicio')}>
           {/* eslint-disable-next-line @next/next/no-img-element -- SVG estático de marca */}
           <img src="/brand/likida-simbolo-negativo.svg" alt="" />
         </Link>
         <i />
-        <button type="button" data-tip="Buscar" aria-label="Buscar" onClick={abrirPaleta}><Icono nombre="search" /></button>
-        {p.preguntale ? <Link href={p.preguntale} data-tip="Pregúntale" aria-label="Pregúntale" className={activo === p.preguntale ? 'on' : undefined}><Icono nombre="chat" /></Link> : null}
+        <button type="button" data-tip={t('m.buscar')} aria-label={t('m.buscar')} onClick={abrirPaleta}><Icono nombre="search" /></button>
+        {p.preguntale ? <Link href={p.preguntale} data-tip={nom('Pregúntale')} aria-label={nom('Pregúntale')} className={activo === p.preguntale ? 'on' : undefined}><Icono nombre="chat" /></Link> : null}
         {p.rail.length ? <i /> : null}
         {p.rail.map((d) => (
-          <Link key={d.href} href={d.href} data-tip={d.nombre} aria-label={d.nombre} className={activo === d.href ? 'on' : undefined}
+          <Link key={d.href} href={d.href} data-tip={nom(d.nombre)} aria-label={nom(d.nombre)} className={activo === d.href ? 'on' : undefined}
             aria-current={activo === d.href ? 'page' : undefined}><Icono nombre={d.icono} /></Link>
         ))}
       </aside>
 
-      <nav className="sk-dock" aria-label="Navegación principal">
+      <nav className="sk-dock" aria-label={t('m.nav')}>
         {p.dock.map((d) => (
           <Link key={d.href} href={d.href} className={activo === d.href ? 'on' : undefined} aria-current={activo === d.href ? 'page' : undefined}>
-            <Icono nombre={d.icono} /><span>{d.nombre.split(' ')[0]}</span>
+            <Icono nombre={d.icono} /><span>{nom(d.nombre).split(' ')[0]}</span>
           </Link>
         ))}
-        <button type="button" aria-label="Más pantallas" onClick={() => setMas(true)}><Icono nombre="more" /><span>Más</span></button>
+        <button type="button" aria-label={t('m.mas_aria')} onClick={() => setMas(true)}><Icono nombre="more" /><span>{t('m.mas')}</span></button>
       </nav>
 
-      <Cajon abierto={mas} titulo="Todas las pantallas" ancho={360} alCerrar={() => setMas(false)}>
+      <Cajon abierto={mas} titulo={t('m.todas')} ancho={360} alCerrar={() => setMas(false)}>
         {p.grupos.map((g) => (
           <div key={g.id} className="sk-grp mb">
-            <div className="sk-grp-t">{g.titulo}</div>
+            <div className="sk-grp-t">{nom(g.titulo)}</div>
             {g.items.map((d) => <EnlaceMenu key={d.href} d={d} activo={activo} />)}
           </div>
         ))}
         <div className="sk-grp">
-          <div className="sk-grp-t">Cuenta</div>
+          <div className="sk-grp-t">{t('m.tu_cuenta')}</div>
           {p.menuCuenta.map((d) => <EnlaceMenu key={d.href} d={d} activo={activo} />)}
+          {p.extraCajon}
         </div>
       </Cajon>
 
@@ -190,31 +200,41 @@ export default function MarcoProto(p: PropsMarco) {
   );
 }
 
+/** El nombre de una entrada del menú en el idioma activo (los datos del menú van en español, que es su llave). */
+function useNombre(): (nombre: string) => string {
+  const tr = useT('shell', shellEs);
+  return (nombre) => etiquetaNav(tr, nombre);
+}
+
 function EnlaceMenu({ d, activo }: { d: DestinoMarco; activo: string | null }) {
+  const { t } = useT('proto', protoEs);
+  const nom = useNombre();
   if (d.proximamente) {
     return (
-      <span className="sk-link" aria-disabled="true" title={`${d.nombre}: próximamente`} data-tour={d.ancla ? `nav-${d.ancla}` : undefined}>
-        <Icono nombre={d.icono} /><span>{d.nombre}</span><span className="lk">Próximamente</span>
+      <span className="sk-link" aria-disabled="true" title={t('m.prox_t', { nombre: nom(d.nombre) })} data-tour={d.ancla ? `nav-${d.ancla}` : undefined}>
+        <Icono nombre={d.icono} /><span>{nom(d.nombre)}</span><span className="lk">{t('m.prox')}</span>
       </span>
     );
   }
   const on = activo === d.href;
   return (
-    <Link className={on ? 'sk-link on' : 'sk-link'} href={d.href} aria-current={on ? 'page' : undefined} title={d.nombre}
+    <Link className={on ? 'sk-link on' : 'sk-link'} href={d.href} aria-current={on ? 'page' : undefined} title={nom(d.nombre)}
       data-tour={d.ancla ? `nav-${d.ancla}` : undefined}>
-      <Icono nombre={d.icono} /><span>{d.nombre}</span>
-      {d.contador && d.contador > 0 ? <em className="contador" aria-label={`${d.contador} pendientes`}>{d.contador > 99 ? '99+' : d.contador}</em> : null}
+      <Icono nombre={d.icono} /><span>{nom(d.nombre)}</span>
+      {d.contador && d.contador > 0 ? <em className="contador" aria-label={t('m.pend', { n: d.contador })}>{d.contador > 99 ? '99+' : d.contador}</em> : null}
     </Link>
   );
 }
 
 /** La píldora con los grupos. Abre con el puntero, con el foco (Tab) o con clic; Esc cierra el grupo abierto. */
 function BarraGrupos({ grupos, activo }: { grupos: GrupoMarco[]; activo: string | null }) {
+  const { t } = useT('proto', protoEs);
+  const nom = useNombre();
   const [abierto, setAbierto] = useState<string | null>(null);
   const [cerrado, setCerrado] = useState<string | null>(null);
   if (grupos.length === 0) return null;
   return (
-    <nav className="sk-gmenu" aria-label="Navegación principal"
+    <nav className="sk-gmenu" aria-label={t('m.nav')}
       onKeyDown={(e) => { if (e.key === 'Escape') { const g = (e.target as Element).closest('[data-g]')?.getAttribute('data-g') ?? null; setAbierto(null); setCerrado(g); (e.target as HTMLElement).closest('[data-g]')?.querySelector<HTMLElement>('.t')?.focus(); } }}>
       {grupos.map((g) => {
         const tieneOn = g.items.some((d) => d.href === activo);
@@ -226,7 +246,7 @@ function BarraGrupos({ grupos, activo }: { grupos: GrupoMarco[]; activo: string 
             onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { setAbierto((a) => (a === g.id ? null : a)); setCerrado((c) => (c === g.id ? null : c)); } }}>
             <button type="button" className="t" aria-expanded={abierto === g.id} aria-controls={id}
               onClick={() => { setCerrado(null); setAbierto((a) => (a === g.id ? null : g.id)); }}>
-              {g.titulo}<Icono nombre="down" />
+              {nom(g.titulo)}<Icono nombre="down" />
             </button>
             <div className="sk-dd" id={id}>
               <div>{g.items.map((d) => <EnlaceMenu key={d.href} d={d} activo={activo} />)}</div>
@@ -239,8 +259,9 @@ function BarraGrupos({ grupos, activo }: { grupos: GrupoMarco[]; activo: string 
 }
 
 function Campana({ campana }: { campana: CampanaMarco }) {
+  const { t } = useT('proto', protoEs);
   if (campana.n === null) {
-    return <div className="vacio-box"><Icono nombre="bell" /><b>Sin dato</b><span>No se pudieron leer tus avisos.</span></div>;
+    return <div className="vacio-box"><Icono nombre="bell" /><b>{t('m.sin_dato')}</b><span>{t('m.avisos_error')}</span></div>;
   }
   return (
     <>
@@ -250,9 +271,9 @@ function Campana({ campana }: { campana: CampanaMarco }) {
           <span><b className="sm">{a.titulo}</b>{a.sub ? <span className="muted sm">{a.sub}</span> : null}</span>
         </Link>
       )) : (
-        <div className="vacio-box"><Icono nombre="checkc" /><b>Sin avisos</b><span>No hay nada que requiera tu atención.</span></div>
+        <div className="vacio-box"><Icono nombre="checkc" /><b>{t('m.sin_avisos')}</b><span>{t('m.sin_avisos_sub')}</span></div>
       )}
-      {campana.href ? <><hr /><Link href={campana.href} role="menuitem"><Icono nombre="bell" />Ver todos los avisos</Link></> : null}
+      {campana.href ? <><hr /><Link href={campana.href} role="menuitem"><Icono nombre="bell" />{t('m.ver_avisos')}</Link></> : null}
     </>
   );
 }
@@ -262,6 +283,7 @@ function Paleta({ abierta, alCerrar, buscables, buscarRemoto }: {
   abierta: boolean; alCerrar: () => void; buscables: Buscable[]; buscarRemoto?: (q: string) => Promise<Buscable[]>;
 }) {
   const router = useRouter();
+  const { t } = useT('proto', protoEs);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const [remotos, setRemotos] = useState<{ q: string; lista: Buscable[]; estado: 'ok' | 'error' } | null>(null);
@@ -269,11 +291,11 @@ function Paleta({ abierta, alCerrar, buscables, buscarRemoto }: {
   useEffect(() => {
     if (!abierta || !buscarRemoto || q.trim().length < 2) return;
     let vivo = true;
-    const t = window.setTimeout(() => {
+    const reloj = window.setTimeout(() => {
       buscarRemoto(q.trim()).then((lista) => { if (vivo) setRemotos({ q, lista, estado: 'ok' }); })
         .catch(() => { if (vivo) setRemotos({ q, lista: [], estado: 'error' }); });
     }, 180);
-    return () => { vivo = false; window.clearTimeout(t); };
+    return () => { vivo = false; window.clearTimeout(reloj); };
   }, [q, abierta, buscarRemoto]);
 
   const pantallas = filtrarBuscables(buscables, q);
@@ -283,8 +305,8 @@ function Paleta({ abierta, alCerrar, buscables, buscarRemoto }: {
   const ir = (b: Buscable) => { cerrar(); router.push(b.href); };
 
   return (
-    <Modal abierto={abierta} titulo="Buscar" ancho={600} alCerrar={cerrar} acciones={[{ texto: 'Cerrar' }]}>
-      <input className="inp" placeholder="Pantalla, viaje, operador…" autoComplete="off" aria-label="Buscar" value={q}
+    <Modal abierto={abierta} titulo={t('m.buscar')} ancho={600} alCerrar={cerrar} acciones={[{ texto: t('m.cerrar') }]}>
+      <input className="inp" placeholder={t('m.pal_ph')} autoComplete="off" aria-label={t('m.buscar')} value={q}
         role="combobox" aria-expanded="true" aria-controls="sk-res" aria-activedescendant={todos[sel] ? `sk-r-${sel}` : undefined}
         onChange={(e) => { setQ(e.target.value); setSel(0); }}
         onKeyDown={(e) => {
@@ -293,16 +315,16 @@ function Paleta({ abierta, alCerrar, buscables, buscarRemoto }: {
           else if (e.key === 'ArrowUp' && total) { e.preventDefault(); setSel((s) => (s - 1 + total) % total); }
           else if (e.key === 'Enter' && todos[sel]) { e.preventDefault(); ir(todos[sel]); }
         }} />
-      <div id="sk-res" className="sk-res" role="listbox" aria-label="Resultados">
+      <div id="sk-res" className="sk-res" role="listbox" aria-label={t('m.resultados')}>
         {todos.length ? todos.map((b, i) => (
           <Link key={`${b.tipo}-${b.href}`} id={`sk-r-${i}`} href={b.href} role="option" aria-selected={i === sel}
             className={i === sel ? 'sk-r sel' : 'sk-r'} onClick={cerrar} onMouseEnter={() => setSel(i)}>
-            <Icono nombre={b.icono} /><span>{b.nombre}</span><em>{b.tipo}</em>
+            <Icono nombre={b.icono} /><span>{b.nombre}</span><em>{t(`m.tipo.${b.tipo}`)}</em>
           </Link>
         )) : (
-          <div className="vacio-box"><Icono nombre="search" /><b>Sin resultados</b><span>Prueba con otra palabra.</span></div>
+          <div className="vacio-box"><Icono nombre="search" /><b>{t('m.sin_res')}</b><span>{t('m.sin_res_sub')}</span></div>
         )}
-        {remotos?.estado === 'error' && remotos.q === q ? <div className="sk-r-t">No se pudo buscar en tus datos; solo se muestran pantallas.</div> : null}
+        {remotos?.estado === 'error' && remotos.q === q ? <div className="sk-r-t">{t('m.pal_error')}</div> : null}
       </div>
     </Modal>
   );

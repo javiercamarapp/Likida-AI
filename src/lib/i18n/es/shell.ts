@@ -2,8 +2,6 @@
 // compilador exige las mismas claves. Los nombres del menú viven como `nav.n.<slug>` (ver nav.ts).
 export const shell = {
   // Pie del sidebar: organización
-  'nav.n.historial': 'Historial',
-  'nav.n.asistencia-y-emergencias': 'Asistencia y emergencias',
   'pie.org.titulo': 'Organización',
   'pie.org.sinDato': 'Sin dato',
   'pie.org.sinOrganizacion': 'Sin organización',
@@ -166,6 +164,8 @@ export const shell = {
   'cmd.pregunta.decide': '¿Qué espera mi decisión hoy?',
   'cmd.pregunta.resumen': 'Dame el resumen del día: negocio, agentes y costo de IA.',
   // Nombres del menú, pestañas y barras (llave = nombre en español sin acentos; ver nav.ts)
+  'nav.n.historial': 'Historial',
+  'nav.n.asistencia-y-emergencias': 'Asistencia y emergencias',
   'nav.n.agentes': 'Agentes',
   'nav.n.operacion': 'Operación',
   'nav.n.cuenta-y-conexiones': 'Cuenta y conexiones',
@@ -183,6 +183,15 @@ export const shell = {
   'nav.n.contratos': 'Contratos',
   'nav.n.contratistas': 'Contratistas',
   'nav.n.sistema': 'Sistema',
+  'nav.n.preguntale': 'Pregúntale',
+  'nav.n.liquidaciones': 'Liquidaciones',
+  'nav.n.necesitan-atencion': 'Necesitan atención',
+  'nav.n.datos-de-la-empresa': 'Datos de la empresa',
+  'nav.n.equipo-y-usuarios': 'Equipo y usuarios',
+  'nav.n.finanzas': 'Finanzas',
+  'nav.n.mapa-de-prospectos': 'Mapa de prospectos',
+  'nav.n.costo-de-ia': 'Costo de IA',
+  'nav.n.mi-perfil-y-seguridad': 'Mi perfil y seguridad',
   'nav.n.resumen': 'Resumen',
   'nav.n.pregunta-a-tus-datos': 'Pregunta a tus datos',
   'nav.n.viajes': 'Viajes',

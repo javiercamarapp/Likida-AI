@@ -13,7 +13,7 @@ export type VarianteError = 'panel' | 'admin' | 'agente';
 
 const SALIDA: Record<VarianteError, { href: string; clave: 'accion.inicio' | 'accion.resumen' }> = {
   panel: { href: '/', clave: 'accion.inicio' },
-  admin: { href: '/admin', clave: 'accion.resumen' },
+  admin: { href: '/admin/flotas', clave: 'accion.resumen' },
   agente: { href: '/', clave: 'accion.inicio' },
 };
 

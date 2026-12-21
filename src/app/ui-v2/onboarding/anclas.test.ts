@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { menuDashboardProto } from '@/app/dashboard/marco/menu-dashboard';
 import { hrefsDelMenu, menuPorPerfil } from '@/app/dashboard/shell/menu-por-perfil';
 import { ANCLAS_DERIVADAS, anclaNav } from './anclas';
 import { ANCLA_BLOQUE, ANCLA_TITULO, PANTALLAS } from './pantallas';
@@ -37,8 +38,9 @@ describe('anclas del recorrido', () => {
   });
 
   it('el ítem del menú de cada pantalla lleva su ancla nav-<ruta> (mismo cálculo que el menú)', () => {
-    expect(FUENTE).toMatch(/data-tour=\{`nav-\$\{anclaDe\(item\.href\)\}`\}/);
-    expect(FUENTE).toMatch(/data-tour=\{`nav-\$\{anclaDe\(it\.href\)\}`\}/);
+    expect(FUENTE).toMatch(/data-tour=\{d\.ancla \? `nav-\$\{d\.ancla\}` : undefined\}/);
+    const anclas = menuDashboardProto({ rol: 'flota_admin' }).grupos.flatMap((g) => g.items.map((d) => [`nav-${d.ancla}`, anclaNav(d.href)]));
+    for (const [pintada, esperada] of anclas) expect(pintada).toBe(esperada);
     expect(FUENTE).toContain('data-tour="nav-notificaciones"');
   });
 
@@ -75,7 +77,7 @@ describe('anclas del recorrido', () => {
     const faltan: string[] = [];
     for (const [ruta, d] of Object.entries(PANTALLAS)) {
       const texto = archivosDe(ruta).map((f) => readFileSync(f, 'utf8')).join('\n');
-      if (!/MarcoPagina|EncabezadoPagina|Esqueleto(?:Portada|TablaMaestra|PanelCifras|Ficha|Configuracion)|MarcoConfigAgente/.test(texto)) {
+      if (!/MarcoPagina|EncabezadoPagina|Esqueleto(?:Portada|TablaMaestra|PanelCifras|Ficha|Configuracion)|MarcoConfigAgente|MarcoViajes|MarcoConexiones/.test(texto)) {
         sinEncabezado.push(ruta);
         // Sin el encabezado compartido, la pantalla pone el ancla de título en su propio encabezado.
         if (!/data-onboarding="pantalla\.titulo"/.test(texto)) faltan.push(`${ruta}: pantalla.titulo propio`);

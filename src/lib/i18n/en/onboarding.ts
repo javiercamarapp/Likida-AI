@@ -21,7 +21,7 @@ export const onboarding: Record<keyof typeof onboardingEs, string> = {
   'tour.ir.texto_pestana': 'Open “{menu}” in the menu and pick the “{pestana}” tab. If you prefer, press Take me there and I will do it for you.',
   'tour.ir.verbo': 'Click',
   'asistente.puesta': 'Setup',
-  'asistente.arranque': 'Startup',
+  'asistente.perfil': 'Fleet profile',
   'agente.titulo': 'Agent: {nombre}',
   'agente.ir.titulo': 'Open {nombre}',
   'agente.ir.texto': 'Click “{nombre}” in the menu. If you prefer, press Take me there.',

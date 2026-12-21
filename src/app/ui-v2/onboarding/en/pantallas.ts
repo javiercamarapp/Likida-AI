@@ -23,9 +23,9 @@ export const PANTALLAS_EN: Readonly<Record<string, PantallaEn>> = {
       cinco_agentes: { que: 'Your five agents at a glance: what each one did and what is waiting for a person.', claveTitulo: 'One card per agent', claveTexto: 'Each card leads to its agent’s screen. There you decide what the agent cannot decide alone.' },
       encargado: { que: 'What to dispatch and chase today. Your role sees operations, without money.', claveTitulo: 'Unassigned and load per driver', claveTexto: 'Below you see unassigned trips, load per driver and recent trips. The Dispatch button creates a trip.' },
     } }),
-  '/dashboard/contador': p(
-    'Verified money and the paperwork behind it, with its basis cited.',
-    'Money and paperwork, side by side', 'Each figure comes with its receipt and its basis. If the paperwork is missing, the figure is not taken as good.'),
+  '/dashboard/agentes': p(
+    'Your agents: which are active, what they have done and what is waiting for your decision.',
+    'Each agent, with its real work', 'Open one to see its inbox and its settings. The ones marked “Coming soon” do not work in your account yet.'),
   '/dashboard/chat': p(
     'Ask about your trips and settlements in plain language. It answers with your fleet’s data.',
     'Write as you would ask a colleague', 'If the data does not exist, the answer says so. Use it to cross-check a figure before you sign it.'),

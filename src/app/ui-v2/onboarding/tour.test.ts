@@ -92,7 +92,7 @@ describe('recorrido derivado del menú', () => {
     const cinco = construirRecorrido('flota_admin', 'cinco_agentes', 'completo')!.pasos.at(-1)!;
     expect(cinco.cta?.ruta).toBe('/dashboard/puesta-en-marcha');
     const flota = construirRecorrido('flota_admin', null, 'completo')!.pasos.at(-1)!;
-    expect(flota.cta?.ruta).toBe('/dashboard/arranque');
+    expect(flota.cta?.ruta).toBe('/dashboard/onboarding');
     expect(construirRecorrido('contador', 'cinco_agentes', 'completo')!.pasos.at(-1)!.cta).toBeUndefined();
   });
 

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { menuAdminProto } from './marco/menu-admin';
+import { menuDashboardProto } from '../dashboard/marco/menu-dashboard';
+import { destinoActivo } from '../ui-proto/marco/tipos';
 import { SECCIONES } from './rutas';
 
 // El marco de /admin y el del dashboard son EL MISMO componente (`ui-proto/marco/marco.tsx`, el del prototipo, 21-dic-2026) con el
@@ -30,10 +32,30 @@ describe('marco de /admin = marco del dashboard', () => {
     expect(grupos.map((g) => g.titulo).join(' ')).not.toMatch(/Plataforma/);
   });
 
-  it('el conteo de la Bandeja llega como insignia solo si es positivo (un null o un 0 no se pintan)', () => {
-    const bandeja = (c: Record<string, number | null>) => menuAdminProto(c).grupos[0].items.find((d) => d.href === '/admin/tu-turno');
-    expect(bandeja({ '/admin/tu-turno': 4 })?.contador).toBe(4);
-    expect(bandeja({ '/admin/tu-turno': 0 })?.contador).toBeUndefined();
-    expect(bandeja({ '/admin/tu-turno': null })?.contador).toBeUndefined();
+  it('el conteo de Aprobaciones llega como insignia solo si es positivo (un null o un 0 no se pintan)', () => {
+    const conteo = (c: Record<string, number | null>) => menuAdminProto(c).grupos[0].items.find((d) => d.href === '/admin/aprobaciones')?.contador;
+    expect(conteo({ '/admin/aprobaciones': 4 })).toBe(4);
+    expect(conteo({ '/admin/tu-turno': 2 })).toBe(2);
+    expect(conteo({ '/admin/aprobaciones': 0 })).toBeUndefined();
+    expect(conteo({ '/admin/aprobaciones': null })).toBeUndefined();
+  });
+
+  it('sin flota elegida la casa es Flotas y no aparece nada de un cliente; con flota, sus grupos van antes que los del back-office', () => {
+    const sin = menuAdminProto();
+    expect(sin.inicio).toBe('/admin/flotas');
+    expect(sin.grupos.map((g) => g.titulo)).toEqual(['Negocio', 'Ventas', 'Finanzas', 'Sistema']);
+    expect([...sin.grupos.flatMap((g) => g.items), ...sin.rail, ...sin.dock, ...sin.menuCuenta].filter((d) => !d.href.startsWith('/admin'))).toEqual([]);
+    const con = menuAdminProto({}, menuDashboardProto({ rol: 'superadmin' }));
+    expect(con.inicio).toBe('/dashboard');
+    expect(con.grupos.map((g) => g.titulo)).toEqual(['Inicio', 'Operación', 'Cuenta', 'Negocio', 'Ventas', 'Finanzas', 'Sistema']);
+    const hrefs = con.buscables.map((b) => b.href);
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+  });
+
+  it('el Mapa de prospectos y el Cerebro comparten dirección: solo uno se enciende, según la vista', () => {
+    const destinos = menuAdminProto().grupos.flatMap((g) => g.items);
+    expect(destinoActivo('/admin/mapa-prospectos', destinos)).toBe('/admin/mapa-prospectos');
+    expect(destinoActivo('/admin/mapa-prospectos', destinos, 'mapa')).toBe('/admin/mapa-prospectos?vista=mapa');
+    expect(destinoActivo('/admin/flotas/abc', destinos, 'demo')).toBe('/admin/flotas');
   });
 });

@@ -2,7 +2,7 @@
 
 Este es el único sistema de estilos del panel nuevo. Copia `~/likida-rediseno-skipper/prototipo/01-base.html`: tipografía Urbanist, paleta en grises con negro como color de acción, barra superior en píldora, riel negro flotante, dock en móvil y entradas animadas.
 
-Desde el 21 de diciembre de 2026 lo usan el marco de `/dashboard` y el de `/admin`, además del Inicio (`dashboard/inicio-proto.tsx`).
+Desde el 21 de diciembre de 2026 lo usan el marco de `/dashboard` y el de `/admin`, además del Inicio (`dashboard/inicio-proto.tsx`) y Agentes (`dashboard/agentes/vista.tsx`).
 
 ## Archivos
 
@@ -43,7 +43,18 @@ Desde el 21 de diciembre de 2026 lo usan el marco de `/dashboard` y el de `/admi
    - Hay un enlace «Saltar al contenido».
    - Los objetivos táctiles miden 44 px con `pointer: coarse`.
 
+## Idiomas
+
+- Los textos del marco, del Inicio y de Agentes viven en el namespace `proto` (`src/lib/i18n/{es,en}/proto.ts`).
+- Los nombres de destino salen de `nav.n.<slug>` del namespace `shell`, igual que las pestañas. Un nombre nuevo de menú necesita su clave en los dos idiomas.
+- En `DestinoMarco`, `sub` es una **clave** de `proto`, no un texto.
+
+## El superadmin y sus dos menús
+
+- Sin flota elegida, `/admin` pinta solo el back-office. Con una flota elegida, los dos layouts suman los grupos de esa flota.
+- `/dashboard` recibe el back-office por la prop `backOffice` de `MarcoDashboard`, solo para el superadmin y nunca mientras previsualiza otro rol (`?rol=`).
+- `extraCuenta` y `extraCajon` añaden renglones al menú de la cuenta y a la hoja «Más». Hoy llevan el botón que relanza el recorrido guiado.
+
 ## Pendiente
 
-- **Inglés.** Los textos del marco y del Inicio están solo en español, porque el diccionario vive en `src/lib/i18n` y esta rama no lo toca. La guarda `i18n_deuda` lo marca.
-- **Pantallas por portar.** Las pantallas que no son el Inicio siguen con piezas de ui-v2 dentro de `EnvolturaLegada`.
+- **Pantallas por portar.** Las rutas que no están en `marco/rutas-proto.ts` siguen con piezas de ui-v2 dentro de `EnvolturaLegada`.

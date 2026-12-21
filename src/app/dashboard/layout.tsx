@@ -26,6 +26,7 @@ import '../ui-v2/paginas.css';
 import '../ui-v2/paginas-dominio.css';
 import '../ui-proto/proto.css';
 import MarcoDashboard from './marco/marco-dashboard';
+import { buscablesBackOffice, gruposBackOffice } from '../admin/marco/menu-admin';
 import EnvolturaLegada from './marco/envoltura-legada';
 import { ProveedorNotificaciones } from '../admin/ui/notificaciones';
 import { ROL_BADGE, type RolAppUser } from '@/lib/auth/provisionar';
@@ -201,6 +202,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           {...(Object.keys(insignias).length > 0 ? { insignias } : {})}
           {...(organizacion !== undefined ? { organizacion } : {})}
           {...(flotas !== undefined ? { flotas } : {})}
+          {...(sesion.rol === 'superadmin' ? { backOffice: { grupos: gruposBackOffice(), buscables: buscablesBackOffice() } } : {})}
           campana={campanaFinal} salir={salir} antes={<AvisoRol rolReal={sesion.rol} />}
         >
           {/* El área del menú (la etiqueta y las pestañas sobre cada título de las páginas que aún no se rediseñan). */}
@@ -212,7 +214,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   // El motor del recorrido envuelve TODO el chrome (no solo la página): el menú Guía vive en la barra superior y necesita su contexto.
   // Idioma de la interfaz (i18n P0): cookie > preferencia del usuario > es. El layout RAÍZ no lo lee (públicas estáticas).
-  const idiomaDatos = await datosParaProveedor(['shell', 'operacion', 'avisos', 'resto', 'errores', 'graficas', 'dinero', 'agentes', 'mensajes', 'dashboard_a', 'dashboard_b', 'onboarding', 'ui_comun']);
+  const idiomaDatos = await datosParaProveedor(['shell', 'operacion', 'avisos', 'resto', 'errores', 'graficas', 'dinero', 'agentes', 'mensajes', 'dashboard_a', 'dashboard_b', 'onboarding', 'ui_comun', 'proto']);
   const arbol = onb && onb.principal ? (
     <TourProvider
       recorridos={onb.recorridos} ambito={`${tenantDelMenu ?? 'sin'}:${sesion.userId}`}

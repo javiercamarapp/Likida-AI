@@ -96,11 +96,13 @@ export function Boton({ variante = 's', tam, icono, children, ...resto }: {
 }
 
 /** El mismo botón como enlace (navegación). */
-export function BotonEnlace({ href, variante = 's', tam, icono, children, clase }: {
+export function BotonEnlace({ href, variante = 's', tam, icono, children, clase, etiqueta }: {
   href: string; variante?: 'p' | 's' | 'g' | 'd'; tam?: 'sm' | 'l'; icono?: NombreIcono; children?: ReactNode; clase?: string;
+  /** Nombre accesible cuando el texto visible se repite («Abrir» en varias tarjetas). */
+  etiqueta?: string;
 }) {
   return (
-    <Link href={href} className={une('btn', `btn-${variante}`, tam && `btn-${tam}`, clase)}>
+    <Link href={href} aria-label={etiqueta} className={une('btn', `btn-${variante}`, tam && `btn-${tam}`, clase)}>
       {icono ? <Icono nombre={icono} /> : null}
       {children}
     </Link>

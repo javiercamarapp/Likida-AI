@@ -3,8 +3,6 @@ import type { shell as shellEs } from '../es/shell';
 // «shell» en inglés (US). El tipo exige EXACTAMENTE las claves de es: una que falte o sobre no compila. Glosario:
 // scratchpad/i18n/GLOSARIO.md («Cerrar sesión» = Sign out).
 export const shell: Record<keyof typeof shellEs, string> = {
-  'nav.n.historial': 'History',
-  'nav.n.asistencia-y-emergencias': 'Assistance and emergencies',
   'pie.org.titulo': 'Organization',
   'pie.org.sinDato': 'No data',
   'pie.org.sinOrganizacion': 'No organization',
@@ -158,6 +156,8 @@ export const shell: Record<keyof typeof shellEs, string> = {
   'cmd.pregunta.decide': 'What is waiting for my decision today?',
   'cmd.pregunta.resumen': 'Give me the summary of the day: business, agents and AI cost.',
   // Nombres del menú, pestañas y barras (llave = nombre en español sin acentos; ver nav.ts)
+  'nav.n.historial': 'History',
+  'nav.n.asistencia-y-emergencias': 'Assistance and emergencies',
   'nav.n.agentes': 'Agents',
   'nav.n.operacion': 'Operations',
   'nav.n.cuenta-y-conexiones': 'Account and connections',
@@ -175,6 +175,15 @@ export const shell: Record<keyof typeof shellEs, string> = {
   'nav.n.contratos': 'Contracts',
   'nav.n.contratistas': 'Contractors',
   'nav.n.sistema': 'System',
+  'nav.n.preguntale': 'Ask',
+  'nav.n.liquidaciones': 'Settlements',
+  'nav.n.necesitan-atencion': 'Need attention',
+  'nav.n.datos-de-la-empresa': 'Company details',
+  'nav.n.equipo-y-usuarios': 'Team and users',
+  'nav.n.finanzas': 'Finance',
+  'nav.n.mapa-de-prospectos': 'Prospect map',
+  'nav.n.costo-de-ia': 'AI cost',
+  'nav.n.mi-perfil-y-seguridad': 'My profile and security',
   'nav.n.resumen': 'Overview',
   'nav.n.pregunta-a-tus-datos': 'Ask your data',
   'nav.n.viajes': 'Trips',

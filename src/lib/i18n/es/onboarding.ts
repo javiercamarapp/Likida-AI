@@ -14,7 +14,7 @@ export const onboarding = {
   'tour.ir.texto_pestana': 'Abre «{menu}» en el menú y elige la pestaña «{pestana}». Si prefieres, pulsa Llévame y lo hago por ti.',
   'tour.ir.verbo': 'Aprieta',
   'asistente.puesta': 'Puesta en marcha',
-  'asistente.arranque': 'Arranque',
+  'asistente.perfil': 'Perfil de la flota',
   // Un recorrido corto por agente
   'agente.titulo': 'Agente: {nombre}',
   'agente.ir.titulo': 'Abre {nombre}',
