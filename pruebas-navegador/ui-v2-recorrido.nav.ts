@@ -20,6 +20,7 @@
  */
 import { test, expect, type Page } from './apoyo/fixture';
 import { reiniciarGuiaDe } from './apoyo/guia';
+import { enlaceDelMenu } from './apoyo/navegacion';
 import { CORREOS, entrar } from './apoyo/sesion';
 
 test.skip(process.env.LIKIDA_UI_V2_FORZAR !== '1', 'solo corre con LIKIDA_UI_V2_FORZAR=1 en el servidor');
@@ -49,8 +50,10 @@ test('primer ingreso: invita, no abre solo, y «Recorrido corto» abre la tarjet
   await invitacion(page).getByRole('button', { name: 'Recorrido corto' }).click();
   await expect(tarjeta(page)).toBeVisible();
   expect(await numeroDePaso(page)).toBe(1);
-  // La página sigue operable: el menú recibe clics con la tarjeta abierta (la capa no los captura).
-  await page.locator('[data-tour="nav-despacho"]').first().click({ trial: true });
+  // La página sigue operable: el menú recibe clics con la tarjeta abierta (la capa no los captura). En v2 el destino vive en un grupo
+  // de la barra superior: abrir el grupo es un clic real y el enlace, ya visible, recibe el de prueba.
+  await (await enlaceDelMenu(page, '/dashboard/despacho')).click({ trial: true });
+  await expect(tarjeta(page)).toBeVisible();
 });
 
 test('el recorrido corto se recorre hasta el final y deja «terminado»', async ({ page }) => {

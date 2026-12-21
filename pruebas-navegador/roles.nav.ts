@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './apoyo/fixture';
 import { ESTADOS, MARCA_CONSOLA } from './apoyo/sesion';
 import { abrirDetalleDeViaje, abrirNuevoViaje } from './apoyo/viajes';
+import { enlaceDelMenu } from './apoyo/navegacion';
 import { getLocalE2E } from '../scripts/ci/e2e/entorno-local.mjs';
 
 const AJENO = '22222222-eeee-4eee-8eee-222222222222';
@@ -24,7 +25,8 @@ test.describe('encargado: operación sin cifras ni administración', () => {
     expect(await page.content()).not.toMatch(/10,600|\\"anticipo\\":10600/);
     await expect(page.locator('body')).not.toContainText('10,600');
     await expect(page.getByRole('columnheader', { name: /Anticipo/i })).toHaveCount(0);
-    await page.locator('a[href="/dashboard/despacho"]').first().click();
+    // Desde el menú del shell, no desde las pestañas de la página: en v2 Despacho vive en un grupo de la barra superior.
+    await (await enlaceDelMenu(page, '/dashboard/despacho')).click();
     await expect(page).toHaveURL(/\/dashboard\/despacho$/);
     // F26: el alta vive en un cajón que abre «Nuevo viaje»; dentro está «Crear viaje».
     await abrirNuevoViaje(page);
