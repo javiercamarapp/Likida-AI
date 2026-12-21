@@ -29,16 +29,17 @@ import { CORREOS, entrar } from './apoyo/sesion';
 /** Escapa TODO metacaracter de regex (incluida la barra invertida) para armar un RegExp desde una ruta. */
 const escaparRegex = (t: string) => t.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
 
+// /dashboard/mapa ya no está en el menú: se fusionó con «En vivo» (Fase 4c) y solo redirige ahí, así que aquí «rebotaría».
 const ROLES = [
   {
     nombre: 'dueño', correo: CORREOS.perfilDueno, ip: '10.77.0.1',
-    menu: ['/dashboard/despacho', '/dashboard/viajes', '/dashboard/operadores', '/dashboard/unidades', '/dashboard/mapa', '/dashboard/carta-porte',
+    menu: ['/dashboard/despacho', '/dashboard/viajes', '/dashboard/operadores', '/dashboard/unidades', '/dashboard/viajes-en-vivo', '/dashboard/carta-porte',
       '/dashboard/chat', '/dashboard/agentes/liquidacion', '/dashboard/agentes/peajes', '/dashboard/agentes/carta-porte', '/dashboard/conexiones', '/dashboard/usuarios', '/dashboard/mi-perfil'],
     negadas: ['/dashboard/facturacion', '/dashboard/rentabilidad', '/dashboard/suscripcion'],
   },
   {
     nombre: 'encargado', correo: CORREOS.perfilEncargado, ip: '10.77.0.2',
-    menu: ['/dashboard/despacho', '/dashboard/viajes', '/dashboard/operadores', '/dashboard/unidades', '/dashboard/mapa', '/dashboard/carta-porte', '/dashboard/agentes/carta-porte', '/dashboard/mi-perfil'],
+    menu: ['/dashboard/despacho', '/dashboard/viajes', '/dashboard/operadores', '/dashboard/unidades', '/dashboard/viajes-en-vivo', '/dashboard/carta-porte', '/dashboard/agentes/carta-porte', '/dashboard/mi-perfil'],
     negadas: ['/dashboard/agentes/liquidacion', '/dashboard/agentes/peajes', '/dashboard/conexiones', '/dashboard/usuarios', '/dashboard/chat'],
   },
   {
