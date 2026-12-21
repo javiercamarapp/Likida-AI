@@ -141,7 +141,19 @@ export default async function ArcoPage({ searchParams }: { searchParams: Promise
       }
       // A36-R03-03: si no se pudieron omitir las entregas de liquidación por
       // correo pendientes del operador, se DICE (podrían salir a su correo).
-      const aviso = r.errorEntregas ? ' ' + tr('arco.page.atencionNoSePudieron', { errorEntregas: r.errorEntregas }) : '';
+      // A78-LEG-01 [ALTO]: y lo mismo con los otros dos errores que el repo ya
+      // devuelve en `conEntregas` (`repo.ts:2135-2139`) y que esta pantalla
+      // —su ÚNICO llamador— se callaba. Con Storage caído la cara del titular
+      // sigue descargable SIN SESIÓN del bucket público `avatares` (0046:18) y
+      // con la evidencia sin anonimizar sigue citando al operador por nombre,
+      // mientras el resultado se leía limpio y la constancia afirmaba «se quitó
+      // tu foto». Mismo patrón que A77-BAK-01, una capa más arriba: no se
+      // afirma un borrado que no ocurrió.
+      const aviso = [
+        r.errorEntregas ? tr('arco.page.atencionNoSePudieron', { errorEntregas: r.errorEntregas }) : '',
+        r.errorAvatar ? tr('arco.page.atencionNoSeBorroFoto', { errorAvatar: r.errorAvatar }) : '',
+        r.errorEvidencia ? tr('arco.page.atencionNoSeAnonimizoEvidencia', { errorEvidencia: r.errorEvidencia }) : '',
+      ].filter(Boolean).map((x) => ' ' + x).join('');
       return r.avisada
         ? { ok: tr('arco.page.seConfirmoPorWhatsapp', { ALCANCE_CANCELACION: alcanceCancelacion(tr), aviso }) }
         : { ok: tr('arco.page.laConfirmacionNoSalio', { ALCANCE_CANCELACION: alcanceCancelacion(tr), v: r.errorAviso ? ` (${r.errorAviso})` : '', aviso }) };

@@ -97,7 +97,7 @@ export default async function IntegracionesPage() {
         { etiqueta: t('integraciones.kpi_atencion'), valor: conectores.filter((c) => c.tono === 'warn').length, formato: 'entero', tono: conectores.some((c) => c.tono === 'warn') ? 'warn' : undefined },
         { etiqueta: t('integraciones.kpi_faltan'), valor: conectores.filter((c) => c.tono === 'bad').length, formato: 'entero', tono: conectores.some((c) => c.tono === 'bad') ? 'bad' : undefined },
         r === null
-          ? { etiqueta: t('integraciones.kpi_modelos'), valor: null, estado: 'vacio' as const, mensaje: t('integraciones.no_se_pudo_leer_el_gasto') }
+          ? { etiqueta: t('integraciones.kpi_modelos'), valor: null, estado: 'error' as const, mensaje: t('integraciones.no_se_pudo_leer_el_gasto') }
           : { etiqueta: t('integraciones.kpi_modelos'), valor: r.porModelo.length, formato: 'entero' as const },
       ]), t('a1r4.observado'))}
     >

@@ -178,7 +178,7 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
     { etiqueta: tr('descargaSat.vista.esperanQueTuDecidas'), info: 'descarga_sat.ambiguos', icono: <Icono icono={FileQuestion} />, valor: c?.ambiguos ?? null, formato: 'entero', nota: tr('descargaSat.vista.variosGastosEmpatanLikida') },
     { etiqueta: tr('descargaSat.vista.sinGastoQueLes'), info: 'descarga_sat.disponibles', icono: <Icono icono={FileCheck2} />, valor: c?.disponibles ?? null, formato: 'entero', nota: tr('descargaSat.vista.puedeSerUnGasto') },
   ];
-  const cifras: PropsCifra[] = cifrasBase.map((x) => ({ ...x, matiz: 8 as const, ...(x.valor === null ? { estado: 'vacio' as const, mensaje: tr('descargaSat.vista.noSePudoLeer') } : {}) }));
+  const cifras: PropsCifra[] = cifrasBase.map((x) => ({ ...x, matiz: 8 as const, ...(x.valor === null ? { estado: 'error' as const, mensaje: tr('descargaSat.vista.noSePudoLeer') } : {}) }));
 
   // Precondición de «Pedir al SAT»: sin proveedor, sin buzón declarado o con la descarga pausada no hay nada que pedir (y se dice por qué).
   const motivoBloqueo: string | null = !proveedor.configurado ? tr('descargaSat.panel.proveedorPendiente')

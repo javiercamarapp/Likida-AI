@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tieneCifrasDeDinero, cifrasSinRespaldo, cardinalesEnPalabras } from './cifras';
+import { tieneCifrasDeDinero, cifrasSinRespaldo, cardinalesEnPalabras, hablaDeDineroSinCifraVerificable } from './cifras';
 
 describe('tieneCifrasDeDinero', () => {
   it('marca las formas de dinero que sí escribe el agente', () => {
@@ -543,5 +543,45 @@ describe('AG/SEG/TC-32C11-C1 — una preposición no convierte un monto en un a�
       expect(cifrasSinRespaldo(t, estado), t).not.toContain(2026);
     for (const t of ['en 2026', 'el ejercicio 2026', 'del 2026 al 2027'])
       expect(tieneCifrasDeDinero(t), t).toBe(false);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// A79-PRU-01 — `hablaDeDineroSinCifraVerificable` no tenía NI UNA prueba en todo
+// el repo, y es la capa que distingue «verificado y correcto» de «no se pudo
+// verificar» en el backstop anti-cifra-inventada (`cuadre/guardia.ts:112`).
+//
+// Por qué importa: `cifrasSinRespaldo` devuelve `[]` cuando el monto va en
+// palabras («ocho mil pesos»), y `[]` significa «todo respaldado». Sin esta
+// función, `guardia.ts` cae en el `else`, ve `fuera.length === 0` y devuelve el
+// texto del modelo TAL CUAL, con el sello de la guardia puesto. Es exactamente
+// la regla que define al producto: nunca inventar una cifra.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('A79-PRU-01: hablaDeDineroSinCifraVerificable', () => {
+  it('un monto escrito en PALABRAS habla de dinero y no deja cifra que cotejar', () => {
+    // El caso del hallazgo: el anticipo era 8,000 y lo comprobado 6,000 (sobran 2,000),
+    // y el modelo contesta en palabras. No hay número que extraer: no es «verificado», es «no verificable».
+    for (const t of ['te sobran ocho mil pesos', 'quedaron ochocientos pesos a favor', 'faltan dos mil pesos por comprobar']) {
+      expect(tieneCifrasDeDinero(t), t).toBe(true);
+      expect(cifrasSinRespaldo(t, []).length === 0, `${t}: cifrasSinRespaldo sola diría "todo respaldado"`).toBe(false);
+      expect(hablaDeDineroSinCifraVerificable(t), t).toBe(true);
+    }
+  });
+
+  it('un texto que NO habla de dinero no es «no verificable»: es simplemente ajeno', () => {
+    for (const t of ['ya quedó registrado el viaje', 'mándame la foto del ticket', ''])
+      expect(hablaDeDineroSinCifraVerificable(t), t).toBe(false);
+  });
+
+  it('un monto con NÚMERO sí es verificable: esta función lo deja pasar a cotejo', () => {
+    // Con número hay algo que cotejar, así que el camino correcto es `cifrasSinRespaldo`, no esta guarda.
+    for (const t of ['te sobran $2,000', 'sobró 500', 'faltan 1,500.00 por comprobar'])
+      expect(hablaDeDineroSinCifraVerificable(t), t).toBe(false);
+  });
+
+  it('un año suelto NO lo vuelve verificable (los años se quitan antes de buscar el monto)', () => {
+    // `sinAniosQueNoSeanMonto` quita el 2026: lo que queda es «ocho mil pesos», sin cifra que cotejar.
+    const t = 'en 2026 te sobran ocho mil pesos';
+    expect(hablaDeDineroSinCifraVerificable(t)).toBe(true);
   });
 });

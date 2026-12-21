@@ -240,7 +240,7 @@ export async function PanelBandeja({
         { etiqueta: tr('descargaSat.bandeja.vista.cifraResueltos'), info: 'descarga_sat.casados', valor: c === null ? null : c.casados + c.ignorados, nota: tr('descargaSat.bandeja.vista.cifraResueltosNota') },
       ] as PropsCifra[]).map((x): PropsCifra => ({
         ...x, formato: 'entero', matiz: 8,
-        ...(x.valor === null ? { estado: 'vacio' as const, mensaje: tr('descargaSat.bandeja.vista.noSePudoLeer', { error: '' }) } : {}),
+        ...(x.valor === null ? { estado: 'error' as const, mensaje: tr('descargaSat.bandeja.vista.noSePudoLeer', { error: '' }) } : {}),
       }))}
       etiquetaCifras={tr('descargaSat.bandeja.vista.queBajoDelBuzon')}
       selloCifras={selloHoy(tr('descargaSat.vista.buzonDelSat'))}

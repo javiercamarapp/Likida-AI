@@ -241,7 +241,7 @@ export default async function CombustibleCasetasPage({
           icono: <Icono icono={Fuel} />,
           // A23-ALTO: una lectura caída NO se pinta como "0 litros elegibles": es una cifra fiscal; sin lectura, «—» con su mensaje.
           etiqueta: tr('combustibleCasetas.page.litrosParaEstimulo'), info: 'combustible_casetas.litros_elegibles', valor: acred ? acred.litrosDiesel : null, formato: 'litros',
-          ...(acred === null ? { estado: 'vacio' as const, mensaje: tr('combustibleCasetas.page.noSePudoLeer') } : {}),
+          ...(acred === null ? { estado: 'error' as const, mensaje: tr('combustibleCasetas.page.noSePudoLeer') } : {}),
           nota: vl.nota,
         },
         {
@@ -249,7 +249,7 @@ export default async function CombustibleCasetasPage({
           // Sin comprobantes el valor es null: «—», nunca un «0 %» que se lea como «todo facturado». «sin comprobantes» y «la consulta falló» no comparten mensaje.
           etiqueta: tr('combustibleCasetas.panel.sinCfdi'), info: 'combustible_casetas.sin_cfdi', valor: sinCfdiEstado.pct, formato: 'porcentaje',
           ...(sinCfdiEstado.estado === 'error'
-            ? { estado: 'vacio' as const, mensaje: tr('combustibleCasetas.page.noSePudoLeer2') }
+            ? { estado: 'error' as const, mensaje: tr('combustibleCasetas.page.noSePudoLeer2') }
             : sinCfdiEstado.estado === 'sin_datos'
               ? { estado: 'vacio' as const, mensaje: tr('combustibleCasetas.page.sinComprobantesDeEstos') }
               : {}),

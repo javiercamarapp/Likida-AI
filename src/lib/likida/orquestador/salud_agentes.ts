@@ -27,7 +27,13 @@ export const AGENTES_VIGILADOS: readonly AgenteVigilado[] = [
   { id: 'conductor', etiqueta: 'Conductor (ciclo del chofer)', cron: 'conductor-hitos', corridas: 'conductores', pantalla: '/dashboard/agentes/conductores', destino: 'jefe_de_trafico' },
   { id: 'vigia', etiqueta: 'Vigía (servicio al cliente)', cron: 'vigia', corridas: null, pantalla: '/dashboard/agentes/vigia', destino: 'mesa_de_control' },
   { id: 'buzon', etiqueta: 'Buzón de facturas', cron: 'buzon-entrega', corridas: 'facturas', pantalla: '/dashboard/agentes/facturas', destino: 'contador' },
-  { id: 'cobranza', etiqueta: 'Cobranza', cron: 'runner', corridas: 'cobranza', pantalla: '/dashboard/agentes/cobranza', destino: 'contador' },
+  // A77-AGE-01: el cron es `escalar`, NO `runner`. El runner no despacha a Cobranza
+  // (`runner_habilitado` nace `false`, 0123:36; `cobranza` no está en
+  // `AGENTES_DESPACHABLES`); quien llama `ejecutarCobranzaGlobal` es
+  // `api/cron/escalar/route.ts:398`, y ese mismo motor escribe las corridas
+  // `'cobranza'` (`agentes/cobranza.ts:670`). El par lo deriva del fuente
+  // `salud_cobranza_cron_real.test.ts`, para que no vuelva a torcerse en silencio.
+  { id: 'cobranza', etiqueta: 'Cobranza', cron: 'escalar', corridas: 'cobranza', pantalla: '/dashboard/agentes/cobranza', destino: 'contador' },
   { id: 'peajes', etiqueta: 'Peajes', cron: 'peajes', corridas: 'peajes', pantalla: '/dashboard/agentes/peajes', destino: 'liquidacion' },
   { id: 'autofactura', etiqueta: 'Autofactura', cron: 'portales-vivos', corridas: null, pantalla: '/dashboard/agentes/facturas', destino: 'contador' },
   { id: 'liquidacion', etiqueta: 'Liquidación', cron: 'liquidaciones-externas', corridas: 'liquidacion', pantalla: '/dashboard/agentes/liquidacion', destino: 'liquidacion' },

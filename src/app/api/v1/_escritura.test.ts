@@ -880,3 +880,64 @@ describe('POST /v1/unidades', () => {
     expect(crearUnidad).not.toHaveBeenCalled();
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// AUDITORÍA 73 · A73-BAK-01 — el trinquete del tope de LOTE.
+//
+// El tope de cuerpo y el tope de FILAS son dos números distintos que tienen que
+// ser compatibles, y nada los ataba: `MAX_CUERPO_BYTES` (16 KB) se midió contra
+// un viaje de ~500 B, mientras el OpenAPI prometía lotes de `FILAS_POR_TANDA`
+// (200) filas. El lote rebotaba por BYTES antes de llegar al conteo de filas,
+// así que el 400 que la ruta imprime («pártelo en tandas de 200») era un remedio
+// que no curaba.
+//
+// Esta guarda hace la aritmética explícita: el peor caso que el CONTRATO admite
+// —200 filas con cada campo en el `maxLength` que el schema declara— tiene que
+// caber en `MAX_CUERPO_LOTE_BYTES`. Sale roja si alguien sube
+// `FILAS_POR_TANDA`, alarga un campo del lote o baja el tope, que son las tres
+// formas de volver a cerrar el alta masiva sin darse cuenta.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('el lote que el contrato promete cabe en el tope de cuerpo (A73-BAK-01)', () => {
+  const r = (n: number) => 'x'.repeat(n);
+
+  it('200 filas al maxLength declarado caben, en las tres rutas de lote', async () => {
+    const { FILAS_POR_TANDA } = await import('@/lib/likida/importacion/archivo');
+    const { MAX_CUERPO_LOTE_BYTES } = await import('./_escritura');
+    const n = FILAS_POR_TANDA;
+
+    // Los `maxLength` son los de `FILA_UNIDAD_LOTE` y `FILA_OPERADOR_LOTE` en
+    // `openapi/route.ts`. Se copian aquí a propósito: si el schema los alarga y
+    // esta guarda no se actualiza, el lote deja de caber y la guarda tiene que
+    // enterarse de que ya no mide el peor caso.
+    const peores: Array<[string, unknown]> = [
+      ['POST /v1/unidades', { terminalId: r(36), unidades: Array.from({ length: n }, () => ({
+        numeroEconomico: r(40), placas: r(20), marca: r(60), modelo: r(60),
+        anio: '2028', polizaVence: '2027-03-15', permisoSictVence: '2027-06-30', verificacionVence: '2027-01-31',
+      })) }],
+      ['POST /v1/operadores', { operadores: Array.from({ length: n }, () => ({
+        nombre: r(120), telefono: r(25), numeroEmpleado: r(40), correo: r(254),
+        rfc: r(13), licencia: r(40), licenciaTipo: r(10), licenciaVence: '2027-01-31',
+      })) }],
+      ['POST /v1/liquidaciones-externas/acuses/confirmar', { ids: Array.from({ length: n }, () => ({
+        id: r(36), respuestaEn: '2026-12-11T11:00:00.000Z',
+      })) }],
+    ];
+
+    for (const [ruta, cuerpo] of peores) {
+      const bytes = Buffer.byteLength(JSON.stringify(cuerpo), 'utf8');
+      expect(bytes, `${ruta}: ${n} filas pesan ${bytes} B y el tope de lote es ${MAX_CUERPO_LOTE_BYTES} B`)
+        .toBeLessThanOrEqual(MAX_CUERPO_LOTE_BYTES);
+      // Y el supuesto que justifica que exista un tope aparte: ninguno de los
+      // tres cabía en los 16 KB de omisión. Si alguno cupiera, este tope
+      // separado habría dejado de hacer falta para esa ruta.
+      expect(bytes, `${ruta} sí cabía en MAX_CUERPO_BYTES; revisa si el tope de lote sigue hablando de esta ruta`)
+        .toBeGreaterThan(MAX_CUERPO_BYTES);
+    }
+  });
+
+  it('el tope de lote deja holgura pero NO es el megabyte que el de 16 KB existe para evitar', async () => {
+    const { MAX_CUERPO_LOTE_BYTES } = await import('./_escritura');
+    expect(MAX_CUERPO_LOTE_BYTES).toBeGreaterThan(MAX_CUERPO_BYTES);
+    expect(MAX_CUERPO_LOTE_BYTES).toBeLessThan(1_000_000);
+  });
+});

@@ -17,6 +17,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf
 import { fechaDia } from '../export_configurable';
 import { dinero, periodoTexto } from './presentacion';
 import { wa, cortar, envolver } from './pdf';
+import { cifraSinMoneda } from '@/lib/formato';
 import type { ConceptoExterno, MonedaExterna } from './esquema';
 import type { CampoEncabezado, CampoRenglon, FormatoFlota } from './formato_flota';
 
@@ -71,7 +72,7 @@ const esNumerico = (campo: CampoRenglon) => campo === 'monto' || campo === 'mont
 function textoRenglon(campo: CampoRenglon, c: ConceptoExterno): string {
   const v = valorRenglon(campo, c);
   if (v === null) return '';
-  if (typeof v === 'number') return new Intl.NumberFormat('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+  if (typeof v === 'number') return cifraSinMoneda(v);
   return v;
 }
 

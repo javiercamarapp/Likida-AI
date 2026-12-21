@@ -16,6 +16,7 @@ import { esRfcValido, rfcChecksumOk } from '../intake/cfdi';
 import { calcularCaducidad, type Plazo } from '../facturacion/caducidad';
 import { identificarComercio } from '../facturacion/identificar';
 import { NORMAS } from '../normas/indice';
+import { exigibleVencida } from '../normas/consulta';
 import { evidenciaMonedero, notaTicketMonedero, type LineaEccRef } from '../intake/evidencia_monedero';
 import type { Gasto, Diferencia, Liquidacion, EstatusLiquidacion, TipoDiferencia } from '@/types/likida';
 // `formato.ts` no importa NADA: el motor sigue siendo puro y sin I/O.
@@ -388,7 +389,7 @@ export const LECTURA_RFA_29_PRORRATEO =
   'la lectura literal del "siempre que" de la regla 2.9 negaría la facilidad a TODO el combustible en efectivo ' +
   'del ejercicio — confírmela con su contador.';
 
-export const NO_DEDUCIBLE_ISR: TipoDiferencia[] = ['rfc_receptor', 'cfdi_cancelado', 'cfdi_efos', 'cfdi_no_encontrado', 'complemento_hidrocarburos', 'efectivo_sobre_tope', 'efectivo_no_elegible'];
+export const NO_DEDUCIBLE_ISR: TipoDiferencia[] = ['rfc_receptor', 'cfdi_cancelado', 'cfdi_efos', 'complemento_hidrocarburos', 'efectivo_sobre_tope', 'efectivo_no_elegible'];
 // AUDITORÍA 21, CRÍTICO (fiscal): `cfdi_efos_indeterminado` entra a
 // POR_CONFIRMAR (y a SIN_IVA_ACREDITABLE, abajo) por el mismo camino que
 // `cfdi_pendiente`. Desde que la auditoría 9 quitó —con razón— el mapeo
@@ -417,7 +418,27 @@ export const NO_DEDUCIBLE_ISR: TipoDiferencia[] = ['rfc_receptor', 'cfdi_cancela
 // deliberado y no cambia con este hallazgo — LIVA 5-I exige acreditar "en la
 // proporción en que las erogaciones sean deducibles", y la proporción de ESTE
 // ejercicio sigue siendo cero.
-export const POR_CONFIRMAR: TipoDiferencia[] = ['combustible_efectivo', 'rfc_receptor_no_verificable', 'cfdi_pendiente', 'cfdi_efos_indeterminado', 'consumo_bar', 'ticket_monedero', 'renglones_ajenos', 'medio_pago_no_admitido', 'gasto_otro_ejercicio'];
+//
+// AUDITORÍA 43, A43-FIS-02 (ALTO): `cfdi_no_encontrado` entra aquí y sale de
+// NO_DEDUCIBLE_ISR. Es el CUARTO caso del mismo patrón que este bloque ya
+// corrigió tres veces (`cfdi_pendiente` en la 12, `cfdi_efos_indeterminado`
+// en la 21, `gasto_otro_ejercicio` en la 25) y el único que quedaba.
+//
+// El motivo es el que el propio motor ya tenía escrito y no aplicaba acá: el
+// código 602 del servicio del SAT es AMBIGUO. La nota de la diferencia lo
+// dice con todas sus letras —«un UUID, un RFC o un total mal leídos devuelven
+// lo mismo que un comprobante que no existe»— y `intake/sat.ts` documenta el
+// falso positivo como PEOR que el falso negativo. Con eso, declarar «No
+// deducible $1,000.00» en rojo es afirmar una no-deducibilidad que el dato no
+// prueba: basta un dígito mal leído por el OCR del total para que un CFDI
+// perfectamente válido reciba el veredicto más caro del motor.
+//
+// Lo que NO cambia, y es deliberado: sigue fuera de la cubeta deducible,
+// sigue en SIN_IVA_ACREDITABLE (LIVA 5-I: sin CFDI confirmado la proporción
+// de ESTE ejercicio es cero) y sigue bajando la liquidación a revisar. Lo
+// único que cambia es que el motor deja de AFIRMAR lo que no puede probar —
+// la regla del producto, «nunca inventar una cifra», aplicada al veredicto.
+export const POR_CONFIRMAR: TipoDiferencia[] = ['combustible_efectivo', 'rfc_receptor_no_verificable', 'cfdi_pendiente', 'cfdi_efos_indeterminado', 'consumo_bar', 'ticket_monedero', 'renglones_ajenos', 'medio_pago_no_admitido', 'gasto_otro_ejercicio', 'cfdi_no_encontrado'];
 
 // ── AUDITORÍA 22, FIS-C2 (CRÍTICO): DOS PREGUNTAS, DOS LISTAS ─────────────
 // Esto era UNA lista para dos preguntas distintas —«¿acredita IVA?» y
@@ -788,7 +809,36 @@ export function proporcionesDeducibles(
   return p;
 }
 
+/**
+ * La cita de la RFA 2.9 **con la verdad de su vigencia**.
+ *
+ * A71-FIS-01: el motor imprimía «RFA 2026 regla 2.9» con el año CABLEADO en las
+ * notas que lee el contralor y no consultaba nunca `exigibleVencida`, que existe
+ * desde A39-S50-01 y que hasta ahora solo usaban el contador y el agente de
+ * crecimiento. La ficha ya trae su fecha de muerte escrita
+ * (`normas/rfa-2026-2.9.yaml` → `exigibleHasta: 2026-12-31`), así que el dato
+ * para decir la verdad estaba en el índice, sin salir a buscarlo.
+ *
+ * La vigencia se mide contra el **EJERCICIO**, no contra el día del proceso:
+ * liquidar en enero de 2027 un gasto del ejercicio 2026 cita la RFA 2026 con
+ * razón, y marcarla de vencida ahí sería un falso aviso. Lo que no puede es
+ * respaldar un ejercicio que arranca después de que la resolución dejó de regir.
+ *
+ * NO cambia la aritmética del 15%: el motor sigue midiendo igual. Lo que cambia
+ * es que la nota deje de AFIRMAR como vigente un fundamento que el propio repo
+ * tiene por muerto — fallar cerrado y decirlo.
+ */
+function citaRfa29(input: Pick<CuadreInput, 'anioEjercicio' | 'hoy'>): string {
+  const CITA = 'RFA 2026 regla 2.9';
+  const hasta = NORMAS['rfa-2026-2.9']?.exigibleHasta ?? null;
+  const anio = input.anioEjercicio ?? input.hoy?.slice(0, 4);
+  if (!hasta || !anio) return CITA;
+  if (!exigibleVencida(hasta, `${anio}-01-01`)) return CITA;
+  return `${CITA} — VENCIDA el ${hasta}, ya no rige el ejercicio ${anio}; confírmalo con tu contador contra la RFA vigente`;
+}
+
 export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'creadaEn'> {
+  const CITA_RFA29 = citaRfa29(input);
   const umbral = input.umbralConfianza ?? 0.85;
   const diferencias: Diferencia[] = [];
 
@@ -974,7 +1024,7 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
             ? 'no se pudo calcular el total de combustible del ejercicio (el contador no respondió) — la facilidad del 15% (RFA 2026 regla 2.9) no se evaluó'
             : anioComprobante == null
               // El rótulo tiene que ser verdad: sin año no se puede decir «es de».
-              ? `este comprobante no trae fecha legible y la facilidad del 15% (RFA 2026 regla 2.9) se mide contra el ejercicio ${input.anioEjercicio} — se revisa aparte`
+              ? `este comprobante no trae fecha legible y la facilidad del 15% (${CITA_RFA29}) se mide contra el ejercicio ${input.anioEjercicio} — se revisa aparte`
               : `este comprobante es de ${anioComprobante} y la facilidad se mide contra el ejercicio ${input.anioEjercicio} — se revisa aparte`;
           diferencias.push({
             tipo: 'combustible_efectivo', concepto: g.concepto, monto: 0,
@@ -1014,14 +1064,14 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
               // deriva — sin él, si `totalCombustibleEjercicio` cambia después de
               // archivar esta liquidación, el TIPO sigue igual en ambos lados y la
               // deriva pasa desapercibida.
-              nota: `${etiqueta} ${medio} — deducible por la facilidad del 15% (RFA 2026 regla 2.9): el ejercicio lleva ${mxn(acumulado)} de ${mxn(total)} de combustible pagado con medios que la LISR 27-III no admite (${pct}% del total, tope 15%). No acredita IEPS.`,
+              nota: `${etiqueta} ${medio} — deducible por la facilidad del 15% (${CITA_RFA29}): el ejercicio lleva ${mxn(acumulado)} de ${mxn(total)} de combustible pagado con medios que la LISR 27-III no admite (${pct}% del total, tope 15%). No acredita IEPS.`,
               gastoId: g.id,
               esperado: acumulado,
             });
           } else {
             diferencias.push({
               tipo: 'efectivo_sobre_15', concepto: g.concepto, monto: excedenteDeEste,
-              nota: `${etiqueta} ${medio} — el ejercicio lleva ${mxn(acumulado)} de combustible pagado con medios que la LISR 27-III no admite, contra un tope de ${mxn(tope)} (15% de ${mxn(total)}); el excedente de ${mxn(excedenteDeEste)} de ESTE comprobante NO se deduce (RFA 2026 regla 2.9). No acredita IEPS. ${LECTURA_RFA_29_PRORRATEO}`,
+              nota: `${etiqueta} ${medio} — el ejercicio lleva ${mxn(acumulado)} de combustible pagado con medios que la LISR 27-III no admite, contra un tope de ${mxn(tope)} (15% de ${mxn(total)}); el excedente de ${mxn(excedenteDeEste)} de ESTE comprobante NO se deduce (${CITA_RFA29}). No acredita IEPS. ${LECTURA_RFA_29_PRORRATEO}`,
               gastoId: g.id,
               esperado: excedenteDeEste,
             });
@@ -1036,7 +1086,7 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
       } else {
         diferencias.push({
           tipo: 'combustible_efectivo', concepto: g.concepto, monto: 0,
-          nota: `${etiqueta} ${medio} — la facilidad del 15% (RFA 2026 regla 2.9) exige que la flota declare su dedicación y régimen al registrarla; sin esa declaración esto se revisa. No acredita IEPS.`,
+          nota: `${etiqueta} ${medio} — la facilidad del 15% (${CITA_RFA29}) exige que la flota declare su dedicación y régimen al registrarla; sin esa declaración esto se revisa. No acredita IEPS.`,
           gastoId: g.id,
         });
       }
@@ -1398,6 +1448,26 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
         // se declara no deducible. Se resuelve cuando reenvíen el XML.
         diferencias.push({ tipo: 'complemento_no_verificable', concepto: g.concepto, monto: 0, nota: `La factura de ${etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined)} es de combustible: reenvía el XML (el que te manda la gasolinera por correo) para verificar el complemento de hidrocarburos.`, gastoId: g.id });
       }
+
+      // A67-FIS-01 (auditoría 67, ALTO) — MEJOR EVIDENCIA, AFIRMACIÓN MÁS TIBIA.
+      //
+      // El aviso de arriba vive dentro de `if (g.xmlVerificado)` porque
+      // `combustibleFiscal` se deriva de `claveProdServ`, que sólo llega con el
+      // XML. Resultado: el CFDI de diésel CON XML salía `condicionado` y con su
+      // pie, y el que tiene UUID pero todavía NO tiene XML salía
+      // «Deducible para ISR» LISO EN VERDE — `cubetaDe` sólo exige `cfdiUuid`
+      // (`:555`). El camino de PEOR dato afirmaba con MÁS confianza.
+      //
+      // El permiso CRE es requisito de LISR 27-III (2º párrafo) y RFA 2026
+      // regla 2.9 para TODO CFDI de combustible, y no se gradúa por si tenemos
+      // el XML: si con el XML no podemos verificarlo, sin el XML menos. No se
+      // condiciona a `miraElComplemento` a propósito — el propio motor ya
+      // documenta arriba que son «dos requisitos distintos de la misma compra».
+      //
+      // Un gasto SIN `cfdiUuid` (ticket suelto) sigue fuera: cae en
+      // `por_confirmar` (`:555`) y no afirma deducibilidad, así que no hay nada
+      // que matizar. Esa decisión de la ronda 8 se conserva intacta.
+      if (!g.xmlVerificado && g.cfdiUuid) gastosSinPermisoCre.push(g);
     }
   }
 
@@ -1409,7 +1479,7 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
       : `${gastosSinPermisoCre.length} CFDI de combustible (${mxn(total)})`;
     diferencias.push({
       tipo: 'permiso_cre_no_verificable', concepto: 'diesel', monto: 0,
-      nota: `${sujeto} de combustible: LISR 27-III y RFA 2026 regla 2.9 exigen que conste el permiso CRE vigente del proveedor. El sistema todavía no lo valida — confírmalo con tu contador contra el CFDI.`,
+      nota: `${sujeto} de combustible: LISR 27-III y ${CITA_RFA29} exigen que conste el permiso CRE vigente del proveedor. El sistema todavía no lo valida — confírmalo con tu contador contra el CFDI.`,
       gastoId: gastosSinPermisoCre.length === 1 ? gastosSinPermisoCre[0].id : undefined,
     });
   }
@@ -1947,7 +2017,27 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
     const elegiblePeaje = input.elegiblePeaje === true;
     if (!sinEstimulo && g.concepto === 'caseta' && (g.subTotal ?? 0) > 0 && peajePagadoElectronicamente && elegiblePeaje) {
       const baseDelEstimulo = Math.max(0, (g.subTotal as number) - (g.descuento ?? 0));
-      peajeAcreditable += baseDelEstimulo * peajeFactor;
+      // A58-DAT-01 [CRÍTICO]: la base sale del OCR y NADA la cotejaba contra el
+      // total del mismo comprobante. `ocr.ts:57` no le pone `.max()` y la base
+      // solo exige `sub_total >= 0` y `descuento <= sub_total` (0281:44/:57):
+      // ninguna mira `monto`. Un recibo de TAG imprime también el SALDO de la
+      // tarjeta, así que $12,450 de saldo leídos como subtotal de una caseta de
+      // $184 acreditaban $6,225 en el renglón del PDF — 34× la caseta real.
+      // Es el MISMO cotejo que los litros de diésel ya tienen aquí abajo desde
+      // la AUDITORÍA 8, por la misma razón y para el mismo contralor.
+      // Las retenciones se suman porque el total de un CFDI es
+      // `subtotal − descuento + traslados − retenciones`: un comprobante con
+      // retención legítima puede traer `subTotal > monto` sin estar mal leído.
+      const techoDeLaBase = g.monto + (g.ivaRetenido ?? 0) + (g.isrRetenido ?? 0) + 0.01;
+      if (baseDelEstimulo > techoDeLaBase) {
+        diferencias.push({
+          tipo: 'monto_discrepante', concepto: g.concepto, monto: 0,
+          nota: `La base del estímulo de peaje (${mxn(baseDelEstimulo)}) es mayor que el total del comprobante de ${etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined)} (${mxn(g.monto)}). Un recibo de TAG imprime también el saldo de la tarjeta y se confunde con el subtotal: no se acredita el estímulo hasta verificar el ticket.`,
+          gastoId: g.id,
+        });
+      } else {
+        peajeAcreditable += baseDelEstimulo * peajeFactor;
+      }
     }
     // IEPS de DIÉSEL (7): el estímulo (LIF 2026 art. 20, ap. A) es SOLO diésel — NO
     // gasolina. Se identifica por la clave de producto del SAT (15101505).

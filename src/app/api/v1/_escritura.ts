@@ -76,6 +76,31 @@ import { leerTextoAcotado } from '@/lib/http/cuerpo_acotado';
  */
 export const MAX_CUERPO_BYTES = 16_000;
 
+/**
+ * Tope del cuerpo de una escritura POR LOTE (A73-BAK-01).
+ *
+ * Los 16 KB de arriba se midieron contra el viaje más cargado, de ~500 bytes.
+ * Un LOTE no es eso: el contrato promete `maxItems: FILAS_POR_TANDA` (200
+ * filas) en `/v1/unidades`, `/v1/operadores` y los acuses, y 200 filas no caben
+ * en 16 KB ni de lejos. Medido sobre los campos que declaran los propios
+ * schemas del OpenAPI, con 200 filas:
+ *
+ *   - unidades, fila realista de exportación de TMS ····· ~40 KB (caben 80)
+ *   - unidades, cada campo en su `maxLength` declarado ··· ~67 KB
+ *   - operadores, cada campo en su `maxLength` declarado · ~124 KB
+ *   - acuses, 200 × `{id, respuestaEn}` ················· ~17 KB (caben 183)
+ *
+ * De ahí 256 KB: el doble del peor caso que el contrato admite, y aun así dos
+ * órdenes por debajo del megabyte que el tope de arriba existe para evitar.
+ * Sigue siendo un tope de cordura y no de negocio — el de negocio es
+ * `FILAS_POR_TANDA`, y ESE es el que el 400 tiene que poder decir. Mientras
+ * este tope era 16 KB, el lote rebotaba por bytes antes de llegar al conteo de
+ * filas, así que el remedio que la ruta imprime («pártelo en tandas de 200»)
+ * rebotaba igual y el alta masiva del parque estaba cerrada para quien siguiera
+ * la documentación al pie de la letra.
+ */
+export const MAX_CUERPO_LOTE_BYTES = 256_000;
+
 export type LecturaCuerpo =
   | { ok: true; cuerpo: Record<string, unknown> }
   | { ok: false; respuesta: NextResponse<CuerpoError> };
@@ -98,8 +123,10 @@ export function respuestaCuerpoIlegible(
 }
 
 export async function leerCuerpo(req: Request, maxBytes: number = MAX_CUERPO_BYTES): Promise<LecturaCuerpo> {
-  // `maxBytes` solo lo sube una ruta que de verdad recibe un archivo (el PDF de
-  // `/v1/liquidaciones-externas`, en base64). Las demás conservan los 16 KB.
+  // `maxBytes` lo suben dos clases de ruta: la que de verdad recibe un archivo
+  // (el PDF de `/v1/liquidaciones-externas`, en base64) y las de LOTE, que
+  // pasan `MAX_CUERPO_LOTE_BYTES` porque las 200 filas que su contrato promete
+  // no caben en 16 KB (A73-BAK-01). Las demás conservan los 16 KB.
   const lectura = await leerTextoAcotado(req, maxBytes);
   if (!lectura.ok) return { ok: false, respuesta: respuestaCuerpoIlegible(lectura.motivo, maxBytes) };
   const texto = lectura.texto;

@@ -116,8 +116,13 @@ export async function GET(req: Request) {
     // El correo de la liquidación que AGOTÓ sus reintentos (`fallida`) o quedó «sin confirmar» (decisión humana) no tiene otra
     // señal visible: el latido `parcial` se pisa en la pasada siguiente (5 min) y las filas `fallida` solo se ven abriendo el
     // desglose. Un aviso por hora (piso de `alertarOperador`), SOLO conteos: ni correos, ni flotas, ni importes.
-    if (c && (c.fallidas > 0 || c.sinConfirmar > 0)) {
-      await alertarOperador('cron.liquidaciones_externas.correo_fallido', { fallidas: c.fallidas, sinConfirmar: c.sinConfirmar, reclamadas: c.reclamadas });
+    // A64-OP-01: `errores` cuenta la fila del lote que NO se pudo anotar, y eso NO es un detalle contable: el correo YA salió,
+    // la fila se queda en `enviando`, al vencer el lease de 120 s `reclamar_entregas_correo` la vuelve a tomar y el lote se
+    // REENVÍA —la nómina otra vez a todos los buzones de RH y, por `bcc`, al buzón comercial—. Hasta hoy `errores` solo
+    // degradaba el latido a `parcial`, que no avisa a nadie: por eso el reenvío del 30-nov (A63-LOTE-01) corrió en producción
+    // sin una sola señal y lo encontró el dueño mirando. Un conteo más en el mismo aviso por hora, sin correos ni importes.
+    if (c && (c.fallidas > 0 || c.sinConfirmar > 0 || c.errores > 0)) {
+      await alertarOperador('cron.liquidaciones_externas.correo_fallido', { fallidas: c.fallidas, sinConfirmar: c.sinConfirmar, reclamadas: c.reclamadas, errores: c.errores });
     }
     // C04 (auditoría 30-nov-2026): la señal que precedió al triple envío a RH del 30-nov (un correo de lote ACEPTADO que no se pudo
     // anotar) y el fusible que detuvo un desglose que ya había salido. El evento `liqcorreo.*` es de dinero: sale también por WhatsApp.

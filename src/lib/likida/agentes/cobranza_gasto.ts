@@ -388,9 +388,15 @@ export async function ejecutarCobranzaGastos(
   ahora: Date = new Date(),
   opts: OpcionesCobranzaGasto = {},
 ): Promise<ResultadoCobranzaGasto> {
-  if (await estaApagado('agente:cobranza')) {
-    logger.warn('agente_cobranza.apagado_global', { tenantId, modulo: 'gasto' });
-    return resultadoGastoVacio('apagado por el interruptor global agente:cobranza');
+  // A70-AGE-02: mismo hueco que en `cobranza.ts` — faltaba el freno MAESTRO
+  // `'global'`, no sólo el de este agente. Este motor también es llamado
+  // directo por «Ejecutar ahora» del panel.
+  const apagadoPor = (await estaApagado('global'))
+    ? 'global'
+    : (await estaApagado('agente:cobranza')) ? 'agente:cobranza' : null;
+  if (apagadoPor) {
+    logger.warn('agente_cobranza.apagado_global', { tenantId, modulo: 'gasto', interruptor: apagadoPor });
+    return resultadoGastoVacio(`apagado por el interruptor global ${apagadoPor}`);
   }
   // HALLAZGO 2: defensa en profundidad, igual razón que el kill switch de
   // arriba — hoy el único llamador es `ejecutarCobranza`, que ya pregunta

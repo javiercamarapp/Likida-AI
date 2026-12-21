@@ -192,10 +192,17 @@ function ilegible(interruptor: NombreInterruptor) {
 
 /** C28 (30-nov): cada corrida corre con su ID de correlación (`rid` en cada línea de log). */
 export async function GET(req: Request) {
-  return conCorrelacion(nuevaCorrelacion(), () => correr(req));
+  // A80-AGE-01 (ALTO): el sello de la ENTRADA, antes de la puerta y del
+  // interruptor. Los plazos de la corrida cuelgan de aquí y no de un
+  // `Date.now()` posterior al prólogo: ese prólogo puede costar ~11-16 s
+  // (`acotada` corta a 9,500 ms y el reintento duerme 1,500 ms más), y con el
+  // ancla tardía `venceDuro` caía en t≈126 s, seis segundos DESPUÉS de que
+  // Vercel mata la invocación a los 120. El techo duro no alcanzaba a disparar.
+  const entrada = Date.now();
+  return conCorrelacion(nuevaCorrelacion(), () => correr(req, entrada));
 }
 
-async function correr(req: Request) {
+async function correr(req: Request, entrada: number) {
   // La puerta común (RES-7). Sin cuerpo en el 401 —a quien no está autorizado
   // no se le dice qué hay detrás— pero CON log y `codigo: 'cron_401'`, y con
   // alerta al operador cuando el secreto no está configurado.
@@ -238,7 +245,7 @@ async function correr(req: Request) {
   // leer su cola, cada hora, sin una sola línea que lo dijera. Ahora la
   // escalación tiene 40 s y la cobranza se queda con lo que sobre, menos un
   // margen de 15 s para los avisos y la bitácora del cierre.
-  const inicioCorrida = Date.now();
+  const inicioCorrida = entrada;
   const venceEscalacion = inicioCorrida + PLAZO_ESCALACION_MS;
   const venceCobranza = inicioCorrida + (maxDuration - 15) * 1000;
   // ── AUDITORÍA 24, BE-7 (ALTO): LOS TRES BARRIDOS DE ABAJO TAMBIÉN VEN EL

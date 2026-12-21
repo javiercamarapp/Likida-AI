@@ -523,20 +523,20 @@ export const INFO_OPERACION = {
     'Ingreso de fletes liquidados',
     'Ingreso de flete capturado de los viajes que ya tienen una liquidación vigente.',
     'Suma el ingreso de flete capturado de los viajes con liquidación que no está rechazada. Un viaje sin ingreso capturado no suma: no valió cero, solo falta capturarlo.',
-    'Viajes y liquidaciones de tu flota, sin límite de fechas, leídos al abrir la pantalla. Es el mismo conjunto de viajes que el costo comprobado y la contribución.',
+    'Viajes y liquidaciones de tu flota en el periodo elegido arriba, leídos al abrir la pantalla. Es el mismo conjunto de viajes que el costo comprobado y la contribución.',
     'Captura el ingreso de los viajes que no lo tienen; la pantalla dice cuántos quedan fuera.',
   ),
   'rentabilidad.costo': V(
     'Costo comprobado',
     'Lo que se comprobó en los mismos viajes que suman en el ingreso, según sus liquidaciones.',
     'Suma el total comprobado de las liquidaciones no rechazadas de los viajes que tienen ingreso de flete capturado. No incluye sueldo del operador, mantenimiento, llantas, seguro, depreciación ni administración.',
-    'Liquidaciones y viajes de tu flota, sin límite de fechas, leídas al abrir la pantalla.',
+    'Liquidaciones y viajes de tu flota en el periodo elegido arriba, leídas al abrir la pantalla.',
   ),
   'rentabilidad.contribucion': V(
     'Contribución',
     'Ingreso de flete menos lo comprobado en los viajes; no es la utilidad.',
     'Resta el costo comprobado al ingreso de los mismos viajes liquidados. El margen es esa contribución entre el ingreso, solo sobre los viajes con ingreso capturado.',
-    'Viajes y liquidaciones de tu flota, sin límite de fechas, leídos al abrir la pantalla. Un viaje puede salir con contribución sana y aun así haber perdido dinero.',
+    'Viajes y liquidaciones de tu flota en el periodo elegido arriba, leídos al abrir la pantalla. Un viaje puede salir con contribución sana y aun así haber perdido dinero.',
   ),
   'rentabilidad.por_cobrar': V(
     'Por cobrar',

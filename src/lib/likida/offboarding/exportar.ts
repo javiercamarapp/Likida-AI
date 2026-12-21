@@ -23,10 +23,15 @@ export function offboardingActivo(env: Record<string, string | undefined> = proc
 
 type Cliente = ReturnType<typeof supabaseAdmin>;
 
-// Columnas de orden estable por tabla: todas tienen `id` salvo estas dos, cuya llave primaria es otra (0936 y 0937).
+// Columnas de orden estable por tabla: todas tienen `id` salvo estas, cuya llave primaria es otra (0936 y 0937).
+// A66-LEG-06: `vigia_sin_atender_config` (0260, PK `tenant_id`) estaba declarada en el mapa SIN entrada aquí, así que
+// `leerTabla` la ordenaba por una columna `id` que no existe y el paquete salía `completo: false` para siempre —
+// fallando cerrado, sí, pero por una omisión de esta tabla, no por un dato malo. La guarda de A66-LEG-03 lo vigila.
 export const ORDEN_POR_TABLA: Record<string, string[]> = {
   peaje_regla_flota: ['tenant_id'],
   peaje_aviso_enviado: ['tenant_id', 'tipo', 'clave'],
+  vigia_sin_atender_config: ['tenant_id'],
+  liquidacion_desglose: ['liquidacion_externa_id'],
 };
 export function columnasOrden(tabla: string): string[] { return ORDEN_POR_TABLA[tabla] ?? ['id']; }
 

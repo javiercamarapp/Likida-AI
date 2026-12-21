@@ -404,7 +404,7 @@ export function cifrasDeFichas({ fichas, tx, contexto, desde30 }: { fichas: Fich
   const celda = (etiqueta: string, valor: number | null, o: Partial<PropsCifra> & { alerta?: boolean } = {}): PropsCifra => {
     const { alerta, ...resto } = o;
     return valor === null
-      ? { etiqueta, valor: null, estado: 'vacio', mensaje: tx('conductores.vista.no_se_pudo_contar'), ...(resto.href ? { href: resto.href } : {}) }
+      ? { etiqueta, valor: null, estado: 'error', mensaje: tx('conductores.vista.no_se_pudo_contar'), ...(resto.href ? { href: resto.href } : {}) }
       : { etiqueta, valor: numero(valor), tono: alerta && valor > 0 ? 'bad' : undefined, ...resto };
   };
   const provisional = fichas.polizaProvisional;
