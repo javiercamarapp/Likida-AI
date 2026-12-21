@@ -5,3 +5,5 @@
 .com-error { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--line2); border-radius: var(--radius-s); color: var(--ink); font-weight: 600; }
 .com-pie { justify-content: flex-end; margin-top: 16px; }
 .com-nota { margin: 12px 2px 0; }
+/* El encabezado solo para lectores se ancla a su celda: suelto, su posición absoluta ensanchaba la página a 390 px. */
+.com-oculto { position: relative; display: block; }

@@ -95,7 +95,7 @@ export default async function ComisionesPage({ searchParams }: { searchParams?: 
         ) : (
           <Tabla
             etiqueta={t('comis.tabla_titulo', { mes })} vacio={{ titulo: t('comis.vacio_titulo'), sub: t('comis.vacio_texto'), icono: 'percent' }}
-            columnas={[{ titulo: t('com21.col_folio') }, { titulo: t('comis.col_vendedor') }, { titulo: t('comis.col_base'), num: true }, { titulo: t('com21.col_total'), num: true }, { titulo: t('com21.col_estado') }, { titulo: <span className="sr">{t('com21.col_accion')}</span> }]}
+            columnas={[{ titulo: t('com21.col_folio') }, { titulo: t('comis.col_vendedor') }, { titulo: t('comis.col_base'), num: true }, { titulo: t('com21.col_total'), num: true }, { titulo: t('com21.col_estado') }, { titulo: <span className="com-oculto"><span className="sr">{t('com21.col_accion')}</span></span> }]}
             filas={filas.map((f) => ({
               clave: f.vendedorId,
               celdas: [
