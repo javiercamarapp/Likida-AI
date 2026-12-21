@@ -14,8 +14,6 @@ import { logger } from '@/lib/logger';
 import { ahoraMs } from '@/lib/saludo';
 import { Bloque, EsqTabla } from '../bloque';
 import { contarViajesEnCurso } from '../viajes-en-curso';
-import { mapaDelTablero } from './mapa-del-tablero';
-import { MapaEnVivo } from './mapa-en-vivo';
 import { SeccionNotificaciones } from '../agentes/seccion-notificaciones';
 import { PreguntaAlAsistente } from './pregunta';
 import { TareasAbiertas, VistaViajesEnVivo } from './vista';
@@ -65,8 +63,7 @@ export default async function PaginaViajesEnVivo({ searchParams }: {
     });
 
   const totalEnCurso = await contarViajesEnCurso(tenantId, 'viajes_en_vivo.contarEnCurso');
-  const dibujo = mapaDelTablero(tablero.filas, idioma);
-  // Viajes en curso que existen pero el tablero del conductor aún no sigue: el mapa y la tabla lo dicen, no niegan el viaje. Con filtros activos no se afirma.
+  // Viajes en curso que existen pero el tablero del conductor aún no sigue: la pantalla lo dice, no niega el viaje. Con filtros activos no se afirma.
   const sinSeguimiento = !terminalId && !clienteId && !soloExcepciones && typeof totalEnCurso === 'number' ? Math.max(0, totalEnCurso - tablero.filas.length) : 0;
 
   const ocultos: Record<string, string> = {};
@@ -109,8 +106,7 @@ export default async function PaginaViajesEnVivo({ searchParams }: {
         ocultos={ocultos}
         sinSeguimiento={sinSeguimiento}
         totalEnCurso={totalEnCurso}
-        // Solo con posiciones medidas hay mapa (MapLibre, el mismo del inicio); sin ellas no se pinta nada y la tabla lo dice.
-        mapa={<MapaEnVivo camiones={dibujo.camiones} rutas={dibujo.rutas} idioma={idioma} t={tx} />}
+        idioma={idioma}
         pregunta={conChat ? <PreguntaAlAsistente tenantParam={sp.tenant ?? null} /> : null}
         tareas={<TareasAbiertas t={tx} tareas={tareas} errorLectura={tareasConError} aviso={sp.atencion ?? null} accion={puedeAtender ? atender : null} ocultos={ocultos} />}
         // A quién le llega el aviso de una tarea nueva (apagado por defecto): solo el dueño decide quién recibe los correos de la flota.

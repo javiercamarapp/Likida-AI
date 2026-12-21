@@ -25,7 +25,7 @@ const duracion = () => (reducido() ? 0 : DURACION_CAMARA_MS);
 
 const SVG_CAMION = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>';
 
-export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta, textos, idioma = 'es' }: PropsMapaSeguimiento) {
+export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta, textos, idioma = 'es', elegido = null, alElegir }: PropsMapaSeguimiento) {
   const contenedor = useRef<HTMLDivElement>(null);
   const mapa = useRef<MapaMl | null>(null);
   const [estilo, setEstilo] = useState<ClaveEstiloMapa>('claro');
@@ -112,6 +112,9 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
     return () => { m.off('style.load', localizar); };
   }, [idioma]);
 
+  const avisar = useRef(alElegir);
+  useEffect(() => { avisar.current = alElegir; }, [alElegir]);
+
   // Marcadores: DOM propio (botón accesible, negro redondeado), con el detalle en un popup de texto plano.
   useEffect(() => {
     const m = mapa.current;
@@ -120,6 +123,8 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
       const el = document.createElement('button');
       el.type = 'button';
       el.className = 'rv-mapa__camion';
+      el.dataset.camion = c.id;
+      el.addEventListener('click', () => avisar.current?.(c.id));
       el.setAttribute('aria-label', [c.etiqueta, c.detalle].filter(Boolean).join(' · '));
       el.innerHTML = SVG_CAMION;
       const cuerpo = document.createElement('div');
@@ -132,6 +137,18 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
     });
     return () => { for (const p of puestos) p.remove(); };
   }, [camiones]);
+
+  // El elegido en la lista: se marca siempre y el mapa se mueve a él solo cuando cambia la elección (un refresco de posiciones no arrastra la cámara).
+  const enfocado = useRef<string | null>(null);
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    for (const el of m.getContainer().querySelectorAll<HTMLElement>('[data-camion]')) el.classList.toggle('is-elegido', el.dataset.camion === elegido);
+    if (elegido === enfocado.current) return;
+    enfocado.current = elegido;
+    const c = elegido ? camiones.find((x) => x.id === elegido) : undefined;
+    if (c) m.easeTo({ center: [c.lng, c.lat], zoom: Math.max(m.getZoom(), 8), duration: duracion() });
+  }, [elegido, camiones]);
 
   const cambiarEstilo = (e: ClaveEstiloMapa) => {
     if (e === estilo || !mapa.current) return;

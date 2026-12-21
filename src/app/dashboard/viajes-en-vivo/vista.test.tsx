@@ -24,7 +24,7 @@ function pintar(opciones: { posiciones?: Record<string, { lat: number; lng: numb
     <VistaViajesEnVivo
       tablero={tablero} filtros={opciones.filtros ?? { terminalId: '', clienteId: '', soloExcepciones: false }}
       catalogo={{ terminales: [{ id: 't1', nombre: 'Guadalajara' }], clientes: [{ id: 'c1', nombre: 'Cliente A' }] }}
-      accionUrl="/dashboard/viajes-en-vivo" ocultos={{ tenant: 't-9' }} hrefMapa="/dashboard/mapa" tareas={null}
+      accionUrl="/dashboard/viajes-en-vivo" ocultos={{ tenant: 't-9' }} tareas={null}
     />,
   );
 }
