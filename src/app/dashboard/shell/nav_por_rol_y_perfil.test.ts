@@ -176,10 +176,10 @@ describe('contenido por rol y perfil', () => {
     expect(legal('encargado')?.href).toBe('/dashboard/arco');
   });
 
-  it('cinco_agentes recorta pestañas, no entradas enteras: Viajes pierde Sin viaje; Equipo conserva Operadores, Unidades y Patios', () => {
+  it('cinco_agentes recorta pestañas, no entradas enteras: Viajes pierde Sin viaje (y el Mapa ya es parte de En vivo); Equipo conserva Operadores, Unidades y Patios', () => {
     const menu = menuPorPerfil('flota_admin', 'cinco_agentes');
     const items = menu.grupos.flatMap((g) => g.items);
-    expect(items.find((i) => i.nombre === 'Viajes')?.pestanas?.map((p) => p.nombre)).toEqual(['Despacho', 'En vivo', 'Mapa', 'Registro']);
+    expect(items.find((i) => i.nombre === 'Viajes')?.pestanas?.map((p) => p.nombre)).toEqual(['Despacho', 'En vivo', 'Registro']);
     expect(items.find((i) => i.nombre === 'Equipo')?.pestanas?.map((p) => p.nombre)).toEqual(['Operadores', 'Unidades', 'Patios']);
     expect(items.map((i) => i.nombre)).not.toContain('Facturación');
     expect(items.map((i) => i.nombre)).not.toContain('Margen y costos');

@@ -14,8 +14,8 @@ import { logger } from '@/lib/logger';
 import { ahoraMs } from '@/lib/saludo';
 import { Bloque, EsqTabla } from '../bloque';
 import { contarViajesEnCurso } from '../viajes-en-curso';
-import { MapaVivo } from '../mapa/mapa-vivo';
 import { mapaDelTablero } from './mapa-del-tablero';
+import { MapaEnVivo } from './mapa-en-vivo';
 import { SeccionNotificaciones } from '../agentes/seccion-notificaciones';
 import { PreguntaAlAsistente } from './pregunta';
 import { TareasAbiertas, VistaViajesEnVivo } from './vista';
@@ -44,7 +44,7 @@ const RUTA = '/dashboard/viajes-en-vivo';
 export default async function PaginaViajesEnVivo({ searchParams }: {
   searchParams: Promise<{ vista?: string; tenant?: string; rol?: string; terminal?: string; cliente?: string; atencion?: string }>;
 }) {
-  const { t: tx } = await getT('resto');
+  const { t: tx, idioma } = await getT('resto');
   const sp = await searchParams;
   const { tenantId, rol } = await resolverTenantEfectivo(RUTA, sp);
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
@@ -65,7 +65,7 @@ export default async function PaginaViajesEnVivo({ searchParams }: {
     });
 
   const totalEnCurso = await contarViajesEnCurso(tenantId, 'viajes_en_vivo.contarEnCurso');
-  const dibujo = mapaDelTablero(tablero.filas);
+  const dibujo = mapaDelTablero(tablero.filas, idioma);
   // Viajes en curso que existen pero el tablero del conductor aún no sigue: el mapa y la tabla lo dicen, no niegan el viaje. Con filtros activos no se afirma.
   const sinSeguimiento = !terminalId && !clienteId && !soloExcepciones && typeof totalEnCurso === 'number' ? Math.max(0, totalEnCurso - tablero.filas.length) : 0;
 
@@ -107,12 +107,10 @@ export default async function PaginaViajesEnVivo({ searchParams }: {
         catalogo={{ terminales: entrada.terminales, clientes: entrada.clientes }}
         accionUrl={RUTA}
         ocultos={ocultos}
-        hrefMapa="/dashboard/mapa"
         sinSeguimiento={sinSeguimiento}
         totalEnCurso={totalEnCurso}
-        // La tarjeta de mapa con su panel va SIEMPRE (plantilla MP): sin viajes dibuja su propio estado vacío, no desaparece.
-        mapa={<MapaVivo viajes={dibujo.viajes} pines={dibujo.pines} sinUbicar={dibujo.sinUbicar} sinSeguimiento={sinSeguimiento}
-          nota={tx('op.mapa_nota_en_vivo')} />}
+        // Solo con posiciones medidas hay mapa (MapLibre, el mismo del inicio); sin ellas no se pinta nada y la tabla lo dice.
+        mapa={<MapaEnVivo camiones={dibujo.camiones} rutas={dibujo.rutas} idioma={idioma} t={tx} />}
         pregunta={conChat ? <PreguntaAlAsistente tenantParam={sp.tenant ?? null} /> : null}
         tareas={<TareasAbiertas t={tx} tareas={tareas} errorLectura={tareasConError} aviso={sp.atencion ?? null} accion={puedeAtender ? atender : null} ocultos={ocultos} />}
         // A quién le llega el aviso de una tarea nueva (apagado por defecto): solo el dueño decide quién recibe los correos de la flota.

@@ -116,10 +116,13 @@ describe('(a) las 77 páginas: enumeración y puerta', () => {
     expect(new Set(TABLA.map((p) => p.archivo)).size).toBe(77);
   });
 
-  it('solo /dashboard/integraciones es un redirect puro (su destino ya gatea); las otras 76 llaman a su puerta', () => {
-    expect(TABLA.filter((p) => p.puerta === 'REDIRECT_PURO').map((p) => p.ruta)).toEqual(['/dashboard/integraciones']);
+  // Fase 4c (21-dic-2026): /dashboard/mapa se fusionó con En vivo y quedó como redirect puro a /dashboard/viajes-en-vivo (que gatea).
+  it('solo /dashboard/integraciones y /dashboard/mapa son redirects puros (su destino ya gatea); las otras 75 llaman a su puerta', () => {
+    expect(TABLA.filter((p) => p.puerta === 'REDIRECT_PURO').map((p) => p.ruta)).toEqual(['/dashboard/integraciones', '/dashboard/mapa']);
     expect(TABLA.filter((p) => p.puerta === null).map((p) => p.archivo)).toEqual([]);
-    expect(GATEADAS).toHaveLength(76);
+    expect(GATEADAS).toHaveLength(75);
+    expect(readFileSync(join(RAIZ, 'src/app/dashboard/mapa/page.tsx'), 'utf8')).toContain('/dashboard/viajes-en-vivo');
+    expect(rutaPermitidaEnPerfil('cinco_agentes', '/dashboard/viajes-en-vivo')).toBe(true);
     const src = readFileSync(join(RAIZ, 'src/app/dashboard/integraciones/page.tsx'), 'utf8');
     expect(src).toContain('/dashboard/conexiones');
     expect(rutaPermitidaEnPerfil('cinco_agentes', '/dashboard/conexiones')).toBe(true);
@@ -149,9 +152,9 @@ describe('(a) bajo el perfil, cada página no permitida rebota y cada permitida 
 
   it('el reparto es el de la matriz de T-PER-01 con A4/A5 encendidos: 27 negadas, 47 abiertas (+1: la bandeja de atención del Vigía, 17-nov) (+1: conversaciones con operadores del Agente 5, 17-nov) (+1: /dashboard/chat, «Pregunta a tus datos», 11-nov) (+1: conversaciones sin atender del Vigía, ronda 5) (+1: /dashboard/puesta-en-marcha, rediseño UI v2 Fase 1; +3: llaves-api, usuarios y patios, Ola 1 · A1; +1: la referencia de Carta Porte, Ola 1 · A3) (ARCO pasó a base: A37-TRANSVERSAL-06) (+2: el catálogo y la configuración del Agente de Carta Porte, A3) (+2: «Necesitan atención» y la ficha del operador, 30-nov) y 0 «Próximamente»', () => {
     expect(negadas.length).toBe(27);
-    expect(abiertas.length).toBe(49);
+    expect(abiertas.length).toBe(48); // −1: el Mapa es un redirect puro desde la Fase 4c
     expect(proximamente.length).toBe(0);
-    expect(negadas.length + abiertas.length + proximamente.length + 1).toBe(77);
+    expect(negadas.length + abiertas.length + proximamente.length + 2).toBe(77);
   });
 
   it.each(negadas.map((p) => [p.ruta, clave(p)] as const))('%s (puerta %s): CON perfil rebota a /dashboard', async (_ruta, puerta) => {

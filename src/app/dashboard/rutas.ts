@@ -1,6 +1,6 @@
 import {
   LayoutGrid, MessageCircle, Route, ReceiptText, LifeBuoy, Settings, CreditCard, ClipboardList,
-  BellRing, Truck, Users, FileQuestion, Map, MessagesSquare, Scale, Fuel, Building2, Plug,
+  BellRing, Truck, Users, FileQuestion, MessagesSquare, Scale, Fuel, Building2, Plug,
   // `Blocks` se fue con la entrada de «Integraciones», fusionada en Conexiones.
   ChartNoAxesCombined, UserRound, BookOpen, Container, Handshake, FileText, KeyRound,
   ScrollText,
@@ -102,10 +102,6 @@ export const OPERACION: Item[] = [
   // Los patios (W2): de dónde salen las unidades; con ellos cada jefe de tráfico
   // ve y corrige lo suyo.
   { href: '/dashboard/patios', nombre: 'Patios', Icono: MapPin },
-  // F3: los viajes vivos sobre México — trayecto ilustrativo, sin GPS, y la
-  // página lo declara. La /dashboard/mapa vieja (borrada el 10-ago) no
-  // dibujaba nada; esta dibuja lo que SÍ es verdad.
-  { href: '/dashboard/mapa', nombre: 'Mapa', Icono: Map },
   // Ola 3b: el tablero de todos los viajes en curso con hito, posición y excepciones (y las tareas del asistente).
   { href: '/dashboard/viajes-en-vivo', nombre: 'Viajes en vivo', Icono: Activity },
   // A3 (auditoría 4, 14-ago-2026): por viaje en curso, si necesita el
@@ -265,7 +261,9 @@ export const ENTRADAS_DASHBOARD: readonly Entrada[] = [
 
   // Operación (3): Viajes, Equipo y Clientes. Emergencias y la guía de WhatsApp del chofer viven dentro de «Apoyo a conductores».
   entrada('viajes', 'operacion', 'Viajes', Truck, [
-    p('/dashboard/despacho', 'Despacho'), p('/dashboard/viajes-en-vivo', 'En vivo'), p('/dashboard/mapa', 'Mapa'),
+    // «Mapa» se fusionó con «En vivo» (Fase 4c): el mapa de seguimiento vive en En vivo y /dashboard/mapa redirige ahí; cuelga de la
+    // pestaña para que ⌘K lo siga encontrando por su nombre.
+    p('/dashboard/despacho', 'Despacho'), p('/dashboard/viajes-en-vivo', 'En vivo', [{ href: '/dashboard/mapa', nombre: 'Mapa' }]),
     p('/dashboard/viajes', 'Registro'), p('/dashboard/huerfanos', 'Sin viaje'),
   ], ['nuevo viaje', 'asignar', 'anticipo', 'comprobantes sin viaje', 'huérfanos']),
   entrada('equipo', 'operacion', 'Equipo', Users, [
