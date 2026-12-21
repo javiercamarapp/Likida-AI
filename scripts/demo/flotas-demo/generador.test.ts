@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { crearAzar, uuidDe, literal, T, D, DT, J, A } from './azar.mjs';
 import { generarFlota } from './generador.mjs';
-import { FLOTA_A, FLOTA_B } from './flotas.mjs';
+import { FLOTA_A, FLOTA_B as FLOTA_B_SIN_ID, conTenantId } from './flotas.mjs';
+
+// Id sintético: el real de la flota B no vive en el repo (se da con FLOTA_B_TENANT_ID al sembrar).
+const ID_B = 'c0ffee00-0000-4000-8000-00000000b002';
+const FLOTA_B = conTenantId(FLOTA_B_SIN_ID, ID_B);
 import { sqlSiembra, sqlRespaldo, sqlReversa, validarPlan, ORDEN } from './sql.mjs';
 import { resolverCiudad } from '@/lib/likida/geo/ciudades';
 import { rfcChecksumOk } from '@/lib/likida/intake/cfdi';
@@ -175,6 +179,13 @@ describe('generarFlota', () => {
     }
   });
 
+  it('la flota B exige su tenant_id al correr y nunca lo lleva escrito', () => {
+    expect(FLOTA_B_SIN_ID.tenantId).toBeNull();
+    expect(() => conTenantId(FLOTA_B_SIN_ID, undefined)).toThrow(/FLOTA_B_TENANT_ID/);
+    expect(() => conTenantId(FLOTA_B_SIN_ID, 'no-es-uuid')).toThrow();
+    expect(conTenantId(FLOTA_B_SIN_ID, ID_B.toUpperCase()).tenantId).toBe(ID_B);
+  });
+
   it('hay corridas de los agentes HOY y candidatos a reclamo de peaje', () => {
     for (const gen of [genA, genB]) {
       const hoy = filas(gen, 'agente_corrida').filter((c) => seg(c.inicio) > -2 * 3600);
@@ -194,7 +205,7 @@ describe('SQL', () => {
     expect(sql).toContain("n not like 'DEMO %'");
     expect(sql).toContain('SIN ENVÍOS');
     expect(sql).toContain("estado = 'pausada'");
-    expect(sql).toContain("perfil) values ('aaaaaaaa-0000-4000-8000-000000009903', 'cinco_agentes')");
+    expect(sql).toContain(`perfil) values ('${ID_B}', 'cinco_agentes')`);
   });
   it('la flota completa no lleva perfil de cinco agentes', () => {
     expect(sqlSiembra(genA, { config: {} })).toContain("delete from public.tenant_perfil where tenant_id = 'd0e0d0e0-0a0a-4a0a-8a0a-00000000a001'");

@@ -20,7 +20,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, chmodSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { FLOTA_A, FLOTA_B, FLOTAS } from './flotas.mjs';
+import { flotasDelEntorno } from './flotas.mjs';
 import { generarFlota } from './generador.mjs';
 import { sqlSiembra, sqlRespaldo, sqlReversa, sqlReversaNueva } from './sql.mjs';
 
@@ -66,7 +66,8 @@ async function local() {
   exigirLoopback(api, 'SUPABASE_URL');
   if (!llave) { console.error('Falta SUPABASE_SERVICE_ROLE_KEY (la local: supabase status -o json --workdir <pila>).'); process.exit(2); }
   const pedida = arg('flota');
-  const flotas = pedida ? FLOTAS.filter((f) => f.clave === pedida.toUpperCase()) : FLOTAS;
+  const todas = flotasDelEntorno();
+  const flotas = pedida ? todas.filter((f) => f.clave === pedida.toUpperCase()) : todas;
   for (const flota of flotas) {
     const gen = generarFlota(flota);
     for (const u of gen.usuarios) console.log(`  · ${u.email} (${u.rol}): ${await crearUsuarioAuth(api, llave, u.email)}`);
@@ -85,6 +86,7 @@ function produccion() {
   mkdirSync(salida, { recursive: true });
   const fecha = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const esquema = `respaldo_demo_9903_${fecha}`;
+  const [FLOTA_A, FLOTA_B] = flotasDelEntorno();
   const genA = generarFlota(FLOTA_A);
   const genB = generarFlota(FLOTA_B);
   writeFileSync(join(salida, '01-respaldo-flota-B.sql'), sqlRespaldo(FLOTA_B.tenantId, esquema));
@@ -145,7 +147,7 @@ echo "✓ Listo. Respaldo en ${esquema}; reversa: reversa-flota-B.sql y reversa-
 }
 
 function resumen() {
-  for (const f of FLOTAS) {
+  for (const f of flotasDelEntorno()) {
     const g = generarFlota(f);
     console.log(`${f.nombre} (${f.tenantId})`);
     console.log(JSON.stringify(g.resumen));

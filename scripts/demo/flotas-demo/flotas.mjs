@@ -33,10 +33,13 @@ export const FLOTA_A = Object.freeze({
   agentes: { liquidacion: true, peajes: true, cartaPorte: true, vigia: true, conductor: true, comprobantes: true },
 });
 
+// La flota B es una cuenta que YA existe en producción. Su id NO se escribe en el repo (es público y
+// sin_tenants_reales_rastreados.test.ts lo prohíbe): se da al correr, con FLOTA_B_TENANT_ID, y conTenantId()
+// lo valida. Las filas sembradas no dependen del id (sus uuid salen del lote), solo tenant_id.
 export const FLOTA_B = Object.freeze({
   clave: 'B',
   lote: 'flotas-demo:demo-flota-regional:v1',
-  tenantId: 'aaaaaaaa-0000-4000-8000-000000009903',
+  tenantId: null,
   nombre: 'Demo flota regional',
   // Antes de renombrarla se acepta encontrarla con su nombre nuevo o con uno de demo («DEMO …», cuenta_demo.ts).
   prefijoPrevio: 'DEMO ',
@@ -60,7 +63,19 @@ export const FLOTA_B = Object.freeze({
   agentes: { liquidacion: true, peajes: true, cartaPorte: true, vigia: true, conductor: true, comprobantes: false },
 });
 
-export const FLOTAS = [FLOTA_A, FLOTA_B];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Copia de la flota con su tenant_id; falla si no es un uuid. */
+export function conTenantId(flota, id) {
+  const t = String(id ?? '').trim().toLowerCase();
+  if (!UUID_RE.test(t)) throw new Error(`Flota ${flota.clave}: falta un tenant_id válido (FLOTA_${flota.clave}_TENANT_ID).`);
+  return Object.freeze({ ...flota, tenantId: t });
+}
+
+/** Las dos flotas listas para sembrar: la B toma su id del entorno. */
+export function flotasDelEntorno(env = process.env) {
+  return [FLOTA_A, conTenantId(FLOTA_B, env.FLOTA_B_TENANT_ID)];
+}
 
 export function correoUsuario(flota, alias) {
   return `${alias}.${flota.prefijoCorreo}@${DOMINIO_DEMO}`;
