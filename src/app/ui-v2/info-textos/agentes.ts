@@ -168,7 +168,7 @@ export const INFO_AGENTES = {
     'Asigna sitios a los viajes y conecta el GPS para que las llegadas se validen con ubicación real.',
   ),
   'conductores_tablero.viajes_en_curso': V(
-    'Viajes en curso', 'Los viajes abiertos y aceptados, lo más urgente arriba.',
+    'Viajes en seguimiento', 'Los viajes abiertos y aceptados, lo más urgente arriba.',
     'Cada fila es un viaje con su hito actual, desde cuándo toca, su estado y el motivo principal si pide atención. Se ordena por la gravedad del motivo, luego por el estado y luego por lo que lleva vencido.',
     'Viajes de tu flota con los filtros de patio, cliente y chofer. Hay un tope de viajes por lectura: si se rebasa, la pantalla avisa que faltan viajes y pide filtrar.',
     'Usa los filtros para ver el resto cuando aparezca el aviso de tope.',

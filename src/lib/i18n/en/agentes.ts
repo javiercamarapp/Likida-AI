@@ -45,6 +45,7 @@ export const agentes: Record<keyof typeof agentesEs, string> = {
   'ag.cd.actividad': 'Acceptance and log',
   'ag.cd.actividad_resumen': 'Who has not accepted yet and the latest alerts',
   'ag.cd.periodo': 'Period',
+  'ag.cd.tabla': 'Trips being tracked',
   'ag.cd.resultados': 'Results and report log',
   'ag.cd.resultados_resumen': 'Period metrics and reports per driver',
   'ag.vg.ajustes': 'Settings',

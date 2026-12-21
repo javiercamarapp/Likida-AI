@@ -496,7 +496,9 @@ export function TableroHitos({
 
   const columnas: ColumnaTabla<FilaUrgencia>[] = [
     { id: 'viaje', titulo: tx('ag.cd.col.viaje'), principal: true, celda: ({ fila }) => (
-      <Link href={hrefConParams(accionUrl, params, { ver: fila.viaje.id })} scroll={false} prefetch={false} className="ag-enlace ag-nowrap" aria-label={tx('ag.cd.abrir', { folio: folioDe(fila) })}>{folioDe(fila)}</Link>
+      <span className="ag-dos"><Link href={hrefConParams(accionUrl, params, { ver: fila.viaje.id })} scroll={false} prefetch={false} className="ag-enlace ag-nowrap" aria-label={tx('ag.cd.abrir', { folio: folioDe(fila) })}>{folioDe(fila)}</Link>
+        {/* En el celular la columna Estado queda a la derecha del desplazamiento: el estado también va bajo el folio. */}
+        <span className="ag-solo-movil"><PuntoSemaforo s={fila.semaforo} tr={tr} /></span></span>
     ) },
     { id: 'ruta', titulo: tx('ag.cd.col.ruta'), celda: ({ fila }) => rutaDe(fila.viaje, tx) },
     { id: 'operador', titulo: tx('ag.cd.col.operador'), celda: ({ fila }) => fila.viaje.operadorNombre ?? tx('conductores.vista.sin_operador') },
@@ -520,13 +522,13 @@ export function TableroHitos({
     <>
       {faltantes && <AvisoFaltantes tr={tr} f={faltantes} hrefOperadores={hrefOperadores} hrefContactos={`${hrefCon('/dashboard/agentes/conductores/configuracion')}#cfg-contactos`} />}
       {(filas.length > 0 || hayFiltros) && <FiltrosTablero tr={tr} f={filtros} catalogos={catalogos} ocultos={ocultos} accionUrl={accionUrl} />}
-      <Tarjeta titulo={tx('liquidacion.vista.viajes_en_curso')} info="conductores_tablero.viajes_en_curso">
+      <Tarjeta titulo={tx('ag.cd.tabla')} info="conductores_tablero.viajes_en_curso">
         {filas.length === 0 ? (
           <VacioAgente icono={MapPinOff} titulo={hayFiltros ? tx('rest.ningun_viaje_en_curso_cumple_esos') : tx('f26d5.cd.sin_viajes_titulo')}>
             {hayFiltros ? null : textoSinViajes(tx)}
           </VacioAgente>
         ) : (
-          <TablaLista<FilaUrgencia> etiqueta={tx('liquidacion.vista.viajes_en_curso')} columnas={columnas} filas={filas} idFila={(x) => x.fila.viaje.id}
+          <TablaLista<FilaUrgencia> etiqueta={tx('ag.cd.tabla')} columnas={columnas} filas={filas} idFila={(x) => x.fila.viaje.id}
             base={accionUrl} params={params} paginacion={{ tamano: VIAJES_POR_PAGINA }}
             pie={tablero.hayMas || tablero.sinGps ? <>{tablero.hayMas ? tx('rest.hay_mas_viajes_en_curso_de') : null}{tablero.hayMas && tablero.sinGps ? ' ' : null}{tablero.sinGps ? textoSinGps(tx) : null}</> : undefined} />
         )}

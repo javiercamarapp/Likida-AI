@@ -43,6 +43,7 @@ export const agentes = {
   'ag.cd.actividad': 'Aceptación y bitácora',
   'ag.cd.actividad_resumen': 'Quién falta por aceptar y los últimos avisos',
   'ag.cd.periodo': 'Periodo',
+  'ag.cd.tabla': 'Viajes en seguimiento',
   'ag.cd.resultados': 'Resultados y constancia',
   'ag.cd.resultados_resumen': 'Indicadores del periodo y reportes por operador',
   'ag.vg.ajustes': 'Ajustes',

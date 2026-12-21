@@ -86,7 +86,7 @@ describe('el tablero de hitos — por qué un hito está omitido (R10-8)', () =>
 describe('el tablero de hitos — lo que ve el jefe de tráfico', () => {
   it('pinta la tabla, y en el cajón los 5 hitos de cada viaje y la hora del mensaje', () => {
     const html = pintar(datos([V('1')], H('1', { llegada_carga: hace(300), salida_carga: hace(240) })));
-    expect(html).toContain('Viajes en curso');
+    expect(html).toContain('Viajes en seguimiento');
     for (const etiqueta of ['llegada a carga', 'salida de carga', 'llegada a descarga', 'salida de descarga', 'regreso']) expect(html).toContain(etiqueta);
     expect(html).toContain('Hora del mensaje del chofer');
     expect(html).toContain('F-1');

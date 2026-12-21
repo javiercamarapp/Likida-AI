@@ -169,7 +169,7 @@ export const INFO_AGENTES_EN: Record<keyof typeof INFO_AGENTES, InfoTexto> = {
     'Assign sites to trips and connect the GPS so arrivals are validated with real location.',
   ),
   'conductores_tablero.viajes_en_curso': V(
-    'Trips in progress', 'Open and accepted trips, most urgent on top.',
+    'Trips being tracked', 'Open and accepted trips, most urgent on top.',
     'Each row is a trip with its current milestone, since when it is due, its status and the main reason if it needs attention. Sorted by the severity of the reason, then by status, then by how overdue it is.',
     'Your fleet’s trips with the yard, customer and driver filters. There is a cap on trips per read: if exceeded, the screen warns that trips are missing and asks you to filter.',
     'Use the filters to see the rest when the cap warning appears.',
