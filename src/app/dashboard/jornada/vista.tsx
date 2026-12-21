@@ -18,9 +18,10 @@ import { horasTexto } from '@/lib/likida/jornada/alerta_tope';
 import { FormasJornada, FormaPolitica, FormaAlertaTope, type AccionJornada, type ConfigAlertaForma } from './formas';
 import type { PropsCifra } from '@/app/ui-v2/graficas';
 import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
+import { chipJornada, fraseJornada } from '../frases-operacion';
+import { ahoraMs } from '@/lib/saludo';
 import {
-  Aviso, AvisoCompacto, BarraPeriodo, clasesBoton, EstadoError, EstadoVacio, hrefConParams, Icono, InfoTip, StatusChip, TablaBase, Tarjeta, BotonEnlace,
+  Aviso, AvisoCompacto, BarraPeriodo, clasesBoton, Disclosure, EstadoError, EstadoVacio, hrefConParams, Icono, InfoTip, StatusChip, TablaBase, Tarjeta, BotonEnlace,
   type ColumnaBase, type TonoEstado,
 } from '@/app/ui-v2/componentes';
 import './jornada.css';
@@ -200,22 +201,30 @@ export function VistaJornada({ tr = TR_OPERACION_ES,
       nota: t('jor.cifra.sinconformidad.nota'), tono: cuenta && cuenta.sinConformidad > 0 ? 'warn' : undefined, info: 'jornada.sin_conformidad' },
   ];
 
+  // El registro de jornada es obligatorio desde el 1-ene-2027: la frase del día y el chip de la cabecera dicen cuánto falta (o que ya rige)
+  // y si la flota ya registra. `null` = no se pudo leer: el chip queda neutro, nunca verde a ciegas.
+  const ahora = ahoraMs();
+  const registradas = motivoIlegible !== null ? null : lista.length;
+  const chip = chipJornada({ ahora, registradas }, tr);
   return (
     <EsqueletoTablaMaestra
       titulo={t('jor.titulo')}
-      apoyo={t('jor.apoyo')}
+      apoyo={fraseJornada({ ahora, registradas }, tr)}
       acciones={(
-        // `<a>` y no `Link`: es un archivo que baja, no una ruta que se precarga (un prefetch dispararía la exportación).
-        // Sin registros en el periodo no hay nada que bajar: el botón punteado lo dice en vez de ofrecer un CSV vacío. Con datos, 32 px (acción de cabecera).
-        lista.length === 0 ? <DescargaNoDisponible rotulo={t('jor.descargar')} motivo={t('jor.sin_registros_para_descargar')} /> : (
-          <a href={urlExport} className={clasesBoton('secondary', 'md')}>
-            <Icono icono={Download} />
-            {t('jor.descargar')}
-          </a>
-        )
+        <>
+          <StatusChip tono={chip.tono}>{chip.texto}</StatusChip>
+          {/* `<a>` y no `Link`: es un archivo que baja, no una ruta que se precarga (un prefetch dispararía la exportación).
+              Sin registros en el periodo no hay nada que bajar: el botón punteado lo dice en vez de ofrecer un CSV vacío. */}
+          {lista.length === 0 ? <DescargaNoDisponible rotulo={t('jor.descargar')} motivo={t('jor.sin_registros_para_descargar')} /> : (
+            <a href={urlExport} className={clasesBoton('secondary', 'md')}>
+              <Icono icono={Download} />
+              {t('jor.descargar')}
+            </a>
+          )}
+        </>
       )}
-      cifras={cifrasUniformes(cifras)}
-      selloCifras={selloHoy(tb('jv.sello'), tb, idioma)}
+      // Sin jornadas en el periodo, la tira serían cuatro ceros: no se pinta (la frase del día ya lo dice).
+      cifras={lista.length === 0 ? undefined : cifrasUniformes(cifras)}
       filtros={(
         // El filtro de fechas por GET: mueve TODO lo que hay debajo, incluida la liga de descarga. Un rótulo que dice «del X al Y»
         // tiene que ser cierto para las dos cosas.
@@ -285,9 +294,7 @@ export function VistaJornada({ tr = TR_OPERACION_ES,
         // La tabla y su vacío viven en una tarjeta (a sangre), nunca sueltos sobre el lienzo.
         <TarjetaTabla titulo={t('jor.tabla.etiqueta')} contador={lista.length > 0 ? numero(lista.length, idioma) : undefined}>
           {lista.length === 0 ? (
-            <EstadoVacio contenido icono={CalendarClock} titulo={t('jor.vacio.titulo')}>
-              {t('jor.vacio')}
-            </EstadoVacio>
+            <EstadoVacio contenido icono={CalendarClock} titulo={t('jor.vacio.titulo')} />
           ) : (
             <TablaBase<FilaJornada> etiqueta={t('jor.tabla.etiqueta')} columnas={columnas} filas={lista} idFila={(f) => f.jornadaId} tarjetaMovil />
           )}
@@ -298,29 +305,33 @@ export function VistaJornada({ tr = TR_OPERACION_ES,
           El tope del decreto es SEMANAL: un contralor podía tener catorce días verdes uno por uno y una semana de 63 h — y esta
           pantalla nunca lo decía. Solo semanas ENTERAS (lunes a domingo dentro de la ventana): media semana evaluada diría «va
           bien» con el recorte. */}
-      {motivoIlegible === null && (
+      {/* Sin jornadas en el periodo no hay semana que evaluar: la sección no se pinta (era un párrafo largo explicando el vacío). */}
+      {motivoIlegible === null && lista.length > 0 && (
         <SeccionSemanas semanas={semanas} truncada={truncada} tr={tr} />
       )}
 
-      <PoliticaSeccion
+      {/* La política y la alerta son configuración: van plegadas al final (01-clientes.md), a un clic, sin perder nada. */}
+      <Disclosure titulo={t('jor.config.titulo')}>
+        <PoliticaSeccion
           tr={tr}
-        politica={politica}
-        puedeCorregir={puedeDeclararPolitica}
-        declararPolitica={declararPolitica}
-      />
-
-      {motivoIlegible === null && (
-        <AlertaTopeSeccion
-          tr={tr}
-          config={alertaConfig}
-          configIlegible={alertaConfigIlegible}
-          alertas={alertas}
-          filas={lista}
-          truncada={truncada}
-          puedeConfigurar={puedeConfigurarAlerta}
-          guardarAlerta={guardarAlerta}
+          politica={politica}
+          puedeCorregir={puedeDeclararPolitica}
+          declararPolitica={declararPolitica}
         />
-      )}
+
+        {motivoIlegible === null && (
+          <AlertaTopeSeccion
+            tr={tr}
+            config={alertaConfig}
+            configIlegible={alertaConfigIlegible}
+            alertas={alertas}
+            filas={lista}
+            truncada={truncada}
+            puedeConfigurar={puedeConfigurarAlerta}
+            guardarAlerta={guardarAlerta}
+          />
+        )}
+      </Disclosure>
     </EsqueletoTablaMaestra>
   );
 }

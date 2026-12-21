@@ -34,3 +34,54 @@ export function fraseHuerfanos({ total, sinMonto }: { total: number | null; sinM
   const base = t(total === 1 ? 'hf.dia.uno' : 'hf.dia.otros', { n: numero(total, idioma) });
   return sinMonto > 0 ? `${base} ${t('hf.dia.sinmonto', { n: numero(sinMonto, idioma) })}` : base;
 }
+
+/** El registro de jornada (art. 132 fr. XXXIV de la LFT) es obligatorio desde el 1 de enero de 2027, 00:00 en hora del centro de México. */
+export const INICIO_OBLIGACION_JORNADA = Date.UTC(2027, 0, 1, 6);
+
+/** ¿Ya está en vigor la obligación y cuántos días faltan (0 si ya está)? Días completos, redondeados hacia arriba. */
+export function obligacionJornada(ahora: number): { vigente: boolean; dias: number } {
+  const ms = INICIO_OBLIGACION_JORNADA - ahora;
+  return ms <= 0 ? { vigente: true, dias: 0 } : { vigente: false, dias: Math.ceil(ms / 86_400_000) };
+}
+
+/** El estado de la obligación en un chip: en vigor con registro (ok), en vigor sin registro (bad), antes de la fecha (warn sin registro). */
+export function chipJornada({ ahora, registradas }: { ahora: number; registradas: number | null }, tr: TrOperacion = TR_OPERACION_ES): { tono: 'ok' | 'warn' | 'bad' | 'neutral'; texto: string } {
+  const { t } = tr;
+  const o = obligacionJornada(ahora);
+  if (registradas === null) return { tono: 'neutral', texto: t(o.vigente ? 'jor.chip.vigente' : 'jor.chip.proxima') };
+  if (o.vigente) return registradas > 0 ? { tono: 'ok', texto: t('jor.chip.vigente') } : { tono: 'bad', texto: t('jor.chip.sin_registro') };
+  return { tono: registradas > 0 ? 'ok' : 'warn', texto: t('jor.chip.proxima') };
+}
+
+/** Jornada: la fecha de la obligación (y cuánto falta) y lo registrado en el periodo que se ve. */
+export function fraseJornada({ ahora, registradas }: { ahora: number; registradas: number | null }, tr: TrOperacion = TR_OPERACION_ES): string {
+  const { t, idioma } = tr;
+  const o = obligacionJornada(ahora);
+  const base = o.vigente ? t('jor.dia.vigente') : t(o.dias === 1 ? 'jor.dia.faltan.uno' : 'jor.dia.faltan.otros', { n: numero(o.dias, idioma) });
+  const resto = registradas === null ? t('jor.dia.sin_lectura') : registradas === 0 ? t('jor.dia.sin_registro') : t('jor.dia.registradas', { n: numero(registradas, idioma) });
+  return `${base} ${resto}`;
+}
+
+/** Operadores: cuántos están activos y cuántos no tienen teléfono (sin él, los agentes no pueden escribirles). */
+export function fraseOperadores(c: { activos: number; sinTelefono: number } | null, tr: TrOperacion = TR_OPERACION_ES): string {
+  const { t, idioma } = tr;
+  if (c === null) return t('op.dia.sin_lectura');
+  if (c.activos === 0) return t('op.dia.cero');
+  return t('op.dia', { a: numero(c.activos, idioma), s: numero(c.sinTelefono, idioma) });
+}
+
+/** Unidades: papeles vencidos y por vencer. */
+export function fraseUnidades(c: { activas: number; vencidos: number; porVencer: number } | null, dias: number, tr: TrOperacion = TR_OPERACION_ES): string {
+  const { t, idioma } = tr;
+  if (c === null) return t('un.dia.sin_lectura');
+  if (c.activas === 0) return t('un.dia.cero');
+  return t('un.dia', { n: numero(c.activas, idioma), v: numero(c.vencidos, idioma), p: numero(c.porVencer, idioma), d: numero(dias, idioma) });
+}
+
+/** Patios: cuántos hay y qué cuelga de ellos. `null` = la lista no se pudo leer. */
+export function frasePatios(c: { patios: number; operadores: number; unidades: number } | null, tr: TrOperacion = TR_OPERACION_ES): string {
+  const { t, idioma } = tr;
+  if (c === null) return t('patios.dia.sin_lectura');
+  if (c.patios === 0) return t('patios.dia.cero');
+  return t('patios.dia', { n: numero(c.patios, idioma), o: numero(c.operadores, idioma), u: numero(c.unidades, idioma) });
+}
