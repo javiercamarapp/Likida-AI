@@ -71,6 +71,9 @@ export function origenSupabase(env: Record<string, string | undefined> = process
   return null;
 }
 
+/** Orígenes de teselas del mapa de seguimiento (ver `ui-v2/mapa/mapa-estilos.ts`): exactos, sin comodines. */
+export const ORIGENES_MAPA = ['https://tiles.openfreemap.org', 'https://tiles.maps.eox.at'] as const;
+
 /**
  * La política completa. `nonce` null = política de reversa (`LIKIDA_CSP_NONCE=0`, con `'unsafe-inline'`).
  * Cada directiva sale de recorrer qué carga la app de verdad (ver el historial en proxy.ts).
@@ -101,8 +104,12 @@ export function construirCsp(
     // SEG-5 (auditoría 24): el video de marketing y las notas de voz salen de Storage.
     `media-src 'self' ${supabase}`,
     "font-src 'self' data:",
-    // Storage directo: la subida firmada va del navegador al proyecto (ver `origenSupabase`).
-    `connect-src 'self' ${supabase}${ts}`,
+    // Storage directo: la subida firmada va del navegador al proyecto (ver `origenSupabase`). El mapa de seguimiento del
+    // Inicio (MapLibre, `ui-v2/mapa`) baja estilo, fuentes, sprites y teselas con fetch: OpenFreeMap (vectorial) y EOX (satélite).
+    `connect-src 'self' ${supabase} ${ORIGENES_MAPA.join(' ')}${ts}`,
+    // El worker de MapLibre se sirve del mismo origen (`public/vendor/maplibre`); sin esta directiva caería a script-src, cuyo
+    // 'strict-dynamic' ignora 'self' y lo bloquearía.
+    "worker-src 'self'",
     ts ? `frame-src${ts}` : "frame-src 'none'",
     "frame-ancestors 'none'",
     "object-src 'none'",

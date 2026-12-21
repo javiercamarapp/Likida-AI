@@ -1,0 +1,25 @@
+/** Un camión dibujado: SOLO con posición medida (lat/lng del GPS o del pin del chofer), nunca estimada. */
+export interface CamionEnMapa {
+  id: string;
+  /** Número económico, placas o folio: lo que la operación reconoce. */
+  etiqueta: string;
+  /** Una línea de texto plano para el popup (p. ej. «V-100 · hace 12 min»). */
+  detalle?: string | null;
+  lat: number;
+  lng: number;
+}
+
+/** Una ruta dibujada como línea: puntos [lng, lat] en orden. */
+export interface RutaEnMapa {
+  id: string;
+  puntos: ReadonlyArray<readonly [number, number]>;
+}
+
+export interface PropsMapaSeguimiento {
+  camiones: readonly CamionEnMapa[];
+  rutas: readonly RutaEnMapa[];
+  /** La píldora sobre el mapa, ya formateada en el servidor (p. ej. «4 en ruta»). */
+  nota: string;
+  /** Nombre accesible del mapa. */
+  etiqueta: string;
+}

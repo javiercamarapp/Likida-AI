@@ -1,0 +1,165 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import * as maplibregl from 'maplibre-gl';
+import type { ErrorEvent as ErrorMl, Map as MapaMl, Marker } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import {
+  CAMARA_3D, CAMARA_PLANA, COLOR_FILETE_RUTA, COLOR_RUTA, DURACION_CAMARA_MS, ESTILOS_MAPA, ID_CAPA_3D, ATRIBUCION_BASE,
+  cajaDe, capaEdificios3d, esNoche, estiloDe, estiloRespaldo, type ClaveEstiloMapa,
+} from './mapa-estilos';
+import type { PropsMapaSeguimiento } from './mapa-tipos';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// EL LIENZO MapLibre del mapa de seguimiento. Solo navegador: lo carga `MapaSeguimiento` con import diferido y sin SSR.
+// Dibuja lo que recibe y nada más: un camión por posición MEDIDA, una línea por ruta. Sin datos no se monta (lo decide el servidor).
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** El worker de MapLibre se sirve del mismo origen (CSP `worker-src 'self'`): versión fijada, la prueba compara el archivo con el paquete. */
+export const URL_WORKER_MAPLIBRE = '/vendor/maplibre/maplibre-gl-worker-6.23.0.js';
+
+const ID_FUENTE_RUTAS = 'likida-rutas';
+
+const reducido = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+const duracion = () => (reducido() ? 0 : DURACION_CAMARA_MS);
+
+const SVG_CAMION = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>';
+
+export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta }: PropsMapaSeguimiento) {
+  const contenedor = useRef<HTMLDivElement>(null);
+  const mapa = useRef<MapaMl | null>(null);
+  const [estilo, setEstilo] = useState<ClaveEstiloMapa>('claro');
+  const [tres, setTres] = useState(false);
+  const [rumbo, setRumbo] = useState(0);
+  const [sinFondo, setSinFondo] = useState(false);
+  const estado = useRef({ estilo, tres });
+  useEffect(() => { estado.current = { estilo, tres }; }, [estilo, tres]);
+
+  // Montaje: un solo mapa por vida del componente.
+  useEffect(() => {
+    if (!contenedor.current) return;
+    if (maplibregl.getWorkerUrl() !== URL_WORKER_MAPLIBRE) maplibregl.setWorkerUrl(URL_WORKER_MAPLIBRE);
+    const m = new maplibregl.Map({
+      container: contenedor.current,
+      style: estiloDe('claro'),
+      center: [-102.5, 23.6],
+      zoom: 4,
+      attributionControl: { compact: true, customAttribution: ATRIBUCION_BASE },
+      cooperativeGestures: false,
+      dragRotate: true,
+      maxPitch: 70,
+    });
+    mapa.current = m;
+    m.on('rotate', () => setRumbo(m.getBearing()));
+    let respaldo = false;
+    m.on('error', (ev: ErrorMl) => {
+      // Un estilo remoto que no carga deja el lienzo en blanco: se cae a un fondo gris y los camiones se siguen viendo.
+      if (respaldo || m.isStyleLoaded()) return;
+      const msg = ev.error instanceof Error ? ev.error.message : '';
+      if (!/style|Failed to fetch|NetworkError|Load failed/i.test(msg)) return;
+      respaldo = true;
+      setSinFondo(true);
+      m.setStyle(estiloRespaldo());
+    });
+    const caja = cajaDe(camiones.map((c) => [c.lng, c.lat] as const).concat(rutas.flatMap((r) => r.puntos)));
+    if (caja) m.fitBounds(caja, { padding: 56, maxZoom: 11, duration: 0 });
+    return () => { m.remove(); mapa.current = null; };
+    // Los datos llegan del servidor una vez; un cambio de props vuelve a dibujar las capas en el efecto de abajo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Capas propias (rutas + edificios 3D): se vuelven a poner en cada cambio de estilo, porque `setStyle` borra todo lo agregado.
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    const poner = () => {
+      const datos: GeoJSON.FeatureCollection = {
+        type: 'FeatureCollection',
+        features: rutas.filter((r) => r.puntos.length >= 2).map((r) => ({
+          type: 'Feature', properties: { id: r.id }, geometry: { type: 'LineString', coordinates: r.puntos.map(([lng, lat]) => [lng, lat]) },
+        })),
+      };
+      const fuente = m.getSource(ID_FUENTE_RUTAS) as maplibregl.GeoJSONSource | undefined;
+      if (fuente) fuente.setData(datos);
+      else {
+        m.addSource(ID_FUENTE_RUTAS, { type: 'geojson', data: datos });
+        m.addLayer({ id: `${ID_FUENTE_RUTAS}-filete`, type: 'line', source: ID_FUENTE_RUTAS, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': COLOR_FILETE_RUTA, 'line-width': 7 } });
+        m.addLayer({ id: ID_FUENTE_RUTAS, type: 'line', source: ID_FUENTE_RUTAS, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': COLOR_RUTA, 'line-width': 4 } });
+      }
+      const capa = capaEdificios3d(estado.current.estilo);
+      if (capa && m.getSource('openmaptiles') && !m.getLayer(ID_CAPA_3D)) m.addLayer(capa);
+      if (m.getLayer(ID_CAPA_3D)) m.setLayoutProperty(ID_CAPA_3D, 'visibility', estado.current.tres ? 'visible' : 'none');
+    };
+    if (m.isStyleLoaded()) poner();
+    m.on('style.load', poner);
+    return () => { m.off('style.load', poner); };
+  }, [rutas]);
+
+  // Marcadores: DOM propio (botón accesible, negro redondeado), con el detalle en un popup de texto plano.
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    const puestos: Marker[] = camiones.map((c) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'rv-mapa__camion';
+      el.setAttribute('aria-label', [c.etiqueta, c.detalle].filter(Boolean).join(' · '));
+      el.innerHTML = SVG_CAMION;
+      const cuerpo = document.createElement('div');
+      const t = document.createElement('strong');
+      t.textContent = c.etiqueta;
+      cuerpo.appendChild(t);
+      if (c.detalle) { const p = document.createElement('p'); p.textContent = c.detalle; cuerpo.appendChild(p); }
+      const popup = new maplibregl.Popup({ offset: 22, closeButton: false, className: 'rv-mapa__popup' }).setDOMContent(cuerpo);
+      return new maplibregl.Marker({ element: el }).setLngLat([c.lng, c.lat]).setPopup(popup).addTo(m);
+    });
+    return () => { for (const p of puestos) p.remove(); };
+  }, [camiones]);
+
+  const cambiarEstilo = (e: ClaveEstiloMapa) => {
+    if (e === estilo || !mapa.current) return;
+    setEstilo(e);
+    setSinFondo(false);
+    estado.current = { estilo: e, tres };
+    mapa.current.setStyle(estiloDe(e));
+  };
+
+  const alternar3d = () => {
+    const m = mapa.current;
+    if (!m) return;
+    const ahora = !tres;
+    setTres(ahora);
+    estado.current = { estilo, tres: ahora };
+    if (m.getLayer(ID_CAPA_3D)) m.setLayoutProperty(ID_CAPA_3D, 'visibility', ahora ? 'visible' : 'none');
+    else if (ahora) { const capa = capaEdificios3d(estilo); if (capa && m.getSource('openmaptiles')) m.addLayer(capa); }
+    // Los edificios aparecen desde z12: al entrar al 3D se acerca lo justo para verlos.
+    const zoom = ahora ? Math.max(m.getZoom(), 12.8) : m.getZoom();
+    m.easeTo({ ...(ahora ? CAMARA_3D : CAMARA_PLANA), zoom, duration: duracion() });
+  };
+
+  const noche = esNoche(estilo);
+  return (
+    <div className={`rv-mapa${noche ? ' rv-mapa--noche' : ''}`}>
+      <div ref={contenedor} className="rv-mapa__lienzo" role="region" aria-label={etiqueta} />
+      <div className="rv-mapa__estilos rv-mapa__vidrio" role="group" aria-label="Estilo del mapa">
+        {ESTILOS_MAPA.map((e) => (
+          <button key={e.clave} type="button" aria-pressed={e.clave === estilo} className={`rv-mapa__btn${e.clave === estilo ? ' is-activo' : ''}`} onClick={() => cambiarEstilo(e.clave)}>
+            {e.etiqueta}
+          </button>
+        ))}
+      </div>
+      <div className="rv-mapa__controles rv-mapa__vidrio" role="group" aria-label="Controles del mapa">
+        <button type="button" className="rv-mapa__btn" aria-label="Acercar" onClick={() => mapa.current?.zoomIn({ duration: duracion() })}>+</button>
+        <button type="button" className="rv-mapa__btn" aria-label="Alejar" onClick={() => mapa.current?.zoomOut({ duration: duracion() })}>−</button>
+        <button type="button" aria-pressed={tres} className={`rv-mapa__btn${tres ? ' is-activo' : ''}`} onClick={alternar3d}>3D</button>
+        <button type="button" className="rv-mapa__btn" aria-label="Orientar al norte" onClick={() => mapa.current?.easeTo({ ...CAMARA_PLANA, duration: duracion() })}>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style={{ transform: `rotate(${-rumbo}deg)` }}>
+            <path d="M12 3l4 9h-8z" fill="currentColor" /><path d="M12 21l-4-9h8z" fill="currentColor" opacity=".35" />
+          </svg>
+        </button>
+      </div>
+      <p className="rv-mapa__nota rv-mapa__vidrio">{nota}</p>
+      {sinFondo ? <p className="rv-mapa__aviso rv-mapa__vidrio">No se pudo cargar el fondo del mapa; las posiciones sí son las medidas.</p> : null}
+    </div>
+  );
+}
