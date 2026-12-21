@@ -18,7 +18,7 @@ export function Casillas({ id, enfocar = false }: { id: string; enfocar?: boolea
         <span key={i} className="inp" aria-hidden="true" data-activa={activa && i === actual ? '' : undefined}>{valor[i] ?? ''}</span>
       ))}
       <input
-        id={id} name="codigo" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required
+        id={id} name="codigo" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required data-anillo="envolvente"
         autoFocus={enfocar} value={valor}
         onChange={(e) => setValor(e.target.value.replace(/\D/g, '').slice(0, 6))}
         onPaste={(e) => {
