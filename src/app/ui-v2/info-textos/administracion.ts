@@ -30,35 +30,6 @@ export const INFO_ADMIN = {
     'Abre cada solicitud y responde con el botón de la fila.',
   ),
   // ── arranque ──
-  'arranque.avance': V(
-    'Avance de la puesta en marcha', 'Cuántos pasos de la puesta en marcha ya están hechos.',
-    'Cuenta los pasos obligatorios en estado «hecho» contra el total de obligatorios. Los pasos opcionales no cuentan. Un paso que no se pudo comprobar no cuenta como hecho.',
-    'Cada paso se evalúa con una señal real de tu cuenta (datos capturados, filas dadas de alta) al abrir la página.',
-    'Abre el enlace «Siguiente» para hacer el primer paso pendiente.',
-  ),
-  'arranque.grupo_flota': V(
-    'Tu flota y su cuenta', 'Pasos sobre los datos de tu empresa y su cuenta.',
-    'No se calcula como grupo: cada paso muestra si está hecho, pendiente o «no pude comprobarlo» según su propia señal.',
-    'Señales de tu cuenta leídas al abrir la página. Algunos pasos solo los hace el dueño.',
-    'Abre el enlace de cada paso pendiente.',
-  ),
-  'arranque.grupo_gente': V(
-    'Tu gente y tus camiones', 'Pasos sobre operadores, unidades, patios y jefes de tráfico.',
-    'No se calcula como grupo: cada paso muestra si está hecho, pendiente o «no pude comprobarlo» según su propia señal. Patios y jefes de tráfico son opcionales.',
-    'Señales de tu cuenta leídas al abrir la página.',
-    'Abre el enlace de cada paso pendiente.',
-  ),
-  'arranque.grupo_operacion': V(
-    'Tu primera operación', 'Pasos del primer ciclo: viaje, ticket por WhatsApp y liquidación.',
-    'No se calcula como grupo: cada paso es «hecho» cuando ya existe el primer viaje, el primer comprobante o la primera liquidación de tu flota.',
-    'Señales de tu cuenta leídas al abrir la página.',
-    'Abre el enlace de cada paso pendiente.',
-  ),
-  'arranque.automatizaciones': V(
-    'Automatizaciones', 'Enlaces a las pantallas de las automatizaciones disponibles.',
-    'No se calcula: es la lista de automatizaciones. Las que tu rol no puede ver aparecen sin enlace.',
-    'Lista fija de automatizaciones del producto; el enlace depende de los permisos de tu rol.',
-  ),
   // ── carta_porte_docs ──
   'carta_porte_docs.recibidos': V(
     'Documentos recibidos', 'Documentos de clientes que llegaron en los últimos 90 días.',
@@ -129,59 +100,6 @@ export const INFO_ADMIN = {
     'Pídele a tu cliente lo que falte antes del viaje.',
   ),
   // ── combustible_casetas ──
-  'combustible_casetas.el_gasto': V(
-    'El gasto', 'Gasto histórico en combustible y casetas, litros elegibles y comprobantes sin CFDI.',
-    'Agrupa los gastos de tu flota por concepto (suma y número de registros) y muestra cuatro cifras: combustible, casetas, litros elegibles y porcentaje sin CFDI.',
-    'Gastos de tu flota. Combustible y casetas son históricos sin ventana; las otras dos cifras declaran su propia ventana.',
-  ),
-  'combustible_casetas.gastado_combustible': V(
-    'Gastado en combustible', 'Suma histórica de los gastos de diésel registrados de tu flota.',
-    'Suma los gastos con concepto «diesel» y cuenta cuántas cargas son. No tiene ventana de fechas: crece con todo el histórico. Sin cargas muestra 0 y la nota lo dice.',
-    'Tabla de gastos de tu flota, agrupada por concepto al abrir la página.',
-  ),
-  'combustible_casetas.gastado_casetas': V(
-    'Gastado en casetas', 'Suma histórica de los gastos de caseta registrados de tu flota.',
-    'Suma los gastos con concepto «caseta» y cuenta cuántas casetas son. No tiene ventana de fechas. Sin casetas muestra 0 y la nota lo dice.',
-    'Tabla de gastos de tu flota, agrupada por concepto al abrir la página.',
-  ),
-  'combustible_casetas.litros_elegibles': V(
-    'Litros elegibles para el estímulo', 'Litros de diésel de las liquidaciones del ejercicio en curso.',
-    'Suma los litros de diésel elegibles de las liquidaciones de tu flota desde el 1 de enero hasta hoy. No convierte los litros a pesos. Si la lectura falla muestra «—», no 0.',
-    'Liquidaciones de tu flota; la ventana (ejercicio en curso, de enero a hoy en México) va en la nota de la cifra.',
-  ),
-  'combustible_casetas.sin_cfdi': V(
-    'Sin CFDI', 'Porcentaje de comprobantes de combustible y casetas que no traen CFDI.',
-    'Entre los últimos 100 comprobantes de tu flota, toma los de diésel y caseta y calcula el porcentaje que no tiene folio fiscal de CFDI. Sin comprobantes o con lectura fallida muestra «—», no 0 %.',
-    'Los 100 comprobantes más recientes, no todo el histórico; la nota dice cuántos de cuántos.',
-    'Pide la factura de los que no la tienen: sin CFDI no se deduce.',
-  ),
-  'combustible_casetas.carga_repetida': V(
-    'Posible carga repetida', 'Comprobantes de combustible o caseta que aparecen en más de un viaje.',
-    'Busca CFDI o folios que se repiten en gastos de viajes distintos y deja los que mencionan diésel o caseta. Es una coincidencia, no un veredicto.',
-    'Gastos de tu flota. Si la revisión falla, la página lo dice y no afirma que esté limpio.',
-    'Verifica el caso con los viajes que se listan antes de hablar con el operador.',
-  ),
-  'combustible_casetas.cfdi_consolidado': V(
-    'CFDI consolidado (monedero y TAG)', 'Cuánto de un CFDI consolidado de monedero o TAG quedó ligado a gastos.',
-    'Cuenta las líneas del CFDI consolidado ligadas solas a un gasto, las que esperan revisión y las que una persona revisó sin encontrar gasto. Sin consolidados muestra un aviso, no ceros.',
-    'Líneas de CFDI consolidado de tu flota; la lista para resolver trae las 200 más recientes y el conteo es de todas.',
-  ),
-  'combustible_casetas.lineas_ligadas': V(
-    'Líneas ligadas automáticamente', 'Líneas del CFDI consolidado que se ligaron solas a un gasto.',
-    'Cuenta las líneas conciliadas sin intervención, contra el número de CFDI consolidados recibidos.',
-    'Líneas de CFDI consolidado de tu flota, sin ventana de fechas.',
-  ),
-  'combustible_casetas.por_revisar': V(
-    'Por revisar a mano', 'Líneas del CFDI consolidado que esperan que una persona decida.',
-    'Total de líneas menos las ligadas solas y menos las ya revisadas sin gasto. Una línea llega aquí cuando no hay exactamente un ticket que cuadre por fecha y monto.',
-    'Líneas de CFDI consolidado de tu flota, sin ventana de fechas.',
-    'Elige el candidato correcto en la lista de abajo o marca «ninguno de estos».',
-  ),
-  'combustible_casetas.sin_gasto': V(
-    'Revisadas, sin gasto que corresponda', 'Líneas que una persona revisó y quedaron sin gasto ligado.',
-    'Cuenta las líneas marcadas «sin match» al resolverlas a mano. Quedan documentadas y ya no cuentan como por revisar.',
-    'Líneas de CFDI consolidado de tu flota, sin ventana de fechas.',
-  ),
   // ── conexiones ──
   'conexiones.conector': V(
     'Estado de una conexión', 'Estado medido de una conexión de tu flota: listo, incompleto o sin conectar.',
@@ -295,24 +213,6 @@ export const INFO_ADMIN = {
     'Si un renglón dice que el timbre quedó a medio registrar, avisa a soporte; no lo vuelvas a timbrar.',
   ),
   // ── cotizaciones ──
-  'cotizaciones.costos': V(
-    'Costos declarados de la flota', 'Costos que tú declaras y que el cotizador usa para sugerir un precio.',
-    'No se calcula: guarda diésel y fijos por kilómetro, salario y viáticos por día, factor de regreso y markup objetivo. Un campo vacío es «sin declarar» y el cotizador no sugiere precio.',
-    'Lo que declaras para tu flota; el cotizador no supone ningún valor por ti.',
-    'Declara cada costo y pulsa «Guardar costos». Si no pagas viáticos, escribe 0.',
-  ),
-  'cotizaciones.nueva': V(
-    'Nueva cotización', 'Formulario para cotizar una ruta con tus costos declarados.',
-    'No se calcula aquí: al cotizar se arma un desglose con cada supuesto. Si la ruta tiene viajes liquidados, las casetas salen medidas de ellos y la captura manual se ignora.',
-    'Costos declarados de tu flota, viajes liquidados de la ruta y los datos que escribes en el formulario.',
-    'Llena la ruta y el precio y pulsa «Cotizar».',
-  ),
-  'cotizaciones.lista': V(
-    'Cotizaciones', 'Lista de las cotizaciones de tu flota, con costo, precio y ganancia.',
-    'Ganancia es el precio menos el costo estimado, con su porcentaje del precio. Si falta el precio o un dato del costo, dice qué falta y nunca muestra 0.',
-    'Cotizaciones de tu flota, de la más reciente a la más antigua, sin ventana de fechas. El desglose citable muestra cada supuesto.',
-    'En las cotizaciones vivas, márcalas como enviada o perdida, o conviértelas en viaje si tu rol puede despachar.',
-  ),
   // ── descarga_sat ──
   'descarga_sat.intro': V(
     'Descarga del buzón del SAT', 'Explica qué baja esta pantalla del buzón del SAT y qué se necesita para usarla.',
@@ -359,67 +259,16 @@ export const INFO_ADMIN = {
     'Suma el total de las facturas emitidas o pagadas. No incluye borradores ni canceladas.',
     'Facturas emitidas de tu flota, sin ventana de fechas.',
   ),
-  'facturacion.cobrado': V(
-    'Cobrado', 'Pagos registrados contra las facturas emitidas vivas.',
-    'Suma lo pagado de cada factura emitida o pagada. Depende de que los pagos estén registrados en Likida.',
-    'Facturas emitidas y pagos registrados de tu flota, sin ventana de fechas.',
-  ),
   'facturacion.por_cobrar': V(
     'Por cobrar', 'Saldo vivo de las facturas emitidas con saldo pendiente.',
     'Suma el saldo de las facturas vivas con saldo mayor a un centavo. No incluye borradores ni canceladas. Es la suma de las cubetas de antigüedad.',
     'Facturas emitidas de tu flota, sin ventana de fechas.',
     'Revisa la antigüedad de saldos y el corte por cliente para decidir a quién cobrar primero.',
   ),
-  'facturacion.vencido': V(
-    'Vencido', 'Parte del saldo por cobrar que ya pasó su fecha pactada.',
-    'Suma el saldo de las facturas cuya fecha de vencimiento ya pasó. Una factura sin días de crédito del cliente no tiene fecha y no entra aquí.',
-    'Facturas emitidas de tu flota y días de crédito de cada cliente, contra el día de hoy en México.',
-    'Captura los días de crédito del cliente si el aviso dice que faltan.',
-  ),
-  'facturacion.en_la_mesa': V(
-    'Viajes liquidados que nadie facturó', 'Viajes con liquidación cerrada que no tienen una factura viva.',
-    'Un viaje liquidado cuenta como facturado si lo ampara una factura emitida o pagada. Un borrador no cuenta; una factura cancelada devuelve el viaje a esta lista.',
-    'Viajes liquidados y facturas de tu flota, contra el día de hoy en México. La lista muestra una parte y las cifras cuentan todos.',
-    'Registra la factura de cada viaje de la lista.',
-  ),
   'facturacion.sin_factura': V(
     'Viajes liquidados sin factura', 'Número de viajes liquidados que no tienen una factura viva.',
     'Cuenta los viajes liquidados sin factura emitida o pagada que los ampare. La nota da el total de viajes liquidados.',
     'Viajes liquidados y facturas de tu flota, sin ventana de fechas.',
-  ),
-  'facturacion.ingreso_sin_facturar': V(
-    'Ingreso capturado sin facturar', 'Suma del ingreso de flete de los viajes sin factura que sí lo traen capturado.',
-    'Suma el ingreso de flete de esos viajes. Los que no traen ingreso no entran a la suma, así que es un mínimo, no el total que dejaste de facturar.',
-    'Ingreso capturado en los viajes liquidados sin factura de tu flota.',
-    'Captura el ingreso de los viajes que no lo traen para completar la cifra.',
-  ),
-  'facturacion.mas_viejo': V(
-    'El más viejo, sin facturar', 'Días que lleva sin facturarse el viaje liquidado más antiguo.',
-    'Cuenta los días desde el cierre de la liquidación hasta hoy y toma el máximo. Si ningún viaje tiene fecha de cierre, muestra «—» y lo explica: no es cero días.',
-    'Fecha de cierre de las liquidaciones de los viajes sin factura, contra el día de hoy en México.',
-  ),
-  'facturacion.auditor': V(
-    'Auditor de cobranza', 'Cruce por viaje de lo pactado, lo entregado, lo facturado y lo cobrado.',
-    'Para cada viaje iniciado en la ventana, compara el monto pactado con la prueba de entrega, las facturas y los pagos, y clasifica cada discrepancia en una cubeta con su monto.',
-    'Viajes iniciados en los últimos 30 días de tu flota; la pantalla dice las fechas exactas. La lista muestra los primeros 25 hallazgos y el conteo cuenta todos.',
-    'Abre cada hallazgo y corrige la factura, la prueba de entrega o el cobro que falta.',
-  ),
-  'facturacion.dinero_dormido': V(
-    'Dinero dormido', 'Monto de viajes entregados que no tienen ninguna factura viva.',
-    'Suma el monto de los hallazgos «entregado sin facturar». Los que no tienen monto resoluble no suman; la nota dice cuántos son, así que es un mínimo.',
-    'Viajes iniciados en la ventana del auditor (30 días) de tu flota.',
-    'Factura los viajes entregados de la lista.',
-  ),
-  'facturacion.facturado_de_menos': V(
-    'Facturado de menos', 'Brecha entre lo pactado y lo que suman las facturas, en viajes facturados por debajo.',
-    'Suma el monto de los hallazgos «facturado menor» que traen monto.',
-    'Viajes iniciados en la ventana del auditor (30 días) de tu flota.',
-    'Revisa esos viajes y emite el complemento o corrige la factura.',
-  ),
-  'facturacion.margen_medido': V(
-    'Margen real medido', 'Pactado menos gastos liquidados, solo en viajes que tienen ambos datos.',
-    'Suma el pactado y el total comprobado de los viajes que tienen las dos mitades y resta; el porcentaje es el margen sobre el pactado. Los viajes sin una mitad no se miden.',
-    'Viajes iniciados en la ventana del auditor (30 días): pactado por tarifa o ingreso capturado y total comprobado de la liquidación.',
   ),
   // ── importador ──
   'importador.carga': V(

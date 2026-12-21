@@ -31,35 +31,6 @@ export const INFO_ADMIN_EN: Record<keyof typeof INFO_ADMIN, InfoTexto> = {
     'Open each request and answer it with the button in the row.',
   ),
   // ── arranque ──
-  'arranque.avance': V(
-    'Setup progress', 'How many setup steps are already done.',
-    'Counts the required steps in «done» status against the total of required ones. Optional steps do not count. A step that could not be verified does not count as done.',
-    'Each step is evaluated with a real signal from your account (captured data, rows added) when the page opens.',
-    'Open the «Next» link to do the first pending step.',
-  ),
-  'arranque.grupo_flota': V(
-    'Your fleet and its account', 'Steps about your company’s data and its account.',
-    'Not calculated as a group: each step shows whether it is done, pending or «I could not verify it» according to its own signal.',
-    'Account signals read when the page opens. Some steps can only be done by the owner.',
-    'Open the link of each pending step.',
-  ),
-  'arranque.grupo_gente': V(
-    'Your people and your trucks', 'Steps about drivers, units, yards and traffic managers.',
-    'Not calculated as a group: each step shows whether it is done, pending or «I could not verify it» according to its own signal. Yards and traffic managers are optional.',
-    'Account signals read when the page opens.',
-    'Open the link of each pending step.',
-  ),
-  'arranque.grupo_operacion': V(
-    'Your first operation', 'Steps of the first cycle: trip, WhatsApp ticket and settlement.',
-    'Not calculated as a group: each step is «done» when your fleet already has its first trip, first receipt or first settlement.',
-    'Account signals read when the page opens.',
-    'Open the link of each pending step.',
-  ),
-  'arranque.automatizaciones': V(
-    'Automations', 'Links to the screens of the available automations.',
-    'Not calculated: it is the list of automations. The ones your role cannot see appear without a link.',
-    'Fixed list of the product’s automations; the link depends on your role’s permissions.',
-  ),
   // ── carta_porte_docs ──
   'carta_porte_docs.recibidos': V(
     'Documents received', 'Customer documents that arrived in the last 90 days.',
@@ -130,59 +101,6 @@ export const INFO_ADMIN_EN: Record<keyof typeof INFO_ADMIN, InfoTexto> = {
     'Ask your customer for what is missing before the trip.',
   ),
   // ── combustible_casetas ──
-  'combustible_casetas.el_gasto': V(
-    'Spending', 'Historical spending on fuel and tolls, eligible liters and receipts without CFDI.',
-    'Groups your fleet’s expenses by concept (sum and number of records) and shows four figures: fuel, tolls, eligible liters and percentage without CFDI.',
-    'Your fleet’s expenses. Fuel and tolls are historical with no window; the other two figures state their own window.',
-  ),
-  'combustible_casetas.gastado_combustible': V(
-    'Spent on fuel', 'Historical sum of your fleet’s recorded diesel expenses.',
-    'Adds up the expenses with the «diesel» concept and counts how many fill-ups they are. It has no date window: it grows with the whole history. With no fill-ups it shows 0 and the note says so.',
-    'Your fleet’s expense table, grouped by concept when the page opens.',
-  ),
-  'combustible_casetas.gastado_casetas': V(
-    'Spent on tolls', 'Historical sum of your fleet’s recorded toll expenses.',
-    'Adds up the expenses with the «caseta» concept and counts how many toll booths they are. It has no date window. With no toll booths it shows 0 and the note says so.',
-    'Your fleet’s expense table, grouped by concept when the page opens.',
-  ),
-  'combustible_casetas.litros_elegibles': V(
-    'Liters eligible for the incentive', 'Diesel liters from the settlements of the current fiscal year.',
-    'Adds up the eligible diesel liters from your fleet’s settlements from January 1 to today. It does not convert liters to pesos. If the reading fails it shows «—», not 0.',
-    'Your fleet’s settlements; the window (current fiscal year, January to today in Mexico) is in the figure’s note.',
-  ),
-  'combustible_casetas.sin_cfdi': V(
-    'Without CFDI', 'Percentage of fuel and toll receipts that do not carry a CFDI.',
-    'Among your fleet’s last 100 receipts, takes the diesel and toll ones and calculates the percentage that has no CFDI fiscal folio. With no receipts or a failed reading it shows «—», not 0 %.',
-    'The 100 most recent receipts, not the whole history; the note says how many out of how many.',
-    'Ask for the invoice on the ones that do not have it: without a CFDI it is not deductible.',
-  ),
-  'combustible_casetas.carga_repetida': V(
-    'Possible repeated fill-up', 'Fuel or toll receipts that appear on more than one trip.',
-    'Looks for CFDI or folios that repeat in expenses of different trips and keeps those that mention diesel or tolls. It is a match, not a verdict.',
-    'Your fleet’s expenses. If the check fails, the page says so and does not claim it is clean.',
-    'Verify the case with the trips listed before talking to the driver.',
-  ),
-  'combustible_casetas.cfdi_consolidado': V(
-    'Consolidated CFDI (wallet and TAG)', 'How much of a consolidated wallet or TAG CFDI was linked to expenses.',
-    'Counts the lines of the consolidated CFDI linked automatically to an expense, those waiting for review and those a person reviewed without finding an expense. With no consolidated CFDI it shows a notice, not zeros.',
-    'Your fleet’s consolidated CFDI lines; the list to resolve brings the 200 most recent and the count covers all of them.',
-  ),
-  'combustible_casetas.lineas_ligadas': V(
-    'Lines linked automatically', 'Consolidated CFDI lines that were linked to an expense on their own.',
-    'Counts the lines reconciled without intervention, against the number of consolidated CFDI received.',
-    'Your fleet’s consolidated CFDI lines, with no date window.',
-  ),
-  'combustible_casetas.por_revisar': V(
-    'To review by hand', 'Consolidated CFDI lines waiting for a person to decide.',
-    'Total lines minus those linked automatically and minus those already reviewed without an expense. A line lands here when there is not exactly one ticket that matches by date and amount.',
-    'Your fleet’s consolidated CFDI lines, with no date window.',
-    'Choose the right candidate in the list below or mark «none of these».',
-  ),
-  'combustible_casetas.sin_gasto': V(
-    'Reviewed, no matching expense', 'Lines a person reviewed that ended up with no linked expense.',
-    'Counts the lines marked «no match» when resolved by hand. They are documented and no longer count as to review.',
-    'Your fleet’s consolidated CFDI lines, with no date window.',
-  ),
   // ── conexiones ──
   'conexiones.conector': V(
     'Connection status', 'Measured status of one of your fleet’s connections: ready, incomplete or not connected.',
@@ -296,24 +214,6 @@ export const INFO_ADMIN_EN: Record<keyof typeof INFO_ADMIN, InfoTexto> = {
     'If a row says the stamp was left half registered, notify support; do not stamp it again.',
   ),
   // ── cotizaciones ──
-  'cotizaciones.costos': V(
-    'Declared fleet costs', 'Costs you declare and that the quoting tool uses to suggest a price.',
-    'Not calculated: saves diesel and fixed costs per kilometer, salary and per diem per day, return factor and target markup. An empty field is «not declared» and the quoting tool does not suggest a price.',
-    'What you declare for your fleet; the quoting tool does not assume any value for you.',
-    'Declare each cost and click «Save costs». If you do not pay per diem, enter 0.',
-  ),
-  'cotizaciones.nueva': V(
-    'New quote', 'Form to quote a route with your declared costs.',
-    'Not calculated here: when you quote, a breakdown with each assumption is built. If the route has settled trips, the tolls come measured from them and the manual entry is ignored.',
-    'Your fleet’s declared costs, the route’s settled trips and the data you enter in the form.',
-    'Fill in the route and the price and click «Quote».',
-  ),
-  'cotizaciones.lista': V(
-    'Quotes', 'List of your fleet’s quotes, with cost, price and profit.',
-    'Profit is the price minus the estimated cost, with its percentage of the price. If the price or a cost item is missing, it says what is missing and never shows 0.',
-    'Your fleet’s quotes, from newest to oldest, with no date window. The citable breakdown shows each assumption.',
-    'On live quotes, mark them as sent or lost, or turn them into a trip if your role can dispatch.',
-  ),
   // ── descarga_sat ──
   'descarga_sat.intro': V(
     'SAT mailbox download', 'Explains what this screen downloads from the SAT mailbox and what is needed to use it.',
@@ -360,67 +260,16 @@ export const INFO_ADMIN_EN: Record<keyof typeof INFO_ADMIN, InfoTexto> = {
     'Adds up the total of issued or paid invoices. It does not include drafts or canceled ones.',
     'Your fleet’s issued invoices, with no date window.',
   ),
-  'facturacion.cobrado': V(
-    'Collected', 'Payments recorded against live issued invoices.',
-    'Adds up what was paid on each issued or paid invoice. It depends on payments being recorded in Likida.',
-    'Your fleet’s issued invoices and recorded payments, with no date window.',
-  ),
   'facturacion.por_cobrar': V(
     'Receivable', 'Live balance of issued invoices with an outstanding balance.',
     'Adds up the balance of live invoices with a balance greater than one cent. It does not include drafts or canceled ones. It is the sum of the aging buckets.',
     'Your fleet’s issued invoices, with no date window.',
     'Review the balance aging and the customer breakdown to decide whom to collect from first.',
   ),
-  'facturacion.vencido': V(
-    'Overdue', 'Part of the receivable balance that has passed its agreed date.',
-    'Adds up the balance of invoices whose due date has already passed. An invoice without the customer’s credit days has no date and does not enter here.',
-    'Your fleet’s issued invoices and each customer’s credit days, against today in Mexico.',
-    'Capture the customer’s credit days if the notice says they are missing.',
-  ),
-  'facturacion.en_la_mesa': V(
-    'Settled trips nobody invoiced', 'Trips with a closed settlement that have no live invoice.',
-    'A settled trip counts as invoiced if an issued or paid invoice covers it. A draft does not count; a canceled invoice returns the trip to this list.',
-    'Your fleet’s settled trips and invoices, against today in Mexico. The list shows a portion and the figures count all of them.',
-    'Record the invoice of each trip in the list.',
-  ),
   'facturacion.sin_factura': V(
     'Settled trips without an invoice', 'Number of settled trips that have no live invoice.',
     'Counts the settled trips without an issued or paid invoice covering them. The note gives the total of settled trips.',
     'Your fleet’s settled trips and invoices, with no date window.',
-  ),
-  'facturacion.ingreso_sin_facturar': V(
-    'Captured revenue not invoiced', 'Sum of the freight revenue of the trips without an invoice that do have it captured.',
-    'Adds up the freight revenue of those trips. Those that carry no revenue are left out of the sum, so it is a minimum, not the total you failed to invoice.',
-    'Revenue captured on your fleet’s settled trips without an invoice.',
-    'Capture the revenue of the trips that lack it to complete the figure.',
-  ),
-  'facturacion.mas_viejo': V(
-    'The oldest, not invoiced', 'Days the oldest settled trip has gone without being invoiced.',
-    'Counts the days from the settlement closing until today and takes the maximum. If no trip has a closing date, it shows «—» and explains it: it is not zero days.',
-    'Closing date of the settlements of the trips without an invoice, against today in Mexico.',
-  ),
-  'facturacion.auditor': V(
-    'Collections auditor', 'Per-trip cross-check of what was agreed, delivered, invoiced and collected.',
-    'For each trip started in the window, compares the agreed amount against proof of delivery, invoices and payments, and classifies each discrepancy in a bucket with its amount.',
-    'Your fleet’s trips started in the last 30 days; the screen states the exact dates. The list shows the first 25 findings and the count covers all of them.',
-    'Open each finding and fix the missing invoice, proof of delivery or collection.',
-  ),
-  'facturacion.dinero_dormido': V(
-    'Dormant money', 'Amount of delivered trips that have no live invoice.',
-    'Adds up the amount of the «delivered not invoiced» findings. Those with no resolvable amount do not add; the note says how many there are, so it is a minimum.',
-    'Your fleet’s trips started in the auditor’s window (30 days).',
-    'Invoice the delivered trips in the list.',
-  ),
-  'facturacion.facturado_de_menos': V(
-    'Under-invoiced', 'Gap between what was agreed and what the invoices add up to, on trips invoiced below the agreed amount.',
-    'Adds up the amount of the «invoiced less» findings that carry an amount.',
-    'Your fleet’s trips started in the auditor’s window (30 days).',
-    'Review those trips and issue the complement or correct the invoice.',
-  ),
-  'facturacion.margen_medido': V(
-    'Measured actual margin', 'Agreed amount minus settled expenses, only on trips that have both data points.',
-    'Adds up the agreed amount and the verified total of the trips that have both halves and subtracts; the percentage is the margin over the agreed amount. Trips missing one half are not measured.',
-    'Trips started in the auditor’s window (30 days): agreed amount by rate or captured revenue and the settlement’s verified total.',
   ),
   // ── importador ──
   'importador.carga': V(

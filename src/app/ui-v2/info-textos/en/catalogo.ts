@@ -3,6 +3,22 @@ import { PENDIENTE_EN, T, V } from './constructores';
 
 // Textos de ⓘ en inglés (US) de `info-catalogo.ts` (Resumen e Inicio). Mismas claves y mismo orden que el español.
 export const INFO_CATALOGO_EN: Record<keyof typeof INFO_CATALOGO, InfoTexto> = {
+  'resumen.liquidado_semana': V(
+    'Settled last week', 'What the settlements sent to the drivers added up to.',
+    'Adds the total in pesos of the settlements sent from Monday to Sunday, by send date. Other currencies are counted apart.',
+    'Settlements sent by your fleet, Mexico time.',
+  ),
+  'resumen.casetas_sin_conciliar': V(
+    'Unreconciled tolls', 'Crossings this month that do not match an expense yet.',
+    'Counts the crossings without backing and to verify, with the same rule as the reconciled log in Tolls.',
+    'Current TAG statements, crossings of the current month.',
+    'Open Tolls to review or claim them.',
+  ),
+  'resumen.viajes_escalados': V(
+    'Escalated trips', 'Trips in progress whose driver did not answer the notices.',
+    'Counts the open or squaring trips with an escalation mark and no acceptance.',
+    'Trips of your fleet, right now.',
+  ),
   'resumen.monto_comprobado': V(
     'Verified amount', 'Money from route expenses with a receipt, in the chosen period.',
     'Sum of the verified total of the settlements created in the period. Rejected reviews are not counted.',
@@ -141,5 +157,10 @@ export const INFO_CATALOGO_EN: Record<keyof typeof INFO_CATALOGO, InfoTexto> = {
     'Shortcuts', 'Direct links to what is used most to operate.',
     'Shows only the screens your role can open.',
     'Your role’s permissions.',
+  ),
+  'agentes.activos': V(
+    'Active agents', 'Agents your fleet can already use.',
+    'Counts the agents your role opens that are not marked “Coming soon” for your fleet.',
+    'Your fleet’s configuration, read when the screen opens.',
   ),
 };
