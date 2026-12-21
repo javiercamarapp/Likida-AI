@@ -145,33 +145,13 @@ function CicloTema() {
   );
 }
 
-function Bandera({ pais }: { pais: 'mx' | 'us' }) {
-  const id = useId().replace(/:/g, '');
-  return (
-    <svg className="rv-ps-bandera" viewBox="0 0 16 16" width="16" height="16" aria-hidden focusable="false">
-      <defs><clipPath id={`b-${id}`}><circle cx="8" cy="8" r="8" /></clipPath></defs>
-      <g clipPath={`url(#b-${id})`}>
-        {pais === 'mx' ? (
-          <>
-            <rect width="5.34" height="16" fill="#006847" />
-            <rect width="5.34" height="16" x="5.33" fill="#ffffff" />
-            <rect width="5.34" height="16" x="10.66" fill="#ce1126" />
-            <circle cx="8" cy="8" r="1.9" fill="none" stroke="#8a6a2f" strokeWidth="0.8" />
-          </>
-        ) : (
-          <>
-            <rect width="16" height="16" fill="#ffffff" />
-            {[0, 1, 2, 3, 4, 5, 6].map((n) => <rect key={n} y={n * 2.3} width="16" height="1.15" fill="#b22234" />)}
-            <rect width="8" height="9.2" fill="#3d3d3d" />
-          </>
-        )}
-      </g>
-    </svg>
-  );
+/** Código del idioma en texto (pulido 21-dic-2026): sustituye a las banderas de colores, que desentonaban con el riel oscuro y monocromo. */
+function CodigoIdioma({ idioma }: { idioma: Idioma }) {
+  return <span className="rv-ps-codigo" aria-hidden="true">{idioma.toUpperCase()}</span>;
 }
 
 /**
- * Idioma MX / US. Cambia el idioma DE VERDAD: pide al servidor la cookie `likida_lang` + la preferencia del usuario
+ * Idioma ES / EN. Cambia el idioma DE VERDAD: pide al servidor la cookie `likida_lang` + la preferencia del usuario
  * (`POST /api/preferencias/idioma`) y, solo si el servidor confirma, recarga para que los Server Components lean el idioma
  * nuevo. Si el servidor no confirma, NO finge el cambio: lo dice y deja marcado el idioma que sigue vigente.
  */
@@ -204,7 +184,7 @@ export function ConmutadorIdioma() {
             <label data-no-disponible={bloqueado || undefined}>
               <input type="radio" className="rv-ps-sr" name={nombre} value={idioma} checked={activo === idioma} disabled={bloqueado}
                 onChange={() => { void elegir(idioma); }} aria-label={nombreIdioma} />
-              <Bandera pais={idioma === 'es' ? 'mx' : 'us'} />
+              <CodigoIdioma idioma={idioma} />
             </label>
           </Tooltip>
         );
