@@ -1,5 +1,12 @@
 // Namespace «agentes»: paneles de los agentes del cliente (liquidación, peajes, carta porte, conductores, vigía, cobranza, proveedores, facturas). Fuente de verdad en español; `en/agentes.ts` lo espeja.
 export const agentes = {
+  'f4b.vg.programa': 'Programa del Vigía',
+  'f4b.vg.frase_pendientes': 'Hoy {n} avisos de viaje esperan tu decisión; {total} en la lista de los últimos días.',
+  'f4b.vg.frase_al_dia': 'Ningún aviso de viaje espera decisión; {total} en la lista de los últimos días.',
+  'f4b.vg.frase_vacio': 'Sin avisos de viaje en los últimos días. Salen del programa del Vigía.',
+  'f4b.vg.sin_atender': 'Sin atender',
+  'f4b.bj.frase': 'Hoy {abiertas} conversaciones abiertas: {urgentes} urgentes y {sin_responder} sin responder.',
+  'f4b.bj.frase_vacia': 'Ningún cliente tiene una conversación abierta hoy.',
   'cartaporte.page.titulo': 'Carta Porte en automático',
   'cartaporte.vista.1_correo_el_medio_oficial': '{el} 1 · Correo (el medio oficial)',
   'cartaporte.vista.2_whatsapp_1_1_de': '{el} 2 · WhatsApp 1:1 de la oficina',

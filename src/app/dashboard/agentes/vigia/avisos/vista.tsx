@@ -1,7 +1,7 @@
 'use client';
 
 import '../vigia.css';
-import { AvisoCompacto, BarraPeriodo, Chip, Boton as BotonV2, CampoSelect, CampoFecha, CampoTexto, CampoTextarea, Casilla, Disclosure, Fieldset, Icono, StatusChip, Tarjeta, AvisoResultado, type TonoEstado } from '@/app/ui-v2/componentes';
+import { BarraPeriodo, BotonEnlace, Chip, Boton as BotonV2, CampoSelect, CampoFecha, CampoTexto, CampoTextarea, Casilla, Disclosure, Fieldset, Icono, StatusChip, Tarjeta, AvisoResultado, type TonoEstado } from '@/app/ui-v2/componentes';
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Check, ClipboardCopy, Send, Trash2, Truck } from 'lucide-react';
@@ -11,6 +11,7 @@ import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import { VacioAgente } from '@/app/dashboard/agentes/vacio-agente';
+import { LineaEstado } from '@/app/dashboard/agentes/linea-estado';
 import { type TAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
 
@@ -60,7 +61,7 @@ const TONO_ESTADO: Record<string, TonoEstado> = {
 };
 
 function Aviso({ children }: { children: React.ReactNode }) {
-  return <AvisoCompacto tono="error" resumen={children} />;
+  return <LineaEstado tono="bad">{children}</LineaEstado>;
 }
 
 function Boton({ accion, children, tono }: { accion: string; children: React.ReactNode; tono?: 'peligro' }) {
@@ -217,6 +218,14 @@ function TarjetaAvisoViaje({ t, accion, puedeDecidir }: { t: TarjetaAviso; accio
   );
 }
 
+/** La frase del día del encabezado: cuántos avisos esperan una decisión y cuántos hay en la lista. Sin lectura, la línea de siempre. PURA. */
+export function fraseAvisos(tx: TAgentes, { sinLectura, pendientes, total, mas }: { sinLectura: boolean; pendientes: number | null; total: number; mas: string }): string {
+  if (sinLectura) return tx('rest.los_avisos_que_el_vigia_arma');
+  if (pendientes !== null && pendientes > 0) return tx('f4b.vg.frase_pendientes', { n: pendientes, total: `${total}${mas}` });
+  if (total > 0) return tx('f4b.vg.frase_al_dia', { total: `${total}${mas}` });
+  return tx('f4b.vg.frase_vacio');
+}
+
 export function VistaAvisosVigia({ sufijo, grupos, total, hayMas = false, pendientes, soloPendientes, puedeDecidir, avisoEncendido, errorLectura, sinMigrar, accion }: {
   sufijo: string;
   grupos: GrupoDia[];
@@ -248,12 +257,17 @@ export function VistaAvisosVigia({ sufijo, grupos, total, hayMas = false, pendie
   const avisosArriba: React.ReactNode[] = [];
   if (sinMigrar) avisosArriba.push(<Aviso key="migrar">{tx('rest.la_base_de_datos_todavia_no')}</Aviso>);
   if (errorLectura) avisosArriba.push(<Aviso key="error">{errorLectura}</Aviso>);
-  if (!AVISO_AUTOMATICO_CONECTADO) avisosArriba.push(<div key="por-conectar" data-testid="por-conectar"><AvisoCompacto tono="warn" resumen={TEXTO_AVISO_AUTOMATICO_POR_CONECTAR} /></div>);
-  if (avisoEncendido === false) avisosArriba.push(<AvisoCompacto key="apagado" tono="warn" resumen={tx('rest.el_aviso_de_viaje_esta_apagado_4')} />);
+  // Rediseño (Fase 4b): lo que explica por qué nada sale solo es UNA línea gris con un punto ámbar, no un recuadro de color.
+  if (!AVISO_AUTOMATICO_CONECTADO) avisosArriba.push(<LineaEstado key="por-conectar" testId="por-conectar" tono="warn">{TEXTO_AVISO_AUTOMATICO_POR_CONECTAR}</LineaEstado>);
+  if (avisoEncendido === false) avisosArriba.push(<LineaEstado key="apagado" tono="warn">{tx('rest.el_aviso_de_viaje_esta_apagado_4')}</LineaEstado>);
+  // Sin un solo aviso (ni pendiente ni cargado) no se pintan dos cifras en cero: el vacío de la lista ya lo dice.
+  const sinNada = !sinLectura && total === 0 && (nPend === null || nPend === 0);
   return (
     <EsqueletoTablaMaestra
       titulo={tx('vigia.vista.sello_avisos_de_viaje')}
-      apoyo={tx('rest.los_avisos_que_el_vigia_arma')}
+      apoyo={fraseAvisos(tx, { sinLectura, pendientes: nPend, total, mas })}
+      // El programa de despacho es de donde salen los avisos: se alcanza desde aquí, a la vista.
+      acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/agentes/vigia/programa${sufijo}`}>{tx('f4b.vg.programa')}</BotonEnlace>}
       filtros={(
         <BarraPeriodo
           etiqueta={tx('f26d2.avisos.filtro')}
@@ -267,10 +281,10 @@ export function VistaAvisosVigia({ sufijo, grupos, total, hayMas = false, pendie
           }}
         />
       )}
-      avisos={avisosArriba.length > 0 ? <>{avisosArriba.slice(0, 2)}</> : undefined}
+      avisos={avisosArriba.length > 0 ? <div className="rv-ag-lineas">{avisosArriba.slice(0, 2)}</div> : undefined}
       // La tira es de DOS cifras reales: lo que espera a una persona (con «Al día» cuando no hay nada) y lo cargado en la lista.
       // Sin lectura de la lista, ambas dicen «sin dato»; con el tope de la bandeja la cuenta es parcial y lleva «+».
-      cifras={[
+      cifras={sinNada ? undefined : [
         sinLectura || nPend === null
           ? { etiqueta: tx('f26d2.avisos.sin_atender'), valor: null, estado: 'vacio', mensaje: tx('f26d2.avisos.sin_dato') }
           : { etiqueta: tx('f26d2.avisos.sin_atender'), valor: nPend, tono: nPend === 0 ? 'ok' : 'warn', nota: nPend === 0 ? tx('f26d2.avisos.nadie_espera') : tx('f26d2.avisos.esperan_decision') },

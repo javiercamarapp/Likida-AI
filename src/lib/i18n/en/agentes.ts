@@ -2,6 +2,13 @@ import type { agentes as agentesEs } from '../es/agentes';
 
 // «agentes» en inglés (US). El tipo exige EXACTAMENTE las claves de es. Términos fiscales (CFDI, Carta Porte, SAT, PAC) según GLOSARIO.md.
 export const agentes: Record<keyof typeof agentesEs, string> = {
+  'f4b.vg.programa': 'Vigía schedule',
+  'f4b.vg.frase_pendientes': 'Today {n} trip notices await your decision; {total} in the list for the last few days.',
+  'f4b.vg.frase_al_dia': 'No trip notice awaits a decision; {total} in the list for the last few days.',
+  'f4b.vg.frase_vacio': 'No trip notices in the last few days. They come from the Vigía schedule.',
+  'f4b.vg.sin_atender': 'Unattended',
+  'f4b.bj.frase': 'Today {abiertas} open conversations: {urgentes} urgent and {sin_responder} unanswered.',
+  'f4b.bj.frase_vacia': 'No customer has an open conversation today.',
   'cartaporte.page.titulo': 'Carta Porte on autopilot',
   'cartaporte.vista.1_correo_el_medio_oficial': '{el} 1 · Email (the official channel)',
   'cartaporte.vista.2_whatsapp_1_1_de': '{el} 2 · The office\'s 1:1 WhatsApp',
