@@ -4,9 +4,9 @@ import { CONFIG_CONDUCTOR_DEFAULT, validarConfigConductor } from './config';
 
 // T-A5-67 — la constancia no es código muerto: la pantalla del Conductor la invoca, detrás de una perilla apagada de origen.
 describe('constancia — cableado y perilla', () => {
-  const pagina = readFileSync(new URL('../../../app/dashboard/agentes/conductores/page.tsx', import.meta.url), 'utf8');
+  const pagina = readFileSync(new URL('../../../app/dashboard/agentes/conductores/configuracion/page.tsx', import.meta.url), 'utf8');
 
-  it('la página del Conductor lee los datos, arma la constancia y la pinta, solo con la perilla encendida', () => {
+  it('la Configuración del Conductor lee los datos, arma la constancia y la pinta, solo con la perilla encendida', () => {
     expect(pagina).toMatch(/leerDatosConstancia\(/);
     expect(pagina).toMatch(/armarConstancia\(/);
     expect(pagina).toMatch(/<ConstanciaReportes /);

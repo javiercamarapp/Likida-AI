@@ -250,7 +250,8 @@ describe('FE-14 — el esqueleto no provoca salto de layout', () => {
 // ═══════════════════════════════════════════════════════════════════════════
 const PANTALLAS: Array<{ nombre: string; archivo: string; minimo: number }> = [
   { nombre: 'Agente de Liquidación', archivo: 'src/app/dashboard/agentes/liquidacion/vista.tsx', minimo: 6 },
-  { nombre: 'Agente de Conductores', archivo: 'src/app/dashboard/agentes/conductores/vista.tsx', minimo: 3 },
+  { nombre: 'Agente de Conductores', archivo: 'src/app/dashboard/agentes/conductores/page.tsx', minimo: 4 },
+  { nombre: 'Configuración de Conductores', archivo: 'src/app/dashboard/agentes/conductores/configuracion/page.tsx', minimo: 8 },
 ];
 
 describe('FE-14 — las pantallas pesadas siguen partidas en boundaries', () => {

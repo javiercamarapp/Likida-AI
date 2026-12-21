@@ -13,7 +13,7 @@ import {
 } from '@/app/dashboard/agentes/piezas';
 import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 
-export function VistaConfigConductor({ pestanas, sufijo, config, valores, contactos, patios, puedeEditar, accionGuardar, voluntarios, accionAlta, accionBaja, preflight, puedeForzarPreflight, accionImportarRutas, rutasPendientes, totalRutas = 0, diasRevisionRutas = 90, accionRutaRevisada, documentosCliente, clientes, accionAltaDocumento, accionBajaDocumento, tr = TR_ES }: {
+export function VistaConfigConductor({ pestanas, sufijo, config, valores, contactos, patios, puedeEditar, accionGuardar, voluntarios, accionAlta, accionBaja, preflight, puedeForzarPreflight, accionImportarRutas, rutasPendientes, totalRutas = 0, diasRevisionRutas = 90, accionRutaRevisada, documentosCliente, clientes, accionAltaDocumento, accionBajaDocumento, plegados, tr = TR_ES }: {
   /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
   pestanas?: React.ReactNode;
   sufijo: string;
@@ -44,7 +44,9 @@ export function VistaConfigConductor({ pestanas, sufijo, config, valores, contac
   /** Clientes activos de la flota (para elegir de cuál es el documento). */
   clientes?: Array<{ id: string; nombre: string }>;
   accionAltaDocumento?: AccionSitio;
-  accionBajaDocumento?: AccionSitio; tr?: TrAgentes;
+  accionBajaDocumento?: AccionSitio;
+  /** Indicadores, resultados, estrategia, actividad y notificaciones, ya renderizados y plegados: se consultan de vez en cuando. */
+  plegados?: React.ReactNode; tr?: TrAgentes;
 }) {
   const { t: tx } = tr;
   const legible = config !== null && valores !== null && contactos !== null;
@@ -86,6 +88,7 @@ export function VistaConfigConductor({ pestanas, sufijo, config, valores, contac
           </div>
         </Tarjeta>
       )}
+      {plegados}
     </PantallaAgente>
   );
 }

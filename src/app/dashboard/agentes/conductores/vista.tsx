@@ -7,7 +7,7 @@ import { numero, fechaCorta } from '@/lib/formato';
 import { Bloque } from '../../bloque';
 import { MENSAJE_SIN_LINEA_BASE, type Cifra as CifraDato, type InsightsConductor, type KpiPiloto } from '@/lib/likida/conductor/insights';
 import {
-  Disclosure, EsqBloque, EsqCifras, EstadoError, EstadoVacio, FilaTarjetas, Icono, PantallaAgente, StatusChip, Tarjeta, TiraCifras,
+  Disclosure, EsqCifras, EstadoError, EstadoVacio, Icono, PantallaAgente, StatusChip, Tarjeta, TiraCifras,
 } from '@/app/dashboard/agentes/piezas';
 import { fuenteLegible } from '@/app/dashboard/lenguaje-cliente';
 import { TR_ES, rico, type TrAgentes, type TAgentes } from '../i18n-agentes';
@@ -50,6 +50,8 @@ export interface ConteosConductores {
   tiempoAceptacion?: { minutos: number | null; n: number; excluidosImportados: number } | null;
   esperan: number | null;
   escalados: number | null;
+  /** Vivos a los que todavía no se les manda el aviso. `null` o ausente = no se pudo contar: no se dice nada. */
+  sinAvisar?: number | null;
 }
 
 /** La cola listada y lo que hace falta para rotularla honestamente. */
@@ -79,62 +81,31 @@ export interface ColaConductores {
 }
 
 /**
- * La ventana del Agente de Conductores (F4): la cola honesta de aceptación,
- * la bitácora de todo lo que selló, y la carta de lo que entiende por
- * WhatsApp — que es la verdad del código, no marketing. Sin pesos: es la
- * pantalla del jefe de tráfico.
+ * Seguimiento: la frase de hoy, cuatro cifras y la tabla de viajes en curso. Lo que se consulta de vez en cuando (indicadores, resultados,
+ * estrategia, actividad, bitácora y notificaciones) vive plegado en Configuración. Sin pesos: es la pantalla del jefe de tráfico.
  *
- * FE-14 (22-ago-2026): recibe PROMESAS y monta un boundary por sección. Lo
- * que más se nota es "Lo que entiende por WhatsApp": es texto fijo, no lee
- * nada, y hasta hoy esperaba detrás de los cuatro `count` de la flota.
+ * FE-14 (22-ago-2026): recibe PROMESAS y monta un boundary por sección, para que las cifras no esperen a la tabla.
  */
-export function VistaAgenteConductores({ pestanas,
-  kpis, cola, eventos, sufijo = '', notificaciones, tablero, avisos, resultados, tr = TR_ES,
-}: {
+export function VistaAgenteConductores({ pestanas, kpis, sufijo = '', tablero, avisos, tr = TR_ES }: {
   /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
   pestanas?: React.ReactNode;
-  /** Resultados y constancia del periodo, ya renderizados: consulta de vez en cuando, por eso van plegados al final. */
-  resultados?: React.ReactNode;
-  /** Los avisos de la flota (preflight): van ANTES de la tira de cifras, como en Rovaq (cabecera → avisos → cifras). */
+  /** Los avisos de la flota (preflight): van antes de la tira de cifras. */
   avisos?: React.ReactNode;
-  /** 0385: el tablero de hitos (semáforo, excepciones, línea de tiempo). Ya renderizado en el servidor. */
+  /** 0385: la tabla de viajes con sus filtros y el cajón de detalle. Ya renderizada en el servidor. */
   tablero?: React.ReactNode;
-  /** FE-5: los cuatro salen de `count` en la base, no de filtrar las 100
-   *  filas más recientes en memoria. `null` = no se pudo contar → "—". */
+  /** FE-5: los cuatro salen de `count` en la base, no de filtrar las 100 filas más recientes en memoria. `null` = no se pudo contar. */
   kpis: Promise<ConteosConductores>;
-  cola: Promise<ColaConductores>;
-  eventos: Promise<EventoConductor[] | null>;
-  sufijo?: string;
-  /** La sección de Notificaciones, ya renderizada en el servidor
-   *  (`SeccionNotificaciones`). Entra como ReactNode y no como datos: esta
-   *  vista no debe importar el motor de avisos, que trae `supabaseAdmin`. */
-  notificaciones?: React.ReactNode; tr?: TrAgentes;
+  sufijo?: string; tr?: TrAgentes;
 }) {
   const { t: tx } = tr;
   return (
     <PantallaAgente pestanas={pestanas} titulo={tx('ag.titulo.conductores')}
       apoyo={<Suspense fallback={tx('conductores.vista.la_cola_de_aceptacion_por')}><FraseConteos kpis={kpis} /></Suspense>}>
-
       {avisos}
-
       <Bloque mensaje={tx('conductores.vista.no_se_pudieron_leer_los')} esqueleto={<EsqCifras />}>
-        <BloqueConteos kpis={kpis} />
+        <BloqueConteos kpis={kpis} sufijo={sufijo} />
       </Bloque>
-
       {tablero}
-
-      <FilaTarjetas variante="6-6">
-        <Bloque mensaje={tx('conductores.vista.no_se_pudo_leer_la')} esqueleto={<EsqBloque />}>
-          <BloqueCola cola={cola} sufijo={sufijo} />
-        </Bloque>
-        <Bloque mensaje={tx('conductores.vista.no_se_pudo_leer_la_2')} esqueleto={<EsqBloque />}>
-          <BloqueBitacora eventos={eventos} />
-        </Bloque>
-      </FilaTarjetas>
-
-      {resultados && <Disclosure titulo={tx('ag.cd.resultados')} resumen={tx('ag.cd.resultados_resumen')}><div className="ag-pila">{resultados}</div></Disclosure>}
-
-      {notificaciones}
     </PantallaAgente>
   );
 }
@@ -148,42 +119,43 @@ async function FraseConteos({ kpis: p }: { kpis: Promise<ConteosConductores> }) 
   return <>{tx('f4b.cd.frase', { vivos: numero(kpis.vivos ?? 0), esperan: numero(kpis.esperan ?? 0), escalados: numero(kpis.escalados ?? 0) })}</>;
 }
 
-export async function BloqueConteos({ kpis: p }: { kpis: Promise<ConteosConductores> }) {
+export async function BloqueConteos({ kpis: p, sufijo = '' }: { kpis: Promise<ConteosConductores>; sufijo?: string }) {
   const tr = await getT('agentes');
   const { t: tx } = tr;
   const kpis = await p;
-  const cuatro = [kpis.vivos, kpis.aceptados, kpis.esperan, kpis.escalados];
   // La tira solo cuando algo es distinto de cero (nunca una tira de ceros).
-  const algoMedido = cuatro.some((n) => n !== null && n > 0);
-  // Lo que no cabe en la tira (importados y tiempo en aceptar) es UNA línea gris, no una segunda fila de cifras.
-  const extra: string[] = [];
+  if (![kpis.vivos, kpis.aceptados, kpis.esperan, kpis.escalados].some((n) => n !== null && n > 0)) return null;
+  const sinAvisar = kpis.sinAvisar ?? 0;
+  return (
+    <TiraCifras etiqueta={tx('conductores.vista.viajes_de_la_flota')} items={[
+      { etiqueta: tx('conductores.vista.viajes_en_curso'), info: 'conductores.viajes_en_curso', valor: kpis.vivos === null ? '—' : numero(kpis.vivos),
+        nota: kpis.vivos === null ? tx('conductores.vista.no_se_pudo_contar') : sinAvisar > 0 ? tr.tp('ag.cd.sin_avisar', sinAvisar, { n: numero(sinAvisar) }) : tx('conductores.vista.abiertos_o_en_cuadre') },
+      { etiqueta: tx('conductores.vista.aceptados'), info: 'conductores.aceptados', valor: kpis.aceptados === null ? '—' : numero(kpis.aceptados),
+        nota: kpis.aceptados === null ? tx('conductores.vista.no_se_pudo_contar') : tx('conductores.vista.el_chofer_dijo_que_si') },
+      { etiqueta: tx('conductores.vista.esperan_aceptar'), info: 'conductores.esperan', valor: kpis.esperan === null ? '—' : numero(kpis.esperan),
+        nota: kpis.esperan === null ? tx('conductores.vista.no_se_pudo_contar') : undefined, href: `/dashboard/agentes/conductores/conversaciones${sufijo}` },
+      { etiqueta: tx('conductores.vista.escalados'), info: 'conductores.escalados', valor: kpis.escalados === null ? '—' : numero(kpis.escalados),
+        nota: kpis.escalados === null ? tx('conductores.vista.no_se_pudo_contar') : tx('f4b.cd.esperan_cambio') },
+    ]} />
+  );
+}
+
+/** Cómo se aceptan los viajes: lo que entró por importación (no lo aceptó el operador) y el tiempo medio en aceptar. Va con los indicadores. */
+export async function LineaAceptacion({ kpis: p }: { kpis: Promise<Pick<ConteosConductores, 'importados' | 'tiempoAceptacion'>> }) {
+  const { t: tx } = await getT('agentes');
+  const kpis = await p;
+  const partes: string[] = [];
   if (kpis.importados !== undefined) {
-    extra.push(`${tx('conductores.vista.en_seguimiento_por_importacion')}: ${kpis.importados === null ? `— (${tx('conductores.vista.no_se_pudo_contar')})`
+    partes.push(`${tx('conductores.vista.en_seguimiento_por_importacion')}: ${kpis.importados === null ? tx('conductores.vista.no_se_pudo_contar')
       : `${numero(kpis.importados)} (${tx('conductores.vista.cargados_por_archivo_no_los')})`}`);
   }
   if (kpis.tiempoAceptacion !== undefined) {
     const t = kpis.tiempoAceptacion;
-    extra.push(`${tx('conductores.vista.tiempo_en_aceptar')}: ${t === null ? `— (${tx('conductores.vista.no_se_pudo_medir')})`
-      : t.minutos === null ? `— (${tx('conductores.vista.aun_sin_aceptaciones_del_chofer')})`
+    partes.push(`${tx('conductores.vista.tiempo_en_aceptar')}: ${t === null ? tx('conductores.vista.no_se_pudo_medir')
+      : t.minutos === null ? tx('conductores.vista.aun_sin_aceptaciones_del_chofer')
         : `${numero(Math.round(t.minutos * 10) / 10)} min (${tx('conductores.vista.media_de_aceptados_por_el', { n: numero(t.n), excluidosImportados: numero(t.excluidosImportados) })})`}`);
   }
-  return (
-    <div className="ag-pila">
-      {algoMedido && (
-        <TiraCifras etiqueta={tx('conductores.vista.viajes_de_la_flota')} items={[
-          { etiqueta: tx('conductores.vista.viajes_en_curso'), info: 'conductores.viajes_en_curso', valor: kpis.vivos === null ? '—' : numero(kpis.vivos),
-            nota: kpis.vivos === null ? tx('conductores.vista.no_se_pudo_contar') : tx('conductores.vista.abiertos_o_en_cuadre') },
-          { etiqueta: tx('conductores.vista.aceptados'), info: 'conductores.aceptados', valor: kpis.aceptados === null ? '—' : numero(kpis.aceptados),
-            nota: kpis.aceptados === null ? tx('conductores.vista.no_se_pudo_contar') : tx('conductores.vista.el_chofer_dijo_que_si') },
-          { etiqueta: tx('conductores.vista.esperan_aceptar'), info: 'conductores.esperan', valor: kpis.esperan === null ? '—' : numero(kpis.esperan),
-            nota: kpis.esperan === null ? tx('conductores.vista.no_se_pudo_contar') : undefined },
-          { etiqueta: tx('conductores.vista.escalados'), info: 'conductores.escalados', valor: kpis.escalados === null ? '—' : numero(kpis.escalados),
-            nota: kpis.escalados === null ? tx('conductores.vista.no_se_pudo_contar') : tx('f4b.cd.esperan_cambio') },
-        ]} />
-      )}
-      {extra.length > 0 && <p className="ag-micro">{extra.join(' · ')}</p>}
-    </div>
-  );
+  return partes.length > 0 ? <p className="ag-nota">{partes.join(' · ')}</p> : null;
 }
 
 /** Exportado para pruebas: `renderToStaticMarkup` no monta `<Bloque>`
@@ -258,7 +230,7 @@ export async function BloqueCola({ cola, sufijo }: {
   );
 }
 
-async function BloqueBitacora({ eventos: p }: { eventos: Promise<EventoConductor[] | null> }) {
+export async function BloqueBitacora({ eventos: p }: { eventos: Promise<EventoConductor[] | null> }) {
   const tr = await getT('agentes');
   const { t: tx } = tr;
   const eventos = await p;

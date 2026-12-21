@@ -168,21 +168,16 @@ export const INFO_AGENTES = {
     'Asigna sitios a los viajes y conecta el GPS para que las llegadas se validen con ubicación real.',
   ),
   'conductores_tablero.viajes_en_curso': V(
-    'Viajes en curso', 'Tablero de los viajes abiertos y aceptados con su semáforo de hitos.',
-    'Lista los viajes abiertos con aceptación, con sus hitos y el semáforo de cada uno; los conteos junto al título suman cada color. El filtro de semáforo mueve también la cola de excepciones.',
+    'Viajes en curso', 'Los viajes abiertos y aceptados, lo más urgente arriba.',
+    'Cada fila es un viaje con su hito actual, desde cuándo toca, su estado y el motivo principal si pide atención. Se ordena por la gravedad del motivo, luego por el estado y luego por lo que lleva vencido.',
     'Viajes de tu flota con los filtros de patio, cliente y chofer. Hay un tope de viajes por lectura: si se rebasa, la pantalla avisa que faltan viajes y pide filtrar.',
     'Usa los filtros para ver el resto cuando aparezca el aviso de tope.',
   ),
   'conductores_tablero.excepciones': V(
-    'Cola de excepciones', 'Lo que pide una decisión tuya, lo más urgente primero.',
-    'Reúne las excepciones de los viajes listados (por ejemplo escalado sin atender, sin reporte, atrasado, ubicación sin coincidencia) y las ordena por gravedad. Se muestran las 50 más urgentes.',
+    'Qué atender', 'Lo que pide una decisión tuya en este viaje, lo más urgente primero.',
+    'Reúne las excepciones de este viaje (por ejemplo escalado sin atender, sin reporte, atrasado, ubicación sin coincidencia) y las ordena por gravedad.',
     'Viajes del tablero con sus filtros. Los botones de acción solo aparecen si tu rol puede asignar.',
     'Abre cada excepción y usa su botón para capturar, atender o validar el hito.',
-  ),
-  'conductores_tablero.sin_senal': V(
-    'Sin señal de vida', 'Episodios en que un tractor quedó sin señal de vida, con su cadena de avisos.',
-    'Lista cada episodio con su folio, chofer, motivo, si sigue abierto y los pasos de aviso con su hora. Si no hay ninguno, lo dice; si no se pudo leer, no pinta un cero.',
-    'Episodios de tu flota de los últimos días del periodo elegido y con los mismos filtros. Solo hay episodios si tu flota encendió este aviso en la configuración del Conductor. Si hay más de los que se listan, se muestran los más recientes.',
   ),
   'conductores_tablero.reubicaciones': V(
     'Reubicaciones por cliente', 'Veces y minutos que cada cliente reubicó a los choferes.',

@@ -1,15 +1,18 @@
+import Link from 'next/link';
 import { CheckCircle2, CircleAlert, CircleDashed, Clock, MapPin, MapPinOff, Camera, UserCog, Flag, FileCheck2, FileWarning } from 'lucide-react';
-import { fechaHoraMx, numero, porcentaje } from '@/lib/formato';
+import { esperaCorta, fechaHoraMx, numero, porcentaje } from '@/lib/formato';
 import type { ResumenDocumentosCierre } from '@/lib/likida/conductor/documentos_cierre';
 import type { CatalogosFiltro } from '@/lib/likida/conductor/repo_validacion';
-import { type EpisodioVista, type Excepcion, type FilaTablero, type HitoVista, type IndicadoresVista, type Semaforo, type Tablero, type TipoExcepcion } from '@/lib/likida/conductor/tablero';
+import { filasPorUrgencia, type EpisodioVista, type Excepcion, type FaltantesTablero, type FilaTablero, type FilaUrgencia, type HitoVista, type IndicadoresVista, type Semaforo, type Tablero, type TipoExcepcion } from '@/lib/likida/conductor/tablero';
 import type { Estancia } from '@/lib/likida/conductor/estadias_anden';
 import type { ReubicacionesCliente } from '@/lib/likida/conductor/reubicaciones';
 import { AccionesHito, FormaAsignarSitios, type AccionOficinaServidor, type ModoAccion, type OpcionSitio } from './acciones-forma';
 import {
-  BarraFiltros, Disclosure, FiltroOpciones, Icono, StatusChip, Tarjeta, type TonoEstado, VacioAgente,
+  AvisoCompacto, BarraFiltros, CajonVistaRapida, type ColumnaTabla, Disclosure, FiltroOpciones, hrefConParams, Icono, LineaEstado, StatusChip, TablaLista, Tarjeta, TituloRecuadro,
+  type TonoEstado, VacioAgente,
 } from '@/app/dashboard/agentes/piezas';
-import { type TAgentes, type TrAgentes, TR_ES, selloHoyTr } from '@/app/dashboard/agentes/i18n-agentes';
+import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
+import { SinDato } from '@/app/ui-proto/piezas';
 import { rico as ricoT } from '@/lib/i18n/rico';
 import { trBCompleto, trDashboardBEs } from '@/lib/i18n/tr_dashboard_b';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
@@ -29,7 +32,6 @@ export interface FiltrosVista {
   clienteId: string;
   operadorId: string;
   semaforo: Semaforo | '';
-  dias: number;
 }
 
 const semaforoTr = (tx: TAgentes = TR_ES.t): Record<Semaforo, { etiqueta: string; tono: TonoEstado }> => ({
@@ -76,11 +78,11 @@ function textoTiempoTr(minutosTotal: number, tb: TB): string {
 
 const minutos = (m: number, tb: TB = trDashboardBEs): string => (m < 60 ? tb('th.min', { n: numero(Math.round(m)) }) : textoTiempoTr(m, tb));
 
-function Def({ rotulo, valor, nota, tono, sinDato = ' Sin dato' }: { rotulo: string; valor: string | null; nota: string; tono?: 'warn'; sinDato?: string }) {
+function Def({ rotulo, valor, nota, tono }: { rotulo: string; valor: string | null; nota: string; tono?: 'warn' }) {
   return (
     <div>
       <dt>{rotulo}</dt>
-      <dd><span className="ag-kpi-valor">{valor ?? '—'}{valor === null ? <span className="sr">{sinDato}</span> : null}</span></dd>
+      <dd><span className="ag-kpi-valor">{valor ?? <SinDato />}</span></dd>
       <dd className="ag-micro" data-tono={tono}>{nota}</dd>
     </div>
   );
@@ -93,43 +95,41 @@ export function IndicadoresHitos({ i, dias, tr = TR_ES }: { i: IndicadoresVista 
     return <p className="ag-nota">{tx('rest.no_se_pudieron_calcular_los_indicadores')}</p>;
   }
   return (
-    <Disclosure titulo={tx('f26d5.cd.indicadores_hitos')} resumen={selloHoyTr(tr, tx('conductores.vista.viajes_de_la_flota'))}>
+    <Tarjeta titulo={tx('f26d5.cd.indicadores_hitos')}>
       <dl className="ag-datos">
-        <Def rotulo={tx('rest.hitos_reportados_sin_insistencia')} sinDato={tb('th.sin_dato_sr')}
+        <Def rotulo={tx('rest.hitos_reportados_sin_insistencia')}
           valor={i.tasaSinInsistencia === null ? null : porcentaje(i.tasaSinInsistencia * 100, 0)}
           nota={i.recibidos === 0 ? tx('rest.ningun_hito_recibido_en_el_periodo') : tx('rest.de_hitos_a_lo_mas_un', { numero: numero(i.recibidos) })} />
-        <Def rotulo={tx('rest.tiempo_medio_de_respuesta')} sinDato={tb('th.sin_dato_sr')}
+        <Def rotulo={tx('rest.tiempo_medio_de_respuesta')}
           valor={i.minutosRespuestaPromedio === null ? null : minutos(i.minutosRespuestaPromedio, tb)}
           nota={i.conRespuestaMedida === 0 ? tx('rest.ninguna_solicitud_con_respuesta_medible') : tb('th.sobre', { n: numero(i.conRespuestaMedida) })} />
         <Def rotulo={tx('rest.hitos_escalados')} valor={numero(i.escalados)} tono={i.escalados > 0 ? 'warn' : undefined} nota={tx('rest.agotaron_la_escalera_de_recordatorios')} />
         <Def rotulo={tx('rest.validados_con_ubicacion')} valor={numero(i.validadosUbicacion)}
           nota={i.sinCoincidencia > 0 ? tx('rest.sin_coincidencia_por_revisar', { numero: numero(i.sinCoincidencia) }) : tx('rest.pin_o_gps_dentro_del_sitio')} />
-        <Def rotulo={tx('rest.validacion_en_modo_degradado')} sinDato={tb('th.sin_dato_sr')} valor={i.tasaValidacionDegradada === null ? null : porcentaje(i.tasaValidacionDegradada * 100, 0)}
+        <Def rotulo={tx('rest.validacion_en_modo_degradado')} valor={i.tasaValidacionDegradada === null ? null : porcentaje(i.tasaValidacionDegradada * 100, 0)}
           tono={i.tasaValidacionDegradada !== null && i.tasaValidacionDegradada > 0 ? 'warn' : undefined}
           nota={i.llegadasValidables === 0 ? tx('rest.ninguna_llegada_validable_en_el_periodo') : tx('rest.de_llegadas_sin_geocerca_o_solo', { numero: numero(i.validacionDegradada), numero2: numero(i.llegadasValidables) })} />
       </dl>
       <p className="ag-micro">{tx(dias === 1 ? 'rest.hitos_actividad_ultimos_dias.uno' : 'rest.hitos_actividad_ultimos_dias.otros', { n: dias })}{i.capturadosOficina > 0 ? tx('rest.los_capturo_la_oficina_a_mano', { numero: numero(i.capturadosOficina) }) : ''}
         {i.omitidos > 0 ? tx('rest.se_dieron_por_omitidos_el_chofer', { numero: numero(i.omitidos) }) : ''}
       </p>
-    </Disclosure>
+    </Tarjeta>
   );
 }
 
+/** UNA fila: patio, cliente, operador y estado. Mueven la tabla, su conteo y el aviso de faltantes. */
 export function FiltrosTablero({ f, catalogos, ocultos, accionUrl, tr = TR_ES }: {
   f: FiltrosVista; catalogos: CatalogosFiltro | null; ocultos: Record<string, string>; accionUrl: string; tr?: TrAgentes;
 }) {
   const { t: tx } = tr;
   const todos = { valor: '', rotulo: tx('rest.todos') };
-  const hay = Boolean(f.terminalId || f.clienteId || f.operadorId || f.semaforo);
+  const nActivos = [f.terminalId, f.clienteId, f.operadorId, f.semaforo].filter(Boolean).length;
   return (
-    <BarraFiltros accion={accionUrl} ocultos={ocultos} etiqueta={tx('rest.filtros_del_tablero')} nActivos={hay ? 1 : 0}
-      limpiarHref={accionUrl + (Object.keys(ocultos).length ? `?${new URLSearchParams(ocultos).toString()}` : '')}>
+    <BarraFiltros accion={accionUrl} ocultos={ocultos} etiqueta={tx('rest.filtros_del_tablero')} nActivos={nActivos} limpiarHref={hrefConParams(accionUrl, ocultos)}>
       <FiltroOpciones nombre="terminal" etiqueta={tx('rest.patio')} valor={f.terminalId} opciones={[todos, ...(catalogos?.terminales ?? []).map((t) => ({ valor: t.id, rotulo: t.nombre }))]} />
       <FiltroOpciones nombre="cliente" etiqueta={tx('vigia.vista.cliente')} valor={f.clienteId} opciones={[todos, ...(catalogos?.clientes ?? []).map((c) => ({ valor: c.id, rotulo: c.nombre }))]} />
-      <FiltroOpciones nombre="chofer" etiqueta={tx('cobranza.gasto.chofer')} valor={f.operadorId} opciones={[todos, ...(catalogos?.operadores ?? []).map((o) => ({ valor: o.id, rotulo: o.nombre }))]} />
-      <FiltroOpciones nombre="semaforo" etiqueta={tx('rest.semaforo')} valor={f.semaforo} opciones={[todos, ...ORDEN_SEMAFORO.map((s) => ({ valor: s, rotulo: semaforoTr(tx)[s].etiqueta }))]} />
-      <FiltroOpciones nombre="dias" etiqueta={tx('rest.indicadores_de')} valor={String(f.dias)} porDefecto="7"
-        opciones={[{ valor: '1', rotulo: tx('rest.ultimo_dia') }, { valor: '7', rotulo: tx('rest.ultimos_7_dias') }, { valor: '30', rotulo: tx('rest.ultimos_30_dias') }]} />
+      <FiltroOpciones nombre="chofer" etiqueta={tx('ag.cd.col.operador')} valor={f.operadorId} opciones={[todos, ...(catalogos?.operadores ?? []).map((o) => ({ valor: o.id, rotulo: o.nombre }))]} />
+      <FiltroOpciones nombre="semaforo" etiqueta={tx('ag.cd.col.estado')} valor={f.semaforo} opciones={[todos, ...ORDEN_SEMAFORO.map((s) => ({ valor: s, rotulo: semaforoTr(tx)[s].etiqueta }))]} />
     </BarraFiltros>
   );
 }
@@ -147,21 +147,21 @@ function modosDeExcepcion(e: Excepcion): ModoAccion[] {
   }
 }
 
-export function ColaExcepciones({ excepciones, puedeActuar, accion, tr = TR_ES }: { excepciones: Excepcion[]; puedeActuar: boolean; accion: AccionOficinaServidor; tr?: TrAgentes }) {
+/** Las excepciones de UN viaje, dentro de su cajón: todas, con su explicación y lo que se puede hacer. */
+function ExcepcionesDelViaje({ excepciones, puedeActuar, accion, tr = TR_ES }: { excepciones: Excepcion[]; puedeActuar: boolean; accion: AccionOficinaServidor; tr?: TrAgentes }) {
   const { t: tx } = tr;
   const tb = trBCompleto(tr.idioma).t;
   const grav = gravedad(tb);
+  if (excepciones.length === 0) return null;
   return (
-    <Tarjeta titulo={tx('rest.cola_de_excepciones')} info="conductores_tablero.excepciones" estado={excepciones.length === 0 ? 'vacio' : 'ok'}
-      mensaje={tx('rest.nada_pendiente')} detalle={tx('rest.nada_pendiente_ningun_hito_escalado_atrasado')}>
-      <p className="ag-micro">{tx('rest.lo_que_pide_una_decision_tuya')}</p>
+    <section className="ag-pila--s" aria-label={tx('ag.cd.excepciones')}>
+      <TituloRecuadro info="conductores_tablero.excepciones">{tx('ag.cd.excepciones')}</TituloRecuadro>
       <ul className="ag-lista">
-        {excepciones.slice(0, 50).map((e, i) => (
-          <li key={`${e.viajeId}-${e.tipo}-${e.hitoId ?? i}`} className="ag-pila--s">
+        {excepciones.map((e, i) => (
+          <li key={`${e.tipo}-${e.hitoId ?? i}`} className="ag-pila--s">
             <div className="row">
               <span className="ag-grav" data-g={e.gravedad}>{grav[e.gravedad]}</span>
               <span className="ag-medio">{excepcion(tx, tb)[e.tipo]}</span>
-              <span className="ag-medio">{e.folio ?? tx('rest.viaje_sin_folio')}</span>
               {e.desde && <span className="ag-micro ag-fin">{tb('th.desde', { fecha: fechaHoraMx(e.desde, tr.idioma) })}</span>}
             </div>
             <p className="ag-nota">{e.texto}</p>
@@ -169,10 +169,7 @@ export function ColaExcepciones({ excepciones, puedeActuar, accion, tr = TR_ES }
           </li>
         ))}
       </ul>
-      {excepciones.length > 50 && (
-        <p className="ag-micro">{tx('rest.se_muestran_las_50_mas_urgentes', { numero: numero(excepciones.length) })}</p>
-      )}
-    </Tarjeta>
+    </section>
   );
 }
 
@@ -190,7 +187,9 @@ function textoOmitido(h: HitoVista, tx: TAgentes = TR_ES.t, tb: TB = trDashboard
   return tx('rest.omitido_aviso_el_siguiente');
 }
 
-function CeldaHito({ h, puedeActuar, accion, viajeId, tr = TR_ES }: { h: HitoVista; puedeActuar: boolean; accion: AccionOficinaServidor; viajeId: string; tr?: TrAgentes }) {
+function CeldaHito({ h, puedeActuar, accion, viajeId, yaOfrecidos = [], tr = TR_ES }: {
+  h: HitoVista; puedeActuar: boolean; accion: AccionOficinaServidor; viajeId: string; /** Las que ya ofrece la excepción de este hito: no se repiten. */ yaOfrecidos?: ModoAccion[]; tr?: TrAgentes;
+}) {
   const { t: tx } = tr;
   const tb = trBCompleto(tr.idioma).t;
   const resuelto = h.estado === 'recibido' || h.estado === 'validado';
@@ -201,6 +200,7 @@ function CeldaHito({ h, puedeActuar, accion, viajeId, tr = TR_ES }: { h: HitoVis
     if (h.estado === 'esperado' || h.estado === 'escalado' || h.estado === 'omitido') modos.push('capturar');
     if (h.estado === 'recibido') modos.push('validar');
   }
+  const propios = modos.filter((m) => !yaOfrecidos.includes(m));
   return (
     <li className="ag-hito">
       <div className="ag-hito-cab" data-e={tono}>
@@ -250,7 +250,7 @@ function CeldaHito({ h, puedeActuar, accion, viajeId, tr = TR_ES }: { h: HitoVis
           <span>{h.accionesOficina[0].email}: «{h.accionesOficina[0].motivo}»</span>
         </div>
       )}
-      {modos.length > 0 && <AccionesHito accion={accion} modos={modos} hitoId={h.id} viajeId={viajeId} />}
+      {propios.length > 0 && <AccionesHito accion={accion} modos={propios} hitoId={h.id} viajeId={viajeId} />}
     </li>
   );
 }
@@ -286,98 +286,135 @@ function ResumenEstancia({ e, tr = TR_ES }: { e: Estancia; tr?: TrAgentes }) {
   return <span>{e.lugar === 'carga' ? tx('rest.en_carga') : tx('rest.en_descarga')}: <span className="ag-num">{texto}</span></span>;
 }
 
-export function TarjetaViaje({ f, puedeActuar, accion, accionSitios, sitios, sitiosHayMas = false, tr = TR_ES }: {
-  f: FilaTablero; puedeActuar: boolean; accion: AccionOficinaServidor; accionSitios: AccionOficinaServidor; sitios: OpcionSitio[]; sitiosHayMas?: boolean; tr?: TrAgentes;
+const rutaDe = (v: FilaTablero['viaje'], tx: TAgentes) => (v.origen || v.destino
+  ? `${v.origen ?? tx('conductores.vista.sin_dato_valor')} → ${v.destino ?? tx('conductores.vista.sin_dato_valor')}` : tx('conductores.vista.sin_dato_valor'));
+
+const activoDe = (f: FilaTablero): HitoVista | undefined => (f.hitoActivo ? f.hitos.find((h) => h.tipo === f.hitoActivo) : undefined);
+
+function hitoActualDe(f: FilaTablero, tx: TAgentes): string {
+  const h = activoDe(f);
+  if (h) return h.etiqueta;
+  return f.hitos.length === 0 ? tx('ag.cd.sin_hitos') : tx('rest.completo');
+}
+
+/** Desde cuándo toca el hito actual: «hace 5 h», «en 2 h»; sin ancla, desde que se escaló; si no hay de qué medirlo, «sin dato». */
+function DesdeCuando({ f, tr }: { f: FilaTablero; tr: TrAgentes }) {
+  const h = activoDe(f);
+  const iso = h?.tocaDesde ?? h?.escaladoEn ?? null;
+  if (!h || !iso) return h ? <SinDato /> : null;
+  const fecha = fechaHoraMx(iso, tr.idioma);
+  if (f.minutosVencido === null) return <span className="ag-nowrap">{fecha}</span>;
+  const t = esperaCorta(Math.abs(f.minutosVencido), tr.idioma);
+  return <span className="ag-nowrap" title={fecha}>{tr.t(f.minutosVencido >= 0 ? 'ag.cd.hace' : 'ag.cd.en', { t })}</span>;
+}
+
+/** Todo lo de UN viaje: lo que pide decisión, dónde va, sus sitios y sus hitos, con las mismas acciones de servidor de siempre. */
+export function DetalleViaje({ f, excepciones, episodios = [], puedeActuar, accion, accionSitios, sitios, sitiosHayMas = false, hrefAvisos, tr = TR_ES }: {
+  f: FilaTablero; excepciones: Excepcion[]; episodios?: EpisodioVista[]; puedeActuar: boolean; accion: AccionOficinaServidor; accionSitios: AccionOficinaServidor;
+  sitios: OpcionSitio[]; sitiosHayMas?: boolean; hrefAvisos: string; tr?: TrAgentes;
 }) {
   const { t: tx } = tr;
-  const tb = trBCompleto(tr.idioma).t;
   const v = f.viaje;
+  const ofrecidos = (hitoId: string) => (puedeActuar ? excepciones.filter((e) => e.hitoId === hitoId).flatMap(modosDeExcepcion) : []);
   return (
-    <li className="ag-bloque" aria-label={tb('th.viaje_aria', { folio: v.folio ?? tx('cobranza.vista.sin_folio_2') })}>
-      <div className="ag-semaforo-linea">
-        <PuntoSemaforo s={f.semaforo} tr={tr} />
-        <span className="ag-medio">{v.folio ?? tx('cobranza.vista.sin_folio_2')}</span>
-        <span className="ag-nota">{v.operadorNombre ?? tx('conductores.vista.sin_operador')}</span>
-        <span className="ag-nota" data-tono="faint">
-          {[v.terminalNombre, v.clienteNombre].filter(Boolean).join(' · ')}
-        </span>
-        <span className="ag-nota ag-fin">{v.origen ?? '—'} → {v.destino ?? '—'}</span>
-      </div>
-      <p className="ag-nota">{f.motivo}</p>
+    <div className="ag-pila">
+      <div className="ag-semaforo-linea"><PuntoSemaforo s={f.semaforo} tr={tr} /><span className="ag-nota">{f.motivo}</span></div>
       {v.operadorSinTelefono === true && (
-        <p role="note" className="ag-icono-linea" data-tono="warn">
-          <Icono icono={CircleAlert} tam={14} />{textoSinTelefono(tx)}
+        <p role="note" className="ag-icono-linea" data-tono="warn"><Icono icono={CircleAlert} tam={14} />{textoSinTelefono(tx)}</p>
+      )}
+      <ExcepcionesDelViaje tr={tr} excepciones={excepciones} puedeActuar={puedeActuar} accion={accion} />
+      <section className="ag-pila--s" aria-label={tx('ag.cd.hitos')}>
+        <TituloRecuadro>{tx('ag.cd.hitos')}</TituloRecuadro>
+        <ol className="ag-hitos">
+          {f.hitos.map((h) => <CeldaHito tr={tr} key={h.id} h={h} puedeActuar={puedeActuar} accion={accion} viajeId={v.id} yaOfrecidos={ofrecidos(h.id)} />)}
+        </ol>
+        {f.estancias.length > 0 && <p className="row ag-nota">{f.estancias.map((e) => <ResumenEstancia tr={tr} key={e.lugar} e={e} />)}</p>}
+      </section>
+      <section className="ag-pila--s" aria-label={tx('ag.cd.donde')}>
+        <TituloRecuadro>{tx('ag.cd.donde')}</TituloRecuadro>
+        <p className="ag-icono-linea" data-tono={f.ubicacion.obsoleta ? 'warn' : 'muted'}>
+          <Icono icono={f.ubicacion.fuente === 'sin_dato' ? MapPinOff : MapPin} tam={14} />{f.ubicacion.texto}
         </p>
+        {f.transito && (
+          <p className="ag-icono-linea" data-tono="muted" aria-label={tx('rest.transito')}>
+            <Icono icono={Flag} tam={14} />
+            <span>{ricoT(tx('rest.e0_transito_e0'), { e0: (c) => <span className="ag-medio">{c}</span> })}{' '}{f.transito.texto}</span>
+          </p>
+        )}
+        {f.salidaTms && (
+          <p className="ag-icono-linea" data-tono={f.salidaTms.estado === 'discrepancia' ? 'warn' : 'muted'} aria-label={tx('rest.salida_del_tms')}>
+            <Icono icono={Flag} tam={14} />{f.salidaTms.texto}
+          </p>
+        )}
+        {f.documentosCierre && <DocumentosCierreFila tr={tr} r={f.documentosCierre} />}
+        <p className="ag-micro">{f.sitioCarga || f.sitioDescarga
+          ? <>{tx('rest.se_valida_contra')}{' '}{f.sitioCarga ?? tx('rest.carga_sin_sitio_asignado')} → {f.sitioDescarga ?? tx('rest.descarga_sin_sitio_asignado')}</>
+          : tx('rest.sin_sitios_asignados_las_llegadas_de')}</p>
+        {puedeActuar && <FormaAsignarSitios accion={accionSitios} viajeId={v.id} sitios={sitios} hayMas={sitiosHayMas} />}
+      </section>
+      {episodios.length > 0 && <EpisodiosSenalVida tr={tr} episodios={episodios} />}
+      <p><Link href={hrefAvisos} className="ag-enlace">{tx('ag.cd.avisos_ir')}</Link></p>
+    </div>
+  );
+}
+
+/** Lo que le falta a la FLOTA, dicho una vez con su conteo y el enlace que lo resuelve; antes se repetía en cada viaje. */
+export function AvisoFaltantes({ f, hrefOperadores, hrefContactos, tr = TR_ES }: {
+  f: FaltantesTablero; /** `null` = esta persona no puede abrir Operadores: se dice el faltante, sin enlace muerto. */ hrefOperadores: string | null; hrefContactos: string; tr?: TrAgentes;
+}) {
+  const { t: tx } = tr;
+  const nT = f.sinTelefono.length;
+  const nE = f.sinEscalar.length;
+  if (nT + nE === 0) return null;
+  return (
+    <AvisoCompacto tono="warn" etiquetaMas={tx('ag.cd.falta.detalle')}
+      resumen={(
+        <>
+          {nT > 0 && <>{tr.tp('ag.cd.falta.telefono', nT, { n: numero(nT, tr.idioma) })}{hrefOperadores && <>{' '}<Link href={hrefOperadores} className="ag-enlace">{tx('ag.cd.falta.telefono_ir')}</Link></>}{nE > 0 ? ' ' : null}</>}
+          {nE > 0 && <>{tr.tp('ag.cd.falta.escalar', nE, { n: numero(nE, tr.idioma) })}{' '}<Link href={hrefContactos} className="ag-enlace">{tx('ag.cd.falta.escalar_ir')}</Link></>}
+        </>
       )}
-      <p className="ag-icono-linea" data-tono={f.ubicacion.obsoleta ? 'warn' : 'muted'}>
-        <Icono icono={f.ubicacion.fuente === 'sin_dato' ? MapPinOff : MapPin} tam={14} />
-        {f.ubicacion.texto}
-      </p>
-      {f.transito && (
-        <p className="ag-icono-linea" data-tono="muted" aria-label={tx('rest.transito')}>
-          <Icono icono={Flag} tam={14} />
-          <span>{ricoT(tx('rest.e0_transito_e0'), { e0: (c) => <span className="ag-medio">{c}</span> })}{' '}{f.transito.texto}</span>
-        </p>
-      )}
-      {f.salidaTms && (
-        <p className="ag-icono-linea" data-tono={f.salidaTms.estado === 'discrepancia' ? 'warn' : 'muted'} aria-label={tx('rest.salida_del_tms')}>
-          <Icono icono={Flag} tam={14} />
-          {f.salidaTms.texto}
-        </p>
-      )}
-      {(f.sitioCarga || f.sitioDescarga) ? (
-        <p className="ag-micro">{tx('rest.se_valida_contra')}{' '}{f.sitioCarga ?? tx('rest.carga_sin_sitio_asignado')} → {f.sitioDescarga ?? tx('rest.descarga_sin_sitio_asignado')}</p>
-      ) : (
-        <p className="ag-micro">{tx('rest.sin_sitios_asignados_las_llegadas_de')}</p>
-      )}
-      {f.documentosCierre && <DocumentosCierreFila tr={tr} r={f.documentosCierre} />}
-      {puedeActuar && <FormaAsignarSitios accion={accionSitios} viajeId={v.id} sitios={sitios} hayMas={sitiosHayMas} />}
-      <ol className="ag-hitos">
-        {f.hitos.map((h) => <CeldaHito tr={tr} key={h.id} h={h} puedeActuar={puedeActuar} accion={accion} viajeId={v.id} />)}
-      </ol>
-      {f.estancias.length > 0 && (
-        <p className="row ag-nota">
-          {f.estancias.map((e) => <ResumenEstancia tr={tr} key={e.lugar} e={e} />)}
-        </p>
-      )}
-    </li>
+      mas={(
+        <ul className="ag-puntos">
+          {nT > 0 && <li>{f.sinTelefono.join(', ')}</li>}
+          {f.sinEscalar.map((x) => <li key={x}>{x}</li>)}
+        </ul>
+      )} />
   );
 }
 
 /**
  * Los episodios de «sin señal de vida» del periodo (nota S de la re-auditoría): cada uno con su cadena de avisos y cómo terminó.
- * `null` = no se pudo leer (se dice, no se pinta un cero); `[]` = ninguno en el periodo.
+ * `null` = no se pudo leer (se dice, no se pinta un cero); `[]` = ninguno: no se pinta nada.
  */
-export function EpisodiosSenalVida({ episodios, dias, hayMas, tr = TR_ES }: { episodios: EpisodioVista[] | null; dias: number; hayMas?: boolean; tr?: TrAgentes }) {
+export function EpisodiosSenalVida({ episodios, hayMas, tr = TR_ES }: { episodios: EpisodioVista[] | null; hayMas?: boolean; tr?: TrAgentes }) {
   const { t: tx } = tr;
+  if (episodios === null) return <LineaEstado tono="warn">{tx('rest.no_se_pudieron_leer_los_episodios')}</LineaEstado>;
+  if (episodios.length === 0) return null;
+  const abiertos = episodios.filter((e) => e.abierto).length;
   return (
-    <Tarjeta titulo={tx('rest.sin_senal_de_vida')} info="conductores_tablero.sin_senal"
-      estado={episodios === null ? 'error' : episodios.length === 0 ? 'vacio' : 'ok'}
-      mensaje={episodios === null ? tx('rest.no_se_pudieron_leer_los_episodios') : tx('rest.ningun_episodio_sin_senal')}
-      detalle={tx(dias === 1 ? 'rest.ningun_tractor_sin_senal_ultimos_dias.uno' : 'rest.ningun_tractor_sin_senal_ultimos_dias.otros', { n: dias })}>
-      {episodios !== null && (
-        <ul className="ag-lista">
-          {episodios.map((e) => (
-            <li key={e.id} className="ag-bloque" data-urgente={e.urgente || undefined}>
-              <div className="row">
-                <span className="ag-medio">{e.folio}</span>
-                <span className="muted">{e.chofer}</span>
-                <StatusChip tono="muted">{e.motivo}</StatusChip>
-                <span className="ag-num ag-micro">{trBCompleto(tr.idioma).t('th.desde', { fecha: fechaHoraMx(e.abiertoEn, tr.idioma) })}</span>
-                <StatusChip tono={e.urgente ? 'bad' : e.abierto ? 'warn' : 'ok'}>{e.abierto ? tx('rest.abierto') : tx('rest.cerrado')}</StatusChip>
-              </div>
-              <div>{e.estado}</div>
-              {e.pasos.length > 0 && (
-                <ol className="row ag-micro" data-tono="muted">
-                  {e.pasos.map((p) => <li key={p.texto}>{p.texto} · <span className="ag-num">{fechaHoraMx(p.en, tr.idioma)}</span></li>)}
-                </ol>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+    <Disclosure titulo={tx('rest.sin_senal_de_vida')} resumen={tx('ag.cd.senal_resumen', { abiertos: numero(abiertos, tr.idioma), n: numero(episodios.length, tr.idioma) })}>
+      <ul className="ag-lista">
+        {episodios.map((e) => (
+          <li key={e.id} className="ag-pila--s" data-urgente={e.urgente || undefined}>
+            <div className="row">
+              <span className="ag-medio">{e.folio}</span>
+              <span className="muted">{e.chofer}</span>
+              <StatusChip tono="muted">{e.motivo}</StatusChip>
+              <span className="ag-num ag-micro">{trBCompleto(tr.idioma).t('th.desde', { fecha: fechaHoraMx(e.abiertoEn, tr.idioma) })}</span>
+              <StatusChip tono={e.urgente ? 'bad' : e.abierto ? 'warn' : 'ok'}>{e.abierto ? tx('rest.abierto') : tx('rest.cerrado')}</StatusChip>
+            </div>
+            <div>{e.estado}</div>
+            {e.pasos.length > 0 && (
+              <ol className="row ag-micro" data-tono="muted">
+                {e.pasos.map((p) => <li key={p.texto}>{p.texto} · <span className="ag-num">{fechaHoraMx(p.en, tr.idioma)}</span></li>)}
+              </ol>
+            )}
+          </li>
+        ))}
+      </ul>
       {hayMas && <p className="ag-micro">{tx('rest.hay_mas_episodios_en_el_periodo')}</p>}
-    </Tarjeta>
+    </Disclosure>
   );
 }
 
@@ -420,60 +457,94 @@ export function ReubicacionesPorCliente({ filas, csv, tr = TR_ES }: { filas: Reu
   );
 }
 
+/** Los que ya dice el chip del estado: no se repiten como motivo. */
+const YA_EN_EL_ESTADO: readonly TipoExcepcion[] = ['sin_reporte', 'atrasado'];
+const VIAJES_POR_PAGINA = 10;
+
+/**
+ * Seguimiento: una fila de filtros y UNA tabla con los viajes en curso, lo más urgente arriba. La cola de excepciones está fundida en ella
+ * (estado + motivo principal); el resto del viaje se abre en su cajón, por URL (`?ver=`).
+ */
 export function TableroHitos({
-  tablero, indicadores, dias, filtros, catalogos, ocultos, accionUrl, puedeActuar, accion, accionSitios, sitios, sitiosHayMas = false, episodios, hayMasEpisodios, tr = TR_ES,
+  tablero, faltantes, filtros, catalogos, ocultos, accionUrl, verId = '', pagina, hrefOperadores = null, puedeActuar, accion, accionSitios, sitios, sitiosHayMas = false, episodios, hayMasEpisodios, tr = TR_ES,
 }: {
+  tablero: Tablero;
+  /** Lo que falta en la flota, contado ANTES del filtro de estado (`filtrarPorSemaforo` esconde viajes, no el hueco). */
+  faltantes?: FaltantesTablero;
   /** Episodios de «sin señal de vida» del periodo; `undefined` = esta vista no los trae (no se pinta la sección). */
   episodios?: EpisodioVista[] | null; hayMasEpisodios?: boolean;
-  tablero: Tablero; indicadores: IndicadoresVista | null; dias: number; filtros: FiltrosVista; catalogos: CatalogosFiltro | null;
-  ocultos: Record<string, string>; accionUrl: string; puedeActuar: boolean; accion: AccionOficinaServidor;
+  filtros: FiltrosVista; catalogos: CatalogosFiltro | null; ocultos: Record<string, string>; accionUrl: string;
+  /** El viaje abierto en el cajón y la página de la tabla: los dos viven en la dirección. */
+  verId?: string; pagina?: string; hrefOperadores?: string | null;
+  puedeActuar: boolean; accion: AccionOficinaServidor;
   /** Asignar el sitio de carga y de descarga de un viaje (misma firma que las demás acciones del tablero). */
   accionSitios: AccionOficinaServidor; sitios: OpcionSitio[];
   /** A37-S13-03: el catálogo tiene más sitios activos de los que caben en el selector. */
   sitiosHayMas?: boolean; tr?: TrAgentes;
 }) {
   const { t: tx } = tr;
+  const tb = trBCompleto(tr.idioma).t;
   const hayFiltros = Boolean(filtros.terminalId || filtros.clienteId || filtros.operadorId || filtros.semaforo);
-  // Rediseño (Fase 4b): sin viajes en seguimiento, ni filtros, ni excepciones, el tablero es UNA tarjeta con su vacío y su acción. No se
-  // pintan indicadores en «—», el semáforo en ceros ni las secciones vacías de excepciones y sin señal (un fallo de lectura sí se dice).
-  const vacio = tablero.filas.length === 0 && !hayFiltros && tablero.excepciones.length === 0;
+  const filas = filasPorUrgencia(tablero);
+  const params: Record<string, string> = {
+    ...ocultos, ...(filtros.terminalId && { terminal: filtros.terminalId }), ...(filtros.clienteId && { cliente: filtros.clienteId }),
+    ...(filtros.operadorId && { chofer: filtros.operadorId }), ...(filtros.semaforo && { semaforo: filtros.semaforo }), ...(pagina && { pag: pagina }),
+  };
+  const hrefCon = (ruta: string, extra: Record<string, string> = {}) => hrefConParams(ruta, ocultos, extra);
+  const abierta = verId ? filas.find((x) => x.fila.viaje.id === verId) : undefined;
+  const folioDe = (f: FilaTablero) => f.viaje.folio ?? tx('cobranza.vista.sin_folio_2');
+
+  const columnas: ColumnaTabla<FilaUrgencia>[] = [
+    { id: 'viaje', titulo: tx('ag.cd.col.viaje'), principal: true, celda: ({ fila }) => (
+      <Link href={hrefConParams(accionUrl, params, { ver: fila.viaje.id })} scroll={false} prefetch={false} className="ag-enlace ag-nowrap" aria-label={tx('ag.cd.abrir', { folio: folioDe(fila) })}>{folioDe(fila)}</Link>
+    ) },
+    { id: 'ruta', titulo: tx('ag.cd.col.ruta'), celda: ({ fila }) => rutaDe(fila.viaje, tx) },
+    { id: 'operador', titulo: tx('ag.cd.col.operador'), celda: ({ fila }) => fila.viaje.operadorNombre ?? tx('conductores.vista.sin_operador') },
+    { id: 'hito', titulo: tx('ag.cd.col.hito'), celda: ({ fila }) => hitoActualDe(fila, tx) },
+    { id: 'desde', titulo: tx('ag.cd.col.desde'), celda: ({ fila }) => <DesdeCuando f={fila} tr={tr} /> },
+    { id: 'estado', titulo: tx('ag.cd.col.estado'), celda: ({ fila, excepciones }) => {
+      const principal = excepciones.find((e) => !YA_EN_EL_ESTADO.includes(e.tipo));
+      const resto = excepciones.filter((e) => e !== principal && !YA_EN_EL_ESTADO.includes(e.tipo)).length;
+      const atendido = activoDe(fila)?.estado === 'escalado' && activoDe(fila)?.atendidaEn;
+      const motivo = principal ? excepcion(tx, tb)[principal.tipo] : atendido ? tb('th.escalado_atendido') : null;
+      return (
+        <span className="ag-dos">
+          <PuntoSemaforo s={fila.semaforo} tr={tr} />
+          {motivo && <span className="ag-sub" title={principal?.texto}>{motivo}{resto > 0 ? ` ${tx('ag.cd.mas', { n: numero(resto, tr.idioma) })}` : ''}</span>}
+        </span>
+      );
+    } },
+  ];
+
   return (
     <>
+      {faltantes && <AvisoFaltantes tr={tr} f={faltantes} hrefOperadores={hrefOperadores} hrefContactos={`${hrefCon('/dashboard/agentes/conductores/configuracion')}#cfg-contactos`} />}
+      {(filas.length > 0 || hayFiltros) && <FiltrosTablero tr={tr} f={filtros} catalogos={catalogos} ocultos={ocultos} accionUrl={accionUrl} />}
       <Tarjeta titulo={tx('liquidacion.vista.viajes_en_curso')} info="conductores_tablero.viajes_en_curso">
-        <div className="ag-pila">
-          {!vacio && <span className="row">
-            {ORDEN_SEMAFORO.map((s) => (
-              <span key={s} className="row">
-                <PuntoSemaforo s={s} tr={tr} /><span className="ag-num muted">{numero(tablero.conteos[s])}</span>
-              </span>
-            ))}
-          </span>}
-          {!vacio && <FiltrosTablero tr={tr} f={filtros} catalogos={catalogos} ocultos={ocultos} accionUrl={accionUrl} />}
-          {tablero.sinGps && (
-            <p role="note" className="ag-icono-linea" data-tono="warn">
-              <Icono icono={MapPinOff} tam={14} />{textoSinGps(tx)}
-            </p>
-          )}
-          {tablero.hayMas && (
-            <p className="ag-nota" data-tono="warn">{tx('rest.hay_mas_viajes_en_curso_de')}</p>
-          )}
-        {tablero.filas.length === 0 ? (
-          <VacioAgente icono={MapPinOff} titulo={filtros.terminalId || filtros.clienteId || filtros.operadorId || filtros.semaforo
-            ? tx('rest.ningun_viaje_en_curso_cumple_esos')
-            : tx('f26d5.cd.sin_viajes_titulo')}>
-            {filtros.terminalId || filtros.clienteId || filtros.operadorId || filtros.semaforo ? null : textoSinViajes(tx)}
+        {filas.length === 0 ? (
+          <VacioAgente icono={MapPinOff} titulo={hayFiltros ? tx('rest.ningun_viaje_en_curso_cumple_esos') : tx('f26d5.cd.sin_viajes_titulo')}>
+            {hayFiltros ? null : textoSinViajes(tx)}
           </VacioAgente>
         ) : (
-          <ul className="ag-pila">
-            {tablero.filas.map((f) => <TarjetaViaje tr={tr} key={f.viaje.id} f={f} puedeActuar={puedeActuar} accion={accion} accionSitios={accionSitios} sitios={sitios} sitiosHayMas={sitiosHayMas} />)}
-          </ul>
+          <TablaLista<FilaUrgencia> etiqueta={tx('liquidacion.vista.viajes_en_curso')} columnas={columnas} filas={filas} idFila={(x) => x.fila.viaje.id}
+            base={accionUrl} params={params} paginacion={{ tamano: VIAJES_POR_PAGINA }}
+            pie={tablero.hayMas || tablero.sinGps ? <>{tablero.hayMas ? tx('rest.hay_mas_viajes_en_curso_de') : null}{tablero.hayMas && tablero.sinGps ? ' ' : null}{tablero.sinGps ? textoSinGps(tx) : null}</> : undefined} />
         )}
-        </div>
       </Tarjeta>
-      {!vacio && <ColaExcepciones tr={tr} excepciones={tablero.excepciones} puedeActuar={puedeActuar} accion={accion} />}
-      {tablero.reubicaciones && <ReubicacionesPorCliente tr={tr} filas={tablero.reubicaciones.porCliente} csv={tablero.reubicaciones.csv} />}
-      {episodios !== undefined && !(vacio && episodios !== null && episodios.length === 0) && <EpisodiosSenalVida tr={tr} episodios={episodios} dias={dias} hayMas={hayMasEpisodios} />}
-      {!(vacio && indicadores !== null && indicadores.recibidos === 0 && indicadores.escalados === 0) && <IndicadoresHitos tr={tr} i={indicadores} dias={dias} />}
+      {episodios !== undefined && <EpisodiosSenalVida tr={tr} episodios={episodios} hayMas={hayMasEpisodios} />}
+      {abierta && (
+        <CajonVistaRapida key={abierta.fila.viaje.id} titulo={tb('th.viaje_aria', { folio: folioDe(abierta.fila) })} hrefCerrar={hrefConParams(accionUrl, params)}
+          cifras={[
+            { etiqueta: tx('ag.cd.col.ruta'), valor: rutaDe(abierta.fila.viaje, tx) },
+            { etiqueta: tx('ag.cd.col.operador'), valor: abierta.fila.viaje.operadorNombre ?? tx('conductores.vista.sin_operador') },
+            { etiqueta: tx('vigia.vista.cliente'), valor: abierta.fila.viaje.clienteNombre ?? tx('conductores.vista.sin_dato_valor') },
+            { etiqueta: tx('rest.patio'), valor: abierta.fila.viaje.terminalNombre ?? tx('conductores.vista.sin_dato_valor') },
+          ]}>
+          <DetalleViaje tr={tr} f={abierta.fila} excepciones={abierta.excepciones} episodios={(episodios ?? []).filter((e) => e.viajeId === abierta.fila.viaje.id)}
+            puedeActuar={puedeActuar} accion={accion} accionSitios={accionSitios} sitios={sitios} sitiosHayMas={sitiosHayMas}
+            hrefAvisos={hrefCon('/dashboard/agentes/conductores/conversaciones', { viaje: abierta.fila.viaje.id })} />
+        </CajonVistaRapida>
+      )}
     </>
   );
 }

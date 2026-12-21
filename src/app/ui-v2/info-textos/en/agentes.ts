@@ -169,21 +169,16 @@ export const INFO_AGENTES_EN: Record<keyof typeof INFO_AGENTES, InfoTexto> = {
     'Assign sites to trips and connect the GPS so arrivals are validated with real location.',
   ),
   'conductores_tablero.viajes_en_curso': V(
-    'Trips in progress', 'Board of open and accepted trips with their milestone traffic light.',
-    'Lists the open trips with acceptance, with their milestones and each one’s traffic light; the counts next to the title add up each color. The traffic-light filter also moves the exceptions queue.',
+    'Trips in progress', 'Open and accepted trips, most urgent on top.',
+    'Each row is a trip with its current milestone, since when it is due, its status and the main reason if it needs attention. Sorted by the severity of the reason, then by status, then by how overdue it is.',
     'Your fleet’s trips with the yard, customer and driver filters. There is a cap on trips per read: if exceeded, the screen warns that trips are missing and asks you to filter.',
     'Use the filters to see the rest when the cap warning appears.',
   ),
   'conductores_tablero.excepciones': V(
-    'Exceptions queue', 'What calls for a decision from you, most urgent first.',
-    'Gathers the exceptions of the listed trips (for example escalated and unhandled, no report, late, location with no match) and sorts them by severity. The 50 most urgent are shown.',
+    'What to handle', 'What calls for a decision from you on this trip, most urgent first.',
+    'Gathers the exceptions of this trip (for example escalated and unhandled, no report, late, location with no match) and sorts them by severity.',
     'The board’s trips with their filters. The action buttons only appear if your role can assign.',
     'Open each exception and use its button to enter, handle or validate the milestone.',
-  ),
-  'conductores_tablero.sin_senal': V(
-    'No sign of life', 'Episodes in which a tractor was left with no sign of life, with its chain of notices.',
-    'Lists each episode with its folio, driver, reason, whether it is still open and the notice steps with their time. If there are none, it says so; if it could not be read, it does not draw a zero.',
-    'Your fleet’s episodes from the last days of the chosen period and with the same filters. Episodes exist only if your fleet turned this notice on in the Driver settings. If there are more than are listed, the most recent are shown.',
   ),
   'conductores_tablero.reubicaciones': V(
     'Relocations by customer', 'Times and minutes each customer relocated the drivers.',
