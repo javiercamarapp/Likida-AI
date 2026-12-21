@@ -1,5 +1,6 @@
-import { AlertTriangle, Check } from 'lucide-react';
-import { Boton, Icono, StatusChip, type TonoEstado, Tooltip } from '@/app/ui-v2/componentes';
+import { Insignia, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { Icono } from '@/app/ui-proto/iconos';
+import { Boton, Tooltip, type TonoEstado } from '../agentes/piezas';
 import { mxn, fechaHoraMx } from '@/lib/formato';
 import { trEs, type Tr } from '@/lib/i18n/dinero_tr';
 import type { ClavePlural, Variables } from '@/lib/i18n/traducir';
@@ -7,20 +8,21 @@ import type { DiccionarioDe } from '@/lib/i18n/catalogo';
 // La cubeta del motor, importada — nunca reconstruida. Ver `estadoRenglon` abajo.
 import { cubetaDe } from '@/lib/likida/cuadre/engine';
 import type { TipoDiferencia } from '@/types/likida';
-import './liquidacion.css';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// LAS PIEZAS DEL DETALLE DE LIQUIDACIÓN (sistema ui-v2).
+// LAS PIEZAS DEL DETALLE DE LIQUIDACIÓN (aspecto del prototipo).
 //
 // Pura presentación, sin sesión ni consultas: la página (`page.tsx`) decide
-// qué se pinta y con qué permiso; aquí solo se dibuja con las piezas del
-// sistema (StatusChip, Boton, Icono). Cero `style=`, cero tokens nuevos.
+// qué se pinta y con qué permiso; aquí solo se dibuja con las
+// piezas del prototipo. Cero `style=`, cero tokens nuevos.
 // ═══════════════════════════════════════════════════════════════════════════
 
 /** El plural del diccionario (`clave.uno` / `clave.otros`) para un traductor que solo trae `t`. */
 export function plural(tr: Tr, base: ClavePlural<DiccionarioDe<'dinero'>>, n: number, variables?: Variables): string {
   return tr(`${base}.${n === 1 ? 'uno' : 'otros'}` as Parameters<Tr>[0], { n, ...variables });
 }
+
+export const TONO_INSIGNIA: Record<TonoEstado, TonoInsignia> = { ok: 'ok', warn: 'alerta', bad: 'critico', info: 'gris', neutral: 'gris', muted: 'gris' };
 
 /** El estatus de la LIQUIDACIÓN lo nombra `dashboard/estatus.ts` (fuente
  *  única, vigilada por `etiquetas_sincronizadas.test.ts`); aquí solo se
@@ -52,22 +54,14 @@ export interface Hito {
  *  hora de otro hito (sería inventarla). */
 export function LineaDeTiempo({ hitos, tr = trEs }: { hitos: Hito[]; tr?: Tr }) {
   return (
-    <ol className="rv-liq__tiempo">
-      {hitos.map((h) => {
-        const hecho = h.cuando !== null || h.textoSinHora !== undefined;
-        return (
-          <li key={h.etiqueta} className="rv-liq__hito" data-hecho={hecho || undefined}>
-            <span className="rv-liq__punto" aria-hidden="true" />
-            <div className="rv-liq__hito-cuerpo">
-              <div className="rv-liq__hito-etq">{h.etiqueta}</div>
-              <div className="rv-liq__hito-hora">
-                {h.cuando ? fechaHoraMx(h.cuando) : (h.textoSinHora ?? h.pendiente ?? tr('liquidacion.detalle.hitoSinRegistro'))}
-              </div>
-              {h.nota && <div className="rv-liq__hito-nota">{h.nota}</div>}
-            </div>
-          </li>
-        );
-      })}
+    <ol className="tl">
+      {hitos.map((h) => (
+        <li key={h.etiqueta} className={h.cuando !== null || h.textoSinHora !== undefined ? 'ok' : undefined}>
+          <b>{h.etiqueta}</b>
+          <span className="muted sm">{h.cuando ? fechaHoraMx(h.cuando) : (h.textoSinHora ?? h.pendiente ?? tr('liquidacion.detalle.hitoSinRegistro'))}</span>
+          {h.nota && <span className="muted sm">{h.nota}</span>}
+        </li>
+      ))}
     </ol>
   );
 }
@@ -76,10 +70,9 @@ export function LineaDeTiempo({ hitos, tr = trEs }: { hitos: Hito[]; tr?: Tr }) 
 
 export function Diferencia({ nota, monto, tr = trEs }: { nota: string; monto: number; tr?: Tr }) {
   return (
-    <li className="rv-liq__dif">
-      <Icono icono={AlertTriangle} className="rv-liq__dif-icono" />
-      <span className="rv-liq__dif-nota">{nota}</span>
-      {monto > 0 && <span className="rv-liq__cifra">{mxn(monto)}</span>}
+    <li className="row liqp-dif">
+      <span>{nota}</span>
+      {monto > 0 && <span className="liqp-num">{mxn(monto)}</span>}
       {/* No existe todavía la acción de aprobar/descontar una diferencia
           desde el panel (el cuadre es del motor y el descuento de nómina
           vive en el PDF del contralor). El botón se ve para que el flujo se
@@ -217,9 +210,9 @@ export function estadoRenglon(
 
 export function PillRenglon({ e, tr = trEs }: { e: EstadoRenglon; tr?: Tr }) {
   return (
-    <StatusChip tono={e.estado}>
-      {e.validado && <Icono icono={Check} tam={14} />}
+    <Insignia tono={TONO_INSIGNIA[e.estado]}>
+      {e.validado && <Icono nombre="check" />}
       {tr(claveDic(e.clave))}
-    </StatusChip>
+    </Insignia>
   );
 }

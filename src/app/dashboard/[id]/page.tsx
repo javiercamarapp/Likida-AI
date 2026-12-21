@@ -13,7 +13,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { resolverTenantPedido } from '@/lib/auth/tenant-api';
 import { revalidatePath } from 'next/cache';
 import { reabrirViaje, mensajeParaPantalla } from '@/lib/likida/administracion';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '../agentes/piezas';
 import { getT } from '@/lib/i18n/servidor';
 import type { Tr } from '@/lib/i18n/dinero_tr';
 import { sufijoTenant } from '../sufijo';
