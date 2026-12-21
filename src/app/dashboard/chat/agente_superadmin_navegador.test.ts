@@ -156,7 +156,7 @@ describe.skipIf(SIN_NAVEGADOR)('copiloto unificado · página', () => {
     await p.evaluate(() => (window as unknown as { __flujo: { cerrar: () => void } }).__flujo.cerrar());
     await p.waitForSelector('.rv-accion[data-estado="lista"]', { timeout: 15_000 });
     expect(await p.locator('.rv-chat__sello').innerText()).toContain('Respuesta del copiloto');
-    expect(await p.locator('.rv-chat__fuente').first().getAttribute('href')).toBe('/admin/observabilidad');
+    expect(await p.locator('.rv-chat__fuente').first().getAttribute('href')).toBe('/admin/agentes');
     // el cuerpo del POST de la pregunta es el de siempre
     const pregunta = (await llamadas(p)).find((l) => l.method === 'POST')!;
     expect(JSON.parse(pregunta.body!).mensajes.at(-1)).toEqual({ rol: 'usuario', texto: 'Apaga el agente de cobranza' });

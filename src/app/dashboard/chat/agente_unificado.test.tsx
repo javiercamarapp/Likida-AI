@@ -150,7 +150,7 @@ describe('TarjetaAccion: nunca ejecuta sin confirmar', () => {
 
 describe('RespuestaVista: acciones solo en modo superadmin y archivadas sin bot처n', () => {
   const accion = { accion: 'apagar_agente', gateo: 'confirma' as const, implementada: true, objetivo: 'cobranza', efecto: 'e', revertir: 'r', motivoSugerido: null, intentId: 'i-1' };
-  const turno = (archivada: boolean) => ({ id: 't', q: 'Apaga el agente de cobranza', nuevo: false, r: { texto: 'Listo para confirmar.', accion, archivada, origen: 'copiloto' as const, fuentes: [{ ruta: '/admin/observabilidad', etiqueta: 'Observabilidad' }] } });
+  const turno = (archivada: boolean) => ({ id: 't', q: 'Apaga el agente de cobranza', nuevo: false, r: { texto: 'Listo para confirmar.', accion, archivada, origen: 'copiloto' as const, fuentes: [{ ruta: '/admin/agentes', etiqueta: 'Agentes' }] } });
   const render = (t: ReturnType<typeof turno>, acciones: boolean) => renderToStaticMarkup(
     <RespuestaVista turno={t} ultimo ocupado={false} fase="" pasosVivos={[]} onRepetir={() => {}} acciones={acciones} endpointAccion="/api/admin/copiloto" />,
   );
@@ -160,7 +160,7 @@ describe('RespuestaVista: acciones solo en modo superadmin y archivadas sin bot�
   it('con acciones encendidas pinta la tarjeta con confirmaci처n y la fuente clicable', () => {
     const h = render(turno(false), true);
     expect(h).toContain('Confirmar acci처n');
-    expect(h).toContain('href="/admin/observabilidad"');
+    expect(h).toContain('href="/admin/agentes"');
     expect(h).toContain('Respuesta del copiloto');
   });
   it('una acci처n reabierta del historial se muestra archivada y sin bot처n', () => {
