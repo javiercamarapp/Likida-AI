@@ -11,14 +11,18 @@ export const REDIRECCIONES_308: Readonly<Record<string, string>> = {
   '/admin/model-ops': '/admin/consumo',
   '/admin/agente-ocr': '/admin/consumo',
   '/admin/agente-cuadre': '/admin/consumo',
-  '/admin/agente-whatsapp': '/admin/conversaciones',
+  '/admin/agente-whatsapp': '/admin/soporte?conversaciones=1',
   '/admin/observabilidad': '/admin/agentes',
   // Fase 6b (21-dic-2026): fuera del menú según 02-superadmin.md. El Resumen de calidad repetía Corridas; Capacidad era una estimación.
-  '/admin/calidad-evals': '/admin/evals',
+  '/admin/calidad-evals': '/admin/consumo',
   '/admin/capacidad-forecast': '/admin/salud-sistema',
   // Prototipo idéntico (21-dic-2026): los eventos de seguridad y las apps por aprobar son vistas de Cumplimiento.
   '/admin/trust-safety': '/admin/compliance?vista=seguridad',
   '/admin/mcp-clientes': '/admin/compliance?vista=apps',
+  '/admin/conversaciones': '/admin/soporte?conversaciones=1',
+  '/admin/back-office/contratos': '/admin/back-office/gastos',
+  '/admin/evals': '/admin/consumo',
+  '/admin/qa': '/admin/consumo',
   // Prototipo idéntico (21-dic-2026): el estudio de marketing sale de la consola; sus piezas se aprueban en Aprobaciones.
   '/admin/marketing': '/admin/vendedores',
 };

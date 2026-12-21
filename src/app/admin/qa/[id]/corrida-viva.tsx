@@ -24,7 +24,7 @@ import { Aviso, BotonEnlace, Disclosure, EstadoError, Icono, StatusChip, Tarjeta
 import { EsqueletoFicha } from '@/app/ui-v2/esqueletos';
 import { TiraCifras } from '@/app/ui-v2/graficas';
 import '../qa.css';
-import { pillCorrida } from '../pantalla';
+import { pillCorrida } from '../pill-corrida';
 import { escenarioPorId } from '@/lib/admin/qa-escenarios';
 import type { CorridaQA, EstadoPaso, PasoQA, FilaVeredicto } from '@/lib/admin/qa-tipos';
 import type { ResumenPrecisionCorrida } from '@/lib/admin/qa-verdad';

@@ -3,8 +3,8 @@ import { redirigirPermanente, type ParametrosDeBusqueda } from '@/lib/admin/redi
 
 export const dynamic = 'force-dynamic';
 
-/** Las conversaciones de WhatsApp viven en Clientes › Soporte y escalaciones › Conversaciones; su gasto, en Consumo de IA. Redirección PERMANENTE (308) con la consulta conservada; registro en `guardas/redirecciones_308.ts`. */
+/** Las conversaciones de WhatsApp viven en Clientes › Bandeja › Tickets; su gasto, en Costo de IA. Redirección PERMANENTE (308) con la consulta conservada; registro en `guardas/redirecciones_308.ts`. */
 export default async function AgenteWhatsappRetirado({ searchParams }: { searchParams: Promise<ParametrosDeBusqueda> }) {
   await requireSuperadmin();
-  redirigirPermanente('/admin/conversaciones', await searchParams);
+  redirigirPermanente('/admin/soporte?conversaciones=1', await searchParams);
 }

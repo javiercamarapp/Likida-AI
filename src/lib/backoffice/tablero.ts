@@ -29,7 +29,7 @@ export const ENLACES_AREA: Record<AreaId, string> = {
   gastos: '/admin/back-office/gastos',
   comisiones: '/admin/back-office/comisiones',
   nomina: '/admin/back-office/contratistas',
-  legal: '/admin/back-office/contratos',
+  legal: '/admin/back-office/contratistas',
   compliance: '/admin/compliance',
   reporting: '/admin/back-office/cierre',
 };

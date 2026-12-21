@@ -355,7 +355,7 @@ export async function getBandejaEscalaciones(ahoraMs: number): Promise<BandejaEs
       vence: null,
       // No hay pantalla donde AUTORIZAR (la firma es del jefe, por WhatsApp);
       // la ventana del superadmin a ese circuito son las conversaciones.
-      href: '/admin/conversaciones',
+      href: '/admin/soporte?conversaciones=1',
     }))),
     facturas_proveedor: 'error' in facturas ? fuente(facturas) : leida(facturas.ok.map((f) => ({
       fuente: 'facturas_proveedor',

@@ -128,7 +128,7 @@ export function calcularAlertas(
       texto: conversacionesTotal !== null
         ? t('raiz7.alerta_conv_total', { n: conversacionesTotal })
         : t('raiz7.alerta_conv_pagina', { n: conversaciones.length }),
-      href: '/admin/conversaciones',
+      href: '/admin/soporte?conversaciones=1',
     });
   }
   // AUDITORÍA 24, ADM-5: `r.tenants <= 1` disparaba esta alerta con el
