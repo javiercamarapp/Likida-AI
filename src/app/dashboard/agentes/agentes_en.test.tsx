@@ -43,7 +43,7 @@ describe('Agente de seguimiento de comprobantes (cobranza) en inglés', () => {
         />
       </IdiomaProvider>,
     );
-    expect(html).toContain('Receipt follow-up');
+    expect(html).toContain('Receipts and invoices');
     expect(html).toContain('To contact');
     expect(html).toContain('Contact log');
     expect(html).toContain('Aug 4');
@@ -63,7 +63,7 @@ describe('Agente de facturas en inglés', () => {
         control={{ control: { emisionReal: false, maxMontoTicket: 1500, maxTicketsLote: 5, maxTicketsDia: 20, maxMontoDia: 20000 }, lotes: [], portales: [], minimoParaAutonomia: 5 } as never}
       />,
     );
-    expect(html).toContain('Invoices on autopilot');
+    expect(html).toContain('Receipts and invoices');
     expect(html).toContain('Nothing for you to enter today');
     expect(html).not.toContain('Hoy no te toca capturar nada');
   });
