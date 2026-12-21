@@ -57,7 +57,7 @@ describe('qué agentes vigila el barrido', () => {
   // vencido abre su propia tarea con el destino y la pantalla correctas.
   // ═══════════════════════════════════════════════════════════════════════════
   it.each([
-    { id: 'gps', cron: 'gps', pantalla: '/dashboard/mapa' },
+    { id: 'gps', cron: 'gps', pantalla: '/dashboard/viajes-en-vivo' },
     { id: 'jornada', cron: 'jornada', pantalla: '/dashboard/jornada' },
     { id: 'jornada_alertas', cron: 'jornada-alertas', pantalla: '/dashboard/jornada' },
     { id: 'reglas', cron: 'escalar', pantalla: '/dashboard/reglas' },

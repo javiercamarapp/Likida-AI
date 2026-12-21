@@ -32,6 +32,8 @@ export const NO_APLICA_DECLARADO: Readonly<Record<string, string>> = {
   '/dashboard/puesta-en-marcha': 'Es el asistente de las flotas con los cinco agentes; las demás usan Arranque.',
   // Retiradas del menú del cliente (propuesta cerrada del 21-dic-2026, §4): la ruta sigue viva por URL pero ya no se ofrece ni se explica.
   ...Object.fromEntries(RETIRADAS_DEL_CLIENTE.map((h) => [h, MOTIVO_RETIRADA_CLIENTE])),
+  // Fase 4c: el Mapa se fusionó con «En vivo». La ruta solo redirige a /dashboard/viajes-en-vivo, que es la pantalla que se explica.
+  '/dashboard/mapa': 'Se fusionó con En vivo (Fase 4c); la ruta solo redirige a Viajes en vivo, que es la que se explica.',
 };
 
 export type Celda =

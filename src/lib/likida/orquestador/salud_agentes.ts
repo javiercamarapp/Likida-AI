@@ -37,8 +37,9 @@ export const AGENTES_VIGILADOS: readonly AgenteVigilado[] = [
   { id: 'carta_porte', etiqueta: 'Carta Porte (bandeja de documentos)', cron: 'carta-porte-docs', corridas: null, pantalla: '/dashboard/carta-porte/documentos', destino: 'jefe_de_trafico' },
   // GPS (auditoría de orquestador, hallazgo medio): el poller de posiciones/geocercas tiene cron propio (`gps`, cada 5 min) que ya
   // registra latido — faltaba en esta lista, así que un GPS caído solo alertaba AL EQUIPO DE LIKIDA (`alertarOperador`), nunca a la
-  // flota. Sin `corridas`: no es de `AgenteConCorridas` (no escribe `agente_corrida`); su señal es solo el latido.
-  { id: 'gps', etiqueta: 'GPS (posiciones y geocercas)', cron: 'gps', corridas: null, pantalla: '/dashboard/mapa', destino: 'jefe_de_trafico' },
+  // flota. Sin `corridas`: no es de `AgenteConCorridas` (no escribe `agente_corrida`); su señal es solo el latido. La pantalla es En vivo:
+  // el Mapa se fusionó ahí (Fase 4c) y /dashboard/mapa solo redirige.
+  { id: 'gps', etiqueta: 'GPS (posiciones y geocercas)', cron: 'gps', corridas: null, pantalla: '/dashboard/viajes-en-vivo', destino: 'jefe_de_trafico' },
   // Jornada (0241): el motor que deriva el registro de jornada (LFT 132 fr. XXXIV) desde hitos y posiciones. Cron propio (`jornada`,
   // cada hora), sin mensajes a nadie — pero un cron caído deja huecos en un documento LABORAL que después nadie puede llenar. Mismo
   // trato que GPS: antes solo había `alertarOperador` interno.

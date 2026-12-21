@@ -6,6 +6,8 @@ import { puedeVerRuta, type PerfilTenant } from '@/lib/auth/visibilidad';
 import { HORAS_POSICION_VIGENTE, leerMapaInicio } from './inicio-mapa-datos';
 
 const RUTA_MAPA = '/dashboard/mapa';
+/** El mapa de seguimiento completo vive en «En vivo» (Fase 4c); /dashboard/mapa solo redirige ahí, así que el enlace va directo. */
+const RUTA_EN_VIVO = '/dashboard/viajes-en-vivo';
 
 /** ¿Este rol ve rutas? El mapa es de operación (dueño, jefe de tráfico, coordinador); contador y nómina no lo ven. */
 export function rolVeMapa(rol: string): boolean {
@@ -25,8 +27,8 @@ export async function InicioMapa({ tenantId, rol, perfil, sufijo, ahora, idioma,
   if (datos.estado === 'error') return <Tarjeta titulo={titulo} estado="error" mensaje={t('ini.mapa.error')} reintentar contenida />;
   const n = datos.camiones.length;
   if (n === 0) return null;
-  const enlace = puedeVerRuta(rol, RUTA_MAPA, perfil)
-    ? <BotonEnlace tamano="sm" variante="ghost" href={`${RUTA_MAPA}${sufijo}`}>{t('ini.mapa.abrir')}</BotonEnlace>
+  const enlace = puedeVerRuta(rol, RUTA_EN_VIVO, perfil)
+    ? <BotonEnlace tamano="sm" variante="ghost" href={`${RUTA_EN_VIVO}${sufijo}`}>{t('ini.mapa.abrir')}</BotonEnlace>
     : undefined;
   const pie = t('ini.mapa.pie', { n: numero(n, idioma), total: numero(datos.conUnidad, idioma), horas: HORAS_POSICION_VIGENTE });
   const textos: TextosMapa = {

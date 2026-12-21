@@ -261,11 +261,11 @@ export const ENTRADAS_DASHBOARD: readonly Entrada[] = [
 
   // Operación (3): Viajes, Equipo y Clientes. Emergencias y la guía de WhatsApp del chofer viven dentro de «Apoyo a conductores».
   entrada('viajes', 'operacion', 'Viajes', Truck, [
-    // «Mapa» se fusionó con «En vivo» (Fase 4c): el mapa de seguimiento vive en En vivo y /dashboard/mapa redirige ahí; cuelga de la
-    // pestaña para que ⌘K lo siga encontrando por su nombre.
-    p('/dashboard/despacho', 'Despacho'), p('/dashboard/viajes-en-vivo', 'En vivo', [{ href: '/dashboard/mapa', nombre: 'Mapa' }]),
+    // «Mapa» se fusionó con «En vivo» (Fase 4c): el mapa de seguimiento vive en En vivo y /dashboard/mapa solo redirige ahí. Ningún enlace
+    // apunta al redirect: ⌘K encuentra «mapa» por el alias de la entrada y lleva directo a En vivo.
+    p('/dashboard/despacho', 'Despacho'), p('/dashboard/viajes-en-vivo', 'En vivo'),
     p('/dashboard/viajes', 'Registro'), p('/dashboard/huerfanos', 'Sin viaje'),
-  ], ['nuevo viaje', 'asignar', 'anticipo', 'comprobantes sin viaje', 'huérfanos']),
+  ], ['nuevo viaje', 'asignar', 'anticipo', 'comprobantes sin viaje', 'huérfanos', 'mapa', 'mapa de seguimiento']),
   entrada('equipo', 'operacion', 'Equipo', Users, [
     p('/dashboard/operadores', 'Operadores'), p('/dashboard/unidades', 'Unidades'), p('/dashboard/patios', 'Patios'),
     p('/dashboard/jornada', 'Jornada'),

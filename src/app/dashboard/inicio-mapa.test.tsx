@@ -39,7 +39,9 @@ describe('InicioMapa', () => {
     expect(h).toContain('1 en ruta');
     expect(h).toContain('1 de 3 unidades con viaje abierto reportaron posición en las últimas 24 h.');
     expect(h).toContain('no son el recorrido medido');
-    expect(h).toContain('/dashboard/mapa');
+    // El enlace va directo a En vivo (donde vive el mapa completo), no al redirect de /dashboard/mapa.
+    expect(h).toContain('/dashboard/viajes-en-vivo');
+    expect(h).not.toContain('/dashboard/mapa');
   });
   it('lectura caída: lo dice, nunca afirma que no hay nadie en ruta', async () => {
     leer.mockResolvedValue({ estado: 'error' });

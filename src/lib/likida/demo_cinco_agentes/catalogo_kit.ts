@@ -33,7 +33,7 @@ export const KIT: readonly EntradaKit[] = [
     muestra: 'gps/gps_posicion_muestra.csv',
     formato: 'vista/tabla de solo lectura (o CSV) con unidad, lat, lon, fecha_hora local sin zona, velocidad, ignición',
     importador: { estado: 'existe', donde: 'conector de tabla propia (conectores/tabla_propia: lector de CSV por https y de endpoint JSON, asentador común de posiciones y cron gps; el modo SQL de solo lectura está escrito pero necesita el controlador pg y el SFTP un cliente: ambos son decisión pendiente)' },
-    pantalla: '/dashboard/mapa y /dashboard/agentes/conductores',
+    pantalla: '/dashboard/viajes-en-vivo y /dashboard/agentes/conductores',
   },
   {
     id: 'geocercas', agentes: ['Conductor/Vigía', 'Peajes'],

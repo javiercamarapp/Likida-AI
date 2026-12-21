@@ -100,18 +100,4 @@ export const CASOS_B_EN: CasosGrupo = {
         texto: 'You leave knowing which trips are going well and which need a person, with the age of each position in view.' },
     ],
   },
-  '/dashboard/mapa': {
-    titulo: 'Example: you see your trips on the map',
-    pasos: [
-      { etapa: 'entra', ancla: 'pantalla.titulo', titulo: 'Origin and destination of each trip',
-        texto: 'The map takes the trips in progress with their origin and destination to draw them over Mexico.' },
-      { etapa: 'procesa', titulo: 'An illustrative path is drawn',
-        texto: 'The line joins origin and destination. It is not the truck\'s real route. Trips that could not be located stay in a separate list.' },
-      { etapa: 'decide', titulo: 'For the real position, another screen',
-        texto: 'If you need to know where the tractor is, the real position is in Live trips, not in this path.',
-        persona: 'A person decides which trip to open in Live trips to see its position and its exceptions.' },
-      { etapa: 'sale', titulo: 'An overview of your operation',
-        texto: 'You leave with a sense of where your operation is across the country, without taking the drawn line as a GPS.' },
-    ],
-  },
 };

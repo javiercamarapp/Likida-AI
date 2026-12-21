@@ -76,14 +76,17 @@ describe('⌘K del dashboard en inglés', () => {
   const tEn = crearTraductor<typeof shellEs>('en', shellEn, shellEs);
   it('muestra los nombres en inglés y sigue encontrando por el nombre en español y por el inglés', () => {
     const lista = paletaDelDashboard('flota_admin', null, tEn);
-    const mapa = lista.find((d) => d.href === '/dashboard/mapa');
-    expect(mapa?.etiqueta).toBe('Trips · Map');
-    expect(filtrarPaleta(lista, 'trips').map((d) => d.href)).toContain('/dashboard/mapa');
-    expect(filtrarPaleta(lista, 'viajes').map((d) => d.href)).toContain('/dashboard/mapa');
+    const enVivo = lista.find((d) => d.href === '/dashboard/viajes-en-vivo');
+    expect(enVivo?.etiqueta).toBe('Trips · Live');
+    expect(filtrarPaleta(lista, 'trips').map((d) => d.href)).toContain('/dashboard/viajes-en-vivo');
+    expect(filtrarPaleta(lista, 'viajes').map((d) => d.href)).toContain('/dashboard/viajes-en-vivo');
+    // El Mapa se fusionó con En vivo (Fase 4c): «mapa» lleva directo a En vivo y ningún destino apunta al redirect.
+    expect(filtrarPaleta(lista, 'mapa').map((d) => d.href)).toContain('/dashboard/viajes-en-vivo');
+    expect(lista.map((d) => d.href)).not.toContain('/dashboard/mapa');
     expect(filtrarPaleta(lista, 'grua').map((d) => d.href)).toContain('/dashboard/asistencia');
   });
   it('sin traductor no cambia nada', () => {
-    expect(paletaDelDashboard('flota_admin', null).find((d) => d.href === '/dashboard/mapa')?.etiqueta).toBe('Viajes · Mapa');
+    expect(paletaDelDashboard('flota_admin', null).find((d) => d.href === '/dashboard/viajes-en-vivo')?.etiqueta).toBe('Viajes · En vivo');
   });
 });
 
