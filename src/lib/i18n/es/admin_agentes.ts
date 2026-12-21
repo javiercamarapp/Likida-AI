@@ -254,4 +254,11 @@ export const admin_agentes = {
   'f4f.cv_frase': "Hoy hay {n} conversaciones activas de WhatsApp.",
   'f4f.cv_frase_uno': "Hoy hay 1 conversación activa de WhatsApp.",
   'f4f.cv_frase_nada': "Hoy no hay conversaciones activas de WhatsApp.",
+  'f6b.activos_titulo': "Corren o piden acción",
+  'f6b.ver_todos': "Ver los {n}",
+  'f6b.ver_activos': "Ver solo los que corren",
+  'f6b.activos_vacio': "Hoy ningún agente corre ni pide acción.",
+  'f6b.n_agentes.uno': "{n} agente",
+  'f6b.n_agentes.otros': "{n} agentes",
+  'f6b.resto_titulo': "El resto, por departamento",
 } as const;

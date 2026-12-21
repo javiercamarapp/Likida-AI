@@ -1,5 +1,4 @@
 import { uniformes } from '@/app/admin/cifras-uniformes';
-import { observadas } from '@/app/admin/sello-observado';
 import {
   listarAgentes, DEPARTAMENTOS, ESTADOS_AGENTE, type AgenteDefinido,
 } from '@/lib/likida/agentes/definiciones';
@@ -68,10 +67,11 @@ interface Fila { a: AgenteDefinido; real: EstadoReal; motivo: string | null; cor
 /** El contenido REAL del panel, exportado aparte: la puerta vive en page.tsx y el preview monta ESTO. Las server actions llegan por props. */
 export async function PanelAgentesContenido({ accionPalanca, accionConfig, params = {} }: {
   accionPalanca: AccionPalanca; accionConfig: AccionConfig;
-  /** Los parámetros de la URL: `pag` (página de 25), `ver` (el agente del cajón de vista rápida), `estado` y `depto` (los filtros). */
-  params?: { pag?: string; ver?: string; estado?: string; depto?: string };
+  /** Los parámetros de la URL: `pag` (página de 25), `ver` (el agente del cajón de vista rápida), `estado` y `depto` (los filtros) y
+   *  `todos=1` (la tabla completa en vez de «los que corren o piden acción» + el resto plegado por departamento). */
+  params?: { pag?: string; ver?: string; estado?: string; depto?: string; todos?: string };
 }) {
-  const { t } = await getT('admin_agentes');
+  const { t, tp } = await getT('admin_agentes');
   const { t: ts } = await getT('admin_sistema');
   const ahora = ahoraMs();
   const { t: tr } = await getT('agentes');
@@ -136,7 +136,23 @@ export async function PanelAgentesContenido({ accionPalanca, accionConfig, param
     .map((f, i) => ({ f, i, d: rotuloDepto.get(f.a.departamento) ?? f.a.departamento }))
     .sort((x, y) => x.d.localeCompare(y.d, 'es') || x.i - y.i)
     .map((x) => x.f);
-  const paramsUrl = { pag: params.pag, estado: estadoFiltro || undefined, depto: deptoFiltro || undefined };
+  // Vista por omisión (fase 6b): arriba solo los que corren de verdad (runner o su propio cron) y los bloqueados que piden acción
+  // (bandeja o sin tope); el resto se pliega por departamento. Con un filtro o «Ver los N», la tabla completa como antes.
+  const todos = params.todos === '1';
+  const tablaCompleta = todos || nFiltros > 0;
+  const enMarcha = (r: EstadoReal): boolean => r === 'corriendo' || r === 'fuera_del_runner' || r === 'bloqueado_bandeja' || r === 'sin_presupuesto';
+  const filasActivas = filasVista.filter((f) => enMarcha(f.real));
+  const gruposResto = (() => {
+    const m = new Map<string, Fila[]>();
+    for (const f of filasVista) {
+      if (enMarcha(f.real)) continue;
+      const d = rotuloDepto.get(f.a.departamento) ?? f.a.departamento;
+      m.set(d, [...(m.get(d) ?? []), f]);
+    }
+    return [...m.entries()];
+  })();
+  const paramsUrl = { pag: params.pag, estado: estadoFiltro || undefined, depto: deptoFiltro || undefined, todos: todos ? '1' : undefined };
+  const qBase = { ...(params.pag ? { pag: params.pag } : {}), ...(estadoFiltro ? { estado: estadoFiltro } : {}), ...(deptoFiltro ? { depto: deptoFiltro } : {}), ...(todos ? { todos: '1' } : {}) };
 
   // Éxito global de 30 días: suma de las corridas de TODOS los agentes que reportó la RPC (null = no se pudo leer; sin corridas = vacío, no 0 %).
   const exitoGlobal = (() => {
@@ -145,10 +161,6 @@ export async function PanelAgentesContenido({ accionPalanca, accionConfig, param
     for (const e of exito.values()) { ok += e.ok; total += e.total; }
     return total > 0 ? { ok, total } : null;
   })();
-  // Los vivos repartidos por su estado real (corriendo, bloqueado, parado…): la barra segmentada de la primera cifra.
-  const segmentosReales = (Object.keys(TONO_ESTADO_REAL) as EstadoReal[])
-    .map((e) => ({ etiqueta: rotuloEstadoRealTr(e, ts), valor: vivos.filter((f) => f.real === e).length }))
-    .filter((x) => x.valor > 0);
   const columnas: ColumnaTabla<Fila>[] = [
     {
       id: 'agente', titulo: t('agentes_contenido.agente'), principal: true,
@@ -220,7 +232,7 @@ export async function PanelAgentesContenido({ accionPalanca, accionConfig, param
       id: 'acciones', titulo: t('agentes_contenido.acciones'), alinear: 'der', tituloOculto: true,
       celda: ({ a, apagado }) => (
         <span className="rv-agente-acciones">
-          <BotonEnlace href={`/admin/agentes?${new URLSearchParams({ ...(params.pag ? { pag: params.pag } : {}), ...(estadoFiltro ? { estado: estadoFiltro } : {}), ...(deptoFiltro ? { depto: deptoFiltro } : {}), ver: a.id })}`} variante="ghost" tamano="sm">{t('agentes_contenido.vista_rapida')}</BotonEnlace>
+          <BotonEnlace href={`/admin/agentes?${new URLSearchParams({ ...qBase, ver: a.id })}`} variante="ghost" tamano="sm">{t('agentes_contenido.vista_rapida')}</BotonEnlace>
           <AccionesAgente
             id={a.id} nombre={a.nombre} palanca={`agente:${a.id}`}
             apagado={a.estado === 'vivo' && typeof apagado === 'boolean' ? apagado : null}
@@ -238,7 +250,7 @@ export async function PanelAgentesContenido({ accionPalanca, accionConfig, param
 
   const posicion = params.ver ? filasVista.findIndex((f) => f.a.id === params.ver) : -1;
   const sel = posicion >= 0 ? filasVista[posicion] : null;
-  const qCerrar = new URLSearchParams({ ...(params.pag ? { pag: params.pag } : {}), ...(estadoFiltro ? { estado: estadoFiltro } : {}), ...(deptoFiltro ? { depto: deptoFiltro } : {}) }).toString();
+  const qCerrar = new URLSearchParams(qBase).toString();
   const hrefCerrar = qCerrar ? `/admin/agentes?${qCerrar}` : '/admin/agentes';
   const exitoSel = sel ? exito?.get(sel.a.id) : undefined;
 
@@ -279,12 +291,10 @@ export async function PanelAgentesContenido({ accionPalanca, accionConfig, param
         </Aviso>
       ) : null}
       etiquetaCifras={t('agentes_contenido.estado_de_los_agentes')}
-      cifras={observadas(uniformes([
+      cifras={uniformes([
           {
             etiqueta: t('agentes_contenido.corriendo_de_verdad'), valor: parados === null || interruptores === null ? null : corriendo, estado: parados === null || interruptores === null ? 'error' : 'ok',
             nota: t('agentes_contenido.de_vivos', { n: vivos.length }),
-            // La barra segmentada reparte los vivos por su estado real (la misma lectura de la tabla), no una serie inventada.
-            segmentos: vivos.length > 0 ? segmentosReales : undefined,
           },
           { etiqueta: t('agentes_contenido.bloqueados_o_parados'), valor: parados === null ? null : bloqueados + parados72, estado: parados === null ? 'error' : 'ok', tono: parados !== null && bloqueados + parados72 > 0 ? 'warn' : undefined, nota: t('agentes_contenido.h_sin_correr_o', { umbralHoras: parados?.umbralHoras ?? 72 }) },
           { etiqueta: t('agentes_contenido.apagados'), valor: apagados, estado: apagados === null ? 'error' : 'ok', nota: t('agentes_contenido.con_el_kill_switch') },
@@ -292,31 +302,89 @@ export async function PanelAgentesContenido({ accionPalanca, accionConfig, param
             ? { etiqueta: t('agentes_contenido.kpi_exito'), valor: null, estado: exito === null ? 'error' : 'vacio', mensaje: exito === null ? undefined : t('agentes_contenido.kpi_exito_sin') }
             : {
               etiqueta: t('agentes_contenido.kpi_exito'), valor: (exitoGlobal.ok / exitoGlobal.total) * 100, formato: 'porcentaje', nota: t('agentes_contenido.kpi_exito_nota', { ok: exitoGlobal.ok, total: exitoGlobal.total }),
-              segmentos: [{ etiqueta: t('agentes_contenido.seg_ok'), valor: exitoGlobal.ok }, { etiqueta: t('agentes_contenido.seg_fallos'), valor: exitoGlobal.total - exitoGlobal.ok }],
             },
-      ]), t('agentes_contenido.observado'))}
+      ])}
     >
 
-      <Tarjeta
-        titulo={t('agentes_contenido.catalogo_de_agentes')}
-        entra="tarjeta"
-        acciones={<Chip tono="info">{t('aud16a.contador_agentes', { n: filasVista.length })}</Chip>}
-        estado={agentes.length === 0 ? 'vacio' : 'ok'}
-        mensaje={t('agentes_contenido.el_catalogo_esta_vacio')}
-        detalle={t('agentes_contenido.da_de_alta_un')}
-      >
-        <TablaLista
-          etiqueta={t('agentes_contenido.agentes_del_catalogo')}
-          columnas={columnas}
-          filas={filasVista}
-          idFila={(f) => f.a.id}
-          base="/admin/agentes"
-          params={paramsUrl}
-          vacio={nFiltros > 0
-            ? { titulo: t('agentes_contenido.bf_ninguno'), texto: t('agentes_contenido.bf_quita') }
-            : { titulo: t('agentes_contenido.sin_agentes') }}
-        />
-      </Tarjeta>
+      {tablaCompleta ? (
+        <Tarjeta
+          titulo={t('agentes_contenido.catalogo_de_agentes')}
+          entra="tarjeta"
+          acciones={todos && nFiltros === 0
+            ? <BotonEnlace href="/admin/agentes" variante="ghost" tamano="sm">{t('f6b.ver_activos')}</BotonEnlace>
+            : <Chip>{t('aud16a.contador_agentes', { n: filasVista.length })}</Chip>}
+          estado={agentes.length === 0 ? 'vacio' : 'ok'}
+          mensaje={t('agentes_contenido.el_catalogo_esta_vacio')}
+          detalle={t('agentes_contenido.da_de_alta_un')}
+        >
+          <TablaLista
+            etiqueta={t('agentes_contenido.agentes_del_catalogo')}
+            columnas={columnas}
+            filas={filasVista}
+            idFila={(f) => f.a.id}
+            base="/admin/agentes"
+            params={paramsUrl}
+            vacio={nFiltros > 0
+              ? { titulo: t('agentes_contenido.bf_ninguno'), texto: t('agentes_contenido.bf_quita') }
+              : { titulo: t('agentes_contenido.sin_agentes') }}
+          />
+        </Tarjeta>
+      ) : (
+        <>
+          <Tarjeta
+            titulo={t('f6b.activos_titulo')}
+            entra="tarjeta"
+            acciones={<BotonEnlace href="/admin/agentes?todos=1" variante="ghost" tamano="sm">{t('f6b.ver_todos', { n: filasVista.length })}</BotonEnlace>}
+            estado={agentes.length === 0 ? 'vacio' : 'ok'}
+            mensaje={t('agentes_contenido.el_catalogo_esta_vacio')}
+            detalle={t('agentes_contenido.da_de_alta_un')}
+          >
+            {filasActivas.length === 0 ? (
+              <p className="rv-agente-sub">{t('f6b.activos_vacio')}</p>
+            ) : (
+              <TablaLista
+                etiqueta={t('f6b.activos_titulo')}
+                columnas={columnas}
+                filas={filasActivas}
+                idFila={(f) => f.a.id}
+                base="/admin/agentes"
+                params={paramsUrl}
+                prefijo="a"
+                vacio={{ titulo: t('agentes_contenido.sin_agentes') }}
+              />
+            )}
+          </Tarjeta>
+          {gruposResto.length > 0 ? (
+            <Tarjeta titulo={t('f6b.resto_titulo')} entra="tarjeta">
+              <div className="rv-agentes-grupos">
+                {gruposResto.map(([depto, filasDepto], idx) => {
+                  const porEstado = new Map<EstadoReal, number>();
+                  for (const f of filasDepto) porEstado.set(f.real, (porEstado.get(f.real) ?? 0) + 1);
+                  const resumen = [...porEstado.entries()].map(([e, n]) => `${rotuloEstadoRealTr(e, ts)}: ${n}`).join(' · ');
+                  return (
+                    <details key={depto} className="rv-agentes-grupo">
+                      <summary>
+                        <strong>{depto}</strong>
+                        <span className="rv-agente-sub">{tp('f6b.n_agentes', filasDepto.length)} · {resumen}</span>
+                      </summary>
+                      <TablaLista
+                        etiqueta={depto}
+                        columnas={columnas}
+                        filas={filasDepto}
+                        idFila={(f) => f.a.id}
+                        base="/admin/agentes"
+                        params={paramsUrl}
+                        prefijo={`g${idx}`}
+                        vacio={{ titulo: t('agentes_contenido.sin_agentes') }}
+                      />
+                    </details>
+                  );
+                })}
+              </div>
+            </Tarjeta>
+          ) : null}
+        </>
+      )}
 
     </EsqueletoTablaMaestra>
   );

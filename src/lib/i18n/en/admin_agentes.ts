@@ -256,4 +256,11 @@ export const admin_agentes: Record<keyof typeof admin_agentesEs, string> = {
   'f4f.cv_frase': "{n} WhatsApp conversations are active today.",
   'f4f.cv_frase_uno': "1 WhatsApp conversation is active today.",
   'f4f.cv_frase_nada': "No WhatsApp conversations are active today.",
+  'f6b.activos_titulo': "Running or needing action",
+  'f6b.ver_todos': "See all {n}",
+  'f6b.ver_activos': "See only running ones",
+  'f6b.activos_vacio': "No agent is running or needing action today.",
+  'f6b.n_agentes.uno': "{n} agent",
+  'f6b.n_agentes.otros': "{n} agents",
+  'f6b.resto_titulo': "The rest, by department",
 };
