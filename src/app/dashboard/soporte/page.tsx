@@ -1,45 +1,49 @@
-import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
 import { exigirVerRuta } from '@/lib/auth/guard';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
-import { getTickets, abrirTicket, CATEGORIAS_TICKET, type TicketRow } from '@/lib/likida/comercial';
+import { getTickets, abrirTicket, type TicketRow } from '@/lib/likida/comercial';
 import {
   getTicketDelTenant, getHilo, responderTicket, cambiarEstadoTicket, LARGO_MAX_MENSAJE,
   type MensajeHilo, type TicketDetalle,
 } from '@/lib/likida/soporte';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
-import { HiloSoporte } from '../../admin/ui/hilo-soporte';
 import { ahoraMs } from '@/lib/saludo';
 // El rótulo del estado del ticket es COMPARTIDO con /admin/soporte (auditoría
 // 21, MEDIO 1): imprimir `t.estado` crudo aquí enseñaba "en_proceso" con guion
 // bajo al flota_admin mientras el admin sí lo traducía con su mapa privado.
 import { pillTicket } from './estatus';
 import { fechaMx, fechaHoraMx } from '@/lib/formato';
-import { fraseAyuda } from './estatus';
+import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import type { Metadata } from 'next';
-import {
-  TablaBase, Tarjeta, StatusChip, BotonEnlace, FormaConAviso, FormaEnCajon, TabsLinea, CampoTexto, CampoTextarea, CampoSelect, EstadoError,
-  type ColumnaBase, type ResultadoAccion,
-} from '@/app/ui-v2/componentes';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
+import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import { BotonEnlace, EncabezadoPagina, FilaLista, Insignia, Lista, Pila, Rejilla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { Icono } from '@/app/ui-proto/iconos';
+import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
+import { FormaCuenta } from '../forma-cuenta';
 import { CajonTicket } from './cajon-ticket';
-import './soporte.css';
+import '../cuenta.css';
 import { getT } from '@/lib/i18n/servidor';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('resto');
-  return { title: t('cfg.centro_de_ayuda') };
+  return { title: t('cta.so.titulo') };
 }
 
 export const dynamic = 'force-dynamic';
+
+/** El correo que Likida ya usa como contacto con sus clientes (`lib/correo/enviar.ts`). */
+const CORREO_LIKIDA = 'ventas@likida.ai';
+
+const PREGUNTAS = ['corregir', 'caseta', 'retenida', 'camion', 'pronto'] as const;
+const TONO: Record<ReturnType<typeof pillTicket>['estado'], TonoInsignia> = { ok: 'ok', warn: 'alerta', bad: 'critico', info: 'gris', muted: 'gris', neutral: 'gris' };
 
 async function safe<T>(fn: () => Promise<T>): Promise<T | null> {
   try { return await fn(); } catch { return null; }
 }
 
 /**
- * SOPORTE — cola de tickets con reloj de SLA, sobre `ticket_soporte` (0051), y
- * —desde la 0268— EL HILO: lo que Likida contestó, y la forma de seguirlo.
+ * SOPORTE — preguntas frecuentes, abrir un ticket (`ticket_soporte`, 0051), tus
+ * tickets y —desde la 0268— EL HILO: lo que Likida contestó, y la forma de seguirlo.
  *
  * ── LO QUE FALTABA (auditoría de dashboards, 29-ago-2026, H1) ─────────────
  *
@@ -58,26 +62,19 @@ async function safe<T>(fn: () => Promise<T>): Promise<T | null> {
  * `{ tipo: 'flota' }`, que tiene prohibido escribir una nota interna: nadie
  * desde aquí puede fabricar un mensaje "del equipo".
  *
- * EL RELOJ SE DERIVA, no se guarda. `vence_en` se escribe una vez al abrir el
- * ticket; lo que falta se resta contra el reloj del SERVIDOR, que llega como
- * prop (`ahoraMs()`): un `Date.now()` en el render lo bloquea
- * `react-hooks/purity`, y además haría que dos usuarios vieran relojes
- * distintos según su máquina.
- *
- * UN TICKET SIN SLA NO ESTÁ VENCIDO. `horasRestantes` es `null` y la fila dice
- * "sin SLA" — un 0 se leería como incumplido, y acusaría de incumplimiento a
- * quien nunca pactó un plazo.
+ * SIN RELOJ DE SLA NI PRIORIDAD: Likida no pacta un plazo aquí, así que no se
+ * promete uno.
  */
 export default async function SoportePage({
   searchParams,
 }: {
-  searchParams: Promise<{ vista?: string; tenant?: string; ticket?: string; estado?: string }>;
+  searchParams: Promise<{ vista?: string; tenant?: string; ticket?: string }>;
 }) {
   const { t, idioma } = await getT('resto');
   const sp = await searchParams;
   // `sp` viaja a la puerta: sin él, `?vista=demo` de un superadmin rebotaba al selector de flota.
   await exigirVerRuta('/dashboard/soporte', sp);
-  const { tenantId } = await resolverTenantEfectivo('/dashboard/soporte', sp);
+  const { tenantId, rol } = await resolverTenantEfectivo('/dashboard/soporte', sp);
 
   // El link al hilo conserva la previsualización del superadmin ("ver como"):
   // sin esto, abrir un hilo desde un demo tiraría al usuario de vuelta a su
@@ -173,10 +170,7 @@ export default async function SoportePage({
     }
   }
 
-  const ahora = ahoraMs();
-  const tickets = await safe<TicketRow[]>(() => getTickets(tenantId, ahora));
-
-  const abiertos = tickets?.filter((t) => t.estado !== 'resuelto' && t.estado !== 'cerrado') ?? [];
+  const tickets = await safe<TicketRow[]>(() => getTickets(tenantId, ahoraMs()));
 
   // ── El ticket abierto en el panel de hilo (`?ticket=`) ───────────────────
   // Un `<details>` por fila leería el hilo de cada ticket en cada carga. Se
@@ -197,110 +191,119 @@ export default async function SoportePage({
   }
   const cerrado = detalle !== null && (detalle.estado === 'resuelto' || detalle.estado === 'cerrado');
 
-  // Rótulos con mayúscula y acentos para los valores del dominio (nunca el enum crudo en pantalla); fuera del dominio se enseña tal cual.
-  const rotCategoria = (c: string): string => ({
-    facturacion: t('e27.sop_cat_facturacion'), operacion: t('e27.sop_cat_operacion'), tecnico: t('e27.sop_cat_tecnico'), cuenta: t('e27.sop_cat_cuenta'), otro: t('e27.sop_cat_otro'),
-  } as Record<string, string>)[c] ?? c;
-
-  const columnas: ColumnaBase<TicketRow>[] = [
-    { id: 'asunto', titulo: t('cfg.asunto'), principal: true, celda: (t) => <Link href={enlaceHilo(t.id)} className="rv-sop__enlace">{t.asunto}</Link> },
-    { id: 'categoria', titulo: t('cfg.categoria'), celda: (x) => <span className="rv-sop__tenue">{rotCategoria(x.categoria)}</span> },
-    {
-      id: 'estado', titulo: t('llaves.estado'),
-      celda: (t) => { const pill = pillTicket(t.estado); return <StatusChip tono={pill.estado}>{pill.etiqueta}</StatusChip>; },
-    },
-    { id: 'abierto', titulo: t('cfg.abierto'), celda: (t) => <span className="rv-sop__tenue">{fechaMx(t.abiertoEn, idioma)}</span> },
-  ];
-
-
-  // Pestañas Abiertos / Cerrados (Rovaq): la URL manda y cada una cuenta lo suyo; un ticket resuelto o cerrado ya no está en la cola.
-  const verCerrados = sp.estado === 'cerrados';
-  const cerradosLista = tickets?.filter((x) => x.estado === 'resuelto' || x.estado === 'cerrado') ?? [];
-  const hrefPestana = (cerrados: boolean) => `/dashboard/soporte${cerrados ? `?estado=cerrados${sufijo ? `&${sufijo}` : ''}` : sufijo ? `?${sufijo}` : ''}`;
-  const visibles = tickets ? (verCerrados ? cerradosLista : abiertos) : [];
-
   return (
-    <EsqueletoTablaMaestra
-      titulo={t('cfg.centro_de_ayuda')} apoyo={tickets ? fraseAyuda(abiertos.length, cerradosLista.length, t) : t('cfg.frase.ayuda_base')}
-      filtros={tickets ? (
-        <div className="rv-sop__barra">
-          <TabsLinea etiqueta={t('cfg.solicitudes_de_soporte')} actual={verCerrados ? 'cerrados' : 'abiertos'} pestanas={[
-            { clave: 'abiertos', etiqueta: t('cfg.abiertos'), href: hrefPestana(false), conteo: abiertos.length },
-            { clave: 'cerrados', etiqueta: t('e26.sop_cerrados'), href: hrefPestana(true), conteo: cerradosLista.length },
-          ]} />
-        </div>
-      ) : undefined}
-      // La acción principal vive en la cabecera de la página, junto al h1 (Rovaq), no en una fila propia entre la tira y la tabla.
-      acciones={tickets ? (
-        <span className="rv-sop__cab">
-          <FormaEnCajon id="abrir-ticket" titulo={t('cfg.abrir_un_ticket')} accion={accionAbrirTicket} boton={t('cfg.abrir_ticket')} disparador={t('cfg.abrir_ticket')} abiertoInicial={false}>
-            <CampoTexto etiqueta={t('cfg.asunto')} name="asunto" required placeholder={t('cfg.que_paso_en_una_linea')} />
-            <CampoSelect etiqueta={t('cfg.categoria')} name="categoria" defaultValue="otro">
-                {CATEGORIAS_TICKET.map((c) => <option key={c} value={c}>{rotCategoria(c)}</option>)}
-            </CampoSelect>
-            <CampoTexto etiqueta={t('cfg.detalle')} name="descripcion" placeholder={t('cfg.opcional_folios_pantalla_que_esperabas')} />
-          </FormaEnCajon>
-        </span>
-      ) : undefined}
-      pie={tickets && visibles.length > 0 ? t('cfg.el_asunto_abre_la_conversacion_con') : undefined}
-      vistaRapida={pedido !== '' ? (
-        <CajonTicket
-          titulo={detalle ? detalle.asunto : t('cfg.conversacion')} hrefCerrar={verCerrados ? hrefPestana(true) : enlaceVolver}
-          subtitulo={detalle ? `${t('cfg.frase.ticket_abierto', { categoria: rotCategoria(detalle.categoria), fechaHoraMx: fechaHoraMx(detalle.abiertoEn, idioma) })}${detalle.resueltoEn ? ` · resuelto ${fechaHoraMx(detalle.resueltoEn, idioma)}` : ''}` : undefined}
-        >
-          <div className="rv-sop__hilo">
-            {hiloFallo ? (
-              <EstadoError reintentar>{t('cfg.no_se_pudo_leer_la_conversacion')}</EstadoError>
-            ) : detalle === null ? (
-              <p className="rv-sop__nota">{t('cfg.ese_ticket_no_es_de_tu')}</p>
+    <>
+      <EncabezadoPagina titulo={t('cta.so.titulo')} sub={t('cfg.frase.ayuda_base')} />
+      <Rejilla cols="g21">
+        <Pila>
+          <Tarjeta titulo={t('cta.so.preguntas')}>
+            {PREGUNTAS.map((p) => (
+              <details key={p} className="cta-det"><summary>{t(`cta.so.p_${p}`)}</summary><p>{t(`cta.so.r_${p}`)}</p></details>
+            ))}
+          </Tarjeta>
+          <Tarjeta titulo={t('cfg.abrir_un_ticket')}>
+            <FormaCuenta accion={accionAbrirTicket} boton={t('cta.so.enviar_ticket')} variante="p" icono="send">
+              <div className="fld">
+                <label htmlFor="tk-asunto">{t('cfg.asunto')}</label>
+                <input className="inp" id="tk-asunto" name="asunto" required placeholder={t('cta.so.asunto_ph')} />
+              </div>
+              <div className="fld">
+                <label htmlFor="tk-detalle">{t('cta.so.cuentanos')}</label>
+                <textarea className="txt" id="tk-detalle" name="descripcion" placeholder={t('cta.so.cuentanos_ph')} />
+              </div>
+            </FormaCuenta>
+          </Tarjeta>
+        </Pila>
+        <Pila>
+          <Tarjeta titulo={t('cta.so.tus_tickets')}>
+            {tickets === null ? (
+              <AvisoResultado estado={{ ok: false, error: t('cfg.no_se_pudo_leer_la_cola') }} />
+            ) : tickets.length === 0 ? (
+              <Vacio icono="help" titulo={t('cta.so.sin_tickets')} sub={t('cta.so.sin_tickets_sub')} />
             ) : (
-              <>
-                {detalle.descripcion && <p className="rv-sop__descripcion">{detalle.descripcion}</p>}
+              <Lista etiqueta={t('cta.so.tus_tickets')}>
+                {tickets.map((x) => {
+                  const pill = pillTicket(x.estado);
+                  return (
+                    <FilaLista key={x.id} href={enlaceHilo(x.id)} icono="help" titulo={x.asunto} sub={fechaMx(x.abiertoEn, idioma)}
+                      fin={<Insignia tono={TONO[pill.estado]}>{pill.etiqueta}</Insignia>} />
+                  );
+                })}
+              </Lista>
+            )}
+          </Tarjeta>
+          <Tarjeta titulo={t('cta.so.contacto')}>
+            <Lista>
+              <div className="li" role="listitem">
+                <span className="ico"><Icono nombre="mail" /></span>
+                <div className="sp"><div className="li-t">{t('cta.correo')}</div><div className="li-s"><a href={`mailto:${CORREO_LIKIDA}`}>{CORREO_LIKIDA}</a></div></div>
+              </div>
+            </Lista>
+          </Tarjeta>
+          <Tarjeta titulo={t('cta.so.legales')}>
+            <Lista>
+              {puedeVerRuta(rol, '/dashboard/legal') ? (
+                <FilaLista href={`/dashboard/legal${sufijo ? `?${sufijo}` : ''}`} icono="shield" titulo={t('cta.so.legal_flota')} sub={t('cta.so.legal_flota_sub')} chevron />
+              ) : null}
+              <FilaLista href="/terminos" icono="doc" titulo={t('cta.so.terminos')} chevron />
+              <FilaLista href="/privacidad" icono="lock" titulo={t('cta.so.aviso')} chevron />
+            </Lista>
+          </Tarjeta>
+        </Pila>
+      </Rejilla>
 
-                <HiloSoporte
-                  mensajes={hilo ?? []}
-                  vacio={t('cfg.todavia_no_hay_respuesta_de_likida')}
-                />
-
-                {cerrado ? (
-                  <FormaConAviso accion={accionEstado} boton={t('cfg.reabrir_el_ticket')} columnas="md:grid-cols-1">
+      {pedido !== '' ? (
+        <CajonTicket titulo={detalle ? detalle.asunto : t('cfg.conversacion')} hrefCerrar={enlaceVolver}>
+          {hiloFallo ? (
+            <AvisoResultado estado={{ ok: false, error: t('cfg.no_se_pudo_leer_la_conversacion') }} />
+          ) : detalle === null ? (
+            <p className="muted">{t('cfg.ese_ticket_no_es_de_tu')}</p>
+          ) : (
+            <>
+              <div className="row cta-ficha">
+                <Insignia tono={TONO[pillTicket(detalle.estado).estado]}>{pillTicket(detalle.estado).etiqueta}</Insignia>
+                <span className="muted sm">{fechaHoraMx(detalle.abiertoEn, idioma)}</span>
+              </div>
+              <div className="chat cta-hilo">
+                {detalle.descripcion ? <div className="msg u">{detalle.descripcion}</div> : null}
+                {(hilo ?? []).map((m) => (
+                  <div key={m.id} className={m.deLikida ? 'msg a' : 'msg u'}>
+                    {/* El nombre puede faltar (la cuenta se dio de baja): no se inventa un autor. */}
+                    <div className="sm cta-autor">{m.deLikida ? 'Likida' : m.autorNombre ?? t('cta.so.tu_flota')} · {fechaHoraMx(m.creadoEn, idioma)}</div>
+                    {m.cuerpo}
+                  </div>
+                ))}
+                {(hilo ?? []).length === 0 ? <p className="muted sm">{t('cfg.todavia_no_hay_respuesta_de_likida')}</p> : null}
+              </div>
+              {cerrado ? (
+                <FormaCuenta accion={accionEstado} boton={t('cfg.reabrir_el_ticket')}>
+                  <input type="hidden" name="ticket" value={detalle.id} />
+                  <input type="hidden" name="estado" value="abierto" />
+                  <p className="muted sm cta-ficha">{t('cfg.este_ticket_esta_cerrado_si_el')}</p>
+                </FormaCuenta>
+              ) : (
+                <>
+                  <FormaCuenta accion={accionResponder} boton={t('cta.so.enviar')} variante="p" icono="send">
                     <input type="hidden" name="ticket" value={detalle.id} />
-                    <input type="hidden" name="estado" value="abierto" />
-                    <p className="rv-sop__nota">{t('cfg.este_ticket_esta_cerrado_si_el')}</p>
-                  </FormaConAviso>
-                ) : (
-                  <div className="rv-sop__acciones">
-                    <FormaConAviso accion={accionResponder} boton="Enviar" columnas="md:grid-cols-1">
-                      <input type="hidden" name="ticket" value={detalle.id} />
-                      <CampoTextarea etiqueta={t('cfg.escribir_en_el_ticket_2')} name="cuerpo" required rows={3} maxLength={LARGO_MAX_MENSAJE}
-                        placeholder={t('cfg.agrega_un_dato_un_folio_o')} />
-                    </FormaConAviso>
-                    <FormaConAviso accion={accionEstado} boton={t('cfg.cerrar_el_ticket')} columnas="md:grid-cols-1">
+                    <div className="fld">
+                      <label htmlFor="tk-respuesta">{t('cfg.escribir_en_el_ticket_2')}</label>
+                      <textarea className="txt" id="tk-respuesta" name="cuerpo" required rows={3} maxLength={LARGO_MAX_MENSAJE} placeholder={t('cfg.agrega_un_dato_un_folio_o')} />
+                    </div>
+                  </FormaCuenta>
+                  <div className="cta-arriba">
+                    <FormaCuenta accion={accionEstado} boton={t('cfg.cerrar_el_ticket')}>
                       <input type="hidden" name="ticket" value={detalle.id} />
                       <input type="hidden" name="estado" value="cerrado" />
-                      <p className="rv-sop__nota">{t('cfg.si_ya_quedo_cierralo_se_puede')}</p>
-                    </FormaConAviso>
+                      <p className="muted sm cta-ficha">{t('cfg.si_ya_quedo_cierralo_se_puede')}</p>
+                    </FormaCuenta>
                   </div>
-                )}
-                <div><BotonEnlace href={enlaceVolver} variante="ghost" tamano="sm">{t('cfg.volver_a_mis_tickets')}</BotonEnlace></div>
-              </>
-            )}
-          </div>
+                </>
+              )}
+            </>
+          )}
+          <div className="cta-arriba"><BotonEnlace href={enlaceVolver} variante="g">{t('cfg.volver_a_mis_tickets')}</BotonEnlace></div>
         </CajonTicket>
       ) : null}
-    >
-      {!tickets ? (
-        <EstadoError reintentar>{t('cfg.no_se_pudo_leer_la_cola')}</EstadoError>
-      ) : (
-        visibles.length === 0 ? (
-          // El vacío vive DENTRO de su tarjeta (Rovaq `.pc-card`), nunca suelto sobre el lienzo.
-          <Tarjeta titulo={t('cfg.solicitudes_de_soporte')} estado="vacio" mensaje={verCerrados ? t('e26.sop_sin_cerrados') : t('cfg.no_hay_tickets_abiertos')} detalle={verCerrados ? undefined : t('cfg.frase.ayuda_vacio')} contenida />
-        ) : (
-          <TablaBase
-            etiqueta={t('cfg.solicitudes_de_soporte')} columnas={columnas} filas={visibles} idFila={(x) => x.id} densa altoMaximo={false} tarjetaMovil className="rv-sop__tabla"
-          />
-        )
-      )}
-    </EsqueletoTablaMaestra>
+    </>
   );
 }

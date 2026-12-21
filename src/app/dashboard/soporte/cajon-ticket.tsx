@@ -2,15 +2,11 @@
 
 import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { Drawer } from '@/app/ui-v2/componentes';
+import { Cajon } from '@/app/ui-proto/capas';
 
-/** CAJÓN DE LA CONVERSACIÓN de un ticket (Rovaq: cajón de 640 con el hilo y la respuesta). Nace abierto porque la URL manda (`?ticket=<id>`);
- *  al cerrar vuelve a la cola sin recargar el scroll. Foco, Esc y fondo los da `Drawer`. */
-export function CajonTicket({ titulo, subtitulo, hrefCerrar, children }: { titulo: string; subtitulo?: string; hrefCerrar: string; children: ReactNode }) {
+/** La conversación de un ticket en el cajón lateral. Nace abierto porque la URL manda (`?ticket=<id>`); al cerrar vuelve a Soporte sin mover el
+ *  scroll. */
+export function CajonTicket({ titulo, hrefCerrar, children }: { titulo: string; hrefCerrar: string; children: ReactNode }) {
   const router = useRouter();
-  return (
-    <Drawer abierto onCerrar={() => router.replace(hrefCerrar, { scroll: false })} titulo={titulo} descripcion={subtitulo} tamano="xl">
-      {children}
-    </Drawer>
-  );
+  return <Cajon abierto titulo={titulo} alCerrar={() => router.replace(hrefCerrar, { scroll: false })}>{children}</Cajon>;
 }
