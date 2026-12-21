@@ -66,7 +66,7 @@ beforeAll(async () => {
   bundle = (rollup.find((o) => o.type === 'chunk') as { code: string }).code;
   const ui = join(SRC, 'app/ui-v2');
   css = ['tokens.css', 'componentes.css', 'graficas.css', 'movimiento.css', 'overlay.css', 'chat.css'].map((f) => readFileSync(join(ui, f), 'utf8')).join('\n')
-    + '\n' + readFileSync(join(SRC, 'app/dashboard/chat/chat-pagina.css'), 'utf8');
+    + '\n' + readFileSync(join(SRC, 'app/ui-proto/proto.css'), 'utf8');
 }, 180_000);
 afterAll(async () => { await browser?.close(); });
 
@@ -132,14 +132,14 @@ const FIN_ACCION = {
 };
 
 describe.skipIf(SIN_NAVEGADOR)('copiloto unificado · página', () => {
-  it('portada idéntica a «Pregunta a tus datos»: recuadro 650 × 62, título 20/600, temas como pestañas, sin clip', async () => {
+  it('portada idéntica a «Pregúntale»: recuadro 760 × 52, título 34/600 del prototipo, temas como pestañas, sin clip', async () => {
     const p = await abrir();
-    expect(await p.locator('h1').innerText()).toBe('Copiloto');
+    expect(await p.locator('h1').innerText()).toBe('Pregúntale');
     const caja = await p.locator('.rv-chat__composer').boundingBox();
-    expect(Math.round(caja!.width)).toBe(650);
-    // 62 = 40 de la caja de texto + 2 × 10 de relleno + 2 × 1 de borde: el rediseño (4cd4993be) subió el relleno de 8 a 10 px.
-    expect(Math.round(caja!.height)).toBe(62);
-    expect(await p.locator('.rv-chat__hero :is(h1, h2)').evaluate((e) => `${getComputedStyle(e).fontSize}/${getComputedStyle(e).fontWeight}`)).toBe('20px/600');
+    expect(Math.round(caja!.width)).toBe(760);
+    // 52 = 36 de la caja de texto + 2 × 7 de relleno + 2 × 1 de borde.
+    expect(Math.round(caja!.height)).toBe(52);
+    expect(await p.locator('h1').evaluate((e) => `${getComputedStyle(e).fontSize}/${getComputedStyle(e).fontWeight}`)).toBe('34px/600');
     expect(await p.locator('.rv-chat__tema').count()).toBe(3);
     expect(await p.locator('.rv-chat__clip').count()).toBe(0);
     await p.close();

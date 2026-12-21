@@ -68,7 +68,7 @@ beforeAll(async () => {
   bundle = (rollup.find((o) => o.type === 'chunk') as { code: string }).code;
   const ui = join(SRC, 'app/ui-v2');
   css = ['tokens.css', 'componentes.css', 'graficas.css', 'movimiento.css', 'overlay.css', 'chat.css'].map((f) => readFileSync(join(ui, f), 'utf8')).join('\n')
-    + '\n' + readFileSync(join(SRC, 'app/dashboard/chat/chat-pagina.css'), 'utf8');
+    + '\n' + readFileSync(join(SRC, 'app/ui-proto/proto.css'), 'utf8');
 }, 180_000);
 afterAll(async () => { await browser?.close(); });
 
@@ -120,8 +120,7 @@ async function abrir(ancho: number, alto: number, opts: { reducido?: boolean; co
   await p.route('http://chat.prueba/', (r) => r.fulfill({
     contentType: 'text/html',
     body: `<!doctype html><html lang="es-MX" data-theme="light"><head><meta charset="utf-8"><style>*{box-sizing:border-box}html,body{margin:0}${css}</style></head>
-      <body><div data-ui="v2" class="rv-app tema-neutro"><div class="rv-contenido-prueba"><main class="rv-chat-pagina"><div id="montaje" class="rv-chat-pagina"></div></main></div></div>
-      <style>.rv-contenido-prueba{display:flex;flex-direction:column;height:100dvh;padding:8px 20px 16px;overflow:hidden}</style>
+      <body><div class="sk-app"><div class="sk-col"><div class="sk-view"><main data-ui="v2" class="tema-neutro sk-legado rv-chat-pagina"><div id="montaje" class="rv-chat-pagina"></div></main></div></div></div>
       <script>${bundle.replace(/<\/script>/g, '<\\/script>')}</script></body></html>`,
   }));
   const errores: string[] = [];
@@ -142,13 +141,13 @@ async function preguntar(p: Page, q: string) {
 const linea = (p: Page, o: unknown) => p.evaluate((x) => (window as unknown as { __flujo: { linea: (o: unknown) => void } }).__flujo.linea(x), o);
 
 describe.skipIf(SIN_NAVEGADOR)('chat · portada y medidas', () => {
-  it('portada: título, frase, recuadro 650 × 62 y temas con sus tres preguntas; campo de puntos pintando', async () => {
+  it('portada: título, saludo, recuadro 760 × 52 y temas con sus tres preguntas; campo de puntos pintando', async () => {
     const p = await abrir(1440, 900);
-    expect(await p.locator('h1').innerText()).toBe('Pregunta a tus datos');
+    expect(await p.locator('h1').innerText()).toBe('Pregúntale');
     const caja = await p.locator('.rv-chat__composer').boundingBox();
-    expect(Math.round(caja!.width)).toBe(650);
-    // 62 = 40 de la caja de texto + 2 × 10 de relleno + 2 × 1 de borde: el rediseño (4cd4993be) subió el relleno de 8 a 10 px.
-    expect(Math.round(caja!.height)).toBe(62);
+    expect(Math.round(caja!.width)).toBe(760);
+    // 52 = 36 de la caja de texto + 2 × 7 de relleno + 2 × 1 de borde.
+    expect(Math.round(caja!.height)).toBe(52);
     expect(await p.locator('.rv-chat__tema').count()).toBe(3);
     expect(await p.locator('.rv-chat__q').count()).toBe(3);
     await p.waitForTimeout(400);
@@ -169,7 +168,7 @@ describe.skipIf(SIN_NAVEGADOR)('chat · portada y medidas', () => {
     const p = await abrir(390, 844);
     expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     const caja = await p.locator('.rv-chat__composer').boundingBox();
-    expect(caja!.width).toBeGreaterThan(390 - 2 * 20 - 2);
+    expect(caja!.width).toBeGreaterThan(390 - 2 * (14 + 14 + 1) - 2);
     await p.close();
   }, 30_000);
 });

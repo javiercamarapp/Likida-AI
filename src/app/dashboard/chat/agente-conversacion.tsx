@@ -1,11 +1,12 @@
 'use client';
 
-import { ArrowDown } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { DashboardKpis } from '@/lib/likida/analytics';
 import type { AcreditablesOFuera } from './respuestas';
 import LogoV2 from '../shell/logo-v2';
 import { Boton } from '../../ui-v2/componentes/boton';
+import { EncabezadoPagina } from '@/app/ui-proto/piezas';
+import { Icono } from '@/app/ui-proto/iconos';
 import { CampoPixeles } from '../pixeles';
 import Composer, { MAX_PREGUNTA } from './composer';
 import PanelHistorial, { BotonHistorial } from './historial';
@@ -90,8 +91,6 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
   const conAdjuntos = (adjuntos ?? perfil.adjuntos) && Boolean(a.leerArchivo);
   const endpointAccion = endpoint ?? perfil.endpoint;
   const panel = variante === 'panel';
-  /** El título de la portada: encabezado de nivel 1 en la página y de nivel 2 en el panel lateral (ver la nota donde se pinta). */
-  const Encabezado = panel ? 'h2' : 'h1';
   const [texto, setTexto] = useState('');
   const [histAbierto, setHistAbierto] = useState(false);
   const [lejosDelFondo, setLejosDelFondo] = useState(false);
@@ -174,6 +173,9 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
   };
   const nuevoChat = () => { a.nuevoChat(); setTexto(''); cerrarHistorial(); };
 
+  const botonHistorial = (
+    <BotonHistorial convs={a.convs} expandido={histAbierto} oculto={histAbierto && !movil} boton={botonHist} onClick={() => (histAbierto ? cerrarHistorial() : abrirHistorial())} />
+  );
   const composer = (
     <Composer valor={texto} onCambio={setTexto} onEnviar={() => preguntar(texto)} onDetener={a.detener}
       generando={a.generando} ocupado={a.ocupado} documento={a.documento} onQuitarDocumento={() => a.setDocumento(null)}
@@ -184,21 +186,18 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
   return (
     <div className="rv-chat" data-modo={modo} data-variante={variante} data-has={hay} data-ocupado={a.ocupado || undefined} data-hist={histAbierto && !movil ? 'abierto' : undefined}>
       <div className="rv-chat__principal">
-        <CampoPixeles intensidad="vexa" pausado={hay} />
-        <div className="rv-chat__fila">
-          {cabecera}
-          <BotonHistorial convs={a.convs} expandido={histAbierto} oculto={histAbierto && !movil} boton={botonHist} onClick={() => (histAbierto ? cerrarHistorial() : abrirHistorial())} />
-        </div>
+        {/* UN solo encabezado de nivel 1 por página: el panel lateral del Copiloto vive en el marco de /admin junto al título de cada pantalla, así que ahí baja a nivel 2. */}
+        {panel ? <div className="rv-chat__fila"><h2>{tx.titulo}</h2>{botonHistorial}</div> : (
+          <EncabezadoPagina titulo={tx.titulo} sub={tx.subtitulo} acciones={<>{cabecera}{botonHistorial}</>} />
+        )}
         <div className="rv-chat__agente" data-has={hay}>
+          <CampoPixeles intensidad="vexa" pausado={hay} />
           {!hay && (
             <header className="rv-chat__hero" data-onboarding="pantalla.titulo">
               <LogoV2 variante={marca === 'simbolo' ? 'simbolo' : 'horizontal'} alto={28} className="rv-chat__logo" />
-              {/* UN solo encabezado de nivel 1 por página: el panel lateral del Copiloto vive en el chrome de /admin junto al título de cada pantalla, así que ahí baja a nivel 2. */}
-              <Encabezado>{tx.titulo}</Encabezado>
-              <p className="rv-chat__sub">{tx.subtitulo}</p>
+              <p className="rv-chat__saludo">{tx.saludo}</p>
             </header>
           )}
-          {hay && <Encabezado className="rv-sr">{tx.titulo}</Encabezado>}
           {hay && (
             <div className="rv-chat__hilo-caja">
               <div ref={hilo} className="rv-chat__hilo" role="log" aria-live="polite" tabIndex={0} aria-label={tl('cfg.conversacion')} onScroll={medirFondo}>
@@ -215,7 +214,7 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
               </div>
               {lejosDelFondo && (
                 <Boton className="rv-chat__redondo rv-chat__bajar" aria-label={tl('ch.ir_al_final_de_la_conversacion')} onClick={bajar}>
-                  <ArrowDown aria-hidden="true" />
+                  <Icono nombre="down" />
                 </Boton>
               )}
             </div>

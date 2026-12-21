@@ -10,12 +10,11 @@ import { hoyMx } from '@/lib/formato';
 import { ahoraMs } from '@/lib/saludo';
 import { AvisoSinFlota } from '../sin-flota';
 import ChatFlota from '../chat';
-import './chat-pagina.css';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * Pregunta a tus datos (título igual al del menú, al de la pestaña y al h1 accesible) — LA PRIMERA página reconstruida tras el borrado del
+ * Pregúntale (título igual al del menú y al h1) — LA PRIMERA página reconstruida tras el borrado del
  * 10-ago-2026, pedida explícita el 12-ago: una página hero propia con el
  * logo de Likida. La composición hero ya vivía en `ChatFlota` (variante
  * 'hero', sobrevivió al borrado porque el componente lo usa también el rail).
@@ -59,9 +58,9 @@ export default async function PaginaChat({
   const temas = perfil ? CATALOGO_CONSULTA.filter((t) => t.clave !== 'fiscal') : undefined;
 
   return (
-    // `rv-chat-pagina`: la pantalla del agente llena el alto del marco SIN scroll de página (el hilo scrollea por dentro);
-    // el CSS (ui-v2/chat.css) lo detecta con :has() para quitarle el relleno y el scroll a `.rv-contenido`.
-    <main className="rv-chat-pagina">
+    // `rv-chat-pagina`: la pantalla del agente llena el alto del marco SIN scroll de página (el hilo scrollea por dentro; ui-v2/chat.css
+    // lo detecta con :has()). `data-ui="v2"`: los bloques de respuesta (gráficas, botones) usan todavía las piezas y tokens ui-v2.
+    <main data-ui="v2" className="tema-neutro sk-legado rv-chat-pagina">
       {/* ARRIBA de la conversación, como en el Resumen: una respuesta de la IA sobre una flota que no existe no es un dato del negocio. */}
       {!tenantExiste && <div className="rv-chat-pagina__aviso"><AvisoSinFlota tenantId={tenantId} /></div>}
       <ChatFlota
@@ -76,4 +75,4 @@ export default async function PaginaChat({
   );
 }
 
-export const metadata: Metadata = { title: 'Pregunta a tus datos' };
+export const metadata: Metadata = { title: 'Pregúntale' };

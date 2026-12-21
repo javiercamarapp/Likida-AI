@@ -101,7 +101,7 @@ it('flota que sí existe: no se muestra el aviso de flota inexistente', async ()
 });
 
 it('el título de la pestaña es el nombre de la entrada del menú (Pregunta a tus datos)', () => {
-  expect(metadata.title).toBe('Pregunta a tus datos');
+  expect(metadata.title).toBe('Pregúntale');
 });
 
 it('flota con perfil cinco_agentes: lo fiscal NI SE LEE ni se ofrece como tema; los KPIs de liquidación sí', async () => {

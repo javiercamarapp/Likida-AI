@@ -2,7 +2,8 @@
 
 import { History, PanelRightClose, PencilLine, Search } from 'lucide-react';
 import { useMemo, useState, type RefObject } from 'react';
-import { Drawer, Tooltip } from '../../ui-v2/componentes/overlay';
+import { Tooltip } from '../../ui-v2/componentes/overlay';
+import { Cajon } from '@/app/ui-proto/capas';
 import { Boton } from '../../ui-v2/componentes/boton';
 import { fechaCorta, numero } from '@/lib/formato';
 import type { Conversacion } from './use-analista';
@@ -117,8 +118,7 @@ function CuerpoHistorial({ convs, activa, errorCarga, onNuevo, onAbrir, onCerrar
 
 /**
  * El panel Historial. Sobre `lg` es una columna EN FLUJO (hermana del hilo: al abrirse el chat se comprime y se re-centra solo, el
- * ancho anima a 352 px con la curva del producto; cerrada es inerte). Bajo `lg` es un Drawer del motor único de overlays (hoja
- * inferior con grabber, Esc, foco atrapado, scroll lock y retorno de foco al botón «Historial»). Todo con clases: sin `style=`.
+ * ancho anima a 352 px con la curva del producto; cerrada es inerte). Bajo `lg` es el cajón del prototipo sobre el motor único de overlays (Esc, foco atrapado, scroll lock y retorno de foco al botón «Historial»). Todo con clases: sin `style=`.
  */
 export default function PanelHistorial({ movil, abierto, onCerrar, ...cuerpo }: {
   movil: boolean; abierto: boolean; onCerrar: () => void;
@@ -127,9 +127,9 @@ export default function PanelHistorial({ movil, abierto, onCerrar, ...cuerpo }: 
   const { t } = useT('resto', restoEs);
   if (movil) {
     return (
-      <Drawer abierto={abierto} onCerrar={onCerrar} titulo={t('ch.historial')}>
+      <Cajon abierto={abierto} alCerrar={onCerrar} titulo={t('ch.historial')}>
         <div className="rv-historial rv-chat__hist-cuerpo"><CuerpoHistorial {...cuerpo} onCerrar={onCerrar} escritorio={false} /></div>
-      </Drawer>
+      </Cajon>
     );
   }
   return (

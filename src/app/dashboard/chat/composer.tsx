@@ -1,10 +1,11 @@
 'use client';
 
-import { ArrowUp, FileText, Paperclip, Square, X } from 'lucide-react';
+import { FileText, Paperclip, Square, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import MenuAdjuntar from '../menu-adjuntar';
 import { Boton } from '../../ui-v2/componentes/boton';
 import { Tooltip } from '../../ui-v2/componentes/overlay';
+import { Icono } from '@/app/ui-proto/iconos';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
 
@@ -42,7 +43,7 @@ export function Adjuntar({ ocupado, onArchivo, anclaRef }: { ocupado: boolean; o
   );
 }
 
-/** El recuadro de escribir (736 × 58 en escritorio): adjuntar a la izquierda, campo que crece hasta 144 px y enviar a la derecha.
+/** El recuadro de escribir: adjuntar a la izquierda, campo que crece hasta 144 px y «Enviar» a la derecha.
  *  Enter envía, Shift+Enter agrega una línea y Esc detiene la generación en curso; mientras se genera, «enviar» pasa a «Detener». */
 export default function Composer({ valor, onCambio, onEnviar, onDetener, generando, ocupado, documento, onQuitarDocumento, onArchivo, adjuntos = true, placeholder, etiquetaFormulario, etiquetaCampo }: {
   valor: string;
@@ -90,8 +91,8 @@ export default function Composer({ valor, onCambio, onEnviar, onDetener, generan
       {adjuntos && <Adjuntar ocupado={ocupado} onArchivo={onArchivo} anclaRef={clip} />}
       {valor.length >= Math.floor(MAX_PREGUNTA * 0.8) && <span className="rv-chat__cuenta" aria-live="polite">{valor.length}/{MAX_PREGUNTA}</span>}
       {generando
-        ? <Boton variante="primary" className="rv-chat__redondo rv-chat__enviar" aria-label={t('ch.detener_la_generacion')} onClick={onDetener}><Square aria-hidden="true" /></Boton>
-        : <Boton type="submit" variante="primary" className="rv-chat__redondo rv-chat__enviar" aria-label={t('op.enviar')} disabled={vacio || ocupado}><ArrowUp aria-hidden="true" /></Boton>}
+        ? <Boton variante="primary" className="rv-chat__enviar" aria-label={t('ch.detener_la_generacion')} onClick={onDetener}><Square aria-hidden="true" /><span>{t('cta.pr.detener')}</span></Boton>
+        : <Boton type="submit" variante="primary" className="rv-chat__enviar" aria-label={t('op.enviar')} disabled={vacio || ocupado}><Icono nombre="send" /><span>{t('op.enviar')}</span></Boton>}
     </form>
   );
 }

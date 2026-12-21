@@ -23,8 +23,8 @@ const flota = leer('chat/agente-conversacion.tsx');
 const css = readFileSync(path.join(__dirname, '../ui-v2/chat.css'), 'utf8');
 
 describe('chat: el historial en móvil es un Drawer del motor único (L3)', () => {
-  it('bajo `lg` monta el Drawer con su estado y su cierre; no queda ninguna cortina fixed a mano', () => {
-    expect(historial).toMatch(new RegExp(`<Drawer abierto=\\{abierto\\} onCerrar=\\{onCerrar\\} titulo=\\{t\\('${claveDe('Historial')}'\\)\\}>`));
+  it('bajo `lg` monta el cajón (que usa el Drawer del motor) con su estado y su cierre; no queda ninguna cortina fixed a mano', () => {
+    expect(historial).toMatch(new RegExp(`<Cajon abierto=\\{abierto\\} alCerrar=\\{onCerrar\\} titulo=\\{t\\('${claveDe('Historial')}'\\)\\}>`));
     expect(historial).not.toMatch(/max-lg:!fixed|max-lg:z-40|fixed inset-0/);
     expect(flota).toMatch(/\(max-width: 1023\.98px\)/); // el mismo corte `lg` de antes
   });

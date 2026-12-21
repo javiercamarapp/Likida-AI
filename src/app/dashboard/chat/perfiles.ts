@@ -11,6 +11,8 @@ export interface ChipAgente { texto: string; ayuda: string }
 export interface TextosAgente {
   titulo: string;
   subtitulo: string;
+  /** Lo que dice la portada antes de la primera pregunta. */
+  saludo: string;
   placeholder: string;
   etiquetaFormulario: string;
   etiquetaCampo: string;
@@ -32,9 +34,10 @@ export interface PerfilAgente {
 
 export const perfilCliente = (t: TResto = T_RESTO_ES): PerfilAgente => ({
   textos: {
-    titulo: t('ch.pregunta_a_tus_datos'),
-    subtitulo: t('ch.tu_operacion_con_la_cifra_que'),
-    placeholder: t('op.pregunta_sobre_tu_operacion'),
+    titulo: t('cta.pr.titulo'),
+    subtitulo: t('cta.pr.sub'),
+    saludo: t('cta.pr.saludo'),
+    placeholder: t('cta.pr.escribe'),
     etiquetaFormulario: t('ch.preguntar_a_tus_datos'),
     etiquetaCampo: t('op.pregunta_sobre_tu_operacion_2'),
     chips: [
@@ -52,8 +55,9 @@ export const PERFIL_CLIENTE = perfilCliente();
 
 export const perfilSuperadmin = (t: TResto = T_RESTO_ES): PerfilAgente => ({
   textos: {
-    titulo: t('ch.copiloto'),
+    titulo: t('cta.pr.titulo'),
     subtitulo: t('ch.la_compania_entera_con_la_cifra'),
+    saludo: t('cta.pr.saludo_copiloto'),
     placeholder: t('ch.pregunta_sobre_la_compania_o_pide'),
     etiquetaFormulario: t('ch.preguntar_al_copiloto'),
     etiquetaCampo: t('ch.pregunta_al_copiloto'),
