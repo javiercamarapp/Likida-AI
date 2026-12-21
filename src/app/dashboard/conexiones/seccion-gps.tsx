@@ -70,7 +70,7 @@ function BotonGenerar({ rotulo }: { rotulo: string }) {
   );
 }
 
-export function SeccionGps({ salud, push, endpoint, huerfanos, hayMasHuerfanos, conteos, puedeAdministrarGps, generarSecreto, mapear, plantillaCsv, hrefPatios, importarGeocercas, mostrarPush = true }: {
+export function SeccionGps({ salud, push, endpoint, huerfanos, hayMasHuerfanos, conteos, puedeAdministrarGps, generarSecreto, mapear, plantillaCsv, hrefPatios, importarGeocercas, mostrarPush = true, soloPush = false }: {
   salud: FilaSaludGps[];
   push: { fila: FilaSaludGps; configurado: boolean; version: number | null; recepciones: number; rechazos: number; previoHasta: string | null };
   endpoint: string;
@@ -86,6 +86,8 @@ export function SeccionGps({ salud, push, endpoint, huerfanos, hayMasHuerfanos, 
   importarGeocercas?: AccionImportGeocercas;
   /** Fase 4d: el envío firmado (endpoint y secreto) es del equipo de Likida; el cliente no ve la tarjeta. */
   mostrarPush?: boolean;
+  /** «Avanzado»: únicamente la tarjeta del envío firmado; la salud y los importadores viven en el detalle del GPS. */
+  soloPush?: boolean;
 }) {
   const { t, idioma } = useT('resto', restoEs);
   const [estadoSecreto, despachar] = useActionState(generarSecreto, null);
@@ -97,7 +99,7 @@ export function SeccionGps({ salud, push, endpoint, huerfanos, hayMasHuerfanos, 
 
   return (
     <div id="gps" className="rv-cx__stack">
-      <Tarjeta titulo={t('cfg.gps_salud_de_cada_integracion')}>
+      {!soloPush && <Tarjeta titulo={t('cfg.gps_salud_de_cada_integracion')}>
         <p className="rv-cx__apoyo">{t('cfg.cada_renglon_sale_de_la_ultima')}</p>
 
         {salud.length === 0 ? (
@@ -119,7 +121,7 @@ export function SeccionGps({ salud, push, endpoint, huerfanos, hayMasHuerfanos, 
             {conteos.sinSenalNunca > 0 ? t('cfg.lo_tienen_ligado_y_nunca_han', { numero: numero(conteos.sinSenalNunca, idioma) }) : ''}.
           </p>
         )}
-      </Tarjeta>
+      </Tarjeta>}
 
       {/* ── PUSH PROPIO ─────────────────────────────────────────────── */}
       {mostrarPush && <Tarjeta titulo={t('cfg.gps_propio_envio_firmado_a_likida')}>
@@ -165,7 +167,7 @@ export function SeccionGps({ salud, push, endpoint, huerfanos, hayMasHuerfanos, 
       </Tarjeta>}
 
       {/* ── HUÉRFANOS ───────────────────────────────────────────────── */}
-      <Tarjeta titulo={t('cfg.dispositivos_sin_unidad')}>
+      {!soloPush && <Tarjeta titulo={t('cfg.dispositivos_sin_unidad')}>
         <p className="rv-cx__apoyo">{t('cfg.dispositivos_que_tu_proveedor_reporta_y')}</p>
         {huerfanos.length === 0 ? (
           <p className="rv-cx__texto">{t('cfg.ningun_dispositivo_sin_unidad')}</p>
@@ -174,11 +176,11 @@ export function SeccionGps({ salud, push, endpoint, huerfanos, hayMasHuerfanos, 
             idFila={(h) => `${h.proveedor}|${h.deviceId}`} densa />
         )}
         {hayMasHuerfanos && <p className="rv-cx__nota">{t('cfg.se_muestran_los_mas_recientes_liga')}</p>}
-      </Tarjeta>
+      </Tarjeta>}
 
-      {puedeAdministrarGps && importarGeocercas && <ImportadorGeocercas accion={importarGeocercas} />}
+      {!soloPush && puedeAdministrarGps && importarGeocercas && <ImportadorGeocercas accion={importarGeocercas} />}
 
-      {puedeAdministrarGps && (
+      {!soloPush && puedeAdministrarGps && (
         <ImportadorMasivo
           entidad="dispositivos_gps" accion={mapear} plantillaCsv={plantillaCsv}
           archivoPlantilla="plantilla-dispositivos-gps.csv"

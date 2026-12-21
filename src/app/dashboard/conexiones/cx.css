@@ -1,0 +1,12 @@
+/* Conexiones: solo lo que proto.css no trae. */
+.cx .cx-tarj .card-b{padding:18px}
+.cx .cx-ico{flex:none;width:42px;height:42px;border-radius:12px;background:var(--ink);color:#fff;display:grid;place-items:center}
+.cx .cx-cab{display:flex;gap:10px;align-items:flex-start}
+.cx .cx-cab>.sp{flex:1;min-width:0}
+.cx .cx-cab h2{font-size:16px;font-weight:600;margin:0}
+.cx .cx-uso{margin:10px 0}
+.cx .cx-pie{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:10px}
+.cx .cx-pie>.sp{flex:1;min-width:0}
+.cx-falta{margin:6px 0 0;padding-left:18px}
+.cx-url{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);font-size:13px;overflow-wrap:anywhere;user-select:all}
+.cx-h{margin:18px 0 8px;font-size:15px;font-weight:600;color:var(--ink)}

@@ -60,14 +60,23 @@ describe('A37-S17-06: el texto de «Desactivar» dice la verdad', () => {
 async function accionesDelCofre() {
   const real = d.sesion;
   d.sesion = { ...real, rol: 'superadmin' };
-  const a = acciones(await PaginaConexiones({ searchParams: Promise.resolve({}) }));
+  const a = acciones(await PaginaConexiones({ searchParams: Promise.resolve({ seccion: 'avanzado' }) }));
   d.sesion = real;
   return a;
 }
 
 describe('Fase 4d: el cliente no ve el cofre', () => {
   it('el dueño no recibe la sección de credenciales (ni sus acciones) en el árbol', async () => {
-    expect(acciones(await PaginaConexiones({ searchParams: Promise.resolve({}) }))).toBeUndefined();
+    expect(acciones(await PaginaConexiones({ searchParams: Promise.resolve({ seccion: 'avanzado' }) }))).toBeUndefined();
+  });
+  it('quien no administra la flota no abre «Avanzado» aunque escriba la URL', async () => {
+    d.perfil = null;
+    d.sesion = { tenantId: 't-1', rol: 'flota_admin', userId: 'u-dueno' };
+    const { VistaAvanzado } = await import('./vista');
+    const con = await PaginaConexiones({ searchParams: Promise.resolve({ seccion: 'avanzado' }) }) as { type: unknown };
+    expect(con.type).toBe(VistaAvanzado);
+    d.sesion = { tenantId: 't-1', rol: 'encargado', userId: 'u-x' };
+    await expect(PaginaConexiones({ searchParams: Promise.resolve({ seccion: 'avanzado' }) })).rejects.toThrow('REDIRECT');
   });
 });
 
