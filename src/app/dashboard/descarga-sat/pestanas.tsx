@@ -10,7 +10,7 @@ export async function PestanasSat({ activa, sp, rol, tenantId }: { activa: 'desc
   return (
     <>
       <PestanasAgente ficha="comprobantes" activa="sat" sp={sp} rol={rol} tenantId={tenantId} />
-      <div className="toolbar">
+      <div className="toolbar ag-barra-sat">
         <Chips etiqueta="SAT" items={[
           { href: `/dashboard/descarga-sat${q}`, nombre: t('sat.tab.descarga'), activo: activa === 'descarga' },
           { href: `/dashboard/descarga-sat/bandeja${q}`, nombre: t('sat.tab.bandeja'), activo: activa === 'bandeja' },

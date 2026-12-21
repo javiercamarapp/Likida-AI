@@ -131,7 +131,7 @@ export function FormaImportar({ accion }: { accion: AccionSitio }) {
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, enviar] = useActionState(accion, null);
   return (
-    <form action={enviar} className="ag-pila" aria-label={tx('rest.importar_sitios_desde_csv')} encType="multipart/form-data">
+    <form action={enviar} className="ag-pila" aria-label={tx('rest.importar_sitios_desde_csv')}>
       <CampoArchivo etiqueta={tx('rest.archivo_csv')} name="archivo" accept=".csv,text/csv,text/plain" />
       <CampoTextarea etiqueta={tx('rest.o_pega_el_contenido')} name="csv" rows={5} spellCheck={false} claseControl="ag-mono"
         placeholder={tx('rest.codigo_nombre_tipo_lat_lng_radio')} />

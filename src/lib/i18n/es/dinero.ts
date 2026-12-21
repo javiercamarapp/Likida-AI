@@ -724,7 +724,7 @@ export const dinero = {
   'descargaSat.bandeja.fila.yaTieneComprobanteLe': 'ya tiene comprobante — le llegó por otro camino',
   'descargaSat.bandeja.vista.algunosRenglonesMasViejos': 'Algunos renglones más viejos no caben en esta vista. Abre el expediente de cada comprobante para lo que sí se enseña.',
   'descargaSat.bandeja.vista.archivados': 'Archivados',
-  'descargaSat.bandeja.vista.archivarYDeshacerDejan': 'Archivar y deshacer dejan rastro firmado con el correo de quien lo hizo —congelado, para que sobreviva a que la cuenta se borre— y el expediente de cada fila se abre debajo de ella. El candado es de la base de datos, no de esta pantalla: un comprobante no puede afirmar un cruce sin decir con qué gasto.',
+  'descargaSat.bandeja.vista.archivarYDeshacerDejan': 'Archivar y deshacer dejan rastro firmado con el correo de quien lo hizo —congelado, para que sobreviva a que la cuenta se borre— y el expediente de cada fila se abre debajo de ella.',
   'descargaSat.bandeja.vista.aunNoBajaNada': 'Aún no baja nada del buzón',
   'descargaSat.bandeja.vista.bajaronDelSatY': 'Bajaron del SAT y ningún gasto los reclama. Eso TAMBIÉN es un hallazgo: alguien gastó y nadie lo reportó. Ligalos al gasto que les toque, o archívalos con motivo.',
   'descargaSat.bandeja.vista.colaVacia': 'Cola vacía',

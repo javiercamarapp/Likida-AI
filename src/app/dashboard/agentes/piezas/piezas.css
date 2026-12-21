@@ -205,3 +205,11 @@ body:has(.ag-pantalla) .rv-pestanas-respaldo{display:none}
 .row>.ag-marca label{align-items:center}
 .row>.ag-marca input{margin:0}
 .ag-barra__forma .inp[type=search]{min-width:min(260px,100%)}
+.ag-barra-sat{margin-bottom:14px}
+.ag-nowrap{white-space:nowrap}
+/* Los textos solo para lector de pantalla se quedan dentro de la tabla: sin esto ensanchan la página en móvil. */
+.ag-tbl{position:relative}
+.ag-caso{display:grid;gap:10px;padding:14px 0;border-bottom:1px solid var(--line);min-width:0}
+.ag-caso:last-child{border-bottom:0}
+.ag-caso-cab{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;min-width:0}
+@media (max-width:700px){.ag-pantalla .kpi-v{font-size:20px;white-space:normal;overflow-wrap:anywhere}}

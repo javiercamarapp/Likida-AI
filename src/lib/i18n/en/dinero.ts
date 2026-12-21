@@ -724,7 +724,7 @@ export const dinero: Record<keyof typeof dineroEs, string> = {
   'descargaSat.bandeja.fila.yaTieneComprobanteLe': 'already has a receipt — it arrived another way',
   'descargaSat.bandeja.vista.algunosRenglonesMasViejos': 'Some older rows do not fit in this view. Open each receipt\'s case file for what is shown.',
   'descargaSat.bandeja.vista.archivados': 'Archived',
-  'descargaSat.bandeja.vista.archivarYDeshacerDejan': 'Archiving and undoing leave a trace signed with the email of whoever did it —frozen, so it survives the account being deleted— and each row\'s case file opens below it. The lock is in the database, not on this screen: a receipt cannot claim a match without saying which expense it is.',
+  'descargaSat.bandeja.vista.archivarYDeshacerDejan': 'Archiving and undoing leave a trace signed with the email of whoever did it —frozen, so it survives the account being deleted— and each row\'s case file opens below it.',
   'descargaSat.bandeja.vista.aunNoBajaNada': 'Nothing has come down from the mailbox yet',
   'descargaSat.bandeja.vista.bajaronDelSatY': 'They came down from the SAT and no expense claims them. That is ALSO a finding: someone spent and nobody reported it. Link them to the right expense, or archive them with a reason.',
   'descargaSat.bandeja.vista.colaVacia': 'Empty queue',

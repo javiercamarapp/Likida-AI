@@ -30,7 +30,7 @@ export function FormaCatalogo({ accion }: { accion: AccionSitio }) {
   const [estado, enviar] = useActionState(accion, null);
   const cupos = Array.from({ length: CUPO_MAX - CUPO_MIN + 1 }, (_, i) => CUPO_MIN + i);
   return (
-    <form action={enviar} className="ag-pila" aria-label={tx('rest.analizar_o_importar_el_catalogo_depurado')} encType="multipart/form-data">
+    <form action={enviar} className="ag-pila" aria-label={tx('rest.analizar_o_importar_el_catalogo_depurado')}>
       <CampoArchivo etiqueta={tx('rest.archivo_csv_o_json')} name="archivo" accept=".csv,.json,text/csv,application/json,text/plain" />
       <div className="ag-cuad">
         <CampoSelect etiqueta={tx('conductores.vista.que_hacer')} name="modo" defaultValue="analizar">

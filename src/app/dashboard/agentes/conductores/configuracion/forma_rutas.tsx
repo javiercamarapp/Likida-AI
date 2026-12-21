@@ -31,7 +31,7 @@ export function FormaImportarRutas({ accion }: { accion: AccionSitio }) {
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, enviar] = useActionState(accion, null);
   return (
-    <form action={enviar} className="ag-pila" aria-label={tx('rest.importar_rutas_desde_csv')} encType="multipart/form-data">
+    <form action={enviar} className="ag-pila" aria-label={tx('rest.importar_rutas_desde_csv')}>
       <CampoArchivo etiqueta={tx('rest.archivo_csv')} name="archivo" accept=".csv,text/csv,text/plain" />
       <CampoTextarea etiqueta={tx('rest.o_pega_el_contenido')} name="csv" rows={4} spellCheck={false} claseControl="ag-mono" placeholder={PLANTILLA_CSV_RUTAS} />
       <div className="row"><Enviar /></div>

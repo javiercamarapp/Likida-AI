@@ -88,9 +88,9 @@ export function FilaComprobante({
   const [motivando, setMotivando] = useState<null | 'ignorar' | 'revertir'>(null);
 
   return (
-    <li className="ag-fila">
+    <li className="ag-caso">
       {/* ── La identidad del comprobante ─────────────────────────────── */}
-      <div className="ag-cab">
+      <div className="ag-caso-cab">
         <strong>
           {/* `null` ≠ 0: un CFDI sin total legible lo dice. */}
           {fila.total === null ? <span className="ag-nota" data-tono="warn">{tr('descargaSat.bandeja.fila.sinTotalLegible')}</span> : mxn(fila.total)}

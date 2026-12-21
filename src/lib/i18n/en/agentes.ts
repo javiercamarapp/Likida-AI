@@ -490,7 +490,7 @@ export const agentes: Record<keyof typeof agentesEs, string> = {
   'facturas.vista.sin_factura_por_comercio': 'Without an invoice, by merchant',
   'facturas.vista.sin_identificar': 'Unidentified',
   'facturas.vista.te_toca_a_ti': 'Your turn',
-  'facturas.vista.tickets_con_factura_ya_amarrada': '{span}receipts with an invoice already linked — issued automatically, fetched from the XML they sent, or entered by hand (a typed folio is only checked for format, not against the SAT), all-time.',
+  'facturas.vista.tickets_con_factura_ya_amarrada': '{span} receipts with an invoice already linked — issued automatically, fetched from the XML they sent, or entered by hand (a typed folio is only checked for format, not against the SAT), all-time.',
   'facturas.vista.tickets_sin_cfdi_hoy': 'receipts without a CFDI, today',
   'facturas.vista.tickets_sin_cfdi_lo_que': 'Receipts without a CFDI: what is yours to handle, what the agent resolves on its own, and what is incomplete or expired.',
   'facturas.vista.todo_ticket_sin_factura_tiene': 'Every receipt without an invoice has what it needs to be invoiced.',
