@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { armarListaConv, type ViajeConv } from '@/lib/likida/conductor/conversaciones';
-import { duracion, VistaConversaciones } from './vista';
+import { duracion, VistaConversaciones, fraseConversaciones } from './vista';
 
 const AHORA = new Date('2026-11-17T18:00:00.000Z');
 const hace = (m: number) => new Date(AHORA.getTime() - m * 60_000).toISOString();
@@ -42,5 +42,14 @@ describe('vista de conversaciones', () => {
     expect(html).toContain('Aceptó el viaje');
     expect(html).toContain('disabled');
     expect(html).toContain('Se envía por tu línea de WhatsApp cuando esté conectada');
+  });
+});
+
+describe('fraseConversaciones (Fase 4d)', () => {
+  const c = (escalado: number, sin_respuesta: number) => ({ escalado, sin_respuesta, sin_telefono: 0, acepto: 0 });
+  it('dice cuántas conversaciones hay y cuántas esperan a tráfico', () => {
+    expect(fraseConversaciones(0, c(0, 0))).toBe('Todavía no hay conversaciones con operadores en este periodo.');
+    expect(fraseConversaciones(1, c(0, 0))).toBe('1 conversación con operadores. Ninguna espera a tráfico.');
+    expect(fraseConversaciones(5, c(1, 2))).toBe('5 conversaciones con operadores. Escaladas a tráfico: 1; sin respuesta: 2.');
   });
 });

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { analizarHistorial } from '@/lib/likida/vigia/historial/analisis';
 import { pendientesDeHistorial } from '@/lib/likida/vigia/historial/pendientes';
-import { VistaHistorialVigia } from './vista';
+import { VistaHistorialVigia, fraseHistorial } from './vista';
 
 const accion = async () => null;
 const acciones = { altaCliente: accion, alta: accion, critico: accion, borrar: accion, importar: accion, aprobarRapida: accion, retirarRapida: accion };
@@ -162,5 +162,13 @@ describe('stand-by bajo el perfil (T-A4-32)', () => {
     expect(html).toContain('Pregunta de prueba');
     expect(html).toContain('Retirar esta respuesta rápida');
     expect(pintar({ grupos, rapidas, standby: false })).toBe(html);
+  });
+});
+
+describe('fraseHistorial (Fase 4d): una línea con lo de hoy', () => {
+  it('sin grupos invita a agregar; con grupos cuenta críticos y el histórico subido', () => {
+    expect(fraseHistorial([], null)).toBe('Aún no hay grupos de clientes; agrega el primero abajo.');
+    expect(fraseHistorial([{ critico: true }, { critico: false }], null)).toBe('2 grupos marcados, 1 crítico. Todavía sin histórico subido.');
+    expect(fraseHistorial([{ critico: false }], { mensajes: 1200 })).toBe('1 grupo marcado, ninguno crítico. 1,200 mensajes en el histórico subido.');
   });
 });
