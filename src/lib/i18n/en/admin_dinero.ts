@@ -573,4 +573,7 @@ export const admin_dinero: Record<keyof typeof admin_dineroEs, string> = {
   'din4f.ad_titulo': 'Acquisition',
   'din4f.ad_frase': 'Prospects in the funnel: {p}; fleets signed up: {a}, paying: {d}.',
   'din4f.ad_cifras': 'Acquisition and activation',
+  'din4f.es_titulo': 'Studio',
+  'din4f.es_frase': 'Pieces waiting for your approval: {p}; recently published: {a}.',
+  'din4f.es_nota': 'What the growth agent left in the queue. Publishing is the same approval as in',
 };

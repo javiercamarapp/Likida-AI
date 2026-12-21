@@ -573,4 +573,8 @@ export const admin_dinero = {
   'din4f.ad_titulo': 'Adquisición',
   'din4f.ad_frase': 'Prospectos en el embudo: {p}; flotas dadas de alta: {a}, de pago: {d}.',
   'din4f.ad_cifras': 'Adquisición y activación',
+  // Fase 4f: Estudio (Reportes) se llama como su pestaña y abre con su cifra real.
+  'din4f.es_titulo': 'Estudio',
+  'din4f.es_frase': 'Piezas esperando tu aprobación: {p}; publicadas recientes: {a}.',
+  'din4f.es_nota': 'Lo que el agente de crecimiento dejó en la bandeja. Publicar es la misma aprobación que en',
 } as const;

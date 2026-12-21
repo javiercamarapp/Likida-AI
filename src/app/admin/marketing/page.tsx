@@ -10,7 +10,7 @@ import {
 } from '@/lib/likida/marketing/estudio';
 import { anotarBitacora } from '@/lib/likida/bitacora_escritura';
 import { fechaHoraMx, hoyMx } from '@/lib/formato';
-import { Aviso, AvisoCompacto, Disclosure, EstadoError, FilaTarjetas, Tarjeta } from '../../ui-v2/componentes';
+import { Aviso, EstadoError, FilaTarjetas, Tarjeta } from '../../ui-v2/componentes';
 import { EsqueletoPanelCifras } from '../../ui-v2/esqueletos';
 import { uniformes } from '../cifras-uniformes';
 import { observadas } from '../sello-observado';
@@ -170,32 +170,24 @@ export default async function EstudioMarketingPage() {
     conteo(t('marketing.k_publicadas'), aprobadas),
   ];
 
+  // La frase de hoy: cuántas piezas esperan aprobación y cuántas salieron hace poco. Sin lectura, la frase general.
+  const apoyo = pendientes === null || aprobadas === null ? t('marketing.estudio_de_marketing_los')
+    : t('din4f.es_frase', { p: pendientes.length, a: aprobadas.length });
+
   return (
     <EsqueletoPanelCifras
-      titulo={t('marketing.crecimiento')} apoyo={t('marketing.estudio_de_marketing_los')}
+      titulo={t('din4f.es_titulo')} apoyo={apoyo}
       etiquetaCifras={t('marketing.k_etiqueta')} cifras={observadas(uniformes(cifras), t('a1r4.observado'))}
-      avisos={(
-        <>
-          {diasSinPiezas !== null && diasSinPiezas >= DIAS_ESTANCADA ? (
-            <Aviso tono="warn" titulo={t('marketing.la_pieza_pendiente_mas', { diasSinPiezas })}>
-              {t('marketing.no_han_llegado_piezas')}
-            </Aviso>
-          ) : null}
-          <AvisoCompacto
-            tono="info"
-            resumen={t('neg5.mk_resumen_insumo')}
-            mas={t('neg5.mk_mas_insumo')}
-          />
-        </>
-      )}
+      avisos={diasSinPiezas !== null && diasSinPiezas >= DIAS_ESTANCADA ? (
+        <Aviso tono="warn" titulo={t('marketing.la_pieza_pendiente_mas', { diasSinPiezas })}>
+          {t('marketing.no_han_llegado_piezas')}
+        </Aviso>
+      ) : null}
     >
-      {/* Plantilla PC (Rovaq): cifras → bloques de trabajo en 6-6 → el formulario ancho a todo el ancho de su tarjeta → lo que no se hace. */}
+      {/* Cifras → bloques de trabajo en 6-6 → el formulario ancho a todo el ancho de su tarjeta. */}
 <FilaTarjetas variante="6-6" className="adm-fila-alto-contenido">
       <Tarjeta titulo={t('marketing.piezas_del_dia', { pendientes: pendientes !== null ? ` (${pendientes.length})` : '' })}>
-        <p className="adm-din-nota">
-          
-          {t('marketing.lo_que_el_agente')} <a href="/admin/aprobaciones">{t('neg5.mk_aprobaciones')}</a>.
-        </p>
+        <p className="adm-din-nota">{t('din4f.es_nota')} <a href="/admin/aprobaciones">{t('neg5.mk_aprobaciones')}</a>.</p>
         {pendientes === null ? (
           <EstadoError compacto>{t('marketing.no_se_pudieron_leer')}</EstadoError>
         ) : pendientes.length === 0 ? (
@@ -267,18 +259,11 @@ export default async function EstudioMarketingPage() {
           </div>
         )}
       </Tarjeta>
-
-      <Disclosure titulo={t('marketing.que_no_hace_el')} resumen={t('neg5.mk_generacion')}>
-        <p className="adm-din-nota">
-          
-          {t('marketing.la_generacion_real_de')}
-        </p>
-      </Disclosure>
     </EsqueletoPanelCifras>
   );
 }
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('admin_dinero');
-  return { title: t('marketing.estudio_de_marketing') };
+  return { title: t('din4f.es_titulo') };
 }
