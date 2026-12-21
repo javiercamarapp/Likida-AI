@@ -114,3 +114,12 @@ it('una acción desconocida se muestra legible, nunca oculta', () => {
   expect(etiquetaAccion('algo_nuevo.paso_raro')).toBe('Algo nuevo · paso raro');
   expect(etiquetaAccion('login')).toBe('Login');
 });
+
+it('Fase 4f: la frase cuenta las entradas de HOY sin filtros; fuera las cuentas de la página, la gráfica por día y el sello de fuente', async () => {
+  const html = await pintar({ accion: 'flota' });
+  const deHoy = dobles.leerPaginaBitacora.mock.calls.find((c) => c[2] === 1);
+  expect(deHoy?.[0]).toEqual({ desde: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+  expect(html).toMatch(/Entradas de hoy en la bitácora de acciones: \d+\./);
+  expect(html).not.toContain('En esta página');
+  expect(html).not.toContain('Bitácora de auditoría');
+});

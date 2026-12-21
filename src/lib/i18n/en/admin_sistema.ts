@@ -1664,4 +1664,5 @@ export const admin_sistema: Record<keyof typeof admin_sistemaEs, string> = {
   'f4f.eventos_nota': '«Emits» only means there is code that writes the signal, not that detection is complete. With «0 in 30 days» silence and a broken source cannot be told apart.',
   'f4f.accesos_mcp': 'MCP access',
   'f4f.accesos_mcp_frase': 'MCP clients awaiting approval: {n}. Approve only hosts you recognize: they would get read access to any fleet that consents.',
+  'f4f.bitacora_frase_hoy': 'Action log entries today: {n}.',
 };
