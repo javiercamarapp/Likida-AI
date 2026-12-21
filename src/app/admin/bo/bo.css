@@ -1,0 +1,28 @@
+/* Lo poco que las pantallas del back-office necesitan y `proto.css` no trae. Todo con los tokens del sistema. */
+.bo-respuesta { display: inline-flex; height: auto; padding: 6px 12px; margin-top: 10px; white-space: normal; line-height: 1.4; }
+.bo-pieza { padding: 18px; }
+.bo-asunto { color: var(--ink); font-weight: 600; margin-bottom: 10px; overflow-wrap: anywhere; }
+.bo-borrador { max-height: 220px; overflow: auto; margin: 0 0 10px; padding: 12px; border-radius: var(--radius-s); background: var(--panel2); font: inherit; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bo-h2 { display: flex; align-items: center; gap: 8px; margin: 22px 0 10px; font-size: 17px; }
+.bo-hilo { display: grid; gap: 10px; margin: 0 0 16px; padding: 0; list-style: none; }
+.bo-hilo > li { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-s); }
+.bo-hilo > li[data-interna] { border-style: dashed; background: var(--panel2); }
+.bo-hilo p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bo-servicio { display: grid; gap: 2px; max-width: 460px; white-space: normal; }
+.bo-servicio summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.bo-pie { padding: 12px 18px; }
+.bo-dos { display: grid; gap: 2px; white-space: normal; }
+.bo-uris { margin: 6px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
+.bo-acciones { justify-content: flex-end; flex-wrap: nowrap; }
+.bo-corte { height: 1px; margin: 18px 0; border: 0; background: var(--line); }
+.bo-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 14px; }
+.bo-lineas { margin: 0 0 14px; padding: 0; border: 0; }
+.bo-lineas > legend { margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.bo-lineas__fila { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-bottom: 8px; }
+.bo-lineas__fila > * { width: 100%; min-width: 0; }
+.bo-punto { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); }
+.bo-punto:first-child { border-top: 0; padding-top: 0; }
+.bo-lista { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
+.bo-lista > li { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); justify-items: start; }
+.bo-lista > li:first-child { padding-top: 0; border-top: 0; }
+.bo-update { max-height: none; padding: 18px; font-size: 14px; }
