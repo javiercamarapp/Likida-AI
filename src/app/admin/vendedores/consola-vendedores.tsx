@@ -33,6 +33,7 @@ import {
 import './tablero.css';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
 import { NotaVacia } from '../nota-vacia';
+import { leerONull } from '@/lib/observability/leer_o_null';
 
 const RUTA = '/admin/vendedores';
 
@@ -105,7 +106,7 @@ async function BloqueComisiones() {
   const { t: tx, idioma } = await getT('admin_sistema');
   const periodo = periodoMesActualMx(hoyMx());
   const [vendedores, movs, pagos] = await Promise.all([
-    leerVendedoresBasico().catch(() => null), leerMovimientosComision().catch(() => null), leerPagosVendedor().catch(() => null),
+    leerONull('vendedores.consola.vendedores', leerVendedoresBasico()), leerONull('vendedores.consola.movimientos', leerMovimientosComision()), leerONull('vendedores.consola.pagos', leerPagosVendedor()),
   ]);
   const titulo = tx('ven17.comisiones_titulo', { mes: etiquetaMes(periodo, idioma) });
   const enlace = <Link href="/admin/back-office/comisiones" className={clasesBoton('secondary', 'sm')}>{tx('ven17.ver_comisiones')}</Link>;

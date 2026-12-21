@@ -11,6 +11,7 @@ import {
 import { URL_WORKER_MAPLIBRE } from '../../ui-v2/mapa/mapa-seguimiento-lienzo';
 import { NIVELES_URGENCIA } from './color';
 import { GRIS_NIVEL, type PropsMapaCartera } from './mapa-cartera';
+import { leerONull } from '@/lib/observability/leer_o_null';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EL LIENZO MapLibre de la cartera. Dibuja los prospectos con coordenadas reales, agrupados por cercanía (el número de cada
@@ -124,9 +125,9 @@ export default function MapaCarteraLienzo({ puntos, elegido, onElegir, encuadre,
       const idGrupo = f?.properties?.cluster_id as number | undefined;
       if (!f || idGrupo === undefined || f.geometry.type !== 'Point') return;
       const centro = f.geometry.coordinates as [number, number];
-      void (m.getSource(FUENTE) as maplibregl.GeoJSONSource).getClusterExpansionZoom(idGrupo)
-        .then((zoom) => m.easeTo({ center: centro, zoom, duration: duracion() }))
-        .catch(() => undefined);
+      // Si el grupo ya no existe (el mapa se recargó), no se acerca: el fallo queda registrado, sin aviso al usuario.
+      void leerONull('cerebro.mapa_zoom_grupo', (m.getSource(FUENTE) as maplibregl.GeoJSONSource).getClusterExpansionZoom(idGrupo)
+        .then((zoom) => { m.easeTo({ center: centro, zoom, duration: duracion() }); }));
     });
     m.on('click', CAPA_PUNTOS, (ev: MapLayerMouseEvent) => {
       const id = ev.features?.[0]?.properties?.id;

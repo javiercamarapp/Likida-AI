@@ -56,9 +56,10 @@
 /* Estados con más prospectos: filas con filete, cifra tabular y una pista gris de 4 px. */
 .cer-estados__lista { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .cer-estados__lista li + li { border-top: 1px solid var(--line); }
-.cer-estados__fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; width: 100%; padding: 9px 4px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-body); text-align: left; cursor: pointer; }
-.cer-estados__fila:hover { background: var(--canvas); }
-.cer-estados__fila[aria-pressed="true"] { background: var(--canvas); box-shadow: inset 3px 0 0 var(--ink); }
+/* Botón del kit (rv-btn rv-btn--ghost, alto mínimo del control) con forma de fila: nombre, cifra y pista debajo. */
+[data-ui="v2"] .rv-btn.cer-estados__fila, .cer-estados__fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; width: 100%; padding: 9px 4px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-body); text-align: left; cursor: pointer; }
+[data-ui="v2"] .rv-btn.cer-estados__fila:hover, .cer-estados__fila:hover { background: var(--canvas); color: var(--ink); }
+[data-ui="v2"] .rv-btn.cer-estados__fila[aria-pressed="true"], .cer-estados__fila[aria-pressed="true"] { background: var(--canvas); box-shadow: inset 3px 0 0 var(--ink); }
 .cer-estados__fila:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .cer-estados__nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cer-estados__fila b { font-weight: 600; font-variant-numeric: tabular-nums; }

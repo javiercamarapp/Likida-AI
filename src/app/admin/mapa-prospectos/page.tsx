@@ -8,6 +8,7 @@ import { AvisoCompacto } from '../../ui-v2/componentes';
 import { EsqueletoPanelCifras } from '../../ui-v2/esqueletos';
 import { Cerebro } from './cerebro';
 import { getT } from '@/lib/i18n/servidor';
+import { leerONull } from '@/lib/observability/leer_o_null';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +31,7 @@ export default async function PaginaMapaProspectos() {
       logger.error('mapa_prospectos.resumen', { err: e instanceof Error ? e.message : String(e) });
       return null;
     }),
-    leerVendedoresBasico().catch(() => null),
+    leerONull('mapa_prospectos.vendedores', leerVendedoresBasico()),
   ]);
   const resumen: ResumenProspectos | null = lectura;
   // La frase de la página lleva la cifra real de la cartera; sin lectura, la frase genérica (el aviso de abajo dice por qué).

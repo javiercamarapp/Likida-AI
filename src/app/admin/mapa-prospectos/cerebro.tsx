@@ -33,6 +33,7 @@ import {
 import { BarList, TiraCifras } from '../../ui-v2/graficas';
 import { uniformes } from '../cifras-uniformes';
 import { observadas } from '../sello-observado';
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { idsSinTextos } from './csv_prospectos';
 import { hrefWa, hrefCorreo, esperandoTextos } from './mensajes';
 import { correoConFormaDeCorreo, hrefMailtoSeguro } from '@/lib/seguridad/forma_correo_publico';
@@ -384,14 +385,14 @@ export function Cerebro({ resumen = null, inicial, estadoInicial, vendedores = n
   // ── El toque se registra solo (0130): al abrir WhatsApp/correo, fila al
   // historial — fuego y olvido, el link abre igual aunque la red falle. ────
   const tocar = (id: string, canal: 'whatsapp' | 'correo') => {
-    // .catch() porque "la red falle" (el comentario de arriba) sin uno deja
-    // una promesa rechazada sin atrapar — ruido de "Uncaught (in promise)" en
-    // la consola del que use esto, por algo que a propósito no debe avisar.
-    fetch('/api/admin/mapa-prospectos/toque', {
+    // leerONull atrapa el rechazo (sin «Uncaught (in promise)») y deja el evento
+    // registrado: el toque que no llegó al historial no se pierde en silencio,
+    // pero el link abre igual y al usuario no se le avisa (fuego y olvido).
+    void leerONull('cerebro.toque_no_registrado', fetch('/api/admin/mapa-prospectos/toque', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, canal, estado: 'iniciado' }),
-    }).catch(() => undefined);
+    }));
   };
 
   // ── El agente experto en vivo: afinar el mensaje de UNA tarjeta ──────────
@@ -585,7 +586,7 @@ export function Cerebro({ resumen = null, inicial, estadoInicial, vendedores = n
     // `prospectos` invalida la ficha cuando el latido trae cambios del prospecto abierto.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [elegido, prospectos]);
-  const encuadre = `${entidad ?? ''}|${vendedor}|${filtrosActivos}|${[...(filtros.giros ?? [])].join(',')}`;
+  const encuadre = `${entidad ?? ''}|${vendedor}|${filtrosActivos}|${[...(filtros.giros ?? [])].join('+')}`;
   const textosMapa = useMemo(() => ({
     estilos: { claro: tx('cer17.estilo_claro'), mapa: tx('cer17.estilo_mapa'), oscuro: tx('cer17.estilo_oscuro'), satelite: tx('cer17.estilo_satelite') },
     grupoEstilos: tx('cer17.grupo_estilos'), grupoControles: tx('cer17.grupo_controles'),
@@ -711,7 +712,7 @@ export function Cerebro({ resumen = null, inicial, estadoInicial, vendedores = n
                 <ol className="cer-estados__lista">
                   {filasEstado.slice(0, 10).map((f) => (
                     <li key={f.nombre}>
-                      <button type="button" className="cer-estados__fila" aria-pressed={entidad === f.nombre}
+                      <button type="button" className="rv-btn rv-btn--ghost cer-estados__fila" aria-pressed={entidad === f.nombre}
                         onClick={() => { setEntidad(entidad === f.nombre ? null : f.nombre); setElegido(null); }}>
                         <span className="cer-estados__nombre">{f.nombre}</span>
                         <b>{numero(f.n, idioma)}</b>
