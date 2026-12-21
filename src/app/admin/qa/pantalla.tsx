@@ -1,7 +1,7 @@
 import { usdCorto } from './usd-corto';
 import { uniformes } from '@/app/admin/cifras-uniformes';
 import Link from 'next/link';
-import { fechaHoraMx, numero, usd } from '@/lib/formato';
+import { fechaHoraMx, usd } from '@/lib/formato';
 import { Tarjeta, TablaBase, StatusChip, BotonEnlace, type ColumnaBase, type TonoEstado } from '@/app/ui-v2/componentes';
 import { EsqueletoTablaMaestra, CajonVistaRapida } from '@/app/ui-v2/esqueletos';
 import { BarraVistas, PanelesVistas, ProveedorVistas, type OpcionVista } from '../aprobaciones/vistas';
@@ -84,8 +84,6 @@ export function PantallaQa({
       detalle={t('qa_pantalla.elige_un_escenario_arriba_marca_tus')}
     >
       <TablaBase etiqueta={t('qa_pantalla.historial_de_corridas')} columnas={columnas} filas={corridas} idFila={(c) => c.id} tarjetaMovil />
-      <p className="rv-qa-nota">
-        {t(corridas.length === 1 ? 'qa_pantalla.corridas_una' : 'qa_pantalla.corridas_varias', { n: numero(corridas.length, idioma) })}{t('qa_pantalla.las_mas_nuevas_primero_cada_una')}</p>
     </Tarjeta>
   );
 
@@ -93,8 +91,10 @@ export function PantallaQa({
     <ProveedorVistas inicial={sel || historialError === null ? 'corridas' : 'lanzar'}>
     <EsqueletoTablaMaestra
       area="Calidad"
-      titulo={t('qa_corrida_viva.calidad')}
-      apoyo={t('qa_pantalla.pruebas_reales_fotos_de_comprobantes_procesadas')}
+      titulo={t('qa_pantalla.pruebas_reales')}
+      apoyo={gastoError === null && gastoHoy !== null
+        ? t('f4f.qa_frase_hoy', { gasto: usdCorto(gastoHoy), tope: usd(topeDiaUsd) })
+        : t('f4f.qa_apoyo')}
       etiquetaCifras={t('qa_pantalla.pruebas_reales')}
       cifras={uniformes([
           bancoError === null
@@ -103,9 +103,8 @@ export function PantallaQa({
           historialError === null
             ? { etiqueta: t('qa_pantalla.corridas_lanzadas'), valor: corridas.length, formato: 'entero' }
             : { etiqueta: t('qa_pantalla.corridas_lanzadas'), valor: null, estado: 'error', mensaje: t('qa_pantalla.no_se_pudo_leer_2', { historialError }) },
-          gastoError === null && gastoHoy !== null
-            ? { etiqueta: t('qa_pantalla.gasto_real_de_hoy'), valor: usdCorto(gastoHoy), nota: t('qa_pantalla.de_de_tope_diario_suma_del', { usd: usd(topeDiaUsd) }) }
-            : { etiqueta: t('qa_pantalla.gasto_de_hoy'), valor: null, estado: 'error', mensaje: t('qa_pantalla.no_se_pudo_leer_3', { v: gastoError ?? t('qa_pantalla.sin_dato') }) },
+          // El gasto de hoy va en la frase; aquí solo aparece si NO se pudo leer, para que la falla se diga.
+          ...(gastoError === null && gastoHoy !== null ? [] : [{ etiqueta: t('qa_pantalla.gasto_de_hoy'), valor: null, estado: 'error' as const, mensaje: t('qa_pantalla.no_se_pudo_leer_3', { v: gastoError ?? t('qa_pantalla.sin_dato') }) }]),
       ])}
       filtros={<BarraVistas<VistaQa> etiqueta={t('qa_pantalla.vistas')} opciones={opcionesVistas} />}
       vistaRapida={sel && pillSel ? (

@@ -1639,4 +1639,6 @@ export const admin_sistema: Record<keyof typeof admin_sistemaEs, string> = {
   'f4f.no_se_pudo_leer_hoy': 'Could not read today\'s data.',
   'f4f.evals_apoyo': 'Each agent\'s exam and whether its live prompt has been examined.',
   'f4f.evals_frase': 'In each exam\'s latest run, {paso} cases pass, {fallo} fail and {revisar} await a judge.',
+  'f4f.qa_apoyo': 'Real receipt photos processed as in production, with their real cost.',
+  'f4f.qa_frase_hoy': '{gasto} spent on real tests today, out of a {tope} daily cap.',
 };

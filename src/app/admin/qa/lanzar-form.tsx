@@ -185,10 +185,6 @@ export function LanzarForm({ fotosIniciales, bancoError, gastoHoyUsd, gastoError
               ayuda={e.minFotos > 1 ? `${e.descripcion} ${t('qa_lanzar_form.minimo_fotos', { minFotos: e.minFotos })}` : e.descripcion} />
           ))}
         </Fieldset>
-        {/* Lo que falta se dice, con número: el catálogo del diseño tiene 11 y
-            el selector no los ofrece todos. Callarlo haría creer que esto es
-            toda la cobertura que existe. */}
-        <p className="rv-qa-nota">{t('qa_lanzar_form.de_los_11_escenarios_del_catalogo', { length: ESCENARIOS_QA.length, v: 11 - ESCENARIOS_QA.length })}</p>
 
         {/* ── Fotos: arrastrar N de golpe + el banco ─────────────────────────── */}
         <div>

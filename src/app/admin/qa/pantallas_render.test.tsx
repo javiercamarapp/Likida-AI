@@ -57,6 +57,10 @@ describe('/admin/qa — pantallas con piezas del sistema', () => {
     expect(html).toContain('rv-tb'); // el historial es una TablaBase
     expect(html).toContain('sin medir'); // exactitud sin lecturas: «sin medir», jamás 0 %
     expect(html).not.toContain('0 %');
+    // Fase 4f: el título es el de la pestaña y la frase dice el gasto real de hoy contra el tope.
+    expect(html).toContain('Pruebas reales');
+    expect(html).toMatch(/Hoy van US\$1\.5\d* gastados en pruebas reales, de US\$20(\.00)? de tope diario\./);
+    expect(html).not.toContain('ZZZ QA');
     sinCrudos(html);
   });
 

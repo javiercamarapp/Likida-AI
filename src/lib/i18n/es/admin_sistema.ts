@@ -1637,4 +1637,6 @@ export const admin_sistema = {
   'f4f.no_se_pudo_leer_hoy': 'No se pudo leer lo de hoy.',
   'f4f.evals_apoyo': 'El examen de cada agente y si su prompt vivo ya se examinó.',
   'f4f.evals_frase': 'En la última corrida de cada examen pasan {paso} casos, fallan {fallo} y {revisar} esperan juez.',
+  'f4f.qa_apoyo': 'Fotos reales de comprobantes procesadas como en producción, con su costo real.',
+  'f4f.qa_frase_hoy': 'Hoy van {gasto} gastados en pruebas reales, de {tope} de tope diario.',
 } as const;
