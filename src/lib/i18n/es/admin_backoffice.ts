@@ -995,4 +995,7 @@ export const admin_backoffice = {
   'din4f.ga_vacio': 'Sin gastos en {mes}: el primero se registra abajo, en «Registrar un gasto».',
   'din4f.cn_frase': 'Contratistas activos: {n}; a comisión sin CFDI de honorarios vigente: {sin}.',
   'din4f.cn_vacio': 'Sin contratistas registrados: se dan de alta abajo, en «Registrar un contratista», al contratar.',
+  // Fase 4f: Contratos abre con la cifra real de hoy.
+  'din4f.cr_frase': 'Contratos vivos: {n}; por vencer dentro de su aviso: {ventana}; vencidos: {vencidos}.',
+  'din4f.cr_vacio': 'Sin contratos registrados: el primero se da de alta abajo, en «Dar de alta un contrato».',
 } as const;

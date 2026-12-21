@@ -75,33 +75,30 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
     cifra(t('contratos.c_ventana'), r.vencenEnVentana, { nota: t('contratos.c_ventana_nota'), tono: r.vencenEnVentana > 0 ? 'warn' : undefined }),
     cifra(t('contratos.c_vencidos'), r.vencidos, { nota: t('contratos.c_vencidos_nota'), tono: r.vencidos > 0 ? 'bad' : undefined }),
     cifra(t('contratos.c_sin_fecha'), r.sinFecha, { nota: t('contratos.c_sin_fecha_nota'), tono: r.sinFecha > 0 ? 'warn' : undefined }),
-    cifra(t('contratos.c_sin_responsable'), r.sinResponsable, { nota: t('contratos.c_sin_responsable_nota'), tono: r.sinResponsable > 0 ? 'warn' : undefined }),
   ]);
 
-  // ── Gráficas: vencimientos por mes (12) y vivos por tipo. Sin contratos vivos, UN vacío de una línea. ──
+  // ── Gráficas en gris: vencimientos por mes (12) y vivos por tipo, solo con contratos vivos (sin ellos, la frase y la tabla lo dicen). ──
   const meses = vencimientosPorMes(vivas.map((f) => ({ venceEl: f.c.venceEl, ev: f.ev })), hoy, 12);
   const porTipo = TIPOS_CONTRATO.map((k) => ({ k, n: vivas.filter((f) => f.c.tipo === k).length })).filter((x) => x.n > 0);
-  const graficas = lista.estado !== 'ok' || r.vivos === 0 ? [
-    <Tarjeta
-      key="vacio" titulo={t('contratos.g_meses')} contenida
-      estado={lista.estado === 'error' ? 'error' : 'vacio'}
-      mensaje={lista.estado === 'ok' ? t('contratos.sin_contratos') : lista.estado === 'error' ? t('contratos.no_se_pudo_leer') : t('bo.no_disponible')}
-      detalle={lista.estado === 'ok' ? t('contratos.sin_contratos_detalle') : undefined} reintentar={lista.estado === 'error'}
-    />,
-  ] : [
+  const graficas = lista.estado !== 'ok' || r.vivos === 0 ? [] : [
     <Tarjeta key="meses" titulo={t('contratos.g_meses')} elevar entra="tarjeta">
-      <Columnas datos={meses.map((m) => ({ etiqueta: m.mes, valor: m.n }))} etiqueta={t('contratos.g_meses')} formato="numero" matiz={5} vacio={t('contratos.g_meses_vacio')} />
+      <Columnas datos={meses.map((m) => ({ etiqueta: m.mes, valor: m.n }))} etiqueta={t('contratos.g_meses')} formato="numero" tinta="neutra" vacio={t('contratos.g_meses_vacio')} />
     </Tarjeta>,
     <Tarjeta key="tipo" titulo={t('contratos.g_tipo')} elevar entra="tarjeta">
-      <BarList etiqueta={t('contratos.g_tipo')} matiz={5} items={porTipo.map((x) => ({ clave: x.k, etiqueta: t(`contratos.tipo_${x.k}` as const), valor: x.n }))} />
+      <BarList etiqueta={t('contratos.g_tipo')} items={porTipo.map((x) => ({ clave: x.k, etiqueta: t(`contratos.tipo_${x.k}` as const), valor: x.n }))} />
     </Tarjeta>,
   ];
+
+  // La frase de hoy: contratos vivos, por vencer y vencidos. Sin ninguno: una línea con la acción. Sin lectura: la general.
+  const apoyo = lista.estado !== 'ok' ? t('contratos.apoyo')
+    : (filas?.length ?? 0) === 0 ? t('din4f.cr_vacio')
+      : t('din4f.cr_frase', { n: r.vivos, ventana: r.vencenEnVentana, vencidos: r.vencidos });
 
   const sinRfc = rfc.estado !== 'ok' || !rfc.dato || rfc.dato.trim() === '';
 
   return (
     <EsqueletoPanelCifras
-      titulo={t('contratos.titulo')} apoyo={t('contratos.apoyo')} etiquetaCifras={t('contratos.titulo')} cifras={observadas(cifras, t('venc.observado'))}
+      titulo={t('contratos.titulo')} apoyo={apoyo} etiquetaCifras={t('contratos.titulo')} cifras={observadas(cifras, t('venc.observado'))}
       graficas={graficas} variante="8-4"
       avisos={sinRfc ? <Aviso tono="info" titulo={t('contratos.candado_titulo')}>{t('contratos.candado_texto')}</Aviso> : null}
     >
@@ -174,10 +171,6 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
             </div>
           </Disclosure>
         ) : null}
-
-        <Disclosure titulo={t('contratos.pendiente_titulo')} resumen={t('contratos.pendiente_resumen')}>
-          <p className="adm-din-nota">{t('contratos.pendiente_texto')}</p>
-        </Disclosure>
       </div>
     </EsqueletoPanelCifras>
   );

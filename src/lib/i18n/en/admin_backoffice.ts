@@ -992,4 +992,6 @@ export const admin_backoffice: Record<keyof typeof admin_backofficeEs, string> =
   'din4f.ga_vacio': 'No expenses in {mes}: record the first one below, in «Record an expense».',
   'din4f.cn_frase': 'Active contractors: {n}; on commission without a current fee CFDI: {sin}.',
   'din4f.cn_vacio': 'No contractors recorded: add them below, in «Register a contractor», when you hire.',
+  'din4f.cr_frase': 'Active contracts: {n}; due within their notice window: {ventana}; expired: {vencidos}.',
+  'din4f.cr_vacio': 'No contracts recorded: add the first one below, in «Add a contract».',
 };
