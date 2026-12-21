@@ -341,18 +341,17 @@ it('cancelar una suscripción pide confirmación que dice el alcance', async () 
   expect(confirmar.descripcion).toMatch(/No se borra su historial de cobro/);
 });
 
-it('la cifra «Por cobrar» suma lo pendiente; con la lista recortada NO suma un total parcial', async () => {
+it('Fase 4f: «Por cobrar» vive en Cobranza y lo facturado en Facturas: aquí no se suma ni se grafica; título de la pestaña y sin el bloque «lo que aún no existe»', async () => {
   dobles.getPorCobrarTodas.mockResolvedValue({ facturas: [
     { id: 'f-1', tenantNombre: 'ACME', periodoInicio: '2026-01-01', periodoFin: '2026-01-31', referencia: 'R1', monto: 1000, subtotal: 862.07, iva: 137.93, estado: 'pendiente' },
     { id: 'f-2', tenantNombre: 'Beta', periodoInicio: '2026-01-01', periodoFin: '2026-01-31', referencia: 'R2', monto: 500, subtotal: 431.03, iva: 68.97, estado: 'fallida' },
   ], total: 2 });
-  expect(renderToStaticMarkup(await CostosFacturacionPage({ searchParams: Promise.resolve({}) }))).toContain('$1,500.00');
-  dobles.getPorCobrarTodas.mockResolvedValue({ facturas: [
-    { id: 'f-1', tenantNombre: 'ACME', periodoInicio: '2026-01-01', periodoFin: '2026-01-31', referencia: 'R1', monto: 1000, subtotal: null, iva: null, estado: 'pendiente' },
-  ], total: 40 });
-  const recortada = renderToStaticMarkup(await CostosFacturacionPage({ searchParams: Promise.resolve({}) }));
-  expect(recortada).toContain('no se suma un total parcial');
-  expect(recortada).not.toContain('$1,000.00</div>');
+  const html = renderToStaticMarkup(await CostosFacturacionPage({ searchParams: Promise.resolve({}) }));
+  expect(html).not.toContain('$1,500.00');
+  expect(html).toContain('$1,000.00'); // la fila sigue en la tabla, con su «marcar pagada»
+  expect(html).toContain('>Planes y cobro</h1>');
+  expect(html).not.toContain('Lo que aún no existe aquí');
+  expect(html).not.toContain('Facturado por mes');
 });
 
 it('una factura sin desglose lo dice en su fila: no se puede timbrar', async () => {

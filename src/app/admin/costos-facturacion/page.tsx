@@ -8,12 +8,12 @@ import { mensajeDeFalla } from '../mensaje-falla';
 import { getPlanes, guardarPriceDePlan, listarSuscripcionesVivas, type Plan, type Suscripcion } from '@/lib/saas/suscripcion';
 import { stripeConfigurado, modoStripe, webhookConfigurado } from '@/lib/saas/stripe';
 import {
-  datosBancarios, emitirMensualidad, conciliar, timbrarFactura, getPorCobrarTodas, tenantDeFacturaSaas, listarFacturasSaas, type FacturaPorCobrar, type FacturaSaasFila,
+  datosBancarios, emitirMensualidad, conciliar, timbrarFactura, getPorCobrarTodas, tenantDeFacturaSaas, type FacturaPorCobrar,
 } from '@/lib/saas/transferencia';
 import { facturapiConfigurado, modoFacturapi } from '@/lib/saas/facturapi';
 import { logger } from '@/lib/logger';
 import { Aviso, AvisoCompacto, BarraFiltros, CampoSelect, CampoTexto, Disclosure, EstadoError, FilaTarjetas, FiltroOpciones, StatusChip, Tarjeta, TablaBase, type TonoEstado } from '@/app/ui-v2/componentes';
-import { Columnas, DonaMini, type PropsCifra } from '@/app/ui-v2/graficas';
+import type { PropsCifra } from '@/app/ui-v2/graficas';
 import { uniformes } from '../cifras-uniformes';
 import { observadas } from '../sello-observado';
 import { EsqueletoPanelCifras } from '@/app/ui-v2/esqueletos';
@@ -25,7 +25,6 @@ import '../resumen.css';
 
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
-import { NotaVacia } from '../nota-vacia';
 import { leerONull } from '@/lib/observability/leer_o_null';
 export const dynamic = 'force-dynamic';
 
@@ -223,24 +222,16 @@ export default async function CostosFacturacionPage({ searchParams }: { searchPa
   let totalPorCobrar = 0;
   try { const lectura = await getPorCobrarTodas(); porCobrar = lectura.facturas; totalPorCobrar = lectura.total; } catch (e) { logger.error('admin.por_cobrar', { err: e instanceof Error ? e.message : String(e) }); }
   const recortada = porCobrar !== null && totalPorCobrar > porCobrar.length;
-  // Historia de lo facturado (barras por mes y dona por estado). `null` = no se pudo leer, y la gráfica lo dice; una lista recortada
-  // por el tope no se dibuja como completa.
-  let historial: { filas: FacturaSaasFila[]; truncado: boolean } | null = null;
-  try { const h = await listarFacturasSaas({ limite: 500 }); historial = { filas: h.filas, truncado: h.truncado }; } catch (e) { logger.error('admin.facturas_historial', { err: e instanceof Error ? e.message : String(e) }); }
 
   const porTenant = new Map((suscripciones ?? []).map((s) => [s.tenantId, s]));
   const filasFlota = (flotas ?? []).map((f) => ({ ...f, suscripcion: porTenant.get(f.id) ?? null }))
     .filter((f) => (filtroEstado === 'sin' ? f.suscripcion === null : filtroEstado ? f.suscripcion?.estado === filtroEstado : true));
   const conSuscripcion = (flotas ?? []).filter((f) => porTenant.has(f.id)).length;
   const contables = planes ? planes.filter((p) => p.stripePriceId && p.precioIvaIncluido !== null).length : null;
-  const sumaPorCobrar = porCobrar && !recortada ? porCobrar.reduce((s, f) => s + f.monto, 0) : null;
 
+  // «Por cobrar» (cifra y frase) vive en Cobranza; facturado por mes y por estado, en Facturas. Aquí, solo lo que mueve el cobro:
+  // flotas con plan, planes contratables y el timbrado.
   const cifras: PropsCifra[] = uniformes([
-    porCobrar === null
-      ? { etiqueta: t('costos_facturacion.por_cobrar'), valor: null, estado: 'error', mensaje: t('costos_facturacion.no_se_pudo_leer'), reintentar: true }
-      : recortada
-        ? { etiqueta: t('costos_facturacion.por_cobrar'), valor: null, estado: 'error', mensaje: t('costos_facturacion.la_lista_esta_recortada'), reintentar: true }
-        : { etiqueta: t('costos_facturacion.por_cobrar'), valor: sumaPorCobrar, formato: 'mxn', nota: t(totalPorCobrar === 1 ? 'neg5.cf_pend.uno' : 'neg5.cf_pend.otros', { n: totalPorCobrar }), tono: totalPorCobrar > 0 ? 'warn' : undefined },
     sinDato(suscripciones) || flotas === null
       ? { etiqueta: t('costos_facturacion.flotas_con_plan_asignado'), valor: null, estado: 'error', mensaje: t('costos_facturacion.no_se_pudo_leer_2'), reintentar: true }
       : { etiqueta: t('costos_facturacion.flotas_con_plan_asignado'), valor: t('neg5.n_de_m', { n: conSuscripcion, m: flotas.length }), nota: t('costos_facturacion.sin_plan_asignado_no'), tono: conSuscripcion < flotas.length ? 'warn' : 'ok' },
@@ -257,42 +248,15 @@ export default async function CostosFacturacionPage({ searchParams }: { searchPa
     },
   ]);
 
-  // Graficas del panel (8-4): facturado por mes (sin canceladas) y facturas por estado.
-  const porMes = new Map<string, number>();
-  for (const f of historial?.filas ?? []) if (f.estado !== 'cancelada') porMes.set(f.periodoInicio.slice(0, 7), (porMes.get(f.periodoInicio.slice(0, 7)) ?? 0) + f.monto);
-  const mesesOrden = [...porMes.keys()].sort().slice(-12);
-  const porEstado = new Map<string, number>();
-  for (const f of historial?.filas ?? []) porEstado.set(String(f.estado), (porEstado.get(String(f.estado)) ?? 0) + 1);
-  const sinFacturas = historial !== null && mesesOrden.length === 0 && porEstado.size === 0;
-  const graficas = sinFacturas ? [
-    // Sin facturas no hay barras ni dona que dibujar: UN vacío de una línea en vez de dos tarjetas vacías lado a lado.
-    <Tarjeta key="vacio" titulo={t('costos_facturacion.facturado_por_mes')} contenida><NotaVacia titulo={t('costos_facturacion.sin_facturas_emitidas')}>{t('costos_facturacion.aparece_aqui_en_cuanto')}</NotaVacia></Tarjeta>,
-  ] : [
-    historial === null
-      ? <Tarjeta key="barras" titulo={t('costos_facturacion.facturado_por_mes')} estado="error" mensaje={t('costos_facturacion.no_se_pudo_leer_3')} reintentar />
-      : mesesOrden.length === 0
-        ? <Tarjeta key="barras" titulo={t('costos_facturacion.facturado_por_mes')} contenida><NotaVacia titulo={t('costos_facturacion.sin_facturas_emitidas')}>{t('costos_facturacion.aparece_aqui_en_cuanto')}</NotaVacia></Tarjeta>
-        : (
-          <Tarjeta key="barras" titulo={t('costos_facturacion.facturado_por_mes')} elevar entra="tarjeta">
-            <Columnas datos={mesesOrden.map((m) => ({ etiqueta: m, valor: porMes.get(m)! }))} etiqueta={t('costos_facturacion.facturado_por_mes')} formato="mxn" matiz={1} />
-            {historial.truncado ? <p className="adm-din-nota">{t('costos_facturacion.historial_recortado')}</p> : null}
-          </Tarjeta>
-        ),
-    historial === null
-      ? <Tarjeta key="dona" titulo={t('costos_facturacion.facturas_por_estado')} estado="error" mensaje={t('costos_facturacion.no_se_pudo_leer_3')} reintentar />
-      : porEstado.size === 0
-        ? <Tarjeta key="dona" titulo={t('costos_facturacion.facturas_por_estado')} contenida><NotaVacia titulo={t('costos_facturacion.sin_facturas_emitidas')}>{t('costos_facturacion.aparece_aqui_en_cuanto')}</NotaVacia></Tarjeta>
-        : (
-          <Tarjeta key="dona" titulo={t('costos_facturacion.facturas_por_estado')} elevar entra="tarjeta">
-            <DonaMini gajos={[...porEstado.entries()].map(([estado, valor]) => ({ etiqueta: rotuloFactura(estado, t), valor }))} etiqueta={t('costos_facturacion.facturas_por_estado')} formato="numero" matiz={8} />
-          </Tarjeta>
-        ),
-  ];
+  // La frase de hoy: cuántas flotas tienen plan y cuántos planes se pueden contratar. Sin lectura, la frase general.
+  const apoyo = flotas === null || suscripciones === null ? t('costos_facturacion.lo_que_likida_cobra')
+    : planes !== null && hayStripe ? t('din4f.cf_frase', { n: conSuscripcion, m: flotas.length, c: contables ?? 0, p: planes.length })
+      : t('din4f.cf_frase_flotas', { n: conSuscripcion, m: flotas.length });
 
   return (
     <EsqueletoPanelCifras
-      titulo={t('costos_facturacion.facturacion')} apoyo={t('costos_facturacion.lo_que_likida_cobra')}
-      etiquetaCifras={t('costos_facturacion.cobro_de_la_mensualidad')} cifras={observadas(cifras, t('a1r4.observado'))} graficas={graficas} variante="8-4"
+      titulo={t('costos_facturacion.planes_y_cobro')} apoyo={apoyo}
+      etiquetaCifras={t('costos_facturacion.cobro_de_la_mensualidad')} cifras={observadas(cifras, t('a1r4.observado'))}
       avisos={(() => {
         // Como máximo UN aviso de una línea (Rovaq): si faltan varias conexiones se dicen juntas y el detalle queda tras «Ver más».
         const faltas: Array<{ tono: 'warn' | 'error'; titulo: string; texto?: string }> = [];
@@ -475,13 +439,6 @@ export default async function CostosFacturacionPage({ searchParams }: { searchPa
           </>
         ) : null}
       </Tarjeta>
-
-      <Disclosure titulo={t('costos_facturacion.lo_que_aun_no')} resumen={t('neg5.cf_mrr_resumen')}>
-        <p className="adm-din-nota">
-          
-          {t('costos_facturacion.el_ingreso_recurrente_por')}
-        </p>
-      </Disclosure>
       {r === null ? <EstadoError reintentar>{t('costos_facturacion.no_se_pudo_leer_6')}</EstadoError> : null}
       </div>
     </EsqueletoPanelCifras>
