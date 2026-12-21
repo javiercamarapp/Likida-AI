@@ -1,114 +1,93 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const dobles = vi.hoisted(() => ({ requireSuperadmin: vi.fn(), leerTablero: vi.fn() }));
+const dobles = vi.hoisted(() => ({
+  fuera: null as null | { ok: false; motivo: 'cifras_fuera_del_cierre'; fuera: string[] },
+  requireSuperadmin: vi.fn(), leerVistaCierre: vi.fn(), cobradoDelMesAnterior: vi.fn(), leerUpdateInversionistas: vi.fn(),
+}));
 
 vi.mock('@/lib/auth/guard', () => ({ requireSuperadmin: dobles.requireSuperadmin }));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: vi.fn() }));
 vi.mock('@/lib/saas/transferencia', () => ({ listarFacturasSaas: vi.fn(), TECHO_FACTURAS_SAAS: 2000 }));
 vi.mock('@/lib/admin/negocio', () => ({ costoIaVentana: vi.fn() }));
-vi.mock('@/lib/backoffice/tablero', async (importar) => ({
-  ...(await importar<typeof import('@/lib/backoffice/tablero')>()),
-  leerTablero: dobles.leerTablero,
+vi.mock('@/lib/admin/acciones_riesgo', () => ({ pasoExtraSuperadmin: vi.fn(), anotarAccionAdmin: vi.fn(), AVISO_SIN_BITACORA: ' (sin bitácora)' }));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('@/lib/backoffice/cierre', async (importar) => ({
+  ...(await importar<typeof import('@/lib/backoffice/cierre')>()),
+  leerVistaCierre: dobles.leerVistaCierre,
+  cobradoDelMesAnterior: dobles.cobradoDelMesAnterior,
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => '/admin/back-office', useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/lib/backoffice/reporte', async (importar) => { const real = await importar<typeof import('@/lib/backoffice/reporte')>(); return ({
+  ...real,
+  leerUpdateInversionistas: dobles.leerUpdateInversionistas,
+  armarUpdateInversionistas: (...a: Parameters<typeof import('@/lib/backoffice/reporte')['armarUpdateInversionistas']>) => dobles.fuera ?? real.armarUpdateInversionistas(...a),
+}); });
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => '/admin/back-office', useSearchParams: () => new URLSearchParams() }));
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 
 import BackOfficePage from './page';
-import { armarTablero, AREAS, type DatosTablero } from '@/lib/backoffice/tablero';
+import { armarCierre, comprobaciones, type CierreGuardado, type FacturaInsumo, type InsumosCierre, type VistaCierre } from '@/lib/backoffice/cierre';
 import { NO_DISPONIBLE, OK } from '@/lib/backoffice/lectura';
-import type { FacturaInsumo } from '@/lib/backoffice/cierre';
 
-const P = '2026-11-01';
-const HOY = '2026-11-16';
-const sinTablas: DatosTablero = {
-  periodo: P, hoy: HOY, entidad: NO_DISPONIBLE, facturas: NO_DISPONIBLE, gastos: NO_DISPONIBLE, comisiones: NO_DISPONIBLE,
-  contratos: NO_DISPONIBLE, obligaciones: NO_DISPONIBLE, cierres: NO_DISPONIBLE,
+const P = '2024-03-01';
+const fac: FacturaInsumo = {
+  id: 'f1', tenantId: 't1', tenantNombre: 'Flota Uno', estado: 'pagada', periodoInicio: P, totalCent: 116000, subtotalCent: 100000, ivaCent: 16000,
+  creadaEn: '2024-03-01T12:00:00Z', pagadaEn: '2024-03-15T16:00:00Z', conciliadaEn: '2024-03-15T16:00:00Z', referenciaBanco: 'SPEI 1',
 };
-const fac = (o: Partial<FacturaInsumo> = {}): FacturaInsumo => ({
-  id: 'f', tenantId: 't1', tenantNombre: 'Flota Uno', estado: 'pagada', periodoInicio: P, totalCent: 116000, subtotalCent: 100000, ivaCent: 16000,
-  creadaEn: '2026-11-01T12:00:00Z', pagadaEn: '2026-11-10T16:00:00Z', conciliadaEn: '2026-11-10T16:00:00Z', referenciaBanco: 'SPEI 1', ...o,
+const insumos = (o: Partial<InsumosCierre> = {}): InsumosCierre => ({
+  periodo: P, facturas: OK([fac]), facturasTruncadas: false, cobradoSql: OK(116000), costoIa: OK({ totalUsd: 0, porTenantUsd: [] }), tipoCambio: 17,
+  gastos: OK([]), comisiones: OK({ periodo: P, devengadoCent: 0, clawbackCent: 0, pagadoCent: 0 }), movimientos: NO_DISPONIBLE, ...o,
 });
-const html = async (datos: DatosTablero) => {
-  dobles.leerTablero.mockResolvedValue(armarTablero(datos));
-  return renderToStaticMarkup(await BackOfficePage());
+const guardado = (o: Partial<CierreGuardado> = {}): CierreGuardado => ({
+  periodo: P, estado: 'abierto', netoCent: 100000, tipoCambio: 17, snapshot: null, cerradoPor: null, cerradoEn: null, actualizadoEn: '2024-04-02T12:00:00Z', ...o,
+});
+const vista = (i: InsumosCierre = insumos(), o: Partial<VistaCierre> = {}): VistaCierre => {
+  const cierre = armarCierre(i, P);
+  return { periodo: P, guardado: OK(guardado()), origen: 'en_vivo', cierre, comprobaciones: comprobaciones(cierre, i, { netoCent: 100000 }), ...o };
+};
+const html = async (v: VistaCierre) => {
+  dobles.leerVistaCierre.mockResolvedValue(v);
+  return renderToStaticMarkup(await BackOfficePage({ searchParams: Promise.resolve({ mes: P }) }));
 };
 
 beforeEach(() => {
+  dobles.fuera = null;
   dobles.requireSuperadmin.mockReset().mockResolvedValue({ userId: 'u1', rol: 'superadmin' });
-  dobles.leerTablero.mockReset();
+  dobles.leerVistaCierre.mockReset();
+  dobles.cobradoDelMesAnterior.mockReset().mockResolvedValue(null);
+  dobles.leerUpdateInversionistas.mockReset().mockResolvedValue(OK(null));
 });
 
-describe('Back-office · Tablero', () => {
-  it('la puerta va en el render: sin superadmin no se lee ni se pinta nada', async () => {
+describe('Reportes · Update a inversionistas', () => {
+  it('la puerta va en el render: sin superadmin no se lee nada', async () => {
     dobles.requireSuperadmin.mockRejectedValue(new Error('NEXT_REDIRECT'));
     await expect(BackOfficePage()).rejects.toThrow('NEXT_REDIRECT');
-    expect(dobles.leerTablero).not.toHaveBeenCalled();
+    expect(dobles.leerVistaCierre).not.toHaveBeenCalled();
   });
 
-  it('con ninguna tabla: «No disponible. No es cero.», contabilidad bloqueada por la entidad, nómina «Compra, no construye» y el candado fijo', async () => {
-    const h = await html(sinTablas);
-    expect(h).toContain('No disponible. No es cero.');
-    expect(h).toContain('Bloqueada: falta entidad');
-    expect(h).toContain('Compra, no construye');
-    expect(h).toContain('Likida aún no tiene razón social ni RFC propios');
-    // Nada se convierte en un cero que parezca medición.
-    expect(h).not.toContain('$0.00');
+  it('el update a inversionistas se muestra con el orden fijo, se descarga y nunca se envía', async () => {
+    const h = await html(vista());
+    expect(h).toContain('Update a inversionistas');
+    for (const s of ['TL;DR', 'MÉTRICAS', 'CONSTRUIDO', 'APRENDIDO', 'VIENE', 'ASKS', 'GRACIAS']) expect(h, s).toContain(s);
+    expect(h.indexOf('TL;DR')).toBeLessThan(h.indexOf('MÉTRICAS'));
+    expect(h.indexOf('ASKS')).toBeLessThan(h.indexOf('GRACIAS'));
+    expect(h).toContain('download="update-2024-03.md"');
+    expect(h).toContain('nunca se envía desde aquí');
+    expect(h).toContain('Guardar borrador');
   });
 
-  it('pinta las ocho áreas, cada una con su enlace', async () => {
-    const h = await html(sinTablas);
-    for (const t of ['Facturación y cobro', 'Contabilidad y fiscal', 'Gastos y proveedores', 'Pagos a vendedores', 'Nómina y contratistas', 'Legal y contratos', 'Compliance', 'Reporting']) {
-      expect(h, t).toContain(t);
-    }
-    expect(AREAS).toHaveLength(8);
-    for (const href of ['/admin/cobranza', '/admin/costos-facturacion', '/admin/facturas', '/admin/back-office/contabilidad', '/admin/back-office/gastos', '/admin/back-office/comisiones', '/admin/back-office/contratistas', '/admin/back-office/contratos', '/admin/compliance', '/admin/back-office/cierre']) {
-      expect(h, href).toContain(`href="${href}"`);
-    }
-    // Un solo marco de página y el título es el nombre de la entrada del menú.
-    expect(h.match(/<h1/g)).toHaveLength(1);
-    expect(h).toContain('Tablero');
+  it('sin borrador del cierre guardado no ofrece guardar el update', async () => {
+    const h = await html(vista(insumos(), { guardado: OK(null) }));
+    expect(h).toContain('Para guardarlo, genera primero el borrador del cierre');
+    expect(h).not.toContain('Guardar borrador');
   });
 
-  it('Fase 4f: con facturas leídas NO repite cobrado ni por cobrar (viven en Facturación): solo el área operativa y el enlace', async () => {
-    const h = await html({
-      ...sinTablas,
-      facturas: OK({ filas: [fac(), fac({ id: 'p', estado: 'pendiente', pagadaEn: null, conciliadaEn: null, referenciaBanco: null })], truncada: false }),
-    });
-    expect(h).not.toContain('$1,160.00');
-    expect(h).not.toContain('Cobrado del mes');
-    expect(h).not.toContain('Por cobrar');
-    expect(h).toContain('Operativa');
-    expect(h).toContain('Áreas operativas: 2 de 8.');
-    // Una sola línea lleva al dinero: Facturación, Gastos y Comisiones.
-    for (const href of ['/admin/cobranza', '/admin/back-office/gastos', '/admin/back-office/comisiones']) expect(h, href).toContain(`href="${href}"`);
-  });
-
-  it('sin cobros no hay DSO: dice que no se reporta, no 0 días', async () => {
-    const h = await html({ ...sinTablas, facturas: OK({ filas: [], truncada: false }) });
-    expect(h).toContain('Sin cobros: no se reporta');
-    expect(h).not.toContain('0 días ·');
-  });
-
-  it('una lista recortada no se presenta como completa', async () => {
-    const h = await html({ ...sinTablas, facturas: OK({ filas: [fac()], truncada: true }) });
-    expect(h).toContain('La lista llegó recortada');
-  });
-
-  it('Fase 4f: sin el bloque «No medido» ni gastos conciliados; el % de automatización declara su método y su corte', async () => {
-    const h = await html(sinTablas);
-    expect(h).not.toContain('No medido');
-    expect(h).not.toContain('Gastos conciliados');
-    expect(h).toContain('Estimado al corte 2026-08-15');
-    expect(h).toContain('No aplica: se compra');
-  });
-
-  it('con RFC propio el candado desaparece y contabilidad sigue a su fuente', async () => {
-    const h = await html({
-      ...sinTablas, obligaciones: OK([{ clave: 'iva', estado_catalogo: 'pendiente_de_contador' }]),
-      entidad: OK({ razonSocial: 'Likida SAPI', rfc: 'LIK261101ABA', regimenFiscal: null, domicilioFiscalCp: null, constituidaEl: null, actualizadaPor: null, actualizadaEn: null }),
-    });
-    expect(h).not.toContain('Likida aún no tiene razón social ni RFC propios');
-    expect(h).not.toContain('Bloqueada: falta entidad');
+  it('con una cifra fuera del cierre no se ofrece el texto ni la descarga (nunca un hueco relleno)', async () => {
+    dobles.fuera = { ok: false, motivo: 'cifras_fuera_del_cierre', fuera: ['$999'] };
+    const h = await html(vista());
+    expect(h).toContain('$999');
+    expect(h).not.toContain('download="update-');
+    expect(h).not.toContain('Guardar borrador');
+    expect(h).toContain('/admin/back-office/cierre?mes=2024-03-01');
   });
 });

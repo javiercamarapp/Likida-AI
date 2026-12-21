@@ -1,5 +1,4 @@
 import { cache } from 'react';
-import Link from 'next/link';
 import { getResumenNegocio } from '@/lib/admin/negocio';
 import { getAdquisicion } from '@/lib/admin/adquisicion';
 import { listarCampanasConTotal, estadoIntegracionAds } from '@/lib/admin/campanas';
@@ -11,13 +10,9 @@ import { getEmbudoActivacion } from '@/lib/admin/instrumentacion';
 import { numero, fechaCorta, porcentaje, usd } from '@/lib/formato';
 import { ahoraMs } from '@/lib/saludo';
 import { getT } from '@/lib/i18n/servidor';
-import { Aviso, Tarjeta, TablaBase } from '../../ui-v2/componentes';
-import { BarList, TiraCifras, type PropsCifra } from '../../ui-v2/graficas';
-import { uniformes } from '../cifras-uniformes';
-import { observadas } from '../sello-observado';
-import './embudo.css';
-
-import { NotaVacia } from '../nota-vacia';
+import { BarrasH, Embudo } from '@/app/ui-proto/graficas';
+import { FilaKpi, Insignia, Kpi, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
+import { CifraBo } from '../bo/cifra-bo';
 import { leerONull } from '@/lib/observability/leer_o_null';
 // ═══════════════════════════════════════════════════════════════════════════
 // BLOQUES DE CRECIMIENTO (R9c): cada bloque es un componente de servidor async con su propia lectura, envuelto por `page.tsx` en su
@@ -41,31 +36,23 @@ export async function BloqueEmbudoAdquisicion() {
   const { t: ta } = await getT('admin_dinero');
   const { t: tf } = await getT('admin_flotas');
   const prospectos = await prospectosPorEstado();
-  // El embudo de ADQUISICIÓN — real desde la 0105. Los prospectos del censo por estado del kanban. Es pipeline de PROSPECTOS, no de usuarios:
-  // la conversión que se muestra es cerrados/total, y con cero cerrados se dice "sin cierres todavía" — jamás un 0% con cara de medición.
-  if (prospectos === null) {
-    return <Tarjeta titulo={ta('crecimiento_bloques.embudo_de_adquisicion')} estado="error" mensaje={ta('crecimiento_bloques.no_se_pudo_leer_2')} reintentar />;
-  }
+  // El embudo de ADQUISICIÓN: los prospectos del censo por etapa. La conversión es cerrados/total y con cero cerrados se dice «sin cierres
+  // todavía», jamás un 0 % con cara de medición.
+  if (prospectos === null) return <Tarjeta titulo={ta('crecimiento_bloques.embudo_de_adquisicion')}><Vacio titulo={ta('crecimiento_bloques.no_se_pudo_leer_2')} icono="alert" /></Tarjeta>;
   if (prospectos.total === 0) {
-    return <Tarjeta titulo={ta('crecimiento_bloques.embudo_de_adquisicion')} contenida><NotaVacia titulo={ta('crecimiento_bloques.sin_prospectos_en_el')}>{ta('crecimiento_bloques.aparecen_cuando_el_cerebro')}</NotaVacia></Tarjeta>;
+    return <Tarjeta titulo={ta('crecimiento_bloques.embudo_de_adquisicion')}><Vacio titulo={ta('crecimiento_bloques.sin_prospectos_en_el')} sub={ta('crecimiento_bloques.aparecen_cuando_el_cerebro')} icono="filter" /></Tarjeta>;
   }
   const { porEstado } = prospectos;
-  // (16) Barras proporcionales y de color SOLO para las etapas con prospectos; las que valen 0 se dicen en UNA línea en vez de diez
-  // filas de «0» con 20 px de alto cada una sin señal visual.
-  const etapas = ESTADOS_PROSPECTO.filter((e) => e.valor !== 'lost').map((e) => ({ clave: e.valor, etiqueta: e.rotulo, valor: porEstado[e.valor] }));
-  const conGente = etapas.filter((e) => e.valor > 0);
+  // Barras SOLO para las etapas con prospectos; las que valen 0 se dicen en UNA línea.
+  const etapas = ESTADOS_PROSPECTO.filter((e) => e.valor !== 'lost').map((e) => ({ etiqueta: e.rotulo, valor: porEstado[e.valor] }));
   const vacias = etapas.filter((e) => e.valor === 0);
   return (
     <Tarjeta titulo={ta('crecimiento_bloques.embudo_de_adquisicion_prospectos', { total: numero(prospectos.total) })}>
-      {/* Barra de 6 px, radio 999 y pista tenue (Rovaq `barlist`), con la cifra exacta a la derecha. */}
-      <BarList etiqueta={ta('crecimiento_bloques.prospectos_por_estado')} items={conGente.map((e) => ({ clave: e.clave, etiqueta: e.etiqueta, valor: e.valor, texto: numero(e.valor) }))} />
-      {vacias.length > 0 && (
-        <p className="adm-din-nota">{ta('crecimiento_bloques.sin_prospectos_todavia_en', { etapas: vacias.map((e) => e.etiqueta).join(', ') })}</p>
-      )}
-      <p className="adm-din-nota">
+      <Embudo filas={etapas.filter((e) => e.valor > 0)} />
+      {vacias.length > 0 ? <p className="muted sm mt">{ta('crecimiento_bloques.sin_prospectos_todavia_en', { etapas: vacias.map((e) => e.etiqueta).join(', ') })}</p> : null}
+      <p className="muted sm mt">
         {porEstado.won > 0 ? ta('crecimiento_bloques.conversion_a_cierre_de', { won: porEstado.won, total: numero(prospectos.total) }) : ta('crecimiento_bloques.sin_cierres_todavia_la')}
-        {porEstado.lost > 0 && ` ${tf('cf6.crec_perdidos', { n: numero(porEstado.lost) })}`}
-        {' '}{tf('cf6.crec_detalle_a')}<Link href="/admin/vendedores">{tf('cf6.crec_vendedores')}</Link>{tf('cf6.crec_detalle_b')}<Link href="/admin/aprobaciones">{tf('cf6.crec_aprobaciones')}</Link>{tf('cf6.crec_punto')}
+        {porEstado.lost > 0 ? ` ${tf('cf6.crec_perdidos', { n: numero(porEstado.lost) })}` : null}
       </p>
     </Tarjeta>
   );
@@ -74,8 +61,14 @@ export async function BloqueEmbudoAdquisicion() {
 /** Alertas de adquisición (panel-de-adquisicion §5): avisos, no tarjetas; si la lectura cae, lo dicen los dos bloques de abajo. */
 export async function BloqueAlertasAdquisicion() {
   const adquisicion = await adquisicionAdmin();
-  if (adquisicion === null || adquisicion.alertas.length === 0) return null;
-  return <>{adquisicion.alertas.map((a) => <Aviso key={`${a.id}-${a.titulo}`} tono="warn" titulo={a.titulo}>{a.detalle}</Aviso>)}</>;
+  if (adquisicion === null) return null;
+  return (
+    <>
+      {adquisicion.alertas.map((a) => (
+        <div key={`${a.id}-${a.titulo}`} className="card soft mb" role="status"><div className="card-b"><Insignia tono="alerta">{a.titulo}</Insignia> <span className="muted">{a.detalle}</span></div></div>
+      ))}
+    </>
+  );
 }
 
 /** Costo por lead por fuente (panel-de-adquisicion §2): costo real solo donde es $0 POR DISEÑO; donde falta la integración de gasto se dice,
@@ -84,31 +77,21 @@ export async function BloqueCostoLead() {
   const { t: ta } = await getT('admin_dinero');
   const { t: tf } = await getT('admin_flotas');
   const adquisicion = await adquisicionAdmin();
-  if (adquisicion === null) {
-    return <Tarjeta titulo={ta('crecimiento_bloques.costo_por_lead_y')} estado="error" mensaje={ta('crecimiento_bloques.no_se_pudo_leer_3')} reintentar />;
-  }
+  if (adquisicion === null) return <Tarjeta titulo={ta('crecimiento_bloques.costo_por_lead_y')}><Vacio titulo={ta('crecimiento_bloques.no_se_pudo_leer_3')} icono="alert" /></Tarjeta>;
   return (
-    <Tarjeta titulo={ta('crecimiento_bloques.costo_por_lead_por')} estado={adquisicion.porFuente.length === 0 ? 'vacio' : 'ok'} mensaje={ta('crecimiento_bloques.sin_leads_capturados')} detalle={ta('crecimiento_bloques.aparece_en_cuanto_entra')} contenida>
-      <TablaBase
-        etiqueta={ta('crecimiento_bloques.costo_por_lead_por')} idFila={(f) => f.fuente} tarjetaMovil filas={adquisicion.porFuente}
-        columnas={[
-          { id: 'fuente', titulo: ta('crecimiento_bloques.fuente'), principal: true, celda: (f) => f.fuente },
-          { id: 'leads', titulo: ta('crecimiento_bloques.leads'), alinear: 'der', celda: (f) => numero(f.leads) },
-          { id: 'ultimo', titulo: ta('crecimiento_bloques.ultimo'), alinear: 'der', celda: (f) => (f.ultimoCapturado ? fechaCorta(f.ultimoCapturado) : '—') },
-          {
-            id: 'costo', titulo: ta('crecimiento_bloques.costo_por_lead'), alinear: 'der',
-            celda: (f) => (
-              <>
-                {f.costo ? usd(f.costo.usd) : tf('cf6.crec_no_disponible')}
-                <span className="adm-din-sub">{f.costoNota}</span>
-              </>
-            ),
-          },
-        ]}
+    <Tarjeta titulo={ta('crecimiento_bloques.costo_por_lead_por')} variante="flush">
+      <Tabla
+        etiqueta={ta('crecimiento_bloques.costo_por_lead_por')}
+        columnas={[{ titulo: ta('crecimiento_bloques.fuente') }, { titulo: ta('crecimiento_bloques.leads'), num: true }, { titulo: ta('crecimiento_bloques.ultimo') }, { titulo: ta('crecimiento_bloques.costo_por_lead') }]}
+        vacio={{ titulo: ta('crecimiento_bloques.sin_leads_capturados'), sub: ta('crecimiento_bloques.aparece_en_cuanto_entra'), icono: 'users' }}
+        filas={adquisicion.porFuente.map((f) => ({
+          clave: f.fuente,
+          celdas: [
+            <b key="f">{f.fuente}</b>, numero(f.leads), f.ultimoCapturado ? fechaCorta(f.ultimoCapturado) : '—',
+            <span key="c" className="bo-dos"><span>{f.costo ? usd(f.costo.usd) : tf('cf6.crec_no_disponible')}</span><span className="muted sm">{f.costoNota}</span></span>,
+          ],
+        }))}
       />
-      {adquisicion.sinFuenteDeDatos.length > 0 ? (
-        <p className="adm-din-nota">{tf('cf6.crec_alertas_sin_fuente', { lista: adquisicion.sinFuenteDeDatos.map((s) => `${s.alerta} (${s.falta})`).join(' · ') })}</p>
-      ) : null}
     </Tarjeta>
   );
 }
@@ -118,61 +101,37 @@ export async function BloqueCampanas() {
   const { t: ta } = await getT('admin_dinero');
   const { t: tf } = await getT('admin_flotas');
   const [adquisicion, campanas] = await Promise.all([adquisicionAdmin(), campanasAdmin()]);
-  const integracionAds = estadoIntegracionAds();
+  if (campanas === null) return <Tarjeta titulo={ta('crecimiento_bloques.control_de_campanas')}><Vacio titulo={ta('crecimiento_bloques.no_se_pudieron_leer')} icono="alert" /></Tarjeta>;
   return (
-    <Tarjeta titulo={ta('crecimiento_bloques.control_de_campanas')} estado={campanas === null ? 'error' : 'ok'} mensaje={ta('crecimiento_bloques.no_se_pudieron_leer')} reintentar>
-      {campanas !== null ? (
-        <>
-          <ControlCampanas
-            campanas={campanas.campanas}
-            integracion={{ metaConfigurada: integracionAds.metaConfigurada }}
-            leadsAds={(adquisicion?.porFuente ?? []).filter((f) => f.fuente === 'ads' || f.fuente === 'ads-meta' || f.fuente === 'ads-google').reduce((n, f) => n + f.leads, 0)}
-            pausar={accionPausarCampana}
-            refrescar={accionRefrescarGasto}
-          />
-          {campanas.total > campanas.campanas.length ? (
-            <Aviso tono="warn">{tf('cf6.crec_se_muestran', { n: campanas.campanas.length, total: campanas.total })}</Aviso>
-          ) : null}
-        </>
-      ) : null}
+    <Tarjeta titulo={ta('crecimiento_bloques.control_de_campanas')} variante="flush">
+      <ControlCampanas
+        campanas={campanas.campanas}
+        integracion={{ metaConfigurada: estadoIntegracionAds().metaConfigurada }}
+        leadsAds={(adquisicion?.porFuente ?? []).filter((f) => f.fuente === 'ads' || f.fuente === 'ads-meta' || f.fuente === 'ads-google').reduce((n, f) => n + f.leads, 0)}
+        pausar={accionPausarCampana}
+        refrescar={accionRefrescarGasto}
+      />
+      {campanas.total > campanas.campanas.length ? <p className="muted sm bo-pie">{tf('cf6.crec_se_muestran', { n: campanas.campanas.length, total: campanas.total })}</p> : null}
     </Tarjeta>
   );
 }
 
 export async function BloqueActivacion() {
   const { t: ta } = await getT('admin_dinero');
-  const [embudoActivacion, { t }] = await Promise.all([embudoActivacionAdmin(), getT('graficas')]);
-  // El embudo de ACTIVACIÓN — la mitad de producto (0251), contado en la base: altas → con al menos una liquidación → con suscripción de pago
-  // activa. Con null se dice «no se pudo leer»; con ceros se dicen los ceros — son conteos reales, no encuadre.
-  if (embudoActivacion === null) {
-    return <Tarjeta titulo={ta('crecimiento_bloques.embudo_de_activacion')} estado="error" mensaje={ta('crecimiento_bloques.no_se_pudo_leer_4')} reintentar />;
-  }
+  const [e, { t }] = await Promise.all([embudoActivacionAdmin(), getT('graficas')]);
+  // La mitad de PRODUCTO (0251), contada en la base: altas → con al menos una liquidación → con suscripción activa. Los ceros son conteos reales.
+  if (e === null) return <Tarjeta titulo={ta('crecimiento_bloques.embudo_de_activacion')}><Vacio titulo={ta('crecimiento_bloques.no_se_pudo_leer_4')} icono="alert" /></Tarjeta>;
+  // La conversión contra la etapa anterior solo existe si esa etapa tiene base.
+  const con = (etiqueta: string, v: number, previo: number) => ({ etiqueta: previo > 0 ? `${etiqueta} · ${porcentaje((v / previo) * 100, 0)}` : etiqueta, valor: v });
   return (
-    <Tarjeta titulo={ta('crecimiento_bloques.embudo_de_activacion_de')} elevar entra="tarjeta">
-      {/* Con los tres conteos en cero el embudo se pinta «vacío»; aquí el cero es un dato real y se dice como tal. */}
-      {embudoActivacion.altas + embudoActivacion.activadas + embudoActivacion.dePago === 0 ? (
-        <p className="adm-din-nota">{t('crecimiento.activacion.ceros')}</p>
-      ) : (
-        <BarList
-          etiqueta={ta('crecimiento_bloques.flotas_por_etapa_de')}
-          items={[
-            { clave: 'altas', etiqueta: ta('crecimiento_bloques.flotas_dadas_de_alta'), valor: embudoActivacion.altas, texto: numero(embudoActivacion.altas) },
-            ...[
-              { clave: 'activadas', etiqueta: ta('crecimiento_bloques.activadas_con_al_menos'), valor: embudoActivacion.activadas, previo: embudoActivacion.altas },
-              { clave: 'pago', etiqueta: ta('crecimiento_bloques.de_pago_suscripcion_activa'), valor: embudoActivacion.dePago, previo: embudoActivacion.activadas },
-            ].map((x) => ({
-              clave: x.clave, etiqueta: x.etiqueta, valor: x.valor,
-              // La conversión contra la etapa anterior solo existe si esa etapa tiene base: sin base no se inventa una tasa.
-              texto: x.previo > 0 ? `${numero(x.valor)} · ${porcentaje((x.valor / x.previo) * 100, 0)}` : numero(x.valor),
-            })),
-          ]}
-        />
+    <Tarjeta titulo={ta('crecimiento_bloques.embudo_de_activacion_de')}>
+      {e.altas + e.activadas + e.dePago === 0 ? <p className="muted">{t('crecimiento.activacion.ceros')}</p> : (
+        <BarrasH filas={[
+          { etiqueta: ta('crecimiento_bloques.flotas_dadas_de_alta'), valor: e.altas },
+          con(ta('crecimiento_bloques.activadas_con_al_menos'), e.activadas, e.altas), con(ta('crecimiento_bloques.de_pago_suscripcion_activa'), e.dePago, e.activadas),
+        ]} />
       )}
-      <p className="adm-din-nota">
-        
-        {ta('crecimiento_bloques.contado_en_la_base')}
-        {embudoActivacion.dePago === 0 && ta('crecimiento_bloques.el_cero_de_de')}
-      </p>
+      <p className="muted sm mt">{ta('crecimiento_bloques.contado_en_la_base')}{e.dePago === 0 ? ta('crecimiento_bloques.el_cero_de_de') : null}</p>
     </Tarjeta>
   );
 }
@@ -183,21 +142,16 @@ export async function BloqueActivacion() {
  */
 export async function BloqueCifrasCrecimiento() {
   const { t: ta } = await getT('admin_dinero');
+  const { t: tb } = await getT('admin_bo');
   const [r, prospectos, embudo] = await Promise.all([resumenNegocio(), prospectosPorEstado(), embudoActivacionAdmin()]);
-  const ERR = { estado: 'error' as const, reintentar: true };
-  const rotulo = ta('a1r4.observado');
-  const cifras: PropsCifra[] = [
-    prospectos === null
-      ? { etiqueta: ta('a1r4.cr_prospectos'), valor: null, ...ERR }
-      : { etiqueta: ta('a1r4.cr_prospectos'), valor: prospectos.total, formato: 'entero', href: '/admin/mapa-prospectos' },
-    embudo === null
-      ? { etiqueta: ta('a1r4.cr_flotas_alta'), valor: null, ...ERR }
-      : { etiqueta: ta('a1r4.cr_flotas_alta'), valor: embudo.altas, formato: 'entero', nota: ta('a1r4.cr_de_pago', { n: numero(embudo.dePago) }) },
-    r === null
-      ? { etiqueta: ta('crecimiento_bloques.viajes_procesados'), valor: null, ...ERR }
-      : { etiqueta: ta('crecimiento_bloques.viajes_procesados'), valor: r.viajesProcesados, formato: 'entero' },
-  ];
-  return <TiraCifras etiqueta={ta('din4f.ad_cifras')} items={observadas(uniformes(cifras), rotulo)} entra="seccion" />;
+  const cifra = (v: number | null | undefined) => <CifraBo valor={v} sinDato={tb('comun.sin_dato')} />;
+  return (
+    <FilaKpi columnas={3}>
+      <Kpi tono="dark" etiqueta={ta('a1r4.cr_prospectos')} valor={cifra(prospectos?.total)} href="/admin/mapa-prospectos" />
+      <Kpi etiqueta={ta('a1r4.cr_flotas_alta')} valor={cifra(embudo?.altas)} sub={embudo ? ta('a1r4.cr_de_pago', { n: numero(embudo.dePago) }) : undefined} />
+      <Kpi etiqueta={ta('crecimiento_bloques.viajes_procesados')} valor={cifra(r?.viajesProcesados)} />
+    </FilaKpi>
+  );
 }
 
 /** La frase de hoy (Fase 4f): prospectos en el embudo y flotas dadas de alta y de pago, con las mismas lecturas de los bloques. */
@@ -206,4 +160,10 @@ export async function fraseAdquisicion(): Promise<string> {
   const [prospectos, embudo] = await Promise.all([prospectosPorEstado(), embudoActivacionAdmin()]);
   if (prospectos === null || embudo === null) return ta('crecimiento.de_donde_vienen_los');
   return ta('din4f.ad_frase', { p: numero(prospectos.total), a: numero(embudo.altas), d: numero(embudo.dePago) });
+}
+
+/** El embudo de prospectos como filas de CSV; `null` si no se pudo leer (no se ofrece un archivo de ceros). */
+export async function filasEmbudo(): Promise<Array<[string, number]> | null> {
+  const p = await prospectosPorEstado();
+  return p === null ? null : ESTADOS_PROSPECTO.map((e) => [e.rotulo, p.porEstado[e.valor]]);
 }

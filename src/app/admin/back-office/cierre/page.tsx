@@ -4,66 +4,60 @@ import { fechaHoraMx, mxn, numero } from '@/lib/formato';
 import { getT, idiomaActual } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { candadoDeEntidad, leerEntidad } from '@/lib/backoffice/entidad';
-import { cobradoDelMesAnterior, leerVistaCierre, puedeMarcarseListo, type CierreMes, type Comprobacion, type EstadoComprobacion, type Faltante } from '@/lib/backoffice/cierre';
-import { armarUpdateInversionistas, leerUpdateInversionistas } from '@/lib/backoffice/reporte';
+import { leerVistaCierre, puedeMarcarseListo, type CierreMes, type EstadoComprobacion, type Faltante } from '@/lib/backoffice/cierre';
 import { desplazarMes, esPeriodo, etiquetaMes, mesDeMx } from '@/lib/backoffice/periodo';
 import { SelectorMes } from '../selector-mes';
-import {
-  Aviso, BotonEnlace, FilaTarjetas, FormaConAviso, StatusChip, TablaBase, Tarjeta, type TonoEstado,
-} from '@/app/ui-v2/componentes';
-import { BarList, type ItemBarList, type PropsCifra } from '@/app/ui-v2/graficas';
-import { EsqueletoPanelCifras } from '@/app/ui-v2/esqueletos';
-import { uniformes } from '../../cifras-uniformes';
-import { observadas } from '../../sello-observado';
+import { AREAS, ENLACES_AREA, leerTablero, type AreaId, type EstadoArea } from '@/lib/backoffice/tablero';
+import { leerONull } from '@/lib/observability/leer_o_null';
+import { BarrasH } from '@/app/ui-proto/graficas';
+import { EncabezadoPagina, FilaKpi, FilaLista, Insignia, Kpi, Lista, Rejilla, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { CifraBo } from '../../bo/cifra-bo';
+import { csvBo, Descarga, PestanasBo } from '../../bo/piezas-bo';
 import { FormasCierre } from './forma-cierre';
-import { accionGuardarUpdate } from './acciones';
 import { AYUDA_COMPROBACION, ROTULO_COMPROBACION, ROTULO_ESTADO_CIERRE, ROTULO_ESTADO_COMPROBACION, ROTULO_FALTANTE } from './rotulos';
-import '../../dinero.css';
-import '../../resumen.css';
-import '../tablero.css';
-import { NotaVacia } from '../../nota-vacia';
+import '../../bo/bo.css';
 
 export const dynamic = 'force-dynamic';
 
 type Tr = TrDe<'admin_backoffice'>;
 
-const TONO_COMPROBACION: Record<EstadoComprobacion, TonoEstado> = { ok: 'ok', falla: 'bad', no_evaluable: 'warn', aviso: 'warn' };
+type Clave = Parameters<Tr>[0];
+const TONO_COMPROBACION: Record<EstadoComprobacion, TonoInsignia> = { ok: 'ok', falla: 'critico', no_evaluable: 'alerta', aviso: 'alerta' };
+const TITULO_AREA: Record<AreaId, Clave> = {
+  facturacion: 'portada.area_facturacion', contabilidad: 'portada.area_contabilidad', gastos: 'portada.area_gastos', comisiones: 'portada.area_comisiones',
+  nomina: 'portada.area_nomina', legal: 'portada.area_legal', compliance: 'portada.area_compliance', reporting: 'portada.area_reporting',
+};
+const ESTADO_AREA: Record<EstadoArea, { clave: Clave; tono: TonoInsignia }> = {
+  operativa: { clave: 'portada.estado_operativa', tono: 'ok' }, bloqueada_entidad: { clave: 'portada.estado_bloqueada', tono: 'alerta' },
+  no_disponible: { clave: 'portada.estado_no_disponible', tono: 'gris' }, error: { clave: 'portada.estado_error', tono: 'critico' }, compra: { clave: 'portada.estado_compra', tono: 'gris' },
+};
 
-/** Una cifra que no se pudo armar: dice QUÉ falta, no «0». */
-function sinDato(etiqueta: string, faltantes: readonly Faltante[], relevantes: readonly Faltante[], t: Tr, tipo?: PropsCifra['tipo']): PropsCifra {
-  const f = faltantes.find((x) => relevantes.includes(x));
-  return { etiqueta, valor: null, estado: 'vacio', mensaje: f ? t('cierre.falta', { que: t(ROTULO_FALTANTE[f]) }) : t('bo.no_disponible'), tipo };
+interface CifraCierre { etiqueta: string; cent: number | null; sub: string }
+
+/** Las cuatro cifras del mes. Una que no se pudo armar dice QUÉ falta, no «0». */
+function cifrasDelCierre(c: CierreMes, t: Tr, cobradas: string): CifraCierre[] {
+  const falta = (relevantes: readonly Faltante[]) => {
+    const f = c.faltantes.find((x) => relevantes.includes(x));
+    return f ? t('cierre.falta', { que: t(ROTULO_FALTANTE[f]) }) : t('bo.no_disponible');
+  };
+  return [
+    {
+      etiqueta: t('cierre.c_ingresos'), cent: c.ingresosCobradosCent,
+      sub: c.ingresosCobradosCent === null ? falta(['facturas', 'facturas_truncadas', 'desglose_iva']) : c.ivaTrasladadoCent === null ? cobradas : `${cobradas} · ${t('cierre.c_iva')}: ${mxn(c.ivaTrasladadoCent / 100)}`,
+    },
+    { etiqueta: t('cierre.c_cogs'), cent: c.cogsIaCent, sub: c.cogsIaCent === null ? falta(['costo_ia', 'tipo_cambio']) : c.tipoCambio === null ? '' : t('cierre.cogs_nota', { tc: String(c.tipoCambio) }) },
+    { etiqueta: t('cierre.c_gastos'), cent: c.gastosCent, sub: c.gastosCent === null ? falta(['gastos']) : '' },
+    { etiqueta: t('cierre.c_neto_cifra'), cent: c.netoCent, sub: c.netoCent === null ? t('cierre.neto_falta', { faltantes: c.faltantes.map((f) => t(ROTULO_FALTANTE[f])).join(', ') || t('bo.no_disponible') }) : t('cierre.neto_nota') },
+  ];
 }
 
-/** Fase 4f: cuatro cifras. El IVA trasladado va en la nota de los ingresos y las comisiones en «Del cobrado al neto» (y en su pantalla). */
-function cifrasDeLaPantalla(c: CierreMes, t: Tr, tp: (clave: 'cierre.cobrado_nota', n: number) => string): PropsCifra[] {
-  const cent = (v: number | null): number | null => (v === null ? null : v / 100);
-  const eIng = t('cierre.c_ingresos');
-  const eCogs = t('cierre.c_cogs');
-  const eGas = t('cierre.c_gastos');
-  const eNeto = t('cierre.c_neto_cifra');
-  const FACT: Faltante[] = ['facturas', 'facturas_truncadas', 'desglose_iva'];
-  return [
-    c.ingresosCobradosCent === null
-      ? sinDato(eIng, c.faltantes, FACT, t)
-      : {
-        etiqueta: eIng, valor: cent(c.ingresosCobradosCent), formato: 'mxn',
-        nota: c.ivaTrasladadoCent === null ? tp('cierre.cobrado_nota', c.nCobradas ?? 0) : `${tp('cierre.cobrado_nota', c.nCobradas ?? 0)} · ${t('cierre.c_iva')}: ${mxn(c.ivaTrasladadoCent / 100)}`,
-      },
-    c.cogsIaCent === null
-      ? sinDato(eCogs, c.faltantes, ['costo_ia', 'tipo_cambio'], t, 'calculado')
-      : { etiqueta: eCogs, valor: cent(c.cogsIaCent), formato: 'mxn', tipo: 'calculado', nota: c.tipoCambio === null ? undefined : t('cierre.cogs_nota', { tc: String(c.tipoCambio) }) },
-    c.gastosCent === null
-      ? sinDato(eGas, c.faltantes, ['gastos'], t)
-      : { etiqueta: eGas, valor: cent(c.gastosCent), formato: 'mxn' },
-    c.netoCent === null
-      ? { etiqueta: eNeto, valor: null, estado: 'vacio', tipo: 'calculado', mensaje: t('cierre.neto_falta', { faltantes: c.faltantes.map((f) => t(ROTULO_FALTANTE[f])).join(', ') || t('bo.no_disponible') }) }
-      : { etiqueta: eNeto, valor: cent(c.netoCent), formato: 'mxn', tipo: 'calculado', nota: t('cierre.neto_nota') },
-  ];
+function Aviso({ tono, titulo, children }: { tono: TonoInsignia; titulo: string; children: string }) {
+  return <div className="card soft mb" role={tono === 'critico' ? 'alert' : 'status'}><div className="card-b"><Insignia tono={tono}>{titulo}</Insignia> <span className="muted">{children}</span></div></div>;
 }
 
 export default async function CierrePage({ searchParams }: { searchParams?: Promise<{ mes?: string }> }) {
   const { t, tp } = await getT('admin_backoffice');
+  const { t: tb } = await getT('admin_bo');
   // La puerta de la PÁGINA, no solo la del layout (lo que se lee aquí cruza todas las flotas con service role).
   await requireSuperadmin();
   const idioma = (await idiomaActual()) === 'en' ? 'en' : 'es';
@@ -73,9 +67,7 @@ export default async function CierrePage({ searchParams }: { searchParams?: Prom
   const periodo = esPeriodo(sp.mes) && sp.mes <= mesEnCurso ? sp.mes : porDefecto;
   const mesTerminado = periodo < mesEnCurso;
 
-  const [vista, entidad, cobradoAnterior, update] = await Promise.all([
-    leerVistaCierre(periodo), leerEntidad(), cobradoDelMesAnterior(periodo), leerUpdateInversionistas(periodo),
-  ]);
+  const [vista, entidad, tablero] = await Promise.all([leerVistaCierre(periodo), leerEntidad(), leerONull('admin.cierre.tablero', leerTablero)]);
   const candado = candadoDeEntidad(entidad);
   const c = vista.cierre;
   const guardado = vista.guardado.estado === 'ok' ? vista.guardado.dato : null;
@@ -83,90 +75,38 @@ export default async function CierrePage({ searchParams }: { searchParams?: Prom
   const tablaDisponible = vista.guardado.estado !== 'no_disponible';
   const puedeListo = puedeMarcarseListo(vista.comprobaciones);
 
-  const cifras = observadas(uniformes(cifrasDeLaPantalla(c, t, (clave, n) => tp(clave, n))), t('comun.observado'));
+  const cifras = cifrasDelCierre(c, t, tp('cierre.cobrado_nota', c.nCobradas ?? 0));
 
   // ── Avisos (a lo más dos): el estado del mes y el candado de la entidad ──
   const avisoMes = vista.guardado.estado === 'error'
-    ? <Aviso tono="error" titulo={t('cierre.aviso_no_leido')}>{t('cierre.aviso_no_leido_texto')}</Aviso>
+    ? <Aviso tono="critico" titulo={t('cierre.aviso_no_leido')}>{t('cierre.aviso_no_leido_texto')}</Aviso>
     : vista.origen === 'cerrado'
       ? <Aviso tono="ok" titulo={t('cierre.aviso_cerrado')}>{t('cierre.aviso_cerrado_texto', { cuando: fechaHoraMx(guardado?.cerradoEn, idioma) })}</Aviso>
       : !mesTerminado
-        ? <Aviso tono="info" titulo={t('cierre.aviso_en_curso')}>{t('cierre.aviso_en_curso_texto')}</Aviso>
+        ? <Aviso tono="gris" titulo={t('cierre.aviso_en_curso')}>{t('cierre.aviso_en_curso_texto')}</Aviso>
         : !tablaDisponible
-          ? <Aviso tono="warn" titulo={t('cierre.aviso_sin_tabla')}>{t('cierre.aviso_sin_tabla_texto')}</Aviso>
+          ? <Aviso tono="alerta" titulo={t('cierre.aviso_sin_tabla')}>{t('cierre.aviso_sin_tabla_texto')}</Aviso>
           : null; // sin borrador lo dice la frase de arriba, con la acción
   const avisoEntidad = candado === 'sin_rfc'
-    ? <Aviso tono="info" titulo={t('cierre.aviso_no_fiscal')}>{t('cierre.aviso_no_fiscal_texto')}</Aviso>
+    ? <Aviso tono="gris" titulo={t('cierre.aviso_no_fiscal')}>{t('cierre.aviso_no_fiscal_texto')}</Aviso>
     : null;
 
-  // ── Gráficas: del cobrado al neto y margen por cliente ──
-  const pesos = (v: number | null): number | null => (v === null ? null : v / 100);
-  const txt = (v: number | null): string | undefined => (v === null ? undefined : mxn(v / 100, idioma));
   const comisionesNetas = c.comisionesDevengadasCent === null || c.clawbackCent === null ? null : c.comisionesDevengadasCent - c.clawbackCent;
-  const puente: ItemBarList[] = [
-    { clave: 'ingresos', etiqueta: t('cierre.c_ingresos'), valor: pesos(c.ingresosCobradosCent), texto: txt(c.ingresosCobradosCent) },
-    { clave: 'cogs', etiqueta: t('cierre.c_cogs'), valor: pesos(c.cogsIaCent), texto: txt(c.cogsIaCent), tipo: 'calculado' },
-    { clave: 'gastos', etiqueta: t('cierre.c_gastos'), valor: pesos(c.gastosCent), texto: txt(c.gastosCent) },
-    { clave: 'comisiones', etiqueta: t('cierre.c_comisiones'), valor: pesos(comisionesNetas), texto: txt(comisionesNetas) },
-    { clave: 'neto', etiqueta: t('cierre.c_neto_cifra'), valor: pesos(c.netoCent), texto: txt(c.netoCent), tipo: 'calculado' },
+  const puente: Array<[string, number | null]> = [
+    [t('cierre.c_ingresos'), c.ingresosCobradosCent], [t('cierre.c_cogs'), c.cogsIaCent], [t('cierre.c_gastos'), c.gastosCent],
+    [t('cierre.c_comisiones'), comisionesNetas], [t('cierre.c_neto_cifra'), c.netoCent],
   ];
-  const graficaPuente = (
-    <Tarjeta key="puente" titulo={t('cierre.g_puente')} elevar entra="tarjeta">
-      <BarList items={puente} etiqueta={t('cierre.g_puente')} formato={(v) => mxn(v, idioma)} />
-    </Tarjeta>
-  );
   const margenes = c.margenes;
-  const graficaMargen = margenes === null
-    ? <Tarjeta key="margen" titulo={t('cierre.g_margen')} contenida><NotaVacia tono="info" titulo={t('bo.no_disponible')} /></Tarjeta>
-    : margenes.length === 0
-      ? <Tarjeta key="margen" titulo={t('cierre.g_margen')} contenida><NotaVacia titulo={t('cierre.g_margen_vacio')}>{t('cierre.g_margen_vacio_detalle')}</NotaVacia></Tarjeta>
-      : (
-        <Tarjeta key="margen" titulo={t('cierre.g_margen')} elevar entra="tarjeta">
-          <BarList
-            etiqueta={t('cierre.g_margen')} formato={(v) => mxn(v, idioma)}
-            items={margenes.map((m): ItemBarList => ({
-              clave: m.tenantId, etiqueta: m.nombre ?? m.tenantId.slice(0, 8), valor: pesos(m.margenCent), texto: txt(m.margenCent),
-              nota: m.margenCent === null ? t('cierre.g_margen_sin_dato') : t('cierre.g_margen_nota', { ingreso: mxn((m.ingresosCent ?? 0) / 100, idioma), ia: mxn((m.costoIaCent ?? 0) / 100, idioma) }),
-            }))}
-          />
-        </Tarjeta>
-      );
-
-  // ── Comprobaciones ──
   const dinero = (v: number | null): string => (v === null ? '—' : mxn(v / 100, idioma));
-  const tablaComprobaciones = (
-    <TablaBase<Comprobacion>
-      etiqueta={t('cierre.comprobaciones')} idFila={(x) => x.clave} densa tarjetaMovil filas={vista.comprobaciones}
-      columnas={[
-        {
-          id: 'nombre', titulo: t('cierre.col_comprobacion'), principal: true,
-          celda: (x) => (
-            <>
-              {t(ROTULO_COMPROBACION[x.clave])}
-              <span className="adm-din-sub">{t(AYUDA_COMPROBACION[x.clave])}</span>
-            </>
-          ),
-        },
-        { id: 'tipo', titulo: t('cierre.col_tipo'), celda: (x) => (x.bloqueante ? t('cierre.tipo_bloqueante') : t('cierre.tipo_informativa')) },
-        { id: 'estado', titulo: t('cierre.col_estado'), celda: (x) => <StatusChip tono={TONO_COMPROBACION[x.estado]}>{t(ROTULO_ESTADO_COMPROBACION[x.estado])}</StatusChip> },
-        { id: 'a', titulo: t('cierre.col_via_a'), alinear: 'der', celda: (x) => <span className="bo-monto">{dinero(x.aCent)}</span> },
-        { id: 'b', titulo: t('cierre.col_via_b'), alinear: 'der', celda: (x) => <span className="bo-monto">{dinero(x.bCent)}</span> },
-        {
-          id: 'dif', titulo: t('cierre.col_diferencia'), alinear: 'der',
-          celda: (x) => <span className="bo-monto bo-diferencia" data-tono={x.diffCent !== null && x.diffCent !== 0 ? 'bad' : undefined}>{dinero(x.diffCent)}</span>,
-        },
-        { id: 'n', titulo: t('cierre.col_filas'), alinear: 'der', celda: (x) => (x.n === null ? '—' : numero(x.n, idioma)) },
-      ]}
-    />
-  );
-
-  const estadoChip: { tono: TonoEstado; texto: string } = estado === null
-    ? { tono: 'muted', texto: t('cierre.estado_sin_borrador') }
-    : { tono: estado === 'cerrado' ? 'ok' : estado === 'listo' ? 'warn' : 'info', texto: t(ROTULO_ESTADO_CIERRE[estado]) };
-
-  // ── Update a inversionistas: solo si cada cifra del texto existe en el cierre ──
-  const borrador = armarUpdateInversionistas(c, t, { idioma, cobradoMesAnteriorCent: cobradoAnterior });
-  const guardadoUpdate = update.estado === 'ok' ? update.dato : null;
+  const estadoChip: { tono: TonoInsignia; texto: string } = estado === null
+    ? { tono: 'gris', texto: t('cierre.estado_sin_borrador') }
+    : { tono: estado === 'cerrado' ? 'ok' : estado === 'listo' ? 'alerta' : 'gris', texto: t(ROTULO_ESTADO_CIERRE[estado]) };
+  const pesosCsv = (v: number | null) => (v === null ? '' : v / 100);
+  const csv = csvBo([tb('rep.csv_seccion'), tb('rep.csv_concepto'), t('cierre.col_estado'), t('cierre.col_via_a'), t('cierre.col_via_b'), t('cierre.col_diferencia')], [
+    ...puente.map(([n, v]) => [t('cierre.g_puente'), n, '', pesosCsv(v), '', '']),
+    ...vista.comprobaciones.map((x) => [t('cierre.comprobaciones'), t(ROTULO_COMPROBACION[x.clave]), t(ROTULO_ESTADO_COMPROBACION[x.estado]), pesosCsv(x.aCent), pesosCsv(x.bCent), pesosCsv(x.diffCent)]),
+    ...(margenes ?? []).map((m) => [t('cierre.g_margen'), m.nombre ?? m.tenantId.slice(0, 8), '', pesosCsv(m.margenCent), '', '']),
+  ]);
 
   // La frase de hoy: el estado del mes y su neto. Mes terminado sin borrador: una línea con la acción. Sin estado legible: la general.
   const mes = etiquetaMes(periodo, idioma);
@@ -176,61 +116,76 @@ export default async function CierrePage({ searchParams }: { searchParams?: Prom
         : t('din4f.ci_frase', { mes, estado: estadoChip.texto.toLowerCase(), neto: mxn(c.netoCent / 100, idioma) });
 
   return (
-    <EsqueletoPanelCifras
-      titulo={t('pul9.h_cierre')} apoyo={apoyo}
-      acciones={<SelectorMes t={t} base="/admin/back-office/cierre" param="mes" periodo={periodo} tope={mesEnCurso} completo />}
-      etiquetaCifras={t('cierre.cifras_mes', { mes: etiquetaMes(periodo, idioma) })} cifras={cifras}
-      avisos={avisoMes || avisoEntidad ? <>{avisoMes}{avisoEntidad}</> : null}
-      graficas={[graficaPuente, graficaMargen]} variante="6-6"
-    >
-      <div className="adm-pila">
-        <FilaTarjetas variante="8-4" className="adm-fila-pareja">
-          <Tarjeta
-            titulo={t('cierre.comprobaciones')} elevar entra="tarjeta"
-            acciones={<StatusChip tono="neutral">{vista.origen === 'cerrado' ? t('cierre.corrida_guardada') : t('cierre.corrida_ahora')}</StatusChip>}
-          >
-            <div className="bo-tabla-cierre">{tablaComprobaciones}</div>
-            <p className="adm-din-nota">{t('cierre.comprobaciones_regla')}</p>
-          </Tarjeta>
-          <Tarjeta titulo={t('cierre.acciones', { mes: etiquetaMes(periodo, idioma) })} acciones={<StatusChip tono={estadoChip.tono}>{estadoChip.texto}</StatusChip>} elevar entra="tarjeta">
-            <FormasCierre
-              t={t} periodo={periodo} estado={estado} tablaDisponible={tablaDisponible} mesTerminado={mesTerminado}
-              puedeListo={puedeListo} tipoCambio={guardado?.tipoCambio ?? c.tipoCambio}
-            />
-          </Tarjeta>
-        </FilaTarjetas>
+    <>
+      <EncabezadoPagina
+        titulo={tb('rep.titulo')} sub={apoyo}
+        acciones={(
+          <>
+            <SelectorMes t={t} base="/admin/back-office/cierre" param="mes" periodo={periodo} tope={mesEnCurso} completo />
+            <Descarga archivo={`cierre-${periodo.slice(0, 7)}.csv`} contenido={csv}>{tb('comun.exportar_csv')}</Descarga>
+          </>
+        )}
+      />
+      <PestanasBo grupo="reportes" activa="/admin/back-office/cierre" t={tb} />
+      {avisoMes}{avisoEntidad}
 
-        <Tarjeta
-          titulo={t('reporte.seccion')} elevar entra="tarjeta"
-          acciones={borrador.ok ? (
-            <BotonEnlace
-              tamano="sm" variante="secondary" download={`update-${periodo.slice(0, 7)}.md`}
-              href={`data:text/markdown;charset=utf-8,${encodeURIComponent(`﻿${borrador.markdown}`)}`}
-            >
-              {t('reporte.descargar')}
-            </BotonEnlace>
-          ) : undefined}
-        >
-          {borrador.ok ? (
-            <div className="bo-acciones adm-forma-fina">
-              <pre className="bo-md" tabIndex={0} aria-label={t('reporte.seccion')}>{borrador.markdown}</pre>
-              <p className="adm-din-nota">
-                {guardadoUpdate ? t('reporte.guardado_el', { cuando: fechaHoraMx(guardadoUpdate.actualizadoEn, idioma) }) : t('reporte.sin_guardar')} {t('reporte.nunca_se_envia')}
-              </p>
-              {tablaDisponible && guardado ? (
-                <FormaConAviso accion={accionGuardarUpdate} boton={t('reporte.guardar')} columnas="md:grid-cols-1">
-                  <input type="hidden" name="periodo" value={periodo} />
-                </FormaConAviso>
-              ) : (
-                <p className="adm-din-nota">{t('reporte.requiere_borrador')}</p>
-              )}
-            </div>
-          ) : (
-            <Aviso tono="warn" titulo={t('reporte.no_se_ofrece')}>{t('reporte.no_se_ofrece_texto', { cifras: borrador.fuera.join(', ') })}</Aviso>
-          )}
+      <FilaKpi>
+        {cifras.map((k, i) => (
+          <Kpi key={k.etiqueta} tono={i === 3 ? 'dark' : undefined} etiqueta={k.etiqueta} valor={<CifraBo valor={k.cent === null ? null : k.cent / 100} formato="money" sinDato={tb('comun.sin_dato')} />} sub={k.sub || undefined} />
+        ))}
+      </FilaKpi>
+
+      <Rejilla cols="g21" clase="mt">
+        <Tarjeta titulo={t('cierre.comprobaciones')} variante="flush" accion={<Insignia tono="gris">{vista.origen === 'cerrado' ? t('cierre.corrida_guardada') : t('cierre.corrida_ahora')}</Insignia>}>
+          <Tabla
+            etiqueta={t('cierre.comprobaciones')}
+            columnas={[
+              { titulo: t('cierre.col_comprobacion') }, { titulo: t('cierre.col_estado') }, { titulo: t('cierre.col_via_a'), num: true }, { titulo: t('cierre.col_via_b'), num: true },
+              { titulo: t('cierre.col_diferencia'), num: true }, { titulo: t('cierre.col_filas'), num: true },
+            ]}
+            vacio={{ titulo: t('bo.no_disponible'), icono: 'check' }}
+            filas={vista.comprobaciones.map((x) => ({
+              clave: x.clave,
+              celdas: [
+                <span key="n" className="bo-dos"><b>{t(ROTULO_COMPROBACION[x.clave])}</b><span className="muted sm">{t(AYUDA_COMPROBACION[x.clave])}</span></span>,
+                <span key="e" className="bo-dos"><Insignia tono={TONO_COMPROBACION[x.estado]}>{t(ROTULO_ESTADO_COMPROBACION[x.estado])}</Insignia><span className="muted sm">{x.bloqueante ? t('cierre.tipo_bloqueante') : t('cierre.tipo_informativa')}</span></span>,
+                dinero(x.aCent), dinero(x.bCent), <b key="d">{dinero(x.diffCent)}</b>, x.n === null ? '—' : numero(x.n, idioma),
+              ],
+            }))}
+          />
+          <p className="muted sm bo-pie">{t('cierre.comprobaciones_regla')}</p>
         </Tarjeta>
-      </div>
-    </EsqueletoPanelCifras>
+        <Tarjeta titulo={t('cierre.acciones', { mes })} accion={<Insignia tono={estadoChip.tono}>{estadoChip.texto}</Insignia>}>
+          <FormasCierre t={t} periodo={periodo} estado={estado} tablaDisponible={tablaDisponible} mesTerminado={mesTerminado} puedeListo={puedeListo} tipoCambio={guardado?.tipoCambio ?? c.tipoCambio} />
+        </Tarjeta>
+      </Rejilla>
+
+      <Rejilla cols="g2" clase="mt">
+        <Tarjeta titulo={t('cierre.g_puente')}>
+          <dl className="kv">{puente.map(([n, v]) => [<dt key={`${n}n`}>{n}</dt>, <dd key={`${n}v`}>{v === null ? <span className="sd">{tb('comun.sin_dato')}</span> : dinero(v)}</dd>])}</dl>
+        </Tarjeta>
+        <Tarjeta titulo={t('cierre.g_margen')}>
+          {margenes === null ? <Vacio titulo={t('bo.no_disponible')} icono="chartbar" />
+            : margenes.length === 0 ? <Vacio titulo={t('cierre.g_margen_vacio')} sub={t('cierre.g_margen_vacio_detalle')} icono="chartbar" /> : (
+              <>
+                <BarrasH formato={(v) => mxn(v, idioma)} filas={margenes.flatMap((m) => (m.margenCent === null ? [] : [{ etiqueta: m.nombre ?? m.tenantId.slice(0, 8), valor: m.margenCent / 100 }]))} />
+                {margenes.some((m) => m.margenCent === null) ? <p className="muted sm mt">{margenes.filter((m) => m.margenCent === null).map((m) => m.nombre ?? m.tenantId.slice(0, 8)).join(', ')}: {t('cierre.g_margen_sin_dato')}</p> : null}
+              </>
+            )}
+        </Tarjeta>
+      </Rejilla>
+
+      <Tarjeta titulo={t('portada.areas')} clase="mt">
+        {tablero === null ? <Vacio titulo={tb('comun.no_se_pudo_leer')} icono="alert" /> : (
+          <Lista>
+            {AREAS.map((id) => {
+              const e = ESTADO_AREA[tablero.estados[id]];
+              return <FilaLista key={id} href={ENLACES_AREA[id]} titulo={t(TITULO_AREA[id])} fin={<Insignia tono={e.tono}>{t(e.clave)}</Insignia>} chevron />;
+            })}
+          </Lista>
+        )}
+      </Tarjeta>
+    </>
   );
 }
 

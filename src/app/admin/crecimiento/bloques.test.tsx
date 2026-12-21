@@ -58,14 +58,11 @@ describe('embudo de adquisición', () => {
     const h = await html(BloqueEmbudoAdquisicion);
     expect(h).toContain('130 prospectos del censo');
     // Tres etapas con gente = tres barras; 'negociacion' (alias histórico) suma en «Propuesta».
-    expect(h.match(/rv-barlist__fila/g)).toHaveLength(3);
+    expect(h.match(/class="fun-r"/g)).toHaveLength(3);
     expect(h).toContain('Propuesta');
-    expect(h).toMatch(/width="100\.?0*%"/);
-    expect(h).toMatch(/width="25\.?0*%"/);
-    expect(h).toMatch(/width="5\.?0*%"/);
+    for (const ancho of ['100.0%', '25.0%', '5.0%']) expect(h, ancho).toContain(`width:${ancho}`);
     // Las siete etapas en cero NO son siete filas: van en una frase.
     expect(h).toContain('Sin prospectos todavía en: Cita agendada, Cita reprogramada');
-    expect(h.match(/<svg/g)).toHaveLength(3);
   });
   it('(6) el total del título y la fila «Nuevo» son LA misma cifra (una sola lectura)', async () => {
     dobles.getResumenProspectos.mockResolvedValue(resumen(33_148, { nuevo: 33_148 }));
@@ -88,16 +85,15 @@ describe('activación', () => {
   });
   it('el embudo de activación son barras de 6 px con la cifra exacta de cada etapa y la conversión contra la anterior', async () => {
     const h = await html(BloqueActivacion);
-    expect(h).toContain('rv-barlist');
+    expect(h).toContain('class="hbars"');
     expect(h).toContain('· 25%');
     expect(h).toContain('· 0%'); // de pago: 0 de 1 activada; es un cero real, no un faltante
-    expect(h).toContain('data-lift');
   });
   it('con los tres conteos en cero dice que el cero es real, no «sin datos»', async () => {
     dobles.getEmbudoActivacion.mockResolvedValue({ altas: 0, activadas: 0, dePago: 0 });
     const h = await html(BloqueActivacion);
     expect(h).toContain('las tres etapas valen cero');
-    expect(h).not.toContain('rv-barlist');
+    expect(h).not.toContain('class="hbars"');
   });
   it('lectura caída: no se pinta como cero flotas', async () => {
     dobles.getEmbudoActivacion.mockResolvedValue(null);
@@ -161,7 +157,8 @@ describe('la página', () => {
     const h = renderToStaticMarkup(await CrecimientoPage());
     expect(dobles.requireSuperadmin).toHaveBeenCalled();
     expect((h.match(/<h1/g) ?? []).length).toBe(1);
-    expect(h).toContain('>Adquisición</h1>');
+    expect(h).toContain('>Reportes</h1>');
+    expect(h).toContain('Adquisición');
     expect(h).not.toContain('class="card p-');
     // Fase 4f: abre con la cifra real y sin los bloques que repetían otras pantallas o decían lo que no se mide.
     expect(h).toContain('Prospectos en el embudo: 10; flotas dadas de alta: 4, de pago: 0.');
