@@ -1717,4 +1717,12 @@ export const admin_sistema: Record<keyof typeof admin_sistemaEs, string> = {
   'cer17.sin_ubicacion': 'No prospect in this selection has coordinates or a known state yet; their records are below.',
   'cer17.mas_cerrables': 'Most closable',
   'cer17.frase_sin_estados': '{n} prospects in the pipeline; {tel} with a phone and {dec} with an identified decision maker.',
+  'ven17.frase': '{n} sales reps with an account · {vivos} prospects in follow-up, {sin} unassigned.',
+  'ven17.frase_uno': '{n} sales rep with an account · {vivos} prospects in follow-up, {sin} unassigned.',
+  'ven17.comisiones_titulo': 'Commissions for {mes}',
+  'ven17.ver_comisiones': 'View commissions',
+  'ven17.comisiones_sin_lectura': 'The commission ledger could not be read; no zero is shown.',
+  'ven17.comisiones_sin_tablas': 'The commission tables are not in this database yet.',
+  'ven17.devengado': 'Accrued',
+  'ven17.por_pagar': 'To pay',
 };

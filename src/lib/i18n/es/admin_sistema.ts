@@ -1715,4 +1715,12 @@ export const admin_sistema = {
   'cer17.sin_ubicacion': 'Ningún prospecto de esta selección tiene coordenadas ni estado conocido todavía; sus fichas están abajo.',
   'cer17.mas_cerrables': 'Los más cerrables',
   'cer17.frase_sin_estados': '{n} prospectos en la cartera; {tel} con teléfono y {dec} con decisor identificado.',
+  'ven17.frase': '{n} vendedores con cuenta · {vivos} prospectos en seguimiento, {sin} sin vendedor asignado.',
+  'ven17.frase_uno': '{n} vendedor con cuenta · {vivos} prospectos en seguimiento, {sin} sin vendedor asignado.',
+  'ven17.comisiones_titulo': 'Comisiones de {mes}',
+  'ven17.ver_comisiones': 'Ver comisiones',
+  'ven17.comisiones_sin_lectura': 'No se pudo leer el libro de comisiones; no se muestra un cero.',
+  'ven17.comisiones_sin_tablas': 'Las tablas de comisiones no están en esta base todavía.',
+  'ven17.devengado': 'Devengado',
+  'ven17.por_pagar': 'Por pagar',
 } as const;
