@@ -28,8 +28,13 @@ it.each(['encargado', 'vendedor'])('%s no puede ver el corpus normativo: redirec
   await expect(PaginaConocimiento({ searchParams: SP })).rejects.toThrow('REDIRECT:/dashboard');
 });
 
-it.each(['flota_admin', 'superadmin', 'contador'])('%s (área dinero) sí puede ver el corpus, IDÉNTICO para toda flota', async (rol) => {
+it.each(['flota_admin', 'contador'])('%s: la pantalla se retiró del cliente (Fase 4d) y rebota al inicio', async (rol) => {
   sesion = { tenantId: 't-1', rol };
+  await expect(PaginaConocimiento({ searchParams: SP })).rejects.toThrow('REDIRECT:/dashboard');
+});
+
+it('el superadmin (soporte) sí la abre, con el corpus IDÉNTICO para toda flota', async () => {
+  sesion = { tenantId: 't-1', rol: 'superadmin' };
   const pagina = await PaginaConocimiento({ searchParams: SP });
   expect(isValidElement(pagina)).toBe(true);
   expect((pagina as unknown as { type: unknown }).type).toBe(VistaConocimiento);

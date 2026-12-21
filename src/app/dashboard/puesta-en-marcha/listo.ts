@@ -76,12 +76,12 @@ export function armarListo(l: LecturasListo, t: TResto = T_RESTO_ES): Comprobaci
     ? c('bandera', t('op.recepcion_de_la_muestra_por_api'), 'listo', t('op.la_bandera_de_la_muestra_esta'), 'likida', null)
     : c('bandera', t('op.recepcion_de_la_muestra_por_api'), 'pendiente', t('op.la_bandera_de_la_muestra_esta_2'), 'likida', null));
 
-  // 4 · llave API
+  // 4 · llave API — la emite el equipo de Likida (Llaves de API se retiró del cliente en la Fase 4d): sin enlace.
   salida.push(l.llavesApi === null
-    ? c('llave', 'Llave de API emitida', 'sin_dato', sinLectura(t), 'dueno', '/dashboard/llaves-api')
+    ? c('llave', 'Llave de API emitida', 'sin_dato', sinLectura(t), 'likida', null)
     : l.llavesApi > 0
-      ? c('llave', 'Llave de API emitida', 'listo', `${l.llavesApi} llave(s) vigente(s).`, 'dueno', '/dashboard/llaves-api')
-      : c('llave', 'Llave de API emitida', 'pendiente', t('op.no_hay_ninguna_llave_vigente'), 'dueno', '/dashboard/llaves-api'));
+      ? c('llave', 'Llave de API emitida', 'listo', l.llavesApi === 1 ? '1 llave vigente.' : `${l.llavesApi} llaves vigentes.`, 'likida', null)
+      : c('llave', 'Llave de API emitida', 'pendiente', t('op.no_hay_ninguna_llave_vigente'), 'likida', null));
 
   // 5 · operadores con correo
   if (l.operadores === null || l.operadores.conCorreo === null) salida.push(c('operadores', 'Operadores con correo', 'sin_dato', sinLectura(t), 'cliente', '/dashboard/operadores'));

@@ -45,7 +45,8 @@ const SESION_AJENA = { userId: 'u-9', nombre: 'Ana', email: 'ana@x.com', rol: 'c
 
 beforeEach(() => {
   vi.clearAllMocks();
-  sesion = { tenantId: 't-1', rol: 'flota_admin', userId: 'u-1' };
+  // Retirada del cliente (Fase 4d): solo el superadmin pinta la pantalla.
+  sesion = { tenantId: 't-1', rol: 'superadmin', userId: 'u-1' };
   dobles.listarSesionesMcp.mockResolvedValue([]);
 });
 
@@ -55,8 +56,17 @@ it.each(['contador', 'encargado', 'vendedor'])('%s no puede ver la página: redi
   expect(dobles.listarSesionesMcp).not.toHaveBeenCalled();
 });
 
-it.each(['flota_admin', 'superadmin'])('%s sí puede ver la página', async (rol) => {
-  sesion = { tenantId: 't-1', rol, userId: 'u-1' };
+it('el dueño ya no la ve: se retiró del cliente (Fase 4d) y rebota a /dashboard/mi-perfil', async () => {
+  sesion = { tenantId: 't-1', rol: 'flota_admin', userId: 'u-1' };
+  await expect(PaginaSesionesMcp({ searchParams: SP })).rejects.toThrow(/^REDIRECT:\/dashboard\/mi-perfil$/);
+});
+
+it('el dueño que llega con el sufijo del superadmin conserva la flota en el rebote', async () => {
+  sesion = { tenantId: 't-1', rol: 'flota_admin', userId: 'u-1' };
+  await expect(PaginaSesionesMcp({ searchParams: Promise.resolve({ tenant: 't-9' }) })).rejects.toThrow('REDIRECT:/dashboard/mi-perfil?tenant=t-9');
+});
+
+it('el superadmin (soporte) sí la abre', async () => {
   await expect(PaginaSesionesMcp({ searchParams: SP })).resolves.toBeTruthy();
 });
 

@@ -48,11 +48,16 @@ describe('armarPasos — cada paso sale de una señal REAL', () => {
     expect(r.siguiente?.id).toBe('whatsapp');
   });
 
-  it('WhatsApp: configurado y real = hecho; de PRUEBA = pendiente (y lo dice); inválido o ausente = pendiente', () => {
+  it('WhatsApp: configurado y real = hecho; de prueba = pendiente (lo dice sin el rótulo PRUEBA); inválido o ausente = pendiente', () => {
     expect(estado(LISTO, 'whatsapp')).toBe('hecho');
     const prueba = armarPasos({ ...LISTO, numeroWhatsApp: { estado: 'configurado', digitos: '5255', visible: '+52 55', esPrueba: true } }).find((p) => p.id === 'whatsapp')!;
     expect(prueba.estado).toBe('pendiente');
-    expect(prueba.detalle).toMatch(/PRUEBA/);
+    expect(prueba.detalle).toMatch(/todavía no atiende a choferes reales/);
+    expect(prueba.detalle).not.toMatch(/PRUEBA/);
+    // La guía suelta se retiró del cliente (Fase 4d): pendiente lleva a Ayuda; hecho, a invitar desde Operadores.
+    expect(prueba.href).toBe('/dashboard/soporte');
+    expect(armarPasos(LISTO).find((p) => p.id === 'whatsapp')!.href).toBe('/dashboard/operadores');
+    expect(armarPasos(LISTO).some((p) => p.href.startsWith('/dashboard/whatsapp'))).toBe(false);
     expect(armarPasos({ ...LISTO, numeroWhatsApp: { estado: 'invalido', motivo: 'x' } }).find((p) => p.id === 'whatsapp')!.estado).toBe('pendiente');
   });
 
