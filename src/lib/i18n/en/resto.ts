@@ -1224,7 +1224,7 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'ch.la_ia_lee_tus_cifras_con': 'The AI reads your figures with query tools; it does not write free-form queries to the database.',
   'ch.responde_con_cifras_ya_calculadas_en': 'It answers with figures already calculated on the server — in text, table or chart depending on the question. It does not translate free-form questions into database queries, on purpose.',
   'ch.copiloto': 'Copilot',
-  'ch.la_compania_entera_con_la_cifra': 'The whole company, with the figure the engine already calculated — and the gated actions that today require going through screens.',
+  'ch.la_compania_entera_con_la_cifra': 'The whole company in one conversation: every figure with its screen and every action with your confirmation.',
   'ch.pregunta_sobre_la_compania_o_pide': 'Ask about the company, or request an action…',
   'ch.preguntar_al_copiloto': 'Ask the copilot',
   'ch.pregunta_al_copiloto': 'Ask the copilot',

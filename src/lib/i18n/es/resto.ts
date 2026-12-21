@@ -1222,7 +1222,7 @@ export const resto = {
   'ch.la_ia_lee_tus_cifras_con': 'La IA lee tus cifras con herramientas de consulta; no escribe consultas libres a la base de datos.',
   'ch.responde_con_cifras_ya_calculadas_en': 'Responde con cifras ya calculadas en el servidor — en texto, tabla o gráfica según la pregunta. No traduce preguntas libres a consultas de base de datos, a propósito.',
   'ch.copiloto': 'Copiloto',
-  'ch.la_compania_entera_con_la_cifra': 'La compañía entera, con la cifra que ya calculó el motor — y las acciones gateadas que hoy exigen recorrer pantallas.',
+  'ch.la_compania_entera_con_la_cifra': 'La compañía entera en una conversación: cada cifra con su pantalla y cada acción con tu confirmación.',
   'ch.pregunta_sobre_la_compania_o_pide': 'Pregunta sobre la compañía, o pide una acción…',
   'ch.preguntar_al_copiloto': 'Preguntar al copiloto',
   'ch.pregunta_al_copiloto': 'Pregunta al copiloto',
