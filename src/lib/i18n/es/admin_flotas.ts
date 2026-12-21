@@ -428,4 +428,9 @@ export const admin_flotas = {
   'f4f.so_frase_vencidos': "Hoy hay {n} tickets abiertos; {v} con el plazo vencido.",
   'f4f.so_frase_uno_vencidos': "Hoy hay 1 ticket abierto y tiene el plazo vencido.",
   'f4f.so_frase_nada': "Hoy no hay tickets abiertos.",
+  // Fase 4f
+  'f4f.eq_frase': "Hoy tienen acceso {n} personas.",
+  'f4f.eq_frase_uno': "Hoy tiene acceso 1 persona.",
+  'f4f.eq_frase_nada': "Hoy nadie tiene acceso activo.",
+  'f4f.eq_invitar': "Crea la cuenta y manda el enlace de ingreso (los vendedores se dan de alta en Ventas). Cada cambio queda en la bitácora de auditoría.",
 } as const;

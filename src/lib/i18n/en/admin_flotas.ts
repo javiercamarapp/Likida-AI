@@ -430,4 +430,9 @@ export const admin_flotas: Record<keyof typeof admin_flotasEs, string> = {
   'f4f.so_frase_vencidos': "{n} tickets are open today; {v} past their deadline.",
   'f4f.so_frase_uno_vencidos': "1 ticket is open today and it is past its deadline.",
   'f4f.so_frase_nada': "No tickets are open today.",
+  // Phase 4f
+  'f4f.eq_frase': "{n} people have access today.",
+  'f4f.eq_frase_uno': "1 person has access today.",
+  'f4f.eq_frase_nada': "Nobody has active access today.",
+  'f4f.eq_invitar': "Creates the account and sends the sign-in link (sales reps are added in Sales). Every change is kept in the audit log.",
 };
