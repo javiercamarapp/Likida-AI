@@ -1692,3 +1692,31 @@ export async function buscarOperadorPorNumero(tenantId: string, numeroEmpleado: 
   const filas = exigirEscritura(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.operador_por_numero') ?? [];
   return filas.length === 1 ? String(filas[0].id) : null;
 }
+
+// ── Total neto de la flota (Fase 3, D5: lo que ve Nómina y RH) ─────────────────────────────────────────────────────────────────
+// Suma `liquidacion_externa.total` (el neto de cada desglose) por moneda, en una ventana de `created_at` (la recepción). Nunca
+// mezcla monedas, nunca rellena: un total con neto vacío se cuenta aparte, y si no se pudo leer TODO lanza (`traerTodo`), para que la
+// pantalla diga que no se pudo leer en lugar de pintar una suma parcial.
+
+/** El neto de una moneda en la ventana: la suma, cuántos desgloses la forman y cuántos llegaron sin neto (no se suman). */
+export interface TotalNetoMoneda { moneda: 'MXN' | 'USD'; neto: number; desgloses: number; sinNeto: number }
+
+export async function totalNetoDeLaFlota(tenantId: string, ventana: { desde: string; hasta: string }): Promise<TotalNetoMoneda[]> {
+  const filas = await traerTodo<Fila>(
+    (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
+      .select('id, total, moneda', a === 0 ? { count: 'exact' } : {})
+      .eq('tenant_id', tenantId).gte('created_at', ventana.desde).lt('created_at', ventana.hasta)
+      .order('id').range(a, b), 'liqcorreo.total_neto') as never,
+    'liqcorreo.total_neto');
+  const porMoneda = new Map<'MXN' | 'USD', TotalNetoMoneda>();
+  for (const r of filas) {
+    const moneda = r.moneda === 'USD' ? 'USD' : 'MXN';
+    const t = porMoneda.get(moneda) ?? { moneda, neto: 0, desgloses: 0, sinNeto: 0 };
+    if (r.total == null || !Number.isFinite(Number(r.total))) t.sinNeto += 1;
+    else { t.neto += Number(r.total); t.desgloses += 1; }
+    porMoneda.set(moneda, t);
+  }
+  // Centavos exactos: la suma en flotante se redondea una vez, al final.
+  return [...porMoneda.values()].map((t) => ({ ...t, neto: Math.round(t.neto * 100) / 100 }))
+    .sort((x, y) => (x.moneda === y.moneda ? 0 : x.moneda === 'MXN' ? -1 : 1));
+}

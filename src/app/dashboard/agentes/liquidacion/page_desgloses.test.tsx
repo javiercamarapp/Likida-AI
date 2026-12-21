@@ -29,7 +29,7 @@ const m = vi.hoisted(() => {
 });
 
 vi.mock('@/lib/auth/tenant-efectivo', () => ({ resolverTenantEfectivo: async () => ({ tenantId: 't-1', rol: 'flota_admin', userId: 'u-1' }) }));
-vi.mock('@/lib/auth/visibilidad', () => ({ puedeVerRuta: () => true, puedeVerArea: () => true }));
+vi.mock('@/lib/auth/visibilidad', () => ({ puedeVerRuta: () => true, puedeVerArea: () => true, puedeOperarAgente: () => true }));
 vi.mock('@/lib/auth/permisos', () => ({ puedeAdministrar: (r: string) => m.admin(r) }));
 vi.mock('next/navigation', () => ({ redirect: () => { throw new Error('redirect'); } }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));

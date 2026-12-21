@@ -2,7 +2,7 @@ import { leerONull } from '@/lib/observability/leer_o_null';
 import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoAccion, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
-import { puedeVerRuta, puedeVerArea } from '@/lib/auth/visibilidad';
+import { puedeVerRuta, puedeVerArea, puedeOperarAgente } from '@/lib/auth/visibilidad';
 import { esRolNomina } from '@/lib/auth/roles';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { dejarFlash, leerFlash } from '@/lib/likida/mensaje_flash';
@@ -49,6 +49,7 @@ import type { TrAgentes } from '@/app/dashboard/agentes/i18n-agentes';
 import { hoyMx, inicioDiaMx, finDiaMx } from '@/lib/formato';
 import { cargarDetalle, leerIdDetalle } from './detalle_desglose';
 import { PaginaConteosNomina } from './conteos-nomina';
+import { TotalNetoDelMes, leerTotalNetoDelMes } from './total-neto';
 import { EnlaceAtencion, EnlaceAtencionContado } from './enlace-atencion';
 import type { Metadata } from 'next';
 import { getT, idiomaActual } from '@/lib/i18n/servidor';
@@ -68,9 +69,13 @@ export const dynamic = 'force-dynamic';
 // declara el literal (Next lo lee en build) con margen sobre ese presupuesto. Ver scripts/ci/max_duration_acciones_o7_06.test.ts.
 export const maxDuration = 60;
 
-/** Las acciones de servidor de esta pantalla son alcanzables por POST directo: `nomina` (solo conteos) JAMÁS opera, aunque vea la ruta. */
+/**
+ * Las acciones de servidor de esta pantalla son alcanzables por POST directo. Fase 3 (roles por agente): las opera quien opera el
+ * agente (`puedeOperarAgente`): Nómina y RH reenvía, libera y corrige correos de SU agente; lo que además exige administrar (subir
+ * desgloses o correos, formato, estrategia) lo sigue cortando `puedeVerArea(…, 'administracion')`/`puedeAdministrar` en cada acción.
+ */
 function puedeOperarLiquidacion(rol: string): boolean {
-  return !esRolNomina(rol) && puedeVerRuta(rol, '/dashboard/agentes/liquidacion');
+  return puedeOperarAgente(rol, 'liquidacion') && puedeVerRuta(rol, '/dashboard/agentes/liquidacion');
 }
 
 /** Sección secundaria que no se pudo leer → null → su leyenda honesta.
@@ -268,8 +273,10 @@ export default async function PaginaAgenteLiquidacion({
   const tr = await getT('agentes');
   const { tenantId, rol } = await resolverTenantEfectivo('/dashboard/agentes/liquidacion', sp);
   if (!puedeVerRuta(rol, '/dashboard/agentes/liquidacion')) redirect('/dashboard');
-  // `nomina` (0949): SOLO conteos, y antes de leer nada más (flash, canal, desgloses, KPIs, cola...). Ver `conteos-nomina.tsx`.
-  if (esRolNomina(rol)) return <PaginaConteosNomina tenantId={tenantId} />;
+  // `nomina` (0949): en el canal de fotos (WhatsApp) sigue viendo SOLO conteos, antes de leer nada más (`conteos-nomina.tsx`). Con el
+  // canal de correo (Fase 3, D1/D5) ve los desgloses con su neto y sus renglones, y el total neto del mes.
+  const nomina = esRolNomina(rol);
+  if (nomina && (await canalDeLaFlota(tenantId)) === 'whatsapp') return <PaginaConteosNomina tenantId={tenantId} />;
 
   const base = sp.tenant ? `?tenant=${sp.tenant}` : sp.vista ? `?vista=${sp.vista}` : '';
   const flash = await leerFlash('/dashboard/agentes/liquidacion');
@@ -390,6 +397,11 @@ export default async function PaginaAgenteLiquidacion({
           <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={null}>
             <FraseDiaCorreo tr={tr} recibidosHoy={pFichas.then((f) => f.recibidosHoy)} esperan={pAtencion}
               enviadosRhHoy={contarDesglosesEnviadosRhDesde(tenantId, inicioDiaMx(hoyMx())).catch(() => null)} />
+            {nomina && (
+              <Bloque mensaje={(await getT('dashboard_b')).t('lq.neto_error')} esqueleto={null}>
+                <TotalNetoDelMes totales={leerTotalNetoDelMes(tenantId)} />
+              </Bloque>
+            )}
           </Bloque>
         }
         desgloses={

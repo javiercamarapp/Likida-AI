@@ -23,8 +23,11 @@ import { ROLES_INVITABLES, rolesInvitablesPara, validarInvitacion } from './invi
 //   3. El menú, el aterrizaje y las puertas auxiliares (permisos, áreas, invitación) siguen la misma lista.
 // ═══════════════════════════════════════════════════════════════════════════
 
+// Fase 3 (roles por agente, D1): Nómina y RH ve TODAS las pestañas de Liquidación automática (Panel, Atención, Entrega y Formato) más
+// lo de la persona. Siguen fuera `/dashboard/soporte` y el detalle `/dashboard/[id]`.
 const PERMITIDAS_NOMINA = [
-  '/dashboard/agentes/liquidacion', '/dashboard/notificaciones', '/dashboard/mi-perfil',
+  '/dashboard/agentes/liquidacion', '/dashboard/agentes/liquidacion/atencion', '/dashboard/agentes/liquidacion/configuracion',
+  '/dashboard/agentes/liquidacion/formato', '/dashboard/notificaciones', '/dashboard/mi-perfil',
 ] as const;
 const UUID = '0b6f2c1e-7d3a-4c8e-9f10-123456789abc';
 
@@ -68,7 +71,7 @@ describe('inventario de la matriz', () => {
     for (const r of PERMITIDAS_NOMINA) expect(UNIVERSO).toContain(r);
   });
 
-  it('la lista cerrada del código es exactamente la acordada (tres rutas; soporte queda fuera: sus tickets se filtran por flota, no por usuario)', () => {
+  it('la lista cerrada del código es exactamente la acordada (las cuatro pestañas de Liquidación y lo de la persona; soporte queda fuera: sus tickets se filtran por flota, no por usuario)', () => {
     expect([...RUTAS_NOMINA].sort()).toEqual([...PERMITIDAS_NOMINA].sort());
     expect(INICIO_NOMINA).toBe('/dashboard/agentes/liquidacion');
   });
@@ -83,7 +86,7 @@ describe('inventario de la matriz', () => {
 
 describe('nomina — deny-by-default sobre TODO el inventario', () => {
   for (const perfil of ['cinco_agentes', null, undefined] as const) {
-    it(`con perfil=${String(perfil)}: solo pasa a las tres rutas permitidas, a ninguna otra`, () => {
+    it(`con perfil=${String(perfil)}: solo pasa a sus rutas permitidas, a ninguna otra`, () => {
       const pasa = UNIVERSO.filter((r) => puedeVerRuta('nomina', r, perfil));
       expect(pasa.sort()).toEqual([...PERMITIDAS_NOMINA].sort());
     });
@@ -95,7 +98,7 @@ describe('nomina — deny-by-default sobre TODO el inventario', () => {
       expect(puedeVerRuta('nomina', `${r}/`, 'cinco_agentes')).toBe(true);
       expect(puedeVerRuta('nomina', `${r}#x`, 'cinco_agentes')).toBe(true);
     }
-    for (const r of ['/dashboard/agentes/liquidacion/formato', '/dashboard/agentes/liquidacion/configuracion', '/dashboard/agentes/peajes', '/dashboard/agentes/carta-porte', '/dashboard/agentes/vigia', '/dashboard/agentes/conductores', '/dashboard', '/dashboard/viajes', '/dashboard/usuarios', '/dashboard/conexiones', '/dashboard/llaves-api']) {
+    for (const r of ['/dashboard/agentes/peajes', '/dashboard/agentes/carta-porte', '/dashboard/agentes/vigia', '/dashboard/agentes/conductores', '/dashboard', '/dashboard/viajes', '/dashboard/usuarios', '/dashboard/conexiones', '/dashboard/llaves-api']) {
       expect(puedeVerRuta('nomina', `${r}?x=1`, 'cinco_agentes'), r).toBe(false);
       expect(puedeVerRuta('nomina', `${r}/`, null), r).toBe(false);
     }
@@ -235,14 +238,18 @@ describe('puertas auxiliares', () => {
     for (const r of ['flota_admin', 'contador', 'encargado', 'superadmin', 'vendedor', '', null, undefined]) expect(esRolNomina(r)).toBe(false);
   });
 
-  it('el detalle del rótulo promete solo conteos y no promete lo que no tiene', () => {
+  it('el detalle del rótulo dice lo que ve ahora (D1/D5: neto, renglones y total neto) y no promete lo que no tiene', () => {
     const d = ROTULOS_ROL.nomina.detalle.toLowerCase();
-    expect(d).toContain('conteos');
+    expect(d).toContain('neto');
+    expect(d).toContain('renglones');
+    expect(d).toContain('nada más del panel');
     expect(d).not.toContain('exporta');
   });
 });
 
-describe('invitación: nomina solo con perfil cinco_agentes y solo por el dueño', () => {
+// Fase 3 (roles por agente): los roles de agente existen con o sin perfil; los ofrece SOLO el dueño de la flota, y con perfil solo si
+// el perfil deja ver la casa de su agente.
+describe('invitación: nomina solo la invita el dueño de la flota', () => {
   const dato = { email: 'rh@flota.test', nombre: 'RH', telefono: '' };
 
   it('la lista de siempre NO incluye nomina (es también la lista de roles asignables)', () => {
@@ -250,16 +257,18 @@ describe('invitación: nomina solo con perfil cinco_agentes y solo por el dueño
     expect(rolesInvitablesPara().map((r) => r.valor)).toEqual(['contador', 'encargado', 'flota_admin']);
   });
 
-  it('el dueño de una flota con perfil puede invitar nomina', () => {
-    const ctx = { rolInvitador: 'flota_admin', perfil: 'cinco_agentes' };
-    expect(rolesInvitablesPara(ctx).map((r) => r.valor)).toContain('nomina');
-    expect(validarInvitacion({ ...dato, rol: 'nomina' }, ctx).rol).toBe('nomina');
+  it('el dueño de la flota puede invitar nomina, con el perfil cinco_agentes o sin perfil', () => {
+    for (const perfil of ['cinco_agentes', null, undefined]) {
+      const ctx = { rolInvitador: 'flota_admin', perfil };
+      expect(rolesInvitablesPara(ctx).map((r) => r.valor), String(perfil)).toContain('nomina');
+      expect(validarInvitacion({ ...dato, rol: 'nomina' }, ctx).rol).toBe('nomina');
+    }
   });
 
-  it('sin perfil, o invitando un superadmin / contador / encargado / rol desconocido: nomina se rechaza en el servidor', () => {
+  it('con un perfil desconocido, o invitando un superadmin / contador / encargado / rol desconocido: nomina se rechaza en el servidor', () => {
     const casos = [
-      { rolInvitador: 'flota_admin', perfil: null }, { rolInvitador: 'flota_admin', perfil: undefined },
       { rolInvitador: 'flota_admin', perfil: 'otro_perfil' }, { rolInvitador: 'superadmin', perfil: 'cinco_agentes' },
+      { rolInvitador: 'superadmin', perfil: null }, { rolInvitador: 'contador', perfil: null },
       { rolInvitador: 'contador', perfil: 'cinco_agentes' }, { rolInvitador: 'encargado', perfil: 'cinco_agentes' },
       { rolInvitador: 'nomina', perfil: 'cinco_agentes' }, { rolInvitador: '', perfil: 'cinco_agentes' },
     ];
@@ -293,10 +302,11 @@ describe('el código de la página del agente de Liquidaciones', () => {
     expect(gateadas).toBeGreaterThanOrEqual(acciones);
   });
 
-  it('la rama de nomina corta ANTES de leer el flash, el canal, los desgloses, los KPIs o la cola', () => {
-    const iNomina = fuente.indexOf('if (esRolNomina(rol)) return <PaginaConteosNomina');
+  // Fase 3 (D1/D5): en el canal de fotos nomina sigue viendo solo conteos; lo único que se lee antes de cortar es el canal.
+  it('la rama de nomina (canal de fotos) corta ANTES de leer el flash, los desgloses, los KPIs o la cola', () => {
+    const iNomina = fuente.indexOf("if (nomina && (await canalDeLaFlota(tenantId)) === 'whatsapp') return <PaginaConteosNomina");
     expect(iNomina).toBeGreaterThan(0);
-    for (const lectura of ['leerFlash(', 'canalDeLaFlota(tenantId)', 'getKpis(tenantId)', 'colaRevision(', 'cargarDesgloses(tenantId']) {
+    for (const lectura of ['leerFlash(', 'getKpis(tenantId)', 'colaRevision(', 'cargarDesgloses(tenantId']) {
       const i = fuente.indexOf(lectura, fuente.indexOf('export default async function'));
       expect(i, lectura).toBeGreaterThan(iNomina);
     }
