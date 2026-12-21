@@ -96,8 +96,8 @@ describe('FE-4/FE-B2 · ninguna pantalla de src/app referencia un token que nadi
     expect(DEFINIDOS.size).toBeGreaterThan(20);
     expect(DEFINIDOS.has('--ink')).toBe(true);
     expect(DEFINIDOS.has('--bg')).toBe(true);
-    // Definido en login.css, no en globals.css — la prueba de la 26 no lo veía.
-    expect(DEFINIDOS.has('--login-bg')).toBe(true);
+    // Definido en ui-proto/proto.css, no en globals.css.
+    expect(DEFINIDOS.has('--on-oscuro-2')).toBe(true);
   });
 
   it('cada var(--x) sin fallback de TODOS los .tsx/.ts/.css de src/app está definido en algún .css de src/app', () => {

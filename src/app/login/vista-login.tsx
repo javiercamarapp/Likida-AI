@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { MailCheck, OctagonAlert } from 'lucide-react';
-import { Logo, GlifoAdorno } from '../logo';
-import { LoginArtwork } from '@/components/login/artwork';
+import { Icono } from '../ui-proto/iconos';
 import { BotonEnvio } from './boton-envio';
+import { Casillas } from './casillas';
+import { CampoCorreo } from './campo-correo';
 import { SelectorIdiomaLogin } from './selector-idioma';
 import { TurnstileWidget } from './turnstile-widget';
 import { login as loginEs } from '@/lib/i18n/es/login';
@@ -23,13 +23,9 @@ function textoDeError(parametro: string, t: TraductorLogin['t']): string {
 }
 
 /**
- * Presentación de /login, idéntica en composición a la entrada de Vexa AI: columna de formulario (máx. 530 px)
- * a la derecha y panel oscuro con arte a la izquierda desde 1024 px; kicker mono, titular serif, divisor, Google,
- * separador, correo con estado reservado, ayuda plegable, línea de alta y nota al pie.
- *
- * Es solo marcado: la lógica de autenticación (límites por IP y por cuenta, `shouldCreateUser:false`, respuesta
- * idéntica en texto y en tiempo, destinos permitidos) vive en `page.tsx` y llega aquí como las dos server actions.
- * Separarla permite renderizar todos los estados en el arnés de capturas.
+ * Presentación de /login: la pantalla «Acceso» del prototipo 01 · Base (formulario a la izquierda, panel oscuro a la derecha; bajo
+ * 860 px solo el formulario). Es solo marcado y sin hooks: la lógica de autenticación (límites por IP y por cuenta,
+ * `shouldCreateUser:false`, respuesta idéntica en texto y en tiempo, destinos permitidos) vive en `page.tsx` y llega como server actions.
  */
 export type PropsVistaLogin = {
   next: string;
@@ -40,8 +36,6 @@ export type PropsVistaLogin = {
   entrarConEmail: (formData: FormData) => void | Promise<void>;
   /** Entrar con el código de 6 dígitos del correo (cualquier navegador). Sin ella, el bloque no se pinta. */
   entrarConCodigo?: (formData: FormData) => void | Promise<void>;
-  /** Clase de las variables de fuente (next/font) que el `page` carga solo para esta ruta. */
-  claseFuentes?: string;
   /** El traductor del namespace `login` (la página lo arma en el servidor con `getT`). Sin él, español. */
   tr?: TraductorLogin;
 };
@@ -57,151 +51,97 @@ function IconoGoogle(): ReactNode {
   );
 }
 
-export function VistaLogin({ next, enviado, reenviado, error, entrarConGoogle, entrarConEmail, entrarConCodigo, claseFuentes = '', tr = TRADUCTOR_ES }: PropsVistaLogin) {
+function Separador({ texto }: { texto: string }) {
+  return <div className="row login-o"><hr />{texto}<hr /></div>;
+}
+
+export function VistaLogin({ next, enviado, reenviado, error, entrarConGoogle, entrarConEmail, entrarConCodigo, tr = TRADUCTOR_ES }: PropsVistaLogin) {
   const { t } = tr;
+  const conCodigo = !!entrarConCodigo && (enviado || (error !== undefined && MOTIVOS_CON_CODIGO.includes(error)));
   // El aviso legal lleva dos enlaces: la frase completa es UNA clave con `{terminos}` y `{privacidad}`, y aquí solo se parte donde están.
   const piezasLegal = t('pie.aceptas').split(/(\{terminos\}|\{privacidad\})/);
   return (
-    <main className={`login login-editorial tema-neutro ${claseFuentes}`} lang={tr.idioma === 'es' ? undefined : tr.idioma}>
-      <section className="login-column">
-        <div className="login-inner">
-          <header className="auth-brand">
-            {/* La marca SIEMPRE en tinta (#0e0e10): el login es claro en cualquier tema (como Rovaq, `color-scheme: light`), y el tono automático seguiría al tema oscuro del panel. */}
-            <Logo alto="h-7" tono="positivo" />
-            <SelectorIdiomaLogin activo={tr.idioma} etiqueta={t('idioma.titulo')} noDisponible={t('idioma.pronto')} />
-          </header>
+    <main className="sk-app login" lang={tr.idioma === 'es' ? undefined : tr.idioma}>
+      <section className="login-f">
+        {/* eslint-disable-next-line @next/next/no-img-element -- SVG local de la marca, sin optimización que hacer */}
+        <img className="login-logo" src="/brand/likida-logo-horizontal-positivo.svg" alt="Likida" width={127} height={26} />
+        <h1>{conCodigo ? t('codigo.titulo') : t('titulo')}</h1>
+        <p className="muted login-sub">{enviado ? t('enviado.detalle') : conCodigo ? t('codigo.detalle') : t('intro')}</p>
 
-          <div className="login-copy">
-            <p className="login-kicker login-entra">{t('kicker')}</p>
-            <h1 className="login-serif login-entra">{t('titulo')}</h1>
-            <p className="login-intro login-entra">{t('intro')}</p>
-            <div className="login-divider" />
-
-            {/* `role="alert"` y texto por motivo (`mensajeDeError`): un enlace usado o caducado no dice «intenta
-                otra vez». Habla del estado del ENLACE, nunca de la cuenta (sin oráculo de enumeración). */}
-            {error && (
-              <div className="login-message" data-tipo="error" role="alert">
-                <OctagonAlert width={16} height={16} strokeWidth={2} aria-hidden="true" />
-                <p>{textoDeError(error, t)}</p>
-              </div>
-            )}
-
-            <form action={entrarConGoogle} className="login-google login-entra">
-              <input type="hidden" name="next" value={next} />
-              <BotonEnvio className="login-btn login-btn-borde" reposo={t('google.reposo')} enVuelo={t('google.enVuelo')} icono={<IconoGoogle />} />
-            </form>
-
-            <div className="login-separator">
-              <span />
-              <p>{t('separador')}</p>
-              <span />
-            </div>
-
-            <form action={entrarConEmail} className="login-email login-entra" aria-label={t('correo.formulario')}>
-              <input type="hidden" name="next" value={next} />
-              <label className="sr-only" htmlFor="login-email">
-                {t('correo.etiqueta')}
-              </label>
-              <input
-                id="login-email"
-                name="email"
-                type="email"
-                required
-                maxLength={254}
-                placeholder={t('correo.placeholder')}
-                autoComplete="email"
-                className="login-campo"
-              />
-              <TurnstileWidget />
-              <BotonEnvio
-                className="login-btn login-btn-tinta"
-                reposo={t('correo.reposo')}
-                enVuelo={t('correo.enVuelo')}
-                icono={
-                  <span aria-hidden className="login-glifo">
-                    <GlifoAdorno color="var(--bg)" />
-                  </span>
-                }
-              />
-              {/* Región de estado con altura reservada: no salta el diseño. El aviso de «enviado» va DEBAJO del
-                  botón y no lo reemplaza: con un dedazo en el correo la pantalla ofrece volver a escribirlo. */}
-              <div className="login-message login-email-status" role="status" data-tipo={enviado ? 'enviado' : undefined}>
-                {enviado && (
-                  <>
-                    <MailCheck width={16} height={16} strokeWidth={2} aria-hidden="true" />
-                    <div>
-                    <p className="login-estado-titulo">
-                      {reenviado ? t('reenviado.titulo') : t('enviado.titulo')}
-                    </p>
-                    <p>
-                      {reenviado ? t('reenviado.detalle') : t('enviado.detalle')}
-                    </p>
-                    <p className="login-estado-nota">{t('enviado.nota')}</p>
-                    </div>
-                  </>
-                )}
-              </div>
-            </form>
-
-            {entrarConCodigo && (enviado || (error !== undefined && MOTIVOS_CON_CODIGO.includes(error))) && (
-              <form action={entrarConCodigo} className="login-email login-entra" aria-label={t('codigo.resumen')}>
-                <input type="hidden" name="next" value={next} />
-                <p className="login-estado-titulo">{t('codigo.resumen')}</p>
-                <p className="login-estado-nota">{t('codigo.detalle')}</p>
-                <label className="sr-only" htmlFor="login-codigo-correo">{t('codigo.correo')}</label>
-                <input
-                  id="login-codigo-correo"
-                  name="email"
-                  type="email"
-                  required
-                  maxLength={254}
-                  placeholder={t('correo.placeholder')}
-                  autoComplete="email"
-                  className="login-campo"
-                />
-                <label className="sr-only" htmlFor="login-codigo">{t('codigo.etiqueta')}</label>
-                <input
-                  id="login-codigo"
-                  name="codigo"
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9 ]{6,7}"
-                  required
-                  maxLength={7}
-                  placeholder={t('codigo.placeholder')}
-                  autoComplete="one-time-code"
-                  className="login-campo"
-                />
-                <BotonEnvio className="login-btn login-btn-tinta" reposo={t('codigo.reposo')} enVuelo={t('codigo.enVuelo')} />
-              </form>
-            )}
-
-            <details className="login-access-help">
-              <summary>{t('ayuda.resumen')}</summary>
-              <p>{t('ayuda.cuerpo')}</p>
-            </details>
-            <p className="login-help">
-              {t('alta.pregunta')} <strong>{t('alta.accion')}</strong>
-            </p>
-            <p className="login-footnote">
-              {t('pie.reservado')}{' '}
-              {piezasLegal.map((pieza, i) => (pieza === '{terminos}'
-                ? <a key={i} href="/terminos">{t('pie.terminos')}</a>
-                : pieza === '{privacidad}' ? <a key={i} href="/privacidad">{t('pie.privacidad')}</a> : pieza))}
-            </p>
+        {/* `role="alert"` y texto por motivo: un enlace usado o caducado no dice «intenta otra vez». Habla del estado del ENLACE,
+            nunca de la cuenta (sin oráculo de enumeración). */}
+        {error && (
+          <div className="login-aviso" data-tipo="error" role="alert">
+            <Icono nombre="alert" />
+            <p>{textoDeError(error, t)}</p>
           </div>
+        )}
+        <div role="status">
+          {enviado && (
+            <>
+              <div className="login-aviso" data-tipo="enviado">
+                <Icono nombre="mail" />
+                <div>
+                  <p><b>{reenviado ? t('reenviado.titulo') : t('enviado.titulo')}</b></p>
+                  {reenviado && <p>{t('reenviado.detalle')}</p>}
+                  <p className="muted sm">{t('enviado.nota')}</p>
+                </div>
+              </div>
+            </>
+          )}
         </div>
+
+        {conCodigo && (
+          <form action={entrarConCodigo} aria-label={t('codigo.resumen')}>
+            <input type="hidden" name="next" value={next} />
+            <div className="fld">
+              <label htmlFor="login-codigo-correo">{t('correo.etiqueta')}</label>
+              <CampoCorreo id="login-codigo-correo" placeholder={t('correo.placeholder')} />
+            </div>
+            <div className="fld">
+              <label htmlFor="login-codigo">{t('codigo.etiqueta')}</label>
+              <Casillas id="login-codigo" />
+            </div>
+            <BotonEnvio variante="p" reposo={t('codigo.reposo')} enVuelo={t('codigo.enVuelo')} />
+          </form>
+        )}
+        {conCodigo && <Separador texto={t('separador')} />}
+
+        <form action={entrarConEmail} aria-label={t('correo.formulario')}>
+          <input type="hidden" name="next" value={next} />
+          <div className="fld">
+            <label htmlFor="login-email">{t('correo.etiqueta')}</label>
+            <CampoCorreo id="login-email" placeholder={t('correo.placeholder')} />
+          </div>
+          <TurnstileWidget />
+          <BotonEnvio variante={conCodigo ? 's' : 'p'} icono={<Icono nombre="mail" />}
+            reposo={conCodigo ? t('correo.reenviar') : t('correo.reposo')} enVuelo={t('correo.enVuelo')} />
+        </form>
+
+        {!conCodigo && <Separador texto={t('separador')} />}
+        <form action={entrarConGoogle} className={conCodigo ? 'login-google' : undefined}>
+          <input type="hidden" name="next" value={next} />
+          <BotonEnvio variante="s" reposo={t('google.reposo')} enVuelo={t('google.enVuelo')} icono={<IconoGoogle />} />
+        </form>
+
+        <p className="muted sm login-pie">
+          {t('alta.pregunta')} {t('alta.accion')}{' '}
+          {piezasLegal.map((pieza, i) => (pieza === '{terminos}'
+            ? <a key={i} href="/terminos">{t('pie.terminos')}</a>
+            : pieza === '{privacidad}' ? <a key={i} href="/privacidad">{t('pie.privacidad')}</a> : pieza))}
+        </p>
+        <SelectorIdiomaLogin activo={tr.idioma} etiqueta={t('idioma.titulo')} noDisponible={t('idioma.pronto')} />
       </section>
 
-      <aside className="login-visual" aria-label={t('historia.aria')}>
-        <div className="login-story-surface">
-          <div className="login-story-copy">
-            <p className="login-kicker">{t('historia.kicker')}</p>
-            <h2 className="login-serif">{t('historia.titulo')}</h2>
-            <p className="login-story-description">{t('historia.descripcion')}</p>
-          </div>
-          <LoginArtwork />
-        </div>
+      <aside className="login-d" aria-label={t('historia.aria')}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- SVG local de la marca, sin optimización que hacer */}
+        <img src="/brand/likida-simbolo-negativo.svg" alt="" width={54} height={54} className="login-simbolo" />
+        <h2>{t('historia.titulo')}</h2>
+        <ul>
+          <li><Icono nombre="receipt" /><span>{t('historia.liquidaciones')}</span></li>
+          <li><Icono nombre="toll" /><span>{t('historia.casetas')}</span></li>
+          <li><Icono nombre="wa" /><span>{t('historia.comprobantes')}</span></li>
+        </ul>
       </aside>
     </main>
   );

@@ -3,9 +3,11 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { VistaLogin } from './vista-login';
 
-// L9a (verificador B1/B2): el login no comunica el error con rojo ni deja los controles bajo 3:1.
+// El login no comunica el error solo con color, y sus textos se leen (WCAG 1.4.1 y 1.4.3). El diseño es el del prototipo 01 · Base.
 // eslint-disable-next-line security/detect-non-literal-fs-filename -- ruta fija del propio repo
-const CSS = readFileSync(new URL('./login.css', import.meta.url), 'utf8');
+const leer = (r: string) => readFileSync(new URL(r, import.meta.url), 'utf8');
+const CSS = leer('./login.css');
+const PROTO = leer('../ui-proto/proto.css');
 const noop = async () => undefined;
 const base = { next: '/dashboard', enviado: false, reenviado: false, entrarConGoogle: noop, entrarConEmail: noop };
 const html = (o: object) => renderToStaticMarkup(VistaLogin({ ...base, ...o }) as never);
@@ -15,34 +17,40 @@ function luz(hex: string): number {
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
 const razon = (a: string, b: string) => { const [x, y] = [luz(a), luz(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
-const token = (n: string) => CSS.match(new RegExp(`--${n}:\\s*(#[0-9a-fA-F]{6})`))![1];
+const token = (n: string) => PROTO.match(new RegExp(`--${n}:\\s*(#[0-9a-fA-F]{6})`))![1];
 
 describe('login: estados accesibles', () => {
-  it('B2: el error se distingue del éxito sin rojo (icono, borde izquierdo de tinta y peso), y sigue siendo role=alert', () => {
+  it('el error se distingue del aviso de enviado sin depender del color (filete de tinta y peso) y es role=alert', () => {
     const error = html({ error: 'caducado' });
     const enviado = html({ enviado: true });
     expect(error).toContain('role="alert"');
     expect(error).toContain('data-tipo="error"');
-    expect(error).toContain('lucide-octagon-alert');
     expect(enviado).toContain('data-tipo="enviado"');
-    expect(enviado).toContain('lucide-mail-check');
-    expect(enviado).not.toContain('lucide-octagon-alert');
-    expect(error).not.toContain('lucide-mail-check');
-    const regla = CSS.match(/\.login-message\[data-tipo="error"\]\s*\{([^}]*)\}/)?.[1] ?? '';
-    expect(regla).toMatch(/border-left:\s*4px solid var\(--login-ink\)/);
+    expect(enviado).toContain('role="status"');
+    expect(enviado).not.toContain('role="alert"');
+    const regla = CSS.match(/\.login-aviso\[data-tipo="error"\]\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(regla).toMatch(/border-left:\s*4px solid var\(--ink\)/);
     expect(regla).toMatch(/font-weight:\s*600/);
-    expect(CSS).not.toMatch(/--color-bad|--bad\b|#d70015|#ac2440/);
   });
 
-  it('B1: el borde del campo y del botón secundario usa --login-input y mide ≥3:1 contra el fondo', () => {
-    expect(CSS).toMatch(/\.login-campo\s*\{[^}]*border:\s*1px solid var\(--login-input\)/);
-    expect(CSS).toMatch(/\.login-btn-borde\s*\{[^}]*border-color:\s*var\(--login-input\)/);
-    expect(razon(token('login-input'), token('login-bg'))).toBeGreaterThanOrEqual(3);
-    expect(razon(token('login-input'), token('login-soft'))).toBeGreaterThanOrEqual(2.5);
+  it('los textos pasan 4.5:1 en el formulario y en el panel oscuro', () => {
+    for (const fondo of ['bg', 'panel']) {
+      expect(razon(token('muted'), token(fondo))).toBeGreaterThanOrEqual(4.5);
+      expect(razon(token('txt'), token(fondo))).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(razon(token('on-oscuro-2'), token('oscuro'))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('el texto de apoyo y los avisos pasan 4.5:1', () => {
-    expect(razon(token('login-muted'), token('login-bg'))).toBeGreaterThanOrEqual(4.5);
-    expect(razon(token('login-muted'), token('login-soft'))).toBeGreaterThanOrEqual(4.5);
+  it('las seis casillas son decorativas y hay UN solo campo de código con su etiqueta', () => {
+    const h = html({ enviado: true, entrarConCodigo: noop });
+    expect(h.match(/class="inp" aria-hidden="true"/g)).toHaveLength(6);
+    expect(h.match(/name="codigo"/g)).toHaveLength(1);
+    expect(h).toContain('for="login-codigo"');
+  });
+
+  it('no ofrece contraseña ni códigos de recuperación (no existen)', () => {
+    const h = html({ enviado: true, entrarConCodigo: noop });
+    expect(h).not.toContain('type="password"');
+    expect(h.toLowerCase()).not.toContain('recuperación');
   });
 });

@@ -35,6 +35,6 @@ describe('/login?enviado=1 conserva el formulario (B8)', () => {
   it('el aviso dice cómo reintentar con otro correo', () => {
     // El texto vive en el diccionario es (i18n P1) y la vista lo pinta con su clave.
     expect(PAGINA).toContain("t('enviado.nota')");
-    expect(login['enviado.nota']).toContain('te equivocaste de correo? Vuelve a escribirlo arriba');
+    expect(login['enviado.nota']).toMatch(/te equivocaste de correo\?.*vuelve a escribirlo abajo/);
   });
 });

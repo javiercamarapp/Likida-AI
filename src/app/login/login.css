@@ -1,159 +1,53 @@
-/* ═══════════════════════════════════════════════════════════════════════════
-   /login — la entrada de Likida, idéntica en composición a la de Vexa AI (login.css + las reglas `.login-*` de su
-   globals.css, medidas elemento por elemento). Adaptaciones decididas por Javier (31-oct-2026): logo oficial de
-   Likida, primario NEGRO (decisión del dueño, 10-nov-2026) y paleta negro/gris/blanco (sin azul ni naranja ni crema). Controles
-   iguales a los de Rovaq (paquete I): botón píldora de 999 px, alto 44 de escritorio (48 en móvil), peso 500; campo con radio de
-   tarjeta (12), relleno 10/16 y anillo de foco de 4 px. El borde del campo conserva el contraste 3:1 (WCAG 1.4.11).
+/* /login: la pantalla «Acceso» del prototipo 01 · Base (`core/pages/acceso.js`). Las piezas (`.btn`, `.inp`, `.fld`, `.row`) y los
+   tokens son de `ui-proto/proto.css`; aquí solo va la composición de esta pantalla. Siempre clara. */
+.sk-app.login{color-scheme:light;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);min-height:100dvh}
+.login-f{padding:48px clamp(24px,6vw,96px);display:flex;flex-direction:column;justify-content:center;max-width:620px;width:100%;margin:0 auto;min-width:0}
+.login-logo{height:26px;width:auto;align-self:flex-start;margin-bottom:36px}
+.login-f h1{font-size:30px;line-height:1.45}
+.login-sub{margin:6px 0 22px}
+.login-btn{width:100%}
+.login-o{margin:14px 0;color:var(--muted)}
+.login-o hr{flex:1;border:0;border-top:1px solid var(--line)}
+.login-google{margin-top:10px}
+.login-pie{margin-top:28px}
+.login-pie a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
 
-   Solo viaja en la ruta /login. Sin `style=` ni `<style>` nuevos (CSP con nonce). Siempre clara, como Vexa
-   (`color-scheme: light`): el tema oscuro es del panel.
-   ═══════════════════════════════════════════════════════════════════════════ */
-@font-face { font-family: 'Likida Login Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/login/ibm-plex-mono-400.woff2') format('woff2'); }
+/* Avisos: el error se distingue sin depender del color (filete de tinta, ícono y peso). */
+.login-aviso{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--radius-s);padding:12px 14px;background:var(--panel);margin-bottom:16px}
+.login-aviso .ic{margin-top:1px}
+.login-aviso[data-tipo="error"]{border-left:4px solid var(--ink);color:var(--ink);font-weight:600}
 
-.login.login-editorial {
-  --login-bg: #fafafa;
-  --login-ink: #0e0e10;
-  --login-muted: #5a5a61;
-  --login-line: #e6e6e8;
-  --login-surface: #ffffff;
-  --login-soft: #f1f1f2;
-  --login-input: #8a8a90;
-  --login-foco: #0e0e10;
-  --login-hit: 44px;
-  --login-r-card: 12px;
-  --login-sans: var(--font-instrument), 'Instrument Sans', Arial, sans-serif;
-  --login-serif: var(--font-fraunces), Fraunces, Georgia, 'Times New Roman', serif;
-  min-height: 100dvh; color-scheme: light; background: var(--login-bg); color: var(--login-ink);
-  font-family: var(--login-sans); letter-spacing: 0;
-}
-.login-editorial .login-column { min-height: 100dvh; padding: 28px 24px; min-width: 0; display: flex; flex-direction: column; }
-.login-editorial .login-inner { width: 100%; max-width: 530px; margin: 0 auto; flex: 1; display: flex; flex-direction: column; }
-.login-editorial .auth-brand { display: flex; align-items: center; justify-content: space-between; gap: 24px; width: 100%; min-height: 32px; }
-.login-editorial .login-copy { width: 100%; max-width: 470px; margin: auto; padding: 48px 0; }
-.login-editorial .login-kicker { font: 400 11px/1.5 'Likida Login Mono', var(--font-mono), monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--login-muted); margin: 0; }
-.login-editorial .login-serif { font-family: var(--login-serif); font-weight: 400; letter-spacing: -.015em; }
-.login-editorial h1 { font-size: 36px; line-height: 1.13; max-width: none; margin: 20px 0 16px; text-wrap: pretty; }
-.login-editorial .login-intro { font-size: 15px; line-height: 1.6; color: var(--login-muted); margin: 0; }
-.login-editorial .login-divider { height: 1px; background: var(--login-line); margin-top: 36px; }
-.login-editorial .login-google { margin-top: 32px; }
+/* Seis casillas con un solo campo real encima (ver casillas.tsx). */
+.cod{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.cod .inp{height:54px;display:grid;place-items:center;font-size:24px;font-weight:650;padding:0}
+.cod .inp[data-activa]{outline:2px solid var(--accent);outline-offset:0;border-color:var(--accent)}
+.cod input{position:absolute;inset:0;width:100%;height:100%;border:0;opacity:0;font-size:16px;cursor:text}
 
-.login-editorial .login-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 9px; width: 100%; max-width: 100%;
-  min-height: var(--login-hit); padding: 10px 20px; border-radius: 999px; border: 1px solid transparent;
-  font: 500 14px/1.4 var(--login-sans); letter-spacing: 0; cursor: pointer; text-decoration: none; white-space: normal; text-align: center;
-}
-.login-editorial .login-btn-tinta { background: #0e0e10; color: #fff; }
-.login-editorial .login-btn-tinta:not(:disabled):hover { background: #26262b; box-shadow: none; }
-.login-editorial .login-btn-borde { background: var(--login-surface); border-color: var(--login-input); color: var(--login-ink); }
-.login-editorial .login-btn-borde:not(:disabled):hover { border-color: var(--login-input); background: var(--login-soft); }
-.login-editorial .login-btn:disabled { opacity: .6; cursor: not-allowed; }
-.login-editorial .login-btn:focus-visible, .login-editorial a:focus-visible, .login-editorial summary:focus-visible { outline: 2px solid var(--login-foco); outline-offset: 2px; }
+/* Panel oscuro */
+.login-d{background:var(--oscuro);color:var(--on-oscuro-2);padding:56px clamp(24px,5vw,80px);display:flex;flex-direction:column;justify-content:center;gap:24px;position:relative;overflow:hidden}
+.login-simbolo{height:54px;width:auto;align-self:flex-start}
+.login-d h2{color:var(--on-oscuro);font-size:clamp(28px,3.2vw,44px);line-height:1.1;max-width:15ch}
+.login-d ul{list-style:none;display:flex;flex-direction:column;gap:14px}
+.login-d li{display:flex;gap:12px;align-items:center}
+.login-d::after{content:"";position:absolute;right:-120px;bottom:-120px;width:420px;height:420px;border-radius:50%;border:60px solid rgba(255,255,255,.07)}
 
-.login-editorial .login-campo {
-  width: 100%; min-width: 0; min-height: var(--login-hit); padding: 10px 16px; border: 1px solid var(--login-input); border-radius: var(--login-r-card);
-  background: var(--login-surface); color: var(--login-ink); font: 500 14px/1.4 var(--login-sans);
-}
-.login-editorial .login-campo::placeholder { color: var(--login-muted); }
-.login-editorial .login-campo:focus-visible { outline: 2px solid var(--login-foco); outline-offset: 2px; box-shadow: 0 0 0 4px #0e0e1012; }
-.login-editorial .login-campo:disabled { background: var(--login-soft); color: var(--login-muted); cursor: not-allowed; }
-.login-editorial .login-email { display: grid; gap: 16px; }
-.login-editorial .login-email .login-btn { position: relative; gap: 8px; }
+/* Idioma: texto discreto bajo el pie, con zona táctil suficiente. */
+.login-locales{display:flex;gap:4px;margin:10px 0 0 -8px}
+.login-locale{min-height:32px;min-width:32px;padding:0 8px;border-radius:var(--radius-s);color:var(--muted);font-size:12.5px;cursor:pointer}
+.login-locale[aria-pressed='true']{color:var(--ink);font-weight:650}
+.login-locale:disabled:not([aria-pressed='true']){opacity:.6;cursor:not-allowed}
+@media (pointer:coarse){.login-locale{min-height:44px;min-width:44px}}
 
-.login-editorial .login-separator { display: flex; align-items: center; gap: 10px; margin: 24px 0 32px; font-size: 12px; text-align: center; color: var(--login-muted); }
-.login-editorial .login-separator p { margin: 0; flex: 0 1 auto; }
-.login-editorial .login-separator > span { height: 1px; flex: 1; min-width: 16px; background: var(--login-line); }
-
-.login-editorial .login-message { font-size: 13px; line-height: 1.6; border: 1px solid var(--login-line); border-radius: 12px; padding: 12px 16px; background: var(--login-soft); margin: 12px 0; }/* El error se distingue del éxito SIN rojo: borde izquierdo grueso de tinta + icono distinto (alerta vs. correo enviado) + peso. */
-.login-editorial .login-message[data-tipo] { display: flex; gap: 10px; align-items: flex-start; }
-.login-editorial .login-message[data-tipo] > svg { flex: none; margin-top: 3px; }
-.login-editorial .login-message[data-tipo="error"] { border-left: 4px solid var(--login-ink); font-weight: 600; }
-.login-editorial .login-message[data-tipo="enviado"] { border-left: 1px solid var(--login-line); }
-.login-editorial .login-message p { margin: 0; }
-.login-editorial .login-message p + p { margin-top: 6px; }
-.login-editorial .login-estado-titulo { font-weight: 600; font-size: 14px; }
-.login-editorial .login-estado-nota { color: var(--login-muted); font-size: 12px; }
-.login-editorial .login-email-status { min-height: 56px; margin: 0; }
-.login-editorial .login-email-status:empty { border-color: transparent; background: transparent; }
-
-.login-editorial .login-access-help { margin-top: 12px; font-size: 14px; }
-.login-editorial .login-access-help summary { cursor: pointer; list-style: none; min-height: 32px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 3px; }
-.login-editorial .login-access-help summary::-webkit-details-marker { display: none; }
-.login-editorial .login-access-help p { color: var(--login-muted); font-size: 13px; line-height: 1.6; margin: 8px 0 20px; }
-.login-editorial .login-help { font-size: 14px; line-height: 1.6; color: var(--login-muted); margin: 20px 0 0; }
-.login-editorial .login-help strong { font-weight: 600; color: var(--login-ink); }
-.login-editorial .login-footnote { font-size: 12px; line-height: 1.6; color: var(--login-muted); margin: 28px 0 0; }
-.login-editorial .login-footnote a { color: var(--login-ink); text-decoration: underline; text-underline-offset: 2px; }
-
-/* El glifo de la marca asoma en el botón (gesto heredado de la landing). El estado final vive fuera de la media query de movimiento. */
-.login-editorial .login-glifo { display: inline-flex; align-items: center; justify-content: center; width: 0; height: 17px; overflow: hidden; opacity: 0; }
-.login-editorial .login-btn:is(:hover, :focus-visible, [aria-busy='true']) .login-glifo { width: 18px; opacity: 1; }
-
-/* Panel visual: oculto bajo 1024 px. */
-.login-editorial .login-visual { display: none; }
-.login-editorial .login-story-surface {
-  display: flex; flex: 1; flex-direction: column; position: relative; isolation: isolate; overflow: hidden; min-height: 0;
-  border-radius: 24px; background: radial-gradient(ellipse at 50% 90%, #ffffff12, transparent 65%), #0e0e10; color: #f4f4f5;
-}
-.login-editorial .login-story-copy { position: relative; z-index: 1; padding: clamp(32px, 4vw, 56px); padding-bottom: 0; }
-.login-editorial .login-story-copy .login-kicker { color: #a3a3ab; letter-spacing: .18em; }
-.login-editorial .login-story-copy h2 { font-size: clamp(32px, 3.5vw, 50px); max-width: 17ch; line-height: 1.08; margin: 24px 0 0; text-wrap: balance; }
-.login-editorial .login-story-description { max-width: 43ch; font-size: 15px; line-height: 1.7; margin: 20px 0 0; color: #b4b4bb; text-wrap: pretty; }
-.login-editorial .login-artwork {
-  position: relative; flex: 1; min-height: 0; margin-top: 16px; overflow: hidden;
-  --login-particle-glow: #ffffff22;
-  --login-particle-wash: #ffffff0a;
-  --login-particle-clear: #ffffff00;
-  --login-particle-front: #ffffff;
-  --login-particle-middle: #c8c8cf;
-  --login-particle-rear: #6b6b73;
-  --login-particle-ambient: #9b9ba3;
-}
-.login-editorial .login-artwork canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.login-editorial .login-artwork-floor { position: absolute; inset: 90% 0 0; pointer-events: none; background: linear-gradient(transparent, #0e0e10); }
-
-@media (min-width: 1024px) {
-  .login.login-editorial { display: grid; grid-template-columns: 1fr 1fr; }
-  .login-editorial .login-column { grid-column: 2; grid-row: 1; padding: 28px clamp(32px, 4vw, 70px); }
-  .login-editorial .login-visual { display: flex; grid-column: 1; grid-row: 1; min-height: 100dvh; padding: 12px 0 12px 12px; }
-  .login-editorial .login-copy { padding: 32px 0; }
-}
-@media (min-width: 1024px) and (max-height: 820px) {
-  .login-editorial .login-column { padding-block: 16px; }
-  .login-editorial .login-copy { padding: 24px 0; }
-  .login-editorial h1 { font-size: 34px; margin: 14px 0; }
-  .login-editorial .login-divider, .login-editorial .login-google { margin-top: 24px; }
-  .login-editorial .login-separator { margin-block: 20px; }
-  .login-editorial .login-email-status { min-height: 32px; }
-  .login-editorial .login-story-copy { padding-top: 32px; }
-  .login-editorial .login-story-copy h2 { font-size: clamp(32px, 3.15vw, 48px); }
-}
-@media (max-width: 1023px) {
-  .login-editorial .login-copy { max-width: 470px; padding: 40px 0 24px; }
-  .login-editorial .login-campo { font-size: 16px; }
-  .login-editorial .login-btn { min-height: 48px; }
-  .login-editorial .login-email-status:empty { min-height: 20px; padding: 0; }
-}
-@media (max-width: 380px) {
-  .login-editorial .login-column { padding: 20px; }
-  .login-editorial h1 { font-size: 32px; }
-  .login-editorial .login-help { font-size: 13px; }
-}
-
-/* Movimiento: solo el glifo del botón (Vexa neutraliza la entrada escalonada en su globals). */
-@media (prefers-reduced-motion: no-preference) {
-  .login-editorial .login-glifo { transition: width 150ms ease, opacity 150ms ease; }
+@media (max-width:860px){
+  .sk-app.login{grid-template-columns:minmax(0,1fr)}
+  .login-d{display:none}
+  .login-f{padding:32px 20px}
+  .login-f .fld .inp{font-size:16px}
+  .login-f .cod .inp{font-size:24px}
 }
 
 /* Marca de Google (colores oficiales del logo): fuera del JSX para que el marcado no lleve colores sueltos. */
-.login-g-azul { fill: #4285F4; }
-.login-g-verde { fill: #34A853; }
-.login-g-amarillo { fill: #FBBC05; }
-.login-g-rojo { fill: #EA4335; }
-
-/* Selector de idioma de la fila de la marca (Rovaq `.login-locales a`): enlaces de TEXTO de 13 px en tono secundario, zona táctil de 44 px, sin borde ni píldora; el activo en tinta. */
-.login-editorial .login-locales { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
-.login-editorial .login-locale { min-height: 44px; min-width: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--login-muted); font: 400 13px/1 var(--login-sans); cursor: pointer; }
-.login-editorial .login-locale[aria-pressed='true'] { color: var(--login-ink); font-weight: 600; }
-.login-editorial .login-locale:not(:disabled):not([aria-pressed='true']):hover { color: var(--login-ink); }
-.login-editorial .login-locale:disabled:not([aria-pressed='true']) { opacity: .5; cursor: not-allowed; }
-.login-editorial .login-locale:focus-visible { outline: 2px solid var(--login-foco); outline-offset: 2px; }
+.login-g-azul{fill:#4285F4}
+.login-g-verde{fill:#34A853}
+.login-g-amarillo{fill:#FBBC05}
+.login-g-rojo{fill:#EA4335}
