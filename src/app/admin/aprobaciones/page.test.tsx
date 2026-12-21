@@ -35,6 +35,7 @@ const dobles = vi.hoisted(() => ({
   contarVencidas: vi.fn(),
   vaciarVencidas: vi.fn(),
   leerResumenBandeja: vi.fn(),
+  getBandejaEscalaciones: vi.fn(),
 }));
 vi.mock('@/lib/admin/cola-aprobacion', async (importar) => ({
   ...(await importar<typeof import('@/lib/admin/cola-aprobacion')>()),
@@ -43,6 +44,10 @@ vi.mock('@/lib/admin/cola-aprobacion', async (importar) => ({
   leerResumenBandeja: dobles.leerResumenBandeja,
 }));
 
+vi.mock('@/lib/admin/escalaciones', async (importar) => ({
+  ...(await importar<typeof import('@/lib/admin/escalaciones')>()),
+  getBandejaEscalaciones: dobles.getBandejaEscalaciones,
+}));
 vi.mock('@/lib/auth/guard', () => ({ requireSuperadmin: dobles.requireSuperadmin }));
 vi.mock('next/cache', () => ({ revalidatePath: dobles.revalidatePath }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => '/admin/aprobaciones', useSearchParams: () => new URLSearchParams() }));
@@ -67,7 +72,11 @@ import PaginaAprobaciones from './page';
  *  cuyo `type` sea `componente` — mismo patrón que `mcp-clientes/page.test.tsx`. */
 function buscarElementos(nodo: ReactNode, componente: unknown, salida: Elemento[] = []): Elemento[] {
   if (Array.isArray(nodo)) { for (const hijo of nodo) buscarElementos(hijo, componente, salida); return salida; }
-  if (!isValidElement<Record<string, unknown>>(nodo)) return salida;
+  if (!isValidElement<Record<string, unknown>>(nodo)) {
+    // Las filas de una tabla llegan como objetos `{ clave, celdas }`: sus elementos también son parte de la página.
+    if (typeof nodo === 'object' && nodo !== null) for (const v of Object.values(nodo)) if (typeof v === 'object') buscarElementos(v as ReactNode, componente, salida);
+    return salida;
+  }
   if (nodo.type === componente) salida.push(nodo);
   // Recorre TODAS las props con elementos (children y también las vistas que se pasan por nombre).
   for (const v of Object.values(nodo.props)) if (typeof v === 'object' && v !== null) buscarElementos(v as ReactNode, componente, salida);
@@ -95,6 +104,8 @@ beforeEach(() => {
   dobles.rebotesRecientes.mockResolvedValue([]);
   dobles.correosSuprimidos.mockResolvedValue([]);
   dobles.leerResumenBandeja.mockResolvedValue(null);
+  dobles.contarVencidas.mockResolvedValue(RESUMEN);
+  dobles.getBandejaEscalaciones.mockRejectedValue(new Error('sin doble'));
 });
 
 it('INTEGRACIÓN — "Enviar por correo" de la página real pasa por FormaEnvio, y confirmar (el type="submit" real) SÍ manda el correo', async () => {
@@ -200,7 +211,6 @@ async function accionesLote() {
 }
 
 it('LOTE — contar es solo lectura: llama al dry-run, devuelve el desglose y NO escribe', async () => {
-  dobles.contarVencidas.mockResolvedValue(RESUMEN);
   const { contar } = await accionesLote();
   const r = await contar(null, fd({ dias: '30', limite: '50', tipos: '' }));
   expect(dobles.contarVencidas).toHaveBeenCalledWith({ dias: 30, limite: 50 });
@@ -251,6 +261,7 @@ it('LOTE — si la bitácora del lote no se pudo escribir, se DICE', async () =>
 
 it('LOTE — re-exige superadmin dentro de cada acción (segunda puerta)', async () => {
   const { contar, vaciar } = await accionesLote();
+  dobles.contarVencidas.mockClear(); // la página ya contó una vez, para su cifra
   dobles.requireSuperadmin.mockRejectedValue(new Error('REDIRECT:/dashboard'));
   await expect(contar(null, fd({}))).rejects.toThrow('REDIRECT');
   await expect(vaciar(null, fd({ esperadas: '1' }))).rejects.toThrow('REDIRECT');
@@ -258,25 +269,37 @@ it('LOTE — re-exige superadmin dentro de cada acción (segunda puerta)', async
   expect(dobles.vaciarVencidas).not.toHaveBeenCalled();
 });
 
-it('el render: un solo h1, sin style= ni .card, y las tres vistas presentes', async () => {
+const pintar = async (sp: Record<string, string> = {}) => {
   const { renderToStaticMarkup } = await import('react-dom/server');
-  const html = renderToStaticMarkup(await PaginaAprobaciones({ searchParams: Promise.resolve({}) }));
+  return renderToStaticMarkup(await PaginaAprobaciones({ searchParams: Promise.resolve(sp) }));
+};
+const pendiente = (id: string, extra: Record<string, unknown> = {}) => ({ ...PIEZA_POR_ENVIAR, id, estado: 'pendiente', ...extra });
+
+it('el render: un solo h1, las tres pestañas de la bandeja, los pendientes, lo aprobado por enviar y el historial', async () => {
+  const html = await pintar();
   expect((html.match(/<h1/g) ?? []).length).toBe(1);
-  expect(html).not.toContain('style=');
-  expect(html).not.toMatch(/class="[^"]*\bcard\b/);
-  for (const t of ['Por aprobar', 'Por enviar', 'Historial', 'Limpiar piezas vencidas']) expect(html).toContain(t);
+  for (const x of ['Por decidir', 'Escalaciones', 'Tickets', 'Pendientes', 'Aprobadas por enviar', 'Historial', 'Vaciar vencidas']) expect(html).toContain(x);
+  expect(html).not.toContain('Monto por aprobar');
 });
 
-it('Fase 4f: la frase dice cuántas piezas esperan hoy y el conteo no se repite en pestañas, títulos ni dona', async () => {
-  const pieza = (id: string, prioridad: string) => ({ ...PIEZA_POR_ENVIAR, id, prioridad, estado: 'pendiente' });
-  dobles.bandejaPendiente.mockImplementation(async (p: string) => (p === 'urgente' ? [pieza('u1', 'urgente')] : [pieza('n1', 'normal'), pieza('n2', 'normal')]));
-  const { renderToStaticMarkup } = await import('react-dom/server');
-  const html = renderToStaticMarkup(await PaginaAprobaciones({ searchParams: Promise.resolve({}) }));
-  expect(html).toContain('Hoy esperan tu firma 3 piezas antes de salir.');
-  expect(html).not.toContain('El candado es de la base de datos');
-  expect(html).not.toMatch(/Por decidir \(\d+\)/);
-  expect(html).not.toMatch(/Aprobadas por enviar \(\d+\)/);
-  expect(html).not.toMatch(/Urgente[^<]*\(\d+\)/);
-  expect(html).not.toContain('Por decidir según el tipo de pieza');
-  expect(html).not.toContain('3 pendientes');
+it('el total de pendientes sale del conteo de la base; sin él, de las dos listas; y si una no se leyó, sin dato', async () => {
+  dobles.bandejaPendiente.mockImplementation(async (p: string) => (p === 'urgente' ? [pendiente('u1', { prioridad: 'urgente' })] : [pendiente('n1'), pendiente('n2')]));
+  expect(await pintar()).toMatch(/b-contador">3</);
+  dobles.leerResumenBandeja.mockResolvedValue({ pendientes: 140, urgentes: 1, masViejaCreadaEn: null, diasMasVieja: null, frenaAlRunner: true, motivoFreno: 'x', topeBandeja: 40, diasVencimiento: 7 });
+  const conBase = await pintar();
+  expect(conBase).toContain('140');
+  expect(conBase).toContain('Los agentes están en pausa');
+  dobles.leerResumenBandeja.mockResolvedValue(null);
+  dobles.bandejaPendiente.mockImplementation(async (p: string) => { if (p === 'urgente') throw new Error('caída'); return [pendiente('n1')]; });
+  const caida = await pintar();
+  expect(caida).toContain('sin dato');
+  expect(caida).toContain('No se pudo leer');
+  expect(caida).not.toContain('Nada pendiente');
+});
+
+it('los filtros por tipo solo salen si hay más de uno y recortan la lista', async () => {
+  dobles.bandejaPendiente.mockImplementation(async (p: string) => (p === 'urgente' ? [] : [pendiente('n1', { titulo: 'Pieza A' }), pendiente('n2', { tipo: 'parte_diario', titulo: 'Pieza B' })]));
+  const html = await pintar({ tipo: 'parte_diario' });
+  expect(html).toContain('Pieza B');
+  expect(html).not.toContain('Pieza A');
 });

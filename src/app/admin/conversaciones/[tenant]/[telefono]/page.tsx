@@ -3,10 +3,9 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import { notFound } from 'next/navigation';
 import { getConversacion, type ConversacionActiva } from '@/lib/admin/negocio';
 import { fechaHoraMx, numero } from '@/lib/formato';
-import { Chip, EstadoError, Tarjeta } from '../../../../ui-v2/componentes';
-import { EsqueletoFicha } from '../../../../ui-v2/esqueletos';
 import { getT } from '@/lib/i18n/servidor';
-import { HiloMensajes } from '../../hilo';
+import { BotonEnlace, EncabezadoPagina, FilaKpi, Insignia, Kpi, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
+import '../../../bo/bo.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,39 +47,38 @@ export default async function ConversacionPage({
 
   const { t } = await getT('admin_inicio');
   const { t: tc } = await getT('admin_agentes');
+  const deChofer = conversacion?.turns.filter((x) => x.role === 'user').length ?? 0;
   return (
-    <EsqueletoFicha
-      area={t('ficha_conv.eyebrow')}
-      titulo={conversacion === undefined ? tc('conversaciones_pagina.det_titulo') : tc('conversaciones_pagina.det_titulo_tel', { telefono: conversacion.telefono })}
-      volver={{ href: '/admin/conversaciones', etiqueta: tc('conversaciones_pagina.det_volver') }}
-      chips={conversacion ? <li><Chip>{conversacion.tenantNombre}</Chip></li> : undefined}
-      etiquetaChips={conversacion ? conversacion.tenantNombre : undefined}
-      cifras={conversacion ? [
-        { etiqueta: t('ficha_conv.mensajes'), valor: numero(conversacion.turns.length) },
-        { etiqueta: t('ficha_conv.ultima'), valor: fechaHoraMx(conversacion.actualizadaEn) },
-        conversacion.turns.length === 0
-          ? { etiqueta: tc('conversaciones_pagina.kpi_quien'), valor: null, estado: 'vacio' as const, mensaje: tc('conversaciones_pagina.det_vacio') }
-          : {
-            etiqueta: tc('conversaciones_pagina.kpi_quien'), valor: (conversacion.turns.filter((x) => x.role === 'user').length / conversacion.turns.length) * 100, formato: 'porcentaje' as const, tipo: 'observado' as const, sello: tc('conversaciones_pagina.observado'),
-            segmentos: [
-              { etiqueta: tc('conversaciones_pagina.seg_choferes'), valor: conversacion.turns.filter((x) => x.role === 'user').length },
-              { etiqueta: tc('conversaciones_pagina.seg_bot'), valor: conversacion.turns.filter((x) => x.role !== 'user').length },
-            ],
-          },
-      ] : undefined}
-    >
+    <>
+      <EncabezadoPagina
+        titulo={conversacion === undefined ? tc('conversaciones_pagina.det_titulo') : tc('conversaciones_pagina.det_titulo_tel', { telefono: conversacion.telefono })}
+        sub={conversacion?.tenantNombre}
+        acciones={<BotonEnlace href="/admin/soporte?conversaciones=1">{tc('conversaciones_pagina.det_volver')}</BotonEnlace>}
+      />
       {conversacion === undefined ? (
-        <EstadoError>{tc('conversaciones_pagina.det_error')}</EstadoError>
+        <Tarjeta><Vacio titulo={tc('conversaciones_pagina.det_error')} icono="alert" /></Tarjeta>
       ) : (
-        <Tarjeta titulo={tc('conversaciones_pagina.det_historial')}>
-          {conversacion.turns.length === 0 ? (
-            <p className="rv-conv-sin">{tc('conversaciones_pagina.det_vacio')}</p>
-          ) : (
-            <HiloMensajes turnos={conversacion.turns} />
-          )}
-        </Tarjeta>
+        <>
+          <FilaKpi columnas={3}>
+            <Kpi tono="dark" etiqueta={t('ficha_conv.mensajes')} valor={numero(conversacion.turns.length)} />
+            <Kpi etiqueta={tc('conversaciones_pagina.seg_choferes')} valor={numero(deChofer)} sub={`${tc('conversaciones_pagina.seg_bot')}: ${numero(conversacion.turns.length - deChofer)}`} />
+            <Kpi etiqueta={t('ficha_conv.ultima')} valor={fechaHoraMx(conversacion.actualizadaEn)} />
+          </FilaKpi>
+          <Tarjeta titulo={tc('conversaciones_pagina.det_historial')} clase="mt">
+            {conversacion.turns.length === 0 ? <Vacio titulo={tc('conversaciones_pagina.det_vacio')} icono="wa" /> : (
+              <ol className="bo-hilo">
+                {conversacion.turns.map((x, i) => (
+                  <li key={i} data-rol={x.role}>
+                    <Insignia tono={x.role === 'user' ? 'gris' : 'dark'}>{x.role === 'user' ? tc('conversaciones_pagina.seg_choferes') : tc('conversaciones_pagina.seg_bot')}</Insignia>
+                    <p>{x.content}</p>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Tarjeta>
+        </>
       )}
-    </EsqueletoFicha>
+    </>
   );
 }
 
