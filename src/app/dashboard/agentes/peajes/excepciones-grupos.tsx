@@ -1,4 +1,4 @@
-import { mxn, numero } from '@/lib/formato';
+import { fechaCorta, mxn, numero } from '@/lib/formato';
 import { Chips, Insignia, SinDato, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { TODAS_LAS_CATEGORIAS, filtrosAQuery, normalizarFiltros, type FilaCandidato } from '@/lib/likida/peajes/candidatos_tabla';
 import { BotonEnlace, TablaBase } from '../piezas';
@@ -56,7 +56,7 @@ export function GruposExcepciones({ filas, sufijo, desglose, decidir, tr = TR_ES
             </div>
             <div className="card-b pj-grupo">
               <TablaBase<FilaCandidato> etiqueta={lista[0].etiquetaCategoria} filas={lista.slice(0, FILAS_POR_GRUPO)} idFila={(f) => f.clave} columnas={[
-                { id: 'fecha', titulo: t('pjp.col.fecha'), celda: (f) => <span className="nowrap">{f.fecha ?? <SinDato />}{f.hora ? ` ${f.hora.slice(0, 5)}` : ''}</span> },
+                { id: 'fecha', titulo: t('pjp.col.fecha'), celda: (f) => <span className="nowrap">{f.fecha ? fechaCorta(f.fecha, tr.idioma) : <SinDato />}{f.hora ? ` ${f.hora.slice(0, 5)}` : ''}</span> },
                 { id: 'caseta', titulo: t('pjp.col.caseta'), celda: (f) => f.caseta ?? <SinDato /> },
                 { id: 'unidad', titulo: t('pjp.col.unidad'), celda: (f) => f.unidad ?? f.tag ?? <SinDato /> },
                 { id: 'cobrado', titulo: t('pjp.col.cobrado'), alinear: 'der', celda: (f) => mxn(f.monto, tr.idioma) },

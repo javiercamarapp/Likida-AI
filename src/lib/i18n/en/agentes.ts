@@ -2502,7 +2502,7 @@ export const agentes: Record<keyof typeof agentesEs, string> = {
   'rest.e0_vencidos_e0': '· <e0>{numero} expired</e0>',
   'rest.aun_no_registras_reclamos': 'You have not registered claims yet.',
   'rest.cruces_reclamado_acreditado': '{numero} crossings · claimed {mxn} · credited {mxn2}',
-  'rest.cobro_mas_antiguo_vence': '· oldest charge {fechaCobroMasAntiguo} · expires {fechaLimite}',
+  'rest.cobro_mas_antiguo_vence': 'oldest charge {fechaCobroMasAntiguo} · expires {fechaLimite}',
   'rest.enviado_el': 'Sent on',
   'rest.marcar_como_enviado': 'Mark as sent',
   'rest.nota_de_credito_mxn': 'Credit note (MXN)',

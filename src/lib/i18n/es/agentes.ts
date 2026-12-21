@@ -2500,7 +2500,7 @@ export const agentes = {
   'rest.e0_vencidos_e0': '· <e0>{numero} vencidos</e0>',
   'rest.aun_no_registras_reclamos': 'Aún no registras reclamos.',
   'rest.cruces_reclamado_acreditado': '{numero} cruces · reclamado {mxn} · acreditado {mxn2}',
-  'rest.cobro_mas_antiguo_vence': '· cobro más antiguo {fechaCobroMasAntiguo} · vence {fechaLimite}',
+  'rest.cobro_mas_antiguo_vence': 'cobro más antiguo {fechaCobroMasAntiguo} · vence {fechaLimite}',
   'rest.enviado_el': 'Enviado el',
   'rest.marcar_como_enviado': 'Marcar como enviado',
   'rest.nota_de_credito_mxn': 'Nota de crédito (MXN)',
