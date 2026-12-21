@@ -13,7 +13,7 @@
   isolation: isolate;
 }
 
-.rv-mapa__lienzo { position: absolute; inset: 0; }
+.rv-mapa__lienzo { width: 100%; height: 100%; }
 
 .rv-mapa__vidrio {
   position: absolute;
