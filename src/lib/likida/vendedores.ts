@@ -484,6 +484,8 @@ export interface VendedorRow {
   id: string;
   nombre: string | null;
   email: string;
+  /** `false` = la cuenta está dada de baja (su cartera sigue a la vista). */
+  activo: boolean;
   conteos: Record<EstadoProspecto, number>;
   /** Total de prospectos asignados (todas las etapas). */
   asignados: number;
@@ -504,7 +506,7 @@ export async function listarVendedores(opciones: { soloActivos?: boolean } = {})
   const [cuentas, prospectos] = await Promise.all([
     traerTodo<Record<string, unknown>>(
       (d, h) => {
-        const q = admin.from('app_user').select('id, nombre, email', conteo(d)).eq('rol', 'vendedor');
+        const q = admin.from('app_user').select('id, nombre, email, activo', conteo(d)).eq('rol', 'vendedor');
         // A37-S57-09: el REPARTO solo cuenta cuentas activas; el panel sigue
         // viendo a todos (la cartera de una baja no puede desaparecer de la vista).
         return (opciones.soloActivos ? q.neq('activo', false) : q).order('id').range(d, h);
@@ -533,6 +535,8 @@ export async function listarVendedores(opciones: { soloActivos?: boolean } = {})
       id: String(c.id),
       nombre: (c.nombre as string) ?? null,
       email: String(c.email),
+      // Misma definición que `soloActivos`: solo un `false` explícito es baja.
+      activo: c.activo !== false,
       conteos,
       asignados,
       vivos,

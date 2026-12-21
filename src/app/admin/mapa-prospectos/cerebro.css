@@ -1,165 +1,94 @@
-/* EL CEREBRO DE VENTAS (Fase 4e, estilo Skipper). Solo tinta, grises y blanco; verde, ámbar y rojo solo como señal de urgencia o de
-   etapa ganada, siempre con texto al lado. Cero hex y cero `style=` en el JSX. Toda animación vive dentro de
-   `prefers-reduced-motion: no-preference`: entrada ≤ 400 ms, interacción ≤ 220 ms. El mapa (MapLibre) toma su piel de
-   ui-v2/mapa/mapa-seguimiento.css; aquí solo su alto, la leyenda y la lista de estados. */
+/* MAPA DE PROSPECTOS, CEREBRO DE VENTAS Y FICHA: solo lo que `ui-proto/proto.css` no trae. Tinta, grises y blanco; el color nunca va
+   solo (siempre con texto). Cero hex. Toda animación o transición vive al final, en `prefers-reduced-motion: no-preference`. */
 
-/* El color por omisión de una etapa o un nivel de urgencia desconocidos (declarado al inicio de línea: la guarda tokens_definidos lo busca así). */
-.cer-punto, .cer-urg, .cer-prospecto, .cer-mono, .cer-mapa__muestra {
-  --etapa: var(--muted);
-  --urg: var(--muted);
-}
+/* ── La lista: buscador y chips fijos arriba, las filas con su propio scroll ── */
+.cer-lista { display: flex; flex-direction: column; }
+.cer-lista > .card-b { display: contents; }
+.split .cer-lista.lst { overflow: hidden; }
+.cer-lista__cab { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
+.cer-lista__busca { flex-wrap: nowrap; gap: 8px; }
+.cer-lista__busca .inp { min-width: 0; }
+.cer-chips { gap: 6px; }
+.cer-lista__resumen { margin: 0; }
+.cer-lista__filas { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.cer-lista .item-sel { width: 100%; text-align: left; }
+.cer-lista .item-sel[data-nuevo] { background: var(--panel2); }
+.cer-item { display: flex; flex-direction: column; min-width: 0; }
+.cer-item b { overflow-wrap: anywhere; }
+.cer-mas { width: 100%; }
+.cer-enlace { font-weight: 650; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.cer-lista .vacio-box { margin: 14px; }
 
-/* Etapas del embudo en grises: lo avanzado, más oscuro; lo caído y lo perdido, hueco. Ganado lleva la señal verde del sistema. */
-[data-etapa="nuevo"], [data-etapa="contactado"] { --etapa: var(--muted); }
-[data-etapa="appointment"], [data-etapa="demo"], [data-etapa="rescheduled"] { --etapa: var(--ink2); }
-[data-etapa="proposal"], [data-etapa="negociacion"], [data-etapa="pilot"] { --etapa: var(--ink); }
-[data-etapa="won"], [data-etapa="cerrado"] { --etapa: var(--ok); }
-[data-etapa="no-show"], [data-etapa="cancelled"], [data-etapa="perdido"], [data-etapa="lost"] { --etapa: var(--surface); }
-.cer-punto[data-etapa="no-show"], .cer-punto[data-etapa="cancelled"] { box-shadow: inset 0 0 0 1.5px var(--ink2); }
-.cer-punto[data-etapa="perdido"], .cer-punto[data-etapa="lost"] { box-shadow: inset 0 0 0 1.5px var(--muted); }
-/* Urgencia: los semáforos del sistema, siempre con icono y texto. */
-[data-urgencia="urgente"] { --urg: var(--bad); }
-[data-urgencia="atencion"] { --urg: var(--warn); }
-[data-urgencia="aldia"] { --urg: var(--ok); }
-[data-urgencia="frio"] { --urg: var(--muted); }
+/* ── El panel del prospecto elegido ── */
+.cer-panel { padding: 14px 16px; background: var(--accent-soft); border-bottom: 1px solid var(--line); }
+.cer-panel > .row { flex-wrap: nowrap; align-items: flex-start; }
+.cer-panel p { margin: 0; }
+.cer-panel > p + p, .cer-panel .cer-pcts + p { margin-top: 8px; }
+.cer-panel__nombre { flex: 1; min-width: 0; font-size: 16px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+.cer-panel__nombre:hover, .cer-panel .kv a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cer-panel .kv { margin: 10px 0 0; }
+.cer-panel .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.cer-panel .cer-panel__notas { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; }
+.cer-panel > .cer-panel__acciones { flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.cer-panel [aria-disabled] { opacity: .55; cursor: progress; }
+.cer-error, .cer-aviso { padding: 8px 10px; border: 1px solid var(--line2); border-radius: var(--radius-s); background: var(--panel); color: var(--ink); font-weight: 600; }
+.cer-panel .cer-error, .cer-panel .cer-aviso { margin-top: 10px; }
 
-.cer-raiz { display: flex; flex-direction: column; gap: var(--ui-rhythm, 16px); min-width: 0; }
+/* Urgencia, cierre, ICP y necesidad: barra gris con su número escrito. */
+.cer-pcts { display: grid; gap: 6px; margin-top: 12px; }
+.cer-pct { display: grid; grid-template-columns: 76px minmax(0, 1fr) 42px; gap: 10px; align-items: center; font-size: 12.5px; color: var(--muted); }
+.cer-pct b { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
 
-/* ── Filtros rápidos ── */
-.cer-barra { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
-.cer-barra > .rv-campo { flex: 1 1 180px; max-width: 260px; min-width: 0; }
-.cer-barra__acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
-@media (max-width: 640px) { .cer-barra > .rv-campo { max-width: none; flex-basis: calc(50% - 6px); } .cer-barra__acciones { margin-left: 0; } }
+/* ── El mapa ── */
+.cer-mapa { height: 100%; min-height: 440px; }
+.cer-mapa--espera { display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; }
+.cer-ciudad { padding: 0; cursor: pointer; font-size: 13px; }
+.cer-ciudad:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.mleg i.cer-muestra { border: 1px solid rgb(255, 255, 255); }
+.cer-muestra[data-nivel="alto"] { background: rgb(14, 14, 16); }
+.cer-muestra[data-nivel="medio"] { background: rgb(110, 110, 118); }
+.cer-muestra[data-nivel="bajo"] { background: rgb(185, 185, 191); box-shadow: inset 0 0 0 1px rgb(90, 90, 97); }
+.noche .cer-muestra { border-color: rgb(14, 14, 16); }
+.noche .cer-muestra[data-nivel="alto"] { background: rgb(255, 255, 255); }
+.noche .cer-muestra[data-nivel="medio"] { background: rgb(180, 180, 188); }
+.noche .cer-muestra[data-nivel="bajo"] { background: rgb(110, 110, 118); box-shadow: none; }
+.cer-sin-fondo { position: absolute; left: 50%; top: 50%; z-index: 5; max-width: 260px; padding: 10px 14px; transform: translate(-50%, -50%); font-size: 12.5px; font-weight: 600; text-align: center; }
+.mapa-w .maplibregl-map { font: inherit; }
 
-/* ── El mapa y su panel ── */
-.cer-fila-mapa { align-items: stretch; }
-.cer-fila-mapa > .rv-tarjeta { height: 100%; min-width: 0; }
-.rv-mapa.cer-mapa { height: 480px; min-height: 380px; }
-.cer-mapa__leyenda { right: 14px; bottom: 34px; display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 8px 10px; list-style: none; font-size: 12px; font-weight: 600; }
-.cer-mapa__leyenda li { display: flex; align-items: center; gap: 6px; }
-@media (max-width: 640px) {
-  .rv-mapa.cer-mapa { height: 380px; min-height: 340px; }
-  .cer-mapa__leyenda { top: 60px; right: auto; bottom: auto; left: 14px; flex-direction: row; flex-wrap: wrap; gap: 4px 10px; padding: 6px 10px; font-size: 11px; max-width: calc(100% - 84px); }
-}
-.cer-mapa__muestra { display: inline-block; width: 9px; height: 9px; border-radius: 999px; border: 1.5px solid rgb(255, 255, 255); }
-.cer-mapa__muestra[data-nivel="urgente"] { background: rgb(14, 14, 16); }
-.cer-mapa__muestra[data-nivel="atencion"] { background: rgb(74, 74, 82); }
-.cer-mapa__muestra[data-nivel="aldia"] { background: rgb(139, 139, 147); }
-.cer-mapa__muestra[data-nivel="frio"] { background: rgb(198, 198, 204); }
-.rv-mapa--noche .cer-mapa__muestra { border-color: rgb(14, 14, 16); }
-.rv-mapa--noche .cer-mapa__muestra[data-nivel="urgente"] { background: rgb(255, 255, 255); }
-.rv-mapa--noche .cer-mapa__muestra[data-nivel="atencion"] { background: rgb(207, 207, 212); }
-.rv-mapa--noche .cer-mapa__muestra[data-nivel="aldia"] { background: rgb(154, 154, 162); }
-.rv-mapa--noche .cer-mapa__muestra[data-nivel="frio"] { background: rgb(92, 92, 100); }
-.cer-nota { margin: 10px 0 0; font-size: var(--t-small); color: var(--muted); }
+/* ── Cerebro ── */
+.cer-otras { margin: 12px 0 0; }
+.cer-tope { max-height: 220px; overflow: auto; }
+.cer-tope--tabla { max-height: 420px; }
+.cer-tope--tabla th { position: sticky; top: 0; z-index: 1; }
+.cer-criterios summary { padding: 14px 18px; cursor: pointer; font-weight: 650; color: var(--ink); }
+.cer-criterios p { margin: 0 0 8px; }
 
-/* Estados con más prospectos: filas con filete, cifra tabular y una pista gris de 4 px. */
-.cer-estados__lista { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.cer-estados__lista li + li { border-top: 1px solid var(--line); }
-/* Botón del kit (rv-btn rv-btn--ghost, alto mínimo del control) con forma de fila: nombre, cifra y pista debajo. */
-[data-ui="v2"] .rv-btn.cer-estados__fila, .cer-estados__fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; width: 100%; padding: 9px 4px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-body); text-align: left; cursor: pointer; }
-[data-ui="v2"] .rv-btn.cer-estados__fila:hover, .cer-estados__fila:hover { background: var(--canvas); color: var(--ink); }
-[data-ui="v2"] .rv-btn.cer-estados__fila[aria-pressed="true"], .cer-estados__fila[aria-pressed="true"] { background: var(--canvas); box-shadow: inset 3px 0 0 var(--ink); }
-.cer-estados__fila:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-.cer-estados__nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cer-estados__fila b { font-weight: 600; font-variant-numeric: tabular-nums; }
-.cer-estados__pista { grid-column: 1 / -1; display: block; }
-.cer-estados__pista rect { fill: var(--ink2); }
-.cer-ficha-lateral .cer-prospecto { border: 0; padding: 0; background: transparent; }
-.cer-ficha-lateral .cer-prospecto::before { display: none; }
+/* ── El cajón de filtros ── */
+.cer-conteo { margin: 0 0 12px; }
+.cer-grupo { min-width: 0; padding: 0; border: 0; }
+.cer-grupo legend, .cer-rotulo { margin-bottom: 6px; padding: 0; font-size: 12.5px; font-weight: 650; color: var(--txt); }
+.cer-grupo .row { gap: 6px; }
+.cer-grupo p, .fld > p { margin: 4px 0 0; }
 
-/* ── La tarjeta del prospecto ── */
-.cer-prospecto { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
-/* El acento de urgencia en el borde izquierdo: color + (junto a él) el texto del nivel en la píldora. */
-.cer-prospecto::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--urg); }
-.cer-prospecto--plana { background: var(--canvas); }
-.cer-prospecto[data-nuevo="true"] { border-color: var(--ink); }
-.cer-prospecto__cab { display: flex; align-items: flex-start; gap: 12px; }
-.cer-prospecto__titulo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.cer-prospecto__estado { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; }
-.cer-prospecto__nombre { display: block; font-size: var(--t-body); font-weight: 600; color: var(--ink); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cer-prospecto__nombre:hover { text-decoration: underline; }
-.cer-prospecto__meta { margin: 0; font-size: var(--t-micro); color: var(--muted); }
-.cer-prospecto__contacto { display: flex; flex-direction: column; gap: 3px; font-size: var(--t-small); color: var(--ink); }
-.cer-prospecto__contacto p { display: flex; align-items: center; gap: 6px; margin: 0; min-width: 0; }
-.cer-prospecto__contacto a { color: inherit; overflow: hidden; text-overflow: ellipsis; }
-.cer-prospecto__contacto a:hover { text-decoration: underline; }
-.cer-prospecto__tenue { margin: 0; font-size: var(--t-micro); color: var(--muted); }
-.cer-prospecto__notas { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.cer-prospecto__acciones { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
-.cer-prospecto__acciones [aria-disabled="true"] { opacity: .5; cursor: default; }
-.cer-prospecto__error { margin: 0; font-size: var(--t-micro); color: var(--bad); }
-.cer-prospecto__aviso { margin: 0; font-size: var(--t-micro); color: var(--warn); }
-.cer-mono { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: 8px; font-size: var(--t-small); font-weight: 600; letter-spacing: .02em; color: var(--ink); background: var(--canvas); border: 1px solid var(--line); }
-.cer-urg { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 6px; border-radius: 999px; font-size: var(--t-micro); font-weight: 600; line-height: 1; white-space: nowrap; color: var(--urg); background: color-mix(in srgb, var(--urg) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--urg) 26%, var(--surface)); }
-.cer-urg svg { flex: none; }
-.cer-etapa { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-small); font-weight: 500; color: var(--ink2); }
-.cer-punto { display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: var(--etapa); flex: none; }
-.cer-pct { display: flex; align-items: center; gap: 8px; font-size: var(--t-micro); color: var(--muted); }
-.cer-pct__etq { width: 56px; flex: none; }
-.cer-pct__pista { flex: 1; height: 6px; display: block; }
-.cer-pct__pista rect.cer-pct__riel { fill: var(--line); }
-.cer-pct__val { width: 36px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
-.cer-pct__pista rect { fill: var(--ink2); }
-.cer-pct__pista rect.cer-pct__riel { fill: var(--line); }
+/* ── La ficha ── */
+.cer-ficha .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.cer-ficha .kv a, .cer-persona a { text-decoration: underline; text-underline-offset: 3px; }
+.cer-ficha p { margin: 0; }
+.cer-explica { margin-bottom: 12px; }
+.cer-persona { display: flex; flex-direction: column; gap: 3px; padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.cer-persona:first-child { padding-top: 0; }
+.cer-persona:last-child { padding-bottom: 0; border-bottom: 0; }
+.cer-texto { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cer-mensaje { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cer-mensaje .cer-texto { flex: 1; padding: 12px 14px; border-radius: var(--radius-m); background: var(--bg); }
+.cer-mensaje .btn { align-self: flex-start; }
 
-/* ── Cajón de filtros ── */
-.cer-filtros { display: flex; flex-direction: column; gap: 16px; }
-.cer-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.cer-filtros__pie { margin: 0; font-size: var(--t-small); color: var(--muted); }
-
-/* ── Debajo del mapa ── */
-.cer-fila-baja { align-items: stretch; }
-.cer-fila-baja > .rv-tarjeta { height: 100%; }
-.cer-tabla-estados .rv-tabla { max-height: 340px; }
-.cer-grid { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-@media (max-width: 1023px) { .cer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 767px) { .cer-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; } }
-.cer-criterios { display: flex; flex-direction: column; gap: 8px; margin: 0; font-size: var(--t-small); line-height: 1.5; color: var(--muted); }
-.cer-criterios p { margin: 0; }
-
-/* ── Ficha completa (/admin/mapa-prospectos/[id]) ── */
-.cer-ficha { display: flex; flex-direction: column; gap: var(--ui-rhythm); }
-.cer-ficha__etapa { display: inline-flex; align-items: center; gap: 6px; }
-.cer-ficha__datos { display: grid; gap: 12px; margin: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-@media (max-width: 1023px) { .cer-ficha__datos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 767px) { .cer-ficha__datos { grid-template-columns: minmax(0, 1fr); } }
-.cer-dato { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--canvas); }
-.cer-dato dt { margin: 0 0 2px; font-size: var(--t-micro); text-transform: uppercase; letter-spacing: .66px; color: var(--muted); }
-.cer-dato dd { margin: 0; font-size: var(--t-body); font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
-.cer-dato dd[data-vacio="true"] { color: var(--muted); font-style: italic; font-weight: 400; }
-.cer-dato a:hover { text-decoration: underline; }
-.cer-personas { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (max-width: 767px) { .cer-personas { grid-template-columns: minmax(0, 1fr); } }
-.cer-persona { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--canvas); font-size: var(--t-small); }
-.cer-persona__cab { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
-.cer-persona strong { font-size: var(--t-body); color: var(--ink); }
-.cer-persona p { margin: 0; color: var(--muted); }
-.cer-persona a { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
-.cer-persona a:hover { text-decoration: underline; }
-.cer-notas { margin: 0; padding: 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--canvas); font: inherit; font-size: var(--t-body); line-height: 1.5; color: var(--muted); white-space: pre-wrap; }
-.cer-mensaje { display: flex; flex-direction: column; gap: 8px; }
-.cer-mensaje__texto { margin: 0; font-size: var(--t-body); line-height: 1.5; color: var(--ink); white-space: pre-wrap; }
-.cer-mensaje__asunto { margin: 0; font-size: var(--t-small); color: var(--muted); }
-.cer-mensaje__asunto strong { color: var(--ink); }
-.cer-mensajes { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (max-width: 767px) { .cer-mensajes { grid-template-columns: minmax(0, 1fr); } }
-
-/* Vacío dentro de una tarjeta (Rovaq ac-vacio): borde punteado de 1 px, radio 8, relleno 20×14; nunca sin borde dentro de una tarjeta alta. */
-
-/* Ronda 7 — Ficha de prospecto (Rovaq FI): la tira de cifras lleva el MISMO filete superior de 3 px negro que las demás tiras; solo la Ficha 360
-   de flotas (pf-tile) va sin filete. Se acota por la tarjeta «Ficha» del prospecto (.cer-ficha__datos). */
-[data-ui="v2"] .rv-esq--ficha:has(.cer-ficha__datos) .rv-esq__cifras-sueltas .rv-kpi { border-top: 3px solid var(--ink); }
-
-/* Vacío de una línea (Rovaq ac-vacio): caja punteada, radio 8, relleno 20×14. */
-[data-ui="v2"] .adm-vacio-linea { margin: 0; padding: 20px 14px; border: 1px dashed var(--line2, var(--line)); border-radius: 8px; font-size: var(--t-body); line-height: 1.4; color: var(--muted); text-align: center; }
+@media (max-width: 1000px) { .split .cer-lista.lst { max-height: 460px; } }
+@media (max-width: 700px) { .cer-mapa { min-height: 380px; } .cer-lista__busca .inp { font-size: 16px; } }
 
 @media (prefers-reduced-motion: no-preference) {
-  .cer-prospecto { animation: cer-sube .32s cubic-bezier(.22, 1, .36, 1) backwards; transition: box-shadow .2s, border-color .2s; }
-  .cer-prospecto:hover { box-shadow: 0 6px 16px color-mix(in srgb, var(--ink) 8%, transparent); }
-  .cer-grid > .cer-prospecto:nth-child(2) { animation-delay: 30ms; }
-  .cer-grid > .cer-prospecto:nth-child(3) { animation-delay: 60ms; }
-  .cer-grid > .cer-prospecto:nth-child(n + 4) { animation-delay: 90ms; }
-  .cer-estados__fila { transition: background-color .15s; }
-  @keyframes cer-sube { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .cer-panel { animation: cer-entra .28s var(--ease) both; }
+  .cer-ciudad { transition: box-shadow .18s; }
+  .cer-ciudad:hover { box-shadow: 0 0 0 6px rgba(14, 14, 16, .16); }
+  @keyframes cer-entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 }

@@ -3,34 +3,24 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ReactElement } from 'react';
 import { renderToReadableStream } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { emojis } from '../guardas/medir';
 
 vi.mock('@/lib/likida/vendedores', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/likida/vendedores')>();
-  return { ...real, listarProspectos: async () => [], listarVendedores: async () => [] };
+  return { ...real, listarVendedores: async () => { if (comis.falla) throw new Error('caída'); return comis.equipo; } };
 });
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: () => ({}) }) }));
-vi.mock('@/lib/likida/pg', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/likida/pg')>()),
-  conteo: () => ({}),
-  traerTodoEnParalelo: async () => [],
-  traerPorIds: async () => [],
-}));
-vi.mock('@/lib/likida/agentes/corridas', () => ({ ultimasCorridasNegocio: async () => [], duracionLegible: () => '' }));
 vi.mock('./acciones', () => ({
   accionMover: async () => ({ ok: true }), accionAsignar: async () => ({ ok: true }), accionNota: async () => ({ ok: true }),
   accionRedactar: async () => ({ ok: true }), accionCrearProspecto: async () => ({ ok: true }), accionInvitar: async () => ({ ok: true }),
   accionRepartir: async () => ({ ok: true }),
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
-const comis = vi.hoisted(() => ({
-  vendedores: { estado: 'ok', dato: [{ id: 'v1', nombre: 'Vendedora Uno', email: 'v1@x.mx' }] } as unknown,
-}));
+const comis = vi.hoisted(() => ({ equipo: [] as unknown[], falla: false, movs: { estado: 'ok', dato: [] } as unknown }));
 vi.mock('@/lib/backoffice/comisiones', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/backoffice/comisiones')>()),
-  leerVendedoresBasico: async () => comis.vendedores,
-  leerMovimientosComision: async () => ({ estado: 'ok', dato: [] }),
+  leerMovimientosComision: async () => comis.movs,
   leerPagosVendedor: async () => ({ estado: 'ok', dato: [] }),
 }));
 
@@ -57,31 +47,42 @@ describe('Vendedores: contrato visual del tablero compartido', () => {
   });
 });
 
-describe('Vendedores: comisiones con las cifras del libro del Back-office', () => {
-  it('con el libro legible: devengado y por pagar del mes (cero REAL de la lectura) y el enlace a Comisiones', async () => {
-    comis.vendedores = { estado: 'ok', dato: [{ id: 'v1', nombre: 'Vendedora Uno', email: 'v1@x.mx' }] };
-    const html = await render(await ConsolaVendedores({ sp: {} }));
-    expect(html).toContain('Comisiones de');
-    expect(html).toContain('Devengado');
-    expect(html).toContain('Por pagar');
-    expect(html).toContain('href="/admin/back-office/comisiones"');
-    expect(html).not.toContain('Falta: aún no hay base para calcularlas');
+const vendedor = (extra: object = {}) => ({
+  id: 'v1', nombre: 'Vendedora Uno', email: 'v1@x.mx', activo: true, conteos: { demo: 2, won: 1 }, asignados: 10, vivos: 9, cerrados: 1, tasaConversion: 0.1, ...extra,
+});
+const pintar = async () => render(await ConsolaVendedores());
+
+describe('Vendedores: cómo va cada quien', () => {
+  beforeEach(() => { comis.equipo = [vendedor()]; comis.falla = false; comis.movs = { estado: 'ok', dato: [] }; });
+
+  it('un solo h1; asignados, demos, cierres y conversión de cada vendedor; la fila lleva a su cartera en el mapa', async () => {
+    const html = await pintar();
+    expect(html.match(/<h1[^>]*>[^<]*/g)).toEqual(['<h1>Vendedores']);
+    for (const t of ['Vendedora Uno', 'v1@x.mx', 'Asignados', 'Cierres', 'Conversión', '10%']) expect(html.replace(/(\d)\s%/g, '$1%'), t).toContain(t);
+    expect(html).toContain('href="/admin/mapa-prospectos?vista=mapa&amp;vendedor=v1"');
   });
-  it('sin lectura del libro: lo dice y no pinta ninguna cifra de comisión', async () => {
-    comis.vendedores = { estado: 'error', error: 'caída' };
-    const html = await render(await ConsolaVendedores({ sp: {} }));
+  it('sin cuota, zona ni bono: esos datos no existen', async () => {
+    expect(await pintar()).not.toMatch(/cuota|zona|bono/i);
+  });
+  it('la base cobrada es la del libro (cero REAL si se leyó); sin lectura dice «sin dato», nunca un cero', async () => {
+    expect(await pintar()).toContain('$0.00');
+    comis.movs = { estado: 'error', error: 'caída' };
+    const html = await pintar();
+    expect(html).not.toContain('$0.00');
     expect(html).toContain('No se pudo leer el libro de comisiones');
-    expect(html).not.toContain('Devengado');
   });
-  it('un solo h1 con el nombre de la entrada del menú y una frase con la cifra real del equipo', async () => {
-    const html = await render(await ConsolaVendedores({ sp: {} }));
-    expect((html.match(/<h1/g) ?? []).length).toBe(1);
-    expect(html).toMatch(/<h1[^>]*>Vendedores<\/h1>/);
-    expect(html).toContain('0 vendedores con cuenta · 0 prospectos en seguimiento, 0 sin vendedor asignado.');
-    expect(html).not.toContain('Próximamente');
+  it('quien está de baja no cuenta como activo, pero su cartera sigue a la vista', async () => {
+    comis.equipo = [vendedor(), vendedor({ id: 'v2', nombre: 'Vendedor Dos', activo: false })];
+    const html = await pintar();
+    expect(html).toContain('1 de baja, sin contar');
+    expect(html).toContain('Vendedor Dos');
   });
-  it('pipeline vacío: dice que no hay prospectos todavía y cómo se llena', async () => {
-    const html = await render(await ConsolaVendedores({ sp: {} }));
-    expect(html).toContain('Sin prospectos todavía');
+  it('equipo vacío y equipo ilegible no se confunden', async () => {
+    comis.equipo = [];
+    expect(await pintar()).toContain('Aún no hay vendedores');
+    comis.falla = true;
+    const html = await pintar();
+    expect(html).toContain('No se pudo leer la lista de vendedores');
+    expect(html).not.toContain('Aún no hay vendedores');
   });
 });

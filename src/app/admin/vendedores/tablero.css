@@ -52,19 +52,9 @@
 .ven-forma__rejilla { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 767px) { .ven-forma__rejilla { grid-template-columns: minmax(0, 1fr); } }
 .ven-forma__pie { display: flex; justify-content: flex-start; }
-.ven-corridas { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.ven-corridas li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--t-small); }
-.ven-corridas__fecha { color: var(--muted); }
-.ven-corridas__dur { color: var(--faint); }
-.ven-corridas__error { color: var(--bad); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ven-regla { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; font-size: var(--t-body); font-weight: 500; }
 .ven-regla p { margin: 0; }
 
-/* Desempeño por vendedor: 13 columnas. Relleno corto, cabeceras que envuelven y el nombre en una línea para que quepan en la tarjeta sin recortar «Conversión». */
-[data-ui="v2"] .card.ven-desempeno table thead th { padding: 0 6px; height: 36px; white-space: normal; line-height: 1.2; vertical-align: middle; }
-[data-ui="v2"] .card.ven-desempeno table tbody td { padding: 0 6px; }
-[data-ui="v2"] .card.ven-desempeno table tbody th { padding: 0 8px; white-space: nowrap; }
-[data-ui="v2"] .card.ven-desempeno table thead th:first-child { padding-left: 8px; }
 /* La tarjeta abre el cajón de detalle; sus acciones viven allí. */
 [data-ui="v2"] .rv-btn.ven-tarjeta__abrir { justify-content: flex-start; align-items: stretch; min-height: 0; border-radius: 8px; box-shadow: none; display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; min-width: 0; }
 [data-ui="v2"] .rv-btn.ven-tarjeta__abrir:hover { background: none; color: inherit; }
@@ -77,34 +67,7 @@
 [data-ui="v2"] .rv-fila-tarjetas.adm-fila-alto-contenido > .rv-tarjeta { height: auto; }
 [data-ui="v2"] .adm-pila { display: flex; flex-direction: column; gap: var(--sp-gap, 12px); min-width: 0; }
 [data-ui="v2"] .adm-pila > .rv-tarjeta { height: auto; align-self: stretch; width: 100%; }
-/* El agente asignador respira: botón, corridas y nota con separación propia; la nota al pie del embudo envuelve en vez de cortarse. */
-[data-ui="v2"] .rv-tarjeta.ven-asignador { gap: 12px; padding: 14px; }
-[data-ui="v2"] .ven-asignador .ven-corridas { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
-.ven-asignador .ven-corridas__error { max-width: 100%; }
 .ven-tarjeta__tenue--fino { white-space: normal; overflow: visible; text-overflow: clip; }
-/* La barra de filtros no lleva fondo propio (Rovaq FilterBar): se funde con el lienzo como en las demás páginas. */
-[data-ui="v2"] .ven-filtros .rv-filtros { background: transparent; }
 
 /* Ronda 6: «Invitar vendedor» mide lo que dice su contenido (la fila de altas no estira la tarjeta corta hasta el alto de la larga). */
 [data-ui="v2"] .ven-forma { gap: 12px; }
-
-/* Ronda 7 — Agente asignador: el cuerpo de la tarjeta es una pila con gap 12 (el gap de .rv-tarjeta no alcanzaba al cuerpo), la descripción
-   se lee completa (13 px, sin «…») y el botón queda en su propia fila separado de «Últimas corridas» (Rovaq: título 14/600, cuerpo 13, acción con gap 12). */
-[data-ui="v2"] .ven-asignador .rv-tarjeta__cuerpo { display: flex; flex-direction: column; gap: 12px; }
-[data-ui="v2"] .ven-asignador .ven-tarjeta__tenue { font-size: var(--t-body); line-height: 1.5; white-space: normal; overflow: visible; text-overflow: clip; }
-[data-ui="v2"] .ven-asignador .ven-tarjeta__tenue--fino { font-size: var(--t-small); }
-[data-ui="v2"] .ven-asignador .ven-forma { gap: 8px; }
-[data-ui="v2"] .ven-asignador .ven-corridas { margin-top: 0; }
-
-/* Ronda 8 · móvil: los campos de la barra de filtros ocupan todo el ancho disponible (36 px de alto), sin ancho fijo que corte la ayuda. */
-@media (max-width: 767px) {
-  [data-ui="v2"] .ven-filtros form, [data-ui="v2"] .ven-filtros .rv-filtros { width: 100%; }
-  [data-ui="v2"] .ven-filtros .rv-campo, [data-ui="v2"] .ven-filtros .rv-ctl, [data-ui="v2"] .ven-filtros input, [data-ui="v2"] .ven-filtros select { width: 100%; min-width: 0; max-width: none; flex: 1 1 100%; }
-  [data-ui="v2"] .ven-filtros .rv-ctl, [data-ui="v2"] .ven-filtros input, [data-ui="v2"] .ven-filtros select { min-height: 36px; }
-}
-
-/* Fase 4e: comisiones del mes con cifras reales del Back-office; dos cifras con filete, número tabular. */
-[data-ui="v2"] .ven-comis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 10px; }
-[data-ui="v2"] .ven-comis > div { padding-top: 8px; border-top: 1px solid var(--line); }
-[data-ui="v2"] .ven-comis dt { font-size: var(--t-micro); text-transform: uppercase; letter-spacing: .66px; color: var(--muted); }
-[data-ui="v2"] .ven-comis dd { margin: 4px 0 0; font-size: var(--t-kpi); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }

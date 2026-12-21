@@ -280,16 +280,20 @@ describe('la comisión tiene UNA fuente', () => {
     expect(r.aclaracion).toMatch(/\$0/);
   });
 
-  it('las dos pantallas citan reglaComision() y no tienen un "50%" tecleado', () => {
+  it('el panel del vendedor cita reglaComision(), y ni él ni las pantallas del dueño tienen un "50%" tecleado', () => {
     // Mismo patrón que tenants_reales.test.ts: contra el código fuente real.
     // Se escanean los componentes EXTRAÍDOS (consola/panel), que son donde la
     // regla se pinta — las páginas quedaron en puro gate (convención de
     // inicio-contenido.tsx para poder montarlas en preview sin sesión).
-    for (const ruta of ['../../app/admin/vendedores/consola-vendedores.tsx', '../../app/vendedor/panel-vendedor.tsx']) {
+    for (const ruta of ['../../app/admin/vendedores/consola-vendedores.tsx', '../../app/admin/back-office/comisiones/page.tsx', '../../app/vendedor/panel-vendedor.tsx']) {
       const src = readFileSync(fileURLToPath(new URL(ruta, import.meta.url)), 'utf8');
-      expect(src, `${ruta} debe citar reglaComision()`).toMatch(/reglaComision\(\)/);
       expect(src, `${ruta} no debe teclear la comisión a mano`).not.toMatch(/50\s*%|20\s*%/);
     }
+    const panel = readFileSync(fileURLToPath(new URL('../../app/vendedor/panel-vendedor.tsx', import.meta.url)), 'utf8');
+    expect(panel).toMatch(/reglaComision\(\)/);
+    // Comisiones enseña la regla VIGENTE que lee el backend.
+    const comisiones = readFileSync(fileURLToPath(new URL('../../app/admin/back-office/comisiones/page.tsx', import.meta.url)), 'utf8');
+    expect(comisiones).toMatch(/leerReglasVigentes\(\)/);
   });
 });
 

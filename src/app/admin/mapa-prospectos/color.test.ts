@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLOR_EMBUDO } from '@/lib/admin/prospectos-mapa-client';
-import { GRUPOS_ETAPA, NIVELES_URGENCIA, grupoDeEtapa, inicialesDe, nivelUrgencia, tonoDe } from './color';
+import { NIVELES_URGENCIA, nivelPuntaje, nivelUrgencia, puntajeDe } from './color';
 
 const p = (urgencia: number, estado = 'contactado', ultimoToque: string | null = null) => ({ urgencia, estado, ultimoToque });
 
@@ -26,35 +25,12 @@ describe('nivel de urgencia (mismos cortes que el atajo «Urgentes» y el filtro
   });
 });
 
-describe('grupos de etapa', () => {
-  it('cada etapa del embudo cae en un grupo conocido y los seis grupos se usan', () => {
-    const usados = new Set(Object.keys(COLOR_EMBUDO).map(grupoDeEtapa));
-    for (const g of GRUPOS_ETAPA) expect(usados.has(g), g).toBe(true);
-    expect(grupoDeEtapa('lost')).toBe('perdido');
-    expect(grupoDeEtapa('desconocida')).toBe('inicio');
+describe('puntaje del anillo y del punto', () => {
+  const x = { urgencia: 71, cierre: 62, similitudIcpPct: 53, necesidadPct: 44, completitud: 35 };
+  it('es el mismo porcentaje que ordena la lista; «recientes» no tiene uno propio y enseña la urgencia', () => {
+    expect((['urgencia', 'cierre', 'similitud', 'necesidad', 'completos', 'recientes'] as const).map((o) => puntajeDe(x, o))).toEqual([71, 62, 53, 44, 35, 71]);
   });
-});
-
-describe('identidad de la empresa', () => {
-  it('el tono es determinista, de 1 a 8, y no distingue acentos ni mayúsculas', () => {
-    expect(tonoDe('Fletes del Norte')).toBe(tonoDe('Fletes del Norte'));
-    expect(tonoDe('Logística Ñandú')).toBe(tonoDe('  logistica nandu '));
-    for (const n of ['A', 'Transportes Garza', 'Embotelladora del Sur', 'X', '']) {
-      const t = tonoDe(n);
-      expect(t).toBeGreaterThanOrEqual(1);
-      expect(t).toBeLessThanOrEqual(8);
-    }
-  });
-  it('los 8 tonos se alcanzan con nombres reales (el hash reparte)', () => {
-    const vistos = new Set<number>();
-    for (let i = 0; i < 400; i++) vistos.add(tonoDe(`Empresa ${i}`));
-    expect(vistos.size).toBe(8);
-  });
-  it('iniciales: dos letras, sin nexos ni acentos', () => {
-    expect(inicialesDe('Fletes del Norte')).toBe('FN');
-    expect(inicialesDe('Transportes Ñandú S.A. de C.V.')).toBe('TN');
-    expect(inicialesDe('Cemex')).toBe('CE');
-    expect(inicialesDe('')).toBe('?');
-    expect(inicialesDe('de la')).toBe('DL');
+  it('los cortes son los mismos que los de urgencia: 70 y 50', () => {
+    expect([100, 70, 69, 50, 49, 0].map(nivelPuntaje)).toEqual(['alto', 'alto', 'medio', 'medio', 'bajo', 'bajo']);
   });
 });

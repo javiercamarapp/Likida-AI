@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProspectoMapa, TextosProspecto } from '@/lib/admin/prospectos-mapa-client';
 import {
-  SIN_FILTROS, alternarEnSet, contarFiltrosActivos, csvDe, filtrarProspectos, haversineKm, ordenarProspectos, plazasDe, type Filtros,
+  SIN_FILTROS, alternarEnSet, buscarProspectos, contarFiltrosActivos, csvDe, filtrarProspectos, haversineKm, ordenarProspectos, plazasDe, type Filtros,
 } from './filtros';
 
 // Contrato de las capacidades del Cerebro que viven en la cartera (Fase 6): filtros de orden, radio, similitud, necesidad y toque,
@@ -153,5 +153,14 @@ describe('Cerebro: exportación CSV', () => {
   it('sin textos la columna notas va vacía, no inventada', () => {
     const csv = csvDe([p('b')], new Map());
     expect(csv.trim().endsWith('""')).toBe(true);
+  });
+});
+
+describe('Mapa de prospectos: buscador', () => {
+  it('encuentra por empresa sin acentos ni mayúsculas; vacío devuelve la misma lista', () => {
+    const lista = [p('z', { empresa: 'Logística Ñandú' }), p('y', { empresa: 'Otra' })];
+    expect(ids([...buscarProspectos(lista, '  LOGISTICA nandu ')])).toEqual(['z']);
+    expect(buscarProspectos(lista, '  ')).toBe(lista);
+    expect(buscarProspectos(lista, 'no existe')).toEqual([]);
   });
 });

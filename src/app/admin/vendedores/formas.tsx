@@ -1,8 +1,11 @@
 'use client';
 
 import { useActionState } from 'react';
+import { Boton as BotonProto } from '../../ui-proto/piezas';
+import { useNotificar } from '../ui/notificaciones';
+import './tablero.css';
 import { useFormStatus } from 'react-dom';
-import { Building2, Shuffle, UserPlus } from 'lucide-react';
+import { Building2, UserPlus } from 'lucide-react';
 import { Aviso, Boton, CampoSelect, CampoTexto, Icono } from '../../ui-v2/componentes';
 import { useT } from '@/lib/i18n/proveedor';
 import { admin_sistema as admin_sistemaEs } from '@/lib/i18n/es/admin_sistema';
@@ -82,16 +85,20 @@ export function FormaInvitarVendedor({ accion }: { accion: AccionForma }) {
   );
 }
 
-/** El botón del agente asignador. El resultado dice cuántos repartió y a quiénes, o por qué no repartió nada, que también es un resultado. */
+/** El botón del agente asignador. El aviso dice cuántos repartió y a quiénes, o por qué no repartió nada, que también es un resultado. */
 export function BotonRepartir({ accion }: { accion: AccionForma }) {
   const { t } = useT('admin_sistema', admin_sistemaEs);
-  const [estado, despachar] = useActionState(accion, null);
+  const { notificar } = useNotificar();
+  const [, despachar, pendiente] = useActionState(async (previo: ResultadoForma, fd: FormData) => {
+    const r = await accion(previo, fd);
+    if (r) notificar(r.ok ? { tono: 'ok', mensaje: r.mensaje } : { tono: 'error', mensaje: r.error });
+    return r;
+  }, null);
   return (
-    <form action={despachar} className="ven-forma">
-      <div className="ven-forma__pie">
-        <Enviar icono={<Icono icono={Shuffle} />} texto={t('vendedores_formas.repartir_pendientes')} textoPendiente={t('vendedores_formas.repartiendo')} variante="secondary" />
-      </div>
-      <Resultado estado={estado} />
+    <form action={despachar}>
+      <BotonProto type="submit" icono="swap" disabled={pendiente} title={t('vendedores_consola_vendedores.reparte_los_prospectos_sin_vendedor_en')}>
+        {pendiente ? t('vendedores_formas.repartiendo') : t('vendedores_formas.repartir_pendientes')}
+      </BotonProto>
     </form>
   );
 }

@@ -15,7 +15,7 @@ vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: (tabla: s
 vi.mock('@/lib/auth/guard', () => ({ requireSuperadmin: base.requireSuperadmin }));
 vi.mock('@/lib/formato', async (importar) => ({ ...(await importar<typeof import('@/lib/formato')>()), hoyMx: () => '2026-11-15' }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 
 import ComisionesPage from './page';
@@ -71,9 +71,12 @@ describe('/admin/back-office/comisiones', () => {
     expect(h).toContain('Ana Vendedora');
     expect(h).toContain('ana@example.test');
     expect(h).toContain('$0.00');
-    // La frase de la página lleva la cifra real del mes (cero REAL: tablas legibles, sin movimientos).
-    expect(h).not.toContain('Devengado por mes'); // sin un solo devengo no hay gráficas vacías
-    expect(h).toMatch(/Noviembre de 2026: \$0\.00 devengado y \$0\.00 por pagar a 1 vendedor; 0 pagos en curso\./);
+    // Sin cuota ni bono: esa regla no existe en el código. Y sin saldo no hay nada que autorizar ni pagar.
+    expect(h).not.toMatch(/cuota|bono/i);
+    expect(h).toContain('Sin saldo por pagar');
+    expect(h).not.toContain('Marcar pagado');
+    expect(h).toContain('1 vendedor');
+    expect(h).toContain('noviembre de 2026');
     expect(readFileSync(join(process.cwd(), 'src/app/admin/back-office/comisiones/page.tsx'), 'utf8')).not.toContain('<h1');
   });
 });

@@ -6,25 +6,12 @@ import { getT } from '@/lib/i18n/servidor';
 export const dynamic = 'force-dynamic';
 
 /**
- * /admin/vendedores — SOLO el gate y el desempaque de searchParams. El
- * contenido completo vive en `consola-vendedores.tsx` (exportado) por la
- * razón #2 de `dashboard/inicio-contenido.tsx`: la página llama
- * `requireSuperadmin()` y el preview headless sin sesión no puede montarla —
- * el componente extraído sí, y es el REAL (una copia verificaría la copia).
- *
- * El gate está DOBLE a propósito: admin/layout.tsx ya lo hace por todo
- * /admin, y aquí se repite porque esta página no debe depender de que el
- * layout siga haciéndolo. Cada server action de la consola re-gatea por su
- * cuenta, así que extraer el contenido no regaló ninguna escritura.
+ * /admin/vendedores: SOLO la puerta; el contenido vive en `consola-vendedores.tsx` (exportado, para poder montarlo en pruebas sin sesión).
+ * La puerta está DOBLE a propósito: el layout ya la hace por todo /admin y esta página no debe depender de que siga haciéndolo.
  */
-export default async function VendedoresPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ vendedor?: string; q?: string }>;
-}) {
-  const [{ nombre }, sp] = await Promise.all([requireSuperadmin(), searchParams]);
-  const { t } = await getT('admin_sistema');
-  return <ConsolaVendedores nombre={nombre} sp={sp} tx={t} />;
+export default async function VendedoresPage() {
+  await requireSuperadmin();
+  return <ConsolaVendedores />;
 }
 
 export async function generateMetadata(): Promise<Metadata> {

@@ -67,12 +67,11 @@ async function renderCompleto(el: ReactElement): Promise<string> {
   return new Response(flujo).text();
 }
 
-const { ConsolaVendedores } = await import('./consola-vendedores');
 const { PanelVendedor } = await import('../../vendedor/panel-vendedor');
 
+// El administrador trabaja los prospectos en el Mapa: que ningún estado se quede fuera ahí lo fija `mapa-prospectos/cerebro_piel.test.tsx`.
 describe('FUNC-P1-01: ningún estado válido desaparece del embudo', () => {
   it.each([
-    ['administrador', async () => ConsolaVendedores({ nombre: 'Admin', sp: {} })],
     ['vendedor', async () => PanelVendedor({ userId: 'v-1', nombre: 'Vendedor', rol: 'vendedor' })],
   ] as const)('%s ve los 11 estados canónicos y las filas históricas', async (_vista, construir) => {
     const html = await renderCompleto(await construir());
@@ -87,14 +86,5 @@ describe('FUNC-P1-01: ningún estado válido desaparece del embudo', () => {
     ]) {
       expect(html, `debe existir la columna ${rotulo}`).toContain(rotulo);
     }
-  });
-
-  it('el administrador ve el embudo de ventas con las cifras de la ruta y dice cuántos quedaron fuera', async () => {
-    const html = await renderCompleto(await ConsolaVendedores({ nombre: 'Admin', sp: {} }));
-    expect(html).toContain('Embudo de ventas');
-    expect(html).toContain('rv-barlist');
-    // 14 filas: 1 por estado persistido (11 canónicos + 3 alias); en ruta (sin cancelada, no-show, perdido ni su alias) = 14 - 4.
-    expect(html).toContain('10 en la ruta');
-    expect(html).toContain('Fuera de la ruta hay 4');
   });
 });

@@ -6,7 +6,10 @@ vi.mock('@/lib/auth/guard', () => ({ requireSuperadmin: vi.fn(async () => ({ use
 vi.mock('@/lib/admin/prospectos-mapa', () => ({ getResumenProspectos: dobles.getResumenProspectos }));
 vi.mock('@/lib/backoffice/comisiones', () => ({ leerVendedoresBasico: vi.fn(async () => ({ estado: 'ok', dato: [] })) }));
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
-vi.mock('./cerebro', () => ({ Cerebro: ({ resumen }: { resumen: { total: number } | null }) => <div data-cerebro data-total={resumen?.total ?? 'sin-lectura'} /> }));
+vi.mock('./cerebro', () => ({ Cerebro: ({ resumen, sub, vista, prospecto, vendedorInicial }: { resumen: { total: number } | null; sub: string; vista: string; prospecto: string | null; vendedorInicial: string | null }) => <div data-vista={vista} data-p={prospecto ?? ''} data-vendedor={vendedorInicial ?? ''} data-total={resumen?.total ?? 'sin-lectura'}>{sub}</div> }));
+
+vi.mock('./acciones-pantalla', () => ({ accionesSeguimiento: () => ({}) }));
+vi.mock('../vendedores/acciones', () => ({ accionCrearProspecto: vi.fn() }));
 
 import PaginaMapaProspectos from './page';
 
@@ -39,4 +42,13 @@ it('la frase de la página lleva la cifra real de la cartera (estados con prospe
   });
   const h = renderToStaticMarkup(await PaginaMapaProspectos());
   expect(h).toContain('1,250 prospectos en 2 estados; 900 con teléfono y 120 con decisor identificado.');
+});
+
+it('la dirección es una: sin ?vista= (los enlaces ya enviados) abre el Cerebro; con ?vista=mapa, el Mapa con su prospecto y su vendedor', async () => {
+  dobles.getResumenProspectos.mockResolvedValue({ generadoEn: 'x', total: 0, porEtapa: {}, conTelefono: 0, conDecisor: 0, sinPlaza: 0, porEntidad: {} });
+  const con = async (sp: Record<string, string>) => renderToStaticMarkup(await PaginaMapaProspectos({ searchParams: Promise.resolve(sp) }));
+  expect(await con({})).toContain('data-vista="cerebro"');
+  expect(await con({ vista: 'otra' })).toContain('data-vista="cerebro"');
+  const mapa = await con({ vista: 'mapa', p: 'p1', vendedor: 'v1' });
+  expect(mapa).toContain('data-vista="mapa" data-p="p1" data-vendedor="v1"');
 });
