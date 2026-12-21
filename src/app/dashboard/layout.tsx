@@ -182,7 +182,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <PulsoProducto />
       <EnvolturaLegada>{children}</EnvolturaLegada>
       {/* Después de la pantalla, no antes: el aviso no bloquea y no debe quedar por encima del título de cada página. */}
-      <div data-ui="v2" className="tema-neutro sk-legado">
+      <div className="sk-avisos">
         <AvisoLegalPendiente sesion={sesion} />
         <AvisoPlanEnPausa tenantId={tenantDelMenu} />
       </div>

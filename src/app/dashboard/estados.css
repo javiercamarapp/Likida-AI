@@ -46,15 +46,3 @@
 [data-ui="v2"] .rv-nd__motivo { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 [data-ui="v2"] .rv-nd { position: relative; }
 
-/* Aviso legal pendiente al pie del panel (pulido 21-dic-2026): UNA línea gris con punto ámbar, sin caja. En escritorio el marco de la página
-   llenaba el 100 % del contenedor que desplaza y el aviso quedaba DEBAJO, a medio cortar: con el aviso presente el contenedor pasa a columna
-   flexible y el marco crece hasta dejarle su sitio, así el aviso se ve entero al final. */
-[data-ui="v2"] .rv-aviso-legal { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 0; font-size: var(--t-small, 12px); line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
-[data-ui="v2"] .rv-aviso-legal__punto { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); transform: translateY(-1px); }
-[data-ui="v2"] .rv-aviso-legal a { color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
-@media (max-width: 767.98px) { [data-ui="v2"] .rv-aviso-legal { margin: 16px 16px 0; } }
-@media (min-width: 768px) {
-  [data-ui="v2"] .rv-contenido:has(> .rv-aviso-legal) { display: flex; flex-direction: column; }
-  [data-ui="v2"] .rv-contenido:has(> .rv-aviso-legal) > .rv-marco { flex: 1 0 auto; min-height: 0; }
-  [data-ui="v2"] .rv-contenido:has(> .rv-aviso-legal) > .rv-aviso-legal { flex: none; }
-}

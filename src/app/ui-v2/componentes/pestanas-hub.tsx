@@ -46,14 +46,18 @@ const Valor = createContext<ValorPestanasHub | null>(null);
 const AvisoMarco = createContext<((pinta: boolean) => void) | null>(null);
 
 /** Ofrece las pestañas del contexto a `MarcoPagina` y pinta, como respaldo, la barra en las pantallas sin `MarcoPagina`. */
-export function ProveedorPestanasHub({ valor, claseRespaldo, children }: { valor: ValorPestanasHub | null; claseRespaldo?: string; children: ReactNode }) {
+export function ProveedorPestanasHub({ valor, claseRespaldo, sinRespaldo = false, children }: {
+  valor: ValorPestanasHub | null; claseRespaldo?: string; children: ReactNode;
+  /** La pantalla ya está en el sistema del prototipo y trae sus pestañas: no se pinta la barra vieja sobre su título. */
+  sinRespaldo?: boolean;
+}) {
   const [enMarco, setEnMarco] = useState(0);
   const avisar = useCallback((pinta: boolean) => setEnMarco((n) => Math.max(0, n + (pinta ? 1 : -1))), []);
   const v = useMemo(() => valor, [valor]);
   return (
     <Valor.Provider value={v}>
       <AvisoMarco.Provider value={avisar}>
-        {v && enMarco === 0 ? <PestanasHub {...v} className={cx('rv-pestanas-respaldo', claseRespaldo)} /> : null}
+        {v && enMarco === 0 && !sinRespaldo ? <PestanasHub {...v} className={cx('rv-pestanas-respaldo', claseRespaldo)} /> : null}
         {children}
       </AvisoMarco.Provider>
     </Valor.Provider>

@@ -19,7 +19,7 @@ export function SinDato({ texto = 'sin dato' }: { texto?: string }) {
 /** Encabezado de página (`.ph`): título, una línea de apoyo y las acciones a la derecha. */
 export function EncabezadoPagina({ titulo, sub, acciones }: { titulo: ReactNode; sub?: ReactNode; acciones?: ReactNode }) {
   return (
-    <div className="ph">
+    <div className="ph" data-onboarding="pantalla.titulo">
       <div>
         <h1>{titulo}</h1>
         {sub ? <p className="ph-s">{sub}</p> : null}

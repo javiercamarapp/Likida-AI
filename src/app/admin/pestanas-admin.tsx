@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { ProveedorAreaV2 } from '../ui-v2/componentes/contexto-area';
 import { ProveedorPestanasHub, type ValorPestanasHub } from '../ui-v2/componentes/pestanas-hub';
+import { esRutaProto } from '../ui-proto/marco/rutas-proto';
 import { SECCIONES, entradaDeRuta, pestanaActiva } from './rutas';
 import type { ConteosPestanas } from './conteos-pestanas';
 import { useConteosPestanas } from './conteos-pestanas-contexto';
@@ -50,7 +51,7 @@ export default function ProveedorMarcoAdmin({ children }: { children: ReactNode 
   const area = areaDeRutaAdmin(pathname);
   return (
     <ProveedorAreaV2 value={area === null ? null : etiquetaNav(tr, area)}>
-      <ProveedorPestanasHub valor={valor} claseRespaldo="rv-pestanas-dash">{children}</ProveedorPestanasHub>
+      <ProveedorPestanasHub valor={valor} claseRespaldo="rv-pestanas-dash" sinRespaldo={esRutaProto(pathname)}>{children}</ProveedorPestanasHub>
     </ProveedorAreaV2>
   );
 }

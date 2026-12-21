@@ -29,5 +29,3 @@
   .vj .toolbar .chip{white-space:nowrap;flex:none}
 }
 
-/* Las pestañas de respaldo del menú anterior no se pintan: esta pantalla trae las suyas. */
-body:has(.vj) .rv-pestanas-respaldo{display:none}

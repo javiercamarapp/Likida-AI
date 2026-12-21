@@ -11,5 +11,3 @@
 .cx-url{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);font-size:13px;overflow-wrap:anywhere;user-select:all}
 .cx-h{margin:18px 0 8px;font-size:15px;font-weight:600;color:var(--ink)}
 
-/* Las pestañas de respaldo del menú anterior no se pintan: esta pantalla trae las suyas. */
-body:has(.cx) .rv-pestanas-respaldo{display:none}

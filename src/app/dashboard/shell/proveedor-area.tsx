@@ -9,6 +9,7 @@ import type { Traductor } from '@/lib/i18n/traducir';
 import type { DiccionarioDe } from '@/lib/i18n/catalogo';
 import { ProveedorAreaV2 } from '../../ui-v2/componentes/contexto-area';
 import { ProveedorPestanasHub, type ValorPestanasHub } from '../../ui-v2/componentes/pestanas-hub';
+import { esRutaProto } from '../../ui-proto/marco/rutas-proto';
 import { useMenuV2 } from './use-menu';
 import { areaDeRuta } from './area-de-ruta';
 import { hrefActivo, pestanaActual, type MenuV2 } from './menu-por-perfil';
@@ -39,7 +40,7 @@ export default function ProveedorArea({ rol, perfil, children }: { rol: string; 
   const area = areaDeRuta(pathname, menu);
   return (
     <ProveedorAreaV2 value={area === null ? null : etiquetaNav(tr, area)}>
-      <ProveedorPestanasHub valor={valor} claseRespaldo="rv-pestanas-dash">{children}</ProveedorPestanasHub>
+      <ProveedorPestanasHub valor={valor} claseRespaldo="rv-pestanas-dash" sinRespaldo={esRutaProto(pathname)}>{children}</ProveedorPestanasHub>
     </ProveedorAreaV2>
   );
 }
