@@ -299,7 +299,7 @@ describe('empacar/desempacar — la fila compacta es reversible', () => {
     estado: 'negociacion', fuente: 'manual', giro: 'transportista',
     urgencia: 85, cierre: 90, tamano: '51-100', completitud: 100,
     ultimoToque: '2026-08-19T08:00:00.000Z', mensajesGeneradosEn: '2026-08-20T10:00:00.000Z',
-    numUnidades: 40, similitudIcpPct: 80, necesidadPct: 75,
+    numUnidades: 40, similitudIcpPct: 80, necesidadPct: 75, vendedorId: 'v-1',
   };
 
   it('ida y vuelta devuelve exactamente el mismo prospecto', () => {
@@ -310,7 +310,7 @@ describe('empacar/desempacar — la fila compacta es reversible', () => {
     const vacio: ProspectoMapa = {
       ...p, ciudad: null, entidad: null, lat: null, lng: null, telefono: null,
       correo: null, contacto: null, vacante: null, tamano: null,
-      ultimoToque: null, mensajesGeneradosEn: null, numUnidades: null,
+      ultimoToque: null, mensajesGeneradosEn: null, numUnidades: null, vendedorId: null,
     };
     expect(desempacar(empacar(vacio))).toEqual(vacio);
   });
