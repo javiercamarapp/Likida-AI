@@ -117,7 +117,12 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
   const textoCred = textoCredito(credito, ta);
   const cifraCred = cifraCredito(credito, ta);
   const problemas = (consumo?.insights ?? []).filter((i) => i.tipo === 'problema');
-  const resto = (consumo?.insights ?? []).filter((i) => i.tipo !== 'problema');
+  // Solo recomendaciones accionables; los «datos» sueltos (lo que el panel no ve) no van en pantalla.
+  const resto = (consumo?.insights ?? []).filter((i) => i.tipo === 'recomendacion');
+  // Agentes con actividad medida (corridas o gasto en 30 días), del que más gasta al que menos: 60 filas en cero no dicen nada.
+  const agentesActivos = (consumo?.agentes ?? []).filter((a) => a.corridas30d > 0 || a.gastado30dUsd > 0).sort((a, b) => b.gastado30dUsd - a.gastado30dUsd);
+  const hayGastoProposito = !!proposito && proposito.filas.some((f) => f.liquidadoUsd + f.reservadoVivoUsd > 0);
+  const sinLlamadas = !!r && r.porModelo.length === 0 && r.porFase.length === 0;
   const nombresAgentes = new Map((consumo?.agentes ?? []).map((a) => [a.agente, nombreLegible(a.nombre, a.agente)] as const));
   const diasSin = r ? diasSinRegistroIa(r.porDia, hoy) : null;
   const avisosEncendidos = avisosDeTopeEncendidos();
@@ -171,19 +176,23 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
       ]}
     >
       {todoCaido ? <EstadoError reintentar>{ta('consumo.no_se_pudo_leer')}</EstadoError> : <>
+      {sinLlamadas ? (
+        <Tarjeta titulo={ta('consumo.por_modelo')} contenida estado="vacio" mensaje={ta('consumo.sin_llamadas_registradas')} detalle={ta('consumo.aparece_en_cuanto_el')} />
+      ) : (
       <FilaTarjetas variante="6-6" className="adm-fila-alto-contenido">
-        <Tarjeta titulo={ta('consumo.por_modelo')} estado={!r ? 'error' : r.porModelo.length === 0 ? 'vacio' : 'ok'} mensaje={r ? ta('consumo.sin_llamadas_registradas') : ta('consumo.no_se_pudo_leer_2')} detalle={ta('consumo.aparece_en_cuanto_el')} reintentar
-          acciones={<BotonEnlace href="/admin/costos-facturacion" variante="ghost" tamano="sm">{ta('consumo.ver_cobro')}</BotonEnlace>}>
-          {r ? <BarList etiqueta={ta('consumo.gasto_por_modelo')} items={r.porModelo.slice(0, 8).map((m) => ({ clave: m.modelo, etiqueta: m.modelo, valor: m.costoUsd, texto: usd(m.costoUsd), nota: ta('neg5.cn_llamadas', { n: numero(m.n) }) }))} formato={usd} /> : null}
-        </Tarjeta>
-        <Tarjeta titulo={ta('consumo.por_fase')} estado={!r ? 'error' : r.porFase.length === 0 ? 'vacio' : 'ok'} mensaje={r ? ta('consumo.sin_llamadas_registradas') : ta('consumo.no_se_pudo_leer_2')} detalle={ta('consumo.muestra_en_que_trabajo')} reintentar>
-          {r ? <BarList etiqueta={ta('consumo.gasto_por_fase')} items={r.porFase.slice(0, 8).map((f) => ({ clave: f.fase, etiqueta: faseRotulo(ta)[f.fase] ?? f.fase, valor: f.costoUsd, texto: usd(f.costoUsd), nota: ta('neg5.cn_llamadas', { n: numero(f.n) }) }))} formato={usd} /> : null}
-        </Tarjeta>
-      </FilaTarjetas>
+          <Tarjeta titulo={ta('consumo.por_modelo')} estado={!r ? 'error' : r.porModelo.length === 0 ? 'vacio' : 'ok'} mensaje={r ? ta('consumo.sin_llamadas_registradas') : ta('consumo.no_se_pudo_leer_2')} detalle={ta('consumo.aparece_en_cuanto_el')} reintentar
+            acciones={<BotonEnlace href="/admin/costos-facturacion" variante="ghost" tamano="sm">{ta('consumo.ver_cobro')}</BotonEnlace>}>
+            {r ? <BarList etiqueta={ta('consumo.gasto_por_modelo')} items={r.porModelo.slice(0, 8).map((m) => ({ clave: m.modelo, etiqueta: m.modelo, valor: m.costoUsd, texto: usd(m.costoUsd), nota: ta('neg5.cn_llamadas', { n: numero(m.n) }) }))} formato={usd} /> : null}
+          </Tarjeta>
+          <Tarjeta titulo={ta('consumo.por_fase')} estado={!r ? 'error' : r.porFase.length === 0 ? 'vacio' : 'ok'} mensaje={r ? ta('consumo.sin_llamadas_registradas') : ta('consumo.no_se_pudo_leer_2')} detalle={ta('consumo.muestra_en_que_trabajo')} reintentar>
+            {r ? <BarList etiqueta={ta('consumo.gasto_por_fase')} items={r.porFase.slice(0, 8).map((f) => ({ clave: f.fase, etiqueta: faseRotulo(ta)[f.fase] ?? f.fase, valor: f.costoUsd, texto: usd(f.costoUsd), nota: ta('neg5.cn_llamadas', { n: numero(f.n) }) }))} formato={usd} /> : null}
+          </Tarjeta>
+        </FilaTarjetas>
+      )}
 
-      <Tarjeta titulo={t('consumo.propositos.titulo')} entra="tarjeta" estado={proposito ? (proposito.filas.length === 0 ? 'vacio' : 'ok') : 'error'} contenida={!proposito || proposito.filas.length === 0}
+      <Tarjeta titulo={t('consumo.propositos.titulo')} entra="tarjeta" estado={proposito ? (hayGastoProposito ? 'ok' : 'vacio') : 'error'} contenida={!hayGastoProposito}
         mensaje={proposito ? ta('consumo.hoy_nadie_ha_gastado') : ta('consumo.no_se_pudo_leer_4')} reintentar>
-        {proposito && proposito.filas.length > 0 ? (() => {
+        {proposito && hayGastoProposito ? (() => {
           const g = gastoApiladoPorFlota(proposito.filas);
           return (
             <>
@@ -201,9 +210,9 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
           <TablaBase
             etiqueta={ta('consumo.consumo_por_agente_en')} idFila={(a) => a.agente} tarjetaMovil
             vacio={{ titulo: ta('consumo.sin_agentes_con_registro'), texto: ta('consumo.aparecen_cuando_un_agente') }}
-            filas={consumo.agentes}
+            filas={agentesActivos}
             columnas={[
-              { id: 'agente', titulo: ta('consumo.agente'), principal: true, celda: (a) => <>{nombreLegible(a.nombre, a.agente)} <StatusChip tono={a.estado === 'vivo' ? 'ok' : 'neutral'}>{a.estado}{a.runnerHabilitado ? ta('consumo.automatico') : ''}</StatusChip></> },
+              { id: 'agente', titulo: ta('consumo.agente'), principal: true, celda: (a) => nombreLegible(a.nombre, a.agente) },
               { id: 'corridas', titulo: ta('consumo.corridas_30_d'), alinear: 'der', celda: (a) => numero(a.corridas30d) },
               { id: 'fallos', titulo: ta('consumo.fallos'), alinear: 'der', celda: (a) => (a.fallos30d > 0 ? <StatusChip tono="bad">{numero(a.fallos30d)}</StatusChip> : numero(a.fallos30d)) },
               { id: 'gasto', titulo: ta('consumo.gasto_30_d'), alinear: 'der', celda: (a) => usd(a.gastado30dUsd) },
