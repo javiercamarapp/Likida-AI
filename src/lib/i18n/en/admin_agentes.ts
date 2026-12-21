@@ -251,4 +251,9 @@ export const admin_agentes: Record<keyof typeof admin_agentesEs, string> = {
   'pul9.sin_palanca_tip': 'This agent has no lever of its own to switch.',
   'pul9.calidad_resumen': 'Quality summary',
   'aud16a.contador_agentes': '{n} agents',
+  // Phase 4f
+  'f4f.cv_titulo': "Conversations",
+  'f4f.cv_frase': "{n} WhatsApp conversations are active today.",
+  'f4f.cv_frase_uno': "1 WhatsApp conversation is active today.",
+  'f4f.cv_frase_nada': "No WhatsApp conversations are active today.",
 };

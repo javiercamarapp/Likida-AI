@@ -9,7 +9,7 @@ import {
 } from '@/lib/admin/negocio';
 import { MessageCircle, Search } from 'lucide-react';
 import { BarraFiltros, BotonEnlace, EstadoVacio, FiltroBusqueda, Tarjeta } from '../../ui-v2/componentes';
-import { BarList, type PropsCifra } from '../../ui-v2/graficas';
+import type { PropsCifra } from '../../ui-v2/graficas';
 import { observadas } from '../sello-observado';
 import { uniformes } from '../cifras-uniformes';
 import { EsqueletoTablaMaestra } from '../../ui-v2/esqueletos';
@@ -20,7 +20,6 @@ import '../resumen.css';
 import './conversaciones.css';
 import '../compacto-lote-a.css';
 import '../fin16c.css';
-import { NotaVacia } from '../nota-vacia';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,7 +56,7 @@ export default async function ConversacionesPage({ searchParams }: { searchParam
   if (q) {
     const resultado = await buscarConversaciones({ q, pagina });
     return (
-      <PantallaConversaciones titulo={t('conversaciones_pagina.titulo')} filtros={<CajaBusqueda q={q} t={t} />} apoyo={ts('conversaciones.apoyo')}>
+      <PantallaConversaciones titulo={t('f4f.cv_titulo')} filtros={<CajaBusqueda q={q} t={t} />} apoyo={ts('conversaciones.apoyo')}>
         <Tarjeta titulo={resultado.total === 1
           ? t('conversaciones_pagina.busqueda_una', { q, pagina: resultado.pagina, paginas: resultado.paginas })
           : t('conversaciones_pagina.busqueda_varias', { q, total: resultado.total, pagina: resultado.pagina, paginas: resultado.paginas })}>
@@ -88,10 +87,11 @@ export default async function ConversacionesPage({ searchParams }: { searchParam
 
   return (
     <PantallaConversaciones
-      titulo={t('conversaciones_pagina.titulo')}
+      titulo={t('f4f.cv_titulo')}
       filtros={<CajaBusqueda q="" t={t} />}
-      apoyo={ts('conversaciones.apoyo')}
-      etiquetaCifras={t('conversaciones_pagina.titulo')}
+      apoyo={total === null ? ts('conversaciones.apoyo')
+        : total === 0 ? t('f4f.cv_frase_nada') : total === 1 ? t('f4f.cv_frase_uno') : t('f4f.cv_frase', { n: numero(total) })}
+      etiquetaCifras={t('f4f.cv_titulo')}
       cifras={observadas(uniformes([
         {
           etiqueta: t('conversaciones_pagina.kpi_activas'), valor: total, formato: 'entero',
@@ -102,20 +102,11 @@ export default async function ConversacionesPage({ searchParams }: { searchParam
         totalMensajes === 0
           ? { etiqueta: t('conversaciones_pagina.kpi_quien'), valor: null, estado: 'vacio' as const, mensaje: t('conversaciones_pagina.sin_activas') }
           : {
-            etiqueta: t('conversaciones_pagina.kpi_quien'), valor: (delChofer / totalMensajes) * 100, formato: 'porcentaje' as const, nota: t('conversaciones_pagina.kpi_quien_nota'),
+            etiqueta: t('conversaciones_pagina.kpi_quien'), valor: (delChofer / totalMensajes) * 100, formato: 'porcentaje' as const,
             segmentos: [{ etiqueta: t('conversaciones_pagina.seg_choferes'), valor: delChofer }, { etiqueta: t('conversaciones_pagina.seg_bot'), valor: totalMensajes - delChofer }],
           },
       ]), t('conversaciones_pagina.observado'))}
     >
-      {/* Mensajes por conversación (c.turns.length) es un conteo real que ya se calcula para el resumen de arriba, así que un
-          ranking con HBars entre conversaciones es genuino — no una serie inventada. Solo con 2+ conversaciones: con 1 sola, un
-          "ranking" de una barra no compara nada. */}
-      {conversaciones.length > 1 && (
-        <Tarjeta titulo={t('conversaciones_pagina.tit_mensajes')}>
-          <BarList etiqueta={t('conversaciones_pagina.tit_mensajes')} items={conversaciones.map((c, i) => ({ clave: `${i}-${c.telefono}`, etiqueta: destinatarioEnmascarado(c.telefono), valor: c.turns.length }))} formato={(v) => numero(v)} />
-        </Tarjeta>
-      )}
-
       <Tarjeta titulo={recortado ? t('conversaciones_pagina.recorte', { tope: TOPE_CONVERSACIONES, total: total ?? 0 }) : t('conversaciones_pagina.todas')}>
         {conversaciones.length === 0 ? (
           <EstadoVacio titulo={t('conversaciones_pagina.sin_activas')} icono={MessageCircle} contenido>
@@ -126,10 +117,6 @@ export default async function ConversacionesPage({ searchParams }: { searchParam
         )}
       </Tarjeta>
 
-      {/* Lo que NO se sabe va en una nota compacta con icono y sello (no en un recuadro alto). */}
-      <NotaVacia tono="warn" sello={ts('conversaciones.que_no_se_sabe')} className="fin16c-saber">
-        {t('conversaciones_pagina.no_se_sabe_1')} {t('conversaciones_pagina.no_se_sabe_2')}
-      </NotaVacia>
     </PantallaConversaciones>
   );
 }

@@ -249,4 +249,9 @@ export const admin_agentes = {
   'pul9.sin_palanca_tip': 'Este agente no tiene una palanca propia que mover.',
   'pul9.calidad_resumen': 'Resumen de calidad',
   'aud16a.contador_agentes': '{n} agentes',
+  // Fase 4f
+  'f4f.cv_titulo': "Conversaciones",
+  'f4f.cv_frase': "Hoy hay {n} conversaciones activas de WhatsApp.",
+  'f4f.cv_frase_uno': "Hoy hay 1 conversación activa de WhatsApp.",
+  'f4f.cv_frase_nada': "Hoy no hay conversaciones activas de WhatsApp.",
 } as const;
