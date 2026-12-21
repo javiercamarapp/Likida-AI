@@ -15,9 +15,23 @@ let lecturas = 0;
 /** Para el test de `acotada()`: cuando está prendido, la consulta de `tenantsConPerfil()` nunca resuelve por su cuenta —
  *  solo el tope de `acotada` (con temporizadores falsos) la hace contestar. */
 let colgarLista = false;
+/** «Próximamente» por flota (1038): filas de `tenant_agente_proximamente` por tenant (sin entrada = ninguna). */
+let proxPorTenant = new Map<string, Resp>();
+let lecturasProx = 0;
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
     from: (t: string) => {
+      if (t === 'tenant_agente_proximamente') {
+        const q: Record<string, unknown> = {};
+        let tid = '';
+        q.select = () => q;
+        q.eq = (_c: string, v: string) => { tid = v; return q; };
+        q.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => {
+          lecturasProx++;
+          return Promise.resolve(proxPorTenant.get(tid) ?? { data: [], error: null }).then(res, rej);
+        };
+        return q;
+      }
       expect(t).toBe('tenant_perfil');
       const b: Record<string, unknown> = {};
       let tenant: string | null = null;
@@ -37,6 +51,9 @@ const m = await import('./perfil_tenant');
 
 beforeEach(() => {
   m.reiniciarCachePerfil();
+  m.reiniciarCacheProximamente();
+  proxPorTenant = new Map();
+  lecturasProx = 0;
   porTenant = new Map();
   lista = { data: [], error: null };
   lecturas = 0;
@@ -203,16 +220,104 @@ describe('moduloEnStandBy: la puerta del WhatsApp de la fase 1 de «Próximament
     expect(await m.moduloEnStandBy(null, 'vigia')).toBe(false);
   });
 
-  it('un módulo que no está en MODULOS_PROXIMAMENTE_PERFIL nunca es stand-by, ni con el perfil ilegible (la puerta fail-closed de abajo ya no aplica a estos dos)', async () => {
+  it('un módulo que no está en MODULOS_PROXIMAMENTE_PERFIL nunca es stand-by por el perfil, ni con el perfil ilegible', async () => {
     porTenant.set(CON, { data: null, error: { message: 'timeout' } });
     expect(await m.moduloEnStandBy(CON, 'conductor')).toBe(false);
   });
+
+  it('1038: con el agente marcado para ESA flota, su WhatsApp queda en stand-by (con o sin perfil); las demás flotas no cambian', async () => {
+    proxPorTenant.set(SIN, { data: [{ agente: 'vigia' }, { agente: 'conductor' }], error: null });
+    expect(await m.moduloEnStandBy(SIN, 'vigia')).toBe(true);
+    expect(await m.moduloEnStandBy(SIN, 'conductor')).toBe(true);
+    expect(await m.moduloEnStandBy(SIN, 'liquidacion')).toBe(false);
+    expect(await m.moduloEnStandBy(CON, 'vigia')).toBe(false);
+  });
 });
 
-describe('exigirRutaDePerfil — el rol nomina (0949)', () => {
-  it('sin perfil, un nomina no tiene nada que ver: va a /sin-acceso (deny-by-default), aunque pida su propia ruta', async () => {
-    await expect(m.exigirRutaDePerfil(SIN, '/dashboard/agentes/liquidacion', 'nomina')).rejects.toThrow('NEXT_REDIRECT');
-    expect(redirect).toHaveBeenCalledWith('/sin-acceso');
+describe('agentesProximamenteDeTenant (1038)', () => {
+  it('sin filas = ninguno; con filas = los marcados, en orden canónico y sin valores desconocidos', async () => {
+    expect(await m.agentesProximamenteDeTenant(SIN)).toEqual([]);
+    expect(await m.agentesProximamenteDeTenant(null)).toEqual([]);
+    proxPorTenant.set(CON, { data: [{ agente: 'conductor' }, { agente: 'inventado' }, { agente: 'vigia' }], error: null });
+    expect(await m.agentesProximamenteDeTenant(CON)).toEqual(['vigia', 'conductor']);
+  });
+
+  it('cachea por tenant dentro del TTL y relee al vencer', async () => {
+    proxPorTenant.set(CON, { data: [{ agente: 'vigia' }], error: null });
+    await m.agentesProximamenteDeTenant(CON, 1000);
+    await m.agentesProximamenteDeTenant(CON, 1000 + m.TTL_PERFIL_MS - 1);
+    expect(lecturasProx).toBe(1);
+    proxPorTenant.set(CON, { data: [], error: null });
+    expect(await m.agentesProximamenteDeTenant(CON, 1000 + m.TTL_PERFIL_MS + 1)).toEqual([]);
+  });
+
+  it('la tabla aún no existe (1038 sin aplicar): ninguno, igual que hoy', async () => {
+    proxPorTenant.set(CON, { data: null, error: { message: 'no existe', code: '42P01' } });
+    expect(await m.agentesProximamenteDeTenant(CON)).toEqual([]);
+  });
+
+  it('FALLA CERRADO: ilegible sin valor previo = los seis; con valor previo = el previo; el error no se cachea', async () => {
+    proxPorTenant.set(CON, { data: null, error: { message: 'caída' } });
+    expect(await m.agentesProximamenteDeTenant(CON, 0)).toHaveLength(6);
+    proxPorTenant.set(CON, { data: [{ agente: 'vigia' }], error: null });
+    expect(await m.agentesProximamenteDeTenant(CON, 1)).toEqual(['vigia']);
+    proxPorTenant.set(CON, { data: null, error: { message: 'caída' } });
+    expect(await m.agentesProximamenteDeTenant(CON, m.TTL_PERFIL_MS + 2)).toEqual(['vigia']);
+  });
+});
+
+describe('exigirRutaDePerfil — «Próximamente» por flota (1038)', () => {
+  it('una ruta del agente marcado va a su pantalla «Próximamente», con o sin perfil; las demás pasan', async () => {
+    proxPorTenant.set(SIN, { data: [{ agente: 'vigia' }, { agente: 'conductor' }], error: null });
+    for (const [r, destino] of [
+      ['/dashboard/agentes/vigia/bandeja', '/dashboard/proximamente/vigia'],
+      ['/dashboard/agentes/conductores', '/dashboard/proximamente/conductor'],
+      ['/dashboard/viajes-en-vivo', '/dashboard/proximamente/conductor'],
+    ] as const) {
+      await expect(m.exigirRutaDePerfil(SIN, r, 'flota_admin')).rejects.toThrow('NEXT_REDIRECT');
+      expect(redirect).toHaveBeenLastCalledWith(destino);
+    }
+    redirect.mockClear();
+    await m.exigirRutaDePerfil(SIN, '/dashboard/agentes/liquidacion', 'flota_admin');
+    await m.exigirRutaDePerfil(SIN, '/dashboard/notificaciones', 'servicio_cliente');
+    expect(redirect).not.toHaveBeenCalled();
+
+    conPerfil();
+    proxPorTenant.set(CON, { data: [{ agente: 'peajes' }], error: null });
+    await expect(m.exigirRutaDePerfil(CON, '/dashboard/agentes/peajes/reclamacion', 'flota_admin')).rejects.toThrow('NEXT_REDIRECT');
+    expect(redirect).toHaveBeenLastCalledWith('/dashboard/proximamente/peajes');
+  });
+
+  // La pantalla «Próximamente» gatea con `/dashboard` (T-PER-11), que un rol de agente no ve: si su agente está marcado, su casa son
+  // sus notificaciones. Cada salto termina ahí, nunca de vuelta en el agente: sin bucle.
+  it('el rol del agente marcado aterriza en sus notificaciones, sin bucle', async () => {
+    proxPorTenant.set(SIN, { data: [{ agente: 'vigia' }], error: null });
+    for (const destino of ['/dashboard/agentes/vigia', '/dashboard', '/dashboard/viajes']) {
+      await expect(m.exigirRutaDePerfil(SIN, destino, 'servicio_cliente'), destino).rejects.toThrow('NEXT_REDIRECT');
+      expect(redirect).toHaveBeenLastCalledWith('/dashboard/notificaciones');
+    }
+    await expect(m.exigirRutaDePerfil(SIN, '/dashboard/notificaciones', 'servicio_cliente')).resolves.toBeUndefined();
+    // Con su agente encendido, su casa vuelve a ser su agente.
+    await expect(m.exigirRutaDePerfil(SIN, '/dashboard/viajes', 'nomina')).rejects.toThrow('NEXT_REDIRECT');
+    expect(redirect).toHaveBeenLastCalledWith('/dashboard/agentes/liquidacion');
+  });
+});
+
+describe('exigirRutaDePerfil — los roles de agente (0949, 1037)', () => {
+  it('Fase 3: sin perfil, un rol de agente opera SU agente y cualquier otra ruta rebota a su casa (ya no a /sin-acceso)', async () => {
+    await expect(m.exigirRutaDePerfil(SIN, '/dashboard/agentes/liquidacion', 'nomina')).resolves.toBeUndefined();
+    await expect(m.exigirRutaDePerfil(SIN, '/dashboard/agentes/peajes', 'finanzas')).resolves.toBeUndefined();
+    await expect(m.exigirRutaDePerfil(SIN, '/dashboard/facturacion', 'nomina')).rejects.toThrow('NEXT_REDIRECT');
+    expect(redirect).toHaveBeenLastCalledWith('/dashboard/agentes/liquidacion');
+    await expect(m.exigirRutaDePerfil(SIN, '/dashboard/agentes/liquidacion', 'monitoreo')).rejects.toThrow('NEXT_REDIRECT');
+    expect(redirect).toHaveBeenLastCalledWith('/dashboard/agentes/conductores');
+  });
+
+  it('con perfil, un rol cuyo agente queda en stand-by (Comprobantes) aterriza en lo de la persona, sin bucle', async () => {
+    conPerfil();
+    await expect(m.exigirRutaDePerfil(CON, '/dashboard/agentes/facturas', 'comprobantes')).rejects.toThrow('NEXT_REDIRECT');
+    expect(redirect).toHaveBeenLastCalledWith('/dashboard/notificaciones');
+    await expect(m.exigirRutaDePerfil(CON, '/dashboard/notificaciones', 'comprobantes')).resolves.toBeUndefined();
   });
 
   it('sin perfil los demás roles pasan como siempre (nada cambia para ellos)', async () => {

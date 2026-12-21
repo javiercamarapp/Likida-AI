@@ -37,6 +37,8 @@ export interface EnlaceBarra {
   contadorRotulo?: string;
   /** Ancla estable del recorrido guiado (`data-tour`). */
   ancla?: string;
+  /** Se pinta SIN enlace (p. ej. un agente en «Próximamente» para la flota): texto y chip, nada que abrir. */
+  inactivo?: boolean;
 }
 
 export interface GrupoBarra {
@@ -50,6 +52,18 @@ export const GRUPOS_VISIBLES_INTERMEDIO = 3;
 
 function Enlace({ e, alNavegar, copia = false }: { e: EnlaceBarra; alNavegar: () => void; copia?: boolean }) {
   const activo = e.activo && !e.chip;
+  if (e.inactivo) {
+    return (
+      <li>
+        <span className="rv-barra__link" aria-disabled="true" aria-label={e.rotulo} title={e.rotulo ?? e.nombre}
+          data-tour={e.ancla && !copia ? `nav-${e.ancla}` : undefined}>
+          <e.Icono className="rv-barra__ico" width={16} height={16} strokeWidth={TRAZO_ICONO} aria-hidden />
+          <span className="rv-barra__txt">{e.nombre}</span>
+          {e.chip && <span className="rv-barra__chip" aria-hidden>{e.chip}</span>}
+        </span>
+      </li>
+    );
+  }
   return (
     <li>
       <Link href={e.href} className="rv-barra__link" aria-current={activo ? 'page' : undefined} aria-label={e.rotulo} title={e.rotulo ?? e.nombre}

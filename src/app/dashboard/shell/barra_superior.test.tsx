@@ -51,6 +51,7 @@ describe('title= en el shell: ningún botón de solo icono lo usa', () => {
 
   it('solo quedan title= en filas CON texto visible del árbol de la hoja «Más»', () => {
     const lineas = leer('navegacion-v2.tsx').split('\n').filter((l) => /\btitle=/.test(l) && !l.trim().startsWith('//') && !l.trim().startsWith('{/*'));
-    expect(lineas.length).toBeLessThanOrEqual(2);
+    // Tres (Fase 3, 1038): la fila del agente en «Próximamente» por flota también lleva su texto visible (nombre y etiqueta), solo sin enlace.
+    expect(lineas.length).toBeLessThanOrEqual(3);
   });
 });

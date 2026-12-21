@@ -73,7 +73,9 @@ describe('DashboardChrome — el badge de rol viene de la fuente única (provisi
   });
 
   it('ROL_BADGE (en provisionar.ts) cubre RolAppUser entero, sin `operador`', () => {
-    expect(Object.keys(ROL_BADGE).sort()).toEqual(['contador', 'encargado', 'flota_admin', 'nomina', 'superadmin', 'vendedor']);
+    expect(Object.keys(ROL_BADGE).sort()).toEqual([
+      'captura_cp', 'comprobantes', 'contador', 'encargado', 'finanzas', 'flota_admin', 'monitoreo', 'nomina', 'servicio_cliente', 'superadmin', 'vendedor',
+    ]);
   });
 
   it('`operador` (retirado en 0086) ya no tiene entrada en ROL_BADGE', () => {

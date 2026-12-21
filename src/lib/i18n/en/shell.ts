@@ -88,6 +88,11 @@ export const shell: Record<keyof typeof shellEs, string> = {
   'rol.contador': 'Accountant',
   'rol.vendedor': 'Sales rep',
   'rol.nomina': 'Payroll and HR',
+  'rol.finanzas': 'Tolls',
+  'rol.captura_cp': 'Bill of lading (Carta Porte)',
+  'rol.servicio_cliente': 'Customer service',
+  'rol.monitoreo': 'Driver support',
+  'rol.comprobantes': 'Receipts and invoices',
   // Notificaciones (campana móvil y de /admin)
   'cab.notificaciones': 'Notifications',
   'cab.notificaciones.sinDato': 'Notifications: no data',

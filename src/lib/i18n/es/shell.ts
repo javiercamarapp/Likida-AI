@@ -96,6 +96,11 @@ export const shell = {
   'rol.contador': 'Contador',
   'rol.vendedor': 'Vendedor',
   'rol.nomina': 'Nómina y RH',
+  'rol.finanzas': 'Peajes',
+  'rol.captura_cp': 'Carta Porte',
+  'rol.servicio_cliente': 'Servicio al cliente',
+  'rol.monitoreo': 'Apoyo a conductores',
+  'rol.comprobantes': 'Comprobantes y facturas',
   // Notificaciones (campana móvil y de /admin)
   'cab.notificaciones': 'Notificaciones',
   'cab.notificaciones.sinDato': 'Notificaciones: sin dato',

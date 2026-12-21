@@ -10,6 +10,7 @@ import { etiquetaNav, etiquetaRol } from '@/lib/i18n/nav';
 import { moduloProximamenteDeRuta, rutaProximamente, type PerfilTenant } from '@/lib/auth/visibilidad';
 import type { Item } from '../rutas';
 import { useSufijoYRol } from '../sidebar-nav';
+import { useAgentesProximamente } from './proximos-contexto';
 import { menuPorPerfil, hrefActivo, hrefsDelMenu, HREF_NOTIFICACIONES, HREF_CONFIGURACION, HREF_PUESTA_EN_MARCHA, type MenuV2, type GrupoMenu } from './menu-por-perfil';
 import MenuCuenta from './menu-cuenta';
 import PieSidebar from '../../ui-v2/componentes/pie-sidebar';
@@ -45,6 +46,20 @@ function Fila({ item, sufijo, activo, perfil, insignia, alNavegar, claseExtra }:
   // Contador de pendientes: solo si es un número > 0 («requiere acción tuya»); si no, ausente.
   const n = insignia && /^\d+$/.test(insignia) ? Number(insignia) : 0;
   const rotulo = modulo ? t('nav.proximamente', { nombre }) : nombre;
+  // «Próximamente» por flota (1038): el agente se ve con la etiqueta y SIN enlace (no hay a dónde ir todavía).
+  if (item.proximamente) {
+    const rot = t('nav.proximamente', { nombre });
+    return (
+      <li>
+        <span className={claseExtra ? `rv-item ${claseExtra}` : 'rv-item'} aria-disabled="true" aria-label={rot} title={rot}
+          data-tour={`nav-${anclaDe(item.href)}`} data-proximamente="">
+          <item.Icono className="rv-item__ico" width={16} height={16} strokeWidth={TRAZO_ICONO} aria-hidden />
+          <span className="rv-item__txt">{nombre}</span>
+          <span className="rv-chip" aria-hidden>{t('nav.proximamente.chip')}</span>
+        </span>
+      </li>
+    );
+  }
   return (
     <li>
       {/* `title` se queda en los ítems CON texto visible: solo se ve en el riel (72 px), donde el texto se oculta, y un Tooltip repetiría
@@ -229,5 +244,6 @@ export function PieMenu({ menu, sufijo, rol, rolEtiqueta, nombre, usoIa, cerrarS
 export function useMenuV2(rol: string, perfil?: PerfilTenant | null) {
   const pathname = usePathname();
   const { sufijo, rolMenu } = useSufijoYRol(rol);
-  return { pathname, sufijo, menu: menuPorPerfil(rolMenu, perfil) };
+  const proximos = useAgentesProximamente();
+  return { pathname, sufijo, menu: menuPorPerfil(rolMenu, perfil, proximos) };
 }

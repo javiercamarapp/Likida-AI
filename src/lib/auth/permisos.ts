@@ -32,7 +32,8 @@ const ADMINISTRA = new Set(['superadmin', 'flota_admin']);
 // fiscal en su panel y el que firma. El encargado NO, y esa exclusión es el
 // hallazgo entero. `superadmin` entra por el mismo criterio que las demás
 // puertas de este archivo (soporte de Likida operando la cuenta).
-const TIMBRA = new Set(['superadmin', 'flota_admin', 'contador']);
+// `captura_cp` (1037): la persona de Carta Porte timbra los complementos de SU agente (es la única pantalla de dinero que ve).
+const TIMBRA = new Set(['superadmin', 'flota_admin', 'contador', 'captura_cp']);
 
 export function puedeExportar(rol: string): boolean {
   return EXPORTA.has(rol);

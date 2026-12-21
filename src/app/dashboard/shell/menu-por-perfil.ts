@@ -1,5 +1,5 @@
 import { ENTRADAS_DASHBOARD, type Entrada, type Item } from '../rutas';
-import { puedeVerRuta, type PerfilTenant } from '@/lib/auth/visibilidad';
+import { puedeVerRuta, agenteProximamenteDeRuta, type PerfilTenant, type AgenteCliente } from '@/lib/auth/visibilidad';
 import { LayoutGrid } from 'lucide-react';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -48,9 +48,14 @@ const porClave = (clave: string): Entrada => {
  * La entrada tal como la ve un rol bajo un perfil: solo las pestañas cuya ruta abre, y `href` = la primera de ellas. `null` si
  * no abre ninguna (la entrada no existe para ese rol).
  */
-export function entradaParaRol(e: Entrada, rol: string, perfil?: PerfilTenant | null): Item | null {
+export function entradaParaRol(
+  e: Entrada, rol: string, perfil?: PerfilTenant | null, proximos: readonly AgenteCliente[] = [],
+): Item | null {
   const visibles = e.pestanas.filter((t) => (!t.soloConPerfil || perfil) && puedeVerRuta(rol, t.href, perfil));
   if (visibles.length === 0) return null;
+  // «Próximamente» por flota (1038): la entrada se sigue viendo, con la etiqueta, pero sin pestañas ni enlace al contenido.
+  const prox = agenteProximamenteDeRuta(visibles[0].href, proximos);
+  if (prox) return { href: visibles[0].href, nombre: e.nombre, Icono: e.Icono, pestanas: [], proximamente: prox };
   return { href: visibles[0].href, nombre: e.nombre, Icono: e.Icono, pestanas: visibles };
 }
 
@@ -92,10 +97,11 @@ export const HREF_CONFIGURACION = '/dashboard/configuracion';
 
 /**
  * El menú que ve un rol con un perfil de tenant. `rol` es el rol con el que se FILTRA (el previsualizado, si el real es
- * superadmin: ver `useSufijoYRol`). Una sección sin entradas visibles no se pinta.
+ * superadmin: ver `useSufijoYRol`). Una sección sin entradas visibles no se pinta. `proximos` son los agentes en «Próximamente»
+ * para la flota (1038): su entrada se marca (`proximamente`) y no lleva pestañas.
  */
-export function menuPorPerfil(rol: string, perfil?: PerfilTenant | null): MenuV2 {
-  const ve = (clave: string): Item | null => entradaParaRol(porClave(clave), rol, perfil);
+export function menuPorPerfil(rol: string, perfil?: PerfilTenant | null, proximos: readonly AgenteCliente[] = []): MenuV2 {
+  const ve = (clave: string): Item | null => entradaParaRol(porClave(clave), rol, perfil, proximos);
   const veTodas = (claves: string[]): Item[] => claves.map(ve).filter((i): i is Item => i !== null);
   // El Resumen de CADA QUIEN, un solo enlace: `/dashboard` es de `operacion`, así que el contador (solo `dinero`) aterriza en
   // `/dashboard/contador` (la entrada «Contador», que para él ES el Resumen). El dueño y el superadmin ven las dos rutas y su

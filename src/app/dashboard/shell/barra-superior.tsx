@@ -28,6 +28,13 @@ export default function BarraSuperior({ rol, perfil, insignias }: { rol: string;
     // «Próximamente» (fase 1 del perfil): el módulo se ve pero su enlace va a la pantalla única de anuncio.
     const modulo = perfil ? moduloProximamenteDeRuta(perfil, it.href) : null;
     const nombre = etiquetaNav(tr, it.nombre);
+    // «Próximamente» por flota (1038): con la etiqueta y SIN enlace.
+    if (it.proximamente) {
+      return {
+        href: it.href, nombre, Icono: it.Icono, activo: false, inactivo: true,
+        rotulo: tr.t('nav.proximamente', { nombre }), chip: tr.t('nav.proximamente.chip'), ancla: anclaDe(it.href),
+      };
+    }
     const ins = insignias?.[it.href];
     const n = ins && /^\d+$/.test(ins) ? Number(ins) : undefined;
     return {

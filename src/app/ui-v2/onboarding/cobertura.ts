@@ -54,9 +54,8 @@ function visible(ruta: string, rol: string, perfil: PerfilTenant | null): boolea
 /** Lista CERRADA de motivos de «no aplica» derivados (los declarados a mano viven en `NO_APLICA_DECLARADO`). */
 export const MOTIVOS = {
   vendedor: 'El vendedor trabaja en /vendedor; no abre ninguna pantalla de /dashboard.',
-  nominaSinPerfil: 'Nómina y RH solo existe en flotas con los cinco agentes.',
   perfil: 'El perfil de los cinco agentes no ofrece esta pantalla (stand-by).',
-  nomina: 'Nómina solo ve sus tres pantallas: conteos de Liquidación, notificaciones y su perfil.',
+  nomina: 'Nómina y RH solo ve su agente (Liquidación automática), notificaciones y su perfil.',
   generico: 'Este rol no abre la pantalla.',
 } as const;
 export const motivoArea = (area: string) => `La pantalla es del área «${area}» y este rol no la ve.`;
@@ -69,7 +68,6 @@ export function motivoEsConocido(m: string): boolean {
 
 function motivoNoVe(ruta: string, rol: string, perfil: PerfilTenant | null): string {
   if (rol === 'vendedor') return MOTIVOS.vendedor;
-  if (rol === 'nomina' && !perfil) return MOTIVOS.nominaSinPerfil;
   if (perfil && !rutaPermitidaEnPerfil(perfil, ruta) && !DINAMICAS[ruta]) return MOTIVOS.perfil;
   if (esRolNomina(rol)) return MOTIVOS.nomina;
   const area = areaDeRuta(ruta);

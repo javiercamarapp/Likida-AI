@@ -40,7 +40,8 @@ async function existeFilaAppUser(admin: ReturnType<typeof supabaseAdmin>, email:
   return data != null;
 }
 
-export type RolAppUser = 'superadmin' | 'flota_admin' | 'contador' | 'encargado' | 'vendedor' | 'nomina';
+export type RolAppUser = 'superadmin' | 'flota_admin' | 'contador' | 'encargado' | 'vendedor' | 'nomina'
+  | 'finanzas' | 'captura_cp' | 'servicio_cliente' | 'monitoreo' | 'comprobantes';
 
 /**
  * LA ÚNICA traducción de `RolAppUser` a texto de pantalla.
@@ -64,6 +65,11 @@ export const ROL_LABEL: Record<RolAppUser, string> = {
   contador: ROTULOS_ROL.contador.nombre,
   vendedor: ROTULOS_ROL.vendedor.nombre,
   nomina: ROTULOS_ROL.nomina.nombre,
+  finanzas: ROTULOS_ROL.finanzas.nombre,
+  captura_cp: ROTULOS_ROL.captura_cp.nombre,
+  servicio_cliente: ROTULOS_ROL.servicio_cliente.nombre,
+  monitoreo: ROTULOS_ROL.monitoreo.nombre,
+  comprobantes: ROTULOS_ROL.comprobantes.nombre,
 };
 
 /**
