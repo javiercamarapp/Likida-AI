@@ -127,6 +127,11 @@ describe('candado de entidad (sin RFC propio)', () => {
     expect(h).toContain('Pólizas recientes');
     expect(h).toContain('Mensualidad de prueba');
     expect(h).toContain('$700.00'); // resultado del mes: 1,000 − 300
+    // Fase 4f: abre con las pólizas del mes; cuatro cifras (el paquete vive en su tarjeta) y gráficas en gris, sin la dona.
+    expect(h).toMatch(/Pólizas de [^:]+: \d+\. Lo fiscal espera el RFC propio de Likida\./);
+    expect(h).not.toContain('Paquete para el contador');
+    expect(h).not.toContain('Costos y gastos por cuenta');
+    expect(h).toContain('Resultados del mes');
   });
 
   it('un libro vacío dice «Sin movimientos», no una utilidad de cero', async () => {
@@ -134,6 +139,9 @@ describe('candado de entidad (sin RFC propio)', () => {
     const h = await html();
     expect(h).toContain('Sin movimientos en el mes');
     expect(h).toContain('Sin pólizas');
+    // Fase 4f: mes vacío = una línea con la acción, y sin tarjetas de gráfica vacías.
+    expect(h).toMatch(/Sin pólizas en [^:]+: el primer asiento se registra abajo, en «Asiento manual»\./);
+    expect(h).not.toContain('Resultados del mes');
     // el resultado del mes no se pinta como una utilidad de cero: la cifra dice que no hay movimientos
     expect(h).not.toMatch(/Resultado del mes<\/span><\/span><span class="rv-kpi__fila"><span class="rv-kpi__valor"[^>]*>\$0\.00/);
   });

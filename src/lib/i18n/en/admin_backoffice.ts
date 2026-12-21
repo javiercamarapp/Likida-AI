@@ -981,4 +981,11 @@ export const admin_backoffice: Record<keyof typeof admin_backofficeEs, string> =
   'pul9.pagos_total_nota': '{a} authorized · {b} in draft. A payment without a fee CFDI is not authorized.',
   'comis17.frase': '{mes}: {devengado} accrued and {porPagar} to pay across {n} sales reps; {pagos} payments in progress.',
   'comis17.frase_uno': '{mes}: {devengado} accrued and {porPagar} to pay to {n} sales rep; {pagos} payments in progress.',
+  'din4f.ct_frase': 'Journal entries for {periodo}: {n}; filings due: {obl}.',
+  'din4f.ct_frase_sin_rfc': 'Journal entries for {periodo}: {n}. Tax work waits for Likida’s own RFC.',
+  'din4f.ct_frase_polizas': 'Journal entries for {periodo}: {n}.',
+  'din4f.ct_vacio': 'No journal entries in {periodo}: record the first one below, in «Manual entry».',
+  'din4f.df_titulo': 'Tax details',
+  'din4f.df_con_rfc': 'RFC {rfc} under {razon}: the tax pieces are now evaluated.',
+  'din4f.df_sin_rfc': 'Likida’s own RFC is still missing: {n} tax pieces are waiting for these details.',
 };

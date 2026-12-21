@@ -7,7 +7,7 @@ import type { TrDe } from '@/lib/i18n/tr_tipos';
 import {
   Aviso, AvisoCompacto, BotonEnlace, CampoFecha, CampoSelect, CampoTexto, Disclosure, FilaTarjetas, FormaConAviso, StatusChip, TablaBase, Tarjeta, type TonoEstado,
 } from '@/app/ui-v2/componentes';
-import { BarList, Columnas, DonaMini, type PropsCifra } from '@/app/ui-v2/graficas';
+import { BarList, Columnas, type PropsCifra } from '@/app/ui-v2/graficas';
 import { EsqueletoPanelCifras } from '@/app/ui-v2/esqueletos';
 import { uniformes } from '../../cifras-uniformes';
 import { observadas } from '../../sello-observado';
@@ -147,7 +147,7 @@ export default async function ContabilidadPage({ searchParams }: { searchParams?
   const evaluables = comprobaciones ? comprobaciones.filter((c) => c.ok !== null).length : null;
   const enRojo = comprobaciones ? comprobaciones.filter((c) => c.bloqueante && c.ok === false).length : 0;
 
-  // ── Cifras ────────────────────────────────────────────────────────────────
+  // ── Cifras (cuatro; el paquete tiene su tarjeta abajo) ─────────────────────
   const cifras: PropsCifra[] = uniformes([
     candado.bloqueado
       ? { etiqueta: t('calendario.cifra'), valor: null, estado: 'vacio', mensaje: t('calendario.aun_no_aplica') }
@@ -165,51 +165,38 @@ export default async function ContabilidadPage({ searchParams }: { searchParams?
     comprobaciones && verdes !== null && evaluables !== null
       ? { etiqueta: t('contab.cifra_comprobaciones'), valor: t('contab.n_de_m', { n: verdes, m: evaluables }), nota: t('contab.cifra_comprobaciones_nota', { no_evaluables: comprobaciones.length - evaluables }), tono: enRojo > 0 ? 'bad' : 'ok', tipo: 'calculado' }
       : { etiqueta: t('contab.cifra_comprobaciones'), valor: null, ...sinLectura(libro.estado !== 'ok' ? libro : cuentas, t) },
-    candado.bloqueado
-      ? { etiqueta: t('contab.cifra_paquete'), valor: t('contab.paquete_bloqueado'), nota: t('pul9.paquete_sin_rfc'), tono: 'warn', tipo: 'calculado' }
-      : armado
-        ? { etiqueta: t('contab.cifra_paquete'), valor: armado.listo ? t('contab.paquete_listo') : t('contab.paquete_no_listo'), tono: armado.listo ? 'ok' : 'warn', tipo: 'calculado' }
-        : { etiqueta: t('contab.cifra_paquete'), valor: null, ...sinLectura(libro.estado !== 'ok' ? libro : cuentas, t) },
   ]);
 
-  // ── Gráficas ──────────────────────────────────────────────────────────────
-  const sinLibro = libro.estado !== 'ok' || !cuentasOk;
-  const lecturaGraficas = sinLectura(libro.estado !== 'ok' ? libro : cuentas, t);
-  const vacioMes = { estado: 'vacio' as const, mensaje: t('contab.sin_movimientos'), detalle: t('contab.sin_movimientos_detalle') };
+  // ── Gráficas: en gris y solo con movimientos en el mes (sin libro o sin asientos, la cifra ya lo dice; no se pintan tarjetas vacías) ──
   const gBalanza = balanza ? [...balanza.filas].sort((a, b) => Math.abs(b.saldoCent) - Math.abs(a.saldoCent)).slice(0, CUENTAS_EN_BARRAS) : [];
-  const gCostos = resultados ? resultados.porCuenta.filter((c) => c.tipo !== 'I' && c.montoCent > 0) : [];
-
-  const graficas = [
-    <Tarjeta key="resultados" titulo={t('contab.g_resultados')} {...(sinLibro ? lecturaGraficas : resultados?.hayMovimientos ? {} : vacioMes)}>
-      {resultados?.hayMovimientos ? (
-        <Columnas
-          datos={[
-            { etiqueta: t('contab.g_ingresos'), valor: aPesos(resultados.ingresosCent) },
-            { etiqueta: t('contab.g_costos'), valor: aPesos(resultados.costosCent) },
-            { etiqueta: t('contab.g_gastos'), valor: aPesos(resultados.gastosCent) },
-          ]}
-          etiqueta={t('contab.g_resultados')} formato="mxnCompacto" matiz={1} alto={120} variacion={false}
-        />
-      ) : null}
+  const graficas = resultados?.hayMovimientos ? [
+    <Tarjeta key="resultados" titulo={t('contab.g_resultados')}>
+      <Columnas
+        datos={[
+          { etiqueta: t('contab.g_ingresos'), valor: aPesos(resultados.ingresosCent) },
+          { etiqueta: t('contab.g_costos'), valor: aPesos(resultados.costosCent) },
+          { etiqueta: t('contab.g_gastos'), valor: aPesos(resultados.gastosCent) },
+        ]}
+        etiqueta={t('contab.g_resultados')} formato="mxnCompacto" tinta="neutra" alto={120} variacion={false}
+      />
     </Tarjeta>,
-    <Tarjeta key="mayor" titulo={t('contab.g_mayor')} {...(sinLibro ? lecturaGraficas : gBalanza.length > 0 ? {} : vacioMes)}>
-      {gBalanza.length > 0 ? (
+    ...(gBalanza.length > 0 ? [
+      <Tarjeta key="mayor" titulo={t('contab.g_mayor')}>
         <BarList
-          etiqueta={t('contab.g_mayor')} matiz={1}
+          etiqueta={t('contab.g_mayor')}
           items={gBalanza.map((f) => ({ clave: f.cuenta, etiqueta: `${f.cuenta} · ${f.nombre}`, valor: Math.abs(aPesos(f.saldoCent)), texto: mxn(aPesos(f.saldoCent)) }))}
         />
-      ) : null}
-    </Tarjeta>,
-    <Tarjeta key="costos" titulo={t('contab.g_costos_gastos')} {...(sinLibro ? lecturaGraficas : gCostos.length > 0 ? {} : vacioMes)}>
-      {gCostos.length > 0 && resultados ? (
-        <DonaMini
-          etiqueta={t('contab.g_costos_gastos')} matiz={2}
-          gajos={gCostos.map((c) => ({ etiqueta: `${c.cuenta} · ${c.nombre}`, valor: aPesos(c.montoCent) }))}
-          centro={mxn(aPesos(resultados.costosCent + resultados.gastosCent))}
-        />
-      ) : null}
-    </Tarjeta>,
-  ];
+      </Tarjeta>,
+    ] : []),
+  ] : [];
+
+  // La frase de hoy: las pólizas del mes y lo que hay por presentar. Mes sin asientos: una línea con la acción. Sin libro: la general.
+  const nPolizas = libro.estado === 'ok' && delMes ? delMes.length : null;
+  const apoyo = nPolizas === null ? t('contab.apoyo')
+    : nPolizas === 0 ? t('din4f.ct_vacio', { periodo: etiquetaPeriodo })
+      : candado.bloqueado ? t('din4f.ct_frase_sin_rfc', { periodo: etiquetaPeriodo, n: nPolizas })
+        : resumen ? t('din4f.ct_frase', { periodo: etiquetaPeriodo, n: nPolizas, obl: resumen.pendientes + resumen.paquetesListos })
+          : t('din4f.ct_frase_polizas', { periodo: etiquetaPeriodo, n: nPolizas });
 
   // ── Avisos (a lo más dos) ─────────────────────────────────────────────────
   const avisoCandado = candado.bloqueado ? (
@@ -230,11 +217,11 @@ export default async function ContabilidadPage({ searchParams }: { searchParams?
 
   return (
     <EsqueletoPanelCifras
-      titulo={t('pul9.h_contabilidad')} apoyo={t('contab.apoyo')} etiquetaCifras={t('contab.cifras_etiqueta')}
+      titulo={t('pul9.h_contabilidad')} apoyo={apoyo} etiquetaCifras={t('contab.cifras_etiqueta')}
       cifras={observadas(cifras, t('contab.observado'))}
       acciones={<SelectorMes t={t} base="/admin/back-office/contabilidad" param="periodo" periodo={periodo} />}
       avisos={<>{avisoCandado}{avisoLectura}</>}
-      graficas={graficas} variante="4-4-4"
+      graficas={graficas} variante="6-6"
     >
       <Tarjeta titulo={t('calendario.titulo')} {...(filas ? {} : sinLectura(lecturaCalendario, t))}>
         {filas ? (

@@ -982,4 +982,12 @@ export const admin_backoffice = {
   'pul9.pagos_total_nota': '{a} autorizados · {b} en borrador. Un pago sin CFDI de honorarios no se autoriza.',
   'comis17.frase': '{mes}: {devengado} devengado y {porPagar} por pagar entre {n} vendedores; {pagos} pagos en curso.',
   'comis17.frase_uno': '{mes}: {devengado} devengado y {porPagar} por pagar a {n} vendedor; {pagos} pagos en curso.',
+  // Fase 4f: Contabilidad y Datos fiscales abren con la cifra real de hoy.
+  'din4f.ct_frase': 'Pólizas de {periodo}: {n}; obligaciones por presentar: {obl}.',
+  'din4f.ct_frase_sin_rfc': 'Pólizas de {periodo}: {n}. Lo fiscal espera el RFC propio de Likida.',
+  'din4f.ct_frase_polizas': 'Pólizas de {periodo}: {n}.',
+  'din4f.ct_vacio': 'Sin pólizas en {periodo}: el primer asiento se registra abajo, en «Asiento manual».',
+  'din4f.df_titulo': 'Datos fiscales',
+  'din4f.df_con_rfc': 'RFC {rfc} a nombre de {razon}: las piezas fiscales ya se evalúan.',
+  'din4f.df_sin_rfc': 'Hoy falta el RFC propio de Likida: {n} piezas fiscales esperan estos datos.',
 } as const;
