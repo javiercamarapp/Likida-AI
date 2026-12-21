@@ -73,9 +73,6 @@ export function FilaAcciones({ huerfanoId, hayViajesVivos, sinMonto, buscarViaje
         </form>
       )}
       {/* FE-3: ya no hay ventana que confesar — el buscador pregunta a la flota entera de viajes vivos, no a un recorte cargado de una vez. */}
-      {!confirmando && !sinMonto && hayViajesVivos && (
-        <p className="muted sm">{t('hf.ayuda')}</p>
-      )}
       {estadoAdj?.error && <AvisoCompacto tono="error" resumen={estadoAdj.error} />}
       {estadoDesc?.error && <AvisoCompacto tono="error" resumen={estadoDesc.error} />}
     </div>

@@ -66,7 +66,7 @@ export function VistaHuerfanos({ tr = TR_OPERACION_ES, pendientes, hayViajesVivo
                 <FilaAcciones key="a" huerfanoId={h.id} hayViajesVivos={hayViajesVivos} sinMonto={h.monto <= 0} buscarViaje={buscarViaje} adjuntar={acciones.adjuntar} descartar={acciones.descartar} />,
               ],
             }))} />
-          <p className="muted sm liqp-pie liqp-pad">{pie}{hayMas ? ` · ${t('hf.nota.mas').trim()}` : ''}</p>
+          <p className="muted sm liqp-pie liqp-pad">{pie}{hayMas ? ` · ${t('hf.nota.mas').trim()}` : ''}{hayViajesVivos ? <span className="liqp-ayuda">{t('hf.ayuda')}</span> : null}</p>
         </>
       )}
     </Tarjeta>

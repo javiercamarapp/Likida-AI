@@ -1,5 +1,4 @@
 import { Insignia, type TonoInsignia } from '@/app/ui-proto/piezas';
-import { Icono } from '@/app/ui-proto/iconos';
 import { Boton, Tooltip, type TonoEstado } from '../agentes/piezas';
 import { mxn, fechaHoraMx } from '@/lib/formato';
 import { trEs, type Tr } from '@/lib/i18n/dinero_tr';
@@ -211,7 +210,6 @@ export function estadoRenglon(
 export function PillRenglon({ e, tr = trEs }: { e: EstadoRenglon; tr?: Tr }) {
   return (
     <Insignia tono={TONO_INSIGNIA[e.estado]}>
-      {e.validado && <Icono nombre="check" />}
       {tr(claveDic(e.clave))}
     </Insignia>
   );

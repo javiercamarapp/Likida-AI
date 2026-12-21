@@ -91,7 +91,7 @@ export function FichaOperador({ lectura, contexto, conDinero, puedeEditar, verLi
               <div><dt>{t('opf.p.primera')}</dt><dd>{perfil.primera ? fechaHoraMx(perfil.primera) : '—'}</dd></div>
               <div><dt>{t('opf.p.unidades')}</dt><dd>{perfil.unidades.length > 0 ? perfil.unidades.join(', ') : '—'}</dd></div>
               <div><dt>{t('opf.p.por_mes')}</dt><dd>{perfil.porMes.map((m) => <span key={m.mes} className="liqp-ayuda">{m.mes} <span className="muted">{t('opf.p.n_bitacoras', { n: n(m.n) })}</span></span>)}</dd></div>
-              <div><dt>{t('opf.p.conceptos')}</dt><dd>{perfil.conceptos.length === 0 ? '—' : perfil.conceptos.map((c) => <span key={c.concepto} className="liqp-ayuda">{c.concepto} <span className="muted">{t('opf.p.en_n', { n: n(c.veces), total: n(perfil.bitacoras) })}</span></span>)}</dd></div>
+              <div className="liqp-ancho"><dt>{t('opf.p.conceptos')}</dt><dd>{perfil.conceptos.length === 0 ? '—' : perfil.conceptos.map((c) => <span key={c.concepto} className="liqp-ayuda">{c.concepto} <span className="muted">{t('opf.p.en_n', { n: n(c.veces), total: n(perfil.bitacoras) })}</span></span>)}</dd></div>
             </dl>
           )}
         </Tarjeta>

@@ -523,7 +523,7 @@ export const operacion = {
   'op.tabla.etiqueta': 'Operadores y su teléfono',
   'op.vacio.sincoincidencias': 'Sin coincidencias',
   'op.alta.titulo': 'Dar de alta un operador',
-  'op.alta.nota': 'Uno por uno. Para toda tu flota de una vez, usa la carga desde Excel o CSV de abajo.',
+  'op.alta.nota': 'Uno por uno. Para toda tu flota de una vez, usa «Cargar operadores desde Excel o CSV».',
   'op.carga.titulo': 'Cargar operadores desde Excel o CSV',
   'op.carga.cols.sinwa': 'Obligatorias: nombre y, o bien teléfono, o bien número de empleado y correo (tu flota recibe el desglose por correo). Opcionales: correo con teléfono, número de empleado, RFC, licencia, tipo y vencimiento de licencia, y patio.',
   'op.carga.cols.wa': 'Obligatorias: nombre y teléfono (el WhatsApp con el que el chofer le escribirá a Likida). Opcionales: número de empleado, RFC, licencia, tipo y vencimiento de licencia, y patio.',

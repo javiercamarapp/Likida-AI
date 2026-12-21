@@ -523,7 +523,7 @@ export const operacion: Record<keyof typeof operacionEs, string> = {
   'op.tabla.etiqueta': 'Drivers and their phone',
   'op.vacio.sincoincidencias': 'No matches',
   'op.alta.titulo': 'Register a driver',
-  'op.alta.nota': 'One by one. For your whole fleet at once, use the Excel or CSV upload below.',
+  'op.alta.nota': 'One by one. For your whole fleet at once, use the Excel or CSV upload.',
   'op.carga.titulo': 'Upload drivers from Excel or CSV',
   'op.carga.cols.sinwa': 'Required: name and either phone, or employee number and email (your fleet receives the breakdown by email). Optional: email with phone, employee number, RFC, license, license type and expiry, and yard.',
   'op.carga.cols.wa': 'Required: name and phone (the WhatsApp the driver will use to write to Likida). Optional: employee number, RFC, license, license type and expiry, and yard.',
