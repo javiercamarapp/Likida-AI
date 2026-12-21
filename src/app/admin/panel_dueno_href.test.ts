@@ -11,7 +11,6 @@ const ARCHIVOS = [
   'src/app/admin/consola.tsx',
   'src/app/admin/flotas/page.tsx',
   'src/app/admin/flotas/[id]/ficha.tsx',
-  'src/app/admin/command-palette.tsx',
   'src/app/admin/corridas/[id]/page.tsx',
 ];
 

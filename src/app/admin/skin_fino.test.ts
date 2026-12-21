@@ -13,25 +13,23 @@ describe('/admin: skin fino (K3)', () => {
     expect(l).toContain("import '../ui-v2/tokens.css';");
     expect(l.indexOf('tokens.css')).toBeLessThan(l.indexOf('componentes.css'));
     expect(l).toContain("import '../ui-v2/fonts.css';");
-    expect(l).toContain("import '../ui-v2/shell.css';");
+    // El marco es el del prototipo (21-dic-2026): su hoja va al final y el marco viejo (shell.css del riel) ya no se carga.
+    expect(l).toMatch(/import '\.\.\/ui-proto\/proto\.css';/);
+    expect(l).not.toContain("import '../ui-v2/shell.css';");
   });
-  it('el marco lleva data-ui="v2" y usa las clases del marco del dashboard (CLASES_V2)', () => {
-    const c = leer('chrome.tsx');
-    expect(c).toContain('data-ui="v2"');
-    expect(c).toContain('CLASES_V2.raiz');
-    expect(c).toContain('CLASES_V2.columna');
-    expect(c).not.toContain('glass-panel');
+  it('las pantallas de /admin que usan piezas ui-v2 cuelgan de data-ui="v2" (envoltura legada) dentro del marco del prototipo', () => {
+    const l = leer('layout.tsx');
+    expect(l).toMatch(/<MarcoProto[\s\S]*<EnvolturaLegada rutasProto=\{\[\]\}>[\s\S]*<ProveedorMarcoAdmin>\{children\}<\/ProveedorMarcoAdmin>/);
+    expect(l).not.toContain('glass-panel');
   });
-  it('la pantalla activa se marca con aria-current (lo dibuja BarraGrupos con tokens, sin estilos en línea)', () => {
-    const s = leer('cabecera-admin.tsx') + leer('../ui-v2/componentes/barra-grupos.tsx');
-    expect(s).toContain('aria-current');
-    expect(s).toContain('activo');
-    expect(s).not.toMatch(/background:\s*'var\(--marca\)'/);
+  it('la pantalla activa se marca con aria-current en la barra, el riel y el dock (el marco del prototipo)', () => {
+    const m = leer('../ui-proto/marco/marco.tsx');
+    expect(m).toContain("aria-current");
+    expect(m).not.toMatch(/style=\{\{/);
   });
-  it('el botón de cerrar sesión usa .rv-icono-boton (32x32, zona táctil de 44 px por ::after en shell.css)', () => {
-    // El botón vive en un componente de cliente (para leer el idioma activo); el <form> sigue en el servidor.
-    expect(leer('chrome.tsx')).toMatch(/<form action=\{cerrarSesion\}[\s\S]{0,120}<BotonSalirAdmin \/>/);
-    expect(leer('salir-admin.tsx')).toMatch(/aria-label=\{t\('pie\.cuenta\.salir'\)\}[\s\S]{0,100}rv-icono-boton/);
+  it('«Cerrar sesión» es un formulario con la server action, armado en el servidor', () => {
+    expect(leer('layout.tsx')).toMatch(/<SalirMarco accion=\{cerrarSesion\} \/>/);
+    expect(leer('../ui-proto/marco/salir.tsx')).toMatch(/<form action=\{accion\}>/);
   });
   it('tokens.css no cambia nada fuera de un marco data-ui="v2" (el fondo global solo con :has)', () => {
     const t = readFileSync(join(__dirname, '../ui-v2/tokens.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');

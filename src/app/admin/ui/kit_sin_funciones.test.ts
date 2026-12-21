@@ -36,12 +36,10 @@ describe('kit nuevo: ninguna función cruza hacia componentes de ui-v2', () => {
   });
 });
 
-describe('marco de /admin: el servidor no pasa funciones a los componentes de cliente del sidebar', () => {
-  const chrome = leer('../chrome.tsx');
-  it('cerrarSesion solo se usa en el form del propio chrome (servidor), no como prop de SidebarNav/AsideAdmin/MarcaAdmin/PieAdmin', () => {
-    for (const n of ['SidebarNav', 'AsideAdmin', 'MarcaAdmin', 'PieAdmin']) {
-      for (const t of usos(chrome, n)) expect(t, `${n}: ${t}`).not.toMatch(/cerrarSesion|=>|\bon[A-Z]\w*=/);
-    }
-    expect(chrome).toMatch(/<form action=\{cerrarSesion\}/);
+describe('marco de /admin: el servidor no pasa funciones a los componentes de cliente del marco', () => {
+  const layout = leer('../layout.tsx');
+  it('cerrarSesion solo viaja como server action dentro del formulario de salir; MarcoProto no recibe funciones', () => {
+    for (const t of usos(layout, 'MarcoProto')) expect(t, `MarcoProto: ${t}`).not.toMatch(/cerrarSesion|=>|\bon[A-Z]\w*=/);
+    expect(layout).toMatch(/<SalirMarco accion=\{cerrarSesion\} \/>/);
   });
 });
