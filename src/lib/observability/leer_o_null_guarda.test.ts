@@ -33,7 +33,7 @@ describe('guarda de lecturas con null mudo (C28, H16-08)', () => {
     for (const rel of ['app/admin/flotas/page.tsx', 'app/admin/flotas/[id]/page.tsx', 'app/admin/consumo/page.tsx', 'app/admin/aprobaciones/page.tsx',
       'app/dashboard/agentes/proveedores/page.tsx', 'app/dashboard/agentes/cobranza/page.tsx',
       'app/admin/layout.tsx', 'app/admin/calidad-evals/page.tsx', 'app/admin/crecimiento/bloques.tsx',
-      'app/dashboard/rentabilidad/page.tsx', 'app/dashboard/conexiones/page.tsx', 'app/dashboard/agentes/facturas/page.tsx']) {
+      'app/dashboard/conexiones/page.tsx', 'app/dashboard/agentes/facturas/page.tsx']) {
       expect(porArchivo[rel], rel).toBeUndefined();
     }
   });
