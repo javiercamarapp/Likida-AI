@@ -5,11 +5,8 @@ import { join, relative } from 'node:path';
 import { INFO, type InfoTexto } from './info-catalogo';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// COBERTURA DE ⓘ (L4): cada cifra (`<Cifra>`) y cada recuadro con título de las páginas migradas lleva su ⓘ del catálogo.
-//  · `<Cifra …>` sin `info=` falla.
-//  · En un archivo con `MarcoPagina`, un `<h2>` / `<h3>` suelto falla: el título de un recuadro es `<TituloRecuadro info=…>` (o `Tarjeta
-//    info=…`). Si de verdad no es el título de un recuadro (p. ej. el de un diálogo), se marca en la línea anterior o en la misma con
-//    `sin-info: <motivo>` dentro de un comentario.
+// COBERTURA DE ⓘ (L4): cada cifra (`<Cifra>`) lleva su ⓘ del catálogo; `<Cifra …>` sin `info=` falla.
+//  · Los subtítulos de recuadro ya no la exigen: el diseño aprobado el 21-dic-2026 (prototipo «01 · Base») no lleva ⓘ junto a cada título.
 //  · Ninguna entrada nueva del catálogo queda `por_confirmar` (solo las dos del Resumen que ya estaban).
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -44,46 +41,10 @@ function etiquetas(src: string, nombre: string): string[] {
 }
 
 
-/** Archivos hijo (sin `MarcoPagina`) con títulos de recuadro todavía sin ⓘ al cerrar L4: 52 archivos, 96 títulos. Pendiente declarado: cada vez que uno se
- *  cubre, su tope baja o se borra la línea. Un archivo nuevo o un tope superado hace fallar la prueba. */
-const HIJOS_SIN_CUBRIR: Record<string, number> = {
-  'puesta-en-marcha/vista.tsx': 3,
-};
-
-describe('ⓘ: cobertura de cifras y recuadros en las páginas migradas', () => {
+describe('ⓘ: cobertura de cifras', () => {
   it('toda <Cifra> lleva info=', () => {
     const faltan = todos.flatMap(({ ruta, src }) => etiquetas(src, 'Cifra').filter((t) => !/\binfo=/.test(t)).map((t) => `${ruta}: ${t.slice(0, 70).replace(/\s+/g, ' ')}`));
     expect(faltan, `Cifras sin ⓘ (${faltan.length}):\n${faltan.join('\n')}`).toEqual([]);
-  });
-
-  it('en las páginas con MarcoPagina no hay <h2>/<h3> sueltos (usa TituloRecuadro, Tarjeta o sin-info: motivo)', () => {
-    const sueltos: string[] = [];
-    for (const { ruta, src } of todos) {
-      if (!src.includes('MarcoPagina')) continue;
-      const lineas = src.split('\n');
-      lineas.forEach((l, i) => {
-        if (!/<h[23][\s>]/.test(l)) return;
-        if (/sin-info:/.test(l) || /sin-info:/.test(lineas[i - 1] ?? '')) return;
-        sueltos.push(`${ruta}:${i + 1}: ${l.trim().slice(0, 80)}`);
-      });
-    }
-    expect(sueltos, `Títulos de recuadro sin ⓘ (${sueltos.length}):\n${sueltos.join('\n')}`).toEqual([]);
-  });
-
-  it('en el resto de dashboard/** los <h2>/<h3> sueltos NO crecen: lista explícita de archivos hijo aún sin cubrir (solo puede bajar)', () => {
-    const sueltosDe = (src: string) => src.split('\n').filter((l, i, a) => /<h[23][\s>]/.test(l) && !/sin-info:/.test(l) && !/sin-info:/.test(a[i - 1] ?? '')).length;
-    const excesos: string[] = [];
-    const obsoletos: string[] = [];
-    for (const { ruta, src } of todos) {
-      if (src.includes('MarcoPagina')) continue;
-      const n = sueltosDe(src);
-      const tope = HIJOS_SIN_CUBRIR[ruta] ?? 0;
-      if (n > tope) excesos.push(`${ruta}: ${n} > ${tope}`);
-      if (n < tope) obsoletos.push(`${ruta}: ${n} < ${tope} (baja el tope en HIJOS_SIN_CUBRIR)`);
-    }
-    for (const r of Object.keys(HIJOS_SIN_CUBRIR)) if (!todos.some((t) => t.ruta === r)) obsoletos.push(`${r}: el archivo ya no existe`);
-    expect(excesos, `Títulos sueltos nuevos (usa TituloRecuadro con info):\n${excesos.join('\n')}`).toEqual([]);
-    expect(obsoletos, `Topes obsoletos:\n${obsoletos.join('\n')}`).toEqual([]);
   });
 
   it('la etiqueta visible de cada <Cifra> no contradice el título de su ⓘ (igual o uno contiene al otro)', () => {

@@ -460,4 +460,9 @@ export const INFO_OPERACION_EN: Record<keyof typeof INFO_OPERACION, InfoTexto> =
     'Tasks the assistant escalated in your fleet, read when the screen opens. The “Mark as handled” button appears only if your role can handle them.',
     'Mark the task as handled once you have resolved it.',
   ),
+  'agentes.activos': V(
+    'Active agents', 'Agents your fleet can already use.',
+    'Counts the agents your role opens that are not marked “Coming soon” for your fleet.',
+    'Your fleet’s configuration, read when the screen opens.',
+  ),
 };

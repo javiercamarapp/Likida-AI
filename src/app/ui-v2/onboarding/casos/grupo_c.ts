@@ -31,20 +31,6 @@ export const CASOS_C: CasosGrupo = {
         texto: 'La barra suma solo los pasos terminados de verdad. Los de Después no cuentan para el avance. Cómo conseguirlo te da textos listos para sistemas y gerencia.' },
     ],
   },
-  '/dashboard/arranque': {
-    titulo: 'Ejemplo: arrancas con una flota nueva',
-    pasos: [
-      { etapa: 'entra', titulo: 'Tu cuenta ya tiene señales',
-        texto: 'Lo que ya capturaste, como el perfil de la flota, operadores, unidades y patios, es la entrada. La lista no te pide declarar lo que ya está en tu cuenta.' },
-      { etapa: 'procesa', titulo: 'Cada paso sale de una señal real',
-        texto: 'Los pasos se agrupan en tu flota y tu cuenta, tu gente y tus camiones, y tu primera operación. Uno cuya señal no se pudo leer dice que no se pudo comprobar.' },
-      { etapa: 'decide', titulo: 'Se sabe cuál toca ahora',
-        texto: 'El primer grupo con algo por hacer queda resaltado. Un grupo con pasos sin comprobar no se da por hecho.',
-        persona: 'El dueño hace los pasos de configuración. Al jefe de tráfico se le muestran los pasos sin botón para actuar.' },
-      { etapa: 'sale', titulo: 'Avance por grupo y qué activar',
-        texto: 'Cada grupo muestra cuántos pasos lleva hechos, y abajo ves las automatizaciones que se activan en tu cuenta con enlace a cada una.' },
-    ],
-  },
   '/dashboard/soporte': {
     titulo: 'Ejemplo: abres un ticket por un problema',
     pasos: [
@@ -73,34 +59,6 @@ export const CASOS_C: CasosGrupo = {
         texto: 'La persona ve únicamente las pantallas de su rol. Después puedes cambiarle el rol, cerrar sus sesiones, reenviarle el acceso o darla de baja.' },
     ],
   },
-  '/dashboard/convenios': {
-    titulo: 'Ejemplo: un cliente con puerta especial',
-    pasos: [
-      { etapa: 'entra', ancla: 'pantalla.titulo', titulo: 'Cargas el convenio del cliente',
-        texto: 'Capturas el convenio y sus instrucciones: por dónde se entra, con quién reportarse y qué documentos llevar. También puedes importarlo desde CSV o Excel.' },
-      { etapa: 'procesa', titulo: 'Se fotografía al despachar',
-        texto: 'Al despachar un viaje, las instrucciones vigentes del convenio se copian al viaje. Un convenio sin instrucciones se marca: el operador no recibiría nada.' },
-      { etapa: 'decide', titulo: 'Cuándo y dónde aplica cada una',
-        texto: 'Cada instrucción dice si aplica al despachar, al acercarse a la planta o en ambos momentos, y si es de la planta de carga, la de descarga o las dos.',
-        persona: 'Una persona de operación carga y mantiene los convenios. Revisa que estén vigentes: lo que cargues es lo que el operador recibe.' },
-      { etapa: 'sale', titulo: 'El operador recibe la instrucción',
-        texto: 'El operador recibe las instrucciones por WhatsApp al despachar y al acercarse. También puedes descargarlas como texto para pegarlas en tu propio sistema.' },
-    ],
-  },
-  '/dashboard/clientes': {
-    titulo: 'Ejemplo: das de alta a un cliente',
-    pasos: [
-      { etapa: 'entra', titulo: 'Capturas cliente y tarifa',
-        texto: 'Das de alta al cliente con sus condiciones de crédito y le agregas su tarifa. Los viajes pueden llevar su cliente y el ingreso del flete.' },
-      { etapa: 'procesa', titulo: 'Se cruza con viajes y facturas',
-        texto: 'La pantalla junta por cliente sus viajes, el ingreso capturado y lo que le queda por cobrar según sus facturas.' },
-      { etapa: 'decide', titulo: 'Lo que falta se dice, no se rellena',
-        texto: 'Los viajes sin cliente o sin ingreso capturado se señalan. Un dato que falta aparece como sin registrar, nunca como cero.',
-        persona: 'Una persona captura el cliente o el ingreso que falta. La pantalla no lo adivina por ti.' },
-      { etapa: 'sale', titulo: 'Cartera por cliente a la vista',
-        texto: 'Ves quién paga el flete, cuánto debe y cuánto pesa el cliente más grande en tu ingreso. Es la base para medir tu margen.' },
-    ],
-  },
   '/dashboard/agentes': {
     titulo: 'Ejemplo: revisas a tus agentes en un minuto',
     pasos: [
@@ -113,34 +71,6 @@ export const CASOS_C: CasosGrupo = {
         persona: 'Tú decides qué se aprueba: el agente propone y se detiene cuando necesita a una persona.' },
       { etapa: 'sale', titulo: 'Sabes qué viene después',
         texto: 'Los agentes marcados «Próximamente» explican qué harán cuando se activen en tu cuenta.' },
-    ],
-  },
-  '/dashboard/facturacion': {
-    titulo: 'Ejemplo: facturas un viaje liquidado',
-    pasos: [
-      { etapa: 'entra', titulo: 'Aparece en Por facturar',
-        texto: 'Un viaje con su liquidación cerrada que nadie ha facturado aparece en Por facturar, con los días que lleva esperando.' },
-      { etapa: 'procesa', titulo: 'Se registra factura y pagos',
-        texto: 'Capturas la factura del viaje y, cuando el cliente paga, el pago. La cartera ordena el saldo por antigüedad, con su vencimiento si el cliente tiene crédito.' },
-      { etapa: 'decide', titulo: 'Se emite o se corrige',
-        texto: 'Una factura en borrador falta por emitirse, no por capturarse. El auditor de cobranza compara lo pactado, lo facturado y lo cobrado, y solo propone.',
-        persona: 'Una persona emite o cancela cada factura y firma cualquier refacturación. El auditor no emite ni cancela CFDI.' },
-      { etapa: 'sale', titulo: 'Factura emitida y cartera al día',
-        texto: 'Sale la factura emitida, su saldo y la cartera por antigüedad. Si un dato falta, la pantalla lo dice en vez de pintar un cero.' },
-    ],
-  },
-  '/dashboard/rentabilidad': {
-    titulo: 'Ejemplo: mides el margen de tus fletes',
-    pasos: [
-      { etapa: 'entra', titulo: 'Entra el ingreso de cada flete',
-        texto: 'Se capturan el ingreso de cada flete y las facturas emitidas. Los viajes liquidados traen su costo comprobado.' },
-      { etapa: 'procesa', titulo: 'Se cruza ingreso con lo comprobado',
-        texto: 'Cada flete liquidado se compara con el costo que se comprobó en ese mismo viaje. El margen se mide solo sobre los viajes con ingreso capturado.' },
-      { etapa: 'decide', titulo: 'Qué entra y qué queda fuera',
-        texto: 'Sin ingreso capturado el margen no se calcula, y un viaje sin liquidación vigente tampoco entra. Nada se estima con el anticipo del operador.',
-        persona: 'Una persona captura el ingreso que falta y registra las facturas. Con eso el margen y la cartera dejan de estar vacíos.' },
-      { etapa: 'sale', titulo: 'Margen y cartera por cliente',
-        texto: 'Ves la contribución, que no es utilidad, por folio y cliente, y la cartera por cobrar con lo vencido primero.' },
     ],
   },
 };

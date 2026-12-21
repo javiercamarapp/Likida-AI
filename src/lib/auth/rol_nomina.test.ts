@@ -152,9 +152,11 @@ describe('los demás roles NO cambian de comportamiento', () => {
   const ROLES = ['superadmin', 'flota_admin', 'encargado', 'contador', 'vendedor', 'operador', 'sin_rol', 'basura', ''] as const;
   for (const rol of ROLES) {
     for (const perfil of ['cinco_agentes', null, undefined] as const) {
-      it(`${rol || '(vacío)'} · perfil=${String(perfil)}: puedeVerRuta == la función de antes, en las ${UNIVERSO.length} rutas`, () => {
+      it(`${rol || '(vacío)'} · perfil=${String(perfil)}: puedeVerRuta == la función de antes (el contador suma el Inicio y Agentes), en las ${UNIVERSO.length} rutas`, () => {
         const distintas = UNIVERSO.filter((r) => puedeVerRuta(rol, r, perfil) !== puedeVerRutaDeAntes(rol, r, perfil));
-        expect(distintas).toEqual([]);
+        // Única diferencia, a propósito (21-dic-2026): se retiró el panel aparte del contador (`/dashboard/contador` redirige) y desde
+        // entonces ese rol entra al Inicio y a «Agentes». Las dos filtran ADENTRO por área: `agentes_ruta.test.ts` fija que solo ve los de dinero.
+        expect(distintas.sort()).toEqual(rol === 'contador' ? ['/dashboard', '/dashboard/agentes'] : []);
       });
     }
   }
@@ -197,7 +199,8 @@ describe('aterrizaje y menú de nomina', () => {
   it('el menú con perfil muestra SOLO Liquidaciones (y lo de la persona): ni Resumen, ni chat, ni otros agentes, ni Cuenta', () => {
     const menu = menuPorPerfil('nomina', 'cinco_agentes');
     expect(menu.resumen).toEqual([]);
-    expect(menu.grupos.map((g) => g.id)).toEqual(['agentes']);
+    // Menú del prototipo (21-dic-2026): Liquidaciones es una entrada de «Operación», también para Nómina.
+    expect(menu.grupos.map((g) => g.id)).toEqual(['operacion']);
     expect(menu.grupos[0].items.map((i) => i.href)).toEqual(['/dashboard/agentes/liquidacion']);
     expect(menu.pie.map((i) => i.href).sort()).toEqual(['/dashboard/mi-perfil', '/dashboard/notificaciones']);
     const todos = hrefsDelMenu(menu);

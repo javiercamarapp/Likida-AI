@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { fichasVisiblesInicio, proximamenteDeFicha } from '@/app/dashboard/inicio-agentes-estado';
+import { T_RESTO_ES } from '@/lib/i18n/resto_tr';
 import { AGENTES_CLIENTE } from './roles';
 import { inicioDe, moduloProximamenteDeRuta, puedeVerRuta, RUTAS_PERFIL_CINCO_AGENTES, RUTAS_POR_AGENTE } from './visibilidad';
 
@@ -42,6 +44,12 @@ describe('el inicio del contador', () => {
   it.each(PERFILES)('perfil %s: es el Inicio, que su rol sí abre (sin bucle)', (perfil) => {
     expect(inicioDe('contador', perfil)).toBe('/dashboard');
     expect(puedeVerRuta('contador', '/dashboard', perfil)).toBe(true);
+  });
+
+  it('en el Inicio y en Agentes solo ve los agentes de dinero', () => {
+    expect(fichasVisiblesInicio('contador', null, T_RESTO_ES).map((f) => f.clave)).toEqual(['liquidacion', 'peajes', 'comprobantes']);
+    const conPerfil = fichasVisiblesInicio('contador', 'cinco_agentes', T_RESTO_ES).filter((f) => !proximamenteDeFicha('cinco_agentes', f.href));
+    expect(conPerfil.map((f) => f.clave)).toEqual(['liquidacion', 'peajes']);
   });
 
   it('abrirle el Inicio no le abre la operación', () => {

@@ -142,9 +142,4 @@ export const INFO_CATALOGO_EN: Record<keyof typeof INFO_CATALOGO, InfoTexto> = {
     'Shows only the screens your role can open.',
     'Your role’s permissions.',
   ),
-  'agentes.activos': V(
-    'Active agents', 'Agents your fleet can already use.',
-    'Counts the agents your role opens that are not marked “Coming soon” for your fleet.',
-    'Your fleet’s configuration, read when the screen opens.',
-  ),
 };
