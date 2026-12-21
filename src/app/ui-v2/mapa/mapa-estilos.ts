@@ -85,7 +85,7 @@ export function campoNombre(idioma: IdiomaMapa): ExpressionSpecification {
 export function textoLocalizado(actual: unknown, idioma: IdiomaMapa): ExpressionSpecification | null {
   if (actual === undefined || actual === null) return null;
   const s = JSON.stringify(actual);
-  return /"name(?:[:_][a-z]+)?"|\{name/.test(s) ? campoNombre(idioma) : null;
+  return s.includes('"name') || s.includes('{name') ? campoNombre(idioma) : null;
 }
 
 export const ID_CAPA_3D = 'likida-edificios-3d';

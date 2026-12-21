@@ -22,7 +22,6 @@ import {
   Activity,
   Headset,
   UserCog,
-  FileCheck,
   Landmark,
 } from 'lucide-react';
 
