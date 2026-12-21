@@ -44,7 +44,7 @@ export default function BarraSuperior({ rol, perfil, insignias }: { rol: string;
   const inicio = menu.resumen.filter((i) => i.href !== HREF_CHAT).map(enlace);
   return (
     <header className="rv-cab-esc">
-      <BarraGrupos etiqueta={tr.t('nav.principal')} inicio={inicio} grupos={grupos} />
+      <BarraGrupos etiqueta={tr.t('nav.principal')} inicio={inicio} grupos={grupos} etiquetaMas={tr.t('nav.mas')} />
       <div className="rv-cab-esc__centro"><BotonBuscar /></div>
       <div className="rv-cab-esc__der"><MenuGuia rol={rol} perfil={perfil} /></div>
     </header>

@@ -96,7 +96,7 @@ export default function CabeceraAdmin() {
   const grupos = SECCIONES.map((s) => ({ id: s.titulo.toLowerCase().split(' ').join('-'), titulo: etiquetaNav(tr, s.titulo), items: s.items.map((it) => enlace(it, activo === it.href)) }));
   return (
     <header className="rv-cab-esc">
-      <BarraGrupos etiqueta={tr.t('nav.consola')} inicio={inicio} grupos={grupos} />
+      <BarraGrupos etiqueta={tr.t('nav.consola')} inicio={inicio} grupos={grupos} etiquetaMas={tr.t('nav.mas')} />
       <div className="rv-cab-esc__centro"><BotonBuscar /></div>
       <div className="rv-cab-esc__der"><GuiaAdmin /></div>
     </header>

@@ -149,6 +149,11 @@
   [data-ui="v2"] .rv-fila--riel .rv-guia__btn { height: var(--barra-h); border-radius: 999px; font: var(--t-nav); background: var(--ui-surface); border: var(--filete); box-shadow: var(--sh-marco); padding: 0 14px 0 12px; }
 }
 
+/* «Más» solo existe entre 768 y 1023 px */
+[data-ui="v2"] .rv-barra__grupo--mas { display: none; }
+[data-ui="v2"] .rv-barra__seccion + .rv-barra__seccion { margin-top: 6px; padding-top: 6px; border-top: var(--filete); }
+[data-ui="v2"] .rv-barra__seccion-tit { margin: 0; padding: 6px 12px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+
 /* Entre 768 y 1023 la barra se queda con lo esencial: el buscador se reduce a la lupa y la Guía a su icono */
 @media (min-width: 768px) and (max-width: 1023.98px) {
   [data-ui="v2"] .rv-fila--riel .rv-cab-esc__buscar { width: var(--barra-h); padding: 0; justify-content: center; }
@@ -156,7 +161,16 @@
   [data-ui="v2"] .rv-fila--riel .rv-guia__btn span { display: none; }
   [data-ui="v2"] .rv-fila--riel .rv-guia__btn { padding: 0; width: var(--barra-h); justify-content: center; }
   [data-ui="v2"] .rv-barra__top { padding: 0 10px; }
+  /* Los enlaces sueltos (Resumen, Copiloto…) quedan en su icono; el nombre sigue siendo el nombre accesible. Los grupos que no caben
+     se pliegan en «Más» (barra-grupos.tsx, GRUPOS_VISIBLES_INTERMEDIO). */
+  [data-ui="v2"] .rv-barra__lista .rv-barra__top { padding: 0; width: var(--barra-h); justify-content: center; }
+  [data-ui="v2"] .rv-barra__top-txt { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  [data-ui="v2"] .rv-barra__grupo--plegable { display: none; }
+  [data-ui="v2"] .rv-barra__grupo--mas { display: block; }
+  [data-ui="v2"] .rv-barra__grupo--mas > .rv-barra__panel { left: auto; right: 0; }
+  [data-ui="v2"] .rv-barra { min-width: 0; }
 }
+
 
 /* Movimiento sobrio (≤ 220 ms, sin sobreimpulso); sin movimiento si la persona lo reduce */
 @media (prefers-reduced-motion: no-preference) {
