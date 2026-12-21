@@ -55,6 +55,9 @@ create policy tenant_agente_proximamente_lee_su_flota on public.tenant_agente_pr
 -- literal, igual que la 0947: así la lista de `restringidas-desde-migraciones.mjs` y `grants-locales.sql` no cambia.
 do $$ begin
   execute format('revoke all on table %s from anon, authenticated', 'public.tenant_agente_proximamente');
+  -- El panel lee con service_role: explícito para no depender de los default privileges (si falla la lectura, el código
+  -- trata a TODOS los agentes de la flota como «Próximamente»).
+  execute format('grant select, insert, delete on table %s to service_role', 'public.tenant_agente_proximamente');
 end $$;
 
 -- ── Bitácora por trigger ───────────────────────────────────────────────────
