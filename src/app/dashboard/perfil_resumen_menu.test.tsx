@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 const { default: SidebarNav, SidebarAbajo } = await import('./sidebar-nav');
-const { FICHAS_CINCO_AGENTES } = await import('./inicio-cinco-agentes');
+const { FICHAS_CINCO_AGENTES } = await import('./inicio-cinco-fichas');
 const { RUTAS_PERFIL_CINCO_AGENTES, moduloProximamenteDeRuta, rutaProximamente } = await import('@/lib/auth/visibilidad');
 // Un módulo «próximamente» (fase 1) enlaza a su pantalla de anuncio, no a la función.
 const destinoEnMenu = (href: string) => { const m = moduloProximamenteDeRuta('cinco_agentes', href); return m ? rutaProximamente(m) : href; };
@@ -86,28 +86,29 @@ describe('/dashboard bajo el perfil', () => {
     vi.doMock('@/lib/auth/perfil_tenant', () => ({ perfilDeTenant: async () => perfil, agentesProximamenteDeTenant: async () => [] }));
     vi.doMock('@/lib/likida/repo', () => ({ getPerfilCrudo: async () => ({}) }));
     vi.doMock('@/lib/likida/perfil/preguntas', () => ({ onboardingFiscalListo: () => onboardingCompleto, onboardingPospuesto: () => false }));
-    vi.doMock('./inicio-cinco-agentes', () => ({ InicioCincoAgentes: function InicioCincoAgentes() { return null; }, leerInsightsResumen: async () => ({ principales: [], fallidos: [] }) }));
-    vi.doMock('./resumen-v2', () => ({ ResumenV2: function ResumenV2() { return null; } }));
+    vi.doMock('./inicio-insights', () => ({ leerInsightsResumen: async () => ({ principales: [], fallidos: [] }) }));
+    vi.doMock('./inicio-proto', () => ({ InicioProto: function InicioProto() { return null; } }));
     const { default: Pagina } = await import('./page');
     return Pagina({ searchParams: Promise.resolve({}) }) as Promise<{ type: { name: string }; props: Record<string, unknown> }>;
   }
 
-  it('con perfil muestra el Resumen de los cinco y NO manda al onboarding (que está en stand-by)', async () => {
+  // 21-dic-2026: un solo Inicio (el del prototipo) para toda flota; con perfil recibe ese perfil y limita a él agentes y enlaces.
+  it('con perfil muestra el Inicio con ese perfil y NO manda al onboarding (que está en stand-by)', async () => {
     const el = await pagina('cinco_agentes', false);
-    expect(el.type.name).toBe('InicioCincoAgentes');
+    expect(el.type.name).toBe('InicioProto');
+    expect(el.props.perfil).toBe('cinco_agentes');
   });
 
-  it('con perfil el Inicio recibe el rol (que decide los pesos) y ya no un veDinero fijo', async () => {
+  it('con perfil el Inicio recibe el rol (que decide qué ve) y ningún veDinero fijo', async () => {
     const el = await pagina('cinco_agentes', false);
-    expect(el.type.name).toBe('InicioCincoAgentes');
-    expect(el.props.veDinero).toBeUndefined(); // decisión 31-oct: los pesos los decide el rol dentro del lector, no un booleano fijo
+    expect(el.props.veDinero).toBeUndefined();
     expect(el.props.rol).toBe('flota_admin');
   });
 
-  it('sin perfil el dueño recibe el Resumen v2 (el respaldo v1 se retiró el 11-nov-2026)', async () => {
+  it('sin perfil el dueño recibe el mismo Inicio, sin perfil', async () => {
     const el = await pagina(null, true);
-    expect(el.type.name).toBe('ResumenV2');
-    expect(el.props).toMatchObject({ veDinero: true, perfil: null, veAsistente: false });
+    expect(el.type.name).toBe('InicioProto');
+    expect(el.props).toMatchObject({ rol: 'flota_admin', perfil: null });
   });
 
   it('sin perfil y con el onboarding pendiente manda al onboarding, como siempre', async () => {

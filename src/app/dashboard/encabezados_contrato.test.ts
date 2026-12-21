@@ -44,7 +44,7 @@ const MIGRADAS = [
   'agentes/liquidacion/configuracion/vista.tsx', 'agentes/liquidacion/formato/vista.tsx', 'agentes/peajes/configuracion/vista.tsx',
   'agentes/peajes/reclamacion/vista.tsx', 'agentes/vigia/historial/vista.tsx', 'agentes/vigia/avisos/vista.tsx', 'agentes/vigia/sin-atender/vista.tsx', 'agentes/vigia/importacion/vista.tsx', 'agentes/vigia/programa/vista.tsx', 'agentes/liquidacion/desgloses.tsx', 'agentes/carta-porte/catalogo/vista.tsx',
   'agentes/carta-porte/referencia/vista.tsx', 'agentes/carta-porte/configuracion/vista.tsx',
-  'contador/inicio-contador.tsx', '[id]/detalle.tsx', 'proximamente/proximamente.tsx', 'resumen-v2.tsx', 'puesta-en-marcha/page.tsx',
+  'contador/inicio-contador.tsx', '[id]/detalle.tsx', 'proximamente/proximamente.tsx', 'inicio-proto.tsx', 'puesta-en-marcha/page.tsx',
   'carta-porte/documentos/[id]/vista.tsx',
 ];
 
@@ -90,8 +90,8 @@ describe('título de pestaña por pantalla «<Pantalla> · Likida»', () => {
 });
 
 describe('sin miga de pan en el marco', () => {
-  it('la barra superior de escritorio no pinta el título ni la ruta (solo la navegación en píldora, el buscador y la Guía)', () => {
-    const f = sinComentarios(readFileSync(join(RAIZ, 'shell/barra-superior.tsx'), 'utf8'));
+  it('la barra superior del marco no pinta un h1 ni una miga (el título lo pone el encabezado de cada página)', () => {
+    const f = sinComentarios(readFileSync(join(RAIZ, '../ui-proto/marco/marco.tsx'), 'utf8'));
     expect(f).not.toMatch(/<h1|miga|breadcrumb/i);
   });
 });

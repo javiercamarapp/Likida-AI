@@ -62,6 +62,9 @@ const ACCIONES_RUTA_EXPLICITA = {
   // Avisos (marcar leído, preferencias, silencio) vive en ui-v2 porque la comparten /admin y /dashboard: el panel de flota resuelve la
   // flota con `resolverTenantEfectivo('/dashboard/notificaciones')` (misma ruta y mismo veredicto que la pantalla) y el panel admin exige requireSuperadmin.
   'src/app/ui-v2/avisos/acciones.ts': '/dashboard/notificaciones',
+  // El buscador Ctrl K del marco (21-dic-2026) vive con el marco, no con una página: gatea con `resolverTenantEfectivo('/dashboard')` y
+  // dentro de él cada tipo solo se busca si el rol abre su pantalla (`puedeVerRuta` con el perfil).
+  'src/app/dashboard/marco/buscar.ts': '/dashboard',
 };
 
 /** Páginas que no son una ruta del perfil (no hay llave propia ni padre) y gatean con una ruta SIEMPRE permitida: se acepta solo si su fuente lo demuestra. */

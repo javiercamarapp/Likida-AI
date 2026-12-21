@@ -32,7 +32,6 @@ vi.mock('@/lib/auth/perfil_tenant', () => ({
   perfilDeTenant: (t?: string | null) => perfilDeTenant(t),
   agentesProximamenteDeTenant: (t?: string | null) => agentesProximamenteDeTenant(t),
 }));
-vi.mock('@/lib/auth/version_ui', () => ({ versionUi: async () => 'v2' }));
 const veredictoMfaDeSesion = vi.fn(async (_s: { rol: string }): Promise<string> => 'ok');
 vi.mock('@/lib/auth/superadmin-mfa', () => ({ veredictoMfaDeSesion: (s: { rol: string }) => veredictoMfaDeSesion(s) }));
 
@@ -52,9 +51,9 @@ vi.mock('@/lib/supabase/admin', () => ({
   }),
 }));
 
-// El chrome v2 se sustituye por un espía de props: lo que el layout le pasa es justo lo que viaja al navegador.
+// El marco se sustituye por un espía de props: lo que el layout le pasa es justo lo que viaja al navegador.
 let propsDelChrome: Record<string, unknown> = {};
-vi.mock('./shell/chrome-v2', () => ({
+vi.mock('./marco/marco-dashboard', () => ({
   default: (p: Record<string, unknown> & { children?: React.ReactNode }) => { propsDelChrome = p; return <div data-ui="v2">{p.children}</div>; },
 }));
 

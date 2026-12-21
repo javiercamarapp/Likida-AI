@@ -3,25 +3,16 @@ import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { supabaseServer } from '@/lib/supabase/server';
 import { getSessionTenant } from '@/lib/auth/session';
-import { puedeVerArea, puedeVerRuta } from '@/lib/auth/visibilidad';
+import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { perfilDeTenant, agentesProximamenteDeTenant } from '@/lib/auth/perfil_tenant';
 import { ProveedorProximos } from './shell/proximos-contexto';
-import { versionUi } from '@/lib/auth/version_ui';
 import { leerSeleccionFlota } from '@/lib/auth/admin-context';
 import { veredictoMfaDeSesion } from '@/lib/auth/superadmin-mfa';
-import { topeDiaUsd, gastoChatHoyUsd } from '@/app/api/dashboard/chat/tope';
-import DashboardChrome from './chrome';
-import DashboardChromeV2 from './shell/chrome-v2';
-// UI v2 (rediseño): el CSS se importa SOLO aquí (CSS por ruta; nunca desde globals.css, para que no llegue a login, landing
-// ni /admin). Todo cuelga de `[data-ui="v2"]`: sin ese atributo en el div raíz del chrome estos archivos son inertes y v1
-// pinta idéntico (se mide con capturas). Las fuentes solo se descargan si algún texto bajo el alcance las usa.
+// El sistema visual del panel: el CSS de las piezas ui-v2 que las páginas todavía usan (se retira página por página) y, al final, el
+// sistema ÚNICO del prototipo (`ui-proto/proto.css`), que gana donde coinciden. Se importa SOLO aquí (CSS por ruta): no llega al login
+// ni a las páginas públicas. El marco viejo (riel de vidrio, píldora propia, capa de carga) se retiró el 21-dic-2026.
 import '../ui-v2/tokens.css';
 import '../ui-v2/fonts.css';
-import '../ui-v2/shell.css';
-import '../ui-v2/pie-sidebar.css';
-import '../ui-v2/marco-riel.css';
-import '../ui-v2/carga.css';
-// Piezas del carril B (botones, chips, drawers, KPI, gráficas, recorrido) y páginas del carril C. Nadie las importaba todavía.
 import '../ui-v2/componentes.css';
 import '../ui-v2/overlay.css';
 import '../ui-v2/piezas.css';
@@ -33,6 +24,18 @@ import '../ui-v2/onboarding.css';
 import '../ui-v2/chat.css';
 import '../ui-v2/paginas.css';
 import '../ui-v2/paginas-dominio.css';
+import '../ui-proto/proto.css';
+import MarcoDashboard from './marco/marco-dashboard';
+import EnvolturaLegada from './marco/envoltura-legada';
+
+/** Las pantallas ya rehechas con el sistema del prototipo (fuera de la envoltura ui-v2). */
+const RUTAS_PROTO = ['/dashboard'] as const;
+import { ProveedorNotificaciones } from '../admin/ui/notificaciones';
+import { ROL_BADGE, type RolAppUser } from '@/lib/auth/provisionar';
+import AvisoRol from './aviso-rol';
+import { SalirMarco } from '@/app/ui-proto/marco/salir';
+import ProveedorArea from './shell/proveedor-area';
+import type { AvisoMarco, CampanaMarco } from '@/app/ui-proto/marco/tipos';
 import { PulsoProducto } from './pulso-producto';
 import { AvisoLegalPendiente } from './aviso-legal';
 import { AvisoPlanEnPausa } from './aviso-plan-en-pausa';
@@ -72,7 +75,6 @@ const HREF_AVISOS = '/dashboard/notificaciones';
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const sesion = await getSessionTenant();
   if (!sesion) redirect('/login?next=%2Fdashboard');
-  const { t: tA } = await getT('dashboard_a');
 
   // F16 (escaneo de seguridad, 2-dic-2026). La puerta del segundo factor del SUPERADMIN (`exigirMfaSuperadmin`) corre en cada página, nunca
   // aquí, y Mi perfil queda exenta a propósito (ahí se inscribe o se teclea el código): una sesión de superadmin en AAL1 (un enlace mágico
@@ -97,44 +99,31 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // de Next), pero las PÁGINAS sí aplican el perfil de la flota que miran.
   // Un superadmin que no pasó la puerta (F16) no tiene flota de menú: ni la elegida por cookie, ni su nombre, ni su perfil.
   const tenantDelMenu = sinPuertaMfa ? null : (sesion.tenantId ?? (sesion.rol === 'superadmin' ? await leerSeleccionFlota() : null));
-  // La versión de interfaz (`tenant_ui`; sin fila = v2, por omisión) se lee en el MISMO Promise.all que el perfil. `versionUi` nunca lanza:
-  // un bache de lectura sin valor previo cae en v2; solo una fila `v1` explícita deja el panel anterior.
   const jarra = await cookies();
   // «Próximamente» por flota (1038): qué agentes se ven en el menú con la etiqueta y sin enlace. Misma flota de menú que el perfil.
-  const [perfil, ui, proximos] = await Promise.all([
+  // Ya no hay dos marcos: `tenant_ui` (v1/v2) dejó de decidir el dibujo; todas las flotas ven el marco del prototipo.
+  const [perfil, proximos] = await Promise.all([
     perfilDeTenant(tenantDelMenu),
-    versionUi(tenantDelMenu, sesion.rol, jarra),
     agentesProximamenteDeTenant(tenantDelMenu),
   ]);
 
-  let usoIa: { pct: number } | null | undefined;
-  if (!perfil && sesion.rol !== 'superadmin' && sesion.tenantId && puedeVerArea(sesion.rol, 'dinero')) {
-    try {
-      const hoyUsd = await gastoChatHoyUsd(sesion.tenantId);
-      const tope = topeDiaUsd();
-      usoIa = { pct: tope > 0 ? Math.min(100, Math.round((hoyUsd / tope) * 100)) : 0 };
-    } catch {
-      usoIa = null;
-    }
-  }
-
-  // Nombre de la flota para el selector «Organización» del pie (solo v2). `null` = no se pudo leer: el pie dice «Sin dato».
+  // Nombre de la flota para la etiqueta de la barra. `null` = no se pudo leer: no se nombra ninguna flota.
   let organizacion: { id: string; nombre: string } | null | undefined;
-  if (ui === 'v2' && sinPuertaMfa) {
+  if (sinPuertaMfa) {
     organizacion = null; // F16: sin lectura; el pie dice «Sin dato» (nunca el nombre de una flota a una sesión sin segundo factor)
-  } else if (ui === 'v2' && tenantDelMenu) {
+  } else if (tenantDelMenu) {
     try {
       const { data, error } = await supabaseAdmin().from('tenant').select('nombre').eq('id', tenantDelMenu).maybeSingle();
       organizacion = !error && data?.nombre ? { id: tenantDelMenu, nombre: String(data.nombre) } : null;
     } catch { organizacion = null; }
   }
 
-  // Solo el SUPERADMIN (v2): la lista de flotas para el pie. El layout no ve `?tenant=`; el pie (cliente) elige el nombre con esta lista y la URL.
+  // Solo el SUPERADMIN: la lista de flotas para la etiqueta de la barra. El layout no ve `?tenant=`; el pie (cliente) elige el nombre con esta lista y la URL.
   // Lectura acotada, con orden y desempate; caída = `null` y el pie dice «Sin dato» (nunca el nombre de otra flota). Quien es de flota no la recibe.
   let flotas: Array<{ id: string; nombre: string }> | null | undefined;
-  if (ui === 'v2' && sinPuertaMfa) {
+  if (sinPuertaMfa) {
     flotas = null; // F16: ni la lista ni un solo nombre ni uuid de flota viajan a una sesión que no pasó la puerta del segundo factor
-  } else if (ui === 'v2' && sesion.rol === 'superadmin') {
+  } else if (sesion.rol === 'superadmin') {
     try {
       const { data, error } = await supabaseAdmin().from('tenant').select('id, nombre').order('nombre').order('id').limit(1000);
       flotas = !error && data ? data.map((t) => ({ id: String(t.id), nombre: String(t.nombre ?? t.id) })) : null;
@@ -148,15 +137,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
     redirect('/login');
   }
 
-  // El chrome de siempre NO se toca; v2 es otro componente con el mismo contrato de props.
-  const Chrome = ui === 'v2' ? DashboardChromeV2 : DashboardChrome;
-
-  // Solo v2: el avance de «Puesta en marcha» como insignia del menú (la pantalla del asistente deja en una cookie solo
+  // El avance de «Puesta en marcha» como insignia del menú (la pantalla del asistente deja en una cookie solo
   // «listos/total»; `insigniaDeCookie` descarta cualquier otro valor) y el motor del recorrido guiado, que nunca se abre
   // solo. Los pasos del recorrido se limitan a las rutas que ESTE rol ve en ESTE perfil.
-  const v2 = ui === 'v2';
-  const avance = v2 && perfil && tenantDelMenu ? insigniaDeCookie(jarra.get(nombreCookieAvance(tenantDelMenu))?.value) : null;
-  const onb = v2 ? onboardingDeLaSesion(sesion.rol, perfil, await idiomaActual()) : null;
+  const avance = perfil && tenantDelMenu ? insigniaDeCookie(jarra.get(nombreCookieAvance(tenantDelMenu))?.value) : null;
+  const onb = onboardingDeLaSesion(sesion.rol, perfil, await idiomaActual());
   const rutasDelRecorrido = (onb?.rutas ?? []).filter((r) => puedeVerRuta(sesion.rol, r, perfil));
   // Estado de la guía por persona y flota (0983) e interruptor de la invitación por flota: una lectura por carga del panel. Si la tabla
   // no existe todavía o la base falla, la guía sigue con su respaldo local y la invitación sigue el interruptor global. «Ver como» no lee ni escribe.
@@ -174,10 +159,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // reales de una flota: un superadmin «viendo como» puede estar mirando otra flota que la del layout (que no ve `?tenant=`), y un número
   // de otra flota bajo este encabezado mentiría; ahí el pie no lleva cifra. Lectura caída = sin cifra, nunca 0.
   let avisosPendientes: string | undefined;
-  if (v2 && sesion.rol !== 'superadmin' && sesion.tenantId && puedeVerRuta(sesion.rol, HREF_AVISOS, perfil)) {
+  let campana: CampanaMarco = { n: null, href: null, items: [] };
+  if (sesion.rol !== 'superadmin' && sesion.tenantId && puedeVerRuta(sesion.rol, HREF_AVISOS, perfil)) {
     try {
       const b = await resolverBandeja(clienteAvisos(), { tipo: 'flota', tenantId: sesion.tenantId }, sesion.userId, await leerAvisosFlota(sesion.tenantId, sesion.rol));
       if (b.noLeidos !== null) avisosPendientes = String(b.noLeidos);
+      // La campana: los no leídos más recientes de la MISMA bandeja (máx. 5), con su pantalla donde se resuelven.
+      const items: AvisoMarco[] = b.avisos.filter((a) => !b.leidas.has(a.clave)).slice(0, 5).map((a) => ({
+        href: a.href ?? HREF_AVISOS, titulo: a.titulo, ...(a.detalle ? { sub: a.detalle } : {}),
+        icono: a.severidad === 'critica' ? 'alert' : 'bell',
+      }));
+      campana = { n: b.noLeidos, href: HREF_AVISOS, items };
     } catch { /* sin cifra */ }
   }
   const insignias: Record<string, string> = {
@@ -190,23 +182,34 @@ export default async function DashboardLayout({ children }: { children: React.Re
           ruta. El servidor decide tenant (sesión) y pantalla (catálogo
           cerrado); el superadmin en preview se descarta allá. */}
       <PulsoProducto />
-      {children}
+      <EnvolturaLegada rutasProto={RUTAS_PROTO}>{children}</EnvolturaLegada>
       {/* Después de la pantalla, no antes: el aviso no bloquea y no debe quedar por encima del título de cada página. */}
-      <AvisoLegalPendiente sesion={sesion} />
-      <AvisoPlanEnPausa tenantId={tenantDelMenu} />
+      <div data-ui="v2" className="tema-neutro sk-legado">
+        <AvisoLegalPendiente sesion={sesion} />
+        <AvisoPlanEnPausa tenantId={tenantDelMenu} />
+      </div>
     </>
   );
 
+  // «Cerrar sesión»: la server action se arma aquí (servidor) y baja dentro del formulario del marco.
+  const salir = <SalirMarco accion={cerrarSesion} />;
+  // Un superadmin sin flota de menú no tiene campana de flota: no se pinta un número que no es de nadie.
+  const campanaFinal: CampanaMarco = sesion.rol === 'superadmin' ? { n: 0, href: null, items: [] } : campana;
+
   const marco = (
     <ProveedorProximos agentes={proximos}>
-    <Chrome
-      nombre={sesion.nombre} rol={sesion.rol} cerrarSesion={cerrarSesion} usoIa={usoIa} perfil={perfil} t={tA}
-      {...(v2 && Object.keys(insignias).length > 0 ? { insignias } : {})}
-      {...(v2 && organizacion !== undefined ? { organizacion } : {})}
-      {...(v2 && flotas !== undefined ? { flotas } : {})}
-    >
-      {contenido}
-    </Chrome>
+      <ProveedorNotificaciones>
+        <MarcoDashboard
+          nombre={sesion.nombre} rol={sesion.rol} rolEtiqueta={ROL_BADGE[sesion.rol as RolAppUser] ?? sesion.rol} perfil={perfil}
+          {...(Object.keys(insignias).length > 0 ? { insignias } : {})}
+          {...(organizacion !== undefined ? { organizacion } : {})}
+          {...(flotas !== undefined ? { flotas } : {})}
+          campana={campanaFinal} salir={salir} antes={<AvisoRol rolReal={sesion.rol} />}
+        >
+          {/* El área del menú (la etiqueta y las pestañas sobre cada título de las páginas que aún no se rediseñan). */}
+          <ProveedorArea rol={sesion.rol} perfil={perfil}>{contenido}</ProveedorArea>
+        </MarcoDashboard>
+      </ProveedorNotificaciones>
     </ProveedorProximos>
   );
 

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-// La puerta del panel elige el chrome según `versionUi`: v1 (sin cambios, SIN data-ui) o v2 (con data-ui="v2").
-// Lo único falso es la sesión, la base y la lectura de la versión.
+// La puerta del panel monta UN solo marco (el del prototipo, 21-dic-2026) para toda flota: `tenant_ui` (v1/v2) ya no decide el dibujo.
+// Lo único falso es la sesión y la base.
 
 const redirect = vi.fn((_: string) => { throw new Error('NEXT_REDIRECT'); });
 vi.mock('next/navigation', () => ({
@@ -43,40 +43,26 @@ beforeEach(() => {
   agentesProximamenteDeTenant.mockResolvedValue([]);
 });
 
-describe('DashboardLayout: v1 o v2', () => {
-  it('versión v1: el chrome de siempre, sin data-ui', async () => {
-    versionUi.mockResolvedValue('v1');
+describe('DashboardLayout: un solo marco', () => {
+  it('pinta el marco del prototipo con el contenido, sin el marco viejo y sin preguntar la versión de interfaz', async () => {
     const html = await pintar();
-    expect(html).not.toContain('data-ui');
-    expect(html).toContain('sb-aside');
+    expect(html).toContain('sk-app');
     expect(html).toContain('<p>pagina</p>');
-  });
-
-  it('versión v2: el chrome nuevo con data-ui="v2" y el contenido', async () => {
-    versionUi.mockResolvedValue('v2');
-    const html = await pintar();
-    expect(html).toContain('data-ui="v2"');
     expect(html).not.toContain('sb-aside');
-    expect(html).toContain('<p>pagina</p>');
+    expect(html).not.toContain('rv-riel');
+    expect(versionUi).not.toHaveBeenCalled();
   });
 
-  it('versionUi recibe el tenant, el rol de la sesión y las cookies; el perfil y la versión se piden juntos', async () => {
-    versionUi.mockResolvedValue('v1');
+  it('el perfil y los «Próximamente» se piden para la flota de la sesión', async () => {
     await pintar();
-    expect(versionUi).toHaveBeenCalledTimes(1);
-    expect(versionUi.mock.calls[0][0]).toBe('t1');
-    expect(versionUi.mock.calls[0][1]).toBe('flota_admin');
-    expect(typeof (versionUi.mock.calls[0][2] as { get: unknown }).get).toBe('function');
     expect(perfilDeTenant).toHaveBeenCalledWith('t1');
     expect(agentesProximamenteDeTenant).toHaveBeenCalledWith('t1');
   });
 
-  it('dos tenants no cruzan la versión: cada render pregunta por el suyo', async () => {
-    versionUi.mockImplementation(async (t: string) => (t === 't-v2' ? 'v2' : 'v1'));
-    getSessionTenant.mockResolvedValueOnce({ userId: 'u1', tenantId: 't-v2', rol: 'flota_admin', nombre: 'A', operadorId: null, avatarUrl: null });
-    expect(await pintar()).toContain('data-ui="v2"');
-    getSessionTenant.mockResolvedValueOnce({ userId: 'u2', tenantId: 't-v1', rol: 'flota_admin', nombre: 'B', operadorId: null, avatarUrl: null });
-    expect(await pintar()).not.toContain('data-ui');
+  it('las pantallas que aún usan piezas ui-v2 van dentro de [data-ui="v2"]; el Inicio (/dashboard) ya no', async () => {
+    const html = await pintar();
+    // usePathname = /dashboard en esta prueba: la página va fuera de la envoltura legada.
+    expect(html).not.toMatch(/data-ui="v2"[^>]*>\s*<p>pagina<\/p>/);
   });
 
   it('sin sesión rebota a /login (como siempre)', async () => {
@@ -85,19 +71,8 @@ describe('DashboardLayout: v1 o v2', () => {
     expect(redirect).toHaveBeenCalledWith('/login?next=%2Fdashboard');
   });
 
-  it('v2 con perfil: la insignia de Puesta en marcha sale de la cookie «listos/total» y solo de ella', async () => {
-    versionUi.mockResolvedValue('v2');
-    galletas = { likida_pem_t1: '2/6' };
-    expect(await pintar()).toContain('2/6');
+  it('la cookie de Puesta en marcha nunca se pinta tal cual (solo «listos/total» pasa el filtro)', async () => {
     galletas = { likida_pem_t1: '<script>x</script>' };
     expect(await pintar()).not.toContain('<script>x');
-    galletas = { likida_pem_t1: '6/6' }; // completo: sin insignia
-    expect(await pintar()).not.toContain('rv-insignia');
-  });
-
-  it('v1 no recibe insignia ni recorrido aunque exista la cookie', async () => {
-    versionUi.mockResolvedValue('v1');
-    galletas = { likida_pem_t1: '2/6' };
-    expect(await pintar()).not.toContain('2/6');
   });
 });

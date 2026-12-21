@@ -32,6 +32,8 @@ vi.mock('@/lib/likida/agentes/corridas', async (orig) => ({
 vi.mock('@/lib/auth/tenant-efectivo', () => ({ resolverTenantEfectivo: async () => dobles.sesion }));
 vi.mock('@/lib/auth/perfil_tenant', () => ({ perfilDeTenant: async () => dobles.perfil }));
 vi.mock('@/lib/likida/analytics', () => ({
+  getViajes: async () => [],
+  getLiquidacionesPorDia: async () => [],
   getKpis: async () => ({ porRevisar: 2 }),
   detectarAnomalias: async () => [{ id: 'a-1' }, { id: 'a-2' }],
   contarEscalados: async () => 1,
@@ -67,13 +69,18 @@ vi.mock('./resumen-datos', async () => ({ ...(await import('./resumen-modelo')),
   rango: '30', hoy: '2026-10-02', veDinero: false, peajes: null, porTipo: null, kpis: null, cartaPorte: null, cierres: [], hechos: [], escalados: null,
 }) }));
 vi.mock('@/lib/likida/asistente/senales', () => ({ leerSenalesAsistente: async () => null }));
+vi.mock('@/lib/likida/liquidacion_externa/atencion_lectura', () => ({ contarAtencion: async () => 0 }));
+vi.mock('./inicio-mapa-datos', () => ({ HORAS_POSICION_VIGENTE: 6, leerMapaInicio: async () => ({ estado: 'ok', camiones: [], rutas: [], conUnidad: 0 }) }));
 
 const RAIZ = process.cwd();
-const { InicioCincoAgentes, FICHAS_CINCO_AGENTES } = await import('./inicio-cinco-agentes');
+const { InicioProto } = await import('./inicio-proto');
+const { FICHAS_CINCO_AGENTES } = await import('./inicio-cinco-fichas');
+/** El Inicio bajo el perfil, como lo arma la página (21-dic-2026: un solo Inicio, el del prototipo). */
+const inicio = (rol = 'flota_admin') => <InicioProto tenantId="t-1" tenantNombre={null} nombre="Ana" tenantExiste sufijo="" rol={rol} perfil="cinco_agentes" />;
 const { default: PaginaNotificaciones } = await import('./notificaciones/page');
 const { calcularAlertasFlota } = await import('./calcular-alertas-flota');
 const { vaciarCacheAvisosFlota } = await import('@/app/ui-v2/avisos/fuente-flota');
-const { default: DashboardChrome } = await import('./chrome');
+const { menuDashboardProto } = await import('./marco/menu-dashboard');
 const { SidebarAbajo } = await import('./sidebar-nav');
 const { puedeVerRuta, RUTAS_PERFIL_CINCO_AGENTES, MODULOS_PROXIMAMENTE_PERFIL, moduloProximamenteDeRuta, rutaProximamente } = await import('@/lib/auth/visibilidad');
 
@@ -144,24 +151,24 @@ describe('(c) Resumen: nada de dinero ni de fiscal bajo el perfil', () => {
   });
 
   it('el Resumen del perfil no contiene ninguno de esos títulos, ni pesos, ni chat, ni suscripción', async () => {
-    const html = await aHtml(<InicioCincoAgentes tenantId="t-1" tenantNombre={null} nombre="Ana" />);
+    const html = await aHtml(inicio());
     const t = texto(html);
-    expect(t).toContain('Tus cinco agentes');
+    expect(t).toContain('Tus agentes');
     for (const titulo of titulosDeDinero) expect(t, `«${titulo}»`).not.toContain(titulo);
     expect(t).not.toMatch(/\$|MXN|pesos|ahorro|estímulo|fiscal|gasto|costo|margen|cartera|cobranza|factur|suscripci|plan y|Pregunta a tus datos/i);
   });
 
   it('muestra los cinco agentes, cada uno con su enlace permitido, y ningún enlace fuera de la lista cerrada', async () => {
-    const html = await aHtml(<InicioCincoAgentes tenantId="t-1" tenantNombre={null} nombre="Ana" rol="flota_admin" />);
+    const html = await aHtml(inicio());
     const hrefs = hrefsDe(html);
-    for (const f of FICHAS_CINCO_AGENTES) expect(hrefs, f.nombre).toContain(destinoDeFicha(f.href));
+    for (const f of FICHAS_CINCO_AGENTES) expect(hrefs.map((h) => h.split('?')[0]), f.nombre).toContain(destinoDeFicha(f.href));
     expect(FICHAS_CINCO_AGENTES.map((f) => f.clave)).toEqual(['liquidacion', 'peajes', 'carta_porte', 'vigia', 'conductor']);
-    for (const h of hrefs) expect(PERMITIDAS, h).toContain(h.split('?')[0]);
+    for (const h of hrefs) expect(PERMITIDAS, h).toContain(h.split('?')[0].split('#')[0]);
   });
 
   it('con una corrida registrada solo enseña estado y hora, nunca una cifra de dinero; sin corrida lo dice', async () => {
     dobles.ultimasCorridas.mockResolvedValueOnce([{ id: 'c', inicio: '2026-10-02T12:00:00.000Z', fin: null, estado: 'ok', disparo: 'cron', tareasHechas: null, tareasTotal: null, resumen: null, error: null, duracionMs: 4000 }]);
-    const html = await aHtml(<InicioCincoAgentes tenantId="t-1" tenantNombre={null} nombre="Ana" />);
+    const html = await aHtml(inicio());
     const t = texto(html);
     expect(t).toMatch(/Corrió hoy \d{2}:\d{2}/);
     expect(t).toContain('Sin corridas: abre su tablero');
@@ -170,7 +177,7 @@ describe('(c) Resumen: nada de dinero ni de fiscal bajo el perfil', () => {
 
   it('si la lectura de corridas falla, la tarjeta lo confiesa (no es un cero)', async () => {
     dobles.ultimasCorridas.mockRejectedValue(new Error('base caída'));
-    const t = texto(await aHtml(<InicioCincoAgentes tenantId="t-1" tenantNombre={null} nombre="Ana" />));
+    const t = texto(await aHtml(inicio()));
     expect(t).toContain('No se pudo leer la última corrida');
     expect(t).not.toMatch(/\b0 (corridas|agentes)\b/);
   });
@@ -181,10 +188,12 @@ describe('(c) Resumen: nada de dinero ni de fiscal bajo el perfil', () => {
   });
 
   it('la fuente del Resumen del perfil no importa nada de dinero, fiscal, analítica ni chat', () => {
-    const src = readFileSync(join(RAIZ, 'src/app/dashboard/inicio-cinco-agentes.tsx'), 'utf8');
-    const imports = [...src.matchAll(/^import .* from '([^']+)'/gm)].map((m) => m[1]);
+    // El Inicio lee de `analytics` SOLO los viajes y la serie de liquidaciones por día (conteos, nunca pesos).
+    const src = readFileSync(join(RAIZ, 'src/app/dashboard/inicio-proto.tsx'), 'utf8');
+    const imports = [...src.matchAll(/^import [\s\S]*? from '([^']+)'/gm)].map((m) => m[1]);
     expect(imports.length).toBeGreaterThan(3);
-    for (const i of imports) expect(i, i).not.toMatch(/analytics|fiscal|kpi|rentabilidad|factur|cobranza|suscripcion|chat|motor/i);
+    for (const i of imports) expect(i, i).not.toMatch(/fiscal|kpi|rentabilidad|factur|cobranza|suscripcion|chat|motor/i);
+    expect(src).toMatch(/import \{ getLiquidacionesPorDia, getViajes, type ViajeRow \} from '@\/lib\/likida\/analytics';/);
   });
 });
 
@@ -241,28 +250,35 @@ describe('(d) Notificaciones: filtra por área permitida', () => {
 
 // ── (e) Widget de uso de IA y enlaces «Suscripción» / «Admin» ───────────────
 describe('(e) widget de uso de IA y enlaces de suscripción / admin', () => {
-  const chrome = (rol: string, perfil: 'cinco_agentes' | null) => renderToStaticMarkup(
-    <DashboardChrome nombre="Ana" rol={rol} cerrarSesion={async () => {}} usoIa={{ pct: 40 }} perfil={perfil}>
-      <div />
-    </DashboardChrome>,
-  );
+  // El marco del prototipo (21-dic-2026) se arma con datos puros: TODO lo que pinta (grupos, riel, dock, menú de cuenta, Pregúntale y el
+  // buscador Ctrl K) sale de `menuDashboardProto`. Se vigila ese objeto entero, no un render parcial.
+  const marco = (rol: string, perfil: 'cinco_agentes' | null) => {
+    const m = menuDashboardProto({ rol, perfil, proximos: [], sufijo: '', superadmin: rol === 'superadmin' });
+    const destinos = [...m.grupos.flatMap((g) => g.items), ...m.rail, ...m.dock, ...m.menuCuenta];
+    const hrefs = [...destinos.map((d) => d.href), ...m.buscables.map((b) => b.href), ...(m.preguntale ? [m.preguntale] : [])];
+    const textos = [...destinos.map((d) => `${d.nombre} ${d.sub ?? ''}`), ...m.grupos.map((g) => g.titulo), ...m.buscables.map((b) => b.nombre)].join(' ');
+    return { hrefs, textos };
+  };
 
-  it.each(['flota_admin', 'superadmin', 'encargado', 'contador'])('CON perfil (%s) el marco no pinta el widget de uso de IA', (rol) => {
-    const html = chrome(rol, 'cinco_agentes');
-    expect(texto(html)).not.toContain('Análisis con IA');
-    expect(html).not.toContain('40%');
+  it.each(['flota_admin', 'superadmin', 'encargado', 'contador'])('CON perfil (%s) el marco no tiene widget de uso de IA (el marco del prototipo no lo trae)', (rol) => {
+    expect(marco(rol, 'cinco_agentes').textos).not.toMatch(/Análisis con IA|40%/);
   });
 
-  it.each(['flota_admin', 'superadmin', 'encargado'])('CON perfil (%s) no hay un solo enlace a Suscripción, Plan, Admin, llaves ni usuarios (el chat sí: se abrió el 11-nov)', (rol) => {
-    const html = chrome(rol, 'cinco_agentes');
-    const hrefs = hrefsDe(html);
+  // «Equipo y usuarios» SÍ va bajo el perfil para quien administra (Ola 1 · A1: el dueño da de alta a la gente de nómina; `visibilidad.ts`
+  // lo abre como `base` del perfil y el área `administracion` lo deja solo al dueño y al superadmin). El encargado no lo ve.
+  it.each(['flota_admin', 'superadmin', 'encargado'])('CON perfil (%s) no hay un solo enlace a Suscripción, Plan, Admin ni llaves (el chat sí: se abrió el 11-nov)', (rol) => {
+    const { hrefs, textos } = marco(rol, 'cinco_agentes');
     expect(hrefs.length).toBeGreaterThan(5);
     for (const h of hrefs) {
-      if (h.startsWith('#') || h === '/cuenta' || h.startsWith('/cuenta?')) continue; // ancla de accesibilidad y cerrar sesión/cuenta
-      expect(PERMITIDAS, h).toContain(h.split('?')[0]);
-      expect(h, h).not.toMatch(/^\/(?:dashboard\/)?(?:admin|suscripcion|llaves-api|usuarios|sesiones-mcp)(?:\/|$|\?)/);
+      // El superadmin (personal de Likida, no el cliente) conserva su grupo «Likida» del menú de cuenta: regreso a la consola, Flotas,
+      // Cerebro de ventas y «Ver otra flota». Son SUS pantallas; ningún rol de flota las recibe (lo vigilan flota_admin y encargado).
+      if (rol === 'superadmin' && /^\/admin(?:\/(?:flotas|mapa-prospectos|elegir-flota))?$/.test(h)) continue;
+      // «Agentes» del marco es un ancla dentro del Resumen (`/dashboard#tus-agentes`): la pantalla es /dashboard.
+      expect(PERMITIDAS, h).toContain(h.split(/[?#]/)[0]);
+      expect(h, h).not.toMatch(/^\/(?:dashboard\/)?(?:admin|suscripcion|llaves-api|sesiones-mcp)(?:\/|$|\?)/);
+      if (rol === 'encargado') expect(h, h).not.toMatch(/^\/dashboard\/usuarios/);
     }
-    expect(texto(html)).not.toMatch(/Plan y facturaci|Suscripci|Llaves de API|Sesiones MCP/);
+    expect(textos).not.toMatch(/Plan y facturaci|Suscripci|Llaves de API|Sesiones MCP/);
   });
 
   it('SidebarAbajo con perfil no pinta «Plan y facturación» ni el widget aunque se le pase usoIa', () => {
@@ -271,19 +287,14 @@ describe('(e) widget de uso de IA y enlaces de suscripción / admin', () => {
     expect(texto(html)).not.toMatch(/Plan y facturaci|Análisis con IA/);
   });
 
-  it('par de control SIN perfil: el dueño sigue viendo el widget y «Plan y facturación»', () => {
-    const html = chrome('flota_admin', null);
-    expect(texto(html)).toContain('Análisis con IA');
-    expect(hrefsDe(html)).toContain('/dashboard/suscripcion');
-    expect(hrefsDe(html)).toContain('/dashboard/configuracion');
+  it('par de control SIN perfil: el dueño sí ve «Plan y facturación» y Configuración en el marco', () => {
+    const { hrefs } = marco('flota_admin', null);
+    expect(hrefs).toContain('/dashboard/suscripcion');
+    expect(hrefs).toContain('/dashboard/configuracion');
   });
 
-  it('el layout NO calcula el uso de IA bajo el perfil (la guarda `!perfil` está en el origen del dato, no solo en el render)', () => {
+  it('el layout ya no calcula el uso de IA para el marco (el widget se retiró con el marco viejo)', () => {
     const src = readFileSync(join(RAIZ, 'src/app/dashboard/layout.tsx'), 'utf8');
-    expect(src).toMatch(/if \(!perfil && sesion\.rol !== 'superadmin'/);
-    // Y `usoIa` solo se asigna dentro de ese bloque.
-    const asignaciones = [...src.matchAll(/usoIa = /g)].length;
-    expect(asignaciones).toBeGreaterThanOrEqual(1);
-    expect(src.indexOf('usoIa = ')).toBeGreaterThan(src.indexOf('if (!perfil'));
+    expect(src).not.toMatch(/gastoChatHoyUsd|usoIa/);
   });
 });
