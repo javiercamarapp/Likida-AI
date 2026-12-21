@@ -62,12 +62,12 @@ describe('primitivas v2 · contrato de ESTILO-LIKIDA', () => {
     expect(comp).toMatch(/border: 5px solid transparent/);
     expect(comp).toMatch(/padding-inline-end: 30px/);
   });
-  it('vacío: título + una línea + UNA acción, sin borde punteado y sin ilustración', () => {
+  it('vacío: UNA línea sobria (título + qué falta + UNA acción), sin caja, sin borde punteado y sin ilustración', () => {
     const regla = /\[data-ui="v2"\] \.rv-vacio \{([^}]*)\}/.exec(comp)?.[1] ?? '';
-    expect(regla).toMatch(/flex-direction: column/);
+    expect(regla).toMatch(/flex-flow: row wrap/);
     expect(regla).toMatch(/border: 0/);
     expect(regla).not.toMatch(/dotted|dashed/);
-    expect(comp).toMatch(/\.rv-vacio\[data-pantalla\] \{[^}]*border: 1px solid var\(--line\)/);
+    expect(comp).toMatch(/\.rv-vacio\[data-pantalla\] \{[^}]*border: 0/);
     expect(comp).toMatch(/\.rv-vacio__texto \{[^}]*max-width: 48ch/);
     expect(comp).not.toContain('rv-vacio__arte');
   });

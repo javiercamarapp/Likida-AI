@@ -170,6 +170,9 @@ html[data-overlay-abierto] { overflow: hidden; }
 .rv-toasts__region { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .rv-toasts__region:empty { display: none; }
 .rv-toast { pointer-events: auto; align-items: flex-start; box-shadow: var(--sh-pop, var(--shadow-pop)); }
+/* El aviso en línea ya no lleva recuadro (componentes.css): el toast flota, así que conserva una tarjeta blanca con filete. */
+[data-ui="v2"] .rv-aviso.rv-toast { padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink2, var(--ink)); }
+[data-ui="v2"] .rv-aviso.rv-toast[data-tono="error"] { border-color: var(--bad); }
 .rv-toast__x {
   position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -2px -6px -2px 0;
   padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; opacity: .75; cursor: pointer;

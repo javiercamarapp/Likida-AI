@@ -49,7 +49,9 @@ describe('Chip / StatusPill info / Aviso / Encabezado', () => {
   it('StatusPill acepta tono info con texto (nunca color solo)', () => {
     const html = renderToStaticMarkup(<StatusPill estado="info" />);
     expect(html).toContain('Info');
-    expect(html).toContain('var(--infobg, var(--canvas))');
+    // Sin relleno de color (pulido 21-dic-2026): el tono va en el punto, el texto en gris oscuro.
+    expect(html).toContain('var(--info, var(--muted))');
+    expect(html).not.toContain('var(--infobg');
   });
   it('Aviso: error es role=alert; info es status; trae icono y texto', () => {
     expect(renderToStaticMarkup(<Aviso tono="error">Falló</Aviso>)).toContain('role="alert"');
