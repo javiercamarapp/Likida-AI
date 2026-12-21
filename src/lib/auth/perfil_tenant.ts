@@ -265,11 +265,13 @@ export async function exigirRutaDePerfil(tenantId: string | null | undefined, de
   // esta función desde las server actions de pantallas que no pasan por `resolverTenantEfectivo` (el otro sitio que compara rol y
   // ruta): aquí también se cierra.
   if (rol && esRolDeAgente(rol) && !puedeVerRuta(rol, destino, perfil)) {
-    logger.warn('perfil_tenant.ruta_negada_rol_agente', { tenantId, destino, rol });
+    // `info`, no `warn`: negar una ruta que el perfil no abre es el camino esperado (no una falla). `warn` sale por console.error, que en
+    // desarrollo Next reenvía a la consola del navegador como error en cada redirección, y en producción además va a Sentry.
+    logger.info('perfil_tenant.ruta_negada_rol_agente', { tenantId, destino, rol });
     redirect(await casaDeRolDeAgente(tenantId, rol, perfil));
   }
   if (perfil && !rutaPermitidaEnPerfil(perfil, destino)) {
-    logger.warn('perfil_tenant.ruta_negada', { tenantId, destino });
+    logger.info('perfil_tenant.ruta_negada', { tenantId, destino }); // esperado: la cobertura queda en registrarPaginaNegada
     // CT-SEG-11: la pantalla negada por el perfil de la flota deja fila de cobertura (se espera con tope corto; fail-closed aunque falle).
     await esperarRegistro(registrarPaginaNegada({ ruta: destino, rol: rol ?? 'desconocido', causa: 'perfil', tenantId }));
     redirect(rol ? inicioDe(rol, perfil) : '/dashboard');
