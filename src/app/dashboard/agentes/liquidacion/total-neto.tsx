@@ -22,10 +22,10 @@ export function leerTotalNetoDelMes(tenantId: string): Promise<TotalNetoMoneda[]
 export async function TotalNetoDelMes({ totales }: { totales: Promise<TotalNetoMoneda[]> }) {
   const [{ t }, lista] = await Promise.all([getT('dashboard_b'), totales]);
   const conDesgloses = lista.filter((x) => x.desgloses > 0 || x.sinNeto > 0);
-  if (conDesgloses.length === 0) return <p className="rv-liq-frase" data-testid="total-neto">{t('lq.neto_mes_vacio')}</p>;
+  if (conDesgloses.length === 0) return <p className="muted liqp-pie" data-testid="total-neto">{t('lq.neto_mes_vacio')}</p>;
   const montos = conDesgloses.map((x) => {
     const parte = t('lq.neto_n', { monto: dinero(x.neto, x.moneda), n: String(x.desgloses) });
     return x.sinNeto > 0 ? `${parte} · ${t('lq.neto_sin', { n: String(x.sinNeto) })}` : parte;
   }).join('; ');
-  return <p className="rv-liq-frase" data-testid="total-neto">{t('lq.neto_mes', { montos })}</p>;
+  return <p className="muted liqp-pie" data-testid="total-neto">{t('lq.neto_mes', { montos })}</p>;
 }

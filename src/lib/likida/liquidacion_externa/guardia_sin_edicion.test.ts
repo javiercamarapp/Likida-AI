@@ -165,11 +165,12 @@ describe('guardia: enumeración de rutas y acciones de servidor', () => {
       // 1-dic-2026: la liberación en bloque de las retenidas SOLO por «tipo de operador sin regla»: reutiliza `decidirAtencion('liberar')` una por una
       // (mismo permiso, candado N7 y destinatarios); la lista se recalcula en el servidor y nunca toca un importe ni un renglón.
       'atencion/page.tsx#liberarEnBloque',
-      'configuracion/page.tsx#accionGuardar',
-      'formato/page.tsx#accionGuardarAjustes',
-      'formato/page.tsx#accionGuardarTelefonos',
-      'formato/page.tsx#accionQuitar',
-      'formato/page.tsx#accionSubirMuestra',
+      // 21-dic-2026: las mismas acciones, ahora en la sección que la pestaña «Configuración» monta junto a las demás.
+      'configuracion/seccion.tsx#accionGuardar',
+      'formato/seccion.tsx#accionGuardarAjustes',
+      'formato/seccion.tsx#accionGuardarTelefonos',
+      'formato/seccion.tsx#accionQuitar',
+      'formato/seccion.tsx#accionSubirMuestra',
       'page.tsx#buscarFiltro',
       'page.tsx#guardarEstrategia',
       'page.tsx#liberarEnvioExterno',

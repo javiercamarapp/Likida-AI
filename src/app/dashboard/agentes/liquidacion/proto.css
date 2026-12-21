@@ -1,0 +1,56 @@
+/* Liquidaciones y Operadores: SOLO lo que `ui-proto/proto.css` no trae. Todo cuelga de `.liqp*`; colores, radios y espacios salen de sus tokens. */
+.liqp-neg{color:var(--bad)}
+.liqp-h{margin:16px 0 6px}
+.liqp-pie{margin-top:10px}
+.liqp-ayuda{display:block}
+.liqp-entrega{display:flex;flex-direction:column;gap:3px;max-width:340px;white-space:normal}
+.liqp-fechas{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.toolbar .liqp-fechas .inp{min-width:0;width:150px}
+.liqp-nombre{font-size:18px}
+.liqp-det{display:flex;flex-direction:column;gap:14px}
+.liqp-det section{min-width:0}
+.liqp-det-h{align-items:center}
+.liqp-forma{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:12px}
+.liqp-forma .fld{margin:0;flex:1 1 220px}
+.liqp-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.liqp-mas{margin-top:12px}
+.liqp-mas>summary{cursor:pointer;font-weight:600}
+.liqp-mas>ul{margin-top:10px}
+.liqp-cuadre{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0}
+.liqp-cuadre dt{color:var(--muted);font-size:12.5px}
+.liqp-cuadre dd{margin:2px 0 0;color:var(--ink);font-size:20px;font-weight:650;font-variant-numeric:tabular-nums}
+.liqp-motivos{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.liqp-avisos{display:flex;flex-direction:column;gap:10px;margin-bottom:var(--gap)}
+.liqp-atn{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.liqp-atn>div:first-child{flex:1 1 320px;min-width:0}
+.liqp-atn-neto{font-size:19px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
+.liqp-atn-neto.liqp-neg{color:var(--bad)}
+.liqp-atn-fin{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.liqp-persona{display:inline-flex;align-items:center;gap:10px}
+.liqp-datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:0}
+.liqp-datos dt{color:var(--muted);font-size:12.5px}
+.liqp-datos dd{margin:2px 0 0;color:var(--ink);font-weight:550;overflow-wrap:anywhere}
+.liqp-sec{scroll-margin-top:90px}
+@media (max-width:640px){.liqp-atn-fin{align-items:flex-start;width:100%}.liqp-fechas .inp{flex:1 1 130px}}
+.liqp-porque{margin:8px 0 0;padding-left:18px;color:var(--ink2);display:flex;flex-direction:column;gap:4px}
+.liqp-bloque{display:flex;flex-direction:column;gap:10px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
+.liqp-bloque:first-of-type{border-top:0}
+.liqp-bloque>.fld,.liqp-bloque>div{width:100%;margin:0}
+.liqp-pad{padding:0 18px 14px}
+.liqp-hf{display:flex;flex-direction:column;gap:4px;min-width:260px}
+.liqp-combo{flex:1 1 170px;min-width:0}
+.liqp-combo .inp{width:100%}
+.liqp-num{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.liqp-lineas>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.liqp-lineas>div[data-total]{border-bottom:0;font-weight:650;color:var(--ink)}
+.liqp-av{width:44px;height:44px;font-size:15px}
+.liqp-estado{flex-direction:row;align-items:center}
+.liqp-uuid{display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.liqp-dif{justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.liqp-dif>span:first-child{flex:1 1 260px;min-width:0}
+.liqp-dif:last-child{border-bottom:0}
+.liqp-rev{display:grid;gap:20px;align-items:start}
+.liqp-rev[data-dos]{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+.liqp-monto{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(110px,160px);gap:10px;align-items:center;font-size:13.5px}
+.liqp-monto .fld{margin:0}
+@media (max-width:900px){.liqp-rev[data-dos]{grid-template-columns:minmax(0,1fr)}}

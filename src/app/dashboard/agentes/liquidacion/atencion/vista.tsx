@@ -1,6 +1,5 @@
 import Link from 'next/link';
-import { Inbox } from 'lucide-react';
-import '../liquidacion.css';
+import '../proto.css';
 import { fechaCorta, fechaHoraMx, numero } from '@/lib/formato';
 import { dinero } from '@/lib/likida/liquidacion_externa/presentacion';
 import {
@@ -10,13 +9,12 @@ import {
 import type {
   DecisionVista, DetalleAtencionExcepcion, DetalleAtencionLiquidacion, LecturaBandeja, LecturaDetalleAtencion,
 } from '@/lib/likida/liquidacion_externa/atencion_lectura';
-import {
-  AvisoCompacto, Boton, BotonConfirmar, BotonEnlace, CampoFecha, CampoSelect, CampoTextarea, CampoTexto, EstadoError, EstadoVacio,
-  StatusChip, TablaBase, Tarjeta, type TonoEstado,
-} from '@/app/ui-v2/componentes';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { EnlacePagina, NavPaginas } from '../../../paginador';
+import { BotonEnlace, Chips, FilaKpi, Insignia, Kpi, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { Cifra } from '@/app/ui-proto/cifra';
+import { Icono } from '@/app/ui-proto/iconos';
+import { Aviso, Boton } from '../../piezas/basicas';
+import { BotonConfirmar, CampoTextarea } from '../../piezas/cliente';
+import { CajonBoton, CajonUrl } from '../cajon-url';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -48,9 +46,8 @@ export function paramsDeFiltro(f: FiltroAtencion): Array<[string, string]> {
 
 // ── Rótulos ────────────────────────────────────────────────────────────────
 
-const TONO_ESTADO: Record<EstadoDecision, Extract<TonoEstado, 'ok' | 'warn' | 'bad' | 'muted'>> = {
-  sin_revisar: 'bad', pendiente: 'warn', liberada: 'ok', descartada: 'muted',
-};
+const TONO_ESTADO: Record<EstadoDecision, TonoInsignia> = { sin_revisar: 'critico', pendiente: 'alerta', liberada: 'ok', descartada: 'gris' };
+const TONO_TIPO: Record<TipoAtencion, TonoInsignia> = { retenida: 'alerta', excepcion: 'critico', extraordinaria: 'gris' };
 
 export function rotuloEstado(e: EstadoDecision, tx: TAgentes = TR_ES.t): string {
   return tx(`atn.est.${e}` as 'atn.est.sin_revisar');
@@ -150,136 +147,128 @@ export interface PropsVistaAtencion {
   contexto: Array<[string, string]>;
   detalle?: React.ReactNode;
   mensaje: MensajeAtencion | null;
-  /** El regreso a Liquidaciones con el contexto (`tenant`, `vista`, `rol`). */
-  hrefVolver: string;
   tr?: TrAgentes;
   /** La acción de servidor de «liberar todas las retenidas por tipo sin regla»; sin ella (rol que no decide) no se pinta el bloque. */
   liberarEnBloque?: (fd: FormData) => Promise<void>;
+  /** La acción que decide UNA; sin ella (rol que no decide) la tarjeta solo ofrece el detalle. */
+  decidir?: (fd: FormData) => Promise<void>;
 }
 
+/** Los motivos por chip y el resto del filtro en un formulario (GET: el filtro vive en la URL). */
 function Filtros({ filtro, contexto, tx }: { filtro: FiltroAtencion; contexto: Array<[string, string]>; tx: TAgentes }) {
+  const ruta = (cambio: Partial<FiltroAtencion>) => `${RUTA_ATENCION}${query(contexto, paramsDeFiltro({ ...filtro, ...cambio }))}#bandeja`;
   return (
-    <form method="get" action={RUTA_ATENCION} className="rv-liq-acciones rv-liq-acciones--forma" aria-label={tx('atn.f.etiqueta')}>
-      {contexto.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-      <CampoSelect id="atn-tipo" name="tipo" etiqueta={tx('atn.f.tipo')} defaultValue={filtro.tipo ?? ''}>
-        <option value="">{tx('atn.f.todos')}</option>
-        {TIPOS_ATENCION.map((t) => <option key={t} value={t}>{rotuloTipo(t, tx)}</option>)}
-      </CampoSelect>
-      <CampoSelect id="atn-motivo" name="motivo" etiqueta={tx('atn.f.motivo')} defaultValue={filtro.motivo ?? ''}>
-        <option value="">{tx('atn.f.todos')}</option>
-        {TIPOS_MOTIVO.map((m) => <option key={m} value={m}>{rotuloMotivoFiltro(m, tx)}</option>)}
-      </CampoSelect>
-      <CampoSelect id="atn-estado" name="estado" etiqueta={tx('atn.f.estado')} defaultValue={filtro.estado ?? 'todas'}>
-        <option value="abiertas">{tx('atn.est.abiertas')}</option>
-        {ESTADOS_DECISION.map((e) => <option key={e} value={e}>{rotuloEstado(e, tx)}</option>)}
-        <option value="todas">{tx('atn.est.todas')}</option>
-      </CampoSelect>
-      <CampoTexto id="atn-operador" name="operador" etiqueta={tx('atn.f.operador')} defaultValue={filtro.operador ?? ''} maxLength={80} autoComplete="off" />
-      <CampoFecha id="atn-desde" name="desde" etiqueta={tx('atn.f.desde')} defaultValue={filtro.desde ?? ''} />
-      <CampoFecha id="atn-hasta" name="hasta" etiqueta={tx('atn.f.hasta')} defaultValue={filtro.hasta ?? ''} />
-      <Boton type="submit" variante="primary" tamano="sm">{tx('atn.f.aplicar')}</Boton>
-      <BotonEnlace href={`${RUTA_ATENCION}${query(contexto)}`} variante="ghost" tamano="sm">{tx('atn.f.limpiar')}</BotonEnlace>
-    </form>
+    <div className="toolbar mt">
+      <Chips etiqueta={tx('atn.f.tipo')} items={[
+        { href: ruta({ tipo: null }), nombre: tx('atn.f.todos'), activo: filtro.tipo === null },
+        ...TIPOS_ATENCION.map((t) => ({ href: ruta({ tipo: t }), nombre: rotuloTipo(t, tx), activo: filtro.tipo === t })),
+      ]} />
+      <span className="sp" />
+      <form method="get" action={RUTA_ATENCION} className="liqp-fechas" aria-label={tx('atn.f.etiqueta')}>
+        {[...contexto, ...(filtro.tipo ? [['tipo', filtro.tipo] as [string, string]] : [])].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+        <select className="sel" name="motivo" aria-label={tx('atn.f.motivo')} defaultValue={filtro.motivo ?? ''}>
+          <option value="">{tx('liqp.atn.todo_motivo')}</option>
+          {TIPOS_MOTIVO.map((m) => <option key={m} value={m}>{rotuloMotivoFiltro(m, tx)}</option>)}
+        </select>
+        <select className="sel" name="estado" aria-label={tx('atn.f.estado')} defaultValue={filtro.estado ?? 'todas'}>
+          <option value="abiertas">{tx('atn.est.abiertas')}</option>
+          {ESTADOS_DECISION.map((e) => <option key={e} value={e}>{rotuloEstado(e, tx)}</option>)}
+          <option value="todas">{tx('atn.est.todas')}</option>
+        </select>
+        <input className="inp" name="operador" aria-label={tx('atn.f.operador')} placeholder={tx('atn.f.operador')} defaultValue={filtro.operador ?? ''} maxLength={80} autoComplete="off" />
+        <input className="inp" type="date" name="desde" aria-label={tx('atn.f.desde')} defaultValue={filtro.desde ?? ''} />
+        <input className="inp" type="date" name="hasta" aria-label={tx('atn.f.hasta')} defaultValue={filtro.hasta ?? ''} />
+        <Boton type="submit">{tx('atn.f.aplicar')}</Boton>
+        <BotonEnlace href={`${RUTA_ATENCION}${query(contexto)}`} variante="g">{tx('atn.f.limpiar')}</BotonEnlace>
+      </form>
+    </div>
   );
 }
 
-export function VistaAtencion({ lectura, filtro, contexto, detalle, mensaje, hrefVolver, tr = TR_ES, liberarEnBloque }: PropsVistaAtencion) {
+/** Una bitácora que espera a una persona: quién, por qué, cuánto y las salidas. */
+function TarjetaItem({ i, hrefDetalle, decidir, tx }: { i: ItemAtencion; hrefDetalle: string; decidir?: (fd: FormData) => Promise<void>; tx: TAgentes }) {
+  const abierta = !esEstadoFinal(i.estado);
+  return (
+    <article className="card">
+      <div className="card-b liqp-atn">
+        <div>
+          <div className="row">
+            <b className="liqp-nombre">{i.operadorNombre ?? i.bitacora}</b>
+            {i.tipos.map((t) => <Insignia key={t} tono={TONO_TIPO[t]}>{rotuloTipo(t, tx)}</Insignia>)}
+            <Insignia tono={TONO_ESTADO[i.estado]}>{rotuloEstado(i.estado, tx)}</Insignia>
+          </div>
+          <p className="muted sm">
+            {tx('atn.det.bitacora', { bitacora: i.bitacora })}{i.numeroEmpleado ? ` · ${tx('atn.num', { numero: i.numeroEmpleado })}` : ''}{' · '}{tx('atn.col.llego')} {fechaHoraMx(i.fecha)}
+          </p>
+          <ul className="liqp-porque">{i.motivos.map((m, k) => <li key={k}>{textoMotivo(m, i.moneda, tx, i.neto)}</li>)}</ul>
+          {i.ultima?.nota ? <p className="muted sm">{i.ultima.nota}</p> : null}
+        </div>
+        <div className="liqp-atn-fin">
+          <span className={i.neto !== null && i.neto < 0 ? 'liqp-atn-neto liqp-neg' : 'liqp-atn-neto'}>{i.neto === null ? '—' : dinero(i.neto, i.moneda)}</span>
+          <div className="row">
+            <BotonEnlace href={hrefDetalle} tam="sm" variante="g">{tx('liqp.atn.ver')}</BotonEnlace>
+            {decidir && abierta ? (
+              <>
+                <CajonBoton titulo={tx('atn.acc.descartar')} disparador={tx('atn.acc.descartar')} tam="sm" ancho={460}>
+                  <FormaDescartar objetivo={i.clave} bitacora={i.bitacora} decidir={decidir} tx={tx} />
+                </CajonBoton>
+                {i.estado === 'pendiente' ? null : (
+                  <CajonBoton titulo={tx('atn.acc.pendiente')} disparador={tx('atn.acc.pendiente')} tam="sm" ancho={460}>
+                    <FormaPendiente objetivo={i.clave} bitacora={i.bitacora} decidir={decidir} tx={tx} />
+                  </CajonBoton>
+                )}
+                {i.tipos.includes('retenida') && !i.motivos.some((m) => m.tipo === 'concepto_prohibido') ? <FormaLiberar objetivo={i.clave} bitacora={i.bitacora} decidir={decidir} retenida tx={tx} /> : null}
+              </>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export function VistaAtencion({ lectura, filtro, contexto, detalle, mensaje, tr = TR_ES, liberarEnBloque, decidir }: PropsVistaAtencion) {
   const { t: tx } = tr;
   const params = paramsDeFiltro(filtro);
-  const cifras: PropsCifra[] | undefined = lectura.ok ? [
-    { etiqueta: tx('atn.cifra.abiertas'), valor: numero(lectura.abiertas), ...(lectura.abiertas > 0 ? { tono: 'bad' as const } : {}), info: 'atencion.abiertas' },
-    { etiqueta: tx('atn.cifra.filtradas'), valor: numero(lectura.filtradas), info: 'atencion.filtradas' },
-  ] : undefined;
+  const enPagina = (p: number, extra: Array<[string, string]> = []) => `${RUTA_ATENCION}${query(contexto, [...params, ['p', String(p)], ...extra])}`;
+  const r = lectura.ok ? lectura.resumen ?? null : null;
   return (
-    <EsqueletoTablaMaestra
-      titulo={tx('atn.titulo')}
-      // Fase 4a: la frase del día con la cifra real de la bandeja (antes, un párrafo que explicaba la pantalla).
-      apoyo={!lectura.ok ? tx('f4a.atn.frase_sin') : tx(lectura.abiertas === 1 ? 'f4a.atn.frase_uno' : 'f4a.atn.frase_otros', { n: numero(lectura.abiertas), t: numero(lectura.total) })}
-      acciones={<BotonEnlace href={hrefVolver} variante="ghost" tamano="sm">{tx('atn.volver')}</BotonEnlace>}
-      cifras={cifras}
-      filtros={<Filtros filtro={filtro} contexto={contexto} tx={tx} />}
-      avisos={mensaje ? <AvisoCompacto tono={mensaje.tono === 'ok' ? 'ok' : 'error'} resumen={mensaje.texto} /> : undefined}
-    >
-      <div className="rv-ag-pila">
-        {detalle}
+    <>
+      {mensaje ? <div className="liqp-avisos"><Aviso tono={mensaje.tono === 'ok' ? 'ok' : 'error'}>{mensaje.texto}</Aviso></div> : null}
+      <FilaKpi columnas={3}>
+        <Kpi tono="dark" etiqueta={tx('atn.est.sin_revisar')} valor={<Cifra valor={r?.sinRevisar ?? null} info="atencion.abiertas" />} sub={tx('liqp.atn.k_sin_revisar')} />
+        <Kpi etiqueta={tx('liqp.atn.k_pendientes')} valor={<Cifra valor={r?.pendientes ?? null} info="atencion.abiertas" />} sub={tx('liqp.atn.k_pendientes_sub')} />
+        <Kpi etiqueta={tx('liqp.atn.k_historicas')} valor={<Cifra valor={r?.historicas ?? null} info="atencion.abiertas" />} sub={tx('liqp.atn.k_historicas_sub')} />
+      </FilaKpi>
+      <Filtros filtro={filtro} contexto={contexto} tx={tx} />
+      {detalle}
+      <div className="stack">
         {liberarEnBloque && lectura.ok && lectura.sinRegla && lectura.sinRegla.ids.length > 0 && (
           <BloqueSinRegla sinRegla={lectura.sinRegla} liberar={liberarEnBloque} tx={tx} />
         )}
-        <div id="bandeja">
-          <Tarjeta titulo={tx('atn.bandeja')} info="atencion.bandeja">
-            {!lectura.ok ? (
-              <EstadoError compacto accion={<BotonEnlace href={`${RUTA_ATENCION}${query(contexto, params)}`} tamano="sm">{tx('atn.reintentar')}</BotonEnlace>}>
-                {tx('atn.error')}
-              </EstadoError>
-            ) : lectura.items.length === 0 ? (
-              <EstadoVacio icono={Inbox} titulo={tx('atn.vacio.titulo')}>{tx('atn.vacio.texto')}</EstadoVacio>
-            ) : (
-              <>
-                <TablaBase<ItemAtencion>
-                  etiqueta={tx('atn.bandeja')}
-                  filas={lectura.items}
-                  idFila={(i) => i.clave}
-                  altoMaximo={false}
-                  tarjetaMovil
-                  columnas={[
-                    {
-                      id: 'bitacora', titulo: tx('atn.col.bitacora'), principal: true,
-                      celda: (i) => (
-                        <>
-                          <strong>{i.bitacora}</strong>
-                          <span className="rv-liq-linea">{i.tipos.map((t) => <StatusChip key={t} tono={t === 'retenida' ? 'warn' : t === 'excepcion' ? 'bad' : 'muted'}>{rotuloTipo(t, tx)}</StatusChip>)}</span>
-                        </>
-                      ),
-                    },
-                    {
-                      id: 'operador', titulo: tx('atn.col.operador'),
-                      celda: (i) => (
-                        <>
-                          <span className="rv-liq-apagado">{i.operadorNombre ?? '—'}</span>
-                          {i.numeroEmpleado && <span className="rv-liq-nota">{tx('atn.num', { numero: i.numeroEmpleado })}</span>}
-                        </>
-                      ),
-                    },
-                    { id: 'llego', titulo: tx('atn.col.llego'), celda: (i) => <span className="rv-liq-apagado">{fechaHoraMx(i.fecha)}</span> },
-                    {
-                      id: 'motivo', titulo: tx('atn.col.motivo'),
-                      celda: (i) => <ul className="rv-liq-excepciones">{i.motivos.map((m, k) => <li key={k}>{textoMotivo(m, i.moneda, tx, i.neto)}</li>)}</ul>,
-                    },
-                    { id: 'neto', titulo: tx('atn.col.neto'), alinear: 'der', celda: (i) => <span className="rv-ag-num">{i.neto === null ? '—' : dinero(i.neto, i.moneda)}</span> },
-                    {
-                      id: 'estado', titulo: tx('atn.col.estado'),
-                      celda: (i) => (
-                        <>
-                          <StatusChip tono={TONO_ESTADO[i.estado]}>{rotuloEstado(i.estado, tx)}</StatusChip>
-                          {i.ultima?.nota && <span className="rv-liq-nota">{i.ultima.nota}</span>}
-                        </>
-                      ),
-                    },
-                    {
-                      id: 'detalle', titulo: tx('atn.col.detalle'),
-                      celda: (i) => (
-                        <Link href={`${RUTA_ATENCION}${query(contexto, [...params, ['p', String(lectura.pagina)], ['det', i.clave]])}#detalle-atencion`} className="rv-liq-enlace">
-                          {tx('atn.ver')}
-                        </Link>
-                      ),
-                    },
-                  ]}
-                />
-                <div className="rv-liq-pagina">
-                  <p className="rv-liq-sub">{tx('atn.pagina', { pagina: lectura.pagina, paginas: lectura.paginas, total: numero(lectura.filtradas) })}</p>
-                  {lectura.paginas > 1 && (
-                    <NavPaginas>
-                      {lectura.pagina > 1 && <EnlacePagina href={`${RUTA_ATENCION}${query(contexto, [...params, ['p', String(lectura.pagina - 1)]])}#bandeja`} direccion="anterior" />}
-                      {lectura.pagina < lectura.paginas && <EnlacePagina href={`${RUTA_ATENCION}${query(contexto, [...params, ['p', String(lectura.pagina + 1)]])}#bandeja`} direccion="siguiente" />}
-                    </NavPaginas>
-                  )}
-                </div>
-              </>
-            )}
-          </Tarjeta>
+        <div id="bandeja" className="stack liqp-sec">
+          {!lectura.ok ? (
+            <Tarjeta><Aviso tono="error" acciones={<BotonEnlace href={`${RUTA_ATENCION}${query(contexto, params)}`} tam="sm">{tx('atn.reintentar')}</BotonEnlace>}>{tx('atn.error')}</Aviso></Tarjeta>
+          ) : lectura.items.length === 0 ? (
+            <Tarjeta><Vacio icono="checkc" titulo={tx('atn.vacio.titulo')} sub={tx('atn.vacio.texto')} /></Tarjeta>
+          ) : (
+            <>
+              {lectura.items.map((i) => <TarjetaItem key={i.clave} i={i} hrefDetalle={`${enPagina(lectura.pagina, [['det', i.clave]])}#detalle-atencion`} decidir={decidir} tx={tx} />)}
+              <div className="row">
+                <span className="muted sm">{tx('atn.pagina', { pagina: lectura.pagina, paginas: lectura.paginas, total: numero(lectura.filtradas) })}</span>
+                <span className="sp" />
+                {lectura.paginas > 1 ? (
+                  <nav className="row" aria-label={tx('liqp.atn.paginas')}>
+                    {lectura.pagina > 1 ? <BotonEnlace href={`${enPagina(lectura.pagina - 1)}#bandeja`} tam="sm">{tx('liqp.anteriores')}</BotonEnlace> : null}
+                    {lectura.pagina < lectura.paginas ? <BotonEnlace href={`${enPagina(lectura.pagina + 1)}#bandeja`} tam="sm">{tx('liqp.siguientes')}</BotonEnlace> : null}
+                  </nav>
+                ) : null}
+              </div>
+            </>
+          )}
         </div>
       </div>
-    </EsqueletoTablaMaestra>
+    </>
   );
 }
 
@@ -296,239 +285,230 @@ export interface PropsDetalleAtencion {
   hrefCerrar: string;
   /** Enlace al detalle de otra liquidación de la bandeja (la versión ya guardada de una corrección). */
   hrefLiquidacion: (id: string) => string;
+  /** El PDF guardado; solo si el rol puede exportar dinero (la ruta lo vuelve a comprobar). */
+  hrefPdf?: ((id: string) => string) | null;
   tr?: TrAgentes;
+}
+
+type Accion = (fd: FormData) => Promise<void>;
+interface PropsForma { objetivo: string; bitacora: string; decidir: Accion; tx: TAgentes }
+
+const Ocultos = ({ objetivo, accion }: { objetivo: string; accion: 'liberar' | 'pendiente' | 'descartar' }) => (
+  <><input type="hidden" name="obj" value={objetivo} /><input type="hidden" name="accion" value={accion} /></>
+);
+
+/** Liberar y enviar (retenida) o marcar revisada (extraordinaria que sí salió). `conNota`: en el detalle se puede dejar una nota. */
+function FormaLiberar({ objetivo, bitacora, decidir, retenida, conNota = false, tx }: PropsForma & { retenida: boolean; conNota?: boolean }) {
+  return (
+    <form action={decidir} className={conNota ? 'liqp-bloque' : undefined}>
+      <Ocultos objetivo={objetivo} accion="liberar" />
+      {conNota ? <CampoTextarea id={`atn-nota-lib-${objetivo}`} name="nota" etiqueta={tx('atn.acc.nota_opcional')} maxLength={500} rows={2} /> : null}
+      <BotonConfirmar
+        etiqueta={retenida ? tx('atn.acc.liberar') : tx('atn.acc.revisada')} titulo={retenida ? tx('atn.acc.liberar') : tx('atn.acc.revisada')}
+        descripcion={retenida ? tx('atn.acc.liberar_desc', { bitacora }) : tx('atn.acc.revisada_desc', { bitacora })}
+        etiquetaConfirmar={retenida ? tx('atn.acc.liberar_si') : tx('atn.acc.revisada_si')} tono="normal" className={conNota ? 'btn btn-p' : 'btn btn-p btn-sm'}
+      />
+    </form>
+  );
+}
+
+/** Pendiente exige nota (el navegador y el servidor). */
+function FormaPendiente({ objetivo, decidir, tx }: PropsForma) {
+  return (
+    <form action={decidir} className="liqp-bloque">
+      <Ocultos objetivo={objetivo} accion="pendiente" />
+      <CampoTextarea id={`atn-nota-pen-${objetivo}`} name="nota" etiqueta={tx('atn.acc.nota')} obligatorio required minLength={3} maxLength={500} rows={2} />
+      <Boton type="submit">{tx('atn.acc.pendiente')}</Boton>
+    </form>
+  );
+}
+
+/** Descartar exige motivo y confirmación. */
+function FormaDescartar({ objetivo, bitacora, decidir, tx }: PropsForma) {
+  return (
+    <form action={decidir} className="liqp-bloque">
+      <Ocultos objetivo={objetivo} accion="descartar" />
+      <CampoTextarea id={`atn-nota-des-${objetivo}`} name="nota" etiqueta={tx('atn.acc.motivo')} obligatorio required minLength={3} maxLength={500} rows={2} />
+      <BotonConfirmar
+        etiqueta={tx('atn.acc.descartar')} titulo={tx('atn.acc.descartar')} descripcion={tx('atn.acc.descartar_desc', { bitacora })}
+        etiquetaConfirmar={tx('atn.acc.descartar_si')} tono="peligro" className="btn btn-d"
+      />
+    </form>
+  );
 }
 
 function Historial({ decisiones, tx }: { decisiones: DecisionVista[]; tx: TAgentes }) {
   return (
-    <div>
-      <h4 className="rv-liq-rotulo">{tx('atn.det.historial')}</h4>
-      {decisiones.length === 0 ? <p className="rv-liq-sub">{tx('atn.det.sin_decisiones')}</p> : (
-        <ul className="rv-liq-excepciones">
+    <section>
+      <h3 className="liqp-h">{tx('atn.det.historial')}</h3>
+      {decisiones.length === 0 ? <p className="muted sm">{tx('atn.det.sin_decisiones')}</p> : (
+        <ol className="tl">
           {decisiones.map((d, k) => (
-            <li key={`${d.en}-${k}`}>
-              <strong>{tx(`atn.acc.hecho.${d.accion}` as 'atn.acc.hecho.liberar')}</strong>
-              <span className="rv-liq-apagado">{' · '}{d.actorNombre ?? tx('atn.det.alguien')}{' · '}{d.en ? fechaHoraMx(d.en) : '—'}</span>
-              {d.nota && <span className="rv-liq-nota">{d.nota}</span>}
+            <li key={`${d.en}-${k}`} className="ok">
+              <b>{tx(`atn.acc.hecho.${d.accion}` as 'atn.acc.hecho.liberar')}</b>
+              <span className="muted sm">{d.actorNombre ?? tx('atn.det.alguien')}{' · '}{d.en ? fechaHoraMx(d.en) : '—'}{d.nota ? ` · ${d.nota}` : ''}</span>
             </li>
           ))}
-        </ul>
+        </ol>
       )}
-    </div>
-  );
-}
-
-function Renglones({ titulo, renglones, moneda, tx }: { titulo: string; renglones: Array<{ descripcion: string; monto: number }>; moneda: 'MXN' | 'USD'; tx: TAgentes }) {
-  return (
-    <div className="rv-liq-renglones">
-      <h4 className="rv-liq-rotulo">{titulo}</h4>
-      {renglones.length === 0 ? <p className="rv-liq-sub">{tx('atn.det.sin_renglones')}</p> : (
-        <TablaBase<{ descripcion: string; monto: number; k: number }>
-          etiqueta={titulo} filas={renglones.map((r, k) => ({ ...r, k }))} idFila={(r) => String(r.k)} densa altoMaximo={false}
-          columnas={[
-            { id: 'concepto', titulo: tx('atn.det.concepto'), principal: true, celda: (r) => r.descripcion },
-            { id: 'monto', titulo: tx('atn.det.monto'), alinear: 'der', celda: (r) => <span className="rv-ag-num">{dinero(r.monto, moneda)}</span> },
-          ]}
-        />
-      )}
-    </div>
+    </section>
   );
 }
 
 /** El gesto único (con confirmación) para liberar las retenidas cuyo ÚNICO motivo es «tipo de operador sin regla». */
-function BloqueSinRegla({ sinRegla, liberar, tx }: { sinRegla: LiberablesSinRegla; liberar: (fd: FormData) => Promise<void>; tx: TAgentes }) {
+function BloqueSinRegla({ sinRegla, liberar, tx }: { sinRegla: LiberablesSinRegla; liberar: Accion; tx: TAgentes }) {
   const total = sinRegla.ids.length;
-  const tipos = Object.entries(sinRegla.porTipo).sort((a, b) => b[1] - a[1]).map(([tipo, n]) => tx('atn.bloque.tipo', { tipo, n })).join(', ');
+  const porTipo = Object.entries(sinRegla.porTipo).sort((a, b) => b[1] - a[1]);
+  const tipos = porTipo.map(([tipo, n]) => tx('atn.bloque.tipo', { tipo, n })).join(', ');
   return (
-    <div id="bloque-sin-regla">
-      <Tarjeta titulo={tx('atn.bloque.titulo')}>
-        <p className="rv-liq-sub">{tx('atn.bloque.texto', { total: numero(total), tipos })}</p>
-        {Object.entries(sinRegla.porTipo).sort((a, b) => b[1] - a[1]).map(([tipo, n], i) => (
-          <form key={tipo} action={liberar} className="rv-liq-acciones rv-liq-acciones--forma">
-            <input type="hidden" name="tipo" value={tipo} />
-            <p className="rv-liq-sub">{tx('atn.bloque.tipo', { tipo, n })}</p>
-            <CampoTextarea id={`atn-nota-bloque-${i}`} name="nota" etiqueta={tx('atn.bloque.nota')} maxLength={500} rows={2} />
-            <BotonConfirmar
-              etiqueta={tx('atn.bloque.boton')} titulo={tx('atn.bloque.boton')}
-              descripcion={tx('atn.bloque.desc', { tope: TOPE_LIBERAR_EN_BLOQUE, total: numero(n) })}
-              etiquetaConfirmar={tx('atn.bloque.si')} tono="normal" className="rv-btn rv-btn--primary"
-            />
-          </form>
-        ))}
-      </Tarjeta>
-    </div>
+    <Tarjeta id="bloque-sin-regla" titulo={tx('atn.bloque.titulo')}>
+      <p>{tx('atn.bloque.texto', { total: numero(total), tipos })}</p>
+      {porTipo.map(([tipo, n], i) => (
+        <form key={tipo} action={liberar} className="liqp-bloque">
+          <input type="hidden" name="tipo" value={tipo} />
+          <b>{tx('atn.bloque.tipo', { tipo, n })}</b>
+          <CampoTextarea id={`atn-nota-bloque-${i}`} name="nota" etiqueta={tx('atn.bloque.nota')} maxLength={500} rows={2} />
+          <BotonConfirmar
+            etiqueta={tx('atn.bloque.boton')} titulo={tx('atn.bloque.boton')}
+            descripcion={tx('atn.bloque.desc', { tope: TOPE_LIBERAR_EN_BLOQUE, total: numero(n) })}
+            etiquetaConfirmar={tx('atn.bloque.si')} tono="normal" className="btn btn-p"
+          />
+        </form>
+      ))}
+    </Tarjeta>
   );
 }
 
-/** Las tres decisiones. Pendiente y descartar exigen nota (el navegador y el servidor). */
-function Decisiones({ objetivo, bitacora, decidir, liberar, tx }: {
-  objetivo: string; bitacora: string; decidir: (fd: FormData) => Promise<void>;
+/** Las tres decisiones, dentro del detalle. */
+function Decisiones({ liberar, ...f }: PropsForma & {
   /** `retenida` = liberar y enviar; `revisar` = marcar revisada (extraordinaria no retenida); `no` = no se ofrece; `bloqueada` = se explica. */
-  liberar: 'retenida' | 'revisar' | 'no' | 'bloqueada'; tx: TAgentes;
+  liberar: 'retenida' | 'revisar' | 'no' | 'bloqueada';
 }) {
   return (
-    <div>
-      <h4 className="rv-liq-rotulo">{tx('atn.acc.titulo')}</h4>
-      {liberar === 'retenida' || liberar === 'revisar' ? (
-        <form action={decidir} className="rv-liq-acciones rv-liq-acciones--forma">
-          <input type="hidden" name="obj" value={objetivo} />
-          <input type="hidden" name="accion" value="liberar" />
-          <CampoTextarea id={`atn-nota-lib-${objetivo}`} name="nota" etiqueta={tx('atn.acc.nota_opcional')} maxLength={500} rows={2} />
-          <BotonConfirmar
-            etiqueta={liberar === 'retenida' ? tx('atn.acc.liberar') : tx('atn.acc.revisada')}
-            titulo={liberar === 'retenida' ? tx('atn.acc.liberar') : tx('atn.acc.revisada')}
-            descripcion={liberar === 'retenida' ? tx('atn.acc.liberar_desc', { bitacora }) : tx('atn.acc.revisada_desc', { bitacora })}
-            etiquetaConfirmar={liberar === 'retenida' ? tx('atn.acc.liberar_si') : tx('atn.acc.revisada_si')} tono="normal"
-            className="rv-btn rv-btn--primary"
-          />
-        </form>
-      ) : liberar === 'bloqueada' ? <p className="rv-liq-nota">{tx('atn.acc.no_liberable')}</p> : null}
-      <form action={decidir} className="rv-liq-acciones rv-liq-acciones--forma">
-        <input type="hidden" name="obj" value={objetivo} />
-        <input type="hidden" name="accion" value="pendiente" />
-        <CampoTextarea id={`atn-nota-pen-${objetivo}`} name="nota" etiqueta={tx('atn.acc.nota')} obligatorio minLength={3} maxLength={500} rows={2} />
-        <Boton type="submit" variante="secondary">{tx('atn.acc.pendiente')}</Boton>
-      </form>
-      <form action={decidir} className="rv-liq-acciones rv-liq-acciones--forma">
-        <input type="hidden" name="obj" value={objetivo} />
-        <input type="hidden" name="accion" value="descartar" />
-        <CampoTextarea id={`atn-nota-des-${objetivo}`} name="nota" etiqueta={tx('atn.acc.motivo')} obligatorio minLength={3} maxLength={500} rows={2} />
-        <BotonConfirmar
-          etiqueta={tx('atn.acc.descartar')} titulo={tx('atn.acc.descartar')} descripcion={tx('atn.acc.descartar_desc', { bitacora })}
-          etiquetaConfirmar={tx('atn.acc.descartar_si')} tono="peligro" className="rv-btn rv-btn--secondary"
-        />
-      </form>
-    </div>
+    <section>
+      <h3 className="liqp-h">{f.tx('atn.acc.titulo')}</h3>
+      {liberar === 'retenida' || liberar === 'revisar' ? <FormaLiberar {...f} retenida={liberar === 'retenida'} conNota /> : liberar === 'bloqueada' ? <p className="muted sm">{f.tx('atn.acc.no_liberable')}</p> : null}
+      <FormaPendiente {...f} />
+      <FormaDescartar {...f} />
+    </section>
   );
 }
+
+const Dato = ({ rotulo, children }: { rotulo: string; children: React.ReactNode }) => <div><dt>{rotulo}</dt><dd>{children}</dd></div>;
 
 function DetalleLiquidacion({ d, p, tx }: { d: DetalleAtencionLiquidacion; p: PropsDetalleAtencion; tx: TAgentes }) {
   const extraordinaria = d.extraordinaria.length > 0 || d.marcada;
   const motivos = [...d.motivos, ...d.extraordinaria];
-  const final = esEstadoFinal(d.estado);
+  const renglon = (r: { descripcion: string; monto: number }, clave: string, tipo: string, signo: 1 | -1) => ({
+    clave, celdas: [r.descripcion, <span key="t" className="muted">{tipo}</span>, dinero(signo * r.monto, d.moneda)],
+  });
   return (
-    <div className="rv-liq-detalle">
-      <p className="rv-liq-detalle__bitacora">{tx('atn.det.bitacora', { bitacora: d.bitacora })}</p>
-      <span className="rv-liq-linea">
-        {d.retenidaMotivo !== null && <StatusChip tono="warn">{rotuloTipo('retenida', tx)}</StatusChip>}
-        {extraordinaria && <StatusChip tono="muted">{rotuloTipo('extraordinaria', tx)}</StatusChip>}
-        <StatusChip tono={TONO_ESTADO[d.estado]}>{rotuloEstado(d.estado, tx)}</StatusChip>
-      </span>
-      <dl className="rv-liq-cabecera">
-        <div>
-          <dt className="rv-liq-rotulo">{tx('atn.det.operador')}</dt>
-          <dd>{d.operadorNombre ?? '—'}</dd>
-          {d.operadorId && p.hrefOperador && <dd><Link href={p.hrefOperador(d.operadorId)} className="rv-liq-enlace">{tx('atn.det.ver_ficha')}</Link></dd>}
-        </div>
-        <div><dt className="rv-liq-rotulo">{tx('atn.det.periodo')}</dt><dd>{`${fechaCorta(d.periodoDesde)} – ${fechaCorta(d.periodoHasta)}`}</dd></div>
-        <div><dt className="rv-liq-rotulo">{tx('atn.det.unidad')}</dt><dd>{d.unidad ?? '—'}</dd></div>
-        <div><dt className="rv-liq-rotulo">{tx('atn.det.terminal')}</dt><dd>{d.terminal ?? '—'}</dd></div>
-        <div><dt className="rv-liq-rotulo">{tx('atn.det.tipo_op')}</dt><dd>{d.tipoOperador ?? '—'}</dd></div>
-        <div><dt className="rv-liq-rotulo">{tx('atn.det.llego')}</dt><dd>{fechaHoraMx(d.creadoEn)}</dd></div>
-        <div><dt className="rv-liq-rotulo">{tx('atn.det.neto')}</dt><dd className="rv-ag-num rv-liq-neto">{dinero(d.neto, d.moneda)}</dd></div>
+    <>
+      <div className="row liqp-det-h">
+        <b className="liqp-nombre">{d.operadorNombre ?? '—'}</b>
+        {d.retenidaMotivo !== null && <Insignia tono="alerta">{rotuloTipo('retenida', tx)}</Insignia>}
+        {extraordinaria && <Insignia tono="gris">{rotuloTipo('extraordinaria', tx)}</Insignia>}
+        <Insignia tono={TONO_ESTADO[d.estado]}>{rotuloEstado(d.estado, tx)}</Insignia>
+        <span className="muted sm">{tx('atn.det.llego')} {fechaHoraMx(d.creadoEn)}</span>
+        {d.operadorId && p.hrefOperador ? <Link href={p.hrefOperador(d.operadorId)} className="ag-enlace sm">{tx('atn.det.ver_ficha')}</Link> : null}
+      </div>
+      <Tarjeta variante="soft">
+        <b>{tx('liqp.det.por_que')}</b>
+        <ul className="liqp-porque">{motivos.map((m, k) => <li key={k}>{textoMotivo(m, d.moneda, tx, d.neto)}</li>)}</ul>
+        {d.retenidaMotivo && <p className="muted sm">{tx('atn.det.texto_original', { texto: d.retenidaMotivo })}</p>}
+        <p className="sm">{d.retenidaMotivo !== null ? tx('atn.det.explica.retenida') : tx('atn.det.explica.extraordinaria')}</p>
+        {d.avisadaEn && <p className="muted sm">{tx('atn.det.avisada', { fecha: fechaHoraMx(d.avisadaEn) })}</p>}
+      </Tarjeta>
+      <dl className="liqp-datos">
+        <Dato rotulo={tx('atn.det.periodo')}>{`${fechaCorta(d.periodoDesde)} – ${fechaCorta(d.periodoHasta)}`}</Dato>
+        <Dato rotulo={tx('atn.det.unidad')}>{d.unidad ?? '—'}</Dato>
+        <Dato rotulo={tx('atn.det.terminal')}>{d.terminal ?? '—'}</Dato>
+        <Dato rotulo={tx('atn.det.tipo_op')}>{d.tipoOperador ?? '—'}</Dato>
+        <Dato rotulo={tx('atn.det.viajes')}>{d.viajes.length === 0 ? tx('atn.det.sin_viajes') : d.viajes.join(', ')}</Dato>
       </dl>
-
-      <div className="rv-liq-retenido">
-        <p className="rv-liq-retenido__titulo">{tx('atn.det.motivos')}</p>
-        <ul className="rv-liq-excepciones">{motivos.map((m, k) => <li key={k}>{textoMotivo(m, d.moneda, tx, d.neto)}</li>)}</ul>
-        {d.retenidaMotivo && <p className="rv-liq-nota">{tx('atn.det.texto_original', { texto: d.retenidaMotivo })}</p>}
-        <p className="rv-liq-sub">{d.retenidaMotivo !== null ? tx('atn.det.explica.retenida') : tx('atn.det.explica.extraordinaria')}</p>
-        {d.avisadaEn && <p className="rv-liq-nota">{tx('atn.det.avisada', { fecha: fechaHoraMx(d.avisadaEn) })}</p>}
-      </div>
-
-      <div className="rv-liq-renglones__fila">
-        <Renglones titulo={tx('atn.det.percepciones')} renglones={d.percepciones} moneda={d.moneda} tx={tx} />
-        <Renglones titulo={tx('atn.det.deducciones')} renglones={d.deducciones} moneda={d.moneda} tx={tx} />
-      </div>
-
-      <div>
-        <h4 className="rv-liq-rotulo">{tx('atn.det.viajes')}</h4>
-        {d.viajes.length === 0 ? <p className="rv-liq-sub">{tx('atn.det.sin_viajes')}</p> : <p className="rv-liq-sub">{d.viajes.join(', ')}</p>}
-      </div>
-
-      <div>
-        <h4 className="rv-liq-rotulo">{tx('atn.det.archivo')}</h4>
-        {d.descargaUrl
-          ? <div className="rv-liq-acciones"><a href={d.descargaUrl} download={d.descargaNombre} className="rv-btn rv-btn--secondary">{tx('atn.det.descargar')}</a><span className="rv-liq-nota">{d.descargaNombre}</span></div>
-          : <p className="rv-liq-sub">{tx('atn.det.sin_descarga')}</p>}
-      </div>
-
+      <section>
+        <h3 className="liqp-h">{tx('liqp.det.desglose')}</h3>
+        <Tabla etiqueta={tx('liqp.det.desglose')}
+          columnas={[{ titulo: tx('atn.det.concepto') }, { titulo: tx('liqp.det.detalle') }, { titulo: tx('liqp.det.importe'), num: true }]}
+          filas={[
+            ...d.percepciones.map((r, k) => renglon(r, `p${k}`, tx('liqp.det.percepcion'), 1)),
+            ...d.deducciones.map((r, k) => renglon(r, `d${k}`, tx('liqp.det.deduccion'), -1)),
+            ...(d.percepciones.length + d.deducciones.length === 0 ? [{ clave: 'nada', celdas: [<span key="s" className="muted">{tx('atn.det.sin_renglones')}</span>, '', ''] }] : []),
+            { clave: 'neto', celdas: [<b key="n">{tx('atn.det.neto')}</b>, '', <b key="m" className={d.neto < 0 ? 'liqp-neg' : undefined}>{dinero(d.neto, d.moneda)}</b>] },
+          ]} />
+        <p className="muted sm">{d.descargaUrl ? tx('liqp.det.vigencia', { nombre: d.descargaNombre }) : tx('atn.det.sin_descarga')}</p>
+      </section>
       {d.excepciones.length > 0 && (
-        <div>
-          <h4 className="rv-liq-rotulo">{tx('atn.det.excepciones')}</h4>
-          <ul className="rv-liq-excepciones">
-            {d.excepciones.map((x) => <li key={x.id}>{tx(`atn.exc.${x.tipo}` as 'atn.exc.sin_poliza')}<span className="rv-liq-apagado">{' · '}{fechaHoraMx(x.primeraVez)}</span></li>)}
+        <section>
+          <h3 className="liqp-h">{tx('atn.det.excepciones')}</h3>
+          <ul className="liqp-lista">
+            {d.excepciones.map((x) => <li key={x.id}>{tx(`atn.exc.${x.tipo}` as 'atn.exc.sin_poliza')}<span className="muted">{' · '}{fechaHoraMx(x.primeraVez)}</span></li>)}
           </ul>
-        </div>
+        </section>
       )}
-
       <Historial decisiones={d.decisiones} tx={tx} />
-
-      {final ? <p className="rv-liq-nota">{tx('atn.acc.final')}</p> : p.puedeDecidir ? (
+      {esEstadoFinal(d.estado) ? <p className="muted sm">{tx('atn.acc.final')}</p> : p.puedeDecidir ? (
         <Decisiones
           objetivo={`liq:${d.liquidacionId}`} bitacora={d.bitacora} decidir={p.decidir} tx={tx}
           liberar={d.retenidaMotivo !== null ? (d.liberable ? 'retenida' : 'bloqueada') : extraordinaria ? 'revisar' : 'no'}
         />
-      ) : <p className="rv-liq-nota">{tx('atn.acc.solo_ver')}</p>}
-    </div>
+      ) : <p className="muted sm">{tx('atn.acc.solo_ver')}</p>}
+    </>
   );
 }
 
 function DetalleExcepcion({ d, p, tx }: { d: DetalleAtencionExcepcion; p: PropsDetalleAtencion; tx: TAgentes }) {
   const final = esEstadoFinal(d.estado) || d.resueltaEn !== null;
   return (
-    <div className="rv-liq-detalle">
-      <p className="rv-liq-detalle__bitacora">{tx('atn.det.bitacora', { bitacora: d.bitacora })}</p>
-      <span className="rv-liq-linea">
-        <StatusChip tono="bad">{rotuloTipo('excepcion', tx)}</StatusChip>
-        <StatusChip tono={TONO_ESTADO[d.estado]}>{rotuloEstado(d.estado, tx)}</StatusChip>
-      </span>
-      <dl className="rv-liq-cabecera">
-        <div>
-          <dt className="rv-liq-rotulo">{tx('atn.det.numero')}</dt>
-          <dd>{d.numeroEmpleado ?? '—'}</dd>
-          {d.operadorId && p.hrefOperador && <dd><Link href={p.hrefOperador(d.operadorId)} className="rv-liq-enlace">{tx('atn.det.ver_ficha')}</Link></dd>}
-        </div>
-        <div><dt className="rv-liq-rotulo">{tx('atn.det.primera')}</dt><dd>{fechaHoraMx(d.primeraVez)}</dd></div>
-        <div><dt className="rv-liq-rotulo">{tx('atn.det.ultima')}</dt><dd>{fechaHoraMx(d.ultimaVez)}</dd></div>
-        {d.resueltaEn && <div><dt className="rv-liq-rotulo">{tx('atn.det.estado')}</dt><dd>{tx('atn.det.resuelta', { fecha: fechaHoraMx(d.resueltaEn) })}</dd></div>}
-      </dl>
-      <div className="rv-liq-retenido">
-        <p className="rv-liq-retenido__titulo">{tx('atn.det.motivos')}</p>
-        <p>{textoMotivo(d.motivo, 'MXN', tx)}</p>
-        <p className="rv-liq-sub">{tx('atn.det.explica.excepcion')}</p>
-        {d.liquidacionExistenteId && <Link href={p.hrefLiquidacion(d.liquidacionExistenteId)} className="rv-liq-enlace">{tx('atn.det.ver_existente')}</Link>}
+    <>
+      <div className="row liqp-det-h">
+        <Insignia tono="critico">{rotuloTipo('excepcion', tx)}</Insignia>
+        <Insignia tono={TONO_ESTADO[d.estado]}>{rotuloEstado(d.estado, tx)}</Insignia>
+        {d.operadorId && p.hrefOperador ? <Link href={p.hrefOperador(d.operadorId)} className="ag-enlace sm">{tx('atn.det.ver_ficha')}</Link> : null}
       </div>
+      <Tarjeta variante="soft">
+        <b>{tx('liqp.det.por_que')}</b>
+        <p>{textoMotivo(d.motivo, 'MXN', tx)}</p>
+        <p className="sm">{tx('atn.det.explica.excepcion')}</p>
+        {d.liquidacionExistenteId && <Link href={p.hrefLiquidacion(d.liquidacionExistenteId)} className="ag-enlace">{tx('atn.det.ver_existente')}</Link>}
+      </Tarjeta>
+      <dl className="liqp-datos">
+        <Dato rotulo={tx('atn.det.numero')}>{d.numeroEmpleado ?? '—'}</Dato>
+        <Dato rotulo={tx('atn.det.primera')}>{fechaHoraMx(d.primeraVez)}</Dato>
+        <Dato rotulo={tx('atn.det.ultima')}>{fechaHoraMx(d.ultimaVez)}</Dato>
+        {d.resueltaEn ? <Dato rotulo={tx('atn.det.estado')}>{tx('atn.det.resuelta', { fecha: fechaHoraMx(d.resueltaEn) })}</Dato> : null}
+      </dl>
       {d.datos.length > 0 && (
-        <div>
-          <h4 className="rv-liq-rotulo">{tx('atn.det.datos')}</h4>
-          <dl className="rv-liq-cabecera">
-            {d.datos.map(([k, v]) => <div key={k}><dt className="rv-liq-rotulo">{etiquetaDato(k, tx)}</dt><dd>{v}</dd></div>)}
-          </dl>
-        </div>
+        <section>
+          <h3 className="liqp-h">{tx('atn.det.datos')}</h3>
+          <dl className="liqp-datos">{d.datos.map(([k, v]) => <Dato key={k} rotulo={etiquetaDato(k, tx)}>{v}</Dato>)}</dl>
+        </section>
       )}
       <Historial decisiones={d.decisiones} tx={tx} />
-      {final ? <p className="rv-liq-nota">{tx('atn.acc.final')}</p> : p.puedeDecidir ? (
+      {final ? <p className="muted sm">{tx('atn.acc.final')}</p> : p.puedeDecidir ? (
         <>
-          <p className="rv-liq-nota">{tx('atn.acc.exc_no_libera')}</p>
+          <p className="muted sm">{tx('atn.acc.exc_no_libera')}</p>
           <Decisiones objetivo={`exc:${d.excepcionId}`} bitacora={d.bitacora} decidir={p.decidir} tx={tx} liberar="no" />
         </>
-      ) : <p className="rv-liq-nota">{tx('atn.acc.solo_ver')}</p>}
-    </div>
+      ) : <p className="muted sm">{tx('atn.acc.solo_ver')}</p>}
+    </>
   );
 }
 
 export function PanelDetalleAtencion(p: PropsDetalleAtencion) {
   const { t: tx } = p.tr ?? TR_ES;
-  const marco = (cuerpo: React.ReactNode) => (
-    <div id="detalle-atencion">
-      <Tarjeta titulo={tx('atn.det.titulo')} info="atencion.detalle" acciones={<Link href={p.hrefCerrar} className="rv-liq-enlace">{tx('atn.det.cerrar')}</Link>}>
-        {cuerpo}
-      </Tarjeta>
-    </div>
+  const marco = (cuerpo: React.ReactNode, titulo = tx('atn.det.titulo'), pie?: React.ReactNode) => (
+    <CajonUrl titulo={titulo} hrefCerrar={p.hrefCerrar} pie={pie}><div id="detalle-atencion" className="liqp-det">{cuerpo}</div></CajonUrl>
   );
-  if (p.lectura.estado === 'error') return marco(<EstadoError compacto>{tx('atn.det.error')}</EstadoError>);
-  if (p.lectura.estado === 'no_encontrado') return marco(<p className="rv-liq-sub">{tx('atn.det.no_encontrado')}</p>);
+  if (p.lectura.estado === 'error') return marco(<Aviso tono="error">{tx('atn.det.error')}</Aviso>);
+  if (p.lectura.estado === 'no_encontrado') return marco(<p className="muted">{tx('atn.det.no_encontrado')}</p>);
   const d = p.lectura.detalle;
-  return marco(d.tipo === 'liquidacion' ? <DetalleLiquidacion d={d} p={p} tx={tx} /> : <DetalleExcepcion d={d} p={p} tx={tx} />);
+  const titulo = tx('atn.det.bitacora', { bitacora: d.bitacora });
+  if (d.tipo !== 'liquidacion') return marco(<DetalleExcepcion d={d} p={p} tx={tx} />, titulo);
+  return marco(<DetalleLiquidacion d={d} p={p} tx={tx} />, titulo, (
+    <>
+      {p.hrefPdf && d.pdf ? <a href={p.hrefPdf(d.liquidacionId)} className="btn btn-s"><Icono nombre="eye" />{tx('liqp.det.pdf')}</a> : null}
+      {d.descargaUrl ? <a href={d.descargaUrl} download={d.descargaNombre} title={d.descargaNombre} className="btn btn-s"><Icono nombre="download" />{tx('liqp.det.excel')}</a> : null}
+    </>
+  ));
 }

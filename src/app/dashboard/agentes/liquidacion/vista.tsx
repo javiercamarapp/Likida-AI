@@ -11,7 +11,7 @@ import { SeccionCola, type ColaProps } from './cola';
 // contra `TipoDiferencia` completo (M10) — aquí había 3 renglones para ~35 tipos.
 import { rotuloDiferencia as rotuloTipo } from './rotulo-diferencia';
 import { BarList, Columnas, Cifra, DonaMini, TiraCifras } from '@/app/ui-v2/graficas';
-import { EsqCifrasV2, EsqTablaV2, EsqTarjetaV2, EstadoVacio, FilaTarjetas, Icono, MarcoPagina, StatusChip, Tarjeta, TablaBase, type TonoEstado } from '@/app/ui-v2/componentes';
+import { EsqCifrasV2, EsqTablaV2, EsqTarjetaV2, EstadoVacio, FilaTarjetas, Icono, StatusChip, Tarjeta, TablaBase, type TonoEstado } from '@/app/ui-v2/componentes';
 import { TR_ES, rico, type TrAgentes, selloHoyTr } from '../i18n-agentes';
 import { getT } from '@/lib/i18n/servidor';
 
@@ -68,12 +68,8 @@ export interface ExtraAgenteLiquidacion {
  * consultas, cada una con un esqueleto de su alto.
  */
 export function VistaAgenteLiquidacion({
-  kpis, liquidaciones, cola, extra, sufijo, notificaciones, externas, atencion, frase, tr = TR_ES,
+  kpis, liquidaciones, cola, extra, sufijo, notificaciones, externas, tr = TR_ES,
 }: {
-  /** Fase 4a: la frase del día con las cifras de ahora, primera línea bajo el título. */
-  frase?: React.ReactNode;
-  /** 30-nov-2026: «N necesitan atención», el enlace a la bandeja (sin depender del canal de la flota). */
-  atencion?: React.ReactNode;
   /** Primario: falla CERRADO. Su bloque enseña `EstadoError` — nunca un
    *  "0 por revisar" que nadie midió. */
   kpis: Promise<DashboardKpis>;
@@ -97,9 +93,7 @@ export function VistaAgenteLiquidacion({
 }) {
   const { t: tx } = tr;
   return (
-    <MarcoPagina className="rv-ag-sin-filete" titulo={tx('liquidacion.vista.liquidacion_automatica')} acciones={atencion}>
-      {frase}
-
+    <div className="rv-ag-pila rv-ag-sin-filete">
       <Bloque mensaje={tx('liquidacion.vista.no_se_pudieron_leer_los')} esqueleto={<EsqCifrasV2 n={4} />}>
         <BloqueKpis kpis={kpis} />
       </Bloque>
@@ -141,7 +135,7 @@ export function VistaAgenteLiquidacion({
       </Bloque>
 
       {notificaciones}
-    </MarcoPagina>
+    </div>
   );
 }
 

@@ -2,10 +2,7 @@
 
 import { useMemo, useState, useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { Save } from 'lucide-react';
-import { Aviso, AvisoCompacto, Boton, CampoTexto, CampoTextarea, Disclosure, Icono, Radio, StatusChip, Tarjeta } from '@/app/ui-v2/componentes';
-import '../filas-ctl.css';
-import './configuracion.css';
+import { Aviso, AvisoCompacto, Boton, CampoTexto, CampoTextarea, Disclosure, Radio, StatusChip, Tarjeta } from '../agentes/piezas';
 import {
   validarAjustes, FORMATOS, type AjustesCrudos,
 } from '@/lib/likida/ajustes_operativos';
@@ -26,7 +23,7 @@ export type AccionGuardar = (previo: ResultadoGuardar, fd: FormData) => Promise<
 function BotonGuardar() {
   const { pending } = useFormStatus();
   return (
-    <Boton type="submit" variante="primary" loading={pending} icono={<Icono icono={Save} />}>
+    <Boton type="submit" variante="primary" disabled={pending}>
       {pending ? 'Guardando…' : 'Guardar ajustes'}
     </Boton>
   );
@@ -87,33 +84,33 @@ export function FormaAjustes({ inicial, ejemploKm, ejemploIlegible = false, guar
   }, [revision, ejemploKm]);
 
   return (
-    <div className="rv-cfg__split">
+    <div className="grid g21">
       <Tarjeta titulo={t('cfg.ajustes_de_tu_operacion')} info="configuracion.ajustes">
-      <form action={accion} className="rv-cfg__forma">
+      <form action={accion} className="ag-pila">
         <input type="hidden" name="salida" value={v.salida} />
 
-        <section className="rv-cfg__grupo" aria-labelledby="aj-g-tab">
+        <section aria-labelledby="aj-g-tab">
           {/* sin-info: subtítulo de grupo dentro de la tarjeta «Ajustes», que ya lleva su ⓘ */}
-          <h3 id="aj-g-tab" className="rv-cfg__grupo-tit">{t('cfg.tabulador_con_esto_el_motor_calcula')}</h3>
-          <div className="rv-cfg__filas">
-            <CampoTexto className="rv-fila-c" id="aj-rend" name="rendimientoPorDefecto" etiqueta={t('cfg.rendimiento_km_l')} value={v.rendimientoPorDefecto}
+          <h3 id="aj-g-tab" className="liqp-h">{t('cfg.tabulador_con_esto_el_motor_calcula')}</h3>
+          <div className="ag-cuad">
+            <CampoTexto id="aj-rend" name="rendimientoPorDefecto" etiqueta={t('cfg.rendimiento_km_l')} value={v.rendimientoPorDefecto}
               onChange={set('rendimientoPorDefecto')}
               ayuda={t('cfg.el_de_una_unidad_sin_catalogo')} />
-            <CampoTexto className="rv-fila-c" id="aj-factor" name="factorCarga" etiqueta={t('cfg.factor_de_carga')} value={v.factorCarga}
+            <CampoTexto id="aj-factor" name="factorCarga" etiqueta={t('cfg.factor_de_carga')} value={v.factorCarga}
               onChange={set('factorCarga')}
               ayuda={t('cfg.cuanto_rinde_cargado_contra_vacio_0')} />
-            <CampoTexto className="rv-fila-c" id="aj-diesel" name="precioDieselPorDefecto" etiqueta={t('cfg.precio_del_diesel_mxn_l')} value={v.precioDieselPorDefecto}
+            <CampoTexto id="aj-diesel" name="precioDieselPorDefecto" etiqueta={t('cfg.precio_del_diesel_mxn_l')} value={v.precioDieselPorDefecto}
               onChange={set('precioDieselPorDefecto')}
               ayuda={t('cfg.se_usa_cuando_el_ticket_no')} />
-            <CampoTexto className="rv-fila-c" id="aj-umbral" name="umbralDesviacionPct" etiqueta={t('cfg.umbral_de_desviacion')} value={v.umbralDesviacionPct}
+            <CampoTexto id="aj-umbral" name="umbralDesviacionPct" etiqueta={t('cfg.umbral_de_desviacion')} value={v.umbralDesviacionPct}
               onChange={set('umbralDesviacionPct')}
               ayuda={t('cfg.a_partir_de_cuanta_diferencia_se')} />
           </div>
         </section>
 
-        <section className="rv-cfg__grupo" aria-labelledby="aj-g-erp">
+        <section aria-labelledby="aj-g-erp">
           {/* sin-info: subtítulo de grupo dentro de la tarjeta «Ajustes», que ya lleva su ⓘ */}
-          <h3 id="aj-g-erp" className="rv-cfg__grupo-tit">{t('cfg.formato_de_salida_al_erp')}</h3>
+          <h3 id="aj-g-erp" className="liqp-h">{t('cfg.formato_de_salida_al_erp')}</h3>
           {FORMATOS.map((f) => (
             <Radio key={f.valor} name="formato_salida_ui" form="sin-formulario" disabled={!f.implementado}
               checked={v.salida === f.valor}
@@ -123,12 +120,12 @@ export function FormaAjustes({ inicial, ejemploKm, ejemploIlegible = false, guar
           ))}
         </section>
 
-        <section className="rv-cfg__grupo" aria-labelledby="aj-g-cta">
+        <section aria-labelledby="aj-g-cta">
           {/* sin-info: subtítulo de grupo dentro de la tarjeta «Ajustes», que ya lleva su ⓘ */}
-          <h3 id="aj-g-cta" className="rv-cfg__grupo-tit">{t('cfg.catalogo_de_cuentas_de_tu_contador')}</h3>
+          <h3 id="aj-g-cta" className="liqp-h">{t('cfg.catalogo_de_cuentas_de_tu_contador')}</h3>
           <CampoTextarea id="aj-cuentas" name="cuentas" etiqueta={t('cfg.catalogo_de_cuentas')} etiquetaOculta value={v.cuentas} onChange={set('cuentas')} rows={5}
-            spellCheck={false} claseControl="cifra-mono"
-            ayuda={<>Una por línea: <span className="cifra-mono">concepto=cuenta</span>. Puedes pegar el bloque entero desde tu Excel.</>} />
+            spellCheck={false}
+            ayuda={<>Una por línea: <span className="liqp-num">concepto=cuenta</span>. Puedes pegar el bloque entero desde tu Excel.</>} />
           {/* AUDITORÍA 24, ARQ-3: antes esto llegaba prellenado con las cuentas
               de la demo y se leía como el catálogo de la flota. Ahora solo se
               enseña lo DECLARADO, y cuando no hay nada se dice — la misma
@@ -152,7 +149,7 @@ export function FormaAjustes({ inicial, ejemploKm, ejemploIlegible = false, guar
               ella, un viaje con IVA no acreditado (o con IEPS de diésel, que
               este motor nunca acredita) descuadraba el periodo entero. */}
           <Disclosure variante="linea" titulo={t('cfg.cuentas_de_balance_que_hacen_falta')}>
-            <p className="rv-cfg__texto">{rico(t('cfg.para_exportar_la_poliza_a_tu'), { e0: (c) => <span className="cifra-mono">{c}</span>, e1: (c) => <span className="cifra-mono">{c}</span>, e2: (c) => <span className="cifra-mono">{c}</span>, e3: (c) => <span className="cifra-mono">{c}</span>, e4: (c) => <span className="cifra-mono">{c}</span> })}</p>
+            <p className="sm">{rico(t('cfg.para_exportar_la_poliza_a_tu'), { e0: (c) => <span className="liqp-num">{c}</span>, e1: (c) => <span className="liqp-num">{c}</span>, e2: (c) => <span className="liqp-num">{c}</span>, e3: (c) => <span className="liqp-num">{c}</span>, e4: (c) => <span className="liqp-num">{c}</span> })}</p>
           </Disclosure>
         </section>
 
@@ -160,14 +157,14 @@ export function FormaAjustes({ inicial, ejemploKm, ejemploIlegible = false, guar
         {estado && !estado.ok && <Aviso tono="error">{estado.error}</Aviso>}
         {estado && estado.ok && <Aviso tono="ok">{t('cfg.ajustes_guardados_aplican_a_los_viajes')}</Aviso>}
 
-        <div className="rv-fila-pie"><BotonGuardar /></div>
+        <div className="row"><BotonGuardar /></div>
       </form>
       </Tarjeta>
 
-      <aside className="rv-cfg__lateral">
+      <aside>
         <Tarjeta titulo={t('cfg.que_cambia_esto')}>
           {previo === null ? (
-            <p className="rv-cfg__texto">
+            <p className="sm">
               {!revision.ok
                 ? t('cfg.corrige_lo_de_la_izquierda_para')
                 : ejemploIlegible
@@ -176,16 +173,16 @@ export function FormaAjustes({ inicial, ejemploKm, ejemploIlegible = false, guar
             </p>
           ) : (
             <>
-              <p className="rv-cfg__texto">{rico(t('cfg.en_un_viaje_de_e0_km', { numero: numero(ejemploKm!, idioma) }), { e0: (c) => <span className="cifra-mono">{c}</span> })}</p>
-              <div className="rv-cfg__lineas">
-                <div className="rv-cfg__linea">{rico(t('cfg.e0_diesel_esperado_e0'), { e0: (c) => <span>{c}</span> })}<span className="cifra-mono">{litros(Math.round(previo.litros), idioma)}</span>
+              <p className="sm">{rico(t('cfg.en_un_viaje_de_e0_km', { numero: numero(ejemploKm!, idioma) }), { e0: (c) => <span className="liqp-num">{c}</span> })}</p>
+              <div className="liqp-lineas">
+                <div>{rico(t('cfg.e0_diesel_esperado_e0'), { e0: (c) => <span>{c}</span> })}<span className="liqp-num">{litros(Math.round(previo.litros), idioma)}</span>
                 </div>
-                <div className="rv-cfg__linea">{rico(t('cfg.e0_a_tu_precio_e0'), { e0: (c) => <span>{c}</span> })}<span className="cifra-mono">{mxn(Math.round(previo.pesos), idioma)}</span>
+                <div>{rico(t('cfg.e0_a_tu_precio_e0'), { e0: (c) => <span>{c}</span> })}<span className="liqp-num">{mxn(Math.round(previo.pesos), idioma)}</span>
                 </div>
-                <div className="rv-cfg__linea" data-total>{rico(t('cfg.e0_se_marca_si_se_pasa'), { e0: (c) => <span>{c}</span> })}<span className="cifra-mono">{mxn(Math.round(previo.pesos * (1 + previo.margen / 100)), idioma)}</span>
+                <div data-total>{rico(t('cfg.e0_se_marca_si_se_pasa'), { e0: (c) => <span>{c}</span> })}<span className="liqp-num">{mxn(Math.round(previo.pesos * (1 + previo.margen / 100)), idioma)}</span>
                 </div>
               </div>
-              <p className="rv-cfg__pie">{t('cfg.cuenta_ilustrativa_con_el_rendimiento_por')}</p>
+              <p className="muted sm">{t('cfg.cuenta_ilustrativa_con_el_rendimiento_por')}</p>
             </>
           )}
         </Tarjeta>

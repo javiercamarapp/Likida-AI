@@ -3,8 +3,16 @@ import { revalidatePath } from 'next/cache';
 import type { Metadata } from 'next';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoAccion, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
-import { puedeVerRuta } from '@/lib/auth/visibilidad';
-import { puedeDecidirAtencion } from '@/lib/auth/permisos';
+import { puedeVerArea, puedeVerRuta } from '@/lib/auth/visibilidad';
+import { puedeDecidirAtencion, puedeExportar } from '@/lib/auth/permisos';
+import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
+import { numero } from '@/lib/formato';
+import { contarExcepcionesAbiertasPorTipo, listarExcepciones } from '@/lib/likida/liquidacion_externa/repo_correo';
+import { Bloque } from '../../../bloque';
+import { sufijoTenant } from '../../../sufijo';
+import { SeccionHuerfanos } from '../../../huerfanos/seccion';
+import { SeccionExcepciones, TOPE_EXCEPCIONES } from '../desgloses';
+import { MarcoLiquidaciones } from '../marco-liquidaciones';
 import { getT } from '@/lib/i18n/servidor';
 import { cargarBandeja, cargarDetalleExcepcion, cargarDetalleLiquidacion, leerItemsAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
 import { decidirAtencion, dependenciasDecisionPorOmision, liberarSinReglaEnBloque } from '@/lib/likida/liquidacion_externa/atencion_decision';
@@ -14,7 +22,7 @@ import {
 } from './vista';
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getT('agentes')).t('atn.titulo') };
+  return { title: (await getT('agentes')).t('liqp.tab.atencion') };
 }
 
 export const dynamic = 'force-dynamic';
@@ -119,20 +127,48 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
     objetivo ? (objetivo.tipo === 'liquidacion' ? cargarDetalleLiquidacion(tenantId, objetivo.id) : cargarDetalleExcepcion(tenantId, objetivo.id)) : null,
   ]);
   const verOperadores = puedeVerRuta(rol, '/dashboard/operadores');
+  const verHuerfanos = puedeVerRuta(rol, '/dashboard/huerfanos', await perfilDeTenant(tenantId));
+  const decide = puedeDecidirAtencion(rol);
+  const exporta = puedeVerArea(rol, 'dinero') && puedeExportar(rol);
+  const sufijo = sufijoTenant(sp);
 
   return (
-    <VistaAtencion
-      tr={tr} lectura={lectura} filtro={filtro} contexto={contexto} mensaje={leerMensajeAtencion(sp.msg, tr.t, { liberadas: sp.lib, rechazadas: sp.rech, restantes: sp.rest })}
-      liberarEnBloque={puedeDecidirAtencion(rol) ? liberarEnBloque : undefined}
-      hrefVolver={`${RUTA_PADRE}${contexto.length ? qs([]) : ''}`}
-      detalle={detalle && (
-        <PanelDetalleAtencion
-          tr={tr} lectura={detalle} decidir={decidir} puedeDecidir={puedeDecidirAtencion(rol)}
-          hrefOperador={verOperadores ? (id) => `/dashboard/operadores/${id}${contexto.length ? qs([]) : ''}` : null}
-          hrefCerrar={`${RUTA_ATENCION}${qs(paramsLista)}#bandeja`}
-          hrefLiquidacion={(id) => `${RUTA_ATENCION}${qs([...paramsLista, ['det', `liq:${id}`]])}#detalle-atencion`}
-        />
-      )}
-    />
+    <MarcoLiquidaciones
+      activa="atencion" rol={rol} tenantId={tenantId} sufijo={sufijo}
+      atencion={Promise.resolve(lectura.ok ? lectura.abiertas : null)}
+      sub={!lectura.ok ? tr.t('f4a.atn.frase_sin') : tr.t(lectura.abiertas === 1 ? 'f4a.atn.frase_uno' : 'f4a.atn.frase_otros', { n: numero(lectura.abiertas), t: numero(lectura.total) })}
+    >
+      <VistaAtencion
+        tr={tr} lectura={lectura} filtro={filtro} contexto={contexto} mensaje={leerMensajeAtencion(sp.msg, tr.t, { liberadas: sp.lib, rechazadas: sp.rech, restantes: sp.rest })}
+        liberarEnBloque={decide ? liberarEnBloque : undefined} decidir={decide ? decidir : undefined}
+        detalle={detalle && (
+          <PanelDetalleAtencion
+            tr={tr} lectura={detalle} decidir={decidir} puedeDecidir={decide}
+            hrefOperador={verOperadores ? (id) => `/dashboard/operadores/${id}${sufijo}` : null}
+            hrefCerrar={`${RUTA_ATENCION}${qs(paramsLista)}#bandeja`}
+            hrefLiquidacion={(id) => `${RUTA_ATENCION}${qs([...paramsLista, ['det', `liq:${id}`]])}#detalle-atencion`}
+            hrefPdf={exporta ? (id) => `/api/export/liquidaciones-externas?${new URLSearchParams([...contexto.filter(([k]) => k === 'tenant'), ['pdf', id]]).toString()}` : null}
+          />
+        )}
+      />
+      <Bloque mensaje={tr.t('vigia.vista.no_se_pudieron_leer_las')} esqueleto={null}>
+        <SeccionExcepciones excepciones={cargarExcepciones(tenantId)} contexto={contexto} porTipo={contarExcepcionesAbiertasPorTipo(tenantId).catch(() => null)} />
+      </Bloque>
+      {verHuerfanos ? (
+        <Bloque mensaje={tr.t('liqp.huerfanos_error')} esqueleto={null}>
+          <SeccionHuerfanos sp={sp} tenantId={tenantId} regreso={`${RUTA_ATENCION}${sufijo}#sin-viaje`} />
+        </Bloque>
+      ) : null}
+    </MarcoLiquidaciones>
   );
+}
+
+/** Las excepciones abiertas de la flota (las 50 más recientes; pide una más para que la sección avise «hay más»). `null` = no se pudo leer: jamás «sin excepciones». */
+async function cargarExcepciones(tenantId: string) {
+  try {
+    const r = await listarExcepciones(tenantId, { limite: TOPE_EXCEPCIONES + 1 });
+    return r.ok ? r.valor : null;
+  } catch {
+    return null;
+  }
 }

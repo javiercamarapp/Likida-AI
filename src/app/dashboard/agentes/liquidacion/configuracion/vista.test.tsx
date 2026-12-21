@@ -13,7 +13,7 @@ const nada = async () => {};
 const acciones = { guardar: nada };
 const pintar = (o: Partial<Parameters<typeof VistaConfiguracionLiquidacion>[0]> = {}) => renderToStaticMarkup(
   <VistaConfiguracionLiquidacion
-    sufijo="?tenant=f-1" aviso={null} error={null} config={{ ...CONFIG_CORREO_POR_DEFECTO }}
+    error={null} config={{ ...CONFIG_CORREO_POR_DEFECTO }}
     hayFila={false} disponible puedeAdministrar acciones={acciones} {...o}
   />,
 );
@@ -184,12 +184,10 @@ describe('la pantalla', () => {
     expect(html).not.toContain('Todavía no hay configuración guardada');
   });
 
-  it('muestra el aviso y el error (con rol de alerta) y escapa lo que traigan', () => {
-    const html = pintar({ aviso: 'Listo <b>x</b>', error: 'Falló <script>' });
-    expect(html).toContain('role="status"');
+  it('muestra el error (con rol de alerta) y escapa lo que traiga', () => {
+    const html = pintar({ error: 'Falló <script>' });
     expect(html).toContain('role="alert"');
     expect(html).toContain('Falló &lt;script&gt;');
-    expect(html).not.toContain('<b>x</b>');
   });
 
   it('escapa los valores guardados', () => {
@@ -197,10 +195,7 @@ describe('la pantalla', () => {
     expect(html).not.toContain('<script>x</script>');
   });
 
-  it('vuelve al agente conservando el contexto de la flota', () => {
-    expect(pintar()).toContain('/dashboard/agentes/liquidacion?tenant=f-1');
-  });
-
+  // El regreso y el aviso de éxito son del marco y de la página (pestañas, 21-dic-2026): aquí queda el error de lectura.
   it('no menciona razones sociales ni marcas del cliente', () => {
     // El patrón se arma por trozos para que el nombre del cliente no figure literal en el repo público.
     expect(pintar()).not.toMatch(new RegExp(`${['inno', 'vativ'].join('')}|${['lo', 're'].join('')}`, 'i'));

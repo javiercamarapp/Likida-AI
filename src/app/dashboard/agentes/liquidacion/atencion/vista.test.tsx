@@ -58,7 +58,7 @@ describe('la bandeja', () => {
   const lectura = (items: ItemAtencion[], extra = {}) => ({ ok: true as const, items, pagina: 1, paginas: 1, filtradas: items.length, abiertas: items.length, total: items.length, ...extra });
 
   it('pinta cada renglón con su motivo completo, su estado y el enlace a su detalle', () => {
-    const html = renderToStaticMarkup(<VistaAtencion lectura={lectura([item()])} filtro={FILTRO_ATENCION_VACIO} contexto={[]} mensaje={null} hrefVolver="/dashboard/agentes/liquidacion" />);
+    const html = renderToStaticMarkup(<VistaAtencion lectura={lectura([item()])} filtro={FILTRO_ATENCION_VACIO} contexto={[]} mensaje={null} decidir={async () => {}} />);
     expect(html).toContain('Necesitan atención');
     expect(html).toContain('B-0001');
     expect(html).toContain('Operador Sintético');
@@ -69,14 +69,14 @@ describe('la bandeja', () => {
   });
 
   it('pagina con enlaces anterior/siguiente que conservan el filtro', () => {
-    const html = renderToStaticMarkup(<VistaAtencion lectura={lectura([item()], { pagina: 2, paginas: 3, filtradas: 60 })} filtro={{ ...FILTRO_ATENCION_VACIO, tipo: 'retenida' }} contexto={[['tenant', 't-1']]} mensaje={null} hrefVolver="/x" />);
+    const html = renderToStaticMarkup(<VistaAtencion lectura={lectura([item()], { pagina: 2, paginas: 3, filtradas: 60 })} filtro={{ ...FILTRO_ATENCION_VACIO, tipo: 'retenida' }} contexto={[['tenant', 't-1']]} mensaje={null} decidir={async () => {}} />);
     expect(html).toContain('Página 2 de 3');
     expect(html).toContain('tenant=t-1&amp;tipo=retenida&amp;estado=abiertas&amp;p=1');
     expect(html).toContain('tenant=t-1&amp;tipo=retenida&amp;estado=abiertas&amp;p=3');
   });
 
   it('una lectura caída enseña su error, jamás una bandeja vacía', () => {
-    const html = renderToStaticMarkup(<VistaAtencion lectura={{ ok: false }} filtro={FILTRO_ATENCION_VACIO} contexto={[]} mensaje={null} hrefVolver="/x" />);
+    const html = renderToStaticMarkup(<VistaAtencion lectura={{ ok: false }} filtro={FILTRO_ATENCION_VACIO} contexto={[]} mensaje={null} decidir={async () => {}} />);
     expect(html).toContain('No se pudo leer la bandeja');
     expect(html).not.toContain('Nada que revisar');
   });
@@ -89,7 +89,7 @@ const detalleLiq = (extra: Partial<DetalleAtencionLiquidacion> = {}): DetalleAte
   viajes: ['V-1', 'V-2'], creadoEn: '2026-11-30T16:00:00Z', retenidaMotivo: 'El neto es negativo.', motivos: [{ tipo: 'neto_negativo', neto: -1234.56 }],
   extraordinaria: [], marcada: false, estado: 'sin_revisar',
   decisiones: [{ accion: 'pendiente', actor: 'u-1', actorNombre: 'Persona de Nómina', nota: 'Revisando con el coordinador', en: '2026-11-30T17:00:00Z' }],
-  avisadaEn: null, excepciones: [], liberable: true, descargaUrl: 'https://storage.ejemplo.test/x.xlsx', descargaNombre: 'desglose-B-0001.xlsx', ...extra,
+  avisadaEn: null, excepciones: [], liberable: true, descargaUrl: 'https://storage.ejemplo.test/x.xlsx', descargaNombre: 'desglose-B-0001.xlsx', pdf: false, ...extra,
 });
 const props = (lectura: Parameters<typeof PanelDetalleAtencion>[0]['lectura'], puedeDecidir: boolean) => ({
   lectura, puedeDecidir, decidir: async () => {}, hrefOperador: (id: string) => `/dashboard/operadores/${id}`, hrefCerrar: '/x', hrefLiquidacion: (id: string) => `/y/${id}`,
@@ -196,7 +196,7 @@ describe('liberar en bloque las retenidas por tipo sin regla', () => {
     ok: true as const, items: [item({ motivos: [{ tipo: 'tipo_sin_regla' as const, tipoOperador: 'rabon' }] })], pagina: 1, paginas: 1, filtradas: 1, abiertas: 1, total: 1,
     sinRegla: { ids: Array.from({ length: n }, (_, i) => `id${i}`), porTipo: { rabon: n } },
   });
-  const base = { filtro: FILTRO_ATENCION_VACIO, contexto: [] as Array<[string, string]>, mensaje: null, hrefVolver: '/x' };
+  const base = { filtro: FILTRO_ATENCION_VACIO, contexto: [] as Array<[string, string]>, mensaje: null };
 
   it('muestra el motivo con el tipo y qué hacer, y el bloque con el conteo y la confirmación', () => {
     const html = renderToStaticMarkup(<VistaAtencion {...base} lectura={lectura(3)} liberarEnBloque={async () => {}} />);

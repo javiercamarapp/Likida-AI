@@ -12,7 +12,8 @@
 import { POLIZA_PROVISIONAL } from '@/lib/likida/liquidacion_externa/poliza_provisional';
 import { bitacoraVisible } from '@/lib/likida/liquidacion_externa/desglose_contrato';
 import type { LiquidacionExterna } from '@/lib/likida/liquidacion_externa/repo';
-import type { Desglose, EntregaCorreo, Excepcion, TipoExcepcion } from '@/lib/likida/liquidacion_externa/repo_correo';
+import { conceptosLegibles } from '@/lib/likida/liquidacion_externa/conceptos_legibles';
+import type { ConfigCorreo, Desglose, EntregaCorreo, Excepcion, TipoExcepcion } from '@/lib/likida/liquidacion_externa/repo_correo';
 import type { DestinoVista, EstadoDestino } from './desgloses';
 
 export type RolDetalle = 'operador' | 'coordinador' | 'rh' | 'archivo' | 'revisor';
@@ -57,6 +58,10 @@ export interface DetalleDesglose {
   enCurso: Record<'operador' | 'coordinador' | 'rh', boolean>;
   retenido: null | { por: 'neto' | 'revision' | 'poliza_provisional'; liberable: boolean };
   excepciones: ExcepcionDetalle[];
+  /** Cuándo llegó del sistema de la flota. */
+  recibidaEn: string | null;
+  /** ¿La base guarda un PDF de esta liquidación? */
+  pdf: boolean;
   descargaUrl: string | null;
   /** `desglose-<bitacora>.xlsx`, ya saneado. */
   descargaNombre: string;
@@ -90,6 +95,8 @@ export function nombreDescarga(bitacora: string): string {
 }
 
 export interface EntradaDetalle {
+  /** La configuración de la flota: con ella los conceptos se nombran como en el Excel (renombres y renglón de viaje). Sin ella, como llegaron. */
+  config?: ConfigCorreo | null;
   liq: LiquidacionExterna;
   desglose: Desglose;
   entregas: EntregaCorreo[];
@@ -138,11 +145,11 @@ export function armarDetalle(e: EntradaDetalle): DetalleDesglose {
     }
     : null;
 
+  const conceptos = conceptosLegibles(liq.conceptos, desglose.tipoOperador, e.config ?? null);
   return {
     liquidacionId: liq.id, bitacora: bitacoraVisible(desglose), terminal: desglose.terminal, operador: liq.operadorNombre,
     periodoDesde: liq.periodoDesde, periodoHasta: liq.periodoHasta, moneda: liq.moneda, neto: liq.total, totalOrigen: desglose.totalOrigen,
-    percepciones: liq.conceptos.filter((c) => c.tipo === 'percepcion').map((c) => ({ descripcion: c.descripcion, monto: c.monto })),
-    deducciones: liq.conceptos.filter((c) => c.tipo === 'deduccion').map((c) => ({ descripcion: c.descripcion, monto: c.monto })),
+    ...conceptos, recibidaEn: liq.creadaEn ?? null, pdf: !!liq.pdfRuta,
     destinatarios, generaciones, enCurso, retenido,
     excepciones: abiertas.map((x) => ({ tipo: x.tipo, desde: x.primeraVez, ...(x.detalle && typeof x.detalle.motivo === 'string' ? { detalle: { motivo: x.detalle.motivo } } : {}) })),
     descargaUrl: e.descargaUrl, descargaNombre: nombreDescarga(bitacoraVisible(desglose)),
@@ -181,7 +188,9 @@ export async function cargarDetalle(tenantId: string, id: string): Promise<Lectu
     } catch {
       descargaUrl = null;
     }
-    return { estado: 'ok', detalle: armarDetalle({ liq, desglose: cab.valor, entregas: ent.valor, excepciones: exc.valor, descargaUrl }) };
+    // Los nombres legibles son un agregado: si la configuración no se lee, el detalle sigue con los nombres del sistema de la flota.
+    const config = await rc.leerConfigCorreo(tenantId).then((c) => (c.ok ? c.valor : null)).catch(() => null);
+    return { estado: 'ok', detalle: armarDetalle({ config, liq, desglose: cab.valor, entregas: ent.valor, excepciones: exc.valor, descargaUrl }) };
   } catch {
     return { estado: 'error' };
   }

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { OpcionViaje } from '@/lib/likida/repo_paginado';
-import './huerfanos.css';
 import { useT } from '@/lib/i18n/proveedor';
 import { operacion as operacionEs } from '@/lib/i18n/es/operacion';
 
@@ -59,7 +58,7 @@ export function ComboViaje({
   const sinResolver = texto.trim() !== '' && id === null;
 
   return (
-    <div className="rv-hf__combo">
+    <div className="liqp-combo">
       <input type="hidden" name={name} value={id ?? ''} />
       <input
         type="text"
@@ -80,9 +79,9 @@ export function ComboViaje({
         {opciones.map((o) => <option key={o.id} value={o.etiqueta} />)}
       </datalist>
       {fallo ? (
-        <p className="rv-hf__aviso" data-tono="bad" role="status">{t('hf.combo.error')}</p>
+        <p className="sm liqp-neg" role="status">{t('hf.combo.error')}</p>
       ) : sinResolver ? (
-        <p className="rv-hf__aviso" data-tono="warn" role="status">{t('hf.combo.elige')}</p>
+        <p className="muted sm" role="status">{t('hf.combo.elige')}</p>
       ) : null}
     </div>
   );

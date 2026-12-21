@@ -23,7 +23,9 @@ vi.mock('@/lib/supabase/admin', () => {
   return { supabaseAdmin: () => q };
 });
 
-import ConfiguracionPage from './page';
+// 21-dic-2026: la pantalla se volvió la sección que monta Liquidaciones → Configuración; se prueba la sección, que es quien lee y guarda.
+import { SeccionParametros } from './seccion';
+const ConfiguracionPage = async (p: { searchParams: Promise<Record<string, string>> }) => SeccionParametros({ sp: await p.searchParams, tenantId: 't-1' });
 const sp = { searchParams: Promise.resolve({}) };
 beforeEach(() => { d.ordenes.length = 0; d.logs.length = 0; });
 

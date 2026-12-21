@@ -13,7 +13,7 @@ import {
 import { getConfig, type LikidaConfig } from '@/lib/likida/config';
 import { traerResumenCostoIaTenant } from '@/lib/likida/costos';
 import { VistaAgenteLiquidacion, type ExtraAgenteLiquidacion } from './vista';
-import { puedeAdministrar } from '@/lib/auth/permisos';
+import { puedeAdministrar, puedeExportar } from '@/lib/auth/permisos';
 import { validarUmbralConfianza, guardarEstrategiaAgente } from '@/lib/likida/agentes/estrategia';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { revalidatePath } from 'next/cache';
@@ -35,22 +35,23 @@ import { SeccionCargas } from './cargas';
 import { decodificarCursor, codificarCursor } from '@/app/api/v1/_comun';
 import { SeccionExternas, leerFiltroExterno, leerMensajeExterno } from './externas';
 import {
-  SeccionDesgloses, VistaDesgloses, PanelDetalleDesglose, SeccionExcepciones, TOPE_EXCEPCIONES, TOPE_SIN_POLIZA, leerMensajeDesglose,
+  SeccionDesgloses, PanelDetalleDesglose, CifrasDesgloses, TarjetaCuadre, TOPE_SIN_POLIZA, leerMensajeDesglose,
   leerFiltroDesglose, leerDia, destinosDe, cumpleFiltro,
   type FiltroDesglose, type FilaDesglose, type FilaSinPoliza, type FichasDesgloses, type LecturaDesgloses,
 } from './desgloses';
 import {
   listarDesgloses, entregasDe, contarParaInsights, listarExcepciones, leerConfigCorreo, leerResumenLiquidaciones, type CursorLista,
-  contarDesglosesEnviadosRhDesde, contarExcepcionesAbiertasPorTipo,
+  contarDesglosesEnviadosRhDesde, contarOperadoresSinCorreo, leerLlegadasDesde,
 } from '@/lib/likida/liquidacion_externa/repo_correo';
-import { contarAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
+import { resumirAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
+import { resumirCorrida, type ResumenCorrida } from '@/lib/likida/liquidacion_externa/resumen_corrida';
+import { Icono as IconoProto } from '@/app/ui-proto/iconos';
+import { MarcoLiquidaciones } from './marco-liquidaciones';
 import { FraseDiaCorreo, FraseDiaWhatsapp } from './frase-dia';
 import type { TrAgentes } from '@/app/dashboard/agentes/i18n-agentes';
 import { hoyMx, inicioDiaMx, finDiaMx } from '@/lib/formato';
 import { cargarDetalle, leerIdDetalle } from './detalle_desglose';
-import { PaginaConteosNomina } from './conteos-nomina';
 import { TotalNetoDelMes, leerTotalNetoDelMes } from './total-neto';
-import { EnlaceAtencion, EnlaceAtencionContado } from './enlace-atencion';
 import type { Metadata } from 'next';
 import { getT, idiomaActual } from '@/lib/i18n/servidor';
 export async function generateMetadata(): Promise<Metadata> {
@@ -147,16 +148,6 @@ function volverAlDetalle(contexto: Array<[string, string]>, id: string | null, c
   redirect(`/dashboard/agentes/liquidacion?${new URLSearchParams(params).toString()}#detalle-desglose`);
 }
 
-/** Las excepciones abiertas de la flota (las 50 más recientes; pide una más para que la sección avise «hay más»). `null` = no se pudo leer: jamás «sin excepciones». */
-async function cargarExcepciones(tenantId: string) {
-  try {
-    const r = await listarExcepciones(tenantId, { limite: TOPE_EXCEPCIONES + 1 });
-    return r.ok ? r.valor : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * La lista de desgloses con el estado de cada destinatario. Con un filtro por estado o por fecha, el estado de entrega vive en otra
  * tabla: se leen lotes acotados (máximo `MAX_LOTES`) hasta juntar una página, y el cursor continúa donde se dejó de mirar. Si algo de
@@ -204,7 +195,7 @@ async function cargarDesgloses(
         const fila: FilaDesglose = {
           liquidacionId: d.liquidacionExternaId, bitacora: bitacoraVisible(d), operador: liq?.operadorNombre ?? null,
           periodoDesde: liq?.periodoDesde ?? null, periodoHasta: liq?.periodoHasta ?? null, neto: liq?.neto ?? null,
-          moneda: liq?.moneda ?? 'MXN', terminal: d.terminal || null, destinos: destinosDe(ent.valor, d.retenidaMotivo, { soloRh }),
+          moneda: liq?.moneda ?? 'MXN', creadoEn: d.creadoEn, terminal: d.terminal || null, destinos: destinosDe(ent.valor, d.retenidaMotivo, { soloRh }),
         };
         return { d, fila };
       }));
@@ -273,10 +264,9 @@ export default async function PaginaAgenteLiquidacion({
   const tr = await getT('agentes');
   const { tenantId, rol } = await resolverTenantEfectivo('/dashboard/agentes/liquidacion', sp);
   if (!puedeVerRuta(rol, '/dashboard/agentes/liquidacion')) redirect('/dashboard');
-  // `nomina` (0949): en el canal de fotos (WhatsApp) sigue viendo SOLO conteos, antes de leer nada más (`conteos-nomina.tsx`). Con el
-  // canal de correo (Fase 3, D1/D5) ve los desgloses con su neto y sus renglones, y el total neto del mes.
+  // `nomina` (0949): ve los desgloses con su neto y sus renglones SIEMPRE, también en una flota con el canal de WhatsApp (decisión del
+  // dueño, 21-dic-2026; antes ahí veía solo conteos). La pantalla del flujo de fotos (firma, cola, estrategia) sigue sin abrírsele.
   const nomina = esRolNomina(rol);
-  if (nomina && (await canalDeLaFlota(tenantId)) === 'whatsapp') return <PaginaConteosNomina tenantId={tenantId} />;
 
   const base = sp.tenant ? `?tenant=${sp.tenant}` : sp.vista ? `?vista=${sp.vista}` : '';
   const flash = await leerFlash('/dashboard/agentes/liquidacion');
@@ -375,14 +365,23 @@ export default async function PaginaAgenteLiquidacion({
   // ── DESGLOSE POR CORREO (T-A1-28) ───────────────────────────────────────
   // Una flota con el canal en correo ve la lista de desgloses EN LUGAR de los KPIs, la cola y la estrategia del flujo de fotos (se
   // ocultan, no se borran: otras flotas siguen igual). Sin configuración guardada el canal es `whatsapp` y todo queda como hoy.
-  if ((await canalDeLaFlota(tenantId)) !== 'whatsapp') {
+  if (nomina || (await canalDeLaFlota(tenantId)) !== 'whatsapp') {
     const filtroDes: FiltroDesglose | null = leerFiltroDesglose(sp.des_estado);
     const desdeDes = leerDia(sp.des_desde);
     const hastaDes = leerDia(sp.des_hasta);
     const cursorDes = sp.des_cursor ? decodificarCursor(sp.des_cursor) : null;
     // Fase 4a: las fichas se leen UNA vez y las comparten la tira de cifras y la frase del día; «Atención» también se cuenta una vez.
     const pFichas = fichasDesgloses(tenantId);
-    const pAtencion = contarAtencion(tenantId);
+    const pResumen = resumirAtencion(tenantId);
+    const pAtencion = pResumen.then((r) => r?.abiertas ?? null);
+    const pEnviadas = contarDesglosesEnviadosRhDesde(tenantId, inicioDiaMx(hoyMx())).catch(() => null);
+    const pCuadre = leerLlegadasDesde(tenantId, inicioDiaMx(hoyMx())).then((l) => resumirCorrida(l)).catch(() => null);
+    const pSinCorreo = contarOperadoresSinCorreo(tenantId).catch(() => null);
+    const perfilDes = await perfilDeTenant(tenantId);
+    const administra = puedeVerArea(rol, 'administracion');
+    // El CSV y el PDF salen de `/api/export/liquidaciones-externas`, que vuelve a exigir área de dinero y permiso de exportar.
+    const exporta = puedeVerArea(rol, 'dinero') && puedeExportar(rol);
+    const deTenant = contexto.filter(([k]) => k === 'tenant');
     const lectura = cargarDesgloses(tenantId, filtroDes, desdeDes, hastaDes, cursorDes, pFichas);
     const idDetalle = leerIdDetalle(sp.des_det);
     const paramsLista: Array<[string, string]> = [
@@ -390,47 +389,53 @@ export default async function PaginaAgenteLiquidacion({
       ...(desdeDes ? [['des_desde', desdeDes] as [string, string]] : []),
       ...(hastaDes ? [['des_hasta', hastaDes] as [string, string]] : []),
     ];
+    const hoy = hoyMx();
+    const csv = new URLSearchParams([...deTenant, ['desde', desdeDes ?? hoyMx(new Date(Date.parse(inicioDiaMx(hoy)) - 29 * DIA_MS))], ['hasta', hastaDes ?? hoy]]);
     return (
-      <VistaDesgloses tr={tr}
-        atencion={<Bloque mensaje={tx('atn.error')} esqueleto={null}><EnlaceAtencionEsperado n={pAtencion} contexto={contexto} tr={tr} /></Bloque>}
-        frase={
+      <MarcoLiquidaciones
+        activa="desgloses" rol={rol} tenantId={tenantId} sufijo={sufijo} atencion={pAtencion}
+        sub={
           <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={null}>
-            <FraseDiaCorreo tr={tr} recibidosHoy={pFichas.then((f) => f.recibidosHoy)} esperan={pAtencion}
-              enviadosRhHoy={contarDesglosesEnviadosRhDesde(tenantId, inicioDiaMx(hoyMx())).catch(() => null)} />
-            {nomina && (
-              <Bloque mensaje={(await getT('dashboard_b')).t('lq.neto_error')} esqueleto={null}>
-                <TotalNetoDelMes totales={leerTotalNetoDelMes(tenantId)} />
-              </Bloque>
+            <FraseDiaCorreo tr={tr} recibidosHoy={pFichas.then((f) => f.recibidosHoy)} esperan={pAtencion} enviadosRhHoy={pEnviadas} />
+          </Bloque>
+        }
+        acciones={(
+          <>
+            {administra && (
+              <SeccionCargas tr={tr}
+                acciones={{ desgloses: subirDesglosesExportados, contactos: subirContactosOperadores }}
+                aviso={flash.aviso ?? null} error={flash.error ?? null} detalle={flash.detalle ?? null}
+              />
             )}
+            {exporta && <a className="btn btn-s" href={`/api/export/liquidaciones-externas?${csv.toString()}`}><IconoProto nombre="download" />{tx('rest.exportar_csv')}</a>}
+          </>
+        )}
+      >
+        <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={<EsqTabla filas={2} />}>
+          <CifrasEsperadas fichas={pFichas} resumen={pResumen} sinCorreo={pSinCorreo} contexto={contexto} tr={tr}
+            hrefSinCorreo={puedeVerRuta(rol, '/dashboard/operadores', perfilDes) ? `/dashboard/operadores${sufijo}` : null} />
+        </Bloque>
+        <Bloque mensaje={tx('liqp.cuadre.error')} esqueleto={null}>
+          <CuadreEsperado resumen={pCuadre} enviadas={pEnviadas} tr={tr} />
+        </Bloque>
+        {nomina && (
+          <Bloque mensaje={(await getT('dashboard_b')).t('lq.neto_error')} esqueleto={null}>
+            <TotalNetoDelMes totales={leerTotalNetoDelMes(tenantId)} />
           </Bloque>
-        }
-        desgloses={
-          <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={<EsqTabla filas={5} />}>
-            <SeccionDesgloses lectura={lectura} filtro={filtroDes} desde={desdeDes} hasta={hastaDes} contexto={contexto} />
-          </Bloque>
-        }
-        cargas={
-          <SeccionCargas tr={tr}
-            acciones={{ desgloses: subirDesglosesExportados, contactos: subirContactosOperadores }}
-            aviso={flash.aviso ?? null} error={flash.error ?? null} detalle={flash.detalle ?? null}
-            puedeCargar={puedeVerArea(rol, 'administracion')}
-          />
-        }
-        detalle={idDetalle && (
-          <Bloque mensaje={tx('rest.no_se_pudo_leer_el_detalle')} esqueleto={<EsqTabla filas={5} />}>
+        )}
+        <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={<EsqTabla filas={5} />}>
+          <SeccionDesgloses lectura={lectura} filtro={filtroDes} desde={desdeDes} hasta={hastaDes} contexto={contexto} />
+        </Bloque>
+        {idDetalle && (
+          <Bloque mensaje={tx('rest.no_se_pudo_leer_el_detalle')} esqueleto={null}>
             <PanelDetalleDesglose
               lectura={cargarDetalle(tenantId, idDetalle)} acciones={{ reenviar: reenviarDesgloseExterno, liberar: liberarEnvioExterno }}
               mensaje={leerMensajeDesglose(sp.des_msg, tx)} contexto={contexto} params={paramsLista}
+              hrefPdf={exporta ? (id) => `/api/export/liquidaciones-externas?${new URLSearchParams([...deTenant, ['pdf', id]]).toString()}` : null}
             />
           </Bloque>
         )}
-        excepciones={
-          <Bloque mensaje={tx('vigia.vista.no_se_pudieron_leer_las')} esqueleto={<EsqTabla filas={3} />}>
-            <SeccionExcepciones excepciones={cargarExcepciones(tenantId)} contexto={contexto}
-              porTipo={contarExcepcionesAbiertasPorTipo(tenantId).catch(() => null)} />
-          </Bloque>
-        }
-      />
+      </MarcoLiquidaciones>
     );
   }
 
@@ -654,11 +659,13 @@ export default async function PaginaAgenteLiquidacion({
     }
   }
 
+  // El flujo de fotos por WhatsApp no está en el prototipo: conserva sus piezas (envoltura legada) bajo el encabezado y las pestañas nuevas.
   return (
+    <MarcoLiquidaciones activa="desgloses" rol={rol} tenantId={tenantId} sufijo={sufijo}
+      sub={<Bloque mensaje={tx('rest.no_se_pudieron_leer_las_liquidaciones')} esqueleto={null}><FraseDiaWhatsapp kpis={pKpis} tr={tr} /></Bloque>}>
+    <div data-ui="v2" className="tema-neutro sk-legado">
     <VistaAgenteLiquidacion
       tr={tr}
-      atencion={<Bloque mensaje={tx('atn.error')} esqueleto={null}><EnlaceAtencionContado tenantId={tenantId} contexto={contexto} tr={tr} /></Bloque>}
-      frase={<Bloque mensaje={tx('rest.no_se_pudieron_leer_las_liquidaciones')} esqueleto={null}><FraseDiaWhatsapp kpis={pKpis} tr={tr} /></Bloque>}
       kpis={pKpis}
       liquidaciones={pLiqs}
       cola={{ cola: pCola, filtros, terminales: pTerminales, buscar: buscarFiltro, contexto, sufijo }}
@@ -689,6 +696,8 @@ export default async function PaginaAgenteLiquidacion({
         </>
       }
     />
+    </div>
+    </MarcoLiquidaciones>
   );
 }
 
@@ -701,7 +710,16 @@ async function BloqueEstrategia({ pConfig, accion }: {
   return <FormaEstrategiaLiquidacion accion={accion} umbralActual={config.agentes.liquidacion.umbralConfianza} />;
 }
 
-/** «N necesitan atención» con el conteo ya pedido por la página (el mismo de la frase del día: una sola lectura). */
-async function EnlaceAtencionEsperado({ n, contexto, tr }: { n: Promise<number | null>; contexto: Array<[string, string]>; tr: TrAgentes }) {
-  return <EnlaceAtencion n={await n} contexto={contexto} tr={tr} />;
+async function CifrasEsperadas({ fichas, resumen, sinCorreo, contexto, hrefSinCorreo, tr }: {
+  fichas: Promise<FichasDesgloses>; resumen: ReturnType<typeof resumirAtencion>; sinCorreo: Promise<number | null>;
+  contexto: Array<[string, string]>; hrefSinCorreo: string | null; tr: TrAgentes;
+}) {
+  const [f, r, s] = await Promise.all([fichas, resumen, sinCorreo]);
+  return <CifrasDesgloses tr={tr} contexto={contexto} hrefSinCorreo={hrefSinCorreo}
+    cifras={{ fichas: f, retenidas: r && { esperan: r.retenidasEsperan, historicas: r.retenidasHistoricas }, sinCorreo: s }} />;
+}
+
+async function CuadreEsperado({ resumen, enviadas, tr }: { resumen: Promise<ResumenCorrida | null>; enviadas: Promise<number | null>; tr: TrAgentes }) {
+  const [r, e] = await Promise.all([resumen, enviadas]);
+  return <TarjetaCuadre resumen={r} enviadas={e} tr={tr} />;
 }
