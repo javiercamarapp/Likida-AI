@@ -71,6 +71,9 @@ describe('/admin/back-office/comisiones', () => {
     expect(h).toContain('Ana Vendedora');
     expect(h).toContain('ana@example.test');
     expect(h).toContain('$0.00');
+    // La frase de la página lleva la cifra real del mes (cero REAL: tablas legibles, sin movimientos).
+    expect(h).not.toContain('Devengado por mes'); // sin un solo devengo no hay gráficas vacías
+    expect(h).toMatch(/Noviembre de 2026: \$0\.00 devengado y \$0\.00 por pagar a 1 vendedor; 0 pagos en curso\./);
     expect(readFileSync(join(process.cwd(), 'src/app/admin/back-office/comisiones/page.tsx'), 'utf8')).not.toContain('<h1');
   });
 });

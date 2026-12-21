@@ -980,4 +980,6 @@ export const admin_backoffice = {
   'pul9.paquete_sin_rfc': 'Sin RFC propio',
   'pul9.ent_sin_tabla': 'La tabla de la entidad aún no existe en esta base: la migración se aplica con autorización.',
   'pul9.pagos_total_nota': '{a} autorizados · {b} en borrador. Un pago sin CFDI de honorarios no se autoriza.',
+  'comis17.frase': '{mes}: {devengado} devengado y {porPagar} por pagar entre {n} vendedores; {pagos} pagos en curso.',
+  'comis17.frase_uno': '{mes}: {devengado} devengado y {porPagar} por pagar a {n} vendedor; {pagos} pagos en curso.',
 } as const;

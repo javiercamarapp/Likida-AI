@@ -33,6 +33,9 @@ function periodoDeParametro(mes: string | undefined, actual: string): string {
   return esPeriodoValido(cand) && cand <= actual ? cand : actual;
 }
 
+/** «diciembre de 2026» abre la frase: primera letra en mayúscula. */
+const mayuscula = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
 const pctTexto = (bps: readonly number[]): string => (bps.length === 0 ? '—' : bps.map((b) => `${b / 100} %`).join(' / '));
 
 export default async function ComisionesPage({ searchParams }: { searchParams?: Promise<{ mes?: string }> }) {
@@ -69,15 +72,26 @@ export default async function ComisionesPage({ searchParams }: { searchParams?: 
     { etiqueta: t('comis.c_base'), valor: mxn(suma((f) => f.cobradoBaseCent) / 100), nota: t('comis.c_base_nota') },
     { etiqueta: t('comis.c_devengado'), valor: mxn(suma((f) => f.devengadoCent) / 100), serie: mesesGrafica.map((m) => (m.montoCent === null ? null : m.montoCent / 100)) },
     { etiqueta: t('comis.c_ajustes'), valor: mxn(suma((f) => f.clawbackCent) / 100), nota: t('comis.c_ajustes_nota') },
-    { etiqueta: t('comis.c_por_pagar'), valor: mxn(suma((f) => f.saldo.porPagarCent) / 100), nota: suma((f) => f.saldo.arrastreCent) > 0 ? t('comis.c_arrastre', { monto: mxn(suma((f) => f.saldo.arrastreCent) / 100) }) : undefined },
     {
-      etiqueta: t('comis.c_pagos'), valor: pagosVivos.filter((p) => p.estado === 'autorizado' || p.estado === 'borrador').length,
-      nota: t('pul9.pagos_total_nota', { a: pagosVivos.filter((p) => p.estado === 'autorizado').length, b: pagosVivos.filter((p) => p.estado === 'borrador').length }),
+      etiqueta: t('comis.c_por_pagar'), valor: mxn(suma((f) => f.saldo.porPagarCent) / 100),
+      // Los pagos en curso (antes una quinta cifra) viven en la nota de «por pagar»: la tira lleva cuatro cifras como todas las páginas.
+      nota: [
+        t('pul9.pagos_total_nota', { a: pagosVivos.filter((p) => p.estado === 'autorizado').length, b: pagosVivos.filter((p) => p.estado === 'borrador').length }),
+        suma((f) => f.saldo.arrastreCent) > 0 ? t('comis.c_arrastre', { monto: mxn(suma((f) => f.saldo.arrastreCent) / 100) }) : null,
+      ].filter(Boolean).join(' '),
     },
   ]), t('gastos.observado')) : uniformes([
     { etiqueta: t('comis.c_base'), ...sinDato }, { etiqueta: t('comis.c_devengado'), ...sinDato }, { etiqueta: t('comis.c_ajustes'), ...sinDato },
-    { etiqueta: t('comis.c_por_pagar'), ...sinDato }, { etiqueta: t('comis.c_pagos'), ...sinDato },
+    { etiqueta: t('comis.c_por_pagar'), ...sinDato },
   ]);
+  // La frase de la página lleva la cifra real del mes; sin lectura completa, la frase general (el aviso dice por qué).
+  const pagosEnCurso = pagosVivos.filter((p) => p.estado === 'autorizado' || p.estado === 'borrador').length;
+  const apoyo = completo
+    ? t(filas.length === 1 ? 'comis17.frase_uno' : 'comis17.frase', {
+      mes: mayuscula(etiquetaMes(periodo, idioma)), devengado: mxn(suma((f) => f.devengadoCent) / 100),
+      porPagar: mxn(suma((f) => f.saldo.porPagarCent) / 100), n: filas.length, pagos: pagosEnCurso,
+    })
+    : t('comis.apoyo');
 
   const sinTablas = [vendedores, movs, pagos].some((l) => l.estado === 'no_disponible');
   const sinCobros = completo && clientes.estado === 'ok' && clientes.dato.length === 0;
@@ -113,11 +127,14 @@ export default async function ComisionesPage({ searchParams }: { searchParams?: 
     </FilaTarjetas>
   );
 
-  const graficas = [
+  // Sin un solo devengo (ni en el mes ni en los seis de la serie) las dos gráficas serían marcos vacíos: no se pintan; la tabla ya dice el
+  // cero real por vendedor y el aviso de arriba dice por qué.
+  const hayDevengo = mesesGrafica.some((m) => (m.montoCent ?? 0) !== 0) || filas.some((f) => f.devengadoCent !== 0);
+  const graficas = !completo || hayDevengo ? [
     <Tarjeta key="mes" titulo={t('comis.g_por_mes')} estado={movs.estado === 'ok' ? 'ok' : movs.estado === 'error' ? 'error' : 'vacio'} mensaje={t('bo.no_disponible')} detalle={t('comis.sin_tabla_detalle')} reintentar>
       <Columnas
         datos={mesesGrafica.map((m) => ({ etiqueta: `${m.periodo.slice(5, 7)}/${m.periodo.slice(2, 4)}`, valor: m.montoCent === null ? null : m.montoCent / 100 }))}
-        etiqueta={t('comis.g_por_mes')} formato="mxnCompacto" matiz={2} alto={120} variacion={false} vacio={t('comis.g_sin_movimientos')}
+        etiqueta={t('comis.g_por_mes')} formato="mxnCompacto" tinta="neutra" alto={120} variacion={false} vacio={t('comis.g_sin_movimientos')}
       />
       <p className="adm-din-nota">{t('comis.g_por_mes_nota')}</p>
     </Tarjeta>,
@@ -126,16 +143,16 @@ export default async function ComisionesPage({ searchParams }: { searchParams?: 
         <p className="adm-din-nota">{t('comis.g_sin_devengo')}</p>
       ) : (
         <BarList
-          etiqueta={t('comis.g_por_vendedor')} matiz={2}
+          etiqueta={t('comis.g_por_vendedor')}
           items={filas.filter((f) => f.devengadoCent !== 0).map((f) => ({ clave: f.vendedorId, etiqueta: f.nombre, valor: f.devengadoCent / 100, texto: mxn(f.devengadoCent / 100) }))}
         />
       )}
     </Tarjeta>,
-  ];
+  ] : [];
 
   return (
     <EsqueletoPanelCifras
-      titulo={t('pul9.h_comisiones')} apoyo={t('comis.apoyo')} etiquetaCifras={t('comis.c_etiqueta')}
+      titulo={t('pul9.h_comisiones')} apoyo={apoyo} etiquetaCifras={t('comis.c_etiqueta')}
       avisos={avisos} cifras={cifras} graficas={graficas} variante="8-4"
     >
       <Tarjeta

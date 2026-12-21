@@ -979,4 +979,6 @@ export const admin_backoffice: Record<keyof typeof admin_backofficeEs, string> =
   'pul9.paquete_sin_rfc': 'No own RFC',
   'pul9.ent_sin_tabla': 'The entity table does not exist in this database yet: the migration is applied with authorization.',
   'pul9.pagos_total_nota': '{a} authorized · {b} in draft. A payment without a fee CFDI is not authorized.',
+  'comis17.frase': '{mes}: {devengado} accrued and {porPagar} to pay across {n} sales reps; {pagos} payments in progress.',
+  'comis17.frase_uno': '{mes}: {devengado} accrued and {porPagar} to pay to {n} sales rep; {pagos} payments in progress.',
 };
