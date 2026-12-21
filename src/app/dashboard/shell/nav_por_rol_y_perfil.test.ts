@@ -101,7 +101,8 @@ describe.each(ROLES)('rol %s', (rol) => {
     it('el menú no esconde ninguna pantalla que el rol abre (salvo el panel del contador —el Resumen de otro rol—, la redirección y el asistente de otro perfil)', () => {
       const alcanzables = new Set(hrefsConPestanas(menu));
       // `puesta-en-marcha` (Pasos) es el asistente de las flotas CON perfil; sin perfil la flota usa el Checklist (arranque).
-      const exentas = new Set(['/dashboard/integraciones', '/dashboard/contador', ...(perfil ? [] : ['/dashboard/puesta-en-marcha'])]);
+      // `/dashboard/mapa` solo redirige a Viajes en vivo desde la Fase 4c (se fusionó con En vivo): ⌘K lo encuentra por alias.
+      const exentas = new Set(['/dashboard/integraciones', '/dashboard/contador', '/dashboard/mapa', ...(perfil ? [] : ['/dashboard/puesta-en-marcha'])]);
       // Una pantalla que cuelga de la ruta de una pestaña (`/vigia/sin-atender` bajo `/vigia`) se alcanza desde esa pestaña. Las retiradas A
       // PROPÓSITO del menú del cliente (propuesta cerrada §4) siguen vivas por URL pero ya no se ofrecen; la lista es cerrada y se nombra aquí.
       const cuelga = (h: string) => [...alcanzables].some((a) => a !== '/dashboard' && h.startsWith(`${a}/`));
