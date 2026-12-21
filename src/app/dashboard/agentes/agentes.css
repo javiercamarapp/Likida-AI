@@ -82,7 +82,8 @@
    El filete NO lo da el rótulo: aquí no lo lleva ninguna celda, con o sin `data-matiz`. Se activa con la clase `rv-ag-sin-filete` en un contenedor, o con la marca
    oculta `.rv-ag-sin-filete-marca` dentro del esqueleto. (pedido_compartido: que `matizDeEtiqueta` no marque celdas sueltas y que `Cifra` dibuje la barra/pista.) */
 [data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi.rv-kpi { border-top-width: 0; min-height: 0; gap: 6px; }
-[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__etq { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* El rótulo nunca se corta con «…» (pulido 21-dic-2026: «MONTO COMPROB…» a 390): si no cabe en una línea, baja a la segunda. */
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__etq { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; min-width: 0; }
 /* Orden de la celda: rótulo, cifra, barra segmentada (si hay datos que segmentar), nota y pie. */
 [data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi > .rv-kpi__cab { order: 0; }
 [data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi > .rv-kpi__fila { order: 1; }

@@ -196,7 +196,7 @@ describe.skipIf(SIN_NAVEGADOR)('Filtros LF · comportamiento en Chromium', { tim
     expect(await p.evaluate(() => (window as unknown as { __navegaciones: string[] }).__navegaciones)).toEqual(['/v?f=abiertos&q=a']);
     await p.close();
   });
-  it('1440 y 390: UNA fila; controles de 32 px (36 en móvil); la fila se desplaza en horizontal', async () => {
+  it('1280: UNA fila de controles de 32 px; 390: controles de 36 que se APILAN sin desplazarse de lado (pulido 21-dic-2026)', async () => {
     for (const [ancho, alto] of [[1280, 32], [390, 36]] as const) {
       const p = await abrir(ancho);
       const r = await p.evaluate(() => {
@@ -205,9 +205,10 @@ describe.skipIf(SIN_NAVEGADOR)('Filtros LF · comportamiento en Chromium', { tim
         return { altos: cs.map((c) => Math.round(c.height)), tops: cs.map((c) => Math.round(c.top)), desplaza: z.scrollWidth > z.clientWidth, barra: document.querySelector('.rv-filtros')!.getBoundingClientRect().height };
       });
       expect(new Set(r.altos)).toEqual(new Set([alto]));
-      expect(Math.max(...r.tops) - Math.min(...r.tops)).toBeLessThanOrEqual(2);
-      expect(r.barra).toBeLessThanOrEqual(48);
-      if (ancho === 390) expect(r.desplaza).toBe(true);
+      if (ancho === 390) { expect(r.desplaza).toBe(false); } else {
+        expect(Math.max(...r.tops) - Math.min(...r.tops)).toBeLessThanOrEqual(2);
+        expect(r.barra).toBeLessThanOrEqual(48);
+      }
       await p.close();
     }
   });

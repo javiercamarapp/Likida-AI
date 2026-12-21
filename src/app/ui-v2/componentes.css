@@ -429,6 +429,15 @@
 [data-ui="v2"] .rv-filtros__derecha { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
 [data-ui="v2"] .rv-filtros__fuentes { font-size: var(--t-small); color: var(--muted); white-space: nowrap; }
 [data-ui="v2"] .rv-filtros__avanzados { display: grid; gap: 8px; min-width: 260px; }
+/* Móvil (pulido 21-dic-2026, guía de páginas: una columna, nada cortado, sin scroll horizontal): bajo 640 px los filtros ya no se desplazan de lado
+   ni se cortan en el borde («Desde» a medias): se APILAN en filas y cada control cabe en el ancho. «Filtros» y «Limpiar» van al final. */
+@media (max-width: 639.98px) {
+  [data-ui="v2"] .rv-filtros { flex-wrap: wrap; }
+  [data-ui="v2"] .rv-filtros__chips { flex: 1 1 100%; flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
+  [data-ui="v2"] .rv-filtros__chips > * { flex: 0 1 auto; max-width: 100%; min-width: 0; }
+  [data-ui="v2"] .rv-filtros__chips > :is(.rv-fl--buscar, .rv-fl--fecha, .rv-fl--campo) { flex: 1 1 100%; width: auto; }
+  [data-ui="v2"] .rv-filtros__chips > :is(.rv-fl--buscar, .rv-fl--fecha, .rv-fl--campo) input { flex: 1 1 auto; width: auto; min-width: 0; }
+  [data-ui="v2"] .rv-filtros__derecha:empty { display: none; }
 }
 [data-ui="v2"] .rv-fl {
   position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; height: var(--ctl-h, 32px); min-height: var(--ctl-h, 32px); max-width: 100%; padding: 0 10px;

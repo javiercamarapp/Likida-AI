@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { SessionTenant } from '@/lib/auth/session';
 import { getT } from '@/lib/i18n/servidor';
 import { aceptacionesDeFlota, pendientesDeUsuario } from '@/lib/legal/aceptacion';
+import './estados.css';
 
 /**
  * El aviso NO bloqueante del layout: si el dueño todavía no aceptó la versión
@@ -20,9 +21,13 @@ export async function AvisoLegalPendiente({ sesion }: { sesion: Pick<SessionTena
   }
   const { t } = await getT('dashboard_a');
   return (
-    <div role="note" className="mt-3 rounded-lg px-3 py-2 text-[12px]" style={{ border: '1px solid var(--line)', color: 'var(--muted)' }}>
-      {t('legal.falta')}{' '}
-      <Link href="/dashboard/legal" className="underline font-medium">{t('legal.revisar')}</Link>
-    </div>
+    // Una línea sobria con punto de estado (pulido 21-dic-2026), sin caja: el lenguaje de `LineaEstado`.
+    <p role="note" className="rv-aviso-legal">
+      <i aria-hidden="true" className="rv-aviso-legal__punto" />
+      <span>
+        {t('legal.falta')}{' '}
+        <Link href="/dashboard/legal">{t('legal.revisar')}</Link>
+      </span>
+    </p>
   );
 }

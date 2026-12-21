@@ -220,7 +220,7 @@ describe.skipIf(SIN_NAVEGADOR)('B4 · PanelLateral', () => {
 
 describe.skipIf(SIN_NAVEGADOR)('B4 · BarraFiltros', () => {
   for (const ancho of [1440, 390]) {
-    it(`${ancho}: UNA fila de ≤ 48 px (no apila filtros)`, async () => {
+    it(`${ancho}: ${ancho === 390 ? 'los filtros se apilan sin desplazarse de lado (pulido 21-dic-2026)' : 'UNA fila de ≤ 48 px'}`, async () => {
       const p = await abrir(ancho);
       const r = await p.evaluate(() => {
         const b = document.querySelector('.rv-filtros')!;
@@ -228,9 +228,10 @@ describe.skipIf(SIN_NAVEGADOR)('B4 · BarraFiltros', () => {
         const chips = document.querySelector('.rv-filtros__chips') as HTMLElement;
         return { alto: b.getBoundingClientRect().height, tops: hijos, desplaza: chips.scrollWidth > chips.clientWidth };
       });
-      expect(r.alto).toBeLessThanOrEqual(48);
-      expect(Math.max(...r.tops) - Math.min(...r.tops)).toBeLessThanOrEqual(8);
-      if (ancho === 390) expect(r.desplaza).toBe(true); // los chips se desplazan en horizontal, no se apilan
+      if (ancho === 390) { expect(r.desplaza).toBe(false); } else { // bajo 640 px se apilan: nada se corta ni se desplaza de lado
+        expect(r.alto).toBeLessThanOrEqual(48);
+        expect(Math.max(...r.tops) - Math.min(...r.tops)).toBeLessThanOrEqual(8);
+      }
       await p.close();
     });
   }
