@@ -11,8 +11,8 @@ import { ORIGENES_MAPA } from '@/lib/seguridad/csp';
 const RAIZ = join(__dirname, '..', '..', '..', '..');
 
 describe('mapa de seguimiento: estilos', () => {
-  it('el control segmentado ofrece exactamente Claro / Mapa / Oscuro / Satélite, en ese orden', () => {
-    expect(ESTILOS_MAPA.map((e) => e.etiqueta)).toEqual(['Claro', 'Mapa', 'Oscuro', 'Satélite']);
+  it('el control segmentado ofrece exactamente claro / mapa / oscuro / satélite, en ese orden', () => {
+    expect(ESTILOS_MAPA).toEqual(['claro', 'mapa', 'oscuro', 'satelite']);
   });
 
   it('Claro, Mapa y Oscuro son los estilos de OpenFreeMap (positron, liberty, dark)', () => {

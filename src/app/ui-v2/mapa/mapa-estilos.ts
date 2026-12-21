@@ -13,12 +13,8 @@ import type { StyleSpecification, FillExtrusionLayerSpecification } from 'maplib
 
 export type ClaveEstiloMapa = 'claro' | 'mapa' | 'oscuro' | 'satelite';
 
-export const ESTILOS_MAPA: ReadonlyArray<{ clave: ClaveEstiloMapa; etiqueta: string }> = [
-  { clave: 'claro', etiqueta: 'Claro' },
-  { clave: 'mapa', etiqueta: 'Mapa' },
-  { clave: 'oscuro', etiqueta: 'Oscuro' },
-  { clave: 'satelite', etiqueta: 'Satélite' },
-];
+/** El orden del control segmentado: Claro / Mapa / Oscuro / Satélite. Los rótulos llegan traducidos en `TextosMapa`. */
+export const ESTILOS_MAPA: readonly ClaveEstiloMapa[] = ['claro', 'mapa', 'oscuro', 'satelite'];
 
 export const HOST_OPENFREEMAP = 'https://tiles.openfreemap.org';
 export const HOST_SATELITE = 'https://tiles.maps.eox.at';

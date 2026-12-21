@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import type { PropsMapaSeguimiento } from './mapa-tipos';
 import './mapa-seguimiento.css';
 
-export type { CamionEnMapa, RutaEnMapa, PropsMapaSeguimiento } from './mapa-tipos';
+export type { CamionEnMapa, RutaEnMapa, PropsMapaSeguimiento, TextosMapa } from './mapa-tipos';
 
 // MapLibre pesa ~1 MB y solo existe en el navegador: se carga diferido y sin SSR. Mientras llega, un lienzo gris del mismo
 // alto (sin texto de relleno ni animación) para que la página no salte.

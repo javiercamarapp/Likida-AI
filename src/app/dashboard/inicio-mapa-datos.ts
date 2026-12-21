@@ -1,0 +1,97 @@
+import { acotada } from '@/lib/likida/presupuesto';
+import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getUltimasPosiciones, type UltimaPosicion } from '@/lib/likida/comercial';
+import { resolverCiudad } from '@/lib/likida/geo/ciudades';
+import { logger } from '@/lib/logger';
+import { numero, type IdiomaFormato } from '@/lib/formato';
+import type { CamionEnMapa, RutaEnMapa } from '@/app/ui-v2/mapa/mapa-tipos';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// LO QUE DIBUJA EL MAPA DEL INICIO. Un camión = una unidad con un viaje ABIERTO y una posición MEDIDA (GPS o pin del chofer) de las
+// últimas 24 h. La línea une origen → posición → destino cuando las dos ciudades están en el catálogo: es un trazo, no el recorrido medido,
+// y la pantalla lo dice. Sin camiones con posición no hay mapa (nada de mapas vacíos). Todo filtrado por la flota en la base.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Antigüedad máxima de una posición para dibujarla como «en ruta». */
+export const HORAS_POSICION_VIGENTE = 24;
+/** Tope de viajes que se leen: el inicio no es el mapa completo (ese vive en /dashboard/mapa). */
+const TOPE_VIAJES = 300;
+
+export interface ViajeAbierto {
+  id: string;
+  folio: string | null;
+  unidadId: string;
+  origen: string | null;
+  destino: string | null;
+}
+
+export type DatosMapaInicio =
+  | { estado: 'ok'; camiones: CamionEnMapa[]; rutas: RutaEnMapa[]; conUnidad: number }
+  | { estado: 'error' };
+
+/** «hace 12 min» / «hace 3 h»: la antigüedad de la posición, calculada en el servidor. */
+export function haceTexto(min: number, idioma: IdiomaFormato = 'es'): string {
+  const en = idioma === 'en';
+  if (min < 1) return en ? 'just now' : 'hace menos de 1 min';
+  if (min < 60) return en ? `${numero(min, idioma)} min ago` : `hace ${numero(min, idioma)} min`;
+  const h = Math.floor(min / 60);
+  return en ? `${numero(h, idioma)} h ago` : `hace ${numero(h, idioma)} h`;
+}
+
+/** Une viajes abiertos y posiciones (pura). Una unidad con dos viajes abiertos se dibuja una vez, con el más reciente. */
+export function armarMapaInicio(viajes: readonly ViajeAbierto[], posiciones: readonly UltimaPosicion[], ahora: number, idioma: IdiomaFormato = 'es'): { camiones: CamionEnMapa[]; rutas: RutaEnMapa[] } {
+  const porUnidad = new Map(posiciones.map((p) => [p.unidadId, p]));
+  const vistos = new Set<string>();
+  const camiones: CamionEnMapa[] = [];
+  const rutas: RutaEnMapa[] = [];
+  for (const v of viajes) {
+    if (vistos.has(v.unidadId)) continue;
+    const p = porUnidad.get(v.unidadId);
+    if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lng)) continue;
+    const medida = Date.parse(p.medidaEn);
+    if (!Number.isFinite(medida)) continue;
+    const min = Math.max(0, Math.round((ahora - medida) / 60_000));
+    if (min > HORAS_POSICION_VIGENTE * 60) continue;
+    vistos.add(v.unidadId);
+    const etiqueta = p.numeroEconomico || p.placas || v.folio || v.id.slice(0, 8);
+    camiones.push({ id: v.unidadId, etiqueta, lat: p.lat, lng: p.lng, detalle: [v.folio, haceTexto(min, idioma)].filter(Boolean).join(' · ') });
+    const o = resolverCiudad(v.origen);
+    const d = resolverCiudad(v.destino);
+    if (o && d) rutas.push({ id: v.id, puntos: [[o.lng, o.lat], [p.lng, p.lat], [d.lng, d.lat]] });
+  }
+  return { camiones, rutas };
+}
+
+/** Viajes abiertos CON unidad de la flota, del más reciente al más viejo. Lanza si la base falla. */
+async function viajesAbiertosConUnidad(tenantId: string): Promise<ViajeAbierto[]> {
+  const { data, error } = await acotada(supabaseAdmin()
+    .from('viaje')
+    .select('id, folio, unidad_id, origen, destino')
+    .eq('tenant_id', tenantId)
+    .eq('estatus', 'abierto')
+    .not('unidad_id', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(TOPE_VIAJES), 'inicio.mapa.viajes');
+  if (error) throw new Error(`inicio.mapa.viajes: ${error.message}`);
+  return (data ?? []).map((v) => ({
+    id: String(v.id), folio: (v.folio as string | null) || null, unidadId: String(v.unidad_id),
+    origen: (v.origen as string | null) || null, destino: (v.destino as string | null) || null,
+  }));
+}
+
+/**
+ * Los datos del mapa del Inicio. Falla CERRADO y lo dice: `error` se pinta como «no se pudo leer», nunca como «nadie en ruta».
+ * Sin tenant no se consulta nada.
+ */
+export async function leerMapaInicio(tenantId: string, ahora: number, idioma: IdiomaFormato = 'es'): Promise<DatosMapaInicio> {
+  if (!tenantId) return { estado: 'error' };
+  try {
+    const viajes = await viajesAbiertosConUnidad(tenantId);
+    if (viajes.length === 0) return { estado: 'ok', camiones: [], rutas: [], conUnidad: 0 };
+    const posiciones = await getUltimasPosiciones(tenantId);
+    return { estado: 'ok', ...armarMapaInicio(viajes, posiciones, ahora, idioma), conUnidad: new Set(viajes.map((v) => v.unidadId)).size };
+  } catch (e) {
+    logger.warn('inicio.mapa', { tenantId, err: e instanceof Error ? e.message : String(e) });
+    return { estado: 'error' };
+  }
+}

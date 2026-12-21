@@ -58,6 +58,17 @@ describe('otros lectores', () => {
     expect(r.carta_porte).toBeUndefined();
     expect(r.vigia).toBeUndefined();
   });
+  it('salud: lee SOLO las corridas de la flota pedida (tenant_id) y sin tenant no consulta nada', async () => {
+    d.corridas.mockResolvedValue([]);
+    await leerUltimasCorridas('t-1');
+    expect(d.corridas.mock.calls.length).toBeGreaterThan(0);
+    for (const [tenant, , limite] of d.corridas.mock.calls) { expect(tenant).toBe('t-1'); expect(limite).toBe(1); }
+    d.corridas.mockClear();
+    const r = await leerUltimasCorridas('');
+    expect(d.corridas).not.toHaveBeenCalled();
+    expect(r.liquidacion).toBeNull();
+    expect(r.vigia).toBeUndefined();
+  });
   it('viajes en curso: cuenta abiertos y null si falla (no 0)', async () => {
     d.contar.mockResolvedValue(4);
     expect(await leerViajesEnCurso('t-1')).toBe(4);

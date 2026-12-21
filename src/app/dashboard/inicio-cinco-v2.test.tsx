@@ -8,6 +8,8 @@ import type { DatosResumen } from './resumen-modelo';
 // Datos 100 % sintéticos: «flota con perfil cinco_agentes», cifras inventadas para la prueba.
 vi.mock('next/navigation', () => ({ usePathname: () => '/dashboard', useSearchParams: () => new URLSearchParams(''), useRouter: () => ({ refresh() {}, replace() {}, push() {} }) }));
 vi.mock('./sin-flota', () => ({ AvisoSinFlota: () => null }));
+// El mapa del Inicio tiene su propia prueba (inicio-mapa.test.tsx); aquí no consulta nada.
+vi.mock('./inicio-mapa', () => ({ InicioMapa: () => null }));
 
 const dobles = vi.hoisted(() => ({
   pesos: vi.fn(), corridas: vi.fn(), enCurso: vi.fn(), datos: vi.fn(), senales: vi.fn(), desgloses: vi.fn(),
@@ -267,5 +269,32 @@ describe('Inicio v2: liquidaciones por desgloses externos', () => {
     const t = texto(await html('flota_admin'));
     expect(t).toContain('Tu flota todavía no tiene actividad');
     expect(t).toContain('Sin viajes liquidados todavía');
+  });
+});
+
+describe('Inicio v2 cinco_agentes: frase del día (fase 2)', () => {
+  it('con viajes en ruta y pendientes: las cifras reales, y detrás la salud de los agentes de esta flota', async () => {
+    const t = texto(await html('flota_admin'));
+    expect(t).toContain('Hoy hay 4 viajes en ruta y 3 liquidaciones por revisar.');
+    expect(t).toContain('1 agente necesita revisión.');
+  });
+  it('sin viajes en ruta: la parte de los viajes se omite', async () => {
+    dobles.enCurso.mockResolvedValue(0);
+    const t = texto(await html('flota_admin'));
+    expect(t).toContain('Hoy hay 3 liquidaciones por revisar.');
+    expect(t).not.toContain('0 viajes');
+  });
+  it('por desgloses externos con 0 en atención: todo en orden (medido)', async () => {
+    dobles.datos.mockResolvedValue({ ...DATOS, kpis: { ...DATOS.kpis!, viajesLiquidados: 0, porRevisar: 0 } });
+    dobles.desgloses.mockResolvedValue({ recibidos: 12, enviados: 10, ultimaLlegada: '2026-10-31T12:00:00Z', atencion: 0 });
+    dobles.enCurso.mockResolvedValue(0);
+    const t = texto(await html('flota_admin'));
+    expect(t).toContain('Todo en orden: no hay liquidaciones por revisar.');
+  });
+  it('sin tira de procedencia ni cajón de filtros: un solo segmentado de periodo', async () => {
+    const h = await html('flota_admin');
+    expect(h).not.toContain('rv-esq__procedencia');
+    expect(h).not.toContain('Filtros vigentes');
+    expect((h.match(/aria-label="Periodo del resumen"/g) ?? []).length).toBe(1);
   });
 });

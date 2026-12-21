@@ -5,7 +5,7 @@ import { puedeVerArea, puedeVerRuta } from '@/lib/auth/visibilidad';
 import { leerSenalesAsistente } from '@/lib/likida/asistente/senales';
 import type { Insight, AgenteInsight } from '@/lib/likida/insights/tipos';
 import { moduloProximamenteDeRuta, rutaProximamente } from '@/lib/auth/visibilidad';
-import { Chip, EsqTarjetaV2, Tarjeta } from '@/app/ui-v2/componentes';
+import { Aviso, Chip, EsqTarjetaV2, Tarjeta } from '@/app/ui-v2/componentes';
 import { Columnas } from '@/app/ui-v2/graficas';
 import { EsqueletoPortada } from '@/app/ui-v2/esqueletos';
 import { itemsKpi, itemsKpiDesgloses } from './resumen-tarjetas';
@@ -27,6 +27,9 @@ import { coberturaDe, filasAtencion, leerDatosResumen, type RangoResumen } from 
 import { conSufijo, PERIODO_RANGO, RUTA_LIQUIDACION, type DatosResumen } from './resumen-modelo';
 import { FiltrosResumen, ListaAtencion } from './resumen-cliente';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
+import { fraseDelDia } from './inicio-frase';
+import { saludDeAgentes } from './inicio-agentes-estado';
+import { InicioMapa } from './inicio-mapa';
 import './inicio-cinco.css';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -93,25 +96,25 @@ export async function InicioCincoV2({
   // Cifras de las filas inferiores: se pintan solo las que existen (importe/extemporáneos para dueño y finanzas, la serie real de cierres).
   const cartasInferiores = [verPesos ? 'importe' : null, verPesos ? 'extemporaneos' : null, serieCierres ? 'cierres' : null].filter((x) => x !== null);
   const varianteInferior = cartasInferiores.length >= 3 ? 'rv-ic__fila--4-4-4' : cartasInferiores.length === 2 ? 'rv-ic__fila--6-6' : 'rv-ic__fila--12';
-  // Barra de procedencia (Rovaq): hasta cuándo son las cifras y qué falló, sin repetir el chip «Fuentes n de N» de la barra de filtros.
-  const procedencia = (
-    <>
-      <li>{t('f26d2.inicio.cifras_al', { fecha: fechaMx(d.hoy, idioma) })}</li>
-      {cob.ok < cob.total ? <li>{t('f26d2.inicio.fuentes_sin_lectura', { n: cob.total - cob.ok })}</li> : null}
-      {flotaNueva ? <li>{t('f26d2.inicio.flota_nueva')}</li> : null}
-    </>
-  );
+  // La frase del día con las MISMAS fuentes que la tira: viajes abiertos y lo que espera revisión (desgloses en atención cuando la flota
+  // trabaja por desgloses externos). Flota nueva: no hay «todo en orden» que afirmar. Detrás, la salud de los agentes de ESTA flota.
+  const frase = fraseDelDia({ enRuta: enCurso, porRevisar: porDesgloses ? porDesgloses.atencion ?? null : d.kpis?.porRevisar ?? null, sinActividad: flotaNueva }, idioma, t);
+  const salud = saludDeAgentes(corridas, PERFIL, idioma, t);
 
   return (
     <EsqueletoPortada
       area={tenantNombre ? `Resumen · viendo como superadmin · ${tenantNombre}` : t('op.tu_flota_en_likida')}
       titulo={t('op.resumen')}
-      apoyo={t('op.tus_cinco_agentes_de_un_vistazo_2', { saludo: saludo(), v: nombre ?? 'equipo' })}
-      acciones={<Chip>{fechaMx(diaMx, idioma)}</Chip>}
-      avisos={!tenantExiste ? <AvisoSinFlota tenantId={tenantId} /> : undefined}
-      filtros={<FiltrosResumen rango={rango} periodoTexto={PERIODO_RANGO[rango]} />}
-      procedencia={procedencia}
-      etiquetaProcedencia={t('f26d2.inicio.procedencia')}
+      apoyo={`${saludo()}, ${nombre ?? 'equipo'}.`}
+      titular={salud ? `${frase} ${salud}` : frase}
+      acciones={<Chip className="rv-res__fecha">{fechaMx(diaMx, idioma)}</Chip>}
+      avisos={(
+        <>
+          {!tenantExiste ? <AvisoSinFlota tenantId={tenantId} /> : null}
+          {cob.ok < cob.total ? <Aviso tono="warn">{t('op.res.sin_lectura', { n: cob.total - cob.ok, total: cob.total })}</Aviso> : null}
+        </>
+      )}
+      filtros={<FiltrosResumen rango={rango} />}
       cifras={cifras}
       etiquetaCifras={t('op.tu_flota_en_likida')}
     >
@@ -135,6 +138,11 @@ export async function InicioCincoV2({
           ))}
         </div>
       </section>
+
+      {/* El mapa de seguimiento: solo con unidades en ruta con posición medida y para quien ve rutas. */}
+      <Suspense fallback={null}>
+        <InicioMapa tenantId={tenantId} rol={rol} perfil={PERFIL} sufijo={sufijo} ahora={ahora} idioma={idioma} t={t} />
+      </Suspense>
 
       {/* 2 · Fila 4-4-4 (Rovaq): lo que espera decisión HOY · la puesta en marcha (siguiente mejor acción) · lo que hizo solo. */}
       <div className={`rv-ic__fila ${senales ? 'rv-ic__fila--4-4-4' : 'rv-ic__fila--6-6'}`}>

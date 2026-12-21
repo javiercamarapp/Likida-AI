@@ -25,7 +25,7 @@ const duracion = () => (reducido() ? 0 : DURACION_CAMARA_MS);
 
 const SVG_CAMION = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>';
 
-export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta }: PropsMapaSeguimiento) {
+export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta, textos }: PropsMapaSeguimiento) {
   const contenedor = useRef<HTMLDivElement>(null);
   const mapa = useRef<MapaMl | null>(null);
   const [estilo, setEstilo] = useState<ClaveEstiloMapa>('claro');
@@ -141,25 +141,25 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta 
   return (
     <div className={`rv-mapa${noche ? ' rv-mapa--noche' : ''}`}>
       <div ref={contenedor} className="rv-mapa__lienzo" role="region" aria-label={etiqueta} />
-      <div className="rv-mapa__estilos rv-mapa__vidrio" role="group" aria-label="Estilo del mapa">
+      <div className="rv-mapa__estilos rv-mapa__vidrio" role="group" aria-label={textos.grupoEstilos}>
         {ESTILOS_MAPA.map((e) => (
-          <button key={e.clave} type="button" aria-pressed={e.clave === estilo} className={`rv-mapa__btn${e.clave === estilo ? ' is-activo' : ''}`} onClick={() => cambiarEstilo(e.clave)}>
-            {e.etiqueta}
+          <button key={e} type="button" aria-pressed={e === estilo} className={`rv-mapa__btn${e === estilo ? ' is-activo' : ''}`} onClick={() => cambiarEstilo(e)}>
+            {textos.estilos[e]}
           </button>
         ))}
       </div>
-      <div className="rv-mapa__controles rv-mapa__vidrio" role="group" aria-label="Controles del mapa">
-        <button type="button" className="rv-mapa__btn" aria-label="Acercar" onClick={() => mapa.current?.zoomIn({ duration: duracion() })}>+</button>
-        <button type="button" className="rv-mapa__btn" aria-label="Alejar" onClick={() => mapa.current?.zoomOut({ duration: duracion() })}>−</button>
+      <div className="rv-mapa__controles rv-mapa__vidrio" role="group" aria-label={textos.grupoControles}>
+        <button type="button" className="rv-mapa__btn" aria-label={textos.acercar} onClick={() => mapa.current?.zoomIn({ duration: duracion() })}>+</button>
+        <button type="button" className="rv-mapa__btn" aria-label={textos.alejar} onClick={() => mapa.current?.zoomOut({ duration: duracion() })}>−</button>
         <button type="button" aria-pressed={tres} className={`rv-mapa__btn${tres ? ' is-activo' : ''}`} onClick={alternar3d}>3D</button>
-        <button type="button" className="rv-mapa__btn" aria-label="Orientar al norte" onClick={() => mapa.current?.easeTo({ ...CAMARA_PLANA, duration: duracion() })}>
+        <button type="button" className="rv-mapa__btn" aria-label={textos.norte} onClick={() => mapa.current?.easeTo({ ...CAMARA_PLANA, duration: duracion() })}>
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style={{ transform: `rotate(${-rumbo}deg)` }}>
             <path d="M12 3l4 9h-8z" fill="currentColor" /><path d="M12 21l-4-9h8z" fill="currentColor" opacity=".35" />
           </svg>
         </button>
       </div>
       <p className="rv-mapa__nota rv-mapa__vidrio">{nota}</p>
-      {sinFondo ? <p className="rv-mapa__aviso rv-mapa__vidrio">No se pudo cargar el fondo del mapa; las posiciones sí son las medidas.</p> : null}
+      {sinFondo ? <p className="rv-mapa__aviso rv-mapa__vidrio">{textos.sinFondo}</p> : null}
     </div>
   );
 }

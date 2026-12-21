@@ -15,6 +15,17 @@ export interface RutaEnMapa {
   puntos: ReadonlyArray<readonly [number, number]>;
 }
 
+/** Los textos del mapa, ya traducidos por quien lo usa (el componente no trae texto propio). */
+export interface TextosMapa {
+  estilos: Record<'claro' | 'mapa' | 'oscuro' | 'satelite', string>;
+  grupoEstilos: string;
+  grupoControles: string;
+  acercar: string;
+  alejar: string;
+  norte: string;
+  sinFondo: string;
+}
+
 export interface PropsMapaSeguimiento {
   camiones: readonly CamionEnMapa[];
   rutas: readonly RutaEnMapa[];
@@ -22,4 +33,5 @@ export interface PropsMapaSeguimiento {
   nota: string;
   /** Nombre accesible del mapa. */
   etiqueta: string;
+  textos: TextosMapa;
 }
