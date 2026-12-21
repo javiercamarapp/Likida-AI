@@ -38,7 +38,7 @@ export async function InicioMapa({ tenantId, rol, perfil, sufijo, ahora, idioma,
   };
   return (
     <Tarjeta titulo={titulo} acciones={enlace} className="rv-ini__mapa">
-      <MapaSeguimiento camiones={datos.camiones} rutas={datos.rutas} nota={t('ini.mapa.nota', { n: numero(n, idioma) })} etiqueta={t('ini.mapa.etiqueta')} textos={textos} />
+      <MapaSeguimiento camiones={datos.camiones} rutas={datos.rutas} nota={t('ini.mapa.nota', { n: numero(n, idioma) })} etiqueta={t('ini.mapa.etiqueta')} textos={textos} idioma={idioma} />
       <p className="rv-res__nota rv-ini__pie-mapa">{datos.rutas.length > 0 ? `${pie} ${t('ini.mapa.trazo')}` : pie}</p>
     </Tarjeta>
   );

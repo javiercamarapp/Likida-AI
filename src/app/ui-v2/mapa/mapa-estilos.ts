@@ -9,7 +9,7 @@
 // Paleta: solo negro, grises y blanco de Likida. Nada de naranja ni azul en lo que dibuja la app encima del mapa.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import type { StyleSpecification, FillExtrusionLayerSpecification } from 'maplibre-gl';
+import type { StyleSpecification, FillExtrusionLayerSpecification, ExpressionSpecification } from 'maplibre-gl';
 
 export type ClaveEstiloMapa = 'claro' | 'mapa' | 'oscuro' | 'satelite';
 
@@ -62,6 +62,30 @@ export function estiloRespaldo(): StyleSpecification {
 
 export function estiloDe(e: ClaveEstiloMapa): string | StyleSpecification {
   return e === 'satelite' ? estiloSatelite() : URL_ESTILO_VECTORIAL[e];
+}
+
+/** Idioma de las etiquetas del mapa base: el de la interfaz. */
+export type IdiomaMapa = 'es' | 'en';
+
+/**
+ * Los estilos de OpenFreeMap rotulan con `name_en` primero (`coalesce(name_en, name)`), así que en español salían «Mexico»,
+ * «Gulf of Mexico», «Mexico City». El nombre se toma del idioma de la interfaz (`name:es` / `name:en`) con respaldo en `name`,
+ * que en México ya es el nombre local en español.
+ */
+export function campoNombre(idioma: IdiomaMapa): ExpressionSpecification {
+  return idioma === 'en'
+    ? ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']]
+    : ['coalesce', ['get', 'name:es'], ['get', 'name']];
+}
+
+/**
+ * El `text-field` que debe llevar una capa de texto del estilo base, o `null` si no rotula nombres (las placas de carretera
+ * usan `ref` y se quedan como están).
+ */
+export function textoLocalizado(actual: unknown, idioma: IdiomaMapa): ExpressionSpecification | null {
+  if (actual === undefined || actual === null) return null;
+  const s = JSON.stringify(actual);
+  return /"name(?:[:_][a-z]+)?"|\{name/.test(s) ? campoNombre(idioma) : null;
 }
 
 export const ID_CAPA_3D = 'likida-edificios-3d';

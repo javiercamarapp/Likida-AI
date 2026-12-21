@@ -14,7 +14,7 @@ export function textosMapa(t: TResto): TextosMapa {
 
 /**
  * El mapa de la pestaña «En vivo»: los tractores con posición medida, sobre el mapa de seguimiento del inicio (Claro/Mapa/Oscuro/Satélite,
- * 3D, píldora «N en ruta», marcadores negros). Sin posiciones no se pinta nada: ni un mapa vacío ni un hueco; la tabla de abajo sigue
+ * 3D, píldora «N con GPS», marcadores negros). Sin posiciones no se pinta nada: ni un mapa vacío ni un hueco; la tabla de abajo sigue
  * diciendo qué viajes hay.
  */
 export function MapaEnVivo({ camiones, rutas, idioma = 'es', t = T_RESTO_ES }: {
@@ -23,7 +23,7 @@ export function MapaEnVivo({ camiones, rutas, idioma = 'es', t = T_RESTO_ES }: {
   if (camiones.length === 0) return null;
   return (
     <Tarjeta titulo={t('ini.mapa.titulo')} className="rv-vv__mapa">
-      <MapaSeguimiento camiones={camiones} rutas={rutas} nota={t('ini.mapa.nota', { n: numero(camiones.length, idioma) })} etiqueta={t('ini.mapa.etiqueta')} textos={textosMapa(t)} />
+      <MapaSeguimiento camiones={camiones} rutas={rutas} nota={t('ini.mapa.nota', { n: numero(camiones.length, idioma) })} etiqueta={t('ini.mapa.etiqueta')} textos={textosMapa(t)} idioma={idioma} />
       {rutas.length > 0 ? <p className="rv-vv__sub">{t('ini.mapa.trazo')}</p> : null}
     </Tarjeta>
   );

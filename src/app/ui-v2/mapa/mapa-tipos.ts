@@ -29,9 +29,11 @@ export interface TextosMapa {
 export interface PropsMapaSeguimiento {
   camiones: readonly CamionEnMapa[];
   rutas: readonly RutaEnMapa[];
-  /** La píldora sobre el mapa, ya formateada en el servidor (p. ej. «4 en ruta»). */
+  /** La píldora sobre el mapa, ya formateada en el servidor (p. ej. «4 con GPS»: cuenta solo los camiones con posición medida, no todos los viajes en ruta). */
   nota: string;
   /** Nombre accesible del mapa. */
   etiqueta: string;
   textos: TextosMapa;
+  /** Idioma de la interfaz: el de las etiquetas del mapa base (ciudades, estados, mares). Por omisión, español. */
+  idioma?: 'es' | 'en';
 }

@@ -6,7 +6,7 @@ import type { ErrorEvent as ErrorMl, Map as MapaMl, Marker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
   CAMARA_3D, CAMARA_PLANA, COLOR_FILETE_RUTA, COLOR_RUTA, DURACION_CAMARA_MS, ESTILOS_MAPA, ID_CAPA_3D, ATRIBUCION_BASE,
-  cajaDe, capaEdificios3d, esNoche, estiloDe, estiloRespaldo, type ClaveEstiloMapa,
+  cajaDe, capaEdificios3d, esNoche, estiloDe, estiloRespaldo, textoLocalizado, type ClaveEstiloMapa,
 } from './mapa-estilos';
 import type { PropsMapaSeguimiento } from './mapa-tipos';
 
@@ -25,7 +25,7 @@ const duracion = () => (reducido() ? 0 : DURACION_CAMARA_MS);
 
 const SVG_CAMION = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>';
 
-export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta, textos }: PropsMapaSeguimiento) {
+export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta, textos, idioma = 'es' }: PropsMapaSeguimiento) {
   const contenedor = useRef<HTMLDivElement>(null);
   const mapa = useRef<MapaMl | null>(null);
   const [estilo, setEstilo] = useState<ClaveEstiloMapa>('claro');
@@ -94,6 +94,23 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
     m.on('style.load', poner);
     return () => { m.off('style.load', poner); };
   }, [rutas]);
+
+  // Etiquetas del mapa base en el idioma de la interfaz: cada estilo vectorial llega rotulando en inglés (`name_en`), y `setStyle`
+  // lo restituye en cada cambio, así que se reescribe el `text-field` de cada capa de nombres al cargar cada estilo.
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    const localizar = () => {
+      for (const capa of m.getStyle()?.layers ?? []) {
+        if (capa.type !== 'symbol') continue;
+        const campo = textoLocalizado(capa.layout?.['text-field'], idioma);
+        if (campo) m.setLayoutProperty(capa.id, 'text-field', campo);
+      }
+    };
+    if (m.isStyleLoaded()) localizar();
+    m.on('style.load', localizar);
+    return () => { m.off('style.load', localizar); };
+  }, [idioma]);
 
   // Marcadores: DOM propio (botón accesible, negro redondeado), con el detalle en un popup de texto plano.
   useEffect(() => {

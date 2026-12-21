@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ATRIBUCION_SATELITE, COLOR_FILETE_RUTA, COLOR_RUTA, DURACION_CAMARA_MS, ESTILOS_MAPA, HOST_OPENFREEMAP, HOST_SATELITE, URL_ESTILO_VECTORIAL,
-  cajaDe, capaEdificios3d, estiloDe, estiloRespaldo, estiloSatelite,
+  cajaDe, campoNombre, capaEdificios3d, estiloDe, estiloRespaldo, estiloSatelite, textoLocalizado,
 } from './mapa-estilos';
 import { ORIGENES_MAPA } from '@/lib/seguridad/csp';
 
@@ -82,5 +82,30 @@ describe('mapa de seguimiento: el worker servido del mismo origen', () => {
   it('el lienzo se carga diferido y sin SSR', () => {
     const envoltura = readFileSync(join(__dirname, 'mapa-seguimiento.tsx'), 'utf8');
     expect(envoltura).toMatch(/dynamic\(\(\) => import\('\.\/mapa-seguimiento-lienzo'\), \{\s*ssr: false/);
+  });
+});
+
+describe('mapa de seguimiento: etiquetas en el idioma de la interfaz', () => {
+  // El text-field tal como llega en positron, liberty y dark de OpenFreeMap: inglés primero.
+  const DE_OPENFREEMAP = ['case', ['has', 'name:nonlatin'], ['concat', ['get', 'name:latin'], ' ', ['get', 'name:nonlatin']], ['coalesce', ['get', 'name_en'], ['get', 'name']]];
+
+  it('en español: name:es con respaldo en name, nunca name_en (no más «Mexico City» ni «Gulf of Mexico»)', () => {
+    const campo = textoLocalizado(DE_OPENFREEMAP, 'es');
+    expect(campo).toEqual(['coalesce', ['get', 'name:es'], ['get', 'name']]);
+    expect(JSON.stringify(campo)).not.toContain('name_en');
+  });
+
+  it('en inglés: name:en, luego name_en y al final name', () => {
+    expect(textoLocalizado(DE_OPENFREEMAP, 'en')).toEqual(campoNombre('en'));
+    expect(campoNombre('en')).toEqual(['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']]);
+  });
+
+  it('las placas de carretera (ref) y las capas sin texto se quedan como están', () => {
+    expect(textoLocalizado(['to-string', ['get', 'ref']], 'es')).toBeNull();
+    expect(textoLocalizado(undefined, 'es')).toBeNull();
+  });
+
+  it('también reconoce la forma antigua con llaves ("{name}")', () => {
+    expect(textoLocalizado('{name:latin}', 'es')).toEqual(campoNombre('es'));
   });
 });
