@@ -358,7 +358,7 @@ export async function SeccionDesgloses(p: DesglosesProps) {
               },
               { id: 'neto', titulo: tx('rest.neto_de_tu_sistema'), alinear: 'der', celda: (f) => <span className="rv-ag-num">{f.neto === null ? '—' : dinero(f.neto, f.moneda)}</span> },
               ...ROLES_VISIBLES.map((rol) => ({
-                id: rol, titulo: ROTULO_ROL[rol],
+                id: `destino-${rol}`, titulo: ROTULO_ROL[rol], // con prefijo: la columna «operador» (nombre) ya usa ese id y React vería claves repetidas
                 celda: (f: FilaDesglose) => {
                   const d = f.destinos[rol];
                   const r = rotuloDestino(d);
