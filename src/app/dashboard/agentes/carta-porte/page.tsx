@@ -4,152 +4,194 @@ import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { getEstadoCartaPorte, type EstadoCartaPorte } from '@/lib/likida/carta_porte_datos';
 import { ultimasCorridas } from '@/lib/likida/agentes/corridas';
-import { dominioBuzon } from '@/lib/correo/buzon';
-import { direccionCp } from '@/lib/likida/carta_porte_docs/correo_entrante';
-import { flotaBajoPerfil } from '@/lib/likida/carta_porte_docs/envio';
 import * as repoDocs from '@/lib/likida/carta_porte_docs/repo';
 import { CATALOGOS_SAT_VALIDACION } from '@/lib/likida/carta_porte_docs/catalogos_sat';
-import { calcularInsights, type InsightsAgente } from '@/lib/likida/carta_porte_docs/metricas';
-import { listarViajesSinCcp, evaluarDatosTms, type ListadoSinCcp } from '@/lib/likida/carta_porte_docs/viajes_sin_ccp';
-import { sufijoTenant } from '../../sufijo';
-import { VistaAgenteCartaPorte, type BuzonCartaPorteVista } from './vista';
+import { soloMisCasos } from '@/lib/likida/carta_porte_docs/revisor';
+import { AVISO_VALOR_MERCANCIA } from '@/lib/likida/relojes_legales';
+import { numero } from '@/lib/formato';
+import { rico } from '@/lib/i18n/rico';
+import { IdiomaProvider } from '@/lib/i18n/proveedor';
+import { datosParaProveedor, getT } from '@/lib/i18n/servidor';
+import { leerONull } from '@/lib/observability/leer_o_null';
+import { BotonEnlace, Pila } from '@/app/ui-proto/piezas';
+import { querystringCompleto, sufijoTenant } from '../../sufijo';
+import { Bloque, EsqTabla } from '../../bloque';
+import { MisCasos } from '../../carta-porte/documentos/mis_casos';
+import { BotonCajon, CajonVistaRapida, EstadoError, StatusChip } from '../piezas';
 import { SeccionNotificaciones } from '../seccion-notificaciones';
 import { FichaCorridas } from '../ficha-corridas';
-import { Bloque, EsqTabla } from '../../bloque';
+import { accionesDeDocumentos } from './acciones-documentos';
+import { accionesDeViajes } from './acciones-viajes';
+import { Canales, Exportacion, Perfiles, SubirDocumento } from './ajustes';
+import { AvisoCatalogosSat } from './aviso-catalogos';
+import { DetalleViaje, pillDe } from './detalle-viaje';
+import { FILTROS_ENVIO, PESTANAS_CP, filaDeDocumento, filaDeViaje, filtrarFilas, pasaFiltroEnvio, pestanaDeViaje, type FiltroEnvio, type PestanaCp } from './filas';
+import { leerAjustesCp, leerDocumentosCp, leerMisCasos, leerSinCcp } from './lecturas';
+import { ViajesSinCcp } from './sin-ccp';
+import { AvisosDeViajes, POR_PAGINA, VistaCartaPorte } from './vista';
 import type { Metadata } from 'next';
-import { getT } from '@/lib/i18n/servidor';
-import { leerONull } from '@/lib/observability/leer_o_null';
+
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getT('agentes')).t('cartaporte.page.titulo') };
+  return { title: (await getT('agentes')).t('cpp.titulo') };
 }
 
 export const dynamic = 'force-dynamic';
+// Subir un documento lo lee en la misma petición (visión + posible escalamiento): puede tardar.
+export const maxDuration = 120;
 
 const RUTA = '/dashboard/agentes/carta-porte';
-const DIAS_INSIGHTS = 30;
+const RUTA_VIAJES = '/dashboard/carta-porte';
+const RUTA_DOCS = '/dashboard/carta-porte/documentos';
 
-/** Insights del agente (T-A3-37). `'no_leido'` = la lectura falló: la vista lo dice, no pinta ceros. */
-async function leerInsights(tenantId: string): Promise<{ insights: InsightsAgente | 'no_leido'; nombres: Record<string, string> }> {
-  try {
-    const desde = new Date(Date.now() - DIAS_INSIGHTS * 86_400_000);
-    const [lista, clientes, envios, causas] = await Promise.all([
-      repoDocs.listarDocumentos(tenantId, { desde: desde.toISOString(), limite: 500 }),
-      repoDocs.listarClientes(tenantId),
-      repoDocs.enviosParaInsights(tenantId, desde),
-      repoDocs.contarCausasDeRechazo(tenantId, desde),
-    ]);
-    const aprobados = lista.filas.filter((d) => d.estado === 'aprobado').map((d) => d.id);
-    const [correcciones, campos] = await Promise.all([
-      repoDocs.contarCorreccionesPorDocumento(tenantId, aprobados),
-      repoDocs.contarCorreccionesPorCampo(tenantId, aprobados),
-    ]);
-    const nombresCliente = new Map(clientes.map((c) => [c.id, c.nombre]));
-    return {
-      insights: calcularInsights({ docs: lista.filas, totalVentana: lista.total, correcciones, camposCorregidos: campos, causasRechazo: causas, envios, nombresCliente, ahora: new Date() }),
-      nombres: Object.fromEntries(nombresCliente),
-    };
-  } catch (e) {
-    logger.warn('carta_porte.insights_no_leidos', { tenantId, error: e instanceof Error ? e.message : String(e) });
-    return { insights: 'no_leido', nombres: {} };
-  }
-}
-
-/** Viajes salidos sin Carta Porte (T-A3-66). `'no_leido'` = la lectura falló: la vista lo dice, no pinta «sin pendientes». */
-async function leerSinCcp(tenantId: string): Promise<ListadoSinCcp | 'no_leido'> {
-  try {
-    const ahora = new Date();
-    const delTms = await flotaBajoPerfil(tenantId);
-    const lectura = await repoDocs.leerSalidasParaSinCcp(tenantId, ahora, { viajesDelTms: delTms });
-    const { viajes, conCcp, truncado } = lectura;
-    // A3-01/A3-02 (cierre100): bajo el perfil los viajes solo vienen del TMS; sin viajes importados (o con la importación vieja) la
-    // pantalla dice «Sin datos del TMS», no «cero pendientes», y muestra cuántos viajes ligaron por folio.
-    const sinDatosTms = delTms ? evaluarDatosTms(lectura, ahora) : null;
-    const ligadosPorFolio = delTms && viajes.length > 0 ? { ligados: conCcp.size, total: viajes.length } : undefined;
-    return { ...listarViajesSinCcp(viajes, conCcp, ahora, undefined, { sinDatosTms, ...(ligadosPorFolio ? { ligadosPorFolio } : {}) }), ...(truncado ? { truncado: true } : {}) };
-  } catch (e) {
-    logger.warn('carta_porte.sin_ccp_no_leido', { tenantId, error: e instanceof Error ? e.message : String(e) });
-    return 'no_leido';
-  }
+interface ParamsCp {
+  vista?: string; tenant?: string; rol?: string; tab?: string; cliente?: string; q?: string; envio?: string; mios?: string; pag?: string;
+  /** El viaje cuyo cajón está abierto. Un id que no es de los evaluados se ignora. */
+  viaje?: string;
 }
 
 /**
- * Agente de Carta Porte (Fases B-C del blueprint 20-Agente-Carta-Porte) — la
- * ventana del agente que corre el árbol legal al despachar y le pregunta al
- * jefe por WhatsApp lo que falta declarar. Área `operacion`: cero pesos, y el
- * usuario diario es el jefe de tráfico (misma razón que su pantalla hermana
- * /dashboard/carta-porte, donde vive la captura).
+ * CARTA PORTE: lo que mandan los clientes (documentos) y lo que se arma de cada viaje en curso (borradores), en tres pestañas: por revisar, listas
+ * y fallidas. Área `operacion` a propósito: no enseña un peso y su usuario diario es el jefe de tráfico, que conoce al cliente y la ruta.
+ * Likida prepara y sube al sistema del cliente; aquí no se timbra. Cada acción vuelve a resolver la sesión y a exigir su área.
  */
-export default async function PaginaAgenteCartaPorte({
-  searchParams,
-}: {
-  searchParams: Promise<{ vista?: string; tenant?: string; rol?: string }>;
-}) {
-  const { t: tx } = await getT('agentes');
-  const sp = await searchParams;
+export default async function PaginaCartaPorte({ searchParams }: { searchParams: Promise<ParamsCp> }) {
+  const spc = await searchParams;
+  // Lo que capturan las acciones: solo de quién es la flota que se pintó (nunca los filtros de la pantalla).
+  const sp = { vista: spc.vista, tenant: spc.tenant, rol: spc.rol };
   const tr = await getT('agentes');
-  const { tenantId, rol } = await resolverTenantEfectivo(RUTA, sp);
+  const { t: tx } = tr;
+  const { t: trD } = await getT('dinero');
+  const { tenantId, rol, userId } = await resolverTenantEfectivo(RUTA, sp, querystringCompleto({ ...spc }));
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
+  // Cada mitad conserva la puerta de la pantalla que era antes: sin ella ni se lee ni se pinta.
+  const veDocs = puedeVerRuta(rol, RUTA_DOCS);
+  const veViajes = puedeVerRuta(rol, RUTA_VIAJES);
+  const tab: PestanaCp = PESTANAS_CP.find((p) => p === spc.tab) ?? 'por-revisar';
+  const sufijo = sufijoTenant(sp);
+  const base = Object.fromEntries(new URLSearchParams(sufijo));
 
-  // null = no se pudo leer, y la vista lo dice — jamás un semáforo vacío que
-  // se lea como "todo en regla".
-  let datos: EstadoCartaPorte | null;
-  try {
-    datos = await getEstadoCartaPorte(tenantId);
-  } catch (e) {
-    logger.warn('carta_porte.estado_no_leido', { tenantId, error: e instanceof Error ? e.message : String(e) });
-    datos = null;
-  }
+  const [docs, viajes, ajustes, sinCcp, catalogos] = await Promise.all([
+    veDocs ? leerDocumentosCp(tenantId, tab) : Promise.resolve(null),
+    // null = no se pudo leer, y la vista lo dice: jamás una pestaña vacía que se lea como «todo en regla».
+    veViajes ? leerViajes(tenantId) : Promise.resolve(null),
+    veDocs ? leerAjustesCp(tenantId) : Promise.resolve(null),
+    leerSinCcp(tenantId),
+    repoDocs.contarCatalogosSat(CATALOGOS_SAT_VALIDACION.map((c) => c.catalogo)),
+  ]);
 
-  // El buzón de correo de la flota: 'no_leido' si la lectura falla (jamás «sin buzón» inventado).
-  let buzon: BuzonCartaPorteVista | null | 'no_leido';
-  try {
-    const fila = await repoDocs.buzonDeFlota(tenantId);
-    const dominio = dominioBuzon();
-    buzon = fila ? { direccion: direccionCp(fila.token, dominio), activo: fila.activo, remitentes: fila.remitentesPermitidos, dominioConfigurado: dominio !== null } : null;
-  } catch (e) {
-    logger.warn('carta_porte.buzon_no_leido', { tenantId, error: e instanceof Error ? e.message : String(e) });
-    buzon = 'no_leido';
-  }
+  const viajesDe = (p: PestanaCp) => (viajes?.viajes ?? []).filter((v) => pestanaDeViaje(v) === p);
+  // Un conteo existe si se leyó todo lo que la persona puede ver; con una mitad caída es «sin dato», no la suma de la otra.
+  const completo = (!veDocs || docs !== null) && (!veViajes || viajes !== null);
+  const conteo = (p: PestanaCp) => (completo ? (docs?.conteos[p] ?? 0) + viajesDe(p).length : null);
+  const conteos = { 'por-revisar': conteo('por-revisar'), listas: conteo('listas'), fallidas: conteo('fallidas') };
 
-  // La ficha de corridas (B3): null = no se pudo leer, y la ficha lo dice.
-  const { insights, nombres } = await leerInsights(tenantId);
+  const envio: FiltroEnvio = tab === 'listas' ? FILTROS_ENVIO.find((f) => f === spc.envio) ?? 'todos' : 'todos';
+  const cliente = docs?.clientes.find((c) => c.id === spc.cliente) ?? null;
+  const q = (spc.q ?? '').trim().slice(0, 60);
+  const asignacion = docs?.asignacion ?? null;
+  const mios = asignacion && userId && tab === 'por-revisar' ? spc.mios === '1' : null;
+  const delUsuario = docs === null ? [] : mios && asignacion && userId ? soloMisCasos(docs.filas, asignacion.asignados, userId) : docs.filas;
+  const ctx = docs && {
+    t: tx, clientes: new Map(docs.clientes.map((c) => [c.id, c.nombre])), folios: docs.folios, envios: docs.envios, sinConexion: docs.sinConexion, linaje: docs.linaje,
+    ...(asignacion ? { asignados: asignacion.asignados, revisores: new Map(asignacion.revisores.map((r) => [r.id, r.nombre])) } : {}),
+  };
+  const todas = filtrarFilas([
+    ...(ctx ? delUsuario.filter((d) => pasaFiltroEnvio(docs.envios[d.id], envio)).map((d) => filaDeDocumento(d, ctx)) : []),
+    // «Mis casos» y el filtro de envío hablan de documentos: con ellos puestos, los viajes no entran.
+    ...(mios || envio !== 'todos' ? [] : viajesDe(tab).map((v) => filaDeViaje(v, tx))),
+  ], { cliente, q });
+  const pagina = Math.min(Math.max(1, Math.floor(Number(spc.pag)) || 1), Math.max(1, Math.ceil(todas.length / POR_PAGINA)));
 
-  const sinCcp = await leerSinCcp(tenantId);
-
-  // CT-A345-04: ¿están cargados los catálogos del SAT? `null` = no se pudo leer (la vista lo dice; no pinta ceros).
-  const catalogosSat = (await repoDocs.contarCatalogosSat(CATALOGOS_SAT_VALIDACION.map((c) => c.catalogo))) ?? 'no_leido';
-
-  const pCorridas = leerONull('dashboard.carta_porte.sin_corridas', () => ultimasCorridas(tenantId, 'carta_porte'));
+  const accDocs = accionesDeDocumentos(sp, tenantId);
+  const sel = viajes?.viajes.find((v) => v.viajeId === spc.viaje) ?? null;
+  const filtrosUrl = { ...base, tab, ...(cliente ? { cliente: cliente.id } : {}), ...(q ? { q } : {}), ...(pagina > 1 ? { pag: String(pagina) } : {}) };
+  const casos = mios && docs && asignacion && userId ? await leerMisCasos(tenantId, docs.filas, asignacion.asignados, userId) : null;
+  const idioma = await datosParaProveedor(['shell', 'agentes', 'dinero']);
 
   return (
-    <VistaAgenteCartaPorte
-      tr={tr}
-      datos={datos}
-      sufijo={sufijoTenant(sp)}
-      buzon={buzon}
-      insights={insights}
-      sinCcp={sinCcp}
-      catalogosSat={catalogosSat}
-      // «Salida» ya no es pestaña: la liga se ve con la misma llave que abre esa pantalla (área administración).
-      enlaceSalida={puedeVerRuta(rol, '/dashboard/agentes/carta-porte/configuracion')}
-      nombresCliente={nombres}
-      diasVentana={DIAS_INSIGHTS}
-      notificaciones={
-        <>
-          <Bloque mensaje={tx('rest.no_se_pudo_leer_la_bitacora')} esqueleto={<EsqTabla filas={3} />}>
-            <BloqueCorridas pCorridas={pCorridas} />
-          </Bloque>
-          <Bloque mensaje={tx('rest.no_se_pudo_leer_la_configuracion_2')} esqueleto={<EsqTabla filas={4} />}>
-            <SeccionNotificaciones tenantId={tenantId} sp={sp} agenteId="carta_porte" />
-          </Bloque>
-        </>
-      }
-    />
+    <IdiomaProvider idioma={idioma.idioma} diccionarios={idioma.diccionarios}>
+      <VistaCartaPorte
+        tr={tr} tab={tab} base={base} conteos={conteos}
+        cifras={{ llegaronHoy: docs?.llegaronHoy ?? null, porRevisar: conteos['por-revisar'], enviados: docs?.enviados ?? null, fallidas: conteos.fallidas }}
+        filtros={{ cliente: cliente?.id ?? '', q, envio, clientes: docs?.clientes ?? [], mios, opcionesEnvio: FILTROS_ENVIO.map((f) => ({ valor: f, rotulo: f === 'en_curso' && docs?.sinConexion ? tx('cpp.envio.por_conectar') : tx(`cpp.envio.${f}`) })) }}
+        filas={todas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)} totalFiltrado={todas.length} pagina={pagina}
+        sinTraer={(docs ? Math.max(0, docs.total - docs.filas.length) : 0) + (tab !== 'fallidas' && viajes ? Math.max(0, viajes.total - viajes.viajes.length) : 0)}
+        fuentesCaidas={[...(veDocs && docs === null ? ['documentos' as const] : []), ...(veViajes && viajes === null && tab !== 'fallidas' ? ['viajes' as const] : [])]}
+        vacioInicial={completo && PESTANAS_CP.every((p) => conteos[p] === 0)}
+        procesar={veDocs ? accDocs.procesar : null}
+        avisos={(
+          <Pila>
+            <AvisoCatalogosSat tr={tr} catalogosSat={catalogos ?? 'no_leido'} />
+            <AvisosDeViajes
+              hazmat={viajes?.hazmatDeclarado === true ? rico(trD('cartaPorte.vista.tuFlotaDeclaroQue'), { strong: (c) => <strong>{c}</strong> }) : null}
+              dedicado={viajes?.dedicadoDeclarado === true ? rico(trD('cartaPorte.vista.tuFlotaDeclaroStrong'), { strong: (c) => <strong>{c}</strong> }) : null} />
+          </Pila>
+        )}
+        acciones={(
+          <>
+            {puedeVerRuta(rol, `${RUTA}/catalogo`) && <BotonEnlace href={`${RUTA}/catalogo${sufijo}`}>{tx('cpp.catalogo')}</BotonEnlace>}
+            {veDocs && (
+              <BotonCajon id="ajustes" tamano="md" titulo={tx('cpp.ajustes')} disparador={tx('cpp.ajustes')}>
+                <Pila>
+                  {puedeVerRuta(rol, `${RUTA}/configuracion`) && <div><BotonEnlace href={`${RUTA}/configuracion${sufijo}`}>{tx('cpp.salida')}</BotonEnlace></div>}
+                  {ajustes === null ? <EstadoError reintentar>{tx('cpp.no_leido.ajustes')}</EstadoError> : (
+                    <>
+                      <Canales tr={trD} buzon={ajustes.buzon} acciones={accDocs} />
+                      <Perfiles tr={trD} perfiles={ajustes.perfiles} acciones={accDocs} />
+                      <Exportacion tr={trD} configs={ajustes.configs} acciones={accDocs} apiSufijo={sufijo ? `&${sufijo.slice(1)}` : ''} aprobados={docs?.aprobados ?? null} />
+                    </>
+                  )}
+                  <Bloque mensaje={tx('rest.no_se_pudo_leer_la_configuracion_2')} esqueleto={<EsqTabla filas={4} />}>
+                    <SeccionNotificaciones tenantId={tenantId} sp={sp} agenteId="carta_porte" />
+                  </Bloque>
+                  <Bloque mensaje={tx('rest.no_se_pudo_leer_la_bitacora')} esqueleto={<EsqTabla filas={3} />}><Corridas tenantId={tenantId} /></Bloque>
+                </Pila>
+              </BotonCajon>
+            )}
+            {veDocs && (
+              <BotonCajon id="subir" variante="primary" tamano="md" titulo={tx('cpp.subir')} disparador={tx('cpp.subir')}>
+                <SubirDocumento tr={trD} accion={accDocs.subir} clientes={docs?.clientes ?? []} />
+                <p className="muted sm mt">{tx('cpp.subir_nota')}</p>
+              </BotonCajon>
+            )}
+          </>
+        )}
+        misCasos={casos && <div className="mb"><MisCasos tr={trD} sufijo={sufijo} clientes={docs?.clientes ?? []} casos={casos.casos} medicion={casos.medicion} parcial={casos.parcial} /></div>}
+        lateral={<ViajesSinCcp tr={tr} listado={sinCcp} />}
+        cajonViaje={sel && (
+          <CajonVistaRapida
+            titulo={sel.folio ?? sel.viajeId.slice(0, 8)}
+            subtitulo={sel.origen && sel.destino ? `${sel.origen} → ${sel.destino}` : sel.origen ?? sel.destino ?? trD('cartaPorte.vista.sinRutaCapturada')}
+            hrefCerrar={`${RUTA}?${new URLSearchParams(filtrosUrl).toString()}`}
+            cifras={[
+              { etiqueta: trD('cartaPorte.vista.col.decision'), valor: <StatusChip tono={pillDe(trD)[sel.decision.necesita].tono}>{pillDe(trD)[sel.decision.necesita].rotulo}</StatusChip> },
+              { etiqueta: trD('cartaPorte.vista.col.transportista'), valor: `${numero(18 - sel.checklist.faltanTransportista)} / 18` },
+              { etiqueta: trD('cartaPorte.vista.col.cliente'), valor: `${numero(19 - sel.checklist.faltanCliente)} / 19` },
+              { etiqueta: trD('cartaPorte.vista.cifra.mercancia'), valor: numero(sel.mercancias.length) },
+            ]}
+            pie={<BotonEnlace href={`${RUTA_VIAJES}/borrador/${sel.viajeId}${sufijo}`} variante="p" icono="doc">{trD('cartaPorte.vista.verBorradorImprimible')}</BotonEnlace>}
+          >
+            <DetalleViaje tr={trD} v={sel} acciones={accionesDeViajes(sp, tenantId)} />
+            {/* El aviso que nadie da ANTES del siniestro y el alcance legal: una línea cada uno, plegados. */}
+            <details className="cpp-legal"><summary>{AVISO_VALOR_MERCANCIA.titulo}</summary><p>{AVISO_VALOR_MERCANCIA.cuerpo} {AVISO_VALOR_MERCANCIA.fundamento}</p></details>
+            <details className="cpp-legal"><summary>{trD('cp_frase.alcance')}</summary><p>{trD('cartaPorte.vista.laLeyLimitaLa')}</p><p>{rico(trD('cartaPorte.vista.seEvaluaComoStrong'), { strong: (c) => <strong>{c}</strong> })}</p></details>
+          </CajonVistaRapida>
+        )}
+      />
+    </IdiomaProvider>
   );
 }
 
-async function BloqueCorridas({ pCorridas }: {
-  pCorridas: Promise<Awaited<ReturnType<typeof ultimasCorridas>> | null>;
-}) {
-  return <FichaCorridas corridas={await pCorridas} />;
+async function leerViajes(tenantId: string): Promise<EstadoCartaPorte | null> {
+  try {
+    return await getEstadoCartaPorte(tenantId);
+  } catch (e) {
+    logger.warn('carta_porte.estado_no_leido', { tenantId, error: e instanceof Error ? e.message : String(e) });
+    return null;
+  }
+}
+
+/** null = no se pudo leer, y la ficha lo dice. */
+async function Corridas({ tenantId }: { tenantId: string }) {
+  return <FichaCorridas corridas={await leerONull('dashboard.carta_porte.sin_corridas', () => ultimasCorridas(tenantId, 'carta_porte'))} />;
 }

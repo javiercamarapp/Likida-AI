@@ -6,9 +6,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh() {}, push() {} 
 vi.mock('next/link', () => ({ default: ({ href, children, ...r }: { href: string; children: React.ReactNode }) => <a href={href} {...r}>{children}</a> }));
 
 import { MisCasos, antiguedadTexto } from './mis_casos';
-import { VistaDocumentos, type DatosDocumentos } from './vista';
 import { casoDe, medicionDeRevisor } from '@/lib/likida/carta_porte_docs/mis_casos';
-import { calcularMetricas } from '@/lib/likida/carta_porte_docs/metricas';
 import { validarExtraccion } from '@/lib/likida/carta_porte_docs/validacion';
 import { CAMPOS_DOC, CAMPOS_MERCANCIA } from '@/lib/likida/carta_porte_docs/campos';
 import { cv, extraccionAtlasOk } from '@/lib/likida/carta_porte_docs/documentos_sinteticos.fixture';
@@ -17,8 +15,6 @@ import type { DocumentoFila } from '@/lib/likida/carta_porte_docs/repo';
 const html = (e: ReactElement) => renderToStaticMarkup(e);
 const YO = 'u-yo';
 const AHORA = new Date('2026-10-03T16:00:00.000Z');
-const accion = async () => null;
-const todas = { subir: accion, procesar: accion, activarBuzon: accion, guardarRemitentes: accion, guardarExport: accion, borrarExport: accion, volverVersion: accion };
 
 const doc = (over: Partial<DocumentoFila> = {}, ext = extraccionAtlasOk()): DocumentoFila => ({
   id: 'd1', tenantId: 't', canal: 'correo', formato: 'excel', nombreArchivo: 'plan-atlas.xlsx', mime: null, bytes: 2048, sha256: 'a'.repeat(64), storageRuta: 'x', estado: 'por_revisar', version: 4,
@@ -99,35 +95,5 @@ describe('MisCasos', () => {
   it('no muestra porcentajes de acierto (los del conjunto sintético no son de documentos reales)', () => {
     const h = html(<MisCasos casos={[casoDe(doc(), AHORA)]} medicion={medicionDeRevisor([], new Map(), YO)} clientes={clientes} />);
     expect(h).not.toMatch(/%/);
-  });
-});
-
-describe('VistaDocumentos con «Mis casos»', () => {
-  const filas = [doc({ id: 'mio', nombreArchivo: 'mio.xlsx' }), doc({ id: 'ajeno', nombreArchivo: 'ajeno.xlsx' })];
-  const datos = (over: Partial<DatosDocumentos> = {}): DatosDocumentos => ({
-    filas, total: filas.length, metricas: calcularMetricas(filas, new Map()), perfiles: [], clientes, buzon: null, configs: [],
-    asignacionActiva: true, asignados: { mio: YO, ajeno: 'u-otra' }, revisores: [{ id: YO, nombre: 'Persona Uno' }], leidoEn: AHORA.toISOString(), ...over,
-  });
-
-  it('con ?mios=1 aparece el panel con sus casos; sin el filtro no', () => {
-    const con = html(<VistaDocumentos datos={datos()} acciones={todas} usuarioId={YO} soloMios />);
-    expect(con).toMatch(/data-testid="mis-casos-caso"/);
-    expect((con.match(/data-testid="mis-casos-caso"/g) ?? []).length).toBe(1);
-    expect(con).toMatch(/Casos por revisar a tu nombre/);
-    const sin = html(<VistaDocumentos datos={datos()} acciones={todas} usuarioId={YO} />);
-    expect(sin).not.toMatch(/Casos por revisar a tu nombre|Aún no medible/);
-  });
-
-  it('sin asignación configurada no aparece (la bandeja es la de siempre)', () => {
-    const h = html(<VistaDocumentos datos={datos({ asignacionActiva: undefined })} acciones={todas} usuarioId={YO} soloMios />);
-    expect(h).not.toMatch(/Casos por revisar a tu nombre|Aún no medible/);
-  });
-
-  it('con la medición calculada por la página la usa; sin ella dice que no es medible', () => {
-    const aprobado = doc({ id: 'ap', estado: 'aprobado', aprobadoPor: YO, tiempoRevisionSeg: 300 });
-    const h = html(<VistaDocumentos datos={datos({ medicionRevisor: medicionDeRevisor([aprobado], new Map(), YO) })} acciones={todas} usuarioId={YO} soloMios />);
-    expect(h).toMatch(/5 min/);
-    const sin = html(<VistaDocumentos datos={datos()} acciones={todas} usuarioId={YO} soloMios />);
-    expect(sin).toMatch(/Aún no medible: falta poder leer tus documentos aprobados/);
   });
 });

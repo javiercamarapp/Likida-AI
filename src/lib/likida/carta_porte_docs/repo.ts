@@ -1245,13 +1245,38 @@ export async function fijarReferenciaEnvio(tenantId: string, id: string, referen
 
 /** El estado del envío más reciente (no descartado) de cada documento, para la lista de la bandeja. Sin envío = sin clave. */
 export async function estadoEnvioPorDocumento(tenantId: string, documentoIds: string[]): Promise<Record<string, EstadoEnvioTms>> {
-  if (documentoIds.length === 0) return {};
-  const r = await acotada(supabaseAdmin().from('cp_envio_tms').select('documento_id, estado')
-    .eq('tenant_id', tenantId).in('documento_id', documentoIds).neq('estado', 'descartado').order('created_at', { ascending: false }).order('id').limit(2000), 'cpdocs.envios_lista');
   const salida: Record<string, EstadoEnvioTms> = {};
-  for (const f of (exigir(r, 'cpdocs.envios_lista') ?? []) as unknown as Fila[]) {
-    const id = String(f.documento_id);
-    if (!(id in salida)) salida[id] = f.estado as EstadoEnvioTms; // el más nuevo primero
+  // Por lotes: con cientos de ids en una sola consulta PostgREST responde «URI too long» y la bandeja entera se leería como caída.
+  for (let i = 0; i < documentoIds.length; i += 100) {
+    const r = await acotada(supabaseAdmin().from('cp_envio_tms').select('documento_id, estado')
+      .eq('tenant_id', tenantId).in('documento_id', documentoIds.slice(i, i + 100)).neq('estado', 'descartado').order('created_at', { ascending: false }).order('id').limit(1000), 'cpdocs.envios_lista');
+    for (const f of (exigir(r, 'cpdocs.envios_lista') ?? []) as unknown as Fila[]) {
+      const id = String(f.documento_id);
+      if (!(id in salida)) salida[id] = f.estado as EstadoEnvioTms; // el más nuevo primero
+    }
+  }
+  return salida;
+}
+
+/**
+ * Los envíos al TMS que están en `estado` (y, con `desde`, solo los creados a partir de ese momento): el total exacto y los documentos,
+ * del más nuevo al más viejo, hasta `limite` (máx. 500). Para las cifras y la pestaña «Fallidas» de Carta Porte.
+ */
+export async function enviosEnEstado(tenantId: string, estado: EstadoEnvioTms, f: { desde?: string; limite?: number } = {}): Promise<{ total: number; documentoIds: string[] }> {
+  let q = supabaseAdmin().from('cp_envio_tms').select('documento_id', { count: 'exact' }).eq('tenant_id', tenantId).eq('estado', estado);
+  if (f.desde) q = q.gte('created_at', f.desde);
+  const r = await acotada(q.order('created_at', { ascending: false }).order('id').limit(Math.min(f.limite ?? 500, 500)), 'cpdocs.envios_en_estado');
+  const filas = (exigir(r, 'cpdocs.envios_en_estado') ?? []) as unknown as Fila[];
+  return { total: r.count ?? filas.length, documentoIds: [...new Set(filas.map((x) => String(x.documento_id)))] };
+}
+
+/** id de viaje → folio (solo los que tienen), para rotular a qué viaje quedó ligado cada documento. */
+export async function foliosDeViajes(tenantId: string, ids: string[]): Promise<Record<string, string>> {
+  const unicos = [...new Set(ids)];
+  const salida: Record<string, string> = {};
+  for (let i = 0; i < unicos.length; i += 100) {
+    const r = await acotada(supabaseAdmin().from('viaje').select('id, folio').eq('tenant_id', tenantId).in('id', unicos.slice(i, i + 100)).limit(100), 'cpdocs.folios_viajes');
+    for (const x of (exigir(r, 'cpdocs.folios_viajes') ?? []) as unknown as Fila[]) if (x.folio) salida[String(x.id)] = String(x.folio);
   }
   return salida;
 }

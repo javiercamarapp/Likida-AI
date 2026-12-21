@@ -8,10 +8,12 @@ import { CAUSAS_RECHAZO, type CausaRechazo } from '@/lib/likida/carta_porte_docs
 import { propuestaVacia, type PropuestaCatalogo } from '@/lib/likida/carta_porte_docs/catalogo_pantalla';
 import { FRASE_ENVIADO_SIMULADO } from '@/lib/likida/carta_porte_docs/salida_simulada';
 import { lineasDelOriginal, marcaDeFila, resumenDeMarcas } from '@/lib/likida/carta_porte_docs/revision_formato';
-import { BotonEnlace, Chip, Fieldset, Icono, cx } from '@/app/ui-v2/componentes';
-import { EsqueletoFicha } from '@/app/ui-v2/esqueletos';
+import { BotonEnlace, Chip, Fieldset, Icono } from '../../../agentes/piezas';
+import { FichaCartaPorte } from '../../../agentes/carta-porte/ficha';
 import { AvisosLectura } from './avisos_lectura';
 import { BotonEnvio, ETIQUETA, FormaAccion, type AccionDoc } from '../forma_accion';
+
+const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(' ');
 
 /**
  * LA REVISIÓN: el documento a la izquierda, lo que se leyó a la derecha, campo por campo.
@@ -111,7 +113,7 @@ function Campo({ f, editable, tr = trEs }: { f: FilaCampo; editable: boolean; tr
   return (
     <div className="space-y-1" data-marca={marca.inferido ? 'inferido' : marca.bajaConfianza ? 'poco-seguro' : undefined}>
       <div className="flex items-center justify-between gap-2">
-        <label htmlFor={id} className="text-[11px] font-medium">{f.rotulo}{f.critico && <abbr title={tr('cartaPorte.documentos.id.vista.datoCriticoSiFalta')} className="no-underline text-[var(--marca)]"> *</abbr>}</label>
+        <label htmlFor={id} className="text-[11px] font-medium">{f.rotulo}{f.critico && <abbr title={tr('cartaPorte.documentos.id.vista.datoCriticoSiFalta')} className="no-underline"> *</abbr>}</label>
         <span className="flex items-center gap-1.5">
           {marca.inferido && <Chip tono="warn" tamano="estado">{tr('cartaPorte.documentos.id.vista.inferido')}</Chip>}
           {!marca.inferido && marca.bajaConfianza && <Chip tono="warn" tamano="estado">{tr('cartaPorte.documentos.id.vista.pocoSeguro')}</Chip>}
@@ -120,7 +122,7 @@ function Campo({ f, editable, tr = trEs }: { f: FilaCampo; editable: boolean; tr
         </span>
       </div>
       <input id={id} name={f.nombre} defaultValue={f.valor} readOnly={!editable} autoComplete="off" spellCheck={false}
-        className={cx('w-full', borde)} aria-invalid={f.bloqueado || undefined} />
+        className={cx('inp', borde)} aria-invalid={f.bloqueado || undefined} />
       {f.evidencia && <p className="text-[11px] truncate text-[var(--faint)]" title={f.evidencia}>{tr('cartaPorte.documentos.id.vista.evidencia', { evidencia: f.evidencia })}</p>}
       {marca.avisos.map((a) => <p key={a} className="text-[11px] text-[var(--warn)]">{a}</p>)}
       {f.notas.map((n) => <p key={n} className="text-[11px] text-[var(--muted)]">{n}</p>)}
@@ -172,12 +174,10 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
   const editable = doc.estado === 'por_revisar';
   const meta = doc.extraccion?.meta;
   return (
-    <EsqueletoFicha
-      area="Carta Porte"
+    <FichaCartaPorte
       titulo={doc.nombreArchivo}
-      idTitulo="documento-titulo"
-      volver={{ href: `/dashboard/carta-porte/documentos${sufijo}`, etiqueta: tr('cartaPorte.documentos.id.vista.volverALosDocumentos') }}
-      chips={<li><Chip>{ROTULO_ESTADO[doc.estado]}</Chip></li>}
+      volver={{ href: `/dashboard/agentes/carta-porte${sufijo}`, etiqueta: tr('cartaPorte.documentos.id.vista.volverALosDocumentos') }}
+      insignias={<Chip tono={doc.estado === 'aprobado' ? 'ok' : doc.estado === 'por_revisar' ? 'warn' : doc.estado === 'fallido' ? 'bad' : 'neutral'}>{ROTULO_ESTADO[doc.estado]}</Chip>}
     >
       <div className="space-y-1">
         <p className="text-[12px] text-[var(--muted)]">
@@ -192,13 +192,13 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
         )}
         <AvisosLectura tr={tr} meta={meta} />
         {doc.riesgoInyeccion && (
-          <p className="text-[12px] px-3 py-2 rounded-lg flex items-start gap-1.5 bg-[var(--warnbg,var(--canvas))] text-[var(--warn)]" role="alert">
+          <p className="text-[12px] px-3 py-2 rounded-lg flex items-start gap-1.5 bg-[var(--canvas)] text-[var(--warn)]" role="alert">
             <ShieldAlert width={14} height={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
             {tr('cartaPorte.documentos.id.vista.esteDocumentoTraeTexto')}
           </p>
         )}
         {(doc.formato === 'imagen' || doc.formato === 'pdf_escaneado') && (
-          <p className="text-[12px] px-3 py-2 rounded-lg flex items-start gap-1.5 bg-[var(--warnbg,var(--canvas))] text-[var(--warn)]" role="status">
+          <p className="text-[12px] px-3 py-2 rounded-lg flex items-start gap-1.5 bg-[var(--canvas)] text-[var(--warn)]" role="status">
             <TriangleAlert width={14} height={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
             {doc.formato === 'imagen' ? tr('cartaPorte.documentos.id.vista.estaEsUnaFoto') : tr('cartaPorte.documentos.id.vista.esteEsUnPdf')}{tr('cartaPorte.documentos.id.vista.noHayTextoDel')}
           </p>
@@ -206,7 +206,7 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
         {embarque && (
           <p className="text-[12px] text-[var(--muted)]">
             {tr('cartaPorte.documentos.id.vista.embarqueDe', { n: numero(embarque.indice), total: numero(embarque.total) })}{embarque.clave ? ' ' + tr('cartaPorte.documentos.id.vista.folio2', { clave: embarque.clave }) : ''} {tr('cartaPorte.documentos.id.vista.delArchivo')}{' '}
-            <Link href={`/dashboard/carta-porte/documentos/${embarque.padreId}${sufijo}`} className="font-medium text-[var(--marca)]">{embarque.padreNombre}</Link>.
+            <Link href={`/dashboard/carta-porte/documentos/${embarque.padreId}${sufijo}`} className="font-medium underline underline-offset-2">{embarque.padreNombre}</Link>.
           </p>
         )}
         {revisor && (
@@ -216,7 +216,7 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
               <FormaAccion accion={acciones.reasignar} className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="documentoId" value={doc.id} />
                 <label className="sr-only" htmlFor="revisorId">{tr('cartaPorte.documentos.id.vista.reasignarA')}</label>
-                <select id="revisorId" name="revisorId" defaultValue={revisor.actualId ?? ''} className="w-full !w-auto">
+                <select id="revisorId" name="revisorId" defaultValue={revisor.actualId ?? ''} className="sel !w-auto">
                   <option value="">{tr('cartaPorte.documentos.id.vista.todosLosRevisores')}</option>
                   {revisor.opciones.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
                 </select>
@@ -232,7 +232,7 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
               <input type="hidden" name="documentoId" value={doc.id} />
               <input type="hidden" name="version" value={doc.version} />
               <label className="sr-only" htmlFor="clienteDoc">{tr('cartaPorte.documentos.id.vista.asignarCliente')}</label>
-              <select id="clienteDoc" name="clienteId" defaultValue={clientes.actualId ?? ''} className="w-full !w-auto">
+              <select id="clienteDoc" name="clienteId" defaultValue={clientes.actualId ?? ''} className="sel !w-auto">
                 <option value="">{tr('cartaPorte.documentos.id.vista.sinCliente')}</option>
                 {clientes.opciones.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
               </select>
@@ -245,7 +245,7 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-        <section aria-label={tr('cartaPorte.documentos.id.vista.elDocumento')} className="rv-tarjeta space-y-2 xl:sticky xl:top-4 max-h-[85vh] overflow-auto">
+        <section aria-label={tr('cartaPorte.documentos.id.vista.elDocumento')} className="card cpp-caja space-y-2 xl:sticky xl:top-4 max-h-[85vh] overflow-auto">
           {/* sin-info: rótulo del visor del archivo original, no una cifra ni un recuadro de datos */}
           <h2 className="text-[12px] font-medium">{tr('cartaPorte.documentos.id.vista.elDocumento')}</h2>
           {/* eslint-disable-next-line @next/next/no-img-element -- URL firmada de Storage: next/image exigiría declarar el dominio y optimizaría un documento que NO se debe recomprimir */}
@@ -260,7 +260,7 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
 
         <section aria-label={tr('cartaPorte.documentos.id.vista.loQueSeLeyo')} className="space-y-3">
           {doc.estado === 'dividido' ? (
-            <div className="rv-tarjeta space-y-2.5">
+            <div className="card cpp-caja space-y-2.5">
               <p className="text-[12px]">
                 {tr('cartaPorte.documentos.id.vista.esteArchivoTraiaVarios')}
               </p>
@@ -271,7 +271,7 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
                   {hijos.map((h) => (
                     <li key={h.id} className="flex flex-wrap items-baseline gap-x-2">
                       <span className="cifra-mono text-[var(--faint)]">{numero(h.indice)}.</span>
-                      <Link href={`/dashboard/carta-porte/documentos/${h.id}${sufijo}`} className="font-medium hover:opacity-75 text-[var(--marca)]">
+                      <Link href={`/dashboard/carta-porte/documentos/${h.id}${sufijo}`} className="font-medium hover:opacity-75 underline underline-offset-2">
                         {h.clave ? tr('cartaPorte.documentos.id.vista.folio', { clave: h.clave }) : h.nombre}
                       </Link>
                       <span className="text-[var(--muted)]">
@@ -285,7 +285,7 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
               )}
             </div>
           ) : revision === null ? (
-            <div className="rv-tarjeta space-y-3">
+            <div className="card cpp-caja space-y-3">
               <p className="text-[12px] text-[var(--muted)]">
                 {doc.estado === 'fallido' ? tr('cartaPorte.documentos.id.vista.elDocumentoNoSe') : tr('cartaPorte.documentos.id.vista.elDocumentoTodaviaNo')}
               </p>
@@ -329,7 +329,7 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
               ))}
 
               {editable && (
-                <div className="rv-tarjeta space-y-3 sticky bottom-2">
+                <div className="card cpp-caja space-y-3 sticky bottom-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <BotonEnvio variante="secundario" intencion="guardar" etiqueta={tr('cartaPorte.documentos.id.vista.guardarCambios')} pendiente="Guardando…" />
                     <BotonEnvio intencion="aprobar" etiqueta={tr('cartaPorte.documentos.id.vista.aprobar')} pendiente="Aprobando…" icono={<Check width={14} height={14} strokeWidth={1.75} />} />
@@ -338,11 +338,11 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
                   <div className="flex flex-wrap items-end gap-2">
                     <div className="grow min-w-[220px]">
                       <label htmlFor="cp-rechazo" className={ETIQUETA}>{tr('cartaPorte.documentos.id.vista.rechazarElDocumentoMotivo')}</label>
-                      <input id="cp-rechazo" name="motivo" maxLength={500} placeholder={tr('cartaPorte.documentos.id.vista.noEsUnEmbarque')} className="w-full bg-[var(--surface)]" />
+                      <input id="cp-rechazo" name="motivo" maxLength={500} placeholder={tr('cartaPorte.documentos.id.vista.noEsUnEmbarque')} className="inp" />
                     </div>
                     <div>
                       <label htmlFor="cp-rechazo-causa" className={ETIQUETA}>{tr('cartaPorte.documentos.id.vista.causa')}</label>
-                      <select id="cp-rechazo-causa" name="causa" defaultValue="" className="w-full bg-[var(--surface)]">
+                      <select id="cp-rechazo-causa" name="causa" defaultValue="" className="sel">
                         <option value="">{tr('cartaPorte.documentos.id.vista.sinClasificar')}</option>
                         {(Object.keys(CAUSAS_RECHAZO) as CausaRechazo[]).filter((c) => c !== 'tms_rechazo').map((c) => <option key={c} value={c}>{CAUSAS_RECHAZO[c]}</option>)}
                       </select>
@@ -352,7 +352,7 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
                   {!perfilRestringido && operadores.length > 0 && (
                     <div>
                       <label htmlFor="cp-operador" className={ETIQUETA}>{tr('cartaPorte.documentos.id.vista.operadorDelViajeSolo')}</label>
-                      <select id="cp-operador" name="operadorId" defaultValue="" className="w-full bg-[var(--surface)]">
+                      <select id="cp-operador" name="operadorId" defaultValue="" className="sel">
                         <option value="">{tr('cartaPorte.documentos.id.vista.elDelDocumento')}</option>
                         {operadores.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
                       </select>
@@ -362,7 +362,7 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
               )}
 
               {!editable && (
-                <div className="rv-tarjeta space-y-3">
+                <div className="card cpp-caja space-y-3">
                   {doc.estado === 'aprobado' && perfilRestringido && (
                     <div className="space-y-1" aria-label={tr('cartaPorte.documentos.id.vista.envioAlSistemaDel')}>
                       <p className="text-[12px] font-medium flex items-center gap-1.5">
@@ -376,13 +376,13 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
                     <>
                       <p className="text-[12px] flex items-center gap-1.5">
                         <Icono icono={Truck} className={doc.viajeId ? 'text-[var(--ok)]' : 'text-[var(--warn)]'} />
-                        {doc.viajeId ? <>{tr('cartaPorte.documentos.id.vista.conViaje')}{salida ? ` ${salida.folio}` : ''}. <Link href={`/dashboard/carta-porte/borrador/${doc.viajeId}${sufijo}`} className="font-medium text-[var(--marca)]">{tr('cartaPorte.documentos.id.vista.verElBorradorDel')}</Link></> : tr('cartaPorte.documentos.id.vista.todaviaSinViajeElige')}
+                        {doc.viajeId ? <>{tr('cartaPorte.documentos.id.vista.conViaje')}{salida ? ` ${salida.folio}` : ''}. <Link href={`/dashboard/carta-porte/borrador/${doc.viajeId}${sufijo}`} className="font-medium underline underline-offset-2">{tr('cartaPorte.documentos.id.vista.verElBorradorDel')}</Link></> : tr('cartaPorte.documentos.id.vista.todaviaSinViajeElige')}
                       </p>
                       {operadores.length > 0 && (
                         <div className="flex flex-wrap items-end gap-2">
                           <div className="grow min-w-[220px]">
                             <label htmlFor="cp-operador2" className={ETIQUETA}>{tr('cartaPorte.documentos.id.vista.operador')}</label>
-                            <select id="cp-operador2" name="operadorId" defaultValue="" className="w-full bg-[var(--surface)]">
+                            <select id="cp-operador2" name="operadorId" defaultValue="" className="sel">
                               <option value="">{tr('cartaPorte.documentos.id.vista.elDelDocumento')}</option>
                               {operadores.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
                             </select>
@@ -403,7 +403,7 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
                           <>
                             <div>
                               <label htmlFor="referenciaTms" className={ETIQUETA}>{tr('cartaPorte.documentos.id.vista.referenciaQueTeDio')}</label>
-                              <input id="referenciaTms" name="referenciaTms" maxLength={200} autoComplete="off" spellCheck={false} className="w-full bg-[var(--surface)]" />
+                              <input id="referenciaTms" name="referenciaTms" maxLength={200} autoComplete="off" spellCheck={false} className="inp" />
                               <p className="text-[11px] mt-0.5 text-[var(--faint)]">{tr('cartaPorte.documentos.id.vista.conEllaLikidaReconoce')}</p>
                             </div>
                             <BotonEnvio variante="secundario" intencion="subido_a_mano" etiqueta={tr('cartaPorte.documentos.id.vista.yaLaSubiA')} pendiente="Marcando…" icono={<Check width={14} height={14} strokeWidth={1.75} />} />
@@ -422,13 +422,13 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
               )}
             </FormaAccion>
           ) : (
-            <p className="rv-tarjeta text-[12px] text-[var(--muted)]">{tr('cartaPorte.documentos.id.vista.tuRolNoPuede')}</p>
+            <p className="card cpp-caja text-[12px] text-[var(--muted)]">{tr('cartaPorte.documentos.id.vista.tuRolNoPuede')}</p>
           )}
         </section>
       </div>
 
       {puedeEliminar && acciones.revisar && doc.estado !== 'procesando' && (
-        <FormaAccion accion={acciones.revisar} className="rv-tarjeta space-y-2 max-w-xl">
+        <FormaAccion accion={acciones.revisar} className="card cpp-caja space-y-2 max-w-xl">
           <input type="hidden" name="documentoId" value={doc.id} />
           <input type="hidden" name="version" value={doc.version} />
           <p className="text-[12px] text-[var(--muted)]">
@@ -440,14 +440,14 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
       )}
 
       {eventos.length > 0 && (
-        <details className="rv-tarjeta">
+        <details className="card cpp-caja">
           <summary className="cursor-pointer text-[12px] font-medium select-none">{tr('cartaPorte.documentos.id.vista.bitacoraDeEsteDocumento', { v: numero(eventos.length) })}</summary>
           <ul className="pt-2.5 space-y-1 text-[12px]">
             {eventos.map((e, i) => <li key={i} className="flex gap-3"><span className="cifra-mono text-[var(--faint)]">{fechaHoraMx(e.creadoEn)}</span><span>{rotuloEvento(tr)[e.tipo] ?? e.tipo}</span></li>)}
           </ul>
         </details>
       )}
-    </EsqueletoFicha>
+    </FichaCartaPorte>
   );
 }
 
@@ -476,7 +476,7 @@ function BannerCatalogo({ catalogo, tr = trEs }: { catalogo: CatalogoBanner; tr?
             </label>
             <div className="pl-5 max-w-xs">
               <label htmlFor={`cat-sku-${p.indice}`} className={ETIQUETA}>{tr('cartaPorte.documentos.id.vista.skuDelClienteTal')}</label>
-              <input id={`cat-sku-${p.indice}`} name={`cat_sku_${p.indice}`} defaultValue={p.skuSugerido} maxLength={80} autoComplete="off" spellCheck={false} className="w-full bg-[var(--surface)]" />
+              <input id={`cat-sku-${p.indice}`} name={`cat_sku_${p.indice}`} defaultValue={p.skuSugerido} maxLength={80} autoComplete="off" spellCheck={false} className="inp" />
             </div>
           </li>
         ))}
@@ -501,7 +501,7 @@ function TextoOriginal({ texto, revision, tr = trEs }: { texto: string; revision
     <>
       <pre className="text-[11px] whitespace-pre-wrap break-words cifra-mono">
         {lineas.map((l, i) => (l.resaltada
-          ? <mark key={i} data-linea-resaltada className="block bg-[var(--warnbg)] text-inherit">{l.texto}{'\n'}</mark>
+          ? <mark key={i} data-linea-resaltada className="block bg-[var(--canvas)] text-inherit">{l.texto}{'\n'}</mark>
           : <span key={i}>{l.texto}{'\n'}</span>))}
       </pre>
       {recortado && <p className="text-[11px] text-[var(--faint)]">{tr('cartaPorte.documentos.id.vista.seMuestraSoloEl')}</p>}
@@ -514,7 +514,7 @@ function Resumen({ revision, tr = trEs }: { revision: Revision; tr?: Tr }) {
   const { inferidos, pocoSeguros } = resumenDeMarcas(revision);
   return (
     <div className="space-y-1.5">
-      <p className={cx('text-[12px] px-3 py-2 rounded-lg', listoParaAprobar ? 'bg-[var(--okbg)] text-[var(--ok)]' : 'bg-[var(--canvas)] text-[var(--ink)]')} role="status">
+      <p className={cx('text-[12px] px-3 py-2 rounded-lg', listoParaAprobar ? 'bg-[var(--canvas)] text-[var(--ok)]' : 'bg-[var(--canvas)] text-[var(--ink)]')} role="status">
         {listoParaAprobar
           ? tr('cartaPorte.documentos.id.vista.todoEnOrdenPuedes')
           : <>{tr('cartaPorte.documentos.id.vista.paraAprobarFaltaResolver')} {bloqueos > 0 && <strong className="text-[var(--bad)]">{numero(bloqueos)} {bloqueos === 1 ? tr('cartaPorte.documentos.id.vista.datoPorCorregir') : tr('cartaPorte.documentos.id.vista.datosPorCorregir')}</strong>}{bloqueos > 0 && porConfirmar > 0 && ' y '}{porConfirmar > 0 && <strong className="text-[var(--warn)]">{numero(porConfirmar)} {porConfirmar === 1 ? tr('cartaPorte.documentos.id.vista.datoPorConfirmar') : tr('cartaPorte.documentos.id.vista.datosPorConfirmar')}</strong>}.</>}

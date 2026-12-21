@@ -5,10 +5,8 @@ import type { ReactElement } from 'react';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh() {}, push() {} }) }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...r }: { href: string; children: React.ReactNode }) => <a href={href} {...r}>{children}</a> }));
 
-import { VistaDocumentos, filtroEnvioDe, pasaFiltroEnvio, type DatosDocumentos } from './vista';
-import { VistaRevision, fraseEnvio, FRASE_ENVIO_POR_CONECTAR, FRASE_ENVIO_NO_DISPONIBLE } from './[id]/vista';
+import { VistaRevision, fraseEnvio, FRASE_ENVIO_POR_CONECTAR, FRASE_ENVIO_NO_DISPONIBLE } from './vista';
 import { mensajeEnvioPreparado } from '@/lib/likida/carta_porte_docs/mensajes_envio';
-import { calcularMetricas } from '@/lib/likida/carta_porte_docs/metricas';
 import { revisionDe } from '@/lib/likida/carta_porte_docs/presentacion';
 import { validarExtraccion } from '@/lib/likida/carta_porte_docs/validacion';
 import { CAMPOS_DOC, CAMPOS_MERCANCIA } from '@/lib/likida/carta_porte_docs/campos';
@@ -19,8 +17,6 @@ const html = (e: ReactElement) => renderToStaticMarkup(e);
 /** El botón con esa `intencion`, sin importar el orden en que React serializa los atributos. */
 const conIntencion = (h: string, i: string): boolean => new RegExp(`<button[^>]*value="${i}"[^>]*name="intencion"|<button[^>]*name="intencion"[^>]*value="${i}"`).test(h);
 const accion = async () => null;
-const todas = { subir: accion, procesar: accion, activarBuzon: accion, guardarRemitentes: accion, guardarExport: accion, borrarExport: accion, volverVersion: accion };
-const ninguna = { subir: null, procesar: null, activarBuzon: null, guardarRemitentes: null, guardarExport: null, borrarExport: null, volverVersion: null };
 
 const doc = (over: Partial<DocumentoFila> = {}, ext = extraccionAtlasOk()): DocumentoFila => ({
   id: 'd1', tenantId: 't', canal: 'correo', formato: 'excel', nombreArchivo: 'plan-atlas.xlsx', mime: null, bytes: 2048, sha256: 'a'.repeat(64), storageRuta: 'x', estado: 'por_revisar', version: 4,
@@ -30,119 +26,6 @@ const doc = (over: Partial<DocumentoFila> = {}, ext = extraccionAtlasOk()): Docu
   revisadoPor: null, aprobadoPor: null, aprobadoEn: null, rechazoMotivo: null, tiempoRevisionSeg: null, exportadoEn: null, retenerHasta: '', purgadoEn: null, createdAt: '2026-10-01T16:00:00.000Z', updatedAt: '', ...over,
 });
 
-const datos = (filas: DocumentoFila[] = [], over: Partial<DatosDocumentos> = {}): DatosDocumentos => ({
-  filas, total: filas.length, metricas: calcularMetricas(filas, new Map()), perfiles: [], clientes: [{ id: 'c1', nombre: 'Grupo Boreal' }], buzon: null, configs: [], ...over,
-});
-
-describe('A37-A3-14 · métricas parciales y documentos viejos pendientes', () => {
-  it('con métricas calculadas sobre una muestra, la tarjeta lo dice con las cifras (no rotula el periodo completo)', () => {
-    const base = Array.from({ length: 3 }, (_, i) => doc({ id: `m${i}`, estado: 'aprobado' }));
-    const h = html(<VistaDocumentos datos={datos(base, { metricas: calcularMetricas(base, new Map(), 10) })} acciones={todas} />);
-    expect(h).toMatch(/Cifras de los 3 más recientes de 10/);
-  });
-  it('sin muestra parcial no aparece esa advertencia', () => {
-    const base = [doc({ id: 'x1' })];
-    expect(html(<VistaDocumentos datos={datos(base)} acciones={todas} />)).not.toMatch(/Cifras de los/);
-  });
-});
-
-describe('VistaDocumentos', () => {
-  it('base caída: un error visible, NUNCA una bandeja vacía', () => {
-    const h = html(<VistaDocumentos datos={null} acciones={todas} />);
-    expect(h).toMatch(/No pude leer los documentos de tu flota/);
-    expect(h).not.toMatch(/Bandeja de revisión/);
-  });
-
-  it('sin documentos: estado vacío honesto y métricas sin cifras inventadas', () => {
-    const h = html(<VistaDocumentos datos={datos()} acciones={todas} />);
-    expect(h).toMatch(/Todavía no ha llegado ningún documento/);
-    expect(h).toMatch(/Aún no hay aprobados: no se pinta un porcentaje/);
-    expect(h).toMatch(/aún no hay aprobados medidos/);
-    expect(h).not.toMatch(/0 min|0%/);
-  });
-
-  it('la bandeja pone primero lo que necesita a una persona y dice qué falta', () => {
-    const malo = extraccionAtlasOk(); delete malo.campos.destino_rfc; malo.campos.origen_cp = cv('44100', 0.6);
-    const filas = [
-      doc({ id: 'ap', estado: 'aprobado', nombreArchivo: 'aprobado.pdf', aprobadoEn: 'x', viajeId: 'v1' }),
-      doc({ id: 'rev', nombreArchivo: 'por-revisar.xlsx', validacion: validarExtraccion(malo) }, malo),
-      doc({ id: 'fa', estado: 'fallido', nombreArchivo: 'roto.pdf', ultimoError: 'El PDF está dañado.', intentos: 5 }),
-      doc({ id: 're', estado: 'recibido', nombreArchivo: 'nuevo.png', formato: 'imagen' }),
-    ];
-    const h = html(<VistaDocumentos datos={datos(filas)} acciones={todas} sufijo="?tenant=abc" />);
-    expect(h.indexOf('por-revisar.xlsx')).toBeLessThan(h.indexOf('roto.pdf'));
-    expect(h.indexOf('roto.pdf')).toBeLessThan(h.indexOf('nuevo.png'));
-    expect(h.indexOf('nuevo.png')).toBeLessThan(h.indexOf('aprobado.pdf'));
-    expect(h).toMatch(/1 por corregir/);
-    expect(h).toMatch(/por confirmar/);
-    expect(h).toMatch(/El PDF está dañado\./);
-    expect(h).toMatch(/Con viaje/);
-    expect(h).toMatch(/href="\/dashboard\/carta-porte\/documentos\/rev\?tenant=abc"/);
-    expect(h).toMatch(/Leer ahora/);
-    expect(h).not.toMatch(/Reintentar/); // agotó sus intentos: reintentar no sirve
-  });
-
-  it('un documento con instrucciones para un modelo lo dice en la fila', () => {
-    expect(html(<VistaDocumentos datos={datos([doc({ riesgoInyeccion: true })])} acciones={todas} />)).toMatch(/trae instrucciones para un modelo/);
-  });
-
-  it('métricas medidas: porcentaje, ahorro con su supuesto a la vista y el costo', () => {
-    const a = doc({ id: 'a', estado: 'aprobado', aprobadoEn: 'x', tiempoRevisionSeg: 120 });
-    const b = doc({ id: 'b', estado: 'aprobado', aprobadoEn: 'x', tiempoRevisionSeg: 360 });
-    const h = html(<VistaDocumentos datos={datos([a, b], { metricas: calcularMetricas([a, b], new Map([['b', 2]])) })} acciones={todas} />);
-    expect(h).toMatch(/50%/);
-    expect(h).toMatch(/1 de 2/);
-    expect(h).toMatch(/12 min de captura manual \(supuesto\)/);
-    expect(h).toMatch(/US\$0\.0142/);
-  });
-
-  it('canales: sin buzón ofrece activarlo; con buzón enseña la dirección; sin dominio lo dice', () => {
-    expect(html(<VistaDocumentos datos={datos()} acciones={todas} />)).toMatch(/Activar buzón/);
-    const con = html(<VistaDocumentos datos={datos([], { buzon: { direccion: 'cp-abc@mail.likida.ai', activo: true, remitentes: ['cliente.com'], dominioConfigurado: true } })} acciones={todas} />);
-    expect(con).toMatch(/cp-abc@mail\.likida\.ai/);
-    expect(con).toContain('cliente.com');
-    expect(con).not.toMatch(/Activar buzón/);
-    expect(html(<VistaDocumentos datos={datos([], { buzon: { direccion: null, activo: true, remitentes: [], dominioConfigurado: false } })} acciones={todas} />)).toMatch(/dominio de correo de Likida no está configurado/);
-  });
-
-  it('S-06: buzón activo con la lista de remitentes vacía avisa que no recibe nada (y con lista no lo avisa)', () => {
-    const vacio = html(<VistaDocumentos datos={datos([], { buzon: { direccion: 'cp-abc@mail.likida.ai', activo: true, remitentes: [], dominioConfigurado: true } })} acciones={todas} />);
-    expect(vacio).toContain('Sin remitentes autorizados');
-    const con = html(<VistaDocumentos datos={datos([], { buzon: { direccion: 'cp-abc@mail.likida.ai', activo: true, remitentes: ['cliente.com'], dominioConfigurado: true } })} acciones={todas} />);
-    expect(con).not.toContain('Sin remitentes autorizados');
-  });
-
-  it('perfiles con su historial de versiones y «volver a esta»', () => {
-    const h = html(<VistaDocumentos datos={datos([], { perfiles: [{ id: 'p1', nombre: 'Atlas · excel', formato: 'excel', versionActiva: 2, mapeos: 15, versiones: [{ version: 2, nota: 'Nuevo: fecha_salida', mapeos: 15 }, { version: 1, nota: null, mapeos: 14 }] }] })} acciones={todas} />);
-    expect(h).toMatch(/Atlas · excel/);
-    expect(h).toMatch(/versión 2/);
-    expect(h).toMatch(/Nuevo: fecha_salida/);
-    expect(h).toMatch(/activa/);
-    expect(h).toMatch(/Volver a esta/);
-  });
-
-  it('exportación: enlaces del estándar y de los formatos guardados, con el tenant del superadmin', () => {
-    const aprobado = [doc({ id: 'ap1', estado: 'aprobado', aprobadoEn: 'x', viajeId: 'v1' })];
-    const h = html(<VistaDocumentos datos={datos(aprobado, { configs: [{ id: 'cfg-1', nombre: 'Cliente demo', formato: 'csv', config: {} }] })} acciones={todas} apiSufijo="&tenant=abc" />);
-    expect(h).toContain('/api/export/carta-porte-docs?config=estandar&amp;formato=csv&amp;tenant=abc');
-    expect(h).toContain('config=cfg-1&amp;formato=csv');
-    expect(h).toMatch(/Cliente demo · CSV/);
-    expect(h).toMatch(/apóstrofo/);
-  });
-
-  it('exportación sin documentos aprobados: botón punteado «No disponible ahora», sin enlaces de descarga', () => {
-    const h = html(<VistaDocumentos datos={datos([], { configs: [{ id: 'cfg-1', nombre: 'Cliente demo', formato: 'csv', config: {} }] })} acciones={todas} apiSufijo="&tenant=abc" />);
-    expect(h).toContain('rv-nd');
-    expect(h).toMatch(/No disponible ahora: aún no hay documentos aprobados/);
-    expect(h).not.toContain('/api/export/carta-porte-docs?config=');
-  });
-
-  it('sin acciones (rol sin permiso) no pinta formularios que no podrían usarse', () => {
-    const h = html(<VistaDocumentos datos={datos([doc({ estado: 'recibido' })])} acciones={ninguna} />);
-    expect(h).not.toMatch(/Subir y leer/);
-    expect(h).not.toMatch(/Declarar un formato destino/);
-  });
-});
 
 describe('VistaRevision', () => {
   const rev = (d: DocumentoFila) => revisionDe(d);
@@ -273,23 +156,6 @@ describe('archivos con varios embarques (P13, 0670)', () => {
   const padre = () => doc({ id: 'pa', estado: 'dividido', nombreArchivo: 'plan-del-dia.xlsx', extraccion: null, validacion: null });
   const hijo = (n: number, folio: string, over: Partial<DocumentoFila> = {}) => doc({ id: `h${n}`, nombreArchivo: `plan-del-dia · embarque ${folio}.csv`, formato: 'csv', estado: 'recibido', extraccion: null, validacion: null, ...over });
 
-  it('la bandeja dice «Embarque i de N · folio» en cada hijo y cuántos embarques trajo el original', () => {
-    const h = html(<VistaDocumentos datos={datos([padre(), hijo(1, 'ATL-1'), hijo(2, 'ATL-2')], {
-      linaje: { pa: { rol: 'padre', indice: null, total: 2, clave: null }, h1: { rol: 'hijo', indice: 1, total: 2, clave: 'ATL-1' }, h2: { rol: 'hijo', indice: 2, total: 2, clave: 'ATL-2' } },
-    })} acciones={todas} />);
-    expect(h).toMatch(/Embarque 1 de 2 · folio ATL-1/);
-    expect(h).toMatch(/Embarque 2 de 2 · folio ATL-2/);
-    expect(h).toMatch(/Dividido en embarques/);
-    expect(h).toMatch(/Trae 2 embarques: cada uno es un documento aparte/);
-    // El original dividido no ofrece «Leer ahora» (no se vuelve a leer): solo «Ver».
-    expect(h.match(/Leer ahora/g)).toHaveLength(2);
-  });
-
-  it('sin linaje (base sin la 0670) la bandeja se ve igual que antes, sin etiquetas', () => {
-    const h = html(<VistaDocumentos datos={datos([hijo(1, 'ATL-1')])} acciones={todas} />);
-    expect(h).not.toMatch(/Embarque 1 de/);
-  });
-
   it('el original dividido lista sus embarques con su estado y enlaza a cada uno', () => {
     const h = html(<VistaRevision doc={padre()} revision={null} original={{ tipo: 'nada', motivo: 'x' }} operadores={[]} eventos={[]} acciones={{ revisar: accion }} sufijo="?tenant=abc"
       hijos={[
@@ -365,43 +231,6 @@ describe('VistaRevision · modo manual con envío rechazado por el TMS', () => {
   });
 });
 
-describe('VistaDocumentos · filtro por estado de envío', () => {
-  const a1 = doc({ id: 'a1', estado: 'aprobado', nombreArchivo: 'uno.xlsx' });
-  const a2 = doc({ id: 'a2', estado: 'aprobado', nombreArchivo: 'dos.xlsx' });
-  const a3 = doc({ id: 'a3', estado: 'aprobado', nombreArchivo: 'tres.xlsx' });
-  const a4 = doc({ id: 'a4', estado: 'aprobado', nombreArchivo: 'cuatro.xlsx' });
-  const p1 = doc({ id: 'p1', estado: 'por_revisar', nombreArchivo: 'pendiente.xlsx' });
-  const envios = { a1: 'rechazado_tms', a2: 'subido_a_mano', a3: 'listo' } as const;
-  const mostrar = (f: string) => html(<VistaDocumentos datos={datos([a1, a2, a3, a4, p1], { envios })} acciones={ninguna} filtroEnvio={filtroEnvioDe(f)} />);
-
-  it('un valor desconocido en la URL vuelve a «todos»', () => {
-    expect(filtroEnvioDe('x')).toBe('todos');
-    expect(filtroEnvioDe(undefined)).toBe('todos');
-    expect(filtroEnvioDe('subido_a_mano')).toBe('subido_a_mano');
-  });
-
-  it('cada filtro deja solo los aprobados de ese grupo; «todos» no esconde nada', () => {
-    const nombres = (h: string) => ['uno', 'dos', 'tres', 'cuatro', 'pendiente'].filter((n) => h.includes(`${n}.xlsx`));
-    expect(nombres(mostrar('todos'))).toEqual(['uno', 'dos', 'tres', 'cuatro', 'pendiente']);
-    expect(nombres(mostrar('rechazado_tms'))).toEqual(['uno']);
-    expect(nombres(mostrar('subido_a_mano'))).toEqual(['dos']);
-    expect(nombres(mostrar('en_curso'))).toEqual(['tres']);
-    expect(nombres(mostrar('sin_envio'))).toEqual(['cuatro']);
-    expect(nombres(mostrar('enviado'))).toEqual([]);
-    expect(mostrar('enviado')).toMatch(/Ningún documento aprobado tiene ese estado de envío/);
-  });
-
-  it('los enlaces del filtro arrastran el sufijo de la flota', () => {
-    const h = html(<VistaDocumentos datos={datos([a1], { envios })} acciones={ninguna} sufijo="?tenant=abc" />);
-    expect(h).toContain('href="/dashboard/carta-porte/documentos?tenant=abc&amp;envio=subido_a_mano"');
-    expect(h).toContain('href="/dashboard/carta-porte/documentos?tenant=abc"');
-  });
-
-  it('pasaFiltroEnvio: un documento no aprobado nunca entra a un filtro de envío', () => {
-    expect(pasaFiltroEnvio({ id: 'p1', estado: 'por_revisar' }, envios, 'sin_envio')).toBe(false);
-  });
-});
-
 describe('VistaRevision · perfil restringido (envío al TMS, sin viaje)', () => {
   const aprobado = () => doc({ id: 'd9', estado: 'aprobado', aprobadoEn: 'x' });
   const montar = (d: DocumentoFila, perfilRestringido: boolean, envio: React.ComponentProps<typeof VistaRevision>['envio'] = null) => html(
@@ -472,57 +301,6 @@ describe('VistaRevision · perfil restringido (envío al TMS, sin viaje)', () =>
     const h = montar(aprobado(), true, { estado: 'listo' });
     expect(h).toMatch(/Descargar plantilla del TMS/);
     expect(conIntencion(h, 'subido_a_mano')).toBe(true);
-  });
-});
-
-describe('VistaDocumentos · perfil restringido', () => {
-  const a = doc({ id: 'a1', estado: 'aprobado', nombreArchivo: 'uno.xlsx', viajeId: null });
-  it('la bandeja habla del envío al TMS y no de viajes; sin perfil, igual que siempre', () => {
-    const con = html(<VistaDocumentos datos={datos([a], { envios: { a1: 'listo' } })} acciones={ninguna} perfilRestringido />);
-    expect(con).toMatch(/TMS: En curso/);
-    expect(con).not.toMatch(/Sin viaje todavía|Con viaje/);
-    const sin = html(<VistaDocumentos datos={datos([a], { envios: { a1: 'listo' } })} acciones={ninguna} />);
-    expect(sin).toMatch(/Sin viaje todavía/);
-  });
-});
-
-describe('T-A3-31: destinatario de revisión en la bandeja', () => {
-  const ME = 'u-yo';
-  const OTRA = 'u-otra';
-  const filas = [doc({ id: 'mio', nombreArchivo: 'mio.xlsx' }), doc({ id: 'ajeno', nombreArchivo: 'ajeno.xlsx' }), doc({ id: 'nadie', nombreArchivo: 'nadie.xlsx' })];
-  const asignacion: Partial<DatosDocumentos> = {
-    asignacionActiva: true, asignados: { mio: ME, ajeno: OTRA }, revisores: [{ id: ME, nombre: 'Persona Uno' }, { id: OTRA, nombre: 'Persona Dos' }],
-  };
-
-  it('sin configuración la bandeja es la de siempre: ni columna «Asignado a» ni filtro «Mis casos»', () => {
-    const h = html(<VistaDocumentos datos={datos(filas)} acciones={todas} usuarioId={ME} soloMios />);
-    expect(h).not.toMatch(/Asignado a|Mis casos/);
-    expect(h).toMatch(/mio\.xlsx/); expect(h).toMatch(/ajeno\.xlsx/); expect(h).toMatch(/nadie\.xlsx/);
-  });
-
-  it('con asignación activa: columna con el nombre de la persona y «Todos los revisores» para lo no asignado', () => {
-    const h = html(<VistaDocumentos datos={datos(filas, asignacion)} acciones={todas} usuarioId={ME} />);
-    expect(h).toMatch(/Asignado a/);
-    expect(h).toMatch(/Persona Uno/); expect(h).toMatch(/Persona Dos/);
-    expect(h).toMatch(/Todos los revisores/);
-    expect(h).toMatch(/Mis casos/);
-  });
-
-  it('«Mis casos» solo muestra los suyos', () => {
-    const h = html(<VistaDocumentos datos={datos(filas, asignacion)} acciones={todas} usuarioId={ME} soloMios />);
-    expect(h).toMatch(/mio\.xlsx/);
-    expect(h).not.toMatch(/ajeno\.xlsx/);
-    expect(h).not.toMatch(/nadie\.xlsx/);
-  });
-
-  it('«Mis casos» sin ningún caso asignado lo dice, y explica que lo no asignado le toca a todos', () => {
-    const h = html(<VistaDocumentos datos={datos(filas, { ...asignacion, asignados: { ajeno: OTRA } })} acciones={todas} usuarioId={ME} soloMios />);
-    expect(h).toMatch(/No tienes casos asignados/);
-  });
-
-  it('el enlace «Mis casos» conserva el ?tenant= de la vista', () => {
-    const h = html(<VistaDocumentos datos={datos(filas, asignacion)} acciones={todas} usuarioId={ME} sufijo="?tenant=abc" />);
-    expect(h).toMatch(/href="\/dashboard\/carta-porte\/documentos\?tenant=abc&amp;mios=1"/);
   });
 });
 
@@ -633,14 +411,5 @@ describe('F2 superficie honesta: sin conexión real con el sistema del cliente',
     const caida = montarAprobado({ estado: 'listo', salidaNoDisponible: true });
     expect(caida).toMatch(/No pudimos consultar la conexión/);
     expect(caida).not.toMatch(/Por conectar|todavía no existe|Listo para enviar/);
-  });
-  it('bandeja: sin conexión «En curso» se rotula «Por conectar»; con conexión no cambia', () => {
-    const a = doc({ id: 'a', estado: 'aprobado', aprobadoEn: 'x' });
-    const envios = { a: 'listo' as const };
-    const sin = html(<VistaDocumentos datos={datos([a], { envios, sinConexion: true })} acciones={ninguna} filtroEnvio="todos" />);
-    expect(sin).toContain('TMS: Por conectar');
-    expect(sin).not.toContain('En curso');
-    const con = html(<VistaDocumentos datos={datos([a], { envios })} acciones={ninguna} filtroEnvio="todos" />);
-    expect(con).toContain('TMS: En curso');
   });
 });

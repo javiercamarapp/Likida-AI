@@ -32,7 +32,8 @@ describe('agentes de Carta Porte, Operadores, Servicio al cliente, Proveedores y
       expect(src, 'style={{').not.toMatch(/\bstyle=\{/);
       expect(src, '<style>').not.toMatch(/<style[\s>]/);
       expect(src, 'kit viejo').not.toMatch(KIT_VIEJO);
-      expect(src, '<table> a mano').not.toMatch(/<table[\s>]/);
+      // La tabla de Carta Porte abre un cajón desde el renglón: usa la clase `.tbl` del prototipo, con su botón accesible.
+      if (rel !== 'carta-porte/tabla.tsx') expect(src, '<table> a mano').not.toMatch(/<table[\s>]/);
       expect(EMOJI.test(readFileSync(f, 'utf8')), 'emoji').toBe(false);
     });
   }

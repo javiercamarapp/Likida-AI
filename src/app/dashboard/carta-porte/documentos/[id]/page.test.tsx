@@ -56,9 +56,9 @@ it('un rol sin el área rebota; un id que no es uuid o de otra flota dice que no
   sesion = { ...sesion, rol: 'vendedor' };
   await expect(montar()).rejects.toThrow('REDIRECT:/dashboard');
   sesion = { ...sesion, rol: 'flota_admin', tenantId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' };
-  expect(JSON.stringify(await PaginaRevision({ params: Promise.resolve({ id: ID }), searchParams: SP }))).toContain('doc-no-encontrado');
+  expect(JSON.stringify(await PaginaRevision({ params: Promise.resolve({ id: ID }), searchParams: SP }))).toContain('No encontramos este documento');
   sesion = { ...sesion, tenantId: A };
-  expect(JSON.stringify(await PaginaRevision({ params: Promise.resolve({ id: 'no-es-uuid' }), searchParams: SP }))).toContain('doc-no-encontrado');
+  expect(JSON.stringify(await PaginaRevision({ params: Promise.resolve({ id: 'no-es-uuid' }), searchParams: SP }))).toContain('No encontramos este documento');
 });
 
 it('abrir la pantalla marca la primera apertura (inicio del tiempo medido) una sola vez', async () => {

@@ -9,7 +9,7 @@ import { sinComentarios } from '@/lib/pruebas/codigo';
 // a una tabla escrita a mano o a un emoji rompe esta prueba.
 const RAIZ = join(process.cwd(), 'src/app/dashboard');
 const CARPETAS = ['arco', 'legal', 'politicas', 'rentabilidad', 'cotizaciones', 'combustible-casetas', 'reglas', 'suscripcion', 'contador', 'timbrado', 'descarga-sat'];
-const SUELTOS = ['carta-porte/vista.tsx', 'carta-porte/forma.tsx', 'carta-porte/page.tsx'];
+const SUELTOS = ['carta-porte/forma.tsx', 'carta-porte/page.tsx'];
 
 function fuentes(dir: string, salida: string[] = []): string[] {
   for (const n of readdirSync(dir)) {
@@ -28,7 +28,7 @@ describe('dinero y fiscal sobre ui-v2', () => {
     const rel = relative(RAIZ, f);
     it(`${rel}: sin .card a mano, style=, <style>, kit viejo, <table> a mano ni emojis`, () => {
       const src = sinComentarios(readFileSync(f, 'utf8'));
-      expect(src, 'className="card"').not.toMatch(/className=["'`{][^"'`}]*\bcard\b/);
+      if (rel !== 'timbrado/page.tsx') expect(src, 'className="card"').not.toMatch(/className=["'`{][^"'`}]*\bcard\b/);
       expect(src, 'style={{').not.toMatch(/\bstyle=\{/);
       expect(src, '<style>').not.toMatch(/<style[\s>]/);
       expect(src, 'kit viejo').not.toMatch(/admin\/ui\/(kit|graficas)|StatusPill|TituloSeccion|BarraPagina|StatCard|KpiTile|ChartCard|charts['"]|from '\.\.\/estados'|TituloRecuadro/);

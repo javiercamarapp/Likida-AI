@@ -16,7 +16,6 @@
 .rv-ccp__pie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .rv-ccp__rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .rv-ccp__acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.rv-ccp__enlace { text-decoration: underline; text-underline-offset: 2px; font-weight: 500; }
 
 /* Borrador (ficha): las tablas van a sangre dentro de su tarjeta (sin segundo marco) y los textos que las acompañan conservan su respiro. */
 .rv-tarjeta--tabla > .rv-tarjeta__cuerpo > p { margin: 0; padding: 8px 14px; }
@@ -24,17 +23,3 @@
 /* Ronda 8 (Rovaq ficha 06d: bloques de 2 columnas a la MISMA altura): las rondas 6 y 7 los soltaban a su contenido y dejaban 90 px de hueco bajo «Veredicto» y bajo
    «Del transportista». Los bloques de la fila 6-6 se estiran juntos; el vacío queda arriba, compacto. */
 [data-ui="v2"] .rv-esq--ficha .rv-fila-tarjetas[data-variante="6-6"] { align-items: stretch; }
-[data-ui="v2"] .rv-fila-tarjetas > .rv-tarjeta.rv-cp__ajusta { height: 100%; align-self: stretch; }
-
-/* Ronda 8: el folio del registro no va subrayado (el enlace subrayado es para texto corrido); «Abrir» es botón de contorno de 28 px. */
-.rv-ccp__folio { font-weight: 500; text-decoration: none; color: var(--ink); }
-.rv-ccp__folio:hover { text-decoration: underline; text-underline-offset: 2px; }
-/* Rediseño estilo Skipper: avisos de la pantalla como UNA línea gris desplegable; el color solo en el punto de señal. */
-.rv-ccp__linea { margin: 0; font-size: var(--t-small, 12px); color: var(--muted); line-height: 1.5; }
-.rv-ccp__linea > p { margin: 6px 0 0; }
-.rv-ccp__linea-cab { display: block; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
-.rv-ccp__punto { flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transform: translateY(-1px); }
-.rv-ccp__punto[data-tono="warn"] { background: var(--warn); }
-
-/* El punto va en línea con el texto: un aviso largo se parte como párrafo, sin dejar el punto solo en su renglón. */
-.rv-ccp__punto { margin-right: 6px; vertical-align: middle; }

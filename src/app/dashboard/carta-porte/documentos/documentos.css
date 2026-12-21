@@ -1,18 +1,10 @@
 /* Documentos de clientes · solo lo que las piezas del sistema no traen. */
 .rv-doc__nota { margin: 0; font-size: var(--t-small); color: var(--muted); }
-.rv-doc__tenue { margin: 0; font-size: var(--t-micro); color: var(--faint); }
 .rv-doc__detalles { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 2px; }
 .rv-doc__sub { display: block; font-size: var(--t-micro); color: var(--faint); }
 .rv-doc__sub--tenue { color: var(--muted); }
 .rv-doc__archivo { display: block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.rv-doc__mono { font-variant-numeric: tabular-nums; }
 .rv-doc__selecta { user-select: all; }
-.rv-doc__falta { display: inline-flex; flex-wrap: wrap; gap: 2px 6px; }
-.rv-doc__falta strong { font-weight: 600; }
-.rv-doc__falta [data-tono="bad"] { color: var(--bad); }
-.rv-doc__falta [data-tono="warn"] { color: var(--warn); }
-.rv-doc__falta [data-tono="ok"] { color: var(--ok); }
-.rv-doc__falta [data-tono="muted"] { color: var(--muted); }
 .rv-doc__accion { display: inline-flex; justify-content: flex-end; }
 .rv-doc__canales { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-rhythm, 12px); }
 @media (max-width: 1023px) { .rv-doc__canales { grid-template-columns: minmax(0, 1fr); } }
@@ -57,11 +49,3 @@ form:has(.rv-doc__zona input[type="file"]:required:invalid) button[type="submit"
 .rv-doc__marcas [data-tono="bad"] { color: var(--bad); }
 .rv-doc__detalles [data-tono="bad"] { color: var(--bad); }
 .rv-doc__detalles [data-tono="warn"] { color: var(--warn); }
-/* Rediseño estilo Skipper: un aviso es UNA línea gris con punto de señal (el color solo en el punto). */
-.rv-doc__linea { display: block; margin: 0; font-size: var(--t-small, 12px); color: var(--muted); line-height: 1.5; }
-.rv-doc__punto { flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transform: translateY(-1px); }
-.rv-doc__punto[data-tono="warn"] { background: var(--warn); }
-.rv-doc__config { display: grid; gap: var(--ui-rhythm, 12px); }
-
-/* El punto va en línea con el texto: un aviso largo se parte como párrafo, sin dejar el punto solo en su renglón. */
-.rv-doc__punto { margin-right: 6px; vertical-align: middle; }

@@ -13,13 +13,11 @@ import { COLUMNAS_CLAVE, ROTULO_COLUMNA, columnasDeFila, filtrarFilas, valoresDe
 import { Aviso, BotonEnvio, FormaAccion, type AccionDoc } from '../../../carta-porte/documentos/forma_accion';
 import type { EstadoImportacion } from './actions';
 import {
-  BarraFiltros, Boton, BotonEnlace, CampoArchivo, CampoSelect, CampoTexto, clasesBoton, Disclosure, Drawer, EstadoError, Icono, Tarjeta, useAbrirPorUrl,
-} from '@/app/ui-v2/componentes';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
+  Boton, BotonEnlace, CampoArchivo, CampoSelect, CampoTexto, clasesBoton, Disclosure, Drawer, EstadoError, Icono, PantallaAgente, Tarjeta, useAbrirPorUrl, VacioAgente,
+} from '../../piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { type TAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
-import { VacioAgente } from '../../vacio-agente';
 
 /**
  * LA PANTALLA «CATÁLOGO DEL CLIENTE» (T-A3-22): lo que el agente aprende UNA vez de cada cliente y usa en cada documento.
@@ -137,7 +135,7 @@ function Tabla({ tipo, titulo, filas, clienteId, ver, acciones }: { tipo: TipoPl
   return (
     <Tarjeta titulo={`${titulo} (${fmtNumero(filas.length)})`} info={tipo === 'producto' ? 'carta_porte_catalogo.productos' : 'carta_porte_catalogo.partes'}
       acciones={filas.length > 0 ? (
-        <BarraFiltros enLinea etiqueta={`Filtrar ${titulo}`} busqueda={{ valor: filtro, onCambio: setFiltro, placeholder: tx('rest.escribe_para_filtrar'), etiqueta: tx('rest.filtrar') }} nActivos={filtro ? 1 : 0} />
+        <input className="inp cpp-filtro-tabla" type="search" value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder={tx('rest.escribe_para_filtrar')} aria-label={`${tx('rest.filtrar')}: ${titulo}`} />
       ) : undefined}>
       <div className="rv-cp__pila">
         {filas.length === 0 ? (
@@ -267,7 +265,7 @@ export function VistaCatalogo({ clientes, clienteId, catalogo, lecturaFallida = 
   const clientesVisibles = k === '' ? clientes : clientes.filter((c) => llaveTexto(c.nombre).includes(k));
   const vacio = catalogo !== null && catalogo.numero === null && catalogo.productos.length === 0 && catalogo.partes.length === 0;
   return (
-    <EsqueletoTablaMaestra
+    <PantallaAgente
       titulo={tx('rest.catalogo_del_cliente')}
       apoyo={tx('rest.lo_que_el_agente_aprende_una')}
       acciones={(
@@ -298,7 +296,6 @@ export function VistaCatalogo({ clientes, clienteId, catalogo, lecturaFallida = 
       )}
       avisos={(
         <>
-          {/* Rediseño: sin banner azul; la regla queda como UNA línea gris y el recorte, con su punto de señal. */}
           <p className="rv-cp__linea">{tx('rest.un_dato_del_catalogo_nunca_pisa')}</p>
           {elegido !== null && catalogo?.truncado ? <p className="rv-cp__linea"><span className="rv-cp__punto" data-tono="warn" aria-hidden="true" />{tx('rest.el_catalogo_de_este_cliente_es')}</p> : null}
         </>
@@ -309,7 +306,6 @@ export function VistaCatalogo({ clientes, clienteId, catalogo, lecturaFallida = 
       ] : undefined}
       etiquetaCifras={tx('rest.catalogo_del_cliente')}
     >
-      {/* Rovaq: el vacío es la caja punteada DENTRO de una tarjeta, nunca una línea suelta. */}
       {clientes.length === 0 && (
         <Tarjeta titulo={tx('rest.catalogo_del_cliente')} info="carta_porte_catalogo.productos">
           <VacioAgente titulo={tx('rest.aun_no_hay_clientes_en_tu')} />
@@ -331,7 +327,6 @@ export function VistaCatalogo({ clientes, clienteId, catalogo, lecturaFallida = 
           <Tabla tipo="parte" titulo={tx('rest.remitentes_y_destinatarios')} filas={catalogo.partes} clienteId={elegido.id} ver={ver} acciones={acciones} />
         </>
       )}
-      <span className="rv-ag-sin-filete-marca" hidden aria-hidden="true" />
-    </EsqueletoTablaMaestra>
+    </PantallaAgente>
   );
 }

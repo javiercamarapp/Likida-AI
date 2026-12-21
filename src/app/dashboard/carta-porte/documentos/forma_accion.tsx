@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { Aviso as AvisoSistema, Boton, BotonConfirmar, clasesBoton } from '@/app/ui-v2/componentes';
+import { Aviso as AvisoSistema, Boton, BotonConfirmar, clasesBoton } from '../../agentes/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { dinero } from '@/lib/i18n/es/dinero';
 import './documentos.css';

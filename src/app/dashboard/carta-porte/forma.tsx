@@ -5,7 +5,7 @@ import { dinero } from '@/lib/i18n/es/dinero';
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Save } from 'lucide-react';
-import { AvisoResultado, Boton, CampoSelect, CampoTexto, Icono } from '@/app/ui-v2/componentes';
+import { AvisoResultado, Boton, CampoSelect, CampoTexto, Icono } from '../agentes/piezas';
 import './carta-porte.css';
 
 export type ResultadoForma = { ok: true; mensaje: string } | { ok: false; error: string } | null;

@@ -26,7 +26,7 @@ vi.mock('@/lib/supabase/admin', () => ({
       const l: Llamada = { tabla, ops: [] };
       llamadas.push(l);
       const n: Record<string, unknown> = {};
-      for (const m of ['select', 'update', 'eq', 'in', 'gte', 'order', 'limit', 'maybeSingle']) n[m] = (...a: unknown[]) => { l.ops.push([m, a]); return n; };
+      for (const m of ['select', 'update', 'eq', 'neq', 'in', 'gte', 'order', 'limit', 'maybeSingle']) n[m] = (...a: unknown[]) => { l.ops.push([m, a]); return n; };
       n.then = (ok: (v: Respuesta) => unknown) => Promise.resolve(porTabla.shift() ?? { data: [], error: null }).then(ok);
       return n;
     },
@@ -36,6 +36,7 @@ vi.mock('../presupuesto', () => ({ acotada: async <T,>(p: PromiseLike<T>) => p }
 
 const real = await import('./repo_envios');
 const { repoEnvios, sanearErrores } = real;
+const repoDocs = await import('./repo');
 const { repoEnviosFalso, estadoEnvios, resetEnvios, sembrarEnvio } = await import('./repo_envios_falso.fixture');
 
 const A = 'tenant-a';
@@ -296,5 +297,38 @@ describe('doble en memoria — el mismo contrato', () => {
   it('errores de base: un fallo forzado se lanza, no se lee como vacío', async () => {
     estadoEnvios.fallar.set('reclamar', new Error('base caída'));
     await expect(repoEnviosFalso.reclamar(5)).rejects.toThrow(/base caída/);
+  });
+});
+
+describe('lecturas de la pantalla de Carta Porte', () => {
+  it('los envíos por documento se piden por lotes de 100 (cientos de ids en una consulta dan «URI too long») y gana el más nuevo', async () => {
+    const ids = Array.from({ length: 250 }, (_, i) => `d-${i}`);
+    porTabla = [{ data: [{ documento_id: 'd-0', estado: 'enviado' }, { documento_id: 'd-0', estado: 'rechazado_tms' }], error: null }, { data: [], error: null }, { data: [{ documento_id: 'd-249', estado: 'listo' }], error: null }];
+    expect(await repoDocs.estadoEnvioPorDocumento(A, ids)).toEqual({ 'd-0': 'enviado', 'd-249': 'listo' });
+    expect(llamadas.map((l) => (l.ops.find(([m]) => m === 'in')![1][1] as string[]).length)).toEqual([100, 100, 50]);
+    expect(tenantEnTodas()).toBe(true);
+  });
+
+  it('un lote caído no se lee como «sin envíos»', async () => {
+    porTabla = [{ data: null, error: { message: 'base caída' } }];
+    await expect(repoDocs.estadoEnvioPorDocumento(A, ['d-1'])).rejects.toThrow(/base caída/);
+    porTabla = [{ data: null, error: { message: 'base caída' } }];
+    await expect(repoDocs.enviosEnEstado(A, 'enviado')).rejects.toThrow(/base caída/);
+    porTabla = [{ data: null, error: { message: 'base caída' } }];
+    await expect(repoDocs.foliosDeViajes(A, ['v-1'])).rejects.toThrow(/base caída/);
+  });
+
+  it('envíos en un estado: conteo exacto, documentos sin repetir y solo de la flota', async () => {
+    porTabla = [{ data: [{ documento_id: 'd-1' }, { documento_id: 'd-1' }, { documento_id: 'd-2' }], error: null, count: 740 }];
+    expect(await repoDocs.enviosEnEstado(A, 'enviado', { desde: '2026-10-01T00:00:00Z' })).toEqual({ total: 740, documentoIds: ['d-1', 'd-2'] });
+    expect(llamadas[0].ops).toContainEqual(['gte', ['created_at', '2026-10-01T00:00:00Z']]);
+    expect(tenantEnTodas()).toBe(true);
+  });
+
+  it('folios: sin repetir ids; el viaje sin folio no se inventa', async () => {
+    porTabla = [{ data: [{ id: 'v-1', folio: 'F-1' }, { id: 'v-2', folio: null }], error: null }];
+    expect(await repoDocs.foliosDeViajes(A, ['v-1', 'v-1', 'v-2'])).toEqual({ 'v-1': 'F-1' });
+    expect(llamadas).toHaveLength(1);
+    expect(tenantEnTodas()).toBe(true);
   });
 });

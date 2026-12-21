@@ -2,25 +2,19 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// /dashboard/timbrado — CERO cobertura de la PÁGINA índice (el detalle
-// [viajeId], que sí timbra, ya tiene prueba propia: timbrar_aud24.test.ts).
-// Esta página no muta nada — es de sólo lectura — pero sus rótulos son
-// exactamente el tipo de promesa que este repo vigila: "sandbox" vs
-// "producción", "sin timbre" vs "a medio registrar" vs "timbrado", y el
-// null-vs-vacío de una cola caída.
+// /dashboard/timbrado: se fusionó con Carta Porte; al contador le queda la lista de comprobantes, de solo lectura. Sus rótulos («DE PRUEBA»,
+// «a medio registrar») y el null-vs-vacío de una lista caída se fijan aquí.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const dobles = vi.hoisted(() => ({
   listarTimbrado: vi.fn(),
-  estadoPac: vi.fn(),
 }));
 
-let sesion: { tenantId: string; rol: string; userId: string } = { tenantId: 't-1', rol: 'flota_admin', userId: 'u-1' };
+let sesion: { tenantId: string; rol: string; userId: string } = { tenantId: 't-1', rol: 'contador', userId: 'u-1' };
 
 vi.mock('@/lib/auth/tenant-efectivo', () => ({ resolverTenantEfectivo: async () => sesion }));
 vi.mock('next/navigation', () => ({ redirect: (ruta: string) => { throw new Error(`REDIRECT:${ruta}`); }, useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock('@/lib/likida/pac', () => ({ estadoPac: dobles.estadoPac }));
 vi.mock('@/lib/likida/carta_porte_timbre', async (importar) => ({
   ...(await importar<typeof import('@/lib/likida/carta_porte_timbre')>()),
   listarTimbrado: dobles.listarTimbrado,
@@ -33,9 +27,8 @@ async function renderizar() { return renderToStaticMarkup(await PaginaTimbrado({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  sesion = { tenantId: 't-1', rol: 'flota_admin', userId: 'u-1' };
+  sesion = { tenantId: 't-1', rol: 'contador', userId: 'u-1' };
   dobles.listarTimbrado.mockResolvedValue([]);
-  dobles.estadoPac.mockReturnValue({ configurado: true, proveedor: 'sw', pareceSandbox: false });
 });
 
 it.each(['encargado', 'vendedor'])('%s no puede ver la página: redirect antes de tocar la base', async (rol) => {
@@ -44,50 +37,27 @@ it.each(['encargado', 'vendedor'])('%s no puede ver la página: redirect antes d
   expect(dobles.listarTimbrado).not.toHaveBeenCalled();
 });
 
-it('sin PAC configurado, dice EXACTAMENTE eso — nunca finge que sí timbra', async () => {
-  dobles.estadoPac.mockReturnValue({ configurado: false, proveedor: null, pareceSandbox: null });
-  const html = await renderizar();
-  expect(html).toContain('Sin PAC configurado');
-  expect(html).toContain('jamás simula un timbre');
+it('quien ve Carta Porte llega a su pestaña «Listas», con su flota y sin leer la lista', async () => {
+  sesion = { tenantId: 't-1', rol: 'flota_admin', userId: 'u-1' };
+  await expect(PaginaTimbrado({ searchParams: Promise.resolve({ tenant: 'abc' }) })).rejects.toThrow(/^REDIRECT:\/dashboard\/agentes\/carta-porte\?(?=.*tenant=abc)(?=.*tab=listas)/);
+  expect(dobles.listarTimbrado).not.toHaveBeenCalled();
 });
 
-// Rediseño estilo Skipper: el encabezado ya no dice «PAC … conectado — ambiente de …». La advertencia de un ambiente de prueba
-// se conserva como UNA línea sobria (es la verdad que cambia lo que vale un timbre); en producción no hay línea que dar.
-it('con PAC de sandbox, avisa que los timbres NO amparan nada — no se confunde con producción', async () => {
-  dobles.estadoPac.mockReturnValue({ configurado: true, proveedor: 'sw', pareceSandbox: true });
-  const html = await renderizar();
-  expect(html).toContain('son de prueba');
-  expect(html).toContain('no amparan nada');
-  expect(html).not.toContain('PRODUCCIÓN');
-});
-
-it('con PAC de producción no hay advertencia de prueba ni línea del PAC', async () => {
-  const html = await renderizar();
-  expect(html).not.toMatch(/PRUEBAS|son de prueba|no amparan nada/);
-  expect(html).not.toContain('rv-timb__linea');
-});
-
-// Hoy quien VE esta cola (área "dinero": superadmin/flota_admin/contador) es
-// exactamente el mismo conjunto que SÍ puede timbrar (TIMBRA, permisos.ts) —
-// el aviso "no puedes timbrar" está escrito para un rol futuro con más
-// separación entre las dos áreas; con los roles de hoy nunca se dispara.
-it.each(['superadmin', 'flota_admin', 'contador'])('%s puede ver Y timbrar: no ve el aviso de "no puedes"', async (rol) => {
-  sesion = { tenantId: 't-1', rol, userId: 'u-1' };
-  const html = await renderizar();
-  expect(html).not.toContain('emitir el CFDI es del dueño');
+it('el contador, que no ve esa pantalla, conserva la lista de comprobantes sin ninguna acción de timbrar', async () => {
+  expect(await renderizar()).not.toMatch(/<button|Timbrar/);
 });
 
 it('una cola caída dice "no se pudo mirar" — nunca se confunde con "nada pendiente"', async () => {
   dobles.listarTimbrado.mockRejectedValueOnce(new Error('caída'));
   const html = await renderizar();
   expect(html).toContain('No se pudo leer la cola');
-  expect(html).not.toContain('Nada en la cola todavía');
+  expect(html).not.toContain('Sin comprobantes todavía');
   expect(html).not.toContain('No hay viajes en la cola');
 });
 
-it('cola vacía DE VERDAD (lectura ok, cero filas) sí dice "nada todavía"', async () => {
+it('cola vacía DE VERDAD (lectura ok, cero filas) sí dice «sin comprobantes todavía»', async () => {
   const html = await renderizar();
-  expect(html).toContain('Nada en la cola todavía');
+  expect(html).toContain('Sin comprobantes todavía');
 });
 
 it('un timbre a medio registrar bloquea con su folio y manda a soporte, no invita a reintentar solo', async () => {
@@ -118,9 +88,8 @@ it('con filas: tira de cifras reales (conteos de la cola) y estado como pastilla
     { viajeId: 'v-3', folio: 'V-3', origen: 'A', destino: 'B', xmlGeneradoEn: null, timbre: { estado: 'pendiente', uuidFiscal: null, modo: 'produccion', fechaTimbrado: null } },
   ]);
   const html = await renderizar();
-  for (const e of ['En la cola', 'Sin timbre', 'Timbrados', 'Bloqueados']) expect(html).toContain(e);
-  // La frase del día sale de los mismos conteos de la cola.
-  expect(html).toContain('Hoy hay 3 viajes en la cola: 1 sin timbre y 1 bloqueado.');
-  expect(html).toContain('rv-estado');
-  expect(html).toContain('ruta sin capturar');
+  for (const e of ['Viajes en la lista', 'Sin comprobante', 'Con comprobante', 'Bloqueados']) expect(html).toContain(e);
+  expect(html).toMatch(/kpi-v[^>]*>3</);
+  expect(html).toMatch(/sin dato/i); // el viaje sin ruta lo dice
+  expect(html).toContain('/dashboard/timbrado/v-2');
 });

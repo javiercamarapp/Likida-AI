@@ -13,7 +13,7 @@ import { BotonEnvio, FormaAccion, type AccionDoc } from '../../../carta-porte/do
  */
 
 import '../carta-porte.css';
-import { CampoTexto, StatusChip, Tarjeta, type TonoEstado } from '@/app/ui-v2/componentes';
+import { CampoTexto, StatusChip, Tarjeta, type TonoEstado } from '../../piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { type TAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';

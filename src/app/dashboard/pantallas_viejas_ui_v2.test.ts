@@ -8,10 +8,10 @@ import { medirDeuda } from '@/lib/i18n/deuda_medicion';
 // W16 · las dos pantallas viejas que ve el cliente piloto: la bandeja de «Documentos de clientes» y el detalle de liquidación.
 // Son fiscales y de dinero: ninguna vuelve al kit viejo, a `.card` a mano, a `style=`, a una tabla escrita a mano, a un emoji ni
 // a un texto en español fuera del diccionario (es/en). La conducta (montos, estados, PDF, acciones y su puerta) la fijan
-// `carta-porte/documentos/vista.test.tsx` y `[id]/detalle_conducta.test.tsx`.
+// `agentes/carta-porte/vista.test.tsx` y `[id]/detalle_conducta.test.tsx`.
 const RAIZ = join(process.cwd(), 'src/app/dashboard');
 const ARCHIVOS = [
-  'carta-porte/documentos/vista.tsx',
+  'agentes/carta-porte/ajustes.tsx',
   'carta-porte/documentos/forma_accion.tsx',
   '[id]/detalle.tsx',
   '[id]/vista.tsx',
@@ -45,7 +45,7 @@ describe('pantallas viejas migradas a ui-v2 (documentos de clientes y detalle de
   }
 
   it('el detalle monta UN marco de pantalla y la bandeja también (un solo h1 lo pone MarcoPagina)', () => {
-    for (const f of ['carta-porte/documentos/vista.tsx', '[id]/detalle.tsx']) {
+    for (const f of ['agentes/carta-porte/vista.tsx', '[id]/detalle.tsx']) {
       const src = sinComentarios(readFileSync(join(RAIZ, f), 'utf8'));
       expect(src, f).toMatch(/<(?:MarcoPagina|EncabezadoPagina|Esqueleto(?:TablaMaestra|PanelCifras|Ficha|Configuracion|Portada))[\s>]/);
       expect(src, f).not.toMatch(/<h1[\s>]/);
@@ -53,7 +53,7 @@ describe('pantallas viejas migradas a ui-v2 (documentos de clientes y detalle de
   });
 
   it('lo destructivo pide una ventana del sistema que dice la consecuencia (quitar formato y rechazar liquidación)', () => {
-    const doc = sinComentarios(readFileSync(join(RAIZ, 'carta-porte/documentos/vista.tsx'), 'utf8'));
+    const doc = sinComentarios(readFileSync(join(RAIZ, 'agentes/carta-porte/ajustes.tsx'), 'utf8'));
     expect(doc).toMatch(/BotonEnvio variante="peligro"[\s\S]*?confirmar=\{\{/);
     const rev = sinComentarios(readFileSync(join(RAIZ, '[id]/revision-panel.tsx'), 'utf8'));
     expect(rev).toMatch(/<BotonConfirmar/);

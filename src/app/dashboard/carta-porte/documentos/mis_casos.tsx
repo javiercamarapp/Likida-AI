@@ -1,7 +1,7 @@
 import { numero } from '@/lib/formato';
 import { trEs, type Tr } from '@/lib/i18n/dinero_tr';
 import type { CasoRevisor, FuenteFaltante, MedicionRevisor } from '@/lib/likida/carta_porte_docs/mis_casos';
-import { BotonEnlace, Tarjeta } from '@/app/ui-v2/componentes';
+import { BotonEnlace, Tarjeta } from '../../agentes/piezas';
 
 /**
  * «MIS CASOS» — lo que le toca revisar a ESTA persona y cómo va su revisión.
