@@ -994,4 +994,13 @@ export const admin_backoffice: Record<keyof typeof admin_backofficeEs, string> =
   'din4f.cn_vacio': 'No contractors recorded: add them below, in «Register a contractor», when you hire.',
   'din4f.cr_frase': 'Active contracts: {n}; due within their notice window: {ventana}; expired: {vencidos}.',
   'din4f.cr_vacio': 'No contracts recorded: add the first one below, in «Add a contract».',
+  'din4f.tb_frase': 'Operational areas: {n} of {m}; month to close: {mes}, {estado}.',
+  'din4f.tb_frase_areas': 'Operational areas: {n} of {m}.',
+  'din4f.tb_cifras': 'Back-office status',
+  'din4f.tb_c_areas': 'Operational areas',
+  'din4f.tb_c_areas_nota': 'Blocked by the entity: {b}; not read: {s}.',
+  'din4f.tb_dso': '{dias} days',
+  'din4f.tb_ir_facturacion': 'Billing',
+  'din4f.tb_ir_gastos': 'Expenses',
+  'din4f.tb_ir_comisiones': 'Commissions',
 };

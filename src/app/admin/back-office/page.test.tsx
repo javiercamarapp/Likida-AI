@@ -70,14 +70,18 @@ describe('Back-office · Tablero', () => {
     expect(h).toContain('Tablero');
   });
 
-  it('con facturas leídas: cobrado y por cobrar con su dinero, y las áreas operativas', async () => {
+  it('Fase 4f: con facturas leídas NO repite cobrado ni por cobrar (viven en Facturación): solo el área operativa y el enlace', async () => {
     const h = await html({
       ...sinTablas,
       facturas: OK({ filas: [fac(), fac({ id: 'p', estado: 'pendiente', pagadaEn: null, conciliadaEn: null, referenciaBanco: null })], truncada: false }),
     });
-    expect(h).toContain('$1,160.00');
+    expect(h).not.toContain('$1,160.00');
+    expect(h).not.toContain('Cobrado del mes');
+    expect(h).not.toContain('Por cobrar');
     expect(h).toContain('Operativa');
-    expect(h).toContain('Cobrado del mes');
+    expect(h).toContain('Áreas operativas: 2 de 8.');
+    // Una sola línea lleva al dinero: Facturación, Gastos y Comisiones.
+    for (const href of ['/admin/cobranza', '/admin/back-office/gastos', '/admin/back-office/comisiones']) expect(h, href).toContain(`href="${href}"`);
   });
 
   it('sin cobros no hay DSO: dice que no se reporta, no 0 días', async () => {
@@ -91,9 +95,10 @@ describe('Back-office · Tablero', () => {
     expect(h).toContain('La lista llegó recortada');
   });
 
-  it('las métricas dicen «No medido» donde no se mide y el % de automatización declara su método y su corte', async () => {
+  it('Fase 4f: sin el bloque «No medido» ni gastos conciliados; el % de automatización declara su método y su corte', async () => {
     const h = await html(sinTablas);
-    expect(h).toContain('No medido');
+    expect(h).not.toContain('No medido');
+    expect(h).not.toContain('Gastos conciliados');
     expect(h).toContain('Estimado al corte 2026-08-15');
     expect(h).toContain('No aplica: se compra');
   });

@@ -998,4 +998,14 @@ export const admin_backoffice = {
   // Fase 4f: Contratos abre con la cifra real de hoy.
   'din4f.cr_frase': 'Contratos vivos: {n}; por vencer dentro de su aviso: {ventana}; vencidos: {vencidos}.',
   'din4f.cr_vacio': 'Sin contratos registrados: el primero se da de alta abajo, en «Dar de alta un contrato».',
+  // Fase 4f: el Tablero solo muestra lo suyo (áreas, cierre, DSO) y enlaza el dinero a su pantalla.
+  'din4f.tb_frase': 'Áreas operativas: {n} de {m}; mes por cerrar: {mes}, {estado}.',
+  'din4f.tb_frase_areas': 'Áreas operativas: {n} de {m}.',
+  'din4f.tb_cifras': 'Estado de la administración',
+  'din4f.tb_c_areas': 'Áreas operativas',
+  'din4f.tb_c_areas_nota': 'Bloqueadas por la entidad: {b}; sin leer: {s}.',
+  'din4f.tb_dso': '{dias} días',
+  'din4f.tb_ir_facturacion': 'Facturación',
+  'din4f.tb_ir_gastos': 'Gastos',
+  'din4f.tb_ir_comisiones': 'Comisiones',
 } as const;
