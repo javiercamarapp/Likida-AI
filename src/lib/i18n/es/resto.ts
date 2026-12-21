@@ -181,7 +181,7 @@ export const resto = {
   'cfg.que_cambia_esto': 'Qué cambia esto',
   'cfg.corrige_lo_de_la_izquierda_para': 'Corrige lo de la izquierda para ver el efecto.',
   'cfg.no_se_pudo_leer_un_viaje': 'No se pudo leer un viaje de tu flota para enseñar el efecto. No es que no haya viajes: la lectura falló. Recarga; si sigue, es cosa nuestra.',
-  'cfg.todavia_no_hay_un_viaje_con': 'Todavía no hay un viaje con kilómetros capturados con el cual enseñar el efecto. En cuanto exista, aquí se ve.',
+  'cfg.todavia_no_hay_un_viaje_con': 'Todavía no hay un viaje con kilómetros para mostrar el efecto.',
   'cfg.en_un_viaje_de_e0_km': 'En un viaje de <e0>{numero} km</e0> de tu operación, el motor va a esperar:',
   'cfg.e0_diesel_esperado_e0': '<e0>Diésel esperado</e0>',
   'cfg.e0_a_tu_precio_e0': '<e0>A tu precio</e0>',

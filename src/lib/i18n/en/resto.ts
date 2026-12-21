@@ -183,7 +183,7 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'cfg.que_cambia_esto': 'What this changes',
   'cfg.corrige_lo_de_la_izquierda_para': 'Edit what is on the left to see the effect.',
   'cfg.no_se_pudo_leer_un_viaje': 'A trip from your fleet could not be read to show the effect. It is not that there are no trips: the read failed. Reload; if it continues, it is on our side.',
-  'cfg.todavia_no_hay_un_viaje_con': 'There is no trip with captured kilometers yet to show the effect. As soon as there is one, it appears here.',
+  'cfg.todavia_no_hay_un_viaje_con': 'There is no trip with kilometers yet to show the effect.',
   'cfg.en_un_viaje_de_e0_km': 'On a <e0>{numero} km</e0> trip in your operation, the engine will expect:',
   'cfg.e0_diesel_esperado_e0': '<e0>Expected diesel</e0>',
   'cfg.e0_a_tu_precio_e0': '<e0>At your price</e0>',
