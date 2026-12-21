@@ -15,9 +15,13 @@ const FICHA: FichaCliente = {
   pmf: null, consumoIa: null, suscripcion: null, suscripcionLegible: true, facturasSaas: [], tickets: [], corridas: [],
 };
 
-it('trae las seis secciones y el slot de plan reubicado en "Plan y cobro"', () => {
+it('Fase 4f: trae cinco secciones (la baja vive en Equipo, en una línea) y el slot de plan reubicado en "Plan y cobro"', () => {
   const html = renderToStaticMarkup(<Ficha360 f={FICHA} gestionPlan={<span>SLOT-PLAN</span>} />);
-  for (const s of ['Resumen', 'Equipo', 'Plan y cobro', 'Arranque y fiscal', 'Controles', 'Baja']) expect(html).toContain(s);
+  for (const s of ['Resumen', 'Equipo', 'Plan y cobro', 'Arranque y fiscal', 'Controles']) expect(html).toContain(s);
+  expect((html.match(/class="rv-ficha__seccion/g) ?? []).length).toBe(5);
+  expect(html).not.toContain('id="ficha-baja"');
+  expect(html).not.toContain('Suspender la flota completa en un paso');
+  expect(html).not.toContain('class="adm-eyebrow"');
   expect(html).toContain('SLOT-PLAN');
 });
 
@@ -52,7 +56,9 @@ it('el equipo de la flota dice nunca entró / sin dato según se haya podido med
   const html = renderToStaticMarkup(<Ficha360 f={FICHA} personas={ciego} accesoLegible={false} />);
   expect(html).toContain('Sin dato');
   expect(html).not.toContain('Nunca entró');
-  expect(html).toContain('/admin/equipo?flota=t-1');
+  // «Gestionar en equipo» vive UNA vez, en el encabezado de la ficha (ya no se repite en la tarjeta ni en la baja).
+  expect(html).not.toContain('/admin/equipo?flota=t-1');
+  expect(renderToStaticMarkup(<>{encabezadoFicha(FICHA).acciones}</>)).toContain('/admin/equipo?flota=t-1');
 });
 
 it('el arranque pinta las casillas con su enlace de resolución', () => {

@@ -28,7 +28,8 @@ const TONO_SUSCRIPCION: Record<string, TonoEstado> = { activa: 'ok', prueba: 'ne
 const TONO_CORRIDA: Record<string, TonoEstado> = { ok: 'ok', parcial: 'warn', fallo: 'bad' };
 const TONO_CASILLA: Record<CasillaArranque['estado'], TonoEstado> = { ok: 'ok', pendiente: 'warn', sin_medir: 'muted' };
 const rotuloCasilla = (t: TrDe<'admin_flotas'>): Record<CasillaArranque['estado'], string> => ({ ok: t('ficha.hecho'), pendiente: t('ficha.pendiente'), sin_medir: t('flotas_ficha.sin_dato') });
-export const SECCIONES_FICHA = ['resumen', 'equipo', 'plan', 'arranque', 'controles', 'baja'] as const;
+// Fase 4f: cinco secciones; la baja vive dentro de Equipo (es persona por persona).
+export const SECCIONES_FICHA = ['resumen', 'equipo', 'plan', 'arranque', 'controles'] as const;
 
 export interface DatosArranque {
   casillas: CasillaArranque[];
@@ -63,7 +64,6 @@ export function Ficha360({
     <div className="rv-pila">
       <FilaTarjetas variante="6-6" className="adm-fila-alto-contenido">
       <Tarjeta titulo={t('flotas_ficha.senales_de_uso')} estado={f.pmf ? 'ok' : 'error'} mensaje={t('flotas_ficha.no_se_pudieron_leer_4')}>
-        <p className="adm-eyebrow">{t('flotas_ficha.eb_atencion')}</p>
         {f.pmf && (
           <ul className="adm-res-lista adm-res-lista--tarjetas">
             {[
@@ -87,7 +87,6 @@ export function Ficha360({
       </Tarjeta>
       <Tarjeta titulo={t('flotas_ficha.ultimas_corridas_de_agentes')} estado={f.corridas === null ? 'error' : 'ok'}
         mensaje={t('flotas_ficha.no_se_pudieron_leer_2')}>
-        <p className="adm-eyebrow">{t('flotas_ficha.eb_corridas')}</p>
         {f.corridas !== null && f.corridas.length === 0 ? <EstadoVacio contenido titulo={t('flotas_ficha.sin_corridas_de_agentes')} /> : <TablaBase tarjetaMovil
           etiqueta={t('flotas_ficha.corridas_de_agentes_de')} filas={f.corridas ?? []} idFila={(c) => `${c.agente}-${c.fin}`}
           columnas={[
@@ -100,14 +99,12 @@ export function Ficha360({
       </FilaTarjetas>
       <FilaTarjetas variante="6-6" className="adm-fila-alto-contenido">
       <Tarjeta titulo={t('flotas_ficha.origen')}>
-        <p className="adm-eyebrow">{t('flotas_ficha.eb_datos')}</p>
         {!f.origenLegible ? <p>{t('flotas_ficha.origen_ilegible_ahora_mismo')}</p>
           : f.origen ? <p>{t('flotas_ficha.nacio_del_pipeline')} {f.origen.empresa} ({f.origen.fuente}{f.origen.cerradoEn ? `, cerrado ${fechaCorta(f.origen.cerradoEn)}` : ''}).</p>
             : <p>{t('flotas_ficha.no_nacio_del_pipeline')}</p>}
       </Tarjeta>
       <Tarjeta titulo={t('flotas_ficha.soporte')} estado={f.tickets === null ? 'error' : 'ok'} mensaje={t('flotas_ficha.no_se_pudieron_leer')}
         acciones={<BotonEnlace href="/admin/soporte" variante="secondary" tamano="sm">{t('flotas_ficha.ver_soporte')}</BotonEnlace>}>
-        <p className="adm-eyebrow">{t('flotas_ficha.eb_tickets')}</p>
         {f.tickets !== null && f.tickets.length === 0 ? <EstadoVacio contenido titulo={t('flotas_ficha.sin_tickets_de_esta')} /> : <TablaBase tarjetaMovil
           etiqueta={t('flotas_ficha.tickets_de_la_flota')} filas={(f.tickets ?? []).slice(0, 5)} idFila={(t) => t.id}
           columnas={[
@@ -128,11 +125,6 @@ export function Ficha360({
       estado={personas === null || personas === undefined ? 'error' : personas.length === 0 ? 'vacio' : 'ok'}
       mensaje={personas === null || personas === undefined ? t('flotas_ficha.no_se_pudo_leer') : t('flotas_ficha.nadie_puede_entrar_todavia')}
       detalle={t('flotas_ficha.da_de_alta_a')}
-      acciones={(
-        <>
-          <BotonEnlace href={`/admin/equipo?flota=${id}`} variante="secondary" tamano="sm">{t('flotas_ficha.gestionar_en_equipo')}</BotonEnlace>
-        </>
-      )}
     >
       <TablaBase tarjetaMovil
         etiqueta={t('flotas_ficha.personas_de_la_flota')} filas={personas ?? []} idFila={(p) => p.id}
@@ -147,6 +139,8 @@ export function Ficha360({
           { id: 'acceso', titulo: t('flotas_ficha.ultimo_acceso'), alinear: 'der', celda: (p) => !accesoLegible ? t('flotas_ficha.sin_dato') : p.nuncaEntro ? t('flotas_ficha.nunca_entro') : p.ultimoAcceso ? fechaHoraMx(p.ultimoAcceso) : '—' },
         ]}
       />
+      {/* La baja (antes una sección aparte con un párrafo largo y un tercer botón a Equipo): una línea; el botón está en el encabezado. */}
+      <p className="adm-din-nota">{t('f4f.fi_baja')}</p>
     </Tarjeta>
   );
 
@@ -238,22 +232,6 @@ export function Ficha360({
     </Tarjeta>
   );
 
-  const activas = (personas ?? []).filter((p) => p.activa).length;
-  const baja = (
-    <Tarjeta titulo={t('flotas_ficha.baja_de_la_flota')}>
-      <p>
-        {personas === null || personas === undefined
-          ? t('flotas_ficha.no_se_pudo_leer_5')
-          : t(activas === 1 ? 'cf6.ficha_persona_activa' : 'cf6.ficha_personas_activas', { activas: numero(activas), total: numero(personas.length) })}
-      </p>
-      <p>
-        
-        {t('flotas_ficha.hoy_la_baja_se')}
-      </p>
-      <BotonEnlace href={`/admin/equipo?flota=${id}`} variante="secondary">{t('flotas_ficha.gestionar_personas_de_la')}</BotonEnlace>
-    </Tarjeta>
-  );
-
   return (
     <SeccionesFicha
       inicial={seccionInicial}
@@ -263,16 +241,14 @@ export function Ficha360({
         { valor: 'equipo', etiqueta: t('flotas_ficha.equipo'), contenido: equipo },
         { valor: 'plan', etiqueta: t('flotas_ficha.plan_y_cobro'), contenido: plan },
         { valor: 'controles', etiqueta: t('flotas_ficha.controles'), contenido: controles },
-        { valor: 'baja', etiqueta: t('flotas_ficha.baja'), contenido: baja },
       ]}
     />
   );
 }
 
-/** Las cifras de la ficha (Rovaq «Ficha 360»: los tiles van ANTES de las secciones, bajo el encabezado). Las cuatro de operación y costo, y
- *  con `ctx` dos más: las personas activas y el avance del arranque. `null` = la lectura falló: «No disponible ahora», nunca 0. Sin icono
- *  (el rótulo lleva el punto de procedencia y los dos juntos se encimaban en móvil) y con el mismo filete en todas las celdas. */
-export function cifrasFicha(f: FichaCliente, t: TrDe<'admin_flotas'> = trAdminFlotasEs, ctx?: { personas?: Persona[] | null; casillas?: CasillaArranque[] | null }): PropsCifra[] {
+/** Las cifras de la ficha (Rovaq «Ficha 360»: los tiles van ANTES de las secciones). Fase 4f: cuatro, las de operación y costo; las personas y el
+ *  arranque se cuentan en sus secciones (una cifra en un solo lugar). `null` = la lectura falló: «No disponible ahora», nunca 0. */
+export function cifrasFicha(f: FichaCliente, t: TrDe<'admin_flotas'> = trAdminFlotasEs): PropsCifra[] {
   const base: PropsCifra[] = [
     { etiqueta: t('flotas_ficha.viajes_liquidados'), valor: f.operacion?.viajesLiquidados ?? null, formato: 'entero', estado: f.operacion ? 'ok' : 'error' },
     { etiqueta: t('flotas_ficha.monto_comprobado'), valor: f.operacion?.montoComprobado ?? null, formato: 'mxn', estado: f.operacion ? 'ok' : 'error' },
@@ -282,21 +258,7 @@ export function cifrasFicha(f: FichaCliente, t: TrDe<'admin_flotas'> = trAdminFl
       nota: f.consumoIa ? t('flotas_ficha.usd_historico', { historicoUsd: numero(f.consumoIa.historicoUsd) }) : undefined,
     },
   ];
-  const rotulo = t('a1r4.observado');
-  if (!ctx) return observadas(uniformes(base), rotulo);
-  const personas = ctx.personas;
-  const casillas = ctx.casillas;
-  const hechas = casillas ? casillas.filter((c) => c.estado === 'ok').length : null;
-  const medido = casillas ? casillas.every((c) => c.estado !== 'sin_medir') : false;
-  return observadas(uniformes([
-    ...base,
-    personas == null
-      ? { etiqueta: t('flotas_ficha.personas_activas'), valor: null, estado: 'error' as const }
-      : { etiqueta: t('flotas_ficha.personas_activas'), valor: personas.filter((p) => p.activa).length, formato: 'entero' as const, nota: t('flotas_ficha.de_personas', { total: numero(personas.length) }) },
-    casillas == null || !medido
-      ? { etiqueta: t('flotas_ficha.arranque_de_la_flota'), valor: null, estado: 'error' as const }
-      : { etiqueta: t('flotas_ficha.arranque_de_la_flota'), valor: `${hechas} de ${casillas.length}` },
-  ]), rotulo);
+  return observadas(uniformes(base), t('a1r4.observado'));
 }
 
 /** Los chips de la ficha: el plan y el estado de la suscripción, solo si se pudieron leer. */

@@ -422,4 +422,6 @@ export const admin_flotas: Record<keyof typeof admin_flotasEs, string> = {
   'f4f.fl_frase_uno': "1 fleet is set up today.",
   'f4f.fl_frase_nada': "No fleets are set up today.",
   'f4f.fl_arranque_completo': "Setup complete",
+  // Phase 4f
+  'f4f.fi_baja': "Offboarding is done person by person from Team, with confirmation and an audit log.",
 };

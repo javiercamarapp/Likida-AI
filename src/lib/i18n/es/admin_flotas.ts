@@ -420,4 +420,6 @@ export const admin_flotas = {
   'f4f.fl_frase_uno': "Hoy hay 1 flota dada de alta.",
   'f4f.fl_frase_nada': "Hoy no hay flotas dadas de alta.",
   'f4f.fl_arranque_completo': "Arranque completo",
+  // Fase 4f
+  'f4f.fi_baja': "La baja se hace persona por persona desde Equipo, con confirmación y bitácora.",
 } as const;
