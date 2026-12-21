@@ -250,17 +250,6 @@ export async function costoIaMesActual(locale: string = 'es-MX'): Promise<{ mesU
 }
 
 /**
- * El costo de IA de TODAS las flotas desde un instante — para el modelo de
- * capacidad (capacidad.ts), que antes sumaba `llm_costo` en JS con un
- * `.limit(10000)` que recortaba en silencio. Misma agregación, sin redondear
- * (el llamador divide entre viajes antes de mostrar). LANZA si no se pudo leer.
- */
-export async function costoIaDesde(desdeIso: string): Promise<{ n: number; costoUsd: number }> {
-  const r = await traerResumenCostoIa(desdeIso, null);
-  return { n: r.totales.n, costoUsd: r.totales.costoUsd };
-}
-
-/**
  * A37-S05-03: el costo de IA por día (UTC, SIN redondear) desde un instante —
  * para el forecast, que necesita una ventana real y no el historial entero.
  * LANZA si la base no responde.
