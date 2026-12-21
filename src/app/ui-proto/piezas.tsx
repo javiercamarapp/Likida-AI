@@ -1,0 +1,214 @@
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { Icono, type NombreIcono } from './iconos';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// LAS PIEZAS DEL PROTOTIPO EN REACT (equivalentes a `u.card`, `u.kpi`, `u.tabla`, `u.tabs`, `u.chips`, `u.pageHead`, `u.vacio`,
+// `u.btn`, `u.badge`/`u.estado` de `prototipo/core/util.js`). Mismo HTML y mismas clases: el CSS es `proto.css`.
+// Sin 'use client' y sin datos: se usan desde páginas de servidor. Las cifras que cuentan viven en `cifra.tsx` (cliente).
+// Reglas: nunca una cifra inventada (sin dato = `<SinDato/>`), estado siempre con texto (nunca solo color).
+// ═══════════════════════════════════════════════════════════════════════════
+
+const une = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(' ');
+
+/** «sin dato»: lo que se pinta cuando no hay lectura. Nunca un 0. */
+export function SinDato({ texto = 'sin dato' }: { texto?: string }) {
+  return <span className="sd">{texto}</span>;
+}
+
+/** Encabezado de página (`.ph`): título, una línea de apoyo y las acciones a la derecha. */
+export function EncabezadoPagina({ titulo, sub, acciones }: { titulo: ReactNode; sub?: ReactNode; acciones?: ReactNode }) {
+  return (
+    <div className="ph">
+      <div>
+        <h1>{titulo}</h1>
+        {sub ? <p className="ph-s">{sub}</p> : null}
+      </div>
+      <div className="ph-a">{acciones}</div>
+    </div>
+  );
+}
+
+export type VarianteTarjeta = 'dark' | 'soft' | 'flush';
+
+/** Tarjeta (`.card`): título opcional, acción a la derecha del título y cuerpo. */
+export function Tarjeta({ titulo, accion, variante, clase, children, etiqueta, id }: {
+  titulo?: ReactNode; accion?: ReactNode; variante?: VarianteTarjeta; clase?: string; children?: ReactNode;
+  /** Nombre accesible de la sección cuando no hay título visible. */
+  etiqueta?: string;
+  /** Ancla estable (p. ej. «Agentes» del menú lleva a `#tus-agentes`). */
+  id?: string;
+}) {
+  return (
+    <section id={id} className={une('card', variante, clase)} aria-label={etiqueta}>
+      {titulo || accion ? (
+        <div className="card-h">
+          {titulo ? <h3>{titulo}</h3> : <span className="sp" />}
+          {accion}
+        </div>
+      ) : null}
+      <div className="card-b">{children}</div>
+    </section>
+  );
+}
+
+/** Fila de cifras (`.kpis`): 4 columnas (2 bajo 1100 px). `k3`/`k5` para 3 o 5. */
+export function FilaKpi({ children, columnas = 4 }: { children: ReactNode; columnas?: 3 | 4 | 5 }) {
+  return <div className={une('kpis', columnas === 3 && 'k3', columnas === 5 && 'k5')}>{children}</div>;
+}
+
+/** Una cifra con su etiqueta (`.kpi`). `valor` normalmente es un `<Cifra/>`; con `href` la cifra es enlace. */
+export function Kpi({ etiqueta, valor, sub, tono, href }: {
+  etiqueta: ReactNode; valor: ReactNode; sub?: ReactNode; tono?: 'acc' | 'dark'; href?: string | null;
+}) {
+  return (
+    <div className={une('kpi', tono)}>
+      <span className="kpi-l">{etiqueta}</span>
+      <b className="kpi-v">{href ? <Link href={href}>{valor}</Link> : valor}</b>
+      {sub ? <span className="kpi-s">{sub}</span> : null}
+    </div>
+  );
+}
+
+/** `contador` = el pendiente que pide acción (burdeos); los demás son estados. */
+export type TonoInsignia = 'ok' | 'alerta' | 'critico' | 'gris' | 'acc' | 'contador' | 'dark';
+
+/** Insignia de estado (`.badge`): siempre con texto; los tonos ok/alerta/crítico además llevan su símbolo (✓, !, ▲). */
+export function Insignia({ tono = 'gris', children }: { tono?: TonoInsignia; children: ReactNode }) {
+  return <span className={`badge b-${tono}`}>{children}</span>;
+}
+
+/** Etiqueta pequeña en mayúsculas con filete (cuenta, plan, «superadmin»). */
+export function Etiqueta({ children, titulo }: { children: ReactNode; titulo?: string }) {
+  return <span className="etq" title={titulo}>{children}</span>;
+}
+
+/** Botón del prototipo (`.btn`). Las partículas al presionar las pone `Prensa` (una vez, en el marco). */
+export function Boton({ variante = 's', tam, icono, children, ...resto }: {
+  variante?: 'p' | 's' | 'g' | 'd'; tam?: 'sm' | 'l'; icono?: NombreIcono; children?: ReactNode;
+} & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'children'>) {
+  return (
+    <button type="button" {...resto} className={une('btn', `btn-${variante}`, tam && `btn-${tam}`, resto.className)}>
+      {icono ? <Icono nombre={icono} /> : null}
+      {children}
+    </button>
+  );
+}
+
+/** El mismo botón como enlace (navegación). */
+export function BotonEnlace({ href, variante = 's', tam, icono, children, clase }: {
+  href: string; variante?: 'p' | 's' | 'g' | 'd'; tam?: 'sm' | 'l'; icono?: NombreIcono; children?: ReactNode; clase?: string;
+}) {
+  return (
+    <Link href={href} className={une('btn', `btn-${variante}`, tam && `btn-${tam}`, clase)}>
+      {icono ? <Icono nombre={icono} /> : null}
+      {children}
+    </Link>
+  );
+}
+
+/** Estado vacío honesto (`.vacio-box`): qué falta y, si aplica, cómo resolverlo. */
+export function Vacio({ titulo, sub, icono = 'box', children }: { titulo: ReactNode; sub?: ReactNode; icono?: NombreIcono; children?: ReactNode }) {
+  return (
+    <div className="vacio-box">
+      <Icono nombre={icono} />
+      <b>{titulo}</b>
+      {sub ? <span>{sub}</span> : null}
+      {children}
+    </div>
+  );
+}
+
+/** Rejilla del prototipo: `g2`, `g3`, `g4`, `g5`, `g21` (2/3 + 1/3), `g12`, `g32`. Colapsa a una columna bajo 1180 px. */
+export function Rejilla({ cols, children, clase }: { cols: 'g2' | 'g3' | 'g4' | 'g5' | 'g21' | 'g12' | 'g32'; children: ReactNode; clase?: string }) {
+  return <div className={une('grid', cols, clase)}>{children}</div>;
+}
+
+/** Columna con separación uniforme (`.stack`). */
+export function Pila({ children }: { children: ReactNode }) {
+  return <div className="stack">{children}</div>;
+}
+
+/** Lista con filas (`.lista`). */
+export function Lista({ children, etiqueta }: { children: ReactNode; etiqueta?: string }) {
+  return <div className="lista" role="list" aria-label={etiqueta}>{children}</div>;
+}
+
+/** Una fila de lista (`.li`): ícono en cuadro, título, línea secundaria y lo que va al final (insignia o chevrón). Con `href` es enlace. */
+export function FilaLista({ href, icono, titulo, sub, fin, chevron = false }: {
+  href?: string | null; icono?: NombreIcono; titulo: ReactNode; sub?: ReactNode; fin?: ReactNode; chevron?: boolean;
+}) {
+  const cuerpo = (
+    <>
+      {icono ? <span className="ico"><Icono nombre={icono} /></span> : null}
+      <div className="sp">
+        <div className="li-t">{titulo}</div>
+        {sub ? <div className="li-s">{sub}</div> : null}
+      </div>
+      {fin}
+      {chevron ? <Icono nombre="chev" /> : null}
+    </>
+  );
+  return href ? <Link href={href} className="li" role="listitem">{cuerpo}</Link> : <div className="li" role="listitem">{cuerpo}</div>;
+}
+
+export interface ColumnaTabla { titulo: ReactNode; num?: boolean }
+export interface FilaTabla { clave: string; href?: string | null; celdas: ReactNode[] }
+
+/** Tabla del prototipo (`.tbl`). Con `href` la primera celda es el enlace a la ficha. Sin filas: el vacío dice qué falta. */
+export function Tabla({ columnas, filas, vacio, etiqueta }: {
+  columnas: ColumnaTabla[]; filas: FilaTabla[]; vacio?: { titulo: string; sub?: string; icono?: NombreIcono }; etiqueta?: string;
+}) {
+  return (
+    <div className="tbl-w">
+      <table className="tbl" aria-label={etiqueta}>
+        <thead>
+          <tr>{columnas.map((c, i) => <th key={i} scope="col" className={c.num ? 'num' : undefined}>{c.titulo}</th>)}</tr>
+        </thead>
+        <tbody>
+          {filas.length ? filas.map((f) => (
+            <tr key={f.clave}>
+              {f.celdas.map((c, i) => (
+                <td key={i} className={columnas[i]?.num ? 'num' : undefined}>
+                  {i === 0 && f.href ? <Link href={f.href}>{c}</Link> : c}
+                </td>
+              ))}
+            </tr>
+          )) : (
+            <tr><td colSpan={columnas.length}><Vacio titulo={vacio?.titulo ?? 'Sin registros'} sub={vacio?.sub} icono={vacio?.icono} /></td></tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export interface ItemPestana { href: string; nombre: ReactNode; n?: number | null; activo?: boolean }
+
+/** Pestañas en píldora (`.tabs`) como navegación entre pantallas hermanas: la activa lleva `aria-current`. */
+export function Pestanas({ items, etiqueta = 'Secciones' }: { items: ItemPestana[]; etiqueta?: string }) {
+  return (
+    <nav className="tabs" aria-label={etiqueta}>
+      {items.map((t) => (
+        <Link key={t.href} href={t.href} className={une('tab', t.activo && 'on')} aria-current={t.activo ? 'page' : undefined}>
+          {t.nombre}
+          {t.n !== undefined && t.n !== null ? <em>{t.n}</em> : null}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** Chips de filtro (`.chip`) como enlaces: el activo con `aria-current`. */
+export function Chips({ items, etiqueta = 'Filtros' }: { items: ItemPestana[]; etiqueta?: string }) {
+  return (
+    <nav className="row chips" aria-label={etiqueta}>
+      {items.map((t) => (
+        <Link key={t.href} href={t.href} className={une('chip', t.activo && 'on')} aria-current={t.activo ? 'true' : undefined}>
+          {t.nombre}
+          {t.n !== undefined && t.n !== null ? <b>{t.n}</b> : null}
+        </Link>
+      ))}
+    </nav>
+  );
+}
