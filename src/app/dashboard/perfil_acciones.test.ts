@@ -32,13 +32,13 @@ type Clase = 'permitido' | 'standby' | 'sin_datos';
 const ARCHIVOS: Record<string, Clase> = {
   // ── Permitidos: los cinco agentes y la base mínima ─────────────────────
   '[id]/page.tsx': 'permitido',                             // detalle de liquidación (A1)
-  'agentes/liquidacion/formato/page.tsx': 'permitido',
-  'agentes/liquidacion/configuracion/page.tsx': 'permitido',
+  'agentes/liquidacion/formato/seccion.tsx': 'permitido',
+  'agentes/liquidacion/configuracion/seccion.tsx': 'permitido',
   'agentes/liquidacion/page.tsx': 'permitido',
   'agentes/liquidacion/atencion/page.tsx': 'permitido',     // «Necesitan atención» (30-nov-2026, A1)
-  'agentes/peajes/configuracion/page.tsx': 'permitido',
+  'agentes/peajes/configuracion/pestana.tsx': 'permitido',   // pestaña Catálogo: la ruta vieja redirige; la puerta sigue siendo la suya
   'agentes/peajes/page.tsx': 'permitido',
-  'agentes/peajes/reclamacion/page.tsx': 'permitido',
+  'agentes/peajes/reclamacion/acciones.ts': 'permitido',     // pestañas Excepciones y Reclamaciones: misma puerta de la ruta vieja
   // Helper de la tabla de candidatos: NO es un archivo de acciones (el comentario menciona 'use server'); gatea con la ruta de la reclamación.
   'agentes/peajes/acciones-candidatos.ts': 'permitido',
   'agentes/vigia/historial/page.tsx': 'permitido',
@@ -53,12 +53,11 @@ const ARCHIVOS: Record<string, Clase> = {
   'agentes/conductores/page.tsx': 'permitido',
   'agentes/conductores/sitios/page.tsx': 'permitido',
   'agentes/carta-porte/catalogo/actions.ts': 'permitido',  // importación CSV del catálogo por cliente (A3, T-A3-21)
-  'agentes/carta-porte/referencia/actions.ts': 'permitido',  // referencia comercial del cliente (A3, T-A3-65)
   'agentes/carta-porte/configuracion/actions.ts': 'permitido',  // configuración de la salida al TMS (A3, T-A3-32)
   'agentes/carta-porte/configuracion/ccp_actions.ts': 'permitido',  // responder al cliente con el CCP timbrado (A3, A37-A3-01); misma ruta del agente Carta Porte
   'carta-porte/documentos/[id]/page.tsx': 'permitido',
-  'carta-porte/documentos/page.tsx': 'permitido',
-  'carta-porte/page.tsx': 'permitido',
+  'agentes/carta-porte/acciones-documentos.ts': 'permitido',  // subir, leer y configurar documentos: misma puerta de la bandeja vieja
+  'agentes/carta-porte/acciones-viajes.ts': 'permitido',      // declarar y capturar por viaje: misma puerta de la pantalla vieja
   'conexiones/page.tsx': 'permitido',
   'despacho/page.tsx': 'permitido',
   'legal/page.tsx': 'permitido',
@@ -85,24 +84,17 @@ const ARCHIVOS: Record<string, Clase> = {
   'agentes/facturas/page.tsx': 'standby',
   'agentes/proveedores/page.tsx': 'standby',
   'asistencia/page.tsx': 'standby',
-  'clientes/page.tsx': 'standby',
-  'combustible-casetas/page.tsx': 'standby',
-  'configuracion/page.tsx': 'standby',
+  // Las acciones de estas tres viven en su sección, que también se pinta en Liquidaciones; su puerta sigue siendo la de SU ruta.
+  'configuracion/seccion.tsx': 'standby',
   'contador/estimulo-peaje.tsx': 'standby',
   'contador/perfil-erp.tsx': 'standby',
   'contador/timbrado.tsx': 'standby',
-  'convenios/page.tsx': 'standby',
-  'cotizaciones/page.tsx': 'standby',
   'descarga-sat/bandeja/vista.tsx': 'standby',
   'descarga-sat/vista.tsx': 'standby',
-  'emergencias/page.tsx': 'standby',
-  'facturacion/estadias.tsx': 'standby',
-  'facturacion/page.tsx': 'standby',
-  'facturacion/portal.tsx': 'standby',
-  'huerfanos/page.tsx': 'standby',
-  'jornada/page.tsx': 'standby',
+  'asistencia/directorio.tsx': 'standby',
+  'huerfanos/seccion.tsx': 'standby',
   'onboarding/page.tsx': 'standby',
-  'politicas/page.tsx': 'standby',
+  'politicas/seccion.tsx': 'standby',
   'reglas/page.tsx': 'standby',
   'sesiones-mcp/page.tsx': 'standby',
   'suscripcion/page.tsx': 'standby',

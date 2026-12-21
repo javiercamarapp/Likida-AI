@@ -31,28 +31,28 @@ function tituloDeMarco(src: string): string | null {
 
 /** Las pantallas del panel que ya usan el marco único (se agregan aquí al migrarlas; una que vuelva atrás rompe la prueba). */
 const MIGRADAS = [
-  'viajes/vista.tsx', 'despacho/vista.tsx', 'operadores/vista.tsx', 'unidades/vista.tsx', 'patios/vista.tsx', 'jornada/vista.tsx',
-  'viajes-en-vivo/vista.tsx', 'carta-porte/vista.tsx', 'carta-porte/documentos/vista.tsx', 'whatsapp/vista.tsx',
-  'convenios/vista.tsx', 'huerfanos/vista.tsx', 'rentabilidad/vista.tsx', 'clientes/vista.tsx', 'facturacion/vista.tsx', 'cotizaciones/page.tsx',
-  'timbrado/page.tsx', 'reglas/page.tsx', 'descarga-sat/vista.tsx', 'descarga-sat/bandeja/vista.tsx', 'combustible-casetas/page.tsx',
-  'conocimiento/vista.tsx', 'conexiones/vista.tsx', 'llaves-api/page.tsx', 'sesiones-mcp/page.tsx', 'usuarios/equipo.tsx', 'politicas/page.tsx',
-  'arco/page.tsx', 'legal/page.tsx', 'conversaciones/page.tsx', 'soporte/page.tsx', 'suscripcion/page.tsx', 'configuracion/page.tsx',
-  'emergencias/page.tsx', 'asistencia/page.tsx', 'mi-perfil/page.tsx', 'arranque/vista.tsx',
-  'agentes/liquidacion/vista.tsx', 'agentes/facturas/vista.tsx', 'agentes/cobranza/vista.tsx', 'agentes/conductores/vista.tsx',
+  'viajes/vista.tsx', 'despacho/vista.tsx', 'unidades/vista.tsx', 'patios/vista.tsx',
+  'viajes-en-vivo/vista.tsx', 'whatsapp/vista.tsx',
+  
+  'timbrado/page.tsx', 'reglas/page.tsx', 'descarga-sat/vista.tsx', 'descarga-sat/bandeja/vista.tsx', 
+  'conocimiento/vista.tsx', 'conexiones/vista.tsx', 'llaves-api/page.tsx', 'sesiones-mcp/page.tsx', 'usuarios/equipo.tsx', 
+  'arco/page.tsx', 'legal/page.tsx', 'conversaciones/page.tsx', 'soporte/page.tsx', 'suscripcion/page.tsx', 
+  'asistencia/page.tsx', 'mi-perfil/page.tsx',
+  'agentes/liquidacion/marco-liquidaciones.tsx', 'agentes/facturas/vista.tsx', 'agentes/cobranza/vista.tsx', 'agentes/conductores/vista.tsx',
   'agentes/vigia/vista.tsx', 'agentes/peajes/vista.tsx', 'agentes/carta-porte/vista.tsx', 'agentes/proveedores/vista.tsx',
   'agentes/conductores/configuracion/vista.tsx', 'agentes/conductores/estadias/vista.tsx', 'agentes/conductores/sitios/vista.tsx',
-  'agentes/liquidacion/configuracion/vista.tsx', 'agentes/liquidacion/formato/vista.tsx', 'agentes/peajes/configuracion/vista.tsx',
-  'agentes/peajes/reclamacion/vista.tsx', 'agentes/vigia/historial/vista.tsx', 'agentes/vigia/avisos/vista.tsx', 'agentes/vigia/sin-atender/vista.tsx', 'agentes/vigia/importacion/vista.tsx', 'agentes/vigia/programa/vista.tsx', 'agentes/liquidacion/desgloses.tsx', 'agentes/carta-porte/catalogo/vista.tsx',
-  'agentes/carta-porte/referencia/vista.tsx', 'agentes/carta-porte/configuracion/vista.tsx',
-  'contador/inicio-contador.tsx', '[id]/detalle.tsx', 'proximamente/proximamente.tsx', 'inicio-proto.tsx', 'puesta-en-marcha/page.tsx',
-  'carta-porte/documentos/[id]/vista.tsx',
+ 
+  'agentes/vigia/historial/vista.tsx', 'agentes/vigia/avisos/vista.tsx', 'agentes/vigia/importacion/vista.tsx', 'agentes/vigia/programa/vista.tsx', 'agentes/carta-porte/catalogo/vista.tsx',
+  'agentes/carta-porte/configuracion/vista.tsx',
+  '[id]/detalle.tsx', 'proximamente/proximamente.tsx', 'inicio-proto.tsx', 'puesta-en-marcha/page.tsx',
+  'agentes/carta-porte/ficha.tsx',
 ];
 
 describe('las pantallas migradas usan el encabezado único', () => {
   for (const rel of MIGRADAS) {
     it(`${rel}: MarcoPagina (o EncabezadoPagina), sin BarraPagina, HeroSaludo ni h1 propio`, () => {
       const f = sinComentarios(fuente(rel));
-      expect(f, 'debe pintar el encabezado único').toMatch(/<MarcoPagina\b|<EncabezadoPagina\b|<MarcoConfigAgente\b|<Esqueleto(?:Portada|TablaMaestra|PanelCifras|Ficha|Configuracion)\b/);
+      expect(f, 'debe pintar el encabezado único').toMatch(/<MarcoPagina\b|<PantallaAgente\b|<EncabezadoPagina\b|<MarcoConfigAgente\b|<MarcoViajes\b|<MarcoConexiones\b|<Esqueleto(?:Portada|TablaMaestra|PanelCifras|Ficha|Configuracion)\b/);
       expect(f, 'la miga/barra superior ya no existe').not.toMatch(/<BarraPagina\b|<HeroSaludo\b/);
       expect(f, 'el h1 lo pone el encabezado único').not.toMatch(/<h1\b/);
     });

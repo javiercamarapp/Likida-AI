@@ -163,16 +163,17 @@ describe('los demás roles NO cambian de comportamiento', () => {
     expect(inicioDe('flota_admin')).toBe('/dashboard');
     expect(inicioDe('encargado')).toBe('/dashboard');
     expect(inicioDe('superadmin')).toBe('/dashboard');
-    expect(inicioDe('contador')).toBe('/dashboard/contador');
-    expect(inicioDe('contador', 'cinco_agentes')).toBe('/dashboard/agentes/liquidacion');
+    // 21-dic-2026: el panel propio del contador se fusionó con el Inicio (auditoría 20 §2d).
+    expect(inicioDe('contador')).toBe('/dashboard');
+    expect(inicioDe('contador', 'cinco_agentes')).toBe('/dashboard');
     expect(inicioDe('vendedor')).toBe('/vendedor');
     expect(inicioDe('basura')).toBe('/sin-acceso');
     expect(inicioDe('flota_admin', 'cinco_agentes')).toBe('/dashboard');
   });
 
-  it('puertaDeEntrada no cambia: todo rol de oficina entra por /dashboard, y de ahí se reparte', () => {
+  it('puertaDeEntrada: todo rol de oficina entra por /dashboard, y de ahí se reparte; el superadmin, por Flotas (la portada de /admin se retiró)', () => {
     expect(puertaDeEntrada('nomina')).toBe('/dashboard');
-    expect(puertaDeEntrada('superadmin')).toBe('/admin');
+    expect(puertaDeEntrada('superadmin')).toBe('/admin/flotas');
     expect(puertaDeEntrada('encargado')).toBe('/dashboard');
   });
 
@@ -302,13 +303,13 @@ describe('el código de la página del agente de Liquidaciones', () => {
     expect(gateadas).toBeGreaterThanOrEqual(acciones);
   });
 
-  // Fase 3 (D1/D5): en el canal de fotos nomina sigue viendo solo conteos; lo único que se lee antes de cortar es el canal.
-  it('la rama de nomina (canal de fotos) corta ANTES de leer el flash, los desgloses, los KPIs o la cola', () => {
-    const iNomina = fuente.indexOf("if (nomina && (await canalDeLaFlota(tenantId)) === 'whatsapp') return <PaginaConteosNomina");
+  // Decisión del dueño (21-dic-2026): nomina ve el neto y los renglones con cualquier canal (antes, en el de fotos, solo conteos). Lo que
+  // se sigue fijando: su rama devuelve la lista de desgloses ANTES de leer nada del flujo de fotos.
+  it('la rama de nomina devuelve los desgloses y corta ANTES de leer los KPIs o la cola de firma', () => {
+    const iNomina = fuente.indexOf("if (nomina || (await canalDeLaFlota(tenantId)) !== 'whatsapp') {");
     expect(iNomina).toBeGreaterThan(0);
-    for (const lectura of ['leerFlash(', 'getKpis(tenantId)', 'colaRevision(', 'cargarDesgloses(tenantId']) {
-      const i = fuente.indexOf(lectura, fuente.indexOf('export default async function'));
-      expect(i, lectura).toBeGreaterThan(iNomina);
+    for (const lectura of ['getKpis(tenantId)', 'colaRevision(tenantId', 'listarLiquidacionesExternas(tenantId']) {
+      expect(fuente.indexOf(lectura, iNomina), lectura).toBeGreaterThan(fuente.indexOf('</MarcoLiquidaciones>', iNomina));
     }
   });
 });

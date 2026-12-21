@@ -16,7 +16,7 @@ import { join, relative } from 'node:path';
 //      `'use server'` real aparece clasificada. /dashboard se cierra con el
 //      perfil; /admin y /vendedor son de OTRO rol (superadmin / vendedor) y se
 //      cierran con su propia puerta — un archivo nuevo sin clasificar rompe.
-//  (b) EJECUCIÓN: diez pantallas en stand-by se renderizan ANTES del perfil
+//  (b) EJECUCIÓN: las pantallas en stand-by se renderizan ANTES del perfil
 //      (así nace el formulario que el navegador deja abierto), el perfil se
 //      aplica DESPUÉS, y cada acción que la página entregó se invoca como un
 //      POST tardío: debe rechazar (redirect a /dashboard) SIN un solo
@@ -163,7 +163,6 @@ const FUERA_DEL_PERFIL: Record<string, Clase> = {
   'admin/flotas/acciones.ts': 'consola_superadmin',
   'admin/flotas/acciones-plan.ts': 'consola_superadmin',
   'admin/mapa-prospectos/acciones-exportar.ts': 'consola_superadmin',
-  'admin/marketing/page.tsx': 'consola_superadmin',
   'admin/mcp-clientes/page.tsx': 'consola_superadmin',
   'admin/mi-perfil/page.tsx': 'consola_superadmin',
   'admin/soporte/page.tsx': 'consola_superadmin',
@@ -224,24 +223,25 @@ describe('(a) escaneo de las server actions de dashboard, admin y vendedor', () 
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
-// (b) EJECUCIÓN: diez pantallas en stand-by, POST tardío con el perfil ya aplicado
+// (b) EJECUCIÓN: las pantallas en stand-by, POST tardío con el perfil ya aplicado
 // ═══════════════════════════════════════════════════════════════════════════
 
 type Pagina = (props: { searchParams: Promise<Record<string, string>>; params?: Promise<Record<string, string>> }) => Promise<unknown>;
 
 /** `consultas`: querystrings con los que la pantalla entrega sus acciones cuando viven en un cajón que solo se monta al abrirlo (`?nuevo=…`). */
-const STAND_BY: { nombre: string; ruta: string; cargar: () => Promise<{ default: Pagina }>; consultas?: Record<string, string>[] }[] = [
-  { nombre: 'facturación', ruta: '/dashboard/facturacion', cargar: () => import('@/app/dashboard/facturacion/page') as never },
+const STAND_BY: { nombre: string; ruta: string; cargar: () => Promise<{ default: Pagina }>; consultas?: Record<string, string>[]; /** Sección async de la página donde nacen las acciones: se resuelve como lo haría React. */ seccion?: string }[] = [
   { nombre: 'cobranza', ruta: '/dashboard/agentes/cobranza', cargar: () => import('@/app/dashboard/agentes/cobranza/page') as never },
   { nombre: 'proveedores', ruta: '/dashboard/agentes/proveedores', cargar: () => import('@/app/dashboard/agentes/proveedores/page') as never },
-  { nombre: 'jornada', ruta: '/dashboard/jornada', cargar: () => import('@/app/dashboard/jornada/page') as never },
-  { nombre: 'politicas', ruta: '/dashboard/politicas', cargar: () => import('@/app/dashboard/politicas/page') as never },
+  // 'jornada' salió al retirarse (21-dic-2026): su página solo redirige a Operadores y no entrega ninguna acción (jornada/page.test.ts).
+  { nombre: 'politicas', ruta: '/dashboard/politicas', cargar: () => import('@/app/dashboard/politicas/page') as never, seccion: 'SeccionPolitica' },
+  // Entran a la muestra (21-dic-2026) para compensar las retiradas: sus acciones viven en la sección que también monta Liquidaciones.
+  { nombre: 'configuracion', ruta: '/dashboard/configuracion', cargar: () => import('@/app/dashboard/configuracion/page') as never, seccion: 'SeccionParametros' },
+  { nombre: 'huerfanos', ruta: '/dashboard/huerfanos', cargar: () => import('@/app/dashboard/huerfanos/page') as never, seccion: 'SeccionHuerfanos' },
+  // 'facturacion', 'clientes', 'convenios' y 'cotizaciones' salieron al retirarse (21-dic-2026): sus páginas solo redirigen y no entregan
+  // ninguna acción (dashboard/retirada.test.ts).
   // 'sesiones-mcp' salió de la muestra en la Fase 4d: se retiró del cliente y la página rebota al dueño a Mi perfil ANTES
   // de entregar acciones (sesiones-mcp/page.test.tsx lo prueba); no queda un formulario abierto que pudiera hacer un POST tardío.
   { nombre: 'reglas', ruta: '/dashboard/reglas', cargar: () => import('@/app/dashboard/reglas/page') as never },
-  { nombre: 'clientes', ruta: '/dashboard/clientes', cargar: () => import('@/app/dashboard/clientes/page') as never },
-  { nombre: 'convenios', ruta: '/dashboard/convenios', cargar: () => import('@/app/dashboard/convenios/page') as never },
-  { nombre: 'cotizaciones', ruta: '/dashboard/cotizaciones', cargar: () => import('@/app/dashboard/cotizaciones/page') as never, consultas: [{}, { nuevo: 'cotizacion' }, { nuevo: 'costos' }] },
 ];
 
 type Accion = (...args: unknown[]) => Promise<unknown>;
@@ -262,6 +262,14 @@ function accionesDe(nodo: unknown, salida = new Set<Accion>(), visto = new Set<u
   }
   for (const v of Object.values(nodo as Record<string, unknown>)) accionesDe(v, salida, visto);
   return salida;
+}
+
+/** El elemento de la sección `nombre` dentro de lo que devolvió la página, ya resuelto (un componente async de servidor). */
+async function resolverSeccion(nodo: unknown, nombre: string): Promise<unknown> {
+  if (Array.isArray(nodo)) { for (const x of nodo) { const r = await resolverSeccion(x, nombre); if (r) return r; } return null; }
+  if (!isValidElement(nodo)) return null;
+  if (typeof nodo.type === 'function' && nodo.type.name === nombre) return (nodo.type as (p: unknown) => Promise<unknown>)(nodo.props);
+  return resolverSeccion((nodo.props as { children?: unknown }).children, nombre);
 }
 
 const SP = { searchParams: Promise.resolve({}), params: Promise.resolve({}) };
@@ -289,7 +297,7 @@ beforeEach(() => {
   getSessionTenant.mockResolvedValue(dueno(CON));
 });
 
-describe.each(STAND_BY)('(b) $nombre ($ruta): las acciones que entregó la página, con el perfil ya aplicado', ({ ruta, cargar, consultas }) => {
+describe.each(STAND_BY)('(b) $nombre ($ruta): las acciones que entregó la página, con el perfil ya aplicado', ({ ruta, cargar, consultas, seccion }) => {
   it('la ruta de la pantalla está en stand-by del perfil (la muestra es de verdad de stand-by)', () => {
     expect(rutaPermitidaEnPerfil('cinco_agentes', ruta)).toBe(false);
   });
@@ -300,7 +308,9 @@ describe.each(STAND_BY)('(b) $nombre ($ruta): las acciones que entregó la pági
     // 1) La pantalla nace SIN perfil (formulario abierto en el navegador).
     const conjunto = new Set<Accion>();
     for (const sp of consultas ?? [{}]) {
-      for (const a of accionesDe(await Pagina({ ...SP, searchParams: Promise.resolve(sp) }))) conjunto.add(a);
+      const pintada = await Pagina({ ...SP, searchParams: Promise.resolve(sp) });
+      const raiz = seccion ? await resolverSeccion(pintada, seccion) : pintada;
+      for (const a of accionesDe(raiz)) conjunto.add(a);
     }
     const acciones = [...conjunto];
     console.info(`[T-PER-03] ${ruta}: ${acciones.length} acciones entregadas`);
@@ -338,7 +348,7 @@ describe('(b) una acción exportada de un módulo de stand-by (importada tal cua
     expect(escrituras).toEqual([]);
   });
 
-  it('la muestra son 9 pantallas distintas (sesiones-mcp salió en la Fase 4d), todas de stand-by', () => {
-    expect(new Set(STAND_BY.map((p) => p.ruta)).size).toBe(9);
+  it('la muestra son 6 pantallas distintas (las retiradas ya no entregan acciones), todas de stand-by', () => {
+    expect(new Set(STAND_BY.map((p) => p.ruta)).size).toBe(6);
   });
 });
