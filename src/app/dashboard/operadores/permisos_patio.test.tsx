@@ -14,7 +14,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps, ReactElement } from 'react';
-import type { VistaOperadores } from './vista';
+import type { AccionesOperadores, VistaOperadores } from './vista';
 
 const NORTE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const SUR = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -64,11 +64,16 @@ vi.mock('@/lib/likida/invitacion_operador', () => ({
   contarConFallo: async () => 0,
   mensajeDeInvitacion: (r: { enviadas: number }) => ({ ok: true, mensaje: `Se enviaron ${r.enviadas}`, fallidas: [] }),
 }));
+vi.mock('@/lib/likida/liquidacion_externa/repo_correo', () => ({ contactosDeOperadores: async () => new Map() }));
 vi.mock('@/lib/likida/importacion/panel', () => ({ cargarOperadoresDesdeArchivo: (...a: unknown[]) => m.cargar(...a) }));
 
 const { default: PaginaOperadores } = await import('./page');
-const props = async () =>
-  (await PaginaOperadores({ searchParams: Promise.resolve({}) }) as ReactElement<ComponentProps<typeof VistaOperadores>>).props;
+type Marco = ReactElement<{ children: ReactElement<ComponentProps<typeof VistaOperadores>>; acciones?: ReactElement<ComponentProps<typeof AccionesOperadores>> }>;
+/** La pestaña vive dentro del marco de Liquidaciones: las formas en `children` y el alta y la carga en los botones del encabezado. */
+const props = async () => {
+  const { children, acciones } = (await PaginaOperadores({ searchParams: Promise.resolve({}) }) as Marco).props;
+  return { ...(acciones?.props as ComponentProps<typeof AccionesOperadores>), ...children.props };
+};
 
 const fd = (campos: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(campos)) f.set(k, v); return f; };
 const FORMA = { nombre: 'Juan Pérez', telefono: '5512345678', numeroEmpleado: '', licencia: '', licenciaTipo: '', licenciaVence: '', rfc: '' };

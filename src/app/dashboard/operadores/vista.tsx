@@ -1,24 +1,18 @@
-import { TarjetaTabla } from '../bloque';
-import { cifrasUniformes } from '../formato';
-import { Phone, PhoneOff, IdCard, UserPlus } from 'lucide-react';
 import { numero, fechaCorta } from '@/lib/formato';
-import { clasificarVigencia, DIAS_AVISO } from '@/lib/likida/vigencias';
-import type { ConteosOperadores } from '@/lib/likida/administracion';
+import { clasificarVigencia } from '@/lib/likida/vigencias';
+import type { ContactoEnRegistro } from '@/lib/likida/liquidacion_externa/repo_correo';
+import type { InvitacionDeOperador } from '@/lib/likida/invitacion_operador';
+import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
+import { BotonEnlace, FilaKpi, Insignia, Kpi, SinDato, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
+import { AvisoCompacto, BotonCajon, EstadoError } from '../agentes/piezas';
+import { CajonUrl } from '../agentes/liquidacion/cajon-url';
+import '../agentes/liquidacion/proto.css';
 import { urlRegistro, type PaginaRegistroUI } from '../paginar-registro';
-import { FiltroRegistro, PieRegistro } from '../registro-filtro';
+import { ImportadorMasivo, type AccionImportacion } from '../importador-masivo';
 import { FormaOperador, FormaAltaOperador, type AccionForma, type PatioOpcion } from './forma';
 import { InvitarPendientes, InvitarUno, type AccionInvitar } from './invitaciones';
-import { ImportadorMasivo, type AccionImportacion } from '../importador-masivo';
-import type { InvitacionDeOperador } from '@/lib/likida/invitacion_operador';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { fraseOperadores } from '../frases-operacion';
-import {
-  AvisoCompacto, EstadoError, EstadoVacio, Icono, StatusChip, TablaBase, BotonEnlace, type ColumnaBase,
-} from '@/app/ui-v2/componentes';
-import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { CajonAlta } from '../cajon-alta';
-import './operadores.css';
-import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
+
+const RUTA = '/dashboard/operadores';
 
 /** La fila del registro — SIN el dinero que `OperadorDetalle` trae (ver
  *  encabezado de page.tsx: la fuga del 4-ago). `licencia` y `rfc` SÍ viajan:
@@ -42,6 +36,8 @@ export interface FilaOperador {
   terminalNombre: string | null;
   /** La invitación por WhatsApp (W2); null = no se pudo leer. */
   invitacion: InvitacionDeOperador | null;
+  /** Correo y coordinador; null = no se pudieron leer (no es «sin correo»). */
+  contacto: ContactoEnRegistro | null;
   /** ¿ESTA fila cae dentro del alcance del usuario? Un jefe con patio solo edita
    *  los de su patio; lo decide el servidor con el patio leído de la base. */
   editable: boolean;
@@ -60,251 +56,198 @@ function diasParaVencer(vence: string, hoy: string): number {
 // 2027"), que dice más que un conteo de días cuando hay una sola fecha que
 // mirar. En Unidades son tres papeles y ahí gana el conteo.
 
-/**
- * El Registro de Operadores (F2): quién maneja, cómo localizarlo y qué
- * vigencia lo ancla — el mismo patrón de vigencias aplicado a la licencia (0053).
- * "Sin registrar" se dice tal cual: inventar una fecha marcaría de vencido
- * (o de vigente) a quien no lo está.
- */
-/**
- * FE-12 (22-ago-2026): pintaba TODOS los operadores activos y, por cada uno,
- * un `<FormaOperador>` completo plegado. Con 7,500 choferes eso son 7,500
- * formularios en el HTML de una pantalla donde se corrige UNO. Ahora `?q=` y
- * `?p=` acotan lo que se pinta y la forma existe solo para `?editar=<id>`.
- */
-export function VistaOperadores({ tr = TR_OPERACION_ES,
-  filas, pag, conteos, totalConocido, hoy, puedeEditar, guardarOperador, ilegible = false, sufijo, camposOcultos,
-  patios, patioDelJefe, altaOperador, sinWhatsApp = false, cargarOperadores, invitar, plantillaCsv, invitaciones, hrefPatios, hrefGuia,
-}: { tr?: TrOperacion;
-  /** Las filas de ESTA página. Ya vienen cortadas por la base. */
-  filas: FilaOperador[];
-  /** La página, con el `total` y el `filtrados` que CONTÓ la base (auditoría
-   *  24). No se recuentan aquí: el largo de una página no es un total. */
-  pag: PaginaRegistroUI<FilaOperador>;
-  /** Los KPIs sobre la FLOTA ENTERA. `null` = no se pudieron contar, y
-   *  entonces se pinta «—»: un 0 se leería como una medición. */
-  conteos: ConteosOperadores | null;
-  /** ¿Se sabe cuántos hay en el padrón entero? Cuando no —`conteos` cayó y
-   *  además hay búsqueda— el pie no puede decir «de N» sin inventarlo. */
-  totalConocido: boolean;
-  hoy: string;
-  /** `?tenant=`/`?vista=`/`?rol=` del superadmin. */
-  sufijo: string;
-  camposOcultos: Array<[string, string]>;
-  /** La lectura del registro falló (FE-3). NO es lo mismo que una flota sin
-   *  operadores: se dice, en vez de pintar el vacío que invita a dar de alta
-   *  gente que quizá ya está dada de alta. */
-  ilegible?: boolean;
-  /** `puedeAdministrar(rol)` — solo quien administra la flota corrige datos
-   *  de un operador (auditoría 2, A2). Sin esto la fila de edición ni se
-   *  pinta: la pantalla no ofrece un botón que el rol no puede usar. */
-  puedeEditar: boolean;
-  guardarOperador: AccionForma;
-  /** Los patios de la flota (W2). */
+/** Las iniciales del avatar: primera letra de las dos primeras palabras. */
+export function iniciales(nombre: string): string {
+  return nombre.trim().split(/\s+/).slice(0, 2).map((x) => x.charAt(0).toUpperCase()).join('') || '·';
+}
+
+/** Los dos botones del encabezado: carga masiva y alta, cada uno en su cajón (`?abrir=carga|alta` también los abre). */
+export function AccionesOperadores({ tr = TR_OPERACION_ES, patios, patioDelJefe, sinWhatsApp, altaOperador, cargarOperadores, plantillaCsv, hrefPatios }: {
+  tr?: TrOperacion;
   patios: PatioOpcion[];
   /** El nombre del patio de un jefe CON patio (carga y altas caen ahí); null = toda la flota. */
   patioDelJefe: string | null;
-  altaOperador: AccionForma;
   /** La flota entrega el desglose por correo (0932): el alta admite operadores sin WhatsApp. */
-  sinWhatsApp?: boolean;
+  sinWhatsApp: boolean;
+  altaOperador: AccionForma;
   cargarOperadores: AccionImportacion;
-  invitar: AccionInvitar;
   /** El CSV de la plantilla (con BOM), armado en el servidor. */
   plantillaCsv: string;
-  /** Pendientes de invitar y con fallo, o null si no se pudieron contar. */
-  invitaciones: { pendientes: number; conFallo: number } | null;
   hrefPatios: string;
-  /** Enlace a la guía del arranque del chofer; sin él (cliente: la guía se retiró y rebota a Operadores) no se pinta. */
-  hrefGuia?: string;
 }) {
-  const { t, idioma } = tr;
-  // Los KPIs son de la FLOTA ENTERA y los cuenta la base. Contarlos aquí sobre
-  // `filas` diría que no hay licencias vencidas porque cayeron en la página 12.
-  // `null` NO se convierte en 0: `—` dice «no lo sé», un 0 dice «no hay».
-  const kpi = (v: number | undefined) => (v === undefined ? '—' : numero(v, idioma));
-  const hayFiltro = pag.q !== '';
-
-  const editado = pag.editando ? filas.find((f) => f.operadorId === pag.editando) : undefined;
-  const hrefDe = (f: FilaOperador) => urlRegistro('/dashboard/operadores', sufijo, {
-    q: pag.q || null, p: pag.pagina,
-    editar: pag.editando === f.operadorId ? null : f.operadorId,
-  });
-  const columnas: ColumnaBase<FilaOperador>[] = [
-    {
-      id: 'operador', titulo: t('op.col.operador'), principal: true,
-      celda: (f) => (
-        <>
-          {f.nombre}
-          {f.numeroEmpleado && <span className="rv-eq__tenue">Nº {f.numeroEmpleado}</span>}
-        </>
-      ),
-    },
-    {
-      id: 'telefono', titulo: t('op.col.telefono'),
-      celda: (f) => (f.telefono ? (
-        <span className="rv-eq__tel"><Icono icono={Phone} tam={14} /> {f.telefono}</span>
-      ) : (
-        <span className="rv-eq__tel" data-falta><Icono icono={PhoneOff} tam={14} /> {t('op.sintelefono')}</span>
-      )),
-    },
-    { id: 'patio', titulo: t('op.col.patio'), celda: (f) => f.terminalNombre ?? <span className="rv-eq__tenue">{t('op.sinpatio')}</span> },
-    { id: 'viajes', titulo: t('op.col.viajes'), alinear: 'der', celda: (f) => numero(f.viajes, idioma) },
-    { id: 'licencia', titulo: t('op.col.licencia'), celda: (f) => <PillLicencia f={f} hoy={hoy} tr={tr} /> },
-    {
-      id: 'estado', titulo: t('op.col.estado'),
-      celda: (f) => (
-        <span className="rv-eq__estados">
-          <StatusChip tono={f.activo ? 'ok' : 'muted'}>{f.activo ? t('op.activo') : t('op.inactivo')}</StatusChip>
-          {f.activo && f.invitacion && <PillInvitacion i={f.invitacion} tr={tr} />}
-        </span>
-      ),
-    },
-  ];
-  {
-    columnas.push({
-      id: 'acciones', titulo: t('op.col.acciones'), alinear: 'der',
-      celda: (f) => (
-        <span className="rv-eq__acciones">
-          <BotonEnlace href={hrefDe(f)} variante="ghost" tamano="sm">{t('op.vr.ver')}</BotonEnlace>
-          {/* La ficha (30-nov-2026): datos, historial de bitácoras y perfil calculado; el dinero se queda en el servidor sin área `dinero`. */}
-          <BotonEnlace href={`/dashboard/operadores/${f.operadorId}${sufijo}`} variante="ghost" tamano="sm">{t('opf.ver')}</BotonEnlace>
-          {f.editable && f.activo && f.telefono && f.invitacion && f.invitacion.estado !== 'enviada' && (
-            <InvitarUno operadorId={f.operadorId} nombre={f.nombre} reintento={f.invitacion.estado === 'fallo'} accion={invitar} />
-          )}
-        </span>
-      ),
-    });
-  }
-
-  // Con las vigencias SIN REGISTRAR, «0 vencidas» no es una medición: nadie las ha capturado. Solo se puede afirmar cuando toda la flota cabe
-  // en esta página (una sola) y ninguna tiene fecha; con varias páginas el conteo de la base manda (no se inventa un «sin dato» parcial).
-  const sinVigencias = pag.paginas <= 1 && filas.length > 0 && filas.every((f) => !f.licenciaVence);
-  const vigencia = (v: number | undefined, tono: 'bad' | 'warn') => (sinVigencias
-    ? { valor: null, estado: 'vacio' as const, mensaje: t('op.cifra.sin_vigencias') }
-    : { valor: kpi(v), tono: v !== undefined && v > 0 ? tono : undefined });
-  const cifras: PropsCifra[] = [
-    { etiqueta: t('op.cifra.activos'), valor: kpi(conteos?.activos), nota: conteos ? t('op.cifra.total', { n: numero(conteos.total, idioma) }) : t('op.nocontar'), info: 'operadores.activos' },
-    { etiqueta: t('op.cifra.sintel'), valor: kpi(conteos?.sinTelefono), nota: t('op.cifra.sintel.nota'), tono: conteos && conteos.sinTelefono > 0 ? 'warn' : undefined, info: 'operadores.sin_telefono' },
-    { etiqueta: t('op.cifra.vencidas'), ...vigencia(conteos?.licenciasVencidas, 'bad'), info: 'operadores.licencias_vencidas' },
-    { etiqueta: t('op.cifra.vencen', { n: DIAS_AVISO }), ...vigencia(conteos?.licenciasPorVencer, 'warn'), info: 'operadores.licencias_por_vencer' },
-  ];
-
+  const { t } = tr;
   return (
-    <EsqueletoTablaMaestra
-      titulo={t('op.titulo')}
-      apoyo={fraseOperadores(conteos, tr)}
-      acciones={puedeEditar ? (
-        <>
-          <CajonAlta id="carga" titulo={t('op.carga.titulo')} disparador={t('op.carga.titulo')} tamano="xl">
-            <ImportadorMasivo
-              entidad="operadores" accion={cargarOperadores} plantillaCsv={plantillaCsv}
-              archivoPlantilla="plantilla-operadores.csv"
-              columnas={sinWhatsApp ? t('op.carga.cols.sinwa') : t('op.carga.cols.wa')}
-              hrefPatios={hrefPatios} ofrecerInvitacion patioDelJefe={patioDelJefe} tope={2_000}
-            />
-          </CajonAlta>
-          <CajonAlta id="alta" titulo={t('op.alta.titulo')} descripcion={t('op.alta.nota')} disparador={t('op.alta.titulo')} primario>
-            <FormaAltaOperador accion={altaOperador} patios={patios} terminalFijo={patioDelJefe} sinWhatsApp={sinWhatsApp} />
-          </CajonAlta>
-        </>
-      ) : undefined}
-      // Sin un solo operador la tira serían ceros: no se pinta (la frase del día ya lo dice).
-      cifras={conteos && conteos.total === 0 ? undefined : cifrasUniformes(cifras)}
-      filtros={!ilegible && (pag.filtrados > 0 || hayFiltro) ? (
-        <FiltroRegistro ruta="/dashboard/operadores" sufijo={sufijo} pagina={pag}
-          sustantivo="operadores" camposOcultos={camposOcultos} conteoEnPie />
-      ) : undefined}
-      avisos={(
-        <>
-          {puedeEditar && invitaciones && (
-            <InvitarPendientes pendientes={invitaciones.pendientes} conFallo={invitaciones.conFallo}
-              accion={invitar} hrefGuia={hrefGuia} />
-          )}
-          {!ilegible && hayFiltro && !totalConocido && (
-            // No se pudo contar el padrón entero, así que el «de N» del pie sería un número inventado. Se dice.
-            <AvisoCompacto tono="warn" resumen={t('op.aviso.padron')} />
-          )}
-        </>
-      )}
-      vistaRapida={editado ? (
-        <CajonVistaRapida
-          titulo={editado.nombre}
-          subtitulo={editado.telefono ?? t('op.sintelefono')}
-          hrefCerrar={urlRegistro('/dashboard/operadores', sufijo, { q: pag.q || null, p: pag.pagina, editar: null })}
-          aviso={<AvisoCompacto tono="info" resumen={t('op.vr.aviso')} />}
-          cifras={[
-            { etiqueta: t('op.col.patio'), valor: editado.terminalNombre ?? '—' },
-            { etiqueta: t('op.col.viajes'), valor: numero(editado.viajes, idioma) },
-            { etiqueta: t('op.col.licencia'), valor: editado.licenciaVence ? fechaCorta(editado.licenciaVence, idioma) : t('op.lic.sinregistrar') },
-            { etiqueta: t('op.col.estado'), valor: editado.activo ? t('op.activo') : t('op.inactivo') },
-          ]}
-          // La vista rápida es de LECTURA (2x2 y pie). Editar es otro cajón que se abre desde el pie: la forma completa no se mezcla con el resumen.
-          pie={puedeEditar && editado.editable ? (
-            <CajonAlta id={`editar-${editado.operadorId}`} titulo={t('op.editar')} descripcion={t('op.corregir', { nombre: editado.nombre })} disparador={t('op.editar')} primario tamano="xl">
-              <FormaOperador
-                accion={guardarOperador}
-                operadorId={editado.operadorId}
-                idPrefijo={`operador-${editado.operadorId}`}
-                // La fila COMPLETA, no solo lo que se ve en la tabla: `actualizarOperador` reemplaza los campos que reciba, y un
-                // formulario que no trajera el nombre lo dejaría vacío si alguien lo borra sin querer del campo.
-                inicial={{
-                  nombre: editado.nombre,
-                  telefono: editado.telefono ?? '',
-                  numeroEmpleado: editado.numeroEmpleado ?? '',
-                  licencia: editado.licencia ?? '',
-                  licenciaTipo: editado.licenciaTipo ?? '',
-                  licenciaVence: editado.licenciaVence ?? '',
-                  rfc: editado.rfc ?? '',
-                  activo: editado.activo,
-                  terminalId: editado.terminalId ?? '',
-                }}
-                patios={patios}
-                patioFijo={patioDelJefe !== null}
-              />
-            </CajonAlta>
-          ) : undefined}
-        />
-      ) : null}
-    >
-      {ilegible ? (
-        <EstadoError reintentar>{t('op.error')}</EstadoError>
-      ) : pag.filtrados === 0 && !hayFiltro ? (
-        <EstadoVacio pantalla contenido icono={UserPlus} titulo={t('op.vacio.titulo')}
-          accion={puedeEditar ? <BotonEnlace tamano="sm" href={urlRegistro('/dashboard/operadores', sufijo, { abrir: 'alta' })}>{t('op.vacio.alta')}</BotonEnlace> : undefined}>
-          {puedeEditar
-            ? t('op.vacio.admin')
-            : t('op.vacio.otro')}
-        </EstadoVacio>
-      ) : (
-        <TarjetaTabla titulo={t('op.registro')}>
-          <TablaBase<FilaOperador> etiqueta={t('op.tabla.etiqueta')} columnas={columnas} filas={filas} idFila={(f) => f.operadorId} tarjetaMovil
-            vacio={{ titulo: t('op.vacio.sincoincidencias'), texto: t('op.vacio.busqueda', { q: pag.q }) }} />
-          {/* «25 de N» y la paginación van en el pie de la tabla (Rovaq), una sola vez: antes se repetían arriba a la derecha y en la cabecera de la tarjeta. */}
-          <PieRegistro ruta="/dashboard/operadores" sufijo={sufijo} pagina={pag} sustantivo="operadores" />
-        </TarjetaTabla>
-      )}
-    </EsqueletoTablaMaestra>
+    <>
+      <BotonCajon id="carga" titulo={t('op.carga.titulo')} disparador={t('op.carga.titulo')} tamano="md">
+        {/* El importador es compartido con Unidades y GPS: conserva sus piezas, así que lleva su envoltura. */}
+        <div data-ui="v2" className="tema-neutro sk-legado">
+          <ImportadorMasivo
+            entidad="operadores" accion={cargarOperadores} plantillaCsv={plantillaCsv} archivoPlantilla="plantilla-operadores.csv"
+            columnas={sinWhatsApp ? t('op.carga.cols.sinwa') : t('op.carga.cols.wa')}
+            hrefPatios={hrefPatios} ofrecerInvitacion patioDelJefe={patioDelJefe} tope={2_000}
+          />
+        </div>
+      </BotonCajon>
+      <BotonCajon id="alta" titulo={t('op.alta.titulo')} disparador={t('op.alta.titulo')} variante="primary" tamano="md">
+        <p className="muted sm">{t('op.alta.nota')}</p>
+        <FormaAltaOperador accion={altaOperador} patios={patios} terminalFijo={patioDelJefe} sinWhatsApp={sinWhatsApp} />
+      </BotonCajon>
+    </>
   );
 }
 
-/** El estado de la invitación por WhatsApp. Cada estado dice la verdad: «enviada» es que Meta ACEPTÓ el mensaje (no que el chofer lo haya leído). */
-function PillInvitacion({ i, tr }: { i: InvitacionDeOperador; tr: TrOperacion }) {
-  const { t } = tr;
-  const tono = i.estado === 'enviada' ? 'ok' : i.estado === 'fallo' ? 'bad' : 'muted';
-  const texto = i.estado === 'enviada' ? t('op.inv.enviada') : i.estado === 'fallo' ? t('op.inv.fallo') : t('op.inv.sininvitar');
-  return <StatusChip tono={tono} title={i.estado === 'fallo' && i.fallo ? i.fallo : undefined}>{texto}</StatusChip>;
+/**
+ * Operadores: quién maneja, su correo (a donde llega su desglose), su coordinador y su teléfono. El nombre abre su cajón (`?editar=`) con
+ * licencia, patio, invitación y, si el alcance lo permite, la forma de corrección: el formulario existe solo para el que se abre (FE-12).
+ */
+export function VistaOperadores({ tr = TR_OPERACION_ES, filas, pag, totalConocido, hoy, puedeEditar, guardarOperador, ilegible = false, sufijo, camposOcultos,
+  patios, patioDelJefe, invitar, invitaciones, hrefGuia }: {
+  tr?: TrOperacion;
+  /** Las filas de ESTA página. Ya vienen cortadas por la base. */
+  filas: FilaOperador[];
+  /** La página, con el `total` y el `filtrados` que CONTÓ la base. */
+  pag: PaginaRegistroUI<FilaOperador>;
+  /** ¿Se sabe cuántos hay en el padrón entero? Si no, el pie no dice «de N». */
+  totalConocido: boolean;
+  hoy: string;
+  sufijo: string;
+  camposOcultos: Array<[string, string]>;
+  /** La lectura del registro falló (FE-3): se dice, no se pinta un vacío que invite a dar de alta gente que ya está. */
+  ilegible?: boolean;
+  puedeEditar: boolean;
+  guardarOperador: AccionForma;
+  patios: PatioOpcion[];
+  patioDelJefe: string | null;
+  invitar: AccionInvitar;
+  /** Pendientes de invitar y con fallo, o null si no se pudieron contar. */
+  invitaciones: { pendientes: number; conFallo: number } | null;
+  hrefGuia?: string;
+}) {
+  const { t, idioma } = tr;
+  const hayFiltro = pag.q !== '';
+  const url = (c: Record<string, string | number | null>) => urlRegistro(RUTA, sufijo, { q: pag.q || null, p: pag.pagina, editar: null, ...c });
+  const abierto = pag.editando ? filas.find((f) => f.operadorId === pag.editando) : undefined;
+  const conteo = hayFiltro && !totalConocido
+    ? t('opp.coinciden', { n: numero(pag.filtrados, idioma) })
+    : t('opp.de', { a: numero(filas.length, idioma), b: numero(pag.filtrados, idioma) });
+  return (
+    <>
+      {puedeEditar && invitaciones ? (
+        <div className="liqp-avisos"><InvitarPendientes pendientes={invitaciones.pendientes} conFallo={invitaciones.conFallo} accion={invitar} hrefGuia={hrefGuia} /></div>
+      ) : null}
+      {ilegible ? <Tarjeta><EstadoError reintentar>{t('op.error')}</EstadoError></Tarjeta> : (
+        <>
+          <form method="get" action={RUTA} className="toolbar" role="search">
+            {camposOcultos.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+            <input className="inp" type="search" name="q" defaultValue={pag.q} maxLength={80} placeholder={t('opp.buscar')} aria-label={t('opp.buscar')} />
+            <button type="submit" className="btn btn-s">{t('opp.buscar_boton')}</button>
+            {hayFiltro ? <BotonEnlace href={url({ q: null, p: null })} variante="g">{t('opp.limpiar')}</BotonEnlace> : null}
+            <span className="sp" />
+            <span className="muted sm">{conteo}</span>
+          </form>
+          <Tarjeta variante="flush">
+            {filas.length === 0 ? (
+              hayFiltro
+                ? <Vacio icono="user" titulo={t('op.vacio.sincoincidencias')} sub={t('op.vacio.busqueda', { q: pag.q })} />
+                : <Vacio icono="user" titulo={t('op.vacio.titulo')} sub={puedeEditar ? t('op.vacio.admin') : t('op.vacio.otro')} />
+            ) : (
+              <Tabla etiqueta={t('op.tabla.etiqueta')}
+                columnas={[{ titulo: t('op.col.operador') }, { titulo: t('opf.correo') }, { titulo: t('opp.coordinador') }, { titulo: t('op.col.telefono') }]}
+                filas={filas.map((f) => ({
+                  clave: f.operadorId,
+                  href: url({ editar: f.operadorId }),
+                  celdas: [
+                    <span key="n" className="liqp-persona">
+                      <span className="av" aria-hidden="true">{iniciales(f.nombre)}</span>
+                      <span><b>{f.nombre}</b>{f.numeroEmpleado ? <span className="muted sm liqp-ayuda">Nº {f.numeroEmpleado}</span> : null}</span>
+                      {f.activo ? null : <Insignia>{t('op.inactivo')}</Insignia>}
+                    </span>,
+                    <Contacto key="c" c={f.contacto} dato="correo" tr={tr} />,
+                    <Contacto key="d" c={f.contacto} dato="coordinador" tr={tr} />,
+                    f.telefono ?? <SinDato key="t" texto={t('op.sintelefono')} />,
+                  ],
+                }))} />
+            )}
+          </Tarjeta>
+          {pag.paginas > 1 ? (
+            <nav className="row liqp-pie" aria-label={t('opp.paginas')}>
+              <span className="muted sm">{t('opp.pagina', { a: pag.pagina, b: pag.paginas })}</span>
+              <span className="sp" />
+              {pag.pagina > 1 ? <BotonEnlace href={url({ p: pag.pagina - 1 })} tam="sm">{t('opp.anterior')}</BotonEnlace> : null}
+              {pag.pagina < pag.paginas ? <BotonEnlace href={url({ p: pag.pagina + 1 })} tam="sm">{t('opp.siguiente')}</BotonEnlace> : null}
+            </nav>
+          ) : null}
+        </>
+      )}
+      {abierto ? (
+        <CajonUrl titulo={t('op.col.operador')} hrefCerrar={url({})} pie={(
+          <>
+            <BotonEnlace href={`${RUTA}/${abierto.operadorId}${sufijo}`}>{t('opp.ver_ficha')}</BotonEnlace>
+            {abierto.editable && abierto.activo && abierto.telefono && abierto.invitacion && abierto.invitacion.estado !== 'enviada' ? (
+              <InvitarUno operadorId={abierto.operadorId} nombre={abierto.nombre} reintento={abierto.invitacion.estado === 'fallo'} accion={invitar} />
+            ) : null}
+          </>
+        )}>
+          <div className="liqp-det">
+            <div className="row">
+              <span className="av liqp-av" aria-hidden="true">{iniciales(abierto.nombre)}</span>
+              <div><b className="liqp-nombre">{abierto.nombre}</b><div className="muted sm">{abierto.numeroEmpleado ? `Nº ${abierto.numeroEmpleado}` : t('opf.sin_dato')}</div></div>
+              <Insignia tono={abierto.activo ? 'ok' : 'gris'}>{abierto.activo ? t('op.activo') : t('op.inactivo')}</Insignia>
+            </div>
+            <FilaKpi columnas={3}>
+              <Kpi etiqueta={t('op.col.viajes')} valor={numero(abierto.viajes, idioma)} />
+              <Kpi etiqueta={t('op.col.licencia')} valor={<InsigniaLicencia f={abierto} hoy={hoy} tr={tr} />} />
+              <Kpi etiqueta={t('op.col.patio')} valor={<span className="sm">{abierto.terminalNombre ?? t('op.sinpatio')}</span>} />
+            </FilaKpi>
+            <dl className="liqp-datos">
+              <div><dt>{t('opf.correo')}</dt><dd><Contacto c={abierto.contacto} dato="correo" tr={tr} /></dd></div>
+              <div><dt>{t('opp.coordinador')}</dt><dd><Contacto c={abierto.contacto} dato="coordinador" tr={tr} /></dd></div>
+              <div><dt>{t('op.col.telefono')}</dt><dd>{abierto.telefono ?? t('op.sintelefono')}</dd></div>
+              {abierto.invitacion ? <div><dt>{t('op.inv.titulo')}</dt><dd><InsigniaInvitacion i={abierto.invitacion} tr={tr} /></dd></div> : null}
+            </dl>
+            {puedeEditar && abierto.editable ? (
+              <section>
+                <h3 className="liqp-h">{t('op.corregir', { nombre: abierto.nombre })}</h3>
+                {/* La fila COMPLETA: `actualizarOperador` reemplaza los campos que recibe. */}
+                <FormaOperador
+                  accion={guardarOperador} operadorId={abierto.operadorId} idPrefijo={`operador-${abierto.operadorId}`} patios={patios} patioFijo={patioDelJefe !== null}
+                  inicial={{
+                    nombre: abierto.nombre, telefono: abierto.telefono ?? '', numeroEmpleado: abierto.numeroEmpleado ?? '', licencia: abierto.licencia ?? '',
+                    licenciaTipo: abierto.licenciaTipo ?? '', licenciaVence: abierto.licenciaVence ?? '', rfc: abierto.rfc ?? '', activo: abierto.activo,
+                    terminalId: abierto.terminalId ?? '',
+                  }}
+                />
+              </section>
+            ) : puedeEditar ? <AvisoCompacto tono="info" resumen={t('opp.otro_patio')} /> : null}
+          </div>
+        </CajonUrl>
+      ) : null}
+    </>
+  );
 }
 
-/** La vigencia que ancla. Cuatro estados y los cuatro son verdad: vencida / por vencer (≤30 días) / vigente / SIN REGISTRAR — el null no marca a nadie. */
-function PillLicencia({ f, hoy, tr }: { f: FilaOperador; hoy: string; tr: TrOperacion }) {
+/** Un dato de contacto. Tres verdades distintas: el dato, «sin registrar» y «no se pudo leer». */
+function Contacto({ c, dato, tr }: { c: ContactoEnRegistro | null; dato: keyof ContactoEnRegistro; tr: TrOperacion }) {
+  if (c === null) return <SinDato texto={tr.t('opp.no_leido')} />;
+  return c[dato] ? <>{c[dato]}</> : <SinDato texto={tr.t('opf.sin_dato')} />;
+}
+
+/** «Enviada» es que Meta ACEPTÓ el mensaje (no que el chofer lo haya leído). */
+function InsigniaInvitacion({ i, tr }: { i: InvitacionDeOperador; tr: TrOperacion }) {
+  const { t } = tr;
+  if (i.estado === 'enviada') return <Insignia tono="ok">{t('op.inv.enviada')}</Insignia>;
+  if (i.estado === 'fallo') return <><Insignia tono="critico">{t('op.inv.fallo')}</Insignia>{i.fallo ? <span className="muted sm liqp-ayuda">{i.fallo}</span> : null}</>;
+  return <Insignia>{t('op.inv.sininvitar')}</Insignia>;
+}
+
+/** Vencida / por vencer / vigente / SIN REGISTRAR: el null no marca a nadie. Mismas fronteras que Unidades (`vigencias.ts`). */
+function InsigniaLicencia({ f, hoy, tr }: { f: FilaOperador; hoy: string; tr: TrOperacion }) {
   const { t, idioma } = tr;
-  if (f.licenciaVence === null) {
-    return <span className="rv-eq__tel"><Icono icono={IdCard} tam={14} /> {t('op.lic.sinregistrar')}</span>;
-  }
+  if (f.licenciaVence === null) return <Insignia>{t('op.lic.sinregistrar')}</Insignia>;
   const dias = diasParaVencer(f.licenciaVence, hoy);
   const estado = clasificarVigencia(dias, 'Licencia').estado;
   const tipo = f.licenciaTipo ? `${f.licenciaTipo} · ` : '';
-  if (estado === 'vencido') return <StatusChip tono="bad">{t('op.lic.vencida', { tipo, fecha: fechaCorta(f.licenciaVence, idioma) })}</StatusChip>;
-  if (estado === 'por_vencer') return <StatusChip tono="warn">{dias === 0 ? t('op.lic.hoy', { tipo }) : t('op.lic.dias', { tipo, n: numero(dias, idioma) })}</StatusChip>;
-  return <StatusChip tono="ok">{t('op.lic.vigente', { tipo, fecha: fechaCorta(f.licenciaVence, idioma) })}</StatusChip>;
+  if (estado === 'vencido') return <Insignia tono="critico">{t('op.lic.vencida', { tipo, fecha: fechaCorta(f.licenciaVence, idioma) })}</Insignia>;
+  if (estado === 'por_vencer') return <Insignia tono="alerta">{dias === 0 ? t('op.lic.hoy', { tipo }) : t('op.lic.dias', { tipo, n: numero(dias, idioma) })}</Insignia>;
+  return <Insignia tono="ok">{t('op.lic.vigente', { tipo, fecha: fechaCorta(f.licenciaVence, idioma) })}</Insignia>;
 }

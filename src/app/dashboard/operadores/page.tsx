@@ -26,7 +26,10 @@ import { hoyMx } from '@/lib/formato';
 import { sufijoTenant } from '../sufijo';
 import { camposDeSufijo } from '../paginar-campos';
 import { sanearQ, type PaginaRegistroUI } from '../paginar-registro';
-import { VistaOperadores, type FilaOperador } from './vista';
+import { MarcoLiquidaciones } from '../agentes/liquidacion/marco-liquidaciones';
+import { contactosDeOperadores, type ContactoEnRegistro } from '@/lib/likida/liquidacion_externa/repo_correo';
+import { fraseOperadores } from '../frases-operacion';
+import { AccionesOperadores, VistaOperadores, type FilaOperador } from './vista';
 import { permiteAltaSinTelefono } from '@/lib/likida/operador_sin_telefono_canal';
 import type { ResultadoForma } from './forma';
 import type { ResultadoInvitar } from './invitaciones';
@@ -141,6 +144,8 @@ export default async function PaginaOperadores({
   let invitacionPorId: Map<string, InvitacionDeOperador> | null = null;
   try { patioPorId = await terminalesDeRegistros('operador', tenantId, idsPagina); } catch { /* ver arriba */ }
   try { invitacionPorId = await estadoInvitaciones(tenantId, idsPagina); } catch { /* ver arriba */ }
+  let contactoPorId: Map<string, ContactoEnRegistro> | null = null;
+  try { contactoPorId = await contactosDeOperadores(tenantId, idsPagina); } catch { /* la celda dice que no se pudo leer, no «sin correo» */ }
   const nombreDePatio = new Map(patios.map((p) => [p.id, p.nombre] as const));
 
   let invitaciones: { pendientes: number; conFallo: number } | null = null;
@@ -155,6 +160,7 @@ export default async function PaginaOperadores({
     terminalId: patioPorId?.get(o.operadorId) ?? null,
     terminalNombre: nombreDePatio.get(patioPorId?.get(o.operadorId) ?? '') ?? null,
     invitacion: invitacionPorId?.get(o.operadorId) ?? null,
+    contacto: contactoPorId?.get(o.operadorId) ?? null,
     // Con alcance de flota se edita todo; con patio, solo lo que se pudo LEER
     // como de ese patio (`patioPorId` nulo = no se pudo leer = no se edita).
     editable: alcance?.tipo === 'flota' || (patioPorId !== null && dentroDelAlcance(alcance, patioPorId.get(o.operadorId) ?? null)),
@@ -345,30 +351,24 @@ export default async function PaginaOperadores({
   // Flota con el desglose por correo (0932): el alta admite operadores sin WhatsApp (nº de empleado + correo).
   const sinWhatsApp = puedeEditar ? await permiteAltaSinTelefono(tenantId) : false;
 
+  const tr = await getT('operacion');
   return (
-    <VistaOperadores
-      tr={await getT('operacion')}
-      filas={filas}
-      pag={pag}
-      conteos={conteos}
-      totalConocido={totalFlota !== null}
-      sufijo={sufijo}
-      camposOcultos={camposOcultos}
-      ilegible={registro === null}
-      hoy={hoy}
-      puedeEditar={puedeEditar}
-      guardarOperador={guardarOperador}
-      patios={patios.map((p) => ({ id: p.id, nombre: p.nombre }))}
-      patioDelJefe={patioDelJefe}
-      altaOperador={altaOperador}
-      sinWhatsApp={sinWhatsApp}
-      cargarOperadores={cargarOperadores}
-      invitar={invitar}
-      plantillaCsv={plantillaOperadoresCsv()}
-      invitaciones={invitaciones}
-      hrefPatios={`/dashboard/patios${sufijo}`}
-      // La guía del arranque del chofer (/dashboard/whatsapp) se retiró del cliente y rebota aquí mismo: solo el superadmin recibe el enlace.
-      hrefGuia={esRetiradaParaCliente('/dashboard/whatsapp', rol) ? undefined : `/dashboard/whatsapp${sufijo}`}
-    />
+    <MarcoLiquidaciones
+      activa="operadores" rol={rol} tenantId={tenantId} sufijo={sufijo} sub={fraseOperadores(conteos, tr)}
+      acciones={puedeEditar ? (
+        <AccionesOperadores
+          tr={tr} patios={patios.map((p) => ({ id: p.id, nombre: p.nombre }))} patioDelJefe={patioDelJefe} sinWhatsApp={sinWhatsApp}
+          altaOperador={altaOperador} cargarOperadores={cargarOperadores} plantillaCsv={plantillaOperadoresCsv()} hrefPatios={`/dashboard/patios${sufijo}`}
+        />
+      ) : undefined}
+    >
+      <VistaOperadores
+        tr={tr} filas={filas} pag={pag} totalConocido={totalFlota !== null} sufijo={sufijo} camposOcultos={camposOcultos}
+        ilegible={registro === null} hoy={hoy} puedeEditar={puedeEditar} guardarOperador={guardarOperador}
+        patios={patios.map((p) => ({ id: p.id, nombre: p.nombre }))} patioDelJefe={patioDelJefe} invitar={invitar} invitaciones={invitaciones}
+        // La guía del arranque del chofer (/dashboard/whatsapp) se retiró del cliente y rebota aquí mismo: solo el superadmin recibe el enlace.
+        hrefGuia={esRetiradaParaCliente('/dashboard/whatsapp', rol) ? undefined : `/dashboard/whatsapp${sufijo}`}
+      />
+    </MarcoLiquidaciones>
   );
 }
