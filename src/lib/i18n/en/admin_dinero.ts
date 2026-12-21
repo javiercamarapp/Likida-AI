@@ -385,7 +385,7 @@ export const admin_dinero: Record<keyof typeof admin_dineroEs, string> = {
   'costos_facturacion.facturas_por_estado': 'Invoices by status',
   'costos_facturacion.historial_recortado': 'The list is capped at the read limit: older months may be missing.',
   'costos_facturacion.sin_facturas_emitidas': 'No invoices issued',
-  'consumo.avisos_mas': '{n} more AI spend notices.',
+  'consumo.avisos_mas': 'Other AI spend notices: {n}.',
   'consumo.ver_avisos': 'See the notices',
   'a1r4.observado': 'Observed',
   'a1r4.cr_prospectos': 'Prospects in pipeline',
