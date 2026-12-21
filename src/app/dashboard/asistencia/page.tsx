@@ -22,6 +22,7 @@ import type { PropsCifra } from '@/app/ui-v2/graficas';
 import { TablaLista, type ColumnaTabla } from '@/app/ui-v2/datos';
 import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import { sufijoTenant } from '../sufijo';
+import { etiquetaNav } from '@/lib/i18n/nav';
 import { numero } from '@/lib/formato';
 import { selloHoy } from '@/app/dashboard/sello-hoy';
 import { getT } from '@/lib/i18n/servidor';
@@ -196,10 +197,13 @@ export default async function PaginaMesaControl({
     },
   ];
 
+  // Fase 4b: el directorio de emergencias vive dentro de «Ayuda en ruta» (ya no es pestaña): se alcanza desde el encabezado.
+  const trShell = await getT('shell');
   return (
     <EsqueletoTablaMaestra
       titulo={t('asist.titulo')}
       apoyo={apoyo}
+      acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/emergencias${sufijoTenant(sp)}`}>{etiquetaNav(trShell, 'Directorio')}</BotonEnlace>}
       filtros={leyoOk ? (
         <BarraPeriodo etiqueta={t('asist.filtros')}
           periodo={{ etiqueta: t('asist.filtro.estado'), valor: filtro, opciones: [

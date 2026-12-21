@@ -4,6 +4,7 @@ import type { DestinatarioResumen } from '@/lib/likida/vigia/sin_atender_aviso/d
 import '../vigia.css';
 import { Aviso, BotonEnlace, Tarjeta } from '@/app/ui-v2/componentes';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
+import { LineaEstado } from '../../linea-estado';
 import type { InfoClave } from '@/app/ui-v2/info-catalogo';
 import type { ConfigGuardadaSinAtender } from '@/lib/likida/vigia/sin_atender_aviso/motor';
 import { FormaRevision, type AccionEnviar, type AccionRevisar } from './formas';
@@ -60,12 +61,14 @@ export function VistaSinAtender({ sufijo, error, resultado, gruposRevisados, gru
       )}
       avisos={(
         <>
-          <Aviso tono="info">{ricoT(tx('rest.esta_lista_sale_de_los_chats'), { e0: (c) => <a className="rv-vg__enlace" href={`/dashboard/agentes/vigia/historial${sufijo}`}>{c}</a> })}</Aviso>
+          {/* Fase 4b: de dónde sale la lista es UNA línea gris (antes un recuadro azul); el fallo sigue siendo un aviso. */}
+          <LineaEstado>{ricoT(tx('rest.esta_lista_sale_de_los_chats'), { e0: (c) => <a className="rv-vg__enlace" href={`/dashboard/agentes/vigia/historial${sufijo}`}>{c}</a> })}</LineaEstado>
           {error !== null ? <Aviso tono="error">{error}</Aviso> : null}
         </>
       )}
       // Tira de cifras (Rovaq «Acciones»): solo con lectura real; sin ella no se pinta ninguna (nunca un cero que parezca «todo atendido»).
-      cifras={error === null && r ? [
+      // Fase 4b: tampoco una tira de ceros cuando nada quedó sin atender.
+      cifras={error === null && r && (r.alertas > 0 || gruposRevisados > 0) ? [
         { etiqueta: tx('rest.sin_atender'), valor: numero(r.alertas), tono: r.alertas > 0 ? 'warn' : undefined },
         { etiqueta: tx('f26d.sin_atender.prioridad_alta'), valor: numero(r.altas), tono: r.altas > 0 ? 'bad' : undefined },
         { etiqueta: tx('f26d.sin_atender.mas_antigua'), valor: r.masAntiguaMin !== null ? duracion(r.masAntiguaMin) : null },

@@ -69,8 +69,9 @@ describe('estados vacíos y errores llanos', () => {
 });
 
 describe('ayuda y privacidad', () => {
-  it('muestra la regla provisional «caja + unidad + CCP listo»', () => {
-    const html = pintar([]);
+  it('muestra la regla provisional «caja + unidad + CCP listo» junto a los avisos (sin avisos no hay qué revisar con ella)', () => {
+    expect(pintar([])).not.toContain('Regla provisional');
+    const html = pintar([aviso()]);
     expect(html).toContain('Regla provisional');
     expect(html).toContain('caja + unidad + carta porte (CCP) lista');
     expect(AYUDA_REGLA_PROVISIONAL).toContain('leyenda de colores');

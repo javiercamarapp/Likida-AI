@@ -294,7 +294,7 @@ export function VistaAvisosVigia({ sufijo, grupos, total, hayMas = false, pendie
       ]}
       etiquetaCifras={tx('vigia.vista.sello_avisos_de_viaje')}
     >
-      <Tarjeta titulo={tx('f26d2.avisos.tarjeta')} acciones={!sinLectura ? <Chip tono="neutral" tamano="estado">{total}{mas}</Chip> : undefined}>
+      <Tarjeta titulo={tx('f26d2.avisos.tarjeta')} acciones={!sinLectura && total > 0 ? <Chip tono="neutral" tamano="estado">{total}{mas}</Chip> : undefined}>
         {!sinLectura && total === 0 ? (
           <div data-testid="vacio"><VacioAgente titulo={tx('rest.sin_avisos_que_revisar')}>{soloPendientes ? vacioPendientes(tx) : vacioTodos(tx)}</VacioAgente></div>
         ) : null}
@@ -323,7 +323,7 @@ export function VistaAvisosVigia({ sufijo, grupos, total, hayMas = false, pendie
         ) : null}
 
         <div className="rv-vg__notas">
-          <p className="rv-vg__nota" data-testid="ayuda">{ayudaReglaProvisional(tx)}</p>
+          {total > 0 && <p className="rv-vg__nota" data-testid="ayuda">{ayudaReglaProvisional(tx)}</p>}
           {avisoEncendido === null && !sinMigrar && !errorLectura ? (
             <p className="rv-vg__nota">{tx('rest.no_pude_confirmar_si_el_aviso')}</p>
           ) : null}
