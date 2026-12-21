@@ -538,7 +538,7 @@ export const admin_backoffice = {
   'gastos.sin_rfc_tabla': 'Sin RFC propio, ningún comprobante es evaluable.',
   'gastos.mostrando': 'Mostrando {n} de {total} gastos del mes; las cifras de arriba cubren todos.',
   'gastos.vacio_titulo': 'Sin gastos este mes',
-  'gastos.vacio_texto': 'Nada capturado en este mes. Registra el primero abajo; no hay captura automática.',
+  'gastos.vacio_texto': 'Nada capturado en este mes. Registra el primero arriba; no hay captura automática.',
   'gastos.col_gasto': 'Gasto',
   'gastos.col_monto': 'Monto',
   'gastos.col_comprobante': 'Comprobante',
@@ -977,7 +977,7 @@ export const admin_backoffice = {
   'din4f.ct_frase': 'Pólizas de {periodo}: {n}; obligaciones por presentar: {obl}.',
   'din4f.ct_frase_sin_rfc': 'Pólizas de {periodo}: {n}. Lo fiscal espera el RFC propio de Likida.',
   'din4f.ct_frase_polizas': 'Pólizas de {periodo}: {n}.',
-  'din4f.ct_vacio': 'Sin pólizas en {periodo}: el primer asiento se registra abajo, en «Asiento manual».',
+  'din4f.ct_vacio': 'Sin pólizas en {periodo}: el primer asiento se registra arriba, en «Asiento manual».',
   'din4f.df_titulo': 'Datos fiscales',
   'din4f.df_con_rfc': 'RFC {rfc} a nombre de {razon}: las piezas fiscales ya se evalúan.',
   'din4f.df_sin_rfc': 'Hoy falta el RFC propio de Likida: {n} piezas fiscales esperan estos datos.',
@@ -985,7 +985,7 @@ export const admin_backoffice = {
   'din4f.ga_frase': '{mes}: {total} en gastos registrados ({n}); conciliados con el banco: {conciliados}.',
   'din4f.ga_vacio': 'Sin gastos en {mes}: el primero se registra abajo, en «Registrar un gasto».',
   'din4f.cn_frase': 'Contratistas activos: {n}; a comisión sin CFDI de honorarios vigente: {sin}.',
-  'din4f.cn_vacio': 'Sin contratistas registrados: se dan de alta abajo, en «Registrar un contratista», al contratar.',
+  'din4f.cn_vacio': 'Sin contratistas registrados: se dan de alta arriba, en «Registrar un contratista», al contratar.',
   // Fase 4f: Contratos abre con la cifra real de hoy.
   'din4f.cr_frase': 'Contratos vivos: {n}; por vencer dentro de su aviso: {ventana}; vencidos: {vencidos}.',
   'din4f.cr_vacio': 'Sin contratos registrados: el primero se da de alta abajo, en «Dar de alta un contrato».',
@@ -1002,5 +1002,5 @@ export const admin_backoffice = {
   // Fase 4f: el Cierre mensual abre con el estado del mes y su neto.
   'din4f.ci_frase': '{mes}: {estado}; neto del mes {neto}.',
   'din4f.ci_frase_sin_neto': '{mes}: {estado}; el neto aún no se puede calcular.',
-  'din4f.ci_vacio': '{mes} aún sin borrador: se genera abajo, con «Generar borrador».',
+  'din4f.ci_vacio': '{mes} aún sin borrador: se genera con «Generar borrador».',
 } as const;

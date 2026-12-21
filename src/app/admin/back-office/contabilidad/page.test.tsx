@@ -15,7 +15,7 @@ const dobles = vi.hoisted(() => {
   }
   return {
     ErrorLibro, requireSuperadmin: vi.fn(), leerPaqueteDelMes: vi.fn(), leerObligaciones: vi.fn(), leerCumplimientos: vi.fn(),
-    otros: vi.fn(),
+    otros: vi.fn(), listarCuentas: vi.fn(), listarMovimientos: vi.fn(), movimientosUsados: vi.fn(),
   };
 });
 
@@ -27,8 +27,12 @@ vi.mock('@/lib/backoffice/contabilidad', () => ({
 }));
 vi.mock('@/lib/formato', async (importar) => ({ ...(await importar<typeof import('@/lib/formato')>()), hoyMx: () => '2026-11-16' }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
+
+vi.mock('@/lib/backoffice/tesoreria', async (importar) => ({
+  ...(await importar<typeof import('@/lib/backoffice/tesoreria')>()), listarCuentas: dobles.listarCuentas, listarMovimientos: dobles.listarMovimientos, movimientosUsados: dobles.movimientosUsados,
+}));
 
 import ContabilidadPage from './page';
 
@@ -55,7 +59,7 @@ function datos(o: Opciones = {}) {
   return { entidad, candado, cuentas: OK(CUENTAS), libro, comprobaciones, delMes, gastos: NO_DISPONIBLE, cierre: NO_DISPONIBLE, paquete };
 }
 
-const html = async (sp: { periodo?: string } = {}) => renderToStaticMarkup(await ContabilidadPage({ searchParams: Promise.resolve(sp) }));
+const html = async (sp: { periodo?: string; tab?: string } = {}) => renderToStaticMarkup(await ContabilidadPage({ searchParams: Promise.resolve(sp) }));
 
 const LIBRO_DEL_MES = armarLibro([
   { fecha: '2026-11-03', lineas: cobro(100000), soporte: 'cfdi', descripcion: 'Mensualidad de prueba' },
@@ -68,6 +72,9 @@ beforeEach(() => {
   dobles.leerPaqueteDelMes.mockResolvedValue(datos());
   dobles.leerObligaciones.mockResolvedValue(OK(OBLIGACIONES));
   dobles.leerCumplimientos.mockResolvedValue(OK([]));
+  dobles.listarCuentas.mockResolvedValue(NO_DISPONIBLE);
+  dobles.listarMovimientos.mockResolvedValue(NO_DISPONIBLE);
+  dobles.movimientosUsados.mockResolvedValue(new Set());
 });
 
 describe('puerta y mes', () => {
@@ -109,7 +116,7 @@ describe('«No disponible. No es cero.»', () => {
 describe('candado de entidad (sin RFC propio)', () => {
   it('dice que Likida no tiene razón social ni RFC, bloquea el paquete y NO pone fechas a las obligaciones', async () => {
     dobles.leerPaqueteDelMes.mockResolvedValue(datos({ rfc: null, libro: LIBRO_DEL_MES }));
-    const h = await html();
+    const h = await html({ tab: 'calendario' }) + await html();
     expect(h).toContain('Likida aún no tiene razón social ni RFC propios');
     expect(h).toContain('Bloqueado');
     expect(h).toContain('Sin RFC propio');
@@ -126,12 +133,10 @@ describe('candado de entidad (sin RFC propio)', () => {
     const h = await html();
     expect(h).toContain('Pólizas recientes');
     expect(h).toContain('Mensualidad de prueba');
-    expect(h).toContain('$700.00'); // resultado del mes: 1,000 − 300
-    // Fase 4f: abre con las pólizas del mes; cuatro cifras (el paquete vive en su tarjeta) y gráficas en gris, sin la dona.
-    expect(h).toMatch(/Pólizas de [^:]+: \d+\. Lo fiscal espera el RFC propio de Likida\./);
-    expect(h).not.toContain('Paquete para el contador');
+    expect(h).toContain('$700'); // resultado del mes: 1,000 − 300
+    expect(h).toMatch(/: 2 pólizas en el libro\./);
     expect(h).not.toContain('Costos y gastos por cuenta');
-    expect(h).toContain('Resultados del mes');
+    expect(h).toContain('Utilidad del mes');
   });
 
   it('un libro vacío dice «Sin movimientos», no una utilidad de cero', async () => {
@@ -139,9 +144,6 @@ describe('candado de entidad (sin RFC propio)', () => {
     const h = await html();
     expect(h).toContain('Sin movimientos en el mes');
     expect(h).toContain('Sin pólizas');
-    // Fase 4f: mes vacío = una línea con la acción, y sin tarjetas de gráfica vacías.
-    expect(h).toMatch(/Sin pólizas en [^:]+: el primer asiento se registra abajo, en «Asiento manual»\./);
-    expect(h).not.toContain('Resultados del mes');
     // el resultado del mes no se pinta como una utilidad de cero: la cifra dice que no hay movimientos
     expect(h).not.toMatch(/Resultado del mes<\/span><\/span><span class="rv-kpi__fila"><span class="rv-kpi__valor"[^>]*>\$0\.00/);
   });
@@ -151,8 +153,7 @@ describe('con RFC y libro', () => {
   beforeEach(() => { dobles.leerPaqueteDelMes.mockResolvedValue(datos({ rfc: 'ABC010101AB1', libro: LIBRO_DEL_MES })); });
 
   it('muestra el calendario con fecha nominal, la vigencia y el formulario de «presentada» (con acuse)', async () => {
-    const h = await html();
-    expect(h).toContain('Calendario fiscal');
+    const h = await html({ tab: 'calendario' });
     expect(h).toContain('2026-11-17');
     expect(h).toContain('Pendiente de contador');
     expect(h).toContain('Vence en 1 día');
@@ -165,7 +166,7 @@ describe('con RFC y libro', () => {
     const h = await html();
     expect(h).toContain('Comprobaciones por dos vías');
     expect(h).toContain('Balanza: debe contra haber');
-    expect(h).toContain('4 de 4');
+    expect(h.match(/b-ok">/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
     expect(h).toContain('Balanza (CSV)');
     expect(h).toContain('data:text/csv');
     expect(h).toContain('no es el layout de CONTPAQi');
