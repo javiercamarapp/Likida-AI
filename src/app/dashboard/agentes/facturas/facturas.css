@@ -87,4 +87,4 @@
 
 /* Vacío dentro de tarjeta (Rovaq `ac-vacio`): caja de 1 px discontinua, radio 8, padding 20/14, que llena la tarjeta (sin franja en blanco debajo). */
 [data-ui="v2"] .rv-tarjeta[data-estado="vacio"] > .rv-tarjeta__cuerpo { flex: 1 1 auto; display: flex; flex-direction: column; }
-[data-ui="v2"] .rv-tarjeta[data-estado="vacio"] > .rv-tarjeta__cuerpo > .rv-vacio { flex: 1 1 auto; justify-content: center; border: 1px dashed var(--line); border-radius: 8px; padding: 20px 14px; max-height: none; }
+[data-ui="v2"] .rv-tarjeta[data-estado="vacio"] > .rv-tarjeta__cuerpo > .rv-vacio { flex: 1 1 auto; justify-content: center; border: 0; border-radius: 0; padding: 6px 0; max-height: none; }
