@@ -6,7 +6,7 @@ import './ui-v2/fonts.css';
 import { exigirLegalEnProduccion } from '@/lib/legal/config';
 import { SCRIPT_TEMA } from '@/lib/seguridad/script_tema';
 
-// TIPOGRAFÍA (identidad Rovaq, 10-nov-2026): solo Hanken Grotesk (local, `ui-v2/fonts.css`, la descarga el navegador únicamente si
+// TIPOGRAFÍA (identidad Rovaq, 10-nov-2026): solo Urbanist (local, `ui-v2/fonts.css`, la descarga el navegador únicamente si
 // algún texto la usa) y IBM Plex Mono. Se retiraron Inter e Inter Tight de `next/font`: `fonts.css` ahora define `--font-sans-ui` y
 // `--font-display` en `:root`, así que `.font-display`, /estado, el vendedor y las páginas públicas siguen teniendo familia sin
 // bajar dos fuentes extra. IBM Plex Mono se queda: micro-rótulos y cifras de tabla (`.etiqueta-mono`, globals.css).

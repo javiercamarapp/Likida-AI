@@ -17,8 +17,8 @@ describe('DESIGN.md v4', () => {
     for (const f of ['src/app/ui-v2/tokens.css', 'src/app/ui-v2/fonts.css', 'src/app/layout.tsx']) expect(vigente).toContain(f);
   });
   it('la tipografía vigente coincide con lo que carga el código', () => {
-    expect(fuentes).toContain('Hanken Grotesk UI');
-    expect(vigente).toContain('Hanken Grotesk');
+    expect(fuentes).toContain('Urbanist UI');
+    expect(vigente).toContain('Urbanist');
     expect(layout).toContain('IBM_Plex_Mono');
     expect(vigente).toContain('IBM Plex Mono');
     expect(layout).not.toMatch(/from 'next\/font\/google'.*Inter\b/);
