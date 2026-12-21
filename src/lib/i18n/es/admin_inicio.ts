@@ -541,4 +541,8 @@ export const admin_inicio = {
   'f4f.tt_frase_nada': 'Hoy no hay nada esperando tu decisión.',
   'f4f.tt_rutinas_falla': 'Rutinas con falla',
   'f4f.tt_rutinas_sin_leer': 'No se pudieron leer las rutinas',
+  // Fase 4f — Aprobaciones: frase del día.
+  'f4f.ap_frase': 'Hoy esperan tu firma {n} piezas antes de salir.',
+  'f4f.ap_frase_uno': 'Hoy espera tu firma 1 pieza antes de salir.',
+  'f4f.ap_frase_nada': 'Hoy no hay piezas esperando tu firma.',
 } as const;

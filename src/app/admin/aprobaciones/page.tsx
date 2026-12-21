@@ -16,8 +16,7 @@ import {
   contarVencidas, vaciarVencidas, leerResumenBandeja, normalizarParametros,
 } from '@/lib/admin/cola-aprobacion';
 import { ahoraMs } from '@/lib/saludo';
-import { Aviso, StatusChip, Tarjeta } from '../../ui-v2/componentes';
-import { DonaMini } from '../../ui-v2/graficas';
+import { StatusChip, Tarjeta } from '../../ui-v2/componentes';
 import { EsqueletoTablaMaestra } from '../../ui-v2/esqueletos';
 import { FormaPieza, FormaEnvio, FormaLiberarAmbiguo, type ResultadoPieza } from './forma-pieza';
 import { RebotesYBajas } from './rebotes';
@@ -160,7 +159,7 @@ export default async function PaginaAprobaciones({ searchParams }: { searchParam
     return (
       <section className="bj-grupo" aria-label={titulo}>
         <div className="bj-grupo__cab">
-          <h3 className="bj-grupo__titulo">{r.ok !== null ? `${titulo} (${r.ok.length})` : titulo}</h3>
+          <h3 className="bj-grupo__titulo">{titulo}</h3>
           {extra}
         </div>
         {r.error !== null
@@ -175,30 +174,16 @@ export default async function PaginaAprobaciones({ searchParams }: { searchParam
 
   const porAprobar = (
     <>
-      {estadoBandeja?.frenaAlRunner && (
-        <Aviso tono="error" titulo={t('aprobaciones.la_bandeja_esta_frenando')}>
-          {td('neg5.ap_con', { n: estadoBandeja.pendientes })} {t('aprobaciones.piezas_pendientes_el_runner')}
-        </Aviso>
-      )}
       <Tarjeta
-        titulo={decidir !== null ? t('aprobaciones.por_decidir_n', { n: decidir }) : t('aprobaciones.kpi_por_decidir')}
+        titulo={t('aprobaciones.kpi_por_decidir')}
         estado={ambasVacias ? 'vacio' : 'ok'}
         mensaje={t('aprobaciones.nada_pendiente')}
-        detalle={t('aprobaciones.las_piezas_llegan_aqui')}
       >
         <div className="bj-grupos">
           {grupo(t('aprobaciones.urgente_respuesta_a_ads'), urgente, t('aprobaciones.nada_urgente_esperando'), <StatusChip tono="warn">{t('aprobaciones.sla_en_minutos')}</StatusChip>)}
           {grupo(t('aprobaciones.normal_prospeccion_y_contenido'), normal, t('aprobaciones.nada_pendiente'))}
         </div>
       </Tarjeta>
-      {urgente.ok !== null && normal.ok !== null && decidir !== null && decidir > 0 ? (
-        <Tarjeta titulo={td('aprobaciones_mix.titulo')}>
-          <DonaMini
-            etiqueta={td('aprobaciones_mix.etiqueta')} centro={`${decidir} ${td('aprobaciones_mix.centro')}`} formato="numero"
-            gajos={Object.entries([...urgente.ok, ...normal.ok].reduce<Record<string, number>>((m, p) => { m[p.tipo] = (m[p.tipo] ?? 0) + 1; return m; }, {})).map(([etiqueta, valor]) => ({ etiqueta, valor }))}
-          />
-        </Tarjeta>
-      ) : null}
       <LimpiezaLote contar={accionContarLote} vaciar={accionVaciarLote} bandeja={estadoBandeja} />
     </>
   );
@@ -208,10 +193,9 @@ export default async function PaginaAprobaciones({ searchParams }: { searchParam
   // prospecto RECIBIÓ — el id del proveedor es la prueba de salida; delivery/bounce es la capa siguiente, declarada.
   const paraEnviar = (
     <Tarjeta
-      titulo={porEnviar !== null ? t('aprobaciones.aprobadas_por_enviar', { length: porEnviar.length }) : t('aprobaciones.aprobadas_por_enviar_2')}
+      titulo={t('aprobaciones.aprobadas_por_enviar_2')}
       estado={porEnviar === null ? 'error' : porEnviar.length === 0 ? 'vacio' : 'ok'}
       mensaje={porEnviar === null ? t('aprobaciones.no_se_pudo_leer_2') : t('aprobaciones.nada_aprobado_esperando_envio')}
-      detalle={t('aprobaciones.las_piezas_aprobadas_que')}
     >
       <div className="bj-cola">
         {porEnviar?.map((p) => <FormaEnvio key={p.id} pieza={p} accion={accionEnviar} />)}
@@ -261,18 +245,15 @@ export default async function PaginaAprobaciones({ searchParams }: { searchParam
     </>
   );
 
-  const conteos = {
-    aprobar: urgente.ok !== null && normal.ok !== null ? urgente.ok.length + normal.ok.length : null,
-    enviar: porEnviar !== null ? porEnviar.length : null,
-  };
+  // Fase 4f: las pestañas ya no llevan contador — «Por decidir» y «Por enviar» se cuentan una sola vez, en la fila de cifras.
+  const conteos = { aprobar: null, enviar: null };
 
   return (
     <ProveedorVistas inicial={inicial}>
     <EsqueletoTablaMaestra
       filtros={<BarraVistasAprobaciones conteos={conteos} />}
       titulo={t('aprobaciones.aprobaciones')}
-      apoyo={t('aprobaciones.lo_que_los_agentes')}
-      avisos={<Aviso tono="info">{t('aprobaciones.el_candado_es_de')}</Aviso>}
+      apoyo={decidir === null ? t('aprobaciones.lo_que_los_agentes') : decidir === 0 ? t('f4f.ap_frase_nada') : decidir === 1 ? t('f4f.ap_frase_uno') : t('f4f.ap_frase', { n: decidir })}
       etiquetaCifras={t('aprobaciones.kpi_etiqueta')}
       cifras={uniformes([
         decidir === null

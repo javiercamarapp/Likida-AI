@@ -543,4 +543,8 @@ export const admin_inicio: Record<keyof typeof admin_inicioEs, string> = {
   'f4f.tt_frase_nada': 'Nothing awaits your decision today.',
   'f4f.tt_rutinas_falla': 'Routines failing',
   'f4f.tt_rutinas_sin_leer': 'Routines could not be read',
+  // Phase 4f — Approvals: daily sentence.
+  'f4f.ap_frase': '{n} pieces await your sign-off today before going out.',
+  'f4f.ap_frase_uno': '1 piece awaits your sign-off today before going out.',
+  'f4f.ap_frase_nada': 'No pieces await your sign-off today.',
 };

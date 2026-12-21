@@ -37,16 +37,14 @@ export function LimpiezaLote({ contar, vaciar, bandeja }: {
 
   return (
     // Plegada por omisión (Rovaq: la acción de mantenimiento no compite con la cola): solo abre sola si la bandeja está frenando al runner.
-    <Disclosure titulo={t('aprobaciones_lote.limpiar_piezas_vencidas')} abierto={bandeja?.frenaAlRunner === true}
-      resumen={bandeja ? t('aprobaciones_lote.resumen_pendientes', { n: numero(bandeja.pendientes, idioma) }) : undefined}>
+    // Sin resumen con el conteo: «Por decidir» ya lo dice en la fila de cifras (Fase 4f, una cifra en un solo lugar).
+    <Disclosure titulo={t('aprobaciones_lote.limpiar_piezas_vencidas')} abierto={bandeja?.frenaAlRunner === true}>
       <div className="bj-lote">
         {bandeja === null ? (
           <Aviso tono="warn">{t('aprobaciones_lote.no_se_pudo_leer_el_estado')}</Aviso>
         ) : bandeja.frenaAlRunner ? (
           <Aviso tono="error" titulo={t('aprobaciones_lote.la_bandeja_esta_frenando_a_los')}>{t('aprobaciones_lote.hay_piezas_pendientes', { numero: numero(bandeja.pendientes, idioma) })}{bandeja.diasMasVieja !== null ? t('aprobaciones_lote.y_la_mas_vieja_lleva_dias', { numero: numero(Math.floor(bandeja.diasMasVieja), idioma) }) : ''}{t('aprobaciones_lote.el_runner_no_fabrica_encima_mientras', { numero: numero(bandeja.topeBandeja, idioma), numero2: numero(bandeja.diasVencimiento, idioma) })}</Aviso>
-        ) : (
-          <p className="bj-nota">{t('aprobaciones_lote.hay_piezas_pendientes_y_la_bandeja', { numero: numero(bandeja.pendientes, idioma) })}</p>
-        )}
+        ) : null}
 
         <p className="bj-nota">{t('aprobaciones_lote.las_piezas_con_mas_de_n')}</p>
 

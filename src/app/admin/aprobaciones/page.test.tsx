@@ -266,3 +266,17 @@ it('el render: un solo h1, sin style= ni .card, y las tres vistas presentes', as
   expect(html).not.toMatch(/class="[^"]*\bcard\b/);
   for (const t of ['Por aprobar', 'Por enviar', 'Historial', 'Limpiar piezas vencidas']) expect(html).toContain(t);
 });
+
+it('Fase 4f: la frase dice cuántas piezas esperan hoy y el conteo no se repite en pestañas, títulos ni dona', async () => {
+  const pieza = (id: string, prioridad: string) => ({ ...PIEZA_POR_ENVIAR, id, prioridad, estado: 'pendiente' });
+  dobles.bandejaPendiente.mockImplementation(async (p: string) => (p === 'urgente' ? [pieza('u1', 'urgente')] : [pieza('n1', 'normal'), pieza('n2', 'normal')]));
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const html = renderToStaticMarkup(await PaginaAprobaciones({ searchParams: Promise.resolve({}) }));
+  expect(html).toContain('Hoy esperan tu firma 3 piezas antes de salir.');
+  expect(html).not.toContain('El candado es de la base de datos');
+  expect(html).not.toMatch(/Por decidir \(\d+\)/);
+  expect(html).not.toMatch(/Aprobadas por enviar \(\d+\)/);
+  expect(html).not.toMatch(/Urgente[^<]*\(\d+\)/);
+  expect(html).not.toContain('Por decidir según el tipo de pieza');
+  expect(html).not.toContain('3 pendientes');
+});
