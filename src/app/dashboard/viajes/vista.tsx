@@ -1,5 +1,5 @@
 import { cifrasUniformes } from '../formato';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
+import { fraseRegistro } from '../frases-operacion';
 import { TarjetaTabla } from '../bloque';
 import { CajonAlta } from '../cajon-alta';
 import { Eye, Inbox } from 'lucide-react';
@@ -12,8 +12,7 @@ import type { PropsCifra } from '@/app/ui-v2/graficas';
 import { AvisoCompacto, BarraFiltros, BotonEnlace, EstadoVacio, FiltroBusqueda, Icono } from '@/app/ui-v2/componentes';
 import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import './registro.css';
-import { ahoraMs } from '@/lib/saludo';
-import { SelloDato, TablaLista, type ColumnaTabla } from '@/app/ui-v2/datos';
+import { TablaLista, type ColumnaTabla } from '@/app/ui-v2/datos';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 import { trBCompleto } from '@/lib/i18n/tr_dashboard_b';
 
@@ -168,9 +167,9 @@ export function VistaViajes({ tr = TR_OPERACION_ES,
   return (
     <EsqueletoTablaMaestra
       titulo={t('viajes.titulo')}
-      apoyo={t('viajes.apoyo')}
-      cifras={cifrasUniformes(cifras)}
-      selloCifras={selloHoy(t('viajes.sello'), tb, idioma)}
+      apoyo={fraseRegistro({ total: conteos.total, enCurso: conteos.abiertos === null || conteos.enCuadre === null ? null : conteos.abiertos + conteos.enCuadre }, tr)}
+      // Sin un solo viaje, la tira serían cuatro ceros: no se pinta (la frase del día ya lo dice).
+      cifras={conteos.total === 0 ? undefined : cifrasUniformes(cifras)}
       etiquetaCifras={t('viajes.sello')}
       filtros={(
         // GET puro: la búsqueda vive en la URL y sobrevive a recargar, compartir y volver atrás. El sufijo y el filtro viajan como
@@ -245,7 +244,6 @@ export function VistaViajes({ tr = TR_OPERACION_ES,
               <>
                 {/* «25 de N» en el pie de la tabla (Rovaq), una sola vez: antes salía también en la cabecera de la tarjeta. */}
                 <p className="rv-tl__nota">{pie}</p>
-                <div className="rv-tl__sellos"><SelloDato tipo="observado" fuente={t('viajes.sello')} leidoEn={ahoraMs()} edad={false} /></div>
                 {verDinero ? <p className="rv-tl__nota">{t('viajes.nota.diferencia')}</p> : null}
                 {/* Paginación por CURSOR (escala 50k, 22-ago-2026): nunca más de `porPagina` filas por render. No se dice "página N de M": el
                     cursor es la posición del último viaje visto y "Siguientes" continúa desde ahí. Hacia atrás sirve el botón del navegador o
