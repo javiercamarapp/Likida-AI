@@ -1,5 +1,5 @@
 import { ENTRADAS_DASHBOARD, type Entrada, type Item } from '../rutas';
-import { entradaParaRol, rutasDePestana } from '../shell/menu-por-perfil';
+import { entradaParaRol, rutasDePestana, TITULO_OPERACION } from '../shell/menu-por-perfil';
 import { paletaDelDashboard } from '../shell/paleta-datos';
 import { esRolDeAgente, moduloProximamenteDeRuta, rutaProximamente, type AgenteCliente, type PerfilTenant } from '@/lib/auth/visibilidad';
 import type { NombreIcono } from '@/app/ui-proto/iconos';
@@ -89,7 +89,7 @@ export function menuDashboardProto({ rol, perfil = null, proximos = [], sufijo =
   const grupos: GrupoMarco[] = [
     { id: 'inicio', titulo: 'Inicio', items: limpia([resumen, agentes]) },
     {
-      id: 'operacion', titulo: 'Operación',
+      id: 'operacion', titulo: TITULO_OPERACION,
       items: limpia([...(esRolDeAgente(rol) ? fichas.map((c) => destino(c)) : []), liquidaciones, destino('peajes'), destino('carta-porte'), destino('viajes'), vivo]),
     },
     { id: 'cuenta', titulo: 'Cuenta', items: limpia([conexiones, destino('usuarios')]) },

@@ -79,7 +79,7 @@ describe('leerMapaInicio', () => {
     expect(d.filtros).toEqual([]);
   });
   it('sin viajes abiertos no pide posiciones', async () => {
-    expect(await leerMapaInicio('t-1', AHORA)).toEqual({ estado: 'ok', camiones: [], rutas: [], conUnidad: 0 });
+    expect(await leerMapaInicio('t-1', AHORA)).toEqual({ estado: 'ok', camiones: [], rutas: [], conUnidad: 0, avance: {} });
     expect(d.posiciones).not.toHaveBeenCalled();
   });
 });

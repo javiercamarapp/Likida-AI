@@ -187,7 +187,7 @@ export function todasLasRutas(traducir?: (nombre: string) => string): RutaPlana[
         }));
       return [entrada, ...resto];
     }),
-    ...FUERA_DEL_MENU.map((f): RutaPlana => ({ href: f.href, nombre: nom(f.nombre), Icono: f.Icono, alias: [...conEspanol(f.nombre), ...(f.alias ?? [])] })),
+    ...FUERA_DEL_MENU.map((f): RutaPlana => ({ href: f.href, nombre: nom(f.nombre), Icono: f.Icono, alias: [...conEspanol(f.nombre), ...(f.alias ?? []), ...(ALIAS_BUSQUEDA[f.href] ?? [])] })),
   ];
 }
 export const TODAS_LAS_RUTAS: RutaPlana[] = todasLasRutas();

@@ -40,7 +40,10 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
   const hoy = hoyMx(new Date(ahora));
   const n = (v: number) => numero(v, idioma);
   const veDinero = puedeVerArea(rol, 'dinero');
-  const moduloDe = (href: string): AgenteCliente | null => (perfil ? moduloProximamenteDeRuta(perfil, href) : null) ?? agenteProximamenteDeRuta(href, proximos);
+  const moduloDe = (href: string): AgenteCliente | null => {
+    const m = perfil ? moduloProximamenteDeRuta(perfil, href) : null;
+    return m && m !== 'base' ? m : agenteProximamenteDeRuta(href, proximos);
+  };
   const fichas = fichasVisiblesInicio(rol, perfil, tr).map((f) => ({ ...f, modulo: moduloDe(f.href) }));
   const activas = fichas.filter((f) => f.modulo === null);
   const enEspera = fichas.filter((f) => f.modulo !== null);
@@ -80,7 +83,7 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
     <>
       <EncabezadoPagina titulo={t('ag.titulo')} sub={t(enEspera.length ? 'ag.sub_espera' : 'ag.sub')}
         acciones={puedeVerRuta(rol, RUTA_CONEXIONES, perfil) ? <BotonEnlace href={conSufijo(RUTA_CONEXIONES, sufijo)} icono="plug">{t('ag.conexiones')}</BotonEnlace> : null} />
-      <FilaKpi cols={3}>
+      <FilaKpi columnas={3}>
         <Kpi etiqueta={t('ag.k.activos')} valor={<Cifra valor={activas.length} info="agentes.activos" />}
           sub={[enEspera.length ? t('ag.k.activos_sub', { n: n(enEspera.length) }) : t('ag.k.activos_todos'), plan ? t('ag.k.plan', { plan: plan.planNombre }) : ''].filter(Boolean).join(' · ')} />
         <Kpi etiqueta={t('ag.k.enviadas')} valor={<Cifra valor={semana?.enviadas ?? null} info="resumen.desgloses_enviados" />}

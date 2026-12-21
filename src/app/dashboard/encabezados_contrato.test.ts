@@ -23,9 +23,9 @@ function textoDeClave(clave: string): string | null {
 }
 /** El `titulo` de `<MarcoPagina>` o de un esqueleto F26 (que lo pasa al mismo marco): literal, o `{t('clave')}` resuelto contra el diccionario en español; `null` si es calculado. */
 function tituloDeMarco(src: string): string | null {
-  const lit = /<(?:MarcoPagina|Esqueleto\w+)\b[^>]*?\btitulo="([^"]*)"/s.exec(src);
+  const lit = /<(?:MarcoPagina|EncabezadoPagina|PantallaAgente|Esqueleto\w+)\b[^>]*?\btitulo="([^"]*)"/s.exec(src);
   if (lit) return lit[1];
-  const dic = /<(?:MarcoPagina|Esqueleto\w+)\b[^>]*?\btitulo=\{\s*\w+\('([^']+)'\)\s*\}/s.exec(src);
+  const dic = /<(?:MarcoPagina|EncabezadoPagina|PantallaAgente|Esqueleto\w+)\b[^>]*?\btitulo=\{\s*\w+\('([^']+)'\)\s*\}/s.exec(src);
   return dic ? textoDeClave(dic[1]) : null;
 }
 
@@ -44,7 +44,7 @@ const MIGRADAS = [
  
   'agentes/vigia/historial/vista.tsx', 'agentes/vigia/avisos/vista.tsx', 'agentes/vigia/importacion/vista.tsx', 'agentes/vigia/programa/vista.tsx', 'agentes/carta-porte/catalogo/vista.tsx',
   'agentes/carta-porte/configuracion/vista.tsx',
-  '[id]/detalle.tsx', 'proximamente/proximamente.tsx', 'inicio-proto.tsx', 'puesta-en-marcha/page.tsx',
+  '[id]/detalle.tsx', 'proximamente/proximamente.tsx', 'agentes/vista.tsx', 'inicio-proto.tsx', 'puesta-en-marcha/page.tsx',
   'agentes/carta-porte/ficha.tsx',
 ];
 

@@ -28,7 +28,8 @@ import { ANCLA_AGENTES, HREF_AGENTES, HREF_VIVO, ICONO_AGENTE } from './marco/me
 // INICIO (Resumen), con la composición EXACTA de la imagen aprobada (`prototipo/capturas/01-base__resumen__1440.png`):
 //   izquierda: 4 cifras · Viajes en ruta (con avance y GPS) · «Viajes por día» junto a la dona «Conciliación de casetas»;
 //   derecha: tarjeta negra «Liquidado la semana pasada» · Requiere tu atención · Tus agentes;
-//   debajo, a lo ancho, el mapa en vivo cuando hay unidades con posición medida.
+//   el mapa en vivo cuando hay unidades con posición medida: a lo ancho debajo, o en la columna izquierda si la lista de
+//   agentes es larga (así no queda un hueco junto a ella).
 // Cada quien ve lo suyo con la misma composición: sin operación (contador) el centro son sus liquidaciones por decidir; sin acceso al dinero (jefe de tráfico) la tarjeta negra cuenta liquidaciones en vez de
 // pesos, y sin Peajes la cifra y la dona de casetas pasan a viajes escalados y señal GPS. `null` = no se pudo leer → «sin dato», nunca 0.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -274,6 +275,8 @@ export async function InicioProto({
   }
 
   // ── Mapa en vivo (solo con unidades con posición medida) ─────────────────
+  const fichas = fichasVisiblesInicio(rol, perfil, tr);
+  const mapaEnColumna = fichas.length >= 5;
   let mapaCard = null;
   if (mapa && mapa.estado === 'error') {
     mapaCard = <Tarjeta titulo={tr('ini.mapa.titulo')}><Vacio titulo={t('ini.sin_dato')} sub={tr('ini.mapa.error')} icono="map" /></Tarjeta>;
@@ -288,6 +291,14 @@ export async function InicioProto({
       <Tarjeta titulo={tr('ini.mapa.titulo')} clase="sk-mapa-inicio">
         <MapaSeguimiento camiones={mapa.camiones} rutas={mapa.rutas} nota={tr('ini.mapa.nota', { n: n(mapa.camiones.length) })} etiqueta={tr('ini.mapa.etiqueta')} textos={textos} idioma={idioma} />
         <p className="muted sm mt">{mapa.rutas.length > 0 ? `${pie} ${tr('ini.mapa.trazo')}` : pie}</p>
+      </Tarjeta>
+    );
+  } else if (mapa && mapa.estado === 'ok' && mapaEnColumna) {
+    mapaCard = (
+      <Tarjeta titulo={tr('ini.mapa.titulo')}>
+        <Vacio icono="map"
+          titulo={mapa.conUnidad > 0 ? tr('ini.mapa.pie', { n: n(0), total: n(mapa.conUnidad), horas: HORAS_POSICION_VIGENTE }) : t('ini.g.vacio')}
+          {...(mapa.conUnidad > 0 ? {} : { sub: t('ini.g.vacio_sub') })} />
       </Tarjeta>
     );
   }
@@ -315,7 +326,6 @@ export async function InicioProto({
   );
 
   // ── Tus agentes ──────────────────────────────────────────────────────────
-  const fichas = fichasVisiblesInicio(rol, perfil, tr);
   const agentes = fichas.length ? (
     <Tarjeta id={ANCLA_AGENTES} titulo={t('ini.ag.titulo')} accion={enlace(HREF_AGENTES) ? <BotonEnlace href={conSufijo(HREF_AGENTES, sufijo)} variante="g" tam="sm">{t('ini.ag.ver_todos')}</BotonEnlace> : null}>
       <Lista etiqueta={t('ini.ag.titulo')}>
@@ -347,6 +357,7 @@ export async function InicioProto({
           {kpis}
           {enVivo}
           {dona ? <Rejilla cols="g2">{viajesDia}{dona}</Rejilla> : viajesDia}
+          {mapaEnColumna ? mapaCard : null}
         </Pila>
         <Pila>
           <TarjetaLiquidado semanas={semanas} internas={internas} veDinero={veDinero} idioma={idioma} t={t} />
@@ -355,7 +366,7 @@ export async function InicioProto({
           {extra}
         </Pila>
       </Rejilla>
-      {mapaCard ? <div className="mt">{mapaCard}</div> : null}
+      {mapaCard && !mapaEnColumna ? <div className="mt">{mapaCard}</div> : null}
     </>
   );
 }

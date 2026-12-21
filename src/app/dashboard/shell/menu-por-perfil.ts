@@ -42,9 +42,10 @@ export function entradaParaRol(
   return { href: visibles[0].href, nombre: e.nombre, Icono: e.Icono, pestanas: visibles };
 }
 
+export const TITULO_OPERACION = 'Operación';
 /** Los grupos con rótulo, por el grupo de cada entrada. «Agentes» son las fichas que se abren desde la pantalla Agentes. */
 const GRUPOS: ReadonlyArray<{ id: string; titulo: string; grupo: Entrada['grupo'] }> = [
-  { id: 'operacion', titulo: 'Operación', grupo: 'operacion' },
+  { id: 'operacion', titulo: TITULO_OPERACION, grupo: 'operacion' },
   { id: 'agentes', titulo: 'Agentes', grupo: 'agentes' },
   { id: 'cuenta', titulo: 'Cuenta', grupo: 'cuenta' },
 ];

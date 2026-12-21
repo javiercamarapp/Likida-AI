@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Icono, type NombreIcono } from './iconos';
+import { PestanasNav } from './pestanas-nav';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LAS PIEZAS DEL PROTOTIPO EN REACT (equivalentes a `u.card`, `u.kpi`, `u.tabla`, `u.tabs`, `u.chips`, `u.pageHead`, `u.vacio`,
@@ -190,14 +191,14 @@ export interface ItemPestana { href: string; nombre: ReactNode; n?: number | nul
 /** Pestañas en píldora (`.tabs`) como navegación entre pantallas hermanas: la activa lleva `aria-current`. */
 export function Pestanas({ items, etiqueta = 'Secciones' }: { items: ItemPestana[]; etiqueta?: string }) {
   return (
-    <nav className="tabs" aria-label={etiqueta}>
+    <PestanasNav etiqueta={etiqueta} activa={items.find((t) => t.activo)?.href ?? ''}>
       {items.map((t) => (
         <Link key={t.href} href={t.href} className={une('tab', t.activo && 'on')} aria-current={t.activo ? 'page' : undefined}>
           {t.nombre}
           {t.n !== undefined && t.n !== null ? <em>{t.n}</em> : null}
         </Link>
       ))}
-    </nav>
+    </PestanasNav>
   );
 }
 

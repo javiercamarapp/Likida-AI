@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function PaginaAgentes({ searchParams }: { searchParams: Promise<{ vista?: string; tenant?: string; rol?: string }> }) {
   const sp = await searchParams;
-  const { tenantId, rol } = await resolverTenantEfectivo(HREF_AGENTES, sp);
+  const { tenantId, rol } = await resolverTenantEfectivo('/dashboard/agentes', sp);
   const sufijo = sufijoTenant(sp);
   const [perfil, proximos] = await Promise.all([perfilDeTenant(tenantId), agentesProximamenteDeTenant(tenantId)]);
   if (!puedeVerRuta(rol, HREF_AGENTES, perfil)) redirect(`${inicioDe(rol, perfil)}${sufijo}`);

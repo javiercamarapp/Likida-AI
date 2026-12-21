@@ -202,7 +202,7 @@ describe('aterrizaje y menú de nomina', () => {
     // Menú del prototipo (21-dic-2026): Liquidaciones es una entrada de «Operación», también para Nómina.
     expect(menu.grupos.map((g) => g.id)).toEqual(['operacion']);
     expect(menu.grupos[0].items.map((i) => i.href)).toEqual(['/dashboard/agentes/liquidacion']);
-    expect(menu.pie.map((i) => i.href).sort()).toEqual(['/dashboard/mi-perfil', '/dashboard/notificaciones']);
+    expect(menu.pie.map((i) => i.href).sort()).toEqual(['/dashboard/mi-perfil']); // los avisos se abren desde la campana de la barra (21-dic-2026)
     const todos = hrefsDelMenu(menu);
     expect(todos.every((h) => (PERMITIDAS_NOMINA as readonly string[]).includes(h))).toBe(true);
   });

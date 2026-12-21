@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MarcoPagina } from '../ui-v2/componentes/marco-pagina';
 
+// Las pantallas del prototipo traen sus pestañas; el respaldo solo sale en una ruta que todavía no está en RUTAS_PROTO.
+let proto = false;
+vi.mock('../ui-proto/marco/rutas-proto', () => ({ esRutaProto: () => proto }));
 let ruta = '/admin/crons';
 vi.mock('next/navigation', () => ({ usePathname: () => ruta }));
 const { default: ProveedorMarcoAdmin, pestanasDeRuta, areaDeRutaAdmin } = await import('./pestanas-admin');
@@ -20,6 +23,11 @@ describe('ProveedorMarcoAdmin (PestanasHub del admin)', () => {
     expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*>Relojes</);
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
   });
+  it('una pantalla del prototipo no lleva la barra vieja encima de su título', () => {
+    ruta = '/admin/crons';
+    proto = true;
+    try { expect(pagina()).toBe('<p>contenido</p>'); } finally { proto = false; }
+  });
   it('pantalla con MarcoPagina: la barra va DENTRO del marco, bajo el encabezado', () => {
     ruta = '/admin/crons';
     const html = paginaConMarco();
@@ -32,14 +40,14 @@ describe('ProveedorMarcoAdmin (PestanasHub del admin)', () => {
   });
   it('el área sale de SECCIONES (la misma etiqueta que el sidebar)', () => {
     ruta = '/admin/crons';
-    expect(areaDeRutaAdmin('/admin/agentes')).toBe('Compañía de agentes');
-    expect(areaDeRutaAdmin('/admin/consumo')).toBe('Sistema');
+    expect(areaDeRutaAdmin('/admin/agentes')).toBe('Sistema');
+    expect(areaDeRutaAdmin('/admin/consumo')).toBe('Finanzas');
     expect(areaDeRutaAdmin('/admin')).toBeNull();
     expect(paginaConMarco()).toContain('rv-encabezado__rotulo');
   });
   it('rutas con parámetro cuentan por prefijo y las pestañas sin dato no inventan conteo', () => {
-    const v = pestanasDeRuta('/admin/qa/abc');
-    expect(v?.actual).toBe('/admin/qa');
+    const v = pestanasDeRuta('/admin/corridas/abc');
+    expect(v?.actual).toBe('/admin/corridas');
     expect(v?.pestanas.every((p) => p.conteo == null)).toBe(true);
   });
   it('no pinta nada en una página de grupo único o fuera de los grupos', () => {
@@ -51,21 +59,20 @@ describe('ProveedorMarcoAdmin (PestanasHub del admin)', () => {
 });
 
 describe('áreas y pestañas del árbol final', () => {
-  it('Integraciones es del área Sistema (pestaña de Salud), Equipo es de Clientes y Corridas de la Compañía de agentes', () => {
+  it('Integraciones y Corridas son del área Sistema (pestañas de Salud); Equipo está en el menú de la cuenta, sin área', () => {
     expect(areaDeRutaAdmin('/admin/integraciones')).toBe('Sistema');
-    expect(areaDeRutaAdmin('/admin/equipo')).toBe('Clientes');
-    expect(areaDeRutaAdmin('/admin/corridas/abc')).toBe('Compañía de agentes');
+    expect(areaDeRutaAdmin('/admin/equipo')).toBeNull();
+    expect(areaDeRutaAdmin('/admin/corridas/abc')).toBe('Sistema');
   });
-  it('Salud tiene sus 3 pestañas (Capacidad salió del menú en la fase 6b; Corridas es entrada de la Compañía de agentes)', () => {
+  it('Salud reúne sus siete pestañas', () => {
     const v = pestanasDeRuta('/admin/integraciones');
-    expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Estado', 'Relojes', 'Conexiones']);
+    expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Estado', 'Relojes', 'Agentes', 'Corridas', 'Conexiones', 'Privacidad', 'Bitácora']);
     expect(v?.actual).toBe('/admin/integraciones');
-    expect(pestanasDeRuta('/admin/corridas/abc')).toBeNull();
   });
   it('Reportes une el Tablero y el Cierre del back-office con Crecimiento: el área y las tres pestañas salen de rutas.ts; la entidad es de Contabilidad', () => {
-    expect(areaDeRutaAdmin('/admin/back-office')).toBe('Dinero');
-    expect(areaDeRutaAdmin('/admin/back-office/cierre')).toBe('Dinero');
-    expect(areaDeRutaAdmin('/admin/back-office/entidad')).toBe('Dinero');
+    expect(areaDeRutaAdmin('/admin/back-office')).toBe('Finanzas');
+    expect(areaDeRutaAdmin('/admin/back-office/cierre')).toBe('Finanzas');
+    expect(areaDeRutaAdmin('/admin/back-office/entidad')).toBe('Finanzas');
     const v = pestanasDeRuta('/admin/back-office/cierre');
     expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Tablero', 'Cierre mensual', 'Adquisición']);
     expect(v?.actual).toBe('/admin/back-office/cierre');

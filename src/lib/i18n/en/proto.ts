@@ -33,6 +33,7 @@ export const proto: Record<keyof typeof es, string> = {
   'm.sin_res_sub': 'Try another word.',
   'm.pal_error': 'Your data could not be searched; only screens are shown.',
   'm.salir': 'Sign out',
+  'm.preguntale': 'Ask',
   'm.recorrido': 'See guided tour',
   'm.recorrido_seguir': 'Resume tour ({n} of {total})',
   'm.tipo.Pantalla': 'Screen',

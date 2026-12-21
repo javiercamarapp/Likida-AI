@@ -7,7 +7,6 @@ export const BASE_TRAZO_MEZCLADO: Record<string, number> = {
   'app/dashboard/chat/composer.tsx': 1,
   'app/dashboard/chat/historial.tsx': 1,
   'app/dashboard/chat/traza.tsx': 1,
-  'app/dashboard/proximamente/proximamente.tsx': 1,
   'app/ui-v2/componentes/overlay.tsx': 1,
   'app/ui-v2/datos/banda-cobertura.tsx': 1,
   'app/ui-v2/datos/chips-filtro.tsx': 1,

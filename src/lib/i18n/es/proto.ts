@@ -32,6 +32,7 @@ export const proto = {
   'm.sin_res_sub': 'Prueba con otra palabra.',
   'm.pal_error': 'No se pudo buscar en tus datos; solo se muestran pantallas.',
   'm.salir': 'Cerrar sesión',
+  'm.preguntale': 'Pregúntale',
   'm.recorrido': 'Ver recorrido guiado',
   'm.recorrido_seguir': 'Seguir recorrido ({n} de {total})',
   'm.tipo.Pantalla': 'Pantalla',

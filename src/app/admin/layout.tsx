@@ -87,7 +87,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const menu = menuAdminProto(contadores, flotaActual ? menuDashboardProto({ rol: 'superadmin', perfil, proximos }) : null);
   const buscables: Buscable[] = [
     ...menu.buscables,
-    ...(flotas ?? []).map((f) => ({ href: `/admin/flotas/${f.id}`, nombre: f.nombre, tipo: 'Flota', icono: 'truck' as const, busca: normalizar(f.nombre) })),
+    ...(flotas ?? []).map((f) => ({ href: `/admin/flotas/${f.id}`, nombre: f.nombre, tipo: 'Flota' as const, icono: 'truck' as const, busca: normalizar(f.nombre) })),
   ];
   const items: AvisoMarco[] = avisos
     ? avisos.avisos.filter((a) => !avisos.leidas.has(a.clave)).slice(0, 5).map((a) => ({

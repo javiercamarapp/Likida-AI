@@ -100,7 +100,7 @@ export default function MarcoProto(p: PropsMarco) {
       <Prensa />
       <a href="#contenido-principal" className="sk-saltar">{t('m.saltar')}</a>
       <div className="sk-col">
-        <header className="sk-top" ref={barra}>
+        <header className="sk-top" ref={barra} data-muchos={p.grupos.length > 4 ? '' : undefined}>
           <Link className="sk-brand" href={p.inicio} aria-label={t('m.inicio')}>
             {/* eslint-disable-next-line @next/next/no-img-element -- SVG estático de marca, sin optimizar */}
             <img src="/brand/likida-logo-horizontal-positivo.svg" alt="Likida" />
@@ -116,7 +116,7 @@ export default function MarcoProto(p: PropsMarco) {
             <Icono nombre="search" /><span>{t('m.buscar_ph')}</span><kbd>Ctrl K</kbd>
           </button>
           {p.preguntale ? (
-            <Link className="sk-iconb" href={p.preguntale} data-tour="nav-chat" aria-label={nom('Pregúntale')} title={nom('Pregúntale')} aria-current={activo === p.preguntale ? 'page' : undefined}>
+            <Link className="sk-iconb" href={p.preguntale} data-tour="nav-chat" aria-label={t('m.preguntale')} title={t('m.preguntale')} aria-current={activo === p.preguntale ? 'page' : undefined}>
               <Icono nombre="chat" />
             </Link>
           ) : null}
@@ -163,7 +163,7 @@ export default function MarcoProto(p: PropsMarco) {
         </Link>
         <i />
         <button type="button" data-tip={t('m.buscar')} aria-label={t('m.buscar')} onClick={abrirPaleta}><Icono nombre="search" /></button>
-        {p.preguntale ? <Link href={p.preguntale} data-tip={nom('Pregúntale')} aria-label={nom('Pregúntale')} className={activo === p.preguntale ? 'on' : undefined}><Icono nombre="chat" /></Link> : null}
+        {p.preguntale ? <Link href={p.preguntale} data-tip={t('m.preguntale')} aria-label={t('m.preguntale')} className={activo === p.preguntale ? 'on' : undefined}><Icono nombre="chat" /></Link> : null}
         {p.rail.length ? <i /> : null}
         {p.rail.map((d) => (
           <Link key={d.href} href={d.href} data-tip={nom(d.nombre)} aria-label={nom(d.nombre)} className={activo === d.href ? 'on' : undefined}
@@ -189,7 +189,7 @@ export default function MarcoProto(p: PropsMarco) {
         ))}
         <div className="sk-grp">
           <div className="sk-grp-t">{t('m.tu_cuenta')}</div>
-          {p.menuCuenta.map((d) => <EnlaceMenu key={d.href} d={d} activo={activo} />)}
+          {p.menuCuenta.filter((d) => !p.grupos.some((g) => g.items.some((i) => i.href === d.href))).map((d) => <EnlaceMenu key={d.href} d={d} activo={activo} />)}
           {p.extraCajon}
         </div>
       </Cajon>

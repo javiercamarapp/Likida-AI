@@ -27,7 +27,7 @@ export async function buscarEnFlota(
     ...(sp.tenant ? { tenant: String(sp.tenant) } : {}), ...(sp.vista ? { vista: String(sp.vista) } : {}), ...(sp.rol ? { rol: String(sp.rol) } : {}),
   });
   // MX-002: la búsqueda es de la flota que se ve en pantalla; si la sesión cambió de flota en otra pestaña, se niega (lanza).
-  if (!exigirFlotaPintada(tenantId, tenantPintado ?? '')) throw new Error('La flota cambió: recarga la página para buscar.');
+  if (!exigirFlotaPintada(tenantId, tenantPintado ?? '')) throw new Error('flota_cambio');
   const perfil = await perfilDeTenant(tenantId);
   const suf = (href: string) => {
     if (!sufijo) return href;

@@ -187,12 +187,12 @@ describe('(c) Resumen: nada de dinero ni de fiscal bajo el perfil', () => {
   });
 
   it('la fuente del Resumen del perfil no importa nada de dinero, fiscal, analítica ni chat', () => {
-    // El Inicio lee de `analytics` SOLO los viajes y la serie de liquidaciones por día (conteos, nunca pesos).
+    // El Inicio lee de `analytics` SOLO los viajes y lo liquidado por semana de una flota SIN perfil (`veDinero && !perfil`).
     const src = readFileSync(join(RAIZ, 'src/app/dashboard/inicio-proto.tsx'), 'utf8');
     const imports = [...src.matchAll(/^import [\s\S]*? from '([^']+)'/gm)].map((m) => m[1]);
     expect(imports.length).toBeGreaterThan(3);
     for (const i of imports) expect(i, i).not.toMatch(/fiscal|kpi|rentabilidad|factur|cobranza|suscripcion|chat|motor/i);
-    expect(src).toMatch(/import \{ getLiquidacionesPorDia, getViajes, type ViajeRow \} from '@\/lib\/likida\/analytics';/);
+    expect(src).toMatch(/import \{ getLiquidadoPorSemana, getViajes, type ViajeRow \} from '@\/lib\/likida\/analytics';/);
   });
 });
 

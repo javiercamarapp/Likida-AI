@@ -24,7 +24,7 @@ import { mxn } from '@/lib/utils';
 import { fechaMx } from '../formato';
 import { HREF_AGENTES } from '../marco/menu-dashboard';
 import { sufijoTenant } from '../sufijo';
-import { tieneCobroQueAtender } from './puerta';
+import { puedeContratarAqui, tieneCobroQueAtender } from './puerta';
 import { TarjetaPlan, InstruccionesTransferencia } from './vista';
 import type { Metadata } from 'next';
 import {
@@ -128,9 +128,9 @@ export default async function SuscripcionPage({
       .catch((): [Suscripcion | null, boolean] => [null, true]),
     safe<FacturaSaas[]>(() => getFacturasSaas(tenantId)),
   ]);
-  // Esta pantalla se fusionó con Agentes (que dice el plan contratado). Se queda solo para quien tiene algo que hacer en ella: un cobro de
-  // Stripe vivo o un pago pendiente. Una lectura caída no manda a nadie a otro lado. El superadmin la conserva (captura fiscal del alta).
-  if (rol !== 'superadmin' && !suscripcionCaida && !tieneCobroQueAtender(suscripcion, facturas)) redirect(`${HREF_AGENTES}${sufijoTenant(sp)}`);
+  // Esta pantalla se fusionó con Agentes (que dice el plan contratado). Se queda solo para quien tiene algo que hacer en ella: contratar,
+  // un cobro de Stripe vivo o un pago pendiente. Una lectura caída no manda a nadie a otro lado. El superadmin la conserva (captura fiscal del alta).
+  if (rol !== 'superadmin' && !suscripcionCaida && !tieneCobroQueAtender(suscripcion, facturas) && !puedeContratarAqui(suscripcion, puedeContratar, hayStripe)) redirect(`${HREF_AGENTES}${sufijoTenant(sp)}`);
 
   const fiscales = await safe<DatosFiscalesFlota | null>(() => getDatosFiscales(tenantId));
   const banco = datosBancarios();

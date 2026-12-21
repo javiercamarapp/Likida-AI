@@ -92,8 +92,7 @@ beforeEach(() => {
   sesion = { tenantId: 't-1', rol: 'flota_admin', userId: 'u-1' };
   correoCuenta = { email: 'duena@flota.com' };
   dobles.getPlanes.mockResolvedValue([PLAN]);
-  // Con cobro que atender: sin él, la ruta redirige a «Agentes» (rediseño del 21-dic-2026; se prueba abajo).
-  dobles.getSuscripcion.mockResolvedValue({ stripeSubscriptionId: 'sub_1', stripeCustomerId: null, estado: 'prueba', planClave: 'pro', planNombre: 'Pro', inicio: '2026-01-01', periodoFin: null, vencida: false });
+  dobles.getSuscripcion.mockResolvedValue(null);
   dobles.getFacturasSaas.mockResolvedValue([]);
   dobles.getUso.mockResolvedValue(null);
   dobles.stripeConfigurado.mockReturnValue(true);
@@ -266,9 +265,19 @@ it('Fase 4d: el dueño no ve el modo de prueba del cobro ni «sin conectar»; el
 // Rediseño del 21-dic-2026: el plan vive en «Agentes»; esta ruta solo se queda abierta para quien tiene un cobro que atender aquí.
 const PLAN_SIN_COBRO = { stripeSubscriptionId: null, stripeCustomerId: null, estado: 'activa', planClave: 'pro', planNombre: 'Pro', inicio: '2026-01-01', periodoFin: null, vencida: false };
 
-it.each([['sin suscripción', null], ['con un plan que no se cobra aquí', PLAN_SIN_COBRO]])('%s redirige a Agentes, conservando la vista', async (_caso, s) => {
-  dobles.getSuscripcion.mockResolvedValue(s);
+it('con un plan que no se cobra aquí redirige a Agentes, conservando la vista', async () => {
+  dobles.getSuscripcion.mockResolvedValue(PLAN_SIN_COBRO);
   await expect(SuscripcionPage({ searchParams: Promise.resolve({ tenant: 't-9', ok: 'x' }) })).rejects.toThrow('REDIRECT:/dashboard/agentes?tenant=t-9');
+});
+
+it('sin suscripción: el dueño conserva la pantalla para contratar; el contador, o una cuenta sin cobro conectado, va a Agentes', async () => {
+  dobles.getSuscripcion.mockResolvedValue(null);
+  await expect(SuscripcionPage({ searchParams: Promise.resolve({}) })).resolves.toBeTruthy();
+  sesion = { ...sesion, rol: 'contador' };
+  await expect(SuscripcionPage({ searchParams: Promise.resolve({}) })).rejects.toThrow('REDIRECT:/dashboard/agentes');
+  sesion = { ...sesion, rol: 'flota_admin' };
+  dobles.stripeConfigurado.mockReturnValue(false);
+  await expect(SuscripcionPage({ searchParams: Promise.resolve({}) })).rejects.toThrow('REDIRECT:/dashboard/agentes');
 });
 
 it.each(['morosa', 'pausada'])('una suscripción %s no se esconde: la pantalla de pago sigue abierta', async (estado) => {
@@ -277,7 +286,7 @@ it.each(['morosa', 'pausada'])('una suscripción %s no se esconde: la pantalla d
 });
 
 it('una factura sin pagar tampoco se esconde, y una lectura caída no se confunde con «nada que atender»', async () => {
-  dobles.getSuscripcion.mockResolvedValue(null);
+  dobles.getSuscripcion.mockResolvedValue(PLAN_SIN_COBRO);
   dobles.getFacturasSaas.mockRejectedValue(new Error('caída'));
   await expect(SuscripcionPage({ searchParams: Promise.resolve({}) })).resolves.toBeTruthy();
 });

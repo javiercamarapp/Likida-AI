@@ -63,7 +63,7 @@ export const CASOS_C_EN: CasosGrupo = {
     pasos: [
       { etapa: 'entra', ancla: 'pantalla.titulo', titulo: 'You see which are active',
         texto: 'Each card is an agent in your account with what it actually did. If a measure does not exist yet, the card says so.' },
-      { etapa: 'procesa', titulo: 'You compare what was sent with what is pending',
+      { etapa: 'procesa', titulo: 'You compare sent and pending',
         texto: 'At the top is what your agents sent this week and what is waiting for a decision today.' },
       { etapa: 'decide', titulo: 'You open the one that needs you',
         texto: 'You go to the agent’s inbox and resolve what is pending there.',

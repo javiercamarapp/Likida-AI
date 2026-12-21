@@ -75,7 +75,7 @@ export default function AvisoRol({ rolReal }: { rolReal: string }) {
   return (
     <Aviso
       tono="info"
-      className="mb-3"
+      className="sk-previa"
       acciones={(
         <>
           {comoRol && <Link href={`${pathname}${qs ? `?${qs}` : ''}`} className="underline">{t('avr.quitar')}</Link>}
