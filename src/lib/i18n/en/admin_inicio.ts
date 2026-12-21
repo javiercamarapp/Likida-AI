@@ -537,4 +537,10 @@ export const admin_inicio: Record<keyof typeof admin_inicioEs, string> = {
   'pul8.desp_uno': '{length} deployment in 30 days',
   'pul8.desp_otros': '{length} deployments in 30 days',
   'pul9.agente_soporte_whatsapp': 'WhatsApp support',
+  // Phase 4f — Inbox: Your turn daily sentence and routines-with-failure figure.
+  'f4f.tt_frase': '{n} items await your decision today.',
+  'f4f.tt_frase_uno': '1 item awaits your decision today.',
+  'f4f.tt_frase_nada': 'Nothing awaits your decision today.',
+  'f4f.tt_rutinas_falla': 'Routines failing',
+  'f4f.tt_rutinas_sin_leer': 'Routines could not be read',
 };

@@ -535,4 +535,10 @@ export const admin_inicio = {
   'pul8.desp_uno': '{length} despliegue en 30 días',
   'pul8.desp_otros': '{length} despliegues en 30 días',
   'pul9.agente_soporte_whatsapp': 'Soporte por WhatsApp',
+  // Fase 4f — Bandeja: frase del día de Tu turno y cifra de rutinas con falla.
+  'f4f.tt_frase': 'Hoy esperan tu decisión {n} pendientes.',
+  'f4f.tt_frase_uno': 'Hoy espera tu decisión 1 pendiente.',
+  'f4f.tt_frase_nada': 'Hoy no hay nada esperando tu decisión.',
+  'f4f.tt_rutinas_falla': 'Rutinas con falla',
+  'f4f.tt_rutinas_sin_leer': 'No se pudieron leer las rutinas',
 } as const;
