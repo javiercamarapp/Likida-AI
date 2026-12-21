@@ -1646,4 +1646,5 @@ export const admin_sistema: Record<keyof typeof admin_sistemaEs, string> = {
   'f4f.parciales_semana': 'Partial in 7 days',
   'f4f.agentes_con_tropiezos': 'Agents with failures',
   'f4f.sin_tropiezos': 'No agent had failed or partial runs in the window.',
+  'f4f.estado_frase': 'Right now {ok} of {medidos} measured parts are fine and {mal} need attention.',
 };

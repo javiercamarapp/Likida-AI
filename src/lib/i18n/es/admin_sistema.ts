@@ -1644,4 +1644,5 @@ export const admin_sistema = {
   'f4f.parciales_semana': 'Parciales en 7 días',
   'f4f.agentes_con_tropiezos': 'Agentes con tropiezos',
   'f4f.sin_tropiezos': 'Ningún agente tuvo fallos ni corridas parciales en la ventana.',
+  'f4f.estado_frase': 'Ahora mismo {ok} de {medidos} piezas medidas están bien y {mal} piden atención.',
 } as const;
