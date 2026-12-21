@@ -298,7 +298,6 @@ export const shell = {
   'nav.n.incidentes': 'Incidentes',
   'nav.n.apps-con-acceso': 'Apps con acceso',
   'nav.n.datos-fiscales': 'Datos fiscales',
-  'nav.n.trust-safety': 'Trust & Safety',
   'nav.n.clientes-mcp': 'Clientes MCP',
   'nav.n.bitacora': 'Bitácora',
   'nav.n.personas': 'Personas',

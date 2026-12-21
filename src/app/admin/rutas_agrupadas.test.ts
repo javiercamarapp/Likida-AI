@@ -200,7 +200,9 @@ describe('nombres unificados (pestaña del navegador = menú = h1)', () => {
     expect(fuente('notificaciones')).toContain('area="Sistema"');
   });
   it('ningún título lleva «&» (se leía «&amp;» en la pestaña)', () => {
-    const dic = readFileSync(join(__dirname, '../../lib/i18n/es/admin_agentes.ts'), 'utf8');
-    expect(dic).toMatch(/'calidad_evals\.calidad_evals': 'Calidad'/);
+    // El título de Calidad salía del Resumen de calidad (`calidad_evals.calidad_evals`), retirado en la fase 6b: hoy lo da el menú.
+    const dic = readFileSync(join(__dirname, '../../lib/i18n/es/shell.ts'), 'utf8');
+    expect(dic).toMatch(/'nav\.n\.calidad': 'Calidad'/);
+    for (const [, valor] of dic.matchAll(/'nav\.n\.[^']+': '([^']*)'/g)) expect(valor, valor).not.toContain('&');
   });
 });

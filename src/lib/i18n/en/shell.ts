@@ -290,7 +290,6 @@ export const shell: Record<keyof typeof shellEs, string> = {
   'nav.n.incidentes': 'Incidents',
   'nav.n.apps-con-acceso': 'Apps with access',
   'nav.n.datos-fiscales': 'Tax details',
-  'nav.n.trust-safety': 'Trust & Safety',
   'nav.n.clientes-mcp': 'MCP clients',
   'nav.n.bitacora': 'Audit log',
   'nav.n.personas': 'People',
