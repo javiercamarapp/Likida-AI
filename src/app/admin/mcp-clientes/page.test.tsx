@@ -189,3 +189,12 @@ it('rechazar: si decidirCliente falla, el detalle llega verbatim y NO se revalid
   expect(dobles.revalidatePath).not.toHaveBeenCalled();
   expect(dobles.anotarBitacora).not.toHaveBeenCalled();
 });
+
+it('Fase 4f: el título es el de su pestaña y la frase dice cuántos esperan, con la advertencia en una línea', async () => {
+  const html = renderToStaticMarkup(await McpClientesPage());
+  expect(html).toContain('Accesos MCP');
+  expect(html).toContain('Clientes MCP por aprobar: 1. Aprueba solo los hosts que reconozcas');
+  dobles.listarClientesPendientes.mockRejectedValueOnce(new Error('caída'));
+  const caida = renderToStaticMarkup(await McpClientesPage());
+  expect(caida).not.toContain('Clientes MCP por aprobar: 0');
+});

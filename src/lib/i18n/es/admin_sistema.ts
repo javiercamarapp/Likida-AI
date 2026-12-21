@@ -1660,4 +1660,6 @@ export const admin_sistema = {
   'f4f.eventos': 'Eventos',
   'f4f.eventos_frase': 'Últimos 30 días: eventos de seguridad registrados, {n}; fuentes que los emiten, {emiten} de {fuentes}.',
   'f4f.eventos_nota': '«Emite» solo dice que hay código que escribe la señal, no que la detección sea completa. Con «0 en 30 días» no se distingue silencio de fuente rota.',
+  'f4f.accesos_mcp': 'Accesos MCP',
+  'f4f.accesos_mcp_frase': 'Clientes MCP por aprobar: {n}. Aprueba solo los hosts que reconozcas: recibirían lectura de cualquier flota que consienta.',
 } as const;
