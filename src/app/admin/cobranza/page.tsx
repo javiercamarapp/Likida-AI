@@ -151,7 +151,8 @@ export default async function CobranzaPage({ searchParams }: { searchParams?: Pr
             </>
           )}
         </Tarjeta>
-        {estado ? (
+        {/* Sin facturas por cobrar no hay antigüedad que dibujar: la frase y las cifras ya lo dicen (nunca una gráfica vacía). */}
+        {estado && estado.facturas.length > 0 ? (
           <Tarjeta titulo={t('cobranza.antiguedad_titulo')}>
             <Columnas datos={tramos} etiqueta={t('cobranza.antiguedad_etiqueta')} formato="mxnCompacto" tinta="neutra" alto={120} variacion={false} />
             <p className="adm-din-nota">{t('cobranza.antiguedad_nota')}</p>
