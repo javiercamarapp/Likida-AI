@@ -547,4 +547,8 @@ export const admin_inicio: Record<keyof typeof admin_inicioEs, string> = {
   'f4f.ap_frase': '{n} pieces await your sign-off today before going out.',
   'f4f.ap_frase_uno': '1 piece awaits your sign-off today before going out.',
   'f4f.ap_frase_nada': 'No pieces await your sign-off today.',
+  // Phase 4f
+  'f4f.es_frase': "{n} escalations await a person today.",
+  'f4f.es_frase_uno': "1 escalation awaits a person today.",
+  'f4f.es_frase_nada': "No escalations await a person today.",
 };

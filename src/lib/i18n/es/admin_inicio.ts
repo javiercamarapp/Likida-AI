@@ -545,4 +545,8 @@ export const admin_inicio = {
   'f4f.ap_frase': 'Hoy esperan tu firma {n} piezas antes de salir.',
   'f4f.ap_frase_uno': 'Hoy espera tu firma 1 pieza antes de salir.',
   'f4f.ap_frase_nada': 'Hoy no hay piezas esperando tu firma.',
+  // Fase 4f
+  'f4f.es_frase': "Hoy esperan a un humano {n} escalaciones.",
+  'f4f.es_frase_uno': "Hoy espera a un humano 1 escalación.",
+  'f4f.es_frase_nada': "Hoy no hay escalaciones esperando a un humano.",
 } as const;

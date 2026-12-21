@@ -127,7 +127,9 @@ it('«Agentes que no corrieron y por qué»: cuenta, causa y motivo del runner; 
   dobles.leerResumenBandeja.mockResolvedValue({ pendientes: 100, urgentes: 0, masViejaCreadaEn: '2026-08-20T00:00:00Z', diasMasVieja: 82, frenaAlRunner: true, motivoFreno: 'x', topeBandeja: 40, diasVencimiento: 7 });
   const html = await renderizar();
   expect(html).toContain('Agentes que no corrieron y por qué');
-  expect(html).toContain('2 de 49 agentes habilitados llevan más de 72 h sin correr');
+  // Fase 4f: la cuenta vive en la cifra «Agentes sin correr»; el bloque ya no la repite en un aviso, ni la bandeja repite su conteo.
+  expect(html).not.toContain('2 de 49 agentes habilitados llevan más de 72 h sin correr');
+  expect(html).not.toContain('100 piezas pendientes');
   expect(html).toContain('Frenado por la bandeja de aprobación');
   expect(html).toContain('Nunca ha corrido');
   expect(html).toContain('Sin dato: no figura entre los saltados');
@@ -148,4 +150,15 @@ it('sin agentes parados: lo dice con el universo evaluado', async () => {
   const html = await renderizar();
   expect(html).toContain('Ningún agente parado');
   expect(html).toContain('Los 3 agentes habilitados corrieron en las últimas 72 h');
+});
+
+it('Fase 4f: la frase dice las escalaciones de hoy; sin tickets vencidos ni fuentes sin leer como cifra, sin chips por fuente ni explicación del orden', async () => {
+  dobles.getBandejaEscalaciones.mockResolvedValue(bandejaVacia());
+  const html = await renderizar();
+  expect(html).toContain('Hoy no hay escalaciones esperando a un humano.');
+  expect(html).not.toContain('Tickets vencidos');
+  expect(html).not.toContain('Fuentes sin leer');
+  expect(html).not.toContain('bj-chips-fuente');
+  expect(html).not.toContain('Las seis fuentes se leyeron completas');
+  expect(html).not.toContain('El orden: lo que tiene plazo');
 });
