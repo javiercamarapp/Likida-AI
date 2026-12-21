@@ -1648,4 +1648,5 @@ export const admin_sistema: Record<keyof typeof admin_sistemaEs, string> = {
   'f4f.sin_tropiezos': 'No agent had failed or partial runs in the window.',
   'f4f.estado_frase': 'Right now {ok} of {medidos} measured parts are fine and {mal} need attention.',
   'f4f.relojes_frase': 'Right now {ok} of {total} crons are on time and without failures; to review: {malos}.',
+  'f4f.integraciones_frase': 'Right now {ok} of the {total} connectors Likida depends on are configured correctly.',
 };

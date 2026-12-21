@@ -1646,4 +1646,5 @@ export const admin_sistema = {
   'f4f.sin_tropiezos': 'Ningún agente tuvo fallos ni corridas parciales en la ventana.',
   'f4f.estado_frase': 'Ahora mismo {ok} de {medidos} piezas medidas están bien y {mal} piden atención.',
   'f4f.relojes_frase': 'Ahora {ok} de {total} relojes laten a tiempo y sin fallo; por revisar: {malos}.',
+  'f4f.integraciones_frase': 'Ahora {ok} de {total} conectores de los que depende Likida están bien configurados.',
 } as const;
