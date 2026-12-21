@@ -1,5 +1,5 @@
 import { Clock, History, Mail } from 'lucide-react';
-import { numero, fechaHoraMx } from '@/lib/formato';
+import { esperaCorta, numero, fechaHoraMx } from '@/lib/formato';
 import type { DatosTablero } from '@/lib/likida/vigia/repo';
 import { Bloque } from '../../bloque';
 import {
@@ -21,12 +21,8 @@ export interface AccionesVigia {
   servicio?: AccionVigia;
 }
 
-export function duracion(min: number): string {
-  if (min < 60) return `${numero(min)} min`;
-  const h = Math.floor(min / 60);
-  const r = min % 60;
-  return r === 0 ? `${numero(h)} h` : `${numero(h)} h ${numero(r)} min`;
-}
+/** Una espera: el formato vive en `lib/formato.ts` (desde dos días, en días). */
+export const duracion = esperaCorta;
 
 const NOMBRE_INTENCION = (tx: TAgentes): Record<string, string> => ({
   ubicacion: tx('vigia.vista.donde_va_su_viaje'), eta: tx('vigia.vista.a_que_hora_llega'), documentos: tx('vigia.vista.ni_documentos'), factura_pod: tx('vigia.vista.ni_factura_pod'),

@@ -346,6 +346,18 @@ export function numero(n: number, idioma: IdiomaFormato = 'es'): string {
 }
 
 /**
+ * Cuánto lleva algo esperando, con la unidad que se lee de un vistazo: «45 min», «5 h 10 min», «18 días». Desde dos días va solo en días: «455 h
+ * 5 min» obliga a dividir. Se redondea hacia abajo, así que nunca afirma más espera de la que hubo.
+ */
+export function esperaCorta(minutos: number, idioma: IdiomaFormato = 'es'): string {
+  const m = Math.max(0, Math.floor(minutos));
+  if (m < 60) return `${numero(m, idioma)} min`;
+  const h = Math.floor(m / 60);
+  if (h < 48) return m % 60 === 0 ? `${numero(h, idioma)} h` : `${numero(h, idioma)} h ${m % 60} min`;
+  return `${numero(Math.floor(h / 24), idioma)} ${idioma === 'en' ? 'days' : 'días'}`;
+}
+
+/**
  * Un porcentaje YA CALCULADO, como lo lee una persona: `42.9%`, `50%`.
  *
  * Recibe el número EN PUNTOS PORCENTUALES (42.9 → `"42.9%"`), no la fracción:

@@ -3,7 +3,7 @@ import {
 } from '@/app/dashboard/agentes/piezas';
 import Link from 'next/link';
 
-import { numero, fechaHoraMx } from '@/lib/formato';
+import { esperaCorta, numero, fechaHoraMx } from '@/lib/formato';
 import type { GrupoVigia } from '@/lib/likida/vigia/historial/repo';
 import type { ReporteHistorial } from '@/lib/likida/vigia/historial/analisis';
 import type { ResultadoPendientes } from '@/lib/likida/vigia/historial/pendientes';
@@ -24,9 +24,7 @@ function Seccion({ titulo, info, children }: { id?: string; titulo: string; info
 }
 
 function duracion(min: number | null): string {
-  if (min === null) return '—';
-  if (min < 60) return `${numero(min)} min`;
-  return `${numero(Math.floor(min / 60))} h ${numero(min % 60)} min`;
+  return min === null ? '—' : esperaCorta(min);
 }
 
 /** La frase del día del Histórico (Fase 4d): grupos marcados, cuántos son críticos y cuánto histórico hay subido. */

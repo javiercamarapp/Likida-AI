@@ -1,4 +1,4 @@
-import { fechaHoraMx, numero } from '@/lib/formato';
+import { esperaCorta, fechaHoraMx } from '@/lib/formato';
 import {
   Chip, type ColumnaBase, EstadoVacio, TablaBase,
 } from '@/app/dashboard/agentes/piezas';
@@ -11,10 +11,8 @@ const motivoTr = (tx: TAgentes = TR_ES.t): Record<MotivoSinAtender, string> => (
 });
 const turnoTr = (tx: TAgentes = TR_ES.t) => ({ dia: tx('rest.dia'), noche: tx('rest.noche'), festivo: tx('rest.festivo_o_fin_de_semana') } as const);
 
-export function duracion(min: number): string {
-  if (min < 60) return `${numero(min)} min`;
-  return `${numero(Math.floor(min / 60))} h ${numero(min % 60)} min`;
-}
+/** La misma espera que la bandeja: desde dos días, en días. */
+export const duracion = esperaCorta;
 
 const columnasTr = (tx: TAgentes = TR_ES.t): readonly ColumnaBase<AlertaSinAtender>[] => ([
   { id: 'grupo', titulo: tx('cartaporte.vista.grupo'), principal: true, celda: (a) => <>{a.chatNombre}{a.critico ? <> <Chip tono="warn">{tx('rest.critico')}</Chip></> : null}</> },

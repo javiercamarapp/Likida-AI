@@ -608,3 +608,17 @@ describe('horaMx', () => {
     expect(horaMx('basura')).toBe('—');
   });
 });
+
+describe('esperaCorta: la unidad que se lee de un vistazo', () => {
+  it('minutos, horas y, desde dos días, solo días', async () => {
+    const { esperaCorta } = await import('./formato');
+    expect(esperaCorta(45)).toBe('45 min');
+    expect(esperaCorta(120)).toBe('2 h');
+    expect(esperaCorta(95)).toBe('1 h 35 min');
+    expect(esperaCorta(47 * 60 + 59)).toBe('47 h 59 min');
+    expect(esperaCorta(48 * 60)).toBe('2 días');
+    expect(esperaCorta(455 * 60 + 5)).toBe('18 días');
+    expect(esperaCorta(455 * 60 + 5, 'en')).toBe('18 days');
+    expect(esperaCorta(-3)).toBe('0 min');
+  });
+});

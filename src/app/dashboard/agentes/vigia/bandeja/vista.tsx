@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Inbox, MessageSquare } from 'lucide-react';
-import { fechaHoraMx, numero } from '@/lib/formato';
+import { esperaCorta, fechaHoraMx, numero } from '@/lib/formato';
 import type { DatosTablero, MensajeHilo } from '@/lib/likida/vigia/repo';
 import { TOPE_CONVERSACIONES_TABLERO, TOPE_MENSAJES_HILO } from '@/lib/likida/vigia/repo';
 import {
@@ -14,7 +14,7 @@ import {
 } from '@/app/dashboard/agentes/piezas';
 import { type TrAgentes, type TAgentes } from '../../i18n-agentes';
 import { BotonConversacion, FormaBorrador, FormaResponder, type AccionVigia } from '../controles';
-import { duracion, SenalesBorrador } from '../vista';
+import { SenalesBorrador } from '../vista';
 
 export interface AccionesBandeja { decidir: AccionVigia; conversacion: AccionVigia }
 
@@ -86,7 +86,7 @@ async function FraseBandeja({ tr, datos, ahoraMs }: { tr: TrAgentes; datos: Prom
   const todas = filasDeBandeja(d, ahoraMs);
   const c = cifrasDeBandeja(todas);
   if (todas.length === 0) return <>{tx('f4b.bj.frase_vacia')}</>;
-  return <>{tx('f4b.bj.frase', { abiertas: numero(todas.length), urgentes: numero(c.porPrioridad.urgente), sin_responder: numero(c.sinResponder) })}{c.masAntiguaMin !== null ? ` ${tx('bj.mas_antigua', { dur: duracion(c.masAntiguaMin) })}` : ''}</>;
+  return <>{tx('f4b.bj.frase', { abiertas: numero(todas.length), urgentes: numero(c.porPrioridad.urgente), sin_responder: numero(c.sinResponder) })}{c.masAntiguaMin !== null ? ` ${tx('bj.mas_antigua', { dur: esperaCorta(c.masAntiguaMin, tr.idioma) })}` : ''}</>;
 }
 
 export async function ContenidoBandeja({ tr, datos, hilo, chat, filtros, ahoraMs, puedeDecidir, acciones, ocultos, standby = false }: {
@@ -143,7 +143,7 @@ export async function ContenidoBandeja({ tr, datos, hilo, chat, filtros, ahoraMs
               if (grupo.length === 0) return null;
               return (
                 <div key={p} className="ag-pila--s">
-                  <p role="heading" aria-level={2} className="ag-rotulo" data-prio={p}>{tx('bj.grupo', { prioridad: tx(`bj.prio.${p}`), n: numero(grupo.length) })}</p>
+                  <p role="heading" aria-level={2} className="ag-rotulo" data-prio={p} title={p === 'normal' ? tx('bj.como_normal', { sla: numero(sla) }) : tx(`bj.como_${p}`)}>{tx('bj.grupo', { prioridad: tx(`bj.prio.${p}`), n: numero(grupo.length) })}</p>
                   <ul className="ag-sinlista">
                     {grupo.map((f, i) => <FilaLista key={f.id} f={f} i={i} activa={f.id === chat} filtros={filtros} ocultos={ocultos} tr={tr} />)}
                   </ul>
@@ -151,7 +151,6 @@ export async function ContenidoBandeja({ tr, datos, hilo, chat, filtros, ahoraMs
               );
             })
           )}
-          {todas.length > 0 && <p className="ag-micro">{tx('bj.como_urgente')} {tx('bj.como_alta')} {tx('bj.como_normal', { sla: numero(sla) })}</p>}
         </section>
 
         <section className="ag-bj__detalle" aria-live="polite">
@@ -220,7 +219,7 @@ function FilaLista({ f, i, activa, filtros, ocultos, tr }: { f: FilaBandeja; i: 
       <Link href={hrefBandeja(filtros, { chat: f.id, ocultos })} className="ag-hilo-enlace" aria-current={activa ? 'true' : undefined} aria-label={tx('bj.ver_hilo', { cliente: nombre })}>
         <span className="ag-fila1">
           <strong className="ag-nombre" title={nombre}>{nombre}</strong>
-          {f.sinRespuestaDesde && <span className="ag-espera" data-tono={f.slaVencido ? 'bad' : 'warn'}>{tx('bj.espera', { dur: duracion(f.esperaMin) })}</span>}
+          {f.sinRespuestaDesde && <span className="ag-espera" data-tono={f.slaVencido ? 'bad' : 'warn'}>{tx('bj.espera', { dur: esperaCorta(f.esperaMin, tr.idioma) })}</span>}
         </span>
         <span className="ag-ultimo" title={ultimo}>{ultimo}</span>
         <span className="ag-fila3">
@@ -251,7 +250,7 @@ function Detalle({ tr, d, f, hilo, filtros, ocultos, puedeDecidir, acciones, sta
           <Chip tono={TONO_PRIORIDAD[f.prioridad]} tamano="estado">{tx(`bj.prio.${f.prioridad}`)}</Chip>
           <Chip tamano="estado">{tx(`bj.estado.${f.estado}`)}</Chip>
           {f.contactoNombre && <span className="ag-quien" title={f.contactoNombre}>{f.contactoNombre}</span>}
-          {f.sinRespuestaDesde && <span className="ag-espera" data-tono={f.slaVencido ? 'bad' : 'warn'}>{tx('bj.espera', { dur: duracion(f.esperaMin) })}</span>}
+          {f.sinRespuestaDesde && <span className="ag-espera" data-tono={f.slaVencido ? 'bad' : 'warn'}>{tx('bj.espera', { dur: esperaCorta(f.esperaMin, tr.idioma) })}</span>}
         </div>
         {f.motivos.length > 0 && (
           <p className="ag-nota"><strong>{tx('bj.detalle.motivos')}:</strong> {f.motivos.map((m) => tx(`bj.motivo.${m}`)).join(' · ')}</p>
