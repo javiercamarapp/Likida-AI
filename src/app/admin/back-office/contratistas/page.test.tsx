@@ -11,9 +11,13 @@ vi.mock('@/lib/backoffice/contratos', async (importar) => ({
   ...(await importar<typeof import('@/lib/backoffice/contratos')>()),
   listarContratos: dobles.listarContratos,
 }));
+vi.mock('@/lib/backoffice/proveedores', async (importar) => ({ ...(await importar<typeof import('@/lib/backoffice/proveedores')>()), listarProveedores: async () => ({ estado: 'ok' as const, dato: [] }) }));
+vi.mock('@/lib/backoffice/gastos', async (importar) => ({ ...(await importar<typeof import('@/lib/backoffice/gastos')>()), leerGastos: async () => ({ estado: 'ok' as const, dato: [] }) }));
+vi.mock('../gastos/acciones', () => ({ accionCrearProveedor: vi.fn() }));
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: vi.fn() }));
 vi.mock('./acciones', () => ({ accionCrearContratista: vi.fn(), accionDesactivarContratista: vi.fn() }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 
 import ContratistasPage from './page';
 
@@ -76,7 +80,7 @@ describe('/admin/back-office/contratistas', () => {
 
   it('sin contratistas dice que se registran al contratar', async () => {
     const h = await html();
-    expect(h).toContain('Sin contratistas registrados: se dan de alta abajo, en «Registrar un contratista», al contratar.');
+    expect(h).toContain('Sin contratistas registrados: se dan de alta arriba, en «Registrar un contratista», al contratar.');
     // Fase 4f: cuatro cifras (el candado de caja vive en su tarjeta) y ninguna tarjeta de gráfica vacía.
     expect(h).not.toContain('Candado de caja<');
     expect(h).not.toContain('Contratistas activos por esquema');

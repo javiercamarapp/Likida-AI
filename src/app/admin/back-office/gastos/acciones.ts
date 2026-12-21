@@ -14,7 +14,8 @@ import { textoDeError } from '@/lib/backoffice/texto-error-c';
 // Acciones de «Gastos» (gastos propios de Likida, proveedores y tesorería). Todas: puerta propia (`requireSuperadmin`), el traductor SE
 // PIDE DENTRO de cada acción (nunca se cierra sobre el del render), huella en la bitácora y `AVISO_SIN_BITACORA` si no se pudo escribir.
 // Lo que mueve dinero (conciliar, movimientos de tesorería) pide además el segundo factor reciente (`pasoExtraSuperadmin`).
-const RUTA = '/admin/back-office/gastos';
+// Los movimientos del banco se ven en Contabilidad y los proveedores junto a los contratistas: las tres pantallas leen lo mismo.
+const refrescar = () => { for (const r of ['/admin/back-office/gastos', '/admin/back-office/contabilidad', '/admin/back-office/contratistas']) revalidatePath(r); };
 const texto = (fd: FormData, k: string): string => String(fd.get(k) ?? '').trim();
 
 export async function accionCrearGasto(_previo: ResultadoAccion, fd: FormData): Promise<ResultadoAccion> {
@@ -34,7 +35,7 @@ export async function accionCrearGasto(_previo: ResultadoAccion, fd: FormData): 
       cuentaContable: texto(fd, 'cuentaContable') || null,
       claveIdem: texto(fd, 'claveIdem') || null,
     }, s.userId);
-    revalidatePath(RUTA);
+    refrescar();
     if (r.repetido) return { ok: t('gastos.ok_repetido') };
     const anotado = await anotarAccionAdmin({
       actor: s, tenantId: null, accion: 'bo_gasto.creado', entidad: 'bo_gasto', entidadId: r.id,
@@ -53,7 +54,7 @@ export async function accionCrearProveedor(_previo: ResultadoAccion, fd: FormDat
     const id = await crearProveedor({
       nombre: texto(fd, 'nombre'), rfc: texto(fd, 'rfc') || null, categoria: texto(fd, 'categoria') || null, cadencia: texto(fd, 'cadencia') || null,
     });
-    revalidatePath(RUTA);
+    refrescar();
     const anotado = await anotarAccionAdmin({ actor: s, tenantId: null, accion: 'bo_proveedor.creado', entidad: 'bo_proveedor', entidadId: id });
     return { ok: t('proveedores.ok_creado', { nombre: texto(fd, 'nombre'), nota: anotado ? '' : AVISO_SIN_BITACORA }) };
   } catch (e) {
@@ -69,7 +70,7 @@ export async function accionConciliarGasto(_previo: ResultadoAccion, fd: FormDat
   const id = texto(fd, 'gastoId');
   try {
     await conciliarGasto(id, { referenciaBanco: texto(fd, 'referenciaBanco') || null, tesoreriaMovId: texto(fd, 'movimientoId') || null }, s.userId);
-    revalidatePath(RUTA);
+    refrescar();
     const anotado = await anotarAccionAdmin({ actor: s, tenantId: null, accion: 'bo_gasto.conciliado', entidad: 'bo_gasto', entidadId: id, detalle: { con_referencia_banco: true } });
     return { ok: t('gastos.ok_conciliado', { nota: anotado ? '' : AVISO_SIN_BITACORA }) };
   } catch (e) {
@@ -83,7 +84,7 @@ export async function accionAnularGasto(_previo: ResultadoAccion, fd: FormData):
   const id = texto(fd, 'gastoId');
   try {
     await anularGasto(id, texto(fd, 'motivo'), s.userId);
-    revalidatePath(RUTA);
+    refrescar();
     const anotado = await anotarAccionAdmin({ actor: s, tenantId: null, accion: 'bo_gasto.anulado', entidad: 'bo_gasto', entidadId: id });
     return { ok: t('gastos.ok_anulado', { nota: anotado ? '' : AVISO_SIN_BITACORA }) };
   } catch (e) {
@@ -96,7 +97,7 @@ export async function accionCrearCuentaTesoreria(_previo: ResultadoAccion, fd: F
   const s = await requireSuperadmin();
   try {
     const id = await crearCuenta({ nombre: texto(fd, 'nombre'), tipo: texto(fd, 'tipo') });
-    revalidatePath(RUTA);
+    refrescar();
     const anotado = await anotarAccionAdmin({ actor: s, tenantId: null, accion: 'bo_tesoreria.cuenta_creada', entidad: 'bo_tesoreria', entidadId: id });
     return { ok: t('tesor.ok_cuenta', { nota: anotado ? '' : AVISO_SIN_BITACORA }) };
   } catch (e) {
@@ -118,7 +119,7 @@ export async function accionRegistrarMovimiento(_previo: ResultadoAccion, fd: Fo
       nota: texto(fd, 'nota') || null,
       claveIdem: texto(fd, 'claveIdem') || null,
     }, s.userId);
-    revalidatePath(RUTA);
+    refrescar();
     if (r.repetido) return { ok: t('tesor.ok_repetido') };
     const anotado = await anotarAccionAdmin({ actor: s, tenantId: null, accion: 'bo_tesoreria.movimiento', entidad: 'bo_tesoreria', entidadId: r.id, detalle: { concepto: texto(fd, 'concepto') } });
     return { ok: t('tesor.ok_movimiento', { nota: anotado ? '' : AVISO_SIN_BITACORA }) };
@@ -134,7 +135,7 @@ export async function accionReversarMovimiento(_previo: ResultadoAccion, fd: For
   if (paso) return { error: paso };
   try {
     const id = await reversarMovimiento(texto(fd, 'movimientoId'), texto(fd, 'motivo'), s.userId);
-    revalidatePath(RUTA);
+    refrescar();
     const anotado = await anotarAccionAdmin({ actor: s, tenantId: null, accion: 'bo_tesoreria.reversa', entidad: 'bo_tesoreria', entidadId: id });
     return { ok: t('tesor.ok_reversa', { nota: anotado ? '' : AVISO_SIN_BITACORA }) };
   } catch (e) {

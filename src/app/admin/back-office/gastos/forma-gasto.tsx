@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { CampoFecha, CampoSelect, CampoTexto, FormaConAviso, type AccionDeForma } from '@/app/ui-v2/componentes';
+import { CampoFecha, CampoSelect, CampoTexto, FormaConAviso } from '../../bo/formas-compat';
+import type { AccionDeForma } from '../../ui/forma';
 import { CATEGORIAS_GASTO, sugerirClasificacion, type CategoriaGasto } from '@/lib/backoffice/clasificador';
 import { CADENCIAS_PROVEEDOR, CONCEPTOS_MANUALES, TIPOS_CUENTA } from '@/lib/backoffice/constantes-c';
 import { useT } from '@/lib/i18n/proveedor';
@@ -43,7 +44,7 @@ export function FormaGasto({ accion, proveedores, claveIdem, hoy }: { accion: Ac
   const nombre = proveedores.find((p) => p.id === proveedorId)?.nombre ?? null;
   const sug = sugerirClasificacion({ proveedor: nombre, concepto });
   return (
-    <FormaConAviso accion={accion} boton={t('gastos.f_guardar')} columnas="md:grid-cols-4">
+    <FormaConAviso accion={accion} boton={t('gastos.f_guardar')} dos>
       <input type="hidden" name="claveIdem" value={claveIdem} readOnly />
       <CampoSelect etiqueta={t('gastos.f_proveedor')} name="proveedorId" value={proveedorId} onChange={(e) => setProveedorId(e.target.value)}>
         <option value="">{t('gastos.f_sin_proveedor')}</option>
@@ -82,7 +83,7 @@ export function FormaGasto({ accion, proveedores, claveIdem, hoy }: { accion: Ac
 export function FormaProveedor({ accion }: { accion: AccionDeForma }) {
   const { t } = useT('admin_backoffice', admin_backoffice);
   return (
-    <FormaConAviso accion={accion} boton={t('proveedores.f_guardar')} columnas="md:grid-cols-4">
+    <FormaConAviso accion={accion} boton={t('proveedores.f_guardar')} dos>
       <CampoTexto etiqueta={t('proveedores.f_nombre')} name="nombre" maxLength={120} obligatorio />
       <CampoTexto etiqueta={t('proveedores.f_rfc')} name="rfc" maxLength={13} ayuda={t('proveedores.f_rfc_ayuda')} />
       <CampoSelect etiqueta={t('proveedores.f_categoria')} name="categoria" defaultValue="otro">
@@ -99,7 +100,7 @@ export function FormaProveedor({ accion }: { accion: AccionDeForma }) {
 export function FormaProveedorSugerido({ accion, nombre, categoria, cadencia }: { accion: AccionDeForma; nombre: string; categoria: string; cadencia: string }) {
   const { t } = useT('admin_backoffice', admin_backoffice);
   return (
-    <FormaConAviso accion={accion} boton={t('proveedores.agregar_nombre', { nombre })} enLinea>
+    <FormaConAviso accion={accion} boton={t('proveedores.agregar_nombre', { nombre })} variante="s">
       <input type="hidden" name="nombre" value={nombre} readOnly />
       <input type="hidden" name="categoria" value={categoria} readOnly />
       <input type="hidden" name="cadencia" value={cadencia} readOnly />
@@ -111,11 +112,11 @@ export function FormaProveedorSugerido({ accion, nombre, categoria, cadencia }: 
 export function FormaConciliar({ accion, gastoId, movimientos }: { accion: AccionDeForma; gastoId: string; movimientos: ReadonlyArray<{ id: string; etiqueta: string }> }) {
   const { t } = useT('admin_backoffice', admin_backoffice);
   return (
-    <FormaConAviso accion={accion} boton={t('gastos.conciliar')} enLinea>
+    <FormaConAviso accion={accion} boton={t('gastos.conciliar')} variante="s">
       <input type="hidden" name="gastoId" value={gastoId} readOnly />
-      <CampoTexto etiqueta={t('gastos.f_referencia')} etiquetaOculta name="referenciaBanco" placeholder={t('gastos.f_referencia')} maxLength={120} />
+      <CampoTexto etiqueta={t('gastos.f_referencia')} name="referenciaBanco" placeholder={t('gastos.f_referencia')} maxLength={120} />
       {movimientos.length > 0 ? (
-        <CampoSelect etiqueta={t('gastos.f_movimiento')} etiquetaOculta name="movimientoId" defaultValue="">
+        <CampoSelect etiqueta={t('gastos.f_movimiento')} name="movimientoId" defaultValue="">
           <option value="">{t('gastos.f_sin_movimiento')}</option>
           {movimientos.map((m) => <option key={m.id} value={m.id}>{m.etiqueta}</option>)}
         </CampoSelect>
@@ -128,9 +129,9 @@ export function FormaConciliar({ accion, gastoId, movimientos }: { accion: Accio
 export function FormaAnular({ accion, gastoId }: { accion: AccionDeForma; gastoId: string }) {
   const { t } = useT('admin_backoffice', admin_backoffice);
   return (
-    <FormaConAviso accion={accion} boton={t('gastos.anular')} enLinea>
+    <FormaConAviso accion={accion} boton={t('gastos.anular')} variante="d">
       <input type="hidden" name="gastoId" value={gastoId} readOnly />
-      <CampoTexto etiqueta={t('gastos.f_motivo')} etiquetaOculta name="motivo" placeholder={t('gastos.f_motivo')} maxLength={200} obligatorio />
+      <CampoTexto etiqueta={t('gastos.f_motivo')} name="motivo" placeholder={t('gastos.f_motivo')} maxLength={200} obligatorio />
     </FormaConAviso>
   );
 }
@@ -138,7 +139,7 @@ export function FormaAnular({ accion, gastoId }: { accion: AccionDeForma; gastoI
 export function FormaCuenta({ accion }: { accion: AccionDeForma }) {
   const { t } = useT('admin_backoffice', admin_backoffice);
   return (
-    <FormaConAviso accion={accion} boton={t('tesor.f_guardar_cuenta')} columnas="md:grid-cols-2">
+    <FormaConAviso accion={accion} boton={t('tesor.f_guardar_cuenta')} dos>
       <CampoTexto etiqueta={t('tesor.f_nombre')} name="nombre" maxLength={80} obligatorio />
       <CampoSelect etiqueta={t('tesor.f_tipo')} name="tipo" defaultValue="banco">
         {TIPOS_CUENTA.map((c) => <option key={c} value={c}>{t(CLAVE_TIPO[c])}</option>)}
@@ -150,7 +151,7 @@ export function FormaCuenta({ accion }: { accion: AccionDeForma }) {
 export function FormaMovimiento({ accion, cuentas, claveIdem, hoy }: { accion: AccionDeForma; cuentas: ReadonlyArray<{ id: string; nombre: string }>; claveIdem: string; hoy: string }) {
   const { t } = useT('admin_backoffice', admin_backoffice);
   return (
-    <FormaConAviso accion={accion} boton={t('tesor.f_guardar_mov')} columnas="md:grid-cols-4">
+    <FormaConAviso accion={accion} boton={t('tesor.f_guardar_mov')} dos>
       <input type="hidden" name="claveIdem" value={claveIdem} readOnly />
       <CampoSelect etiqueta={t('tesor.f_cuenta')} name="cuentaId" obligatorio>
         {cuentas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
@@ -168,9 +169,9 @@ export function FormaMovimiento({ accion, cuentas, claveIdem, hoy }: { accion: A
 export function FormaReversa({ accion, movimientoId }: { accion: AccionDeForma; movimientoId: string }) {
   const { t } = useT('admin_backoffice', admin_backoffice);
   return (
-    <FormaConAviso accion={accion} boton={t('tesor.reversar')} enLinea>
+    <FormaConAviso accion={accion} boton={t('tesor.reversar')} variante="s">
       <input type="hidden" name="movimientoId" value={movimientoId} readOnly />
-      <CampoTexto etiqueta={t('gastos.f_motivo')} etiquetaOculta name="motivo" placeholder={t('gastos.f_motivo')} maxLength={200} obligatorio />
+      <CampoTexto etiqueta={t('gastos.f_motivo')} name="motivo" placeholder={t('gastos.f_motivo')} maxLength={200} obligatorio />
     </FormaConAviso>
   );
 }
