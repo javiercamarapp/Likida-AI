@@ -51,6 +51,8 @@ export default function MapaCarteraLienzo({ puntos, ciudades, elegido = null, on
   const [sinMapa, setSinMapa] = useState(false);
   const estado = useRef({ estilo, tres, elegido });
   useEffect(() => { estado.current = { estilo, tres, elegido }; }, [estilo, tres, elegido]);
+  /** El fondo pedido no cargó y se puso el gris. Se reinicia al pedir otro estilo: ese también puede fallar. */
+  const enRespaldo = useRef(false);
   const elegirRef = useRef(onElegir);
   useEffect(() => { elegirRef.current = onElegir; }, [onElegir]);
 
@@ -143,12 +145,11 @@ export default function MapaCarteraLienzo({ puntos, ciudades, elegido = null, on
       return () => cancelAnimationFrame(aviso);
     }
     mapa.current = m;
-    let respaldo = false;
     m.on('error', (ev: ErrorMl) => {
-      if (respaldo || m.isStyleLoaded()) return;
+      if (enRespaldo.current || m.isStyleLoaded()) return;
       const msg = ev.error instanceof Error ? ev.error.message : '';
       if (!/style|Failed to fetch|NetworkError|Load failed/i.test(msg)) return;
-      respaldo = true;
+      enRespaldo.current = true;
       setSinFondo(true);
       m.setStyle(estiloRespaldo());
     });
@@ -239,6 +240,7 @@ export default function MapaCarteraLienzo({ puntos, ciudades, elegido = null, on
     setEstilo(e);
     setSinFondo(false);
     estado.current = { ...estado.current, estilo: e };
+    enRespaldo.current = false;
     mapa.current.setStyle(estiloDe(e), { diff: false });
   };
 
