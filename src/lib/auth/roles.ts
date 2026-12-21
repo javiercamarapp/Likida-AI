@@ -75,7 +75,7 @@ export interface RotuloRol {
 export const ROTULOS_ROL: Record<string, RotuloRol> = {
   flota_admin: {
     nombre: 'Dueño de la flota',
-    detalle: 'Todo el panel: operación, dinero y la administración de la cuenta — incluido invitar y las llaves de API.',
+    detalle: 'Todo el panel: operación, dinero y la administración de la cuenta, incluido invitar a su equipo.',
   },
   contador: {
     nombre: 'Contador',
