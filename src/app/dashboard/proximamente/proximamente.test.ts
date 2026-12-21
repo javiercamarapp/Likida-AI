@@ -2,8 +2,10 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CONTENIDO_PROXIMAMENTE } from './contenido';
-import { MODULOS_PROXIMAMENTE_PERFIL, RUTAS_PERFIL_CINCO_AGENTES, rutaProximamenteEnPerfil } from '@/lib/auth/visibilidad';
+import { CONTENIDO_PROXIMAMENTE, textoProximamente } from './contenido';
+import { trDashboardAEs } from '@/lib/i18n/tr_dashboard_a';
+import { AGENTES_CLIENTE } from '@/lib/auth/roles';
+import { RUTAS_POR_AGENTE, agenteProximamenteDeRuta, rutaProximamente } from '@/lib/auth/visibilidad';
 
 const leer = (rel: string) => readFileSync(join(process.cwd(), 'src/app/dashboard/proximamente', rel), 'utf8');
 
@@ -25,10 +27,15 @@ describe('la pantalla «Próximamente» no toca datos de la flota', () => {
     }
   });
 
-  it('lo único que lee la página es sesión y perfil', () => {
-    expect(fuentes.pagina).toMatch(/resolverTenantEfectivo\('\/dashboard'/);
+  // Fase 3 (1038): «Próximamente» es por flota. Lo único que lee la página es la sesión, el perfil y la lista de la flota; sigue gateando
+  // con `/dashboard` (T-PER-11).
+  it('lo único que lee la página es sesión, perfil y la lista «Próximamente» de la flota', () => {
+    expect(fuentes.pagina).toMatch(/resolverTenantEfectivo\('\/dashboard', sp\)/);
     expect(fuentes.pagina).toMatch(/perfilDeTenant\(/);
-    expect(fuentes.pagina).toMatch(/rutaProximamenteEnPerfil\(/);
+    expect(fuentes.pagina).toMatch(/agentesProximamenteDeTenant\(/);
+    // Sin el agente marcado manda a la pantalla real; un rol que no la vería va a su casa.
+    expect(fuentes.pagina).toMatch(/if \(!proximos\.includes\(/);
+    expect(fuentes.pagina).toMatch(/if \(!puedeVerRuta\(rol, contenido\.rutaReal, perfil\)\)/);
   });
 
   it('el componente es accesible: encabezado, región con nombre y la etiqueta «Próximamente»', () => {
@@ -49,13 +56,18 @@ describe('un módulo sin anuncio', () => {
 });
 
 describe('el contenido por módulo', () => {
-  it('hay uno por cada módulo «próximamente» (ninguno hoy: A4/A5 se encendieron el 18-oct-2026)', () => {
-    expect(Object.keys(CONTENIDO_PROXIMAMENTE).sort()).toEqual([...MODULOS_PROXIMAMENTE_PERFIL].sort());
-    for (const [modulo, c] of Object.entries(CONTENIDO_PROXIMAMENTE)) {
-      expect(RUTAS_PERFIL_CINCO_AGENTES[c!.rutaReal], modulo).toBe(modulo);
-      expect(rutaProximamenteEnPerfil('cinco_agentes', c!.rutaReal), modulo).toBe(true);
-      expect(c!.puntos.length).toBeGreaterThanOrEqual(3);
-      expect(c!.queHara.length).toBeGreaterThan(20);
+  it('hay uno por cada uno de los seis agentes (cualquier flota puede tener cualquiera en «Próximamente», 1038)', () => {
+    expect(Object.keys(CONTENIDO_PROXIMAMENTE).sort()).toEqual([...AGENTES_CLIENTE].sort());
+    for (const agente of AGENTES_CLIENTE) {
+      const c = CONTENIDO_PROXIMAMENTE[agente];
+      // La pantalla real es la casa del agente, y marcarlo la manda aquí.
+      expect(c.rutaReal, agente).toBe(RUTAS_POR_AGENTE[agente][0]);
+      expect(agenteProximamenteDeRuta(c.rutaReal, [agente]), agente).toBe(agente);
+      expect(rutaProximamente(agente)).toBe(`/dashboard/proximamente/${agente}`);
+      const texto = textoProximamente(agente, trDashboardAEs);
+      expect(texto.nombre).not.toContain('prox.');
+      expect(texto.puntos.length).toBeGreaterThanOrEqual(3);
+      expect(texto.queHara.length).toBeGreaterThan(20);
     }
   });
 });

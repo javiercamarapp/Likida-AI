@@ -1,24 +1,25 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
-import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
-import { puedeVerRuta, rutaProximamenteEnPerfil, type ModuloPerfil } from '@/lib/auth/visibilidad';
+import { perfilDeTenant, agentesProximamenteDeTenant } from '@/lib/auth/perfil_tenant';
+import { inicioDe, puedeVerRuta } from '@/lib/auth/visibilidad';
+import type { AgenteCliente } from '@/lib/auth/roles';
 import { getT } from '@/lib/i18n/servidor';
 import { sufijoTenant } from '../../sufijo';
 import { Proximamente } from '../proximamente';
-import { CONTENIDO_PROXIMAMENTE } from '../contenido';
+import { CONTENIDO_PROXIMAMENTE, textoProximamente } from '../contenido';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * «PRÓXIMAMENTE» (fase 1 del perfil `cinco_agentes`): la página que se sirve en
- * lugar de la pantalla real de un módulo que todavía no se enciende para la
- * cuenta (vigía y conductor). SIN DATOS: lo único que lee es la sesión y el
- * perfil de la flota; el contenido es texto fijo (`contenido.ts`).
+ * «PRÓXIMAMENTE» POR FLOTA (1038): la página que se sirve en lugar de la pantalla real de un agente que la flota todavía no enciende.
+ * SIN DATOS: lo único que lee es la sesión, el perfil y la lista de agentes en «Próximamente» de la flota; el contenido es texto fijo
+ * (`contenido.ts`).
  *
- *  · Sin perfil, o con el módulo ya encendido → manda a la pantalla real.
- *  · Un rol que no podría ver la pantalla real tampoco ve este anuncio.
- *  · Se gatea con `/dashboard` (siempre permitido bajo el perfil): no hay bucle.
+ *  · Con el agente ya encendido → manda a la pantalla real.
+ *  · Un rol que no podría ver la pantalla real tampoco ve este anuncio (va a su casa).
+ *  · Se gatea con `/dashboard` (T-PER-11, `scripts/perfil/matriz-superficies.mjs`). Los roles de agente no la abren: si la flota tiene
+ *    su agente en «Próximamente», `exigirRutaDePerfil` los manda a sus notificaciones y su menú enseña la etiqueta sin enlace.
  */
 export default async function PaginaProximamente({
   params, searchParams,
@@ -27,18 +28,18 @@ export default async function PaginaProximamente({
   searchParams: Promise<{ vista?: string; tenant?: string; rol?: string }>;
 }) {
   const [{ modulo }, sp] = await Promise.all([params, searchParams]);
-  const contenido = CONTENIDO_PROXIMAMENTE[modulo as ModuloPerfil];
+  const contenido = Object.hasOwn(CONTENIDO_PROXIMAMENTE, modulo) ? CONTENIDO_PROXIMAMENTE[modulo as AgenteCliente] : undefined;
   // Un módulo sin anuncio es una ruta que no existe: 404 de verdad (igual que cualquier otra URL desconocida del panel), no un 200 con un vacío.
   if (!contenido) notFound();
 
   const { tenantId, rol } = await resolverTenantEfectivo('/dashboard', sp);
   const sufijo = sufijoTenant(sp);
-  const perfil = await perfilDeTenant(tenantId);
-  if (!perfil || !rutaProximamenteEnPerfil(perfil, contenido.rutaReal)) redirect(`${contenido.rutaReal}${sufijo}`);
-  if (!puedeVerRuta(rol, contenido.rutaReal)) redirect('/dashboard');
+  const [perfil, proximos] = await Promise.all([perfilDeTenant(tenantId), agentesProximamenteDeTenant(tenantId)]);
+  if (!puedeVerRuta(rol, contenido.rutaReal, perfil)) redirect(`${inicioDe(rol, perfil)}${sufijo}`);
+  if (!proximos.includes(modulo as AgenteCliente)) redirect(`${contenido.rutaReal}${sufijo}`);
 
   const { t } = await getT('dashboard_a');
-  return <Proximamente contenido={contenido} hrefResumen={`/dashboard${sufijo}`} t={t} />;
+  return <Proximamente contenido={textoProximamente(modulo as AgenteCliente, t)} hrefResumen={`/dashboard${sufijo}`} t={t} />;
 }
 
 export async function generateMetadata(): Promise<Metadata> {
