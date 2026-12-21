@@ -530,3 +530,17 @@ describe('N1 — Mi perfil reconoce el factor del superadmin autorizado', () => 
     expect(JSON.stringify(arbol)).toContain('FACTOR-NO-RECONOCIDO');
   });
 });
+
+// Fase 4d: «Clientes MCP» se retiró del cliente; la sección solo existe para el superadmin.
+describe('Fase 4d — Mi perfil sin clientes MCP para el cliente', () => {
+  const ids = (arbol: ReactElement) => ((arbol.props as { secciones?: Array<{ id: string }> }).secciones ?? []).map((x) => x.id);
+  it('el dueño ve perfil, segundo factor y sesiones, sin la sección MCP', async () => {
+    const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
+    expect(ids(arbol)).toEqual(['perfil', 'mfa', 'sesiones']);
+  });
+  it('el superadmin la conserva', async () => {
+    sesion = { userId: 'u-sa', tenantId: 't-demo', rol: 'superadmin', nombre: 'SA', avatarUrl: null };
+    const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
+    expect(ids(arbol)).toContain('mcp');
+  });
+});
