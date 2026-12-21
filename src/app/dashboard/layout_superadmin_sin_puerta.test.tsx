@@ -27,7 +27,11 @@ vi.mock('./recorridos', () => ({ onboardingDeLaSesion: () => null }));
 const getSessionTenant = vi.fn();
 vi.mock('@/lib/auth/session', () => ({ getSessionTenant: (...a: unknown[]) => getSessionTenant(...a) }));
 const perfilDeTenant = vi.fn(async (_t?: string | null) => null);
-vi.mock('@/lib/auth/perfil_tenant', () => ({ perfilDeTenant: (t?: string | null) => perfilDeTenant(t) }));
+const agentesProximamenteDeTenant = vi.fn(async (_t?: string | null) => [] as string[]);
+vi.mock('@/lib/auth/perfil_tenant', () => ({
+  perfilDeTenant: (t?: string | null) => perfilDeTenant(t),
+  agentesProximamenteDeTenant: (t?: string | null) => agentesProximamenteDeTenant(t),
+}));
 vi.mock('@/lib/auth/version_ui', () => ({ versionUi: async () => 'v2' }));
 const veredictoMfaDeSesion = vi.fn(async (_s: { rol: string }): Promise<string> => 'ok');
 vi.mock('@/lib/auth/superadmin-mfa', () => ({ veredictoMfaDeSesion: (s: { rol: string }) => veredictoMfaDeSesion(s) }));
@@ -93,6 +97,8 @@ describe('DashboardLayout: superadmin sin pasar la puerta del segundo factor (F1
     await pintar();
     expect(leerSeleccionFlota).not.toHaveBeenCalled();
     expect(perfilDeTenant).toHaveBeenCalledWith(null);
+    // «Próximamente» (1038) se lee con la MISMA flota de menú: sin puerta, ninguna.
+    expect(agentesProximamenteDeTenant).toHaveBeenCalledWith(null);
   });
 
   it('si el veredicto no se puede calcular (Auth caído, cookies que lanzan), falla CERRADO: sin flotas, y la pantalla (Mi perfil) sigue pintando', async () => {
@@ -120,6 +126,7 @@ describe('DashboardLayout: el superadmin que SÍ pasó la puerta, el dueño y la
     expect(lecturasATenant.length).toBeGreaterThanOrEqual(2);
     expect(leerSeleccionFlota).toHaveBeenCalled();
     expect(perfilDeTenant).toHaveBeenCalledWith('t-1');
+    expect(agentesProximamenteDeTenant).toHaveBeenCalledWith('t-1');
   });
 
   it('el dueño de una flota nunca recibe la lista, solo el nombre de la suya, y no paga ni un veredicto del superadmin', async () => {
