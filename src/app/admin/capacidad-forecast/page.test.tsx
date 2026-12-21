@@ -52,11 +52,11 @@ it('proyecta el promedio diario × 30 sobre la VENTANA DE CALENDARIO, no solo d�
   });
   const html = await renderizar();
   // total 60 / 3 días de ventana = 20/día; × 30 = 600.
-  expect(html).toContain('últimos 3 días');
+  expect(html).toContain('(3 d medidos)');
   expect(html).toMatch(/\$?20\b/); // promedio diario
   expect(html).toMatch(/\$?600\b/); // proyección a 30 días
   // Fase 4f: promedio y proyección viven en la frase, la proyección declarada como estimado; fuera los límites nominales.
-  expect(html).toMatch(/La IA cuesta en promedio [^<]*20[^<]* al día en los últimos 3 días; a ese ritmo, unos [^<]*600[^<]* en 30 días \(estimado\)\./);
+  expect(html).toMatch(/Costo de IA: [^<]*20[^<]* al día en promedio \(3 d medidos\); a ese ritmo, unos [^<]*600[^<]* en 30 días \(estimado\)\./);
   expect(html).not.toContain('Capacidad &amp; Forecast');
 });
 

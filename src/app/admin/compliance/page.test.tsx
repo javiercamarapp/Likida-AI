@@ -192,11 +192,28 @@ it('F7: una lectura caída se DICE (no es «ninguna solicitud») y las cifras no
 });
 
 it('F7: una pendiente cuyo plazo ya pasó se marca «Vencida» y el formulario de responder sigue ahí (ARCO no se cierra por vencer)', async () => {
-  dobles.from.mockReturnValue(encadenar([{ ...SOLICITUD_PENDIENTE, vence_en: '2000-01-01' }]));
-  const pagina = await CompliancePage({ searchParams: Promise.resolve({}) });
-  const html = (await import('react-dom/server')).renderToStaticMarkup(pagina);
-  expect(html).toContain('Vencida');
-  expect(buscar(pagina, FormaConAviso)).toHaveLength(1);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-03-02T18:00:00Z'));
+  try {
+    // Recibida el jueves 1-ene-2026: 20 días hábiles = jueves 29-ene. Al lunes 2-mar lleva 22 días hábiles vencida.
+    dobles.from.mockReturnValue(encadenar([{ ...SOLICITUD_PENDIENTE, recibida_en: '2026-01-01T18:00:00Z' }]));
+    const pagina = await CompliancePage({ searchParams: Promise.resolve({}) });
+    const html = (await import('react-dom/server')).renderToStaticMarkup(pagina);
+    expect(html).toContain('Vencida hace 22 días hábiles');
+    expect(buscar(pagina, FormaConAviso)).toHaveLength(1);
+  } finally { vi.useRealTimers(); }
+});
+
+it('Fase 4f: cada solicitud dice los días hábiles que le quedan, contados desde su fecha real de registro', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-01-12T18:00:00Z'));
+  try {
+    // El plazo sale de recibida_en (1-ene → 29-ene), no del vence_en guardado. Del lunes 12-ene al jueves 29-ene: 13 días hábiles.
+    dobles.from.mockReturnValue(encadenar([{ ...SOLICITUD_PENDIENTE, recibida_en: '2026-01-01T18:00:00Z', vence_en: '2000-01-01' }]));
+    const html = (await import('react-dom/server')).renderToStaticMarkup(await CompliancePage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain('Quedan 13 días hábiles');
+    expect(html).toContain('Solicitudes ARCO por responder: 1; con el plazo legal de 20 días hábiles vencido: 0.');
+  } finally { vi.useRealTimers(); }
 });
 
 it('F7: la pantalla no imprime nombres internos (tablas, plantillas ni variables)', async () => {
@@ -211,5 +228,5 @@ it('D11/D12 (auditoría 11-nov, F26): sin solicitudes la tira se dibuja con pist
   expect(html).toContain('Sin solicitudes registradas');
   expect(html).toContain('data-estado="vacio"');
   expect(html).toMatch(/rv-tarjeta[\s\S]*Ninguna solicitud ARCO registrada/);
-  expect(html).toContain('Seguridad y datos');
+  expect(html).toContain('Privacidad'); // Fase 4f: el título es el de su pestaña en rutas.ts
 });

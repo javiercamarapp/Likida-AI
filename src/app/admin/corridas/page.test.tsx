@@ -116,7 +116,7 @@ it('F7: no imprime ids de corrida ni nombres internos de columnas', async () => 
 
 it('la frase de apoyo dice las corridas y los fallos de HOY, contados desde el inicio del día en México', async () => {
   const html = await renderizar();
-  expect(html).toContain('Hoy van 7 corridas; 2 terminaron en fallo.');
+  expect(html).toContain('Corridas de hoy: 7; terminaron en fallo: 2.');
   expect(dobles.getCalidadCorridas.mock.calls[0][0]).toMatch(/T00:00:00-06:00$/);
   expect(html).not.toContain('en esta página');
 });
@@ -124,7 +124,7 @@ it('la frase de apoyo dice las corridas y los fallos de HOY, contados desde el i
 it('si lo de hoy no se pudo leer, la frase cae a la genérica y las cifras lo dicen, sin ceros', async () => {
   dobles.getCalidadCorridas.mockRejectedValue(new Error('caída'));
   const html = await renderizar();
-  expect(html).not.toContain('Hoy van');
+  expect(html).not.toContain('Corridas de hoy:');
   expect(html).toContain('No se pudo leer lo de hoy.');
 });
 

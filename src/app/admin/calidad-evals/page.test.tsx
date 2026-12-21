@@ -31,7 +31,7 @@ beforeEach(() => {
 it('el título es el de la pestaña y la frase dice las corridas y los fallos de la semana', async () => {
   const html = await renderizar();
   expect(html).toContain('Resumen');
-  expect(html).toContain('En los últimos 7 días los agentes corrieron 10 veces y 0 corridas fallaron.');
+  expect(html).toContain('Últimos 7 días: corridas de agentes, 10; fallidas, 0.');
 });
 
 it('no repite las cifras de Exámenes ni de Pruebas reales, ni la caja de lo que no se sabe', async () => {
@@ -44,7 +44,7 @@ it('una base caída de corridas no se ve como "cero corridas" (son dos afirmacio
   const html = await renderizar();
   expect(html).toContain('No se pudieron leer las corridas — esto NO significa que no haya fallos');
   expect(html).not.toContain('Cero corridas en la ventana');
-  expect(html).not.toContain('corrieron');
+  expect(html).not.toContain('Últimos 7 días:');
 });
 
 it('cero corridas DE VERDAD (lectura ok, total=0) dice que no corrieron, no que estén sanos', async () => {

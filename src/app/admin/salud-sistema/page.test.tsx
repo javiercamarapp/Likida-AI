@@ -174,7 +174,7 @@ it('Vercel siempre se marca "No medido" — nunca un verde de adorno que sólo p
 it('Fase 4f: la frase cuenta las piezas medidas que están bien y las que piden atención', async () => {
   process.env.CRON_SECRET = 'x';
   const html = await renderizar();
-  expect(html).toMatch(/Ahora mismo \d+ de \d+ piezas medidas están bien y \d+ piden atención\./);
+  expect(html).toMatch(/Ahora \d+ de \d+ piezas medidas están bien; piden atención: \d+\./);
 });
 
 it('Fase 4f: los relojes no se cuentan aquí; sus cifras viven en la pestaña Relojes', async () => {
