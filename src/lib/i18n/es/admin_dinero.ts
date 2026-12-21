@@ -569,4 +569,8 @@ export const admin_dinero = {
   'din4f.cf_frase': '{n} de {m} flotas tienen plan asignado y {c} de {p} planes se pueden contratar.',
   'din4f.cf_frase_flotas': '{n} de {m} flotas tienen plan asignado.',
   'din4f.fa_frase': 'En el periodo: {facturado} facturado y {cobrado} cobrado.',
+  // Fase 4f: Adquisición (Reportes) se llama como su pestaña y abre con su cifra real.
+  'din4f.ad_titulo': 'Adquisición',
+  'din4f.ad_frase': 'Prospectos en el embudo: {p}; flotas dadas de alta: {a}, de pago: {d}.',
+  'din4f.ad_cifras': 'Adquisición y activación',
 } as const;

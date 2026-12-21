@@ -570,4 +570,7 @@ export const admin_dinero: Record<keyof typeof admin_dineroEs, string> = {
   'din4f.cf_frase': '{n} of {m} fleets have a plan assigned and {c} of {p} plans can be subscribed to.',
   'din4f.cf_frase_flotas': '{n} of {m} fleets have a plan assigned.',
   'din4f.fa_frase': 'In the period: {facturado} invoiced and {cobrado} collected.',
+  'din4f.ad_titulo': 'Acquisition',
+  'din4f.ad_frase': 'Prospects in the funnel: {p}; fleets signed up: {a}, paying: {d}.',
+  'din4f.ad_cifras': 'Acquisition and activation',
 };
