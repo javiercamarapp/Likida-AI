@@ -260,6 +260,15 @@ export async function costoIaPorDiaDesde(desdeIso: string): Promise<Array<{ dia:
 }
 
 /**
+ * El mismo resumen con su desglose, para Costo de IA: por día (UTC) y por fase y modelo desde un instante, SIN redondear.
+ * Es el gasto del PRODUCTO (`llm_costo`, todas las flotas). LANZA si la base no responde: un cero aquí diría que la IA salió gratis.
+ */
+export async function costoIaDesde(desdeIso: string): Promise<Pick<ResumenCostoIa, 'porDia' | 'porFaseModelo'>> {
+  const { porDia, porFaseModelo } = await traerResumenCostoIa(desdeIso, null);
+  return { porDia, porFaseModelo };
+}
+
+/**
  * El costo de IA de UNA flota (histórico y 30 días) — para la ficha 360.
  * Reusa la agregación SQL global y toma la fila del tenant: dos llamadas al
  * RPC, cero recorridos de llm_costo por JS. LANZA si la base no responde.

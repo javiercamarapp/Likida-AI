@@ -3,146 +3,131 @@ import { beforeEach, expect, it, vi } from 'vitest';
 // A37-S05-01/S06-01: la página ahora llama su propia puerta; aquí la sesión es de superadmin.
 vi.mock('@/lib/auth/guard', () => ({ requireSuperadmin: vi.fn(async () => ({ rol: 'superadmin', tenantId: null, nombre: 'Prueba' })) }));
 
-// ═══════════════════════════════════════════════════════════════════════════
-// /admin/consumo — CERO cobertura de la PÁGINA (getResumenNegocio y
-// getConsumoPorAgente/getPresupuestoPorProposito ya tienen prueba propia).
-// Sin server actions. Lo real que se vigila: resiliencia POR SECCIÓN —
-// r/consumo/proposito caen cada uno por su lado, así que con la 0123 o la
-// 0244 sin aplicar, la mitad que SÍ funciona sigue viva y lo dice — nunca
-// pinta ceros donde en realidad no se pudo leer.
-// ═══════════════════════════════════════════════════════════════════════════
-
+// /admin/consumo — cuánto cuesta la IA y si se va a pasar del tope. Lo que se vigila: el gasto del producto y el de los agentes de Likida caen
+// cada uno por su lado; un total al que le falta una parte es «sin dato», nunca una suma a medias ni un cero.
 const dobles = vi.hoisted(() => ({
-  getResumenNegocio: vi.fn(),
+  costoIaDesde: vi.fn(),
+  getTechosIa: vi.fn(),
   getConsumoPorAgente: vi.fn(),
-  getPresupuestoPorProposito: vi.fn(),
   leerEstadoCreditoIa: vi.fn(),
   avisosEncendidos: vi.fn(),
   listarAlertasTope: vi.fn(),
 }));
 
-vi.mock('@/lib/admin/negocio', () => ({ getResumenNegocio: dobles.getResumenNegocio }));
-vi.mock('@/lib/admin/consumo', () => ({ getConsumoPorAgente: dobles.getConsumoPorAgente, getPresupuestoPorProposito: dobles.getPresupuestoPorProposito }));
+vi.mock('@/lib/admin/negocio', () => ({ costoIaDesde: dobles.costoIaDesde }));
+vi.mock('@/lib/admin/consumo', () => ({ getConsumoPorAgente: dobles.getConsumoPorAgente }));
 vi.mock('@/lib/admin/estado-ia', async (importar) => ({
   ...(await importar<typeof import('@/lib/admin/estado-ia')>()),
   leerEstadoCreditoIa: dobles.leerEstadoCreditoIa,
   avisosDeTopeEncendidos: dobles.avisosEncendidos,
 }));
 vi.mock('@/lib/llm/repo', () => ({ listarAlertasTopeRecientes: dobles.listarAlertasTope }));
-vi.mock('@/lib/admin/techo_ia', async (importar) => ({ ...(await importar<typeof import('@/lib/admin/techo_ia')>()), getTechosIa: async () => ({ filas: [], pisoUsd: 5, truncado: false, gastoIlegible: false }) }));
+vi.mock('@/lib/admin/techo_ia', async (importar) => ({ ...(await importar<typeof import('@/lib/admin/techo_ia')>()), getTechosIa: dobles.getTechosIa }));
+vi.mock('@/lib/saludo', async (importar) => ({ ...(await importar<typeof import('@/lib/saludo')>()), ahoraMs: () => Date.parse('2026-11-16T15:00:00Z') }));
 vi.mock('./acciones-techo', () => ({ guardarTechoIa: async () => {} }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 
 import ConsumoPage from './page';
 
-async function renderizar() { return renderToStaticMarkup(await ConsumoPage()); }
-
-const R_OK = {
-  costoIaUsd: 120, tokensIn: 1000, tokensOut: 500, tendenciaCosto: -0.1, tendenciaTokens: 0.05,
-  porDia: [{ dia: '2026-01-01', costoUsd: 10 }, { dia: '2026-01-02', costoUsd: 12 }],
-  viajesProcesados: 10,
-  porModelo: [{ modelo: 'gpt-5', n: 10, costoUsd: 5 }],
-  porFase: [{ fase: 'ocr', n: 10, costoUsd: 5 }],
-  flotas: [{ id: 't-1', nombre: 'Flota A', viajes: 10, costoIaUsd: 5 }, { id: 't-2', nombre: 'Flota B', viajes: 20, costoIaUsd: 15 }],
+const renderizar = async (sp: Record<string, string> = {}) => renderToStaticMarkup(await ConsumoPage({ searchParams: Promise.resolve(sp) }));
+const PRODUCTO = {
+  porDia: [{ dia: '2026-11-15', costoUsd: 10, tokens: 1 }, { dia: '2026-11-16', costoUsd: 12, tokens: 1 }],
+  porFaseModelo: [{ fase: 'ocr', modelo: 'modelo-a', n: 10, costoUsd: 16 }, { fase: 'chat', modelo: 'modelo-b', n: 4, costoUsd: 6 }],
 };
-const CONSUMO_OK = {
-  agentes: [{ agente: 'analista', estado: 'vivo', runnerHabilitado: true, corridas30d: 100, fallos30d: 2, gastado30dUsd: 3, techoDiaUsd: 1, pctTechoHoy: 50 }],
+const AGENTES = {
+  agentes: [{ agente: 'analista', nombre: 'Analista', estado: 'vivo', runnerHabilitado: true, corridas30d: 100, fallos30d: 2, gastado30dUsd: 3, gastadoHoyUsd: 0.5, techoDiaUsd: 1, pctTechoHoy: 50 }],
   insights: [{ tipo: 'problema', titulo: 'Techo excedido', detalle: 'x' }, { tipo: 'recomendacion', titulo: 'Baja el modelo', detalle: 'y' }],
 };
-const PROPOSITO_OK = {
-  topeTenantDiaUsd: 10, reservaInteractivoUsd: 7, fraccionReserva: 0.7,
-  filas: [{ tenantId: 't-1', tenantNombre: 'Flota A', proposito: 'interactivo', n: 5, liquidadoUsd: 1, reservadoVivoUsd: 0.5 }],
+const TECHOS = {
+  filas: [
+    { tenantId: 't-1', nombre: 'Flota A', topeUsd: 10, origen: 'plan', declaradoUsd: null, usadoHoyUsd: 9, pctUsado: 90 },
+    { tenantId: 't-2', nombre: 'Flota B', topeUsd: 30, origen: 'piso', declaradoUsd: null, usadoHoyUsd: 1, pctUsado: 3 },
+  ],
+  pisoUsd: 5, truncado: false, gastoIlegible: false,
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  dobles.getResumenNegocio.mockResolvedValue(R_OK);
-  dobles.getConsumoPorAgente.mockResolvedValue(CONSUMO_OK);
-  dobles.getPresupuestoPorProposito.mockResolvedValue(PROPOSITO_OK);
+  dobles.costoIaDesde.mockResolvedValue(PRODUCTO);
+  dobles.getConsumoPorAgente.mockResolvedValue(AGENTES);
+  dobles.getTechosIa.mockResolvedValue(TECHOS);
   dobles.leerEstadoCreditoIa.mockResolvedValue({ clave: 'ok', restanteUsd: 42 });
   dobles.avisosEncendidos.mockReturnValue(true);
   dobles.listarAlertasTope.mockResolvedValue([]);
 });
 
-it('si TODO falla (resumen y consumo por agente), la página entera dice que no se pudo leer — nunca "$0 gastado"', async () => {
-  dobles.getResumenNegocio.mockRejectedValueOnce(new Error('caída'));
+it('el costo de 30 días suma el producto y los agentes, y dice cuánto es de cada uno; pide 30 días justos', async () => {
+  const html = await renderizar();
+  expect(dobles.costoIaDesde).toHaveBeenCalledWith('2026-10-18T00:00:00.000Z');
+  expect(html).toContain('US$25.00');
+  expect(html).toContain('Producto US$22.00 · agentes de Likida US$3.00');
+});
+
+it('hoy = lo de las flotas más lo de los agentes; el uso del tope es contra la suma de los topes', async () => {
+  const html = await renderizar();
+  expect(html).toContain('US$10.50');
+  expect(html).toContain('25%');
+  expect(html).toContain('Flotas arriba del 80 %: 1');
+});
+
+it('si una de las dos lecturas cae, el total es «sin dato» y la otra mitad sigue viva', async () => {
+  dobles.costoIaDesde.mockRejectedValueOnce(new Error('caída'));
+  const sinProducto = await renderizar();
+  expect(sinProducto).toContain('Producto sin dato · agentes de Likida US$3.00');
+  expect(sinProducto).toContain('No se pudo leer el gasto del producto');
+  expect(sinProducto).toContain('Analista');
+  dobles.getConsumoPorAgente.mockRejectedValueOnce(new Error('caída'));
+  const sinAgentes = await renderizar();
+  expect(sinAgentes).toContain('La medición por agente no se pudo leer');
+  expect(sinAgentes).toContain('Lectura de comprobantes');
+  expect(sinAgentes).not.toContain('US$25.00');
+});
+
+it('si todo falla lo dice arriba: no significa que la IA salga gratis', async () => {
+  dobles.costoIaDesde.mockRejectedValueOnce(new Error('caída'));
   dobles.getConsumoPorAgente.mockRejectedValueOnce(new Error('caída'));
   const html = await renderizar();
-  expect(html).toContain('No se pudo leer el consumo');
   expect(html).toContain('NO significa que la IA salga gratis');
+  expect(html).not.toContain('US$0.00');
 });
 
-it('si SOLO el resumen (llm_costo) falla, la sección de agentes sigue viva por su lado', async () => {
-  dobles.getResumenNegocio.mockRejectedValueOnce(new Error('caída'));
+it('el gasto de hoy ilegible o recortado no se vuelve un uso del tope inventado', async () => {
+  dobles.getTechosIa.mockResolvedValue({ ...TECHOS, gastoIlegible: true, filas: TECHOS.filas.map((f) => ({ ...f, usadoHoyUsd: null, pctUsado: null })) });
   const html = await renderizar();
-  expect(html).toContain('No disponible ahora. No es cero.'); // la cifra del gasto del producto cae en error, no en cero
-  expect(html).toContain('Analista'); // la tabla de agentes sí se pintó
+  expect(html).not.toContain('Flotas arriba del 80 %');
+  expect(html).toContain('sin medir');
 });
 
-it('si SOLO el consumo por agente (migración 0123) falla, el resumen de negocio sigue vivo', async () => {
-  dobles.getConsumoPorAgente.mockRejectedValueOnce(new Error('caída'));
-  const html = await renderizar();
-  expect(html).toContain('La medición por agente no se pudo leer');
-  expect(html).not.toMatch(/migración 0\d{3}/);
-  expect(html).toContain('Flota A'); // la tabla por flota (de r) sí se pintó
+it('la tabla trae fases del producto y agentes con su participación, de mayor a menor', async () => {
+  const html = (await renderizar()).split('Por agente')[1];
+  expect(html.indexOf('Lectura de comprobantes')).toBeLessThan(html.indexOf('Analista'));
+  expect(html).toContain('64%'); // 16 de 25
+  expect(html).toContain('Agente de Likida · 100 corridas, 2 con fallo');
 });
 
-it('si el presupuesto por propósito (migración 0244) falla, el resto de la página sigue viva', async () => {
-  dobles.getPresupuestoPorProposito.mockRejectedValueOnce(new Error('caída'));
-  const html = await renderizar();
-  expect(html).toContain('No se pudo leer el gasto por propósito');
-  expect(html).not.toMatch(/migración 0\d{3}/);
-  expect(html).toContain('Analista');
+it('el filtro por modelo solo aplica al producto y dice que los agentes no se listan', async () => {
+  const html = await renderizar({ modelo: 'modelo-a' });
+  expect(html).toContain('Lectura de comprobantes');
+  expect(html).toContain('no se listan los agentes de Likida');
+  expect(html).not.toContain('Agente de Likida · 100 corridas');
+  expect(await renderizar({ modelo: 'otro' })).toContain('Agente de Likida · 100 corridas');
 });
 
-it('los insights se separan: "problema" arriba de todo, el resto abajo en su propia sección', async () => {
-  const html = await renderizar();
-  const idxProblema = html.indexOf('Techo excedido');
-  const idxTabla = html.indexOf('Por agente, gasto medido');
-  const idxRecomendacion = html.indexOf('Baja el modelo');
-  expect(idxProblema).toBeGreaterThan(-1);
-  expect(idxProblema).toBeLessThan(idxTabla); // problema va ANTES de la tabla de agentes
-  expect(idxRecomendacion).toBeGreaterThan(idxTabla); // recomendación va DESPUÉS
+it('sin llamadas en 30 días lo dice en vez de pintar barras en cero', async () => {
+  dobles.costoIaDesde.mockResolvedValue({ porDia: [], porFaseModelo: [] });
+  expect(await renderizar()).toContain('No hay llamadas de IA registradas en los últimos 30 días.');
 });
 
-it('sin flotas dadas de alta (lectura ok, arreglo vacío) dice eso, no "no se pudo leer"', async () => {
-  dobles.getResumenNegocio.mockResolvedValue({ ...R_OK, flotas: [] });
-  const html = await renderizar();
-  expect(html).toContain('Sin flotas dadas de alta');
-  expect(html).not.toContain('No se pudo leer el costo por flota');
+it('muchos días sin llamadas se avisan', async () => {
+  dobles.costoIaDesde.mockResolvedValue({ ...PRODUCTO, porDia: [{ dia: '2026-11-01', costoUsd: 3, tokens: 1 }] });
+  expect(await renderizar()).toContain('Sin llamadas de IA registradas desde hace 15 días');
 });
 
-it('las flotas se ordenan por costo de IA descendente, no por orden de llegada', async () => {
-  const html = (await renderizar()).split('Por flota, costo de IA histórico')[1];
-  expect(html.indexOf('Flota B')).toBeLessThan(html.indexOf('Flota A')); // B ($15) antes que A ($5)
-});
-
-it('sin historial de días suficiente, no intenta pintar una gráfica de un solo punto', async () => {
-  dobles.getResumenNegocio.mockResolvedValue({ ...R_OK, porDia: [{ dia: '2026-01-01', costoUsd: 10 }] });
-  const html = await renderizar();
-  expect(html).toContain('Sin historial suficiente');
-});
-
-it('hoy nadie ha gastado por propósito (filas vacías) lo dice explícito, distinto de "no se pudo leer"', async () => {
-  dobles.getPresupuestoPorProposito.mockResolvedValue({ ...PROPOSITO_OK, filas: [] });
-  const html = await renderizar();
-  expect(html).toContain('Hoy nadie ha gastado todavía');
-});
-
-it('A37-S05-02: el costo por flota se rotula HISTÓRICO, no "ventana (7 días)"', async () => {
-  const html = await renderizar();
-  expect(html).toContain('costo de IA histórico');
-  expect(html).not.toContain('ventana (7 días)');
-});
-
-// ── Lo nuevo de la fase: crédito del proveedor (402) y avisos de tope 80 / 100 % ─────────────────────────────────────────────
-
-it('crédito agotado (402): aviso de error arriba de todo y la cifra dice IA caída — no un saldo', async () => {
+it('crédito agotado (402): aviso crítico arriba de las cifras y la cifra dice «IA caída», no un saldo', async () => {
   dobles.leerEstadoCreditoIa.mockResolvedValue({ clave: 'sin_saldo', restanteUsd: null });
   const html = await renderizar();
-  expect(html).toContain('Crédito de IA agotado (402)');
   expect(html).toContain('IA caída');
-  expect(html.indexOf('Crédito de IA agotado (402)')).toBeLessThan(html.indexOf('Gastado en IA'));
+  expect(html.indexOf('Crédito de IA agotado (402)')).toBeLessThan(html.indexOf('Costo de 30 días'));
 });
 
 it('si no se pudo comprobar el crédito, lo dice y NO afirma que haya saldo', async () => {
@@ -152,77 +137,34 @@ it('si no se pudo comprobar el crédito, lo dice y NO afirma que haya saldo', as
   expect(html).not.toContain('Con crédito');
 });
 
-it('con crédito y saldo reportado, la cifra es el saldo del proveedor', async () => {
-  const html = await renderizar();
-  expect(html).toContain('Crédito del proveedor');
-  expect(html).toContain('$42.00');
-  expect(html).not.toContain('IA caída');
+it('con saldo reportado, la cifra es la del proveedor', async () => {
+  expect(await renderizar()).toContain('US$42.00');
 });
 
-it('los avisos de tope registrados se listan con su nivel, su flota y su uso', async () => {
-  dobles.listarAlertasTope.mockResolvedValue([
-    { tenantId: 't-1', tenantNombre: 'Flota A', dia: '2026-11-08', nivel: 80, usoUsd: 8, topeUsd: 10, origenTope: 'plan', creadoEn: '2026-11-08T12:00:00Z' },
-    { tenantId: 't-2', tenantNombre: 'Flota B', dia: '2026-11-08', nivel: 100, usoUsd: 10, topeUsd: 10, origenTope: 'piso', creadoEn: '2026-11-08T15:00:00Z' },
-  ]);
+it('los avisos de tope se listan con flota, nivel y uso', async () => {
+  dobles.listarAlertasTope.mockResolvedValue([{ tenantId: 't-1', tenantNombre: 'Flota A', dia: '2026-11-08', nivel: 80, usoUsd: 8, topeUsd: 10, origenTope: 'plan', creadoEn: '2026-11-08T12:00:00Z' }]);
   const html = await renderizar();
-  expect(html).toContain('Avisos de tope');
   expect(html).toContain('80 %');
-  expect(html).toContain('100 %');
-  expect(html).toContain('08/11/2026');
+  expect(html).toContain('08/11/2026 · US$8.00 de US$10.00');
 });
 
-it('sin avisos y con los avisos APAGADOS, NO dice que ninguna flota cruzó su techo (no se sabe)', async () => {
+it('avisos APAGADOS: no afirma que ninguna flota cruzó su techo; ENCENDIDOS y vacíos, sí', async () => {
+  expect(await renderizar()).toContain('Ninguna flota cruzó el 80 %');
   dobles.avisosEncendidos.mockReturnValue(false);
   const html = await renderizar();
-  expect(html).toContain('Los avisos de tope están apagados');
   expect(html).toContain('no se sabe si alguna flota cruzó su techo');
   expect(html).not.toContain('Ninguna flota cruzó el 80 %');
 });
 
-it('sin avisos y con los avisos ENCENDIDOS, sí dice que ninguna flota cruzó el 80 %', async () => {
-  const html = await renderizar();
-  expect(html).toContain('Ninguna flota cruzó el 80 %');
-  expect(html).not.toContain('Los avisos de tope están apagados');
-});
-
-it('una lectura caída de los avisos se dice y no se pinta como «ninguno»', async () => {
+it('una lectura caída de los avisos no se pinta como «ninguno»', async () => {
   dobles.listarAlertasTope.mockRejectedValue(new Error('caída'));
   const html = await renderizar();
   expect(html).toContain('No se pudieron leer los avisos de tope');
   expect(html).not.toContain('Ningún aviso registrado');
 });
 
-it('muchos días sin ninguna llamada de IA registrada se avisan (el hueco del 15-oct al 7-nov)', async () => {
-  dobles.getResumenNegocio.mockResolvedValue({ ...R_OK, porDia: [{ dia: '2020-01-01', costoUsd: 3 }, { dia: '2020-01-02', costoUsd: 0 }] });
+it('la edición del techo por flota sigue en esta pantalla y un solo h1', async () => {
   const html = await renderizar();
-  expect(html).toContain('Sin llamadas de IA registradas desde hace');
-});
-
-it('el costo por viaje se estima y se rotula estimado; sin viajes procesados es «—», no $0', async () => {
-  const html = await renderizar();
-  expect(html).toContain('Costo por viaje procesado');
-  dobles.getResumenNegocio.mockResolvedValue({ ...R_OK, viajesProcesados: 0 });
-  const sinViajes = await renderizar();
-  expect(sinViajes).toContain('Aún no hay viajes procesados para estimarlo');
-});
-
-it('el gasto de hoy por flota y propósito se pinta apilado con el techo que lo limita (sin bloque de «lo que no se mide»)', async () => {
-  const html = await renderizar();
-  expect(html).toContain('Gasto de hoy por flota y propósito');
-  expect(html).toContain('rv-apcol');
-  expect(html).toContain('Interactivo (chofer y chats)');
-  expect(html).not.toContain('no se mide todavía');
-});
-
-it('la frase de arriba dice lo gastado hoy, y el techo por flota vive en la misma pantalla', async () => {
-  const html = await renderizar();
-  expect(html).toContain('Hoy van');
   expect(html).toContain('id="techos"');
-  expect(html).not.toContain('/admin/techo-ia');
-});
-
-it('sin gasto por propósito leído no se monta el apilado (tampoco con datos inventados)', async () => {
-  dobles.getPresupuestoPorProposito.mockRejectedValueOnce(new Error('caída'));
-  const html = await renderizar();
-  expect(html).not.toContain('rv-apcol');
+  expect(html.match(/<h1/g)).toHaveLength(1);
 });

@@ -7,10 +7,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // ═══════════════════════════════════════════════════════════════════════════
 
 const dobles = vi.hoisted(() => ({ getTechosIa: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 vi.mock('./acciones-techo', () => ({ guardarTechoIa: async () => {} }));
 
-import { TechosPorFlota, type ParamsTecho } from './techos';
+import { TechosPorFlota } from './techos';
 import { getT } from '@/lib/i18n/servidor';
 
 const fila = (sobre: Record<string, unknown> = {}) => ({
@@ -18,11 +18,12 @@ const fila = (sobre: Record<string, unknown> = {}) => ({
   declaradoUsd: 40, usadoHoyUsd: 18, pctUsado: 45, ...sobre,
 });
 const datos = (filas: unknown[], sobre: Record<string, unknown> = {}) => ({ filas, pisoUsd: 5, truncado: false, gastoIlegible: false, ...sobre });
-async function renderizar(sp: ParamsTecho = {}) {
+async function renderizar(sp: Record<string, string> = {}) {
   let datos = null;
   try { datos = await dobles.getTechosIa(); } catch { datos = null; }
   const { t } = await getT('admin_dinero');
-  return renderToStaticMarkup(<TechosPorFlota datos={datos} sp={sp} t={t} />);
+  const { t: tb } = await getT('admin_bo');
+  return renderToStaticMarkup(<TechosPorFlota datos={datos} sp={sp} t={t} tb={tb} />);
 }
 
 beforeEach(() => { dobles.getTechosIa.mockReset(); });
@@ -78,7 +79,7 @@ describe('Consumo de IA › Techo diario por flota', () => {
     const ajeno = await renderizar({ ok: '<img src=x onerror=alert(1)>' });
     expect(ajeno).not.toContain('onerror');
     // (El aviso administrativo fijo es informativo; lo que no puede aparecer es un aviso de éxito.)
-    expect(ajeno).not.toContain('rv-aviso" data-tono="ok"');
+    expect(ajeno).not.toContain('b-ok bo-respuesta');
   });
 
   it('la sección vive en Consumo de IA y /admin/techo-ia es un 308 hacia allá', async () => {
