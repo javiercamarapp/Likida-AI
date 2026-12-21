@@ -41,7 +41,7 @@ describe('ProveedorMarcoAdmin (PestanasHub del admin)', () => {
   it('el área sale de SECCIONES (la misma etiqueta que el sidebar)', () => {
     ruta = '/admin/crons';
     expect(areaDeRutaAdmin('/admin/agentes')).toBe('Sistema');
-    expect(areaDeRutaAdmin('/admin/consumo')).toBe('Finanzas');
+    expect(areaDeRutaAdmin('/admin/consumo')).toBe('Sistema');
     expect(areaDeRutaAdmin('/admin')).toBeNull();
     expect(paginaConMarco()).toContain('rv-encabezado__rotulo');
   });

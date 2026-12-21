@@ -252,6 +252,8 @@ it('A37-S20-08: la pantalla de pago pasa el desglose de IVA a las instrucciones 
 });
 
 it('Fase 4d: el dueño no ve el modo de prueba del cobro ni «sin conectar»; el superadmin sí ve el aviso del modo', async () => {
+  // Con una suscripción de cobro la pantalla sigue visible aunque Stripe no esté conectado; sin ella se funde con Agentes.
+  dobles.getSuscripcion.mockResolvedValue({ stripeSubscriptionId: 'sub_1', stripeCustomerId: 'cus_1', estado: 'activa', planClave: 'pro', planNombre: 'Pro', inicio: '2026-01-01', periodoFin: null, vencida: false });
   dobles.modoStripe.mockReturnValue('prueba');
   dobles.stripeConfigurado.mockReturnValue(false);
   const html = renderToStaticMarkup(await SuscripcionPage({ searchParams: SP }) as ReactElement);

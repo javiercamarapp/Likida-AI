@@ -324,3 +324,6 @@ html:has(.sk-app) .rv-toasts .rv-toast :is(.rv-aviso__icono,.rv-aviso__titulo){c
 /* ---------- Aviso «estás viendo el panel como…» del superadmin ---------- */
 .sk-col .rv-aviso.sk-previa{margin:4px var(--pad) 0;padding:10px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow-s);font-size:13px;color:var(--ink)}
 @media (max-width:860px){.sk-col .rv-aviso.sk-previa{margin:4px 14px 0}}
+
+/* El mapa del Inicio dentro de la columna izquierda: más bajo, para cerrar a la altura de la lista de agentes. */
+.stack>.sk-mapa-inicio .rv-mapa{height:300px;min-height:300px}

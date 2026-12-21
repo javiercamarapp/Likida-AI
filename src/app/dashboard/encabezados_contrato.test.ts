@@ -106,6 +106,11 @@ describe('el título es el nombre exacto de la entrada del menú', () => {
   const NOMBRE_ANTERIOR = new Map(TODAS_LAS_RUTAS.map((i) => [i.href, i.nombre]));
   // Ronda 4 de F26 (calco de Rovaq): en un hub el eyebrow es el grupo y el h1 es el nombre de la PESTAÑA («Operadores», «Mesa de control»).
   const NOMBRE_PESTANA = new Map(ENTRADAS_DASHBOARD.flatMap((e) => e.pestanas.map((p) => [p.href, p.nombre] as const)));
+  // Títulos del prototipo aprobado (21-dic-2026) que difieren del nombre corto del menú. Lista cerrada.
+  const TITULO_PROTOTIPO = new Map([
+    ['/dashboard/timbrado', 'Comprobantes de Carta Porte'], ['/dashboard/legal', 'Legal y privacidad'],
+    ['/dashboard/mi-perfil', 'Mi perfil y seguridad'], ['/dashboard/reglas', 'Mi perfil y seguridad'], ['/dashboard/arco', 'Mi perfil y seguridad'],
+  ]);
   it('cada vista que ES la pantalla de una entrada (o pestaña) titula con el nombre de su entrada', () => {
     const mal: string[] = [];
     let comparadas = 0;
@@ -120,9 +125,10 @@ describe('el título es el nombre exacto de la entrada del menú', () => {
       const titulo = tituloDeMarco(fuente(rel));
       if (titulo === null) continue; // título calculado (detalle)
       comparadas++;
-      if (titulo !== entrada && titulo !== anterior && titulo !== NOMBRE_PESTANA.get(href)) mal.push(`${rel}: «${titulo}» ≠ entrada «${entrada}» (ni su nombre anterior «${anterior}»)`);
+      if (titulo !== entrada && titulo !== anterior && titulo !== NOMBRE_PESTANA.get(href) && titulo !== TITULO_PROTOTIPO.get(href)) mal.push(`${rel}: «${titulo}» ≠ entrada «${entrada}» (ni su nombre anterior «${anterior}»)`);
     }
-    expect(comparadas).toBeGreaterThan(30);
+    // Con el rediseño muchas vistas titulan por su marco compartido (`MarcoLiquidaciones`…) o fueron fusionadas: quedan 15 con título propio.
+    expect(comparadas).toBeGreaterThanOrEqual(15);
     expect(mal).toEqual([]);
   });
 });
