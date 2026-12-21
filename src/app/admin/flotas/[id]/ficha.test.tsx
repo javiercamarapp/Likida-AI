@@ -17,33 +17,33 @@ const FICHA: FichaCliente = {
 
 it('Fase 4f: trae cinco secciones (la baja vive en Equipo, en una línea) y el slot de plan reubicado en "Plan y cobro"', () => {
   const html = renderToStaticMarkup(<Ficha360 f={FICHA} gestionPlan={<span>SLOT-PLAN</span>} />);
-  for (const s of ['Resumen', 'Equipo', 'Plan y cobro', 'Arranque y fiscal', 'Controles']) expect(html).toContain(s);
-  expect((html.match(/class="rv-ficha__seccion/g) ?? []).length).toBe(5);
+  for (const s of ['Resumen', 'Equipo', 'Plan y cobro', 'Arranque y fiscal']) expect(html).toContain(s);
+  expect((html.match(/<section id="ficha-/g) ?? []).length).toBe(4); // sin controles que administrar, la sección no se pinta vacía
   expect(html).not.toContain('id="ficha-baja"');
   expect(html).not.toContain('Suspender la flota completa en un paso');
   expect(html).not.toContain('class="adm-eyebrow"');
-  expect(html).toContain('SLOT-PLAN');
+  expect(html).toContain('Administrar el plan'); // el slot vive en su modal
 });
 
-it('el encabezado lleva el nombre de la flota, el volver (lo pone el esqueleto) y el acceso a su panel', () => {
+it('el encabezado lleva el nombre de la flota, el volver y el acceso a su panel', () => {
   const e = encabezadoFicha(FICHA);
   const html = renderToStaticMarkup(<>{e.acciones}</>);
   expect(e.titulo).toBe('ACME');
   expect(e.apoyo).toContain('Plan demo');
-  expect(e.volver.href).toBe('/admin/flotas');
+  expect(html).toContain('href="/admin/flotas"');
   expect(html).toContain('/dashboard?tenant=t-1&amp;rol=flota_admin');
 });
 
-it('las cuatro cifras de la ficha dicen "no disponible" cuando la lectura falló, nunca cero', () => {
+it('las cuatro cifras de la ficha dicen «No se pudo leer» cuando la lectura falló, nunca cero', () => {
   const cifras = cifrasFicha({ ...FICHA, operacion: null, consumoIa: null });
   expect(cifras).toHaveLength(4);
-  expect(cifras.every((c) => c.valor === null && c.estado === 'error')).toBe(true);
+  expect(cifras.every((c) => c.valor === null && c.sub === 'No se pudo leer')).toBe(true);
   expect(cifrasFicha(FICHA)[0].valor).toBe(3);
 });
 
-it('lo que no se pudo leer dice "no disponible", no cero', () => {
+it('lo que no se pudo leer lo dice, no pinta cero', () => {
   const html = renderToStaticMarkup(<Ficha360 f={{ ...FICHA, operacion: null, consumoIa: null, tickets: null, corridas: null }} personas={null} arranque={null} />);
-  expect(html).toContain('No disponible ahora');
+  expect(html).toContain('No se pudieron leer los tickets');
   expect(html).toContain('No se pudo leer el equipo');
   expect(html).toContain('No se pudo leer el arranque');
 });

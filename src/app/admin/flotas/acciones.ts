@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { crearFlota } from '@/lib/likida/administracion';
 import { mensajeDeFalla } from '../mensaje-falla';
@@ -9,6 +10,9 @@ import { pasoExtraSuperadmin } from '@/lib/admin/acciones_riesgo';
 import { altaDeUsuarioDesdeAdmin, fraseDeAlta } from '@/lib/auth/gestion_admin';
 import { gestionarSuscripcionDeFlota } from '@/lib/saas/asignar-plan';
 import { appUrl } from '@/lib/env';
+import { tenantDemo } from '@/lib/auth/tenant-demo';
+import { guardarSeleccionFlota, limpiarSeleccionFlota, anotarSeleccionEnBitacora, destinoSeguro } from '@/lib/auth/admin-context';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import type { ResultadoAccion } from '../ui/forma';
 
 import { getT } from '@/lib/i18n/servidor';
@@ -124,4 +128,32 @@ export async function accionFacilidad(_previo: ResultadoAccion, fd: FormData): P
   revalidatePath('/admin/flotas');
   revalidatePath(`/admin/flotas/${flotaId}`);
   return { ok: ded !== undefined ? t('flotas_acciones.declaracion_del_15_actualizada') : t('flotas_acciones.declaracion_del_15_borrada') };
+}
+
+// «Entrar como esta flota» (antes /admin/elegir-flota, fusionada en Flotas). Una server action es un endpoint POST: cada una vuelve a pedir
+// superadmin. La selección se firma y viaja httpOnly (`admin-context.ts`), y CADA entrada queda en `bitacora_auditoria`.
+
+const conError = (destino: string, error: 'flota' | 'firma') => `/admin/flotas?next=${encodeURIComponent(destino)}&error=${error}`;
+
+export async function entrarComoFlota(formData: FormData): Promise<void> {
+  const { userId } = await requireSuperadmin();
+  const crudo = String(formData.get('flota') ?? '').trim();
+  const destino = destinoSeguro(formData.get('next'));
+  const esDemo = crudo === 'demo';
+  const tenantId = esDemo ? tenantDemo() : crudo;
+  if (!esDemo) {
+    // Solo se firma una flota COMPROBADA: un id que no resuelve (o que no se pudo verificar) no se convierte en cookie. Fallar cerrado.
+    const { data: fila, error } = await supabaseAdmin().from('tenant').select('id').eq('id', tenantId).maybeSingle();
+    if (error || !fila) redirect(conError(destino, 'flota'));
+  }
+  if (!(await guardarSeleccionFlota(tenantId))) redirect(conError(destino, 'firma'));
+  await anotarSeleccionEnBitacora(userId, tenantId, esDemo);
+  // Se aterriza CON la flota en la URL, no solo en la cookie: con `?tenant=` la cinta «viendo como superadmin» sale desde el primer render.
+  redirect(`${destino}${destino.includes('?') ? '&' : '?'}${esDemo ? 'vista=demo' : `tenant=${encodeURIComponent(tenantId)}`}`);
+}
+
+export async function salirDeFlota(): Promise<void> {
+  await requireSuperadmin();
+  await limpiarSeleccionFlota();
+  redirect('/admin/flotas');
 }

@@ -5,16 +5,14 @@ import type { InterruptorPipelineTenant } from '@/lib/admin/negocio';
 import type { CasillaArranque } from '@/lib/admin/arranque';
 import type { Persona } from '@/lib/admin/personas';
 import { nombreDeRol } from '@/lib/auth/roles';
-import { BotonEnlace, Disclosure, EstadoVacio, FilaTarjetas, StatusChip, Tarjeta, TablaBase, type TonoEstado } from '../../../ui-v2/componentes';
-import type { PropsCifra } from '../../../ui-v2/graficas';
+import {
+  BotonEnlace, FilaLista, Insignia, Lista, Rejilla, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia,
+} from '@/app/ui-proto/piezas';
 import { FormaConAviso, type AccionDeForma } from '../../ui/forma';
 import { CampoTexto } from '../../../ui-v2/componentes/campos';
 import { SeccionInterruptores } from '../../observabilidad/interruptores-ui';
-import { uniformes } from '../../cifras-uniformes';
-import { observadas } from '../../sello-observado';
+import { BotonCapa } from '../../bo/capas-bo';
 import { SeccionesFicha } from './secciones';
-import '../../resumen.css';
-import '../../pulido-c.css';
 
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { trAdminFlotasEs } from '@/lib/i18n/tr_admin';
@@ -24,9 +22,9 @@ import { trAdminFlotasEs } from '@/lib/i18n/tr_admin';
 // jamás un cero con cara de medición (los null vienen del lector, sección por sección).
 // ═══════════════════════════════════════════════════════════════════════════
 
-const TONO_SUSCRIPCION: Record<string, TonoEstado> = { activa: 'ok', prueba: 'neutral', morosa: 'bad', pausada: 'warn', cancelada: 'bad' };
-const TONO_CORRIDA: Record<string, TonoEstado> = { ok: 'ok', parcial: 'warn', fallo: 'bad' };
-const TONO_CASILLA: Record<CasillaArranque['estado'], TonoEstado> = { ok: 'ok', pendiente: 'warn', sin_medir: 'muted' };
+const TONO_SUSCRIPCION: Record<string, TonoInsignia> = { activa: 'ok', prueba: 'alerta', morosa: 'critico', pausada: 'gris', cancelada: 'gris' };
+const TONO_CORRIDA: Record<string, TonoInsignia> = { ok: 'ok', parcial: 'alerta', fallo: 'critico' };
+const TONO_CASILLA: Record<CasillaArranque['estado'], TonoInsignia> = { ok: 'ok', pendiente: 'alerta', sin_medir: 'gris' };
 const rotuloCasilla = (t: TrDe<'admin_flotas'>): Record<CasillaArranque['estado'], string> => ({ ok: t('ficha.hecho'), pendiente: t('ficha.pendiente'), sin_medir: t('flotas_ficha.sin_dato') });
 // Fase 4f: cinco secciones; la baja vive dentro de Equipo (es persona por persona).
 export const SECCIONES_FICHA = ['resumen', 'equipo', 'plan', 'arranque', 'controles'] as const;
@@ -59,175 +57,171 @@ export function Ficha360({
   accionAgenteChofer?: AccionDeForma; t?: TrDe<'admin_flotas'>;
 }) {
 
+  const error = (texto: string) => <Vacio titulo={texto} icono="alert" />;
+  const senales = f.pmf === null ? null : [
+    { clave: 'pdf', medida: f.pmf.descargas.medida, texto: f.pmf.descargas.medida
+      ? t('flotas_ficha.pdf_de_liquidaciones_descargadas', { porCliente: numero(f.pmf.descargas.porCliente), liquidaciones: numero(f.pmf.descargas.liquidaciones), soloDemo: f.pmf.descargas.soloDemo > 0 ? t('px.solo_demo', { n: numero(f.pmf.descargas.soloDemo) }) : '' })
+      : t('flotas_ficha.pdf_sin_liquidaciones_que') },
+    { clave: 'sola', medida: f.pmf.comprobacionSola.medida, texto: f.pmf.comprobacionSola.medida
+      ? t('flotas_ficha.comprobacion_sola_de_viajes', { sinRecordatorio: numero(f.pmf.comprobacionSola.sinRecordatorio), liquidados: numero(f.pmf.comprobacionSola.liquidados) })
+      : t('flotas_ficha.comprobacion_sola_sin_viajes') },
+    { clave: 'tickets', medida: f.pmf.tickets.medida, texto: f.pmf.tickets.medida
+      ? t('flotas_ficha.tickets_abiertos_por_la', { delCliente: numero(f.pmf.tickets.delCliente), deLikida: numero(f.pmf.tickets.deLikida) })
+      : t('flotas_ficha.tickets_ninguno_todavia_a') },
+  ];
+
   const resumen = (
-    <div className="rv-pila">
-      <FilaTarjetas variante="6-6" className="adm-fila-alto-contenido">
-      <Tarjeta titulo={t('flotas_ficha.senales_de_uso')} estado={f.pmf ? 'ok' : 'error'} mensaje={t('flotas_ficha.no_se_pudieron_leer_4')}>
-        {f.pmf && (
-          <ul className="adm-res-lista adm-res-lista--tarjetas">
-            {[
-              { clave: 'pdf', medida: f.pmf.descargas.medida, texto: f.pmf.descargas.medida
-                ? t('flotas_ficha.pdf_de_liquidaciones_descargadas', { porCliente: numero(f.pmf.descargas.porCliente), liquidaciones: numero(f.pmf.descargas.liquidaciones), soloDemo: f.pmf.descargas.soloDemo > 0 ? ` (${numero(f.pmf.descargas.soloDemo)} solo demo, no cuentan)` : '' })
-                : t('flotas_ficha.pdf_sin_liquidaciones_que') },
-              { clave: 'sola', medida: f.pmf.comprobacionSola.medida, texto: f.pmf.comprobacionSola.medida
-                ? t('flotas_ficha.comprobacion_sola_de_viajes', { sinRecordatorio: numero(f.pmf.comprobacionSola.sinRecordatorio), liquidados: numero(f.pmf.comprobacionSola.liquidados) })
-                : t('flotas_ficha.comprobacion_sola_sin_viajes') },
-              { clave: 'tickets', medida: f.pmf.tickets.medida, texto: f.pmf.tickets.medida
-                ? t('flotas_ficha.tickets_abiertos_por_la', { delCliente: numero(f.pmf.tickets.delCliente), deLikida: numero(f.pmf.tickets.deLikida) })
-                : t('flotas_ficha.tickets_ninguno_todavia_a') },
-            ].map((x) => (
-              <li key={x.clave} className="adm-res-fila">
-                <div className="adm-res-fila__texto"><span className="adm-res-fila__titulo">{x.texto}</span></div>
-                <StatusChip tono={x.medida ? 'neutral' : 'muted'}>{x.medida ? t('a1r4.observado') : t('flotas_ficha.sin_dato')}</StatusChip>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Tarjeta>
-      <Tarjeta titulo={t('flotas_ficha.ultimas_corridas_de_agentes')} estado={f.corridas === null ? 'error' : 'ok'}
-        mensaje={t('flotas_ficha.no_se_pudieron_leer_2')}>
-        {f.corridas !== null && f.corridas.length === 0 ? <EstadoVacio contenido titulo={t('flotas_ficha.sin_corridas_de_agentes')} /> : <TablaBase tarjetaMovil
-          etiqueta={t('flotas_ficha.corridas_de_agentes_de')} filas={f.corridas ?? []} idFila={(c) => `${c.agente}-${c.fin}`}
-          columnas={[
-            { id: 'agente', titulo: t('flotas_ficha.agente'), principal: true, celda: (c) => c.agente },
-            { id: 'estado', titulo: t('flotas_ficha.estado'), celda: (c) => <StatusChip tono={TONO_CORRIDA[c.estado] ?? 'neutral'}>{c.estado}</StatusChip> },
-            { id: 'cuando', titulo: t('flotas_ficha.cuando'), alinear: 'der', celda: (c) => `${c.disparo} · ${fechaCorta(c.fin)}` },
-          ]}
-        />}
-      </Tarjeta>
-      </FilaTarjetas>
-      <FilaTarjetas variante="6-6" className="adm-fila-alto-contenido">
-      <Tarjeta titulo={t('flotas_ficha.origen')}>
-        {!f.origenLegible ? <p>{t('flotas_ficha.origen_ilegible_ahora_mismo')}</p>
-          : f.origen ? <p>{t('flotas_ficha.nacio_del_pipeline')} {f.origen.empresa} ({f.origen.fuente}{f.origen.cerradoEn ? `, cerrado ${fechaCorta(f.origen.cerradoEn)}` : ''}).</p>
-            : <p>{t('flotas_ficha.no_nacio_del_pipeline')}</p>}
-      </Tarjeta>
-      <Tarjeta titulo={t('flotas_ficha.soporte')} estado={f.tickets === null ? 'error' : 'ok'} mensaje={t('flotas_ficha.no_se_pudieron_leer')}
-        acciones={<BotonEnlace href="/admin/soporte" variante="secondary" tamano="sm">{t('flotas_ficha.ver_soporte')}</BotonEnlace>}>
-        {f.tickets !== null && f.tickets.length === 0 ? <EstadoVacio contenido titulo={t('flotas_ficha.sin_tickets_de_esta')} /> : <TablaBase tarjetaMovil
-          etiqueta={t('flotas_ficha.tickets_de_la_flota')} filas={(f.tickets ?? []).slice(0, 5)} idFila={(t) => t.id}
-          columnas={[
-            { id: 'asunto', titulo: t('flotas_ficha.asunto'), principal: true, celda: (t) => t.asunto },
-            { id: 'estado', titulo: t('flotas_ficha.estado'), alinear: 'der', celda: (t) => (
-              <StatusChip tono={t.estado === 'resuelto' ? 'ok' : t.horasRestantes !== null && t.horasRestantes < 0 ? 'bad' : 'neutral'}>{t.estado}</StatusChip>
-            ) },
-          ]}
-        />}
-      </Tarjeta>
-      </FilaTarjetas>
-    </div>
+    <>
+      <Rejilla cols="g2">
+        <Tarjeta titulo={t('flotas_ficha.senales_de_uso')}>
+          {senales === null ? error(t('flotas_ficha.no_se_pudieron_leer_4')) : (
+            <Lista>{senales.map((x) => <FilaLista key={x.clave} titulo={x.texto} fin={x.medida ? null : <SinDato texto={t('flotas_ficha.sin_dato')} />} />)}</Lista>
+          )}
+        </Tarjeta>
+        <Tarjeta titulo={t('flotas_ficha.soporte')} accion={<BotonEnlace href="/admin/soporte" variante="g" tam="sm">{t('flotas_ficha.ver_soporte')}</BotonEnlace>}>
+          {f.tickets === null ? error(t('flotas_ficha.no_se_pudieron_leer')) : f.tickets.length === 0 ? <Vacio titulo={t('flotas_ficha.sin_tickets_de_esta')} icono="help" /> : (
+            <Lista>
+              {f.tickets.slice(0, 5).map((x) => (
+                <FilaLista key={x.id} titulo={x.asunto}
+                  fin={<Insignia tono={x.estado === 'resuelto' ? 'ok' : x.horasRestantes !== null && x.horasRestantes < 0 ? 'critico' : 'gris'}>{x.estado}</Insignia>} />
+              ))}
+            </Lista>
+          )}
+        </Tarjeta>
+      </Rejilla>
+      <div className="mt">
+        <Tarjeta titulo={t('flotas_ficha.ultimas_corridas_de_agentes')} variante="flush">
+          {f.corridas === null ? error(t('flotas_ficha.no_se_pudieron_leer_2')) : (
+            <Tabla
+              etiqueta={t('flotas_ficha.corridas_de_agentes_de')} vacio={{ titulo: t('flotas_ficha.sin_corridas_de_agentes'), icono: 'agent' }}
+              columnas={[{ titulo: t('flotas_ficha.agente') }, { titulo: t('flotas_ficha.estado') }, { titulo: t('flotas_ficha.cuando') }]}
+              filas={f.corridas.map((c, i) => ({ clave: `${c.agente}-${c.fin}-${i}`, celdas: [<b key="a">{c.agente}</b>, <Insignia key="e" tono={TONO_CORRIDA[c.estado] ?? 'gris'}>{c.estado}</Insignia>, `${c.disparo} · ${fechaCorta(c.fin)}`] }))}
+            />
+          )}
+        </Tarjeta>
+      </div>
+      <p className="muted sm mt">
+        {!f.origenLegible ? t('flotas_ficha.origen_ilegible_ahora_mismo')
+          : f.origen ? `${t('flotas_ficha.nacio_del_pipeline')} ${f.origen.empresa} (${f.origen.fuente}${f.origen.cerradoEn ? ` · ${fechaCorta(f.origen.cerradoEn)}` : ''}).`
+            : t('flotas_ficha.no_nacio_del_pipeline')}
+      </p>
+    </>
   );
 
   const equipo = (
-    <Tarjeta
-      titulo={t('flotas_ficha.personas_de_esta_flota')}
-      estado={personas === null || personas === undefined ? 'error' : personas.length === 0 ? 'vacio' : 'ok'}
-      mensaje={personas === null || personas === undefined ? t('flotas_ficha.no_se_pudo_leer') : t('flotas_ficha.nadie_puede_entrar_todavia')}
-      detalle={t('flotas_ficha.da_de_alta_a')}
-    >
-      <TablaBase tarjetaMovil
-        etiqueta={t('flotas_ficha.personas_de_la_flota')} filas={personas ?? []} idFila={(p) => p.id}
-        columnas={[
-          { id: 'persona', titulo: t('flotas_ficha.persona'), principal: true, celda: (p) => <span>{p.nombre ?? '(sin nombre)'} <small>{p.email}</small></span> },
-          { id: 'rol', titulo: t('flotas_ficha.rol'), celda: (p) => nombreDeRol(p.rol) },
-          { id: 'estado', titulo: t('flotas_ficha.estado'), celda: (p) => (
-            <StatusChip tono={p.estado === 'activa' ? 'ok' : p.estado === 'baja' ? 'muted' : 'bad'}>
-              {p.estado === 'activa' ? 'Activa' : p.estado === 'baja' ? t('flotas_ficha.de_baja') : t('flotas_ficha.sin_cuenta_de_acceso')}
-            </StatusChip>
-          ) },
-          { id: 'acceso', titulo: t('flotas_ficha.ultimo_acceso'), alinear: 'der', celda: (p) => !accesoLegible ? t('flotas_ficha.sin_dato') : p.nuncaEntro ? t('flotas_ficha.nunca_entro') : p.ultimoAcceso ? fechaHoraMx(p.ultimoAcceso) : '—' },
-        ]}
-      />
-      {/* La baja (antes una sección aparte con un párrafo largo y un tercer botón a Equipo): una línea; el botón está en el encabezado. */}
-      <p className="adm-din-nota">{t('f4f.fi_baja')}</p>
-    </Tarjeta>
+    <>
+      <Tarjeta variante="flush" etiqueta={t('flotas_ficha.personas_de_esta_flota')}>
+        {personas === null || personas === undefined ? error(t('flotas_ficha.no_se_pudo_leer')) : (
+          <Tabla
+            etiqueta={t('flotas_ficha.personas_de_la_flota')}
+            vacio={{ titulo: t('flotas_ficha.nadie_puede_entrar_todavia'), sub: t('flotas_ficha.da_de_alta_a'), icono: 'users' }}
+            columnas={[{ titulo: t('flotas_ficha.persona') }, { titulo: t('flotas_ficha.rol') }, { titulo: t('flotas_ficha.estado') }, { titulo: t('flotas_ficha.ultimo_acceso') }]}
+            filas={personas.map((p) => ({
+              clave: p.id,
+              celdas: [
+                <span key="p"><b>{p.nombre ?? t('px.sin_nombre')}</b> <span className="muted sm">{p.email}</span></span>, nombreDeRol(p.rol),
+                <Insignia key="e" tono={p.estado === 'activa' ? 'ok' : p.estado === 'baja' ? 'gris' : 'critico'}>
+                  {p.estado === 'activa' ? t('px.activa') : p.estado === 'baja' ? t('flotas_ficha.de_baja') : t('flotas_ficha.sin_cuenta_de_acceso')}
+                </Insignia>,
+                !accesoLegible ? <SinDato texto={t('flotas_ficha.sin_dato')} /> : p.nuncaEntro ? t('flotas_ficha.nunca_entro') : p.ultimoAcceso ? fechaHoraMx(p.ultimoAcceso) : '—',
+              ],
+            }))}
+          />
+        )}
+      </Tarjeta>
+      <p className="muted sm mt">{t('f4f.fi_baja')}</p>
+    </>
   );
 
   const plan = (
-    <>
-      <Tarjeta titulo={t('flotas_ficha.plan_de_esta_flota')} estado={!f.suscripcionLegible ? 'error' : 'ok'} mensaje={t('flotas_ficha.no_se_pudo_leer_2')}>
-        {f.suscripcion ? (
-          <p>
-            <StatusChip tono={TONO_SUSCRIPCION[f.suscripcion.estado] ?? 'neutral'}>{f.suscripcion.estado}</StatusChip>{' '}
-            {f.suscripcion.planNombre} desde {fechaCorta(f.suscripcion.inicio)}
-          </p>
+    <Rejilla cols="g2">
+      <Tarjeta titulo={t('flotas_ficha.plan_de_esta_flota')}
+        accion={gestionPlan !== undefined ? <BotonCapa texto={t('flotas_ficha.administrar_el_plan')} titulo={t('flotas_ficha.administrar_el_plan')} tam="sm" icono="settings">{gestionPlan}</BotonCapa> : null}>
+        {!f.suscripcionLegible ? error(t('flotas_ficha.no_se_pudo_leer_2')) : f.suscripcion ? (
+          <dl className="kv">
+            <dt>{t('flotas.plan')}</dt><dd>{f.suscripcion.planNombre}</dd>
+            <dt>{t('flotas_ficha.estado')}</dt><dd><Insignia tono={TONO_SUSCRIPCION[f.suscripcion.estado] ?? 'gris'}>{f.suscripcion.estado}</Insignia></dd>
+            <dt>{t('px.desde')}</dt><dd>{fechaCorta(f.suscripcion.inicio)}</dd>
+          </dl>
         ) : <p>{t('flotas_ficha.sin_suscripcion_todavia_no')} {f.tenant.plan}.</p>}
-        {gestionPlan !== undefined && (
-          <Disclosure variante="linea" titulo={t('flotas_ficha.administrar_el_plan')}>{gestionPlan}</Disclosure>
+      </Tarjeta>
+      <Tarjeta titulo={t('flotas_ficha.facturas_saas')} accion={<BotonEnlace href="/admin/facturas" variante="g" tam="sm">{t('px.ver_facturas')}</BotonEnlace>}>
+        {f.facturasSaas === null ? error(t('flotas_ficha.no_se_pudieron_leer_3')) : (
+          <Tabla
+            etiqueta={t('flotas_ficha.facturas_saas_de_la')} vacio={{ titulo: t('flotas_ficha.sin_facturas_emitidas'), icono: 'invoice' }}
+            columnas={[{ titulo: t('flotas_ficha.periodo') }, { titulo: t('flotas_ficha.monto'), num: true }, { titulo: t('flotas_ficha.estado') }]}
+            filas={f.facturasSaas.map((x) => ({ clave: x.id, celdas: [`${fechaCorta(x.periodoInicio)} – ${fechaCorta(x.periodoFin)}`, mxn(x.monto), x.estado] }))}
+          />
         )}
       </Tarjeta>
-      <Tarjeta titulo={t('flotas_ficha.facturas_saas')} estado={f.facturasSaas === null ? 'error' : f.facturasSaas.length === 0 ? 'vacio' : 'ok'}
-        mensaje={f.facturasSaas === null ? t('flotas_ficha.no_se_pudieron_leer_3') : t('flotas_ficha.sin_facturas_emitidas')}
-        acciones={<BotonEnlace href="/admin/costos-facturacion" variante="ghost" tamano="sm">{t('flotas_ficha.costos_y_facturacion')}</BotonEnlace>}>
-        <TablaBase tarjetaMovil
-          etiqueta={t('flotas_ficha.facturas_saas_de_la')} filas={f.facturasSaas ?? []} idFila={(x) => x.id}
-          columnas={[
-            { id: 'periodo', titulo: t('flotas_ficha.periodo'), principal: true, celda: (x) => `${fechaCorta(x.periodoInicio)} a ${fechaCorta(x.periodoFin)}` },
-            { id: 'monto', titulo: t('flotas_ficha.monto'), alinear: 'der', celda: (x) => mxn(x.monto) },
-            { id: 'estado', titulo: t('flotas_ficha.estado'), alinear: 'der', celda: (x) => x.estado },
-          ]}
-        />
-      </Tarjeta>
-    </>
+    </Rejilla>
   );
 
-  const casillas = arranque?.casillas ?? [];
   const arranqueSec = (
-    <>
-      <Tarjeta titulo={t('flotas_ficha.arranque_de_la_flota')} estado={arranque === null ? 'error' : 'ok'} mensaje={t('flotas_ficha.no_se_pudo_leer_3')}>
-        <TablaBase tarjetaMovil
-          etiqueta={t('flotas_ficha.casillas_de_arranque')} filas={casillas} idFila={(c) => c.clave}
-          columnas={[
-            { id: 'casilla', titulo: t('flotas_ficha.casilla'), principal: true, celda: (c) => c.texto },
-            { id: 'estado', titulo: t('flotas_ficha.estado'), celda: (c) => <StatusChip tono={TONO_CASILLA[c.estado]}>{rotuloCasilla(t)[c.estado]}</StatusChip> },
-            { id: 'ir', titulo: t('flotas_ficha.resolver'), alinear: 'der', celda: (c) => c.estado === 'ok' ? '' : <BotonEnlace href={c.href} variante="secondary" tamano="sm">{c.accion.charAt(0).toLocaleUpperCase('es') + c.accion.slice(1)}</BotonEnlace> },
-          ]}
+    <Tarjeta variante="flush" etiqueta={t('flotas_ficha.arranque_de_la_flota')}>
+      {arranque === null ? error(t('flotas_ficha.no_se_pudo_leer_3')) : (
+        <Tabla
+          etiqueta={t('flotas_ficha.casillas_de_arranque')}
+          columnas={[{ titulo: t('flotas_ficha.casilla') }, { titulo: t('flotas_ficha.estado') }, { titulo: t('flotas_ficha.resolver'), num: true }]}
+          filas={(arranque?.casillas ?? []).map((c) => ({
+            clave: c.clave,
+            celdas: [
+              <b key="c">{c.texto}</b>, <Insignia key="e" tono={TONO_CASILLA[c.estado]}>{rotuloCasilla(t)[c.estado]}</Insignia>,
+              c.estado === 'ok' ? '' : <BotonEnlace key="i" href={c.href} tam="sm">{c.accion.charAt(0).toLocaleUpperCase('es') + c.accion.slice(1)}</BotonEnlace>,
+            ],
+          }))}
         />
-      </Tarjeta>
-    </>
+      )}
+    </Tarjeta>
   );
 
   const hayControles = (interruptoresPipeline !== undefined && accionInterruptorPipeline) || (agenteChofer !== undefined && accionAgenteChofer) || arranque?.declaracion !== undefined;
+  const apagados = interruptoresPipeline?.filter((i) => i.apagado).length ?? 0;
   const controles = !hayControles ? null : (
-    <Tarjeta titulo={t('flotas_ficha.controles')}>
-      {arranque?.declaracion !== undefined && (
-        <Disclosure variante="linea" titulo={t('flotas_ficha.declaracion_del_15_rfa')}>{arranque.declaracion}</Disclosure>
-      )}
-      {interruptoresPipeline !== undefined && accionInterruptorPipeline && (
-        <Disclosure variante="linea" titulo={t('flotas_ficha.pipeline_del_chofer_palancas')}
-          resumen={interruptoresPipeline === null ? t('flotas_ficha.no_se_pudieron_leer_5') : undefined}>
-          {interruptoresPipeline && (
-            <SeccionInterruptores
-              interruptores={interruptoresPipeline.map((i) => ({
-                id: `pipeline:${i.pipeline}`, apagado: i.apagado, motivo: i.motivo, cambiadoPorNombre: i.cambiadoPorNombre, cambiadoEn: i.cambiadoEn,
-              }))}
-              accion={accionInterruptorPipeline}
-            />
-          )}
-        </Disclosure>
-      )}
-      {agenteChofer !== undefined && accionAgenteChofer && (
-        <Disclosure variante="linea" titulo={t('flotas_ficha.agente_5_escribirle_a')}
-          resumen={agenteChofer.habilitado ? 'Habilitado' : agenteChofer.razon === 'compuerta_ilegible' ? t('flotas_ficha.no_se_pudo_leer_4') : t('flotas_ficha.apagado')}>
-          <p>
-            <StatusChip tono={agenteChofer.habilitado ? 'ok' : agenteChofer.razon === 'compuerta_ilegible' ? 'bad' : 'neutral'}>
-              {agenteChofer.habilitado ? 'Habilitado' : agenteChofer.razon === 'compuerta_ilegible' ? t('flotas_ficha.no_se_pudo_leer_4') : t('flotas_ficha.apagado')}
-            </StatusChip>{' '}
-            {t('flotas_ficha.mientras_este_apagado_el')}
-          </p>
-          <FormaConAviso
-            accion={accionAgenteChofer} boton={agenteChofer.habilitado ? t('flotas_ficha.deshabilitar_el_agente_5') : t('flotas_ficha.habilitar_el_agente_5')} columnas="md:grid-cols-1"
-            confirmar={agenteChofer.habilitado ? undefined : {
-              titulo: t('flotas_ficha.habilitar_el_agente_5_2'),
-              descripcion: t('flotas_ficha.desde_ahora_el_agente'),
-              etiquetaConfirmar: t('flotas_ficha.si_habilitar'),
-            }}
-          >
-            <input type="hidden" name="operacion" value={agenteChofer.habilitado ? 'deshabilitar' : 'habilitar'} />
-            <CampoTexto etiqueta={t('flotas_ficha.motivo_queda_en_la')} name="motivo" required ayuda={t('flotas_ficha.ej_piloto_autorizado_por')} />
-          </FormaConAviso>
-        </Disclosure>
-      )}
+    <Tarjeta etiqueta={t('flotas_ficha.controles')}>
+      <Lista>
+        {arranque?.declaracion !== undefined ? (
+          <FilaLista icono="doc" titulo={t('flotas_ficha.declaracion_del_15_rfa')}
+            fin={<BotonCapa texto={t('px.editar')} titulo={t('flotas_ficha.declaracion_del_15_rfa')} tam="sm">{arranque.declaracion}</BotonCapa>} />
+        ) : null}
+        {interruptoresPipeline !== undefined && accionInterruptorPipeline ? (
+          <FilaLista icono="sliders" titulo={t('flotas_ficha.pipeline_del_chofer_palancas')}
+            sub={interruptoresPipeline === null ? t('flotas_ficha.no_se_pudieron_leer_5') : apagados > 0 ? t('px.palancas_apagadas', { n: apagados }) : t('px.palancas_encendidas')}
+            fin={interruptoresPipeline ? (
+              <BotonCapa texto={t('px.abrir')} titulo={t('flotas_ficha.pipeline_del_chofer_palancas')} tam="sm" ancho={620}>
+                <SeccionInterruptores
+                  interruptores={interruptoresPipeline.map((i) => ({
+                    id: `pipeline:${i.pipeline}`, apagado: i.apagado, motivo: i.motivo, cambiadoPorNombre: i.cambiadoPorNombre, cambiadoEn: i.cambiadoEn,
+                  }))}
+                  accion={accionInterruptorPipeline}
+                />
+              </BotonCapa>
+            ) : null} />
+        ) : null}
+        {agenteChofer !== undefined && accionAgenteChofer ? (
+          <FilaLista icono="chat" titulo={t('flotas_ficha.agente_5_escribirle_a')} sub={t('flotas_ficha.mientras_este_apagado_el')}
+            fin={(
+              <>
+                <Insignia tono={agenteChofer.habilitado ? 'ok' : agenteChofer.razon === 'compuerta_ilegible' ? 'critico' : 'gris'}>
+                  {agenteChofer.habilitado ? t('px.habilitado') : agenteChofer.razon === 'compuerta_ilegible' ? t('flotas_ficha.no_se_pudo_leer_4') : t('flotas_ficha.apagado')}
+                </Insignia>
+                <BotonCapa texto={t('px.cambiar')} titulo={t('flotas_ficha.agente_5_escribirle_a')} tam="sm">
+                  <FormaConAviso
+                    accion={accionAgenteChofer} boton={agenteChofer.habilitado ? t('flotas_ficha.deshabilitar_el_agente_5') : t('flotas_ficha.habilitar_el_agente_5')} columnas="md:grid-cols-1"
+                    confirmar={agenteChofer.habilitado ? undefined : {
+                      titulo: t('flotas_ficha.habilitar_el_agente_5_2'),
+                      descripcion: t('flotas_ficha.desde_ahora_el_agente'),
+                      etiquetaConfirmar: t('flotas_ficha.si_habilitar'),
+                    }}
+                  >
+                    <input type="hidden" name="operacion" value={agenteChofer.habilitado ? 'deshabilitar' : 'habilitar'} />
+                    <CampoTexto etiqueta={t('flotas_ficha.motivo_queda_en_la')} name="motivo" required ayuda={t('flotas_ficha.ej_piloto_autorizado_por')} />
+                  </FormaConAviso>
+                </BotonCapa>
+              </>
+            )} />
+        ) : null}
+      </Lista>
     </Tarjeta>
   );
 
@@ -245,42 +239,31 @@ export function Ficha360({
   );
 }
 
-/** Las cifras de la ficha (Rovaq «Ficha 360»: los tiles van ANTES de las secciones). Fase 4f: cuatro, las de operación y costo; las personas y el
- *  arranque se cuentan en sus secciones (una cifra en un solo lugar). `null` = la lectura falló: «No disponible ahora», nunca 0. */
-export function cifrasFicha(f: FichaCliente, t: TrDe<'admin_flotas'> = trAdminFlotasEs): PropsCifra[] {
-  const base: PropsCifra[] = [
-    { etiqueta: t('flotas_ficha.viajes_liquidados'), valor: f.operacion?.viajesLiquidados ?? null, formato: 'entero', estado: f.operacion ? 'ok' : 'error' },
-    { etiqueta: t('flotas_ficha.monto_comprobado'), valor: f.operacion?.montoComprobado ?? null, formato: 'mxn', estado: f.operacion ? 'ok' : 'error' },
-    { etiqueta: t('flotas_ficha.liquidaciones_por_revisar'), valor: f.operacion?.porRevisar ?? null, formato: 'entero', estado: f.operacion ? 'ok' : 'error' },
+/** Las cuatro cifras de la ficha, de operación y costo; personas y arranque se cuentan en sus secciones. `null` = la lectura falló: «sin dato», nunca 0. */
+export interface CifraFicha { clave: string; etiqueta: string; valor: number | null; formato: 'num' | 'money' | 'usd'; sub?: string }
+export function cifrasFicha(f: FichaCliente, t: TrDe<'admin_flotas'> = trAdminFlotasEs): CifraFicha[] {
+  const caida = t('px.no_se_pudo_leer');
+  return [
+    { clave: 'viajes', etiqueta: t('flotas_ficha.viajes_liquidados'), valor: f.operacion?.viajesLiquidados ?? null, formato: 'num', sub: f.operacion ? undefined : caida },
+    { clave: 'monto', etiqueta: t('flotas_ficha.monto_comprobado'), valor: f.operacion?.montoComprobado ?? null, formato: 'money', sub: f.operacion ? undefined : caida },
+    { clave: 'revisar', etiqueta: t('flotas_ficha.liquidaciones_por_revisar'), valor: f.operacion?.porRevisar ?? null, formato: 'num', sub: f.operacion ? undefined : caida },
     {
-      etiqueta: t('flotas_ficha.costo_de_ia_30'), valor: f.consumoIa?.d30Usd ?? null, formato: 'usd', estado: f.consumoIa ? 'ok' : 'error',
-      nota: f.consumoIa ? t('flotas_ficha.usd_historico', { historicoUsd: numero(f.consumoIa.historicoUsd) }) : undefined,
+      clave: 'ia', etiqueta: t('flotas_ficha.costo_de_ia_30'), valor: f.consumoIa?.d30Usd ?? null, formato: 'usd',
+      sub: f.consumoIa ? t('flotas_ficha.usd_historico', { historicoUsd: numero(f.consumoIa.historicoUsd) }) : caida,
     },
   ];
-  return observadas(uniformes(base), t('a1r4.observado'));
 }
 
-/** Los chips de la ficha: el plan y el estado de la suscripción, solo si se pudieron leer. */
-export function chipsFicha(f: FichaCliente): ReactNode {
-  return (
-    <>
-      <li><StatusChip tono="neutral">{f.suscripcion?.planNombre ?? f.tenant.plan}</StatusChip></li>
-      {f.suscripcion ? <li><StatusChip tono={TONO_SUSCRIPCION[f.suscripcion.estado] ?? 'neutral'}>{f.suscripcion.estado}</StatusChip></li> : null}
-    </>
-  );
-}
-
-/** El encabezado de la ficha (lo monta `page.tsx` dentro del ÚNICO `EsqueletoFicha` de la ruta, también cuando la lectura falla). El «Volver» lo pone el esqueleto. */
+/** El encabezado de la ficha (lo monta `page.tsx`). «Entrar como esta flota» es la puerta firmada de Flotas, no un enlace. */
 export function encabezadoFicha(f: FichaCliente, t: TrDe<'admin_flotas'> = trAdminFlotasEs) {
   return {
     titulo: f.tenant.nombre,
-    apoyo: t('flotas_ficha.plan', { plan: f.tenant.plan, creadoEn: f.tenant.creadoEn ? t('ficha.alta_fecha', { fecha: fechaCorta(f.tenant.creadoEn) }) : '' }) + (f.suscripcion ? ` · ${f.suscripcion.estado}` : ''),
-    volver: { href: '/admin/flotas', etiqueta: t('flotas_ficha.volver_a_clientes') },
-    // Rovaq P2b: «Abrir organización» (primario) + «Gestionar equipo»; «Todas las organizaciones» lo pone el esqueleto como «Volver».
+    apoyo: t('flotas_ficha.plan', { plan: f.suscripcion?.planNombre ?? f.tenant.plan, creadoEn: f.tenant.creadoEn ? t('ficha.alta_fecha', { fecha: fechaCorta(f.tenant.creadoEn) }) : '' }) + (f.suscripcion ? ` · ${f.suscripcion.estado}` : ''),
     acciones: (
       <>
-        <BotonEnlace href={`/dashboard?tenant=${f.tenant.id}&rol=flota_admin`} variante="primary">{t('flotas_ficha.ver_su_panel')}</BotonEnlace>
-        <BotonEnlace href={`/admin/equipo?flota=${f.tenant.id}`} variante="secondary">{t('flotas_ficha.gestionar_en_equipo')}</BotonEnlace>
+        <BotonEnlace href="/admin/flotas" variante="g">{t('flotas_ficha.volver_a_clientes')}</BotonEnlace>
+        <BotonEnlace href={`/admin/equipo?flota=${f.tenant.id}`} icono="users">{t('flotas_ficha.gestionar_en_equipo')}</BotonEnlace>
+        <BotonEnlace href={`/dashboard?tenant=${f.tenant.id}&rol=flota_admin`} variante="p" icono="eye">{t('flotas_ficha.ver_su_panel')}</BotonEnlace>
       </>
     ),
   };
