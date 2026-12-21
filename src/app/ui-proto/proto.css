@@ -243,15 +243,48 @@ html:has(.sk-app) body{background:radial-gradient(1200px 520px at 85% -10%,#ECEC
 .score{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;font-weight:700;font-size:12.5px;color:var(--ink);background:conic-gradient(var(--c1) calc(var(--v,0)*1%),var(--bg2) 0)} .score span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--panel)}
 /* preguntale */
 .chat{display:flex;flex-direction:column;gap:10px} .msg{max-width:92%;padding:10px 13px;border-radius:14px;font-size:13.5px} .msg.u{align-self:flex-end;background:var(--ink);color:#fff} .msg.a{align-self:flex-start;background:var(--bg);color:var(--txt)} .msg .src{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-/* capas: el modal y el cajón los pinta el motor único de overlays (ui-v2/componentes/overlay.tsx); aquí solo el contenido */
+/* ---------- Capas (`.sk-modal`, `.sk-drawer`, `.toast` del prototipo) ----------
+   El comportamiento (foco atrapado, Esc, clic al fondo, scroll) es del motor único `ui-v2/componentes/overlay.tsx`; aquí se le pone el
+   aspecto del prototipo a TODO overlay del panel: los de `capas.tsx`, las confirmaciones y los de pantallas que aún no se portan. */
+.sk-capa-motor{display:contents}
+.sk-app .rv-ov{color:var(--ink);font:400 var(--fs)/1.45 var(--font);text-align:start}
+.sk-app .rv-ov::backdrop{background:rgba(14,14,16,.42);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+.sk-app .rv-ov .rv-ov__panel{background:#fff;border:0;border-radius:24px;box-shadow:0 24px 60px rgba(14,14,16,.35)}
+.sk-app .rv-ov .rv-ov__cab{align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid #E6E6E8}
+.sk-app .rv-ov .rv-ov__titulo{font:600 16px/1.35 var(--font);letter-spacing:-.4px;color:#0E0E10}
+.sk-app .rv-ov .rv-ov__cerrar{width:var(--h-btn);height:var(--h-btn);border-radius:50%;color:#3A3A40;margin:-3px 0} .sk-app .rv-ov .rv-ov__cerrar:hover{background:#F6F6F7}
+.sk-app .rv-ov .rv-ov__cerrar svg{width:18px;height:18px;stroke-width:1.8}
+.sk-app .rv-ov .rv-ov__cuerpo{padding:18px;font-size:inherit;line-height:inherit} .sk-app .rv-ov .rv-ov__cuerpo[data-sin-padding]{padding:0}
+.sk-app .rv-ov .rv-ov__pie{padding:12px 18px;border-top:1px solid #E6E6E8}
+.sk-app .rv-ov .rv-ov__marca,.sk-app .rv-ov .rv-ov__grabber{display:none}
+.sk-app .rv-ov.rv-ov--modal{width:min(var(--sk-ancho,520px),calc(100vw - 32px))} .sk-app .rv-ov.rv-ov--modal .rv-ov__panel{max-height:92vh;max-height:92dvh}
+.sk-app .rv-ov.rv-ov--drawer{margin:0 0 0 auto;height:100dvh;max-height:none;width:min(var(--sk-ancho,480px),100vw)}
+.sk-app .rv-ov.rv-ov--drawer[data-tamano="xl"],.sk-app .rv-ov.rv-ov--drawer[data-ancho="560"]{width:min(var(--sk-ancho,640px),100vw)}
+.sk-app .rv-ov.rv-ov--drawer .rv-ov__panel{height:100%;max-height:none;border-radius:0;box-shadow:-18px 0 50px rgba(14,14,16,.28);padding-bottom:env(safe-area-inset-bottom)}
+.sk-app .rv-ov .rv-ov__pie .rv-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:0;height:var(--h-btn);padding:0 14px;border-radius:99px;font:650 14px/1 var(--font);border:1px solid #D6D6D9;background:#F1F1F2;color:#0E0E10}
+.sk-app .rv-ov .rv-ov__pie .rv-btn:hover{background:#E4E4E6} .sk-app .rv-ov .rv-ov__pie .rv-btn--primary{background:#0E0E10;border-color:#0E0E10;color:#fff} .sk-app .rv-ov .rv-ov__pie .rv-btn--primary:hover{background:#3A3A40}
+.sk-app .rv-ov .rv-ov__pie .rv-btn--danger-soft{background:var(--bad-bg);border-color:var(--bad);color:var(--bad)} .sk-app .rv-ov .rv-ov__pie .rv-btn:disabled{opacity:.5;cursor:not-allowed}
+/* avisos emergentes (la región vive fuera de `.sk-app`: por eso los valores van escritos) */
+html:has(.sk-app) .rv-toasts .rv-toast{background:#0E0E10;color:#fff;border:0;padding:10px 14px;border-radius:12px;font:600 14px/1.45 'Urbanist',system-ui,sans-serif;box-shadow:0 18px 40px -20px rgba(14,14,16,.30)}
+html:has(.sk-app) .rv-toasts .rv-toast :is(.rv-aviso__icono,.rv-aviso__titulo){color:#fff}
+@media (prefers-reduced-motion:no-preference){
+  .sk-app .rv-ov[open]::backdrop{animation:fadein .18s var(--ease) both}
+  .sk-app .rv-ov.rv-ov--modal[open] .rv-ov__panel{animation:fadein .18s var(--ease) both}
+  .sk-app .rv-ov.rv-ov--drawer[open] .rv-ov__panel{animation:slidein .26s var(--ease) both}
+}
+/* hoja de documento (vista previa de liquidación, factura, Carta Porte), casilla y velo de «Próximamente» */
+.doc{background:#fff;border:1px solid var(--line2);border-radius:6px;padding:22px;color:var(--ink);font-size:12.5px;box-shadow:0 8px 24px -14px rgba(14,14,16,.4)} .doc h4{font-size:14px;font-weight:600;color:var(--ink);margin:12px 0 6px} .doc table{width:100%;border-collapse:collapse} .doc td,.doc th{padding:5px 4px;border-bottom:1px solid var(--line);text-align:left;font-size:12px} .doc td.r,.doc th.r{text-align:right} .doc .tot td{font-weight:700;border-top:2px solid var(--ink)} .doc .hd{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;border-bottom:2px solid var(--ink);padding-bottom:10px} .doc .hd img{height:20px;width:auto}
+.chk{display:flex;align-items:center;padding-top:2px} .chk input{width:18px;height:18px;accent-color:#0E0E10}
+.lock{position:absolute;inset:0;border-radius:inherit;background:rgba(246,246,247,.55);display:none}
+.mapa-w .maplibregl-ctrl-bottom-right{bottom:6px} .mapa-w .maplibregl-ctrl-group{border-radius:12px;overflow:hidden;box-shadow:0 8px 28px rgba(14,14,16,.16)}
 @keyframes fadein{from{opacity:0}} @keyframes slidein{from{transform:translateX(30px);opacity:0}}
 .sk-res{display:flex;flex-direction:column;margin-top:10px;max-height:50vh;overflow:auto} .sk-r{display:flex;align-items:center;gap:10px;padding:0 10px;min-height:38px;border-radius:10px} .sk-r:hover,.sk-r.sel{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--ink)} .sk-r em{margin-left:auto;font-size:12px;color:var(--muted);font-style:normal}
 .sk-r-t{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700;padding:10px 10px 4px}
 /* animaciones de entrada (solo con movimiento permitido) */
 @media (prefers-reduced-motion:no-preference){
-  .anim .chart .bar{transform-box:fill-box;transform-origin:bottom;animation:crece .6s var(--ease) both;animation-delay:calc(var(--i,0)*35ms)}
-  .anim .chart .ln,.anim .spark-line{stroke-dasharray:1;stroke-dashoffset:1;animation:trazo .7s var(--ease) .1s forwards} .anim .chart .area,.anim .spark-fill{animation:fadein .7s .4s both} .anim .chart .dot{animation:fadein .4s .8s both}
-  .anim .donut .arc{animation:barrido .7s var(--ease) both} .anim .hb-t i,.anim .fun-b i{animation:ancho .7s var(--ease) both;animation-delay:calc(var(--i,0)*60ms)} .anim .prog i{animation:ancho .7s var(--ease) both}
+  :is(.anim,.anim-d) .chart .bar{transform-box:fill-box;transform-origin:bottom;animation:crece .6s var(--ease) both;animation-delay:calc(var(--i,0)*35ms)}
+  :is(.anim,.anim-d) .chart .ln,:is(.anim,.anim-d) .spark-line{stroke-dasharray:1;stroke-dashoffset:1;animation:trazo .7s var(--ease) .1s forwards} :is(.anim,.anim-d) .chart .area,:is(.anim,.anim-d) .spark-fill{animation:fadein .7s .4s both} :is(.anim,.anim-d) .chart .dot{animation:fadein .4s .8s both}
+  :is(.anim,.anim-d) .donut .arc{animation:barrido .7s var(--ease) both} :is(.anim,.anim-d) .hb-t i,:is(.anim,.anim-d) .fun-b i{animation:ancho .7s var(--ease) both;animation-delay:calc(var(--i,0)*60ms)} :is(.anim,.anim-d) .prog i{animation:ancho .7s var(--ease) both}
   .anim .card,.anim .kpi{animation:sube .45s var(--ease) both} .anim .kpis>*:nth-child(2),.anim .grid>*:nth-child(2){animation-delay:.04s} .anim .kpis>*:nth-child(3),.anim .grid>*:nth-child(3){animation-delay:.08s} .anim .kpis>*:nth-child(4),.anim .grid>*:nth-child(4){animation-delay:.12s}
 }
 @keyframes crece{from{transform:scaleY(0)}} @keyframes trazo{to{stroke-dashoffset:0}} @keyframes barrido{from{stroke-dasharray:0 100}} @keyframes ancho{from{transform:scaleX(0)}} @keyframes sube{from{opacity:0;transform:translateY(8px)}}

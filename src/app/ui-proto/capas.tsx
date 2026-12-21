@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { Drawer, Modal as ModalMotor } from '@/app/ui-v2/componentes/overlay';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LAS CAPAS DEL PROTOTIPO (modal centrado y cajón lateral) SOBRE EL MOTOR ÚNICO DE OVERLAYS (`ui-v2/componentes/overlay.tsx`,
 // guarda L3): foco atrapado, Esc, clic al fondo, devolución del foco y bloqueo del scroll los pone el motor; aquí solo se arma la
-// API del prototipo (título + acciones en el pie). El motor pinta en línea y cuelga de `[data-ui="v2"]`: por eso va envuelto.
+// API del prototipo (título + acciones en el pie). El aspecto (`.sk-modal`/`.sk-drawer`) está en `proto.css`, sección «Capas».
 // ═══════════════════════════════════════════════════════════════════════════
 
 export interface AccionCapa { texto: string; primario?: boolean; alHacer?: () => void | false }
@@ -17,21 +17,24 @@ function Pie({ acciones, pie, alCerrar }: { acciones?: AccionCapa[]; pie?: React
     <>
       {pie}
       {acciones?.map((a) => (
-        <button key={a.texto} type="button" className={a.primario ? 'rv-btn rv-btn--primary' : 'rv-btn rv-btn--secondary'}
+        <button key={a.texto} type="button" className={a.primario ? 'btn btn-p' : 'btn btn-s'}
           onClick={() => { const r = a.alHacer?.(); if (r !== false) alCerrar(); }}>{a.texto}</button>
       ))}
     </>
   );
 }
 
-/** Modal centrado. `ancho` ≥ 560 usa el tamaño grande del motor. */
+/** El ancho pedido baja como variable; sin él rigen los del prototipo (modal 520, cajón 480). */
+const anchoCapa = (ancho?: number): CSSProperties | undefined => (ancho ? { ['--sk-ancho' as string]: `${ancho}px` } : undefined);
+
+/** Modal centrado (`u.modal`). */
 export function Modal({ abierto, titulo, alCerrar, acciones, pie, ancho, children }: {
   abierto: boolean; titulo: string; alCerrar: () => void; acciones?: AccionCapa[]; pie?: ReactNode; ancho?: number; children: ReactNode;
 }) {
   const piePintado = Pie({ acciones, pie, alCerrar });
   return (
-    <div data-ui="v2" className="tema-neutro sk-legado sk-capa-motor">
-      <ModalMotor abierto={abierto} onCerrar={alCerrar} titulo={titulo} tamano={ancho && ancho >= 560 ? 'l' : 'm'} cierraConFondo
+    <div className="sk-capa sk-capa-motor" style={anchoCapa(ancho)}>
+      <ModalMotor abierto={abierto} onCerrar={alCerrar} titulo={titulo} cierraConFondo
         {...(piePintado ? { pie: piePintado } : {})}>
         {children}
       </ModalMotor>
@@ -39,13 +42,13 @@ export function Modal({ abierto, titulo, alCerrar, acciones, pie, ancho, childre
   );
 }
 
-/** Cajón lateral derecho. */
-export function Cajon({ abierto, titulo, alCerrar, acciones, pie, children }: {
+/** Cajón lateral derecho (`u.drawer`): a toda la altura, también en móvil. */
+export function Cajon({ abierto, titulo, alCerrar, acciones, pie, ancho, children }: {
   abierto: boolean; titulo: string; alCerrar: () => void; acciones?: AccionCapa[]; pie?: ReactNode; ancho?: number; children: ReactNode;
 }) {
   const piePintado = Pie({ acciones, pie, alCerrar });
   return (
-    <div data-ui="v2" className="tema-neutro sk-legado sk-capa-motor">
+    <div className="sk-capa sk-capa-motor" style={anchoCapa(ancho)}>
       <Drawer abierto={abierto} onCerrar={alCerrar} titulo={titulo} cierraConFondo {...(piePintado ? { pie: piePintado } : {})}>
         {children}
       </Drawer>
