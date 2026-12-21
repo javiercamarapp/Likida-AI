@@ -422,4 +422,10 @@ export const admin_flotas = {
   'f4f.fl_arranque_completo': "Arranque completo",
   // Fase 4f
   'f4f.fi_baja': "La baja se hace persona por persona desde Equipo, con confirmación y bitácora.",
+  // Fase 4f
+  'f4f.so_frase': "Hoy hay {n} tickets abiertos.",
+  'f4f.so_frase_uno': "Hoy hay 1 ticket abierto.",
+  'f4f.so_frase_vencidos': "Hoy hay {n} tickets abiertos; {v} con el plazo vencido.",
+  'f4f.so_frase_uno_vencidos': "Hoy hay 1 ticket abierto y tiene el plazo vencido.",
+  'f4f.so_frase_nada': "Hoy no hay tickets abiertos.",
 } as const;

@@ -218,7 +218,7 @@ it('la pantalla no imprime claves internas (tablas ni columnas)', async () => {
   expect(salida).not.toMatch(/vence_en|ticket_mensaje|ticket_soporte|bitacora_auditoria/);
 });
 
-it('ronda 2: una cola sin tickets conserva el esqueleto (pestañas con contador y tira en cero real) y dice que la cola está vacía', async () => {
+it('ronda 2: una cola sin tickets conserva el esqueleto (pestañas y tira en cero real) y dice que la cola está vacía', async () => {
   dobles.getTicketsCruzados.mockResolvedValue([]);
   const h = await html();
   expect(h).toContain('Vista');
@@ -234,4 +234,22 @@ it('las pestañas filtran la cola: un ticket «esperando» no sale en Abiertos y
   expect(ab).not.toContain('Pendiente del cliente');
   expect(es).toContain('Pendiente del cliente');
   expect(es).toContain('Vista rápida');
+});
+
+it('Fase 4f: la frase dice los tickets abiertos y vencidos de hoy; las pestañas no repiten conteos; sin «cómo se lee» ni explicaciones largas', async () => {
+  dobles.contarTickets.mockResolvedValue({ abiertos: 4, vencidos: 2, sinSla: 1, cerrados: 9 });
+  dobles.getTicketsCruzados.mockResolvedValue([FILA()]);
+  const h = await html();
+  expect(h).toContain('Hoy hay 4 tickets abiertos; 2 con el plazo vencido.');
+  expect(h).not.toContain('rv-tabs__conteo');
+  expect(h).not.toContain('Qué pasa cuando vence');
+  expect(h).not.toContain('El reloj cuenta contra el plazo pactado');
+  expect(h).not.toContain('Pasó el plazo y siguen sin cerrarse');
+});
+
+it('Fase 4f: conteos ilegibles dejan la frase genérica, no un cero inventado', async () => {
+  dobles.contarTickets.mockResolvedValue({ abiertos: null, vencidos: null, sinSla: null, cerrados: null });
+  const h = await html();
+  expect(h).toContain('Los tickets de todas las flotas');
+  expect(h).not.toContain('Hoy no hay tickets abiertos');
 });

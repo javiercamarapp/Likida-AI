@@ -424,4 +424,10 @@ export const admin_flotas: Record<keyof typeof admin_flotasEs, string> = {
   'f4f.fl_arranque_completo': "Setup complete",
   // Phase 4f
   'f4f.fi_baja': "Offboarding is done person by person from Team, with confirmation and an audit log.",
+  // Phase 4f
+  'f4f.so_frase': "{n} tickets are open today.",
+  'f4f.so_frase_uno': "1 ticket is open today.",
+  'f4f.so_frase_vencidos': "{n} tickets are open today; {v} past their deadline.",
+  'f4f.so_frase_uno_vencidos': "1 ticket is open today and it is past its deadline.",
+  'f4f.so_frase_nada': "No tickets are open today.",
 };
