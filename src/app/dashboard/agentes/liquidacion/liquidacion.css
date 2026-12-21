@@ -89,3 +89,10 @@
 
 /* Configuración: el párrafo de ayuda de una tarjeta no se pega al primer campo (Rovaq: 8 px entre subtítulo y control). */
 [data-ui="v2"] .rv-liq-config .rv-tarjeta__cuerpo > .rv-liq-sub { margin-bottom: 8px; }
+
+/* Fase 4a: la frase del día (una línea bajo el título, cifras tabulares) y las excepciones por causa. */
+.rv-liq-frase { margin: 0; font-size: var(--t-body, 14px); color: var(--ink); line-height: 1.5; font-variant-numeric: tabular-nums; }
+.rv-liq-causa__n { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+.rv-liq-recientes { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.rv-liq-recientes > summary { cursor: pointer; font-size: var(--t-small, 12px); font-weight: 500; color: var(--ink); }
+.rv-liq-recientes > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

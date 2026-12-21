@@ -39,7 +39,7 @@ export function VistaFormatoLiquidacion({ sufijo, aviso, error, config, telefono
   const f = config?.formato ?? null;
   return (
     <MarcoConfigAgente titulo={tx('rest.formato_de_las_liquidaciones')} apoyo={tx('rest.tu_formato_de_liquidacion_likida_toma')} acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/agentes/liquidacion${sufijo}`} icono={<Icono icono={ArrowLeft} />}>{tx('rest.volver_al_agente')}</BotonEnlace>}>
-      {aviso && <AvisoCompacto tono="info" resumen={aviso} />}
+      {aviso && <AvisoCompacto tono="ok" resumen={aviso} />}
       {error && <AvisoCompacto tono="error" resumen={error} />}
 
       <Tarjeta titulo={tx('rest.1_tu_formato')} info="liquidacion_formato.formato">

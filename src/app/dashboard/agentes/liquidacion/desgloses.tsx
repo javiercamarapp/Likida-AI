@@ -3,7 +3,7 @@ import { Mail, Route } from 'lucide-react';
 import './liquidacion.css';
 import { fechaCorta, fechaMx, numero, hoyMx, inicioDiaMx, fechaHoraMx } from '@/lib/formato';
 import { dinero } from '@/lib/likida/liquidacion_externa/presentacion';
-import { calcularInsightsA1, entradaDesdeFichas, type InsightA1 } from '@/lib/likida/liquidacion_externa/insights_a1';
+import type { InsightA1 } from '@/lib/likida/liquidacion_externa/insights_a1';
 import type { EntregaCorreo, EstadoEntregaCorreo, Excepcion, TipoExcepcion } from '@/lib/likida/liquidacion_externa/repo_correo';
 import type { DetalleDesglose, LecturaDetalle, RolDetalle } from './detalle_desglose';
 import {
@@ -123,6 +123,8 @@ export const TOPE_SIN_POLIZA = 200;
 export interface SeccionExcepcionesProps {
   /** `null` = no se pudo leer. */
   excepciones: Promise<Excepcion[] | null>;
+  /** Fase 4a: cuántas abiertas hay por causa, contadas en la base (sin tope). `null` o un tipo en `null` = no se pudo contar. */
+  porTipo?: Promise<Partial<Record<TipoExcepcion, number | null>> | null>;
   contexto: Array<[string, string]>;
 }
 
@@ -295,8 +297,6 @@ export async function SeccionDesgloses(p: DesglosesProps) {
         {p.filtro ? <span className="rv-liq-sub">{tx('rest.filtro')}{' '}{rotuloFiltro(tx)[p.filtro]}</span> : null}
       </span>
     ) : undefined}>
-      <p className="rv-liq-sub">{tx('rest.el_desglose_lo_calcula_el_sistema')}</p>
-
       {verSinPoliza ? (
         sinPoliza.length === 0 ? (
           <VacioAgente icono={Mail} titulo={tx('rest.ninguna_espera_poliza')}>{tx('rest.ninguna_bitacora_esta_esperando_poliza')}</VacioAgente>
@@ -392,7 +392,6 @@ export async function SeccionDesgloses(p: DesglosesProps) {
       )}
       <p className="rv-liq-nota" data-testid="nota-poliza-provisional">{tx('f26d2.liq.nota_poliza_provisional')}</p>
     </Tarjeta>
-    <BloqueInsights insights={lectura.insights ?? calcularInsightsA1(entradaDesdeFichas(fichas))} />
     </div>
   );
 }
@@ -724,39 +723,59 @@ export async function PanelDetalleDesglose(p: PanelDetalleProps) {
 /** Lo que pide a una persona, de toda la flota: sin póliza, operador sin alta o sin correo, retenidos y correcciones pendientes. */
 export async function SeccionExcepciones(p: SeccionExcepcionesProps) {
   const { t: tx } = await getT('agentes');
-  const todas = await p.excepciones;
+  const [todas, porTipo] = await Promise.all([p.excepciones, p.porTipo ? p.porTipo.catch(() => null) : Promise.resolve(null)]);
   const lista = todas === null ? null : todas.slice(0, TOPE_EXCEPCIONES);
   const hayMas = todas !== null && todas.length > TOPE_EXCEPCIONES;
   if (lista === null) {
     return (
       <div id="excepciones">
-        <Tarjeta titulo={tx('vigia.vista.excepciones')} info="desgloses.excepciones">
+        <Tarjeta titulo={tx('f4a.liq.exc_por_causa')} info="desgloses.excepciones">
           <EstadoError compacto accion={<BotonEnlace href={`${query(p.contexto)}#excepciones`} tamano="sm">{tx('rest.reintentar')}</BotonEnlace>}>{tx('rest.no_se_pudieron_leer_las_excepciones')}</EstadoError>
         </Tarjeta>
       </div>
     );
   }
+  const causas = filasPorCausa(porTipo, lista, tx);
+  const total = causas.medido ? causas.filas.reduce((a, c) => a + (c.n ?? 0), 0) : null;
   return (
     <div id="excepciones">
-      <Tarjeta titulo={tx('vigia.vista.excepciones')} info="desgloses.excepciones">
-        <p className="rv-liq-sub">{tx('rest.lo_que_necesita_a_una_persona')}</p>
-        {lista.length === 0 ? (
+      <Tarjeta titulo={tx('f4a.liq.exc_por_causa')} info="desgloses.excepciones">
+        {lista.length === 0 && (total === null || total === 0) ? (
           <EstadoVacio icono={Mail} titulo={tx('rest.todo_al_corriente')}>{tx('rest.sin_excepciones_abiertas')}</EstadoVacio>
         ) : (
           <>
-            {hayMas && (
-              <AvisoCompacto tono="warn" resumen={tx('rest.se_muestran_las_mas_recientes_hay_2', { topeExcepciones: TOPE_EXCEPCIONES })} />
+            {total !== null ? <p className="rv-liq-sub">{tx('f4a.liq.exc_total', { n: numero(total) })}</p> : <p className="rv-liq-sub">{tx('f4a.liq.exc_sin_conteo')}</p>}
+            {causas.filas.length > 0 && (
+              <TablaBase<FilaCausa>
+                etiqueta={tx('f4a.liq.exc_por_causa')}
+                filas={causas.filas}
+                idFila={(c) => c.tipo}
+                densa
+                altoMaximo={false}
+                tarjetaMovil
+                columnas={[
+                  { id: 'causa', titulo: tx('f4a.liq.exc_causa'), principal: true, celda: (c) => <strong>{c.titulo}</strong> },
+                  { id: 'n', titulo: tx('f4a.liq.exc_abiertas'), alinear: 'der', celda: (c) => <span className="rv-liq-causa__n">{c.n === null ? '—' : numero(c.n)}</span> },
+                  { id: 'hacer', titulo: tx('f4a.liq.exc_que_hacer'), celda: (c) => <span className="rv-liq-apagado">{c.ayuda}</span> },
+                ]}
+              />
             )}
-            <ul className="rv-liq-excepciones">
-              {lista.map((x) => {
-                const bitacora = typeof x.detalle.bitacora === 'string' ? x.detalle.bitacora : x.claveExterna;
-                return (
-                  <li key={x.id}>
-                    <strong>{excepcion(tx)[x.tipo]?.titulo ?? x.tipo}</strong>{ricoT(tx('rest.e0_bitacora_e0_e1_desde_e1', { bitacora, fechaHoraMx: fechaHoraMx(x.primeraVez) }), { e0: (c) => <span className="rv-liq-apagado">{c}</span>, e1: (c) => <span className="rv-liq-apagado">{c}</span> })}<span className="rv-liq-nota">{ayudaExcepcion(x.tipo, x.detalle)}</span>
-                  </li>
-                );
-              })}
-            </ul>
+            {lista.length > 0 && (
+              <details className="rv-liq-recientes">
+                <summary>{tx('f4a.liq.exc_recientes', { n: numero(lista.length) })}</summary>
+                {hayMas && <p className="rv-liq-sub">{tx('rest.se_muestran_las_mas_recientes_hay_2', { topeExcepciones: TOPE_EXCEPCIONES })}</p>}
+                <ul className="rv-liq-excepciones">
+                  {lista.map((x) => {
+                    const bitacora = typeof x.detalle.bitacora === 'string' ? x.detalle.bitacora : x.claveExterna;
+                    return (
+                      <li key={x.id}>
+                        <strong>{excepcion(tx)[x.tipo]?.titulo ?? x.tipo}</strong>{ricoT(tx('rest.e0_bitacora_e0_e1_desde_e1', { bitacora, fechaHoraMx: fechaHoraMx(x.primeraVez) }), { e0: (c) => <span className="rv-liq-apagado">{c}</span>, e1: (c) => <span className="rv-liq-apagado">{c}</span> })}<span className="rv-liq-nota">{ayudaExcepcion(x.tipo, x.detalle)}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            )}
           </>
         )}
       </Tarjeta>
@@ -764,11 +783,28 @@ export async function SeccionExcepciones(p: SeccionExcepcionesProps) {
   );
 }
 
+interface FilaCausa { tipo: TipoExcepcion; titulo: string; ayuda: string; n: number | null }
+
+/** Las causas con excepciones abiertas, de más a menos. Con el conteo de la base (`porTipo`), cada causa lleva su total real; sin él,
+ *  se agrupan las más recientes y la cifra queda en «—» (no se presenta un recorte como total). */
+export function filasPorCausa(porTipo: Partial<Record<TipoExcepcion, number | null>> | null, recientes: ReadonlyArray<{ tipo: TipoExcepcion }>, tx: TAgentes = TR_ES.t): { medido: boolean; filas: FilaCausa[] } {
+  const textos = excepcion(tx);
+  const medido = porTipo !== null && Object.values(porTipo).every((v) => typeof v === 'number');
+  const tipos = porTipo !== null
+    ? (Object.keys(porTipo) as TipoExcepcion[]).filter((t) => porTipo[t] !== 0)
+    : [...new Set(recientes.map((x) => x.tipo))];
+  const filas = tipos.filter((t) => textos[t]).map((t) => ({ tipo: t, titulo: textos[t].titulo, ayuda: textos[t].ayuda, n: porTipo ? (porTipo[t] ?? null) : null }));
+  filas.sort((a, b) => (b.n ?? -1) - (a.n ?? -1));
+  return { medido, filas };
+}
+
 /** El marco de la pantalla de un tenant que recibe el desglose por correo: la sección y los avisos, sin los KPIs, la cola ni la estrategia del flujo de fotos.
  *  Es una tabla maestra de Rovaq: cabecera → (filtros → tira → tabla → lectura, que pinta la propia sección) → cargas → detalle → excepciones → avisos,
  *  todo apilado a 12 px en UNA columna. */
-export function VistaDesgloses({ desgloses, detalle, excepciones, notificaciones, cargas, atencion, tr = TR_ES }: {
-  desgloses: React.ReactNode; detalle?: React.ReactNode; excepciones?: React.ReactNode; notificaciones?: React.ReactNode;
+export function VistaDesgloses({ desgloses, detalle, excepciones, cargas, atencion, frase, tr = TR_ES }: {
+  desgloses: React.ReactNode; detalle?: React.ReactNode; excepciones?: React.ReactNode;
+  /** Fase 4a: la frase del día (cifras reales de hoy), primera línea bajo el título. */
+  frase?: React.ReactNode;
   /** Ola 1 · A1: la subida de archivos (desgloses y correos de operadores) mientras el sistema del cliente no manda los datos solo. */
   cargas?: React.ReactNode;
   /** 30-nov-2026: «N necesitan atención», el enlace a la bandeja (`enlace-atencion.tsx`). */
@@ -776,13 +812,13 @@ export function VistaDesgloses({ desgloses, detalle, excepciones, notificaciones
 }) {
   const { t: tx } = tr;
   return (
-    <EsqueletoTablaMaestra titulo={tx('liquidacion.vista.liquidacion_automatica')} apoyo={tx('rest.los_desgloses_de_liquidacion_que_llegan')}
+    <EsqueletoTablaMaestra titulo={tx('liquidacion.vista.liquidacion_automatica')}
       acciones={atencion || cargas ? <>{atencion}{cargas}</> : undefined}>
       <div className="rv-ag-pila">
-        {desgloses}
+        {frase}
         {detalle}
+        {desgloses}
         {excepciones}
-        {notificaciones}
       </div>
     </EsqueletoTablaMaestra>
   );

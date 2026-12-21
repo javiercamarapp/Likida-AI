@@ -1302,6 +1302,28 @@ export async function listarExcepciones(
   return { ok: true, valor: (l.valor ?? []).map(aExcepcion) };
 }
 
+/** Todos los tipos de excepción, en el orden en que la pantalla los agrupa (primero lo que pide un dato de contacto o una decisión). */
+export const TIPOS_EXCEPCION: readonly TipoExcepcion[] = [
+  'operador_sin_correo', 'coordinador_sin_correo', 'operador_no_encontrado', 'tipo_sin_regla', 'neto_negativo', 'sin_poliza',
+  'correccion_pendiente', 'concepto_prohibido', 'total_no_cuadra', 'mapeo_invalido', 'unidades_mezcladas',
+];
+
+/** Cuántas excepciones ABIERTAS hay por causa, contadas en la base (`count` exacto con `head: true`, sin tope de filas). Solo lectura.
+ *  Un tipo que no se pudo contar es `null` (la pantalla pinta «—», jamás un cero sin medir). */
+export async function contarExcepcionesAbiertasPorTipo(tenantId: string): Promise<Record<TipoExcepcion, number | null>> {
+  const pares = await Promise.all(TIPOS_EXCEPCION.map(async (tipo) => {
+    try {
+      const res = await acotada(supabaseAdmin().from('liquidacion_excepcion').select('id', { count: 'exact', head: true })
+        .eq('tenant_id', tenantId).eq('tipo', tipo).is('resuelta_en', null), 'liqcorreo.excepciones_por_tipo');
+      const r = res as unknown as { count?: number | null; error: ErrorPg };
+      return [tipo, r.error || typeof r.count !== 'number' ? null : r.count] as const;
+    } catch {
+      return [tipo, null] as const;
+    }
+  }));
+  return Object.fromEntries(pares) as Record<TipoExcepcion, number | null>;
+}
+
 // ── Cursor del pull ─────────────────────────────────────────────────────────
 
 const COLS_PULL = 'cursor, ultima_corrida, ultimo_exito, ultimo_error, leidas, importadas, excepciones';

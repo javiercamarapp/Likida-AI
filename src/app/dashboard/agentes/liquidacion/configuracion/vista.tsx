@@ -204,14 +204,14 @@ export function VistaConfiguracionLiquidacion({ sufijo, aviso, error, config, ha
   const renombres = (Array.isArray(config.renombres) ? config.renombres : []).filter(esRenombre);
   return (
     <MarcoConfigAgente titulo={tx('rest.configuracion_del_desglose')} apoyo={tx('rest.como_se_entrega_el_desglose_de')} acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/agentes/liquidacion${sufijo}`} icono={<Icono icono={ArrowLeft} />}>{tx('rest.volver_al_agente')}</BotonEnlace>}>
-      {aviso && <AvisoCompacto tono="info" resumen={aviso} />}
+      {aviso && <AvisoCompacto tono="ok" resumen={aviso} />}
       {error && <AvisoCompacto tono="error" resumen={error} />}
 
       {!disponible && (
         <AvisoCompacto tono="error" resumen={tx('rest.la_configuracion_de_la_entrega_por')} />
       )}
       {disponible && !hayFila && (
-        <AvisoCompacto tono="info" resumen={tx('rest.todavia_no_hay_configuracion_guardada_el')} />
+        <p className="rv-liq-sub">{tx('rest.todavia_no_hay_configuracion_guardada_el')}</p>
       )}
       {!puedeAdministrar && (
         <p className="rv-liq-sub">{tx('conductores.forma.solo_el_dueno_de_la')}</p>

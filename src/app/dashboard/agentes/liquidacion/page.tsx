@@ -12,10 +12,7 @@ import {
 } from '@/lib/likida/analytics';
 import { getConfig, type LikidaConfig } from '@/lib/likida/config';
 import { traerResumenCostoIaTenant } from '@/lib/likida/costos';
-import { ultimasCorridas } from '@/lib/likida/agentes/corridas';
 import { VistaAgenteLiquidacion, type ExtraAgenteLiquidacion } from './vista';
-import { SeccionNotificaciones } from '../seccion-notificaciones';
-import { FichaCorridas } from '../ficha-corridas';
 import { puedeAdministrar } from '@/lib/auth/permisos';
 import { validarUmbralConfianza, guardarEstrategiaAgente } from '@/lib/likida/agentes/estrategia';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
@@ -44,11 +41,15 @@ import {
 } from './desgloses';
 import {
   listarDesgloses, entregasDe, contarParaInsights, listarExcepciones, leerConfigCorreo, leerResumenLiquidaciones, type CursorLista,
+  contarDesglosesEnviadosRhDesde, contarExcepcionesAbiertasPorTipo,
 } from '@/lib/likida/liquidacion_externa/repo_correo';
+import { contarAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
+import { FraseDiaCorreo, FraseDiaWhatsapp } from './frase-dia';
+import type { TrAgentes } from '@/app/dashboard/agentes/i18n-agentes';
 import { hoyMx, inicioDiaMx, finDiaMx } from '@/lib/formato';
 import { cargarDetalle, leerIdDetalle } from './detalle_desglose';
 import { PaginaConteosNomina } from './conteos-nomina';
-import { EnlaceAtencionContado } from './enlace-atencion';
+import { EnlaceAtencion, EnlaceAtencionContado } from './enlace-atencion';
 import type { Metadata } from 'next';
 import { getT, idiomaActual } from '@/lib/i18n/servidor';
 export async function generateMetadata(): Promise<Metadata> {
@@ -158,9 +159,10 @@ async function cargarExcepciones(tenantId: string) {
  */
 async function cargarDesgloses(
   tenantId: string, filtro: FiltroDesglose | null, desde: string | null, hasta: string | null, cursor: CursorLista | null,
+  pFichas: Promise<FichasDesgloses> = fichasDesgloses(tenantId),
 ): Promise<LecturaDesgloses> {
   try {
-    const fichas = await fichasDesgloses(tenantId);
+    const fichas = await pFichas;
     if (filtro === 'sin_poliza') {
       const ex = await listarExcepciones(tenantId, { tipo: 'sin_poliza', limite: TOPE_SIN_POLIZA + 1 });
       if (!ex.ok) return { ok: false };
@@ -371,7 +373,10 @@ export default async function PaginaAgenteLiquidacion({
     const desdeDes = leerDia(sp.des_desde);
     const hastaDes = leerDia(sp.des_hasta);
     const cursorDes = sp.des_cursor ? decodificarCursor(sp.des_cursor) : null;
-    const lectura = cargarDesgloses(tenantId, filtroDes, desdeDes, hastaDes, cursorDes);
+    // Fase 4a: las fichas se leen UNA vez y las comparten la tira de cifras y la frase del día; «Atención» también se cuenta una vez.
+    const pFichas = fichasDesgloses(tenantId);
+    const pAtencion = contarAtencion(tenantId);
+    const lectura = cargarDesgloses(tenantId, filtroDes, desdeDes, hastaDes, cursorDes, pFichas);
     const idDetalle = leerIdDetalle(sp.des_det);
     const paramsLista: Array<[string, string]> = [
       ...(filtroDes ? [['des_estado', filtroDes] as [string, string]] : []),
@@ -380,7 +385,13 @@ export default async function PaginaAgenteLiquidacion({
     ];
     return (
       <VistaDesgloses tr={tr}
-        atencion={<Bloque mensaje={tx('atn.error')} esqueleto={null}><EnlaceAtencionContado tenantId={tenantId} contexto={contexto} tr={tr} /></Bloque>}
+        atencion={<Bloque mensaje={tx('atn.error')} esqueleto={null}><EnlaceAtencionEsperado n={pAtencion} contexto={contexto} tr={tr} /></Bloque>}
+        frase={
+          <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={null}>
+            <FraseDiaCorreo tr={tr} recibidosHoy={pFichas.then((f) => f.recibidosHoy)} esperan={pAtencion}
+              enviadosRhHoy={contarDesglosesEnviadosRhDesde(tenantId, inicioDiaMx(hoyMx())).catch(() => null)} />
+          </Bloque>
+        }
         desgloses={
           <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={<EsqTabla filas={5} />}>
             <SeccionDesgloses lectura={lectura} filtro={filtroDes} desde={desdeDes} hasta={hastaDes} contexto={contexto} />
@@ -403,12 +414,8 @@ export default async function PaginaAgenteLiquidacion({
         )}
         excepciones={
           <Bloque mensaje={tx('vigia.vista.no_se_pudieron_leer_las')} esqueleto={<EsqTabla filas={3} />}>
-            <SeccionExcepciones excepciones={cargarExcepciones(tenantId)} contexto={contexto} />
-          </Bloque>
-        }
-        notificaciones={
-          <Bloque mensaje={tx('rest.no_se_pudo_leer_la_configuracion_2')} esqueleto={<EsqTabla filas={4} />}>
-            <SeccionNotificaciones tenantId={tenantId} sp={sp} agenteId="liquidacion" />
+            <SeccionExcepciones excepciones={cargarExcepciones(tenantId)} contexto={contexto}
+              porTipo={contarExcepcionesAbiertasPorTipo(tenantId).catch(() => null)} />
           </Bloque>
         }
       />
@@ -434,7 +441,6 @@ export default async function PaginaAgenteLiquidacion({
   // La ficha de corridas (B3): el corazón del producto era el ÚNICO de los
   // 7 agentes sin bitácora hasta la Fase 1 del blueprint (0115); su corrida
   // es el cierre por WhatsApp. null = no se pudo leer, y la ficha lo dice.
-  const pCorridas = safe(() => ultimasCorridas(tenantId, 'liquidacion'));
 
   // ── FE-5 · BLOQ-6: LA COLA ES SU PROPIA CONSULTA ────────────────────────
   // Ya no un filtro en memoria sobre `getLiquidaciones` (50 más recientes ≈
@@ -640,6 +646,7 @@ export default async function PaginaAgenteLiquidacion({
     <VistaAgenteLiquidacion
       tr={tr}
       atencion={<Bloque mensaje={tx('atn.error')} esqueleto={null}><EnlaceAtencionContado tenantId={tenantId} contexto={contexto} tr={tr} /></Bloque>}
+      frase={<Bloque mensaje={tx('rest.no_se_pudieron_leer_las_liquidaciones')} esqueleto={null}><FraseDiaWhatsapp kpis={pKpis} tr={tr} /></Bloque>}
       kpis={pKpis}
       liquidaciones={pLiqs}
       cola={{ cola: pCola, filtros, terminales: pTerminales, buscar: buscarFiltro, contexto, sufijo }}
@@ -666,14 +673,7 @@ export default async function PaginaAgenteLiquidacion({
               <BloqueEstrategia pConfig={pConfig} accion={guardarEstrategia} />
             </Bloque>
           )}
-          <Bloque mensaje={tx('rest.no_se_pudo_leer_la_bitacora')} esqueleto={<EsqTabla filas={3} />}>
-            <BloqueCorridas pCorridas={pCorridas} />
-          </Bloque>
-          {/* Notificaciones hace SUS propias lecturas (config del canal,
-              usuarios avisables): en su propio boundary no retiene a nadie. */}
-          <Bloque mensaje={tx('rest.no_se_pudo_leer_la_configuracion_2')} esqueleto={<EsqTabla filas={4} />}>
-            <SeccionNotificaciones tenantId={tenantId} sp={sp} agenteId="liquidacion" />
-          </Bloque>
+          {/* Fase 4a: sin la bitácora de corridas ni «Notificaciones» (vive en /dashboard/notificaciones): la guía las retira del agente. */}
         </>
       }
     />
@@ -689,8 +689,7 @@ async function BloqueEstrategia({ pConfig, accion }: {
   return <FormaEstrategiaLiquidacion accion={accion} umbralActual={config.agentes.liquidacion.umbralConfianza} />;
 }
 
-async function BloqueCorridas({ pCorridas }: {
-  pCorridas: Promise<Awaited<ReturnType<typeof ultimasCorridas>> | null>;
-}) {
-  return <FichaCorridas corridas={await pCorridas} />;
+/** «N necesitan atención» con el conteo ya pedido por la página (el mismo de la frase del día: una sola lectura). */
+async function EnlaceAtencionEsperado({ n, contexto, tr }: { n: Promise<number | null>; contexto: Array<[string, string]>; tr: TrAgentes }) {
+  return <EnlaceAtencion n={await n} contexto={contexto} tr={tr} />;
 }

@@ -65,6 +65,9 @@ vi.mock('@/lib/likida/liquidacion_externa/repo_correo', () => ({
   leerResumenLiquidaciones: (...a: unknown[]) => m.resumen(...a),
   contarParaInsights: async () => ({ ok: true, valor: { desgloses: 0, entregasPorEstado: {}, excepcionesAbiertas: 0 } }),
   listarExcepciones: async () => ({ ok: true, valor: [] }),
+  // Fase 4a: la frase del día (enviados a RH hoy) y las excepciones abiertas por causa.
+  contarDesglosesEnviadosRhDesde: async () => 0,
+  contarExcepcionesAbiertasPorTipo: async () => ({}),
 }));
 vi.mock('@/app/api/v1/_comun', () => ({ decodificarCursor: () => null, codificarCursor: () => 'x' }));
 vi.mock('../seccion-notificaciones', () => ({ SeccionNotificaciones: () => null }));

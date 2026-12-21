@@ -192,7 +192,9 @@ export function VistaAtencion({ lectura, filtro, contexto, detalle, mensaje, hre
   ] : undefined;
   return (
     <EsqueletoTablaMaestra
-      titulo={tx('atn.titulo')} apoyo={tx('atn.apoyo')}
+      titulo={tx('atn.titulo')}
+      // Fase 4a: la frase del día con la cifra real de la bandeja (antes, un párrafo que explicaba la pantalla).
+      apoyo={!lectura.ok ? tx('f4a.atn.frase_sin') : tx(lectura.abiertas === 1 ? 'f4a.atn.frase_uno' : 'f4a.atn.frase_otros', { n: numero(lectura.abiertas), t: numero(lectura.total) })}
       acciones={<BotonEnlace href={hrefVolver} variante="ghost" tamano="sm">{tx('atn.volver')}</BotonEnlace>}
       cifras={cifras}
       filtros={<Filtros filtro={filtro} contexto={contexto} tx={tx} />}

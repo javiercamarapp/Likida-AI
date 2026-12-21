@@ -25,6 +25,7 @@ const m = vi.hoisted(() => {
     entregasDe: vi.fn(async () => ({ ok: true, valor: [] })),
     contarParaInsights: vi.fn(async () => ({ ok: true, valor: { desgloses: 0, entregasPorEstado: {}, excepcionesAbiertas: 0 } })),
     listarExcepciones: vi.fn(async () => ({ ok: true, valor: [] })),
+    contarDesglosesEnviadosRhDesde: vi.fn(async () => 0), contarExcepcionesAbiertasPorTipo: vi.fn(async () => ({})),
     contarParaNomina: vi.fn(async () => ({ recibidosHoy: 1, enviados: 2, entregados: 3, rebotados: 4, retenidos: 5, sinPoliza: 6 })),
     leerFlash: vi.fn(async () => ({})),
     canal: vi.fn(async () => 'correo'),
@@ -68,6 +69,7 @@ vi.mock('@/lib/likida/liquidacion_externa/importar_archivo', () => ({ importarLi
 vi.mock('@/lib/likida/liquidacion_externa/repo_correo', () => ({
   leerConfigCorreo: m.leerConfigCorreo, listarDesgloses: m.listarDesgloses, entregasDe: m.entregasDe,
   contarParaInsights: m.contarParaInsights, listarExcepciones: m.listarExcepciones,
+  contarDesglosesEnviadosRhDesde: m.contarDesglosesEnviadosRhDesde, contarExcepcionesAbiertasPorTipo: m.contarExcepcionesAbiertasPorTipo,
 }));
 vi.mock('@/app/api/v1/_comun', () => ({ decodificarCursor: () => null, codificarCursor: () => 'x' }));
 vi.mock('../seccion-notificaciones', () => ({ SeccionNotificaciones: () => null }));
@@ -86,7 +88,7 @@ const LECTORES = [
   'getKpis', 'getLiquidaciones', 'contarViajes', 'getLiquidacionesPorDia', 'getHechosSolos', 'getDineroObservadoPorTipo', 'getStatsPorOperador',
   'getValorAhorro', 'getConfig', 'traerResumenCostoIaTenant', 'ultimasCorridas', 'colaRevision', 'listarTerminales', 'buscarCatalogo',
   'contarPorEstado', 'contarNoCoincide', 'listarLiquidacionesExternas', 'leerFormatoFlota', 'leerTelefonosFlota', 'leerPorId',
-  'avisosDiscrepanciaDe', 'leerConfigCorreo', 'listarDesgloses', 'entregasDe', 'contarParaInsights', 'listarExcepciones', 'leerFlash', 'canal',
+  'avisosDiscrepanciaDe', 'leerConfigCorreo', 'listarDesgloses', 'entregasDe', 'contarParaInsights', 'listarExcepciones', 'contarDesglosesEnviadosRhDesde', 'contarExcepcionesAbiertasPorTipo', 'leerFlash', 'canal',
 ] as const;
 
 beforeEach(() => {
