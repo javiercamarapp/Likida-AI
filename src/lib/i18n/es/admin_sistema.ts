@@ -1657,4 +1657,7 @@ export const admin_sistema = {
   'f4f.arco_vence_hoy': 'Vence hoy',
   'f4f.arco_vencida_hace.uno': 'Vencida hace {n} día hábil',
   'f4f.arco_vencida_hace.otros': 'Vencida hace {n} días hábiles',
+  'f4f.eventos': 'Eventos',
+  'f4f.eventos_frase': 'Últimos 30 días: eventos de seguridad registrados, {n}; fuentes que los emiten, {emiten} de {fuentes}.',
+  'f4f.eventos_nota': '«Emite» solo dice que hay código que escribe la señal, no que la detección sea completa. Con «0 en 30 días» no se distingue silencio de fuente rota.',
 } as const;

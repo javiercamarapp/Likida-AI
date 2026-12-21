@@ -90,12 +90,15 @@ describe('/admin/trust-safety — la pantalla dice lo medido', () => {
     expect(html).toContain('el total histórico no se pudo contar ahora mismo');
   });
 
-  it('lo que NO hay sigue dicho: mitigación no es detección', async () => {
+  it('Fase 4f: título «Eventos», frase con lo medido y sin el bloque largo de lo que no se mide', async () => {
     getEventosSeguridad.mockResolvedValue([]);
-    resumenEventosSeguridad.mockResolvedValue({ total: 0, d30: { alta: 0, media: 0, info: 0 } });
+    resumenEventosSeguridad.mockResolvedValue({ total: 0, d30: { alta: 1, media: 2, info: 3 } });
+    coberturaEventosSeguridad.mockResolvedValue([fuente()]);
     const html = renderToStaticMarkup(await TrustSafetyPage({ searchParams: Promise.resolve({}) }));
-    expect(html).toContain('eso es mitigación, no detección');
-    expect(html).toContain('jailbreak');
+    expect(html).toContain('Eventos');
+    expect(html).toContain('Últimos 30 días: eventos de seguridad registrados, 6; fuentes que los emiten, 1 de 1.');
+    expect(html).not.toContain('Qué se registra y qué está pendiente');
+    expect(html).not.toContain('jailbreak');
   });
 });
 
@@ -120,8 +123,9 @@ describe('/admin/trust-safety — la cobertura REAL, medida (CT-SEG-11)', () => 
     expect(html).toContain('Rate limits que bloquean');
     expect(html).toMatch(/Pendiente/);
     expect(html).not.toMatch(/No emite/);
-    expect(html).toContain('mfa.ts decide pero no registra');
-    expect(html).toContain('1 de 3 fuentes emiten');
+    // Fase 4f: las rutas de código ya no se pintan (ni plegadas) y la cuenta de fuentes que emiten va en la frase.
+    expect(html).not.toContain('mfa.ts decide pero no registra');
+    expect(html).toContain('fuentes que los emiten, 1 de 3');
   });
 
   it('una fuente que emite y tiene 0 en 30 días NO se vende como «todo bien»: se dice que es silencio o fuente rota, no se distingue', async () => {
@@ -147,31 +151,21 @@ describe('/admin/trust-safety — la lista de pendientes sale de la cobertura me
     resumenEventosSeguridad.mockResolvedValue({ total: 0, d30: { alta: 0, media: 0, info: 0 } });
   };
 
-  it('lo pendiente se rotula «Pendiente» y se lista con su título; lo que emite NO aparece como pendiente', async () => {
+  it('lo pendiente se rotula «Pendiente» en la tabla de cobertura; lo que emite se rotula «Emite»', async () => {
     vacios();
     coberturaEventosSeguridad.mockResolvedValue([
       fuente({ id: 'rate_limit', titulo: 'Rate limits que bloquean', emite: true, filas30d: 4 }),
       fuente({ id: 'inyeccion_prompt', titulo: 'Inyección de prompt detectada', emite: false, filas30d: 0 }),
     ]);
     const html = renderToStaticMarkup(await TrustSafetyPage({ searchParams: Promise.resolve({}) }));
-    const bloque = html.slice(html.indexOf('Qué se registra y qué está pendiente'));
-    expect(bloque).toContain('Pendiente, hoy no se registra');
-    expect(bloque).toContain('Inyección de prompt detectada');
-    expect(bloque).not.toContain('Rate limits que bloquean');
-  });
-
-  it('si toda fuente declarada emite, NO se vende como cobertura total', async () => {
-    vacios();
-    coberturaEventosSeguridad.mockResolvedValue([fuente()]);
-    const html = renderToStaticMarkup(await TrustSafetyPage({ searchParams: Promise.resolve({}) }));
-    expect(html).toContain('Todas las fuentes declaradas emiten');
-    expect(html).toContain('lo no listado arriba no está medido');
+    const fila = html.slice(html.indexOf('Inyección de prompt detectada'));
+    expect(fila.slice(0, 600)).toContain('Pendiente');
   });
 
   it('«Emite» se explica como «hay código que escribe la señal», no como detección completa', async () => {
     vacios();
     const html = renderToStaticMarkup(await TrustSafetyPage({ searchParams: Promise.resolve({}) }));
-    expect(html).toContain('no significa que la detección sea completa');
+    expect(html).toContain('no que la detección sea completa');
   });
 
   it('el fuente de la pantalla no vuelve a afirmar cobertura que no se mide', () => {

@@ -1659,4 +1659,7 @@ export const admin_sistema: Record<keyof typeof admin_sistemaEs, string> = {
   'f4f.arco_vence_hoy': 'Due today',
   'f4f.arco_vencida_hace.uno': 'Overdue by {n} business day',
   'f4f.arco_vencida_hace.otros': 'Overdue by {n} business days',
+  'f4f.eventos': 'Events',
+  'f4f.eventos_frase': 'Last 30 days: security events logged, {n}; sources that emit them, {emiten} of {fuentes}.',
+  'f4f.eventos_nota': '«Emits» only means there is code that writes the signal, not that detection is complete. With «0 in 30 days» silence and a broken source cannot be told apart.',
 };
