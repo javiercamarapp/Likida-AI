@@ -1639,4 +1639,9 @@ export const admin_sistema = {
   'f4f.evals_frase': 'En la última corrida de cada examen pasan {paso} casos, fallan {fallo} y {revisar} esperan juez.',
   'f4f.qa_apoyo': 'Fotos reales de comprobantes procesadas como en producción, con su costo real.',
   'f4f.qa_frase_hoy': 'Hoy van {gasto} gastados en pruebas reales, de {tope} de tope diario.',
+  'f4f.resumen': 'Resumen',
+  'f4f.resumen_frase': 'En los últimos {dias} días los agentes corrieron {n} veces y {fallo} corridas fallaron.',
+  'f4f.parciales_semana': 'Parciales en 7 días',
+  'f4f.agentes_con_tropiezos': 'Agentes con tropiezos',
+  'f4f.sin_tropiezos': 'Ningún agente tuvo fallos ni corridas parciales en la ventana.',
 } as const;

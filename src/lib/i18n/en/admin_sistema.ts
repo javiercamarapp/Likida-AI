@@ -1641,4 +1641,9 @@ export const admin_sistema: Record<keyof typeof admin_sistemaEs, string> = {
   'f4f.evals_frase': 'In each exam\'s latest run, {paso} cases pass, {fallo} fail and {revisar} await a judge.',
   'f4f.qa_apoyo': 'Real receipt photos processed as in production, with their real cost.',
   'f4f.qa_frase_hoy': '{gasto} spent on real tests today, out of a {tope} daily cap.',
+  'f4f.resumen': 'Summary',
+  'f4f.resumen_frase': 'In the last {dias} days agents ran {n} times and {fallo} runs failed.',
+  'f4f.parciales_semana': 'Partial in 7 days',
+  'f4f.agentes_con_tropiezos': 'Agents with failures',
+  'f4f.sin_tropiezos': 'No agent had failed or partial runs in the window.',
 };
