@@ -72,7 +72,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   await connection();
   exigirLegalEnProduccion();
   return (
-    <html lang="es" className={plexMono.variable}>
+    // `suppressHydrationWarning` SOLO en <html>: SCRIPT_TEMA escribe `data-theme` antes de hidratar (en /dashboard y /admin) y
+    // React lo leía como desajuste en cada página. Cubre los atributos de este elemento, no los de sus hijos.
+    <html lang="es" className={plexMono.variable} suppressHydrationWarning>
       <body>
         <script id="likida-theme-init" dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA }} />
         {children}
