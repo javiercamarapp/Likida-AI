@@ -1,0 +1,18 @@
+/* Los dos inicios (cliente y superadmin, rediseño estilo Skipper): solo tinta, grises y blanco. Las gráficas y cifras de la portada
+   toman la escala de grises en vez de los matices de datos (sin naranja ni azul). Se activa con `clase="rv-inicio"` en EsqueletoPortada. */
+:root [data-ui="v2"] .rv-inicio {
+  --chart-1: #0e0e10; --chart-2: #5a5a61; --chart-3: #8a8a90; --chart-4: #3a3a40;
+  --chart-5: #b4b4ba; --chart-6: #6e6e75; --chart-7: #26262b; --chart-8: #9c9ca3;
+  --ink-1: #0e0e10; --ink-2: #3a3a40; --ink-3: #0e0e10; --ink-4: #3a3a40;
+  --ink-5: #0e0e10; --ink-6: #3a3a40; --ink-7: #0e0e10; --ink-8: #3a3a40;
+  --soft-1: #ececee; --soft-2: #e4e4e6; --soft-3: #ececee; --soft-4: #e4e4e6;
+  --soft-5: #ececee; --soft-6: #e4e4e6; --soft-7: #ececee; --soft-8: #e4e4e6;
+}
+:root[data-theme="dark"] [data-ui="v2"] .rv-inicio {
+  --chart-1: #f4f4f5; --chart-2: #b4b4ba; --chart-3: #8a8a90; --chart-4: #d6d6d9;
+  --chart-5: #6e6e75; --chart-6: #9c9ca3; --chart-7: #e4e4e6; --chart-8: #5a5a61;
+  --ink-1: #f4f4f5; --ink-2: #d6d6d9; --ink-3: #f4f4f5; --ink-4: #d6d6d9;
+  --ink-5: #f4f4f5; --ink-6: #d6d6d9; --ink-7: #f4f4f5; --ink-8: #d6d6d9;
+  --soft-1: #26262b; --soft-2: #2e2e33; --soft-3: #26262b; --soft-4: #2e2e33;
+  --soft-5: #26262b; --soft-6: #2e2e33; --soft-7: #26262b; --soft-8: #2e2e33;
+}

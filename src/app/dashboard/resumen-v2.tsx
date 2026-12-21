@@ -78,6 +78,7 @@ export async function ResumenV2({
 
   return (
     <EsqueletoPortada
+      clase="rv-inicio"
       area={tenantNombre ? `Resumen · viendo como superadmin · ${tenantNombre}` : undefined}
       titulo={t('op.resumen')}
       apoyo={`${saludo()}, ${nombre ?? 'equipo'}.`}

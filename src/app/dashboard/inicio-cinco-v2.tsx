@@ -103,6 +103,7 @@ export async function InicioCincoV2({
 
   return (
     <EsqueletoPortada
+      clase="rv-inicio"
       area={tenantNombre ? `Resumen · viendo como superadmin · ${tenantNombre}` : t('op.tu_flota_en_likida')}
       titulo={t('op.resumen')}
       apoyo={`${saludo()}, ${nombre ?? 'equipo'}.`}
