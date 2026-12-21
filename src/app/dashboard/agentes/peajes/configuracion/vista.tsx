@@ -277,7 +277,7 @@ function Entrada({ nombre, etiqueta, ph, requerido, ancho }: { nombre: string; e
 function SubirCsv({ accion, etiqueta, extra, tr = TR_ES }: { accion: Accion; etiqueta: string; extra?: React.ReactNode; tr?: TrAgentes }) {
   const { t: tx } = tr;
   return (
-    <form action={accion} encType="multipart/form-data" className="flex items-center gap-2 flex-wrap">
+    <form action={accion} className="flex items-center gap-2 flex-wrap">
       <ZonaSoltar><CampoArchivo etiqueta={etiqueta} etiquetaOculta name="archivo" accept=".csv,.tsv,.xlsx,.xls,.ods" required /></ZonaSoltar>
       {extra}
       <Boton type="submit" variante="primary" tamano="sm"><Icono icono={Upload} />{' '}{tx('rest.cargar')}</Boton>

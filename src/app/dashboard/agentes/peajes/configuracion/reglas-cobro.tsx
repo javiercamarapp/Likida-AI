@@ -109,7 +109,7 @@ export function SeccionReglasCobro({ datos, tr = TR_ES }: { datos: ReglasCobroVi
         </div>
       )}
 
-      <form action={acciones.cargarCoordenadas} encType="multipart/form-data" className="flex items-center gap-2 flex-wrap mb-4">
+      <form action={acciones.cargarCoordenadas} className="flex items-center gap-2 flex-wrap mb-4">
         <ZonaSoltar><CampoArchivo etiqueta={tx('rest.csv_de_coordenadas_de_casetas')} etiquetaOculta name="archivo" accept=".csv,.tsv" required /></ZonaSoltar>
         <Boton type="submit" variante="primary" tamano="sm"><Icono icono={Upload} />{' '}{tx('rest.cargar_coordenadas')}</Boton>
         <span className="text-[11px] rv-pj-c-faint">{ricoT(tx('rest.opcional_csv_e0_nombre_lat_lng'), { e0: (c) => <span className="rv-ag-num">{c}</span> })}</span>

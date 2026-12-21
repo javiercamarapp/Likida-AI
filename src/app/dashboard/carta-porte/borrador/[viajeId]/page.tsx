@@ -153,10 +153,10 @@ export default async function PaginaBorradorCcp({
       <div className="grid g2">
         <Tarjeta titulo={tr('cartaPorte.borrador.viajeId.page.delCliente19')} sinRelleno>
           <p className="muted sm cpp-pie">{tr('cartaPorte.borrador.viajeId.page.laRegla27')}</p>
-          <TablaCampos tr={tr} v={v} responsable="cliente" />
+          <div className="cpp-dos"><TablaCampos tr={tr} v={v} responsable="cliente" /></div>
         </Tarjeta>
         <Tarjeta titulo={tr('cartaPorte.borrador.viajeId.page.delTransportista18')} sinRelleno>
-          <TablaCampos tr={tr} v={v} responsable="transportista" />
+          <div className="cpp-dos"><TablaCampos tr={tr} v={v} responsable="transportista" /></div>
         </Tarjeta>
       </div>
 

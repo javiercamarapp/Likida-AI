@@ -23,7 +23,7 @@ export interface ConfigVista { id: string; nombre: string; formato: 'csv' | 'jso
 
 export function SubirDocumento({ accion, clientes, tr = trEs }: { accion: AccionDoc; clientes: Array<{ id: string; nombre: string }>; tr?: Tr }) {
   return (
-    <FormaAccion accion={accion} enctype="multipart/form-data">
+    <FormaAccion accion={accion}>
         {/* Sin archivo elegido el envío queda apagado (punteado): lo pone el CSS sobre la validación nativa. */}
         <div className="rv-doc__zona">
           <CampoArchivo id="cp-archivo" name="archivo" required accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv,.xml,.eml,.txt"

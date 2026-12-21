@@ -184,8 +184,8 @@ it('procesar: solo documentos de LA flota y con uuid', async () => {
 
 it('activar el buzón crea UNO por flota (idempotente) con un token del alfabeto de la casa', async () => {
   const a = acciones();
-  await a.activarBuzon(null, fd({}));
-  await a.activarBuzon(null, fd({}));
+  await a.activarBuzon();
+  await a.activarBuzon();
   expect(estado.buzones.size).toBe(1);
   expect(estado.buzones.get('t-1')!.token).toMatch(/^[abcdefghjkmnpqrstvwxyz2-9]{24}$/);
 });

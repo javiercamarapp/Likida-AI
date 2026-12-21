@@ -58,7 +58,7 @@ export function SeccionInmovilizadas({ datos, tr = TR_ES }: { datos: Inmovilizad
         </div>
       )}
       {puedeEditar && (
-        <form action={acciones.cargarInmovilizadas} encType="multipart/form-data" className="flex items-center gap-2 flex-wrap">
+        <form action={acciones.cargarInmovilizadas} className="flex items-center gap-2 flex-wrap">
           <ZonaSoltar><CampoArchivo etiqueta={tx('rest.archivo_de_unidades_inmovilizadas')} etiquetaOculta name="archivo" accept=".csv,.tsv,.xlsx,.xls" required /></ZonaSoltar>
           <Boton type="submit" variante="primary" tamano="sm"><Icono icono={Upload} />{' '}{tx('rest.cargar_unidades_inmovilizadas')}</Boton>
           <span className="text-[11px] rv-pj-c-faint">{ricoT(tx('rest.csv_o_excel_con_e0_unidad'), { e0: (c) => <span className="rv-ag-num">{c}</span>, e1: (c) => <span className="rv-ag-num">{c}</span>, e2: (c) => <span className="rv-ag-num">{c}</span>, e3: (c) => <span className="rv-ag-num">{c}</span>, e4: (c) => <span className="rv-ag-num">{c}</span> })}</span>

@@ -332,3 +332,13 @@ describe('lecturas de la pantalla de Carta Porte', () => {
     expect(tenantEnTodas()).toBe(true);
   });
 });
+
+describe('aDocumento: una lectura guardada incompleta', () => {
+  const fila = (extraccion: unknown) => repoDocs.aDocumento({ id: 'd-1', tenant_id: A, extraccion }).extraccion;
+  it('sin `campos` o sin `mercancias` cuenta como «sin lectura»: la ficha lo dice en vez de caer', () => {
+    expect(fila({ origen: 'Ciudad A', peso_kg: 18000 })).toBeNull();
+    expect(fila({ campos: {} })).toBeNull();
+    expect(fila(null)).toBeNull();
+    expect(fila({ campos: {}, mercancias: [] })).toEqual({ campos: {}, mercancias: [] });
+  });
+});

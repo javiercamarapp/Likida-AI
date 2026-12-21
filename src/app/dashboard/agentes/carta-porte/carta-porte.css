@@ -61,6 +61,10 @@ p.rv-cp__linea, .rv-cp__linea-cab { display: block; }
 .cpp-legal > p { margin: 6px 0 0; }
 @media (max-width: 700px) {
   .cpp-filtro, .cpp-filtro > .sel, .cpp-filtro > .inp { width: 100%; max-width: none; }
+  /* dato y valor caben juntos en el celular: sin esto el valor queda fuera de vista */
+  .cpp-dos .tbl { min-width: 0; table-layout: fixed; }
+  .cpp-dos .tbl tbody td, .cpp-dos .tbl tbody td * { white-space: normal !important; }
+  .cpp-dos .tbl td { padding-block: 6px; overflow-wrap: anywhere; }
 }
 .cpp h1 { overflow-wrap: anywhere; }
 .cpp-insignias { flex-wrap: wrap; }

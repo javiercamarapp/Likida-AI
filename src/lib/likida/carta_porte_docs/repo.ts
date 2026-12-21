@@ -118,6 +118,12 @@ type Fila = Record<string, unknown>;
 const s = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
 const n = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
+/** Una lectura guardada sin `campos` o sin `mercancias` no se puede revisar: cuenta como «sin lectura», no tira la ficha. */
+function extraccionLegible(v: unknown): ExtraccionGuardada | null {
+  const e = v as Partial<ExtraccionGuardada> | null | undefined;
+  return e && typeof e.campos === 'object' && e.campos !== null && Array.isArray(e.mercancias) ? (e as ExtraccionGuardada) : null;
+}
+
 export function aDocumento(r: Fila): DocumentoFila {
   return {
     id: String(r.id), tenantId: String(r.tenant_id), canal: r.canal as CanalDoc, formato: r.formato as FormatoDoc,
@@ -125,7 +131,7 @@ export function aDocumento(r: Fila): DocumentoFila {
     estado: r.estado as EstadoDoc, version: Number(r.version), clienteId: s(r.cliente_id), perfilId: s(r.perfil_id), perfilVersion: n(r.perfil_version),
     remitente: s(r.remitente), asunto: s(r.asunto), remitenteReconocido: r.remitente_reconocido === null || r.remitente_reconocido === undefined ? null : Boolean(r.remitente_reconocido),
     textoExtracto: s(r.texto_extracto), riesgoInyeccion: Boolean(r.riesgo_inyeccion),
-    extraccion: (r.extraccion as ExtraccionGuardada | null) ?? null, validacion: (r.validacion as ResultadoValidacion | null) ?? null,
+    extraccion: extraccionLegible(r.extraccion), validacion: (r.validacion as ResultadoValidacion | null) ?? null,
     confianzaMin: n(r.confianza_min), nivelModelo: n(r.nivel_modelo), modelo: s(r.modelo),
     tokensIn: Number(r.tokens_in ?? 0), tokensOut: Number(r.tokens_out ?? 0), costoUsd: Number(r.costo_usd ?? 0),
     viajeId: s(r.viaje_id), procesandoHasta: s(r.procesando_hasta), intentos: Number(r.intentos ?? 0), ultimoError: s(r.ultimo_error),
