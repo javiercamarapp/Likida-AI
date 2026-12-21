@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { COPILOTO, BANDEJA, VENTAS, CLIENTES, DINERO, COMPANIA, SISTEMA, SECCIONES, RETIRADAS_DEL_MENU, FUERA_DEL_MENU, TODAS_LAS_RUTAS, entradaDeRuta, pestanaActiva, coincideBusqueda, planoBusqueda } from './rutas';
+import { COPILOTO, BANDEJA, VENTAS, CLIENTES, DINERO, COMPANIA, SISTEMA, SECCIONES, FUERA_DEL_MENU, TODAS_LAS_RUTAS, entradaDeRuta, pestanaActiva, coincideBusqueda, planoBusqueda } from './rutas';
 import { REDIRECCIONES_308 } from './guardas/redirecciones_308';
 import { admin_sistema as admin_sistemaEs } from '@/lib/i18n/es/admin_sistema';
 
@@ -61,13 +61,11 @@ describe('menú de /admin agrupado en pestañas', () => {
     });
   });
 
-  it('lo retirado del producto (Desarrollo, Código y la infraestructura de WhatsApp) no está en el menú ni en ⌘K', () => {
+  it('lo retirado del producto (Desarrollo, Código y la infraestructura de WhatsApp) ya no existe: ni pantalla, ni menú, ni ⌘K', () => {
     const hrefs = new Set(TODAS_LAS_RUTAS.map((r) => r.href));
-    const enMenu = new Set(ENTRADAS.flatMap((e) => [e.href, ...(e.pestanas ?? []).map((p) => p.href)]));
-    expect([...RETIRADAS_DEL_MENU]).toEqual(['/admin/dev', '/admin/actividad-codigo', '/admin/whatsapp-infra']);
-    for (const h of RETIRADAS_DEL_MENU) {
+    for (const h of ['/admin/dev', '/admin/actividad-codigo', '/admin/whatsapp-infra']) {
       expect(hrefs.has(h), h).toBe(false);
-      expect(enMenu.has(h), h).toBe(false);
+      expect(paginaExiste(h), h).toBe(false);
     }
   });
 
@@ -187,7 +185,7 @@ describe('menú de /admin agrupado en pestañas', () => {
 // Auditoría 11-nov, D17: pestaña, sidebar, miga y h1 dicen lo mismo (en Rovaq siempre coinciden). Se lee el código de cada pantalla.
 describe('nombres unificados (pestaña del navegador = menú = h1)', () => {
   const fuente = (r: string) => readFileSync(join(__dirname, r, 'page.tsx'), 'utf8');
-  it('Compliance, Cobranza, Cerebro de ventas y Dev usan el nombre de su entrada del menú', () => {
+  it('Compliance, Cobranza y Cerebro de ventas usan el nombre de su entrada del menú', () => {
     // Los títulos salen del diccionario (admin_sistema): la clave dice «Seguridad y datos» en es y se comprueba abajo.
     expect(fuente('compliance')).toContain("titulo={t('compliance.seguridad_y_datos')}");
     expect(fuente('compliance')).toContain("title: t('compliance.seguridad_y_datos')");
@@ -195,8 +193,6 @@ describe('nombres unificados (pestaña del navegador = menú = h1)', () => {
     expect(fuente('cobranza')).toContain("title: t('cobranza.facturacion')");
     expect(fuente('mapa-prospectos')).toContain("title: t('mapa_prospectos.cerebro_de_ventas')");
     expect(admin_sistemaEs['mapa_prospectos.cerebro_de_ventas']).toBe('Cerebro de ventas');
-    expect(fuente('dev')).toContain("titulo={t('dev.desarrollo')}");
-    expect(admin_sistemaEs['dev.desarrollo']).toBe('Desarrollo');
   });
   it('Avisos: el menú, la miga y la pantalla se llaman igual y la pantalla lleva rótulo de área', () => {
     expect(FUERA_DEL_MENU.find((f) => f.href === '/admin/notificaciones')?.nombre).toBe('Avisos');

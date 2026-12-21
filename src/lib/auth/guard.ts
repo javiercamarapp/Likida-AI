@@ -131,7 +131,7 @@ export async function requireSessionTenant(
       // hubiera flota elegida: un link con solo `?rol=contador` te sacaba de
       // El cliente de demo a la demo sin cinta que lo dijera. Ahora la cookie manda,
       // y `?rol=` sin cookie sigue cayendo a la demo — que es de dónde
-      // vienen esos links (`/admin/selector-vista.tsx`).
+      // vienen esos links (los «Panel de dueño» de flotas, ficha y ⌘K).
       if (sp?.rol) return { ...s, tenantId: tenantDemo() };
       // La pantalla donde se inscribe el factor no puede exigir haber elegido
       // flota: con SEG-3 encendido, el rebote a /admin/elegir-flota y el

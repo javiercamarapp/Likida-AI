@@ -190,10 +190,6 @@ vi.mock('@/lib/admin/salud', async (orig) => {
   }])) };
 });
 
-// dev
-vi.mock('@/lib/admin/github', () => ({
-  getActividadGitHub: async () => ({ estado: 'sin_token' }), getMapaCommits: async () => ({ estado: 'sin_token' }), getAutoresCommits: async () => ({ estado: 'sin_token' }),
-}));
 vi.mock('@/lib/admin/slo', async (orig) => ({ ...(await orig<typeof import('@/lib/admin/slo')>()), getSLOs: async () => [
   { clave: 'disponibilidad', nombre: 'Disponibilidad de la app', objetivo: '99,5 %', medido: '99,8 %', ventana: '30 d', cumple: true },
 ] }));
@@ -217,7 +213,6 @@ const { default: PaginaFlotas } = await import('@/app/admin/flotas/page');
 const { default: PaginaCobranza } = await import('@/app/admin/cobranza/page');
 const { default: PaginaTrust } = await import('@/app/admin/trust-safety/page');
 const { default: PaginaCrons } = await import('@/app/admin/crons/page');
-const { default: PaginaDev } = await import('@/app/admin/dev/page');
 const { default: PaginaCerebro } = await import('@/app/admin/mapa-prospectos/page');
 
 interface Pantalla { id: string; ruta: string; idioma?: 'es' | 'en'; datos?: 'vacio' | 'con'; cuerpo: () => Promise<ReactNode> | ReactNode }
@@ -230,7 +225,6 @@ const PANTALLAS: Pantalla[] = [
   { id: '05-cobranza', ruta: '/admin/cobranza', datos: 'con', cuerpo: () => PaginaCobranza({} as never) },
   { id: '06-trust-safety', ruta: '/admin/trust-safety', datos: 'con', cuerpo: () => PaginaTrust({ searchParams: Promise.resolve({}) } as never) },
   { id: '07-crons', ruta: '/admin/crons', datos: 'con', cuerpo: () => PaginaCrons() },
-  { id: '08-dev', ruta: '/admin/dev', datos: 'con', cuerpo: () => PaginaDev() },
   { id: '01c-resumen-en', ruta: '/admin', datos: 'con', idioma: 'en', cuerpo: () => <ConsolaAdmin nombre="Javier" /> },
 ];
 

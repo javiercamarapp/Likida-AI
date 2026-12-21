@@ -5,8 +5,7 @@ import { describe, expect, it } from 'vitest';
 /**
  * El botón «Panel de dueño» sin `?rol=flota_admin` deja al superadmin en
  * /dashboard con su rol real, y el gate de onboarding (solo `flota_admin`)
- * no corre. selector-vista.tsx ya lo hace bien para la demo; estos archivos
- * eran el hueco.
+ * no corre. Cada uno de estos archivos arma el href de dueño con el rol.
  */
 const ARCHIVOS = [
   'src/app/admin/consola.tsx',

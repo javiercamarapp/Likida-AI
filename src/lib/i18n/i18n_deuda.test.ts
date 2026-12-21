@@ -93,8 +93,6 @@ const MIGRADOS = [
   'src/app/admin/crons/estado-relojes.ts',
   'src/app/admin/crons/page.tsx',
   'src/app/admin/crons/vista.tsx',
-  'src/app/admin/dev/mapa-actividad.tsx',
-  'src/app/admin/dev/page.tsx',
   'src/app/admin/evals/page.tsx',
   'src/app/admin/integraciones/page.tsx',
   'src/app/admin/mapa-prospectos/[id]/detalle.tsx',
@@ -120,7 +118,6 @@ const MIGRADOS = [
   'src/app/admin/vendedores/formas.tsx',
   'src/app/admin/vendedores/page.tsx',
   'src/app/admin/vendedores/tablero.tsx',
-  'src/app/admin/whatsapp-infra/page.tsx',
 ];
 
 interface Base { version: 1; descripcion: string; archivos: Record<string, number> }

@@ -80,7 +80,7 @@ export default async function IntegracionesPage() {
       tono: 'neutral', etiqueta: t('integraciones.sin_medir'), detalle: t('integraciones.hosting_y_despliegues_vercel_ya_lo'),
     },
     {
-      titulo: t('integraciones.whatsapp_business_meta'), marca: 'whatsapp', link: { href: '/admin/whatsapp-infra', texto: t('integraciones.ir_a_whatsapp') },
+      titulo: t('integraciones.whatsapp_business_meta'), marca: 'whatsapp', link: { href: '/admin/conversaciones', texto: t('integraciones.ir_a_whatsapp') },
       ...(salud.whatsapp
         ? { tono: 'ok' as const, etiqueta: t('integraciones.variables_completas'), detalle: t('integraciones.el_numero_sigue_siendo_el_de') }
         : { tono: 'bad' as const, etiqueta: t('integraciones.faltan_variables'), detalle: t('integraciones.la_conexion_con_whatsapp_no_tiene'), arreglo: t('salud_sistema.faltan_variables', { lista: (falta.whatsapp ?? []).join(', ') }) }),

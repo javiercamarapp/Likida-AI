@@ -25,7 +25,8 @@ export type Item = { href: string; nombre: string; Icono: typeof LayoutGrid; pes
 
 // MENÚ DE /admin (rediseño del 21-dic-2026, propuesta cerrada §3): Resumen, Copiloto y Bandeja a primer nivel y seis secciones por TAREA
 // (Ventas, Clientes, Dinero, Compañía de agentes, Sistema; Resumen/Copiloto/Bandeja van sueltos). Nada se pierde: cada pantalla sigue siendo
-// una ruta propia (cuando no es entrada, es pestaña de una entrada) y todas siguen en ⌘K salvo las retiradas a propósito (`RETIRADAS_DEL_MENU`).
+// una ruta propia (cuando no es entrada, es pestaña de una entrada) y todas siguen en ⌘K. Desarrollo, Código y la infraestructura de WhatsApp
+// (exponían el repositorio y a sus autores) se borraron el 21-dic-2026.
 /** El Copiloto es entrada de PRIMER NIVEL: va justo debajo de «Resumen», fuera de las secciones (decisión del dueño, 11-nov-2026). Es la puerta que
  *  sustituye recorrer pantallas. Lo pintan el sidebar y la hoja «Más» del móvil tras el Resumen; ⌘K lo lista en `todasLasRutas`. */
 export const COPILOTO: Item = { href: '/admin/copiloto', nombre: 'Copiloto', Icono: Sparkles };
@@ -128,10 +129,6 @@ export const SECCIONES: Array<{ titulo: string; items: Item[] }> = [
   { titulo: 'Compañía de agentes', items: COMPANIA },
   { titulo: 'Sistema', items: SISTEMA },
 ];
-
-/** Retiradas del producto visible (propuesta cerrada §4): exponen el repo y a sus autores o son infraestructura interna. Las páginas siguen vivas
- *  por URL (solo las abre el superadmin) hasta que se borren en su propia ronda; NO están en el menú ni en ⌘K. */
-export const RETIRADAS_DEL_MENU: readonly string[] = ['/admin/dev', '/admin/actividad-codigo', '/admin/whatsapp-infra'];
 
 /** Pantallas que viven FUERA del menú, lista cerrada: la campana, el avatar y el «ver como». Todo `page.tsx` bajo `/admin` está en
  *  `SECCIONES`, aquí, o es un stub 308 (guarda `admin_paginas_en_menu`). Aparecen en ⌘K. */
