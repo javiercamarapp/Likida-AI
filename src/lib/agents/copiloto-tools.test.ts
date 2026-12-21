@@ -122,7 +122,7 @@ describe('el contrato de las tools del copiloto', () => {
   });
 
   it('los mapeos corregidos el 16-ago quedaron corregidos DE VERDAD', () => {
-    expect(PANTALLA_POR_TOOL.bitacora.ruta).toBe('/admin/observabilidad');
+    expect(PANTALLA_POR_TOOL.bitacora.ruta).toBe('/admin/bitacora');
     expect(PANTALLA_POR_TOOL.cobranza_saas.ruta).toBe('/admin/costos-facturacion');
     expect(PANTALLA_POR_TOOL.traza_corrida.ruta).toBe('/admin/corridas');
   });

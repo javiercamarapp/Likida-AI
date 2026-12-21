@@ -49,7 +49,10 @@ describe('Back-office · Entidad', () => {
     expect(h).toContain('Sin RFC propio');
     expect(h.match(/No evaluable/g)).toHaveLength(4);
     expect(h).toContain('Guardar la entidad');
-    expect(h).toContain('Likida aún no tiene razón social ni RFC propios');
+    // Fase 4f: la frase de arriba dice lo que falta hoy; el aviso del candado ya no lo repite.
+    expect(h).toContain('Hoy falta el RFC propio de Likida: 4 piezas fiscales esperan estos datos.');
+    expect(h).not.toContain('Likida aún no tiene razón social ni RFC propios');
+    expect(h).toContain('>Datos fiscales</h1>');
   });
 
   it('con RFC: lo muestra, quita el candado y las piezas se pueden evaluar', async () => {
@@ -57,6 +60,7 @@ describe('Back-office · Entidad', () => {
     const h = await html();
     expect(h).toContain('value="LIK261101ABA"');
     expect(h).toContain('Con RFC propio');
+    expect(h).toContain('RFC LIK261101ABA a nombre de Likida SAPI de CV');
     expect(h).not.toContain('Likida aún no tiene razón social ni RFC propios');
     expect(h.match(/Se puede evaluar/g)).toHaveLength(4);
     expect(h).not.toContain('No evaluable');

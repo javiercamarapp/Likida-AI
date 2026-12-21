@@ -43,10 +43,8 @@ describe('admin/crecimiento: el conteo de flotas ya no es texto fijo', () => {
     expect(CRECIMIENTO).not.toMatch(
       /No hay historial de altas de flota que graficar \(solo existe el tenant demo\), y Likida no/,
     );
-    // Puede seguir diciéndolo, pero solo colgando de una condición sobre el
-    // conteo real (y comprobado contra el id del tenant demo, no supuesto).
-    expect(CRECIMIENTO).toMatch(/r\.tenants === 0/);
-    expect(CRECIMIENTO).toMatch(/esSoloDemo/);
+    // Fase 4f: el párrafo de las flotas salió de Adquisición (la frase de arriba sale de conteos leídos), así que ya no puede afirmarlo.
+    expect(CRECIMIENTO).not.toMatch(/tenant demo/);
   });
 });
 

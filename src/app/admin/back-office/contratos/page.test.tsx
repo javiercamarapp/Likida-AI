@@ -61,7 +61,16 @@ describe('/admin/back-office/contratos', () => {
     dobles.listarContratos.mockResolvedValue(ok([]));
     const h = await html();
     expect(h).toContain('0 clientes con contrato vivo');
-    expect(h).toContain('Sin contratos registrados');
+    // Fase 4f: una línea con la acción y ninguna tarjeta de gráfica vacía.
+    expect(h).toContain('Sin contratos registrados: el primero se da de alta abajo, en «Dar de alta un contrato».');
+    expect(h).not.toContain('Vencimientos por mes');
+  });
+
+  it('Fase 4f: cuatro cifras (sin «Sin responsable», que queda en la tabla) y sin el bloque «Lo que aún no hace»', async () => {
+    dobles.listarContratos.mockResolvedValue(ok([]));
+    const h = await html();
+    expect(h).not.toContain('Sin responsable');
+    expect(h).not.toContain('Lo que aún no hace');
   });
 
   it('un contrato sin fecha dice «Sin fecha declarada» y jamás «Vigente»', async () => {
@@ -76,6 +85,7 @@ describe('/admin/back-office/contratos', () => {
     const h = await html();
     expect(h).toContain('Vence en 5 días');
     expect(h).toContain('Vencido hace 5 días');
+    expect(h).toMatch(/Contratos vivos: \d+; por vencer dentro de su aviso: [1-9]\d*; vencidos: [1-9]\d*\./);
   });
 
   it('un contrato de Mifiel con créditos y sin fecha dice «No vence»', async () => {

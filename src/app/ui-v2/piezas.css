@@ -140,16 +140,13 @@
 }
 
 /* ── StatusChip (Vexa .status-chip): punto 6 px + texto, 22 px, 12/600, tinte por tono ──────────────────────────────── */
-[data-ui="v2"] .rv-estado { display: inline-flex; align-items: center; gap: 6px; height: 22px; max-width: 100%; padding: 0 9px 0 8px; border-radius: 999px; background: var(--canvas); color: var(--ink2); font-size: var(--t-small); font-weight: 600; line-height: 1; font-family: var(--font-sans-ui, inherit); white-space: nowrap; }
+/* Insignia de estado (pulido 21-dic-2026): SIN relleno de color. Punto con el tono + texto gris oscuro; el texto siempre dice el estado. */
+[data-ui="v2"] .rv-estado { display: inline-flex; align-items: center; gap: 6px; height: 22px; max-width: 100%; padding: 0; border-radius: 0; background: transparent; color: var(--ink2); font-size: var(--t-small); font-weight: 600; line-height: 1; font-family: var(--font-sans-ui, inherit); white-space: nowrap; }
 [data-ui="v2"] .rv-estado__punto { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
-[data-ui="v2"] .rv-estado[data-tono="ok"] { background: var(--okbg); color: var(--ok); }
 [data-ui="v2"] .rv-estado[data-tono="ok"] .rv-estado__punto { background: var(--ok); }
-[data-ui="v2"] .rv-estado[data-tono="warn"] { background: var(--warnbg); color: var(--warn); }
 [data-ui="v2"] .rv-estado[data-tono="warn"] .rv-estado__punto { background: var(--warn); }
-[data-ui="v2"] .rv-estado[data-tono="bad"] { background: var(--badbg); color: var(--bad); }
 [data-ui="v2"] .rv-estado[data-tono="bad"] .rv-estado__punto { background: var(--bad); }
-[data-ui="v2"] .rv-estado[data-tono="info"] { background: var(--infobg); color: var(--info); }
-[data-ui="v2"] .rv-estado[data-tono="info"] .rv-estado__punto { background: var(--info); }
+[data-ui="v2"] .rv-estado[data-tono="info"] .rv-estado__punto { background: var(--ink2); }
 [data-ui="v2"] .rv-estado[data-tono="muted"] { color: var(--muted); }
 [data-ui="v2"] .rv-estado[data-tono="muted"] .rv-estado__punto { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
 @media (forced-colors: active) { [data-ui="v2"] .rv-estado { border: 1px solid CanvasText; } [data-ui="v2"] .rv-estado__punto { forced-color-adjust: none; background: CanvasText; } }
@@ -206,8 +203,8 @@
 @media (forced-colors: active) { [data-ui="v2"] .rv-chipfuente:has(.rv-chipfuente__in:checked) { border-color: Highlight; } }
 
 /* ── Estado vacío contenido y tarjeta contenida: no se estiran a la altura del vecino de la rejilla ───────────────────── */
-[data-ui="v2"] .rv-vacio__icono { display: inline-flex; color: var(--muted); }
-[data-ui="v2"] .rv-vacio[data-contenido] { flex: 0 0 auto; align-self: stretch; max-height: 220px; overflow: hidden; padding: 10px 14px; gap: 6px; border: 1px solid var(--ui-line-strong, var(--line2)); border-left: 3px solid var(--info); border-radius: 8px; background: var(--ui-surface, var(--surface)); }
+[data-ui="v2"] .rv-vacio__icono { display: none; color: var(--muted); }
+[data-ui="v2"] .rv-vacio[data-contenido] { flex: 0 0 auto; align-self: stretch; max-height: 220px; overflow: hidden; padding: 6px 0; gap: 2px 8px; border: 0; border-radius: 0; background: transparent; }
 [data-ui="v2"] .rv-vacio[data-contenido] .rv-vacio__accion { margin-top: 6px; }
 [data-ui="v2"] .rv-tarjeta[data-contenida] { align-self: start; }
 [data-ui="v2"] .rv-res__fila > .rv-tarjeta[data-contenida] > .rv-tarjeta__cuerpo > .rv-vacio[data-contenido] { flex: 0 0 auto; }

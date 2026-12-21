@@ -250,3 +250,14 @@ it('A37-S20-08: la pantalla de pago pasa el desglose de IVA a las instrucciones 
   expect(html).toContain('Se desglosa como');
   expect(html).toContain('de IVA');
 });
+
+it('Fase 4d: el dueño no ve el modo de prueba del cobro ni «sin conectar»; el superadmin sí ve el aviso del modo', async () => {
+  dobles.modoStripe.mockReturnValue('prueba');
+  dobles.stripeConfigurado.mockReturnValue(false);
+  const html = renderToStaticMarkup(await SuscripcionPage({ searchParams: SP }) as ReactElement);
+  expect(html).not.toContain('sk_live');
+  expect(html).not.toMatch(/sin conectar/i);
+  expect(html).toContain('Los cambios de plan se piden a Likida');
+  sesion = { tenantId: 't-1', rol: 'superadmin', userId: 'u-1' };
+  expect(renderToStaticMarkup(await SuscripcionPage({ searchParams: SP }) as ReactElement)).toContain('sk_live');
+});

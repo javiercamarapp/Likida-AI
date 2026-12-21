@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
+import { esRetiradaParaCliente } from '@/lib/auth/retiradas_cliente';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { puedeEditarCatalogoOperativo } from '@/lib/auth/permisos';
@@ -366,7 +367,8 @@ export default async function PaginaOperadores({
       plantillaCsv={plantillaOperadoresCsv()}
       invitaciones={invitaciones}
       hrefPatios={`/dashboard/patios${sufijo}`}
-      hrefGuia={`/dashboard/whatsapp${sufijo}`}
+      // La guía del arranque del chofer (/dashboard/whatsapp) se retiró del cliente y rebota aquí mismo: solo el superadmin recibe el enlace.
+      hrefGuia={esRetiradaParaCliente('/dashboard/whatsapp', rol) ? undefined : `/dashboard/whatsapp${sufijo}`}
     />
   );
 }

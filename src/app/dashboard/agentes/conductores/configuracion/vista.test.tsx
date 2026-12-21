@@ -116,7 +116,7 @@ describe('perfil, umbrales y ventana en texto llano (T-A5-10)', () => {
   });
 });
 
-describe('«Operadores del piloto» en la configuración (T-A5-03)', () => {
+describe('«Operadores con el agente» en la configuración (antes «del piloto») (T-A5-03)', () => {
   const dato = (n: number) => ({ id: `id-${n}`, nombre: `Operador ${n}`, telefono: `5233100${String(n).padStart(5, '0')}` });
   const datos = (voluntarios: number, tope = 6, candidatos = 2) => ({
     tope, busqueda: '', voluntarios: Array.from({ length: voluntarios }, (_, i) => dato(i + 1)), candidatos: Array.from({ length: candidatos }, (_, i) => dato(i + 50)),
@@ -125,9 +125,9 @@ describe('«Operadores del piloto» en la configuración (T-A5-03)', () => {
     pintar({ voluntarios: d, accionAlta: accion, accionBaja: accion, ...p });
 
   it('enseña el contador «n de 6»', () => {
-    expect(conPiloto(datos(0))).toContain('0 de 6 operadores en el piloto');
-    expect(conPiloto(datos(4))).toContain('4 de 6 operadores en el piloto');
-    expect(conPiloto(datos(2, 3))).toContain('2 de 3 operadores en el piloto');
+    expect(conPiloto(datos(0))).toContain('0 de 6 operadores con el agente');
+    expect(conPiloto(datos(4))).toContain('4 de 6 operadores con el agente');
+    expect(conPiloto(datos(2, 3))).toContain('2 de 3 operadores con el agente');
   });
 
   it('lista a los voluntarios con su botón de retirar y a los candidatos para agregar (teléfono sin el 52)', () => {
@@ -136,17 +136,17 @@ describe('«Operadores del piloto» en la configuración (T-A5-03)', () => {
     expect(html).toContain('3310000001<'); // grep-limpio:ok
     expect(html).not.toContain('523310000001'); // grep-limpio:ok
     expect(html).toContain('name="operadorId" value="id-1"');
-    expect(html).toContain('Retirar del piloto');
-    expect(html).toContain('Agregar al piloto');
+    expect(html).toMatch(/>Retirar</);
+    expect(html).toMatch(/>Agregar</);
     expect(html).toContain('value="id-50"');
   });
 
   it('el jefe de tráfico (solo mira) ve la lista y el contador pero NO agrega ni retira', () => {
     const html = conPiloto(datos(2), { puedeEditar: false });
-    expect(html).toContain('2 de 6 operadores en el piloto');
-    expect(html).not.toContain('Retirar del piloto');
-    expect(html).not.toContain('Agregar al piloto');
-    expect(html).toContain('Solo el dueño de la flota cambia quién está en el piloto');
+    expect(html).toContain('2 de 6 operadores con el agente');
+    expect(html).not.toMatch(/>Retirar</);
+    expect(html).not.toMatch(/>Agregar</);
+    expect(html).toContain('Solo el dueño de la flota cambia qué operadores usan el agente');
   });
 
   it('la búsqueda conserva la flota elegida (?tenant=…) pero no arrastra la búsqueda anterior', () => {
@@ -157,8 +157,8 @@ describe('«Operadores del piloto» en la configuración (T-A5-03)', () => {
 
   it('lectura caída: lo dice y no inventa un «0 de 6»', () => {
     const html = conPiloto(null);
-    expect(html).toContain('No se pudo leer la lista de operadores del piloto');
-    expect(html).not.toContain('de 6 operadores en el piloto');
+    expect(html).toContain('No se pudo leer la lista de operadores con el agente');
+    expect(html).not.toContain('de 6 operadores con el agente');
   });
 
   it('sin los datos del piloto (pantalla vieja), la sección no aparece y lo demás sigue igual', () => {

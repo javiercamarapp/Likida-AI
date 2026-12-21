@@ -46,11 +46,18 @@ export default async function PaginaNotificaciones({
   const qs = new URLSearchParams(params);
   if (!enConfiguracion) qs.set('seccion', 'configuracion');
   const href = `/dashboard/notificaciones${qs.toString() ? `?${qs}` : ''}`;
+  // Fase 4d: la frase dice lo de hoy con la misma bandeja que pinta la lista; sin avisos no se pinta la tira de ceros.
+  const vacia = bandeja !== null && bandeja.avisos.length === 0 && bandeja.noLeidos === 0;
+  const frase = enConfiguracion ? tr('f4d.notif.config')
+    : bandeja === null || bandeja.noLeidos === null ? tr('notif.apoyo')
+      : bandeja.avisos.length === 0 ? tr('f4d.notif.vacio')
+        : bandeja.noLeidos === 0 ? tr('f4d.notif.leidos', { total: bandeja.avisos.length })
+          : tr('f4d.notif.hoy', { sinLeer: bandeja.noLeidos, total: bandeja.avisos.length });
   return (
-    <MarcoPagina titulo={tr('notif.titulo')} apoyo={tr('notif.apoyo')}
+    <MarcoPagina titulo={tr('notif.titulo')} apoyo={frase}
       acciones={<BotonEnlace href={href} variante="secondary">{enConfiguracion ? tr('notif.seccion.avisos') : tr('e26b.avisos_configurar')}</BotonEnlace>}>
       <div className="rv-notif">
-      {bandeja ? (
+      {bandeja && !vacia ? (
         <BloqueCifras etiqueta={tr('notif.titulo')} cifras={[
           bandeja.noLeidos === null
             ? { etiqueta: tr('e26b.avisos_sin_leer'), valor: null, estado: 'error', reintentar: true }

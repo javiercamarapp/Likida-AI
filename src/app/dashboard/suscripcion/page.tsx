@@ -307,12 +307,17 @@ export default async function SuscripcionPage({
       { etiqueta: tr('suscripcion.page.operadoresActivos'), valor: uso.operadores, nota: uso.limiteOperadores === null ? tr('suscripcion.vista.sinLimiteEnEste') : tr('suscripcion.page.deLimiteDelPlan', { limite: uso.limiteOperadores }) },
     );
   }
-  if (!suscripcionCaida && suscripcion !== null) {
-    cifrasPlan.push({ etiqueta: tr('suscripcion.page.proximoCorte'), valor: suscripcion.periodoFin ? fechaMx(suscripcion.periodoFin) : tr('suscripcion.page.sinFechaDeCorte') });
-  }
+  // Fase 4d: la tira se queda en cuatro cifras; el próximo corte va en la frase de arriba, junto con el uso del mes.
+  const frasePlan = suscripcionCaida ? tr('suscripcion.page.tuPlanDeLikida')
+    : suscripcion === null ? tr('suscripcion.page.f4dSinPlan')
+      : [
+        uso ? tr('suscripcion.page.f4dFrasePlanUso', { plan: suscripcion.planNombre, viajes: uso.viajesMes, operadores: uso.operadores })
+          : tr('suscripcion.page.f4dFrasePlan', { plan: suscripcion.planNombre }),
+        suscripcion.periodoFin ? tr('suscripcion.page.f4dFraseCorte', { fecha: fechaMx(suscripcion.periodoFin) }) : '',
+      ].filter(Boolean).join(' ');
 
   return (
-    <EsqueletoPortada titulo={tr('suscripcion.page.planYFacturacion')} apoyo={tr('suscripcion.page.tuPlanDeLikida')}
+    <EsqueletoPortada titulo={tr('suscripcion.page.planYFacturacion')} apoyo={frasePlan}
       etiquetaCifras={tr('suscripcion.page.tuPlan')}
       cifras={cifrasPlan.length > 0 ? cifrasPlan : undefined}
       acciones={<>
@@ -321,7 +326,8 @@ export default async function SuscripcionPage({
         {suscripcion?.vencida && <StatusChip tono="warn">{tr('suscripcion.page.vencioEl', { v: fechaMx(suscripcion.periodoFin!) })}</StatusChip>}
         {pill && <StatusChip tono={pill.tono}>{pill.texto}</StatusChip>}
       </>}>
-      {modo === 'prueba' && (
+      {/* El modo de prueba del cobro es asunto del equipo de Likida: el cliente no ve llaves ni modos (Fase 4d). */}
+      {modo === 'prueba' && rol === 'superadmin' && (
         <Aviso tono="warn">
           {rico(tr('suscripcion.page.stripeEstaEnModo'), { strong: (c) => <strong>{c}</strong>, code: (c) => <code>{c}</code> })}
         </Aviso>
@@ -410,8 +416,8 @@ export default async function SuscripcionPage({
         {/* La nota del límite vive DENTRO de la tarjeta (12 px, tono secundario), no suelta entre el aviso y el pie. */}
         {uso && <p className="rv-sus__nota rv-sus__nota--tarjeta">{tr('suscripcion.page.pasarseDelLimiteNo')}</p>}
         {!hayStripe ? (
-          <EstadoVacio titulo={tr('suscripcion.page.cobroEnLineaSin')} icono={TriangleAlert} contenido>
-            {tr('suscripcion.page.aquiNoHayBoton')}
+          <EstadoVacio titulo={tr('suscripcion.page.f4dCambioPorAyuda')} contenido>
+            {tr('suscripcion.page.f4dCambioPorAyudaDetalle')}
           </EstadoVacio>
         ) : planes === null ? (
           <EstadoError reintentar>{tr('suscripcion.page.noSePudieronLeer')}</EstadoError>
@@ -472,7 +478,7 @@ export default async function SuscripcionPage({
         <Aviso tono="info">
           {tr('suscripcion.page.elCfdiDeEstas')}
           {suscripcion?.stripeCustomerId && (
-            <> {tr('suscripcion.page.losRecibosDeStripe')}</>
+            <> {tr('suscripcion.page.f4dRecibosEnPortal')}</>
           )}
         </Aviso>
       )}

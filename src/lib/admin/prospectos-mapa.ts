@@ -348,7 +348,7 @@ export function empacar(p: ProspectoMapa): FilaCompacta {
     p.id, p.empresa, p.ciudad, p.entidad, p.lat, p.lng, p.telefono, p.correo,
     p.contacto, p.vacante, p.estado, p.fuente, p.giro, p.urgencia, p.cierre,
     p.tamano, p.completitud, p.ultimoToque, p.mensajesGeneradosEn,
-    p.numUnidades, p.similitudIcpPct, p.necesidadPct,
+    p.numUnidades, p.similitudIcpPct, p.necesidadPct, p.vendedorId ?? null,
   ];
 }
 
@@ -370,6 +370,8 @@ interface FilaProspecto {
   num_unidades: number | null;
   similitud_icp_pct: number;
   necesidad_pct: number;
+  /** El vendedor asignado: viaja al mapa para filtrar por vendedor. */
+  vendedor_id?: string | null;
   prospecto_persona: Array<{ confianza: 'alta' | 'media' | 'baja'; origen: string }> | null;
 }
 
@@ -378,7 +380,7 @@ interface FilaProspecto {
  *  —la usan giroDe/tamanoDe/scoreUrgencia/completitudDe y el filtro de
  *  duplicados—, pero se queda en el servidor. */
 const COLUMNAS_LISTADO =
-  'id, empresa, ciudad, lat, lng, telefono, correo, contacto_nombre, vacante, estado, fuente, notas, scian, urgencia, unidades, duplicado_de, mensajes_generados_en, updated_at, created_at, sitio_verificado, num_unidades, similitud_icp_pct, necesidad_pct, prospecto_toque(creado_en), prospecto_persona(confianza, origen)';
+  'id, empresa, ciudad, lat, lng, telefono, correo, contacto_nombre, vacante, estado, fuente, notas, scian, urgencia, unidades, duplicado_de, mensajes_generados_en, updated_at, created_at, sitio_verificado, num_unidades, similitud_icp_pct, necesidad_pct, vendedor_id, prospecto_toque(creado_en), prospecto_persona(confianza, origen)';
 
 /** El select del listado sobre los prospectos vivos (`duplicado_de is null`); `desde` solo decide el count. */
 function vivosDelListado(desde: number) {
@@ -418,6 +420,7 @@ function aProspecto(p: FilaProspecto): ProspectoMapa {
     vacante: p.vacante,
     estado: p.estado,
     fuente: p.fuente,
+    vendedorId: p.vendedor_id ?? null,
     giro: giroDe(p.empresa, p.vacante, p.notas, p.scian),
     tamano: tamanoDe(p.notas),
     completitud: completitudDe({

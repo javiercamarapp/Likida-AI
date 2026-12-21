@@ -31,7 +31,6 @@ export const admin_flotas: Record<keyof typeof admin_flotasEs, string> = {
   'flotas_ficha.nadie_puede_entrar_todavia': 'Nobody can sign in yet',
   'flotas_ficha.da_de_alta_a': 'Register its first user so they can enter their dashboard.',
   'flotas_ficha.gestionar_en_equipo': 'Manage in Team',
-  'flotas_ficha.agregar_usuario': 'Add user',
   'flotas_ficha.personas_de_la_flota': 'Fleet people',
   'flotas_ficha.persona': 'Person',
   'flotas_ficha.rol': 'Role',
@@ -418,4 +417,22 @@ export const admin_flotas: Record<keyof typeof admin_flotasEs, string> = {
   'cf6.ficha_persona_activa': "{activas} active person of {total}.",
   'cf6.ficha_personas_activas': "{activas} active people of {total}.",
   'pul9.cifras_etiqueta': 'Fleet summary',
+  // Phase 4f
+  'f4f.fl_frase': "{n} fleets are set up today.",
+  'f4f.fl_frase_uno': "1 fleet is set up today.",
+  'f4f.fl_frase_nada': "No fleets are set up today.",
+  'f4f.fl_arranque_completo': "Setup complete",
+  // Phase 4f
+  'f4f.fi_baja': "Offboarding is done person by person from Team, with confirmation and an audit log.",
+  // Phase 4f
+  'f4f.so_frase': "{n} tickets are open today.",
+  'f4f.so_frase_uno': "1 ticket is open today.",
+  'f4f.so_frase_vencidos': "{n} tickets are open today; {v} past their deadline.",
+  'f4f.so_frase_uno_vencidos': "1 ticket is open today and it is past its deadline.",
+  'f4f.so_frase_nada': "No tickets are open today.",
+  // Phase 4f
+  'f4f.eq_frase': "{n} people have access today.",
+  'f4f.eq_frase_uno': "1 person has access today.",
+  'f4f.eq_frase_nada': "Nobody has active access today.",
+  'f4f.eq_invitar': "Creates the account and sends the sign-in link (sales reps are added in Sales). Every change is kept in the audit log.",
 };

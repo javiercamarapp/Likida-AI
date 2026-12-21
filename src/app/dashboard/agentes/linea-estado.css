@@ -1,0 +1,10 @@
+/* Una línea de estado sobria (rediseño estilo Skipper, Fase 4b): texto gris con un punto de color; sin fondo ni borde de aviso.
+   El color vive solo en el punto: verde = al día, ámbar = falta algo, rojo = algo falló. */
+.rv-ag-linea { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: var(--t-small, 12px); line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.rv-ag-linea__punto { flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transform: translateY(-1px); }
+.rv-ag-linea[data-tono="ok"] > .rv-ag-linea__punto { background: var(--ok); }
+.rv-ag-linea[data-tono="warn"] > .rv-ag-linea__punto { background: var(--warn); }
+.rv-ag-linea[data-tono="bad"] > .rv-ag-linea__punto { background: var(--bad); }
+.rv-ag-linea a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.rv-ag-linea a:focus-visible { outline: 2px solid var(--focus, var(--ink)); outline-offset: 2px; border-radius: 2px; }
+.rv-ag-lineas { display: flex; flex-direction: column; gap: 4px; }

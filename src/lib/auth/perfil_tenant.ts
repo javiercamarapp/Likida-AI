@@ -31,9 +31,10 @@ import { esperarRegistro } from '@/lib/seguridad/esperar_registro';
 import {
   PERFILES_TENANT, rutaPermitidaEnPerfil, apiPermitidaEnPerfil, CRONS_PERFIL_CINCO_AGENTES,
   moduloProximamenteDeRuta, rutaProximamente, MODULOS_PROXIMAMENTE_PERFIL, inicioDe, puedeVerRuta,
+  agenteProximamenteDeRuta, comoAgentesProximamente,
   type PerfilTenant, type ModuloPerfil,
 } from './visibilidad';
-import { esRolNomina, ROL_NOMINA } from './roles';
+import { esRolDeAgente, agenteDeRol, AGENTES_CLIENTE, type AgenteCliente } from './roles';
 
 export type { PerfilTenant };
 
@@ -171,13 +172,57 @@ export async function perfilRestringido(tenantId: string | null | undefined): Pr
   return (await perfilDeTenant(tenantId)) !== null;
 }
 
+// ── «Próximamente» por flota (mig. 1038) ───────────────────────────────────
+// Qué agentes de UNA flota se ven pero todavía no se operan. Misma disciplina que el perfil: caché de 30 s por tenant, una
+// tabla ausente (la 1038 sin aplicar) es «ninguno», y ante un error se usa el último valor conocido y, sin él, se FALLA
+// CERRADO: los seis agentes en «Próximamente» (un bache oculta de más unos segundos; nunca opera de más). Errores sin caché.
+
+interface EntradaProx { agentes: readonly AgenteCliente[]; hasta: number }
+const cacheProx = new Map<string, EntradaProx>();
+const ultimoProx = new Map<string, readonly AgenteCliente[]>();
+
+/** El ÚNICO punto de acceso a `tenant_agente_proximamente`; el filtro por tenant va en la misma expresión. */
+const leerFilasProx = (tenantId: string) => supabaseAdmin().from('tenant_agente_proximamente').select('agente').eq('tenant_id', tenantId);
+
+/** Solo para pruebas. */
+export function reiniciarCacheProximamente(): void {
+  cacheProx.clear();
+  ultimoProx.clear();
+}
+
+/** Los agentes en «Próximamente» para una flota (vacío = todos operan). Cacheado (`TTL_PERFIL_MS`). Nunca lanza. */
+export async function agentesProximamenteDeTenant(
+  tenantId: string | null | undefined,
+  ahora: number = Date.now(),
+): Promise<readonly AgenteCliente[]> {
+  if (!tenantId) return [];
+  const hit = cacheProx.get(tenantId);
+  if (hit && hit.hasta > ahora) return hit.agentes;
+  try {
+    const { data, error } = await leerFilasProx(tenantId);
+    if (error && (error.code === '42P01' || error.code === 'PGRST205')) {
+      cacheProx.set(tenantId, { agentes: [], hasta: ahora + TTL_PERFIL_MS });
+      return [];
+    }
+    if (error) throw new Error(error.message);
+    const agentes = comoAgentesProximamente((data ?? []).map((f) => (f as { agente?: unknown }).agente));
+    cacheProx.set(tenantId, { agentes, hasta: ahora + TTL_PERFIL_MS });
+    ultimoProx.set(tenantId, agentes);
+    return agentes;
+  } catch (e) {
+    logger.warn('agente_proximamente.ilegible', { tenantId, err: e instanceof Error ? e.message : String(e) });
+    return ultimoProx.get(tenantId) ?? AGENTES_CLIENTE;
+  }
+}
+
 /**
  * ¿El módulo (`vigia` | `conductor`) está en «Próximamente» para esta flota? Es la puerta de las superficies que NO son
- * una ruta (el WhatsApp del chofer y del cliente): con perfil y módulo en fase 2, NADA se envía, se escribe ni se lee de
- * ese módulo. Sin perfil: `false` (comportamiento de siempre). Si el perfil no se puede leer, falla CERRADO (lo mismo
- * que `perfilDeTenant`: sin valor previo se asume el perfil restringido).
+ * una ruta (el WhatsApp del chofer y del cliente): con el módulo en «Próximamente», NADA se envía, se escribe ni se lee de
+ * ese módulo. Lo decide la lista por flota (1038) y, además, la lista global de código bajo perfil (vacía hoy). Si la lista no
+ * se puede leer, falla CERRADO (ver `agentesProximamenteDeTenant`).
  */
 export async function moduloEnStandBy(tenantId: string | null | undefined, modulo: ModuloPerfil): Promise<boolean> {
+  if (modulo !== 'base' && (await agentesProximamenteDeTenant(tenantId)).includes(modulo)) return true;
   if (!MODULOS_PROXIMAMENTE_PERFIL.includes(modulo)) return false;
   return (await perfilDeTenant(tenantId)) !== null;
 }
@@ -201,37 +246,51 @@ export async function moduloEnStandBy(tenantId: string | null | undefined, modul
  * `rol` (callers que no lo tienen a mano) el destino sigue siendo
  * `/dashboard`, igual que siempre.
  */
+const RUTA_AVISOS = '/dashboard/notificaciones';
+
+/**
+ * La casa de un rol de agente en ESTA flota: la de su agente, salvo que la flota lo tenga en «Próximamente» (1038); entonces sus
+ * notificaciones. Sin esto, su casa (la pantalla del agente) mandaría a «Próximamente», cuya puerta (`/dashboard`) el rol no ve, y de
+ * vuelta a su casa: un bucle de redirecciones.
+ */
+async function casaDeRolDeAgente(tenantId: string | null | undefined, rol: string, perfil: PerfilTenant | null): Promise<string> {
+  const propio = agenteDeRol(rol);
+  if (propio && (await agentesProximamenteDeTenant(tenantId)).includes(propio)) return RUTA_AVISOS;
+  return inicioDe(rol, perfil);
+}
+
 export async function exigirRutaDePerfil(tenantId: string | null | undefined, destino: string, rol?: string): Promise<void> {
   const perfil = await perfilDeTenant(tenantId);
-  if (!perfil) {
-    // `nomina` (0949) existe SOLO en flotas con perfil: sin perfil no hay nada que enseñarle (deny-by-default). Sin bucle:
-    // `/sin-acceso` no pasa por esta función ni por `inicioDe`.
-    if (esRolNomina(rol)) {
-      logger.warn('perfil_tenant.nomina_sin_perfil', { tenantId, destino });
-      redirect('/sin-acceso');
-    }
-    return;
+  // Roles de agente (0949, 1037): además de la lista del perfil, SU lista cerrada, con o sin perfil. `requireSessionTenant` llama a
+  // esta función desde las server actions de pantallas que no pasan por `resolverTenantEfectivo` (el otro sitio que compara rol y
+  // ruta): aquí también se cierra.
+  if (rol && esRolDeAgente(rol) && !puedeVerRuta(rol, destino, perfil)) {
+    // `info`, no `warn`: negar una ruta que el perfil no abre es el camino esperado (no una falla). `warn` sale por console.error, que en
+    // desarrollo Next reenvía a la consola del navegador como error en cada redirección, y en producción además va a Sentry.
+    logger.info('perfil_tenant.ruta_negada_rol_agente', { tenantId, destino, rol });
+    redirect(await casaDeRolDeAgente(tenantId, rol, perfil));
   }
-  // `nomina` (0949): además de la lista del perfil, SU lista cerrada. `requireSessionTenant` llama a esta función desde las server
-  // actions de pantallas que no pasan por `resolverTenantEfectivo` (el único otro sitio que compara rol y ruta): aquí también se cierra.
-  if (esRolNomina(rol) && !puedeVerRuta(ROL_NOMINA, destino, perfil)) {
-    logger.warn('perfil_tenant.ruta_negada_nomina', { tenantId, destino });
-    redirect(inicioDe(ROL_NOMINA, perfil));
+  if (perfil && !rutaPermitidaEnPerfil(perfil, destino)) {
+    logger.info('perfil_tenant.ruta_negada', { tenantId, destino }); // esperado: la cobertura queda en registrarPaginaNegada
+    // CT-SEG-11: la pantalla negada por el perfil de la flota deja fila de cobertura (se espera con tope corto; fail-closed aunque falle).
+    await esperarRegistro(registrarPaginaNegada({ ruta: destino, rol: rol ?? 'desconocido', causa: 'perfil', tenantId }));
+    redirect(rol ? inicioDe(rol, perfil) : '/dashboard');
   }
-  if (rutaPermitidaEnPerfil(perfil, destino)) {
-    // «Próximamente» (fase 1): el módulo se ve pero no se opera. La página real y sus server actions se cortan aquí,
-    // antes de tocar un dato, y se sirve la pantalla única «Próximamente» (sin datos, sin acciones).
-    const proximamente = moduloProximamenteDeRuta(perfil, destino);
-    if (proximamente) {
-      logger.info('perfil_tenant.ruta_proximamente', { tenantId, destino, modulo: proximamente });
-      redirect(rutaProximamente(proximamente));
-    }
-    return;
+  // «Próximamente» por flota (1038), con o sin perfil: el agente se ve pero no se opera. La página real y sus server actions se
+  // cortan aquí, antes de tocar un dato, y se sirve la pantalla única «Próximamente» (sin datos, sin acciones).
+  const agente = agenteProximamenteDeRuta(destino, await agentesProximamenteDeTenant(tenantId));
+  if (agente) {
+    logger.info('perfil_tenant.ruta_proximamente', { tenantId, destino, modulo: agente });
+    // Un rol de agente no abre la pantalla «Próximamente» (su puerta es `/dashboard`, que no ve): va a sus notificaciones, y su menú
+    // enseña el agente con la etiqueta «Próximamente», sin enlace.
+    redirect(rol && esRolDeAgente(rol) ? RUTA_AVISOS : rutaProximamente(agente));
   }
-  logger.warn('perfil_tenant.ruta_negada', { tenantId, destino });
-  // CT-SEG-11: la pantalla negada por el perfil de la flota deja fila de cobertura (se espera con tope corto; fail-closed aunque falle).
-  await esperarRegistro(registrarPaginaNegada({ ruta: destino, rol: rol ?? 'desconocido', causa: 'perfil', tenantId }));
-  redirect(rol ? inicioDe(rol, perfil) : '/dashboard');
+  // La lista global de código (fase 1 del perfil; vacía desde el 18-oct-2026).
+  const proximamente = perfil ? moduloProximamenteDeRuta(perfil, destino) : null;
+  if (proximamente) {
+    logger.info('perfil_tenant.ruta_proximamente', { tenantId, destino, modulo: proximamente });
+    redirect(rutaProximamente(proximamente));
+  }
 }
 
 /**

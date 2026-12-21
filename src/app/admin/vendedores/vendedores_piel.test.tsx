@@ -24,6 +24,15 @@ vi.mock('./acciones', () => ({
   accionRepartir: async () => ({ ok: true }),
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+const comis = vi.hoisted(() => ({
+  vendedores: { estado: 'ok', dato: [{ id: 'v1', nombre: 'Vendedora Uno', email: 'v1@x.mx' }] } as unknown,
+}));
+vi.mock('@/lib/backoffice/comisiones', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/backoffice/comisiones')>()),
+  leerVendedoresBasico: async () => comis.vendedores,
+  leerMovimientosComision: async () => ({ estado: 'ok', dato: [] }),
+  leerPagosVendedor: async () => ({ estado: 'ok', dato: [] }),
+}));
 
 const { ConsolaVendedores } = await import('./consola-vendedores');
 async function render(el: ReactElement): Promise<string> {
@@ -48,21 +57,31 @@ describe('Vendedores: contrato visual del tablero compartido', () => {
   });
 });
 
-describe('Vendedores: comisiones solo con base real', () => {
-  it('declara que FALTA la base y no pinta ninguna cifra de comisión', async () => {
-    const html = await render(ConsolaVendedores({ sp: {} }));
-    expect(html).toContain('Comisiones de vendedores');
-    expect(html).toContain('Falta: aún no hay base para calcularlas');
-    expect(html).not.toMatch(/\$\s?0/);
-    expect(html).not.toContain('cobros reales. Likida hoy no le cobra');
+describe('Vendedores: comisiones con las cifras del libro del Back-office', () => {
+  it('con el libro legible: devengado y por pagar del mes (cero REAL de la lectura) y el enlace a Comisiones', async () => {
+    comis.vendedores = { estado: 'ok', dato: [{ id: 'v1', nombre: 'Vendedora Uno', email: 'v1@x.mx' }] };
+    const html = await render(await ConsolaVendedores({ sp: {} }));
+    expect(html).toContain('Comisiones de');
+    expect(html).toContain('Devengado');
+    expect(html).toContain('Por pagar');
+    expect(html).toContain('href="/admin/back-office/comisiones"');
+    expect(html).not.toContain('Falta: aún no hay base para calcularlas');
   });
-  it('un solo h1 con el nombre de la entrada del menú', async () => {
-    const html = await render(ConsolaVendedores({ sp: {} }));
+  it('sin lectura del libro: lo dice y no pinta ninguna cifra de comisión', async () => {
+    comis.vendedores = { estado: 'error', error: 'caída' };
+    const html = await render(await ConsolaVendedores({ sp: {} }));
+    expect(html).toContain('No se pudo leer el libro de comisiones');
+    expect(html).not.toContain('Devengado');
+  });
+  it('un solo h1 con el nombre de la entrada del menú y una frase con la cifra real del equipo', async () => {
+    const html = await render(await ConsolaVendedores({ sp: {} }));
     expect((html.match(/<h1/g) ?? []).length).toBe(1);
-    expect(html).toMatch(/<h1[^>]*>Ventas<\/h1>/);
+    expect(html).toMatch(/<h1[^>]*>Vendedores<\/h1>/);
+    expect(html).toContain('0 vendedores con cuenta · 0 prospectos en seguimiento, 0 sin vendedor asignado.');
+    expect(html).not.toContain('Próximamente');
   });
   it('pipeline vacío: dice que no hay prospectos todavía y cómo se llena', async () => {
-    const html = await render(ConsolaVendedores({ sp: {} }));
+    const html = await render(await ConsolaVendedores({ sp: {} }));
     expect(html).toContain('Sin prospectos todavía');
   });
 });

@@ -201,19 +201,18 @@ export default async function Evals({
   return (
     <EsqueletoPanelCifras
       titulo={t('evals.examenes')}
-      apoyo={t('evals.examenes_el_estado_del_examen_de')}
+      apoyo={sinLeer > 0 || todosCasos.length === 0
+        ? t('f4f.evals_apoyo')
+        : t('f4f.evals_frase', { paso: numero(casosPaso, idioma), fallo: numero(casosFallo, idioma), revisar: numero(casosRevisar, idioma) })}
       avisos={sp.error === 'marcar' ? <Aviso tono="error">{t('evals.no_se_pudo_registrar_el_veredicto')}</Aviso> : null}
       etiquetaCifras={t('evals.examenes')}
       cifras={observadas(uniformes([
-          { etiqueta: t('evals.agentes_examinados'), valor: agentesTr(t).length, estado: 'ok' },
-          { etiqueta: t('evals.con_prompt_sin_re_examinar'), valor: sinLeer > 0 ? null : sinReexaminar, estado: sinLeer > 0 ? 'error' : 'ok', tono: sinReexaminar > 0 ? 'bad' : undefined, nota: t('evals.el_prompt_vivo_no_es_el') },
-          { etiqueta: t('observabilidad.corridas_recientes'), valor: corridasError === null ? corridas.length : null, estado: corridasError === null ? 'ok' : 'error', nota: t('evals.las_ultimas_10_todos_los_agentes') },
+          { etiqueta: t('evals.con_prompt_sin_re_examinar'), valor: sinLeer > 0 ? null : sinReexaminar, estado: sinLeer > 0 ? 'error' : 'ok', tono: sinReexaminar > 0 ? 'bad' : undefined },
           todosCasos.length === 0
             ? { etiqueta: ta('evals_panel.kpi_casos'), valor: null, estado: sinLeer > 0 ? 'error' as const : 'vacio' as const, mensaje: t('evals.sin_corrida_registrada') }
             : {
               etiqueta: ta('evals_panel.kpi_casos'), valor: todosCasos.length, formato: 'entero' as const,
               tono: casosFallo > 0 ? 'bad' as const : undefined,
-              nota: ta('evals_panel.kpi_casos_nota', { paso: numero(casosPaso, idioma), fallo: numero(casosFallo, idioma), revisar: numero(casosRevisar, idioma) }),
               segmentos: [{ etiqueta: ta('evals_panel.paso'), valor: casosPaso }, { etiqueta: ta('evals_panel.fallo'), valor: casosFallo }, { etiqueta: ta('evals_panel.revisar'), valor: casosRevisar }],
             },
       ]), ta('evals_panel.observado'))}
@@ -225,11 +224,10 @@ export default async function Evals({
               {/* ── EL GATE, con cara ── */}
               {estado.driftDePrompt ? (
                 <Aviso tono="error" titulo={t('evals.el_prompt_del_cambio_desde_el', { agente, v: estado.ultima ? '' : t('evals.nunca_se_ha_examinado') })}>
-                  {t('evals.re_examina_antes_de_desplegar_cambios')}{agente === 'contador' ? t('evals.el_hash_cubre_reglas_corpus_de') : ''}{t('evals.llamadas_reales_se_corre_a_mano')}
-                  <span className="rv-evals__sub">{t('evals.prompt_vivo_ultimo_examinado', { estado: estado.hashVivo.slice(0, 12) })}{' '}{estado.ultima ? `${estado.ultima.promptHash.slice(0, 12)}…` : 'ninguno'}</span>
+                  {t('evals.re_examina_antes_de_desplegar_cambios')}
                 </Aviso>
               ) : (
-                <Aviso tono="ok" titulo={t('evals.el_prompt_vivo_es_el_examinado', { v: estado.ultima?.veredicto ?? t('evals.sin_veredicto') })}>{rico(t('evals.e0_prompt_e0', { estado: estado.hashVivo.slice(0, 12) }), { e0: (c) => <span className="rv-evals__sub">{c}</span> })}</Aviso>
+                <p className="rv-evals__nota"><StatusChip tono="ok">{t('evals.el_prompt_vivo_es_el_examinado', { v: estado.ultima?.veredicto ?? t('evals.sin_veredicto') })}</StatusChip></p>
               )}
 
               {/* La calificación desglosada que dejó el runner (trampas, inventos, falsa cautela), tal cual, buena o mala. */}

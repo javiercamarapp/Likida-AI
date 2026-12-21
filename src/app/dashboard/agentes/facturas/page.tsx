@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { sufijoTenant } from '../../sufijo';
 import { resolverTenantAtadoAccion, firmarFlotaPintada, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
-import { puedeVerRuta, puedeVerArea, esDuenoDeFlota } from '@/lib/auth/visibilidad';
+import { puedeVerRuta, esDuenoDeFlota, puedeOperarAgente } from '@/lib/auth/visibilidad';
 import { getPorFacturar, contarConCfdi, validarUuidCfdi } from '@/lib/likida/facturacion/pendientes';
 import { mandatoFiscalAceptado, modoEfectivo } from '@/lib/likida/facturacion/modo';
 import { mandatoFlotaVigente } from '@/lib/legal/aceptacion';
@@ -111,10 +111,13 @@ export default async function PaginaAgenteFacturas({
   // 0443: `emite` es verdad solo con el candado GLOBAL (modo + interruptor) Y el
   // mandato vigente de ESTA flota — el mismo que aplica al_vuelo.ts (`modoDeFlota`).
   // Falla cerrado (`mandatoFlotaVigente` devuelve false ante una base caída).
-  const emite = modoEfectivo(
+  // Fase 4b: las dos primeras llaves (modo global y mandato de la flota) dicen si la emisión real ya está ACTIVADA para esta flota; sin ellas
+  // la vista no ofrece la sección de emisión real (lo que aún no corre se oculta hasta activarse).
+  const emisionDisponible = modoEfectivo(
     process.env.FACTURACION_MODO === 'emitir' ? 'emitir' : 'ensayo',
     mandatoFiscalAceptado(),
-  ) === 'emitir' && await mandatoFlotaVigente(tenantId)
+  ) === 'emitir' && await mandatoFlotaVigente(tenantId);
+  const emite = emisionDisponible
     // 0542: y la bandera de la flota (la tercera llave). Con ella apagada el agente ensaya aunque lo demás esté puesto.
     && controlLeido !== null && controlLeido !== 'sin_fila' && controlLeido.emisionReal;
 
@@ -138,7 +141,7 @@ export default async function PaginaAgenteFacturas({
     // MX-002: la flota que se pintó es la que escribe (antes el superadmin se saltaba este cruce).
     const sesion = await resolverTenantAtadoAccion('/dashboard/agentes/facturas', sp, tenantId);
     if (!sesion) return { error: MENSAJE_FLOTA_CAMBIO };
-    if (!puedeVerArea(sesion.rol, 'dinero')) {
+    if (!puedeOperarAgente(sesion.rol, 'comprobantes')) {
       return { error: tx('rest.tu_rol_no_puede_capturar_facturas') };
     }
 
@@ -260,7 +263,7 @@ export default async function PaginaAgenteFacturas({
     const { t: tx } = await getT('agentes');
     const sesion = await resolverTenantAtadoAccion('/dashboard/agentes/facturas', sp, tenantId);
     if (!sesion) return { error: MENSAJE_FLOTA_CAMBIO };
-    if (!puedeVerArea(sesion.rol, 'dinero')) {
+    if (!puedeOperarAgente(sesion.rol, 'comprobantes')) {
       return { error: tx('rest.tu_rol_no_puede_decidir_sobre_2') };
     }
 
@@ -282,7 +285,7 @@ export default async function PaginaAgenteFacturas({
       autorizarRelogin={accionAutorizarRelogin}
       revocarRelogin={accionRevocarRelogin}
       control={control}
-      extra={{ conCfdi, emite }}
+      extra={{ conCfdi, emite, emisionDisponible }}
       marcarFacturada={marcarFacturada}
       notificaciones={
         <>

@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { exigirVerRuta } from '@/lib/auth/guard';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
-import { getTickets, abrirTicket, CATEGORIAS_TICKET, PRIORIDADES_TICKET, type TicketRow } from '@/lib/likida/comercial';
+import { getTickets, abrirTicket, CATEGORIAS_TICKET, type TicketRow } from '@/lib/likida/comercial';
 import {
   getTicketDelTenant, getHilo, responderTicket, cambiarEstadoTicket, LARGO_MAX_MENSAJE,
   type MensajeHilo, type TicketDetalle,
@@ -16,6 +16,7 @@ import { ahoraMs } from '@/lib/saludo';
 // bajo al flota_admin mientras el admin sí lo traducía con su mapa privado.
 import { pillTicket } from './estatus';
 import { fechaMx, fechaHoraMx } from '@/lib/formato';
+import { fraseAyuda } from './estatus';
 import type { Metadata } from 'next';
 import {
   TablaBase, Tarjeta, StatusChip, BotonEnlace, FormaConAviso, FormaEnCajon, TabsLinea, CampoTexto, CampoTextarea, CampoSelect, EstadoError,
@@ -176,8 +177,6 @@ export default async function SoportePage({
   const tickets = await safe<TicketRow[]>(() => getTickets(tenantId, ahora));
 
   const abiertos = tickets?.filter((t) => t.estado !== 'resuelto' && t.estado !== 'cerrado') ?? [];
-  const vencidos = abiertos.filter((t) => t.horasRestantes != null && t.horasRestantes < 0);
-  const sinSla = abiertos.filter((t) => t.horasRestantes == null);
 
   // ── El ticket abierto en el panel de hilo (`?ticket=`) ───────────────────
   // Un `<details>` por fila leería el hilo de cada ticket en cada carga. Se
@@ -202,31 +201,15 @@ export default async function SoportePage({
   const rotCategoria = (c: string): string => ({
     facturacion: t('e27.sop_cat_facturacion'), operacion: t('e27.sop_cat_operacion'), tecnico: t('e27.sop_cat_tecnico'), cuenta: t('e27.sop_cat_cuenta'), otro: t('e27.sop_cat_otro'),
   } as Record<string, string>)[c] ?? c;
-  const rotPrioridad = (p: string): string => ({
-    baja: t('e27.sop_pri_baja'), media: t('e27.sop_pri_media'), alta: t('e27.sop_pri_alta'), urgente: t('e27.sop_pri_urgente'),
-  } as Record<string, string>)[p] ?? p;
 
   const columnas: ColumnaBase<TicketRow>[] = [
     { id: 'asunto', titulo: t('cfg.asunto'), principal: true, celda: (t) => <Link href={enlaceHilo(t.id)} className="rv-sop__enlace">{t.asunto}</Link> },
     { id: 'categoria', titulo: t('cfg.categoria'), celda: (x) => <span className="rv-sop__tenue">{rotCategoria(x.categoria)}</span> },
-    { id: 'prioridad', titulo: t('cfg.prioridad'), celda: (x) => rotPrioridad(x.prioridad) },
     {
       id: 'estado', titulo: t('llaves.estado'),
       celda: (t) => { const pill = pillTicket(t.estado); return <StatusChip tono={pill.estado}>{pill.etiqueta}</StatusChip>; },
     },
     { id: 'abierto', titulo: t('cfg.abierto'), celda: (t) => <span className="rv-sop__tenue">{fechaMx(t.abiertoEn, idioma)}</span> },
-    {
-      id: 'sla', titulo: 'SLA', alinear: 'der',
-      celda: (t) => (
-        <span className={t.horasRestantes != null && t.horasRestantes < 0 ? 'rv-sop__vencido tabular' : 'rv-sop__tenue tabular'}>
-          {t.horasRestantes == null
-            ? 'sin SLA'
-            : t.horasRestantes < 0
-              ? `vencido hace ${Math.abs(Math.round(t.horasRestantes))} h`
-              : `${Math.round(t.horasRestantes)} h`}
-        </span>
-      ),
-    },
   ];
 
 
@@ -238,11 +221,11 @@ export default async function SoportePage({
 
   return (
     <EsqueletoTablaMaestra
-      titulo={t('cfg.centro_de_ayuda')} apoyo={t('cfg.tickets_prioridad_reloj_de_sla_y')}
+      titulo={t('cfg.centro_de_ayuda')} apoyo={tickets ? fraseAyuda(abiertos.length, cerradosLista.length, t) : t('cfg.frase.ayuda_base')}
       filtros={tickets ? (
         <div className="rv-sop__barra">
           <TabsLinea etiqueta={t('cfg.solicitudes_de_soporte')} actual={verCerrados ? 'cerrados' : 'abiertos'} pestanas={[
-            { clave: 'abiertos', etiqueta: t('cfg.abiertos'), href: hrefPestana(false), conteo: abiertos.length, atencion: vencidos.length > 0 },
+            { clave: 'abiertos', etiqueta: t('cfg.abiertos'), href: hrefPestana(false), conteo: abiertos.length },
             { clave: 'cerrados', etiqueta: t('e26.sop_cerrados'), href: hrefPestana(true), conteo: cerradosLista.length },
           ]} />
         </div>
@@ -255,24 +238,15 @@ export default async function SoportePage({
             <CampoSelect etiqueta={t('cfg.categoria')} name="categoria" defaultValue="otro">
                 {CATEGORIAS_TICKET.map((c) => <option key={c} value={c}>{rotCategoria(c)}</option>)}
             </CampoSelect>
-            <CampoSelect etiqueta={t('cfg.prioridad')} name="prioridad" defaultValue="media">
-                {PRIORIDADES_TICKET.map((p) => <option key={p} value={p}>{rotPrioridad(p)}</option>)}
-            </CampoSelect>
             <CampoTexto etiqueta={t('cfg.detalle')} name="descripcion" placeholder={t('cfg.opcional_folios_pantalla_que_esperabas')} />
           </FormaEnCajon>
         </span>
       ) : undefined}
-      cifras={tickets ? [
-        { etiqueta: t('cfg.abiertos'), info: 'soporte.abiertos', valor: abiertos.length, nota: t('e27.sop_abiertos_nota') },
-        { etiqueta: t('cfg.sla_vencido'), info: 'soporte.sla_vencido', valor: vencidos.length, tono: vencidos.length > 0 ? 'bad' : undefined, nota: t('e27.sop_vencido_nota') },
-        { etiqueta: t('cfg.sin_sla_pactado'), info: 'soporte.sin_sla', valor: sinSla.length, nota: t('cfg.no_estan_vencidos_nadie_les_puso') },
-      ] : undefined}
-      etiquetaCifras={t('cfg.centro_de_ayuda')}
       pie={tickets && visibles.length > 0 ? t('cfg.el_asunto_abre_la_conversacion_con') : undefined}
       vistaRapida={pedido !== '' ? (
         <CajonTicket
           titulo={detalle ? detalle.asunto : t('cfg.conversacion')} hrefCerrar={verCerrados ? hrefPestana(true) : enlaceVolver}
-          subtitulo={detalle ? `${t('cfg.abierto_2', { categoria: rotCategoria(detalle.categoria), prioridad: rotPrioridad(detalle.prioridad), fechaHoraMx: fechaHoraMx(detalle.abiertoEn, idioma) })}${detalle.venceEn ? ` · vence ${fechaHoraMx(detalle.venceEn, idioma)}` : ' · sin SLA pactado'}${detalle.resueltoEn ? ` · resuelto ${fechaHoraMx(detalle.resueltoEn, idioma)}` : ''}` : undefined}
+          subtitulo={detalle ? `${t('cfg.frase.ticket_abierto', { categoria: rotCategoria(detalle.categoria), fechaHoraMx: fechaHoraMx(detalle.abiertoEn, idioma) })}${detalle.resueltoEn ? ` · resuelto ${fechaHoraMx(detalle.resueltoEn, idioma)}` : ''}` : undefined}
         >
           <div className="rv-sop__hilo">
             {hiloFallo ? (
@@ -320,7 +294,7 @@ export default async function SoportePage({
       ) : (
         visibles.length === 0 ? (
           // El vacío vive DENTRO de su tarjeta (Rovaq `.pc-card`), nunca suelto sobre el lienzo.
-          <Tarjeta titulo={t('cfg.solicitudes_de_soporte')} estado="vacio" mensaje={verCerrados ? t('e26.sop_sin_cerrados') : t('cfg.no_hay_tickets_abiertos')} detalle={verCerrados ? undefined : t('cfg.la_cola_registra_prioridad_categoria_y')} contenida />
+          <Tarjeta titulo={t('cfg.solicitudes_de_soporte')} estado="vacio" mensaje={verCerrados ? t('e26.sop_sin_cerrados') : t('cfg.no_hay_tickets_abiertos')} detalle={verCerrados ? undefined : t('cfg.frase.ayuda_vacio')} contenida />
         ) : (
           <TablaBase
             etiqueta={t('cfg.solicitudes_de_soporte')} columnas={columnas} filas={visibles} idFila={(x) => x.id} densa altoMaximo={false} tarjetaMovil className="rv-sop__tabla"

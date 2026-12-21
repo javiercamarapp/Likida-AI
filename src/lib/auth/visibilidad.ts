@@ -23,7 +23,7 @@
 // cambia es qué se le enseña a cada quien, y eso se decide aquí.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { ROL_NOMINA, esRolNomina } from './roles';
+import { ROL_NOMINA, esRolNomina, agenteDeRol, esRolDeAgente, AGENTE_DE_ROL, AGENTES_CLIENTE, type AgenteCliente } from './roles';
 
 /** Las secciones en que se parte el panel, por naturaleza del dato. */
 export type Area = 'operacion' | 'dinero' | 'administracion';
@@ -55,39 +55,104 @@ export function puedeVerArea(rol: string, area: Area): boolean {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// EL ROL `nomina` (Nómina y RH de una flota con perfil `cinco_agentes`, mig. 0949) — DENY-BY-DEFAULT.
+// UN ROL POR AGENTE (`nomina` 0949; `finanzas`, `captura_cp`, `servicio_cliente`, `monitoreo` y `comprobantes` 1037) — DENY-BY-DEFAULT.
 //
-// NO es un área más: no aparece en `AREAS_POR_ROL` (sin áreas: `areasDe('nomina')` es `[]`), así que NINGUNA ruta
-// clasificada por área le abre — ni operación, ni dinero, ni administración. Ve SOLO la LISTA CERRADA de abajo y esa
-// lista se evalúa en `puedeVerRuta` ANTES que las áreas. Una ruta que nadie agregue aquí está prohibida para este
-// rol, incluida una pantalla nueva que mañana se clasifique como `operacion` o `dinero`.
+// NO son áreas: no aparecen en `AREAS_POR_ROL` (`areasDe` es `[]`), así que NINGUNA ruta clasificada por área les abre. Cada
+// uno ve SOLO la lista cerrada de SU agente (todas sus pestañas) más lo de la persona (notificaciones y perfil), y esa lista se
+// evalúa en `puedeVerRuta` ANTES que las áreas. Una pantalla nueva que nadie agregue aquí está prohibida para estos roles.
 //
-// Lo que ve: el agente de Liquidaciones (SOLO CONTEOS: desgloses recibidos, enviados, retenidos, rebotados y sin
-// póliza; jamás pesos, netos ni nombres de operador con montos) y lo de la persona (notificaciones y perfil).
-// 30-nov-2026: la sub-pantalla «Necesitan atención» (`/dashboard/agentes/liquidacion/atencion`, puerta = su padre) sí le enseña el
-// desglose de lo retenido/extraordinario: Nómina y RH decide sobre ello (`puedeDecidirAtencion`). La lista cerrada NO cambia.
-// Quedan FUERA a propósito: `/dashboard/soporte` (sus tickets se filtran por flota, no por usuario: verían los de toda la flota),
-// `/dashboard/agentes/liquidacion/formato` y `/configuracion` (muestran dinero y
-// configuración), `/dashboard/[id]` (el detalle de una liquidación trae el neto) y todo `/api/*` de sesión
-// (`resolverTenantApi` lo niega por rol).
+// Quedan FUERA a propósito: `/dashboard/soporte` (sus tickets se filtran por flota, no por usuario), `/dashboard/[id]` (el
+// detalle de una liquidación trae acciones del dueño), todo `/api/*` de sesión (`resolverTenantApi` lo niega por rol: sus
+// vistas se arman en el servidor) y cualquier otra pantalla de otro agente.
 //
-// SOLO CON PERFIL: el rol existe para flotas con `cinco_agentes`. Esta función decide por ROL; que la flota tenga
-// el perfil lo exige `exigirRutaDePerfil` (perfil_tenant.ts), que manda a `/sin-acceso` a un `nomina` sin perfil.
+// VER NO ES OPERAR: lo que un rol puede HACER encima de lo que ve lo decide `puedeOperarAgente` (abajo) y, en cada acción, las
+// puertas de `permisos.ts` (configurar sigue siendo del dueño).
+//
+// CON O SIN PERFIL: el perfil `cinco_agentes` (0770) sigue solo quitando: bajo él, un rol cuyo agente queda en stand-by
+// (Comprobantes y facturas) no ve más que lo de la persona.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** Las ÚNICAS rutas de `/dashboard` que abre el rol `nomina`. Explícito y exacto, no por prefijo. */
-export const RUTAS_NOMINA: ReadonlySet<string> = new Set([
-  '/dashboard/agentes/liquidacion',
-  '/dashboard/notificaciones',
-  '/dashboard/mi-perfil',
-]);
+/** Las rutas de cada agente: todas sus pestañas. Explícito y exacto, no por prefijo (las dinámicas gatean con su padre). */
+export const RUTAS_POR_AGENTE: Readonly<Record<AgenteCliente, readonly string[]>> = {
+  liquidacion: [
+    '/dashboard/agentes/liquidacion', '/dashboard/agentes/liquidacion/atencion',
+    '/dashboard/agentes/liquidacion/configuracion', '/dashboard/agentes/liquidacion/formato',
+  ],
+  peajes: ['/dashboard/agentes/peajes', '/dashboard/agentes/peajes/reclamacion', '/dashboard/agentes/peajes/configuracion'],
+  carta_porte: [
+    '/dashboard/agentes/carta-porte', '/dashboard/carta-porte', '/dashboard/carta-porte/documentos', '/dashboard/timbrado',
+    '/dashboard/agentes/carta-porte/catalogo', '/dashboard/agentes/carta-porte/referencia', '/dashboard/agentes/carta-porte/configuracion',
+  ],
+  vigia: [
+    '/dashboard/agentes/vigia', '/dashboard/agentes/vigia/bandeja', '/dashboard/agentes/vigia/sin-atender', '/dashboard/agentes/vigia/avisos',
+    '/dashboard/agentes/vigia/programa', '/dashboard/agentes/vigia/importacion', '/dashboard/agentes/vigia/historial',
+  ],
+  conductor: [
+    '/dashboard/agentes/conductores', '/dashboard/agentes/conductores/conversaciones', '/dashboard/agentes/conductores/estadias',
+    '/dashboard/agentes/conductores/sitios', '/dashboard/agentes/conductores/configuracion',
+    '/dashboard/asistencia', '/dashboard/emergencias', '/dashboard/viajes-en-vivo', '/dashboard/mapa',
+  ],
+  comprobantes: [
+    '/dashboard/agentes/facturas', '/dashboard/agentes/cobranza', '/dashboard/agentes/proveedores',
+    '/dashboard/descarga-sat', '/dashboard/descarga-sat/bandeja',
+  ],
+};
 
-/** Donde aterriza `nomina`: la vista de conteos del agente de Liquidaciones. */
-export const INICIO_NOMINA = '/dashboard/agentes/liquidacion';
+/** Lo de la persona: lo abre todo rol de agente. */
+const RUTAS_PERSONALES_ROL_AGENTE = ['/dashboard/notificaciones', '/dashboard/mi-perfil'] as const;
 
-// `ROL_NOMINA` y `esRolNomina` viven en `roles.ts` (módulo sin imports): las páginas y los guardas los importan de allá y no de aquí,
-// para que las pruebas que sustituyen este módulo por un doble no tengan que replicarlos.
-export { ROL_NOMINA, esRolNomina };
+/** La lista cerrada de cada ROL de agente: su agente + lo de la persona. */
+export const RUTAS_POR_ROL_DE_AGENTE: Readonly<Record<string, ReadonlySet<string>>> = Object.fromEntries(
+  Object.entries(AGENTE_DE_ROL).map(([rol, agente]) => [rol, new Set([...RUTAS_POR_AGENTE[agente], ...RUTAS_PERSONALES_ROL_AGENTE])]),
+);
+
+/** Donde aterriza cada rol de agente: la primera pestaña de su agente. */
+export const INICIO_POR_ROL_DE_AGENTE: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(AGENTE_DE_ROL).map(([rol, agente]) => [rol, RUTAS_POR_AGENTE[agente][0]]),
+);
+
+/** Compatibilidad: la lista y el aterrizaje de `nomina` salen del mapa general. */
+export const RUTAS_NOMINA: ReadonlySet<string> = RUTAS_POR_ROL_DE_AGENTE[ROL_NOMINA];
+export const INICIO_NOMINA = INICIO_POR_ROL_DE_AGENTE[ROL_NOMINA];
+
+// `ROL_NOMINA`, `esRolNomina` y el vínculo rol → agente viven en `roles.ts` (módulo sin imports): las páginas y los guardas los
+// importan de allá y no de aquí, para que las pruebas que sustituyen este módulo por un doble no tengan que replicarlos.
+export { ROL_NOMINA, esRolNomina, agenteDeRol, esRolDeAgente, AGENTES_CLIENTE, type AgenteCliente };
+
+const AGENTE_POR_RUTA: ReadonlyMap<string, AgenteCliente> = new Map(
+  (Object.entries(RUTAS_POR_AGENTE) as Array<[AgenteCliente, readonly string[]]>).flatMap(([agente, rutas]) => rutas.map((r) => [r, agente] as const)),
+);
+
+/**
+ * El agente al que pertenece una ruta (por su llave exacta; las dinámicas no se resuelven aquí, gatean con su padre), o `null`
+ * si es de la base, de la persona o de otra cosa. Es la llave del «Próximamente» por flota (1038).
+ */
+export function agenteDeRuta(href: string): AgenteCliente | null {
+  return AGENTE_POR_RUTA.get(claveRutaPerfil(href)) ?? null;
+}
+
+/** El área con que un rol de OFICINA opera cada agente (la misma con que ya veía sus pantallas). */
+const AREA_DEL_AGENTE: Readonly<Record<AgenteCliente, Area>> = {
+  liquidacion: 'dinero', peajes: 'dinero', comprobantes: 'dinero',
+  carta_porte: 'operacion', vigia: 'operacion', conductor: 'operacion',
+};
+
+/**
+ * ¿Este rol puede OPERAR este agente (los botones de acción: reenviar, liberar, aprobar, timbrar, subir, reclamar...)? VER no es
+ * OPERAR: la pantalla la abre `puedeVerRuta`; esto decide si se pintan y se aceptan las acciones encima de lo que ve.
+ *
+ *   · un rol de agente opera SU agente y ningún otro;
+ *   · los roles de oficina operan los agentes de su área (dueño y superadmin, todos; contador, los de dinero; jefe de tráfico,
+ *     los de operación): exactamente lo que ya podían antes de esta función;
+ *   · cualquier otro rol (vendedor, desconocido): ninguno. Fail closed.
+ *
+ * Configurar un agente sigue siendo del dueño (`puedeAdministrar`), aparte de esta función.
+ */
+export function puedeOperarAgente(rol: string, agente: AgenteCliente): boolean {
+  const propio = agenteDeRol(rol);
+  if (propio !== null) return propio === agente;
+  return puedeVerArea(rol, AREA_DEL_AGENTE[agente]);
+}
 
 /**
  * ¿Es el dueño de la flota (o el superadmin que la administra)? Lo que la base reserva a `flota_admin` (encender la emisión
@@ -573,9 +638,25 @@ export function rutaOperativaEnPerfil(perfil: PerfilTenant | string, href: strin
   return rutaPermitidaEnPerfil(perfil, href) && !rutaProximamenteEnPerfil(perfil, href);
 }
 
-/** La pantalla única «Próximamente» de un módulo (la sirve `/dashboard/proximamente/[modulo]`). */
-export function rutaProximamente(modulo: ModuloPerfil): string {
+/** La pantalla única «Próximamente» de un módulo o agente (la sirve `/dashboard/proximamente/[modulo]`). */
+export function rutaProximamente(modulo: ModuloPerfil | AgenteCliente): string {
   return `/dashboard/proximamente/${modulo}`;
+}
+
+// ── «Próximamente» POR FLOTA (1038) ───────────────────────────────────────
+// La lista de arriba es global y vive en código. Desde la 1038 cada flota tiene SU lista (`tenant_agente_proximamente`, la lee
+// `agentesProximamenteDeTenant` en perfil_tenant.ts) y vale con o sin perfil. Estas funciones son puras: reciben la lista ya leída.
+
+/** El agente «Próximamente» de una ruta para una flota, dada su lista; `null` si la ruta opera (o no es de ningún agente). */
+export function agenteProximamenteDeRuta(href: string, proximos: readonly AgenteCliente[]): AgenteCliente | null {
+  const agente = agenteDeRuta(href);
+  return agente !== null && proximos.includes(agente) ? agente : null;
+}
+
+/** Normaliza la lista leída de la base: solo agentes conocidos, sin repetir, en el orden canónico. */
+export function comoAgentesProximamente(valores: readonly unknown[]): AgenteCliente[] {
+  const vistos = new Set(valores.map((v) => String(v)));
+  return AGENTES_CLIENTE.filter((a) => vistos.has(a));
 }
 
 /**
@@ -739,8 +820,9 @@ export function puedeVerRuta(rol: string, href: string, perfil?: PerfilTenant | 
   // vería. Sin perfil (`undefined`/`null`) esta línea no hace nada y la función
   // se comporta exactamente como antes.
   if (perfil && !rutaPermitidaEnPerfil(perfil, href)) return false;
-  // `nomina` (0949): lista cerrada propia, ANTES que las áreas y que RUTAS_TODO_ROL (no tiene áreas). Fail closed.
-  if (esRolNomina(rol)) return RUTAS_NOMINA.has(claveRutaPerfil(href));
+  // Roles de agente (0949, 1037): lista cerrada propia, ANTES que las áreas y que RUTAS_TODO_ROL (no tienen áreas). Fail closed.
+  const propia = RUTAS_POR_ROL_DE_AGENTE[rol];
+  if (esRolDeAgente(rol)) return propia !== undefined && propia.has(claveRutaPerfil(href));
   // Un rol desconocido no ve nada, ni siquiera su perfil: fail closed.
   if (RUTAS_TODO_ROL.has(href)) return areasDe(rol).length > 0;
   const area = areaDeRuta(href);
@@ -818,9 +900,13 @@ export function inicioDe(rol: string, perfil?: PerfilTenant | null): string {
   const propio = PANEL_PROPIO[rol];
   if (propio) return propio;
 
-  // `nomina` (0949) no tiene áreas: su casa es la vista de conteos de Liquidaciones, con o sin perfil a la mano (quien llama
-  // a veces no lo tiene; sin perfil la flota no es `cinco_agentes` y `exigirRutaDePerfil` lo manda a /sin-acceso, sin bucle).
-  if (esRolNomina(rol)) return INICIO_NOMINA;
+  // Roles de agente (0949, 1037): sin áreas; su casa es la primera pestaña de su agente. Si el perfil de la flota la deja fuera
+  // (Comprobantes y facturas bajo `cinco_agentes`), su casa es lo de la persona, que siempre abre: sin bucle.
+  if (esRolDeAgente(rol)) {
+    const casa = INICIO_POR_ROL_DE_AGENTE[rol];
+    if (perfil && !rutaPermitidaEnPerfil(perfil, casa)) return '/dashboard/notificaciones';
+    return casa;
+  }
 
   // CON PERFIL: el aterrizaje tiene que ser una pantalla que el PERFIL
   // también deje ver — si no, este rebote (por ÁREA) y el rebote de

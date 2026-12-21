@@ -10,8 +10,8 @@ export interface ChipFiltro { id: string; etiqueta: string; activo: boolean }
 
 type Ocultos = Record<string, string> | ReadonlyArray<readonly [string, string]>;
 
-/** Barra de filtros COMPACTA (LF): UNA sola fila baja (controles de 32 px; 36 con caja táctil de 44 en móvil), con scroll horizontal
- *  cuando no cabe; nunca apila filtros. Dos usos:
+/** Barra de filtros COMPACTA (LF): UNA sola fila baja (controles de 32 px; 36 con caja táctil de 44 en móvil). Bajo 640 px los controles
+ *  se apilan en filas en vez de desplazarse de lado (pulido 21-dic-2026: nada cortado a 390). Dos usos:
  *   · controlada (cliente): `busqueda`, `chips`/`onChip`, `avanzados`;
  *   · GET (estado en la URL): `accion` (+ `ocultos`) la vuelve un <form method="get"> y los hijos son FiltroOpciones/FiltroBusqueda/
  *     FiltroFecha/FiltroInterruptor/FiltroCampo. Elegir una opción o una fecha envía; Intro envía la búsqueda.

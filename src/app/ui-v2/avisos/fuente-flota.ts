@@ -1,7 +1,7 @@
 // Avisos del panel del cliente, leídos. Es la lectura que antes vivía dentro de la página (`dashboard/notificaciones/page.tsx`), movida
 // aquí para que el pie (layout) y la pantalla cuenten con la MISMA función. Cada señal falla por su lado (`catch → null`, jamás 0).
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
-import { esRolNomina } from '@/lib/auth/roles';
+import { esRolDeAgente } from '@/lib/auth/roles';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { getKpis, detectarAnomalias, contarEscalados } from '@/lib/likida/analytics';
 import { contarHuerfanosPendientes } from '@/lib/likida/repo';
@@ -22,13 +22,13 @@ export function vaciarCacheAvisosFlota(): void { cache.clear(); }
 
 /**
  * Los avisos de UNA flota para UN rol. Los enlaces salen SIN el sufijo `?tenant=`: la pantalla lo agrega al pintar (el pie no lo conoce).
- * `nomina` (0949) solo ve conteos de Liquidaciones: no se leen KPIs, anomalías ni tablero. Sin avisos.
+ * Los roles de agente (`nomina` 0949 y los de la 1037) solo ven su agente: no se leen KPIs, anomalías ni tablero. Sin avisos.
  */
 export async function leerAvisosFlota(tenantId: string, rol: string, ahoraMs: number = Date.now()): Promise<FuenteAvisos> {
   const llave = `${tenantId}|${rol}`;
   const hit = cache.get(llave);
   if (hit && ahoraMs < hit.vence) return hit.valor;
-  if (esRolNomina(rol)) return { avisos: [], generadoEn: new Date(ahoraMs).toISOString() };
+  if (esRolDeAgente(rol)) return { avisos: [], generadoEn: new Date(ahoraMs).toISOString() };
 
   const perfil = await perfilDeTenant(tenantId);
   const veViajesEnVivo = puedeVerRuta(rol, '/dashboard/viajes-en-vivo', perfil);

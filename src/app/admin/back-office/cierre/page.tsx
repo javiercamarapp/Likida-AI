@@ -6,10 +6,10 @@ import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { candadoDeEntidad, leerEntidad } from '@/lib/backoffice/entidad';
 import { cobradoDelMesAnterior, leerVistaCierre, puedeMarcarseListo, type CierreMes, type Comprobacion, type EstadoComprobacion, type Faltante } from '@/lib/backoffice/cierre';
 import { armarUpdateInversionistas, leerUpdateInversionistas } from '@/lib/backoffice/reporte';
-import { desplazarMes, esPeriodo, etiquetaMes, mesDeMx, ultimosMeses } from '@/lib/backoffice/periodo';
+import { desplazarMes, esPeriodo, etiquetaMes, mesDeMx } from '@/lib/backoffice/periodo';
 import { SelectorMes } from '../selector-mes';
 import {
-  Aviso, BarraFiltros, BotonEnlace, FilaTarjetas, FiltroOpciones, FormaConAviso, StatusChip, TablaBase, Tarjeta, type TonoEstado,
+  Aviso, BotonEnlace, FilaTarjetas, FormaConAviso, StatusChip, TablaBase, Tarjeta, type TonoEstado,
 } from '@/app/ui-v2/componentes';
 import { BarList, type ItemBarList, type PropsCifra } from '@/app/ui-v2/graficas';
 import { EsqueletoPanelCifras } from '@/app/ui-v2/esqueletos';
@@ -35,32 +35,27 @@ function sinDato(etiqueta: string, faltantes: readonly Faltante[], relevantes: r
   return { etiqueta, valor: null, estado: 'vacio', mensaje: f ? t('cierre.falta', { que: t(ROTULO_FALTANTE[f]) }) : t('bo.no_disponible'), tipo };
 }
 
+/** Fase 4f: cuatro cifras. El IVA trasladado va en la nota de los ingresos y las comisiones en «Del cobrado al neto» (y en su pantalla). */
 function cifrasDeLaPantalla(c: CierreMes, t: Tr, tp: (clave: 'cierre.cobrado_nota', n: number) => string): PropsCifra[] {
   const cent = (v: number | null): number | null => (v === null ? null : v / 100);
-  const comisionesNetas = c.comisionesDevengadasCent === null || c.clawbackCent === null ? null : c.comisionesDevengadasCent - c.clawbackCent;
   const eIng = t('cierre.c_ingresos');
-  const eIva = t('cierre.c_iva');
   const eCogs = t('cierre.c_cogs');
   const eGas = t('cierre.c_gastos');
-  const eCom = t('cierre.c_comisiones');
   const eNeto = t('cierre.c_neto_cifra');
   const FACT: Faltante[] = ['facturas', 'facturas_truncadas', 'desglose_iva'];
   return [
     c.ingresosCobradosCent === null
       ? sinDato(eIng, c.faltantes, FACT, t)
-      : { etiqueta: eIng, valor: cent(c.ingresosCobradosCent), formato: 'mxn', nota: tp('cierre.cobrado_nota', c.nCobradas ?? 0) },
-    c.ivaTrasladadoCent === null
-      ? sinDato(eIva, c.faltantes, FACT, t)
-      : { etiqueta: eIva, valor: cent(c.ivaTrasladadoCent), formato: 'mxn', nota: t('cierre.iva_nota') },
+      : {
+        etiqueta: eIng, valor: cent(c.ingresosCobradosCent), formato: 'mxn',
+        nota: c.ivaTrasladadoCent === null ? tp('cierre.cobrado_nota', c.nCobradas ?? 0) : `${tp('cierre.cobrado_nota', c.nCobradas ?? 0)} · ${t('cierre.c_iva')}: ${mxn(c.ivaTrasladadoCent / 100)}`,
+      },
     c.cogsIaCent === null
       ? sinDato(eCogs, c.faltantes, ['costo_ia', 'tipo_cambio'], t, 'calculado')
       : { etiqueta: eCogs, valor: cent(c.cogsIaCent), formato: 'mxn', tipo: 'calculado', nota: c.tipoCambio === null ? undefined : t('cierre.cogs_nota', { tc: String(c.tipoCambio) }) },
     c.gastosCent === null
       ? sinDato(eGas, c.faltantes, ['gastos'], t)
       : { etiqueta: eGas, valor: cent(c.gastosCent), formato: 'mxn' },
-    comisionesNetas === null
-      ? sinDato(eCom, c.faltantes, ['comisiones'], t)
-      : { etiqueta: eCom, valor: cent(comisionesNetas), formato: 'mxn', nota: t('cierre.comisiones_nota', { claw: mxn((c.clawbackCent ?? 0) / 100) }) },
     c.netoCent === null
       ? { etiqueta: eNeto, valor: null, estado: 'vacio', tipo: 'calculado', mensaje: t('cierre.neto_falta', { faltantes: c.faltantes.map((f) => t(ROTULO_FALTANTE[f])).join(', ') || t('bo.no_disponible') }) }
       : { etiqueta: eNeto, valor: cent(c.netoCent), formato: 'mxn', tipo: 'calculado', nota: t('cierre.neto_nota') },
@@ -99,9 +94,7 @@ export default async function CierrePage({ searchParams }: { searchParams?: Prom
         ? <Aviso tono="info" titulo={t('cierre.aviso_en_curso')}>{t('cierre.aviso_en_curso_texto')}</Aviso>
         : !tablaDisponible
           ? <Aviso tono="warn" titulo={t('cierre.aviso_sin_tabla')}>{t('cierre.aviso_sin_tabla_texto')}</Aviso>
-          : estado === null
-            ? <Aviso tono="info" titulo={t('cierre.aviso_sin_borrador')}>{t('cierre.aviso_sin_borrador_texto')}</Aviso>
-            : null;
+          : null; // sin borrador lo dice la frase de arriba, con la acción
   const avisoEntidad = candado === 'sin_rfc'
     ? <Aviso tono="info" titulo={t('cierre.aviso_no_fiscal')}>{t('cierre.aviso_no_fiscal_texto')}</Aviso>
     : null;
@@ -119,7 +112,7 @@ export default async function CierrePage({ searchParams }: { searchParams?: Prom
   ];
   const graficaPuente = (
     <Tarjeta key="puente" titulo={t('cierre.g_puente')} elevar entra="tarjeta">
-      <BarList items={puente} etiqueta={t('cierre.g_puente')} matiz={1} formato={(v) => mxn(v, idioma)} />
+      <BarList items={puente} etiqueta={t('cierre.g_puente')} formato={(v) => mxn(v, idioma)} />
     </Tarjeta>
   );
   const margenes = c.margenes;
@@ -130,7 +123,7 @@ export default async function CierrePage({ searchParams }: { searchParams?: Prom
       : (
         <Tarjeta key="margen" titulo={t('cierre.g_margen')} elevar entra="tarjeta">
           <BarList
-            etiqueta={t('cierre.g_margen')} matiz={3} formato={(v) => mxn(v, idioma)}
+            etiqueta={t('cierre.g_margen')} formato={(v) => mxn(v, idioma)}
             items={margenes.map((m): ItemBarList => ({
               clave: m.tenantId, etiqueta: m.nombre ?? m.tenantId.slice(0, 8), valor: pesos(m.margenCent), texto: txt(m.margenCent),
               nota: m.margenCent === null ? t('cierre.g_margen_sin_dato') : t('cierre.g_margen_nota', { ingreso: mxn((m.ingresosCent ?? 0) / 100, idioma), ia: mxn((m.costoIaCent ?? 0) / 100, idioma) }),
@@ -175,21 +168,18 @@ export default async function CierrePage({ searchParams }: { searchParams?: Prom
   const borrador = armarUpdateInversionistas(c, t, { idioma, cobradoMesAnteriorCent: cobradoAnterior });
   const guardadoUpdate = update.estado === 'ok' ? update.dato : null;
 
+  // La frase de hoy: el estado del mes y su neto. Mes terminado sin borrador: una línea con la acción. Sin estado legible: la general.
+  const mes = etiquetaMes(periodo, idioma);
+  const apoyo = vista.guardado.estado === 'error' ? t('cierre.apoyo')
+    : mesTerminado && tablaDisponible && estado === null ? t('din4f.ci_vacio', { mes })
+      : c.netoCent === null ? t('din4f.ci_frase_sin_neto', { mes, estado: estadoChip.texto.toLowerCase() })
+        : t('din4f.ci_frase', { mes, estado: estadoChip.texto.toLowerCase(), neto: mxn(c.netoCent / 100, idioma) });
+
   return (
     <EsqueletoPanelCifras
-      titulo={t('pul9.h_cierre')} apoyo={t('cierre.apoyo')}
+      titulo={t('pul9.h_cierre')} apoyo={apoyo}
       acciones={<SelectorMes t={t} base="/admin/back-office/cierre" param="mes" periodo={periodo} tope={mesEnCurso} completo />}
       etiquetaCifras={t('cierre.cifras_mes', { mes: etiquetaMes(periodo, idioma) })} cifras={cifras}
-      filtros={(
-        <BarraFiltros
-          accion="/admin/back-office/cierre" enLinea etiqueta={t('cierre.mes')} nActivos={periodo === porDefecto ? 0 : 1} limpiarHref="/admin/back-office/cierre"
-        >
-          <FiltroOpciones
-            etiqueta={t('cierre.mes')} nombre="mes" valor={periodo} porDefecto={porDefecto}
-            opciones={ultimosMeses(mesEnCurso, 12).reverse().map((p) => ({ valor: p, rotulo: etiquetaMes(p, idioma) }))}
-          />
-        </BarraFiltros>
-      )}
       avisos={avisoMes || avisoEntidad ? <>{avisoMes}{avisoEntidad}</> : null}
       graficas={[graficaPuente, graficaMargen]} variante="6-6"
     >

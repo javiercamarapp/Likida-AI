@@ -8,7 +8,7 @@ import { Aviso, EstadoVacio, TablaBase, type ColumnaBase } from '@/app/ui-v2/com
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import type { PropsCifra } from '@/app/ui-v2/graficas';
 import '../caja-vacia.css';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
+import { fraseHuerfanos } from '../frases-operacion';
 import './huerfanos.css';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 
@@ -83,18 +83,16 @@ export function VistaHuerfanos({ tr = TR_OPERACION_ES, pendientes, hayViajesVivo
   return (
     <EsqueletoTablaMaestra
       titulo={t('hf.titulo')}
-      apoyo={t('hf.apoyo')}
-      avisos={<Aviso tono="info">{t('hf.nota')}{hayMas && t('hf.nota.mas')}</Aviso>}
-      cifras={cifras}
+      apoyo={fraseHuerfanos({ total, sinMonto: pendientes.length - conMonto.length }, tr)}
+      avisos={hayMas ? <Aviso tono="info">{t('hf.nota.mas').trim()}</Aviso> : undefined}
+      // Con la bandeja vacía la tira serían cuatro ceros: no se pinta (la frase del día ya lo dice).
+      cifras={pendientes.length === 0 ? undefined : cifras}
       etiquetaCifras={t('hf.k.etiqueta')}
-      selloCifras={selloHoy(t('hf.k.etiqueta'))}
       pie={pendientes.length > 0 ? (hayMas ? t('hf.de', { a: numero(pendientes.length, idioma), b: numero(totalPendientes!, idioma) }) : t('hf.pie', { n: numero(pendientes.length, idioma) })) : undefined}
     >
       {pendientes.length === 0 ? (
         <div className="rv-caja-vacia">
-          <EstadoVacio icono={Inbox} titulo={t('hf.vacio.titulo')}>
-            {t('hf.vacio')}
-          </EstadoVacio>
+          <EstadoVacio icono={Inbox} titulo={t('hf.vacio.titulo')} />
         </div>
       ) : (
         <TablaBase<HuerfanoDeFlota> etiqueta={t('hf.tabla.etiqueta')} columnas={columnas} filas={pendientes} idFila={(h) => h.id} tarjetaMovil />

@@ -99,3 +99,9 @@ it('F7: los nombres de variables solo aparecen plegados en «Cómo arreglarlo»,
   expect(cuerpo).not.toMatch(/SUPABASE_SERVICE_ROLE_KEY|WHATSAPP_TOKEN|RESEND_API_KEY/);
   expect(html).toContain('SUPABASE_SERVICE_ROLE_KEY');
 });
+
+it('Fase 4f: la frase cuenta los conectores bien configurados y ya no hay dona ni bloque de «lo que aún no existe»', async () => {
+  const html = await renderizar();
+  expect(html).toMatch(/Ahora \d+ de 6 conectores de los que depende Likida están bien configurados\./);
+  expect(html).not.toContain('Rotación de llaves');
+});

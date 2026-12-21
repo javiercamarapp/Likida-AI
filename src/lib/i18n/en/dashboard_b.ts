@@ -327,4 +327,9 @@ export const dashboard_b: Record<keyof typeof dashboard_bEs, string> = {
   'em.verificado_el': 'verified {fecha}',
   'jp.baja': 'Driver no longer on file ({id})',
   'lq.archivo': 'file',
+  'lq.neto_mes': 'Total net received this month: {montos}.',
+  'lq.neto_mes_vacio': 'No breakdowns have arrived this month yet.',
+  'lq.neto_n': '{monto} across {n} breakdowns',
+  'lq.neto_sin': '{n} without a net amount (not added)',
+  'lq.neto_error': 'Could not read this month\'s total net.',
 };

@@ -132,12 +132,13 @@ const FIN_ACCION = {
 };
 
 describe.skipIf(SIN_NAVEGADOR)('copiloto unificado · página', () => {
-  it('portada idéntica a «Pregunta a tus datos»: recuadro  × 58, título 20/600, temas con punto, sin clip', async () => {
+  it('portada idéntica a «Pregunta a tus datos»: recuadro 650 × 62, título 20/600, temas como pestañas, sin clip', async () => {
     const p = await abrir();
     expect(await p.locator('h1').innerText()).toBe('Copiloto');
     const caja = await p.locator('.rv-chat__composer').boundingBox();
     expect(Math.round(caja!.width)).toBe(650);
-    expect(Math.round(caja!.height)).toBe(58);
+    // 62 = 40 de la caja de texto + 2 × 10 de relleno + 2 × 1 de borde: el rediseño (4cd4993be) subió el relleno de 8 a 10 px.
+    expect(Math.round(caja!.height)).toBe(62);
     expect(await p.locator('.rv-chat__hero :is(h1, h2)').evaluate((e) => `${getComputedStyle(e).fontSize}/${getComputedStyle(e).fontWeight}`)).toBe('20px/600');
     expect(await p.locator('.rv-chat__tema').count()).toBe(3);
     expect(await p.locator('.rv-chat__clip').count()).toBe(0);
@@ -156,7 +157,7 @@ describe.skipIf(SIN_NAVEGADOR)('copiloto unificado · página', () => {
     await p.evaluate(() => (window as unknown as { __flujo: { cerrar: () => void } }).__flujo.cerrar());
     await p.waitForSelector('.rv-accion[data-estado="lista"]', { timeout: 15_000 });
     expect(await p.locator('.rv-chat__sello').innerText()).toContain('Respuesta del copiloto');
-    expect(await p.locator('.rv-chat__fuente').first().getAttribute('href')).toBe('/admin/observabilidad');
+    expect(await p.locator('.rv-chat__fuente').first().getAttribute('href')).toBe('/admin/agentes');
     // el cuerpo del POST de la pregunta es el de siempre
     const pregunta = (await llamadas(p)).find((l) => l.method === 'POST')!;
     expect(JSON.parse(pregunta.body!).mensajes.at(-1)).toEqual({ rol: 'usuario', texto: 'Apaga el agente de cobranza' });

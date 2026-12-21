@@ -1,5 +1,5 @@
 import { requireSessionTenant } from '@/lib/auth/guard';
-import { puedeVerArea } from '@/lib/auth/visibilidad';
+import { puedeOperarAgente } from '@/lib/auth/visibilidad';
 import { logger } from '@/lib/logger';
 import { actorDePanel } from '@/lib/likida/peajes/actor_panel';
 import { revisionDeDesglose } from '@/lib/likida/peajes/revision_cobros';
@@ -227,7 +227,7 @@ export async function aplicarAccionCandidatos(tenantId: string, e: EntradaAccion
 export async function ejecutarAccionDeFormulario(tenantId: string, fd: FormData): Promise<ResultadoAccion> {
   const { t: tx } = await getT('agentes');
   const sesion = await requireSessionTenant(RUTA_CANDIDATOS);
-  if (!puedeVerArea(sesion.rol, 'dinero')) return { ok: false, error: tx('rest.tu_rol_no_puede_operar_reclamos') };
+  if (!puedeOperarAgente(sesion.rol, 'peajes')) return { ok: false, error: tx('rest.tu_rol_no_puede_operar_reclamos') };
   if (sesion.rol !== 'superadmin' && sesion.tenantId !== tenantId) return { ok: false, error: tx('rest.esta_flota_no_es_la_tuya') };
 
   const campo = (k: string) => String(fd.get(k) ?? '').trim();

@@ -32,7 +32,7 @@ function tituloDeMarco(src: string): string | null {
 /** Las pantallas del panel que ya usan el marco único (se agregan aquí al migrarlas; una que vuelva atrás rompe la prueba). */
 const MIGRADAS = [
   'viajes/vista.tsx', 'despacho/vista.tsx', 'operadores/vista.tsx', 'unidades/vista.tsx', 'patios/vista.tsx', 'jornada/vista.tsx',
-  'mapa/vista.tsx', 'viajes-en-vivo/vista.tsx', 'carta-porte/vista.tsx', 'carta-porte/documentos/vista.tsx', 'whatsapp/vista.tsx',
+  'viajes-en-vivo/vista.tsx', 'carta-porte/vista.tsx', 'carta-porte/documentos/vista.tsx', 'whatsapp/vista.tsx',
   'convenios/vista.tsx', 'huerfanos/vista.tsx', 'rentabilidad/vista.tsx', 'clientes/vista.tsx', 'facturacion/vista.tsx', 'cotizaciones/page.tsx',
   'timbrado/page.tsx', 'reglas/page.tsx', 'descarga-sat/vista.tsx', 'descarga-sat/bandeja/vista.tsx', 'combustible-casetas/page.tsx',
   'conocimiento/vista.tsx', 'conexiones/vista.tsx', 'llaves-api/page.tsx', 'sesiones-mcp/page.tsx', 'usuarios/vista.tsx', 'politicas/page.tsx',
@@ -90,8 +90,8 @@ describe('título de pestaña por pantalla «<Pantalla> · Likida»', () => {
 });
 
 describe('sin miga de pan en el marco', () => {
-  it('la barra superior de escritorio no pinta el título ni la ruta (solo plegar, Guía, campana y fecha)', () => {
-    const f = sinComentarios(readFileSync(join(RAIZ, 'shell/cabecera-escritorio.tsx'), 'utf8'));
+  it('la barra superior de escritorio no pinta el título ni la ruta (solo la navegación en píldora, el buscador y la Guía)', () => {
+    const f = sinComentarios(readFileSync(join(RAIZ, 'shell/barra-superior.tsx'), 'utf8'));
     expect(f).not.toMatch(/<h1|miga|breadcrumb/i);
   });
 });

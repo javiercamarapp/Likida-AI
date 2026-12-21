@@ -34,7 +34,8 @@ const HILO = { telefono: '5219991234567', operadorNombre: 'Juan', viajeFolio: 'V
 
 beforeEach(() => {
   vi.clearAllMocks();
-  sesion = { tenantId: 't-1', rol: 'flota_admin', userId: 'u-1' };
+  // Retirada del cliente (Fase 4d): solo el superadmin pinta la pantalla.
+  sesion = { tenantId: 't-1', rol: 'superadmin', userId: 'u-1' };
   dobles.getHilosDeFlota.mockResolvedValue([]);
   dobles.contarHilosDeFlota.mockResolvedValue(0);
 });
@@ -45,8 +46,17 @@ it.each(['encargado', 'contador', 'vendedor'])('%s no puede ver conversaciones (
   expect(dobles.getHilosDeFlota).not.toHaveBeenCalled();
 });
 
-it.each(['flota_admin', 'superadmin'])('%s sí puede ver conversaciones', async (rol) => {
-  sesion = { tenantId: 't-1', rol, userId: 'u-1' };
+it('el dueño ya no la ve: se retiró del cliente (Fase 4d) y rebota a /dashboard/agentes/conductores/conversaciones', async () => {
+  sesion = { tenantId: 't-1', rol: 'flota_admin', userId: 'u-1' };
+  await expect(ConversacionesFlotaPage({ searchParams: SP })).rejects.toThrow(/^REDIRECT:\/dashboard\/agentes\/conductores\/conversaciones$/);
+});
+
+it('el dueño que llega con el sufijo del superadmin conserva la flota en el rebote', async () => {
+  sesion = { tenantId: 't-1', rol: 'flota_admin', userId: 'u-1' };
+  await expect(ConversacionesFlotaPage({ searchParams: Promise.resolve({ tenant: 't-9' }) })).rejects.toThrow('REDIRECT:/dashboard/agentes/conductores/conversaciones?tenant=t-9');
+});
+
+it('el superadmin (soporte) sí la abre', async () => {
   await expect(ConversacionesFlotaPage({ searchParams: SP })).resolves.toBeTruthy();
 });
 

@@ -142,12 +142,13 @@ async function preguntar(p: Page, q: string) {
 const linea = (p: Page, o: unknown) => p.evaluate((x) => (window as unknown as { __flujo: { linea: (o: unknown) => void } }).__flujo.linea(x), o);
 
 describe.skipIf(SIN_NAVEGADOR)('chat · portada y medidas', () => {
-  it('portada: título, frase, recuadro  × 58 y temas con sus tres preguntas; campo de puntos pintando', async () => {
+  it('portada: título, frase, recuadro 650 × 62 y temas con sus tres preguntas; campo de puntos pintando', async () => {
     const p = await abrir(1440, 900);
     expect(await p.locator('h1').innerText()).toBe('Pregunta a tus datos');
     const caja = await p.locator('.rv-chat__composer').boundingBox();
     expect(Math.round(caja!.width)).toBe(650);
-    expect(Math.round(caja!.height)).toBe(58);
+    // 62 = 40 de la caja de texto + 2 × 10 de relleno + 2 × 1 de borde: el rediseño (4cd4993be) subió el relleno de 8 a 10 px.
+    expect(Math.round(caja!.height)).toBe(62);
     expect(await p.locator('.rv-chat__tema').count()).toBe(3);
     expect(await p.locator('.rv-chat__q').count()).toBe(3);
     await p.waitForTimeout(400);
@@ -271,7 +272,9 @@ describe.skipIf(SIN_NAVEGADOR)('chat · historial', () => {
     await p.waitForFunction(() => document.querySelector('.rv-chat__hist-cuenta')?.textContent === '1');
     await p.click('.rv-chat__hist-boton');
     await p.waitForFunction(() => Math.round(document.querySelector('.rv-chat__hist')!.getBoundingClientRect().width) === 352, undefined, { timeout: 5000 });
-    expect(await p.locator('.rv-chat__hist-titulo').first().innerText()).toBe('Hoy');
+    // El texto es «Hoy»; el rediseño (d5bb29cdf) lo pinta en versalitas con CSS, así que se compara el texto y el estilo por separado.
+    expect(await p.locator('.rv-chat__hist-titulo').first().textContent()).toBe('Hoy');
+    expect(await p.locator('.rv-chat__hist-titulo').first().evaluate((e) => getComputedStyle(e).textTransform)).toBe('uppercase');
     await p.click('.rv-chat__hist-fila');
     await p.waitForSelector('.rv-chat__respuesta');
     expect(await p.locator('.rv-chat__respuesta').getAttribute('data-nuevo')).toBe('false');

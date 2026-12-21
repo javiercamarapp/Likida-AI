@@ -2,8 +2,8 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
-import { puedeVerRuta } from '@/lib/auth/visibilidad';
-import { puedeAsignar } from '@/lib/auth/permisos';
+import { puedeVerRuta, puedeOperarAgente } from '@/lib/auth/visibilidad';
+
 import { logger } from '@/lib/logger';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { crearRepoVigia } from '@/lib/likida/vigia/repo';
@@ -41,7 +41,7 @@ type Busqueda = { vista?: string; tenant?: string; rol?: string };
  */
 async function actor(sp: Busqueda, tenantId: string) {
   const s = await resolverTenantAtadoOLanza(RUTA, sp, tenantId);
-  if (!puedeVerRuta(s.rol, RUTA) || !puedeAsignar(s.rol)) return null;
+  if (!puedeVerRuta(s.rol, RUTA) || !puedeOperarAgente(s.rol, 'vigia')) return null;
   return { tenantId: s.tenantId, userId: s.userId };
 }
 
@@ -166,7 +166,7 @@ export default async function PaginaProgramaVigia({ searchParams }: { searchPara
   return (
     <VistaProgramaVigia
       sufijo={sufijoTenant(sp)}
-      puedeEscribir={puedeAsignar(rol)}
+      puedeEscribir={puedeOperarAgente(rol, 'vigia')}
       vigiaEncendido={config === null ? null : config.habilitado}
       accion={cargar}
     />

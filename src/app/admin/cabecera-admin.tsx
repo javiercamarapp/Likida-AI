@@ -4,10 +4,12 @@ import { createContext, useContext, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { CircleHelp, LayoutGrid, LifeBuoy, Users } from 'lucide-react';
+import BarraGrupos, { type EnlaceBarra } from '../ui-v2/componentes/barra-grupos';
+import BotonBuscar from '../dashboard/shell/boton-buscar';
 import { shell as shellEs } from '@/lib/i18n/es/shell';
 import { useT } from '@/lib/i18n/proveedor';
 import { Popover, MenuList, Tooltip } from '../ui-v2/componentes/overlay';
-import { entradaDeRuta } from './rutas';
+import { entradaDeRuta, COPILOTO, BANDEJA, SECCIONES, type Item } from './rutas';
 import { TRAZO_ICONO } from '../ui-v2/componentes/icono';
 import type { RequiereAccion } from './requiere-accion';
 import { etiquetaNav } from '@/lib/i18n/nav';
@@ -77,28 +79,26 @@ export function GuiaAdmin({ compacto = false }: { compacto?: boolean }) {
 }
 
 /**
- * La cabecera de /admin, como la de Rovaq y como la del dashboard (`CabeceraEscritorio`, clases `.rv-cab-esc`): el título de la pantalla (icono y nombre de su
- * entrada del sidebar; el Resumen en `/admin`; nada si la ruta no es de ninguna entrada), la Guía y, a la derecha, el disparador visible
- * del buscador ⌘K. La campana y la fecha se retiraron: la campana vive como «Avisos» en el pie del sidebar (mismo conteo real,
- * `useRequiereAccion`; lectura caída = «sin dato», nunca 0).  El botón de plegar vive SOLO en la marca del sidebar (como Rovaq).
+ * La barra superior de /admin (rediseño del 21-dic-2026), la MISMA píldora que la del dashboard (`ui-v2/componentes/barra-grupos.tsx`): Resumen,
+ * Copiloto y Bandeja a primer nivel y las cinco secciones de `rutas.ts` como grupos desplegables; el buscador ⌘K chico al centro y la Guía a la
+ * derecha. Es la ÚNICA navegación visible en escritorio. La campana vive como «Avisos» en el pie del riel (mismo conteo real,
+ * `useRequiereAccion`; lectura caída = «sin dato», nunca 0).
  */
 export default function CabeceraAdmin() {
   const tr = useT('shell', shellEs);
   const pathname = usePathname() ?? '';
-  const entrada = pathname === '/admin' ? { nombre: 'Resumen', Icono: LayoutGrid } : entradaDeRuta(pathname);
+  const activo = entradaDeRuta(pathname)?.href ?? null;
+  const enlace = (it: Item, esActivo: boolean): EnlaceBarra => ({ href: it.href, nombre: etiquetaNav(tr, it.nombre), Icono: it.Icono, activo: esActivo });
+  const inicio = [
+    enlace({ href: '/admin', nombre: 'Resumen', Icono: LayoutGrid }, pathname === '/admin'),
+    ...[COPILOTO, BANDEJA].map((it) => enlace(it, activo === it.href)),
+  ];
+  const grupos = SECCIONES.map((s) => ({ id: s.titulo.toLowerCase().split(' ').join('-'), titulo: etiquetaNav(tr, s.titulo), items: s.items.map((it) => enlace(it, activo === it.href)) }));
   return (
     <header className="rv-cab-esc">
-      <div className="rv-cab-esc__izq">
-        {entrada && (
-          <span className="rv-cab-esc__titulo" aria-hidden>
-            <entrada.Icono width={15} height={15} strokeWidth={TRAZO_ICONO} aria-hidden />
-            <span>{etiquetaNav(tr, entrada.nombre)}</span>
-          </span>
-        )}
-        <GuiaAdmin />
-      </div>
-      <div className="rv-cab-esc__der">
-      </div>
+      <BarraGrupos etiqueta={tr.t('nav.consola')} inicio={inicio} grupos={grupos} etiquetaMas={tr.t('nav.mas')} />
+      <div className="rv-cab-esc__centro"><BotonBuscar /></div>
+      <div className="rv-cab-esc__der"><GuiaAdmin /></div>
     </header>
   );
 }

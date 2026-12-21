@@ -1,49 +1,22 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   UI v2 · TIPOGRAFÍA (PLAN-MAESTRO §2.2, decisión D-5: Hanken Grotesk)
+   UI v2 · TIPOGRAFÍA — Urbanist (rediseño estilo Skipper, 20-dic-2026)
 
-   Cuatro pesos latinos de Hanken Grotesk (OFL, licencia en public/fonts/) declarados
-   con @font-face LOCAL. El navegador solo descarga un archivo cuando algún texto lo
-   USA, y solo se usa bajo el alcance `[data-ui="v2"]`: v1 no baja un byte más.
-   IBM Plex Mono no cambia (sigue viniendo de `next/font` en el layout raíz).
-
-   Es UNA variable: volver a Inter es borrar las dos líneas de `--font-sans-ui` y
-   `--font-display` de abajo (0 builds de lógica, solo CSS).
-   `font-display: swap` evita texto invisible mientras llega el archivo.
+   Una sola fuente variable (100-900) declarada con @font-face LOCAL. El navegador solo
+   la descarga cuando algún texto la USA. IBM Plex Mono no cambia (viene de `next/font`).
+   Volver atrás es cambiar las dos líneas de `--font-sans-ui` y `--font-display`.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 @font-face {
-  font-family: "Hanken Grotesk UI";
+  font-family: "Urbanist UI";
   font-style: normal;
-  font-weight: 400;
+  font-weight: 100 900;
   font-display: swap;
-  src: url("/fonts/hankengrotesk-400.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Hanken Grotesk UI";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("/fonts/hankengrotesk-500.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Hanken Grotesk UI";
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url("/fonts/hankengrotesk-600.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Hanken Grotesk UI";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("/fonts/hankengrotesk-700.woff2") format("woff2");
+  src: url("/fonts/urbanist-var.woff2") format("woff2");
 }
 
-/* `:root` además de v2: el layout raíz ya no carga Inter/Inter Tight, así que la familia de las páginas públicas, /estado y el
-   vendedor también es Hanken (el @font-face es perezoso: no se descarga si nada lo usa). */
+/* `:root` además de v2: la familia de las páginas públicas, /estado y el vendedor también es Urbanist. */
 :root,
 [data-ui="v2"] {
-  --font-sans-ui: "Hanken Grotesk UI", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Hanken Grotesk UI", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans-ui: "Urbanist UI", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Urbanist UI", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }

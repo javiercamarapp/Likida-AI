@@ -1,59 +1,21 @@
-import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
-// A37-S05-01/S06-01: la página ahora llama su propia puerta; aquí la sesión es de superadmin.
-vi.mock('@/lib/auth/guard', () => ({ requireSuperadmin: vi.fn(async () => ({ rol: 'superadmin', tenantId: null, nombre: 'Prueba' })) }));
 
-// ═══════════════════════════════════════════════════════════════════════════
-// /admin/model-ops — CERO cobertura. Sólo lectura, sin server actions (puerta
-// en layout.tsx). Lo real que se vigila: "sin llamadas" vs una fase con
-// llamadas reales no se confunden (un $0 medido no es lo mismo que "nunca
-// corrió"), y el roadmap declara honestamente lo que NO existe (versionado,
-// rollback, selector de modelo por fase) en vez de aparentarlo.
-// ═══════════════════════════════════════════════════════════════════════════
+// Stub 308 de /admin/model-ops: puerta de superadmin primero, redirección permanente a /admin/consumo con la consulta conservada.
+const dobles = vi.hoisted(() => ({ requireSuperadmin: vi.fn(), permanente: vi.fn((destino: string): never => { throw new Error(`NEXT_REDIRECT:${destino}`); }) }));
+vi.mock('@/lib/auth/guard', () => ({ requireSuperadmin: dobles.requireSuperadmin }));
+vi.mock('next/navigation', () => ({ permanentRedirect: dobles.permanente, redirect: vi.fn() }));
 
-const dobles = vi.hoisted(() => ({ getResumenNegocio: vi.fn(), getCostoPorFaseModelo: vi.fn() }));
-vi.mock('@/lib/admin/negocio', () => ({ getResumenNegocio: dobles.getResumenNegocio, getCostoPorFaseModelo: dobles.getCostoPorFaseModelo }));
+import Pagina from './page';
 
-import ModelOpsPage from './page';
+beforeEach(() => { vi.clearAllMocks(); dobles.requireSuperadmin.mockResolvedValue({ rol: 'superadmin', tenantId: null, nombre: 'Prueba' }); });
 
-async function renderizar() { return renderToStaticMarkup(await ModelOpsPage()); }
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  dobles.getResumenNegocio.mockResolvedValue({ porFase: [], porModelo: [] });
-  dobles.getCostoPorFaseModelo.mockResolvedValue([]);
+it('redirige de forma permanente y conserva la consulta', async () => {
+  await expect(Pagina({ searchParams: Promise.resolve({ tenant: 't-1' }) })).rejects.toThrow('NEXT_REDIRECT:/admin/consumo?tenant=t-1');
+  expect(dobles.permanente).toHaveBeenCalledTimes(1);
 });
 
-it('sin actividad de ninguna fase: dice "sin llamadas" en las tres, no un $0 que parezca medición real', async () => {
-  const html = await renderizar();
-  expect((html.match(/sin llamadas/gi) ?? []).length).toBeGreaterThanOrEqual(3);
-  expect(html).toContain('Todavía no hay actividad de IA registrada');
-  expect(html).toContain('Sin llamadas registradas todavía');
-});
-
-it('una fase con llamadas reales muestra su costo y conteo verdaderos, desglosados por modelo', async () => {
-  dobles.getResumenNegocio.mockResolvedValue({
-    porFase: [{ fase: 'ocr', costoUsd: 12.5, n: 340 }],
-    porModelo: [{ modelo: 'gpt-5-mini', costoUsd: 12.5, n: 340 }],
-  });
-  dobles.getCostoPorFaseModelo.mockResolvedValue([{ fase: 'ocr', modelo: 'gpt-5-mini', costoUsd: 12.5, n: 340 }]);
-  const html = await renderizar();
-  expect(html).toContain('340');
-  expect(html).toContain('gpt-5-mini');
-  // Las otras dos fases (cuadre, whatsapp) siguen sin llamadas — no se les
-  // atribuye por error el costo/n de OCR.
-  expect(html).toContain('Sin llamadas registradas para esta fase todavía.');
-});
-
-it('el roadmap declara lo que NO existe hoy — no aparenta versionado/selector de modelo', async () => {
-  const html = await renderizar();
-  expect(html).toContain('sin historial de versiones ni pantalla de edición');
-  expect(html).not.toContain('Fase 2 del roadmap');
-  expect(html).toContain('No existe tampoco un selector de modelo por fase ni tenant');
-});
-
-it('pide el resumen y el costo por fase/modelo en paralelo, sin argumentos de tenant — es cross-tenant a propósito', async () => {
-  await renderizar();
-  expect(dobles.getResumenNegocio).toHaveBeenCalledWith();
-  expect(dobles.getCostoPorFaseModelo).toHaveBeenCalledWith();
+it('sin sesión no redirige', async () => {
+  dobles.requireSuperadmin.mockRejectedValue(new Error('NEXT_REDIRECT:/login'));
+  await expect(Pagina({ searchParams: Promise.resolve({}) })).rejects.toThrow('NEXT_REDIRECT:/login');
+  expect(dobles.permanente).not.toHaveBeenCalled();
 });

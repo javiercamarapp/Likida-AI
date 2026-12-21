@@ -18,7 +18,7 @@ import { mensajeDeFalla } from '../mensaje-falla';
 import { ahoraMs } from '@/lib/saludo';
 import { fechaMx, fechaHoraMx, numero } from '@/lib/formato';
 import {
-  Aviso, BotonEnlace, CampoSelect, CampoTextarea, Casilla, Disclosure, EstadoError, EstadoVacio, FormaConAviso, StatusChip, Tarjeta,
+  Aviso, BotonEnlace, CampoSelect, CampoTextarea, Casilla, EstadoError, EstadoVacio, FormaConAviso, StatusChip, Tarjeta,
   type ResultadoAccion, type TonoEstado,
 } from '../../ui-v2/componentes';
 import type { PropsCifra } from '../../ui-v2/graficas';
@@ -241,13 +241,12 @@ export default async function SoportePage({
   }
 
   // Pestañas de la plantilla TM (Rovaq «Soporte»): Abiertos / Esperando / Cerrados. «Esperando» es el estado `esperando` (la pelota está con
-  // el cliente); «Cerrados» junta resuelto y cerrado; «Abiertos» es todo lo demás. Los contadores salen de la lista leída y solo se
-  // pintan si no está recortada (si lo está, un contador de la lista mentiría sobre la cola); el de cerrados es el exacto de la base.
+  // el cliente); «Cerrados» junta resuelto y cerrado; «Abiertos» es todo lo demás. Sin contadores en las
+  // pestañas (Fase 4f): los conteos exactos de la base viven en la fila de cifras.
   const vista: 'abiertos' | 'esperando' | 'cerrados' = sp.vista === 'esperando' || sp.vista === 'cerrados' ? sp.vista : 'abiertos';
   const cerradoE = (e: string) => ESTADOS_TICKET_CERRADO.has(e);
   const enVista = (x: TicketCruzado) => (vista === 'cerrados' ? cerradoE(x.estado) : vista === 'esperando' ? x.estado === 'esperando' : !cerradoE(x.estado) && x.estado !== 'esperando');
   const visibles = tickets === null ? [] : tickets.filter(enVista);
-  const cuentaLista = (v: 'abiertos' | 'esperando') => (tickets === null || recortado ? null : tickets.filter((x) => (v === 'esperando' ? x.estado === 'esperando' : !cerradoE(x.estado) && x.estado !== 'esperando')).length);
   const hrefVista = (v: string) => `/admin/soporte${v === 'abiertos' ? '' : `?vista=${v}`}`;
   const hrefTicket = (id: string) => `/admin/soporte?${vista === 'abiertos' ? '' : `vista=${vista}&`}ticket=${encodeURIComponent(id)}`;
   const abiertoVencidos = (tickets ?? []).filter((t) => slaDe(t, ta).vencido && !ESTADOS_TICKET_CERRADO.has(t.estado)).map((t) => t.id);
@@ -293,23 +292,30 @@ export default async function SoportePage({
 
   // Con la lectura completa, cero es un dato real (cola vacía): la tira se pinta igual (Rovaq). Una lectura caída deja la tira fuera.
   const cifras: PropsCifra[] | undefined = tickets === null ? undefined : uniformes([
-      { etiqueta: ta('soporte.abiertos'), valor: conteos.abiertos, formato: 'entero', nota: ta('soporte.de_todas_las_flotas'), ...(conteos.abiertos === null ? { estado: 'error' as const, mensaje: ta('soporte.no_se_pudo_contar') } : {}) },
-      { etiqueta: ta('soporte.con_sla_vencido'), valor: conteos.vencidos, formato: 'entero', tono: (conteos.vencidos ?? 0) > 0 ? 'bad' : undefined, nota: ta('soporte.paso_el_plazo_y'), ...(conteos.vencidos === null ? { estado: 'error' as const, mensaje: ta('soporte.no_se_pudo_contar') } : {}) },
-      { etiqueta: ta('soporte.sin_sla_pactado'), valor: conteos.sinSla, formato: 'entero', nota: ta('soporte.no_estan_vencidos_nadie'), ...(conteos.sinSla === null ? { estado: 'error' as const, mensaje: ta('soporte.no_se_pudo_contar') } : {}) },
-      { etiqueta: ta('soporte.resueltos_o_cerrados'), valor: conteos.cerrados, formato: 'entero', nota: ta('soporte.historico'), ...(conteos.cerrados === null ? { estado: 'error' as const, mensaje: ta('soporte.no_se_pudo_contar') } : {}) },
+      { etiqueta: ta('soporte.abiertos'), valor: conteos.abiertos, formato: 'entero', ...(conteos.abiertos === null ? { estado: 'error' as const, mensaje: ta('soporte.no_se_pudo_contar') } : {}) },
+      { etiqueta: ta('soporte.con_sla_vencido'), valor: conteos.vencidos, formato: 'entero', tono: (conteos.vencidos ?? 0) > 0 ? 'bad' : undefined, ...(conteos.vencidos === null ? { estado: 'error' as const, mensaje: ta('soporte.no_se_pudo_contar') } : {}) },
+      { etiqueta: ta('soporte.sin_sla_pactado'), valor: conteos.sinSla, formato: 'entero', ...(conteos.sinSla === null ? { estado: 'error' as const, mensaje: ta('soporte.no_se_pudo_contar') } : {}) },
+      { etiqueta: ta('soporte.resueltos_o_cerrados'), valor: conteos.cerrados, formato: 'entero', ...(conteos.cerrados === null ? { estado: 'error' as const, mensaje: ta('soporte.no_se_pudo_contar') } : {}) },
     ]);
+
+  // Fase 4f: la frase dice lo de hoy con los conteos exactos de la base; si no se pudieron contar, la frase genérica de siempre.
+  const apoyo = conteos.abiertos === null ? ta('soporte.los_tickets_de_todas')
+    : conteos.abiertos === 0 ? ta('f4f.so_frase_nada')
+      : conteos.vencidos === null || conteos.vencidos === 0
+        ? ta(conteos.abiertos === 1 ? 'f4f.so_frase_uno' : 'f4f.so_frase', { n: numero(conteos.abiertos) })
+        : ta(conteos.abiertos === 1 ? 'f4f.so_frase_uno_vencidos' : 'f4f.so_frase_vencidos', { n: numero(conteos.abiertos), v: numero(conteos.vencidos) });
 
   return (
     <EsqueletoTablaMaestra
-      titulo={ta('soporte.soporte')} apoyo={ta('soporte.los_tickets_de_todas')} etiquetaCifras={ta('soporte.tickets_de_soporte')} cifras={cifras ? observadas(cifras, ta('a1r4.observado')) : undefined}
+      titulo={ta('soporte.soporte')} apoyo={apoyo} etiquetaCifras={ta('soporte.tickets_de_soporte')} cifras={cifras ? observadas(cifras, ta('a1r4.observado')) : undefined}
       filtros={tickets === null ? undefined : (
-        // Rovaq «Soporte»: pestañas subrayadas de estado (Abiertos / Esperando / Cerrados) con contador, antes de la tabla; no es la barra del grupo.
+        // Pestañas de estado (Abiertos / Esperando / Cerrados) SIN contador: los conteos viven una sola vez, en la fila de cifras (Fase 4f).
         <VistaCola
           etiqueta={ta('soporte.vistas_de_la_cola')} valor={vista}
           opciones={[
-            { valor: 'abiertos', etiqueta: ta('soporte.abiertos'), conteo: cuentaLista('abiertos') ?? undefined, href: hrefVista('abiertos') },
-            { valor: 'esperando', etiqueta: ta('soporte.esperando'), conteo: cuentaLista('esperando') ?? undefined, href: hrefVista('esperando') },
-            { valor: 'cerrados', etiqueta: ta('soporte.cerrados'), conteo: conteos.cerrados ?? undefined, href: hrefVista('cerrados') },
+            { valor: 'abiertos', etiqueta: ta('soporte.abiertos'), href: hrefVista('abiertos') },
+            { valor: 'esperando', etiqueta: ta('soporte.esperando'), href: hrefVista('esperando') },
+            { valor: 'cerrados', etiqueta: ta('soporte.cerrados'), href: hrefVista('cerrados') },
           ]}
         />
       )}
@@ -390,27 +396,13 @@ export default async function SoportePage({
             )
           )}
 
-          <Tarjeta titulo={ta('soporte.la_cola_lo_mas')} estado={visibles.length === 0 ? 'vacio' : 'ok'} mensaje={tickets.length === 0 ? ta('soporte.la_cola_esta_vacia') : ta('soporte.nada_en_esta_vista')} detalle={ta('soporte.ninguna_flota_tiene_nada')}>
+          <Tarjeta titulo={ta('soporte.la_cola_lo_mas')} estado={visibles.length === 0 ? 'vacio' : 'ok'} mensaje={tickets.length === 0 ? ta('soporte.la_cola_esta_vacia') : ta('soporte.nada_en_esta_vista')}>
             <TablaLista<TicketCruzado>
               etiqueta={ta('soporte.cola_de_soporte')} columnas={columnas} filas={visibles} idFila={(t) => t.id} base="/admin/soporte" params={{ ticket: pedido || undefined, vista: vista === 'abiertos' ? undefined : vista }}
-              pie={(
-                <p className="adm-sis-nota">
-                  {recortado
-                    ? ta('soporte.se_listan_los_mas', { TOPE_TICKETS: numero(TOPE_TICKETS), total: numero(total!) })
-                    : ta('soporte.de_todas_las_flotas_2', { length: numero(tickets.length), length2: tickets.length === 1 ? ts('soporte_cola.ticket') : ts('soporte_cola.tickets') })}
-                  
-                  {ta('soporte.el_reloj_cuenta_contra')}
-                </p>
-              )}
+              pie={recortado ? <p className="adm-sis-nota">{ta('soporte.se_listan_los_mas', { TOPE_TICKETS: numero(TOPE_TICKETS), total: numero(total!) })}</p> : undefined}
             />
           </Tarjeta>
 
-          <Disclosure titulo={ta('soporte.que_pasa_cuando_vence')} resumen={ts('soporte_cola.aviso_una_sola_vez')}>
-            <p className="adm-sis-nota">
-              
-              {ta('soporte.un_ticket_abierto_cuyo')}
-            </p>
-          </Disclosure>
         </>
       )}
     </EsqueletoTablaMaestra>

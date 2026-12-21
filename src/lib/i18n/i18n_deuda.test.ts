@@ -28,14 +28,14 @@ const ESCANEADO = 'src/app';
 const MIGRADOS = [
   'src/app/ui-v2/componentes/pie-sidebar.tsx',
   // P1 (F15): el marco del dashboard y de /admin y la pantalla de entrada.
-  'src/app/dashboard/shell/sidebar-v2.tsx',
+  'src/app/dashboard/shell/riel-v2.tsx',
   'src/app/dashboard/shell/navegacion-v2.tsx',
   'src/app/dashboard/shell/barra-inferior.tsx',
   'src/app/dashboard/shell/hoja-mas.tsx',
   'src/app/dashboard/shell/menu-cuenta.tsx',
   'src/app/dashboard/shell/menu-guia.tsx',
   'src/app/dashboard/shell/capa-carga.tsx',
-  'src/app/dashboard/shell/cabecera-escritorio.tsx',
+  'src/app/dashboard/shell/barra-superior.tsx',
   'src/app/dashboard/shell/cabecera-movil.tsx',
   'src/app/dashboard/shell/boton-buscar.tsx',
   'src/app/dashboard/shell/paleta.tsx',
@@ -80,8 +80,6 @@ const MIGRADOS = [
   'src/app/api/dashboard/archivo/route.ts',
   'src/app/api/dashboard/onboarding-chat/route.ts',
   // F15 (w16/en-sis): sistema, QA, evaluaciones, prospectos y vendedores de /admin.
-  'src/app/admin/agente-cuadre/page.tsx',
-  'src/app/admin/agente-whatsapp/page.tsx',
   'src/app/admin/agentes/[id]/insumos/page.tsx',
   'src/app/admin/agentes/[id]/insumos/zona-insumos.tsx',
   'src/app/admin/aprobaciones/lote.tsx',
@@ -93,8 +91,6 @@ const MIGRADOS = [
   'src/app/admin/crons/estado-relojes.ts',
   'src/app/admin/crons/page.tsx',
   'src/app/admin/crons/vista.tsx',
-  'src/app/admin/dev/mapa-actividad.tsx',
-  'src/app/admin/dev/page.tsx',
   'src/app/admin/evals/page.tsx',
   'src/app/admin/integraciones/page.tsx',
   'src/app/admin/mapa-prospectos/[id]/detalle.tsx',
@@ -102,10 +98,8 @@ const MIGRADOS = [
   'src/app/admin/mapa-prospectos/cerebro.tsx',
   'src/app/admin/mapa-prospectos/page.tsx',
   'src/app/admin/mapa-prospectos/respuesta_mensaje.ts',
-  'src/app/admin/model-ops/page.tsx',
   'src/app/admin/observabilidad/etiquetas.ts',
   'src/app/admin/observabilidad/interruptores-ui.tsx',
-  'src/app/admin/observabilidad/page.tsx',
   'src/app/admin/qa/[id]/corrida-viva.tsx',
   'src/app/admin/qa/[id]/medicion-corrida.tsx',
   'src/app/admin/qa/[id]/page.tsx',
@@ -120,7 +114,6 @@ const MIGRADOS = [
   'src/app/admin/vendedores/formas.tsx',
   'src/app/admin/vendedores/page.tsx',
   'src/app/admin/vendedores/tablero.tsx',
-  'src/app/admin/whatsapp-infra/page.tsx',
 ];
 
 interface Base { version: 1; descripcion: string; archivos: Record<string, number> }

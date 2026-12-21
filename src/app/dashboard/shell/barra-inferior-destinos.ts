@@ -1,5 +1,5 @@
 import type { Item } from '../rutas';
-import type { MenuV2 } from './menu-por-perfil';
+import { rutasDePestana, type MenuV2 } from './menu-por-perfil';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LOS DESTINOS DE LA BARRA INFERIOR MÓVIL (ESTILO §11): datos puros, sin React.
@@ -60,7 +60,7 @@ export function destinosMovil(rol: string, menu: MenuV2): DestinoMovil[] {
   // Cada entrada responde por su href Y por el de cada una de sus pestañas visibles: la preferencia puede nombrar una pantalla
   // (`/dashboard/viajes`) y obtiene la entrada que la contiene (Viajes), sin repetirla.
   const porHref = new Map<string, Item>();
-  for (const i of ofrecidos) for (const h of [i.href, ...(i.pestanas ?? []).map((p) => p.href)]) if (!porHref.has(h)) porHref.set(h, i);
+  for (const i of ofrecidos) for (const h of [i.href, ...(i.pestanas ?? []).flatMap(rutasDePestana)]) if (!porHref.has(h)) porHref.set(h, i);
   const elegidos: Item[] = [];
   for (const h of PREFERENCIA[rol] ?? []) {
     const it = porHref.get(h);

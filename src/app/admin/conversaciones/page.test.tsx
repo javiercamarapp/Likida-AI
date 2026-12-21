@@ -74,16 +74,14 @@ it('cero conversaciones DE VERDAD dice "Sin conversaciones activas"', async () =
   expect(html).toContain('Sin conversaciones activas');
 });
 
-it('el ranking de mensajes por conversación sólo aparece con 2+ conversaciones (una barra no compara nada)', async () => {
-  dobles.getConversacionesActivas.mockResolvedValue([CONV]);
-  dobles.contarConversacionesActivas.mockResolvedValue(1);
-  const htmlUna = await renderizar();
-  expect(htmlUna).not.toContain('Mensajes por conversación');
-
+it('Fase 4f: título «Conversaciones», frase con las activas de hoy; sin ranking de mensajes (repetía el conteo de cada fila) ni nota de «lo que no se sabe»', async () => {
   dobles.getConversacionesActivas.mockResolvedValue([CONV, { ...CONV, telefono: '5219990000000' }]);
   dobles.contarConversacionesActivas.mockResolvedValue(2);
-  const htmlDos = await renderizar();
-  expect(htmlDos).toContain('Mensajes por conversación');
+  const html = await renderizar();
+  expect(html).toMatch(/<h1[^>]*>Conversaciones<\/h1>/);
+  expect(html).toContain('Hoy hay 2 conversaciones activas de WhatsApp.');
+  expect(html).not.toContain('Mensajes por conversación');
+  expect(html).not.toContain('Todavía no hay colas por estado');
 });
 
 it('con `?q=`, busca por teléfono (paginado) en vez de leer las activas', async () => {

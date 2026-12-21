@@ -49,10 +49,18 @@ describe('/admin/back-office/gastos', () => {
     expect(h).toContain('migración 1009');
   });
 
-  it('avisa del candado de entidad y de la captura manual', async () => {
+  it('Fase 4f: sin avisos fijos arriba (el RFC lo dice la tabla, la captura manual la frase) y cuatro cifras sin «Gastos registrados»', async () => {
     const h = await html();
-    expect(h).toContain('aún no tiene razón social ni RFC propios');
-    expect(h).toContain('Captura manual; el buzón automático espera dominio verificado.');
+    expect(h).not.toContain('aún no tiene razón social ni RFC propios');
+    expect(h).not.toContain('Captura manual; el buzón automático espera dominio verificado.');
+    expect(h).not.toContain('Gastos registrados');
+  });
+
+  it('Fase 4f: un mes sin gastos lo dice en una línea con la acción y no pinta gráficas vacías', async () => {
+    base.respuesta = { data: [], error: null, count: 0 } as { data: unknown; error: unknown };
+    const h = await html();
+    expect(h).toMatch(/Sin gastos en [^:]+: el primero se registra abajo, en «Registrar un gasto»\./);
+    expect(h).not.toContain('Gasto por proveedor del mes');
   });
 
   it('no pone un h1 propio (lo pone el marco), ni style en línea, ni emojis', async () => {
@@ -81,5 +89,6 @@ describe('/admin/back-office/gastos', () => {
     expect(h).toContain('Sin RFC propio, ningún comprobante es evaluable.');
     expect(h).toContain('tipo de cambio 20.5');
     expect(h).toContain('Conciliar');
+    expect(h).toMatch(/: \$410\.00 en gastos registrados \(1\); conciliados con el banco: 0\./);
   });
 });

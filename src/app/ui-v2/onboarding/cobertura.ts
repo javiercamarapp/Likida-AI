@@ -1,6 +1,7 @@
 import { hrefsConPestanas, menuPorPerfil } from '@/app/dashboard/shell/menu-por-perfil';
 import { TODAS_LAS_RUTAS } from '@/app/dashboard/rutas';
 import { areaDeRuta, esRolNomina, puedeVerArea, puedeVerRuta, rutasConocidas, rutaPermitidaEnPerfil, type PerfilTenant } from '@/lib/auth/visibilidad';
+import { RETIRADAS_DEL_CLIENTE, MOTIVO_RETIRADA_CLIENTE } from '@/lib/auth/retiradas_cliente';
 import { PANTALLAS } from './pantallas';
 import { PISTAS_CONTEXTUALES } from './pistas';
 
@@ -29,6 +30,10 @@ const DINAMICAS: Readonly<Record<string, (rol: string, perfil: PerfilTenant | nu
 export const NO_APLICA_DECLARADO: Readonly<Record<string, string>> = {
   '/dashboard/contador': 'Es la portada del contador; el dueño y el jefe de tráfico tienen su Resumen en /dashboard.',
   '/dashboard/puesta-en-marcha': 'Es el asistente de las flotas con los cinco agentes; las demás usan Arranque.',
+  // Retiradas del menú del cliente (propuesta cerrada del 21-dic-2026, §4): la ruta sigue viva por URL pero ya no se ofrece ni se explica.
+  ...Object.fromEntries(RETIRADAS_DEL_CLIENTE.map((h) => [h, MOTIVO_RETIRADA_CLIENTE])),
+  // Fase 4c: el Mapa se fusionó con «En vivo». La ruta solo redirige a /dashboard/viajes-en-vivo, que es la pantalla que se explica.
+  '/dashboard/mapa': 'Se fusionó con En vivo (Fase 4c); la ruta solo redirige a Viajes en vivo, que es la que se explica.',
 };
 
 export type Celda =
@@ -51,9 +56,8 @@ function visible(ruta: string, rol: string, perfil: PerfilTenant | null): boolea
 /** Lista CERRADA de motivos de «no aplica» derivados (los declarados a mano viven en `NO_APLICA_DECLARADO`). */
 export const MOTIVOS = {
   vendedor: 'El vendedor trabaja en /vendedor; no abre ninguna pantalla de /dashboard.',
-  nominaSinPerfil: 'Nómina y RH solo existe en flotas con los cinco agentes.',
   perfil: 'El perfil de los cinco agentes no ofrece esta pantalla (stand-by).',
-  nomina: 'Nómina solo ve sus tres pantallas: conteos de Liquidación, notificaciones y su perfil.',
+  nomina: 'Nómina y RH solo ve su agente (Liquidación automática), notificaciones y su perfil.',
   generico: 'Este rol no abre la pantalla.',
 } as const;
 export const motivoArea = (area: string) => `La pantalla es del área «${area}» y este rol no la ve.`;
@@ -66,7 +70,6 @@ export function motivoEsConocido(m: string): boolean {
 
 function motivoNoVe(ruta: string, rol: string, perfil: PerfilTenant | null): string {
   if (rol === 'vendedor') return MOTIVOS.vendedor;
-  if (rol === 'nomina' && !perfil) return MOTIVOS.nominaSinPerfil;
   if (perfil && !rutaPermitidaEnPerfil(perfil, ruta) && !DINAMICAS[ruta]) return MOTIVOS.perfil;
   if (esRolNomina(rol)) return MOTIVOS.nomina;
   const area = areaDeRuta(ruta);

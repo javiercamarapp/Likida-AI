@@ -225,8 +225,10 @@ export function StatusPill({ estado, children }: { estado: Estado; children?: Re
   const { t } = useT('admin_inicio', admin_inicioEs);
   const e = ESTILO_ESTADO[estado];
   return (
-    <span className="text-xs font-medium px-2 py-0.5 rounded-full inline-flex items-center gap-1.5 shrink-0"
-      style={{ background: e.bg, color: e.fg }}>
+    // Pulido 21-dic-2026: sin relleno de color. Punto con el tono + texto gris oscuro (el texto siempre dice el estado).
+    <span className="text-xs font-medium inline-flex items-center gap-1.5 shrink-0" data-estado={estado}
+      style={{ color: 'var(--ink2, var(--ink))' }}>
+      <span aria-hidden="true" className="inline-block w-1.5 h-1.5 rounded-full shrink-0" style={{ background: e.fg }} />
       {children ?? (estado === 'warn' ? t('raiz7.kit_atencion') : e.label)}
     </span>
   );

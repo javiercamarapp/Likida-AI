@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // /admin/crecimiento — cada bloque lee lo suyo y cae por su lado. Lo que se vigila: una lectura caída NUNCA se pinta como «no hay nada»,
-// ningún cero tiene cara de medición, un solo <h1> (el del marco), y las comisiones de los vendedores se declaran «falta» (no hay base).
+// ningún cero tiene cara de medición y un solo <h1> (el del marco). Fase 4f: el gasto de IA, las comisiones, las cohortes y lo no medido salen.
 const dobles = vi.hoisted(() => ({
   getResumenNegocio: vi.fn(), getAdquisicion: vi.fn(), listarCampanasConTotal: vi.fn(), getResumenProspectos: vi.fn(),
   getEmbudoActivacion: vi.fn(), getCohortesUso: vi.fn(), requireSuperadmin: vi.fn(),
@@ -22,7 +22,7 @@ vi.mock('./acciones', () => ({ accionPausarCampana: vi.fn(), accionRefrescarGast
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 
-import { BloqueActivacion, BloqueCampanas, BloqueCifrasCrecimiento, BloqueCohortes, BloqueComisiones, BloqueCostoLead, BloqueEmbudoAdquisicion, BloqueIntro, BloqueUso } from './bloques';
+import { BloqueActivacion, BloqueCampanas, BloqueCifrasCrecimiento, BloqueCostoLead, BloqueEmbudoAdquisicion } from './bloques';
 import { ControlCampanas } from './campanas';
 import CrecimientoPage from './page';
 
@@ -39,18 +39,6 @@ beforeEach(() => {
   dobles.listarCampanasConTotal.mockResolvedValue({ campanas: [], total: 0 });
   dobles.getEmbudoActivacion.mockResolvedValue({ altas: 4, activadas: 1, dePago: 0 });
   dobles.getCohortesUso.mockResolvedValue({ filas: [], desdeMedicion: null });
-});
-
-describe('BloqueIntro', () => {
-  it('no pinta un <h1> propio: el título lo pone el marco', async () => {
-    expect(await html(BloqueIntro)).not.toContain('<h1');
-  });
-  it('con la base caída NO afirma cuántas flotas hay', async () => {
-    dobles.getResumenNegocio.mockRejectedValue(new Error('caída'));
-    const h = await html(BloqueIntro);
-    expect(h).toContain('No se pudo leer el número de flotas');
-    expect(h).not.toMatch(/Con \d+ flota/);
-  });
 });
 
 describe('embudo de adquisición', () => {
@@ -93,7 +81,7 @@ describe('embudo de adquisición', () => {
   });
 });
 
-describe('activación y cohortes', () => {
+describe('activación', () => {
   it('el embudo de activación dice que el cero de «de pago» es un conteo real', async () => {
     const h = await html(BloqueActivacion);
     expect(h).toContain('El cero de «de pago» es un conteo real');
@@ -111,18 +99,9 @@ describe('activación y cohortes', () => {
     expect(h).toContain('las tres etapas valen cero');
     expect(h).not.toContain('rv-barlist');
   });
-  it('lecturas caídas: no se pintan como cero flotas ni como cero uso', async () => {
+  it('lectura caída: no se pinta como cero flotas', async () => {
     dobles.getEmbudoActivacion.mockResolvedValue(null);
-    dobles.getCohortesUso.mockResolvedValue(null);
     expect(await html(BloqueActivacion)).toContain('NO significa que haya cero flotas');
-    expect(await html(BloqueCohortes)).toContain('NO significa que no haya uso');
-  });
-  it('un mes sin medición se pinta «no medido», nunca 0 %', async () => {
-    dobles.getCohortesUso.mockResolvedValue({ desdeMedicion: '2026-10', filas: [{ cohorte: '2026-09', flotas: 2, celdas: [{ mes: '2026-09', activas: null, enCurso: false }, { mes: '2026-10', activas: 1, enCurso: true }] }] });
-    const h = await html(BloqueCohortes);
-    expect(h).toContain('09 · no medido');
-    expect(h).toContain('10 · 1/2 (en curso)');
-    expect(h).not.toContain('0 %');
   });
 });
 
@@ -143,27 +122,13 @@ describe('costo por lead y campañas', () => {
   });
 });
 
-describe('uso', () => {
-  it('rotula el gasto de IA como proxy de uso, no como usuarios, y no inventa el delta de tokens', async () => {
-    const h = await html(BloqueUso);
-    expect(h).toContain('No es una métrica de usuarios');
+describe('cifras', () => {
+  it('Fase 4f: tres cifras propias; los tokens viven en Consumo y aquí no se repiten', async () => {
     const cifras = await html(BloqueCifrasCrecimiento);
-    expect(cifras).toContain('Tokens usados');
-    expect(cifras).toContain('Observado');
-  });
-  it('lectura caída: no se pinta como uso cero', async () => {
-    dobles.getResumenNegocio.mockRejectedValue(new Error('caída'));
-    expect(await html(BloqueUso)).toContain('NO significa que no se use');
-  });
-});
-
-describe('comisiones de vendedores', () => {
-  it('se declaran «falta»: no hay base y la pantalla no calcula ni una cifra', async () => {
-    const h = await html(async () => BloqueComisiones());
-    expect(h).toContain('Comisiones de vendedores');
-    expect(h).toContain('Falta: aún no hay base para calcularlas');
-    expect(h).toContain('sería inventar una cifra');
-    expect(h).not.toMatch(/\$\d/);
+    expect(cifras).toContain('Viajes procesados');
+    expect(cifras).not.toContain('Tokens usados');
+    // Fase 6b: una lectura directa no se rotula «Observado» (rótulo, cifra y una línea).
+    expect(cifras).not.toContain('Observado');
   });
 });
 
@@ -196,8 +161,11 @@ describe('la página', () => {
     const h = renderToStaticMarkup(await CrecimientoPage());
     expect(dobles.requireSuperadmin).toHaveBeenCalled();
     expect((h.match(/<h1/g) ?? []).length).toBe(1);
-    expect(h).toContain('>Crecimiento</h1>');
+    expect(h).toContain('>Adquisición</h1>');
     expect(h).not.toContain('class="card p-');
+    // Fase 4f: abre con la cifra real y sin los bloques que repetían otras pantallas o decían lo que no se mide.
+    expect(h).toContain('Prospectos en el embudo: 10; flotas dadas de alta: 4, de pago: 0.');
+    for (const fuera of ['Comisiones de vendedores', 'Lo que esta página', 'Retención por cohortes', 'No es una métrica de usuarios']) expect(h, fuera).not.toContain(fuera);
   });
   it('sin sesión de superadmin no lee nada', async () => {
     // La prueba anterior deja lecturas asíncronas en vuelo (cada bloque espera su traductor); se dejan terminar y se limpian antes de medir esta.

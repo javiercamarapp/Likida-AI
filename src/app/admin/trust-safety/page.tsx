@@ -3,8 +3,7 @@ import { observadas } from '@/app/admin/sello-observado';
 import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { ShieldAlert } from 'lucide-react';
-import { BotonEnlace, Disclosure, EstadoError, EstadoVacio, FilaTarjetas, StatusChip, TablaBase, Tarjeta, type ColumnaBase, type TonoEstado } from '../../ui-v2/componentes';
-import { BarList, DonaMini } from '../../ui-v2/graficas';
+import { BotonEnlace, Disclosure, EstadoError, EstadoVacio, StatusChip, TablaBase, Tarjeta, type ColumnaBase, type TonoEstado } from '../../ui-v2/componentes';
 import { TablaLista, type ColumnaTabla } from '../../ui-v2/datos';
 import { CajonVistaRapida, EsqueletoTablaMaestra } from '../../ui-v2/esqueletos';
 import {
@@ -19,7 +18,6 @@ import '../sistema.css';
 import '../control.css';
 import { getT } from '@/lib/i18n/servidor';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
-import { rico } from '@/lib/i18n/rico';
 import type { Idioma } from '@/lib/i18n/idioma';
 
 export const dynamic = 'force-dynamic';
@@ -122,7 +120,6 @@ const columnasCobertura = (t: TSistema = T_SISTEMA_ES, idioma?: Idioma): Columna
 
 export default async function TrustSafetyPage({ searchParams }: { searchParams: Promise<{ pag?: string; ver?: string }> }) {
   const { t, idioma } = await getT('admin_sistema');
-  const { t: tc } = await getT('resto');
   const { t: ti } = await getT('admin_inicio');
   // A37-S05-01/S06-01: puerta propia; el layout puede no ejecutarse en una petición RSC parcial.
   await requireSuperadmin();
@@ -147,8 +144,10 @@ export default async function TrustSafetyPage({ searchParams }: { searchParams: 
 
   return (
     <EsqueletoTablaMaestra
-      titulo={t('trust_safety.trust_safety')}
-      apoyo={t('trust_safety.apoyo')}
+      titulo={t('f4f.eventos')}
+      apoyo={resumen === null || cobertura === null
+        ? t('trust_safety.apoyo')
+        : t('f4f.eventos_frase', { n: numero(resumen.d30.alta + resumen.d30.media + resumen.d30.info, idioma), emiten: cobertura.filter((f) => f.emite).length, fuentes: cobertura.length })}
       vistaRapida={sel ? (
         <CajonVistaRapida
           titulo={sel.tipo.replace(/_/g, ' ')} subtitulo={t('trust_safety.vr_subtitulo', { n: posicion + 1, total: eventos!.length })} hrefCerrar={hrefCerrar}
@@ -174,43 +173,12 @@ export default async function TrustSafetyPage({ searchParams }: { searchParams: 
       ]), ti('a1r4.observado'))}
     >
 
-      {/* ── Dos gráficas con lo medido: severidad a 30 días y eventos por fuente ── */}
-      <FilaTarjetas variante="6-6" className="adm-ctl-pareja adm-ctl-pareja--libre">
-        {resumen === null ? (
-          <Tarjeta entra="tarjeta" titulo={tc('ctl.ts_sev_titulo')} estado="error" mensaje={t('trust_safety.no_se_pudieron_leer_los_conteos')} />
-        ) : resumen.d30.alta + resumen.d30.media + resumen.d30.info === 0 ? (
-          <Tarjeta entra="tarjeta" titulo={tc('ctl.ts_sev_titulo')} estado="vacio" mensaje={tc('ctl.ts_sev_vacio')} detalle={tc('ctl.ts_sev_vacio_detalle')} />
-        ) : (
-          <Tarjeta entra="tarjeta" titulo={tc('ctl.ts_sev_titulo')}>
-            <div className="adm-ctl-grafica">
-              <DonaMini etiqueta={tc('ctl.ts_sev_titulo')} centro={numero(resumen.d30.alta + resumen.d30.media + resumen.d30.info, idioma)}
-                gajos={[
-                  { etiqueta: t('trust_safety.alta'), valor: resumen.d30.alta },
-                  { etiqueta: t('trust_safety.media'), valor: resumen.d30.media },
-                  { etiqueta: t('trust_safety.info'), valor: resumen.d30.info },
-                ]} />
-            </div>
-          </Tarjeta>
-        )}
-        {cobertura === null ? (
-          <Tarjeta entra="tarjeta" titulo={tc('ctl.ts_fuente_titulo')} estado="error" mensaje={t('trust_safety.no_se_pudo_medir_la_cobertura')} />
-        ) : (
-          <Tarjeta entra="tarjeta" titulo={tc('ctl.ts_fuente_titulo')}>
-            <div className="adm-ctl-grafica">
-              <BarList etiqueta={tc('ctl.ts_fuente_titulo')} formato={(v) => numero(v, idioma)}
-                items={cobertura.map((f) => ({ clave: f.id, etiqueta: f.titulo, valor: f.emite ? f.filas30d : null }))} />
-            </div>
-          </Tarjeta>
-        )}
-      </FilaTarjetas>
-
       {/* ── La cobertura REAL, medida ── */}
       <Tarjeta entra="tarjeta" titulo={t('trust_safety.cobertura_que_fuentes_escriben_aqui_y')}>
         {cobertura === null ? (
           <EstadoError>{t('trust_safety.no_se_pudo_medir_la_cobertura')}</EstadoError>
         ) : (
           <>
-            <p className="adm-sis-nota">{t('trust_safety.de_fuentes_emiten_las_demas_estan', { length: cobertura.filter((f) => f.emite).length, length2: cobertura.length })}</p>
             {/* Top 8 a la vista; el resto plegado en la misma tabla (no se pierde ninguna fuente). */}
             <TablaBase etiqueta={t('trust_safety.cobertura_por_fuente_de_seguridad')} columnas={columnasCobertura(t, idioma)} filas={cobertura.slice(0, 8)} idFila={(f) => f.id} altoMaximo={false} tarjetaMovil />
             {cobertura.length > 8 ? (
@@ -218,11 +186,7 @@ export default async function TrustSafetyPage({ searchParams }: { searchParams: 
                 <TablaBase etiqueta={t('trust_safety.cobertura_por_fuente_de_seguridad')} columnas={columnasCobertura(t, idioma)} filas={cobertura.slice(8)} idFila={(f) => f.id} altoMaximo={false} tarjetaMovil />
               </Disclosure>
             ) : null}
-            <Disclosure titulo={t('trust_safety.detalle_tecnico')} variante="linea" resumen={String(cobertura.length)}>
-              <ul className="adm-sis-lista">
-                {cobertura.map((f) => <li key={f.id}><span>{f.titulo}</span><span className="adm-sis-sub">{f.donde}</span></li>)}
-              </ul>
-            </Disclosure>
+            <p className="adm-sis-nota">{t('f4f.eventos_nota')}</p>
           </>
         )}
       </Tarjeta>
@@ -245,28 +209,11 @@ export default async function TrustSafetyPage({ searchParams }: { searchParams: 
         )}
       </Tarjeta>
 
-      {/* ── Lo que este panel NO afirma — la lista de pendientes sale de la MISMA cobertura medida, no de texto fijo ── */}
-      <Tarjeta entra="tarjeta" titulo={t('trust_safety.que_se_registra_y_que_esta')}>
-        <p className="adm-ctl-nota-sup">{rico(t('trust_safety.emite_significa_solo_que_existe_codigo'), { e0: (c) => <code className="adm-ctl-codigo">{c}</code> })}</p>
-        {cobertura === null ? (
-          <p className="adm-ctl-nota-sup">{t('trust_safety.sin_la_medicion_de_cobertura_no')}</p>
-        ) : cobertura.filter((f) => !f.emite).length === 0 ? (
-          <p className="adm-ctl-nota-sup">{t('trust_safety.todas_las_fuentes_declaradas_emiten_eso')}</p>
-        ) : (
-          <>
-            <p className="adm-ctl-nota-sup">{t('trust_safety.pendiente_hoy_no_se_registra')}</p>
-            <ul className="adm-ctl-vinetas">
-              {cobertura.filter((f) => !f.emite).map((f) => <li key={f.id}>{f.titulo}</li>)}
-            </ul>
-          </>
-        )}
-        <p className="adm-ctl-nota-sup">{rico(t('trust_safety.tampoco_hay_un_pipeline_dedicado_de'), { e2: (c) => <code className="adm-ctl-codigo">{c}</code> })}</p>
-      </Tarjeta>
     </EsqueletoTablaMaestra>
   );
 }
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('admin_sistema');
-  return { title: t('trust_safety.trust_safety') };
+  return { title: t('f4f.eventos') };
 }

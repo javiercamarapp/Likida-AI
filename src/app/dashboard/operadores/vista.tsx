@@ -11,7 +11,7 @@ import { InvitarPendientes, InvitarUno, type AccionInvitar } from './invitacione
 import { ImportadorMasivo, type AccionImportacion } from '../importador-masivo';
 import type { InvitacionDeOperador } from '@/lib/likida/invitacion_operador';
 import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
+import { fraseOperadores } from '../frases-operacion';
 import {
   AvisoCompacto, EstadoError, EstadoVacio, Icono, StatusChip, TablaBase, BotonEnlace, type ColumnaBase,
 } from '@/app/ui-v2/componentes';
@@ -114,7 +114,8 @@ export function VistaOperadores({ tr = TR_OPERACION_ES,
   /** Pendientes de invitar y con fallo, o null si no se pudieron contar. */
   invitaciones: { pendientes: number; conFallo: number } | null;
   hrefPatios: string;
-  hrefGuia: string;
+  /** Enlace a la guía del arranque del chofer; sin él (cliente: la guía se retiró y rebota a Operadores) no se pinta. */
+  hrefGuia?: string;
 }) {
   const { t, idioma } = tr;
   // Los KPIs son de la FLOTA ENTERA y los cuenta la base. Contarlos aquí sobre
@@ -191,7 +192,7 @@ export function VistaOperadores({ tr = TR_OPERACION_ES,
   return (
     <EsqueletoTablaMaestra
       titulo={t('op.titulo')}
-      apoyo={t('op.apoyo')}
+      apoyo={fraseOperadores(conteos, tr)}
       acciones={puedeEditar ? (
         <>
           <CajonAlta id="carga" titulo={t('op.carga.titulo')} disparador={t('op.carga.titulo')} tamano="xl">
@@ -207,8 +208,8 @@ export function VistaOperadores({ tr = TR_OPERACION_ES,
           </CajonAlta>
         </>
       ) : undefined}
-      cifras={cifrasUniformes(cifras)}
-      selloCifras={selloHoy(t('op.sello'))}
+      // Sin un solo operador la tira serían ceros: no se pinta (la frase del día ya lo dice).
+      cifras={conteos && conteos.total === 0 ? undefined : cifrasUniformes(cifras)}
       filtros={!ilegible && (pag.filtrados > 0 || hayFiltro) ? (
         <FiltroRegistro ruta="/dashboard/operadores" sufijo={sufijo} pagina={pag}
           sustantivo="operadores" camposOcultos={camposOcultos} conteoEnPie />

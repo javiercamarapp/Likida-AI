@@ -100,18 +100,4 @@ export const CASOS_B: CasosGrupo = {
         texto: 'Sales sabiendo qué viajes van bien y cuáles necesitan a una persona, con la edad de cada posición a la vista.' },
     ],
   },
-  '/dashboard/mapa': {
-    titulo: 'Ejemplo: ves tus viajes sobre el mapa',
-    pasos: [
-      { etapa: 'entra', ancla: 'pantalla.titulo', titulo: 'Origen y destino de cada viaje',
-        texto: 'El mapa toma los viajes en curso con su origen y su destino para dibujarlos sobre México.' },
-      { etapa: 'procesa', titulo: 'Se traza un trayecto ilustrativo',
-        texto: 'La línea une origen y destino. No es la ruta real del camión. Los viajes que no se pudieron ubicar quedan en una lista aparte.' },
-      { etapa: 'decide', titulo: 'Para la posición real, otra pantalla',
-        texto: 'Si necesitas saber por dónde va el tractor, la posición real está en Viajes en vivo, no en este trayecto.',
-        persona: 'Una persona decide qué viaje abrir en Viajes en vivo para ver su posición y sus excepciones.' },
-      { etapa: 'sale', titulo: 'Un panorama de tu operación',
-        texto: 'Sales con una idea de dónde está tu operación en el país, sin tomar la línea dibujada como un GPS.' },
-    ],
-  },
 };

@@ -34,3 +34,29 @@
 [data-ui="v2"] .rv-res__pildora > button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 [data-ui="v2"] .rv-res__pildora[data-abierta] > button { border-color: var(--ink); }
 [data-ui="v2"] .rv-res__explica { flex-basis: 100%; max-width: 520px; font-size: var(--t-small); color: var(--muted); }
+
+/* ── Inicio estilo Skipper (fase 2): solo tinta, grises y blanco ── */
+/* Cifras: el punto y la barra de cada cifra van en tinta (sin matices de gráfica); el rótulo, en gris de los tokens. */
+[data-ui="v2"] .rv-esq--portada .rv-kpis .rv-kpi { --cat: var(--ink); --cat-ink: var(--ink); }
+/* «Cuadre sin diferencias»: barra negra. */
+[data-ui="v2"] .rv-esq--portada .rv-gr.rv-bullet[data-matiz] { --cat: var(--ink); }
+/* Mapa de seguimiento */
+[data-ui="v2"] .rv-ini__pie-mapa { margin: 10px 0 0; }
+/* Tus agentes: una fila por agente con su estado real */
+/* Tus agentes: tres columnas a todo lo ancho (filas de tres, separadas por una línea); una sola columna en móvil. */
+[data-ui="v2"] .rv-ini__lista-agentes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 24px; margin: 0; padding: 0; list-style: none; }
+[data-ui="v2"] .rv-ini__lista-agentes > li:nth-child(n + 4) { border-top: 1px solid var(--line); }
+@media (max-width: 1023px) {
+  [data-ui="v2"] .rv-ini__lista-agentes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-ui="v2"] .rv-ini__lista-agentes > li:nth-child(n + 3) { border-top: 1px solid var(--line); }
+}
+@media (max-width: 767px) {
+  [data-ui="v2"] .rv-ini__lista-agentes { grid-template-columns: minmax(0, 1fr); }
+  [data-ui="v2"] .rv-ini__lista-agentes > li + li { border-top: 1px solid var(--line); }
+}
+[data-ui="v2"] .rv-ini__agente { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 4px 10px; padding: 10px 2px; color: var(--ink); text-decoration: none; }
+[data-ui="v2"] .rv-ini__agente-ico { color: var(--muted); }
+[data-ui="v2"] .rv-ini__agente-nombre { font-size: 14px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-ui="v2"] .rv-ini__agente .rv-estado { grid-column: 2; justify-self: start; max-width: 100%; }
+[data-ui="v2"] .rv-ini__agente:hover .rv-ini__agente-nombre { text-decoration: underline; text-underline-offset: 3px; }
+[data-ui="v2"] .rv-ini__agente:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 8px; }

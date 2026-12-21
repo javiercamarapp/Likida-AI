@@ -1,5 +1,5 @@
-import { ENTRADAS_DASHBOARD, type Entrada, type Item } from '../rutas';
-import { puedeVerRuta, type PerfilTenant } from '@/lib/auth/visibilidad';
+import { ENTRADAS_DASHBOARD, type Entrada, type Item, type Pestana } from '../rutas';
+import { puedeVerRuta, agenteProximamenteDeRuta, type PerfilTenant, type AgenteCliente } from '@/lib/auth/visibilidad';
 import { LayoutGrid } from 'lucide-react';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -48,26 +48,33 @@ const porClave = (clave: string): Entrada => {
  * La entrada tal como la ve un rol bajo un perfil: solo las pestañas cuya ruta abre, y `href` = la primera de ellas. `null` si
  * no abre ninguna (la entrada no existe para ese rol).
  */
-export function entradaParaRol(e: Entrada, rol: string, perfil?: PerfilTenant | null): Item | null {
-  const visibles = e.pestanas.filter((t) => (!t.soloConPerfil || perfil) && puedeVerRuta(rol, t.href, perfil));
+export function entradaParaRol(
+  e: Entrada, rol: string, perfil?: PerfilTenant | null, proximos: readonly AgenteCliente[] = [],
+): Item | null {
+  const visibles = e.pestanas.filter((t) => (!t.soloConPerfil || perfil) && puedeVerRuta(rol, t.href, perfil))
+    // Las pantallas que cuelgan de la pestaña (`incluye`) también se recortan por rol: ninguna se ofrece para rebotar.
+    .map((t) => (t.incluye ? { ...t, incluye: t.incluye.filter((s) => puedeVerRuta(rol, s.href, perfil)) } : t));
   if (visibles.length === 0) return null;
+  // «Próximamente» por flota (1038): la entrada se sigue viendo, con la etiqueta, pero sin pestañas ni enlace al contenido.
+  const prox = agenteProximamenteDeRuta(visibles[0].href, proximos);
+  if (prox) return { href: visibles[0].href, nombre: e.nombre, Icono: e.Icono, pestanas: [], proximamente: prox };
   return { href: visibles[0].href, nombre: e.nombre, Icono: e.Icono, pestanas: visibles };
 }
 
 /** Los grupos de un tenant CON perfil `cinco_agentes`: entradas por clave. */
 const GRUPOS_CINCO_AGENTES: ReadonlyArray<{ id: string; titulo: string; claves: string[]; estatico?: boolean }> = [
-  { id: 'agentes', titulo: 'Agentes', estatico: true, claves: ['liquidacion', 'peajes', 'carta-porte-auto', 'servicio-cliente', 'comunicacion'] },
-  { id: 'operacion', titulo: 'Operación', claves: ['viajes', 'equipo', 'carta-porte'] },
+  { id: 'agentes', titulo: 'Agentes', estatico: true, claves: ['liquidacion', 'peajes', 'carta-porte', 'servicio-cliente', 'comunicacion'] },
+  { id: 'operacion', titulo: 'Operación', claves: ['viajes', 'equipo'] },
   { id: 'cuenta', titulo: 'Cuenta y conexiones', claves: ['puesta-en-marcha', 'conexiones', 'usuarios', 'legal'] },
 ];
 
 const PIE_CINCO_AGENTES = ['notificaciones', 'mi-perfil', 'ayuda'];
 
 /** Sin perfil: las cuatro categorías del menú, por el grupo de cada entrada. */
-const GRUPOS_GENERICOS: ReadonlyArray<{ id: string; titulo: string; grupo: Entrada['grupo'] }> = [
+const GRUPOS_GENERICOS: ReadonlyArray<{ id: string; titulo: string; grupo: Entrada['grupo']; estatico?: boolean }> = [
+  { id: 'automatizacion', titulo: 'Agentes', grupo: 'automatizacion', estatico: true },
   { id: 'operacion', titulo: 'Operación', grupo: 'operacion' },
   { id: 'dinero', titulo: 'Dinero y fiscal', grupo: 'dinero' },
-  { id: 'automatizacion', titulo: 'Automatización', grupo: 'automatizacion' },
   { id: 'cuenta', titulo: 'Cuenta', grupo: 'cuenta' },
 ];
 // «Configuración» es un ítem SUELTO bajo los grupos (como en Rovaq, junto a Avisos), no del grupo «Cuenta»: vive en `pie` para que
@@ -76,14 +83,12 @@ const GRUPOS_GENERICOS: ReadonlyArray<{ id: string; titulo: string; grupo: Entra
 const PIE_GENERICO = ['notificaciones', 'mi-perfil', 'ayuda', 'plan', 'configuracion'];
 
 /**
- * Grupos por PROPÓSITO del rol (identidad Rovaq): un grupo con una sola entrada que no es de lo que el rol hace mal rotula. Sin perfil:
- *   · jefe de tráfico: no ve dinero, así que «Carta Porte» (el documento del viaje) va en Operación y no solo en «Dinero y fiscal»;
- *   · contador: no despacha, así que su «Sin viaje» (comprobantes sin viaje) y Clientes y tarifas van en «Dinero y fiscal» y no en «Operación».
+ * Grupos por PROPÓSITO del rol (identidad Rovaq). Sin perfil, «Carta Porte» es UNA sola entrada (bajo «Agentes»); el contador, que no
+ * despacha, la ve en «Dinero y fiscal» junto a su «Sin viaje» (comprobantes sin viaje) y Clientes y tarifas.
  * El catálogo (`ENTRADAS_DASHBOARD`) no cambia: solo en qué grupo se pinta la entrada para ese rol.
  */
 const GRUPO_POR_ROL: Readonly<Record<string, Readonly<Record<string, Entrada['grupo']>>>> = {
-  encargado: { 'carta-porte': 'operacion' },
-  contador: { viajes: 'dinero', clientes: 'dinero' },
+  contador: { viajes: 'dinero', clientes: 'dinero', 'carta-porte': 'dinero' },
 };
 
 /** La ruta del asistente: fila del pie mientras va <6/6, ítem de «Cuenta y conexiones» cuando termina. */
@@ -94,10 +99,11 @@ export const HREF_CONFIGURACION = '/dashboard/configuracion';
 
 /**
  * El menú que ve un rol con un perfil de tenant. `rol` es el rol con el que se FILTRA (el previsualizado, si el real es
- * superadmin: ver `useSufijoYRol`). Una sección sin entradas visibles no se pinta.
+ * superadmin: ver `useSufijoYRol`). Una sección sin entradas visibles no se pinta. `proximos` son los agentes en «Próximamente»
+ * para la flota (1038): su entrada se marca (`proximamente`) y no lleva pestañas.
  */
-export function menuPorPerfil(rol: string, perfil?: PerfilTenant | null): MenuV2 {
-  const ve = (clave: string): Item | null => entradaParaRol(porClave(clave), rol, perfil);
+export function menuPorPerfil(rol: string, perfil?: PerfilTenant | null, proximos: readonly AgenteCliente[] = []): MenuV2 {
+  const ve = (clave: string): Item | null => entradaParaRol(porClave(clave), rol, perfil, proximos);
   const veTodas = (claves: string[]): Item[] => claves.map(ve).filter((i): i is Item => i !== null);
   // El Resumen de CADA QUIEN, un solo enlace: `/dashboard` es de `operacion`, así que el contador (solo `dinero`) aterriza en
   // `/dashboard/contador` (la entrada «Contador», que para él ES el Resumen). El dueño y el superadmin ven las dos rutas y su
@@ -121,7 +127,7 @@ export function menuPorPerfil(rol: string, perfil?: PerfilTenant | null): MenuV2
   return {
     resumen,
     grupos: GRUPOS_GENERICOS
-      .map((g) => ({ id: g.id, titulo: g.titulo, items: veTodas(ENTRADAS_DASHBOARD.filter((e) => e.clave !== 'configuracion' && (GRUPO_POR_ROL[rol]?.[e.clave] ?? e.grupo) === g.grupo).map((e) => e.clave)) }))
+      .map((g) => ({ id: g.id, titulo: g.titulo, items: veTodas(ENTRADAS_DASHBOARD.filter((e) => e.clave !== 'configuracion' && (GRUPO_POR_ROL[rol]?.[e.clave] ?? e.grupo) === g.grupo).map((e) => e.clave)), ...(g.estatico ? { estatico: true } : {}) }))
       .filter((g) => g.items.length > 0),
     pie: veTodas(PIE_GENERICO),
   };
@@ -136,7 +142,26 @@ export function hrefsDelMenu(menu: MenuV2): string[] {
 
 /** Todas las rutas que el menú alcanza: la de cada entrada y la de cada una de sus pestañas visibles (sin repetir). */
 export function hrefsConPestanas(menu: MenuV2): string[] {
-  return [...new Set(todosLosItems(menu).flatMap((i) => [i.href, ...(i.pestanas ?? []).map((p) => p.href)]))];
+  return [...new Set(todosLosItems(menu).flatMap((i) => [i.href, ...(i.pestanas ?? []).flatMap(rutasDePestana)]))];
+}
+
+/** La ruta de la pestaña y las de las pantallas que cuelgan de ella (`incluye`). */
+export function rutasDePestana(p: Pestana): string[] {
+  return [p.href, ...(p.incluye ?? []).map((s) => s.href)];
+}
+
+/** ¿La ruta abierta es esta ruta o una pantalla bajo ella? `/dashboard` y `/admin` solo en la raíz exacta. */
+function bajo(pathname: string, h: string): boolean {
+  return pathname === h || (h !== '/dashboard' && h !== '/admin' && pathname.startsWith(`${h}/`));
+}
+
+/** La pestaña encendida para la ruta abierta: la de la coincidencia MÁS LARGA entre su ruta y las que cuelgan de ella. */
+export function pestanaActual(pathname: string, pestanas: readonly Pestana[]): Pestana | undefined {
+  let mejor: { largo: number; p: Pestana } | undefined;
+  for (const p of pestanas) for (const h of rutasDePestana(p)) {
+    if (bajo(pathname, h) && (!mejor || h.length > mejor.largo)) mejor = { largo: h.length, p };
+  }
+  return mejor?.p;
 }
 
 /**
@@ -147,9 +172,8 @@ export function hrefsConPestanas(menu: MenuV2): string[] {
 export function hrefActivo(pathname: string, menu: MenuV2): string | null {
   let mejor: { largo: number; href: string } | null = null;
   for (const it of todosLosItems(menu)) {
-    for (const h of [it.href, ...(it.pestanas ?? []).map((p) => p.href)]) {
-      const coincide = pathname === h || (h !== '/dashboard' && h !== '/admin' && pathname.startsWith(`${h}/`));
-      if (coincide && (mejor === null || h.length > mejor.largo)) mejor = { largo: h.length, href: it.href };
+    for (const h of [it.href, ...(it.pestanas ?? []).flatMap(rutasDePestana)]) {
+      if (bajo(pathname, h) && (mejor === null || h.length > mejor.largo)) mejor = { largo: h.length, href: it.href };
     }
   }
   if (mejor === null && /^\/dashboard\/[0-9a-f-]{8,}$/i.test(pathname)) {

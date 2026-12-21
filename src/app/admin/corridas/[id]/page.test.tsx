@@ -59,5 +59,7 @@ it('con costo correlacionable lo dice con su supuesto a la vista', async () => {
   dobles.trazaDeCorrida.mockResolvedValue({ corrida: CORRIDA, costo: { llamadas: 4, tokensIn: 1000, tokensOut: 200, costoUsd: 0.12 }, costoNoDisponible: null });
   const html = await pintar();
   expect(html).toContain('Llamadas al modelo');
-  expect(html).toContain('correlación por tiempo');
+  // El supuesto queda en la nota de la cifra; la nota larga se quitó (Fase 4f).
+  expect(html).toMatch(/correlación por tiempo/i);
+  expect(html).not.toContain('Cifra honesta');
 });

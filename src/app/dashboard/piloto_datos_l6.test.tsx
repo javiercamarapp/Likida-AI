@@ -99,10 +99,13 @@ describe('Viajes · misma función, tabla accesible', () => {
     expect(vacio).toContain('Ningún viaje coincide con «zzz» en «Escalados»');
     expect(vacio).not.toContain('<table');
   });
-  it('sello de procedencia: «Registro de viajes · leído …», nunca «corte» (la pantalla no conoce el corte de la fuente)', () => {
+  it('procedencia: la tira se rotula con su fuente («Registro de viajes») y la frase del día sale de los mismos conteos; nunca «corte»', () => {
+    // Fase 4c (837dbc727) retiró a propósito el sello «leído …» repetido en cada cifra y al pie: la fuente queda como rótulo de la
+    // tira y la línea bajo el título dice lo de hoy con los conteos que la página ya leyó (null = «no se pudo leer», nunca 0).
     const h = pintarViajes();
-    expect(h).toMatch(/Registro de viajes · leído \d{2} \w{3} 20\d{2}/);
-    expect(h.match(/rv-sello__texto[^>]*>([^<]+)/)?.[1]).not.toContain('corte');
+    expect(h).toContain('<section class="rv-kpis" aria-label="Registro de viajes"');
+    expect(h).toContain('120 viajes en el registro; 13 en curso.');
+    expect(h).not.toContain('corte');
   });
   it('CSP: la estructura nueva (tabla, filas, celdas, chips, sello) no añade style= ni <style>; las pastillas compartidas (StatusPill) siguen como estaban', () => {
     const h = pintarViajes({ filtro: 'abiertos', q: 'V-1' });
@@ -268,12 +271,15 @@ describe('Ajustes del verificador (L6)', () => {
     const vacio = chipsDeCola(pagina([fila(1, { operadorNombre: null, unidadEco: null })]), f, TERMS, []);
     expect(vacio.map((c) => c.valor)).toEqual(['elegido', 'elegida']);
   });
-  it('Viajes: cada cifra de la tira lleva su sello de procedencia (Rovaq) y la tabla conserva el suyo, uno solo, al pie', () => {
+  it('Viajes: sin el sello «leído» repetido (Fase 4c) y sin tira de cuatro ceros cuando no hay un solo viaje', () => {
+    // El rediseño quitó el sello por cifra y el del pie de la tabla (commit 837dbc727); esta prueba fija que no regresen
+    // y que, sin viajes, la tira no se pinta en ceros que parezcan medición.
     const h = pintarViajes();
-    const celdasKpi = h.match(/<div class="rv-kpi"/g)?.length ?? 0;
-    expect(celdasKpi).toBeGreaterThan(0);
-    expect(h.match(/<span class="rv-kpi__sello">Registro de viajes · leído/g)?.length).toBe(celdasKpi);
-    expect(h.match(/<time class="rv-sello__texto"[^>]*>Registro de viajes · leído/g)?.length).toBe(1);
+    expect(h.match(/<div class="rv-kpi"/g)?.length ?? 0).toBeGreaterThan(0);
+    expect(h).not.toContain('rv-kpi__sello');
+    expect(h).not.toMatch(/Registro de viajes · leído/);
+    const sinViajes = pintarViajes({ filas: [], conteos: { total: 0, abiertos: 0, enCuadre: 0, liquidados: 0, escalados: 0 } });
+    expect(sinViajes).not.toContain('<div class="rv-kpi"');
   });
   it('la tarjeta-fila conserva roles ARIA de tabla', () => {
     const h = pintarViajes();

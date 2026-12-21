@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Inbox, ArrowRight } from 'lucide-react';
+import { Inbox, ArrowRight, SlidersHorizontal } from 'lucide-react';
 import './liquidacion.css';
 import { mxn, numero, fechaCorta } from '@/lib/formato';
 import { BarraFiltros, EstadoVacio, FiltroCampo, FiltroFecha, FiltroOpciones, Icono, StatusChip, Tarjeta } from '@/app/ui-v2/componentes';
@@ -159,6 +159,7 @@ function FormaFiltros({ filtros, terminales, buscar, contexto, conFiltros, nombr
   nombres: Record<string, string>; tr?: TrAgentes;
 }) {
   const { t: tx } = tr;
+  const nMas = [filtros.estado, filtros.unidadId, filtros.terminalId].filter(Boolean).length;
   return (
     /* GET y no server action: un filtro tiene que poder compartirse por chat y
        sobrevivir al botón de atrás. `cursor` NO se conserva — cambiar el filtro
@@ -168,29 +169,35 @@ function FormaFiltros({ filtros, terminales, buscar, contexto, conFiltros, nombr
       limpiarHref={`?${new URLSearchParams(contexto).toString()}`} className="mb-3">
       <FiltroOpciones nombre="rev" etiqueta={tx('rest.revision')} valor={filtros.revision} porDefecto="pendiente"
         opciones={REVISIONES.map((r) => ({ valor: r, rotulo: ROTULO_REVISION[r] }))} />
-      <FiltroOpciones nombre="estado" etiqueta={tx('rest.cuadre')} valor={filtros.estado ?? ''}
-        opciones={[{ valor: '', rotulo: tx('rest.cualquiera') }, ...ESTADOS_CUADRE.map((e) => ({ valor: e, rotulo: rotuloEstado(tx)[e]?.rotulo ?? e }))]} />
-
       {/* El catálogo NO viaja: el combo pide 20 al escribir (FE-2). */}
       <FiltroCampo etiqueta={tx('conductores.forma.operador')}>
         <ComboCatalogo tipo="operador" name="operador" buscar={buscar} etiquetaVacia="Cualquiera" enBarra
           valorInicial={filtros.operadorId} textoInicial={filtros.operadorId && nombres.operador !== 'elegido' ? nombres.operador : ''} aria-label={tx('rest.filtrar_por_operador')} />
       </FiltroCampo>
-      <FiltroCampo etiqueta={tx('rest.unidad')}>
-        <ComboCatalogo tipo="unidad" name="unidad" buscar={buscar} etiquetaVacia="Cualquiera" enBarra
-          valorInicial={filtros.unidadId} textoInicial={filtros.unidadId && nombres.unidad !== 'elegida' ? nombres.unidad : ''} aria-label={tx('rest.filtrar_por_unidad')} />
-      </FiltroCampo>
-
-      {/* Sin terminales legibles NO se pinta el selector: un selector con
-          solo «Cualquiera» afirmaría que la flota no tiene sucursales. */}
-      {terminales && terminales.opciones.length > 0 && (
-        <FiltroOpciones nombre="terminal" valor={filtros.terminalId ?? ''}
-          etiqueta={terminales.recortadas ? tx('rest.terminal_primeras_hay_mas', { numero: numero(terminales.opciones.length) }) : tx('rest.terminal')}
-          opciones={[{ valor: '', rotulo: tx('rest.cualquiera') }, ...terminales.opciones.map((t) => ({ valor: t.id, rotulo: t.nombre }))]} />
-      )}
-
       <FiltroFecha nombre="desde" etiqueta={tx('cobranza.estrategia.desde')} valor={filtros.desde} />
       <FiltroFecha nombre="hasta" etiqueta={tx('cobranza.estrategia.hasta')} valor={filtros.hasta} />
+      {/* Fase 4a: a la vista solo búsqueda (operador), Revisión y Periodo; Cuadre, Unidad y Terminal se pliegan bajo «Filtros». Es un
+          <details> DENTRO del <form>: lo que se elige ahí viaja en el mismo GET (un cajón en portal quedaría fuera de la forma). */}
+      <details className="rv-liq-masfiltros" open={nMas > 0 || undefined}>
+        <summary className="rv-fl" data-activo={nMas > 0 ? '' : undefined}>
+          <Icono icono={SlidersHorizontal} tam={14} /><span>{tx('f4a.cola.filtros')}</span>{nMas > 0 ? <span className="rv-fl__n">{nMas}</span> : null}
+        </summary>
+        <div className="rv-liq-masfiltros__panel">
+          <FiltroOpciones nombre="estado" etiqueta={tx('rest.cuadre')} valor={filtros.estado ?? ''}
+            opciones={[{ valor: '', rotulo: tx('rest.cualquiera') }, ...ESTADOS_CUADRE.map((e) => ({ valor: e, rotulo: rotuloEstado(tx)[e]?.rotulo ?? e }))]} />
+          <FiltroCampo etiqueta={tx('rest.unidad')}>
+            <ComboCatalogo tipo="unidad" name="unidad" buscar={buscar} etiquetaVacia="Cualquiera" enBarra
+              valorInicial={filtros.unidadId} textoInicial={filtros.unidadId && nombres.unidad !== 'elegida' ? nombres.unidad : ''} aria-label={tx('rest.filtrar_por_unidad')} />
+          </FiltroCampo>
+          {/* Sin terminales legibles NO se pinta el selector: un selector con
+              solo «Cualquiera» afirmaría que la flota no tiene sucursales. */}
+          {terminales && terminales.opciones.length > 0 && (
+            <FiltroOpciones nombre="terminal" valor={filtros.terminalId ?? ''}
+              etiqueta={terminales.recortadas ? tx('rest.terminal_primeras_hay_mas', { numero: numero(terminales.opciones.length) }) : tx('rest.terminal')}
+              opciones={[{ valor: '', rotulo: tx('rest.cualquiera') }, ...terminales.opciones.map((t) => ({ valor: t.id, rotulo: t.nombre }))]} />
+          )}
+        </div>
+      </details>
     </BarraFiltros>
   );
 }

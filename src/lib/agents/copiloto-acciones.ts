@@ -46,7 +46,7 @@ export const CATALOGO_ACCIONES: readonly AccionCatalogo[] = [
     // segunda confirmación para encender: solo APAGAR pide motivo, que
     // funciona como el único candado hoy. Corregido para no prometer una
     // puerta que no existe.
-    revertir: 'Encender desde /admin/observabilidad o el ⌘K (un clic — el motivo es la única puerta que hoy tiene apagar/encender).',
+    revertir: 'Encender desde /admin/agentes o el ⌘K (un clic — el motivo es la única puerta que hoy tiene apagar/encender).',
   },
   {
     // F5 (PLAN-MAESTRO §F5): simétrica a `apagar_agente`. Gateo base `confirma` con MOTIVO obligatorio y bitácora; el interruptor GLOBAL

@@ -189,10 +189,6 @@ export function FormaAjustes({ inicial, ejemploKm, ejemploIlegible = false, guar
             </>
           )}
         </Tarjeta>
-
-        <Tarjeta titulo={t('cfg.lo_que_no_se_edita_aqui')}>
-          <p className="rv-cfg__texto">{t('cfg.el_estimulo_del_50_de_peaje')}</p>
-        </Tarjeta>
       </aside>
     </div>
   );

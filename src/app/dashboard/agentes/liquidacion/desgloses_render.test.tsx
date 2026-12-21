@@ -592,3 +592,17 @@ describe('decisión 3: la póliza provisional se ve y exige revisión humana', (
     expect(await pintar(ok([]))).toContain('nada sale sin revisión humana');
   });
 });
+
+describe('claves de columna únicas', () => {
+  it('la columna del nombre del operador y la del destino «operador» no comparten clave (React no avisa claves duplicadas)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const html = await pintar(ok([fila(), fila({ liquidacionId: 'l-2', bitacora: 'BIT-1002' })]));
+      expect(html).toContain('<table');
+      const duplicadas = error.mock.calls.filter((c) => c.map(String).join(' ').includes('id repetido'));
+      expect(duplicadas).toEqual([]);
+    } finally {
+      error.mockRestore();
+    }
+  });
+});

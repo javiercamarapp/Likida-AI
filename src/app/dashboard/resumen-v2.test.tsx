@@ -25,6 +25,10 @@ const completos = (): DatosResumen => ({
   escalados: 2,
 });
 let datos: DatosResumen = completos();
+// Lectores del Inicio (fase 2): viajes en ruta y última corrida por agente; el mapa (async, con su propia prueba) no se pinta aquí.
+const lect = vi.hoisted(() => ({ enRuta: 4 as number | null, corridas: {} as Record<string, unknown> }));
+vi.mock('./inicio-cinco-lectores', () => ({ leerViajesEnCurso: async () => lect.enRuta, leerUltimasCorridas: async () => lect.corridas }));
+vi.mock('./inicio-mapa', () => ({ InicioMapa: () => null }));
 vi.mock('./resumen-datos', async (orig) => ({ ...(await orig<typeof import('./resumen-datos')>()), leerDatosResumen: async () => datos }));
 
 const { ResumenV2 } = await import('./resumen-v2');
@@ -34,16 +38,20 @@ const pintar = async (extra: Partial<Parameters<typeof ResumenV2>[0]> = {}) => r
 }));
 
 describe('Resumen v2 del dueño', () => {
-  it('trae las siete piezas del patrón: KPI, cierres, atención, diferencias, lo que hizo solo y siguiente acción', async () => {
+  it('Inicio fase 2: frase del día, 4 cifras, atención, tus agentes, diferencias, lo reciente y la serie; sin relleno', async () => {
     datos = completos();
+    lect.enRuta = 4;
     const h = await pintar();
-    for (const t of ['Monto comprobado', 'Por revisar', 'Peajes del periodo', 'Carta Porte completas', 'Liquidaciones cerradas por semana', 'Requiere tu atención', 'Diferencias vs recuperado', 'Lo que hizo solo', 'Siguiente mejor acción']) expect(h).toContain(t);
-    expect(h).toContain('Fuentes 7 de 7');
+    expect(h).toContain('Hoy hay 4 viajes en ruta y 3 liquidaciones por revisar.');
+    for (const t of ['Monto comprobado', 'Por revisar', 'Peajes del periodo', 'Carta Porte completas', 'Liquidaciones cerradas por semana', 'Requiere tu atención', 'Tus agentes', 'Diferencias vs recuperado', 'Viajes recientes', 'Lo que hizo solo']) expect(h).toContain(t);
+    // Fuera: «Siguiente mejor acción», la tira de procedencia y el cajón de filtros que repetía el periodo.
+    for (const t of ['Siguiente mejor acción', 'Corte de datos', 'Fuentes 7 de 7', 'rv-esq__procedencia', 'Cierres mensuales']) expect(h).not.toContain(t);
+    expect(h).not.toContain('Filtros vigentes');
   });
   it('cada recuadro lleva su botón ⓘ', async () => {
     datos = completos();
     const h = await pintar();
-    expect((h.match(/aria-label="Información: /g) ?? []).length).toBeGreaterThanOrEqual(9);
+    expect((h.match(/aria-label="Información: /g) ?? []).length).toBeGreaterThanOrEqual(8);
   });
   it('una sola barra de filtros y UN solo primario', async () => {
     datos = completos();
@@ -57,7 +65,8 @@ describe('Resumen v2 del dueño', () => {
     datos = { ...completos(), kpis: null, peajes: null, cartaPorte: null, cierres: null, porTipo: null, hechos: null, escalados: null };
     const h = await pintar();
     expect(h).toContain('No disponible ahora. No es cero');
-    expect(h).toContain('Fuentes 0 de 7');
+    expect(h).toContain('7 de 7 lecturas sin respuesta');
+    expect(h).toContain('Hoy hay 4 viajes en ruta; no se pudo leer cuántas liquidaciones hay por revisar.');
     expect(h).not.toContain('NaN');
     expect(h).not.toMatch(/rv-kpi__valor">0</);
   });
@@ -80,7 +89,7 @@ describe('Resumen v2 del dueño', () => {
     const h = await pintar({ veAsistente: false });
     expect(h).toContain('Sin pendientes · últimos 30 días.');
     expect(h).toContain('Sin pendientes · ahora.');
-    expect(h).toContain('Nada urgente por hacer hoy');
+    expect(h).toContain('ninguna liquidación por revisar: todo en orden.');
   });
   it('periodo elegido: el chip activo es el de la URL', async () => {
     datos = { ...completos(), rango: '7' };
@@ -95,10 +104,8 @@ describe('Resumen v2 del dueño', () => {
   it('flota normal (sin perfil): se presenta como «Tu flota» y no como «cinco agentes»', async () => {
     datos = completos();
     const h = await pintar({ perfil: null, veAsistente: false });
-    expect(h).toContain('Tu flota, de un vistazo.');
+    expect(h).toContain('Buenos');
     expect(h).not.toContain('cinco agentes');
-    const hp = await pintar({ perfil: 'cinco_agentes' });
-    expect(hp).toContain('Tus cinco agentes, de un vistazo.');
   });
   it('el encargado (sin dinero) no recibe enlaces a pantallas de dinero: liquidación y peajes no salen como enlaces', async () => {
     datos = { ...completos(), veDinero: false, peajes: null, porTipo: null };
@@ -111,10 +118,43 @@ describe('Resumen v2 del dueño', () => {
     expect(h).toContain('Diferencias en liquidaciones');
     expect(h).not.toContain('Recuperado');
   });
-  it('los atajos son los que el rol abre', async () => {
-    datos = { ...completos(), kpis: { ...completos().kpis!, porRevisar: 0 }, escalados: 0 };
-    expect(await pintar({ veAsistente: false })).toContain('Nuevo viaje');
-    expect(await pintar({ rol: 'contador', veAsistente: false })).not.toContain('Nuevo viaje');
+  it('tus agentes: el estado sale de la última corrida de ESTA flota, y la salud acompaña a la frase', async () => {
+    datos = completos();
+    lect.corridas = { liquidacion: { id: 'c', inicio: new Date().toISOString(), fin: null, estado: 'fallo', disparo: 'cron', tareasHechas: null, tareasTotal: null, resumen: null, error: 'x', duracionMs: null } };
+    const h = await pintar({ veAsistente: false });
+    expect(h).toContain('1 agente necesita revisión.');
+    expect(h).toContain('Sin corridas registradas');
+    lect.corridas = {};
+  });
+  it('tus agentes (flota completa): los seis con el nombre del menú, y «Próximamente» solo donde ESTA flota lo tiene', async () => {
+    datos = completos();
+    const h = await pintar({ veAsistente: false, proximos: ['comprobantes'] });
+    const tarjeta = h.slice(h.indexOf('Tus agentes'), h.indexOf('Requiere tu atención'));
+    const nombres = [...tarjeta.matchAll(/rv-ini__agente-nombre">([^<]+)</g)].map((m) => m[1]);
+    expect(nombres).toEqual(['Liquidación automática', 'Conciliación de peajes', 'Carta Porte automática', 'Servicio al cliente', 'Apoyo a conductores', 'Comprobantes y facturas']);
+    for (const viejo of ['Carta Porte (borrador)', 'Comunicación con operadores']) expect(tarjeta).not.toContain(viejo);
+    // El de la flota lleva al anuncio; los demás, a su tablero.
+    expect((tarjeta.match(/Próximamente/g) ?? []).length).toBe(1);
+    expect(tarjeta).toContain('href="/dashboard/proximamente/comprobantes"');
+    expect(tarjeta).not.toContain('href="/dashboard/agentes/facturas"');
+    expect(tarjeta).toContain('href="/dashboard/agentes/peajes"');
+  });
+  it('«Lo que hizo solo» sin un solo hecho no ocupa tarjeta (Viajes recientes toma el ancho); si su lectura falló, sí se dice', async () => {
+    datos = { ...completos(), hechos: [] };
+    let h = await pintar({ veAsistente: false });
+    expect(h).not.toContain('Lo que hizo solo');
+    expect([...h.matchAll(/data-variante="([^"]+)"/g)].map((m) => m[1])).toEqual(['12', '6-6', '12', '12']);
+    datos = { ...completos(), hechos: null };
+    h = await pintar({ veAsistente: false });
+    expect(h).toContain('Lo que hizo solo');
+  });
+  it('sin viajes en ruta la frase omite esa parte (nunca «0 viajes»)', async () => {
+    datos = completos();
+    lect.enRuta = 0;
+    const h = await pintar({ veAsistente: false });
+    expect(h).toContain('Hoy hay 3 liquidaciones por revisar.');
+    expect(h).not.toContain('0 viajes');
+    lect.enRuta = 4;
   });
   it('un lector de insights caído se confiesa en «Requiere tu atención» (no es «sin pendientes»)', async () => {
     datos = { ...completos(), kpis: { ...completos().kpis!, porRevisar: 0 }, escalados: 0 };
@@ -133,7 +173,8 @@ describe('Resumen v2 del dueño', () => {
     datos = completos();
     const h = await pintar();
     expect(h).toContain('$482,311');
-    expect(h).not.toContain('.50');
+    // Solo el texto visible: los trazos SVG de los iconos llevan decimales propios.
+    expect(h.replace(/<svg[\s\S]*?<\/svg>/g, '')).not.toContain('.50');
   });
 });
 
@@ -143,10 +184,10 @@ describe('Resumen v2 · página canónica del contrato visual', () => {
     const h = await pintar();
     expect((h.match(/<h1/g) ?? []).length).toBe(1);
     // F26: el marco único lo pone el esqueleto de portada (`rv-esq rv-esq--portada` solo añade disposición).
-    expect(h).toMatch(/^<main class="rv-marco rv-esq rv-esq--portada"/);
+    expect(h).toMatch(/^<main class="rv-marco rv-esq rv-esq--portada rv-inicio"/);
+    // Fase 6a: tus agentes a todo lo ancho (12) · atención y diferencias (6-6) · lo reciente (6-6) · la serie (12).
     expect((h.match(/class="rv-fila-tarjetas"/g) ?? []).length).toBe(4);
-    expect(h).toContain('data-variante="6-6"');
-    expect(h).toContain('data-variante="4-4-4"');
+    expect([...h.matchAll(/data-variante="([^"]+)"/g)].map((m) => m[1])).toEqual(['12', '6-6', '6-6', '12']);
     // ni el contenedor ni la rejilla ni la envoltura de cifras heredados (las piezas hijas conservan sus propias clases)
     expect(h).not.toMatch(/class="rv-res"|rv-res__fila|rv-res__kpis/);
     expect(h).not.toMatch(/class="[^"]*\bcard\b/);

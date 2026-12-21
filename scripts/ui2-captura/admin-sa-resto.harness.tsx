@@ -108,10 +108,10 @@ const { IdiomaProvider } = await import('@/lib/i18n/proveedor');
 
 // Cada entrada: id de captura (NN-ruta), módulo de la página (ruta bajo src/app/admin) y propiedades.
 const RUTAS = [
-  'actividad-codigo', 'agente-cuadre', 'agente-ocr', 'agente-whatsapp', 'aprobaciones', 'bitacora', 'calidad-evals', 'capacidad-forecast',
+  'aprobaciones', 'bitacora', 'calidad-evals', 'capacidad-forecast',
   'compliance', 'consumo', 'conversaciones', 'copiloto', 'corridas', 'costos-facturacion', 'crecimiento', 'elegir-flota', 'equipo', 'escalaciones',
-  'evals', 'facturas', 'integraciones', 'marketing', 'mcp-clientes', 'mi-perfil', 'model-ops', 'notificaciones', 'observabilidad', 'qa',
-  'salud-sistema', 'soporte', 'techo-ia', 'tu-turno', 'vendedores', 'whatsapp-infra',
+  'evals', 'facturas', 'integraciones', 'marketing', 'mcp-clientes', 'mi-perfil', 'notificaciones', 'qa',
+  'salud-sistema', 'soporte', 'tu-turno', 'vendedores',
 ];
 const cargadores = import.meta.glob('/src/app/admin/*/page.tsx');
 

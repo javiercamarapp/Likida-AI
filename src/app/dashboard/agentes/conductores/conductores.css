@@ -86,10 +86,10 @@
 .rv-ag-num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 
 /* Rovaq: los bloques de una tabla maestra se apilan a 12 px (el contenedor no los separaba y las tarjetas quedaban pegadas) y el vacío de una tarjeta
-   es la caja punteada de `ac-vacio` (1 px, radio 8, padding 20/14), no un hueco alto sin borde. Se repite en el CSS de cada agente para que lo
+   es una línea sobria (sin caja punteada, 6 px arriba y abajo: el vacío de LineaEstado, 21-dic), no un hueco alto. Se repite en el CSS de cada agente para que lo
    cargue su ruta (pedido_compartido: llevarlo a esqueletos.css y a EstadoVacio). */
 [data-ui="v2"] .rv-esq--tabla > .rv-esq__tabla { display: grid; gap: var(--sp-gap, 12px); }
-[data-ui="v2"] .rv-tarjeta[data-estado="vacio"] > .rv-tarjeta__cuerpo > .rv-vacio { border: 1px dashed var(--line2, var(--line)); border-radius: 8px; padding: 20px 14px; max-height: none; }
+[data-ui="v2"] .rv-tarjeta[data-estado="vacio"] > .rv-tarjeta__cuerpo > .rv-vacio { border: 0; border-radius: 0; padding: 6px 0; max-height: none; }
 
 /* Cajón de importación (Rovaq: la carga de datos vive en un cajón de 420, no en tarjetas largas dentro de la página): secciones apiladas con divisor de 1 px. */
 .rv-cd__cajon { display: grid; gap: 0; min-width: 0; }
@@ -146,3 +146,14 @@
   .rv-conv__ficha { transition: border-color .15s ease; }
   @keyframes rv-conv-entra { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 }
+
+/* Fase 4b (rediseño estilo Skipper): la frase del día, el punto de atención sin fondo y los accesos a pantallas hermanas. */
+.rv-cd__frase { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.rv-cd__punto { flex: none; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--warn); transform: translateY(-1px); }
+.rv-cd__accesos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.rv-cd__acceso { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-tarjeta, 12px); background: var(--surface, #fff); color: var(--ink); text-decoration: none; }
+.rv-cd__acceso:hover { border-color: var(--ink); }
+.rv-cd__acceso:focus-visible { outline: 2px solid var(--focus, var(--ink)); outline-offset: 2px; }
+.rv-cd__acceso-titulo { font-weight: 600; font-size: 14px; }
+.rv-cd__acceso-nota { font-size: var(--t-small, 12px); line-height: 1.45; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { .rv-cd__acceso { transition: border-color 160ms ease; } }

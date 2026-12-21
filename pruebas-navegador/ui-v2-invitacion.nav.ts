@@ -13,15 +13,18 @@
  */
 import { test, expect, type Page } from './apoyo/fixture';
 import { reiniciarGuiaDe } from './apoyo/guia';
+import { enlaceDelMenu } from './apoyo/navegacion';
 import { CORREOS, entrar } from './apoyo/sesion';
 
 test.skip(process.env.LIKIDA_UI_V2_FORZAR !== '1', 'solo corre con LIKIDA_UI_V2_FORZAR=1 en el servidor');
 
+// `menu`: un destino del árbol del shell (en v2 de escritorio, dentro de un grupo de la barra superior: `enlaceDelMenu` abre el grupo con un
+// clic real, que es justo lo que la invitación no debe impedir). `riel`: un destino del riel de la izquierda (Avisos), siempre a la vista.
 const ROLES = [
-  { nombre: 'dueño', correo: CORREOS.perfilDueno, ip: '10.77.0.31', destino: 'aside a[href="/dashboard/despacho"]' },
-  { nombre: 'encargado', correo: CORREOS.perfilEncargado, ip: '10.77.0.32', destino: 'aside a[href="/dashboard/despacho"]' },
-  { nombre: 'contador', correo: CORREOS.perfilContador, ip: '10.77.0.33', destino: 'aside a[href="/dashboard/agentes/peajes"]' },
-  { nombre: 'nómina', correo: CORREOS.perfilNomina, ip: '10.77.0.34', destino: '[data-tour="nav-notificaciones"]' },
+  { nombre: 'dueño', correo: CORREOS.perfilDueno, ip: '10.77.0.31', menu: '/dashboard/despacho' },
+  { nombre: 'encargado', correo: CORREOS.perfilEncargado, ip: '10.77.0.32', menu: '/dashboard/despacho' },
+  { nombre: 'contador', correo: CORREOS.perfilContador, ip: '10.77.0.33', menu: '/dashboard/agentes/peajes' },
+  { nombre: 'nómina', correo: CORREOS.perfilNomina, ip: '10.77.0.34', riel: '[data-tour="nav-notificaciones"]' },
 ] as const;
 
 const invitacion = (page: Page) => page.getByRole('region', { name: 'Invitación al recorrido' });
@@ -55,7 +58,8 @@ for (const rol of ROLES) {
       expect(medidas.anuncia).toBe(true);
 
       // No es modal: un enlace del menú recibe el clic; al irse a otra pantalla la invitación se cierra y no tapa sus acciones.
-      await page.locator(`${rol.destino}:visible`).first().click();
+      const destino = 'menu' in rol ? await enlaceDelMenu(page, rol.menu) : page.locator(`${rol.riel}:visible`).first();
+      await destino.click();
       await expect(invitacion(page)).toHaveCount(0);
       await page.waitForLoadState('networkidle');
       await expect(page.locator('#contenido-principal')).toBeVisible();

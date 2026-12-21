@@ -31,9 +31,15 @@ const forma = (terminal: string | undefined, archivo: File | null) => {
 const csv = (texto: string, nombre = 'programa.csv') => new File([texto], nombre, { type: 'text/csv' });
 const CSV = construirProgramaSintetico({ semilla: 3, columnas: 40, dias: 2 });
 
-beforeEach(() => { sesion = { tenantId: 't-sesion', rol: 'encargado', userId: 'u-sesion' }; vi.clearAllMocks(); });
+// Retirada del cliente (Fase 4d): solo el superadmin pinta la pantalla; la acción sigue comprobando el rol.
+beforeEach(() => { sesion = { tenantId: 't-sesion', rol: 'superadmin', userId: 'u-sesion' }; vi.clearAllMocks(); });
 
 describe('página de estatus de importación', () => {
+  it.each(['encargado', 'flota_admin'])('%s ya no la ve: rebota a Programa', async (rol) => {
+    sesion = { ...sesion, rol };
+    await expect(props()).rejects.toThrow('REDIRECT /dashboard/agentes/vigia/programa');
+  });
+
   it('quien no ve la ruta es redirigido', async () => {
     sesion = { ...sesion, rol: 'contador' };
     await expect(props()).rejects.toThrow('REDIRECT /dashboard');

@@ -58,19 +58,10 @@ function valores(l: string, css: boolean): string[] {
 }
 // Línea de la serie de datos (permitida): `--chart-1: …`, `--soft-3: …`, `--ink-5: …`, `--on-2: …`.
 const SERIE_DATOS = /--region-[a-z]+\s*:/; // las series --chart/--soft/--ink/--on-N ya NO están exentas (paleta monocroma, 11-nov-2026)
-// 16-nov-2026: el dueño reemplazó la paleta negro/gris/blanco por la paleta de MARCA de Likida. El azul MARINO de marca (#2a3f5f; #9db8e0 en oscuro) y sus
-// tintes declarados en tokens.css (rampa --g1..g5, --soft-N/--ink-N de la serie 1 y 7, --infobg, --marca-hover/--marca-fg…) son legales en el cromo.
-// Cualquier OTRO azul («de interfaz genérico»: #3b82f6, #2563eb, #1d4ed8, #0b5fff, el azul de Rovaq, azul eléctrico…) sigue prohibido. Un tono nuevo
-// obliga a tocar esta lista a propósito.
-/** Hex (minúsculas, 6 dígitos) con matiz azul que la paleta de marca admite. */
-export const AZULES_MARCA_PERMITIDOS = new Set<string>([
-  '2a3f5f', '9db8e0', // marino de marca (claro / oscuro)
-  '1c2c45', '0e1a2e', '1b2b44', '17243a', '163f5f', // marino hondo: --marca-hover, --marca-fg oscuro, --ink-1, --g5, --ink-7
-  'eef2f7', 'dbe3ee', '7f93ae', 'e6eefa', // rampa --g1..g5 y --soft-1
-  'e8eef6', '1d2838', '263450', 'dbe6f7', // --infobg, --soft-1 oscuro, --ink-1 oscuro
-  '2b6f9e', '7ec0e8', 'd3e4f0', '16384f', 'c5e3f6', // serie 7 de datos y sus tintes
-  '64748b', '94a3b8', '334155', 'e5e9ee', '232a36', // serie 8 (pizarra) y sus tintes
-]);
+// 21-dic-2026 (guía del rediseño estilo Skipper): el marino de marca del 16-nov y sus tintes salen de tokens.css (cromo, tono «info» y series de datos
+// pasan a negro/gris/blanco). La lista blanca queda VACÍA: cualquier azul en el cromo vuelve a ser culpable. Un tono nuevo obliga a tocar esta lista a propósito.
+/** Hex (minúsculas, 6 dígitos) con matiz azul que la paleta admite (ninguno). */
+export const AZULES_MARCA_PERMITIDOS = new Set<string>([]);
 // Marca de terceros que no se puede recolorear (logotipo de Google).
 const MARCA_TERCEROS = /#4285F4/;
 
@@ -154,11 +145,11 @@ describe('sin azul de interfaz en el cromo v2, /login y las páginas públicas',
     });
   }
 
-  it('solo el azul de MARCA (lista blanca) es legal: tokens.css pasa limpio y cualquier otro azul (Rovaq, #3b82f6, #2563eb, #1d4ed8, eléctrico) sigue siendo culpable', () => {
+  it('ningún azul es legal: tokens.css pasa limpio y cualquier azul (el marino del 16-nov, Rovaq, #3b82f6, #2563eb, #1d4ed8, eléctrico) es culpable', () => {
     const tokens = readFileSync(join(RAIZ, 'ui-v2/tokens.css'), 'utf8');
     expect(culpablesDe('ui-v2/tokens.css', tokens)).toEqual([]);
-    // El marino de marca y su variante oscura SÍ pasan, en tokens y en cualquier otro archivo del cromo.
-    for (const ok of ['#2a3f5f', '#9db8e0', '#2A3F5F']) expect(culpablesDe('ui-v2/componentes.css', `  --x: ${ok};`), ok).toEqual([]);
+    // El antiguo marino de marca (16-nov) ya tampoco pasa.
+    for (const mal of ['#2a3f5f', '#9db8e0', '#2A3F5F']) expect(culpablesDe('ui-v2/componentes.css', `  --x: ${mal};`).length, mal).toBeGreaterThan(0);
     // Los azules «de interfaz genérico» y el azul de Rovaq son culpables en cualquier archivo, también con el nombre de un token de marca.
     for (const mal of ['#3b82f6', '#2563eb', '#1d4ed8', '#0b5fff', '#2f6bd8', '#0057ff']) {
       expect(culpablesDe('ui-v2/componentes.css', `  --marca: ${mal};`).length, mal).toBeGreaterThan(0);

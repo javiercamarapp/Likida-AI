@@ -29,7 +29,6 @@ export const admin_flotas = {
   'flotas_ficha.nadie_puede_entrar_todavia': 'Nadie puede entrar todavía',
   'flotas_ficha.da_de_alta_a': 'Da de alta a su primer usuario para que pueda entrar a su panel.',
   'flotas_ficha.gestionar_en_equipo': 'Gestionar en Equipo',
-  'flotas_ficha.agregar_usuario': 'Agregar usuario',
   'flotas_ficha.personas_de_la_flota': 'Personas de la flota',
   'flotas_ficha.persona': 'Persona',
   'flotas_ficha.rol': 'Rol',
@@ -416,4 +415,22 @@ export const admin_flotas = {
   'cf6.ficha_persona_activa': '{activas} persona activa de {total}.',
   'cf6.ficha_personas_activas': '{activas} personas activas de {total}.',
   'pul9.cifras_etiqueta': 'Resumen de las flotas',
+  // Fase 4f
+  'f4f.fl_frase': "Hoy hay {n} flotas dadas de alta.",
+  'f4f.fl_frase_uno': "Hoy hay 1 flota dada de alta.",
+  'f4f.fl_frase_nada': "Hoy no hay flotas dadas de alta.",
+  'f4f.fl_arranque_completo': "Arranque completo",
+  // Fase 4f
+  'f4f.fi_baja': "La baja se hace persona por persona desde Equipo, con confirmación y bitácora.",
+  // Fase 4f
+  'f4f.so_frase': "Hoy hay {n} tickets abiertos.",
+  'f4f.so_frase_uno': "Hoy hay 1 ticket abierto.",
+  'f4f.so_frase_vencidos': "Hoy hay {n} tickets abiertos; {v} con el plazo vencido.",
+  'f4f.so_frase_uno_vencidos': "Hoy hay 1 ticket abierto y tiene el plazo vencido.",
+  'f4f.so_frase_nada': "Hoy no hay tickets abiertos.",
+  // Fase 4f
+  'f4f.eq_frase': "Hoy tienen acceso {n} personas.",
+  'f4f.eq_frase_uno': "Hoy tiene acceso 1 persona.",
+  'f4f.eq_frase_nada': "Hoy nadie tiene acceso activo.",
+  'f4f.eq_invitar': "Crea la cuenta y manda el enlace de ingreso (los vendedores se dan de alta en Ventas). Cada cambio queda en la bitácora de auditoría.",
 } as const;

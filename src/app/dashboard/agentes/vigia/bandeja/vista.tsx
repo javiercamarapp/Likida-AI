@@ -10,8 +10,9 @@ import {
 } from '@/lib/likida/vigia/bandeja_atencion';
 import { Bloque } from '../../../bloque';
 import { TiraCifras } from '@/app/ui-v2/graficas';
-import { AvisoCompacto, BarraFiltros, Chip, EsqTablaV2, FiltroOpciones, Icono, MarcoPagina, Tarjeta, type TonoChip } from '@/app/ui-v2/componentes';
+import { BarraFiltros, BotonEnlace, Chip, EsqTablaV2, FiltroOpciones, Icono, MarcoPagina, Tarjeta, type TonoChip } from '@/app/ui-v2/componentes';
 import { VacioAgente } from '../../vacio-agente';
+import { LineaEstado } from '../../linea-estado';
 import { selloHoyTr, type TrAgentes, type TAgentes } from '../../i18n-agentes';
 import { BotonConversacion, FormaBorrador, FormaResponder, type AccionVigia } from '../controles';
 import { duracion } from '../vista';
@@ -53,7 +54,9 @@ export function VistaBandeja({ tr, datos, hilo, chat, filtros, ahoraMs, puedeDec
 }) {
   const { t: tx } = tr;
   return (
-    <MarcoPagina titulo={tx('bj.titulo')} apoyo={tx('bj.apoyo')}>
+    // «Sin atender» (lo que quedó sin respuesta en los chats exportados) vive dentro de Bandeja: a la vista, en el encabezado.
+    <MarcoPagina titulo={tx('bj.titulo')} apoyo={tx('bj.apoyo')}
+      acciones={<BotonEnlace tamano="sm" variante="secondary" href={conParams(RUTA_SIN_ATENDER, ocultos)}>{tx('f4b.vg.sin_atender')}</BotonEnlace>}>
       <Bloque mensaje={tx('bj.error')} esqueleto={<EsqTablaV2 />}>
         <ContenidoBandeja tr={tr} datos={datos} hilo={hilo} chat={chat} filtros={filtros} ahoraMs={ahoraMs} puedeDecidir={puedeDecidir} acciones={acciones} ocultos={ocultos} />
       </Bloque>
@@ -77,15 +80,18 @@ export async function ContenidoBandeja({ tr, datos, hilo, chat, filtros, ahoraMs
 
   return (
     <div className="rv-bj__raiz">
-      {!d.config.habilitado && <AvisoCompacto tono="warn" resumen={tx('bj.apagado')} />}
-      <div className="rv-bj__entra">
+      {!d.config.habilitado && <LineaEstado tono="warn">{tx('bj.apagado')}</LineaEstado>}
+      {/* La frase del día con las cifras de hoy; las cuatro celdas solo cuando hay conversaciones (nunca una tira de ceros). */}
+      <p className="rv-vg__nota">{todas.length === 0 ? tx('f4b.bj.frase_vacia')
+        : tx('f4b.bj.frase', { abiertas: numero(todas.length), urgentes: numero(cifras.porPrioridad.urgente), sin_responder: numero(cifras.sinResponder) })}</p>
+      {todas.length > 0 && <div className="rv-bj__entra">
         <TiraCifras sello={selloHoyTr(tr, tx('bj.cifras.etiqueta'))} items={[
           { etiqueta: tx('bj.cifra.urgentes'), valor: numero(cifras.porPrioridad.urgente), nota: tx('bj.cifra.urgentes_nota'), tono: cifras.porPrioridad.urgente > 0 ? 'bad' : undefined },
           { etiqueta: tx('bj.cifra.altas'), valor: numero(cifras.porPrioridad.alta), nota: tx('bj.cifra.altas_nota'), tono: cifras.porPrioridad.alta > 0 ? 'warn' : undefined },
           { etiqueta: tx('bj.cifra.sin_responder'), valor: numero(cifras.sinResponder), nota: tx('bj.cifra.sin_responder_nota', { n: numero(cifras.fueraDePlazo), sla: numero(sla) }), tono: cifras.fueraDePlazo > 0 ? 'bad' : undefined },
           { etiqueta: tx('bj.cifra.por_aprobar'), valor: numero(cifras.porAprobar), nota: tx('bj.cifra.por_aprobar_nota'), tono: cifras.porAprobar > 0 ? 'warn' : undefined },
         ]} />
-      </div>
+      </div>}
       {cifras.masAntiguaMin !== null && <p className="rv-vg__nota">{tx('bj.mas_antigua', { dur: duracion(cifras.masAntiguaMin) })}</p>}
       {d.conversaciones.length >= TOPE_CONVERSACIONES_TABLERO && <p className="rv-vg__nota" data-tono="warn">{tx('bj.tope', { n: numero(TOPE_CONVERSACIONES_TABLERO) })}</p>}
 
@@ -121,8 +127,7 @@ export async function ContenidoBandeja({ tr, datos, hilo, chat, filtros, ahoraMs
               );
             })
           )}
-          <p className="rv-vg__micro">{tx('bj.como_urgente')} {tx('bj.como_alta')} {tx('bj.como_normal', { sla: numero(sla) })}</p>
-          <Link href={conParams(RUTA_SIN_ATENDER, ocultos)} className="rv-vg__enlace">{tx('bj.sin_atender_enlace')}</Link>
+          {todas.length > 0 && <p className="rv-vg__micro">{tx('bj.como_urgente')} {tx('bj.como_alta')} {tx('bj.como_normal', { sla: numero(sla) })}</p>}
         </section>
 
         <section className="rv-bj__detalle" aria-live="polite">
@@ -239,7 +244,7 @@ function Detalle({ tr, d, f, hilo, filtros, ocultos, puedeDecidir, acciones }: {
 async function HiloMensajes({ tr, hilo }: { tr: TrAgentes; hilo: Promise<MensajeHilo[] | 'error' | null> }) {
   const { t: tx } = tr;
   const h = await hilo;
-  if (h === 'error') return <AvisoCompacto tono="warn" resumen={tx('bj.hilo.error')} />;
+  if (h === 'error') return <LineaEstado tono="warn">{tx('bj.hilo.error')}</LineaEstado>;
   if (!h || h.length === 0) return <VacioAgente icono={MessageSquare} titulo={tx('bj.hilo.vacio')} />;
   return (
     <div className="rv-vg__pila">

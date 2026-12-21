@@ -84,3 +84,15 @@
   .rv-agente-menu-btn.rv-btn:hover { transform: translateY(-1px); }
   .rv-agente-menu-btn.rv-btn:active { transform: scale(0.96); }
 }
+
+/* Fase 6b: el resto de los agentes, plegado por departamento. Filete fino entre grupos, sin relleno. */
+[data-ui="v2"] .rv-agentes-grupos { display: flex; flex-direction: column; }
+[data-ui="v2"] .rv-agentes-grupo { border-top: 1px solid var(--line); }
+[data-ui="v2"] .rv-agentes-grupo:first-child { border-top: 0; }
+[data-ui="v2"] .rv-agentes-grupo > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 12px 2px; cursor: pointer; list-style: none; }
+[data-ui="v2"] .rv-agentes-grupo > summary::-webkit-details-marker { display: none; }
+[data-ui="v2"] .rv-agentes-grupo > summary::before { content: "›"; display: inline-block; width: 10px; color: var(--muted); transition: transform 160ms ease; }
+[data-ui="v2"] .rv-agentes-grupo[open] > summary::before { transform: rotate(90deg); }
+[data-ui="v2"] .rv-agentes-grupo > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+[data-ui="v2"] .rv-agentes-grupo[open] { padding-bottom: 12px; }
+@media (prefers-reduced-motion: reduce) { [data-ui="v2"] .rv-agentes-grupo > summary::before { transition: none; } }

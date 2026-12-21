@@ -144,15 +144,14 @@ describe.each(TEMAS)('tokens v2, modo %s: controles y marcas ≥ 3:1', (_nombre,
   });
 });
 
-describe('tokens v2: paleta de marca de Likida en las series de datos', () => {
-  // Decisión del dueño (16-nov-2026): reemplaza la paleta monocroma del 11-nov. Las 8 series son COLOR (naranja ladrillo, marino, teal, ocre, violeta,
-  // verde, acero, pizarra) para poder identificarlas a golpe de vista; el contraste contra la tarjeta lo mide paleta_likida_contraste.test.ts.
+describe('tokens v2: series de datos en escala de grises', () => {
+  // Guía del rediseño estilo Skipper (21-dic-2026): anula la paleta de color del 16-nov. Las 8 series son NEGRO y GRISES (sin matiz) y se separan por
+  // luminosidad, contorno y patrón; el contraste contra la tarjeta lo mide paleta_likida_contraste.test.ts.
   const matiz = (hex: string) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return Math.max(...c) - Math.min(...c); };
-  it.each(TEMAS)('modo %s: las 8 series son distintas entre sí y llevan color (no grises)', (_n, t) => {
+  it.each(TEMAS)('modo %s: las 8 series son distintas entre sí y son grises (sin color)', (_n, t) => {
     const hex = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => resolver(t, `--chart-${n}`));
     expect(new Set(hex).size).toBe(8);
-    // La serie 8 (pizarra) es la más tenue: basta con un matiz mínimo; las demás, claramente cromáticas.
-    for (const [i, h] of hex.entries()) expect(matiz(h), `--chart-${i + 1} = ${h} es gris`).toBeGreaterThanOrEqual(i === 7 ? 20 : 40);
+    for (const [i, h] of hex.entries()) expect(matiz(h), `--chart-${i + 1} = ${h} lleva color`).toBeLessThanOrEqual(10);
   });
   it('el cromo (botón primario y barra del activo) vuelve a ser NEGRO/tinta en claro y claro en oscuro (16-nov: el color vive en datos y recuadros)', () => {
     expect(resolver(TEMAS[0][1], '--btn-bg').toLowerCase()).toBe('#0e0e10');

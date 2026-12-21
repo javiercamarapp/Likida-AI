@@ -4,7 +4,7 @@ import { variantesTelefono } from './conv';
 import { destinatarioEnmascarado } from '@/lib/meta/client';
 import { acotada } from './presupuesto';
 import { traerTodo } from './pg';
-import { esRolNomina } from '@/lib/auth/roles';
+import { esRolDeAgente } from '@/lib/auth/roles';
 import { ordenAvisoDeclarado, type RolAviso } from './perfil/preguntas';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -82,9 +82,9 @@ export async function resolverCuentaOficina(telefono: string): Promise<CuentaOfi
 
   // Solo el `false` EXPLÍCITO da de baja, exactamente como `session.ts:99`: una
   // fila sin la columna sigue entrando. Una regla, dos capas — no dos reglas.
-  // `nomina` (0949) NO es una cuenta de oficina para el bot: solo ve conteos en el panel, y el bot de WhatsApp contesta operación y
+  // Los roles de agente (`nomina` 0949 y los de la 1037) NO son cuentas de oficina para el bot: solo ven su agente en el panel, y el bot de WhatsApp contesta operación y
   // dinero por rol. Es «no te conozco» (deny-by-default), igual que una cuenta dada de baja.
-  const filas = (data ?? []).filter((f) => (f as { activo?: boolean }).activo !== false && !esRolNomina((f as { rol?: string }).rol));
+  const filas = (data ?? []).filter((f) => (f as { activo?: boolean }).activo !== false && !esRolDeAgente((f as { rol?: string }).rol));
   if (filas.length === 0) return null;
   if (filas.length > 1) {
     logger.error('cuenta.ambigua', {

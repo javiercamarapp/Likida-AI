@@ -77,10 +77,10 @@
 .rv-liq-insights__lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 
 /* Rovaq: los bloques de una tabla maestra se apilan a 12 px (el contenedor no los separaba y las tarjetas quedaban pegadas) y el vacío de una tarjeta
-   es la caja punteada de `ac-vacio` (1 px, radio 8, padding 20/14), no un hueco alto sin borde. Se repite en el CSS de cada agente para que lo
+   es una línea sobria (sin caja punteada, 6 px arriba y abajo: el vacío de LineaEstado, 21-dic), no un hueco alto. Se repite en el CSS de cada agente para que lo
    cargue su ruta (pedido_compartido: llevarlo a esqueletos.css y a EstadoVacio). */
 [data-ui="v2"] .rv-esq--tabla > .rv-esq__tabla { display: grid; gap: var(--sp-gap, 12px); }
-[data-ui="v2"] .rv-tarjeta[data-estado="vacio"] > .rv-tarjeta__cuerpo > .rv-vacio { border: 1px dashed var(--line2, var(--line)); border-radius: 8px; padding: 20px 14px; max-height: none; }
+[data-ui="v2"] .rv-tarjeta[data-estado="vacio"] > .rv-tarjeta__cuerpo > .rv-vacio { border: 0; border-radius: 0; padding: 6px 0; max-height: none; }
 
 /* Los <code> de las columnas (numero_empleado;correo;…) no traen espacios: sin esto empujan más allá de la tarjeta. */
 .rv-liq-sub code, .rv-liq-forma code { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
@@ -89,3 +89,18 @@
 
 /* Configuración: el párrafo de ayuda de una tarjeta no se pega al primer campo (Rovaq: 8 px entre subtítulo y control). */
 [data-ui="v2"] .rv-liq-config .rv-tarjeta__cuerpo > .rv-liq-sub { margin-bottom: 8px; }
+
+/* Fase 4a: la frase del día (una línea bajo el título, cifras tabulares) y las excepciones por causa. */
+.rv-liq-frase { margin: 0; font-size: var(--t-body, 14px); color: var(--ink); line-height: 1.5; font-variant-numeric: tabular-nums; }
+.rv-liq-causa__n { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+.rv-liq-recientes { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.rv-liq-recientes > summary { cursor: pointer; font-size: var(--t-small, 12px); font-weight: 500; color: var(--ink); }
+.rv-liq-recientes > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Fase 4a: los filtros secundarios de la cola, plegados bajo «Filtros» dentro de la misma forma GET. */
+.rv-liq-masfiltros { position: relative; }
+.rv-liq-masfiltros > summary { list-style: none; cursor: pointer; }
+.rv-liq-masfiltros > summary::-webkit-details-marker { display: none; }
+.rv-liq-masfiltros > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.rv-liq-masfiltros__panel { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; display: grid; gap: 8px; min-width: 260px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-tarjeta, 12px); background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / .08); }
+@media (max-width: 767px) { .rv-liq-masfiltros__panel { position: static; margin-top: 8px; min-width: 0; } }

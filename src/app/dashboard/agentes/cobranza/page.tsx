@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { sufijoTenant } from '../../sufijo';
 import { resolverTenantAtadoAccion, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
-import { puedeVerRuta, puedeVerArea } from '@/lib/auth/visibilidad';
+import { puedeVerRuta, puedeOperarAgente } from '@/lib/auth/visibilidad';
 import {
   colaCobranza, bitacoraCobranza, leerConfigCobranza, guardarConfigCobranza,
   ejecutarCobranza, dentroDeVentana, corridaDeCobranza,
@@ -49,7 +49,7 @@ async function exigirPermisoConActor(sp: SpFlota, tenantId: string): Promise<{ n
   // MX-002: la flota que se pintó es la que escribe (el superadmin ya no se salta el cruce).
   const sesion = await resolverTenantAtadoAccion('/dashboard/agentes/cobranza', sp, tenantId);
   if (!sesion) return { negado: MENSAJE_FLOTA_CAMBIO, userId: '' };
-  if (!puedeVerArea(sesion.rol, 'dinero')) return { negado: tx('rest.tu_rol_no_puede_operar_este'), userId: sesion.userId };
+  if (!puedeOperarAgente(sesion.rol, 'comprobantes')) return { negado: tx('rest.tu_rol_no_puede_operar_este'), userId: sesion.userId };
   return { negado: null, userId: sesion.userId };
 }
 
@@ -208,8 +208,10 @@ export default async function PaginaAgenteCobranza({
         ? <ConfigPorGasto tr={tr} config={porGasto.config} plan={porGasto.plan} firma={config.firma} instrucciones={config.instrucciones} guardar={guardarPorGasto} />
         : undefined}
       gastosParaContactar={porGasto ? porGasto.plan.paraContactar.length : 0}
+      // Fase 4b: la cobranza POR GASTO solo se pinta cuando está encendida (se enciende en el cajón de la estrategia); apagada no corre y
+      // no se ofrece su tablero. Si no se pudo leer, se dice.
       porGasto={porGasto
-        ? <SeccionPorGasto tr={tr} config={porGasto.config} plan={porGasto.plan} tablero={tableroPorGasto} />
+        ? (porGasto.config.porGasto ? <SeccionPorGasto tr={tr} config={porGasto.config} plan={porGasto.plan} tablero={tableroPorGasto} /> : undefined)
         : (
           <Tarjeta titulo={tr.t('cobranza.page.por_gasto_titulo')} info="cobranza.gasto" estado="error"
             mensaje={tr.t('cobranza.page.por_gasto_error')} reintentar />

@@ -3,9 +3,9 @@ import Link from 'next/link';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { getPersonas, ordenarPorJerarquia, type Persona } from '@/lib/admin/personas';
 import { bajaPersonalLikidaHabilitada } from '@/lib/auth/baja_acceso';
-import { nombreDeRol, ROTULOS_ROL } from '@/lib/auth/roles';
+import { nombreDeRol } from '@/lib/auth/roles';
 import { fechaHoraMx, numero } from '@/lib/formato';
-import { BarraFiltros, BotonEnlace, EstadoError, FilaTarjetas, FiltroBusqueda, FiltroOpciones, MarcoPagina, StatusChip, Tarjeta } from '../../ui-v2/componentes';
+import { BarraFiltros, BotonEnlace, EstadoError, FiltroBusqueda, FiltroOpciones, MarcoPagina, StatusChip, Tarjeta } from '../../ui-v2/componentes';
 import { getResumenNegocio } from '@/lib/admin/negocio';
 import { FormaNuevoAcceso } from '../usuarios/nuevo/forma-nuevo-acceso';
 import { CambiarRol } from './cambiar-rol';
@@ -60,8 +60,9 @@ export default async function EquipoPage({ searchParams }: { searchParams?: Prom
 
   // Equipo (Rovaq CF «Equipo», 1500 px): sin eyebrow; «Invitar integrante» (8) junto a «Qué puede hacer cada rol» (4) y, debajo, «Integrantes y
   // accesos» a todo el ancho. Ya no es una columna de 780 px con media pantalla vacía a la derecha.
-  const marco = (cuerpo: React.ReactNode, extra: { avisos?: React.ReactNode } = {}) => (
-    <MarcoPagina className="rv-esq" titulo={t('equipo.equipo')} apoyo={t('equipo.quien_puede_entrar_con')}>
+  // Fase 4f: una sola pantalla (personas + invitar); la frase dice cuántas personas tienen acceso hoy.
+  const marco = (cuerpo: React.ReactNode, extra: { avisos?: React.ReactNode; apoyo?: string } = {}) => (
+    <MarcoPagina className="rv-esq" titulo={t('equipo.equipo')} apoyo={extra.apoyo ?? t('equipo.quien_puede_entrar_con')}>
       {extra.avisos ? <div className="rv-esq__avisos">{extra.avisos}</div> : null}
       {cuerpo}
     </MarcoPagina>
@@ -121,12 +122,6 @@ export default async function EquipoPage({ searchParams }: { searchParams?: Prom
     },
   ];
 
-  const resumenEquipo = [
-    `${numero(todas.length)} ${t('equipo.personas_con_cuenta').toLowerCase()}`,
-    `${numero(conteo('activa'))} ${t('equipo.activas').toLowerCase()}`,
-    `${numero(conteo('baja'))} ${t('equipo.de_baja').toLowerCase()}`,
-    lectura.accesoLegible ? `${numero(nuncaEntraron)} ${t('equipo.nunca_han_entrado').toLowerCase()}` : t('equipo.no_se_pudo_leer_2'),
-  ].join(' · ');
   const nActivos = (q ? 1 : 0) + (estado !== 'todas' ? 1 : 0) + (flotaId ? 1 : 0);
   const { flotas }: { flotas: ReadonlyArray<{ id: string; nombre: string }> } = await getResumenNegocio().catch(() => ({ flotas: [] }));
 
@@ -141,8 +136,6 @@ export default async function EquipoPage({ searchParams }: { searchParams?: Prom
       }}
     />
   ) : abrir ? <Tarjeta entra="tarjeta" titulo={t('equipo.persona_no_encontrada')} estado="vacio" mensaje={t('equipo.esa_cuenta_ya_no')} detalle={t('equipo.vuelve_a_la_lista')} /> : null;
-
-  const roles = Object.entries(ROTULOS_ROL).filter(([rol]) => rol !== 'operador');
 
   const cuerpoPersonas = todas.length === 0 ? (
     <Tarjeta entra="tarjeta" titulo={t('equipo.sin_personas_con_cuenta')} estado="vacio" mensaje={t('equipo.sin_personas_con_cuenta')} detalle={t('equipo.da_de_alta_a')} />
@@ -160,14 +153,13 @@ export default async function EquipoPage({ searchParams }: { searchParams?: Prom
         vacio={{ titulo: t('equipo.ninguna_persona_coincide'), texto: t('equipo.cambia_o_quita_los') }}
       />
       {!lectura.accesoLegible && <p className="rv-esq__fila-ayuda">{t('equipo.no_se_pudo_leer_3')}</p>}
-      <p className="rv-esq__fila-ayuda">{numero(filas.length)} de {numero(todas.length)} personas.</p>
+      {nActivos > 0 && <p className="rv-esq__fila-ayuda">{numero(filas.length)} de {numero(todas.length)} personas.</p>}
     </>
   );
 
   const tira = todas.length === 0 ? null : (
     <TiraCifras etiqueta={tc('ctl.eq_cifras')} items={observadas(uniformes([
-      { etiqueta: t('equipo.personas_con_cuenta'), valor: todas.length, formato: 'entero',
-        segmentos: [{ etiqueta: t('equipo.activas'), valor: conteo('activa') }, { etiqueta: t('equipo.de_baja'), valor: conteo('baja') }, { etiqueta: t('equipo.sin_cuenta_de_acceso'), valor: conteo('sin_acceso') }] },
+      { etiqueta: t('equipo.personas_con_cuenta'), valor: todas.length, formato: 'entero' },
       { etiqueta: t('equipo.activas'), valor: conteo('activa'), formato: 'entero' },
       { etiqueta: t('equipo.de_baja'), valor: conteo('baja'), formato: 'entero', tono: conteo('baja') > 0 ? 'warn' : undefined },
       lectura.accesoLegible
@@ -180,24 +172,17 @@ export default async function EquipoPage({ searchParams }: { searchParams?: Prom
     <>
       {tira}
       {gestion ? <Tarjeta entra="tarjeta" titulo={t('equipo_gestion_persona.gestionar_a', { nombre: seleccionada?.nombre ?? seleccionada?.email ?? '' })}>{gestion}</Tarjeta> : null}
-      <FilaTarjetas variante="8-4" className="adm-fila-alto-contenido">
-        <Tarjeta entra="tarjeta" titulo={t('equipo.invitar_integrante')}>
-          <p className="adm-tarjeta-desc">{t('equipo.invitar_ayuda')}</p>
-          <FormaNuevoAcceso flotas={flotas} preseleccion={flotas.some((f) => f.id === flotaId) ? flotaId : ''} t={t} />
-        </Tarjeta>
-        <Tarjeta entra="tarjeta" titulo={t('equipo.que_puede_hacer_cada')}>
-          <ul className="adm-roles">
-            {roles.map(([rol, r]) => <li key={rol}><strong>{r.nombre}</strong><span>{r.detalle}</span></li>)}
-          </ul>
-          <p className="rv-esq__fila-ayuda">{t('equipo.el_chofer_no_tiene')}</p>
-        </Tarjeta>
-      </FilaTarjetas>
       <Tarjeta entra="tarjeta" titulo={t('equipo.personas', { flotaId: flotaId && nombreFlota ? `: ${nombreFlota}` : '' })}>
-        <p className="adm-tarjeta-desc">{resumenEquipo}</p>
         {cuerpoPersonas}
+      </Tarjeta>
+      {/* Invitar va debajo de la lista, a todo el ancho; sin la tarjeta de «Qué puede hacer cada rol» (texto de referencia, no trabajo). */}
+      <Tarjeta entra="tarjeta" titulo={t('equipo.invitar_integrante')}>
+        <p className="adm-tarjeta-desc">{t('f4f.eq_invitar')}</p>
+        <FormaNuevoAcceso flotas={flotas} preseleccion={flotas.some((f) => f.id === flotaId) ? flotaId : ''} t={t} />
       </Tarjeta>
     </>,
     {
+    apoyo: conteo('activa') === 0 ? t('f4f.eq_frase_nada') : conteo('activa') === 1 ? t('f4f.eq_frase_uno') : t('f4f.eq_frase', { n: numero(conteo('activa')) }),
     avisos: flotaId ? (
       <p>{t('equipo.solo_la_flota')} {nombreFlota ?? 'elegida'}. <Link href={quitar({ flota: null, abrir: null })}>{t('equipo.ver_todas')}</Link></p>
     ) : null,

@@ -23,7 +23,11 @@ vi.mock('./aviso-plan-en-pausa', () => ({ AvisoPlanEnPausa: () => null }));
 const getSessionTenant = vi.fn();
 vi.mock('@/lib/auth/session', () => ({ getSessionTenant: (...a: unknown[]) => getSessionTenant(...a) }));
 const perfilDeTenant = vi.fn();
-vi.mock('@/lib/auth/perfil_tenant', () => ({ perfilDeTenant: (...a: unknown[]) => perfilDeTenant(...a) }));
+const agentesProximamenteDeTenant = vi.fn();
+vi.mock('@/lib/auth/perfil_tenant', () => ({
+  perfilDeTenant: (...a: unknown[]) => perfilDeTenant(...a),
+  agentesProximamenteDeTenant: (...a: unknown[]) => agentesProximamenteDeTenant(...a),
+}));
 const versionUi = vi.fn();
 vi.mock('@/lib/auth/version_ui', () => ({ versionUi: (...a: unknown[]) => versionUi(...a) }));
 
@@ -36,6 +40,7 @@ beforeEach(() => {
   galletas = {};
   getSessionTenant.mockResolvedValue({ userId: 'u1', tenantId: 't1', rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null });
   perfilDeTenant.mockResolvedValue('cinco_agentes');
+  agentesProximamenteDeTenant.mockResolvedValue([]);
 });
 
 describe('DashboardLayout: v1 o v2', () => {
@@ -63,6 +68,7 @@ describe('DashboardLayout: v1 o v2', () => {
     expect(versionUi.mock.calls[0][1]).toBe('flota_admin');
     expect(typeof (versionUi.mock.calls[0][2] as { get: unknown }).get).toBe('function');
     expect(perfilDeTenant).toHaveBeenCalledWith('t1');
+    expect(agentesProximamenteDeTenant).toHaveBeenCalledWith('t1');
   });
 
   it('dos tenants no cruzan la versión: cada render pregunta por el suyo', async () => {

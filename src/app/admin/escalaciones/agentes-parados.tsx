@@ -98,19 +98,28 @@ export function BloqueAgentesParados({ datos, cola, t = trAdminInicioEs, td = tr
   return (
     <section className="bj-bloque bj-caja" aria-labelledby="agentes-parados">
       {titulo}
-      <Aviso tono="warn">
-        {t('parados.resumen_llevan', { n: numero(parados.length), habilitados: numero(habilitados), umbral: numero(umbralHoras) })}{' '}
-        {t('parados.por_causa', { causas: porCausa.map((c) => `${etiquetaCausa(c.causa, t) ?? t('turno.sin_dato_del_motivo')} (${numero(c.n)})`).join(' · ') })}
-      </Aviso>
+      {/* Fase 4f: en Escalaciones (vista completa) la cuenta vive en la cifra «Agentes sin correr» y la causa en la barra de abajo; el resumen
+          con números queda solo para la vista corta (Corridas), que no tiene esa cifra. La bandeja que frena: una línea con su enlace, sin conteo
+          (el conteo vive en Aprobaciones). */}
+      {resumen && (
+        <Aviso tono="warn">
+          {t('parados.resumen_llevan', { n: numero(parados.length), habilitados: numero(habilitados), umbral: numero(umbralHoras) })}{' '}
+          {t('parados.por_causa', { causas: porCausa.map((c) => `${etiquetaCausa(c.causa, t) ?? t('turno.sin_dato_del_motivo')} (${numero(c.n)})`).join(' · ') })}
+        </Aviso>
+      )}
       {cola?.frenaAlRunner && (
         <Aviso
           tono="error"
           titulo={td('neg5.bandeja_frena_titulo')}
           acciones={<BotonEnlace href="/admin/aprobaciones" variante="secondary" tamano="sm">{td('neg5.ir_a_aprobaciones')}</BotonEnlace>}
         >
-          {t('parados.piezas_pendientes', { n: numero(cola.pendientes) })}
-          {cola.diasMasVieja !== null ? t('parados.mas_vieja', { dias: numero(Math.floor(cola.diasMasVieja)) }) : ''}
-          {t('parados.tope_runner')}
+          {resumen ? (
+            <>
+              {t('parados.piezas_pendientes', { n: numero(cola.pendientes) })}
+              {cola.diasMasVieja !== null ? t('parados.mas_vieja', { dias: numero(Math.floor(cola.diasMasVieja)) }) : ''}
+              {t('parados.tope_runner')}
+            </>
+          ) : null}
         </Aviso>
       )}
       {resumen ? (

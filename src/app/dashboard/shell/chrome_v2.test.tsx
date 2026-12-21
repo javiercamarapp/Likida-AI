@@ -53,9 +53,9 @@ describe('DashboardChromeV2: el contrato que no se rompe', () => {
   });
 
   it('el ítem activo del menú lleva aria-current="page" y es uno solo; la pestaña activa de su entrada, otro', () => {
-    // El menú (`rv-item`) tiene UN activo: la entrada «Conciliación de peajes». Aparte, la barra de pestañas del hub (respaldo,
+    // La barra superior (`rv-barra__link`) tiene UN activo: la entrada «Conciliación de peajes». Aparte, la barra de pestañas del hub (respaldo,
     // porque el contenido de la prueba no trae `MarcoPagina`) marca su pestaña «Conciliación».
-    expect(html.match(/<a[^>]*rv-item[^>]*aria-current="page"/g)).toHaveLength(1);
+    expect(html.match(/<a[^>]*rv-barra__link[^>]*aria-current="page"/g)).toHaveLength(1);
     expect(html).toMatch(/aria-current="page"[^>]*>(?:(?!<\/a>).)*Conciliación de peajes/);
     expect(html.match(/<a[^>]*rv-tabs__tab[^>]*aria-current="page"/g)).toHaveLength(1);
   });
@@ -102,7 +102,7 @@ describe('DashboardChromeV2: el contrato que no se rompe', () => {
     expect(anclas.length).toBeGreaterThan(5);
     expect(anclas.filter((a, i) => anclas.indexOf(a) !== i), 'anclas repetidas').toEqual([]);
     expect(html.indexOf('class="rv-nav-inf"')).toBeGreaterThan(html.indexOf('<aside'));
-    expect(html.indexOf('href="/dashboard/viajes"')).toBeLessThan(html.indexOf('class="rv-nav-inf"')); // el enlace del sidebar es el primero
+    expect(html.indexOf('href="/dashboard/viajes"')).toBeLessThan(html.indexOf('class="rv-nav-inf"')); // el enlace de la barra superior es el primero
   });
 
   it('la capa de carga viaja en el HTML del servidor: una sola, visible desde el primer fotograma, solo el logo', () => {
@@ -113,11 +113,14 @@ describe('DashboardChromeV2: el contrato que no se rompe', () => {
     expect(textoVisible(capa).trim()).toBe(''); // sin texto visible
   });
 
-  it('AGENTES son 5 ítems sueltos bajo un caption estático; las demás categorías son un acordeón con UNA abierta', () => {
-    expect(html).toMatch(/<h2 id="rv-g-agentes" class="rv-grupo__t">Agentes<\/h2>/);
-    expect(html.match(/aria-expanded="true"/g)?.filter(() => true).length).toBeGreaterThanOrEqual(1);
-    // La abierta es la del ítem activo (Peajes está en AGENTES, que no es acordeón): se abre la primera categoría.
-    expect(html.match(/class="rv-grupo" data-abierto/g)).toHaveLength(1);
+  it('la barra superior trae un grupo desplegable por categoría (Agentes con sus cinco agentes) y todos nacen cerrados; el riel no trae el árbol', () => {
+    const barra = html.slice(html.indexOf('<nav aria-label="Navegación principal"'), html.indexOf('</nav>', html.indexOf('<nav aria-label="Navegación principal"')));
+    expect(barra).toMatch(/<button[^>]*rv-barra__tog[^>]*aria-expanded="false"[^>]*>\s*<span>Agentes<\/span>/);
+    expect(barra.match(/aria-expanded="true"/g)).toBeNull();
+    for (const h of ['/dashboard/agentes/liquidacion', '/dashboard/agentes/peajes', '/dashboard/agentes/carta-porte', '/dashboard/agentes/vigia', '/dashboard/agentes/conductores']) expect(barra, h).toContain(`href="${h}"`);
+    const riel = html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
+    expect(riel).not.toContain('rv-grupo__tog');
+    expect(riel).toContain('href="/dashboard/chat"');
   });
 
   it('el pie es el PieSidebar compartido: organización, tema e idioma y la tarjeta de cuenta; «Avisos» solo con rol que los ve', () => {
@@ -130,11 +133,12 @@ describe('DashboardChromeV2: el contrato que no se rompe', () => {
     expect(pie).not.toContain('Administración de Likida'); // solo el superadmin ve el acceso cruzado
   });
 
-  it('la topbar de escritorio queda como la de Rovaq: título y «Guía», sin plegar (vive en el sidebar); sin campana ni fecha, sin miga de pan', () => {
+  it('la barra superior de escritorio: navegación en píldora, buscador central y «Guía»; sin plegar, sin campana ni fecha, sin miga de pan', () => {
     const top = html.slice(html.indexOf('<header class="rv-cab-esc"'), html.indexOf('</header>', html.indexOf('<header class="rv-cab-esc"')));
     expect(top).not.toContain('rv-migas');
     expect(top).not.toContain('rv-cab-esc__plegar');
     expect(top).toContain('>Guía<');
+    expect(top).toContain('rv-cab-esc__buscar');
     expect(top).not.toContain('Notificaciones');
     expect(top).not.toContain('rv-cab-esc__fecha');
   });

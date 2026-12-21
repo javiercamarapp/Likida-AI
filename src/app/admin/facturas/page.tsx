@@ -3,7 +3,7 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import { logger } from '@/lib/logger';
 import { fechaMx, hoyMx, mxn, numero } from '@/lib/formato';
 import { listarFacturasSaas, type FacturaSaasFila } from '@/lib/saas/transferencia';
-import { Aviso, BarraFiltros, BarraPeriodo, BotonEnlace, Disclosure, EstadoError, FiltroFecha, FiltroOpciones, StatusChip, Tarjeta, TablaBase, type TonoEstado } from '@/app/ui-v2/componentes';
+import { Aviso, BarraFiltros, BarraPeriodo, BotonEnlace, EstadoError, FiltroFecha, FiltroOpciones, StatusChip, Tarjeta, TablaBase, type TonoEstado } from '@/app/ui-v2/componentes';
 import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import { uniformes } from '../cifras-uniformes';
 import { observadas } from '../sello-observado';
@@ -85,6 +85,7 @@ export default async function FacturasPage({ searchParams }: { searchParams: Pro
     return [...m.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).slice(-12);
   })();
 
+  // «Por cobrar» vive en Cobranza; aquí, lo facturado y lo cobrado del periodo y lo que falta timbrar.
   const cifras: PropsCifra[] = [
     completa
       ? { etiqueta: t('facturas.facturado'), valor: suma((f) => f.estado !== 'cancelada'), formato: 'mxn', nota: t('neg5.fa_nota_facturado', { n: numero(cuenta((f) => f.estado !== 'cancelada')) }) }
@@ -93,17 +94,16 @@ export default async function FacturasPage({ searchParams }: { searchParams: Pro
       ? { etiqueta: t('facturas.cobrado'), valor: suma((f) => f.estado === 'pagada'), formato: 'mxn', nota: t('neg5.fa_nota_cobrado', { n: numero(cuenta((f) => f.estado === 'pagada')) }), tono: 'ok' }
       : errorCifra(t('facturas.cobrado')),
     completa
-      ? { etiqueta: t('facturas.por_cobrar'), valor: suma((f) => f.estado === 'pendiente' || f.estado === 'fallida'), formato: 'mxn', nota: t('neg5.fa_nota_por_cobrar', { n: numero(cuenta((f) => f.estado === 'pendiente' || f.estado === 'fallida')) }), tono: cuenta((f) => f.estado === 'pendiente' || f.estado === 'fallida') > 0 ? 'warn' : undefined }
-      : errorCifra(t('facturas.por_cobrar')),
-    completa
       ? { etiqueta: t('facturas.pagadas_sin_cfdi'), valor: cuenta((f) => f.estado === 'pagada' && !f.cfdiUuid), nota: t('facturas.cobradas_pero_sin_timbrar'), tono: cuenta((f) => f.estado === 'pagada' && !f.cfdiUuid) > 0 ? 'warn' : 'ok' }
       : errorCifra(t('facturas.pagadas_sin_cfdi')),
   ];
 
   return (
     <EsqueletoTablaMaestra
-      titulo={t('facturas.facturacion')}
-      apoyo={t('facturas.las_mensualidades_que_likida')}
+      titulo={t('facturas.facturas')}
+      apoyo={completa && filas.length > 0
+        ? t('din4f.fa_frase', { facturado: mxn(suma((f) => f.estado !== 'cancelada')), cobrado: mxn(suma((f) => f.estado === 'pagada')) })
+        : t('facturas.las_mensualidades_que_likida')}
       acciones={<BotonExportarFacturas estado={filtros.estado} desde={filtros.desde} hasta={filtros.hasta} deshabilitado={alReves || lectura === null || (completa && filas.length === 0)} />}
       filtros={(
         <div className="adm-filtros-fila">
@@ -170,7 +170,7 @@ export default async function FacturasPage({ searchParams }: { searchParams: Pro
         <>
         {porMes.length > 1 ? (
           <Tarjeta titulo={t('costos_facturacion.facturado_por_mes')} elevar entra="tarjeta">
-            <Columnas datos={porMes.map(([m, valor]) => ({ etiqueta: m, valor }))} etiqueta={t('costos_facturacion.facturado_por_mes')} formato="mxn" matiz={1} />
+            <Columnas datos={porMes.map(([m, valor]) => ({ etiqueta: m, valor }))} etiqueta={t('costos_facturacion.facturado_por_mes')} formato="mxn" tinta="neutra" />
           </Tarjeta>
         ) : null}
         <Tarjeta titulo={t('facturas.facturas')} estado={filas.length === 0 ? 'vacio' : 'ok'} mensaje={nFiltros > 0 ? t('facturas.ninguna_factura_con_ese') : t('facturas.aun_no_hay_facturas')}
@@ -203,13 +203,6 @@ export default async function FacturasPage({ searchParams }: { searchParams: Pro
         </Tarjeta>
         </>
       )}
-
-      <Disclosure titulo={t('facturas.que_incluye_y_que')} resumen={t('neg5.fa_exportacion_resumen')}>
-        <p className="adm-din-nota">
-          
-          {t('facturas.el_archivo_del_contador')}
-        </p>
-      </Disclosure>
     </EsqueletoTablaMaestra>
   );
 }

@@ -91,8 +91,6 @@ export function VistaConfiguracionPeajes({
       {error && <p role="alert" className="rv-pj-caja text-[12px] rv-pj-c-bad">{error}</p>}
       {agenteApagado && <p role="status" className="rv-pj-caja text-[12px] rv-pj-c-warn">{agenteApagado}</p>}
 
-      <SeccionBuzon tr={tr} buzon={buzon} archivos={archivos} acciones={acciones} sufijo={sufijo} />
-      <SeccionEntradas tr={tr} entradas={entradas} acciones={acciones} />
       <SeccionMapeo tr={tr} mapeos={mapeos} acciones={acciones} />
       {reglasCobro && <SeccionReglasCobro tr={tr} datos={reglasCobro} />}
       {clasesCobro && <SeccionClasesCobro tr={tr} datos={clasesCobro} />}
@@ -105,6 +103,13 @@ export function VistaConfiguracionPeajes({
       <SeccionCasetas tr={tr} casetas={casetas} acciones={acciones} />
       {(superficie?.gps ?? true) && <SeccionGeocercas tr={tr} geocercas={geocercas} tipos={tiposGeocerca} acciones={acciones} />}
       {(superficie?.cursos ?? true) && <SeccionCursos tr={tr} cursos={cursos} unidades={unidades} convenios={convenios} acciones={acciones} />}
+
+      {/* La integración (buzón firmado, correo, consulta automática y los archivos que llegaron por ahí): plegada al final. Se configura una
+          vez; el día a día de la pantalla son los catálogos de arriba. */}
+      <Disclosure titulo={tx('peajes.v2.integracion')} resumen={tx('peajes.v2.integracion_resumen')}>
+        <SeccionBuzon tr={tr} buzon={buzon} archivos={archivos} acciones={acciones} sufijo={sufijo} />
+        <SeccionEntradas tr={tr} entradas={entradas} acciones={acciones} />
+      </Disclosure>
     </MarcoConfigAgente>
   );
 }
@@ -120,7 +125,7 @@ const etiquetaEstado = (tx: TAgentes = TR_ES.t): Record<string, string> => ({ pe
 function SeccionBuzon({ buzon, archivos, acciones, sufijo, tr = TR_ES }: { buzon: BuzonVista; archivos: ArchivoIngestaVista[] | null; acciones: AccionesConfiguracion; sufijo: string; tr?: TrAgentes }) {
   const { t: tx } = tr;
   return (
-    <SeccionConfig id="buzon" titulo={tx('rest.buzon_automatico_del_proveedor')} info="peajes_config.buzon"
+    <SeccionConfig tr={tr} id="buzon" titulo={tx('rest.buzon_automatico_del_proveedor')} info="peajes_config.buzon"
         nota={tx('rest.el_sistema_del_proveedor_o_un')}>
       {!buzon.secretoConfigurado && (
         <p className="text-[12px] mb-3 rv-pj-c-warn">{tx('rest.falta_configurar_la_llave_del_buzon')}</p>
@@ -212,7 +217,7 @@ function Campo({ etiqueta, valor }: { etiqueta: string; valor: string }) {
 function SeccionMapeo({ mapeos, acciones, tr = TR_ES }: { mapeos: MapeoVista[] | null; acciones: AccionesConfiguracion; tr?: TrAgentes }) {
   const { t: tx } = tr;
   return (
-    <SeccionConfig id="mapeo" titulo={tx('rest.mapeo_de_columnas_por_proveedor')} info="peajes_config.mapeo"
+    <SeccionConfig tr={tr} id="mapeo" titulo={tx('rest.mapeo_de_columnas_por_proveedor')} info="peajes_config.mapeo"
         nota={<>{ricoT(tx('rest.el_lector_detecta_las_columnas_por'), { b: (c) => <b>{c}</b> })}</>}>
       {mapeos === null ? <NoSePudoLeer tr={tr} que="los mapeos" /> : mapeos.length === 0 ? (
         <p className="text-[12px] mb-3 rv-pj-c-muted">{tx('rest.ningun_proveedor_tiene_mapeo_todos_se')}</p>
@@ -271,7 +276,7 @@ function SubirCsv({ accion, etiqueta, extra, tr = TR_ES }: { accion: Accion; eti
 function SeccionTags({ tags, unidades, acciones, tr = TR_ES }: { tags: TagVista[] | null; unidades: Array<{ id: string; numeroEconomico: string; placas: string | null }> | null; acciones: AccionesConfiguracion; tr?: TrAgentes }) {
   const { t: tx } = tr;
   return (
-    <SeccionConfig id="tags" titulo={tx('rest.tags_de_telepeaje_por_unidad')} info="peajes_config.tags"
+    <SeccionConfig tr={tr} id="tags" titulo={tx('rest.tags_de_telepeaje_por_unidad')} info="peajes_config.tags"
         nota={<>{ricoT(tx('rest.que_tag_es_de_que_camion'), { b: (c) => <b>{c}</b>, e1: (c) => <span className="rv-ag-num">{c}</span> })}</>}>
       <SubirCsv tr={tr} accion={acciones.importarTags} etiqueta={tx('rest.csv_de_tags')} />
       <form action={acciones.altaTag} className="flex items-end gap-2 flex-wrap mt-3">
@@ -319,7 +324,7 @@ function SeccionTags({ tags, unidades, acciones, tr = TR_ES }: { tags: TagVista[
 function SeccionCasetas({ casetas, acciones, tr = TR_ES }: { casetas: CasetaVista[] | null; acciones: AccionesConfiguracion; tr?: TrAgentes }) {
   const { t: tx } = tr;
   return (
-    <SeccionConfig id="casetas" titulo={tx('rest.catalogo_de_casetas')} info="peajes_config.casetas"
+    <SeccionConfig tr={tr} id="casetas" titulo={tx('rest.catalogo_de_casetas')} info="peajes_config.casetas"
         nota={<>{ricoT(tx('rest.las_casetas_por_nombre_lo_unico'), { b: (c) => <b>{c}</b>, e2: (c) => <span className="rv-ag-num">{c}</span> })}</>}>
       <SubirCsv tr={tr} accion={acciones.importarCasetas} etiqueta={tx('rest.csv_de_casetas')}
         extra={<input name="fuente" placeholder={tx('rest.fuente_de_las_coordenadas')} aria-label={tx('rest.fuente_de_las_coordenadas')} maxLength={200} className="w-[230px] rv-ctl" />} />
@@ -352,7 +357,7 @@ function SeccionCasetas({ casetas, acciones, tr = TR_ES }: { casetas: CasetaVist
 function SeccionGeocercas({ geocercas, tipos, acciones, tr = TR_ES }: { geocercas: GeocercaVista[] | null; tipos: string[]; acciones: AccionesConfiguracion; tr?: TrAgentes }) {
   const { t: tx } = tr;
   return (
-    <SeccionConfig id="geocercas" titulo="Geocercas" info="peajes_config.geocercas"
+    <SeccionConfig tr={tr} id="geocercas" titulo="Geocercas" info="peajes_config.geocercas"
         nota={tx('rest.circulos_centro_y_radio_para_patios')}>
       <form action={acciones.guardarGeocerca} className="flex items-end gap-2 flex-wrap">
         <Entrada nombre="nombre" etiqueta={tx('conductores.forma.nombre')} ph={tx('rest.patio_queretaro')} requerido />
@@ -398,7 +403,7 @@ function SeccionCursos({ cursos, unidades, convenios, acciones, tr = TR_ES }: {
   const eco = new Map((unidades ?? []).map((u) => [u.id, u.numeroEconomico]));
   const conv = new Map((convenios ?? []).map((c) => [c.id, c.nombre]));
   return (
-    <SeccionConfig id="cursos" titulo={tx('rest.cursos_rutas_autorizadas')} info="peajes_config.cursos"
+    <SeccionConfig tr={tr} id="cursos" titulo={tx('rest.cursos_rutas_autorizadas')} info="peajes_config.cursos"
         nota={<>{ricoT(tx('rest.las_casetas_que_cada_unidad_o'), { b: (c) => <b>{c}</b>, e1: (c) => <span className="rv-ag-num">{c}</span>, e2: (c) => <span className="rv-ag-num">{c}</span>, e3: (c) => <span className="rv-ag-num">{c}</span> })}</>}>
       <SubirCsv tr={tr} accion={acciones.importarCursos} etiqueta={tx('rest.csv_de_cursos')} />
       <form action={acciones.importarCursosDeTabla} className="mt-2">

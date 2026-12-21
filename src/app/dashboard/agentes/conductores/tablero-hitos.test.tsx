@@ -61,7 +61,9 @@ describe('el tablero de hitos — los episodios de «sin señal de vida» se LIS
   });
 
   it('sin episodios lo dice (no pinta un hueco); sin poder leerlos lo dice; una vista que no los trae no pinta la sección', () => {
-    expect(pintar(datos([], []), { episodios: [] })).toContain('Ningún tractor quedó sin señal de vida en los últimos 7 días');
+    expect(pintar(datos([V('1')], H('1', {})), { episodios: [] })).toContain('Ningún tractor quedó sin señal de vida en los últimos 7 días');
+    // Fase 4b: con el tablero vacío (sin viajes ni excepciones) no se pinta una sección vacía más; un fallo de lectura sí se dice.
+    expect(pintar(datos([], []), { episodios: [] })).not.toContain('Ningún tractor quedó sin señal de vida');
     expect(pintar(datos([], []), { episodios: null })).toContain('No se pudieron leer los episodios');
     expect(pintar(datos([], []))).not.toContain('Sin señal de vida');
   });
@@ -104,8 +106,13 @@ describe('el tablero de hitos — lo que ve el jefe de tráfico', () => {
     expect(html).toContain('2 de 22 llegadas');
   });
 
-  it('un indicador SIN datos dice «Sin dato», nunca 0', () => {
-    const html = pintar(datos([], []), {
+  it('un indicador SIN datos dice «Sin dato», nunca 0; con el tablero vacío y sin hitos la tarjeta no se pinta', () => {
+    const sinHitos = indicadoresVista({
+      recibidos: 0, sinInsistencia: 0, conRespuestaMedida: 0, minutosRespuestaPromedio: null, escalados: 0, omitidos: 0, validadosUbicacion: 0, sinCoincidencia: 0, capturadosOficina: 0,
+      llegadasValidables: 0, validacionDegradada: 0,
+    });
+    expect(pintar(datos([], []), { ind: sinHitos })).not.toContain('Hitos reportados sin insistencia');
+    const html = pintar(datos([V('1')], H('1', {})), {
       ind: indicadoresVista({
         recibidos: 0, sinInsistencia: 0, conRespuestaMedida: 0, minutosRespuestaPromedio: null, escalados: 0, omitidos: 0, validadosUbicacion: 0, sinCoincidencia: 0, capturadosOficina: 0,
         llegadasValidables: 0, validacionDegradada: 0,
@@ -299,10 +306,10 @@ describe('el tablero de hitos — estados vacíos y avisos en lenguaje llano (T-
     expect(pintar(datos([V('3')], H('3', {})))).not.toContain('no tiene teléfono');
   });
 
-  it('estado 4, datos de demostración (folio DEMO-): rotulados SIMULADO; los reales no', () => {
+  it('estado 4, datos de demostración (folio DEMO-): el folio ya lo dice; sin la etiqueta «Simulado» (rediseño, Fase 4b)', () => {
     const html = pintar(datos([V('1', { folio: 'DEMO-24001' }), V('2', { folio: 'F-2' })], [...H('1', {}), ...H('2', {})]));
-    expect(html.match(/SIMULADO/g)?.length).toBe(1);
-    expect(html).toMatch(/DEMO-24001<\/span><span[^>]*>SIMULADO/);
+    expect(html).toContain('DEMO-24001');
+    expect(html).not.toMatch(/SIMULADO|Simulado/);
   });
 
   it('el prefijo anterior de los folios de demostración se sigue reconociendo como simulado', () => {

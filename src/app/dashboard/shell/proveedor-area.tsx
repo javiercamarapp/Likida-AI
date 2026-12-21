@@ -11,7 +11,7 @@ import { ProveedorAreaV2 } from '../../ui-v2/componentes/contexto-area';
 import { ProveedorPestanasHub, type ValorPestanasHub } from '../../ui-v2/componentes/pestanas-hub';
 import { useMenuV2 } from './navegacion-v2';
 import { areaDeRuta } from './area-de-ruta';
-import { hrefActivo, type MenuV2 } from './menu-por-perfil';
+import { hrefActivo, pestanaActual, type MenuV2 } from './menu-por-perfil';
 
 /** Las pestañas del ítem activo del menú (`pestanas` en `rutas.ts`), o null si el ítem no las trae (hoy ninguno: el dashboard las irá declarando). */
 export function pestanasDeRuta(pathname: string, menu: MenuV2, tr?: Traductor<DiccionarioDe<'shell'>>): ValorPestanasHub | null {
@@ -21,7 +21,8 @@ export function pestanasDeRuta(pathname: string, menu: MenuV2, tr?: Traductor<Di
   const item = [...menu.resumen, ...menu.grupos.flatMap((g) => g.items), ...menu.pie].find((i) => i.href === href);
   const pestanas = item?.pestanas;
   if (!item || !pestanas || pestanas.length < 2) return null;
-  const actual = [...pestanas].filter((p) => pathname === p.href || pathname.startsWith(`${p.href}/`)).sort((a, b) => b.href.length - a.href.length)[0];
+  // La pestaña encendida es la de la coincidencia más larga, contando las pantallas que cuelgan de ella (`incluye`): «Sin atender» enciende Bandeja.
+  const actual = pestanaActual(pathname, pestanas);
   // Con traductor, el nombre de cada pestaña sale en el idioma activo (la ruta y el conteo no cambian).
   return {
     etiqueta: tr ? tr.t('nav.seccionesDe', { nombre: nom(item.nombre) }) : `Secciones de ${item.nombre}`,

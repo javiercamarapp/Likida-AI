@@ -11,7 +11,7 @@ import { puedeAdministrar } from '@/lib/auth/permisos';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { provisionarUsuario } from '@/lib/auth/provisionar';
 import {
-  validarInvitacion, descifrarErrorProvision, esCorreoYaRegistrado, mensajeAltaNeutro, ROLES_INVITABLES, rolesInvitablesPara, type ContextoInvitacion,
+  validarInvitacion, descifrarErrorProvision, esCorreoYaRegistrado, mensajeAltaNeutro, rolesInvitablesPara, type ContextoInvitacion,
 } from '@/lib/auth/invitar';
 import {
   cambiarRolUsuario, desactivarUsuario, reactivarUsuario, reenviarAcceso, enviarCorreoDeAcceso, cerrarSesionesUsuario,
@@ -242,7 +242,8 @@ export default async function UsuariosPage({
     const pasoMfa = await exigirStepUpAccion(s.rol, 'cambio_rol', { tenantId: s.tenantId, userId: s.userId });
     if (pasoMfa) return { ok: false, error: pasoMfa };
     try {
-      const r = await cambiarRolUsuario(s.tenantId, String(fd.get('id') ?? ''), String(fd.get('rol') ?? ''), { id: s.userId });
+      const r = await cambiarRolUsuario(s.tenantId, String(fd.get('id') ?? ''), String(fd.get('rol') ?? ''), { id: s.userId },
+        contextoDeInvitacion(s, await perfilDeTenant(s.tenantId)));
       revalidatePath(RUTA);
       const llaves = r.llavesApiSinRevocar
         ? t('cfg.atencion_no_se_pudieron_revocar_sus')
@@ -329,7 +330,7 @@ export default async function UsuariosPage({
       userId={userId}
       puedeInvitar={puedeAdministrar(rol)}
       // Como PROP y no como import del componente cliente — ver forma.tsx.
-      roles={ROLES_INVITABLES}
+      roles={rolesInvitablesPara(contextoDeInvitacion({ rol, rolReal }, perfilDeLaFlota))}
       // Solo el formulario de invitar ofrece `nomina` (y solo con perfil + dueño); el cambio de rol sigue con la lista de siempre.
       rolesInvitar={rolesInvitablesPara(contextoDeInvitacion({ rol, rolReal }, perfilDeLaFlota))}
       acciones={{ invitar: invitarUsuario, cambiarRol, darDeBaja, reactivar, reenviarAcceso: reenviar, cerrarSesiones }}

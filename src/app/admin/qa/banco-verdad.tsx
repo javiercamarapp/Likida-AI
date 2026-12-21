@@ -158,7 +158,6 @@ export function BancoVerdad({ fotos, bancoError, lecturasIniciales, lecturasErro
         <TiraCifras
           etiqueta={t('qa_banco_verdad.banco_de_comprobantes_reales_verdad_de')}
           items={uniformes([
-            { etiqueta: t('qa_banco_verdad.fotos_en_el_banco'), valor: numero(fotos.length, idioma), nota: t('qa_banco_verdad.listadas_todas_sin_recorte') },
             {
               etiqueta: t('qa_banco_verdad.con_verdad_de_terreno'),
               valor: t('qa_banco_verdad.n_de_m', { n: numero(etiquetadas.length, idioma), m: numero(fotos.length, idioma) }),
@@ -219,9 +218,6 @@ export function BancoVerdad({ fotos, bancoError, lecturasIniciales, lecturasErro
           <p className="rv-qa-nota">{t('qa_banco_verdad.el_banco_esta_vacio_de_verdad')}</p>
         ) : (
           <>
-            <p className="rv-qa-nota">
-              {tp('qa_banco_verdad.comprobantes', fotos.length, { n: numero(fotos.length, idioma) })}{' '}{t('qa_banco_verdad.en_el_banco_todos_listados_abre')}
-            </p>
             <div className="rv-qa-filas">
               {fotos.map((f) => (
                 <FilaFoto

@@ -6,7 +6,6 @@ import {
   getEstadoBus, getPrsAbiertos, crearOrden, resolverPieza, esOrdenUi, emailDeActor,
 } from '@/lib/admin/bus';
 import { getBandejaEscalaciones } from '@/lib/admin/escalaciones';
-import { getAgentesParados } from '@/lib/admin/agentes-parados';
 import { leerResumenBandeja } from '@/lib/admin/cola-aprobacion';
 import { bandejaPendiente } from '@/lib/likida/agentes/cola';
 import { mensajeDeFalla } from '../mensaje-falla';
@@ -25,7 +24,8 @@ export const dynamic = 'force-dynamic';
  *  · Piezas de las rutinas de la Mac (bus_pieza, 0127) — se aprueban AQUÍ.
  *  · Envíos redactados (cola_aprobacion, 0117) — se enseñan, se resuelven en
  *    /admin/aprobaciones (ahí vive la edición del cuerpo y el candado).
- *  · Escalaciones (las 6 fuentes de lib/admin/escalaciones) — top y link.
+ *  · Escalaciones (las 6 fuentes de lib/admin/escalaciones) — lo más
+ *    reciente y link; su cifra vive en /admin/escalaciones.
  *  · PRs abiertos (GitHub) — requiere la llave GITHUB_TOKEN; sin ella se
  *    dice, no se finge un cero.
  *  · Las rutinas launchd con su última corrida y el botón de correr ahora —
@@ -51,20 +51,20 @@ const errores = (t: TrDe<'admin_inicio'>): Record<string, string> => ({
 export default async function PaginaTuTurno({
   searchParams,
 }: {
-  searchParams: Promise<{ aviso?: string; error?: string; fuente?: string }>;
+  searchParams: Promise<{ aviso?: string; error?: string }>;
 }) {
-  const sesion = await requireSuperadmin();
+  await requireSuperadmin();
   const { t } = await getT('admin_inicio');
-  const { aviso, error, fuente } = await searchParams;
+  const { aviso, error } = await searchParams;
   const ahora = ahoraMs();
 
-  const [bus, escalaciones, urgentes, normales, prs, parados, cola] = await Promise.all([
+  // «Agentes que no corrieron» ya no se lee aquí: su detalle vive en Escalaciones (Fase 4f, una cifra en un solo lugar).
+  const [bus, escalaciones, urgentes, normales, prs, cola] = await Promise.all([
     getEstadoBus(),
     getBandejaEscalaciones(ahora),
     bandejaPendiente('urgente'),
     bandejaPendiente('normal'),
     getPrsAbiertos(),
-    getAgentesParados(ahora), // nunca lanza: null = sin dato
     leerResumenBandeja(ahora),
   ]);
   // La misma cola que /admin/aprobaciones: lo urgente primero, sin remezclar.
@@ -121,14 +121,11 @@ export default async function PaginaTuTurno({
       envios={envios}
       prs={prs}
       ahora={ahora}
-      parados={parados}
       cola={cola}
       aviso={aviso ? avisos(t)[aviso] : undefined}
       error={error ? errores(t)[error] : undefined}
-      sesionNombre={sesion.nombre ?? sesion.userId}
       accionPieza={accionPieza}
       accionOrden={accionOrden}
-      fuente={['piezas', 'envios', 'cambios', 'escalaciones', 'rutinas'].includes(fuente ?? '') ? fuente : ''}
     />
   );
 }

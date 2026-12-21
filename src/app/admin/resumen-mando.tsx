@@ -111,16 +111,10 @@ export async function BloqueCaja() {
         <dd>{mes ? usd(mes.mesUsd) : '—'}</dd>
         <dt>{ta('resumen_mando.gasto_de_ia_historico')}</dt>
         <dd>{r ? usd(r.costoIaUsd) : '—'}</dd>
-        <dt>{ta('resumen_mando.costo_de_ia_por')}</dt>
-        <dd>{ta('resumen.sin_medir')}</dd>
-        <dt>{ta('resumen_mando.cobranza_vencida')}</dt>
-        <dd>{ta('resumen.sin_medir')}</dd>
       </dl>
       <p className="adm-res-pie">
-        {r && r.tendenciaCosto !== null ? ta('resumen_mando.tendencia_semanal_del_costo', { tendenciaCosto: r.tendenciaCosto > 0 ? '+' : '', tendenciaCosto2: r.tendenciaCosto }) : ''}
-        
-        {ta('resumen_mando.lo_que_dice_sin')}
-        {' '}<Link href="/admin/costos-facturacion">{ta('resumen_mando.ver_costos_de_ia')}</Link>
+        {r && r.tendenciaCosto !== null ? `${ta('resumen_mando.tendencia_semanal_del_costo', { tendenciaCosto: r.tendenciaCosto > 0 ? '+' : '', tendenciaCosto2: r.tendenciaCosto })} ` : ''}
+        <Link href="/admin/costos-facturacion">{ta('resumen_mando.ver_costos_de_ia')}</Link>
       </p>
     </Tarjeta>
   );

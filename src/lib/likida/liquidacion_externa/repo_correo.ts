@@ -1302,6 +1302,28 @@ export async function listarExcepciones(
   return { ok: true, valor: (l.valor ?? []).map(aExcepcion) };
 }
 
+/** Todos los tipos de excepción, en el orden en que la pantalla los agrupa (primero lo que pide un dato de contacto o una decisión). */
+export const TIPOS_EXCEPCION: readonly TipoExcepcion[] = [
+  'operador_sin_correo', 'coordinador_sin_correo', 'operador_no_encontrado', 'tipo_sin_regla', 'neto_negativo', 'sin_poliza',
+  'correccion_pendiente', 'concepto_prohibido', 'total_no_cuadra', 'mapeo_invalido', 'unidades_mezcladas',
+];
+
+/** Cuántas excepciones ABIERTAS hay por causa, contadas en la base (`count` exacto con `head: true`, sin tope de filas). Solo lectura.
+ *  Un tipo que no se pudo contar es `null` (la pantalla pinta «—», jamás un cero sin medir). */
+export async function contarExcepcionesAbiertasPorTipo(tenantId: string): Promise<Record<TipoExcepcion, number | null>> {
+  const pares = await Promise.all(TIPOS_EXCEPCION.map(async (tipo) => {
+    try {
+      const res = await acotada(supabaseAdmin().from('liquidacion_excepcion').select('id', { count: 'exact', head: true })
+        .eq('tenant_id', tenantId).eq('tipo', tipo).is('resuelta_en', null), 'liqcorreo.excepciones_por_tipo');
+      const r = res as unknown as { count?: number | null; error: ErrorPg };
+      return [tipo, r.error || typeof r.count !== 'number' ? null : r.count] as const;
+    } catch {
+      return [tipo, null] as const;
+    }
+  }));
+  return Object.fromEntries(pares) as Record<TipoExcepcion, number | null>;
+}
+
 // ── Cursor del pull ─────────────────────────────────────────────────────────
 
 const COLS_PULL = 'cursor, ultima_corrida, ultimo_exito, ultimo_error, leidas, importadas, excepciones';
@@ -1669,4 +1691,32 @@ export async function buscarOperadorPorNumero(tenantId: string, numeroEmpleado: 
     .eq('tenant_id', tenantId).eq('numero_empleado', numeroEmpleado).order('id').limit(2), 'liqcorreo.operador_por_numero');
   const filas = exigirEscritura(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.operador_por_numero') ?? [];
   return filas.length === 1 ? String(filas[0].id) : null;
+}
+
+// ── Total neto de la flota (Fase 3, D5: lo que ve Nómina y RH) ─────────────────────────────────────────────────────────────────
+// Suma `liquidacion_externa.total` (el neto de cada desglose) por moneda, en una ventana de `created_at` (la recepción). Nunca
+// mezcla monedas, nunca rellena: un total con neto vacío se cuenta aparte, y si no se pudo leer TODO lanza (`traerTodo`), para que la
+// pantalla diga que no se pudo leer en lugar de pintar una suma parcial.
+
+/** El neto de una moneda en la ventana: la suma, cuántos desgloses la forman y cuántos llegaron sin neto (no se suman). */
+export interface TotalNetoMoneda { moneda: 'MXN' | 'USD'; neto: number; desgloses: number; sinNeto: number }
+
+export async function totalNetoDeLaFlota(tenantId: string, ventana: { desde: string; hasta: string }): Promise<TotalNetoMoneda[]> {
+  const filas = await traerTodo<Fila>(
+    (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
+      .select('id, total, moneda', a === 0 ? { count: 'exact' } : {})
+      .eq('tenant_id', tenantId).gte('created_at', ventana.desde).lt('created_at', ventana.hasta)
+      .order('id').range(a, b), 'liqcorreo.total_neto') as never,
+    'liqcorreo.total_neto');
+  const porMoneda = new Map<'MXN' | 'USD', TotalNetoMoneda>();
+  for (const r of filas) {
+    const moneda = r.moneda === 'USD' ? 'USD' : 'MXN';
+    const t = porMoneda.get(moneda) ?? { moneda, neto: 0, desgloses: 0, sinNeto: 0 };
+    if (r.total == null || !Number.isFinite(Number(r.total))) t.sinNeto += 1;
+    else { t.neto += Number(r.total); t.desgloses += 1; }
+    porMoneda.set(moneda, t);
+  }
+  // Centavos exactos: la suma en flotante se redondea una vez, al final.
+  return [...porMoneda.values()].map((t) => ({ ...t, neto: Math.round(t.neto * 100) / 100 }))
+    .sort((x, y) => (x.moneda === y.moneda ? 0 : x.moneda === 'MXN' ? -1 : 1));
 }

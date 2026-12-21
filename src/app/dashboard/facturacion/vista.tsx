@@ -115,7 +115,7 @@ export function VistaFacturacion({ datos, captura = null, auditoria = null, tr =
   return (
     <EsqueletoTablaMaestra
       titulo={tr('facturacion.vista.facturacionAClientes')}
-      apoyo={tr('facturacion.vista.facturasEmitidasSusPagos')}
+      apoyo={fraseFacturacion(datos, tr)}
       acciones={alta ? <div className="rv-fact__alta">{alta}</div> : undefined}
       filtros={pestanas ? (
         <>
@@ -125,9 +125,9 @@ export function VistaFacturacion({ datos, captura = null, auditoria = null, tr =
         </>
       ) : undefined}
       avisos={tabulada && datos !== null && !vacioTotal ? (seccion === 'cartera' ? avisosCartera(datos, tr) : seccion === 'mesa' ? avisosMesa(datos, tr) : undefined) : undefined}
-      cifras={tabulada && datos !== null ? (seccion === 'cartera' ? cifrasCartera(datos, tr) : seccion === 'mesa' && !vacioTotal ? cifrasMesa(datos, tr) : undefined) : undefined}
+      // Sin facturas la cartera serían cuatro celdas «sin dato»: no se pinta (la frase del día lo dice).
+      cifras={tabulada && datos !== null ? (seccion === 'cartera' ? (datos.cartera.facturas.length > 0 ? cifrasCartera(datos, tr) : undefined) : seccion === 'mesa' && !vacioTotal ? cifrasMesa(datos, tr) : undefined) : undefined}
       etiquetaCifras={tr('facturacion.vista.facturacionAClientes')}
-      selloCifras={selloHoy(seccion === 'mesa' ? tr('facturacion.vista.selloLiquidadosSinFactura') : tr('facturacion.vista.selloFacturasEmitidas'))}
     >
       {datos === null ? (
         <EstadoError mensaje={tr('facturacion.vista.noPudeLeerTus')} />
@@ -138,9 +138,7 @@ export function VistaFacturacion({ datos, captura = null, auditoria = null, tr =
         // llena vive AQUÍ MISMO, no en una promesa.
         <div className="rv-fact__bloques">
           <div className="rv-caja-vacia">
-            <EstadoVacioV2 titulo={tr('facturacion.vista.carteraVaciaTitulo')} icono={FileText}>
-              {rico(tr('facturacion.vista.estaPantallaTrabajaCon'), { strong: (c) => <strong>{c}</strong>, strong2: (c) => <strong>{c}</strong> })}
-            </EstadoVacioV2>
+            <EstadoVacioV2 titulo={tr('facturacion.vista.carteraVaciaTitulo')} icono={FileText} />
           </div>
           {/* Una flota sin facturas puede tener hallazgos IGUAL: el
               entregado-sin-facturar existe justamente antes de la primera
@@ -154,9 +152,7 @@ export function VistaFacturacion({ datos, captura = null, auditoria = null, tr =
           {(todo || seccion === 'mesa') && <BloqueEnLaMesa tr={tr} datos={datos} conTitulo={conTitulo} sufijo={sufijo} />}
           {(todo || seccion === 'auditor') && <BloqueAuditor tr={tr} auditoria={auditoria} conTitulo={conTitulo} />}
           {(todo || seccion === 'cobro') && extras}
-          <p className={`text-[11px] ${TENUE}`}>
-            {rico(tr('facturacion.vista.todoLoDeEsta', { v: fechaMx(datos.hoy) }), { strong: (c) => <strong>{c}</strong> })}
-          </p>
+          {/* El corte («Al 21 dic 2026») ya lo dice la barra de alcance: la nota al pie que lo repetía se quitó (Fase 4c). */}
         </div>
       )}
     </EsqueletoTablaMaestra>
@@ -170,6 +166,15 @@ function plural(n: number, uno: string, varios: string): string {
 }
 
 /** Las cifras de la CARTERA (se pintan arriba, bajo los avisos, como en Rovaq). Con la cartera vacía no hay ceros: «—» y se dice por qué. */
+/** La línea bajo el título (Fase 4c): la cartera es de esta pantalla y de ninguna otra, así que aquí se dice lo por cobrar y lo vencido.
+ *  `null` = no se pudo leer; sin facturas se dice, nunca se escribe $0. */
+export function fraseFacturacion(datos: FacturacionClientes | null, tr: Tr): string {
+  if (datos === null) return tr('fact.dia.error');
+  const m = numero(datos.enLaMesa.total);
+  if (datos.cartera.facturas.length === 0) return tr('fact.dia.cero', { m });
+  return tr('fact.dia', { p: mxn(datos.cartera.porCobrar), v: mxn(datos.cartera.vencido), m });
+}
+
 function cifrasCartera(datos: FacturacionClientes, tr: Tr): PropsCifra[] {
   const c = datos.cartera;
   const sinDato = c.facturas.length === 0;

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "total": 160,
+  "total": 159,
   "porArchivo": {
     "src/app/admin/agentes/contenido.tsx": 1,
     "src/app/admin/evals/page.tsx": 1,
@@ -9,7 +9,6 @@
     "src/app/api/lead/route.ts": 1,
     "src/app/api/worker/bus/[accion]/route.ts": 1,
     "src/app/dashboard/configuracion/page.tsx": 1,
-    "src/app/dashboard/mapa/page.tsx": 1,
     "src/lib/admin/bitacora.ts": 1,
     "src/lib/admin/bus.ts": 3,
     "src/lib/admin/corridas-cruzadas.ts": 1,

@@ -39,6 +39,12 @@ export function paletaDelDashboard(rol: string, perfil?: PerfilTenant | null, tr
       vistos.add(t.href);
       const etiqueta = e.pestanas.length === 1 || t.nombre === e.nombre ? nom(e.nombre) : `${nom(e.nombre)} · ${nom(t.nombre)}`;
       salida.push({ href: t.href, etiqueta, nombre: nom(t.nombre), Icono: e.Icono, busca: normalizar([e.nombre, t.nombre, nom(e.nombre), nom(t.nombre), ...(e.alias ?? [])].join(' ')) });
+      // Las pantallas que cuelgan de la pestaña (`incluye`): ⌘K las encuentra por su nombre aunque no sean pestaña.
+      for (const s of t.incluye ?? []) {
+        if (vistos.has(s.href) || !puedeVerRuta(rol, s.href, perfil)) continue;
+        vistos.add(s.href);
+        salida.push({ href: s.href, etiqueta: `${nom(e.nombre)} · ${nom(s.nombre)}`, nombre: nom(s.nombre), Icono: e.Icono, busca: normalizar([e.nombre, t.nombre, s.nombre, nom(e.nombre), nom(s.nombre), ...(e.alias ?? [])].join(' ')) });
+      }
     }
   }
   return salida;

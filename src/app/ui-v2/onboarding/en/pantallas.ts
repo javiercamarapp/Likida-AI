@@ -61,9 +61,6 @@ export const PANTALLAS_EN: Readonly<Record<string, PantallaEn>> = {
   '/dashboard/patios': p(
     'A yard is the place your units leave from. With them, each dispatch manager sees and fixes their own.',
     'One yard per dispatch manager', 'Assign drivers and units to their yard. Whoever has a yard only fixes what is in their yard.'),
-  '/dashboard/mapa': p(
-    'Your trips in progress over Mexico. The route is illustrative; trips that could not be located go in the list.',
-    'An illustrative route is not GPS', 'The line shows origin and destination, not where the truck is. The real position is in Live trips.'),
   '/dashboard/viajes-en-vivo': p(
     'Trips in progress with their latest milestone and the truck’s position, and how old it is.',
     'Watch the age of the position', 'An old position is labeled as old. Exceptions appear so a person can handle them.'),

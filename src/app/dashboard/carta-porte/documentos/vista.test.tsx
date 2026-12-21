@@ -409,10 +409,13 @@ describe('VistaRevision · perfil restringido (envío al TMS, sin viaje)', () =>
       envio={envio} perfilRestringido={perfilRestringido} salida={{ folio: 'F-1' }} />,
   );
 
-  it('salida simulada: la tarjeta de envío lleva «Simulado» y dice «Subido al TMS (simulado)»; sin simulador dice solo «Enviado.»', () => {
+  // Rediseño estilo Skipper: se retiró la pastilla ámbar «Simulado» (rótulo de prueba a la vista del cliente). La verdad se conserva en
+  // la frase del envío: lo simulado sigue diciendo «Subido al TMS (simulado). No se envió nada al sistema real del cliente.».
+  it('salida simulada: sin pastilla «Simulado», pero la frase dice «Subido al TMS (simulado)»; sin simulador dice solo «Enviado.»', () => {
     const sim = montar(aprobado(), true, { estado: 'enviado', simulado: true });
-    expect(sim).toMatch(/data-testid="rotulo-simulado"[^>]*><span[^>]*>.{0,40}Simulado</);
+    expect(sim).not.toContain('data-testid="rotulo-simulado"');
     expect(sim).toMatch(/Subido al TMS \(simulado\)/);
+    expect(sim).toContain('No se envió nada al sistema real del cliente');
     const real = montar(aprobado(), true, { estado: 'enviado' });
     expect(real).not.toMatch(/Simulado|simulado/);
     expect(real).toMatch(/Enviado\./);

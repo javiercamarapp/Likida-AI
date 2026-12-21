@@ -3,7 +3,6 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { ShieldCheck, PhoneCall, HeartHandshake } from 'lucide-react';
 import { fechaMx, hoyMx, numero } from '@/lib/formato';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
 import type { PropsCifra } from '@/app/ui-v2/graficas';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
@@ -22,7 +21,7 @@ import { mensajeParaPantalla } from '@/lib/likida/administracion';
 import { logger } from '@/lib/logger';
 import type { Metadata } from 'next';
 import {
-  Aviso, CampoFecha, CampoSelect, CampoTexto, EstadoVacio, FilaTarjetas, FormaConAviso, StatusChip, TablaBase, Tarjeta, type ResultadoAccion,
+  CampoFecha, CampoSelect, CampoTexto, EstadoVacio, FilaTarjetas, FormaConAviso, StatusChip, TablaBase, Tarjeta, type ResultadoAccion,
 } from '@/app/ui-v2/componentes';
 import { CajonAlta } from '../cajon-alta';
 import { AccionFila } from './accion-fila';
@@ -235,9 +234,15 @@ export default async function PaginaEmergencias({
     { etiqueta: t('emg.cifra.contactos'), valor: numero(contactos.length, idioma), info: 'emergencias.contactos' },
   ] : undefined;
 
+  // Fase 4d: la frase dice lo que hay hoy en el directorio; sin nada capturado no se pinta la tira (nada de ceros que parezcan medición).
+  const directorioVacio = !poliza && proveedores.length === 0 && contactos.length === 0;
+  const frase = !leyoOk ? t('emg.apoyo') : directorioVacio ? t('f4d.emg.vacio') : t('f4d.emg.hoy', {
+    proveedores: numero(proveedores.length, idioma), sinConfirmar: numero(sinConfirmar, idioma), contactos: numero(contactos.length, idioma),
+    poliza: poliza ? (polizaVencida ? t('f4d.emg.poliza_vencida') : t('f4d.emg.poliza_vigente')) : t('f4d.emg.poliza_sin'),
+  });
+
   return (
-    <EsqueletoTablaMaestra titulo={t('emg.titulo')} apoyo={t('emg.apoyo')} cifras={cifrasUniformes(cifras)} selloCifras={selloHoy(tb('em.sello'), tb, idioma)}
-      avisos={leyoOk ? <Aviso>{t('emg.protocolo')}</Aviso> : undefined}>
+    <EsqueletoTablaMaestra titulo={t('emg.titulo')} apoyo={frase} cifras={directorioVacio ? undefined : cifrasUniformes(cifras)}>
       {!leyoOk && (
         <EstadoVacio pantalla contenido icono={ShieldCheck} titulo={t('emg.error.titulo')}>
           {t('emg.error')}

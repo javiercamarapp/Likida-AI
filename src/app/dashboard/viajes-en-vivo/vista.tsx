@@ -10,7 +10,6 @@ import { ActualizarSolo } from './actualizar_solo';
 import { PillSemaforo } from '../viajes/pills';
 import type { PropsCifra } from '@/app/ui-v2/graficas';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
 import './en-vivo.css';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 import { rico } from '@/lib/i18n/rico';
@@ -144,6 +143,8 @@ export function TareasAbiertas({ tareas, accion, ocultos, aviso = null, errorLec
     );
   }
   if (tareas === null) return null; // base sin la 0650: el asistente avisa por chat que no puede escalar
+  // Sin tareas abiertas (y sin aviso de una que se acaba de atender) no se pinta la tarjeta: nada espera a una persona.
+  if (tareas.length === 0 && !(aviso && avisoAtencion(t)[aviso])) return null;
   return (
     <Tarjeta titulo={t('op.tareas_del_asistente')} info="viajes_en_vivo.tareas">
       {aviso && avisoAtencion(t)[aviso] && <p role="status" className="rv-vv__sub">{avisoAtencion(t)[aviso]}</p>}
@@ -205,7 +206,7 @@ export function VistaViajesEnVivo({ tablero, filtros, catalogo, accionUrl, ocult
   return (
     <EsqueletoTablaMaestra
       titulo={t('op.viajes_en_vivo')}
-      apoyo={t('op.viajes_en_curso_con_su_ultimo', { fechaHoraMx: fechaHoraMx(tablero.generadoEn) })}
+      apoyo={t('op.vv.dia', { n: numero(typeof totalEnCurso === 'number' ? totalEnCurso : c.viajes), e: numero(c.conExcepcion), s: numero(c.sinSenal) })}
       acciones={(
         <>
           <ActualizarSolo />
@@ -216,7 +217,6 @@ export function VistaViajesEnVivo({ tablero, filtros, catalogo, accionUrl, ocult
       filtros={<Filtros t={t} f={filtros} c={catalogo} accionUrl={accionUrl} ocultos={ocultos} />}
       avisos={!tablero.gpsDisponible ? <Aviso tono="warn">{t('op.no_se_pudieron_leer_las_posiciones')}</Aviso> : undefined}
       cifras={cifrasUniformes(cifras)}
-      selloCifras={selloHoy('Viajes en curso')}
     >
       {mapa}
       <TarjetaTabla titulo={t('op.viajes_en_vivo_y_su_estado')} contador={tablero.hayMas ? undefined : numero(tablero.filas.length)}>

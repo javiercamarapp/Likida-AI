@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { CircleCheck, CircleAlert } from 'lucide-react';
 import '../conductores.css';
-import { AvisoCompacto, Chip, Icono, Tarjeta } from '@/app/ui-v2/componentes';
+import { Chip, Icono, Tarjeta } from '@/app/ui-v2/componentes';
+import { LineaEstado } from '../../linea-estado';
 import type { Comprobacion, IdComprobacion, ResultadoPreflight } from '@/lib/likida/conductor/preflight_piloto';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
@@ -119,8 +120,9 @@ export function BannerPreflight({ preflight, sufijo = '', tr = TR_ES }: { prefli
   if (preflight === null || preflight.lista) return null;
   const n = preflight.bloqueos.length;
   return (
-    <AvisoCompacto tono="warn" resumen={
-      <>{tx('rest.la_flota_aun_no_esta_lista')}{' '}{n === 1 ? 'falta 1 cosa' : `faltan ${n} cosas`}{ricoT(tx('rest.e0_ver_que_falta_e0', { detalle: lenguajeLlano(preflight.bloqueos[0].detalle) }), { e0: (c) => <Link href={`/dashboard/agentes/conductores/configuracion${sufijo}#cfg-preflight`} className="rv-cd__enlace">{c}</Link> })}</>
-    } />
+    // Rediseño (Fase 4b): una línea gris con un punto ámbar y el enlace que lo arregla, no un recuadro de color.
+    <LineaEstado tono="warn">
+      {tx('rest.la_flota_aun_no_esta_lista')}{' '}{n === 1 ? 'falta 1 cosa' : `faltan ${n} cosas`}{ricoT(tx('rest.e0_ver_que_falta_e0', { detalle: lenguajeLlano(preflight.bloqueos[0].detalle) }), { e0: (c) => <Link href={`/dashboard/agentes/conductores/configuracion${sufijo}#cfg-preflight`} className="rv-cd__enlace">{c}</Link> })}
+    </LineaEstado>
   );
 }

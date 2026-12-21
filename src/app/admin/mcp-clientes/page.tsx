@@ -3,7 +3,7 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import { listarClientesPendientes, type ClienteParaRevision } from '@/lib/mcp/oauth';
 import { logger } from '@/lib/logger';
 import { fechaHoraMx } from '@/lib/formato';
-import { Aviso, EstadoError, EstadoVacio, FormaConAviso, Tarjeta, type ResultadoAccion } from '@/app/ui-v2/componentes';
+import { EstadoError, EstadoVacio, FormaConAviso, Tarjeta, type ResultadoAccion } from '@/app/ui-v2/componentes';
 import { BarList } from '@/app/ui-v2/graficas';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import { FormaRechazarCliente } from './forma-rechazar';
@@ -58,22 +58,16 @@ export default async function McpClientesPage() {
   const totalTokens = pendientes === null ? null : pendientes.reduce((n, c) => n + (c.tokensVivos ?? 0), 0);
   return (
     <EsqueletoTablaMaestra
-      titulo={t('mcp_clientes.titulo')}
-      apoyo={t('mcp_clientes.apoyo')}
+      titulo={t('f4f.accesos_mcp')}
+      apoyo={pendientes === null ? t('mcp_clientes.apoyo') : t('f4f.accesos_mcp_frase', { n: pendientes.length })}
       etiquetaCifras={t('mcp_clientes.cola')}
       cifras={observadas(uniformes([
-        pendientes === null
-          ? { etiqueta: t('mcp_clientes.por_aprobar'), valor: null, estado: 'error' as const, mensaje: t('mcp_clientes.no_se_pudo_leer_corto') }
-          : { etiqueta: t('mcp_clientes.por_aprobar'), valor: pendientes.length, formato: 'entero' as const, tono: pendientes.length > 0 ? 'warn' as const : undefined },
+        // «Por aprobar» va en la frase; si la cola no se pudo leer, la cifra lo dice.
+        ...(pendientes === null ? [{ etiqueta: t('mcp_clientes.por_aprobar'), valor: null, estado: 'error' as const, mensaje: t('mcp_clientes.no_se_pudo_leer_corto') }] : []),
         totalTokens === null
           ? { etiqueta: t('mcp_clientes.accesos_vivos'), valor: null, estado: 'error' as const, mensaje: t('mcp_clientes.no_se_pudo_leer_corto') }
           : { etiqueta: t('mcp_clientes.accesos_vivos'), valor: totalTokens, formato: 'entero' as const, nota: t('mcp_clientes.accesos_nota') },
       ]), ti('a1r4.observado'))}
-      avisos={(
-        <Aviso tono="info">
-          {t('mcp_clientes.aviso')}
-        </Aviso>
-      )}
     >
       {pendientes === null ? (
         <EstadoError reintentar>{t('mcp_clientes.error_lectura')}</EstadoError>
@@ -122,6 +116,6 @@ export default async function McpClientesPage() {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getT('resto');
-  return { title: t('ctl.mcp_meta') };
+  const { t } = await getT('admin_sistema');
+  return { title: t('f4f.accesos_mcp') };
 }

@@ -23,6 +23,7 @@ vi.mock('next/navigation', () => ({
 
 const { default: SidebarNav, SidebarAbajo } = await import('./sidebar-nav');
 const { puedeVerRuta, RUTAS_PERFIL_CINCO_AGENTES, rutaProximamente } = await import('@/lib/auth/visibilidad');
+const { RETIRADAS_DEL_CLIENTE } = await import('@/lib/auth/retiradas_cliente');
 
 const hrefsDe = (html: string) => [...new Set([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]))];
 
@@ -79,9 +80,17 @@ describe('diferencias entre roles (fotografía del 28-oct-2026; si cambia a prop
       expect(e, h).not.toContain(h);
   });
 
-  it('solo el dueño administra: conexiones, usuarios y llaves', () => {
+  it('solo el dueño administra: conexiones y usuarios (las llaves de API se retiraron del cliente)', () => {
     const d = menuCompleto('flota_admin');
-    for (const h of ['/dashboard/conexiones', '/dashboard/usuarios', '/dashboard/llaves-api']) expect(d, h).toContain(h);
+    for (const h of ['/dashboard/conexiones', '/dashboard/usuarios']) expect(d, h).toContain(h);
+  });
+
+  it('ninguna pantalla retirada del cliente (Fase 4d) aparece en su menú: solo redirigen; el superadmin las sigue viendo', () => {
+    for (const rol of ['flota_admin', 'encargado', 'contador']) {
+      const m = menuCompleto(rol);
+      for (const h of RETIRADAS_DEL_CLIENTE) expect(m, `${rol} ${h}`).not.toContain(h);
+    }
+    expect(menuCompleto('superadmin')).toContain('/dashboard/llaves-api');
   });
 
   it('el contador no ve despacho', () => {

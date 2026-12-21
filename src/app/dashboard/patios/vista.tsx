@@ -1,5 +1,5 @@
 import { TarjetaTabla } from '../bloque';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
+import { frasePatios } from '../frases-operacion';
 import { cifrasUniformes } from '../formato';
 import Link from 'next/link';
 import { numero } from '@/lib/formato';
@@ -90,7 +90,8 @@ export function VistaPatios({ tr = TR_OPERACION_ES,
     });
   }
   // Cifras sobre los patios que SÍ se leyeron; si la lista no se pudo leer no hay tira (nunca ceros de relleno).
-  const cifras: PropsCifra[] | undefined = ilegible ? undefined : [
+  // Con uno o ningún patio la tira no dice nada que la frase no diga: solo se pinta desde dos patios (01-clientes.md).
+  const cifras: PropsCifra[] | undefined = ilegible || lista.length < 2 ? undefined : [
     { etiqueta: t('patios.kpi'), valor: lista.length, info: 'patios.lista' },
     { etiqueta: t('patios.col.operadores'), valor: lista.reduce((n, p) => n + p.operadores, 0), info: 'patios.lista' },
     { etiqueta: t('patios.col.unidades'), valor: lista.reduce((n, p) => n + p.unidades, 0), info: 'patios.lista' },
@@ -99,14 +100,13 @@ export function VistaPatios({ tr = TR_OPERACION_ES,
   return (
     <EsqueletoTablaMaestra
       titulo={t('patios.titulo')}
-      apoyo={t('patios.apoyo')}
+      apoyo={frasePatios(ilegible ? null : { patios: lista.length, operadores: lista.reduce((n, p) => n + p.operadores, 0), unidades: lista.reduce((n, p) => n + p.unidades, 0) }, tr)}
       acciones={puedeAdministrar ? (
         <CajonAlta id="crear" titulo={t('patios.crear.titulo')} disparador={t('patios.crear.titulo')} primario>
           <FormaNuevoPatio accion={crear} />
         </CajonAlta>
       ) : undefined}
       cifras={cifrasUniformes(cifras)}
-      selloCifras={selloHoy(t('patios.tarjeta'))}
       avisos={(
         <AvisoCompacto tono="info"
           resumen={<>{t('patios.aviso')}

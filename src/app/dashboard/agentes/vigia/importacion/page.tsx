@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { destinoRetiradaParaCliente } from '@/lib/auth/retiradas_cliente';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
@@ -91,6 +92,9 @@ async function calcular(fd: FormData): Promise<ResultadoImportacion> {
 export default async function PaginaImportacionVigia({ searchParams }: { searchParams: Promise<Busqueda> }) {
   const sp = await searchParams;
   const { rol, tenantId } = await resolverTenantEfectivo(RUTA, sp);
+  // Retirada del cliente (Fase 4d): rebota a su lugar natural; solo el superadmin la sigue abriendo.
+  const retirada = destinoRetiradaParaCliente(RUTA, rol);
+  if (retirada) redirect(`${retirada}${sufijoTenant(sp)}`);
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
 
   async function calcularAccion(_p: ResultadoImportacion, fd: FormData): Promise<ResultadoImportacion> {

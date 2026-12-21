@@ -140,10 +140,13 @@ describe('gestión del equipo: baja, rol y reenvío', () => {
     expect(html).not.toContain('Dar de baja');
   });
 
-  it('la pantalla dice que hay bitácora y revocación de sesión — porque las hay', () => {
+  // Fase 4d: el párrafo largo sobre aislamiento, bitácora y revocación se retiró (textos largos fuera); la bitácora y la
+  // revocación siguen existiendo en el código, y la frase de arriba dice cuántas personas entran hoy.
+  it('Fase 4d: sin el párrafo largo; la frase cuenta quién entra hoy y el equipo va antes que invitar', () => {
     const html = pintar({ usuarios: [CONTADOR_CON_TEL], puedeInvitar: true });
-    expect(html).toContain('bitácora de auditoría');
-    expect(html).toContain('su sesión se revoca');
+    expect(html).not.toContain('El aislamiento no depende de esconder botones');
+    expect(html).toContain('1 persona entra hoy a este panel.');
+    expect(html.indexOf('Tu equipo')).toBeLessThan(html.indexOf('Invitar integrante'));
   });
 });
 

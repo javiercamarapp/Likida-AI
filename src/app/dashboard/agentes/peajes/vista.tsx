@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Inbox, CircleCheck, CircleAlert, CircleSlash, FileDown, FileSpreadsheet, Settings2 } from 'lucide-react';
+import { ArrowRight, Inbox, CircleCheck, CircleAlert, CircleSlash, FileDown, FileSpreadsheet } from 'lucide-react';
 import type { ConciliacionConsolidado, ColaPorConciliar, DesgloseRecibido } from '@/lib/likida/analytics';
 
 // SOLO tipos: el módulo importa supabaseAdmin y no debe entrar al bundle de la vista.
@@ -26,7 +26,8 @@ import {
 import { VacioAgente } from '../vacio-agente';
 import './peajes.css';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { TR_ES, rico, type TrAgentes, selloHoyTr, type TAgentes } from '../i18n-agentes';
+import { TR_ES, rico, type TrAgentes, type TAgentes } from '../i18n-agentes';
+import { fraseDelDiaPeajes } from './frase-dia';
 
 /** Sin perfil: todo se pinta (valor local para no importar el módulo de servidor). */
 const SUPERFICIE_TODA: SuperficiePeajes = { estimulo: true, cfdiYTickets: true, bitacoraEstimulo: true, gps: true, cursos: true };
@@ -60,6 +61,7 @@ export function VistaAgentePeajes({
   conciliacion, lineas, desgloses, peajeAcreditable, sufijo, subirDesglose, ejecutarAhora,
   desglosesProveedor, desgloseSeleccionado, detalleSeleccionado, evidenciaGps, verificacion, importarDesglose, conciliarDesglose,
   anularDesglose, puedeAnular = false, declararPeriodo, periodoOficial = null, notificaciones, revisionCobros, datosFaltantes, superficie = SUPERFICIE_TODA, tr = TR_ES,
+  reclamosAbiertos = null,
 }: {
   conciliacion: ConciliacionConsolidado | null;
   // FE-10: `ColaPorConciliar`, no `LineaPorConciliar[]` a secas — sin el
@@ -102,15 +104,24 @@ export function VistaAgentePeajes({
   datosFaltantes?: ResultadoDatosFaltantes | null;
   /** T-A2-31: qué partes del stand-by se pintan. Sin la prop (sin perfil) se pinta todo; con perfil `cinco_agentes` ninguna. */
   superficie?: SuperficiePeajes; tr?: TrAgentes;
+  /** Reclamos de peaje abiertos de la flota (de `listarReclamos`), para la frase del día. `null` = no se leyó: la frase lo omite. */
+  reclamosAbiertos?: number | null;
 }) {
   const { t: tx } = tr;
   const total = conciliacion ? conciliacion.conciliadas + conciliacion.porConciliar + conciliacion.sinMatch : 0;
   const pct = conciliacion && total > 0 ? Math.round((conciliacion.conciliadas / total) * 100) : null;
+  // La frase del día, con lo que la página YA leyó: las líneas que esperan a una persona (cola del estado de cuenta, si el perfil
+  // la pinta, más los cruces del proveedor que no cuadran o no tienen contraparte) y los archivos importados. Una lectura caída
+  // vuelve `null` la suma entera: nunca se suma un cero en lugar de lo que no se leyó.
+  const pendientesDesglose = desglosesProveedor === null ? null : desglosesProveedor.reduce((s, d) => s + d.noCuadra + d.sinContraparte, 0);
+  const porRevisar = superficie.cfdiYTickets ? sumaONull(lineas === null ? null : lineas.total, pendientesDesglose) : pendientesDesglose;
+  const archivos = superficie.cfdiYTickets ? sumaONull(desgloses === null ? null : desgloses.length, desglosesProveedor === null ? null : desglosesProveedor.length) : (desglosesProveedor === null ? null : desglosesProveedor.length);
+  const frase = fraseDelDiaPeajes({ porRevisar, archivos, reclamos: reclamosAbiertos }, tr.idioma, tx);
 
   return (
     <EsqueletoTablaMaestra
       titulo={tx('peajes.vista.conciliacion_de_peajes')}
-      apoyo={tx('peajes.vista.el_estado_de_cuenta_del')}
+      apoyo={frase}
       cifras={superficie.cfdiYTickets ? [
         { etiqueta: tx('peajes.vista.lineas_conciliadas'), info: 'peajes.lineas_conciliadas', valor: conciliacion ? numero(conciliacion.conciliadas) : null,
           nota: pct !== null ? tx('peajes.vista.del_estado_de_cuenta', { pct: numero(pct) }) : tx('peajes.vista.aun_sin_estados_de_cuenta') },
@@ -122,128 +133,59 @@ export function VistaAgentePeajes({
           nota: tx('peajes.vista.cfdi_consolidados_recibidos') },
       ] : cifrasDesglose(desglosesProveedor, tx)}
       etiquetaCifras={tx('peajes.vista.conciliacion_de_peajes')}
-      selloCifras={selloHoyTr(tr, tx('peajes.vista.estados_de_cuenta_de_peaje'))}
     >
 
       <div className="rv-ag-pila">
-      {/* ── La ingesta: el ritual del PoC (CFDI consolidado: stand-by con perfil) ── */}
-      {superficie.cfdiYTickets && (<>
-      <Tarjeta titulo={tx('peajes.vista.subir_estado_de_cuenta')} info="peajes.subir_estado_cuenta">
-        <p className="rv-pj-sub">
-          {tx('peajes.vista.el_xml_del_cfdi_consolidado')}
-        </p>
-        <SubirDesglose subirDesglose={subirDesglose} />
+      {/* ── 1 · Lo que espera a una persona: la cola del estado de cuenta (CFDI consolidado: stand-by con perfil) ── */}
+      {superficie.cfdiYTickets && (
+      <Tarjeta
+        titulo={tx('peajes.vista.esperan_a_un_humano_2')} info="peajes.esperan_humano"
+        acciones={superficie.cfdiYTickets && (lineas?.length ?? 0) > 0 ? (
+          <Link href={`/dashboard/combustible-casetas${sufijo}`} className="rv-pj-enlace">
+            {rico(tx('peajes.vista.resolver_en_la_mesa'), { el: <Icono icono={ArrowRight} tam={14} /> })}
+          </Link>
+        ) : undefined}
+      >
+        <div>
+          {/* FE-10: `.total` (medido, `count: 'exact'`), no `.length`
+              (tope 200) — a un TAG de 800 tractos, decenas de miles de
+              cruces/mes topan la mesa en "200 pendientes" cuando hay
+              muchas más. */}
+          <BotonEjecutar ejecutarAhora={ejecutarAhora} pendientes={lineas === null ? null : lineas.total} />
+        </div>
+        {lineas === null ? (
+          <EstadoError compacto>{tx('peajes.vista.no_se_pudo_leer_la')}</EstadoError>
+        ) : lineas.length === 0 ? (
+          <VacioAgente icono={Inbox} titulo={tx('peajes.vista.nada_espera_a_un_humano')} />
+        ) : (
+          <ul className="rv-pj-lista">
+            {lineas.slice(0, 6).map((l) => (
+              <li key={l.id} className="rv-pj-lista__fila">
+                <span className="rv-pj-apagado rv-pj-fijo">{l.fecha ? fechaCorta(l.fecha, tr.idioma) : 'sin fecha'}</span>
+                <span className="rv-pj-corto" title={l.descripcion ?? undefined}>{l.descripcion ?? tx('peajes.vista.sin_descripcion')}</span>
+                <span className="rv-pj-der rv-pj-fijo rv-ag-num">{mxn(l.monto, tr.idioma)}</span>
+                <span className="rv-pj-fijo rv-pj-nota">
+                  {l.candidatos.length === 0 ? 'sin candidatos' : `${numero(l.candidatos.length)} candidato${l.candidatos.length === 1 ? '' : 's'}`}
+                </span>
+              </li>
+            ))}
+            {lineas.total > 6 && (
+              <li className="rv-pj-nota">{tx('peajes.vista.y_mas_en_la_mesa', { v0: numero(lineas.total - 6) })}</li>
+            )}
+          </ul>
+        )}
       </Tarjeta>
+      )}
 
-      <FilaTarjetas variante="6-6">
-        {/* La cola honesta */}
-        <Tarjeta
-          titulo={tx('peajes.vista.esperan_a_un_humano_2')} info="peajes.esperan_humano"
-          acciones={superficie.cfdiYTickets && (lineas?.length ?? 0) > 0 ? (
-            <Link href={`/dashboard/combustible-casetas${sufijo}`} className="rv-pj-enlace">
-              {rico(tx('peajes.vista.resolver_en_la_mesa'), { el: <Icono icono={ArrowRight} tam={14} /> })}
-            </Link>
-          ) : undefined}
-        >
-          <p className="rv-pj-sub">
-            {tx('peajes.vista.lineas_del_estado_de_cuenta')}
-          </p>
-          <div>
-            {/* FE-10: `.total` (medido, `count: 'exact'`), no `.length`
-                (tope 200) — a un TAG de 800 tractos, decenas de miles de
-                cruces/mes topan la mesa en "200 pendientes" cuando hay
-                muchas más. */}
-            <BotonEjecutar ejecutarAhora={ejecutarAhora} pendientes={lineas === null ? null : lineas.total} />
-          </div>
-          {lineas === null ? (
-            <EstadoError compacto>{tx('peajes.vista.no_se_pudo_leer_la')}</EstadoError>
-          ) : lineas.length === 0 ? (
-            <VacioAgente icono={Inbox} titulo={tx('peajes.vista.nada_espera_a_un_humano')}>
-              {tx('peajes.vista.cada_linea_nueva_que_el')}
-            </VacioAgente>
-          ) : (
-            <ul className="rv-pj-lista">
-              {lineas.slice(0, 6).map((l) => (
-                <li key={l.id} className="rv-pj-lista__fila">
-                  <span className="rv-pj-apagado rv-pj-fijo">{l.fecha ? fechaCorta(l.fecha, tr.idioma) : 'sin fecha'}</span>
-                  <span className="rv-pj-corto" title={l.descripcion ?? undefined}>{l.descripcion ?? tx('peajes.vista.sin_descripcion')}</span>
-                  <span className="rv-pj-der rv-pj-fijo rv-ag-num">{mxn(l.monto, tr.idioma)}</span>
-                  <span className="rv-pj-fijo rv-pj-nota">
-                    {l.candidatos.length === 0 ? 'sin candidatos' : `${numero(l.candidatos.length)} candidato${l.candidatos.length === 1 ? '' : 's'}`}
-                  </span>
-                </li>
-              ))}
-              {lineas.total > 6 && (
-                <li className="rv-pj-nota">{tx('peajes.vista.y_mas_en_la_mesa', { v0: numero(lineas.total - 6) })}</li>
-              )}
-            </ul>
-          )}
-        </Tarjeta>
-
-        {/* Bitácora de desgloses */}
-        <Tarjeta titulo={tx('peajes.vista.estados_de_cuenta_recibidos')} info="peajes.estados_recibidos">
-          <p className="rv-pj-sub">{tx('peajes.vista.cada_consolidado_con_el_saldo')}</p>
-          {desgloses === null ? (
-            <EstadoError compacto>{tx('peajes.vista.no_se_pudo_leer_la_2')}</EstadoError>
-          ) : desgloses.length === 0 ? (
-            <VacioAgente icono={Inbox} titulo={tx('peajes.vista.aun_sin_estados_de_cuenta_2')}>
-              {tx('peajes.vista.subelo_arriba_o_reenvialo_por')}
-            </VacioAgente>
-          ) : (
-            <ul className="rv-pj-lista">
-              {desgloses.map((d) => (
-                <li key={d.cfdiXmlId} className="rv-pj-lista__fila">
-                  <span className="rv-ag-num rv-pj-nota rv-pj-fijo">{d.uuidCorto}</span>
-                  <span className="rv-pj-apagado rv-pj-fijo">{d.recibido ? fechaCorta(d.recibido, tr.idioma) : '—'}</span>
-                  {d.parcial && (
-                    <span className="rv-pj-der rv-pj-fijo"
-                      title={tx('peajes.vista.este_estado_de_cuenta_rebasa')}>
-                      <StatusChip tono="warn">{tx('peajes.vista.parcial')}</StatusChip>
-                    </span>
-                  )}
-                  <span className={`${d.parcial ? '' : 'rv-pj-der '}rv-pj-fijo rv-ag-num`}>{d.parcial ? '≥ ' : ''}{mxn(d.monto, tr.idioma)}</span>
-                  <span className="rv-pj-fijo rv-pj-conteo" data-tono="ok">
-                    <Icono icono={CircleCheck} tam={14} /> {numero(d.conciliadas)}
-                  </span>
-                  {d.porConciliar > 0 && (
-                    <span className="rv-pj-fijo rv-pj-conteo" data-tono="warn">
-                      <Icono icono={CircleAlert} tam={14} /> {numero(d.porConciliar)}
-                    </span>
-                  )}
-                  {d.sinMatch > 0 && (
-                    <span className="rv-pj-fijo rv-pj-conteo">
-                      <Icono icono={CircleSlash} tam={14} /> {numero(d.sinMatch)}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Tarjeta>
-      </FilaTarjetas>
-
-      </>)}
-
-      {/* ── El desglose del PROVEEDOR (F5, PoC): tres cubetas y bitácora ── */}
+      {/* ── 2 · Los desgloses del PROVEEDOR (F5): la tabla, el detalle del abierto y sus tres cubetas ── */}
       <Tarjeta
         titulo={tx('peajes.vista.desglose_del_proveedor_de_peaje')} info="peajes.desglose_proveedor"
       >
-        {/* La acción larga va en el cuerpo y no en la cabecera: en móvil partía el título y dejaba el «i» solo en su renglón. */}
-        <div className="rv-pj-cab-acc">
-          <BotonEnlace href={`/dashboard/agentes/peajes/configuracion${sufijo}`} tamano="sm" icono={<Icono icono={Settings2} tam={14} />}>
-            {tx('peajes.vista.configuracion_tags_casetas_mapeo_de', { v0: superficie.gps ? 'geocercas, ' : '' })}
-          </BotonEnlace>
-        </div>
-        <p className="rv-pj-sub">
-          {rico(tx('peajes.vista.el_excel_csv_o_pdf'), { v0: superficie.gps ? tx('peajes.vista.y_cuando_hay_catalogo_de') : '', b: <b>{tx('peajes.vista.cuadra')}</b>, b2: <b>{tx('peajes.vista.sin_respaldo')}</b>, b3: <b>{tx('peajes.vista.por_verificar')}</b>, v4: superficie.bitacoraEstimulo && tx('peajes.vista.de_lo_que_cuadra_sale') })}
-        </p>
-        <SubirDesgloseProveedor importar={importarDesglose} />
-
         {desglosesProveedor === null ? (
           <EstadoError compacto>{tx('peajes.vista.no_se_pudo_leer_la_3')}</EstadoError>
         ) : desglosesProveedor.length === 0 ? (
           <VacioAgente icono={FileSpreadsheet} titulo={tx('peajes.vista.aun_sin_desgloses_del_proveedor')}>
-            {tx('peajes.vista.subelo_arriba_y_el_cruce')}
+            {tx('peajes.v2.sube_el_desglose')}
           </VacioAgente>
         ) : (
           <div className="rv-pj-desglose">
@@ -360,15 +302,66 @@ export function VistaAgentePeajes({
       {/* ── T-A2-27: la revisión de cobros del archivo abierto, justo debajo de su detalle ── */}
       <RevisionCobros tr={tr} estado={revisionCobros ?? { tipo: 'sin_archivo' }} />
 
+      {/* ── 3 · La carga de archivos: estado de cuenta (stand-by con perfil) y desglose del proveedor ── */}
+      <FilaTarjetas variante={superficie.cfdiYTickets ? '6-6' : '12'}>
+        {superficie.cfdiYTickets && (
+          <Tarjeta titulo={tx('peajes.vista.subir_estado_de_cuenta')} info="peajes.subir_estado_cuenta">
+            <SubirDesglose subirDesglose={subirDesglose} />
+          </Tarjeta>
+        )}
+        <Tarjeta titulo={tx('peajes.v2.subir_desglose')} info="peajes.desglose_proveedor">
+          <SubirDesgloseProveedor importar={importarDesglose} />
+        </Tarjeta>
+      </FilaTarjetas>
+
+      {/* ── 4 · Lo histórico: estados de cuenta recibidos, datos que faltan y el estímulo ── */}
+      {superficie.cfdiYTickets && (
+      <Tarjeta titulo={tx('peajes.vista.estados_de_cuenta_recibidos')} info="peajes.estados_recibidos">
+        {desgloses === null ? (
+          <EstadoError compacto>{tx('peajes.vista.no_se_pudo_leer_la_2')}</EstadoError>
+        ) : desgloses.length === 0 ? (
+          <VacioAgente icono={Inbox} titulo={tx('peajes.vista.aun_sin_estados_de_cuenta_2')}>
+            {tx('peajes.v2.sube_el_estado')}
+          </VacioAgente>
+        ) : (
+          <ul className="rv-pj-lista">
+            {desgloses.map((d) => (
+              <li key={d.cfdiXmlId} className="rv-pj-lista__fila">
+                <span className="rv-ag-num rv-pj-nota rv-pj-fijo">{d.uuidCorto}</span>
+                <span className="rv-pj-apagado rv-pj-fijo">{d.recibido ? fechaCorta(d.recibido, tr.idioma) : '—'}</span>
+                {d.parcial && (
+                  <span className="rv-pj-der rv-pj-fijo"
+                    title={tx('peajes.vista.este_estado_de_cuenta_rebasa')}>
+                    <StatusChip tono="warn">{tx('peajes.vista.parcial')}</StatusChip>
+                  </span>
+                )}
+                <span className={`${d.parcial ? '' : 'rv-pj-der '}rv-pj-fijo rv-ag-num`}>{d.parcial ? '≥ ' : ''}{mxn(d.monto, tr.idioma)}</span>
+                <span className="rv-pj-fijo rv-pj-conteo" data-tono="ok">
+                  <Icono icono={CircleCheck} tam={14} /> {numero(d.conciliadas)}
+                </span>
+                {d.porConciliar > 0 && (
+                  <span className="rv-pj-fijo rv-pj-conteo" data-tono="warn">
+                    <Icono icono={CircleAlert} tam={14} /> {numero(d.porConciliar)}
+                  </span>
+                )}
+                {d.sinMatch > 0 && (
+                  <span className="rv-pj-fijo rv-pj-conteo">
+                    <Icono icono={CircleSlash} tam={14} /> {numero(d.sinMatch)}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Tarjeta>
+      )}
+
       {/* ── Qué datos faltan para conciliar y reclamar (catálogo + últimos archivos; no lee correos) ── */}
       {datosFaltantes !== undefined && <DatosFaltantes tr={tr} datos={datosFaltantes} />}
 
       {/* ── El estímulo de peaje: cada renglón dice lo que su ficha sostiene ── */}
       {superficie.estimulo && (
       <Tarjeta titulo={tx('peajes.vista.el_estimulo_de_peaje_hasta')} info="peajes.estimulo">
-        <p className="rv-pj-sub">
-          {tx('peajes.vista.la_ley_otorga_un_acreditamiento')}
-        </p>
         <div className="rv-pj-requisitos">
           <Requisito tono="ok" texto={tx('peajes.vista.fr_ii_bitacora_de_viaje')} />
           <Requisito tono="ok" texto={tx('peajes.vista.fr_iv_factor_0_5')} />
@@ -393,6 +386,13 @@ export function VistaAgentePeajes({
       <span className="rv-ag-sin-filete-marca" hidden aria-hidden="true" />
     </EsqueletoTablaMaestra>
   );
+}
+
+/** Suma de lecturas: si alguna no se pudo leer, la suma tampoco existe (jamás se rellena con cero). */
+function sumaONull(...xs: (number | null)[]): number | null {
+  let s = 0;
+  for (const x of xs) { if (x === null) return null; s += x; }
+  return s;
 }
 
 /** La tira de la ventana cuando el perfil no pinta el estado de cuenta consolidado (cinco_agentes): sale SOLO de los desgloses importados,
@@ -452,7 +452,7 @@ function EstadoConciliado({ v, tr = TR_ES }: { v: { resumen: ResumenVerificacion
   const r = v.resumen;
   return (
     <div className="rv-pj-conciliado rv-ag-sin-filete">
-      <TiraCifras sello={selloHoyTr(tr, tx('peajes.vista.estados_de_cuenta_de_peaje'))}>
+      <TiraCifras>
         <Cifra etiqueta={tx('peajes.vista.cuadran')} info="peajes.cuadran" valor={numero(r.cuadra)} nota={mxn(r.montoCuadra, tr.idioma)} />
         <Cifra etiqueta={tx('peajes.vista.por_verificar_2')} info="peajes.por_verificar" valor={numero(r.porVerificar)} nota={tx('peajes.vista.el_dato_no_alcanza_o', { montoPorVerificar: mxn(r.montoPorVerificar, tr.idioma) })} tono={r.porVerificar > 0 ? 'warn' : undefined} />
         <Cifra etiqueta={tx('peajes.vista.sin_respaldo_2')} info="peajes.sin_respaldo" valor={numero(r.sinRespaldo)} nota={tx('peajes.vista.no_es_acusacion', { montoSinRespaldo: mxn(r.montoSinRespaldo, tr.idioma) })} tono={r.sinRespaldo > 0 ? 'bad' : undefined} />

@@ -233,10 +233,13 @@
 }
 [data-ui="v2"] .rv-chip[data-tam="estado"] { min-height: 22px; padding: 1px 10px; }
 [data-ui="v2"] .rv-chip[data-tam="delta"] { min-height: 20px; padding: 0 8px; }
-[data-ui="v2"] .rv-chip[data-tono="ok"] { background: var(--okbg, var(--canvas)); color: var(--ok, var(--ink)); border-color: transparent; }
-[data-ui="v2"] .rv-chip[data-tono="warn"] { background: var(--warnbg, var(--canvas)); color: var(--warn, var(--ink)); border-color: transparent; }
-[data-ui="v2"] .rv-chip[data-tono="bad"] { background: var(--badbg, var(--canvas)); color: var(--bad, var(--ink)); border-color: transparent; }
-[data-ui="v2"] .rv-chip[data-tono="info"] { background: var(--infobg, var(--canvas)); color: var(--info, var(--ink)); border-color: transparent; }
+/* Chip con tono (pulido 21-dic-2026): sin relleno de color. Texto gris oscuro y un punto con el tono delante (como la línea de estado). */
+[data-ui="v2"] .rv-chip[data-tono]:not([data-tono="neutral"]) { background: transparent; color: var(--ink2, var(--ink)); border-color: transparent; padding-inline: 0; }
+[data-ui="v2"] .rv-chip[data-tono]:not([data-tono="neutral"])::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+[data-ui="v2"] .rv-chip[data-tono="ok"]::before { background: var(--ok); }
+[data-ui="v2"] .rv-chip[data-tono="warn"]::before { background: var(--warn); }
+[data-ui="v2"] .rv-chip[data-tono="bad"]::before { background: var(--bad); }
+[data-ui="v2"] .rv-chip[data-tono="info"]::before { background: var(--muted); }
 [data-ui="v2"] .rv-chip__punto { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--cat, var(--muted)); }
 [data-ui="v2"] .rv-chip[data-categoria] { border-color: transparent; background: var(--sf, var(--canvas)); color: var(--tx, var(--ink)); }
 [data-ui="v2"] .rv-chip[data-categoria="1"] { --cat: var(--chart-1, var(--muted)); --sf: var(--soft-1, var(--canvas)); --tx: var(--ink-1, var(--ink)); }
@@ -247,16 +250,20 @@
 [data-ui="v2"] .rv-chip[data-categoria="6"] { --cat: var(--chart-6, var(--muted)); --sf: var(--soft-6, var(--canvas)); --tx: var(--ink-6, var(--ink)); }
 [data-ui="v2"] .rv-chip[data-categoria="7"] { --cat: var(--chart-7, var(--muted)); --sf: var(--soft-7, var(--canvas)); --tx: var(--ink-7, var(--ink)); }
 [data-ui="v2"] .rv-chip[data-categoria="8"] { --cat: var(--chart-8, var(--muted)); --sf: var(--soft-8, var(--canvas)); --tx: var(--ink-8, var(--ink)); }
+/* Aviso = LÍNEA DE ESTADO (pulido 21-dic-2026, lenguaje de `LineaEstado` de la fase 4b): sin recuadro ni relleno de color. Texto gris, el titular en
+   tinta y el icono pequeño con el tono (la forma del icono distingue el tono: nunca color solo). Solo el error bloqueante se realza, con borde y sin
+   relleno. Los toasts flotan: conservan una tarjeta blanca (overlay.css). */
 [data-ui="v2"] .rv-aviso {
-  display: flex; align-items: flex-start; gap: 10px; padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--info, var(--muted)) 24%, transparent); border-radius: 8px;
-  background: var(--infobg, var(--canvas)); color: var(--info, var(--ink));
-  font-size: 13px; line-height: 1.5;
+  display: flex; align-items: flex-start; gap: 8px; padding: 2px 0;
+  border: 0; border-radius: 0; background: transparent; color: var(--muted);
+  font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;
 }
-[data-ui="v2"] .rv-aviso[data-tono="warn"] { background: var(--warnbg, var(--canvas)); color: var(--warn, var(--ink)); border-color: color-mix(in srgb, var(--warn, var(--muted)) 24%, transparent); }
-[data-ui="v2"] .rv-aviso[data-tono="error"] { background: var(--badbg, var(--canvas)); color: var(--bad, var(--ink)); border-color: color-mix(in srgb, var(--bad, var(--muted)) 28%, transparent); }
-[data-ui="v2"] .rv-aviso[data-tono="ok"] { background: var(--okbg, var(--canvas)); color: var(--ok, var(--ink)); border-color: color-mix(in srgb, var(--ok, var(--muted)) 24%, transparent); }
-[data-ui="v2"] .rv-aviso__icono { flex: none; margin-top: 3px; }
+[data-ui="v2"] .rv-aviso[data-tono="error"] { padding: 8px 12px; border: 1px solid var(--bad); border-radius: 8px; color: var(--ink2, var(--ink)); }
+[data-ui="v2"] .rv-aviso__icono { flex: none; margin-top: 3px; color: var(--muted); }
+[data-ui="v2"] .rv-aviso[data-tono="warn"] .rv-aviso__icono { color: var(--warn); }
+[data-ui="v2"] .rv-aviso[data-tono="error"] .rv-aviso__icono { color: var(--bad); }
+[data-ui="v2"] .rv-aviso[data-tono="ok"] .rv-aviso__icono { color: var(--ok); }
+[data-ui="v2"] .rv-aviso__titulo { color: var(--ink); }
 [data-ui="v2"] .rv-aviso__cuerpo { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 [data-ui="v2"] .rv-aviso__titulo { font-weight: 600; }
 [data-ui="v2"] .rv-aviso__acciones { flex: none; display: flex; align-items: center; gap: 8px; }
@@ -274,12 +281,15 @@
 [data-ui="v2"] .rv-encabezado { flex-wrap: wrap; gap: 8px 12px; }
 [data-ui="v2"] .rv-encabezado__acciones { flex-wrap: wrap; }
 }
-[data-ui="v2"] .rv-vacio { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 16px 12px; border: 0; border-radius: 8px; background: transparent; text-align: center; }
-[data-ui="v2"] .rv-vacio[data-pantalla] { gap: 6px; padding: 32px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+/* Vacío = UNA LÍNEA SOBRIA (pulido 21-dic-2026, guía de páginas regla 7): sin caja, sin borde punteado ni filete de color. Título en tinta y, en la
+   misma línea si cabe, qué falta en gris; la acción al final. El de pantalla entera solo lleva más aire arriba. */
+[data-ui="v2"] .rv-vacio { display: flex; flex-flow: row wrap; align-items: baseline; align-content: flex-start; justify-content: flex-start; gap: 2px 8px; padding: 6px 0; border: 0; border-radius: 0; background: transparent; text-align: left; }
+[data-ui="v2"] .rv-vacio[data-pantalla] { gap: 4px 8px; padding: 20px 0; border: 0; border-radius: 0; background: transparent; }
 [data-ui="v2"] .rv-vacio__titulo { margin: 0; font-size: 13px; line-height: 1.4; font-weight: 600; color: var(--ink); }
 [data-ui="v2"] .rv-vacio[data-pantalla] .rv-vacio__titulo { font-size: 15px; }
 [data-ui="v2"] .rv-vacio__texto { margin: 0; max-width: 48ch; font-size: 13px; line-height: 1.45; color: var(--muted); }
-[data-ui="v2"] .rv-vacio__accion { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px 0 0; }
+[data-ui="v2"] .rv-vacio__accion { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin: 0; flex-basis: 100%; }
+[data-ui="v2"] .rv-vacio__icono { display: none; }
 /* Error blando: borde y tinte suaves, icono + texto + UNA acción; nunca un cero (ESTILO §12). */
 [data-ui="v2"] .rv-error { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--bad) 28%, transparent); border-radius: 12px; background: var(--badbg); color: var(--bad); font-size: 13px; line-height: 1.45; }
 [data-ui="v2"] .rv-error[data-compacto] { padding: 8px 12px; border-radius: 8px; }
@@ -419,6 +429,16 @@
 [data-ui="v2"] .rv-filtros__derecha { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
 [data-ui="v2"] .rv-filtros__fuentes { font-size: var(--t-small); color: var(--muted); white-space: nowrap; }
 [data-ui="v2"] .rv-filtros__avanzados { display: grid; gap: 8px; min-width: 260px; }
+/* Móvil (pulido 21-dic-2026, guía de páginas: una columna, nada cortado, sin scroll horizontal): bajo 640 px los filtros ya no se desplazan de lado
+   ni se cortan en el borde («Desde» a medias): se APILAN en filas y cada control cabe en el ancho. «Filtros» y «Limpiar» van al final. */
+@media (max-width: 639.98px) {
+  [data-ui="v2"] .rv-filtros { flex-wrap: wrap; }
+  [data-ui="v2"] .rv-filtros__chips { flex: 1 1 100%; flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
+  [data-ui="v2"] .rv-filtros__chips > * { flex: 0 1 auto; max-width: 100%; min-width: 0; }
+  [data-ui="v2"] .rv-filtros__chips > :is(.rv-fl--buscar, .rv-fl--fecha, .rv-fl--campo) { flex: 1 1 100%; width: auto; }
+  [data-ui="v2"] .rv-filtros__chips > :is(.rv-fl--buscar, .rv-fl--fecha, .rv-fl--campo) input { flex: 1 1 auto; width: auto; min-width: 0; }
+  [data-ui="v2"] .rv-filtros__derecha:empty { display: none; }
+}
 [data-ui="v2"] .rv-fl {
   position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; height: var(--ctl-h, 32px); min-height: var(--ctl-h, 32px); max-width: 100%; padding: 0 10px;
   border: var(--borde-w, 1px) solid var(--btn-borde-sec); border-radius: 8px; background: var(--surface); color: var(--ink);
@@ -553,7 +573,6 @@
 /* Boton de solo icono (11-nov-2026): el mismo .rv-btn de 28 px, cuadrado; siempre con aria-label y Tooltip del sistema. */
 [data-ui="v2"] .rv-btn.rv-btn--icono { width: var(--ctl-h-sm, 28px); min-width: 0; padding: 0; justify-content: center; }
 @media (max-width: 820px) { [data-ui="v2"] .rv-btn.rv-btn--icono { width: 36px; } }
-[data-ui="v2"] .rv-aviso { padding: 10px 14px; }
 
 /* Ronda 7: cifras en v2 con la fuente del sistema y numerales tabulares (como Rovaq). */
 [data-ui="v2"] .cifra-mono { font-family: var(--font-sans-ui, inherit); font-variant-numeric: tabular-nums; letter-spacing: 0; }

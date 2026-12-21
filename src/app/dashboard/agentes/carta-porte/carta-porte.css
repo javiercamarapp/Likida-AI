@@ -40,10 +40,10 @@
 .rv-ag-num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 
 /* Rovaq: los bloques de una tabla maestra se apilan a 12 px (el contenedor no los separaba y las tarjetas quedaban pegadas) y el vacío de una tarjeta
-   es la caja punteada de `ac-vacio` (1 px, radio 8, padding 20/14), no un hueco alto sin borde. Se repite en el CSS de cada agente para que lo
+   es una línea sobria (sin caja punteada, 6 px arriba y abajo: el vacío de LineaEstado, 21-dic), no un hueco alto. Se repite en el CSS de cada agente para que lo
    cargue su ruta (pedido_compartido: llevarlo a esqueletos.css y a EstadoVacio). */
 [data-ui="v2"] .rv-esq--tabla > .rv-esq__tabla { display: grid; gap: var(--sp-gap, 12px); }
-[data-ui="v2"] .rv-tarjeta[data-estado="vacio"] > .rv-tarjeta__cuerpo > .rv-vacio { border: 1px dashed var(--line2, var(--line)); border-radius: 8px; padding: 20px 14px; max-height: none; }
+[data-ui="v2"] .rv-tarjeta[data-estado="vacio"] > .rv-tarjeta__cuerpo > .rv-vacio { border: 0; border-radius: 0; padding: 6px 0; max-height: none; }
 
 /* Columnas iguales en tarjeta (Rovaq): cada una es una ficha de la MISMA altura, no un bloque suelto de alto desigual. */
 .rv-cp__tres { align-items: stretch; }
@@ -55,3 +55,16 @@
 .rv-cp__pila > .rv-btn, .rv-cp__pila > button[type="submit"], .rv-cp__bloque .rv-cp__pila > .rv-btn { justify-self: start; width: auto; }
 /* Las columnas de «Cómo mandarme documentos» miden lo que mide su contenido (no se estiran a la del buzón). */
 .rv-cp__tres { align-items: start; }
+/* Rediseño estilo Skipper: un aviso es UNA línea gris con un punto de señal (el color solo en el punto, nunca de fondo). */
+.rv-cp__linea { margin: 0; font-size: var(--t-small, 12px); color: var(--muted); line-height: 1.5; }
+p.rv-cp__linea, .rv-cp__linea-cab { display: block; }
+.rv-cp__linea-cab { cursor: pointer; list-style: none; }
+.rv-cp__linea-cab::-webkit-details-marker { display: none; }
+.rv-cp__linea[open] > .rv-cp__linea-cab { margin-bottom: 6px; }
+.rv-cp__punto { flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transform: translateY(-1px); }
+.rv-cp__punto[data-tono="warn"] { background: var(--warn); }
+.rv-cp__punto[data-tono="bad"] { background: var(--bad); }
+.rv-cp__rotulo-linea { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--ink); }
+
+/* El punto va en línea con el texto: un aviso largo se parte como párrafo, sin dejar el punto solo en su renglón. */
+.rv-cp__punto { margin-right: 6px; vertical-align: middle; }

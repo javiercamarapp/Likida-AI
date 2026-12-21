@@ -68,8 +68,10 @@ export interface ExtraAgenteLiquidacion {
  * consultas, cada una con un esqueleto de su alto.
  */
 export function VistaAgenteLiquidacion({
-  kpis, liquidaciones, cola, extra, sufijo, notificaciones, externas, atencion, tr = TR_ES,
+  kpis, liquidaciones, cola, extra, sufijo, notificaciones, externas, atencion, frase, tr = TR_ES,
 }: {
+  /** Fase 4a: la frase del día con las cifras de ahora, primera línea bajo el título. */
+  frase?: React.ReactNode;
   /** 30-nov-2026: «N necesitan atención», el enlace a la bandeja (sin depender del canal de la flota). */
   atencion?: React.ReactNode;
   /** Primario: falla CERRADO. Su bloque enseña `EstadoError` — nunca un
@@ -95,7 +97,8 @@ export function VistaAgenteLiquidacion({
 }) {
   const { t: tx } = tr;
   return (
-    <MarcoPagina className="rv-ag-sin-filete" titulo={tx('liquidacion.vista.liquidacion_automatica')} apoyo={tx('liquidacion.vista.el_agente_arma_la_liquidacion')} acciones={atencion}>
+    <MarcoPagina className="rv-ag-sin-filete" titulo={tx('liquidacion.vista.liquidacion_automatica')} acciones={atencion}>
+      {frase}
 
       <Bloque mensaje={tx('liquidacion.vista.no_se_pudieron_leer_los')} esqueleto={<EsqCifrasV2 n={4} />}>
         <BloqueKpis kpis={kpis} />

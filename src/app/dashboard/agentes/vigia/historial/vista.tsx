@@ -31,6 +31,23 @@ function duracion(min: number | null): string {
   return `${numero(Math.floor(min / 60))} h ${numero(min % 60)} min`;
 }
 
+/** La frase del día del Histórico (Fase 4d): grupos marcados, cuántos son críticos y cuánto histórico hay subido. */
+export function fraseHistorial(
+  grupos: ReadonlyArray<{ critico: boolean }> | null, reporte: { mensajes: number } | null, tr: TrAgentes = TR_ES,
+): string {
+  const { t: tx } = tr;
+  if (grupos === null) return tx('rest.marca_los_grupos_de_whatsapp_de');
+  if (grupos.length === 0) return tx('f4d.historial.sin_grupos');
+  const criticos = grupos.filter((g) => g.critico).length;
+  const base = tx('f4d.historial.grupos', {
+    grupos: grupos.length === 1 ? tx('f4d.historial.grupo_uno') : tx('f4d.historial.grupos_n', { n: numero(grupos.length) }),
+    criticos: criticos === 0 ? tx('f4d.historial.criticos_0') : criticos === 1 ? tx('f4d.historial.criticos_1') : tx('f4d.historial.criticos_n', { n: numero(criticos) }),
+  });
+  return reporte && reporte.mensajes > 0
+    ? `${base} ${tx('f4d.historial.mensajes', { mensajes: numero(reporte.mensajes) })}`
+    : `${base} ${tx('f4d.historial.sin_historico')}`;
+}
+
 export function VistaHistorialVigia({ sufijo, grupos, clientes, reporte, pendientes, grupoElegido, truncado, umbralMin, puedeEditar, puedeAprobar, rapidas, acciones, standby = false, tr = TR_ES }: {
   /** T-A4-32: perfil cinco_agentes → las respuestas rápidas (stand-by) no se muestran ni se aprueban. */
   standby?: boolean;
@@ -76,11 +93,10 @@ export function VistaHistorialVigia({ sufijo, grupos, clientes, reporte, pendien
   return (
     <EsqueletoTablaMaestra
       titulo={tx('rest.grupos_de_clientes_e_historico')}
-      apoyo={tx('rest.marca_los_grupos_de_whatsapp_de')}
+      apoyo={fraseHistorial(grupos, reporte, tr)}
       acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/agentes/vigia${sufijo}`}>{tx('rest.volver_al_tablero')}</BotonEnlace>}
       avisos={(
         <>
-          <Aviso tono="info">{tx('rest.sube_el_chat_exportado_para_ver')}</Aviso>
           {grupos === null ? <Aviso tono="error">{tx('rest.los_grupos_de_clientes_todavia_no')}</Aviso> : null}
         </>
       )}
@@ -123,7 +139,6 @@ export function VistaHistorialVigia({ sufijo, grupos, clientes, reporte, pendien
               <Aviso tono="error">{tx('rest.las_respuestas_rapidas_todavia_no_estan')}</Aviso>
             ) : (
               <>
-                <p className="rv-vg__nota">{tx('rest.cuando_un_cliente_escribe_algo_que')}</p>
                 {rapidas.length === 0 ? (
                   <VacioAgente titulo={tx('rest.aun_no_hay_respuestas_rapidas_aprobadas')} />
                 ) : (

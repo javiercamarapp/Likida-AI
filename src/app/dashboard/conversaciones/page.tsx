@@ -1,4 +1,5 @@
 import { cifrasUniformes } from '../formato';
+import { destinoRetiradaParaCliente } from '@/lib/auth/retiradas_cliente';
 import { redirect } from 'next/navigation';
 import { MessageCircle } from 'lucide-react';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
@@ -53,6 +54,9 @@ export default async function ConversacionesFlotaPage({ searchParams }: {
   const { t, idioma } = await getT('operacion');
   const sp = await searchParams;
   const { tenantId, rol } = await resolverTenantEfectivo(RUTA, sp);
+  // Retirada del cliente (Fase 4d): rebota a su lugar natural; solo el superadmin la sigue abriendo.
+  const retirada = destinoRetiradaParaCliente(RUTA, rol);
+  if (retirada) redirect(`${retirada}${sufijoTenant(sp)}`);
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
 
   // Fail-cerrado: una lista vacía sobre una base caída afirmaría "el bot no ha

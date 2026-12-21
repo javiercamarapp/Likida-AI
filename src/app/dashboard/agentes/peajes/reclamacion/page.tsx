@@ -1,11 +1,11 @@
 import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
-import { puedeVerRuta } from '@/lib/auth/visibilidad';
+import { puedeVerRuta, puedeOperarAgente } from '@/lib/auth/visibilidad';
 import { importeDeNota } from '@/lib/likida/peajes/importe_nota';
 import { sufijoTenant } from '../../../sufijo';
 import { logger } from '@/lib/logger';
-import { puedeVerArea } from '@/lib/auth/visibilidad';
+
 import { hoyMx } from '@/lib/formato';
 import { reporteReclamacion } from '@/lib/likida/peajes/bitacora_conciliada';
 import type { ReporteReclamacion } from '@/lib/likida/peajes/reclamacion';
@@ -41,7 +41,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 async function puertaReclamos(sp: { vista?: string; tenant?: string; rol?: string } | undefined, tenantId: string): Promise<string | null> {
   const { t: tx } = await getT('agentes');
   const sesion = await resolverTenantAtadoOLanza(RUTA, sp, tenantId);
-  if (!puedeVerArea(sesion.rol, 'dinero')) return tx('rest.tu_rol_no_puede_operar_reclamos');
+  if (!puedeOperarAgente(sesion.rol, 'peajes')) return tx('rest.tu_rol_no_puede_operar_reclamos');
   if (sesion.rol !== 'superadmin' && sesion.tenantId !== tenantId) return tx('rest.esta_flota_no_es_la_tuya');
   return null;
 }

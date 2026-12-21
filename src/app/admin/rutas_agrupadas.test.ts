@@ -2,30 +2,30 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { COPILOTO, AGENTES, NEGOCIO, CONTROL, BACKOFFICE, SISTEMA, SECCIONES, FUERA_DEL_MENU, TODAS_LAS_RUTAS, entradaDeRuta, pestanaActiva, coincideBusqueda, planoBusqueda } from './rutas';
+import { COPILOTO, BANDEJA, VENTAS, CLIENTES, DINERO, COMPANIA, SISTEMA, SECCIONES, FUERA_DEL_MENU, TODAS_LAS_RUTAS, entradaDeRuta, pestanaActiva, coincideBusqueda, planoBusqueda } from './rutas';
 import { REDIRECCIONES_308 } from './guardas/redirecciones_308';
 import { admin_sistema as admin_sistemaEs } from '@/lib/i18n/es/admin_sistema';
 
-// El menú de /admin pasó de 43 a 16 entradas SIN perder pantallas: cada página sigue siendo una ruta propia, agrupada como pestaña. El 15-nov-2026
-// se sumó la sección «Back-office» (2 entradas: Back-office con 6 pestañas y Contratistas).
-const ENTRADAS = [COPILOTO, ...AGENTES, ...NEGOCIO, ...CONTROL, ...BACKOFFICE, ...SISTEMA];
+// El menú de /admin pasó de 43 a 16 entradas SIN perder pantallas y el 21-dic-2026 se reorganizó por TAREA (propuesta cerrada §3): Resumen, Copiloto y
+// Bandeja sueltos y cinco secciones (Ventas, Clientes, Dinero, Compañía de agentes, Sistema). Cada página sigue siendo una ruta propia, entrada o pestaña.
+const ENTRADAS = [COPILOTO, BANDEJA, ...VENTAS, ...CLIENTES, ...DINERO, ...COMPANIA, ...SISTEMA];
 const paginaExiste = (href: string) => existsSync(join(__dirname, href.replace('/admin', '') || '', 'page.tsx')) || href === '/admin';
 
 describe('menú de /admin agrupado en pestañas', () => {
   it('Copiloto es entrada de primer nivel (justo debajo de Resumen): NO está dentro de ninguna sección', () => {
     expect(COPILOTO.href).toBe('/admin/copiloto');
     expect(SECCIONES.flatMap((s) => s.items).map((i) => i.href)).not.toContain('/admin/copiloto');
-    expect(AGENTES.map((i) => i.nombre)).toEqual(['Agentes', 'Calidad']);
+    expect(COMPANIA.map((i) => i.nombre)).toEqual(['Agentes', 'Corridas', 'Calidad', 'Estudio de marketing']);
     // Sigue en ⌘K, segundo tras Inicio, y es la entrada de su ruta.
     expect(TODAS_LAS_RUTAS.map((r) => r.href).slice(0, 2)).toEqual(['/admin', '/admin/copiloto']);
     expect(entradaDeRuta('/admin/copiloto')?.nombre).toBe('Copiloto');
   });
 
-  it('tiene 17 entradas más el Resumen (18 en el sidebar; antes 43)', () => { expect(ENTRADAS).toHaveLength(17); });
+  it('tiene 20 entradas más el Resumen (21 pantallas de primer nivel; antes 43)', () => { expect(ENTRADAS).toHaveLength(20); });
 
-  it('conserva lo que el dueño pidió que se quede: Copiloto, Cerebro de ventas y los paneles de cada agente', () => {
+  it('conserva lo que el dueño pidió que se quede: Copiloto, Cerebro de ventas, el catálogo de agentes y su calidad', () => {
     const todas = TODAS_LAS_RUTAS.map((r) => r.href);
-    for (const h of ['/admin/copiloto', '/admin/mapa-prospectos', '/admin/agente-ocr', '/admin/agente-cuadre', '/admin/agente-whatsapp', '/admin/model-ops', '/admin/evals', '/admin/qa', '/admin/agentes']) {
+    for (const h of ['/admin/copiloto', '/admin/mapa-prospectos', '/admin/evals', '/admin/qa', '/admin/agentes', '/admin/conversaciones', '/admin/consumo']) {
       expect(todas, h).toContain(h);
     }
   });
@@ -35,33 +35,44 @@ describe('menú de /admin agrupado en pestañas', () => {
     expect(rotas).toEqual([]);
   });
 
-  it('el árbol final 3.1 más el Back-office: cinco secciones y, por entrada, sus pestañas', () => {
-    expect(SECCIONES.map((s) => s.titulo)).toEqual(['Agentes', 'Negocio', 'Control', 'Back-office', 'Sistema']);
+  it('el árbol de la propuesta cerrada: cinco secciones por tarea y, por entrada, sus pestañas', () => {
+    expect(SECCIONES.map((s) => s.titulo)).toEqual(['Ventas', 'Clientes', 'Dinero', 'Compañía de agentes', 'Sistema']);
     const mapa = Object.fromEntries(ENTRADAS.map((e) => [e.nombre, { href: e.href, pestanas: (e.pestanas ?? []).map((p) => p.nombre) }]));
     expect(mapa).toEqual({
       Copiloto: { href: '/admin/copiloto', pestanas: [] },
-      Agentes: { href: '/admin/agentes', pestanas: ['Panel', 'OCR', 'Cuadre', 'WhatsApp', 'Conversaciones', 'Modelos'] },
-      Calidad: { href: '/admin/evals', pestanas: ['Exámenes', 'Pruebas reales', 'Resumen'] },
-      Bandeja: { href: '/admin/tu-turno', pestanas: ['Tu turno', 'Aprobaciones', 'Escalaciones'] },
-      'Cerebro de ventas': { href: '/admin/mapa-prospectos', pestanas: ['Mapa', 'Vendedores'] },
-      Clientes: { href: '/admin/flotas', pestanas: [] },
-      'Consumo de IA': { href: '/admin/consumo', pestanas: ['Consumo', 'Techos'] },
+      Bandeja: { href: '/admin/tu-turno', pestanas: ['Tu turno', 'Aprobaciones'] },
+      'Cerebro de ventas': { href: '/admin/mapa-prospectos', pestanas: [] },
+      Vendedores: { href: '/admin/vendedores', pestanas: [] },
+      Comisiones: { href: '/admin/back-office/comisiones', pestanas: [] },
+      Flotas: { href: '/admin/flotas', pestanas: [] },
+      'Soporte y escalaciones': { href: '/admin/soporte', pestanas: ['Soporte', 'Escalaciones', 'Conversaciones'] },
+      Equipo: { href: '/admin/equipo', pestanas: [] },
       Facturación: { href: '/admin/cobranza', pestanas: ['Cobranza', 'Planes y cobro', 'Facturas'] },
-      Crecimiento: { href: '/admin/crecimiento', pestanas: ['Adquisición', 'Estudio'] },
-      'Seguridad y datos': { href: '/admin/compliance', pestanas: ['Compliance y datos', 'Trust & Safety', 'Clientes MCP', 'Bitácora'] },
-      Equipo: { href: '/admin/equipo', pestanas: ['Personas', 'Nuevo acceso'] },
-      'Back-office': { href: '/admin/back-office', pestanas: ['Tablero', 'Cierre mensual', 'Contabilidad', 'Gastos', 'Comisiones', 'Contratos'] },
-      Contratistas: { href: '/admin/back-office/contratistas', pestanas: [] },
-      Salud: { href: '/admin/salud-sistema', pestanas: ['Estado', 'Relojes', 'Observabilidad', 'Corridas', 'Capacidad'] },
-      Soporte: { href: '/admin/soporte', pestanas: [] },
-      Integraciones: { href: '/admin/integraciones', pestanas: ['Integraciones', 'WhatsApp'] },
-      Desarrollo: { href: '/admin/dev', pestanas: ['Vistas de rol', 'Código'] },
+      Contabilidad: { href: '/admin/back-office/contabilidad', pestanas: ['Contabilidad', 'Datos fiscales'] },
+      Gastos: { href: '/admin/back-office/gastos', pestanas: ['Gastos', 'Contratistas'] },
+      Contratos: { href: '/admin/back-office/contratos', pestanas: [] },
+      Reportes: { href: '/admin/back-office', pestanas: ['Tablero', 'Cierre mensual', 'Adquisición'] },
+      Agentes: { href: '/admin/agentes', pestanas: [] },
+      Corridas: { href: '/admin/corridas', pestanas: [] },
+      Calidad: { href: '/admin/evals', pestanas: ['Exámenes', 'Pruebas reales'] },
+      'Estudio de marketing': { href: '/admin/marketing', pestanas: [] },
+      'Consumo de IA': { href: '/admin/consumo', pestanas: [] },
+      Salud: { href: '/admin/salud-sistema', pestanas: ['Estado', 'Relojes', 'Conexiones'] },
+      'Seguridad y datos': { href: '/admin/compliance', pestanas: ['Privacidad', 'Incidentes', 'Apps con acceso', 'Bitácora'] },
     });
   });
 
-  it('la sección «Plataforma» ya no existe y Integraciones vive en Sistema', () => {
-    expect(SECCIONES.some((s) => s.titulo === 'Plataforma')).toBe(false);
-    expect(SISTEMA.map((i) => i.nombre)).toContain('Integraciones');
+  it('lo retirado del producto (Desarrollo, Código y la infraestructura de WhatsApp) ya no existe: ni pantalla, ni menú, ni ⌘K', () => {
+    const hrefs = new Set(TODAS_LAS_RUTAS.map((r) => r.href));
+    for (const h of ['/admin/dev', '/admin/actividad-codigo', '/admin/whatsapp-infra']) {
+      expect(hrefs.has(h), h).toBe(false);
+      expect(paginaExiste(h), h).toBe(false);
+    }
+  });
+
+  it('las secciones viejas (Agentes, Negocio, Control, Back-office, Plataforma) ya no existen', () => {
+    for (const vieja of ['Agentes', 'Negocio', 'Control', 'Back-office', 'Plataforma']) expect(SECCIONES.some((s) => s.titulo === vieja), vieja).toBe(false);
+    expect(SISTEMA.map((i) => i.nombre)).toEqual(['Consumo de IA', 'Salud', 'Seguridad y datos']);
   });
 
   it('ninguna entrada pasa de 6 pestañas (criterio de diseño del plan, 3.3 regla 1)', () => {
@@ -72,30 +83,28 @@ describe('menú de /admin agrupado en pestañas', () => {
     for (const it of ENTRADAS.filter((e) => e.pestanas)) expect(it.href, it.nombre).toBe(it.pestanas![0].href);
   });
 
-  it('Corridas deja de ser huérfana: /admin/corridas/<id> cuelga de Salud › Corridas', () => {
-    const e = entradaDeRuta('/admin/corridas/abc-123');
-    expect(e?.nombre).toBe('Salud');
-    expect(pestanaActiva(e!, '/admin/corridas/abc-123')?.nombre).toBe('Corridas');
+  it('Corridas es entrada de la Compañía de agentes: /admin/corridas/<id> cuelga de ella', () => {
+    expect(entradaDeRuta('/admin/corridas/abc-123')?.nombre).toBe('Corridas');
   });
 
-  it('Equipo agrupa Personas y Nuevo acceso; Bandeja y Cerebro de ventas abren en su primera pestaña', () => {
-    expect(entradaDeRuta('/admin/usuarios/nuevo')?.nombre).toBe('Equipo');
+  it('Equipo es una sola pantalla; Bandeja y Cerebro de ventas abren en su primera pestaña', () => {
+    expect(entradaDeRuta('/admin/equipo')?.nombre).toBe('Equipo');
     expect(entradaDeRuta('/admin/tu-turno')?.nombre).toBe('Bandeja');
-    expect(entradaDeRuta('/admin/escalaciones')?.nombre).toBe('Bandeja');
+    expect(entradaDeRuta('/admin/escalaciones')?.nombre).toBe('Soporte y escalaciones');
     expect(entradaDeRuta('/admin/mapa-prospectos/xyz')?.nombre).toBe('Cerebro de ventas');
   });
 
-  it('Back-office: cada pestaña pertenece a su entrada, la entidad cuelga de ella sin ser pestaña y Contratistas es entrada propia', () => {
-    const e = entradaDeRuta('/admin/back-office/cierre')!;
-    expect(e.nombre).toBe('Back-office');
-    expect(pestanaActiva(e, '/admin/back-office/cierre')?.nombre).toBe('Cierre mensual');
-    expect(pestanaActiva(e, '/admin/back-office')?.nombre).toBe('Tablero');
-    // /admin/back-office/entidad no es pestaña: cuelga de la entrada por prefijo y, por prefijo también, la barra marca «Tablero».
-    expect(entradaDeRuta('/admin/back-office/entidad')?.nombre).toBe('Back-office');
-    expect(pestanaActiva(entradaDeRuta('/admin/back-office/entidad')!, '/admin/back-office/entidad')?.nombre).toBe('Tablero');
-    // Contratistas no es pestaña de Back-office: es una entrada propia, sin pestañas.
-    expect(BACKOFFICE.map((i) => i.nombre)).toEqual(['Back-office', 'Contratistas']);
-    expect(BACKOFFICE[1].pestanas).toBeUndefined();
+  it('el Back-office se reparte por tarea: Reportes (Tablero y Cierre), Contabilidad, Gastos (con Contratistas), Contratos y Comisiones (Ventas)', () => {
+    expect(entradaDeRuta('/admin/back-office/cierre')?.nombre).toBe('Reportes');
+    expect(pestanaActiva(entradaDeRuta('/admin/back-office/cierre')!, '/admin/back-office/cierre')?.nombre).toBe('Cierre mensual');
+    expect(pestanaActiva(entradaDeRuta('/admin/back-office')!, '/admin/back-office')?.nombre).toBe('Tablero');
+    // Los datos fiscales de la entidad son pestaña de Contabilidad (antes colgaban de Reportes por prefijo).
+    expect(entradaDeRuta('/admin/back-office/entidad')?.nombre).toBe('Contabilidad');
+    expect(entradaDeRuta('/admin/back-office/contabilidad')?.nombre).toBe('Contabilidad');
+    expect(entradaDeRuta('/admin/back-office/contratistas')?.nombre).toBe('Gastos');
+    expect(entradaDeRuta('/admin/back-office/contratos')?.nombre).toBe('Contratos');
+    expect(entradaDeRuta('/admin/back-office/comisiones')?.nombre).toBe('Comisiones');
+    expect(DINERO.map((i) => i.nombre)).toEqual(['Facturación', 'Contabilidad', 'Gastos', 'Contratos', 'Reportes']);
   });
 
   it('⌘K lista las tres pantallas fuera del menú y ningún stub 308', () => {
@@ -107,7 +116,7 @@ describe('menú de /admin agrupado en pestañas', () => {
 
   it('⌘K: cada pestaña se encuentra como «Entrada · Pestaña» y las llaves de la lista son únicas', () => {
     const nombres = TODAS_LAS_RUTAS.map((r) => r.nombre);
-    for (const n of ['Agentes · OCR', 'Salud · Corridas', 'Equipo · Nuevo acceso', 'Facturación · Planes y cobro', 'Facturación · Facturas', 'Consumo de IA · Techos', 'Back-office · Cierre mensual', 'Back-office · Contabilidad']) expect(nombres).toContain(n);
+    for (const n of ['Facturación · Planes y cobro', 'Facturación · Facturas', 'Contabilidad · Datos fiscales', 'Reportes · Cierre mensual', 'Soporte y escalaciones · Conversaciones', 'Seguridad y datos · Incidentes']) expect(nombres).toContain(n);
     const hrefs = TODAS_LAS_RUTAS.map((r) => r.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
@@ -117,8 +126,8 @@ describe('menú de /admin agrupado en pestañas', () => {
     expect(busca('kill switch')).toContain('/admin/agentes');
     expect(busca('apagar')).toContain('/admin/agentes');
     expect(busca('ARCO')).toContain('/admin/compliance');
-    expect(busca('techo')).toContain('/admin/techo-ia');
-    expect(busca('invitar')).toContain('/admin/usuarios/nuevo');
+    expect(busca('techo')).toContain('/admin/consumo');
+    expect(busca('invitar')).toContain('/admin/equipo');
     expect(busca('traza')).toContain('/admin/corridas');
   });
   it('⌘K: los alias del Back-office encuentran su pantalla («cierre de mes», DIOT, clawback, vencimientos, nómina)', () => {
@@ -128,6 +137,7 @@ describe('menú de /admin agrupado en pestañas', () => {
     expect(busca('vencimientos')).toContain('/admin/back-office/contratos');
     expect(busca('nomina')).toContain('/admin/back-office/contratistas');
     expect(busca('back office')).toContain('/admin/back-office');
+    expect(busca('mapa de prospectos')).toContain('/admin/mapa-prospectos');
   });
   it('⌘K: la primera pestaña se encuentra por su nombre aunque comparta dirección con su entrada, y no importan los acentos', () => {
     expect(busca('tu turno')).toContain('/admin/tu-turno');
@@ -147,9 +157,9 @@ describe('menú de /admin agrupado en pestañas', () => {
   });
 
   it('una ruta pertenece a su grupo aunque sea una pestaña o lleve parámetro', () => {
-    expect(entradaDeRuta('/admin/agente-ocr')?.nombre).toBe('Agentes');
+    expect(entradaDeRuta('/admin/conversaciones/abc')?.nombre).toBe('Soporte y escalaciones');
     expect(entradaDeRuta('/admin/qa/abc-123')?.nombre).toBe('Calidad');
-    expect(entradaDeRuta('/admin/flotas/xyz')?.nombre).toBe('Clientes');
+    expect(entradaDeRuta('/admin/flotas/xyz')?.nombre).toBe('Flotas');
     expect(entradaDeRuta('/admin/mapa-prospectos')?.nombre).toBe('Cerebro de ventas');
     expect(entradaDeRuta('/admin')).toBeNull();
     // Las pantallas fuera del menú dan nombre a la cabecera (la miga ya no sale vacía en Avisos), pero no tienen pestañas ni sección.
@@ -176,23 +186,23 @@ describe('menú de /admin agrupado en pestañas', () => {
 // Auditoría 11-nov, D17: pestaña, sidebar, miga y h1 dicen lo mismo (en Rovaq siempre coinciden). Se lee el código de cada pantalla.
 describe('nombres unificados (pestaña del navegador = menú = h1)', () => {
   const fuente = (r: string) => readFileSync(join(__dirname, r, 'page.tsx'), 'utf8');
-  it('Compliance, Cobranza, Cerebro de ventas y Dev usan el nombre de su entrada del menú', () => {
-    // Los títulos salen del diccionario (admin_sistema): la clave dice «Seguridad y datos» en es y se comprueba abajo.
-    expect(fuente('compliance')).toContain("titulo={t('compliance.seguridad_y_datos')}");
-    expect(fuente('compliance')).toContain("title: t('compliance.seguridad_y_datos')");
-    expect(admin_sistemaEs['compliance.seguridad_y_datos']).toBe('Seguridad y datos');
-    expect(fuente('cobranza')).toContain("title: t('cobranza.facturacion')");
+  it('Privacidad, Cobranza y Cerebro de ventas usan el nombre de su pestaña o entrada del menú', () => {
+    // Fase 4f: cada pestaña se titula con su nombre de pestaña; la primera de «Seguridad y datos» es «Privacidad».
+    expect(fuente('compliance')).toContain("titulo={t('f4f.privacidad')}");
+    expect(fuente('compliance')).toContain("title: t('f4f.privacidad')");
+    expect(admin_sistemaEs['f4f.privacidad']).toBe('Privacidad');
+    expect(fuente('cobranza')).toContain("title: t('cobranza.cobranza')");
     expect(fuente('mapa-prospectos')).toContain("title: t('mapa_prospectos.cerebro_de_ventas')");
     expect(admin_sistemaEs['mapa_prospectos.cerebro_de_ventas']).toBe('Cerebro de ventas');
-    expect(fuente('dev')).toContain("titulo={t('dev.desarrollo')}");
-    expect(admin_sistemaEs['dev.desarrollo']).toBe('Desarrollo');
   });
   it('Avisos: el menú, la miga y la pantalla se llaman igual y la pantalla lleva rótulo de área', () => {
     expect(FUERA_DEL_MENU.find((f) => f.href === '/admin/notificaciones')?.nombre).toBe('Avisos');
     expect(fuente('notificaciones')).toContain('area="Sistema"');
   });
   it('ningún título lleva «&» (se leía «&amp;» en la pestaña)', () => {
-    const dic = readFileSync(join(__dirname, '../../lib/i18n/es/admin_agentes.ts'), 'utf8');
-    expect(dic).toMatch(/'calidad_evals\.calidad_evals': 'Calidad'/);
+    // El título de Calidad salía del Resumen de calidad (`calidad_evals.calidad_evals`), retirado en la fase 6b: hoy lo da el menú.
+    const dic = readFileSync(join(__dirname, '../../lib/i18n/es/shell.ts'), 'utf8');
+    expect(dic).toMatch(/'nav\.n\.calidad': 'Calidad'/);
+    for (const [, valor] of dic.matchAll(/'nav\.n\.[^']+': '([^']*)'/g)) expect(valor, valor).not.toContain('&');
   });
 });

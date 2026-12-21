@@ -20,9 +20,15 @@ describe('matriz de cobertura del onboarding', () => {
     for (const ruta of rutasDeLaMatriz()) for (const perfil of PERFILES_MATRIZ) expect(celda(ruta, 'vendedor', perfil).estado).toBe('no_aplica');
   });
 
-  it('nómina solo tiene cobertura en sus tres pantallas', () => {
+  // Fase 3 (roles por agente): Nómina y RH ve TODAS las pestañas de Liquidación automática, con o sin perfil.
+  it('nómina solo tiene cobertura en su agente y lo de la persona', () => {
+    for (const perfil of PERFILES_MATRIZ) {
+      const vistas = rutasDeLaMatriz().filter((r) => celda(r, 'nomina', perfil).estado !== 'no_aplica');
+      expect(vistas.every((r) => r.startsWith('/dashboard/agentes/liquidacion') || r === '/dashboard/mi-perfil' || r === '/dashboard/notificaciones'), perfil).toBe(true);
+    }
     const cubiertas = rutasDeLaMatriz().filter((r) => celda(r, 'nomina', 'cinco_agentes').estado === 'cubierta');
-    expect(cubiertas.sort()).toEqual(['/dashboard/agentes/liquidacion', '/dashboard/mi-perfil', '/dashboard/notificaciones']);
+    expect(cubiertas).toContain('/dashboard/agentes/liquidacion');
+    expect(cubiertas).toContain('/dashboard/notificaciones');
   });
 
   it('todo ítem de menú de cualquier rol y perfil tiene contenido de recorrido', () => {

@@ -7,10 +7,8 @@ import type { CatalogosFiltro } from '@/lib/likida/conductor/repo_validacion';
 import { Aviso, BarraPeriodo, BotonEnlace, clasesBoton, EstadoError, hrefConParams, Icono, StatusChip, TablaBase, Tarjeta, type ColumnaBase } from '@/app/ui-v2/componentes';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import { BarList } from '@/app/ui-v2/graficas';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
 import { TablaVacia } from '../../vacio-agente';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
-import { rico as ricoT } from '@/lib/i18n/rico';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LAS ESTADÍAS EN ANDÉN (0385) — cuánto tiempo estuvo cada unidad en cada parada. CERO pesos en
@@ -105,23 +103,21 @@ export function VistaEstadias({ sufijo, filtros, catalogos, filas, resumen, trun
   return (
     <EsqueletoTablaMaestra
       titulo={tx('rest.estadias_en_anden')}
-      apoyo={tx('rest.el_tiempo_entre_la_llegada_y')}
+      apoyo={error ? tx('rest.el_tiempo_entre_la_llegada_y') : resumen.paradas === 0 ? tx('f4d.est.sin') : tx('f4d.est.hoy', { paradas: numero(resumen.paradas), enCurso: numero(resumen.enCurso) })}
       acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/agentes/conductores${sufijo}`}>{tx('rest.volver_al_tablero')}</BotonEnlace>}
       filtros={filtrosBarra}
       avisos={(
         <>
-          <Aviso tono="info">{ricoT(tx('rest.la_hora_es_la_strong_hora'), { strong: (c) => <strong>{c}</strong> })}</Aviso>
           {!error && truncada ? <Aviso tono="warn">{tx('rest.hay_mas_viajes_con_llegada_en')}</Aviso> : null}
         </>
       )}
-      cifras={error ? undefined : ([
+      cifras={error || resumen.paradas === 0 ? undefined : ([
         { etiqueta: tx('rest.paradas_del_periodo'), info: 'conductores_estadias.paradas', valor: numero(resumen.paradas), nota: `${numero(resumen.cerradas)} cerradas · ${numero(resumen.enCurso)} en curso` },
         { etiqueta: tx('rest.tiempo_medio_en_carga'), info: 'conductores_estadias.medio_carga', valor: carga ? minutos(carga.promedio) : null, nota: carga ? `sobre ${numero(carga.n)} paradas cerradas` : tx('rest.ninguna_carga_cerrada') },
         { etiqueta: tx('rest.tiempo_medio_en_descarga'), info: 'conductores_estadias.medio_descarga', valor: descarga ? minutos(descarga.promedio) : null, nota: descarga ? `sobre ${numero(descarga.n)} paradas cerradas` : tx('rest.ninguna_descarga_cerrada') },
         { etiqueta: tx('rest.en_el_anden_ahora'), info: 'conductores_estadias.en_anden', valor: numero(resumen.enCurso), tono: resumen.enCurso > 0 ? 'warn' : undefined, nota: tx('rest.llegaron_y_aun_no_avisan_su') },
       ])}
       etiquetaCifras={tx('rest.estadias_en_anden')}
-      selloCifras={selloHoy(tx('rest.estadias_en_anden'))}
       agrupacion={!error && porCliente.length > 0 ? (
         <Tarjeta titulo={tx('rest.tiempo_medio_por_cliente_paradas_cerradas')}>
           <BarList etiqueta={tx('rest.minutos_medios_de_estadia_por_cliente')} formato={minutos}

@@ -157,7 +157,8 @@ describe('Despacho — tabla «En curso»: la acción no se corta y el folio no 
     const i = html.indexOf('En curso');
     expect(html.slice(html.lastIndexOf('rv-fila-tarjetas', i) - 30, i)).toContain('data-variante="12"');
     expect(html).toContain('rv-dsp__tabla');
-    expect(html).toContain('Alta rápida de operador');
+    // El alta rápida de operador se retiró de Despacho (Fase 4c): vive en Equipo · Operadores.
+    expect(html).not.toContain('Alta rápida de operador');
   });
   it('el CSS: folio y fecha en una sola línea, la última columna (acción) sin encoger y la tabla con ancho mínimo en escritorio', () => {
     expect(css.match(/\.rv-dsp__folio \{[^}]*\}/)![0]).toMatch(/white-space:\s*nowrap/);

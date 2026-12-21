@@ -20,7 +20,6 @@ import {
 } from '@/app/ui-v2/componentes';
 import '../caja-vacia.css';
 import '../estados.css';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
 import './clientes.css';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 import { rico } from '@/lib/i18n/rico';
@@ -64,20 +63,17 @@ export function VistaClientes({
   const hrefNuevo = (que: 'cliente' | 'tarifa') => urlRegistro(RUTA, sufijo, { nuevo: que });
   const hrefSinNuevo = urlRegistro(RUTA, sufijo, { nuevo: null });
   // Sin un solo cliente no hay nada que medir: la tira sigue ahí (Rovaq) pero cada celda dice «—» y por qué, nunca un 0.
-  const cifras = panel === null ? undefined : panel.clientes.length === 0
-    ? [t('op.ingreso_de_fletes_capturado'), t('op.clientes_activos'), t('op.por_cobrar_a_clientes'), t('op.cl.k.sin_cliente')]
-      // El porqué se dice UNA vez (en la primera celda): repetirlo en las cuatro alarga la tira a 141 px.
-      .map((etiqueta, i): PropsCifra => (i === 3 && panel.viajesSinCliente > 0
-        // «Viajes sin cliente» es un conteo real de `viaje.cliente_id IS NULL`: no depende de que haya clientes, y la tabla de abajo lo lista.
-        // «Sin dato» solo cuando la lectura falta, nunca cuando la tabla ya conoce el conteo.
-        ? { etiqueta, valor: panel.viajesSinCliente, formato: 'entero', nota: t('op.cl.k.sin_cliente.nota'), tono: 'warn', matiz: 8 }
-        : { etiqueta, valor: null, estado: 'vacio', ...(i === 0 ? { mensaje: t('op.sin_clientes_todavia') } : {}), matiz: 8 }))
-    : cifrasDeCartera(t, panel).map((c) => ({ ...c, matiz: c.matiz ?? 8 }));
+  // Sin un solo cliente no hay tira (serían celdas «sin dato»): la frase del día dice cuántos viajes esperan cliente. «Por cobrar» vive en
+  // Facturación (una cifra, un lugar: Fase 4c), así que aquí no se repite.
+  const cifras = panel === null || panel.clientes.length === 0 ? undefined
+    : cifrasDeCartera(t, panel).filter((c) => c.info !== 'clientes.por_cobrar').map((c) => ({ ...c, matiz: c.matiz ?? 8 }));
+  const frase = panel === null ? t('op.cl.dia.sin_lectura')
+    : t(panel.clientes.length === 0 ? 'op.cl.dia.cero' : 'op.cl.dia', { a: numero(panel.clientes.filter((c) => c.activo).length), s: numero(panel.viajesSinCliente) });
   const avisos = panel === null ? undefined : avisosDeCartera(t, panel);
   return (
     <EsqueletoTablaMaestra
       titulo={t('op.clientes')}
-      apoyo={t('op.quien_paga_el_flete_y_cuanto')}
+      apoyo={frase}
       acciones={puedeEditar && panel !== null ? (
         <>
           <BotonEnlace href={hrefNuevo('tarifa')} variante="secondary">{t('op.cl.nueva_tarifa')}</BotonEnlace>
@@ -88,7 +84,6 @@ export function VistaClientes({
       avisos={avisos}
       cifras={cifras}
       etiquetaCifras={t('op.cl.cartera')}
-      selloCifras={selloHoy(t('op.cl.cartera'))}
     >
       {panel === null ? (
         <EstadoError reintentar>{t('op.no_pude_leer_tus_clientes_tarifas')}</EstadoError>
@@ -312,7 +307,7 @@ function BloqueClientes({ panel, puedeEditar, guardarCliente, sp, sufijo, campos
 
         {panel.clientes.length === 0 ? (
           <div className="rv-caja-vacia"><EstadoVacio icono={Handshake} contenido titulo={t('op.sin_clientes_todavia')}
-            accion={puedeEditar ? <BotonEnlace href={urlRegistro(RUTA, sufijo, { nuevo: 'cliente' })} variante="suave">{t('op.cl.nuevo_cliente')}</BotonEnlace> : undefined}>{t('op.por_eso_likida_ve_lo_que')}</EstadoVacio></div>
+            accion={puedeEditar ? <BotonEnlace href={urlRegistro(RUTA, sufijo, { nuevo: 'cliente' })} variante="suave">{t('op.cl.nuevo_cliente')}</BotonEnlace> : undefined} /></div>
         ) : (
           <TablaBase<ClienteConMetricas> etiqueta={t('op.clientes_y_su_rfc')} columnas={columnas} filas={pagClientes.filas}
             idFila={(c) => c.id} tarjetaMovil
@@ -455,7 +450,7 @@ function BloqueTarifas({
 
         {panel.tarifas.length === 0 ? (
           <div className="rv-caja-vacia"><EstadoVacio icono={Route} contenido titulo={t('op.sin_tarifas_capturadas')}
-            accion={puedeEditar ? <BotonEnlace href={urlRegistro(RUTA, sufijo, { nuevo: 'tarifa' })} variante="suave">{t('op.cl.nueva_tarifa')}</BotonEnlace> : undefined}>{t('op.con_al_menos_una_likida_puede')}</EstadoVacio></div>
+            accion={puedeEditar ? <BotonEnlace href={urlRegistro(RUTA, sufijo, { nuevo: 'tarifa' })} variante="suave">{t('op.cl.nueva_tarifa')}</BotonEnlace> : undefined} /></div>
         ) : (
           <TablaBase<TarifaRow> etiqueta={t('op.rutas_por_cliente')} columnas={columnas} filas={pagTarifas.filas}
             idFila={(t) => t.id} tarjetaMovil

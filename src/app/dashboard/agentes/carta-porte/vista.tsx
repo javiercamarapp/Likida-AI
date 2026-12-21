@@ -10,11 +10,12 @@ import { DireccionBuzon } from '../proveedores/controles';
 import { AVISO_SIN_REMITENTES } from '@/lib/correo/remitente';
 import { BarList, Cifra, TiraCifras, type PropsCifra } from '@/app/ui-v2/graficas';
 import {
-  Aviso, AvisoCompacto, clasesBoton, Disclosure, EstadoError, EstadoVacio, FilaTarjetas, Icono, StatusChip, TablaBase, Tarjeta,
+  Aviso, clasesBoton, Disclosure, EstadoError, EstadoVacio, FilaTarjetas, Icono, StatusChip, TablaBase, Tarjeta,
   type ColumnaBase, type TonoEstado,
 } from '@/app/ui-v2/componentes';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import { VacioAgente } from '../vacio-agente';
+import { frasePanelCartaPorte } from './frase';
 import { TR_ES, rico, type TrAgentes, type TAgentes, selloHoyTr } from '../i18n-agentes';
 
 /**
@@ -51,7 +52,7 @@ const COLUMNAS_COLA = (tx: TAgentes): readonly ColumnaBase<ViajeEnCola>[] => [
   },
 ];
 
-export function VistaAgenteCartaPorte({ datos, sufijo = '', notificaciones, buzon = null, insights, sinCcp, nombresCliente = {}, diasVentana = 30, catalogosSat, tr = TR_ES }: {
+export function VistaAgenteCartaPorte({ datos, sufijo = '', notificaciones, buzon = null, insights, sinCcp, nombresCliente = {}, diasVentana = 30, catalogosSat, enlaceSalida = false, tr = TR_ES }: {
   datos: EstadoCartaPorte | null;
   sufijo?: string;
   notificaciones?: React.ReactNode;
@@ -66,6 +67,8 @@ export function VistaAgenteCartaPorte({ datos, sufijo = '', notificaciones, buzo
   diasVentana?: number;
   /** CT-A345-04: filas cargadas por catálogo SAT. `undefined` = no se pide el aviso; `'no_leido'` = la lectura falló (no se finge «cargados»). */
   catalogosSat?: ConteoCatalogosSat | 'no_leido'; tr?: TrAgentes;
+  /** Liga discreta a «Salida» (configuración de la salida al TMS): solo para quien puede abrir esa pantalla. */
+  enlaceSalida?: boolean;
 }) {
   const { t: tx } = tr;
   const conteo = (n: 'si' | 'no' | 'falta_declarar') =>
@@ -83,7 +86,7 @@ export function VistaAgenteCartaPorte({ datos, sufijo = '', notificaciones, buzo
   return (
     <EsqueletoTablaMaestra
       titulo={tx('cartaporte.vista.carta_porte_en_automatico')}
-      apoyo={tx('cartaporte.vista.al_despachar_corre_el_arbol')}
+      apoyo={frasePanelCartaPorte({ enCurso: datos === null ? null : datos.total, esperan, necesitan: sinConteo, armables, sinFuente, parcial: datos !== null && datos.viajes.length < datos.total }, tr.idioma, tx)}
       avisos={catalogosSat !== undefined ? <AvisoCatalogosSat tr={tr} catalogosSat={catalogosSat} /> : undefined}
       cifras={datos === null ? undefined : ([
         { info: 'carta_porte_agente.en_curso', etiqueta: tx('cartaporte.vista.viajes_en_curso'), valor: numero(datos.total),
@@ -128,29 +131,6 @@ export function VistaAgenteCartaPorte({ datos, sufijo = '', notificaciones, buzo
 
       {insights !== undefined && <InsightsDelAgente tr={tr} insights={insights} nombresCliente={nombresCliente} diasVentana={diasVentana} />}
 
-      <Tarjeta titulo={tx('cartaporte.vista.lo_que_hace_y_lo')} info="carta_porte_agente.alcance">
-        <div className="rv-cp__tres">
-            <div className="rv-cp__col">
-              <p className="rv-cp__rotulo">{tx('cartaporte.vista.al_despachar')}</p>
-              <p className="rv-cp__nota">
-                {tx('cartaporte.vista.corre_el_arbol_legal_y')}
-              </p>
-            </div>
-            <div className="rv-cp__col">
-              <p className="rv-cp__rotulo">{tx('cartaporte.vista.con_lo_capturado')}</p>
-              <p className="rv-cp__nota">
-                {tx('cartaporte.vista.arma_el_borrador_del_complemento')}
-              </p>
-            </div>
-            <div className="rv-cp__col">
-              <p className="rv-cp__rotulo">{tx('cartaporte.vista.jamas')}</p>
-              <p className="rv-cp__nota">
-                {tx('cartaporte.vista.no_afirma_no_necesitas_carta')}
-              </p>
-            </div>
-        </div>
-      </Tarjeta>
-
       {notificaciones}
 
       <div className="rv-cp__metodo">
@@ -160,6 +140,11 @@ export function VistaAgenteCartaPorte({ datos, sufijo = '', notificaciones, buzo
         <p className="rv-cp__nota">
         {rico(tx('cartaporte.vista.los_clientes_que_necesitan_su'), { v0: ' ', Link: <Link href={`/dashboard/agentes/carta-porte/referencia${sufijo}`} className="rv-cp__enlace">{tx('cartaporte.vista.referencia_del_cliente')}</Link> })}
       </p>
+        {enlaceSalida && (
+          <p className="rv-cp__nota">
+            <Link href={`/dashboard/agentes/carta-porte/configuracion${sufijo}`} className="rv-cp__enlace">{tx('cp_frase.enlace_salida')}</Link>
+          </p>
+        )}
       </div>
     </EsqueletoTablaMaestra>
   );
@@ -176,46 +161,39 @@ function ComoMandarDocumentos({ buzon, sufijo, tr = TR_ES }: { buzon: BuzonCarta
   return (
     <Tarjeta titulo={tx('cartaporte.vista.como_mandarme_documentos')} info="carta_porte_agente.como_mandar">
       <div className="rv-cp__pila">
-        <div className="rv-cp__tres">
-          <div className="rv-cp__col">
-            <p className="rv-cp__rotulo">{rico(tx('cartaporte.vista.1_correo_el_medio_oficial'), { el: <Icono icono={Mail} tam={14} /> })}</p>
-            {buzon === 'no_leido' ? (
-              <EstadoError compacto>{tx('cartaporte.vista.no_se_pudo_leer_el')}</EstadoError>
-            ) : buzon === null ? (
-              <EstadoVacio titulo={tx('cartaporte.vista.aun_no_tienes_buzon')} icono={Inbox} contenido>
-                {tx('cartaporte.vista.activalo_en_el_panel_de')}
-              </EstadoVacio>
-            ) : buzon.direccion ? (
-              <>
-                <DireccionBuzon direccion={buzon.direccion} />
-                {!buzon.activo && <p className="rv-cp__nota" data-tono="warn">{tx('cartaporte.vista.el_buzon_esta_apagado_lo')}</p>}
-                <p className="rv-cp__nota">
-                  {tx('cartaporte.vista.los_adjuntos_pdf_excel_xml')}
-                </p>
-                <p className="rv-cp__nota">
-                  {buzon.remitentes.length > 0
-                    ? tx('cartaporte.vista.remitentes_de_tus_clientes_reconocid', { v0: buzon.remitentes.join(', ') })
-                    : AVISO_SIN_REMITENTES}
-                </p>
-              </>
-            ) : (
-              <p className="rv-cp__nota" data-tono="warn">
-                {buzon.dominioConfigurado ? tx('cartaporte.vista.la_direccion_no_se_pudo') : tx('cartaporte.vista.el_dominio_de_correo_de')}
+        <div className="rv-cp__col">
+          <p className="rv-cp__rotulo">{rico(tx('cartaporte.vista.1_correo_el_medio_oficial'), { el: <Icono icono={Mail} tam={14} /> })}</p>
+          {buzon === 'no_leido' ? (
+            <EstadoError compacto>{tx('cartaporte.vista.no_se_pudo_leer_el')}</EstadoError>
+          ) : buzon === null ? (
+            <EstadoVacio titulo={tx('cartaporte.vista.aun_no_tienes_buzon')} icono={Inbox} contenido>
+              {tx('cartaporte.vista.activalo_en_el_panel_de')}
+            </EstadoVacio>
+          ) : buzon.direccion ? (
+            <>
+              <DireccionBuzon direccion={buzon.direccion} />
+              {!buzon.activo && <p className="rv-cp__nota" data-tono="warn">{tx('cartaporte.vista.el_buzon_esta_apagado_lo')}</p>}
+              <p className="rv-cp__nota">
+                {buzon.remitentes.length > 0
+                  ? tx('cartaporte.vista.remitentes_de_tus_clientes_reconocid', { v0: buzon.remitentes.join(', ') })
+                  : AVISO_SIN_REMITENTES}
               </p>
-            )}
-          </div>
-          <div className="rv-cp__col">
-            <p className="rv-cp__rotulo">{rico(tx('cartaporte.vista.2_whatsapp_1_1_de'), { el: <Icono icono={MessageCircle} tam={14} /> })}</p>
-            <p className="rv-cp__nota">
-              {tx('cartaporte.vista.quien_despacha_reenvia_el_archivo')}
+            </>
+          ) : (
+            <p className="rv-cp__nota" data-tono="warn">
+              {buzon.dominioConfigurado ? tx('cartaporte.vista.la_direccion_no_se_pudo') : tx('cartaporte.vista.el_dominio_de_correo_de')}
             </p>
-          </div>
-          <div className="rv-cp__col">
-            <p className="rv-cp__rotulo">{rico(tx('cartaporte.vista.3_el_panel'), { el: <Icono icono={LayoutDashboard} tam={14} /> })}</p>
-            <p className="rv-cp__nota">{tx('cartaporte.vista.sube_el_archivo_a_mano')}</p>
-            <Link href={panel} className="rv-cp__enlace">{tx('cartaporte.vista.abrir_la_bandeja_de_documentos')}</Link>
-          </div>
+          )}
         </div>
+        {/* Los otros dos caminos, en una línea cada uno: el detalle de canales y remitentes vive en Documentos. */}
+        <p className="rv-cp__nota">
+          <span className="rv-cp__rotulo-linea">{rico(tx('cartaporte.vista.2_whatsapp_1_1_de'), { el: <Icono icono={MessageCircle} tam={14} /> })}</span>{' '}
+          {tx('cartaporte.vista.quien_despacha_reenvia_el_archivo')}
+        </p>
+        <p className="rv-cp__nota">
+          <span className="rv-cp__rotulo-linea">{rico(tx('cartaporte.vista.3_el_panel'), { el: <Icono icono={LayoutDashboard} tam={14} /> })}</span>{' '}
+          <Link href={panel} className="rv-cp__enlace">{tx('cartaporte.vista.abrir_la_bandeja_de_documentos')}</Link>
+        </p>
         <p className="rv-cp__frase">{tx('cartaporte.vista.los_grupos_de_whatsapp_no')}</p>
       </div>
     </Tarjeta>
@@ -404,24 +382,27 @@ export const TEXTO_CATALOGOS_SAT_NO_LEIDOS = TR_ES.t('cartaporte.vista.no_pudimo
 
 export function AvisoCatalogosSat({ catalogosSat, tr = TR_ES }: { catalogosSat: ConteoCatalogosSat | 'no_leido'; tr?: TrAgentes; }) {
   const { t: tx } = tr;
+  // Rediseño: UNA línea sobria (punto de señal + texto en gris), no un banner ámbar. La lista por catálogo va detrás de «Ver cuáles».
   if (catalogosSat === 'no_leido') {
-    return <div data-catalogos-sat="no_leido"><AvisoCompacto tono="warn" resumen={tx('cartaporte.vista.no_pudimos_comprobar_si_los')} /></div>;
+    return (
+      <p className="rv-cp__linea" data-catalogos-sat="no_leido">
+        <span className="rv-cp__punto" data-tono="warn" aria-hidden="true" />
+        {tx('cartaporte.vista.no_pudimos_comprobar_si_los')}
+      </p>
+    );
   }
   const { filas, vacios } = estadoCatalogosSat(catalogosSat);
   if (vacios.length === 0) return null;
-  // Rovaq `notice-bar`: UNA línea con la acción «Ver cuáles son»; la lista de catálogos va detrás, no a 7 líneas de alto antes de la tira.
   return (
-    <div data-catalogos-sat={vacios.length === filas.length ? 'vacios' : 'parcial'}>
-      <AvisoCompacto
-        tono="warn"
-        resumen={vacios.length === filas.length ? tx('cartaporte.vista.los_catalogos_del_sat_todavia') : tx('cartaporte.vista.faltan_por_cargar_algunos_catalogos')}
-        etiquetaMas={tx('f26d2.cp.ver_cuales')}
-        mas={(
-          <ul className="rv-cp__lista">
-            {filas.map((f) => <li key={f.catalogo}>{f.nombre}: {f.n === 0 ? tx('cartaporte.vista.sin_cargar') : tx('cartaporte.vista.n_claves', { n: numero(f.n) })}</li>)}
-          </ul>
-        )}
-      />
-    </div>
+    <details className="rv-cp__linea" data-catalogos-sat={vacios.length === filas.length ? 'vacios' : 'parcial'}>
+      <summary className="rv-cp__linea-cab">
+        <span className="rv-cp__punto" data-tono="warn" aria-hidden="true" />
+        <span>{vacios.length === filas.length ? tx('cartaporte.vista.los_catalogos_del_sat_todavia') : tx('cartaporte.vista.faltan_por_cargar_algunos_catalogos')}</span>
+        {' '}<span className="rv-cp__enlace">{tx('f26d2.cp.ver_cuales')}</span>
+      </summary>
+      <ul className="rv-cp__lista">
+        {filas.map((f) => <li key={f.catalogo}>{f.nombre}: {f.n === 0 ? tx('cartaporte.vista.sin_cargar') : tx('cartaporte.vista.n_claves', { n: numero(f.n) })}</li>)}
+      </ul>
+    </details>
   );
 }

@@ -10,7 +10,6 @@ import { Aviso, AvisoCompacto, Boton, BotonEnlace, Disclosure, EstadoVacio, Stat
 import './convenios.css';
 import type { PropsCifra } from '@/app/ui-v2/graficas';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
 import { FileText } from 'lucide-react';
 import { CajonAlta } from '../cajon-alta';
 import '../estados.css';
@@ -78,7 +77,8 @@ export function VistaConvenios(p: PropsVistaConvenios) {
   const edicionDisponible = puedeEditarEnPantalla && lista.every((c) => c.version !== null);
   const descarga = (tipo: string) => `/api/export/convenios?tipo=${tipo}${p.sufijo.startsWith('?') ? `&${p.sufijo.slice(1)}` : ''}`;
   const sinInstrucciones = lista.filter((c) => c.activo && c.instrucciones.length === 0).length;
-  const cifras: PropsCifra[] | undefined = p.estado === 'ok' ? [
+  // Sin convenios la tira serían dos ceros: no se pinta (la frase del día ya lo dice).
+  const cifras: PropsCifra[] | undefined = p.estado === 'ok' && lista.length > 0 ? [
     { etiqueta: t('op.convenios_activos'), valor: numero(lista.filter((c) => c.activo).length), info: 'convenios.activos' },
     { etiqueta: t('op.sin_instrucciones'), valor: numero(sinInstrucciones), tono: sinInstrucciones > 0 ? 'warn' : undefined, info: 'convenios.sin_instrucciones' },
   ] : undefined;
@@ -87,9 +87,9 @@ export function VistaConvenios(p: PropsVistaConvenios) {
   return (
     <EsqueletoTablaMaestra
       titulo={t('op.convenios_titulo')}
-      apoyo={p.verDinero
-        ? t('op.por_cliente_puntos_a_a_b')
-        : t('op.por_cliente_puntos_a_a_b_2')}
+      apoyo={p.estado !== 'ok' ? (p.verDinero ? t('op.por_cliente_puntos_a_a_b') : t('op.por_cliente_puntos_a_a_b_2'))
+        : lista.length === 0 ? t('op.cv.dia.cero')
+          : t('op.cv.dia', { a: numero(lista.filter((c) => c.activo).length), s: numero(sinInstrucciones) })}
       acciones={p.puedeEditar ? (
         <>
           <CajonAlta id="importar" titulo={t('op.importar_desde_csv_o_excel')} disparador={t('op.importar_un_archivo')} tamano="xl">
@@ -105,14 +105,13 @@ export function VistaConvenios(p: PropsVistaConvenios) {
         </>
       ) : undefined}
       cifras={cifrasUniformes(cifras)}
-      selloCifras={selloHoy('Convenios')}
       avisos={(
         <>
-          <AvisoCompacto tono="info"
+          {lista.length > 0 && <AvisoCompacto tono="info"
             resumen={t('op.todo_nace_del_convenio_el_punto')}
             mas={(
               <p>{t('op.las_instrucciones_cubren_por_donde_entrar')}{p.verDinero ? t('op.mas_la_tarifa_y_los_requisitos') : ''}{t('op.al_acercarse_a_la_planta_se')}</p>
-            )} />
+            )} />}
           {p.estado === 'no_disponible' && (
             <Aviso tono="warn">{t('op.los_convenios_todavia_no_estan_disponibles')}</Aviso>
           )}

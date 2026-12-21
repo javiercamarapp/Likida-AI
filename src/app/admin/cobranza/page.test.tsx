@@ -32,19 +32,21 @@ beforeEach(() => {
   dobles.getUltimaCorridaDunningPlataforma.mockReset().mockResolvedValue(null);
 });
 
-it('ya no dice que el dunning es «por venir»: explica que corre y que produce propuestas, no envíos', async () => {
+it('Fase 4f: abre con lo que se debe hoy y una sola línea de que cada toque es propuesta; sin el texto largo ni «qué no se mide»', async () => {
   const h = await html();
-  expect(h).toContain('El dunning de las mensualidades de Likida ya corre');
-  expect(h).toContain('no envíos');
-  expect(h).not.toContain('cuando exista el dunning');
+  expect(h).toContain('Hoy se deben');
+  expect(h).toContain('Cada toque es una propuesta en Aprobaciones; nada sale solo al cliente.');
+  expect(h).not.toContain('El dunning de las mensualidades de Likida ya corre');
+  expect(h).not.toContain('Qué no se mide todavía');
+  expect(h).not.toContain('edita y manda');
+  expect(h).toContain('enviadas');
 });
 
-// MX-003: la pantalla no puede prometer un «edita y manda» que no existe.
-it('no promete que Javier «edita y manda» desde Aprobaciones: dice que solo aprueba y que el envio no se registra', async () => {
+it('Fase 4f: «Por cobrar» vive aquí; sin facturas la frase dice que no se debe nada', async () => {
+  dobles.getPorCobrarTodas.mockResolvedValue({ facturas: [], total: 0 });
   const h = await html();
-  expect(h).not.toContain('edita y manda');
-  expect(h).toContain('solo aprueba o rechaza');
-  expect(h).toContain('enviadas');
+  expect(h).toContain('Hoy no se debe ninguna mensualidad.');
+  expect(h).toContain('Por cobrar');
 });
 
 it('MX-003: una factura con 4 toques alcanzados cuenta UN toque sin propuesta, no cuatro', async () => {
@@ -135,7 +137,7 @@ it('M4: las piezas se piden por los títulos de los toques de las facturas (no �
 it('contrato visual: un solo h1 con el nombre de la entrada del menú, sin <table> a mano y sin .card ni style= en la página', async () => {
   const h = await html();
   expect((h.match(/<h1/g) ?? []).length).toBe(1);
-  expect(h).toContain('>Facturación</h1>');
+  expect(h).toContain('>Cobranza</h1>');
   const fuente = (await import('node:fs')).readFileSync(new URL('./page.tsx', import.meta.url), 'utf8');
   expect(fuente).not.toMatch(/className="card|style=\{\{|<table/);
 });

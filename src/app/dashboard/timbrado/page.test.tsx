@@ -51,18 +51,20 @@ it('sin PAC configurado, dice EXACTAMENTE eso — nunca finge que sí timbra', a
   expect(html).toContain('jamás simula un timbre');
 });
 
+// Rediseño estilo Skipper: el encabezado ya no dice «PAC … conectado — ambiente de …». La advertencia de un ambiente de prueba
+// se conserva como UNA línea sobria (es la verdad que cambia lo que vale un timbre); en producción no hay línea que dar.
 it('con PAC de sandbox, avisa que los timbres NO amparan nada — no se confunde con producción', async () => {
   dobles.estadoPac.mockReturnValue({ configurado: true, proveedor: 'sw', pareceSandbox: true });
   const html = await renderizar();
-  expect(html).toContain('PRUEBAS');
+  expect(html).toContain('son de prueba');
   expect(html).toContain('no amparan nada');
-  expect(html).not.toContain('ambiente de PRODUCCIÓN');
+  expect(html).not.toContain('PRODUCCIÓN');
 });
 
-it('con PAC de producción, lo dice sin la advertencia de sandbox', async () => {
+it('con PAC de producción no hay advertencia de prueba ni línea del PAC', async () => {
   const html = await renderizar();
-  expect(html).toContain('PRODUCCIÓN');
-  expect(html).not.toMatch(/PRUEBAS|no amparan nada/);
+  expect(html).not.toMatch(/PRUEBAS|son de prueba|no amparan nada/);
+  expect(html).not.toContain('rv-timb__linea');
 });
 
 // Hoy quien VE esta cola (área "dinero": superadmin/flota_admin/contador) es
@@ -80,6 +82,7 @@ it('una cola caída dice "no se pudo mirar" — nunca se confunde con "nada pend
   const html = await renderizar();
   expect(html).toContain('No se pudo leer la cola');
   expect(html).not.toContain('Nada en la cola todavía');
+  expect(html).not.toContain('No hay viajes en la cola');
 });
 
 it('cola vacía DE VERDAD (lectura ok, cero filas) sí dice "nada todavía"', async () => {
@@ -116,6 +119,8 @@ it('con filas: tira de cifras reales (conteos de la cola) y estado como pastilla
   ]);
   const html = await renderizar();
   for (const e of ['En la cola', 'Sin timbre', 'Timbrados', 'Bloqueados']) expect(html).toContain(e);
+  // La frase del día sale de los mismos conteos de la cola.
+  expect(html).toContain('Hoy hay 3 viajes en la cola: 1 sin timbre y 1 bloqueado.');
   expect(html).toContain('rv-estado');
   expect(html).toContain('ruta sin capturar');
 });

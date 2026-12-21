@@ -46,4 +46,4 @@
 .rv-ic__hoy .rv-ic__paso .rv-ic__nota { font-size: var(--t-small, 12px); color: var(--muted); }
 
 /* La tira «Hoy» de la portada (Rovaq `hoy-kpi`): rótulo en ORACIÓN 12/500 (no las mayúsculas de `pc-kpis`), cifra 26/700 y la línea de procedencia en cada celda. */
-[data-ui="v2"] .rv-esq--portada .rv-kpi__etq { text-transform: none; letter-spacing: 0; font: 500 var(--t-small, 12px)/1.3 var(--font-sans-ui, inherit); color: var(--ink-2, var(--muted)); }
+[data-ui="v2"] .rv-esq--portada .rv-kpi__etq { text-transform: none; letter-spacing: 0; font: 500 var(--t-small, 12px)/1.3 var(--font-sans-ui, inherit); color: var(--muted); }

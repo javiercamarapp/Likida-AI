@@ -335,7 +335,7 @@ export const PASOS_ONBOARDING: readonly PasoOnboarding[] = [
   {
     clave: 'telefono', dia: 0, bloqueante: true,
     falta: 'sin teléfono de jefe ni de dueño — la escalación por WhatsApp no tiene a quién avisar',
-    accion: 'capturarlo en /admin/usuarios/nuevo',
+    accion: 'capturarlo en /admin/equipo',
   },
   {
     clave: 'conectores', dia: 1, bloqueante: true,

@@ -1,3 +1,4 @@
+import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 // ═══════════════════════════════════════════════════════════════════════════
 // CÓMO SE NOMBRA Y DE QUÉ COLOR SE PINTA CADA ESTADO DE TICKET. UNA VEZ.
 //
@@ -31,4 +32,11 @@ export const PILL_TICKET: Record<EstadoTicket, { estado: TonoEstado; etiqueta: s
  *  `etiquetaEstatus` en `dashboard/estatus.ts`). */
 export function pillTicket(estado: string): { estado: TonoEstado; etiqueta: string } {
   return PILL_TICKET[estado as EstadoTicket] ?? { estado: 'neutral', etiqueta: estado };
+}
+
+/** La frase del día de Ayuda (Fase 4d): cuántas solicitudes siguen abiertas y cuántas ya se cerraron, sin relojes de SLA. */
+export function fraseAyuda(abiertos: number, cerrados: number, t: TResto = T_RESTO_ES): string {
+  if (abiertos === 0 && cerrados === 0) return t('cfg.frase.ayuda_base');
+  if (abiertos === 0) return t('cfg.frase.ayuda_sin_abiertos', { cerrados });
+  return t(abiertos === 1 ? 'cfg.frase.ayuda_uno' : 'cfg.frase.ayuda_varios', { abiertos, cerrados });
 }

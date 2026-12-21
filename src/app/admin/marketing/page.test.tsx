@@ -142,4 +142,9 @@ it('borrar pide confirmación que dice que es la baja y no se deshace; un solo h
   expect(String((forma.props.confirmar as { descripcion: string }).descripcion)).toMatch(/no se puede deshacer/);
   const h = renderToStaticMarkup(pagina);
   expect((h.match(/<h1/g) ?? []).length).toBe(1);
+  // Fase 4f: el título es el de la pestaña, abre con la cifra real y sin el aviso largo ni «qué no hace el estudio».
+  expect(h).toContain('>Estudio de marketing</h1>');
+  expect(h).toMatch(/Piezas esperando tu aprobación: \d+; publicadas recientes: \d+\./);
+  expect(h).not.toContain('Entre más insumo le das');
+  expect(h).not.toContain('Qué no hace el estudio todavía');
 });

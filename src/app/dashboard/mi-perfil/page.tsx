@@ -136,11 +136,15 @@ export default async function MiPerfilFlota({
   // `null` = la consulta FALLÓ, y se dice. Pintar "no tienes nada conectado"
   // sobre una base caída es exactamente la mentira que haría que nadie
   // cortara nada.
-  let mcp: ClienteMcpConectado[] | null;
-  try {
-    mcp = await listarMisClientesMcp(s.tenantId, s.userId);
-  } catch {
-    mcp = null;
+  // Fase 4d: «Clientes MCP» se retiró del cliente (como Sesiones MCP); solo el superadmin la ve y la lee.
+  const conMcp = s.rol === 'superadmin';
+  let mcp: ClienteMcpConectado[] | null = [];
+  if (conMcp) {
+    try {
+      mcp = await listarMisClientesMcp(s.tenantId, s.userId);
+    } catch {
+      mcp = null;
+    }
   }
 
   // ── MFA (fase 7): el estado del factor y, si está inscribiendo, el QR. ──
@@ -446,24 +450,24 @@ export default async function MiPerfilFlota({
             </div>
           ),
         },
-        {
-          // SEGURIDAD: mis clientes MCP (H3, 29-ago-2026). Lo que Claude o ChatGPT pueden leer de la flota EN MI NOMBRE; vive junto al segundo factor porque es la misma pregunta: ¿qué puede entrar a mi cuenta hoy?
-          id: 'mcp', titulo: t('cfg.seguridad_clientes_mcp_conectados'),
-          contenido: mcp === null ? (
-            <p className="rv-mp__texto" data-tono="bad">{t('cfg.no_pude_leer_tus_conexiones_mcp')}</p>
-          ) : mcp.length === 0 ? (
-            <p className="rv-mp__texto">{t('cfg.no_tienes_ningun_cliente_mcp_conectado')}</p>
-          ) : (
-            <div className="rv-mp__pila rv-cfg-ancha">
-              <p className="rv-mp__texto">{rico(t('cfg.estos_clientes_strong_leen_strong_nunca'), { strong: (c) => <strong>{c}</strong> })}</p>
-              <TablaClientesMcp t={t} clientes={mcp} />
-              <form action={cortarMisSesionesMcp}>
-                {/* Lo que la función de la 0265 hace, dicho tal cual: corta TODOS, no uno. Un rótulo más fino prometería una precisión que la revocación por usuario no tiene. */}
-                <Boton type="submit" variante="danger" tamano="sm">{mcp.length === 1 ? t('cfg.cortar_este_acceso_no_hay_deshacer') : t('cfg.cortar_los_n_accesos_no_hay', { n: mcp.length })}</Boton>
-              </form>
-            </div>
-          ),
-        },
+        ...(conMcp ? [{
+            // SEGURIDAD: mis clientes MCP (H3, 29-ago-2026). Lo que Claude o ChatGPT pueden leer de la flota EN MI NOMBRE; vive junto al segundo factor porque es la misma pregunta: ¿qué puede entrar a mi cuenta hoy?
+            id: 'mcp', titulo: t('cfg.seguridad_clientes_mcp_conectados'),
+            contenido: mcp === null ? (
+              <p className="rv-mp__texto" data-tono="bad">{t('cfg.no_pude_leer_tus_conexiones_mcp')}</p>
+            ) : mcp.length === 0 ? (
+              <p className="rv-mp__texto">{t('cfg.no_tienes_ningun_cliente_mcp_conectado')}</p>
+            ) : (
+              <div className="rv-mp__pila rv-cfg-ancha">
+                <p className="rv-mp__texto">{rico(t('cfg.estos_clientes_strong_leen_strong_nunca'), { strong: (c) => <strong>{c}</strong> })}</p>
+                <TablaClientesMcp t={t} clientes={mcp} />
+                <form action={cortarMisSesionesMcp}>
+                  {/* Lo que la función de la 0265 hace, dicho tal cual: corta TODOS, no uno. Un rótulo más fino prometería una precisión que la revocación por usuario no tiene. */}
+                  <Boton type="submit" variante="danger" tamano="sm">{mcp.length === 1 ? t('cfg.cortar_este_acceso_no_hay_deshacer') : t('cfg.cortar_los_n_accesos_no_hay', { n: mcp.length })}</Boton>
+                </form>
+              </div>
+            ),
+          }] : []),
       ]}
     />
   );

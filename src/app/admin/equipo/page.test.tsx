@@ -101,3 +101,18 @@ it('una lectura caída es error con reintento, no "sin personas"', async () => {
   expect(html).toContain('No se pudo leer el equipo');
   expect(html).not.toContain('Sin personas con cuenta');
 });
+
+it('Fase 4f: una pantalla con frase de personas activas hoy, cuatro cifras sin segmentos repetidos, la lista e invitar; sin tarjeta de roles ni resumen en texto', async () => {
+  d.personas.mockResolvedValue({
+    personas: armarPersonas([fila('a'), fila('b', { activo: false }), fila('c')], AUTH(['a', 'b', 'c'])),
+    accesoLegible: true,
+  });
+  const html = await render();
+  expect(html).toContain('Hoy tienen acceso 2 personas.');
+  expect(html).toContain('Invitar');
+  expect(html).not.toContain('Qué puede hacer cada rol');
+  expect(html).not.toContain('El chofer no tiene cuenta');
+  expect(html).not.toMatch(/\d+ personas con cuenta · /i);
+  expect(html).not.toContain(' de 3 personas.');
+  expect(html.indexOf('>a<')).toBeLessThan(html.indexOf('name="email"') === -1 ? Infinity : html.indexOf('name="email"'));
+});

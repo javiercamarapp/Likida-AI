@@ -51,7 +51,7 @@ async function revisar(page: Page, ruta: string): Promise<string[]> {
   ].map((f: string) => `${ruta}: ${f}`);
 }
 
-const RUTAS_ADMIN = ['/admin', '/admin/consumo', '/admin/techo-ia', '/admin/dev', '/admin/flotas', '/admin/equipo', '/admin/agentes'];
+const RUTAS_ADMIN = ['/admin', '/admin/consumo', '/admin/flotas', '/admin/equipo', '/admin/agentes'];
 const RUTAS_DASHBOARD = ['/dashboard', '/dashboard/viajes', '/dashboard/despacho', '/dashboard/unidades', '/dashboard/operadores', '/dashboard/facturacion', '/dashboard/agentes'];
 
 test.describe(`a ${ANCHO_MOVIL} px: sin scroll horizontal, un solo h1 y títulos sin encimar`, () => {

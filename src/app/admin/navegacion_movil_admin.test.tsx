@@ -32,16 +32,17 @@ describe('Navegación móvil de /admin: cabecera, barra inferior y hoja «Más»
     expect(destinosBarraAdmin()).toHaveLength(4);
   });
 
-  it('todos los destinos existen en el mapa de rutas y la hoja cubre las cinco secciones completas', () => {
-    const hrefs = new Set([...SECCIONES.flatMap((s) => s.items.map((i) => i.href)), '/admin']);
+  it('todos los destinos existen en el mapa de rutas y la hoja cubre las cinco secciones completas (más Bandeja, de primer nivel)', () => {
+    const hrefs = new Set([...SECCIONES.flatMap((s) => s.items.map((i) => i.href)), '/admin', '/admin/tu-turno']);
     for (const d of destinosBarraAdmin()) expect(hrefs.has(d.href)).toBe(true);
     expect(MENU_ADMIN.grupos.map((g) => g.titulo)).toEqual(SECCIONES.map((s) => s.titulo));
     expect(MENU_ADMIN.grupos.flatMap((g) => g.items).length).toBe(SECCIONES.flatMap((s) => s.items).length);
   });
 
-  it('la hoja «Más» pone Copiloto justo debajo de Resumen, fuera de los grupos', () => {
-    expect(MENU_ADMIN.resumen.map((i) => i.nombre)).toEqual(['Resumen', 'Copiloto']);
+  it('la hoja «Más» pone Copiloto y Bandeja justo debajo de Resumen, fuera de los grupos', () => {
+    expect(MENU_ADMIN.resumen.map((i) => i.nombre)).toEqual(['Resumen', 'Copiloto', 'Bandeja']);
     expect(MENU_ADMIN.grupos.flatMap((g) => g.items).map((i) => i.nombre)).not.toContain('Copiloto');
+    expect(MENU_ADMIN.grupos.flatMap((g) => g.items).map((i) => i.nombre)).not.toContain('Bandeja');
     expect(destinosBarraAdmin().map((d) => d.href)).not.toContain('/admin/copiloto');
   });
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { ESTADOS_TICKET } from '@/lib/likida/soporte';
-import { PILL_TICKET, pillTicket } from './estatus';
+import { PILL_TICKET, pillTicket, fraseAyuda } from './estatus';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // AUDITORÍA 21 (frontend, MEDIO 1): EL ESTADO DEL TICKET LLEGABA CRUDO AL
@@ -56,5 +56,15 @@ describe('las dos pantallas de soporte usan el mapa compartido', () => {
   it('/admin/soporte importa el mismo mapa en vez de mantener una copia privada', () => {
     expect(fuenteAdmin).toContain('pillTicket(');
     expect(fuenteAdmin, 'reapareció un PILL_TICKET privado en /admin/soporte').not.toMatch(/const PILL_TICKET/);
+  });
+});
+
+describe('fraseAyuda (Fase 4d): una línea con lo de hoy, sin SLA ni prioridad', () => {
+  it('dice abiertas y cerradas con los conteos reales', () => {
+    expect(fraseAyuda(0, 0)).toBe('Escríbele a Likida aquí y sigue la conversación en el mismo lugar.');
+    expect(fraseAyuda(0, 3)).toBe('No tienes solicitudes abiertas; 3 ya se cerraron.');
+    expect(fraseAyuda(1, 2)).toBe('Tienes 1 solicitud abierta y 2 cerradas.');
+    expect(fraseAyuda(4, 0)).toBe('Tienes 4 solicitudes abiertas y 0 cerradas.');
+    for (const a of [0, 1, 5]) expect(fraseAyuda(a, 1)).not.toMatch(/SLA|prioridad/i);
   });
 });

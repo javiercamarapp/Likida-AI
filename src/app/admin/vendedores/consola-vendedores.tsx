@@ -1,17 +1,21 @@
 import { Suspense, cache } from 'react';
+import Link from 'next/link';
 import { Building2 } from 'lucide-react';
 import {
   ESTADOS_PROSPECTO, ESTADOS_VIVOS, TRANSICIONES_PROSPECTO,
   reglaComision, listarVendedores,
   type VendedorRow,
 } from '@/lib/likida/vendedores';
+import { leerMovimientosComision, leerPagosVendedor, leerVendedoresBasico, resumenPorVendedor } from '@/lib/backoffice/comisiones';
+import { periodoMesActualMx } from '@/lib/backoffice/utiles-c';
+import { etiquetaMes } from '@/lib/backoffice/periodo';
 import { getPipelineVendedores, type PipelineVendedores } from '@/lib/admin/prospectos-mapa';
 import { ultimasCorridasNegocio, duracionLegible, type CorridaRegistrada } from '@/lib/likida/agentes/corridas';
-import { fechaHoraMx, numero, porcentaje } from '@/lib/formato';
+import { fechaHoraMx, hoyMx, mxn, numero, porcentaje } from '@/lib/formato';
 import { resolverFormato } from '../ui/formato-preset';
 import {
   AvisoCompacto, BarraFiltros, EsqCifrasV2, EsqTablaV2, EsqTarjetaV2, EstadoVacio, FilaTarjetas, FiltroBusqueda, FiltroOpciones,
-  StatusChip, Tarjeta, TablaBase, type ColumnaBase, type TonoEstado,
+  StatusChip, Tarjeta, TablaBase, clasesBoton, type ColumnaBase, type TonoEstado,
 } from '../../ui-v2/componentes';
 import { BarList, TiraCifras } from '../../ui-v2/graficas';
 import { EsqueletoTablaMaestra } from '../../ui-v2/esqueletos';
@@ -29,6 +33,7 @@ import {
 import './tablero.css';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
 import { NotaVacia } from '../nota-vacia';
+import { leerONull } from '@/lib/observability/leer_o_null';
 
 const RUTA = '/admin/vendedores';
 
@@ -59,10 +64,10 @@ const cargarCorridas = cache(() => safe<CorridaRegistrada[]>(() => ultimasCorrid
  * La AUTORIZACIÓN no se relaja con la extracción: el gate de pantalla sigue en admin/layout.tsx + page.tsx, y cada server action de aquí
  * re-gatea superadmin por sesión y MFA en `acciones.ts`: montar el componente no regala ninguna escritura.
  */
-export function ConsolaVendedores({ sp, tx = T_SISTEMA_ES }: { nombre?: string | null; sp: { vendedor?: string; q?: string }; tx?: TSistema }) {
+export async function ConsolaVendedores({ sp, tx = T_SISTEMA_ES }: { nombre?: string | null; sp: { vendedor?: string; q?: string }; tx?: TSistema }) {
   return (
     <EsqueletoTablaMaestra
-      titulo={tx('mapa_prospectos.ventas')} apoyo={tx('vendedores_consola_vendedores.el_pipeline_del_censo_el_equipo')}
+      titulo={tx('vendedores.vendedores')} apoyo={await fraseVendedores(sp, tx)}
       filtros={<div className="ven-filtros"><Suspense fallback={null}><BloqueFiltros sp={sp} /></Suspense></div>}
     >
       <Suspense fallback={<EsqCifrasV2 n={5} />}><BloqueKpis sp={sp} /></Suspense>
@@ -74,10 +79,8 @@ export function ConsolaVendedores({ sp, tx = T_SISTEMA_ES }: { nombre?: string |
           <p className="ven-tarjeta__tenue">{tx('vendedores_consola_vendedores.reparte_los_prospectos_sin_vendedor_en')}</p>
           <BotonRepartir accion={accionRepartir} />
           <Suspense fallback={<EsqTarjetaV2 alto={60} plana />}><BloqueCorridas /></Suspense>
-          {/* Lo que NO existe no se pinta como si existiera: los agentes que buscan leads y hacen el primer acercamiento son roadmap. */}
-          <p className="ven-tarjeta__tenue ven-tarjeta__tenue--fino">{tx('vendedores_consola_vendedores.proximamente_agentes_que_busquen_leads_nuevos')}</p>
         </Tarjeta>
-        <BloqueComisiones tx={tx} />
+        <Suspense fallback={<EsqTarjetaV2 alto={120} />}><BloqueComisiones /></Suspense>
         </div>
       </FilaTarjetas>
       <Suspense fallback={<EsqTarjetaV2 alto={320} />}><BloqueTablero sp={sp} /></Suspense>
@@ -87,16 +90,43 @@ export function ConsolaVendedores({ sp, tx = T_SISTEMA_ES }: { nombre?: string |
   );
 }
 
-// ── Comisiones: solo con base real ───────────────────────────────────────────
+/** La frase de la página con la cifra real del equipo y del pipeline (de las mismas lecturas que usan los bloques: `cache()` no relee). */
+async function fraseVendedores(sp: { vendedor?: string; q?: string }, tx: TSistema): Promise<string> {
+  const { t, idioma } = await getT('admin_sistema');
+  const { vendedores, prospectos, vivos, vivosSinVendedor } = await derivarPipeline(sp);
+  if (vendedores === null || prospectos === null) return tx('vendedores_consola_vendedores.el_pipeline_del_censo_el_equipo');
+  return t(vendedores.length === 1 ? 'ven17.frase_uno' : 'ven17.frase', { n: numero(vendedores.length, idioma), vivos: numero(vivos, idioma), sin: numero(vivosSinVendedor, idioma) });
+}
 
-/** La regla pactada SÍ se enseña (es un dato del negocio); el MONTO no: no hay registro de comisiones ni liga de prospecto a flota y a
- *  factura pagada, así que calcular una cifra hoy sería inventarla. Cuando exista la base, esta tarjeta se sustituye por el cálculo. */
-function BloqueComisiones({ tx = T_SISTEMA_ES }: { tx?: TSistema }) {
+// ── Comisiones: las cifras reales del libro de comisiones del Back-office ─────
+
+/** Lo devengado y lo por pagar del mes, del mismo cálculo que /admin/back-office/comisiones (que es donde se autoriza y se paga). Sin
+ *  lectura, se dice; con las tablas ausentes, también. Nunca un cero que parezca medición. */
+async function BloqueComisiones() {
+  const { t: tx, idioma } = await getT('admin_sistema');
+  const periodo = periodoMesActualMx(hoyMx());
+  const [vendedores, movs, pagos] = await Promise.all([
+    leerONull('vendedores.consola.vendedores', leerVendedoresBasico()), leerONull('vendedores.consola.movimientos', leerMovimientosComision()), leerONull('vendedores.consola.pagos', leerPagosVendedor()),
+  ]);
+  const titulo = tx('ven17.comisiones_titulo', { mes: etiquetaMes(periodo, idioma) });
+  const enlace = <Link href="/admin/back-office/comisiones" className={clasesBoton('secondary', 'sm')}>{tx('ven17.ver_comisiones')}</Link>;
+  if (vendedores === null || movs === null || pagos === null || [vendedores, movs, pagos].some((l) => l.estado === 'error')) {
+    return <Tarjeta titulo={titulo} acciones={enlace} contenida><p className="adm-vacio-linea">{tx('ven17.comisiones_sin_lectura')}</p></Tarjeta>;
+  }
+  if (vendedores.estado !== 'ok' || movs.estado !== 'ok' || pagos.estado !== 'ok') {
+    return <Tarjeta titulo={titulo} acciones={enlace} contenida><p className="adm-vacio-linea">{tx('ven17.comisiones_sin_tablas')}</p></Tarjeta>;
+  }
+  const filas = resumenPorVendedor(vendedores.dato.map((v) => ({ id: v.id, nombre: v.nombre })), movs.dato, pagos.dato, periodo);
+  const devengado = filas.reduce((s, f) => s + f.devengadoCent, 0);
+  const porPagar = filas.reduce((s, f) => s + f.saldo.porPagarCent, 0);
   const regla = reglaComision();
   return (
-    <Tarjeta titulo={tx('vendedores_consola_vendedores.comisiones_de_vendedores')} contenida>
-      <NotaVacia tono="warn" titulo={tx('vendedores_consola_vendedores.falta_aun_no_hay_base_para')}>{tx('vendedores_consola_vendedores.hace_falta_ligar_cada_prospecto_cerrado')}</NotaVacia>
-      <p className="ven-regla"><span>{regla.primerMes}</span><span>{regla.recurrente}</span></p>
+    <Tarjeta titulo={titulo} acciones={enlace} contenida>
+      <dl className="ven-comis">
+        <div><dt>{tx('ven17.devengado')}</dt><dd>{mxn(devengado / 100)}</dd></div>
+        <div><dt>{tx('ven17.por_pagar')}</dt><dd>{mxn(porPagar / 100)}</dd></div>
+      </dl>
+      <p className="ven-tarjeta__tenue ven-tarjeta__tenue--fino">{`${regla.primerMes} · ${regla.recurrente}`}</p>
     </Tarjeta>
   );
 }
@@ -134,7 +164,7 @@ async function derivarPipeline(sp: { vendedor?: string; q?: string }) {
 
 async function BloqueKpis({ sp }: { sp: { vendedor?: string; q?: string } }) {
   const { t: tx } = await getT('admin_sistema');
-  const { vendedores, prospectos, totales, vivos, vivosSinVendedor, totalProspectos } = await derivarPipeline(sp);
+  const { prospectos, totales, vivos, vivosSinVendedor, totalProspectos } = await derivarPipeline(sp);
   // Solo si el pipeline se pudo LEER: unos ceros sobre una base caída afirmarían «no hay prospectos» estando ciegos.
   if (prospectos === null) {
     return (
@@ -148,9 +178,6 @@ async function BloqueKpis({ sp }: { sp: { vendedor?: string; q?: string } }) {
       { etiqueta: tx('vendedores_consola_vendedores.con_seguimiento'), valor: vivos, formato: 'entero' },
       { etiqueta: tx('vendedores_consola_vendedores.ganados'), valor: totales?.won ?? 0, formato: 'entero' },
       { etiqueta: tx('vendedores_consola_vendedores.vivos_sin_vendedor'), valor: vivosSinVendedor, formato: 'entero' },
-      vendedores !== null
-        ? { etiqueta: tx('vendedores_consola_vendedores.vendedores_con_cuenta'), valor: vendedores.length, formato: 'entero' }
-        : { etiqueta: tx('vendedores_consola_vendedores.vendedores_con_cuenta'), valor: null, estado: 'error' as const, mensaje: tx('vendedores_consola_vendedores.no_se_pudo_leer_el_equipo') },
     ]), tx('a1r4.observado'))} />
   );
 }

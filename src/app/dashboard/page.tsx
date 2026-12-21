@@ -5,7 +5,7 @@ import { puedeVerArea, puedeVerRuta } from '@/lib/auth/visibilidad';
 import { InicioCincoAgentes, leerInsightsResumen } from './inicio-cinco-agentes';
 import { ResumenV2 } from './resumen-v2';
 import { leerRango } from './resumen-datos';
-import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
+import { agentesProximamenteDeTenant, perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { getPerfilCrudo } from '@/lib/likida/repo';
 import { onboardingFiscalListo, onboardingPospuesto } from '@/lib/likida/perfil/preguntas';
 import type { Metadata } from 'next';
@@ -31,7 +31,9 @@ export default async function DashboardInicio({
   // propio Resumen reducido a los cinco agentes y NO pasa por el onboarding
   // fiscal (su pantalla está en stand-by: redirigir allá sería un bucle contra
   // el propio perfil). Sin perfil, todo sigue como antes.
-  const perfilFlota = await perfilDeTenant(tenantId);
+  // Con el perfil se leen los agentes «Próximamente» de ESTA flota (1038): la ficha de cada uno lo dice en «Tus agentes». La lectura
+  // está en caché (el layout ya la hizo) y falla cerrado (todos «Próximamente») en su propio módulo.
+  const [perfilFlota, proximos] = await Promise.all([perfilDeTenant(tenantId), agentesProximamenteDeTenant(tenantId)]);
   if (perfilFlota) {
     return (
       <InicioCincoAgentes
@@ -40,7 +42,7 @@ export default async function DashboardInicio({
         veAsistente={puedeVerRuta(rol, '/dashboard/puesta-en-marcha', perfilFlota)}
         // DECISIÓN (31-oct-2026): el perfil `cinco_agentes` SÍ ve pesos en el Inicio, pero solo dueño y finanzas, y solo por el lector
         // propio `leerCifrasPesosCincoAgentes` (importe IAVE y extemporáneos). El encargado nunca.
-        rango={leerRango(sp.rango)} rol={rol}
+        rango={leerRango(sp.rango)} rol={rol} proximos={proximos}
       />
     );
   }
@@ -92,7 +94,7 @@ export default async function DashboardInicio({
       tenantId={tenantId} userId={userId ?? 'sin-usuario'} tenantNombre={tenantNombre} nombre={nombre} tenantExiste={tenantExiste}
       sufijo={sufijo} soloLectura={Boolean(sp.tenant || sp.vista || sp.rol || tenantNombre)}
       veAsistente={false} veDinero={puedeVerArea(rol, 'dinero')} rango={leerRango(sp.rango)}
-      principales={principales} fallidos={fallidos} rol={rol} perfil={null} avisoFiscalPospuesto={avisoFiscalPospuesto}
+      principales={principales} fallidos={fallidos} rol={rol} perfil={null} avisoFiscalPospuesto={avisoFiscalPospuesto} proximos={proximos}
     />
   );
 }

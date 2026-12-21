@@ -82,8 +82,9 @@ describe('las tareas del asistente', () => {
     expect(con).toContain('Marcar atendida');
     expect(renderToStaticMarkup(<TareasAbiertas tareas={t} accion={null} ocultos={{}} />)).not.toContain('Marcar atendida');
   });
-  it('sin tareas lo dice; con la tabla sin migrar no pinta nada (el asistente avisa por chat)', () => {
-    expect(renderToStaticMarkup(<TareasAbiertas tareas={[]} accion={null} ocultos={{}} />)).toContain('No hay tareas abiertas');
+  it('sin tareas no pinta la tarjeta (nada espera a una persona), salvo para confirmar la que se acaba de atender; con la tabla sin migrar tampoco', () => {
+    expect(renderToStaticMarkup(<TareasAbiertas tareas={[]} accion={null} ocultos={{}} />)).toBe('');
+    expect(renderToStaticMarkup(<TareasAbiertas tareas={[]} aviso="ya_atendida" accion={null} ocultos={{}} />)).toContain('No hay tareas abiertas');
     expect(renderToStaticMarkup(<TareasAbiertas tareas={null} accion={null} ocultos={{}} />)).toBe('');
   });
   it('A37-L-docs-ux-calidad-01: un fallo de LECTURA no se pinta como «sin pendientes»: avisa que se recargue', () => {

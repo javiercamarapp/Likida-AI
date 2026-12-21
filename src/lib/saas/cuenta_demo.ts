@@ -8,9 +8,11 @@
 
 export const PREFIJO_CUENTA_DEMO = 'DEMO ';
 
-/** Patrón LIKE para PostgREST (`.not(col, 'like', PATRON_LIKE_CUENTA_DEMO)`). Sin `_` ni `%` en el prefijo: el literal es exacto. */
+/** Patrón LIKE para PostgREST (`.not(col, 'ilike', PATRON_LIKE_CUENTA_DEMO)`, sin distinguir mayúsculas). Sin `_` ni `%` en el prefijo: el literal es exacto. */
 export const PATRON_LIKE_CUENTA_DEMO = `${PREFIJO_CUENTA_DEMO}%`;
 
 export function esCuentaDemo(nombre: unknown): boolean {
-  return typeof nombre === 'string' && nombre.startsWith(PREFIJO_CUENTA_DEMO);
+  // Sin distinguir mayúsculas (rediseño 21-dic: las demos se llaman «Demo transportes» y «Demo flota regional»). Las consultas
+  // usan `ilike` con el mismo patrón.
+  return typeof nombre === 'string' && nombre.toUpperCase().startsWith(PREFIJO_CUENTA_DEMO);
 }

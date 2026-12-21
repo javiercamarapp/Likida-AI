@@ -42,7 +42,7 @@ it('una base caída NO se pinta como «ninguna factura»', async () => {
   expect(html).toContain('No disponible ahora');
 });
 
-it('las cifras separan lo facturado, lo cobrado y lo por cobrar, y no cuentan las canceladas como facturado', async () => {
+it('las cifras separan lo facturado y lo cobrado, no cuentan las canceladas, y «Por cobrar» ya no se repite aquí (vive en Cobranza)', async () => {
   dobles.listar.mockResolvedValue({ total: 3, truncado: false, filas: [
     FILA(1, { monto: 1000 }),
     FILA(2, { monto: 500, estado: 'pendiente', pagadaEn: null, cfdiUuid: null, referenciaBanco: null }),
@@ -52,6 +52,10 @@ it('las cifras separan lo facturado, lo cobrado y lo por cobrar, y no cuentan la
   expect(html).toContain('$1,500.00'); // facturado = 1000 + 500
   expect(html).not.toContain('$11,499.00');
   expect(html).toContain('2 facturas, sin contar canceladas');
+  expect(html).toContain('En el periodo: $1,500.00 facturado y $1,000.00 cobrado.');
+  expect(html).toContain('>Facturas</h1>');
+  expect(html).not.toContain('Por cobrar');
+  expect(html).not.toContain('Qué incluye y qué falta');
 });
 
 it('una pagada sin CFDI se marca «Sin timbrar» y cuenta como pagada sin CFDI', async () => {

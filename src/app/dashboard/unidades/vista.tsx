@@ -1,5 +1,5 @@
 import { TarjetaTabla } from '../bloque';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
+import { fraseUnidades } from '../frases-operacion';
 import { cifrasUniformes } from '../formato';
 import { Satellite, Truck } from 'lucide-react';
 import type { UnidadRow, UnidadCruda } from '@/lib/likida/operacion';
@@ -246,10 +246,10 @@ export function VistaUnidades({ tr = TR_OPERACION_ES,
   return (
     <EsqueletoTablaMaestra
       titulo={t('un.titulo')}
-      apoyo={t('un.apoyo')}
+      apoyo={fraseUnidades(conteos, DIAS_AVISO, tr)}
       acciones={acciones}
-      cifras={cifrasUniformes(cifras)}
-      selloCifras={selloHoy(t('un.tabla.etiqueta'))}
+      // Con el parque vacío la tira serían cuatro ceros: no se pinta (la frase del día ya lo dice).
+      cifras={vacio ? undefined : cifrasUniformes(cifras)}
       filtros={(
         <FiltroRegistro ruta="/dashboard/unidades" sufijo={sufijo} pagina={pag}
           sustantivo="unidades" camposOcultos={camposOcultos} conteoEnPie />

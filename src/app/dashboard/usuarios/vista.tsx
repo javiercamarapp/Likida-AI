@@ -48,6 +48,14 @@ export interface AccionesEquipo {
  * una fila vieja con esos roles se describe en vez de quedar como «rol sin
  * descripción».
  */
+/** La frase del día de Usuarios (Fase 4d): cuántas personas entran hoy y cuántas están dadas de baja. */
+export function fraseEquipo(usuarios: ReadonlyArray<{ activo: boolean }>, t: TResto = T_RESTO_ES): string {
+  const activos = usuarios.filter((u) => u.activo).length;
+  const bajas = usuarios.length - activos;
+  const base = activos === 1 ? t('cfg.frase.equipo_uno') : t('cfg.frase.equipo_n', { n: activos });
+  return bajas === 0 ? base : `${base} ${t('cfg.frase.equipo_bajas', { bajas })}`;
+}
+
 export function VistaUsuarios({ usuarios, userId, puedeInvitar, roles, rolesInvitar, acciones, t = T_RESTO_ES }: {
   usuarios: UsuarioRow[] | null;
   /** El de la sesión, para marcar "(tú)" en la lista y no ofrecerle baja. */
@@ -99,11 +107,16 @@ export function VistaUsuarios({ usuarios, userId, puedeInvitar, roles, rolesInvi
   const catalogoRoles = rolesInvitar ?? roles;
 
   return (
-    <EsqueletoTablaMaestra titulo={t('cfg.usuarios_del_equipo')} apoyo={t('cfg.quien_entra_a_este_panel_y')}>
+    <EsqueletoTablaMaestra titulo={t('cfg.usuarios_del_equipo')} apoyo={usuarios === null ? t('cfg.quien_entra_a_este_panel_y') : fraseEquipo(usuarios, t)}>
       {usuarios === null ? (
         <EstadoError accion={<BotonEnlace href="" tamano="sm">{t('cfg.reintentar')}</BotonEnlace>}>{t('cfg.no_se_pudo_cargar_el_equipo')}</EstadoError>
       ) : (
         <>
+          {/* Fase 4d: primero el equipo (el contenido de trabajo); después invitar y qué puede hacer cada rol. */}
+          <Tarjeta titulo={t('cfg.tu_equipo')} estado={usuarios.length === 0 ? 'vacio' : 'ok'} mensaje={t('cfg.no_hay_cuentas_dadas_de_alta')} detalle={t('cfg.cuando_invites_a_alguien_de_tu')} contenida>
+            <TablaBase etiqueta={t('cfg.usuarios_y_su_rol')} columnas={columnas} filas={usuarios} idFila={(u) => u.id} altoMaximo={false} tarjetaMovil className="rv-usu__tabla" />
+          </Tarjeta>
+
           {/* Rovaq «Equipo»: Invitar integrante | Qué puede hacer cada rol, lado a lado (sin tira de cifras). */}
           <FilaTarjetas variante="6-6">
             {puedeInvitar ? (
@@ -120,13 +133,9 @@ export function VistaUsuarios({ usuarios, userId, puedeInvitar, roles, rolesInvi
               <ul className="rv-usu__roles-lista">
                 {catalogoRoles.map((r) => <li key={r.valor}><strong>{r.rotulo}</strong><span>{r.detalle}</span></li>)}
               </ul>
-              <p className="rv-usu__aislamiento"><strong>{t('cfg.el_aislamiento_no_depende_de_esconder')}</strong> {t('cfg.cada_consulta_de_este_panel_va')}</p>
             </Tarjeta>
           </FilaTarjetas>
 
-          <Tarjeta titulo={t('cfg.tu_equipo')} estado={usuarios.length === 0 ? 'vacio' : 'ok'} mensaje={t('cfg.no_hay_cuentas_dadas_de_alta')} detalle={t('cfg.cuando_invites_a_alguien_de_tu')} contenida>
-            <TablaBase etiqueta={t('cfg.usuarios_y_su_rol')} columnas={columnas} filas={usuarios} idFila={(u) => u.id} altoMaximo={false} tarjetaMovil className="rv-usu__tabla" />
-          </Tarjeta>
         </>
       )}
     </EsqueletoTablaMaestra>

@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { construirCsp, nonceActivo, nuevoNonce, origenSupabase, HASH_SCRIPT_TEMA } from './csp';
+import { construirCsp, nonceActivo, nuevoNonce, origenSupabase, HASH_SCRIPT_TEMA, ORIGENES_MAPA } from './csp';
 import nextConfig from '../../../next.config';
 
 describe('construirCsp', () => {
-  it('sin nonce es la política pública de siempre (unsafe-inline), con las 11 directivas', () => {
+  it('sin nonce es la política pública de siempre (unsafe-inline), con las 13 directivas (worker-src entró con el mapa del Inicio)', () => {
     const csp = construirCsp(null, false);
     expect(csp).toContain("script-src 'self' 'unsafe-inline'");
-    expect(csp.split('; ')).toHaveLength(12);
+    expect(csp.split('; ')).toHaveLength(13);
     expect(csp).not.toContain('strict-dynamic');
   });
 
@@ -74,7 +74,7 @@ describe('CT-SEG-18 · CSP acotada al proyecto de Supabase', () => {
       const csp = construirCsp(n, false, env);
       expect(dir(csp, 'img-src')).toContain('https://abcdwxyz.supabase.co');
       expect(dir(csp, 'media-src')).toContain('https://abcdwxyz.supabase.co');
-      expect(dir(csp, 'connect-src')).toEqual(["'self'", 'https://abcdwxyz.supabase.co']);
+      expect(dir(csp, 'connect-src')).toEqual(["'self'", 'https://abcdwxyz.supabase.co', ...ORIGENES_MAPA]);
       expect(csp).not.toContain('*.supabase.co');
     }
   });
@@ -122,5 +122,22 @@ describe('Turnstile en la CSP (S-03)', () => {
     expect(dir('frame-src')).toBe('frame-src https://challenges.cloudflare.com');
     expect(dir('connect-src')).toContain('https://challenges.cloudflare.com');
     expect(dir('img-src')).not.toContain('cloudflare');
+  });
+});
+
+// Mapa de seguimiento del Inicio (MapLibre + OpenFreeMap + satélite EOX): teselas por fetch y worker del mismo origen.
+describe('mapa de seguimiento', () => {
+  const dir = (csp: string, nombre: string) => csp.split('; ').find((d) => d.startsWith(nombre))?.split(' ').slice(1);
+
+  it('connect-src admite SOLO los dos orígenes de teselas, exactos y sin comodines', () => {
+    for (const n of [null, 'bm9uY2U=']) {
+      const c = dir(construirCsp(n, false), 'connect-src')!;
+      expect(c).toEqual(expect.arrayContaining(['https://tiles.openfreemap.org', 'https://tiles.maps.eox.at']));
+      expect(c.some((o) => o.includes('*.openfreemap') || o.includes('*.eox') || o === 'https:')).toBe(false);
+    }
+  });
+
+  it("worker-src es 'self' (el worker vive en public/vendor), sin blob: ni comodines", () => {
+    for (const n of [null, 'bm9uY2U=']) expect(dir(construirCsp(n, false), 'worker-src')).toEqual(["'self'"]);
   });
 });

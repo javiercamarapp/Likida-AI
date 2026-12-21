@@ -29,13 +29,15 @@ const MAX_TEXTO_FILTRO = 200;
 // que `Object.create(null)` evita el prototype pollution pero no acota QUÉ ni
 // CUÁNTAS llaves entran a `bitacora_auditoria.detalle` — un superadmin ya
 // autenticado podría meter miles de llaves arbitrarias. El único llamador real
-// (`cerebro.tsx:489-499`) manda exactamente estas 15 llaves de filtro más el
+// (`cerebro.tsx:489-499`) manda estas llaves de filtro (las 15 del cajón, más estado y vendedor) y el
 // texto libre de búsqueda; cualquier otra llave (incluyendo `__proto__` o
 // `constructor` inyectadas vía JSON) se descarta.
 const LLAVES_FILTRO = new Set([
   'giros', 'etapas', 'fuentes', 'tamanos', 'minUrgencia', 'soloTel', 'soloDecisor',
   'orden', 'minCompletitud', 'minSimilitud', 'minNecesidad', 'sinToqueDias',
   'soloMensajeIA', 'soloVacante', 'radioKm', 'busqueda',
+  // Los filtros rápidos de la barra del Cerebro (Fase 4e): estado y vendedor también recortan lo que se exporta.
+  'entidad', 'vendedor',
 ]);
 
 export async function accionRegistrarExportacion(n: number, filtros: Record<string, unknown>): Promise<void> {

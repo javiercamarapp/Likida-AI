@@ -1,5 +1,4 @@
 import { cifrasUniformes } from '../formato';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
 import type { Conector } from '@/lib/likida/conexiones';
 import { Tarjeta } from '@/app/ui-v2/componentes';
 import type { PropsCifra } from '@/app/ui-v2/graficas';
@@ -9,6 +8,13 @@ import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 import { ConectoresDetalle } from './conectores-detalle';
 import { estadoConector } from './estado-conector';
 import { ConfigurarSincronizacion } from './configurar';
+
+/** La frase del día (Fase 4d): cuántas conexiones están listas y cuántas piden algo, con los conteos medidos. */
+export function fraseConexiones(total: number, listas: number, incompletas: number, sinConectar: number, t: TResto = T_RESTO_ES): string {
+  if (total === 0) return t('cfg.frase.conexiones_sin_lectura');
+  if (listas === total) return t('cfg.frase.conexiones_todas', { total });
+  return t('cfg.frase.conexiones_hoy', { listas, total, incompletas, sinConectar });
+}
 
 /**
  * La pantalla de Conexiones (F7): cada renglón es un estado MEDIDO con su
@@ -24,11 +30,11 @@ export function VistaConexiones({ conectores, estado, credenciales, integracione
    *  (`SeccionCredenciales` + acciones). Entra como ReactNode y no como
    *  datos: esta vista no debe importar el motor, que trae `supabaseAdmin`
    *  (mismo patrón que `notificaciones` en el Agente de Proveedores). */
-  credenciales?: React.ReactNode;
+  credenciales?: React.ReactNode | false;
   /** La sección "Con qué sistemas conecta Likida", que era la pantalla gemela
    *  `/dashboard/integraciones` hasta la fusión de agosto-2026. Mismo criterio
    *  de ReactNode que la de credenciales. */
-  integraciones?: React.ReactNode;
+  integraciones?: React.ReactNode | false;
   /** La sección «GPS»: salud por integración, push propio, huérfanos y mapeo (W3). */
   gps?: React.ReactNode; t?: TResto;
 }) {
@@ -45,7 +51,7 @@ export function VistaConexiones({ conectores, estado, credenciales, integracione
       nota: t('cfg.sin_medir_o_en_ensayo.nota', { sinMedir, ensayo }) },
   ];
   return (
-    <EsqueletoTablaMaestra titulo={t('cfg.conexiones')} apoyo={t('cfg.lo_que_tu_flota_tiene_conectado')} cifras={cifrasUniformes(cifras)} selloCifras={selloHoy(t('cfg.estado_de_las_conexiones'))}>
+    <EsqueletoTablaMaestra titulo={t('cfg.conexiones')} apoyo={fraseConexiones(conectores.length, n('listo'), n('incompleto'), n('sin_configurar'), t)} cifras={conectores.length === 0 ? undefined : cifrasUniformes(cifras)}>
       <div data-tour="conexiones.estado">
         <Tarjeta titulo={t('cfg.estado_de_las_conexiones')}>
           <ConectoresDetalle conectores={conectores} />

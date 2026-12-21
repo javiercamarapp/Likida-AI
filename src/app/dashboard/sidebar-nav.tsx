@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { LayoutGrid, MessageCircle, ChevronDown, ChevronRight } from 'lucide-react';
 import { type Item, AUTOMATIZACIONES, OPERACION, DINERO_FISCAL, SISTEMA, ABAJO } from './rutas';
 import { puedeVerRuta, moduloProximamenteDeRuta, rutaProximamente, type PerfilTenant } from '@/lib/auth/visibilidad';
+import { esRetiradaParaCliente } from '@/lib/auth/retiradas_cliente';
 import { SelectorTema } from '../selector-tema';
 import { WidgetUso } from '../admin/ui/kit';
 import { useT } from '@/lib/i18n/proveedor';
@@ -140,7 +141,8 @@ export default function SidebarNav({ rol, perfil }: {
   const { t } = useT('dashboard_a', dashboard_aEs);
   const tr = useT('shell', shellEs);
   const { sufijo, rolMenu } = useSufijoYRol(rol);
-  const visibles = (items: Item[]) => items.filter((it) => puedeVerRuta(rolMenu, it.href, perfil));
+  // Las pantallas retiradas del cliente (Fase 4d) solo redirigen: el menú v1 no las ofrece salvo al superadmin con sus propios ojos.
+  const visibles = (items: Item[]) => items.filter((it) => puedeVerRuta(rolMenu, it.href, perfil) && !esRetiradaParaCliente(it.href, rolMenu));
   // El acordeón (17-ago): default OPERACIÓN (el trabajo del cliente), o la
   // sección de la ruta activa. Toggle sobre la abierta la cierra (todas
   // plegadas también es válido). /admin sí abre Agentes: allá es la consola

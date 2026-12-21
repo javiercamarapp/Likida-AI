@@ -48,6 +48,13 @@ export function TablaBase<T>({ etiqueta, columnas, filas, idFila, estado = 'ok',
   if (estado === 'cargando') return <EsqTablaV2 plana />;
   if (estado === 'error') return <EstadoError compacto>{mensajeError}</EstadoError>;
   if (filas.length === 0) return <EstadoVacio titulo={vacio?.titulo ?? 'Sin filas'} accion={vacio?.accion}>{vacio?.texto}</EstadoVacio>;
+  // El `id` de cada columna es la `key` de su celda: repetido, React avisa y puede mezclar celdas al re-renderizar. El render del
+  // servidor no lo valida, así que se avisa aquí (fuera de producción) para que una prueba de render lo cace.
+  if (process.env.NODE_ENV !== 'production') {
+    const vistos = new Set<string>();
+    const repetidos = columnas.map((c) => c.id).filter((id) => (vistos.has(id) ? true : (vistos.add(id), false)));
+    if (repetidos.length) console.error(`TablaBase «${etiqueta}»: columnas con id repetido (${[...new Set(repetidos)].join(', ')}).`);
+  }
   const idLeyenda = `tb-${etiqueta.replace(/\W+/g, '-').toLowerCase()}`;
   return (
     <div className={cx('card', 'rv-tb', className)}>

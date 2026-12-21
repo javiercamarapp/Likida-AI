@@ -171,19 +171,17 @@ it('Vercel siempre se marca "No medido" — nunca un verde de adorno que sólo p
 
 // ── F7: la portada con el resumen de relojes y objetivos ─────────────────────
 
-it('la portada cuenta los relojes a tiempo con la constante CRONS, y un reloj en fallo o sin latir lo baja', async () => {
-  const sano = (extra = {}) => ({ estado: 'ok', haceMin: 1, ultimoEstado: 'ok', ultimoLatido: '2026-11-09T12:00:00Z', cadenciaMs: 60_000, detalle: {}, motivoSalto: null, ...extra });
-  dobles.detalleLatidos.mockResolvedValue(Object.fromEntries(CRONS.map((c, i) => [c, i === 0 ? sano({ estado: 'vencido' }) : i === 1 ? sano({ ultimoEstado: 'fallo' }) : sano()])));
+it('Fase 4f: la frase cuenta las piezas medidas que están bien y las que piden atención', async () => {
+  process.env.CRON_SECRET = 'x';
   const html = await renderizar();
-  expect(html).toContain('Relojes a tiempo');
-  expect(html).toContain(`2 de ${CRONS.length} no laten o fallaron.`);
+  expect(html).toMatch(/Ahora \d+ de \d+ piezas medidas están bien; piden atención: \d+\./);
 });
 
-it('relojes ilegibles: la cifra dice «No disponible ahora. No es cero.», no un 20 de adorno', async () => {
-  dobles.detalleLatidos.mockRejectedValue(new Error('caída'));
+it('Fase 4f: los relojes no se cuentan aquí; sus cifras viven en la pestaña Relojes', async () => {
   const html = await renderizar();
-  expect(html).toContain('No se pudo leer el pulso de los relojes.');
-  expect(html).not.toContain('latieron en su cadencia');
+  expect(html).not.toContain('Relojes a tiempo');
+  dobles.detalleLatidos.mockRejectedValue(new Error('caída'));
+  expect(await renderizar()).not.toContain('No se pudo leer el pulso de los relojes.');
 });
 
 it('un objetivo medido que NO se cumple se lista con lo medido; sin muestra no se pinta como cumplido', async () => {

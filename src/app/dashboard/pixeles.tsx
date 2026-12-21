@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import './pixeles.css';
+import { deriva, pulsoPunto } from './pixeles-ritmo';
 
 /**
  * La nube de píxeles del hero del chat (13-ago-2026: "el efecto animado de
@@ -38,6 +39,12 @@ export function CampoPixeles({ intensidad = 'suave', pausado = false }: { intens
     const base = intensidad === 'vexa' ? 0.22 : 0.16;
     const peso = intensidad === 'vexa' ? 0.4 : 0.3;
     const tope = intensidad === 'vexa' ? 0.65 : 0.5;
+    // «Pregunta a tus datos» (rediseño 21-dic): las nubes derivan un poco más (8 % del lado, ~1.6× más rápido) y unos cuantos puntos
+    // PULSAN leve (pixeles-ritmo.ts). El campo suave del onboarding y del panel queda como estaba.
+    const conRitmo = intensidad === 'vexa';
+    const amp = conRitmo ? 0.08 : 0.05;
+    const vel = conRitmo ? 1.6 : 1;
+    const topePulso = conRitmo ? 0.8 : tope;
     let raf = 0;
     let vivo = true;
     let visible = true;
@@ -75,9 +82,9 @@ export function CampoPixeles({ intensidad = 'suave', pausado = false }: { intens
       ctx.fillStyle = getComputedStyle(canvas).color;
 
       const nubes = [
-        { x: W * 0.84 + Math.sin(t * 0.00021) * W * 0.05, y: H * 0.14 + Math.cos(t * 0.00017) * H * 0.06, r: W * 0.26 },
-        { x: W * 0.10 + Math.cos(t * 0.00019) * W * 0.05, y: H * 0.80 + Math.sin(t * 0.00023) * H * 0.06, r: W * 0.24 },
-        { x: W * 0.30 + Math.sin(t * 0.00013) * W * 0.05, y: H * 0.08 + Math.cos(t * 0.00011) * H * 0.04, r: W * 0.15 },
+        { x: W * (0.84 + deriva(t, 0.00021 * vel, amp)), y: H * (0.14 + deriva(t, 0.00017 * vel, amp * 1.2, Math.PI / 2)), r: W * 0.26 },
+        { x: W * (0.10 + deriva(t, 0.00019 * vel, amp, Math.PI / 2)), y: H * (0.80 + deriva(t, 0.00023 * vel, amp * 1.2)), r: W * 0.24 },
+        { x: W * (0.30 + deriva(t, 0.00013 * vel, amp)), y: H * (0.08 + deriva(t, 0.00011 * vel, amp * 0.8, Math.PI / 2)), r: W * 0.15 },
       ];
       const cx = W / 2, cy = H * 0.45;
 
@@ -92,7 +99,8 @@ export function CampoPixeles({ intensidad = 'suave', pausado = false }: { intens
           const dcx = (gx - cx) / (W * 0.42), dcy = (gy - cy) / (H * 0.5);
           d *= Math.min(1, Math.max(0, dcx * dcx + dcy * dcy - 0.15) * 2.2);
           if (d > umbral(gx, gy)) {
-            ctx.globalAlpha = Math.min(tope, base + d * peso);
+            const a = Math.min(tope, base + d * peso);
+            ctx.globalAlpha = conRitmo ? Math.min(topePulso, a * pulsoPunto(gx, gy, t)) : a;
             ctx.fillRect(gx, gy, PUNTO, PUNTO);
           }
         }

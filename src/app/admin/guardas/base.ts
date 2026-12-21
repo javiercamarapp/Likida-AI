@@ -20,7 +20,6 @@ export const BASE_PAGINAS_FUERA_DEL_MENU: string[] = [
 
 /** sin_emojis_en_producto: emoji por archivo (src/app y src/lib, sin pruebas). */
 export const BASE_EMOJIS: Record<string, number> = {
-  'app/admin/calidad-evals/page.tsx': 2,
   'app/api/demo/route.ts': 1,
   'app/api/export/jornada/route.ts': 1,
   'app/api/export/poliza/route.ts': 1,

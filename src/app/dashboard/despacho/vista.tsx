@@ -6,13 +6,13 @@ import type { Pagina, ViajeEnCursoRow } from '@/lib/likida/repo_paginado';
 import { numero, fechaMx } from '@/lib/formato';
 import { FormaViaje, type AccionCrearViaje } from '../forma-viaje';
 import type { BuscarCatalogo } from '../combo-catalogo';
-import { AsignarFila, AsignarUnidadFila, BotonReenviar, AltaOperador, type AccionDespacho } from './acciones';
+import { AsignarFila, AsignarUnidadFila, BotonReenviar, type AccionDespacho } from './acciones';
 import { PillAviso } from '../viajes/pills';
 import { EnlacePagina, NavPaginas } from '../paginador';
 import type { PropsCifra } from '@/app/ui-v2/graficas';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import { CajonAlta } from '../cajon-alta';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
+import { fraseDespacho } from '../frases-operacion';
 import { Aviso, BarraFiltros, EstadoVacio, FilaTarjetas, FiltroBusqueda, TablaBase, Tarjeta, type ColumnaBase } from '@/app/ui-v2/componentes';
 import './despacho.css';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
@@ -44,7 +44,7 @@ function hrefPaginaActivos(sufijo: string, folioPedido: string, pagina: number):
  */
 export function VistaDespacho({ tr = TR_OPERACION_ES,
   tablero, sinAsignar, totalSinAsignar, activos, sufijo, folioPedido, buscarCatalogo, totalOperadores, totalClientes, totalUnidades,
-  puedeCapturarDinero = false, puedeCapturarAnticipo = false, topeAnticipo, topeAnticipoOrigen, carga, crear, asignarYAvisar, asignarUnidadViaje, reenviarAviso, altaOperador,
+  puedeCapturarDinero = false, puedeCapturarAnticipo = false, topeAnticipo, topeAnticipoOrigen, carga, crear, asignarYAvisar, asignarUnidadViaje, reenviarAviso,
 }: { tr?: TrOperacion;
   puedeCapturarDinero?: boolean;
   /** Quien despacha captura anticipo aunque no vea dinero (E1-B). */
@@ -73,7 +73,8 @@ export function VistaDespacho({ tr = TR_OPERACION_ES,
   asignarYAvisar: AccionDespacho;
   asignarUnidadViaje: AccionDespacho;
   reenviarAviso: AccionDespacho;
-  altaOperador: AccionDespacho;
+  /** El alta rápida se retiró de Despacho (vive en Operadores); la prop se acepta para no tocar la página ni su acción. */
+  altaOperador?: AccionDespacho;
 }) {
   const { t, idioma } = tr;
   // ── FE-M1 (auditoría 28): vacío de CONSULTA vs vacío de NEGOCIO ─────────
@@ -136,24 +137,24 @@ export function VistaDespacho({ tr = TR_OPERACION_ES,
     },
   ];
 
-  // Tira de 4 como Rovaq: «En taller» y «POD pendientes» no se pierden, viajan como sello de la cifra a la que pertenecen (mismo conteo, misma lectura).
-  const cifras: PropsCifra[] | undefined = tablero === null ? undefined : [
-    { etiqueta: t('dsp.cifra.activos'), valor: numero(tablero.viajesActivos, idioma), info: 'despacho.viajes_activos', sello: `${t('dsp.cifra.pod')}: ${numero(tablero.podPendientes, idioma)}` },
-    { etiqueta: t('dsp.cifra.sinunidad'), valor: numero(tablero.sinUnidad, idioma), tono: tablero.sinUnidad > 0 ? 'warn' : undefined, info: 'despacho.sin_unidad', sello: selloHoy(t('dsp.cifra.fuente')) },
-    { etiqueta: t('dsp.cifra.libres'), valor: numero(tablero.unidadesDisponibles, idioma), info: 'despacho.unidades_libres', sello: `${t('dsp.cifra.taller')}: ${numero(tablero.unidadesEnTaller, idioma)}` },
-    { etiqueta: t('dsp.cifra.incidencias'), valor: numero(tablero.incidenciasAbiertas, idioma), tono: tablero.incidenciasAbiertas > 0 ? 'warn' : undefined, info: 'despacho.incidencias', sello: selloHoy(t('dsp.cifra.fuente')) },
+  // Tira de 4 como Rovaq: «En taller» y «POD pendientes» viajan como nota de la cifra a la que pertenecen (mismo conteo, misma lectura).
+  // Sin un solo viaje activo ni unidad, la tira serían cuatro ceros: no se pinta; la frase del día ya lo dice.
+  const tableroVacio = tablero !== null && tablero.viajesActivos === 0 && tablero.unidadesDisponibles === 0 && tablero.incidenciasAbiertas === 0 && tablero.unidadesEnTaller === 0;
+  const cifras: PropsCifra[] | undefined = tablero === null || tableroVacio ? undefined : [
+    { etiqueta: t('dsp.cifra.activos'), valor: numero(tablero.viajesActivos, idioma), info: 'despacho.viajes_activos', nota: `${t('dsp.cifra.pod')}: ${numero(tablero.podPendientes, idioma)}` },
+    { etiqueta: t('dsp.cifra.sinunidad'), valor: numero(tablero.sinUnidad, idioma), tono: tablero.sinUnidad > 0 ? 'warn' : undefined, info: 'despacho.sin_unidad' },
+    { etiqueta: t('dsp.cifra.libres'), valor: numero(tablero.unidadesDisponibles, idioma), info: 'despacho.unidades_libres', nota: `${t('dsp.cifra.taller')}: ${numero(tablero.unidadesEnTaller, idioma)}` },
+    { etiqueta: t('dsp.cifra.incidencias'), valor: numero(tablero.incidenciasAbiertas, idioma), tono: tablero.incidenciasAbiertas > 0 ? 'warn' : undefined, info: 'despacho.incidencias' },
   ];
+  const frase = fraseDespacho({ activos: tablero?.viajesActivos ?? null, porAsignar: totalSinAsignar ?? sinAsignar.length, sinUnidad: tablero?.sinUnidad ?? null }, tr);
 
   return (
     <EsqueletoTablaMaestra
       titulo={t('dsp.titulo')}
-      apoyo={t('dsp.apoyo')}
+      apoyo={frase}
       acciones={(
         <>
-          {/* ── Alta rápida ── */}
-          <CajonAlta id="alta-operador" titulo={t('dsp.alta')} descripcion={t('dsp.alta.nota')} disparador={t('dsp.alta')}>
-            <AltaOperador altaOperador={altaOperador} />
-          </CajonAlta>
+          {/* El alta de operadores vive en Equipo · Operadores (01-clientes.md: aquí estaba duplicada). La acción del servidor sigue intacta. */}
           {/* ── Crear operación nueva ── */}
           <CajonAlta id="nuevo-viaje" titulo={t('dsp.nuevo')} descripcion={t('dsp.nuevo.nota')} disparador={t('dsp.nuevo')} primario tamano="xl">
             <FormaViaje action={crear} buscarCatalogo={buscarCatalogo} puedeCapturarDinero={puedeCapturarDinero} puedeCapturarAnticipo={puedeCapturarAnticipo} topeAnticipo={topeAnticipo} topeAnticipoOrigen={topeAnticipoOrigen}
@@ -162,7 +163,6 @@ export function VistaDespacho({ tr = TR_OPERACION_ES,
         </>
       )}
       cifras={cifrasUniformes(cifras)}
-      selloCifras={selloHoy(t('dsp.encurso'))}
       filtros={(
         // FE-2: buscador por folio — antes no había forma de llegar a un viaje en curso que no estuviera entre los 12 más urgentes
         // de la primera página. GET plano, con el sufijo de previsualización como hidden para no perderlo al buscar.
@@ -177,7 +177,6 @@ export function VistaDespacho({ tr = TR_OPERACION_ES,
       <FilaTarjetas variante="8-4">
         {/* ── La cola que reparte el día ── */}
         <Tarjeta titulo={t('dsp.porasignar')} info="despacho.por_asignar" className="rv-dsp__tarjeta">
-          <p className="rv-dsp__nota">{t('dsp.porasignar.nota')}</p>
           {sinAsignar.length === 0 ? (
             <EstadoVacio contenido icono={Inbox} titulo={t('dsp.nadasin')}>
               {t('dsp.nadasin.nota')}
@@ -212,7 +211,6 @@ export function VistaDespacho({ tr = TR_OPERACION_ES,
         <div className="rv-dsp__pila">
           {/* ── Quién trae cuánto ── */}
           <Tarjeta titulo={t('dsp.carga')} info="despacho.carga" className="rv-dsp__tarjeta">
-            <p className="rv-dsp__nota">{t('dsp.carga.nota')}</p>
             {carga === null ? (
               <EstadoVacio contenido icono={Users} titulo={t('dsp.carga.error')}>{t('dsp.reintenta')}</EstadoVacio>
             ) : carga.length === 0 ? (
@@ -243,7 +241,6 @@ export function VistaDespacho({ tr = TR_OPERACION_ES,
       <FilaTarjetas variante="12">
         {/* ── Lo vivo, con el estado del aviso ── */}
         <Tarjeta titulo={t('dsp.encurso')} info="despacho.en_curso" className="rv-tarjeta--tabla rv-dsp__tarjeta">
-          <p className="rv-dsp__nota">{t('dsp.encurso.orden')}</p>
           {activos.error !== null ? (
             <EstadoVacio contenido icono={Truck} titulo={t('dsp.encurso.noleyo')}>
               {t('dsp.reintenta')}
@@ -302,8 +299,6 @@ export function VistaDespacho({ tr = TR_OPERACION_ES,
               )}
             </>
           )}
-          {/* La procedencia va DENTRO del bloque (Rovaq), no flotando bajo la tarjeta. */}
-          <p className="rv-dsp__nota rv-dsp__proc">{selloHoy('Tablero de despacho')}</p>
         </Tarjeta>
       </FilaTarjetas>
     </EsqueletoTablaMaestra>

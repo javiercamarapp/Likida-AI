@@ -346,15 +346,15 @@ describe.skipIf(SIN_NAVEGADOR)('Tooltip · comportamiento en Chromium', () => {
 });
 
 describe.skipIf(SIN_NAVEGADOR)('StatusChip · comportamiento en Chromium', () => {
-  it('22 px, punto de 6 px, 12/600; cada tono pinta fondo y texto distintos y siempre hay texto', async () => {
+  it('22 px, punto de 6 px, 12/600; sin relleno de color: el tono va en el punto y siempre hay texto', async () => {
     const p = await abrir();
     const r = await p.evaluate(() => [...document.querySelectorAll('#estados .rv-estado')].map((c) => {
       const s = getComputedStyle(c); const d = getComputedStyle(c.querySelector('i')!);
       return { alto: Math.round(c.getBoundingClientRect().height), punto: d.width, peso: s.fontWeight, tam: s.fontSize, fondo: s.backgroundColor, color: s.color, texto: c.textContent, dot: d.backgroundColor, sombra: d.boxShadow };
     }));
     for (const c of r) { expect(c.alto).toBe(22); expect(c.punto).toBe('6px'); expect(c.peso).toBe('600'); expect(c.tam).toBe('12px'); expect(c.texto!.length).toBeGreaterThan(0); }
-    expect(new Set(r.slice(0, 4).map((c) => c.fondo)).size).toBe(4);
-    expect(r[0].dot).toBe(r[0].color); // el punto lleva la tinta del tono
+    for (const c of r) expect(c.fondo).toBe('rgba(0, 0, 0, 0)'); // pulido 21-dic-2026: insignia sin relleno
+    expect(new Set(r.slice(0, 4).map((c) => c.dot)).size).toBe(4); // cada tono, su punto
     expect(r[5].dot).toBe('rgba(0, 0, 0, 0)'); expect(r[5].sombra).not.toBe('none'); // muted = punto hueco
     await p.close();
   });

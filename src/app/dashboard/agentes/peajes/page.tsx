@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
-import { puedeVerRuta, puedeVerArea } from '@/lib/auth/visibilidad';
+import { puedeVerRuta, puedeVerArea, puedeOperarAgente } from '@/lib/auth/visibilidad';
 import {
   getConciliacionConsolidado, getLineasPorConciliar, getDesglosesRecibidos, getAcreditables,
 } from '@/lib/likida/analytics';
@@ -29,6 +29,7 @@ import { registrarCorrida, ultimasCorridas } from '@/lib/likida/agentes/corridas
 import { ahoraMs } from '@/lib/saludo';
 import { hoyMx } from '@/lib/formato';
 import { estadoRevisionCobros } from './revision-cobros';
+import { reclamosAbiertos } from './frase-dia';
 import { leerDatosFaltantes } from '@/lib/likida/peajes/datos_faltantes';
 import { listarTags, listarCasetas, lineasDeDesglose } from '@/lib/likida/peajes/datos';
 import type { EstadoImportar } from './subir-desglose';
@@ -152,7 +153,7 @@ export default async function PaginaAgentePeajes({
     const { t: tx } = await getT('agentes');
     // EL CHEQUEO SE REPITE ADENTRO (patrón del repo): POST directo posible.
     const sesion = await resolverTenantAtadoOLanza('/dashboard/agentes/peajes', sp, tenantId);
-    if (!puedeVerArea(sesion.rol, 'dinero')) return { error: tx('rest.tu_rol_no_puede_subir_estados') };
+    if (!puedeOperarAgente(sesion.rol, 'peajes')) return { error: tx('rest.tu_rol_no_puede_subir_estados') };
     if (sesion.rol !== 'superadmin' && sesion.tenantId !== tenantId) return { error: tx('rest.este_agente_no_es_de_tu') };
     // El kill switch (0110), después de la puerta y antes de trabajar — el
     // punto único vive en ./apagado.ts, las cuatro actions lo consultan.
@@ -194,7 +195,7 @@ export default async function PaginaAgentePeajes({
     const { t: tx } = await getT('agentes');
     // EL CHEQUEO SE REPITE ADENTRO (patrón del repo): POST directo posible.
     const sesion = await resolverTenantAtadoOLanza('/dashboard/agentes/peajes', sp, tenantId);
-    if (!puedeVerArea(sesion.rol, 'dinero')) return { error: tx('rest.tu_rol_no_puede_subir_desgloses') };
+    if (!puedeOperarAgente(sesion.rol, 'peajes')) return { error: tx('rest.tu_rol_no_puede_subir_desgloses') };
     if (sesion.rol !== 'superadmin' && sesion.tenantId !== tenantId) return { error: tx('rest.este_agente_no_es_de_tu') };
     const apagado = await avisoAgentePeajesApagado();
     if (apagado) return { error: apagado };
@@ -238,7 +239,7 @@ export default async function PaginaAgentePeajes({
     'use server';
     const { t: tx } = await getT('agentes');
     const sesion = await resolverTenantAtadoOLanza('/dashboard/agentes/peajes', sp, tenantId);
-    if (!puedeVerArea(sesion.rol, 'dinero')) return { error: tx('rest.tu_rol_no_puede_declarar_el') };
+    if (!puedeOperarAgente(sesion.rol, 'peajes')) return { error: tx('rest.tu_rol_no_puede_declarar_el') };
     if (sesion.rol !== 'superadmin' && sesion.tenantId !== tenantId) return { error: tx('rest.este_agente_no_es_de_tu') };
     const apagado = await avisoAgentePeajesApagado();
     if (apagado) return { error: apagado };
@@ -264,7 +265,7 @@ export default async function PaginaAgentePeajes({
     const { t: tx } = await getT('agentes');
     // EL CHEQUEO SE REPITE ADENTRO (patrón del repo): POST directo posible.
     const sesion = await resolverTenantAtadoOLanza('/dashboard/agentes/peajes', sp, tenantId);
-    if (!puedeVerArea(sesion.rol, 'dinero')) return { error: tx('rest.tu_rol_no_puede_operar_este') };
+    if (!puedeOperarAgente(sesion.rol, 'peajes')) return { error: tx('rest.tu_rol_no_puede_operar_este') };
     if (sesion.rol !== 'superadmin' && sesion.tenantId !== tenantId) return { error: tx('rest.este_agente_no_es_de_tu') };
     const apagado = await avisoAgentePeajesApagado();
     if (apagado) return { error: apagado };
@@ -325,7 +326,7 @@ export default async function PaginaAgentePeajes({
     const { t: tx } = await getT('agentes');
     // EL CHEQUEO SE REPITE ADENTRO (patrón del repo): POST directo posible.
     const sesion = await resolverTenantAtadoOLanza('/dashboard/agentes/peajes', sp, tenantId);
-    if (!puedeVerArea(sesion.rol, 'dinero')) return { error: tx('rest.tu_rol_no_puede_operar_este') };
+    if (!puedeOperarAgente(sesion.rol, 'peajes')) return { error: tx('rest.tu_rol_no_puede_operar_este') };
     if (sesion.rol !== 'superadmin' && sesion.tenantId !== tenantId) return { error: tx('rest.este_agente_no_es_de_tu') };
     // Stand-by (barrido de la cola de tickets de caseta): igual, cortado en servidor.
     if (!(await superficiePeajesDeTenant(tenantId)).cfdiYTickets) return { error: MOTIVO_STAND_BY_PERFIL };
@@ -390,6 +391,7 @@ export default async function PaginaAgentePeajes({
       revisionCobros={revisionCobros}
       datosFaltantes={datosFaltantes}
       superficie={superficie}
+      reclamosAbiertos={reclamosAbiertos(reclamosFlota)}
       importarDesglose={importarYCruzarDesglose}
       conciliarDesglose={conciliarDesgloseAhora}
       anularDesglose={anularDesgloseAhora}

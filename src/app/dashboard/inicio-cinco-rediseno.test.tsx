@@ -6,6 +6,8 @@ import type { DatosResumen } from './resumen-modelo';
 // Datos 100 % sintéticos: «flota con perfil cinco_agentes», cifras inventadas para la prueba.
 vi.mock('next/navigation', () => ({ usePathname: () => '/dashboard', useSearchParams: () => new URLSearchParams(''), useRouter: () => ({ refresh() {}, replace() {}, push() {} }) }));
 vi.mock('./sin-flota', () => ({ AvisoSinFlota: () => null }));
+// El mapa del Inicio tiene su propia prueba (inicio-mapa.test.tsx); aquí no consulta nada.
+vi.mock('./inicio-mapa', () => ({ InicioMapa: () => null }));
 
 const dobles = vi.hoisted(() => ({
   pesos: vi.fn(), corridas: vi.fn(), enCurso: vi.fn(), datos: vi.fn(), senales: vi.fn(),
@@ -80,10 +82,11 @@ describe('Inicio rediseñado: jerarquía, iconos animados y estados honestos', (
     expect(iHoy).toBeLessThan(iPesos);
   });
 
-  it('la barra de procedencia dice hasta cuándo son las cifras y no repite el chip de fuentes', async () => {
+  it('fase 2: sin tira de procedencia; la primera línea es la frase del día con cifras reales', async () => {
     const h = await html('flota_admin');
-    expect(h).toContain('class="rv-esq__procedencia"');
-    expect(texto(h)).toContain('Cifras al');
+    expect(h).not.toContain('class="rv-esq__procedencia"');
+    expect(texto(h)).not.toContain('Cifras al');
+    expect(h).toContain('class="rv-esq__titular"');
   });
 
   it('cada tarjeta lleva su icono SVG animado (decorativo) y el texto del estado al lado', async () => {
@@ -145,8 +148,10 @@ describe('Inicio rediseñado: jerarquía, iconos animados y estados honestos', (
 
   it('cada tarjeta enlaza a su panel con el nombre accesible del agente', async () => {
     const t = texto(await html('flota_admin'));
-    expect(t).toContain('Abrir panel Peajes');
-    expect(t).toContain('Abrir panel Carta Porte');
+    // Fase 6a: el nombre accesible es el nombre por tarea del agente (el del menú).
+    expect(t).toContain('Abrir panel Conciliación de peajes');
+    expect(t).toContain('Abrir panel Carta Porte automática');
+    expect(t).toContain('Abrir panel Apoyo a conductores');
   });
 });
 

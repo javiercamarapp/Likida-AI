@@ -9,8 +9,11 @@ export const HREF_ATENCION = '/dashboard/agentes/liquidacion/atencion';
 
 export function EnlaceAtencion({ n, contexto, tr = TR_ES }: { n: number | null; contexto: Array<[string, string]>; tr?: TrAgentes }) {
   const { t: tx } = tr;
+  // Fase 4a: con cero no se pinta nada. «Nada necesita atención» junto a «1 por revisar» (otra cuenta: la del cuadre por WhatsApp) se
+  // leía como una contradicción; la pestaña «Atención» sigue ahí para entrar a la bandeja.
+  if (n === 0) return null;
   const href = `${HREF_ATENCION}${contexto.length ? `?${new URLSearchParams(contexto).toString()}` : ''}`;
-  const texto = n === null ? tx('atn.enlace.sin_cifra') : n === 0 ? tx('atn.enlace.nada')
+  const texto = n === null ? tx('atn.enlace.sin_cifra')
     : n === 1 ? tx('atn.enlace.uno', { n: numero(n) }) : tx('atn.enlace.otros', { n: numero(n) });
   return (
     <BotonEnlace href={href} tamano="sm" variante={n !== null && n > 0 ? 'primary' : 'secondary'} data-testid="enlace-atencion">

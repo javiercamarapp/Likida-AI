@@ -18,6 +18,7 @@ import '../peajes.css';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
+import { fraseReclamacion, reclamosAbiertos } from '../frase-dia';
 
 export type EstadoReclamacion = 'sin_desglose' | 'no_existe' | 'error' | 'ok';
 
@@ -64,10 +65,16 @@ export function VistaReclamacionPeajes({ sufijo, desglose, estado, reporte, extr
   const motivosVisibles = (Object.keys(ETIQUETA_MOTIVO_RECLAMACION) as MotivoReclamacion[]).filter((m) => !candidato || candidato.motivos.includes(m));
   // Sin nada evaluado (ni una línea confirmada ni un cruce) no hay con qué comparar: no se pinta como «todo bien».
   const faltanDatos = !!candidato && !!reporte && reporte.resumen.reclamables === 0 && reporte.resumen.confirmadas === 0;
+  // La frase del día: los reclamos abiertos y los por vencer, del seguimiento que la página YA leyó (`listarReclamos`). Sin seguimiento
+  // (falló la lectura) la frase lo dice; sin `extras` (la vista sola, en pruebas) queda la línea de siempre.
+  const seg = extras?.seguimiento ?? null;
+  const frase = extras
+    ? fraseReclamacion({ abiertos: reclamosAbiertos(seg?.reclamos), porVencer: seg ? seg.resumen.porVencer : null }, tr.idioma, tx)
+    : tx('rest.los_cruces_candidatos_a_reclamo_de');
   return (
     <EsqueletoTablaMaestra
       titulo={tx('rest.reporte_de_reclamacion_de_peajes')}
-      apoyo={tx('rest.los_cruces_candidatos_a_reclamo_de')}
+      apoyo={frase}
       acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/agentes/peajes${sufijo}`} icono={<Icono icono={ArrowLeft} />}>{tx('rest.volver_al_agente')}</BotonEnlace>}
       avisos={(
         <>
@@ -93,7 +100,6 @@ export function VistaReclamacionPeajes({ sufijo, desglose, estado, reporte, extr
         { etiqueta: tx('f26d.reclamacion.confirmadas'), valor: '—' },
         { etiqueta: tx('f26d.reclamacion.sin_datos'), valor: '—' },
       ] : undefined}
-      selloCifras={estado === 'sin_desglose' ? tx('f26d3.reclamacion.sin_desglose_sello') : undefined}
       etiquetaCifras={tx('rest.reporte_de_reclamacion_de_peajes')}
     >
       <PasosReclamacion tx={tx} estado={estado} />
@@ -146,7 +152,7 @@ export function VistaReclamacionPeajes({ sufijo, desglose, estado, reporte, extr
                 PDF
               </BotonEnlace>
             </div>}
-            {faltanDatos && <AvisoCompacto tono="info" resumen={TEXTO_SIN_POSICIONES} />}
+            {faltanDatos && <p className="rv-pj-nota">{TEXTO_SIN_POSICIONES}</p>}
             {candidato?.guardarMargen && (
               <form action={candidato.guardarMargen} className="rv-pj-forma">
                 <input type="hidden" name="desglose" value={desglose} />
@@ -231,7 +237,6 @@ function PasosReclamacion({ tx, estado }: { tx: TrAgentes['t']; estado: EstadoRe
           </div>
           {/* sin-info: nombre del paso en una tarjeta de progreso, no un recuadro de cifras */}
           <h3 className="rv-pj-paso__titulo">{tx(`f26d3.reclamacion.paso_${p.id}`)}</h3>
-          <p className="rv-pj-paso__ayuda">{tx(`f26d3.reclamacion.paso_${p.id}_ayuda`)}</p>
         </li>
       ))}
     </ol>

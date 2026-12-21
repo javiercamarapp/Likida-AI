@@ -45,7 +45,8 @@ it('lleva buscador y filtro de arranque, y filtra por nombre', async () => {
   const html = await render();
   expect(html).toContain('name="q"');
   expect(html).toContain('name="arranque"');
-  expect(html).toContain('1 de 1');
+  // Sin filtro no se repite «1 de 1»: la cifra «Flotas» ya lo dice.
+  expect(html).not.toContain('class="adm-eyebrow"');
   const sin = await render({ q: 'zzz' });
   expect(sin).toContain('Ninguna flota coincide con el filtro');
   expect(sin).toContain('0 de 1');
@@ -85,4 +86,22 @@ it('sin flotas dice qué falta', async () => {
   d.resumen.mockResolvedValue({ flotas: [], tenants: 0, viajesProcesados: 0 });
   d.tel.mockResolvedValue({});
   expect(await render()).toContain('Sin flotas dadas de alta');
+});
+
+it('Fase 4f: título «Flotas», frase con las flotas de hoy, sin aviso administrativo, sin gráficas de mezcla ni texto largo del alta', async () => {
+  const html = await render();
+  expect(html).toMatch(/<h1[^>]*>Flotas<\/h1>/);
+  expect(html).toContain('Hoy hay 1 flota dada de alta.');
+  expect(html).toContain('Arranque completo');
+  expect(html).not.toContain('Acceso administrativo: ves todas las flotas');
+  expect(html).not.toContain('Flotas por plan');
+  expect(html).not.toContain('Estado de arranque');
+  expect(html).not.toContain('El RFC se valida en el alta');
+});
+
+it('Fase 4f: techos ilegibles dejan el gasto de IA como «no se pudo leer», no US$0', async () => {
+  d.techos.mockRejectedValue(new Error('x'));
+  const html = await render();
+  expect(html).toContain('Gasto de IA hoy');
+  expect(html).not.toMatch(/Gasto de IA hoy[\s\S]{0,200}US\$0/);
 });

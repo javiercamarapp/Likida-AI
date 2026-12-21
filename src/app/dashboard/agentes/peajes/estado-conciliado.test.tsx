@@ -7,8 +7,10 @@ import type { ResumenDesglose } from '@/lib/likida/intake/desglose_peaje';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
 // El estado conciliado en pantalla: las tres cubetas con su dinero, la liga a la
-// bitácora conciliada y a la configuración, y la honestidad del texto — «sin
-// respaldo» no es una acusación y lo que el dato no alcanza se dice.
+// bitácora conciliada, y la honestidad del texto — «sin respaldo» no es una
+// acusación y lo que el dato no alcanza se dice. Rediseño (dic-2026): la
+// configuración ya no se repite aquí (vive en su pestaña) y el párrafo largo
+// del desglose se quitó; la honestidad queda en las notas de cada cubeta.
 
 const accionOk = async () => null;
 const desglose: ResumenDesglose = {
@@ -49,10 +51,10 @@ describe('el estado conciliado en la ventana del agente', () => {
     expect(pintar(v)).toContain('no es acusación');
   });
 
-  it('enlaza la bitácora conciliada del desglose abierto y la configuración, arrastrando el tenant del superadmin', () => {
+  it('enlaza la bitácora conciliada del desglose abierto arrastrando el tenant del superadmin; el botón duplicado de configuración ya no está', () => {
     const html = pintar(v, '?tenant=t-9');
     expect(html).toContain('/api/export/bitacora-conciliada?desglose=d1&amp;tenant=t-9');
-    expect(html).toContain('/dashboard/agentes/peajes/configuracion?tenant=t-9');
+    expect(html).not.toContain('/dashboard/agentes/peajes/configuracion');
   });
 
   it('la bitácora conciliada se puede bajar aunque NINGUNA línea cuadre (es justo cuando más se necesita)', () => {
@@ -82,10 +84,18 @@ describe('el estado conciliado en la ventana del agente', () => {
     expect(html).not.toContain('Sin respaldo</div>');
   });
 
-  it('ya no promete el GPS «v2»: el texto describe lo que sí hace y lo que no acusa', () => {
+  it('ya no promete el GPS «v2»: las cubetas dicen lo que el dato no alcanza y que no se acusa', () => {
     const html = pintar(v);
     expect(html).not.toContain('es v2');
-    expect(html).toContain('lo que el dato');
-    expect(html).toContain('no alcanza a afirmar no se acusa');
+    expect(html).toContain('el dato no alcanza');
+    expect(html).toContain('no es acusación');
+  });
+
+  it('rediseño: sin el pie «leído …» repetido en cada cifra y sin el párrafo largo del desglose', () => {
+    const html = pintar(v);
+    expect(html).not.toContain('rv-kpi__sello');
+    expect(html).not.toContain('o el convenio directo mandan cada corte');
+    // La frase del día bajo el título: con la cola del estado de cuenta sin leer (null) dice que no se pudo leer, nunca un 0.
+    expect(html).toContain('No se pudo leer qué líneas de peaje esperan revisión.');
   });
 });

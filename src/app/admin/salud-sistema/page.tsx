@@ -14,7 +14,7 @@ import { getT } from '@/lib/i18n/servidor';
 import { QuemaSlo, leerQuema } from '../quema-slo';
 import { getSLOs, getLatencias, type LatenciasMedidas } from '@/lib/admin/slo';
 import { logger } from '@/lib/logger';
-import { BotonEnlace, FilaTarjetas, ListaFuentes, Tarjeta } from '../../ui-v2/componentes';
+import { FilaTarjetas, ListaFuentes, Tarjeta } from '../../ui-v2/componentes';
 import { BarList } from '../../ui-v2/graficas';
 import { numero } from '@/lib/formato';
 import { ahoraMs } from '@/lib/saludo';
@@ -24,7 +24,6 @@ import { filasDeEvaluaciones } from '@/lib/likida/fuentes/texto';
 import { leerSilencioWebhook } from '@/lib/likida/fuentes/leer';
 import { EsqueletoPanelCifras } from '../../ui-v2/esqueletos';
 import { obtenerPanoramaAccion } from '../requiere-accion';
-import { resumenRelojes } from '../crons/estado-relojes';
 import { TablaRenglones, type RenglonSistema } from '../renglon-sistema';
 import '../sistema.css';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
@@ -232,9 +231,6 @@ export default async function SaludSistemaPage() {
     getT('fuentes'),
   ]);
   const { t: tMon } = await getT('monitoreo');
-  const lista = latidos === null ? null : CRONS.map((c) => ({ cron: c, l: latidos[c] }));
-  const relojes = lista === null ? null : resumenRelojes(lista);
-  const relojesMalos = relojes === null ? 0 : new Set([...relojes.sinLatir, ...relojes.conFallo]).size;
   const medidos = slos?.filter((x) => x.cumple !== null) ?? [];
   const incumplidos = medidos.filter((x) => x.cumple === false).length;
   const pendientes = panorama?.resumen.pendientes ?? null;
@@ -292,25 +288,28 @@ export default async function SaludSistemaPage() {
     )),
   ];
 
+  // Servicios con semáforo MEDIDO: los «no medido» (neutral) no cuentan ni a favor ni en contra.
+  const renglonesOk = renglones.filter((r) => r.tono === 'ok').length;
+  const renglonesMedidos = renglones.filter((r) => r.tono !== 'neutral').length;
+  const renglonesMal = renglones.filter((r) => r.tono === 'bad' || r.tono === 'warn').length;
+
   const mayorP95 = <T extends { p95Ms: number | null }>(f: readonly T[] | null | undefined) => (f ?? []).filter((x) => x.p95Ms !== null).sort((a, b) => (b.p95Ms ?? 0) - (a.p95Ms ?? 0)).slice(0, 6);
   const p95Rutas = mayorP95(latencias?.rutas);
   const p95Relojes = mayorP95(latencias?.crons);
 
   return (
-    <EsqueletoPanelCifras titulo={tx('salud_sistema.estado')} apoyo={tx('salud_sistema.si_el_sistema_esta_vivo_hoy')} etiquetaCifras={tx('salud_sistema.resumen_de_salud')} cifras={uniformes([
-        relojes === null
-          ? { etiqueta: tx('salud_sistema.relojes_a_tiempo'), valor: null, estado: 'error', mensaje: tx('salud_sistema.no_se_pudo_leer_el_pulso'), reintentar: true }
-          : { etiqueta: tx('salud_sistema.relojes_a_tiempo'), valor: CRONS.length - relojesMalos, formato: 'entero', tono: relojesMalos > 0 ? 'bad' : relojes.parciales.length > 0 ? 'warn' : 'ok', nota: relojesMalos > 0 ? tx('salud_sistema.de_no_laten_o_fallaron', { relojesMalos, length: CRONS.length }) : relojes.parciales.length > 0 ? tx('salud_sistema.con_corrida_parcial', { n: relojes.parciales.length }) : tx('salud_sistema.los_latieron_en_su_cadencia', { length: CRONS.length }), href: '/admin/crons' },
+    <EsqueletoPanelCifras titulo={tx('salud_sistema.estado')}
+      apoyo={tx('f4f.estado_frase', { ok: renglonesOk, medidos: renglonesMedidos, mal: renglonesMal })}
+      etiquetaCifras={tx('salud_sistema.resumen_de_salud')} cifras={uniformes([
+        // Los relojes tienen su propia pestaña (Relojes): ahí viven sus cifras, no aquí.
         slos === null
           ? { etiqueta: tx('salud_sistema.objetivos_que_se_cumplen'), valor: null, estado: 'error', mensaje: tx('salud_sistema.no_se_pudieron_medir_los_objetivos'), reintentar: true }
           : medidos.length === 0
             ? { etiqueta: tx('salud_sistema.objetivos_que_se_cumplen'), valor: null, estado: 'vacio', mensaje: tx('salud_sistema.sin_muestra_suficiente_para_medirlos_todavia') }
-            : { etiqueta: tx('salud_sistema.objetivos_que_se_cumplen'), valor: medidos.length - incumplidos, formato: 'entero', tono: incumplidos > 0 ? 'bad' : 'ok', nota: slos.length > medidos.length ? tx('salud_sistema.de_medidos_sin_muestra', { medidos: medidos.length, sin: slos.length - medidos.length }) : tx('salud_sistema.de_medidos', { medidos: medidos.length }), href: '/admin/observabilidad' },
+            : { etiqueta: tx('salud_sistema.objetivos_que_se_cumplen'), valor: medidos.length - incumplidos, formato: 'entero', tono: incumplidos > 0 ? 'bad' : 'ok', nota: slos.length > medidos.length ? tx('salud_sistema.de_medidos_sin_muestra', { medidos: medidos.length, sin: slos.length - medidos.length }) : tx('salud_sistema.de_medidos', { medidos: medidos.length }) },
         pendientes === null
           ? { etiqueta: tx('salud_sistema.pendientes_de_la_consola'), valor: null, estado: 'error', mensaje: tx('salud_sistema.no_se_pudo_leer_lo_que'), reintentar: true }
           : { etiqueta: tx('salud_sistema.pendientes_de_la_consola'), valor: pendientes, formato: 'entero', tono: panorama?.resumen.hayUrgente ? 'bad' : pendientes > 0 ? 'warn' : undefined, nota: tx('salud_sistema.lo_mismo_que_cuenta_la_campana'), href: '/admin/escalaciones' },
-        // Servicios con semáforo MEDIDO: los «no medido» (neutral) no cuentan ni a favor ni en contra.
-        { etiqueta: tx('salud_sistema.kpi_servicios'), valor: renglones.filter((r) => r.tono === 'ok').length, formato: 'entero', tono: renglones.some((r) => r.tono === 'bad') ? 'bad' : renglones.some((r) => r.tono === 'warn') ? 'warn' : 'ok', nota: tx('salud_sistema.kpi_servicios_nota', { medidos: renglones.filter((r) => r.tono !== 'neutral').length, total: renglones.length }) },
       ])}
       >
       <Tarjeta titulo={tx('salud_sistema.cada_pieza_medida_o_declarada_sin')}>
@@ -349,7 +348,6 @@ export default async function SaludSistemaPage() {
       <FilaTarjetas variante="6-6" className="fin16c-arriba">
         <Tarjeta titulo={tMon('quema.titulo')}><QuemaSlo evaluaciones={quemaSlo} t={tMon} sinTitulo /></Tarjeta>
         <Tarjeta titulo={tf('admin.titulo')}>
-          <p className="adm-sis-nota">{tf('admin.apoyo')}</p>
           <ListaFuentes
             etiqueta={tf('admin.titulo')}
             aviso={avisoSilencio}
@@ -359,17 +357,6 @@ export default async function SaludSistemaPage() {
         </Tarjeta>
       </FilaTarjetas>
 
-      <Tarjeta
-        titulo={tx('salud_sistema.lo_que_aun_no_se_instrumenta')}
-        acciones={(
-          <span className="adm-sis-acciones">
-            <BotonEnlace href="/admin/crons" variante="secondary" tamano="sm">{tx('salud_sistema.ver_los_relojes_uno_por_uno')}</BotonEnlace>
-            <BotonEnlace href="/admin/observabilidad" variante="secondary" tamano="sm">{tx('salud_sistema.interruptores_y_latencias')}</BotonEnlace>
-          </span>
-        )}
-      >
-        <p className="adm-sis-nota">{tx('salud_sistema.linea_de_incidentes_guardia_y_consumo')}</p>
-      </Tarjeta>
     </EsqueletoPanelCifras>
   );
 }

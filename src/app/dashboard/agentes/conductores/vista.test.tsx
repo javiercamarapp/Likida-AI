@@ -137,7 +137,7 @@ describe('Conductores — tarjeta «Tiempo en aceptar» (T-A5-06)', () => {
 // T-A5-26: lo simulado se rotula; nada técnico a la vista.
 // ═══════════════════════════════════════════════════════════════════════════
 describe('Conductores — datos de demostración rotulados y sin texto técnico (T-A5-26)', () => {
-  it('en la cola, el folio DEMO- lleva SIMULADO y el real no', async () => {
+  it('en la cola, el folio DEMO- se ve tal cual, sin la etiqueta «Simulado» (rediseño, Fase 4b)', async () => {
     const html = await pintar({
       esperan: [
         { id: 'a', folio: 'DEMO-24001', operadorNombre: 'Op A', horasDesdeAviso: 2, avisos: 1 },
@@ -145,7 +145,8 @@ describe('Conductores — datos de demostración rotulados y sin texto técnico 
       ],
       totalEsperan: 2, sinAvisar: 1, error: null,
     });
-    expect(html.match(/SIMULADO/g)?.length).toBe(1);
+    expect(html).toContain('DEMO-24001');
+    expect(html).not.toMatch(/SIMULADO|Simulado/);
     expect(html).toContain('Sin operador');
   });
 
@@ -237,7 +238,8 @@ describe('Conductores — tarjeta de insights (T-A5-32)', () => {
 
   it('KPIs del piloto (T-A5-61): los 6 salen en la tarjeta; sin línea base dicen «sin dato», sin porcentaje inventado', () => {
     const html = pintarI(entradaI({ lineaBase: null }));
-    expect(html).toContain('aria-label="KPIs del piloto"');
+    expect(html).toContain('aria-label="Indicadores"');
+    expect(html).not.toContain('piloto');
     for (const n of ['Hitos sin intervención', 'Minutos del GPS al registro', 'Viajes completos', 'Mensajes del supervisor evitados',
       'Tiempo de salida de terminal al primer cliente', 'Reubicaciones por cliente']) expect(html).toContain(n);
     // KPI 1 sí tiene valor medido (90 % = 18 de 20) pero NO base: la comparación dice «sin dato».

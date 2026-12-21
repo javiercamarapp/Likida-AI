@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   CORTE_MOVIL_PX, CORTE_SIDEBAR_COMPLETO_PX, ANCHO_SIDEBAR_PX, ANCHO_RIEL_PX, ALTO_CABECERA_ESCRITORIO_PX,
-  ALTO_CABECERA_MOVIL_PX, ALTO_ITEM_PX, ALTO_PIE_MAX_PX, MARCO_PX, ALTO_BARRA_INFERIOR_PX, ALTO_LOGO_PX,
+  ALTO_CABECERA_MOVIL_PX, ALTO_ITEM_PX, ALTO_PIE_MAX_PX, MARCO_PX, ALTO_BARRA_INFERIOR_PX, ALTO_LOGO_PX, ANCHO_RIEL_FLOTANTE_PX, ALTO_BARRA_BOTON_PX,
 } from '../../marco-v2';
 
 // El CSS del shell repite en px las medidas de `marco-v2.ts`; aquí se cruzan. También se prueba la invariante de las
@@ -132,11 +132,11 @@ describe('paleta de MARCA de Likida: naranja ladrillo, azul marino y crema (deci
   const tokens = readFileSync(fileURLToPath(new URL('../../ui-v2/tokens.css', import.meta.url)), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const oscuro = tokens.slice(tokens.indexOf(':root[data-theme="dark"] [data-ui="v2"].tema-neutro'));
   const claro = tokens.slice(0, tokens.indexOf(':root[data-theme="dark"] [data-ui="v2"].tema-neutro'));
-  it('cromo NEGRO (primario y barra del activo; claro en oscuro), fondos grises de siempre, marino de marca solo en info/series y señal burdeos como acento puntual', () => {
+  it('cromo NEGRO (primario y barra del activo; claro en oscuro), fondos grises de siempre, info y series en gris (21-dic) y señal burdeos como acento puntual', () => {
     expect(claro).toMatch(/--btn-bg:\s*#0e0e10/); // primario negro (16-nov: el dueño devolvió el negro)
     expect(claro).toMatch(/--btn-fg:\s*#ffffff/);
     expect(claro).toMatch(/--marca:\s*#0e0e10/);
-    expect(claro).toMatch(/--info:\s*#2a3f5f/); // el marino de marca queda en info (notas y banners con color propio)
+    expect(claro).toMatch(/--info:\s*#3a3a40/); // 21-dic-2026 (estilo Skipper): el marino sale también de info; el tono informativo es gris oscuro
     expect(claro).toMatch(/--bg:\s*#f6f6f7/); // fondos grises de siempre
     expect(claro).toMatch(/--canvas:\s*#f1f1f2/);
     expect(claro).toMatch(/--ui-activo-barra:\s*var\(--nav-activo-barra\)/);
@@ -149,13 +149,14 @@ describe('paleta de MARCA de Likida: naranja ladrillo, azul marino y crema (deci
     expect(oscuro).toMatch(/--nav-activo-barra:\s*#f4f4f5/);
     expect(oscuro).toMatch(/--bg:\s*#0e0e10/);
     expect(oscuro).toMatch(/--marca:\s*#f4f4f5/);
-    expect(oscuro).toMatch(/--info:\s*#9db8e0/);
+    expect(oscuro).toMatch(/--info:\s*#d6d6d9/);
     expect(oscuro).toMatch(/--senal:\s*#cc4a6c/);
   });
-  it('los de marca EXISTEN en tokens.css y no hay otros naranjas ni azules fuera de la lista blanca (tokens, shell, componentes, páginas, gráficas, logo)', () => {
+  it('el naranja y el marino de marca ya no están en tokens.css y no hay otros naranjas ni azules fuera de la lista blanca (tokens, shell, componentes, páginas, gráficas, logo)', () => {
     // Lista blanca = valores declarados en tokens.css (marca, estados cálidos y series de datos); un tono nuevo obliga a tocar esta lista a propósito.
     const NARANJAS = new Set(['c2410c', '9a3412', 'fb923c', 'fdba74', 'b45309', '7a2a06', '6b3406', '4a2a12', 'fdd0aa', '86580d', 'f0c987', 'fbe3b0', '4a3a14', '3d352d']);
-    const AZULES = new Set(['2a3f5f', '9db8e0', '1c2c45', '1b2b44', '17243a', '163f5f', '16384f', '1d2838', '232a36', '263450', '2b6f9e', '334155', '64748b', '7ec0e8', '7f93ae']);
+    // 21-dic-2026: sin azules. El marino de marca y sus tintes salieron de tokens.css (cromo, info y series en escala de grises).
+    const AZULES = new Set<string>([]);
     const familia = (h: string) => {
       const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
       const max = Math.max(r, g, b); const min = Math.min(r, g, b);
@@ -164,7 +165,8 @@ describe('paleta de MARCA de Likida: naranja ladrillo, azul marino y crema (deci
       t *= 60; if (t < 0) t += 360;
       return t >= 8 && t <= 48 ? 'naranja' : t >= 180 && t <= 260 ? 'azul' : null;
     };
-    for (const h of ['c2410c', 'fb923c', '2a3f5f', '9db8e0']) expect(tokens, h).toContain(`#${h}`);
+    // 21-dic-2026: el naranja ladrillo (vivía solo en la serie 2) y el marino salieron de tokens.css: las series son grises.
+    for (const h of ['c2410c', 'fb923c', '2a3f5f', '9db8e0']) expect(tokens, h).not.toContain(`#${h}`);
     const dir = new URL('../../ui-v2/', import.meta.url);
     const archivos = ['tokens.css', 'shell.css', 'componentes.css', 'overlay.css', 'paginas.css', 'paginas-dominio.css', 'graficas.css', 'movimiento.css', 'carga.css'];
     const intrusos: string[] = [];
@@ -290,11 +292,10 @@ describe('marco y logo finos (controles finos K2-2, SPEC §1.6 y §2.7)', () => 
     expect(tok('--logo-riel')).toBe(ALTO_LOGO_PX.riel);
     expect(tok('--logo-movil')).toBe(ALTO_LOGO_PX.movil);
     expect(tok('--logo-carga')).toBe(ALTO_LOGO_PX.carga);
-    const sidebar = leer('./sidebar-v2.tsx');
-    expect(sidebar).toContain('alto={ALTO_LOGO_PX.sidebar}');
-    expect(sidebar).toContain('alto={ALTO_LOGO_PX.riel}');
+    // El riel flotante (que reemplazó al sidebar de escritorio) solo lleva el símbolo; el logo horizontal sigue en el sidebar de /vendedor.
+    expect(leer('./riel-v2.tsx')).toContain('alto={ALTO_LOGO_PX.riel}');
     expect(leer('./cabecera-movil.tsx')).toContain('alto={ALTO_LOGO_PX.movil}');
-    for (const f of ['./sidebar-v2.tsx', './cabecera-movil.tsx']) expect(leer(f), f).not.toMatch(/alto=\{\d+\}/);
+    for (const f of ['./riel-v2.tsx', './cabecera-movil.tsx']) expect(leer(f), f).not.toMatch(/alto=\{\d+\}/);
     // Solo se cambió tamaño y colocación: forma y color del logo siguen siendo los de logo-v2.tsx (currentColor).
     expect(leer('./logo-v2.tsx')).toContain('fill="currentColor"');
   });
@@ -316,5 +317,51 @@ describe('marco y logo finos (controles finos K2-2, SPEC §1.6 y §2.7)', () => 
     const hoja = regla('[data-ui="v2"] .rv-ov .rv-item');
     expect(hoja).toContain('height: 44px');
     expect(hoja).toContain('font-size: 13px');
+  });
+});
+
+describe('riel flotante oscuro y barra en píldora (marco-riel.css, rediseño del 21-dic-2026)', () => {
+  const lee = (f: string) => readFileSync(fileURLToPath(new URL(f, import.meta.url)), 'utf8');
+  const riel = lee('../../ui-v2/marco-riel.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const tokens = lee('../../ui-v2/tokens.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const tok = (k: string) => Number(new RegExp(`${k}:\\s*(\\d+)px`).exec(tokens)?.[1]);
+
+  it('las medidas del CSS son las de las constantes: riel de 64 px y botones de la barra de 34 px', () => {
+    expect(tok('--riel-w')).toBe(ANCHO_RIEL_FLOTANTE_PX);
+    expect(tok('--barra-h')).toBe(ALTO_BARRA_BOTON_PX);
+    expect(tokens).toMatch(/--ctl-h-denso:\s*36px/);
+  });
+  it('solo usa los cortes de siempre (768 y 1024) y el riel no existe bajo 768', () => {
+    expect(new Set([...riel.matchAll(/@media \(min-width:\s*(\d+)px/g)].map((m) => Number(m[1])))).toEqual(new Set([768]));
+    expect(riel).toMatch(/^\s*\[data-ui="v2"\] \.rv-riel \{ display: none; \}/);
+    expect(riel).toContain('@media (min-width: 768px) and (max-width: 1023.98px)');
+  });
+  it('el riel es oscuro por tokens (tinta en claro, escalón sobre el fondo en oscuro), flota con sombra y es muy redondeado', () => {
+    const ini = riel.indexOf('[data-ui="v2"] .rv-riel {', riel.indexOf('@media (min-width: 768px)'));
+    const r = riel.slice(ini, riel.indexOf('}', ini));
+    expect(r).toContain('background: var(--riel-bg)');
+    expect(r).toContain('box-shadow: var(--riel-sombra)');
+    expect(r).toContain('border-radius: var(--r-tarjeta-lg)');
+    expect(tokens).toMatch(/--riel-bg:\s*#0e0e10/);
+    expect(tokens).toMatch(/--riel-bg:\s*#1a1a1e/);
+  });
+  it('la barra es una píldora (radio 999) con filete; el grupo activo usa el botón primario negro y el panel cerrado no se ve ni se tabula', () => {
+    expect(riel).toMatch(/\.rv-barra \{[^}]*border-radius: 999px/);
+    expect(riel).toMatch(/\.rv-barra__grupo\[data-activo\] > \.rv-barra__tog \{ background: var\(--btn-bg\); color: var\(--btn-fg\); \}/);
+    expect(riel).toMatch(/\.rv-barra__panel \{[^}]*visibility: hidden/);
+  });
+  it('toda transición y animación va detrás de prefers-reduced-motion: no-preference y dura ≤ 220 ms sin sobreimpulso', () => {
+    const dentro = riel.slice(riel.indexOf('@media (prefers-reduced-motion: no-preference)'));
+    expect([...riel.matchAll(/transition:/g)].length).toBe([...dentro.matchAll(/transition:/g)].length);
+    for (const m of riel.matchAll(/(?:transition|animation):[^;]*?(\d+)ms/g)) expect(Number(m[1])).toBeLessThanOrEqual(220);
+    expect(riel).not.toMatch(/cubic-bezier\([^)]*(?:-\d|\b1\.[1-9])/); // curvas sin valores fuera de [0,1]: sin rebote
+  });
+  it('sin colores literales: todo sale de tokens (cero naranja y cero azul de interfaz)', () => {
+    expect(riel).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+  it('el riel lleva el SVG real del logo en currentColor (nunca una máscara CSS ni un PNG naranja)', () => {
+    expect(lee('./riel-v2.tsx')).toContain('LogoV2');
+    expect(lee('./logo-v2.tsx')).toContain('fill="currentColor"');
+    expect(riel).not.toMatch(/mask|logo.*\.png/);
   });
 });

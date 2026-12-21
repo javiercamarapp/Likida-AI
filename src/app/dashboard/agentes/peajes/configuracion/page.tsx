@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
-import { puedeVerRuta, puedeVerArea } from '@/lib/auth/visibilidad';
+import { puedeVerRuta, puedeVerArea, puedeOperarAgente } from '@/lib/auth/visibilidad';
 import { sufijoTenant } from '../../../sufijo';
 import { avisoAgentePeajesApagado } from '../apagado';
 import { logger } from '@/lib/logger';
@@ -605,8 +605,8 @@ export default async function PaginaConfiguracionPeajes({
           guardarExcepcionUnidad: accionGuardarExcepcionUnidad, quitarExcepcionUnidad: accionQuitarExcepcionUnidad,
         },
       }}
-      inmovilizadas={{ ventanas: inmovilizadas, puedeEditar: puedeVerArea(rol, 'dinero'), acciones: { cargarInmovilizadas: accionCargarInmovilizadas, quitarInmovilizada: accionQuitarInmovilizada } }}
-      clasesCobro={{ reglas: reglasFlota, puedeEditar: puedeVerArea(rol, 'dinero'), acciones: { guardarReglasFlota: accionGuardarReglasFlota } }}
+      inmovilizadas={{ ventanas: inmovilizadas, puedeEditar: puedeOperarAgente(rol, 'peajes'), acciones: { cargarInmovilizadas: accionCargarInmovilizadas, quitarInmovilizada: accionQuitarInmovilizada } }}
+      clasesCobro={{ reglas: reglasFlota, puedeEditar: puedeOperarAgente(rol, 'peajes'), acciones: { guardarReglasFlota: accionGuardarReglasFlota } }}
       cruceViajes={{ activo: vinculosActivo, fuente: fuenteViajes, puedeAdministrar, acciones: { guardarCruceViajes: accionGuardarCruceViajes } }}
       tarifario={{ tarifas, acciones: { importarTarifas: accionImportarTarifas, confirmarTarifa: accionConfirmarTarifa, sugerirPasada: accionSugerirPasada } }}
       umbralesAvisos={{

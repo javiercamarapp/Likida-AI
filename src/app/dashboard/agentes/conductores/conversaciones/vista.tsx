@@ -24,6 +24,14 @@ export interface FiltrosConversaciones { estado: EstadoConv | ''; terminalId: st
 const TONO_ESTADO: Record<EstadoConv, 'ok' | 'warn' | 'bad' | 'muted'> = { escalado: 'bad', sin_respuesta: 'warn', sin_telefono: 'muted', acepto: 'ok' };
 
 /** «45 min», «3 h 10 min», «2 d 4 h»: unidades abreviadas, las mismas en los dos idiomas. */
+/** La frase del día (Fase 4d): cuántas conversaciones hay y cuántas piden a alguien de tráfico. */
+export function fraseConversaciones(total: number, c: Record<EstadoConv, number>, tx: TAgentes = TR_ES.t): string {
+  if (total === 0) return tx('f4d.cop.sin');
+  const base = tx(total === 1 ? 'f4d.cop.una' : 'f4d.cop.n', { n: numero(total) });
+  return c.escalado + c.sin_respuesta === 0 ? `${base} ${tx('f4d.cop.al_dia')}`
+    : `${base} ${tx('f4d.cop.pendientes', { escaladas: numero(c.escalado), sin: numero(c.sin_respuesta) })}`;
+}
+
 export function duracion(minutos: number): string {
   const m = Math.max(0, Math.round(minutos));
   if (m < 60) return `${numero(m)} min`;
@@ -226,11 +234,11 @@ export function VistaConversaciones({ sufijo, filtros, catalogos, filas, hayMas,
   return (
     <EsqueletoTablaMaestra
       titulo={tx('cop.titulo')}
-      apoyo={tx('cop.apoyo')}
+      apoyo={error ? tx('cop.apoyo') : fraseConversaciones(filas.length, c, tx)}
       acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/agentes/conductores${sufijo}`}>{tx('cop.volver')}</BotonEnlace>}
       filtros={barra}
       avisos={!error && hayMas ? <Aviso tono="warn">{tx('cop.lista.hay_mas')}</Aviso> : undefined}
-      cifras={error ? undefined : ESTADOS_CONV.map((e) => ({ etiqueta: tx(`cop.e.${e}`), valor: numero(c[e]), tono: e === 'escalado' && c[e] > 0 ? ('bad' as const) : e === 'sin_respuesta' && c[e] > 0 ? ('warn' as const) : undefined }))}
+      cifras={error || filas.length === 0 ? undefined : ESTADOS_CONV.map((e) => ({ etiqueta: tx(`cop.e.${e}`), valor: numero(c[e]), tono: e === 'escalado' && c[e] > 0 ? ('bad' as const) : e === 'sin_respuesta' && c[e] > 0 ? ('warn' as const) : undefined }))}
       etiquetaCifras={tx('cop.titulo')}
     >
       {error ? (

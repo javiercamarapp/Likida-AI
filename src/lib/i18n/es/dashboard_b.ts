@@ -325,4 +325,9 @@ export const dashboard_b = {
   'em.verificado_el': 'verificado {fecha}',
   'jp.baja': 'Operador dado de baja ({id})',
   'lq.archivo': 'archivo',
+  'lq.neto_mes': 'Total neto recibido este mes: {montos}.',
+  'lq.neto_mes_vacio': 'Este mes aún no llega ningún desglose.',
+  'lq.neto_n': '{monto} en {n} desgloses',
+  'lq.neto_sin': '{n} sin neto (no se suman)',
+  'lq.neto_error': 'No se pudo leer el total neto del mes.',
 } as const;

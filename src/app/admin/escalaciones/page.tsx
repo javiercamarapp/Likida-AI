@@ -107,18 +107,16 @@ export default async function EscalacionesPage() {
   return (
     <EsqueletoTablaMaestra
       titulo={t('escalaciones.escalaciones')}
-      apoyo={t('escalaciones.todo_lo_que_espera')}
+      apoyo={porResolver === null ? t('escalaciones.todo_lo_que_espera')
+        : porResolver === 0 ? t('f4f.es_frase_nada')
+          : porResolver === 1 ? t('f4f.es_frase_uno') : t('f4f.es_frase', { n: numero(porResolver) })}
       etiquetaCifras={t('escalaciones.escalaciones_por_fuente')}
       cifras={uniformes([
-        // Tira de 4 celdas con rótulo de UNA línea (Rovaq): el total con su barra segmentada por fuente (los seis conteos reales),
-        // lo vencido, lo que no se pudo leer y los agentes que no corrieron. Los conteos por fuente van como chips sobre la cola.
+        // Fase 4f: dos cifras. El total con su barra por fuente (los seis conteos reales) y los agentes que no corrieron. Los tickets vencidos
+        // se cuentan en Soporte y las fuentes sin leer se dicen arriba, una por una (una cifra en un solo lugar).
         porResolver === null
           ? { etiqueta: t('escalaciones.kpi_por_resolver'), valor: null, estado: 'vacio' as const, mensaje: t('escalaciones.kpi_sin_leer_todo') }
           : { etiqueta: t('escalaciones.kpi_por_resolver'), valor: porResolver, formato: 'entero' as const, segmentos: legibles.map((f) => ({ etiqueta: nombreFuenteTr(f, tSis), valor: conteoDeFuente(f, bandeja.conteos) })) },
-        bandeja.conteos.ticketsVencidos === null
-          ? { etiqueta: t('escalaciones.kpi_tickets_vencidos'), valor: null, estado: 'vacio' as const, mensaje: t('escalaciones.kpi_sin_leer_todo') }
-          : { etiqueta: t('escalaciones.kpi_tickets_vencidos'), valor: bandeja.conteos.ticketsVencidos, formato: 'entero' as const, tono: bandeja.conteos.ticketsVencidos > 0 ? 'bad' as const : undefined },
-        { etiqueta: t('escalaciones.kpi_fuentes_sin_leer'), valor: ilegibles.length, formato: 'entero' as const, tono: ilegibles.length > 0 ? 'bad' as const : undefined },
         parados === null
           ? { etiqueta: t('escalaciones.kpi_agentes_sin_correr'), valor: null, estado: 'vacio' as const, mensaje: t('escalaciones.kpi_sin_leer_todo') }
           : { etiqueta: t('escalaciones.kpi_agentes_sin_correr'), valor: parados.parados.length, formato: 'entero' as const, tono: parados.parados.length > 0 ? 'warn' as const : undefined },
@@ -137,10 +135,7 @@ export default async function EscalacionesPage() {
           <h2 className="bj-titulo" id="cola-escalaciones">{t('escalaciones.la_cola_lo_mas')}</h2>
           <EstadoVacio titulo={ilegibles.length === 0 ? t('escalaciones.la_cola_esta_vacia') : t('escalaciones.sin_pendientes_en_lo')}>
             {ilegibles.length === 0 ? (
-              <>
-                
-                {t('escalaciones.las_seis_fuentes_se')}
-              </>
+              null
             ) : (
               <>
                 {ilegibles.length === 1 ? t('escalaciones.sin_leer_una') : t('escalaciones.sin_leer_varias', { n: ilegibles.length })}
@@ -152,24 +147,16 @@ export default async function EscalacionesPage() {
       ) : (
         <section className="bj-bloque bj-caja" aria-labelledby="cola-escalaciones">
           <h2 className="bj-titulo" id="cola-escalaciones">{t('escalaciones.la_cola_lo_mas')}</h2>
-          <ul className="bj-chips-fuente" aria-label={t('escalaciones.escalaciones_por_fuente')}>
-            {legibles.map((f) => {
-              const Icono = ICONO_FUENTE[f];
-              const n = conteoDeFuente(f, bandeja.conteos);
-              return <li key={f}><span className="bj-fuente"><Icono width={13} height={13} strokeWidth={1.75} aria-hidden="true" />{nombreFuenteTr(f, tSis)}</span><b>{n === null ? '—' : numero(n)}</b></li>;
-            })}
-          </ul>
           <TablaBase
             etiqueta={t('escalaciones.cola_de_escalaciones')} columnas={columnas} filas={cola50}
             idFila={(it) => `${it.fuente}-${it.desde}-${it.titulo}`} tarjetaMovil
           />
-          <p className="bj-nota">
-            {recortada
-              ? t('escalaciones.se_listan_las_mas', { TOPE_COLA: numero(TOPE_COLA), length: numero(bandeja.cola.length) })
-              : t(bandeja.cola.length === 1 ? 'escalaciones.pendiente_en_cola.uno' : 'escalaciones.pendiente_en_cola.otros', { n: numero(bandeja.cola.length) })}
-            {' '}{t('escalaciones.orden_explicacion')}
-            {recortada && t('escalaciones.los_conteos_de_arriba')}
-          </p>
+          {recortada && (
+            <p className="bj-nota">
+              {t('escalaciones.se_listan_las_mas', { TOPE_COLA: numero(TOPE_COLA), length: numero(bandeja.cola.length) })}
+              {t('escalaciones.los_conteos_de_arriba')}
+            </p>
+          )}
         </section>
       )}
 

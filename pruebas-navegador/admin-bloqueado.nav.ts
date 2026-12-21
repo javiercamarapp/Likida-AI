@@ -15,7 +15,7 @@ import { ESTADOS, MARCA_CONSOLA } from './apoyo/sesion';
 
 /** Las rutas que se atacan: la raíz y dos hondas, elegidas porque enseñan lo
  *  más caro de la consola (dinero de Likida y datos cruzados de tenants). */
-const OBJETIVOS = ['/admin', '/admin/analitica', '/admin/consumo'];
+const OBJETIVOS = ['/admin', '/admin/salud-sistema', '/admin/consumo'];
 
 test.describe('con credenciales de la Flota Demo (flota_admin)', () => {
   test.use({ storageState: ESTADOS.duena });

@@ -1,23 +1,21 @@
 import { uniformes } from '@/app/admin/cifras-uniformes';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import {
   Play, Power, PowerOff, GitPullRequest, Image as ImageIcon, Bot,
 } from 'lucide-react';
 // SOLO tipos: lib/admin/bus importa supabaseAdmin y no debe entrar al bundle.
 import type { EstadoBus, ResultadoPrs, RutinaBus } from '@/lib/admin/bus';
 import { totalEscalacionesLegible, type BandejaEscalaciones } from '@/lib/admin/escalaciones';
-import type { AgentesParados } from '@/lib/admin/agentes-parados';
 import type { ResumenBandejaCola } from '@/lib/admin/cola-aprobacion';
 import type { PiezaEnCola } from '@/lib/likida/agentes/cola';
 import { fechaHoraMx, numero } from '@/lib/formato';
 import {
-  Aviso, BarraFiltros, Boton, BotonEnlace, CampoTextarea, Disclosure, EstadoVacio, FilaTarjetas, FiltroOpciones, StatusChip, TablaBase, Tarjeta,
+  Aviso, Boton, BotonEnlace, CampoTextarea, Disclosure, EstadoVacio, FilaTarjetas, StatusChip, TablaBase, Tarjeta,
   clasesBoton, type ColumnaBase,
 } from '../../ui-v2/componentes';
-import { SelloDato } from '../../ui-v2/datos';
 import { BotonConfirmar } from '../../ui-v2/componentes/confirmar';
 import { EsqueletoPortada } from '../../ui-v2/esqueletos';
-import { contarPorCausa, etiquetaCausa } from '../escalaciones/agentes-parados';
 import { BotonEnvio } from './boton_envio';
 import '../bandeja.css';
 
@@ -27,7 +25,7 @@ const ICONO = { width: 15, height: 15, strokeWidth: 1.75 } as const;
 
 /** El tope de piezas pendientes que trae `leerEstadoBus` (lib/admin/bus.ts).
  *  Se declara aquí porque es la vista quien tiene que confesarlo: con la cola
- *  llena, "(50)" se lee como el total del buzón (FE-13). */
+ *  llena, "50" se lee como el total del buzón (FE-13). */
 const TOPE_PIEZAS = 50;
 
 /** "hace 3 h" — mismo formato que la bandeja de escalaciones. */
@@ -52,55 +50,20 @@ const nombreOrden = (tipo: string, t: TrDe<'admin_inicio'>): string => {
 
 export type AccionForm = (fd: FormData) => Promise<void>;
 
-/** El resumen de «Agentes que no corrieron» para Tu turno; el detalle y el porqué de cada uno viven en Escalaciones. */
-function TarjetaAgentesParados({ parados, cola, t }: { parados: AgentesParados | null | undefined; cola: ResumenBandejaCola | null | undefined; t: TrDe<'admin_inicio'> }) {
-  if (parados === null || parados === undefined) {
-    return (
-      <Tarjeta titulo={t('tu_turno_vista.agentes_que_no_corrieron')} estado="error"
-        mensaje={t('tu_turno_vista.no_se_pudo_leer')} />
-    );
-  }
-  if (parados.parados.length === 0) {
-    return (
-      <Tarjeta titulo={t('tu_turno_vista.agentes_que_no_corrieron')} estado="vacio" mensaje={t('tu_turno_vista.ningun_agente_parado')}
-        detalle={t('tu_turno_vista.los_agentes_habilitados_corrieron', { habilitados: numero(parados.habilitados), umbralHoras: numero(parados.umbralHoras) })} />
-    );
-  }
-  const causas = contarPorCausa(parados.parados).slice(0, 3);
-  return (
-    <Tarjeta titulo={t('tu_turno_vista.agentes_que_no_corrieron')}
-      acciones={<BotonEnlace href="/admin/escalaciones#agentes-parados" variante="secondary" tamano="sm">{t('tu_turno_vista.ver_cuales_y_por')}</BotonEnlace>}>
-      <ul className="bj-lista">
-        <li>
-          <span className="bj-lista__texto">
-            {t('turno.parados_resumen', { n: numero(parados.parados.length), habilitados: numero(parados.habilitados), umbral: numero(parados.umbralHoras) })}
-          </span>
-        </li>
-        {causas.map((c) => (
-          <li key={c.causa ?? 'sin-dato'}>
-            <span className="bj-lista__texto">{etiquetaCausa(c.causa, t) ?? t('tu_turno_vista.sin_dato_del_motivo')}</span>
-            <span className="bj-lista__apoyo">{numero(c.n)}</span>
-          </li>
-        ))}
-      </ul>
-      {cola?.frenaAlRunner && (
-        <Aviso tono="error" titulo={t('tu_turno_vista.la_bandeja_de_aprobacion')}
-          acciones={<BotonEnlace href="/admin/aprobaciones" variante="secondary" tamano="sm">{t('tu_turno_vista.ir_a_aprobaciones')}</BotonEnlace>}>
-          {t('turno.piezas_pendientes_esperan', { n: numero(cola.pendientes) })}
-        </Aviso>
-      )}
-    </Tarjeta>
-  );
-}
+/** Una rutina cuya última corrida terminó con código distinto de 0. Sin corrida o sin código no cuenta como falla. */
+const fallo = (r: RutinaBus): boolean => r.ultimaCorrida !== null && r.ultimaCorrida.exitCode !== null && r.ultimaCorrida.exitCode !== 0;
 
 /**
  * La VISTA de "Tu turno" — todo el cuerpo de la bandeja, sin auth ni fetch
  * (eso vive en page.tsx). Server component a propósito: los formularios usan
  * server actions que llegan por props, patrón de agentes/peajes.
+ *
+ * Fase 4f: una frase con el total de pendientes de hoy, tres cifras de lo que vive AQUÍ (piezas, cambios, rutinas con falla) y las listas.
+ * Los envíos y las escalaciones se listan sin conteo: su cifra vive en Aprobaciones y en Escalaciones (una cifra en un solo lugar).
  */
 export function VistaTuTurno({
-  bus, escalaciones, envios, prs, ahora, aviso, error, sesionNombre,
-  accionPieza, accionOrden, parados, cola, fuente = '', t = trAdminInicioEs,
+  bus, escalaciones, envios, prs, ahora, aviso, error,
+  accionPieza, accionOrden, cola, t = trAdminInicioEs,
 }: {
   bus: EstadoBus;
   escalaciones: BandejaEscalaciones;
@@ -109,39 +72,34 @@ export function VistaTuTurno({
   ahora: number;
   aviso?: string;
   error?: string;
-  sesionNombre: string;
+  /** Ya no se pinta (la firma de la sesión era ruido); se acepta para no romper a quien la pase. */
+  sesionNombre?: string;
   accionPieza: AccionForm;
   accionOrden: AccionForm;
-  /** «Agentes que no corrieron» (`getAgentesParados`); `null` = no se pudo leer, `undefined` = la página no lo pidió. */
-  parados?: AgentesParados | null;
+  /** Estado de la bandeja de aprobación: si frena al runner, una línea lo dice y lleva a Aprobaciones. `null` = no se pudo leer. */
   cola?: ResumenBandejaCola | null;
-  /** El filtro «Mostrar» (`?fuente=`): piezas, envios, cambios, escalaciones o rutinas. Vacío = todo. */
-  fuente?: string;
   t?: TrDe<'admin_inicio'>;
 }) {
-  // ADM-4: tres de las seis fuentes vienen topadas; el total sale de los conteos REALES. Lectura caída = null («—»), nunca 0.
+  // ADM-4: tres de las seis fuentes vienen topadas; el total sale de los conteos REALES. Lectura caída = null, nunca 0.
   const totalEscalaciones = totalEscalacionesLegible(escalaciones);
   const piezasSinDato = bus.errores.some((e) => /pieza/i.test(e));
-  const ver = (clave: string) => fuente === '' || fuente === clave;
-  const vencidas = escalaciones.cola.filter((it) => it.vence && new Date(it.vence).getTime() < ahora).length;
-  const urgentes = envios.filter((p) => p.prioridad === 'urgente').length;
-  // El titular cuenta SOLO lo leído; una fuente caída se dice, no se suma como cero.
-  const partes: string[] = [];
-  if (!piezasSinDato && bus.piezasPendientes.length > 0) partes.push(t((bus.piezasPendientes.length) === 1 ? 'turno.parte_piezas_uno' : 'turno.parte_piezas', { n: numero(bus.piezasPendientes.length) }));
-  if (envios.length > 0) partes.push(t((envios.length) === 1 ? 'turno.parte_envios_uno' : 'turno.parte_envios', { n: numero(envios.length) }));
-  if (prs.estado === 'ok' && prs.prs.length > 0) partes.push(t((prs.prs.length) === 1 ? 'turno.parte_cambios_uno' : 'turno.parte_cambios', { n: numero(prs.prs.length) }));
-  if (totalEscalaciones !== null && totalEscalaciones > 0) partes.push(t((totalEscalaciones) === 1 ? 'turno.parte_escalaciones_uno' : 'turno.parte_escalaciones', { n: numero(totalEscalaciones) }));
-  const hayCiegas = piezasSinDato || prs.estado === 'error' || totalEscalaciones === null;
-  const titular = (partes.length > 0 ? t('turno.titular_hay', { partes: partes.join(' · ') }) : t('turno.titular_nada')) + (hayCiegas ? ` ${t('turno.titular_sin_lectura')}` : '');
-  // La siguiente mejor acción sale de las mismas cifras, en orden de daño: lo que frena a los agentes, lo urgente, lo vencido, lo demás.
-  const siguiente: { texto: string; href: string; boton: string } | null =
-    cola?.frenaAlRunner ? { texto: t('turno.sig_bandeja', { n: numero(cola.pendientes) }), href: '/admin/aprobaciones', boton: t('tu_turno_vista.ir_a_aprobaciones') }
-    : urgentes > 0 ? { texto: t((urgentes) === 1 ? 'turno.sig_urgentes_uno' : 'turno.sig_urgentes', { n: numero(urgentes) }), href: '/admin/aprobaciones', boton: t('tu_turno_vista.revisar_y_aprobar_en') }
-    : vencidas > 0 ? { texto: t((vencidas) === 1 ? 'turno.sig_vencidas_uno' : 'turno.sig_vencidas', { n: numero(vencidas) }), href: '/admin/escalaciones', boton: t('tu_turno_vista.la_cola_completa') }
-    : !piezasSinDato && bus.piezasPendientes.length > 0 ? { texto: t((bus.piezasPendientes.length) === 1 ? 'turno.sig_piezas_uno' : 'turno.sig_piezas', { n: numero(bus.piezasPendientes.length) }), href: '#tt-piezas', boton: t('turno.sig_ver_piezas') }
-    : envios.length > 0 ? { texto: t((envios.length) === 1 ? 'turno.sig_envios_uno' : 'turno.sig_envios', { n: numero(envios.length) }), href: '/admin/aprobaciones', boton: t('tu_turno_vista.revisar_y_aprobar_en') }
-    : totalEscalaciones !== null && totalEscalaciones > 0 ? { texto: t((totalEscalaciones) === 1 ? 'turno.sig_escalaciones_uno' : 'turno.sig_escalaciones', { n: numero(totalEscalaciones) }), href: '/admin/escalaciones', boton: t('tu_turno_vista.la_cola_completa') }
-    : null;
+  const rutinasSinDato = bus.errores.some((e) => /^rutina/i.test(e));
+  const piezasTopadas = bus.piezasPendientes.length >= TOPE_PIEZAS;
+  const conFalla = bus.rutinas.filter(fallo).length;
+
+  // La frase de hoy: el total de lo que espera tu decisión, sumando SOLO lo leído. Una fuente caída se dice, no se suma como cero.
+  const partes = [
+    piezasSinDato ? null : bus.piezasPendientes.length,
+    envios.length,
+    prs.estado === 'ok' ? prs.prs.length : null,
+    totalEscalaciones,
+  ];
+  const leidas = partes.filter((n): n is number => n !== null);
+  const total = leidas.reduce((a, b) => a + b, 0);
+  const hayCiegas = leidas.length < partes.length;
+  const totalTexto = `${numero(total)}${!piezasSinDato && piezasTopadas ? '+' : ''}`;
+  const frase = (total === 0 ? t('f4f.tt_frase_nada') : total === 1 && !piezasTopadas ? t('f4f.tt_frase_uno') : t('f4f.tt_frase', { n: totalTexto }))
+    + (hayCiegas ? ` ${t('turno.titular_sin_lectura')}` : '');
 
   const columnasRutinas: ColumnaBase<RutinaBus>[] = [
     { id: 'rutina', titulo: t('tu_turno_vista.rutina'), principal: true, celda: (r) => r.nombre },
@@ -171,74 +129,82 @@ export function VistaTuTurno({
     },
   ];
 
+  // Cambios de código: con GitHub sin conectar o caído, la cifra lo dice en UNA línea y no se pinta otra tarjeta repitiéndolo.
+  const tarjetaCambios: ReactNode = prs.estado === 'ok' ? (
+    <Tarjeta key="cambios" titulo={t('tu_turno_vista.cambios_por_aprobar')} estado={prs.prs.length === 0 ? 'vacio' : 'ok'} contenida mensaje={t('tu_turno_vista.no_hay_cambios_por')}>
+      <ul className="bj-lista">
+        {prs.prs.map((pr) => (
+          <li key={pr.numero}>
+            <GitPullRequest {...ICONO} aria-hidden="true" />
+            <a className="bj-lista__texto" href={pr.url} target="_blank" rel="noreferrer">#{pr.numero} · {pr.titulo}</a>
+            <span className="bj-lista__apoyo">{edadDe(pr.creadoEn, ahora, t)}</span>
+          </li>
+        ))}
+      </ul>
+    </Tarjeta>
+  ) : null;
+
+  const tarjetaOrdenes = (
+    <Tarjeta key="ordenes" titulo={t('tu_turno_vista.ordenes_recientes')} estado={bus.ordenesRecientes.length === 0 ? 'vacio' : 'ok'} contenida mensaje={t('tu_turno_vista.aun_no_has_ordenado')}>
+      <ul className="bj-lista">
+        {bus.ordenesRecientes.map((o) => (
+          <li key={o.id}>
+            <StatusChip tono={o.estado === 'hecha' ? 'ok' : o.estado === 'fallida' ? 'bad' : 'neutral'}>{o.estado}</StatusChip>
+            <span>{nombreOrden(o.tipo, t)}{o.rutina ? ` · ${o.rutina}` : ''}</span>
+            <span className="bj-lista__apoyo">{edadDe(o.creadoEn, ahora, t)}</span>
+            {o.resultado && <span className="bj-lista__texto bj-lista__apoyo">— {o.resultado}</span>}
+          </li>
+        ))}
+      </ul>
+    </Tarjeta>
+  );
+
   return (
     <EsqueletoPortada
       titulo={t('tu_turno_vista.tu_turno')}
-      apoyo={t('tu_turno_vista.todo_lo_que_espera')}
-      titular={titular}
-      filtros={(
-        <BarraFiltros accion="/admin/tu-turno" enLinea etiqueta={t('turno.filtrar')} nActivos={fuente === '' ? 0 : 1} limpiarHref="/admin/tu-turno">
-          <FiltroOpciones etiqueta={t('turno.mostrar')} nombre="fuente" valor={fuente} opciones={[
-            { valor: '', rotulo: t('turno.todo') }, { valor: 'piezas', rotulo: t('turno.f_piezas') }, { valor: 'envios', rotulo: t('turno.f_envios') },
-            { valor: 'cambios', rotulo: t('turno.f_cambios') }, { valor: 'escalaciones', rotulo: t('turno.f_escalaciones') }, { valor: 'rutinas', rotulo: t('turno.f_rutinas') },
-          ]} />
-        </BarraFiltros>
-      )}
-      metodo={(
-        <>
-          <ul className="rv-esq__procedencia bj-procedencia" aria-label={t('turno.procedencia')}>
-            <li><SelloDato tipo={bus.errores.length > 0 ? 'sin_dato' : 'observado'} fuente={t('turno.fuente_bus')} leidoEn={ahora} ahora={ahora} edad={false} /></li>
-            <li><SelloDato tipo={prs.estado === 'ok' ? 'observado' : 'sin_dato'} fuente="GitHub" leidoEn={ahora} ahora={ahora} edad={false} /></li>
-            <li><SelloDato tipo={totalEscalaciones === null ? 'sin_dato' : 'observado'} fuente={t('turno.fuente_escalaciones')} leidoEn={ahora} ahora={ahora} edad={false} /></li>
-          </ul>
-          <p className="bj-nota">{t('turno.sesion_pie', { sesionNombre })}</p>
-        </>
-      )}
-      avisos={(aviso || error || bus.errores.length > 0) ? (
+      apoyo={frase}
+      avisos={(aviso || error || bus.errores.length > 0 || cola?.frenaAlRunner) ? (
         <>
           {aviso && <Aviso tono="ok">{aviso}</Aviso>}
           {error && <Aviso tono="error">{error}</Aviso>}
-          {bus.errores.length > 0 && (
-            <Aviso tono="warn" titulo={t('tu_turno_vista.fuentes_que_no_se')}>{bus.errores.join(' · ')}</Aviso>
+          {cola?.frenaAlRunner && (
+            <Aviso tono="error" titulo={t('aprobaciones.la_bandeja_esta_frenando')}
+              acciones={<BotonEnlace href="/admin/aprobaciones" variante="secondary" tamano="sm">{t('tu_turno_vista.ir_a_aprobaciones')}</BotonEnlace>} />
           )}
+          {bus.errores.length > 0 && <Aviso tono="warn" titulo={t('tu_turno_vista.fuentes_que_no_se')} />}
         </>
       ) : null}
-      /* Cifras REALES de lo que espera a un humano. Una fuente que no se pudo leer es «—», no un cero. */
+      /* Cifras REALES de lo que vive en esta pantalla. Una fuente que no se pudo leer es «—», no un cero. */
       etiquetaCifras={t('tu_turno_vista.lo_que_espera_tu')}
       cifras={uniformes([
-          {
-            etiqueta: t('tu_turno_vista.piezas_para_tu_tap'), formato: 'entero',
-            valor: piezasSinDato ? null : bus.piezasPendientes.length,
-            nota: piezasSinDato ? t('tu_turno_vista.no_se_pudo_leer_2') : bus.piezasPendientes.length >= TOPE_PIEZAS ? t('tu_turno_vista.se_cuentan_las_mas', { TOPE_PIEZAS }) : undefined,
-          },
-          {
-            etiqueta: t('tu_turno_vista.envios_por_aprobar'), valor: envios.length, formato: 'entero',
-            nota: cola && cola.diasMasVieja !== null ? `${t('aprobaciones.kpi_mas_vieja')}: ${t('aprobaciones.kpi_dias', { n: Math.floor(cola.diasMasVieja) })}` : undefined,
-          },
-          {
-            etiqueta: t('tu_turno_vista.cambios_por_aprobar'), formato: 'entero',
-            valor: prs.estado === 'ok' ? prs.prs.length : null,
-            nota: prs.estado === 'ok' ? undefined : prs.estado === 'sin_token' ? t('tu_turno_vista.falta_conectar_github') : t('tu_turno_vista.github_no_contesto'),
-          },
-          {
-            etiqueta: t('tu_turno_vista.escalaciones'), valor: totalEscalaciones, formato: 'entero',
-            nota: totalEscalaciones === null ? t('tu_turno_vista.no_se_pudo_leer_3') : undefined,
-          },
+        {
+          etiqueta: t('tu_turno_vista.piezas_para_tu_tap'), formato: 'entero',
+          valor: piezasSinDato ? null : bus.piezasPendientes.length,
+          nota: piezasSinDato ? t('tu_turno_vista.no_se_pudo_leer_2') : piezasTopadas ? t('tu_turno_vista.se_cuentan_las_mas', { TOPE_PIEZAS }) : undefined,
+        },
+        {
+          etiqueta: t('tu_turno_vista.cambios_por_aprobar'), formato: 'entero',
+          valor: prs.estado === 'ok' ? prs.prs.length : null,
+          nota: prs.estado === 'ok' ? undefined : prs.estado === 'sin_token' ? t('tu_turno_vista.falta_conectar_github') : t('tu_turno_vista.github_no_contesto'),
+        },
+        {
+          etiqueta: t('f4f.tt_rutinas_falla'), formato: 'entero',
+          valor: rutinasSinDato ? null : conFalla,
+          tono: !rutinasSinDato && conFalla > 0 ? 'warn' : undefined,
+          nota: rutinasSinDato ? t('f4f.tt_rutinas_sin_leer') : undefined,
+        },
       ])}
     >
 
-      {ver('piezas') ? (
-        <FilaTarjetas variante="8-4">
-          {/* ── 1 · Piezas de las rutinas — el tap de publicar. FE-13: `leerEstadoBus` trae 50 como tope; con la cola llena, "(50)" se lee como el total. */}
-          <Tarjeta
-            titulo={t('turno.piezas_para_tap', { n: bus.piezasPendientes.length, mas: bus.piezasPendientes.length >= TOPE_PIEZAS ? '+' : '' })}
-            estado={piezasSinDato ? 'error' : bus.piezasPendientes.length === 0 ? 'vacio' : 'ok'} contenida
-            mensaje={piezasSinDato ? t('tu_turno_vista.no_se_pudo_leer_2') : t('tu_turno_vista.no_hay_piezas_esperando')}
-            detalle={t('tu_turno_vista.las_piezas_que_preparan')}
-          >
-            <div id="tt-piezas">
-              {bus.piezasPendientes.length >= TOPE_PIEZAS && <p className="bj-nota">{t('turno.se_listan_recientes', { n: TOPE_PIEZAS })}</p>}
-              <div className="bj-piezas bj-piezas--compacta">
+      {/* ── 1 · Piezas de las rutinas — el tap de publicar. FE-13: `leerEstadoBus` trae 50 como tope. */}
+      <Tarjeta
+        titulo={t('tu_turno_vista.piezas_para_tu_tap')}
+        estado={piezasSinDato ? 'error' : bus.piezasPendientes.length === 0 ? 'vacio' : 'ok'} contenida
+        mensaje={piezasSinDato ? t('tu_turno_vista.no_se_pudo_leer_2') : t('tu_turno_vista.no_hay_piezas_esperando')}
+      >
+        <div id="tt-piezas">
+          {piezasTopadas && <p className="bj-nota">{t('turno.se_listan_recientes', { n: TOPE_PIEZAS })}</p>}
+          <div className="bj-piezas bj-piezas--compacta">
             {bus.piezasPendientes.map((p) => (
               <article key={p.id} className="bj-pieza">
                 <div className="bj-pieza__marco">
@@ -279,34 +245,13 @@ export function VistaTuTurno({
               </article>
             ))}
           </div>
-            </div>
-          </Tarjeta>
+        </div>
+      </Tarjeta>
 
-          {/* ── Siguiente mejor acción: sale de las mismas cifras, nunca de una estimación ── */}
-          <Tarjeta className="bj-sig" titulo={t('turno.siguiente_accion')} estado={siguiente === null ? 'vacio' : 'ok'} contenida
-            mensaje={t('turno.sig_nada')} detalle={hayCiegas ? t('turno.titular_sin_lectura') : t('turno.sig_nada_detalle')}>
-            {siguiente ? (
-              <div className="bj-bloque">
-                <p className="bj-siguiente">{siguiente.texto}</p>
-                <div><BotonEnlace href={siguiente.href} variante="primary" tamano="sm">{siguiente.boton}</BotonEnlace></div>
-              </div>
-            ) : null}
-            {/* Ronda 7: el conteo real por fuente llena la tarjeta (la misma lectura de la tira; una fuente caída dice «—», nunca 0). */}
-            <ul className="bj-lista bj-sig__resumen">
-              <li><span className="bj-lista__texto">{t('turno.f_piezas')}</span><span className="bj-lista__apoyo">{piezasSinDato ? '—' : numero(bus.piezasPendientes.length)}</span></li>
-              <li><span className="bj-lista__texto">{t('turno.f_envios')}</span><span className="bj-lista__apoyo">{numero(envios.length)}</span></li>
-              <li><span className="bj-lista__texto">{t('turno.f_cambios')}</span><span className="bj-lista__apoyo">{prs.estado === 'ok' ? numero(prs.prs.length) : '—'}</span></li>
-              <li><span className="bj-lista__texto">{t('turno.f_escalaciones')}</span><span className="bj-lista__apoyo">{totalEscalaciones === null ? '—' : numero(totalEscalaciones)}</span></li>
-            </ul>
-          </Tarjeta>
-        </FilaTarjetas>
-      ) : null}
-
-      {ver('envios') || ver('escalaciones') ? (
+      {/* ── 2 · Envíos y escalaciones: lo más reciente, sin conteo (su cifra vive en su pantalla) ── */}
       <FilaTarjetas variante="6-6" className="fin16c-arriba">
-        {/* ── 2 · Envíos redactados (0117) — dinero directo, se resuelven en Aprobaciones ─ */}
-        {ver('envios') ? <Tarjeta
-          titulo={t('tu_turno_vista.envios_por_aprobar_2', { length: envios.length })}
+        <Tarjeta
+          titulo={t('tu_turno_vista.envios_por_aprobar')}
           estado={envios.length === 0 ? 'vacio' : 'ok'} contenida mensaje={t('tu_turno_vista.nada_redactado_esperando_tu')}
           acciones={<BotonEnlace href="/admin/aprobaciones" variante="secondary" tamano="sm">{t('tu_turno_vista.revisar_y_aprobar_en')}</BotonEnlace>}
         >
@@ -319,11 +264,10 @@ export function VistaTuTurno({
               </li>
             ))}
           </ul>
-        </Tarjeta> : null}
+        </Tarjeta>
 
-        {/* ── 4 · Escalaciones — el top; la cola completa vive en su pantalla ── */}
-        {ver('escalaciones') ? <Tarjeta
-          titulo={t('tu_turno_vista.escalaciones_2', { totalEscalaciones: totalEscalaciones === null ? '—' : totalEscalaciones })}
+        <Tarjeta
+          titulo={t('tu_turno_vista.escalaciones')}
           estado={totalEscalaciones === null ? 'error' : totalEscalaciones === 0 ? 'vacio' : 'ok'} contenida
           mensaje={totalEscalaciones === null ? t('tu_turno_vista.no_se_pudo_leer_4') : t('tu_turno_vista.nada_escalado_a_un')}
           acciones={<BotonEnlace href="/admin/escalaciones" variante="secondary" tamano="sm">{t('tu_turno_vista.la_cola_completa')}</BotonEnlace>}
@@ -337,42 +281,12 @@ export function VistaTuTurno({
               </li>
             ))}
           </ul>
-        </Tarjeta> : null}
+        </Tarjeta>
       </FilaTarjetas>
-      ) : null}
 
-      {ver('cambios') || ver('escalaciones') ? (
-      <FilaTarjetas variante="6-6" className="fin16c-arriba">
-        {/* ── 3 · Cambios de código (PRs) — la aprobación de CÓDIGO es fusionarlos en GitHub, no un botón aquí ── */}
-        {!ver('cambios') ? null : prs.estado === 'sin_token' ? (
-          <Tarjeta titulo={t('tu_turno_vista.cambios_por_aprobar')} estado="vacio" contenida mensaje={t('tu_turno_vista.falta_conectar_github')}
-            detalle={t('tu_turno_vista.sin_ese_acceso_no')} />
-        ) : prs.estado === 'error' ? (
-          <Tarjeta titulo={t('tu_turno_vista.cambios_por_aprobar')} estado="error"
-            mensaje={t('tu_turno_vista.github_no_contesto_no')} />
-        ) : (
-          <Tarjeta titulo={t('tu_turno_vista.cambios_por_aprobar')} estado={prs.prs.length === 0 ? 'vacio' : 'ok'} contenida mensaje={t('tu_turno_vista.no_hay_cambios_por')} detalle={t('tu_turno_vista.cuando_alguien_proponga_un')}>
-            <ul className="bj-lista">
-              {prs.prs.map((pr) => (
-                <li key={pr.numero}>
-                  <GitPullRequest {...ICONO} aria-hidden="true" />
-                  <a className="bj-lista__texto" href={pr.url} target="_blank" rel="noreferrer">#{pr.numero} · {pr.titulo}</a>
-                  <span className="bj-lista__apoyo">{edadDe(pr.creadoEn, ahora, t)}</span>
-                </li>
-              ))}
-            </ul>
-          </Tarjeta>
-        )}
-
-        {/* ── Agentes que no corrieron y por qué (P0 de visibilidad) ──────── */}
-        {ver('escalaciones') ? <TarjetaAgentesParados t={t} parados={parados} cola={cola} /> : null}
-      </FilaTarjetas>
-      ) : null}
-
-      {/* ── 5 · Las rutinas de la Mac — estado y mando ───────────────────── */}
-      {ver('rutinas') ? (
+      {/* ── 3 · Las rutinas de la Mac — estado y mando ───────────────────── */}
       <Tarjeta
-        titulo={t('turno.rutinas_automaticas', { n: bus.rutinas.length })}
+        titulo={t('tu_turno_vista.rutinas_programadas')}
         acciones={(
           <div className="bj-acciones">
             <form action={accionOrden}>
@@ -401,10 +315,7 @@ export function VistaTuTurno({
           <p className="bj-nota">{t('turno.orden_esperando')}</p>
         )}
         {bus.rutinas.length === 0 ? (
-          <EstadoVacio titulo={t('tu_turno_vista.aun_no_hay_rutinas')} icono={Bot} contenido>
-            
-            {t('tu_turno_vista.cuando_el_equipo_tecnico')}
-          </EstadoVacio>
+          <EstadoVacio titulo={t('tu_turno_vista.aun_no_hay_rutinas')} icono={Bot} contenido />
         ) : (
           <>
             <TablaBase etiqueta={t('tu_turno_vista.rutinas_programadas')} columnas={columnasRutinas} filas={bus.rutinas} idFila={(r) => r.nombre} densa tarjetaMovil />
@@ -419,7 +330,6 @@ export function VistaTuTurno({
                   <CampoTextarea etiqueta={t('tu_turno_vista.encargo_de', { nombre: r.nombre })} etiquetaOculta name="contenido" defaultValue={r.encargoMd} required maxLength={20000} rows={12} />
                   <div className="bj-item__fila">
                     <BotonEnvio variante="primary">{t('tu_turno_vista.encolar_el_cambio_la')}</BotonEnvio>
-                    <p className="bj-nota">{t('tu_turno_vista.nada_se_escribe_directo')}</p>
                   </div>
                 </form>
               </Disclosure>
@@ -427,21 +337,9 @@ export function VistaTuTurno({
           </>
         )}
       </Tarjeta>
-      ) : null}
 
-      {/* ── 6 · Órdenes recientes — el acuse de la Mac ───────────────────── */}
-      {ver('rutinas') ? <Tarjeta titulo={t('tu_turno_vista.ordenes_recientes')} estado={bus.ordenesRecientes.length === 0 ? 'vacio' : 'ok'} mensaje={t('tu_turno_vista.aun_no_has_ordenado')}>
-        <ul className="bj-lista">
-          {bus.ordenesRecientes.map((o) => (
-            <li key={o.id}>
-              <StatusChip tono={o.estado === 'hecha' ? 'ok' : o.estado === 'fallida' ? 'bad' : 'neutral'}>{o.estado}</StatusChip>
-              <span>{nombreOrden(o.tipo, t)}{o.rutina ? ` · ${o.rutina}` : ''}</span>
-              <span className="bj-lista__apoyo">{edadDe(o.creadoEn, ahora, t)}</span>
-              {o.resultado && <span className="bj-lista__texto bj-lista__apoyo">— {o.resultado}</span>}
-            </li>
-          ))}
-        </ul>
-      </Tarjeta> : null}
+      {/* ── 4 · Cambios de código (solo con GitHub legible) y órdenes recientes (el acuse de la Mac) ── */}
+      {tarjetaCambios ? <FilaTarjetas variante="6-6" className="fin16c-arriba">{tarjetaCambios}{tarjetaOrdenes}</FilaTarjetas> : tarjetaOrdenes}
 
     </EsqueletoPortada>
   );

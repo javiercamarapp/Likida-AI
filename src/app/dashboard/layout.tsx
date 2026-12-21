@@ -4,7 +4,8 @@ import { cookies } from 'next/headers';
 import { supabaseServer } from '@/lib/supabase/server';
 import { getSessionTenant } from '@/lib/auth/session';
 import { puedeVerArea, puedeVerRuta } from '@/lib/auth/visibilidad';
-import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
+import { perfilDeTenant, agentesProximamenteDeTenant } from '@/lib/auth/perfil_tenant';
+import { ProveedorProximos } from './shell/proximos-contexto';
 import { versionUi } from '@/lib/auth/version_ui';
 import { leerSeleccionFlota } from '@/lib/auth/admin-context';
 import { veredictoMfaDeSesion } from '@/lib/auth/superadmin-mfa';
@@ -18,6 +19,7 @@ import '../ui-v2/tokens.css';
 import '../ui-v2/fonts.css';
 import '../ui-v2/shell.css';
 import '../ui-v2/pie-sidebar.css';
+import '../ui-v2/marco-riel.css';
 import '../ui-v2/carga.css';
 // Piezas del carril B (botones, chips, drawers, KPI, gráficas, recorrido) y páginas del carril C. Nadie las importaba todavía.
 import '../ui-v2/componentes.css';
@@ -98,9 +100,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // La versión de interfaz (`tenant_ui`; sin fila = v2, por omisión) se lee en el MISMO Promise.all que el perfil. `versionUi` nunca lanza:
   // un bache de lectura sin valor previo cae en v2; solo una fila `v1` explícita deja el panel anterior.
   const jarra = await cookies();
-  const [perfil, ui] = await Promise.all([
+  // «Próximamente» por flota (1038): qué agentes se ven en el menú con la etiqueta y sin enlace. Misma flota de menú que el perfil.
+  const [perfil, ui, proximos] = await Promise.all([
     perfilDeTenant(tenantDelMenu),
     versionUi(tenantDelMenu, sesion.rol, jarra),
+    agentesProximamenteDeTenant(tenantDelMenu),
   ]);
 
   let usoIa: { pct: number } | null | undefined;
@@ -194,6 +198,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   );
 
   const marco = (
+    <ProveedorProximos agentes={proximos}>
     <Chrome
       nombre={sesion.nombre} rol={sesion.rol} cerrarSesion={cerrarSesion} usoIa={usoIa} perfil={perfil} t={tA}
       {...(v2 && Object.keys(insignias).length > 0 ? { insignias } : {})}
@@ -202,6 +207,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     >
       {contenido}
     </Chrome>
+    </ProveedorProximos>
   );
 
   // El motor del recorrido envuelve TODO el chrome (no solo la página): el menú Guía vive en la barra superior y necesita su contexto.

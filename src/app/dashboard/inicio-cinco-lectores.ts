@@ -5,7 +5,7 @@ import { contarViajes } from '@/lib/likida/analytics';
 import { logger } from '@/lib/logger';
 import { leerCifrasPesosCincoAgentes } from './cinco-agentes-cifras';
 import { cifrasSinDato, type CifrasPesosCincoAgentes } from './cinco-agentes-cifras-modelo';
-import { FICHAS_CINCO_AGENTES } from './inicio-cinco-fichas';
+import { FICHAS_AGENTES_INICIO } from './inicio-cinco-fichas';
 import { getT } from '@/lib/i18n/servidor';
 import { contarAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
 import { contarParaInsights, listarDesgloses } from '@/lib/likida/liquidacion_externa/repo_correo';
@@ -66,10 +66,17 @@ export async function leerPesosInicio(tenantId: string, rol: string): Promise<Pe
   }
 }
 
-/** La última corrida de cada agente que registra corridas. `null` = la lectura falló; `undefined` = no hay corridas. */
+/**
+ * La última corrida de cada agente que registra corridas. `null` = la lectura falló; `undefined` = no hay corridas.
+ * Solo las de ESTA flota (`ultimasCorridas` filtra `tenant_id` en la base): las corridas internas de Likida (`tenant_id` nulo, p. ej. el
+ * `vigia` de prospectos) nunca entran en el indicador de salud. Sin tenant no se consulta: todo queda «sin lectura».
+ */
 export async function leerUltimasCorridas(tenantId: string): Promise<Record<string, CorridaRegistrada | null | undefined>> {
-  const pares = await Promise.all(FICHAS_CINCO_AGENTES.map(async (f) => {
+  // Los seis del Inicio (los cinco + Comprobantes y facturas): el Inicio de una flota completa pinta los seis; el de cinco agentes lee
+  // solo las claves de sus cinco.
+  const pares = await Promise.all(FICHAS_AGENTES_INICIO.map(async (f) => {
     if (!f.corridas) return [f.clave, undefined] as const;
+    if (!tenantId) return [f.clave, null] as const;
     try { return [f.clave, (await ultimasCorridas(tenantId, f.corridas, 1))[0]] as const; } catch { return [f.clave, null] as const; }
   }));
   return Object.fromEntries(pares);

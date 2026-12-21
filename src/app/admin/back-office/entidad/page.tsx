@@ -29,7 +29,8 @@ export default async function EntidadPage() {
         ? { texto: t('comun.ent_con_rfc'), tono: 'ok' as const }
         : { texto: t('comun.ent_sin_rfc'), tono: 'warn' as const };
 
-  const aviso = candado === 'sin_rfc'
+  // Con la entidad leída, la frase de arriba ya dice si falta el RFC: el aviso del candado solo queda cuando la tabla aún no existe.
+  const aviso = candado === 'sin_rfc' && lectura.estado !== 'ok'
     ? <Aviso tono="info" titulo={t('comun.candado_titulo')}>{t('comun.candado_texto')}</Aviso>
     : candado === 'desconocido'
       ? <Aviso tono="warn" titulo={t('comun.entidad_ilegible_titulo')}>{t('comun.entidad_ilegible_texto')}</Aviso>
@@ -69,9 +70,13 @@ export default async function EntidadPage() {
     </ul>
   );
 
+  const apoyo = lectura.estado !== 'ok' ? t('comun.ent_apoyo')
+    : candado === 'con_rfc' ? t('din4f.df_con_rfc', { rfc: e?.rfc ?? '', razon: e?.razonSocial ?? '—' })
+      : t('din4f.df_sin_rfc', { n: bloqueadas.length });
+
   const chipEstado = <StatusChip tono={estado.tono}>{estado.texto}</StatusChip>;
   return (
-    <EsqueletoPanelCifras titulo={t('pul9.h_entidad')} apoyo={t('comun.ent_apoyo')} avisos={aviso}>
+    <EsqueletoPanelCifras titulo={t('din4f.df_titulo')} apoyo={apoyo} avisos={aviso}>
       <FilaTarjetas variante="8-4" className="adm-fila-pareja">
         <Tarjeta titulo={t('comun.ent_datos')} acciones={chipEstado} elevar entra="tarjeta">
           <p className="adm-din-nota">{t('comun.ent_datos_desc')}</p>
@@ -88,5 +93,5 @@ export default async function EntidadPage() {
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('admin_backoffice');
-  return { title: t('comun.ent_metadata') };
+  return { title: `${t('din4f.df_titulo')} · ${t('bo.nombre')}` };
 }

@@ -980,4 +980,36 @@ export const admin_backoffice = {
   'pul9.paquete_sin_rfc': 'Sin RFC propio',
   'pul9.ent_sin_tabla': 'La tabla de la entidad aún no existe en esta base: la migración se aplica con autorización.',
   'pul9.pagos_total_nota': '{a} autorizados · {b} en borrador. Un pago sin CFDI de honorarios no se autoriza.',
+  'comis17.frase': '{mes}: {devengado} devengado y {porPagar} por pagar entre {n} vendedores; {pagos} pagos en curso.',
+  'comis17.frase_uno': '{mes}: {devengado} devengado y {porPagar} por pagar a {n} vendedor; {pagos} pagos en curso.',
+  // Fase 4f: Contabilidad y Datos fiscales abren con la cifra real de hoy.
+  'din4f.ct_frase': 'Pólizas de {periodo}: {n}; obligaciones por presentar: {obl}.',
+  'din4f.ct_frase_sin_rfc': 'Pólizas de {periodo}: {n}. Lo fiscal espera el RFC propio de Likida.',
+  'din4f.ct_frase_polizas': 'Pólizas de {periodo}: {n}.',
+  'din4f.ct_vacio': 'Sin pólizas en {periodo}: el primer asiento se registra abajo, en «Asiento manual».',
+  'din4f.df_titulo': 'Datos fiscales',
+  'din4f.df_con_rfc': 'RFC {rfc} a nombre de {razon}: las piezas fiscales ya se evalúan.',
+  'din4f.df_sin_rfc': 'Hoy falta el RFC propio de Likida: {n} piezas fiscales esperan estos datos.',
+  // Fase 4f: Gastos y Contratistas abren con la cifra real de hoy.
+  'din4f.ga_frase': '{mes}: {total} en gastos registrados ({n}); conciliados con el banco: {conciliados}.',
+  'din4f.ga_vacio': 'Sin gastos en {mes}: el primero se registra abajo, en «Registrar un gasto».',
+  'din4f.cn_frase': 'Contratistas activos: {n}; a comisión sin CFDI de honorarios vigente: {sin}.',
+  'din4f.cn_vacio': 'Sin contratistas registrados: se dan de alta abajo, en «Registrar un contratista», al contratar.',
+  // Fase 4f: Contratos abre con la cifra real de hoy.
+  'din4f.cr_frase': 'Contratos vivos: {n}; por vencer dentro de su aviso: {ventana}; vencidos: {vencidos}.',
+  'din4f.cr_vacio': 'Sin contratos registrados: el primero se da de alta abajo, en «Dar de alta un contrato».',
+  // Fase 4f: el Tablero solo muestra lo suyo (áreas, cierre, DSO) y enlaza el dinero a su pantalla.
+  'din4f.tb_frase': 'Áreas operativas: {n} de {m}; mes por cerrar: {mes}, {estado}.',
+  'din4f.tb_frase_areas': 'Áreas operativas: {n} de {m}.',
+  'din4f.tb_cifras': 'Estado de la administración',
+  'din4f.tb_c_areas': 'Áreas operativas',
+  'din4f.tb_c_areas_nota': 'Bloqueadas por la entidad: {b}; sin leer: {s}.',
+  'din4f.tb_dso': '{dias} días',
+  'din4f.tb_ir_facturacion': 'Facturación',
+  'din4f.tb_ir_gastos': 'Gastos',
+  'din4f.tb_ir_comisiones': 'Comisiones',
+  // Fase 4f: el Cierre mensual abre con el estado del mes y su neto.
+  'din4f.ci_frase': '{mes}: {estado}; neto del mes {neto}.',
+  'din4f.ci_frase_sin_neto': '{mes}: {estado}; el neto aún no se puede calcular.',
+  'din4f.ci_vacio': '{mes} aún sin borrador: se genera abajo, con «Generar borrador».',
 } as const;

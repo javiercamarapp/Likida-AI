@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { destinoRetiradaParaCliente } from '@/lib/auth/retiradas_cliente';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { sufijoTenant } from '../sufijo';
@@ -38,6 +39,9 @@ export default async function PaginaArranqueWhatsApp({
   const { t } = tr;
   const sp = await searchParams;
   const { tenantId, rol } = await resolverTenantEfectivo(RUTA, sp);
+  // Retirada del cliente (Fase 4d): rebota a su lugar natural; solo el superadmin la sigue abriendo.
+  const retirada = destinoRetiradaParaCliente(RUTA, rol);
+  if (retirada) redirect(`${retirada}${sufijoTenant(sp)}`);
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
   const sufijo = sufijoTenant(sp);
 

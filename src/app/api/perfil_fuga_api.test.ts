@@ -454,9 +454,15 @@ describe('(4) emisión de llaves de API y de sesiones MCP bajo el perfil', () =>
     perfiles.set(CON, 'cinco_agentes');
     reiniciarCachePerfil();
     const Pagina = (await import('@/app/dashboard/llaves-api/page')).default as (p: { searchParams: Promise<Record<string, string>> }) => Promise<unknown>;
+    // Fase 4d (a85798019): la pantalla se retiró del cliente y el dueño rebota a Conexiones; solo el superadmin (soporte) la pinta.
+    // Las server actions siguen vivas y son las que importan aquí: el PERFIL no debe frenar al dueño, y el ROL sí frena al contador.
     sesion = comoDueno(CON);
+    await expect(Pagina({ searchParams: Promise.resolve({}) })).rejects.toThrow('NEXT_REDIRECT');
+    expect(redirect).toHaveBeenLastCalledWith('/dashboard/conexiones');
+    sesion = { ...comoDueno(CON), rol: 'superadmin' };
     const acciones = accionesDe(await Pagina({ searchParams: Promise.resolve({}) }));
     expect(acciones.length, 'la página entrega sus server actions bajo el perfil').toBeGreaterThanOrEqual(2);
+    sesion = comoDueno(CON);
     const fd = new FormData();
     fd.set('nombre', 'integracion sintetica'); fd.set('area', 'administracion'); fd.set('vigencia', '365'); fd.set('id', UUID);
 
@@ -474,12 +480,14 @@ describe('(4) emisión de llaves de API y de sesiones MCP bajo el perfil', () =>
   });
 
   it('las sesiones MCP: sus acciones rebotan igual y el MCP mismo no atiende (la credencial emitida antes tampoco sirve)', async () => {
-    sesion = comoDueno(CON);
+    // Fase 4d: la pantalla solo la pinta el superadmin; las acciones se toman de ahí y se disparan como el dueño bajo el perfil.
+    sesion = { ...comoDueno(CON), rol: 'superadmin' };
     perfiles.delete(CON);
     reiniciarCachePerfil();
     const Pagina = (await import('@/app/dashboard/sesiones-mcp/page')).default as (p: { searchParams: Promise<Record<string, string>> }) => Promise<unknown>;
     const acciones = accionesDe(await Pagina({ searchParams: Promise.resolve({}) }));
     expect(acciones.length).toBeGreaterThanOrEqual(1);
+    sesion = comoDueno(CON);
     perfiles.set(CON, 'cinco_agentes');
     reiniciarCachePerfil();
     escrituras.length = 0;

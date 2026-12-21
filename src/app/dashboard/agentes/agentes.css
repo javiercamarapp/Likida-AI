@@ -44,7 +44,7 @@
 /* Vacío de Rovaq dentro de una tarjeta (`ac-vacio`): caja punteada de 1 px, radio 8, padding 20/14, texto centrado. El `EstadoVacio` del sistema
    va sin borde; el envoltorio `.rv-ag-vacio` se lo da sin tocar la pieza compartida (pedido_compartido: llevarlo a ui-v2). */
 [data-ui="v2"] .rv-ag-vacio .rv-vacio,
-[data-ui="v2"] .rv-ag-vacio .rv-vacio[data-contenido] { border: 1px dashed var(--line2, var(--line)); border-radius: 8px; padding: 20px 14px; background: transparent; max-height: none; }
+[data-ui="v2"] .rv-ag-vacio .rv-vacio[data-contenido] { border: 0; border-radius: 0; padding: 6px 0; background: transparent; max-height: none; }
 [data-ui="v2"] .rv-ag-vacio .rv-vacio__titulo { font-size: var(--t-body, 13px); }
 
 /* «No disponible ahora» (Rovaq): blanco, borde punteado, texto apagado. Sustituye al secundario gris que se leía como deshabilitado sin estarlo. */
@@ -63,10 +63,10 @@
 .rv-ag-tabla-vacia { display: grid; gap: 8px; min-width: 0; }
 
 /* Rovaq: los bloques de una tabla maestra se apilan a 12 px (el contenedor no los separaba y las tarjetas quedaban pegadas) y el vacío de una tarjeta
-   es la caja punteada de `ac-vacio` (1 px, radio 8, padding 20/14), no un hueco alto sin borde. Se repite en el CSS de cada agente para que lo
+   es una línea sobria (sin caja punteada, 6 px arriba y abajo: el vacío de LineaEstado, 21-dic), no un hueco alto. Se repite en el CSS de cada agente para que lo
    cargue su ruta (pedido_compartido: llevarlo a esqueletos.css y a EstadoVacio). */
 [data-ui="v2"] .rv-esq--tabla > .rv-esq__tabla { display: grid; gap: var(--sp-gap, 12px); }
-[data-ui="v2"] .rv-tarjeta[data-estado="vacio"] > .rv-tarjeta__cuerpo > .rv-vacio { border: 1px dashed var(--line2, var(--line)); border-radius: 8px; padding: 20px 14px; max-height: none; }
+[data-ui="v2"] .rv-tarjeta[data-estado="vacio"] > .rv-tarjeta__cuerpo > .rv-vacio { border: 0; border-radius: 0; padding: 6px 0; max-height: none; }
 
 /* Zona de soltar (Rovaq `FL`): 1 px punteado #e6e6e8, radio 8, una sola línea de pista; se enciende al arrastrar encima. */
 .rv-ag-soltar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 14px; border: 1px dashed var(--line2, var(--line)); border-radius: 8px; background: transparent; transition: background-color .15s ease, border-color .15s ease; }
@@ -82,14 +82,24 @@
    El filete NO lo da el rótulo: aquí no lo lleva ninguna celda, con o sin `data-matiz`. Se activa con la clase `rv-ag-sin-filete` en un contenedor, o con la marca
    oculta `.rv-ag-sin-filete-marca` dentro del esqueleto. (pedido_compartido: que `matizDeEtiqueta` no marque celdas sueltas y que `Cifra` dibuje la barra/pista.) */
 [data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi.rv-kpi { border-top-width: 0; min-height: 0; gap: 6px; }
-[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__etq { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Orden de la celda: rótulo, cifra, barra (o pista punteada si no hay datos que segmentar), nota y pie. La pista es Rovaq `pc-seg` vacío: 6 px, 1 px dashed, radio 999. */
+/* El rótulo nunca se corta con «…» (pulido 21-dic-2026: «MONTO COMPROB…» a 390): si no cabe en una línea, baja a la segunda. */
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__etq { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; min-width: 0; }
+/* Orden de la celda: rótulo, cifra, barra segmentada (si hay datos que segmentar), nota y pie. */
 [data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi > .rv-kpi__cab { order: 0; }
 [data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi > .rv-kpi__fila { order: 1; }
 [data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi > .rv-kpi__segs { order: 2; }
-[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi:not(:has(.rv-kpi__segs))::after {
-  content: ""; order: 2; flex: none; height: 6px; box-sizing: border-box; border: 1px dashed var(--line2, var(--line)); border-radius: 999px;
-}
+/* Fase 4a (rediseño estilo Skipper): la celda es rótulo, cifra y UNA línea de contexto. Sin la pista punteada bajo la cifra, sin el sello
+   «Fuente · leído …» repetido en cada celda (queda en el `title` de la celda) y sin la píldora «Sin dato» (la cifra ya dice «—»). Un estimado
+   SÍ conserva su marca. La atención es un punto de color con texto gris, sin fondo. Fuera de /agentes (Viajes, Documentos, Timbrado) se activa con la misma marca oculta. */
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__sello { display: none; }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kind[data-tipo="sin_dato"] { display: none; }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__pie:not(:has(> :not(.rv-kpi__sello, .rv-kind[data-tipo="sin_dato"]))) { display: none; }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__atencion[data-tono] { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 0; border-radius: 0; background: none; font-weight: 500; color: var(--muted); }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__atencion[data-tono]::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__atencion[data-tono="ok"]::before { background: var(--ok); }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__atencion[data-tono="warn"]::before { background: var(--warn); }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__atencion[data-tono="bad"]::before { background: var(--bad); }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi.rv-kpi { border-top-width: 0; }
 [data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi > :is(.rv-kpi__error, .rv-kpi__nota, .rv-kpi__pie) { order: 3; }
 
 /* Una rejilla de indicadores dentro de una tarjeta (definiciones rótulo / cifra / nota): compacta, sin tira. */

@@ -1,4 +1,6 @@
 import { redirect } from 'next/navigation';
+import { destinoRetiradaParaCliente } from '@/lib/auth/retiradas_cliente';
+import { sufijoTenant } from '../sufijo';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { NORMAS } from '@/lib/likida/normas/corpus';
@@ -26,6 +28,9 @@ export default async function PaginaConocimiento({
 }) {
   const sp = await searchParams;
   const { rol } = await resolverTenantEfectivo('/dashboard/conocimiento', sp);
+  // Retirada del cliente (Fase 4d): rebota a su lugar natural; solo el superadmin la sigue abriendo.
+  const retirada = destinoRetiradaParaCliente('/dashboard/conocimiento', rol);
+  if (retirada) redirect(`${retirada}${sufijoTenant(sp)}`);
   if (!puedeVerRuta(rol, '/dashboard/conocimiento')) redirect('/dashboard');
 
   return <VistaConocimiento normas={NORMAS} />;

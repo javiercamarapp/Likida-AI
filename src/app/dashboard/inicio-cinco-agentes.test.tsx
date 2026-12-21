@@ -109,7 +109,9 @@ describe('C14 · las fichas de los agentes 2 a 5 dicen su modo real (re-auditor�
     const por = Object.fromEntries(FICHAS_CINCO_AGENTES.map((f) => [f.clave, f]));
     for (const f of FICHAS_CINCO_AGENTES) expect(`${f.nombre} ${f.descripcion}`).not.toMatch(/en automático/i);
     expect(por.peajes!.descripcion).toMatch(/Sin vínculo/);
-    expect(por.carta_porte!.nombre).toBe('Carta Porte (borrador)');
+    // Fase 6a: el nombre es el del menú («Carta Porte automática»); que es un borrador sin TMS lo dice la descripción, abajo.
+    expect(por.carta_porte!.nombre).toBe('Carta Porte automática');
+    expect(por.conductor!.nombre).toBe('Apoyo a conductores');
     expect(por.carta_porte!.descripcion).toMatch(/Sin conexión con tu TMS/);
     expect(por.vigia!.descripcion).toMatch(/por conectar/);
     expect(por.conductor!.descripcion).toMatch(/teléfono de cada operador/);

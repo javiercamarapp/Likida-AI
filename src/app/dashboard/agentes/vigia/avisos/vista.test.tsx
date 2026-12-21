@@ -69,8 +69,9 @@ describe('estados vacíos y errores llanos', () => {
 });
 
 describe('ayuda y privacidad', () => {
-  it('muestra la regla provisional «caja + unidad + CCP listo»', () => {
-    const html = pintar([]);
+  it('muestra la regla provisional «caja + unidad + CCP listo» junto a los avisos (sin avisos no hay qué revisar con ella)', () => {
+    expect(pintar([])).not.toContain('Regla provisional');
+    const html = pintar([aviso()]);
     expect(html).toContain('Regla provisional');
     expect(html).toContain('caja + unidad + carta porte (CCP) lista');
     expect(AYUDA_REGLA_PROVISIONAL).toContain('leyenda de colores');
@@ -194,8 +195,11 @@ describe('navegación', () => {
 });
 
 describe('bandeja (BA): tira de 2 y UNA tarjeta de lista', () => {
-  it('pendientes en cero dice «Al día»; sin contar dice «—» y nunca 0', () => {
-    expect(pintar([], { pendientes: 0 })).toContain('Nadie espera una decisión');
+  it('pendientes en cero dice «Al día»; sin contar dice «—» y nunca 0; sin ningún aviso no hay tira de ceros', () => {
+    expect(pintar([aviso({ estado: 'enviado' })], { pendientes: 0 })).toContain('Nadie espera una decisión');
+    const vacio = pintar([], { pendientes: 0 });
+    expect(vacio).not.toContain('rv-kpi__valor');
+    expect(vacio).toContain('Sin avisos de viaje en los últimos días');
     const sin = pintar([aviso()], { pendientes: null });
     expect(sin).toContain('Sin lectura');
     expect(sin).not.toMatch(/rv-kpi__valor">0</);
@@ -204,6 +208,9 @@ describe('bandeja (BA): tira de 2 y UNA tarjeta de lista', () => {
     const h = pintar([aviso()], { pendientes: 1 });
     expect((h.match(/<h2 class="rv-tarjeta__titulo">/g) ?? []).length).toBe(1);
     expect(pintar([], { pendientes: 0 })).toContain('rv-ag-vacio');
+  });
+  it('el programa del Vigía se alcanza desde el encabezado de Avisos', () => {
+    expect(pintar([], { pendientes: 0 })).toContain('href="/dashboard/agentes/vigia/programa"');
   });
   it('a lo más dos avisos arriba', () => {
     const h = pintar([], { avisoEncendido: false, sinMigrar: true, errorLectura: 'No pude leer los avisos.' });

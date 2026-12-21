@@ -1,9 +1,27 @@
-import type { ModuloPerfil } from '@/lib/auth/visibilidad';
+import type { AgenteCliente } from '@/lib/auth/roles';
+import { RUTAS_POR_AGENTE } from '@/lib/auth/visibilidad';
+import type { TrDe } from '@/lib/i18n/tr_tipos';
 import type { ContenidoProximamente } from './proximamente';
 
 /**
- * Qué enseña la pantalla «Próximamente» de cada módulo en fase 2, y a qué
- * pantalla real corresponde (la que se enciende cuando el módulo sale de
- * `MODULOS_PROXIMAMENTE_PERFIL`). Texto fijo: ningún dato de la flota.
+ * Qué enseña la pantalla «Próximamente» de cada agente y a qué pantalla real corresponde: su casa, la primera de sus rutas (la que se
+ * abre cuando la flota lo enciende: se borra su fila de `tenant_agente_proximamente`, 1038). Uno por cada agente, porque cualquier
+ * flota puede tener cualquiera en «Próximamente». El texto vive en el diccionario `dashboard_a` (`prox.<agente>.*`): ningún dato de la flota.
  */
-export const CONTENIDO_PROXIMAMENTE: Readonly<Partial<Record<ModuloPerfil, ContenidoProximamente & { rutaReal: string }>>> = {};
+export const CONTENIDO_PROXIMAMENTE: Readonly<Record<AgenteCliente, { rutaReal: string }>> = {
+  liquidacion: { rutaReal: RUTAS_POR_AGENTE.liquidacion[0] },
+  peajes: { rutaReal: RUTAS_POR_AGENTE.peajes[0] },
+  carta_porte: { rutaReal: RUTAS_POR_AGENTE.carta_porte[0] },
+  vigia: { rutaReal: RUTAS_POR_AGENTE.vigia[0] },
+  conductor: { rutaReal: RUTAS_POR_AGENTE.conductor[0] },
+  comprobantes: { rutaReal: RUTAS_POR_AGENTE.comprobantes[0] },
+};
+
+/** El texto del anuncio de un agente, en el idioma de la sesión. */
+export function textoProximamente(agente: AgenteCliente, t: TrDe<'dashboard_a'>): ContenidoProximamente {
+  return {
+    nombre: t(`prox.${agente}.nombre`),
+    queHara: t(`prox.${agente}.que_hara`),
+    puntos: [t(`prox.${agente}.p1`), t(`prox.${agente}.p2`), t(`prox.${agente}.p3`)],
+  };
+}

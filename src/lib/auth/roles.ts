@@ -15,12 +15,55 @@
 // `permisos.ts`; aquí solo vive cómo se le llama y cómo se resume eso.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** El rol de Nómina y RH (dominio de `app_user.rol` desde la 0949). Solo ve conteos de Liquidaciones: ver `visibilidad.ts`. */
+/** El rol de Nómina y RH (dominio de `app_user.rol` desde la 0949). Solo ve el Agente de Liquidación: ver `visibilidad.ts`. */
 export const ROL_NOMINA = 'nomina';
 
 export function esRolNomina(rol: string | null | undefined): boolean {
   return rol === ROL_NOMINA;
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// UN ROL POR AGENTE (0949 + 1037). Cada uno ve SOLO su agente —todas sus pestañas— y nada más del panel. La LISTA de rutas de
+// cada agente vive en `visibilidad.ts` (RUTAS_POR_AGENTE); lo que cada rol puede OPERAR, en `puedeOperarAgente`. Aquí solo el
+// vínculo rol → agente, sin imports, para que lo usen también los Client Components.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Los seis agentes que el cliente opera (las llaves coinciden con el CHECK de la 1038). */
+export type AgenteCliente = 'liquidacion' | 'peajes' | 'carta_porte' | 'vigia' | 'conductor' | 'comprobantes';
+
+export const AGENTES_CLIENTE: readonly AgenteCliente[] = ['liquidacion', 'peajes', 'carta_porte', 'vigia', 'conductor', 'comprobantes'];
+
+/** El agente de cada rol de agente. Un rol que no esté aquí NO es de agente (los de oficina y los de Likida). */
+export const AGENTE_DE_ROL: Readonly<Record<string, AgenteCliente>> = {
+  nomina: 'liquidacion',
+  finanzas: 'peajes',
+  captura_cp: 'carta_porte',
+  servicio_cliente: 'vigia',
+  monitoreo: 'conductor',
+  comprobantes: 'comprobantes',
+};
+
+/** Los roles de agente, en el orden en que se ofrecen al invitar. */
+export const ROLES_DE_AGENTE: readonly string[] = Object.keys(AGENTE_DE_ROL);
+
+/** El agente de un rol de agente, o `null` para cualquier otro rol. */
+export function agenteDeRol(rol: string | null | undefined): AgenteCliente | null {
+  return rol && Object.prototype.hasOwnProperty.call(AGENTE_DE_ROL, rol) ? AGENTE_DE_ROL[rol] : null;
+}
+
+export function esRolDeAgente(rol: string | null | undefined): boolean {
+  return agenteDeRol(rol) !== null;
+}
+
+/** Cómo se llama cada agente en pantalla (el mismo nombre que su entrada del menú). */
+export const NOMBRE_AGENTE: Readonly<Record<AgenteCliente, string>> = {
+  liquidacion: 'Liquidación automática',
+  peajes: 'Conciliación de peajes',
+  carta_porte: 'Carta Porte',
+  vigia: 'Servicio al cliente',
+  conductor: 'Apoyo a conductores',
+  comprobantes: 'Comprobantes y facturas',
+};
 
 export interface RotuloRol {
   /** Cómo se le llama en pantalla. */
@@ -32,7 +75,7 @@ export interface RotuloRol {
 export const ROTULOS_ROL: Record<string, RotuloRol> = {
   flota_admin: {
     nombre: 'Dueño de la flota',
-    detalle: 'Todo el panel: operación, dinero y la administración de la cuenta — incluido invitar y las llaves de API.',
+    detalle: 'Todo el panel: operación, dinero y la administración de la cuenta, incluido invitar a su equipo.',
   },
   contador: {
     nombre: 'Contador',
@@ -44,7 +87,27 @@ export const ROTULOS_ROL: Record<string, RotuloRol> = {
   },
   nomina: {
     nombre: 'Nómina y RH',
-    detalle: 'Solo ve el agente de Liquidaciones y solo conteos: desgloses recibidos, enviados, retenidos, rebotados y sin póliza. Ningún peso, sueldo ni neto por persona, y nada más del panel. Solo en flotas con los cinco agentes.',
+    detalle: 'Solo Liquidación automática: los desgloses con su neto y renglones, el total neto de la flota y la bandeja de atención; libera, reenvía y corrige el correo de un operador. Formato y entrega en lectura. Nada más del panel.',
+  },
+  finanzas: {
+    nombre: 'Peajes',
+    detalle: 'Solo Conciliación de peajes: sube estados de cuenta y desgloses, revisa diferencias y opera los reclamos. Nada más del panel.',
+  },
+  captura_cp: {
+    nombre: 'Carta Porte',
+    detalle: 'Solo Carta Porte: borradores, viajes, documentos de clientes, catálogo y timbrado. Nada más del panel.',
+  },
+  servicio_cliente: {
+    nombre: 'Servicio al cliente',
+    detalle: 'Solo Servicio al cliente (Vigía): bandeja, avisos e histórico; aprueba y envía respuestas a clientes. Nada más del panel.',
+  },
+  monitoreo: {
+    nombre: 'Apoyo a conductores',
+    detalle: 'Solo Apoyo a conductores: conversaciones con operadores, estadías, ayuda en ruta, viajes en vivo y mapa. Nada más del panel.',
+  },
+  comprobantes: {
+    nombre: 'Comprobantes y facturas',
+    detalle: 'Solo Comprobantes y facturas: autofactura, seguimiento, facturas de proveedores y descarga del SAT. Nada más del panel.',
   },
   operador: {
     nombre: 'Operador (chofer)',

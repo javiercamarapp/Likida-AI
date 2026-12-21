@@ -6,6 +6,7 @@
  * ═══════════════════════════════════════════════════════════════════════════
  */
 import { test, expect } from './apoyo/fixture';
+import { enlaceDelMenu } from './apoyo/navegacion';
 import { ESTADOS } from './apoyo/sesion';
 
 const V2 = process.env.LIKIDA_UI_V2_FORZAR === '1';
@@ -26,52 +27,65 @@ test.describe('con la UI v2 forzada', () => {
     // Una sola navegación de SHELL visible (la móvil se oculta por breakpoint); la pantalla puede traer además sus pestañas
     // «Secciones de …» y el segmentado de estado del registro («Estado», F26), que son navegación de la página y no del shell.
     await expect(page.getByRole('navigation', { name: /^(?!Secciones de|Estado$)/ })).toHaveCount(1);
-    await expect(page.getByRole('navigation', { name: 'Navegación principal' })).toBeVisible();
+    const principal = page.getByRole('navigation', { name: 'Navegación principal' });
+    await expect(principal).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Secciones de Viajes' })).toBeVisible();
-    // «Viajes» del menú es hoy el grupo Despacho: el registro vive como pestaña dentro de él y el ítem activo es el del grupo.
-    const activo = page.locator('aside a[aria-current="page"]');
-    await expect(activo).toHaveCount(1);
-    await expect(activo).toHaveAttribute('href', /^\/dashboard\/despacho/);
     // La capa de carga única (ui-v2/carga.css) deja el marco, incluido el enlace de salto, en visibility:hidden hasta soltarse: antes de ese
-    // momento el primer Tab cae en el sidebar. El teclado se prueba con el marco ya liberado.
+    // momento el primer Tab cae en la barra. El teclado se prueba con el marco ya liberado y antes de abrir ningún grupo.
     await expect(page.locator('#rv-carga')).toHaveAttribute('data-estado', 'oculta');
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Saltar al contenido' })).toBeFocused();
     await expect(page.locator('#contenido-principal')).toBeVisible();
+    // «Viajes» del menú es hoy el grupo Despacho: el registro vive como pestaña dentro de él y el ítem activo es el del grupo. En la
+    // barra superior (rediseño del 21-dic-2026) vive en un desplegable: abierto, es el ÚNICO enlace visible con aria-current.
+    const activo = await enlaceDelMenu(page, '/dashboard/despacho');
+    await expect(activo).toHaveAttribute('aria-current', 'page');
+    await expect(principal.locator('a[aria-current="page"]:visible')).toHaveCount(1);
   });
 
-  test('tableta (768–1023 px): riel de 72 px, sin enlaces duplicados y con el nombre accesible intacto', async ({ page }) => {
+  test('tableta (768–1023 px): riel de 64 px, sin enlaces duplicados y con el nombre accesible intacto', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 800 });
     await page.goto('/dashboard/viajes');
-    const caja = await page.locator('aside').boundingBox();
-    expect(caja?.width).toBe(72);
-    // El segmentado de estado y las pestañas de sección enlazan a /dashboard/viajes por dentro: el riel se acota a la navegación del shell,
-    // donde «Viajes» es hoy el grupo Despacho (un solo enlace, con su nombre accesible aunque el texto se oculte).
-    const viajes = page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Viajes', exact: true });
+    // El riel (acciones y cuenta, sin el árbol) mide lo mismo en tableta y escritorio: `--riel-w` de ui-v2/tokens.css.
+    expect((await page.getByRole('complementary', { name: 'Acciones' }).boundingBox())?.width).toBe(64);
+    // Los grupos que no caben se pliegan en «Más»: la copia de sus enlaces y el grupo original nunca se ven a la vez. El segmentado de
+    // estado y las pestañas de sección enlazan a /dashboard/viajes por dentro: se acota a la navegación del shell.
+    const principal = page.getByRole('navigation', { name: 'Navegación principal' });
+    await enlaceDelMenu(page, '/dashboard/despacho');
+    const viajes = principal.getByRole('link', { name: 'Viajes', exact: true });
     await expect(viajes).toHaveCount(1);
     await expect(viajes).toBeVisible();
     await expect(viajes).toHaveAttribute('href', /^\/dashboard\/(viajes|despacho)/);
   });
 
-  test('escritorio (≥1024 px): sidebar de 232 px', async ({ page }) => {
+  test('escritorio (≥1024 px): riel de 64 px y todos los grupos en la barra, sin «Más»', async ({ page }) => {
+    // El sidebar de 232 px y su riel plegado de 72 px se retiraron en el rediseño del 21-dic-2026: el árbol pasó a la barra superior.
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/dashboard/viajes');
-    expect((await page.locator('aside').boundingBox())?.width).toBe(232);
+    expect((await page.getByRole('complementary', { name: 'Acciones' }).boundingBox())?.width).toBe(64);
+    const principal = page.getByRole('navigation', { name: 'Navegación principal' });
+    await expect(principal.getByRole('button', { name: 'Más', exact: true })).toHaveCount(0);
+    expect(await principal.getByRole('button', { expanded: false }).count()).toBeGreaterThanOrEqual(2);
   });
 
-  test('pie del sidebar: UN solo bloque compartido (organización, Avisos, tema, idioma y tarjeta de cuenta); la topbar solo trae plegar y Guía', async ({ page }) => {
+  test('pie del riel: UN solo bloque compartido (organización, Avisos, tema, idioma y cuenta); la barra superior trae la navegación, el buscador y la Guía, sin Avisos', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/dashboard/viajes');
-    const pie = await page.locator('.rv-sb__pie').boundingBox();
-    // Pie compartido con /admin (Rovaq): organización 32 + Avisos + acceso cruzado + tema/idioma + tarjeta ≈ 215 px medidos.
-    expect(pie?.height).toBeLessThanOrEqual(260);
-    const enPie = page.locator('.rv-sb__pie');
-    await expect(enPie.getByText('Organización', { exact: true })).toBeVisible();
-    await expect(enPie.getByRole('link', { name: /Avisos/ })).toHaveAttribute('href', /\/dashboard\/notificaciones/);
-    expect(await enPie.locator('input[type="radio"]').count()).toBeGreaterThanOrEqual(3); // tema (3) + idioma (2)
-    await expect(enPie.getByRole('button', { name: /cerrar sesión|salir/i })).toBeVisible();
-    // La campana y la fecha salieron de la cabecera: Avisos vive solo en el pie.
+    const riel = page.getByRole('complementary', { name: 'Acciones' });
+    const pie = riel.locator('.rv-riel__pie');
+    await expect(pie).toBeVisible();
+    // En el riel el pie va en iconos, con su nombre accesible: la organización es un enlace a ella, el tema un botón de ciclo.
+    await expect(pie.getByRole('link', { name: /^Ir: / })).toBeVisible();
+    await expect(pie.getByRole('link', { name: /Avisos/ })).toHaveAttribute('href', /\/dashboard\/notificaciones/);
+    await expect(pie.getByRole('button', { name: /Cambiar a:/ })).toBeVisible();
+    expect(await pie.locator('fieldset[data-conmutador="idioma"] input[type="radio"]').count()).toBe(2);
+    await expect(pie.getByRole('button', { name: /cerrar sesión|salir/i })).toBeVisible();
+    // El riel cabe en la ventana: el pie no se corta abajo.
+    const caja = await pie.boundingBox();
+    expect(caja!.y + caja!.height).toBeLessThanOrEqual(900);
+    // La campana y la fecha no viven en la cabecera: Avisos vive solo en el pie.
     const topbar = page.locator('header.rv-cab-esc');
+    await expect(topbar.getByRole('navigation', { name: 'Navegación principal' })).toBeVisible();
     await expect(topbar.getByRole('button', { name: 'Guía' })).toBeVisible();
     await expect(topbar.getByRole('link', { name: /Notificaciones|Avisos/ })).toHaveCount(0);
     await expect(page.locator('.rv-migas')).toHaveCount(0);
@@ -81,16 +95,28 @@ test.describe('con la UI v2 forzada', () => {
     await expect(page.getByRole('menu', { name: 'Guía' })).toBeHidden();
   });
 
-  test('el riel se anima: al plegar el sidebar el ancho pasa a 72 px y el chevron gira (movimiento permitido)', async ({ page }) => {
+  test('los grupos de la barra son desplegables accesibles: se abren con su botón, giran el chevron y Esc devuelve el foco', async ({ page }) => {
+    // Reemplaza a «plegar el sidebar» (retirado con el sidebar el 21-dic-2026): el movimiento permitido de la navegación es ahora el
+    // del desplegable (panel y chevron, ≤ 160 ms, marco-riel.css).
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/dashboard/viajes');
-    expect((await page.locator('aside').boundingBox())?.width).toBe(232);
-    await page.getByRole('button', { name: 'Plegar el menú' }).first().click();
-    await expect.poll(async () => (await page.locator('aside').boundingBox())?.width, { timeout: 3000 }).toBe(72);
-    await expect(page.locator('aside .rv-sb__plegar')).toHaveAttribute('aria-expanded', 'false');
-    // Todos los destinos siguen alcanzables en el riel (el texto se oculta de forma visual, el enlace y su nombre accesible quedan).
-    await expect(page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Viajes', exact: true })).toHaveCount(1);
+    const principal = page.getByRole('navigation', { name: 'Navegación principal' });
+    // Se fija el botón por su id: el localizador «expanded: false» saltaría al siguiente grupo en cuanto este se abra.
+    const primero = principal.getByRole('button', { expanded: false }).first();
+    const boton = page.locator(`[id="${await primero.getAttribute('id')}"]`);
+    const panel = page.locator(`[id="${await boton.getAttribute('aria-controls')}"]`);
+    await expect(panel).toBeHidden();
+    await boton.click();
+    await expect(boton).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel).toBeVisible();
+    await expect.poll(() => boton.locator('.rv-barra__chev').evaluate((el) => getComputedStyle(el).transform), { timeout: 3000 })
+      .toBe('matrix(-1, 0, 0, -1, 0, 0)');
+    await expect(panel.getByRole('link').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(boton).toHaveAttribute('aria-expanded', 'false');
+    await expect(boton).toBeFocused();
+    await expect(panel).toBeHidden();
   });
 
   test('modo oscuro: el documento (body) también es oscuro, no solo el div del chrome', async ({ page }) => {

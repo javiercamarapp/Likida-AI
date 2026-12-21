@@ -1,8 +1,8 @@
 import { uniformes } from '@/app/admin/cifras-uniformes';
 import { fechaHoraMx } from '@/lib/formato';
 import { CRONS, type CronId, type LatidoDetallado } from '@/lib/admin/salud';
-import { Aviso, Disclosure, EstadoError, FilaTarjetas, StatusChip, Tarjeta, type TonoEstado } from '../../ui-v2/componentes';
-import { BarList, DonaMini } from '../../ui-v2/graficas';
+import { Aviso, Disclosure, EstadoError, StatusChip, Tarjeta, type TonoEstado } from '../../ui-v2/componentes';
+import { BarList } from '../../ui-v2/graficas';
 import { observadas } from '../sello-observado';
 import { TablaLista, type ColumnaTabla } from '../../ui-v2/datos';
 import { EsqueletoTablaMaestra } from '../../ui-v2/esqueletos';
@@ -12,7 +12,6 @@ import {
 import '../sistema.css';
 import '../resumen.css';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
-import { rico } from '@/lib/i18n/rico';
 import type { Idioma } from '@/lib/i18n/idioma';
 
 // Las piezas puras viven en `estado-relojes.ts` (las usa también la portada de Salud); se re-exportan para quien ya las importaba de aquí.
@@ -75,7 +74,6 @@ export function VistaCrons({ latidos, t = T_SISTEMA_ES, idioma }: { latidos: Rec
   const { sinLatir, conFallo, parciales } = resumenRelojes(lista);
   const malos = [...sinLatir, ...conFallo];
   const guias = lista.map((x) => guiaDeArreglo(x.cron, x.l, t)).filter((g) => g !== null);
-  const nombres = (ids: CronId[]) => ids.map((c) => nombreReloj(t)[c]).join(', ');
   // Una columna que sale vacía («—» en todas las filas) no se pinta: no dice nada y estrecha las que sí.
   // Edad del último latido como % de su propia cadencia (100 % = tocaba latir ya): lectura derivada de `cron_latido`, que solo guarda el
   // último pulso — no hay historial de corridas que graficar. «Nunca latió» queda sin dato («—»), jamás como 0 %. Los 8 más viejos.
@@ -86,33 +84,14 @@ export function VistaCrons({ latidos, t = T_SISTEMA_ES, idioma }: { latidos: Rec
   const hayResultado = lista.some((x) => x.l.ultimoEstado !== null);
   const columnas = columnasTr(t, idioma).filter((c) => hayResultado || c.id !== 'resultado');
 
-  // El aviso va ANTES de las cifras (plantilla TM de Rovaq: filtros → avisos → cifras → tabla); por eso viaja en `avisos`, no en `children`.
-  // El rótulo cuenta lo MEDIDO, no una meta. `CRONS.length` sale de la misma constante que vercel.json cruza en `salud.test.ts`.
-  const avisoGeneral = latidos === null ? undefined : (
-    <>
-          {malos.length === 0 ? (
-            <Aviso tono={parciales.length > 0 ? 'warn' : 'ok'} titulo={t('crons_vista.los_relojes_latieron_dentro_de_su', { length: CRONS.length })}>{t('crons_vista.ninguno_reporto_fallo_en_su_ultima')}{parciales.length > 0 ? ` ${t(parciales.length === 1 ? 'crons_vista.reporto_corrida_parcial_uno' : 'crons_vista.reporto_corrida_parcial_varios', { nombres: nombres(parciales) })}` : ''}
-            </Aviso>
-          ) : (
-            <Aviso tono="error" titulo={t('crons_vista.hay_relojes_que_necesitan_atencion')}>
-              {t('crons_vista.n_necesitan_revision', { n: new Set(malos).size, length: CRONS.length })}
-              <Disclosure titulo={t('crons_vista.ver_cuales_son')} variante="linea">
-              {sinLatir.length > 0 ? <><strong>{sinLatir.length}</strong>{' '}{t('crons_vista.de_relojes_no_estan_latiendo_como', { length: CRONS.length, nombres: nombres(sinLatir) })}</> : null}
-              {conFallo.length > 0 ? <>{conFallo.length === 1 ? t('crons_vista.un_reloj_late') : t('crons_vista.relojes_laten', { n: conFallo.length })}{' '}{rico(t('crons_vista.a_tiempo_pero_su_ultima_corrida', { nombres: nombres(conFallo) }), { strong: (c) => <strong>{c}</strong> })}</> : null}
-              </Disclosure>
-            </Aviso>
-          )}
-    </>
-  );
-
   return (
     <EsqueletoTablaMaestra
-      avisos={avisoGeneral}
       titulo={t('crons_vista.relojes')}
-      apoyo={t('crons_vista.los_procesos_programados_del_sistema_cuando')}
+      // El rótulo cuenta lo MEDIDO, no una meta. `CRONS.length` sale de la misma constante que vercel.json cruza en `salud.test.ts`.
+      apoyo={latidos === null
+        ? t('crons_vista.los_procesos_programados_del_sistema_cuando')
+        : t('f4f.relojes_frase', { ok: CRONS.length - new Set(malos).size, total: CRONS.length, malos: new Set(malos).size })}
       cifras={latidos === null ? undefined : observadas(uniformes([
-        { etiqueta: t('crons_vista.kpi_total'), valor: CRONS.length, formato: 'entero' },
-        { etiqueta: t('salud_sistema.relojes_a_tiempo'), valor: CRONS.length - malos.length, formato: 'entero', tono: malos.length > 0 ? 'bad' : parciales.length > 0 ? 'warn' : 'ok' },
         { etiqueta: t('crons_vista.kpi_sin_latir'), valor: sinLatir.length, formato: 'entero', tono: sinLatir.length > 0 ? 'bad' : undefined },
         { etiqueta: t('crons_vista.kpi_con_fallo'), valor: conFallo.length, formato: 'entero', tono: conFallo.length > 0 ? 'bad' : undefined },
         { etiqueta: t('crons_vista.kpi_parciales'), valor: parciales.length, formato: 'entero', tono: parciales.length > 0 ? 'warn' : undefined },
@@ -122,20 +101,8 @@ export function VistaCrons({ latidos, t = T_SISTEMA_ES, idioma }: { latidos: Rec
         <EstadoError reintentar>{t('crons_vista.no_se_pudo_leer_el_pulso')}</EstadoError>
       ) : (
         <>
-          <FilaTarjetas variante="6-6" className="adm-fila-pareja">
-            <Tarjeta titulo={t('crons_vista.grafica_pulso')}>
-              <DonaMini
-                etiqueta={t('crons_vista.grafica_pulso')}
-                centro={String(CRONS.length)}
-                formato="numero"
-                gajos={[
-                  { etiqueta: t('crons_vista.latiendo'), valor: lista.filter((x) => x.l.estado === 'ok').length },
-                  { etiqueta: t('crons_vista.no_late'), valor: lista.filter((x) => x.l.estado === 'vencido').length },
-                  { etiqueta: t('crons_vista.nunca_latio'), valor: lista.filter((x) => x.l.estado === 'sin_latido').length },
-                ]}
-              />
-            </Tarjeta>
-            <Tarjeta titulo={t('crons_vista.grafica_edad')}>
+            {/* Fase 6b: si ningún reloj ha latido, la gráfica serían barras vacías con «nunca»; la tabla de abajo ya lo dice. */}
+            {edades.some((x) => x.pct !== null) ? <Tarjeta titulo={t('crons_vista.grafica_edad')}>
               <BarList
                 etiqueta={t('crons_vista.grafica_edad')}
                 maximo={100}
@@ -147,8 +114,7 @@ export function VistaCrons({ latidos, t = T_SISTEMA_ES, idioma }: { latidos: Rec
                   nota: desdeHace(x.l.haceMin, t),
                 }))}
               />
-            </Tarjeta>
-          </FilaTarjetas>
+            </Tarjeta> : null}
 
           {guias.length > 0 ? (
             <Tarjeta titulo={t('crons_vista.que_falta_para_que_corran_completos')}>
@@ -170,7 +136,6 @@ export function VistaCrons({ latidos, t = T_SISTEMA_ES, idioma }: { latidos: Rec
             <TablaLista<Fila>
               etiqueta={t('crons_vista.relojes_del_sistema_uno_por_uno')} columnas={columnas} filas={lista} idFila={(x) => x.cron} base="/admin/crons" params={{}}
             />
-            <p className="adm-sis-nota">{t('crons_vista.el_pulso_lo_escribe_cada_reloj')}</p>
           </Tarjeta>
         </>
       )}

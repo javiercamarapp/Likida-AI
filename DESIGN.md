@@ -15,7 +15,7 @@ y se corrige este texto.
 | Piezas (botón, chip, aviso, tabla, cajón, filtros) | `src/app/ui-v2/componentes/` y `CATALOGO-L7.md` |
 | Gráficas | `src/app/ui-v2/graficas/` (el kit viejo `admin/ui/graficas` queda prohibido en pantallas nuevas) |
 
-**Tipografía (corrige la sección «Tipografía» de abajo):** **Hanken Grotesk** (local, cuatro pesos, decisión D-5) para la UI
+**Tipografía (corrige la sección «Tipografía» de abajo):** **Urbanist** (local, fuente variable 100-900, rediseño estilo Skipper del 20-dic-2026; antes Hanken Grotesk) para la UI
 y los titulares (`--font-sans-ui`, `--font-display`); **IBM Plex Mono** (`next/font`) para micro-rótulos y cifras de tabla
 (`.etiqueta-mono` / `.cifra-mono`). **Inter e Inter Tight ya no se cargan**: cualquier mención a ellas abajo es historia.
 

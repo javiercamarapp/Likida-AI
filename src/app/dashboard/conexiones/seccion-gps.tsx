@@ -70,7 +70,7 @@ function BotonGenerar({ rotulo }: { rotulo: string }) {
   );
 }
 
-export function SeccionGps({ salud, push, endpoint, huerfanos, hayMasHuerfanos, conteos, puedeAdministrarGps, generarSecreto, mapear, plantillaCsv, hrefPatios, importarGeocercas }: {
+export function SeccionGps({ salud, push, endpoint, huerfanos, hayMasHuerfanos, conteos, puedeAdministrarGps, generarSecreto, mapear, plantillaCsv, hrefPatios, importarGeocercas, mostrarPush = true }: {
   salud: FilaSaludGps[];
   push: { fila: FilaSaludGps; configurado: boolean; version: number | null; recepciones: number; rechazos: number; previoHasta: string | null };
   endpoint: string;
@@ -84,6 +84,8 @@ export function SeccionGps({ salud, push, endpoint, huerfanos, hayMasHuerfanos, 
   hrefPatios: string;
   /** Solo si la flota tiene conectada su tabla propia. */
   importarGeocercas?: AccionImportGeocercas;
+  /** Fase 4d: el envío firmado (endpoint y secreto) es del equipo de Likida; el cliente no ve la tarjeta. */
+  mostrarPush?: boolean;
 }) {
   const { t, idioma } = useT('resto', restoEs);
   const [estadoSecreto, despachar] = useActionState(generarSecreto, null);
@@ -120,7 +122,7 @@ export function SeccionGps({ salud, push, endpoint, huerfanos, hayMasHuerfanos, 
       </Tarjeta>
 
       {/* ── PUSH PROPIO ─────────────────────────────────────────────── */}
-      <Tarjeta titulo={t('cfg.gps_propio_envio_firmado_a_likida')}>
+      {mostrarPush && <Tarjeta titulo={t('cfg.gps_propio_envio_firmado_a_likida')}>
         <p className="rv-cx__apoyo">{t('cfg.si_tu_sistema_de_gps_puede')}</p>
         <p className="rv-cx__endpoint cifra-mono">{endpoint}</p>
         <div className="rv-cx__salud-fila" data-tono={push.fila.tono}>
@@ -160,7 +162,7 @@ export function SeccionGps({ salud, push, endpoint, huerfanos, hayMasHuerfanos, 
             </div>
           </div>
         )}
-      </Tarjeta>
+      </Tarjeta>}
 
       {/* ── HUÉRFANOS ───────────────────────────────────────────────── */}
       <Tarjeta titulo={t('cfg.dispositivos_sin_unidad')}>

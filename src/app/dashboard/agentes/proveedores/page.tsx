@@ -2,7 +2,8 @@ import { leerONull } from '@/lib/observability/leer_o_null';
 import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoAccion, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
-import { puedeVerRuta, puedeVerArea } from '@/lib/auth/visibilidad';
+import { puedeVerRuta, puedeOperarAgente } from '@/lib/auth/visibilidad';
+import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { puedeAdministrar } from '@/lib/auth/permisos';
 import { parseCfdiXml } from '@/lib/likida/intake/cfdi_xml';
 import {
@@ -55,7 +56,7 @@ async function exigirPermiso(sp: SpFlota, tenantId: string): Promise<{ error: st
   // MX-002: la flota que se pintó es la que escribe (el superadmin ya no se salta el cruce).
   const sesion = await resolverTenantAtadoAccion('/dashboard/agentes/proveedores', sp, tenantId);
   if (!sesion) return { error: MENSAJE_FLOTA_CAMBIO };
-  if (!puedeVerArea(sesion.rol, 'dinero')) return { error: tx('rest.tu_rol_no_puede_operar_facturas') };
+  if (!puedeOperarAgente(sesion.rol, 'comprobantes')) return { error: tx('rest.tu_rol_no_puede_operar_facturas') };
   return { quien: sesion.nombre ?? sesion.userId };
 }
 
@@ -73,7 +74,7 @@ async function exigirControlBuzon(sp: SpFlota, tenantId: string): Promise<{ erro
   // MX-002: la flota que se pintó es la que escribe (el superadmin ya no se salta el cruce).
   const sesion = await resolverTenantAtadoAccion('/dashboard/agentes/proveedores', sp, tenantId);
   if (!sesion) return { error: MENSAJE_FLOTA_CAMBIO };
-  if (!puedeVerArea(sesion.rol, 'dinero')) return { error: tx('rest.tu_rol_no_puede_operar_facturas') };
+  if (!puedeOperarAgente(sesion.rol, 'comprobantes')) return { error: tx('rest.tu_rol_no_puede_operar_facturas') };
   if (!puedeAdministrar(sesion.rol)) return { error: tx('rest.solo_el_dueno_de_la_flota_7') };
   return { userId: sesion.userId };
 }
@@ -375,6 +376,7 @@ export default async function PaginaAgenteProveedores({
   return (
     <VistaAgenteProveedores
       tr={tr}
+      descargaSat={puedeVerRuta(rol, '/dashboard/descarga-sat', await perfilDeTenant(tenantId))}
       facturas={facturas}
       rfcFlota={rfcFlota}
       sufijo={sufijo}

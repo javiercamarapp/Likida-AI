@@ -46,4 +46,11 @@ describe('sección GPS de Conexiones', () => {
     expect(renderToStaticMarkup(<SeccionGps {...base} importarGeocercas={accion} />)).toContain('Importar mis geocercas');
     expect(renderToStaticMarkup(<SeccionGps {...base} importarGeocercas={accion} puedeAdministrarGps={false} />)).not.toContain('Importar mis geocercas');
   });
+  it('Fase 4d: sin mostrarPush (cliente) no aparecen el endpoint, el secreto ni el botón de rotarlo', () => {
+    const h = renderToStaticMarkup(<SeccionGps {...base} mostrarPush={false} />);
+    expect(h).not.toContain('https://app.likida.ai/api/gps/push/abc');
+    expect(h).not.toContain('Generar secreto');
+    expect(h).not.toMatch(/Rotar secreto/i);
+    expect(h).toContain('id="gps"');
+  });
 });

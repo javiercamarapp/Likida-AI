@@ -8,8 +8,6 @@
     ".rv-tarjeta|padding"
   ],
   "alturasAViewport": [
-    "src/app/admin/mapa-prospectos/cerebro.css::|.cer-mapacard .cer-zona:fullscreen",
-    "src/app/admin/mapa-prospectos/cerebro.css::|.cer-zona:fullscreen",
     "src/app/ui-v2/chat.css::|html:has(.rv-chat-pagina)",
     "src/app/ui-v2/chat.css::|html:has(.rv-chat-pagina) body",
     "src/app/ui-v2/shell.css::@media (min-width: 768px)|.rv-fila"

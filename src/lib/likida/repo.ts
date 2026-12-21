@@ -2469,7 +2469,7 @@ export async function leerSenalesWebhookLiq(ahoraMs: number, ventanaMs: number):
 /** Los ids de las cuentas de demostración (por nombre, ver `saas/cuenta_demo`). Lanza si no se pueden leer. */
 export async function idsDeCuentasDemo(): Promise<Set<string>> {
   // orden-no-importa: se usa como conjunto; las cuentas demo son un puñado.
-  const { data, error } = await acotada(supabaseAdmin().from('tenant').select('id').like('nombre', PATRON_LIKE_CUENTA_DEMO).limit(1000), 'repo.cuentas_demo');
+  const { data, error } = await acotada(supabaseAdmin().from('tenant').select('id').ilike('nombre', PATRON_LIKE_CUENTA_DEMO).limit(1000), 'repo.cuentas_demo');
   if (error) throw new Error(`idsDeCuentasDemo: ${error.message}`);
   return new Set((data ?? []).map((f) => String((f as { id: unknown }).id)));
 }

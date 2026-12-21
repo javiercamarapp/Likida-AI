@@ -8,8 +8,8 @@ import { sentryActivo } from '@/lib/observability/sentry';
 import { correoConfigurado } from '@/lib/correo/enviar';
 import { hookDeCorreoConfigurado } from '@/lib/correo/auth';
 import { envHealth, faltantes } from '@/lib/env';
-import { Disclosure, EstadoError, FilaTarjetas, Tarjeta } from '../../ui-v2/componentes';
-import { BarList, DonaMini } from '../../ui-v2/graficas';
+import { EstadoError, FilaTarjetas, Tarjeta } from '../../ui-v2/componentes';
+import { BarList } from '../../ui-v2/graficas';
 import { observadas } from '../sello-observado';
 import { TablaBase, type ColumnaBase } from '../../ui-v2/componentes';
 import { EsqueletoTablaMaestra } from '../../ui-v2/esqueletos';
@@ -80,7 +80,7 @@ export default async function IntegracionesPage() {
       tono: 'neutral', etiqueta: t('integraciones.sin_medir'), detalle: t('integraciones.hosting_y_despliegues_vercel_ya_lo'),
     },
     {
-      titulo: t('integraciones.whatsapp_business_meta'), marca: 'whatsapp', link: { href: '/admin/whatsapp-infra', texto: t('integraciones.ir_a_whatsapp') },
+      titulo: t('integraciones.whatsapp_business_meta'), marca: 'whatsapp', link: { href: '/admin/conversaciones', texto: t('integraciones.ir_a_whatsapp') },
       ...(salud.whatsapp
         ? { tono: 'ok' as const, etiqueta: t('integraciones.variables_completas'), detalle: t('integraciones.el_numero_sigue_siendo_el_de') }
         : { tono: 'bad' as const, etiqueta: t('integraciones.faltan_variables'), detalle: t('integraciones.la_conexion_con_whatsapp_no_tiene'), arreglo: t('salud_sistema.faltan_variables', { lista: (falta.whatsapp ?? []).join(', ') }) }),
@@ -90,10 +90,8 @@ export default async function IntegracionesPage() {
   return (
     <EsqueletoTablaMaestra
       titulo={t('integraciones.integraciones')}
-      apoyo={t('integraciones.los_servicios_reales_de_los_que')}
+      apoyo={t('f4f.integraciones_frase', { ok: conectores.filter((c) => c.tono === 'ok').length, total: conectores.length })}
       cifras={observadas(uniformes([
-        { etiqueta: t('integraciones.conectores'), valor: conectores.length, formato: 'entero', tono: conectores.some((c) => c.tono === 'bad') ? 'bad' : conectores.some((c) => c.tono === 'warn') ? 'warn' : 'ok' },
-        { etiqueta: t('integraciones.kpi_ok'), valor: conectores.filter((c) => c.tono === 'ok').length, formato: 'entero' },
         { etiqueta: t('integraciones.kpi_atencion'), valor: conectores.filter((c) => c.tono === 'warn').length, formato: 'entero', tono: conectores.some((c) => c.tono === 'warn') ? 'warn' : undefined },
         { etiqueta: t('integraciones.kpi_faltan'), valor: conectores.filter((c) => c.tono === 'bad').length, formato: 'entero', tono: conectores.some((c) => c.tono === 'bad') ? 'bad' : undefined },
         r === null
@@ -101,28 +99,13 @@ export default async function IntegracionesPage() {
           : { etiqueta: t('integraciones.kpi_modelos'), valor: r.porModelo.length, formato: 'entero' as const },
       ]), t('a1r4.observado'))}
     >
-      <FilaTarjetas variante="4-8" className="fin16c-arriba">
-        <Tarjeta entra="tarjeta" titulo={t('integraciones.grafica_estado')}>
-          <DonaMini
-            etiqueta={t('integraciones.grafica_estado')}
-            centro={String(conectores.length)}
-            formato="numero"
-            gajos={[
-              { etiqueta: t('integraciones.kpi_ok'), valor: conectores.filter((c) => c.tono === 'ok').length },
-              { etiqueta: t('integraciones.kpi_atencion'), valor: conectores.filter((c) => c.tono === 'warn').length },
-              { etiqueta: t('integraciones.kpi_faltan'), valor: conectores.filter((c) => c.tono === 'bad').length },
-              { etiqueta: t('integraciones.sin_medir'), valor: conectores.filter((c) => c.tono === 'neutral').length },
-            ]}
-          />
-        </Tarjeta>
-        <Tarjeta entra="tarjeta" titulo={t('integraciones.conectores')}>
-          <TablaRenglones
-            renglones={conectores} etiqueta={t('integraciones.conectores')}
-            columnas={{ servicio: t('salud_sistema.col_servicio'), estado: t('salud_sistema.estado'), significa: t('salud_sistema.col_significa'), enlace: t('salud_sistema.col_enlace') }}
-            rotuloArreglo={(n) => t('salud_sistema.como_arreglar_n', { n })}
-          />
-        </Tarjeta>
-      </FilaTarjetas>
+      <Tarjeta entra="tarjeta" titulo={t('integraciones.conectores')}>
+        <TablaRenglones
+          renglones={conectores} etiqueta={t('integraciones.conectores')}
+          columnas={{ servicio: t('salud_sistema.col_servicio'), estado: t('salud_sistema.estado'), significa: t('salud_sistema.col_significa'), enlace: t('salud_sistema.col_enlace') }}
+          rotuloArreglo={(n) => t('salud_sistema.como_arreglar_n', { n })}
+        />
+      </Tarjeta>
 
       {r === null ? (
         <EstadoError reintentar>{t('integraciones.no_se_pudo_leer_el_gasto')}</EstadoError>
@@ -137,15 +120,11 @@ export default async function IntegracionesPage() {
             />
           </Tarjeta>
           <Tarjeta entra="tarjeta" titulo={t('integraciones.proveedores_de_modelos_de_ia')}>
-            <p className="adm-sis-nota">{t('integraciones.no_es_un_catalogo_de_lo')}</p>
             <TablaBase etiqueta={t('integraciones.modelos_que_ya_corrieron')} columnas={columnasModelo(t, idioma)} filas={r.porModelo} idFila={(m) => m.modelo} densa tarjetaMovil />
           </Tarjeta>
         </FilaTarjetas>
       )}
 
-      <Disclosure titulo={t('compliance.lo_que_aun_no_existe_aqui')} resumen={t('integraciones.rotacion_de_llaves')}>
-        <p className="adm-sis-nota">{t('integraciones.la_rotacion_de_llaves_de_api')}</p>
-      </Disclosure>
     </EsqueletoTablaMaestra>
   );
 }

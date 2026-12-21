@@ -1,5 +1,5 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- lee fuentes del propio repo; ninguna ruta viene de entrada de usuario. */
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -62,7 +62,12 @@ describe('ErrorPanel: la pantalla de error única (paquete N)', () => {
       expect(f, rel).toContain('ErrorPanel');
       expect(f, rel).not.toMatch(/style=\{\{|className="card/);
     }
-    for (const d of ['flotas', 'mapa-prospectos', 'observabilidad', 'qa']) {
+    // Cada boundary de una sección de /admin (el que exista hoy: Observabilidad se fusionó en Agentes y ya no tiene el suyo) re-exporta el
+    // del panel; ninguno trae su propia pantalla de error. Al menos los de siempre siguen ahí.
+    const deSeccion = readdirSync(join(raiz, 'admin'), { withFileTypes: true })
+      .filter((d) => d.isDirectory() && existsSync(join(raiz, 'admin', d.name, 'error.tsx'))).map((d) => d.name);
+    expect(deSeccion).toEqual(expect.arrayContaining(['flotas', 'mapa-prospectos', 'qa']));
+    for (const d of deSeccion) {
       expect(readFileSync(join(raiz, `admin/${d}/error.tsx`), 'utf8'), d).toContain("from '../error'");
     }
   });

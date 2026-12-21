@@ -130,6 +130,8 @@ export default async function PaginaAgenteCartaPorte({
       insights={insights}
       sinCcp={sinCcp}
       catalogosSat={catalogosSat}
+      // «Salida» ya no es pestaña: la liga se ve con la misma llave que abre esa pantalla (área administración).
+      enlaceSalida={puedeVerRuta(rol, '/dashboard/agentes/carta-porte/configuracion')}
       nombresCliente={nombres}
       diasVentana={DIAS_INSIGHTS}
       notificaciones={

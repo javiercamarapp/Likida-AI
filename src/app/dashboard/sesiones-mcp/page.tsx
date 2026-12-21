@@ -1,4 +1,6 @@
 import { redirect } from 'next/navigation';
+import { destinoRetiradaParaCliente } from '@/lib/auth/retiradas_cliente';
+import { sufijoTenant } from '../sufijo';
 import { revalidatePath } from 'next/cache';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
@@ -64,6 +66,9 @@ export default async function PaginaSesionesMcp({
   const { t } = await getT('resto');
   const sp = await searchParams;
   const { tenantId, rol } = await resolverTenantEfectivo(RUTA, sp);
+  // Retirada del cliente (Fase 4d): rebota a su lugar natural; solo el superadmin la sigue abriendo.
+  const retirada = destinoRetiradaParaCliente(RUTA, rol);
+  if (retirada) redirect(`${retirada}${sufijoTenant(sp)}`);
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
 
   // El catch NO finge que no hay nada conectado: una base caída pintada como

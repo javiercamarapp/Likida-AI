@@ -61,7 +61,7 @@ export function armarPasos(s: SenalesMarcha, sufijo = ''): PasoMarcha[] {
   const n = s.numeroWhatsApp;
   const whatsappEstado: EstadoPaso = n.estado === 'configurado' && !n.esPrueba ? 'hecho' : 'pendiente';
   const whatsappDetalle = n.estado === 'configurado'
-    ? (n.esPrueba ? `El número configurado (${n.visible}) es de PRUEBA: no atiende a choferes reales.` : `Tus choferes le escriben a ${n.visible}.`)
+    ? (n.esPrueba ? 'El número de tu cuenta todavía no atiende a choferes reales: pídele a Likida que lo active desde Ayuda.' : `Tus choferes le escriben a ${n.visible}.`)
     : n.estado === 'invalido'
       ? 'El número configurado no es válido: pídele a soporte que lo corrija.'
       : 'Likida todavía no activa el número de WhatsApp en tu cuenta: pídelo desde el Centro de ayuda.';
@@ -86,7 +86,10 @@ export function armarPasos(s: SenalesMarcha, sufijo = ''): PasoMarcha[] {
     {
       id: 'whatsapp', grupo: 'flota', titulo: 'Número de WhatsApp de Likida',
       detalle: whatsappDetalle,
-      estado: whatsappEstado, href: h('/dashboard/whatsapp'), cta: 'Ver número, enlace y QR', opcional: false, soloDueno: false,
+      // La guía suelta de WhatsApp se retiró del cliente (Fase 4d): con el número activo, el chofer arranca con la invitación de Operadores.
+      estado: whatsappEstado,
+      href: whatsappEstado === 'hecho' ? h('/dashboard/operadores') : h('/dashboard/soporte'),
+      cta: whatsappEstado === 'hecho' ? 'Invitar a mis operadores' : 'Pedir que lo activen', opcional: false, soloDueno: false,
     },
     {
       id: 'politica', grupo: 'flota', titulo: 'Política de gastos',
@@ -147,7 +150,7 @@ export function armarPasos(s: SenalesMarcha, sufijo = ''): PasoMarcha[] {
       id: 'primer_comprobante', grupo: 'operacion', titulo: 'El primer ticket por WhatsApp',
       detalle: 'Una foto real desde el teléfono del chofer: Likida la lee, la clasifica y la cuelga del viaje.',
       estado: primeros === null ? 'sin_dato' : primeros.comprobantes > 0 ? 'hecho' : 'pendiente',
-      href: h('/dashboard/whatsapp'), cta: 'Cómo arranca el chofer', opcional: false, soloDueno: false,
+      href: h('/dashboard/operadores'), cta: 'Ver mis operadores', opcional: false, soloDueno: false,
     },
     {
       id: 'primera_liquidacion', grupo: 'operacion', titulo: 'Tu primera liquidación cerrada',

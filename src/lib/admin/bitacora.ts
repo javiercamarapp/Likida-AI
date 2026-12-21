@@ -6,7 +6,7 @@
 // CERO lectores — un registro de auditoría que nadie puede abrir no audita
 // nada, solo ocupa disco con la conciencia tranquila. Este módulo es la
 // lectura: las últimas N entradas CRUZANDO todos los tenants, para la sección
-// "Bitácora" de /admin/observabilidad.
+// pantalla Seguridad y datos › Bitácora (/admin/bitacora).
 //
 // Vive en lib/admin (el barrio con permiso de cruzar tenants, ver negocio.ts
 // y soporte.ts) y no en lib/likida: mezclar lecturas con y sin filtro de

@@ -212,7 +212,11 @@ export default async function ArcoPage({ searchParams }: { searchParams: Promise
 
   return (
     <EsqueletoConfiguracion
-      titulo={tr('arco.page.solicitudesArco')} apoyo={tr('arco.page.solicitudesDeTusOperadores2')}
+      titulo={tr('arco.page.solicitudesArco')}
+      // Fase 4d: la frase dice lo de hoy; con la lectura caída se queda el texto de siempre (nunca un «0 vencidas»).
+      apoyo={errorCarga ? tr('arco.page.solicitudesDeTusOperadores2')
+        : pendientes.length === 0 ? tr('arco.page.f4dSinPendientes')
+          : tr('arco.page.f4dPendientes', { pendientes: pendientes.length, vencidas: vencidas.length })}
       /* H7 (auditoría 24): la lectura caída es «no medible» (chip neutro), jamás «0 vencidas sin responder»: con la base caída, ese cero es la mentira que un responsable obligado por el art. 31 no se puede permitir. */
       secciones={[
         {

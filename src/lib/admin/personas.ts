@@ -91,7 +91,7 @@ export async function getPersonas(): Promise<ResultadoPersonas> {
   return { personas: armarPersonas(filas as unknown as FilaAppUser[], auth), accesoLegible: auth !== null };
 }
 
-const ORDEN_ROL = ['superadmin', 'vendedor', 'flota_admin', 'encargado', 'contador', 'nomina'];
+const ORDEN_ROL = ['superadmin', 'vendedor', 'flota_admin', 'encargado', 'contador', 'nomina', 'finanzas', 'captura_cp', 'servicio_cliente', 'monitoreo', 'comprobantes'];
 /** Jerarquía operativa (Likida primero, luego la flota), no alfabética. Un rol desconocido va al final. */
 export function ordenarPorJerarquia<T extends { rol: string }>(xs: readonly T[]): T[] {
   const pos = (r: string) => { const i = ORDEN_ROL.indexOf(r); return i === -1 ? ORDEN_ROL.length : i; };

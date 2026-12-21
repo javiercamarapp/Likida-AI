@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { hoyMx, mxn } from '@/lib/formato';
 import { logger } from '@/lib/logger';
@@ -8,17 +7,15 @@ import { getPiezasDunningPlataforma, getUltimaCorridaDunningPlataforma, type Cor
 import { armarEstadoDunning, type SelloToque } from '@/lib/likida/cobranza_estado';
 import { toquesDeHoy, tituloToque } from '@/lib/likida/agentes/exito';
 import type { FacturaPorCobrar } from '@/lib/saas/transferencia';
-import { Aviso, AvisoCompacto, BotonEnlace, Disclosure, FilaTarjetas, StatusChip, Tarjeta, TablaBase, type TonoEstado } from '@/app/ui-v2/componentes';
+import { Aviso, BotonEnlace, FilaTarjetas, StatusChip, Tarjeta, TablaBase, type TonoEstado } from '@/app/ui-v2/componentes';
 import { Columnas } from '@/app/ui-v2/graficas';
 import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import { uniformes } from '../cifras-uniformes';
 import { observadas } from '../sello-observado';
 import '../dinero.css';
-import '../aud16b.css';
 
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
-import { rico } from '@/lib/i18n/rico';
 export const dynamic = 'force-dynamic';
 
 /**
@@ -107,9 +104,14 @@ export default async function CobranzaPage({ searchParams }: { searchParams?: Pr
     { etiqueta: t('cobranza.ant_31'), cumple: (d: number) => d > 30 },
   ].map((b) => ({ etiqueta: b.etiqueta, valor: estado.facturas.filter((f) => b.cumple(f.dias)).reduce((s, f) => s + f.factura.monto, 0) })) : [];
 
+  // La frase de hoy: lo que se debe y cuánto ya venció. Sin lectura completa, la frase general (el aviso dice qué no cargó).
+  const apoyo = !estado ? t('cobranza.seguimiento_de_lo_que')
+    : totalBase === 0 ? t('din4f.co_frase_cero')
+      : t('din4f.co_frase', { monto: mxn(estado.montoPorCobrar), vencido: mxn(estado.montoVencido) });
+
   return (
     <EsqueletoTablaMaestra
-      titulo={t('cobranza.facturacion')} apoyo={t('cobranza.seguimiento_de_lo_que')}
+      titulo={t('cobranza.cobranza')} apoyo={apoyo}
       etiquetaCifras={t('cobranza.cobranza_de_las_mensualidades')}
       cifras={cifras ? observadas(cifras, t('a1r4.observado')) : undefined}
       vistaRapida={sel ? (
@@ -124,27 +126,14 @@ export default async function CobranzaPage({ searchParams }: { searchParams?: Pr
           pie={<BotonEnlace variante="primary" href="/admin/costos-facturacion">{t('cobranza.vr_abrir')}</BotonEnlace>}
         />
       ) : null}
-      avisos={(
-        <>
-          {hayError ? (
-            <Aviso tono="error" titulo={t('cobranza.no_se_pudo_leer')}>
-              {facturas.error && t('cobranza.las_facturas_por_cobrar')}
-              {piezas.error && t('cobranza.las_propuestas_de_recordatorio')}
-              {corrida.error && t('cobranza.la_ultima_corrida_del')}
-              {t('cobranza.recarga_la_pagina_si')}
-            </Aviso>
-          ) : null}
-          <AvisoCompacto
-            tono="info"
-            resumen={t('neg5.co_resumen')}
-            mas={rico(t('neg5.co_mas'), {
-              strong: (c) => <strong>{c}</strong>,
-              aprob: (c) => <Link href="/admin/aprobaciones">{c}</Link>,
-              plan: (c) => <Link href="/admin/costos-facturacion">{c}</Link>,
-            })}
-          />
-        </>
-      )}
+      avisos={hayError ? (
+        <Aviso tono="error" titulo={t('cobranza.no_se_pudo_leer')}>
+          {facturas.error && t('cobranza.las_facturas_por_cobrar')}
+          {piezas.error && t('cobranza.las_propuestas_de_recordatorio')}
+          {corrida.error && t('cobranza.la_ultima_corrida_del')}
+          {t('cobranza.recarga_la_pagina_si')}
+        </Aviso>
+      ) : null}
     >
       <FilaTarjetas variante="6-6" className="adm-fila-pareja">
         <Tarjeta titulo={t('cobranza.ultima_corrida_del_agente')} estado={corrida.error ? 'error' : 'ok'} mensaje={t('cobranza.no_se_pudo_leer_2')} reintentar>
@@ -162,10 +151,10 @@ export default async function CobranzaPage({ searchParams }: { searchParams?: Pr
             </>
           )}
         </Tarjeta>
-        {estado ? (
+        {/* Sin facturas por cobrar no hay antigüedad que dibujar: la frase y las cifras ya lo dicen (nunca una gráfica vacía). */}
+        {estado && estado.facturas.length > 0 ? (
           <Tarjeta titulo={t('cobranza.antiguedad_titulo')}>
-            <Columnas datos={tramos} etiqueta={t('cobranza.antiguedad_etiqueta')} formato="mxnCompacto" matiz={4} alto={120} variacion={false} />
-            <ul className="aud16b-leyenda"><li><i data-m="4" aria-hidden="true" />{t('cobranza.antiguedad_etiqueta')}</li></ul>
+            <Columnas datos={tramos} etiqueta={t('cobranza.antiguedad_etiqueta')} formato="mxnCompacto" tinta="neutra" alto={120} variacion={false} />
             <p className="adm-din-nota">{t('cobranza.antiguedad_nota')}</p>
           </Tarjeta>
         ) : null}
@@ -173,6 +162,7 @@ export default async function CobranzaPage({ searchParams }: { searchParams?: Pr
 
       {estado ? (
         <Tarjeta titulo={t('cobranza.facturas_por_cobrar_y')}>
+          <p className="adm-din-nota">{t('din4f.co_nota')}</p>
           {estado.facturas.length > filasVistas.length || truncada ? (
             <p className="adm-din-nota" role="note">
               {truncada ? t('neg5.co_mostrando_trunc', { n: filasVistas.length, total: totalBase, leidas: estado.facturas.length }) : t('neg5.co_mostrando_todas', { n: filasVistas.length, total: totalBase })}
@@ -221,18 +211,11 @@ export default async function CobranzaPage({ searchParams }: { searchParams?: Pr
           />
         </Tarjeta>
       ) : null}
-
-      <Disclosure titulo={t('cobranza.que_no_se_mide')} resumen={t('neg5.co_resumen_dias')}>
-        <p className="adm-din-nota">
-          
-          {t('cobranza.pendiente_de_construir_los')}
-        </p>
-      </Disclosure>
     </EsqueletoTablaMaestra>
   );
 }
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('admin_dinero');
-  return { title: t('cobranza.facturacion') };
+  return { title: t('cobranza.cobranza') };
 }

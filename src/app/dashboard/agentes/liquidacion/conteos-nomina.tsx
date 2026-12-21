@@ -1,12 +1,12 @@
 import { hoyMx, inicioDiaMx } from '@/lib/formato';
 import { contarParaNomina, type ConteosNomina } from '@/lib/likida/liquidacion_externa/repo';
-import { AvisoCompacto } from '@/app/ui-v2/componentes';
 import { BloqueCifras } from '@/app/ui-v2/esqueletos';
 import './liquidacion.css';
 import { cifrasDeFichas, VistaDesgloses } from './desgloses';
 import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { EnlaceAtencion } from './enlace-atencion';
 import { contarAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
+import { fraseDiaCorreo, LineaFrase } from './frase-dia';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LA VISTA DEL ROL `nomina` (0949) — Liquidaciones, SOLO CONTEOS.
@@ -44,10 +44,10 @@ export async function leerConteosNomina(tenantId: string): Promise<ConteosNomina
 
 export function SeccionConteosNomina({ conteos, tr = TR_ES }: { conteos: ConteosNomina; tr?: TrAgentes }) {
   const { t: tx } = tr;
-  // La misma tira del dueño, SIN enlaces: la lista a la que llevarían tiene nombres y netos.
+  // La misma tira del dueño, SIN enlaces: la lista a la que llevarían tiene nombres y netos. Fase 4a: sin el aviso azul de arriba
+  // (la frase del día ya dice qué es esto con cifras).
   return (
     <div id="desgloses" className="rv-ag-pila">
-      <AvisoCompacto tono="info" resumen={tx('rest.cuantos_desgloses_de_pago_hay_en')} />
       <BloqueCifras cifras={cifrasDeFichas({ fichas: conteos, tx })} etiqueta={tx('rest.desgloses_de_pago')} />
     </div>
   );
@@ -58,5 +58,11 @@ export async function PaginaConteosNomina({ tenantId, contexto = [] }: { tenantI
   // 30-nov-2026: Nómina y RH decide sobre las retenidas, extraordinarias y excepciones (`puedeDecidirAtencion`): su bandeja es una
   // sub-pantalla de ésta (`/atencion`), con su propio detalle. Aquí solo el enlace con cuántas esperan (`null` = no se pudo contar).
   const [conteos, atencion] = await Promise.all([leerConteosNomina(tenantId), contarAtencion(tenantId)]);
-  return <VistaDesgloses desgloses={<SeccionConteosNomina conteos={conteos} />} atencion={<EnlaceAtencion n={atencion} contexto={contexto} />} />;
+  // Fase 4a: «Hoy llegaron N desgloses; M esperan tu decisión.» con los MISMOS conteos de la vista (ni un peso, ni un nombre).
+  return (
+    <VistaDesgloses
+      frase={<LineaFrase texto={fraseDiaCorreo({ recibidosHoy: conteos.recibidosHoy, esperan: atencion })} />}
+      desgloses={<SeccionConteosNomina conteos={conteos} />} atencion={<EnlaceAtencion n={atencion} contexto={contexto} />}
+    />
+  );
 }
