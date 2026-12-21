@@ -101,7 +101,8 @@ export function VistaCrons({ latidos, t = T_SISTEMA_ES, idioma }: { latidos: Rec
         <EstadoError reintentar>{t('crons_vista.no_se_pudo_leer_el_pulso')}</EstadoError>
       ) : (
         <>
-            <Tarjeta titulo={t('crons_vista.grafica_edad')}>
+            {/* Fase 6b: si ningún reloj ha latido, la gráfica serían barras vacías con «nunca»; la tabla de abajo ya lo dice. */}
+            {edades.some((x) => x.pct !== null) ? <Tarjeta titulo={t('crons_vista.grafica_edad')}>
               <BarList
                 etiqueta={t('crons_vista.grafica_edad')}
                 maximo={100}
@@ -113,7 +114,7 @@ export function VistaCrons({ latidos, t = T_SISTEMA_ES, idioma }: { latidos: Rec
                   nota: desdeHace(x.l.haceMin, t),
                 }))}
               />
-            </Tarjeta>
+            </Tarjeta> : null}
 
           {guias.length > 0 ? (
             <Tarjeta titulo={t('crons_vista.que_falta_para_que_corran_completos')}>
