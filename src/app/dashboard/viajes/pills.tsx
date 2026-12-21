@@ -1,39 +1,40 @@
-import { StatusChip, type TonoEstado } from '@/app/ui-v2/componentes';
+import type { TonoEstado } from '@/app/ui-v2/componentes';
+import { InsigniaEstado } from './marco-viajes';
 import type { ViajeEnCursoRow } from '@/lib/likida/repo_paginado';
 import type { Semaforo } from '@/lib/likida/conductor/tablero';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LAS TRES PASTILLAS DE ESTADO DE LA OPERACIÓN DE VIAJES, en un solo archivo (`pill_estatus_unico.test.ts` lo vigila):
-//   · estatus del viaje (abierto / en cuadre / liquidado)  → Registro de viajes
+//   · estatus del viaje (en ruta = abierto / en cuadre / liquidado)  → Registro de viajes
 //   · estado del aviso al chofer (sin avisar → aceptó)      → Registro de viajes y Despacho
 //   · semáforo del viaje (a tiempo / atrasado / sin reporte) → Viajes en vivo
-// Todas pintan con `StatusChip` (punto + texto): el estado nunca depende solo del color. Un estatus que el mapa no conoce se pinta
+// Todas pintan con `InsigniaEstado` (símbolo + texto): el estado nunca depende solo del color. Un estatus que el mapa no conoce se pinta
 // crudo en neutro — visible, no roto. Dos copias de este mapa se separan en el primer estatus nuevo.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const CLAVE_ESTATUS = {
-  liquidado: 'viajes.estatus.liquidado', en_cuadre: 'viajes.estatus.en_cuadre', abierto: 'viajes.estatus.abierto',
+  liquidado: 'viajes.estatus.liquidado', en_cuadre: 'viajes.estatus.en_cuadre', abierto: 'vj.estado.en_ruta',
 } as const;
 
 /** El tono de cada `viaje.estatus` (el dominio lo fija el constraint `viaje_estatus_dominio`). */
-const TONO_ESTATUS: Record<keyof typeof CLAVE_ESTATUS, TonoEstado> = { liquidado: 'ok', en_cuadre: 'warn', abierto: 'neutral' };
+const TONO_ESTATUS: Record<keyof typeof CLAVE_ESTATUS, TonoEstado> = { liquidado: 'ok', en_cuadre: 'warn', abierto: 'info' };
 
 /** `viaje.estatus`: el rótulo sale del diccionario y el tono de `TONO_ESTATUS`; un valor fuera del dominio se pinta crudo en neutro. */
 export function PillEstatusViaje({ estatus, tr = TR_OPERACION_ES }: { estatus: string; tr?: TrOperacion }) {
   const conocido = estatus in CLAVE_ESTATUS;
   const clave = conocido ? CLAVE_ESTATUS[estatus as keyof typeof CLAVE_ESTATUS] : null;
   const tono = conocido ? TONO_ESTATUS[estatus as keyof typeof CLAVE_ESTATUS] : 'neutral';
-  return <StatusChip tono={tono}>{clave ? tr.t(clave) : estatus}</StatusChip>;
+  return <InsigniaEstado tono={tono}>{clave ? tr.t(clave) : estatus}</InsigniaEstado>;
 }
 
 /** El estado del aviso, con las marcas reales de la confirmación (0058): sin avisar → avisado (con el conteo) → aceptó / escalado. */
 export function PillAviso({ v, tr = TR_OPERACION_ES }: { v: Pick<ViajeEnCursoRow, 'aceptadoEn' | 'escaladoEn' | 'avisadoEn' | 'avisosEnviados'>; tr?: TrOperacion }) {
   const { t } = tr;
-  if (v.aceptadoEn) return <StatusChip tono="ok">{t('viajes.aviso.acepto')}</StatusChip>;
-  if (v.escaladoEn) return <StatusChip tono="bad">{t('viajes.aviso.escalado')}</StatusChip>;
-  if (v.avisadoEn) return <StatusChip tono="warn">{v.avisosEnviados > 1 ? t('viajes.aviso.avisadoN', { n: v.avisosEnviados }) : t('viajes.aviso.avisado')}</StatusChip>;
-  return <StatusChip tono="muted">{t('viajes.aviso.sinavisar')}</StatusChip>;
+  if (v.aceptadoEn) return <InsigniaEstado tono="ok">{t('viajes.aviso.acepto')}</InsigniaEstado>;
+  if (v.escaladoEn) return <InsigniaEstado tono="bad">{t('viajes.aviso.escalado')}</InsigniaEstado>;
+  if (v.avisadoEn) return <InsigniaEstado tono="warn">{v.avisosEnviados > 1 ? t('viajes.aviso.avisadoN', { n: v.avisosEnviados }) : t('viajes.aviso.avisado')}</InsigniaEstado>;
+  return <InsigniaEstado tono="muted">{t('viajes.aviso.sinavisar')}</InsigniaEstado>;
 }
 
 const SEMAFORO = {
@@ -47,5 +48,5 @@ const SEMAFORO = {
 /** El semáforo del viaje en el tablero en vivo. */
 export function PillSemaforo({ semaforo, tr = TR_OPERACION_ES }: { semaforo: Semaforo; tr?: TrOperacion }) {
   const s = SEMAFORO[semaforo];
-  return <StatusChip tono={s.tono}>{tr.t(s.etiqueta)}</StatusChip>;
+  return <InsigniaEstado tono={s.tono}>{tr.t(s.etiqueta)}</InsigniaEstado>;
 }

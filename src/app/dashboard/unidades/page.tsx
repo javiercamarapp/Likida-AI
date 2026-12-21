@@ -25,6 +25,8 @@ import { CONECTORES_GPS } from '@/lib/likida/conectores/gps';
 import { sufijoTenant } from '../sufijo';
 import { camposDeSufijo } from '../paginar-campos';
 import { VistaUnidades } from './vista';
+import { pestanasViajes } from '../viajes/marco-viajes';
+import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { BloqueTaller } from './taller';
 import type { ResultadoForma } from './forma';
 import type { ResultadoEstado } from './estado';
@@ -297,9 +299,11 @@ export default async function PaginaUnidades({
     return r;
   }
 
+  const tr = await getT('operacion');
   return (
     <VistaUnidades
-      tr={await getT('operacion')}
+      tr={tr}
+      pestanas={pestanasViajes({ activa: 'unidades', rol, perfil: await perfilDeTenant(tenantId), sufijo, tr })}
         // Fase 9 (0209): el taller — órdenes de mantenimiento y rutinas preventivas de las mismas unidades. Va DENTRO del marco de la
         // pantalla (como hijo del esqueleto): fuera de él, el min-height del marco lo empujaba al fondo y dejaba un hueco de lienzo vacío.
         taller={<BloqueTaller sp={sp} />}

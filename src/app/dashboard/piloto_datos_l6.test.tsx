@@ -15,27 +15,31 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }), us
 
 const v = (n: number, extra: Partial<FilaRegistroViaje> = {}): FilaRegistroViaje => ({
   id: `via-${n}`, folio: `V-${n}`, origen: 'Monterrey', destino: 'Querétaro', estatus: 'liquidado', operadorNombre: `Chofer ${n}`, unidadEco: `U-${n}`,
-  fechaInicio: '2026-10-20T14:00:00Z', intakePendientes: 0, avisadoEn: null, aceptadoEn: null, escaladoEn: null, avisosEnviados: 0,
+  fechaInicio: '2026-10-20T14:00:00Z', cliente: `Cliente ${n}`, avisadoEn: null, aceptadoEn: null, escaladoEn: null, avisosEnviados: 0,
   anticipo: 5000, comprobado: 4800, diferencia: 200, liqId: `liq-${n}`, liqEstatus: 'cuadrada', ...extra,
 });
 const conteos = { total: 120, abiertos: 10, enCuadre: 3, liquidados: 100, escalados: 1 };
 const importar = async () => null;
 const pintarViajes = (o: Partial<Parameters<typeof VistaViajes>[0]> = {}) => renderToStaticMarkup(
   <VistaViajes filas={[v(1), v(2, { origen: null, destino: null, operadorNombre: null, unidadEco: null, fechaInicio: null, comprobado: null, diferencia: null, liqId: null, estatus: 'abierto' })]}
-    filtro="todos" conteos={conteos} sufijo="?tenant=T1" importar={importar} puedeImportar verDinero q="" cursor={null} siguiente={null} hayMas={false} porPagina={50} {...o} />,
+    filtro="todos" conteos={conteos} sufijo="?tenant=T1" importar={importar} puedeImportar verDinero q="" cursor={null} siguiente={null} hayMas={false} porPagina={50} porRevisar={1} puedeCrear ficha={null} destinos={{ cartaPorte: null, peajes: null, despacho: null }} {...o} />,
 );
 /** Texto de cada celda: une los nodos de texto (entre «>» y «<») sin «limpiar» etiquetas con reemplazos. */
 const celdas = (h: string) => [...h.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((m) => [...`>${m[1]}<`.matchAll(/>([^<>]+)</g)].map((x) => x[1]).join(' ').split(/\s+/).filter(Boolean).join(' '));
 
 describe('Viajes · misma función, tabla accesible', () => {
-  it('con dinero: las 10 columnas de antes y todos sus datos', () => {
+  it('las 6 columnas del rediseño, sin un peso en la tabla (el dinero vive en el cajón)', () => {
     const h = pintarViajes();
-    for (const t of ['Viaje', 'Operador', 'Unidad', 'Inicio', 'Anticipo', 'Comprobado', 'Diferencia', 'Aviso', 'Estatus', 'Acción']) expect(h).toContain(t);
-    expect(h.match(/<th scope="col"/g)?.length).toBe(10);
-    const c = celdas(h);
-    for (const dato of ['V-1', 'Monterrey → Querétaro', 'Chofer 1', 'U-1', '$5,000.00', '$4,800.00', '$200.00']) expect(c.join('|')).toContain(dato);
-    expect(c.join('|')).toContain('sin ruta capturada');
-    expect(c.join('|')).toContain('Sin asignar');
+    for (const t of ['Viaje', 'Fecha', 'Ruta', 'Operador', 'Cliente', 'Estado']) expect(h).toContain(t);
+    expect(h.match(/<th\b/g)?.length).toBe(6);
+    const c = celdas(h).join('|');
+    for (const dato of ['V-1', 'Monterrey → Querétaro', 'Chofer 1', 'U-1', 'Cliente 1']) expect(c).toContain(dato);
+    expect(h).not.toMatch(/\$\d/);
+  });
+  it('con dinero, el cajón del viaje trae anticipo, comprobado y diferencia', () => {
+    const h = pintarViajes({ ver: 'via-1' });
+    for (const x of ['$5,000.00', '$4,800.00', '$200.00']) expect(h).toContain(x);
+    expect(pintarViajes({ ver: 'via-1', filas: [v(1, { diferencia: 0 })] })).toContain('Exacta');
   });
   it('el vínculo «Ver» conserva el sufijo del tenant y un viaje sin liquidación no tiene vínculo', () => {
     // «Ver» abre el cajón de vista rápida (F26) conservando el tenant; el vínculo a la liquidación vive en el pie del cajón.
@@ -47,18 +51,12 @@ describe('Viajes · misma función, tabla accesible', () => {
     expect(abierto).not.toContain('liq-2');
     expect(pintarViajes({ ver: 'via-2' })).not.toContain('href="/dashboard/liq-');
   });
-  it('PERMISO: sin dinero no existe ni la cabecera ni un solo peso (el jefe de tráfico)', () => {
-    const h = pintarViajes({ verDinero: false, filas: [v(1, { anticipo: null, comprobado: null, diferencia: null })] });
-    expect(h.match(/<th scope="col"/g)?.length).toBe(7);
-    for (const t of ['Anticipo', 'Comprobado', 'Diferencia', 'Exacta']) expect(h).not.toContain(t);
-    expect(h).not.toMatch(/\$\d/);
-    expect(h).not.toContain('Diferencia en ámbar');
-  });
-  it('la diferencia 0 dice «Exacta», sobrante en ámbar y faltante en rojo (por clase, sin style=)', () => {
-    const h = pintarViajes({ filas: [v(1, { diferencia: 0 }), v(2, { diferencia: 50 }), v(3, { diferencia: -50 })] });
-    expect(h).toContain('rv-tl__ok">Exacta');
-    expect(h).toContain('rv-tl__warn">$50.00');
-    expect(h).toContain('rv-tl__bad">$50.00');
+  it('PERMISO: sin dinero no existe ni un rótulo ni un solo peso, tampoco en el cajón (el jefe de tráfico)', () => {
+    for (const ver of [undefined, 'via-1']) {
+      const h = pintarViajes({ verDinero: false, ver, filas: [v(1, { anticipo: null, comprobado: null, diferencia: null })] });
+      for (const t of ['Anticipo', 'Comprobado', 'Diferencia', 'Exacta']) expect(h).not.toContain(t);
+      expect(h).not.toMatch(/\$\d/);
+    }
   });
   it('NINGUNA cabecera ofrece ordenar (el registro se pagina por cursor: ordenar la página fingiría ordenar el total)', () => {
     const h = pintarViajes();
@@ -85,10 +83,6 @@ describe('Viajes · misma función, tabla accesible', () => {
     expect(hrefs.length).toBe(2);
     const liq = new URL(hrefs.find((u) => u.includes('liquidados')) ?? '', 'https://x').searchParams;
     expect(Object.fromEntries(liq)).toEqual({ tenant: 'T1', f: 'liquidados', q: 'V-1' });
-    // «Limpiar» vuelve al registro sin filtros y conserva el tenant
-    const limpiar = [...h.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>Limpiar<\/a>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
-    expect(limpiar).toEqual(['/dashboard/viajes?tenant=T1']);
-    expect(pintarViajes()).not.toContain('Limpiar');
   });
   it('paginación por cursor intacta y vacío por filtro', () => {
     const h = pintarViajes({ cursor: 'CUR', hayMas: true, siguiente: 'SIG' });
@@ -97,15 +91,7 @@ describe('Viajes · misma función, tabla accesible', () => {
     expect(h).toContain('Hasta 50 viajes por página');
     const vacio = pintarViajes({ filas: [], filtro: 'escalados', q: 'zzz' });
     expect(vacio).toContain('Ningún viaje coincide con «zzz» en «Escalados»');
-    expect(vacio).not.toContain('<table');
-  });
-  it('procedencia: la tira se rotula con su fuente («Registro de viajes») y la frase del día sale de los mismos conteos; nunca «corte»', () => {
-    // Fase 4c (837dbc727) retiró a propósito el sello «leído …» repetido en cada cifra y al pie: la fuente queda como rótulo de la
-    // tira y la línea bajo el título dice lo de hoy con los conteos que la página ya leyó (null = «no se pudo leer», nunca 0).
-    const h = pintarViajes();
-    expect(h).toContain('<section class="rv-kpis" aria-label="Registro de viajes"');
-    expect(h).toContain('120 viajes en el registro; 13 en curso.');
-    expect(h).not.toContain('corte');
+    expect(vacio).not.toContain('V-1');
   });
   it('CSP: la estructura nueva (tabla, filas, celdas, chips, sello) no añade style= ni <style>; las pastillas compartidas (StatusPill) siguen como estaban', () => {
     const h = pintarViajes({ filtro: 'abiertos', q: 'V-1' });
@@ -228,10 +214,10 @@ describe('Bandeja de proveedores · misma función, tabla accesible', () => {
     const muchas = Array.from({ length: 60 }, (_, i) => f(i + 1));
     const p1 = pintarBandeja(muchas);
     expect(rfcs(p1).length).toBe(25);
-    expect(p1).toContain('1–25 de 60');
+    expect(p1).toContain('1–25 / 60');
     const p3 = pintarBandeja(muchas, { pag: '3', orden: 'total', dir: 'asc' });
     expect(rfcs(p3).length).toBe(10);
-    expect(p3).toContain('51–60 de 60');
+    expect(p3).toContain('51–60 / 60');
     expect(p3).toContain('rel="prev"');
     const prev = (p3.match(/<a[^>]*rel="prev"[^>]*href="([^"]+)"|<a[^>]*href="([^"]+)"[^>]*rel="prev"/) ?? []).slice(1).find(Boolean)!.replace(/&amp;/g, '&');
     expect(Object.fromEntries(new URL(prev, 'https://x').searchParams)).toEqual({ orden: 'total', dir: 'asc', pag: '2' });
@@ -241,23 +227,17 @@ describe('Bandeja de proveedores · misma función, tabla accesible', () => {
     expect(h).toContain('Aún no hay facturas de proveedor');
     expect(h).not.toContain('Bandeja de facturas de proveedor</caption>');
   });
-  it('sello honesto de la bandeja', () => {
-    expect(pintarBandeja(lista)).toMatch(/Buzón de facturas · leído/);
-  });
 });
 
 describe('Honestidad del dato: un conteo caído nunca es 0', () => {
-  it('Viajes: si no se pudieron leer los conteos, cada celda dice «No disponible ahora. No es cero.» con Reintentar y ningún 0', () => {
-    const h = pintarViajes({ conteos: { total: null, abiertos: null, enCuadre: null, liquidados: null, escalados: null } });
-    expect(h.match(/No disponible ahora\. No es cero\./g)?.length).toBe(4);
-    expect(h.match(/>Reintentar</g)?.length).toBeGreaterThanOrEqual(4);
-    expect(h).not.toMatch(/rv-kpi__valor[^>]*>0</);
-    expect(h).toContain('data-estado="error"');
+  const caidos = { total: null, abiertos: null, enCuadre: null, liquidados: null, escalados: null };
+  it('Viajes: si no se pudieron leer los conteos, cada tarjeta lo dice y ninguna pinta un 0', () => {
+    const h = pintarViajes({ conteos: caidos, porRevisar: null });
+    expect(h.match(/sin dato/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+    expect(h).not.toMatch(/class="kpi-v"[^>]*>(?:<[^>]+>)*0</);
   });
   it('un cero MEDIDO sí se pinta como 0 (la fuente lo dijo)', () => {
-    const h = pintarViajes({ conteos: { ...conteos, abiertos: 0 } });
-    expect(h).toMatch(/rv-kpi__valor[^>]*>0</);
-    expect(h).not.toContain('No disponible ahora');
+    expect(pintarViajes({ conteos: { ...conteos, abiertos: 0 } })).toMatch(/class="kpi-v"[^>]*>(?:<[^>]+>)*0</);
   });
 });
 
@@ -271,37 +251,21 @@ describe('Ajustes del verificador (L6)', () => {
     const vacio = chipsDeCola(pagina([fila(1, { operadorNombre: null, unidadEco: null })]), f, TERMS, []);
     expect(vacio.map((c) => c.valor)).toEqual(['elegido', 'elegida']);
   });
-  it('Viajes: sin el sello «leído» repetido (Fase 4c) y sin tira de cuatro ceros cuando no hay un solo viaje', () => {
-    // El rediseño quitó el sello por cifra y el del pie de la tabla (commit 837dbc727); esta prueba fija que no regresen
-    // y que, sin viajes, la tira no se pinta en ceros que parezcan medición.
+  it('Viajes: sin el sello «leído» repetido (Fase 4c)', () => {
+    expect(pintarViajes()).not.toMatch(/Registro de viajes · leído/);
+  });
+  it('la tabla conserva encabezados con alcance y cada fila su enlace al detalle', () => {
     const h = pintarViajes();
-    expect(h.match(/<div class="rv-kpi"/g)?.length ?? 0).toBeGreaterThan(0);
-    expect(h).not.toContain('rv-kpi__sello');
-    expect(h).not.toMatch(/Registro de viajes · leído/);
-    const sinViajes = pintarViajes({ filas: [], conteos: { total: 0, abiertos: 0, enCuadre: 0, liquidados: 0, escalados: 0 } });
-    expect(sinViajes).not.toContain('<div class="rv-kpi"');
-  });
-  it('la tarjeta-fila conserva roles ARIA de tabla', () => {
-    const h = pintarViajes();
-    for (const r of ['role="table"', 'role="row"', 'role="columnheader"', 'role="rowheader"', 'role="cell"', 'role="rowgroup"']) expect(h).toContain(r);
-  });
-  it('cada «Reintentar» de cifra tiene nombre accesible propio', () => {
-    const h = pintarViajes({ conteos: { total: null, abiertos: null, enCuadre: null, liquidados: null, escalados: null } });
-    expect(h).toContain('aria-label="Reintentar: Abiertos"');
-    expect(h).toContain('aria-label="Reintentar: Viajes en total"');
-  });
-  it('los guiones de relleno se marcan para ocultarse en la tarjeta móvil', () => {
-    expect(pintarViajes()).toContain('rv-tl__nada');
+    expect(h.match(/<th[^>]*scope="col"/g)?.length).toBe(6);
+    expect(h).toMatch(/href="[^"]*ver=via-1/);
   });
 });
 
-describe('Campo de búsqueda con icono (Viajes)', () => {
+describe('Campo de búsqueda con icono', () => {
   it('la regla global de campos respeta pl-/pr-: el icono no se monta sobre el texto', async () => {
     const { readFileSync } = await import('node:fs');
     const css = readFileSync(new URL('../ui-v2/componentes.css', import.meta.url), 'utf8');
     expect(css).toMatch(/padding-inline: 10px; padding-block: 4px;/);
     expect(css).toMatch(/\[class\*="pl-"\], \[class\*="pr-"\]\) \{ padding-inline: 10px/);
-    // El icono vive DENTRO del chip de búsqueda (flex), no sobre el campo: no hay texto que pisar.
-    expect(pintarViajes()).toContain('rv-fl--buscar');
   });
 });

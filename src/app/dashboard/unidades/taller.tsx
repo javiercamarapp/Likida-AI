@@ -11,7 +11,9 @@ import {
   type OrdenTaller, type PropuestaRutina,
 } from '@/lib/likida/mantenimiento';
 import { fechaHoraMx, numero } from '@/lib/formato';
-import { FormaConAviso, CampoTexto, Tarjeta, Disclosure, EstadoVacio, type ResultadoAccion } from '@/app/ui-v2/componentes';
+import { FormaConAviso, CampoTexto, Disclosure, type ResultadoAccion } from '@/app/ui-v2/componentes';
+import { Tarjeta, Vacio } from '@/app/ui-proto/piezas';
+import { Heredado } from '../viajes/capas-url';
 import './unidades.css';
 import { getT } from '@/lib/i18n/servidor';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
@@ -158,13 +160,13 @@ export async function BloqueTaller({
   }
 
   return (
-    <section className="rv-un__taller" aria-label={t('op.taller_de_las_unidades')}>
+    <section className="stack mt" aria-label={t('op.taller_de_las_unidades')}>
       {/* ── Órdenes abiertas ── */}
       <Tarjeta titulo={t('op.taller_ordenes_abiertas', { length: taller.ordenesAbiertas.length })}>
         {taller.ordenesAbiertas.length === 0 ? (
           <VacioPartido texto={t('op.sin_ordenes_abiertas_las_averias_que')} />
         ) : (
-          <div className="rv-un__bloque">
+          <Heredado>
             {taller.ordenesAbiertas.map((o) => (
               <Disclosure key={o.id} variante="tarjeta"
                 titulo={<>Unidad {o.unidadEco} · {o.tipo} · <Origen t={t} o={o} /></>}
@@ -181,7 +183,7 @@ export async function BloqueTaller({
                 </div>
               </Disclosure>
             ))}
-          </div>
+          </Heredado>
         )}
       </Tarjeta>
 
@@ -192,7 +194,7 @@ export async function BloqueTaller({
         ) : taller.propuestas.length === 0 ? (
           <VacioPartido texto={t('op.ninguna_rutina_vencida_en_las_unidades')} />
         ) : (
-          <div className="rv-un__bloque">
+          <Heredado>
             {taller.propuestas.map((p) => (
               <div key={`${p.rutinaId}|${p.unidadId}`} className="rv-un__item">
                 <div className="rv-un__item-cab">{rico(t('op.strong_unidad_strong_e1_e1', { unidadEco: p.unidadEco, rutinaNombre: p.rutinaNombre }), { strong: (c) => <strong>{c}</strong>, e1: (c) => <span>{c}</span> })}<span className="rv-un__apagado">
@@ -213,19 +215,19 @@ export async function BloqueTaller({
                 )}
               </div>
             ))}
-          </div>
+          </Heredado>
         )}
       </Tarjeta>
 
       {/* ── Declarar rutina ── */}
       {administra && (
-        <Disclosure variante="tarjeta" titulo={t('op.declarar_una_rutina_de_mantenimiento')}>
+        <Heredado><Disclosure variante="tarjeta" titulo={t('op.declarar_una_rutina_de_mantenimiento')}>
           <FormaConAviso accion={accionCrearRutina} boton={t('op.declarar_rutina')}>
             <CampoTexto name="nombre" etiqueta={t('llaves.nombre')} placeholder={t('op.servicio_de_motor')} obligatorio />
             <CampoTexto name="cadaDias" tipo="number" etiqueta={t('op.cada_cuantos_dias')} ayuda={t('op.vacio_si_la_rutina_no_corre')} />
             <CampoTexto name="cadaKm" tipo="number" etiqueta={t('op.cada_cuantos_km')} ayuda={t('op.vacio_si_no_corre_por_km')} />
           </FormaConAviso>
-        </Disclosure>
+        </Disclosure></Heredado>
       )}
     </section>
   );
@@ -236,5 +238,5 @@ function VacioPartido({ texto }: { texto: string }) {
   const corte = texto.search(/[.,] /);
   const titulo = corte > 0 ? texto.slice(0, corte) : texto;
   const resto = corte > 0 ? texto.slice(corte + 2).replace(/^./, (c) => c.toUpperCase()) : '';
-  return <EstadoVacio contenido titulo={titulo}>{resto || undefined}</EstadoVacio>;
+  return <Vacio titulo={titulo} sub={resto || undefined} icono="settings" />;
 }

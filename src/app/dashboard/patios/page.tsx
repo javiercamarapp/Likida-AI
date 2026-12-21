@@ -12,6 +12,8 @@ import {
 } from '@/lib/likida/terminales';
 import { sufijoTenant } from '../sufijo';
 import { VistaPatios, type FilaPatio, type FilaJefe } from './vista';
+import { pestanasViajes } from '../viajes/marco-viajes';
+import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import type { ResultadoForma } from './formas';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
@@ -154,9 +156,11 @@ export default async function PaginaPatios({
     }
   }
 
+  const tr = await getT('operacion');
   return (
     <VistaPatios
-      tr={await getT('operacion')}
+      tr={tr}
+      pestanas={pestanasViajes({ activa: 'patios', rol, perfil: await perfilDeTenant(tenantId), sufijo, tr })}
       patios={patios}
       jefes={jefes}
       sinPatio={sinPatio}

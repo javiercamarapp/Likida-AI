@@ -2,17 +2,20 @@ import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
 import { puedeVerRuta, puedeVerArea } from '@/lib/auth/visibilidad';
+import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { puedeAsignar } from '@/lib/auth/permisos';
 import { getLiquidacionesDeViajes } from '@/lib/likida/analytics';
 import { getViajesRegistro, getConteosViajes, TOPE_PAGINA } from '@/lib/likida/viajes_registro';
 import { interpretarFilasViajes, importarViajes, archivoTraeCitas } from '@/lib/likida/importar_viajes';
-import { getZonaHorariaTenant } from '@/lib/likida/repo';
+import { contarHuerfanosPendientes, getZonaHorariaTenant } from '@/lib/likida/repo';
+import { flotaConTms, getClientesDeViajes, getFichaViaje } from '@/lib/likida/viajes_ficha';
 import { zonaOCdmx } from '@/lib/likida/conductor/config';
 import { logger } from '@/lib/logger';
 import { rateLimit } from '@/lib/ratelimit';
 import { matrizDeArchivo } from '@/lib/likida/importacion/archivo';
 import { sufijoTenant, querystringCompleto } from '../sufijo';
-import { VistaViajes, type FiltroViajes, type FilaRegistroViaje } from './vista';
+import { hrefRegistro, VistaViajes, type FiltroViajes, type FilaRegistroViaje } from './vista';
+import { pestanasViajes } from './marco-viajes';
 import type { ResultadoImportarUI } from './importar';
 import { MAX_ARCHIVO_SUBIDA_BYTES, MENSAJE_ARCHIVO_GRANDE } from '@/lib/http/subidas_formulario';
 import type { Metadata } from 'next';
@@ -67,15 +70,25 @@ export default async function PaginaViajes({
   // Primarios sin catch (fail closed); los conteos degradan a null solos —
   // los cinco salen de UNA lectura (`conteos_viajes_tenant`, 0154), no de
   // cinco `count exact` sobre la tabla entera.
-  const [{ filas: viajes, hayMas, siguiente }, conteos] = await Promise.all([
+  const [{ filas: viajes, hayMas, siguiente }, conteos, perfil, conTms, huerfanos] = await Promise.all([
     getViajesRegistro(tenantId, { q, cursor, porPagina: POR_PAGINA, filtro }),
     getConteosViajes(tenantId),
+    perfilDeTenant(tenantId),
+    puedeAsignar(rol) ? flotaConTms(tenantId) : Promise.resolve(null),
+    verDinero ? contarHuerfanosPendientes(tenantId) : Promise.resolve(null),
   ]);
 
   // `/dashboard/[id]` abre por id de LIQUIDACIÓN — se cruza por `viaje_id`
   // (antes por folio, que es texto libre del TMS), y un viaje sin cruce se
   // queda sin link (nunca un link a un 404).
-  const liquidaciones = await getLiquidacionesDeViajes(tenantId, viajes.map((v) => v.id));
+  const ids = viajes.map((v) => v.id);
+  // El cajón (`?ver=`) solo se arma para un viaje de ESTA página (ya leída por tenant): un id ajeno o inventado no consulta nada.
+  const ver = (sp.ver ?? '').trim().slice(0, 64) || null;
+  const [liquidaciones, clientes, ficha] = await Promise.all([
+    getLiquidacionesDeViajes(tenantId, ids),
+    getClientesDeViajes(tenantId, ids),
+    ver && ids.includes(ver) ? getFichaViaje(tenantId, ver) : Promise.resolve(null),
+  ]);
   const liqPorViaje = new Map(liquidaciones.map((l) => [l.viajeId, l]));
 
   const filas: FilaRegistroViaje[] = viajes.map((v) => {
@@ -83,7 +96,7 @@ export default async function PaginaViajes({
     return {
       id: v.id, folio: v.folio, origen: v.origen, destino: v.destino,
       estatus: v.estatus, operadorNombre: v.operadorNombre, unidadEco: v.unidadEco, fechaInicio: v.fechaInicio,
-      intakePendientes: v.intakePendientes,
+      cliente: clientes?.get(v.id) ?? null,
       avisadoEn: v.avisadoEn, aceptadoEn: v.aceptadoEn, escaladoEn: v.escaladoEn,
       avisosEnviados: v.avisosEnviados,
       // Los pesos se quedan en el servidor si el rol no ve dinero.
@@ -102,7 +115,7 @@ export default async function PaginaViajes({
 
   async function importar(_prev: ResultadoImportarUI | null, fd: FormData): Promise<ResultadoImportarUI | null> {
     'use server';
-  const { t } = await getT('operacion');
+    const { t } = await getT('operacion');
     // Se repite ADENTRO (patrón del repo): POST directo posible. Importar
     // CREA viajes — el gate es el de asignar, no solo el de ver.
     const sesion = await resolverTenantAtadoOLanza('/dashboard/viajes', sp, tenantId);
@@ -154,22 +167,34 @@ export default async function PaginaViajes({
     };
   }
 
+  const tr = await getT('operacion');
+  /** El enlace a otra pantalla, solo si este rol la abre bajo el perfil de la flota. */
+  const destino = (ruta: string) => (puedeVerRuta(rol, ruta, perfil) ? `${ruta}${sufijo}` : null);
+
   return (
     <VistaViajes
-      tr={await getT('operacion')}
+      tr={tr}
       filas={filas}
       filtro={filtro}
       conteos={conteos ?? { total: null, abiertos: null, enCuadre: null, liquidados: null, escalados: null }}
+      porRevisar={verDinero
+        ? { tipo: 'huerfanos', n: huerfanos, href: huerfanos ? destino('/dashboard/huerfanos') : null }
+        : { tipo: 'escalados', n: conteos?.escalados ?? null, href: conteos?.escalados ? hrefRegistro(sufijo, { f: 'escalados' }) : null }}
       sufijo={sufijo}
       importar={importar}
       puedeImportar={puedeAsignar(rol)}
+      // Con TMS los viajes llegan solos: «Nuevo viaje» no se ofrece (Despacho sigue en su pestaña). Si no se pudo saber, no se esconde.
+      puedeCrear={puedeAsignar(rol) && conTms !== true}
       verDinero={verDinero}
       q={q}
       cursor={cursor}
       siguiente={siguiente}
       hayMas={hayMas}
       porPagina={POR_PAGINA}
-      ver={(sp.ver ?? '').trim().slice(0, 64) || null}
+      ver={ver}
+      ficha={ficha}
+      destinos={{ cartaPorte: destino('/dashboard/agentes/carta-porte'), peajes: destino('/dashboard/agentes/peajes'), despacho: destino('/dashboard/despacho') }}
+      pestanas={pestanasViajes({ activa: 'viajes', rol, perfil, sufijo, tr })}
     />
   );
 }
