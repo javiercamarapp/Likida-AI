@@ -27,9 +27,7 @@
 [data-ui="v2"] .fin16c-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px var(--ui-rhythm, 12px); }
 [data-ui="v2"] .fin16c-acciones > form { margin: 0; }
 
-/* Estado neutro o apagado: superficie propia con borde visible (antes gris claro sobre gris claro). Los tonos con significado
-   (ok, aviso, mal, info) conservan su tinte semántico; el texto del chip siempre dice el estado. */
-[data-ui="v2"] .rv-estado:not([data-tono="ok"], [data-tono="warn"], [data-tono="bad"], [data-tono="info"]) { background: var(--ui-surface); box-shadow: inset 0 0 0 1px var(--line2); }
+/* El estado neutro va como los demás (punto gris + texto, piezas.css): sin recuadro ni superficie propia (21-dic-2026). */
 
 /* Notas de pie y límites dentro de una tarjeta (antes utilidades sueltas). */
 [data-ui="v2"] .fin16c-nota { margin: 0; font-size: var(--t-small); line-height: 1.5; color: var(--muted); }
@@ -41,3 +39,15 @@
 
 /* Bloques que ya traen su propia clase de columna (adm-sis-bloque): al sumar la rejilla, las tarjetas se reparten según el ancho. */
 [data-ui="v2"] .adm-sis-bloque.fin16c-rejilla { display: grid; flex-direction: initial; gap: var(--ui-rhythm, 12px); }
+
+/* Cifras de /admin (fase 6b, 21-dic-2026): rótulo, cifra y una línea, con un punto de estado. La atención es punto con su tono + texto gris
+   (sin píldora con relleno); la clase de dato (Estimado, Inferido) queda en texto con su icono, sin pastilla; «Sin dato» no se repite en
+   pastilla: el «—» y la línea de la celda ya lo dicen. Un pie que queda sin nada visible no ocupa alto. */
+[data-ui="v2"] .adm-fila .rv-kpi__atencion[data-tono] { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 0; border-radius: 0; background: none; font-weight: 500; color: var(--muted); }
+[data-ui="v2"] .adm-fila .rv-kpi__atencion[data-tono]::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+[data-ui="v2"] .adm-fila .rv-kpi__atencion[data-tono="ok"]::before { background: var(--ok); }
+[data-ui="v2"] .adm-fila .rv-kpi__atencion[data-tono="warn"]::before { background: var(--warn); }
+[data-ui="v2"] .adm-fila .rv-kpi__atencion[data-tono="bad"]::before { background: var(--bad); }
+[data-ui="v2"] .adm-fila .rv-kpi__pie .rv-kind { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted); }
+[data-ui="v2"] .adm-fila .rv-kpi__pie .rv-kind[data-tipo="sin_dato"] { display: none; }
+[data-ui="v2"] .adm-fila .rv-kpi__pie:not(:has(> :not(.rv-kind[data-tipo="sin_dato"]))) { display: none; }

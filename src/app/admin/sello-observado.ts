@@ -1,11 +1,8 @@
 import type { PropsCifra } from '@/app/ui-v2/graficas';
 
-/** Sello de clase de dato de Rovaq («● Observado»): punto negro de 6 px más la palabra. Lo llevan las cifras que son una lectura
- *  directa de la base; una cifra sin valor o en error no se sella (su estado ya dice «sin dato»). `rotulo` viene del diccionario
- *  de la página (`a1r4.observado`), nunca de un literal. */
-export function observadas(cifras: readonly PropsCifra[], rotulo: string): PropsCifra[] {
-  return cifras.map((c) => {
-    if (c.tipo || c.estado === 'vacio' || c.estado === 'error' || c.valor === null || c.valor === undefined) return c;
-    return { ...c, tipo: 'observado', sello: c.sello ?? rotulo };
-  });
+/** Antes ponía el sello de clase de dato de Rovaq («● Observado») en cada cifra leída de la base. Desde la fase 6b (21-dic-2026) las cifras
+ *  de /admin van en rótulo, cifra y una línea: una lectura directa es lo normal y no se rotula. Solo se marca lo que NO es observado
+ *  (Estimado, Inferido), y eso lo declara cada cifra con su `tipo`. Se conserva la firma para no tocar las ~30 pantallas que la llaman. */
+export function observadas(cifras: readonly PropsCifra[], _rotulo?: string): PropsCifra[] {
+  return [...cifras];
 }

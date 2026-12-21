@@ -127,7 +127,8 @@ describe('cifras', () => {
     const cifras = await html(BloqueCifrasCrecimiento);
     expect(cifras).toContain('Viajes procesados');
     expect(cifras).not.toContain('Tokens usados');
-    expect(cifras).toContain('Observado');
+    // Fase 6b: una lectura directa no se rotula «Observado» (rótulo, cifra y una línea).
+    expect(cifras).not.toContain('Observado');
   });
 });
 
