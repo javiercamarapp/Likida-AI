@@ -302,7 +302,8 @@ export async function InicioProto({
   if (puede(RUTA_CP)) agregar(cpPorAtender, 'cp', 'doc', 'cp', t('ini.a.cp_sub'), enlace(RUTA_CP));
   if (veOperacion) agregar(sinSenal, 'gps', 'live', 'gps', t('ini.a.gps_sub'), enlace(HREF_VIVO));
   for (const x of tareas) pendientes.push({ id: x.id, icono: 'clock', titulo: x.titulo, sub: x.sub, href: null });
-  for (const f of filasAtencion(d, principales, sufijo, 0, { puede, fallidos }, tr)) if (!f.sinPendiente) pendientes.push({ id: f.id, icono: ICONO_FILA[f.severidad], titulo: f.titulo, sub: f.detalle, href: f.href });
+  // «Por revisar» es el estatus que dejó el agente; con decisiones pendientes ya contadas arriba, dos números de lo mismo solo confunden.
+  for (const f of filasAtencion(d, principales, sufijo, 0, { puede, fallidos }, tr)) if (!f.sinPendiente && !(f.id === 'por-revisar' && porDecidir)) pendientes.push({ id: f.id, icono: ICONO_FILA[f.severidad], titulo: f.titulo, sub: f.detalle, href: f.href });
   const atencion = (
     <Tarjeta titulo={t('ini.a.titulo')} accion={pendientes.length ? <Insignia tono="alerta">{t(pendientes.length === 1 ? 'ini.a.n.uno' : 'ini.a.n.otros', { n: n(pendientes.length) })}</Insignia> : null}>
       {pendientes.length === 0 ? <Vacio titulo={t('ini.a.vacio')} sub={t('ini.a.vacio_sub')} icono="checkc" /> : (

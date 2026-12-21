@@ -92,7 +92,7 @@ vi.mock('../resumen-datos', async () => ({ ...(await import('../resumen-modelo')
 }) }));
 vi.mock('@/lib/likida/asistente/senales', () => ({ leerSenalesAsistente: async () => null }));
 vi.mock('@/lib/likida/liquidacion_externa/atencion_lectura', () => ({ contarAtencion: async () => 0 }));
-vi.mock('../inicio-mapa-datos', () => ({ HORAS_POSICION_VIGENTE: 6, leerMapaInicio: async () => ({ estado: 'ok', camiones: [], rutas: [], conUnidad: 0 }) }));
+vi.mock('../inicio-mapa-datos', async (orig) => ({ ...(await orig<Record<string, unknown>>()), leerMapaInicio: async () => ({ estado: 'ok', camiones: [], rutas: [], conUnidad: 0 }) }));
 vi.mock('@/lib/likida/analytics', async (importar) => ({
   ...(await importar<Record<string, unknown>>()), getViajes: async () => [], getLiquidacionesPorDia: async () => [],
 }));
