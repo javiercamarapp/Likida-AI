@@ -415,4 +415,9 @@ export const admin_flotas = {
   'cf6.ficha_persona_activa': '{activas} persona activa de {total}.',
   'cf6.ficha_personas_activas': '{activas} personas activas de {total}.',
   'pul9.cifras_etiqueta': 'Resumen de las flotas',
+  // Fase 4f
+  'f4f.fl_frase': "Hoy hay {n} flotas dadas de alta.",
+  'f4f.fl_frase_uno': "Hoy hay 1 flota dada de alta.",
+  'f4f.fl_frase_nada': "Hoy no hay flotas dadas de alta.",
+  'f4f.fl_arranque_completo': "Arranque completo",
 } as const;

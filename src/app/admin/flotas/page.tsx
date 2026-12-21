@@ -12,8 +12,8 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import { getTechosIa, type FilaTechoIa } from '@/lib/admin/techo_ia';
 import { usd } from '@/lib/formato';
 import { uniformes } from '../cifras-uniformes';
-import { Aviso, BarraFiltros, BotonEnlace, EstadoError, FilaTarjetas, FiltroBusqueda, FiltroOpciones, StatusChip, Tarjeta } from '../../ui-v2/componentes';
-import { BarList, Bullet, DonaMini } from '../../ui-v2/graficas';
+import { Aviso, BarraFiltros, BotonEnlace, EstadoError, FiltroBusqueda, FiltroOpciones, StatusChip, Tarjeta } from '../../ui-v2/componentes';
+import { Bullet } from '../../ui-v2/graficas';
 import { CajonVistaRapida, EsqueletoTablaMaestra } from '../../ui-v2/esqueletos';
 import { TablaLista, hrefConParams, type ColumnaTabla } from '../../ui-v2/datos';
 import { accionCrearFlota } from './acciones';
@@ -28,13 +28,13 @@ import { getT } from '@/lib/i18n/servidor';
 export const dynamic = 'force-dynamic';
 
 /** El marco de la pantalla, UNO solo (también para el error de lectura): encabezado y acción de alta no cambian entre estados. */
-function PantallaClientes({ children, filtros, pie, vistaRapida, cifras, t }: { children: ReactNode; filtros?: ReactNode; pie?: ReactNode; vistaRapida?: ReactNode; cifras?: ReturnType<typeof uniformes>; t: TrDe<'admin_flotas'> }) {
+function PantallaClientes({ children, filtros, pie, vistaRapida, cifras, apoyo, t }: { children: ReactNode; filtros?: ReactNode; pie?: ReactNode; vistaRapida?: ReactNode; cifras?: ReturnType<typeof uniformes>; apoyo?: string; t: TrDe<'admin_flotas'> }) {
+  // Fase 4f: el título es el de su entrada del menú («Flotas») y la frase dice cuántas hay hoy; sin aviso administrativo encima de los filtros.
   return (
     <EsqueletoTablaMaestra
-      area="Clientes" titulo={t('flotas.clientes')}
-      apoyo={t('flotas.flotas_dadas_de_alta')}
-      // Rovaq P2: el aviso administrativo va PRIMERO y luego los filtros (el esqueleto pinta filtros antes que avisos, así que el aviso entra con ellos).
-      filtros={<><Aviso tono="info">{t('flotas.aviso_admin')}</Aviso>{filtros}</>}
+      area="Clientes" titulo={t('flotas.flotas')}
+      apoyo={apoyo ?? t('flotas.flotas_dadas_de_alta')}
+      filtros={filtros}
       pie={pie} vistaRapida={vistaRapida}
       cifras={cifras} etiquetaCifras={cifras ? t('pul9.cifras_etiqueta') : undefined}
     >
@@ -129,18 +129,30 @@ export default async function FlotasPage({ searchParams }: { searchParams?: Prom
     },
   ];
 
-  // Tira breve (pul9): lo que la página ya lee. El gasto de IA de hoy suma solo lo medido; sin lectura de techos queda «—», no 0.
+  // Fase 4f: una frase con lo de hoy y cuatro cifras de lo que la página ya lee. El gasto de IA suma solo lo medido; sin lectura de techos
+  // es «no se pudo leer», no 0. El arranque completo cuenta solo flotas con arranque legible.
   const gastoHoy = techos === null ? null : techos.filas.reduce((s, x) => s + (x.usadoHoyUsd ?? 0), 0);
+  const completas = filas.filter((f) => f.arranque !== null && f.arranque.hechas === f.arranque.total).length;
+  const arranqueLegible = filas.some((f) => f.arranque !== null) || filas.length === 0;
   const cifras = uniformes([
-    { etiqueta: t('flotas.flotas'), valor: numero(filas.length) },
-    { etiqueta: t('flotas.viajes'), valor: numero(filas.reduce((s, f) => s + f.viajes, 0)) },
-    { etiqueta: t('flotas.gasto_ia_hoy'), valor: gastoHoy === null ? '—' : usd(gastoHoy) },
+    { etiqueta: t('flotas.flotas'), valor: filas.length, formato: 'entero' },
+    arranqueLegible
+      ? { etiqueta: t('f4f.fl_arranque_completo'), valor: completas, formato: 'entero' }
+      : { etiqueta: t('f4f.fl_arranque_completo'), valor: null, estado: 'error' },
+    { etiqueta: t('flotas.viajes'), valor: filas.reduce((s, f) => s + f.viajes, 0), formato: 'entero' },
+    gastoHoy === null
+      ? { etiqueta: t('flotas.gasto_ia_hoy'), valor: null, estado: 'error' }
+      : { etiqueta: t('flotas.gasto_ia_hoy'), valor: usd(gastoHoy) },
   ]);
+  const apoyo = filas.length === 0 ? t('f4f.fl_frase_nada')
+    : filas.length === 1 ? t('f4f.fl_frase_uno')
+      : t('f4f.fl_frase', { n: numero(filas.length) });
 
   return (
     <PantallaClientes
       t={t}
       cifras={cifras}
+      apoyo={apoyo}
       filtros={(
         <BarraFiltros accion="/admin/flotas" enLinea buscar etiqueta={t('flotas.filtrar_flotas')} nActivos={nFiltros} limpiarHref="/admin/flotas">
           <FiltroBusqueda nombre="q" valor={textoQ} placeholder={t('flotas.buscar_flota')} etiqueta={t('flotas.buscar_flota')} />
@@ -170,33 +182,12 @@ export default async function FlotasPage({ searchParams }: { searchParams?: Prom
         </CajonVistaRapida>
       ) : null}
     >
-      {filas.length > 0 ? (
-        <FilaTarjetas variante="6-6" className="fin16c-arriba">
-          <Tarjeta entra="tarjeta" titulo={t('flotas.mix_planes_titulo')}>
-            <BarList
-              etiqueta={t('flotas.mix_planes_etiqueta')}
-              items={[...filas.reduce((m, f) => m.set(f.plan, (m.get(f.plan) ?? 0) + 1), new Map<string, number>())]
-                .sort((a, b) => b[1] - a[1]).map(([plan, n]) => ({ clave: plan, etiqueta: plan, valor: n, texto: numero(n) }))}
-            />
-          </Tarjeta>
-          <Tarjeta entra="tarjeta" titulo={t('flotas.mix_arranque_titulo')}>
-            <DonaMini
-              etiqueta={t('flotas.mix_arranque_etiqueta')} centro={`${numero(filas.length)} ${t('flotas.mix_centro')}`} formato="numero"
-              gajos={[
-                { etiqueta: t('flotas.arranque_completo'), valor: filas.filter((f) => f.arranque !== null && f.arranque.hechas === f.arranque.total).length },
-                { etiqueta: t('flotas.arranque_pendiente'), valor: filas.filter((f) => f.arranque !== null && f.arranque.hechas < f.arranque.total).length },
-                { etiqueta: t('flotas.sin_dato'), valor: filas.filter((f) => f.arranque === null).length },
-              ]}
-            />
-          </Tarjeta>
-        </FilaTarjetas>
-      ) : null}
       <Tarjeta
         titulo={t('flotas.flotas')} estado={filas.length === 0 ? 'vacio' : 'ok'} mensaje={t('flotas.sin_flotas_dadas_de')}
         detalle={t('flotas.da_de_alta_la')}
       >
-        {/* Eyebrow del panel (Rovaq P2: «4 DE 4»): cuántas se ven de cuántas hay. */}
-        <p className="adm-eyebrow">{t('flotas.n_de_n', { n: numero(visibles.length), total: numero(filas.length) })}</p>
+        {/* Cuántas se ven de cuántas hay, solo con un filtro puesto (sin filtro repetiría la cifra «Flotas»). */}
+        {nFiltros > 0 && <p className="adm-eyebrow">{t('flotas.n_de_n', { n: numero(visibles.length), total: numero(filas.length) })}</p>}
         {visibles.length === 0 ? <p className="adm-din-nota" role="status">{t('flotas.sin_resultados')}</p> : (
           <TablaLista
             etiqueta={t('flotas.flotas_dadas_de_alta_2')} columnas={columnas} filas={visibles} idFila={(f) => f.id}
@@ -209,8 +200,6 @@ export default async function FlotasPage({ searchParams }: { searchParams?: Prom
           su segundo factor y su bitácora); `?alta=1` (el enlace de antes) baja hasta aquí por el ancla. */}
       <section id="alta-flota" className="adm-flota-alta">
         <Tarjeta entra="tarjeta" titulo={t('flotas.dar_de_alta_una')}>
-          <p className="adm-eyebrow">{t('flotas.eb_nuevo_espacio')}</p>
-          <p className="adm-din-nota">{t('flotas.plan_datos_fiscales_y')}</p>
           <AltaFlota accion={accionCrearFlota} planes={planes} t={t} />
         </Tarjeta>
       </section>

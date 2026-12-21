@@ -417,4 +417,9 @@ export const admin_flotas: Record<keyof typeof admin_flotasEs, string> = {
   'cf6.ficha_persona_activa': "{activas} active person of {total}.",
   'cf6.ficha_personas_activas': "{activas} active people of {total}.",
   'pul9.cifras_etiqueta': 'Fleet summary',
+  // Phase 4f
+  'f4f.fl_frase': "{n} fleets are set up today.",
+  'f4f.fl_frase_uno': "1 fleet is set up today.",
+  'f4f.fl_frase_nada': "No fleets are set up today.",
+  'f4f.fl_arranque_completo': "Setup complete",
 };
