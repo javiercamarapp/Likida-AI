@@ -20,7 +20,11 @@
 .rv-chat {
   --col-chat: 650px;
   /* Duraciones propias del rediseño (21-dic): toda pieza ≤ 400 ms; el único movimiento largo es el ambiental del campo de puntos. */
-  --chat-portada: 380ms; --chat-paso-portada: 70ms; --chat-revela: 320ms; --chat-hist: 360ms; --t-sweep: 400ms;
+  --chat-portada: 380ms;
+  --chat-paso-portada: 70ms;
+  --chat-revela: 320ms;
+  --chat-hist: 360ms;
+  --t-sweep: 400ms;
   position: relative; display: flex; flex: 1 1 auto; min-height: 0; width: 100%; font-family: var(--font-sans-ui, inherit); }
 
 /* ── Caparazón de UNA página: nada de scroll de documento; el alto lo da 100dvh menos cabecera, barra inferior, áreas seguras y teclado ── */
