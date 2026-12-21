@@ -190,7 +190,7 @@ describe('nombres unificados (pestaña del navegador = menú = h1)', () => {
     expect(fuente('compliance')).toContain("titulo={t('compliance.seguridad_y_datos')}");
     expect(fuente('compliance')).toContain("title: t('compliance.seguridad_y_datos')");
     expect(admin_sistemaEs['compliance.seguridad_y_datos']).toBe('Seguridad y datos');
-    expect(fuente('cobranza')).toContain("title: t('cobranza.facturacion')");
+    expect(fuente('cobranza')).toContain("title: t('cobranza.cobranza')");
     expect(fuente('mapa-prospectos')).toContain("title: t('mapa_prospectos.cerebro_de_ventas')");
     expect(admin_sistemaEs['mapa_prospectos.cerebro_de_ventas']).toBe('Cerebro de ventas');
   });

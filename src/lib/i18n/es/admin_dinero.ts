@@ -562,4 +562,11 @@ export const admin_dinero = {
   'neg5.ap_por': 'por {email}',
   'neg5.ap_enviada_el': 'enviada {fecha}',
   'pul9.co_previos': '+{n} toques anteriores',
+  // Fase 4f: Facturación (Cobranza · Planes y cobro · Facturas) abre con la cifra real de hoy.
+  'din4f.co_frase': 'Hoy se deben {monto} en mensualidades; de eso, {vencido} ya está vencido.',
+  'din4f.co_frase_cero': 'Hoy no se debe ninguna mensualidad.',
+  'din4f.co_nota': 'Cada toque es una propuesta en Aprobaciones; nada sale solo al cliente.',
+  'din4f.cf_frase': '{n} de {m} flotas tienen plan asignado y {c} de {p} planes se pueden contratar.',
+  'din4f.cf_frase_flotas': '{n} de {m} flotas tienen plan asignado.',
+  'din4f.fa_frase': 'En el periodo: {facturado} facturado y {cobrado} cobrado.',
 } as const;

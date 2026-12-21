@@ -564,4 +564,10 @@ export const admin_dinero: Record<keyof typeof admin_dineroEs, string> = {
   'neg5.ap_por': 'by {email}',
   'neg5.ap_enviada_el': 'sent {fecha}',
   'pul9.co_previos': '+{n} earlier touches',
+  'din4f.co_frase': 'Fleets owe {monto} in monthly fees today; {vencido} is already overdue.',
+  'din4f.co_frase_cero': 'No monthly fee is owed today.',
+  'din4f.co_nota': 'Each touch is a proposal in Approvals; nothing goes out to the customer on its own.',
+  'din4f.cf_frase': '{n} of {m} fleets have a plan assigned and {c} of {p} plans can be subscribed to.',
+  'din4f.cf_frase_flotas': '{n} of {m} fleets have a plan assigned.',
+  'din4f.fa_frase': 'In the period: {facturado} invoiced and {cobrado} collected.',
 };
