@@ -1,4 +1,3 @@
-import { CheckCircle2 } from 'lucide-react';
 import type { TicketPorFacturar } from '@/lib/likida/facturacion/pendientes';
 import { enrutar, type Ruta } from '@/lib/likida/facturacion/enrutar';
 import { etiquetaConcepto } from '@/lib/likida/cuadre/engine';
@@ -133,7 +132,10 @@ export function VistaAgenteFacturas({ pestanas, tickets, extra, marcarFacturada,
   // Rediseño (Fase 4b): la frase del día dice las cifras de hoy; la tira de cuatro solo cuando hay tickets (nunca cuatro ceros).
   const frase = ordenados.length === 0 ? tx('f4b.fa.frase_vacia')
     : tx('f4b.fa.frase', { n: numero(ordenados.length), monto: mxn(montoSinFactura, tr.idioma), urgentes: numero(urgentes.length), vencidos: numero(vencidos.length) });
-  const monitoreoVacio = maquina.length === 0 && incompletos.length === 0 && donaComercios.length === 0;
+  // Una tarjeta sin nada que decir no se pinta. La lectura caída del acumulado (`null`) sí: no es un cero.
+  const hayTeToca = teToca.length > 0;
+  const hayHizoSolo = extra.conCfdi === null || extra.conCfdi > 0 || bloqueados.length > 0;
+  const nMonitoreo = [maquina, incompletos, donaComercios].filter((x) => x.length > 0).length;
   return (
     <PantallaAgente pestanas={pestanas}
       titulo={tx('ag.titulo.comprobantes')}
@@ -142,12 +144,9 @@ export function VistaAgenteFacturas({ pestanas, tickets, extra, marcarFacturada,
       etiquetaCifras={tx('facturas.vista.sello_tickets_sin_cfdi')}
     >
       <div className="stack">
-      <FilaTarjetas variante="8-4">
+      {(hayTeToca || hayHizoSolo) && <FilaTarjetas variante={hayTeToca && hayHizoSolo ? '8-4' : '12'}>
         {/* ── TU COLA: lo único de esta página que espera una acción tuya ── */}
-        <Tarjeta titulo={tx('facturas.vista.te_toca_a_ti')} info="facturas.te_toca"
-          estado={teToca.length === 0 ? 'vacio' : 'ok'} iconoVacio={CheckCircle2}
-          mensaje={tx('facturas.vista.hoy_no_te_toca_capturar')}
-          detalle={tx('facturas.vista.lo_demas_lo_trae_la')}>
+        {hayTeToca && <Tarjeta titulo={tx('facturas.vista.te_toca_a_ti')} info="facturas.te_toca">
           <p className="ag-nota">
             {rico(tx('facturas.vista.portales_que_piden_tu_cuenta'), { monto: monto(teToca) > 0 && <> · <span className="ag-num">{mxn(monto(teToca), tr.idioma)}</span></> })}
           </p>
@@ -172,13 +171,13 @@ export function VistaAgenteFacturas({ pestanas, tickets, extra, marcarFacturada,
             maxFilas={MAX_TE_TOCA}
             totalFilas={teToca.length}
           />
-        </Tarjeta>
+        </Tarjeta>}
 
         {/* ── Lo que hizo solo ── */}
-        <Tarjeta titulo={tx('facturas.vista.lo_que_hizo_solo')} info="facturas.hizo_solo"
+        {hayHizoSolo && <Tarjeta titulo={tx('facturas.vista.lo_que_hizo_solo')} info="facturas.hizo_solo"
           estado={extra.conCfdi === null && bloqueados.length === 0 ? 'error' : 'ok'}
           mensaje={tx('facturas.vista.no_se_pudo_leer_el')}>
-          {extra.conCfdi !== null && (
+          {extra.conCfdi !== null && extra.conCfdi > 0 && (
             <p className="ag-nota">
               {rico(tx('facturas.vista.tickets_con_factura_ya_amarrada'), { span: <span className="ag-num ag-grande">{numero(extra.conCfdi)}</span> })}
             </p>
@@ -188,11 +187,8 @@ export function VistaAgenteFacturas({ pestanas, tickets, extra, marcarFacturada,
               {rico(tx('facturas.vista.con_y_te_lo_dejo'), { chip: <StatusChip tono="warn">{tx('facturas.vista.se_rindio_a_proposito')}</StatusChip>, comercio: <strong>{t.comercio?.nombre}</strong>, detalle: (r as Extract<Ruta, { via: 'mensaje' }>).detalle ?? tx('facturas.vista.muro_del_portal'), fecha: t.bloqueo && <> · {fechaCorta(t.bloqueo.desde, tr.idioma)}</> })}
             </p>
           ))}
-          {extra.conCfdi === 0 && bloqueados.length === 0 && (
-            <p className="ag-nota">{tx('facturas.vista.aun_no_amarra_su_primera')}</p>
-          )}
-        </Tarjeta>
-      </FilaTarjetas>
+        </Tarjeta>}
+      </FilaTarjetas>}
 
       {/* ── El VÍNCULO por portal: lo que decide si esta cola crece sola ── */}
       <SeccionPortales tr={tr} filas={portales} vinculos={vinculosLeidos}
@@ -201,10 +197,9 @@ export function VistaAgenteFacturas({ pestanas, tickets, extra, marcarFacturada,
       {/* ── La emisión real: encender, límites, lotes por confirmar, fase por portal (0542). Solo cuando Likida ya la activó para la flota. ── */}
       {emisionDisponible && <SeccionControlEmision datos={control} />}
 
-      {!monitoreoVacio && <FilaTarjetas variante="4-4-4">
+      {nMonitoreo > 0 && <FilaTarjetas variante={nMonitoreo === 3 ? '4-4-4' : nMonitoreo === 2 ? '6-6' : '12'}>
         {/* ── Monitoreo: lo que NO tienes que hacer ── */}
-        <Tarjeta titulo={tx('facturas.vista.la_maquina_se_encarga')} info="facturas.maquina"
-          estado={maquina.length === 0 ? 'vacio' : 'ok'} mensaje={tx('facturas.vista.nada_en_la_cola_automatica')} detalle={tx('facturas.vista.no_hay_tickets_que_la')}>
+        {maquina.length > 0 && <Tarjeta titulo={tx('facturas.vista.la_maquina_se_encarga')} info="facturas.maquina">
           <p className="ag-nota">
             {extra.emite
               ? tx('facturas.vista.sin_cuenta_y_con_todo')
@@ -222,11 +217,10 @@ export function VistaAgenteFacturas({ pestanas, tickets, extra, marcarFacturada,
           {maquina.length > MAX_MINI && (
             <p className="ag-nota">{tx('facturas.vista.y_mas_el_total_de', { n: numero(maquina.length - MAX_MINI) })}</p>
           )}
-        </Tarjeta>
+        </Tarjeta>}
 
         {/* ── Incompletos: se dice QUÉ falta ── */}
-        <Tarjeta titulo={tx('facturas.vista.incompletos')} info="facturas.incompletos"
-          estado={incompletos.length === 0 ? 'vacio' : 'ok'} mensaje={tx('facturas.vista.ninguno_incompleto')} detalle={tx('facturas.vista.todo_ticket_sin_factura_tiene')}>
+        {incompletos.length > 0 && <Tarjeta titulo={tx('facturas.vista.incompletos')} info="facturas.incompletos">
           <p className="ag-nota">{tx('facturas.vista.ni_tu_ni_la_maquina')}</p>
           <p className="ag-nota"><span className="ag-num ag-grande">{numero(incompletos.length)} · {mxn(monto(incompletos), tr.idioma)}</span></p>
           <ul className="ag-lista ag-pares">
@@ -234,15 +228,14 @@ export function VistaAgenteFacturas({ pestanas, tickets, extra, marcarFacturada,
               <li key={f}><span>{f}</span><span className="ag-num">{numero(n)}</span></li>
             ))}
           </ul>
-        </Tarjeta>
+        </Tarjeta>}
 
         {/* ── Dónde está el dinero sin factura ── */}
-        <Tarjeta titulo={tx('facturas.vista.sin_factura_por_comercio')} info="facturas.por_comercio"
-          estado={donaComercios.length === 0 ? 'vacio' : 'ok'} mensaje={tx('facturas.vista.ningun_gasto_sin_factura')} detalle={tx('facturas.vista.cuando_entre_un_comprobante_sin')}>
+        {donaComercios.length > 0 && <Tarjeta titulo={tx('facturas.vista.sin_factura_por_comercio')} info="facturas.por_comercio">
           <p className="ag-nota">{tx('facturas.vista.donde_se_concentra_el_monto')}</p>
           <BarList etiqueta={tx('facturas.vista.monto_sin_factura_por_comercio')} formato={mxn}
             items={donaComercios.map((c) => ({ clave: c.etiqueta, etiqueta: c.etiqueta, valor: c.valor, texto: mxn(c.valor, tr.idioma) }))} />
-        </Tarjeta>
+        </Tarjeta>}
       </FilaTarjetas>}
 
       {notificaciones && <Disclosure titulo={tx('ag.co.avisos')}>{notificaciones}</Disclosure>}

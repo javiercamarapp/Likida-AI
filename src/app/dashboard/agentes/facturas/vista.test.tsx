@@ -36,7 +36,8 @@ describe('VistaAgenteFacturas (v2)', () => {
 
   it('sin tickets: ningún monto inventado, sin tira de ceros ni tarjetas vacías de monitoreo', () => {
     const h = pintar();
-    expect(h).toContain('Hoy no te toca capturar nada');
+    // Una tarjeta vacía no se pinta: la frase de arriba ya dice que no hay tickets.
+    for (const vacia of ['Te toca a ti', 'La máquina se encarga', 'Incompletos', 'Lo que hizo solo']) expect(h).not.toContain(vacia);
     expect(h).toContain('Hoy no hay tickets sin CFDI');
     expect(h).not.toContain('rv-kpi__valor');
     expect(h).not.toContain('Ningún gasto sin factura');

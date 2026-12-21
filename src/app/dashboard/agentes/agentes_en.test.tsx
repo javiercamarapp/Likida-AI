@@ -64,8 +64,8 @@ describe('Agente de facturas en inglés', () => {
       />,
     );
     expect(html).toContain('Receipts and invoices');
-    expect(html).toContain('Nothing for you to enter today');
-    expect(html).not.toContain('Hoy no te toca capturar nada');
+    expect(html).toContain('There are no tickets without a CFDI today.');
+    expect(html).not.toContain('Hoy no hay tickets sin CFDI');
   });
 });
 
