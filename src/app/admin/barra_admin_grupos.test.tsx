@@ -4,14 +4,29 @@ import { renderToStaticMarkup } from 'react-dom/server';
 vi.mock('next/navigation', () => ({ usePathname: () => '/admin/costos-facturacion', useSearchParams: () => new URLSearchParams() }));
 const { default: CabeceraAdmin } = await import('./cabecera-admin');
 import { SECCIONES } from './rutas';
+import { GRUPOS_VISIBLES_INTERMEDIO } from '@/app/ui-v2/componentes/barra-grupos';
 
 // La barra superior de /admin (rediseño del 21-dic-2026): Resumen, Copiloto y Bandeja sueltos y una píldora desplegable por sección de rutas.ts.
 describe('barra superior de /admin: grupos desplegables', () => {
   const html = renderToStaticMarkup(<CabeceraAdmin />);
   const botones = [...html.matchAll(/<button[^>]*rv-barra__tog[^>]*>/g)].map((m) => m[0]);
   it('cada sección de rutas.ts es un botón con aria-expanded y aria-controls, y todos nacen cerrados', () => {
-    expect(botones).toHaveLength(SECCIONES.length);
+    // Más el botón «Más» (pulido 768-1023 px): solo existe cuando hay más secciones de las que caben en ese ancho, y va al final.
+    const conMas = SECCIONES.length > GRUPOS_VISIBLES_INTERMEDIO;
+    expect(botones).toHaveLength(SECCIONES.length + (conMas ? 1 : 0));
     for (const b of botones) { expect(b).toContain('aria-expanded="false"'); expect(b).toContain('aria-controls='); }
+    if (conMas) expect(html).toMatch(/rv-barra__grupo--mas[^>]*><button[^>]*rv-barra__tog[^>]*>\s*<span>Más</);
+  });
+  it('«Más» copia los enlaces de las secciones plegadas (sin anclas del recorrido) y las plegadas siguen con su propio botón', () => {
+    const plegadas = SECCIONES.slice(GRUPOS_VISIBLES_INTERMEDIO);
+    if (plegadas.length === 0) return;
+    const mas = html.slice(html.indexOf('rv-barra__grupo--mas'));
+    for (const s of plegadas) {
+      expect(mas).toContain(`rv-barra__seccion-tit">${s.titulo}<`);
+      for (const it of s.items) expect(mas, it.href).toContain(`href="${it.href}"`);
+    }
+    expect(mas).not.toContain('data-tour=');
+    expect(html.match(/rv-barra__grupo--plegable/g)).toHaveLength(plegadas.length);
   });
   it('es UNA sola navegación (landmark) y el grupo de la ruta abierta queda marcado como activo', () => {
     expect(html.match(/<nav /g)).toHaveLength(1);
