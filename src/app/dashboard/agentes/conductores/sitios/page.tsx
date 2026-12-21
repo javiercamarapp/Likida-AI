@@ -1,8 +1,8 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { resolverTenantEfectivo, resolverTenantAtado, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-efectivo';
-import { puedeVerRuta } from '@/lib/auth/visibilidad';
-import { puedeAsignar } from '@/lib/auth/permisos';
+import { puedeVerRuta, puedeOperarAgente } from '@/lib/auth/visibilidad';
+
 import { logger } from '@/lib/logger';
 import { csvTextosSinSitio, MAX_BYTES_CSV_SITIOS } from '@/lib/likida/conductor/sitios';
 import { archivarSitioDelPanel, asignarEquivalenciaDelPanel, guardarSitioDelPanel, importarCatalogoDelPanel, importarCsvDelPanel, importarEquivalenciasDelPanel } from '@/lib/likida/conductor/acciones_sitios';
@@ -33,7 +33,7 @@ export default async function PaginaSitios({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const { tenantId, rol } = await resolverTenantEfectivo(RUTA, sp);
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
-  const puedeEditar = puedeAsignar(rol);
+  const puedeEditar = puedeOperarAgente(rol, 'conductor');
   const busqueda = (sp.q ?? '').slice(0, 60);
 
   const [lista, catalogos, sinSitio, selector] = await Promise.all([

@@ -23,7 +23,8 @@ vi.mock('@/lib/auth/tenant-efectivo', () => ({
   resolverTenantAtado: vi.fn(async (_d: string, _sp: unknown, tenantRenderizado: string) => (sesion.tenantId === tenantRenderizado ? { ...sesion } : null)),
   MENSAJE_FLOTA_CAMBIO: 'La flota cambió',
 }));
-vi.mock('@/lib/auth/visibilidad', () => ({ puedeVerRuta: vi.fn(() => true) }));
+// Fase 3: operar el agente lo decide `puedeOperarAgente` (la real): mismo conjunto que `puedeAsignar` para los roles de oficina.
+vi.mock('@/lib/auth/visibilidad', async () => ({ puedeVerRuta: vi.fn(() => true), puedeOperarAgente: (await vi.importActual<typeof import('@/lib/auth/visibilidad')>('@/lib/auth/visibilidad')).puedeOperarAgente }));
 vi.mock('@/lib/likida/conductor/repo', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/likida/conductor/repo')>()),
   leerDocumentosCliente: leerDocs,

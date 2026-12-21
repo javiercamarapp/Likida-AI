@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { resolverTenantAtadoFirmado, CAMPO_FLOTA_PINTADA, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
-import { puedeVerArea, esDuenoDeFlota } from '@/lib/auth/visibilidad';
+import { esDuenoDeFlota, puedeOperarAgente } from '@/lib/auth/visibilidad';
 import {
   encenderEmisionReal, apagarEmisionReal, cambiarLimites, decidirLote, promoverPortal, devolverASupervisada,
   type ResultadoOp,
@@ -27,7 +27,7 @@ async function sesion(fd: FormData): Promise<Puerta> {
   const s = await resolverTenantAtadoFirmado(RUTA, fd.get(CAMPO_FLOTA_PINTADA));
   if (!s) return { error: MENSAJE_FLOTA_CAMBIO };
   const { t: tx } = await getT('agentes');
-  return puedeVerArea(s.rol, 'dinero') ? { s } : { error: sinPermiso(tx).error };
+  return puedeOperarAgente(s.rol, 'comprobantes') ? { s } : { error: sinPermiso(tx).error };
 }
 /** A37-S13-09: encender la emisión, cambiar límites y promover un portal son del DUEÑO (la base lo exige: `flota_admin`). Apagar, decidir un lote y devolver a supervisada admiten también al contador. */
 async function sesionDueno(fd: FormData): Promise<Puerta> {

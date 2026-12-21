@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { FileQuestion } from 'lucide-react';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
-import { puedeVerRuta, puedeVerArea } from '@/lib/auth/visibilidad';
+import { puedeVerRuta, puedeOperarAgente } from '@/lib/auth/visibilidad';
 import { mensajeParaPantalla } from '@/lib/likida/administracion';
 import { estadoDescargaSat } from '@/lib/likida/sat_descarga';
 import { leerDescargaSat, type VistaDescargaSat } from '@/lib/likida/sat_descarga/lectura';
@@ -150,14 +150,14 @@ export async function PanelBandeja({
    * guarda de área es el molde de `api/export/poliza/route.ts:85`, que se
    * agregó por el hallazgo SEG-19-1 justamente porque las dos preguntas son
    * distintas: `puedeVerRuta` dice si esta pantalla existe para ese rol,
-   * `puedeVerArea(rol, 'dinero')` dice si ese rol puede tocar las cifras de
+   * `puedeOperarAgente(rol, 'comprobantes')` dice si ese rol puede tocar las cifras de
    * dinero de la flota. Aquí no solo se miran: se DECIDE una deducción.
    */
   async function resolver(_p: ResultadoFila, fd: FormData): Promise<ResultadoFila> {
     'use server';
     const { t: tr } = await getT('dinero');
     const s = await resolverTenantAtadoOLanza('/dashboard/descarga-sat/bandeja', searchParams, tenantId);
-    if (!puedeVerRuta(s.rol, '/dashboard/descarga-sat/bandeja') || !puedeVerArea(s.rol, 'dinero')) {
+    if (!puedeVerRuta(s.rol, '/dashboard/descarga-sat/bandeja') || !puedeOperarAgente(s.rol, 'comprobantes')) {
       return { error: tr('descargaSat.bandeja.vista.tuRolNoPuede') };
     }
     const cfdiId = t(fd.get('cfdi'));

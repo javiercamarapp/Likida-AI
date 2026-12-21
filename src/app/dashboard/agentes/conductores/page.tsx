@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo, resolverTenantAtado, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-efectivo';
-import { puedeVerRuta } from '@/lib/auth/visibilidad';
+import { puedeVerRuta, puedeOperarAgente } from '@/lib/auth/visibilidad';
 import { contarEscalados, getEventosConductores, getTiempoAceptacionChofer } from '@/lib/likida/analytics';
 import { viajesEsperandoAceptarPaginados } from '@/lib/likida/repo_paginado';
 import { acotada } from '@/lib/likida/presupuesto';
@@ -12,7 +12,7 @@ import { VistaAgenteConductores, TarjetaInsights, type EsperaAceptar, type Conte
 import { SeccionNotificaciones } from '../seccion-notificaciones';
 import { FichaCorridas } from '../ficha-corridas';
 import { ultimasCorridas } from '@/lib/likida/agentes/corridas';
-import { puedeAdministrar, puedeAsignar } from '@/lib/auth/permisos';
+import { puedeAdministrar } from '@/lib/auth/permisos';
 import { getConfig, type LikidaConfig } from '@/lib/likida/config';
 import { validarHorasEscalacion, guardarEstrategiaAgente } from '@/lib/likida/agentes/estrategia';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
@@ -181,7 +181,7 @@ export default async function PaginaAgenteConductores({
   const filtrosRepo: FiltrosTablero = {
     terminalId: filtrosVista.terminalId || undefined, clienteId: filtrosVista.clienteId || undefined, operadorId: filtrosVista.operadorId || undefined,
   };
-  const puedeActuar = puedeAsignar(rol);
+  const puedeActuar = puedeOperarAgente(rol, 'conductor');
   const pTablero = vigilar(Promise.all([leerDatosTablero(tenantId, filtrosRepo), leerConfigConductor(tenantId)])
     .then(async ([datos, config]) => {
       // T-A5-21: los estados de frontera solo se leen con la casilla encendida (informativos; no avisan a nadie).
@@ -266,7 +266,7 @@ export default async function PaginaAgenteConductores({
     if (!s) return { ok: false, error: MENSAJE_FLOTA_CAMBIO };
     // Dos candados: la ruta (¿puede ver esta pantalla?) y la acción (¿puede mover un hito?). El segundo también vive
     // dentro de `ejecutarAccionOficina`: una acción de servidor es un endpoint, no un botón.
-    if (!puedeVerRuta(s.rol, '/dashboard/agentes/conductores') || !puedeAsignar(s.rol)) {
+    if (!puedeVerRuta(s.rol, '/dashboard/agentes/conductores') || !puedeOperarAgente(s.rol, 'conductor')) {
       return { ok: false, error: tx('rest.solo_el_dueno_de_la_flota_8') };
     }
     const pedida = leerAccion(fd);

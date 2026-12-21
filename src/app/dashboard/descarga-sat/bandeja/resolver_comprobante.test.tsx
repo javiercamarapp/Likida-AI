@@ -11,7 +11,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/link', () => ({ default: () => null }));
 vi.mock('@/lib/auth/tenant-efectivo', () => ({ resolverTenantEfectivo: async () => ({ tenantId: 't1', rol: 'contador', userId: 'u1' }) }));
 vi.mock('@/lib/auth/tenant-atado', () => ({ resolverTenantAtadoOLanza: async () => ({ tenantId: 't1', rol: 'contador', userId: 'u1' }) }));
-vi.mock('@/lib/auth/visibilidad', () => ({ puedeVerRuta: () => d.ve, puedeVerArea: () => d.area }));
+vi.mock('@/lib/auth/visibilidad', () => ({ puedeVerRuta: () => d.ve, puedeVerArea: () => d.area, puedeOperarAgente: () => d.area }));
 vi.mock('@/lib/likida/administracion', () => ({ mensajeParaPantalla: (e: unknown) => `ERR ${String(e)}` }));
 vi.mock('@/lib/likida/sat_descarga', () => ({ estadoDescargaSat: () => ({ configurado: true, proveedor: 'sw' }) }));
 vi.mock('@/lib/likida/sat_descarga/resolucion', () => ({

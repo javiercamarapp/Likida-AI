@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { resolverTenantAtadoFirmado, CAMPO_FLOTA_PINTADA, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
-import { puedeVerArea } from '@/lib/auth/visibilidad';
+import { puedeOperarAgente } from '@/lib/auth/visibilidad';
 import { iniciarVinculacion, cancelarVinculacion, estadoVisible } from '@/lib/likida/autofactura/vinculacion_remota';
 import { crearDepsVinculacion } from '@/lib/likida/autofactura/vinculacion_remota_repo';
 import { getT } from '@/lib/i18n/servidor';
@@ -25,7 +25,7 @@ export type EstadoVinculacionPantalla =
 async function sesionDeVinculacion(flotaFirmada: unknown): Promise<{ s: NonNullable<Awaited<ReturnType<typeof resolverTenantAtadoFirmado>>> } | { error: string } | null> {
   const s = await resolverTenantAtadoFirmado(RUTA, flotaFirmada);
   if (!s) return { error: MENSAJE_FLOTA_CAMBIO };
-  if (!puedeVerArea(s.rol, 'dinero')) return null;
+  if (!puedeOperarAgente(s.rol, 'comprobantes')) return null;
   return { s };
 }
 

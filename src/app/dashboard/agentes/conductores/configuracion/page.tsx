@@ -1,8 +1,8 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { resolverTenantEfectivo, resolverTenantAtado, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-efectivo';
-import { puedeVerRuta } from '@/lib/auth/visibilidad';
-import { puedeAdministrar, puedeAsignar } from '@/lib/auth/permisos';
+import { puedeVerRuta, puedeOperarAgente } from '@/lib/auth/visibilidad';
+import { puedeAdministrar } from '@/lib/auth/permisos';
 import { logger } from '@/lib/logger';
 import { valoresDeForma } from '@/lib/likida/conductor/config_forma';
 import { guardarConfigDelPanel } from '@/lib/likida/conductor/acciones_config';
@@ -151,7 +151,7 @@ export default async function PaginaConfigConductor({ searchParams }: { searchPa
   // T-A5-50: la lista de rutas sin revisar. Solo se lee si el usuario puede importar rutas (es quien las mantiene). `null` = no se pudo leer.
   // Ruling: el plazo es la constante de 90 días (la tabla de configuración no tiene columna y no hay migración libre; cambiarlo es un parámetro).
   let totalRutas = 0;
-  const rutasPendientes = puedeAsignar(rol)
+  const rutasPendientes = puedeOperarAgente(rol, 'conductor')
     ? await leerRutasAutorizadas(tenantId).then((rutas) => { totalRutas = rutas.length; return rutasPendientesDeRevision(rutas, hoyDeLaFlota(new Date()), DIAS_REVISION_RUTAS_DEFAULT); })
       .catch((e) => { logger.warn('conductor.rutas_pendientes_no_leidas', { tenantId, err: e instanceof Error ? e.message : String(e) }); return null; })
     : null;
@@ -162,7 +162,7 @@ export default async function PaginaConfigConductor({ searchParams }: { searchPa
   }
 
   // T-A5-52: los documentos que pide cada cliente. Solo se leen si el usuario puede editarlos. `null` = no se pudo leer.
-  const documentosCliente = puedeAsignar(rol)
+  const documentosCliente = puedeOperarAgente(rol, 'conductor')
     ? await leerDocumentosCliente(tenantId).catch((e) => { logger.warn('conductor.documentos_cliente_no_leidos', { tenantId, err: e instanceof Error ? e.message : String(e) }); return null; })
     : undefined;
 
@@ -186,11 +186,11 @@ export default async function PaginaConfigConductor({ searchParams }: { searchPa
       patios={catalogos?.terminales ?? []} puedeEditar={puedeAdministrar(rol)} accionGuardar={accionGuardar}
       voluntarios={voluntarios} accionAlta={accionAlta} accionBaja={accionBaja}
       preflight={preflight} puedeForzarPreflight={rol === 'superadmin'}
-      accionImportarRutas={puedeAsignar(rol) ? accionImportarRutas : undefined}
+      accionImportarRutas={puedeOperarAgente(rol, 'conductor') ? accionImportarRutas : undefined}
       rutasPendientes={rutasPendientes} totalRutas={totalRutas} diasRevisionRutas={DIAS_REVISION_RUTAS_DEFAULT}
-      accionRutaRevisada={puedeAsignar(rol) ? accionRutaRevisada : undefined}
+      accionRutaRevisada={puedeOperarAgente(rol, 'conductor') ? accionRutaRevisada : undefined}
       documentosCliente={documentosCliente} clientes={catalogos?.clientes ?? []}
-      accionAltaDocumento={puedeAsignar(rol) ? accionAltaDocumento : undefined} accionBajaDocumento={puedeAsignar(rol) ? accionBajaDocumento : undefined}
+      accionAltaDocumento={puedeOperarAgente(rol, 'conductor') ? accionAltaDocumento : undefined} accionBajaDocumento={puedeOperarAgente(rol, 'conductor') ? accionBajaDocumento : undefined}
     />
   );
 }

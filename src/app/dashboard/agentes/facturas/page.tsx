@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { sufijoTenant } from '../../sufijo';
 import { resolverTenantAtadoAccion, firmarFlotaPintada, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
-import { puedeVerRuta, puedeVerArea, esDuenoDeFlota } from '@/lib/auth/visibilidad';
+import { puedeVerRuta, esDuenoDeFlota, puedeOperarAgente } from '@/lib/auth/visibilidad';
 import { getPorFacturar, contarConCfdi, validarUuidCfdi } from '@/lib/likida/facturacion/pendientes';
 import { mandatoFiscalAceptado, modoEfectivo } from '@/lib/likida/facturacion/modo';
 import { mandatoFlotaVigente } from '@/lib/legal/aceptacion';
@@ -138,7 +138,7 @@ export default async function PaginaAgenteFacturas({
     // MX-002: la flota que se pintó es la que escribe (antes el superadmin se saltaba este cruce).
     const sesion = await resolverTenantAtadoAccion('/dashboard/agentes/facturas', sp, tenantId);
     if (!sesion) return { error: MENSAJE_FLOTA_CAMBIO };
-    if (!puedeVerArea(sesion.rol, 'dinero')) {
+    if (!puedeOperarAgente(sesion.rol, 'comprobantes')) {
       return { error: tx('rest.tu_rol_no_puede_capturar_facturas') };
     }
 
@@ -260,7 +260,7 @@ export default async function PaginaAgenteFacturas({
     const { t: tx } = await getT('agentes');
     const sesion = await resolverTenantAtadoAccion('/dashboard/agentes/facturas', sp, tenantId);
     if (!sesion) return { error: MENSAJE_FLOTA_CAMBIO };
-    if (!puedeVerArea(sesion.rol, 'dinero')) {
+    if (!puedeOperarAgente(sesion.rol, 'comprobantes')) {
       return { error: tx('rest.tu_rol_no_puede_decidir_sobre_2') };
     }
 

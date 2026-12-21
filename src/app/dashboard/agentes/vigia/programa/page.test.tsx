@@ -13,7 +13,10 @@ import type { ReactElement } from 'react';
 
 let sesion = { tenantId: 't-sesion', rol: 'encargado', userId: 'u-sesion' };
 vi.mock('@/lib/auth/tenant-efectivo', () => ({ resolverTenantEfectivo: vi.fn(async () => sesion) }));
-vi.mock('@/lib/auth/visibilidad', () => ({ puedeVerRuta: (rol: string) => ['superadmin', 'flota_admin', 'encargado', 'contador_ve'].includes(rol) }));
+vi.mock('@/lib/auth/visibilidad', async () => ({
+  puedeVerRuta: (rol: string) => ['superadmin', 'flota_admin', 'encargado', 'contador_ve'].includes(rol),
+  puedeOperarAgente: (await vi.importActual<typeof import('@/lib/auth/visibilidad')>('@/lib/auth/visibilidad')).puedeOperarAgente,
+}));
 vi.mock('next/navigation', () => ({ redirect: vi.fn((u: string) => { throw new Error(`REDIRECT ${u}`); }) }));
 const revalidatePath = vi.hoisted(() => vi.fn());
 vi.mock('next/cache', () => ({ revalidatePath }));
