@@ -11,10 +11,10 @@ vi.mock('../../../admin/ui/notificaciones', () => ({ useNotificar: () => ({ noti
 const { VistaAgenteFacturas } = await import('./vista');
 
 const noop = vi.fn();
-const pintar = (o: { emite?: boolean; conCfdi?: number | null } = {}) => renderToStaticMarkup(
+const pintar = (o: { emite?: boolean; conCfdi?: number | null; disponible?: boolean } = {}) => renderToStaticMarkup(
   <VistaAgenteFacturas
     tickets={[]}
-    extra={{ conCfdi: o.conCfdi === undefined ? 0 : o.conCfdi, emite: o.emite ?? false }}
+    extra={{ conCfdi: o.conCfdi === undefined ? 0 : o.conCfdi, emite: o.emite ?? false, emisionDisponible: o.disponible }}
     marcarFacturada={noop as never}
     portalesConAdaptador={[]}
     portales={[]}
@@ -26,15 +26,20 @@ const pintar = (o: { emite?: boolean; conCfdi?: number | null } = {}) => renderT
 );
 
 describe('VistaAgenteFacturas (v2)', () => {
-  it('en ensayo lo dice ARRIBA, en un aviso; con emisión real no hay aviso de ensayo', () => {
-    expect(pintar({ emite: false })).toContain('está en ensayo');
+  it('la emisión real se oculta hasta que Likida la activa para la flota; sin aviso ni rótulo de ensayo (Fase 4b)', () => {
+    const oculta = pintar({ emite: false });
+    expect(oculta).not.toContain('Encender la emisión real');
+    expect(oculta).not.toContain('está en ensayo');
+    expect(pintar({ emite: false, disponible: true })).toContain('Encender la emisión real');
     expect(pintar({ emite: true })).not.toContain('está en ensayo');
   });
 
-  it('sin tickets: ningún monto inventado y los vacíos dicen qué falta', () => {
+  it('sin tickets: ningún monto inventado, sin tira de ceros ni tarjetas vacías de monitoreo', () => {
     const h = pintar();
     expect(h).toContain('Hoy no te toca capturar nada');
-    expect(h).toContain('Ningún gasto sin factura');
+    expect(h).toContain('Hoy no hay tickets sin CFDI');
+    expect(h).not.toContain('rv-kpi__valor');
+    expect(h).not.toContain('Ningún gasto sin factura');
   });
 
   it('el acumulado ilegible se dice, no se pinta como cero', () => {

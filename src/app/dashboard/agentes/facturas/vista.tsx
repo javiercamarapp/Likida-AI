@@ -12,7 +12,7 @@ import type { AccionRelogin } from './relogin-controles';
 import { SeccionControlEmision, type DatosControl } from './control-emision';
 import { BarList, type PropsCifra } from '@/app/ui-v2/graficas';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { AvisoCompacto, BarraPeriodo, FilaTarjetas, StatusChip, Tarjeta } from '@/app/ui-v2/componentes';
+import { FilaTarjetas, StatusChip, Tarjeta } from '@/app/ui-v2/componentes';
 import { TR_ES, rico, type TrAgentes, selloHoyTr } from '../i18n-agentes';
 
 /** Topes de las listas — declarados en pantalla cuando recortan, nunca en
@@ -25,6 +25,11 @@ export interface ExtraAgenteFacturas {
   conCfdi: number | null;
   /** ¿La emisión automática de verdad emite hoy (modo + mandato)? */
   emite: boolean;
+  /**
+   * ¿La emisión real ya está activada para esta flota en Likida (modo global y mandato vigente)? Sin ella la sección de emisión real
+   * —encender, límites, lotes— no se pinta: lo que aún no corre se oculta hasta activarse (rediseño, Fase 4b). Ausente = `emite`.
+   */
+  emisionDisponible?: boolean;
 }
 
 /**
@@ -131,19 +136,18 @@ export function VistaAgenteFacturas({ tickets, extra, marcarFacturada, notificac
     { info: 'facturas.vencidos', etiqueta: tx('facturas.vista.vencidos'), valor: numero(vencidos.length), tono: vencidos.length > 0 ? 'bad' : undefined },
   ] as PropsCifra[]).map((c) => ({ ...c, matiz: c.matiz ?? 8 }));
 
+  const emisionDisponible = extra.emisionDisponible ?? extra.emite;
+  // Rediseño (Fase 4b): la frase del día dice las cifras de hoy; la tira de cuatro solo cuando hay tickets (nunca cuatro ceros).
+  const frase = ordenados.length === 0 ? tx('f4b.fa.frase_vacia')
+    : tx('f4b.fa.frase', { n: numero(ordenados.length), monto: mxn(montoSinFactura, tr.idioma), urgentes: numero(urgentes.length), vencidos: numero(vencidos.length) });
+  const monitoreoVacio = maquina.length === 0 && incompletos.length === 0 && donaComercios.length === 0;
   return (
     <EsqueletoTablaMaestra
       titulo={tx('facturas.vista.facturas_en_automatico')}
-      apoyo={tx('facturas.vista.tickets_sin_cfdi_lo_que')}
-      filtros={<BarraPeriodo etiqueta={tx('facturas.vista.sello_tickets_sin_cfdi')} chips={[{ id: 'alcance', etiqueta: tx('facturas.vista.tickets_sin_cfdi_hoy') }]} />}
-      cifras={cifras}
+      apoyo={frase}
+      cifras={ordenados.length > 0 ? cifras : undefined}
       etiquetaCifras={tx('facturas.vista.sello_tickets_sin_cfdi')}
       selloCifras={selloHoyTr(tr, tx('facturas.vista.sello_tickets_sin_cfdi'))}
-      // En ensayo no se promete emisión: el aviso va arriba, a la vista, no escondido en un párrafo.
-      avisos={!extra.emite ? (
-        <AvisoCompacto tono="warn" className="rv-fact__aviso" resumen={tx('facturas.vista.la_emision_automatica_hoy_esta')}
-          mas={tx('facturas.vista.si_tu_empresa_aun_no')} />
-      ) : undefined}
     >
       <div className="rv-ag-pila rv-ag-compacto">
       <FilaTarjetas variante="8-4">
@@ -202,10 +206,10 @@ export function VistaAgenteFacturas({ tickets, extra, marcarFacturada, notificac
       <SeccionPortales tr={tr} filas={portales} vinculos={vinculosLeidos}
         autorizarRelogin={autorizarRelogin} revocarRelogin={revocarRelogin} flota={control.flotaPintada} />
 
-      {/* ── La emisión real: encender, límites, lotes por confirmar, fase por portal (0542) ── */}
-      <SeccionControlEmision datos={control} />
+      {/* ── La emisión real: encender, límites, lotes por confirmar, fase por portal (0542). Solo cuando Likida ya la activó para la flota. ── */}
+      {emisionDisponible && <SeccionControlEmision datos={control} />}
 
-      <FilaTarjetas variante="4-4-4">
+      {!monitoreoVacio && <FilaTarjetas variante="4-4-4">
         {/* ── Monitoreo: lo que NO tienes que hacer ── */}
         <Tarjeta titulo={tx('facturas.vista.la_maquina_se_encarga')} info="facturas.maquina"
           estado={maquina.length === 0 ? 'vacio' : 'ok'} mensaje={tx('facturas.vista.nada_en_la_cola_automatica')} detalle={tx('facturas.vista.no_hay_tickets_que_la')}>
@@ -247,7 +251,7 @@ export function VistaAgenteFacturas({ tickets, extra, marcarFacturada, notificac
           <BarList etiqueta={tx('facturas.vista.monto_sin_factura_por_comercio')} formato={mxn}
             items={donaComercios.map((c) => ({ clave: c.etiqueta, etiqueta: c.etiqueta, valor: c.valor, texto: mxn(c.valor, tr.idioma) }))} />
         </Tarjeta>
-      </FilaTarjetas>
+      </FilaTarjetas>}
 
       {notificaciones}
       </div>

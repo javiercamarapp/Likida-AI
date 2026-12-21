@@ -1,5 +1,12 @@
 // Namespace «agentes»: paneles de los agentes del cliente (liquidación, peajes, carta porte, conductores, vigía, cobranza, proveedores, facturas). Fuente de verdad en español; `en/agentes.ts` lo espeja.
 export const agentes = {
+  'f4b.pr.frase': 'Hoy {pendientes} facturas de proveedor esperan tu decisión; {aprobadas} aprobadas, {sinExportar} sin exportar.',
+  'f4b.pr.frase_vacia': 'Aún no llega ninguna factura de proveedor. Sube el XML o dale a tus proveedores la dirección del buzón.',
+  'f4b.pr.descarga_sat': 'Descarga del SAT',
+  'f4b.co.frase': 'Hoy {vigilados} viajes vigilados: {para} para contactar y {sin} sin teléfono. Estado: {estado}, {ventana}.',
+  'f4b.co.frase_vacia': 'Hoy ningún viaje trae comprobantes atrasados. Estado: {estado}, {ventana}.',
+  'f4b.fa.frase': 'Hoy {n} tickets sin CFDI por {monto}: {urgentes} urgentes y {vencidos} vencidos.',
+  'f4b.fa.frase_vacia': 'Hoy no hay tickets sin CFDI.',
   'f4b.cd.titulo': 'Apoyo a conductores',
   'f4b.cd.frase': 'Hoy {vivos} viajes en curso: {esperan} esperan que el chofer acepte y {escalados} escalados al jefe.',
   'f4b.cd.frase_sin_viajes': 'Hoy no hay viajes en curso.',

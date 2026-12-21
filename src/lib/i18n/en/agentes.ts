@@ -2,6 +2,13 @@ import type { agentes as agentesEs } from '../es/agentes';
 
 // «agentes» en inglés (US). El tipo exige EXACTAMENTE las claves de es. Términos fiscales (CFDI, Carta Porte, SAT, PAC) según GLOSARIO.md.
 export const agentes: Record<keyof typeof agentesEs, string> = {
+  'f4b.pr.frase': 'Today {pendientes} supplier invoices await your decision; {aprobadas} approved, {sinExportar} not exported.',
+  'f4b.pr.frase_vacia': 'No supplier invoice has arrived yet. Upload the XML or give your suppliers the mailbox address.',
+  'f4b.pr.descarga_sat': 'SAT download',
+  'f4b.co.frase': 'Today {vigilados} trips watched: {para} to contact and {sin} without a phone. Status: {estado}, {ventana}.',
+  'f4b.co.frase_vacia': 'No trip has overdue receipts today. Status: {estado}, {ventana}.',
+  'f4b.fa.frase': 'Today {n} tickets without a CFDI for {monto}: {urgentes} urgent and {vencidos} expired.',
+  'f4b.fa.frase_vacia': 'There are no tickets without a CFDI today.',
   'f4b.cd.titulo': 'Driver support',
   'f4b.cd.frase': 'Today {vivos} trips in progress: {esperan} waiting for the driver to accept and {escalados} escalated to the dispatcher.',
   'f4b.cd.frase_sin_viajes': 'There are no trips in progress today.',

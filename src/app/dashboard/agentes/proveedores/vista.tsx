@@ -6,7 +6,8 @@ import type { BuzonDeFlota } from '@/lib/correo/buzon_escritura';
 import { mxn, numero, fechaCorta } from '@/lib/formato';
 import type { PropsCifra } from '@/app/ui-v2/graficas';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { AvisoCompacto, BarraPeriodo, Boton, Disclosure, EstadoVacio, FilaTarjetas, Icono, StatusChip, Tarjeta, type TonoEstado } from '@/app/ui-v2/componentes';
+import { LineaEstado } from '../linea-estado';
+import { AvisoCompacto, Boton, BotonEnlace, Disclosure, EstadoVacio, FilaTarjetas, Icono, StatusChip, Tarjeta, type TonoEstado } from '@/app/ui-v2/componentes';
 import { SelloDato, TablaLista, type ColumnaTabla, type ParamsURL } from '@/app/ui-v2/datos';
 import { ahoraMs } from '@/lib/saludo';
 
@@ -32,8 +33,10 @@ import { TR_ES, type TrAgentes, rico, selloHoyTr } from '../i18n-agentes';
  */
 export function VistaAgenteProveedores({
   facturas, rfcFlota, sufijo, acciones, notificaciones, ficha,
-  buzon, dominioConfigurado, puedeAdministrarBuzon, entrega, recepcion, params = {}, tr = TR_ES,
+  buzon, dominioConfigurado, puedeAdministrarBuzon, entrega, recepcion, params = {}, descargaSat = false, tr = TR_ES,
 }: {
+  /** ¿El rol abre la Descarga del SAT? Vive en la entrada «SAT»; aquí es un acceso en el encabezado (rediseño, Fase 4b). */
+  descargaSat?: boolean;
   /** Los parámetros de la URL (`searchParams`): la bandeja ordena y pagina por ellos (`orden`, `dir`, `pag`) y los conserva todos. */
   params?: ParamsURL;
   facturas: FacturaProveedor[];
@@ -98,15 +101,17 @@ export function VistaAgenteProveedores({
   return (
     <EsqueletoTablaMaestra
       titulo={tx('proveedores.vista.facturas_de_proveedores')}
-      apoyo={tx('proveedores.vista.la_bandeja_donde_el_xml')}
-      filtros={<BarraPeriodo etiqueta={tx('proveedores.vista.sello_facturas_de_proveedores')} chips={[{ id: 'alcance', etiqueta: tx('proveedores.vista.sello_facturas_de_proveedores') }]} />}
-      cifras={cifras}
+      // Rediseño (Fase 4b): la frase del día con las cifras de hoy; la tira solo con facturas (nunca cuatro ceros) y sin el chip que repetía el título.
+      apoyo={facturas.length === 0 ? tx('f4b.pr.frase_vacia')
+        : tx('f4b.pr.frase', { pendientes: numero(pendientes.length), aprobadas: numero(aprobadas.length), sinExportar: numero(sinExportar) })}
+      acciones={descargaSat ? <BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/descarga-sat${sufijo}`}>{tx('f4b.pr.descarga_sat')}</BotonEnlace> : undefined}
+      cifras={facturas.length > 0 ? cifras : undefined}
       etiquetaCifras={tx('proveedores.vista.sello_facturas_de_proveedores')}
       selloCifras={selloHoyTr(tr, tx('proveedores.vista.sello_facturas_de_proveedores'))}
       avisos={topeTocado ? (
-        <AvisoCompacto tono="info" resumen={<>
+        <LineaEstado>
           {tx('proveedores.vista.las_aprobadas_rechazadas_y_el', { TOPE_FACTURAS: numero(TOPE_FACTURAS), hasta: pendientes.length >= TOPE_PENDIENTES ? tx('proveedores.vista.hasta_hay_mas_por_decidir', { TOPE_PENDIENTES: numero(TOPE_PENDIENTES) }) : '' })}
-        </>} />
+        </LineaEstado>
       ) : undefined}
     >
       <div className="rv-ag-pila rv-ag-compacto">

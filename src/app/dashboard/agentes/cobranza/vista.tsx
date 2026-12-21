@@ -8,7 +8,7 @@ import { CajonEstrategia } from './cajon-estrategia';
 import type { PropsCifra } from '@/app/ui-v2/graficas';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import '../proveedores/proveedores.css';
-import { BarraPeriodo, EstadoVacio, FilaTarjetas, StatusChip, Tarjeta, TablaBase, type ColumnaBase } from '@/app/ui-v2/componentes';
+import { EstadoVacio, FilaTarjetas, StatusChip, Tarjeta, TablaBase, type ColumnaBase } from '@/app/ui-v2/componentes';
 import { TR_ES, rico, selloHoyTr, rotuloDiasTr, type TrAgentes, type TAgentes } from '../i18n-agentes';
 import '../agentes.css';
 import '../../estados.css';
@@ -65,13 +65,18 @@ export function VistaAgenteCobranza({
     { info: 'cobranza.estado', etiqueta: tx('cobranza.vista.estado'), valor: config.activo ? tx('cobranza.vista.activo') : tx('cobranza.vista.pausado'), nota: ventana, tono: config.activo ? undefined : 'warn' },
   ] as PropsCifra[]).map((c) => ({ ...c, matiz: c.matiz ?? 8 }));
 
+  // Rediseño (Fase 4b): la frase del día dice las cifras de hoy y el estado del agente (antes, dos chips que repetían la cifra «Estado»);
+  // la tira solo cuando hay algo que contar o el agente está pausado (nunca tres ceros).
+  const estado = config.activo ? tx('cobranza.vista.activo') : tx('cobranza.vista.pausado');
+  const algo = cola.paraContactar.length + cola.sinTelefono.length + cola.vigilados > 0 || !config.activo;
+  const frase = cola.vigilados === 0 && cola.paraContactar.length === 0
+    ? tx('f4b.co.frase_vacia', { ventana, estado })
+    : tx('f4b.co.frase', { vigilados: numero(cola.vigilados), para: numero(cola.paraContactar.length), sin: numero(cola.sinTelefono.length), ventana, estado });
   return (
     <EsqueletoTablaMaestra
       titulo={tx('cobranza.vista.seguimiento_de_comprobantes')}
-      apoyo={tx('cobranza.vista.a_quien_insistira_el_agente')}
-      // Barra de alcance (Rovaq BF): dice la ventana de contacto y si el agente corre; son datos de su configuración, no filtros inventados.
-      filtros={<BarraPeriodo etiqueta={tx('cobranza.vista.cola_de_seguimiento')} chips={[{ id: 'ventana', etiqueta: ventana }, { id: 'estado', etiqueta: config.activo ? tx('cobranza.vista.activo') : tx('cobranza.vista.pausado') }]} />}
-      cifras={cifras}
+      apoyo={frase}
+      cifras={algo ? cifras : undefined}
       etiquetaCifras={tx('cobranza.vista.cola_de_seguimiento')}
       selloCifras={selloHoyTr(tr, tx('cobranza.vista.cola_de_seguimiento'))}
       acciones={(
