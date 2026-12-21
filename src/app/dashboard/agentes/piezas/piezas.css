@@ -204,8 +204,8 @@ body:has(.ag-pantalla) .rv-pestanas-respaldo{display:none}
 .row>.ag-marca{margin-bottom:0}
 .row>.ag-marca label{align-items:center}
 .row>.ag-marca input{margin:0}
-.ag-barra__forma .inp[type=search]{min-width:min(260px,100%)}
-.ag-barra-sat{margin-bottom:14px}
+.ag-pantalla .toolbar .inp[type=search]{width:min(280px,100%);min-width:0}
+.toolbar.ag-barra-sat{margin-bottom:14px}
 .ag-nowrap{white-space:nowrap}
 /* Los textos solo para lector de pantalla se quedan dentro de la tabla: sin esto ensanchan la página en móvil. */
 .ag-tbl{position:relative}
