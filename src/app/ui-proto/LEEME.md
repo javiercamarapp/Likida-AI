@@ -29,7 +29,7 @@ Desde el 21 de diciembre de 2026 lo usan el marco de `/dashboard` y el de `/admi
    - Los números se formatean solo con `lib/formato.ts`.
 3. **Las pantallas viejas van envueltas.**
    - Una página que todavía usa piezas de ui-v2 se pinta dentro de `EnvolturaLegada` (`dashboard/marco/envoltura-legada.tsx`). Esa envoltura pone `[data-ui="v2"].tema-neutro.sk-legado` y con eso esas páginas conservan sus tokens.
-   - Al portar una página a ui-proto, agrega su ruta a `RUTAS_PROTO` en el layout.
+   - Al portar una página a ui-proto, agrega su ruta a `marco/rutas-proto.ts`.
 4. **Un solo motor de overlays.** Usa `Modal` y `Cajon` de `capas.tsx`; no escribas un `<dialog>` propio. La guarda `overlays_guarda` lo vigila.
 5. **Sin azul y sin naranja de interfaz.**
    - El acento es negro.

@@ -19,7 +19,7 @@ describe('/admin: skin fino (K3)', () => {
   });
   it('las pantallas de /admin que usan piezas ui-v2 cuelgan de data-ui="v2" (envoltura legada) dentro del marco del prototipo', () => {
     const l = leer('layout.tsx');
-    expect(l).toMatch(/<MarcoProto[\s\S]*<EnvolturaLegada rutasProto=\{\[\]\}>[\s\S]*<ProveedorMarcoAdmin>\{children\}<\/ProveedorMarcoAdmin>/);
+    expect(l).toMatch(/<MarcoProto[\s\S]*<EnvolturaLegada>[\s\S]*<ProveedorMarcoAdmin>\{children\}<\/ProveedorMarcoAdmin>/);
     expect(l).not.toContain('glass-panel');
   });
   it('la pantalla activa se marca con aria-current en la barra, el riel y el dock (el marco del prototipo)', () => {

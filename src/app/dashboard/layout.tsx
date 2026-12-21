@@ -27,9 +27,6 @@ import '../ui-v2/paginas-dominio.css';
 import '../ui-proto/proto.css';
 import MarcoDashboard from './marco/marco-dashboard';
 import EnvolturaLegada from './marco/envoltura-legada';
-
-/** Las pantallas ya rehechas con el sistema del prototipo (fuera de la envoltura ui-v2). */
-const RUTAS_PROTO = ['/dashboard'] as const;
 import { ProveedorNotificaciones } from '../admin/ui/notificaciones';
 import { ROL_BADGE, type RolAppUser } from '@/lib/auth/provisionar';
 import AvisoRol from './aviso-rol';
@@ -182,7 +179,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           ruta. El servidor decide tenant (sesión) y pantalla (catálogo
           cerrado); el superadmin en preview se descarta allá. */}
       <PulsoProducto />
-      <EnvolturaLegada rutasProto={RUTAS_PROTO}>{children}</EnvolturaLegada>
+      <EnvolturaLegada>{children}</EnvolturaLegada>
       {/* Después de la pantalla, no antes: el aviso no bloquea y no debe quedar por encima del título de cada página. */}
       <div data-ui="v2" className="tema-neutro sk-legado">
         <AvisoLegalPendiente sesion={sesion} />

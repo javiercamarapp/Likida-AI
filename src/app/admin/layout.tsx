@@ -107,7 +107,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           ctag="Back-office" campana={campana} menuCuenta={menu.menuCuenta} salir={salir}
           despues={<div data-ui="v2" className="tema-neutro sk-legado"><CopilotoPanel /></div>}
         >
-          <EnvolturaLegada rutasProto={[]}>
+          <EnvolturaLegada>
             <ProveedorMarcoAdmin>{children}</ProveedorMarcoAdmin>
           </EnvolturaLegada>
         </MarcoProto>
