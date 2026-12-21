@@ -100,13 +100,13 @@ describe('conteos vivos en las pestañas', () => {
     // 0 leído no es alerta aunque el runner estuviera frenado por otra razón.
     expect(conteosDePestanas(null, cola())['/admin/aprobaciones']).toEqual({ conteo: 0, atencion: false });
   });
-  it('Tu turno suma envíos por aprobar + escalaciones; una lectura caída solo quita SU parte (mínimo verdadero) y las dos caídas dan null', () => {
+  it('Tu turno lleva solo los envíos por aprobar: las escalaciones viven en Soporte y escalaciones, no se suman aquí', () => {
     const c = conteosDePestanas(bandeja({ talachas: 2 }), cola({ pendientes: 5 }));
-    expect(c['/admin/tu-turno'].conteo).toBe(7);
-    const caido = Object.fromEntries(['arco', 'corridasFallo', 'talachas', 'facturasProveedor', 'ticketsAbiertos', 'ticketsVencidos', 'liquidacionesRevisar'].map((k) => [k, null]));
-    expect(conteosDePestanas(bandeja(caido), cola({ pendientes: 5 }))['/admin/tu-turno'].conteo).toBe(5);
-    expect(conteosDePestanas(bandeja(caido), null)['/admin/tu-turno'].conteo).toBeNull();
-    expect(conteosDePestanas(bandeja({ talachas: 2 }), null)['/admin/tu-turno'].conteo).toBe(2);
+    expect(c['/admin/tu-turno'].conteo).toBe(5);
+    expect(c['/admin/escalaciones'].conteo).toBe(2);
+    // Sin lectura de la cola, Tu turno no lleva número aunque haya escalaciones.
+    expect(conteosDePestanas(bandeja({ talachas: 2 }), null)['/admin/tu-turno']).toBeUndefined();
+    expect(conteosDePestanas(null, cola({ pendientes: 3, urgentes: 1 }))['/admin/tu-turno']).toEqual({ conteo: 3, atencion: true });
     expect(conteosDePestanas(bandeja({}), cola())['/admin/tu-turno']).toEqual({ conteo: 0, atencion: false });
   });
   it('se mezclan sobre las pestañas de la ruta; las demás pestañas quedan sin número', () => {

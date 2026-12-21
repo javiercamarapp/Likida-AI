@@ -19,9 +19,9 @@ export const SIN_CONTEOS: ConteosPestanas = {};
  *   · Escalaciones = las fuentes que suma la campana (`resumirRequiereAccion`).
  *   · Aprobaciones = piezas pendientes en `cola_aprobacion`. `atencion` si hay urgentes esperando o si la bandeja ya FRENA al
  *     runner (tope de pendientes o pieza vencida): ahí el dueño es el cuello de botella de los agentes.
- *   · Tu turno = lo que espera al dueño en lo que el layout lee: envíos por aprobar + escalaciones. Las piezas de la Mac y los PR
- *     se leen en la propia pantalla (son lecturas externas que no se hacen en cada navegación), así que el número es un MÍNIMO
- *     verdadero y no los incluye. Si ninguna de las dos lecturas se pudo hacer, `null` («sin dato»), nunca 0.
+ *   · Tu turno = los envíos por aprobar (lo único suyo que el layout lee). NO suma escalaciones: su cifra vive en «Soporte y
+ *     escalaciones» (Clientes), una cifra en un solo lugar. Las piezas de la Mac y los PR se leen en la propia pantalla (lecturas
+ *     externas que no se hacen en cada navegación), así que el número es un MÍNIMO verdadero. Sin lectura de la cola: sin número.
  * Una lectura caída solo quita SU número: la otra pestaña conserva el suyo.
  */
 export function conteosDePestanas(
@@ -32,13 +32,9 @@ export function conteosDePestanas(
   const r = bandeja ? resumirRequiereAccion(bandeja) : null;
   if (r) salida['/admin/escalaciones'] = { conteo: r.pendientes, atencion: r.hayUrgente && (r.pendientes ?? 0) > 0 };
   if (cola) {
-    salida['/admin/aprobaciones'] = { conteo: cola.pendientes, atencion: (cola.urgentes > 0 || cola.frenaAlRunner) && cola.pendientes > 0 };
-  }
-  if (r || cola) {
-    const partes = [r?.pendientes ?? null, cola?.pendientes ?? null].filter((n): n is number => n !== null);
-    const conteo = partes.length === 0 ? null : partes.reduce((a, b) => a + b, 0);
-    const urgente = (r?.hayUrgente ?? false) || (cola ? cola.urgentes > 0 || cola.frenaAlRunner : false);
-    salida['/admin/tu-turno'] = { conteo, atencion: urgente && (conteo ?? 0) > 0 };
+    const atencion = (cola.urgentes > 0 || cola.frenaAlRunner) && cola.pendientes > 0;
+    salida['/admin/aprobaciones'] = { conteo: cola.pendientes, atencion };
+    salida['/admin/tu-turno'] = { conteo: cola.pendientes, atencion };
   }
   return Object.keys(salida).length === 0 ? SIN_CONTEOS : salida;
 }
