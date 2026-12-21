@@ -39,8 +39,8 @@ export function InvitarPendientes({ pendientes, conFallo, accion, hrefGuia }: {
   pendientes: number;
   conFallo: number;
   accion: AccionInvitar;
-  /** A la guía del arranque del chofer (número de Likida, QR). */
-  hrefGuia: string;
+  /** A la guía del arranque del chofer (número de Likida, QR). Sin él no se pinta: al cliente la guía ya no se le ofrece. */
+  hrefGuia?: string;
 }) {
   const { t, tp, idioma } = useT('operacion', operacionEs);
   const [estado, despachar] = useActionState(accion, null);
@@ -78,8 +78,8 @@ export function InvitarPendientes({ pendientes, conFallo, accion, hrefGuia }: {
         {pendientes > 0
           ? <strong>{tp('op.inv.esperan', pendientes, { n: numero(pendientes, idioma) })}</strong>
           : t('op.inv.todos')}
-        {t('op.inv.llega')}{' '}
-        <a href={hrefGuia} className="rv-eq__enlace">{t('op.inv.guia')}</a>.
+        {t('op.inv.llega')}
+        {hrefGuia ? <>{' '}<a href={hrefGuia} className="rv-eq__enlace">{t('op.inv.guia')}</a>.</> : null}
         {conFallo > 0 ? ` ${tp('op.inv.fallo', conFallo, { n: numero(conFallo, idioma) })}` : ''}
       </Aviso>
       {estado ? <AvisoResultado estado={estado} /> : null}

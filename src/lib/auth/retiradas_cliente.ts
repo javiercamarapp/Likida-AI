@@ -37,5 +37,10 @@ export function destinoRetiradaParaCliente(ruta: string, rol: string | null | un
   return DESTINO_RETIRADA[ruta] ?? '/dashboard';
 }
 
+/** ¿La ruta es una pantalla retirada que este rol (efectivo) ya no abre? Para no ofrecer en un menú un enlace que solo redirige. */
+export function esRetiradaParaCliente(ruta: string, rol: string | null | undefined): boolean {
+  return rol !== 'superadmin' && RETIRADAS_DEL_CLIENTE.includes(ruta);
+}
+
 /** El motivo con que la matriz de cobertura del recorrido declara «no aplica» para una pantalla retirada. */
 export const MOTIVO_RETIRADA_CLIENTE = 'Se retiró del cliente (propuesta cerrada del 21-dic-2026); la ruta redirige a su lugar natural y solo el superadmin la abre.';

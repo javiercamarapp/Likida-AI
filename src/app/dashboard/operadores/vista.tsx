@@ -114,7 +114,8 @@ export function VistaOperadores({ tr = TR_OPERACION_ES,
   /** Pendientes de invitar y con fallo, o null si no se pudieron contar. */
   invitaciones: { pendientes: number; conFallo: number } | null;
   hrefPatios: string;
-  hrefGuia: string;
+  /** Enlace a la guía del arranque del chofer; sin él (cliente: la guía se retiró y rebota a Operadores) no se pinta. */
+  hrefGuia?: string;
 }) {
   const { t, idioma } = tr;
   // Los KPIs son de la FLOTA ENTERA y los cuenta la base. Contarlos aquí sobre
