@@ -1031,7 +1031,7 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'ini.mapa.abrir': 'Open map',
   'ini.mapa.pie': '{n} of {total} units with an open trip reported a position in the last {horas} h.',
   'ini.mapa.trazo': 'Lines join origin, position and destination; they are not the measured route.',
-  'ini.mapa.nota': '{n} on the road',
+  'ini.mapa.nota': '{n} with GPS',
   'ini.mapa.etiqueta': 'Map of units on the road',
   'ini.mapa.claro': 'Light',
   'ini.mapa.mapa': 'Map',

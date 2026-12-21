@@ -31,12 +31,13 @@ describe('InicioMapa', () => {
     leer.mockResolvedValue({ estado: 'ok', camiones: [], rutas: [], conUnidad: 4 });
     expect(await pintar('flota_admin')).toBe('');
   });
-  it('con camiones: el mapa, la píldora «N en ruta» y el pie que dice cuántos reportaron y qué es la línea', async () => {
+  it('con camiones: el mapa, la píldora «N con GPS» (no «en ruta»: la frase del día cuenta todos los viajes en ruta, la píldora solo los que reportan posición) y el pie que dice cuántos reportaron y qué es la línea', async () => {
     leer.mockResolvedValue({ estado: 'ok', camiones: [CAMION], rutas: [{ id: 'r', puntos: [[-100, 25], [-99.1, 19.4]] }], conUnidad: 3 });
     const h = await pintar('flota_admin');
     expect(h).toContain('Unidades en ruta');
     expect(h).toContain('data-mapa="1"');
-    expect(h).toContain('1 en ruta');
+    expect(h).toContain('1 con GPS');
+    expect(h).not.toContain('1 en ruta');
     expect(h).toContain('1 de 3 unidades con viaje abierto reportaron posición en las últimas 24 h.');
     expect(h).toContain('no son el recorrido medido');
     // El enlace va directo a En vivo (donde vive el mapa completo), no al redirect de /dashboard/mapa.

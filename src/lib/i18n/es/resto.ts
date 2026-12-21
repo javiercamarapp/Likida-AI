@@ -1029,7 +1029,7 @@ export const resto = {
   'ini.mapa.abrir': 'Abrir mapa',
   'ini.mapa.pie': '{n} de {total} unidades con viaje abierto reportaron posición en las últimas {horas} h.',
   'ini.mapa.trazo': 'Las líneas unen origen, posición y destino; no son el recorrido medido.',
-  'ini.mapa.nota': '{n} en ruta',
+  'ini.mapa.nota': '{n} con GPS',
   'ini.mapa.etiqueta': 'Mapa de las unidades en ruta',
   'ini.mapa.claro': 'Claro',
   'ini.mapa.mapa': 'Mapa',
