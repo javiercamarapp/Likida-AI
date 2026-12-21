@@ -26,7 +26,7 @@ export default function TemasRapidos({ temas, onPreguntar, deshabilitado }: { te
       <div className="rv-chat__preguntas" role="group" aria-label={tema.categoria} key={tema.categoria}>
         {tema.preguntas.slice(0, 3).map((q) => (
           <Boton key={q} variante="ghost" className="rv-chat__q" disabled={deshabilitado} onClick={() => onPreguntar(q)}>
-            <span>{q}</span><ArrowUpRight aria-hidden="true" />
+            <span>{q}</span><ArrowUpRight aria-hidden="true" strokeWidth={1.75} />
           </Boton>
         ))}
       </div>

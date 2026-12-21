@@ -213,7 +213,7 @@ html:has(.rv-chat-pagina), html:has(.rv-chat-pagina) body { height: 100dvh; over
 [data-ui="v2"] .rv-chat__bloque { padding: 18px 20px; border: var(--filete, 1px solid var(--line)); border-radius: var(--r-tarjeta, 20px); background: var(--surface); box-shadow: none; min-width: 0; }
 [data-ui="v2"] .rv-chat__bloque--cifra { display: inline-block; width: fit-content; max-width: 100%; padding: 16px 22px; }
 [data-ui="v2"] .rv-chat__bloque--tabla { padding: 0; overflow: hidden; }
-.rv-chat__kpi { margin: 0; font: 600 30px/36px var(--font-sans-ui, inherit); letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--ink); overflow-wrap: anywhere; }
+.rv-chat__kpi { margin: 0; font: 600 var(--t-kpi)/1.25 var(--font-sans-ui, inherit); letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--ink); overflow-wrap: anywhere; }
 .rv-chat__tabla { overflow-x: auto; border-radius: var(--r-tarjeta, 20px); }
 .rv-chat__tabla:focus-visible { outline: 2px solid var(--ui-focus, var(--ink)); outline-offset: -2px; }
 .rv-chat__kv { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
