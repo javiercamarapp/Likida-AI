@@ -2,6 +2,20 @@ import type { agentes as agentesEs } from '../es/agentes';
 
 // «agentes» en inglés (US). El tipo exige EXACTAMENTE las claves de es. Términos fiscales (CFDI, Carta Porte, SAT, PAC) según GLOSARIO.md.
 export const agentes: Record<keyof typeof agentesEs, string> = {
+  'ag.co.avisos': 'Agent alerts and activity',
+  'ag.co.recepcion': 'Email intake and accountant delivery',
+  'ag.titulo.conductores': 'Driver support',
+  'ag.titulo.comprobantes': 'Receipts and invoices',
+  'ag.cd.resultados': 'Results and report log',
+  'ag.cd.resultados_resumen': 'Period metrics and reports per driver',
+  'ag.vg.ajustes': 'Settings',
+  'ag.vg.configuracion': 'Settings',
+  'ag.vg.ajustes_apoyo': 'Response times, authorized customers and the people who receive alerts.',
+  'ag.vg.volver_bandeja': 'Back to inbox',
+  'ag.vg.origen': 'Chat source',
+  'ag.vg.chats_vivo': 'Live chats',
+  'ag.vg.chats_exportados': 'Exported chats',
+  'ag.vg.fallidos': 'Failed sends',
   'f4b.pr.frase': 'Supplier invoices awaiting your decision: {pendientes}. Approved: {aprobadas}; not exported: {sinExportar}.',
   'f4b.pr.frase_vacia': 'No supplier invoice has arrived yet. Upload the XML or give your suppliers the mailbox address.',
   'f4b.pr.descarga_sat': 'SAT download',

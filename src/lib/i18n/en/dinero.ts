@@ -2,6 +2,11 @@
 import type { dinero as dineroEs } from '../es/dinero';
 
 export const dinero: Record<keyof typeof dineroEs, string> = {
+  'sat.anterior': 'Previous',
+  'sat.siguiente': 'Next',
+  'sat.paginas': 'Pagination',
+  'sat.tab.descarga': 'Download',
+  'sat.tab.bandeja': 'Matching',
   'arco.page.atencionNoSePudieron': 'WARNING: the pending settlement emails for this driver could not be canceled ({errorEntregas}); review them under Settlements.',
   'arco.page.cancelacion': 'Cancellation',
   'arco.page.cuandoUnOperadorEscribe': 'When a driver writes *PRIVACIDAD* on WhatsApp, the request is logged here and you, as the responsible party, have 20 business days to respond.',

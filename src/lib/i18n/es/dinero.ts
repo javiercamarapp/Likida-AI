@@ -2,6 +2,11 @@
 // contador, políticas, reglas, suscripción, Carta Porte, legal y ARCO). Fuente de verdad en español; `en/dinero.ts` lo espeja.
 // Los términos fiscales (SAT, CFDI, Carta Porte, PAC, RFC…) siguen el glosario: la sigla no se traduce.
 export const dinero = {
+  'sat.anterior': 'Anterior',
+  'sat.siguiente': 'Siguiente',
+  'sat.paginas': 'Paginación',
+  'sat.tab.descarga': 'Descarga',
+  'sat.tab.bandeja': 'Conciliación',
   'arco.page.atencionNoSePudieron': 'ATENCIÓN: no se pudieron cancelar las entregas de liquidación por correo pendientes de este operador ({errorEntregas}); revísalas en Liquidaciones.',
   'arco.page.cancelacion': 'Cancelación',
   'arco.page.cuandoUnOperadorEscribe': 'Cuando un operador escribe *PRIVACIDAD* por WhatsApp, la solicitud queda registrada aquí y tú, la responsable, tienes 20 días hábiles para responder.',
