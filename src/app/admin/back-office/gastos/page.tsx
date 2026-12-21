@@ -130,14 +130,14 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
 
   // Gráficas en gris y solo con algún gasto en la ventana: sin captura, la cifra y la tabla ya lo dicen.
   const graficas = gastos.estado !== 'ok' || gastos.dato.length === 0 ? [] : [
-    <Tarjeta key="mes" titulo={t('gastos.g_por_mes')} estado={gastos.estado === 'ok' ? 'ok' : gastos.estado === 'error' ? 'error' : 'vacio'} mensaje={t('bo.no_disponible')} detalle={t('gastos.g_sin_dato_detalle')} reintentar>
+    <Tarjeta key="mes" titulo={t('gastos.g_por_mes')} estado="ok">
       <Columnas
         datos={mesesGrafica.map((m) => ({ etiqueta: `${m.periodo.slice(5, 7)}/${m.periodo.slice(2, 4)}`, valor: m.totalCent === null ? null : m.totalCent / 100 }))}
         etiqueta={t('gastos.g_por_mes')} formato="mxnCompacto" tinta="neutra" alto={120} variacion={false} vacio={t('gastos.g_sin_captura')}
       />
       <p className="adm-din-nota">{t('gastos.g_por_mes_nota')}</p>
     </Tarjeta>,
-    <Tarjeta key="prov" titulo={t('gastos.g_por_proveedor')} estado={gastos.estado === 'ok' ? 'ok' : gastos.estado === 'error' ? 'error' : 'vacio'} mensaje={t('bo.no_disponible')} detalle={t('gastos.g_sin_dato_detalle')} reintentar>
+    <Tarjeta key="prov" titulo={t('gastos.g_por_proveedor')} estado="ok">
       {porProveedor.length === 0 ? (
         <p className="adm-din-nota">{t('gastos.g_sin_gastos_mes')}</p>
       ) : (
