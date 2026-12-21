@@ -81,14 +81,14 @@ describe('VistaCrons — el card dice la verdad', () => {
     const html = renderToStaticMarkup(
       <VistaCrons latidos={todos({ facturar: { ultimoEstado: 'fallo' } })} />,
     );
-    expect(html).not.toContain('Ninguno reportó fallo');
-    expect(html).toContain('última corrida reportó');
+    // Fase 4f: la frase cuenta el reloj con fallo como «necesita revisión», y el renglón lo nombra.
+    expect(html).toContain(`Ahora ${CRONS.length - 1} de ${CRONS.length} relojes laten a tiempo y sin fallo; por revisar: 1.`);
     expect(html).toContain('Facturas de portales');
   });
 
-  it('todo sano: lo afirma con las dos patas (cadencia Y resultado)', () => {
+  it('todo sano: la frase lo afirma con las dos patas (cadencia Y resultado)', () => {
     const html = renderToStaticMarkup(<VistaCrons latidos={todos()} />);
-    expect(html).toContain('Ninguno reportó fallo en su última corrida');
+    expect(html).toContain(`Ahora ${CRONS.length} de ${CRONS.length} relojes laten a tiempo y sin fallo; por revisar: 0.`);
   });
 
   it('base caída: no pinta una tabla vacía, dice que no se sabe', () => {
@@ -160,10 +160,10 @@ describe('resumenDetalle del Vigía (T-A4-42)', () => {
 });
 
 describe('F26 ronda 3: la tira de relojes lleva varias cifras, no una sola estirada', () => {
-  it('con lectura sana pinta 5 celdas (total, a tiempo, sin latir, con fallo, parciales) y ninguna inventada', () => {
+  it('con lectura sana pinta 3 celdas (sin latir, con fallo, parciales); el total y los a tiempo van en la frase', () => {
     const html = renderToStaticMarkup(<VistaCrons latidos={todos({ [CRONS[0]]: { ultimoEstado: 'fallo' } })} />);
-    expect((html.match(/class="rv-kpi"/g) ?? []).length).toBe(5);
-    expect(html).toContain('Relojes a tiempo');
+    expect((html.match(/class="rv-kpi"/g) ?? []).length).toBe(3);
+    expect(html).not.toContain('Relojes a tiempo');
     expect(html).toContain('Con fallo');
   });
   it('sin lectura no pinta la tira (no un cero)', () => {
