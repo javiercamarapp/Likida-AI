@@ -35,7 +35,7 @@ const MIGRADAS = [
   'viajes-en-vivo/vista.tsx', 'carta-porte/vista.tsx', 'carta-porte/documentos/vista.tsx', 'whatsapp/vista.tsx',
   'convenios/vista.tsx', 'huerfanos/vista.tsx', 'rentabilidad/vista.tsx', 'clientes/vista.tsx', 'facturacion/vista.tsx', 'cotizaciones/page.tsx',
   'timbrado/page.tsx', 'reglas/page.tsx', 'descarga-sat/vista.tsx', 'descarga-sat/bandeja/vista.tsx', 'combustible-casetas/page.tsx',
-  'conocimiento/vista.tsx', 'conexiones/vista.tsx', 'llaves-api/page.tsx', 'sesiones-mcp/page.tsx', 'usuarios/vista.tsx', 'politicas/page.tsx',
+  'conocimiento/vista.tsx', 'conexiones/vista.tsx', 'llaves-api/page.tsx', 'sesiones-mcp/page.tsx', 'usuarios/equipo.tsx', 'politicas/page.tsx',
   'arco/page.tsx', 'legal/page.tsx', 'conversaciones/page.tsx', 'soporte/page.tsx', 'suscripcion/page.tsx', 'configuracion/page.tsx',
   'emergencias/page.tsx', 'asistencia/page.tsx', 'mi-perfil/page.tsx', 'arranque/vista.tsx',
   'agentes/liquidacion/vista.tsx', 'agentes/facturas/vista.tsx', 'agentes/cobranza/vista.tsx', 'agentes/conductores/vista.tsx',

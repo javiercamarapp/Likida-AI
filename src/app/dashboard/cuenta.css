@@ -1,0 +1,6 @@
+/* Cuenta (Equipo, Mi perfil, Soporte, Pregúntale): lo que el prototipo pone en línea en esas pantallas. Las piezas son de `ui-proto/proto.css`. */
+.cta-vacio{padding:18px}
+.cta-persona{flex-wrap:nowrap;padding:7px 0}
+.cta-nombre{font-weight:650;color:var(--ink);text-align:left}
+.cta-nombre:hover{text-decoration:underline}
+.cta-ficha{margin-bottom:12px}

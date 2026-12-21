@@ -53,7 +53,6 @@ const MIGRADOS = [
   'src/app/admin/bitacora/page.tsx',
   'src/app/admin/consola.tsx',
   'src/app/admin/crecimiento/page.tsx',
-  'src/app/admin/equipo/gestion-persona.tsx',
   'src/app/admin/equipo/page.tsx',
   'src/app/admin/escalaciones/page.tsx',
   'src/app/admin/flotas/[id]/ficha.tsx',

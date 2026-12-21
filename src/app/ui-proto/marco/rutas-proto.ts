@@ -4,7 +4,28 @@
 // así `/dashboard/*` es la ficha de una liquidación y nunca `/dashboard/viajes`. Al portar la última, esto y la envoltura se borran.
 // ═══════════════════════════════════════════════════════════════════════════
 export const RUTAS_PROTO: readonly string[] = [
+  '/admin/aprobaciones',
+  '/admin/back-office/comisiones',
+  '/admin/conversaciones/*/*',
+  '/admin/equipo',
+  '/admin/escalaciones',
+  '/admin/flotas',
+  '/admin/flotas/*',
+  '/admin/mapa-prospectos',
+  '/admin/mapa-prospectos/*',
+  '/admin/soporte',
+  '/admin/vendedores',
   '/dashboard',
+  '/dashboard/agentes/peajes',
+  '/dashboard/conexiones',
+  '/dashboard/despacho',
+  '/dashboard/onboarding',
+  '/dashboard/patios',
+  '/dashboard/puesta-en-marcha',
+  '/dashboard/unidades',
+  '/dashboard/usuarios',
+  '/dashboard/viajes',
+  '/dashboard/viajes-en-vivo',
 ];
 
 /** ¿Esta ruta ya usa el sistema del prototipo? */

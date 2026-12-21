@@ -5,10 +5,10 @@ import { join, relative } from 'node:path';
 import { sinComentarios } from '@/lib/pruebas/codigo';
 
 // FASE 11 · Cuenta: arranque, sesiones MCP, llaves de API, usuarios, soporte, configuración, onboarding, conexiones y mi perfil
-// ya viven en el sistema único. Una pantalla que vuelva al kit viejo, a `.card` a mano, a `style=`,
+// ya viven en el sistema único. Usuarios pasó al sistema del prototipo (`ui-proto`), que usa `.card`/`.tbl` a propósito: ya no se mide aquí. Una pantalla que vuelva al kit viejo, a `.card` a mano, a `style=`,
 // a una tabla escrita a mano o a un emoji rompe esta prueba.
 const RAIZ = join(process.cwd(), 'src/app/dashboard');
-const CARPETAS = ['arranque', 'sesiones-mcp', 'llaves-api', 'usuarios', 'soporte', 'configuracion', 'onboarding', 'conexiones', 'mi-perfil'];
+const CARPETAS = ['arranque', 'sesiones-mcp', 'llaves-api', 'soporte', 'configuracion', 'onboarding', 'conexiones', 'mi-perfil'];
 
 function fuentes(dir: string, salida: string[] = []): string[] {
   for (const n of readdirSync(dir)) {
