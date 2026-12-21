@@ -20,7 +20,7 @@
 .rv-chat {
   --col-chat: 650px;
   /* Duraciones propias del rediseño (21-dic): toda pieza ≤ 400 ms; el único movimiento largo es el ambiental del campo de puntos. */
-  --chat-portada: 380ms; --chat-paso-portada: 70ms; --chat-revela: 320ms; --chat-grafica: 400ms; --chat-hist: 360ms;
+  --chat-portada: 380ms; --chat-paso-portada: 70ms; --chat-revela: 320ms; --chat-hist: 360ms; --t-sweep: 400ms;
   position: relative; display: flex; flex: 1 1 auto; min-height: 0; width: 100%; font-family: var(--font-sans-ui, inherit); }
 
 /* ── Caparazón de UNA página: nada de scroll de documento; el alto lo da 100dvh menos cabecera, barra inferior, áreas seguras y teclado ── */
@@ -170,56 +170,66 @@ html:has(.rv-chat-pagina), html:has(.rv-chat-pagina) body { height: 100dvh; over
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
 }
 .rv-chat__hilo:focus-visible { outline: 2px solid var(--ui-focus, var(--ink)); outline-offset: -2px; }
-.rv-chat__hilo-in { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.rv-chat__hilo-in { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
 .rv-chat__hilo-in > * { flex: none; }
-.rv-chat__turno { display: flex; flex-direction: column; gap: 12px; min-width: 0; max-width: 100%; }
+.rv-chat__turno { display: flex; flex-direction: column; gap: 16px; min-width: 0; max-width: 100%; }
 .rv-chat .rv-btn.rv-chat__bajar { position: absolute; right: 8px; bottom: 6px; z-index: 2; box-shadow: var(--sh-marco, 0 1px 2px #0e0e100a); }
 
 .rv-chat__usuario { display: flex; justify-content: flex-end; }
+/* La pregunta: burbuja en tinta con texto claro (el único bloque oscuro del hilo: se lee de un vistazo quién habló). */
 .rv-chat__burbuja {
-  max-width: 85%; padding: 9px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--canvas);
-  font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink);
+  max-width: 80%; padding: 10px 16px; border: 0; border-radius: 18px 18px 6px 18px; background: var(--ink);
+  font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--surface);
 }
-.rv-chat__respuesta { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.rv-chat__respuesta-texto { display: flex; gap: 8px; align-items: flex-start; min-width: 0; }
-.rv-chat__respuesta > :not(.rv-chat__respuesta-texto) { margin-left: 24px; }
+.rv-chat__respuesta { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.rv-chat__respuesta-texto { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.rv-chat__respuesta > :not(.rv-chat__respuesta-texto) { margin-left: 26px; }
 .rv-chat__marca { display: inline-flex; flex: none; margin-top: 2px; color: var(--ink); }
 .rv-chat__texto { margin: 0; min-width: 0; max-width: 72ch; font-size: 14px; line-height: 1.625; color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }
 .rv-chat__cancelada { margin: 0 0 0 24px; font-size: 14px; color: var(--muted); }
 .rv-chat__aviso {
-  display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 8px 12px; border: 1px solid var(--aviso-linea-warn, var(--line)); border-radius: 8px;
+  display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 10px 14px; border: 1px solid var(--aviso-linea-warn, var(--line)); border-radius: 14px;
   background: var(--warnbg, var(--canvas));
 }
 .rv-chat__aviso svg { flex: none; margin-top: 3px; color: var(--warn, var(--ink)); }
-.rv-chat__sello { margin: 0; font: 400 12px/16px var(--font-sans-ui, inherit); color: var(--muted); }
+.rv-chat__sello { margin: 0; font: 400 12px/16px var(--font-sans-ui, inherit); font-variant-numeric: tabular-nums; color: var(--muted); }
 .rv-chat__nota { margin: 4px 0 0; font: 400 12px/16px var(--font-sans-ui, inherit); color: var(--muted); }
 .rv-chat__error-linea { font-size: 12px; color: var(--bad); }
-.rv-chat__acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.rv-chat__acciones .rv-btn span { font-weight: 600; }
+/* Copiar / exportar / regenerar: acciones QUIETAS (sin borde ni fondo hasta pasar el puntero): la respuesta manda, no sus botones. */
+.rv-chat__acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.rv-chat__respuesta > .rv-chat__acciones { margin-left: 18px; }
+[data-ui="v2"] .rv-chat__acciones .rv-btn { height: 30px; min-height: 30px; padding: 0 10px; border-color: transparent; border-radius: 999px; background: transparent; box-shadow: none; color: var(--muted); }
+[data-ui="v2"] .rv-chat__acciones .rv-btn:hover:not(:disabled) { background: var(--canvas); color: var(--ink); }
+[data-ui="v2"] .rv-chat__acciones .rv-btn:focus-visible { outline: 2px solid var(--ui-focus, var(--ink)); outline-offset: 1px; }
+.rv-chat__acciones .rv-btn svg { width: 14px; height: 14px; }
+.rv-chat__acciones .rv-btn span { font-weight: 500; }
 @media (max-width: 767.98px) {
   .rv-chat__solo { width: 36px; min-width: 36px; padding: 0; justify-content: center; }
   .rv-chat__solo span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 /* ── Bloques de respuesta: cifra, tabla, dona, serie ── */
-.rv-chat__bloque { padding: 16px; border-radius: 12px; min-width: 0; }
-.rv-chat__bloque--cifra { display: inline-block; width: fit-content; max-width: 100%; padding: 12px 16px; }
-.rv-chat__bloque--tabla { padding: 0; }
-.rv-chat__kpi { margin: 0; font: 700 20px/24px var(--font-sans-ui, inherit); letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--ink); overflow-wrap: anywhere; }
-.rv-chat__tabla { overflow-x: auto; border-radius: 12px; }
+/* Tarjetas de la respuesta con el radio y el filete del marco nuevo; cifras siempre en números tabulares. */
+[data-ui="v2"] .rv-chat__bloque { padding: 18px 20px; border: var(--filete, 1px solid var(--line)); border-radius: var(--r-tarjeta, 20px); background: var(--surface); box-shadow: none; min-width: 0; }
+[data-ui="v2"] .rv-chat__bloque--cifra { display: inline-block; width: fit-content; max-width: 100%; padding: 16px 22px; }
+[data-ui="v2"] .rv-chat__bloque--tabla { padding: 0; overflow: hidden; }
+.rv-chat__kpi { margin: 0; font: 600 30px/36px var(--font-sans-ui, inherit); letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--ink); overflow-wrap: anywhere; }
+.rv-chat__tabla { overflow-x: auto; border-radius: var(--r-tarjeta, 20px); }
 .rv-chat__tabla:focus-visible { outline: 2px solid var(--ui-focus, var(--ink)); outline-offset: -2px; }
 .rv-chat__kv { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
-.rv-chat__kv-fila { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.rv-chat__kv-fila { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 42px; padding: 0 20px; border-bottom: var(--filete, 1px solid var(--line)); }
 .rv-chat__kv-fila:last-child { border-bottom: 0; }
 .rv-chat__kv dt { margin: 0; font-weight: 400; color: var(--muted); }
-.rv-chat__kv dd { margin: 0; font-weight: 500; text-align: right; color: var(--ink); }
+.rv-chat__kv dd { margin: 0; font-weight: 600; text-align: right; color: var(--ink); }
 
-/* La dona usa la serie de matices de DATOS (no una rampa de un solo azul): un matiz distinto por gajo, con la cifra impresa en la leyenda. */
-.rv-chat__bloque .rv-tono-0 { --tono: var(--chart-5, var(--g4)); }
-.rv-chat__bloque .rv-tono-1 { --tono: var(--chart-4, var(--g3)); }
-.rv-chat__bloque .rv-tono-2 { --tono: var(--chart-6, var(--g5)); }
-.rv-chat__bloque .rv-tono-3 { --tono: var(--chart-7, var(--g3)); }
-.rv-chat__bloque .rv-tono-4 { --tono: var(--chart-3, var(--g2)); }
+/* Gráficas en ESCALA DE GRISES (la interfaz no usa color de marca ni de datos aquí): la línea en tinta y los gajos de la dona en
+   mezclas de tinta sobre la superficie, alternando claro y oscuro para que dos gajos vecinos nunca se confundan. */
+.rv-chat__bloque .rv-gr, .rv-chat__bloque .rv-gr[data-matiz] { --cat: var(--ink); }
+.rv-chat__bloque .rv-tono-0 { --tono: var(--ink); }
+.rv-chat__bloque .rv-tono-1 { --tono: color-mix(in srgb, var(--ink) 45%, var(--surface)); }
+.rv-chat__bloque .rv-tono-2 { --tono: color-mix(in srgb, var(--ink) 16%, var(--surface)); }
+.rv-chat__bloque .rv-tono-3 { --tono: color-mix(in srgb, var(--ink) 66%, var(--surface)); }
+.rv-chat__bloque .rv-tono-4 { --tono: color-mix(in srgb, var(--ink) 30%, var(--surface)); }
 
 /* ── Resumen desplegable («Cómo llegué a esto») ── */
 summary.rv-chat__resumen { list-style: none; width: fit-content; justify-content: flex-start; font-weight: 600; cursor: pointer; }
@@ -230,7 +240,10 @@ summary.rv-chat__resumen::marker { content: ""; }
 /* ── «Pensando» en vivo y traza de pasos ── */
 .rv-traza { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 20px; color: var(--muted); }
 .rv-traza__cuerpo { min-width: 0; display: grid; gap: 4px; }
-.rv-traza__fase { margin: 0; font-weight: 400; color: var(--muted); }
+.rv-traza__fase { display: inline-flex; align-items: baseline; gap: 6px; margin: 0; font-weight: 500; color: var(--ink2, var(--muted)); }
+/* Los tres puntos de «sigue trabajando»: tinta tenue; respiran escalonados solo con movimiento permitido. */
+.rv-traza__puntos { display: inline-flex; gap: 3px; }
+.rv-traza__puntos i { display: block; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
 [data-ui="v2"] .rv-btn.rv-traza__alternar { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 4px; margin-left: -4px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 500 12px var(--font-sans-ui, inherit); cursor: pointer; }
 [data-ui="v2"] .rv-btn.rv-traza__alternar:hover { color: var(--ink); }
 [data-ui="v2"] .rv-btn.rv-traza__alternar:focus-visible { outline: 2px solid var(--ui-focus, var(--ink)); outline-offset: 1px; }
@@ -255,7 +268,7 @@ summary.rv-chat__resumen::marker { content: ""; }
 }
 .rv-chat__hist-caja { width: 320px; height: 100%; box-sizing: border-box; margin-left: 16px; }
 .rv-chat__hist-cuerpo { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-.rv-chat__hist-caja.rv-chat__hist-cuerpo { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--sh-marco, none); }
+.rv-chat__hist-caja.rv-chat__hist-cuerpo { padding: 14px; border: var(--filete, 1px solid var(--line)); border-radius: var(--r-tarjeta, 20px); background: var(--surface); box-shadow: var(--sh-marco, none); }
 .rv-chat__hist-top { display: flex; align-items: center; gap: 6px; }
 .rv-chat__hist-nuevo { flex: 1 1 auto; justify-content: flex-start; }
 .rv-chat__hist-buscar { display: flex; align-items: center; gap: 8px; padding: 0 12px; min-height: 36px; border: 1px solid var(--line); border-radius: 999px; background: var(--canvas); color: var(--muted); }
@@ -265,11 +278,12 @@ summary.rv-chat__resumen::marker { content: ""; }
 .rv-chat__hist-carga { display: grid; gap: 8px; padding: 4px; }
 .rv-chat__hist-ayuda { margin: 0; padding: 0 4px; font-size: 12px; line-height: 16px; color: var(--muted); }
 .rv-chat__hist-error { margin: 0; padding: 0 4px; font-size: 12px; color: var(--bad); }
-.rv-chat__hist-titulo { margin: 0 0 4px; padding: 0 4px; font: 600 12px/16px var(--font-sans-ui, inherit); color: var(--muted); }
+.rv-chat__hist-titulo { margin: 0 0 4px; padding: 0 10px; font: 600 11px/16px var(--font-sans-ui, inherit); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .rv-chat__hist-grupo ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-[data-ui="v2"] .rv-btn.rv-chat__hist-fila { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; color: var(--ink); font: 400 13px/18px var(--font-sans-ui, inherit); cursor: pointer; }
+[data-ui="v2"] .rv-btn.rv-chat__hist-fila { display: block; width: 100%; height: auto; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; box-shadow: none; text-align: left; color: var(--ink); font: 400 13px/18px var(--font-sans-ui, inherit); cursor: pointer; }
 [data-ui="v2"] .rv-btn.rv-chat__hist-fila:hover { background: var(--canvas); }
-[data-ui="v2"] .rv-btn.rv-chat__hist-fila[aria-current="true"] { background: var(--ui-activo-bg, var(--canvas)); font-weight: 500; }
+/* La conversación abierta: fondo tenue y una raya de tinta a la izquierda (forma, no color). */
+[data-ui="v2"] .rv-btn.rv-chat__hist-fila[aria-current="true"] { background: var(--canvas); box-shadow: inset 2px 0 0 var(--ink); font-weight: 600; }
 [data-ui="v2"] .rv-btn.rv-chat__hist-fila:focus-visible { outline: 2px solid var(--ui-focus, var(--ink)); outline-offset: -2px; }
 .rv-chat__hist-nombre { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-chat__hist-fecha { display: block; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--muted); }
@@ -288,10 +302,27 @@ summary.rv-chat__resumen::marker { content: ""; }
   .rv-chat__usuario[data-nuevo="true"], .rv-chat__respuesta[data-nuevo="true"], .rv-chat__cancelada[data-nuevo="true"] {
     animation: rv-chat-entra var(--chat-entra) var(--ui-ease) both;
   }
-  .rv-chat__respuesta[data-nuevo="true"] .rv-chat__bloque { animation: rv-chat-entra var(--chat-entra) var(--ui-ease) both; }
-  .rv-chat__respuesta[data-nuevo="true"] .rv-chat__bloque[data-i="1"] { animation-delay: var(--chat-escalon); }
-  .rv-chat__respuesta[data-nuevo="true"] .rv-chat__bloque[data-i="2"] { animation-delay: calc(var(--chat-escalon) * 2); }
-  .rv-chat__respuesta[data-nuevo="true"] .rv-chat__bloque[data-i="3"] { animation-delay: calc(var(--chat-escalon) * 3); }
+  /* La respuesta llega COMPLETA (no hay streaming de texto): el bloque de texto aparece en fundido y, detrás, sus tarjetas, fuentes,
+     sello y acciones entran escalonadas 80 ms. Ninguna pieza pasa de 320 ms. */
+  .rv-chat__respuesta[data-nuevo="true"] > * { animation: rv-chat-entra var(--chat-revela) var(--ui-ease) both; }
+  .rv-chat__respuesta[data-nuevo="true"] > :nth-child(2) { animation-delay: 80ms; }
+  .rv-chat__respuesta[data-nuevo="true"] > :nth-child(3) { animation-delay: 160ms; }
+  .rv-chat__respuesta[data-nuevo="true"] > :nth-child(4) { animation-delay: 240ms; }
+  .rv-chat__respuesta[data-nuevo="true"] > :nth-child(n+5) { animation-delay: 320ms; }
+  /* Las filas de una tabla entran una tras otra (30 ms), con el filete ya en su lugar. */
+  .rv-chat__respuesta[data-nuevo="true"] .rv-chat__kv-fila { animation: rv-chat-paso var(--chat-paso) ease-out both; }
+  .rv-chat__respuesta[data-nuevo="true"] .rv-chat__kv-fila:nth-child(2) { animation-delay: 30ms; }
+  .rv-chat__respuesta[data-nuevo="true"] .rv-chat__kv-fila:nth-child(3) { animation-delay: 60ms; }
+  .rv-chat__respuesta[data-nuevo="true"] .rv-chat__kv-fila:nth-child(4) { animation-delay: 90ms; }
+  .rv-chat__respuesta[data-nuevo="true"] .rv-chat__kv-fila:nth-child(5) { animation-delay: 120ms; }
+  .rv-chat__respuesta[data-nuevo="true"] .rv-chat__kv-fila:nth-child(n+6) { animation-delay: 150ms; }
+  /* «Pensando»: la fase nueva entra en fundido y los tres puntos respiran escalonados. */
+  .rv-traza__fase-texto { animation: rv-chat-paso var(--chat-paso) ease-out both; }
+  .rv-traza__puntos i { animation: rv-chat-respira var(--chat-respira) var(--ui-ease) infinite; }
+  .rv-traza__puntos i:nth-child(2) { animation-delay: 180ms; }
+  .rv-traza__puntos i:nth-child(3) { animation-delay: 360ms; }
+  /* El historial: el contenido aparece en fundido al abrir la columna. */
+  .rv-chat__hist[data-abierto="true"] .rv-chat__hist-caja { animation: rv-chat-campo var(--chat-entra) ease-out both; }
   .rv-traza__paso { animation: rv-chat-paso var(--chat-paso) ease-out both; }
   .rv-traza__paso[data-listo="false"] .rv-traza__punto { animation: rv-chat-respira var(--chat-respira) var(--ui-ease) infinite; }
   .rv-chat__marca[data-estado="pensando"] { animation: rv-chat-respira var(--chat-respira) var(--ui-ease) infinite; }
@@ -319,7 +350,7 @@ summary.rv-chat__resumen::marker { content: ""; }
   .rv-chat__preguntas .rv-btn.rv-chat__q:nth-child(3) { animation-delay: calc(var(--chat-escalon) * 2); }
   [data-ui="v2"] .rv-btn.rv-chat__q svg { transition: transform var(--chat-control) var(--ui-ease), color var(--chat-control) ease; }
 
-  /* Gráficas de una respuesta: el trazo de la línea (380 ms, por recorte) viene del kit; la dona barre en 700 ms. */
+  /* Gráficas de una respuesta: el trazo de la línea (por recorte) viene del kit; la dona barre en 400 ms (`--t-sweep` del chat). */
   .rv-chat__respuesta[data-nuevo="true"] .rv-chat__bloque .rv-dona__gajo { animation: rv-barrido var(--t-sweep) var(--ui-ease) both; }
 
   /* Controles: color, borde y fondo a 150 ms como los de Vexa. */
@@ -348,10 +379,15 @@ summary.rv-chat__resumen::marker { content: ""; }
 .rv-chat__composer[data-sin-clip][data-documento] :is(textarea, .rv-chat__enviar) { grid-row: 2; }
 
 /* Fuentes clicables de una respuesta (la pantalla de la que sale cada cifra). */
-.rv-chat__fuentes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.rv-chat__fuentes .rv-chat__nota { margin: 0; }
-.rv-chat__fuente { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
-.rv-chat__fuente:hover { background: var(--canvas); }
+/* Fuentes de cada cifra: visibles pero discretas, pastillas de filete fino con la pantalla de la que sale el dato. */
+.rv-chat__fuentes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rv-chat__fuentes .rv-chat__nota { margin: 0 2px 0 0; }
+.rv-chip.rv-chat__fuente {
+  display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border: var(--filete, 1px solid var(--line)); border-radius: 999px;
+  background: var(--surface); font: 500 12px/1 var(--font-sans-ui, inherit); color: var(--ink2, var(--ink)); text-decoration: none;
+}
+.rv-chip.rv-chat__fuente svg { color: var(--muted); }
+.rv-chip.rv-chat__fuente:hover { border-color: var(--line2, var(--line)); background: var(--canvas); color: var(--ink); }
 .rv-chat__fuente:focus-visible { outline: 2px solid var(--ui-focus, var(--ink)); outline-offset: 2px; }
 
 /* Tarjeta de acción: previsualiza y exige confirmación del humano. */

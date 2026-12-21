@@ -43,7 +43,9 @@ export function TrazaViva({ fase, pasos }: { fase: string; pasos: PasoTraza[] })
     <div className="rv-traza" data-testid="chat-pensando">
       <MarcaLikida pensando />
       <div className="rv-traza__cuerpo">
-        <p className="rv-traza__fase">{fase}</p>
+        {/* La fase cambia con `key`: cada texto nuevo entra con un fundido corto en vez de saltar. Los tres puntos marcan que sigue
+            trabajando (respiran escalonados; con «reducir movimiento» quedan quietos), así que el «…» final del texto sobra. */}
+        <p className="rv-traza__fase"><span key={fase} className="rv-traza__fase-texto">{fase.replace(/(…|\.\.\.)\s*$/, '')}</span><span className="rv-traza__puntos" aria-hidden="true"><i /><i /><i /></span></p>
         {pasos.length > 0 && (
           <>
             <Boton variante="ghost" className="rv-traza__alternar" aria-expanded={abierta} aria-controls={id} onClick={() => setAbierta((v) => !v)}>
