@@ -28,6 +28,9 @@
 /* Ficha: la columna de pasos mide ~780 px (Rovaq «Flujo por pasos»), no los 1220 de la página. */
 [data-ui="v2"] .rv-esq--ficha .rv-timb__paso { max-width: 780px; }
 /* Rediseño estilo Skipper: el aviso del PAC es UNA línea gris con punto de señal (el color solo en el punto). */
-.rv-timb__linea { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; font-size: var(--t-small, 12px); color: var(--muted); line-height: 1.5; }
+.rv-timb__linea { display: block; margin: 0; font-size: var(--t-small, 12px); color: var(--muted); line-height: 1.5; }
 .rv-timb__punto { flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transform: translateY(-1px); }
 .rv-timb__punto[data-tono="warn"] { background: var(--warn); }
+
+/* El punto va en línea con el texto: un aviso largo se parte como párrafo, sin dejar el punto solo en su renglón. */
+.rv-timb__punto { margin-right: 6px; vertical-align: middle; }

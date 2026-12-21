@@ -32,6 +32,9 @@
 /* Rediseño estilo Skipper: avisos de la pantalla como UNA línea gris desplegable; el color solo en el punto de señal. */
 .rv-ccp__linea { margin: 0; font-size: var(--t-small, 12px); color: var(--muted); line-height: 1.5; }
 .rv-ccp__linea > p { margin: 6px 0 0; }
-.rv-ccp__linea-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.rv-ccp__linea-cab { display: block; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .rv-ccp__punto { flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transform: translateY(-1px); }
 .rv-ccp__punto[data-tono="warn"] { background: var(--warn); }
+
+/* El punto va en línea con el texto: un aviso largo se parte como párrafo, sin dejar el punto solo en su renglón. */
+.rv-ccp__punto { margin-right: 6px; vertical-align: middle; }

@@ -58,7 +58,10 @@ form:has(.rv-doc__zona input[type="file"]:required:invalid) button[type="submit"
 .rv-doc__detalles [data-tono="bad"] { color: var(--bad); }
 .rv-doc__detalles [data-tono="warn"] { color: var(--warn); }
 /* Rediseño estilo Skipper: un aviso es UNA línea gris con punto de señal (el color solo en el punto). */
-.rv-doc__linea { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; font-size: var(--t-small, 12px); color: var(--muted); line-height: 1.5; }
+.rv-doc__linea { display: block; margin: 0; font-size: var(--t-small, 12px); color: var(--muted); line-height: 1.5; }
 .rv-doc__punto { flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transform: translateY(-1px); }
 .rv-doc__punto[data-tono="warn"] { background: var(--warn); }
 .rv-doc__config { display: grid; gap: var(--ui-rhythm, 12px); }
+
+/* El punto va en línea con el texto: un aviso largo se parte como párrafo, sin dejar el punto solo en su renglón. */
+.rv-doc__punto { margin-right: 6px; vertical-align: middle; }
