@@ -61,7 +61,7 @@ vi.mock('./inicio-cinco-agentes', () => ({ InicioCincoAgentes: () => null, leerI
 vi.mock('./resumen-v2', () => ({ ResumenV2: function ResumenV2() { return null; } }));
 // Sin perfil de tenant (0770): este archivo prueba el Resumen de una flota normal (el respaldo v1 se retiró el 11-nov-2026:
 // la página ya no consulta la versión de interfaz y siempre entrega el Resumen v2).
-vi.mock('@/lib/auth/perfil_tenant', () => ({ perfilDeTenant: async () => null }));
+vi.mock('@/lib/auth/perfil_tenant', () => ({ perfilDeTenant: async () => null, agentesProximamenteDeTenant: async () => [] }));
 vi.mock('@/lib/auth/visibilidad', () => ({ puedeVerArea: () => true }));
 
 import DashboardInicio from './page';

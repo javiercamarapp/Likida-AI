@@ -18,9 +18,6 @@ const INFO_AGENTE: Record<string, InfoClave> = {
   liquidacion: 'inicio.agente_liquidacion', peajes: 'inicio.agente_peajes', carta_porte: 'inicio.agente_carta_porte',
   vigia: 'inicio.agente_vigia', conductor: 'inicio.agente_conductor',
 };
-const TITULO_CORTO: Record<string, string> = {
-  liquidacion: 'Liquidaciones', peajes: 'Peajes', carta_porte: 'Carta Porte', vigia: 'Servicio al cliente', conductor: 'Operadores',
-};
 const ESPERA_CON_TEXTO = ['liquidacion', 'peajes', 'conductor'] as const;
 
 export function TarjetaAgenteV3({ ficha, estado, fase, cifra, href, sufijo, tr = TR_OPERACION_ES }: {
@@ -29,7 +26,8 @@ export function TarjetaAgenteV3({ ficha, estado, fase, cifra, href, sufijo, tr =
   href: string | null; sufijo: string; tr?: TrOperacion;
 }) {
   const clave = ficha.clave as ClaveIconoAgente;
-  const titulo = TITULO_CORTO[ficha.clave] ?? ficha.nombre;
+  // Fase 6a: el título es el nombre por tarea del agente (el del menú y el de «Tus agentes»), ya traducido; no un rótulo corto aparte.
+  const titulo = ficha.nombre;
   const esperaTexto = fase === 'espera' && (ESPERA_CON_TEXTO as readonly string[]).includes(ficha.clave)
     ? tr.t(`ini5a.espera.${ficha.clave}` as 'ini5a.espera.peajes') : null;
   const textoEstado = fase === 'corriendo' ? tr.t('ini5a.fase.corriendo') : esperaTexto ?? estado.texto;

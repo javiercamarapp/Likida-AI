@@ -148,8 +148,10 @@ describe('Inicio rediseñado: jerarquía, iconos animados y estados honestos', (
 
   it('cada tarjeta enlaza a su panel con el nombre accesible del agente', async () => {
     const t = texto(await html('flota_admin'));
-    expect(t).toContain('Abrir panel Peajes');
-    expect(t).toContain('Abrir panel Carta Porte');
+    // Fase 6a: el nombre accesible es el nombre por tarea del agente (el del menú).
+    expect(t).toContain('Abrir panel Conciliación de peajes');
+    expect(t).toContain('Abrir panel Carta Porte automática');
+    expect(t).toContain('Abrir panel Apoyo a conductores');
   });
 });
 

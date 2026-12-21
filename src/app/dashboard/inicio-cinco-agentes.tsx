@@ -1,4 +1,4 @@
-import { moduloProximamenteDeRuta, puedeVerRuta, type PerfilTenant } from '@/lib/auth/visibilidad';
+import { moduloProximamenteDeRuta, puedeVerRuta, type AgenteCliente, type PerfilTenant } from '@/lib/auth/visibilidad';
 import { AGENTES_INSIGHT, PESO_SEVERIDAD, type AgenteInsight, type Insight } from '@/lib/likida/insights/tipos';
 import { InicioCincoV2 } from './inicio-cinco-v2';
 import type { RangoResumen } from './resumen-datos';
@@ -93,7 +93,7 @@ export async function leerInsightsResumen(
 }
 
 export async function InicioCincoAgentes({
-  tenantId, tenantNombre, nombre, tenantExiste = true, sufijo = '', userId, soloLectura = false, veAsistente = false, rango, rol = '',
+  tenantId, tenantNombre, nombre, tenantExiste = true, sufijo = '', userId, soloLectura = false, veAsistente = false, rango, rol = '', proximos = [],
 }: {
   tenantId: string;
   tenantNombre: string | null;
@@ -108,13 +108,15 @@ export async function InicioCincoAgentes({
   rango?: RangoResumen;
   /** Rol efectivo (decide qué enlaces e insights se ofrecen en el Resumen). Por omisión vacío: falla cerrado. */
   rol?: string;
+  /** Los agentes «Próximamente» de ESTA flota (1038): su tarjeta dice «Próximamente» y lleva al anuncio. */
+  proximos?: readonly AgenteCliente[];
 }) {
   const { principales, fallidos } = await leerInsightsResumen(tenantId, rol, 'cinco_agentes');
   return (
     <InicioCincoV2
       tenantId={tenantId} userId={userId ?? 'sin-usuario'} tenantNombre={tenantNombre} nombre={nombre} tenantExiste={tenantExiste}
       sufijo={sufijo} soloLectura={soloLectura} veAsistente={veAsistente} rango={rango} rol={rol}
-      principales={principales} fallidos={fallidos}
+      principales={principales} fallidos={fallidos} proximos={proximos}
     />
   );
 }

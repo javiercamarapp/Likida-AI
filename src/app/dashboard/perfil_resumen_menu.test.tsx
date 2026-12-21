@@ -83,7 +83,7 @@ describe('/dashboard bajo el perfil', () => {
     vi.doMock('@/lib/auth/tenant-efectivo', () => ({
       resolverTenantEfectivo: async () => ({ tenantId: 't1', tenantNombre: null, nombre: 'Ana', rol: 'flota_admin', tenantExiste: true }),
     }));
-    vi.doMock('@/lib/auth/perfil_tenant', () => ({ perfilDeTenant: async () => perfil }));
+    vi.doMock('@/lib/auth/perfil_tenant', () => ({ perfilDeTenant: async () => perfil, agentesProximamenteDeTenant: async () => [] }));
     vi.doMock('@/lib/likida/repo', () => ({ getPerfilCrudo: async () => ({}) }));
     vi.doMock('@/lib/likida/perfil/preguntas', () => ({ onboardingFiscalListo: () => onboardingCompleto, onboardingPospuesto: () => false }));
     vi.doMock('./inicio-cinco-agentes', () => ({ InicioCincoAgentes: function InicioCincoAgentes() { return null; }, leerInsightsResumen: async () => ({ principales: [], fallidos: [] }) }));

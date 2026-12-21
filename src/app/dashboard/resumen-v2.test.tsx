@@ -126,6 +126,28 @@ describe('Resumen v2 del dueño', () => {
     expect(h).toContain('Sin corridas registradas');
     lect.corridas = {};
   });
+  it('tus agentes (flota completa): los seis con el nombre del menú, y «Próximamente» solo donde ESTA flota lo tiene', async () => {
+    datos = completos();
+    const h = await pintar({ veAsistente: false, proximos: ['comprobantes'] });
+    const tarjeta = h.slice(h.indexOf('Tus agentes'), h.indexOf('Requiere tu atención'));
+    const nombres = [...tarjeta.matchAll(/rv-ini__agente-nombre">([^<]+)</g)].map((m) => m[1]);
+    expect(nombres).toEqual(['Liquidación automática', 'Conciliación de peajes', 'Carta Porte automática', 'Servicio al cliente', 'Apoyo a conductores', 'Comprobantes y facturas']);
+    for (const viejo of ['Carta Porte (borrador)', 'Comunicación con operadores']) expect(tarjeta).not.toContain(viejo);
+    // El de la flota lleva al anuncio; los demás, a su tablero.
+    expect((tarjeta.match(/Próximamente/g) ?? []).length).toBe(1);
+    expect(tarjeta).toContain('href="/dashboard/proximamente/comprobantes"');
+    expect(tarjeta).not.toContain('href="/dashboard/agentes/facturas"');
+    expect(tarjeta).toContain('href="/dashboard/agentes/peajes"');
+  });
+  it('«Lo que hizo solo» sin un solo hecho no ocupa tarjeta (Viajes recientes toma el ancho); si su lectura falló, sí se dice', async () => {
+    datos = { ...completos(), hechos: [] };
+    let h = await pintar({ veAsistente: false });
+    expect(h).not.toContain('Lo que hizo solo');
+    expect([...h.matchAll(/data-variante="([^"]+)"/g)].map((m) => m[1])).toEqual(['12', '6-6', '12', '12']);
+    datos = { ...completos(), hechos: null };
+    h = await pintar({ veAsistente: false });
+    expect(h).toContain('Lo que hizo solo');
+  });
   it('sin viajes en ruta la frase omite esa parte (nunca «0 viajes»)', async () => {
     datos = completos();
     lect.enRuta = 0;
@@ -163,9 +185,9 @@ describe('Resumen v2 · página canónica del contrato visual', () => {
     expect((h.match(/<h1/g) ?? []).length).toBe(1);
     // F26: el marco único lo pone el esqueleto de portada (`rv-esq rv-esq--portada` solo añade disposición).
     expect(h).toMatch(/^<main class="rv-marco rv-esq rv-esq--portada rv-inicio"/);
-    expect((h.match(/class="rv-fila-tarjetas"/g) ?? []).length).toBe(3);
-    expect(h).toContain('data-variante="6-6"');
-    expect(h).toContain('data-variante="4-4-4"');
+    // Fase 6a: tus agentes a todo lo ancho (12) · atención y diferencias (6-6) · lo reciente (6-6) · la serie (12).
+    expect((h.match(/class="rv-fila-tarjetas"/g) ?? []).length).toBe(4);
+    expect([...h.matchAll(/data-variante="([^"]+)"/g)].map((m) => m[1])).toEqual(['12', '6-6', '6-6', '12']);
     // ni el contenedor ni la rejilla ni la envoltura de cifras heredados (las piezas hijas conservan sus propias clases)
     expect(h).not.toMatch(/class="rv-res"|rv-res__fila|rv-res__kpis/);
     expect(h).not.toMatch(/class="[^"]*\bcard\b/);

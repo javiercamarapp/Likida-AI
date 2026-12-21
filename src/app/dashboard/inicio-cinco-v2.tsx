@@ -4,7 +4,7 @@ import { fechaMx, hoyMx } from '@/lib/formato';
 import { puedeVerArea, puedeVerRuta } from '@/lib/auth/visibilidad';
 import { leerSenalesAsistente } from '@/lib/likida/asistente/senales';
 import type { Insight, AgenteInsight } from '@/lib/likida/insights/tipos';
-import { moduloProximamenteDeRuta, rutaProximamente } from '@/lib/auth/visibilidad';
+import type { AgenteCliente } from '@/lib/auth/visibilidad';
 import { Aviso, Chip, EsqTarjetaV2, Tarjeta } from '@/app/ui-v2/componentes';
 import { Columnas } from '@/app/ui-v2/graficas';
 import { EsqueletoPortada } from '@/app/ui-v2/esqueletos';
@@ -28,7 +28,7 @@ import { conSufijo, PERIODO_RANGO, RUTA_LIQUIDACION, type DatosResumen } from '.
 import { FiltrosResumen, ListaAtencion } from './resumen-cliente';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 import { fraseDelDia } from './inicio-frase';
-import { saludDeAgentes } from './inicio-agentes-estado';
+import { proximamenteDeFicha, saludDeAgentes } from './inicio-agentes-estado';
 import { InicioMapa } from './inicio-mapa';
 import './inicio-cinco.css';
 
@@ -44,6 +44,7 @@ const RUTA_ATENCION = `${RUTA_LIQUIDACION}/atencion`;
 
 export async function InicioCincoV2({
   tenantId, userId, tenantNombre, nombre, tenantExiste, sufijo, soloLectura, veAsistente, rango = '30', rol, principales = [], fallidos = [], tr: trProp,
+  proximos = [],
 }: {
   tenantId: string; userId: string; tenantNombre: string | null; nombre: string | null; tenantExiste: boolean; sufijo: string;
   soloLectura: boolean; veAsistente: boolean; rango?: RangoResumen; rol: string;
@@ -51,6 +52,8 @@ export async function InicioCincoV2({
   principales?: readonly Insight[]; fallidos?: readonly AgenteInsight[];
   /** Traductor del namespace `operacion`; sin él se arma el del idioma de la petición (y cae a es). */
   tr?: TrOperacion;
+  /** Los agentes «Próximamente» de ESTA flota (1038, `agentesProximamenteDeTenant`). */
+  proximos?: readonly AgenteCliente[];
 }) {
   const { t, idioma } = await getT('resto');
   const tr = trProp ?? await getT('operacion').catch(() => TR_OPERACION_ES);
@@ -99,7 +102,7 @@ export async function InicioCincoV2({
   // La frase del día con las MISMAS fuentes que la tira: viajes abiertos y lo que espera revisión (desgloses en atención cuando la flota
   // trabaja por desgloses externos). Flota nueva: no hay «todo en orden» que afirmar. Detrás, la salud de los agentes de ESTA flota.
   const frase = fraseDelDia({ enRuta: enCurso, porRevisar: porDesgloses ? porDesgloses.atencion ?? null : d.kpis?.porRevisar ?? null, sinActividad: flotaNueva }, idioma, t);
-  const salud = saludDeAgentes(corridas, PERFIL, idioma, t);
+  const salud = saludDeAgentes(corridas, PERFIL, idioma, t, proximos);
 
   return (
     <EsqueletoPortada
@@ -130,11 +133,11 @@ export async function InicioCincoV2({
           {FICHAS_CINCO_AGENTES.map((f) => (
             f.clave === 'peajes' && verPesos ? (
               <Suspense key={f.clave} fallback={<EsqTarjetaV2 alto={120} />}>
-                <CarrilPeajes ficha={f} pesosP={pesosP} d={d} corrida={corridas[f.clave]} ahora={ahora} puede={puede} sufijo={sufijo} senales={senales} tr={tr} t={t} />
+                <CarrilPeajes ficha={f} pesosP={pesosP} d={d} corrida={corridas[f.clave]} ahora={ahora} puede={puede} sufijo={sufijo} senales={senales} tr={tr} t={t} proximos={proximos} />
               </Suspense>
             ) : (
               <TarjetaDeAgente t={t} key={f.clave} ficha={f} d={d} corrida={corridas[f.clave]} ahora={ahora} puede={puede} sufijo={sufijo} senales={senales} tr={tr}
-                desgloses={f.clave === 'liquidacion' ? desgloses : undefined} />
+                desgloses={f.clave === 'liquidacion' ? desgloses : undefined} proximos={proximos} />
             )
           ))}
         </div>
@@ -182,14 +185,15 @@ export async function InicioCincoV2({
 
 type Puede = (ruta: string) => boolean;
 
-function TarjetaDeAgente({ ficha, d, corrida, ahora, puede, sufijo, pesos, senales, tr, t = T_RESTO_ES, desgloses }: {
+function TarjetaDeAgente({ ficha, d, corrida, ahora, puede, sufijo, pesos, senales, tr, t = T_RESTO_ES, desgloses, proximos = [] }: {
   ficha: FichaAgente; d: DatosResumen; corrida: Awaited<ReturnType<typeof leerUltimasCorridas>>[string]; ahora: number; puede: Puede; sufijo: string;
   pesos?: PesosLeidos | null; senales: SenalesAsistente | null; tr: TrOperacion; t?: TResto;
   /** Solo Liquidación: actividad de desgloses externos (C08). */
   desgloses?: ActividadDesgloses | null;
+  proximos?: readonly AgenteCliente[];
 }) {
-  // «Próximamente» (fase 2 del perfil): se ve la ficha, sin datos y con enlace al anuncio, no a la función.
-  const prox = moduloProximamenteDeRuta(PERFIL, ficha.href);
+  // «Próximamente» (fase 2 del perfil o, desde la 1038, de ESTA flota): se ve la ficha, sin datos y con enlace al anuncio, no a la función.
+  const prox = proximamenteDeFicha(PERFIL, ficha.href, proximos);
   // C08: el agente de Liquidación que trabaja sobre desgloses externos (sin corrida registrada) se pinta ACTIVO con sus cifras reales.
   if (!prox && corrida === undefined && desgloses) {
     const x = liquidacionPorDesgloses(desgloses, ahora, PERIODO_RANGO[d.rango], {
@@ -205,13 +209,13 @@ function TarjetaDeAgente({ ficha, d, corrida, ahora, puede, sufijo, pesos, senal
   // Una flota sin un solo viaje liquidado: «0 por revisar» leería como medición de algo que aún no existe; se dice qué falta.
   const sinLiquidados = ficha.clave === 'liquidacion' && d.kpis !== null && d.kpis.viajesLiquidados === 0;
   const cifra = prox ? { valor: null, etiqueta: t('op.sin_dato'), nota: t('op.todavia_no_esta_activo_en_tu_2') } : sinLiquidados ? { valor: null, etiqueta: 'por revisar', nota: tr.t('ini5a.sin_liquidados') } : cifraDeAgente(ficha.clave, { d, pesos: pesos?.cifras, corridaPeajes: ficha.clave === 'peajes' ? corrida : undefined }, t);
-  const href = prox ? rutaProximamente(prox) : puede(ficha.href) ? ficha.href : null;
+  const href = prox ?? (puede(ficha.href) ? ficha.href : null);
   return <TarjetaAgenteV3 ficha={ficha} estado={estado} fase={fase} cifra={cifra} href={href} sufijo={sufijo} tr={tr} />;
 }
 
 async function CarrilPeajes({ ficha, pesosP, ...resto }: {
   ficha: FichaAgente; pesosP: Promise<PesosLeidos | null>; d: DatosResumen; corrida: Awaited<ReturnType<typeof leerUltimasCorridas>>[string]; ahora: number; puede: Puede; sufijo: string;
-  senales: SenalesAsistente | null; tr: TrOperacion; t?: TResto;
+  senales: SenalesAsistente | null; tr: TrOperacion; t?: TResto; proximos?: readonly AgenteCliente[];
 }) {
   return <TarjetaDeAgente ficha={ficha} pesos={await pesosP} {...resto} />;
 }

@@ -298,3 +298,16 @@ describe('Inicio v2 cinco_agentes: frase del día (fase 2)', () => {
     expect((h.match(/aria-label="Periodo del resumen"/g) ?? []).length).toBe(1);
   });
 });
+
+describe('Inicio v2 cinco_agentes: «Próximamente» por flota (1038, Fase 6a)', () => {
+  it('las cinco tarjetas; el agente que ESTA flota tiene en «Próximamente» lleva al anuncio y no a su tablero', async () => {
+    const h = await html('flota_admin', { proximos: ['vigia'] });
+    expect((h.match(/data-agente-resumen="/g) ?? []).length).toBe(5);
+    expect(h).toMatch(/data-agente-resumen="vigia" data-fase="proximamente"/);
+    expect(texto(h)).not.toContain('Comprobantes y facturas');
+    expect(hrefs(h)).toContain('/dashboard/proximamente/vigia');
+    expect(hrefs(h)).not.toContain('/dashboard/agentes/vigia');
+    const sin = await html('flota_admin');
+    expect(hrefs(sin)).not.toContain('/dashboard/proximamente/vigia');
+  });
+});

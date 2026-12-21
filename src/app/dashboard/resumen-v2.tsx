@@ -5,7 +5,7 @@ import { Aviso, BotonEnlace, Chip, FilaTarjetas, Tarjeta } from '@/app/ui-v2/com
 import { EsqueletoPortada } from '@/app/ui-v2/esqueletos';
 import { leerSenalesAsistente } from '@/lib/likida/asistente/senales';
 import type { AgenteInsight, Insight } from '@/lib/likida/insights/tipos';
-import { puedeVerRuta, type PerfilTenant } from '@/lib/auth/visibilidad';
+import { puedeVerRuta, type AgenteCliente, type PerfilTenant } from '@/lib/auth/visibilidad';
 import { AvisoSinFlota } from './sin-flota';
 import { coberturaDe, filasAtencion, leerDatosResumen, type RangoResumen } from './resumen-datos';
 import { FiltrosResumen, ListaAtencion } from './resumen-cliente';
@@ -24,14 +24,14 @@ import './resumen.css';
 // ═══════════════════════════════════════════════════════════════════════════
 // INICIO DE UNA FLOTA COMPLETA (rediseño estilo Skipper, fase 2; MarcoPagina + FilaTarjetas + TiraCifras; 0 style=, 0 .card):
 // la frase del día con cifras reales (viajes en ruta y liquidaciones por revisar) + la salud de los agentes → el periodo (un solo
-// segmentado) → 4 cifras → el mapa de seguimiento SOLO si hay unidades en ruta con posición → atención · tus agentes · diferencias →
-// lo reciente (viajes y lo que hizo solo) → la serie semanal de cierres. JAMÁS una cifra inventada: cada número sale de un lector
+// segmentado) → 4 cifras → el mapa de seguimiento SOLO si hay unidades en ruta con posición → tus agentes (los seis, a todo lo ancho) →
+// atención · diferencias → lo reciente (viajes y, si actuó, lo que hizo solo) → la serie semanal de cierres. JAMÁS una cifra inventada: cada número sale de un lector
 // existente; null = «—». Sin relleno: ni «Siguiente mejor acción», ni tira de procedencia (una fuente sin lectura se avisa).
 // ═══════════════════════════════════════════════════════════════════════════
 
 export async function ResumenV2({
   tenantId, userId, tenantNombre, nombre, tenantExiste, sufijo, soloLectura, veAsistente, veDinero = false, rango = '30', principales = [],
-  fallidos = [], rol, perfil = null, avisoFiscalPospuesto = false,
+  fallidos = [], rol, perfil = null, avisoFiscalPospuesto = false, proximos = [],
 }: {
   tenantId: string;
   userId: string;
@@ -54,6 +54,8 @@ export async function ResumenV2({
   perfil?: PerfilTenant | null;
   /** Flota normal con el perfil fiscal sin declarar («lo confirmo con mi contador»): el estímulo de peaje sigue en $0. */
   avisoFiscalPospuesto?: boolean;
+  /** Los agentes «Próximamente» de ESTA flota (1038, `agentesProximamenteDeTenant`): su ficha dice «Próximamente» y no cuenta en la salud. */
+  proximos?: readonly AgenteCliente[];
 }) {
   const { t, idioma } = await getT('resto');
   const ahora = ahoraMs();
@@ -73,8 +75,11 @@ export async function ResumenV2({
   // La frase del día: viajes en ruta + liquidaciones por revisar, con las cifras reales (null = «no se pudo leer», nunca 0) y,
   // detrás, la salud de los agentes de ESTA flota.
   const frase = fraseDelDia({ enRuta, porRevisar: d.kpis?.porRevisar ?? null }, idioma, t);
-  const salud = saludDeAgentes(corridas, perfil, idioma, t);
+  const salud = saludDeAgentes(corridas, perfil, idioma, t, proximos);
   const conAgentes = fichasVisiblesInicio(rol, perfil, t).length > 0;
+  // «Lo que hizo solo» sin un solo hecho no ocupa una tarjeta: Viajes recientes toma el ancho. Si la lectura FALLÓ (null) sí se pinta, para
+  // decirlo (un fallo no se esconde).
+  const conHizoSolo = d.hechos === null || d.hechos.length > 0;
 
   return (
     <EsqueletoPortada
@@ -104,18 +109,24 @@ export async function ResumenV2({
         <InicioMapa tenantId={tenantId} rol={rol} perfil={perfil} sufijo={sufijo} ahora={ahora} idioma={idioma} t={t} />
       </Suspense>
 
-      <FilaTarjetas variante={conAgentes ? '4-4-4' : '6-6'}>
+      {/* Tus agentes: los seis (o los del rol), a todo lo ancho en tres columnas; así atención y diferencias quedan a la par, sin huecos. */}
+      {conAgentes ? (
+        <FilaTarjetas variante="12">
+          <TarjetaEstadoAgentes corridas={corridas} perfil={perfil} rol={rol} sufijo={sufijo} ahora={ahora} t={t} proximos={proximos} />
+        </FilaTarjetas>
+      ) : null}
+
+      <FilaTarjetas variante="6-6">
         <Tarjeta titulo={t('op.requiere_tu_atencion')} info="resumen.requiere_atencion">
           <ListaAtencion filas={filas} senales={senales} ambito={ambito} soloLectura={soloLectura} sufijo={sufijo} />
         </Tarjeta>
-        {conAgentes ? <TarjetaEstadoAgentes corridas={corridas} perfil={perfil} rol={rol} sufijo={sufijo} ahora={ahora} t={t} /> : null}
         <TarjetaDiferencias t={t} d={d} />
       </FilaTarjetas>
 
-      {/* Lo reciente: los últimos viajes y lo que el agente hizo solo. */}
-      <FilaTarjetas variante="6-6">
+      {/* Lo reciente: los últimos viajes y, si el agente ya actuó solo (o su lectura falló), lo que hizo. */}
+      <FilaTarjetas variante={conHizoSolo ? '6-6' : '12'}>
         <TarjetaViajesRecientes t={t} d={d} sufijo={sufijo} puede={puede} />
-        <TarjetaHizoSolo t={t} d={d} sufijo={sufijo} puede={puede} />
+        {conHizoSolo ? <TarjetaHizoSolo t={t} d={d} sufijo={sufijo} puede={puede} /> : null}
       </FilaTarjetas>
 
       <FilaTarjetas variante="12">
