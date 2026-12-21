@@ -174,7 +174,7 @@ export default async function CompliancePage({ searchParams }: { searchParams: P
     <ProveedorVistas inicial="pendientes">
     <EsqueletoTablaMaestra
       filtros={lectura === null ? undefined : <BarraVistas<VistaCompliance> etiqueta={t('compliance.vistas')} opciones={opcionesVistas} />}
-      titulo={t('f4f.privacidad')}
+      titulo={t('compliance.seguridad_y_datos')}
       apoyo={lectura === null || solicitudes.length === 0
         ? t('f4f.privacidad_apoyo')
         : t('f4f.privacidad_frase', { n: numero(pendientes.length, idioma), vencidas: numero(vencidasN, idioma) })}
@@ -333,5 +333,5 @@ async function datosDeCompliance(): Promise<{ solicitudes: SolicitudArcoPanel[];
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('admin_sistema');
-  return { title: t('f4f.privacidad') };
+  return { title: t('compliance.seguridad_y_datos') };
 }
