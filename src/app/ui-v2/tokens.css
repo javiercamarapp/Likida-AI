@@ -157,6 +157,24 @@
   --nav-activo-fg: var(--ink);
   --nav-activo-peso: 500;
   --nav-activo-barra: #0e0e10;
+  /* RIEL FLOTANTE OSCURO y BARRA EN PÍLDORA (rediseño del 21-dic-2026, fase 1). Negro/gris/blanco de alto contraste: el riel es tinta (#0e0e10) con texto
+     casi blanco; el ítem activo del riel se invierte (claro sobre oscuro). Sin naranja ni azul. Contrastes medidos en paleta_likida_contraste.test.ts. */
+  --riel-w: 64px;
+  --riel-bg: #0e0e10;
+  --riel-fg: #f4f4f5;
+  --riel-fg2: #b4b4bb;
+  --riel-hover: #26262b;
+  --riel-activo-bg: #f4f4f5;
+  --riel-activo-fg: #0e0e10;
+  --riel-borde: #2c2c32;
+  --riel-sombra: 0 18px 40px -16px #0e0e108c;
+  /* Tarjetas muy redondeadas con filete (borde fino) y la barra superior en píldora. */
+  --r-tarjeta: 20px;
+  --r-tarjeta-lg: 24px;
+  --filete: 1px solid var(--line);
+  --barra-h: 34px;
+  --t-nav: 500 14px/1.2 var(--font-sans-ui, inherit);
+  --ctl-h-denso: 36px;
   /* Sombra suave del marco (sidebar flotante), como Vexa; las tarjetas del flujo siguen sin sombra. */
   --sh-marco: 0 1px 2px #0e0e1005, 0 8px 24px -16px #0e0e1020;
 
@@ -459,6 +477,15 @@
 
   --shadow-pop: 0 12px 32px -8px #000c, 0 2px 6px #0006;
   --sh-marco: none;
+  /* Riel en oscuro: un escalón por encima del fondo (#0e0e10) para que el riel flote, con filete claro. */
+  --riel-bg: #1a1a1e;
+  --riel-fg: #f4f4f5;
+  --riel-fg2: #b8b8bf;
+  --riel-hover: #2a2a30;
+  --riel-activo-bg: #f4f4f5;
+  --riel-activo-fg: #0e0e10;
+  --riel-borde: #34343a;
+  --riel-sombra: 0 18px 40px -16px #000000b3;
 }
 
 /* ── Lienzo fuera del alcance (riesgo del spike: `body` queda fuera del div del chrome) ──

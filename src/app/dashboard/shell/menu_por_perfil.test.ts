@@ -1,3 +1,4 @@
+import { RETIRADAS_DEL_CLIENTE } from '@/lib/auth/retiradas_cliente';
 import { describe, it, expect } from 'vitest';
 import {
   inicioDe, puedeVerRuta, MODULOS_PROXIMAMENTE_PERFIL, RUTAS_PERFIL_CINCO_AGENTES, RUTAS_STAND_BY_PERFIL_CINCO_AGENTES, rutaProximamente, moduloProximamenteDeRuta,
@@ -110,7 +111,7 @@ describe('sin perfil: el menú de entradas con pestañas', () => {
       .filter((i) => puedeVerRuta('flota_admin', i.href, null)).map((i) => i.href);
     // «Integraciones» ya no es pantalla: es redirección permanente a Conexiones (no está en los listados de v1 desde agosto).
     // Salvo lo retirado A PROPÓSITO del cliente (propuesta cerrada §4): Conocimiento, Sesiones MCP, Llaves de API y los accesos sueltos de WhatsApp.
-    const retiradas = new Set(['/dashboard/conocimiento', '/dashboard/sesiones-mcp', '/dashboard/llaves-api', '/dashboard/whatsapp', '/dashboard/conversaciones']);
+    const retiradas = new Set(RETIRADAS_DEL_CLIENTE);
     for (const h of [...antes, '/dashboard', '/dashboard/chat']) expect(alcanzables.has(h) || retiradas.has(h), h).toBe(true);
     expect(menu.grupos.map((g) => g.titulo)).toEqual(['Agentes', 'Operación', 'Dinero y fiscal', 'Cuenta']);
     expect(menu.pie.map((i) => i.nombre)).toEqual(['Notificaciones', 'Mi perfil', 'Centro de ayuda', 'Plan y facturación', 'Configuración']);

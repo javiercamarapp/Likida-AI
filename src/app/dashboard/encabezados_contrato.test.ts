@@ -90,8 +90,8 @@ describe('título de pestaña por pantalla «<Pantalla> · Likida»', () => {
 });
 
 describe('sin miga de pan en el marco', () => {
-  it('la barra superior de escritorio no pinta el título ni la ruta (solo plegar, Guía, campana y fecha)', () => {
-    const f = sinComentarios(readFileSync(join(RAIZ, 'shell/cabecera-escritorio.tsx'), 'utf8'));
+  it('la barra superior de escritorio no pinta el título ni la ruta (solo la navegación en píldora, el buscador y la Guía)', () => {
+    const f = sinComentarios(readFileSync(join(RAIZ, 'shell/barra-superior.tsx'), 'utf8'));
     expect(f).not.toMatch(/<h1|miga|breadcrumb/i);
   });
 });

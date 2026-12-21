@@ -18,6 +18,7 @@ import '../ui-v2/tokens.css';
 import '../ui-v2/fonts.css';
 import '../ui-v2/shell.css';
 import '../ui-v2/pie-sidebar.css';
+import '../ui-v2/marco-riel.css';
 import '../ui-v2/carga.css';
 // Piezas del carril B (botones, chips, drawers, KPI, gráficas, recorrido) y páginas del carril C. Nadie las importaba todavía.
 import '../ui-v2/componentes.css';

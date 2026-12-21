@@ -22,10 +22,10 @@ describe('/admin: skin fino (K3)', () => {
     expect(c).toContain('CLASES_V2.columna');
     expect(c).not.toContain('glass-panel');
   });
-  it('el ítem activo se marca con aria-current (el activo gris lo pinta .rv-item de shell.css, no una pastilla negra)', () => {
-    const s = leer('sidebar-nav.tsx');
+  it('la pantalla activa se marca con aria-current (lo dibuja BarraGrupos con tokens, sin estilos en línea)', () => {
+    const s = leer('cabecera-admin.tsx') + leer('../ui-v2/componentes/barra-grupos.tsx');
     expect(s).toContain('aria-current');
-    expect(s).toContain('className="rv-item"');
+    expect(s).toContain('activo');
     expect(s).not.toMatch(/background:\s*'var\(--marca\)'/);
   });
   it('el botón de cerrar sesión usa .rv-icono-boton (32x32, zona táctil de 44 px por ::after en shell.css)', () => {

@@ -75,6 +75,7 @@ export const shell = {
   'paleta.sinResultados': 'Sin resultados.',
   // ── P1 (F15): marco completo del dashboard y de /admin ──
   // Marca y marco
+  'riel.acciones': 'Acciones',
   'marca.irInicio': 'Likida, ir al inicio',
   'marco.saltar': 'Saltar al contenido',
   'nav.principal': 'Navegación principal',

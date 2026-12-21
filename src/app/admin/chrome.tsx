@@ -1,5 +1,5 @@
 import { CLASES_V2 } from '../marco-v2';
-import { PieAdmin, MarcaAdmin, AsideAdmin, NavAdmin } from './sidebar-nav';
+import { PieAdmin, RielAdmin } from './sidebar-nav';
 import BotonSalirAdmin from './salir-admin';
 import CommandPalette from './command-palette';
 import CabeceraAdmin from './cabecera-admin';
@@ -10,8 +10,8 @@ import SaltarAlContenido from '../dashboard/shell/saltar-contenido';
 import CopilotoPanel from './copiloto-panel';
 
 /**
- * El marco de /admin sobre el MISMO sistema que el dashboard (7-nov-2026, ronda R8): `.rv-app`, `.rv-fila`, `.rv-sb`, `.rv-col` y
- * `.rv-contenido` de `ui-v2/shell.css` (sidebar flotante de 232 px, riel de 72, tarjeta de contenido; mismos márgenes, padding y móvil). Lo propio de /admin vive en
+ * El marco de /admin sobre el MISMO sistema que el dashboard (rediseño del 21-dic-2026): `.rv-app`, `.rv-fila`, `.rv-riel` (riel flotante
+ * oscuro), la barra en píldora (`CabeceraAdmin`), `.rv-col` y `.rv-contenido` de `ui-v2/shell.css` y `ui-v2/marco-riel.css`. Lo propio de /admin vive en
  * `admin-shell.css`. Puro dibujo, SIN autorización adentro (la puerta vive en `layout.tsx`), para poder verificar el marco real
  * en un render de prueba sin sesión.
  *
@@ -45,14 +45,10 @@ export default function AdminChrome({
       <CommandPalette />
       {/* Bajo 768 px: cabecera móvil, barra inferior y hoja «Más» del dashboard con los destinos del admin (el aside no se ve). */}
       <CabeceraMovilAdmin />
-      <div className={`${CLASES_V2.fila} adm-fila`}>
-        <AsideAdmin>
-          <MarcaAdmin />
-          <NavAdmin />
-          <div className="rv-sb__pie">
-            <PieAdmin nombre={nombre} avatarUrl={avatarUrl} flotas={flotas} flotaActual={flotaActual} salir={salir} />
-          </div>
-        </AsideAdmin>
+      <div className={`${CLASES_V2.fila} ${CLASES_V2.filaRiel} adm-fila`}>
+        <RielAdmin>
+          <PieAdmin nombre={nombre} avatarUrl={avatarUrl} flotas={flotas} flotaActual={flotaActual} salir={salir} />
+        </RielAdmin>
 
         <div className={CLASES_V2.columna}>
           <CabeceraAdmin />

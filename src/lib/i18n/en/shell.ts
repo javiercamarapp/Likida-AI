@@ -67,6 +67,7 @@ export const shell: Record<keyof typeof shellEs, string> = {
   'paleta.sinResultados': 'No results.',
   // ── P1 (F15): marco completo del dashboard y de /admin ──
   // Marca y marco
+  'riel.acciones': 'Actions',
   'marca.irInicio': 'Likida, go to home',
   'marco.saltar': 'Skip to content',
   'nav.principal': 'Main navigation',

@@ -56,6 +56,13 @@ describe('paleta de marca Likida · contraste WCAG', () => {
       expect(razon(c(b, '--muted'), c(b, '--canvas'))).toBeGreaterThanOrEqual(4.5);
       expect(razon(c(b, '--muted'), c(b, '--surface'))).toBeGreaterThanOrEqual(4.5);
     });
+    it(`${tema}: el riel oscuro: texto sobre fondo ≥ 7, texto atenuado ≥ 4.5, ítem activo invertido ≥ 7 y fondo del riel contra el lienzo ≥ 1.1`, () => {
+      expect(razon(c(b, '--riel-fg'), c(b, '--riel-bg'))).toBeGreaterThanOrEqual(7);
+      expect(razon(c(b, '--riel-fg2'), c(b, '--riel-bg'))).toBeGreaterThanOrEqual(4.5);
+      expect(razon(c(b, '--riel-fg2'), c(b, '--riel-hover'))).toBeGreaterThanOrEqual(4.5);
+      expect(razon(c(b, '--riel-activo-fg'), c(b, '--riel-activo-bg'))).toBeGreaterThanOrEqual(7);
+      expect(razon(c(b, '--riel-bg'), c(b, '--bg'))).toBeGreaterThanOrEqual(1.1);
+    });
     it(`${tema}: --info sobre --infobg ≥ 4.5`, () => {
       expect(razon(c(b, '--info'), c(b, '--infobg'))).toBeGreaterThanOrEqual(4.5);
     });

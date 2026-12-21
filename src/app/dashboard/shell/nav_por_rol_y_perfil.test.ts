@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { RETIRADAS_DEL_CLIENTE } from '@/lib/auth/retiradas_cliente';
 import { puedeVerRuta, rutasConocidas, RUTAS_NOMINA, type PerfilTenant } from '@/lib/auth/visibilidad';
 import { ENTRADAS_DASHBOARD } from '../rutas';
 import { menuPorPerfil, hrefsDelMenu, hrefsConPestanas, hrefActivo } from './menu-por-perfil';
@@ -18,10 +19,7 @@ const ROLES = ['superadmin', 'flota_admin', 'encargado', 'contador', 'nomina', '
 const PERFILES: ReadonlyArray<PerfilTenant | null> = [null, 'cinco_agentes'];
 const APP = join(process.cwd(), 'src', 'app');
 /** Retiradas del menú y de ⌘K del cliente (propuesta cerrada del 21-dic-2026, §4): su ruta sigue viva para quien ya la usa por URL. */
-const RETIRADAS_DEL_CLIENTE: ReadonlySet<string> = new Set([
-  '/dashboard/conocimiento', '/dashboard/sesiones-mcp', '/dashboard/llaves-api',
-  '/dashboard/whatsapp', '/dashboard/conversaciones', // la guía y los hilos del chofer viven dentro de «Apoyo a conductores»
-]);
+const RETIRADAS = new Set(RETIRADAS_DEL_CLIENTE);
 
 describe('el catálogo de entradas', () => {
   it('son 24 (rediseño del 21-dic-2026: por tarea, sin «Agente N»), con clave única y al menos una pestaña', () => {
@@ -106,7 +104,7 @@ describe.each(ROLES)('rol %s', (rol) => {
       // Una pantalla que cuelga de la ruta de una pestaña (`/vigia/sin-atender` bajo `/vigia`) se alcanza desde esa pestaña. Las retiradas A
       // PROPÓSITO del menú del cliente (propuesta cerrada §4) siguen vivas por URL pero ya no se ofrecen; la lista es cerrada y se nombra aquí.
       const cuelga = (h: string) => [...alcanzables].some((a) => a !== '/dashboard' && h.startsWith(`${a}/`));
-      const escondidas = rutasConocidas().filter((h) => puedeVerRuta(rol, h, perfil) && !alcanzables.has(h) && !exentas.has(h) && !RETIRADAS_DEL_CLIENTE.has(h) && !cuelga(h));
+      const escondidas = rutasConocidas().filter((h) => puedeVerRuta(rol, h, perfil) && !alcanzables.has(h) && !exentas.has(h) && !RETIRADAS.has(h) && !cuelga(h));
       expect(escondidas, `${rol}/${perfil}`).toEqual([]);
     });
 

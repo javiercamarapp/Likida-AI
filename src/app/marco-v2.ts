@@ -25,6 +25,10 @@ export const ALTO_BARRA_INFERIOR_PX = 64;
 /** Alto del logo (por ALTURA), fino como el de Rovaq: sidebar 22 (107 px de ancho), riel 24, cabecera móvil 22, carga 40.
  *  Se cruza con `--logo-*` de tokens.css y lo lee el JSX (`sidebar-v2.tsx`, `cabecera-movil.tsx`): `shell_css.test.ts`. */
 export const ALTO_LOGO_PX = { sidebar: 22, riel: 24, movil: 22, carga: 40 } as const;
+/** Riel flotante oscuro (≥768 px): ancho fijo, siempre en iconos. Se cruza con `--riel-w` de tokens.css. */
+export const ANCHO_RIEL_FLOTANTE_PX = 64;
+/** Alto de los botones de la barra superior en píldora (`--barra-h`). */
+export const ALTO_BARRA_BOTON_PX = 34;
 /** Marco: padding y separación entre sidebar y columna de contenido. */
 export const MARCO_PX = 16;
 
@@ -32,6 +36,8 @@ export const CLASES_V2 = {
   raiz: 'rv-app min-h-dvh tema-neutro',
   saltar: 'rv-skip',
   fila: 'rv-fila',
+  /** Modificador del marco con riel flotante oscuro + barra en píldora (rediseño del 21-dic-2026); sin él, `.rv-fila` es el marco de siempre (/vendedor). */
+  filaRiel: 'rv-fila--riel',
   sidebar: 'rv-sb',
   columna: 'rv-col',
   contenido: 'rv-contenido outline-none',

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import Loading from './loading';
 import LoadingHub from './loading-hub';
 import { REDIRECCIONES_308 } from './guardas/redirecciones_308';
-import { SECCIONES } from './rutas';
+import { BANDEJA, SECCIONES } from './rutas';
 
 // R9 / Fase 1: cada ruta de primer nivel carga con el esqueleto de la página (forma real), nunca con un logo solo. En una ruta de HUB
 // (pantalla con pestañas hermanas) la barra de pestañas persiste, así que el esqueleto NO repite el encabezado (`sinEncabezado`).
@@ -25,7 +25,7 @@ describe('esqueletos de carga de /admin', () => {
   });
 
   const ADMIN = join(process.cwd(), 'src/app/admin');
-  const hubs = new Set(SECCIONES.flatMap((s) => s.items).filter((i) => (i.pestanas?.length ?? 0) >= 2).flatMap((i) => i.pestanas!.map((p) => p.href)));
+  const hubs = new Set([BANDEJA, ...SECCIONES.flatMap((s) => s.items)].filter((i) => (i.pestanas?.length ?? 0) >= 2).flatMap((i) => i.pestanas!.map((p) => p.href)));
   const rutas = readdirSync(ADMIN).filter((n) => statSync(join(ADMIN, n)).isDirectory() && existsSync(join(ADMIN, n, 'page.tsx')))
     .map((n) => `/admin/${n}`).filter((d) => !(d in REDIRECCIONES_308));
 

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   CORTE_MOVIL_PX, CORTE_SIDEBAR_COMPLETO_PX, ANCHO_SIDEBAR_PX, ANCHO_RIEL_PX, ALTO_CABECERA_ESCRITORIO_PX,
-  ALTO_CABECERA_MOVIL_PX, ALTO_ITEM_PX, ALTO_PIE_MAX_PX, MARCO_PX, ALTO_BARRA_INFERIOR_PX, ALTO_LOGO_PX,
+  ALTO_CABECERA_MOVIL_PX, ALTO_ITEM_PX, ALTO_PIE_MAX_PX, MARCO_PX, ALTO_BARRA_INFERIOR_PX, ALTO_LOGO_PX, ANCHO_RIEL_FLOTANTE_PX, ALTO_BARRA_BOTON_PX,
 } from '../../marco-v2';
 
 // El CSS del shell repite en px las medidas de `marco-v2.ts`; aquí se cruzan. También se prueba la invariante de las
@@ -290,11 +290,10 @@ describe('marco y logo finos (controles finos K2-2, SPEC §1.6 y §2.7)', () => 
     expect(tok('--logo-riel')).toBe(ALTO_LOGO_PX.riel);
     expect(tok('--logo-movil')).toBe(ALTO_LOGO_PX.movil);
     expect(tok('--logo-carga')).toBe(ALTO_LOGO_PX.carga);
-    const sidebar = leer('./sidebar-v2.tsx');
-    expect(sidebar).toContain('alto={ALTO_LOGO_PX.sidebar}');
-    expect(sidebar).toContain('alto={ALTO_LOGO_PX.riel}');
+    // El riel flotante (que reemplazó al sidebar de escritorio) solo lleva el símbolo; el logo horizontal sigue en el sidebar de /vendedor.
+    expect(leer('./riel-v2.tsx')).toContain('alto={ALTO_LOGO_PX.riel}');
     expect(leer('./cabecera-movil.tsx')).toContain('alto={ALTO_LOGO_PX.movil}');
-    for (const f of ['./sidebar-v2.tsx', './cabecera-movil.tsx']) expect(leer(f), f).not.toMatch(/alto=\{\d+\}/);
+    for (const f of ['./riel-v2.tsx', './cabecera-movil.tsx']) expect(leer(f), f).not.toMatch(/alto=\{\d+\}/);
     // Solo se cambió tamaño y colocación: forma y color del logo siguen siendo los de logo-v2.tsx (currentColor).
     expect(leer('./logo-v2.tsx')).toContain('fill="currentColor"');
   });
@@ -316,5 +315,51 @@ describe('marco y logo finos (controles finos K2-2, SPEC §1.6 y §2.7)', () => 
     const hoja = regla('[data-ui="v2"] .rv-ov .rv-item');
     expect(hoja).toContain('height: 44px');
     expect(hoja).toContain('font-size: 13px');
+  });
+});
+
+describe('riel flotante oscuro y barra en píldora (marco-riel.css, rediseño del 21-dic-2026)', () => {
+  const lee = (f: string) => readFileSync(fileURLToPath(new URL(f, import.meta.url)), 'utf8');
+  const riel = lee('../../ui-v2/marco-riel.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const tokens = lee('../../ui-v2/tokens.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const tok = (k: string) => Number(new RegExp(`${k}:\\s*(\\d+)px`).exec(tokens)?.[1]);
+
+  it('las medidas del CSS son las de las constantes: riel de 64 px y botones de la barra de 34 px', () => {
+    expect(tok('--riel-w')).toBe(ANCHO_RIEL_FLOTANTE_PX);
+    expect(tok('--barra-h')).toBe(ALTO_BARRA_BOTON_PX);
+    expect(tokens).toMatch(/--ctl-h-denso:\s*36px/);
+  });
+  it('solo usa los cortes de siempre (768 y 1024) y el riel no existe bajo 768', () => {
+    expect(new Set([...riel.matchAll(/@media \(min-width:\s*(\d+)px/g)].map((m) => Number(m[1])))).toEqual(new Set([768]));
+    expect(riel).toMatch(/^\s*\[data-ui="v2"\] \.rv-riel \{ display: none; \}/);
+    expect(riel).toContain('@media (min-width: 768px) and (max-width: 1023.98px)');
+  });
+  it('el riel es oscuro por tokens (tinta en claro, escalón sobre el fondo en oscuro), flota con sombra y es muy redondeado', () => {
+    const ini = riel.indexOf('[data-ui="v2"] .rv-riel {', riel.indexOf('@media (min-width: 768px)'));
+    const r = riel.slice(ini, riel.indexOf('}', ini));
+    expect(r).toContain('background: var(--riel-bg)');
+    expect(r).toContain('box-shadow: var(--riel-sombra)');
+    expect(r).toContain('border-radius: var(--r-tarjeta-lg)');
+    expect(tokens).toMatch(/--riel-bg:\s*#0e0e10/);
+    expect(tokens).toMatch(/--riel-bg:\s*#1a1a1e/);
+  });
+  it('la barra es una píldora (radio 999) con filete; el grupo activo usa el botón primario negro y el panel cerrado no se ve ni se tabula', () => {
+    expect(riel).toMatch(/\.rv-barra \{[^}]*border-radius: 999px/);
+    expect(riel).toMatch(/\.rv-barra__grupo\[data-activo\] > \.rv-barra__tog \{ background: var\(--btn-bg\); color: var\(--btn-fg\); \}/);
+    expect(riel).toMatch(/\.rv-barra__panel \{[^}]*visibility: hidden/);
+  });
+  it('toda transición y animación va detrás de prefers-reduced-motion: no-preference y dura ≤ 220 ms sin sobreimpulso', () => {
+    const dentro = riel.slice(riel.indexOf('@media (prefers-reduced-motion: no-preference)'));
+    expect([...riel.matchAll(/transition:/g)].length).toBe([...dentro.matchAll(/transition:/g)].length);
+    for (const m of riel.matchAll(/(?:transition|animation):[^;]*?(\d+)ms/g)) expect(Number(m[1])).toBeLessThanOrEqual(220);
+    expect(riel).not.toMatch(/cubic-bezier\([^)]*(?:-\d|\b1\.[1-9])/); // curvas sin valores fuera de [0,1]: sin rebote
+  });
+  it('sin colores literales: todo sale de tokens (cero naranja y cero azul de interfaz)', () => {
+    expect(riel).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+  it('el riel lleva el SVG real del logo en currentColor (nunca una máscara CSS ni un PNG naranja)', () => {
+    expect(lee('./riel-v2.tsx')).toContain('LogoV2');
+    expect(lee('./logo-v2.tsx')).toContain('fill="currentColor"');
+    expect(riel).not.toMatch(/mask|logo.*\.png/);
   });
 });

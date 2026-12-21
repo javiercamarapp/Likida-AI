@@ -7,7 +7,7 @@ vi.mock('next/navigation', () => ({
 const { default: DashboardChromeV2 } = await import('./chrome-v2');
 const { default: AdminChrome } = await import('../../admin/chrome');
 const { HojaMasVista } = await import('./hoja-mas');
-const { NavAdmin } = await import('../../admin/sidebar-nav');
+const { default: CabeceraAdmin } = await import('../../admin/cabecera-admin');
 const { default: FilaPuestaProbe } = await import('./menu-cuenta');
 const { IdiomaProvider } = await import('@/lib/i18n/proveedor');
 const { shell: shellEn } = await import('@/lib/i18n/en/shell');
@@ -38,7 +38,7 @@ describe('el marco del dashboard en inglés (i18n P1)', () => {
   it('traduce navegación, cabeceras, barra móvil, telón, pie y menú de cuenta, sin español suelto', () => {
     const h = marco(true);
     const visible = legible(h);
-    for (const t of ['Skip to content', 'Main navigation', 'Mobile navigation', 'Trips', 'Team', 'Overview', 'Operations', 'Money and tax', 'Loading', 'Likida, go to home', 'Notices', 'Collapse the menu', 'Fleet owner']) {
+    for (const t of ['Skip to content', 'Main navigation', 'Mobile navigation', 'Trips', 'Team', 'Overview', 'Operations', 'Money and tax', 'Loading', 'Likida, go to home', 'Notices', 'Search', 'Fleet owner']) {
       expect(visible, t).toContain(t);
     }
     expect(visible).not.toMatch(ESPANOL);
@@ -95,15 +95,15 @@ describe('el marco de /admin en inglés (i18n P1)', () => {
   it('traduce secciones, entradas, pie, cabecera y barra móvil', () => {
     const h = admin(true);
     const visible = legible(h);
-    for (const t of ['Console navigation', 'Business', 'System', 'Inbox', 'Customers', 'Sign out', 'View as', 'Customer dashboard', 'Superadmin', 'Mobile navigation']) {
+    for (const t of ['Console navigation', 'Money', 'System', 'Inbox', 'Fleets', 'Sign out', 'View as', 'Customer dashboard', 'Superadmin', 'Mobile navigation']) {
       expect(visible, t).toContain(t);
     }
     // (El panel del Copiloto es de otro paquete y sigue en español: por eso no se busca «Negocio» en todo el marco.)
     expect(visible).not.toMatch(/Navegación|Bandeja|Cerrar sesión|Panel del cliente|Ver como\b/);
-    expect(en(<NavAdmin />)).not.toMatch(/Negocio|Sistema|Control de|Bandeja/);
+    expect(en(<CabeceraAdmin />)).not.toMatch(/Negocio|Sistema|Control de|Bandeja|Dinero|Flotas/);
   });
   it('sin proveedor sigue en español', () => {
     const visible = legible(admin(false));
-    for (const t of ['Navegación de la consola', 'Negocio', 'Bandeja', 'Cerrar sesión', 'Panel del cliente']) expect(visible, t).toContain(t);
+    for (const t of ['Navegación de la consola', 'Dinero', 'Bandeja', 'Cerrar sesión', 'Panel del cliente']) expect(visible, t).toContain(t);
   });
 });

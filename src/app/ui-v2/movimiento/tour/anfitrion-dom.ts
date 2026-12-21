@@ -10,9 +10,9 @@ const visibleReal = (el: Element): boolean => {
   return e.visibility !== 'hidden' && e.display !== 'none';
 };
 
-/** Si `el` vive en una categoría plegada del menú (`.rv-grupo__cuerpo` cuyo botón dice aria-expanded=false), la despliega. */
+/** Si `el` vive en una categoría plegada del menú (`.rv-grupo__cuerpo` de la hoja «Más» o `.rv-barra__panel` de la barra superior, cuyo botón dice aria-expanded=false), la despliega. */
 function abrirGrupoPlegado(el: HTMLElement): void {
-  const cuerpo = el.closest('.rv-grupo__cuerpo');
+  const cuerpo = el.closest('.rv-grupo__cuerpo, .rv-barra__panel');
   const id = cuerpo?.getAttribute('aria-labelledby');
   const boton = id ? document.getElementById(id) : null;
   if (boton instanceof HTMLElement && boton.getAttribute('aria-expanded') === 'false') boton.click();

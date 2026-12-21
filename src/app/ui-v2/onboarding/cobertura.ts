@@ -1,6 +1,7 @@
 import { hrefsConPestanas, menuPorPerfil } from '@/app/dashboard/shell/menu-por-perfil';
 import { TODAS_LAS_RUTAS } from '@/app/dashboard/rutas';
 import { areaDeRuta, esRolNomina, puedeVerArea, puedeVerRuta, rutasConocidas, rutaPermitidaEnPerfil, type PerfilTenant } from '@/lib/auth/visibilidad';
+import { RETIRADAS_DEL_CLIENTE, MOTIVO_RETIRADA_CLIENTE } from '@/lib/auth/retiradas_cliente';
 import { PANTALLAS } from './pantallas';
 import { PISTAS_CONTEXTUALES } from './pistas';
 
@@ -30,11 +31,7 @@ export const NO_APLICA_DECLARADO: Readonly<Record<string, string>> = {
   '/dashboard/contador': 'Es la portada del contador; el dueño y el jefe de tráfico tienen su Resumen en /dashboard.',
   '/dashboard/puesta-en-marcha': 'Es el asistente de las flotas con los cinco agentes; las demás usan Arranque.',
   // Retiradas del menú del cliente (propuesta cerrada del 21-dic-2026, §4): la ruta sigue viva por URL pero ya no se ofrece ni se explica.
-  '/dashboard/conocimiento': 'Se retiró del menú del cliente (Conocimiento normativo); la ruta sigue viva por URL.',
-  '/dashboard/sesiones-mcp': 'Se retiró del menú del cliente (Sesiones MCP); la ruta sigue viva por URL.',
-  '/dashboard/llaves-api': 'Se retiró del menú del cliente (Llaves de API); la ruta sigue viva por URL.',
-  '/dashboard/whatsapp': 'La guía de arranque del chofer vive dentro de Apoyo a conductores; ya no es entrada de menú.',
-  '/dashboard/conversaciones': 'Los hilos del chofer se leen en Apoyo a conductores (Conversaciones); ya no es entrada de menú.',
+  ...Object.fromEntries(RETIRADAS_DEL_CLIENTE.map((h) => [h, MOTIVO_RETIRADA_CLIENTE])),
 };
 
 export type Celda =

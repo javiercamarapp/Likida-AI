@@ -82,7 +82,7 @@ function Lista({ items, sufijo, activo, perfil, insignias, alNavegar }: {
 }
 
 /** Los ítems de un grupo, sin «Puesta en marcha» cuando el asistente va <6/6 (ahí vive como fila del pie, no duplicada). */
-function itemsVisibles(g: GrupoMenu, insignias: Insignias): Item[] {
+export function itemsVisibles(g: GrupoMenu, insignias: Insignias): Item[] {
   return insignias?.[HREF_PUESTA_EN_MARCHA] ? g.items.filter((i) => i.href !== HREF_PUESTA_EN_MARCHA) : g.items;
 }
 
