@@ -4,7 +4,7 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import { hoyMx, mxn, usd } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
-import { Aviso, AvisoCompacto, Disclosure, StatusChip, Tarjeta, TablaBase, type TonoEstado } from '@/app/ui-v2/componentes';
+import { Aviso, Disclosure, StatusChip, Tarjeta, TablaBase, type TonoEstado } from '@/app/ui-v2/componentes';
 import { BarList, Columnas, type PropsCifra } from '@/app/ui-v2/graficas';
 import { EsqueletoPanelCifras } from '@/app/ui-v2/esqueletos';
 import { uniformes } from '../../cifras-uniformes';
@@ -94,7 +94,6 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
       etiqueta: t('gastos.c_total_mes'), valor: mxn(resumen.totalCent / 100), serie: mesesGrafica.map((m) => (m.totalCent === null ? null : m.totalCent / 100)),
       nota: t('gastos.c_total_mes_nota'),
     },
-    { etiqueta: t('gastos.c_registrados'), valor: resumen.n, nota: t('gastos.c_registrados_nota') },
     { etiqueta: t('gastos.c_sin_comprobante'), valor: resumen.sinComprobante, tono: resumen.sinComprobante > 0 ? 'warn' as const : undefined },
     {
       etiqueta: t('gastos.c_conciliados'), valor: t('gastos.c_conciliados_valor', { n: resumen.conciliados, total: resumen.n }),
@@ -107,7 +106,6 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
     },
   ]), t('gastos.observado')) : uniformes([
     { etiqueta: t('gastos.c_total_mes'), ...sinDato(estadoSinDato) },
-    { etiqueta: t('gastos.c_registrados'), ...sinDato(estadoSinDato) },
     { etiqueta: t('gastos.c_sin_comprobante'), ...sinDato(estadoSinDato) },
     { etiqueta: t('gastos.c_conciliados'), ...sinDato(estadoSinDato) },
     { etiqueta: t('gastos.c_iva'), ...sinDato(estadoSinDato) },
@@ -120,20 +118,22 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
   const idemMov = randomUUID();
   const etiquetaMes = etiquetaMesLarga(periodo, idioma);
 
-  const avisos = (
-    <>
-      {sinRfcPropio ? <AvisoCompacto tono="info" resumen={t('gastos.aviso_sin_rfc')} /> : null}
-      {gastos.estado === 'error' || proveedores.estado === 'error' ? (
-        <Aviso tono="error" titulo={t('gastos.aviso_error_titulo')}>{t('gastos.aviso_error')}</Aviso>
-      ) : <AvisoCompacto tono="info" resumen={t('gastos.aviso_manual')} />}
-    </>
-  );
+  // Solo el fallo de lectura va arriba: el RFC propio lo dice la tabla junto a «deducible en forma», y la captura manual, la frase.
+  const avisos = gastos.estado === 'error' || proveedores.estado === 'error'
+    ? <Aviso tono="error" titulo={t('gastos.aviso_error_titulo')}>{t('gastos.aviso_error')}</Aviso>
+    : null;
 
-  const graficas = [
+  // La frase de hoy: lo gastado en el mes y cuánto ya está conciliado. Mes sin captura: una línea con la acción. Sin lectura: la general.
+  const apoyo = !resumen ? t('gastos.apoyo')
+    : resumen.n === 0 ? t('din4f.ga_vacio', { mes: etiquetaMes })
+      : t('din4f.ga_frase', { mes: etiquetaMes, total: mxn(resumen.totalCent / 100), n: resumen.n, conciliados: resumen.conciliados });
+
+  // Gráficas en gris y solo con algún gasto en la ventana: sin captura, la cifra y la tabla ya lo dicen.
+  const graficas = gastos.estado !== 'ok' || gastos.dato.length === 0 ? [] : [
     <Tarjeta key="mes" titulo={t('gastos.g_por_mes')} estado={gastos.estado === 'ok' ? 'ok' : gastos.estado === 'error' ? 'error' : 'vacio'} mensaje={t('bo.no_disponible')} detalle={t('gastos.g_sin_dato_detalle')} reintentar>
       <Columnas
         datos={mesesGrafica.map((m) => ({ etiqueta: `${m.periodo.slice(5, 7)}/${m.periodo.slice(2, 4)}`, valor: m.totalCent === null ? null : m.totalCent / 100 }))}
-        etiqueta={t('gastos.g_por_mes')} formato="mxnCompacto" matiz={2} alto={120} variacion={false} vacio={t('gastos.g_sin_captura')}
+        etiqueta={t('gastos.g_por_mes')} formato="mxnCompacto" tinta="neutra" alto={120} variacion={false} vacio={t('gastos.g_sin_captura')}
       />
       <p className="adm-din-nota">{t('gastos.g_por_mes_nota')}</p>
     </Tarjeta>,
@@ -142,7 +142,7 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
         <p className="adm-din-nota">{t('gastos.g_sin_gastos_mes')}</p>
       ) : (
         <BarList
-          etiqueta={t('gastos.g_por_proveedor')} matiz={2}
+          etiqueta={t('gastos.g_por_proveedor')}
           items={porProveedor.slice(0, 8).map((p) => ({ clave: p.clave, etiqueta: p.etiqueta, valor: p.totalCent / 100, texto: mxn(p.totalCent / 100) }))}
         />
       )}
@@ -151,7 +151,7 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
 
   return (
     <EsqueletoPanelCifras
-      titulo={t('pul9.h_gastos')} apoyo={t('gastos.apoyo')} etiquetaCifras={t('gastos.c_etiqueta')}
+      titulo={t('pul9.h_gastos')} apoyo={apoyo} etiquetaCifras={t('gastos.c_etiqueta')}
       avisos={avisos} cifras={cifras} graficas={graficas} variante="8-4"
     >
       <Tarjeta

@@ -988,4 +988,8 @@ export const admin_backoffice: Record<keyof typeof admin_backofficeEs, string> =
   'din4f.df_titulo': 'Tax details',
   'din4f.df_con_rfc': 'RFC {rfc} under {razon}: the tax pieces are now evaluated.',
   'din4f.df_sin_rfc': 'Likida’s own RFC is still missing: {n} tax pieces are waiting for these details.',
+  'din4f.ga_frase': '{mes}: {total} in recorded expenses ({n}); reconciled with the bank: {conciliados}.',
+  'din4f.ga_vacio': 'No expenses in {mes}: record the first one below, in «Record an expense».',
+  'din4f.cn_frase': 'Active contractors: {n}; on commission without a current fee CFDI: {sin}.',
+  'din4f.cn_vacio': 'No contractors recorded: add them below, in «Register a contractor», when you hire.',
 };

@@ -990,4 +990,9 @@ export const admin_backoffice = {
   'din4f.df_titulo': 'Datos fiscales',
   'din4f.df_con_rfc': 'RFC {rfc} a nombre de {razon}: las piezas fiscales ya se evalúan.',
   'din4f.df_sin_rfc': 'Hoy falta el RFC propio de Likida: {n} piezas fiscales esperan estos datos.',
+  // Fase 4f: Gastos y Contratistas abren con la cifra real de hoy.
+  'din4f.ga_frase': '{mes}: {total} en gastos registrados ({n}); conciliados con el banco: {conciliados}.',
+  'din4f.ga_vacio': 'Sin gastos en {mes}: el primero se registra abajo, en «Registrar un gasto».',
+  'din4f.cn_frase': 'Contratistas activos: {n}; a comisión sin CFDI de honorarios vigente: {sin}.',
+  'din4f.cn_vacio': 'Sin contratistas registrados: se dan de alta abajo, en «Registrar un contratista», al contratar.',
 } as const;
