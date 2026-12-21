@@ -516,7 +516,7 @@ describe('fundraising: las cifras reales, y la lista de las que no existen', () 
     respuestas.set('prospecto', [{ data: [], error: null }]);
     await correrAgenteDireccionBandeja('fundraising', 'cron', HOY);
     expect(excluidos).toEqual(expect.arrayContaining([
-      ['tenant', 'nombre like', 'DEMO %'], ['liquidacion', 'tenant.nombre like', 'DEMO %'], ['suscripcion', 'tenant.nombre like', 'DEMO %'],
+      ['tenant', 'nombre ilike', 'DEMO %'], ['liquidacion', 'tenant.nombre ilike', 'DEMO %'], ['suscripcion', 'tenant.nombre ilike', 'DEMO %'],
     ]));
     // N2 (re-auditoría 1-dic-2026): `plan = 'demo'` también lo tiene la flota real en prueba; ya no es criterio de exclusión.
     expect(excluidos.filter(([, c]) => c === 'plan' || c === 'tenant.plan')).toEqual([]);

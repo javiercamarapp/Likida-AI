@@ -982,7 +982,7 @@ async function contar(tabla: string, etiqueta: string, columnaTenant: string): P
     .from(tabla)
     .select(esTenant ? 'id' : 'id, tenant!inner(nombre)', { count: 'exact', head: true })
     .neq(columnaTenant, tenantDemo())
-    .not(esTenant ? 'nombre' : 'tenant.nombre', 'like', PATRON_LIKE_CUENTA_DEMO);
+    .not(esTenant ? 'nombre' : 'tenant.nombre', 'ilike', PATRON_LIKE_CUENTA_DEMO);
   const { count, error } = await acotada(q, etiqueta);
   if (error) throw new Error(`${etiqueta}: ${error.message}`);
   if (typeof count !== 'number') throw new Error(`${etiqueta}: PostgREST no devolvió el conteo — no se afirma un 0 que nadie midió.`);
@@ -1012,7 +1012,7 @@ async function leerSuscripciones(): Promise<{ suscripciones: Suscripciones; trun
     .from('suscripcion')
     .select('estado, plan_clave, plan:plan_clave(precio_mensual, precio_iva_incluido), tenant!inner(nombre)', { count: 'exact' })
     .neq('tenant_id', tenantDemo())
-    .not('tenant.nombre', 'like', PATRON_LIKE_CUENTA_DEMO) // C20/N2: ni las cuentas DEMO (por nombre, no por plan)
+    .not('tenant.nombre', 'ilike', PATRON_LIKE_CUENTA_DEMO) // C20/N2: ni las cuentas DEMO (por nombre, no por plan)
     .order('id')
     .limit(2_000), 'direccion.fundraising.suscripciones');
   if (error) throw new Error(`leerSuscripciones: ${error.message}`);

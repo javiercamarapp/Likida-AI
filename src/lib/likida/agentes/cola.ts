@@ -714,7 +714,7 @@ export async function urgentesVencidas(minutos = 10): Promise<number> {
       .eq('estado', 'pendiente')
       .eq('prioridad', 'urgente')
       .lte('creado_en', corte);
-    if (soloDemo) q = q.like('tenant.nombre', PATRON_LIKE_CUENTA_DEMO);
+    if (soloDemo) q = q.ilike('tenant.nombre', PATRON_LIKE_CUENTA_DEMO);
     const { count, error } = await q;
     if (error) throw new Error(`urgentesVencidas: ${error.message}`);
     if (typeof count !== 'number') throw new Error('urgentesVencidas: la base no devolvió el conteo');
