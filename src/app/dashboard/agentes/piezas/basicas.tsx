@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { infoDe, type InfoClave } from '@/app/ui-v2/info-catalogo';
 import { leerResultado, type ResultadoUI } from '@/app/ui-v2/componentes/aviso-resultado';
-import { BotonReintentar } from './cliente';
+import { BotonReintentar, TextoAg } from './cliente';
 import { cx } from '@/app/ui-v2/componentes/clases';
 import { numero } from '@/lib/formato';
 import { FilaKpi, Kpi, SinDato } from '@/app/ui-proto/piezas';
@@ -44,7 +44,7 @@ export function BotonEnlace({ variante = 'secondary', tamano = 'md', icono, href
 }
 
 export function Icono({ icono: Glifo, tam = 16, className, etiqueta }: { icono: LucideIcon; tam?: number; className?: string; etiqueta?: string }) {
-  return <Glifo width={tam} height={tam} strokeWidth={1.8} className={cx('ag-ic', className)} focusable="false" {...(etiqueta ? { role: 'img', 'aria-label': etiqueta } : { 'aria-hidden': true })} />;
+  return <Glifo width={tam} height={tam} strokeWidth={1.75} className={cx('ag-ic', className)} focusable="false" {...(etiqueta ? { role: 'img', 'aria-label': etiqueta } : { 'aria-hidden': true })} />;
 }
 
 // ── Insignias ────────────────────────────────────────────────────────────
@@ -72,11 +72,11 @@ export function Aviso({ tono = 'info', titulo, children, acciones }: { tono?: To
     </div>
   );
 }
-export function AvisoCompacto({ tono = 'info', resumen, mas, etiquetaMas = 'Ver más' }: { tono?: TonoAviso; resumen: ReactNode; mas?: ReactNode; etiquetaMas?: string }) {
+export function AvisoCompacto({ tono = 'info', resumen, mas, etiquetaMas }: { tono?: TonoAviso; resumen: ReactNode; mas?: ReactNode; etiquetaMas?: string }) {
   return (
     <Aviso tono={tono}>
       {resumen}
-      {mas ? <details className="ag-mas"><summary>{etiquetaMas}</summary><div>{mas}</div></details> : null}
+      {mas ? <details className="ag-mas"><summary>{etiquetaMas ?? <TextoAg k="ver_mas" />}</summary><div>{mas}</div></details> : null}
     </Aviso>
   );
 }
@@ -94,7 +94,7 @@ export function LineaEstado({ tono, children, accion, testId }: { tono?: 'ok' | 
 }
 
 // ── Vacíos y errores ─────────────────────────────────────────────────────
-export function EstadoVacio({ titulo, children, accion, icono }: { titulo: string; children?: ReactNode; accion?: ReactNode; icono?: LucideIcon; contenido?: boolean; pantalla?: boolean }) {
+export function EstadoVacio({ titulo, children, accion, icono }: { titulo: ReactNode; children?: ReactNode; accion?: ReactNode; icono?: LucideIcon; contenido?: boolean; pantalla?: boolean }) {
   return (
     <div className="vacio-box" role="status">
       {icono ? <Icono icono={icono} tam={22} className="ic" /> : null}
@@ -105,8 +105,8 @@ export function EstadoVacio({ titulo, children, accion, icono }: { titulo: strin
   );
 }
 export const VacioAgente = EstadoVacio;
-export function EstadoError({ titulo = 'No disponible ahora', children, reintentar }: { titulo?: string; children?: ReactNode; reintentar?: boolean; compacto?: boolean }) {
-  return <Aviso tono="error" acciones={reintentar ? <BotonReintentar /> : null}>{titulo}. {children ?? 'No es cero: la consulta no respondió a tiempo.'}</Aviso>;
+export function EstadoError({ titulo, children, reintentar }: { titulo?: string; children?: ReactNode; reintentar?: boolean; compacto?: boolean }) {
+  return <Aviso tono="error" acciones={reintentar ? <BotonReintentar /> : null}>{titulo ?? <TextoAg k="no_disponible" />}. {children ?? <TextoAg k="no_es_cero" />}</Aviso>;
 }
 
 // ── Tarjetas y plegables ─────────────────────────────────────────────────
@@ -120,6 +120,7 @@ export function Tarjeta({ titulo, info, acciones, estado = 'ok', mensaje, detall
   const ayuda = info ? infoDe(info) : null;
   return (
     <section className={cx('card', sinRelleno && estado === 'ok' && 'flush', 'ag-card')} id={id}>
+      {/* sin-info: la explicación del catálogo va en el `title` del propio encabezado */}
       <div className="card-h"><h3 title={ayuda ? `${ayuda.titulo}: ${ayuda.queEs}` : undefined}>{titulo}</h3>{acciones}</div>
       <div className="card-b">
         {estado === 'vacio' ? <EstadoVacio titulo={mensaje ?? titulo} icono={iconoVacio} accion={accionVacio}>{detalle}</EstadoVacio>
@@ -197,7 +198,7 @@ export function TablaBase<T>({ etiqueta, columnas, filas, idFila, vacio, filaEle
   /** Cabecera propia (orden por URL): la usa `TablaLista`. */
   cabecera?: (c: ColumnaBase<T>) => { nodo: ReactNode; aria: 'ascending' | 'descending' | 'none' } | null;
 }) {
-  if (filas.length === 0) return <EstadoVacio titulo={vacio?.titulo ?? 'Sin filas'} accion={vacio?.accion}>{vacio?.texto}</EstadoVacio>;
+  if (filas.length === 0) return <EstadoVacio titulo={vacio?.titulo ?? <TextoAg k="sin_filas" />} accion={vacio?.accion}>{vacio?.texto}</EstadoVacio>;
   return (
     <div className="tbl-w ag-tbl" role="region" aria-label={etiqueta} tabIndex={0}>
       <table className="tbl">

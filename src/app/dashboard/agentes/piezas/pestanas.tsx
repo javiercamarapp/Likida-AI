@@ -1,7 +1,6 @@
 import { Pestanas } from '@/app/ui-proto/piezas';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
-import { etiquetaNav } from '@/lib/i18n/nav';
 import { getT } from '@/lib/i18n/servidor';
 import { sufijoTenant } from '../../sufijo';
 
@@ -11,23 +10,23 @@ const C = '/dashboard/agentes/conductores';
 const V = '/dashboard/agentes/vigia';
 export const PESTANAS_AGENTE = {
   vigia: [
-    { id: 'bandeja', nombre: 'Bandeja', href: `${V}/bandeja` },
-    { id: 'avisos', nombre: 'Avisos', href: `${V}/avisos` },
-    { id: 'historial', nombre: 'Historial', href: `${V}/historial` },
+    { id: 'bandeja', clave: 'nav.n.bandeja', href: `${V}/bandeja` },
+    { id: 'avisos', clave: 'nav.n.avisos', href: `${V}/avisos` },
+    { id: 'historial', clave: 'nav.n.historial', href: `${V}/historial` },
   ],
   conductores: [
-    { id: 'seguimiento', nombre: 'Seguimiento', href: C },
-    { id: 'conversaciones', nombre: 'Conversaciones', href: `${C}/conversaciones` },
-    { id: 'estadias', nombre: 'Estadías', href: `${C}/estadias` },
-    { id: 'sitios', nombre: 'Sitios', href: `${C}/sitios` },
-    { id: 'asistencia', nombre: 'Asistencia y emergencias', href: '/dashboard/asistencia' },
-    { id: 'configuracion', nombre: 'Configuración', href: `${C}/configuracion` },
+    { id: 'seguimiento', clave: 'nav.n.seguimiento', href: C },
+    { id: 'conversaciones', clave: 'nav.n.conversaciones', href: `${C}/conversaciones` },
+    { id: 'estadias', clave: 'nav.n.estadias', href: `${C}/estadias` },
+    { id: 'sitios', clave: 'nav.n.sitios', href: `${C}/sitios` },
+    { id: 'asistencia', clave: 'nav.n.asistencia-y-emergencias', href: '/dashboard/asistencia' },
+    { id: 'configuracion', clave: 'nav.n.configuracion', href: `${C}/configuracion` },
   ],
   comprobantes: [
-    { id: 'facturas', nombre: 'Facturas', href: '/dashboard/agentes/facturas' },
-    { id: 'cobranza', nombre: 'Cobranza', href: '/dashboard/agentes/cobranza' },
-    { id: 'proveedores', nombre: 'Proveedores', href: '/dashboard/agentes/proveedores' },
-    { id: 'sat', nombre: 'SAT', href: '/dashboard/descarga-sat' },
+    { id: 'facturas', clave: 'nav.n.facturas', href: '/dashboard/agentes/facturas' },
+    { id: 'cobranza', clave: 'nav.n.cobranza', href: '/dashboard/agentes/cobranza' },
+    { id: 'proveedores', clave: 'nav.n.proveedores', href: '/dashboard/agentes/proveedores' },
+    { id: 'sat', clave: 'nav.n.sat', href: '/dashboard/descarga-sat' },
   ],
 } as const;
 export type Ficha = keyof typeof PESTANAS_AGENTE;
@@ -40,6 +39,6 @@ export async function PestanasAgente({ ficha, activa, sp, rol, tenantId, conteos
   const [perfil, tr] = await Promise.all([perfilDeTenant(tenantId), getT('shell')]);
   const sufijo = sufijoTenant(sp);
   const items = PESTANAS_AGENTE[ficha].filter((p) => puedeVerRuta(rol, p.href, perfil))
-    .map((p) => ({ href: `${p.href}${sufijo}`, nombre: etiquetaNav(tr, p.nombre), n: conteos[p.id], activo: p.id === activa }));
-  return items.length > 1 ? <Pestanas items={items} etiqueta={etiquetaNav(tr, 'Agentes')} /> : null;
+    .map((p) => ({ href: `${p.href}${sufijo}`, nombre: tr.t(p.clave), n: conteos[p.id], activo: p.id === activa }));
+  return items.length > 1 ? <Pestanas items={items} etiqueta={tr.t('nav.n.agentes')} /> : null;
 }

@@ -3,7 +3,7 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Send } from 'lucide-react';
-import { AvisoCompacto, Boton, Icono, Tooltip } from '@/app/ui-v2/componentes';
+import { AvisoCompacto, Boton, Icono, Tooltip } from '@/app/dashboard/agentes/piezas';
 import './agentes.css';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
@@ -39,12 +39,12 @@ export function BotonPrueba({ mandarPrueba, canalListo }: {
   const [estado, accion] = useActionState(mandarPrueba, null);
 
   return (
-    <div className="rv-ag-prueba">
-      <div className="rv-ag-prueba__fila">
+    <div className="ag-pila">
+      <div className="row">
         <form action={accion}>
           <BotonMandar apagado={!canalListo} />
         </form>
-        <p className="rv-ag-notif__nota">{t('ch.comprueba_que_estos_avisos_llegan_de')}</p>
+        <p className="ag-nota">{t('ch.comprueba_que_estos_avisos_llegan_de')}</p>
       </div>
       {estado?.enviado && <AvisoCompacto tono="ok" resumen={estado.enviado} />}
       {estado?.error && <AvisoCompacto tono="error" resumen={estado.error} />}
@@ -58,7 +58,7 @@ function BotonMandar({ apagado }: { apagado: boolean }) {
   // Disponible: secundario blanco con borde (Rovaq). No disponible de verdad: «No disponible ahora» punteado, que se lee como lo que es
   // y no como un secundario gris que parece apagado sin estarlo.
   const boton = apagado ? (
-    <Boton type="submit" variante="secondary" tamano="sm" disabled className="rv-ag-no-disponible">
+    <Boton type="submit" variante="secondary" tamano="sm" disabled>
       {t('f26d2.boton.no_disponible')}
     </Boton>
   ) : (

@@ -2,7 +2,7 @@ import './agentes.css';
 import type { CorridaRegistrada } from '@/lib/likida/agentes/corridas';
 import { duracionLegible } from '@/lib/likida/agentes/corridas';
 import { fechaHoraMx } from '@/lib/formato';
-import { Disclosure, EstadoError, StatusChip, TablaBase, type ColumnaBase, type TonoEstado } from '@/app/ui-v2/componentes';
+import { Disclosure, EstadoError, StatusChip, TablaBase, type ColumnaBase, type TonoEstado } from '@/app/dashboard/agentes/piezas';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 
 /**
@@ -35,7 +35,7 @@ const columnasTr = (t: TResto = T_RESTO_ES): readonly ColumnaBase<CorridaRegistr
       return (
         <>
           <StatusChip tono={e.tono}>{e.rotulo}</StatusChip>
-          {c.error ? <span className="rv-ag-error">{c.error}</span> : null}
+          {c.error ? <span className="ag-error">{c.error}</span> : null}
         </>
       );
     },

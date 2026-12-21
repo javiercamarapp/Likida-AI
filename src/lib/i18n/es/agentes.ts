@@ -1,5 +1,15 @@
 // Namespace «agentes»: paneles de los agentes del cliente (liquidación, peajes, carta porte, conductores, vigía, cobranza, proveedores, facturas). Fuente de verdad en español; `en/agentes.ts` lo espeja.
 export const agentes = {
+  'ag.ui.reintentar': 'Reintentar',
+  'ag.ui.aplicar': 'Aplicar',
+  'ag.ui.limpiar': 'Limpiar',
+  'ag.ui.anterior': 'Anterior',
+  'ag.ui.siguiente': 'Siguiente',
+  'ag.ui.ver_mas': 'Ver más',
+  'ag.ui.sin_filas': 'Sin registros',
+  'ag.ui.no_disponible': 'No disponible ahora',
+  'ag.ui.no_es_cero': 'No es cero: la consulta no respondió a tiempo.',
+  'ag.ui.buscar': 'Buscar',
   'ag.co.avisos': 'Avisos y actividad del agente',
   'ag.co.recepcion': 'Recepción por correo y entrega al contador',
   'ag.titulo.conductores': 'Apoyo a conductores',

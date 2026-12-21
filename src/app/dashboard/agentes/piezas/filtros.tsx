@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Chips } from '@/app/ui-proto/piezas';
 import { ariaSort, clavesTabla, hrefConParams, leerEstadoTabla, ordenarFilas, paginarFilas, siguienteOrden, type ParamsURL, type ValorOrden } from '@/app/ui-v2/datos/estado-tabla';
 import { numero } from '@/lib/formato';
+import { FechaRango, TextoAg } from './cliente';
 import { Boton, EstadoVacio, TablaBase, type ColumnaBase } from './basicas';
 
 /** La barra de filtros (`.toolbar`): formulario GET; los parámetros de contexto viajan ocultos. */
@@ -16,8 +17,8 @@ export function BarraFiltros({ accion, ocultos, etiqueta = 'Filtros', limpiarHre
     <form action={accion} className="toolbar" aria-label={etiqueta}>
       {pares.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       {children}
-      {buscar ? <Boton type="submit">Aplicar</Boton> : null}
-      {nActivos > 0 && limpiarHref ? <Link href={limpiarHref} className="btn btn-g btn-sm" scroll={false}>Limpiar</Link> : null}
+      {buscar ? <Boton type="submit"><TextoAg k="aplicar" /></Boton> : null}
+      {nActivos > 0 && limpiarHref ? <Link href={limpiarHref} className="btn btn-g btn-sm" scroll={false}><TextoAg k="limpiar" /></Link> : null}
     </form>
   );
 }
@@ -45,8 +46,8 @@ export function BarraPeriodo({ etiqueta = 'Periodo y filtros', periodo, cajon, a
           {(cajon.ocultos ?? []).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           {cajon.periodo ? (
             <>
-              <input className="inp ag-fecha" type="date" name={cajon.periodo.nombreDesde ?? 'desde'} defaultValue={cajon.periodo.desde ?? ''} aria-label={cajon.periodo.etiquetaDesde ?? 'Desde'} title={cajon.periodo.etiquetaDesde ?? 'Desde'} />
-              <input className="inp ag-fecha" type="date" name={cajon.periodo.nombreHasta ?? 'hasta'} defaultValue={cajon.periodo.hasta ?? ''} aria-label={cajon.periodo.etiquetaHasta ?? 'Hasta'} title={cajon.periodo.etiquetaHasta ?? 'Hasta'} />
+              <FechaRango cual="desde" nombre={cajon.periodo.nombreDesde} valor={cajon.periodo.desde} etiqueta={cajon.periodo.etiquetaDesde} />
+              <FechaRango cual="hasta" nombre={cajon.periodo.nombreHasta} valor={cajon.periodo.hasta} etiqueta={cajon.periodo.etiquetaHasta} />
             </>
           ) : null}
           {(cajon.campos?.items ?? []).map((c) => c.tipo === 'texto' || !c.opciones
@@ -56,8 +57,8 @@ export function BarraPeriodo({ etiqueta = 'Periodo y filtros', periodo, cajon, a
                 {c.opciones.map((o) => <option key={o.valor} value={o.valor}>{o.valor === '' ? `${c.etiqueta}: ${o.rotulo.toLowerCase()}` : o.rotulo}</option>)}
               </select>
             ))}
-          <Boton type="submit">Aplicar</Boton>
-          {cajon.nActivos > 0 ? <Link href={cajon.limpiarHref} className="btn btn-g" scroll={false}>Limpiar</Link> : null}
+          <Boton type="submit"><TextoAg k="aplicar" /></Boton>
+          {cajon.nActivos > 0 ? <Link href={cajon.limpiarHref} className="btn btn-g" scroll={false}><TextoAg k="limpiar" /></Link> : null}
         </form>
       ) : null}
       {accion ? <><span className="sp" />{accion}</> : null}
@@ -73,7 +74,7 @@ export function TablaLista<T>({ etiqueta, columnas, filas, idFila, vacio, base, 
   vacio?: { titulo: string; texto?: ReactNode; accion?: ReactNode }; base: string; params: ParamsURL; orden?: 'local' | { inicial: { orden: string; dir: 'asc' | 'desc' } };
   paginacion?: { tamano: number }; prefijo?: string; pie?: ReactNode; atributosFila?: (fila: T) => Record<`data-${string}`, string | undefined>;
 }) {
-  if (filas.length === 0) return <EstadoVacio titulo={vacio?.titulo ?? 'Sin registros'} accion={vacio?.accion}>{vacio?.texto}</EstadoVacio>;
+  if (filas.length === 0) return <EstadoVacio titulo={vacio?.titulo ?? <TextoAg k="sin_filas" />} accion={vacio?.accion}>{vacio?.texto}</EstadoVacio>;
   const inicial = typeof orden === 'object' ? orden.inicial : undefined;
   const ordenables = orden ? columnas.filter((c) => c.valor).map((c) => c.id) : [];
   const e = leerEstadoTabla(params, { ordenables, inicial, prefijo });
@@ -99,9 +100,9 @@ export function TablaLista<T>({ etiqueta, columnas, filas, idFila, vacio, base, 
         }} />
       {pag && pag.paginas > 1 ? (
         <nav className="row ag-pie" aria-label={etiqueta}>
-          <span className="muted sm">{numero(pag.desde)}–{numero(pag.hasta)} de {numero(pag.total)}</span><span className="sp" />
-          {pag.pagina > 1 ? <Link className="btn btn-s btn-sm" href={hrefPagina(pag.pagina - 1)} scroll={false}>Anterior</Link> : null}
-          {pag.pagina < pag.paginas ? <Link className="btn btn-s btn-sm" href={hrefPagina(pag.pagina + 1)} scroll={false}>Siguiente</Link> : null}
+          <span className="muted sm">{numero(pag.desde)}–{numero(pag.hasta)} / {numero(pag.total)}</span><span className="sp" />
+          {pag.pagina > 1 ? <Link className="btn btn-s btn-sm" rel="prev" href={hrefPagina(pag.pagina - 1)} scroll={false}><TextoAg k="anterior" /></Link> : null}
+          {pag.pagina < pag.paginas ? <Link className="btn btn-s btn-sm" rel="next" href={hrefPagina(pag.pagina + 1)} scroll={false}><TextoAg k="siguiente" /></Link> : null}
         </nav>
       ) : null}
       {pie ? <div className="ag-pie muted sm">{pie}</div> : null}

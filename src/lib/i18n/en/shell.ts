@@ -3,6 +3,8 @@ import type { shell as shellEs } from '../es/shell';
 // «shell» en inglés (US). El tipo exige EXACTAMENTE las claves de es: una que falte o sobre no compila. Glosario:
 // scratchpad/i18n/GLOSARIO.md («Cerrar sesión» = Sign out).
 export const shell: Record<keyof typeof shellEs, string> = {
+  'nav.n.historial': 'History',
+  'nav.n.asistencia-y-emergencias': 'Assistance and emergencies',
   'pie.org.titulo': 'Organization',
   'pie.org.sinDato': 'No data',
   'pie.org.sinOrganizacion': 'No organization',

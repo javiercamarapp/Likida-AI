@@ -1,4 +1,4 @@
-import { Disclosure } from '@/app/ui-v2/componentes';
+import { Disclosure } from '@/app/dashboard/agentes/piezas';
 import './agentes.css';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
 import { correoConfigurado, enviarCorreo } from '@/lib/correo/enviar';

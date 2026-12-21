@@ -2,6 +2,16 @@ import type { agentes as agentesEs } from '../es/agentes';
 
 // «agentes» en inglés (US). El tipo exige EXACTAMENTE las claves de es. Términos fiscales (CFDI, Carta Porte, SAT, PAC) según GLOSARIO.md.
 export const agentes: Record<keyof typeof agentesEs, string> = {
+  'ag.ui.reintentar': 'Retry',
+  'ag.ui.aplicar': 'Apply',
+  'ag.ui.limpiar': 'Clear',
+  'ag.ui.anterior': 'Previous',
+  'ag.ui.siguiente': 'Next',
+  'ag.ui.ver_mas': 'See more',
+  'ag.ui.sin_filas': 'No records',
+  'ag.ui.no_disponible': 'Not available right now',
+  'ag.ui.no_es_cero': 'It is not zero: the query did not respond in time.',
+  'ag.ui.buscar': 'Search',
   'ag.co.avisos': 'Agent alerts and activity',
   'ag.co.recepcion': 'Email intake and accountant delivery',
   'ag.titulo.conductores': 'Driver support',

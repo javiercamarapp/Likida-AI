@@ -2,6 +2,8 @@
 // compilador exige las mismas claves. Los nombres del menú viven como `nav.n.<slug>` (ver nav.ts).
 export const shell = {
   // Pie del sidebar: organización
+  'nav.n.historial': 'Historial',
+  'nav.n.asistencia-y-emergencias': 'Asistencia y emergencias',
   'pie.org.titulo': 'Organización',
   'pie.org.sinDato': 'Sin dato',
   'pie.org.sinOrganizacion': 'Sin organización',

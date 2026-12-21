@@ -3,6 +3,8 @@
 import { cloneElement, isValidElement, useActionState, useId, useState, useTransition } from 'react';
 import type { InputHTMLAttributes, ReactElement, ReactNode, Ref, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { useRouter } from 'next/navigation';
+import { useT } from '@/lib/i18n/proveedor';
+import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { Paperclip } from 'lucide-react';
 import { Cajon } from '@/app/ui-proto/capas';
 import { DialogoConfirmar as DialogoMotor } from '@/app/ui-v2/componentes/confirmar';
@@ -16,11 +18,16 @@ import { AvisoResultado, Boton, clasesBoton } from './basicas';
 
 type PropsInput = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'children'>;
 
+/** Un texto fijo de estas piezas en el idioma activo: lo usan las que se pintan en el servidor. */
+export function TextoAg({ k }: { k: 'reintentar' | 'aplicar' | 'limpiar' | 'anterior' | 'siguiente' | 'ver_mas' | 'sin_filas' | 'no_disponible' | 'no_es_cero' }) {
+  return <>{useT('agentes', agentesEs).t(`ag.ui.${k}`)}</>;
+}
+
 /** «Reintentar» desde el servidor: vuelve a pedir los datos de la página. */
 export function BotonReintentar() {
   const router = useRouter();
   const [pendiente, empezar] = useTransition();
-  return <Boton tamano="sm" loading={pendiente} onClick={() => empezar(() => router.refresh())}>Reintentar</Boton>;
+  return <Boton tamano="sm" loading={pendiente} onClick={() => empezar(() => router.refresh())}><TextoAg k="reintentar" /></Boton>;
 }
 
 function Marca({ tipo, etiqueta, ayuda, id, className, ...resto }: PropsInput & { tipo: 'checkbox' | 'radio'; etiqueta: ReactNode; ayuda?: ReactNode }) {
@@ -96,7 +103,7 @@ function ControlArchivo({ nombre, textoBoton, id, className, entradaRef, ...inpu
   return (
     <div className={cx('ag-archivo', className)}>
       <input {...input} ref={entradaRef} id={id} type="file" className="sr" />
-      <label htmlFor={id} className="btn btn-s btn-sm"><Paperclip width={14} height={14} strokeWidth={1.8} aria-hidden />{textoBoton}</label>
+      <label htmlFor={id} className="btn btn-s btn-sm"><Paperclip width={14} height={14} strokeWidth={1.75} aria-hidden />{textoBoton}</label>
       <span className="muted sm">{nombre || 'Sin archivo seleccionado'}</span>
     </div>
   );
@@ -104,25 +111,36 @@ function ControlArchivo({ nombre, textoBoton, id, className, entradaRef, ...inpu
 
 // ── Filtros (`.toolbar`): formulario GET; elegir aplica ───────────────────
 export interface OpcionFiltro { valor: string; rotulo: string; href?: string }
-export function FiltroOpciones({ etiqueta, opciones, valor, nombre, onCambio, deshabilitado }: {
-  etiqueta: string; opciones: readonly OpcionFiltro[]; valor: string; porDefecto?: string; nombre?: string; onCambio?: (v: string) => void; deshabilitado?: boolean;
-}) {
+type PropsOpciones = { etiqueta: string; opciones: readonly OpcionFiltro[]; valor: string; porDefecto?: string; nombre?: string; onCambio?: (v: string) => void; deshabilitado?: boolean };
+/** Con destinos propios navega; dentro de un formulario, elegir lo envía. */
+export function FiltroOpciones(p: PropsOpciones) {
+  return !p.onCambio && p.opciones.some((o) => o.href) ? <OpcionesConDestino {...p} /> : <SelectorOpciones {...p} />;
+}
+function OpcionesConDestino(p: PropsOpciones) {
   const router = useRouter();
+  return <SelectorOpciones {...p} alElegir={(v) => { const href = p.opciones.find((o) => o.valor === v)?.href; if (href) router.push(href, { scroll: false }); }} />;
+}
+function SelectorOpciones({ etiqueta, opciones, valor, nombre, onCambio, alElegir, deshabilitado }: PropsOpciones & { alElegir?: (v: string) => void }) {
   const comunes = {
     name: nombre, disabled: deshabilitado, className: 'sel', 'aria-label': etiqueta,
     onChange: (e: React.ChangeEvent<HTMLSelectElement>) => {
-      const v = e.currentTarget.value;
-      if (onCambio) { onCambio(v); return; }
-      const href = opciones.find((o) => o.valor === v)?.href;
-      if (href) router.push(href, { scroll: false }); else e.currentTarget.form?.requestSubmit();
+      const elegir = onCambio ?? alElegir;
+      if (elegir) elegir(e.currentTarget.value); else e.currentTarget.form?.requestSubmit();
     },
   };
   // La opción «todos» se rotula con el nombre del filtro: sin eso, tres selectores dirían los tres «Todos».
   const hijos = opciones.map((o) => <option key={o.valor} value={o.valor}>{o.valor === '' ? `${etiqueta}: ${o.rotulo.toLowerCase()}` : o.rotulo}</option>);
   return onCambio ? <select {...comunes} value={valor}>{hijos}</select> : <select key={valor} {...comunes} defaultValue={valor}>{hijos}</select>;
 }
-export function FiltroBusqueda({ nombre, valor, placeholder = 'Buscar', etiqueta = 'Buscar', maxLength = 80 }: { nombre: string; valor?: string; placeholder?: string; etiqueta?: string; maxLength?: number }) {
-  return <input className="inp" type="search" name={nombre} defaultValue={valor ?? ''} placeholder={placeholder} aria-label={etiqueta} maxLength={maxLength} />;
+export function FiltroBusqueda({ nombre, valor, placeholder, etiqueta, maxLength = 80 }: { nombre: string; valor?: string; placeholder?: string; etiqueta?: string; maxLength?: number }) {
+  const buscar = useT('agentes', agentesEs).t('ag.ui.buscar');
+  return <input className="inp" type="search" name={nombre} defaultValue={valor ?? ''} placeholder={placeholder ?? buscar} aria-label={etiqueta ?? placeholder ?? buscar} maxLength={maxLength} />;
+}
+
+/** Una fecha del rango de la barra, con su nombre accesible en el idioma activo. */
+export function FechaRango({ cual, nombre, valor, etiqueta }: { cual: 'desde' | 'hasta'; nombre?: string; valor?: string | null; etiqueta?: string }) {
+  const propia = useT('agentes', agentesEs).t(`cobranza.estrategia.${cual}`);
+  return <input className="inp ag-fecha" type="date" name={nombre ?? cual} defaultValue={valor ?? ''} aria-label={etiqueta ?? propia} title={etiqueta ?? propia} />;
 }
 
 // ── Capas ────────────────────────────────────────────────────────────────
