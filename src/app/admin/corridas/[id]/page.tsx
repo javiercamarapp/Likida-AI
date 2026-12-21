@@ -127,14 +127,10 @@ export default async function TrazaCorridaPage({
         /* ── El costo de IA, con su supuesto a la vista ── */
         <Tarjeta key="costo" titulo={t('corridas_id.costo_de_ia_en_la_ventana_2')} estado={costo ? 'ok' : 'vacio'} mensaje={t('corridas_id.no_se_puede_correlacionar_2')} detalle={costoNoDisponible ?? t('corridas_id.el_costo_de_esta_corrida_no')}>
           {costo ? (
-            <>
-              <ul className="adm-sis-lista">
+            <ul className="adm-sis-lista">
                 <li>{rico(t('corridas_id.e0_llamadas_al_modelo_e0'), { e0: (x) => <span>{x}</span> })}<span>{numero(costo.llamadas, idioma)}</span></li>
                 <li>{rico(t('corridas_id.e0_tokens_entrada_salida_e0_e1', { numero: numero(costo.tokensIn, idioma), numero2: numero(costo.tokensOut, idioma) }), { e0: (x) => <span>{x}</span>, e1: (x) => <span>{x}</span> })}</li>
-                <li>{rico(t('corridas_id.e0_costo_e0'), { e0: (x) => <span>{x}</span> })}<span>{usd(costo.costoUsd)}</span></li>
-              </ul>
-              <p className="adm-sis-nota">{t('corridas_id.cifra_honesta_con_su_supuesto_son')}</p>
-            </>
+            </ul>
           ) : null}
         </Tarjeta>,
       ]}
@@ -147,7 +143,6 @@ export default async function TrazaCorridaPage({
           ) : null}
           <BotonEnlace href="/admin/conversaciones" variante="secondary" tamano="sm">{t('whatsapp_infra.conversaciones_de_whatsapp')}</BotonEnlace>
         </div>
-        <p className="adm-sis-nota">{t('corridas_id.abrir_el_panel_de_una_flota', { flota })}</p>
       </Tarjeta>
     </PantallaCorrida>
   );
