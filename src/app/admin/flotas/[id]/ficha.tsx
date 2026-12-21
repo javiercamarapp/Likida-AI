@@ -58,7 +58,6 @@ export function Ficha360({
   agenteChofer?: { habilitado: boolean; razon: 'habilitado' | 'apagado' | 'compuerta_ilegible' };
   accionAgenteChofer?: AccionDeForma; t?: TrDe<'admin_flotas'>;
 }) {
-  const id = f.tenant.id;
 
   const resumen = (
     <div className="rv-pila">

@@ -7,7 +7,7 @@ import {
 } from '@/lib/admin/bitacora';
 import { fechaHoraMx, hoyMx, numero } from '@/lib/formato';
 import {
-  Aviso, BarraFiltros, BotonEnlace, EstadoError, FiltroBusqueda, Tarjeta, FiltroOpciones, StatusChip, hrefConParams,
+  Aviso, BarraFiltros, BotonEnlace, EstadoError, FiltroBusqueda, FiltroOpciones, StatusChip, hrefConParams,
   type OpcionFiltro,
 } from '@/app/ui-v2/componentes';
 import { TablaLista, type ColumnaTabla } from '@/app/ui-v2/datos';
