@@ -15,7 +15,6 @@ export const PISTAS_EN: Readonly<Record<string, PistaEn>> = {
   '/dashboard/agentes/carta-porte/configuracion': { titulo: 'Output settings', texto: 'How the template goes out to the customer’s system and what the agent does when something is missing.' },
   '/dashboard/agentes/vigia/historial': { titulo: 'Customer groups and history', texto: 'Mark the WhatsApp groups of your critical customers and upload the exported chat to see what they ask most.' },
   '/dashboard/agentes/vigia/programa': { titulo: 'Dispatch schedule', texto: 'Upload the schedule file so the agent can notify your customers.' },
-  '/dashboard/agentes/vigia/importacion': { titulo: 'Import status', texto: 'Each trip’s status is derived from the file you upload. If the file does not say it, neither does this screen.' },
   '/dashboard/agentes/vigia/sin-atender': { titulo: 'Unattended conversations', texto: 'What your customers asked and nobody answered, per the exported chats you uploaded. Not real time.' },
   '/dashboard/agentes/vigia/bandeja': { titulo: 'Attention inbox', texto: 'Your customers\' chats by priority: who answers them, how long they have gone unanswered and the full thread.' },
   '/dashboard/agentes/vigia/avisos': { titulo: 'Trip notices', texto: 'The agent drafts the notices for your customers. Confirm, edit or discard them before they go out.' },

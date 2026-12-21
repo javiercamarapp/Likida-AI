@@ -1,4 +1,4 @@
-import { ENTRADAS_DASHBOARD, type Entrada, type Item } from '../rutas';
+import { ENTRADAS_DASHBOARD, type Entrada, type Item, type Pestana } from '../rutas';
 import { puedeVerRuta, agenteProximamenteDeRuta, type PerfilTenant, type AgenteCliente } from '@/lib/auth/visibilidad';
 import { LayoutGrid } from 'lucide-react';
 
@@ -51,7 +51,9 @@ const porClave = (clave: string): Entrada => {
 export function entradaParaRol(
   e: Entrada, rol: string, perfil?: PerfilTenant | null, proximos: readonly AgenteCliente[] = [],
 ): Item | null {
-  const visibles = e.pestanas.filter((t) => (!t.soloConPerfil || perfil) && puedeVerRuta(rol, t.href, perfil));
+  const visibles = e.pestanas.filter((t) => (!t.soloConPerfil || perfil) && puedeVerRuta(rol, t.href, perfil))
+    // Las pantallas que cuelgan de la pestaña (`incluye`) también se recortan por rol: ninguna se ofrece para rebotar.
+    .map((t) => (t.incluye ? { ...t, incluye: t.incluye.filter((s) => puedeVerRuta(rol, s.href, perfil)) } : t));
   if (visibles.length === 0) return null;
   // «Próximamente» por flota (1038): la entrada se sigue viendo, con la etiqueta, pero sin pestañas ni enlace al contenido.
   const prox = agenteProximamenteDeRuta(visibles[0].href, proximos);
@@ -140,7 +142,26 @@ export function hrefsDelMenu(menu: MenuV2): string[] {
 
 /** Todas las rutas que el menú alcanza: la de cada entrada y la de cada una de sus pestañas visibles (sin repetir). */
 export function hrefsConPestanas(menu: MenuV2): string[] {
-  return [...new Set(todosLosItems(menu).flatMap((i) => [i.href, ...(i.pestanas ?? []).map((p) => p.href)]))];
+  return [...new Set(todosLosItems(menu).flatMap((i) => [i.href, ...(i.pestanas ?? []).flatMap(rutasDePestana)]))];
+}
+
+/** La ruta de la pestaña y las de las pantallas que cuelgan de ella (`incluye`). */
+export function rutasDePestana(p: Pestana): string[] {
+  return [p.href, ...(p.incluye ?? []).map((s) => s.href)];
+}
+
+/** ¿La ruta abierta es esta ruta o una pantalla bajo ella? `/dashboard` y `/admin` solo en la raíz exacta. */
+function bajo(pathname: string, h: string): boolean {
+  return pathname === h || (h !== '/dashboard' && h !== '/admin' && pathname.startsWith(`${h}/`));
+}
+
+/** La pestaña encendida para la ruta abierta: la de la coincidencia MÁS LARGA entre su ruta y las que cuelgan de ella. */
+export function pestanaActual(pathname: string, pestanas: readonly Pestana[]): Pestana | undefined {
+  let mejor: { largo: number; p: Pestana } | undefined;
+  for (const p of pestanas) for (const h of rutasDePestana(p)) {
+    if (bajo(pathname, h) && (!mejor || h.length > mejor.largo)) mejor = { largo: h.length, p };
+  }
+  return mejor?.p;
 }
 
 /**
@@ -151,9 +172,8 @@ export function hrefsConPestanas(menu: MenuV2): string[] {
 export function hrefActivo(pathname: string, menu: MenuV2): string | null {
   let mejor: { largo: number; href: string } | null = null;
   for (const it of todosLosItems(menu)) {
-    for (const h of [it.href, ...(it.pestanas ?? []).map((p) => p.href)]) {
-      const coincide = pathname === h || (h !== '/dashboard' && h !== '/admin' && pathname.startsWith(`${h}/`));
-      if (coincide && (mejor === null || h.length > mejor.largo)) mejor = { largo: h.length, href: it.href };
+    for (const h of [it.href, ...(it.pestanas ?? []).flatMap(rutasDePestana)]) {
+      if (bajo(pathname, h) && (mejor === null || h.length > mejor.largo)) mejor = { largo: h.length, href: it.href };
     }
   }
   if (mejor === null && /^\/dashboard\/[0-9a-f-]{8,}$/i.test(pathname)) {

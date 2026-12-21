@@ -16,7 +16,7 @@ import { SECCIONES, FUERA_DEL_MENU, TODAS_LAS_RUTAS } from '../../app/admin/ruta
 
 function nombresDelShell(): Set<string> {
   const n = new Set<string>(['Resumen', 'Inicio', 'Cuenta']);
-  for (const e of ENTRADAS_DASHBOARD) { n.add(e.nombre); e.pestanas.forEach((p) => n.add(p.nombre)); }
+  for (const e of ENTRADAS_DASHBOARD) { n.add(e.nombre); e.pestanas.forEach((p) => { n.add(p.nombre); (p.incluye ?? []).forEach((s) => n.add(s.nombre)); }); }
   for (const rol of ['superadmin', 'flota_admin', 'contador', 'encargado', 'nomina']) {
     for (const perfil of [undefined, 'cinco_agentes' as const]) {
       const m = menuPorPerfil(rol, perfil);

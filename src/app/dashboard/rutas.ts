@@ -43,7 +43,14 @@ export type Pestana = {
   href: string; nombre: string; conteo?: number | null; atencion?: boolean;
   /** Solo existe para una flota CON perfil (`cinco_agentes`): sin perfil esa pantalla no es para ella y el menú no la ofrece. */
   soloConPerfil?: boolean;
+  /**
+   * Pantallas que CUELGAN de esta pestaña sin ser pestaña (máximo 5 por entrada): al abrirlas se enciende esta pestaña y su entrada,
+   * y ⌘K las ofrece como «Entrada · nombre». Así «Sin atender» vive dentro de Bandeja y el directorio de emergencias dentro de Ayuda en ruta.
+   */
+  incluye?: readonly SubRuta[];
 };
+/** Una pantalla que cuelga de una pestaña (ver `Pestana.incluye`). */
+export type SubRuta = { href: string; nombre: string };
 export type Item = {
   href: string; nombre: string; Icono: typeof LayoutGrid; pestanas?: readonly Pestana[];
   /** El agente en «Próximamente» para la flota (1038): el menú lo enseña con la etiqueta y SIN enlace. Ausente = opera. */
@@ -249,7 +256,7 @@ export type Entrada = Item & {
 function entrada(clave: string, grupo: GrupoEntrada, nombre: string, Icono: Item['Icono'], pestanas: readonly Pestana[], alias?: readonly string[]): Entrada {
   return { clave, grupo, nombre, Icono, pestanas, href: pestanas[0].href, ...(alias ? { alias } : {}) };
 }
-const p = (href: string, nombre: string): Pestana => ({ href, nombre });
+const p = (href: string, nombre: string, incluye?: readonly SubRuta[]): Pestana => ({ href, nombre, ...(incluye ? { incluye } : {}) });
 
 export const ENTRADAS_DASHBOARD: readonly Entrada[] = [
   // Inicio (2): los dos van arriba, sin título de grupo.
@@ -293,14 +300,20 @@ export const ENTRADAS_DASHBOARD: readonly Entrada[] = [
     p('/dashboard/agentes/carta-porte', 'Panel'), p('/dashboard/carta-porte', 'Viajes'), p('/dashboard/carta-porte/documentos', 'Documentos'),
     p('/dashboard/timbrado', 'Timbrado'), p('/dashboard/agentes/carta-porte/catalogo', 'Catálogo'),
   ], ['cfdi', 'timbrar', 'complemento', 'borrador', 'documentos de clientes', 'carta porte automática']),
-  // Servicio al cliente (Vigía): siete pestañas a cuatro. «Sin atender» cuelga de Bandeja, «Programa» de Avisos y la importación se retiró del cliente.
+  // Servicio al cliente (Vigía): siete pestañas a cuatro. «Sin atender» cuelga de Bandeja y «Programa» de Avisos (se encienden con ellas y
+  // ⌘K las ofrece); la importación se retiró del cliente (`RETIRADAS_DEL_CLIENTE`).
   entrada('servicio-cliente', 'automatizacion', 'Servicio al cliente', Headset, [
-    p('/dashboard/agentes/vigia', 'Panel'), p('/dashboard/agentes/vigia/bandeja', 'Bandeja'), p('/dashboard/agentes/vigia/avisos', 'Avisos'), p('/dashboard/agentes/vigia/historial', 'Histórico'),
-  ], ['vigía', 'vigia', 'atención a clientes']),
-  // Apoyo a conductores: junta Conductor y Comunicación con operadores; «Ayuda en ruta» (mesa de control y directorio de emergencias) vive aquí.
+    p('/dashboard/agentes/vigia', 'Panel'),
+    p('/dashboard/agentes/vigia/bandeja', 'Bandeja', [{ href: '/dashboard/agentes/vigia/sin-atender', nombre: 'Sin atender' }]),
+    p('/dashboard/agentes/vigia/avisos', 'Avisos', [{ href: '/dashboard/agentes/vigia/programa', nombre: 'Programa' }]),
+    p('/dashboard/agentes/vigia/historial', 'Histórico'),
+  ], ['vigía', 'vigia', 'atención a clientes', 'sin atender', 'programa de despacho']),
+  // Apoyo a conductores: junta Conductor y Comunicación con operadores en cinco pestañas. Panel = hitos, escalación del viaje no aceptado y
+  // accesos a Jornada y Convenios; Conversaciones = órdenes por WhatsApp; «Ayuda en ruta» = mesa de control con el directorio de emergencias dentro.
   entrada('comunicacion', 'automatizacion', 'Apoyo a conductores', MessagesSquare, [
     p('/dashboard/agentes/conductores', 'Panel'), p('/dashboard/agentes/conductores/conversaciones', 'Conversaciones'), p('/dashboard/agentes/conductores/estadias', 'Estadías'),
-    p('/dashboard/asistencia', 'Ayuda en ruta'), p('/dashboard/emergencias', 'Directorio'), p('/dashboard/agentes/conductores/configuracion', 'Configuración'),
+    p('/dashboard/asistencia', 'Ayuda en ruta', [{ href: '/dashboard/emergencias', nombre: 'Directorio' }]),
+    p('/dashboard/agentes/conductores/configuracion', 'Configuración'),
   ], ['conductores', 'comunicación con operadores', 'comunicacion con operadores', 'hitos', 'avisos a choferes', 'emergencias', 'grúa', 'siniestro', 'incidencias', 'whatsapp del operador']),
   entrada('comprobantes', 'automatizacion', 'Comprobantes y facturas', ReceiptText, [
     p('/dashboard/agentes/facturas', 'Facturas'), p('/dashboard/agentes/cobranza', 'Seguimiento'), p('/dashboard/agentes/proveedores', 'Proveedores'),
