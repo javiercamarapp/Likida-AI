@@ -12,6 +12,7 @@ import { analizarHistorial } from '@/lib/likida/vigia/historial/analisis';
 import { pendientesDeHistorial } from '@/lib/likida/vigia/historial/pendientes';
 import { leerClientesParaGrupo, leerGrupos, leerMensajesHistorial, leerRespuestasRapidas } from '@/lib/likida/vigia/historial/repo';
 import { altaClienteRapidaPanel, altaGrupoPanel, aprobarRespuestaRapidaPanel, borrarGrupoPanel, criticoGrupoPanel, importarLotePanel, retirarRespuestaRapidaPanel, type EntradaLote } from '@/lib/likida/vigia/historial/acciones';
+import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import { sufijoTenant } from '../../../sufijo';
 import { VistaHistorialVigia } from './vista';
 import type { ResultadoGrupos } from './formas';
@@ -145,6 +146,7 @@ export default async function PaginaHistorialVigia({ searchParams }: { searchPar
 
   return (
     <VistaHistorialVigia
+      pestanas={<PestanasAgente ficha="vigia" activa="historial" sp={sp} rol={rol} tenantId={tenantId} />}
       sufijo={sufijoTenant(sp)} grupos={grupos} clientes={clientes} reporte={reporte} pendientes={pendientes} grupoElegido={grupoElegido} truncado={datos?.truncado ?? false}
       umbralMin={umbralMin} puedeEditar={puedeAdministrar(rol)} puedeAprobar={['superadmin', 'flota_admin', 'encargado'].includes(rol)} rapidas={rapidas} standby={standby}
       acciones={{ altaCliente, alta, critico, borrar, importar, aprobarRapida, retirarRapida }}

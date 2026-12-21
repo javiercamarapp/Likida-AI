@@ -7,8 +7,8 @@ import { configApagada } from '@/lib/likida/vigia/tipos';
 
 // T-A4-26: el bloque «A quién avisa cuando no hay dato». El dueño edita; quien solo mira ve el teléfono enmascarado y ningún correo.
 
-const noop = (async () => null) as AccionesVigia['decidir'];
-const acciones: AccionesVigia = { decidir: noop, conversacion: noop, config: noop, alta: noop, contacto: noop, director: noop, servicio: noop };
+const noop = (async () => null) as AccionesVigia['config'];
+const acciones: AccionesVigia = { config: noop, alta: noop, contacto: noop, director: noop, servicio: noop };
 const base = (extra: Partial<DatosTablero> = {}): DatosTablero => ({
   config: { ...configApagada('t1'), habilitado: true },
   conversaciones: [], pendientes: [], fallidos: [], contactos: [], eventos: [],

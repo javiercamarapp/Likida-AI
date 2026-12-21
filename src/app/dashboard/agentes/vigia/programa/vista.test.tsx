@@ -45,7 +45,7 @@ describe('pantalla de carga del programa (vista)', () => {
   });
 
   it('el enlace de regreso conserva el sufijo de tenant', () => {
-    expect(pintar({ sufijo: '?tenant=abc' })).toContain('href="/dashboard/agentes/vigia?tenant=abc"');
+    expect(pintar({ sufijo: '?tenant=abc' })).toContain('href="/dashboard/agentes/vigia/avisos?tenant=abc"');
   });
 
   it('el formulario avisa que el xlsx todavía no se lee', () => {

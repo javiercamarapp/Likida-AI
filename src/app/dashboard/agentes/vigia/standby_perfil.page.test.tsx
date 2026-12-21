@@ -44,8 +44,8 @@ const Historial = (await import('./historial/page')).default;
 
 type Acc = Record<string, (p: null, f: FormData) => Promise<{ ok: boolean; error?: string } | null>>;
 const fd = (c: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(c)) f.append(k, v); return f; };
-const propsTablero = async () => (await Tablero({ searchParams: Promise.resolve({}) })) as ReactElement<{ acciones: Acc; standby: boolean }>;
-const propsHistorial = async () => (await Historial({ searchParams: Promise.resolve({}) })) as ReactElement<{ acciones: Acc; standby: boolean; rapidas: unknown }>;
+const propsTablero = async () => (await Tablero({ searchParams: Promise.resolve({ ajustes: '1' }) })) as ReactElement<{ acciones: Acc; standby: boolean }>;
+const propsHistorial = async () => (await Historial({ searchParams: Promise.resolve({ ajustes: '1' }) })) as ReactElement<{ acciones: Acc; standby: boolean; rapidas: unknown }>;
 const cfg = (modo: string) => fd({ habilitado: 'on', modoAprobacion: modo, autoenviarMinAprobaciones: '5', slaRespuestaMin: '30', escalarNivel2Min: '60', retencionDias: '180' });
 
 beforeEach(() => { vi.clearAllMocks(); });

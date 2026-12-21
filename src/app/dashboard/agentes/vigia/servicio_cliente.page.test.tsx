@@ -28,7 +28,7 @@ const ID = '12345678-1234-4234-8234-123456789abc';
 const fd = (campos: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(campos)) f.append(k, v); return f; };
 type Acc = (p: null, f: FormData) => Promise<{ ok: boolean; mensaje?: string; error?: string } | null>;
 async function servicio(): Promise<Acc> {
-  const el = (await Pagina({ searchParams: Promise.resolve({}) })) as ReactElement<{ acciones: { servicio: Acc } }>;
+  const el = (await Pagina({ searchParams: Promise.resolve({ ajustes: '1' }) })) as ReactElement<{ acciones: { servicio: Acc } }>;
   return el.props.acciones.servicio;
 }
 const ok = { nombre: 'Ana Pérez', telefono: '2899900001', correo: '', clienteId: '', activo: 'on' };

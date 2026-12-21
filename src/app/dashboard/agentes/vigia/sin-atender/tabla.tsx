@@ -1,6 +1,7 @@
 import { fechaHoraMx, numero } from '@/lib/formato';
-import '../vigia.css';
-import { Chip, EstadoVacio, TablaBase, type ColumnaBase } from '@/app/ui-v2/componentes';
+import {
+  Chip, type ColumnaBase, EstadoVacio, TablaBase,
+} from '@/app/dashboard/agentes/piezas';
 import type { AlertaSinAtender, MotivoSinAtender } from '@/lib/likida/vigia/sin_atender_aviso/motor';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
@@ -18,7 +19,7 @@ export function duracion(min: number): string {
 const columnasTr = (tx: TAgentes = TR_ES.t): readonly ColumnaBase<AlertaSinAtender>[] => ([
   { id: 'grupo', titulo: tx('cartaporte.vista.grupo'), principal: true, celda: (a) => <>{a.chatNombre}{a.critico ? <> <Chip tono="warn">{tx('rest.critico')}</Chip></> : null}</> },
   { id: 'prioridad', titulo: tx('rest.prioridad'), celda: (a) => <Chip tono={a.nivel === 'alta' ? 'bad' : 'neutral'}>{a.nivel === 'alta' ? tx('rest.alta') : tx('rest.normal')}</Chip> },
-  { id: 'espera', titulo: tx('rest.sin_respuesta'), celda: (a) => <>{duracion(a.antiguedadMin)}{' '}{ricoT(tx('rest.e0_plazo_e0', { duracion: duracion(a.umbralAplicadoMin) }), { e0: (c) => <span className="rv-vg__faint">{c}</span> })}</> },
+  { id: 'espera', titulo: tx('rest.sin_respuesta'), celda: (a) => <>{duracion(a.antiguedadMin)}{' '}{ricoT(tx('rest.e0_plazo_e0', { duracion: duracion(a.umbralAplicadoMin) }), { e0: (c) => <span className="muted">{c}</span> })}</> },
   { id: 'motivo', titulo: tx('rest.motivo'), celda: (a) => a.motivos.map((m) => motivoTr(tx)[m]).join(', ') },
   { id: 'turno', titulo: tx('rest.turno'), celda: (a) => turnoTr(tx)[a.turno] },
   {
@@ -26,7 +27,7 @@ const columnasTr = (tx: TAgentes = TR_ES.t): readonly ColumnaBase<AlertaSinAtend
     celda: (a) => (
       <>
         {fechaHoraMx(a.ultimoEn)}
-        {a.vistaPrevia ? <span className="rv-vg__bloquear rv-vg__muted">{a.vistaPrevia}</span> : null}
+        {a.vistaPrevia ? <span className="ag-sub muted">{a.vistaPrevia}</span> : null}
       </>
     ),
   },

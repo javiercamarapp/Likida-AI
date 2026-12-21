@@ -1,8 +1,8 @@
 'use client';
 
-import '../vigia.css';
-import { AvisoResultado, Aviso as AvisoV2, Boton, CampoArchivo, CampoTexto, Icono, TablaBase, Tarjeta, type ColumnaBase } from '@/app/ui-v2/componentes';
-import Link from 'next/link';
+import {
+  Aviso as AvisoV2, AvisoResultado, Boton, BotonEnlace, CampoArchivo, CampoTexto, type ColumnaBase, Icono, PantallaAgente, TablaBase, Tarjeta,
+} from '@/app/dashboard/agentes/piezas';
 import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Upload } from 'lucide-react';
@@ -10,8 +10,6 @@ import { recortarRellenoCsv, TOPE_SUBIDA_BYTES } from './recortar_relleno';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { type TAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
-import { rico as ricoT } from '@/lib/i18n/rico';
-import { MarcoConfigAgente } from '@/app/dashboard/agentes/marco-config';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LA PANTALLA DE CARGA DEL PROGRAMA DE DESPACHO (Agente 4, T-A4-07).
@@ -122,13 +120,13 @@ function FormaSubir({ accion }: { accion: AccionPrograma }) {
     despachar(fd);
   }
   return (
-    <div className="rv-vg__pila">
-      <form action={preparar} className="rv-vg__pila">
-        <div className="rv-vg__cuad">
+    <div className="ag-pila">
+      <form action={preparar} className="ag-pila">
+        <div className="ag-cuad">
           <CampoTexto etiqueta={tx('rest.terminal')} name="terminal" required maxLength={40} placeholder={tx('rest.por_ejemplo_gdl')} autoComplete="off" />
           <CampoArchivo etiqueta={tx('rest.archivo_del_programa_csv_hasta_mb', { v: TOPE_ARCHIVO_PROGRAMA_BYTES / (1024 * 1024) })} name="archivo" required accept=".csv,.txt,text/csv" />
         </div>
-        <p className="rv-vg__nota">{tx('rest.sube_el_archivo_completo_del_dia')}</p>
+        <p className="ag-nota">{tx('rest.sube_el_archivo_completo_del_dia')}</p>
         <div><Enviar /></div>
       </form>
       {local && <Aviso>{local}</Aviso>}
@@ -141,7 +139,7 @@ function FormaSubir({ accion }: { accion: AccionPrograma }) {
 export function Salida({ estado, tx = TR_ES.t }: { estado: ResultadoPrograma; tx?: TAgentes }) {
   if (estado && !estado.ok) return <AvisoResultado estado={estado} />;
   if (estado?.ok) return <Resultado resumen={estado.resumen} />;
-  return <p className="rv-vg__nota" data-testid="vacio">{vacioTr(tx)}</p>;
+  return <p className="ag-nota" data-testid="vacio">{vacioTr(tx)}</p>;
 }
 
 function Resultado({ resumen: r }: { resumen: ResumenPrograma }) {
@@ -154,9 +152,9 @@ function Resultado({ resumen: r }: { resumen: ResumenPrograma }) {
     { id: 'conaviso', titulo: tx('rest.con_aviso'), alinear: 'der', celda: (d) => miles(d.conAviso) },
   ];
   return (
-    <div className="rv-vg__pila" aria-live="polite">
+    <div className="ag-pila" aria-live="polite">
       <Tarjeta titulo={tx('rest.que_entendi')} info="vigia_programa.entendi">
-        <div className="rv-vg__pila--s">
+        <div className="ag-pila--s">
           <p>{tx('rest.lei_de_en_la_terminal', { miles: miles(r.leidas), plural: plural(r.leidas, tx('rest.w_fila'), tx('rest.w_filas')), miles2: miles(r.dias), plural2: plural(r.dias, tx('rest.w_dia'), tx('rest.w_dias')), terminal: r.terminal })}{r.totalDescartadas > 0
               ? tx('rest.no_se_pudieron_leer', { miles: miles(r.totalDescartadas) })
               : ' Todas se pudieron leer.'}
@@ -168,24 +166,24 @@ function Resultado({ resumen: r }: { resumen: ResumenPrograma }) {
               + (g.desaparecidas > 0 ? tx('rest.en_el_archivo_las_deje_ocultas', { miles: miles(g.desaparecidas), plural: plural(g.desaparecidas, tx('rest.w_ya_no_viene'), tx('rest.w_ya_no_vienen')) }) : '')}
           </p>
           {r.sinFecha > 0 ? (
-            <p className="rv-vg__nota" data-tono="bad">{tx('rest.no_tenian_fecha_de_seccion_y_2', { miles: miles(r.sinFecha), plural: plural(r.sinFecha, tx('rest.w_fila'), tx('rest.w_filas')) })}</p>
+            <p className="ag-nota" data-tono="bad">{tx('rest.no_tenian_fecha_de_seccion_y_2', { miles: miles(r.sinFecha), plural: plural(r.sinFecha, tx('rest.w_fila'), tx('rest.w_filas')) })}</p>
           ) : null}
         </div>
       </Tarjeta>
 
       {r.avisosArchivo.length > 0 ? (
-        <ul className="rv-vg__bullets" aria-label={tx('rest.avisos_del_archivo')}>
+        <ul className="ag-puntos" aria-label={tx('rest.avisos_del_archivo')}>
           {r.avisosArchivo.map((a, i) => <li key={i}>{a}</li>)}
         </ul>
       ) : null}
 
       {r.descartadas.length > 0 ? (
         <Tarjeta titulo={tx('rest.lo_que_descarte')} info="vigia_programa.descarte">
-          <ul className="rv-vg__bullets">
+          <ul className="ag-puntos">
             {r.descartadas.map((d) => <li key={d.lineaCsv}>{tx('rest.linea_del_archivo', { miles: miles(d.lineaCsv) })}{' '}{motivos(tx)[d.motivo] ?? tx('rest.no_se_pudo_entender')}.</li>)}
           </ul>
           {r.totalDescartadas > r.descartadas.length ? (
-            <p className="rv-vg__micro">{tx('rest.y_mas_2', { miles: miles(r.totalDescartadas - r.descartadas.length) })}</p>
+            <p className="ag-micro">{tx('rest.y_mas_2', { miles: miles(r.totalDescartadas - r.descartadas.length) })}</p>
           ) : null}
         </Tarjeta>
       ) : null}
@@ -196,16 +194,16 @@ function Resultado({ resumen: r }: { resumen: ResumenPrograma }) {
 
       {r.filasConAviso.length > 0 ? (
         <Tarjeta titulo={tx('rest.filas_que_conviene_revisar')} info="vigia_programa.revisar">
-          <ul className="rv-vg__lista rv-vg__nota">
+          <ul className="ag-lista ag-nota">
             {r.filasConAviso.map((f) => (
               <li key={f.lineaCsv}>
-                <span className="rv-vg__medio">{tx('rest.linea_2')}{' '}{miles(f.lineaCsv)}{f.fecha ? ` (${dia(f.fecha)})` : ''}:</span>{' '}
+                <span className="ag-medio">{tx('rest.linea_2')}{' '}{miles(f.lineaCsv)}{f.fecha ? ` (${dia(f.fecha)})` : ''}:</span>{' '}
                 {f.avisos.join(' ')}
               </li>
             ))}
           </ul>
           {r.totalConAviso > r.filasConAviso.length ? (
-            <p className="rv-vg__micro">{tx('rest.y_filas_mas_con_aviso', { miles: miles(r.totalConAviso - r.filasConAviso.length) })}</p>
+            <p className="ag-micro">{tx('rest.y_filas_mas_con_aviso', { miles: miles(r.totalConAviso - r.filasConAviso.length) })}</p>
           ) : null}
         </Tarjeta>
       ) : null}
@@ -213,7 +211,9 @@ function Resultado({ resumen: r }: { resumen: ResumenPrograma }) {
   );
 }
 
-export function VistaProgramaVigia({ sufijo, puedeEscribir, vigiaEncendido, accion }: {
+export function VistaProgramaVigia({ pestanas, sufijo, puedeEscribir, vigiaEncendido, accion }: {
+  /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
+  pestanas?: React.ReactNode;
   sufijo: string;
   /** Solo quien opera el despacho sube el archivo; el resto mira. */
   puedeEscribir: boolean;
@@ -223,26 +223,25 @@ export function VistaProgramaVigia({ sufijo, puedeEscribir, vigiaEncendido, acci
 }) {
   const { t: tx } = useT('agentes', agentesEs);
   return (
-    <MarcoConfigAgente titulo={tx('rest.programa_de_despacho')} apoyo={tx('rest.sube_el_archivo_del_programa_de')}>
-      <nav aria-label={tx('rest.volver')}>{ricoT(tx('rest.e0_volver_a_servicio_al_cliente'), { e0: (c) => <Link href={`/dashboard/agentes/vigia${sufijo}`} className="rv-vg__enlace">{c}</Link> })}</nav>
-
+    <PantallaAgente pestanas={pestanas} titulo={tx('vigia.vista.servicio_al_cliente')} apoyo={tx('rest.sube_el_archivo_del_programa_de')}
+      acciones={<BotonEnlace tamano="sm" href={`/dashboard/agentes/vigia/avisos${sufijo}`}>{tx('rest.volver_a_los_avisos')}</BotonEnlace>}>
       {vigiaEncendido === false ? (
         <AvisoV2 tono="warn">{tx('rest.el_vigia_esta_apagado_el_programa')}</AvisoV2>
       ) : null}
       {vigiaEncendido === null ? (
-        <p className="rv-vg__nota">{tx('rest.no_pude_confirmar_si_el_vigia')}</p>
+        <p className="ag-nota">{tx('rest.no_pude_confirmar_si_el_vigia')}</p>
       ) : null}
 
       <Tarjeta titulo={tx('rest.subir_el_programa_del_dia')} info="vigia_programa.subir">
         {puedeEscribir ? (
           <FormaSubir accion={accion} />
         ) : (
-          <div className="rv-vg__pila">
-            <p className="rv-vg__nota">{tx('rest.solo_el_dueno_o_el_encargado_7')}</p>
-            <p className="rv-vg__nota" data-testid="vacio">{vacioTr(tx)}</p>
+          <div className="ag-pila">
+            <p className="ag-nota">{tx('rest.solo_el_dueno_o_el_encargado_7')}</p>
+            <p className="ag-nota" data-testid="vacio">{vacioTr(tx)}</p>
           </div>
         )}
       </Tarjeta>
-    </MarcoConfigAgente>
+    </PantallaAgente>
   );
 }

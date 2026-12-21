@@ -198,16 +198,16 @@ describe('bandeja (BA): tira de 2 y UNA tarjeta de lista', () => {
   it('pendientes en cero dice «Al día»; sin contar dice «—» y nunca 0; sin ningún aviso no hay tira de ceros', () => {
     expect(pintar([aviso({ estado: 'enviado' })], { pendientes: 0 })).toContain('Nadie espera una decisión');
     const vacio = pintar([], { pendientes: 0 });
-    expect(vacio).not.toContain('rv-kpi__valor');
+    expect(vacio).not.toContain('class="kpi');
     expect(vacio).toContain('Sin avisos de viaje en los últimos días');
     const sin = pintar([aviso()], { pendientes: null });
-    expect(sin).toContain('Sin lectura');
-    expect(sin).not.toMatch(/rv-kpi__valor">0</);
+    expect(sin).toContain('sin dato');
+    expect(sin).not.toMatch(/class="kpi-v"[^>]*>0</);
   });
   it('los avisos van en una sola tarjeta «Avisos» y el vacío es punteado', () => {
     const h = pintar([aviso()], { pendientes: 1 });
-    expect((h.match(/<h2 class="rv-tarjeta__titulo">/g) ?? []).length).toBe(1);
-    expect(pintar([], { pendientes: 0 })).toContain('rv-ag-vacio');
+    expect((h.match(/<section class="card/g) ?? []).length).toBe(1);
+    expect(pintar([], { pendientes: 0 })).toContain('vacio-box');
   });
   it('el programa del Vigía se alcanza desde el encabezado de Avisos', () => {
     expect(pintar([], { pendientes: 0 })).toContain('href="/dashboard/agentes/vigia/programa"');

@@ -2,8 +2,9 @@
 
 import type { ReactNode } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
-import { Boton, Drawer, Icono, useAbrirPorUrl } from '@/app/ui-v2/componentes';
-import '../vigia.css';
+import {
+  Boton, Drawer, Icono, useAbrirPorUrl,
+} from '@/app/dashboard/agentes/piezas';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // «CONFIGURACIÓN DE TU FLOTA» de «sin atender» como en Rovaq (tabla maestra → la configuración no va incrustada en la lista): un botón secundario en la cabecera

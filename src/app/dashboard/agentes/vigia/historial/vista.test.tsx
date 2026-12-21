@@ -49,7 +49,7 @@ describe('grupos e histórico del Vigía (pantalla)', () => {
     expect(html).toMatch(/<input[^>]*type="file"[^>]*multiple|<input[^>]*multiple[^>]*type="file"/);
     expect(html.match(/name="equipo"/g)).toHaveLength(1);
     expect(html).toContain('El sistema solo lee el texto de los mensajes');
-    expect(html).toContain('/dashboard/agentes/vigia/sin-atender');
+    expect(html).toContain('/dashboard/agentes/vigia/bandeja?origen=exportados');
   });
 
   it('quien no es dueño ve los grupos pero ningún formulario ni botón de cambio', () => {

@@ -3,8 +3,9 @@
 import { useActionState, useId, useState } from 'react';
 import { Mail, Search } from 'lucide-react';
 import { CAMPO_FLOTA_PINTADA } from '@/lib/auth/flota_cambio';
-import '../vigia.css';
-import { AvisoResultado, Boton as BotonV2, CampoTexto, Drawer, Icono } from '@/app/ui-v2/componentes';
+import {
+  AvisoResultado, Boton as BotonV2, CampoTexto, Drawer, Icono,
+} from '@/app/dashboard/agentes/piezas';
 import type { EstadoRevisionUI, ResultadoEnvioUI } from '@/lib/likida/vigia/sin_atender_aviso/acciones';
 import { TablaSinAtender } from './tabla';
 import { useT } from '@/lib/i18n/proveedor';
@@ -27,8 +28,8 @@ export function FormaRevision({ revisar, enviar, flota, puedeEnviar, inicial }: 
   const abierto = apertura !== null && apertura.revision === revision;
   const setAbierto = (v: boolean) => setApertura(v ? { revision } : null);
   return (
-    <div className="rv-vg__pila">
-      <div className="rv-vg__linea">
+    <div className="ag-pila">
+      <div className="row">
         <BotonV2 type="button" variante="secondary" tamano="sm" aria-haspopup="dialog" icono={<Icono icono={Search} tam={14} />} onClick={() => setAbierto(true)}>{tx('f26d5.vg.ajustes_revision')}</BotonV2>
       </div>
       <Drawer
@@ -47,9 +48,9 @@ export function FormaRevision({ revisar, enviar, flota, puedeEnviar, inicial }: 
           </>
         )}
       >
-        <form id={idForma} action={despacharRevision} className="rv-vg__pila" aria-describedby="sin-atender-aviso-prueba">
+        <form id={idForma} action={despacharRevision} className="ag-pila" aria-describedby="sin-atender-aviso-prueba">
           {flota && <input type="hidden" name={CAMPO_FLOTA_PINTADA} value={flota} />}
-          <p id="sin-atender-aviso-prueba" className="rv-vg__nota">{tx('rest.lo_que_escribas_aqui_es_solo')}</p>
+          <p id="sin-atender-aviso-prueba" className="ag-nota">{tx('rest.lo_que_escribas_aqui_es_solo')}</p>
           <CampoTexto etiqueta={tx('rest.plazo_normal_min')} name="umbralMin" inputMode="numeric" />
           <CampoTexto etiqueta={tx('rest.plazo_de_clientes_criticos_min')} name="umbralCriticoMin" inputMode="numeric" />
           <CampoTexto etiqueta={tx('rest.plazo_de_lo_urgente_min')} name="umbralUrgenteMin" inputMode="numeric" />
@@ -67,9 +68,9 @@ export function FormaRevision({ revisar, enviar, flota, puedeEnviar, inicial }: 
         </form>
       </Drawer>
       {revision === null ? inicial : revision.ok ? (
-        <div className="rv-vg__pila" aria-live="polite">
-          {revision.notas.map((n) => <p key={n} className="rv-vg__nota" data-tono="warn">{n}</p>)}
-          <p className="rv-vg__nota">{tx('rest.resultado_de_esta_revision_no_se')}</p>
+        <div className="ag-pila" aria-live="polite">
+          {revision.notas.map((n) => <p key={n} className="ag-nota" data-tono="warn">{n}</p>)}
+          <p className="ag-nota">{tx('rest.resultado_de_esta_revision_no_se')}</p>
           <TablaSinAtender alertas={revision.resultado.alertas} />
         </div>
       ) : <AvisoResultado estado={revision} />}
