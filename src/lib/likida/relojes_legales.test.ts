@@ -72,6 +72,7 @@ vi.mock('@/lib/supabase/admin', () => ({
         ),
         range: (d: number, h: number) => { rango = [d, h]; return api; },
         like: () => api,
+        ilike: () => api, // idsDeCuentasDemo filtra con ilike desde c886599df (demos «Demo …» sin distinguir mayúsculas)
         limit: (n: number) => { tope = n; tablas.llamadas.push({ tabla, metodo: 'limit', args: [n] }); return api; },
         then: (res: (v: unknown) => unknown) => Promise.resolve(respuesta()).then(res),
       };
