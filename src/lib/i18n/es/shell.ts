@@ -187,6 +187,8 @@ export const shell = {
   'nav.n.sat': 'SAT',
   'nav.n.liquidacion-automatica': 'Liquidación automática',
   'nav.n.conciliacion-de-peajes': 'Conciliación de peajes',
+  'nav.n.apoyo-a-conductores': 'Apoyo a conductores',
+  'nav.n.ayuda-en-ruta': 'Ayuda en ruta',
   'nav.n.carta-porte-automatica': 'Carta Porte automática',
   'nav.n.servicio-al-cliente': 'Servicio al cliente',
   'nav.n.comunicacion-con-operadores': 'Comunicación con operadores',

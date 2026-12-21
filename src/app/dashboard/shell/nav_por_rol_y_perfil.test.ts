@@ -17,22 +17,27 @@ import { paletaDelDashboard, filtrarPaleta } from './paleta-datos';
 const ROLES = ['superadmin', 'flota_admin', 'encargado', 'contador', 'nomina', 'vendedor', 'rol_futuro'] as const;
 const PERFILES: ReadonlyArray<PerfilTenant | null> = [null, 'cinco_agentes'];
 const APP = join(process.cwd(), 'src', 'app');
+/** Retiradas del menú y de ⌘K del cliente (propuesta cerrada del 21-dic-2026, §4): su ruta sigue viva para quien ya la usa por URL. */
+const RETIRADAS_DEL_CLIENTE: ReadonlySet<string> = new Set([
+  '/dashboard/conocimiento', '/dashboard/sesiones-mcp', '/dashboard/llaves-api',
+  '/dashboard/whatsapp', '/dashboard/conversaciones', // la guía y los hilos del chofer viven dentro de «Apoyo a conductores»
+]);
 
 describe('el catálogo de entradas', () => {
-  it('son 26, con clave única y al menos una pestaña', () => {
-    expect(ENTRADAS_DASHBOARD).toHaveLength(26);
-    expect(new Set(ENTRADAS_DASHBOARD.map((e) => e.clave)).size).toBe(26);
+  it('son 24 (rediseño del 21-dic-2026: por tarea, sin «Agente N»), con clave única y al menos una pestaña', () => {
+    expect(ENTRADAS_DASHBOARD).toHaveLength(24);
+    expect(new Set(ENTRADAS_DASHBOARD.map((e) => e.clave)).size).toBe(24);
     for (const e of ENTRADAS_DASHBOARD) expect(e.pestanas.length, e.clave).toBeGreaterThan(0);
   });
 
-  it('el reparto por grupo es el del plan: Inicio 2, Operación 4, Dinero y fiscal 4, Automatización 6, Cuenta 5, Pie 4, Contador 1', () => {
+  it('el reparto por grupo es el de la propuesta cerrada: Inicio 2, Operación 3, Dinero y fiscal 3, Agentes 6, Cuenta 5, Pie 4, Contador 1', () => {
     const cuenta = (g: string) => ENTRADAS_DASHBOARD.filter((e) => e.grupo === g).length;
-    expect(['inicio', 'operacion', 'dinero', 'automatizacion', 'cuenta', 'pie', 'contador'].map(cuenta)).toEqual([2, 4, 4, 6, 5, 4, 1]);
+    expect(['inicio', 'operacion', 'dinero', 'automatizacion', 'cuenta', 'pie', 'contador'].map(cuenta)).toEqual([2, 3, 3, 6, 5, 4, 1]);
   });
 
   it('máximo 6 pestañas por entrada (criterio de diseño: la fila cabe y desplaza a 360 px)', () => {
-    // Servicio al cliente suma la Bandeja de atención (17-nov): 7 pestañas, que la fila de pestañas ya desplaza a 360 px.
-    for (const e of ENTRADAS_DASHBOARD) expect(e.pestanas.length, e.clave).toBeLessThanOrEqual(e.clave === 'servicio-cliente' ? 7 : 6);
+    // El Vigía bajó de siete pestañas a cuatro (Sin atender cuelga de Bandeja; Programa, de Avisos): ya ninguna entrada pasa de seis.
+    for (const e of ENTRADAS_DASHBOARD) expect(e.pestanas.length, e.clave).toBeLessThanOrEqual(6);
   });
 
   it('el href de la entrada es su primera pestaña y ninguna ruta aparece en dos entradas', () => {
@@ -98,7 +103,10 @@ describe.each(ROLES)('rol %s', (rol) => {
       const alcanzables = new Set(hrefsConPestanas(menu));
       // `puesta-en-marcha` (Pasos) es el asistente de las flotas CON perfil; sin perfil la flota usa el Checklist (arranque).
       const exentas = new Set(['/dashboard/integraciones', '/dashboard/contador', ...(perfil ? [] : ['/dashboard/puesta-en-marcha'])]);
-      const escondidas = rutasConocidas().filter((h) => puedeVerRuta(rol, h, perfil) && !alcanzables.has(h) && !exentas.has(h));
+      // Una pantalla que cuelga de la ruta de una pestaña (`/vigia/sin-atender` bajo `/vigia`) se alcanza desde esa pestaña. Las retiradas A
+      // PROPÓSITO del menú del cliente (propuesta cerrada §4) siguen vivas por URL pero ya no se ofrecen; la lista es cerrada y se nombra aquí.
+      const cuelga = (h: string) => [...alcanzables].some((a) => a !== '/dashboard' && h.startsWith(`${a}/`));
+      const escondidas = rutasConocidas().filter((h) => puedeVerRuta(rol, h, perfil) && !alcanzables.has(h) && !exentas.has(h) && !RETIRADAS_DEL_CLIENTE.has(h) && !cuelga(h));
       expect(escondidas, `${rol}/${perfil}`).toEqual([]);
     });
 
@@ -153,20 +161,19 @@ describe('contenido por rol y perfil', () => {
     expect(menu.resumen[0]).toMatchObject({ href: '/dashboard/contador', nombre: 'Resumen' });
   });
 
-  it('el dueño: la entrada «Legal y privacidad» junta Términos, ARCO y Normas; el contador solo Normas', () => {
+  it('el dueño: la entrada «Legal y privacidad» junta Términos y ARCO (sin «Normas», retirada del cliente); el contador ya no la ve', () => {
     const legal = (rol: string) => menuPorPerfil(rol, null).grupos.flatMap((g) => g.items).find((i) => i.nombre === 'Legal y privacidad');
-    expect(legal('flota_admin')?.pestanas?.map((p) => p.nombre)).toEqual(['Términos y mandato', 'ARCO', 'Normas']);
-    expect(legal('contador')?.pestanas?.map((p) => p.nombre)).toEqual(['Normas']);
-    expect(legal('contador')?.href).toBe('/dashboard/conocimiento');
+    expect(legal('flota_admin')?.pestanas?.map((p) => p.nombre)).toEqual(['Términos y mandato', 'ARCO']);
+    expect(legal('contador')).toBeUndefined();
     // ARCO (plazo legal de 20 días hábiles) lo abre el jefe de tráfico, no solo el dueño: la entrada nace en ARCO.
     expect(legal('encargado')?.href).toBe('/dashboard/arco');
   });
 
-  it('cinco_agentes recorta pestañas, no entradas enteras: Viajes pierde Sin viaje; Equipo pierde Jornada y Conversaciones', () => {
+  it('cinco_agentes recorta pestañas, no entradas enteras: Viajes pierde Sin viaje; Equipo conserva Operadores, Unidades y Patios', () => {
     const menu = menuPorPerfil('flota_admin', 'cinco_agentes');
     const items = menu.grupos.flatMap((g) => g.items);
     expect(items.find((i) => i.nombre === 'Viajes')?.pestanas?.map((p) => p.nombre)).toEqual(['Despacho', 'En vivo', 'Mapa', 'Registro']);
-    expect(items.find((i) => i.nombre === 'Equipo')?.pestanas?.map((p) => p.nombre)).toEqual(['Operadores', 'Unidades', 'Patios', 'WhatsApp']);
+    expect(items.find((i) => i.nombre === 'Equipo')?.pestanas?.map((p) => p.nombre)).toEqual(['Operadores', 'Unidades', 'Patios']);
     expect(items.map((i) => i.nombre)).not.toContain('Facturación');
     expect(items.map((i) => i.nombre)).not.toContain('Margen y costos');
   });
@@ -175,8 +182,8 @@ describe('contenido por rol y perfil', () => {
 describe('grupos por propósito del rol (sin perfil)', () => {
   const grupo = (rol: string, nombre: string) => menuPorPerfil(rol, null).grupos.find((g) => g.items.some((i) => i.nombre === nombre))?.titulo;
 
-  it('el jefe de tráfico ve Carta Porte en Operación y no existe para él un grupo «Dinero y fiscal» con una sola entrada', () => {
-    expect(grupo('encargado', 'Carta Porte')).toBe('Operación');
+  it('el jefe de tráfico ve Carta Porte (una sola entrada, bajo Agentes) y no existe para él un grupo «Dinero y fiscal» con una sola entrada', () => {
+    expect(grupo('encargado', 'Carta Porte')).toBe('Agentes');
     expect(menuPorPerfil('encargado', null).grupos.map((g) => g.titulo)).not.toContain('Dinero y fiscal');
   });
 
@@ -186,9 +193,22 @@ describe('grupos por propósito del rol (sin perfil)', () => {
     expect(menuPorPerfil('contador', null).grupos.map((g) => g.titulo)).not.toContain('Operación');
   });
 
-  it('el dueño y el superadmin conservan el reparto del catálogo (Carta Porte en Dinero y fiscal, Viajes en Operación)', () => {
+  it('el contador, que no despacha, ve Carta Porte (Timbrado) junto a su dinero', () => {
+    expect(grupo('contador', 'Carta Porte')).toBe('Dinero y fiscal');
+  });
+
+  it('Carta Porte es UNA sola entrada con Timbrado y Documentos de clientes dentro: ni «Carta Porte automática» ni un segundo «Carta Porte»', () => {
     for (const rol of ['flota_admin', 'superadmin']) {
-      expect(grupo(rol, 'Carta Porte'), rol).toBe('Dinero y fiscal');
+      const nombres = menuPorPerfil(rol, null).grupos.flatMap((g) => g.items.map((i) => i.nombre));
+      expect(nombres.filter((n) => /carta porte/i.test(n)), rol).toEqual(['Carta Porte']);
+      const cp = menuPorPerfil(rol, null).grupos.flatMap((g) => g.items).find((i) => i.nombre === 'Carta Porte');
+      expect(cp?.pestanas?.map((p) => p.nombre), rol).toEqual(['Panel', 'Viajes', 'Documentos', 'Timbrado', 'Catálogo', 'Salida']);
+    }
+  });
+
+  it('el dueño y el superadmin conservan el reparto del catálogo (Carta Porte en Agentes, Viajes en Operación)', () => {
+    for (const rol of ['flota_admin', 'superadmin']) {
+      expect(grupo(rol, 'Carta Porte'), rol).toBe('Agentes');
       expect(grupo(rol, 'Viajes'), rol).toBe('Operación');
     }
   });

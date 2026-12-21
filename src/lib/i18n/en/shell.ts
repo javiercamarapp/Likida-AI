@@ -179,6 +179,8 @@ export const shell: Record<keyof typeof shellEs, string> = {
   'nav.n.sat': 'SAT',
   'nav.n.liquidacion-automatica': 'Automatic settlement',
   'nav.n.conciliacion-de-peajes': 'Toll reconciliation',
+  'nav.n.apoyo-a-conductores': 'Driver support',
+  'nav.n.ayuda-en-ruta': 'Roadside help',
   'nav.n.carta-porte-automatica': 'Automatic Carta Porte',
   'nav.n.servicio-al-cliente': 'Customer service',
   'nav.n.comunicacion-con-operadores': 'Driver communication',

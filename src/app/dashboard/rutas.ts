@@ -252,35 +252,29 @@ export const ENTRADAS_DASHBOARD: readonly Entrada[] = [
   entrada('resumen', 'inicio', 'Resumen', LayoutGrid, [p('/dashboard', 'Resumen')], ['inicio', 'tablero']),
   entrada('chat', 'inicio', 'Pregunta a tus datos', MessageCircle, [p('/dashboard/chat', 'Pregunta a tus datos')], ['chat', 'asistente', 'preguntar']),
 
-  // Operación (4)
+  // Operación (3): Viajes, Equipo y Clientes. Emergencias y la guía de WhatsApp del chofer viven dentro de «Apoyo a conductores».
   entrada('viajes', 'operacion', 'Viajes', Truck, [
     p('/dashboard/despacho', 'Despacho'), p('/dashboard/viajes-en-vivo', 'En vivo'), p('/dashboard/mapa', 'Mapa'),
     p('/dashboard/viajes', 'Registro'), p('/dashboard/huerfanos', 'Sin viaje'),
   ], ['nuevo viaje', 'asignar', 'anticipo', 'comprobantes sin viaje', 'huérfanos']),
   entrada('equipo', 'operacion', 'Equipo', Users, [
     p('/dashboard/operadores', 'Operadores'), p('/dashboard/unidades', 'Unidades'), p('/dashboard/patios', 'Patios'),
-    p('/dashboard/jornada', 'Jornada'), p('/dashboard/whatsapp', 'WhatsApp'), p('/dashboard/conversaciones', 'Conversaciones'),
+    p('/dashboard/jornada', 'Jornada'),
   ], ['choferes', 'tractores', 'jornada laboral', 'lft']),
-  entrada('emergencias', 'operacion', 'Emergencias', Siren, [
-    p('/dashboard/asistencia', 'Mesa de control'), p('/dashboard/emergencias', 'Directorio'),
-  ], ['grúa', 'siniestro', 'incidencias']),
   entrada('clientes', 'operacion', 'Clientes', Handshake, [
     p('/dashboard/clientes', 'Clientes y tarifas'), p('/dashboard/convenios', 'Convenios'),
   ], ['tarifas', 'convenios de clientes']),
 
-  // Dinero y fiscal (4)
+  // Dinero y fiscal (3): Carta Porte ya no se repite aquí: es UNA sola entrada (con Timbrado y Documentos como pestañas) bajo Agentes.
   entrada('facturacion', 'dinero', 'Facturación', FileText, [p('/dashboard/facturacion', 'Facturación')], ['cartera', 'cobranza', 'por facturar', 'estadías', 'pago en línea']),
   entrada('margen', 'dinero', 'Margen y costos', ChartNoAxesCombined, [
     p('/dashboard/rentabilidad', 'Rentabilidad'), p('/dashboard/cotizaciones', 'Cotizador'), p('/dashboard/combustible-casetas', 'Combustible y casetas'),
   ], ['rentabilidad', 'cotizar', 'diésel', 'diesel', 'casetas', 'peajes']),
-  entrada('carta-porte', 'dinero', 'Carta Porte', ScrollText, [
-    p('/dashboard/carta-porte', 'Viajes'), p('/dashboard/timbrado', 'Timbrado'), p('/dashboard/carta-porte/documentos', 'Documentos'),
-  ], ['cfdi', 'timbrar', 'complemento', 'documentos de clientes']),
   entrada('sat', 'dinero', 'SAT', Landmark, [
     p('/dashboard/descarga-sat', 'Descarga'), p('/dashboard/descarga-sat/bandeja', 'Conciliación'),
   ], ['descarga del sat', 'cfdi recibidos', 'buzón']),
 
-  // Automatización (6) — nombradas por la tarea que le quitan al cliente
+  // Agentes (6) — nombrados por la tarea que le quitan al cliente
   entrada('liquidacion', 'automatizacion', 'Liquidación automática', Route, [
     p('/dashboard/agentes/liquidacion', 'Panel'), p('/dashboard/agentes/liquidacion/atencion', 'Atención'),
     p('/dashboard/agentes/liquidacion/configuracion', 'Entrega'), p('/dashboard/agentes/liquidacion/formato', 'Formato'),
@@ -288,37 +282,41 @@ export const ENTRADAS_DASHBOARD: readonly Entrada[] = [
   entrada('peajes', 'automatizacion', 'Conciliación de peajes', Scale, [
     p('/dashboard/agentes/peajes', 'Conciliación'), p('/dashboard/agentes/peajes/reclamacion', 'Reclamación'), p('/dashboard/agentes/peajes/configuracion', 'Configuración'),
   ], ['tag', 'telepeaje', 'casetas']),
-  entrada('carta-porte-auto', 'automatizacion', 'Carta Porte automática', FileCheck, [
-    p('/dashboard/agentes/carta-porte', 'Agente'), p('/dashboard/agentes/carta-porte/catalogo', 'Catálogo'),
-    p('/dashboard/agentes/carta-porte/referencia', 'Referencia'), p('/dashboard/agentes/carta-porte/configuracion', 'Salida'),
-  ], ['borrador', 'complemento']),
+  // Carta Porte: UNA entrada (antes dos: «Carta Porte» en Dinero y «Carta Porte automática» en Automatización). El borrador y el catálogo
+  // son del agente; el timbrado y los documentos de clientes son del viaje. `Referencia` cuelga de «Panel» por prefijo de ruta.
+  entrada('carta-porte', 'automatizacion', 'Carta Porte', ScrollText, [
+    p('/dashboard/agentes/carta-porte', 'Panel'), p('/dashboard/carta-porte', 'Viajes'), p('/dashboard/carta-porte/documentos', 'Documentos'),
+    p('/dashboard/timbrado', 'Timbrado'), p('/dashboard/agentes/carta-porte/catalogo', 'Catálogo'), p('/dashboard/agentes/carta-porte/configuracion', 'Salida'),
+  ], ['cfdi', 'timbrar', 'complemento', 'borrador', 'documentos de clientes', 'carta porte automática']),
+  // Servicio al cliente (Vigía): siete pestañas a cuatro. «Sin atender» cuelga de Bandeja, «Programa» de Avisos y la importación se retiró del cliente.
   entrada('servicio-cliente', 'automatizacion', 'Servicio al cliente', Headset, [
-    p('/dashboard/agentes/vigia', 'Panel'), p('/dashboard/agentes/vigia/bandeja', 'Bandeja'), p('/dashboard/agentes/vigia/avisos', 'Avisos'), p('/dashboard/agentes/vigia/programa', 'Programa'),
-    p('/dashboard/agentes/vigia/importacion', 'Importación'), p('/dashboard/agentes/vigia/sin-atender', 'Sin atender'), p('/dashboard/agentes/vigia/historial', 'Histórico'),
+    p('/dashboard/agentes/vigia', 'Panel'), p('/dashboard/agentes/vigia/bandeja', 'Bandeja'), p('/dashboard/agentes/vigia/avisos', 'Avisos'), p('/dashboard/agentes/vigia/historial', 'Histórico'),
   ], ['vigía', 'vigia', 'atención a clientes']),
-  entrada('comunicacion', 'automatizacion', 'Comunicación con operadores', MessagesSquare, [
-    p('/dashboard/agentes/conductores', 'Panel'), p('/dashboard/agentes/conductores/sitios', 'Sitios'),
-    p('/dashboard/agentes/conductores/conversaciones', 'Conversaciones'), p('/dashboard/agentes/conductores/estadias', 'Estadías'), p('/dashboard/agentes/conductores/configuracion', 'Configuración'),
-  ], ['conductores', 'hitos', 'avisos a choferes']),
+  // Apoyo a conductores: junta Conductor y Comunicación con operadores; «Ayuda en ruta» (mesa de control y directorio de emergencias) vive aquí.
+  entrada('comunicacion', 'automatizacion', 'Apoyo a conductores', MessagesSquare, [
+    p('/dashboard/agentes/conductores', 'Panel'), p('/dashboard/agentes/conductores/conversaciones', 'Conversaciones'), p('/dashboard/agentes/conductores/estadias', 'Estadías'),
+    p('/dashboard/asistencia', 'Ayuda en ruta'), p('/dashboard/emergencias', 'Directorio'), p('/dashboard/agentes/conductores/configuracion', 'Configuración'),
+  ], ['conductores', 'comunicación con operadores', 'comunicacion con operadores', 'hitos', 'avisos a choferes', 'emergencias', 'grúa', 'siniestro', 'incidencias', 'whatsapp del operador']),
   entrada('comprobantes', 'automatizacion', 'Comprobantes y facturas', ReceiptText, [
     p('/dashboard/agentes/facturas', 'Facturas'), p('/dashboard/agentes/cobranza', 'Seguimiento'), p('/dashboard/agentes/proveedores', 'Proveedores'),
   ], ['facturas de proveedores', 'seguimiento de comprobantes', 'cobranza']),
 
   // Cuenta (5)
   entrada('puesta-en-marcha', 'cuenta', 'Puesta en marcha', ListChecks, [
-    // «Pasos» es el asistente de las flotas con los cinco agentes; las demás usan el «Checklist» (Arranque). Cada flota ve UNO de los dos.
+    // UNA sola entrada para el asistente (antes Puesta en marcha, Arranque y Onboarding). «Pasos» es el de las flotas con los cinco agentes;
+    // las demás usan el «Checklist» (Arranque). Cada flota ve UNO de los dos y, al final, el perfil de la flota.
     { ...p('/dashboard/puesta-en-marcha', 'Pasos'), soloConPerfil: true }, p('/dashboard/arranque', 'Checklist'), p('/dashboard/onboarding', 'Perfil de la flota'),
   ], ['arranque', 'onboarding', 'perfil de la flota']),
   entrada('configuracion', 'cuenta', 'Configuración', Settings, [
     p('/dashboard/configuracion', 'Configuración'), p('/dashboard/politicas', 'Topes de gasto'),
   ], ['políticas', 'politicas', 'empresa', 'rfc']),
-  entrada('conexiones', 'cuenta', 'Conexiones', Plug, [
-    p('/dashboard/conexiones', 'Estado'), p('/dashboard/llaves-api', 'Llaves de API'), p('/dashboard/sesiones-mcp', 'Sesiones MCP'),
-  ], ['integraciones', 'api', 'mcp', 'gps']),
+  // Conexiones: sin Llaves de API ni Sesiones MCP a la vista (se retiran del cliente; las rutas siguen vivas para quien ya las usa por URL).
+  entrada('conexiones', 'cuenta', 'Conexiones', Plug, [p('/dashboard/conexiones', 'Estado')], ['integraciones', 'gps']),
   entrada('usuarios', 'cuenta', 'Usuarios del equipo', UserCog, [p('/dashboard/usuarios', 'Usuarios del equipo')], ['invitar', 'accesos', 'roles']),
+  // Legal y privacidad: sin «Normas» (Conocimiento normativo se retira del cliente).
   entrada('legal', 'cuenta', 'Legal y privacidad', Scale3d, [
-    p('/dashboard/legal', 'Términos y mandato'), p('/dashboard/arco', 'ARCO'), p('/dashboard/conocimiento', 'Normas'),
-  ], ['arco', 'privacidad', 'términos', 'mandato', 'conocimiento normativo']),
+    p('/dashboard/legal', 'Términos y mandato'), p('/dashboard/arco', 'ARCO'),
+  ], ['arco', 'privacidad', 'términos', 'mandato']),
 
   // Pie (4)
   entrada('notificaciones', 'pie', 'Notificaciones', BellRing, [p('/dashboard/notificaciones', 'Avisos'), p('/dashboard/reglas', 'Mis reglas')], ['alertas', 'avisos', 'reglas']),

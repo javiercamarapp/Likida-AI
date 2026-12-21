@@ -93,7 +93,7 @@ describe('contenido por rol', () => {
     const t = menuPorPerfil('flota_admin', 'cinco_agentes').grupos.map((g) => g.titulo);
     expect(t).toEqual(['Agentes', 'Operación', 'Cuenta y conexiones']);
     expect(menuPorPerfil('flota_admin', 'cinco_agentes').grupos[0].items.map((i) => i.nombre)).toEqual([
-      'Liquidación automática', 'Conciliación de peajes', 'Carta Porte automática', 'Servicio al cliente', 'Comunicación con operadores',
+      'Liquidación automática', 'Conciliación de peajes', 'Carta Porte', 'Servicio al cliente', 'Apoyo a conductores',
     ]);
     // AGENTES es el único grupo estático (sin acordeón); «Puesta en marcha» abre «Cuenta y conexiones».
     const g = menuPorPerfil('flota_admin', 'cinco_agentes').grupos;
@@ -109,31 +109,34 @@ describe('sin perfil: el menú de entradas con pestañas', () => {
     const antes = [...OPERACION, ...DINERO_FISCAL, ...AUTOMATIZACIONES, ...SISTEMA, ...ABAJO]
       .filter((i) => puedeVerRuta('flota_admin', i.href, null)).map((i) => i.href);
     // «Integraciones» ya no es pantalla: es redirección permanente a Conexiones (no está en los listados de v1 desde agosto).
-    for (const h of [...antes, '/dashboard', '/dashboard/chat']) expect(alcanzables.has(h), h).toBe(true);
-    expect(menu.grupos.map((g) => g.titulo)).toEqual(['Operación', 'Dinero y fiscal', 'Automatización', 'Cuenta']);
+    // Salvo lo retirado A PROPÓSITO del cliente (propuesta cerrada §4): Conocimiento, Sesiones MCP, Llaves de API y los accesos sueltos de WhatsApp.
+    const retiradas = new Set(['/dashboard/conocimiento', '/dashboard/sesiones-mcp', '/dashboard/llaves-api', '/dashboard/whatsapp', '/dashboard/conversaciones']);
+    for (const h of [...antes, '/dashboard', '/dashboard/chat']) expect(alcanzables.has(h) || retiradas.has(h), h).toBe(true);
+    expect(menu.grupos.map((g) => g.titulo)).toEqual(['Agentes', 'Operación', 'Dinero y fiscal', 'Cuenta']);
     expect(menu.pie.map((i) => i.nombre)).toEqual(['Notificaciones', 'Mi perfil', 'Centro de ayuda', 'Plan y facturación', 'Configuración']);
     // Configuración es un ítem suelto bajo los grupos: ya no está en «Cuenta».
     expect(menu.grupos.flatMap((g) => g.items.map((i) => i.href))).not.toContain('/dashboard/configuracion');
   });
 
-  it('el dueño cuenta 25 entradas visibles (las 26 del catálogo menos «Contador», que es su Resumen solo para quien no ve /dashboard)', () => {
+  it('el dueño cuenta 23 entradas visibles (las 24 del catálogo menos «Contador», que es su Resumen solo para quien no ve /dashboard)', () => {
     const menu = menuPorPerfil('flota_admin', null);
-    expect(hrefsDelMenu(menu)).toHaveLength(25);
-    expect(ENTRADAS_DASHBOARD).toHaveLength(26);
+    expect(hrefsDelMenu(menu)).toHaveLength(23);
+    expect(ENTRADAS_DASHBOARD).toHaveLength(24);
   });
 });
 
 describe('hrefActivo', () => {
   const menu = menuPorPerfil('flota_admin', 'cinco_agentes');
   it('gana el prefijo más largo, y devuelve el href de la ENTRADA que lo contiene', () => {
-    // «Documentos» es pestaña de Carta Porte (entrada con href /dashboard/carta-porte), no de Carta Porte automática.
-    expect(hrefActivo('/dashboard/carta-porte/documentos/abc', menu)).toBe('/dashboard/carta-porte');
-    expect(hrefActivo('/dashboard/carta-porte', menu)).toBe('/dashboard/carta-porte');
+    // Carta Porte es UNA sola entrada (href = su Panel): Documentos, Viajes y Catálogo son pestañas suyas.
+    expect(hrefActivo('/dashboard/carta-porte/documentos/abc', menu)).toBe('/dashboard/agentes/carta-porte');
+    expect(hrefActivo('/dashboard/carta-porte', menu)).toBe('/dashboard/agentes/carta-porte');
     expect(hrefActivo('/dashboard/agentes/carta-porte/catalogo', menu)).toBe('/dashboard/agentes/carta-porte');
     expect(hrefActivo('/dashboard/agentes/peajes/configuracion', menu)).toBe('/dashboard/agentes/peajes');
     // Una pestaña activa a su entrada aunque la entrada apunte a otra pantalla (Registro → Viajes, cuyo href es Despacho).
     expect(hrefActivo('/dashboard/viajes', menu)).toBe('/dashboard/despacho');
-    expect(hrefActivo('/dashboard/llaves-api', menu)).toBe('/dashboard/conexiones');
+    // Una pantalla retirada del menú ya no enciende ninguna entrada (Llaves de API vive solo por URL).
+    expect(hrefActivo('/dashboard/llaves-api', menu)).toBeNull();
   });
   it('/dashboard solo es activo en la raíz exacta', () => {
     expect(hrefActivo('/dashboard', menu)).toBe('/dashboard');
