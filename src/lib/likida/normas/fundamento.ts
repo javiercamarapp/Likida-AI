@@ -32,7 +32,20 @@ export const CITA_DESCONOCIDA = 'DESCONOCIDA';
  * pega, reformula. "LISR 27-III", "artículo 27 fracción III de la LISR" y
  * "art. 27 fr. III de la Ley del ISR" son la misma cita.
  */
-function patronesDe(id: string): RegExp[] {
+/**
+ * Los patrones de una norma solo dependen de `NORMAS`, que es estático: se compilan una vez por id. Antes se
+ * recompilaban en CADA llamada (decenas de `new RegExp` por norma × todo el índice), y `citasEnTexto` corre sobre
+ * cada respuesta del agente; la prueba de coste llegó a rozar el tiempo límite de vitest con la Mac cargada.
+ * Ninguno lleva la bandera `g`, así que compartirlos no arrastra `lastIndex` entre llamadas.
+ */
+const PATRONES_POR_NORMA = new Map<string, readonly RegExp[]>();
+function patronesDe(id: string): readonly RegExp[] {
+  let p = PATRONES_POR_NORMA.get(id);
+  if (!p) { p = construirPatrones(id); PATRONES_POR_NORMA.set(id, p); }
+  return p;
+}
+
+function construirPatrones(id: string): RegExp[] {
   const n = NORMAS[id];
   if (!n) return [];
   // A37-S50-02: solo las citas con NÚMERO identifican una norma. «Carta Porte»,
@@ -186,7 +199,7 @@ function palabrasClave(s: string): Set<string> {
  * como en "regla 2.9"—: partirlo ahí desarma la propia cita ("regla 2" y "9"
  * por separado) y ninguna mitad vuelve a casar contra `patrones`.
  */
-function oracionesConCita(texto: string, patrones: RegExp[]): string[] {
+function oracionesConCita(texto: string, patrones: readonly RegExp[]): string[] {
   return texto
     .split(/(?:(?<!\d)\.|\.(?!\d))+|[\n;]+/)
     .map((s) => s.trim())
@@ -194,7 +207,7 @@ function oracionesConCita(texto: string, patrones: RegExp[]): string[] {
 }
 
 /** El tema de una oración: sus palabras clave con la cita misma quitada. */
-function temaDe(oracion: string, patrones: RegExp[]): Set<string> {
+function temaDe(oracion: string, patrones: readonly RegExp[]): Set<string> {
   let sinCita = oracion;
   for (const p of patrones) sinCita = sinCita.replace(new RegExp(p.source, 'gi'), ' ');
   return palabrasClave(sinCita);
