@@ -3695,4 +3695,5 @@ export const agentes: Record<keyof typeof agentesEs, string> = {
   'f4a.atn.frase_uno': '{n} log of {t} in the inbox awaits your decision today.',
   'f4a.atn.frase_otros': '{n} logs of {t} in the inbox await your decision today.',
   'f4a.atn.frase_sin': 'Could not count what awaits your decision: try again in a few minutes.',
+  'f4a.liq.frase_whatsapp_uno': 'There is {r} settlement to review and {d} with differences right now.',
 };

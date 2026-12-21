@@ -31,7 +31,7 @@ export function fraseDiaCorreo(c: ConteosFraseCorreo, tx: TAgentes = TR_ES.t): s
 
 /** Modo de comprobantes por WhatsApp: «Ahora hay 2 liquidaciones por revisar y 1 con diferencias.» */
 export function fraseDiaWhatsapp(c: { porRevisar: number | null; conDiferencias: number | null }, tx: TAgentes = TR_ES.t): string {
-  return tx('f4a.liq.frase_whatsapp', { r: cifra(c.porRevisar), d: cifra(c.conDiferencias) });
+  return tx(c.porRevisar === 1 ? 'f4a.liq.frase_whatsapp_uno' : 'f4a.liq.frase_whatsapp', { r: cifra(c.porRevisar), d: cifra(c.conDiferencias) });
 }
 
 /** La línea, con la misma clase en los dos modos. */

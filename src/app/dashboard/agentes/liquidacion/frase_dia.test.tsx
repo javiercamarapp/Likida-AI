@@ -29,6 +29,7 @@ describe('frase del día (correo)', () => {
 describe('frase del día (WhatsApp)', () => {
   it('usa los KPIs medidos y «—» si no hay', () => {
     expect(fraseDiaWhatsapp({ porRevisar: 2, conDiferencias: 1 })).toBe('Ahora hay 2 liquidaciones por revisar y 1 con diferencias.');
+    expect(fraseDiaWhatsapp({ porRevisar: 1, conDiferencias: 1 })).toBe('Ahora hay 1 liquidación por revisar y 1 con diferencias.');
     expect(fraseDiaWhatsapp({ porRevisar: null, conDiferencias: null })).toBe('Ahora hay — liquidaciones por revisar y — con diferencias.');
   });
 });

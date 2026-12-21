@@ -3693,4 +3693,5 @@ export const agentes = {
   'f4a.atn.frase_uno': 'Hoy espera tu decisión {n} bitácora de {t} en la bandeja.',
   'f4a.atn.frase_otros': 'Hoy esperan tu decisión {n} bitácoras de {t} en la bandeja.',
   'f4a.atn.frase_sin': 'No se pudo contar lo que espera tu decisión: reintenta en unos minutos.',
+  'f4a.liq.frase_whatsapp_uno': 'Ahora hay {r} liquidación por revisar y {d} con diferencias.',
 } as const;
