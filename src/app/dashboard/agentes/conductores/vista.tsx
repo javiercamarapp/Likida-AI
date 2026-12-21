@@ -5,8 +5,6 @@ import { HORAS_PARA_ESCALAR } from '@/lib/likida/escalar_viaje';
 import { numero, fechaCorta } from '@/lib/formato';
 import './conductores.css';
 import { Bloque } from '../../bloque';
-import { esFolioSimulado } from '@/lib/likida/conductor/tablero';
-import { EtiquetaSimulado } from './tablero-hitos';
 import { MENSAJE_SIN_LINEA_BASE, type Cifra as CifraDato, type InsightsConductor, type KpiPiloto } from '@/lib/likida/conductor/insights';
 import { Cifra, TiraCifras } from '@/app/ui-v2/graficas';
 import { Disclosure, EsqCifrasV2, EstadoError, EstadoVacio, EsqTablaV2, FilaTarjetas, Icono, MarcoPagina, StatusChip, Tarjeta } from '@/app/ui-v2/componentes';
@@ -90,8 +88,10 @@ export interface ColaConductores {
  * nada, y hasta hoy esperaba detrás de los cuatro `count` de la flota.
  */
 export function VistaAgenteConductores({
-  kpis, cola, eventos, sufijo = '', notificaciones, tablero, avisos, tr = TR_ES,
+  kpis, cola, eventos, sufijo = '', notificaciones, tablero, avisos, accesos = [], tr = TR_ES,
 }: {
+  /** Pantallas hermanas que el rol abre y viven en otra entrada del menú (Jornada, Convenios): tarjetas de acceso dentro del Panel. */
+  accesos?: ReadonlyArray<{ href: string; titulo: string; nota: string }>;
   /** Los avisos de la flota (preflight): van ANTES de la tira de cifras, como en Rovaq (cabecera → avisos → cifras). */
   avisos?: React.ReactNode;
   /** 0385: el tablero de hitos (semáforo, excepciones, línea de tiempo). Ya renderizado en el servidor. */
@@ -109,7 +109,7 @@ export function VistaAgenteConductores({
 }) {
   const { t: tx } = tr;
   return (
-    <MarcoPagina titulo={tx('conductores.vista.comunicacion_con_operadores')} apoyo={tx('conductores.vista.la_cola_de_aceptacion_por')}>
+    <MarcoPagina titulo={tx('f4b.cd.titulo')} apoyo={tx('conductores.vista.la_cola_de_aceptacion_por')}>
 
       {avisos}
 
@@ -128,9 +128,19 @@ export function VistaAgenteConductores({
         </Bloque>
       </FilaTarjetas>
 
-      {/* Lo que entiende — la verdad del código, como onboarding. Texto
-          fijo: sale con el primer flush, sin esperar a una sola consulta. */}
-      <Tarjeta titulo={tx('conductores.vista.lo_que_entiende_por_whatsapp')} info="conductores.entiende">
+      {accesos.length > 0 && (
+        <nav aria-label={tx('f4b.cd.accesos')} className="rv-cd__accesos">
+          {accesos.map((a) => (
+            <Link key={a.href} href={`${a.href}${sufijo}`} className="rv-cd__acceso">
+              <span className="rv-cd__acceso-titulo">{a.titulo}</span>
+              <span className="rv-cd__acceso-nota">{a.nota}</span>
+            </Link>
+          ))}
+        </nav>
+      )}
+
+      {/* Lo que entiende — la verdad del código, como onboarding. Texto fijo, plegado: es referencia, no trabajo del día. */}
+      <Disclosure titulo={tx('conductores.vista.lo_que_entiende_por_whatsapp')}>
         <div className="rv-cd__tres">
           <div className="rv-cd__col">
             <p className="rv-cd__rotulo">{tx('conductores.vista.el_chofer_avisa')}</p>
@@ -151,7 +161,7 @@ export function VistaAgenteConductores({
             </p>
           </div>
         </div>
-      </Tarjeta>
+      </Disclosure>
 
       {notificaciones}
     </MarcoPagina>
@@ -162,58 +172,42 @@ export async function BloqueConteos({ kpis: p }: { kpis: Promise<ConteosConducto
   const tr = await getT('agentes');
   const { t: tx } = tr;
   const kpis = await p;
+  const cuatro = [kpis.vivos, kpis.aceptados, kpis.esperan, kpis.escalados];
+  // Rediseño (Fase 4b): la frase del día dice las cifras de hoy; la tira de cuatro solo cuando algo es distinto de cero (nunca una tira de ceros).
+  const algoMedido = cuatro.some((n) => n !== null && n > 0);
+  const frase = cuatro.some((n) => n === null) ? tx('f4b.cd.frase_sin_lectura')
+    : kpis.vivos === 0 ? tx('f4b.cd.frase_sin_viajes')
+      : tx('f4b.cd.frase', { vivos: numero(kpis.vivos ?? 0), esperan: numero(kpis.esperan ?? 0), escalados: numero(kpis.escalados ?? 0) });
+  // Lo que no cabe en la tira (importados y tiempo en aceptar) es UNA línea gris, no una segunda fila de cifras.
+  const extra: string[] = [];
+  if (kpis.importados !== undefined) {
+    extra.push(`${tx('conductores.vista.en_seguimiento_por_importacion')}: ${kpis.importados === null ? `— (${tx('conductores.vista.no_se_pudo_contar')})`
+      : `${numero(kpis.importados)} (${tx('conductores.vista.cargados_por_archivo_no_los')})`}`);
+  }
+  if (kpis.tiempoAceptacion !== undefined) {
+    const t = kpis.tiempoAceptacion;
+    extra.push(`${tx('conductores.vista.tiempo_en_aceptar')}: ${t === null ? `— (${tx('conductores.vista.no_se_pudo_medir')})`
+      : t.minutos === null ? `— (${tx('conductores.vista.aun_sin_aceptaciones_del_chofer')})`
+        : `${numero(Math.round(t.minutos * 10) / 10)} min (${tx('conductores.vista.media_de_aceptados_por_el', { n: numero(t.n), excluidosImportados: numero(t.excluidosImportados) })})`}`);
+  }
   return (
     <div className="rv-cd__pila--s rv-ag-sin-filete">
-      {/* UNA tira de 4 celdas iguales (Rovaq `pc-kpis`, sin filete). Lo demás del conteo (importados, tiempo en aceptar) va debajo, en la rejilla de indicadores. */}
-      <TiraCifras sello={selloHoyTr(tr, tx('conductores.vista.viajes_de_la_flota'))}>
-        <Cifra etiqueta={tx('conductores.vista.viajes_en_curso')} info="conductores.viajes_en_curso" valor={kpis.vivos === null ? '—' : numero(kpis.vivos)}
-          nota={kpis.vivos === null ? tx('conductores.vista.no_se_pudo_contar') : tx('conductores.vista.abiertos_o_en_cuadre')} />
-        <Cifra etiqueta={tx('conductores.vista.aceptados')} info="conductores.aceptados" valor={kpis.aceptados === null ? '—' : numero(kpis.aceptados)}
-          nota={kpis.aceptados === null ? tx('conductores.vista.no_se_pudo_contar') : tx('conductores.vista.el_chofer_dijo_que_si')} />
-        <Cifra etiqueta={tx('conductores.vista.esperan_aceptar')} info="conductores.esperan" valor={kpis.esperan === null ? '—' : numero(kpis.esperan)}
-          nota={kpis.esperan === null ? tx('conductores.vista.no_se_pudo_contar') : undefined}
-          tono={(kpis.esperan ?? 0) > 0 ? 'warn' : undefined} />
-        <Cifra etiqueta={tx('conductores.vista.escalados')} info="conductores.escalados" valor={kpis.escalados === null ? '—' : numero(kpis.escalados)}
-          nota={kpis.escalados === null ? tx('conductores.vista.no_se_pudo_contar') : 'esperan cambio de chofer'}
-          tono={(kpis.escalados ?? 0) > 0 ? 'bad' : undefined} />
-      </TiraCifras>
-      {(kpis.importados !== undefined || kpis.tiempoAceptacion !== undefined) && (
-        <Tarjeta titulo={tx('f26d6.cd.seguimiento_flota')}>
-        <dl className="rv-ag-indic">
-          {kpis.importados !== undefined && (
-            <div>
-              <dt>{tx('conductores.vista.en_seguimiento_por_importacion')}</dt>
-              <dd><span className="rv-ag-indic__valor" data-vacio={kpis.importados === null || undefined}>{kpis.importados === null ? '—' : numero(kpis.importados)}</span></dd>
-              <dd className="rv-ag-indic__nota">{kpis.importados === null ? tx('conductores.vista.no_se_pudo_contar') : tx('conductores.vista.cargados_por_archivo_no_los')}</dd>
-            </div>
-          )}
-          {kpis.tiempoAceptacion !== undefined && (
-            <div>
-              <dt>{tx('conductores.vista.tiempo_en_aceptar')}</dt>
-              <dd><span className="rv-ag-indic__valor" data-vacio={kpis.tiempoAceptacion === null || kpis.tiempoAceptacion.minutos === null || undefined}>
-                {kpis.tiempoAceptacion === null || kpis.tiempoAceptacion.minutos === null ? '—' : `${numero(Math.round(kpis.tiempoAceptacion.minutos * 10) / 10)} min`}</span></dd>
-              <dd className="rv-ag-indic__nota">{kpis.tiempoAceptacion === null ? tx('conductores.vista.no_se_pudo_medir')
-                : kpis.tiempoAceptacion.minutos === null ? tx('conductores.vista.aun_sin_aceptaciones_del_chofer')
-                  : tx('conductores.vista.media_de_aceptados_por_el', { n: numero(kpis.tiempoAceptacion.n), excluidosImportados: numero(kpis.tiempoAceptacion.excluidosImportados) })}</dd>
-            </div>
-          )}
-        </dl>
-        <p className="rv-cd__micro">
-          {tx('conductores.vista.los_conteos_son_de_toda')}
-        </p>
-        </Tarjeta>
+      <p className="rv-cd__frase">{frase}</p>
+      {algoMedido && (
+        <TiraCifras sello={selloHoyTr(tr, tx('conductores.vista.viajes_de_la_flota'))}>
+          <Cifra etiqueta={tx('conductores.vista.viajes_en_curso')} info="conductores.viajes_en_curso" valor={kpis.vivos === null ? '—' : numero(kpis.vivos)}
+            nota={kpis.vivos === null ? tx('conductores.vista.no_se_pudo_contar') : tx('conductores.vista.abiertos_o_en_cuadre')} />
+          <Cifra etiqueta={tx('conductores.vista.aceptados')} info="conductores.aceptados" valor={kpis.aceptados === null ? '—' : numero(kpis.aceptados)}
+            nota={kpis.aceptados === null ? tx('conductores.vista.no_se_pudo_contar') : tx('conductores.vista.el_chofer_dijo_que_si')} />
+          <Cifra etiqueta={tx('conductores.vista.esperan_aceptar')} info="conductores.esperan" valor={kpis.esperan === null ? '—' : numero(kpis.esperan)}
+            nota={kpis.esperan === null ? tx('conductores.vista.no_se_pudo_contar') : undefined}
+            tono={(kpis.esperan ?? 0) > 0 ? 'warn' : undefined} />
+          <Cifra etiqueta={tx('conductores.vista.escalados')} info="conductores.escalados" valor={kpis.escalados === null ? '—' : numero(kpis.escalados)}
+            nota={kpis.escalados === null ? tx('conductores.vista.no_se_pudo_contar') : tx('f4b.cd.esperan_cambio')}
+            tono={(kpis.escalados ?? 0) > 0 ? 'bad' : undefined} />
+        </TiraCifras>
       )}
-      {/* FE-5: aquí decía "se calculan sobre los 100 viajes más
-          recientes" — un rótulo honesto sobre una cifra inútil (a 50k
-          viajes/mes, 100 filas son ~90 minutos). Los cuatro conteos
-          ahora salen de la base y cubren TODOS los viajes en curso de
-          la flota; lo único acotado es la LISTA de abajo, que lo dice
-          en su propio pie. */}
-      {kpis.importados === undefined && kpis.tiempoAceptacion === undefined && (
-        <p className="rv-cd__micro">
-          {tx('conductores.vista.los_conteos_son_de_toda')}
-        </p>
-      )}
+      {extra.length > 0 && <p className="rv-cd__micro">{extra.join(' · ')}</p>}
     </div>
   );
 }
@@ -246,7 +240,6 @@ export async function BloqueCola({ cola, sufijo }: {
             {esperan.map((v) => (
               <li key={v.id} className="rv-cd__linea rv-cd__nota">
                 <span className="rv-cd__medio">{v.folio}</span>
-                {esFolioSimulado(v.folio) && <EtiquetaSimulado />}
                 <span className="rv-cd__recorta">{v.operadorNombre ?? tx('conductores.vista.sin_operador')}</span>
                 <span className="rv-cd__fin rv-ag-num" data-tono={v.horasDesdeAviso >= HORAS_PARA_ESCALAR ? 'warn' : undefined}>
                   {v.horasDesdeAviso === 0 ? 'hace menos de 1 h' : `hace ${numero(v.horasDesdeAviso)} h`}
@@ -269,8 +262,8 @@ export async function BloqueCola({ cola, sufijo }: {
           </p>
         )}
         {sinAvisar !== null && sinAvisar > 0 && (
-          <p className="rv-cd__nota" data-tono="warn" data-sin-aviso={compuerta ?? 'sin_dato'}>
-            {rico(tr.tp('conductores.vista.sin_aviso', sinAvisar, { n: numero(sinAvisar) }), { nota: compuerta === 'habilitado'
+          <p className="rv-cd__nota" data-sin-aviso={compuerta ?? 'sin_dato'}>
+            <span className="rv-cd__punto" aria-hidden="true" />{rico(tr.tp('conductores.vista.sin_aviso', sinAvisar, { n: numero(sinAvisar) }), { nota: compuerta === 'habilitado'
               ? <>{rico(tx('conductores.vista.el_aviso_sale_desde'), { Link: <Link href={`/dashboard/despacho${sufijo}`} className="rv-cd__enlace">{tx('conductores.vista.despacho')}</Link> })}</>
               : compuerta === 'apagado'
                 ? tx('conductores.vista.el_agente_de_conductores_todavia')
@@ -311,7 +304,6 @@ async function BloqueBitacora({ eventos: p }: { eventos: Promise<EventoConductor
                 <Icono icono={cfg.Icono} tam={14} />
                 <div>
                   <span className="rv-cd__sin-color">{cfg.texto(e)}</span>
-                  {esFolioSimulado(e.folio) && <> <EtiquetaSimulado /></>}
                   <span className="rv-cd__micro rv-cd__bloquear">{fechaCorta(e.cuando, tr.idioma)}</span>
                 </div>
               </li>
@@ -411,6 +403,8 @@ export function TarjetaInsights({ insights, dias, discrepancias = null, recortad
   if (insights === null) {
     return <Tarjeta titulo={tx('conductores.vista.insights_del_agente')} info="conductores.insights" estado="error" mensaje={tx('conductores.vista.no_se_pudieron_leer_los_2')} />;
   }
+  // Sin un solo hito en el periodo la tarjeta solo repetiría «no hay nada»: el tablero de abajo ya lo dice con su acción.
+  if (insights.hitosRegistrados.valor === 0 && (discrepancias ?? 0) === 0) return null;
   const t = textoInsights(insights, discrepancias, tr);
   const ex = insights.excepciones;
   const seccion = (titulo: string, lineas: string[]) => (
@@ -427,8 +421,8 @@ export function TarjetaInsights({ insights, dias, discrepancias = null, recortad
           {seccion(tx('conductores.vista.que_significa'), t.queSignifica)}
           {seccion(tx('conductores.vista.que_hacer'), t.queHacer)}
         </div>
-        <section aria-label={tx('conductores.vista.kpis_del_piloto')} className="rv-cd__pila">
-          <p className="rv-cd__rotulo">{tx('conductores.vista.kpis_del_piloto')}</p>
+        <section aria-label={tx('f4b.cd.indicadores')} className="rv-cd__pila">
+          <p className="rv-cd__rotulo">{tx('f4b.cd.indicadores')}</p>
           {/* Solo las cifras con valor son tarjetas; las que no tienen dato van en un bloque plegado, con «—» y sin cifra grande. */}
           {insights.kpisPiloto.some((k) => k.valor !== null) && (
             <ul className="rv-cd__kpis">

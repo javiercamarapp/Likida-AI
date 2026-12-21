@@ -2,7 +2,7 @@ import { CheckCircle2, CircleAlert, CircleDashed, Clock, MapPin, MapPinOff, Came
 import { fechaHoraMx, numero, porcentaje } from '@/lib/formato';
 import type { ResumenDocumentosCierre } from '@/lib/likida/conductor/documentos_cierre';
 import type { CatalogosFiltro } from '@/lib/likida/conductor/repo_validacion';
-import { esFolioSimulado, type EpisodioVista, type Excepcion, type FilaTablero, type HitoVista, type IndicadoresVista, type Semaforo, type Tablero, type TipoExcepcion } from '@/lib/likida/conductor/tablero';
+import { type EpisodioVista, type Excepcion, type FilaTablero, type HitoVista, type IndicadoresVista, type Semaforo, type Tablero, type TipoExcepcion } from '@/lib/likida/conductor/tablero';
 import type { Estancia } from '@/lib/likida/conductor/estadias_anden';
 import type { ReubicacionesCliente } from '@/lib/likida/conductor/reubicaciones';
 import { AccionesHito, FormaAsignarSitios, type AccionOficinaServidor, type ModoAccion, type OpcionSitio } from './acciones-forma';
@@ -48,11 +48,6 @@ const excepcion = (tx: TAgentes = TR_ES.t, tb: TB = trDashboardBEs): Record<Tipo
   pendiente_cruce_largo: tx('rest.pendiente_de_cruce_por_mucho_tiempo'), salida_tms_discrepante: tx('rest.salida_del_tms_sin_confirmar'), local_abierto_sin_ccp: tb('th.sin_ccp'), sin_ruta_autorizada: tx('rest.sin_ruta_autorizada'),
 });
 const gravedad = (tb: TB = trDashboardBEs): Record<1 | 2 | 3, string> => ({ 3: tb('th.grav.3'), 2: tb('th.grav.2'), 1: tb('th.grav.1') });
-
-/** T-A5-26: rótulo de los datos de demostración del seed. Nunca se mezclan con reales sin decirlo. */
-export function EtiquetaSimulado({ tr = TR_ES }: { tr?: TrAgentes } = {}) {
-  return <span className="rv-cd__simulado">{trBCompleto(tr.idioma).t('th.simulado')}</span>;
-}
 
 export function PuntoSemaforo({ s, tr = TR_ES }: { s: Semaforo; tr?: TrAgentes }) {
   const c = semaforoTr(tr.t)[s];
@@ -302,7 +297,6 @@ export function TarjetaViaje({ f, puedeActuar, accion, accionSitios, sitios, sit
       <div className="rv-cd__semaforo-linea">
         <PuntoSemaforo s={f.semaforo} tr={tr} />
         <span className="rv-cd__medio">{v.folio ?? tx('cobranza.vista.sin_folio_2')}</span>
-        {esFolioSimulado(v.folio) && <EtiquetaSimulado tr={tr} />}
         <span className="rv-cd__nota">{v.operadorNombre ?? tx('conductores.vista.sin_operador')}</span>
         <span className="rv-cd__nota" data-tono="faint">
           {[v.terminalNombre, v.clienteNombre].filter(Boolean).join(' · ')}
@@ -439,19 +433,23 @@ export function TableroHitos({
   sitiosHayMas?: boolean; tr?: TrAgentes;
 }) {
   const { t: tx } = tr;
+  const hayFiltros = Boolean(filtros.terminalId || filtros.clienteId || filtros.operadorId || filtros.semaforo);
+  // Rediseño (Fase 4b): sin viajes en seguimiento, ni filtros, ni excepciones, el tablero es UNA tarjeta con su vacío y su acción. No se
+  // pintan indicadores en «—», el semáforo en ceros ni las secciones vacías de excepciones y sin señal (un fallo de lectura sí se dice).
+  const vacio = tablero.filas.length === 0 && !hayFiltros && tablero.excepciones.length === 0;
   return (
     <>
-      <IndicadoresHitos tr={tr} i={indicadores} dias={dias} />
+      {!(vacio && indicadores !== null && indicadores.recibidos === 0 && indicadores.escalados === 0) && <IndicadoresHitos tr={tr} i={indicadores} dias={dias} />}
       <Tarjeta titulo={tx('liquidacion.vista.viajes_en_curso')} info="conductores_tablero.viajes_en_curso">
         <div className="rv-cd__pila">
-          <span className="rv-cd__linea">
+          {!vacio && <span className="rv-cd__linea">
             {ORDEN_SEMAFORO.map((s) => (
               <span key={s} className="rv-cd__linea">
                 <PuntoSemaforo s={s} tr={tr} /><span className="rv-ag-num rv-cd__muted">{numero(tablero.conteos[s])}</span>
               </span>
             ))}
-          </span>
-          <FiltrosTablero tr={tr} f={filtros} catalogos={catalogos} ocultos={ocultos} accionUrl={accionUrl} />
+          </span>}
+          {!vacio && <FiltrosTablero tr={tr} f={filtros} catalogos={catalogos} ocultos={ocultos} accionUrl={accionUrl} />}
           {tablero.sinGps && (
             <p role="note" className="rv-cd__icono-linea" data-tono="warn">
               <Icono icono={MapPinOff} tam={14} />{textoSinGps(tx)}
@@ -473,9 +471,9 @@ export function TableroHitos({
         )}
         </div>
       </Tarjeta>
-      <ColaExcepciones tr={tr} excepciones={tablero.excepciones} puedeActuar={puedeActuar} accion={accion} />
+      {!vacio && <ColaExcepciones tr={tr} excepciones={tablero.excepciones} puedeActuar={puedeActuar} accion={accion} />}
       {tablero.reubicaciones && <ReubicacionesPorCliente tr={tr} filas={tablero.reubicaciones.porCliente} csv={tablero.reubicaciones.csv} />}
-      {episodios !== undefined && <EpisodiosSenalVida tr={tr} episodios={episodios} dias={dias} hayMas={hayMasEpisodios} />}
+      {episodios !== undefined && !(vacio && episodios !== null && episodios.length === 0) && <EpisodiosSenalVida tr={tr} episodios={episodios} dias={dias} hayMas={hayMasEpisodios} />}
     </>
   );
 }

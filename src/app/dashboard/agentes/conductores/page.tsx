@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo, resolverTenantAtado, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-efectivo';
 import { puedeVerRuta, puedeOperarAgente } from '@/lib/auth/visibilidad';
+import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { contarEscalados, getEventosConductores, getTiempoAceptacionChofer } from '@/lib/likida/analytics';
 import { viajesEsperandoAceptarPaginados } from '@/lib/likida/repo_paginado';
 import { acotada } from '@/lib/likida/presupuesto';
@@ -306,9 +307,17 @@ export default async function PaginaAgenteConductores({
     }
   }
 
+  const perfilFlota = await perfilDeTenant(tenantId);
+  // Jornada y Convenios viven en otra entrada del menú (Equipo, Clientes); aquí son tarjetas de acceso, solo si el rol y el perfil las abren.
+  const accesos = [
+    { href: '/dashboard/jornada', titulo: tx('f4b.cd.jornada'), nota: tx('f4b.cd.jornada_nota') },
+    { href: '/dashboard/convenios', titulo: tx('f4b.cd.convenios'), nota: tx('f4b.cd.convenios_nota') },
+  ].filter((a) => puedeVerRuta(rol, a.href, perfilFlota));
+
   return (
     <VistaAgenteConductores
       tr={tr}
+      accesos={accesos}
       avisos={
         <Bloque mensaje={tx('rest.no_se_pudo_revisar_si_la_2')} esqueleto={<EsqTarjetaV2 alto={60} />}>
           <BloqueBannerPreflight pPreflight={pPreflight} sufijo={sufijoTenant(sp)} />

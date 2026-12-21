@@ -146,3 +146,14 @@
   .rv-conv__ficha { transition: border-color .15s ease; }
   @keyframes rv-conv-entra { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 }
+
+/* Fase 4b (rediseño estilo Skipper): la frase del día, el punto de atención sin fondo y los accesos a pantallas hermanas. */
+.rv-cd__frase { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.rv-cd__punto { flex: none; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--warn); transform: translateY(-1px); }
+.rv-cd__accesos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.rv-cd__acceso { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-tarjeta, 12px); background: var(--surface, #fff); color: var(--ink); text-decoration: none; }
+.rv-cd__acceso:hover { border-color: var(--ink); }
+.rv-cd__acceso:focus-visible { outline: 2px solid var(--focus, var(--ink)); outline-offset: 2px; }
+.rv-cd__acceso-titulo { font-weight: 600; font-size: 14px; }
+.rv-cd__acceso-nota { font-size: var(--t-small, 12px); line-height: 1.45; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { .rv-cd__acceso { transition: border-color 160ms ease; } }

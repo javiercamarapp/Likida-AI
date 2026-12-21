@@ -1,5 +1,16 @@
 // Namespace «agentes»: paneles de los agentes del cliente (liquidación, peajes, carta porte, conductores, vigía, cobranza, proveedores, facturas). Fuente de verdad en español; `en/agentes.ts` lo espeja.
 export const agentes = {
+  'f4b.cd.titulo': 'Apoyo a conductores',
+  'f4b.cd.frase': 'Hoy {vivos} viajes en curso: {esperan} esperan que el chofer acepte y {escalados} escalados al jefe.',
+  'f4b.cd.frase_sin_viajes': 'Hoy no hay viajes en curso.',
+  'f4b.cd.frase_sin_lectura': 'No se pudieron contar los viajes de hoy.',
+  'f4b.cd.esperan_cambio': 'en curso, escalados y sin aceptar',
+  'f4b.cd.indicadores': 'Indicadores',
+  'f4b.cd.accesos': 'También para tus conductores',
+  'f4b.cd.jornada': 'Jornada',
+  'f4b.cd.jornada_nota': 'Registro de jornada de cada operador (LFT): registra y avisa.',
+  'f4b.cd.convenios': 'Convenios',
+  'f4b.cd.convenios_nota': 'Por cliente: puntos de A a B e instrucciones que el agente le dice al chofer.',
   'f4b.vg.programa': 'Programa del Vigía',
   'f4b.vg.frase_pendientes': 'Hoy {n} avisos de viaje esperan tu decisión; {total} en la lista de los últimos días.',
   'f4b.vg.frase_al_dia': 'Ningún aviso de viaje espera decisión; {total} en la lista de los últimos días.',
