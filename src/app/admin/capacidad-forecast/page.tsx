@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { getResumenNegocio, costoIaPorDiaDesde } from '@/lib/admin/negocio';
-import { getUnidadesMedidas, escenarioDe, ESCENARIOS_VIAJES_DIA, SUPUESTOS_CAPACIDAD, LIMITES_NOMINALES } from '@/lib/admin/capacidad';
+import { getUnidadesMedidas, escenarioDe, ESCENARIOS_VIAJES_DIA, SUPUESTOS_CAPACIDAD } from '@/lib/admin/capacidad';
 import { ahoraMs } from '@/lib/saludo';
 import { numero } from '@/lib/formato';
 import { usd } from '@/lib/utils';
@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic';
 const HORIZONTES = ['7', '14', '30'] as const;
 
 export default async function CapacidadForecastPage({ searchParams }: { searchParams?: Promise<{ h?: string }> }) {
-  const { t, tp, idioma } = await getT('admin_sistema');
+  const { t, idioma } = await getT('admin_sistema');
   // A37-S05-01/S06-01: puerta propia; el layout puede no ejecutarse en una petición RSC parcial.
   await requireSuperadmin();
   // El horizonte de la proyección (días de historia que se promedian): 7, 14 o 30 (por omisión). Vive en la URL.
@@ -43,15 +43,8 @@ export default async function CapacidadForecastPage({ searchParams }: { searchPa
   let unidades: Awaited<ReturnType<typeof getUnidadesMedidas>> | null = null;
   try { unidades = await getUnidadesMedidas(ahoraMs()); } catch { unidades = null; }
 
-  // La tira se pinta siempre con cuatro celdas (Rovaq): lo que no tiene base dice «sin dato» y por qué, nunca 0.
-  const sinProy = { valor: null, estado: 'vacio' as const, mensaje: enVentana === null ? t('capacidad_forecast.sin_lectura') : t('capacidad_forecast.sin_datos') };
+  // El promedio y la proyección van en la frase (la proyección declarada como estimado); la tira lleva solo las unidades medidas.
   const cifras: PropsCifra[] = uniformes([
-    proyeccion === null
-      ? { etiqueta: t('capacidad_forecast.costo_diario_promedio_corto'), ...sinProy }
-      : { etiqueta: tp('capacidad_forecast.costo_diario_promedio', proyeccion.diasVentana), valor: usd(proyeccion.promedioDiario) },
-    proyeccion === null
-      ? { etiqueta: t('capacidad_forecast.proyeccion_a_30_dias'), ...sinProy }
-      : { etiqueta: t('capacidad_forecast.proyeccion_a_30_dias'), valor: usd(proyeccion.proyeccionMensual), tipo: 'estimado' as const },
     unidades === null
       ? { etiqueta: t('capacidad_forecast.costo_ia_por_viaje'), valor: null, estado: 'error' as const, mensaje: t('capacidad_forecast.no_se_pudieron_leer_las_unidades') }
       : unidades.costoIaPorViaje === null
@@ -64,8 +57,10 @@ export default async function CapacidadForecastPage({ searchParams }: { searchPa
 
   return (
     <EsqueletoPanelCifras
-      titulo={t('capacidad_forecast.capacidad_forecast')}
-      apoyo={t('capacidad_forecast.apoyo')}
+      titulo={t('f4f.capacidad')}
+      apoyo={proyeccion === null
+        ? t('capacidad_forecast.apoyo')
+        : t('f4f.capacidad_frase', { promedio: usd(proyeccion.promedioDiario), dias: proyeccion.diasVentana, proyeccion: usd(proyeccion.proyeccionMensual) })}
       cifras={observadas(cifras, t('a1r4.observado'))}
       variante="12"
       filtros={(
@@ -102,11 +97,9 @@ export default async function CapacidadForecastPage({ searchParams }: { searchPa
           <p className="fin16c-nota fin16c-nota--cuerpo">{t('capacidad_forecast.no_se_pudieron_leer_las_unidades')}</p>
         ) : (
           <>
-            <p className="fin16c-nota fin16c-nota--cuerpo fin16c-nota--inf">
-              {unidades.costoIaPorViaje !== null
-                ? <>{t('capacidad_forecast.costo_de_ia_medido_por_viaje', { usd: usd(unidades.costoIaPorViaje), numero: numero(unidades.muestraViajes, idioma) })}{unidades.muestraViajes < 30 ? t('capacidad_forecast.muestra_chica_apenas_indicativo') : ''}).</>
-                : <>{t('capacidad_forecast.sin_liquidaciones_en_30d_el_costo')}</>}
-            </p>
+            {unidades.costoIaPorViaje === null
+              ? <p className="fin16c-nota fin16c-nota--cuerpo fin16c-nota--inf">{t('capacidad_forecast.sin_liquidaciones_en_30d_el_costo')}</p>
+              : null}
             <TablaBase tarjetaMovil
               etiqueta={t('capacidad_forecast.proyeccion_de_capacidad_por_escenario')}
               columnas={columnasEscenario(unidades.costoIaPorViaje, t, idioma)}
@@ -115,12 +108,6 @@ export default async function CapacidadForecastPage({ searchParams }: { searchPa
               altoMaximo={false}
             />
             <p className="fin16c-nota fin16c-nota--sup">{t('capacidad_forecast.supuestos_declarados_mensajes_y_comprobantes_por', { mensajesPorViaje: SUPUESTOS_CAPACIDAD.mensajesPorViaje, comprobantesPorViaje: SUPUESTOS_CAPACIDAD.comprobantesPorViaje, Math: Math.round(SUPUESTOS_CAPACIDAD.bytesPorComprobante / 1000), llamadasLlmPorViaje: SUPUESTOS_CAPACIDAD.llamadasLlmPorViaje, horasPicoDia: SUPUESTOS_CAPACIDAD.horasPicoDia })}</p>
-            <div className="fin16c-limites">
-              <p className="fin16c-eyebrow">{t('capacidad_forecast.limites_nominales_del_proveedor_documentacion_no')}</p>
-              {LIMITES_NOMINALES.map((l) => (
-                <p key={l.recurso} className="fin16c-nota">· {l.recurso}: {l.limite} <span>({l.fuente})</span></p>
-              ))}
-            </div>
           </>
         )}
       </Tarjeta>

@@ -1647,4 +1647,6 @@ export const admin_sistema = {
   'f4f.estado_frase': 'Ahora mismo {ok} de {medidos} piezas medidas están bien y {mal} piden atención.',
   'f4f.relojes_frase': 'Ahora {ok} de {total} relojes laten a tiempo y sin fallo; por revisar: {malos}.',
   'f4f.integraciones_frase': 'Ahora {ok} de {total} conectores de los que depende Likida están bien configurados.',
+  'f4f.capacidad': 'Capacidad',
+  'f4f.capacidad_frase': 'La IA cuesta en promedio {promedio} al día en los últimos {dias} días; a ese ritmo, unos {proyeccion} en 30 días (estimado).',
 } as const;

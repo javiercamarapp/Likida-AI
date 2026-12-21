@@ -1649,4 +1649,6 @@ export const admin_sistema: Record<keyof typeof admin_sistemaEs, string> = {
   'f4f.estado_frase': 'Right now {ok} of {medidos} measured parts are fine and {mal} need attention.',
   'f4f.relojes_frase': 'Right now {ok} of {total} crons are on time and without failures; to review: {malos}.',
   'f4f.integraciones_frase': 'Right now {ok} of the {total} connectors Likida depends on are configured correctly.',
+  'f4f.capacidad': 'Capacity',
+  'f4f.capacidad_frase': 'AI costs {promedio} per day on average over the last {dias} days; at that pace, about {proyeccion} in 30 days (estimate).',
 };
