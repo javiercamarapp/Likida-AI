@@ -14,14 +14,14 @@ import { mensajeParaPantalla } from '@/lib/likida/administracion';
 import { fechaMx, hoyMx } from '@/lib/formato';
 import { venceDentroDe, yaVencio, DIAS_VENCE_PRONTO } from './vencimiento';
 import type { Metadata } from 'next';
-import {
-  CampoTexto, Chip, EstadoError, EstadoVacio, FormaConAviso, InfoTip, StatusChip,
-  type ResultadoAccion, type TonoEstado,
-} from '@/app/ui-v2/componentes';
-import type { InfoClave } from '@/app/ui-v2/info-catalogo';
-import './arco.css';
-import { EsqueletoConfiguracion, FilaConfig } from '@/app/ui-v2/esqueletos';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
+import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import { Cifra } from '@/app/ui-proto/cifra';
+import { EncabezadoPagina, FilaKpi, Insignia, Kpi, Pestanas, SinDato, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
+import { FormaCuenta } from '../forma-cuenta';
+import { pestanasPerfil } from '../mi-perfil/pestanas';
+import { sufijoTenant } from '../sufijo';
+import '../cuenta.css';
 export async function generateMetadata(): Promise<Metadata> {
   const { t: tr } = await getT('dinero');
   return { title: tr('meta.arco') };
@@ -32,11 +32,11 @@ export const dynamic = 'force-dynamic';
 const etiquetaTipo = (tr: Tr, ta: TrDe<'dashboard_a'>): Record<string, string> => ({
   acceso: ta('arco.acceso'), rectificacion: tr('arco.page.rectificacion'), cancelacion: tr('arco.page.cancelacion'), oposicion: tr('arco.page.oposicion'),
 });
-const estadoArco = (tr: Tr): Record<string, { rotulo: string; tono: TonoEstado }> => ({
+const estadoArco = (tr: Tr): Record<string, { rotulo: string; tono: TonoInsignia }> => ({
   resuelta: { rotulo: tr('arco.page.resuelta'), tono: 'ok' },
-  improcedente: { rotulo: tr('arco.page.improcedente'), tono: 'neutral' },
-  en_proceso: { rotulo: tr('arco.page.enProceso'), tono: 'warn' },
-  recibida: { rotulo: tr('arco.page.recibida'), tono: 'warn' },
+  improcedente: { rotulo: tr('arco.page.improcedente'), tono: 'gris' },
+  en_proceso: { rotulo: tr('arco.page.enProceso'), tono: 'alerta' },
+  recibida: { rotulo: tr('arco.page.recibida'), tono: 'alerta' },
 });
 type Params = { tenant?: string; vista?: string; rol?: string };
 const RUTA = '/dashboard/arco';
@@ -73,8 +73,9 @@ function puedeResponderArco(rol: string): boolean {
 export default async function ArcoPage({ searchParams }: { searchParams: Promise<Params> }) {
   const { t: tr } = await getT('dinero');
   const { t: ta } = await getT('dashboard_a');
+  const { t } = await getT('resto');
   const sp = await searchParams;
-  const { tenantId } = await resolverTenantEfectivo(RUTA, sp);
+  const { tenantId, rol } = await resolverTenantEfectivo(RUTA, sp);
   // AUDITORÍA 16, ALTO (arquitectura): `Date.now()` en el render rompe la
   // puerta de pureza del repo; la fecha se inyecta desde el servidor.
   //
@@ -200,112 +201,79 @@ export default async function ArcoPage({ searchParams }: { searchParams: Promise
   const vencenPronto = pendientes.filter((s) => venceDentroDe(s.venceEn, hoy, DIAS_VENCE_PRONTO));
   const vencidas = pendientes.filter((s) => yaVencio(s.venceEn, hoy));
 
-  // Una celda de plazo: el número va en un chip (la urgencia es un estado, nunca un filete ni un color en la cifra); `null` = no medible.
-  const plazo = (n: number, tono: 'neutral' | 'warn' | 'bad') => (errorCarga
-    ? <Chip tono="neutral">{tr('e26b.arco_no_medible')}</Chip>
-    : <Chip tono={n > 0 ? tono : 'ok'}>{n}</Chip>);
-  const filaPlazo = (id: string, etiqueta: string, nota: string, info: InfoClave, n: number, tono: 'neutral' | 'warn' | 'bad') => (
-    <FilaConfig key={id} idRotulo={`arco-${id}`} rotulo={etiqueta} ayuda={nota}>
-      <span className="rv-arco__plazo">{plazo(n, tono)}<InfoTip clave={info} /></span>
-    </FilaConfig>
-  );
-
+  // H7 (auditoría 24): la lectura caída es «sin dato», jamás «0 vencidas sin responder»: con la base caída, ese cero es la mentira que un
+  // responsable obligado por el art. 31 no se puede permitir.
+  const medida = (n: number) => (errorCarga ? null : n);
   return (
-    <EsqueletoConfiguracion
-      titulo={tr('arco.page.solicitudesArco')}
-      // Fase 4d: la frase dice lo de hoy; con la lectura caída se queda el texto de siempre (nunca un «0 vencidas»).
-      apoyo={errorCarga ? tr('arco.page.solicitudesDeTusOperadores2')
-        : pendientes.length === 0 ? tr('arco.page.f4dSinPendientes')
-          : tr('arco.page.f4dPendientes', { pendientes: pendientes.length, vencidas: vencidas.length })}
-      /* H7 (auditoría 24): la lectura caída es «no medible» (chip neutro), jamás «0 vencidas sin responder»: con la base caída, ese cero es la mentira que un responsable obligado por el art. 31 no se puede permitir. */
-      secciones={[
-        {
-          id: 'plazos', titulo: tr('e26b.arco_plazos'),
-          estado: { texto: selloHoy(tr('arco.page.selloArco')), tono: 'neutral' },
-          contenido: (
-            <>
-              {filaPlazo('por-responder', tr('arco.page.porResponder'), tr('e26b.arco_por_responder_nota'), 'arco.por_responder', pendientes.length, 'warn')}
-              {filaPlazo('pronto', tr('arco.page.vencenProntoDias', { DIAS_VENCE_PRONTO }), tr('e26b.arco_pronto_nota'), 'arco.vencen_pronto', vencenPronto.length, 'warn')}
-              {filaPlazo('vencidas', tr('arco.page.vencidasSinResponder'), tr('e26b.arco_vencidas_nota'), 'arco.vencidas', vencidas.length, 'bad')}
-            </>
-          ),
-        },
-        {
-          id: 'solicitudes', titulo: tr('arco.page.solicitudesDeTusOperadores'),
-          contenido: (
-            <>
+    <>
+      <EncabezadoPagina titulo={t('cta.pf.titulo')} sub={tr('arco.page.solicitudesDeTusOperadores2')} />
+      <Pestanas etiqueta={t('cta.pf.secciones')} items={pestanasPerfil(t, rol, sufijoTenant(sp), RUTA)} />
+      <FilaKpi columnas={3}>
+        <Kpi etiqueta={tr('arco.page.porResponder')} valor={<Cifra valor={medida(pendientes.length)} info="arco.por_responder" />} />
+        <Kpi etiqueta={tr('arco.page.vencenProntoDias', { DIAS_VENCE_PRONTO })} valor={<Cifra valor={medida(vencenPronto.length)} info="arco.vencen_pronto" />} />
+        <Kpi etiqueta={tr('arco.page.vencidasSinResponder')} valor={<Cifra valor={medida(vencidas.length)} info="arco.vencidas" />} />
+      </FilaKpi>
+      <Tarjeta titulo={tr('arco.page.solicitudesDeTusOperadores')}>
         {errorCarga ? (
-          <EstadoError reintentar>
-            {tr('arco.page.noSePudieronLeer', { v: errorCarga.slice(0, 120) })}
-          </EstadoError>
+          <AvisoResultado estado={{ ok: false, error: tr('arco.page.noSePudieronLeer', { v: errorCarga.slice(0, 120) }) }} />
         ) : solicitudes.length === 0 ? (
-          <EstadoVacio titulo={tr('arco.page.sinSolicitudesArco')} contenido>
-            {tr('arco.page.cuandoUnOperadorEscribe')}
-          </EstadoVacio>
-        ) : (
-          <ul className="rv-arco__lista" aria-label={tr('arco.page.solicitudesDeDerechosArco')}>
-            {solicitudes.map((s) => {
-              const e = estadoArco(tr)[s.estado] ?? estadoArco(tr).recibida;
-              const cerrada = s.estado === 'resuelta' || s.estado === 'improcedente';
-              return (
-                <li key={s.id} className="rv-arco__item">
-                  <div className="rv-arco__cabeza">
-                    <strong>{etiquetaTipo(tr, ta)[s.tipo] ?? s.tipo}</strong>
-                    <StatusChip tono={e.tono}>{e.rotulo}</StatusChip>
-                    {!cerrada && yaVencio(s.venceEn, hoy) && <StatusChip tono="bad">{tr('arco.page.vencida')}</StatusChip>}
+          <Vacio icono="shield" titulo={tr('arco.page.sinSolicitudesArco')} sub={tr('arco.page.cuandoUnOperadorEscribe')} />
+        ) : solicitudes.map((s) => {
+          const e = estadoArco(tr)[s.estado] ?? estadoArco(tr).recibida;
+          const cerrada = s.estado === 'resuelta' || s.estado === 'improcedente';
+          return (
+            <article key={s.id} className="cta-caso">
+              <div className="row">
+                <span className="cta-frase">{etiquetaTipo(tr, ta)[s.tipo] ?? s.tipo} · {s.operadorNombre ?? s.titularRef}</span>
+                {!cerrada && yaVencio(s.venceEn, hoy) ? <Insignia tono="critico">{tr('arco.page.vencida')}</Insignia> : null}
+                <Insignia tono={e.tono}>{e.rotulo}</Insignia>
+              </div>
+              <p className="muted sm">
+                {tr('arco.page.recibida')} {fechaMx(s.recibidaEn)} · {tr('arco.page.vence')} {fechaMx(s.venceEn)} · {tr('arco.page.titular')} {s.titularRef}
+              </p>
+              {cerrada ? (
+                <p>{s.resolucion ?? <SinDato />}</p>
+              ) : s.tipo === 'cancelacion' ? (
+                <>
+                  {/* La cancelación NO se resuelve con prosa: se EJECUTA sobre datos concretos. El texto dice lo que hace antes de que alguien lo apriete. */}
+                  <p className="muted sm">{tr('arco.page.sustituyeNombreYTelefono')}</p>
+                  <FormaCuenta
+                    accion={accionEjecutarCancelacion} boton={tr('arco.page.ejecutarCancelacion')}
+                    confirmar={{
+                      titulo: tr('arco.page.ejecutarLaCancelacion'),
+                      descripcion: tr('arco.page.seSustituyenNombreY', { v: s.operadorNombre ?? tr('arco.page.esteTitular'), titularRef: s.titularRef }),
+                      etiquetaConfirmar: tr('arco.page.siEjecutarCancelacion'),
+                    }}
+                  >
+                    <input type="hidden" name="solicitudId" value={s.id} />
+                  </FormaCuenta>
+                </>
+              ) : (
+                <>
+                  {/* La oposición SÍ tiene un acto que dejar asentado antes de la prosa: primero la evidencia, después la contestación. */}
+                  {s.tipo === 'oposicion' ? (
+                    <>
+                      <p className="muted sm">{tr('arco.page.dejaConstanciaEnEl')}</p>
+                      <FormaCuenta accion={accionRegistrarOposicion} boton={tr('arco.page.registrarLaOposicion')}>
+                        <input type="hidden" name="solicitudId" value={s.id} />
+                      </FormaCuenta>
+                    </>
+                  ) : null}
+                  <div className="cta-arriba">
+                    <FormaCuenta accion={accionResponder} boton={ta('arco.responder')} variante="p">
+                      <input type="hidden" name="solicitudId" value={s.id} />
+                      <div className="fld">
+                        <label htmlFor={`arco-${s.id}`}>{tr('arco.page.respuestaAlTitular')}</label>
+                        <textarea className="txt" id={`arco-${s.id}`} name="resolucion" required placeholder={tr('arco.page.queSeResolvioY')} />
+                      </div>
+                    </FormaCuenta>
                   </div>
-                  <dl className="rv-arco__datos">
-                    <div><dt>{tr('arco.page.recibida')}</dt><dd>{fechaMx(s.recibidaEn)}</dd></div>
-                    <div><dt>{tr('arco.page.vence')}</dt><dd>{fechaMx(s.venceEn)}</dd></div>
-                    <div><dt>{tr('arco.page.titular')}</dt><dd>{s.operadorNombre ?? '—'}<span className="rv-arco__ref">{s.titularRef}</span></dd></div>
-                  </dl>
-                  {cerrada ? (
-                    <p className="rv-arco__nota">{s.resolucion ?? '—'}</p>
-                  ) : s.tipo === 'cancelacion' ? (
-                    <div className="rv-arco__acciones">
-                      {/* La cancelación NO se resuelve con prosa: se EJECUTA sobre datos concretos. El botón dice lo que hace antes de que alguien lo apriete. */}
-                      <FormaConAviso
-                        accion={accionEjecutarCancelacion} boton={tr('arco.page.ejecutarCancelacion')} columnas="auto"
-                        confirmar={{
-                          titulo: tr('arco.page.ejecutarLaCancelacion'),
-                          descripcion: tr('arco.page.seSustituyenNombreY', { v: s.operadorNombre ?? tr('arco.page.esteTitular'), titularRef: s.titularRef }),
-                          etiquetaConfirmar: tr('arco.page.siEjecutarCancelacion'),
-                        }}
-                      >
-                        <input type="hidden" name="solicitudId" value={s.id} />
-                      </FormaConAviso>
-                      <p className="rv-arco__nota">
-                        {tr('arco.page.sustituyeNombreYTelefono')}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="rv-arco__acciones">
-                      {/* La oposición SÍ tiene un acto que dejar asentado antes de la prosa: la constancia de que está vigente. Se ofrece arriba de Responder porque ése es el orden: primero la evidencia, después la contestación. */}
-                      {s.tipo === 'oposicion' && (
-                        <>
-                          <FormaConAviso accion={accionRegistrarOposicion} boton={tr('arco.page.registrarLaOposicion')} columnas="auto">
-                            <input type="hidden" name="solicitudId" value={s.id} />
-                          </FormaConAviso>
-                          <p className="rv-arco__nota">
-                            {tr('arco.page.dejaConstanciaEnEl')}
-                          </p>
-                        </>
-                      )}
-                      <FormaConAviso accion={accionResponder} boton={ta('arco.responder')} columnas="md:grid-cols-1">
-                        <input type="hidden" name="solicitudId" value={s.id} />
-                        <CampoTexto name="resolucion" etiqueta={tr('arco.page.respuestaAlTitular')} etiquetaOculta placeholder={tr('arco.page.queSeResolvioY')} />
-                      </FormaConAviso>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-            </>
-          ),
-        },
-      ]}
-    />
+                </>
+              )}
+            </article>
+          );
+        })}
+      </Tarjeta>
+    </>
   );
 }

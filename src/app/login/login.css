@@ -17,12 +17,6 @@
 .login-aviso .ic{margin-top:1px}
 .login-aviso[data-tipo="error"]{border-left:4px solid var(--ink);color:var(--ink);font-weight:600}
 
-/* Seis casillas con un solo campo real encima (ver casillas.tsx). */
-.cod{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
-.cod .inp{height:54px;display:grid;place-items:center;font-size:24px;font-weight:650;padding:0}
-.cod .inp[data-activa]{outline:2px solid var(--accent);outline-offset:0;border-color:var(--accent)}
-.cod input{position:absolute;inset:0;width:100%;height:100%;border:0;opacity:0;font-size:16px;cursor:text}
-
 /* Panel oscuro */
 .login-d{background:var(--oscuro);color:var(--on-oscuro-2);padding:56px clamp(24px,5vw,80px);display:flex;flex-direction:column;justify-content:center;gap:24px;position:relative;overflow:hidden}
 .login-simbolo{height:54px;width:auto;align-self:flex-start}

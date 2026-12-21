@@ -12,11 +12,7 @@ import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
  * llaves-api: la página es la puerta y las server actions, esto se puede mirar
  * con fixtures sin sesión, y la verificación de render del repo depende de eso.
  *
- * Se comparte entre las DOS pantallas del hallazgo H3 (auditoría de
- * dashboards, 29-ago-2026):
- *   · /dashboard/mi-perfil  → `TablaClientesMcp`, mis propias conexiones;
- *   · /dashboard/sesiones-mcp → `ListaSesionesMcp`, las de toda la flota.
- * Una copia por pantalla se desincroniza y termina siendo dos productos.
+ * Aquí van las de toda la flota; las propias se ven en /dashboard/mi-perfil.
  */
 
 /** El rótulo del cliente. El nombre lo eligió quien se registró por DCR, no
@@ -24,21 +20,6 @@ import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
  *  la misma advertencia en vez de presentarlo como un hecho verificado. */
 function rotuloCliente(c: ClienteMcpConectado): string {
   return c.cliente ?? 'Cliente MCP sin nombre';
-}
-
-const columnas = (t: TResto = T_RESTO_ES): ColumnaBase<ClienteMcpConectado>[] => ([
-  { id: 'cliente', titulo: t('cfg.cliente'), principal: true, celda: (c) => rotuloCliente(c) },
-  { id: 'conectado', titulo: t('cfg.conectado'), celda: (c) => <span className="rv-mcp__tenue">{fechaMx(c.otorgadoEn)}</span> },
-  {
-    id: 'uso', titulo: t('llaves.ultimo_uso'),
-    // La verdad, no un guion: "nunca" es la respuesta a "¿lo puedo cortar sin romperle nada a nadie?".
-    celda: (c) => <span className="rv-mcp__tenue">{c.ultimoUsoEn === null ? 'nunca' : fechaHoraMx(c.ultimoUsoEn)}</span>,
-  },
-  { id: 'vence', titulo: t('llaves.vence'), celda: (c) => <span className="rv-mcp__tenue">{fechaHoraMx(c.expiraEn)}</span> },
-]);
-
-export function TablaClientesMcp({ clientes, t = T_RESTO_ES }: { clientes: ClienteMcpConectado[]; t?: TResto }) {
-  return <TablaBase etiqueta={t('cfg.sesiones_mcp_conectadas')} columnas={columnas(t)} filas={clientes} idFila={(c) => c.familia} densa altoMaximo={false} tarjetaMovil className="rv-mcp__tabla" />;
 }
 
 export function ListaSesionesMcp({ sesiones, cortarSesiones, t = T_RESTO_ES }: {

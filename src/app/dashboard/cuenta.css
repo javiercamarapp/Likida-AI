@@ -4,3 +4,39 @@
 .cta-nombre{font-weight:650;color:var(--ink);text-align:left}
 .cta-nombre:hover{text-decoration:underline}
 .cta-ficha{margin-bottom:12px}
+/* Mi perfil */
+.cta-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.cta-foto{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.cta-foto .av{width:44px;height:44px;font-size:15px}
+.cta-foto img{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none}
+.cta-fijo{flex-wrap:nowrap}
+.cta-arriba{margin-top:12px}
+.cta-codigo{max-width:320px;margin-top:14px}
+.cta-codigo .cod .inp{height:44px;font-size:19px}
+.cta-qr{display:flex;align-items:flex-start;gap:16px}
+.cta-qr img{width:150px;height:150px;background:#fff;border:1px solid var(--line2);border-radius:12px;padding:4px;flex:none}
+.cta-qr>div{flex:1;min-width:0}
+.cta-secreto{overflow-wrap:anywhere;margin-top:12px}
+.cta-pie{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
+.cta-aviso{margin-bottom:14px}
+@media (max-width:560px){.cta-qr{flex-direction:column}}
+/* Privacidad (ARCO), Mis reglas y Preguntas frecuentes */
+.cta-caso{padding:14px 0;border-bottom:1px solid var(--line)}
+.cta-caso:first-child{padding-top:0}
+.cta-caso:last-child{border:0;padding-bottom:0}
+.cta-caso>.row:first-child{margin-bottom:6px}
+.cta-caso form+p,.cta-caso p+form{margin-top:8px}
+.cta-frase{font-weight:650;color:var(--ink);flex:1;min-width:200px}
+.cta-lista{padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.cta-ejemplos{gap:6px;margin-bottom:12px}
+.cta-ejemplos .chip{height:auto;min-height:var(--h-chip);padding:6px 12px;text-align:left}
+.cta-det{border-bottom:1px solid var(--line);padding:10px 0}
+.cta-det:last-child{border:0}
+.cta-det>summary{font-weight:650;color:var(--ink);cursor:pointer}
+.cta-det>summary~*{margin-top:8px}
+/* Soporte */
+.cta-hilo{margin-bottom:18px}
+.cta-hilo .msg{white-space:pre-wrap;overflow-wrap:anywhere}
+.cta-autor{opacity:.75;margin-bottom:2px}
+.cta-texto a,.li-s a{text-decoration:underline;text-underline-offset:2px}
+.cta-cita{border-left:2px solid var(--line2);padding-left:14px}

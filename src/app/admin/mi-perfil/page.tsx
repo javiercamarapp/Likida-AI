@@ -1,17 +1,18 @@
 import type { Metadata } from 'next';
-import { AvisoCompacto, Boton } from '@/app/ui-v2/componentes';
-import { EsqueletoConfiguracion, FilaConfig } from '@/app/ui-v2/esqueletos';
+import { Boton, BotonEnlace, EncabezadoPagina, Insignia, Pestanas, Pila, Rejilla, SinDato, Tarjeta } from '@/app/ui-proto/piezas';
+import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
+import { estadoMfa } from '@/lib/auth/mfa';
+import { supabaseServer } from '@/lib/supabase/server';
+import { CampoIdioma } from '@/app/dashboard/mi-perfil/piezas-perfil';
+import { pestanasPerfilAdmin } from '@/app/dashboard/mi-perfil/pestanas';
 import { getT } from '@/lib/i18n/servidor';
-import { PreferenciasFilas } from './preferencias-filas';
-import { CampoTexto } from '../../ui-v2/componentes/campos';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { redirect } from 'next/navigation';
 import { ROL_LABEL, type RolAppUser } from '@/lib/auth/provisionar';
 import AvatarUploader from './avatar-uploader';
 import { descartarAvataresViejos } from '@/lib/perfil/avatar_huerfanos';
-import '../resumen.css';
-import '../pulido-c.css';
+import '@/app/dashboard/cuenta.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,10 +45,13 @@ export default async function MiPerfilPage({
 }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const s = await requireSuperadmin();
   const sp = await searchParams;
-  const { t, idioma } = await getT('publico');
+  const { t, idioma } = await getT('resto');
   const { t: ts } = await getT('admin_sistema');
   const admin = supabaseAdmin();
-  const { data: fila } = await admin.from('app_user').select('email').eq('id', s.userId).maybeSingle();
+  const { data: fila, error: errFila } = await admin.from('app_user').select('email').eq('id', s.userId).maybeSingle();
+  // El segundo factor se inscribe, verifica y quita en UN solo lugar (/dashboard/mi-perfil, que es a donde rebota la puerta de la
+  // consola); aquí siempre está su estado y su entrada.
+  const mfa = await estadoMfa(await supabaseServer());
 
   async function actualizarNombre(formData: FormData) {
     'use server';
@@ -105,49 +109,56 @@ export default async function MiPerfilPage({
             : ts('mi_perfil.error_nombre_vacio');
 
   return (
-    <EsqueletoConfiguracion
-      area={ts('fin16c.area_cuenta')} titulo={ts('mi_perfil.titulo')} apoyo={ts('mi_perfil.apoyo')}
-      avisos={(
-        <>
-          {sp.ok && <AvisoCompacto tono="ok" resumen={sp.ok === 'avatar' ? ts('mi_perfil.ok_avatar') : ts('mi_perfil.ok_nombre')} />}
-          {sp.error && <AvisoCompacto tono="error" resumen={mensajeError} />}
-        </>
-      )}
-      secciones={[
-        {
-          // UNA tarjeta de filas rótulo-control (Rovaq CF): foto, nombre, correo, rol, idioma y tema.
-          id: 'perfil', titulo: ts('mi_perfil.tu_cuenta'),
-          contenido: (
-            <>
-              <FilaConfig rotulo={ts('mi_perfil.foto')} ayuda={ts('mi_perfil.foto_ayuda')}>
-                <AvatarUploader nombre={s.nombre ?? 'Javier'} avatarUrl={s.avatarUrl} accion={subirAvatar} />
-              </FilaConfig>
-              <FilaConfig rotulo={ts('mi_perfil.nombre')} ayuda={ts('mi_perfil.nombre_ayuda')}>
-                <form action={actualizarNombre} className="adm-perfil-form adm-perfil-form--fila">
-                  <CampoTexto etiqueta={ts('mi_perfil.nombre')} etiquetaOculta name="nombre" defaultValue={s.nombre ?? ''} obligatorio />
-                  <Boton type="submit" variante="secondary" tamano="sm">{ts('mi_perfil.guardar_nombre')}</Boton>
-                </form>
-              </FilaConfig>
-              <FilaConfig rotulo={ts('mi_perfil.correo')} ayuda={ts('mi_perfil.correo_ayuda')}>
-                <span className="adm-perfil-valor">{(fila?.email as string) ?? '—'}</span>
-              </FilaConfig>
-              <FilaConfig rotulo={ts('mi_perfil.rol')} ayuda={ts('mi_perfil.rol_ayuda')}>
-                <span className="adm-perfil-valor">{ROL_LABEL[s.rol as RolAppUser] ?? s.rol}</span>
-              </FilaConfig>
-              <PreferenciasFilas idiomaActivo={idioma} textos={{
-                idioma: t('cta.idioma'), ayudaIdioma: ts('mi_perfil.idioma_ayuda'), tema: t('cta.tema'), ayudaTema: ts('mi_perfil.tema_ayuda'),
-                temaClaro: t('cta.tema.claro'), temaSistema: t('cta.tema.sistema'), temaOscuro: t('cta.tema.oscuro'),
-                es: ts('mi_perfil.idioma_es'), en: ts('mi_perfil.idioma_en'), enProximamente: t('cta.en_pronto'), fallo: t('cta.idioma.fallo'),
-              }} />
-            </>
-          ),
-        },
-      ]}
-    />
+    <>
+      <EncabezadoPagina titulo={t('cta.pf.titulo')} sub={t('cta.pf.sub')} />
+      <Pestanas etiqueta={t('cta.pf.secciones')} items={pestanasPerfilAdmin(t, '/admin/mi-perfil')} />
+      {sp.ok ? <div className="cta-aviso"><AvisoResultado estado={{ ok: true, mensaje: sp.ok === 'avatar' ? ts('mi_perfil.ok_avatar') : ts('mi_perfil.ok_nombre') }} /></div> : null}
+      {sp.error ? <div className="cta-aviso"><AvisoResultado estado={{ ok: false, error: mensajeError }} /></div> : null}
+      <Rejilla cols="g2">
+        <Tarjeta titulo={t('cta.pf.datos')}>
+          <AvatarUploader nombre={s.nombre ?? t('cta.pf.tu')} avatarUrl={s.avatarUrl} accion={subirAvatar} />
+          <form action={actualizarNombre}>
+            <div className="frow">
+              <div className="fld">
+                <label htmlFor="perfil-nombre">{t('llaves.nombre')}</label>
+                <input className="inp" id="perfil-nombre" name="nombre" defaultValue={s.nombre ?? ''} required maxLength={80} autoComplete="name" />
+              </div>
+              <CampoIdioma actual={idioma} etiqueta={t('cta.pf.idioma')} fallo={t('cta.pf.idioma_fallo')} />
+            </div>
+            <div className="fld">
+              <label htmlFor="perfil-correo">{t('cta.pf.correo')}</label>
+              <input className="inp" id="perfil-correo" value={errFila ? t('cfg.no_se_pudo_leer') : (fila?.email as string) ?? t('cta.sin_dato')} disabled readOnly />
+            </div>
+            <div className="row">
+              <Boton type="submit" variante="p">{t('cta.pf.guardar')}</Boton>
+              <span className="muted sm">{t('cta.pf.rol', { rol: ROL_LABEL[s.rol as RolAppUser] ?? s.rol })}</span>
+            </div>
+          </form>
+        </Tarjeta>
+        <Pila>
+          <Tarjeta titulo={t('cta.pf.dos')}>
+            <div className="row cta-fijo">
+              <span className="sp"><b>{t('cta.pf.app')}</b><div className="muted">{t('cta.pf.app_sub_admin')}</div></span>
+              {!mfa.legible ? <SinDato texto={t('cta.sin_dato')} />
+                : <Insignia tono={mfa.inscrito ? 'ok' : 'alerta'}>{mfa.inscrito ? t('cta.eq.dos_activa') : t('cta.eq.dos_sin')}</Insignia>}
+            </div>
+            <div className="row cta-arriba">
+              {mfa.legible && !mfa.inscrito
+                ? <BotonEnlace href="/dashboard/mi-perfil?mfa=inscribir" variante="p">{t('cta.pf.activar')}</BotonEnlace>
+                : <BotonEnlace href="/dashboard/mi-perfil">{t('cta.pf.administrar')}</BotonEnlace>}
+            </div>
+          </Tarjeta>
+          <Tarjeta titulo={t('cta.pf.sesiones')}>
+            <p className="muted">{t('cta.pf.sesiones_desc')}</p>
+            <div className="row cta-arriba"><BotonEnlace href="/dashboard/mi-perfil#sesiones">{t('cta.pf.cerrar_todas')}</BotonEnlace></div>
+          </Tarjeta>
+        </Pila>
+      </Rejilla>
+    </>
   );
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getT('admin_sistema');
-  return { title: t('mi_perfil.titulo') };
+  const { t } = await getT('resto');
+  return { title: t('cta.pf.titulo') };
 }

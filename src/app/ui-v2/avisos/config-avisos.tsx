@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Aviso as Franja, Boton, Campo, Casilla, StatusChip, Switch, TablaBase, Tarjeta, type ColumnaBase } from '../componentes';
+import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
+import { Boton, Insignia, Tarjeta } from '@/app/ui-proto/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { avisos as avisosEs } from '@/lib/i18n/es/avisos';
 import { CANALES, CATEGORIAS, enSilencio, estaActivo, validarSilencio, type Canal, type Categoria, type Preferencia, type Silencio } from '@/lib/avisos/modelo';
@@ -13,7 +14,7 @@ import './avisos.css';
 const DISPONIBLE: Record<Canal, boolean> = { app: true, correo: false, whatsapp: false };
 
 /**
- * La configuración de avisos (clon de `settings/notifications` de Rovaq): qué tipos de aviso recibir por cada canal y el horario de silencio.
+ * La configuración de avisos: qué tipos de aviso recibir por cada canal y el horario de silencio.
  * Es por persona y ámbito (mig. 1002). Lo que no se pudo leer se dice: la pantalla no presenta el valor por omisión como si fuera lo guardado.
  */
 export default function ConfigAvisos({ destino, ambito, prefs: prefsIniciales, silencio: silencioInicial, errorPrefs, errorSilencio, ahoraMs }: {
@@ -53,55 +54,66 @@ export default function ConfigAvisos({ destino, ambito, prefs: prefsIniciales, s
     });
   };
 
-  const columnas: ColumnaBase<Categoria>[] = [
-    { id: 'tipo', titulo: t('notif.cfg.tipo'), principal: true, celda: (cat) => t(`notif.cat.${cat}` as 'notif.cat.sistema') },
-    ...CANALES.map((c): ColumnaBase<Categoria> => ({
-      id: c, titulo: t(`notif.cfg.canal.${c}` as 'notif.cfg.canal.app'),
-      celda: (cat) => (
-        <Casilla
-          etiqueta={<span className="sr-only">{t('notif.cfg.activar', { tipo: t(`notif.cat.${cat}` as 'notif.cat.sistema'), canal: t(`notif.cfg.canal.${c}` as 'notif.cfg.canal.app') })}</span>}
-          checked={estaActivo(prefs, cat, c)} disabled={ocupado} onChange={(e) => cambiar(cat, c, e.target.checked)}
-        />
-      ),
-    })),
-  ];
+  const rotuloCanal = (c: Canal) => t(`notif.cfg.canal.${c}` as 'notif.cfg.canal.app');
+  const rotuloTipo = (cat: Categoria) => t(`notif.cat.${cat}` as 'notif.cat.sistema');
 
   return (
     <div className="av-pila">
-      {errorPrefs ? <Franja tono="warn">{t('notif.cfg.err.prefs')}</Franja> : null}
-      {errorSilencio ? <Franja tono="warn">{t('notif.cfg.err.silencio')}</Franja> : null}
-      {aviso ? <Franja tono={aviso.tono === 'ok' ? 'ok' : 'error'}>{aviso.texto}</Franja> : null}
+      {errorPrefs ? <AvisoResultado estado={{ ok: false, error: t('notif.cfg.err.prefs') }} /> : null}
+      {errorSilencio ? <AvisoResultado estado={{ ok: false, error: t('notif.cfg.err.silencio') }} /> : null}
+      {aviso ? <AvisoResultado estado={aviso.tono === 'ok' ? { ok: true, mensaje: aviso.texto } : { ok: false, error: aviso.texto }} /> : null}
 
-      <div className="av-canales">
-        {CANALES.map((c) => (
-          <Tarjeta key={c} titulo={t(`notif.cfg.canal.${c}` as 'notif.cfg.canal.app')} acciones={
-            <StatusChip tono={DISPONIBLE[c] ? 'ok' : 'muted'}>{DISPONIBLE[c] ? t('notif.cfg.estado.disponible') : t('notif.cfg.estado.pendiente')}</StatusChip>
-          }>
-            <p className="av-nota">{t(`notif.cfg.nota.${c}` as 'notif.cfg.nota.app')}</p>
-          </Tarjeta>
-        ))}
-      </div>
-
-      <Tarjeta titulo={t('notif.cfg.titulo')}>
-        <p className="av-nota">{t('notif.cfg.apoyo')}</p>
-        <div className="av-matriz">
-          <TablaBase etiqueta={t('notif.cfg.titulo')} columnas={columnas} filas={CATEGORIAS[ambito]} idFila={(cat) => cat} altoMaximo={false} />
+      <Tarjeta variante="flush" titulo={t('notif.cfg.titulo')}>
+        <p className="av-cuerpo muted">{t('notif.cfg.apoyo')}</p>
+        <div className="tbl-w">
+          <table className="tbl av-tabla" aria-label={t('notif.cfg.titulo')}>
+            <thead>
+              <tr>
+                <th scope="col">{t('notif.cfg.tipo')}</th>
+                {CANALES.map((c) => <th key={c} scope="col">{rotuloCanal(c)}{DISPONIBLE[c] ? null : <Insignia tono="gris">{t('notif.cfg.estado.pendiente')}</Insignia>}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {CATEGORIAS[ambito].map((cat) => (
+                <tr key={cat}>
+                  <td>{rotuloTipo(cat)}</td>
+                  {CANALES.map((c) => (
+                    <td key={c}>
+                      <input type="checkbox" aria-label={t('notif.cfg.activar', { tipo: rotuloTipo(cat), canal: rotuloCanal(c) })}
+                        checked={estaActivo(prefs, cat, c)} disabled={ocupado} onChange={(e) => cambiar(cat, c, e.target.checked)} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="av-cuerpo muted sm">
+          {CANALES.map((c) => <p key={c}>{t(`notif.cfg.nota.${c}` as 'notif.cfg.nota.app')}</p>)}
         </div>
       </Tarjeta>
 
       <Tarjeta titulo={t('notif.cfg.silencio.titulo')}>
-        <div className="av-silencio">
-          <p className="av-nota">{t('notif.cfg.silencio.apoyo')}</p>
-          <Switch nombre="av-silencio-activo" etiqueta={t('notif.cfg.silencio.activar')} checked={silencio.activo} onChange={(e) => setSilencio((s) => ({ ...s, activo: e.target.checked }))} />
-          <div className="av-horas">
-            <Campo etiqueta={t('notif.cfg.silencio.desde')}><input type="time" className="rv-ctl" value={silencio.desde} onChange={(e) => setSilencio((s) => ({ ...s, desde: e.target.value }))} /></Campo>
-            <Campo etiqueta={t('notif.cfg.silencio.hasta')}><input type="time" className="rv-ctl" value={silencio.hasta} onChange={(e) => setSilencio((s) => ({ ...s, hasta: e.target.value }))} /></Campo>
-          </div>
-          <Switch nombre="av-silencio-criticos" etiqueta={t('notif.cfg.silencio.criticos')} checked={silencio.permiteCriticos} onChange={(e) => setSilencio((s) => ({ ...s, permiteCriticos: e.target.checked }))} />
+        <p className="muted av-chk">{t('notif.cfg.silencio.apoyo')}</p>
+        <label className="av-chk">
+          <input type="checkbox" checked={silencio.activo} onChange={(e) => setSilencio((s) => ({ ...s, activo: e.target.checked }))} />
+          {t('notif.cfg.silencio.activar')}
+        </label>
+        <div className="frow av-horas">
+          <div className="fld"><label htmlFor="av-desde">{t('notif.cfg.silencio.desde')}</label>
+            <input id="av-desde" type="time" className="inp" value={silencio.desde} onChange={(e) => setSilencio((s) => ({ ...s, desde: e.target.value }))} /></div>
+          <div className="fld"><label htmlFor="av-hasta">{t('notif.cfg.silencio.hasta')}</label>
+            <input id="av-hasta" type="time" className="inp" value={silencio.hasta} onChange={(e) => setSilencio((s) => ({ ...s, hasta: e.target.value }))} /></div>
+        </div>
+        <label className="av-chk">
+          <input type="checkbox" checked={silencio.permiteCriticos} onChange={(e) => setSilencio((s) => ({ ...s, permiteCriticos: e.target.checked }))} />
+          {t('notif.cfg.silencio.criticos')}
+        </label>
+        <div className="row">
+          <Boton variante="p" disabled={ocupado} onClick={guardarHorario}>{t('notif.cfg.silencio.guardar')}</Boton>
           {silencio.activo && validarSilencio(silencio)
-            ? <p className="av-nota" role="status">{enSilencio(silencio, ahoraMs) ? t('notif.cfg.silencio.dentro') : t('notif.cfg.silencio.fuera')}</p>
+            ? <span className="muted sm" role="status">{enSilencio(silencio, ahoraMs) ? t('notif.cfg.silencio.dentro') : t('notif.cfg.silencio.fuera')}</span>
             : null}
-          <div><Boton disabled={ocupado} onClick={guardarHorario}>{t('notif.cfg.silencio.guardar')}</Boton></div>
         </div>
       </Tarjeta>
     </div>

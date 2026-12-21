@@ -17,10 +17,12 @@ import { plantillasPara, loQueSiSeVigila } from '@/lib/likida/reglas/catalogo';
 import {
   FormaEscribirRegla, FormaElegirAMano, type ResultadoForma, type PlantillaEnPantalla,
 } from './forma';
-import { seccionesDeReglas } from './vista';
-import { Disclosure, EstadoError } from '@/app/ui-v2/componentes';
-import { EsqueletoConfiguracion } from '@/app/ui-v2/esqueletos';
-import './reglas.css';
+import { casosDeReglas } from './vista';
+import { EncabezadoPagina, Pestanas, Pila, Rejilla, Tarjeta } from '@/app/ui-proto/piezas';
+import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
+import { pestanasPerfil } from '../mi-perfil/pestanas';
+import { sufijoTenant } from '../sufijo';
+import '../cuenta.css';
 import type { Metadata } from 'next';
 export async function generateMetadata(): Promise<Metadata> {
   const { t: tr } = await getT('dinero');
@@ -97,6 +99,7 @@ export default async function PaginaReglas({
   searchParams: Promise<{ vista?: string; tenant?: string; rol?: string }>;
 }) {
   const { t: tr } = await getT('dinero');
+  const { t } = await getT('resto');
   const sp = await searchParams;
   const { tenantId, rol } = await resolverTenantEfectivo(RUTA, sp);
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
@@ -222,43 +225,34 @@ export default async function PaginaReglas({
     return { ok: true, mensaje: tr('reglas.page.limiteGuardado') };
   }
 
-  const idiomaDatos = await datosParaProveedor(['shell', 'dinero']);
+  const idiomaDatos = await datosParaProveedor(['shell', 'dinero', 'resto']);
   return (
     <IdiomaProvider idioma={idiomaDatos.idioma} diccionarios={idiomaDatos.diccionarios}>
-    <EsqueletoConfiguracion
-      titulo={tr('reglas.page.notificaciones')}
-      // Configuración sin eyebrow (Rovaq /setup): `area=""` apaga la etiqueta del menú. La línea de apoyo ya dice lo que decía el aviso repetido.
-      area=""
-      apoyo={tr('reglas.page.escribeDeQueQuieres2')}
-      secciones={[
-        {
-          id: 'escribir', titulo: tr('reglas.page.escribeUnaRegla'),
-          contenido: (
-            <>
-              <FormaEscribirRegla accion={accionInterpretar} ejemplos={ejemplos} />
-              <Disclosure titulo={tr('reglas.page.oEligelaDeLa')}>
-                <FormaElegirAMano accion={accionAMano} plantillas={plantillas} />
-              </Disclosure>
-            </>
-          ),
-        },
-        ...(reglas === null
-          ? [{ id: 'reglas-error', titulo: tr('reglas.vista.tusReglas'), contenido: <EstadoError reintentar>{tr('reglas.page.noPudeLeerTus')}</EstadoError> }]
-          : seccionesDeReglas(reglas, {
-            confirmar: accionConfirmar, pausar: accionPausar,
-            reanudar: accionReanudar, borrar: accionBorrar, frecuencia: accionFrecuencia,
-          }, tr)),
-        // La lista completa, siempre a la vista y no solo cuando algo falla: es la frontera honesta del producto.
-        {
-          id: 'vigila', titulo: tr('reglas.page.loQueSeVigilar'),
-          contenido: (
-            <ul className="rv-reglas__lista">
-              {loQueSiSeVigila(rol).map((linea) => (<li key={linea}>{linea}</li>))}
-            </ul>
-          ),
-        },
-      ]}
-    />
+      <EncabezadoPagina titulo={t('cta.pf.titulo')} sub={tr('reglas.page.escribeDeQueQuieres2')} />
+      <Pestanas etiqueta={t('cta.pf.secciones')} items={pestanasPerfil(t, rol, sufijoTenant(sp), RUTA)} />
+      <Rejilla cols="g21">
+        <Pila>
+          <Tarjeta titulo={tr('reglas.page.escribeUnaRegla')}>
+            <FormaEscribirRegla accion={accionInterpretar} ejemplos={ejemplos} />
+            <details className="cta-det cta-arriba">
+              <summary>{tr('reglas.page.oEligelaDeLa')}</summary>
+              <FormaElegirAMano accion={accionAMano} plantillas={plantillas} />
+            </details>
+          </Tarjeta>
+          <Tarjeta titulo={tr('reglas.vista.tusReglas')}>
+            {reglas === null ? <AvisoResultado estado={{ ok: false, error: tr('reglas.page.noPudeLeerTus') }} /> : casosDeReglas(reglas, {
+              confirmar: accionConfirmar, pausar: accionPausar,
+              reanudar: accionReanudar, borrar: accionBorrar, frecuencia: accionFrecuencia,
+            }, tr)}
+          </Tarjeta>
+        </Pila>
+        {/* La lista completa, siempre a la vista y no solo cuando algo falla: es la frontera honesta del producto. */}
+        <Tarjeta titulo={tr('reglas.page.loQueSeVigilar')}>
+          <ul className="cta-lista">
+            {loQueSiSeVigila(rol).map((linea) => (<li key={linea}>{linea}</li>))}
+          </ul>
+        </Tarjeta>
+      </Rejilla>
     </IdiomaProvider>
   );
 }

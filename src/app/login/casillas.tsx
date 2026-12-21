@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import './casillas.css';
 
 /**
  * El código de seis dígitos del prototipo (`.cod`): seis casillas a la vista y UN solo campo real encima. Así el pegado, el

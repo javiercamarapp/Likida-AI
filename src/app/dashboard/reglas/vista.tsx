@@ -1,8 +1,7 @@
 import { trEs, type Tr } from '@/lib/i18n/dinero_tr';
 import { fechaHoraMx } from '@/lib/formato';
-import { Disclosure, EstadoVacio, type TonoChip } from '@/app/ui-v2/componentes';
-import type { SeccionConfig } from '@/app/ui-v2/esqueletos';
-import './reglas.css';
+import type { ReactNode } from 'react';
+import { Insignia, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import type { ReglaEnPantalla } from '@/lib/likida/reglas/repo';
 import { BotonDeRegla, BorrarRegla, FormaFrecuencia, type AccionForma } from './forma';
 
@@ -30,7 +29,7 @@ const canal = (tr: Tr): Record<string, string> => ({
 function Evidencias({ regla, tr = trEs }: { regla: ReglaEnPantalla; tr?: Tr }) {
   if (regla.ultimasEvidencias.length === 0) {
     return (
-      <p className="rv-reglas__tenue">
+      <p className="muted sm">
         {regla.ultimaCorridaEn
           ? tr('reglas.vista.revisadaElTodaviaNo', { v: fechaHoraMx(regla.ultimaCorridaEn) })
           : tr('reglas.vista.todaviaNoLaReviso')}
@@ -38,11 +37,11 @@ function Evidencias({ regla, tr = trEs }: { regla: ReglaEnPantalla; tr?: Tr }) {
     );
   }
   return (
-    <div className="rv-reglas__avisos">
-      <p className="rv-reglas__rotulo">{tr('reglas.vista.ultimasVecesQueSono')}</p>
+    <div className="cta-arriba">
+      <p className="li-t">{tr('reglas.vista.ultimasVecesQueSono')}</p>
       {regla.ultimasEvidencias.map((e) => (
-        <p key={`${e.disparadoEn}-${e.evidencia.slice(0, 24)}`} className="rv-reglas__renglon">
-          <span className="rv-reglas__fecha">{fechaHoraMx(e.disparadoEn)}</span>{' '}
+        <p key={`${e.disparadoEn}-${e.evidencia.slice(0, 24)}`} className="sm">
+          <span className="muted">{fechaHoraMx(e.disparadoEn)}</span>{' '}
           {e.evidencia}
         </p>
       ))}
@@ -57,83 +56,61 @@ const via = (tr: Tr): Record<string, string> => ({
  *  no, y por qué canal. Distinto de «Últimas veces que sonó», que cita los casos. */
 function HistorialAvisos({ regla, tr = trEs }: { regla: ReglaEnPantalla; tr?: Tr }) {
   if (regla.ultimosAvisos.length === 0) {
-    return <p className="rv-reglas__tenue">{tr('reglas.vista.todaviaNoHaMandado')}</p>;
+    return <p className="muted sm">{tr('reglas.vista.todaviaNoHaMandado')}</p>;
   }
   return (
-    <div className="rv-reglas__avisos">
+    <div className="cta-arriba">
       {regla.ultimosAvisos.map((a) => (
-        <p key={`${a.enviadoEn}-${a.resultado}`} className="rv-reglas__renglon">
-          <span className="rv-reglas__fecha">{fechaHoraMx(a.enviadoEn)}</span>{' '}
+        <p key={`${a.enviadoEn}-${a.resultado}`} className="sm">
+          <span className="muted">{fechaHoraMx(a.enviadoEn)}</span>{' '}
           {a.resultado === 'enviado'
             ? tr('reglas.vista.avisoCasoPor', { casos: a.casos, v: a.casos === 1 ? '' : 's', v2: via(tr)[a.via ?? ''] ?? 'WhatsApp' })
-            : <span className="rv-reglas__error">{tr('reglas.vista.noSalioCasoSe', { casos: a.casos, v: a.casos === 1 ? '' : 's', v2: a.error ?? tr('reglas.vista.whatsappLoRechazo') })}</span>}
+            : <span>{tr('reglas.vista.noSalioCasoSe', { casos: a.casos, v: a.casos === 1 ? '' : 's', v2: a.error ?? tr('reglas.vista.whatsappLoRechazo') })}</span>}
         </p>
       ))}
     </div>
   );
 }
 
-/** Una regla = una SECCIÓN de configuración (Rovaq `/settings`): título = la frase, chip de estado, la cita y la evidencia como contenido
- *  y las acciones de ESTA regla en el pie. Nada se inventa: una regla que nunca sonó dice «todavía no ha sonado», no «0 avisos». */
-function seccionDeRegla(regla: ReglaEnPantalla, acciones: AccionesRegla, tr: Tr): SeccionConfig {
+/** Una regla: la frase con su estado, la cita y la evidencia, y las acciones de ESTA regla. Nada se inventa: una regla que nunca sonó dice
+ *  «todavía no ha sonado», no «0 avisos». */
+function casoDeRegla(regla: ReglaEnPantalla, acciones: AccionesRegla, tr: Tr): ReactNode {
   const pendiente = regla.estado === 'pendiente';
-  const tono: TonoChip = pendiente ? 'warn' : regla.estado === 'activa' ? 'ok' : 'neutral';
-  return {
-    id: `regla-${regla.id}`,
-    titulo: regla.frase,
-    estado: { tono, texto: pendiente ? tr('reglas.vista.esperandoTuConfirmacion') : regla.estado === 'activa' ? tr('reglas.vista.vigilando') : tr('reglas.vista.pausada') },
-    contenido: (
-      <div className="rv-reglas__ficha">
-        {/* La cita de lo que la persona escribió. Está aquí para que pueda juzgar la traducción — no porque el sistema la vuelva a leer. */}
-        <p className="rv-reglas__cita">{tr('reglas.vista.tuEscribiste', { texto: regla.textoOriginal })}</p>
-        <p className="rv-reglas__tenue">{regla.titulo} · {canal(tr)[regla.canal] ?? regla.canal}</p>
-        {!pendiente && <Evidencias tr={tr} regla={regla} />}
-        {!pendiente && (
-          <Disclosure variante="linea" titulo={tr('reglas.vista.historialDeAvisosY')}>
-            <div className="rv-reglas__avisos">
-              <HistorialAvisos tr={tr} regla={regla} />
-              <FormaFrecuencia accion={acciones.frecuencia} id={regla.id}
-                maxAvisosDia={regla.maxAvisosDia} minHorasEntreAvisos={regla.minHorasEntreAvisos} />
-            </div>
-          </Disclosure>
-        )}
+  const activa = regla.estado === 'activa';
+  const tono: TonoInsignia = pendiente ? 'alerta' : activa ? 'ok' : 'gris';
+  return (
+    <article key={regla.id} className="cta-caso">
+      <div className="row">
+        <span className="cta-frase">{regla.frase}</span>
+        <Insignia tono={tono}>{pendiente ? tr('reglas.vista.esperandoTuConfirmacion') : activa ? tr('reglas.vista.vigilando') : tr('reglas.vista.pausada')}</Insignia>
       </div>
-    ),
-    pie: pendiente ? (
-      <>
+      {/* La cita de lo que la persona escribió: para que pueda juzgar la traducción, no porque el sistema la vuelva a leer. */}
+      <p className="muted sm">{tr('reglas.vista.tuEscribiste', { texto: regla.textoOriginal })}</p>
+      <p className="muted sm">{regla.titulo} · {canal(tr)[regla.canal] ?? regla.canal}</p>
+      {pendiente ? null : <Evidencias tr={tr} regla={regla} />}
+      <div className="row cta-arriba">
+        {pendiente
+          ? <BotonDeRegla accion={acciones.confirmar} id={regla.id} etiqueta={tr('reglas.vista.siVigilalo')} variante="p" />
+          : activa
+            ? <BotonDeRegla accion={acciones.pausar} id={regla.id} etiqueta={tr('reglas.vista.pausar')} />
+            : <BotonDeRegla accion={acciones.reanudar} id={regla.id} etiqueta={tr('reglas.vista.reanudar')} />}
         <BorrarRegla accion={acciones.borrar} id={regla.id} />
-        <BotonDeRegla accion={acciones.confirmar} id={regla.id} etiqueta={tr('reglas.vista.siVigilalo')} ocupado="Encendiendo…" tono="marca" />
-      </>
-    ) : regla.estado === 'activa' ? (
-      <>
-        <BorrarRegla accion={acciones.borrar} id={regla.id} />
-        <BotonDeRegla accion={acciones.pausar} id={regla.id} etiqueta={tr('reglas.vista.pausar')} ocupado="Pausando…" />
-      </>
-    ) : (
-      <>
-        <BorrarRegla accion={acciones.borrar} id={regla.id} />
-        <BotonDeRegla accion={acciones.reanudar} id={regla.id} etiqueta={tr('reglas.vista.reanudar')} ocupado="Reanudando…" />
-      </>
-    ),
-  };
+      </div>
+      {pendiente ? null : (
+        <details className="cta-det">
+          <summary>{tr('reglas.vista.historialDeAvisosY')}</summary>
+          <HistorialAvisos tr={tr} regla={regla} />
+          <FormaFrecuencia accion={acciones.frecuencia} id={regla.id}
+            maxAvisosDia={regla.maxAvisosDia} minHorasEntreAvisos={regla.minHorasEntreAvisos} />
+        </details>
+      )}
+    </article>
+  );
 }
 
-/** Las secciones de las reglas: primero las que esperan confirmación (el aviso de tono cálido las distingue), luego las vigentes y pausadas. */
-export function seccionesDeReglas(reglas: readonly ReglaEnPantalla[], acciones: AccionesRegla, tr: Tr = trEs): SeccionConfig[] {
-  const pendientes = reglas.filter((r) => r.estado === 'pendiente');
-  const resto = reglas.filter((r) => r.estado !== 'pendiente');
-  const out: SeccionConfig[] = pendientes.map((r) => seccionDeRegla(r, acciones, tr));
-  if (resto.length === 0) {
-    out.push({
-      id: 'reglas-vacio', titulo: tr('reglas.vista.tusReglas'),
-      contenido: (
-        <EstadoVacio titulo={tr('reglas.vista.sinReglasConfirmadas')} contenido>
-          {tr('reglas.vista.escribeArribaDeQue')}
-        </EstadoVacio>
-      ),
-    });
-  } else {
-    out.push(...resto.map((r) => seccionDeRegla(r, acciones, tr)));
-  }
-  return out;
+/** Las reglas de la flota: primero las que esperan confirmación, luego las vigentes y pausadas. */
+export function casosDeReglas(reglas: readonly ReglaEnPantalla[], acciones: AccionesRegla, tr: Tr = trEs): ReactNode {
+  if (reglas.length === 0) return <Vacio icono="bell" titulo={tr('reglas.vista.sinReglasConfirmadas')} sub={tr('reglas.vista.escribeArribaDeQue')} />;
+  const orden = [...reglas.filter((r) => r.estado === 'pendiente'), ...reglas.filter((r) => r.estado !== 'pendiente')];
+  return orden.map((r) => casoDeRegla(r, acciones, tr));
 }
