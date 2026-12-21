@@ -1635,4 +1635,6 @@ export const admin_sistema = {
   'f4f.fallidas_hoy': 'Fallidas hoy',
   'f4f.parciales_hoy': 'Parciales hoy',
   'f4f.no_se_pudo_leer_hoy': 'No se pudo leer lo de hoy.',
+  'f4f.evals_apoyo': 'El examen de cada agente y si su prompt vivo ya se examinó.',
+  'f4f.evals_frase': 'En la última corrida de cada examen pasan {paso} casos, fallan {fallo} y {revisar} esperan juez.',
 } as const;

@@ -1637,4 +1637,6 @@ export const admin_sistema: Record<keyof typeof admin_sistemaEs, string> = {
   'f4f.fallidas_hoy': 'Failed today',
   'f4f.parciales_hoy': 'Partial today',
   'f4f.no_se_pudo_leer_hoy': 'Could not read today\'s data.',
+  'f4f.evals_apoyo': 'Each agent\'s exam and whether its live prompt has been examined.',
+  'f4f.evals_frase': 'In each exam\'s latest run, {paso} cases pass, {fallo} fail and {revisar} await a judge.',
 };
