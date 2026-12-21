@@ -244,7 +244,7 @@ function Detalle({ tr, d, f, hilo, filtros, ocultos, puedeDecidir, acciones }: {
 async function HiloMensajes({ tr, hilo }: { tr: TrAgentes; hilo: Promise<MensajeHilo[] | 'error' | null> }) {
   const { t: tx } = tr;
   const h = await hilo;
-  if (h === 'error') return <AvisoCompacto tono="warn" resumen={tx('bj.hilo.error')} />;
+  if (h === 'error') return <LineaEstado tono="warn">{tx('bj.hilo.error')}</LineaEstado>;
   if (!h || h.length === 0) return <VacioAgente icono={MessageSquare} titulo={tx('bj.hilo.vacio')} />;
   return (
     <div className="rv-vg__pila">
