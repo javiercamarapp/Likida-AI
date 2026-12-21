@@ -32,7 +32,8 @@
 //     TRADUCE después, por patrón (`descifrarErrorProvision`).
 // ═══════════════════════════════════════════════════════════════════════════
 import { DatoInvalido, datoInvalido } from '@/lib/likida/errores';
-import { ROTULOS_ROL } from './roles';
+import { ROTULOS_ROL, AGENTE_DE_ROL } from './roles';
+import { RUTAS_POR_AGENTE, rutaPermitidaEnPerfil } from './visibilidad';
 
 /**
  * Los roles que un dueño puede invitar, con la verdad de qué ve cada uno —
@@ -57,17 +58,25 @@ export const ROLES_INVITABLES = [
   { valor: 'flota_admin', rotulo: ROTULOS_ROL.flota_admin.nombre, detalle: ROTULOS_ROL.flota_admin.detalle },
 ] as const;
 
+/** Los roles de agente (0949 + 1037): cada uno ve SOLO su agente. */
+export type RolDeAgente = 'nomina' | 'finanzas' | 'captura_cp' | 'servicio_cliente' | 'monitoreo' | 'comprobantes';
+
+const ROLES_DE_AGENTE_INVITABLES: readonly RolDeAgente[] = ['nomina', 'finanzas', 'captura_cp', 'servicio_cliente', 'monitoreo', 'comprobantes'];
+
 /**
- * `nomina` (0949) NO está en `ROLES_INVITABLES` a propósito: esa lista es la de TODA flota y también la de los roles asignables
- * (`usuarios_escritura.ts`); un rol que solo existe bajo el perfil `cinco_agentes` no puede aparecer ahí. Se ofrece (y se acepta en el
- * servidor) únicamente con `rolesInvitablesPara`.
+ * Los roles de agente, con su descripción corta (`ROTULOS_ROL`). NO están en `ROLES_INVITABLES` a propósito: esa lista es la de los
+ * roles de oficina; un rol de agente solo se ofrece (y se acepta en el servidor) con `rolesInvitablesPara`, que mira quién invita y
+ * el perfil de la flota.
  */
-export const OPCION_NOMINA = {
-  valor: 'nomina', rotulo: ROTULOS_ROL.nomina.nombre, detalle: ROTULOS_ROL.nomina.detalle,
-} as const;
+export const OPCIONES_ROL_AGENTE = ROLES_DE_AGENTE_INVITABLES.map((valor) => ({
+  valor, rotulo: ROTULOS_ROL[valor].nombre, detalle: ROTULOS_ROL[valor].detalle,
+}));
+
+/** Compatibilidad: la opción de `nomina` (0949). */
+export const OPCION_NOMINA = OPCIONES_ROL_AGENTE[0];
 
 export type RolInvitable = (typeof ROLES_INVITABLES)[number]['valor'];
-export type OpcionRol = (typeof ROLES_INVITABLES)[number] | typeof OPCION_NOMINA;
+export type OpcionRol = (typeof ROLES_INVITABLES)[number] | (typeof OPCIONES_ROL_AGENTE)[number];
 
 /** Desde dónde se invita: el rol de quien invita y el perfil de LA FLOTA a la que se invita (sesión, nunca el formulario). */
 export interface ContextoInvitacion {
@@ -76,19 +85,24 @@ export interface ContextoInvitacion {
 }
 
 /**
- * Los roles que ESTA persona puede invitar a ESTA flota. La lista de siempre y, solo si quien invita es el dueño de la flota
- * (`flota_admin`: ni el superadmin, ni contador ni encargado) Y la flota tiene el perfil `cinco_agentes`, también `nomina`.
- * Sin contexto, la lista de siempre: ninguna llamada existente cambia.
+ * Los roles que ESTA persona puede invitar (o asignar) en ESTA flota. La lista de oficina y, solo si quien invita es el dueño de la
+ * flota (`flota_admin`: ni el superadmin, ni contador ni encargado), también los roles de agente cuyo agente la flota tiene: con el
+ * perfil `cinco_agentes`, solo los agentes que el perfil deja ver (Comprobantes y facturas queda en stand-by y no se ofrece). Sin
+ * contexto, la lista de oficina: ninguna llamada existente cambia.
  */
 export function rolesInvitablesPara(ctx?: ContextoInvitacion): readonly OpcionRol[] {
-  if (ctx && ctx.rolInvitador === 'flota_admin' && ctx.perfil === 'cinco_agentes') return [...ROLES_INVITABLES, OPCION_NOMINA];
-  return ROLES_INVITABLES;
+  if (!ctx || ctx.rolInvitador !== 'flota_admin') return ROLES_INVITABLES;
+  const agentes = OPCIONES_ROL_AGENTE.filter((o) => {
+    if (!ctx.perfil) return true;
+    return rutaPermitidaEnPerfil(ctx.perfil, RUTAS_POR_AGENTE[AGENTE_DE_ROL[o.valor]][0]);
+  });
+  return [...ROLES_INVITABLES, ...agentes];
 }
 
 export interface InvitacionValida {
   email: string;
   nombre?: string;
-  rol: RolInvitable | 'nomina';
+  rol: RolInvitable | RolDeAgente;
   /** Como se tecleó (recortado): `provisionarUsuario` lo normaliza adentro. */
   telefono?: string;
 }

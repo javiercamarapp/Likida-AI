@@ -6,7 +6,7 @@ import { esUuidValido } from '@/lib/likida/intake/cfdi';
 import { enviarCorreo } from '@/lib/correo/enviar';
 import { avisoInvitacion } from '@/lib/correo/avisos';
 import { logger } from '@/lib/logger';
-import { ROLES_INVITABLES, type RolInvitable } from './invitar';
+import { rolesInvitablesPara, type ContextoInvitacion, type RolInvitable, type RolDeAgente } from './invitar';
 import { nombreDeRol } from './roles';
 import { registrarCambioRol } from '@/lib/seguridad/registro_acceso';
 
@@ -67,8 +67,9 @@ function exigirUuid(usuarioId: string): void {
   if (!esUuidValido(usuarioId)) throw datoInvalido('usuarios_escri.no_se_reconoce_esa_cuenta');
 }
 
-function esRolAsignable(v: string): v is RolInvitable {
-  return ROLES_INVITABLES.some((r) => r.valor === v);
+/** Los asignables son EXACTAMENTE los invitables para el mismo contexto (quién asigna y el perfil de la flota). */
+function esRolAsignable(v: string, ctx?: ContextoInvitacion): v is RolInvitable | RolDeAgente {
+  return rolesInvitablesPara(ctx).some((r) => r.valor === v);
 }
 
 /**
@@ -161,9 +162,11 @@ export async function cambiarRolUsuario(
   usuarioId: string,
   rolNuevo: string,
   actor: ActorEquipo,
-): Promise<{ de: string; a: RolInvitable; llavesApiRevocadas?: string[]; llavesApiSinRevocar?: boolean }> {
+  /** Quién asigna y el perfil de la flota: con él, también los roles de agente (ver `rolesInvitablesPara`). */
+  ctx?: ContextoInvitacion,
+): Promise<{ de: string; a: RolInvitable | RolDeAgente; llavesApiRevocadas?: string[]; llavesApiSinRevocar?: boolean }> {
   exigirUuid(usuarioId);
-  if (!esRolAsignable(rolNuevo)) {
+  if (!esRolAsignable(rolNuevo, ctx)) {
     throw datoInvalido('usuarios_escri.elige_el_rol_de_la');
   }
   if (usuarioId === actor.id) {
