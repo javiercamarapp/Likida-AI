@@ -5,8 +5,6 @@ import { createRoot } from 'react-dom/client';
 import { Info, Search, Download, TriangleAlert } from 'lucide-react';
 import { Boton, Casilla, Radio, Switch, Campo, Fieldset, CampoArchivo, SegmentedControl, Tabs, TabsLinea, Tooltip, StatusChip, TablaBase, Icono, Tarjeta } from '@/app/ui-v2/componentes';
 import { FormaAjustes } from '@/app/dashboard/configuracion/forma';
-import { FormaCliente } from '@/app/dashboard/clientes/forma';
-import { FormaImportarConvenios } from '@/app/dashboard/convenios/formas';
 
 const UNIDADES = Array.from({ length: 7 }, (_, i) => ({ id: `U-${100 + i}`, ruta: ['Monterrey → Querétaro', 'Veracruz → Puebla', 'Guadalajara → León'][i % 3], km: 380 + i * 55, estado: (['ok', 'warn', 'bad', 'info', 'neutral', 'muted', 'ok'] as const)[i] }));
 const ROTULO = { ok: 'Cuadra', warn: 'Por revisar', bad: 'Rechazada', info: 'En cola', neutral: 'Borrador', muted: 'Sin dato' } as const;
@@ -60,10 +58,8 @@ function Muestrario() {
         <FormaAjustes inicial={{ rendimientoPorDefecto: '3.2', factorCarga: '1', precioDieselPorDefecto: '24.5', umbralDesviacionPct: '15', salida: 'csv', cuentas: '' }} ejemploKm={900} guardar={async () => null} catalogo="sin_declarar" />
       </Tarjeta>
       <Tarjeta titulo="Piloto · Cliente (Casilla)">
-        <FormaCliente accion={async () => null} idPrefijo="demo" inicial={{ nombre: 'Transportes Demo S.A. de C.V.', rfc: '', contacto: '', correo: '', telefono: '', diasCredito: '30', activo: true }} />
       </Tarjeta>
       <Tarjeta titulo="Piloto · Importar convenios (CampoArchivo)">
-        <FormaImportarConvenios accion={async () => null} />
       </Tarjeta>
       <p style={{ display: 'none' }}><Search /><TriangleAlert /></p>
     </div>

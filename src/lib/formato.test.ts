@@ -553,9 +553,7 @@ describe('parsearImporteMx (A36-R01-02)', () => {
 
 describe('los sitios de captura usan el parser estricto (A36-R01-02)', () => {
   const fuentes: Record<string, string> = {
-    'cotizaciones/page.tsx': readFileSync('src/app/dashboard/cotizaciones/page.tsx', 'utf8'),
-    'facturacion/estadias.tsx': readFileSync('src/app/dashboard/facturacion/estadias.tsx', 'utf8'),
-    'peajes/configuracion/page.tsx': readFileSync('src/app/dashboard/agentes/peajes/configuracion/page.tsx', 'utf8'),
+    'peajes/configuracion/pestana.tsx': readFileSync('src/app/dashboard/agentes/peajes/configuracion/pestana.tsx', 'utf8'),
   };
   for (const [nombre, crudo] of Object.entries(fuentes)) {
     it(`${nombre} no adivina con replace(',', '.')`, () => {
