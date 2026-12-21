@@ -5,6 +5,22 @@ import { V } from './constructores';
 // English help texts (ⓘ): daily operations. Same keys, same order as ../operacion.ts.
 export const INFO_OPERACION_EN: Record<keyof typeof INFO_OPERACION, InfoTexto> = {
   // ── trips ──
+  'resumen.liquidado_semana': V(
+    'Settled last week', 'What the settlements sent to the drivers added up to.',
+    'Adds the total in pesos of the settlements sent from Monday to Sunday, by send date. Other currencies are counted apart.',
+    'Settlements sent by your fleet, Mexico time.',
+  ),
+  'resumen.casetas_sin_conciliar': V(
+    'Unreconciled tolls', 'Crossings this month that do not match an expense yet.',
+    'Counts the crossings without backing and to verify, with the same rule as the reconciled log in Tolls.',
+    'Current TAG statements, crossings of the current month.',
+    'Open Tolls to review or claim them.',
+  ),
+  'resumen.viajes_escalados': V(
+    'Escalated trips', 'Trips in progress whose driver did not answer the notices.',
+    'Counts the open or squaring trips with an escalation mark and no acceptance.',
+    'Trips of your fleet, right now.',
+  ),
   'viajes.abiertos': V(
     'Open',
     'Trips in your fleet with open status.',

@@ -22,7 +22,7 @@ const conteos = { total: 120, abiertos: 10, enCuadre: 3, liquidados: 100, escala
 const importar = async () => null;
 const pintarViajes = (o: Partial<Parameters<typeof VistaViajes>[0]> = {}) => renderToStaticMarkup(
   <VistaViajes filas={[v(1), v(2, { origen: null, destino: null, operadorNombre: null, unidadEco: null, fechaInicio: null, comprobado: null, diferencia: null, liqId: null, estatus: 'abierto' })]}
-    filtro="todos" conteos={conteos} sufijo="?tenant=T1" importar={importar} puedeImportar verDinero q="" cursor={null} siguiente={null} hayMas={false} porPagina={50} porRevisar={1} puedeCrear ficha={null} destinos={{ cartaPorte: null, peajes: null, despacho: null }} {...o} />,
+    filtro="todos" conteos={conteos} sufijo="?tenant=T1" importar={importar} puedeImportar verDinero q="" cursor={null} siguiente={null} hayMas={false} porPagina={50} porRevisar={{ tipo: 'huerfanos', n: 1, href: null }} puedeCrear ficha={null} destinos={{ cartaPorte: null, peajes: null, despacho: null }} {...o} />,
 );
 /** Texto de cada celda: une los nodos de texto (entre «>» y «<») sin «limpiar» etiquetas con reemplazos. */
 const celdas = (h: string) => [...h.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((m) => [...`>${m[1]}<`.matchAll(/>([^<>]+)</g)].map((x) => x[1]).join(' ').split(/\s+/).filter(Boolean).join(' '));
@@ -79,7 +79,7 @@ describe('Viajes · misma función, tabla accesible', () => {
     expect(h).toContain('value="V-1"');
     expect(h).toContain('type="hidden" name="tenant" value="T1"');
     expect(h).toContain('type="hidden" name="f" value="abiertos"');
-    const hrefs = [...h.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>(Liquidados|Todos)<\/a>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+    const hrefs = [...h.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>(Liquidados|Todos)\b/g)].map((m) => m[1].replace(/&amp;/g, '&'));
     expect(hrefs.length).toBe(2);
     const liq = new URL(hrefs.find((u) => u.includes('liquidados')) ?? '', 'https://x').searchParams;
     expect(Object.fromEntries(liq)).toEqual({ tenant: 'T1', f: 'liquidados', q: 'V-1' });
@@ -232,7 +232,7 @@ describe('Bandeja de proveedores · misma función, tabla accesible', () => {
 describe('Honestidad del dato: un conteo caído nunca es 0', () => {
   const caidos = { total: null, abiertos: null, enCuadre: null, liquidados: null, escalados: null };
   it('Viajes: si no se pudieron leer los conteos, cada tarjeta lo dice y ninguna pinta un 0', () => {
-    const h = pintarViajes({ conteos: caidos, porRevisar: null });
+    const h = pintarViajes({ conteos: caidos, porRevisar: { tipo: 'huerfanos', n: null, href: null } });
     expect(h.match(/sin dato/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
     expect(h).not.toMatch(/class="kpi-v"[^>]*>(?:<[^>]+>)*0</);
   });
