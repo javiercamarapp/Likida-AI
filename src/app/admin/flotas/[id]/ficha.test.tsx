@@ -52,7 +52,7 @@ it('el equipo de la flota dice nunca entró / sin dato según se haya podido med
   const html = renderToStaticMarkup(<Ficha360 f={FICHA} personas={ciego} accesoLegible={false} />);
   expect(html).toContain('Sin dato');
   expect(html).not.toContain('Nunca entró');
-  expect(html).toContain('/admin/usuarios/nuevo?flota=t-1');
+  expect(html).toContain('/admin/equipo?flota=t-1');
 });
 
 it('el arranque pinta las casillas con su enlace de resolución', () => {

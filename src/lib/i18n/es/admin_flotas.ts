@@ -29,7 +29,6 @@ export const admin_flotas = {
   'flotas_ficha.nadie_puede_entrar_todavia': 'Nadie puede entrar todavía',
   'flotas_ficha.da_de_alta_a': 'Da de alta a su primer usuario para que pueda entrar a su panel.',
   'flotas_ficha.gestionar_en_equipo': 'Gestionar en Equipo',
-  'flotas_ficha.agregar_usuario': 'Agregar usuario',
   'flotas_ficha.personas_de_la_flota': 'Personas de la flota',
   'flotas_ficha.persona': 'Persona',
   'flotas_ficha.rol': 'Rol',

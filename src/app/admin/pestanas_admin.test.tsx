@@ -53,10 +53,8 @@ describe('ProveedorMarcoAdmin (PestanasHub del admin)', () => {
 describe('áreas y pestañas del árbol final', () => {
   it('Integraciones es del área Sistema (pestaña de Salud), Equipo es de Clientes y Corridas de la Compañía de agentes', () => {
     expect(areaDeRutaAdmin('/admin/integraciones')).toBe('Sistema');
-    expect(areaDeRutaAdmin('/admin/usuarios/nuevo')).toBe('Clientes');
+    expect(areaDeRutaAdmin('/admin/equipo')).toBe('Clientes');
     expect(areaDeRutaAdmin('/admin/corridas/abc')).toBe('Compañía de agentes');
-    // Retirada del producto: ya no tiene área de menú.
-    expect(areaDeRutaAdmin('/admin/whatsapp-infra')).toBeNull();
   });
   it('Salud tiene sus 5 pestañas (Corridas ya no es una de ellas: es entrada de la Compañía de agentes)', () => {
     const v = pestanasDeRuta('/admin/capacidad-forecast');

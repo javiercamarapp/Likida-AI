@@ -131,7 +131,6 @@ export function Ficha360({
       acciones={(
         <>
           <BotonEnlace href={`/admin/equipo?flota=${id}`} variante="secondary" tamano="sm">{t('flotas_ficha.gestionar_en_equipo')}</BotonEnlace>
-          <BotonEnlace href={`/admin/usuarios/nuevo?flota=${id}`} variante="secondary" tamano="sm">{t('flotas_ficha.agregar_usuario')}</BotonEnlace>
         </>
       )}
     >

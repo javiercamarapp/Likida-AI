@@ -46,7 +46,7 @@ describe('menú de /admin agrupado en pestañas', () => {
       Comisiones: { href: '/admin/back-office/comisiones', pestanas: [] },
       Flotas: { href: '/admin/flotas', pestanas: [] },
       'Soporte y escalaciones': { href: '/admin/soporte', pestanas: ['Soporte', 'Escalaciones'] },
-      Equipo: { href: '/admin/equipo', pestanas: ['Personas', 'Nuevo acceso'] },
+      Equipo: { href: '/admin/equipo', pestanas: [] },
       Facturación: { href: '/admin/cobranza', pestanas: ['Cobranza', 'Planes y cobro', 'Facturas'] },
       Contabilidad: { href: '/admin/back-office/contabilidad', pestanas: [] },
       Gastos: { href: '/admin/back-office/gastos', pestanas: ['Gastos', 'Contratistas'] },
@@ -86,8 +86,8 @@ describe('menú de /admin agrupado en pestañas', () => {
     expect(entradaDeRuta('/admin/corridas/abc-123')?.nombre).toBe('Corridas');
   });
 
-  it('Equipo agrupa Personas y Nuevo acceso; Bandeja y Cerebro de ventas abren en su primera pestaña', () => {
-    expect(entradaDeRuta('/admin/usuarios/nuevo')?.nombre).toBe('Equipo');
+  it('Equipo es una sola pantalla; Bandeja y Cerebro de ventas abren en su primera pestaña', () => {
+    expect(entradaDeRuta('/admin/equipo')?.nombre).toBe('Equipo');
     expect(entradaDeRuta('/admin/tu-turno')?.nombre).toBe('Bandeja');
     expect(entradaDeRuta('/admin/escalaciones')?.nombre).toBe('Soporte y escalaciones');
     expect(entradaDeRuta('/admin/mapa-prospectos/xyz')?.nombre).toBe('Cerebro de ventas');
@@ -115,7 +115,7 @@ describe('menú de /admin agrupado en pestañas', () => {
 
   it('⌘K: cada pestaña se encuentra como «Entrada · Pestaña» y las llaves de la lista son únicas', () => {
     const nombres = TODAS_LAS_RUTAS.map((r) => r.nombre);
-    for (const n of ['Agentes · OCR', 'Equipo · Nuevo acceso', 'Facturación · Planes y cobro', 'Facturación · Facturas', 'Consumo de IA · Techos', 'Reportes · Cierre mensual', 'Soporte y escalaciones · Escalaciones']) expect(nombres).toContain(n);
+    for (const n of ['Agentes · OCR', 'Facturación · Planes y cobro', 'Facturación · Facturas', 'Consumo de IA · Techos', 'Reportes · Cierre mensual', 'Soporte y escalaciones · Escalaciones']) expect(nombres).toContain(n);
     const hrefs = TODAS_LAS_RUTAS.map((r) => r.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
@@ -126,7 +126,7 @@ describe('menú de /admin agrupado en pestañas', () => {
     expect(busca('apagar')).toContain('/admin/agentes');
     expect(busca('ARCO')).toContain('/admin/compliance');
     expect(busca('techo')).toContain('/admin/techo-ia');
-    expect(busca('invitar')).toContain('/admin/usuarios/nuevo');
+    expect(busca('invitar')).toContain('/admin/equipo');
     expect(busca('traza')).toContain('/admin/corridas');
   });
   it('⌘K: los alias del Back-office encuentran su pantalla («cierre de mes», DIOT, clawback, vencimientos, nómina)', () => {

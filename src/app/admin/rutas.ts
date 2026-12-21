@@ -46,17 +46,14 @@ export const VENTAS: Item[] = [
 ];
 
 export const CLIENTES: Item[] = [
-  // Flotas: lista y ficha 360 (`/admin/flotas/[id]`); sin pestañas. «Nuevo acceso» vive en Equipo.
+  // Flotas: lista y ficha 360 (`/admin/flotas/[id]`); sin pestañas.
   { href: '/admin/flotas', nombre: 'Flotas', Icono: Truck },
   { href: '/admin/soporte', nombre: 'Soporte y escalaciones', Icono: LifeBuoy, pestanas: [
     { href: '/admin/soporte', nombre: 'Soporte' },
     { href: '/admin/escalaciones', nombre: 'Escalaciones' },
   ] },
-  { href: '/admin/equipo', nombre: 'Equipo', Icono: Users, pestanas: [
-    { href: '/admin/equipo', nombre: 'Personas' },
-    // La URL no cambia (enlaces entrantes y correos ya enviados); solo cambia dónde cuelga.
-    { href: '/admin/usuarios/nuevo', nombre: 'Nuevo acceso' },
-  ] },
+  // Equipo: una sola pantalla (lista e invitación). /admin/usuarios/nuevo es un 308 hacia aquí.
+  { href: '/admin/equipo', nombre: 'Equipo', Icono: Users },
 ];
 
 export const DINERO: Item[] = [
@@ -171,7 +168,7 @@ export const ALIAS_BUSQUEDA: Readonly<Record<string, readonly string[]>> = {
   '/admin/compliance': ['arco', 'privacidad', 'datos personales'],
   '/admin/bitacora': ['auditoría', 'auditoria', 'registro', 'quién hizo', 'historial'],
   '/admin/techo-ia': ['techo', 'tope', 'presupuesto de ia'],
-  '/admin/usuarios/nuevo': ['invitar', 'invitación', 'alta de usuario', 'nuevo usuario'],
+  '/admin/equipo': ['invitar', 'invitación', 'alta de usuario', 'nuevo usuario', 'nuevo acceso'],
   '/admin/corridas': ['traza', 'trazas', 'corrida'],
   '/admin/salud-sistema': ['latidos', 'alertas', 'estado del sistema'],
   '/admin/mapa-prospectos': ['cerebro', 'prospectos', 'mapa', 'mapa de prospectos'],

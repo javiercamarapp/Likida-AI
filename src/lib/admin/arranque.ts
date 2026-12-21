@@ -36,7 +36,7 @@ export function casillasDeArranque(e: EntradaArranque): CasillaArranque[] {
         ? 'Teléfono del jefe: no se pudo leer (no es que falte)'
         : e.telefono ? 'Teléfono del jefe capturado'
           : 'Sin teléfono de jefe ni de dueño: la escalación por WhatsApp no tiene a quién avisar',
-      href: '/admin/usuarios/nuevo', accion: 'capturar',
+      href: '/admin/equipo', accion: 'capturar',
     },
     {
       clave: 'politica',

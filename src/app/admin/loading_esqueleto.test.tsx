@@ -43,8 +43,4 @@ describe('esqueletos de carga de /admin', () => {
     }
     expect(mal).toEqual([]);
   });
-
-  it('«Nuevo acceso» (segundo nivel, pestaña de Equipo) también carga como hub', () => {
-    expect(readFileSync(join(ADMIN, 'usuarios/nuevo/loading.tsx'), 'utf8')).toContain("'../../loading-hub'");
-  });
 });

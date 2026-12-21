@@ -5,8 +5,8 @@ import { admin_inicio } from '@/lib/i18n/es/admin_inicio';
 import { fileURLToPath } from 'node:url';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// F2 · P-RES: el Resumen es ahora el Centro de Mando y absorbe lo que enseñaban /admin/ejecutivo y /admin/analitica (que pasan a
-// 308). Antes de retirarlas se FIJA aquí que el Resumen conserva: el MRR (`getMrr`) con su sinDato, `esSoloDemo` contra el tenant demo,
+// F2 · P-RES: el Resumen es ahora el Centro de Mando y absorbe lo que enseñaban /admin/ejecutivo y /admin/analitica (primero 308;
+// borradas el 21-dic-2026). Antes de retirarlas se FIJA aquí que el Resumen conserva: el MRR (`getMrr`) con su sinDato, `esSoloDemo` contra el tenant demo,
 // el total histórico de facturas y las facturas por día. Se vigila el FUENTE, mismo patrón que `tenants_reales.test.ts`.
 // ═══════════════════════════════════════════════════════════════════════════
 

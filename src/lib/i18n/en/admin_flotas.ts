@@ -31,7 +31,6 @@ export const admin_flotas: Record<keyof typeof admin_flotasEs, string> = {
   'flotas_ficha.nadie_puede_entrar_todavia': 'Nobody can sign in yet',
   'flotas_ficha.da_de_alta_a': 'Register its first user so they can enter their dashboard.',
   'flotas_ficha.gestionar_en_equipo': 'Manage in Team',
-  'flotas_ficha.agregar_usuario': 'Add user',
   'flotas_ficha.personas_de_la_flota': 'Fleet people',
   'flotas_ficha.persona': 'Person',
   'flotas_ficha.rol': 'Role',
