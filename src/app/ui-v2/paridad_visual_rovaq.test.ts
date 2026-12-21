@@ -53,10 +53,10 @@ describe('cabecera de tablas con tinte y texto de Rovaq (punto 9)', () => {
 });
 
 describe('Copiloto: tema activo en paleta de marca (21-dic: pestaña de texto; anula el chip del 16-nov y el azul de Rovaq)', () => {
-  it('el tema elegido se distingue por peso y raya de tinta, nunca por color; la serie 1 de datos es el marino de marca #2a3f5f', () => {
+  it('el tema elegido se distingue por peso y raya de tinta, nunca por color; la serie 1 de datos es el negro de la escala de grises #0e0e10', () => {
     expect(chat).toMatch(/\.rv-chat__tema\[aria-pressed="true"\] \{[^}]*color: var\(--ink\); font-weight: 600; box-shadow: inset 0 -2px 0 var\(--ink\)/);
     expect(chat).not.toMatch(/\.rv-chat__tema[^{]*\{[^}]*--chart-/);
-    expect(css('tokens.css')).toMatch(/--chart-1: #2a3f5f;/);
+    expect(css('tokens.css')).toMatch(/--chart-1: #0e0e10;/);
   });
   it('el botón Historial mide 32 px', () => {
     expect(chat).toMatch(/\.rv-chat \.rv-btn\.rv-chat__hist-boton \{[^}]*height: 32px/);

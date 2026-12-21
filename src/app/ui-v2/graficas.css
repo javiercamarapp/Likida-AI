@@ -562,3 +562,8 @@ a.rv-kpi:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 
 /* Una dona en una tarjeta que se estira a la altura de su vecina se centra (antes quedaba arriba con un vacío debajo). */
 [data-ui="v2"] .rv-fila-tarjetas > .rv-tarjeta .rv-dona { margin-block: auto; }
+
+/* Patrón además del tono (pulido transversal 21-dic-2026): con las series en escala de grises, la 2 y la 4 llevan rayas diagonales en las marcas de HTML
+   y las líneas de las series 2, 4 y 6 van discontinuas, para que dos grises vecinos no dependan solo de la luminosidad. */
+[data-ui="v2"] :is([data-matiz="2"], [data-matiz="4"]) :is(.rv-embudo__barra, .rv-bullet__relleno, .rv-apilada__tramo) { background-image: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--surface) 38%, transparent) 4px 6px); }
+[data-ui="v2"] :is([data-matiz="2"], [data-matiz="4"], [data-matiz="6"]) :is(.rv-area__linea, .rv-spark__linea) { stroke-dasharray: 5 3; }
