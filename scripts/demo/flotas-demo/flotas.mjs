@@ -13,7 +13,7 @@ export const FLOTA_A = Object.freeze({
   nombre: 'Demo transportes',
   prefijoPrevio: null,
   razonSocial: 'Transportes Demostración del Norte SA de CV',
-  rfc: 'TDN200115AB1',
+  rfc: 'TDN200115AB5', // dígito verificador válido (rfcChecksumOk)
   ciudad: 'Monterrey',
   cpFiscal: '64000',
   red: 'nacional',
@@ -41,7 +41,7 @@ export const FLOTA_B = Object.freeze({
   // Antes de renombrarla se acepta encontrarla con su nombre nuevo o con uno de demo («DEMO …», cuenta_demo.ts).
   prefijoPrevio: 'DEMO ',
   razonSocial: 'Autotransportes Regionales Demostración SA de CV',
-  rfc: 'ARD190610QX4',
+  rfc: 'ARD190610QXA', // dígito verificador válido (rfcChecksumOk)
   ciudad: 'León',
   cpFiscal: '37000',
   red: 'regional',

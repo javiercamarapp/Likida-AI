@@ -8,9 +8,9 @@
 // Porte, la factura y su cobranza. Un mismo folio se lee igual en todas.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { crearAzar, uuidDe, T, D, DT, HORA, DIA } from './azar.mjs';
+import { crearAzar, uuidDe, rfcConDv, T, D, DT, HORA, DIA } from './azar.mjs';
 import {
-  CIUDADES, RUTAS, NOMBRES, APELLIDOS, CLIENTES, MARCAS, PERSONAS_OFICINA,
+  CIUDADES, CASETAS, RUTAS, NOMBRES, APELLIDOS, CLIENTES, MARCAS, PERSONAS_OFICINA,
   kmEntre, puntoEnRuta, rumbo,
 } from './catalogo.mjs';
 import { correoUsuario } from './flotas.mjs';
@@ -33,7 +33,22 @@ export function rfcMoral(az) {
   const yy = String(az.entero(5, 22)).padStart(2, '0');
   const mm = String(az.entero(1, 12)).padStart(2, '0');
   const dd = String(az.entero(1, 28)).padStart(2, '0');
-  return `${l()}${l()}${l()}${yy}${mm}${dd}${l()}${az.entero(1, 9)}${l()}`;
+  return rfcConDv(`${l()}${l()}${l()}${yy}${mm}${dd}${l()}${az.entero(1, 9)}`);
+}
+
+/** Suma de casetas de la ruta del viaje (catálogo). */
+function casetasDe(ctx, v) {
+  const r = ctx.rutasPorPar.get(`${v.a}>${v.b}`) ?? ctx.rutasPorPar.get(`${v.b}>${v.a}`) ?? [];
+  return r.reduce((s, c) => s + (CASETAS.find((x) => x.clave === c)?.tarifa ?? 0), 0);
+}
+
+/** RFC de persona física inventado (4 letras + fecha + homoclave) a partir del nombre. */
+export function rfcPersona(nombre, az) {
+  const p = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/\s+/);
+  const ap1 = p[p.length - 2] ?? 'X', ap2 = p[p.length - 1] ?? 'X';
+  const vocal = (ap1.slice(1).match(/[AEIOU]/) ?? ['X'])[0];
+  const yy = String(az.entero(60, 99)), mm = String(az.entero(1, 12)).padStart(2, '0'), dd = String(az.entero(1, 28)).padStart(2, '0');
+  return rfcConDv(`${ap1[0]}${vocal}${ap2[0]}${p[0][0]}${yy}${mm}${dd}${'ABCDEFGHJK'[az.entero(0, 9)]}${az.entero(1, 9)}`);
 }
 
 /** Folio de viaje legible y estable. */
@@ -130,7 +145,7 @@ function base(ctx) {
     };
     agregar('operador', {
       id: o.id, terminal_id: o.patio.id, nombre, telefono: o.telefono, numero_empleado: `E${flota.clave}${String(300 + i)}`,
-      activo: true, licencia: `LF${flota.clave}${String(800100 + i * 7)}`, licencia_tipo: 'E', licencia_vence: D(az.entero(20, 900)),
+      activo: true, rfc: rfcPersona(nombre, az), licencia: `LF${flota.clave}${String(800100 + i * 7)}`, licencia_tipo: 'E', licencia_vence: D(az.entero(20, 900)),
       correo: `operador${i + 1}.${flota.prefijoCorreo}@likida.test`, coordinador_id: ctx.coordinadores[i % ctx.coordinadores.length].id,
       aviso_privacidad_en: T(-az.entero(95, 200) * DIA), aviso_privacidad_version: '2026-08', agente_voluntario: false,
     });
@@ -206,7 +221,8 @@ function viajes(ctx) {
         : fin > -3 * DIA && ultimoCerrado && sinAbierto && opDe.get(u.id) === titular.id ? 'en_cuadre' : 'liquidado';
       const viaje = {
         ...v, n, id: id(`viaje:${n}`), folio: folioViaje(flota, n), unidad: u, operadorId: opDe.get(u.id), cliente: cli,
-        tarifa, anticipo: Math.round((v.km * 1.15 + 600) / 100) * 100, fin, estatus,
+        // Anticipo = lo que se espera gastar (diésel ~0.39 l/km a $24.60, casetas y comidas), redondeado a cientos.
+        tarifa, anticipo: Math.round(((v.km * 0.39 * 24.6 + casetasDe(ctx, v) + (v.km > 350 ? 300 : 0)) * az.rango(0.97, 1.06)) / 100) * 100, fin, estatus,
       };
       ctx.viajes.push(viaje);
       agregar('viaje', filaViaje(ctx, viaje));
@@ -228,22 +244,25 @@ function filaViaje(ctx, v) {
   const tLD = tSC + v.trayecto;
   const tSD = tLD + v.descarga;
   const cerrado = v.tipo === 'cerrado';
+  const programado = v.tipo === 'programado';
   const origenGeo = ctx.clientes.find((c) => c.cod === v.a)?.geoId ?? null;
   const destinoGeo = ctx.clientes.find((c) => c.cod === v.b)?.geoId ?? null;
   return {
     id: v.id, operador_id: v.operadorId, terminal_id: v.unidad.patio.id, folio: v.folio,
     origen: lugar(v.a), destino: lugar(v.b), anticipo: v.anticipo,
     fecha_inicio: DT(tLC), fecha_fin: cerrado ? DT(tSD) : null,
-    estatus: v.estatus, unidad_id: v.unidad.id, cliente_id: v.cliente.id, ingreso_flete: v.tarifa,
-    km_recorridos: cerrado ? v.km : null,
-    avisado_en: T(tLC - 3 * HORA), aceptado_en: T(tLC - 2.8 * HORA), aceptado_origen: 'chofer',
+    // Un viaje PROGRAMADO (mañana) aún no tiene unidad ni aviso al operador: queda «por asignar» en Despacho.
+    estatus: v.estatus, unidad_id: programado ? null : v.unidad.id, cliente_id: v.cliente.id, ingreso_flete: v.tarifa,
+    km_recorridos: v.km,
+    avisado_en: programado ? null : T(tLC - 3 * HORA), aceptado_en: programado ? null : T(tLC - 2.8 * HORA), aceptado_origen: programado ? null : 'chofer',
+    ccp_transp_internac: false,
     llegada_en: cerrado ? T(tLD) : null, descarga_en: cerrado ? T(tSD) : null,
     cita_origen_en: T(tLC - 0.25 * HORA), cita_destino_en: T(tLD + 0.4 * HORA),
     eta_destino_en: v.tipo === 'en_ruta' ? T(tLD + 600) : null,
     origen_geocerca_id: origenGeo, destino_geocerca_id: destinoGeo,
     ccp_origen_cp: CIUDADES[v.a].cp, ccp_destino_cp: CIUDADES[v.b].cp, ccp_pisa_federal: true,
     transito_estado: v.tipo === 'en_ruta' ? 'en_ruta' : null, transito_actualizado_en: v.tipo === 'en_ruta' ? T(-600) : null,
-    despacho_ref: `DSP-${v.folio}`, created_at: T(tLC - 3.2 * HORA),
+    despacho_ref: `DSP-${v.folio}`, created_at: T(Math.min(tLC - 3.2 * HORA, -2 * HORA)),
   };
 }
 

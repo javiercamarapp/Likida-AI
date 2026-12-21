@@ -104,3 +104,17 @@ export function literal(v) {
 
 /** Redondeo a centavos. */
 export const centavos = (n) => Math.round(n * 100) / 100;
+
+// ── RFC con dígito verificador válido (mismo algoritmo que rfcChecksumOk en intake/cfdi.ts) ──
+const ALFABETO_RFC = '0123456789ABCDEFGHIJKLMN&OPQRSTUVWXYZ';
+const valorRfc = (c) => (c === ' ' ? 37 : c === 'Ñ' ? 38 : ALFABETO_RFC.indexOf(c));
+
+/** Completa un RFC (sin su último carácter) con el dígito verificador correcto. */
+export function rfcConDv(sinDv) {
+  const base = sinDv.length === 11 ? ` ${sinDv}` : sinDv; // persona moral: se alinea a 13 con un espacio
+  if (base.length !== 12) throw new Error(`RFC sin dígito de largo inválido: ${sinDv}`);
+  let suma = 0;
+  for (let i = 0; i < 12; i++) suma += valorRfc(base[i]) * (13 - i);
+  const resto = suma % 11;
+  return sinDv + (resto === 0 ? '0' : resto === 1 ? 'A' : String(11 - resto));
+}

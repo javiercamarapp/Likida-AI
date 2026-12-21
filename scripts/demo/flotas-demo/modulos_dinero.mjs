@@ -8,11 +8,11 @@
 // derivado del lote (no existe en el SAT) y estado_sat fijo; nada pide al SAT.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { T, DT, J, HORA, DIA, centavos, uuidDe } from './azar.mjs';
+import { T, DT, J, HORA, DIA, centavos, uuidDe, rfcConDv } from './azar.mjs';
 import { CIUDADES, CASETAS } from './catalogo.mjs';
 
 const PRECIO_DIESEL = 24.6;
-const RFC_GASOLINERAS = ['GDE120304AB1', 'ESN090807KL2', 'CRM150611TT3'];
+const RFC_GASOLINERAS = ['GDE120304AB', 'ESN090807KL', 'CRM150611TT'].map(rfcConDv);
 
 /** Casetas que cruza un viaje (según la ruta del catálogo) con su hora de cruce. */
 export function cruces(ctx, v) {
@@ -70,8 +70,9 @@ export function dinero(ctx) {
     // ── Liquidación del viaje (solo los liquidados; los «en cuadre» aún esperan comprobantes) ──
     if (v.estatus === 'liquidado') {
       const diferencia = centavos(v.anticipo - comprobado);
-      const estatus = sobrePolitica ? 'con_diferencias' : Math.abs(diferencia) > 1500 ? 'revisar' : 'cuadrada';
-      const creada = v.fin + az.entero(2, 20) * HORA;
+      // Casi todas cuadran solas; una de cada 17 trae un comprobante ilegible (revisar) y la de política, diferencias.
+      const estatus = sobrePolitica ? 'con_diferencias' : v.n % 17 === 3 ? 'revisar' : 'cuadrada';
+      const creada = Math.min(v.fin + az.entero(2, 20) * HORA, -30 * 60);
       const revisada = creada < -5 * DIA;
       agregar('liquidacion', {
         id: id(`liquidacion:${v.n}`), viaje_id: v.id, total_comprobado: comprobado, total_anticipo: v.anticipo,
@@ -114,7 +115,7 @@ export function dinero(ctx) {
     } else if (vencida) {
       agregar('cobranza_contacto', {
         id: id(`cobranza:${f.n}`), viaje_id: f.viajeId, tier: f.vence < -15 * DIA ? 2 : 1, enviado: true,
-        detalle: `Recordatorio de pago de la factura ${f.folio} (demo, sin envío real)`, created_at: T(Math.max(f.vence + 2 * DIA, -2 * DIA)),
+        detalle: `Recordatorio de pago de la factura ${f.folio} (demo, sin envío real)`, created_at: T(Math.min(Math.max(f.vence + 2 * DIA, -2 * DIA), -HORA)),
       });
     }
   }
@@ -170,8 +171,8 @@ function extrasComprobantes(ctx) {
   }
 
   // Facturas de proveedores (taller, llantas, refacciones).
-  const prov = [['Llantas y Servicios del Norte', 'LSN100203AA1', 'Juego de llantas de tracción'], ['Refaccionaria Diésel Industrial', 'RDI080912BB2', 'Filtros y bandas'],
-    ['Taller Mecánico El Camionero', 'TMC140517CC3', 'Servicio de frenos'], ['Lubricantes del Centro', 'LCE110830DD4', 'Aceite de motor 15W40']];
+  const prov = [['Llantas y Servicios del Norte', 'LSN100203AA', 'Juego de llantas de tracción'], ['Refaccionaria Diésel Industrial', 'RDI080912BB', 'Filtros y bandas'],
+    ['Taller Mecánico El Camionero', 'TMC140517CC', 'Servicio de frenos'], ['Lubricantes del Centro', 'LCE110830DD', 'Aceite de motor 15W40']].map(([n, r, d]) => [n, rfcConDv(r), d]);
   for (let i = 0; i < 14; i++) {
     const [nombre, rfc, desc] = prov[i % prov.length];
     const total = centavos(az.rango(3500, 48000));

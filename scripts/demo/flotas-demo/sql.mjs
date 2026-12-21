@@ -15,7 +15,7 @@ import { literal } from './azar.mjs';
 /** Orden de inserción (dependencias). Una tabla del plan fuera de esta lista es un error. */
 export const ORDEN = [
   'terminal', 'cliente', 'geocerca', 'unidad', 'peaje_tag', 'liquidacion_coordinador', 'operador', 'tarifa',
-  'viaje', 'viaje_hito', 'posicion', 'gasto', 'liquidacion', 'factura_emitida', 'factura_viaje', 'pod', 'pago_recibido',
+  'viaje', 'viaje_mercancia', 'viaje_hito', 'posicion', 'gasto', 'liquidacion', 'factura_emitida', 'factura_viaje', 'pod', 'pago_recibido',
   'cobranza_contacto', 'comprobante_huerfano', 'sat_cfdi_descargado', 'factura_proveedor',
   'liquidacion_externa', 'liquidacion_desglose', 'liquidacion_entrega_correo', 'liquidacion_excepcion', 'liquidacion_correo_config',
   'peaje_caseta', 'desglose_peaje', 'desglose_peaje_linea', 'peaje_cruce_viaje', 'peaje_reclamo', 'peaje_atipico',

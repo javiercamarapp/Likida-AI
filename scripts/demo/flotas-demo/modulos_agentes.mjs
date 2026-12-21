@@ -39,7 +39,7 @@ function liquidacionExterna(ctx) {
   for (const op of ctx.operadores) {
     const vs = porOp.get(op.id) ?? [];
     for (let s = 1; s <= semanas; s++) {
-      const hasta = -((s - 1) * 7 + 1) * DIA; // domingo anterior (aprox.)
+      const hasta = -((s - 1) * 7 + 2) * DIA; // cierre semanal (aprox. el sábado)
       const desde = hasta - 6 * DIA;
       const enSemana = vs.filter((v) => v.fin >= desde && v.fin < hasta + DIA);
       if (!enSemana.length) continue;
@@ -58,7 +58,9 @@ function liquidacionExterna(ctx) {
       const retenida = reciente && k % 11 === 3 ? 'Póliza provisional: pendiente de revisión humana antes de enviar.'
         : reciente && k % 13 === 7 ? 'El total del TMS no cuadra con la suma de conceptos.' : null;
       const acusada = !retenida && az.si(0.7);
-      const enviadaEn = hasta + 1.6 * DIA;
+      // La semana más reciente llegó HOY del sistema de la flota (unas horas atrás) y salió minutos después.
+      const creada = reciente ? -(2 + (k % 5)) * HORA : hasta + 1.4 * DIA;
+      const enviadaEn = creada + 40 * 60;
       const liqId = id(`liqext:${k}`);
       agregar('liquidacion_externa', {
         id: liqId, clave_externa: clave, huella: sha256(`${clave}:${neto}`), sistema_origen: 'TMS (demo)', operador_id: op.id,
@@ -76,14 +78,14 @@ function liquidacionExterna(ctx) {
         estado: retenida ? 'pendiente' : acusada ? 'acusada' : 'enviada', via: retenida ? null : 'sesion', generacion: 1,
         intentos: retenida ? 0 : 1, proximo_intento_en: T(LEJOS),
         enviada_en: retenida ? null : T(enviadaEn),
-        acuse_tipo: acusada ? (k % 23 === 0 ? 'no_coincide' : 'recibida') : null, acuse_en: acusada ? T(enviadaEn + 3 * HORA) : null,
-        created_at: T(hasta + 1.4 * DIA), updated_at: T(acusada ? enviadaEn + 3 * HORA : hasta + 1.6 * DIA),
+        acuse_tipo: acusada ? (k % 23 === 0 ? 'no_coincide' : 'recibida') : null, acuse_en: acusada ? T(Math.min(enviadaEn + HORA, -120)) : null,
+        created_at: T(creada), updated_at: T(Math.min(acusada ? enviadaEn + HORA : enviadaEn, -60)),
       });
       agregar('liquidacion_desglose', {
         liquidacion_externa_id: liqId, bitacora: `BIT-${flota.clave}${String(30000 + k)}`, terminal: op.patio.nombre,
         poliza: retenida && retenida.startsWith('Póliza') ? 'PROVISIONAL' : `PD-${String(9000 + k)}`,
         unidad: enSemana[0].unidad.eco, tipo_operador: op.tipo, dias: Math.min(7, enSemana.length * 2), total_origen: 'tms',
-        enviado_origen_en: T(hasta + 1.3 * DIA), retenida_motivo: retenida, created_at: T(reciente ? Math.max(hasta + 1.4 * DIA, -6 * HORA) : hasta + 1.4 * DIA),
+        enviado_origen_en: T(creada - 600), retenida_motivo: retenida, created_at: T(creada),
         numero_liquidacion: `L${String(70000 + k)}`, bitacoras: A(enSemana.map((v) => `BIT-${v.folio}`)), folio_origen: clave,
       });
       if (!retenida) {
@@ -212,12 +214,20 @@ function peajes(ctx) {
 function cartaPorte(ctx) {
   const { flota, az, id, agregar, post } = ctx;
   const recientes = ctx.viajes.filter((v) => v.t0 > -30 * DIA);
+  const MERCANCIAS = [['Refacciones automotrices en tarima', '25174800'], ['Productos alimenticios empacados', '50192100'],
+    ['Cajas de cartón corrugado', '24112500'], ['Materiales de construcción', '30111500'], ['Electrodomésticos', '52141500']];
   recientes.forEach((v, i) => {
+    // Mercancía declarada (la piden el semáforo y el complemento); no peligrosa.
+    const [descripcion, clave] = MERCANCIAS[v.n % MERCANCIAS.length];
+    agregar('viaje_mercancia', {
+      id: id(`mercancia:${v.n}`), viaje_id: v.id, descripcion, bienes_transp: clave, cantidad: 22 + (v.n % 10), clave_unidad: 'XPX',
+      peso_kg: 16000 + (v.n % 9) * 1100, material_peligroso: false, created_at: T(Math.min(v.t0 - 5 * HORA, -4 * HORA)),
+    });
     const pendiente = v.tipo !== 'cerrado';
     // Viajes sin CCP: dos de los abiertos quedan sin RFC de destinatario (completitud incompleta).
     if (pendiente && i % 3 === 0) return;
     const estado = pendiente && i % 4 === 1 ? 'por_revisar' : i % 37 === 0 ? 'rechazado' : 'aprobado';
-    const creado = v.t0 - 4 * HORA;
+    const creado = Math.min(v.t0 - 4 * HORA, -3 * HORA); // un programado ya mandó su documento
     const nombre = `CP_${v.folio}.pdf`;
     agregar('cp_documento', {
       id: id(`cpdoc:${v.n}`), canal: 'correo', formato: 'pdf_texto', nombre_archivo: nombre, mime: 'application/pdf',

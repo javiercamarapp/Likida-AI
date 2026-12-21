@@ -4,6 +4,7 @@ import { generarFlota } from './generador.mjs';
 import { FLOTA_A, FLOTA_B } from './flotas.mjs';
 import { sqlSiembra, sqlRespaldo, sqlReversa, validarPlan, ORDEN } from './sql.mjs';
 import { resolverCiudad } from '@/lib/likida/geo/ciudades';
+import { rfcChecksumOk } from '@/lib/likida/intake/cfdi';
 
 type Fila = Record<string, unknown>;
 type Plan = Map<string, Fila[]>;
@@ -75,7 +76,7 @@ describe('generarFlota', () => {
       const vs = filas(gen, 'viaje');
       const estatus = new Set(vs.map((v) => v.estatus));
       expect([...estatus].sort()).toEqual(['abierto', 'en_cuadre', 'liquidado']);
-      const inicios = vs.map((v) => seg(v.avisado_en));
+      const inicios = vs.filter((v) => v.avisado_en).map((v) => seg(v.avisado_en));
       expect(Math.min(...inicios)).toBeLessThan(-85 * 86400);
     }
   });
@@ -84,7 +85,8 @@ describe('generarFlota', () => {
     for (const gen of [genA, genB]) {
       const vivos = filas(gen, 'viaje').filter((v) => v.estatus !== 'liquidado');
       expect(new Set(vivos.map((v) => v.operador_id)).size).toBe(vivos.length);
-      expect(new Set(vivos.map((v) => v.unidad_id)).size).toBe(vivos.length);
+      const conUnidad = vivos.filter((v) => v.unidad_id); // el índice por unidad ignora la unidad nula (programados)
+      expect(new Set(conUnidad.map((v) => v.unidad_id)).size).toBe(conUnidad.length);
       const folios = filas(gen, 'viaje').map((v) => v.folio);
       expect(new Set(folios).size).toBe(folios.length);
     }
@@ -148,6 +150,28 @@ describe('generarFlota', () => {
       expect(filas(gen, 'liquidacion_correo_config')[0].activa).toBe(false);
       for (const o of filas(gen, 'operador')) expect(o.agente_voluntario).toBe(false);
       expect(gen.plan.has('wa_outbox')).toBe(false);
+    }
+  });
+
+  it('nada ocurrió en el futuro: solo citas, ETA, próximos intentos y retención van después de ahora', () => {
+    const futuras = new Set(['proximo_intento_en', 'retener_hasta', 'cita_destino_en', 'eta_destino_en', 'cita_origen_en']);
+    for (const gen of [genA, genB]) {
+      for (const [tabla, fs] of gen.plan as Plan) {
+        for (const f of fs) {
+          for (const [col, v] of Object.entries(f)) {
+            if (v && typeof v === 'object' && '$t' in v && !futuras.has(col)) expect(seg(v), `${tabla}.${col}`).toBeLessThanOrEqual(0);
+          }
+        }
+      }
+    }
+  });
+
+  it('todo RFC sembrado pasa el dígito verificador (la flota con RFC inválido apaga la validación de CFDI)', () => {
+    for (const gen of [genA, genB]) {
+      expect(rfcChecksumOk(gen.flota.rfc)).toBe(true);
+      const rfcs = [...filas(gen, 'cliente').map((c) => c.rfc), ...filas(gen, 'operador').map((o) => o.rfc),
+        ...filas(gen, 'gasto').map((g) => g.rfc_emisor).filter(Boolean), ...filas(gen, 'factura_proveedor').map((f) => f.emisor_rfc)];
+      for (const r of rfcs) expect(rfcChecksumOk(String(r)), String(r)).toBe(true);
     }
   });
 
