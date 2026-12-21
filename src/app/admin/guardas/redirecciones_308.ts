@@ -16,4 +16,6 @@ export const REDIRECCIONES_308: Readonly<Record<string, string>> = {
   // Fase 6b (21-dic-2026): fuera del menú según 02-superadmin.md. El Resumen de calidad repetía Corridas; Capacidad era una estimación.
   '/admin/calidad-evals': '/admin/evals',
   '/admin/capacidad-forecast': '/admin/salud-sistema',
+  // Prototipo idéntico (21-dic-2026): el estudio de marketing sale de la consola; sus piezas se aprueban en Aprobaciones.
+  '/admin/marketing': '/admin/vendedores',
 };
