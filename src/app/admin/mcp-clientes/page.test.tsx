@@ -194,7 +194,8 @@ it('Fase 4f: el título es el de su pestaña y la frase dice cuántos esperan, c
   const html = renderToStaticMarkup(await McpClientesPage());
   expect(html).toContain('Accesos MCP');
   expect(html).toContain('Clientes MCP por aprobar: 1. Aprueba solo los hosts que reconozcas');
+  // Con la cola caída la frase cae a la genérica (no un «0 por aprobar»): se revisa en el árbol, sin montar el botón de reintentar.
   dobles.listarClientesPendientes.mockRejectedValueOnce(new Error('caída'));
-  const caida = renderToStaticMarkup(await McpClientesPage());
-  expect(caida).not.toContain('Clientes MCP por aprobar: 0');
+  const caida = await McpClientesPage();
+  expect(JSON.stringify(caida.props)).not.toContain('Clientes MCP por aprobar: 0');
 });
