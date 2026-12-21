@@ -291,3 +291,9 @@ it.each(['contador', 'vendedor'])('la puerta compartida `gate()` rechaza a %s en
   expect(dobles.borrarProveedorEmergencia).not.toHaveBeenCalled();
   expect(dobles.borrarContactoEmergencia).not.toHaveBeenCalled();
 });
+
+it('Fase 4d: con el directorio vacío, la frase lo dice y no se pinta la tira de ceros', async () => {
+  const pagina = await PaginaEmergencias({ searchParams: SP }) as unknown as { props: { apoyo: string; cifras?: unknown } };
+  expect(pagina.props.apoyo).toBe('Aún no hay póliza, grúas ni contactos de emergencia; agrega el primero.');
+  expect(pagina.props.cifras).toBeUndefined();
+});
