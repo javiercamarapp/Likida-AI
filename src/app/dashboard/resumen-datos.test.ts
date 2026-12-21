@@ -107,7 +107,7 @@ describe('siguiente acción', () => {
 describe('frontera cliente/servidor', () => {
   it('los componentes de cliente del Resumen no importan el lector ni nada de servidor (webpack metería ssh2 en el navegador)', async () => {
     const { readFileSync } = await import('node:fs');
-    for (const f of ['resumen-cliente.tsx', 'resumen-modelo.ts']) {
+    for (const f of ['resumen-modelo.ts']) {
       const src = readFileSync(`${__dirname}/${f}`, 'utf8');
       const importados = [...src.matchAll(/^import\s+(?!type\b)[^;]*?from\s+'([^']+)'/gms)].map((m) => m[1]);
       const prohibidos = ['resumen-datos', 'likida/analytics', 'carta_porte_datos', 'supabase', 'asistente/senales'];

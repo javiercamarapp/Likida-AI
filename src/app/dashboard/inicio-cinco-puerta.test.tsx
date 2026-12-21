@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderToReadableStream } from 'react-dom/server';
 import type { CifrasPesosCincoAgentes } from './cinco-agentes-cifras-modelo';
 import { cifrasSinDato } from './cinco-agentes-cifras-modelo';
 
-// LA PUERTA REAL: aquí NO se mockea `inicio-cinco-lectores`. Solo se sustituye el lector de #777 (que lee archivos) y lo de abajo.
-// Un rol sin dinero recibe datos de pesos «a mano» del lector y aun así el render no debe contener ninguna cifra ni «IAVE».
+// LA PUERTA REAL de `leerPesosInicio`: aquí NO se mockea `inicio-cinco-lectores`. Solo se sustituye el lector de #777 (que lee archivos).
+// (El render del Resumen de los cinco agentes se retiró el 21-dic-2026 con el Inicio del prototipo; queda la puerta del lector.)
 vi.mock('next/navigation', () => ({ usePathname: () => '/dashboard', useSearchParams: () => new URLSearchParams(''), useRouter: () => ({ refresh() {}, replace() {}, push() {} }) }));
 vi.mock('./sin-flota', () => ({ AvisoSinFlota: () => null }));
 const d = vi.hoisted(() => ({ cifras: vi.fn(), datos: vi.fn() }));
@@ -20,33 +19,7 @@ const PESOS: CifrasPesosCincoAgentes = {
 };
 const DATOS = { rango: '30', hoy: '2026-10-31', veDinero: false, peajes: null, porTipo: null, kpis: { viajesLiquidados: 4, montoComprobado: 0, diferenciaDetectada: 0, conDiferencias: 0, porRevisar: 1, tasaCuadre: 100 }, cartaPorte: { completas: 1, total: 2 }, cierres: [], hechos: [], escalados: 0 };
 
-const { InicioCincoV2 } = await import('./inicio-cinco-v2');
-async function html(rol: string): Promise<string> {
-  const el = await InicioCincoV2({ tenantId: 't-1', userId: 'u-1', tenantNombre: null, nombre: 'Ana', tenantExiste: true, sufijo: '', soloLectura: false, veAsistente: false, rol } as never);
-  const f = await renderToReadableStream(el);
-  await f.allReady;
-  return (await new Response(f).text()).replace(/<script[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, ' ').replace(/<[^>]+>/g, ' ');
-}
-
 beforeEach(() => { d.cifras.mockReset().mockResolvedValue(PESOS); d.datos.mockReset().mockResolvedValue(DATOS); });
-
-describe('la puerta REAL de pesos del Inicio', () => {
-  for (const rol of ['encargado', 'nomina', 'vendedor', 'rol-desconocido']) {
-    it(`${rol}: aunque el lector devuelva pesos, no hay cifra ni IAVE, y ni siquiera se consulta`, async () => {
-      const t = await html(rol);
-      expect(d.cifras).not.toHaveBeenCalled();
-      expect(t).not.toMatch(/\$\s?\d/);
-      expect(t).not.toContain('IAVE');
-      expect(t).not.toContain('3,306,107');
-      expect(t).not.toContain('Cobros extemporáneos');
-    });
-  }
-  it('el dueño sí pasa la puerta y ve los pesos', async () => {
-    const t = await html('flota_admin');
-    expect(d.cifras).toHaveBeenCalledTimes(1);
-    expect(t).toContain('$3,306,107');
-  });
-});
 
 describe('cache por flota (unstable_cache activado en la prueba)', () => {
   const memo = new Map<string, unknown>();

@@ -86,7 +86,6 @@ describe('identidad Rovaq · paquete C (10-nov-2026)', () => {
   });
   it('los pies de overlay (confirmar, cajón de filtros, resumen) no piden tamano="sm": miden 32 px', () => {
     for (const f of ['ui-v2/componentes/confirmar.tsx', 'ui-v2/componentes/cajon-filtros.tsx']) expect(leer(f), f).not.toContain('tamano="sm"');
-    expect(leer('dashboard/resumen-cliente.tsx')).not.toMatch(/pie=\{[^\n]*tamano="sm"/);
     expect(leer('ui-v2/overlay.css')).toMatch(/\.rv-ov__pie \.rv-btn \{ min-height: var\(--ctl-h, 32px\); \}/);
   });
 });

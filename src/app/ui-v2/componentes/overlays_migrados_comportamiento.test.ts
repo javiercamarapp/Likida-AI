@@ -9,7 +9,7 @@ vi.setConfig({ testTimeout: 30_000 }); // Chromium bajo una Mac/CI cargada
 import { lanzarNavegador, SIN_NAVEGADOR } from '../navegador_prueba';
 
 // COMPORTAMIENTO REAL (Chromium) de cada overlay MIGRADO al motor único (L3), con los componentes de producción:
-// DialogoConfirmar (admin/ui/confirmar), CommandPalette (admin/command-palette), MenuAdjuntar (dashboard/menu-adjuntar)
+// DialogoConfirmar (admin/ui/confirmar), MenuAdjuntar (dashboard/menu-adjuntar)
 // y el Drawer del historial. Por overlay: foco adentro, Esc, retorno de foco al disparador y scroll lock.
 const RAIZ = join(__dirname, '..');
 const APP = join(RAIZ, '..');
@@ -19,7 +19,6 @@ const ENTRADA = `
 import React, { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DialogoConfirmar } from '${ruta('admin/ui/confirmar')}';
-import CommandPalette from '${ruta('admin/command-palette')}';
 import MenuAdjuntar from '${ruta('dashboard/menu-adjuntar')}';
 import { Drawer } from '${ruta('ui-v2/componentes/overlay')}';
 import { AvisoResultado } from '${ruta('admin/ui/aviso-resultado')}';
@@ -39,8 +38,6 @@ function App() {
         <DialogoConfirmar abierto={c} titulo="Dar de baja a un operador" descripcion="Dejará de recibir mensajes." etiquetaConfirmar="Dar de baja"
           tipoConfirmar="submit" onConfirmar={() => setC(false)} onCancelar={() => setC(false)} />
       </form>
-      <CommandPalette />
-      <button id="abre-p" type="button" onClick={() => window.dispatchEvent(new CustomEvent('likida:abrir-buscador'))}>Buscar</button>
       <button id="clip" ref={clip} type="button" onClick={() => setM((v) => !v)}>Clip</button>
       <MenuAdjuntar abierto={m} onCerrar={() => setM(false)} ancla={clip} onCamara={() => window.__acciones.push('camara')} onImagen={() => {}} onArchivo={() => {}} />
       <button id="abre-h" type="button" onClick={() => setH(true)}>Historial</button>
@@ -125,31 +122,6 @@ describe.skipIf(SIN_NAVEGADOR)('overlays migrados · comportamiento en Chromium'
       await p.keyboard.press('Tab');
       expect(await p.evaluate(() => document.querySelector('dialog[role="alertdialog"]')!.contains(document.activeElement))).toBe(true);
     }
-    await p.close();
-  });
-  it('paleta: abre con ⌘K, foco en el campo, scroll lock, Esc cierra y el foco vuelve a lo que lo tenía', async () => {
-    const p = await abrir();
-    await p.focus('#abre-p');
-    await p.keyboard.press('Control+k');
-    await p.waitForSelector('dialog.rv-ov--modal[open] input[aria-label]');
-    expect(await p.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Buscar una acción, interruptor o flota');
-    expect(await bloqueado(p)).toBe(true);
-    expect(await p.evaluate(() => document.querySelector('dialog[open]')!.getAttribute('aria-label'))).toBe('Buscar en administración');
-    await p.keyboard.press('Escape');
-    await p.waitForFunction(() => !document.querySelector('dialog[open]'));
-    expect(await bloqueado(p)).toBe(false);
-    expect(await activo(p)).toBe('abre-p');
-    await p.close();
-  });
-  it('paleta: sin cabecera, 560 de ancho y subida (margen superior ≈ 12 % de la altura)', async () => {
-    const p = await abrir(1440, 900);
-    await p.keyboard.press('Control+k');
-    await p.waitForSelector('dialog[open]');
-    const r = await p.evaluate(() => { const b = document.querySelector('dialog[open] .rv-ov__panel')!.getBoundingClientRect(); return { w: Math.round(b.width), top: Math.round(b.top), cab: !!document.querySelector('dialog[open] .rv-ov__cab') }; });
-    expect(r.w).toBe(560);
-    expect(r.cab).toBe(false);
-    expect(r.top).toBeGreaterThan(100);
-    expect(r.top).toBeLessThan(140);
     await p.close();
   });
   it('Adjuntar: foco en la primera fila, flechas recorren, Esc cierra y devuelve el foco al clip', async () => {

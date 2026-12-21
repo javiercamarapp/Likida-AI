@@ -47,10 +47,7 @@ function etiquetas(src: string, nombre: string): string[] {
 /** Archivos hijo (sin `MarcoPagina`) con títulos de recuadro todavía sin ⓘ al cerrar L4: 52 archivos, 96 títulos. Pendiente declarado: cada vez que uno se
  *  cubre, su tope baja o se borra la línea. Un archivo nuevo o un tope superado hace fallar la prueba. */
 const HIJOS_SIN_CUBRIR: Record<string, number> = {
-  'agentes/insights/panel-insights.tsx': 1,
-  'agentes/insights/tarjeta-insight.tsx': 1,
   'puesta-en-marcha/vista.tsx': 3,
-  'resumen-visual.tsx': 1,
   'shell/navegacion-v2.tsx': 2,
 };
 
