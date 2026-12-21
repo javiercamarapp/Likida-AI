@@ -155,12 +155,12 @@ function comprobarActivo(d: DatosPreflight): Comprobacion {
 }
 
 function comprobarAgenteHabilitado(d: DatosPreflight): Comprobacion | null {
-  const t = 'Agente 5 habilitado para escribirle a los choferes';
+  const t = 'Agente habilitado para escribirle a los operadores';
   if (d.agenteChoferHabilitado === undefined) return null;
-  if (d.agenteChoferHabilitado === 'habilitado') return ok('agente_habilitado', t, 'La habilitación del agente (0859) está encendida para esta flota.');
+  if (d.agenteChoferHabilitado === 'habilitado') return ok('agente_habilitado', t, 'El agente ya puede escribirle a los operadores de esta flota.');
   return falta('agente_habilitado', t,
-    d.agenteChoferHabilitado === 'apagado' ? 'La habilitación del agente está apagada: el agente no le escribe a ningún chofer de esta flota.' : 'No se pudo leer la habilitación del agente; se trata como apagada.',
-    'Pídele a Likida que habilite el Agente 5 para tu flota (solo un superadmin puede, con motivo y firma en la bitácora).');
+    d.agenteChoferHabilitado === 'apagado' ? 'El agente todavía no le escribe a ningún operador de esta flota.' : 'No se pudo leer la habilitación del agente; se trata como apagada.',
+    'Lo activa el equipo de Likida. Pídelo por Soporte.');
 }
 
 /**

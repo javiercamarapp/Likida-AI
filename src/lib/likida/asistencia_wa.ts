@@ -722,7 +722,7 @@ async function atenderConExpedienteAbierto(
       // AGEN-5 / WA-4: por texto y, fuera de la ventana de 24 h, por
       // plantilla. `reenviado` decide lo que se le dice al chofer.
       const r = await avisarOficina(telefono, texto, {
-        parametros: parametrosAvisoOficina(etiquetas.chofer, `${lesionadosNuevos ? 'LESIONADOS · ' : ''}sigue reportando su emergencia`, `${appUrl()}/dashboard/emergencias`),
+        parametros: parametrosAvisoOficina(etiquetas.chofer, `${lesionadosNuevos ? 'LESIONADOS · ' : ''}sigue reportando su emergencia`, `${appUrl()}/dashboard/asistencia`),
         contexto: { tenant: args.tenantId, incidencia: abierta.id, evento: 'asistencia.adicional' },
       });
       reenviado = r.ok;
