@@ -1003,4 +1003,7 @@ export const admin_backoffice: Record<keyof typeof admin_backofficeEs, string> =
   'din4f.tb_ir_facturacion': 'Billing',
   'din4f.tb_ir_gastos': 'Expenses',
   'din4f.tb_ir_comisiones': 'Commissions',
+  'din4f.ci_frase': '{mes}: {estado}; net for the month {neto}.',
+  'din4f.ci_frase_sin_neto': '{mes}: {estado}; the net cannot be calculated yet.',
+  'din4f.ci_vacio': '{mes} has no draft yet: generate it below, with «Generate draft».',
 };

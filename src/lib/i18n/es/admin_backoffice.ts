@@ -1008,4 +1008,8 @@ export const admin_backoffice = {
   'din4f.tb_ir_facturacion': 'Facturación',
   'din4f.tb_ir_gastos': 'Gastos',
   'din4f.tb_ir_comisiones': 'Comisiones',
+  // Fase 4f: el Cierre mensual abre con el estado del mes y su neto.
+  'din4f.ci_frase': '{mes}: {estado}; neto del mes {neto}.',
+  'din4f.ci_frase_sin_neto': '{mes}: {estado}; el neto aún no se puede calcular.',
+  'din4f.ci_vacio': '{mes} aún sin borrador: se genera abajo, con «Generar borrador».',
 } as const;

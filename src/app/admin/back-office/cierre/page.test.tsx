@@ -78,7 +78,10 @@ describe('Back-office · Cierre mensual', () => {
   it('cifras y neto del mes con sus fórmulas; los bloques salen de la base y el neto es calculado', async () => {
     const h = await html(vista());
     expect(h).toContain('Ingresos cobrados (sin IVA)');
-    expect(h).toContain('$160.00'); // IVA trasladado
+    expect(h).toContain('$160.00'); // IVA trasladado, ahora en la nota de los ingresos
+    // Fase 4f: cuatro cifras (sin la de IVA ni la de comisiones) y un solo selector de mes.
+    expect(h).not.toMatch(/rv-kpi__etq[^>]*>IVA trasladado</);
+    expect(h.match(/name="mes"/g) ?? []).toHaveLength(0);
     expect(h).toContain('Neto del mes');
     expect(h).toContain('Ingresos − COGS − gastos − comisiones');
     expect(h).toContain('Del cobrado al neto');
@@ -137,7 +140,9 @@ describe('Back-office · Cierre mensual', () => {
   it('sin borrador del cierre guardado no ofrece guardar el update', async () => {
     const h = await html(vista(insumos(), { guardado: OK(null) }));
     expect(h).toContain('Para guardarlo, genera primero el borrador del cierre');
-    expect(h).toContain('Este mes aún no tiene borrador');
+    // Fase 4f: la frase de arriba lo dice en una línea con la acción; ya no hay un aviso aparte.
+    expect(h).toMatch(/aún sin borrador: se genera abajo, con «Generar borrador»\./);
+    expect(h).not.toContain('Este mes aún no tiene borrador');
   });
 
   it('sin RFC propio avisa que es un cierre de negocio, no fiscal', async () => {
