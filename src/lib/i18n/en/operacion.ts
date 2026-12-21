@@ -605,7 +605,7 @@ export const operacion: Record<keyof typeof operacionEs, string> = {
   'un.col.rastreo': 'Tracking',
   'un.gps.ligada': ' · linked, no position yet',
   'un.sinrastreo': 'No tracking',
-  'un.col.acciones': 'Actions',
+  'un.p.ultima': 'Last position',
   'un.titulo': 'Units',
   'un.aviso.titulo': 'Documents that need attention',
   'un.vacio.titulo': 'No units yet',

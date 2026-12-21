@@ -79,7 +79,7 @@ function filaEnVivo(f: FilaViaje, gpsDisponible: boolean, masVieja: string | nul
   const sinTractor = f.excepciones.some((e) => e.tipo === 'sin_unidad');
   return {
     id: f.viajeId, folio: f.folio ?? t('vv.sin_folio'), ruta: `${f.origen ?? '?'} → ${f.destino ?? '?'}`,
-    quien: [f.chofer, f.terminal, f.cliente].filter(Boolean).join(' · ') || t('vv.sin_operador'),
+    quien: f.chofer || t('vv.sin_operador'),
     senal: p ? (p.antiguedadMin < 0 ? t('vv.hora_ilegible') : textoAntiguedad(p.antiguedadMin)) : null,
     insignia: p ? (p.frescura === 'en_vivo' || !fr ? null : { tono: TONO_SENAL[fr.tono as 'warn' | 'bad'], texto: fr.etiqueta })
       : { tono: 'alerta', texto: !gpsDisponible ? t('op.gps_no_consultado') : sinTractor ? t('op.sin_tractor_asignado') : t('vv.sin_senal') },
@@ -98,6 +98,8 @@ function Detalle({ f, gpsDisponible, t }: { f: FilaViaje; gpsDisponible: boolean
         <dt>{t('llaves.estado')}</dt><dd><PillSemaforo semaforo={f.semaforo} /></dd>
         <dt>{t('vv.ultimo_reporte')}</dt><dd>{f.ultimoHito ? <>{f.ultimoHito.etiqueta}{f.ultimoHito.cuando ? ` · ${fechaHoraMx(f.ultimoHito.cuando)}` : ''}</> : t('vv.sin_hitos')}</dd>
         <dt>{t('op.posicion_del_tractor')}</dt><dd>{p ? `${p.lat.toFixed(3)}, ${p.lng.toFixed(3)}` : gpsDisponible ? t('op.sin_posicion_reportada') : t('op.gps_no_consultado')}</dd>
+        {f.terminal ? <><dt>{t('op.terminal')}</dt><dd>{f.terminal}</dd></> : null}
+        {f.cliente ? <><dt>{t('cfg.cliente')}</dt><dd>{f.cliente}</dd></> : null}
         {f.escalado ? <><dt>{t('vv.escalado')}</dt><dd>{f.escalado.atendido ? t('vv.escalado_atendido', { nivel: f.escalado.nivel }) : t('vv.escalado_pendiente', { nivel: f.escalado.nivel })}</dd></> : null}
       </dl>
       {f.excepciones.length > 0 ? (

@@ -38,7 +38,7 @@ describe('Conexiones: cinco fuentes con su estado medido y el registro del webho
     expect(pintar({ registro: null })).toContain('No se pudo leer el registro del webhook');
   });
   it('ni la dirección del webhook ni un secreto salen en la pantalla principal, tampoco en el detalle', () => {
-    for (const abierta of [null, 'tms', 'gps'] as const) expect(pintar({ abierta })).not.toMatch(/https?:\/\/|\/api\/|secreto/i);
+    for (const abierta of [null, 'tms', 'gps'] as const) expect(pintar({ abierta }).replaceAll('http://www.w3.org/2000/svg', '')).not.toMatch(/https?:\/\/|\/api\/|secreto/i);
     expect(renderToStaticMarkup(<VistaAvanzado conectores={conectores} endpointTms="https://x.test/api/v1/liquidaciones-externas/desgloses" />)).toContain('https://x.test/api/v1/liquidaciones-externas/desgloses');
   });
   it('no filtra nombres de proveedores de infraestructura al cliente', () => {

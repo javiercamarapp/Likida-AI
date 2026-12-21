@@ -605,7 +605,7 @@ export const operacion = {
   'un.col.rastreo': 'Rastreo',
   'un.gps.ligada': ' · ligada, sin posición todavía',
   'un.sinrastreo': 'Sin rastreo',
-  'un.col.acciones': 'Acciones',
+  'un.p.ultima': 'Última posición',
   'un.titulo': 'Unidades',
   'un.aviso.titulo': 'Papeles que requieren atención',
   'un.vacio.titulo': 'Todavía no hay unidades',

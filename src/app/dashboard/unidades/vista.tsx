@@ -1,7 +1,7 @@
 import { fraseUnidades } from '../frases-operacion';
 import type { UnidadRow, UnidadCruda } from '@/lib/likida/operacion';
 import { clasificarVigencia, avisoVigencias, DIAS_AVISO, type ConteoVigencias } from '@/lib/likida/vigencias';
-import { numero } from '@/lib/formato';
+import { fechaMx, numero } from '@/lib/formato';
 import { urlRegistro, type PaginaRegistroUI } from '../paginar-registro';
 import { FormaUnidad, type AccionForma, type ProveedorGps, type PatioOpcion } from './forma';
 import { ImportadorMasivo, type AccionImportacion } from '../importador-masivo';
@@ -209,7 +209,7 @@ export function VistaUnidades({ tr = TR_OPERACION_ES,
         <Tabla etiqueta={t('un.tabla.etiqueta')}
           columnas={[
             { titulo: t('un.col.unidad') }, ...(conPatios ? [{ titulo: t('un.col.patio') }] : []), { titulo: t('un.col.estado') }, { titulo: t('un.col.papeles') },
-            { titulo: t('un.col.taller') }, { titulo: 'Km', num: true }, { titulo: t('un.col.rastreo') }, ...(puedeEditar ? [{ titulo: t('un.col.acciones'), num: true }] : []),
+            { titulo: t('un.col.taller') }, { titulo: 'Km', num: true }, { titulo: t('un.p.ultima') },
           ]}
           vacio={vacio ? { titulo: t('un.vacio.titulo'), sub: `${t('un.vacio.nota')}${puedeEditar ? t('un.vacio.manual') : ''}`, icono: 'truck' }
             : { titulo: t('un.vacio.sincoincidencias'), sub: hayFiltro ? t('un.vacio.busqueda', { q: pag.q }) : undefined, icono: 'truck' }}
@@ -218,10 +218,7 @@ export function VistaUnidades({ tr = TR_OPERACION_ES,
             celdas: [
               <span key="u"><b>{u.numeroEconomico}</b>{u.placas ? <span className="vj-op"> · {u.placas}</span> : null}{ficha(u) ? <span className="vj-sub">{ficha(u)}</span> : null}</span>,
               ...(conPatios ? [patio(u)] : []),
-              estado(u), papeles(u), taller_(u), km(u), rastreo(u),
-              // El estado operativo es una acción de un clic sobre un hecho del mundo («se fue al taller»), no un campo del formulario.
-              ...(puedeEditar ? [editablePorUnidad[u.id]
-                ? <Heredado key="a"><AccionesEstadoUnidad accion={cambiarEstado} unidadId={u.id} estado={u.estado} numeroEconomico={u.numeroEconomico} /></Heredado> : null] : []),
+              estado(u), papeles(u), taller_(u), km(u), u.gpsDeviceId && u.gpsVistoEn ? fechaMx(u.gpsVistoEn, idioma) : rastreo(u),
             ],
           }))} />
       </Tarjeta>
@@ -252,6 +249,8 @@ export function VistaUnidades({ tr = TR_OPERACION_ES,
           </dl>
           {puedeCorregir ? (
             <>
+              {/* El estado operativo es una acción de un clic sobre un hecho del mundo («se fue al taller»), no un campo del formulario. */}
+              <Heredado><AccionesEstadoUnidad accion={cambiarEstado} unidadId={editada.id} estado={editada.estado} numeroEconomico={editada.numeroEconomico} /></Heredado>
               <h3 className="vj-h">{t('un.corregir', { eco: editada.numeroEconomico })}</h3>
               <Heredado>
                 <FormaUnidad accion={guardar} id={editada.id} inicial={aInicial(editada)} idPrefijo={`u-${editada.id}`}

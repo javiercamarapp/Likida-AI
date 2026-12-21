@@ -58,6 +58,7 @@ export function VistaConexiones({ tarjetas, registro, abierta = null, hrefDe, av
   tFuentes: TFuentes; idioma?: IdiomaFormato; t?: TResto;
 }) {
   const n = contarTarjetas(tarjetas);
+  const simuladas = tarjetas.filter((f) => f.simulada).length;
   const total = tarjetas.length;
   const ver = tarjetas.find((x) => x.id === abierta) ?? null;
   const ultima = (f: TarjetaFuente) => (f.ultimaMs === null ? null : fechaHoraMx(new Date(f.ultimaMs).toISOString(), idioma));
@@ -67,7 +68,7 @@ export function VistaConexiones({ tarjetas, registro, abierta = null, hrefDe, av
     <MarcoConexiones pestanas={pestanas} t={t}>
       <div data-tour="conexiones.estado">
         <FilaKpi columnas={3}>
-          <Kpi tono="dark" etiqueta={t('cx.kpi.conectadas')} valor={numero(n.conectada, idioma)} sub={t('cx.kpi.de', { n: numero(total, idioma) })} />
+          <Kpi tono="dark" etiqueta={t('cx.kpi.conectadas')} valor={numero(n.conectada, idioma)} sub={simuladas > 0 ? t('cx.kpi.de.simuladas', { n: numero(total, idioma), s: numero(simuladas, idioma) }) : t('cx.kpi.de', { n: numero(total, idioma) })} />
           <Kpi etiqueta={t('cx.kpi.parcial')} valor={numero(n.parcial, idioma)} sub={n.parcial > 0 ? t('cx.kpi.parcial.sub') : t('cx.kpi.parcial.cero')} />
           <Kpi etiqueta={t('cx.kpi.sin')} valor={numero(n.sin_conectar, idioma)}
             sub={n.sin_dato > 0 ? t('cx.kpi.sin.nodato', { n: numero(n.sin_dato, idioma) }) : n.sin_conectar > 0 ? t('cx.kpi.sin.sub') : t('cx.kpi.sin.cero')} />

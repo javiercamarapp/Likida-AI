@@ -1466,6 +1466,7 @@ export const resto = {
   'cx.sindato': 'sin dato',
   'cx.kpi.conectadas': 'Conectadas',
   'cx.kpi.de': 'de {n} fuentes',
+  'cx.kpi.de.simuladas': 'de {n} fuentes; {s} simuladas',
   'cx.kpi.parcial': 'Con señal parcial',
   'cx.kpi.parcial.sub': 'Atrasadas, sin señal o en ensayo; revisa el detalle abajo',
   'cx.kpi.parcial.cero': 'Ninguna pide revisión',

@@ -1468,6 +1468,7 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'cx.sindato': 'no data',
   'cx.kpi.conectadas': 'Connected',
   'cx.kpi.de': 'of {n} sources',
+  'cx.kpi.de.simuladas': 'of {n} sources; {s} simulated',
   'cx.kpi.parcial': 'Partial signal',
   'cx.kpi.parcial.sub': 'Late, silent or in trial mode; check the details below',
   'cx.kpi.parcial.cero': 'None needs review',

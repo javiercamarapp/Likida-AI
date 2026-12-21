@@ -5,7 +5,7 @@ import { puedeVerRuta, puedeVerArea } from '@/lib/auth/visibilidad';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { puedeAsignar } from '@/lib/auth/permisos';
 import { getLiquidacionesDeViajes } from '@/lib/likida/analytics';
-import { getViajesRegistro, getConteosViajes, TOPE_PAGINA } from '@/lib/likida/viajes_registro';
+import { getViajesRegistro, getConteosViajes } from '@/lib/likida/viajes_registro';
 import { interpretarFilasViajes, importarViajes, archivoTraeCitas } from '@/lib/likida/importar_viajes';
 import { contarHuerfanosPendientes, getZonaHorariaTenant } from '@/lib/likida/repo';
 import { flotaConTms, getClientesDeViajes, getFichaViaje } from '@/lib/likida/viajes_ficha';
@@ -31,9 +31,8 @@ export const dynamic = 'force-dynamic';
 
 const FILTROS: FiltroViajes[] = ['todos', 'abiertos', 'en_cuadre', 'liquidados', 'escalados'];
 
-/** Filas por página del registro: el tope de render que pidió el rediseño,
- *  y el mismo que la RPC impone del lado de la base (0154). */
-const POR_PAGINA = TOPE_PAGINA;
+/** Filas por página del registro (la RPC admite hasta 100; 0154). */
+const POR_PAGINA = 25;
 
 /**
  * Registro de Viajes (F2 del plan) — la fuente de verdad NAVEGABLE, no una
