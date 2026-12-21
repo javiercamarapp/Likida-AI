@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { Aviso, BotonEnlace, EstadoError, StatusChip, TablaBase, Tarjeta, type ColumnaBase } from '@/app/ui-v2/componentes';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import './timbrado.css';
+import '../agentes/agentes.css';
 import { selloHoy } from '@/app/dashboard/sello-hoy';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
@@ -129,6 +130,8 @@ export default async function PaginaTimbrado({
       ] : undefined}
       etiquetaCifras={tr('timbrado.page.viajesEnLaCola')} selloCifras={selloHoy(tr('timbrado.page.selloCola'))}
     >
+      {/* Fase 4a: cifras sobrias (rótulo, cifra y una línea), las mismas reglas que las páginas de /agentes. */}
+      <span className="rv-ag-sin-filete-marca" hidden aria-hidden="true" />
       {filas === null ? (
         <EstadoError>{tr('timbrado.page.noSePudoLeer')}</EstadoError>
       ) : visibles.length === 0 ? (

@@ -3739,4 +3739,9 @@ export const agentes: Record<keyof typeof agentesEs, string> = {
   'cp_frase.ccp_nota': 'When the customer system stamps the Carta Porte and notifies Likida, the PDF and the XML are saved here. Replying to the customer needs your confirmation the first time.',
   'cp_frase.volver_panel': 'Carta Porte panel',
   'cp_frase.solo_viajes': 'Today there are {v}.',
+  'f4a.ext.vacio': 'No settlement calculated by your system has arrived yet.',
+  'f4a.ext.vacio_con_accion': 'No settlement calculated by your system has arrived yet. Upload them with «Upload and deliver».',
+  'f4a.ext.mas_estados': 'More statuses',
+  'f4a.cola.filtros': 'Filters',
+  'f4a.ext.origen': 'Calculated by your company system; Likida delivers them and does not recalculate them.',
 };

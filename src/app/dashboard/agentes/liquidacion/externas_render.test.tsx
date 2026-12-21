@@ -334,3 +334,16 @@ describe('el aviso a la oficina de una discrepancia (0643): rótulo y «Reavisar
     expect(html).toContain('WhatsApp no aceptó el aviso');
   });
 });
+
+describe('Fase 4a: liquidaciones externas sin relleno', () => {
+  it('con todo en cero es UNA línea con la acción, sin las seis celdas', async () => {
+    const html = await pintar([], { fichas: { ...FICHAS, porEstado: { pendiente: 0, en_cola: 0, enviada: 0, acusada: 0, fallida: 0 }, noCoincide: 0 } });
+    expect(html).toContain('data-testid="externas-vacio"');
+    expect(html).not.toContain('Con respuesta');
+  });
+  it('con datos muestra cuatro cifras y pliega «en cola» y «con respuesta»', async () => {
+    const html = await pintar([fila()]);
+    expect(html).toContain('data-testid="externas-mas"');
+    expect((html.match(/class="rv-kpi"/g) ?? []).length).toBeLessThanOrEqual(4);
+  });
+});

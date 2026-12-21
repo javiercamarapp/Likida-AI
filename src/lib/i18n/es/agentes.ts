@@ -3737,4 +3737,9 @@ export const agentes = {
   'cp_frase.ccp_nota': 'Cuando el sistema del cliente timbra la carta porte y avisa a Likida, el PDF y el XML se guardan aquí. Responder al cliente necesita tu confirmación la primera vez.',
   'cp_frase.volver_panel': 'Panel de Carta Porte',
   'cp_frase.solo_viajes': 'Hoy hay {v}.',
+  'f4a.ext.vacio': 'Todavía no llega ninguna liquidación calculada por tu sistema.',
+  'f4a.ext.vacio_con_accion': 'Todavía no llega ninguna liquidación calculada por tu sistema. Súbelas con «Subir y entregar».',
+  'f4a.ext.mas_estados': 'Más estados',
+  'f4a.cola.filtros': 'Filtros',
+  'f4a.ext.origen': 'Calculadas por el sistema de tu empresa; Likida las entrega y no las recalcula.',
 } as const;

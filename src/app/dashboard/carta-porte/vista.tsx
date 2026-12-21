@@ -16,6 +16,7 @@ import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos'
 import Link from 'next/link';
 import { TarjetaTabla } from '../bloque';
 import './carta-porte.css';
+import '../agentes/agentes.css';
 import { fraseViajesCartaPorte } from './frase';
 
 /**
@@ -115,6 +116,8 @@ export function VistaCartaPorte({ datos, declarar = null, agregarMercancia = nul
         </>
       )}
     >
+      {/* Fase 4a: cifras sobrias (rótulo, cifra y una línea), las mismas reglas que las páginas de /agentes. */}
+      <span className="rv-ag-sin-filete-marca" hidden aria-hidden="true" />
       {datos !== null && datos.hazmatDeclarado === true && (
         <Aviso tono="warn">
           {rico(tr('cartaPorte.vista.tuFlotaDeclaroQue'), { strong: (c) => <strong>{c}</strong> })}

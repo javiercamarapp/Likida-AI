@@ -19,6 +19,7 @@ import {
 import type { PropsCifra } from '@/app/ui-v2/graficas';
 import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import './documentos.css';
+import '../../agentes/agentes.css';
 import { fraseDocumentos } from './frase';
 
 /**
@@ -149,6 +150,8 @@ export function VistaDocumentos({ datos, acciones, sufijo = '', apiSufijo = '', 
       cifras={datos === null ? undefined : cifrasUniformes(cifrasMetricas(datos.metricas, tr))}
       etiquetaCifras={tr('cartaPorte.documentos.vista.metricasDelAgente')}
     >
+      {/* Fase 4a: cifras sobrias (rótulo, cifra y una línea), las mismas reglas que las páginas de /agentes. */}
+      <span className="rv-ag-sin-filete-marca" hidden aria-hidden="true" />
       {datos === null ? (
         <EstadoError reintentar>{tr('cartaPorte.documentos.vista.noPudeLeerLos')}</EstadoError>
       ) : (

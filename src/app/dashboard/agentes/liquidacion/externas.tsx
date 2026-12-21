@@ -158,6 +158,27 @@ export async function SeccionExternas(p: ExternasProps) {
     ? (p.mensaje === 'importada' || p.mensaje === 'importacion_error' ? textoImportacion(p.mensaje, p.importacion) : mensajes(tx)[p.mensaje].texto)
     : null;
 
+  // Fase 4a: con todo en cero (medido, no «sin dato») la tarjeta es UNA línea con la acción; seis celdas en 0 no dicen nada.
+  const conteos = [fichas.noCoincide, fichas.porEstado.fallida, fichas.porEstado.pendiente, fichas.porEstado.en_cola, fichas.porEstado.enviada, fichas.porEstado.acusada];
+  const todoEnCero = sinNada && !textoMensaje && conteos.every((c) => c === 0);
+  const cargar = p.subirArchivo && (
+    <CajonCarga id="subir-liquidaciones" titulo={tx('rest.subir_liquidaciones_csv_o_excel_de')} disparador={tx('rest.subir_y_entregar')}>
+      <form action={p.subirArchivo} className="rv-liq-forma">
+        <ZonaSoltar><CampoArchivo etiqueta={tx('rest.subir_liquidaciones_csv_o_excel_de')} name="archivo" accept=".csv,.txt,.xlsx,.xls,.ods" required /></ZonaSoltar>
+        <div className="rv-ag-acciones"><Boton type="submit" variante="primary" tamano="sm">{tx('rest.subir_y_entregar')}</Boton></div>
+      </form>
+    </CajonCarga>
+  );
+  if (todoEnCero) {
+    return (
+      <div id="liquidaciones-externas">
+        <Tarjeta titulo={tx('rest.liquidaciones_externas')} acciones={cargar || undefined}>
+          <p className="rv-liq-sub" data-testid="externas-vacio">{p.subirArchivo ? tx('f4a.ext.vacio_con_accion') : tx('f4a.ext.vacio')}</p>
+        </Tarjeta>
+      </div>
+    );
+  }
+
   return (
     <div id="liquidaciones-externas">
     <Tarjeta
@@ -166,20 +187,13 @@ export async function SeccionExternas(p: ExternasProps) {
         <>
           <span className="rv-liq-sub">{pagina.total !== null ? `${numero(pagina.total)} en total` : tx('rest.total_no_disponible')}</span>
           {/* La importación es una acción de la cabecera que abre un cajón (como «Importar datos» de Rovaq), no una forma suelta pegada a la tira. */}
-          {p.subirArchivo && (
-            <CajonCarga id="subir-liquidaciones" titulo={tx('rest.subir_liquidaciones_csv_o_excel_de')} disparador={tx('rest.subir_y_entregar')}>
-              <form action={p.subirArchivo} className="rv-liq-forma">
-                <ZonaSoltar><CampoArchivo etiqueta={tx('rest.subir_liquidaciones_csv_o_excel_de')} name="archivo" accept=".csv,.txt,.xlsx,.xls,.ods" required /></ZonaSoltar>
-                <div className="rv-ag-acciones"><Boton type="submit" variante="primary" tamano="sm">{tx('rest.subir_y_entregar')}</Boton></div>
-              </form>
-            </CajonCarga>
-          )}
+          {cargar}
         </>
       )}
     >
       <p className="rv-liq-sub">
         <Link href={`/dashboard/agentes/liquidacion/formato${query(p.contexto)}`} className="rv-liq-enlace">
-          <Icono icono={Settings2} tam={14} />{' '}{tx('rest.formato_de_las_liquidaciones')}</Link>{' '}{tx('rest.calculadas_por_el_sistema_de_tu')}</p>
+          <Icono icono={Settings2} tam={14} />{' '}{tx('rest.formato_de_las_liquidaciones')}</Link>{' · '}{tx('f4a.ext.origen')}</p>
 
       {textoMensaje && p.mensaje && <AvisoCompacto tono={mensajes(tx)[p.mensaje].tono === 'ok' ? 'ok' : 'error'} resumen={textoMensaje} />}
 
@@ -188,10 +202,20 @@ export async function SeccionExternas(p: ExternasProps) {
         cifraExterna(tx('rest.no_coincide'), fichas.noCoincide, { alerta: true, ayuda: tx('rest.el_chofer_dice_que_su_liquidacion'), href: query(p.contexto, [['ext_estado', 'no_coincide']]) }, tx),
         cifraExterna(tx('rest.fallaron'), fichas.porEstado.fallida, { alerta: true, ayuda: rotuloEstado(tx).fallida.ayuda, href: query(p.contexto, [['ext_estado', 'fallida']]) }, tx),
         cifraExterna(tx('rest.pendientes'), fichas.porEstado.pendiente, { ayuda: rotuloEstado(tx).pendiente.ayuda, href: query(p.contexto, [['ext_estado', 'pendiente']]) }, tx),
-        cifraExterna(tx('rest.en_cola'), fichas.porEstado.en_cola, { ayuda: rotuloEstado(tx).en_cola.ayuda, href: query(p.contexto, [['ext_estado', 'en_cola']]) }, tx),
         cifraExterna(tx('rest.enviadas'), fichas.porEstado.enviada, { ayuda: rotuloEstado(tx).enviada.ayuda, href: query(p.contexto, [['ext_estado', 'enviada']]) }, tx),
-        cifraExterna(tx('rest.con_respuesta'), fichas.porEstado.acusada, { ayuda: rotuloEstado(tx).acusada.ayuda, href: query(p.contexto, [['ext_estado', 'acusada']]) }, tx),
       ]} />
+      {/* Fase 4a: cuatro cifras a la vista; «en cola» y «con respuesta» quedan plegadas, con el mismo enlace a su lista. */}
+      <details className="rv-liq-recientes" data-testid="externas-mas">
+        <summary>{tx('f4a.ext.mas_estados')}</summary>
+        <ul className="rv-liq-filas">
+          {([['en_cola', tx('rest.en_cola'), fichas.porEstado.en_cola], ['acusada', tx('rest.con_respuesta'), fichas.porEstado.acusada]] as const).map(([estado, rotulo, n]) => (
+            <li key={estado} className="rv-liq-filas__fila">
+              <Link href={query(p.contexto, [['ext_estado', estado]])} className="rv-liq-filas__rotulo">{rotulo}</Link>
+              <span className="rv-liq-causa__n">{n === null ? '—' : numero(n)}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
 
       <div className="rv-liq-barras">
         <BarraFiltros accion="?" enLinea ocultos={p.contexto} etiqueta={tx('rest.filtros_de_liquidaciones_externas')} nActivos={p.filtroEstado ? 1 : 0} limpiarHref={query(p.contexto)}>

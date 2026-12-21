@@ -96,3 +96,11 @@
 .rv-liq-recientes { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .rv-liq-recientes > summary { cursor: pointer; font-size: var(--t-small, 12px); font-weight: 500; color: var(--ink); }
 .rv-liq-recientes > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Fase 4a: los filtros secundarios de la cola, plegados bajo «Filtros» dentro de la misma forma GET. */
+.rv-liq-masfiltros { position: relative; }
+.rv-liq-masfiltros > summary { list-style: none; cursor: pointer; }
+.rv-liq-masfiltros > summary::-webkit-details-marker { display: none; }
+.rv-liq-masfiltros > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.rv-liq-masfiltros__panel { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; display: grid; gap: 8px; min-width: 260px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-tarjeta, 12px); background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / .08); }
+@media (max-width: 767px) { .rv-liq-masfiltros__panel { position: static; margin-top: 8px; min-width: 0; } }

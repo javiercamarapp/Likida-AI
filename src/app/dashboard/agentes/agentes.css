@@ -83,13 +83,22 @@
    oculta `.rv-ag-sin-filete-marca` dentro del esqueleto. (pedido_compartido: que `matizDeEtiqueta` no marque celdas sueltas y que `Cifra` dibuje la barra/pista.) */
 [data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi.rv-kpi { border-top-width: 0; min-height: 0; gap: 6px; }
 [data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__etq { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Orden de la celda: rótulo, cifra, barra (o pista punteada si no hay datos que segmentar), nota y pie. La pista es Rovaq `pc-seg` vacío: 6 px, 1 px dashed, radio 999. */
+/* Orden de la celda: rótulo, cifra, barra segmentada (si hay datos que segmentar), nota y pie. */
 [data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi > .rv-kpi__cab { order: 0; }
 [data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi > .rv-kpi__fila { order: 1; }
 [data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi > .rv-kpi__segs { order: 2; }
-[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi:not(:has(.rv-kpi__segs))::after {
-  content: ""; order: 2; flex: none; height: 6px; box-sizing: border-box; border: 1px dashed var(--line2, var(--line)); border-radius: 999px;
-}
+/* Fase 4a (rediseño estilo Skipper): la celda es rótulo, cifra y UNA línea de contexto. Sin la pista punteada bajo la cifra, sin el sello
+   «Fuente · leído …» repetido en cada celda (queda en el `title` de la celda) y sin la píldora «Sin dato» (la cifra ya dice «—»). Un estimado
+   SÍ conserva su marca. La atención es un punto de color con texto gris, sin fondo. Fuera de /agentes (Viajes, Documentos, Timbrado) se activa con la misma marca oculta. */
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__sello { display: none; }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kind[data-tipo="sin_dato"] { display: none; }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__pie:not(:has(> :not(.rv-kpi__sello, .rv-kind[data-tipo="sin_dato"]))) { display: none; }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__atencion[data-tono] { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 0; border-radius: 0; background: none; font-weight: 500; color: var(--muted); }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__atencion[data-tono]::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__atencion[data-tono="ok"]::before { background: var(--ok); }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__atencion[data-tono="warn"]::before { background: var(--warn); }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpi__atencion[data-tono="bad"]::before { background: var(--bad); }
+[data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi.rv-kpi { border-top-width: 0; }
 [data-ui="v2"] :is(.rv-ag-sin-filete, .rv-esq:has(.rv-ag-sin-filete-marca)) .rv-kpis > .rv-kpi > :is(.rv-kpi__error, .rv-kpi__nota, .rv-kpi__pie) { order: 3; }
 
 /* Una rejilla de indicadores dentro de una tarjeta (definiciones rótulo / cifra / nota): compacta, sin tira. */
