@@ -5,6 +5,9 @@ import { valoresDeForma } from '@/lib/likida/conductor/config_forma';
 import type { DocumentoCliente } from '@/lib/likida/conductor/documentos_cliente';
 import { VistaConfigConductor } from './vista';
 
+// La primera prueba importa la página completa: con la Mac o el CI cargados pasa de los 5 s de omisión.
+vi.setConfig({ testTimeout: 30_000 });
+
 // T-A5-52: el catálogo de documentos por cliente está CABLEADO a la pantalla de configuración (METODO §3):
 // la página lee el catálogo de la flota de la SESIÓN, la vista lo pinta (básicos / complementarios / sin catálogo) y las acciones
 // de alta y baja llegan al repositorio con el tenant de la sesión. Todos los nombres son sintéticos.

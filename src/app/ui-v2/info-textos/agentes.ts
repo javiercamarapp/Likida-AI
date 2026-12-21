@@ -103,11 +103,11 @@ export const INFO_AGENTES = {
     'Esperan aceptar', 'Viajes en curso avisados al chofer que aún no responde y no se han escalado.',
     'Cuenta los viajes abiertos o en cuadre con aviso, sin aceptación y sin escalamiento. Si no se pudo contar, muestra «—».',
     'Viajes en curso de tu flota, conteo exacto al abrir la página.',
-    'Revisa la lista «Esperan aceptar» de abajo.',
+    'Revisa en la tabla los viajes que siguen sin aceptar.',
   ),
   'conductores.escalados': V(
-    'Escalados', 'Viajes en curso escalados que siguen sin aceptación del chofer.',
-    'Cuenta los viajes abiertos o en cuadre con hora de escalamiento y sin aceptación; la nota los describe como en espera de cambio de chofer.',
+    'Sin aceptar a tiempo', 'Viajes en curso que el chofer no aceptó en el plazo y ya se avisaron al jefe.',
+    'Cuenta los viajes abiertos o en cuadre con hora de aviso al jefe y sin aceptación. No cuenta los hitos escalados de viajes ya aceptados: esos salen en la tabla.',
     'Viajes en curso de tu flota, conteo exacto al abrir la página.',
   ),
   'conductores.cola': V(

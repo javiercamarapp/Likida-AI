@@ -4,6 +4,9 @@ import { CONFIG_CONDUCTOR_DEFAULT } from '@/lib/likida/conductor/config';
 import { valoresDeForma } from '@/lib/likida/conductor/config_forma';
 import { VistaConfigConductor } from './vista';
 
+// La primera prueba importa la página completa: con la Mac o el CI cargados pasa de los 5 s de omisión.
+vi.setConfig({ testTimeout: 30_000 });
+
 // T-A5-48: la importación de rutas autorizadas está CABLEADA a la pantalla de configuración (METODO §3):
 // la vista pinta el formulario y la página lo conecta a `importarRutasDelPanel` → `importarRutas` con el tenant de la SESIÓN.
 

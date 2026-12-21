@@ -126,12 +126,14 @@ function comprobarSitios(d: DatosPreflight): Comprobacion {
 }
 
 function comprobarEscalamiento(d: DatosPreflight): Comprobacion {
-  const t = 'Contacto de escalamiento por terminal';
+  const t = 'Primer contacto de escalamiento en los patios del piloto';
   const nivel1 = d.contactos.filter((c) => c.nivel === 1);
   const delaFlota = nivel1.some((c) => c.terminalId === null);
   const terminales = [...new Set(d.viajes.map((v) => v.terminalId))];
   const sinContacto = terminales.filter((tid) => !delaFlota && (tid === null || !nivel1.some((c) => c.terminalId === tid))).length;
-  if (nivel1.length > 0 && (terminales.length === 0 || sinContacto === 0)) return ok('escalamiento', t, 'Cada patio con viajes en seguimiento tiene a quién avisar.');
+  if (nivel1.length > 0 && (terminales.length === 0 || sinContacto === 0)) return ok('escalamiento', t, terminales.length === 0
+    ? 'Hay un contacto de nivel 1. Aún no hay viajes del piloto para revisar sus patios.'
+    : 'Cada patio con viajes de operadores del piloto tiene contacto de nivel 1. No revisa el nivel 2, los patios fuera del piloto ni si el teléfono del contacto es válido.');
   return falta('escalamiento', t,
     nivel1.length === 0 ? 'No hay ningún contacto de nivel 1 configurado.' : `${plural(sinContacto, 'patio con viajes', 'patios con viajes')} sin contacto de nivel 1.`,
     'Agrega, en «Contactos de escalamiento», un contacto de nivel 1 para cada patio (o uno para toda la flota).');

@@ -27,12 +27,17 @@ describe('«¿Está lista la flota?» (pantallas)', () => {
     expect(html).toContain('href="/dashboard/agentes/conductores/configuracion?tenant=abc#cfg-preflight"');
   });
 
-  it('el panel lista las 9 comprobaciones con su «qué hacer» solo en las que faltan', () => {
+  it('el panel deja a la vista lo que falta y pliega lo hecho con su conteo, sin perder ninguna de las 9', () => {
     const html = renderToStaticMarkup(<PanelPreflight preflight={evaluarPreflight({ ...verde(), contactos: [] })} />);
     expect(html).toContain('¿Está lista la flota?');
     expect((html.match(/<li /g) ?? []).length).toBe(9);
     expect((html.match(/Qué se pide/g) ?? []).length).toBe(1);
     expect(html).toContain('Para revisar');
+    const [aLaVista, plegado] = html.split('<details');
+    expect(aLaVista.match(/<li /g)).toHaveLength(1);
+    expect(plegado.match(/<li /g)).toHaveLength(8);
+    expect(plegado).toContain('8 puntos ya hechos');
+    expect(plegado).not.toContain('Para revisar');
     expect(html).toContain('Falta 1 cosa');
     const todo = renderToStaticMarkup(<PanelPreflight preflight={evaluarPreflight(verde())} />);
     expect(todo).toContain('Todo en orden');

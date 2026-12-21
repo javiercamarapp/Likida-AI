@@ -104,11 +104,11 @@ export const INFO_AGENTES_EN: Record<keyof typeof INFO_AGENTES, InfoTexto> = {
     'Awaiting acceptance', 'Trips in progress notified to the driver who has not yet replied and have not been escalated.',
     'Counts the open or in-reconciliation trips with a notice, no acceptance and no escalation. If it could not be counted, it shows “—”.',
     'Your fleet’s trips in progress, exact count when the page opens.',
-    'Review the “Awaiting acceptance” list below.',
+    'Review the trips still not accepted in the table.',
   ),
   'conductores.escalados': V(
-    'Escalated', 'Escalated trips in progress that still have no driver acceptance.',
-    'Counts the open or in-reconciliation trips with an escalation time and no acceptance; the note describes them as waiting for a driver change.',
+    'Not accepted in time', 'Trips in progress the driver did not accept by the deadline and that were already reported to the dispatcher.',
+    'Counts the open or in-reconciliation trips with a time of notice to the dispatcher and no acceptance. It does not count escalated milestones of accepted trips: those appear in the table.',
     'Your fleet’s trips in progress, exact count when the page opens.',
   ),
   'conductores.cola': V(

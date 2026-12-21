@@ -266,10 +266,12 @@ describe('Conductores — tarjeta de insights (T-A5-32)', () => {
 });
 
 describe('A37-S13-07: los rótulos dicen lo que se cuenta', () => {
-  it('Escalados NO se rotula como «histórico»: cuenta solo viajes en curso escalados y sin aceptar', async () => {
+  it('los escalados se llaman «Sin aceptar a tiempo»: son viajes en curso, no histórico ni los hitos «Escalado sin atender»', async () => {
     const html = renderToStaticMarkup(await BloqueConteos({ kpis: Promise.resolve({ vivos: 3, aceptados: 1, esperan: 1, escalados: 2 }) }));
     expect(html).not.toMatch(/hist[oó]rico/);
-    expect(html).toContain('escalados y sin aceptar');
+    expect(html).toContain('Sin aceptar a tiempo');
+    expect(html).toContain('ya se avisó al jefe');
+    expect(html).not.toContain('Escalados');
   });
 });
 

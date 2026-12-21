@@ -488,7 +488,7 @@ describe('Seguimiento: la cola fundida en la tabla y los faltantes dichos una ve
     const html = pintar(conTodo(), { ver: '' });
     // Dos viajes, un solo operador (o3).
     expect(html.match(/operador(es)? sin teléfono/g)).toHaveLength(1);
-    expect(html).toContain('1 nivel de avisos no tiene a quién escalar');
+    expect(html).toContain('Falta un contacto con teléfono válido en 1 nivel de aviso de los patios con viajes en seguimiento');
     expect(html).toContain('href="/dashboard/operadores"');
     expect(html).toContain('/dashboard/agentes/conductores/configuracion?tenant=t-9#cfg-contactos');
     expect(html).not.toContain(TEXTO_SIN_TELEFONO);

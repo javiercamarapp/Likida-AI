@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import {
-  Chip, LineaEstado, Tarjeta,
+  Chip, Disclosure, LineaEstado, Tarjeta,
 } from '@/app/dashboard/agentes/piezas';
 import type { Comprobacion, IdComprobacion, ResultadoPreflight } from '@/lib/likida/conductor/preflight_piloto';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
@@ -52,48 +52,54 @@ export function PanelPreflight({ preflight, sufijo = '', tr = TR_ES }: { preflig
     );
   }
   const n = preflight.bloqueos.length;
-  const hechos = preflight.comprobaciones.length - n;
+  const listas = preflight.comprobaciones.filter((c) => c.estado === 'ok');
+  const paso = (c: Comprobacion) => <Paso key={c.id} c={c} sufijo={sufijo} tx={tx} />;
   return (
     <section id="cfg-preflight">
-      <Tarjeta titulo={tx('rest.esta_lista_la_flota')} acciones={<Chip tono={preflight.lista ? 'ok' : 'warn'} tamano="estado">{hechos} / {preflight.comprobaciones.length}</Chip>}>
+      <Tarjeta titulo={tx('rest.esta_lista_la_flota')} acciones={<Chip tono={preflight.lista ? 'ok' : 'warn'} tamano="estado">{listas.length} / {preflight.comprobaciones.length}</Chip>}>
         <div className="ag-pila">
           <p className="ag-nota">
             {preflight.lista
               ? tx('rest.todo_en_orden_ya_se_puede')
               : tx(n === 1 ? 'rest.falta_n_cosa_antes_de_encender.uno' : 'rest.falta_n_cosa_antes_de_encender.otros', { n })}
           </p>
-          <ul className="ag-pila ag-sinlista">
-            {preflight.comprobaciones.map((c) => {
-              const ok = c.estado === 'ok';
-              const g = GUIA[c.id];
-              return (
-                <li key={c.id} className="ag-bloque" data-estado={ok ? 'ok' : 'falta'}>
-                  <div className="ag-paso-cab">
-                    {/* sin-info: título de paso de la lista de verificación, no un recuadro con cifra */}
-                    <h3 className="ag-paso-titulo">{c.titulo}</h3>
-                    <Chip tono={ok ? 'ok' : 'warn'} tamano="estado">
-                      {ok ? tx('f26d2.pre.hecho') : tx('f26d2.pre.para_revisar')}
-                    </Chip>
-                  </div>
-                  <p className="ag-nota">{textoPaso(c, tx)}</p>
-                  {!ok && (
-                    <>
-                      <dl className="ag-paso-datos">
-                        <div><dt>{tx('f26d2.pre.quien')}</dt><dd>{tx(g.quien)}</dd></div>
-                        <div><dt>{tx('f26d2.pre.que_se_pide')}</dt><dd>{pideDe(c, tx)}</dd></div>
-                      </dl>
-                      {g.ir && (
-                        <Link href={`${g.ir.ruta ?? ''}${sufijo}${g.ir.ancla ?? ''}`} className="ag-enlace">{tx('f26d2.pre.ir')}</Link>
-                      )}
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          {n > 0 && <ul className="ag-pila ag-sinlista">{preflight.bloqueos.map(paso)}</ul>}
+          {listas.length > 0 && (
+            <Disclosure variante="linea" titulo={tr.tp('ag.cd.pre.hechas', listas.length, { n: listas.length })}>
+              <ul className="ag-pila ag-sinlista">{listas.map(paso)}</ul>
+            </Disclosure>
+          )}
         </div>
       </Tarjeta>
     </section>
+  );
+}
+
+function Paso({ c, sufijo, tx }: { c: Comprobacion; sufijo: string; tx: TAgentes }) {
+  const ok = c.estado === 'ok';
+  const g = GUIA[c.id];
+  return (
+    <li className="ag-bloque" data-estado={ok ? 'ok' : 'falta'}>
+      <div className="ag-paso-cab">
+        {/* sin-info: título de paso de la lista de verificación, no un recuadro con cifra */}
+        <h3 className="ag-paso-titulo">{c.titulo}</h3>
+        <Chip tono={ok ? 'ok' : 'warn'} tamano="estado">
+          {ok ? tx('f26d2.pre.hecho') : tx('f26d2.pre.para_revisar')}
+        </Chip>
+      </div>
+      <p className="ag-nota">{textoPaso(c, tx)}</p>
+      {!ok && (
+        <>
+          <dl className="ag-paso-datos">
+            <div><dt>{tx('f26d2.pre.quien')}</dt><dd>{tx(g.quien)}</dd></div>
+            <div><dt>{tx('f26d2.pre.que_se_pide')}</dt><dd>{pideDe(c, tx)}</dd></div>
+          </dl>
+          {g.ir && (
+            <Link href={`${g.ir.ruta ?? ''}${sufijo}${g.ir.ancla ?? ''}`} className="ag-enlace">{tx('f26d2.pre.ir')}</Link>
+          )}
+        </>
+      )}
+    </li>
   );
 }
 
