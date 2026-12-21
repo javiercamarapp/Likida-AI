@@ -1631,4 +1631,10 @@ export const admin_sistema: Record<keyof typeof admin_sistemaEs, string> = {
   'ven17.comisiones_sin_tablas': 'The commission tables are not in this database yet.',
   'ven17.devengado': 'Accrued',
   'ven17.por_pagar': 'To pay',
+  'f4f.corridas_apoyo': 'Agent runs across all fleets; each one opens its trace.',
+  'f4f.corridas_frase_hoy': '{n} runs so far today; {fallos} ended in failure.',
+  'f4f.corridas_hoy': 'Runs today',
+  'f4f.fallidas_hoy': 'Failed today',
+  'f4f.parciales_hoy': 'Partial today',
+  'f4f.no_se_pudo_leer_hoy': 'Could not read today\'s data.',
 };

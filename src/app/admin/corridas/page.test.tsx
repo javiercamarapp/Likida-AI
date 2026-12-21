@@ -14,6 +14,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const dobles = vi.hoisted(() => ({
   requireSuperadmin: vi.fn(),
   corridasFiltradas: vi.fn(),
+  getCalidadCorridas: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/guard', () => ({ requireSuperadmin: dobles.requireSuperadmin }));
@@ -21,6 +22,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }), us
 vi.mock('@/lib/admin/agentes-parados', async (importar) => ({ ...(await importar<typeof import('@/lib/admin/agentes-parados')>()), getAgentesParados: vi.fn(async () => ({ parados: [], habilitados: 3, umbralHoras: 72, latidoDelRunner: null })) }));
 vi.mock('@/lib/admin/cola-aprobacion', async (importar) => ({ ...(await importar<typeof import('@/lib/admin/cola-aprobacion')>()), leerResumenBandeja: vi.fn(async () => null) }));
 vi.mock('@/lib/admin/bitacora', async (importar) => ({ ...(await importar<typeof import('@/lib/admin/bitacora')>()), opcionesBitacora: vi.fn(async () => ({ flotas: [{ id: 't-1', nombre: 'Transportes Uno' }], personas: [] })) }));
+vi.mock('@/lib/admin/calidad', () => ({ getCalidadCorridas: dobles.getCalidadCorridas }));
 vi.mock('@/lib/admin/corridas-cruzadas', async (importar) => ({
   ...(await importar<typeof import('@/lib/admin/corridas-cruzadas')>()),
   corridasFiltradas: dobles.corridasFiltradas,
@@ -41,6 +43,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   dobles.requireSuperadmin.mockResolvedValue({ nombre: 'Javier', avatarUrl: null });
   dobles.corridasFiltradas.mockResolvedValue({ corridas: [], pagina: 1, paginas: 1, total: 0 });
+  dobles.getCalidadCorridas.mockResolvedValue({ total: 7, ok: 4, parcial: 1, fallo: 2, porAgente: [] });
 });
 
 it('exige superadmin ANTES de leer corridas — puerta propia, redundante con el layout', async () => {
@@ -111,18 +114,21 @@ it('F7: no imprime ids de corrida ni nombres internos de columnas', async () => 
   expect(html).not.toMatch(/costo_usd|agente_corrida|\bNULL\b/);
 });
 
-it('con corridas pinta el mapa de calor por día y bloque de 3 horas, y dice que cuenta solo la página', async () => {
-  dobles.corridasFiltradas.mockResolvedValue({ corridas: [CORRIDA_OK, { ...CORRIDA_OK, id: 'c-2', inicio: '2026-01-01T01:00:00Z' }], pagina: 1, paginas: 1, total: 2 });
+it('la frase de apoyo dice las corridas y los fallos de HOY, contados desde el inicio del día en México', async () => {
   const html = await renderizar();
-  expect(html).toContain('Cuándo corren los agentes');
-  expect(html).toContain('rv-calor');
-  expect(html).toContain('Cuenta las 2 corridas de la página');
-  // 00:00 y 01:00 UTC del 1-ene-2026 (jueves) son 18:00 y 19:00 del miércoles 31-dic en México: bloque 18.
-  expect(html).toContain('Mié · 18: 2');
+  expect(html).toContain('Hoy van 7 corridas; 2 terminaron en fallo.');
+  expect(dobles.getCalidadCorridas.mock.calls[0][0]).toMatch(/T00:00:00-06:00$/);
+  expect(html).not.toContain('en esta página');
 });
 
-it('sin corridas (o lectura caída) no hay mapa de calor', async () => {
-  expect(await renderizar()).not.toContain('rv-calor');
-  dobles.corridasFiltradas.mockRejectedValue(new Error('x'));
+it('si lo de hoy no se pudo leer, la frase cae a la genérica y las cifras lo dicen, sin ceros', async () => {
+  dobles.getCalidadCorridas.mockRejectedValue(new Error('caída'));
+  const html = await renderizar();
+  expect(html).not.toContain('Hoy van');
+  expect(html).toContain('No se pudo leer lo de hoy.');
+});
+
+it('ya no pinta el mapa de calor de la página', async () => {
+  dobles.corridasFiltradas.mockResolvedValue({ corridas: [CORRIDA_OK], pagina: 1, paginas: 1, total: 1 });
   expect(await renderizar()).not.toContain('rv-calor');
 });

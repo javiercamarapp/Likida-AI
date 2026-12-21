@@ -1629,4 +1629,10 @@ export const admin_sistema = {
   'ven17.comisiones_sin_tablas': 'Las tablas de comisiones no están en esta base todavía.',
   'ven17.devengado': 'Devengado',
   'ven17.por_pagar': 'Por pagar',
+  'f4f.corridas_apoyo': 'Las corridas de los agentes en todas las flotas; cada una abre su traza.',
+  'f4f.corridas_frase_hoy': 'Hoy van {n} corridas; {fallos} terminaron en fallo.',
+  'f4f.corridas_hoy': 'Corridas hoy',
+  'f4f.fallidas_hoy': 'Fallidas hoy',
+  'f4f.parciales_hoy': 'Parciales hoy',
+  'f4f.no_se_pudo_leer_hoy': 'No se pudo leer lo de hoy.',
 } as const;

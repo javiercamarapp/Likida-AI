@@ -9,13 +9,13 @@ import { getAgentesParados } from '@/lib/admin/agentes-parados';
 import { leerResumenBandeja } from '@/lib/admin/cola-aprobacion';
 import { opcionesBitacora } from '@/lib/admin/bitacora';
 import { ahoraMs } from '@/lib/saludo';
-import { fechaHoraMx, usd4 } from '@/lib/formato';
+import { fechaHoraMx, hoyMx, inicioDiaMx, numero, usd4 } from '@/lib/formato';
 import {
-  BarraFiltros, EstadoError, FiltroOpciones, StatusChip, Tarjeta, type OpcionFiltro, type TonoEstado,
+  BarraFiltros, EstadoError, FiltroOpciones, StatusChip, type OpcionFiltro, type TonoEstado,
 } from '../../ui-v2/componentes';
-import { MapaCalor } from '../../ui-v2/graficas';
 import { getT } from '@/lib/i18n/servidor';
-import { BLOQUES_HORA, matrizDeCorridas } from './calor';
+import { getCalidadCorridas } from '@/lib/admin/calidad';
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { TablaLista, type ColumnaTabla } from '../../ui-v2/datos';
 import { etiquetaInterruptorTr, etiquetaInterruptor } from '../observabilidad/etiquetas';
 import { BloqueAgentesParados } from '../escalaciones/agentes-parados';
@@ -107,24 +107,31 @@ export default async function IndiceCorridas({ searchParams }: { searchParams: P
     resultado = null;
   }
   // Nunca lanzan: `null` = sin dato (y el bloque lo dice).
-  const [parados, cola, opciones] = await Promise.all([
+  // Lo de HOY (día de México) sale de su propia consulta: los conteos de la página visible no dicen nada del día.
+  const [parados, cola, opciones, hoy] = await Promise.all([
     getAgentesParados(ahoraMs()), leerResumenBandeja(ahoraMs()), opcionesBitacora(),
+    leerONull('admin.corridas.sin_hoy', () => getCalidadCorridas(inicioDiaMx(hoyMx()))),
   ]);
   const flotas: OpcionFiltro[] | null = opciones.flotas === null ? null : [{ valor: '', rotulo: tx('corridas.todas_las_flotas') }, ...opciones.flotas.map((f) => ({ valor: f.id, rotulo: f.nombre }))];
   const params = { agente: agente || undefined, estado: estado || undefined, tenant: tenant || undefined };
-  const { t } = await getT('graficas');
   const { t: ti } = await getT('admin_inicio');
-  const calor = resultado !== null && resultado.corridas.length > 0 ? matrizDeCorridas(resultado.corridas.map((c) => c.inicio), t('corridas.calor.dias').split(',')) : null;
 
   return (
     <EsqueletoTablaMaestra
       titulo={tx('corridas.corridas')}
-      apoyo={tx('corridas.las_corridas_de_los_agentes_en')}
-      cifras={resultado === null ? undefined : uniformes([
-        { etiqueta: tx('corridas.corridas'), valor: resultado.total, formato: 'entero' },
-        { etiqueta: tx('corridas.kpi_ok'), valor: resultado.corridas.filter((c) => c.estado === 'ok').length, formato: 'entero', nota: tx('corridas.kpi_pagina_nota') },
-        { etiqueta: tx('corridas.kpi_parciales'), valor: resultado.corridas.filter((c) => c.estado === 'parcial').length, formato: 'entero', tono: resultado.corridas.some((c) => c.estado === 'parcial') ? 'warn' : undefined },
-        { etiqueta: tx('corridas.kpi_fallos'), valor: resultado.corridas.filter((c) => c.estado === 'fallo').length, formato: 'entero', tono: resultado.corridas.some((c) => c.estado === 'fallo') ? 'bad' : undefined },
+      apoyo={hoy === null
+        ? tx('f4f.corridas_apoyo')
+        : tx('f4f.corridas_frase_hoy', { n: numero(hoy.total, idioma), fallos: numero(hoy.fallo, idioma) })}
+      cifras={uniformes([
+        hoy === null
+          ? { etiqueta: tx('f4f.corridas_hoy'), valor: null, estado: 'error' as const, mensaje: tx('f4f.no_se_pudo_leer_hoy') }
+          : { etiqueta: tx('f4f.corridas_hoy'), valor: hoy.total, formato: 'entero' as const },
+        hoy === null
+          ? { etiqueta: tx('f4f.fallidas_hoy'), valor: null, estado: 'error' as const, mensaje: tx('f4f.no_se_pudo_leer_hoy') }
+          : { etiqueta: tx('f4f.fallidas_hoy'), valor: hoy.fallo, formato: 'entero' as const, tono: hoy.fallo > 0 ? 'bad' as const : undefined },
+        hoy === null
+          ? { etiqueta: tx('f4f.parciales_hoy'), valor: null, estado: 'error' as const, mensaje: tx('f4f.no_se_pudo_leer_hoy') }
+          : { etiqueta: tx('f4f.parciales_hoy'), valor: hoy.parcial, formato: 'entero' as const, tono: hoy.parcial > 0 ? 'warn' as const : undefined },
         parados === null
           ? { etiqueta: tx('corridas.kpi_parados'), valor: null, estado: 'vacio' as const }
           : { etiqueta: tx('corridas.kpi_parados'), valor: parados.parados.length, formato: 'entero' as const, tono: parados.parados.length > 0 ? 'warn' as const : undefined },
@@ -146,12 +153,6 @@ export default async function IndiceCorridas({ searchParams }: { searchParams: P
               ? { titulo: tx('corridas.ninguna_corrida_coincide'), texto: tx('corridas.ninguna_corrida_coincide_con_el_filtro') }
               : { titulo: tx('corridas.aun_no_hay_corridas'), texto: tx('corridas.cada_corrida_de_un_agente_deja') }}
           />
-          {calor !== null && calor.contadas > 0 ? (
-            <Tarjeta titulo={t('corridas.calor.titulo')} elevar entra="tarjeta">
-              <MapaCalor etiqueta={t('corridas.calor.etiqueta')} columnas={BLOQUES_HORA} filas={calor.filas} mostrarValores />
-              <p className="adm-sis-sub">{t('corridas.calor.nota', { n: calor.contadas })}</p>
-            </Tarjeta>
-          ) : null}
           {resultado.total > 0 ? (
             <PiePaginas base="/admin/corridas" params={params} pagina={resultado.pagina} paginas={resultado.paginas} total={resultado.total} tamano={CORRIDAS_POR_PAGINA} unidad={ti('raiz7.pie_unidad_corridas')} t={ti} />
           ) : null}
