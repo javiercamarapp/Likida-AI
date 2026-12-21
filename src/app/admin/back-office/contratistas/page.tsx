@@ -4,7 +4,7 @@ import { fechaMx, mxn } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { Aviso, CampoFecha, Disclosure, CampoSelect, CampoTexto, CampoTextarea, FormaConAviso, StatusChip, TablaBase, Tarjeta, type TonoEstado } from '@/app/ui-v2/componentes';
-import { BarList, DonaMini, type PropsCifra } from '@/app/ui-v2/graficas';
+import { BarList, type PropsCifra } from '@/app/ui-v2/graficas';
 import { EsqueletoPanelCifras } from '@/app/ui-v2/esqueletos';
 import { uniformes } from '../../cifras-uniformes';
 import { observadas } from '../../sello-observado';
@@ -48,33 +48,32 @@ export default async function ContratistasPage() {
     cifra(t('contratistas.c_comision'), aComision.length, { nota: t('contratistas.c_comision_nota') }),
     cifra(t('contratistas.c_cfdi'), comisionSinCfdi.length, { nota: t('contratistas.c_cfdi_nota'), tono: comisionSinCfdi.length > 0 ? 'warn' : undefined }),
     cifra(t('contratistas.c_hallazgos'), conHallazgo.length, { nota: t('contratistas.c_hallazgos_nota'), tono: conHallazgo.length > 0 ? 'warn' : undefined }),
-    { etiqueta: t('contratistas.c_caja'), valor: null, estado: 'vacio', mensaje: t('bo.no_disponible'), nota: t('contratistas.c_caja_nota') },
   ]);
 
   const porEsquema = ESQUEMAS_CONTRATISTA.map((k) => ({ k, n: activos.filter((c) => c.esquema === k).length })).filter((x) => x.n > 0);
   const porCfdi = (['vigente', 'vencido', 'ausente'] as const).map((k) => ({ k, n: aComision.concat(activos.filter((c) => c.esquema === 'honorarios')).filter((c) => estadoCfdiHonorarios(c) === k).length })).filter((x) => x.n > 0);
-  const graficas = lista.estado !== 'ok' || activos.length === 0 ? [
-    <Tarjeta
-      key="vacio" titulo={t('contratistas.g_esquema')} contenida estado={lista.estado === 'error' ? 'error' : 'vacio'}
-      mensaje={lista.estado === 'ok' ? t('contratistas.sin_contratistas') : lista.estado === 'error' ? t('contratistas.no_se_pudo_leer') : t('bo.no_disponible')}
-      detalle={lista.estado === 'ok' ? t('contratistas.sin_contratistas_detalle') : undefined} reintentar={lista.estado === 'error'}
-    />,
-  ] : [
+  // Gráficas en gris y solo con contratistas activos: sin ellos, la frase y la tabla ya lo dicen (no se pinta una tarjeta vacía).
+  const graficas = lista.estado !== 'ok' || activos.length === 0 ? [] : [
     <Tarjeta key="esquema" titulo={t('contratistas.g_esquema')} elevar entra="tarjeta">
-      <BarList etiqueta={t('contratistas.g_esquema')} matiz={5} items={porEsquema.map((x) => ({ clave: x.k, etiqueta: t(`contratistas.esquema_${x.k}` as const), valor: x.n }))} />
+      <BarList etiqueta={t('contratistas.g_esquema')} items={porEsquema.map((x) => ({ clave: x.k, etiqueta: t(`contratistas.esquema_${x.k}` as const), valor: x.n }))} />
     </Tarjeta>,
     porCfdi.length === 0
       ? <Tarjeta key="cfdi" titulo={t('contratistas.g_cfdi')} contenida><NotaVacia titulo={t('contratistas.g_cfdi_vacio')} /></Tarjeta>
       : (
         <Tarjeta key="cfdi" titulo={t('contratistas.g_cfdi')} elevar entra="tarjeta">
-          <DonaMini etiqueta={t('contratistas.g_cfdi')} formato="numero" matiz={8} gajos={porCfdi.map((x) => ({ etiqueta: rotuloCfdi(x.k, t), valor: x.n }))} />
+          <BarList etiqueta={t('contratistas.g_cfdi')} items={porCfdi.map((x) => ({ clave: x.k, etiqueta: rotuloCfdi(x.k, t), valor: x.n }))} />
         </Tarjeta>
       ),
   ];
 
+  // La frase de hoy: activos y comisionistas sin CFDI vigente. Sin ninguno: una línea con la acción. Sin lectura: la general.
+  const apoyo = lista.estado !== 'ok' ? t('contratistas.apoyo')
+    : activos.length === 0 ? t('din4f.cn_vacio')
+      : t('din4f.cn_frase', { n: activos.length, sin: comisionSinCfdi.length });
+
   return (
     <EsqueletoPanelCifras
-      titulo={t('contratistas.titulo')} apoyo={t('contratistas.apoyo')} etiquetaCifras={t('contratistas.titulo')} cifras={observadas(cifras, t('venc.observado'))}
+      titulo={t('contratistas.titulo')} apoyo={apoyo} etiquetaCifras={t('contratistas.titulo')} cifras={observadas(cifras, t('venc.observado'))}
       graficas={graficas} variante="6-6"
       avisos={<Aviso tono="info" titulo={t('contratistas.nomina_titulo')}>{t('contratistas.nomina_aviso')}</Aviso>}
     >

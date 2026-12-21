@@ -75,6 +75,10 @@ describe('/admin/back-office/contratistas', () => {
   });
 
   it('sin contratistas dice que se registran al contratar', async () => {
-    expect(await html()).toContain('Sin contratistas registrados');
+    const h = await html();
+    expect(h).toContain('Sin contratistas registrados: se dan de alta abajo, en «Registrar un contratista», al contratar.');
+    // Fase 4f: cuatro cifras (el candado de caja vive en su tarjeta) y ninguna tarjeta de gráfica vacía.
+    expect(h).not.toContain('Candado de caja<');
+    expect(h).not.toContain('Contratistas activos por esquema');
   });
 });
