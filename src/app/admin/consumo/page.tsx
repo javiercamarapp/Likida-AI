@@ -2,7 +2,9 @@ import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { getResumenNegocio } from '@/lib/admin/negocio';
 import { leerONull } from '@/lib/observability/leer_o_null';
-import { getConsumoPorAgente, getPresupuestoPorProposito, type Insight, type GastoProposito } from '@/lib/admin/consumo';
+import { getConsumoPorAgente, getPresupuestoPorProposito, type Insight } from '@/lib/admin/consumo';
+import { getTechosIa } from '@/lib/admin/techo_ia';
+import { TechosPorFlota, type ParamsTecho } from './techos';
 import { avisosDeTopeEncendidos, DIAS_SIN_REGISTRO_AVISO, diasSinRegistroIa, leerEstadoCreditoIa, type EstadoCreditoIa } from '@/lib/admin/estado-ia';
 import { listarAlertasTopeRecientes, type FilaAlertaTope } from '@/lib/llm/repo';
 import { ahoraMs } from '@/lib/saludo';
@@ -93,19 +95,21 @@ const dia = (aaaammdd: string) => {
   return y && m && d ? `${d}/${m}/${y}` : aaaammdd;
 };
 
-export default async function ConsumoPage() {
+export default async function ConsumoPage({ searchParams }: { searchParams?: Promise<ParamsTecho> } = {}) {
   const { t: ta } = await getT('admin_dinero');
   // A37-S05-01/S06-01: puerta propia; el layout puede no ejecutarse en una petición RSC parcial.
   await requireSuperadmin();
+  const sp: ParamsTecho = (await searchParams) ?? {};
   const hoy = hoyMx();
   const desdeAvisos = (() => { const d = new Date(`${hoy}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - (DIAS_AVISOS_TOPE - 1)); return d.toISOString().slice(0, 10); })();
   // Resiliencia POR SECCIÓN: el gasto del producto y el del back office caen por su lado; lo que no cargó LO DICE.
-  const [r, consumo, proposito, credito, avisos] = await Promise.all([
+  const [r, consumo, proposito, credito, avisos, techos] = await Promise.all([
     leerONull('admin.consumo.sin_resumen', getResumenNegocio()),
     leerONull('admin.consumo.sin_consumo_agente', getConsumoPorAgente(ahoraMs())),
     leerONull('admin.consumo.sin_presupuesto', getPresupuestoPorProposito()),
     leerEstadoCreditoIa(),
     leerONull('admin.consumo.sin_alertas_tope', listarAlertasTopeRecientes(desdeAvisos)),
+    leerONull('admin.consumo.sin_techos', getTechosIa()),
   ]);
   const todoCaido = r === null && consumo === null;
   const { t } = await getT('graficas');
@@ -121,6 +125,12 @@ export default async function ConsumoPage() {
   const corridas = consumo ? consumo.agentes.reduce((s, a) => s + a.corridas30d, 0) : null;
   const fallos = consumo ? consumo.agentes.reduce((s, a) => s + a.fallos30d, 0) : null;
   const gastoAgentes = consumo ? consumo.agentes.reduce((s, a) => s + a.gastado30dUsd, 0) : null;
+  // La frase de hoy: lo gastado hoy (día de México) en todas las flotas. Sin lectura del resumen no se afirma nada.
+  const gastoHoy = r ? (r.porDia.find((d) => d.dia === hoy)?.costoUsd ?? 0) : null;
+  const cercaDelTecho = techos && !techos.gastoIlegible ? techos.filas.filter((f) => (f.pctUsado ?? 0) >= 80).length : null;
+  const apoyo = gastoHoy === null ? ta('consumo.a_donde_se_va')
+    : cercaDelTecho === null ? ta('consumo.frase_hoy', { hoy: usd(gastoHoy) })
+      : ta('consumo.frase_hoy_techo', { hoy: usd(gastoHoy), n: numero(cercaDelTecho) });
 
   const cifras: PropsCifra[] | undefined = todoCaido ? undefined : uniformes([
     r
@@ -145,7 +155,7 @@ export default async function ConsumoPage() {
 
   return (
     <EsqueletoPanelCifras
-      titulo={ta('consumo.consumo_de_ia')} apoyo={ta('consumo.a_donde_se_va')} variante="8-4"
+      titulo={ta('consumo.consumo_de_ia')} apoyo={apoyo} variante="8-4"
       etiquetaCifras={ta('consumo.gasto_de_ia')} cifras={cifras ? observadas(cifras, ta('a1r4.observado')) : undefined}
       avisos={todoCaido ? undefined : <AvisosAcotados avisos={avisosLista} resto={ta} />}
       graficas={todoCaido ? undefined : [
@@ -171,15 +181,20 @@ export default async function ConsumoPage() {
         </Tarjeta>
       </FilaTarjetas>
 
-      {proposito && proposito.filas.length > 0 ? (
-        <Tarjeta titulo={t('consumo.propositos.titulo')} elevar entra="tarjeta">
-          {(() => {
-            const g = gastoApiladoPorFlota(proposito.filas);
-            return <ColumnasApiladas etiqueta={t('consumo.propositos.etiqueta')} series={g.series.map((s) => t(`consumo.propositos.${s}`))} periodos={g.periodos} formato="usd" />;
-          })()}
-          <p className="adm-din-nota">{t('consumo.propositos.nota')}</p>
-        </Tarjeta>
-      ) : null}
+      <Tarjeta titulo={t('consumo.propositos.titulo')} entra="tarjeta" estado={proposito ? (proposito.filas.length === 0 ? 'vacio' : 'ok') : 'error'} contenida={!proposito || proposito.filas.length === 0}
+        mensaje={proposito ? ta('consumo.hoy_nadie_ha_gastado') : ta('consumo.no_se_pudo_leer_4')} reintentar>
+        {proposito && proposito.filas.length > 0 ? (() => {
+          const g = gastoApiladoPorFlota(proposito.filas);
+          return (
+            <>
+              <ColumnasApiladas etiqueta={t('consumo.propositos.etiqueta')} series={g.series.map((s) => t(`consumo.propositos.${s}`))} periodos={g.periodos} formato="usd" />
+              <p className="adm-din-nota">{ta('neg5.cn_techo_diario', { tope: usd(proposito.topeTenantDiaUsd), reserva: usd(proposito.reservaInteractivoUsd), pct: Math.round(proposito.fraccionReserva * 100), fondo: usd(proposito.topeTenantDiaUsd - proposito.reservaInteractivoUsd) })}</p>
+            </>
+          );
+        })() : null}
+      </Tarjeta>
+
+      <TechosPorFlota datos={techos} sp={sp} t={ta} />
 
       <Tarjeta titulo={ta('consumo.por_agente_gasto_medido')} estado={consumo ? 'ok' : 'error'} mensaje={ta('consumo.la_medicion_por_agente_2')} reintentar>
         {consumo ? (
@@ -212,36 +227,6 @@ export default async function ConsumoPage() {
         ) : null}
       </Tarjeta>
 
-      <Tarjeta titulo={ta('consumo.presupuesto_por_proposito_hoy')} estado={proposito ? (proposito.filas.length === 0 ? 'vacio' : 'ok') : 'error'} mensaje={proposito ? ta('consumo.hoy_nadie_ha_gastado') : ta('consumo.no_se_pudo_leer_4')} detalle={ta('consumo.dia_de_mexico_aparece')} reintentar>
-        {proposito ? (
-          <>
-            <p className="adm-din-nota">
-              {ta('neg5.cn_techo_diario', { tope: usd(proposito.topeTenantDiaUsd), reserva: usd(proposito.reservaInteractivoUsd), pct: Math.round(proposito.fraccionReserva * 100), fondo: usd(proposito.topeTenantDiaUsd - proposito.reservaInteractivoUsd) })}
-            </p>
-            <TablaBase
-              etiqueta={ta('consumo.gasto_de_hoy_por')} idFila={(f: GastoProposito) => `${f.tenantId}-${f.proposito}`} tarjetaMovil
-              filas={proposito.filas}
-              columnas={[
-                { id: 'flota', titulo: ta('consumo.flota'), principal: true, celda: (f: GastoProposito) => f.tenantNombre },
-                { id: 'prop', titulo: ta('consumo.proposito'), celda: (f: GastoProposito) => f.proposito },
-                { id: 'n', titulo: ta('consumo.llamadas'), alinear: 'der', celda: (f: GastoProposito) => numero(f.n) },
-                { id: 'liq', titulo: ta('consumo.liquidado_hoy'), alinear: 'der', celda: (f: GastoProposito) => usd(f.liquidadoUsd) },
-                { id: 'res', titulo: ta('consumo.reservado_vivo'), alinear: 'der', celda: (f: GastoProposito) => usd(f.reservadoVivoUsd) },
-                {
-                  id: 'techo', titulo: ta('consumo.contra_su_techo'), alinear: 'der',
-                  celda: (f: GastoProposito) => {
-                    // El techo del propósito: el fondo tiene (tope − reserva); el interactivo, el tope completo.
-                    const techo = f.proposito === 'interactivo' ? proposito.topeTenantDiaUsd : proposito.topeTenantDiaUsd - proposito.reservaInteractivoUsd;
-                    const pct = techo > 0 ? Math.min(100, Math.round(((f.liquidadoUsd + f.reservadoVivoUsd) / techo) * 100)) : 100;
-                    return <StatusChip tono={pct >= 100 ? 'bad' : pct >= 80 ? 'warn' : 'ok'}>{pct} % de {usd(techo)}</StatusChip>;
-                  },
-                },
-              ]}
-            />
-          </>
-        ) : null}
-      </Tarjeta>
-
       {resto.length > 0 ? (
         <Tarjeta titulo={ta('consumo.recomendaciones_reglas_con_su')}>
           <ul className="adm-din-lista">
@@ -267,12 +252,6 @@ export default async function ConsumoPage() {
         </Tarjeta>
       ) : null}
 
-      <Disclosure titulo={ta('consumo.como_se_mide_y')}>
-        <p className="adm-din-nota">
-          
-          {ta('consumo.el_gasto_del_producto')}
-        </p>
-      </Disclosure>
       </>}
     </EsqueletoPanelCifras>
   );
@@ -304,13 +283,13 @@ function AvisosDeTope({ avisos, encendidos, ta }: { avisos: FilaAlertaTope[] | n
   if (avisos === null) return <Tarjeta titulo={titulo} estado="error" mensaje={ta('consumo.no_se_pudieron_leer')} reintentar />;
   if (avisos.length === 0) {
     return (
-      <Tarjeta titulo={titulo} contenida acciones={<BotonEnlace href="/admin/techo-ia" variante="secondary" tamano="sm">{ta('neg5.cn_ver_techos')}</BotonEnlace>}>
+      <Tarjeta titulo={titulo} contenida>
         <NotaVacia tono={encendidos ? 'ok' : 'warn'} titulo={ta('consumo.ningun_aviso_registrado')}>{encendidos ? ta('consumo.ninguna_flota_cruzo_el') : ta('consumo.los_avisos_estan_apagados')}</NotaVacia>
       </Tarjeta>
     );
   }
   return (
-    <Tarjeta titulo={titulo} acciones={<BotonEnlace href="/admin/techo-ia" variante="ghost" tamano="sm">{ta('neg5.cn_ver_techos')}</BotonEnlace>}>
+    <Tarjeta titulo={titulo}>
       <TablaBase
         etiqueta={ta('consumo.avisos_de_tope_de')} idFila={(a) => `${a.tenantId}-${a.dia}-${a.nivel}`} tarjetaMovil
         filas={avisos}

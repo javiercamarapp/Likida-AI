@@ -51,6 +51,7 @@ export const CLIENTES: Item[] = [
   { href: '/admin/soporte', nombre: 'Soporte y escalaciones', Icono: LifeBuoy, pestanas: [
     { href: '/admin/soporte', nombre: 'Soporte' },
     { href: '/admin/escalaciones', nombre: 'Escalaciones' },
+    { href: '/admin/conversaciones', nombre: 'Conversaciones' },
   ] },
   // Equipo: una sola pantalla (lista e invitación). /admin/usuarios/nuevo es un 308 hacia aquí.
   { href: '/admin/equipo', nombre: 'Equipo', Icono: Users },
@@ -62,7 +63,10 @@ export const DINERO: Item[] = [
     { href: '/admin/costos-facturacion', nombre: 'Planes y cobro' },
     { href: '/admin/facturas', nombre: 'Facturas' },
   ] },
-  { href: '/admin/back-office/contabilidad', nombre: 'Contabilidad', Icono: Landmark },
+  { href: '/admin/back-office/contabilidad', nombre: 'Contabilidad', Icono: Landmark, pestanas: [
+    { href: '/admin/back-office/contabilidad', nombre: 'Contabilidad' },
+    { href: '/admin/back-office/entidad', nombre: 'Datos fiscales' },
+  ] },
   // Contratistas (nómina y honorarios) es el otro gasto de la compañía: pestaña de Gastos.
   { href: '/admin/back-office/gastos', nombre: 'Gastos', Icono: WalletCards, pestanas: [
     { href: '/admin/back-office/gastos', nombre: 'Gastos' },
@@ -80,14 +84,9 @@ export const DINERO: Item[] = [
 
 /** «Compañía de agentes»: el catálogo con su estado real, sus corridas y su calidad (los interruptores viven en el panel de Agentes). */
 export const COMPANIA: Item[] = [
-  { href: '/admin/agentes', nombre: 'Agentes', Icono: Bot, pestanas: [
-    { href: '/admin/agentes', nombre: 'Panel' },
-    { href: '/admin/agente-ocr', nombre: 'OCR' },
-    { href: '/admin/agente-cuadre', nombre: 'Cuadre' },
-    { href: '/admin/agente-whatsapp', nombre: 'WhatsApp' },
-    { href: '/admin/conversaciones', nombre: 'Conversaciones' },
-    { href: '/admin/model-ops', nombre: 'Modelos' },
-  ] },
+  // Agentes: el catálogo con su estado real y sus interruptores. El gasto por agente, fase y modelo vive en Consumo de IA;
+  // las conversaciones de WhatsApp, en Soporte y escalaciones.
+  { href: '/admin/agentes', nombre: 'Agentes', Icono: Bot },
   { href: '/admin/corridas', nombre: 'Corridas', Icono: Workflow },
   { href: '/admin/evals', nombre: 'Calidad', Icono: BadgeCheck, pestanas: [
     { href: '/admin/evals', nombre: 'Exámenes' },
@@ -97,22 +96,19 @@ export const COMPANIA: Item[] = [
 ];
 
 export const SISTEMA: Item[] = [
-  { href: '/admin/consumo', nombre: 'Consumo de IA', Icono: Cpu, pestanas: [
-    { href: '/admin/consumo', nombre: 'Consumo' },
-    { href: '/admin/techo-ia', nombre: 'Techos' },
-  ] },
+  // Consumo de IA: UNA pantalla con todo el gasto de IA (por día, modelo, fase, agente y flota) y el techo diario de cada flota.
+  { href: '/admin/consumo', nombre: 'Consumo de IA', Icono: Cpu },
   // Los correos de alerta aterrizan en `/admin/salud-sistema` (Estado): esa URL no cambia. `/admin/corridas/<id>` cuelga de «Corridas» (Compañía de agentes).
   { href: '/admin/salud-sistema', nombre: 'Salud', Icono: HeartPulse, pestanas: [
     { href: '/admin/salud-sistema', nombre: 'Estado' },
     { href: '/admin/crons', nombre: 'Relojes' },
-    { href: '/admin/observabilidad', nombre: 'Observabilidad' },
-    { href: '/admin/capacidad-forecast', nombre: 'Capacidad' },
     { href: '/admin/integraciones', nombre: 'Integraciones' },
+    { href: '/admin/capacidad-forecast', nombre: 'Capacidad' },
   ] },
   { href: '/admin/compliance', nombre: 'Seguridad y datos', Icono: ShieldCheck, pestanas: [
-    { href: '/admin/compliance', nombre: 'Compliance y datos' },
-    { href: '/admin/trust-safety', nombre: 'Trust & Safety' },
-    { href: '/admin/mcp-clientes', nombre: 'Clientes MCP' },
+    { href: '/admin/compliance', nombre: 'Privacidad' },
+    { href: '/admin/trust-safety', nombre: 'Eventos' },
+    { href: '/admin/mcp-clientes', nombre: 'Accesos MCP' },
     { href: '/admin/bitacora', nombre: 'Bitácora' },
   ] },
 ];
@@ -167,7 +163,7 @@ export const ALIAS_BUSQUEDA: Readonly<Record<string, readonly string[]>> = {
   '/admin/agentes': ['kill switch', 'apagar', 'encender', 'interruptor', 'palanca'],
   '/admin/compliance': ['arco', 'privacidad', 'datos personales'],
   '/admin/bitacora': ['auditoría', 'auditoria', 'registro', 'quién hizo', 'historial'],
-  '/admin/techo-ia': ['techo', 'tope', 'presupuesto de ia'],
+  '/admin/consumo': ['techo', 'tope', 'presupuesto de ia', 'gasto de ia', 'modelos', 'ocr', 'cuadre'],
   '/admin/equipo': ['invitar', 'invitación', 'alta de usuario', 'nuevo usuario', 'nuevo acceso'],
   '/admin/corridas': ['traza', 'trazas', 'corrida'],
   '/admin/salud-sistema': ['latidos', 'alertas', 'estado del sistema'],

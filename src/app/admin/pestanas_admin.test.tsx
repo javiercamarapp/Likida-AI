@@ -2,37 +2,37 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MarcoPagina } from '../ui-v2/componentes/marco-pagina';
 
-let ruta = '/admin/agente-ocr';
+let ruta = '/admin/crons';
 vi.mock('next/navigation', () => ({ usePathname: () => ruta }));
 const { default: ProveedorMarcoAdmin, pestanasDeRuta, areaDeRutaAdmin } = await import('./pestanas-admin');
 const { ProveedorConteosPestanas } = await import('./conteos-pestanas-contexto');
 const { conteosDePestanas } = await import('./conteos-pestanas');
 
 const pagina = () => renderToStaticMarkup(<ProveedorMarcoAdmin><p>contenido</p></ProveedorMarcoAdmin>);
-const paginaConMarco = () => renderToStaticMarkup(<ProveedorMarcoAdmin><MarcoPagina titulo="OCR"><p>contenido</p></MarcoPagina></ProveedorMarcoAdmin>);
+const paginaConMarco = () => renderToStaticMarkup(<ProveedorMarcoAdmin><MarcoPagina titulo="Relojes"><p>contenido</p></MarcoPagina></ProveedorMarcoAdmin>);
 
 describe('ProveedorMarcoAdmin (PestanasHub del admin)', () => {
   it('pantalla sin MarcoPagina: pinta las pestañas del grupo como respaldo y marca la actual', () => {
-    ruta = '/admin/agente-ocr';
+    ruta = '/admin/crons';
     const html = pagina();
-    expect(html).toContain('aria-label="Secciones de Agentes"');
-    expect(html).toContain('href="/admin/agente-cuadre"');
-    expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*>OCR</);
+    expect(html).toContain('aria-label="Secciones de Salud"');
+    expect(html).toContain('href="/admin/integraciones"');
+    expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*>Relojes</);
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
   });
   it('pantalla con MarcoPagina: la barra va DENTRO del marco, bajo el encabezado', () => {
-    ruta = '/admin/agente-ocr';
+    ruta = '/admin/crons';
     const html = paginaConMarco();
     const marco = html.indexOf('<main');
     expect(html.indexOf('</header>')).toBeGreaterThan(marco);
     expect(html.indexOf('rv-marco__pestanas')).toBeGreaterThan(html.indexOf('</header>'));
     expect(html.indexOf('rv-marco__pestanas')).toBeLessThan(html.indexOf('</main>'));
     // El respaldo del SSR sigue en el HTML (lo oculta el CSS y lo retira el cliente al hidratar), pero el marco trae la suya.
-    expect(html).toContain('Secciones de Agentes');
+    expect(html).toContain('Secciones de Salud');
   });
   it('el área sale de SECCIONES (la misma etiqueta que el sidebar)', () => {
-    ruta = '/admin/agente-ocr';
-    expect(areaDeRutaAdmin('/admin/agente-ocr')).toBe('Compañía de agentes');
+    ruta = '/admin/crons';
+    expect(areaDeRutaAdmin('/admin/agentes')).toBe('Compañía de agentes');
     expect(areaDeRutaAdmin('/admin/consumo')).toBe('Sistema');
     expect(areaDeRutaAdmin('/admin')).toBeNull();
     expect(paginaConMarco()).toContain('rv-encabezado__rotulo');
@@ -56,13 +56,13 @@ describe('áreas y pestañas del árbol final', () => {
     expect(areaDeRutaAdmin('/admin/equipo')).toBe('Clientes');
     expect(areaDeRutaAdmin('/admin/corridas/abc')).toBe('Compañía de agentes');
   });
-  it('Salud tiene sus 5 pestañas (Corridas ya no es una de ellas: es entrada de la Compañía de agentes)', () => {
+  it('Salud tiene sus 4 pestañas (Observabilidad se repartió; Corridas es entrada de la Compañía de agentes)', () => {
     const v = pestanasDeRuta('/admin/capacidad-forecast');
-    expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Estado', 'Relojes', 'Observabilidad', 'Capacidad', 'Integraciones']);
+    expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Estado', 'Relojes', 'Integraciones', 'Capacidad']);
     expect(v?.actual).toBe('/admin/capacidad-forecast');
     expect(pestanasDeRuta('/admin/corridas/abc')).toBeNull();
   });
-  it('Reportes une el Tablero y el Cierre del back-office con Crecimiento: el área y las cuatro pestañas salen de rutas.ts, y la entidad cuelga de la misma barra', () => {
+  it('Reportes une el Tablero y el Cierre del back-office con Crecimiento: el área y las cuatro pestañas salen de rutas.ts; la entidad es de Contabilidad', () => {
     expect(areaDeRutaAdmin('/admin/back-office')).toBe('Dinero');
     expect(areaDeRutaAdmin('/admin/back-office/cierre')).toBe('Dinero');
     expect(areaDeRutaAdmin('/admin/back-office/entidad')).toBe('Dinero');

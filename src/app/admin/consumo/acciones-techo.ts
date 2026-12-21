@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { fijarTechoIa, validarTechoUsd } from '@/lib/admin/techo_ia';
 
-const RUTA = '/admin/techo-ia';
+const RUTA = '/admin/consumo';
 
 /** A37-S08-07: la URL lleva un CÓDIGO cerrado, nunca el texto (suplantación de contenido por enlace). Una
  *  falla desconocida cae en «guardar». */

@@ -9,7 +9,7 @@
   "src/app/admin/mapa-prospectos/mexico-estados-geo.ts": 7,
   "src/app/admin/requiere-accion.ts": 1,
   "src/app/admin/rutas.ts": 10,
-  "src/app/admin/techo-ia/acciones.ts": 2,
+  "src/app/admin/consumo/acciones-techo.ts": 2,
   "src/app/admin/tu-turno/page.tsx": 1,
   "src/app/api/admin/copiloto/briefing/route.ts": 1,
   "src/app/api/admin/copiloto/conversaciones/[id]/route.ts": 2,

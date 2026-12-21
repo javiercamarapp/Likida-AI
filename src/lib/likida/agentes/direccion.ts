@@ -270,7 +270,7 @@ export function palancasPropuestas(salud: SaludAgente[]): Palanca[] {
         agente: s.agente,
         interruptor: existe ? id : null,
         porque: existe
-          ? `falló ${numero(s.fallos)} de ${numero(s.corridas)} corridas de la ventana. Apagarlo en /admin/observabilidad detiene el reintento cada 4 horas mientras se arregla, y no exige un deploy.`
+          ? `falló ${numero(s.fallos)} de ${numero(s.corridas)} corridas de la ventana. Apagarlo en /admin/agentes detiene el reintento cada 4 horas mientras se arregla, y no exige un deploy.`
           : `falló ${numero(s.fallos)} de ${numero(s.corridas)} corridas — y NO TIENE PALANCA DECLARADA en el catálogo de interruptores. Eso es un hallazgo mayor que el fallo: un agente autónomo que no se puede apagar no debería estar corriendo, y el candado 1 del runner debería estar saltándoselo.`,
       };
     });

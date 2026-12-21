@@ -14,7 +14,7 @@ import { getT } from '@/lib/i18n/servidor';
 import { QuemaSlo, leerQuema } from '../quema-slo';
 import { getSLOs, getLatencias, type LatenciasMedidas } from '@/lib/admin/slo';
 import { logger } from '@/lib/logger';
-import { BotonEnlace, FilaTarjetas, ListaFuentes, Tarjeta } from '../../ui-v2/componentes';
+import { FilaTarjetas, ListaFuentes, Tarjeta } from '../../ui-v2/componentes';
 import { BarList } from '../../ui-v2/graficas';
 import { numero } from '@/lib/formato';
 import { ahoraMs } from '@/lib/saludo';
@@ -305,7 +305,7 @@ export default async function SaludSistemaPage() {
           ? { etiqueta: tx('salud_sistema.objetivos_que_se_cumplen'), valor: null, estado: 'error', mensaje: tx('salud_sistema.no_se_pudieron_medir_los_objetivos'), reintentar: true }
           : medidos.length === 0
             ? { etiqueta: tx('salud_sistema.objetivos_que_se_cumplen'), valor: null, estado: 'vacio', mensaje: tx('salud_sistema.sin_muestra_suficiente_para_medirlos_todavia') }
-            : { etiqueta: tx('salud_sistema.objetivos_que_se_cumplen'), valor: medidos.length - incumplidos, formato: 'entero', tono: incumplidos > 0 ? 'bad' : 'ok', nota: slos.length > medidos.length ? tx('salud_sistema.de_medidos_sin_muestra', { medidos: medidos.length, sin: slos.length - medidos.length }) : tx('salud_sistema.de_medidos', { medidos: medidos.length }), href: '/admin/observabilidad' },
+            : { etiqueta: tx('salud_sistema.objetivos_que_se_cumplen'), valor: medidos.length - incumplidos, formato: 'entero', tono: incumplidos > 0 ? 'bad' : 'ok', nota: slos.length > medidos.length ? tx('salud_sistema.de_medidos_sin_muestra', { medidos: medidos.length, sin: slos.length - medidos.length }) : tx('salud_sistema.de_medidos', { medidos: medidos.length }) },
         pendientes === null
           ? { etiqueta: tx('salud_sistema.pendientes_de_la_consola'), valor: null, estado: 'error', mensaje: tx('salud_sistema.no_se_pudo_leer_lo_que'), reintentar: true }
           : { etiqueta: tx('salud_sistema.pendientes_de_la_consola'), valor: pendientes, formato: 'entero', tono: panorama?.resumen.hayUrgente ? 'bad' : pendientes > 0 ? 'warn' : undefined, nota: tx('salud_sistema.lo_mismo_que_cuenta_la_campana'), href: '/admin/escalaciones' },
@@ -359,17 +359,6 @@ export default async function SaludSistemaPage() {
         </Tarjeta>
       </FilaTarjetas>
 
-      <Tarjeta
-        titulo={tx('salud_sistema.lo_que_aun_no_se_instrumenta')}
-        acciones={(
-          <span className="adm-sis-acciones">
-            <BotonEnlace href="/admin/crons" variante="secondary" tamano="sm">{tx('salud_sistema.ver_los_relojes_uno_por_uno')}</BotonEnlace>
-            <BotonEnlace href="/admin/observabilidad" variante="secondary" tamano="sm">{tx('salud_sistema.interruptores_y_latencias')}</BotonEnlace>
-          </span>
-        )}
-      >
-        <p className="adm-sis-nota">{tx('salud_sistema.linea_de_incidentes_guardia_y_consumo')}</p>
-      </Tarjeta>
     </EsqueletoPanelCifras>
   );
 }

@@ -6,4 +6,11 @@
  */
 export const REDIRECCIONES_308: Readonly<Record<string, string>> = {
   '/admin/usuarios/nuevo': '/admin/equipo',
+  // 21-dic-2026: Consumo de IA une las vistas de gasto de IA; Observabilidad se repartió (interruptores en Agentes, latencias en Salud).
+  '/admin/techo-ia': '/admin/consumo',
+  '/admin/model-ops': '/admin/consumo',
+  '/admin/agente-ocr': '/admin/consumo',
+  '/admin/agente-cuadre': '/admin/consumo',
+  '/admin/agente-whatsapp': '/admin/conversaciones',
+  '/admin/observabilidad': '/admin/agentes',
 };

@@ -195,6 +195,8 @@ export const admin_dinero: Record<keyof typeof admin_dineroEs, string> = {
   'consumo.saldo_restante_que_reporta': 'Remaining balance reported by the provider.',
   'consumo.ia_caida': 'AI down',
   'consumo.consumo_de_ia': 'AI consumption',
+  'consumo.frase_hoy': 'Today: {hoy} of AI across all fleets.',
+  'consumo.frase_hoy_techo': 'Today: {hoy} of AI across all fleets; {n} are past 80% of their daily cap.',
   'consumo.a_donde_se_va': 'Where the AI money goes, with the credit status and the ceiling alerts.',
   'consumo.no_se_pudo_leer': 'Consumption could not be read: the database did not respond. This does NOT mean the AI is free.',
   'consumo.los_avisos_de_tope': 'Ceiling alerts are turned off',

@@ -23,9 +23,9 @@ describe('menú de /admin agrupado en pestañas', () => {
 
   it('tiene 19 entradas más el Resumen (20 pantallas de primer nivel; antes 43)', () => { expect(ENTRADAS).toHaveLength(19); });
 
-  it('conserva lo que el dueño pidió que se quede: Copiloto, Cerebro de ventas y los paneles de cada agente', () => {
+  it('conserva lo que el dueño pidió que se quede: Copiloto, Cerebro de ventas, el catálogo de agentes y su calidad', () => {
     const todas = TODAS_LAS_RUTAS.map((r) => r.href);
-    for (const h of ['/admin/copiloto', '/admin/mapa-prospectos', '/admin/agente-ocr', '/admin/agente-cuadre', '/admin/agente-whatsapp', '/admin/model-ops', '/admin/evals', '/admin/qa', '/admin/agentes']) {
+    for (const h of ['/admin/copiloto', '/admin/mapa-prospectos', '/admin/evals', '/admin/qa', '/admin/agentes', '/admin/conversaciones', '/admin/consumo']) {
       expect(todas, h).toContain(h);
     }
   });
@@ -45,19 +45,19 @@ describe('menú de /admin agrupado en pestañas', () => {
       Vendedores: { href: '/admin/vendedores', pestanas: [] },
       Comisiones: { href: '/admin/back-office/comisiones', pestanas: [] },
       Flotas: { href: '/admin/flotas', pestanas: [] },
-      'Soporte y escalaciones': { href: '/admin/soporte', pestanas: ['Soporte', 'Escalaciones'] },
+      'Soporte y escalaciones': { href: '/admin/soporte', pestanas: ['Soporte', 'Escalaciones', 'Conversaciones'] },
       Equipo: { href: '/admin/equipo', pestanas: [] },
       Facturación: { href: '/admin/cobranza', pestanas: ['Cobranza', 'Planes y cobro', 'Facturas'] },
-      Contabilidad: { href: '/admin/back-office/contabilidad', pestanas: [] },
+      Contabilidad: { href: '/admin/back-office/contabilidad', pestanas: ['Contabilidad', 'Datos fiscales'] },
       Gastos: { href: '/admin/back-office/gastos', pestanas: ['Gastos', 'Contratistas'] },
       Contratos: { href: '/admin/back-office/contratos', pestanas: [] },
       Reportes: { href: '/admin/back-office', pestanas: ['Tablero', 'Cierre mensual', 'Adquisición', 'Estudio'] },
-      Agentes: { href: '/admin/agentes', pestanas: ['Panel', 'OCR', 'Cuadre', 'WhatsApp', 'Conversaciones', 'Modelos'] },
+      Agentes: { href: '/admin/agentes', pestanas: [] },
       Corridas: { href: '/admin/corridas', pestanas: [] },
       Calidad: { href: '/admin/evals', pestanas: ['Exámenes', 'Pruebas reales', 'Resumen'] },
-      'Consumo de IA': { href: '/admin/consumo', pestanas: ['Consumo', 'Techos'] },
-      Salud: { href: '/admin/salud-sistema', pestanas: ['Estado', 'Relojes', 'Observabilidad', 'Capacidad', 'Integraciones'] },
-      'Seguridad y datos': { href: '/admin/compliance', pestanas: ['Compliance y datos', 'Trust & Safety', 'Clientes MCP', 'Bitácora'] },
+      'Consumo de IA': { href: '/admin/consumo', pestanas: [] },
+      Salud: { href: '/admin/salud-sistema', pestanas: ['Estado', 'Relojes', 'Integraciones', 'Capacidad'] },
+      'Seguridad y datos': { href: '/admin/compliance', pestanas: ['Privacidad', 'Eventos', 'Accesos MCP', 'Bitácora'] },
     });
   });
 
@@ -97,8 +97,8 @@ describe('menú de /admin agrupado en pestañas', () => {
     expect(entradaDeRuta('/admin/back-office/cierre')?.nombre).toBe('Reportes');
     expect(pestanaActiva(entradaDeRuta('/admin/back-office/cierre')!, '/admin/back-office/cierre')?.nombre).toBe('Cierre mensual');
     expect(pestanaActiva(entradaDeRuta('/admin/back-office')!, '/admin/back-office')?.nombre).toBe('Tablero');
-    // /admin/back-office/entidad no es pestaña: cuelga de Reportes por prefijo y la barra marca «Tablero».
-    expect(entradaDeRuta('/admin/back-office/entidad')?.nombre).toBe('Reportes');
+    // Los datos fiscales de la entidad son pestaña de Contabilidad (antes colgaban de Reportes por prefijo).
+    expect(entradaDeRuta('/admin/back-office/entidad')?.nombre).toBe('Contabilidad');
     expect(entradaDeRuta('/admin/back-office/contabilidad')?.nombre).toBe('Contabilidad');
     expect(entradaDeRuta('/admin/back-office/contratistas')?.nombre).toBe('Gastos');
     expect(entradaDeRuta('/admin/back-office/contratos')?.nombre).toBe('Contratos');
@@ -115,7 +115,7 @@ describe('menú de /admin agrupado en pestañas', () => {
 
   it('⌘K: cada pestaña se encuentra como «Entrada · Pestaña» y las llaves de la lista son únicas', () => {
     const nombres = TODAS_LAS_RUTAS.map((r) => r.nombre);
-    for (const n of ['Agentes · OCR', 'Facturación · Planes y cobro', 'Facturación · Facturas', 'Consumo de IA · Techos', 'Reportes · Cierre mensual', 'Soporte y escalaciones · Escalaciones']) expect(nombres).toContain(n);
+    for (const n of ['Facturación · Planes y cobro', 'Facturación · Facturas', 'Contabilidad · Datos fiscales', 'Reportes · Cierre mensual', 'Soporte y escalaciones · Conversaciones', 'Seguridad y datos · Eventos']) expect(nombres).toContain(n);
     const hrefs = TODAS_LAS_RUTAS.map((r) => r.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
@@ -125,7 +125,7 @@ describe('menú de /admin agrupado en pestañas', () => {
     expect(busca('kill switch')).toContain('/admin/agentes');
     expect(busca('apagar')).toContain('/admin/agentes');
     expect(busca('ARCO')).toContain('/admin/compliance');
-    expect(busca('techo')).toContain('/admin/techo-ia');
+    expect(busca('techo')).toContain('/admin/consumo');
     expect(busca('invitar')).toContain('/admin/equipo');
     expect(busca('traza')).toContain('/admin/corridas');
   });
@@ -156,7 +156,7 @@ describe('menú de /admin agrupado en pestañas', () => {
   });
 
   it('una ruta pertenece a su grupo aunque sea una pestaña o lleve parámetro', () => {
-    expect(entradaDeRuta('/admin/agente-ocr')?.nombre).toBe('Agentes');
+    expect(entradaDeRuta('/admin/conversaciones/abc')?.nombre).toBe('Soporte y escalaciones');
     expect(entradaDeRuta('/admin/qa/abc-123')?.nombre).toBe('Calidad');
     expect(entradaDeRuta('/admin/flotas/xyz')?.nombre).toBe('Flotas');
     expect(entradaDeRuta('/admin/mapa-prospectos')?.nombre).toBe('Cerebro de ventas');

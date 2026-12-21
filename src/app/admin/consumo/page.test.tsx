@@ -29,6 +29,8 @@ vi.mock('@/lib/admin/estado-ia', async (importar) => ({
   avisosDeTopeEncendidos: dobles.avisosEncendidos,
 }));
 vi.mock('@/lib/llm/repo', () => ({ listarAlertasTopeRecientes: dobles.listarAlertasTope }));
+vi.mock('@/lib/admin/techo_ia', async (importar) => ({ ...(await importar<typeof import('@/lib/admin/techo_ia')>()), getTechosIa: async () => ({ filas: [], pisoUsd: 5, truncado: false, gastoIlegible: false }) }));
+vi.mock('./acciones-techo', () => ({ guardarTechoIa: async () => {} }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
 import ConsumoPage from './page';
@@ -204,12 +206,19 @@ it('el costo por viaje se estima y se rotula estimado; sin viajes procesados es 
   expect(sinViajes).toContain('Aún no hay viajes procesados para estimarlo');
 });
 
-it('el gasto de hoy por flota y propósito se pinta apilado, con el aviso de que la fase por día no se mide', async () => {
+it('el gasto de hoy por flota y propósito se pinta apilado con el techo que lo limita (sin bloque de «lo que no se mide»)', async () => {
   const html = await renderizar();
   expect(html).toContain('Gasto de hoy por flota y propósito');
   expect(html).toContain('rv-apcol');
   expect(html).toContain('Interactivo (chofer y chats)');
-  expect(html).toContain('no se mide todavía');
+  expect(html).not.toContain('no se mide todavía');
+});
+
+it('la frase de arriba dice lo gastado hoy, y el techo por flota vive en la misma pantalla', async () => {
+  const html = await renderizar();
+  expect(html).toContain('Hoy van');
+  expect(html).toContain('id="techos"');
+  expect(html).not.toContain('/admin/techo-ia');
 });
 
 it('sin gasto por propósito leído no se monta el apilado (tampoco con datos inventados)', async () => {

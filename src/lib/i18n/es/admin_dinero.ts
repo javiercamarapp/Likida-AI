@@ -193,6 +193,8 @@ export const admin_dinero = {
   'consumo.saldo_restante_que_reporta': 'Saldo restante que reporta el proveedor.',
   'consumo.ia_caida': 'IA caída',
   'consumo.consumo_de_ia': 'Consumo de IA',
+  'consumo.frase_hoy': 'Hoy van {hoy} de IA en todas las flotas.',
+  'consumo.frase_hoy_techo': 'Hoy van {hoy} de IA en todas las flotas; {n} pasan del 80 % de su techo diario.',
   'consumo.a_donde_se_va': 'A dónde se va el dinero de IA, con el estado del crédito y los avisos de tope.',
   'consumo.no_se_pudo_leer': 'No se pudo leer el consumo: la base no respondió. Esto NO significa que la IA salga gratis.',
   'consumo.los_avisos_de_tope': 'Los avisos de tope están apagados',
