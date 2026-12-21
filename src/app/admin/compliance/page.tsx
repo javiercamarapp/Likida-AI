@@ -1,10 +1,8 @@
-import { uniformes } from '@/app/admin/cifras-uniformes';
-import { observadas } from '@/app/admin/sello-observado';
 import type { Metadata } from 'next';
 import { revalidatePath } from 'next/cache';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { resolverSolicitudArco } from '@/lib/likida/repo';
-import { fechaCorta, fechaMx, hoyMx, numero } from '@/lib/formato';
+import { fechaMx, hoyMx, numero } from '@/lib/formato';
 import { ahoraMs } from '@/lib/saludo';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { traerTodo, conteo } from '@/lib/likida/pg';
@@ -13,17 +11,23 @@ import { getSolicitudesArcoPendientes } from '@/lib/admin/escalaciones';
 import { agregarDiasHabiles } from '@/lib/admin/dias-habiles';
 import { diasHabilesEntre } from '@/lib/backoffice/periodo';
 import { mensajeDeFalla } from '../mensaje-falla';
-import { BotonEnlace, CampoTextarea, EstadoError, FilaTarjetas, StatusChip, Tarjeta, type TonoEstado } from '../../ui-v2/componentes';
-import { Columnas, DonaMini } from '../../ui-v2/graficas';
-import { EsqueletoTablaMaestra } from '../../ui-v2/esqueletos';
-import { TablaLista, type ColumnaTabla } from '../../ui-v2/datos';
-import { BarraVistas, PanelesVistas, ProveedorVistas, type OpcionVista } from '../aprobaciones/vistas';
-import { FormaConAviso, type ResultadoAccion } from '../../ui-v2/componentes';
-import '../sistema.css';
-import '../control.css';
+import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import { BotonEnlace, Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { listarClientesPendientes } from '@/lib/mcp/oauth';
+import { getEventosSeguridad, resumenEventosSeguridad } from '@/lib/seguridad/eventos';
+import { coberturaEventosSeguridad } from '@/lib/seguridad/cobertura';
+import { opcionesBitacora } from '@/lib/admin/bitacora';
+import { leerONull } from '@/lib/observability/leer_o_null';
+import { CampoArea, FormaBo } from '../bo/campos';
+import { CifraBo } from '../bo/cifra-bo';
+import { PieBo } from '../bo/pie-bo';
+import { PestanasBo } from '../bo/piezas-bo';
+import { BloqueApps } from './bloque-apps';
+import { BloqueSeguridad } from './bloque-seguridad';
+import { decidirYAnotar } from './decidir';
+import '../bo/bo.css';
 import { getT } from '@/lib/i18n/servidor';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
-import { rico } from '@/lib/i18n/rico';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,11 +36,11 @@ const etiquetaTipo = (t: TSistema = T_SISTEMA_ES): Record<string, string> => ({
 });
 /** El estado de la solicitud como chip: resuelta en verde, pendiente en ámbar, improcedente en neutro. Un estado fuera del catálogo se
  *  pinta crudo en neutro: visible, no roto. */
-const chipArco = (t: TSistema = T_SISTEMA_ES): Record<string, { tono: TonoEstado; etiqueta: string }> => ({
-  recibida: { tono: 'warn', etiqueta: t('compliance.recibida') },
-  en_proceso: { tono: 'warn', etiqueta: t('compliance.en_proceso') },
+const chipArco = (t: TSistema = T_SISTEMA_ES): Record<string, { tono: TonoInsignia; etiqueta: string }> => ({
+  recibida: { tono: 'alerta', etiqueta: t('compliance.recibida') },
+  en_proceso: { tono: 'alerta', etiqueta: t('compliance.en_proceso') },
   resuelta: { tono: 'ok', etiqueta: t('compliance.resuelta') },
-  improcedente: { tono: 'neutral', etiqueta: t('compliance.improcedente') },
+  improcedente: { tono: 'gris', etiqueta: t('compliance.improcedente') },
 });
 
 /**
@@ -44,14 +48,13 @@ const chipArco = (t: TSistema = T_SISTEMA_ES): Record<string, { tono: TonoEstado
  * que le toca. AUDITORÍA 14: las solicitudes se registraban pero nadie podía verlas; la responsable obligada a contestar en 20 días
  * hábiles (LFPDPPP art. 31) estaba ciega.
  *
- * F7: la pantalla se rehízo con ui-v2 SIN tocar la lógica de ARCO. Lo pendiente va en tarjetas con su formulario DENTRO (cada
- * respuesta se envía tal cual al titular), lo ya resuelto en una tabla paginada. Una lectura caída se dice; no se pinta como «sin
- * solicitudes».
+ * Lo pendiente va en tarjetas con su formulario DENTRO (cada respuesta se envía tal cual al titular), lo ya resuelto en una tabla. Una lectura
+ * caída se dice; no se pinta como «sin solicitudes». Aquí viven además las obligaciones, los eventos de seguridad (antes «Incidentes») y las apps
+ * que piden acceso (antes «Apps con acceso»), cada una en su vista (`?vista=`).
  */
-export default async function CompliancePage({ searchParams }: { searchParams: Promise<{ pagina?: string }> }) {
+export default async function CompliancePage({ searchParams }: { searchParams: Promise<{ pagina?: string; vista?: string }> }) {
   const { t, tp, idioma } = await getT('admin_sistema');
-  const { t: tc } = await getT('resto');
-  const { t: ti } = await getT('admin_inicio');
+  const { t: tb } = await getT('admin_bo');
   // A39-S05-01/S06-01: puerta PROPIA en el render (el layout no se re-ejecuta en una petición RSC parcial).
   await requireSuperadmin();
   async function accionResolver(_previo: ResultadoAccion, fd: FormData): Promise<ResultadoAccion> {
@@ -87,6 +90,15 @@ export default async function CompliancePage({ searchParams }: { searchParams: P
       : { ok: t('compliance.solicitud_resuelta_la_respuesta_no_se', { v: r.error ? ` (${r.error})` : '' }) };
   }
 
+  async function accionAprobar(_previo: ResultadoAccion, fd: FormData): Promise<ResultadoAccion> {
+    'use server';
+    return decidirYAnotar('aprobado', fd);
+  }
+  async function accionRechazar(_previo: ResultadoAccion, fd: FormData): Promise<ResultadoAccion> {
+    'use server';
+    return decidirYAnotar('rechazado', fd);
+  }
+
   let lectura: { solicitudes: SolicitudArcoPanel[]; pendientesVencen: number } | null;
   try {
     lectura = await datosDeCompliance();
@@ -101,31 +113,18 @@ export default async function CompliancePage({ searchParams }: { searchParams: P
   // AUDITORÍA 15, CRÍTICO: la pantalla vive en /admin (superadmin), cuyo tenant de sesión es null — filtrar por tenant dejaba la
   // pantalla SIEMPRE vacía. El superadmin ve TODAS las flotas, con la flota en cada solicitud.
   const hoy = hoyMx(new Date(ahoraMs()));
-  const pagina = Math.max(1, Number.parseInt((await searchParams)?.pagina ?? '1', 10) || 1);
-
-  // Solicitudes recibidas por mes (todas las leídas, sin huecos entre el primer y el último mes; máx. 12).
-  const conteoMes = new Map<string, number>();
-  for (const s of solicitudes) { const m = s.recibidaEn.slice(0, 7); conteoMes.set(m, (conteoMes.get(m) ?? 0) + 1); }
-  const meses = [...conteoMes.keys()].sort();
-  const porMes: { etiqueta: string; valor: number }[] = [];
-  if (meses.length > 0) {
-    let [a, m] = meses[0].split('-').map(Number);
-    const [az, mz] = meses[meses.length - 1].split('-').map(Number);
-    while (a < az || (a === az && m <= mz)) {
-      const k = `${a}-${String(m).padStart(2, '0')}`;
-      porMes.push({ etiqueta: fechaCorta(`${k}-01`, idioma).replace(/\d+/g, '').trim(), valor: conteoMes.get(k) ?? 0 });
-      m += 1; if (m > 12) { m = 1; a += 1; }
-    }
-  }
-  porMes.splice(0, Math.max(0, porMes.length - 12));
-
-  const columnas: ColumnaTabla<SolicitudArcoPanel>[] = [
-    { id: 'recibida', titulo: t('compliance.recibida'), corta: true, celda: (s) => fechaMx(s.recibidaEn, idioma) },
-    { id: 'flota', titulo: t('observabilidad.flota'), principal: true, celda: (s) => s.flotaNombre },
-    { id: 'derecho', titulo: t('compliance.derecho'), celda: (s) => etiquetaTipo(t)[s.tipo] ?? s.tipo },
-    { id: 'estado', titulo: t('salud_sistema.estado'), celda: (s) => { const c = chipArco(t)[s.estado] ?? { tono: 'neutral' as TonoEstado, etiqueta: s.estado }; return <StatusChip tono={c.tono}>{c.etiqueta}</StatusChip>; } },
-    { id: 'resolucion', titulo: t('compliance.resolucion'), celda: (s) => s.resolucion ?? '—' },
-  ];
+  const sp = (await searchParams) ?? {};
+  const vista: VistaCompliance = VISTAS.find((v) => v === sp.vista) ?? 'pendientes';
+  const paginas = Math.max(1, Math.ceil(resueltas.length / POR_PAGINA));
+  const pagina = Math.min(paginas, Math.max(1, Number.parseInt(sp.pagina ?? '1', 10) || 1));
+  // Las apps por aprobar se cuentan siempre (es un pendiente); los eventos solo se leen en su vista. Cada lectura cae por su lado.
+  const apps = await leerONull('admin.mcp_clientes.lectura', () => listarClientesPendientes());
+  const [eventos, resumenEventos, cobertura, opciones] = vista === 'seguridad'
+    ? await Promise.all([
+      leerONull('admin.seguridad.eventos', () => getEventosSeguridad(50)), leerONull('admin.seguridad.resumen', () => resumenEventosSeguridad()),
+      leerONull('admin.seguridad.cobertura', () => coberturaEventosSeguridad()), leerONull('admin.seguridad.nombres', () => opcionesBitacora()),
+    ])
+    : [null, null, null, null];
 
   // EL PLAZO LEGAL, POR SOLICITUD (LFPDPPP art. 31: 20 días hábiles para comunicar la determinación). Se cuenta desde la fecha REAL de
   // registro (día de México), con el mismo calendario lunes-viernes que usa el registro (`agregarDiasHabiles`); sin festivos, así que el
@@ -135,154 +134,141 @@ export default async function CompliancePage({ searchParams }: { searchParams: P
     const restantes = vence >= hoy ? diasHabilesEntre(hoy, vence) : -(diasHabilesEntre(vence, hoy) ?? 0);
     return { vence, restantes };
   };
-  const chipPlazo = (s: SolicitudArcoPanel): { tono: TonoEstado; texto: string } => {
+  const chipPlazo = (s: SolicitudArcoPanel): { tono: TonoInsignia; texto: string } => {
     const { restantes } = plazoDe(s);
-    if (restantes === null) return { tono: 'neutral', texto: '—' };
-    if (restantes < 0) return { tono: 'bad', texto: tp('f4f.arco_vencida_hace', -restantes, { n: -restantes }) };
-    if (restantes === 0) return { tono: 'bad', texto: t('f4f.arco_vence_hoy') };
-    return { tono: restantes <= 5 ? 'warn' : 'neutral', texto: tp('f4f.arco_quedan', restantes, { n: restantes }) };
+    if (restantes === null) return { tono: 'gris', texto: '—' };
+    if (restantes < 0) return { tono: 'critico', texto: tp('f4f.arco_vencida_hace', -restantes, { n: -restantes }) };
+    if (restantes === 0) return { tono: 'critico', texto: t('f4f.arco_vence_hoy') };
+    return { tono: restantes <= 5 ? 'alerta' : 'gris', texto: tp('f4f.arco_quedan', restantes, { n: restantes }) };
   };
 
   // Las obligaciones salen de lo que la pantalla PUEDE medir con las solicitudes leídas; lo que no tiene flujo construido dice «Sin medición».
   const vencidasN = pendientes.filter((s) => plazoDe(s).vence < hoy).length;
   const ejecutables = pendientes.filter((s) => s.tipo === 'cancelacion' || s.tipo === 'oposicion').length;
   const obligaciones: FilaObligacion[] = [
-    { id: 'plazo', obligacion: t('compliance.ob_plazo'), base: t('compliance.ob_plazo_base'), medida: lectura !== null, tono: lectura === null ? 'neutral' : vencidasN > 0 ? 'bad' : 'ok', estado: lectura === null ? t('compliance.ob_sin_lectura') : vencidasN > 0 ? t('compliance.ob_vencidas', { n: vencidasN }) : t('compliance.ob_al_dia'), detalle: t('compliance.ob_plazo_detalle') },
-    { id: 'ejecucion', obligacion: t('compliance.ob_ejecucion'), base: t('compliance.ob_ejecucion_base'), medida: lectura !== null, tono: lectura === null ? 'neutral' : ejecutables > 0 ? 'warn' : 'ok', estado: lectura === null ? t('compliance.ob_sin_lectura') : ejecutables > 0 ? t('compliance.ob_por_ejecutar', { n: ejecutables }) : t('compliance.ob_al_dia'), detalle: t('compliance.ob_ejecucion_detalle') },
-    { id: 'retencion', obligacion: t('compliance.ob_retencion'), base: 'CFF art. 30', medida: false, tono: 'neutral', estado: t('compliance.ob_sin_medicion'), detalle: t('compliance.ob_retencion_detalle') },
-    { id: 'avisos', obligacion: t('compliance.ob_avisos'), base: 'LFPDPPP', medida: false, tono: 'neutral', estado: t('compliance.ob_sin_medicion'), detalle: t('compliance.ob_avisos_detalle') },
+    { id: 'plazo', obligacion: t('compliance.ob_plazo'), base: t('compliance.ob_plazo_base'), tono: lectura === null ? 'gris' : vencidasN > 0 ? 'critico' : 'ok', estado: lectura === null ? t('compliance.ob_sin_lectura') : vencidasN > 0 ? t('compliance.ob_vencidas', { n: vencidasN }) : t('compliance.ob_al_dia'), detalle: t('compliance.ob_plazo_detalle') },
+    { id: 'ejecucion', obligacion: t('compliance.ob_ejecucion'), base: t('compliance.ob_ejecucion_base'), tono: lectura === null ? 'gris' : ejecutables > 0 ? 'alerta' : 'ok', estado: lectura === null ? t('compliance.ob_sin_lectura') : ejecutables > 0 ? t('compliance.ob_por_ejecutar', { n: ejecutables }) : t('compliance.ob_al_dia'), detalle: t('compliance.ob_ejecucion_detalle') },
+    { id: 'retencion', obligacion: t('compliance.ob_retencion'), base: 'CFF art. 30', tono: 'gris', estado: t('compliance.ob_sin_medicion'), detalle: t('compliance.ob_retencion_detalle') },
+    { id: 'avisos', obligacion: t('compliance.ob_avisos'), base: 'LFPDPPP', tono: 'gris', estado: t('compliance.ob_sin_medicion'), detalle: t('compliance.ob_avisos_detalle') },
   ];
-  const columnasObligaciones: ColumnaTabla<FilaObligacion>[] = [
-    { id: 'obligacion', titulo: t('compliance.ob_col_obligacion'), principal: true, celda: (o) => o.obligacion },
-    { id: 'base', titulo: t('compliance.ob_col_base'), corta: true, celda: (o) => o.base },
-    { id: 'estado', titulo: t('salud_sistema.estado'), celda: (o) => <StatusChip tono={o.tono}>{o.estado}</StatusChip> },
-    { id: 'detalle', titulo: t('compliance.detalle'), celda: (o) => o.detalle },
-  ];
-  const panelObligaciones = (
-    <>
-      <TablaLista<FilaObligacion> etiqueta={t('compliance.ob_etiqueta')} columnas={columnasObligaciones} filas={obligaciones} idFila={(o) => o.id} base="/admin/compliance" params={{}} />
-    </>
-  );
-
-  const opcionesVistas: readonly OpcionVista<VistaCompliance>[] = [
-    { valor: 'pendientes', etiqueta: t('compliance.por_responder'), conteo: pendientes.length },
-    { valor: 'resueltas', etiqueta: t('compliance.ya_resueltas'), conteo: resueltas.length },
-    { valor: 'obligaciones', etiqueta: t('compliance.ob_pestana'), conteo: obligaciones.length },
-  ];
+  const href = (v: VistaCompliance) => (v === 'pendientes' ? '/admin/compliance' : `/admin/compliance?vista=${v}`);
+  const noLeido = <Tarjeta><Vacio titulo={tb('comun.no_se_pudo_leer')} sub={t('compliance.no_se_pudieron_leer_las_solicitudes_2')} icono="alert" /></Tarjeta>;
 
   return (
-    <ProveedorVistas inicial="pendientes">
-    <EsqueletoTablaMaestra
-      filtros={lectura === null ? undefined : <BarraVistas<VistaCompliance> etiqueta={t('compliance.vistas')} opciones={opcionesVistas} />}
-      titulo={t('f4f.privacidad')}
-      apoyo={lectura === null || solicitudes.length === 0
-        ? t('f4f.privacidad_apoyo')
-        : t('f4f.privacidad_frase', { n: numero(pendientes.length, idioma), vencidas: numero(vencidasN, idioma) })}
-      etiquetaCifras={t('compliance.solicitudes_arco')}
-      cifras={observadas(uniformes(lectura === null ? [
-        { etiqueta: t('compliance.vencen_pronto'), valor: null, estado: 'error', mensaje: t('compliance.no_se_pudieron_leer_las_solicitudes'), reintentar: true },
-        { etiqueta: t('compliance.kpi_resueltas'), valor: null, estado: 'error', mensaje: t('compliance.no_se_pudieron_leer_las_solicitudes'), reintentar: true },
-        { etiqueta: t('compliance.kpi_obligaciones'), valor: null, estado: 'error', mensaje: t('compliance.no_se_pudieron_leer_las_solicitudes'), reintentar: true },
-      ] : solicitudes.length === 0 ? [
-        /* Sin una sola solicitud no hay qué medir: la pista punteada lo dice, no un cero que parezca medición. */
-        { etiqueta: t('compliance.vencen_pronto'), valor: null, estado: 'vacio', mensaje: t('compliance.kpi_sin_solicitudes') },
-        { etiqueta: t('compliance.kpi_resueltas'), valor: null, estado: 'vacio', mensaje: t('compliance.kpi_sin_solicitudes') },
-        { etiqueta: t('compliance.kpi_obligaciones'), valor: `${obligaciones.filter((o) => o.medida).length} / ${obligaciones.length}`, tipo: 'calculado', nota: t('compliance.kpi_obligaciones_nota') },
-      ] : [
-        { etiqueta: t('compliance.vencen_pronto'), valor: lectura.pendientesVencen, formato: 'entero', tono: lectura.pendientesVencen > 0 ? 'bad' : undefined, nota: t('compliance.plazo_en_5_dias_habiles_o') },
-        { etiqueta: t('compliance.kpi_resueltas'), valor: resueltas.length, formato: 'entero' },
-        { etiqueta: t('compliance.kpi_obligaciones'), valor: `${obligaciones.filter((o) => o.medida).length} / ${obligaciones.length}`, tipo: 'calculado', nota: t('compliance.kpi_obligaciones_nota') },
-      ]), ti('a1r4.observado'))}
-      agrupacion={lectura === null || solicitudes.length === 0 ? undefined : (
-        <FilaTarjetas variante="8-4" className="adm-ctl-pareja">
-          <Tarjeta titulo={tc('ctl.cmp_mes_titulo')}>
-            <div className="adm-ctl-grafica">
-              <Columnas datos={porMes} etiqueta={tc('ctl.cmp_mes_titulo')} formato="numero" matiz={1} />
-            </div>
-          </Tarjeta>
-          <Tarjeta titulo={tc('ctl.cmp_derecho_titulo')}>
-            <div className="adm-ctl-grafica">
-              <DonaMini etiqueta={tc('ctl.cmp_derecho_titulo')} centro={numero(solicitudes.length, idioma)}
-                gajos={Object.entries(etiquetaTipo(t)).map(([k, et]) => ({ etiqueta: et, valor: solicitudes.filter((s) => s.tipo === k).length }))} />
-            </div>
-          </Tarjeta>
-        </FilaTarjetas>
-      )}
-    >
+    <>
+      <EncabezadoPagina
+        titulo={tb('tab.cumplimiento')}
+        sub={lectura === null || solicitudes.length === 0
+          ? t('f4f.privacidad_apoyo')
+          : t('f4f.privacidad_frase', { n: numero(pendientes.length, idioma), vencidas: numero(vencidasN, idioma) })}
+      />
+      <PestanasBo grupo="salud" activa="/admin/compliance" t={tb} />
+      <div className="mb">
+        <Chips
+          etiqueta={t('compliance.vistas')}
+          items={[
+            { href: href('pendientes'), nombre: t('compliance.por_responder'), n: lectura === null ? null : pendientes.length, activo: vista === 'pendientes' },
+            { href: href('resueltas'), nombre: t('compliance.ya_resueltas'), n: lectura === null ? null : resueltas.length, activo: vista === 'resueltas' },
+            { href: href('obligaciones'), nombre: t('compliance.ob_pestana'), activo: vista === 'obligaciones' },
+            { href: href('seguridad'), nombre: tb('cum.seguridad'), activo: vista === 'seguridad' },
+            { href: href('apps'), nombre: tb('cum.apps'), n: apps?.length ?? null, activo: vista === 'apps' },
+          ]}
+        />
+      </div>
 
-      {lectura === null ? (
-        <EstadoError reintentar>{t('compliance.no_se_pudieron_leer_las_solicitudes_2')}</EstadoError>
-      ) : (
-        <PanelesVistas<VistaCompliance>
-          opciones={opcionesVistas}
-          paneles={{
-            pendientes: solicitudes.length === 0 ? (
-              <Tarjeta titulo={t('compliance.solicitudes_arco')} estado="vacio" mensaje={t('compliance.ninguna_solicitud_arco_registrada')}
-                detalle={t('compliance.cuando_un_operador_escribe_privacidad_por')} />
-            ) : (
-          <section className="adm-sis-bloque fin16c-rejilla" aria-label={t('compliance.por_responder')}>
+      {vista === 'seguridad' ? (
+        <BloqueSeguridad
+          eventos={eventos} resumen={resumenEventos} cobertura={cobertura} t={t} tb={tb} idioma={idioma}
+          nombres={{ flotas: new Map((opciones?.flotas ?? []).map((f) => [f.id, f.nombre])), personas: new Map((opciones?.personas ?? []).map((u) => [u.id, u.nombre])) }}
+        />
+      ) : null}
+      {vista === 'apps' ? <BloqueApps pendientes={apps} accionAprobar={accionAprobar} accionRechazar={accionRechazar} t={t} tb={tb} /> : null}
+
+      {vista === 'pendientes' ? (
+        lectura === null ? noLeido : (
+          <>
+            {solicitudes.length > 0 ? (
+              <FilaKpi columnas={3}>
+                <Kpi etiqueta={t('compliance.por_responder')} valor={<CifraBo valor={pendientes.length} sinDato={tb('comun.sin_dato')} />} />
+                <Kpi etiqueta={t('compliance.vencen_pronto')} valor={<CifraBo valor={lectura.pendientesVencen} sinDato={tb('comun.sin_dato')} />} sub={t('compliance.plazo_en_5_dias_habiles_o')} />
+                <Kpi etiqueta={t('compliance.kpi_resueltas')} valor={<CifraBo valor={resueltas.length} sinDato={tb('comun.sin_dato')} />} />
+              </FilaKpi>
+            ) : null}
             {pendientes.length === 0 ? (
-              <Tarjeta titulo={t('compliance.solicitudes_arco')} estado="vacio" mensaje={t('compliance.nada_por_responder')} detalle={t('compliance.todas_las_solicitudes_registradas_ya_tienen')} />
+              <Tarjeta titulo={t('compliance.solicitudes_arco')}>
+                {solicitudes.length === 0
+                  ? <Vacio titulo={t('compliance.ninguna_solicitud_arco_registrada')} sub={t('compliance.cuando_un_operador_escribe_privacidad_por')} icono="shield" />
+                  : <Vacio titulo={t('compliance.nada_por_responder')} sub={t('compliance.todas_las_solicitudes_registradas_ya_tienen')} icono="checkc" />}
+              </Tarjeta>
             ) : pendientes.map((s) => {
-              const chip = chipArco(t)[s.estado] ?? { tono: 'neutral' as TonoEstado, etiqueta: s.estado };
+              const chip = chipArco(t)[s.estado] ?? { tono: 'gris' as const, etiqueta: s.estado };
               const plazo = chipPlazo(s);
               return (
-                <Tarjeta key={s.id} titulo={`${etiquetaTipo(t)[s.tipo] ?? s.tipo} · ${s.flotaNombre}`}
-                  acciones={<><StatusChip tono={chip.tono}>{chip.etiqueta}</StatusChip><StatusChip tono={plazo.tono}>{plazo.texto}</StatusChip></>}>
-                  <ul className="adm-sis-lista">
-                    <li>{rico(t('compliance.e0_recibida_e0'), { e0: (c) => <span>{c}</span> })}<span>{fechaMx(s.recibidaEn, idioma)}</span></li>
-                    <li>{rico(t('compliance.e0_vence_e0'), { e0: (c) => <span>{c}</span> })}<span>{fechaMx(plazoDe(s).vence, idioma)}</span></li>
-                    <li>{rico(t('compliance.e0_titular_e0'), { e0: (c) => <span>{c}</span> })}<span>{s.operadorNombre ?? '—'}<span className="adm-sis-sub">{s.titularRef}</span></span></li>
-                  </ul>
+                <Tarjeta key={s.id} clase="mb" titulo={`${etiquetaTipo(t)[s.tipo] ?? s.tipo} · ${s.flotaNombre}`} accion={<><Insignia tono={chip.tono}>{chip.etiqueta}</Insignia><Insignia tono={plazo.tono}>{plazo.texto}</Insignia></>}>
+                  <dl className="kv mb">
+                    <dt>{t('compliance.recibida')}</dt><dd>{fechaMx(s.recibidaEn, idioma)}</dd>
+                    <dt>{tb('cum.vence')}</dt><dd>{fechaMx(plazoDe(s).vence, idioma)}</dd>
+                    <dt>{tb('cum.titular')}</dt><dd>{s.operadorNombre ?? '—'} <span className="muted sm">{s.titularRef}</span></dd>
+                  </dl>
                   {s.tipo === 'cancelacion' || s.tipo === 'oposicion' ? (
-                    // A37-S05-04: una cancelación se EJECUTA (anonimiza al titular) y una oposición lleva su propio trámite; ninguna se
-                    // cierra con texto. La ejecución real vive en /dashboard/arco.
-                    <div className="adm-sis-acciones">
-                      <BotonEnlace href={`/dashboard/arco?tenant=${encodeURIComponent(s.tenantId)}`} variante="secondary" tamano="sm">
-                        {s.tipo === 'cancelacion' ? t('compliance.ejecutar_cancelacion_en_la_bandeja_arco') : t('compliance.atender_la_oposicion_en_la_bandeja')}
-                      </BotonEnlace>
-                    </div>
+                    // A37-S05-04: una cancelación se EJECUTA (anonimiza al titular) y una oposición lleva su propio trámite; ninguna se cierra
+                    // con texto. La ejecución real vive en /dashboard/arco.
+                    <BotonEnlace href={`/dashboard/arco?tenant=${encodeURIComponent(s.tenantId)}`} tam="sm">
+                      {s.tipo === 'cancelacion' ? t('compliance.ejecutar_cancelacion_en_la_bandeja_arco') : t('compliance.atender_la_oposicion_en_la_bandeja')}
+                    </BotonEnlace>
                   ) : (
-                    <FormaConAviso accion={accionResolver} boton={t('compliance.responder')} columnas="md:grid-cols-1">
+                    <FormaBo accion={accionResolver} boton={t('compliance.responder')}>
                       <input type="hidden" name="solicitudId" value={s.id} />
-                      <CampoTextarea etiqueta={t('compliance.respuesta_al_titular')} name="resolucion" obligatorio rows={3}
-                        placeholder={t('compliance.que_se_resolvio_y_como')}
-                        ayuda={t('compliance.se_envia_tal_cual_por_whatsapp')} />
-                    </FormaConAviso>
+                      <CampoArea etiqueta={t('compliance.respuesta_al_titular')} name="resolucion" required rows={3} placeholder={t('compliance.que_se_resolvio_y_como')} ayuda={t('compliance.se_envia_tal_cual_por_whatsapp')} />
+                    </FormaBo>
                   )}
                 </Tarjeta>
               );
             })}
-          </section>
-            ),
-            resueltas: solicitudes.length === 0 ? (
-              <Tarjeta titulo={t('compliance.solicitudes_arco')} estado="vacio" mensaje={t('compliance.aun_no_hay_resueltas')} detalle={t('compliance.aparecen_aqui_en_cuanto_se_contesta')} />
-            ) : (
-          <section className="adm-sis-bloque" aria-label={t('compliance.ya_resueltas')}>
-            {resueltas.length === 0 ? (
-              <Tarjeta titulo={t('compliance.solicitudes_arco')} estado="vacio" mensaje={t('compliance.aun_no_hay_resueltas')} detalle={t('compliance.aparecen_aqui_en_cuanto_se_contesta')} />
-            ) : (
-              <TablaLista<SolicitudArcoPanel>
-                etiqueta={t('compliance.solicitudes_de_derechos_de_los_titulares')} columnas={columnas} filas={resueltas} idFila={(s) => s.id}
-                base="/admin/compliance" params={{ pagina: pagina > 1 ? String(pagina) : undefined }} paginacion={{ tamano: 25 }}
-              />
-            )}
-          </section>
-            ),
-            obligaciones: panelObligaciones,
-          }}
-        />
-      )}
-    </EsqueletoTablaMaestra>
-    </ProveedorVistas>
+          </>
+        )
+      ) : null}
+
+      {vista === 'resueltas' ? (
+        lectura === null ? noLeido : (
+          <Tarjeta variante="flush" etiqueta={t('compliance.ya_resueltas')}>
+            <Tabla
+              etiqueta={t('compliance.solicitudes_de_derechos_de_los_titulares')}
+              columnas={[{ titulo: t('observabilidad.flota') }, { titulo: t('compliance.recibida') }, { titulo: t('compliance.derecho') }, { titulo: t('salud_sistema.estado') }, { titulo: t('compliance.resolucion') }]}
+              vacio={{ titulo: t('compliance.aun_no_hay_resueltas'), sub: t('compliance.aparecen_aqui_en_cuanto_se_contesta'), icono: 'shield' }}
+              filas={resueltas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA).map((s) => {
+                const chip = chipArco(t)[s.estado] ?? { tono: 'gris' as const, etiqueta: s.estado };
+                return {
+                  clave: s.id,
+                  celdas: [<b key="f">{s.flotaNombre}</b>, fechaMx(s.recibidaEn, idioma), etiquetaTipo(t)[s.tipo] ?? s.tipo, <Insignia key="e" tono={chip.tono}>{chip.etiqueta}</Insignia>, <span key="r" className="bo-dos">{s.resolucion ?? '—'}</span>],
+                };
+              })}
+            />
+            <PieBo base="/admin/compliance" params={{ vista: 'resueltas' }} pagina={pagina} paginas={paginas} total={resueltas.length} tamano={POR_PAGINA} clave="pagina" t={tb} />
+          </Tarjeta>
+        )
+      ) : null}
+
+      {vista === 'obligaciones' ? (
+        <Tarjeta variante="flush" etiqueta={t('compliance.ob_etiqueta')}>
+          <Tabla
+            etiqueta={t('compliance.ob_etiqueta')}
+            columnas={[{ titulo: t('compliance.ob_col_obligacion') }, { titulo: t('compliance.ob_col_base') }, { titulo: t('salud_sistema.estado') }, { titulo: t('compliance.detalle') }]}
+            filas={obligaciones.map((o) => ({ clave: o.id, celdas: [<b key="o">{o.obligacion}</b>, o.base, <Insignia key="e" tono={o.tono}>{o.estado}</Insignia>, <span key="d" className="bo-dos">{o.detalle}</span>] }))}
+          />
+        </Tarjeta>
+      ) : null}
+    </>
   );
 }
 
+const POR_PAGINA = 25;
 /** LFPDPPP art. 31: días hábiles para comunicar la determinación de una solicitud ARCO. */
 const DIAS_HABILES_ARCO = 20;
 
-type VistaCompliance = 'pendientes' | 'resueltas' | 'obligaciones';
-interface FilaObligacion { id: string; obligacion: string; base: string; medida: boolean; tono: TonoEstado; estado: string; detalle: string }
+const VISTAS = ['pendientes', 'resueltas', 'obligaciones', 'seguridad', 'apps'] as const;
+type VistaCompliance = (typeof VISTAS)[number];
+interface FilaObligacion { id: string; obligacion: string; base: string; tono: TonoInsignia; estado: string; detalle: string }
 
 // ── Datos del server component (sin hooks de cliente) ───────────────────────
 interface SolicitudArcoPanel {
@@ -332,6 +318,6 @@ async function datosDeCompliance(): Promise<{ solicitudes: SolicitudArcoPanel[];
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getT('admin_sistema');
-  return { title: t('f4f.privacidad') };
+  const { t } = await getT('admin_bo');
+  return { title: t('tab.cumplimiento') };
 }

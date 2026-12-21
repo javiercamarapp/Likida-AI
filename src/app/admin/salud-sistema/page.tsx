@@ -1,35 +1,34 @@
-import { uniformes } from '@/app/admin/cifras-uniformes';
 import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { sentryActivo } from '@/lib/observability/sentry';
 import { alertaConfigurada } from '@/lib/observability/alerta';
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { correoConfigurado } from '@/lib/correo/enviar';
 import { cofreConfigurado } from '@/lib/likida/conectores/cofre';
 import { envHealth, faltantes, type EnvGroup } from '@/lib/env';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '@/lib/likida/presupuesto';
 import { redisConfigurado } from '@/lib/ratelimit';
-import { CRONS, detalleLatidos } from '@/lib/admin/salud';
-import { getT } from '@/lib/i18n/servidor';
-import { QuemaSlo, leerQuema } from '../quema-slo';
-import { getSLOs, getLatencias, type LatenciasMedidas } from '@/lib/admin/slo';
-import { logger } from '@/lib/logger';
-import { FilaTarjetas, ListaFuentes, Tarjeta } from '../../ui-v2/componentes';
-import { BarList } from '../../ui-v2/graficas';
-import { numero } from '@/lib/formato';
-import { ahoraMs } from '@/lib/saludo';
+import { getAgentesParados } from '@/lib/admin/agentes-parados';
+import { leerResumenBandeja } from '@/lib/admin/cola-aprobacion';
+import { CRONS, detalleLatidos, leerEstado30Dias, type ComponenteEstado, type DiaEstado } from '@/lib/admin/salud';
+import { getSLOs } from '@/lib/admin/slo';
+import { getEventosSeguridad } from '@/lib/seguridad/eventos';
 import { evaluarFuentes, resumirFuentes } from '@/lib/likida/fuentes/estado';
 import { entradasDeLatidos, RELOJ_DE_FUENTE } from '@/lib/likida/fuentes/desde_latidos';
 import { filasDeEvaluaciones } from '@/lib/likida/fuentes/texto';
 import { leerSilencioWebhook } from '@/lib/likida/fuentes/leer';
-import { EsqueletoPanelCifras } from '../../ui-v2/esqueletos';
-import { obtenerPanoramaAccion } from '../requiere-accion';
-import { TablaRenglones, type RenglonSistema } from '../renglon-sistema';
-import '../sistema.css';
+import { fechaCorta, fechaHoraMx, porcentaje } from '@/lib/formato';
+import { getT } from '@/lib/i18n/servidor';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
-import { rico } from '@/lib/i18n/rico';
-import '../compacto-lote-a.css';
-import { leerONull } from '@/lib/observability/leer_o_null';
+import { ahoraMs } from '@/lib/saludo';
+import { BotonEnlace, EncabezadoPagina, FilaLista, Insignia, Lista, Pila, Rejilla, SinDato, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
+import { PestanasBo } from '../bo/piezas-bo';
+import { TablaServicios, TONO_RENGLON, type RenglonSistema } from '../bo/renglones';
+import { cadaCuanto, desdeHace, nombreReloj } from '../crons/estado-relojes';
+import { QuemaSlo, leerQuema } from '../quema-slo';
+import { BloqueAgentesParados } from './agentes-parados';
+import '../bo/bo.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -212,32 +211,49 @@ const nombreGrupo = (tx: TSistema = T_SISTEMA_ES): Record<EnvGroup, string> => (
   supabase: tx('salud_sistema.supabase_llaves'),
 });
 
+const DIA_MS = 86_400_000;
+/** Cuántas tareas se listan en la portada: primero las que tienen algo; las demás viven en su pestaña. */
+const TOPE_TAREAS = 7;
+
+/** La disponibilidad de 30 días de un componente (muestras buenas entre muestras tomadas). Sin muestras no hay cifra. */
+function disponibilidadDe(dias: DiaEstado[] | null, componente: ComponenteEstado): string | undefined {
+  const suyos = (dias ?? []).filter((d) => d.componente === componente);
+  const muestras = suyos.reduce((n, d) => n + d.muestras, 0);
+  return muestras === 0 ? undefined : porcentaje((suyos.reduce((n, d) => n + d.ok, 0) / muestras) * 100, 2);
+}
+
+/**
+ * Salud del sistema (prototipo `bo-salud`): si algo falla, se ve aquí antes de que lo note una flota. Cada lectura cae por su lado y NINGUNA
+ * tumba la pantalla: una fuente ciega dice «sin dato», nunca un cero ni un verde de cortesía. Absorbió de la consola `/admin` los objetivos en
+ * quema y los agentes parados, y de «Incidentes» los eventos de seguridad de severidad alta.
+ */
 export default async function SaludSistemaPage() {
   const { t: tx } = await getT('admin_sistema');
   // A37-S05-01/S06-01: puerta propia; el layout puede no ejecutarse en una petición RSC parcial.
   await requireSuperadmin();
+  const { t: tb } = await getT('admin_bo');
+  const { t: ti } = await getT('admin_inicio');
+  const { t: td } = await getT('admin_dinero');
+  const { t: tf } = await getT('fuentes');
+  const { t: tMon } = await getT('monitoreo');
+  const ahora = ahoraMs();
   const salud = envHealth();
   const NOMBRE_GRUPO = nombreGrupo(tx);
   const falta = faltantes();
-  // Las cuatro lecturas caen cada una por su lado y NINGUNA tumba la pantalla: una fuente ciega se dice «sin dato», nunca un cero.
-  const [supabase, latidos, slos, panorama, quemaSlo, silencio, latencias, { t: tf }] = await Promise.all([
+  const [supabase, latidos, slos, quemaSlo, silencio, dias, eventos, parados, cola] = await Promise.all([
     medirSupabase(),
-    detalleLatidos().catch((e: unknown) => { logger.error('admin.salud.latidos', { err: e instanceof Error ? e.message : String(e) }); return null; }),
-    getSLOs().catch((e: unknown) => { logger.error('admin.salud.slos', { err: e instanceof Error ? e.message : String(e) }); return null; }),
-    leerONull('admin.salud.sin_panorama', () => obtenerPanoramaAccion()),
+    leerONull('admin.salud.latidos', () => detalleLatidos()),
+    leerONull('admin.salud.slos', () => getSLOs()),
     leerQuema(),
     leerONull('admin.salud.sin_silencio_webhook', () => leerSilencioWebhook()),
-    getLatencias(7).catch((): LatenciasMedidas | null => null),
-    getT('fuentes'),
+    leerONull('admin.salud.sin_30_dias', () => leerEstado30Dias()),
+    leerONull('admin.salud.sin_eventos', () => getEventosSeguridad(200)),
+    getAgentesParados(ahora),
+    leerResumenBandeja(ahora),
   ]);
-  const { t: tMon } = await getT('monitoreo');
-  const medidos = slos?.filter((x) => x.cumple !== null) ?? [];
-  const incumplidos = medidos.filter((x) => x.cumple === false).length;
-  const pendientes = panorama?.resumen.pendientes ?? null;
-  // F19: la MISMA pieza de estado por fuente que ve el cliente, aplicada al latido del reloj que lee cada fuente. Latidos ilegibles = «sin dato».
-  const evalsFuentes = evaluarFuentes(entradasDeLatidos(latidos), ahoraMs());
+  const evalsFuentes = evaluarFuentes(entradasDeLatidos(latidos), ahora);
   const resumenFuentes = resumirFuentes(evalsFuentes);
-  const avisoSilencio = silencio?.hayAlerta ? tf('conexiones.silencio', { horas: silencio.umbralHoras, viajes: silencio.viajesAbiertos ?? 0 }) : null;
+  const noLeido = tb('comun.no_se_pudo_leer');
 
   const renglones: RenglonSistema[] = [
     sentryActivo()
@@ -252,21 +268,21 @@ export default async function SaludSistemaPage() {
         arreglo: tx('salud_sistema.falta_el_dsn_de_sentry_en'),
         link: { href: 'https://sentry.io', texto: tx('salud_sistema.abrir_sentry') },
       },
-    supabase,
-    correoConfigurado()
+    { ...supabase, disponibilidad: disponibilidadDe(dias, 'base') },
+    { disponibilidad: disponibilidadDe(dias, 'correo'), ...(correoConfigurado()
       ? { titulo: tx('salud_sistema.correo_resend'), tono: 'ok', etiqueta: tx('salud_sistema.configurado'), detalle: tx('salud_sistema.hay_llave_y_dominio_remitente_los') }
       : {
         titulo: tx('salud_sistema.correo_resend'), tono: 'warn', etiqueta: tx('salud_sistema.sin_configurar'),
         detalle: tx('salud_sistema.ningun_aviso_por_correo_sale_esperado'),
         arreglo: tx('salud_sistema.faltan_resend_api_key_o_resend'),
-      },
+      } satisfies RenglonSistema) } as RenglonSistema,
     renglonAlerta(tx),
-    renglonCronSecret(tx),
+    { ...renglonCronSecret(tx), disponibilidad: disponibilidadDe(dias, 'crons') },
     renglonCofre(tx),
     renglonQstash(tx),
     renglonRatelimit(tx),
     {
-      titulo: tx('salud_sistema.disponibilidad_y_despliegues_vercel'), tono: 'neutral', etiqueta: tx('salud_sistema.no_medido'),
+      titulo: tx('salud_sistema.disponibilidad_y_despliegues_vercel'), tono: 'neutral', disponibilidad: disponibilidadDe(dias, 'app'), etiqueta: tx('salud_sistema.no_medido'),
       // Un verde fijo aquí es mentira; un neutral honesto no. Desde adentro no hay nada que medir: si esta página renderiza, Vercel ya contestó.
       detalle: tx('salud_sistema.no_se_mide_desde_aqui_abre'),
       link: { href: 'https://vercel.com/dashboard', texto: tx('salud_sistema.abrir_el_panel_de_vercel') },
@@ -279,7 +295,7 @@ export default async function SaludSistemaPage() {
     },
     ...(Object.keys(NOMBRE_GRUPO) as EnvGroup[]).map((g): RenglonSistema => (
       salud[g]
-        ? { titulo: tx('salud_sistema.variables_de', { grupo: NOMBRE_GRUPO[g] }), tono: 'ok', etiqueta: tx('salud_sistema.completas'), detalle: tx('salud_sistema.todas_las_variables_del_grupo_estan') }
+        ? { titulo: tx('salud_sistema.variables_de', { grupo: NOMBRE_GRUPO[g] }), tono: 'ok', disponibilidad: g === 'whatsapp' ? disponibilidadDe(dias, 'whatsapp') : undefined, etiqueta: tx('salud_sistema.completas'), detalle: tx('salud_sistema.todas_las_variables_del_grupo_estan') }
         : {
           titulo: tx('salud_sistema.variables_de', { grupo: NOMBRE_GRUPO[g] }), tono: 'bad', etiqueta: tx('salud_sistema.incompletas'),
           detalle: tx('salud_sistema.faltan_variables_de_este_grupo_en'),
@@ -288,80 +304,103 @@ export default async function SaludSistemaPage() {
     )),
   ];
 
-  // Servicios con semáforo MEDIDO: los «no medido» (neutral) no cuentan ni a favor ni en contra.
-  const renglonesOk = renglones.filter((r) => r.tono === 'ok').length;
-  const renglonesMedidos = renglones.filter((r) => r.tono !== 'neutral').length;
-  const renglonesMal = renglones.filter((r) => r.tono === 'bad' || r.tono === 'warn').length;
+  // Los «no medido» (neutral) no cuentan ni a favor ni en contra.
+  const mal = renglones.filter((r) => r.tono === 'bad' || r.tono === 'warn');
 
-  const mayorP95 = <T extends { p95Ms: number | null }>(f: readonly T[] | null | undefined) => (f ?? []).filter((x) => x.p95Ms !== null).sort((a, b) => (b.p95Ms ?? 0) - (a.p95Ms ?? 0)).slice(0, 6);
-  const p95Rutas = mayorP95(latencias?.rutas);
-  const p95Relojes = mayorP95(latencias?.crons);
+  // ── Tareas programadas: primero las que no laten o fallaron ──
+  const nombres = nombreReloj(tx);
+  const tareas = latidos === null ? null : CRONS.map((c) => {
+    const l = latidos[c];
+    const tono = l.estado === 'vencido' || l.ultimoEstado === 'fallo' ? 'critico' as const : l.estado === 'sin_latido' || l.ultimoEstado === 'parcial' ? 'alerta' as const : 'ok' as const;
+    const texto = l.estado === 'vencido' ? tb('sal.retraso') : l.estado === 'sin_latido' ? tb('sal.nunca') : l.ultimoEstado === 'fallo' ? tb('sal.fallo') : l.ultimoEstado === 'parcial' ? tb('sal.parcial') : tb('sal.correcta');
+    return { c, l, tono, texto, orden: tono === 'critico' ? 0 : tono === 'alerta' ? 1 : 2 };
+  }).sort((a, b) => a.orden - b.orden);
+
+  // ── Incidentes de 7 días: días con caídas medidas, señales de seguridad de severidad alta y el silencio de WhatsApp ──
+  const desde = ahora - 7 * DIA_MS;
+  const incidentes = [
+    ...(silencio?.hayAlerta ? [{ clave: 'silencio', cuando: ahora, titulo: tf('conexiones.silencio', { horas: silencio.umbralHoras, viajes: silencio.viajesAbiertos ?? 0 }), sub: '', tono: 'alerta' as const }] : []),
+    ...(dias ?? []).filter((d) => d.caidas > 0 && Date.parse(`${d.dia}T12:00:00Z`) >= desde)
+      .map((d) => ({ clave: `${d.componente}-${d.dia}`, cuando: Date.parse(`${d.dia}T12:00:00Z`), titulo: tb('sal.caida', { que: tb(`sal.comp_${d.componente}`) }), sub: `${fechaCorta(d.dia)} · ${tb('sal.caida_sub', { n: d.caidas, total: d.muestras })}`, tono: 'critico' as const })),
+    ...(eventos ?? []).filter((e) => e.severidad === 'alta' && Date.parse(e.creadoEn) >= desde)
+      .map((e) => ({ clave: e.id, cuando: Date.parse(e.creadoEn), titulo: `${e.tipo.replace(/_/g, ' ')}${e.repeticiones > 1 ? ` ×${e.repeticiones}` : ''}`, sub: `${fechaHoraMx(e.creadoEn)} · ${e.origen}`, tono: 'critico' as const })),
+  ].sort((a, b) => b.cuando - a.cuando);
+  const sinIncidentes = dias === null || eventos === null;
+  const incumplidos = slos?.filter((x) => x.cumple === false) ?? [];
 
   return (
-    <EsqueletoPanelCifras titulo={tx('salud_sistema.estado')}
-      apoyo={tx('f4f.estado_frase', { ok: renglonesOk, medidos: renglonesMedidos, mal: renglonesMal })}
-      etiquetaCifras={tx('salud_sistema.resumen_de_salud')} cifras={uniformes([
-        // Los relojes tienen su propia pestaña (Relojes): ahí viven sus cifras, no aquí.
-        slos === null
-          ? { etiqueta: tx('salud_sistema.objetivos_que_se_cumplen'), valor: null, estado: 'error', mensaje: tx('salud_sistema.no_se_pudieron_medir_los_objetivos'), reintentar: true }
-          : medidos.length === 0
-            ? { etiqueta: tx('salud_sistema.objetivos_que_se_cumplen'), valor: null, estado: 'vacio', mensaje: tx('salud_sistema.sin_muestra_suficiente_para_medirlos_todavia') }
-            : { etiqueta: tx('salud_sistema.objetivos_que_se_cumplen'), valor: medidos.length - incumplidos, formato: 'entero', tono: incumplidos > 0 ? 'bad' : 'ok', nota: slos.length > medidos.length ? tx('salud_sistema.de_medidos_sin_muestra', { medidos: medidos.length, sin: slos.length - medidos.length }) : tx('salud_sistema.de_medidos', { medidos: medidos.length }) },
-        pendientes === null
-          ? { etiqueta: tx('salud_sistema.pendientes_de_la_consola'), valor: null, estado: 'error', mensaje: tx('salud_sistema.no_se_pudo_leer_lo_que'), reintentar: true }
-          : { etiqueta: tx('salud_sistema.pendientes_de_la_consola'), valor: pendientes, formato: 'entero', tono: panorama?.resumen.hayUrgente ? 'bad' : pendientes > 0 ? 'warn' : undefined, nota: tx('salud_sistema.lo_mismo_que_cuenta_la_campana'), href: '/admin/escalaciones' },
-      ])}
-      >
-      <Tarjeta titulo={tx('salud_sistema.cada_pieza_medida_o_declarada_sin')}>
-        <TablaRenglones
-          renglones={renglones} etiqueta={tx('salud_sistema.semaforo_por_servicio')}
-          columnas={{ servicio: tx('salud_sistema.col_servicio'), estado: tx('salud_sistema.estado'), significa: tx('salud_sistema.col_significa'), enlace: tx('salud_sistema.col_enlace') }}
-          rotuloArreglo={(n) => tx('salud_sistema.como_arreglar_n', { n })}
-        />
+    <>
+      <EncabezadoPagina titulo={tb('sal.titulo')} sub={tb('sal.sub')} acciones={<BotonEnlace href="/admin/salud-sistema" icono="refresh">{tb('comun.actualizar')}</BotonEnlace>} />
+      <PestanasBo grupo="salud" activa="/admin/salud-sistema" t={tb} />
+
+      <Tarjeta variante={mal.length ? 'soft' : undefined}>
+        <div className="row">
+          <Insignia tono={mal.length ? 'alerta' : 'ok'}>{mal.length === 0 ? tb('sal.todo_bien') : mal.length === 1 ? tb('sal.degradado_uno') : tb('sal.degradados', { n: mal.length })}</Insignia>
+          <span className="muted sp">{mal.map((r) => r.titulo).join(' · ')}</span>
+        </div>
       </Tarjeta>
 
-      <FilaTarjetas variante="6-6" className="fin16c-arriba">
-        <Tarjeta key="rutas" titulo={tx('salud_sistema.grafica_rutas')} contenida reintentar
-          estado={latencias === null || latencias.rutas === null ? 'error' : p95Rutas.length === 0 ? 'vacio' : 'ok'}
-          mensaje={latencias === null || latencias.rutas === null ? tx('observabilidad.no_se_pudo_leer_la_latencia') : tx('observabilidad.sin_muestras_todavia')}
-          detalle={tx('observabilidad.la_tabla_existe_y_esta_vacia')}>
-          <BarList etiqueta={tx('salud_sistema.grafica_rutas')} items={p95Rutas.map((r) => ({ clave: r.nombre, etiqueta: r.nombre, valor: r.p95Ms, texto: `${numero(r.p95Ms ?? 0)} ms` }))} />
-        </Tarjeta>
-        <Tarjeta key="relojes" titulo={tx('salud_sistema.grafica_relojes')} contenida reintentar
-          estado={latencias === null || latencias.crons === null ? 'error' : p95Relojes.length === 0 ? 'vacio' : 'ok'}
-          mensaje={latencias === null || latencias.crons === null ? tx('observabilidad.no_se_pudo_leer_la_latencia_2') : tx('observabilidad.sin_muestras_todavia')}
-          detalle={tx('observabilidad.ningun_reloj_ha_corrido_desde_que')}>
-          <BarList etiqueta={tx('salud_sistema.grafica_relojes')} items={p95Relojes.map((r) => ({ clave: r.nombre, etiqueta: r.nombre, valor: r.p95Ms, texto: `${numero(r.p95Ms ?? 0)} ms` }))} />
-        </Tarjeta>
-      </FilaTarjetas>
-
-      {slos !== null && incumplidos > 0 ? (
-        <Tarjeta titulo={tx('salud_sistema.objetivos_que_no_se_cumplen')}>
-          <ul className="adm-sis-lista">
-            {slos.filter((x) => x.cumple === false).map((x) => (
-              <li key={x.clave}><span>{x.nombre}</span>{rico(tx('salud_sistema.e0_objetivo_e0', { medido: x.medido, objetivo: x.objetivo, ventana: x.ventana }), { e0: (c) => <span>{c}</span> })}</li>
-            ))}
-          </ul>
-        </Tarjeta>
-      ) : null}
-
-      <FilaTarjetas variante="6-6" className="fin16c-arriba">
-        <Tarjeta titulo={tMon('quema.titulo')}><QuemaSlo evaluaciones={quemaSlo} t={tMon} sinTitulo /></Tarjeta>
-        <Tarjeta titulo={tf('admin.titulo')}>
-          <ListaFuentes
-            etiqueta={tf('admin.titulo')}
-            aviso={avisoSilencio}
-            resumen={[tf('conexiones.resumen', { alDia: resumenFuentes.alDia, total: resumenFuentes.total })]}
-            filas={filasDeEvaluaciones(evalsFuentes, tf, (e) => tf('admin.reloj', { cron: RELOJ_DE_FUENTE[e.id] }))}
+      <Rejilla cols="g21" clase="mt">
+        <Tarjeta titulo={tb('sal.servicios')} variante="flush">
+          <TablaServicios
+            renglones={renglones} etiqueta={tb('sal.servicios')} sinDato={<SinDato texto={tb('comun.sin_dato')} />}
+            columnas={{ servicio: tx('salud_sistema.col_servicio'), estado: tx('salud_sistema.estado'), disponibilidad: tb('sal.disponibilidad'), enlace: tx('salud_sistema.col_enlace') }}
+            comoArreglar={tx('crons_vista.como_arreglarlo')}
           />
         </Tarjeta>
-      </FilaTarjetas>
+        <Pila>
+          <Tarjeta titulo={tb('tab.tareas')} accion={<BotonEnlace href="/admin/crons" variante="g" tam="sm">{tb('comun.ver_todas')}</BotonEnlace>}>
+            {tareas === null ? <Vacio titulo={noLeido} icono="alert" /> : (
+              <Lista etiqueta={tb('tab.tareas')}>
+                {tareas.slice(0, TOPE_TAREAS).map(({ c, l, tono, texto }) => (
+                  <FilaLista key={c} icono="clock" titulo={nombres[c]} sub={`${cadaCuanto(l.cadenciaMs, tx)} · ${tb('sal.ultima', { hace: desdeHace(l.haceMin, tx) })}`} fin={<Insignia tono={tono}>{texto}</Insignia>} />
+                ))}
+              </Lista>
+            )}
+          </Tarjeta>
+          <Tarjeta titulo={tb('sal.incidentes')}>
+            {incidentes.length === 0
+              ? <Vacio titulo={sinIncidentes ? noLeido : tb('sal.sin_incidentes')} sub={sinIncidentes ? tb('sal.sin_leer_incidentes') : tb('sal.sin_incidentes_sub')} icono={sinIncidentes ? 'alert' : 'checkc'} />
+              : (
+                <>
+                  <Lista etiqueta={tb('sal.incidentes')}>
+                    {incidentes.slice(0, 6).map((i) => <FilaLista key={i.clave} icono="alert" titulo={i.titulo} sub={i.sub} fin={<Insignia tono={i.tono}>{tb(i.tono === 'critico' ? 'sal.grave' : 'sal.atencion')}</Insignia>} />)}
+                  </Lista>
+                  {incidentes.length > 6 || sinIncidentes ? <p className="muted sm mt">{incidentes.length > 6 ? tb('sal.y_mas', { n: incidentes.length - 6 }) : tb('sal.sin_leer_incidentes')}</p> : null}
+                </>
+              )}
+          </Tarjeta>
+        </Pila>
+      </Rejilla>
 
-    </EsqueletoPanelCifras>
+      <Rejilla cols="g2" clase="mt">
+        <Tarjeta titulo={tMon('quema.titulo')}>
+          <QuemaSlo evaluaciones={quemaSlo} t={tMon} />
+          {slos === null ? <p className="muted sm mt">{tx('salud_sistema.no_se_pudieron_medir_los_objetivos')}</p> : null}
+          {incumplidos.length > 0 ? (
+            <>
+              <h3 className="mt">{tx('salud_sistema.objetivos_que_no_se_cumplen')}</h3>
+              <Lista>
+                {incumplidos.map((x) => <FilaLista key={x.clave} icono="alert" titulo={x.nombre} sub={`${x.medido} · ${tb('sal.objetivo', { objetivo: x.objetivo })} · ${x.ventana}`} fin={<Insignia tono="critico">{tb('sal.no_cumple')}</Insignia>} />)}
+              </Lista>
+            </>
+          ) : null}
+        </Tarjeta>
+        <Tarjeta titulo={tf('admin.titulo')} accion={<Insignia>{tf('conexiones.resumen', { alDia: resumenFuentes.alDia, total: resumenFuentes.total })}</Insignia>}>
+          <Lista etiqueta={tf('admin.titulo')}>
+            {filasDeEvaluaciones(evalsFuentes, tf, (e) => tf('admin.reloj', { cron: RELOJ_DE_FUENTE[e.id] })).map((f) => (
+              <FilaLista key={f.id} icono="plug" titulo={f.nombre} sub={f.detalle} fin={<Insignia tono={TONO_RENGLON[f.tono]}>{f.rotulo}</Insignia>} />
+            ))}
+          </Lista>
+        </Tarjeta>
+      </Rejilla>
+
+      <div className="mt"><BloqueAgentesParados datos={parados} cola={cola} t={ti} td={td} tope={10} /></div>
+    </>
   );
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getT('admin_sistema');
-  return { title: t('salud_sistema.estado') };
+  const { t } = await getT('admin_bo');
+  return { title: t('sal.titulo') };
 }

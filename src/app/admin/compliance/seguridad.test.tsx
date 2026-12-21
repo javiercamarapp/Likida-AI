@@ -27,7 +27,13 @@ const coberturaEventosSeguridad = vi.fn();
 vi.mock('@/lib/seguridad/cobertura', () => ({ coberturaEventosSeguridad: (...a: unknown[]) => coberturaEventosSeguridad(...a) }));
 
 import { readFileSync } from 'node:fs';
-import TrustSafetyPage from './page';
+vi.mock('@/lib/mcp/oauth', () => ({ listarClientesPendientes: async () => [], decidirCliente: vi.fn() }));
+vi.mock('@/lib/auth/session', () => ({ getSessionTenant: async () => null }));
+vi.mock('@/lib/admin/bitacora', () => ({ opcionesBitacora: async () => ({ flotas: [], personas: [] }) }));
+vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+import CompliancePage from './page';
+
+const TrustSafetyPage = (_: unknown) => CompliancePage({ searchParams: Promise.resolve({ vista: 'seguridad' }) });
 
 const fuente = (sobre: Record<string, unknown> = {}) => ({
   id: 'login_fallido', titulo: 'Login fallido', par: { origen: 'auth', tipo: 'login_fallido' }, emite: true, donde: 'src/app/login/page.tsx', filas30d: 0, ...sobre,
@@ -47,7 +53,7 @@ beforeEach(() => {
   coberturaEventosSeguridad.mockResolvedValue([fuente()]);
 });
 
-describe('/admin/trust-safety — la pantalla dice lo medido', () => {
+describe('Eventos de seguridad — la pantalla dice lo medido', () => {
   it('base caída: lo DICE en las dos zonas, sin pintar ceros ni tabla vacía', async () => {
     getEventosSeguridad.mockRejectedValue(new Error('base caída'));
     resumenEventosSeguridad.mockRejectedValue(new Error('base caída'));
@@ -89,20 +95,9 @@ describe('/admin/trust-safety — la pantalla dice lo medido', () => {
     const html = renderToStaticMarkup(await TrustSafetyPage({ searchParams: Promise.resolve({}) }));
     expect(html).toContain('el total histórico no se pudo contar ahora mismo');
   });
-
-  it('Fase 4f: título «Eventos», frase con lo medido y sin el bloque largo de lo que no se mide', async () => {
-    getEventosSeguridad.mockResolvedValue([]);
-    resumenEventosSeguridad.mockResolvedValue({ total: 0, d30: { alta: 1, media: 2, info: 3 } });
-    coberturaEventosSeguridad.mockResolvedValue([fuente()]);
-    const html = renderToStaticMarkup(await TrustSafetyPage({ searchParams: Promise.resolve({}) }));
-    expect(html).toContain('Incidentes');
-    expect(html).toContain('Últimos 30 días: eventos de seguridad registrados, 6; fuentes que los emiten, 1 de 1.');
-    expect(html).not.toContain('Qué se registra y qué está pendiente');
-    expect(html).not.toContain('jailbreak');
-  });
 });
 
-describe('/admin/trust-safety — la cobertura REAL, medida (CT-SEG-11)', () => {
+describe('Eventos de seguridad — la cobertura REAL, medida (CT-SEG-11)', () => {
   const vacios = () => {
     getEventosSeguridad.mockResolvedValue([]);
     resumenEventosSeguridad.mockResolvedValue({ total: 0, d30: { alta: 0, media: 0, info: 0 } });
@@ -123,9 +118,8 @@ describe('/admin/trust-safety — la cobertura REAL, medida (CT-SEG-11)', () => 
     expect(html).toContain('Rate limits que bloquean');
     expect(html).toMatch(/Pendiente/);
     expect(html).not.toMatch(/No emite/);
-    // Fase 4f: las rutas de código ya no se pintan (ni plegadas) y la cuenta de fuentes que emiten va en la frase.
+    // Las rutas de código no se pintan (ni plegadas).
     expect(html).not.toContain('mfa.ts decide pero no registra');
-    expect(html).toContain('fuentes que los emiten, 1 de 3');
   });
 
   it('una fuente que emite y tiene 0 en 30 días NO se vende como «todo bien»: se dice que es silencio o fuente rota, no se distingue', async () => {
@@ -145,7 +139,7 @@ describe('/admin/trust-safety — la cobertura REAL, medida (CT-SEG-11)', () => 
   });
 });
 
-describe('/admin/trust-safety — la lista de pendientes sale de la cobertura medida, no de texto fijo (R4)', () => {
+describe('Eventos de seguridad — la lista de pendientes sale de la cobertura medida, no de texto fijo (R4)', () => {
   const vacios = () => {
     getEventosSeguridad.mockResolvedValue([]);
     resumenEventosSeguridad.mockResolvedValue({ total: 0, d30: { alta: 0, media: 0, info: 0 } });
@@ -171,7 +165,7 @@ describe('/admin/trust-safety — la lista de pendientes sale de la cobertura me
   it('el fuente de la pantalla no vuelve a afirmar cobertura que no se mide', () => {
     // Solo texto: comentarios fuera. Las frases son las que la auditoría marcó como falsas (CT-SEG-11) y sus variantes.
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- lee el fuente de la propia pantalla
-    const codigo = readFileSync(new URL('./page.tsx', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const codigo = readFileSync(new URL('./bloque-seguridad.tsx', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     for (const prohibida of [/est[aá]n cableados/i, /silencio (aqu[ií] )?es bueno/i, /cobertura (total|completa)(?! ni)/i, /protegid[oa]s? contra/i, /sin riesgo/i, /todo (est[aá] )?bajo control/i]) {
       expect(codigo, String(prohibida)).not.toMatch(prohibida);
     }

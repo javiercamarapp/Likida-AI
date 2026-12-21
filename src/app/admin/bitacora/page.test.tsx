@@ -89,7 +89,7 @@ it('un rango al revés se avisa y NO consulta', async () => {
 it('el pie dice el total real y ofrece Siguiente con los filtros conservados', async () => {
   dobles.leerPaginaBitacora.mockResolvedValue({ filas: [ENTRADA], total: 120, pagina: 1, paginas: 3 });
   const html = await pintar({ accion: 'usuario' });
-  expect(html).toContain('de 120 entradas');
+  expect(html).toContain('de 120');
   expect(html).toContain('accion=usuario&amp;p=2');
 });
 

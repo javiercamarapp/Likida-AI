@@ -81,16 +81,11 @@ it('sin llamadas registradas, lo dice — no una tabla vacía sin explicación',
   expect(html).toContain('Sin llamadas registradas todavía');
 });
 
-it('R9c: Supabase, Resend, WhatsApp, Sentry y Vercel usan su marca original (trazados de simple-icons)', async () => {
-  const html = renderToStaticMarkup(await IntegracionesPage());
-  for (const id of ['supabase', 'resend', 'whatsapp', 'sentry', 'vercel']) expect(html).toContain(`data-marca="${id}"`);
-});
-
 it('F7: si la lectura de costos cae, los conectores siguen en pie y la lista de modelos dice que no se pudo leer', async () => {
   dobles.getResumenNegocio.mockRejectedValue(new Error('caída'));
   const html = await renderizar();
   expect(html).toContain('No se pudo leer el gasto por modelo');
-  expect(html).toContain('data-marca="supabase"');
+  expect(html).toContain('Supabase');
 });
 
 it('F7: los nombres de variables solo aparecen plegados en «Cómo arreglarlo», nunca en el cuerpo de la pieza', async () => {

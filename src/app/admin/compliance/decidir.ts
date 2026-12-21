@@ -3,7 +3,7 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import { decidirCliente } from '@/lib/mcp/oauth';
 import { anotarBitacora } from '@/lib/likida/bitacora_escritura';
 import { logger } from '@/lib/logger';
-import type { ResultadoAccion } from '../../ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-v2/componentes';
 import { getT } from '@/lib/i18n/servidor';
 
 /**
@@ -25,7 +25,7 @@ export async function decidirYAnotar(
   const clientId = String(fd.get('cliente') ?? '');
   const r = await decidirCliente(clientId, decision, s.userId);
   if (!r.ok) return { error: r.detalle };
-  revalidatePath('/admin/mcp-clientes');
+  revalidatePath('/admin/compliance');
   // Bitácora del superadmin: tenant ambiguo por diseño, se firma con el actor.
   const entrada = {
     tenantId: s.tenantId ?? null,

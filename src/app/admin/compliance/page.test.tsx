@@ -37,8 +37,10 @@ vi.mock('@/lib/admin/escalaciones', async (importar) => ({
 vi.mock('@/lib/auth/session', () => ({ getSessionTenant: dobles.getSessionTenant }));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: dobles.from }) }));
 
+vi.mock('@/lib/mcp/oauth', () => ({ listarClientesPendientes: async () => [], decidirCliente: vi.fn() }));
+
 import { DatoInvalido } from '@/lib/likida/errores';
-import { FormaConAviso } from '../ui/forma';
+import { FormaBo } from '../bo/campos';
 import CompliancePage from './page';
 
 function buscar(nodo: ReactNode, componente: unknown, salida: Elemento[] = []): Elemento[] {
@@ -46,8 +48,6 @@ function buscar(nodo: ReactNode, componente: unknown, salida: Elemento[] = []): 
   if (!isValidElement<Record<string, unknown>>(nodo)) return salida;
   if (nodo.type === componente) salida.push(nodo);
   buscar(nodo.props.children as ReactNode, componente, salida);
-  // Los paneles de las vistas viajan en una prop (`paneles`), no como hijos.
-  for (const p of Object.values((nodo.props.paneles ?? {}) as Record<string, ReactNode>)) buscar(p, componente, salida);
   return salida;
 }
 type AccionForma = (previo: unknown, fd: FormData) => Promise<{ ok?: string; error?: string }>;
@@ -86,7 +86,7 @@ it('sin sesión (getSessionTenant null), la página no revienta — pinta cero s
 it('resolver: exige requireSuperadmin() DENTRO de la action — un POST directo sin sesión de superadmin se rechaza', async () => {
   dobles.from.mockReturnValue(encadenar([SOLICITUD_PENDIENTE]));
   const pagina = await CompliancePage({ searchParams: Promise.resolve({}) });
-  const accion = buscar(pagina, FormaConAviso)[0].props.accion as AccionForma;
+  const accion = buscar(pagina, FormaBo)[0].props.accion as AccionForma;
 
   dobles.requireSuperadmin.mockRejectedValueOnce(new Error('no autorizado'));
   await expect(accion(null, fd({ solicitudId: 's-1', resolucion: 'Se le envió su expediente completo.' })))
@@ -98,7 +98,7 @@ it('resolver: una resolución de menos de 5 caracteres se rechaza SIN tocar la b
   dobles.from.mockReturnValue(encadenar([SOLICITUD_PENDIENTE]));
   dobles.requireSuperadmin.mockResolvedValue(undefined);
   const pagina = await CompliancePage({ searchParams: Promise.resolve({}) });
-  const accion = buscar(pagina, FormaConAviso)[0].props.accion as AccionForma;
+  const accion = buscar(pagina, FormaBo)[0].props.accion as AccionForma;
   const r = await accion(null, fd({ solicitudId: 's-1', resolucion: 'ok' }));
   expect(r).toEqual({ error: 'Escribe la respuesta que se entrega al titular (qué se resolvió y cómo).' });
   expect(dobles.resolverSolicitudArco).not.toHaveBeenCalled();
@@ -109,7 +109,7 @@ it('resolver: el tenant sale de la SOLICITUD (no del listado ni del form) — ev
   dobles.requireSuperadmin.mockResolvedValue(undefined);
   dobles.resolverSolicitudArco.mockResolvedValue({ enviada: true });
   const pagina = await CompliancePage({ searchParams: Promise.resolve({}) });
-  const accion = buscar(pagina, FormaConAviso)[0].props.accion as AccionForma;
+  const accion = buscar(pagina, FormaBo)[0].props.accion as AccionForma;
   // La action hace su PROPIA lectura .maybeSingle() (tenant_id de la
   // solicitud) — se encadena aparte de la del render, con forma singular.
   dobles.from.mockReturnValueOnce(encadenar({ tenant_id: 't-1' }));
@@ -123,7 +123,7 @@ it('resolver: ADM-10 — una base caída leyendo la solicitud da un mensaje DIST
   dobles.from.mockReturnValue(encadenar([SOLICITUD_PENDIENTE]));
   dobles.requireSuperadmin.mockResolvedValue(undefined);
   const pagina = await CompliancePage({ searchParams: Promise.resolve({}) });
-  const accion = buscar(pagina, FormaConAviso)[0].props.accion as AccionForma;
+  const accion = buscar(pagina, FormaBo)[0].props.accion as AccionForma;
 
   // Sondeo directo de la action (que hace su PROPIA lectura .maybeSingle()):
   // se fuerza el error en esa lectura puntual, no en la del render.
@@ -144,7 +144,7 @@ it('resolver: un DatoInvalido del motor llega verbatim, no genérico', async () 
   dobles.requireSuperadmin.mockResolvedValue(undefined);
   dobles.resolverSolicitudArco.mockRejectedValueOnce(new DatoInvalido('El titular ya fue notificado hace menos de 24h.'));
   const pagina = await CompliancePage({ searchParams: Promise.resolve({}) });
-  const accion = buscar(pagina, FormaConAviso)[0].props.accion as AccionForma;
+  const accion = buscar(pagina, FormaBo)[0].props.accion as AccionForma;
   dobles.from.mockReturnValueOnce(encadenar({ tenant_id: 't-1' }));
   const r = await accion(null, fd({ solicitudId: 's-1', resolucion: 'Se le respondió por WhatsApp.' }));
   expect((r as { error: string }).error).toContain('notificado hace menos de 24h');
@@ -152,10 +152,10 @@ it('resolver: un DatoInvalido del motor llega verbatim, no genérico', async () 
 
 it('una solicitud ya resuelta NO ofrece el formulario de responder — muestra su resolución', async () => {
   dobles.from.mockReturnValue(encadenar([{ ...SOLICITUD_PENDIENTE, estado: 'resuelta', resolucion: 'Se le envió su expediente el 2-ene.' }]));
-  const pagina = await CompliancePage({ searchParams: Promise.resolve({}) });
+  const pagina = await CompliancePage({ searchParams: Promise.resolve({ vista: 'resueltas' }) });
   const html = (await import('react-dom/server')).renderToStaticMarkup(pagina);
   expect(html).toContain('Se le envió su expediente el 2-ene.');
-  expect(buscar(pagina, FormaConAviso)).toHaveLength(0);
+  expect(buscar(pagina, FormaBo)).toHaveLength(0);
 });
 
 it('A37-S05-04: si el WhatsApp NO salió, la pantalla lo dice (no afirma envío)', async () => {
@@ -163,7 +163,7 @@ it('A37-S05-04: si el WhatsApp NO salió, la pantalla lo dice (no afirma envío)
   dobles.requireSuperadmin.mockResolvedValue(undefined);
   dobles.resolverSolicitudArco.mockResolvedValue({ enviada: false, error: 'fuera de ventana' });
   const pagina = await CompliancePage({ searchParams: Promise.resolve({}) });
-  const accion = buscar(pagina, FormaConAviso)[0].props.accion as AccionForma;
+  const accion = buscar(pagina, FormaBo)[0].props.accion as AccionForma;
   dobles.from.mockReturnValueOnce(encadenar({ tenant_id: 't-1' }));
   const r = await accion(null, fd({ solicitudId: 's-1', resolucion: 'Se le envió su expediente completo.' }));
   expect((r as { ok: string }).ok).toContain('NO se pudo enviar por WhatsApp');
@@ -176,7 +176,7 @@ it('A37-S05-04: cancelación y oposición no ofrecen "Responder": enlazan a la b
     { ...SOLICITUD_PENDIENTE, id: 's-o', tipo: 'oposicion' },
   ]));
   const pagina = await CompliancePage({ searchParams: Promise.resolve({}) });
-  expect(buscar(pagina, FormaConAviso)).toHaveLength(0);
+  expect(buscar(pagina, FormaBo)).toHaveLength(0);
   const html = (await import('react-dom/server')).renderToStaticMarkup(pagina);
   expect(html).toContain('/dashboard/arco?tenant=t-1');
   expect(html).toContain('Ejecutar cancelación');
@@ -200,7 +200,7 @@ it('F7: una pendiente cuyo plazo ya pasó se marca «Vencida» y el formulario d
     const pagina = await CompliancePage({ searchParams: Promise.resolve({}) });
     const html = (await import('react-dom/server')).renderToStaticMarkup(pagina);
     expect(html).toContain('Vencida hace 22 días hábiles');
-    expect(buscar(pagina, FormaConAviso)).toHaveLength(1);
+    expect(buscar(pagina, FormaBo)).toHaveLength(1);
   } finally { vi.useRealTimers(); }
 });
 
@@ -222,11 +222,14 @@ it('F7: la pantalla no imprime nombres internos (tablas, plantillas ni variables
   expect(html).not.toMatch(/respuesta_arco|solicitud_arco|LIKIDA_/);
 });
 
-it('D11/D12 (auditoría 11-nov, F26): sin solicitudes la tira se dibuja con pista punteada (sin ceros) y el vacío vive DENTRO de una tarjeta', async () => {
+it('sin solicitudes no hay cifras en cero: el vacío lo dice y la pestaña se llama Cumplimiento', async () => {
   const html = (await import('react-dom/server')).renderToStaticMarkup(await CompliancePage({ searchParams: Promise.resolve({}) }));
-  expect(html).toContain('Vencen pronto');
-  expect(html).toContain('Sin solicitudes registradas');
-  expect(html).toContain('data-estado="vacio"');
-  expect(html).toMatch(/rv-tarjeta[\s\S]*Ninguna solicitud ARCO registrada/);
-  expect(html).toContain('Privacidad'); // Fase 4f: cada pestaña se titula con su nombre en rutas.ts (como Cobranza y Soporte).
+  expect(html).toContain('Ninguna solicitud ARCO registrada');
+  expect(html).not.toContain('class="kpi"');
+  expect(html).toContain('Cumplimiento');
+});
+
+it('las obligaciones sin flujo construido dicen «Sin medición», nunca un verde de cortesía', async () => {
+  const html = (await import('react-dom/server')).renderToStaticMarkup(await CompliancePage({ searchParams: Promise.resolve({ vista: 'obligaciones' }) }));
+  expect((html.match(/Sin medici/g) ?? []).length).toBeGreaterThanOrEqual(2);
 });

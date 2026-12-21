@@ -4,7 +4,6 @@ import { detalleLatidos } from '@/lib/admin/salud';
 import { logger } from '@/lib/logger';
 import { VistaCrons } from './vista';
 import { getT } from '@/lib/i18n/servidor';
-import '../compacto-lote-a.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +17,7 @@ export default async function CronsPage() {
   // A37-S05-01/S06-01: puerta propia; el layout puede no ejecutarse en una petición RSC parcial.
   await requireSuperadmin();
   const { t, idioma } = await getT('admin_sistema');
+  const { t: tb } = await getT('admin_bo');
   // El `.catch(() => null)` de la casa: `null` significa «no se pudo leer», y
   // la vista lo DICE. Lo que no se hace es devolver una tabla vacía — una
   // tabla de renglones grises se leería como relojes tranquilos, que es la
@@ -27,10 +27,10 @@ export default async function CronsPage() {
     return null;
   });
 
-  return <VistaCrons latidos={latidos} t={t} idioma={idioma} />;
+  return <VistaCrons latidos={latidos} t={t} tb={tb} idioma={idioma} />;
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getT('admin_sistema');
-  return { title: t('crons.relojes') };
+  const { t } = await getT('admin_bo');
+  return { title: t('tab.tareas') };
 }

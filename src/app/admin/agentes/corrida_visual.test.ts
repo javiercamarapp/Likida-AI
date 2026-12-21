@@ -25,11 +25,9 @@ describe('Última corrida del catálogo de agentes', () => {
   it('la pantalla ya no pinta la fecha con un chip de tono por antigüedad ni «Insumos» como botón', () => {
     const src = readFileSync(new URL('./contenido.tsx', import.meta.url), 'utf8');
     expect(src).not.toContain('tonoPorAntiguedad');
-    // «Vista rápida» (ghost) y el pie del cajón sí son enlaces; «Insumos» no es un botón suelto en la fila.
-    expect(src).toContain('agentes_contenido.vista_rapida');
-    // «Insumos» ya no es un enlace suelto por fila: vive con Configurar y Apagar en el menú «⋯» de la fila (AccionesAgente).
-    expect(src).toContain('AccionesAgente');
-    expect(src).toContain('etiquetaInsumos');
+    // «Insumos» no es un botón suelto por fila: vive en el pie del cajón del agente.
+    expect(src.match(/insumosDe\(/g)?.length).toBe(1);
+    expect(src).toContain('CajonUrl');
   });
 
   it('un agente SIN corridas es neutro (null), no un falso «No se pudo leer»; un fallo real de la consulta sí es error', async () => {

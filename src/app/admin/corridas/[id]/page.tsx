@@ -1,4 +1,4 @@
-import { uniformes } from '@/app/admin/cifras-uniformes';
+import { Fragment } from 'react';
 import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { notFound } from 'next/navigation';
@@ -6,21 +6,17 @@ import { trazaDeCorrida, type TrazaCorrida } from '@/lib/admin/corridas-cruzadas
 import { fechaHoraMx, numero } from '@/lib/formato';
 import { usd } from '@/lib/utils';
 import { valorLegible } from '../../valor-legible';
-import { Aviso, BotonEnlace, EstadoError, StatusChip, Tarjeta, type TonoEstado } from '../../../ui-v2/componentes';
-import type { ComponentProps } from 'react';
-import { EsqueletoFicha } from '../../../ui-v2/esqueletos';
+import { BotonEnlace, EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, SinDato, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { etiquetaContadorVigia, etiquetaInterruptor } from '../../observabilidad/etiquetas';
-import '../../sistema.css';
 import { getT } from '@/lib/i18n/servidor';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
-import { rico } from '@/lib/i18n/rico';
 
 export const dynamic = 'force-dynamic';
 
-const chipTr = (t: TSistema = T_SISTEMA_ES): Record<string, { tono: TonoEstado; etiqueta: string }> => ({
+const chipTr = (t: TSistema = T_SISTEMA_ES): Record<string, { tono: TonoInsignia; etiqueta: string }> => ({
   ok: { tono: 'ok', etiqueta: 'OK' },
-  parcial: { tono: 'warn', etiqueta: t('observabilidad.parcial') },
-  fallo: { tono: 'bad', etiqueta: t('observabilidad.fallo') },
+  parcial: { tono: 'alerta', etiqueta: t('observabilidad.parcial') },
+  fallo: { tono: 'critico', etiqueta: t('observabilidad.fallo') },
 });
 
 const disparo = (t: TSistema = T_SISTEMA_ES): Record<string, string> => ({
@@ -56,6 +52,7 @@ export default async function TrazaCorridaPage({
   params: Promise<{ id: string }>;
 }) {
   const { t, idioma } = await getT('admin_sistema');
+  const { t: tb } = await getT('admin_bo');
   // A37-S05-01/S06-01: puerta propia; el layout puede no ejecutarse en una petición RSC parcial.
   await requireSuperadmin();
   const { id } = await params;
@@ -72,85 +69,58 @@ export default async function TrazaCorridaPage({
   if (traza === null) notFound();
 
   const c = traza?.corrida;
-  const chip = c ? (chipTr(t)[c.estado] ?? { tono: 'neutral' as TonoEstado, etiqueta: c.estado }) : null;
+  const chip = c ? (chipTr(t)[c.estado] ?? { tono: 'gris' as TonoInsignia, etiqueta: c.estado }) : null;
   const flota = c ? (c.tenantNombre ?? (c.tenantId === null ? t('observabilidad.likida_negocio') : '—')) : '—';
-  const volver = { href: '/admin/corridas', etiqueta: t('corridas_id.volver_a_corridas') };
   const titulo = c ? t('corridas_id.traza', { agente: etiquetaInterruptor(`agente:${c.agente}`, t) }) : t('corridas_id.traza_de_la_corrida');
-  const apoyo = c ? `${flota} · ${fechaHoraMx(c.inicio, idioma)}` : undefined;
+  const volver = <BotonEnlace href="/admin/corridas">{t('corridas_id.volver_a_corridas')}</BotonEnlace>;
 
-  // Lectura caída: el MISMO esqueleto, sin cifras ni bloques (la lectura caída se dice, no se pinta como una traza vacía).
+  // Lectura caída: se dice, no se pinta como una traza vacía.
   if (traza === undefined || !c) {
     return (
-      <PantallaCorrida titulo={titulo} apoyo={apoyo} volver={volver}>
-        <EstadoError reintentar>{t('corridas_id.no_se_pudo_leer_la_corrida')}</EstadoError>
-      </PantallaCorrida>
+      <Tarjeta titulo={titulo} accion={volver}><Vacio titulo={tb('comun.no_se_pudo_leer')} sub={t('corridas_id.no_se_pudo_leer_la_corrida')} icono="alert" /></Tarjeta>
     );
   }
 
   const { costo, costoNoDisponible } = traza;
   const resumen = c.resumen ? Object.entries(c.resumen).map(([k, v]) => [etiquetaContadorVigia(k, t), valorLegible(v)] as const).filter((p): p is readonly [string, string] => p[1] !== null) : [];
+  const sinDato = <SinDato texto={tb('comun.sin_dato')} />;
   return (
-    <PantallaCorrida
-      titulo={titulo}
-      apoyo={apoyo}
-      volver={volver}
-      chips={chip ? <li><StatusChip tono={chip.tono}>{chip.etiqueta}</StatusChip></li> : null}
-      etiquetaCifras={t('corridas_id.la_corrida_en_cifras')}
-      cifras={uniformes([
-        // NULL ≠ 0: una corrida que no se mide en tareas dice «—», no 0/0.
-        { etiqueta: t('observabilidad.tareas'), valor: c.tareasHechas !== null && c.tareasTotal !== null ? `${c.tareasHechas} de ${c.tareasTotal}` : null, estado: c.tareasHechas !== null && c.tareasTotal !== null ? 'ok' : 'vacio', mensaje: t('corridas_id.esta_corrida_no_mide_tareas') },
-        { etiqueta: t('observabilidad.duracion'), valor: c.fin === null ? null : duracion(c.duracionMs), estado: c.fin === null ? 'vacio' : 'ok', mensaje: t('corridas_id.sin_fin_registrado') },
-        costo
-          ? { etiqueta: t('corridas_id.costo_de_ia_en_la_ventana'), valor: usd(costo.costoUsd), nota: t('corridas_id.correlacion_por_tiempo_no_un_cruce') }
-          : { etiqueta: t('corridas_id.costo_de_ia_en_la_ventana'), valor: null, estado: 'vacio', mensaje: t('corridas_id.no_se_puede_correlacionar') },
-      ])}
-      /* El motivo YA redactado para una persona — nunca el stack. */
-      avisos={c.error ? <Aviso tono="error" titulo={t('corridas_id.por_que_fallo')}>{c.error}</Aviso> : null}
-      bloques={[
-        <Tarjeta key="corrida" titulo={t('corridas_id.la_corrida')}>
-          <ul className="adm-sis-lista">
-            <li>{rico(t('corridas_id.e0_agente_e0'), { e0: (x) => <span>{x}</span> })}<span>{etiquetaInterruptor(`agente:${c.agente}`, t)}</span></li>
-            <li>{rico(t('corridas_id.e0_flota_e0'), { e0: (x) => <span>{x}</span> })}<span>{flota}</span></li>
-            <li>{rico(t('corridas_id.e0_disparo_e0'), { e0: (x) => <span>{x}</span> })}<span>{disparo(t)[c.disparo] ?? c.disparo}</span></li>
-            <li>{rico(t('corridas_id.e0_inicio_e0'), { e0: (x) => <span>{x}</span> })}<span>{fechaHoraMx(c.inicio, idioma)}</span></li>
-            <li><span>{t('corridas_id.fin')}</span><span>{c.fin ? fechaHoraMx(c.fin, idioma) : t('corridas_id.sin_fin_registrado_2')}</span></li>
-          </ul>
-          {resumen.length > 0 ? (
-            <>
-              <h3 className="adm-sis-titulo">{t('corridas_id.resumen_de_la_corrida')}</h3>
-              <ul className="adm-sis-lista">
-                {resumen.map(([k, v]) => <li key={k}><span>{k}</span><span className="adm-sis-dato">{v}</span></li>)}
-              </ul>
-            </>
-          ) : null}
-        </Tarjeta>,
-        /* ── El costo de IA, con su supuesto a la vista ── */
-        <Tarjeta key="costo" titulo={t('corridas_id.costo_de_ia_en_la_ventana_2')} estado={costo ? 'ok' : 'vacio'} mensaje={t('corridas_id.no_se_puede_correlacionar_2')} detalle={costoNoDisponible ?? t('corridas_id.el_costo_de_esta_corrida_no')}>
-          {costo ? (
-            <ul className="adm-sis-lista">
-                <li>{rico(t('corridas_id.e0_llamadas_al_modelo_e0'), { e0: (x) => <span>{x}</span> })}<span>{numero(costo.llamadas, idioma)}</span></li>
-                <li>{rico(t('corridas_id.e0_tokens_entrada_salida_e0_e1', { numero: numero(costo.tokensIn, idioma), numero2: numero(costo.tokensOut, idioma) }), { e0: (x) => <span>{x}</span>, e1: (x) => <span>{x}</span> })}</li>
-            </ul>
-          ) : null}
-        </Tarjeta>,
-      ]}
-    >
-      {/* ── A dónde seguir desde aquí ── */}
-      <Tarjeta titulo={t('corridas_id.seguir_la_pista')}>
-        <div className="adm-sis-acciones">
-          {c.tenantId !== null ? (
-            <BotonEnlace href={`/dashboard?tenant=${c.tenantId}&rol=flota_admin`} variante="secondary" tamano="sm">{t('corridas_id.abrir_el_panel_de_esta_flota')}</BotonEnlace>
-          ) : null}
-          <BotonEnlace href="/admin/conversaciones" variante="secondary" tamano="sm">{t('whatsapp_infra.conversaciones_de_whatsapp')}</BotonEnlace>
-        </div>
-      </Tarjeta>
-    </PantallaCorrida>
+    <>
+      <EncabezadoPagina
+        titulo={titulo} sub={`${flota} · ${fechaHoraMx(c.inicio, idioma)}`}
+        acciones={(
+          <>
+            {chip ? <Insignia tono={chip.tono}>{chip.etiqueta}</Insignia> : null}
+            {c.tenantId !== null ? <BotonEnlace href={`/dashboard?tenant=${c.tenantId}&rol=flota_admin`} icono="truck">{t('corridas_id.abrir_el_panel_de_esta_flota')}</BotonEnlace> : null}
+            {volver}
+          </>
+        )}
+      />
+      {/* El motivo YA redactado para una persona, nunca el stack. */}
+      {c.error ? <Tarjeta variante="soft" titulo={t('corridas_id.por_que_fallo')} clase="mb"><p>{c.error}</p></Tarjeta> : null}
+      <FilaKpi columnas={3}>
+        {/* NULL no es 0: una corrida que no se mide en tareas dice «sin dato», no 0/0. */}
+        <Kpi etiqueta={t('observabilidad.tareas')} valor={c.tareasHechas !== null && c.tareasTotal !== null ? t('corridas.tareas_de_total', { hechas: c.tareasHechas, total: c.tareasTotal }) : sinDato} sub={c.tareasTotal === null || c.tareasHechas === null ? t('corridas_id.esta_corrida_no_mide_tareas') : undefined} />
+        <Kpi etiqueta={t('observabilidad.duracion')} valor={c.fin === null ? sinDato : duracion(c.duracionMs)} />
+        <Kpi etiqueta={t('corridas_id.costo_de_ia_en_la_ventana')} valor={costo ? usd(costo.costoUsd) : sinDato} sub={costo ? t('corridas_id.correlacion_por_tiempo_no_un_cruce') : (costoNoDisponible ?? t('corridas_id.el_costo_de_esta_corrida_no'))} />
+      </FilaKpi>
+      <Rejilla cols="g2">
+        <Tarjeta titulo={t('corridas_id.la_corrida')}>
+          <dl className="kv">
+            <dt>{t('observabilidad.agente')}</dt><dd>{etiquetaInterruptor(`agente:${c.agente}`, t)}</dd>
+            <dt>{t('observabilidad.flota')}</dt><dd>{flota}</dd>
+            <dt>{tb('sal.disparo')}</dt><dd>{disparo(t)[c.disparo] ?? c.disparo}</dd>
+            <dt>{t('observabilidad.inicio')}</dt><dd>{fechaHoraMx(c.inicio, idioma)}</dd>
+            <dt>{t('corridas_id.fin')}</dt><dd>{c.fin ? fechaHoraMx(c.fin, idioma) : t('corridas_id.sin_fin_registrado_2')}</dd>
+            {costo ? <><dt>{tb('sal.llamadas')}</dt><dd>{numero(costo.llamadas, idioma)}</dd><dt>{tb('sal.tokens')}</dt><dd>{numero(costo.tokensIn, idioma)} / {numero(costo.tokensOut, idioma)}</dd></> : null}
+          </dl>
+        </Tarjeta>
+        <Tarjeta titulo={t('corridas_id.resumen_de_la_corrida')}>
+          {resumen.length > 0 ? <dl className="kv">{resumen.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl> : <Vacio titulo={tb('sal.sin_resumen')} icono="doc" />}
+        </Tarjeta>
+      </Rejilla>
+    </>
   );
-}
-
-function PantallaCorrida(props: ComponentProps<typeof EsqueletoFicha>) {
-  // La cifra sin dato conserva la escala de la tira (26/700), como Rovaq: `adm-escala-kpi` (sistema.css) solo cambia el tamaño del «—».
-  return <div className="adm-escala-kpi"><EsqueletoFicha {...props} /></div>;
 }
 
 export async function generateMetadata(): Promise<Metadata> {

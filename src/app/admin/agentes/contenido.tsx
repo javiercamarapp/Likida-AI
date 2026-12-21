@@ -1,4 +1,3 @@
-import { uniformes } from '@/app/admin/cifras-uniformes';
 import {
   listarAgentes, DEPARTAMENTOS, ESTADOS_AGENTE, type AgenteDefinido,
 } from '@/lib/likida/agentes/definiciones';
@@ -13,18 +12,19 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { usd } from '@/lib/utils';
 import { fechaHoraMx } from '@/lib/formato';
 import { ahoraMs } from '@/lib/saludo';
-import {
-  Aviso, BarraFiltros, BotonEnlace, Chip, FiltroOpciones, StatusChip, Tarjeta,
-  type OpcionFiltro, type ResultadoAccion, type TonoEstado,
-} from '@/app/ui-v2/componentes';
-import { TablaLista, type ColumnaTabla } from '@/app/ui-v2/datos';
-import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { AccionesAgente } from './acciones-agente';
+import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import { Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Tabla, Tarjeta, Vacio, BotonEnlace, type FilaTabla, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { getT } from '@/lib/i18n/servidor';
+import { etiquetaInterruptor } from '../observabilidad/etiquetas';
+import { CifraBo } from '../bo/cifra-bo';
+import { CajonUrl } from '../bo/capas-bo';
+import { FiltrosBo } from '../bo/filtros-bo';
+import { conParams, PestanasBo } from '../bo/piezas-bo';
+import { BotonConfigurar, BotonPalanca } from './acciones-agente';
 import { corridaDe, haceTiempo, leerCorridas, resultadoCorrida } from './corrida-visual';
-import '../resumen.css';
-import './agentes.css';
-import '../compacto-lote-a.css';
+import '../bo/bo.css';
+
+const TONO: Record<(typeof TONO_ESTADO_REAL)[EstadoReal], TonoInsignia> = { ok: 'ok', warn: 'alerta', bad: 'critico', neutral: 'gris', muted: 'gris' };
 
 /** Apagar/encender la palanca de un agente, desde su propia fila (siempre con motivo). */
 export type AccionPalanca = (previo: ResultadoAccion, fd: FormData) => Promise<ResultadoAccion>;
@@ -67,11 +67,11 @@ interface Fila { a: AgenteDefinido; real: EstadoReal; motivo: string | null; cor
 /** El contenido REAL del panel, exportado aparte: la puerta vive en page.tsx y el preview monta ESTO. Las server actions llegan por props. */
 export async function PanelAgentesContenido({ accionPalanca, accionConfig, params = {} }: {
   accionPalanca: AccionPalanca; accionConfig: AccionConfig;
-  /** Los parámetros de la URL: `pag` (página de 25), `ver` (el agente del cajón de vista rápida), `estado` y `depto` (los filtros) y
-   *  `todos=1` (la tabla completa en vez de «los que corren o piden acción» + el resto plegado por departamento). */
-  params?: { pag?: string; ver?: string; estado?: string; depto?: string; todos?: string };
+  /** De la dirección: `ver` (el agente del cajón), `estado` y `depto` (los filtros) y `todos=1` (la lista completa, no solo los que corren). */
+  params?: { ver?: string; estado?: string; depto?: string; todos?: string };
 }) {
-  const { t, tp } = await getT('admin_agentes');
+  const { t } = await getT('admin_agentes');
+  const { t: tb } = await getT('admin_bo');
   const { t: ts } = await getT('admin_sistema');
   const ahora = ahoraMs();
   const { t: tr } = await getT('agentes');
@@ -119,11 +119,11 @@ export async function PanelAgentesContenido({ accionPalanca, accionConfig, param
   // Filtros (barra BF de la plantilla TM): estado real y departamento, por la URL. Un valor que no existe no filtra (cae a «Todos»).
   const estadoFiltro = (Object.keys(TONO_ESTADO_REAL) as EstadoReal[]).find((e) => e === params.estado) ?? '';
   const deptoFiltro = DEPARTAMENTOS.find((d) => d.valor === params.depto)?.valor ?? '';
-  const opcionesEstado: OpcionFiltro[] = [
+  const opcionesEstado = [
     { valor: '', rotulo: t('agentes_contenido.bf_todos') },
     ...(Object.keys(TONO_ESTADO_REAL) as EstadoReal[]).filter((e) => vivos.some((f) => f.real === e)).map((e) => ({ valor: e, rotulo: rotuloEstadoRealTr(e, ts) })),
   ];
-  const opcionesDepto: OpcionFiltro[] = [
+  const opcionesDepto = [
     { valor: '', rotulo: t('agentes_contenido.bf_todos_d') },
     ...DEPARTAMENTOS.filter((d) => vivos.some((f) => f.a.departamento === d.valor)).map((d) => ({ valor: d.valor as string, rotulo: d.rotulo as string })),
   ];
@@ -136,256 +136,127 @@ export async function PanelAgentesContenido({ accionPalanca, accionConfig, param
     .map((f, i) => ({ f, i, d: rotuloDepto.get(f.a.departamento) ?? f.a.departamento }))
     .sort((x, y) => x.d.localeCompare(y.d, 'es') || x.i - y.i)
     .map((x) => x.f);
-  // Vista por omisión (fase 6b): arriba solo los que corren de verdad (runner o su propio cron) y los bloqueados que piden acción
-  // (bandeja o sin tope); el resto se pliega por departamento. Con un filtro o «Ver los N», la tabla completa como antes.
+  // Por omisión, solo los que corren de verdad (runner o su propio cron) y los que piden acción; con un filtro o «Todos», la lista completa.
   const todos = params.todos === '1';
-  const tablaCompleta = todos || nFiltros > 0;
-  const enMarcha = (r: EstadoReal): boolean => r === 'corriendo' || r === 'fuera_del_runner' || r === 'bloqueado_bandeja' || r === 'sin_presupuesto';
-  const filasActivas = filasVista.filter((f) => enMarcha(f.real));
-  const gruposResto = (() => {
-    const m = new Map<string, Fila[]>();
-    for (const f of filasVista) {
-      if (enMarcha(f.real)) continue;
-      const d = rotuloDepto.get(f.a.departamento) ?? f.a.departamento;
-      m.set(d, [...(m.get(d) ?? []), f]);
-    }
-    return [...m.entries()];
-  })();
-  const paramsUrl = { pag: params.pag, estado: estadoFiltro || undefined, depto: deptoFiltro || undefined, todos: todos ? '1' : undefined };
-  const qBase = { ...(params.pag ? { pag: params.pag } : {}), ...(estadoFiltro ? { estado: estadoFiltro } : {}), ...(deptoFiltro ? { depto: deptoFiltro } : {}), ...(todos ? { todos: '1' } : {}) };
+  const enMarcha = (r: EstadoReal): boolean => r === 'corriendo' || r === 'fuera_del_runner' || r === 'bloqueado_bandeja' || r === 'sin_presupuesto' || r === 'apagado';
+  const visibles = todos || nFiltros > 0 ? filasVista : filasVista.filter((f) => enMarcha(f.real));
+  const base = { estado: estadoFiltro || undefined, depto: deptoFiltro || undefined, todos: todos ? '1' : undefined };
+  const sinDato = tb('comun.sin_dato');
 
-  // Éxito global de 30 días: suma de las corridas de TODOS los agentes que reportó la RPC (null = no se pudo leer; sin corridas = vacío, no 0 %).
-  const exitoGlobal = (() => {
-    if (exito === null) return null;
-    let ok = 0; let total = 0;
-    for (const e of exito.values()) { ok += e.ok; total += e.total; }
-    return total > 0 ? { ok, total } : null;
-  })();
-  const columnas: ColumnaTabla<Fila>[] = [
-    {
-      id: 'agente', titulo: t('agentes_contenido.agente'), principal: true,
-      celda: ({ a }) => {
-        const e = exito?.get(a.id);
-        const pct = e && e.total > 0 ? t('agentes_contenido.de_exito', { Math: Math.round((e.ok / e.total) * 100), total: e.total }) : exito === null ? t('agentes_contenido.exito_sin_dato') : t('agentes_contenido.sin_corridas_en_30');
-        const costo = consumo === null ? t('agentes_contenido.costo_sin_dato') : (costoDe.get(a.id) ?? 0) > 0 ? t('agentes_contenido.en_30_dias', { costoDe: usd(costoDe.get(a.id) ?? 0) }) : t('agentes_contenido.sin_costo_medido');
-        const tope = a.presupuestoDiaUsd === null ? t('agentes_contenido.sin_tope_declarado') : t('agentes_contenido.dia', { presupuestoDiaUsd: usd(a.presupuestoDiaUsd) });
-        // Una sola línea de apoyo (departamento y éxito); modelo, tope y costo van en el tooltip y en «Configurar», no en cada fila.
-        return (
-          <span title={`${a.modeloRol ?? t('agentes_contenido.modelo_sin_declarar')} · ${tope} · ${costo}`}>
-            <strong>{a.nombre}</strong>
-            <span className="rv-agente-sub">{rotuloDepto.get(a.departamento) ?? a.departamento} · {pct}</span>
-          </span>
-        );
-      },
-    },
-    {
-      id: 'estado', titulo: t('agentes_contenido.estado_real'),
-      // Solo el chip: el motivo (la misma frase larga en 30 filas) se dice UNA vez en el aviso de arriba; aquí queda en el título del chip.
-      celda: ({ a, real, motivo }) => (
-        <>
-          <span title={motivo && (real === 'bloqueado_bandeja' || real === 'parado') ? motivo : undefined}>
-            <StatusChip tono={TONO_ESTADO_REAL[real] as TonoEstado}>{rotuloEstadoRealTr(real, ts)}</StatusChip>
-          </span>
-          {a.experimental ? <Chip>{t('agentes_contenido.experimental')}</Chip> : null}
-        </>
-      ),
-    },
-    {
-      id: 'corrida', titulo: t('agentes_contenido.ultima_corrida'),
-      celda: ({ a, corrida }) => corrida === 'error'
-        ? <span className="rv-agente-nowrap">{t('agentes_contenido.no_se_pudo_leer')}</span>
-        : corrida === null
-          ? <span className="rv-agente-nowrap">{a.estado === 'vivo' ? t('agentes_contenido.sin_corridas_todavia') : t('agentes_contenido.no_corre_en_el')}</span>
-          : (
-            <>
-              <span className="rv-agente-fecha">{fechaHoraMx(corrida.inicio)}</span>
-              {(() => {
-                const r = resultadoCorrida(corrida.estado, tr);
-                return (
-                  <span className="rv-agente-sub rv-agente-resultado">
-                    {r.tono ? <StatusChip tono={r.tono}>{r.texto}</StatusChip> : r.texto}
-                    <span> · {haceTiempo(corrida.inicio, ahora, tr)}</span>
-                  </span>
-                );
-              })()}
-            </>
-          ),
-    },
-    {
-      id: 'autonomia', titulo: t('agentes_contenido.autonomia'),
-      celda: ({ a }) => {
-        const n = autonomiaDe(a.id);
-        return <span className="rv-agente-nowrap">{`${n.nivel} · ${nombreNivelTr(n.nivel, ts)}`}</span>;
-      },
-    },
-    {
-      id: 'palanca', titulo: t('agentes_contenido.kill_switch'),
-      celda: ({ a, apagado }) => a.estado !== 'vivo'
-        ? <span className="rv-agente-nowrap">—</span>
-        : apagado === null
-          ? <span className="rv-agente-nowrap">{t('agentes_contenido.no_se_pudo_leer')}</span>
-          : apagado === undefined
-            ? <span className="rv-agente-nowrap" title={t('pul9.sin_palanca_tip')}>—</span>
-            : <StatusChip tono={apagado ? 'bad' : 'ok'}>{apagado ? t('agentes_contenido.chip_apagado') : t('agentes_contenido.chip_encendido')}</StatusChip>,
-    },
-    {
-      id: 'acciones', titulo: t('agentes_contenido.acciones'), alinear: 'der', tituloOculto: true,
-      celda: ({ a, apagado }) => (
-        <span className="rv-agente-acciones">
-          <BotonEnlace href={`/admin/agentes?${new URLSearchParams({ ...qBase, ver: a.id })}`} variante="ghost" tamano="sm">{t('agentes_contenido.vista_rapida')}</BotonEnlace>
-          <AccionesAgente
-            id={a.id} nombre={a.nombre} palanca={`agente:${a.id}`}
-            apagado={a.estado === 'vivo' && typeof apagado === 'boolean' ? apagado : null}
-            accionPalanca={accionPalanca} accionConfig={accionConfig} estados={estadosRotulo}
-            actual={{
-              estado: a.estado, runnerHabilitado: a.runnerHabilitado,
-              presupuestoDiaUsd: a.presupuestoDiaUsd, modeloRol: a.modeloRol,
-            }}
-            etiquetaInsumos={insumosPendientes === null ? t('agentes_contenido.insumos_2') : (insumosPendientes.get(a.id) ?? 0) > 0 ? t('agentes_contenido.insumos', { insumosPendientes: insumosPendientes.get(a.id) ?? 0 }) : t('agentes_contenido.insumos_2')}
-          />
-        </span>
-      ),
-    },
-  ];
+  // Éxito global de 30 días: suma de las corridas de TODOS los agentes que reportó la RPC (sin corridas = sin dato, no 0 %).
+  const suma = [...(exito?.values() ?? [])].reduce((x, e) => ({ ok: x.ok + e.ok, total: x.total + e.total }), { ok: 0, total: 0 });
 
-  const posicion = params.ver ? filasVista.findIndex((f) => f.a.id === params.ver) : -1;
-  const sel = posicion >= 0 ? filasVista[posicion] : null;
-  const qCerrar = new URLSearchParams(qBase).toString();
-  const hrefCerrar = qCerrar ? `/admin/agentes?${qCerrar}` : '/admin/agentes';
+  const filaDe = ({ a, real, motivo, corrida, apagado }: Fila): FilaTabla => {
+    const e = exito?.get(a.id);
+    const pct = e && e.total > 0 ? t('agentes_contenido.de_exito', { Math: Math.round((e.ok / e.total) * 100), total: e.total }) : exito === null ? t('agentes_contenido.exito_sin_dato') : t('agentes_contenido.sin_corridas_en_30');
+    const res = corrida !== null && corrida !== 'error' ? resultadoCorrida(corrida.estado, tr) : null;
+    return {
+      clave: a.id, href: conParams('/admin/agentes', base, { ver: a.id }),
+      celdas: [
+        <span key="a" className="bo-dos"><b>{a.nombre}</b><span className="muted sm">{rotuloDepto.get(a.departamento) ?? a.departamento} · {pct}</span></span>,
+        <span key="e" className="bo-dos">
+          <span className="row"><Insignia tono={TONO[TONO_ESTADO_REAL[real]]}>{rotuloEstadoRealTr(real, ts)}</Insignia>{a.experimental ? <Insignia>{t('agentes_contenido.experimental')}</Insignia> : null}</span>
+          {motivo && (real === 'bloqueado_bandeja' || real === 'parado') ? <span className="muted sm">{motivo}</span> : null}
+        </span>,
+        corrida === 'error' ? t('agentes_contenido.no_se_pudo_leer') : corrida === null ? t('agentes_contenido.sin_corridas_todavia') : (
+          <span key="c" className="bo-dos">{fechaHoraMx(corrida.inicio)}<span className="muted sm">{res?.texto} · {haceTiempo(corrida.inicio, ahora, tr)}</span></span>
+        ),
+        consumo === null ? sinDato : usd(costoDe.get(a.id) ?? 0),
+        // `null` = no se pudo leer; `undefined` = sin palanca. Nunca se ofrece mover una palanca cuyo estado no se conoce.
+        apagado === null ? t('agentes_contenido.no_se_pudo_leer') : apagado === undefined ? <span key="p" className="muted" title={t('pul9.sin_palanca_tip')}>—</span>
+          : <Insignia key="p" tono={apagado ? 'critico' : 'ok'}>{apagado ? t('agentes_contenido.chip_apagado') : t('agentes_contenido.chip_encendido')}</Insignia>,
+        <span key="x" className="row bo-acciones">
+          <BotonConfigurar id={a.id} nombre={a.nombre} accion={accionConfig} estados={estadosRotulo} actual={{ estado: a.estado, runnerHabilitado: a.runnerHabilitado, presupuestoDiaUsd: a.presupuestoDiaUsd, modeloRol: a.modeloRol }} />
+          {typeof apagado === 'boolean' ? <BotonPalanca palanca={`agente:${a.id}`} nombre={a.nombre} apagado={apagado} accion={accionPalanca} /> : null}
+        </span>,
+      ],
+    };
+  };
+
+  // Las palancas que no son de un agente vivo de la tabla (la global, y cualquiera que siga apagada aunque su agente ya no corra).
+  const deVivos = new Set(vivos.map((f) => `agente:${f.a.id}`));
+  const otras = (interruptores ?? []).filter((i) => i.id === 'global' || (i.apagado && !deVivos.has(i.id)));
+
+  const sel = params.ver ? filas.find((f) => f.a.id === params.ver && f.a.estado === 'vivo') ?? null : null;
   const exitoSel = sel ? exito?.get(sel.a.id) : undefined;
+  const insumosDe = (id: string) => ((insumosPendientes?.get(id) ?? 0) > 0 ? t('agentes_contenido.insumos', { insumosPendientes: insumosPendientes?.get(id) ?? 0 }) : t('agentes_contenido.insumos_2'));
 
   return (
-    <EsqueletoTablaMaestra
-      area={t('agentes_contenido.agentes')}
-      filtros={(
-        <BarraFiltros accion="/admin/agentes" enLinea etiqueta={t('agentes_contenido.bf_filtros')} nActivos={nFiltros} limpiarHref="/admin/agentes">
-          <FiltroOpciones etiqueta={t('agentes_contenido.bf_estado')} nombre="estado" valor={estadoFiltro} opciones={opcionesEstado} />
-          <FiltroOpciones etiqueta={t('agentes_contenido.bf_depto')} nombre="depto" valor={deptoFiltro} opciones={opcionesDepto} />
-        </BarraFiltros>
-      )}
-      titulo={t('agentes_contenido.agentes')}
-      apoyo={parados === null || interruptores === null ? t('agentes_contenido.que_agentes_hay_cuales') : t('agentes_contenido.frase_hoy', { corriendo, vivos: vivos.length, detenidos: bloqueados + parados72 + (apagados ?? 0) })}
-      vistaRapida={sel ? (
-        <CajonVistaRapida
-          titulo={sel.a.nombre} subtitulo={t('agentes_contenido.vr_subtitulo', { n: posicion + 1, total: filasVista.length })} hrefCerrar={hrefCerrar}
-          cifras={[
-            { etiqueta: t('agentes_contenido.estado_real'), valor: rotuloEstadoRealTr(sel.real, ts) },
-            { etiqueta: t('agentes_contenido.autonomia'), valor: `${autonomiaDe(sel.a.id).nivel}` },
-            { etiqueta: t('agentes_contenido.vr_exito'), valor: exitoSel && exitoSel.total > 0 ? `${Math.round((exitoSel.ok / exitoSel.total) * 100)} %` : '—' },
-            { etiqueta: t('agentes_contenido.costo_de_ia_30'), valor: consumo === null ? '—' : usd(costoDe.get(sel.a.id) ?? 0) },
-          ]}
-          pie={<BotonEnlace variante="primary" href={`/admin/agentes/${sel.a.id}/insumos`}>{t('agentes_contenido.vr_abrir')}</BotonEnlace>}
-        >
-          <p className="rv-agente-sub">{sel.a.descripcion || t('agentes_contenido.vr_sin_descripcion')}</p>
-          <p className="rv-agente-sub">{sel.a.modeloRol ?? t('agentes_contenido.vr_modelo_sin_declarar')} · {sel.a.presupuestoDiaUsd === null ? t('agentes_contenido.sin_tope_declarado') : t('agentes_contenido.dia', { presupuestoDiaUsd: usd(sel.a.presupuestoDiaUsd) })}</p>
-        </CajonVistaRapida>
-      ) : null}
-      avisos={parados === null ? (
-        <Aviso tono="warn">{t('agentes_contenido.no_se_pudo_leer_2')}</Aviso>
+    <>
+      <EncabezadoPagina
+        titulo={tb('tab.agentes')}
+        sub={parados === null || interruptores === null ? t('agentes_contenido.que_agentes_hay_cuales') : t('agentes_contenido.frase_hoy', { corriendo, vivos: vivos.length, detenidos: bloqueados + parados72 + (apagados ?? 0) })}
+      />
+      <PestanasBo grupo="salud" activa="/admin/agentes" t={tb} />
+      <FilaKpi>
+        <Kpi etiqueta={t('agentes_contenido.corriendo_de_verdad')} valor={<CifraBo valor={parados === null || interruptores === null ? null : corriendo} sinDato={sinDato} />} sub={t('agentes_contenido.de_vivos', { n: vivos.length })} />
+        <Kpi etiqueta={t('agentes_contenido.bloqueados_o_parados')} valor={<CifraBo valor={parados === null ? null : bloqueados + parados72} sinDato={sinDato} />} sub={t('agentes_contenido.h_sin_correr_o', { umbralHoras: parados?.umbralHoras ?? 72 })} />
+        <Kpi etiqueta={t('agentes_contenido.apagados')} valor={<CifraBo valor={apagados} sinDato={sinDato} />} />
+        <Kpi etiqueta={t('agentes_contenido.kpi_exito')} valor={<CifraBo valor={suma.total > 0 ? (suma.ok / suma.total) * 100 : null} formato="pct" sinDato={sinDato} />} sub={suma.total > 0 ? t('agentes_contenido.kpi_exito_nota', suma) : exito === null ? undefined : t('agentes_contenido.kpi_exito_sin')} />
+      </FilaKpi>
+      {parados === null ? (
+        <p className="muted mb" role="status">{t('agentes_contenido.no_se_pudo_leer_2')}</p>
       ) : bloqueados + parados72 > 0 ? (
-        <Aviso tono="warn">
-          {t('agentes_contenido.aviso_parados', {
-            n: bloqueados + parados72, horas: parados.umbralHoras,
-            bandeja: bloqueados > 0 ? t('agentes_contenido.aviso_bandeja', { n: bloqueados }) : '',
-          })}
-        </Aviso>
+        <p className="muted mb" role="status">{t('agentes_contenido.aviso_parados', { n: bloqueados + parados72, horas: parados.umbralHoras, bandeja: bloqueados > 0 ? t('agentes_contenido.aviso_bandeja', { n: bloqueados }) : '' })}</p>
       ) : null}
-      etiquetaCifras={t('agentes_contenido.estado_de_los_agentes')}
-      cifras={uniformes([
-          {
-            etiqueta: t('agentes_contenido.corriendo_de_verdad'), valor: parados === null || interruptores === null ? null : corriendo, estado: parados === null || interruptores === null ? 'error' : 'ok',
-            nota: t('agentes_contenido.de_vivos', { n: vivos.length }),
-          },
-          { etiqueta: t('agentes_contenido.bloqueados_o_parados'), valor: parados === null ? null : bloqueados + parados72, estado: parados === null ? 'error' : 'ok', tono: parados !== null && bloqueados + parados72 > 0 ? 'warn' : undefined, nota: t('agentes_contenido.h_sin_correr_o', { umbralHoras: parados?.umbralHoras ?? 72 }) },
-          { etiqueta: t('agentes_contenido.apagados'), valor: apagados, estado: apagados === null ? 'error' : 'ok', nota: t('agentes_contenido.con_el_kill_switch') },
-          exitoGlobal === null
-            ? { etiqueta: t('agentes_contenido.kpi_exito'), valor: null, estado: exito === null ? 'error' : 'vacio', mensaje: exito === null ? undefined : t('agentes_contenido.kpi_exito_sin') }
-            : {
-              etiqueta: t('agentes_contenido.kpi_exito'), valor: (exitoGlobal.ok / exitoGlobal.total) * 100, formato: 'porcentaje', nota: t('agentes_contenido.kpi_exito_nota', { ok: exitoGlobal.ok, total: exitoGlobal.total }),
-            },
-      ])}
-    >
-
-      {tablaCompleta ? (
-        <Tarjeta
-          titulo={t('agentes_contenido.catalogo_de_agentes')}
-          entra="tarjeta"
-          acciones={todos && nFiltros === 0
-            ? <BotonEnlace href="/admin/agentes" variante="ghost" tamano="sm">{t('f6b.ver_activos')}</BotonEnlace>
-            : <Chip>{t('aud16a.contador_agentes', { n: filasVista.length })}</Chip>}
-          estado={agentes.length === 0 ? 'vacio' : 'ok'}
-          mensaje={t('agentes_contenido.el_catalogo_esta_vacio')}
-          detalle={t('agentes_contenido.da_de_alta_un')}
-        >
-          <TablaLista
-            etiqueta={t('agentes_contenido.agentes_del_catalogo')}
-            columnas={columnas}
-            filas={filasVista}
-            idFila={(f) => f.a.id}
-            base="/admin/agentes"
-            params={paramsUrl}
-            vacio={nFiltros > 0
-              ? { titulo: t('agentes_contenido.bf_ninguno'), texto: t('agentes_contenido.bf_quita') }
-              : { titulo: t('agentes_contenido.sin_agentes') }}
+      <FiltrosBo
+        base="/admin/agentes" etiqueta={t('agentes_contenido.bf_filtros')} ocultos={todos ? { todos: '1' } : {}}
+        selectores={[
+          { nombre: 'estado', etiqueta: t('agentes_contenido.bf_estado'), valor: estadoFiltro, opciones: opcionesEstado },
+          { nombre: 'depto', etiqueta: t('agentes_contenido.bf_depto'), valor: deptoFiltro, opciones: opcionesDepto },
+        ]}
+      >
+        <Chips
+          etiqueta={t('agentes_contenido.agentes_del_catalogo')}
+          items={[
+            { href: '/admin/agentes', nombre: t('f6b.activos_titulo'), activo: !todos && nFiltros === 0 },
+            { href: '/admin/agentes?todos=1', nombre: tb('comun.todos'), n: vivos.length, activo: todos },
+          ]}
+        />
+      </FiltrosBo>
+      <Tarjeta variante="flush" etiqueta={t('agentes_contenido.agentes_del_catalogo')}>
+        <Tabla
+          etiqueta={t('agentes_contenido.agentes_del_catalogo')}
+          columnas={[
+            { titulo: t('agentes_contenido.agente') }, { titulo: t('agentes_contenido.estado_real') }, { titulo: t('agentes_contenido.ultima_corrida') },
+            { titulo: t('agentes_contenido.costo_de_ia_30'), num: true }, { titulo: tb('sal.interruptor') }, { titulo: <span className="sr">{t('agentes_contenido.acciones')}</span>, num: true },
+          ]}
+          vacio={nFiltros > 0
+            ? { titulo: t('agentes_contenido.bf_ninguno'), sub: t('agentes_contenido.bf_quita'), icono: 'filter' }
+            : { titulo: agentes.length === 0 ? t('agentes_contenido.el_catalogo_esta_vacio') : t('f6b.activos_vacio'), icono: 'agent' }}
+          filas={visibles.map(filaDe)}
+        />
+      </Tarjeta>
+      <Tarjeta titulo={tb('sal.otras_palancas')} variante="flush" clase="mt">
+        {interruptores === null ? <Vacio titulo={tb('comun.no_se_pudo_leer')} icono="alert" /> : (
+          <Tabla
+            etiqueta={tb('sal.otras_palancas')}
+            columnas={[{ titulo: tb('sal.interruptor') }, { titulo: tb('comun.estado') }, { titulo: <span className="sr">{t('agentes_contenido.acciones')}</span>, num: true }]}
+            filas={otras.map((i) => ({
+              clave: i.id,
+              celdas: [
+                <span key="n" className="bo-dos"><b>{etiquetaInterruptor(i.id, ts)}</b>{i.apagado && i.motivo ? <span className="muted sm">{i.motivo}</span> : null}</span>,
+                <Insignia key="e" tono={i.apagado ? 'critico' : 'ok'}>{i.apagado ? t('agentes_contenido.chip_apagado') : t('agentes_contenido.chip_encendido')}</Insignia>,
+                <BotonPalanca key="b" palanca={i.id} nombre={etiquetaInterruptor(i.id, ts)} apagado={i.apagado} accion={accionPalanca} />,
+              ],
+            }))}
           />
-        </Tarjeta>
-      ) : (
-        <>
-          <Tarjeta
-            titulo={t('f6b.activos_titulo')}
-            entra="tarjeta"
-            acciones={<BotonEnlace href="/admin/agentes?todos=1" variante="ghost" tamano="sm">{t('f6b.ver_todos', { n: filasVista.length })}</BotonEnlace>}
-            estado={agentes.length === 0 ? 'vacio' : 'ok'}
-            mensaje={t('agentes_contenido.el_catalogo_esta_vacio')}
-            detalle={t('agentes_contenido.da_de_alta_un')}
-          >
-            {filasActivas.length === 0 ? (
-              <p className="rv-agente-sub">{t('f6b.activos_vacio')}</p>
-            ) : (
-              <TablaLista
-                etiqueta={t('f6b.activos_titulo')}
-                columnas={columnas}
-                filas={filasActivas}
-                idFila={(f) => f.a.id}
-                base="/admin/agentes"
-                params={paramsUrl}
-                prefijo="a"
-                vacio={{ titulo: t('agentes_contenido.sin_agentes') }}
-              />
-            )}
-          </Tarjeta>
-          {gruposResto.length > 0 ? (
-            <Tarjeta titulo={t('f6b.resto_titulo')} entra="tarjeta">
-              <div className="rv-agentes-grupos">
-                {gruposResto.map(([depto, filasDepto], idx) => {
-                  const porEstado = new Map<EstadoReal, number>();
-                  for (const f of filasDepto) porEstado.set(f.real, (porEstado.get(f.real) ?? 0) + 1);
-                  const resumen = [...porEstado.entries()].map(([e, n]) => `${rotuloEstadoRealTr(e, ts)}: ${n}`).join(' · ');
-                  return (
-                    <details key={depto} className="rv-agentes-grupo">
-                      <summary>
-                        <strong>{depto}</strong>
-                        <span className="rv-agente-sub">{tp('f6b.n_agentes', filasDepto.length)} · {resumen}</span>
-                      </summary>
-                      <TablaLista
-                        etiqueta={depto}
-                        columnas={columnas}
-                        filas={filasDepto}
-                        idFila={(f) => f.a.id}
-                        base="/admin/agentes"
-                        params={paramsUrl}
-                        prefijo={`g${idx}`}
-                        vacio={{ titulo: t('agentes_contenido.sin_agentes') }}
-                      />
-                    </details>
-                  );
-                })}
-              </div>
-            </Tarjeta>
-          ) : null}
-        </>
-      )}
+        )}
+      </Tarjeta>
 
-    </EsqueletoTablaMaestra>
+      {sel ? (
+        <CajonUrl titulo={sel.a.nombre} hrefCerrar={conParams('/admin/agentes', base, {})} pie={<BotonEnlace variante="p" href={`/admin/agentes/${sel.a.id}/insumos`}>{insumosDe(sel.a.id)}</BotonEnlace>}>
+          <p className="mb">{sel.a.descripcion || t('agentes_contenido.vr_sin_descripcion')}</p>
+          <dl className="kv">
+            <dt>{t('agentes_contenido.estado_real')}</dt><dd><Insignia tono={TONO[TONO_ESTADO_REAL[sel.real]]}>{rotuloEstadoRealTr(sel.real, ts)}</Insignia></dd>
+            <dt>{t('agentes_contenido.autonomia')}</dt><dd>{autonomiaDe(sel.a.id).nivel} · {nombreNivelTr(autonomiaDe(sel.a.id).nivel, ts)}</dd>
+            <dt>{t('agentes_contenido.vr_exito')}</dt><dd>{exitoSel && exitoSel.total > 0 ? `${Math.round((exitoSel.ok / exitoSel.total) * 100)} %` : sinDato}</dd>
+            <dt>{t('agentes_contenido.costo_de_ia_30')}</dt><dd>{consumo === null ? sinDato : usd(costoDe.get(sel.a.id) ?? 0)}</dd>
+            <dt>{tb('sal.modelo')}</dt><dd>{sel.a.modeloRol ?? t('agentes_contenido.vr_modelo_sin_declarar')}</dd>
+            <dt>{tb('sal.tope_dia')}</dt><dd>{sel.a.presupuestoDiaUsd === null ? t('agentes_contenido.sin_tope_declarado') : t('agentes_contenido.dia', { presupuestoDiaUsd: usd(sel.a.presupuestoDiaUsd) })}</dd>
+          </dl>
+        </CajonUrl>
+      ) : null}
+    </>
   );
 }

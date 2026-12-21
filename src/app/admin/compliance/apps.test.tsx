@@ -3,10 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// /admin/mcp-clientes — AUDITORÍA ADVERSARIAL, DOS HALLAZGOS ALTOS sobre el
+// /admin/compliance?vista=apps (antes /admin/mcp-clientes) — AUDITORÍA ADVERSARIAL, DOS HALLAZGOS ALTOS sobre el
 // MISMO botón "Rechazar":
 //
-//   · HALLAZGO #2: antes de este arreglo, "Rechazar" era un `FormaConAviso`
+//   · HALLAZGO #2: antes de este arreglo, "Rechazar" era un `FormaBo`
 //     de un solo clic — sin diálogo, sin paso intermedio — que revocaba EN EL
 //     ACTO todos los tokens OAuth vivos del cliente (potencialmente de varias
 //     flotas que ya habían dado consentimiento). Ya se envolvió con
@@ -19,7 +19,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 //     irreversible) y la página tiene que pasar esa cifra REAL, no una fija.
 //
 // Esta prueba es la INTEGRACIÓN: que la página de verdad use
-// `FormaRechazarCliente` (no `FormaConAviso` de un clic) para "Rechazar", que
+// `FormaRechazarCliente` (no `FormaBo` de un clic) para "Rechazar", que
 // le pase el conteo real de `listarClientesPendientes`, y que la server
 // action cerrada por CLOSURE sea la que de verdad revoca cuando se confirma.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -43,9 +43,13 @@ vi.mock('@/lib/mcp/oauth', async (importar) => ({
   decidirCliente: dobles.decidirCliente,
 }));
 
-import { FormaConAviso, type ResultadoAccion } from '../ui/forma';
+import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import { FormaBo } from '../bo/campos';
+import { BloqueApps } from './bloque-apps';
 import { FormaRechazarCliente } from './forma-rechazar';
-import McpClientesPage from './page';
+import CompliancePage from './page';
+
+const McpClientesPage = () => CompliancePage({ searchParams: Promise.resolve({ vista: 'apps' }) });
 
 /** Recorre el árbol ya renderizado (sin montar DOM) y junta cada elemento
  *  cuyo `type` sea `componente` — así se extraen, de la página REAL, tanto
@@ -54,6 +58,7 @@ import McpClientesPage from './page';
 function buscarElementos(nodo: ReactNode, componente: unknown, salida: Elemento[] = []): Elemento[] {
   if (Array.isArray(nodo)) { for (const hijo of nodo) buscarElementos(hijo, componente, salida); return salida; }
   if (!isValidElement<Record<string, unknown>>(nodo)) return salida;
+  if (nodo.type === BloqueApps) return buscarElementos(BloqueApps(nodo.props as unknown as Parameters<typeof BloqueApps>[0]), componente, salida);
   if (nodo.type === componente) salida.push(nodo);
   buscarElementos(nodo.props.children as ReactNode, componente, salida);
   return salida;
@@ -92,15 +97,15 @@ it('una cola caída se enseña como error, no como "cero pendientes" — y no se
   expect(buscarElementos(pagina, FormaRechazarCliente)).toHaveLength(0);
 });
 
-it('"Rechazar" es FormaRechazarCliente (confirmación), NUNCA FormaConAviso (un solo clic) — HALLAZGO ALTO #2', async () => {
+it('"Rechazar" es FormaRechazarCliente (confirmación), NUNCA FormaBo (un solo clic) — HALLAZGO ALTO #2', async () => {
   const pagina = await McpClientesPage();
   const rechazos = buscarElementos(pagina, FormaRechazarCliente);
   expect(rechazos).toHaveLength(1);
 
-  // "Aprobar" sigue siendo FormaConAviso (no es destructivo ni revoca nada);
-  // ningún FormaConAviso del botón "Rechazar" debe existir — si alguien
+  // "Aprobar" sigue siendo FormaBo (no es destructivo ni revoca nada);
+  // ningún FormaBo del botón "Rechazar" debe existir — si alguien
   // revirtiera el arreglo reintroduciendo el de un clic, esto lo atrapa.
-  const conAviso = buscarElementos(pagina, FormaConAviso);
+  const conAviso = buscarElementos(pagina, FormaBo);
   expect(conAviso.some((f) => f.props.boton === 'Rechazar')).toBe(false);
   expect(conAviso.some((f) => f.props.boton === 'Aprobar')).toBe(true);
 });
@@ -150,7 +155,7 @@ it('INTEGRACIÓN — confirmar en el diálogo (el type="submit" real) SÍ ejecut
 
   expect(dobles.decidirCliente).toHaveBeenCalledWith(CLIENTE_PENDIENTE.clientId, 'rechazado', 'admin-1');
   expect(r).toEqual({ ok: 'Cliente rechazado. Tokens vivos revocados: 5.' });
-  expect(dobles.revalidatePath).toHaveBeenCalledWith('/admin/mcp-clientes');
+  expect(dobles.revalidatePath).toHaveBeenCalledWith('/admin/compliance');
 });
 
 it('INTEGRACIÓN — cancelar NO ejecuta: el botón Cancelar es type="button" y no hay otra vía al formulario que envía', async () => {
@@ -190,12 +195,12 @@ it('rechazar: si decidirCliente falla, el detalle llega verbatim y NO se revalid
   expect(dobles.anotarBitacora).not.toHaveBeenCalled();
 });
 
-it('Fase 4f: el título es el de su pestaña y la frase dice cuántos esperan, con la advertencia en una línea', async () => {
+it('la vista avisa el riesgo de aprobar un dominio desconocido y dice a dónde iría el código; caída, no afirma «sin pendientes»', async () => {
   const html = renderToStaticMarkup(await McpClientesPage());
-  expect(html).toContain('Apps con acceso');
-  expect(html).toContain('Clientes MCP por aprobar: 1. Aprueba solo los hosts que reconozcas');
-  // Con la cola caída la frase cae a la genérica (no un «0 por aprobar»): se revisa en el árbol, sin montar el botón de reintentar.
+  expect(html).toContain('Aprobar un host desconocido');
+  expect(html).toContain('tableau.example');
   dobles.listarClientesPendientes.mockRejectedValueOnce(new Error('caída'));
-  const caida = await McpClientesPage();
-  expect(JSON.stringify(caida.props)).not.toContain('Clientes MCP por aprobar: 0');
+  const caida = renderToStaticMarkup(await McpClientesPage());
+  expect(caida).toContain('No significa que no haya clientes por aprobar');
+  expect(caida).not.toContain('Sin clientes MCP pendientes');
 });
