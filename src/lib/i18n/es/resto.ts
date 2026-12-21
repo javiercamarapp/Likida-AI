@@ -127,7 +127,7 @@ export const resto = {
   'cfg.frase.ayuda_sin_abiertos': 'No tienes solicitudes abiertas; {cerrados} ya se cerraron.',
   'cfg.frase.ayuda_uno': 'Tienes 1 solicitud abierta y {cerrados} cerradas.',
   'cfg.frase.ayuda_varios': 'Tienes {abiertos} solicitudes abiertas y {cerrados} cerradas.',
-  'cfg.frase.ayuda_vacio': 'Cuando abras una, aquí ves la conversación con Likida.',
+  'cfg.frase.ayuda_vacio': 'Cuando abras uno, aquí ves la conversación con Likida.',
   'cfg.frase.ticket_abierto': '{categoria} · abierto {fechaHoraMx}',
   'cfg.frase.equipo_uno': '1 persona entra hoy a este panel.',
   'cfg.frase.equipo_n': '{n} personas entran hoy a este panel.',
