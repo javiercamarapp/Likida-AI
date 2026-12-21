@@ -55,7 +55,7 @@ export function SubirDesgloseProveedor({ importar }: { importar: AccionImportar 
         <BotonImportar />
         </div>
       </form>
-      <p className="rv-pj-nota">{tx('rest.maximo_4_mb_por_archivo_un')}</p>
+      <p className="rv-pj-nota">{tx('peajes.v2.limite_archivo')}</p>
       {estado?.error && <p className="rv-pj-sub rv-pj-malo" role="alert">{estado.error}</p>}
       {estado?.aviso && <p className="rv-pj-sub" role="status">{estado.aviso}</p>}
       {r && (

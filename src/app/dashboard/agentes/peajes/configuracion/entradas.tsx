@@ -37,7 +37,7 @@ export function SeccionEntradas({ entradas, acciones, tr = TR_ES }: { entradas: 
   if (config === null && entradas.direccionCorreo === null && !puedeAdministrar) return null;
   return (
     <>
-      <SeccionConfig id="correo" titulo={tx('rest.recepcion_por_correo')}
+      <SeccionConfig tr={tr} id="correo" titulo={tx('rest.recepcion_por_correo')}
           nota={tx('rest.el_proveedor_o_tu_manda_el')}>
         <div className="space-y-3 text-[12px]">
           <div className="flex items-center gap-2 flex-wrap">
@@ -74,7 +74,7 @@ export function SeccionEntradas({ entradas, acciones, tr = TR_ES }: { entradas: 
         </div>
       </SeccionConfig>
 
-      <SeccionConfig id="pull" titulo={tx('rest.consulta_automatica_a_tu_sistema')}
+      <SeccionConfig tr={tr} id="pull" titulo={tx('rest.consulta_automatica_a_tu_sistema')}
           nota={tx('rest.si_tu_tms_o_un_script')}>
         {config === null ? (
           <p className="text-[12px] rv-pj-c-muted">{tx('rest.no_se_pudo_leer_esta_configuracion')}</p>

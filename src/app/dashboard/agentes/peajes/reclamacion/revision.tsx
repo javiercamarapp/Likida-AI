@@ -237,7 +237,7 @@ export function SeccionCierreMensual({ mes, cierre, error, sufijo, desglose, opc
   return (
     <div id="cierre-mensual">
     <Tarjeta titulo={tx('rest.cierre_mensual')}>
-      <p className="rv-pj-sub">{tx('rest.junta_las_tres_decenas_de_un')}</p>
+      <p className="rv-pj-sub">{tx('peajes.v2.cierre_sub')}</p>
       <BarraFiltros accion="?" etiqueta={tx('rest.periodo_del_cierre_mensual')} ocultos={[...new URLSearchParams(sufijo.replace(/^\?/, '')).entries(), ...(desglose ? [['desglose', desglose] as const] : [])]}>
         {lista.length > 0 ? (
           <FiltroOpciones nombre="mes" etiqueta="Mes" valor={mes ?? lista[0]} porDefecto={lista[0]} opciones={lista.map((m) => ({ valor: m, rotulo: m }))} />
@@ -350,7 +350,7 @@ export function CasarNota({ propuesta, reclamos, sufijo, desglose, mes, tr = TR_
     <div className="rv-pj-caja" id="casar-nota">
       {/* sin-info: rótulo de un bloque dentro de la tarjeta de seguimiento */}
       <h3 className="rv-pj-rotulo">{tx('rest.a_que_reclamo_corresponde_una_nota')}</h3>
-      <p className="rv-pj-sub">{tx('rest.el_proveedor_manda_la_nota_sin')}</p>
+      <p className="rv-pj-sub">{tx('peajes.v2.nota_sub')}</p>
       <form method="get" action="/dashboard/agentes/peajes/reclamacion" className="rv-pj-forma">
         {[...previos.entries()].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <CampoTexto etiqueta={tx('rest.importe_de_la_nota_mxn')} name="nota" inputMode="decimal" required maxLength={20} defaultValue={propuesta?.texto ?? ''} />
@@ -394,7 +394,7 @@ export function SeccionSeguimiento({ reclamos, resumen, acciones, desglose, revi
   return (
     <div id="seguimiento">
     <Tarjeta titulo={tx('rest.seguimiento_de_reclamos_y_notas_de')}>
-      <p className="rv-pj-sub">{tx('rest.el_proveedor_no_atiende_por_telefono', { plazoReclamoMeses: PLAZO_RECLAMO_MESES })}</p>
+      <p className="rv-pj-sub">{tx('peajes.v2.seguimiento_sub', { plazoReclamoMeses: PLAZO_RECLAMO_MESES })}</p>
       {error && <p role="alert" className="rv-pj-sub rv-pj-malo">{tx('rest.no_se_pudo_leer_el_seguimiento')}</p>}
       {resumen && reclamos && (
         <p className="rv-pj-texto">{ricoT(tx('rest.reclamos_reclamado_acreditado_b_por_acreditar', { numero: numero(resumen.reclamos), mxn: mxn(resumen.montoReclamado), mxn2: mxn(resumen.montoAcreditado), mxn3: mxn(resumen.pendienteAcreditar) }), { b: (c) => <b>{c}</b> })}{resumen.preparados > 0 && <>{ricoT(tx('rest.e0_preparados_sin_enviar_aun_no', { numero: numero(resumen.preparados), mxn: mxn(resumen.montoPreparado) }), { e0: (c) => <span className="rv-pj-apagado">{c}</span> })}</>}

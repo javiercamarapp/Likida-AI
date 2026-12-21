@@ -148,7 +148,7 @@ export function TablaCandidatosCobros({ tabla, error, desglose, sufijo, decidir,
         </span>
       )}
     >
-      <p className="rv-pj-sub">{tx('rest.decide_que_hacer_con_cada_cruce')}</p>
+      <p className="rv-pj-sub">{tx('peajes.v2.decide_sub')}</p>
       <div><StatusChip tono="warn">{ROTULO_CANDIDATO}</StatusChip></div>
 
       <div className="rv-pj-acciones">

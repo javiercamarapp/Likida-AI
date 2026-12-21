@@ -173,7 +173,7 @@ function CifraKpi({ k, monto, tono }: { k: Kpi; monto?: number | null; tono?: 'w
   const sinDato = k.valor === null;
   return (
     <Cifra
-      etiqueta={k.titulo} info={info} sello={`Fuente: ${k.fuente}`}
+      etiqueta={k.titulo} info={info}
       valor={sinDato ? null : valorKpi(k, { monto })}
       {...(sinDato ? { estado: 'vacio' as const, mensaje: `Sin dato. ${k.detalle}` } : { nota: k.detalle })}
       tono={sinDato ? undefined : tono}
@@ -288,7 +288,7 @@ function TablaCategorias({ r, estadoReclamo, tr = TR_ES }: { r: ResultadoInsight
         { id: 'categoria', titulo: tx('rest.categoria_2'), principal: true, celda: (t) => ETIQUETA_CATEGORIA_INSIGHT[t.id as CategoriaInsight] ?? t.titulo },
         { id: 'cruces', titulo: tx('rest.cruces_3'), alinear: 'der', celda: (t) => <span className="rv-ag-num">{numero(t.n)}</span> },
         { id: 'monto', titulo: tx('rest.monto'), alinear: 'der', celda: (t) => <span className="rv-ag-num">{mxn(t.monto)}</span> },
-        { id: 'estado', titulo: tx('rest.estado_del_reclamo'), celda: (t) => <StatusChip tono={(estadoReclamo[t.id] ?? SIN_RECLAMAR) === SIN_RECLAMAR ? 'muted' : 'info'}>{estadoReclamo[t.id] ?? SIN_RECLAMAR}</StatusChip> },
+        { id: 'estado', titulo: tx('rest.estado_del_reclamo'), celda: (t) => <StatusChip tono={(estadoReclamo[t.id] ?? SIN_RECLAMAR) === SIN_RECLAMAR ? 'muted' : 'neutral'}>{estadoReclamo[t.id] ?? SIN_RECLAMAR}</StatusChip> },
       ]}
     />
   );

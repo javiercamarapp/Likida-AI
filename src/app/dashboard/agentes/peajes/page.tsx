@@ -29,6 +29,7 @@ import { registrarCorrida, ultimasCorridas } from '@/lib/likida/agentes/corridas
 import { ahoraMs } from '@/lib/saludo';
 import { hoyMx } from '@/lib/formato';
 import { estadoRevisionCobros } from './revision-cobros';
+import { reclamosAbiertos } from './frase-dia';
 import { leerDatosFaltantes } from '@/lib/likida/peajes/datos_faltantes';
 import { listarTags, listarCasetas, lineasDeDesglose } from '@/lib/likida/peajes/datos';
 import type { EstadoImportar } from './subir-desglose';
@@ -390,6 +391,7 @@ export default async function PaginaAgentePeajes({
       revisionCobros={revisionCobros}
       datosFaltantes={datosFaltantes}
       superficie={superficie}
+      reclamosAbiertos={reclamosAbiertos(reclamosFlota)}
       importarDesglose={importarYCruzarDesglose}
       conciliarDesglose={conciliarDesgloseAhora}
       anularDesglose={anularDesgloseAhora}
