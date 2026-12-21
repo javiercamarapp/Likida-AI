@@ -2873,6 +2873,86 @@ export async function lineasDeDesglose(tenantId: string, desgloseId: string) {
   );
 }
 
+// ── Los cobros del archivo, una página a la vez (pestaña «Conciliación») ────
+// Un archivo trae hasta ~60,000 cruces: la pantalla NUNCA los recibe todos. El filtro, la búsqueda y la página los resuelve la base.
+
+export const TAMANO_PAGINA_COBROS = 50;
+export const FILTROS_COBROS = ['sin_conciliar', 'reclamacion', 'conciliados', 'todos'] as const;
+export type FiltroCobros = (typeof FILTROS_COBROS)[number];
+
+export interface CobroDeArchivo {
+  id: string; indice: number; fecha: string | null; hora: string | null; caseta: string | null; tag: string | null; monto: number;
+  clase: number | null; unidadArchivo: string | null;
+  /** Número económico de la unidad ligada; `null` = el archivo no la liga a una unidad del catálogo. */
+  unidadEconomico: string | null;
+  estatus: string;
+  /** Diferencia medida contra el gasto de caseta del viaje; `null` = no hubo gasto contra qué medir. */
+  diferencia: number | null;
+  viajeFolio: string | null; tieneViaje: boolean; motivo: string | null;
+}
+export interface PaginaCobros { filas: CobroDeArchivo[]; total: number; pagina: number; paginas: number }
+
+const COLUMNAS_COBRO = 'id, indice, fecha, hora, caseta, tag, monto, clase, unidad_archivo, unidad_id, estatus, diferencia, viaje_id, detalle';
+
+/** La búsqueda del usuario sin los caracteres con significado en PostgREST (`,()."*%\\`): nunca puede ampliar el filtro. */
+export const limpiarBusquedaCobros = (q: string): string => q.replace(/[^\p{L}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+/** Una página de los cobros de un desglose de la flota. `reclamados` = renglones ya reclamados (de `listarDecisionesCandidatos`). Lanza ante error de base. */
+export async function cobrosDeArchivo(tenantId: string, desgloseId: string, o: { filtro: FiltroCobros; busqueda?: string; pagina?: number; reclamados?: readonly number[] }): Promise<PaginaCobros> {
+  const q = limpiarBusquedaCobros(o.busqueda ?? '');
+  const patron = q ? ['caseta', 'tag', 'unidad_archivo'].map((c) => `${c}.ilike.%${q}%`).join(',') : null;
+  const pedida = Math.max(1, Math.trunc(o.pagina ?? 1) || 1);
+  let crudas: Record<string, unknown>[];
+  let total: number;
+  let pagina = pedida;
+  if (o.filtro === 'reclamacion') {
+    const indices = [...new Set(o.reclamados ?? [])].sort((a, b) => a - b);
+    const todas = await traerPorIds<Record<string, unknown>>(indices.map(String), (tanda) => {
+      let c = supabaseAdmin().from('desglose_peaje_linea').select(COLUMNAS_COBRO).eq('tenant_id', tenantId).eq('desglose_id', desgloseId).in('indice', tanda.map(Number));
+      if (patron) c = c.or(patron);
+      return acotada(c.order('indice'), 'peajes.cobros_de_archivo');
+    }, 'peajes.cobros_de_archivo');
+    total = todas.length;
+    pagina = Math.min(pedida, Math.max(1, Math.ceil(total / TAMANO_PAGINA_COBROS)));
+    crudas = todas.slice((pagina - 1) * TAMANO_PAGINA_COBROS, pagina * TAMANO_PAGINA_COBROS);
+  } else {
+    const leer = async (p: number) => {
+      let c = supabaseAdmin().from('desglose_peaje_linea').select(COLUMNAS_COBRO, { count: 'exact' }).eq('tenant_id', tenantId).eq('desglose_id', desgloseId);
+      if (o.filtro === 'sin_conciliar') c = c.in('estatus', ['no_cuadra', 'sin_contraparte']);
+      if (o.filtro === 'conciliados') c = c.eq('estatus', 'cuadra');
+      if (patron) c = c.or(patron);
+      const { data, error, count } = await acotada(c.order('fecha', { ascending: false }).order('indice').range((p - 1) * TAMANO_PAGINA_COBROS, p * TAMANO_PAGINA_COBROS - 1), 'peajes.cobros_de_archivo');
+      // Una página más allá del final responde error de rango en PostgREST: se vuelve a la primera.
+      if (error && error.code === 'PGRST103' && p > 1) return null;
+      if (error) throw new Error(`cobrosDeArchivo: ${error.message}`);
+      return { filas: (data ?? []) as Record<string, unknown>[], total: count ?? 0 };
+    };
+    let r = await leer(pedida);
+    if (r === null || (r.filas.length === 0 && pedida > 1)) { pagina = 1; r = await leer(1); }
+    crudas = r?.filas ?? [];
+    total = r?.total ?? 0;
+  }
+  const ids = (k: string) => [...new Set(crudas.map((f) => f[k]).filter((v): v is string => typeof v === 'string'))];
+  const [unidades, viajes] = await Promise.all([
+    traerPorIds<{ id: unknown; numero_economico: unknown }>(ids('unidad_id'), (t) => acotada(supabaseAdmin().from('unidad').select('id, numero_economico').eq('tenant_id', tenantId).in('id', t), 'peajes.cobros_unidades'), 'peajes.cobros_unidades'),
+    traerPorIds<{ id: unknown; folio: unknown }>(ids('viaje_id'), (t) => acotada(supabaseAdmin().from('viaje').select('id, folio').eq('tenant_id', tenantId).in('id', t), 'peajes.cobros_viajes'), 'peajes.cobros_viajes'),
+  ]);
+  const eco = new Map(unidades.map((u) => [String(u.id), String(u.numero_economico)]));
+  const folio = new Map(viajes.map((v) => [String(v.id), (v.folio as string | null) ?? null]));
+  const texto = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
+  return {
+    total, pagina, paginas: Math.max(1, Math.ceil(total / TAMANO_PAGINA_COBROS)),
+    filas: crudas.map((f) => ({
+      id: String(f.id), indice: Number(f.indice), fecha: texto(f.fecha), hora: texto(f.hora)?.slice(0, 5) ?? null, caseta: texto(f.caseta), tag: texto(f.tag), monto: Number(f.monto),
+      clase: f.clase === null || f.clase === undefined ? null : Number(f.clase), unidadArchivo: texto(f.unidad_archivo),
+      unidadEconomico: f.unidad_id ? (eco.get(String(f.unidad_id)) ?? null) : null, estatus: String(f.estatus),
+      diferencia: f.diferencia === null || f.diferencia === undefined ? null : Number(f.diferencia),
+      viajeFolio: f.viaje_id ? (folio.get(String(f.viaje_id)) ?? null) : null, tieneViaje: Boolean(f.viaje_id),
+      motivo: texto((f.detalle as Record<string, unknown> | null)?.motivo),
+    })),
+  };
+}
+
 /**
  * A37-L-02: cuánto se puede RECLAMAR de verdad por cada cruce de «clase distinta de 3 y 5». El cobro del cruce
  * completo no es lo reclamable: lo es la diferencia contra la tarifa de la clase correcta, y solo si esa tarifa está
