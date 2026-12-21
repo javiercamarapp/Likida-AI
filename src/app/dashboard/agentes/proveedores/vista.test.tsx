@@ -137,10 +137,10 @@ describe('VistaAgenteProveedores — lo nuevo de la 0108 se dice', () => {
 
   it('«no_encontrado» (folio que el SAT NO reconoce) grita IGUAL que «cancelado» — ni tono ni ícono de "sin consultar"', () => {
     const html = pintarVista([{ ...BASE, estadoSat: 'no_encontrado' }]);
-    // Mismo tratamiento visual que CANCELADO: StatusChip con tono «bad» (punto + texto, nunca solo color).
-    expect(html).toMatch(/data-tono="bad"[^>]*><i[^>]*><\/i>el SAT NO LO ENCUENTRA/);
+    // Mismo tratamiento visual que CANCELADO: StatusChip con tono «bad» (insignia con texto, nunca solo color).
+    expect(html).toMatch(/b-critico"[^>]*>el SAT NO LO ENCUENTRA/);
     const cancelado = pintarVista([{ ...BASE, estadoSat: 'cancelado' }]);
-    expect(cancelado).toMatch(/data-tono="bad"[^>]*><i[^>]*><\/i>CANCELADO ante el SAT/);
+    expect(cancelado).toMatch(/b-critico"[^>]*>CANCELADO ante el SAT/);
     // No debe compartir el bloque apagado de "pendiente"/"sin consultar".
     expect(html).not.toContain('SAT sin consultar');
     expect(html).not.toContain('SAT sin contestar al ingerir');

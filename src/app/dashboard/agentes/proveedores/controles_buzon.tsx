@@ -4,8 +4,9 @@ import { useState, useEffect, useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { Send, X, RotateCcw, FileText, Trash2, Check } from 'lucide-react';
-import './proveedores.css';
-import { Boton as BotonV2, Casilla, CampoSelect, CampoTexto, CampoTextarea, Icono } from '@/app/ui-v2/componentes';
+import {
+  Boton as BotonV2, CampoSelect, CampoTextarea, CampoTexto, Casilla, Icono,
+} from '@/app/dashboard/agentes/piezas';
 import type { AccionProveedores } from './controles';
 import type { ConfigEntrega } from '@/lib/likida/buzon/entrega_pura';
 import { useT } from '@/lib/i18n/proveedor';
@@ -27,8 +28,8 @@ function Boton({ texto, pendiente, icono, suave }: {
 
 function Mensaje({ estado }: { estado: { error?: string; aviso?: string } | null }) {
   if (!estado) return null;
-  if (estado.error) return <p role="alert" className="rv-prov__msg" data-tono="bad">{estado.error}</p>;
-  if (estado.aviso) return <p role="status" className="rv-prov__msg">{estado.aviso}</p>;
+  if (estado.error) return <p role="alert" className="ag-msg" data-tono="bad">{estado.error}</p>;
+  if (estado.aviso) return <p role="status" className="ag-msg">{estado.aviso}</p>;
   return null;
 }
 
@@ -45,16 +46,16 @@ export function FormaEntrega({ config, guardar }: { config: ConfigEntrega; guard
   const [automatica, setAutomatica] = useState(config.automatica);
   useRefrescarAlAvisar(estado);
   return (
-    <form action={accion} className="rv-prov__forma">
-      <div className="rv-prov__cols">
-        <div className="rv-prov__col">
+    <form action={accion} className="ag-forma">
+      <div className="ag-cols">
+        <div className="ag-pila--s">
       <Casilla name="activo" checked={activo} onChange={(e) => setActivo(e.target.checked)} etiqueta={tx('rest.entregar_al_contador_las_facturas_aprobadas')}
         ayuda={tx('rest.apagado_como_nace_nada_sale_por')} />
       <CampoTextarea etiqueta={tx('rest.correo_s_del_contador')} ayuda={tx('rest.hasta_5_separados_por_coma_o')} name="destinatarios" defaultValue={config.destinatarios.join('\n')} rows={2} maxLength={600}
         placeholder="contador@tuempresa.mx" />
         </div>
-        <div className="rv-prov__col">
-      <div className="rv-prov__par">
+        <div className="ag-pila--s">
+      <div className="ag-par">
         <CampoSelect etiqueta={tx('rest.formato_del_csv')} name="formato" defaultValue={config.formato}>
           <option value="generico">{tx('rest.generico_excel')}</option>
           <option value="sap_b1">{tx('rest.sap_business_one')}</option>
@@ -65,14 +66,14 @@ export function FormaEntrega({ config, guardar }: { config: ConfigEntrega; guard
       <Casilla name="automatica" checked={automatica} onChange={(e) => setAutomatica(e.target.checked)} etiqueta={tx('rest.enviar_solo_una_vez_al_dia')}
         ayuda={tx('rest.si_no_el_lote_sale_cuando')} />
       {automatica && (
-        <div className="rv-prov__par">
+        <div className="ag-par">
           <CampoTexto tipo="number" etiqueta={tx('rest.a_partir_de_las_hora_de')} name="horaEnvio" min={0} max={23} defaultValue={config.horaEnvio} />
           <CampoTexto tipo="number" etiqueta={tx('rest.minimo_de_facturas')} name="minFacturas" min={1} max={100} defaultValue={config.minFacturas} />
         </div>
       )}
         </div>
       </div>
-      <div className="rv-prov__pie"><Boton texto={tx('rest.guardar')} pendiente={tx('cobranza.formagasto.guardando')} icono={<Icono icono={Check} tam={14} />} /></div>
+      <div className="ag-pie"><Boton texto={tx('rest.guardar')} pendiente={tx('cobranza.formagasto.guardando')} icono={<Icono icono={Check} tam={14} />} /></div>
       <Mensaje estado={estado} />
     </form>
   );
@@ -99,8 +100,8 @@ export function BotonesLote({ id, puedeReintentar, puedeCancelar, reintentar, ca
   const [eC, aC] = useActionState(cancelar, null);
   useRefrescarAlAvisar(eR); useRefrescarAlAvisar(eC);
   return (
-    <div className="rv-prov__pila">
-      <div className="rv-prov__acciones">
+    <div className="ag-pila">
+      <div className="row">
         {puedeReintentar && (
           <form action={aR}><input type="hidden" name="id" value={id} />
             <Boton texto={tx('rest.reintentar')} pendiente="…" suave icono={<Icono icono={RotateCcw} tam={14} />} />
@@ -122,7 +123,7 @@ export function BotonDescartar({ id, descartar }: { id: string; descartar: Accio
   const [estado, accion] = useActionState(descartar, null);
   useRefrescarAlAvisar(estado);
   return (
-    <form action={accion} className="rv-prov__acciones">
+    <form action={accion} className="row">
       <input type="hidden" name="id" value={id} />
       <Boton texto={tx('rest.descartar')} pendiente="…" suave icono={<Icono icono={Trash2} tam={14} />} />
       <Mensaje estado={estado} />
@@ -135,7 +136,7 @@ export function BotonVerPdf({ campo, id, ver }: { campo: 'facturaId' | 'recepcio
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, accion] = useActionState(ver, null);
   return (
-    <form action={accion} className="rv-prov__acciones">
+    <form action={accion} className="row">
       <input type="hidden" name={campo} value={id} />
       <Boton texto={tx('rest.ver_pdf')} pendiente="…" suave icono={<Icono icono={FileText} tam={14} />} />
       <Mensaje estado={estado} />

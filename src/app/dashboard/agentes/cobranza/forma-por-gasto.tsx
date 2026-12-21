@@ -7,8 +7,9 @@ import {
   type ConfigGasto, type ItemCobro,
 } from '@/lib/likida/agentes/cobranza_gasto_pura';
 import type { AccionSimple } from './controles';
-import { AvisoCompacto, Boton, Campo, CampoSelect, CampoTexto, Casilla, Fieldset } from '@/app/ui-v2/componentes';
-import '../agentes.css';
+import {
+  AvisoCompacto, Boton, Campo, CampoSelect, CampoTexto, Casilla, Fieldset,
+} from '@/app/dashboard/agentes/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { rico } from '../i18n-agentes';
@@ -52,8 +53,8 @@ export function FormaPorGasto({ config, ejemplo, firma, instrucciones, guardar }
   }
 
   return (
-    <div className="rv-ag-notif__rejilla">
-      <form action={accion} className="rv-ag-forma">
+    <div className="ag-notif">
+      <form action={accion} className="ag-pila">
         <Casilla name="porGasto" checked={porGasto} onChange={(e) => setPorGasto(e.target.checked)} etiqueta={t('cobranza.formagasto.cobrar_por_gasto_individual')}
           ayuda={t('cobranza.formagasto.apagado_el_agente_cobra_por')} />
 
@@ -61,7 +62,7 @@ export function FormaPorGasto({ config, ejemplo, firma, instrucciones, guardar }
           onChange={(e) => setTiersTexto(e.target.value)} placeholder="1, 3, 7"
           ayuda={t('cobranza.formagasto.hasta_5_valores_de_1')} />
 
-        <div className="rv-ag-par">
+        <div className="ag-cuad">
           <CampoSelect id="cobg-max" etiqueta={t('cobranza.formagasto.mensajes_por_chofer_al_dia')} name="maxMensajesDia" value={maxDia} onChange={(e) => setMaxDia(e.target.value)}>
             {[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}
           </CampoSelect>
@@ -70,14 +71,14 @@ export function FormaPorGasto({ config, ejemplo, firma, instrucciones, guardar }
         </div>
 
         <Fieldset leyenda={t('cobranza.formagasto.conceptos_que_deben_venir_con')}>
-          <div className="rv-ag-dias">
+          <div className="row">
             {CONCEPTOS_VALIDOS.map((c) => (
               <Casilla key={c} name="conceptosCfdi" value={c} checked={conceptos.includes(c)} onChange={() => alternar(c)} etiqueta={ROTULO_CONCEPTO_COBRANZA[c] ?? c} />
             ))}
           </div>
         </Fieldset>
 
-        <div className="rv-ag-notif__acciones">
+        <div className="row">
           <BotonGuardar />
           {estado?.error && <AvisoCompacto tono="error" resumen={estado.error} />}
         </div>
@@ -87,7 +88,7 @@ export function FormaPorGasto({ config, ejemplo, firma, instrucciones, guardar }
         etiqueta={ejemplo.length > 0 ? t('cobranza.formagasto.asi_se_lee_en_whatsapp') : t('cobranza.formagasto.asi_se_lee_en_whatsapp_2')}
         ayuda={<>{rico(t('cobranza.formagasto.la_firma_y_la_instruccion'), { span: <span className="cifra-mono">cobranza_gastos_v1</span> })}</>}
       >
-        <output className="rv-ag-previa" data-tono={'error' in borrador ? 'warn' : undefined}>
+        <output className="ag-cita" data-tono={'error' in borrador ? 'warn' : undefined}>
           {'error' in borrador ? borrador.error : armarMensajeGastos(items, firma, instrucciones)}
         </output>
       </Campo>

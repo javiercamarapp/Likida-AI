@@ -1,7 +1,9 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Boton, Drawer, useAbrirPorUrl } from '@/app/ui-v2/componentes';
+import {
+  Boton, Drawer, useAbrirPorUrl,
+} from '@/app/dashboard/agentes/piezas';
 
 /**
  * La configuración del agente (estrategia de insistencia y cobranza por gasto) vive en un cajón de 640, no dentro de la pantalla:
@@ -20,7 +22,7 @@ export function CajonEstrategia({ id, titulo, descripcion, disparador, children 
     <>
       <Boton type="button" variante="secondary" aria-haspopup="dialog" onClick={abrir}>{disparador}</Boton>
       <Drawer abierto={abierto} onCerrar={cerrar} titulo={titulo} descripcion={descripcion} tamano="xl" cierraConFondo={false}>
-        <div className="rv-cob__cajon">{children}</div>
+        <div className="ag-cajon">{children}</div>
       </Drawer>
     </>
   );

@@ -5,11 +5,10 @@ import type { TableroGastos } from '@/lib/likida/agentes/cobranza_gasto';
 import { numero, mxn, fechaCorta } from '@/lib/formato';
 import { FormaPorGasto } from './forma-por-gasto';
 import type { AccionSimple } from './controles';
-import { EstadoVacio, FilaTarjetas, StatusChip, TablaBase, Tarjeta, type ColumnaBase } from '@/app/ui-v2/componentes';
+import {
+  type ColumnaBase, EstadoVacio, FilaTarjetas, StatusChip, TablaBase, Tarjeta,
+} from '@/app/dashboard/agentes/piezas';
 import { TR_ES, selloHoyTr, type TrAgentes, type TAgentes } from '../i18n-agentes';
-import '../agentes.css';
-import '../../estados.css';
-import './cobranza.css';
 
 const MAX_FILAS = 40;
 
@@ -37,7 +36,7 @@ export function SeccionPorGasto({ config, plan, tablero, tr = TR_ES }: {
     { id: 'viaje', titulo: t('cobranza.gasto.viaje'), principal: true, celda: (i) => i.folioViaje ?? t('cobranza.gasto.sin_folio') },
     {
       id: 'gasto', titulo: t('cobranza.gasto.gasto'),
-      celda: (i) => <>{ROTULO_CONCEPTO_COBRANZA[i.concepto] ?? i.concepto} <span className="rv-cifra">{mxn(i.monto, idioma)}</span>{i.fecha ? ` · ${fechaCorta(i.fecha, idioma)}` : ''}</>,
+      celda: (i) => <>{ROTULO_CONCEPTO_COBRANZA[i.concepto] ?? i.concepto} <span className="ag-num">{mxn(i.monto, idioma)}</span>{i.fecha ? ` · ${fechaCorta(i.fecha, idioma)}` : ''}</>,
     },
     { id: 'falta', titulo: t('cobranza.gasto.que_falta'), celda: (i) => <StatusChip tono="warn">{ROTULO_MOTIVO[i.motivo]}</StatusChip> },
     { id: 'chofer', titulo: t('cobranza.gasto.chofer'), celda: (i) => i.operadorNombre ?? t('cobranza.gasto.sin_nombre') },
@@ -48,13 +47,13 @@ export function SeccionPorGasto({ config, plan, tablero, tr = TR_ES }: {
   return (
     <>
       {/* Rovaq HB: UNA sola tira de cifras por página (la de arriba); el resumen por gasto va en una tarjeta con filas rótulo-valor. */}
-      <Tarjeta titulo={t('cobranza.gasto.cobranza_por_gasto')} acciones={<span className="rv-ag-notif__nota">{selloHoyTr(tr, t('cobranza.gasto.gastos_de_los_viajes'))}</span>}>
-        <p className="rv-ag-notif__nota">
+      <Tarjeta titulo={t('cobranza.gasto.cobranza_por_gasto')} acciones={<span className="ag-nota">{selloHoyTr(tr, t('cobranza.gasto.gastos_de_los_viajes'))}</span>}>
+        <p className="ag-nota">
           {t('cobranza.gasto.que_comprobante_falta_de_que', { estado: config.porGasto
             ? t('cobranza.gasto.encendida_los_viajes_con_gastos')
             : t('cobranza.gasto.apagada_el_agente_cobra_por') })}
         </p>
-        <dl className="rv-cob__resumen">
+        <dl className="ag-resumen">
           {([
             [t('cobranza.gasto.gastos_sin_comprobante'), numero(plan.pendientes.length), t('cobranza.gasto.en_viajes_abiertos_o_en')],
             [t('cobranza.gasto.les_toca_hoy'), numero(hoy), t('cobranza.gasto.choferes_un_mensaje', { n: numero(plan.paraContactar.length) })],
@@ -64,17 +63,17 @@ export function SeccionPorGasto({ config, plan, tablero, tr = TR_ES }: {
               ef === null ? '' : ef.tasa === null ? t('cobranza.gasto.aun_hay_pocos_datos')
                 : ef.medianaHoras === null ? t('cobranza.gasto.avisos_que_produjeron_el_comprobante') : t('cobranza.gasto.mediana_horas', { n: numero(ef.medianaHoras) })],
           ] as const).map(([rotulo, valor, nota]) => (
-            <div key={rotulo} className="rv-cob__resumen-fila">
+            <div key={rotulo} className="ag-resumen-fila">
               <dt>{rotulo}</dt>
-              <dd className="rv-cifra">{valor}</dd>
-              {nota ? <dd className="rv-cob__resumen-nota">{nota}</dd> : null}
+              <dd className="ag-num">{valor}</dd>
+              {nota ? <dd className="ag-resumen-nota">{nota}</dd> : null}
             </div>
           ))}
         </dl>
       </Tarjeta>
 
       {/* ── Qué comprobante falta de qué gasto ── */}
-      <Tarjeta className="rv-tarjeta--tabla" titulo={t('cobranza.gasto.que_falta_gasto_por_gasto')} acciones={<span className="rv-ag-notif__nota">{t('cobranza.gasto.n_gastos', { n: numero(plan.pendientes.length) })}</span>}>
+      <Tarjeta className="" titulo={t('cobranza.gasto.que_falta_gasto_por_gasto')} acciones={<span className="ag-nota">{t('cobranza.gasto.n_gastos', { n: numero(plan.pendientes.length) })}</span>}>
         {plan.pendientes.length === 0 ? (
           <EstadoVacio titulo={t('cobranza.gasto.nada_por_comprobar')} icono={FileWarning} contenido>
             {config.porGasto
@@ -85,7 +84,7 @@ export function SeccionPorGasto({ config, plan, tablero, tr = TR_ES }: {
           <>
             <TablaBase etiqueta={t('cobranza.gasto.comprobantes_faltantes_por_gasto')} columnas={COLS} filas={plan.pendientes.slice(0, MAX_FILAS)} idFila={(i) => i.gastoId} densa tarjetaMovil />
             {plan.pendientes.length > MAX_FILAS && (
-              <p className="rv-ag-notif__nota">{t('cobranza.gasto.y_gastos_mas_los_mas', { n: numero(plan.pendientes.length - MAX_FILAS) })}</p>
+              <p className="ag-nota">{t('cobranza.gasto.y_gastos_mas_los_mas', { n: numero(plan.pendientes.length - MAX_FILAS) })}</p>
             )}
           </>
         )}
@@ -102,7 +101,7 @@ export function SeccionPorGasto({ config, plan, tablero, tr = TR_ES }: {
               <Mini t={t} titulo={t('cobranza.gasto.por_tier_dias')} filas={ef.porTier.map((x) => [t('cobranza.gasto.dias_2', { tier: x.tier }), x.avisos, x.resueltos])} />
               <Mini t={t} titulo={t('cobranza.gasto.por_motivo')} filas={ef.porMotivo.map((m) => [ROTULO_MOTIVO[m.motivo], m.avisos, m.resueltos])} />
               {ef.cerradosSinResolver > 0 && (
-                <p className="rv-ag-notif__nota">
+                <p className="ag-nota">
                   {tr.tp('cobranza.gasto.cerrados', ef.cerradosSinResolver, { n: numero(ef.cerradosSinResolver) })}</p>
               )}
             </>
@@ -115,11 +114,11 @@ export function SeccionPorGasto({ config, plan, tablero, tr = TR_ES }: {
           mensaje={tablero === null ? t('cobranza.gasto.no_se_pudo_leer_la_2') : t('cobranza.gasto.aun_sin_avisos_por_gasto')}
           detalle={t('cobranza.gasto.cada_intento_queda_escrito_aqui')}>
           {tablero !== null && tablero.bitacora.map((c) => (
-            <p key={`${c.gastoId}-${c.tier}`} className="rv-ag-notif__nota">
+            <p key={`${c.gastoId}-${c.tier}`} className="ag-nota">
               <strong>{c.operadorNombre ?? t('cobranza.gasto.chofer')}</strong>
               {' — '}
               {c.concepto ? (ROTULO_CONCEPTO_COBRANZA[c.concepto] ?? c.concepto) : t('cobranza.gasto.gasto_generico')}
-              {c.monto !== null && <> <span className="rv-cifra">{mxn(c.monto, idioma)}</span></>}
+              {c.monto !== null && <> <span className="ag-num">{mxn(c.monto, idioma)}</span></>}
               {c.folioViaje && <> {t('cobranza.gasto.viaje_folio', { folio: c.folioViaje })}</>}
               : {ROTULO_MOTIVO[c.motivo]}, {t('cobranza.gasto.tier_n', { tier: c.tier })}.{' '}
               {c.enviado
@@ -151,7 +150,7 @@ export function ConfigPorGasto({ config, plan, firma, instrucciones, guardar, tr
     <section aria-label={t('cobranza.gasto.configuracion_de_la_cobranza_por')}>
       {/* sin-info: rótulo de sección de configuración, no un recuadro con cifra */}
       <h3>{t('cobranza.gasto.configuracion_de_la_cobranza_por')}</h3>
-      <p className="rv-ag-notif__nota">{config.porGasto ? t('cobranza.gasto.encendida') : t('cobranza.gasto.apagada')}</p>
+      <p className="ag-nota">{config.porGasto ? t('cobranza.gasto.encendida') : t('cobranza.gasto.apagada')}</p>
       <FormaPorGasto config={config} ejemplo={ejemplo} firma={firma} instrucciones={instrucciones} guardar={guardar} />
     </section>
   );
@@ -159,12 +158,12 @@ export function ConfigPorGasto({ config, plan, firma, instrucciones, guardar, tr
 
 function Mini({ t, titulo, filas }: { t: TAgentes; titulo: string; filas: Array<[string, number, number]> }) {
   return (
-    <dl className="rv-ag-mini">
-      <dt className="rv-ag-notif__rotulo">{titulo}</dt>
+    <dl className="ag-pila--s ag-mini">
+      <dt className="ag-rotulo">{titulo}</dt>
       {filas.map(([rotulo, avisos, resueltos]) => (
-        <div key={rotulo} className="rv-ag-mini__fila">
+        <div key={rotulo} className="ag-fila">
           <dd>{rotulo}</dd>
-          <dd className="rv-cifra">{t('cobranza.gasto.de_con_comprobante', { resueltos: numero(resueltos), avisos: numero(avisos) })}</dd>
+          <dd className="ag-num">{t('cobranza.gasto.de_con_comprobante', { resueltos: numero(resueltos), avisos: numero(avisos) })}</dd>
         </div>
       ))}
     </dl>

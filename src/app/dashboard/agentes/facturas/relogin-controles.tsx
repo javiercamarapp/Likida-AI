@@ -3,8 +3,9 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { KeyRound, RotateCw, ShieldOff, TriangleAlert } from 'lucide-react';
-import './facturas.css';
-import { Boton as BotonV2, Icono } from '@/app/ui-v2/componentes';
+import {
+  Boton as BotonV2, Icono,
+} from '@/app/dashboard/agentes/piezas';
 import { fechaCorta } from '@/lib/formato';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
@@ -63,7 +64,7 @@ export function ControlesRelogin({ clave, nombre, estado, autorizar, revocar }: 
   const { t: tx } = useT('agentes', agentesEs);
   if (estado === null) {
     return (
-      <p className="rv-fact__nota" data-tono="bad">{tx('rest.no_se_pudo_leer_si_autorizaste')}</p>
+      <p className="ag-nota" data-tono="bad">{tx('rest.no_se_pudo_leer_si_autorizaste')}</p>
     );
   }
 
@@ -78,15 +79,15 @@ function SinAutorizar({ clave, nombre, autorizar }: { clave: string; nombre: str
   const [estado, accion] = useActionState(autorizar, null);
 
   return (
-    <form action={accion} className="rv-fact__relogin">
+    <form action={accion} className="ag-relogin">
       <input type="hidden" name="comercio" value={clave} />
       <Icono icono={KeyRound} tam={16} />
-      <div className="rv-fact__pila">
-        <p className="rv-fact__titulo">{tx('rest.guardar_mi_contrasena_para_reconectar_sola')}</p>
-        <p className="rv-fact__nota">{ricoT(tx('rest.si_lo_activas_likida_guarda_tu', { nombre }), { strong: (c) => <strong>{c}</strong> })}</p>
-        <p className="rv-fact__nota">{ricoT(tx('rest.lo_que_strong_no_strong_va'), { strong: (c) => <strong>{c}</strong> })}</p>
-        <p className="rv-fact__nota" data-tono="faint">{tx('rest.maximo_3_reconexiones_por_dia_con')}</p>
-        {estado?.error && <p role="alert" className="rv-fact__nota" data-tono="bad">{estado.error}</p>}
+      <div className="ag-pila">
+        <p className="ag-titulo">{tx('rest.guardar_mi_contrasena_para_reconectar_sola')}</p>
+        <p className="ag-nota">{ricoT(tx('rest.si_lo_activas_likida_guarda_tu', { nombre }), { strong: (c) => <strong>{c}</strong> })}</p>
+        <p className="ag-nota">{ricoT(tx('rest.lo_que_strong_no_strong_va'), { strong: (c) => <strong>{c}</strong> })}</p>
+        <p className="ag-nota" data-tono="faint">{tx('rest.maximo_3_reconexiones_por_dia_con')}</p>
+        {estado?.error && <p role="alert" className="ag-nota" data-tono="bad">{estado.error}</p>}
         <div>
           <Boton icono={<Icono icono={KeyRound} tam={14} />}>{tx('rest.si_guarda_mi_contrasena_y_reconecta')}</Boton>
         </div>
@@ -103,11 +104,11 @@ function Autorizado({ clave, nombre, estado, revocar }: {
   const [res, accion] = useActionState(revocar, null);
 
   return (
-    <div className="rv-fact__relogin">
+    <div className="ag-relogin">
       <Icono icono={RotateCw} tam={16} />
-      <div className="rv-fact__pila">
-        <p className="rv-fact__titulo">{tx('rest.reconecta_sola')}</p>
-        <p className="rv-fact__nota">
+      <div className="ag-pila">
+        <p className="ag-titulo">{tx('rest.reconecta_sola')}</p>
+        <p className="ag-nota">
           {estado.permitidoPor
             ? tx('rest.lo_autorizo', { permitidoPor: estado.permitidoPor, v: estado.permitidoEn ? ` el ${fechaCorta(estado.permitidoEn)}` : '' })
             : 'Autorizado.'}
@@ -115,7 +116,7 @@ function Autorizado({ clave, nombre, estado, revocar }: {
 
         {/* LA BITÁCORA VISIBLE. Nunca se inventa una fecha: sin
             `ultimoExitoEn` se dice que todavía no ha hecho falta. */}
-        <p className="rv-fact__nota">
+        <p className="ag-nota">
           {estado.ultimoExitoEn
             ? tx('rest.reconecto_sola_por_ultima_vez_el', { fechaCorta: fechaCorta(estado.ultimoExitoEn) })
             : tx('rest.todavia_no_ha_hecho_falta_reconectar', { nombre })}
@@ -123,15 +124,15 @@ function Autorizado({ clave, nombre, estado, revocar }: {
         </p>
 
         {estado.bloqueado && (
-          <p className="rv-fact__nota" data-tono="warn">
+          <p className="ag-nota" data-tono="warn">
             <Icono icono={TriangleAlert} tam={14} />{' '}{ricoT(tx('rest.strong_detenido_strong'), { strong: (c) => <strong>{c}</strong> })}{' '}{estado.ultimoMotivo ?? tx('rest.hay_que_revisarlo')}{' '}{tx('rest.vuelve_a_guardar_la_contrasena_correcta')}</p>
         )}
         {!estado.bloqueado && estado.ultimoMotivo && (
-          <p className="rv-fact__nota" data-tono="faint">{tx('rest.ultimo_corte')}{' '}{estado.ultimoMotivo}</p>
+          <p className="ag-nota" data-tono="faint">{tx('rest.ultimo_corte')}{' '}{estado.ultimoMotivo}</p>
         )}
 
-        {res?.error && <p role="alert" className="rv-fact__nota" data-tono="bad">{res.error}</p>}
-        {res?.ok && <p role="status" className="rv-fact__nota" data-tono="ok">{res.ok}</p>}
+        {res?.error && <p role="alert" className="ag-nota" data-tono="bad">{res.error}</p>}
+        {res?.ok && <p role="status" className="ag-nota" data-tono="ok">{res.ok}</p>}
 
         <form action={accion}>
           <input type="hidden" name="comercio" value={clave} />

@@ -21,13 +21,12 @@ import {
   ligarComprobante, ignorarComprobante, revertirResolucion,
 } from '@/lib/likida/sat_descarga/resolucion';
 import { numero } from '@/lib/formato';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
+import { PestanasSat } from '../pestanas';
 import { sufijoTenant } from '../../sufijo';
 import { FilaComprobante, type ResultadoFila } from './fila';
-import { EnlacePagina, NavPaginas } from '../../paginador';
-import { Aviso, AvisoCompacto, BarraPeriodo, Chip, EstadoVacio, Tarjeta } from '@/app/ui-v2/componentes';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
+import {
+  Aviso, AvisoCompacto, BarraPeriodo, BotonEnlace, Chip, EstadoVacio, PantallaAgente, type PropsCifra, Tarjeta,
+} from '@/app/dashboard/agentes/piezas';
 import '../descarga-sat.css';
 
 /**
@@ -123,8 +122,9 @@ function sumarDias(dia: string, dias: number): string {
  * vuelve a resolver la sesión y a gatear por su cuenta.
  */
 export async function PanelBandeja({
-  searchParams, tenantId, datos, bandeja, busqueda, prefill,
+  searchParams, tenantId, datos, bandeja, busqueda, prefill, pestanas,
 }: {
+  pestanas?: React.ReactNode;
   searchParams: Params;
   /** La flota que esta pantalla pinta: la acción de abajo solo escribe en ella (MX-002). */
   tenantId: string;
@@ -198,7 +198,7 @@ export async function PanelBandeja({
           {/* Solo el estado: el motivo técnico (variables de entorno, quién lo destraba) es del equipo de Likida, no del contador. */}
           {!proveedor.configurado && <>{tr('descargaSat.panel.proveedorPendiente')} </>}
           {datos.config === null && (
-            <>{rico(tr('descargaSat.bandeja.vista.noHasDeclaradoDe'), { link: (c) => <Link href={`/dashboard/descarga-sat${sufijoTenant(searchParams)}`} className="rv-sat__enlace">{c}</Link> })} </>
+            <>{rico(tr('descargaSat.bandeja.vista.noHasDeclaradoDe'), { link: (c) => <Link href={`/dashboard/descarga-sat${sufijoTenant(searchParams)}`} className="ag-enlace">{c}</Link> })} </>
           )}
           {datos.config !== null && datos.config.certificadoNumero === null && (
             datos.config.verificadaEn === null
@@ -211,8 +211,9 @@ export async function PanelBandeja({
   const idiomaDatos = await datosParaProveedor(['shell', 'dinero']);
   return (
     <IdiomaProvider idioma={idiomaDatos.idioma} diccionarios={idiomaDatos.diccionarios}>
-    <EsqueletoTablaMaestra
-      titulo="SAT"
+    <PantallaAgente
+      titulo={(await getT('agentes')).t('ag.titulo.comprobantes')}
+      pestanas={pestanas}
       apoyo={tr('descargaSat.bandeja.vista.loQueBajoDel')}
       filtros={(
         <BarraPeriodo
@@ -239,15 +240,14 @@ export async function PanelBandeja({
         { etiqueta: tr('descargaSat.vista.sinGastoQueLes'), info: 'descarga_sat.disponibles', valor: c === null ? null : c.disponibles, nota: tr('descargaSat.vista.puedeSerUnGasto') },
         { etiqueta: tr('descargaSat.bandeja.vista.cifraResueltos'), info: 'descarga_sat.casados', valor: c === null ? null : c.casados + c.ignorados, nota: tr('descargaSat.bandeja.vista.cifraResueltosNota') },
       ] as PropsCifra[]).map((x): PropsCifra => ({
-        ...x, formato: 'entero', matiz: 8,
+        ...x, 
         ...(x.valor === null ? { estado: 'vacio' as const, mensaje: tr('descargaSat.bandeja.vista.noSePudoLeer', { error: '' }) } : {}),
       }))}
       etiquetaCifras={tr('descargaSat.bandeja.vista.queBajoDelBuzon')}
-      selloCifras={selloHoy(tr('descargaSat.vista.buzonDelSat'))}
     >
       {/* ── LA LISTA ───────────────────────────────────────────────── */}
       <Tarjeta titulo={cola.titulo} acciones={bandeja.total !== null ? <Chip>{numero(bandeja.total)}</Chip> : undefined}>
-        <p className="rv-sat__texto">{cola.explica}</p>
+        <p className="ag-cita">{cola.explica}</p>
         {bandeja.incompleta && (
           <AvisoCompacto tono="warn" resumen={tr('descargaSat.bandeja.vista.losComprobantesEstanPero')} />
         )}
@@ -264,7 +264,7 @@ export async function PanelBandeja({
           </EstadoVacio>
         ) : (
           <>
-            <ul className="rv-sat__lista">
+            <ul className="ag-lista">
               {bandeja.filas.map((f) => (
                 <FilaComprobante
                   key={f.id}
@@ -280,16 +280,16 @@ export async function PanelBandeja({
             </ul>
 
             {/* ── EL PIE: cuántos se están viendo, de cuántos ───────── */}
-            <div className="rv-sat__pie">
+            <div className="ag-pie">
               <span>
                 {/* Las cifras del pie salen de `count: 'exact'` en la misma consulta que trajo las filas — no de contar en JS. */}
                 {tr('descargaSat.bandeja.vista.rangoDe', { desde: numero(desde + 1), hasta: numero(hasta), total: bandeja.total === null ? tr('descargaSat.bandeja.vista.noSePudoContar') : numero(bandeja.total) })}
                 {paginas !== null && ' ' + tr('descargaSat.bandeja.vista.paginaDe', { v: numero(bandeja.pagina), v2: numero(paginas) })}
               </span>
-              <NavPaginas>
-                {bandeja.pagina > 1 && <EnlacePagina href={enlace(searchParams, { pag: String(bandeja.pagina - 1), buscar: null })} direccion="anterior" />}
-                {paginas !== null && bandeja.pagina < paginas && <EnlacePagina href={enlace(searchParams, { pag: String(bandeja.pagina + 1), buscar: null })} direccion="siguiente" />}
-              </NavPaginas>
+              <nav className="row" aria-label={tr('sat.paginas')}>
+                {bandeja.pagina > 1 && <BotonEnlace tamano="sm" rel="prev" href={enlace(searchParams, { pag: String(bandeja.pagina - 1), buscar: null })}>{tr('sat.anterior')}</BotonEnlace>}
+                {paginas !== null && bandeja.pagina < paginas && <BotonEnlace tamano="sm" rel="next" href={enlace(searchParams, { pag: String(bandeja.pagina + 1), buscar: null })}>{tr('sat.siguiente')}</BotonEnlace>}
+              </nav>
             </div>
 
             {bandeja.truncada && (
@@ -304,9 +304,9 @@ export async function PanelBandeja({
             )}
           </>
         )}
-        <p className="rv-sat__nota"><strong>{tr('descargaSat.bandeja.vista.nadaDeEstoBorra')}.</strong> {tr('descargaSat.bandeja.vista.archivarYDeshacerDejan')}</p>
+        <p className="ag-nota"><strong>{tr('descargaSat.bandeja.vista.nadaDeEstoBorra')}.</strong> {tr('descargaSat.bandeja.vista.archivarYDeshacerDejan')}</p>
       </Tarjeta>
-    </EsqueletoTablaMaestra>
+    </PantallaAgente>
     </IdiomaProvider>
   );
 }
@@ -325,7 +325,7 @@ export async function VistaBandejaSat({ searchParams, tenantExiste = true }: {
   searchParams: Params;
   tenantExiste?: boolean;
 }) {
-  const { tenantId } = await resolverTenantEfectivo('/dashboard/descarga-sat/bandeja', searchParams);
+  const { tenantId, rol } = await resolverTenantEfectivo('/dashboard/descarga-sat/bandeja', searchParams);
 
   const estatus: EstatusCfdi = esEstatusCfdi(searchParams.estatus) ? searchParams.estatus : 'ambiguo';
   const pagina = paginaPedida(searchParams.pag);
@@ -378,6 +378,7 @@ export async function VistaBandejaSat({ searchParams, tenantExiste = true }: {
 
   return (
     <PanelBandeja
+      pestanas={<PestanasSat activa="bandeja" sp={searchParams} rol={rol} tenantId={tenantId} />}
       searchParams={searchParams}
       tenantId={tenantId}
       datos={datos}

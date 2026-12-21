@@ -1,9 +1,10 @@
+import { PestanasSat } from './pestanas';
 import { getT } from '@/lib/i18n/servidor';
 import { type Tr } from '@/lib/i18n/dinero_tr';
 import { rico } from '@/lib/i18n/rico';
 import { revalidatePath } from 'next/cache';
 import Link from 'next/link';
-import { CloudDownload, FileCheck2, FileQuestion, Link2, Scale3d } from 'lucide-react';
+import { FileQuestion, Scale3d } from 'lucide-react';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
@@ -18,12 +19,9 @@ import { VENTANA_MAX_DIAS } from '@/lib/likida/sat_descarga/ciclo';
 import { DIAS_AVISO_DEFECTO } from '@/lib/likida/sat_descarga/peaje_cierre';
 import { fechaMx, hoyMx, numero } from '@/lib/formato';
 import { sufijoTenant } from '../sufijo';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { EsqueletoPanelCifras } from '@/app/ui-v2/esqueletos';
 import {
-  AvisoCompacto, CampoFecha, Disclosure, CampoSelect, CampoTexto, EstadoVacio, FilaTarjetas, FormaConAviso, Icono, StatusChip, TablaBase, Tarjeta,
-  type ColumnaBase, type ResultadoAccion,
-} from '@/app/ui-v2/componentes';
+  Boton,AvisoCompacto, CampoFecha, CampoSelect, CampoTexto, type ColumnaBase, Disclosure, EstadoVacio, FilaTarjetas, FormaConAviso, Icono, PantallaAgente, type PropsCifra, type ResultadoAccion, StatusChip, TablaBase, Tarjeta,
+} from '@/app/dashboard/agentes/piezas';
 import { CajonConfigFiscal } from '../contador/cajon-config';
 import './descarga-sat.css';
 
@@ -81,7 +79,7 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
 }) {
   const { t: tr } = await getT('dinero');
   const { t: ta } = await getT('dashboard_a');
-  const { tenantId } = await resolverTenantEfectivo('/dashboard/descarga-sat', searchParams);
+  const { tenantId, rol } = await resolverTenantEfectivo('/dashboard/descarga-sat', searchParams);
   const proveedor = estadoDescargaSat();
   const datos: VistaDescargaSat = tenantExiste
     ? await leerDescargaSat(tenantId)
@@ -165,19 +163,19 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
     { id: 'buzon', titulo: tr('descargaSat.vista.buzon'), celda: (s) => s.tipo },
     { id: 'estado', titulo: tr('descargaSat.vista.estado'), celda: (s) => <StatusChip tono="neutral">{s.estado}</StatusChip> },
     // NULL = no se ha ingerido; 0 = se ingirió y no había nada.
-    { id: 'nuevos', titulo: tr('descargaSat.vista.cfdiNuevos'), alinear: 'der', celda: (s) => (s.cfdisNuevos === null ? <span className="rv-sat__tenue" title={tr('descargaSat.vista.todaviaNoSeHa')}>—</span> : s.cfdisNuevos) },
+    { id: 'nuevos', titulo: tr('descargaSat.vista.cfdiNuevos'), alinear: 'der', celda: (s) => (s.cfdisNuevos === null ? <span className="muted" title={tr('descargaSat.vista.todaviaNoSeHa')}>—</span> : s.cfdisNuevos) },
     // El mensaje del proveedor TAL CUAL.
-    { id: 'sat', titulo: tr('descargaSat.vista.loQueDijoEl'), celda: (s) => <span className="rv-sat__tenue">{s.mensaje ?? ''}</span> },
+    { id: 'sat', titulo: tr('descargaSat.vista.loQueDijoEl'), celda: (s) => <span className="muted">{s.mensaje ?? ''}</span> },
   ];
   const sufijoBandeja = sufijoTenant(searchParams) ? `&${sufijoTenant(searchParams).slice(1)}` : '';
 
   const cifrasBase: PropsCifra[] = [
-    { etiqueta: tr('descargaSat.vista.cfdiBajadosDelBuzon'), info: 'descarga_sat.bajados', icono: <Icono icono={CloudDownload} />, valor: c?.descargados ?? null, formato: 'entero', nota: tr('descargaSat.vista.foliosFiscalesUnicosEl') },
-    { etiqueta: tr('descargaSat.vista.casaronSolosConUn'), info: 'descarga_sat.casados', icono: <Icono icono={Link2} />, valor: c?.casados ?? null, formato: 'entero', nota: tr('descargaSat.vista.quedaronFacturadosSinQue') },
-    { etiqueta: tr('descargaSat.vista.esperanQueTuDecidas'), info: 'descarga_sat.ambiguos', icono: <Icono icono={FileQuestion} />, valor: c?.ambiguos ?? null, formato: 'entero', nota: tr('descargaSat.vista.variosGastosEmpatanLikida') },
-    { etiqueta: tr('descargaSat.vista.sinGastoQueLes'), info: 'descarga_sat.disponibles', icono: <Icono icono={FileCheck2} />, valor: c?.disponibles ?? null, formato: 'entero', nota: tr('descargaSat.vista.puedeSerUnGasto') },
+    { etiqueta: tr('descargaSat.vista.cfdiBajadosDelBuzon'), info: 'descarga_sat.bajados', valor: c?.descargados ?? null, nota: tr('descargaSat.vista.foliosFiscalesUnicosEl') },
+    { etiqueta: tr('descargaSat.vista.casaronSolosConUn'), info: 'descarga_sat.casados', valor: c?.casados ?? null, nota: tr('descargaSat.vista.quedaronFacturadosSinQue') },
+    { etiqueta: tr('descargaSat.vista.esperanQueTuDecidas'), info: 'descarga_sat.ambiguos', valor: c?.ambiguos ?? null, nota: tr('descargaSat.vista.variosGastosEmpatanLikida') },
+    { etiqueta: tr('descargaSat.vista.sinGastoQueLes'), info: 'descarga_sat.disponibles', valor: c?.disponibles ?? null, nota: tr('descargaSat.vista.puedeSerUnGasto') },
   ];
-  const cifras: PropsCifra[] = cifrasBase.map((x) => ({ ...x, matiz: 8 as const, ...(x.valor === null ? { estado: 'vacio' as const, mensaje: tr('descargaSat.vista.noSePudoLeer') } : {}) }));
+  const cifras: PropsCifra[] = cifrasBase.map((x) => (x.valor === null ? { ...x, mensaje: tr('descargaSat.vista.noSePudoLeer') } : x));
 
   // Precondición de «Pedir al SAT»: sin proveedor, sin buzón declarado o con la descarga pausada no hay nada que pedir (y se dice por qué).
   const motivoBloqueo: string | null = !proveedor.configurado ? tr('descargaSat.panel.proveedorPendiente')
@@ -194,7 +192,7 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
           mas={tr('descargaSat.vista.unaOMasLecturas')} />
       )}
       {/* Rovaq FL: cabecera, aviso, conexión y la acción de pedir (la «zona de soltar»), y DESPUÉS la tira de cifras y las tablas. */}
-      <FilaTarjetas variante="6-6" className="rv-sat__arriba">
+      <FilaTarjetas variante="6-6" className="ag-arriba">
       {/* ── 2. EL ESTADO ─────────────────────────────────────────── */}
       <Tarjeta titulo={tr('descargaSat.vista.tuConexion')}
         acciones={cfg === null ? undefined : (
@@ -238,8 +236,8 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
             {tr('descargaSat.vista.todaviaNoHasDeclarado')}
           </EstadoVacio>
         ) : (
-          <div className="rv-sat__bloque">
-            <p className="rv-sat__texto">
+          <div className="ag-bloque">
+            <p className="ag-cita">
               RFC {cfg.rfc} {tr('descargaSat.vista.modo')} {cfg.modo === 'webservice'
                 ? tr('descargaSat.vista.webService2000002')
                 : tr('descargaSat.vista.portal2000Documentos')}
@@ -254,7 +252,7 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
                 : tr('descargaSat.vista.ningunaTodaviaLaPrimera')}.
             </p>
             <FormaConAviso accion={verificar} boton={tr('descargaSat.vista.verificarMiEFirma')} columnas="md:grid-cols-1">
-              <p className="rv-sat__tenue">
+              <p className="muted">
                 {tr('descargaSat.vista.preguntaAlPacSi')}
               </p>
             </FormaConAviso>
@@ -266,8 +264,8 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
           Si la precondición falla (proveedor sin configurar, buzón sin declarar o descarga pausada) la acción NO se pinta como primario activo:
           se dice «No disponible ahora» (Rovaq: blanco, 1 px discontinuo) y por qué. La acción de servidor sigue cerrada por su cuenta. */}
       <Tarjeta titulo={tr('descargaSat.vista.pedirUnPeriodoA')}>
-        <div className="rv-sat__forma">
-        <p className="rv-sat__texto">
+        <div className="ag-pila">
+        <p className="ag-cita">
           {tr('descargaSat.vista.paraUnPeriodoViejo', { VENTANA_MAX_DIAS })}
         </p>
         {motivoBloqueo === null ? (
@@ -282,8 +280,8 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
         ) : (
           <>
             {/* Con el proveedor sin configurar el motivo YA va en el aviso de arriba: no se repite palabra por palabra en la tarjeta (Rovaq: a lo más dos avisos, sin repetir el texto). */}
-            {proveedor.configurado && <p className="rv-sat__texto" role="status">{motivoBloqueo}</p>}
-            <div><button type="button" disabled className="rv-sat__no-disponible">{tr('descargaSat.vista.noDisponibleAhora')}</button></div>
+            {proveedor.configurado && <p className="ag-cita" role="status">{motivoBloqueo}</p>}
+            <div><Boton disabled>{tr('descargaSat.vista.noDisponibleAhora')}</Boton></div>
           </>
         )}
         </div>
@@ -299,23 +297,24 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
     : buzonVacio ? tr('sat.dia.cero')
       : tr('sat.dia', { n: numero(c.descargados), a: numero(c.ambiguos), d: numero(c.disponibles) });
   return (
-    <EsqueletoPanelCifras
-      titulo="SAT"
+    <PantallaAgente
+      titulo={(await getT('agentes')).t('ag.titulo.comprobantes')}
+      pestanas={<PestanasSat activa="descarga" sp={searchParams} rol={rol} tenantId={tenantId} />}
       apoyo={frase}
       avisos={avisos}
       cifras={buzonVacio ? undefined : cifras}
       etiquetaCifras={tr('descargaSat.vista.buzonDelSat')}
     >
       {/* ── LA PUERTA A LAS FILAS (0243): los cuatro cubos que SÍ son colas de trabajo llevan a su lista, filtrada — el conteo deja de ser una cifra huérfana. */}
-      {!buzonVacio && <div className="rv-sat__filas">
-        <span className="rv-sat__tenue">{tr('descargaSat.vista.verLasFilas')}</span>
+      {!buzonVacio && <div className="row">
+        <span className="muted">{tr('descargaSat.vista.verLasFilas')}</span>
         {([
           ['ambiguo', tr('descargaSat.vista.losQueEsperanTu'), c?.ambiguos ?? null],
           ['disponible', tr('descargaSat.vista.losQueNingunGasto'), c?.disponibles ?? null],
           ['casado', tr('descargaSat.vista.losQueYaCuadraron'), c?.casados ?? null],
           ['ignorado', tr('descargaSat.vista.losArchivados'), c?.ignorados ?? null],
         ] as const).map(([e, texto, n]) => (
-          <Link key={e} href={`/dashboard/descarga-sat/bandeja?estatus=${e}${sufijoBandeja}`} className="rv-sat__chip">
+          <Link key={e} href={`/dashboard/descarga-sat/bandeja?estatus=${e}${sufijoBandeja}`} className="btn btn-s btn-sm">
             <Icono icono={Scale3d} tam={14} />{texto}{n === null ? '' : ` · ${n}`}
           </Link>
         ))}
@@ -324,16 +323,16 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
       {/* ── 1. QUÉ ES Y QUÉ HACE FALTA: explicación, plegada (Fase 4c: los textos largos no van abiertos sobre el trabajo). */}
       <Disclosure titulo={tr('sat.como_funciona')}>
       <Tarjeta titulo={tr('descargaSat.vista.losComprobantesQueEl')} info="descarga_sat.intro">
-        <div className="rv-sat__bloque">
-          <p className="rv-sat__texto">
+        <div className="ag-bloque">
+          <p className="ag-cita">
             {tr('descargaSat.vista.todoCfdiQueUn')}
           </p>
           {/* La pregunta que un contador hace antes de subir nada. */}
-          <p className="rv-sat__texto">
+          <p className="ag-cita">
             {rico(tr('descargaSat.vista.strongTuEFirma'), { strong: (c) => <strong>{c}</strong> })}
           </p>
           {proveedor.configurado && (
-            <p className="rv-sat__texto">
+            <p className="ag-cita">
               {tr('descargaSat.vista.proveedorConectadoNoHay', { v: proveedor.proveedor?.toUpperCase() ?? '' })}
             </p>
           )}
@@ -342,17 +341,17 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
 
       {/* ── 6. EL CHECKLIST QUE NADIE MÁS TE VA A DECIR (dentro del pliegue) ── */}
       <Tarjeta titulo={tr('descargaSat.vista.paraQueEstosComprobantes')}>
-        <p className="rv-sat__texto">
+        <p className="ag-cita">
           {tr('descargaSat.vista.laDescargaRecogeLo')}
         </p>
-        <ol className="rv-sat__pasos">
+        <ol className="ag-pila ag-sinlista">
           {checklist(tr).map((p, i) => (
-            <li key={i} className="rv-sat__paso">
-              <p className="rv-sat__que">
+            <li key={i} className="ag-bloque">
+              <p className="ag-que">
                 <StatusChip tono={p.cae ? 'ok' : 'warn'}>{p.cae ? tr('descargaSat.vista.caeSolo') : tr('descargaSat.vista.noCaeSolo')}</StatusChip>{' '}
                 {p.que}
               </p>
-              <p className="rv-sat__texto">{p.porque}</p>
+              <p className="ag-cita">{p.porque}</p>
             </li>
           ))}
         </ol>
@@ -368,6 +367,6 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
         </Tarjeta>
       )}
 
-    </EsqueletoPanelCifras>
+    </PantallaAgente>
   );
 }

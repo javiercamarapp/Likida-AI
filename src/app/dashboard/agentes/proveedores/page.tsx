@@ -3,7 +3,6 @@ import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoAccion, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
 import { puedeVerRuta, puedeOperarAgente } from '@/lib/auth/visibilidad';
-import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { puedeAdministrar } from '@/lib/auth/permisos';
 import { parseCfdiXml } from '@/lib/likida/intake/cfdi_xml';
 import {
@@ -19,6 +18,7 @@ import {
 } from '@/lib/correo/buzon_escritura';
 import { dominioBuzon } from '@/lib/correo/buzon';
 import { logger } from '@/lib/logger';
+import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import { sufijoTenant } from '../../sufijo';
 import {
   leerConfigEntrega, guardarConfigEntrega, listarLotes, contarSinEntregar, cancelarLote, reintentarLote,
@@ -375,8 +375,8 @@ export default async function PaginaAgenteProveedores({
 
   return (
     <VistaAgenteProveedores
+      pestanas={<PestanasAgente ficha="comprobantes" activa="proveedores" sp={sp} rol={rol} tenantId={tenantId} />}
       tr={tr}
-      descargaSat={puedeVerRuta(rol, '/dashboard/descarga-sat', await perfilDeTenant(tenantId))}
       facturas={facturas}
       rfcFlota={rfcFlota}
       sufijo={sufijo}

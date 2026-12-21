@@ -5,14 +5,10 @@ import { numero, fechaCorta } from '@/lib/formato';
 import { BotonEjecutar, BotonPausa, type AccionSimple, type AccionEjecutar } from './controles';
 import { FormaEstrategia } from './estrategia';
 import { CajonEstrategia } from './cajon-estrategia';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import '../proveedores/proveedores.css';
-import { EstadoVacio, FilaTarjetas, StatusChip, Tarjeta, TablaBase, type ColumnaBase } from '@/app/ui-v2/componentes';
-import { TR_ES, rico, selloHoyTr, rotuloDiasTr, type TrAgentes, type TAgentes } from '../i18n-agentes';
-import '../agentes.css';
-import '../../estados.css';
-import './cobranza.css';
+import {
+  type ColumnaBase, Disclosure, EstadoVacio, FilaTarjetas, PantallaAgente, type PropsCifra, StatusChip, TablaBase, Tarjeta,
+} from '@/app/dashboard/agentes/piezas';
+import { TR_ES, rico, rotuloDiasTr, type TrAgentes, type TAgentes } from '../i18n-agentes';
 
 export interface ExtraAgenteCobranza {
   /** ¿AHORA MISMO está dentro de su ventana de contacto? (calculado en el
@@ -33,9 +29,11 @@ export interface ExtraAgenteCobranza {
  * AQUÍ NO HAY PESOS A PROPÓSITO: este agente cobra COMPROBANTES, no dinero.
  * Sus cifras son días y contactos, todas medidas.
  */
-export function VistaAgenteCobranza({
+export function VistaAgenteCobranza({ pestanas,
   cola, config, bitacora, extra, acciones, notificaciones, porGasto, configPorGasto, gastosParaContactar = 0, tr = TR_ES,
 }: {
+  /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
+  pestanas?: React.ReactNode;
   cola: ColaCobranza;
   config: ConfigCobranza;
   bitacora: ContactoBitacora[] | null;
@@ -61,9 +59,9 @@ export function VistaAgenteCobranza({
   const cifras: PropsCifra[] = ([
     { info: 'cobranza.para_contactar', etiqueta: tx('cobranza.vista.para_contactar'), valor: numero(cola.paraContactar.length), nota: tx('cobranza.vista.alcanzaron_un_tier_sin_contacto'), tono: cola.paraContactar.length > 0 ? 'warn' : undefined },
     { info: 'cobranza.no_puede_contactar', etiqueta: tx('cobranza.vista.no_puede_contactar'), valor: numero(cola.sinTelefono.length), nota: tx('cobranza.vista.sin_telefono_capturado'), tono: cola.sinTelefono.length > 0 ? 'warn' : undefined },
-    { info: 'cobranza.viajes_vigilados', etiqueta: tx('cobranza.vista.viajes_vigilados'), valor: numero(cola.vigilados), nota: tx('cobranza.vista.abiertos_o_en_cuadre'), segmentos: segmentosVigilados(cola, tx) },
+    { info: 'cobranza.viajes_vigilados', etiqueta: tx('cobranza.vista.viajes_vigilados'), valor: numero(cola.vigilados), nota: tx('cobranza.vista.abiertos_o_en_cuadre') },
     { info: 'cobranza.estado', etiqueta: tx('cobranza.vista.estado'), valor: config.activo ? tx('cobranza.vista.activo') : tx('cobranza.vista.pausado'), nota: ventana, tono: config.activo ? undefined : 'warn' },
-  ] as PropsCifra[]).map((c) => ({ ...c, matiz: c.matiz ?? 8 }));
+  ] as PropsCifra[]);
 
   // Rediseño (Fase 4b): la frase del día dice las cifras de hoy y el estado del agente (antes, dos chips que repetían la cifra «Estado»);
   // la tira solo cuando hay algo que contar o el agente está pausado (nunca tres ceros).
@@ -73,12 +71,11 @@ export function VistaAgenteCobranza({
     ? tx('f4b.co.frase_vacia', { ventana, estado })
     : tx('f4b.co.frase', { vigilados: numero(cola.vigilados), para: numero(cola.paraContactar.length), sin: numero(cola.sinTelefono.length), ventana, estado });
   return (
-    <EsqueletoTablaMaestra
-      titulo={tx('cobranza.vista.seguimiento_de_comprobantes')}
+    <PantallaAgente pestanas={pestanas}
+      titulo={tx('ag.titulo.comprobantes')}
       apoyo={frase}
       cifras={algo ? cifras : undefined}
       etiquetaCifras={tx('cobranza.vista.cola_de_seguimiento')}
-      selloCifras={selloHoyTr(tr, tx('cobranza.vista.cola_de_seguimiento'))}
       acciones={(
         <>
           <BotonPausa alternarPausa={acciones.alternarPausa} activo={config.activo} />
@@ -91,7 +88,7 @@ export function VistaAgenteCobranza({
         </>
       )}
     >
-      <div className="rv-ag-pila rv-ag-compacto">
+      <div className="stack">
       <FilaTarjetas variante="8-4">
         {/* ── La cola honesta ── */}
         <Tarjeta
@@ -105,7 +102,7 @@ export function VistaAgenteCobranza({
             />
           }
         >
-          <p className="rv-ag-notif__nota">
+          <p className="ag-nota">
             {!config.activo
               ? tx('cobranza.vista.el_agente_esta_pausado_no')
               : extra.enVentana
@@ -128,8 +125,8 @@ export function VistaAgenteCobranza({
           mensaje={tx('cobranza.vista.todos_tienen_telefono')}
           detalle={tx('cobranza.vista.todos_los_operadores_con_viajes')}
         >
-          <p className="rv-ag-notif__nota">{tx('cobranza.vista.alcanzaron_un_tier_pero_el')}</p>
-          <ul className="rv-ag-notif__personas">
+          <p className="ag-nota">{tx('cobranza.vista.alcanzaron_un_tier_pero_el')}</p>
+          <ul className="ag-puntos">
             {cola.sinTelefono.map((f) => (
               <li key={f.viajeId}>
                 <StatusChip tono="warn">{tx('cobranza.vista.sin_telefono')}</StatusChip>
@@ -144,14 +141,13 @@ export function VistaAgenteCobranza({
 
       {/* Bitácora — lo que ya hizo, con sus fallos a la vista */}
       <Tarjeta
-        className="rv-tarjeta--tabla"
         titulo={tx('cobranza.vista.bitacora_de_contactos')}
         info="cobranza.bitacora"
         estado={bitacora === null ? 'error' : bitacora.length === 0 ? 'vacio' : 'ok'}
         mensaje={bitacora === null ? tx('cobranza.vista.no_se_pudo_leer_la') : tx('cobranza.vista.aun_sin_contactos')}
         detalle={tx('cobranza.vista.cada_intento_del_agente_queda')}
       >
-        <p className="rv-ag-notif__nota">{tx('cobranza.vista.los_ultimos_intentos_salieran_o')}</p>
+        <p className="ag-nota">{tx('cobranza.vista.los_ultimos_intentos_salieran_o')}</p>
         <TablaBase
           etiqueta={tx('cobranza.vista.bitacora_de_contactos')}
           columnas={columnasBitacora(tx, idioma)}
@@ -164,23 +160,10 @@ export function VistaAgenteCobranza({
 
       {porGasto}
 
-      {notificaciones}
+      {notificaciones && <Disclosure titulo={tx('ag.co.avisos')}>{notificaciones}</Disclosure>}
       </div>
-    </EsqueletoTablaMaestra>
+    </PantallaAgente>
   );
-}
-
-/** La barra de 6 px de «viajes vigilados»: cuántos tocan contacto, cuántos no tienen teléfono y el resto. Solo si las partes caben en el total
- *  (un conteo que no cuadra no se dibuja como proporción). */
-function segmentosVigilados(cola: ColaCobranza, tx: TAgentes) {
-  const a = cola.paraContactar.length;
-  const b = cola.sinTelefono.length;
-  if (cola.vigilados <= 0 || a + b > cola.vigilados) return undefined;
-  return [
-    { etiqueta: tx('cobranza.vista.para_contactar'), valor: a },
-    { etiqueta: tx('cobranza.vista.no_puede_contactar'), valor: b },
-    { etiqueta: tx('cobranza.vista.viajes_vigilados'), valor: cola.vigilados - a - b },
-  ];
 }
 
 const columnasCola = (tx: TAgentes): readonly ColumnaBase<FilaCola>[] => [

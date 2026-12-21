@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Boton, Drawer } from '@/app/ui-v2/componentes';
+import {
+  Boton, Drawer,
+} from '@/app/dashboard/agentes/piezas';
 
 /**
  * «Vista rápida» de UN portal (Rovaq, plantilla de bandeja): la fila de la tabla solo dice nombre, estado y desde cuándo; la explicación
@@ -25,11 +27,11 @@ export function CajonPortal({ titulo, subtitulo, disparador, cifras, pie, childr
       <Boton type="button" variante="ghost" tamano="sm" aria-haspopup="dialog" onClick={() => setAbierto(true)}>{disparador}</Boton>
       {/* La raíz del cajón corta la herencia del `text-align` de la celda numérica (TD alineada a la derecha) donde vive el <dialog>: sin ella el
           cajón entero salía alineado a la derecha. `display: contents` no añade caja. */}
-      <div className="rv-fact__cajon-raiz">
-        <Drawer abierto={abierto} onCerrar={() => setAbierto(false)} titulo={titulo} descripcion={subtitulo} tamano="m" pie={pie ? <div className="rv-esq__vr-pie">{pie}</div> : undefined}>
-          <div className="rv-fact__pila">
+      <div className="ag-cajon-raiz">
+        <Drawer abierto={abierto} onCerrar={() => setAbierto(false)} titulo={titulo} descripcion={subtitulo} tamano="m" pie={pie ? <div className="row">{pie}</div> : undefined}>
+          <div className="ag-pila">
             {cifras && cifras.length > 0 ? (
-              <dl className="rv-esq__vr">
+              <dl className="ag-datos">
                 {cifras.map((c) => (<div key={c.etiqueta}><dt>{c.etiqueta}</dt><dd>{c.valor}</dd></div>))}
               </dl>
             ) : null}

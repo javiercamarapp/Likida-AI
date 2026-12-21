@@ -5,9 +5,10 @@ import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { Upload, Check, X, Copy, Mail } from 'lucide-react';
-import './proveedores.css';
 import { validarArchivoElegido } from '@/lib/http/subidas_formulario';
-import { Boton, CampoArchivo, Disclosure, Icono, Tooltip } from '@/app/ui-v2/componentes';
+import {
+  Boton, CampoArchivo, Disclosure, Icono, Tooltip,
+} from '@/app/dashboard/agentes/piezas';
 import { ZonaSoltar } from '../zona-soltar';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
@@ -30,10 +31,10 @@ export function SubirFactura({ subirFactura }: { subirFactura: AccionProveedores
   }, [estado, router]);
 
   return (
-    <div className="rv-prov__zona">
+    <div className="ag-zona">
       {/* Zona de soltar de Rovaq (FL): borde punteado; arrastrar el XML encima lo pone en el campo de archivo real. */}
       <ZonaSoltar>
-        <form action={accion} className="rv-prov__linea">
+        <form action={accion} className="row">
           <CampoArchivo etiqueta={tx('rest.xml_de_la_factura_de_proveedor')} name="archivo" accept=".xml,text/xml,application/xml" required />
           <BotonSubir />
         </form>
@@ -46,8 +47,8 @@ export function SubirFactura({ subirFactura }: { subirFactura: AccionProveedores
 function ResultadoSubida({ estado }: { estado: { error?: string; aviso?: string } | null }) {
   return (
     <>
-      {estado?.error && <p role="alert" className="rv-prov__nota" data-tono="bad">{estado.error}</p>}
-      {estado?.aviso && <p role="status" className="rv-prov__nota" data-tono={estado.aviso.includes('OJO') ? 'warn' : undefined}>{estado.aviso}</p>}
+      {estado?.error && <p role="alert" className="ag-nota" data-tono="bad">{estado.error}</p>}
+      {estado?.aviso && <p role="status" className="ag-nota" data-tono={estado.aviso.includes('OJO') ? 'warn' : undefined}>{estado.aviso}</p>}
     </>
   );
 }
@@ -78,16 +79,16 @@ export function SubirFotoFactura({ subirFoto }: { subirFoto: AccionProveedores }
   }, [estado, router]);
 
   return (
-    <div className="rv-prov__zona">
+    <div className="ag-zona">
       <ZonaSoltar>
-        <form action={accion} className="rv-prov__linea">
+        <form action={accion} className="row">
           <CampoArchivo etiqueta={tx('rest.foto_de_la_factura_de_proveedor')} name="archivo" accept="image/jpeg,image/png,image/webp" required
             onChange={(e) => validarArchivoElegido(e.currentTarget)} />
           {/* Un solo primario por zona: el XML es la vía principal; la foto (lectura con IA) es secundaria. */}
           <BotonSubir variante="secondary" rotulo={tx('rest.leer_foto_con_ia')} pendienteRotulo={tx('rest.leyendo_la_foto')} />
         </form>
       </ZonaSoltar>
-      <p className="rv-prov__nota" data-tono="faint">{tx('rest.maximo_4_mb_por_foto')}</p>
+      <p className="ag-nota" data-tono="faint">{tx('rest.maximo_4_mb_por_foto')}</p>
       <ResultadoSubida estado={estado} />
     </div>
   );
@@ -101,15 +102,15 @@ export function BotonesDecision({ facturaId, decidir }: { facturaId: string; dec
   const [confirmando, setConfirmando] = useState(false);
 
   return (
-    <div className="rv-prov__decision">
+    <div className="ag-decision">
       {confirmando ? (
-        <form action={accion} onSubmit={() => setConfirmando(false)} className="rv-prov__linea">
+        <form action={accion} onSubmit={() => setConfirmando(false)} className="row">
           <input type="hidden" name="facturaId" value={facturaId} />
-          <input type="hidden" name="decision" value="rechazada" />{ricoT(tx('rest.e0_rechazarla_e0'), { e0: (c) => <span className="rv-prov__nota">{c}</span> })}<BotonMini texto={tx('rest.si')} pendienteTexto="…" destructivo />
+          <input type="hidden" name="decision" value="rechazada" />{ricoT(tx('rest.e0_rechazarla_e0'), { e0: (c) => <span className="ag-nota">{c}</span> })}<BotonMini texto={tx('rest.si')} pendienteTexto="…" destructivo />
           <Boton tamano="sm" onClick={() => setConfirmando(false)}>No</Boton>
         </form>
       ) : (
-        <div className="rv-prov__linea">
+        <div className="row">
           <form action={accion}>
             <input type="hidden" name="facturaId" value={facturaId} />
             <input type="hidden" name="decision" value="aprobada" />
@@ -120,7 +121,7 @@ export function BotonesDecision({ facturaId, decidir }: { facturaId: string; dec
           <Tooltip texto={tx('rest.rechazar_la_factura')}><Boton tamano="sm" onClick={() => setConfirmando(true)} icono={<Icono icono={X} tam={14} />}>{tx('rest.rechazar')}</Boton></Tooltip>
         </div>
       )}
-      {estado?.error && <p role="alert" className="rv-prov__nota" data-tono="bad">{estado.error}</p>}
+      {estado?.error && <p role="alert" className="ag-nota" data-tono="bad">{estado.error}</p>}
     </div>
   );
 }
@@ -139,8 +140,8 @@ export function DireccionBuzon({ direccion }: { direccion: string }) {
   }
 
   return (
-    <div className="rv-prov__linea">
-      <code className="cifra-mono rv-prov__direccion">{direccion}</code>
+    <div className="row">
+      <code className="cifra-mono ag-direccion">{direccion}</code>
       <Boton variante="ghost" tamano="sm" aria-label={tx('rest.copiar_la_direccion_del_buzon')} onClick={copiar} data-copiado={copiado || undefined}>
         <Icono icono={copiado ? Check : Copy} tam={14} />
       </Boton>
@@ -158,7 +159,7 @@ export function GenerarBuzon({ generar }: { generar: AccionProveedores }) {
       <form action={accion}>
         <BotonBuzon texto={tx('rest.generar_direccion')} pendienteTexto={tx('rest.generando')} />
       </form>
-      {estado?.error && <p role="alert" className="rv-prov__nota" data-tono="bad">{estado.error}</p>}
+      {estado?.error && <p role="alert" className="ag-nota" data-tono="bad">{estado.error}</p>}
     </div>
   );
 }
@@ -174,12 +175,12 @@ export function RotarBuzon({ rotar }: { rotar: AccionProveedores }) {
   const [estado, accion] = useActionState(rotar, null);
   return (
     <Disclosure titulo={tx('rest.necesitas_rotar_la_direccion')} variante="linea">
-      <div className="rv-prov__pila">
-        <p className="rv-prov__nota" data-tono="warn">{ricoT(tx('rest.rotar_genera_una_direccion_nueva_e'), { strong: (c) => <strong>{c}</strong> })}</p>
+      <div className="ag-pila">
+        <p className="ag-nota" data-tono="warn">{ricoT(tx('rest.rotar_genera_una_direccion_nueva_e'), { strong: (c) => <strong>{c}</strong> })}</p>
         <form action={accion}>
           <BotonBuzon texto={tx('rest.rotar_e_invalidar_la_anterior')} pendienteTexto={tx('rest.rotando')} destructivo />
         </form>
-        {estado?.error && <p role="alert" className="rv-prov__nota" data-tono="bad">{estado.error}</p>}
+        {estado?.error && <p role="alert" className="ag-nota" data-tono="bad">{estado.error}</p>}
       </div>
     </Disclosure>
   );

@@ -2,8 +2,9 @@
 
 import { useMemo, useState, useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { Boton, Campo, CampoSelect, CampoTextarea, CampoTexto, Casilla, AvisoCompacto, Fieldset } from '@/app/ui-v2/componentes';
-import '../agentes.css';
+import {
+  AvisoCompacto, Boton, Campo, CampoSelect, CampoTextarea, CampoTexto, Casilla, Fieldset,
+} from '@/app/dashboard/agentes/piezas';
 import {
   validarConfigCobranza, armarMensajeCobranza, type ConfigCobranza,
 } from '@/lib/likida/agentes/cobranza_pura';
@@ -55,13 +56,13 @@ export function FormaEstrategia({ config, ejemplo, guardar }: {
   }
 
   return (
-    <div className="rv-ag-notif__rejilla">
-      <form action={accion} className="rv-ag-forma">
+    <div className="ag-notif">
+      <form action={accion} className="ag-pila">
         <CampoTexto id="cob-tiers" etiqueta={t('cobranza.estrategia.tiers_de_insistencia_dias_sin')} name="tiers" value={tiersTexto}
           onChange={(e) => setTiersTexto(e.target.value)} placeholder="3, 7, 14"
           ayuda={t('cobranza.estrategia.hasta_5_valores_de_1')} />
 
-        <div className="rv-ag-par">
+        <div className="ag-cuad">
           <CampoSelect id="cob-inicio" etiqueta={t('cobranza.estrategia.desde')} name="horaInicio" value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)}>
             {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h}:00</option>)}
           </CampoSelect>
@@ -71,7 +72,7 @@ export function FormaEstrategia({ config, ejemplo, guardar }: {
         </div>
 
         <Fieldset leyenda={t('cobranza.estrategia.dias_permitidos_hora_de_mexico')}>
-          <div className="rv-ag-dias">
+          <div className="row">
             {DIAS.map((d) => (
               <Casilla key={d} name="dias" value={d} checked={dias.includes(d)} onChange={() => alternarDia(d)} etiqueta={t(`comun.dia_${d}`)} />
             ))}
@@ -85,7 +86,7 @@ export function FormaEstrategia({ config, ejemplo, guardar }: {
         <CampoTexto id="cob-firma" etiqueta={t('cobranza.estrategia.firma_etiqueta', { n: firma.length })} name="firma" value={firma} maxLength={80} onChange={(e) => setFirma(e.target.value)}
           placeholder={t('cobranza.estrategia.nombre_del_despacho_o_del')} />
 
-        <div className="rv-ag-notif__acciones">
+        <div className="row">
           <BotonGuardar />
           {estado?.error && <AvisoCompacto tono="error" resumen={estado.error} />}
         </div>
@@ -96,7 +97,7 @@ export function FormaEstrategia({ config, ejemplo, guardar }: {
         ? t('cobranza.estrategia.asi_se_lee_en_whatsapp', { dias: ejemplo.dias })
         : t('cobranza.estrategia.asi_se_lee_en_whatsapp_2')}
         ayuda={t('cobranza.estrategia.los_dias_y_el_folio')}>
-        <output className="rv-ag-previa" data-tono={'error' in borrador ? 'warn' : undefined}>
+        <output className="ag-cita" data-tono={'error' in borrador ? 'warn' : undefined}>
           {'error' in borrador
             ? borrador.error
             : armarMensajeCobranza(ejemplo?.folio ?? null, ejemplo?.dias ?? borrador.ok.tiers[0], borrador.ok)}

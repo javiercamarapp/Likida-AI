@@ -1,7 +1,7 @@
 import { ExternalLink } from 'lucide-react';
-import './facturas.css';
-import '../../estados.css';
-import { AvisoCompacto, Icono, StatusChip, TablaBase, Tarjeta, clasesBoton, type ColumnaBase, type TonoEstado } from '@/app/ui-v2/componentes';
+import {
+  AvisoCompacto, clasesBoton, type ColumnaBase, Icono, StatusChip, TablaBase, Tarjeta, type TonoEstado,
+} from '@/app/dashboard/agentes/piezas';
 import { CajonPortal } from './portal-cajon';
 import { fechaCorta } from '@/lib/formato';
 import type { EstadoVinculo } from '@/lib/likida/facturacion/vinculo_portal';
@@ -73,14 +73,14 @@ export function SeccionPortales({ filas, vinculos, autorizarRelogin, revocarRelo
     {
       id: 'portal', titulo: tx('facturas.portales.colPortal'), principal: true,
       celda: (f) => (
-        <span className="rv-fact__dos">
+        <span className="ag-dos">
           <strong>{f.nombre}</strong>
-          {f.motivo && f.estado !== 'vinculado' && <span className="rv-fact__sub">{f.motivo}</span>}
+          {f.motivo && f.estado !== 'vinculado' && <span className="ag-sub">{f.motivo}</span>}
         </span>
       ),
     },
     { id: 'estado', titulo: tx('facturas.portales.colEstado'), celda: (f) => { const p = pildora(tx)[f.estado]; return <StatusChip tono={p.tono}>{p.rotulo}</StatusChip>; } },
-    { id: 'desde', titulo: tx('facturas.portales.colSesion'), celda: (f) => <span className="rv-fact__tenue">{leyenda(f, tx)}</span> },
+    { id: 'desde', titulo: tx('facturas.portales.colSesion'), celda: (f) => <span className="muted">{leyenda(f, tx)}</span> },
     {
       id: 'accion', titulo: tx('facturas.portales.colAccion'), alinear: 'der',
       celda: (f) => (
@@ -101,19 +101,19 @@ export function SeccionPortales({ filas, vinculos, autorizarRelogin, revocarRelo
           {/* El permiso de re-login es por portal (una flota puede querer reconexión en la gasolinera diaria y no en el portal de su facturación del año). */}
           <ControlesRelogin clave={f.clave} nombre={f.nombre} estado={f.relogin} autorizar={autorizarRelogin} revocar={revocarRelogin} />
           {/* LO QUE NO SE PROMETE: Likida no resuelve ni rodea CAPTCHAs ni guarda tu contraseña con «Vincular con código». */}
-          <p className="rv-fact__nota" data-tono="faint">{tx('rest.vincular_con_codigo_te_da_un')}</p>
+          <p className="ag-nota" data-tono="faint">{tx('rest.vincular_con_codigo_te_da_un')}</p>
         </CajonPortal>
       ),
     },
   ];
 
   return (
-    <Tarjeta titulo={tx('rest.tus_portales')} className="rv-tarjeta--tabla" estado={!vinculos ? 'error' : filas.length === 0 ? 'vacio' : 'ok'}
+    <Tarjeta titulo={tx('rest.tus_portales')} className="" estado={!vinculos ? 'error' : filas.length === 0 ? 'vacio' : 'ok'}
       mensaje={!vinculos ? tx('rest.no_se_pudo_leer_el_estado') : tx('rest.ningun_portal_por_vincular')}
       detalle={tx('rest.ninguno_de_los_comercios_de_tus')}>
-      <div className="rv-fact__pila rv-fact__portales">
-        <div className="rv-fact__portales-pad">
-          <p className="rv-fact__nota">{tx('rest.portales_que_piden_tu_cuenta_entras')}</p>
+      <div className="ag-pila ag-portales">
+        <div className="ag-portales-pad">
+          <p className="ag-nota">{tx('rest.portales_que_piden_tu_cuenta_entras')}</p>
           {caducados.length > 0 && (
             <AvisoCompacto tono="warn" resumen={caducados.length === 1
               ? tx('rest.se_cayo_la_sesion_de_sus', { nombre: caducados[0].nombre })

@@ -1,5 +1,7 @@
 import type { TicketPorFacturar } from '@/lib/likida/facturacion/pendientes';
-import { StatusChip } from '@/app/ui-v2/componentes';
+import {
+  StatusChip,
+} from '@/app/dashboard/agentes/piezas';
 
 /** La pill de plazo — compartida entre la vista (server) y la cola del jefe
  *  (client): dos copias de un semáforo se desincronizan. */

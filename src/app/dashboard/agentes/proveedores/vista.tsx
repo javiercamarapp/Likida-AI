@@ -1,15 +1,10 @@
 import { Inbox, Download, Mail } from 'lucide-react';
-import '../agentes.css';
-import './proveedores.css';
 import type { FacturaProveedor } from '@/lib/likida/proveedores';
 import type { BuzonDeFlota } from '@/lib/correo/buzon_escritura';
 import { mxn, numero, fechaCorta } from '@/lib/formato';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { LineaEstado } from '../linea-estado';
-import { AvisoCompacto, Boton, BotonEnlace, Disclosure, EstadoVacio, FilaTarjetas, Icono, StatusChip, Tarjeta, type TonoEstado } from '@/app/ui-v2/componentes';
-import { SelloDato, TablaLista, type ColumnaTabla, type ParamsURL } from '@/app/ui-v2/datos';
-import { ahoraMs } from '@/lib/saludo';
+import {
+  AvisoCompacto, Boton, type ColumnaTabla, Disclosure, EstadoVacio, FilaTarjetas, Icono, LineaEstado, PantallaAgente, type ParamsURL, type PropsCifra, StatusChip, TablaLista, Tarjeta, type TonoEstado,
+} from '@/app/dashboard/agentes/piezas';
 
 
 /** El tope de `listarFacturasProveedor` que usa la página — declarado aquí
@@ -23,7 +18,7 @@ import {
   SubirFactura, SubirFotoFactura, BotonesDecision, DireccionBuzon, GenerarBuzon, RotarBuzon,
   type AccionProveedores,
 } from './controles';
-import { TR_ES, type TrAgentes, rico, selloHoyTr } from '../i18n-agentes';
+import { TR_ES, type TrAgentes, rico } from '../i18n-agentes';
 
 /**
  * La ventana del Agente de Proveedores (F6): la bandeja donde el XML del
@@ -31,12 +26,12 @@ import { TR_ES, type TrAgentes, rico, selloHoyTr } from '../i18n-agentes';
  * captura manual en el ERP. El agente prepara y marca (receptor ajeno,
  * duplicados); la persona decide — nunca al revés.
  */
-export function VistaAgenteProveedores({
+export function VistaAgenteProveedores({ pestanas,
   facturas, rfcFlota, sufijo, acciones, notificaciones, ficha,
-  buzon, dominioConfigurado, puedeAdministrarBuzon, entrega, recepcion, params = {}, descargaSat = false, tr = TR_ES,
+  buzon, dominioConfigurado, puedeAdministrarBuzon, entrega, recepcion, params = {}, tr = TR_ES,
 }: {
-  /** ¿El rol abre la Descarga del SAT? Vive en la entrada «SAT»; aquí es un acceso en el encabezado (rediseño, Fase 4b). */
-  descargaSat?: boolean;
+  /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
+  pestanas?: React.ReactNode;
   /** Los parámetros de la URL (`searchParams`): la bandeja ordena y pagina por ellos (`orden`, `dir`, `pag`) y los conserva todos. */
   params?: ParamsURL;
   facturas: FacturaProveedor[];
@@ -88,36 +83,29 @@ export function VistaAgenteProveedores({
     {
       info: 'proveedores.aprobadas', etiqueta: tx('proveedores.vista.aprobadas'), valor: numero(aprobadas.length),
       nota: aprobadas.length === 0 ? undefined : tx('proveedores.vista.sin_exportar_ya_exportadas', { sinExportar: numero(sinExportar), exportadas: numero(exportadas) }),
-      // Barra de 6 px (Rovaq pc-kpis): lo aprobado que aún espera exportación contra lo ya exportado.
-      segmentos: aprobadas.length === 0 ? undefined : [
-        { etiqueta: tx('proveedores.vista.est_aprobada'), valor: sinExportar },
-        { etiqueta: tx('proveedores.vista.est_exportada'), valor: exportadas },
-      ],
     },
     { info: 'proveedores.rechazadas', etiqueta: tx('proveedores.vista.rechazadas'), valor: numero(rechazadas.length) },
     { info: 'proveedores.receptor_ajeno', etiqueta: tx('proveedores.vista.con_receptor_ajeno'), valor: numero(receptorAjeno), nota: tx('proveedores.vista.el_cfdi_no_es_a'), tono: receptorAjeno > 0 ? 'bad' : undefined },
-  ] as PropsCifra[]).map((c) => ({ ...c, matiz: c.matiz ?? 8 }));
+  ] as PropsCifra[]);
 
   return (
-    <EsqueletoTablaMaestra
-      titulo={tx('proveedores.vista.facturas_de_proveedores')}
+    <PantallaAgente pestanas={pestanas}
+      titulo={tx('ag.titulo.comprobantes')}
       // Rediseño (Fase 4b): la frase del día con las cifras de hoy; la tira solo con facturas (nunca cuatro ceros) y sin el chip que repetía el título.
       apoyo={facturas.length === 0 ? tx('f4b.pr.frase_vacia')
         : tx('f4b.pr.frase', { pendientes: numero(pendientes.length), aprobadas: numero(aprobadas.length), sinExportar: numero(sinExportar) })}
-      acciones={descargaSat ? <BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/descarga-sat${sufijo}`}>{tx('f4b.pr.descarga_sat')}</BotonEnlace> : undefined}
       cifras={facturas.length > 0 ? cifras : undefined}
       etiquetaCifras={tx('proveedores.vista.sello_facturas_de_proveedores')}
-      selloCifras={selloHoyTr(tr, tx('proveedores.vista.sello_facturas_de_proveedores'))}
       avisos={topeTocado ? (
         <LineaEstado>
           {tx('proveedores.vista.las_aprobadas_rechazadas_y_el', { TOPE_FACTURAS: numero(TOPE_FACTURAS), hasta: pendientes.length >= TOPE_PENDIENTES ? tx('proveedores.vista.hasta_hay_mas_por_decidir', { TOPE_PENDIENTES: numero(TOPE_PENDIENTES) }) : '' })}
         </LineaEstado>
       ) : undefined}
     >
-      <div className="rv-ag-pila rv-ag-compacto">
+      <div className="stack">
         {/* La bandeja primero: es lo que se decide todos los días. Subir y el buzón son la puerta de entrada y van debajo, lado a lado (6/6). */}
       <Tarjeta titulo={tx('proveedores.vista.la_bandeja')} info="proveedores.bandeja">
-        <p className="rv-prov__nota">{tx('proveedores.vista.pendientes_arriba_lo_decidido_queda')}</p>
+        <p className="ag-nota">{tx('proveedores.vista.pendientes_arriba_lo_decidido_queda')}</p>
         {facturas.length === 0 ? (
           <EstadoVacio titulo={tx('proveedores.vista.sin_facturas_de_proveedor')} icono={Inbox} contenido>
             {tx('proveedores.vista.aun_no_hay_facturas_de')}
@@ -135,30 +123,27 @@ export function VistaAgenteProveedores({
               paginacion={{ tamano: 25 }}
               atributosFila={(f) => ({ 'data-estado': f.estado })}
             />
-            <div className="rv-tl__sellos">
-              <SelloDato tipo="observado" fuente={tx('proveedores.vista.buzon_de_facturas')} leidoEn={ahoraMs()} edad={false} />
-            </div>
           </>
         )}
       </Tarjeta>
 
 
-        <FilaTarjetas variante="6-6" className="rv-prov__fila">
+        <FilaTarjetas variante="6-6" className="ag-fila">
       <Tarjeta titulo={tx('proveedores.vista.subir_factura_de_proveedor')} info="proveedores.subir">
-        <p className="rv-prov__nota">
+        <p className="ag-nota">
           {rico(tx('proveedores.vista.el_xml_es_el_dato'), { rfc: rfcFlota
             ? <>{tx('proveedores.vista.rfc_valida', { rfc: rfcFlota })}</>
             : <>{tx('proveedores.vista.tu_flota_aun_no_tiene')}</> })}
         </p>
-        <div className="rv-prov__subir">
+        <div className="ag-subir">
           <SubirFactura subirFactura={acciones.subirFactura} />
           <SubirFotoFactura subirFoto={acciones.subirFoto} />
         </div>
         {aprobadas.length > 0 && (
-          <div className="rv-prov__export">
+          <div className="ag-export">
             <BotonExport href={linkExport(sufijo, 'sap_b1')} rotulo="Exportar aprobadas (CSV SAP B1)" />
             <BotonExport href={linkExport(sufijo, 'contpaqi')} rotulo="Exportar aprobadas (CSV CONTPAQi)" />
-            <p className="rv-prov__nota">
+            <p className="ag-nota">
               {tx('proveedores.vista.layout_estandar_de_importacion_valid')}
             </p>
           </div>
@@ -174,23 +159,20 @@ export function VistaAgenteProveedores({
 
         </FilaTarjetas>
 
-      {/* Recepción por correo y entrega al contador lado a lado (Rovaq: rejilla 6/6 con 12 px); la que no llega, como falta de dato, no deja hueco a la otra. */}
-      <FilaTarjetas variante="6-6">
-        {recepcion}
-        {entrega}
-      </FilaTarjetas>
-
-      <Disclosure titulo={tx('proveedores.vista.que_son_los_csv_de')}>
-      <p className="rv-prov__nota">
-        {tx('proveedores.vista.los_csv_usan_el_layout')}
-      </p>
+      {/* Se configura una vez y se consulta de vez en cuando: plegado, debajo del trabajo. */}
+      <Disclosure titulo={tx('ag.co.recepcion')}>
+        <div className="ag-pila">
+          <FilaTarjetas variante="6-6">
+            {recepcion}
+            {entrega}
+          </FilaTarjetas>
+          <p className="ag-nota">{tx('proveedores.vista.los_csv_usan_el_layout')}</p>
+        </div>
       </Disclosure>
 
-      {ficha}
-
-      {notificaciones}
+      {(ficha || notificaciones) && <Disclosure titulo={tx('ag.co.avisos')}><div className="ag-pila">{ficha}{notificaciones}</div></Disclosure>}
       </div>
-    </EsqueletoTablaMaestra>
+    </PantallaAgente>
   );
 }
 
@@ -212,7 +194,7 @@ export function SeccionBuzon({ buzon, dominioConfigurado, puedeAdministrarBuzon,
   const { t: tx } = tr;
   return (
     <Tarjeta titulo={tx('proveedores.vista.buzon_de_facturas_por_correo')} info="proveedores.buzon">
-      <p className="rv-prov__nota">
+      <p className="ag-nota">
         {tx('proveedores.vista.dale_esta_direccion_a_tus')}
       </p>
 
@@ -225,18 +207,18 @@ export function SeccionBuzon({ buzon, dominioConfigurado, puedeAdministrarBuzon,
           {tx('proveedores.vista.el_dominio_de_correo_no')}
         </EstadoVacio>
       ) : buzon.direccion ? (
-        <div className="rv-prov__subir">
+        <div className="ag-subir">
           <DireccionBuzon direccion={buzon.direccion} />
           {puedeAdministrarBuzon && <RotarBuzon rotar={acciones.rotarBuzon} />}
         </div>
       ) : (
-        <div className="rv-prov__subir">
-          <p className="rv-prov__nota">
+        <div className="ag-subir">
+          <p className="ag-nota">
             {tx('proveedores.vista.tu_flota_aun_no_tiene_2')}
           </p>
           {puedeAdministrarBuzon
             ? <GenerarBuzon generar={acciones.generarBuzon} />
-            : <p className="rv-prov__nota">{tx('proveedores.vista.generarla_es_una_accion_del')}</p>}
+            : <p className="ag-nota">{tx('proveedores.vista.generarla_es_una_accion_del')}</p>}
         </div>
       )}
     </Tarjeta>
@@ -254,10 +236,10 @@ function columnasBandeja(acciones: { decidir: AccionProveedores; verPdf?: Accion
     {
       id: 'fecha', titulo: tx('proveedores.vista.fecha'), corta: true, valor: (f) => f.fecha,
       celda: (f) => (
-        <span className="rv-tl__apagado">
+        <span className="muted">
           {f.fecha ? fechaCorta(f.fecha, idioma) : '—'}
           {/* NULL = fila anterior al rastreo de origen (0108): no se adivina. */}
-          {f.origen && <span className="rv-tl__sub">{f.origen === 'correo' ? 'por correo' : 'subida a mano'}</span>}
+          {f.origen && <span className="ag-sub">{f.origen === 'correo' ? 'por correo' : 'subida a mano'}</span>}
         </span>
       ),
     },
@@ -265,11 +247,11 @@ function columnasBandeja(acciones: { decidir: AccionProveedores; verPdf?: Accion
       id: 'proveedor', titulo: tx('proveedores.vista.proveedor_rfc'), principal: true, valor: (f) => f.emisorRfc,
       celda: (f) => (
         <>
-          <span className="cifra-mono block">{f.emisorRfc ?? tx('proveedores.vista.sin_rfc')}</span>
+          <span className="ag-num ag-linea-b">{f.emisorRfc ?? tx('proveedores.vista.sin_rfc')}</span>
           {f.receptorEsFlota === false && (
             <StatusChip tono="bad">{tx('proveedores.vista.receptor_ajeno')}</StatusChip>
           )}
-          {f.receptorEsFlota === null && <span className="rv-tl__sub">{tx('proveedores.vista.receptor_sin_validar')}</span>}
+          {f.receptorEsFlota === null && <span className="ag-sub">{tx('proveedores.vista.receptor_sin_validar')}</span>}
         </>
       ),
     },
@@ -277,11 +259,11 @@ function columnasBandeja(acciones: { decidir: AccionProveedores; verPdf?: Accion
       id: 'concepto', titulo: tx('proveedores.vista.concepto'), valor: (f) => f.descripcion,
       celda: (f) => (
         <>
-          <span className="block truncate max-w-[26ch]" title={f.descripcion ?? undefined}>
+          <span className="ag-linea-b ag-recorta ag-concepto" title={f.descripcion ?? undefined}>
             {f.descripcion ?? tx('proveedores.vista.sin_descripcion_en_el_xml')}
           </span>
           {f.conceptos > 1 && (
-            <span className="rv-tl__sub">{tr.tp('proveedores.vista.y_concepto_mas', f.conceptos - 1, { n: numero(f.conceptos - 1) })}</span>
+            <span className="ag-sub">{tr.tp('proveedores.vista.y_concepto_mas', f.conceptos - 1, { n: numero(f.conceptos - 1) })}</span>
           )}
           {/* Cifra leída por VISIÓN, no del XML: se dice siempre, con su
               confianza, para que nadie apruebe un OCR como dato duro. */}
@@ -289,7 +271,7 @@ function columnasBandeja(acciones: { decidir: AccionProveedores; verPdf?: Accion
             <StatusChip tono="warn">{f.revisionMotivo ?? tx('proveedores.vista.lectura_de_pdf_cotejala_antes')}</StatusChip>
           )}
           {f.tienePdf && acciones.verPdf && (
-            <span className="block mt-1"><BotonVerPdf campo="facturaId" id={f.id} ver={acciones.verPdf} /></span>
+            <span className="ag-linea-b"><BotonVerPdf campo="facturaId" id={f.id} ver={acciones.verPdf} /></span>
           )}
           {f.ocrConfianza !== null && (
             <StatusChip tono="warn">{tx('proveedores.vista.leida_de_ocr_revisa_contra', { fuente: f.fuenteDatos === 'pdf_texto' || f.fuenteDatos === 'pdf_vision' ? tx('proveedores.vista.fuente_pdf') : tx('proveedores.vista.fuente_foto'), ocrConfianza: numero(f.ocrConfianza) })}</StatusChip>
@@ -297,7 +279,7 @@ function columnasBandeja(acciones: { decidir: AccionProveedores; verPdf?: Accion
         </>
       ),
     },
-    { id: 'total', titulo: tx('proveedores.vista.total'), alinear: 'der', valor: (f) => f.total, celda: (f) => <span className="rv-cifra">{mxn(f.total, idioma)}</span> },
+    { id: 'total', titulo: tx('proveedores.vista.total'), alinear: 'der', valor: (f) => f.total, celda: (f) => <span className="ag-num">{mxn(f.total, idioma)}</span> },
     {
       id: 'estado', titulo: tx('proveedores.vista.estado'), corta: true, valor: (f) => ORDEN_ESTADO[f.estado],
       celda: (f) => (<><PillEstado f={f} tr={tr} /><NotaSat estadoSat={f.estadoSat} tr={tr} /></>),
@@ -306,7 +288,7 @@ function columnasBandeja(acciones: { decidir: AccionProveedores; verPdf?: Accion
       id: 'decidir', titulo: tx('proveedores.vista.decidir'), alinear: 'der',
       celda: (f) => f.estado === 'pendiente'
         ? <BotonesDecision facturaId={f.id} decidir={acciones.decidir} />
-        : <span className="rv-tl__sub rv-tl__der">{f.decididoPor ?? '—'}{f.decididoEn ? ` · ${fechaCorta(f.decididoEn, idioma)}` : ''}</span>,
+        : <span className="ag-sub">{f.decididoPor ?? '—'}{f.decididoEn ? ` · ${fechaCorta(f.decididoEn, idioma)}` : ''}</span>,
     },
   ];
 }
