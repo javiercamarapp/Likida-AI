@@ -201,7 +201,7 @@ describe('la pantalla de Suscripción bajo el perfil', () => {
 describe('ningún texto de la app bajo el perfil trae un «$» de plan', () => {
   // El marco del prototipo se arma con datos puros (`menuDashboardProto`): se vigila todo lo que pinta, en texto.
   const chrome = (rol: string) => {
-    const m = menuDashboardProto({ rol, perfil: 'cinco_agentes', proximos: [], sufijo: '', superadmin: rol === 'superadmin' });
+    const m = menuDashboardProto({ rol, perfil: 'cinco_agentes', proximos: [], sufijo: '' });
     const destinos = [...m.grupos.flatMap((g) => g.items), ...m.rail, ...m.dock, ...m.menuCuenta];
     return [...m.grupos.map((g) => g.titulo), ...destinos.map((d) => `${d.nombre} ${d.sub ?? ''}`), ...m.buscables.map((b) => b.nombre)].join(' ');
   };
@@ -271,7 +271,7 @@ describe('/admin y /vendedor para el usuario de la flota con perfil', () => {
   });
 
   it('ni el menú ni la paleta de rutas de la flota con perfil apuntan a /admin o /vendedor', () => {
-    const fuentes = ['src/app/dashboard/sidebar-nav.tsx', 'src/app/dashboard/inicio-proto.tsx'];
+    const fuentes = ['src/app/dashboard/marco/menu-dashboard.ts', 'src/app/dashboard/inicio-proto.tsx'];
     for (const rel of fuentes) {
       const enlaces = [...readFileSync(join(RAIZ, rel), 'utf8').matchAll(/href=\{?[`'"]\/(admin|vendedor)\b/g)];
       expect(enlaces.map((m) => m[0]), rel).toEqual([]);

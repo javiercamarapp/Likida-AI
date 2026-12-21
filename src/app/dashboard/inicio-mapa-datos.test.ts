@@ -16,7 +16,7 @@ vi.mock('@/lib/supabase/admin', () => ({
   },
 }));
 
-const { armarMapaInicio, haceTexto, leerMapaInicio } = await import('./inicio-mapa-datos');
+const { armarMapaInicio, avanceEnLinea, haceTexto, leerMapaInicio } = await import('./inicio-mapa-datos');
 
 const AHORA = Date.parse('2026-12-21T18:00:00Z');
 const pos = (unidadId: string, minutosAtras: number, extra: Partial<UltimaPosicion> = {}): UltimaPosicion => ({
@@ -42,6 +42,15 @@ describe('armarMapaInicio', () => {
     const r = armarMapaInicio([viaje('1', 'a'), viaje('2', 'a')], [pos('a', 1)], AHORA);
     expect(r.camiones).toHaveLength(1);
     expect(armarMapaInicio([viaje('1', 'a')], [], AHORA).camiones).toEqual([]);
+  });
+  it('avance en línea recta: solo con las dos ciudades conocidas; mismo origen y destino = sin dato', () => {
+    const r = armarMapaInicio([viaje('1', 'a'), viaje('2', 'b', 'Rancho Desconocido', null)], [pos('a', 5), pos('b', 5)], AHORA);
+    expect(Object.keys(r.avance)).toEqual(['1']);
+    expect(r.avance['1']).toBeGreaterThan(95); // la posición de prueba está en la Ciudad de México
+    const A = { lat: 20, lng: -100 }, B = { lat: 22, lng: -100 };
+    expect(avanceEnLinea(A, { lat: 21, lng: -100 }, B)).toBe(50);
+    expect(avanceEnLinea(A, A, B)).toBe(0);
+    expect(avanceEnLinea(A, B, A)).toBeNull();
   });
   it('haceTexto', () => {
     expect(haceTexto(0)).toBe('hace menos de 1 min');

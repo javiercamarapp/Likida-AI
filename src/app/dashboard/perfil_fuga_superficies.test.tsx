@@ -81,7 +81,6 @@ const { default: PaginaNotificaciones } = await import('./notificaciones/page');
 const { calcularAlertasFlota } = await import('./calcular-alertas-flota');
 const { vaciarCacheAvisosFlota } = await import('@/app/ui-v2/avisos/fuente-flota');
 const { menuDashboardProto } = await import('./marco/menu-dashboard');
-const { SidebarAbajo } = await import('./sidebar-nav');
 const { puedeVerRuta, RUTAS_PERFIL_CINCO_AGENTES, MODULOS_PROXIMAMENTE_PERFIL, moduloProximamenteDeRuta, rutaProximamente } = await import('@/lib/auth/visibilidad');
 
 // «Próximamente» (fase 1): vigia y conductor se enlazan a su pantalla única, que gatea con /dashboard (siempre permitido).
@@ -253,7 +252,7 @@ describe('(e) widget de uso de IA y enlaces de suscripción / admin', () => {
   // El marco del prototipo (21-dic-2026) se arma con datos puros: TODO lo que pinta (grupos, riel, dock, menú de cuenta, Pregúntale y el
   // buscador Ctrl K) sale de `menuDashboardProto`. Se vigila ese objeto entero, no un render parcial.
   const marco = (rol: string, perfil: 'cinco_agentes' | null) => {
-    const m = menuDashboardProto({ rol, perfil, proximos: [], sufijo: '', superadmin: rol === 'superadmin' });
+    const m = menuDashboardProto({ rol, perfil, proximos: [], sufijo: '' });
     const destinos = [...m.grupos.flatMap((g) => g.items), ...m.rail, ...m.dock, ...m.menuCuenta];
     const hrefs = [...destinos.map((d) => d.href), ...m.buscables.map((b) => b.href), ...(m.preguntale ? [m.preguntale] : [])];
     const textos = [...destinos.map((d) => `${d.nombre} ${d.sub ?? ''}`), ...m.grupos.map((g) => g.titulo), ...m.buscables.map((b) => b.nombre)].join(' ');
@@ -270,10 +269,6 @@ describe('(e) widget de uso de IA y enlaces de suscripción / admin', () => {
     const { hrefs, textos } = marco(rol, 'cinco_agentes');
     expect(hrefs.length).toBeGreaterThan(5);
     for (const h of hrefs) {
-      // El superadmin (personal de Likida, no el cliente) conserva su grupo «Likida» del menú de cuenta: regreso a la consola, Flotas,
-      // Cerebro de ventas y «Ver otra flota». Son SUS pantallas; ningún rol de flota las recibe (lo vigilan flota_admin y encargado).
-      if (rol === 'superadmin' && /^\/admin(?:\/(?:flotas|mapa-prospectos|elegir-flota))?$/.test(h)) continue;
-      // «Agentes» del marco es un ancla dentro del Resumen (`/dashboard#tus-agentes`): la pantalla es /dashboard.
       expect(PERMITIDAS, h).toContain(h.split(/[?#]/)[0]);
       expect(h, h).not.toMatch(/^\/(?:dashboard\/)?(?:admin|suscripcion|llaves-api|sesiones-mcp)(?:\/|$|\?)/);
       if (rol === 'encargado') expect(h, h).not.toMatch(/^\/dashboard\/usuarios/);
@@ -281,16 +276,12 @@ describe('(e) widget de uso de IA y enlaces de suscripción / admin', () => {
     expect(textos).not.toMatch(/Plan y facturaci|Suscripci|Llaves de API|Sesiones MCP/);
   });
 
-  it('SidebarAbajo con perfil no pinta «Plan y facturación» ni el widget aunque se le pase usoIa', () => {
-    const html = renderToStaticMarkup(<SidebarAbajo rol="flota_admin" perfil="cinco_agentes" usoIa={{ pct: 10 }} />);
-    expect(hrefsDe(html)).not.toContain('/dashboard/suscripcion');
-    expect(texto(html)).not.toMatch(/Plan y facturaci|Análisis con IA/);
-  });
-
-  it('par de control SIN perfil: el dueño sí ve «Plan y facturación» y Configuración en el marco', () => {
+  it('par de control SIN perfil: el dueño sí alcanza Datos de la empresa y Topes de gasto (bajo el perfil, no)', () => {
     const { hrefs } = marco('flota_admin', null);
-    expect(hrefs).toContain('/dashboard/suscripcion');
-    expect(hrefs).toContain('/dashboard/configuracion');
+    for (const h of ['/dashboard/configuracion', '/dashboard/politicas']) {
+      expect(hrefs, h).toContain(h);
+      expect(marco('flota_admin', 'cinco_agentes').hrefs, h).not.toContain(h);
+    }
   });
 
   it('el layout ya no calcula el uso de IA para el marco (el widget se retiró con el marco viejo)', () => {

@@ -1,8 +1,7 @@
-import { Clock } from 'lucide-react';
-import { BotonEnlace, Chip, EstadoVacio, MarcoPagina } from '@/app/ui-v2/componentes';
+import { BotonEnlace, EncabezadoPagina, Insignia, Tarjeta } from '@/app/ui-proto/piezas';
+import { Icono } from '@/app/ui-proto/iconos';
 import { trDashboardAEs } from '@/lib/i18n/tr_dashboard_a';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
-import './proximamente.css';
 
 /** Lo que muestra la pantalla «Próximamente» de un módulo: texto fijo, jamás datos de la flota. */
 export interface ContenidoProximamente {
@@ -25,16 +24,15 @@ export interface ContenidoProximamente {
  */
 export function Proximamente({ contenido, hrefResumen, t = trDashboardAEs }: { contenido: ContenidoProximamente; hrefResumen: string; t?: TrDe<'dashboard_a'> }) {
   return (
-    <MarcoPagina area={t('prox.area')} titulo={contenido.nombre} idTitulo="proximamente-titulo" apoyo={contenido.queHara}
-      acciones={<Chip><Clock width={12} height={12} strokeWidth={2} aria-hidden="true" /> {t('prox.area')}</Chip>}>
-      {/* Vacío de página (Rovaq): borde sólido de 12, icono, título, qué hará (lista corta) y UNA acción. */}
-      <EstadoVacio pantalla icono={Clock} titulo={t('prox.titulo')}
-        accion={<BotonEnlace href={hrefResumen} variante="secondary" tamano="sm">{t('prox.volver')}</BotonEnlace>}>
-        <ul className="rv-prox__puntos">
+    <>
+      <EncabezadoPagina titulo={contenido.nombre} sub={contenido.queHara} acciones={<Insignia><Icono nombre="lock" />{t('prox.area')}</Insignia>} />
+      <Tarjeta titulo={t('prox.titulo')}>
+        <ul className="lista-puntos">
           {contenido.puntos.map((p) => <li key={p}>{p}</li>)}
         </ul>
-        <span className="rv-prox__nota">{t('prox.nota')}</span>
-      </EstadoVacio>
-    </MarcoPagina>
+        <p className="muted sm mb">{t('prox.nota')}</p>
+        <BotonEnlace href={hrefResumen}>{t('prox.volver')}</BotonEnlace>
+      </Tarjeta>
+    </>
   );
 }

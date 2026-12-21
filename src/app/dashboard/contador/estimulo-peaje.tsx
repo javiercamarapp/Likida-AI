@@ -41,7 +41,7 @@ export async function EstimuloPeaje({
   // declaración el estímulo queda en $0" cuando en realidad Likida no pudo
   // ni preguntar, y si contestaba de nuevo confundido reescribía una
   // declaración real como "$0" por las puras. `leyoOk` conserva la
-  // distinción, mismo patrón que `safe()` en `inicio-contador.tsx`.
+  // distinción.
   let perfil: unknown = {};
   let leyoOk = true;
   try {

@@ -6,6 +6,15 @@ import { InicioProto } from './inicio-proto';
 import { agentesProximamenteDeTenant, perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { getPerfilCrudo } from '@/lib/likida/repo';
 import { onboardingFiscalListo, onboardingPospuesto } from '@/lib/likida/perfil/preguntas';
+import { puedeVerArea, puedeVerRuta } from '@/lib/auth/visibilidad';
+import { fechaHoraMx } from '@/lib/formato';
+import '@/lib/likida/orquestador/fuentes_reales';
+import { leerTareasDeDinero } from '@/lib/likida/orquestador/tareas_de_dinero';
+import { getT } from '@/lib/i18n/servidor';
+import { TarjetaConfigFiscal } from './contador/config-fiscal';
+import { EstimuloPeaje } from './contador/estimulo-peaje';
+import { PerfilErp } from './contador/perfil-erp';
+import { Timbrado } from './contador/timbrado';
 import type { Metadata } from 'next';
 export const metadata: Metadata = { title: 'Resumen' };
 
@@ -15,7 +24,7 @@ export const dynamic = 'force-dynamic';
  *  Inicio del prototipo (`inicio-proto.tsx`, el mismo para toda flota: con perfil, los agentes y enlaces se
  *  limitan a ese perfil). El respaldo v1 (`InicioContenido`/`InicioOperacion`) se retiró el
  *  11-nov-2026: ninguna flota lo usaba en producción. Un superadmin sin `?tenant=`/`?vista=demo` NI flota elegida
- *  en /admin/elegir-flota ya no llega aquí: `requireSessionTenant` lo manda
+ *  ya no llega aquí: `requireSessionTenant` lo manda
  *  al selector — el tenant implícito murió el 16-ago-2026 (ver guard.ts). */
 export default async function DashboardInicio({
   searchParams,
@@ -34,7 +43,7 @@ export default async function DashboardInicio({
   const [perfilFlota, proximos] = await Promise.all([perfilDeTenant(tenantId), agentesProximamenteDeTenant(tenantId)]);
   // El criterio de las dos casas es «¿ve dinero?» y no «¿es encargado?»: el Resumen v2 recibe `veDinero` y pinta los mismos
   // recuadros con conteos (sin ningún peso) para un rol sin dinero; un rol nuevo que tampoco vea finanzas cae ahí solo.
-  // El MISMO contrato de sufijo que el sidebar (sidebar-nav.tsx): los links
+  // El MISMO contrato de sufijo que el menú (shell/use-menu.ts): los links
   // que esta página emite (tabla de viajes → detalle de liquidación) cargan
   // el ?tenant=/?vista= del superadmin; para roles reales queda vacío.
   const sufijo = sufijoTenant(sp);
@@ -74,10 +83,23 @@ export default async function DashboardInicio({
 
   // Los enlaces y los insights del Resumen se limitan a lo que ESE rol abre (y, con perfil, a lo que el perfil deja operar).
   const { principales, fallidos } = await leerInsightsResumen(tenantId, rol, perfilFlota);
+  // EL CONTADOR (sin operación) tuvo panel propio hasta el 21-dic-2026: su Inicio trae ahora las tareas de dinero que el asistente le dejó y
+  // su configuración fiscal. La puerta de esos tres formularios sigue siendo la de `/dashboard/contador` (rol y perfil).
+  const esContador = tenantExiste && !puedeVerArea(rol, 'operacion') && puedeVerRuta(rol, '/dashboard/contador', perfilFlota);
+  const [{ t }, lectura] = await Promise.all([getT('dinero'), esContador ? leerTareasDeDinero(tenantId, rol) : null]);
+  const tareas = lectura?.estado === 'ok' ? lectura.tareas.map((x) => ({ id: x.id, titulo: x.resumen, sub: [fechaHoraMx(x.creadaEn), x.viajeFolio].filter(Boolean).join(' · ') }))
+    : lectura?.estado === 'error' ? [{ id: 'tareas-error', titulo: t('contador.tareas_error'), sub: t('contador.tareas_error_sub') }] : [];
+  const extra = esContador ? (
+    <TarjetaConfigFiscal titulo={t('contador.panel.configTitulo')} descripcion={t('contador.panel.configNota')} boton={t('contador.panel.config')}>
+      <EstimuloPeaje searchParams={sp} tenantExiste={tenantExiste} />
+      <PerfilErp searchParams={sp} tenantExiste={tenantExiste} />
+      <Timbrado searchParams={sp} tenantExiste={tenantExiste} sufijo={sufijo} />
+    </TarjetaConfigFiscal>
+  ) : null;
   return (
     <InicioProto
       tenantId={tenantId} tenantNombre={tenantNombre} nombre={nombre} tenantExiste={tenantExiste} sufijo={sufijo} rol={rol}
-      perfil={perfilFlota} principales={principales} fallidos={fallidos} proximos={proximos} avisoFiscalPospuesto={avisoFiscalPospuesto}
+      perfil={perfilFlota} principales={principales} fallidos={fallidos} proximos={proximos} avisoFiscalPospuesto={avisoFiscalPospuesto} tareas={tareas} extra={extra}
     />
   );
 }

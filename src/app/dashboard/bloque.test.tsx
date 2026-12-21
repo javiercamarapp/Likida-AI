@@ -249,7 +249,6 @@ describe('FE-14 — el esqueleto no provoca salto de layout', () => {
 // pantallas que se migraron (el respaldo v1 del Resumen y del inicio de operación se retiró el 11-nov-2026) y exige que sigan partidas.
 // ═══════════════════════════════════════════════════════════════════════════
 const PANTALLAS: Array<{ nombre: string; archivo: string; minimo: number }> = [
-  { nombre: 'Panel del contador', archivo: 'src/app/dashboard/contador/inicio-contador.tsx', minimo: 4 },
   { nombre: 'Agente de Liquidación', archivo: 'src/app/dashboard/agentes/liquidacion/vista.tsx', minimo: 6 },
   { nombre: 'Agente de Conductores', archivo: 'src/app/dashboard/agentes/conductores/vista.tsx', minimo: 3 },
 ];

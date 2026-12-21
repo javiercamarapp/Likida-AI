@@ -122,7 +122,7 @@ async function casetasDelMes(tenantId: string, hoy: string): Promise<CasetasMes>
   const desde = `${hoy.slice(0, 7)}-01`;
   const filas = await traerTodo<Record<string, unknown>>(
     (d, h) => acotada(supabaseAdmin().from('desglose_peaje_linea')
-      .select('id, monto, estatus, detalle, gps_veredicto, gps_detalle, desglose_peaje!inner(anulado_en)', conteo(d))
+      .select('id, monto, estatus, detalle, gps_veredicto, gps_detalle, desglose_peaje!desglose_peaje_linea_desglose_tenant_fkey!inner(anulado_en)', conteo(d))
       .eq('tenant_id', tenantId).is('desglose_peaje.anulado_en', null).gte('fecha', desde).lte('fecha', hoy)
       .order('id').range(d, h), 'inicio.casetas_mes'),
     'inicio.casetas_mes',

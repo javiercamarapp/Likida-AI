@@ -2,7 +2,9 @@ import { acotada } from '@/lib/likida/presupuesto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getUltimasPosiciones, type UltimaPosicion } from '@/lib/likida/comercial';
 import { resolverCiudad } from '@/lib/likida/geo/ciudades';
+import { haversineM } from '@/lib/likida/peajes/geo';
 import { logger } from '@/lib/logger';
+import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { numero, type IdiomaFormato } from '@/lib/formato';
 import type { CamionEnMapa, RutaEnMapa } from '@/app/ui-v2/mapa/mapa-tipos';
 
@@ -26,7 +28,7 @@ export interface ViajeAbierto {
 }
 
 export type DatosMapaInicio =
-  | { estado: 'ok'; camiones: CamionEnMapa[]; rutas: RutaEnMapa[]; conUnidad: number }
+  | { estado: 'ok'; camiones: CamionEnMapa[]; rutas: RutaEnMapa[]; conUnidad: number; /** Avance estimado (0-100) por id de viaje; sin entrada = sin dato. */ avance: Record<string, number> }
   | { estado: 'error' };
 
 /** «hace 12 min» / «hace 3 h»: la antigüedad de la posición, calculada en el servidor. */
@@ -38,12 +40,24 @@ export function haceTexto(min: number, idioma: IdiomaFormato = 'es'): string {
   return en ? `${numero(h, idioma)} h ago` : `hace ${numero(h, idioma)} h`;
 }
 
+/**
+ * Avance ESTIMADO en línea recta: lo recorrido desde el origen entre origen → posición → destino. No es el recorrido medido (la pantalla lo
+ * dice). `null` si origen y destino son el mismo punto. Pura.
+ */
+export function avanceEnLinea(origen: { lat: number; lng: number }, posicion: { lat: number; lng: number }, destino: { lat: number; lng: number }): number | null {
+  if (haversineM(origen, destino) < 1_000) return null;
+  const hecho = haversineM(origen, posicion);
+  const falta = haversineM(posicion, destino);
+  return Math.round((hecho / (hecho + falta)) * 100);
+}
+
 /** Une viajes abiertos y posiciones (pura). Una unidad con dos viajes abiertos se dibuja una vez, con el más reciente. */
-export function armarMapaInicio(viajes: readonly ViajeAbierto[], posiciones: readonly UltimaPosicion[], ahora: number, idioma: IdiomaFormato = 'es'): { camiones: CamionEnMapa[]; rutas: RutaEnMapa[] } {
+export function armarMapaInicio(viajes: readonly ViajeAbierto[], posiciones: readonly UltimaPosicion[], ahora: number, idioma: IdiomaFormato = 'es'): { camiones: CamionEnMapa[]; rutas: RutaEnMapa[]; avance: Record<string, number> } {
   const porUnidad = new Map(posiciones.map((p) => [p.unidadId, p]));
   const vistos = new Set<string>();
   const camiones: CamionEnMapa[] = [];
   const rutas: RutaEnMapa[] = [];
+  const avance: Record<string, number> = {};
   for (const v of viajes) {
     if (vistos.has(v.unidadId)) continue;
     const p = porUnidad.get(v.unidadId);
@@ -57,9 +71,13 @@ export function armarMapaInicio(viajes: readonly ViajeAbierto[], posiciones: rea
     camiones.push({ id: v.unidadId, etiqueta, lat: p.lat, lng: p.lng, detalle: [v.folio, haceTexto(min, idioma)].filter(Boolean).join(' · ') });
     const o = resolverCiudad(v.origen);
     const d = resolverCiudad(v.destino);
-    if (o && d) rutas.push({ id: v.id, puntos: [[o.lng, o.lat], [p.lng, p.lat], [d.lng, d.lat]] });
+    if (o && d) {
+      rutas.push({ id: v.id, puntos: [[o.lng, o.lat], [p.lng, p.lat], [d.lng, d.lat]] });
+      const a = avanceEnLinea(o, p, d);
+      if (a !== null) avance[v.id] = a;
+    }
   }
-  return { camiones, rutas };
+  return { camiones, rutas, avance };
 }
 
 /** Viajes abiertos CON unidad de la flota, del más reciente al más viejo. Lanza si la base falla. */
@@ -88,11 +106,16 @@ export async function leerMapaInicio(tenantId: string, ahora: number, idioma: Id
   if (!tenantId) return { estado: 'error' };
   try {
     const viajes = await viajesAbiertosConUnidad(tenantId);
-    if (viajes.length === 0) return { estado: 'ok', camiones: [], rutas: [], conUnidad: 0 };
+    if (viajes.length === 0) return { estado: 'ok', camiones: [], rutas: [], conUnidad: 0, avance: {} };
     const posiciones = await getUltimasPosiciones(tenantId);
     return { estado: 'ok', ...armarMapaInicio(viajes, posiciones, ahora, idioma), conUnidad: new Set(viajes.map((v) => v.unidadId)).size };
   } catch (e) {
     logger.warn('inicio.mapa', { tenantId, err: e instanceof Error ? e.message : String(e) });
     return { estado: 'error' };
   }
+}
+
+/** ¿Este rol ve rutas? El mapa es de operación (dueño, jefe de tráfico, coordinador); contador y nómina no lo ven. */
+export function rolVeMapa(rol: string): boolean {
+  return puedeVerRuta(rol, '/dashboard/mapa');
 }
