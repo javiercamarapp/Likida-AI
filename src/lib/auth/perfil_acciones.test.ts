@@ -236,7 +236,8 @@ const STAND_BY: { nombre: string; ruta: string; cargar: () => Promise<{ default:
   { nombre: 'proveedores', ruta: '/dashboard/agentes/proveedores', cargar: () => import('@/app/dashboard/agentes/proveedores/page') as never },
   { nombre: 'jornada', ruta: '/dashboard/jornada', cargar: () => import('@/app/dashboard/jornada/page') as never },
   { nombre: 'politicas', ruta: '/dashboard/politicas', cargar: () => import('@/app/dashboard/politicas/page') as never },
-  { nombre: 'sesiones-mcp', ruta: '/dashboard/sesiones-mcp', cargar: () => import('@/app/dashboard/sesiones-mcp/page') as never },
+  // 'sesiones-mcp' salió de la muestra en la Fase 4d: se retiró del cliente y la página rebota al dueño a Mi perfil ANTES
+  // de entregar acciones (sesiones-mcp/page.test.tsx lo prueba); no queda un formulario abierto que pudiera hacer un POST tardío.
   { nombre: 'reglas', ruta: '/dashboard/reglas', cargar: () => import('@/app/dashboard/reglas/page') as never },
   { nombre: 'clientes', ruta: '/dashboard/clientes', cargar: () => import('@/app/dashboard/clientes/page') as never },
   { nombre: 'convenios', ruta: '/dashboard/convenios', cargar: () => import('@/app/dashboard/convenios/page') as never },
@@ -337,7 +338,7 @@ describe('(b) una acción exportada de un módulo de stand-by (importada tal cua
     expect(escrituras).toEqual([]);
   });
 
-  it('la muestra son 10 pantallas distintas, todas de stand-by', () => {
-    expect(new Set(STAND_BY.map((p) => p.ruta)).size).toBe(10);
+  it('la muestra son 9 pantallas distintas (sesiones-mcp salió en la Fase 4d), todas de stand-by', () => {
+    expect(new Set(STAND_BY.map((p) => p.ruta)).size).toBe(9);
   });
 });
