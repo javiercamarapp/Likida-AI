@@ -1,3 +1,4 @@
+import { ahoraMs } from '@/lib/saludo';
 import { redirect } from 'next/navigation';
 import { supabaseServer } from '@/lib/supabase/server';
 import {
@@ -216,7 +217,7 @@ export default async function MiPerfilFlota({
     // se guardó.
     // `?t=` revienta el caché: la ruta pública no cambia entre subidas.
     const { error: errUpdate } = await admin.from('app_user')
-      .update({ avatar_url: `${pub.publicUrl}?t=${Date.now()}` }).eq('id', userId);
+      .update({ avatar_url: `${pub.publicUrl}?t=${ahoraMs()}` }).eq('id', userId);
     if (errUpdate) redirect(volverAMiPerfil(sufijo, 'error=avatar'));
     // A37-S19-06: el bucket es PÚBLICO y la ruta lleva la extensión; al cambiar de
     // formato la foto anterior (dato personal) seguía con URL estable. Se borran

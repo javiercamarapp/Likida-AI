@@ -106,7 +106,7 @@ async function abrir(opts: { panel?: boolean; convs?: unknown[]; respuestaAccion
   await p.route('http://admin.prueba/**', (r) => r.fulfill({
     contentType: 'text/html',
     body: `<!doctype html><html lang="es-MX" data-theme="light"><head><meta charset="utf-8"><style>*{box-sizing:border-box}html,body{margin:0}:root{--font-sans-ui:system-ui,sans-serif}${css}</style></head>
-      <body><div data-ui="v2" class="tema-neutro" style="display:flex;height:100dvh"><div id="montaje" class="rv-chat-pagina" style="flex:1;display:flex;min-width:0;height:calc(100dvh - 2rem)"></div></div>
+      <body><div data-ui="v2" class="sk-app tema-neutro" style="display:flex;height:100dvh"><div id="montaje" class="rv-chat-pagina" style="flex:1;display:flex;min-width:0;height:calc(100dvh - 2rem)"></div></div>
       <script>${bundle.replace(/<\/script>/g, '<\\/script>')}</script></body></html>`,
   }));
   const errores: string[] = [];

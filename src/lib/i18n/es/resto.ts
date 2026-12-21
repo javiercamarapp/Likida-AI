@@ -1592,4 +1592,6 @@ export const resto = {
   'cta.pr.saludo_copiloto': 'Pregúntame sobre el negocio, las flotas y los agentes. Cada acción la confirmas tú antes de ejecutarla.',
   'cta.pr.escribe': 'Escribe tu pregunta',
   'cta.pr.detener': 'Detener',
+  'cta.pr.viendo': 'viendo como superadmin',
+  'cta.pf.idioma_es': 'Español',
 } as const;

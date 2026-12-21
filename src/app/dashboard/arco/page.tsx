@@ -208,11 +208,11 @@ export default async function ArcoPage({ searchParams }: { searchParams: Promise
     <>
       <EncabezadoPagina titulo={t('cta.pf.titulo')} sub={tr('arco.page.solicitudesDeTusOperadores2')} />
       <Pestanas etiqueta={t('cta.pf.secciones')} items={pestanasPerfil(t, rol, sufijoTenant(sp), RUTA)} />
-      <FilaKpi columnas={3}>
+      <div className="mb"><FilaKpi columnas={3}>
         <Kpi etiqueta={tr('arco.page.porResponder')} valor={<Cifra valor={medida(pendientes.length)} info="arco.por_responder" />} />
         <Kpi etiqueta={tr('arco.page.vencenProntoDias', { DIAS_VENCE_PRONTO })} valor={<Cifra valor={medida(vencenPronto.length)} info="arco.vencen_pronto" />} />
         <Kpi etiqueta={tr('arco.page.vencidasSinResponder')} valor={<Cifra valor={medida(vencidas.length)} info="arco.vencidas" />} />
-      </FilaKpi>
+      </FilaKpi></div>
       <Tarjeta titulo={tr('arco.page.solicitudesDeTusOperadores')}>
         {errorCarga ? (
           <AvisoResultado estado={{ ok: false, error: tr('arco.page.noSePudieronLeer', { v: errorCarga.slice(0, 120) }) }} />

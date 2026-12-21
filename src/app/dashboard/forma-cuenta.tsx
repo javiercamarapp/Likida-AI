@@ -22,7 +22,7 @@ export function FormaCuenta<R extends ResultadoUI>({ accion, boton, variante = '
   const [estado, enviar, pendiente] = useActionState<ResultadoUI, FormData>(accion as unknown as (previo: ResultadoUI, fd: FormData) => Promise<ResultadoUI>, null);
   const rotulo = pendiente ? t('cta.enviando') : boton;
   return (
-    <form action={enviar}>
+    <form action={enviar} className="cta-forma">
       {children}
       <div className="row">
         {confirmar

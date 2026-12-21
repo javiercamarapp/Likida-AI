@@ -27,7 +27,7 @@
 .cta-caso>.row:first-child{margin-bottom:6px}
 .cta-caso form+p,.cta-caso p+form{margin-top:8px}
 .cta-frase{font-weight:650;color:var(--ink);flex:1;min-width:200px}
-.cta-lista{padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.cta-lista{padding-left:0;display:flex;flex-direction:column;gap:6px}
 .cta-ejemplos{gap:6px;margin-bottom:12px}
 .cta-ejemplos .chip{height:auto;min-height:var(--h-chip);padding:6px 12px;text-align:left}
 .cta-det{border-bottom:1px solid var(--line);padding:10px 0}
@@ -40,3 +40,5 @@
 .cta-autor{opacity:.75;margin-bottom:2px}
 .cta-texto a,.li-s a{text-decoration:underline;text-underline-offset:2px}
 .cta-cita{border-left:2px solid var(--line2);padding-left:14px}
+/* En celular los textos legales largos bajan de renglón dentro de su botón. */
+@media (max-width:700px){.cta-forma .btn{height:auto;min-height:var(--h-btn);padding-block:8px;white-space:normal}}

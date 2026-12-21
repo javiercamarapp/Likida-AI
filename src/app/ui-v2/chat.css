@@ -64,7 +64,7 @@ html[data-teclado="abierto"]:has(.rv-chat-pagina) .sk-dock { display: none; }
 .rv-chat__saludo, .rv-chat__meta { box-shadow: 0 0 0 6px var(--surface); }
 .rv-chat__meta { background: var(--surface); }
 /* Pantallas bajas o teclado abierto: la portada cede para que el campo nunca quede tapado. */
-@media (max-height: 640px) { .rv-chat__meta, .rv-chat__logo { display: none; } }
+@media (max-height: 640px) { .rv-chat__meta, .rv-chat__hero .rv-chat__logo.rv-chat__logo { display: none; } }
 @media (max-height: 560px) { .rv-chat__principal > .ph .ph-s, .rv-chat__saludo { display: none; } .rv-chat__preguntas .rv-chat__q:nth-child(n+3) { display: none; } }
 @media (max-height: 480px) { .rv-chat__preguntas .rv-chat__q:nth-child(n+2) { display: none; } }
 
@@ -129,13 +129,15 @@ html[data-teclado="abierto"]:has(.rv-chat-pagina) .sk-dock { display: none; }
 .rv-chat .rv-chat__composer .rv-btn.rv-chat__clip { border-radius: 12px; }
 .rv-chat .rv-btn.rv-chat__enviar, .rv-chat .rv-btn.rv-chat__bajar { border-radius: 999px; }
 .rv-chat .rv-btn.rv-chat__redondo svg { width: 16px; height: 16px; }
-.rv-chat .rv-btn.rv-chat__enviar:disabled { opacity: .5; }
+[data-ui="v2"] .rv-chat .rv-btn.rv-chat__enviar:disabled { opacity: .5; background: var(--ink); border-color: var(--ink); color: #fff; }
 @media (max-width: 767.98px) {
   .rv-chat__composer textarea { font-size: 16px; line-height: 22px; min-height: 36px; max-height: 120px; padding: 7px 4px; }
   /* Celular: el campo queda en el fondo de la tarjeta, junto al pulgar, y todos los temas a la vista. */
   .rv-chat__agente { padding: 14px; }
-  .rv-chat__agente[data-has="false"] .rv-chat__dock { order: 6; margin-top: 12px; }
-  .rv-chat__meta { order: 3; }
+  .rv-chat__agente[data-has="false"] { overflow-y: auto; }
+  .rv-chat__agente[data-has="false"] > .rv-chat__dock { order: 6; margin-top: auto; position: sticky; bottom: 0; }
+  .rv-chat__hero .rv-chat__logo.rv-chat__logo, .rv-chat__meta { display: none; }
+  .rv-chat__sug { margin-bottom: 14px; }
   .rv-chat__temas { gap: 0 14px; }
 }
 

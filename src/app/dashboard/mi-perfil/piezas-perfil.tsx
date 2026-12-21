@@ -1,5 +1,7 @@
 'use client';
 
+import { resto as restoEs } from '@/lib/i18n/es/resto';
+import { useT } from '@/lib/i18n/proveedor';
 import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Modal } from '@/app/ui-proto/capas';
@@ -27,6 +29,7 @@ export function ModalDeRuta({ titulo, volver, children }: { titulo: string; volv
 
 /** Idioma de la pantalla: pide la cookie al servidor y solo cuando confirma recarga; si falla, lo dice y deja el vigente. */
 export function CampoIdioma({ actual, etiqueta, fallo }: { actual: Idioma; etiqueta: string; fallo: string }) {
+  const { t } = useT('resto', restoEs);
   const [mal, setMal] = useState(false);
   const [pendiente, setPendiente] = useState(false);
   async function cambiar(nuevo: Idioma) {
@@ -39,7 +42,7 @@ export function CampoIdioma({ actual, etiqueta, fallo }: { actual: Idioma; etiqu
     <div className="fld">
       <label htmlFor="pf-idioma">{etiqueta}</label>
       <select className="sel" id="pf-idioma" value={actual} disabled={pendiente} onChange={(e) => { void cambiar(e.target.value as Idioma); }}>
-        <option value="es">Español</option>
+        <option value="es">{t('cta.pf.idioma_es')}</option>
         {idiomaElegible('en') ? <option value="en">English</option> : null}
       </select>
       <span className="muted sm" role="status">{mal ? fallo : ''}</span>

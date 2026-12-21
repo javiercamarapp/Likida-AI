@@ -1594,4 +1594,6 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'cta.pr.saludo_copiloto': 'Ask me about the business, the fleets and the agents. You confirm every action before it runs.',
   'cta.pr.escribe': 'Type your question',
   'cta.pr.detener': 'Stop',
+  'cta.pr.viendo': 'viewing as superadmin',
+  'cta.pf.idioma_es': 'Español',
 };

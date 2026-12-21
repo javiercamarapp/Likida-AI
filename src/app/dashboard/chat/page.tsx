@@ -8,6 +8,7 @@ import { getKpis, getAcreditables, type DashboardKpis, type Acreditables } from 
 import { ventanaLitrosElegibles } from '@/lib/likida/fiscal';
 import { hoyMx } from '@/lib/formato';
 import { ahoraMs } from '@/lib/saludo';
+import { getT } from '@/lib/i18n/servidor';
 import { AvisoSinFlota } from '../sin-flota';
 import ChatFlota from '../chat';
 
@@ -47,6 +48,7 @@ export default async function PaginaChat({
   // mientras las otras dos ya medían por ejercicio; el analista podía
   // contestar con una cifra de "litros elegibles" que no coincidía con
   // ninguna otra pantalla del panel.
+  const { t } = await getT('resto');
   const vl = ventanaLitrosElegibles(hoyMx(new Date(ahoraMs())));
   // Flota con perfil (cinco_agentes, 11-nov): el chat se abre con lo de sus agentes. Lo fiscal (acreditables) NI SE LEE ni se ofrece
   // como tema: las respuestas rápidas del navegador no pueden ser la puerta trasera de lo que la API ya recorta.
@@ -55,7 +57,7 @@ export default async function PaginaChat({
     getKpis(tenantId).catch((): DashboardKpis | null => null),
     perfil ? Promise.resolve<AcreditablesOFuera>(FUERA_DEL_PLAN) : getAcreditables(tenantId, vl.dias).catch((): Acreditables | null => null),
   ]);
-  const temas = perfil ? CATALOGO_CONSULTA.filter((t) => t.clave !== 'fiscal') : undefined;
+  const temas = perfil ? CATALOGO_CONSULTA.filter((x) => x.clave !== 'fiscal') : undefined;
 
   return (
     // `rv-chat-pagina`: la pantalla del agente llena el alto del marco SIN scroll de página (el hilo scrollea por dentro; ui-v2/chat.css
@@ -68,11 +70,14 @@ export default async function PaginaChat({
         acred={acred}
         temas={temas}
         cabecera={tenantNombre ? (
-          <span className="rv-chat__cinta">viendo como superadmin · {tenantNombre}</span>
+          <span className="rv-chat__cinta">{t('cta.pr.viendo')} · {tenantNombre}</span>
         ) : undefined}
       />
     </main>
   );
 }
 
-export const metadata: Metadata = { title: 'Pregúntale' };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT('resto');
+  return { title: t('cta.pr.titulo') };
+}
