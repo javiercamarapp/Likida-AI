@@ -27,6 +27,8 @@ export const admin_agentes = {
   'agentes_contenido.estado_de_los_agentes': 'Estado de los agentes',
   'agentes_contenido.agentes_vivos': 'Agentes vivos',
   'agentes_contenido.en_el_catalogo': '{length} en el catálogo',
+  'agentes_contenido.frase_hoy': 'Hoy corren {corriendo} de {vivos} agentes vivos; {detenidos} están detenidos o apagados.',
+  'agentes_contenido.de_vivos': 'de {n} vivos',
   'agentes_contenido.corriendo_de_verdad': 'Corriendo de verdad',
   'agentes_contenido.con_corrida_reciente_y': 'Con corrida reciente y palanca arriba',
   'agentes_contenido.bloqueados_o_parados': 'Bloqueados o parados',

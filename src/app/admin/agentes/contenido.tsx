@@ -1,7 +1,7 @@
 import { uniformes } from '@/app/admin/cifras-uniformes';
 import { observadas } from '@/app/admin/sello-observado';
 import {
-  listarAgentes, DEPARTAMENTOS, DISPARADORES, ESTADOS_AGENTE, type AgenteDefinido,
+  listarAgentes, DEPARTAMENTOS, ESTADOS_AGENTE, type AgenteDefinido,
 } from '@/lib/likida/agentes/definiciones';
 import { listarInterruptores } from '@/lib/likida/interruptores';
 import { contarPendientesPorAgente } from '@/lib/likida/agentes/insumos';
@@ -15,11 +15,10 @@ import { usd } from '@/lib/utils';
 import { fechaHoraMx } from '@/lib/formato';
 import { ahoraMs } from '@/lib/saludo';
 import {
-  Aviso, BarraFiltros, BotonEnlace, Chip, Disclosure, FilaTarjetas, FiltroOpciones, FormaEnCajon, StatusChip, Tarjeta, CampoTexto, CampoSelect,
+  Aviso, BarraFiltros, BotonEnlace, Chip, FiltroOpciones, StatusChip, Tarjeta,
   type OpcionFiltro, type ResultadoAccion, type TonoEstado,
 } from '@/app/ui-v2/componentes';
 import { TablaLista, type ColumnaTabla } from '@/app/ui-v2/datos';
-import { BarList } from '@/app/ui-v2/graficas';
 import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
 import { AccionesAgente } from './acciones-agente';
 import { getT } from '@/lib/i18n/servidor';
@@ -28,7 +27,6 @@ import '../resumen.css';
 import './agentes.css';
 import '../compacto-lote-a.css';
 
-export type AccionAlta = (previo: ResultadoAccion, fd: FormData) => Promise<ResultadoAccion>;
 /** Apagar/encender la palanca de un agente, desde su propia fila (siempre con motivo). */
 export type AccionPalanca = (previo: ResultadoAccion, fd: FormData) => Promise<ResultadoAccion>;
 export type AccionConfig = (previo: ResultadoAccion, fd: FormData) => Promise<ResultadoAccion>;
@@ -68,8 +66,8 @@ type Corrida = { inicio: string; estado: string } | null | 'error';
 interface Fila { a: AgenteDefinido; real: EstadoReal; motivo: string | null; corrida: Corrida; apagado: boolean | null | undefined }
 
 /** El contenido REAL del panel, exportado aparte: la puerta vive en page.tsx y el preview monta ESTO. Las server actions llegan por props. */
-export async function PanelAgentesContenido({ accionAlta, accionPalanca, accionConfig, params = {} }: {
-  accionAlta: AccionAlta; accionPalanca: AccionPalanca; accionConfig: AccionConfig;
+export async function PanelAgentesContenido({ accionPalanca, accionConfig, params = {} }: {
+  accionPalanca: AccionPalanca; accionConfig: AccionConfig;
   /** Los parámetros de la URL: `pag` (página de 25), `ver` (el agente del cajón de vista rápida), `estado` y `depto` (los filtros). */
   params?: { pag?: string; ver?: string; estado?: string; depto?: string };
 }) {
@@ -111,7 +109,6 @@ export async function PanelAgentesContenido({ accionAlta, accionPalanca, accionC
   const bloqueados = vivos.filter((f) => f.real === 'bloqueado_bandeja').length;
   const parados72 = vivos.filter((f) => f.real === 'parado').length;
   const apagados = interruptores === null ? null : vivos.filter((f) => f.apagado === true).length;
-  const costo30 = consumo === null ? null : consumo.agentes.reduce((s, a) => s + a.gastado30dUsd, 0);
   // Los departamentos que trae el catálogo vivo (finanzas, éxito, operación, ventas) no están en DEPARTAMENTOS: se rotulan por diccionario.
   const rotuloDepto = new Map<string, string>([
     ...DEPARTAMENTOS.map((d) => [d.valor, d.rotulo] as [string, string]),
@@ -124,15 +121,17 @@ export async function PanelAgentesContenido({ accionAlta, accionPalanca, accionC
   const deptoFiltro = DEPARTAMENTOS.find((d) => d.valor === params.depto)?.valor ?? '';
   const opcionesEstado: OpcionFiltro[] = [
     { valor: '', rotulo: t('agentes_contenido.bf_todos') },
-    ...(Object.keys(TONO_ESTADO_REAL) as EstadoReal[]).filter((e) => filas.some((f) => f.real === e)).map((e) => ({ valor: e, rotulo: rotuloEstadoRealTr(e, ts) })),
+    ...(Object.keys(TONO_ESTADO_REAL) as EstadoReal[]).filter((e) => vivos.some((f) => f.real === e)).map((e) => ({ valor: e, rotulo: rotuloEstadoRealTr(e, ts) })),
   ];
   const opcionesDepto: OpcionFiltro[] = [
     { valor: '', rotulo: t('agentes_contenido.bf_todos_d') },
-    ...DEPARTAMENTOS.filter((d) => filas.some((f) => f.a.departamento === d.valor)).map((d) => ({ valor: d.valor as string, rotulo: d.rotulo as string })),
+    ...DEPARTAMENTOS.filter((d) => vivos.some((f) => f.a.departamento === d.valor)).map((d) => ({ valor: d.valor as string, rotulo: d.rotulo as string })),
   ];
   const nFiltros = (estadoFiltro ? 1 : 0) + (deptoFiltro ? 1 : 0);
   // Los 61 de una vez, agrupados por departamento (orden estable dentro de cada uno).
+  // El catálogo enseña solo los agentes que corren (estado «vivo»): los diseñados o retirados no son trabajo de hoy.
   const filasVista = filas
+    .filter((f) => f.a.estado === 'vivo')
     .filter((f) => (!estadoFiltro || f.real === estadoFiltro) && (!deptoFiltro || f.a.departamento === deptoFiltro))
     .map((f, i) => ({ f, i, d: rotuloDepto.get(f.a.departamento) ?? f.a.departamento }))
     .sort((x, y) => x.d.localeCompare(y.d, 'es') || x.i - y.i)
@@ -150,20 +149,6 @@ export async function PanelAgentesContenido({ accionAlta, accionPalanca, accionC
   const segmentosReales = (Object.keys(TONO_ESTADO_REAL) as EstadoReal[])
     .map((e) => ({ etiqueta: rotuloEstadoRealTr(e, ts), valor: vivos.filter((f) => f.real === e).length }))
     .filter((x) => x.valor > 0);
-  // Agrupa por el departamento que TRAE cada vivo (con su rótulo si es conocido): antes solo contaba los de la lista fija y un agente
-  // con otro departamento (p. ej. «finanzas») desaparecía, y la tarjeta decía «Ningún agente vivo» con 5 vivos en la cifra.
-  const porDepto = [...vivos.reduce((m, f) => m.set(f.a.departamento, (m.get(f.a.departamento) ?? 0) + 1), new Map<string, number>()).entries()]
-    .map(([clave, valor]) => ({ clave, etiqueta: rotuloDepto.get(clave) ?? clave, valor }))
-    .sort((x, y) => y.valor - x.valor);
-  const topCorridas = exito === null ? [] : [...exito.entries()]
-    .filter(([, e]) => e.total > 0)
-    .sort((a, b) => b[1].total - a[1].total)
-    .slice(0, 8)
-    .map(([id, e]) => ({
-      clave: id, etiqueta: agentes.find((a) => a.id === id)?.nombre ?? id, valor: e.total,
-      texto: t('agentes_contenido.graf_exito_texto', { total: e.total, pct: Math.round((e.ok / e.total) * 100) }),
-    }));
-
   const columnas: ColumnaTabla<Fila>[] = [
     {
       id: 'agente', titulo: t('agentes_contenido.agente'), principal: true,
@@ -267,24 +252,7 @@ export async function PanelAgentesContenido({ accionAlta, accionPalanca, accionC
         </BarraFiltros>
       )}
       titulo={t('agentes_contenido.agentes')}
-      apoyo={t('agentes_contenido.que_agentes_hay_cuales')}
-      acciones={(
-        <FormaEnCajon id="alta-agente" titulo={t('agentes_contenido.dar_de_alta_un')} descripcion={t('agentes_contenido.un_agente_nuevo_nace')} accion={accionAlta} boton={t('agentes_contenido.dar_de_alta')} disparador={t('agentes_contenido.dar_de_alta')} tamano="m">
-          <div className="rv-agente-forma">
-            <CampoTexto etiqueta={t('agentes_contenido.id_tecnico')} name="id" required obligatorio placeholder="cazador_censo" ayuda={t('agentes_contenido.minusculas_numeros_y_guion')} />
-            <CampoTexto etiqueta={t('agentes_contenido.nombre')} name="nombre" required obligatorio placeholder={t('agentes_contenido.cazador_de_censo')} />
-            <CampoSelect etiqueta={t('agentes_contenido.departamento')} name="departamento" defaultValue="leads">
-              {DEPARTAMENTOS.map((d) => <option key={d.valor} value={d.valor}>{d.rotulo}</option>)}
-            </CampoSelect>
-            <CampoSelect etiqueta={t('agentes_contenido.disparador')} name="disparador" defaultValue="manual">
-              {DISPARADORES.map((d) => <option key={d} value={d}>{d}</option>)}
-            </CampoSelect>
-            <CampoTexto etiqueta={t('agentes_contenido.que_hace')} name="descripcion" placeholder={t('agentes_contenido.una_linea_honesta')} />
-            <CampoTexto etiqueta={t('agentes_contenido.donde_vive_su_prompt')} name="promptRef" placeholder="13-Agentes-de-AI/…/prompts/x.md" />
-            <CampoTexto etiqueta={t('agentes_contenido.presupuesto_por_dia_usd')} name="presupuestoDiaUsd" placeholder={t('agentes_contenido.vacio_sin_tope_declarado')} ayuda={t('agentes_contenido.el_tope_se_declara')} />
-          </div>
-        </FormaEnCajon>
-      )}
+      apoyo={parados === null || interruptores === null ? t('agentes_contenido.que_agentes_hay_cuales') : t('agentes_contenido.frase_hoy', { corriendo, vivos: vivos.length, detenidos: bloqueados + parados72 + (apagados ?? 0) })}
       vistaRapida={sel ? (
         <CajonVistaRapida
           titulo={sel.a.nombre} subtitulo={t('agentes_contenido.vr_subtitulo', { n: posicion + 1, total: filasVista.length })} hrefCerrar={hrefCerrar}
@@ -313,11 +281,11 @@ export async function PanelAgentesContenido({ accionAlta, accionPalanca, accionC
       etiquetaCifras={t('agentes_contenido.estado_de_los_agentes')}
       cifras={observadas(uniformes([
           {
-            etiqueta: t('agentes_contenido.agentes_vivos'), valor: vivos.length, estado: 'ok', nota: t('agentes_contenido.en_el_catalogo', { length: agentes.length }),
+            etiqueta: t('agentes_contenido.corriendo_de_verdad'), valor: parados === null || interruptores === null ? null : corriendo, estado: parados === null || interruptores === null ? 'error' : 'ok',
+            nota: t('agentes_contenido.de_vivos', { n: vivos.length }),
             // La barra segmentada reparte los vivos por su estado real (la misma lectura de la tabla), no una serie inventada.
             segmentos: vivos.length > 0 ? segmentosReales : undefined,
           },
-          { etiqueta: t('agentes_contenido.corriendo_de_verdad'), valor: parados === null || interruptores === null ? null : corriendo, estado: parados === null || interruptores === null ? 'error' : 'ok', nota: t('agentes_contenido.con_corrida_reciente_y') },
           { etiqueta: t('agentes_contenido.bloqueados_o_parados'), valor: parados === null ? null : bloqueados + parados72, estado: parados === null ? 'error' : 'ok', tono: parados !== null && bloqueados + parados72 > 0 ? 'warn' : undefined, nota: t('agentes_contenido.h_sin_correr_o', { umbralHoras: parados?.umbralHoras ?? 72 }) },
           { etiqueta: t('agentes_contenido.apagados'), valor: apagados, estado: apagados === null ? 'error' : 'ok', nota: t('agentes_contenido.con_el_kill_switch') },
           exitoGlobal === null
@@ -326,7 +294,6 @@ export async function PanelAgentesContenido({ accionAlta, accionPalanca, accionC
               etiqueta: t('agentes_contenido.kpi_exito'), valor: (exitoGlobal.ok / exitoGlobal.total) * 100, formato: 'porcentaje', nota: t('agentes_contenido.kpi_exito_nota', { ok: exitoGlobal.ok, total: exitoGlobal.total }),
               segmentos: [{ etiqueta: t('agentes_contenido.seg_ok'), valor: exitoGlobal.ok }, { etiqueta: t('agentes_contenido.seg_fallos'), valor: exitoGlobal.total - exitoGlobal.ok }],
             },
-          { etiqueta: t('agentes_contenido.costo_de_ia_30'), valor: costo30 === null ? null : usd(costo30), estado: costo30 === null ? 'error' : 'ok', nota: t('agentes_contenido.suma_de_los_agentes') },
       ]), t('agentes_contenido.observado'))}
     >
 
@@ -351,25 +318,6 @@ export async function PanelAgentesContenido({ accionAlta, accionPalanca, accionC
         />
       </Tarjeta>
 
-      <FilaTarjetas variante="6-6" className="adm-fila-pareja rv-agente-resumen">
-        <Tarjeta titulo={t('agentes_contenido.graf_deptos')} contenida entra="tarjeta" estado={porDepto.length === 0 ? 'vacio' : 'ok'} mensaje={t('agentes_contenido.graf_deptos_vacio')}>
-          <BarList etiqueta={t('agentes_contenido.graf_deptos')} items={porDepto} formato={(v) => String(v)} />
-        </Tarjeta>
-        <Tarjeta titulo={t('agentes_contenido.graf_exito')} contenida entra="tarjeta" estado={exito === null ? 'error' : topCorridas.length === 0 ? 'vacio' : 'ok'} mensaje={exito === null ? t('agentes_contenido.graf_sin_lectura') : t('agentes_contenido.graf_exito_vacio')}>
-          <BarList etiqueta={t('agentes_contenido.graf_exito')} items={topCorridas} formato={(v) => String(v)} />
-        </Tarjeta>
-      </FilaTarjetas>
-
-      <Disclosure titulo={t('agentes_contenido.como_se_lee_el')} resumen={t('agentes_contenido.disc_resumen')}>
-        <ul>
-          <li><strong>{t('agentes_contenido.rotulo_corriendo')}</strong>{t('agentes_contenido.vivo_con_palanca_arriba')}</li>
-          <li><strong>{t('agentes_contenido.bloqueado_por_bandeja')}</strong>{t('agentes_contenido.el_runner_lo_salta')}</li>
-          <li><strong>{t('agentes_contenido.rotulo_parado')}</strong>{t('agentes_contenido.habilitado_pero_sin_corrida')}</li>
-          <li><strong>{t('agentes_contenido.sin_presupuesto')}</strong>{t('agentes_contenido.el_runner_no_despacha')}</li>
-          <li><strong>{t('agentes_contenido.corre_por_su_cron')}</strong>{t('agentes_contenido.no_depende_del_runner')}</li>
-        </ul>
-        <p className="rv-agente-sub">{t('agentes_contenido.la_autonomia_es_el')}</p>
-      </Disclosure>
     </EsqueletoTablaMaestra>
   );
 }

@@ -29,6 +29,8 @@ export const admin_agentes: Record<keyof typeof admin_agentesEs, string> = {
   'agentes_contenido.estado_de_los_agentes': 'Agent status',
   'agentes_contenido.agentes_vivos': 'Live agents',
   'agentes_contenido.en_el_catalogo': '{length} in the catalog',
+  'agentes_contenido.frase_hoy': 'Today {corriendo} of {vivos} live agents are running; {detenidos} are stopped or switched off.',
+  'agentes_contenido.de_vivos': 'of {n} live',
   'agentes_contenido.corriendo_de_verdad': 'Really running',
   'agentes_contenido.con_corrida_reciente_y': 'With a recent run and the switch up',
   'agentes_contenido.bloqueados_o_parados': 'Blocked or stalled',

@@ -33,7 +33,7 @@ import { DatoInvalido } from '@/lib/likida/errores';
 import PaginaAgentes from './page';
 
 type Accion1 = (previo: unknown, fd: FormData) => Promise<{ ok?: string; error?: string }>;
-type PropsAgentes = { accionAlta: Accion1; accionPalanca: Accion1; accionConfig: Accion1 };
+type PropsAgentes = { accionPalanca: Accion1; accionConfig: Accion1 };
 const fd = (campos: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(campos)) f.set(k, v); return f; };
 const DEF_VALIDA = { id: 'nuevo_agente', nombre: 'Nuevo agente', departamento: 'exito', descripcion: 'x', disparador: 'manual', presupuestoDiaUsd: 1, promptRef: null };
 
@@ -48,42 +48,18 @@ it('un no-superadmin es redirigido por el propio requireSuperadmin al renderizar
   await expect(PaginaAgentes({ searchParams: Promise.resolve({}) })).rejects.toThrow('REDIRECT:/dashboard');
 });
 
-it('alta de agente: llega DISEÑADO, sin migración — usa el userId del actor real', async () => {
-  dobles.darDeAltaAgente.mockResolvedValue(undefined);
-  const pagina = await PaginaAgentes({ searchParams: Promise.resolve({}) }) as unknown as { props: PropsAgentes };
-  const r = await pagina.props.accionAlta(null, fd({
-    id: 'nuevo_agente', nombre: 'Nuevo agente', departamento: 'exito', descripcion: 'x',
-    disparador: 'manual', presupuestoDiaUsd: '1',
-  }));
-  expect(dobles.darDeAltaAgente).toHaveBeenCalledWith(DEF_VALIDA, 'u-1');
-  expect(r).toEqual(expect.objectContaining({ ok: expect.stringContaining('DISEÑADO') }));
-  expect(dobles.revalidatePath).toHaveBeenCalledWith('/admin/agentes');
+it('el formulario de alta (con su ruta interna de prompt) ya no está en la consola: no hay acción de alta', async () => {
+  const pagina = await PaginaAgentes({ searchParams: Promise.resolve({}) }) as unknown as { props: Record<string, unknown> };
+  expect(pagina.props.accionAlta).toBeUndefined();
 });
 
-it('alta de agente: un DatoInvalido llega verbatim, no genérico', async () => {
-  dobles.validarDefinicion.mockImplementationOnce(() => { throw new DatoInvalido('El id del agente va en minúsculas.'); });
-  const pagina = await PaginaAgentes({ searchParams: Promise.resolve({}) }) as unknown as { props: PropsAgentes };
-  const r = await pagina.props.accionAlta(null, fd({ id: 'MAL', nombre: 'x', departamento: 'exito', descripcion: 'x', disparador: 'manual', presupuestoDiaUsd: '1' }));
-  expect(r).toEqual(expect.objectContaining({ error: expect.stringContaining('minúsculas') }));
-  expect(dobles.darDeAltaAgente).not.toHaveBeenCalled();
-});
-
-it('alta de agente: la server action re-chequea superadmin, aunque el render haya sido autorizado', async () => {
-  const pagina = await PaginaAgentes({ searchParams: Promise.resolve({}) }) as unknown as { props: PropsAgentes };
-  dobles.requireSuperadmin.mockImplementationOnce(() => { throw new Error('REDIRECT:/dashboard'); });
-  await expect(pagina.props.accionAlta(null, fd({ id: 'x', nombre: 'x', departamento: 'exito', descripcion: 'x', disparador: 'manual', presupuestoDiaUsd: '1' })))
-    .rejects.toThrow('REDIRECT:/dashboard');
-  expect(dobles.darDeAltaAgente).not.toHaveBeenCalled();
-});
-
-it('palanca: apagar manda motivo y el actorId real, revalida las DOS pantallas (agentes y observabilidad, misma palanca)', async () => {
+it('palanca: apagar manda motivo y el actorId real, revalida el panel de Agentes (la palanca vive aquí)', async () => {
   dobles.apagar.mockResolvedValue(undefined);
   const pagina = await PaginaAgentes({ searchParams: Promise.resolve({}) }) as unknown as { props: PropsAgentes };
   const r = await pagina.props.accionPalanca(null, fd({ id: 'cazador', operacion: 'apagar', motivo: 'ruido en producción' }));
   expect(dobles.apagar).toHaveBeenCalledWith('cazador', 'ruido en producción', 'u-1');
   expect(r).toEqual({ ok: '"cazador" quedó APAGADO.' });
   expect(dobles.revalidatePath).toHaveBeenCalledWith('/admin/agentes');
-  expect(dobles.revalidatePath).toHaveBeenCalledWith('/admin/observabilidad');
 });
 
 it('palanca: encender manda el actorId real y el motivo (simétrico a apagar)', async () => {
