@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { TablaCandidatosCobros } from './candidatos-tabla';
 import { VistaReclamacionPeajes, type ExtrasReclamacion } from './reclamacion/vista';
@@ -8,6 +8,8 @@ import type { CruceAtipico } from '@/lib/likida/peajes/cruces_atipicos';
 import { revisarCobros } from '@/lib/likida/peajes/reglas_cobro';
 import { detectarAtipicos } from '@/lib/likida/peajes/cruces_atipicos';
 import { resumirSeguimiento } from '@/lib/likida/peajes/reclamos_seguimiento';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const nada = async () => {};
@@ -36,7 +38,7 @@ describe('la tabla de candidatos en pantalla', () => {
 
   it('cada fila pendiente trae sus tres acciones; el descartar y el justificar piden motivo; reclamar no', () => {
     const html = pintar();
-    expect(html.match(/Marcar como reclamado<\/button>/g)).toHaveLength(2); // el atípico y el sin fecha no se reclaman
+    expect(html.match(/title="Marcar como reclamado"/g)).toHaveLength(2); // el atípico y el sin fecha no se reclaman
     expect(html.match(/>Descartar<\/button>/g)).toHaveLength(4);
     expect(html.match(/>Justificar<\/button>/g)).toHaveLength(4);
     expect(html).toContain('name="indice" value="1"');
@@ -88,11 +90,10 @@ describe('la tabla de candidatos en pantalla', () => {
   it('los filtros reflejan la URL y sin resultados la pantalla lo dice', () => {
     const html = pintar(tabla({ unidad: 'no-existe', cat: 'extemporaneo', desde: '2026-03-01' }));
     expect(html).toContain('Ningún candidato cumple este filtro');
-    // R8: los filtros vigentes son chips (con «x» que conserva el resto); el formulario vive en el cajón.
-    expect(html).toContain('Unidad: no-existe');
-    expect(html).toContain('aria-label="Quitar Unidad: no-existe"');
-    expect(html).toMatch(/href="\?[^"]*desde=2026-03-01[^"]*#candidatos"/);
-    expect(html).toContain('aria-haspopup="dialog"');
+    // Los filtros vigentes se ven en sus propios controles, y «Limpiar» vuelve a la misma flota y archivo.
+    expect(html).toMatch(/name="unidad"[^>]*value="no-existe"/);
+    expect(html).toMatch(/name="desde"[^>]*value="2026-03-01"/);
+    expect(html).toMatch(/href="\?desglose=[^"&]*&amp;tab=excepciones&amp;tenant=f-1#candidatos">Limpiar/);
   });
 
   it('la paginación enlaza conservando filtro y flota; una sola página no pinta navegación', () => {
@@ -100,8 +101,8 @@ describe('la tabla de candidatos en pantalla', () => {
     const html = renderToStaticMarkup(<TablaCandidatosCobros tabla={muchas} error={false} desglose={ID} sufijo="?tenant=f-1" />);
     expect(html).toContain('Página 2 de 3');
     expect(html).toContain('Mostrando 51–100 de 120');
-    expect(html).toMatch(/href="\?tenant=f-1&amp;desglose=[^"]*&amp;unidad=TC9001&amp;pag=3#candidatos"/);
-    expect(html).toMatch(/href="\?tenant=f-1&amp;desglose=[^"]*&amp;unidad=TC9001#candidatos"/); // «anterior» a la página 1 no lleva pag
+    expect(html).toMatch(/href="\?tenant=f-1&amp;tab=excepciones&amp;desglose=[^"]*&amp;unidad=TC9001&amp;pag=3#candidatos"/);
+    expect(html).toMatch(/href="\?tenant=f-1&amp;tab=excepciones&amp;desglose=[^"]*&amp;unidad=TC9001#candidatos"/); // «anterior» a la página 1 no lleva pag
     expect(pintar()).not.toContain('Páginas de candidatos');
   });
 

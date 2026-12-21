@@ -3,7 +3,7 @@ import {
   PLAZO_MESES_MIN, PLAZO_MESES_MAX, PLAZO_MESES_DEFAULT, AVISO_DIAS_MAX, DIAS_GRACIA_MIN, DIAS_GRACIA_MAX,
 } from '@/lib/likida/peajes/config_avisos';
 import { MIN_CRUCES_MIN, MIN_CRUCES_MAX, VELOCIDAD_MIN_KMH, VELOCIDAD_MAX_KMH, VENTANA_HORAS_MAX } from '@/lib/likida/peajes/atipicos_config';
-import { Tarjeta, Boton } from '@/app/ui-v2/componentes';
+import { Tarjeta, Boton } from '../../piezas';
 import '../peajes.css';
 import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
@@ -32,7 +32,7 @@ function Numero({ nombre, etiqueta, valor, min, max, paso, ancho }: { nombre: st
     <label className="block">
       <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{etiqueta}</span>
       <input type="number" name={nombre} defaultValue={valor} min={min} max={max} step={paso ?? 1} required
-        className={`${ancho ?? 'w-[110px]'} mt-0.5 rv-ctl`} />
+        className={`${ancho ?? 'w-[110px]'} mt-0.5 inp`} />
     </label>
   );
 }
@@ -104,7 +104,7 @@ export function SeccionUmbralesAvisos({ datos, tr = TR_ES }: { datos: UmbralesAv
               <Numero nombre="plazo_meses" etiqueta={tx('rest.plazo_meses')} valor={config.avisos.plazo.meses} min={PLAZO_MESES_MIN} max={PLAZO_MESES_MAX} />
               <label className="block">{ricoT(tx('rest.e0_avisar_cuantos_dias_antes_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="aviso_dias" defaultValue={config.avisos.plazo.avisoDias.join(', ')} required maxLength={40} placeholder="30, 7"
                   aria-label={tx('rest.dias_de_aviso_antes_del_vencimiento', { avisoDiasMax: AVISO_DIAS_MAX })}
-                  className="w-[150px] mt-0.5 rv-ctl" />
+                  className="w-[150px] mt-0.5 inp" />
               </label>
               <Numero nombre="dias_gracia" etiqueta={tx('rest.gracia_del_archivo_dias')} valor={config.avisos.recordatorio.diasGracia} min={DIAS_GRACIA_MIN} max={DIAS_GRACIA_MAX} ancho="w-[150px]" />
             </div>
@@ -122,7 +122,7 @@ export function SeccionUmbralesAvisos({ datos, tr = TR_ES }: { datos: UmbralesAv
             <h3 className={`${SUBTITULO} rv-pj-c-muted`}>{tx('rest.a_quien_se_avisa')}</h3>
             <div className="flex items-end gap-2 flex-wrap">
               <label className="block">{ricoT(tx('rest.e0_whatsapp_10_a_15_digitos'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="telefono" defaultValue={config.telefono ?? ''} maxLength={30} placeholder={tx('rest.vacio_solo_en_pantalla')} inputMode="tel"
-                  className="w-[220px] mt-0.5 rv-ctl" />
+                  className="w-[220px] mt-0.5 inp" />
               </label>
               <Boton type="submit" variante="primary" tamano="sm">{tx('rest.guardar_destinatario')}</Boton>
             </div>

@@ -1,10 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { VistaReclamacionPeajes, type ExtrasReclamacion } from './vista';
 import { revisarCobros, type LineaCobro } from '@/lib/likida/peajes/reglas_cobro';
 import { detectarAtipicos } from '@/lib/likida/peajes/cruces_atipicos';
 import { resumirSeguimiento } from '@/lib/likida/peajes/reclamos_seguimiento';
 import type { ReporteRevision } from '@/lib/likida/peajes/revision_cobros';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const nada = async () => {};

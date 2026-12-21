@@ -1,5 +1,5 @@
 import type { ReglasFlota } from '@/lib/likida/peajes/reglas_cobro_config';
-import { Tarjeta, Boton } from '@/app/ui-v2/componentes';
+import { Tarjeta, Boton } from '../../piezas';
 import '../peajes.css';
 import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
@@ -35,7 +35,7 @@ export function SeccionClasesCobro({ datos, tr = TR_ES }: { datos: ClasesCobroVi
         <form action={acciones.guardarReglasFlota} className="space-y-3">
           <label className="block">{ricoT(tx('rest.e0_clases_validas_del_utilitario_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="clases_utilitario" defaultValue={reglas.clasesUtilitario.join(', ')} maxLength={60} placeholder={tx('rest.vacio_no_se_evalua')}
               aria-label={tx('rest.clases_de_cobro_validas_para_unidades')}
-              className="w-[220px] mt-0.5 rv-ctl" />
+              className="w-[220px] mt-0.5 inp" />
             <span className="block text-[11px] mt-1 rv-pj-c-faint">{ricoT(tx('rest.por_ejemplo_e0_1_2_e0'), { e0: (c) => <span className="rv-ag-num">{c}</span> })}</span>
           </label>
           <fieldset className="space-y-1.5">

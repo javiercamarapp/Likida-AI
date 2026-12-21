@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { VistaReclamacionPeajes, type ExtrasReclamacion } from './vista';
 import { MAX_FILAS_POR_CATEGORIA } from './revision';
@@ -7,6 +7,8 @@ import { detectarAtipicos } from '@/lib/likida/peajes/cruces_atipicos';
 import { cierreMensual, cierreDosMeses, type LineaCierre, type ArchivoCierre } from '@/lib/likida/peajes/cierre_mensual';
 import { evaluarReclamo, resumirSeguimiento } from '@/lib/likida/peajes/reclamos_seguimiento';
 import type { ReporteRevision, ReclamoVista } from '@/lib/likida/peajes/revision_cobros';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const lin = (p: Partial<LineaCierre>): LineaCierre => ({ fecha: '2026-03-05', hora: '10:00:00', caseta: 'Caseta Ejemplo Norte', tag: 'IMDM00000001', monto: 100, ...p });
@@ -174,7 +176,7 @@ describe('A2 ola 1 · la propuesta de a qué reclamo corresponde una nota de cr�
   it('ofrece el formulario GET (no escribe nada) cuando hay reclamos enviados, conservando los parámetros de la flota', () => {
     const html = pintar(extras(null, { seguimiento: { reclamos, resumen: resumirSeguimiento(reclamos, '2026-09-10') } }), 'sin_desglose');
     expect(html).toContain('¿A qué reclamo corresponde una nota de crédito?');
-    expect(html).toMatch(/<form[^>]*action="\/dashboard\/agentes\/peajes\/reclamacion" method="get"/);
+    expect(html).toMatch(/<form[^>]*action="\/dashboard\/agentes\/peajes" method="get"/);
     expect(html).toContain('name="tenant" value="f-1"');
     expect(html).toContain('name="nota"');
     expect(html).toContain('no registra nada');

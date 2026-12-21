@@ -1,4 +1,4 @@
-import { Tarjeta, Boton } from '@/app/ui-v2/componentes';
+import { Tarjeta, Boton } from '../../piezas';
 import '../peajes.css';
 import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';

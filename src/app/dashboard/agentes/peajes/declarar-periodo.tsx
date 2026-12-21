@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { AvisoResultado, Boton, CampoFecha, type ResultadoUI } from '@/app/ui-v2/componentes';
+import { AvisoResultado, Boton, CampoFecha, type ResultadoUI } from '../piezas';
 import './peajes.css';
 
 export type EstadoPeriodo = { ok?: string; error?: string } | null;

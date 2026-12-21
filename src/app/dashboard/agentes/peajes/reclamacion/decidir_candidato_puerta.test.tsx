@@ -23,18 +23,10 @@ vi.mock('@/lib/likida/peajes/datos', () => ({ listarDecisionesCandidatos: vi.fn(
 const ejecutarAccionDeFormulario = vi.fn(async () => ({ ok: true as const, aplicadas: 1, omitidas: 0, reclamos: 0, mensaje: 'hecho' }));
 vi.mock('../acciones-candidatos', () => ({ aplicablesDelFiltro: () => [], ejecutarAccionDeFormulario: (...a: unknown[]) => ejecutarAccionDeFormulario(...(a as [])) }));
 
-let propsVista: { extras: { candidatos: { decidir: (fd: FormData) => Promise<void> } } } | null = null;
-vi.mock('./vista', () => ({ VistaReclamacionPeajes: (p: never) => { propsVista = p; return null; } }));
+const { accionesDeReclamos } = await import('./acciones');
 
-const { default: Pagina } = await import('./page');
-
-async function accion() {
-  propsVista = null;
-  const el = await Pagina({ searchParams: Promise.resolve({}) });
-  // Ejecuta el componente-función devuelto para capturar las props que recibe la vista.
-  (el as { type: (p: unknown) => unknown }).type((el as { props: unknown }).props);
-  return propsVista!.extras.candidatos.decidir;
-}
+// La misma fábrica que usan la pestaña Excepciones y la de Reclamaciones: la flota pintada es `tenant-1`.
+async function accion() { return accionesDeReclamos({}, 'tenant-1', '').accionDecidirCandidato; }
 const formulario = () => { const fd = new FormData(); fd.set('desglose', '11111111-1111-4111-8111-111111111111'); return fd; };
 
 beforeEach(() => {

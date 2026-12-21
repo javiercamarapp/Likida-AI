@@ -5,7 +5,7 @@ import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { Upload } from 'lucide-react';
-import { Boton, CampoArchivo, Icono } from '@/app/ui-v2/componentes';
+import { Boton, CampoArchivo, Icono } from '../piezas';
 import { ZonaSoltar } from '../zona-soltar';
 import './peajes.css';
 import { useT } from '@/lib/i18n/proveedor';

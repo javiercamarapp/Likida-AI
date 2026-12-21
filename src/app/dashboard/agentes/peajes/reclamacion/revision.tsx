@@ -1,7 +1,8 @@
 import { FileDown } from 'lucide-react';
 import {
-  Boton, BotonEnlace, BarraFiltros, CampoFecha, CampoTexto, FiltroCampo, FiltroOpciones, Icono, StatusChip, TablaBase, Tarjeta, type TonoEstado,
-} from '@/app/ui-v2/componentes';
+  Boton, BotonEnlace, BarraFiltros, CampoFecha, CampoTexto, FiltroOpciones, Icono, StatusChip, TablaBase, Tarjeta, type TonoEstado,
+} from '../../piezas';
+import { SinDato, Vacio } from '@/app/ui-proto/piezas';
 import '../peajes.css';
 import { mxn, numero } from '@/lib/formato';
 // SOLO tipos y módulos puros: la vista no debe arrastrar `supabaseAdmin` al bundle.
@@ -238,11 +239,11 @@ export function SeccionCierreMensual({ mes, cierre, error, sufijo, desglose, opc
     <div id="cierre-mensual">
     <Tarjeta titulo={tx('rest.cierre_mensual')}>
       <p className="rv-pj-sub">{tx('peajes.v2.cierre_sub')}</p>
-      <BarraFiltros accion="?" etiqueta={tx('rest.periodo_del_cierre_mensual')} ocultos={[...new URLSearchParams(sufijo.replace(/^\?/, '')).entries(), ...(desglose ? [['desglose', desglose] as const] : [])]}>
+      <BarraFiltros accion="?" etiqueta={tx('rest.periodo_del_cierre_mensual')} ocultos={[...new URLSearchParams(sufijo.replace(/^\?/, '')).entries(), ['tab', 'reclamaciones'] as const, ...(desglose ? [['desglose', desglose] as const] : [])]}>
         {lista.length > 0 ? (
           <FiltroOpciones nombre="mes" etiqueta="Mes" valor={mes ?? lista[0]} porDefecto={lista[0]} opciones={lista.map((m) => ({ valor: m, rotulo: m }))} />
         ) : (
-          <FiltroCampo etiqueta="Mes"><input className="border-0 bg-transparent" name="mes" defaultValue={mes ?? ''} placeholder="2026-09" pattern="\d{4}-(0[1-9]|1[0-2])" required data-anillo="envolvente" /></FiltroCampo>
+          <input className="inp" aria-label="Mes" name="mes" defaultValue={mes ?? ''} placeholder="2026-09" pattern="\d{4}-(0[1-9]|1[0-2])" required />
         )}
         <FiltroOpciones nombre="meses" etiqueta={tx('rest.ventana')} valor={dosMeses ? '2' : '1'} porDefecto="1"
           opciones={[{ valor: '1', rotulo: tx('rest.un_mes') }, { valor: '2', rotulo: tx('rest.dos_meses_juntos') }]} />
@@ -344,6 +345,7 @@ export function CasarNota({ propuesta, reclamos, sufijo, desglose, mes, tr = TR_
   if (desglose) previos.set('desglose', desglose);
   if (mes) previos.set('mes', mes);
   previos.delete('nota');
+  previos.set('tab', 'reclamaciones');
   const porId = new Map(reclamos.map((r) => [r.id, r]));
   const r = propuesta?.resultado ?? null;
   return (
@@ -351,7 +353,7 @@ export function CasarNota({ propuesta, reclamos, sufijo, desglose, mes, tr = TR_
       {/* sin-info: rótulo de un bloque dentro de la tarjeta de seguimiento */}
       <h3 className="rv-pj-rotulo">{tx('rest.a_que_reclamo_corresponde_una_nota')}</h3>
       <p className="rv-pj-sub">{tx('peajes.v2.nota_sub')}</p>
-      <form method="get" action="/dashboard/agentes/peajes/reclamacion" className="rv-pj-forma">
+      <form method="get" action="/dashboard/agentes/peajes" className="rv-pj-forma">
         {[...previos.entries()].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <CampoTexto etiqueta={tx('rest.importe_de_la_nota_mxn')} name="nota" inputMode="decimal" required maxLength={20} defaultValue={propuesta?.texto ?? ''} />
         <Boton type="submit">{tx('rest.proponer_reclamo')}</Boton>
@@ -385,6 +387,43 @@ export function CasarNota({ propuesta, reclamos, sufijo, desglose, mes, tr = TR_
   );
 }
 
+/** Lo que se puede registrar en cada reclamo según su estado. Los formularios se abren en el mismo renglón. */
+function AccionesDeReclamo({ r, acciones, tr = TR_ES }: { r: ReclamoVista; acciones: AccionesSeguimiento; tr?: TrAgentes }) {
+  const { t: tx } = tr;
+  if (r.estado === 'preparado') {
+    return (
+      <details className="pj-motivo">
+        <summary className="btn btn-p btn-sm">{tx('pjp.r.enviar')}</summary>
+        <form action={acciones.marcarEnviado}>
+          <input type="hidden" name="reclamo" value={r.id} />
+          <CampoFecha etiqueta={tx('rest.enviado_el')} name="enviado_en" required />
+          <CampoTexto etiqueta={tx('rest.folio_del_portal_opc')} name="referencia" maxLength={120} />
+          <Boton type="submit" tamano="sm" variante="primary">{tx('rest.marcar_como_enviado')}</Boton>
+        </form>
+      </details>
+    );
+  }
+  if (r.estado !== 'enviado' && r.estado !== 'acreditado_parcial') return <span className="muted sm">{tx('pjp.r.sin_accion')}</span>;
+  return (
+    <details className="pj-motivo">
+      <summary className="btn btn-s btn-sm">{tx('pjp.r.respuesta')}</summary>
+      <form action={acciones.registrarNota}>
+        <input type="hidden" name="reclamo" value={r.id} />
+        {/* A33-06: lo que esta pantalla vio; un doble clic o pestaña repetida manda lo mismo y la base lo registra una sola vez. */}
+        <input type="hidden" name="version_vista" value={`${r.estado}:${r.montoAcreditado}`} />
+        <CampoTexto etiqueta={tx('rest.nota_de_credito_mxn')} name="monto" inputMode="decimal" required />
+        <CampoFecha etiqueta={tx('proveedores.vista.fecha')} name="fecha" required />
+        <CampoTexto etiqueta={tx('rest.folio_de_la_nota_opc')} name="referencia" maxLength={120} />
+        <Boton type="submit" tamano="sm" variante="primary">{tx('rest.registrar_nota_de_credito')}</Boton>
+      </form>
+      <form action={acciones.rechazar}>
+        <input type="hidden" name="reclamo" value={r.id} />
+        <Boton type="submit" tamano="sm">{tx('rest.el_proveedor_lo_rechazo')}</Boton>
+      </form>
+    </details>
+  );
+}
+
 export function SeccionSeguimiento({ reclamos, resumen, acciones, desglose, revision, error, propuestaNota, sufijo = '', mes = null, tr = TR_ES }: {
   reclamos: ReclamoVista[] | null; resumen: ResumenSeguimiento | null; acciones: AccionesSeguimiento; desglose: string | null;
   revision: ReporteRevision | null; error: boolean; propuestaNota?: PropuestaNota | null; sufijo?: string; mes?: string | null; tr?: TrAgentes;
@@ -402,47 +441,24 @@ export function SeccionSeguimiento({ reclamos, resumen, acciones, desglose, revi
           {resumen.vencidos > 0 && <>{ricoT(tx('rest.e0_vencidos_e0', { numero: numero(resumen.vencidos) }), { e0: (c) => <span className="rv-pj-malo">{c}</span> })}</>}
         </p>
       )}
-      {reclamos && reclamos.length === 0 && <p className="rv-pj-sub">{tx('rest.aun_no_registras_reclamos')}</p>}
+      {reclamos && reclamos.length === 0 && <Vacio titulo={tx('rest.aun_no_registras_reclamos')} sub={tx('pjp.r.vacio_sub')} icono="send" />}
       {reclamos && reclamos.length > 0 && (
-        <div className="rv-pj-bloque">
-          {reclamos.map((r) => (
-            <div key={r.id} className="rv-pj-caja">
-              <div className="rv-pj-acciones">
-                <strong>{(CATEGORIAS_COBRO as readonly string[]).includes(r.categoria) ? ETIQUETA_CATEGORIA_COBRO[r.categoria as CategoriaCobro] : r.categoria}</strong>
-                <StatusChip tono={TONO_ALERTA[r.evaluacion.alerta]}>{ROTULO_ALERTA[r.evaluacion.alerta]}</StatusChip>
-                <span className="rv-pj-apagado">{ETIQUETA_ESTADO_RECLAMO[r.estado]}</span>
-                {r.referenciaPortal && <span className="rv-ag-num rv-pj-nota">{tx('rest.folio')}{' '}{r.referenciaPortal}</span>}
-              </div>
-              <p className="rv-pj-texto">{tx('rest.cruces_reclamado_acreditado', { numero: numero(r.nCruces), mxn: mxn(r.montoReclamado), mxn2: mxn(r.montoAcreditado) })}{r.evaluacion.pctAcreditado !== null && ` (${r.evaluacion.pctAcreditado}%)`}{' '}{tx('rest.cobro_mas_antiguo_vence', { fechaCobroMasAntiguo: r.fechaCobroMasAntiguo, fechaLimite: r.evaluacion.fechaLimite })}</p>
-              <p className="rv-pj-sub">{r.evaluacion.mensaje}</p>
-              {r.estado === 'preparado' && (
-                <form action={acciones.marcarEnviado} className="rv-pj-forma">
-                  <input type="hidden" name="reclamo" value={r.id} />
-                  <CampoFecha etiqueta={tx('rest.enviado_el')} name="enviado_en" required />
-                  <CampoTexto etiqueta={tx('rest.folio_del_portal_opc')} name="referencia" maxLength={120} />
-                  <Boton type="submit" variante="primary">{tx('rest.marcar_como_enviado')}</Boton>
-                </form>
-              )}
-              {(r.estado === 'enviado' || r.estado === 'acreditado_parcial') && (
-                <div className="rv-pj-forma">
-                  <form action={acciones.registrarNota} className="rv-pj-forma">
-                    <input type="hidden" name="reclamo" value={r.id} />
-                    {/* A33-06: lo que esta pantalla vio; un doble clic o pestaña repetida manda lo mismo y la base lo registra una sola vez. */}
-                    <input type="hidden" name="version_vista" value={`${r.estado}:${r.montoAcreditado}`} />
-                    <CampoTexto etiqueta={tx('rest.nota_de_credito_mxn')} name="monto" inputMode="decimal" required />
-                    <CampoFecha etiqueta={tx('proveedores.vista.fecha')} name="fecha" required />
-                    <CampoTexto etiqueta={tx('rest.folio_de_la_nota_opc')} name="referencia" maxLength={120} />
-                    <Boton type="submit" variante="primary">{tx('rest.registrar_nota_de_credito')}</Boton>
-                  </form>
-                  <form action={acciones.rechazar}>
-                    <input type="hidden" name="reclamo" value={r.id} />
-                    <Boton type="submit">{tx('rest.el_proveedor_lo_rechazo')}</Boton>
-                  </form>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
+        <TablaBase<ReclamoVista>
+          etiqueta={tx('rest.seguimiento_de_reclamos_y_notas_de')} filas={reclamos} idFila={(r) => r.id}
+          columnas={[
+            { id: 'folio', titulo: tx('pjp.r.folio'), principal: true, celda: (r) => (r.referenciaPortal ? <>{tx('rest.folio')}{' '}{r.referenciaPortal}</> : <SinDato texto={tx('pjp.r.sin_folio')} />) },
+            {
+              id: 'concepto', titulo: tx('pjp.r.concepto'), celda: (r) => (
+                <>{(CATEGORIAS_COBRO as readonly string[]).includes(r.categoria) ? ETIQUETA_CATEGORIA_COBRO[r.categoria as CategoriaCobro] : r.categoria}
+                  <span className="ag-sub">{tx('rest.cruces_reclamado_acreditado', { numero: numero(r.nCruces), mxn: mxn(r.montoReclamado), mxn2: mxn(r.montoAcreditado) })}{r.evaluacion.pctAcreditado !== null && ` (${r.evaluacion.pctAcreditado}%)`}</span></>
+              ),
+            },
+            { id: 'monto', titulo: tx('rest.monto'), alinear: 'der', celda: (r) => mxn(r.montoReclamado) },
+            { id: 'plazo', titulo: tx('pjp.r.plazo'), celda: (r) => <><StatusChip tono={TONO_ALERTA[r.evaluacion.alerta]} title={r.evaluacion.mensaje}>{ROTULO_ALERTA[r.evaluacion.alerta]}</StatusChip><span className="ag-sub">{tx('rest.cobro_mas_antiguo_vence', { fechaCobroMasAntiguo: r.fechaCobroMasAntiguo, fechaLimite: r.evaluacion.fechaLimite })}</span></> },
+            { id: 'estado', titulo: tx('proveedores.vista.estado'), celda: (r) => ETIQUETA_ESTADO_RECLAMO[r.estado] },
+            { id: 'accion', titulo: tx('rest.accion'), celda: (r) => <AccionesDeReclamo tr={tr} r={r} acciones={acciones} /> },
+          ]}
+        />
       )}
       {reclamos && reclamos.some((r) => r.estado === 'enviado' || r.estado === 'acreditado_parcial') && (
         <CasarNota tr={tr} propuesta={propuestaNota ?? null} reclamos={reclamos} sufijo={sufijo} desglose={desglose} mes={mes} />

@@ -1,6 +1,6 @@
 import { Mail, Download, Trash2, KeyRound } from 'lucide-react';
 import type { ConfigEntradas } from '@/lib/likida/peajes/datos';
-import { Icono, Boton, Tooltip } from '@/app/ui-v2/componentes';
+import { Icono, Boton } from '../../piezas';
 import { SeccionConfig } from './seccion';
 import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
@@ -47,7 +47,7 @@ export function SeccionEntradas({ entradas, acciones, tr = TR_ES }: { entradas: 
             {puedeAdministrar ? (
               config?.correoActivo ? (
                 <>
-                  <form action={acciones.rotarCorreo}><Tooltip texto={tx('rest.la_direccion_anterior_deja_de_servir')}><Boton type="submit" variante="secondary" tamano="sm"><Icono icono={KeyRound} />{tx('rest.cambiar_direccion')}</Boton></Tooltip></form>
+                  <form action={acciones.rotarCorreo}><Boton title={tx('rest.la_direccion_anterior_deja_de_servir')} type="submit" variante="secondary" tamano="sm"><Icono icono={KeyRound} />{tx('rest.cambiar_direccion')}</Boton></form>
                   <form action={acciones.desactivarCorreo}><Boton type="submit" variante="secondary" tamano="sm">{tx('rest.apagar')}</Boton></form>
                 </>
               ) : (
@@ -58,14 +58,14 @@ export function SeccionEntradas({ entradas, acciones, tr = TR_ES }: { entradas: 
           {config?.correoActivo && (
             entradas.direccionCorreo
               ? (
-                <label className="block">{ricoT(tx('rest.e0_direccion_de_tu_flota_quien'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{c}</span> })}<input readOnly value={entradas.direccionCorreo} className="w-full rv-ag-num mt-0.5 rv-ctl" />
+                <label className="block">{ricoT(tx('rest.e0_direccion_de_tu_flota_quien'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{c}</span> })}<input readOnly value={entradas.direccionCorreo} className="w-full rv-ag-num mt-0.5 inp" />
                 </label>
               )
               : <p className="rv-pj-c-warn">{tx('rest.falta_configurar_el_dominio_de_correo')}</p>
           )}
           {puedeAdministrar && config?.correoActivo && (
             <form action={acciones.guardarRemitentes} className="space-y-1.5">
-              <label className="block">{ricoT(tx('rest.e0_remitentes_permitidos_correo_o_dominio'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{c}</span> })}<textarea name="remitentes" rows={3} defaultValue={config.remitentes.join('\n')} maxLength={2500} className="w-full rv-ag-num mt-0.5 rv-ctl" />
+              <label className="block">{ricoT(tx('rest.e0_remitentes_permitidos_correo_o_dominio'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{c}</span> })}<textarea name="remitentes" rows={3} defaultValue={config.remitentes.join('\n')} maxLength={2500} className="w-full rv-ag-num mt-0.5 inp" />
               </label>
               <Boton type="submit" variante="secondary" tamano="sm">{tx('rest.guardar_remitentes')}</Boton>
               <p className="text-[11px] rv-pj-c-faint">{tx('rest.un_correo_de_otro_remitente_se')}</p>
@@ -91,14 +91,14 @@ export function SeccionEntradas({ entradas, acciones, tr = TR_ES }: { entradas: 
             {config.pullUltimoError && <p role="alert" className="text-[12px] rv-pj-c-bad">{tx('rest.ultima_consulta_con_problema')}{' '}{config.pullUltimoError}</p>}
             {puedeAdministrar ? (
               <form action={acciones.guardarPull} className="space-y-2">
-                <label className="block">{ricoT(tx('rest.e0_direccion_https_que_publica_los'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{c}</span> })}<input name="url" type="url" required defaultValue={config.pullUrl ?? ''} placeholder="https://tms.tuflota.mx/cortes-peaje" maxLength={500} className="w-full mt-0.5 rv-ctl" />
+                <label className="block">{ricoT(tx('rest.e0_direccion_https_que_publica_los'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{c}</span> })}<input name="url" type="url" required defaultValue={config.pullUrl ?? ''} placeholder="https://tms.tuflota.mx/cortes-peaje" maxLength={500} className="w-full mt-0.5 inp" />
                 </label>
                 <div className="flex gap-2 flex-wrap items-end">
-                  <label className="block">{ricoT(tx('rest.e0_cada_minutos_15_a_1'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{c}</span> })}<input name="intervalo" type="number" min={15} max={1440} step={5} required defaultValue={config.pullIntervaloMin} className="w-28 mt-0.5 rv-ctl" />
+                  <label className="block">{ricoT(tx('rest.e0_cada_minutos_15_a_1'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{c}</span> })}<input name="intervalo" type="number" min={15} max={1440} step={5} required defaultValue={config.pullIntervaloMin} className="w-28 mt-0.5 inp" />
                   </label>
                   <label className="block flex-1 min-w-[200px]">
                     <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{tx('rest.token_bearer_opcional')}{config.pullConCredencial ? tx('rest.ya_hay_uno_guardado_dejalo_vacio') : ''}</span>
-                    <input name="token" type="password" autoComplete="off" maxLength={500} disabled={!entradas.cofreConfigurado} className="w-full mt-0.5 rv-ctl" />
+                    <input name="token" type="password" autoComplete="off" maxLength={500} disabled={!entradas.cofreConfigurado} className="w-full mt-0.5 inp" />
                   </label>
                   <Boton type="submit" variante="primary" tamano="sm"><Icono icono={Download} />{' '}{tx('rest.guardar_y_encender')}</Boton>
                 </div>

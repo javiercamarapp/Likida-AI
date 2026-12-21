@@ -1,10 +1,10 @@
 import Link from 'next/link';
-import { ArrowLeft, Upload, Trash2, KeyRound, Inbox, RefreshCw } from 'lucide-react';
-import { numero } from '@/lib/formato';
+import { Upload, Trash2, KeyRound, Inbox, RefreshCw } from 'lucide-react';
+import { mxn, numero } from '@/lib/formato';
 
 // SOLO tipos: los módulos importan supabaseAdmin y no deben entrar al bundle de la vista.
 import type {
-  TagVista, CasetaVista, GeocercaVista, MapeoVista, ArchivoIngestaVista, CursoVista,
+  TagVista, TarifaVista, CasetaVista, GeocercaVista, MapeoVista, ArchivoIngestaVista, CursoVista,
 } from '@/lib/likida/peajes/datos';
 import { SeccionEntradas, type AccionesEntradas, type EntradasVista } from './entradas';
 import { SeccionReglasCobro, type ReglasCobroVista } from './reglas-cobro';
@@ -14,13 +14,14 @@ import { SeccionCorreoAvisos, type CorreoAvisosVista } from './correo-avisos';
 import { SeccionCruceViajes, type CruceViajesVista } from './cruce-viajes';
 import { SeccionInmovilizadas, type InmovilizadasConfigVista } from './inmovilizadas';
 import { SeccionClasesCobro, type ClasesCobroVista } from './clases-cobro';
-import { BotonEnlace, EstadoVacio, Icono, StatusChip, TituloRecuadro, Boton, Disclosure, Tooltip, CampoArchivo } from '@/app/ui-v2/componentes';
+import { EstadoVacio, Icono, TablaBase, Boton, Disclosure, CampoArchivo } from '../../piezas';
 import { ZonaSoltar } from '@/app/dashboard/agentes/zona-soltar';
 import { SeccionConfig } from './seccion';
 import '../peajes.css';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
-import { MarcoConfigAgente } from '@/app/dashboard/agentes/marco-config';
+import { Chips, Insignia, SinDato } from '@/app/ui-proto/piezas';
+import { SECCIONES_CATALOGO, type SeccionCatalogo } from './secciones';
 
 type Accion = (fd: FormData) => Promise<void>;
 
@@ -49,8 +50,12 @@ const ejemploFirma = (tx: TAgentes = TR_ES.t) => (tx('rest.node_18_llave_es_el_t
 
 
 export function VistaConfiguracionPeajes({
-  sufijo, aviso, error, agenteApagado, tags, unidades, casetas, geocercas, cursos, convenios, mapeos, archivos, tiposGeocerca, buzon, entradas, acciones, reglasCobro, tarifario, umbralesAvisos, correoAvisos, cruceViajes, inmovilizadas, clasesCobro, superficie, tr = TR_ES,
+  sufijo, aviso, error, agenteApagado, tags, unidades, casetas, geocercas, cursos, convenios, mapeos, archivos, tiposGeocerca, buzon, entradas, acciones, reglasCobro, tarifario, umbralesAvisos, correoAvisos, cruceViajes, inmovilizadas, clasesCobro, superficie, seccion, busqueda = '', extras, tr = TR_ES,
 }: {
+  /** La sección abierta (chips). Sin ella se pintan todas. */
+  seccion?: SeccionCatalogo; busqueda?: string;
+  /** Lo que la página suma a la sección abierta (datos que faltan; notificaciones y corridas). */
+  extras?: React.ReactNode;
   sufijo: string;
   aviso: string | null;
   error: string | null;
@@ -85,32 +90,40 @@ export function VistaConfiguracionPeajes({
   superficie?: { gps: boolean; cursos: boolean }; tr?: TrAgentes;
 }) {
   const { t: tx } = tr;
+  const ve = (x: SeccionCatalogo) => seccion === undefined || seccion === x;
   return (
-    <MarcoConfigAgente titulo={tx('rest.configuracion_del_conciliador_de_peajes')} apoyo={tx('rest.buzon_entradas_y_mapeos_con_los')} acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/agentes/peajes${sufijo}`} icono={<Icono icono={ArrowLeft} />}>{tx('rest.volver_al_agente')}</BotonEnlace>}>
-      {aviso && <p role="status" className="rv-pj-caja text-[12px] rv-pj-c-ink">{aviso}</p>}
-      {error && <p role="alert" className="rv-pj-caja text-[12px] rv-pj-c-bad">{error}</p>}
-      {agenteApagado && <p role="status" className="rv-pj-caja text-[12px] rv-pj-c-warn">{agenteApagado}</p>}
+    <div className="stack">
+      {seccion && (
+        <Chips etiqueta={tx('pjp.c.secciones')} items={SECCIONES_CATALOGO.map((x) => ({ href: `/dashboard/agentes/peajes${sufijo}${sufijo ? '&' : '?'}tab=catalogo&sec=${x}`, nombre: tx(`pjp.c.${x}`), activo: x === seccion }))} />
+      )}
+      {aviso && <p role="status" className="ag-aviso" data-tono="ok">{aviso}</p>}
+      {error && <p role="alert" className="ag-aviso" data-tono="error">{error}</p>}
+      {agenteApagado && <p role="status" className="ag-aviso" data-tono="warn">{agenteApagado}</p>}
 
-      <SeccionMapeo tr={tr} mapeos={mapeos} acciones={acciones} />
-      {reglasCobro && <SeccionReglasCobro tr={tr} datos={reglasCobro} />}
-      {clasesCobro && <SeccionClasesCobro tr={tr} datos={clasesCobro} />}
-      {tarifario && <SeccionTarifario tr={tr} datos={tarifario} />}
-      {umbralesAvisos && <SeccionUmbralesAvisos tr={tr} datos={umbralesAvisos} />}
-      {correoAvisos && <SeccionCorreoAvisos tr={tr} datos={correoAvisos} />}
-      {cruceViajes && <SeccionCruceViajes tr={tr} datos={cruceViajes} />}
-      {inmovilizadas && <SeccionInmovilizadas tr={tr} datos={inmovilizadas} />}
-      <SeccionTags tr={tr} tags={tags} unidades={unidades} acciones={acciones} />
-      <SeccionCasetas tr={tr} casetas={casetas} acciones={acciones} />
-      {(superficie?.gps ?? true) && <SeccionGeocercas tr={tr} geocercas={geocercas} tipos={tiposGeocerca} acciones={acciones} />}
-      {(superficie?.cursos ?? true) && <SeccionCursos tr={tr} cursos={cursos} unidades={unidades} convenios={convenios} acciones={acciones} />}
-
-      {/* La integración (buzón firmado, correo, consulta automática y los archivos que llegaron por ahí): plegada al final. Se configura una
-          vez; el día a día de la pantalla son los catálogos de arriba. */}
-      <Disclosure titulo={tx('peajes.v2.integracion')} resumen={tx('peajes.v2.integracion_resumen')}>
-        <SeccionBuzon tr={tr} buzon={buzon} archivos={archivos} acciones={acciones} sufijo={sufijo} />
-        <SeccionEntradas tr={tr} entradas={entradas} acciones={acciones} />
-      </Disclosure>
-    </MarcoConfigAgente>
+      {ve('casetas') && (
+        <>
+          <SeccionCasetas tr={tr} casetas={casetas} acciones={acciones} tarifas={tarifario?.tarifas ?? null} busqueda={busqueda} sufijo={sufijo} />
+          {(superficie?.gps ?? true) && <SeccionGeocercas tr={tr} geocercas={geocercas} tipos={tiposGeocerca} acciones={acciones} />}
+          {(superficie?.cursos ?? true) && <SeccionCursos tr={tr} cursos={cursos} unidades={unidades} convenios={convenios} acciones={acciones} />}
+        </>
+      )}
+      {ve('tarifas') && tarifario && <SeccionTarifario tr={tr} datos={tarifario} />}
+      {ve('tarifas') && clasesCobro && <SeccionClasesCobro tr={tr} datos={clasesCobro} />}
+      {ve('tags') && <SeccionTags tr={tr} tags={tags} unidades={unidades} acciones={acciones} />}
+      {ve('tags') && inmovilizadas && <SeccionInmovilizadas tr={tr} datos={inmovilizadas} />}
+      {ve('reglas') && reglasCobro && <SeccionReglasCobro tr={tr} datos={reglasCobro} />}
+      {ve('reglas') && umbralesAvisos && <SeccionUmbralesAvisos tr={tr} datos={umbralesAvisos} />}
+      {ve('reglas') && cruceViajes && <SeccionCruceViajes tr={tr} datos={cruceViajes} />}
+      {ve('avisos') && correoAvisos && <SeccionCorreoAvisos tr={tr} datos={correoAvisos} />}
+      {ve('conexion') && (
+        <>
+          <SeccionMapeo tr={tr} mapeos={mapeos} acciones={acciones} />
+          <SeccionBuzon tr={tr} buzon={buzon} archivos={archivos} acciones={acciones} sufijo={sufijo} />
+          <SeccionEntradas tr={tr} entradas={entradas} acciones={acciones} />
+        </>
+      )}
+      {extras}
+    </div>
   );
 }
 
@@ -142,8 +155,8 @@ function SeccionBuzon({ buzon, archivos, acciones, sufijo, tr = TR_ES }: { buzon
           <div className="flex items-center gap-2 flex-wrap text-[12px]">{ricoT(tx('rest.e0_activo_e0_e1_llave_n', { rotacion: buzon.rotacion ?? '' }), { e0: (c) => <span className="rv-ag-num rv-pj-pill" data-tono="ok">{c}</span>, e1: (c) => <span className="rv-pj-c-muted">{c}</span> })}{buzon.puedeAdministrar && (
               <>
                 <form action={acciones.rotarLlave}>
-                  <Tooltip texto={tx('rest.la_llave_anterior_deja_de_servir')}><Boton type="submit" variante="secondary" tamano="sm">
-                    <Icono icono={KeyRound} />{tx('rest.rotar_llave')}</Boton></Tooltip>
+                  <Boton title={tx('rest.la_llave_anterior_deja_de_servir')} type="submit" variante="secondary" tamano="sm">
+                    <Icono icono={KeyRound} />{tx('rest.rotar_llave')}</Boton>
                 </form>
                 <form action={acciones.desactivarBuzon}>
                   <Boton type="submit" variante="secondary" tamano="sm">{tx('rest.desactivar')}</Boton>
@@ -165,7 +178,7 @@ function SeccionBuzon({ buzon, archivos, acciones, sufijo, tr = TR_ES }: { buzon
         </div>
       )}
 
-      <TituloRecuadro nivel="h3" info="peajes_config.archivos_recibidos" className="mt-5 mb-2">{tx('rest.archivos_recibidos')}</TituloRecuadro>
+      <h3 className="pj-sub">{tx('rest.archivos_recibidos')}</h3>
       {archivos === null ? <NoSePudoLeer tr={tr} que="los archivos recibidos" /> : archivos.length === 0 ? (
         <EstadoVacio icono={Inbox} titulo={tx('rest.aun_sin_archivos')}>{tx('rest.aun_no_se_ha_recibido_ningun')}</EstadoVacio>
       ) : (
@@ -208,7 +221,7 @@ function Campo({ etiqueta, valor }: { etiqueta: string; valor: string }) {
   return (
     <label className="block">
       <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{etiqueta}</span>
-      <input readOnly value={valor} className="w-full rv-ag-num mt-0.5 rv-ctl" />
+      <input readOnly value={valor} className="w-full rv-ag-num mt-0.5 inp" />
     </label>
   );
 }
@@ -256,7 +269,7 @@ function Entrada({ nombre, etiqueta, ph, requerido, ancho }: { nombre: string; e
   return (
     <label className="block">
       <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{etiqueta}</span>
-      <input name={nombre} placeholder={ph} required={requerido} maxLength={80} className={`${ancho ?? 'w-[140px]'} mt-0.5 rv-ctl`} />
+      <input name={nombre} placeholder={ph} required={requerido} maxLength={80} className={`${ancho ?? 'w-[140px]'} mt-0.5 inp`} />
     </label>
   );
 }
@@ -281,7 +294,7 @@ function SeccionTags({ tags, unidades, acciones, tr = TR_ES }: { tags: TagVista[
       <SubirCsv tr={tr} accion={acciones.importarTags} etiqueta={tx('rest.csv_de_tags')} />
       <form action={acciones.altaTag} className="flex items-end gap-2 flex-wrap mt-3">
         <Entrada nombre="tag" etiqueta="TAG" ph={tx('rest.imdm_12345678')} requerido />
-        <label className="block">{ricoT(tx('rest.e0_unidad_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<select name="unidad" required className="w-[170px] mt-0.5 rv-ctl" defaultValue="">
+        <label className="block">{ricoT(tx('rest.e0_unidad_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<select name="unidad" required className="w-[170px] mt-0.5 sel" defaultValue="">
             <option value="" disabled>{tx('rest.elige')}</option>
             {(unidades ?? []).map((u) => <option key={u.id} value={u.id}>{u.numeroEconomico}{u.placas ? ` · ${u.placas}` : ''}</option>)}
           </select>
@@ -304,7 +317,7 @@ function SeccionTags({ tags, unidades, acciones, tr = TR_ES }: { tags: TagVista[
               ) : (
                 <form action={acciones.bajaTag} className="ml-auto flex items-end gap-1.5 flex-wrap">
                   <input type="hidden" name="tag" value={t.id} />
-                  <label className="block">{ricoT(tx('rest.e0_ultimo_dia_en_uso_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input type="date" name="fecha" required className="mt-0.5 rv-ctl rv-ctl--fecha" />
+                  <label className="block">{ricoT(tx('rest.e0_ultimo_dia_en_uso_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input type="date" name="fecha" required className="mt-0.5 inp" />
                   </label>
                   <Entrada nombre="motivo" etiqueta={tx('rest.motivo')} ph={tx('rest.unidad_siniestrada')} ancho="w-[150px]" />
                   <Boton type="submit" aria-label={tx('rest.eliminar_el_tag_del_uso_se', { tag: t.tag })} variante="secondary" tamano="sm">
@@ -321,35 +334,66 @@ function SeccionTags({ tags, unidades, acciones, tr = TR_ES }: { tags: TagVista[
 }
 
 // ── Casetas ─────────────────────────────────────────────────────────────────
-function SeccionCasetas({ casetas, acciones, tr = TR_ES }: { casetas: CasetaVista[] | null; acciones: AccionesConfiguracion; tr?: TrAgentes }) {
+/** Casetas que se pintan a la vez; con más, la búsqueda acota y se dice cuántas hay. */
+const MAX_CASETAS = 100;
+const sinAcentos = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function SeccionCasetas({ casetas, acciones, tarifas, busqueda, sufijo, tr = TR_ES }: {
+  casetas: CasetaVista[] | null; acciones: AccionesConfiguracion;
+  /** El tarifario ya leído; `null` = sin leer o sin tarifario (la tarifa sale «sin dato»). */
+  tarifas: TarifaVista[] | null; busqueda: string; sufijo: string; tr?: TrAgentes;
+}) {
   const { t: tx } = tr;
+  const q = sinAcentos(busqueda.trim());
+  const visibles = (casetas ?? []).filter((c) => !q || sinAcentos(`${c.nombre} ${c.carretera ?? ''}`).includes(q));
+  // La tarifa vigente sin fecha de fin; confirmada antes que declarada o inferida.
+  const tarifa = (norm: string, clase: number) => (tarifas ?? []).filter((x) => x.casetaNorm === norm && x.clase === clase && x.vigenteHasta === null)
+    .sort((a, b) => Number(b.confirmada) - Number(a.confirmada) || b.vigenteDesde.localeCompare(a.vigenteDesde))[0] ?? null;
+  const celdaTarifa = (c: CasetaVista, clase: number) => {
+    const x = tarifa(c.nombreNorm, clase);
+    return x ? <>{mxn(x.importe, tr.idioma)}{!x.confirmada && <span className="ag-sub">{tx('pjp.c.sin_confirmar')}</span>}</> : <SinDato />;
+  };
   return (
-    <SeccionConfig tr={tr} id="casetas" titulo={tx('rest.catalogo_de_casetas')} info="peajes_config.casetas"
-        nota={<>{ricoT(tx('rest.las_casetas_por_nombre_lo_unico'), { b: (c) => <b>{c}</b>, e2: (c) => <span className="rv-ag-num">{c}</span> })}</>}>
-      <SubirCsv tr={tr} accion={acciones.importarCasetas} etiqueta={tx('rest.csv_de_casetas')}
-        extra={<input name="fuente" placeholder={tx('rest.fuente_de_las_coordenadas')} aria-label={tx('rest.fuente_de_las_coordenadas')} maxLength={200} className="w-[230px] rv-ctl" />} />
-      {casetas === null ? <NoSePudoLeer tr={tr} que="las casetas" /> : casetas.length === 0 ? (
-        <p className="text-[12px] mt-3 rv-pj-c-muted">{tx('rest.catalogo_vacio_el_cruce_por_caseta')}</p>
-      ) : (
-        <div className="mt-3 space-y-1 max-h-[320px] overflow-y-auto">
-          <p className="text-[11px] rv-pj-c-faint">{numero(casetas.filter((c) => c.activa).length)}{' '}{tx('rest.activas_de')}{' '}{numero(casetas.length)}</p>
-          {casetas.slice(0, 300).map((c) => (
-            <div key={c.id} className="hairline rounded-lg px-2.5 py-1.5 flex items-center gap-2 flex-wrap text-[12px] rv-pj-fila" data-apagada={c.activa ? undefined : ''}>
-              <span className="font-medium">{c.nombre}</span>
-              <span className="rv-ag-num text-[11px] rv-pj-c-muted">{c.lat !== null && c.lng !== null ? `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)} · ${c.radioM} m` : tx('rest.sin_coordenadas_solo_por_nombre')}</span>
-              {c.carretera && <span className="text-[11px] rv-pj-c-muted">{c.carretera}</span>}
-              {c.porPasada && <StatusChip tono="ok">{tx('rest.por_pasada')}</StatusChip>}
-              {c.fuente && <span className="text-[11px] rv-pj-c-faint">{c.fuente}</span>}
-              <form action={acciones.estadoCaseta} className="ml-auto">
-                <input type="hidden" name="caseta" value={c.id} />
-                <input type="hidden" name="activa" value={c.activa ? 'false' : 'true'} />
-                <Boton type="submit" variante="secondary" tamano="sm">{c.activa ? tx('rest.desactivar') : tx('rest.activar')}</Boton>
-              </form>
-            </div>
-          ))}
+    <>
+      <form method="get" action="/dashboard/agentes/peajes" className="toolbar" role="search">
+        {[...new URLSearchParams(sufijo.replace(/^\?/, '')).entries(), ['tab', 'catalogo'], ['sec', 'casetas']].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+        <input className="inp" type="search" name="qc" defaultValue={busqueda} maxLength={60} placeholder={tx('pjp.c.buscar')} aria-label={tx('pjp.c.buscar')} />
+        <button type="submit" className="sr">{tx('pjp.aplicar')}</button>
+        <span className="sp" /><span className="muted sm">{tx('pjp.c.nota_tarifas')}</span>
+      </form>
+      <section id="casetas" className="card flush" aria-label={tx('rest.catalogo_de_casetas')}>
+        <div className="card-h pj-cab"><h3>{tx('rest.catalogo_de_casetas')}</h3>{casetas && casetas.length > 0 && <span className="muted sm">{numero(casetas.filter((c) => c.activa).length)}{' '}{tx('rest.activas_de')}{' '}{numero(casetas.length)}</span>}</div>
+        <div className="card-b">
+          {casetas === null ? <div className="pj-vacio"><NoSePudoLeer tr={tr} que="las casetas" /></div> : (
+            <TablaBase<CasetaVista> etiqueta={tx('rest.catalogo_de_casetas')} filas={visibles.slice(0, MAX_CASETAS)} idFila={(c) => c.id}
+              vacio={{ titulo: casetas.length === 0 ? tx('pjp.c.sin_casetas') : tx('pjp.vacio_busqueda'), texto: casetas.length === 0 ? tx('rest.catalogo_vacio_el_cruce_por_caseta') : undefined }}
+              columnas={[
+                { id: 'caseta', titulo: tx('pjp.col.caseta'), principal: true, celda: (c) => c.nombre },
+                { id: 'tramo', titulo: tx('pjp.c.tramo'), celda: (c) => c.carretera ?? <SinDato /> },
+                { id: 't5', titulo: tx('pjp.c.tarifa', { clase: 5 }), alinear: 'der', celda: (c) => celdaTarifa(c, 5) },
+                { id: 't3', titulo: tx('pjp.c.tarifa', { clase: 3 }), alinear: 'der', celda: (c) => celdaTarifa(c, 3) },
+                { id: 'geo', titulo: tx('pjp.c.geocerca'), celda: (c) => (c.lat !== null && c.lng !== null ? <span title={`${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}${c.fuente ? ` · ${c.fuente}` : ''}`}>{numero(c.radioM)} m</span> : <SinDato texto={tx('pjp.c.sin_coordenadas')} />) },
+                { id: 'estado', titulo: tx('pjp.col.estado'), celda: (c) => <span className="row"><Insignia tono={c.activa ? 'ok' : 'gris'}>{c.activa ? tx('pjp.c.vigente') : tx('pjp.c.inactiva')}</Insignia>{c.porPasada && <Insignia>{tx('rest.por_pasada')}</Insignia>}</span> },
+                {
+                  id: 'accion', titulo: tx('rest.accion'), celda: (c) => (
+                    <form action={acciones.estadoCaseta}>
+                      <input type="hidden" name="caseta" value={c.id} />
+                      <input type="hidden" name="activa" value={c.activa ? 'false' : 'true'} />
+                      <Boton type="submit" variante="secondary" tamano="sm">{c.activa ? tx('rest.desactivar') : tx('rest.activar')}</Boton>
+                    </form>
+                  ),
+                },
+              ]} />
+          )}
         </div>
-      )}
-    </SeccionConfig>
+      </section>
+      {visibles.length > MAX_CASETAS && <p className="muted sm">{tx('pjp.c.mostrando', { n: numero(MAX_CASETAS), total: numero(visibles.length) })}</p>}
+      <SeccionConfig tr={tr} id="casetas-cargar" titulo={tx('pjp.c.cargar')} info="peajes_config.casetas"
+        nota={<>{ricoT(tx('rest.las_casetas_por_nombre_lo_unico'), { b: (c) => <b>{c}</b>, e2: (c) => <span className="rv-ag-num">{c}</span> })}</>}>
+        <SubirCsv tr={tr} accion={acciones.importarCasetas} etiqueta={tx('rest.csv_de_casetas')}
+          extra={<input name="fuente" placeholder={tx('rest.fuente_de_las_coordenadas')} aria-label={tx('rest.fuente_de_las_coordenadas')} maxLength={200} className="w-[230px] inp" />} />
+      </SeccionConfig>
+    </>
   );
 }
 
@@ -361,7 +405,7 @@ function SeccionGeocercas({ geocercas, tipos, acciones, tr = TR_ES }: { geocerca
         nota={tx('rest.circulos_centro_y_radio_para_patios')}>
       <form action={acciones.guardarGeocerca} className="flex items-end gap-2 flex-wrap">
         <Entrada nombre="nombre" etiqueta={tx('conductores.forma.nombre')} ph={tx('rest.patio_queretaro')} requerido />
-        <label className="block">{ricoT(tx('rest.e0_tipo_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<select name="tipo" className="w-[130px] mt-0.5 rv-ctl" defaultValue="punto_interes">
+        <label className="block">{ricoT(tx('rest.e0_tipo_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<select name="tipo" className="w-[130px] mt-0.5 sel" defaultValue="punto_interes">
             {tipos.map((t) => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
           </select>
         </label>

@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useActionState, useEffect } from 'react';
+import { useActionState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Ban } from 'lucide-react';
-import { AvisoResultado, Boton, CampoTextarea, DialogoConfirmar, Icono, type ResultadoUI, Tooltip } from '@/app/ui-v2/componentes';
+import { AvisoResultado, BotonConfirmar, CampoTextarea, Icono, type ResultadoUI } from '../piezas';
 import './peajes.css';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
@@ -20,7 +20,6 @@ export type AccionAnular = (prev: EstadoAnular, fd: FormData) => Promise<EstadoA
 export function BotonAnular({ anular, desgloseId }: { anular: AccionAnular; desgloseId: string }) {
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, accion, pendiente] = useActionState(anular, null);
-  const [abierto, setAbierto] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -28,13 +27,10 @@ export function BotonAnular({ anular, desgloseId }: { anular: AccionAnular; desg
   }, [estado, router]);
 
   return (
-    <form action={accion} className="rv-pj-control" onSubmit={() => setAbierto(false)}>
+    <form action={accion} className="rv-pj-control">
       <input type="hidden" name="desglose" value={desgloseId} />
-      <Tooltip texto={tx('rest.para_un_archivo_subido_por_error')}><Boton variante="danger" onClick={() => setAbierto(true)} icono={<Icono icono={Ban} />}>{tx('rest.anular')}</Boton></Tooltip>
-      <DialogoConfirmar
-        abierto={abierto} titulo={tx('rest.anular_este_desglose')} tono="peligro" cierraConFondo={false}
-        etiquetaConfirmar={tx('rest.anular_desglose')} tipoConfirmar="submit" pendiente={pendiente}
-        onConfirmar={() => setAbierto(false)} onCancelar={() => setAbierto(false)}
+      <BotonConfirmar
+        etiqueta={tx('rest.anular')} icono={<Icono icono={Ban} tam={14} />} titulo={tx('rest.anular_este_desglose')} etiquetaConfirmar={tx('rest.anular_desglose')} deshabilitado={pendiente}
         descripcion={(
           <div className="rv-pj-dialogo">
             <p>{tx('rest.deja_de_aparecer_aqui_de_contar')}</p>

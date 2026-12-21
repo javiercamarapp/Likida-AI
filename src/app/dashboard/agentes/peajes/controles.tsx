@@ -5,7 +5,7 @@ import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 import type { ResumenBarrido } from '@/lib/likida/intake/consolidado';
-import { Boton, Icono, Tooltip } from '@/app/ui-v2/componentes';
+import { Boton, Icono } from '../piezas';
 import './peajes.css';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
@@ -58,7 +58,7 @@ export function BotonEjecutar({ ejecutarAhora, pendientes }: {
           <Boton variante="ghost" tamano="sm" onClick={() => setConfirmando(false)}>{tx('cobranza.controles.cancelar')}</Boton>
         </form>
       ) : (
-        <Tooltip texto={tx('rest.volver_a_cruzar_las_lineas_pendientes')}><Boton variante="secondary" tamano="sm" onClick={() => setConfirmando(true)} icono={<Icono icono={RefreshCw} tam={14} />}>{tx('cobranza.controles.ejecutar_ahora')}</Boton></Tooltip>
+        <Boton title={tx('rest.volver_a_cruzar_las_lineas_pendientes')} variante="secondary" tamano="sm" onClick={() => setConfirmando(true)} icono={<Icono icono={RefreshCw} tam={14} />}>{tx('cobranza.controles.ejecutar_ahora')}</Boton>
       )}
 
       {estado?.error && <p className="rv-pj-sub rv-pj-malo" role="alert">{estado.error}</p>}

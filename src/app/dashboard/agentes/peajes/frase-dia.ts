@@ -42,13 +42,3 @@ export function fraseDelDiaPeajes({ porRevisar, archivos, reclamos = null }: Ent
   if (reclamos === null || reclamos <= 0) return base;
   return `${base} ${reclamos === 1 ? t('peajes.dia.reclamos_1') : t('peajes.dia.reclamos_n', { n: n(reclamos) })}`;
 }
-
-/** La frase de la Reclamación: los reclamos abiertos y, de ellos, los que están por vencer. */
-export function fraseReclamacion({ abiertos, porVencer }: { abiertos: number | null; porVencer: number | null }, idioma: IdiomaFormato = 'es', t: TAgentes = TR_ES.t): string {
-  const n = (x: number) => numero(x, idioma);
-  if (abiertos === null) return t('peajes.dia.rec.sin_lectura');
-  if (abiertos === 0) return t('peajes.dia.rec.ninguno');
-  const base = abiertos === 1 ? t('peajes.dia.rec.abiertos_1') : t('peajes.dia.rec.abiertos_n', { n: n(abiertos) });
-  if (porVencer === null || porVencer <= 0) return base;
-  return `${base} ${porVencer === 1 ? t('peajes.dia.rec.por_vencer_1') : t('peajes.dia.rec.por_vencer_n', { n: n(porVencer) })}`;
-}

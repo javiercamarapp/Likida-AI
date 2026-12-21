@@ -1,35 +1,61 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { VistaAgentePeajes } from './vista';
+import { PestanaConciliacion } from './conciliacion';
+import { SUPERFICIE_PEAJES_COMPLETA, SUPERFICIE_PEAJES_RESTRINGIDA } from '@/lib/likida/peajes/superficie_perfil';
 import type { ResumenDesglose } from '@/lib/likida/intake/desglose_peaje';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 
-// T-A2-22: la pantalla del agente enlaza el archivo «casetas ligadas a viaje» del desglose abierto
-// (cableado: sin este enlace la ruta de export no la alcanzaría nadie).
+// T-A2-22: la pestaña Conciliación enlaza las descargas del archivo abierto (sin este enlace las rutas de export no las alcanza nadie),
+// arrastra el tenant del superadmin y no ofrece las bitácoras del estímulo a una flota con perfil.
 
-const accionOk = async () => null;
-const desglose: ResumenDesglose = {
+const accion = async () => null;
+const base: ResumenDesglose = {
   desgloseId: 'd1', proveedor: 'PASE', archivoNombre: 'corte.csv', periodoDesde: '2026-08-01', periodoHasta: '2026-08-10',
-  creadoEn: '2026-08-11T00:00:00Z', total: 10, cuadra: 0, noCuadra: 0, sinContraparte: 10, pctCuadra: 0,
+  creadoEn: '2026-08-11T00:00:00Z', total: 10, cuadra: 6, noCuadra: 1, sinContraparte: 3, pctCuadra: 60,
 };
-const pintar = (sufijo = '') => renderToStaticMarkup(
-  <VistaAgentePeajes
-    conciliacion={null} lineas={null} desgloses={null} peajeAcreditable={null} sufijo={sufijo}
-    subirDesglose={accionOk} ejecutarAhora={accionOk}
-    desglosesProveedor={[desglose]} desgloseSeleccionado={desglose}
-    detalleSeleccionado={{ cuadra: [], noCuadra: [], sinContraparte: [] }}
-    evidenciaGps={null} verificacion={null} importarDesglose={accionOk} conciliarDesglose={accionOk}
-  />,
-);
+const pintar = (o: { sufijo?: string; sel?: Partial<ResumenDesglose>; perfil?: boolean; anular?: boolean; pagina?: Parameters<typeof PestanaConciliacion>[0]['pagina'] } = {}) => {
+  const sel = { ...base, ...o.sel };
+  return renderToStaticMarkup(
+    <PestanaConciliacion sufijo={o.sufijo ?? ''} archivos={[sel]} sel={sel} filtro="sin_conciliar" busqueda=""
+      pagina={o.pagina === undefined ? { filas: [], total: 0, pagina: 1, paginas: 1 } : o.pagina} reclamados={null} topCasetas={null} periodoOficial={null}
+      superficie={o.perfil ? SUPERFICIE_PEAJES_RESTRINGIDA : SUPERFICIE_PEAJES_COMPLETA} puedeAnular={o.anular ?? false}
+      conciliar={accion} anular={accion} declararPeriodo={accion} />,
+  );
+};
 
-describe('enlace «casetas ligadas a viaje»', () => {
-  it('aparece para el desglose abierto', () => {
+describe('descargas del archivo abierto', () => {
+  it('casetas ligadas a viaje, revisión y reclamación', () => {
     const html = pintar();
-    expect(html).toContain('/api/export/peajes-vinculos?desglose=d1');
-    expect(html).toContain('Casetas ligadas a viaje');
+    for (const r of ['peajes-vinculos', 'peajes-revision', 'peajes-candidatos']) expect(html).toContain(`/api/export/${r}?desglose=d1`);
   });
-  it('arrastra el tenant del superadmin', () => {
-    expect(pintar('?tenant=t-9')).toContain('/api/export/peajes-vinculos?desglose=d1&amp;tenant=t-9');
+  it('arrastra el tenant del superadmin en cada descarga', () => {
+    const html = pintar({ sufijo: '?tenant=t-9' });
+    for (const r of ['peajes-vinculos', 'peajes-revision', 'bitacora-conciliada']) expect(html).toContain(`/api/export/${r}?desglose=d1&amp;tenant=t-9`);
+  });
+  it('la bitácora conciliada se puede bajar aunque NINGUNA línea cuadre; la 9.1.8 dice cuándo se habilita', () => {
+    const html = pintar({ sel: { cuadra: 0, sinContraparte: 10, noCuadra: 0, pctCuadra: 0 } });
+    expect(html).toContain('/api/export/bitacora-conciliada?desglose=d1');
+    expect(html).not.toContain('/api/export/bitacora-peaje?');
+    expect(html).toContain('La bitácora RMF 9.1.8 se habilita cuando al menos una línea cuadre');
+  });
+  it('con perfil: sin las bitácoras del estímulo', () => {
+    const html = pintar({ perfil: true });
+    expect(html).not.toContain('bitacora-peaje');
+    expect(html).not.toContain('bitacora-conciliada');
+    expect(html).not.toContain('9.1.8');
+    expect(html).toContain('/api/export/peajes-vinculos?desglose=d1');
+  });
+});
+
+describe('honestidad de la pestaña', () => {
+  it('sin lectura de los cobros o de la revisión lo dice; no pinta una lista vacía ni «sin diferencias»', () => {
+    const html = pintar({ pagina: null });
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('Sin diferencias');
+  });
+  it('anular solo aparece para quien administra', () => {
+    expect(pintar()).not.toMatch(/>Anular/);
+    expect(pintar({ anular: true })).toMatch(/Anular/);
   });
 });

@@ -4,7 +4,7 @@ import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { numero } from '@/lib/formato';
 import { ETIQUETA_CATEGORIA_COBRO, type CategoriaCobro } from '@/lib/likida/peajes/reglas_cobro';
-import { Boton, CampoFecha, CampoSelect, CampoTexto } from '@/app/ui-v2/componentes';
+import { Boton, CampoFecha, CampoSelect, CampoTexto } from '../../piezas';
 import '../peajes.css';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';

@@ -2,36 +2,42 @@ import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
 import { puedeVerRuta, puedeVerArea, puedeOperarAgente } from '@/lib/auth/visibilidad';
-import {
-  getConciliacionConsolidado, getLineasPorConciliar, getDesglosesRecibidos, getAcreditables,
-} from '@/lib/likida/analytics';
+import { getLineasPorConciliar } from '@/lib/likida/analytics';
 import { parseCfdiXml, esConsolidado } from '@/lib/likida/intake/cfdi_xml';
 import { guardarYConciliarConsolidado, barrerPorConciliar, type ResumenBarrido } from '@/lib/likida/intake/consolidado';
+import { conciliarDesglose, listarDesgloses } from '@/lib/likida/intake/desglose_peaje';
 import {
-  conciliarDesglose, listarDesgloses, detalleDesglose,
-} from '@/lib/likida/intake/desglose_peaje';
-import { evidenciaGpsDeDesglose } from '@/lib/likida/peajes/evidencia_gps';
-import { anularDesgloseDb, vinculosDeDesglose, listarTarifas, declararPeriodoDesglose } from '@/lib/likida/peajes/datos';
+  anularDesgloseDb, listarTarifas, declararPeriodoDesglose, listarTags, listarCasetas, lineasDeDesglose, listarReglasCasetas,
+  cobrosDeArchivo, limpiarBusquedaCobros, FILTROS_COBROS, type FiltroCobros,
+} from '@/lib/likida/peajes/datos';
+import { evaluarContraTarifa } from '@/lib/likida/peajes/reglas_tarifa';
+import { filasDeCandidatos } from '@/lib/likida/peajes/candidatos_tabla';
 import { subirDesglosePorCola } from '@/lib/likida/peajes/ingesta';
 import { revisionDeDesglose, listarReclamos, listarDecisionesCandidatos } from '@/lib/likida/peajes/revision_cobros';
 import { validarPeriodoDeclarado } from '@/lib/likida/peajes/periodo';
-import { bitacoraConciliada } from '@/lib/likida/peajes/bitacora_conciliada';
 import { leerONull } from '@/lib/observability/leer_o_null';
 import { logger } from '@/lib/logger';
 import { sufijoTenant, querystringCompleto } from '../../sufijo';
 import { avisoAgentePeajesApagado } from './apagado';
 import { actorDePanel } from '@/lib/likida/peajes/actor_panel';
 import { superficiePeajesDeTenant, MOTIVO_STAND_BY_PERFIL } from '@/lib/likida/peajes/superficie_perfil';
-import { VistaAgentePeajes } from './vista';
+import { VistaAgentePeajes, PESTANAS_PEAJES, type PestanaPeajes } from './vista';
+import { PestanaConciliacion, opcionesDeArchivo } from './conciliacion';
+import { casetasConMasDiferencias, filasDeCobros } from './cobros-modelo';
+import { DatosFaltantes } from './datos-faltantes';
+import { PestanaReclamos } from './reclamacion/pestana';
+import { accionesDeReclamos } from './reclamacion/acciones';
+import { PestanaCatalogo } from './configuracion/pestana';
+import { seccionCatalogo } from './configuracion/secciones';
+import { EstadoError } from '../piezas';
+import { Tarjeta as TarjetaProto, Vacio } from '@/app/ui-proto/piezas';
 import { SeccionNotificaciones } from '../seccion-notificaciones';
 import { FichaCorridas } from '../ficha-corridas';
 import { registrarCorrida, ultimasCorridas } from '@/lib/likida/agentes/corridas';
 import { ahoraMs } from '@/lib/saludo';
-import { hoyMx } from '@/lib/formato';
-import { estadoRevisionCobros } from './revision-cobros';
+import { fechaCorta, hoyMx } from '@/lib/formato';
 import { reclamosAbiertos } from './frase-dia';
 import { leerDatosFaltantes } from '@/lib/likida/peajes/datos_faltantes';
-import { listarTags, listarCasetas, lineasDeDesglose } from '@/lib/likida/peajes/datos';
 import type { EstadoImportar } from './subir-desglose';
 import type { EstadoConciliar } from './conciliar-desglose';
 import type { EstadoAnular } from './anular-desglose';
@@ -60,6 +66,13 @@ function safe<T>(fn: () => Promise<T>): Promise<T | null> {
   return leerONull('dashboard.peajes.seccion_sin_leer', fn);
 }
 
+/** Los parámetros de las cuatro pestañas: los de Excepciones y Reclamaciones conservan sus nombres (hay enlaces ya enviados). */
+interface ParamsPeajes {
+  vista?: string; tenant?: string; rol?: string; tab?: string; desglose?: string; aviso?: string; error?: string;
+  f?: string; q?: string; p?: string; sec?: string; qc?: string;
+  cat?: string; estado?: string; unidad?: string; caseta?: string; desde?: string; hasta?: string; orden?: string; pag?: string; mes?: string; meses?: string; nota?: string;
+}
+
 /**
  * Agente de Peajes (F5 del plan) — el conciliador del "martirio": el estado
  * de cuenta del TAG/monedero (CFDI consolidado) contra los gastos reales de
@@ -67,83 +80,56 @@ function safe<T>(fn: () => Promise<T>): Promise<T | null> {
  * de la oficina; esta página agrega la ingesta por pantalla, la ventana del
  * agente y el estado honesto del estímulo de peaje (RMF 9.1.8).
  *
- * La MESA para resolver líneas a mano vive en Combustible y casetas — esta
- * ventana la enseña y enlaza, no la duplica.
+ * La MESA para resolver líneas a mano vive en Combustible y casetas: aquí
+ * solo se enlaza. Conciliación, Excepciones, Reclamaciones y Catálogo son
+ * pestañas de esta página; antes eran tres pantallas.
  */
 export default async function PaginaAgentePeajes({
   searchParams,
 }: {
-  searchParams: Promise<{ vista?: string; tenant?: string; rol?: string; desglose?: string }>;
+  searchParams: Promise<ParamsPeajes>;
 }) {
-  const sp = await searchParams;
+  const spCompleto = await searchParams;
+  // Lo que capturan las acciones: solo de quién es la flota que se pintó (nunca los filtros de la pantalla).
+  const sp = { vista: spCompleto.vista, tenant: spCompleto.tenant, rol: spCompleto.rol };
   const tr = await getT('agentes');
   // Querystring REAL (`?desglose=`): si la sesión expira a media navegación,
   // el rebote a /login la conserva — ver el comentario largo en guard.ts.
-  const { tenantId, rol } = await resolverTenantEfectivo('/dashboard/agentes/peajes', sp, querystringCompleto(sp));
+  const { tenantId, rol } = await resolverTenantEfectivo('/dashboard/agentes/peajes', sp, querystringCompleto({ ...spCompleto }));
   if (!puedeVerRuta(rol, '/dashboard/agentes/peajes')) redirect('/dashboard');
   const sufijo = sufijoTenant(sp);
+  // Cada pestaña conserva la puerta de la pantalla que era antes: sin ella ni se ofrece ni se pinta.
+  const pestanas = PESTANAS_PEAJES.filter((p) => p === 'conciliacion' || puedeVerRuta(rol, p === 'catalogo' ? '/dashboard/agentes/peajes/configuracion' : '/dashboard/agentes/peajes/reclamacion'));
+  const tab: PestanaPeajes = pestanas.find((p) => p === spCompleto.tab) ?? 'conciliacion';
   // T-A2-31: qué del stand-by se lee y se pinta. Con perfil `cinco_agentes` (o sin poder leerlo: falla cerrado) nada de eso.
   const superficie = await superficiePeajesDeTenant(tenantId);
 
-  const [conciliacion, lineas, desgloses, acreditables, corridas, desglosesProveedor] = await Promise.all([
-    superficie.cfdiYTickets ? getConciliacionConsolidado(tenantId) : Promise.resolve(null),
+  const [cola, desglosesProveedor, seguimiento] = await Promise.all([
     superficie.cfdiYTickets ? safe(() => getLineasPorConciliar(tenantId)) : Promise.resolve(null),
-    superficie.cfdiYTickets ? safe(() => getDesglosesRecibidos(tenantId)) : Promise.resolve(null),
-    superficie.estimulo ? safe(() => getAcreditables(tenantId)) : Promise.resolve(null),
-    // La ficha de corridas (B3): null = no se pudo leer, y la ficha lo dice.
-    safe(() => ultimasCorridas(tenantId, 'peajes')),
     // Los desgloses del proveedor (F5): null = no se pudo leer, y se dice.
     safe(() => listarDesgloses(tenantId)),
+    safe(() => listarReclamos(tenantId, hoyMx())),
   ]);
 
   // El desglose abierto en detalle: el de `?desglose=` SOLO si aparece en la
   // lista del tenant (la lista ya viene acotada a la flota — un uuid ajeno en
   // la URL cae al más reciente, no a datos de otro), o el más reciente.
-  const desgloseSel = desglosesProveedor?.find((d) => d.desgloseId === sp.desglose)
+  const desgloseSel = desglosesProveedor?.find((d) => d.desgloseId === spCompleto.desglose)
     ?? desglosesProveedor?.[0]
     ?? null;
-  // «Datos que faltan»: compone los lectores del catálogo y de los renglones de los archivos que la pantalla ya lista. Un fallo
-  // se pinta como «no se pudo calcular» (null), nunca como «nada falta».
-  const datosFaltantesPendiente = safe(() => leerDatosFaltantes(
-    tenantId, desglosesProveedor?.map((d) => d.desgloseId) ?? null,
-    { listarTags, listarCasetas: (t) => listarCasetas(t, false), listarTarifas, lineasDeDesglose },
-  ));
-  // FE-33: las dos lecturas de abajo solo dependen de `desgloseSel` — nada
-  // de la segunda depende del resultado de la primera —, así que van en
-  // paralelo en vez de en serie.
-  const [detalleSel, evidenciaSel, verificacionSel, reporteCobros, reclamosFlota, tarifasFlota, vinculosSel, decisionesSel] = desgloseSel
+  // Cada lectura con `safe()`: un fallo degrada SOLO lo que depende de ella y nunca bloquea subir, anular o conciliar.
+  const [reporteCobros, decisionesSel] = desgloseSel
     ? await Promise.all([
-        safe(() => detalleDesglose(tenantId, desgloseSel.desgloseId)),
-        // La evidencia GPS del desglose seleccionado (post-plan-maestro #1).
-        // Se computa al leer — no escribe nada — y `safe()` la degrada a "no
-        // se pudo leer" igual que el detalle: un resumen a medias diría "sin
-        // evidencia" de cruces que sí la tienen.
-        superficie.gps ? safe(async () => {
-          const e = await evidenciaGpsDeDesglose(tenantId, desgloseSel.desgloseId);
-          // El Map → objeto plano: la vista solo anota las líneas visibles.
-          return { resumen: e.resumen, porLinea: Object.fromEntries(e.porLinea) };
-        }) : Promise.resolve(null),
-        // El estado conciliado (cuadra / sin respaldo / por verificar): solo el
-        // resumen viaja a la vista; el detalle línea a línea es el CSV.
-        superficie.bitacoraEstimulo ? safe(async () => {
-          const b = await bitacoraConciliada(tenantId, desgloseSel.desgloseId);
-          return b ? { resumen: b.resumen, sinEvaluarGps: b.sinEvaluarGps } : null;
-        }) : Promise.resolve(null),
-        // T-A2-27: las lecturas de la revisión de cobros. Cada una va con `safe()`: un fallo aquí
-        // degrada SOLO esa franja (`estadoRevisionCobros` → error) y nunca bloquea subir/anular/conciliar.
         safe(() => revisionDeDesglose(tenantId, desgloseSel.desgloseId)),
-        safe(async () => (await listarReclamos(tenantId, hoyMx())).reclamos),
-        safe(async () => (await listarTarifas(tenantId)).length),
-        safe(() => vinculosDeDesglose(tenantId, desgloseSel.desgloseId)),
-        // A37-A2-06: qué líneas ya se reclamaron (el reclamo desde la tabla cubre solo las suyas).
+        // A37-A2-06: qué líneas ya se reclamaron, descartaron o justificaron.
         safe(() => listarDecisionesCandidatos(tenantId, desgloseSel.desgloseId)),
       ])
-    : [null, null, null, null, null, null, null, null];
-  const datosFaltantes = await datosFaltantesPendiente;
-  const revisionCobros = estadoRevisionCobros({
-    reporte: reporteCobros, hayDesglose: desgloseSel !== null,
-    reclamos: reclamosFlota, tarifas: tarifasFlota, vinculos: vinculosSel, decisiones: decisionesSel, hoy: hoyMx(),
-  });
+    : [null, null];
+  const candidatos = reporteCobros && decisionesSel
+    ? filasDeCandidatos(reporteCobros.revision.candidatos, reporteCobros.atipicos.atipicos, decisionesSel) : null;
+  const pendientes = candidatos ? new Set(candidatos.filter((c) => c.estado === 'pendiente').map((c) => c.indice)).size : null;
+  const reclamados = decisionesSel ? [...new Set(decisionesSel.filter((d) => d.accion === 'reclamado').map((d) => d.indice))] : null;
+  const abiertos = reclamosAbiertos(seguimiento?.reclamos);
 
   async function subirDesglose(
     _prev: { error?: string; resumen?: { totalLineas: number; conciliadas: number; porConciliar: number } } | null,
@@ -373,37 +359,80 @@ export default async function PaginaAgentePeajes({
     }
   }
 
+  let cuerpo: React.ReactNode;
+  if (tab === 'catalogo') {
+    const seccion = seccionCatalogo(spCompleto.sec);
+    cuerpo = (
+      <PestanaCatalogo sp={spCompleto} extras={seccion === 'avisos' ? (
+        <>
+          <SeccionNotificaciones tenantId={tenantId} sp={sp} agenteId="peajes" />
+          <FichaCorridas corridas={await safe(() => ultimasCorridas(tenantId, 'peajes'))} />
+        </>
+      ) : seccion === 'casetas' ? (
+        // «Datos que faltan»: un fallo se pinta como «no se pudo calcular» (null), nunca como «nada falta».
+        <DatosFaltantes tr={tr} datos={await safe(() => leerDatosFaltantes(
+          tenantId, desglosesProveedor?.map((d) => d.desgloseId) ?? null,
+          { listarTags, listarCasetas: (t) => listarCasetas(t, false), listarTarifas, lineasDeDesglose },
+        ))} />
+      ) : undefined} />
+    );
+  } else if (tab === 'reclamaciones') {
+    cuerpo = <PestanaReclamos cual="reclamaciones" sp={{ ...spCompleto, desglose: desgloseSel?.desgloseId }} previo={{ revision: reporteCobros, decisiones: decisionesSel, seguimiento }} />;
+  } else if (desglosesProveedor === null) {
+    cuerpo = <EstadoError reintentar>{tr.t('peajes.vista.no_se_pudo_leer_la_3')}</EstadoError>;
+  } else if (desgloseSel === null) {
+    cuerpo = <TarjetaProto><Vacio titulo={tr.t('pjp.sin_archivos')} sub={tr.t('pjp.sin_archivos_sub')} icono="toll" /></TarjetaProto>;
+  } else if (tab === 'excepciones') {
+    cuerpo = (
+      <PestanaReclamos cual="excepciones" sp={{ ...spCompleto, desglose: desgloseSel.desgloseId }} previo={{ revision: reporteCobros, decisiones: decisionesSel, seguimiento }}
+        archivos={opcionesDeArchivo(desglosesProveedor, tr)} />
+    );
+  } else {
+    const filtro: FiltroCobros = FILTROS_COBROS.find((f) => f === spCompleto.f) ?? 'sin_conciliar';
+    const busqueda = limpiarBusquedaCobros(spCompleto.q ?? '');
+    const [pagina, tarifas, casetas] = await Promise.all([
+      // Sin saber qué se reclamó, el filtro «En reclamación» no puede decir «no hay»: se dice que no se pudo leer.
+      filtro === 'reclamacion' && reclamados === null ? Promise.resolve(null)
+        : safe(() => cobrosDeArchivo(tenantId, desgloseSel.desgloseId, { filtro, busqueda, pagina: Number(spCompleto.p) || 1, reclamados: reclamados ?? [] })),
+      safe(() => listarTarifas(tenantId)),
+      safe(() => listarReglasCasetas(tenantId)),
+    ]);
+    // Lo esperado sale del tarifario de la flota (con la misma regla de clase de la reclamación). Sin tarifa vigente: «sin dato».
+    const evaluadas = pagina && tarifas ? evaluarContraTarifa(
+      pagina.filas.map((c) => ({ indice: c.indice, caseta: c.caseta, clase: c.clase, monto: c.monto, unidad: c.unidadArchivo, fecha: c.fecha })), tarifas,
+      { excepcionesClase: new Map((casetas ?? []).filter((c) => c.clasesPermitidas.length > 0).map((c) => [c.nombreNorm, c.clasesPermitidas])) },
+    ) : [];
+    const porIndice = new Map(evaluadas.flatMap((e) => (e.importeEsperado === null ? [] : [[e.indice, { importe: e.importeEsperado, confirmada: e.tarifaOrigen === 'confirmada', clase: e.claseEsperada }] as const])));
+    const puedeDecidir = puedeOperarAgente(rol, 'peajes') && puedeVerRuta(rol, '/dashboard/agentes/peajes/reclamacion');
+    cuerpo = (
+      <PestanaConciliacion tr={tr} sufijo={sufijo} archivos={desglosesProveedor} sel={desgloseSel} filtro={filtro} busqueda={busqueda}
+        pagina={pagina && { ...pagina, filas: filasDeCobros(pagina.filas, { tarifas: porIndice, candidatos: candidatos ?? [], reclamados: new Set(reclamados ?? []), idioma: tr.idioma, t: tr.t }) }}
+        reclamados={reclamados ? reclamados.length : null} topCasetas={candidatos && casetasConMasDiferencias(candidatos)}
+        periodoOficial={reporteCobros ? { desde: reporteCobros.periodoOficialDesde, hasta: reporteCobros.periodoOficialHasta } : null}
+        superficie={superficie} puedeAnular={puedeVerArea(rol, 'administracion')}
+        conciliar={conciliarDesgloseAhora} anular={anularDesgloseAhora} declararPeriodo={declararPeriodoAhora}
+        decidir={puedeDecidir ? accionesDeReclamos(sp, tenantId, sufijo, 'conciliacion').accionDecidirCandidato : undefined} />
+    );
+  }
+
+  const oficial = reporteCobros?.periodoOficialDesde && reporteCobros.periodoOficialHasta ? [reporteCobros.periodoOficialDesde, reporteCobros.periodoOficialHasta] : null;
+  const medido = desgloseSel?.periodoDesde && desgloseSel.periodoHasta ? [desgloseSel.periodoDesde, desgloseSel.periodoHasta] : null;
+  const periodo = oficial ?? medido;
   return (
     <VistaAgentePeajes
-      tr={tr}
-      conciliacion={conciliacion}
-      lineas={lineas}
-      desgloses={desgloses}
-      peajeAcreditable={acreditables?.peaje ?? null}
-      sufijo={sufijo}
-      subirDesglose={subirDesglose}
-      ejecutarAhora={ejecutarAhora}
-      desglosesProveedor={desglosesProveedor}
-      desgloseSeleccionado={desgloseSel}
-      detalleSeleccionado={detalleSel}
-      evidenciaGps={evidenciaSel}
-      verificacion={verificacionSel}
-      revisionCobros={revisionCobros}
-      datosFaltantes={datosFaltantes}
-      superficie={superficie}
-      reclamosAbiertos={reclamosAbiertos(reclamosFlota)}
-      importarDesglose={importarYCruzarDesglose}
-      conciliarDesglose={conciliarDesgloseAhora}
-      anularDesglose={anularDesgloseAhora}
-      declararPeriodo={declararPeriodoAhora}
-      periodoOficial={reporteCobros ? { desde: reporteCobros.periodoOficialDesde, hasta: reporteCobros.periodoOficialHasta } : null}
-      puedeAnular={puedeVerArea(rol, 'administracion')}
-      notificaciones={
-        <>
-          <FichaCorridas corridas={corridas} />
-          <SeccionNotificaciones tenantId={tenantId} sp={sp} agenteId="peajes" />
-        </>
-      }
-    />
+      tr={tr} tab={tab} pestanas={pestanas} sufijo={sufijo} desgloseId={desgloseSel?.desgloseId ?? null}
+      archivos={desglosesProveedor === null ? null : desglosesProveedor.length}
+      cifras={{
+        importe: reporteCobros?.revision.montoRevisado ?? null, periodo: periodo ? `${fechaCorta(periodo[0], tr.idioma)} – ${fechaCorta(periodo[1], tr.idioma)}` : null,
+        conciliadoPct: desgloseSel?.pctCuadra ?? null, cobros: desgloseSel?.total ?? null, porRevisar: pendientes,
+        reclamosAbiertos: abiertos, reclamosPorVencer: seguimiento?.resumen.porVencer ?? null,
+      }}
+      conteos={{ conciliacion: desgloseSel?.total, excepciones: pendientes, reclamaciones: abiertos }}
+      avisos={{ aviso: spCompleto.aviso?.slice(0, 300), error: spCompleto.error?.slice(0, 300) }}
+      superficie={superficie} colaTickets={cola === null ? null : cola.total}
+      subirDesglose={subirDesglose} ejecutarAhora={ejecutarAhora} importarDesglose={importarYCruzarDesglose}
+    >
+      {cuerpo}
+    </VistaAgentePeajes>
   );
 }

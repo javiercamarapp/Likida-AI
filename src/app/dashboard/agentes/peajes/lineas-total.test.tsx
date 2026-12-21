@@ -1,60 +1,36 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { VistaAgentePeajes } from './vista';
-import type { ColaPorConciliar, LineaPorConciliar } from '@/lib/likida/analytics';
+import { SUPERFICIE_PEAJES_COMPLETA } from '@/lib/likida/peajes/superficie_perfil';
 
-// `SubirDesglose` llama `useRouter()` (refresh tras subir) — el render
-// estático de prueba no monta el App Router. Mismo doble que
-// `agentes/proveedores/vista.test.tsx`.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 
-// ═══════════════════════════════════════════════════════════════════════════
-// FE-10 (auditoría 24): "Esperan a un humano" pintaba `lineas.length` (tope
-// 200, `LINEAS_POR_CONCILIAR_TOPE`) como si fuera el total pendiente,
-// ignorando el `.total` MEDIDO que `getLineasPorConciliar` ya trae en la
-// misma respuesta. A un TAG de 800 tractos con decenas de miles de
-// cruces/mes, "y 194 más" siempre decía lo mismo sin importar cuántas
-// hubiera de verdad.
-// ═══════════════════════════════════════════════════════════════════════════
+// FE-10 (auditoría 24): la cola del estado de cuenta se rotulaba con el tope de la lectura (200) como si fuera el total. La cifra sale del
+// `.total` MEDIDO, y sin lectura nunca es un 0.
+const accion = async () => null;
+const pintar = (o: Partial<Parameters<typeof VistaAgentePeajes>[0]> = {}) => renderToStaticMarkup(
+  <VistaAgentePeajes tab="conciliacion" pestanas={['conciliacion', 'excepciones']} sufijo="" desgloseId="d1" archivos={1}
+    cifras={{ importe: 1500, periodo: null, conciliadoPct: 60, cobros: 10, porRevisar: 3, reclamosAbiertos: 2, reclamosPorVencer: 0 }}
+    conteos={{ conciliacion: 4, excepciones: 3 }} superficie={SUPERFICIE_PEAJES_COMPLETA} colaTickets={1340}
+    subirDesglose={accion} ejecutarAhora={accion} importarDesglose={accion} {...o}>contenido</VistaAgentePeajes>,
+);
 
-function linea(n: number): LineaPorConciliar {
-  return {
-    id: `l${n}`, cfdiUuid: null, indice: n, fuente: 'concepto_base',
-    fecha: '2026-08-20', monto: 100, descripcion: `Línea ${n}`,
-    estacionRfc: null, folioOperacion: null, candidatos: [],
-  };
-}
-
-const accionOk = async () => null;
-
-function pintar(lineas: ColaPorConciliar) {
-  return renderToStaticMarkup(
-    <VistaAgentePeajes
-      conciliacion={null}
-      lineas={lineas}
-      desgloses={null}
-      peajeAcreditable={null}
-      sufijo=""
-      subirDesglose={accionOk}
-      ejecutarAhora={accionOk}
-      desglosesProveedor={null}
-      desgloseSeleccionado={null}
-      detalleSeleccionado={null}
-      evidenciaGps={null}
-      verificacion={null}
-      importarDesglose={accionOk}
-      conciliarDesglose={accionOk}
-    />,
-  );
-}
-
-describe('Peajes — "Esperan a un humano" con el total MEDIDO (FE-10)', () => {
-  it('con 200 líneas topadas pero 1,340 en total, declara el total real', () => {
-    const lineas = Object.assign(Array.from({ length: 200 }, (_, i) => linea(i)), { total: 1_340 }) as ColaPorConciliar;
-    const html = pintar(lineas);
-    // "y N más en la mesa" con N = total - 6 filas mostradas (1,340 - 6).
-    expect(html).toContain('1,334');
-    // El bug era `lineas.length - 6` (200 - 6 = 194): no debe reaparecer.
-    expect(html).not.toContain('194 más');
+describe('Peajes: cifras medidas del encabezado', () => {
+  it('la página pasa el total medido de la cola, no el largo de la muestra', () => {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- fuente del propio repo
+    const src = readFileSync(join(process.cwd(), 'src/app/dashboard/agentes/peajes/page.tsx'), 'utf8');
+    expect(src).toMatch(/colaTickets=\{[^}]*cola\??\.total/);
+    expect(src).not.toMatch(/colaTickets=\{[^}]*\.length/);
+  });
+  it('sin lectura dice «sin dato»: ni 0 ni $0.00', () => {
+    const html = pintar({ cifras: { importe: null, periodo: null, conciliadoPct: null, cobros: null, porRevisar: null, reclamosAbiertos: null, reclamosPorVencer: null } });
+    expect(html.match(/sin dato/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(html).not.toContain('$0');
+    expect(html).toContain('No se pudo leer qué cobros esperan revisión.');
+  });
+  it('las pestañas conservan archivo y tenant', () => {
+    expect(pintar({ sufijo: '?tenant=t-9' })).toContain('/dashboard/agentes/peajes?tenant=t-9&amp;tab=excepciones&amp;desglose=d1');
   });
 });
