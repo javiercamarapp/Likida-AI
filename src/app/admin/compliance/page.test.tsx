@@ -228,5 +228,5 @@ it('D11/D12 (auditoría 11-nov, F26): sin solicitudes la tira se dibuja con pist
   expect(html).toContain('Sin solicitudes registradas');
   expect(html).toContain('data-estado="vacio"');
   expect(html).toMatch(/rv-tarjeta[\s\S]*Ninguna solicitud ARCO registrada/);
-  expect(html).toContain('Seguridad y datos'); // Fase 4f: la primera pestaña lleva el nombre de su entrada del menú (como Facturación).
+  expect(html).toContain('Privacidad'); // Fase 4f: cada pestaña se titula con su nombre en rutas.ts (como Cobranza y Soporte).
 });

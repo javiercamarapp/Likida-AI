@@ -185,11 +185,11 @@ describe('menú de /admin agrupado en pestañas', () => {
 // Auditoría 11-nov, D17: pestaña, sidebar, miga y h1 dicen lo mismo (en Rovaq siempre coinciden). Se lee el código de cada pantalla.
 describe('nombres unificados (pestaña del navegador = menú = h1)', () => {
   const fuente = (r: string) => readFileSync(join(__dirname, r, 'page.tsx'), 'utf8');
-  it('Compliance, Cobranza y Cerebro de ventas usan el nombre de su entrada del menú', () => {
-    // Los títulos salen del diccionario (admin_sistema): la clave dice «Seguridad y datos» en es y se comprueba abajo.
-    expect(fuente('compliance')).toContain("titulo={t('compliance.seguridad_y_datos')}");
-    expect(fuente('compliance')).toContain("title: t('compliance.seguridad_y_datos')");
-    expect(admin_sistemaEs['compliance.seguridad_y_datos']).toBe('Seguridad y datos');
+  it('Privacidad, Cobranza y Cerebro de ventas usan el nombre de su pestaña o entrada del menú', () => {
+    // Fase 4f: cada pestaña se titula con su nombre de pestaña; la primera de «Seguridad y datos» es «Privacidad».
+    expect(fuente('compliance')).toContain("titulo={t('f4f.privacidad')}");
+    expect(fuente('compliance')).toContain("title: t('f4f.privacidad')");
+    expect(admin_sistemaEs['f4f.privacidad']).toBe('Privacidad');
     expect(fuente('cobranza')).toContain("title: t('cobranza.cobranza')");
     expect(fuente('mapa-prospectos')).toContain("title: t('mapa_prospectos.cerebro_de_ventas')");
     expect(admin_sistemaEs['mapa_prospectos.cerebro_de_ventas']).toBe('Cerebro de ventas');
