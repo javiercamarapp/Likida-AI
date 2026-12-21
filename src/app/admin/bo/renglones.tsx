@@ -43,11 +43,11 @@ export function TablaServicios({ renglones, etiqueta, columnas, comoArreglar, si
       filas={[...renglones].sort((a, b) => ORDEN[a.tono] - ORDEN[b.tono]).map((r) => ({
         clave: r.titulo,
         celdas: [
-          <span key="s" className="bo-servicio">
-            <b>{r.titulo}</b>
+          <details key="s" className="bo-servicio">
+            <summary>{r.titulo}</summary>
             <span className="muted sm">{r.detalle}</span>
-            {r.arreglo ? <details><summary className="sm">{comoArreglar}</summary><span className="muted sm">{r.arreglo}</span></details> : null}
-          </span>,
+            {r.arreglo ? <span className="muted sm"><b>{comoArreglar}:</b> {r.arreglo}</span> : null}
+          </details>,
           <Insignia key="e" tono={TONO_RENGLON[r.tono]}>{r.etiqueta}</Insignia>,
           ...(columnas.disponibilidad ? [r.disponibilidad ?? sinDato] : []),
           r.link ? <Enlace key="l" link={r.link} /> : null,

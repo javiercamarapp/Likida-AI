@@ -22,6 +22,7 @@ import { conParams, csvBo, Descarga, uno, type ParamsPagina, type TBo } from '..
 import { estadoDeFactura, insigniaDeFactura } from '../bo/factura-estado';
 import { accionCrearFlota, entrarComoFlota, salirDeFlota } from './acciones';
 import { AltaFlota } from './alta';
+import '../bo/bo.css';
 
 export const dynamic = 'force-dynamic';
 

@@ -10,6 +10,7 @@ import { BotonEnlace, EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, SinDato
 import { etiquetaContadorVigia, etiquetaInterruptor } from '../../observabilidad/etiquetas';
 import { getT } from '@/lib/i18n/servidor';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
+import '../../bo/bo.css';
 
 export const dynamic = 'force-dynamic';
 

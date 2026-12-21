@@ -28,6 +28,7 @@ import { GestionPlan } from './gestion-plan';
 import { AvisoPlanEnPausa } from '../../../dashboard/aviso-plan-en-pausa';
 
 import { getT } from '@/lib/i18n/servidor';
+import '../../bo/bo.css';
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

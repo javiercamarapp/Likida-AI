@@ -125,7 +125,7 @@ it('QStash con token PERO sin llaves de firma es BAD (peor que sin configurar), 
 it('QStash sin nada es "sin configurar" (warn) — distinto del caso token-sin-llaves', async () => {
   const html = await renderizar();
   expect(html).toContain('Cola de facturación (QStash)');
-  const idx = html.indexOf('Cola de facturación');
+  const idx = html.lastIndexOf('Cola de facturación');
   expect(html.slice(idx, idx + 900)).toContain('Sin configurar');
 });
 

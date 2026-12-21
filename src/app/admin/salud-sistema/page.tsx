@@ -334,7 +334,7 @@ export default async function SaludSistemaPage() {
       <PestanasBo grupo="salud" activa="/admin/salud-sistema" t={tb} />
 
       <Tarjeta variante={mal.length ? 'soft' : undefined}>
-        <div className="row">
+        <div className="row bo-resumen">
           <Insignia tono={mal.length ? 'alerta' : 'ok'}>{mal.length === 0 ? tb('sal.todo_bien') : mal.length === 1 ? tb('sal.degradado_uno') : tb('sal.degradados', { n: mal.length })}</Insignia>
           <span className="muted sp">{mal.map((r) => r.titulo).join(' · ')}</span>
         </div>

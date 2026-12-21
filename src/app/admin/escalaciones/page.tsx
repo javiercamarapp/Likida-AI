@@ -11,6 +11,7 @@ import { ahoraMs } from '@/lib/saludo';
 import { BotonEnlace, Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Tabla, Tarjeta } from '@/app/ui-proto/piezas';
 import { CifraBo } from '../bo/cifra-bo';
 import { conParams, PestanasBo, uno, type ParamsPagina } from '../bo/piezas-bo';
+import '../bo/bo.css';
 
 export const dynamic = 'force-dynamic';
 

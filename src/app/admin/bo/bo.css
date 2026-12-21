@@ -26,3 +26,10 @@
 .bo-lista > li { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); justify-items: start; }
 .bo-lista > li:first-child { padding-top: 0; border-top: 0; }
 .bo-update { max-height: none; padding: 18px; font-size: 14px; }
+/* Los textos ocultos (`.sr`, posición absoluta) de una celda se quedan dentro de la tabla que se desplaza: sin esto ensanchan la página a 390 px. */
+.tbl-w { position: relative; }
+.tbl td:has(> .bo-dos), .tbl td:has(> .bo-servicio) { padding-block: 10px; }
+.bo-servicio { min-width: 220px; }
+.bo-servicio > span { display: block; margin-top: 4px; }
+.card.soft .card-b > .badge { height: auto; min-height: 22px; max-width: 100%; padding-block: 3px; white-space: normal; }
+@media (max-width: 480px) { .bo-resumen { flex-wrap: wrap; } .bo-resumen > .sp { flex-basis: 100%; } }
