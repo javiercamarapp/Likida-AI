@@ -1424,4 +1424,9 @@ export const resto = {
   'ctl.nu_rol_invalido': 'Elige uno de los tres roles de la lista. Superadmin y vendedor no se dan de alta desde aquí.',
   'ctl.nu_verbo_alta': 'dar de alta al usuario',
   'ctl.nu_meta': 'Nuevo acceso',
+  'op.cl.dia': 'Clientes activos: {a}; viajes sin cliente: {s}.',
+  'op.cl.dia.cero': 'Sin clientes todavía; viajes sin cliente: {s}.',
+  'op.cl.dia.sin_lectura': 'No se pudieron leer tus clientes.',
+  'op.cv.dia': 'Convenios activos: {a}; sin instrucciones: {s}.',
+  'op.cv.dia.cero': 'Todavía no hay convenios: los viajes se despachan sin instrucciones.',
 } as const;

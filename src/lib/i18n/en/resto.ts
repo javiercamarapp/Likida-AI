@@ -1426,4 +1426,9 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'ctl.nu_rol_invalido': 'Choose one of the three roles in the list. Superadmin and salesperson are not created from here.',
   'ctl.nu_verbo_alta': 'create the user',
   'ctl.nu_meta': 'New access',
+  'op.cl.dia': 'Active customers: {a}; trips without a customer: {s}.',
+  'op.cl.dia.cero': 'No customers yet; trips without a customer: {s}.',
+  'op.cl.dia.sin_lectura': 'Your customers could not be read.',
+  'op.cv.dia': 'Active agreements: {a}; without instructions: {s}.',
+  'op.cv.dia.cero': 'There are no agreements yet: trips are dispatched without instructions.',
 };
