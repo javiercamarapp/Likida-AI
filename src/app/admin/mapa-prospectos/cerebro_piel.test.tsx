@@ -5,8 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { COLOR_EMBUDO, type DatosMapa, type FilaCompacta, type ProspectoMapa, type ResumenProspectos } from '@/lib/admin/prospectos-mapa-client';
 import { emojis } from '../guardas/medir';
-import { T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
-import { Cerebro, LeyendaColor, TarjetaProspecto } from './cerebro';
+import { Cerebro, TarjetaProspecto } from './cerebro';
+import { GRIS_NIVEL } from './mapa-cartera';
 
 // Fase 6: la piel del Cerebro cumple el contrato visual (cero emojis, hex, style= ni .card) y NO pierde ninguna capacidad.
 const DIR = __dirname;
@@ -37,135 +37,98 @@ describe('Cerebro: contrato visual', () => {
     expect(fuera).not.toMatch(/transition\s*:/);
   });
 
-  // Decisión de Javier (16-nov): el Cerebro vuelve a llevar color. Reemplaza la rampa monocroma de la decisión 10.
-  const FAMILIA_COLOR: Record<string, string> = {
-    nuevo: 'azul', contactado: 'azul', appointment: 'violeta', demo: 'violeta', rescheduled: 'violeta',
-    proposal: 'naranja', negociacion: 'naranja', pilot: 'naranja', won: 'verde', cerrado: 'verde',
-    'no-show': 'ocre', cancelled: 'ocre',
+  // Fase 4e (estilo Skipper): el Cerebro vuelve a la paleta del sistema. Las etapas van en grises; solo «ganado» lleva la señal verde.
+  const GRIS: Record<string, string> = {
+    nuevo: 'var(--muted)', contactado: 'var(--muted)', appointment: 'var(--ink2)', demo: 'var(--ink2)', rescheduled: 'var(--ink2)',
+    proposal: 'var(--ink)', negociacion: 'var(--ink)', pilot: 'var(--ink)', won: 'var(--ok)', cerrado: 'var(--ok)',
+    'no-show': 'var(--surface)', cancelled: 'var(--surface)', perdido: 'var(--surface)', lost: 'var(--surface)',
   };
 
-  it('cada etapa del embudo tiene el matiz de su familia (azul, violeta, naranja, verde, ocre) y «perdido» va hueco', () => {
+  it('cada etapa del embudo tiene su gris (lo avanzado más oscuro); ganado en verde; caídas y perdidos van huecos', () => {
     const css = leer('cerebro.css');
     for (const estado of Object.keys(COLOR_EMBUDO)) {
-      expect(css, estado).toContain(`[data-etapa="${estado}"]`);
-      const regla = css.match(new RegExp(`\\.cer-e-${estado}[^{]*\\{ --etapa: ([^;]+);`))?.[1];
-      expect(regla, estado).toBeDefined();
-      if (estado === 'perdido' || estado === 'lost') expect(regla).toBe('var(--surface)');
-      else expect(regla, estado).toBe(`var(--cer-${FAMILIA_COLOR[estado]})`);
+      const regla = css.match(new RegExp(`\\[data-etapa="${estado}"\\][^{]*\\{ --etapa: ([^;]+);`))?.[1];
+      expect(regla, estado).toBe(GRIS[estado]);
     }
     expect(css).toMatch(/\.cer-punto\[data-etapa="perdido"\][^}]*box-shadow: inset/);
-    // Ya no hay tintas de la rampa monocroma en las etapas.
-    expect(css).not.toMatch(/\[data-etapa="[a-z-]+"\][^{]*\{ --etapa: color-mix\(in srgb, var\(--ink\)/);
+    expect(css).not.toMatch(/oklch\(|--cer-(azul|violeta|naranja)/);
   });
 
-  it('los cuatro niveles de urgencia tienen su color en el CSS: burdeos, ocre, verde y gris', () => {
+  it('los cuatro niveles de urgencia usan los semáforos del sistema (siempre con texto en la píldora)', () => {
     const css = leer('cerebro.css');
-    expect(css).toMatch(/\[data-urgencia="urgente"\][^{]*\{ --urg: var\(--cer-burdeos\); \}/);
-    expect(css).toMatch(/\[data-urgencia="atencion"\][^{]*\{ --urg: var\(--cer-ocre\); \}/);
-    expect(css).toMatch(/\[data-urgencia="aldia"\][^{]*\{ --urg: var\(--cer-verde\); \}/);
-    expect(css).toMatch(/\[data-urgencia="frio"\][^{]*\{ --urg: var\(--cer-gris\); \}/);
-    // Burdeos, ocre y verde salen de los semáforos del sistema; el azul, el violeta y el naranja no existen como token y se declaran aquí, en oklch (sin hex).
-    expect(css).toMatch(/--cer-burdeos: var\(--bad\);/);
-    expect(css).toMatch(/--cer-ocre: var\(--warn\);/);
-    expect(css).toMatch(/--cer-verde: var\(--ok\);/);
-    for (const m of ['azul', 'violeta', 'naranja']) expect(css).toMatch(new RegExp(`--cer-${m}: oklch\\(`));
-    expect(css).toMatch(/:root\[data-theme="dark"\] \[data-ui="v2"\] \{[^}]*--cer-azul: oklch/);
+    expect(css).toContain('[data-urgencia="urgente"] { --urg: var(--bad); }');
+    expect(css).toContain('[data-urgencia="atencion"] { --urg: var(--warn); }');
+    expect(css).toContain('[data-urgencia="aldia"] { --urg: var(--ok); }');
+    expect(css).toContain('[data-urgencia="frio"] { --urg: var(--muted); }');
   });
 
-  it('las luces toman la urgencia o el grupo de etapa según «Colorear por»; el mapa de color usa el matiz del modo', () => {
-    const css = leer('cerebro.css');
-    expect(css).toContain('.cer-raiz[data-colorear="urgencia"] .cer-pin { fill: var(--urg); }');
-    expect(css).toContain('.cer-raiz[data-colorear="etapa"] .cer-pin { fill: var(--grupo); }');
-    for (const g of ['inicio', 'cita', 'propuesta', 'cierre', 'caida', 'perdido']) expect(css, g).toContain(`.cer-estado[data-matiz="${g}"]`);
-    expect(css).toContain('.cer-estado[data-matiz="urgente"]');
-  });
-
-  it('los ocho tonos de empresa existen en el CSS (monograma) y cada uno tiene su variante clara y oscura', () => {
-    const css = leer('cerebro.css');
-    for (let n = 1; n <= 8; n++) {
-      expect(css, `tono ${n}`).toContain(`.cer-mono[data-tono="${n}"] { --cer-tono: var(--cer-tono-${n}); }`);
-      expect(css.match(new RegExp(`--cer-tono-${n}: oklch`, 'g'))?.length, `claro y oscuro ${n}`).toBe(2);
-    }
-  });
-
-  it('solo se animan transform y opacity (más el color); ningún @keyframes toca layout', () => {
+  it('solo se animan transform y opacity; ningún @keyframes toca layout y las entradas duran ≤ 400 ms', () => {
     const css = sinComentarios(leer('cerebro.css'));
     const cuerpos = [...css.matchAll(/@keyframes [\w-]+ \{(.*)\}\s*$/gm)].map((m) => m[1]);
-    expect(cuerpos.length).toBeGreaterThanOrEqual(10);
+    expect(cuerpos.length).toBeGreaterThanOrEqual(1);
     for (const c of cuerpos) {
       for (const prop of c.matchAll(/([a-z-]+)\s*:/g)) expect(['opacity', 'transform'], c).toContain(prop[1]);
     }
+    for (const d of css.matchAll(/animation: [\w-]+ \.(\d+)s/g)) expect(Number(`0.${d[1]}`)).toBeLessThanOrEqual(0.4);
   });
 
-  it('la geometría original del mapa se conserva: alto por calc(100dvh), mapa + ranking de 320 px y paneles estirados', () => {
-    const css = leer('cerebro.css');
-    expect(css).toContain('height: calc(100dvh - 17rem); min-height: 480px; }');
-    expect(css).toContain('height: calc(100dvh - 20rem); min-height: 440px; }');
-    expect(css).toContain('grid-template-columns: minmax(0, 1fr) 320px');
-    expect(css).toContain('.cer-fila-baja { align-items: stretch; }');
-    expect(css).not.toMatch(/\.cer-(zona|rank)[^{]*\{[^}]*clamp\(/);
-  });
-
-  it('«lost» y «perdido» salen como UNA sola etapa en «El embudo, en luces»; la leyenda de color lleva cuatro niveles con texto y cantidad', () => {
-    const html = renderToStaticMarkup(<Cerebro inicial={datos} />);
-    const embudo = html.slice(html.indexOf('El embudo, en luces'));
-    expect(embudo.slice(0, embudo.indexOf('</section>')).split('Perdido').length - 1).toBe(1);
-    // Dos leyendas: la compacta sobre el mapa y la ancha (con conteos) en el ranking.
-    expect(html.match(/<ul class="cer-leyenda-color/g)?.length).toBe(2);
-    const ancha = html.slice(html.lastIndexOf('<ul class="cer-leyenda-color'));
-    const bloque = ancha.slice(0, ancha.indexOf('</ul>'));
-    expect(bloque.match(/data-urgencia=/g)?.length).toBe(4);
-    for (const t of ['Urgente', 'Atención', 'Al día', 'Frío']) expect(bloque, t).toContain(t);
-    expect(bloque.match(/<b>/g)?.length).toBe(4);
-  });
-
-  it('el conmutador «Colorear por» está en la barra, con Urgencia por omisión', () => {
-    const html = renderToStaticMarkup(<Cerebro inicial={datos} />);
-    expect(html).toContain('Colorear por');
-    expect(html).toContain('data-colorear="urgencia"');
-    expect(html).toMatch(/aria-checked="true"[^>]*>Urgencia</);
-    expect(html).toMatch(/aria-checked="false"[^>]*>Etapa</);
-  });
-
-  it('la leyenda por etapa tiene seis grupos con texto y su matiz (data-grupo)', () => {
-    const html = renderToStaticMarkup(<LeyendaColor modo="etapa" tx={T_SISTEMA_ES} idioma="es" conteos={{ nivel: new Map(), grupo: new Map() }} />);
-    expect(html.match(/data-grupo=/g)?.length).toBe(6);
-    for (const t of ['Nuevo o contactado', 'Cita, demo o reprogramada', 'Propuesta, negociación o piloto', 'Ganado o cliente', 'No se presentó o cancelada', 'Perdido']) {
-      expect(html, t).toContain(t);
-    }
-  });
-
-  it('el ala izquierda sigue existiendo y solo aparece desde 1900 px', () => {
-    expect(leer('cerebro.css')).toMatch(/@media \(min-width: 1900px\) \{ \.cer-ala \{ display: flex; \} \}/);
+  it('el mapa del Cerebro usa los grises del lienzo: lo urgente es lo más oscuro de día y lo más claro de noche', () => {
+    const luz = (c: string) => Number(c.match(/\d+/)![0]);
+    expect(luz(GRIS_NIVEL.dia.urgente)).toBeLessThan(luz(GRIS_NIVEL.dia.atencion));
+    expect(luz(GRIS_NIVEL.dia.atencion)).toBeLessThan(luz(GRIS_NIVEL.dia.aldia));
+    expect(luz(GRIS_NIVEL.dia.aldia)).toBeLessThan(luz(GRIS_NIVEL.dia.frio));
+    expect(luz(GRIS_NIVEL.noche.urgente)).toBeGreaterThan(luz(GRIS_NIVEL.noche.frio));
   });
 });
 
-const fila = (id: string, extra: Partial<Record<'empresa' | 'estado', string>> = {}): FilaCompacta => [
-  id, extra.empresa ?? `Empresa ${id}`, 'Monterrey', 'Nuevo León', 25.67, -100.31, '8112345678', 'a@b.mx', 'Ana', 'Auxiliar de liquidaciones',
-  extra.estado ?? 'contactado', 'censo', 'transportista', 75, 60, '31-50', 80, null, null, 40, 70, 65,
+const fila = (id: string, extra: Partial<Record<'empresa' | 'estado' | 'entidad' | 'vendedor', string>> = {}): FilaCompacta => [
+  id, extra.empresa ?? `Empresa ${id}`, 'Monterrey', extra.entidad ?? 'Nuevo León', 25.67, -100.31, '8112345678', 'a@b.mx', 'Ana', 'Auxiliar de liquidaciones',
+  extra.estado ?? 'contactado', 'censo', 'transportista', 75, 60, '31-50', 80, null, null, 40, 70, 65, extra.vendedor ?? null,
 ];
-const datos: DatosMapa = { filas: [fila('1'), fila('2', { estado: 'demo' })], generadoEn: '2026-11-10T12:00:00.000Z', fallo: false, marca: null, delta: false, total: 2 };
+const datos: DatosMapa = {
+  filas: [fila('1', { vendedor: 'v1' }), fila('2', { estado: 'demo' }), fila('3', { entidad: 'Jalisco', estado: 'lost' })],
+  generadoEn: '2026-11-10T12:00:00.000Z', fallo: false, marca: null, delta: false, total: 3,
+};
+const VENDEDORES = [{ id: 'v1', nombre: 'Vendedora Uno' }];
 
 describe('Cerebro: capacidades presentes en el render', () => {
-  const html = renderToStaticMarkup(<Cerebro inicial={datos} />);
+  const html = renderToStaticMarkup(<Cerebro inicial={datos} vendedores={VENDEDORES} />);
 
-  it('mapa, ala izquierda, leyenda y las dos tarjetas de resumen', () => {
-    expect(html).toContain('Mapa de México con la cartera de prospectos');
-    expect(html).toContain('cer-ala');
-    expect(html).toContain('Más cerrables');
-    // 16-nov: la leyenda sigue al modo de color; por omisión es Urgencia.
-    expect(html).toContain('Leyenda de urgencia');
-    expect(html).toContain('El embudo, en luces');
+  it('filtros rápidos (estado, segmento, vendedor), el mapa MapLibre, el embudo, la cartera por vendedor y la cobertura', () => {
+    for (const t of ['Estado', 'Segmento', 'Vendedor', 'Sin vendedor', 'Vendedora Uno', 'Más filtros']) expect(html, t).toContain(t);
     expect(html).toContain('Dónde vive la cartera');
-    expect(html).toContain('Los 12 más cerrables del país');
+    expect(html).toContain('rv-mapa'); // el lienzo MapLibre (diferido: en el servidor sale su marco del mismo alto)
+    expect(html).toContain('Embudo por etapa');
+    expect(html).toContain('Cartera por vendedor');
+    expect(html).toContain('Cobertura por estado');
+    expect(html).toContain('Los más cerrables'); // con menos de 12 prospectos el título no promete 12
+    expect(html).toContain('Estados con más prospectos');
   });
 
-  it('cifras, atajos y cajón de filtros con orden, radio, similitud, necesidad y toque', () => {
-    for (const t of ['Prospectos', 'Con teléfono', 'Con decisor', 'Urgentes', 'Filtros']) expect(html).toContain(t);
+  it('«lost» y «perdido» salen como UNA sola etapa en el embudo', () => {
+    const embudo = html.slice(html.indexOf('Embudo por etapa'), html.indexOf('Cartera por vendedor'));
+    expect(embudo.split('Perdido').length - 1).toBe(1);
+  });
+
+  it('cifras y cajón de filtros con orden, radio, similitud, necesidad y toque', () => {
+    for (const t of ['Prospectos', 'Con teléfono', 'Con decisor', 'Urgentes']) expect(html).toContain(t);
     for (const t of ['Ordenar por', 'Cerca de (plaza)', 'Radio', 'Similitud ICP mínima', 'Necesidad mínima', 'Sin toque en', 'Etapa del embudo', 'Fuente']) {
       expect(html, t).toContain(t);
     }
-    expect(html).toContain('Exportar CSV (2)');
+    expect(html).toContain('Exportar CSV (3)');
+  });
+
+  it('sin la lista de vendedores no aparece el filtro de vendedor y la tarjeta lo dice (no inventa una lista vacía)', () => {
+    const sin = renderToStaticMarkup(<Cerebro inicial={datos} vendedores={null} />);
+    expect(sin).not.toContain('Vendedora Uno');
+    expect(sin).not.toContain('>Sin vendedor</option>');
+    expect(sin).toContain('No se pudo leer la lista de vendedores.');
+  });
+
+  it('el estado elegido mueve todo lo de abajo: cifras, embudo y CSV', () => {
+    const jal = renderToStaticMarkup(<Cerebro inicial={datos} estadoInicial="Jalisco" vendedores={VENDEDORES} />);
+    expect(jal).toContain('Exportar CSV (1)');
+    expect(jal).toContain('Quitar filtros');
   });
 
   it('los criterios de cálculo se enseñan (no se esconden)', () => {
@@ -197,20 +160,19 @@ describe('Cerebro con SOLO el resumen (el detalle llega después)', () => {
     expect(html).not.toContain('Urgentes</span><span');
   });
 
-  it('mapa de color: cada estado con prospectos lleva su paso de la rampa; el máximo, el más oscuro', () => {
-    expect(html).toContain('data-paso="5"'); // Nuevo León (el máximo)
-    expect(html).toMatch(/data-paso="[1-4]"/); // Jalisco (40 de 80: paso intermedio)
+  it('mientras llega el detalle el mapa es un esqueleto, nunca un mapa vacío', () => {
+    expect(html).not.toContain('rv-mapa__lienzo');
+    expect(html).toContain('rv-esq');
   });
 
-  it('ranking lateral: estados con su cifra exacta, de más a menos, y la leyenda de la rampa con sus rangos reales', () => {
+  it('estados con su cifra exacta, de más a menos, y los que no tienen plaza dichos aparte', () => {
     expect(html).toContain('Estados con más prospectos');
-    expect(html.indexOf('Nuevo León')).toBeLessThan(html.indexOf('Jalisco', html.indexOf('cer-rank__lista')));
-    expect(html).toContain('cer-rampa');
+    expect(html.indexOf('Nuevo León', html.indexOf('cer-estados__lista'))).toBeLessThan(html.indexOf('Jalisco', html.indexOf('cer-estados__lista')));
     expect(html).toContain('10 sin plaza conocida');
   });
 
-  it('los controles que dependen del detalle (filtros, atajos) esperan a que llegue', () => {
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>[^]*?Filtros/);
+  it('los controles que dependen del detalle (más filtros, segmento) esperan a que llegue', () => {
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>[^]*?Más filtros/);
   });
 
   it('el HTML NO crece con la cartera: 130 o 33,148 prospectos pesan lo mismo (solo cambian unas cifras)', () => {
@@ -254,17 +216,11 @@ describe('la tarjeta del prospecto: monograma, etapa y urgencia, siempre con tex
   });
 });
 
-describe('Cerebro: el movimiento y los tokens del color nuevo', () => {
-  it('todo token --cer-* que se usa sin respaldo está declarado al inicio de línea en el propio CSS', () => {
+describe('Cerebro: los tokens del CSS', () => {
+  it('todo token --etapa/--urg que se usa está declarado al inicio de línea en el propio CSS', () => {
     const css = sinComentarios(leer('cerebro.css'));
     const definidos = new Set([...css.matchAll(/^\s*(--[a-zA-Z0-9-]+)\s*:/gm)].map((m) => m[1]));
-    const usados = new Set([...css.matchAll(/var\((--cer-[a-zA-Z0-9-]+|--etapa|--grupo|--urg)\)/g)].map((m) => m[1]));
+    const usados = new Set([...css.matchAll(/var\((--cer-[a-zA-Z0-9-]+|--etapa|--urg)\)/g)].map((m) => m[1]));
     for (const t of usados) expect(definidos.has(t), t).toBe(true);
-  });
-
-  it('el pop de las luces, el anillo de las urgentes, el conteo y el esqueleto viven dentro de la guarda de movimiento', () => {
-    const css = sinComentarios(leer('cerebro.css'));
-    const dentro = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'));
-    for (const k of ['cer-pop', 'cer-onda', 'cer-barra', 'cer-brillo', 'cer-sube']) expect(dentro, k).toContain(`@keyframes ${k}`);
   });
 });
