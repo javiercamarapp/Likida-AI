@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Chips } from '@/app/ui-proto/piezas';
-import { ariaSort, clavesTabla, hrefConParams, leerEstadoTabla, ordenarFilas, paginarFilas, siguienteOrden, type ParamsURL, type ValorOrden } from '@/app/ui-v2/datos/estado-tabla';
+import { ariaSort, clavesTabla, hrefConParams, leerEstadoTabla, ordenarFilas, paginarFilas, siguienteOrden, type ParamsURL, type ValorOrden } from '@/app/ui-proto/logica/estado-tabla';
 import { numero } from '@/lib/formato';
 import { FechaRango, TextoAg } from './cliente';
 import { Boton, EstadoVacio, TablaBase, type ColumnaBase } from './basicas';

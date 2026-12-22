@@ -14,6 +14,8 @@ export const ui_comun = {
   'comun.valor_no_valido': 'Valor no válido',
   'comun.indicadores': 'Indicadores',
   'comun.cargando': 'Cargando',
+  'comun.cancelar': 'Cancelar',
+  'comun.un_momento': 'Un momento…',
   'tabla.sin_registros': 'Sin registros',
   // Cifra
   'cifra.al_dia': 'Al día',

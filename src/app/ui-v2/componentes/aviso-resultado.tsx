@@ -1,5 +1,6 @@
 import { Aviso } from './aviso';
-import { idiomaUi, textoUi } from './texto-ui';
+import { leerResultado, type ResultadoLeido, type ResultadoUI } from '@/app/ui-proto/logica/resultado';
+import { idiomaUi } from './texto-ui';
 import type { Idioma } from '@/lib/i18n/idioma';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -24,28 +25,7 @@ import type { Idioma } from '@/lib/i18n/idioma';
 // fila, operaciones largas, confirmaciones tras un `revalidatePath`.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** Las formas de resultado que devuelven los server actions del panel. */
-export type ResultadoUI =
-  | null
-  | undefined
-  | { ok: true; mensaje?: string; error?: undefined }
-  | { ok: false; error: string; mensaje?: undefined }
-  | { ok: boolean; mensaje?: string; error?: string }
-  | { ok: string; error?: undefined }
-  | { error: string; ok?: undefined };
-
-export interface ResultadoLeido { tono: 'ok' | 'error'; texto: string }
-
-/** Normaliza cualquiera de las formas. `null` = nada que enseñar (sin enviar
- *  todavía, o un éxito sin mensaje: callar es mejor que inventar un «listo»). */
-export function leerResultado(estado: ResultadoUI, idioma?: Idioma): ResultadoLeido | null {
-  if (!estado) return null;
-  if (typeof estado.error === 'string' && estado.error !== '') return { tono: 'error', texto: estado.error };
-  if (typeof estado.ok === 'string') return estado.ok === '' ? null : { tono: 'ok', texto: estado.ok };
-  if (estado.ok === false) return { tono: 'error', texto: textoUi(idioma)('comun.accion_fallida') };
-  const mensaje = (estado as { mensaje?: string }).mensaje;
-  return mensaje ? { tono: 'ok', texto: mensaje } : null;
-}
+export { leerResultado, type ResultadoLeido, type ResultadoUI };
 
 export function AvisoResultado({ estado, compacto = false, idioma }: {
   /** Idioma del mensaje por omisión (servidor sin proveedor); por omisión, es. */

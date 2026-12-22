@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, type CSSProperties, type ReactNode } from 'react';
 import { Drawer, Modal as ModalMotor } from '@/app/ui-v2/componentes/overlay';
+import { textoUi } from './logica/texto-ui';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LAS CAPAS DEL PROTOTIPO (modal centrado y cajón lateral) SOBRE EL MOTOR ÚNICO DE OVERLAYS (`ui-v2/componentes/overlay.tsx`,
@@ -37,6 +38,47 @@ export function Modal({ abierto, titulo, alCerrar, acciones, pie, ancho, childre
       <ModalMotor abierto={abierto} onCerrar={alCerrar} titulo={titulo} cierraConFondo
         {...(piePintado ? { pie: piePintado } : {})}>
         {children}
+      </ModalMotor>
+    </div>
+  );
+}
+
+export interface PropsConfirmar {
+  abierto: boolean;
+  titulo: string;
+  /** Qué va a pasar y a cuántos afecta; «¿Estás seguro?» a secas no es una confirmación. */
+  descripcion: ReactNode;
+  etiquetaConfirmar: string;
+  etiquetaCancelar?: string;
+  tono?: 'peligro' | 'normal';
+  /** Con `tipoConfirmar="submit"` el envío del formulario ocurre igual; aquí solo se cierra el diálogo. */
+  onConfirmar?: () => void;
+  onCancelar: () => void;
+  pendiente?: boolean;
+  tipoConfirmar?: 'submit' | 'button';
+  nombreConfirmar?: string;
+  valorConfirmar?: string;
+  /** `false` si el cuerpo lleva un campo: el clic al fondo no debe tirar lo escrito. */
+  cierraConFondo?: boolean;
+}
+
+/** Confirmación. Lo destructivo es una alerta (`role="alertdialog"`) y su foco inicial cae en Cancelar, no en el botón de peligro. */
+export function Confirmar({ abierto, titulo, descripcion, etiquetaConfirmar, etiquetaCancelar, tono = 'peligro', onConfirmar, onCancelar,
+  pendiente = false, tipoConfirmar = 'button', nombreConfirmar, valorConfirmar, cierraConFondo }: PropsConfirmar) {
+  const peligro = tono === 'peligro';
+  const idTexto = useId();
+  const t = textoUi();
+  return (
+    <div className="sk-capa sk-capa-motor">
+      <ModalMotor alerta={peligro} abierto={abierto} onCerrar={onCancelar} titulo={titulo} describedBy={idTexto} cierraConFondo={cierraConFondo}
+        pie={(
+          <>
+            <button type="button" className="btn btn-s" onClick={onCancelar} data-autofocus={peligro ? '' : undefined}>{etiquetaCancelar ?? t('comun.cancelar')}</button>
+            <button type={tipoConfirmar} className={peligro ? 'btn btn-d' : 'btn btn-p'} name={nombreConfirmar} value={valorConfirmar} disabled={pendiente}
+              onClick={onConfirmar} data-autofocus={peligro ? undefined : ''}>{pendiente ? t('comun.un_momento') : etiquetaConfirmar}</button>
+          </>
+        )}>
+        <div id={idTexto}>{descripcion}</div>
       </ModalMotor>
     </div>
   );

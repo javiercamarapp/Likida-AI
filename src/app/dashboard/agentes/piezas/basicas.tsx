@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import type { LucideIcon } from 'lucide-react';
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, Ref } from 'react';
-import { infoDe, type InfoClave } from '@/app/ui-v2/info-catalogo';
-import { leerResultado, type ResultadoUI } from '@/app/ui-v2/componentes/aviso-resultado';
+import { infoDe, type InfoClave } from '@/app/ui-proto/info';
+import { leerResultado, type ResultadoUI } from '@/app/ui-proto/logica/resultado';
 import { BotonReintentar, TextoAg } from './cliente';
-import { cx } from '@/app/ui-v2/componentes/clases';
+import { cx } from '@/app/ui-proto/logica/clases';
 import { numero } from '@/lib/formato';
 import { FilaKpi, Kpi, SinDato } from '@/app/ui-proto/piezas';
 import './piezas.css';

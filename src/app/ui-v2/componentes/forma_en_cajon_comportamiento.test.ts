@@ -55,7 +55,7 @@ beforeAll(async () => {
         resolveId: (id) => (id in STUBS ? `\0stub:${id}` : null),
         load: (id) => (id.startsWith('\0stub:') ? STUBS[id.slice(6)] : null),
       }],
-      resolve: { alias: { '@': join(RAIZ, '..') } },
+      resolve: { alias: { '@': join(RAIZ, '..', '..') } },
       define: { 'process.env.NODE_ENV': '"development"' },
       build: { write: false, minify: false, lib: { entry: entrada, formats: ['iife'], name: 'App', fileName: 'app' } },
     });

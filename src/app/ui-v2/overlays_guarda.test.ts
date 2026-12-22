@@ -78,7 +78,7 @@ describe('overlays: un solo motor', () => {
 describe('identidad Rovaq · paquete C (10-nov-2026)', () => {
   const leer = (r: string) => readFileSync(join(APP, r), 'utf8');
   it('notificaciones.tsx: sin style={{ ni Tailwind de posición, contenedor popover manual y piel de Aviso', () => {
-    const src = sinComentarios(leer('ui-v2/componentes/notificaciones.tsx'));
+    const src = sinComentarios(leer('ui-proto/notificaciones.tsx'));
     expect(src).not.toMatch(/style=\{\{/);
     expect(src).not.toMatch(/\bfixed\b|z-\[60\]|rounded-|animate-in|hairline/);
     expect(src).toContain('popover="manual"');

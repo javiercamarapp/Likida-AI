@@ -9,7 +9,7 @@ import type { ReporteHistorial } from '@/lib/likida/vigia/historial/analisis';
 import type { ResultadoPendientes } from '@/lib/likida/vigia/historial/pendientes';
 import type { RespuestaRapidaFila } from '@/lib/likida/vigia/historial/repo';
 import { FilaBorrar, FilaCritico, FilaRetirarRapida, FormaAltaCliente, FormaAltaGrupo, FormaAprobarRapida, FormaImportar, type AccionGrupos, type AccionLote } from './formas';
-import type { InfoClave } from '@/app/ui-v2/info-catalogo';
+import type { InfoClave } from '@/app/ui-proto/info';
 import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
 

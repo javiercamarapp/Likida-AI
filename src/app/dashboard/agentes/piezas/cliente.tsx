@@ -6,11 +6,10 @@ import { useRouter } from 'next/navigation';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { Paperclip } from 'lucide-react';
-import { Cajon } from '@/app/ui-proto/capas';
-import { DialogoConfirmar as DialogoMotor } from '@/app/ui-v2/componentes/confirmar';
-import { useAbrirPorUrl } from '@/app/ui-v2/componentes/drawer-abrir';
-import { cx } from '@/app/ui-v2/componentes/clases';
-import type { AccionDeForma, ResultadoAccion } from '@/app/ui-v2/componentes/forma';
+import { Cajon, Confirmar } from '@/app/ui-proto/capas';
+import { useAbrirPorUrl } from '@/app/ui-proto/logica/abrir-por-url';
+import { cx } from '@/app/ui-proto/logica/clases';
+import type { AccionDeForma, ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { AvisoResultado, Boton, clasesBoton } from './basicas';
 
 // Los controles de formulario del prototipo (`.fld .inp .sel .txt`) y las capas, con la misma firma que ya usan estas pantallas: el
@@ -173,10 +172,7 @@ export function BotonCajon({ disparador, titulo, variante = 'secondary', tamano 
   );
 }
 
-/** El diálogo ÚNICO del producto, colgado de ui-v2 para que conserve su aspecto fuera de `EnvolturaLegada`. */
-export function DialogoConfirmar(p: Parameters<typeof DialogoMotor>[0]) {
-  return <div data-ui="v2" className="tema-neutro sk-legado sk-capa-motor"><DialogoMotor {...p} /></div>;
-}
+export const DialogoConfirmar = Confirmar;
 
 /** Lo irreversible: el botón abre un diálogo que dice el alcance; el envío es el botón del diálogo. */
 export function BotonConfirmar({ etiqueta, titulo, descripcion, etiquetaConfirmar, tono = 'peligro', className, icono, deshabilitado = false, nombreConfirmar, valorConfirmar }: {

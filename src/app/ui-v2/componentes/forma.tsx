@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
+import type { AccionDeForma, ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { Boton } from './boton';
 import { AlertTriangle, Check } from 'lucide-react';
 import { BotonConfirmar } from './confirmar';
@@ -28,17 +29,7 @@ import { BotonConfirmar } from './confirmar';
 // idempotente, y el doble clic en una red lenta da de alta la flota dos veces.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** `null` = todavía no se ha enviado nada. Nunca las dos llaves a la vez. */
-export type ResultadoAccion =
-  | { ok: string; error?: undefined }
-  | { error: string; ok?: undefined }
-  | null;
-
-/** La firma que tienen que tener los server actions de estas pantallas. */
-export type AccionDeForma = (
-  previo: ResultadoAccion,
-  datos: FormData,
-) => Promise<ResultadoAccion>;
+export type { AccionDeForma, ResultadoAccion };
 
 const CONTROL = {
   // Aditivo: en v1 --campo-bg/--input no existen y caen a lo de siempre.

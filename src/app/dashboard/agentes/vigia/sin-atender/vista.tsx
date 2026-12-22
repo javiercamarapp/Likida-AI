@@ -4,7 +4,7 @@ import type { DestinatarioResumen } from '@/lib/likida/vigia/sin_atender_aviso/d
 import {
   Aviso, LineaEstado, Tarjeta, TiraCifras,
 } from '@/app/dashboard/agentes/piezas';
-import type { InfoClave } from '@/app/ui-v2/info-catalogo';
+import type { InfoClave } from '@/app/ui-proto/info';
 import type { ConfigGuardadaSinAtender } from '@/lib/likida/vigia/sin_atender_aviso/motor';
 import { FormaRevision, type AccionEnviar, type AccionRevisar } from './formas';
 import { FormaConfiguracion, type AccionGuardarConfig } from './configuracion';
