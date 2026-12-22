@@ -167,7 +167,7 @@ describe('regla de foco visible por intención (R4)', () => {
     // Eran 10 hasta que /admin/conversaciones (identidad J) pasó al hilo compartido del sistema (`conversaciones/hilo.tsx`), que ya no usa un
     // campo transparente propio. El piso solo garantiza que el detector siga viendo casos; la regla de fondo es `sinMarca` vacío.
     // Bajó a 8 cuando el mes de Peajes pasó a `.inp` (borde visible: le toca el anillo global). Al leer también el .css eran 10.
-    // Bajó a 5 al borrar los campos de ui-v2 (22-dic-2026): los que quedan son del chat, el buscador y la calculadora.
+    // Bajó a 5 al borrar los campos de ui-v2 (22-dic-2026): los que quedan son del catálogo, el chat, su historial, el alta y el acceso.
     expect(transparentes).toBeGreaterThanOrEqual(5);
     // Eran 3 hasta que cobranza (estrategia.tsx, forma-por-gasto.tsx) pasó a <Casilla> de ui-v2 (`rv-marca__input`): una caja propia VISIBLE
     // que recibe el anillo de foco global, ya no un `<input class="sr-only">` con `data-foco`. El último era el radio de revision-panel.tsx, que
