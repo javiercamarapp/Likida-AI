@@ -3,7 +3,7 @@
 import { useState, useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { KeyRound, Copy, Truck, MapPinned } from 'lucide-react';
-import { AvisoResultado, Boton, BotonConfirmar, Icono, TablaBase, Tarjeta, clasesBoton, type ColumnaBase } from '@/app/ui-v2/componentes';
+import { AvisoResultado, Boton, BotonConfirmar, Icono, TablaBase, Tarjeta, clasesBoton, type ColumnaBase } from '@/app/dashboard/agentes/piezas';
 import './conexiones.css';
 import { ImportadorMasivo, type AccionImportacion } from '../importador-masivo';
 import { fechaHoraMx, numero } from '@/lib/formato';

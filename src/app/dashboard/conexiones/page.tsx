@@ -24,11 +24,10 @@ import { importarGeocercasDeTablaPropia } from '@/lib/likida/conectores/tabla_pr
 import { VistaAvanzado, VistaConexiones } from './vista';
 import { armarTarjetas, IDS_TARJETA, type IdTarjeta } from './fuentes-tarjetas';
 import { pestanasConexiones } from './marco-conexiones';
-import { Heredado } from '../viajes/capas-url';
 import { evaluarFuentes } from '@/lib/likida/fuentes/estado';
 import { leerRegistroWebhook } from '@/lib/likida/fuentes/registro_webhook';
 import { leerFuentesDeFlota, leerSilencioWebhook } from '@/lib/likida/fuentes/leer';
-import { EstadoError } from '@/app/ui-v2/componentes';
+import { EstadoError } from '@/app/dashboard/agentes/piezas';
 import { armarPanelGps } from '@/lib/likida/gps_push/panel';
 import { generarSecretoPush } from '@/lib/likida/gps_push/datos';
 import { mapearGpsDesdeArchivo } from '@/lib/likida/importacion/panel';
@@ -270,20 +269,18 @@ export default async function PaginaConexiones({
   const avanzado = sp.seccion === 'avanzado' && puedeAdministrar(rol);
   const pestanas = pestanasConexiones({ activa: avanzado ? 'avanzado' : 'fuentes', rol, perfil, sufijo, t });
   const seccionGps = (soloPush: boolean) => (
-    <Heredado>
-      {panelGps.error !== null ? (
-        <EstadoError titulo={t('cfg.gps_no_disponible_ahora')} reintentar>{panelGps.error}</EstadoError>
-      ) : (
-        <SeccionGps
-          salud={panelGps.salud} push={panelGps.push} endpoint={panelGps.endpoint}
-          huerfanos={panelGps.huerfanos} hayMasHuerfanos={panelGps.hayMasHuerfanos} conteos={panelGps.conteos}
-          puedeAdministrarGps={puedeAdministrar(rol)} generarSecreto={generarSecreto} mapear={mapearGps}
-          plantillaCsv={plantillaGpsCsv()} hrefPatios={`/dashboard/patios${sufijo}`}
-          importarGeocercas={tieneTablaPropia ? importarGeocercas : undefined}
-          mostrarPush={soloPush} soloPush={soloPush}
-        />
-      )}
-    </Heredado>
+    panelGps.error !== null ? (
+      <EstadoError titulo={t('cfg.gps_no_disponible_ahora')} reintentar>{panelGps.error}</EstadoError>
+    ) : (
+      <SeccionGps
+        salud={panelGps.salud} push={panelGps.push} endpoint={panelGps.endpoint}
+        huerfanos={panelGps.huerfanos} hayMasHuerfanos={panelGps.hayMasHuerfanos} conteos={panelGps.conteos}
+        puedeAdministrarGps={puedeAdministrar(rol)} generarSecreto={generarSecreto} mapear={mapearGps}
+        plantillaCsv={plantillaGpsCsv()} hrefPatios={`/dashboard/patios${sufijo}`}
+        importarGeocercas={tieneTablaPropia ? importarGeocercas : undefined}
+        mostrarPush={soloPush} soloPush={soloPush}
+      />
+    )
   );
 
   if (avanzado) {
@@ -295,17 +292,15 @@ export default async function PaginaConexiones({
           { href: '/dashboard/llaves-api', titulo: t('llaves.llaves_de_api'), sub: t('llaves.con_una_llave_un_sistema_tuyo'), icono: 'key' as const },
           { href: '/dashboard/sesiones-mcp', titulo: t('cfg.sesiones_mcp'), sub: t('cfg.quien_de_tu_equipo_tiene_claude'), icono: 'plug' as const },
         ].filter((a) => !esRetiradaParaCliente(a.href, rol) && puedeVerRuta(rol, a.href, perfil)).map((a) => ({ ...a, href: `${a.href}${sufijo}` }))}
-        sistemas={vistaSoporte ? <Heredado><SeccionIntegraciones t={t} integraciones={catalogoIntegraciones({ credencialesRastreo }).filter((i) => perfil === null || integracionPermitidaEnPerfil(perfil, i.id))} /></Heredado> : null}
+        sistemas={vistaSoporte ? <SeccionIntegraciones t={t} integraciones={catalogoIntegraciones({ credencialesRastreo }).filter((i) => perfil === null || integracionPermitidaEnPerfil(perfil, i.id))} /> : null}
         credenciales={vistaSoporte ? (
-          <Heredado>
-            <SeccionCredenciales t={t}
-              cofreListo={cofreConfigurado()}
-              puedeAdministrarCofre={puedeAdministrar(rol)}
-              guardadas={guardadas}
-              grupos={catalogoParaCaptura(perfil)}
-              acciones={{ guardar, desactivar, probar }}
-            />
-          </Heredado>
+          <SeccionCredenciales t={t}
+            cofreListo={cofreConfigurado()}
+            puedeAdministrarCofre={puedeAdministrar(rol)}
+            guardadas={guardadas}
+            grupos={catalogoParaCaptura(perfil)}
+            acciones={{ guardar, desactivar, probar }}
+          />
         ) : null}
       />
     );

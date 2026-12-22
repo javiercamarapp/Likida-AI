@@ -3,7 +3,7 @@
 import { useState, useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Vault, PlugZap } from 'lucide-react';
-import { Aviso, AvisoResultado, Boton, BotonConfirmar, CampoSelect, CampoTexto, Icono, clasesBoton } from '@/app/ui-v2/componentes';
+import { Aviso, AvisoResultado, Boton, BotonConfirmar, CampoSelect, CampoTexto, Icono, clasesBoton } from '@/app/dashboard/agentes/piezas';
 import './conexiones.css';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
@@ -119,7 +119,7 @@ export function FormaCredenciales({ grupos, guardar }: {
         </CampoSelect>
 
         {conector && (
-          <div className="rv-cx__rejilla">
+          <div className="ag-cuad">
             {conector.campos.map((campo) => (
               <CampoTexto key={campo.clave} etiqueta={`${campo.rotulo}${campo.requerida ? '' : ' (opcional)'}`}
                 id={`cred-${campo.clave}`} name={`campo_${campo.clave}`}
