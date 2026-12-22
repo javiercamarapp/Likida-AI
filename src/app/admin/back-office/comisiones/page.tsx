@@ -62,6 +62,11 @@ export default async function ComisionesPage({ searchParams }: { searchParams?: 
   const meses = Array.from({ length: MESES_ATRAS }, (_, i) => sumarMeses(actual, -i));
   if (!meses.includes(periodo)) meses.push(periodo);
 
+  const regla = t('com21.regla', {
+    primer: `${reglas.primerMesBp / 100} %`, recurrente: `${reglas.recurrenteBp / 100} %`,
+    vigencia: reglas.vigenciaMeses === null ? t('comis.vigencia_no_definida') : t('comis.vigencia_n', { n: reglas.vigenciaMeses }),
+  });
+
   /** Lo que sigue para esa fila: sin CFDI de honorarios no se autoriza, y sin autorizar no se paga. */
   const accionDe = (f: FilaVendedor) => {
     if (f.pago === null || (f.pago.estado === 'borrador' && !f.pago.cfdiUuid)) {
@@ -76,10 +81,7 @@ export default async function ComisionesPage({ searchParams }: { searchParams?: 
     <>
       <EncabezadoPagina
         titulo={t('pul9.h_comisiones')}
-        sub={t('com21.regla', {
-          primer: `${reglas.primerMesBp / 100} %`, recurrente: `${reglas.recurrenteBp / 100} %`,
-          vigencia: reglas.vigenciaMeses === null ? t('comis.vigencia_no_definida') : t('comis.vigencia_n', { n: reglas.vigenciaMeses }),
-        })}
+        sub={t('com21.sub')}
         acciones={<FormaDevengar accion={accionDevengarPeriodo} periodo={periodo} etiquetaMes={mes} deshabilitadoPor={sinTablas ? t('comis.sin_tabla_detalle') : null} />}
       />
       <FilaKpi columnas={3}>
@@ -115,7 +117,7 @@ export default async function ComisionesPage({ searchParams }: { searchParams?: 
           />
         )}
       </Tarjeta>
-      <p className="muted sm com-nota">{sinCobros ? `${t('comis.aviso_sin_cobros')} ` : ''}{t('comis.aviso_manual')}</p>
+      <p className="muted sm com-nota">{regla} {sinCobros ? `${t('comis.aviso_sin_cobros')} ` : ''}{t('comis.aviso_manual')}</p>
     </>
   );
 }
