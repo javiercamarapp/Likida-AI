@@ -4,8 +4,7 @@ import { useEffect } from 'react';
 import { useT } from '@/lib/i18n/proveedor';
 import { errores as erroresEs } from '@/lib/i18n/es/errores';
 import { esErrorFlotaCambio } from '@/lib/auth/flota_cambio';
-import { Boton, BotonEnlace } from './boton';
-import { MarcoPagina } from './marco-pagina';
+import { Boton, BotonEnlace, EncabezadoPagina, Tarjeta } from '@/app/ui-proto/piezas';
 import { useRecuperacionChunk } from './recuperar-chunk';
 
 /** Qué segmento falló: decide el título, la línea de apoyo y a dónde lleva «volver». */
@@ -19,8 +18,8 @@ const SALIDA: Record<VarianteError, { href: string; clave: 'accion.inicio' | 'ac
 
 /**
  * LA PANTALLA DE ERROR ÚNICA de los segmentos (`dashboard/error.tsx`, `admin/error.tsx`, `dashboard/agentes/error.tsx` y los
- * re-exports de `admin/*`). Se pinta DENTRO del chrome del panel con el marco de siempre (`MarcoPagina`: un solo h1) y habla igual que
- * Rovaq: qué pasó, UNA acción (Reintentar), la salida y el código del incidente seleccionable.
+ * re-exports de `admin/*`). Se pinta DENTRO del marco del panel con las piezas del prototipo (un solo h1) y dice
+ * qué pasó, UNA acción (Reintentar), la salida y el código del incidente seleccionable.
  *
  * Lo que NO hace: nunca pinta `error.message` ni la pila (en producción Next ya los borra, pero en desarrollo y en errores de
  * cliente sí vienen y pueden traer datos de la pantalla). Lo único que sale del error es el `digest`, que es el puente con la línea
@@ -48,41 +47,28 @@ export function ErrorPanel({ error, reset, variante, evento }: {
 
   if (esErrorFlotaCambio(error)) {
     return (
-      <MarcoPagina titulo={t('flota.titulo')} idTitulo="error-titulo" ancho="lectura">
-        <div className="rv-errpanel" role="alert">
-          <p className="rv-errpanel__texto">{t('flota.cuerpo')}</p>
-          <div className="rv-errpanel__acciones">
-            <Boton variante="primary" onClick={() => window.location.reload()}>{t('accion.recargar')}</Boton>
-          </div>
-        </div>
-      </MarcoPagina>
+      <div role="alert">
+        <EncabezadoPagina titulo={t('flota.titulo')} />
+        <Tarjeta>
+          <p className="mb">{t('flota.cuerpo')}</p>
+          <Boton variante="p" icono="refresh" onClick={() => window.location.reload()}>{t('accion.recargar')}</Boton>
+        </Tarjeta>
+      </div>
     );
   }
 
-  if (recargando) {
-    return (
-      <MarcoPagina titulo={t('recargando.titulo')} idTitulo="error-titulo" ancho="lectura" apoyo={t('recargando.apoyo')}>
-        <div role="status" aria-live="polite" />
-      </MarcoPagina>
-    );
-  }
+  if (recargando) return <div role="status" aria-live="polite"><EncabezadoPagina titulo={t('recargando.titulo')} sub={t('recargando.apoyo')} /></div>;
 
   return (
-    <MarcoPagina
-      titulo={chunk ? t('chunk.titulo') : t(`${variante}.titulo`)}
-      idTitulo="error-titulo"
-      ancho="lectura"
-      apoyo={chunk ? t('chunk.apoyo') : t(`${variante}.apoyo`)}
-    >
-      <div className="rv-errpanel" role="alert">
-        <div className="rv-errpanel__acciones">
-          <Boton variante="primary" onClick={reintentar}>{chunk ? t('accion.recargar') : t('accion.reintentar')}</Boton>
+    <div role="alert">
+      <EncabezadoPagina titulo={chunk ? t('chunk.titulo') : t(`${variante}.titulo`)} sub={chunk ? t('chunk.apoyo') : t(`${variante}.apoyo`)} />
+      <Tarjeta>
+        <div className="row">
+          <Boton variante="p" icono="refresh" onClick={reintentar}>{chunk ? t('accion.recargar') : t('accion.reintentar')}</Boton>
           <BotonEnlace href={salida.href}>{t(salida.clave)}</BotonEnlace>
         </div>
-        {error.digest ? (
-          <p className="rv-errpanel__codigo">{t('codigo.rotulo')}: <span className="tabular">{error.digest}</span></p>
-        ) : null}
-      </div>
-    </MarcoPagina>
+        {error.digest ? <p className="muted sm mt">{t('codigo.rotulo')}: <span className="nowrap">{error.digest}</span></p> : null}
+      </Tarjeta>
+    </div>
   );
 }
