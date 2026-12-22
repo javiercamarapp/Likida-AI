@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { getMrr, getResumenNegocio } from '@/lib/admin/negocio';
+import { altasPorMes, leerVentana, recortarSerie, recurrentePorMes } from '@/lib/admin/series_mes';
+import { mesDeMx, ultimosMeses } from '@/lib/backoffice/periodo';
 import { leerONull } from '@/lib/observability/leer_o_null';
 import { getOnboardingFlotas, type OnboardingFlota } from '@/lib/admin/onboarding';
 import { casillasDeArranque, resumenArranque } from '@/lib/admin/arranque';
@@ -10,15 +12,17 @@ import { tenantDemo } from '@/lib/auth/tenant-demo';
 import { telefonosJefe } from '@/lib/likida/contactos';
 import { esCuentaDemo } from '@/lib/saas/cuenta_demo';
 import { getFacturasSaas, getPlanes, listarSuscripcionesVivas, type Suscripcion } from '@/lib/saas/suscripcion';
+import { listarFacturasSaas, TECHO_FACTURAS_SAAS } from '@/lib/saas/transferencia';
 import { fechaCorta, hoyMx, mxn, mxnEntero, numero, usd } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import {
-  Boton, BotonEnlace, Chips, EncabezadoPagina, Etiqueta, FilaKpi, Insignia, Kpi, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia,
+  Boton, BotonEnlace, Chips, EncabezadoPagina, Etiqueta, FilaKpi, Insignia, Kpi, Rejilla, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia,
 } from '@/app/ui-proto/piezas';
 import { BuscadorBo } from '../bo/buscador-bo';
 import { BotonCapa, CajonUrl } from '../bo/capas-bo';
 import { CifraBo } from '../bo/cifra-bo';
 import { conParams, csvBo, Descarga, uno, type ParamsPagina, type TBo } from '../bo/piezas-bo';
+import { GraficaMes, SelectorMeses } from '../bo/por-mes';
 import { estadoDeFactura, insigniaDeFactura } from '../bo/factura-estado';
 import { accionCrearFlota, entrarComoFlota, salirDeFlota } from './acciones';
 import { AltaFlota } from './alta';
@@ -31,7 +35,9 @@ const FILTROS = ['activa', 'prueba', 'suspendida', 'sin'] as const;
 type Filtro = (typeof FILTROS)[number];
 
 interface Fila {
-  id: string; nombre: string; plan: string; viajes: number; demo: boolean;
+  id: string; nombre: string; plan: string; viajes: number; demo: boolean; creadaEn: string | null;
+  /** `undefined` = no se sabe; `null` = no se le cobra (sin suscripción, en prueba o pausada). */
+  mensualidad: number | null | undefined;
   /** `undefined` = no se pudieron leer las suscripciones; `null` = no tiene ninguna viva. */
   suscripcion: Suscripcion | null | undefined;
   arranque: { hechas: number; total: number } | null;
@@ -72,13 +78,15 @@ function Entrar({ f, next, corto, t }: { f: Fila; next: string; corto?: boolean;
 export default async function FlotasPage({ searchParams }: { searchParams?: Promise<ParamsPagina> }) {
   // A39-S05-01/S06-01: puerta PROPIA en el render (el layout no se re-ejecuta en una petición RSC parcial).
   await requireSuperadmin();
-  const { t } = await getT('admin_bo');
+  const { t, idioma } = await getT('admin_bo');
   const { t: tf } = await getT('admin_flotas');
   const sp = (await searchParams) ?? {};
   const eligiendo = uno(sp.next) !== '' || uno(sp.elegir) !== '';
   const next = destinoSeguro(uno(sp.next) || '/dashboard');
+  const ventana = leerVentana(sp.meses);
+  const meses = ultimosMeses(mesDeMx(), 12);
 
-  const [r, planes, suscripciones, mrr, techos, onboarding, dentro] = await Promise.all([
+  const [r, planes, suscripciones, mrr, techos, onboarding, dentro, mensualidades] = await Promise.all([
     leerONull('admin.flotas.sin_resumen', getResumenNegocio()),
     leerONull('admin.flotas.sin_planes', getPlanes()),
     leerONull('admin.flotas.sin_suscripciones', listarSuscripcionesVivas()),
@@ -86,6 +94,7 @@ export default async function FlotasPage({ searchParams }: { searchParams?: Prom
     leerONull('admin.flotas.sin_techos_ia', getTechosIa()),
     leerONull<Map<string, OnboardingFlota>>('admin.flotas.sin_onboarding', getOnboardingFlotas()),
     leerONull('admin.flotas.sin_seleccion', leerSeleccionFlota()),
+    leerONull('admin.flotas.sin_mensualidades', listarFacturasSaas({ desde: meses[0], limite: TECHO_FACTURAS_SAAS })),
   ]);
   const telefonos = r === null || r.flotas.length === 0 ? {} : await leerONull('admin.flotas.sin_telefonos', telefonosJefe(r.flotas.map((f) => f.id)));
 
@@ -94,8 +103,14 @@ export default async function FlotasPage({ searchParams }: { searchParams?: Prom
   const onboardingDe = (id: string): OnboardingFlota | null => onboarding === null ? null
     : onboarding.get(id) ?? { credenciales: { total: 0, probadas: 0 }, avisosConfigurados: 0, avisoPrivacidad: { razonSocial: false, domicilio: false } };
   const demoId = tenantDemo();
+  const mensualidadDe = (id: string): number | null | undefined => {
+    if (suscripciones === null) return undefined;
+    const s = susDe.get(id);
+    if (!s || (s.estado !== 'activa' && s.estado !== 'morosa')) return null;
+    return planes?.find((p) => p.clave === s.planClave)?.precioMensual ?? undefined;
+  };
   const filas: Fila[] = (r?.flotas ?? []).map((f) => ({
-    id: f.id, nombre: f.nombre, viajes: f.viajes, demo: f.id === demoId || esCuentaDemo(f.nombre),
+    id: f.id, nombre: f.nombre, viajes: f.viajes, demo: f.id === demoId || esCuentaDemo(f.nombre), creadaEn: f.creadaEn ?? null, mensualidad: mensualidadDe(f.id),
     plan: susDe.get(f.id)?.planNombre ?? planes?.find((p) => p.clave === f.plan)?.nombre ?? f.plan,
     suscripcion: suscripciones === null ? undefined : susDe.get(f.id) ?? null,
     arranque: resumenArranque(casillasDeArranque({
@@ -111,6 +126,10 @@ export default async function FlotasPage({ searchParams }: { searchParams?: Prom
   const conArranque = clientes.filter((f) => f.arranque !== null);
   const incompletas = r === null || (clientes.length > 0 && conArranque.length === 0) ? null : conArranque.filter((f) => f.arranque!.hechas < f.arranque!.total).length;
   const pasos = conArranque[0]?.arranque?.total;
+  // Las dos gráficas: altas por su fecha y mensualidades emitidas. Una lista recortada o una flota sin fecha no se dibuja a medias.
+  const altas = r === null ? null : altasPorMes(clientes, meses);
+  const recurrente = mensualidades === null || mensualidades.truncado ? null
+    : recurrentePorMes(mensualidades.filas.filter((f) => f.tenantId !== demoId && !esCuentaDemo(f.tenantNombre)), meses);
   const sd = t('comun.sin_dato');
   const noLeido = t('comun.no_se_pudo_leer');
 
@@ -123,7 +142,7 @@ export default async function FlotasPage({ searchParams }: { searchParams?: Prom
 
   const sel = uno(sp.ver) ? filas.find((f) => f.id === uno(sp.ver)) ?? null : null;
   const facturas = sel ? await leerONull('admin.flotas.sin_facturas', getFacturasSaas(sel.id, 4)) : null;
-  const fijos: Record<string, string> = Object.fromEntries((['est', 'next'] as const).filter((k) => uno(sp[k])).map((k) => [k, uno(sp[k])]));
+  const fijos: Record<string, string> = Object.fromEntries((['est', 'next', 'meses'] as const).filter((k) => uno(sp[k])).map((k) => [k, uno(sp[k])]));
   const error = uno(sp.error);
   const ia = (f: Fila) => f.techo === null || f.techo.usadoHoyUsd === null ? null : t('flotas.ia_de', { gasto: usd(f.techo.usadoHoyUsd), techo: usd(f.techo.topeUsd) });
   const arranque = (f: Fila) => f.arranque === null ? null : t('flotas.arranque_de', { hechas: f.arranque.hechas, total: f.arranque.total });
@@ -187,6 +206,18 @@ export default async function FlotasPage({ searchParams }: { searchParams?: Prom
           sub={legible ? t('flotas.en_prueba_sub') : noLeido} />
       </FilaKpi>
 
+      <SelectorMeses base={BASE} sp={sp} activo={ventana} t={t} />
+      <Rejilla cols="g21">
+        <GraficaMes
+          titulo={t('flotas.mrr')} formato={mxnEntero} idioma={idioma} t={t} nota={t('flotas.mrr_nota')}
+          puntos={recurrente && recortarSerie(recurrente, ventana, (x) => x.monto !== 0).map((x) => ({ periodo: x.periodo, barra: x.monto }))}
+        />
+        <GraficaMes
+          titulo={t('flotas.nuevas')} formato={(v) => numero(v)} idioma={idioma} ancho={420} t={t}
+          puntos={altas && recortarSerie(altas.serie, ventana, (x) => x.n > 0, altas.inicio).map((x) => ({ periodo: x.periodo, barra: x.n }))}
+        />
+      </Rejilla>
+
       <div className="toolbar mt">
         <Chips etiqueta={t('comun.filtros')} items={[
           chip(null, t('comun.todas'), r === null ? null : filas.length), chip('activa', t('flotas.chip_activas'), n('activa')), chip('prueba', t('flotas.chip_prueba'), n('prueba')),
@@ -200,12 +231,14 @@ export default async function FlotasPage({ searchParams }: { searchParams?: Prom
         {r === null ? <Vacio titulo={t('flotas.error')} sub={t('flotas.error_sub')} icono="alert"><BotonEnlace href={BASE} tam="sm" icono="refresh">{t('comun.reintentar')}</BotonEnlace></Vacio> : (
           <Tabla
             etiqueta={t('flotas.titulo')}
-            columnas={[{ titulo: t('flotas.col_flota') }, { titulo: t('flotas.col_plan') }, { titulo: t('flotas.col_estado') }, { titulo: t('flotas.col_arranque'), num: true }, { titulo: t('flotas.col_ia'), num: true }, { titulo: <span className="sr">{t('flotas.col_acciones')}</span>, num: true }]}
+            columnas={[{ titulo: t('flotas.col_flota') }, { titulo: t('flotas.col_plan') }, { titulo: t('flotas.col_mensualidad'), num: true }, { titulo: t('flotas.col_alta') }, { titulo: t('flotas.col_estado') }, { titulo: t('flotas.col_arranque'), num: true }, { titulo: t('flotas.col_ia'), num: true }, { titulo: <span className="sr">{t('flotas.col_acciones')}</span>, num: true }]}
             vacio={filas.length === 0 ? { titulo: t('flotas.vacio'), sub: t('flotas.vacio_sub'), icono: 'building' } : { titulo: t('flotas.sin_resultados'), sub: t('flotas.sin_resultados_sub'), icono: 'search' }}
             filas={visibles.map((f) => ({
               clave: f.id, href: conParams(BASE, sp, { ver: f.id, error: null }),
               celdas: [
-                <b key="n">{f.nombre}{f.demo ? <> <Etiqueta>{t('flotas.demo')}</Etiqueta></> : null}</b>, f.plan, <EstadoFlota key="e" f={f} t={t} />,
+                <b key="n">{f.nombre}{f.demo ? <> <Etiqueta>{t('flotas.demo')}</Etiqueta></> : null}</b>, f.plan,
+                f.mensualidad === undefined ? <SinDato texto={sd} /> : f.mensualidad === null ? <span key="m" className="muted">{t('flotas.sin_cobro')}</span> : mxnEntero(f.mensualidad),
+                f.creadaEn ? fechaCorta(hoyMx(new Date(f.creadaEn))) : <SinDato texto={sd} />, <EstadoFlota key="e" f={f} t={t} />,
                 arranque(f) ?? <SinDato texto={sd} />, ia(f) ?? <SinDato texto={sd} />, <Entrar key="x" f={f} next={next} corto t={t} />,
               ],
             }))}
@@ -218,6 +251,7 @@ export default async function FlotasPage({ searchParams }: { searchParams?: Prom
           <div className="row mb"><EstadoFlota f={sel} t={t} />{sel.demo ? <Etiqueta>{t('flotas.demo')}</Etiqueta> : null}</div>
           <dl className="kv">
             <dt>{t('flotas.col_plan')}</dt><dd>{sel.plan}</dd>
+            <dt>{t('flotas.col_alta')}</dt><dd>{sel.creadaEn ? fechaCorta(hoyMx(new Date(sel.creadaEn))) : <SinDato texto={sd} />}</dd>
             <dt>{t('flotas.alta_fecha')}</dt><dd>{sel.suscripcion ? fechaCorta(sel.suscripcion.inicio) : <SinDato texto={sel.suscripcion === null ? t('sus.ninguna') : sd} />}</dd>
             <dt>{t('flotas.col_arranque')}</dt><dd>{arranque(sel) ?? <SinDato texto={sd} />}</dd>
             <dt>{t('flotas.viajes')}</dt><dd>{numero(sel.viajes)}</dd>
@@ -232,6 +266,7 @@ export default async function FlotasPage({ searchParams }: { searchParams?: Prom
           )}
           <div className="row mt">
             <BotonEnlace href={`${BASE}/${sel.id}`} icono="building">{t('flotas.ver_ficha')}</BotonEnlace>
+            <BotonEnlace href={`/dashboard?tenant=${sel.id}&rol=flota_admin`}>{t('flotas.dueno')}</BotonEnlace>
             <BotonEnlace href={`/dashboard?tenant=${sel.id}&rol=encargado`}>{t('flotas.jefe')}</BotonEnlace>
             <Entrar f={sel} next={next} t={t} />
           </div>

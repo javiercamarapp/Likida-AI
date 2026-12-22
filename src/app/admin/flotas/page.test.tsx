@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const d = vi.hoisted(() => ({ sup: vi.fn(), resumen: vi.fn(), mrr: vi.fn(), onb: vi.fn(), tel: vi.fn(), planes: vi.fn(), sus: vi.fn(), fac: vi.fn(), techos: vi.fn(), sel: vi.fn() }));
+const d = vi.hoisted(() => ({ sup: vi.fn(), resumen: vi.fn(), mrr: vi.fn(), onb: vi.fn(), tel: vi.fn(), planes: vi.fn(), sus: vi.fn(), fac: vi.fn(), techos: vi.fn(), sel: vi.fn(), mens: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }), usePathname: () => '/admin/flotas', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/auth/guard', () => ({ requireSuperadmin: d.sup }));
 vi.mock('@/lib/auth/tenant-demo', () => ({ tenantDemo: () => 'tn-demo' }));
@@ -10,6 +10,7 @@ vi.mock('@/lib/admin/negocio', () => ({ getResumenNegocio: d.resumen, getMrr: d.
 vi.mock('@/lib/admin/onboarding', () => ({ getOnboardingFlotas: d.onb }));
 vi.mock('@/lib/likida/contactos', () => ({ telefonosJefe: d.tel }));
 vi.mock('@/lib/saas/suscripcion', () => ({ getPlanes: d.planes, listarSuscripcionesVivas: d.sus, getFacturasSaas: d.fac }));
+vi.mock('@/lib/saas/transferencia', () => ({ listarFacturasSaas: d.mens, TECHO_FACTURAS_SAAS: 2000 }));
 vi.mock('@/lib/admin/techo_ia', () => ({ getTechosIa: d.techos }));
 vi.mock('./acciones', () => ({ entrarComoFlota: vi.fn(), salirDeFlota: vi.fn(), accionCrearFlota: vi.fn(), accionFacilidad: vi.fn() }));
 
@@ -32,6 +33,7 @@ beforeEach(() => {
   d.onb.mockResolvedValue(new Map());
   d.sus.mockResolvedValue([SUS]);
   d.fac.mockResolvedValue([]);
+  d.mens.mockResolvedValue({ filas: [], total: 0, truncado: false });
   d.planes.mockResolvedValue([{ clave: 'pro', nombre: 'Pro', precioMensual: 7500, precioIvaIncluido: false, limiteViajesMes: null }]);
   d.techos.mockResolvedValue({ filas: [{ tenantId: 'tn-1', nombre: 'ACME', topeUsd: 5, origen: 'plan', declaradoUsd: null, usadoHoyUsd: 1.5, pctUsado: 30 }], pisoUsd: 1, truncado: false, gastoIlegible: false });
 });
@@ -118,4 +120,30 @@ it('llegar sin flota elegida lo explica y conserva el destino; un error de la en
   expect(html).toContain('Elige la flota a la que quieres entrar');
   expect(html).toContain('name="next" value="/dashboard/viajes"');
   expect(html).toContain('Esa flota no existe o no se pudo comprobar.');
+});
+
+describe('gráficas por mes', () => {
+  const mesAtras = (n: number) => { const x = new Date(); x.setUTCDate(15); x.setUTCMonth(x.getUTCMonth() - n); return x.toISOString(); };
+  const FAC = (n: number, extra = {}) => ({ tenantId: 'tn-1', tenantNombre: 'ACME', periodoInicio: `${mesAtras(n).slice(0, 7)}-01`, periodoFin: `${mesAtras(n).slice(0, 7)}-28`, monto: 1160, subtotal: 1000, estado: 'pagada', pagadaEn: null, ...extra });
+  const barras = (html: string, titulo: string) => (html.split(`<h3>${titulo}</h3>`)[1]?.split('</section>')[0].match(/<title>[^<]*<\/title>/g) ?? []).map((x) => x.replace(/<[^>]+>/g, '').split(': ')[1]);
+
+  it('con dos meses de datos dibuja altas y mensualidades sin IVA, y las demos no cuentan', async () => {
+    d.resumen.mockResolvedValue({ flotas: [{ ...FLOTA, creadaEn: mesAtras(2) }, { ...DEMO, creadaEn: mesAtras(5) }], tenants: 2 });
+    d.mens.mockResolvedValue({ filas: [FAC(0), FAC(1), FAC(1, { tenantId: 'tn-demo', tenantNombre: 'Demo transportes' })], total: 3, truncado: false });
+    const html = await render();
+    expect(barras(html, 'Flotas nuevas por mes')).toEqual(['1', '0', '0']);
+    expect(barras(html, 'Ingreso mensual recurrente')).toEqual(['$1,000', '$1,000']);
+  });
+  it('el selector recorta la ventana y conserva el filtro', async () => {
+    d.resumen.mockResolvedValue({ flotas: [{ ...FLOTA, creadaEn: mesAtras(8) }], tenants: 1 });
+    const html = await render({ meses: '3', est: 'activa' });
+    expect(barras(html, 'Flotas nuevas por mes')).toHaveLength(3);
+    expect(html).toContain('est=activa&amp;meses=6');
+  });
+  it('una lista recortada o ilegible no se dibuja como si fuera completa', async () => {
+    d.mens.mockResolvedValue({ filas: [FAC(0), FAC(1)], total: 9000, truncado: true });
+    expect(barras(await render(), 'Ingreso mensual recurrente')).toEqual([]);
+    d.mens.mockRejectedValue(new Error('caída'));
+    expect(await render()).toContain('No se pudo leer');
+  });
 });

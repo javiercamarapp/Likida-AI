@@ -26,10 +26,31 @@
 .bo-lista > li { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); justify-items: start; }
 .bo-lista > li:first-child { padding-top: 0; border-top: 0; }
 .bo-update { max-height: none; padding: 18px; font-size: 14px; }
-/* Los textos ocultos (`.sr`, posición absoluta) de una celda se quedan dentro de la tabla que se desplaza: sin esto ensanchan la página a 390 px. */
-.tbl-w { position: relative; }
 .tbl td:has(> .bo-dos), .tbl td:has(> .bo-servicio) { padding-block: 10px; }
 .bo-servicio { min-width: 220px; }
 .bo-servicio > span { display: block; margin-top: 4px; }
 .card.soft .card-b > .badge { height: auto; min-height: 22px; max-width: 100%; padding-block: 3px; white-space: normal; }
 @media (max-width: 480px) { .bo-resumen { flex-wrap: wrap; } .bo-resumen > .sp { flex-basis: 100%; } }
+.bo-corto { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--muted); font-size: 13px; }
+.bo-corto b { color: var(--ink); }
+.bo-corto .ic { flex: none; color: var(--c3); }
+.leyenda .bo-l1 { background: var(--chart-1); }
+.leyenda .bo-l2 { background: var(--chart-2); }
+.bo-plegado > summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 18px; cursor: pointer; list-style: none; }
+.bo-plegado > summary::-webkit-details-marker { display: none; }
+.bo-plegado > summary h3 { margin-right: auto; font-size: 15px; }
+.bo-plegado > summary .ic { flex: none; color: var(--muted); transition: transform .15s; }
+.bo-plegado[open] > summary .ic { transform: rotate(180deg); }
+.bo-plegado > .card-b { padding-top: 0; }
+.card.flush .bo-plegado, .card-b > .bo-plegado { border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+.card-b > .bo-plegado > summary, .card-b > .bo-plegado > .card-b { padding-inline: 0; }
+.card.flush .card-b > .bo-plegado > summary { padding-inline: 18px; }
+.card.flush .bo-plegado > .card-b { padding: 0; }
+.bo-dona { display: flex; align-items: center; gap: 16px; }
+.bo-dona .donut { flex: none; }
+.bo-dona .leyenda { display: grid; gap: 10px; margin: 0; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .bo-plegado > summary .ic { transition: none; } }
+.bo-avisos > summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 16px; cursor: pointer; list-style: none; }
+.bo-avisos > summary::-webkit-details-marker { display: none; }
+.bo-avisos > summary > .muted { margin-left: auto; text-decoration: underline; text-underline-offset: 3px; }
+.bo-avisos > .bo-lista { margin: 0; padding: 4px 16px 14px; }

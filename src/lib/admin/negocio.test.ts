@@ -211,6 +211,7 @@ const {
   getCorridasFallidas, getLiquidacionesEnRevisar, contarLiquidacionesEnRevisar, LIMITE_LIQUIDACIONES_REVISAR,
   costoIaMesActual, costoIaDeTenant, SEGUNDOS_CACHE_CONSOLA, getMrr,
   getInterruptoresPipelineDeTenant, apagarPipelineDeTenant, encenderPipelineDeTenant,
+  costoIaDesde,
 } = await import('./negocio');
 
 describe('getResumenNegocio', () => {
@@ -1161,5 +1162,32 @@ describe('apagarPipelineDeTenant / encenderPipelineDeTenant', () => {
   it('con la escritura caída LANZA — "apagué" que no apagó es el peor resultado', async () => {
     respuestas.set('interruptor_tenant', { data: null, error: { message: 'db down' } });
     await expect(apagarPipelineDeTenant('t1', 'ocr', 'motivo', 'u1')).rejects.toThrow();
+  });
+});
+
+// Costo de IA (`/admin/consumo`): los 30 días y los 12 meses salen de la MISMA agregación en SQL, acotada por `p_desde`.
+describe('costoIaDesde', () => {
+  const DESDE = '2026-11-01T00:00:00.000Z';
+  const RESUMEN = {
+    totales: { n: 2, costoUsd: 0.123456, tokensIn: 1, tokensOut: 1 }, porFase: [], porModelo: [], porTenant: [{ tenantId: 't1', costoUsd: 0.123456 }],
+    porFaseModelo: [{ fase: 'ocr', modelo: 'm', n: 2, costoUsd: 0.123456 }], porDia: [{ dia: '2026-11-02', costoUsd: 0.123456, tokens: 2 }],
+  };
+  beforeEach(() => { llamadasRpc.length = 0; });
+
+  it('acota desde el instante pedido, sin fecha final, y no recorre `llm_costo`', async () => {
+    rpcs.set('resumen_costo_ia', { data: RESUMEN, error: null });
+    await costoIaDesde(DESDE);
+    expect(llamadasRpc).toEqual([{ fn: 'resumen_costo_ia', args: { p_desde: DESDE, p_hasta: null } }]);
+    expect(rangos.get('llm_costo')).toBeUndefined();
+  });
+  it('devuelve solo la serie por día y el desglose por fase y modelo, sin redondear', async () => {
+    rpcs.set('resumen_costo_ia', { data: RESUMEN, error: null });
+    expect(await costoIaDesde(DESDE)).toEqual({ porDia: RESUMEN.porDia, porFaseModelo: RESUMEN.porFaseModelo });
+  });
+  it('una base caída o una respuesta con otra forma LANZA: nunca un gasto de cero', async () => {
+    rpcs.set('resumen_costo_ia', { data: null, error: { message: 'fetch failed' } });
+    await expect(costoIaDesde(DESDE)).rejects.toThrow('fetch failed');
+    rpcs.set('resumen_costo_ia', { data: {}, error: null });
+    await expect(costoIaDesde(DESDE)).rejects.toThrow(/no tiene la forma esperada/);
   });
 });

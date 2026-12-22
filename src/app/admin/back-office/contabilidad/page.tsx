@@ -2,20 +2,21 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { randomUUID } from 'node:crypto';
 import { requireSuperadmin } from '@/lib/auth/guard';
-import { hoyMx, mxn, mxnEntero, numero } from '@/lib/formato';
+import { hoyMx, mxn, mxnEntero, numero, porcentaje } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
-import { Barras, Linea } from '@/app/ui-proto/graficas';
-import { EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { EncabezadoPagina, FilaKpi, Insignia, Kpi, Pila, Rejilla, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { BotonCapa } from '../../bo/capas-bo';
 import { CifraBo } from '../../bo/cifra-bo';
 import { CampoFecha, CampoSelect, CampoTexto, FormaConAviso } from '../../bo/formas-compat';
+import { GraficaMes, Plegado, SelectorMeses } from '../../bo/por-mes';
+import { leerVentana, recortarSerie } from '@/lib/admin/series_mes';
 import { Descarga, PestanasBo, uno, type ParamsPagina, type TBo } from '../../bo/piezas-bo';
 import '../../bo/bo.css';
 import { armarCalendario, ordenarCalendario, resumenCalendario, type FilaCalendario } from '@/lib/backoffice/calendario';
 import { leerCumplimientos, leerObligaciones, leerPaqueteDelMes } from '@/lib/backoffice/contabilidad';
 import { primerDiaDelMes, type EstadoObligacion } from '@/lib/backoffice/fiscal';
-import { desplazarMes, etiquetaMes, etiquetaMesCorta } from '@/lib/backoffice/periodo';
+import { etiquetaMes, ultimosMeses } from '@/lib/backoffice/periodo';
 import { SelectorMes } from '../selector-mes';
 import { aPesos, delPeriodo, estadoDeResultados, LINEAS_FORMA, type AsientoLibro, type ComprobacionLibro } from '@/lib/backoffice/libro';
 import type { Cuenta } from '@/lib/backoffice/cuentas';
@@ -182,10 +183,10 @@ export default async function ContabilidadPage({ searchParams }: { searchParams?
   const subResultado = conMovimientos ? etiquetaPeriodo : resultados ? t('contab.sin_movimientos') : sinLectura(libro.estado !== 'ok' ? libro : cuentas, t).mensaje;
   // La serie sale del MISMO libro ya leído; recortado no se dibuja a medias, y empieza en el primer mes con asientos.
   const meses = libro.estado === 'ok' && !libro.dato.truncado && cuentasOk
-    ? Array.from({ length: MESES_EN_GRAFICA }, (_, i) => desplazarMes(periodo, i - MESES_EN_GRAFICA + 1)).map((m) => ({ m, r: estadoDeResultados(delPeriodo(libro.dato.asientos, m), cuentasOk) }))
-    : [];
-  const primero = meses.findIndex((x) => x.r.hayMovimientos);
-  const serie = primero < 0 ? [] : meses.slice(primero);
+    ? ultimosMeses(periodo, MESES_EN_GRAFICA).map((m) => ({ periodo: m, r: estadoDeResultados(delPeriodo(libro.dato.asientos, m), cuentasOk) }))
+    : null;
+  const ventana = leerVentana(sp.meses);
+  const serie = meses && recortarSerie(meses, ventana, (x) => x.r.hayMovimientos);
   const nPolizas = libro.estado === 'ok' && delMes ? delMes.length : null;
   const sd = tb('comun.sin_dato');
   const cent = (v: number | undefined) => (v === undefined ? null : aPesos(v));
@@ -218,16 +219,29 @@ export default async function ContabilidadPage({ searchParams }: { searchParams?
         />
       </FilaKpi>
 
-      <Rejilla cols="g21" clase="mt">
-        <Tarjeta titulo={tb('con.grafica')}>
-          {serie.length > 1 ? (
-            <>
-              <Barras valores={serie.map((x) => aPesos(x.r.ingresosCent))} etiquetas={serie.map((x) => etiquetaMesCorta(x.m, idioma))} ancho={820} alto={150} hi={serie.length - 1} aria={tb('con.ingresos')} formato={mxnEntero} />
-              <Linea valores={serie.map((x) => aPesos(x.r.costosCent + x.r.gastosCent))} etiquetas={serie.map((x) => etiquetaMesCorta(x.m, idioma))} ancho={820} alto={110} aria={tb('con.gastos')} formato={mxnEntero} />
-              <p className="muted sm">{tb('con.leyenda')}</p>
-            </>
-          ) : <Vacio titulo={tb('con.sin_serie')} sub={tb('con.sin_serie_sub')} icono="chartbar" />}
-        </Tarjeta>
+      <SelectorMeses base={BASE} sp={sp} activo={ventana} t={tb} />
+      <Rejilla cols="g21">
+        <Pila>
+          <GraficaMes
+            titulo={tb('con.grafica')} formato={mxnEntero} idioma={idioma} t={tb} leyenda={{ barra: tb('con.ley_ingresos'), linea: tb('con.ley_gastos') }}
+            puntos={libro.estado === 'no_disponible' || cuentas.estado === 'no_disponible' ? [] : serie && serie.map((x) => ({ periodo: x.periodo, barra: aPesos(x.r.ingresosCent), linea: aPesos(x.r.costosCent + x.r.gastosCent) }))}
+          />
+          {serie && serie.length > 0 ? (
+            <Tarjeta titulo={tb('con.por_mes')} variante="flush">
+              <Tabla
+                etiqueta={tb('con.por_mes')}
+                columnas={[{ titulo: tb('mes.mes') }, { titulo: tb('con.col_ingresos'), num: true }, { titulo: tb('con.col_gastos'), num: true }, { titulo: tb('con.col_utilidad'), num: true }, { titulo: tb('con.col_margen'), num: true }]}
+                filas={[...serie].reverse().map(({ periodo: m, r }) => ({
+                  clave: m,
+                  celdas: [
+                    <b key="m">{etiquetaMes(m, idioma)}</b>, mxnEntero(aPesos(r.ingresosCent)), mxnEntero(aPesos(r.costosCent + r.gastosCent)), <b key="u">{mxnEntero(aPesos(r.resultadoCent))}</b>,
+                    r.ingresosCent > 0 ? porcentaje((r.resultadoCent / r.ingresosCent) * 100, 0) : <SinDato key="g" texto={sd} />,
+                  ],
+                }))}
+              />
+            </Tarjeta>
+          ) : null}
+        </Pila>
         <Tarjeta titulo={t('contab.paquete')}>
           {candado.bloqueado ? <PaqueteBloqueado t={t} /> : armado ? <PaqueteMes t={t} paquete={armado} periodo={periodo} /> : <Hueco de={libro.estado !== 'ok' ? libro : cuentas} t={t} />}
         </Tarjeta>
@@ -245,7 +259,7 @@ export default async function ContabilidadPage({ searchParams }: { searchParams?
         {delMes && libro.estado === 'ok' ? <Polizas t={t} asientos={delMes} todos={libro.dato.asientos} /> : <Hueco de={libro} t={t} />}
       </Tarjeta>
 
-      <Tarjeta titulo={t('contab.comprobaciones')} clase="mt">
+      <Plegado titulo={t('contab.comprobaciones')} resumen={<ResumenComprobaciones lista={comprobaciones} sd={sd} tb={tb} />}>
         {comprobaciones ? (
           <>
             {comprobaciones.map((c) => {
@@ -263,7 +277,21 @@ export default async function ContabilidadPage({ searchParams }: { searchParams?
             <p className="muted sm mt">{t('contab.comprobaciones_nota')}</p>
           </>
         ) : <Hueco de={libro.estado !== 'ok' ? libro : cuentas} t={t} />}
-      </Tarjeta>
+      </Plegado>
+    </>
+  );
+}
+
+/** Cuántas comprobaciones cuadran, sin contar como buena la que no se pudo evaluar. */
+function ResumenComprobaciones({ lista, sd, tb }: { lista: readonly ComprobacionLibro[] | null; sd: string; tb: TBo }) {
+  if (!lista) return <Insignia tono="gris">{sd}</Insignia>;
+  const mal = lista.filter((c) => c.ok === false).length;
+  const sin = lista.filter((c) => c.ok === null).length;
+  return (
+    <>
+      {mal > 0 ? <Insignia tono="critico">{tb('con.comp_mal', { n: mal })}</Insignia> : null}
+      {lista.length > mal + sin ? <Insignia tono="ok">{tb('con.comp_bien', { n: lista.length - mal - sin, total: lista.length })}</Insignia> : null}
+      {sin > 0 ? <Insignia tono="gris">{tb('con.comp_sin', { n: sin })}</Insignia> : null}
     </>
   );
 }

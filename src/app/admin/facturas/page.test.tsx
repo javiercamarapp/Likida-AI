@@ -131,3 +131,15 @@ it('sin superadmin la página no lee nada', async () => {
   await expect(render()).rejects.toThrow('REDIRECT');
   expect(dobles.listar).not.toHaveBeenCalled();
 });
+
+it('la gráfica por mes separa lo facturado de lo cobrado; con la lista recortada no se dibuja', async () => {
+  const filas = [FILA(1, { monto: 100, pagadaEn: '2026-11-02T15:00:00Z' }), FILA(2, { monto: 40, periodoInicio: '2026-11-01', estado: 'pendiente', pagadaEn: null })];
+  dobles.listar.mockResolvedValue({ filas, total: 2, truncado: false });
+  const tarjeta = (h: string) => h.split('<h3>Facturado y cobrado por mes</h3>')[1].split('</section>')[0];
+  const html = tarjeta(await render());
+  expect(html).toContain(': $100</title>');
+  expect(html).toContain(': $40</title>');
+  expect(html).toContain('Línea: cobrado');
+  dobles.listar.mockResolvedValue({ filas, total: 9000, truncado: true });
+  expect(tarjeta(await render())).toContain('No se pudo leer');
+});

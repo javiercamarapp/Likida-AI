@@ -314,6 +314,8 @@ export interface ResumenNegocio {
      *  vacío cuenta como configurada — `fusionarConfig` lo documenta como una
      *  decisión, no un hueco. */
     politicaPropia: boolean;
+    /** `tenant.created_at`: cuándo se dio de alta. */
+    creadaEn?: string | null;
   }>;
   viajesProcesados: number;
   costoIaUsd: number;
@@ -390,13 +392,13 @@ export async function getResumenNegocio(
   // es la misma llave que usa el guard de borrado del ejército de QA
   // (`scripts/qa-agentes/config.qa.ts`) — no una convención nueva.
   const [tenantsData, costoIa, negocio] = await Promise.all([
-    traerTodo<{ id: string; nombre: string; plan: string; config: unknown; perfil: unknown }>(
+    traerTodo<{ id: string; nombre: string; plan: string; config: unknown; perfil: unknown; created_at?: string | null }>(
       (d, h) => acotada(
         // AUDITORÍA 28, FIS-A3: `perfil` viaja junto con `config` — la
         // facilidad del 15% que se muestra/edita aquí tiene que leer la MISMA
         // fuente única (perfil primero) que `desde_db.ts`/`fiscal.ts`/
         // `tools.ts`, no solo el legado de `tenant.config`.
-        admin.from('tenant').select('id, nombre, plan, config, perfil', conteo(d)).not('nombre', 'ilike', 'ZZZ %').order('id').range(d, h),
+        admin.from('tenant').select('id, nombre, plan, config, perfil, created_at', conteo(d)).not('nombre', 'ilike', 'ZZZ %').order('id').range(d, h),
         'getResumenNegocio/tenant',
       ),
       'getResumenNegocio/tenant',
@@ -469,6 +471,7 @@ export async function getResumenNegocio(
       facilidad15: facilidad15Vigente(t.perfil, cfg),
       // Sobre el override CRUDO, no sobre getConfig() — ver el comentario del tipo.
       politicaPropia: Array.isArray(cfg?.politica),
+      creadaEn: t.created_at ?? null,
     };
   });
   return {

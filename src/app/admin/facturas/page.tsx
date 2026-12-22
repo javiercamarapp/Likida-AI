@@ -1,17 +1,19 @@
 import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { getResumenNegocio } from '@/lib/admin/negocio';
+import { facturacionPorMes, leerVentana, recortarSerie } from '@/lib/admin/series_mes';
+import { mesDeMx, ultimosMeses } from '@/lib/backoffice/periodo';
 import { leerONull } from '@/lib/observability/leer_o_null';
 import { fechaMx, hoyMx, mxn, mxnEntero, numero } from '@/lib/formato';
 import { armarEstadoDunning } from '@/lib/likida/cobranza_estado';
 import { getPorCobrarTodas, listarFacturasSaas, TECHO_FACTURAS_SAAS, type FacturaSaasFila } from '@/lib/saas/transferencia';
 import { getT } from '@/lib/i18n/servidor';
-import { BotonEnlace, Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Tabla, Tarjeta } from '@/app/ui-proto/piezas';
+import { Boton, BotonEnlace, Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Tabla, Tarjeta } from '@/app/ui-proto/piezas';
 import { BuscadorBo } from '../bo/buscador-bo';
 import { Campo, FormaBo } from '../bo/campos';
 import { BotonCapa, CajonUrl } from '../bo/capas-bo';
 import { CifraBo } from '../bo/cifra-bo';
-import { FiltrosBo } from '../bo/filtros-bo';
+import { GraficaMes, SelectorMeses } from '../bo/por-mes';
 import { estadoDeFactura, insigniaDeFactura } from '../bo/factura-estado';
 import { PieBo } from '../bo/pie-bo';
 import { conParams, PestanasBo, uno, type ParamsPagina } from '../bo/piezas-bo';
@@ -41,9 +43,10 @@ export default async function FacturasPage({ searchParams }: { searchParams: Pro
   // A39-S05-01/S06-01: puerta PROPIA en el render (el layout no se re-ejecuta en una petición RSC parcial).
   await requireSuperadmin();
   const { t } = await getT('admin_dinero');
-  const { t: tb } = await getT('admin_bo');
+  const { t: tb, idioma } = await getT('admin_bo');
   const sp = (await searchParams) ?? {};
   const filtros = leerFiltros(sp);
+  const ventana = leerVentana(sp.meses);
   const alReves = rangoAlReves(filtros);
   const conFechas = Boolean(filtros.desde || filtros.hasta);
   const hoy = hoyMx();
@@ -83,7 +86,10 @@ export default async function FacturasPage({ searchParams }: { searchParams: Pro
   const cuenta = (e: (typeof PESTANAS)[number]) => (!completa ? null : e === '' ? base.length : e === 'pagada' ? base.filter((f) => f.estado === 'pagada').length : aplicarVista(base, e, hoy).length);
   const rotulo = { '': tb('comun.todas'), por_cobrar: tb('fac.por_cobrar'), vencida: tb('fac.vencidas'), pagada: tb('fac.pagadas') };
   const sel = uno(sp.ver) ? base.find((f) => f.id === uno(sp.ver)) ?? null : null;
-  const ocultos: Record<string, string> = { ...(estadoUrl ? { estado: estadoUrl } : {}), ...(q ? { q } : {}) };
+  const conMeses: Record<string, string> = ventana === 12 ? {} : { meses: String(ventana) };
+  const ocultos: Record<string, string> = { ...(estadoUrl ? { estado: estadoUrl } : {}), ...(q ? { q } : {}), ...conMeses };
+  // La gráfica lee TODAS las facturas (no las del filtro) y solo con la lista completa.
+  const porMes = todas && !todas.truncado ? recortarSerie(facturacionPorMes(todas.filas, ultimosMeses(mesDeMx(), 12)), ventana, (x) => x.facturado > 0 || x.cobrado > 0) : null;
   const filtrada = Boolean(estadoUrl || conFechas || q);
 
   const marcarPagada = (f: FacturaSaasFila, variante: 'p' | 's') => (
@@ -140,17 +146,29 @@ export default async function FacturasPage({ searchParams }: { searchParams: Pro
         </div></div>
       ) : null}
 
+      <SelectorMeses base={BASE} sp={sp} activo={ventana} t={tb} />
+      <GraficaMes
+        titulo={tb('fac.grafica')} formato={mxnEntero} idioma={idioma} t={tb} leyenda={{ barra: tb('fac.facturado'), linea: tb('fac.cobrado') }}
+        puntos={porMes && porMes.map((x) => ({ periodo: x.periodo, barra: x.facturado, linea: x.cobrado }))}
+      />
+
       <div className="toolbar mt">
         <Chips etiqueta={tb('comun.estado')} items={PESTANAS.map((e) => ({ href: conParams(BASE, sp, { estado: e || null, p: null, ver: null }), nombre: rotulo[e], n: cuenta(e), activo: estadoUrl === e }))} />
         <span className="sp" />
-        <FiltrosBo
-          base={BASE} etiqueta={t('facturas.filtrar_facturas')} ocultos={ocultos}
-          campos={[
-            { nombre: 'desde', etiqueta: t('facturas.periodo_desde'), valor: filtros.desde ?? '', tipo: 'date' },
-            { nombre: 'hasta', etiqueta: t('facturas.periodo_hasta'), valor: filtros.hasta ?? '', tipo: 'date' },
-          ]}
-        />
-        <BuscadorBo base={BASE} valor={q} placeholder={tb('fac.buscar')} params={{ ...(estadoUrl ? { estado: estadoUrl } : {}), ...(filtros.desde ? { desde: filtros.desde } : {}), ...(filtros.hasta ? { hasta: filtros.hasta } : {}) }} />
+        <BotonCapa texto={conFechas ? tb('fac.fechas_de', { desde: filtros.desde ?? '…', hasta: filtros.hasta ?? '…' }) : tb('fac.fechas')} titulo={tb('fac.fechas_titulo')} tam="sm" variante={conFechas ? 's' : 'g'} icono="cal">
+          <form action={BASE} aria-label={t('facturas.filtrar_facturas')}>
+            {Object.entries(ocultos).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+            <div className="bo-campos">
+              <Campo etiqueta={t('facturas.periodo_desde')} name="desde" type="date" defaultValue={filtros.desde} />
+              <Campo etiqueta={t('facturas.periodo_hasta')} name="hasta" type="date" defaultValue={filtros.hasta} />
+            </div>
+            <div className="row mt">
+              <Boton type="submit" variante="p">{tb('fac.aplicar')}</Boton>
+              {conFechas ? <BotonEnlace href={conParams(BASE, sp, { desde: null, hasta: null, p: null, ver: null })} variante="g">{tb('fac.quitar_fechas')}</BotonEnlace> : null}
+            </div>
+          </form>
+        </BotonCapa>
+        <BuscadorBo base={BASE} valor={q} placeholder={tb('fac.buscar')} params={{ ...conMeses, ...(estadoUrl ? { estado: estadoUrl } : {}), ...(filtros.desde ? { desde: filtros.desde } : {}), ...(filtros.hasta ? { hasta: filtros.hasta } : {}) }} />
       </div>
 
       <Tarjeta variante="flush" etiqueta={t('facturas.facturas_de_la_mensualidad')}>

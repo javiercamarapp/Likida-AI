@@ -4,16 +4,18 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import { hoyMx, mxn, mxnEntero, numero, usd } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
-import { Barras, BarrasH } from '@/app/ui-proto/graficas';
+import { BarrasH } from '@/app/ui-proto/graficas';
 import { BotonEnlace, Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, Tabla, Tarjeta, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { BuscadorBo } from '../../bo/buscador-bo';
 import { BotonCapa, CajonUrl } from '../../bo/capas-bo';
 import { CifraBo } from '../../bo/cifra-bo';
+import { GraficaMes, SelectorMeses, VacioCorto } from '../../bo/por-mes';
+import { leerVentana, recortarSerie } from '@/lib/admin/series_mes';
 import { conParams, PestanasBo, uno, type ParamsPagina } from '../../bo/piezas-bo';
 import { gastoPorMes, gastoPorProveedor, leerGastos, leerRfcPropio, resumirGastos, type GastoFila } from '@/lib/backoffice/gastos';
 import { listarProveedores } from '@/lib/backoffice/proveedores';
 import { listarMovimientos, movimientosConciliables, movimientosUsados } from '@/lib/backoffice/tesoreria';
-import { etiquetaMes as etiquetaMesLarga, etiquetaMesCorta } from '@/lib/backoffice/periodo';
+import { etiquetaMes as etiquetaMesLarga } from '@/lib/backoffice/periodo';
 import { esPeriodoValido, periodoMesActualMx, sumarMeses } from '@/lib/backoffice/utiles-c';
 import { SelectorMes } from '../selector-mes';
 import { accionAnularGasto, accionConciliarGasto, accionCrearGasto } from './acciones';
@@ -66,9 +68,8 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
   const resumen = gastos.estado === 'ok' ? resumirGastos(delMes) : null;
   const sinRfcPropio = !(rfc.estado === 'ok' && rfc.dato !== null);
   // La serie empieza en el primer mes con captura: antes de él no hay gasto conocido que dibujar.
-  const doce = gastos.estado === 'ok' ? gastoPorMes(gastos.dato, periodo, 12) : [];
-  const primero = doce.findIndex((m) => m.totalCent !== null);
-  const serie = primero < 0 ? [] : doce.slice(primero);
+  const ventana = leerVentana(sp.meses);
+  const serie = gastos.estado === 'ok' ? recortarSerie(gastoPorMes(gastos.dato, periodo, 12), ventana, (m) => m.totalCent !== null) : null;
   const porProveedor = gastos.estado === 'ok' ? gastoPorProveedor(delMes, t('gastos.sin_proveedor')) : [];
   const conciliables = movs.estado === 'ok' && usados ? movimientosConciliables(movs.dato, usados, 'egreso') : null;
   const opcionesMov = (conciliables ?? []).slice(0, 30).map((m) => ({ id: m.id, etiqueta: `${m.fecha} · ${m.cuentaNombre ?? '—'} · ${mxn(-m.montoCent / 100)}` }));
@@ -119,17 +120,17 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
         />
       </FilaKpi>
 
-      {serie.length > 0 ? (
-        <Rejilla cols="g21" clase="mt">
-          <Tarjeta titulo={t('gastos.g_por_mes')}>
-            <Barras valores={serie.map((m) => (m.totalCent ?? 0) / 100)} etiquetas={serie.map((m) => etiquetaMesCorta(m.periodo, idioma))} ancho={820} alto={150} hi={serie.length - 1} aria={t('gastos.g_por_mes')} formato={mxnEntero} />
-            {serie.some((m) => m.totalCent === null) ? <p className="muted sm">{t('gastos.g_por_mes_nota')}</p> : null}
-          </Tarjeta>
+      {gastos.estado !== 'no_disponible' ? (
+        <>
+        <SelectorMeses base={BASE} sp={sp} activo={ventana} t={tb} />
+        <Rejilla cols="g21">
+          <GraficaMes titulo={t('gastos.g_por_mes')} formato={mxnEntero} idioma={idioma} t={tb} puntos={serie && serie.map((m) => ({ periodo: m.periodo, barra: m.totalCent === null ? null : m.totalCent / 100 }))} />
           <Tarjeta titulo={t('gastos.g_por_proveedor')}>
-            {porProveedor.length === 0 ? <p className="muted">{t('gastos.g_sin_gastos_mes')}</p>
+            {porProveedor.length === 0 ? <VacioCorto titulo={gastos.estado === 'ok' ? t('gastos.g_sin_gastos_mes') : sinLeer} icono={gastos.estado === 'ok' ? 'wallet' : 'alert'} />
               : <BarrasH filas={porProveedor.slice(0, 6).map((p) => ({ etiqueta: p.etiqueta, valor: p.totalCent / 100 }))} formato={mxnEntero} />}
           </Tarjeta>
         </Rejilla>
+        </>
       ) : null}
 
       <div className="toolbar mt">
@@ -139,7 +140,7 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
           { href: conParams(BASE, sp, { v: 'sin_conciliar', ver: null }), nombre: tb('con.sin_conciliar'), n: resumen ? resumen.n - resumen.conciliados : null, activo: vista === 'sin_conciliar' },
         ]} />
         <span className="sp" />
-        <BuscadorBo base={BASE} valor={q} placeholder={tb('gas.buscar')} params={{ ...(uno(sp.mes) ? { mes: uno(sp.mes) } : {}), ...(vista ? { v: vista } : {}) }} />
+        <BuscadorBo base={BASE} valor={q} placeholder={tb('gas.buscar')} params={{ ...(ventana === 12 ? {} : { meses: String(ventana) }), ...(uno(sp.mes) ? { mes: uno(sp.mes) } : {}), ...(vista ? { v: vista } : {}) }} />
       </div>
       <Tarjeta variante="flush" etiqueta={t('gastos.lista_titulo', { mes: etiquetaMes })}>
         <Tabla
