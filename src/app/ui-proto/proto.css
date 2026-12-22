@@ -184,7 +184,7 @@ html:has(.sk-app) body{background:radial-gradient(1200px 520px at 85% -10%,#ECEC
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 18px;display:flex;flex-direction:column;gap:2px;box-shadow:var(--shadow-s);min-width:0;position:relative}
 .kpi-l{font-size:12.5px;color:var(--muted);font-weight:600} .kpi-v{font-size:28px;line-height:1.15;color:var(--ink);letter-spacing:-.02em;font-weight:600;white-space:nowrap} .kpi-s{font-size:12px;color:var(--muted)}
 .kpi-v a:hover{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
-.kpi.dark{background:var(--oscuro);border-color:var(--oscuro)} .kpi.dark .kpi-l,.kpi.dark .kpi-s{color:var(--on-oscuro-2)} .kpi.dark .kpi-v{color:var(--on-oscuro)} .kpi.acc{border-top:3px solid var(--accent)}
+.kpi.dark{background:var(--oscuro);border-color:var(--oscuro)} .kpi.dark .kpi-l,.kpi.dark .kpi-s{color:var(--on-oscuro-2)} .kpi.dark .kpi-v{color:var(--on-oscuro)} .kpi.dark .sd{color:var(--on-oscuro-2)} .kpi.acc{border-top:3px solid var(--accent)}
 .sd{color:var(--muted);font-weight:550} .kpi-v .sd{font-size:.62em;letter-spacing:0} .agente .met b .sd{font-size:14px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:var(--h-btn);padding:0 14px;border-radius:99px;font-weight:650;border:1px solid transparent;white-space:nowrap;position:relative;overflow:hidden;transition:background var(--t) var(--ease),transform var(--t) var(--ease),border-color var(--t)}
 .btn-p{background:var(--accent);color:var(--on-accent)} .btn-p:hover{background:var(--accent-h)} .btn-p:active,.btn-p.press{background:var(--ink2);transform:scale(.97)}
