@@ -530,7 +530,6 @@ export const admin_backoffice = {
   'gastos.g_por_proveedor': 'Gasto por proveedor del mes',
   'gastos.g_sin_captura': 'Sin gastos capturados en estos meses',
   'gastos.g_sin_dato_detalle': 'La tabla de gastos aún no existe en esta base (migración 1009 sin aplicar).',
-  'gastos.g_sin_gastos_mes': 'No hay gastos capturados este mes.',
   'gastos.lista_titulo': 'Gastos de {mes}',
   'gastos.mes_anterior': 'Mes anterior',
   'gastos.mes_siguiente': 'Mes siguiente',

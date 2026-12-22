@@ -9,7 +9,7 @@ import { BotonEnlace, Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, 
 import { BuscadorBo } from '../../bo/buscador-bo';
 import { BotonCapa, CajonUrl } from '../../bo/capas-bo';
 import { CifraBo } from '../../bo/cifra-bo';
-import { GraficaMes, SelectorMeses, VacioCorto } from '../../bo/por-mes';
+import { GraficaMes, SelectorMeses } from '../../bo/por-mes';
 import { leerVentana, recortarSerie } from '@/lib/admin/series_mes';
 import { conParams, PestanasBo, uno, type ParamsPagina } from '../../bo/piezas-bo';
 import { gastoPorMes, gastoPorProveedor, leerGastos, leerRfcPropio, resumirGastos, type GastoFila } from '@/lib/backoffice/gastos';
@@ -71,6 +71,9 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
   const ventana = leerVentana(sp.meses);
   const serie = gastos.estado === 'ok' ? recortarSerie(gastoPorMes(gastos.dato, periodo, 12), ventana, (m) => m.totalCent !== null) : null;
   const porProveedor = gastos.estado === 'ok' ? gastoPorProveedor(delMes, t('gastos.sin_proveedor')) : [];
+  const graficaMes = (
+    <GraficaMes titulo={t('gastos.g_por_mes')} formato={mxnEntero} idioma={idioma} t={tb} puntos={serie && serie.map((m) => ({ periodo: m.periodo, barra: m.totalCent === null ? null : m.totalCent / 100 }))} />
+  );
   const conciliables = movs.estado === 'ok' && usados ? movimientosConciliables(movs.dato, usados, 'egreso') : null;
   const opcionesMov = (conciliables ?? []).slice(0, 30).map((m) => ({ id: m.id, etiqueta: `${m.fecha} · ${m.cuentaNombre ?? '—'} · ${mxn(-m.montoCent / 100)}` }));
   const etiquetaMes = etiquetaMesLarga(periodo, idioma);
@@ -123,13 +126,14 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
       {gastos.estado !== 'no_disponible' ? (
         <>
         <SelectorMeses base={BASE} sp={sp} activo={ventana} t={tb} />
-        <Rejilla cols="g21">
-          <GraficaMes titulo={t('gastos.g_por_mes')} formato={mxnEntero} idioma={idioma} t={tb} puntos={serie && serie.map((m) => ({ periodo: m.periodo, barra: m.totalCent === null ? null : m.totalCent / 100 }))} />
-          <Tarjeta titulo={t('gastos.g_por_proveedor')}>
-            {porProveedor.length === 0 ? <VacioCorto titulo={gastos.estado === 'ok' ? t('gastos.g_sin_gastos_mes') : sinLeer} icono={gastos.estado === 'ok' ? 'wallet' : 'alert'} />
-              : <BarrasH filas={porProveedor.slice(0, 6).map((p) => ({ etiqueta: p.etiqueta, valor: p.totalCent / 100 }))} formato={mxnEntero} />}
-          </Tarjeta>
-        </Rejilla>
+        {porProveedor.length === 0 ? graficaMes : (
+          <Rejilla cols="g21">
+            {graficaMes}
+            <Tarjeta titulo={t('gastos.g_por_proveedor')}>
+              <BarrasH filas={porProveedor.slice(0, 6).map((p) => ({ etiqueta: p.etiqueta, valor: p.totalCent / 100 }))} formato={mxnEntero} />
+            </Tarjeta>
+          </Rejilla>
+        )}
         </>
       ) : null}
 

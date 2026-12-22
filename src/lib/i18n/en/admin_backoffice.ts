@@ -529,7 +529,6 @@ export const admin_backoffice: Record<keyof typeof admin_backofficeEs, string> =
   'gastos.g_por_proveedor': 'Spend by supplier this month',
   'gastos.g_sin_captura': 'No expenses entered in these months',
   'gastos.g_sin_dato_detalle': 'The expenses table does not exist in this database yet (migration 1009 not applied).',
-  'gastos.g_sin_gastos_mes': 'No expenses entered this month.',
   'gastos.lista_titulo': 'Expenses of {mes}',
   'gastos.mes_anterior': 'Previous month',
   'gastos.mes_siguiente': 'Next month',
