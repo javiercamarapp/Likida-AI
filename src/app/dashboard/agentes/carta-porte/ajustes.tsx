@@ -29,7 +29,7 @@ export function SubirDocumento({ accion, clientes, tr = trEs }: { accion: Accion
           <CampoArchivo id="cp-archivo" name="archivo" required accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv,.xml,.eml,.txt"
             textoBoton={tr('cartaPorte.documentos.vista.seleccionarArchivo')} etiqueta={tr('cartaPorte.documentos.vista.archivoPdfFotoExcel')} />
         </div>
-        <div className="rv-forma__rejilla">
+        <div className="ag-cuad">
           <CampoSelect id="cp-cliente" name="clienteId" defaultValue="" etiqueta={tr('cartaPorte.documentos.vista.deQueClienteEs')}>
             <option value="">{tr('cartaPorte.documentos.vista.sinIndicar')}</option>
             {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
@@ -153,7 +153,7 @@ export function Exportacion({ configs, acciones, apiSufijo, aprobados, tr = trEs
       {acciones.guardarExport && (
         <Disclosure variante="linea" titulo={tr('cartaPorte.documentos.vista.declararUnFormatoDestino')}>
           <FormaAccion accion={acciones.guardarExport} className="rv-doc__forma">
-            <div className="rv-forma__rejilla">
+            <div className="ag-cuad">
               <CampoTexto id="cp-exp-nombre" name="nombre" required maxLength={80} placeholder={tr('cartaPorte.documentos.vista.clienteDemo')} etiqueta={tr('cartaPorte.documentos.vista.nombreSiYaExiste')} />
               <CampoSelect id="cp-exp-formato" name="formato" defaultValue="csv" etiqueta={tr('cartaPorte.documentos.vista.formato')}>
                 <option value="csv">CSV</option><option value="json">JSON</option>

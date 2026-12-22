@@ -1,6 +1,6 @@
 /* Piezas propias de las pantallas del agente de Peajes (cliente). Solo tokens del sistema; sin style= en el JSX. */
-.rv-pj-sub { margin: 0; font-size: var(--t-small, 12px); color: var(--muted); line-height: 1.45; }
-.rv-pj-nota { margin: 0; font-size: var(--t-micro, 11px); color: var(--muted); line-height: 1.45; }
+.rv-pj-sub { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.rv-pj-nota { margin: 0; font-size: 11px; color: var(--muted); line-height: 1.45; }
 .rv-pj-apagado { color: var(--muted); }
 .rv-pj-malo { color: var(--bad); }
 .rv-pj-tono[data-tono="ok"] { color: var(--ok); }
@@ -20,17 +20,17 @@
 .rv-pj-forma--linea { align-items: center; }
 .rv-pj-acuse { display: grid; gap: 2px; }
 .rv-pj-dialogo { display: grid; gap: 8px; }
-.rv-pj-caja__monto { font-size: var(--t-card, 14px); font-weight: 600; }
-.rv-pj-texto { margin: 4px 0 0; font-size: var(--t-small, 12px); }
-.rv-pj-notas { margin: 0; padding-left: 16px; display: grid; gap: 2px; font-size: var(--t-small, 12px); color: var(--muted); }
+.rv-pj-caja__monto { font-size: 14px; font-weight: 600; }
+.rv-pj-texto { margin: 4px 0 0; font-size: 12px; }
+.rv-pj-notas { margin: 0; padding-left: 16px; display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
 
 /* Tabla de candidatos. */
 .rv-pj-celda { display: grid; gap: 6px; justify-items: start; min-width: 14rem; }
 .rv-pj-que { max-width: 28rem; }
 .rv-pj-total { display: inline-flex; align-items: baseline; gap: 8px; }
-.rv-pj-total__valor { font-size: var(--t-kpi, 26px); font-weight: 600; }
-.rv-pj-rotulo { font-size: var(--t-micro, 11px); font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.rv-pj-paginas { display: flex; align-items: center; gap: 12px; font-size: var(--t-small, 12px); }
+.rv-pj-total__valor { font-size: 26px; font-weight: 600; }
+.rv-pj-rotulo { font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rv-pj-paginas { display: flex; align-items: center; gap: 12px; font-size: 12px; }
 
 /* Reclamación: cierre mensual, seguimiento y revisión. */
 .rv-pj-bloque { display: grid; gap: 12px; }
@@ -43,7 +43,7 @@
 .rv-pj-caja--enlace { color: var(--ink); text-decoration: none; }
 .rv-pj-caja--enlace:hover { background: var(--canvas); }
 .rv-pj-det { display: grid; gap: 8px; }
-.rv-pj-det__cab { cursor: pointer; font-size: var(--t-body, 13px); font-weight: 600; }
+.rv-pj-det__cab { cursor: pointer; font-size: 13px; font-weight: 600; }
 .rv-pj-que--ancho { max-width: 40rem; display: grid; gap: 4px; justify-items: start; }
 
 /* Configuración del conciliador: colores de texto por tono y piezas pequeñas. */
@@ -55,7 +55,7 @@
 .rv-pj-c-marca { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .rv-pj-pill { display: inline-flex; padding: 2px 8px; border-radius: 8px; background: var(--canvas); color: var(--muted); }
 .rv-pj-pill[data-tono="ok"] { color: var(--ok); }
-.rv-pj-codigo { margin: 8px 0 0; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: var(--t-micro, 11px); background: var(--canvas); color: var(--ink); }
+.rv-pj-codigo { margin: 8px 0 0; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 11px; background: var(--canvas); color: var(--ink); }
 .rv-pj-fila[data-apagada] { opacity: .55; }
 .rv-pj-forma--rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); align-items: end; gap: 10px 12px; width: 100%; }
 .rv-pj-forma--rejilla > :last-child { justify-self: start; }
@@ -63,11 +63,6 @@
 /* Cifras de tabla y de texto: numerales tabulares en la tipografía de la interfaz (Rovaq usa monoespaciada solo en los rótulos del menú). */
 .rv-ag-num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 
-/* Rovaq: los bloques de una tabla maestra se apilan a 12 px (el contenedor no los separaba y las tarjetas quedaban pegadas) y el vacío de una tarjeta
-   es una línea sobria (sin caja punteada, 6 px arriba y abajo: el vacío de LineaEstado, 21-dic), no un hueco alto. Se repite en el CSS de cada agente para que lo
-   cargue su ruta (pedido_compartido: llevarlo a esqueletos.css y a EstadoVacio). */
-[data-ui="v2"] .rv-esq--tabla > .rv-esq__tabla { display: grid; gap: var(--sp-gap, 12px); }
-[data-ui="v2"] .rv-tarjeta[data-estado="vacio"] > .rv-tarjeta__cuerpo > .rv-vacio { border: 0; border-radius: 0; padding: 6px 0; max-height: none; }
 .rv-pj-forma-pila { display: grid; gap: 10px; width: 100%; }
 .rv-pj-forma--rejilla { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 /* ── Pestañas de Peajes (prototipo). Solo tokens de proto.css. ── */

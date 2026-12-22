@@ -23,7 +23,6 @@ import {
   Boton,AvisoCompacto, CampoFecha, CampoSelect, CampoTexto, type ColumnaBase, Disclosure, EstadoVacio, FilaTarjetas, FormaConAviso, Icono, PantallaAgente, type PropsCifra, type ResultadoAccion, StatusChip, TablaBase, Tarjeta,
 } from '@/app/dashboard/agentes/piezas';
 import { CajonConfigFiscal } from '../contador/cajon-config';
-import './descarga-sat.css';
 
 /**
  * DESCARGA DEL SAT (0231) — la pantalla del contralor.

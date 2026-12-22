@@ -1,18 +1,17 @@
 /* Carta Porte en automático · archivo propio de las pantallas del agente. Solo tokens del sistema; sin style=. */
-.rv-cp__nota { margin: 0; font-size: var(--t-small, 12px); color: var(--muted); line-height: 1.5; }
+.rv-cp__nota { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
 .rv-cp__nota[data-tono="warn"] { color: var(--warn); }
 .rv-cp__nota[data-tono="faint"] { color: var(--faint); }
 .rv-cp__nota strong { color: var(--ink); font-weight: 600; }
-.rv-cp__enlace { font-size: var(--t-small, 12px); font-weight: 500; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.rv-cp__enlace { font-size: 12px; font-weight: 500; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .rv-cp__enlace:hover { text-decoration-thickness: 2px; }
 .rv-cp__pila { display: grid; gap: 10px; }
-.rv-cp__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: var(--t-small, 12px); }
-.rv-cp__frase { margin: 0; font-size: var(--t-small, 12px); font-weight: 500; color: var(--ink); }
-.rv-cp__fila { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.rv-cp__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12px; }
+.rv-cp__frase { margin: 0; font-size: 12px; font-weight: 500; color: var(--ink); }
 .rv-cp__acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .rv-cp__form { display: grid; gap: 12px; max-width: 520px; }
 .rv-cp__cuad { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: end; }
-.rv-cp__error { font-size: var(--t-small, 12px); color: var(--bad); }
+.rv-cp__error { font-size: 12px; color: var(--bad); }
 .rv-cp__tenue { color: var(--muted); font-weight: 400; }
 .rv-cp__filas { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .rv-cp__bloque { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
@@ -21,16 +20,10 @@
 /* Cifras de tabla y de texto: numerales tabulares en la tipografía de la interfaz (Rovaq usa monoespaciada solo en los rótulos del menú). */
 .rv-ag-num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 
-/* Rovaq: los bloques de una tabla maestra se apilan a 12 px (el contenedor no los separaba y las tarjetas quedaban pegadas) y el vacío de una tarjeta
-   es una línea sobria (sin caja punteada, 6 px arriba y abajo: el vacío de LineaEstado, 21-dic), no un hueco alto. Se repite en el CSS de cada agente para que lo
-   cargue su ruta (pedido_compartido: llevarlo a esqueletos.css y a EstadoVacio). */
-[data-ui="v2"] .rv-esq--tabla > .rv-esq__tabla { display: grid; gap: var(--sp-gap, 12px); }
-[data-ui="v2"] .rv-tarjeta[data-estado="vacio"] > .rv-tarjeta__cuerpo > .rv-vacio { border: 0; border-radius: 0; padding: 6px 0; max-height: none; }
-
 /* Botones del ancho de su contenido (32 px), alineados al pie de la sección: dentro de una pila (grid) un botón se estiraba a todo el ancho. */
 .rv-cp__pila > .rv-btn, .rv-cp__pila > button[type="submit"], .rv-cp__bloque .rv-cp__pila > .rv-btn { justify-self: start; width: auto; }
 /* Rediseño estilo Skipper: un aviso es UNA línea gris con un punto de señal (el color solo en el punto, nunca de fondo). */
-.rv-cp__linea { margin: 0; font-size: var(--t-small, 12px); color: var(--muted); line-height: 1.5; }
+.rv-cp__linea { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
 p.rv-cp__linea, .rv-cp__linea-cab { display: block; }
 .rv-cp__linea-cab { cursor: pointer; list-style: none; }
 .rv-cp__linea-cab::-webkit-details-marker { display: none; }

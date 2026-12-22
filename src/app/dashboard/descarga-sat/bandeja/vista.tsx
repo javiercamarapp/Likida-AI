@@ -27,7 +27,6 @@ import { FilaComprobante, type ResultadoFila } from './fila';
 import {
   Aviso, AvisoCompacto, BarraPeriodo, BotonEnlace, Chip, EstadoVacio, PantallaAgente, type PropsCifra, Tarjeta,
 } from '@/app/dashboard/agentes/piezas';
-import '../descarga-sat.css';
 
 /**
  * LA BANDEJA DE CONCILIACIÓN DEL SAT (0243) — donde el contralor decide.
