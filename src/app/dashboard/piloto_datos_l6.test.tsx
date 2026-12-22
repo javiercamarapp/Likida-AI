@@ -20,6 +20,8 @@ const v = (n: number, extra: Partial<FilaRegistroViaje> = {}): FilaRegistroViaje
 });
 const conteos = { total: 120, abiertos: 10, enCuadre: 3, liquidados: 100, escalados: 1 };
 const importar = async () => null;
+/** El texto de cada cifra grande, sin sus etiquetas. */
+const cifras = (h: string) => h.split('class="kpi-v"').slice(1).map((t) => t.slice(t.indexOf('>') + 1, t.indexOf('</b>')).replace(/<[^>]*>/g, ''));
 const pintarViajes = (o: Partial<Parameters<typeof VistaViajes>[0]> = {}) => renderToStaticMarkup(
   <VistaViajes filas={[v(1), v(2, { origen: null, destino: null, operadorNombre: null, unidadEco: null, fechaInicio: null, comprobado: null, diferencia: null, liqId: null, estatus: 'abierto' })]}
     filtro="todos" conteos={conteos} sufijo="?tenant=T1" importar={importar} puedeImportar verDinero q="" cursor={null} siguiente={null} hayMas={false} porPagina={50} porRevisar={{ tipo: 'huerfanos', n: 1, href: null }} puedeCrear ficha={null} destinos={{ cartaPorte: null, peajes: null, despacho: null }} {...o} />,
@@ -234,10 +236,10 @@ describe('Honestidad del dato: un conteo caído nunca es 0', () => {
   it('Viajes: si no se pudieron leer los conteos, cada tarjeta lo dice y ninguna pinta un 0', () => {
     const h = pintarViajes({ conteos: caidos, porRevisar: { tipo: 'huerfanos', n: null, href: null } });
     expect(h.match(/sin dato/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
-    expect(h).not.toMatch(/class="kpi-v"[^>]*>(?:<[^>]+>)*0</);
+    expect(cifras(h).some((c) => /^0+$/.test(c))).toBe(false);
   });
   it('un cero MEDIDO sí se pinta como 0 (la fuente lo dijo)', () => {
-    expect(pintarViajes({ conteos: { ...conteos, abiertos: 0 } })).toMatch(/class="kpi-v"[^>]*>(?:<[^>]+>)*0</);
+    expect(cifras(pintarViajes({ conteos: { ...conteos, abiertos: 0 } })).some((c) => /^0+$/.test(c))).toBe(true);
   });
 });
 

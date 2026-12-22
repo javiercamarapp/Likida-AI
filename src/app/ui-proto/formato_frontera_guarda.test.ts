@@ -16,7 +16,15 @@ function archivos(dir: string, salida: string[] = []): string[] {
   }
   return salida;
 }
-export const esCliente = (src: string) => /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*['"]use client['"]/.test(src);
+export const esCliente = (src: string) => {
+  let s = src.trimStart();
+  while (s.startsWith('//') || s.startsWith('/*')) {
+    const fin = s.startsWith('//') ? s.indexOf('\n') + 1 : s.indexOf('*/') + 2;
+    if (fin < 2) return false;
+    s = s.slice(fin).trimStart();
+  }
+  return s.startsWith("'use client'") || s.startsWith('"use client"');
+};
 /** Props `formato*` declaradas como función: `formato?: (v: number) => string`. */
 export const formatosFuncion = (src: string) => [...src.matchAll(/\bformato\w*\??:\s*\([^)]*\)\s*=>/g)].map((m) => m[0]);
 

@@ -286,12 +286,16 @@ describe('la comisión tiene UNA fuente', () => {
     // regla se pinta — las páginas quedaron en puro gate (convención de
     // inicio-contenido.tsx para poder montarlas en preview sin sesión).
     for (const ruta of ['../../app/admin/vendedores/consola-vendedores.tsx', '../../app/admin/back-office/comisiones/page.tsx', '../../app/vendedor/panel-vendedor.tsx']) {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- fuente del propio repo
       const src = readFileSync(fileURLToPath(new URL(ruta, import.meta.url)), 'utf8');
       expect(src, `${ruta} no debe teclear la comisión a mano`).not.toMatch(/50\s*%|20\s*%/);
     }
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- fuente del propio repo
     const panel = readFileSync(fileURLToPath(new URL('../../app/vendedor/panel-vendedor.tsx', import.meta.url)), 'utf8');
-    expect(panel).toMatch(/reglaComision\(\)/);
+    expect(panel).toMatch(/COMISION_PRIMER_MES \* 100/);
+    expect(panel).toMatch(/COMISION_RECURRENTE \* 100/);
     // Comisiones enseña la regla VIGENTE que lee el backend.
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- fuente del propio repo
     const comisiones = readFileSync(fileURLToPath(new URL('../../app/admin/back-office/comisiones/page.tsx', import.meta.url)), 'utf8');
     expect(comisiones).toMatch(/leerReglasVigentes\(\)/);
   });

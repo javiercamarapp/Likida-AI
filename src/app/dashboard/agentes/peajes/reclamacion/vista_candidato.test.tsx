@@ -79,7 +79,8 @@ describe('sin candidato (flota sin perfil): todo igual que hoy', () => {
 });
 
 describe('cableado en la página', () => {
-  const leer = (f: string) => readFileSync(join(process.cwd(), 'src/app/dashboard/agentes/peajes/reclamacion', f), 'utf8');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- fuente del propio repo
+const leer = (f: string) => readFileSync(join(process.cwd(), 'src/app/dashboard/agentes/peajes/reclamacion', f), 'utf8');
   const src = leer('pestana.tsx');
   const acciones = leer('acciones.ts');
   it('con superficie completa el reporte es el de siempre; con perfil se arma restringido y se pasa `candidato` a la vista', () => {

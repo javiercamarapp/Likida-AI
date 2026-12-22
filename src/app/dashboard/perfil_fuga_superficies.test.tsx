@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderToStaticMarkup, renderToReadableStream } from 'react-dom/server';
+import { renderToReadableStream } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 

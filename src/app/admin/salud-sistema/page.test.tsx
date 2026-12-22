@@ -197,7 +197,8 @@ it('la disponibilidad de 30 días sale de las muestras guardadas; sin muestras d
   const html = await renderizar();
   expect(html).toMatch(/99[.,]50?\s?%/);
   expect(html).toContain('sin dato');
-  expect(html).not.toMatch(/>0(\.0+)?\s?%</);
+  expect(html.replace(/\s/g, "")).not.toContain(">0%<");
+  expect(html.replace(/\s/g, "")).not.toContain(">0.0%<");
 });
 
 it('una tarea que no late sube al principio; sin lectura del pulso lo dice', async () => {

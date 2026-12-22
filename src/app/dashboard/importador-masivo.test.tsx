@@ -29,7 +29,7 @@ describe('ImportadorMasivo — los tres tiempos', () => {
     expect(decodeURIComponent(/href="data:text\/csv;charset=utf-8,([^"]+)"/.exec(html)![1])).toBe('﻿nombre,telefono\r\n');
     // La etiqueta sigue ahí (nombre accesible del input) pero oculta con la clase `sr` del campo de archivo del sistema, que además
     // muestra el botón y el nombre elegido; el input real conserva id y `accept`.
-    expect(html).toMatch(/<label[^>]*for="archivo-operadores"[^>]*class="(?:[^"]* )?sr"/);
+    expect(html).toMatch(/<label[^>]*for="archivo-operadores"[^>]*class="[^"]*\bsr"/);
     expect(html).toContain('type="file"');
     expect(html).toContain('Sin archivo seleccionado');
     expect(html).toContain('accept=".csv,.xlsx,.xls"');

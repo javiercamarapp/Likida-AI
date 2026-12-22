@@ -22,7 +22,6 @@ import {
   Activity,
   Headset,
   UserCog,
-  Landmark,
 } from 'lucide-react';
 
 /**

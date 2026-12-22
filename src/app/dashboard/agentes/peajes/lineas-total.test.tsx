@@ -19,7 +19,6 @@ const pintar = (o: Partial<Parameters<typeof VistaAgentePeajes>[0]> = {}) => ren
 
 describe('Peajes: cifras medidas del encabezado', () => {
   it('la página pasa el total medido de la cola, no el largo de la muestra', () => {
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- fuente del propio repo
     const src = readFileSync(join(process.cwd(), 'src/app/dashboard/agentes/peajes/page.tsx'), 'utf8');
     expect(src).toMatch(/colaTickets=\{[^}]*cola\??\.total/);
     expect(src).not.toMatch(/colaTickets=\{[^}]*\.length/);
