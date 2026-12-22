@@ -7,11 +7,11 @@ import { Download, FileUp } from 'lucide-react';
 import { numero } from '@/lib/formato';
 import { validarArchivoElegido } from '@/lib/http/subidas_formulario';
 import type { ResultadoImportacionUI } from '@/lib/likida/importacion/resultado_ui';
-import { DialogoConfirmar } from '../admin/ui/confirmar';
-import { useNotificar } from '../admin/ui/notificaciones';
-import { AvisoResultado } from '../admin/ui/aviso-resultado';
-import { Aviso, Boton, BotonEnlace, CampoArchivo, Casilla, Icono, InfoTip, TablaBase, Tarjeta, type ColumnaBase } from '@/app/ui-v2/componentes';
-import type { InfoClave } from '@/app/ui-v2/info-catalogo';
+import {
+  Aviso, AvisoResultado, Boton, BotonEnlace, CampoArchivo, Casilla, DialogoConfirmar, Icono, TablaBase, Tarjeta, useNotificar, type ColumnaBase,
+} from './agentes/piezas';
+import { infoDe, type InfoClave } from '@/app/ui-v2/info-catalogo';
+import './importador-masivo.css';
 import { useT } from '@/lib/i18n/proveedor';
 import { rico } from '@/lib/i18n/rico';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
@@ -150,34 +150,33 @@ export function ImportadorMasivo({
 
   const tituloCarga = esGps ? t('imp.titulo.gps') : t('imp.titulo.otro', { cosa: sustantivo });
   const rotuloMuestra = estado?.confirmado ? (esGps ? t('imp.muestra.liga_ok') : t('imp.muestra.alta_ok')) : (esGps ? t('imp.muestra.liga') : t('imp.muestra.alta'));
-  const pintores = { strong: (c: React.ReactNode) => <strong>{c}</strong>, enlace: (c: React.ReactNode) => <Link href={hrefPatios} className="underline">{c}</Link> };
+  const pintores = { strong: (c: React.ReactNode) => <strong>{c}</strong>, enlace: (c: React.ReactNode) => <Link href={hrefPatios} className="ag-enlace">{c}</Link> };
 
   return (
-    <div id="importar">
+    <div id="importar" className="imp">
       <Tarjeta titulo={tituloCarga} info="importador.carga">
-        <p className="text-[12px] text-[var(--muted)]">
+        <p className="muted sm">
           {rico(t(esGps ? 'imp.intro.gps' : 'imp.intro.alta'), pintores)}
         </p>
 
-        <ol className="mt-3 space-y-3 text-[13px]">
+        <ol className="imp-pasos">
           <li>
-            <p className="font-medium">{t('imp.paso1')}</p>
-            <p className="text-[12px] text-[var(--muted)]">{columnas}</p>
+            <p className="ag-medio">{t('imp.paso1')}</p>
+            <p className="muted sm">{columnas}</p>
             <BotonEnlace
               href={`data:text/csv;charset=utf-8,${encodeURIComponent(plantillaCsv)}`} download={archivoPlantilla}
-              tamano="sm" className="mt-1.5" icono={<Icono icono={Download} tam={14} />}
+              tamano="sm" icono={<Icono icono={Download} tam={14} />}
             >
               {t('imp.descargar_plantilla')}
             </BotonEnlace>
           </li>
           <li>
-            <p className="font-medium">{t('imp.paso2')}</p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <p className="ag-medio">{t('imp.paso2')}</p>
+            <div className="row imp-archivo">
               <CampoArchivo
                 entradaRef={entrada} id={`archivo-${entidad}`} accept=".csv,.xlsx,.xls"
                 etiqueta={t('imp.archivo_etq', { cosa: sustantivo })} etiquetaOculta nombreArchivo={archivo?.name ?? ''}
                 onChange={(e) => { validarArchivoElegido(e.currentTarget); setArchivo(e.currentTarget.files?.[0] ?? null); }}
-                className="min-w-0 flex-1 basis-64"
               />
               <Boton
                 onClick={() => enviar('previsualizar')} disabled={!archivo} loading={pendiente}
@@ -186,7 +185,7 @@ export function ImportadorMasivo({
                 {pendiente ? t('imp.revisando') : t('imp.revisar')}
               </Boton>
             </div>
-            <p className="mt-1.5 text-[11px] text-[var(--faint)]">
+            <p className="ag-micro">
               {t('imp.limite', { mb: MAX_MB, n: numero(tope) })} {esGps ? t('imp.limite.gps') : patioDelJefe
                 ? rico(t('imp.limite.patio', { patio: patioDelJefe }), pintores)
                 : rico(t('imp.limite.columna'), pintores)}
@@ -194,17 +193,17 @@ export function ImportadorMasivo({
           </li>
         </ol>
 
-        <div aria-live="polite" className="mt-3 space-y-3">
+        <div aria-live="polite" className="ag-pila">
           {estado?.error && <AvisoResultado estado={{ ok: false, error: estado.error }} />}
 
           {estado && (!estado.error || estado.leidas > 0) && estado.huella !== '' && (
-            <div className="space-y-3">
-              <p className="text-[12px] text-[var(--muted)]">
-                {rico(t('imp.arch.linea', { archivo: estado.archivo, n: numero(estado.leidas) }), { strong: (c) => <strong className="text-[var(--ink2)]">{c}</strong> })}
+            <div className="ag-pila">
+              <p className="muted sm">
+                {rico(t('imp.arch.linea', { archivo: estado.archivo, n: numero(estado.leidas) }), { strong: (c) => <strong>{c}</strong> })}
                 {estado.confirmado ? t('imp.arch.confirmada') : revisado ? t('imp.arch.revisado') : ''}
               </p>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="kpis k3 imp-cifras">
                 <Cifra info="importador.nuevas" titulo={estado.confirmado ? (esGps ? t('imp.cifra.liga_ok') : t('imp.cifra.alta_ok')) : (esGps ? t('imp.cifra.liga') : t('imp.cifra.alta'))} valor={estado.nuevas} tono={estado.nuevas > 0 ? 'ok' : undefined} />
                 <Cifra info="importador.ya_estaban" titulo={t('imp.cifra.ya')} valor={estado.yaEstaban} nota={t('imp.cifra.ya_nota')} />
                 <Cifra info="importador.con_problema" titulo={t('imp.cifra.problema')} valor={estado.conProblema} tono={estado.conProblema > 0 ? 'bad' : undefined} nota={t('imp.cifra.problema_nota')} />
@@ -232,15 +231,15 @@ export function ImportadorMasivo({
 
               {estado.muestra.length > 0 && (
                 <TablaBase
-                  etiqueta={rotuloMuestra} densa altoMaximo={false}
+                  etiqueta={rotuloMuestra}
                   columnas={columnasMuestra(t)} filas={estado.muestra} idFila={(m) => String(m.fila)}
                 />
               )}
 
               {estado.problemas.length > 0 && (
                 <div>
-                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-[12px] font-medium text-[var(--bad)]">
+                  <div className="ag-fila">
+                    <p className="ag-error">
                       {tp('imp.prob.titulo', estado.conProblema, { n: numero(estado.conProblema) })}
                     </p>
                     {hrefErrores && (
@@ -250,11 +249,11 @@ export function ImportadorMasivo({
                     )}
                   </div>
                   <TablaBase
-                    etiqueta={t('imp.prob.tabla')} densa
+                    etiqueta={t('imp.prob.tabla')}
                     columnas={columnasProblemas(t)} filas={estado.problemas} idFila={(p) => `${p.fila}-${p.motivo}`}
                   />
                   {estado.conProblema > estado.problemas.length && (
-                    <p className="mt-1 text-[11px] text-[var(--faint)]">
+                    <p className="ag-micro">
                       {t('imp.prob.muestra', { a: numero(estado.problemas.length), b: numero(estado.conProblema) })}
                     </p>
                   )}
@@ -264,12 +263,12 @@ export function ImportadorMasivo({
               {estado.confirmado && estado.invitacion && (
                 <Aviso tono={estado.invitacion.error || estado.invitacion.fallidas.length > 0 ? 'warn' : 'ok'}>
                   <strong>{t('imp.inv.titulo', { n: numero(estado.invitacion.enviadas) })}</strong>
-                  {estado.invitacion.error && <span className="block">{estado.invitacion.error}</span>}
+                  {estado.invitacion.error && <span className="ag-sub-linea">{estado.invitacion.error}</span>}
                   {estado.invitacion.fallidas.slice(0, 10).map((f) => (
-                    <span key={f.nombre + f.motivo} className="block">{f.nombre}: {f.motivo}</span>
+                    <span key={f.nombre + f.motivo} className="ag-sub-linea">{f.nombre}: {f.motivo}</span>
                   ))}
                   {estado.invitacion.pendientesRestantes > 0 && (
-                    <span className="block">
+                    <span className="ag-sub-linea">
                       {t('imp.inv.quedan', { n: numero(estado.invitacion.pendientesRestantes) })}
                     </span>
                   )}
@@ -277,7 +276,7 @@ export function ImportadorMasivo({
               )}
 
               {puedeConfirmar && (
-                <div className="space-y-2 border-t border-[var(--line)] pt-3">
+                <div className="imp-confirmar">
                   {ofrecerInvitacion && (
                     <Casilla
                       checked={invitar} onChange={(e) => setInvitar(e.target.checked)}
@@ -318,24 +317,23 @@ type FilaMuestra = ResultadoImportacionUI['muestra'][number];
 type FilaProblema = ResultadoImportacionUI['problemas'][number];
 
 const columnasMuestra = (t: TrDe<'dashboard_b'>): readonly ColumnaBase<FilaMuestra>[] => [
-  { id: 'fila', titulo: t('imp.col.fila'), celda: (m) => <span className="tabular text-[var(--faint)]">{t('imp.col.fila_n', { n: m.fila })}</span> },
-  { id: 'titulo', titulo: t('imp.col.registro'), principal: true, celda: (m) => <span className="font-medium">{m.titulo}</span> },
-  { id: 'detalle', titulo: t('imp.col.detalle'), celda: (m) => <span className="text-[var(--muted)]">{m.detalle}</span> },
+  { id: 'fila', titulo: t('imp.col.fila'), celda: (m) => <span className="ag-num muted">{t('imp.col.fila_n', { n: m.fila })}</span> },
+  { id: 'titulo', titulo: t('imp.col.registro'), principal: true, celda: (m) => <span className="ag-medio">{m.titulo}</span> },
+  { id: 'detalle', titulo: t('imp.col.detalle'), celda: (m) => <span className="muted">{m.detalle}</span> },
 ];
 
 const columnasProblemas = (t: TrDe<'dashboard_b'>): readonly ColumnaBase<FilaProblema>[] => [
-  { id: 'fila', titulo: t('imp.col.fila'), celda: (p) => <span className="tabular text-[var(--muted)]">{p.fila}</span> },
+  { id: 'fila', titulo: t('imp.col.fila'), celda: (p) => <span className="ag-num muted">{p.fila}</span> },
   { id: 'motivo', titulo: t('imp.col.motivo'), celda: (p) => p.motivo },
 ];
 
-const COLOR_CIFRA = { ok: 'text-[var(--ok)]', bad: 'text-[var(--bad)]' } as const;
-
 function Cifra({ titulo, valor, nota, tono, info }: { titulo: string; valor: number; nota?: string; tono?: 'ok' | 'bad'; info: InfoClave }) {
+  const ayuda = infoDe(info);
   return (
-    <div className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] px-3 py-2">
-      <p className="flex items-center gap-1 text-[11px] text-[var(--muted)]">{titulo}<InfoTip clave={info} /></p>
-      <p className={`font-display text-[20px] font-semibold tabular ${tono ? COLOR_CIFRA[tono] : 'text-[var(--ink)]'}`}>{numero(valor)}</p>
-      {nota && <p className="text-[11px] text-[var(--faint)]">{nota}</p>}
+    <div className="kpi" title={`${ayuda.titulo}: ${ayuda.queEs}`}>
+      <p className="kpi-l">{titulo}</p>
+      <p className="kpi-v" data-tono={tono}>{numero(valor)}</p>
+      {nota && <p className="kpi-s">{nota}</p>}
     </div>
   );
 }

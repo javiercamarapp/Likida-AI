@@ -1,0 +1,14 @@
+/* Carga masiva (operadores, unidades, GPS): solo lo que `ui-proto/proto.css` no trae. */
+.imp-pasos{margin:0;padding-left:20px;display:grid;gap:14px;font-size:14px}
+.imp-pasos>li>*+*{margin-top:6px}
+.imp-pasos>li::marker{color:var(--muted);font-weight:650}
+.imp-archivo{flex-wrap:wrap}
+.imp-archivo>.fld{margin:0;flex:1 1 220px;min-width:0}
+.imp-cifras.kpis{grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));margin:0}
+.imp-cifras .kpi-v[data-tono=ok]{color:var(--ok)}
+.imp-cifras .kpi-v[data-tono=bad]{color:var(--bad)}
+.imp-confirmar{display:grid;gap:10px;justify-items:start;border-top:1px solid var(--line);padding-top:12px}
+/* Dentro del cajón el título ya está arriba: sin tarjeta dentro de tarjeta. */
+.sk-capa .imp>.card{border:0;box-shadow:none;background:none;padding:0;border-radius:0}
+.sk-capa .imp>.card>.card-h{display:none}
+.sk-capa .imp>.card>.card-b{padding:0}

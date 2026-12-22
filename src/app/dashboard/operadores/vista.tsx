@@ -79,14 +79,11 @@ export function AccionesOperadores({ tr = TR_OPERACION_ES, patios, patioDelJefe,
   return (
     <>
       <BotonCajon id="carga" titulo={t('op.carga.titulo')} disparador={t('op.carga.titulo')} tamano="md">
-        {/* El importador es compartido con Unidades y GPS: conserva sus piezas, así que lleva su envoltura. */}
-        <div data-ui="v2" className="tema-neutro sk-legado">
-          <ImportadorMasivo
-            entidad="operadores" accion={cargarOperadores} plantillaCsv={plantillaCsv} archivoPlantilla="plantilla-operadores.csv"
-            columnas={sinWhatsApp ? t('op.carga.cols.sinwa') : t('op.carga.cols.wa')}
-            hrefPatios={hrefPatios} ofrecerInvitacion patioDelJefe={patioDelJefe} tope={2_000}
-          />
-        </div>
+        <ImportadorMasivo
+          entidad="operadores" accion={cargarOperadores} plantillaCsv={plantillaCsv} archivoPlantilla="plantilla-operadores.csv"
+          columnas={sinWhatsApp ? t('op.carga.cols.sinwa') : t('op.carga.cols.wa')}
+          hrefPatios={hrefPatios} ofrecerInvitacion patioDelJefe={patioDelJefe} tope={2_000}
+        />
       </BotonCajon>
       <BotonCajon id="alta" titulo={t('op.alta.titulo')} disparador={t('op.alta.titulo')} variante="primary" tamano="md">
         <p className="muted sm">{t('op.alta.nota')}</p>
