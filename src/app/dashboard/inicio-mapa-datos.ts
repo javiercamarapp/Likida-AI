@@ -2,6 +2,8 @@ import { acotada } from '@/lib/likida/presupuesto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getUltimasPosiciones, type UltimaPosicion } from '@/lib/likida/comercial';
 import { resolverCiudad } from '@/lib/likida/geo/ciudades';
+import { senalDePosicion, tieneSenal, type NivelFrescura } from '@/lib/likida/orquestador/enganche_gps';
+import { posicionesDeGps } from '@/lib/likida/orquestador/tablero_viajes';
 import { haversineM } from '@/lib/likida/peajes/geo';
 import { logger } from '@/lib/logger';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
@@ -27,8 +29,11 @@ export interface ViajeAbierto {
   destino: string | null;
 }
 
+export interface SenalUnidad { frescura: NivelFrescura; medidaEn: string }
+
 export type DatosMapaInicio =
-  | { estado: 'ok'; camiones: CamionEnMapa[]; rutas: RutaEnMapa[]; conUnidad: number; /** Avance estimado (0-100) por id de viaje; sin entrada = sin dato. */ avance: Record<string, number> }
+  | { estado: 'ok'; camiones: CamionEnMapa[]; rutas: RutaEnMapa[]; conUnidad: number; /** Avance estimado (0-100) por id de viaje; sin entrada = sin dato. */ avance: Record<string, number>;
+    /** Señal GPS por unidad, con el clasificador de Viajes en vivo; sin entrada = sin posición de GPS. */ senal: Record<string, SenalUnidad>; /** Unidades en ruta con señal (la obsoleta no cuenta). */ conSenal: number }
   | { estado: 'error' };
 
 /** «hace 12 min» / «hace 3 h»: la antigüedad de la posición, calculada en el servidor. */
@@ -80,6 +85,17 @@ export function armarMapaInicio(viajes: readonly ViajeAbierto[], posiciones: rea
   return { camiones, rutas, avance };
 }
 
+/** La señal GPS de cada unidad en ruta (pura): las mismas posiciones (sin pines de WhatsApp) y el mismo clasificador que Viajes en vivo. */
+export function senalDeUnidades(viajes: readonly ViajeAbierto[], posiciones: readonly UltimaPosicion[], ahora: number): { senal: Record<string, SenalUnidad>; conSenal: number } {
+  const gps = posicionesDeGps(posiciones);
+  const senal: Record<string, SenalUnidad> = {};
+  for (const { unidadId } of viajes) {
+    const p = gps.get(unidadId);
+    if (p) senal[unidadId] = { frescura: senalDePosicion(p.medidaEn, ahora).frescura, medidaEn: p.medidaEn };
+  }
+  return { senal, conSenal: Object.values(senal).filter((s) => tieneSenal(s.frescura)).length };
+}
+
 /** Viajes abiertos CON unidad de la flota, del más reciente al más viejo. Lanza si la base falla. */
 async function viajesAbiertosConUnidad(tenantId: string): Promise<ViajeAbierto[]> {
   const { data, error } = await acotada(supabaseAdmin()
@@ -106,9 +122,9 @@ export async function leerMapaInicio(tenantId: string, ahora: number, idioma: Id
   if (!tenantId) return { estado: 'error' };
   try {
     const viajes = await viajesAbiertosConUnidad(tenantId);
-    if (viajes.length === 0) return { estado: 'ok', camiones: [], rutas: [], conUnidad: 0, avance: {} };
+    if (viajes.length === 0) return { estado: 'ok', camiones: [], rutas: [], conUnidad: 0, avance: {}, senal: {}, conSenal: 0 };
     const posiciones = await getUltimasPosiciones(tenantId);
-    return { estado: 'ok', ...armarMapaInicio(viajes, posiciones, ahora, idioma), conUnidad: new Set(viajes.map((v) => v.unidadId)).size };
+    return { estado: 'ok', ...armarMapaInicio(viajes, posiciones, ahora, idioma), ...senalDeUnidades(viajes, posiciones, ahora), conUnidad: new Set(viajes.map((v) => v.unidadId)).size };
   } catch (e) {
     logger.warn('inicio.mapa', { tenantId, err: e instanceof Error ? e.message : String(e) });
     return { estado: 'error' };

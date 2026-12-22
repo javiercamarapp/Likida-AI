@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { saludo, ahoraMs } from '@/lib/saludo';
-import { fechaCorta, hoyMx, mxnEntero, numero, porcentaje, TZ_MX, type IdiomaFormato } from '@/lib/formato';
+import { fechaCorta, fechaHoraMx, hoyMx, mxnEntero, numero, porcentaje, TZ_MX, type IdiomaFormato } from '@/lib/formato';
 import { getLiquidadoPorSemana, getViajes, type ViajeRow } from '@/lib/likida/analytics';
 import { getNombreTenant } from '@/lib/likida/repo';
 import { contarAtencion, leerItemsAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
@@ -21,6 +21,7 @@ import { filasAtencion, leerDatosResumen, conSufijo, type FilaAtencion } from '.
 import { leerUltimasCorridas, leerViajesEnCurso } from './inicio-cinco-lectores';
 import { fichasVisiblesInicio, proximamenteDeFicha } from './inicio-agentes-estado';
 import { estadoDeAgente } from './inicio-cinco-modelo';
+import { tieneSenal } from '@/lib/likida/orquestador/enganche_gps';
 import { HORAS_POSICION_VIGENTE, leerMapaInicio, rolVeMapa, type DatosMapaInicio } from './inicio-mapa-datos';
 import { ANCLA_AGENTES, HREF_AGENTES, HREF_VIVO, ICONO_AGENTE } from './marco/menu-dashboard';
 
@@ -48,6 +49,10 @@ async function seguro<R>(f: () => Promise<R>): Promise<R | null> {
   try { return await f(); } catch { return null; }
 }
 
+/** La señal GPS como la nombra Viajes en vivo; «Con señal» es su «En vivo». */
+const ROTULO_SENAL = {
+  en_vivo: { tono: 'ok', clave: 'ini.t.con_senal' }, atrasada: { tono: 'alerta', clave: 'ini.t.atrasada' }, obsoleta: { tono: 'critico', clave: 'ini.t.obsoleta' },
+} as const;
 const ICONO_FILA: Record<FilaAtencion['severidad'], NombreIcono> = { accion: 'alert', atencion: 'clock', info: 'list' };
 
 /** «lunes 21 de diciembre»: la fecha del encabezado, sin coma ni año. */
@@ -146,8 +151,8 @@ export async function InicioProto({
   const cp = d.cartaPorte;
   const cpPorAtender = cp ? cp.total - cp.completas : null;
   const sinConciliar = casetas ? casetas.sinRespaldo + casetas.porVerificar : null;
-  const conPosicion = mapa && mapa.estado === 'ok' ? mapa.camiones.length : null;
-  const sinSenal = mapa && mapa.estado === 'ok' ? mapa.conUnidad - mapa.camiones.length : null;
+  const conPosicion = mapa && mapa.estado === 'ok' ? mapa.conSenal : null;
+  const sinSenal = mapa && mapa.estado === 'ok' ? mapa.conUnidad - mapa.conSenal : null;
   const semanaActual = semanas?.[semanas.length - 1] ?? null;
 
   // ── Encabezado ───────────────────────────────────────────────────────────
@@ -193,15 +198,18 @@ export async function InicioProto({
   );
 
   // ── Viajes en ruta ───────────────────────────────────────────────────────
-  const conSenal = new Set(mapa && mapa.estado === 'ok' ? mapa.camiones.map((c) => c.id) : []);
+  const senal = mapa && mapa.estado === 'ok' ? mapa.senal : {};
   const avance = mapa && mapa.estado === 'ok' ? mapa.avance : {};
-  // Primero los que sí reportan posición: son los que la tabla puede explicar.
+  // Primero los que tienen señal: son los que la tabla puede explicar.
   const abiertos = (viajes ?? []).filter((v: ViajeRow) => v.estatus === 'abierto')
-    .map((v, i) => ({ v, i, s: v.unidadId && conSenal.has(v.unidadId) ? 0 : 1 })).sort((a, b) => a.s - b.s || a.i - b.i).slice(0, FILAS_EN_RUTA).map((x) => x.v);
+    .map((v, i) => ({ v, i, s: v.unidadId && tieneSenal(senal[v.unidadId]?.frescura) ? 0 : 1 })).sort((a, b) => a.s - b.s || a.i - b.i).slice(0, FILAS_EN_RUTA).map((x) => x.v);
   const gps = (v: ViajeRow) => {
     if (!mapa || mapa.estado === 'error') return <SinDato texto={t('ini.sin_dato').toLowerCase()} />;
     if (!v.unidadId) return <Insignia>{t('ini.t.sin_unidad')}</Insignia>;
-    return conSenal.has(v.unidadId) ? <Insignia tono="ok">{t('ini.t.con_senal')}</Insignia> : <Insignia tono="alerta">{t('ini.t.sin_senal')}</Insignia>;
+    const s = senal[v.unidadId];
+    if (!s) return <Insignia tono="alerta">{t('ini.t.sin_senal')}</Insignia>;
+    const r = ROTULO_SENAL[s.frescura];
+    return <span title={t('ini.t.ultima_posicion', { hora: fechaHoraMx(s.medidaEn, idioma) })}><Insignia tono={r.tono}>{t(r.clave)}</Insignia></span>;
   };
   const sd = <SinDato texto={t('ini.sin_dato').toLowerCase()} />;
   const porResolver = (bandeja ?? []).filter((i) => i.estado === 'sin_revisar' || i.estado === 'pendiente').slice(0, FILAS_EN_RUTA);

@@ -4,7 +4,7 @@ import { Boton as BotonProto, BotonEnlace, EncabezadoPagina, Insignia, Tarjeta a
 import { fechaHoraMx, numero, type IdiomaFormato } from '@/lib/formato';
 import { ETIQUETA_DESTINO, type TareaAbierta } from '@/lib/likida/orquestador/escalamiento';
 import { textoAntiguedad, type FilaViaje, type TableroViajes, type TipoExcepcionViaje } from '@/lib/likida/orquestador/tablero_viajes';
-import type { NivelFrescura } from '@/lib/likida/orquestador/enganche_gps';
+import { tieneSenal, type NivelFrescura } from '@/lib/likida/orquestador/enganche_gps';
 import type { TextosMapa } from '@/app/ui-v2/mapa/mapa-tipos';
 import { ActualizarSolo } from './actualizar_solo';
 import { PillSemaforo } from '../viajes/pills';
@@ -189,8 +189,8 @@ export function VistaViajesEnVivo({ tablero, filtros, catalogo, accionUrl, ocult
   const camiones = camionesDelTablero(filas, idioma);
   const masVieja = senalMasVieja(filas);
   const n = typeof totalEnCurso === 'number' ? totalEnCurso : filas.length;
-  // «Sin señal» es de los viajes que el tablero sigue y no traen posición; si el GPS no se pudo leer no se afirma ninguno.
-  const sinSenal = filas.length - camiones.length;
+  // «Sin señal» es de los viajes que el tablero sigue sin posición o con una obsoleta (el mismo criterio del Inicio); si el GPS no se pudo leer no se afirma ninguno.
+  const sinSenal = filas.filter((f) => !tieneSenal(f.posicion?.frescura)).length;
   const vacio = filas.length === 0;
   const sub = vacio && n === 0 && !hayFiltro ? t('vv.sub.vacio') : [
     t('vv.sub.ruta', { n: numero(n, idioma) }),

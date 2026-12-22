@@ -25,3 +25,16 @@ export function nivelDePosicionPorDefecto(minutos: number): NivelFrescura {
 }
 
 export type ClasificadorFrescura = (minutos: number) => NivelFrescura;
+
+/**
+ * Antigüedad y nivel de una posición por su hora de medición: el ÚNICO criterio de «con señal», para Viajes en vivo y el Inicio.
+ * Una fecha ilegible o futura no se maquilla de «en vivo»: cae a obsoleta. `antiguedadMin` = -1 si la hora no se puede leer.
+ */
+export function senalDePosicion(medidaEn: string, ahoraMs: number, clasificar: ClasificadorFrescura = nivelDePosicionPorDefecto): { antiguedadMin: number; frescura: NivelFrescura } {
+  const t = Date.parse(medidaEn);
+  const min = Number.isFinite(t) ? Math.round((ahoraMs - t) / 60_000) : Number.NaN;
+  return { antiguedadMin: Number.isFinite(min) ? Math.max(0, min) : -1, frescura: clasificar(min) };
+}
+
+/** ¿Cuenta como «con señal»? Una posición obsoleta (más de 6 h) o ninguna, no. */
+export const tieneSenal = (frescura: NivelFrescura | null | undefined): boolean => frescura === 'en_vivo' || frescura === 'atrasada';

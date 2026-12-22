@@ -2,7 +2,7 @@ import type { ConfigConductor } from '../conductor/config';
 import type { DatosTablero } from '../conductor/repo_validacion';
 import { armarTablero, type Excepcion, type FilaTablero, type Semaforo } from '../conductor/tablero';
 import { ETIQUETA, type EstadoHito, type TipoHito } from '../conductor/tipos';
-import { nivelDePosicionPorDefecto, type ClasificadorFrescura, type NivelFrescura } from './enganche_gps';
+import { nivelDePosicionPorDefecto, senalDePosicion, type ClasificadorFrescura, type NivelFrescura } from './enganche_gps';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EL TABLERO DE VIAJES EN VIVO — modelo de vista puro (sin I/O).
@@ -97,7 +97,6 @@ export interface EntradaTableroViajes {
   clasificar?: ClasificadorFrescura;
 }
 
-const MS_MIN = 60_000;
 
 function ultimoHitoDe(f: FilaTablero): FilaViaje['ultimoHito'] {
   // El «último» es el más avanzado en la secuencia que ya trae un dato del chofer o de la oficina.
@@ -162,10 +161,7 @@ export function armarTableroViajes(e: EntradaTableroViajes): TableroViajes {
     const pos = v.unidadId && e.posiciones ? e.posiciones.get(v.unidadId) ?? null : null;
     let posicion: FilaViaje['posicion'] = null;
     if (pos) {
-      const t = Date.parse(pos.medidaEn);
-      // Una fecha ilegible o futura no se maquilla de «en vivo»: cae a obsoleta (el clasificador lo hace con NaN/negativos).
-      const antiguedadMin = Number.isFinite(t) ? Math.round((e.ahora.getTime() - t) / MS_MIN) : Number.NaN;
-      posicion = { ...pos, antiguedadMin: Number.isFinite(antiguedadMin) ? Math.max(0, antiguedadMin) : -1, frescura: clasificar(antiguedadMin) };
+      posicion = { ...pos, ...senalDePosicion(pos.medidaEn, e.ahora.getTime(), clasificar) };
     }
 
     const excepciones: ExcepcionViaje[] = (excepcionesPorViaje.get(v.id) ?? []).map((x) => ({
