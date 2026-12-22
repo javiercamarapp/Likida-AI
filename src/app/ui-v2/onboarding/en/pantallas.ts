@@ -55,13 +55,6 @@ export const PANTALLAS_EN: Readonly<Record<string, PantallaEn>> = {
   '/dashboard/viajes-en-vivo': p(
     'Trips in progress with their latest milestone and the truck’s position, and how old it is.',
     'Watch the age of the position', 'An old position is labeled as old. Exceptions appear so a person can handle them.'),
-  '/dashboard/carta-porte': p(
-    'For each trip in progress: whether it needs the Carta Porte complement and what is missing, split by who is responsible.',
-    'What is missing and whose it is', 'Each trip separates what your fleet declares from what the customer must give you. Ask the customer for theirs before the trip.',
-    { accion: a('Declare', 'what is missing', 'Declare what is missing on the trip', 'Enter the trip declaration here, such as the route. Let whoever knows the route do it; Likida does not guess.') }),
-  '/dashboard/carta-porte/documentos': p(
-    'The documents your customers send: the agent reads them and a person reviews and approves them side by side.',
-    'Review side by side', 'On the left the document; on the right what the agent read. Nothing is used until you approve it.'),
   '/dashboard/asistencia': p(
     'Live incidents with their timeline and the intervention buttons. A person can always take over.',
     'Take over when needed', 'The agent helps the driver on the road; you see every step and can step in.'),
@@ -100,21 +93,22 @@ export const PANTALLAS_EN: Readonly<Record<string, PantallaEn>> = {
     'Whom the agent will chase for receipts and whom it cannot, with the reason. It collects receipts, not money.',
     'The reason behind each case', 'If the agent cannot chase someone, it says so and explains why.'),
   '/dashboard/agentes/conductores': p(
-    'The WhatsApp acceptance queue, what the agent sealed and what it understands from what your drivers write.',
-    'The acceptance queue', 'Each trip waits for the driver to accept it. If the driver does not answer, the agent follows up and escalates.'),
+    'Your trips in progress in a single table, most urgent first: their milestone, since when it is due and why it needs attention.',
+    'Open the row that needs attention', 'There you see what the driver answered and what the GPS said. If the trip is not accepted, the agent follows up and tells the dispatcher.'),
   '/dashboard/agentes/vigia': p(
     'It serves your fleet’s customers: classifies, answers with real data and escalates to a person whatever requires it.',
     'Approve with one tap', 'Anything upsetting or unanswered goes up to a person. You answer what the agent must not.'),
   '/dashboard/agentes/peajes': p(
-    'The TAG or wallet statement against the expenses verified by trips, and the status of the toll incentive.',
-    'Upload the statement', 'The agent matches it against the trips. What does not match stays in view, with its match.',
+    'The TAG statement against your trips, in four tabs: reconciliation, exceptions, claims and catalog.',
+    'From exception to claim', 'What does not match shows up as an exception. What you decide to claim moves to claims, with its deadline. Toll booths live in the catalog.',
     { accion: a('Upload', 'the statement', 'Upload the month’s file', 'Once the file is loaded, the agent does the match. Until you upload it, there is nothing to reconcile.') }),
   '/dashboard/agentes/proveedores': p(
     'The inbox where the shop’s XML awaits your decision, and the output that avoids keying it into the ERP by hand.',
     'Decide on each XML', 'Review the shop’s XML and approve or reject it. The output avoids manual entry.'),
   '/dashboard/agentes/carta-porte': p(
-    'On dispatch it runs the legal tree and asks by WhatsApp for what is missing. It prepares and validates; it never stamps.',
-    'What is missing, asked of the driver', 'The agent builds the draft and asks for what is missing. A person reviews it before it goes out.'),
+    'Your customers’ documents and the trips that need Carta Porte, in three tabs: to review, ready and failed.',
+    'Start with what is to review', 'Open a row to see the document next to what the agent read and what is missing. Nothing is sent until someone approves it.',
+    { accion: a('Declare', 'what is missing', 'Declare what is missing on the trip', 'Let whoever knows the route make the declaration; Likida does not guess it.') }),
 
   '/dashboard/conocimiento': p(
     'The regulatory sheets a figure in your settlement depends on, with their verification status at the source.',

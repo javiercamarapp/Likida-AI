@@ -34,7 +34,7 @@ export const CASOS_A: CasosGrupo = {
     titulo: 'Ejemplo: se despacha un viaje sin ruta declarada',
     pasos: [
       { etapa: 'entra', ancla: 'pantalla.titulo', titulo: 'Viaje y documentos del embarque',
-        texto: 'El viaje llega de tu TMS al despacharlo. Los documentos del embarque (PDF, Excel, XML o foto) entran solos por el correo de la flota a la bandeja.' },
+        texto: 'El viaje llega de tu TMS al despacharlo. Los documentos del embarque (PDF, Excel, XML o foto) entran solos por el correo de la flota a «Por revisar».' },
       { etapa: 'procesa', titulo: 'Se arma y se valida el borrador',
         texto: 'El agente corre el árbol legal, arma el borrador del complemento y lo revisa contra lo que el PAC rechazaría seguro. Una clave que no puede verificar se marca así.' },
       { etapa: 'decide', titulo: 'Si falta un dato, pregunta',
@@ -42,20 +42,6 @@ export const CASOS_A: CasosGrupo = {
         persona: 'Quien conoce la ruta responde por WhatsApp. La declaración queda firmada con quién y cuándo.' },
       { etapa: 'sale', titulo: 'Borrador validado, sin timbrar',
         texto: 'Con lo declarado, el viaje queda como necesita complemento o sin él, y el borrador se puede abrir e imprimir. Likida prepara y valida; tu PAC timbra. Likida nunca timbra.' },
-    ],
-  },
-  '/dashboard/carta-porte': {
-    titulo: 'Ejemplo: revisas los viajes antes de salir',
-    pasos: [
-      { etapa: 'entra', ancla: 'pantalla.titulo', titulo: 'Los viajes en curso, ya evaluados',
-        texto: 'Cada viaje en curso entra a la lista con su ruta y lo que la flota y el cliente ya declararon. La lista dice si evalúa solo una parte de los viajes.' },
-      { etapa: 'procesa', titulo: 'Se cuenta qué falta y de quién',
-        texto: 'Por cada viaje se revisan los datos del complemento y se separan los del cliente de los del transportista, porque cada parte responde por lo que aportó.' },
-      { etapa: 'decide', titulo: 'El semáforo dice qué sigue',
-        texto: 'Cada viaje queda como necesita complemento, sin complemento o falta declarar. En falta declarar, el viaje espera una declaración, no una suposición.',
-        persona: 'Quien conoce la ruta declara lo que falta; Likida no lo adivina. Lo del cliente se le pide al cliente.' },
-      { etapa: 'sale', titulo: 'Abres el borrador del viaje',
-        texto: 'El botón Abrir lleva al borrador imprimible de ese viaje, con lo declarado y lo que aún falta. Es un borrador: Likida no timbra el complemento.' },
     ],
   },
   '/dashboard': {

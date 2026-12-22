@@ -82,6 +82,11 @@ export function rutasDePestana(p: Pestana): string[] {
   return [p.href, ...(p.incluye ?? []).map((s) => s.href)];
 }
 
+/** Las que encienden la pestaña: las que ofrece y las fusionadas en ella (`enciende`), que no se ofrecen. */
+export function rutasQueEncienden(p: Pestana): string[] {
+  return [...rutasDePestana(p), ...(p.enciende ?? [])];
+}
+
 /** ¿La ruta abierta es esta ruta o una pantalla bajo ella? `/dashboard` y `/admin` solo en la raíz exacta. */
 function bajo(pathname: string, h: string): boolean {
   return pathname === h || (h !== '/dashboard' && h !== '/admin' && pathname.startsWith(`${h}/`));
@@ -90,7 +95,7 @@ function bajo(pathname: string, h: string): boolean {
 /** La pestaña encendida para la ruta abierta: la de la coincidencia MÁS LARGA entre su ruta y las que cuelgan de ella. */
 export function pestanaActual(pathname: string, pestanas: readonly Pestana[]): Pestana | undefined {
   let mejor: { largo: number; p: Pestana } | undefined;
-  for (const p of pestanas) for (const h of rutasDePestana(p)) {
+  for (const p of pestanas) for (const h of rutasQueEncienden(p)) {
     if (bajo(pathname, h) && (!mejor || h.length > mejor.largo)) mejor = { largo: h.length, p };
   }
   return mejor?.p;
@@ -98,13 +103,13 @@ export function pestanaActual(pathname: string, pestanas: readonly Pestana[]): P
 
 /**
  * ¿Cuál entrada está activa? Devuelve el `href` de la entrada cuyo href o cuya pestaña es el prefijo MÁS LARGO de la ruta
- * (`/dashboard/carta-porte/documentos/abc` activa «Carta Porte» por su pestaña «Documentos», no por la de «Viajes»).
+ * (`/dashboard/carta-porte/documentos/abc` activa «Carta Porte» porque su pestaña la `enciende`).
  * `/dashboard` solo es activo en la raíz exacta.
  */
 export function hrefActivo(pathname: string, menu: MenuV2): string | null {
   let mejor: { largo: number; href: string } | null = null;
   for (const it of todosLosItems(menu)) {
-    for (const h of [it.href, ...(it.pestanas ?? []).flatMap(rutasDePestana)]) {
+    for (const h of [it.href, ...(it.pestanas ?? []).flatMap(rutasQueEncienden)]) {
       if (bajo(pathname, h) && (mejor === null || h.length > mejor.largo)) mejor = { largo: h.length, href: it.href };
     }
   }

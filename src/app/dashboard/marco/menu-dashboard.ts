@@ -1,5 +1,5 @@
 import { ENTRADAS_DASHBOARD, type Entrada, type Item } from '../rutas';
-import { entradaParaRol, rutasDePestana, TITULO_OPERACION } from '../shell/menu-por-perfil';
+import { entradaParaRol, rutasDePestana, rutasQueEncienden, TITULO_OPERACION } from '../shell/menu-por-perfil';
 import { paletaDelDashboard } from '../shell/paleta-datos';
 import { esRolDeAgente, moduloProximamenteDeRuta, rutaProximamente, type AgenteCliente, type PerfilTenant } from '@/lib/auth/visibilidad';
 import type { NombreIcono } from '@/app/ui-proto/iconos';
@@ -58,7 +58,7 @@ export function menuDashboardProto({ rol, perfil = null, proximos = [], sufijo =
     const it = entradaParaRol(e, rol, perfil, proximos);
     if (it) visibles.set(e.clave, { e, it });
   }
-  const rutasDe = (clave: string) => (visibles.get(clave)?.it.pestanas ?? []).flatMap(rutasDePestana);
+  const rutasDe = (clave: string) => (visibles.get(clave)?.it.pestanas ?? []).flatMap(rutasQueEncienden);
 
   const destino = (clave: string, opciones: { nombre?: string; sub?: DestinoMarco['sub'] } = {}): DestinoMarco | null => {
     const v = visibles.get(clave);

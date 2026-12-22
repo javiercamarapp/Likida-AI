@@ -79,10 +79,10 @@ describe('recorrido derivado del menú', () => {
     expect(dueno.pasos.length).toBeLessThanOrEqual(16);
   });
 
-  it('reporta los conteos por rol (cinco agentes): dueño 24 pantallas, encargado 17, contador 8, nómina 3', () => {
+  it('reporta los conteos por rol (cinco agentes): dueño 22 pantallas, encargado 15, contador 8, nómina 3', () => {
     const n = (rol: string) => pantallasDeRecorrido(construirRecorrido(rol, 'cinco_agentes', 'completo')!).length;
-    // El Mapa se fusionó con En vivo (Fase 4c): /dashboard/mapa solo redirige y ya no es una parada del recorrido. 21-dic-2026: +1 por Agentes, y el contador suma el Inicio.
-    expect([n('flota_admin'), n('encargado'), n('contador'), n('nomina')]).toEqual([24, 17, 8, 3]);
+    // El Mapa se fusionó con En vivo (Fase 4c): /dashboard/mapa solo redirige y ya no es una parada del recorrido. 21-dic-2026: +1 por Agentes, y el contador suma el Inicio; -2 por las dos pantallas de Carta Porte fusionadas en la del agente.
+    expect([n('flota_admin'), n('encargado'), n('contador'), n('nomina')]).toEqual([22, 15, 8, 3]);
     for (const rol of ['flota_admin', 'encargado']) expect(pantallasDeRecorrido(construirRecorrido(rol, 'cinco_agentes', 'completo')!).map((p) => p.href)).not.toContain('/dashboard/mapa');
     // Pasos sin contar los saltos de menú: lo que muestra la tarjeta.
     expect(contarPasos(construirRecorrido('flota_admin', 'cinco_agentes', 'completo')!.pasos)).toBeGreaterThan(50);

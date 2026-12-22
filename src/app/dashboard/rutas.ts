@@ -47,6 +47,8 @@ export type Pestana = {
    * y ⌘K las ofrece como «Entrada · nombre». Así «Sin atender» vive dentro de Bandeja y el directorio de emergencias dentro de Ayuda en ruta.
    */
   incluye?: readonly SubRuta[];
+  /** Rutas fusionadas en esta pestaña (redirigen) cuyo prefijo sigue vivo en una ficha o un borrador: la encienden, pero nadie las ofrece. */
+  enciende?: readonly string[];
 };
 /** Una pantalla que cuelga de una pestaña (ver `Pestana.incluye`). */
 export type SubRuta = { href: string; nombre: string };
@@ -269,10 +271,10 @@ export const ENTRADAS_DASHBOARD: readonly Entrada[] = [
     ]),
   ], ['liquidar', 'desglose', 'bitácora', 'nómina', 'liquidación automática', 'choferes', 'huérfanos', 'políticas', 'rfc']),
   entrada('peajes', 'operacion', 'Peajes', Scale, [
-    p('/dashboard/agentes/peajes', 'Conciliación'), p('/dashboard/agentes/peajes/reclamacion', 'Reclamación'), p('/dashboard/agentes/peajes/configuracion', 'Configuración'),
-  ], ['tag', 'telepeaje', 'casetas', 'conciliación de peajes']),
+    p('/dashboard/agentes/peajes', 'Peajes'),
+  ], ['tag', 'telepeaje', 'casetas', 'conciliación de peajes', 'reclamación', 'reclamos', 'excepciones', 'catálogo de casetas']),
   entrada('carta-porte', 'operacion', 'Carta Porte', ScrollText, [
-    p('/dashboard/agentes/carta-porte', 'Panel'), p('/dashboard/carta-porte', 'Viajes'), p('/dashboard/carta-porte/documentos', 'Documentos'),
+    { ...p('/dashboard/agentes/carta-porte', 'Panel'), enciende: ['/dashboard/carta-porte'] },
     p('/dashboard/timbrado', 'Timbrado'), p('/dashboard/agentes/carta-porte/catalogo', 'Catálogo'),
   ], ['cfdi', 'timbrar', 'complemento', 'borrador', 'documentos de clientes', 'carta porte automática']),
   entrada('viajes', 'operacion', 'Viajes', Truck, [
@@ -313,7 +315,8 @@ export const ENTRADAS_DASHBOARD: readonly Entrada[] = [
 export const FUERA_DEL_MENU_CLIENTE: readonly string[] = [
   '/dashboard/contador', '/dashboard/suscripcion', '/dashboard/jornada', '/dashboard/clientes', '/dashboard/convenios', '/dashboard/facturacion',
   '/dashboard/rentabilidad', '/dashboard/cotizaciones', '/dashboard/combustible-casetas', '/dashboard/arranque', '/dashboard/emergencias', '/dashboard/agentes/vigia/sin-atender',
-  '/dashboard/agentes/carta-porte/referencia',
+  '/dashboard/agentes/carta-porte/referencia', '/dashboard/carta-porte', '/dashboard/carta-porte/documentos',
+  '/dashboard/agentes/peajes/reclamacion', '/dashboard/agentes/peajes/configuracion',
 ];
 
 /** Lista plana — punto de extensión del ⌘K de este panel. */
