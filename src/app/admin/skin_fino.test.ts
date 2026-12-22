@@ -25,7 +25,7 @@ describe('/admin: solo el sistema del prototipo', () => {
     expect(m).not.toMatch(/style=\{\{/);
   });
   it('«Cerrar sesión» es un formulario con la server action, armado en el servidor', () => {
-    expect(leer('layout.tsx')).toMatch(/<SalirMarco accion=\{cerrarSesion\} \/>/);
+    expect(leer('layout.tsx')).toMatch(/<SalirMarco accion=\{cerrarSesion\}[^>]*\/>/);
     expect(leer('../ui-proto/marco/salir.tsx')).toMatch(/<form action=\{accion\}>/);
   });
   it('tokens.css no cambia nada fuera de un marco data-ui="v2" (el fondo global solo con :has)', () => {

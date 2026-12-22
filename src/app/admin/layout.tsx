@@ -83,7 +83,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const campana: CampanaMarco = { n: avisos ? avisos.noLeidos : null, href: '/admin/notificaciones', items };
   const flotaVista = flotaActual && flotas ? flotas.find((f) => f.id === flotaActual)?.nombre ?? null : null;
   // «Cerrar sesión»: la server action se arma aquí (servidor) y baja dentro del formulario del marco.
-  const salir = <SalirMarco accion={cerrarSesion} />;
+  const salir = <SalirMarco accion={cerrarSesion} key="salir" />;
 
   return (
     <IdiomaProvider idioma={idiomaDatos.idioma} diccionarios={idiomaDatos.diccionarios}>
@@ -92,7 +92,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           inicio={menu.inicio} grupos={menu.grupos} rail={menu.rail} dock={menu.dock} preguntale={menu.preguntale} buscables={buscables}
           usuario={{ nombre: nombre?.trim() || 'Tu cuenta', iniciales: inicialesDe(nombre), rolEtiqueta: 'Superadmin', flota: flotaVista }}
           ctag={flotaVista ?? 'Back-office'} campana={campana} menuCuenta={menu.menuCuenta} salir={salir}
-          despues={<CopilotoPanel />}
+          despues={<CopilotoPanel key="copiloto" />}
         >
           {children}
         </MarcoProto>
