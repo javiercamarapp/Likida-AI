@@ -58,7 +58,7 @@ beforeEach(() => {
   dobles.leerUpdateInversionistas.mockReset().mockResolvedValue(OK(null));
 });
 
-describe('Reportes · Update a inversionistas', () => {
+describe('Reportes · Actualización a inversionistas', () => {
   it('la puerta va en el render: sin superadmin no se lee nada', async () => {
     dobles.requireSuperadmin.mockRejectedValue(new Error('NEXT_REDIRECT'));
     await expect(BackOfficePage()).rejects.toThrow('NEXT_REDIRECT');
@@ -67,7 +67,7 @@ describe('Reportes · Update a inversionistas', () => {
 
   it('el update a inversionistas se muestra con el orden fijo, se descarga y nunca se envía', async () => {
     const h = await html(vista());
-    expect(h).toContain('Update a inversionistas');
+    expect(h).toContain('Actualización a inversionistas');
     for (const s of ['TL;DR', 'MÉTRICAS', 'CONSTRUIDO', 'APRENDIDO', 'VIENE', 'ASKS', 'GRACIAS']) expect(h, s).toContain(s);
     expect(h.indexOf('TL;DR')).toBeLessThan(h.indexOf('MÉTRICAS'));
     expect(h.indexOf('ASKS')).toBeLessThan(h.indexOf('GRACIAS'));
