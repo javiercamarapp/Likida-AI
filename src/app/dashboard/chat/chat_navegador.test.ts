@@ -184,6 +184,44 @@ describe.skipIf(SIN_NAVEGADOR)('chat · portada y medidas', () => {
     expect(caja!.width).toBeGreaterThan(390 - 2 * (14 + 14 + 1) - 2);
     await p.close();
   }, 30_000);
+
+  it.each([[390, 844], [360, 740]])('%i×%i con avisos abajo: lienzo de 480 px o más, se desplaza la página y nada tapa las sugerencias', async (w, h) => {
+    const p = await abrir(w, h);
+    await p.evaluate(() => {
+      const avisos = document.createElement('div');
+      avisos.id = 'avisos';
+      avisos.setAttribute('style', 'flex:none;height:240px;margin-top:16px');
+      document.querySelector('.sk-view')!.append(avisos);
+    });
+    const medir = () => p.evaluate(() => {
+      const r = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+      const lienzo = r('.rv-chat__agente');
+      return {
+        lienzo: lienzo.height, avisosDebajo: r('#avisos').top >= lienzo.bottom, campoDentro: r('.rv-chat__dock').bottom <= lienzo.bottom,
+        desplaza: document.documentElement.scrollHeight > innerHeight, ancho: document.documentElement.scrollWidth,
+        tapadas: [...document.querySelectorAll('.rv-chat__portada')].filter((e) => e.getBoundingClientRect().bottom > r('.rv-chat__dock').top).length,
+        preguntasVisibles: [...document.querySelectorAll('.rv-chat__q')].filter((e) => e.getBoundingClientRect().bottom <= r('.rv-chat__portada').bottom).length,
+      };
+    });
+    const m = await medir();
+    expect(m).toMatchObject({ avisosDebajo: true, campoDentro: true, desplaza: true, tapadas: 0, preguntasVisibles: 3 });
+    expect(m.lienzo).toBeGreaterThanOrEqual(480);
+    expect(m.ancho).toBeLessThanOrEqual(w);
+    await p.mouse.move(w / 2, 300);
+    await p.mouse.wheel(0, 2000);
+    await expect.poll(() => p.evaluate(() => document.scrollingElement!.scrollTop)).toBeGreaterThan(0);
+    // Con conversación: el alto sigue siendo el del lienzo (no crece con los mensajes) y el hilo se desplaza por dentro.
+    await preguntar(p, 'Prueba');
+    await p.evaluate((fin) => { const f = (window as unknown as { __flujo: { linea: (o: unknown) => void; cerrar: () => void } }).__flujo; f.linea(fin); f.cerrar(); }, FIN_COMPLETO);
+    await p.waitForSelector('[data-tipo="dona"]');
+    const c = await p.evaluate(() => {
+      const hilo = document.querySelector('.rv-chat__hilo')!;
+      return { lienzo: document.querySelector('.rv-chat__agente')!.getBoundingClientRect().height, dentro: hilo.scrollHeight > hilo.clientHeight };
+    });
+    expect(c.lienzo).toBeCloseTo(m.lienzo, 0);
+    expect(c.dentro).toBe(true);
+    await p.close();
+  }, 60_000);
 });
 
 describe.skipIf(SIN_NAVEGADOR)('chat · envío y streaming', () => {

@@ -427,3 +427,18 @@ summary.btn.rv-chat__resumen::marker { content: ""; }
 .rv-chat__briefing-tarjeta { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel2); display: flex; flex-direction: column; gap: 6px; }
 .rv-chat__briefing-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rv-chat__briefing-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ── Teléfono, pantalla completa: el lienzo nunca baja de 480 px. Si no cabe (avisos inferiores, equipos bajos) se desplaza la PÁGINA, con
+   los avisos debajo; si sobra alto, el lienzo lo llena. El panel ⌘J no entra: no lleva `.rv-chat-pagina`. ── */
+@media (max-width: 767.98px) {
+  html:has(.rv-chat-pagina) { height: auto; overflow: visible; overscroll-behavior: auto; }
+  html:has(.rv-chat-pagina) body { height: auto; overflow: hidden auto; overscroll-behavior: auto; }
+  .sk-app .sk-col:has(.rv-chat-pagina) { height: auto; min-height: calc(100dvh - var(--teclado, 0px)); }
+  .rv-chat-pagina { height: auto; }
+  .rv-chat-pagina .rv-chat { --lienzo: 480px; }
+  /* Base fija en `flex`: el alto no depende de cuánto mide la conversación, así el hilo sigue desplazándose por dentro. */
+  .rv-chat-pagina .rv-chat__agente { flex: 1 0 var(--lienzo); min-height: var(--lienzo); }
+  html[data-teclado="abierto"] .rv-chat-pagina .rv-chat { --lienzo: clamp(240px, calc(100dvh - var(--teclado, 0px) - 80px), 480px); }
+  /* Al llegar al tope de las sugerencias o del hilo, el gesto sigue con la página. */
+  .rv-chat-pagina :is(.rv-chat__portada, .rv-chat__hilo) { overscroll-behavior: auto; }
+}
