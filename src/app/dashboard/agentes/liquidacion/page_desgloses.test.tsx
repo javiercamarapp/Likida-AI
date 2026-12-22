@@ -61,6 +61,7 @@ vi.mock('@/lib/likida/liquidacion_externa/reenvio_correo', () => ({ reenviarDesg
 vi.mock('@/lib/likida/liquidacion_externa/importar_archivo', () => ({ importarLiquidacionesDeArchivo: async () => ({}) }));
 vi.mock('@/lib/likida/liquidacion_externa/repo_correo', async (orig) => ({
   ...await orig<typeof import('@/lib/likida/liquidacion_externa/repo_correo')>(),
+  leerEnviosDesde: async () => [],
   leerConfigCorreo: m.leerConfigCorreo,
   listarDesgloses: (...a: unknown[]) => m.listar(...a),
   entregasDe: (...a: unknown[]) => m.entregas(...a),

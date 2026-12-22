@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import '../proto.css';
 import { fechaCorta, fechaHoraMx, numero } from '@/lib/formato';
-import { dinero } from '@/lib/likida/liquidacion_externa/presentacion';
+import { importe } from '@/lib/likida/liquidacion_externa/presentacion';
 import {
   ESTADOS_DECISION, TIPOS_ATENCION, TIPOS_MOTIVO, TOPE_LIBERAR_EN_BLOQUE, esEstadoFinal,
   type EstadoDecision, type FiltroAtencion, type ItemAtencion, type LiberablesSinRegla, type MotivoAtencion, type TipoAtencion, type TipoMotivo,
@@ -60,14 +60,14 @@ export function rotuloTipo(t: TipoAtencion, tx: TAgentes = TR_ES.t): string {
 /** Un motivo en palabras, COMPLETO (con su dato: el neto, los conceptos, el número de empleado…). */
 export function textoMotivo(m: MotivoAtencion, moneda: 'MXN' | 'USD', tx: TAgentes = TR_ES.t, neto: number | null = null): string {
   switch (m.tipo) {
-    case 'neto_negativo': return m.neto !== null ? tx('atn.mot.neto_negativo', { neto: dinero(m.neto, moneda) }) : tx('atn.mot.neto_negativo_sin');
+    case 'neto_negativo': return m.neto !== null ? tx('atn.mot.neto_negativo', { neto: importe(m.neto, moneda) }) : tx('atn.mot.neto_negativo_sin');
     case 'concepto_prohibido': return m.conceptos.length > 0 ? tx('atn.mot.concepto_prohibido', { conceptos: m.conceptos.join(', ') }) : tx('atn.mot.concepto_prohibido_sin');
     case 'tipo_sin_regla': return m.tipoOperador ? tx('atn.mot.tipo_sin_regla', { tipo: m.tipoOperador }) : tx('atn.mot.tipo_sin_regla_sin');
     case 'poliza_provisional': return tx('atn.mot.poliza_provisional');
     case 'sin_poliza': return tx('atn.mot.sin_poliza');
     case 'neto_alto':
       return m.promedio > 0 && neto !== null
-        ? tx('atn.mot.neto_alto', { neto: dinero(neto, moneda), factor: m.factor, promedio: dinero(m.promedio, moneda), previas: m.previas })
+        ? tx('atn.mot.neto_alto', { neto: importe(neto, moneda), factor: m.factor, promedio: importe(m.promedio, moneda), previas: m.previas })
         : tx('atn.mot.neto_alto_sin', { factor: m.factor, previas: m.previas });
     case 'concepto_nuevo': return tx('atn.mot.concepto_nuevo', { conceptos: m.conceptos.join(', ') });
     case 'operador_no_encontrado': {
@@ -204,7 +204,7 @@ function TarjetaItem({ i, hrefDetalle, decidir, tx }: { i: ItemAtencion; hrefDet
           {i.ultima?.nota ? <p className="muted sm">{i.ultima.nota}</p> : null}
         </div>
         <div className="liqp-atn-fin">
-          <span className={i.neto !== null && i.neto < 0 ? 'liqp-atn-neto liqp-neg' : 'liqp-atn-neto'}>{i.neto === null ? '—' : dinero(i.neto, i.moneda)}</span>
+          <span className={i.neto !== null && i.neto < 0 ? 'liqp-atn-neto liqp-neg' : 'liqp-atn-neto'}>{i.neto === null ? '—' : importe(i.neto, i.moneda)}</span>
           <div className="row">
             <BotonEnlace href={hrefDetalle} tam="sm" variante="g">{tx('liqp.atn.ver')}</BotonEnlace>
             {decidir && abierta ? (
@@ -400,7 +400,7 @@ function DetalleLiquidacion({ d, p, tx }: { d: DetalleAtencionLiquidacion; p: Pr
   const extraordinaria = d.extraordinaria.length > 0 || d.marcada;
   const motivos = [...d.motivos, ...d.extraordinaria];
   const renglon = (r: { descripcion: string; monto: number }, clave: string, tipo: string, signo: 1 | -1) => ({
-    clave, celdas: [r.descripcion, <span key="t" className="muted">{tipo}</span>, dinero(signo * r.monto, d.moneda)],
+    clave, celdas: [r.descripcion, <span key="t" className="muted">{tipo}</span>, importe(signo * r.monto, d.moneda)],
   });
   return (
     <>
@@ -434,9 +434,9 @@ function DetalleLiquidacion({ d, p, tx }: { d: DetalleAtencionLiquidacion; p: Pr
             ...d.percepciones.map((r, k) => renglon(r, `p${k}`, tx('liqp.det.percepcion'), 1)),
             ...d.deducciones.map((r, k) => renglon(r, `d${k}`, tx('liqp.det.deduccion'), -1)),
             ...(d.percepciones.length + d.deducciones.length === 0 ? [{ clave: 'nada', celdas: [<span key="s" className="muted">{tx('atn.det.sin_renglones')}</span>, '', ''] }] : []),
-            { clave: 'neto', celdas: [<b key="n">{tx('atn.det.neto')}</b>, '', <b key="m" className={d.neto < 0 ? 'liqp-neg' : undefined}>{dinero(d.neto, d.moneda)}</b>] },
+            { clave: 'neto', celdas: [<b key="n">{tx('atn.det.neto')}</b>, '', <b key="m" className={d.neto < 0 ? 'liqp-neg' : undefined}>{importe(d.neto, d.moneda)}</b>] },
           ]} />
-        <p className="muted sm">{d.descargaUrl ? tx('liqp.det.vigencia', { nombre: d.descargaNombre }) : tx('atn.det.sin_descarga')}</p>
+        <p className="muted sm">{d.descargaUrl ? tx('liqp.det.vigencia', { nombre: d.descargaNombre }) : d.sinArchivo ? tx('liqp.det.sin_archivo') : tx('atn.det.sin_descarga')}</p>
       </section>
       {d.excepciones.length > 0 && (
         <section>

@@ -63,6 +63,8 @@ export interface DetalleDesglose {
   /** ¿La base guarda un PDF de esta liquidación? */
   pdf: boolean;
   descargaUrl: string | null;
+  /** El almacén contestó que el archivo NO existe (no es una falla pasajera: recargar no lo arregla). */
+  sinArchivo?: boolean;
   /** `desglose-<bitacora>.xlsx`, ya saneado. */
   descargaNombre: string;
 }
@@ -102,6 +104,7 @@ export interface EntradaDetalle {
   entregas: EntregaCorreo[];
   excepciones: Excepcion[];
   descargaUrl: string | null;
+  sinArchivo?: boolean;
 }
 
 export function armarDetalle(e: EntradaDetalle): DetalleDesglose {
@@ -152,7 +155,7 @@ export function armarDetalle(e: EntradaDetalle): DetalleDesglose {
     ...conceptos, recibidaEn: liq.creadaEn ?? null, pdf: !!liq.pdfRuta,
     destinatarios, generaciones, enCurso, retenido,
     excepciones: abiertas.map((x) => ({ tipo: x.tipo, desde: x.primeraVez, ...(x.detalle && typeof x.detalle.motivo === 'string' ? { detalle: { motivo: x.detalle.motivo } } : {}) })),
-    descargaUrl: e.descargaUrl, descargaNombre: nombreDescarga(bitacoraVisible(desglose)),
+    descargaUrl: e.descargaUrl, ...(e.sinArchivo ? { sinArchivo: true } : {}), descargaNombre: nombreDescarga(bitacoraVisible(desglose)),
   };
 }
 
@@ -183,14 +186,16 @@ export async function cargarDetalle(tenantId: string, id: string): Promise<Lectu
     const conArchivo = [...ent.valor].filter((x) => x.xlsxRuta).sort((a, b) => b.generacion - a.generacion)[0];
     const ruta = conArchivo?.xlsxRuta ?? rc.rutaXlsxDesglose(tenantId, liq.claveExterna, liq.huella);
     let descargaUrl: string | null = null;
+    let sinArchivo = false;
     try {
       descargaUrl = await rc.firmarXlsx(tenantId, ruta, DIA_SEG, nombreDescarga(bitacoraVisible(cab.valor)));
-    } catch {
+    } catch (e) {
       descargaUrl = null;
+      sinArchivo = rc.esArchivoInexistente(e);
     }
     // Los nombres legibles son un agregado: si la configuración no se lee, el detalle sigue con los nombres del sistema de la flota.
     const config = await rc.leerConfigCorreo(tenantId).then((c) => (c.ok ? c.valor : null)).catch(() => null);
-    return { estado: 'ok', detalle: armarDetalle({ config, liq, desglose: cab.valor, entregas: ent.valor, excepciones: exc.valor, descargaUrl }) };
+    return { estado: 'ok', detalle: armarDetalle({ config, liq, desglose: cab.valor, entregas: ent.valor, excepciones: exc.valor, descargaUrl, sinArchivo }) };
   } catch {
     return { estado: 'error' };
   }

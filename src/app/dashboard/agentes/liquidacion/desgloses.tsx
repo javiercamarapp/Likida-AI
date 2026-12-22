@@ -1,11 +1,13 @@
 import './proto.css';
 import { fechaCorta, fechaHoraMx, hoyMx, inicioDiaMx, numero } from '@/lib/formato';
-import { dinero } from '@/lib/likida/liquidacion_externa/presentacion';
+import { importe } from '@/lib/likida/liquidacion_externa/presentacion';
 import type { EntregaCorreo, EstadoEntregaCorreo, Excepcion, TipoExcepcion } from '@/lib/likida/liquidacion_externa/repo_correo';
 import { totalRetenidas, type ResumenCorrida } from '@/lib/likida/liquidacion_externa/resumen_corrida';
 import type { DetalleDesglose, LecturaDetalle, RolDetalle } from './detalle_desglose';
-import { BotonEnlace as Enlace, Chips, FilaKpi, Insignia, Kpi, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { Boton, BotonEnlace as Enlace, Chips, FilaKpi, Insignia, Kpi, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { Cifra } from '@/app/ui-proto/cifra';
+import { Barras } from '@/app/ui-proto/graficas';
+import { DIAS_NETO, type NetoPorDia } from '@/lib/likida/liquidacion_externa/neto_por_dia';
 import { Icono } from '@/app/ui-proto/iconos';
 import { Aviso, TablaBase, type TonoEstado } from '../piezas/basicas';
 import { BotonConfirmar, CampoTexto } from '../piezas/cliente';
@@ -301,7 +303,7 @@ export async function SeccionDesgloses(p: DesglosesProps) {
         {[...p.contexto, ...(p.filtro ? [['des_estado', p.filtro] as [string, string]] : [])].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <input className="inp" type="date" name="des_desde" aria-label={tx('cobranza.estrategia.desde')} defaultValue={p.desde ?? ''} max={hoy} />
         <input className="inp" type="date" name="des_hasta" aria-label={tx('cobranza.estrategia.hasta')} defaultValue={p.hasta ?? ''} max={hoy} />
-        <button type="submit" className="btn btn-s">{tx('liqp.filtrar')}</button>
+        <Boton type="submit">{tx('liqp.filtrar')}</Boton>
         {fechas.length > 0 ? <Enlace href={`${query(p.contexto, p.filtro ? [['des_estado', p.filtro]] : [])}#desgloses`} variante="g">{tx('liqp.quitar_fechas')}</Enlace> : null}
       </form>
     </div>
@@ -337,7 +339,7 @@ export async function SeccionDesgloses(p: DesglosesProps) {
                   <b key="b">{f.bitacora}</b>,
                   f.creadoEn ? fechaHoraMx(f.creadoEn) : <SinDato key="f" texto={tx('liqp.sin_dato')} />,
                   f.operador ?? <SinDato key="o" texto={tx('liqp.sin_dato')} />,
-                  f.neto === null ? <span key="n">—</span> : <b key="n" className={f.neto < 0 ? 'liqp-neg' : undefined}>{dinero(f.neto, f.moneda)}</b>,
+                  f.neto === null ? <span key="n">—</span> : <b key="n" className={f.neto < 0 ? 'liqp-neg' : undefined}>{importe(f.neto, f.moneda)}</b>,
                   <Insignia key="e" tono={TONO_INSIGNIA[e.tono]}>{e.rotulo}</Insignia>,
                   <Entrega key="d" destinos={f.destinos} tx={tx} />,
                 ],
@@ -409,26 +411,46 @@ export function CifrasDesgloses({ cifras, contexto, hrefSinCorreo, tr = TR_ES }:
   );
 }
 
-/** La tarjeta «Cuadre» del día: lo que llegó, lo que salió a RH y lo retenido con su motivo. `null` = no se pudo leer. */
+/** El «Cuadre» del día en una fila: lo que llegó, lo que salió a RH y lo retenido con su motivo. `null` = no se pudo leer. */
 export function TarjetaCuadre({ resumen, enviadas, tr = TR_ES }: { resumen: ResumenCorrida | null; enviadas: number | null; tr?: TrAgentes }) {
   const { t: tx } = tr;
+  const dato = (rotulo: string, valor: number | null) => (
+    <span className="liqp-cuadre-d"><span className="muted">{rotulo}</span> <b>{valor === null ? <SinDato texto={tx('liqp.sin_dato')} /> : numero(valor)}</b></span>
+  );
   return (
-    <Tarjeta titulo={tx('liqp.cuadre.titulo')} accion={<span className="muted sm">{tx('liqp.cuadre.hoy')}</span>} clase="mt">
-      {resumen === null ? <Aviso tono="error">{tx('liqp.cuadre.error')}</Aviso> : (
+    <section className="card liqp-cuadre mt" aria-label={tx('liqp.cuadre.titulo')}>
+      <h3>{tx('liqp.cuadre.titulo')}</h3>
+      {resumen === null ? <span className="muted sm" role="alert">{tx('liqp.cuadre.error')}</span> : (
         <>
-          <dl className="liqp-cuadre">
-            <div><dt>{tx('liqp.cuadre.llegaron')}</dt><dd>{numero(resumen.recibidasHoy)}</dd></div>
-            <div><dt>{tx('liqp.cuadre.enviadas')}</dt><dd>{enviadas === null ? <SinDato texto={tx('liqp.sin_dato')} /> : numero(enviadas)}</dd></div>
-            <div><dt>{tx('liqp.cuadre.retenidas')}</dt><dd>{numero(totalRetenidas(resumen))}</dd></div>
-          </dl>
-          {resumen.retenidas.length > 0 ? (
-            <ul className="liqp-motivos">
-              {resumen.retenidas.map((m) => <li key={m.motivo}><Insignia tono="alerta">{numero(m.n)}</Insignia> {m.motivo}</li>)}
-            </ul>
-          ) : null}
+          {dato(tx('liqp.cuadre.llegaron'), resumen.recibidasHoy)}
+          {dato(tx('liqp.cuadre.enviadas'), enviadas)}
+          {dato(tx('liqp.cuadre.retenidas'), totalRetenidas(resumen))}
+          {resumen.retenidas.map((m) => <Insignia key={m.motivo} tono="alerta">{`${numero(m.n)} · ${m.motivo}`}</Insignia>)}
         </>
       )}
-      <p className="muted sm liqp-pie">{tx('liqp.cuadre.sin_cortes')}</p>
+    </section>
+  );
+}
+
+/**
+ * «Neto enviado por día»: lo que salió cada día (primer envío de cada liquidación), en pesos, los últimos 14 días. La última barra con envíos
+ * va en tinta. No la mueven los filtros de la lista: por eso va arriba de ellos y dice su ventana. `null` = no se pudo leer (no son ceros).
+ */
+export function TarjetaNetoPorDia({ neto, tr = TR_ES }: { neto: NetoPorDia | null; tr?: TrAgentes }) {
+  const { t: tx } = tr;
+  const notas = neto === null ? [] : [
+    ...(neto.enDolares > 0 ? [tx('liqp.neto.dolares', { n: numero(neto.enDolares) })] : []),
+    ...(neto.sinNeto > 0 ? [tx('liqp.neto.sin_neto', { n: numero(neto.sinNeto) })] : []),
+  ];
+  const ultimo = neto === null ? -1 : neto.dias.reduce((u, d, i) => (d.n > 0 ? i : u), -1);
+  return (
+    <Tarjeta titulo={tx('liqp.neto.titulo')} clase="mt liqp-neto"
+      accion={<span className="muted sm">{neto !== null && neto.n > 0 ? tx('liqp.neto.ventana_total', { d: neto.dias.length, monto: importe(neto.total, 'MXN') }) : tx('liqp.neto.ventana', { d: DIAS_NETO })}</span>}>
+      {neto === null ? <Aviso tono="error">{tx('liqp.neto.error')}</Aviso>
+        : neto.n === 0 ? <Vacio icono="receipt" titulo={tx('liqp.neto.vacio')} sub={tx('liqp.neto.vacio_sub')} />
+          : <Barras valores={neto.dias.map((d) => d.neto)} etiquetas={neto.dias.map((d) => d.dia.slice(8, 10))} ancho={820} alto={140} hi={ultimo}
+              aria={tx('liqp.neto.aria', { d: neto.dias.length, monto: importe(neto.total, 'MXN') })} formato={(v) => importe(v, 'MXN')} />}
+      {notas.length > 0 ? <p className="muted sm liqp-pie">{notas.join(' ')}</p> : null}
     </Tarjeta>
   );
 }
@@ -490,7 +512,7 @@ function Mensaje({ m }: { m: MensajeDesglose }) {
 /** Percepciones y deducciones en UNA tabla, como en el prototipo: la deducción resta y el neto cierra. */
 function TablaRenglones({ d, tx }: { d: DetalleDesglose; tx: TAgentes }) {
   const fila = (r: { descripcion: string; monto: number }, clave: string, tipo: string, signo: 1 | -1) => ({
-    clave, celdas: [r.descripcion, <span key="t" className="muted">{tipo}</span>, dinero(signo * r.monto, d.moneda)],
+    clave, celdas: [r.descripcion, <span key="t" className="muted">{tipo}</span>, importe(signo * r.monto, d.moneda)],
   });
   const neto = d.totalOrigen === 'calculado' ? tx('rest.neto_calculado_de_los_renglones') : tx('rest.neto_de_tu_sistema');
   return (
@@ -500,7 +522,7 @@ function TablaRenglones({ d, tx }: { d: DetalleDesglose; tx: TAgentes }) {
         ...d.percepciones.map((r, i) => fila(r, `p${i}`, tx('liqp.det.percepcion'), 1)),
         ...d.deducciones.map((r, i) => fila(r, `d${i}`, tx('liqp.det.deduccion'), -1)),
         ...(d.percepciones.length + d.deducciones.length === 0 ? [{ clave: 'nada', celdas: [<span key="s" className="muted">{tx('rest.sin_renglones')}</span>, '', ''] }] : []),
-        { clave: 'neto', celdas: [<b key="n">{neto}</b>, '', <b key="m" className={d.neto < 0 ? 'liqp-neg' : undefined}>{dinero(d.neto, d.moneda)}</b>] },
+        { clave: 'neto', celdas: [<b key="n">{neto}</b>, '', <b key="m" className={d.neto < 0 ? 'liqp-neg' : undefined}>{importe(d.neto, d.moneda)}</b>] },
       ]} />
   );
 }
@@ -660,7 +682,7 @@ export async function PanelDetalleDesglose(p: PanelDetalleProps) {
         <h3 className="liqp-h">{tx('liqp.det.desglose')}</h3>
         <TablaRenglones d={d} tx={tx} />
         {d.totalOrigen === 'calculado' ? <p className="muted sm">{tx('rest.tu_sistema_no_mando_su_propio')}</p> : null}
-        <p className="muted sm">{d.descargaUrl ? tx('liqp.det.vigencia', { nombre: d.descargaNombre }) : tx('rest.no_se_pudo_preparar_la_descarga')}</p>
+        <p className="muted sm">{d.descargaUrl ? tx('liqp.det.vigencia', { nombre: d.descargaNombre }) : d.sinArchivo ? tx('liqp.det.sin_archivo') : tx('rest.no_se_pudo_preparar_la_descarga')}</p>
       </section>
       <Recorrido d={d} tx={tx} />
       <Reenviar d={d} accion={p.acciones.reenviar} />

@@ -1,6 +1,6 @@
 import '../../agentes/liquidacion/proto.css';
 import { fechaCorta, fechaHoraMx, fechaMx, numero } from '@/lib/formato';
-import { dinero } from '@/lib/likida/liquidacion_externa/presentacion';
+import { importe } from '@/lib/likida/liquidacion_externa/presentacion';
 import { telefonoVisible } from '@/lib/likida/operador_sin_telefono';
 import type { EstadoBitacoraFicha, FilaBitacoraFicha, LecturaFicha } from '@/lib/likida/liquidacion_externa/atencion_lectura';
 import { BotonEnlace, EncabezadoPagina, FilaKpi, Insignia, Kpi, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
@@ -68,8 +68,8 @@ export function FichaOperador({ lectura, contexto, conDinero, puedeEditar, verLi
         <FilaKpi columnas={conDinero && perfil.netoPromedio !== null ? 4 : 3}>
           <Kpi tono="dark" etiqueta={t('opf.p.bitacoras')} valor={n(perfil.bitacoras)} sub={perfil.ultima ? `${t('opf.p.ultima')}: ${fechaHoraMx(perfil.ultima)}` : undefined} />
           {conDinero && perfil.netoPromedio !== null ? (
-            <Kpi etiqueta={t('opf.p.promedio')} valor={dinero(perfil.netoPromedio, perfil.moneda)}
-              sub={`${t('opf.p.minimo')} ${dinero(perfil.netoMinimo ?? 0, perfil.moneda)} · ${t('opf.p.maximo')} ${dinero(perfil.netoMaximo ?? 0, perfil.moneda)}`} />
+            <Kpi etiqueta={t('opf.p.promedio')} valor={importe(perfil.netoPromedio, perfil.moneda)}
+              sub={`${t('opf.p.minimo')} ${importe(perfil.netoMinimo ?? 0, perfil.moneda)} · ${t('opf.p.maximo')} ${importe(perfil.netoMaximo ?? 0, perfil.moneda)}`} />
           ) : null}
           <Kpi etiqueta={t('opf.p.retenciones')} valor={n(perfil.retenciones)} />
           <Kpi etiqueta={t('opf.p.extraordinarias')} valor={n(perfil.extraordinarias)} />
@@ -110,7 +110,7 @@ export function FichaOperador({ lectura, contexto, conDinero, puedeEditar, verLi
                 celdas: [
                   <b key="b">{f.bitacora}</b>, fechaHoraMx(f.creadoEn),
                   f.periodoDesde && f.periodoHasta ? `${fechaCorta(f.periodoDesde, idioma)} – ${fechaCorta(f.periodoHasta, idioma)}` : '—',
-                  ...(conDinero ? [f.neto === null ? '—' : dinero(f.neto, f.moneda)] : []),
+                  ...(conDinero ? [f.neto === null ? '—' : importe(f.neto, f.moneda)] : []),
                   <span key="e" className="row">
                     <Insignia tono={TONO[f.estado]}>{t(`opf.est.${f.estado}` as 'opf.est.enviada')}</Insignia>
                     {f.extraordinaria ? <Insignia>{t('opf.est.extraordinaria')}</Insignia> : null}

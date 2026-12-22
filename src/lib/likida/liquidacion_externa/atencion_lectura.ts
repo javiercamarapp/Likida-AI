@@ -147,6 +147,8 @@ export interface DetalleAtencionLiquidacion {
   /** Retenida y liberable (sin concepto prohibido abierto). */
   liberable: boolean;
   descargaUrl: string | null;
+  /** El almacén contestó que el archivo NO existe (no es una falla pasajera). */
+  sinArchivo?: boolean;
   descargaNombre: string;
 }
 
@@ -217,7 +219,8 @@ export async function cargarDetalleLiquidacion(tenantId: string, id: string): Pr
     const ruta = conArchivo?.xlsxRuta ?? rc.rutaXlsxDesglose(tenantId, liq.claveExterna, liq.huella);
     const visible = bitacoraVisible(desglose);
     let descargaUrl: string | null = null;
-    try { descargaUrl = await rc.firmarXlsx(tenantId, ruta, DIA_SEG, nombreDescarga(visible)); } catch { descargaUrl = null; }
+    let sinArchivo = false;
+    try { descargaUrl = await rc.firmarXlsx(tenantId, ruta, DIA_SEG, nombreDescarga(visible)); } catch (e) { sinArchivo = rc.esArchivoInexistente(e); }
     const nombres = await nombresDeActores(tenantId, decisiones.map((d) => d.actor));
     const { conceptosLegibles } = await import('./conceptos_legibles');
     const config = await rc.leerConfigCorreo(tenantId).then((c) => (c.ok ? c.valor : null)).catch(() => null);
@@ -233,7 +236,7 @@ export async function cargarDetalleLiquidacion(tenantId: string, id: string): Pr
         extraordinaria, marcada, estado: estadoDeDecisiones(decisiones), decisiones: conNombres(decisiones, nombres), avisadaEn: aviso,
         excepciones: abiertas,
         liberable: desglose.retenidaMotivo !== null && !abiertas.some((x) => x.tipo === 'concepto_prohibido'),
-        descargaUrl, descargaNombre: nombreDescarga(visible),
+        descargaUrl, ...(sinArchivo ? { sinArchivo: true } : {}), descargaNombre: nombreDescarga(visible),
       },
     };
   } catch {

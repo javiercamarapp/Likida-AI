@@ -35,16 +35,17 @@ import { SeccionCargas } from './cargas';
 import { decodificarCursor, codificarCursor } from '@/app/api/v1/_comun';
 import { SeccionExternas, leerFiltroExterno, leerMensajeExterno } from './externas';
 import {
-  SeccionDesgloses, PanelDetalleDesglose, CifrasDesgloses, TarjetaCuadre, TOPE_SIN_POLIZA, leerMensajeDesglose,
+  SeccionDesgloses, PanelDetalleDesglose, CifrasDesgloses, TarjetaCuadre, TarjetaNetoPorDia, TOPE_SIN_POLIZA, leerMensajeDesglose,
   leerFiltroDesglose, leerDia, destinosDe, cumpleFiltro,
   type FiltroDesglose, type FilaDesglose, type FilaSinPoliza, type FichasDesgloses, type LecturaDesgloses,
 } from './desgloses';
 import {
   listarDesgloses, entregasDe, contarParaInsights, listarExcepciones, leerConfigCorreo, leerResumenLiquidaciones, type CursorLista,
-  contarDesglosesEnviadosRhDesde, contarOperadoresSinCorreo, leerLlegadasDesde,
+  contarDesglosesEnviadosRhDesde, contarOperadoresSinCorreo, leerLlegadasDesde, leerEnviosDesde,
 } from '@/lib/likida/liquidacion_externa/repo_correo';
 import { resumirAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
 import { resumirCorrida, type ResumenCorrida } from '@/lib/likida/liquidacion_externa/resumen_corrida';
+import { agruparNetoPorDia, diasDeVentana, type NetoPorDia } from '@/lib/likida/liquidacion_externa/neto_por_dia';
 import { Icono as IconoProto } from '@/app/ui-proto/iconos';
 import { MarcoLiquidaciones } from './marco-liquidaciones';
 import { FraseDiaCorreo, FraseDiaWhatsapp } from './frase-dia';
@@ -139,6 +140,12 @@ async function fichasDesgloses(tenantId: string): Promise<FichasDesgloses> {
     sinPoliza,
     polizaProvisional,
   };
+}
+
+/** El neto enviado por día, de los últimos 14. `null` = no se pudo leer completo: la tarjeta lo dice, nunca barras a medias. */
+async function netoPorDia(tenantId: string): Promise<NetoPorDia | null> {
+  const dias = diasDeVentana(hoyMx());
+  return leerONull('dashboard.liquidacion.neto_por_dia', async () => agruparNetoPorDia(await leerEnviosDesde(tenantId, inicioDiaMx(dias[0]!)), dias));
 }
 
 /** Vuelve al detalle con el código del resultado en la URL (el texto lo pone la pantalla). Módulo, no cierre: una acción de servidor no puede capturar funciones. */
@@ -376,6 +383,9 @@ export default async function PaginaAgenteLiquidacion({
     const pAtencion = pResumen.then((r) => r?.abiertas ?? null);
     const pEnviadas = contarDesglosesEnviadosRhDesde(tenantId, inicioDiaMx(hoyMx())).catch(() => null);
     const pCuadre = leerLlegadasDesde(tenantId, inicioDiaMx(hoyMx())).then((l) => resumirCorrida(l)).catch(() => null);
+    // La gráfica del neto: para quien ve la columna Neto (área de dinero, o Nómina de su agente). A nadie más se le lee siquiera.
+    const veNeto = nomina || puedeVerArea(rol, 'dinero');
+    const pNeto = veNeto ? netoPorDia(tenantId) : null;
     const pSinCorreo = contarOperadoresSinCorreo(tenantId).catch(() => null);
     const perfilDes = await perfilDeTenant(tenantId);
     const administra = puedeVerArea(rol, 'administracion');
@@ -418,6 +428,11 @@ export default async function PaginaAgenteLiquidacion({
         <Bloque mensaje={tx('liqp.cuadre.error')} esqueleto={null}>
           <CuadreEsperado resumen={pCuadre} enviadas={pEnviadas} tr={tr} />
         </Bloque>
+        {pNeto && (
+          <Bloque mensaje={tx('liqp.neto.error')} esqueleto={<EsqTabla filas={3} />}>
+            <NetoEsperado neto={pNeto} tr={tr} />
+          </Bloque>
+        )}
         {nomina && (
           <Bloque mensaje={(await getT('dashboard_b')).t('lq.neto_error')} esqueleto={null}>
             <TotalNetoDelMes totales={leerTotalNetoDelMes(tenantId)} />
@@ -659,11 +674,10 @@ export default async function PaginaAgenteLiquidacion({
     }
   }
 
-  // El flujo de fotos por WhatsApp no está en el prototipo: conserva sus piezas (envoltura legada) bajo el encabezado y las pestañas nuevas.
+  // El flujo de fotos por WhatsApp no está en el prototipo: se pinta con sus mismas piezas (`../piezas`), con las acciones de siempre.
   return (
     <MarcoLiquidaciones activa="desgloses" rol={rol} tenantId={tenantId} sufijo={sufijo}
       sub={<Bloque mensaje={tx('rest.no_se_pudieron_leer_las_liquidaciones')} esqueleto={null}><FraseDiaWhatsapp kpis={pKpis} tr={tr} /></Bloque>}>
-    <div data-ui="v2" className="tema-neutro sk-legado">
     <VistaAgenteLiquidacion
       tr={tr}
       kpis={pKpis}
@@ -696,7 +710,6 @@ export default async function PaginaAgenteLiquidacion({
         </>
       }
     />
-    </div>
     </MarcoLiquidaciones>
   );
 }
@@ -722,4 +735,8 @@ async function CifrasEsperadas({ fichas, resumen, sinCorreo, contexto, hrefSinCo
 async function CuadreEsperado({ resumen, enviadas, tr }: { resumen: Promise<ResumenCorrida | null>; enviadas: Promise<number | null>; tr: TrAgentes }) {
   const [r, e] = await Promise.all([resumen, enviadas]);
   return <TarjetaCuadre resumen={r} enviadas={e} tr={tr} />;
+}
+
+async function NetoEsperado({ neto, tr }: { neto: Promise<NetoPorDia | null>; tr: TrAgentes }) {
+  return <TarjetaNetoPorDia neto={await neto} tr={tr} />;
 }

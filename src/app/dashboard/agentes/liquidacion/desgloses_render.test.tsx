@@ -6,10 +6,11 @@ vi.mock('./cajon-url', () => ({
     <section aria-label={titulo}><h2>{titulo}</h2><a href={hrefCerrar}>Cerrar</a>{children}<footer>{pie}</footer></section>
   ),
 }));
-import {
+import { TarjetaNetoPorDia,
   SeccionDesgloses, CifrasDesgloses, porcentajeEntregado, type CifrasLiquidaciones, destinosDe, cumpleFiltro, leerFiltroDesglose, leerDia, rotuloDestino, ayudaDestino,
   type FilaDesglose, type FichasDesgloses, type LecturaDesgloses, type DesglosesProps,
 } from './desgloses';
+import { agruparNetoPorDia, diasDeVentana } from '@/lib/likida/liquidacion_externa/neto_por_dia';
 import type { EntregaCorreo } from '@/lib/likida/liquidacion_externa/repo_correo';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -119,9 +120,9 @@ describe('tres estados mezclados', () => {
     expect(html).toContain('no tiene correo registrado');
   });
 
-  it('el neto lleva su moneda y un neto desconocido es «—», no cero', async () => {
+  it('el neto en pesos va con «$», sin sufijo, y un neto desconocido es «—», no cero', async () => {
     const html = await pintar(ok([entregado, fila({ liquidacionId: 'l-4', bitacora: 'BIT-1004', neto: null, operador: null })]));
-    expect(html).toContain('$3,120.50 MXN');
+    expect(html).toContain('$3,120.50<');
     expect(html).not.toContain('$0.00');
   });
 
@@ -313,10 +314,42 @@ const panel = async (lectura: LecturaDetalle, o: Partial<PanelDetalleProps> = {}
     lectura: Promise.resolve(lectura), acciones: accionesNulas, mensaje: null, contexto: [['tenant', 'flota-1']], params: [['des_estado', 'rebotado']], ...o,
   }));
 
+describe('neto enviado por día', () => {
+  const dias = diasDeVentana('2026-12-21');
+  const envio = (id: string, enviadaEn: string, neto: number | null, moneda: 'MXN' | 'USD' = 'MXN') => ({ id, enviadaEn, neto, moneda });
+  const neto = agruparNetoPorDia([
+    envio('a', '2026-12-20T18:00:00Z', 100.1), envio('b', '2026-12-20T19:00:00Z', 200.2),
+    // 03:00 UTC del 21 todavía es el 20 en México.
+    envio('c', '2026-12-21T03:00:00Z', 50), envio('d', '2026-12-19T18:00:00Z', 80, 'USD'), envio('e', '2026-12-19T18:00:00Z', null),
+  ], dias);
+
+  it('suma por día de México, solo pesos con neto, y cuenta aparte lo demás', () => {
+    expect(dias).toHaveLength(14);
+    expect([dias[0], dias[13]]).toEqual(['2026-12-08', '2026-12-21']);
+    expect(neto.dias.filter((d) => d.n > 0)).toEqual([{ dia: '2026-12-20', neto: 350.3, n: 3 }]);
+    expect([neto.total, neto.enDolares, neto.sinNeto]).toEqual([350.3, 1, 1]);
+  });
+  it('el último día con envíos va en tinta, y lo que no se sumó se dice', () => {
+    const html = renderToStaticMarkup(<TarjetaNetoPorDia neto={neto} />);
+    expect(html.match(/class="bar hi"/g)).toHaveLength(1);
+    expect(html).toContain('$350.30');
+    expect(html).toContain('1 en dólares');
+    expect(html).toContain('1 llegaron sin neto');
+  });
+  it('sin envíos: vacío honesto, sin barras ni $0.00; y no poder leer no es lo mismo', () => {
+    const vacio = renderToStaticMarkup(<TarjetaNetoPorDia neto={agruparNetoPorDia([], dias)} />);
+    expect(vacio).toContain('Sin envíos en los últimos 14 días');
+    expect(vacio).not.toMatch(/class="bar|\$0/);
+    const ciego = renderToStaticMarkup(<TarjetaNetoPorDia neto={null} />);
+    expect(ciego).toContain('role="alert"');
+    expect(ciego).not.toContain('Sin envíos');
+  });
+});
+
 describe('detalle de una bitácora', () => {
   it('muestra los dos bloques de la liquidación y el neto de la fuente', async () => {
     const html = await panel({ estado: 'ok', detalle: detalleDe() });
-    for (const t of ['Percepción', 'Deducción', 'Sueldo base', 'Taxi aeropuerto', 'Anticipo', '$3,000.00 MXN', '$600.00 MXN', '$2,600.00 MXN', 'Bitácora BIT-1001']) {
+    for (const t of ['Percepción', 'Deducción', 'Sueldo base', 'Taxi aeropuerto', 'Anticipo', '$3,000.00', '$600.00', '$2,600.00', 'Bitácora BIT-1001']) {
       expect(html).toContain(t);
     }
   });

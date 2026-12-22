@@ -1431,6 +1431,9 @@ export function rutaXlsxDesglose(tenantId: string, claveExterna: string, huella:
   return rutaExcelExterno(rutaPdfExterno(tenantId, claveExterna, huella));
 }
 
+/** ¿El almacén dijo que el archivo NO existe? Todo lo demás (red, tiempo agotado, permiso) es una falla que se puede reintentar. */
+export const esArchivoInexistente = (e: unknown): boolean => /object not found/i.test(e instanceof Error ? e.message : String(e));
+
 /** Una ruta ajena (otra flota, `..`, absoluta) NO se firma ni se sube: es el cierre del escape entre flotas. */
 function exigirRutaDelTenant(tenantId: string, ruta: string): void {
   if (!ruta.startsWith(`${tenantId}/`) || ruta.split('/').includes('..') || ruta.includes('\\') || !ruta.endsWith('.xlsx')) {
@@ -1734,13 +1737,17 @@ export async function buscarOperadorPorNumero(tenantId: string, numeroEmpleado: 
 /** El neto de una moneda en la ventana: la suma, cuántos desgloses la forman y cuántos llegaron sin neto (no se suman). */
 export interface TotalNetoMoneda { moneda: 'MXN' | 'USD'; neto: number; desgloses: number; sinNeto: number }
 
+/** Los netos de la flota desde (y hasta) una fecha, por recepción o por envío. Completo o lanza: es la lectura de las dos sumas de abajo. */
+function netosDesde(tenantId: string, columna: 'created_at' | 'enviada_en', desde: string, hasta: string | null, consulta: string): Promise<Fila[]> {
+  return traerTodo<Fila>((a, b) => {
+    const q = supabaseAdmin().from('liquidacion_externa')
+      .select('id, total, moneda, enviada_en', a === 0 ? { count: 'exact' } : {}).eq('tenant_id', tenantId).gte(columna, desde);
+    return acotada((hasta === null ? q : q.lt(columna, hasta)).order('id').range(a, b), consulta) as never;
+  }, consulta);
+}
+
 export async function totalNetoDeLaFlota(tenantId: string, ventana: { desde: string; hasta: string }): Promise<TotalNetoMoneda[]> {
-  const filas = await traerTodo<Fila>(
-    (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
-      .select('id, total, moneda', a === 0 ? { count: 'exact' } : {})
-      .eq('tenant_id', tenantId).gte('created_at', ventana.desde).lt('created_at', ventana.hasta)
-      .order('id').range(a, b), 'liqcorreo.total_neto') as never,
-    'liqcorreo.total_neto');
+  const filas = await netosDesde(tenantId, 'created_at', ventana.desde, ventana.hasta, 'liqcorreo.total_neto');
   const porMoneda = new Map<'MXN' | 'USD', TotalNetoMoneda>();
   for (const r of filas) {
     const moneda = r.moneda === 'USD' ? 'USD' : 'MXN';
@@ -1752,4 +1759,21 @@ export async function totalNetoDeLaFlota(tenantId: string, ventana: { desde: str
   // Centavos exactos: la suma en flotante se redondea una vez, al final.
   return [...porMoneda.values()].map((t) => ({ ...t, neto: Math.round(t.neto * 100) / 100 }))
     .sort((x, y) => (x.moneda === y.moneda ? 0 : x.moneda === 'MXN' ? -1 : 1));
+}
+
+// ── Neto enviado por día (la gráfica de Liquidaciones) ───────────────────────
+
+/** Una liquidación que salió, con su neto y el instante en que quedó `enviada`. */
+export interface EnvioConNeto { id: string; neto: number | null; moneda: 'MXN' | 'USD'; enviadaEn: string }
+
+/**
+ * Las liquidaciones que quedaron enviadas desde `desde`, una vez cada una. `enviada_en` lo ponen los tres caminos (operador por correo, RH por
+ * correo, WhatsApp) al salir de `pendiente`, y una reposición no lo cambia: un reenvío no la vuelve a contar. Completo o lanza (`traerTodo`).
+ */
+export async function leerEnviosDesde(tenantId: string, desde: string): Promise<EnvioConNeto[]> {
+  const filas = await netosDesde(tenantId, 'enviada_en', desde, null, 'liqcorreo.neto_por_dia');
+  return filas.map((l) => {
+    const total = l.total == null ? Number.NaN : Number(l.total);
+    return { id: String(l.id), neto: Number.isFinite(total) ? total : null, moneda: l.moneda === 'USD' ? 'USD' : 'MXN', enviadaEn: String(l.enviada_en) };
+  });
 }

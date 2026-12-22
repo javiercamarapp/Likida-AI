@@ -1,6 +1,6 @@
 import { getT } from '@/lib/i18n/servidor';
 import { hoyMx, inicioDiaMx } from '@/lib/formato';
-import { dinero } from '@/lib/likida/liquidacion_externa/presentacion';
+import { importe } from '@/lib/likida/liquidacion_externa/presentacion';
 import { totalNetoDeLaFlota, type TotalNetoMoneda } from '@/lib/likida/liquidacion_externa/repo_correo';
 
 /** El mes de calendario en hora de México que contiene `hoy` (AAAA-MM-DD): del día 1 al día 1 del mes siguiente. */
@@ -24,7 +24,7 @@ export async function TotalNetoDelMes({ totales }: { totales: Promise<TotalNetoM
   const conDesgloses = lista.filter((x) => x.desgloses > 0 || x.sinNeto > 0);
   if (conDesgloses.length === 0) return <p className="muted liqp-pie" data-testid="total-neto">{t('lq.neto_mes_vacio')}</p>;
   const montos = conDesgloses.map((x) => {
-    const parte = t('lq.neto_n', { monto: dinero(x.neto, x.moneda), n: String(x.desgloses) });
+    const parte = t('lq.neto_n', { monto: importe(x.neto, x.moneda), n: String(x.desgloses) });
     return x.sinNeto > 0 ? `${parte} · ${t('lq.neto_sin', { n: String(x.sinNeto) })}` : parte;
   }).join('; ');
   return <p className="muted liqp-pie" data-testid="total-neto">{t('lq.neto_mes', { montos })}</p>;
