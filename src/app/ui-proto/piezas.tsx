@@ -12,6 +12,14 @@ import { PestanasNav } from './pestanas-nav';
 
 const une = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(' ');
 
+/**
+ * El enlace de todas las piezas. Una ruta /api es una descarga, no una pantalla: <Link> la pediría sola al aparecer (`?_rsc`), y hay
+ * descargas que escriben (la plantilla del TMS sella «exportado»). Por eso /api va en un <a> simple: solo se pide al pulsarla.
+ */
+function Enlace({ href, children, ...resto }: { href: string; children?: ReactNode } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
+  return href.startsWith('/api/') ? <a href={href} {...resto}>{children}</a> : <Link href={href} {...resto}>{children}</Link>;
+}
+
 /** «sin dato»: lo que se pinta cuando no hay lectura. Nunca un 0. */
 export function SinDato({ texto = 'sin dato' }: { texto?: string }) {
   return <span className="sd">{texto}</span>;
@@ -65,7 +73,7 @@ export function Kpi({ etiqueta, valor, sub, tono, href }: {
   return (
     <div className={une('kpi', tono)}>
       <span className="kpi-l">{etiqueta}</span>
-      <b className="kpi-v">{href ? <Link href={href}>{valor}</Link> : valor}</b>
+      <b className="kpi-v">{href ? <Enlace href={href}>{valor}</Enlace> : valor}</b>
       {sub ? <span className="kpi-s">{sub}</span> : null}
     </div>
   );
@@ -113,10 +121,10 @@ export function BotonEnlace({ href, variante = 's', tam, icono, children, clase,
   etiqueta?: string;
 }) {
   return (
-    <Link href={href} aria-label={etiqueta} className={une('btn', `btn-${variante}`, tam && `btn-${tam}`, clase)}>
+    <Enlace href={href} aria-label={etiqueta} className={une('btn', `btn-${variante}`, tam && `btn-${tam}`, clase)}>
       {icono ? <Icono nombre={icono} /> : null}
       {children}
-    </Link>
+    </Enlace>
   );
 }
 
@@ -162,7 +170,7 @@ export function FilaLista({ href, icono, titulo, sub, fin, chevron = false }: {
       {chevron ? <Icono nombre="chev" /> : null}
     </>
   );
-  return href ? <Link href={href} className="li" role="listitem">{cuerpo}</Link> : <div className="li" role="listitem">{cuerpo}</div>;
+  return href ? <Enlace href={href} className="li" role="listitem">{cuerpo}</Enlace> : <div className="li" role="listitem">{cuerpo}</div>;
 }
 
 export interface ColumnaTabla { titulo: ReactNode; num?: boolean }
@@ -183,7 +191,7 @@ export function Tabla({ columnas, filas, vacio, etiqueta }: {
             <tr key={f.clave}>
               {f.celdas.map((c, i) => (
                 <td key={i} className={columnas[i]?.num ? 'num' : undefined}>
-                  {i === 0 && f.href ? <Link href={f.href}>{c}</Link> : c}
+                  {i === 0 && f.href ? <Enlace href={f.href}>{c}</Enlace> : c}
                 </td>
               ))}
             </tr>
@@ -203,10 +211,10 @@ export function Pestanas({ items, etiqueta = 'Secciones' }: { items: ItemPestana
   return (
     <PestanasNav etiqueta={etiqueta} activa={items.find((t) => t.activo)?.href ?? ''}>
       {items.map((t) => (
-        <Link key={t.href} href={t.href} className={une('tab', t.activo && 'on')} aria-current={t.activo ? 'page' : undefined}>
+        <Enlace key={t.href} href={t.href} className={une('tab', t.activo && 'on')} aria-current={t.activo ? 'page' : undefined}>
           {t.nombre}
           {t.n !== undefined && t.n !== null ? <em>{t.n}</em> : null}
-        </Link>
+        </Enlace>
       ))}
     </PestanasNav>
   );
@@ -217,10 +225,10 @@ export function Chips({ items, etiqueta = 'Filtros' }: { items: ItemPestana[]; e
   return (
     <nav className="row chips" aria-label={etiqueta}>
       {items.map((t) => (
-        <Link key={t.href} href={t.href} className={une('chip', t.activo && 'on')} aria-current={t.activo ? 'true' : undefined}>
+        <Enlace key={t.href} href={t.href} className={une('chip', t.activo && 'on')} aria-current={t.activo ? 'true' : undefined}>
           {t.nombre}
           {t.n !== undefined && t.n !== null ? <b>{t.n}</b> : null}
-        </Link>
+        </Enlace>
       ))}
     </nav>
   );
