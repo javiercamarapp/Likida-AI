@@ -5,8 +5,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import Loading from './loading';
 import LoadingHub from './loading-hub';
+import { esRutaProto } from '@/app/ui-proto/marco/rutas-proto';
 import { REDIRECCIONES_308 } from './guardas/redirecciones_308';
-import { BANDEJA, SECCIONES } from './rutas';
+import { BANDEJA, RETIRADAS_ADMIN, SECCIONES } from './rutas';
 
 // R9 / Fase 1: cada ruta de primer nivel carga con el esqueleto de la página (forma real), nunca con un logo solo. En una ruta de HUB
 // (pantalla con pestañas hermanas) la barra de pestañas persiste, así que el esqueleto NO repite el encabezado (`sinEncabezado`).
@@ -27,10 +28,10 @@ describe('esqueletos de carga de /admin', () => {
   const ADMIN = join(process.cwd(), 'src/app/admin');
   const hubs = new Set([BANDEJA, ...SECCIONES.flatMap((s) => s.items)].filter((i) => (i.pestanas?.length ?? 0) >= 2).flatMap((i) => i.pestanas!.map((p) => p.href)));
   const rutas = readdirSync(ADMIN).filter((n) => statSync(join(ADMIN, n)).isDirectory() && existsSync(join(ADMIN, n, 'page.tsx')))
-    .map((n) => `/admin/${n}`).filter((d) => !(d in REDIRECCIONES_308));
+    .map((n) => `/admin/${n}`).filter((d) => !(d in REDIRECCIONES_308) && !RETIRADAS_ADMIN.includes(d));
 
-  it('toda ruta de primer nivel (no stub) trae su loading.tsx', () => {
-    expect(rutas.length).toBeGreaterThan(30);
+  it('toda ruta de primer nivel (ni stub ni retirada, que solo redirigen) trae su loading.tsx', () => {
+    expect(rutas.length).toBeGreaterThanOrEqual(20);
     expect(rutas.filter((d) => !existsSync(join(ADMIN, d.replace('/admin/', ''), 'loading.tsx')))).toEqual([]);
   });
 
@@ -38,8 +39,9 @@ describe('esqueletos de carga de /admin', () => {
     const mal: string[] = [];
     for (const d of rutas) {
       const f = readFileSync(join(ADMIN, d.replace('/admin/', ''), 'loading.tsx'), 'utf8');
-      const esperado = hubs.has(d) ? '../loading-hub' : '../loading';
-      if (!f.includes(`'${esperado}'`)) mal.push(`${d}: debía usar ${esperado}`);
+      // Las pantallas del prototipo pintan su propio encabezado: esqueleto entero (el del back-office o el general), nunca el de hub.
+      const validos = esRutaProto(d) ? ['../bo/cargando', '../loading'] : [hubs.has(d) ? '../loading-hub' : '../loading'];
+      if (!validos.some((v) => f.includes(`'${v}'`))) mal.push(`${d}: debía usar ${validos.join(' o ')}`);
     }
     expect(mal).toEqual([]);
   });

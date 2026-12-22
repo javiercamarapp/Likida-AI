@@ -22,11 +22,11 @@ describe('ErrorPanel: la pantalla de error única (paquete N)', () => {
     expect(h).toContain('Código del incidente');
     expect(h).toContain('4471093821');
   });
-  it('cada variante dice lo suyo y la consola sale a /admin', () => {
+  it('cada variante dice lo suyo y la consola sale a Flotas', () => {
     expect(pintar(new Error('x'), 'agente')).toContain(es['agente.titulo']);
     const a = pintar(new Error('x'), 'admin');
     expect(a).toContain(es['admin.titulo']);
-    expect(a).toContain('href="/admin"');
+    expect(a).toContain('href="/admin/flotas"');
     expect(a).toContain(es['accion.resumen']);
   });
   it('NUNCA filtra el mensaje interno ni la pila del error', () => {

@@ -35,7 +35,7 @@ describe('marco de /admin = marco del dashboard', () => {
   it('el conteo de Aprobaciones llega como insignia solo si es positivo (un null o un 0 no se pintan)', () => {
     const conteo = (c: Record<string, number | null>) => menuAdminProto(c).grupos[0].items.find((d) => d.href === '/admin/aprobaciones')?.contador;
     expect(conteo({ '/admin/aprobaciones': 4 })).toBe(4);
-    expect(conteo({ '/admin/tu-turno': 2 })).toBe(2);
+    expect(conteo({ '/admin/tu-turno': 2 })).toBeUndefined(); // oculta: no cuenta en el menú
     expect(conteo({ '/admin/aprobaciones': 0 })).toBeUndefined();
     expect(conteo({ '/admin/aprobaciones': null })).toBeUndefined();
   });

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { COPILOTO, BANDEJA, HREF_MAPA, NEGOCIO, VENTAS, FINANZAS, SISTEMA, SECCIONES, FUERA_DEL_MENU, RETIRADAS_ADMIN, TODAS_LAS_RUTAS, entradaDeRuta, pestanaActiva, coincideBusqueda, planoBusqueda } from './rutas';
+import { COPILOTO, BANDEJA, HREF_MAPA, NEGOCIO, VENTAS, FINANZAS, SISTEMA, SECCIONES, FUERA_DEL_MENU, OCULTAS_ADMIN, RETIRADAS_ADMIN, TODAS_LAS_RUTAS, entradaDeRuta, pestanaActiva, coincideBusqueda, planoBusqueda } from './rutas';
 import { REDIRECCIONES_308 } from './guardas/redirecciones_308';
 
 // El menú del back-office es el del prototipo (21-dic-2026): cuatro grupos y doce pantallas; lo demás son pestañas de esas doce, o está en la
@@ -17,7 +17,7 @@ describe('menú de /admin: cuatro grupos y doce pantallas', () => {
     const mapa = Object.fromEntries(ENTRADAS.map((e) => [e.nombre, { href: e.href, pestanas: (e.pestanas ?? []).map((p) => p.nombre) }]));
     expect(mapa).toEqual({
       Flotas: { href: '/admin/flotas', pestanas: [] },
-      Aprobaciones: { href: '/admin/aprobaciones', pestanas: ['Aprobaciones', 'Escalaciones', 'Soporte', 'Tu turno'] },
+      Aprobaciones: { href: '/admin/aprobaciones', pestanas: ['Aprobaciones', 'Escalaciones', 'Soporte'] },
       Facturas: { href: '/admin/facturas', pestanas: ['Facturas', 'Cobranza', 'Planes y cobro'] },
       'Mapa de prospectos': { href: HREF_MAPA, pestanas: [] },
       'Cerebro de ventas': { href: '/admin/mapa-prospectos', pestanas: [] },
@@ -25,7 +25,7 @@ describe('menú de /admin: cuatro grupos y doce pantallas', () => {
       Comisiones: { href: '/admin/back-office/comisiones', pestanas: [] },
       Contabilidad: { href: '/admin/back-office/contabilidad', pestanas: ['Contabilidad', 'Datos fiscales'] },
       Gastos: { href: '/admin/back-office/gastos', pestanas: ['Gastos', 'Contratistas'] },
-      Reportes: { href: '/admin/back-office', pestanas: ['Tablero', 'Cierre mensual', 'Adquisición'] },
+      Reportes: { href: '/admin/back-office', pestanas: ['Actualización a inversionistas', 'Cierre mensual', 'Adquisición'] },
       'Costo de IA': { href: '/admin/consumo', pestanas: [] },
       Salud: { href: '/admin/salud-sistema', pestanas: ['Estado', 'Relojes', 'Agentes', 'Corridas', 'Conexiones', 'Privacidad', 'Bitácora'] },
     });
@@ -49,7 +49,7 @@ describe('menú de /admin: cuatro grupos y doce pantallas', () => {
 
   it('ni el menú ni ⌘K ofrecen una pantalla retirada ni un stub 308', () => {
     const hrefs = TODAS_LAS_RUTAS.map((r) => r.href);
-    for (const h of [...RETIRADAS_ADMIN, ...Object.keys(REDIRECCIONES_308)]) expect(hrefs, h).not.toContain(h);
+    for (const h of [...RETIRADAS_ADMIN, ...OCULTAS_ADMIN, ...Object.keys(REDIRECCIONES_308)]) expect(hrefs, h).not.toContain(h);
     for (const h of ['/admin/dev', '/admin/actividad-codigo', '/admin/whatsapp-infra']) expect(paginaExiste(h), h).toBe(false);
   });
 
@@ -69,13 +69,13 @@ describe('menú de /admin: cuatro grupos y doce pantallas', () => {
     for (const it of ENTRADAS) {
       const nombres = (it.pestanas ?? []).map((p) => p.nombre);
       expect(new Set(nombres).size).toBe(nombres.length);
-      for (const n of nombres) expect(n.length).toBeLessThanOrEqual(18);
+      for (const n of nombres) expect(n.length).toBeLessThanOrEqual(30);
     }
   });
 
   it('una ruta pertenece a su entrada aunque sea una pestaña o una ficha', () => {
     const casos: Array<[string, string]> = [
-      ['/admin/flotas/xyz', 'Flotas'], ['/admin/tu-turno', 'Aprobaciones'], ['/admin/escalaciones', 'Aprobaciones'], ['/admin/soporte', 'Aprobaciones'],
+      ['/admin/flotas/xyz', 'Flotas'], ['/admin/escalaciones', 'Aprobaciones'], ['/admin/soporte', 'Aprobaciones'],
       ['/admin/cobranza', 'Facturas'], ['/admin/costos-facturacion', 'Facturas'], ['/admin/mapa-prospectos', 'Cerebro de ventas'], ['/admin/mapa-prospectos/xyz', 'Cerebro de ventas'],
       ['/admin/back-office/entidad', 'Contabilidad'], ['/admin/back-office/contratistas', 'Gastos'], ['/admin/back-office/cierre', 'Reportes'], ['/admin/back-office', 'Reportes'],
       ['/admin/back-office/comisiones', 'Comisiones'], ['/admin/corridas/abc-123', 'Salud'], ['/admin/compliance', 'Salud'],
@@ -89,7 +89,7 @@ describe('menú de /admin: cuatro grupos y doce pantallas', () => {
   it('la pestaña activa es la de href más largo que coincide', () => {
     const reportes = entradaDeRuta('/admin/back-office/cierre')!;
     expect(pestanaActiva(reportes, '/admin/back-office/cierre')?.nombre).toBe('Cierre mensual');
-    expect(pestanaActiva(reportes, '/admin/back-office')?.nombre).toBe('Tablero');
+    expect(pestanaActiva(reportes, '/admin/back-office')?.nombre).toBe('Actualización a inversionistas');
   });
 });
 
@@ -107,7 +107,7 @@ describe('⌘K de /admin', () => {
   it.each([
     ['kill switch', '/admin/agentes'], ['apagar', '/admin/agentes'], ['ARCO', '/admin/compliance'], ['techo', '/admin/consumo'], ['invitar', '/admin/equipo'],
     ['traza', '/admin/corridas'], ['cierre de mes', '/admin/back-office/cierre'], ['diot', '/admin/back-office/contabilidad'], ['clawback', '/admin/back-office/comisiones'],
-    ['nomina', '/admin/back-office/contratistas'], ['back office', '/admin/back-office'], ['mapa de prospectos', HREF_MAPA], ['tu turno', '/admin/tu-turno'],
+    ['nomina', '/admin/back-office/contratistas'], ['back office', '/admin/back-office'], ['mapa de prospectos', HREF_MAPA], ['inversionistas', '/admin/back-office'],
     ['cerebro', '/admin/mapa-prospectos'], ['bitacora', '/admin/bitacora'], ['copiloto', '/admin/copiloto'], ['ver como', '/admin/flotas'],
   ])('«%s» encuentra %s', (q, href) => { expect(busca(q)).toContain(href); });
 });

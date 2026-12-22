@@ -35,7 +35,6 @@ export const BANDEJA: Item = { href: '/admin/aprobaciones', nombre: 'Aprobacione
   { href: '/admin/aprobaciones', nombre: 'Aprobaciones' },
   { href: '/admin/escalaciones', nombre: 'Escalaciones' },
   { href: '/admin/soporte', nombre: 'Soporte' },
-  { href: '/admin/tu-turno', nombre: 'Tu turno' },
 ] };
 
 export const NEGOCIO: Item[] = [
@@ -67,7 +66,7 @@ export const FINANZAS: Item[] = [
     { href: '/admin/back-office/contratistas', nombre: 'Contratistas' },
   ] },
   { href: '/admin/back-office', nombre: 'Reportes', Icono: TrendingUp, pestanas: [
-    { href: '/admin/back-office', nombre: 'Tablero' },
+    { href: '/admin/back-office', nombre: 'Actualización a inversionistas' },
     { href: '/admin/back-office/cierre', nombre: 'Cierre mensual' },
     { href: '/admin/crecimiento', nombre: 'Adquisición' },
   ] },
@@ -110,6 +109,9 @@ export const RETIRADAS_ADMIN: readonly string[] = [
   '/admin/trust-safety', '/admin/mcp-clientes',
 ];
 
+/** Pantallas VIVAS solo por URL (auditoría 22, 21-dic-2026): abren y funcionan, pero ni el menú ni ⌘K las ofrecen. Lista cerrada. */
+export const OCULTAS_ADMIN: readonly string[] = ['/admin/tu-turno'];
+
 const ENTRADAS: Item[] = [COPILOTO, ...SECCIONES.flatMap((s) => s.items)];
 const coincide = (pathname: string, href: string): boolean => pathname === href || pathname.startsWith(`${href}/`);
 /** La entrada del sidebar a la que pertenece una ruta (por la ruta de la entrada o la de cualquiera de sus pestañas; las rutas con
@@ -148,9 +150,8 @@ export const ALIAS_BUSQUEDA: Readonly<Record<string, readonly string[]>> = {
   '/admin/corridas': ['traza', 'trazas', 'corrida'],
   '/admin/salud-sistema': ['latidos', 'alertas', 'estado del sistema'],
   '/admin/mapa-prospectos': ['cerebro', 'prospectos'],
-  '/admin/tu-turno': ['turno', 'pendientes'],
   '/admin/flotas': ['flotas', 'clientes', 'alta de flota', 'elegir flota', 'ver como', 'inicio'],
-  '/admin/back-office': ['back office', 'backoffice', 'administracion', 'finanzas'],
+  '/admin/back-office': ['back office', 'backoffice', 'administracion', 'finanzas', 'tablero', 'inversionistas'],
   '/admin/back-office/cierre': ['cierre', 'cierre de mes', 'update a inversionistas', 'reporte mensual'],
   '/admin/back-office/contabilidad': ['sat', 'diot', 'iva', 'impuestos', 'calendario fiscal', 'poliza', 'balanza'],
   '/admin/back-office/gastos': ['proveedores', 'gastos de likida', 'comprobantes'],
@@ -163,7 +164,7 @@ export type RutaPlana = { href: string; nombre: string; Icono: typeof LayoutGrid
 
 /** Lista plana de todas las rutas (no cites el conteo) — la usa `command-palette.tsx` (⌘K). Una ENTRADA aparece con su nombre; cada
  *  pestaña con el de «Entrada · Pestaña» (así «Agentes · OCR» se encuentra por «ocr»). La primera pestaña comparte `href` con su entrada,
- *  así que no se repite: su nombre pasa a ser alias de la entrada («Bandeja» se encuentra por «tu turno»). Las tres pantallas fuera del
+ *  así que no se repite: su nombre pasa a ser alias de la entrada («Reportes» se encuentra por «inversionistas»). Las tres pantallas fuera del
  *  menú también están. Una `href` aparece UNA sola vez (es la llave de la lista del buscador). */
 export function todasLasRutas(traducir?: (nombre: string) => string): RutaPlana[] {
   // Con `traducir` (otro idioma) los nombres salen traducidos y los nombres en español pasan a alias: «bandeja» sigue encontrando Inbox.

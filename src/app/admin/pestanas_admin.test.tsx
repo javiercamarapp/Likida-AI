@@ -69,12 +69,12 @@ describe('áreas y pestañas del árbol final', () => {
     expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Estado', 'Relojes', 'Agentes', 'Corridas', 'Conexiones', 'Privacidad', 'Bitácora']);
     expect(v?.actual).toBe('/admin/integraciones');
   });
-  it('Reportes une el Tablero y el Cierre del back-office con Crecimiento: el área y las tres pestañas salen de rutas.ts; la entidad es de Contabilidad', () => {
+  it('Reportes une la Actualización a inversionistas y el Cierre del back-office con Crecimiento: el área y las tres pestañas salen de rutas.ts; la entidad es de Contabilidad', () => {
     expect(areaDeRutaAdmin('/admin/back-office')).toBe('Finanzas');
     expect(areaDeRutaAdmin('/admin/back-office/cierre')).toBe('Finanzas');
     expect(areaDeRutaAdmin('/admin/back-office/entidad')).toBe('Finanzas');
     const v = pestanasDeRuta('/admin/back-office/cierre');
-    expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Tablero', 'Cierre mensual', 'Adquisición']);
+    expect(v?.pestanas.map((p) => p.nombre)).toEqual(['Actualización a inversionistas', 'Cierre mensual', 'Adquisición']);
     expect(v?.actual).toBe('/admin/back-office/cierre');
     expect(pestanasDeRuta('/admin/back-office')?.actual).toBe('/admin/back-office');
   });
@@ -107,14 +107,13 @@ describe('conteos vivos en las pestañas', () => {
     // 0 leído no es alerta aunque el runner estuviera frenado por otra razón.
     expect(conteosDePestanas(null, cola())['/admin/aprobaciones']).toEqual({ conteo: 0, atencion: false });
   });
-  it('Tu turno lleva solo los envíos por aprobar: las escalaciones viven en Soporte y escalaciones, no se suman aquí', () => {
+  it('Tu turno (oculta) ya no lleva número: la cola se cuenta una sola vez, en Aprobaciones, sin sumar escalaciones', () => {
     const c = conteosDePestanas(bandeja({ talachas: 2 }), cola({ pendientes: 5 }));
-    expect(c['/admin/tu-turno'].conteo).toBe(5);
+    expect(c['/admin/aprobaciones'].conteo).toBe(5);
+    expect(c['/admin/tu-turno']).toBeUndefined();
     expect(c['/admin/escalaciones'].conteo).toBe(2);
-    // Sin lectura de la cola, Tu turno no lleva número aunque haya escalaciones.
-    expect(conteosDePestanas(bandeja({ talachas: 2 }), null)['/admin/tu-turno']).toBeUndefined();
-    expect(conteosDePestanas(null, cola({ pendientes: 3, urgentes: 1 }))['/admin/tu-turno']).toEqual({ conteo: 3, atencion: true });
-    expect(conteosDePestanas(bandeja({}), cola())['/admin/tu-turno']).toEqual({ conteo: 0, atencion: false });
+    // Sin lectura de la cola, Aprobaciones no lleva número aunque haya escalaciones.
+    expect(conteosDePestanas(bandeja({ talachas: 2 }), null)['/admin/aprobaciones']).toBeUndefined();
   });
   it('se mezclan sobre las pestañas de la ruta; las demás pestañas quedan sin número', () => {
     const v = pestanasDeRuta('/admin/soporte', { '/admin/escalaciones': { conteo: 12, atencion: true } });
