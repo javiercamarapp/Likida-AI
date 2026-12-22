@@ -245,7 +245,7 @@ async function correrViaje(plan: TripPlan): Promise<TripResultado> {
   drenarSalientes(); // limpia los acuses de cada foto; no se auditan aquí
 
   await enviarTexto(op.telefono, 'listo', `${plan.folio}-cierre1`);
-  let cerradoAlPrimerIntento = await hayLiquidacion(viajeId);
+  const cerradoAlPrimerIntento = await hayLiquidacion(viajeId);
   let cerrado = cerradoAlPrimerIntento;
   if (!cerrado) {
     await enviarTexto(op.telefono, 'listo', `${plan.folio}-cierre2`);
