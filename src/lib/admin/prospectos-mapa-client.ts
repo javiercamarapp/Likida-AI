@@ -43,9 +43,9 @@ export type Tamano = (typeof TAMANOS)[number];
 
 export const CRITERIO_SCORES = {
   urgencia: 'Urgencia = lo que él DECLARA manda sobre lo que inferimos: si contestó «ya, este mes nos está costando» en /getdemo vale 100, y si contestó «estoy explorando» queda con techo aunque su vacante grite. Sin declaración se infiere: la vacante que nombra la liquidación (+45), cuántos anuncios (+4 c/u, tope 20), qué tan reciente el último (+20 si es de hoy) y la ficha trabajada (+15). Estimación determinista, no medición.',
-  cierre: 'Cierre = alcanzabilidad (tel +20, correo +15, decisor +20, +10 por decisor con contacto VERIFICADO —el inferido no cuenta—), quién llegó a quién (landing/campaña +20, anuncio pagado +25), fit del giro (transportista +15), tamaño de flota (+4 a +12 sin mezclarlo con urgencia), etapa del embudo (cita +18 … piloto +40; cliente ganado=100, perdido=0) y ficha a mano (+10). Estimación determinista, no medición: esto ORDENA la cola, no predice el cierre.',
+  cierre: 'Cierre = alcanzabilidad (tel +20, correo +15, decisor +20, +10 por decisor con contacto VERIFICADO, el inferido no cuenta), quién llegó a quién (landing/campaña +20, anuncio pagado +25), fit del giro (transportista +15), tamaño de flota (+4 a +12 sin mezclarlo con urgencia), etapa del embudo (cita +18 … piloto +40; cliente ganado=100, perdido=0) y ficha a mano (+10). Estimación determinista, no medición: esto ORDENA la cola, no predice el cierre.',
   datos: 'Datos = qué tan completo está el expediente para salir a venderle: teléfono +30, correo +25, decisor +20, ubicación +15, sitio web VERIFICADO +10. El tamaño (11-30 … 250+) es el personal ocupado que reporta la DENUE.',
-  similitud: 'Similitud con el ICP (0140, GENERADA — nadie la escribe a mano) = SCIAN de transporte objetivo (prefijo 484/485/488, aunque llegue en 6 dígitos) +40, vacante publicada +25, flota investigada ≥10 unidades +20, sitio web verificado +15.',
+  similitud: 'Similitud con el ICP (0140, GENERADA, nadie la escribe a mano) = SCIAN de transporte objetivo (prefijo 484/485/488, aunque llegue en 6 dígitos) +40, vacante publicada +25, flota investigada ≥10 unidades +20, sitio web verificado +15.',
   necesidad: 'Necesidad (0140, GENERADA) = vacante de liquidación/cuadre/auxiliar administrativo +50 (cualquier otra vacante +25), flota investigada ≥20 unidades +25.',
 } as const;
 

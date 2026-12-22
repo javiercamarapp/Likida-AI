@@ -88,7 +88,7 @@ export function validarOrden(tipo: TipoOrdenUi, rutina: string | null, payload: 
   if (tipo === 'editar_encargo') {
     if (!rutina) return 'Editar encargo necesita saber qué rutina.';
     const contenido = typeof payload.contenido === 'string' ? payload.contenido.trim() : '';
-    if (!contenido) return 'El encargo no puede quedar vacío — escribe el contenido nuevo completo.';
+    if (!contenido) return 'El encargo no puede quedar vacío: escribe el contenido nuevo completo.';
     if (contenido.length > 20000) return 'El encargo pasa de 20,000 caracteres.';
   }
   if (rutina && !/^[a-z0-9-]{2,40}$/.test(rutina)) return 'Ese nombre de rutina no tiene la forma esperada.';

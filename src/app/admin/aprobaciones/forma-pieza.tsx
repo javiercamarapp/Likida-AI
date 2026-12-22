@@ -134,7 +134,7 @@ export function FormaEnvio({ pieza, accion }: { pieza: PiezaEnCola; accion: Acci
             variante="p" deshabilitado={pendiente}
             etiquetaConfirmar={td('neg5.ap_si_enviar')}
             titulo={t('aprobaciones_forma_pieza.enviar_por_correo')}
-            descripcion={t('aprobaciones_forma_pieza.se_va_a_mandar', { titulo: pieza.titulo, prospectoEmpresa: pieza.prospectoEmpresa ? `${pieza.prospectoEmpresa} — ` : '' })
+            descripcion={t('aprobaciones_forma_pieza.se_va_a_mandar', { titulo: pieza.titulo, prospectoEmpresa: pieza.prospectoEmpresa ? `${pieza.prospectoEmpresa} · ` : '' })
               + td('neg5.ap_envio_aviso', { correo: pieza.prospectoCorreo })}
           />
         ) : (

@@ -38,12 +38,12 @@ export function CamposAltaFlota({ planes, t = trAdminFlotasEs }: { planes: Array
         ayuda={t('flotas_alta.el_del_domicilio_fiscal')} />
       <CampoSelect etiqueta={t('flotas_alta.uso_del_cfdi')} name="usoCfdi" defaultValue="">
         <option value="">{t('flotas_alta.sin_declarar')}</option>
-        {USOS_CFDI.map((u) => <option key={u.clave} value={u.clave}>{u.clave} — {u.nombre}</option>)}
+        {USOS_CFDI.map((u) => <option key={u.clave} value={u.clave}>{u.clave} · {u.nombre}</option>)}
       </CampoSelect>
       <CampoSelect etiqueta={t('flotas_alta.regimen_fiscal')} name="regimenFiscal" defaultValue=""
         ayuda={t('flotas_alta.la_facilidad_del_15')}>
         <option value="">{t('flotas_alta.sin_declarar')}</option>
-        {REGIMENES.map((r) => <option key={r.clave} value={r.clave}>{r.clave} — {r.nombre}</option>)}
+        {REGIMENES.map((r) => <option key={r.clave} value={r.clave}>{r.clave} · {r.nombre}</option>)}
       </CampoSelect>
       <CampoTexto etiqueta={t('flotas_alta.correo_del_administrador')} name="emailAdmin" type="email" placeholder={t('flotas_alta.dueno_flota_mx')}
         ayuda={t('flotas_alta.recibe_el_correo_de')} />

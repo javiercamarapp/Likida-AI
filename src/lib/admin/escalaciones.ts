@@ -258,7 +258,7 @@ export function agruparRachasDeFallo(fallos: readonly CorridaReciente[], ultimoS
       : `Disparo: ${nueva.disparo}.`;
     items.push({
       fuente: 'corridas',
-      titulo: `Corrida en fallo — agente ${nueva.agente} (${n} ${n === 1 ? 'corrida' : 'corridas'} desde ${primera.inicio.slice(0, 10)})`,
+      titulo: `Corrida en fallo: agente ${nueva.agente} (${n} ${n === 1 ? 'corrida' : 'corridas'} desde ${primera.inicio.slice(0, 10)})`,
       detalle: error ? `${base} Último error: ${error}` : base,
       tenantNombre: nueva.tenantNombre,
       desde: primera.inicio,
@@ -346,7 +346,7 @@ export async function getBandejaEscalaciones(ahoraMs: number): Promise<BandejaEs
     talachas: 'error' in talachas ? fuente(talachas) : leida(talachas.ok.map((t) => ({
       fuente: 'talachas',
       // NULL ≠ $0: sin monto reportado se dice así, nunca "$0.00" (0107).
-      titulo: `Talacha esperando autorización — ${t.montoEstimado !== null ? mxn(t.montoEstimado) : 'sin monto reportado'}`,
+      titulo: `Talacha esperando autorización: ${t.montoEstimado !== null ? mxn(t.montoEstimado) : 'sin monto reportado'}`,
       detalle: t.descripcion
         ? `«${t.descripcion}» — la autoriza el jefe de esa flota por WhatsApp.`
         : 'La autoriza el jefe de esa flota por WhatsApp.',
@@ -359,7 +359,7 @@ export async function getBandejaEscalaciones(ahoraMs: number): Promise<BandejaEs
     }))),
     facturas_proveedor: 'error' in facturas ? fuente(facturas) : leida(facturas.ok.map((f) => ({
       fuente: 'facturas_proveedor',
-      titulo: `Factura de proveedor por decidir — ${mxn(f.total)}`,
+      titulo: `Factura de proveedor por decidir: ${mxn(f.total)}`,
       detalle: f.emisorNombre ? `Emisor: ${f.emisorNombre}.` : 'Emisor sin nombre en el CFDI.',
       tenantNombre: f.tenantNombre,
       desde: f.creadaEn,
@@ -387,7 +387,7 @@ export async function getBandejaEscalaciones(ahoraMs: number): Promise<BandejaEs
     ),
     liquidaciones: 'error' in liquidaciones ? fuente(liquidaciones) : leida(liquidaciones.ok.items.map((l) => ({
       fuente: 'liquidaciones',
-      titulo: l.folio ? `Liquidación en revisión — viaje ${l.folio}` : 'Liquidación en revisión',
+      titulo: l.folio ? `Liquidación en revisión: viaje ${l.folio}` : 'Liquidación en revisión',
       detalle: 'El motor no pudo cerrarla solo: espera ojos humanos en la bandeja de esa flota.',
       tenantNombre: l.tenantNombre,
       desde: l.creadaEn,

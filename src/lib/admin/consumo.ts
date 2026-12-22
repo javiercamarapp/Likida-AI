@@ -130,7 +130,7 @@ export async function getConsumoPorAgente(ahoraMs: number): Promise<ConsumoPorAg
       insights.push({
         tipo: pct >= 25 ? 'problema' : 'insight',
         titulo: `${a.nombre}: ${a.fallos30d} de ${a.corridas30d} corridas en fallo (30d)`,
-        detalle: 'Las corridas en fallo también gastan modelo — el detalle vive en la ficha del agente y en Corridas.',
+        detalle: 'Las corridas en fallo también gastan modelo; el detalle vive en la ficha del agente y en Corridas.',
       });
     }
     if (a.estado === 'vivo' && a.runnerHabilitado && (a.techoDiaUsd === null || a.techoDiaUsd <= 0)) {
@@ -147,7 +147,7 @@ export async function getConsumoPorAgente(ahoraMs: number): Promise<ConsumoPorAg
     insights.push({
       tipo: 'recomendacion',
       titulo: `${aislados.length} modelo${aislados.length === 1 ? '' : 's'} sin red de respaldo`,
-      detalle: `${aislados.join(', ')} — si un override de env apunta ahí, el plan B entre proveedores se apaga EN SILENCIO (gotcha del 4-ago). Se cablea en FALLBACK de openrouter.ts.`,
+      detalle: `${aislados.join(', ')}: si un override de env apunta ahí, el plan B entre proveedores se apaga EN SILENCIO (gotcha del 4-ago). Se cablea en FALLBACK de openrouter.ts.`,
     });
   }
 
@@ -156,14 +156,14 @@ export async function getConsumoPorAgente(ahoraMs: number): Promise<ConsumoPorAg
     insights.push({
       tipo: 'insight',
       titulo: `${sinCorridas.length} agente${sinCorridas.length === 1 ? '' : 's'} vivo${sinCorridas.length === 1 ? '' : 's'} sin corridas en 30 días`,
-      detalle: `${sinCorridas.map((a) => a.agente).join(', ')} — sin clientes operando es esperado; con clientes, sería la señal de un cron muerto.`,
+      detalle: `${sinCorridas.map((a) => a.agente).join(', ')}: sin clientes operando es esperado; con clientes, sería la señal de un cron muerto.`,
     });
   }
 
   insights.push({
     tipo: 'insight',
     titulo: 'Lo que este panel NO ve, dicho',
-    detalle: 'El gasto del COPILOTO va al log (copiloto.costo), no a una tabla — exige tenant y el copiloto es de Likida. Y las corridas anteriores a la 0123 no traen costo medido (NULL, no $0).',
+    detalle: 'El gasto del COPILOTO va al log (copiloto.costo), no a una tabla: exige tenant y el copiloto es de Likida. Y las corridas anteriores a la 0123 no traen costo medido (NULL, no $0).',
   });
 
   return { agentes, insights };

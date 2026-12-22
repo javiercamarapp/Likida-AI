@@ -127,7 +127,7 @@ export async function getAdquisicion(ahoraMs: number): Promise<Adquisicion> {
       alertas.push({
         id: 'fuente_muerta',
         titulo: `Fuente «${f.fuente}» sin capturar hace ${dias} días`,
-        detalle: `El prospecto más nuevo de esta fuente entró hace ${dias} días — si el Cazador debía correr, no está corriendo.`,
+        detalle: `El prospecto más nuevo de esta fuente entró hace ${dias} días: si el Cazador debía correr, no está corriendo.`,
         regla: 'prompts/cazador.md — "días desde la última corrida exitosa es LA alarma"',
       });
     }

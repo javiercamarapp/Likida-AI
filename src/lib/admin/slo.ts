@@ -56,13 +56,13 @@ export async function getSLOs(): Promise<Slo[]> {
       throw new Error('slo_agente_corrida devolvió otra forma (¿migración 0162 sin aplicar?)');
     }
     if (total < MUESTRA_MINIMA) {
-      out.push({ clave: 'agentes_exito', nombre: 'Corridas de agentes exitosas', objetivo: '≥ 95%', medido: `${total} corridas — muestra insuficiente (mínimo ${MUESTRA_MINIMA})`, cumple: null, ventana: '30 días' });
+      out.push({ clave: 'agentes_exito', nombre: 'Corridas de agentes exitosas', objetivo: '≥ 95%', medido: `${total} corridas: muestra insuficiente (mínimo ${MUESTRA_MINIMA})`, cumple: null, ventana: '30 días' });
     } else {
       const pct = Math.round((ok / total) * 1000) / 10;
       out.push({ clave: 'agentes_exito', nombre: 'Corridas de agentes exitosas', objetivo: '≥ 95%', medido: `${pct}% (${ok}/${total})`, cumple: pct >= 95, ventana: '30 días' });
     }
     if (p === null || !Number.isFinite(p) || medibles < MUESTRA_MINIMA) {
-      out.push({ clave: 'agentes_p95', nombre: 'p95 de duración de corrida', objetivo: '≤ 120 s', medido: `${medibles} corridas medibles — muestra insuficiente`, cumple: null, ventana: '30 días' });
+      out.push({ clave: 'agentes_p95', nombre: 'p95 de duración de corrida', objetivo: '≤ 120 s', medido: `${medibles} corridas medibles: muestra insuficiente`, cumple: null, ventana: '30 días' });
     } else {
       out.push({ clave: 'agentes_p95', nombre: 'p95 de duración de corrida', objetivo: '≤ 120 s', medido: `${Math.round(p)} s`, cumple: p <= 120, ventana: '30 días' });
     }

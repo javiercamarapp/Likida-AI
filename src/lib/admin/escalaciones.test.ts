@@ -210,7 +210,7 @@ describe('getBandejaEscalaciones', () => {
     });
     expect(porFuente.get('facturas_proveedor')?.href).toBe('/dashboard/agentes/proveedores?tenant=t1');
     expect(porFuente.get('liquidaciones')).toMatchObject({
-      titulo: 'Liquidación en revisión — viaje V-001',
+      titulo: 'Liquidación en revisión: viaje V-001',
       href: '/dashboard/agentes/liquidacion?tenant=t1',
     });
     expect(porFuente.get('arco')?.href).toBe('/admin/compliance');
@@ -348,7 +348,7 @@ describe('getBandejaEscalaciones — las corridas en fallo se juntan en rachas',
     const items = await corridas();
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({
-      titulo: 'Corrida en fallo — agente enriquecedor (5 corridas desde 2026-08-14)',
+      titulo: 'Corrida en fallo: agente enriquecedor (5 corridas desde 2026-08-14)',
       desde: '2026-08-14T04:00:00Z',
     });
     expect(items[0].detalle).toContain(ERR_401);
