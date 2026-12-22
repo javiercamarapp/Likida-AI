@@ -91,31 +91,28 @@ export function VistaLogin({ next, enviado, reenviado, error, entrarConGoogle, e
           )}
         </div>
 
-        {conCodigo && (
-          <form action={entrarConCodigo} aria-label={t('codigo.resumen')}>
-            <input type="hidden" name="next" value={next} />
-            <div className="fld">
-              <label htmlFor="login-codigo-correo">{t('correo.etiqueta')}</label>
-              <CampoCorreo id="login-codigo-correo" placeholder={t('correo.placeholder')} />
-            </div>
-            <div className="fld">
-              <label htmlFor="login-codigo">{t('codigo.etiqueta')}</label>
-              <Casillas id="login-codigo" />
-            </div>
-            <BotonEnvio variante="p" reposo={t('codigo.reposo')} enVuelo={t('codigo.enVuelo')} />
-          </form>
-        )}
-        {conCodigo && <Separador texto={t('separador')} />}
-
-        <form action={entrarConEmail} aria-label={t('correo.formulario')}>
+        {/* UN solo campo Correo. Con código a la vista, el mismo formulario lleva las dos salidas: entrar con el código y, bajo la raya,
+            reenviar el enlace a ese correo (`formAction`: funciona también sin JavaScript). */}
+        <form action={conCodigo ? entrarConCodigo : entrarConEmail} aria-label={conCodigo ? t('codigo.resumen') : t('correo.formulario')}>
           <input type="hidden" name="next" value={next} />
           <div className="fld">
             <label htmlFor="login-email">{t('correo.etiqueta')}</label>
             <CampoCorreo id="login-email" placeholder={t('correo.placeholder')} />
           </div>
+          {conCodigo && (
+            <>
+              <div className="fld">
+                <label htmlFor="login-codigo">{t('codigo.etiqueta')}</label>
+                <Casillas id="login-codigo" />
+              </div>
+              <BotonEnvio variante="p" reposo={t('codigo.reposo')} enVuelo={t('codigo.enVuelo')} />
+              <Separador texto={t('separador')} />
+            </>
+          )}
           <TurnstileWidget />
-          <BotonEnvio variante={conCodigo ? 's' : 'p'} icono={<Icono nombre="mail" />}
-            reposo={conCodigo ? t('correo.reenviar') : t('correo.reposo')} enVuelo={t('correo.enVuelo')} />
+          {conCodigo
+            ? <BotonEnvio variante="s" icono={<Icono nombre="mail" />} accion={entrarConEmail} valida="email" reposo={t('correo.reenviar')} enVuelo={t('correo.enVuelo')} />
+            : <BotonEnvio variante="p" icono={<Icono nombre="mail" />} reposo={t('correo.reposo')} enVuelo={t('correo.enVuelo')} />}
         </form>
 
         {!conCodigo && <Separador texto={t('separador')} />}
