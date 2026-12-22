@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { costoIaDesde } from '@/lib/admin/negocio';
+import { costoPorMes, recortarSerie } from '@/lib/admin/series_mes';
+import { ultimosMeses } from '@/lib/backoffice/periodo';
 import { leerONull } from '@/lib/observability/leer_o_null';
 import { getConsumoPorAgente } from '@/lib/admin/consumo';
 import { getTechosIa } from '@/lib/admin/techo_ia';
@@ -10,9 +12,10 @@ import { ahoraMs } from '@/lib/saludo';
 import { hoyMx, numero, porcentaje, usd } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
-import { Barras, Progreso } from '@/app/ui-proto/graficas';
+import { Barras, Dona, Leyenda, Progreso } from '@/app/ui-proto/graficas';
 import { Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { CifraBo } from '../bo/cifra-bo';
+import { GraficaMes, Plegado, VacioCorto } from '../bo/por-mes';
 import { conParams, csvBo, Descarga, uno, type ParamsPagina, type TBo } from '../bo/piezas-bo';
 import { TechosPorFlota } from './techos';
 import '../bo/bo.css';
@@ -73,19 +76,22 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
   // A37-S05-01/S06-01: puerta propia; el layout puede no ejecutarse en una petición RSC parcial.
   await requireSuperadmin();
   const { t: ta } = await getT('admin_dinero');
-  const { t: tb } = await getT('admin_bo');
+  const { t: tb, idioma } = await getT('admin_bo');
   const sp: ParamsPagina = (await searchParams) ?? {};
   const hoy = hoyMx();
   // La serie viene por día UTC: el último día es el UTC de ahora, para no perder lo gastado después de las 18:00 de México.
   const ultimoDia = new Date(ahoraMs()).toISOString().slice(0, 10);
   const dias = Array.from({ length: DIAS }, (_, i) => restarDias(ultimoDia, DIAS - 1 - i));
 
-  const [producto, agentes, credito, avisos, techos] = await Promise.all([
+  const meses = ultimosMeses(`${ultimoDia.slice(0, 7)}-01`, 12);
+
+  const [producto, agentes, credito, avisos, techos, anual] = await Promise.all([
     leerONull('admin.consumo.sin_producto', costoIaDesde(`${dias[0]}T00:00:00.000Z`)),
     leerONull('admin.consumo.sin_consumo_agente', getConsumoPorAgente(ahoraMs())),
     leerEstadoCreditoIa(),
     leerONull('admin.consumo.sin_alertas_tope', listarAlertasTopeRecientes(restarDias(hoy, DIAS_AVISOS_TOPE - 1))),
     leerONull('admin.consumo.sin_techos', getTechosIa()),
+    leerONull('admin.consumo.sin_doce_meses', costoIaDesde(`${meses[0]}T00:00:00.000Z`)),
   ]);
 
   // ── Las cuatro cifras ─────────────────────────────────────────────────────
@@ -125,6 +131,13 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
   // La participación solo existe contra un total completo: si una de las dos lecturas cayó, no se calcula.
   const base = modelo ? suma(filas.map((f) => f.usd)) : total30;
 
+  // La dona: los cinco modelos con más gasto y el resto junto. El desglose sale de la misma lectura de 30 días que la cifra del producto.
+  const gastoModelo = new Map<string, number>();
+  for (const f of producto?.porFaseModelo ?? []) gastoModelo.set(f.modelo, (gastoModelo.get(f.modelo) ?? 0) + f.costoUsd);
+  const ordenados = [...gastoModelo].map(([etiqueta, valor]) => ({ etiqueta, valor })).filter((m) => m.valor > 0).sort((a, b) => b.valor - a.valor);
+  const partes = ordenados.length > 6 ? [...ordenados.slice(0, 5), { etiqueta: tb('ia.resto_modelos'), valor: suma(ordenados.slice(5).map((m) => m.valor)) }] : ordenados;
+  const totalModelos = suma(partes.map((p) => p.valor));
+
   const porDia = new Map((producto?.porDia ?? []).map((d) => [d.dia, d.costoUsd]));
   const serie = dias.map((d) => porDia.get(d) ?? 0);
 
@@ -138,8 +151,7 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
           </Descarga>
         )}
       />
-      {producto === null && agentes === null ? <AvisoIa critico titulo={ta('consumo.no_se_pudo_leer')} /> : null}
-      {lista.map((a) => <AvisoIa key={a.titulo} {...a} />)}
+      <AvisosIa lista={producto === null && agentes === null ? [{ critico: true, titulo: ta('consumo.no_se_pudo_leer') }, ...lista] : lista} ver={tb('ia.ver_avisos')} />
 
       <FilaKpi>
         <Kpi tono="dark" etiqueta={tb('ia.k_30')} valor={<CifraBo valor={total30} formato="usd" sinDato={tb('comun.sin_dato')} />} sub={tb('ia.k_30_sub', { p: parte(producto30), a: parte(agentes30) })} />
@@ -154,8 +166,25 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
             : suma(serie) === 0 ? <Vacio titulo={ta('consumo.sin_llamadas_registradas')} sub={tb('ia.diario_vacio')} icono="coins" />
               : <><Barras valores={serie} etiquetas={dias.map((d) => d.slice(8))} ancho={820} alto={170} hi={DIAS - 1} aria={tb('ia.diario')} formato={(v) => usd(v)} /><p className="muted sm mt">{tb('ia.diario_nota')}</p></>}
         </Tarjeta>
-        <AvisosDeTope ta={ta} tb={tb} avisos={avisos} encendidos={encendidos} />
+        <Tarjeta titulo={tb('ia.dona')}>
+          {producto === null ? <VacioCorto titulo={tb('comun.no_se_pudo_leer')} icono="alert" />
+            : partes.length === 0 ? <VacioCorto titulo={ta('consumo.sin_llamadas_registradas')} icono="coins" /> : (
+              <>
+                <div className="bo-dona">
+                  <Dona partes={partes} centro={usd(totalModelos)} aria={tb('ia.dona')} />
+                  <Leyenda partes={partes.map((p) => ({ etiqueta: p.etiqueta, valor: porcentaje((p.valor / totalModelos) * 100, 0) }))} />
+                </div>
+                <p className="muted sm mt">{tb('ia.dona_nota')}</p>
+              </>
+            )}
+        </Tarjeta>
       </Rejilla>
+      <div className="mt">
+        <GraficaMes
+          titulo={tb('ia.mensual')} formato={(v) => usd(v)} idioma={idioma} t={tb} nota={tb('ia.mensual_nota')}
+          puntos={anual && recortarSerie(costoPorMes(anual.porDia, meses), 12, (x) => x.usd > 0).map((x) => ({ periodo: x.periodo, barra: x.usd }))}
+        />
+      </div>
 
       {modelos.length > 1 ? (
         <div className="toolbar mt">
@@ -186,6 +215,7 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
         {modelo ? <p className="muted sm bo-pie">{tb('ia.modelo_nota')}</p> : null}
       </Tarjeta>
 
+      <AvisosDeTope ta={ta} tb={tb} avisos={avisos} encendidos={encendidos} />
       <TechosPorFlota datos={techos} sp={sp} t={ta} tb={tb} />
     </>
   );
@@ -194,11 +224,14 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
 interface AvisoItem { critico: boolean; titulo: string; texto?: string }
 interface FilaCosto { clave: string; nombre: string; de: string; usd: number; techo: string | null }
 
-function AvisoIa({ critico, titulo, texto }: AvisoItem) {
+/** Los avisos en una sola línea: se lee qué pasa; qué hacer se abre con un toque. */
+function AvisosIa({ lista, ver }: { lista: AvisoItem[]; ver: string }) {
+  if (lista.length === 0) return null;
   return (
-    <div className="card soft mb" role={critico ? 'alert' : 'status'}>
-      <div className="card-b"><Insignia tono={critico ? 'critico' : 'alerta'}>{titulo}</Insignia>{texto ? <p className="muted sm mt">{texto}</p> : null}</div>
-    </div>
+    <div className="card soft mb" role={lista.some((a) => a.critico) ? 'alert' : 'status'}><details className="bo-avisos">
+      <summary>{lista.map((a) => <Insignia key={a.titulo} tono={a.critico ? 'critico' : 'alerta'}>{a.titulo}</Insignia>)}<span className="muted sm">{ver}</span></summary>
+      <ul className="bo-lista">{lista.filter((a) => a.texto).map((a) => <li key={a.titulo}><b>{a.titulo}</b><span className="muted sm">{a.texto}</span></li>)}</ul>
+    </details></div>
   );
 }
 
@@ -216,21 +249,20 @@ function CreditoKpi({ c, ta, tb, detalle }: { c: EstadoCreditoIa; ta: Ta; tb: TB
 
 function AvisosDeTope({ avisos, encendidos, ta, tb }: { avisos: FilaAlertaTope[] | null; encendidos: boolean; ta: Ta; tb: TBo }) {
   const titulo = ta('consumo.avisos_de_tope_ultimos', { DIAS_AVISOS_TOPE });
-  if (avisos === null) return <Tarjeta titulo={titulo}><Vacio titulo={ta('consumo.no_se_pudieron_leer')} icono="alert" /></Tarjeta>;
-  if (avisos.length === 0) {
-    return <Tarjeta titulo={titulo}><Vacio titulo={ta('consumo.ningun_aviso_registrado')} sub={encendidos ? ta('consumo.ninguna_flota_cruzo_el') : ta('consumo.los_avisos_estan_apagados')} icono="bell" /></Tarjeta>;
-  }
+  if (avisos === null) return <Plegado titulo={titulo} resumen={<Insignia tono="alerta">{tb('comun.no_se_pudo_leer')}</Insignia>}><VacioCorto titulo={ta('consumo.no_se_pudieron_leer')} icono="alert" /></Plegado>;
   return (
-    <Tarjeta titulo={titulo}>
-      <ul className="bo-lista">
-        {avisos.map((a) => (
-          <li key={`${a.tenantId}-${a.dia}-${a.nivel}`}>
-            <span className="row"><b>{a.tenantNombre}</b> <Insignia tono={a.nivel === 100 ? 'critico' : 'alerta'}>{a.nivel} %</Insignia></span>
-            <span className="muted sm">{tb('ia.tope_detalle', { dia: diaCorto(a.dia), uso: usd(a.usoUsd), tope: usd(a.topeUsd) })}</span>
-          </li>
-        ))}
-      </ul>
-    </Tarjeta>
+    <Plegado titulo={titulo} resumen={<Insignia tono={avisos.some((a) => a.nivel === 100) ? 'critico' : avisos.length ? 'alerta' : 'gris'}>{tb('ia.avisos_n', { n: numero(avisos.length) })}</Insignia>}>
+      {avisos.length === 0 ? <VacioCorto titulo={ta('consumo.ningun_aviso_registrado')} sub={encendidos ? ta('consumo.ninguna_flota_cruzo_el') : ta('consumo.los_avisos_estan_apagados')} icono="bell" /> : (
+        <ul className="bo-lista">
+          {avisos.map((a) => (
+            <li key={`${a.tenantId}-${a.dia}-${a.nivel}`}>
+              <span className="row"><b>{a.tenantNombre}</b> <Insignia tono={a.nivel === 100 ? 'critico' : 'alerta'}>{a.nivel} %</Insignia></span>
+              <span className="muted sm">{tb('ia.tope_detalle', { dia: diaCorto(a.dia), uso: usd(a.usoUsd), tope: usd(a.topeUsd) })}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Plegado>
   );
 }
 

@@ -168,3 +168,13 @@ it('la edición del techo por flota sigue en esta pantalla y un solo h1', async 
   expect(html).toContain('id="techos"');
   expect(html.match(/<h1/g)).toHaveLength(1);
 });
+
+it('la dona reparte el gasto por modelo y los doce meses salen de su propia lectura', async () => {
+  dobles.costoIaDesde.mockImplementation(async (desde: string) => (desde.startsWith('2025-12-01') ? { porDia: [{ dia: '2026-10-05', costoUsd: 4 }, { dia: '2026-11-05', costoUsd: 6 }], porFaseModelo: [] } : PRODUCTO));
+  const html = await renderizar();
+  expect(html).toContain('modelo-a · 73');
+  const mensual = html.split('últimos 12 meses</h3>')[1].split('</section>')[0];
+  expect(mensual).toContain(': US$4.00</title>');
+  expect(mensual).toContain(': US$6.00</title>');
+  expect(dobles.costoIaDesde).toHaveBeenCalledTimes(2);
+});
