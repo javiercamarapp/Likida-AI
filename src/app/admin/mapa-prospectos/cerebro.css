@@ -52,8 +52,10 @@
 .noche .cer-muestra[data-nivel="alto"] { background: rgb(255, 255, 255); }
 .noche .cer-muestra[data-nivel="medio"] { background: rgb(180, 180, 188); }
 .noche .cer-muestra[data-nivel="bajo"] { background: rgb(110, 110, 118); box-shadow: none; }
-.cer-sin-fondo { position: absolute; left: 12px; top: 56px; z-index: 5; max-width: 260px; padding: 8px 12px; font-size: 12px; font-weight: 600; }
-@media (max-width: 700px) { .cer-sin-fondo { top: 100px; left: 10px; } }
+/* Sin fondo: el aviso va en una franja propia al pie y el lienzo le cede ese alto, así no tapa ningún punto. */
+.cer-mapa[data-sin-fondo] .mc { bottom: 34px; }
+.cer-mapa[data-sin-fondo] .mleg { bottom: 46px; }
+.cer-sin-fondo { position: absolute; inset: auto 0 0; z-index: 5; display: flex; align-items: center; justify-content: center; height: 34px; padding: 0 14px; border-top: 1px solid var(--line); background: var(--panel); color: var(--txt); font-size: 12px; font-weight: 600; text-align: center; line-height: 1.2; }
 .mapa-w .maplibregl-map { font: inherit; }
 
 /* ── Cerebro ── */
@@ -91,8 +93,12 @@
 .cer-mensaje .cer-texto { flex: 1; padding: 12px 14px; border-radius: var(--radius-m); background: var(--bg); }
 .cer-mensaje .btn { align-self: flex-start; }
 
-@media (max-width: 1000px) { .split .cer-lista.lst { max-height: 460px; } }
-@media (max-width: 700px) { .cer-mapa { min-height: 380px; } .cer-lista__busca .inp, .cer-pregunta .inp { font-size: 16px; } }
+@media (max-width: 700px) {
+  .cer-mapa { min-height: 380px; }
+  .cer-lista__busca .inp, .cer-pregunta .inp { font-size: 16px; }
+  .cer-mapa[data-sin-fondo] .mleg { bottom: 84px; }
+  .cer-mapa[data-sin-fondo] .mnota { bottom: 44px; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .cer-panel { animation: cer-entra .28s var(--ease) both; }

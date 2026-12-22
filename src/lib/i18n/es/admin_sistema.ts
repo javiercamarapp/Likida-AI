@@ -1364,6 +1364,7 @@ export const admin_sistema = {
   'ven21.preg_escribe': 'Escribe tu pregunta',
   'ven21.preg_enviar': 'Enviar',
   'ven21.preg_detener': 'Detener',
+  'ven21.mapa_sub': '{n} prospectos en la cartera',
   'ven21.mapa_titulo': 'Mapa de prospectos',
   'ven21.mensaje_copiado': 'Mensaje copiado',
   'ven21.mover_a': 'Mover a',

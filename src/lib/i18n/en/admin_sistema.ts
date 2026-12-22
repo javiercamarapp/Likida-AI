@@ -1366,6 +1366,7 @@ export const admin_sistema: Record<keyof typeof admin_sistemaEs, string> = {
   'ven21.preg_escribe': 'Type your question',
   'ven21.preg_enviar': 'Send',
   'ven21.preg_detener': 'Stop',
+  'ven21.mapa_sub': '{n} prospects in the pipeline',
   'ven21.mapa_titulo': 'Prospect map',
   'ven21.mensaje_copiado': 'Message copied',
   'ven21.mover_a': 'Move to',

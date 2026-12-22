@@ -49,13 +49,16 @@ export default async function PaginaMapaProspectos({ searchParams }: { searchPar
         // «en 0 estados» o «en 1 estados» no se dice: con menos de dos estados la frase no los cuenta.
         return estados >= 2 ? t('cer17.frase', cifras) : t('cer17.frase_sin_estados', cifras);
       })();
+  // El Mapa lleva la frase corta: en celular el mapa debe asomar en la primera pantalla. El detalle (teléfono, decisor) está en el Cerebro.
+  const enMapa = vistaDe(sp.vista) === 'mapa';
+  const sub = enMapa && resumen !== null && resumen.total > 0 ? t('ven21.mapa_sub', { n: numero(resumen.total, idioma) }) : frase;
   return (
     <>
       {resumen === null ? (
         <div role="alert"><Tarjeta variante="soft" clase="mb"><Insignia tono="critico">{t('mapa_prospectos.la_cartera_no_se_pudo_leer')}</Insignia><p className="sm">{t('mapa_prospectos.cada_pagina_de_la_cartera_se')}</p></Tarjeta></div>
       ) : null}
       <Cerebro
-        vista={vistaDe(sp.vista)} sub={frase} resumen={resumen} prospecto={uno(sp.p) || null} vendedorInicial={uno(sp.vendedor) || null}
+        vista={vistaDe(sp.vista)} sub={sub} resumen={resumen} prospecto={uno(sp.p) || null} vendedorInicial={uno(sp.vendedor) || null}
         vendedores={vendedores?.estado === 'ok' ? vendedores.dato.map((v) => ({ id: v.id, nombre: v.nombre })) : null}
         acciones={accionesSeguimiento()} accionCrear={accionCrearProspecto}
       />
