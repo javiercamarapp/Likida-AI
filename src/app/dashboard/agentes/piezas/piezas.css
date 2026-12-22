@@ -23,6 +23,8 @@
 .ag-linea[data-tono=ok] .ag-aviso__marca{color:var(--ok)}
 .ag-mas summary{cursor:pointer;font-weight:650;margin-top:4px}
 .ag-enlace{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+/* Con icono: texto e icono en una sola línea (el svg es bloque por omisión y los partía en dos). */
+.ag-enlace:has(>svg){display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .ag-plegable>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:14px 18px;min-height:var(--h-row)}
 .ag-plegable>summary::-webkit-details-marker{display:none}
 .ag-plegable>summary::after{content:"";width:8px;height:8px;border-right:1.8px solid var(--muted);border-bottom:1.8px solid var(--muted);transform:rotate(45deg);margin-left:auto;flex:none}

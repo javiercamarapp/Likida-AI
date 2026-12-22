@@ -524,7 +524,7 @@ export const agentes: Record<keyof typeof agentesEs, string> = {
   'liquidacion.importar_datos': 'Import data',
   'liquidacion.vista.abiertos': 'Open',
   'liquidacion.vista.amarro_solo_comprobantes_que_llegaro': 'Matched {strong} receipts on its own that arrived without an assigned trip.',
-  'liquidacion.vista.aun_nada_que_presumir': 'Nothing to show yet',
+  'liquidacion.vista.aun_nada_que_presumir': 'No agent activity yet',
   'liquidacion.vista.aun_sin_cierres': 'No settlements closed yet',
   'liquidacion.vista.cada_dia_con_cierres_pinta': 'Each day with closings draws its column.',
   'liquidacion.vista.cierres_por_dia': 'Closings per day',

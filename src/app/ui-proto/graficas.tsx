@@ -25,6 +25,11 @@ export function Barras({ valores, etiquetas = [], ancho = 360, alto = 150, hi, a
   const bw = ancho / Math.max(valores.length, 1);
   const paso = Math.ceil(valores.length / Math.max(4, Math.floor(ancho / 34)));
   const fuera = ancho >= ANCHO_ETIQUETAS_FUERA;
+  // Dentro del SVG una etiqueta más ancha que su barra se cortaría en las orillas: se rotula solo donde cabe entera y sin encimarse.
+  const anchoEtq = Math.max(0, ...etiquetas.map((e) => e.length)) * 6.2;
+  const pasoDentro = Math.max(paso, Math.ceil((anchoEtq + 4) / bw));
+  const orilla = Math.max(0, Math.ceil(anchoEtq / 2 / bw - 0.5));
+  const rotula = (i: number) => i >= orilla && i < valores.length - orilla && (i - orilla) % pasoDentro === 0;
   // Se salta contando desde la barra resaltada (hoy) o la última, para que esa siempre lleve su etiqueta.
   const ancla = hi ?? valores.length - 1;
   const pasoCel = pasoCelular(etiquetas, valores.length);
@@ -38,7 +43,7 @@ export function Barras({ valores, etiquetas = [], ancho = 360, alto = 150, hi, a
               width={f1(bw * 0.68)} height={f1(Math.max(bh, 1))} rx="4">
               <title>{`${etiquetas[i] ?? ''}: ${formato(v)}`}</title>
             </rect>
-            {!fuera && i % paso === 0 ? <text className="axis" x={f1(i * bw + bw / 2)} y={alto - 4} textAnchor="middle">{etiquetas[i] ?? ''}</text> : null}
+            {!fuera && rotula(i) ? <text className="axis" x={f1(i * bw + bw / 2)} y={alto - 4} textAnchor="middle">{etiquetas[i] ?? ''}</text> : null}
           </g>
         );
       })}

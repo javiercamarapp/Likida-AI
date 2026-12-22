@@ -522,7 +522,7 @@ export const agentes = {
   'liquidacion.importar_datos': 'Importar datos',
   'liquidacion.vista.abiertos': 'Abiertos',
   'liquidacion.vista.amarro_solo_comprobantes_que_llegaro': 'Amarró solo {strong} comprobantes que llegaron sin viaje asignado.',
-  'liquidacion.vista.aun_nada_que_presumir': 'Aún nada que presumir',
+  'liquidacion.vista.aun_nada_que_presumir': 'Sin actividad del agente todavía',
   'liquidacion.vista.aun_sin_cierres': 'Aún sin cierres',
   'liquidacion.vista.cada_dia_con_cierres_pinta': 'Cada día con cierres pinta su columna.',
   'liquidacion.vista.cierres_por_dia': 'Cierres por día',
