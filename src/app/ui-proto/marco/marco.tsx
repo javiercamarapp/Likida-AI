@@ -9,7 +9,7 @@ import { proto as protoEs } from '@/lib/i18n/es/proto';
 import { shell as shellEs } from '@/lib/i18n/es/shell';
 import { useT } from '@/lib/i18n/proveedor';
 import { etiquetaNav } from '@/lib/i18n/nav';
-import { destinoActivo, filtrarBuscables, type Buscable, type CampanaMarco, type DestinoMarco, type GrupoMarco, type UsuarioMarco } from './tipos';
+import { destinoActivo, filtrarBuscables, nombreCorto, type Buscable, type CampanaMarco, type DestinoMarco, type GrupoMarco, type UsuarioMarco } from './tipos';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EL MARCO DEL PANEL, idéntico al prototipo «01 · Base» (`prototipo/core/shell.js` con `nav:'rail top'`):
@@ -174,7 +174,7 @@ export default function MarcoProto(p: PropsMarco) {
       <nav className="sk-dock" aria-label={t('m.nav')}>
         {p.dock.map((d) => (
           <Link key={d.href} href={d.href} className={activo === d.href ? 'on' : undefined} aria-current={activo === d.href ? 'page' : undefined}>
-            <Icono nombre={d.icono} /><span>{nom(d.nombre).split(' ')[0]}</span>
+            <Icono nombre={d.icono} /><span>{nombreCorto(nom(d.nombre))}</span>
           </Link>
         ))}
         <button type="button" aria-label={t('m.mas_aria')} onClick={() => setMas(true)}><Icono nombre="more" /><span>{t('m.mas')}</span></button>

@@ -102,6 +102,16 @@ export function sinQuery(href: string): string {
   return i < 0 ? href : href.slice(0, i);
 }
 
+/** Palabras que solas no dicen a dónde lleva el botón («Mis prospectos» se cortaba en «Mis»). */
+const SIN_SENTIDO_SOLAS = new Set(['mi', 'mis', 'tu', 'tus', 'el', 'la', 'los', 'las', 'my', 'your', 'the']);
+
+/** Nombre de una palabra para el dock del teléfono: la primera que sí nombra el destino, con mayúscula inicial. */
+export function nombreCorto(nombre: string): string {
+  const palabras = nombre.trim().split(/\s+/);
+  const p = palabras.find((x) => !SIN_SENTIDO_SOLAS.has(x.toLowerCase())) ?? palabras[0];
+  return p.charAt(0).toUpperCase() + p.slice(1);
+}
+
 /** Iniciales para el avatar: primera letra del primer y del último nombre. */
 export function inicialesDe(nombre: string | null | undefined): string {
   const partes = (nombre ?? '').trim().split(/\s+/).filter(Boolean);
