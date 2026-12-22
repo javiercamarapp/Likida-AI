@@ -62,7 +62,10 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
       m.setStyle(estiloRespaldo());
     });
     const caja = cajaDe(camiones.map((c) => [c.lng, c.lat] as const).concat(rutas.flatMap((r) => r.puntos)));
-    if (caja) m.fitBounds(caja, { padding: { top: 76, right: 72, bottom: 64, left: 56 }, maxZoom: 11, duration: 0 });
+    // Margen para lo que va encima (estilos, controles, conteo, leyenda): en un mapa angosto y alto se apilan en dos franjas.
+    const { clientWidth: ancho, clientHeight: alto } = m.getContainer();
+    const padding = ancho < 520 && alto >= 440 ? { top: 124, right: 40, bottom: 110, left: 40 } : { top: 76, right: 72, bottom: 64, left: 56 };
+    if (caja) m.fitBounds(caja, { padding, maxZoom: 11, duration: 0 });
     return () => { m.remove(); mapa.current = null; };
     // Los datos llegan del servidor una vez; un cambio de props vuelve a dibujar las capas en el efecto de abajo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
