@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { randomUUID } from 'node:crypto';
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { hoyMx, mxn, mxnEntero, numero, usd } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
@@ -61,7 +62,7 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
     listarProveedores(),
     leerRfcPropio(),
     listarMovimientos(),
-    movimientosUsados().catch(() => null),
+    leerONull('admin.gastos.movimientos_usados', movimientosUsados),
   ]);
 
   const delMes = gastos.estado === 'ok' ? gastos.dato.filter((g) => g.periodo === periodo) : [];
