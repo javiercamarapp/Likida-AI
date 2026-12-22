@@ -3,8 +3,8 @@
 import { useState, useTransition } from 'react';
 import { useT } from '@/lib/i18n/proveedor';
 import { admin_sistema as admin_sistemaEs } from '@/lib/i18n/es/admin_sistema';
+import { Confirmar } from '../../ui-proto/capas';
 import { Boton } from '../../ui-proto/piezas';
-import { DialogoConfirmar } from '../ui/confirmar';
 import { useNotificar } from '../ui/notificaciones';
 import type { ResultadoAccion } from '../../vendedor/tablero';
 import { nombreEtapa, siguienteEtapa } from './etapas';
@@ -51,10 +51,8 @@ export function BotonesEtapa({ p, acciones, alCambiar, soloAvanzar = false }: {
         </Boton>
       ))}
       {ganar ? (
-        <div data-ui="v2" className="tema-neutro sk-legado sk-capa-motor">
-          <DialogoConfirmar abierto titulo={tx('ven21.ganar_titulo')} descripcion={tx('ven21.ganar_desc', { empresa: p.empresa })} etiquetaConfirmar={tx('ven21.ganar_si')}
-            etiquetaCancelar={tx('ven21.cancelar')} tono="normal" onCancelar={() => setGanar(false)} onConfirmar={() => { setGanar(false); mover('won'); }} />
-        </div>
+        <Confirmar abierto titulo={tx('ven21.ganar_titulo')} descripcion={tx('ven21.ganar_desc', { empresa: p.empresa })} etiquetaConfirmar={tx('ven21.ganar_si')}
+          etiquetaCancelar={tx('ven21.cancelar')} tono="normal" onCancelar={() => setGanar(false)} onConfirmar={() => { setGanar(false); mover('won'); }} />
       ) : null}
     </>
   );

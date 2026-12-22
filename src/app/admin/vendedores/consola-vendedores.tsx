@@ -10,7 +10,6 @@ import { EncabezadoPagina, FilaKpi, Insignia, Kpi, SinDato, Tabla, Tarjeta, Vaci
 import { inicialesDe } from '../../ui-proto/marco/tipos';
 import { BotonCapa } from '../bo/capas-bo';
 import { CifraBo } from '../bo/cifra-bo';
-import { Legado } from '../bo/piezas-bo';
 import { accionInvitar, accionRepartir } from './acciones';
 import { BotonRepartir, FormaInvitarVendedor } from './formas';
 import './vendedores.css';
@@ -46,7 +45,7 @@ export async function ConsolaVendedores() {
           <>
             <BotonRepartir accion={accionRepartir} />
             <BotonCapa texto={t('ven21.v_agregar')} titulo={t('ven21.v_agregar')} variante="p" icono="userplus">
-              <Legado><FormaInvitarVendedor accion={accionInvitar} /></Legado>
+              <FormaInvitarVendedor accion={accionInvitar} />
             </BotonCapa>
           </>
         )}

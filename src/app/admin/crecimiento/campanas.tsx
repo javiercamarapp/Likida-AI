@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { Boton, Insignia, Tabla, type TonoInsignia } from '@/app/ui-proto/piezas';
-import { DialogoConfirmar } from '../ui/confirmar';
+import { Confirmar } from '@/app/ui-proto/capas';
 import { numero, fechaCorta, usd } from '@/lib/formato';
 import { RespuestaBo } from '../bo/campos';
 import { cplAgregado } from './cpl';
@@ -79,8 +79,7 @@ export function ControlCampanas({ campanas, integracion, leadsAds, pausar, refre
         ) : null}
         <RespuestaBo estado={aviso ? (aviso.ok ? { ok: aviso.texto } : { error: aviso.texto }) : null} />
       </div>
-      <div data-ui="v2" className="tema-neutro sk-legado sk-capa-motor">
-      <DialogoConfirmar
+      <Confirmar
         abierto={porPausar !== null}
         titulo={t('cf6.camp_dlg_titulo')}
         descripcion={porPausar ? t(integracion.metaConfigurada && porPausar.idExterno ? 'cf6.camp_dlg_desc_meta' : 'cf6.camp_dlg_desc_local', { nombre: porPausar.nombre, canal: porPausar.canal }) : ''}
@@ -90,7 +89,6 @@ export function ControlCampanas({ campanas, integracion, leadsAds, pausar, refre
         onCancelar={() => setPorPausar(null)}
         onConfirmar={() => { const c = porPausar; setPorPausar(null); if (c) correr(() => pausar(c.id)); }}
       />
-      </div>
     </>
   );
 }

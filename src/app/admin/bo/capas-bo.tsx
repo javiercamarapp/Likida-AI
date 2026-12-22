@@ -2,10 +2,9 @@
 
 import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Cajon, Modal } from '@/app/ui-proto/capas';
+import { Cajon, Confirmar, Modal } from '@/app/ui-proto/capas';
 import { Boton } from '@/app/ui-proto/piezas';
 import type { NombreIcono } from '@/app/ui-proto/iconos';
-import { DialogoConfirmar } from '../ui/confirmar';
 
 // Las capas del back-office sobre `ui-proto/capas.tsx` (el motor único de overlays): una que abre un botón y otra que abre la dirección.
 
@@ -39,12 +38,10 @@ export function ConfirmarBo({ etiqueta, titulo, descripcion, etiquetaConfirmar, 
   return (
     <>
       <Boton variante={variante} tam={tam} icono={icono} disabled={deshabilitado} onClick={() => setAbierto(true)}>{etiqueta}</Boton>
-      <div data-ui="v2" className="tema-neutro sk-legado sk-capa-motor">
-        <DialogoConfirmar
-          abierto={abierto} titulo={titulo} descripcion={descripcion} etiquetaConfirmar={etiquetaConfirmar} tono={tono} tipoConfirmar="submit"
-          nombreConfirmar={nombre} valorConfirmar={valor} onConfirmar={() => setAbierto(false)} onCancelar={() => setAbierto(false)}
-        />
-      </div>
+      <Confirmar
+        abierto={abierto} titulo={titulo} descripcion={descripcion} etiquetaConfirmar={etiquetaConfirmar} tono={tono} tipoConfirmar="submit"
+        nombreConfirmar={nombre} valorConfirmar={valor} onConfirmar={() => setAbierto(false)} onCancelar={() => setAbierto(false)}
+      />
     </>
   );
 }

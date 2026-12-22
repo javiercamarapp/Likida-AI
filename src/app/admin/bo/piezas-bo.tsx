@@ -4,8 +4,8 @@ import { filaCsvSegura } from '@/lib/csv_seguro';
 import { Icono } from '@/app/ui-proto/iconos';
 import { Pestanas } from '@/app/ui-proto/piezas';
 
-// Lo que comparten las pantallas del back-office y no trae `ui-proto`: las pestañas de cada grupo, la descarga de un CSV y la envoltura para
-// un formulario que todavía usa los campos de ui-v2. Sin datos y sin 'use client'.
+// Lo que comparten las pantallas del back-office y no trae `ui-proto`: las pestañas de cada grupo y la descarga
+// de un CSV. Sin datos y sin 'use client'.
 
 export type TBo = TrDe<'admin_bo'>;
 
@@ -48,11 +48,6 @@ export function Descarga({ archivo, contenido, tipo = 'text/csv', tam, children 
       <Icono nombre="download" />{children}
     </a>
   );
-}
-
-/** Un formulario que conserva sus campos y su acción de siempre dentro de una pantalla ya rehecha (los tokens de ui-v2 cuelgan de aquí). */
-export function Legado({ children }: { children: ReactNode }) {
-  return <div data-ui="v2" className="tema-neutro sk-legado">{children}</div>;
 }
 
 export type ParamsPagina = Record<string, string | string[] | undefined>;

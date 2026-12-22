@@ -17,7 +17,6 @@ import { useT } from '@/lib/i18n/proveedor';
 import { admin_sistema as admin_sistemaEs } from '@/lib/i18n/es/admin_sistema';
 import { Modal } from '../../ui-proto/capas';
 import { Boton, BotonEnlace, EncabezadoPagina } from '../../ui-proto/piezas';
-import { Legado } from '../bo/piezas-bo';
 import { FormaProspecto, type AccionForma } from '../vendedores/formas';
 import { accionRegistrarExportacion } from './acciones-exportar';
 import { CajonFiltros } from './cajon-filtros';
@@ -229,7 +228,7 @@ export function Cerebro(props: PropsCerebro) {
       <CajonFiltros c={c} abierto={filtrando} alCerrar={() => setFiltrando(false)} />
       {props.accionCrear ? (
         <Modal abierto={alta} titulo={tx('vendedores_consola_vendedores.agregar_prospecto')} ancho={640} alCerrar={() => { setAlta(false); if (listo) void c.traerCambios(); }}>
-          <Legado><FormaProspecto accion={props.accionCrear} vendedores={[...(c.vendedores ?? [])]} /></Legado>
+          <FormaProspecto accion={props.accionCrear} vendedores={[...(c.vendedores ?? [])]} />
         </Modal>
       ) : null}
     </>

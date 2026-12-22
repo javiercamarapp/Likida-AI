@@ -7,9 +7,7 @@ import { admin_sistema as admin_sistemaEs } from '@/lib/i18n/es/admin_sistema';
 import { BurbujaUsuario, RespuestaVista } from '../../dashboard/chat/mensajes';
 import { useCopiloto } from '../../dashboard/chat/use-copiloto';
 import { Boton, Tarjeta } from '../../ui-proto/piezas';
-import { Legado } from '../bo/piezas-bo';
 import { Control } from './control';
-import '../../ui-v2/graficas.css';
 import '../../ui-v2/movimiento.css';
 import '../../ui-v2/chat.css';
 
@@ -46,17 +44,15 @@ export function Preguntale() {
     <Tarjeta titulo={t('ven21.preg_titulo')} accion={<Link href="/admin/copiloto" className="cer-enlace sm">{t('ven21.preg_abrir')}</Link>}>
       <div className="chat"><div className="msg a">{t('ven21.preg_saludo')}</div></div>
       {m.historial.length > 0 ? (
-        <Legado>
-          <div className="cer-hilo" ref={hilo} role="log" aria-live="polite" aria-label={t('ven21.preg_hilo')} tabIndex={0}>
-            {m.historial.map((turno, i) => (
-              <div key={turno.id} className="rv-chat__turno">
-                {turno.q.trim() !== '' ? <BurbujaUsuario turno={turno} /> : null}
-                <RespuestaVista turno={turno} ultimo={i === m.historial.length - 1} ocupado={m.ocupado} fase={m.fasePensando} pasosVivos={m.pasosVivos}
-                  onRepetir={m.repetir} acciones endpointAccion={COPILOTO} onEjecutada={m.anexarResultado} />
-              </div>
-            ))}
-          </div>
-        </Legado>
+        <div className="cer-hilo" ref={hilo} role="log" aria-live="polite" aria-label={t('ven21.preg_hilo')} tabIndex={0}>
+          {m.historial.map((turno, i) => (
+            <div key={turno.id} className="rv-chat__turno">
+              {turno.q.trim() !== '' ? <BurbujaUsuario turno={turno} /> : null}
+              <RespuestaVista turno={turno} ultimo={i === m.historial.length - 1} ocupado={m.ocupado} fase={m.fasePensando} pasosVivos={m.pasosVivos}
+                onRepetir={m.repetir} acciones endpointAccion={COPILOTO} onEjecutada={m.anexarResultado} />
+            </div>
+          ))}
+        </div>
       ) : null}
       <div className="row cer-sugerencias" role="group" aria-label={t('ven21.preg_sugeridas')}>
         {SUGERENCIAS.map((k) => <Control key={k} clase="chip" disabled={m.ocupado} onClick={() => preguntar(t(k))}>{t(k)}</Control>)}
