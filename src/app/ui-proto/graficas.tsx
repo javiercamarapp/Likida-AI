@@ -71,16 +71,32 @@ export function Linea({ valores, etiquetas = [], ancho = 360, alto = 150, aria, 
   const d = pts.map((q, i) => `${i ? 'L' : 'M'}${f1(q[0])} ${f1(q[1])}`).join('');
   const step = Math.ceil(etiquetas.length / 7) || 1;
   const ultimo = pts[pts.length - 1];
-  return (
-    <svg className="chart" viewBox={`0 0 ${ancho} ${alto}`} role={aria ? 'img' : undefined} aria-label={aria} aria-hidden={aria ? undefined : true}>
+  const fuera = ancho >= ANCHO_ETIQUETAS_FUERA;
+  const svg = (
+    <svg className="chart" style={fuera ? { minHeight: 0 } : undefined} viewBox={`0 0 ${ancho} ${fuera ? alto - 18 : alto}`} role={aria ? 'img' : undefined} aria-label={aria} aria-hidden={aria ? undefined : true}>
       <line className="grid" x1={p} x2={ancho - p} y1={alto - 24} y2={alto - 24} />
       {pts.length ? <path d={`${d} L${ultimo[0]} ${alto - 24} L${pts[0][0]} ${alto - 24}Z`} className="area" /> : null}
       <path d={d} className="ln" pathLength={1} />
       {valores.length > 14 ? null : pts.map((q, i) => (
         <circle key={i} className="dot" cx={f1(q[0])} cy={f1(q[1])} r="3.2"><title>{`${etiquetas[i] ?? ''}: ${formato(valores[i])}`}</title></circle>
       ))}
-      {etiquetas.map((l, i) => (i % step === 0 && pts[i] ? <text key={i} className="axis" x={f1(pts[i][0])} y={alto - 4} textAnchor="middle">{l}</text> : null))}
+      {fuera ? null : etiquetas.map((l, i) => (i % step === 0 && pts[i] ? <text key={i} className="axis" x={f1(pts[i][0])} y={alto - 4} textAnchor="middle">{l}</text> : null))}
     </svg>
+  );
+  if (!fuera) return svg;
+  // Cada etiqueta va bajo su punto; se salta contando desde la última, que siempre queda.
+  const n = pts.length;
+  const paso = Math.ceil(n / Math.floor(ancho / 34));
+  const pasoCel = pasoCelular(etiquetas, n);
+  return (
+    <div className="chart-caja">
+      {svg}
+      <div className="chart-dias" aria-hidden="true" style={{ position: 'relative', height: 14 }}>
+        {pts.map((q, i) => ((n - 1 - i) % paso === 0 ? (
+          <span key={i} className={(n - 1 - i) % pasoCel === 0 ? undefined : 'salta'} style={{ position: 'absolute', left: `${f1((q[0] / ancho) * 100)}%`, transform: 'translateX(-50%)' }}>{etiquetas[i] ?? ''}</span>
+        ) : null))}
+      </div>
+    </div>
   );
 }
 

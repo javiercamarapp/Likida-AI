@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ANCHO_CELULAR, Barras, pasoCelular } from './graficas';
+import { ANCHO_CELULAR, Barras, Linea, pasoCelular } from './graficas';
 
 const dias = (n: number) => Array.from({ length: n }, (_, i) => String(i + 1).padStart(2, '0'));
 const pintar = (etiquetas: string[], ancho: number) => renderToStaticMarkup(<Barras valores={etiquetas.map(() => 3)} etiquetas={etiquetas} ancho={ancho} hi={etiquetas.length - 1} />);
@@ -28,4 +28,20 @@ describe('Barras: las etiquetas de una gráfica ancha se leen a 390 px', () => {
   it('una gráfica angosta sigue con sus etiquetas dentro', () => {
     expect(pintar(dias(14), 360)).toContain('<text');
   });
+});
+
+describe('Linea: mismo trato en una gráfica ancha', () => {
+  const linea = (etiquetas: string[], ancho: number) => renderToStaticMarkup(<Linea valores={etiquetas.map((_, i) => i)} etiquetas={etiquetas} ancho={ancho} />);
+  it('etiquetas fuera del SVG; en el celular caben y la última queda', () => {
+    const meses = Array.from({ length: 12 }, (_, i) => `m${String(i + 1).padStart(2, '0')} 26`);
+    const h = linea(meses, 820);
+    expect(h).not.toContain('<text');
+    const todas = [...h.matchAll(/<span( class="salta")? style="[^"]*left:([\d.]+)%[^"]*">([^<]*)<\/span>/g)];
+    expect(todas).toHaveLength(12);
+    const visibles = todas.filter((m) => !m[1]);
+    expect(visibles.at(-1)?.[3]).toBe('m12 26');
+    const huecos = visibles.slice(1).map((m, i) => ((Number(m[2]) - Number(visibles[i][2])) / 100) * ANCHO_CELULAR);
+    expect(Math.min(...huecos)).toBeGreaterThanOrEqual(6 * 6.2);
+  });
+  it('angosta: etiquetas dentro, como antes', () => { expect(linea(dias(14), 360)).toContain('<text'); });
 });
