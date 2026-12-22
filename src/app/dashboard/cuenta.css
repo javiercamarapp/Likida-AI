@@ -1,9 +1,15 @@
 /* Cuenta (Equipo, Mi perfil, Soporte, Pregúntale): lo que el prototipo pone en línea en esas pantallas. Las piezas son de `ui-proto/proto.css`. */
 .cta-vacio{padding:18px}
 .cta-persona{flex-wrap:nowrap;padding:7px 0}
-.cta-nombre{font-weight:650;color:var(--ink);text-align:left}
-.cta-nombre:hover{text-decoration:underline}
+.btn.cta-nombre{display:inline;height:auto;padding:0;border:0;border-radius:4px;background:none;white-space:normal;overflow:visible;text-align:left}
+.btn.cta-nombre:hover{background:none;text-decoration:underline}
 .cta-ficha{margin-bottom:12px}
+.cta-equipo{align-items:start}
+/* La confirmación que se abre desde la ficha vive dentro del cajón: conserva la forma de modal (radio, alto y ancho propios). */
+.sk-app .rv-ov.rv-ov--drawer .rv-ov.rv-ov--modal{--sk-ancho:460px;height:fit-content;margin:auto}
+.sk-app .rv-ov.rv-ov--drawer .rv-ov.rv-ov--modal .rv-ov__panel{height:auto;max-height:92dvh;border-radius:24px;box-shadow:0 24px 60px rgba(14,14,16,.35);padding-bottom:0}
+/* Un solo aro de foco en los campos, pegado al borde (el del prototipo). */
+.sk-app :is(.inp,.sel,.txt):focus-visible{outline-offset:0}
 /* Mi perfil */
 .cta-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cta-foto{display:flex;align-items:center;gap:12px;margin-bottom:12px}
@@ -12,7 +18,7 @@
 .cta-fijo{flex-wrap:nowrap}
 .cta-arriba{margin-top:12px}
 .cta-codigo{max-width:320px;margin-top:14px}
-.cta-codigo .cod .inp{height:44px;font-size:19px}
+.cta-codigo .cod .inp{height:44px;font-size:20px}
 .cta-qr{display:flex;align-items:flex-start;gap:16px}
 .cta-qr img{width:150px;height:150px;background:#fff;border:1px solid var(--line2);border-radius:12px;padding:4px;flex:none}
 .cta-qr>div{flex:1;min-width:0}

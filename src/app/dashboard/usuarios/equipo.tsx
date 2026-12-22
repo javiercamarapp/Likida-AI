@@ -111,7 +111,7 @@ export function Equipo({ titulo, sub, personas, acciones, puedeAdministrar, role
         <Boton variante="p" icono="plus" aria-haspopup="dialog" onClick={() => setInvitando(true)}>{t('cta.eq.invitar')}</Boton>
       ) : null} />
       {filtros}
-      <div className="grid g21">
+      <div className="grid g21 cta-equipo">
         <Tarjeta variante="flush" etiqueta={t('cta.eq.tabla')}>
           {personas === null ? (
             <div className="cta-vacio"><Vacio titulo={t('cta.sin_dato')} sub={t('cfg.no_se_pudo_cargar_el_equipo')} icono="users" /></div>
@@ -134,9 +134,9 @@ export function Equipo({ titulo, sub, personas, acciones, puedeAdministrar, role
                         <div className="row cta-persona">
                           <span className="av" aria-hidden="true">{inicialesDe(p.nombre ?? p.email)}</span>
                           <div>
-                            <button type="button" className="cta-nombre" aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); setFicha(p.id); }}>
+                            <Boton variante="g" className="cta-nombre" aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); setFicha(p.id); }}>
                               {p.nombre ?? p.email}
-                            </button>{p.esYo ? <span className="muted sm"> {t('cta.eq.tu')}</span> : null}
+                            </Boton>{p.esYo ? <span className="muted sm"> {t('cta.eq.tu')}</span> : null}
                             <div className="muted sm">{p.nombre ? p.email : null}{p.pertenece ? `${p.nombre ? ' · ' : ''}${p.pertenece}` : null}</div>
                           </div>
                         </div>
