@@ -1,11 +1,12 @@
 import { BotonEnlace, Insignia, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
+import { Plegado } from '../bo/por-mes';
 import type { AgenteParado, AgentesParados } from '@/lib/admin/agentes-parados';
 import type { ResumenBandejaCola } from '@/lib/admin/cola-aprobacion';
 import { fechaHoraMx, numero } from '@/lib/formato';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { trAdminInicioEs, trAdminDineroEs } from '@/lib/i18n/tr_admin';
-/** Cuántas filas se listan; el conteo de arriba es de TODOS los parados y se dice. */
-export const TOPE_PARADOS = 50;
+/** Cuántas filas quedan a la vista; las demás van plegadas debajo y el conteo de arriba es de TODOS los parados. */
+export const TOPE_PARADOS = 8;
 
 /** La causa estable del runner (`CausaSalto`) en palabras. Una causa desconocida se muestra tal cual, nunca se suaviza. */
 const causa = (t: TrDe<'admin_inicio'>): Record<string, string> => ({
@@ -45,7 +46,7 @@ export function BloqueAgentesParados({ datos, cola, t = trAdminInicioEs, td = tr
   datos: AgentesParados | null; cola: ResumenBandejaCola | null; t?: TrDe<'admin_inicio'>;
   /** Traductor de «admin_dinero» para los textos propios del bloque (sin él, español). */
   td?: TrDe<'admin_dinero'>;
-  /** Cuántas filas se listan en la tabla (el conteo sigue siendo de todos los parados y se dice). */
+  /** Cuántas filas quedan a la vista antes del plegado. */
   tope?: number;
 }) {
   const titulo = t('escalaciones_agentes_parados.agentes_que_no_corrieron');
@@ -62,6 +63,22 @@ export function BloqueAgentesParados({ datos, cola, t = trAdminInicioEs, td = tr
     );
   }
   const porCausa = contarPorCausa(parados);
+  const tabla = (filas: readonly AgenteParado[]) => (
+    <Tabla
+      etiqueta={titulo}
+      columnas={[{ titulo: t('escalaciones_agentes_parados.agente') }, { titulo: t('escalaciones_agentes_parados.ultima_corrida') }, { titulo: t('escalaciones_agentes_parados.por_que') }]}
+      filas={filas.map((p) => ({
+        clave: p.agente,
+        celdas: [
+          <b key="a">{p.nombre ?? p.agente}</b>,
+          p.ultimaCorrida ? `${fechaHoraMx(p.ultimaCorrida)} · ${haceHoras(p.horasSinCorrer, t)}` : t('escalaciones_agentes_parados.nunca_ha_corrido'),
+          p.causa === null && p.motivo === null
+            ? t(datos.latidoDelRunner === null ? 'escalaciones_agentes_parados.sin_dato_no_se' : 'escalaciones_agentes_parados.sin_dato_no_figura')
+            : <span key="m">{etiquetaCausa(p.causa, t)}{p.motivo ? <span className="muted sm"><br />{p.motivo}</span> : null}</span>,
+        ],
+      }))}
+    />
+  );
   return (
     <Tarjeta id="agentes-parados" titulo={titulo} variante="flush" accion={<Insignia tono="alerta">{t('parados.de_habilitados', { n: numero(parados.length), habilitados: numero(habilitados) })}</Insignia>}>
       <div className="card-b" style={{ padding: '10px 18px 14px' }}>
@@ -70,22 +87,9 @@ export function BloqueAgentesParados({ datos, cola, t = trAdminInicioEs, td = tr
         ) : null}
         <p className="muted sm">{porCausa.map((c) => `${etiquetaCausa(c.causa, t) ?? t('turno.sin_dato_del_motivo')} (${numero(c.n)})`).join(' · ')}</p>
       </div>
-      <Tabla
-        etiqueta={titulo}
-        columnas={[{ titulo: t('escalaciones_agentes_parados.agente') }, { titulo: t('escalaciones_agentes_parados.ultima_corrida') }, { titulo: t('escalaciones_agentes_parados.por_que') }]}
-        filas={parados.slice(0, tope).map((p) => ({
-          clave: p.agente,
-          celdas: [
-            <b key="a">{p.nombre ?? p.agente}</b>,
-            p.ultimaCorrida ? `${fechaHoraMx(p.ultimaCorrida)} · ${haceHoras(p.horasSinCorrer, t)}` : t('escalaciones_agentes_parados.nunca_ha_corrido'),
-            p.causa === null && p.motivo === null
-              ? t(datos.latidoDelRunner === null ? 'escalaciones_agentes_parados.sin_dato_no_se' : 'escalaciones_agentes_parados.sin_dato_no_figura')
-              : <span key="m">{etiquetaCausa(p.causa, t)}{p.motivo ? <span className="muted sm"><br />{p.motivo}</span> : null}</span>,
-          ],
-        }))}
-      />
+      {tabla(parados.slice(0, tope))}
+      {parados.length > tope ? <Plegado clase="" titulo={t('parados.ver_resto', { n: numero(parados.length - tope) })}>{tabla(parados.slice(tope))}</Plegado> : null}
       <p className="muted sm card-b">
-        {parados.length > tope ? t('parados.se_listan', { tope: numero(tope), total: numero(parados.length) }) : ''}
         {t('parados.motivo_ultima_vuelta', { latido: datos.latidoDelRunner ? ` (${fechaHoraMx(datos.latidoDelRunner)})` : '' })}
       </p>
     </Tarjeta>

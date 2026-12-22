@@ -259,6 +259,17 @@ it('«Agentes que no corrieron y por qué»: cuenta, causa y motivo del runner; 
   expect(html).toContain('/admin/aprobaciones');
 });
 
+it('muchos agentes parados: 8 a la vista y el resto plegado, sin perder ninguno', async () => {
+  dobles.getAgentesParados.mockResolvedValue({
+    parados: Array.from({ length: 49 }, (_, i) => ({ agente: `x${i}`, nombre: `Parado-${i}.`, ultimaCorrida: null, horasSinCorrer: null, causa: null, motivo: null })),
+    habilitados: 49, umbralHoras: 72, latidoDelRunner: null,
+  });
+  const html = await renderizar();
+  const [aLaVista, plegado] = html.slice(html.indexOf('id="agentes-parados"')).split('Ver los 41 restantes');
+  expect(aLaVista.match(/Parado-\d+\./g)).toHaveLength(8);
+  expect(plegado.match(/Parado-\d+\./g)).toHaveLength(41);
+});
+
 it('lectura de agentes caída: lo DICE, no afirma que ninguno esté parado', async () => {
   dobles.getAgentesParados.mockResolvedValue(null);
   const html = await renderizar();

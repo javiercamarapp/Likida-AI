@@ -172,7 +172,7 @@ export const admin_inicio: Record<keyof typeof admin_inicioEs, string> = {
   'parados.piezas_pendientes': '{n} pending pieces',
   'parados.mas_vieja': '; the oldest has been waiting {dias} days',
   'parados.tope_runner': '. The runner cap is not touched: what unblocks it is clearing the queue (there is a bulk clear in Approvals).',
-  'parados.se_listan': 'The {tope} that have gone longest out of {total} are listed. ',
+  'parados.ver_resto': 'Show the remaining {n}',
   'parados.motivo_ultima_vuelta': 'The reason is the one from the runner’s last pass{latido}; those that never ran come first.',
   'parados.experimental': 'Experimental',
   'turno.sin_dato_del_motivo': 'no reason on record',

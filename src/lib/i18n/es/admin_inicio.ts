@@ -170,7 +170,7 @@ export const admin_inicio = {
   'parados.piezas_pendientes': '{n} piezas pendientes',
   'parados.mas_vieja': '; la más vieja lleva {dias} días',
   'parados.tope_runner': '. El tope del runner no se toca: lo que lo destraba es resolver la bandeja (hay un vaciado por lotes en Aprobaciones).',
-  'parados.se_listan': 'Se listan los {tope} que más llevan de {total}. ',
+  'parados.ver_resto': 'Ver los {n} restantes',
   'parados.motivo_ultima_vuelta': 'El motivo es el de la última vuelta del runner{latido}; los nunca corridos van primero.',
   'parados.experimental': 'Experimental',
   'turno.sin_dato_del_motivo': 'sin dato del motivo',

@@ -360,7 +360,7 @@ export default async function SaludSistemaPage() {
         </div>
       </Tarjeta>
 
-      <Rejilla cols="g21" clase="mt">
+      <Rejilla cols="g21" clase="mt bo-arriba">
         <Tarjeta titulo={tb('sal.servicios')} variante="flush">
           {mal.length > 0 ? tabla(mal) : <div className="bo-pie"><VacioCorto titulo={tb('sal.todo_en_orden')} icono="checkc" /></div>}
           <Plegado clase="" titulo={tb(nBien === 1 ? 'sal.bien_uno' : 'sal.bien_n', { n: nBien })} resumen={<Insignia tono="gris">{tb('sal.sin_medir', { n: resto.length - nBien })}</Insignia>}>{tabla(resto)}</Plegado>
@@ -417,7 +417,7 @@ export default async function SaludSistemaPage() {
         </Plegado>
       </Rejilla>
 
-      <div className="mt"><BloqueAgentesParados datos={parados} cola={cola} t={ti} td={td} tope={10} /></div>
+      <div className="mt"><BloqueAgentesParados datos={parados} cola={cola} t={ti} td={td} /></div>
     </>
   );
 }
