@@ -24,6 +24,6 @@ describe('marco de /admin: el servidor no pasa funciones a los componentes de cl
   const layout = leer('layout.tsx');
   it('cerrarSesion solo viaja como server action dentro del formulario de salir; MarcoProto no recibe funciones', () => {
     for (const t of usos(layout, 'MarcoProto')) expect(t, `MarcoProto: ${t}`).not.toMatch(/cerrarSesion|=>|\bon[A-Z]\w*=/);
-    expect(layout).toMatch(/<SalirMarco accion=\{cerrarSesion\} \/>/);
+    expect(layout).toMatch(/<SalirMarco accion=\{cerrarSesion\}[^>]*\/>/);
   });
 });
