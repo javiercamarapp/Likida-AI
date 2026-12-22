@@ -13,13 +13,14 @@ export function campana(page: Page): Locator {
 export async function numeroCampana(page: Page): Promise<number | null> {
   const boton = campana(page);
   await expect(boton).toBeVisible();
-  const etiqueta = (await boton.getAttribute('aria-label')) ?? '';
+  // Las dos en el MISMO instante: leídas por separado, un cambio entre ambas (4 → 5) dejaba a la prueba esperando un número que ya no volvía.
+  const { etiqueta, burbuja } = await boton.evaluate((b) => ({ etiqueta: b.getAttribute('aria-label') ?? '', burbuja: (b.textContent ?? '').trim() }));
   if (/sin dato/i.test(etiqueta)) return null;
   const m = /^Avisos, (\d+) sin leer$/.exec(etiqueta);
   if (!m) expect(etiqueta, 'sin total en la etiqueta, la campana no debe insinuar pendientes').toBe('Avisos');
   const n = m ? Number.parseInt(m[1], 10) : 0;
   // La burbuja que se VE dice lo mismo que la etiqueta que se OYE.
-  await expect(boton).toHaveText(n === 0 ? '' : n > 99 ? '99+' : String(n));
+  expect(burbuja, 'la burbuja no dice lo mismo que la etiqueta').toBe(n === 0 ? '' : n > 99 ? '99+' : String(n));
   return n;
 }
 
