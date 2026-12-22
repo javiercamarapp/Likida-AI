@@ -89,7 +89,7 @@ export function BloqueAgentesParados({ datos, cola, t = trAdminInicioEs, td = tr
       </div>
       {tabla(parados.slice(0, tope))}
       {parados.length > tope ? <Plegado clase="" titulo={t('parados.ver_resto', { n: numero(parados.length - tope) })}>{tabla(parados.slice(tope))}</Plegado> : null}
-      <p className="muted sm card-b">
+      <p className="bo-pie muted sm">
         {t('parados.motivo_ultima_vuelta', { latido: datos.latidoDelRunner ? ` (${fechaHoraMx(datos.latidoDelRunner)})` : '' })}
       </p>
     </Tarjeta>

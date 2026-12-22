@@ -50,6 +50,7 @@
 .bo-plegado[open] > summary .ic { transform: rotate(180deg); }
 .bo-plegado > .card-b { padding-top: 0; }
 .card.flush .bo-plegado, .card-b > .bo-plegado { border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+.card.flush > .card-b > .bo-plegado:last-child { border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px); }
 .card-b > .bo-plegado > summary, .card-b > .bo-plegado > .card-b { padding-inline: 0; }
 .card.flush .card-b > .bo-plegado > summary { padding-inline: 18px; }
 .card.flush .bo-plegado > .card-b { padding: 0; }

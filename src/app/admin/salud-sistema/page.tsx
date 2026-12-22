@@ -361,19 +361,10 @@ export default async function SaludSistemaPage() {
       </Tarjeta>
 
       <Rejilla cols="g21" clase="mt bo-arriba">
-        <Tarjeta titulo={tb('sal.servicios')} variante="flush">
-          {mal.length > 0 ? tabla(mal) : <div className="bo-pie"><VacioCorto titulo={tb('sal.todo_en_orden')} icono="checkc" /></div>}
-          <Plegado clase="" titulo={tb(nBien === 1 ? 'sal.bien_uno' : 'sal.bien_n', { n: nBien })} resumen={<Insignia tono="gris">{tb('sal.sin_medir', { n: resto.length - nBien })}</Insignia>}>{tabla(resto)}</Plegado>
-        </Tarjeta>
         <Pila>
-          <Tarjeta titulo={tb('tab.tareas')} accion={<BotonEnlace href="/admin/crons" variante="g" tam="sm">{tb('comun.ver_todas')}</BotonEnlace>}>
-            {tareas === null ? <Vacio titulo={noLeido} icono="alert" /> : (
-              <>
-                {tareasMal.length > 0 ? listaTareas(tareasMal.slice(0, TOPE_TAREAS)) : <VacioCorto titulo={tb('sal.tareas_todas_bien')} icono="checkc" />}
-                {tareasMal.length > TOPE_TAREAS ? <p className="muted sm mt">{tb('sal.y_mas', { n: tareasMal.length - TOPE_TAREAS })}</p> : null}
-                {tareas.length > tareasMal.length ? <Plegado titulo={tb('sal.tareas_bien', { n: tareas.length - tareasMal.length })}>{listaTareas(tareas.filter((x) => x.tono === 'ok'))}</Plegado> : null}
-              </>
-            )}
+          <Tarjeta titulo={tb('sal.servicios')} variante="flush">
+            {mal.length > 0 ? tabla(mal) : <div className="bo-pie"><VacioCorto titulo={tb('sal.todo_en_orden')} icono="checkc" /></div>}
+            <Plegado clase="" titulo={tb(nBien === 1 ? 'sal.bien_uno' : 'sal.bien_n', { n: nBien })} resumen={<Insignia tono="gris">{tb('sal.sin_medir', { n: resto.length - nBien })}</Insignia>}>{tabla(resto)}</Plegado>
           </Tarjeta>
           <Tarjeta titulo={tb('sal.incidentes')}>
             {incidentes.length === 0
@@ -388,6 +379,15 @@ export default async function SaludSistemaPage() {
               )}
           </Tarjeta>
         </Pila>
+        <Tarjeta titulo={tb('tab.tareas')} accion={<BotonEnlace href="/admin/crons" variante="g" tam="sm">{tb('comun.ver_todas')}</BotonEnlace>}>
+          {tareas === null ? <Vacio titulo={noLeido} icono="alert" /> : (
+            <>
+              {tareasMal.length > 0 ? listaTareas(tareasMal.slice(0, TOPE_TAREAS)) : <VacioCorto titulo={tb('sal.tareas_todas_bien')} icono="checkc" />}
+              {tareasMal.length > TOPE_TAREAS ? <p className="muted sm mt">{tb('sal.y_mas', { n: tareasMal.length - TOPE_TAREAS })}</p> : null}
+              {tareas.length > tareasMal.length ? <Plegado titulo={tb('sal.tareas_bien', { n: tareas.length - tareasMal.length })}>{listaTareas(tareas.filter((x) => x.tono === 'ok'))}</Plegado> : null}
+            </>
+          )}
+        </Tarjeta>
       </Rejilla>
 
       <Rejilla cols="g2" clase="mt">
