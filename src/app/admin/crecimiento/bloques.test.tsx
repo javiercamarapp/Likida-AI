@@ -45,12 +45,12 @@ describe('embudo de adquisición', () => {
   it('lectura caída: lo dice y no afirma que no haya prospectos', async () => {
     dobles.getResumenProspectos.mockRejectedValue(new Error('caída'));
     const h = await html(BloqueEmbudoAdquisicion);
-    expect(h).toContain('No se pudo leer el pipeline');
-    expect(h).toContain('NO significa que no haya prospectos');
+    expect(h).toContain('No se pudo leer la cartera de prospectos');
+    expect(h).toContain('no significa que no haya prospectos');
   });
   it('sin cierres no inventa una conversión', async () => {
     const h = await html(BloqueEmbudoAdquisicion);
-    expect(h).toContain('Sin cierres todavía');
+    expect(h).toContain('Aún no hay cierres');
     expect(h).not.toMatch(/Conversión a cierre: 0/);
   });
   it('(16) barras SOLO para las etapas con gente, proporcionales y de color; las que valen 0 se dicen en una línea', async () => {
@@ -79,9 +79,9 @@ describe('embudo de adquisición', () => {
 });
 
 describe('activación', () => {
-  it('el embudo de activación dice que el cero de «de pago» es un conteo real', async () => {
+  it('el embudo de activación dice en claro que aún no hay suscripciones activas', async () => {
     const h = await html(BloqueActivacion);
-    expect(h).toContain('El cero de «de pago» es un conteo real');
+    expect(h).toContain('Todavía no hay suscripciones activas');
   });
   it('el embudo de activación son barras de 6 px con la cifra exacta de cada etapa y la conversión contra la anterior', async () => {
     const h = await html(BloqueActivacion);
@@ -147,8 +147,10 @@ describe('ControlCampanas', () => {
     expect(h).not.toContain('Actualizar gasto desde Meta');
     expect(h).not.toContain('META_ADS_TOKEN');
   });
-  it('cero campañas explica el candado de aprobación', () => {
-    expect(renderToStaticMarkup(<ControlCampanas {...props} campanas={[]} />)).toContain('Cero campañas registradas');
+  it('cero campañas explica que activar exige la aprobación de una persona', () => {
+    const h = renderToStaticMarkup(<ControlCampanas {...props} campanas={[]} />);
+    expect(h).toContain('Sin campañas registradas');
+    expect(h).toContain('solo se activa con la aprobación de una persona');
   });
 });
 

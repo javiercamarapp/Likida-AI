@@ -270,7 +270,7 @@ export const admin_dinero = {
   'crecimiento_bloques.no_hay_historial_de_2': 'No hay historial de altas de flota que graficar todavía',
   'crecimiento_bloques.con_cualquier_tendencia_de': 'Con {tenants} cualquier tendencia de crecimiento sería un número inventado, no una señal real.',
   'crecimiento_bloques.embudo_de_adquisicion': 'Embudo de adquisición',
-  'crecimiento_bloques.no_se_pudo_leer_2': 'No se pudo leer la cartera de prospectos. Esto no significa que esté vacía.',
+  'crecimiento_bloques.no_se_pudo_leer_2': 'No se pudo leer la cartera de prospectos. Esto no significa que no haya prospectos.',
   'crecimiento_bloques.sin_prospectos_en_el': 'Sin prospectos en el censo',
   'crecimiento_bloques.aparecen_cuando_el_cerebro': 'Aparecen cuando el Cerebro de ventas entrega los primeros.',
   'crecimiento_bloques.embudo_de_adquisicion_prospectos': 'Embudo de adquisición, {total} prospectos del censo',

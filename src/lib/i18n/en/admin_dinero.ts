@@ -272,7 +272,7 @@ export const admin_dinero: Record<keyof typeof admin_dineroEs, string> = {
   'crecimiento_bloques.no_hay_historial_de_2': 'There is no fleet sign-up history to chart yet',
   'crecimiento_bloques.con_cualquier_tendencia_de': 'With {tenants} any growth trend would be an invented number, not a real signal.',
   'crecimiento_bloques.embudo_de_adquisicion': 'Acquisition funnel',
-  'crecimiento_bloques.no_se_pudo_leer_2': 'The prospect list could not be read. That does not mean it is empty.',
+  'crecimiento_bloques.no_se_pudo_leer_2': 'The prospect list could not be read. That does not mean there are no prospects.',
   'crecimiento_bloques.sin_prospectos_en_el': 'No prospects in the census',
   'crecimiento_bloques.aparecen_cuando_el_cerebro': 'They appear when the sales Brain delivers the first ones.',
   'crecimiento_bloques.embudo_de_adquisicion_prospectos': 'Acquisition funnel, {total} prospects from the census',
