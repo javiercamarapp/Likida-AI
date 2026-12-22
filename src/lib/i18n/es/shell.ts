@@ -296,7 +296,7 @@ export const shell = {
   'nav.n.techos': 'Techos',
   'nav.n.planes-y-cobro': 'Planes y cobro',
   'nav.n.crecimiento': 'Crecimiento',
-  'nav.n.adquisicion': 'Adquisición',
+  'nav.n.adquisicion-de-clientes': 'Adquisición de clientes',
   'nav.n.estudio-de-marketing': 'Estudio de marketing',
   'nav.n.seguridad-y-datos': 'Seguridad y datos',
   'nav.n.compliance-y-datos': 'Compliance y datos',

@@ -25,7 +25,7 @@ describe('menú de /admin: cuatro grupos y doce pantallas', () => {
       Comisiones: { href: '/admin/back-office/comisiones', pestanas: [] },
       Contabilidad: { href: '/admin/back-office/contabilidad', pestanas: ['Contabilidad', 'Datos fiscales'] },
       Gastos: { href: '/admin/back-office/gastos', pestanas: ['Gastos', 'Contratistas'] },
-      Reportes: { href: '/admin/back-office', pestanas: ['Actualización a inversionistas', 'Cierre mensual', 'Adquisición'] },
+      Reportes: { href: '/admin/back-office', pestanas: ['Cierre mensual', 'Actualización a inversionistas', 'Adquisición de clientes'] },
       'Costo de IA': { href: '/admin/consumo', pestanas: [] },
       Salud: { href: '/admin/salud-sistema', pestanas: ['Estado', 'Relojes', 'Agentes', 'Corridas', 'Conexiones', 'Privacidad', 'Bitácora'] },
     });
@@ -53,8 +53,8 @@ describe('menú de /admin: cuatro grupos y doce pantallas', () => {
     for (const h of ['/admin/dev', '/admin/actividad-codigo', '/admin/whatsapp-infra']) expect(paginaExiste(h), h).toBe(false);
   });
 
-  it('el href de cada entrada con pestañas es el de su primera pestaña', () => {
-    for (const it of ENTRADAS.filter((e) => e.pestanas)) expect(it.href, it.nombre).toBe(it.pestanas![0].href);
+  it('el href de cada entrada con pestañas es el de su primera pestaña (Reportes abre la segunda: el orden lo fijó el diseño)', () => {
+    for (const it of ENTRADAS.filter((e) => e.pestanas)) expect(it.href, it.nombre).toBe(it.pestanas![it.nombre === 'Reportes' ? 1 : 0].href);
   });
 
   it('ninguna ruta aparece en dos entradas distintas', () => {

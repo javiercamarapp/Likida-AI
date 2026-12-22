@@ -22,7 +22,7 @@ describe('áreas y pestañas del árbol de /admin', () => {
   });
   it('Reportes une la Actualización a inversionistas y el Cierre con Crecimiento; la entidad también es de Finanzas', () => {
     for (const h of ['/admin/back-office', '/admin/back-office/cierre', '/admin/back-office/entidad']) expect(lugar(h)?.seccion.titulo, h).toBe('Finanzas');
-    expect(pestanas('/admin/back-office/cierre')).toEqual(['Actualización a inversionistas', 'Cierre mensual', 'Adquisición']);
+    expect(pestanas('/admin/back-office/cierre')).toEqual(['Cierre mensual', 'Actualización a inversionistas', 'Adquisición de clientes']);
   });
   it('Flotas no tiene pestañas hermanas', () => {
     expect(pestanas('/admin/flotas') ?? []).toHaveLength(0);

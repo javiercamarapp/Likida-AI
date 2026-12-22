@@ -66,9 +66,9 @@ export const FINANZAS: Item[] = [
     { href: '/admin/back-office/contratistas', nombre: 'Contratistas' },
   ] },
   { href: '/admin/back-office', nombre: 'Reportes', Icono: TrendingUp, pestanas: [
-    { href: '/admin/back-office', nombre: 'Actualización a inversionistas' },
     { href: '/admin/back-office/cierre', nombre: 'Cierre mensual' },
-    { href: '/admin/crecimiento', nombre: 'Adquisición' },
+    { href: '/admin/back-office', nombre: 'Actualización a inversionistas' },
+    { href: '/admin/crecimiento', nombre: 'Adquisición de clientes' },
   ] },
 ];
 

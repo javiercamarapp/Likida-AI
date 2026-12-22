@@ -289,7 +289,7 @@ export const shell: Record<keyof typeof shellEs, string> = {
   'nav.n.techos': 'Ceilings',
   'nav.n.planes-y-cobro': 'Plans and billing',
   'nav.n.crecimiento': 'Growth',
-  'nav.n.adquisicion': 'Acquisition',
+  'nav.n.adquisicion-de-clientes': 'Customer acquisition',
   'nav.n.estudio-de-marketing': 'Marketing study',
   'nav.n.seguridad-y-datos': 'Security and data',
   'nav.n.compliance-y-datos': 'Compliance and data',
