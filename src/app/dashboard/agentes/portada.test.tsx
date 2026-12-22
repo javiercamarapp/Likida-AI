@@ -86,6 +86,21 @@ describe('las cifras de cada tarjeta son las de su ficha', () => {
   });
 });
 
+describe('las cifras de arriba', () => {
+  const arriba = (h: string) => h.slice(h.indexOf('class="kpis'), h.indexOf('<article')).replace(/<[^>]+>/g, '|');
+  it('un rol que no abre Liquidación ve dos cifras de lo que sí abre, y nunca que el agente está inactivo', async () => {
+    const a = arriba(await pintar('encargado'));
+    expect(a).not.toMatch(/iquidaci|no está activa|Tu rol no/);
+    expect(a).toContain('Conversaciones sin responder'); expect(a).toContain('De 3 conversaciones abiertas');
+    expect(a.match(/Agentes activos|Cartas Porte|Conversaciones sin responder/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+  it('el dueño conserva las de Liquidación', async () => {
+    const a = arriba(await pintar());
+    expect(a).toContain('Liquidaciones enviadas esta semana'); expect(a).toContain('Por decidir hoy');
+    expect(a).not.toContain('Conversaciones sin responder');
+  });
+});
+
 describe('actividad de los agentes', () => {
   it('14 días contados en la base, solo de la flota, con hoy resaltado y qué cuenta cada barra', async () => {
     const h = await pintar();

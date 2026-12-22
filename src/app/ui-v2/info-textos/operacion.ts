@@ -188,4 +188,9 @@ export const INFO_OPERACION = {
     'Cuenta los agentes que tu rol abre y que no están en «Próximamente» para tu flota.',
     'La configuración de tu flota, leída al abrir la pantalla.',
   ),
+  'agentes.sin_responder': V(
+    'Conversaciones sin responder', 'Conversaciones abiertas donde un cliente espera respuesta.',
+    'Cuenta los hilos activos cuyo último mensaje del cliente sigue sin contestarse, con o sin plazo vencido.',
+    'La bandeja de Servicio al cliente, leída al abrir la pantalla.',
+  ),
 } as const satisfies Record<string, InfoTexto>;

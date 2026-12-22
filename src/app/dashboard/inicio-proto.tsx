@@ -179,7 +179,7 @@ export async function InicioProto({
           sub={porDecidir === null ? t('ini.no_se_leyo') : semanaActual && retenidas !== null
             ? t('ini.k.decidir_sub', { enviadas: n(semanaActual.enviadas), retenidas: n(retenidas) }) : t('ini.k.decidir_solo')} />
       ) : (
-        <Kpi etiqueta={t('ini.k.decidir')} valor={<Cifra valor={porRevisar} info="resumen.por_firmar" />} href={enlace(RUTA_LIQ) ?? enlace(RUTA_LIQ_OPERACION)}
+        <Kpi etiqueta={t('ini.k.revisar')} valor={<Cifra valor={porRevisar} info="resumen.por_firmar" />} href={enlace(RUTA_LIQ) ?? enlace(RUTA_LIQ_OPERACION)}
           sub={porRevisar === null ? t('ini.no_se_leyo') : t('ini.k.decidir_rev')} />
       )}
       {vePeajes ? (

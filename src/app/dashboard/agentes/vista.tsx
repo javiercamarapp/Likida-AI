@@ -103,6 +103,21 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
     return null;
   };
 
+  // Las dos cifras de arriba son de agentes que ESTE rol abre: primero Liquidación; sin ella, lo que sí trabaja. Que el rol no abra un
+  // agente no dice nada del agente, así que nunca se pinta como apagado ni como «sin dato».
+  const cifras = [
+    opera('liquidacion') ? <Kpi key="enviadas" etiqueta={t('ag.k.enviadas')} valor={<Cifra valor={semana?.enviadas ?? null} info="resumen.desgloses_enviados" />}
+      sub={semana ? t('ini.k.enviadas_sub', { n: n(semana.acusadas) }) : t('ini.no_se_leyo')} /> : null,
+    veAtencion ? <Kpi key="decidir" etiqueta={t('ag.k.decidir')} valor={<Cifra valor={porDecidir} info="resumen.desgloses_atencion" />} href={conSufijo(RUTA_ATENCION, sufijo)}
+      sub={porDecidir === null ? t('ini.no_se_leyo') : t('ag.k.decidir_sub')} /> : null,
+    opera('carta_porte') ? <Kpi key="cp" etiqueta={t('ini.k.cp')} valor={<Cifra valor={cp ? cp.total - cp.completas : null} info="resumen.carta_porte_completas" />} href={conSufijo('/dashboard/agentes/carta-porte', sufijo)}
+      sub={cp ? t('ini.k.cp_sub', { listas: n(cp.completas), total: n(cp.total) }) : t('ini.no_se_leyo')} /> : null,
+    opera('vigia') ? <Kpi key="vigia" etiqueta={t('ag.k.sin_responder')} valor={<Cifra valor={vigia?.sinResponder ?? null} info="agentes.sin_responder" />} href={conSufijo('/dashboard/agentes/vigia', sufijo)}
+      sub={vigia ? t(vigia.hayMas ? 'ag.k.sin_responder_tope' : 'ag.k.sin_responder_sub', { n: n(vigia.abiertas) }) : t('ini.no_se_leyo')} /> : null,
+    opera('conductor') ? <Kpi key="conductor" etiqueta={t('ini.k.escalados')} valor={<Cifra valor={conductores?.sinAceptar ?? null} info="resumen.viajes_escalados" />} href={conSufijo('/dashboard/agentes/conductores', sufijo)}
+      sub={conductores?.sinAceptar == null ? t('ini.no_se_leyo') : t('ini.k.escalados_sub')} /> : null,
+  ].filter((k) => k !== null).slice(0, 2);
+
   return (
     <>
       <EncabezadoPagina titulo={t('ag.titulo')} sub={t(enEspera.length ? 'ag.sub_espera' : 'ag.sub')}
@@ -110,10 +125,7 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
       <FilaKpi columnas={3}>
         <Kpi etiqueta={t('ag.k.activos')} valor={<Cifra valor={activas.length} info="agentes.activos" />}
           sub={[enEspera.length ? t('ag.k.activos_sub', { n: n(enEspera.length) }) : t('ag.k.activos_todos'), plan ? t('ag.k.plan', { plan: plan.planNombre }) : ''].filter(Boolean).join(' · ')} />
-        <Kpi etiqueta={t('ag.k.enviadas')} valor={<Cifra valor={semana?.enviadas ?? null} info="resumen.desgloses_enviados" />}
-          sub={semana ? t('ini.k.enviadas_sub', { n: n(semana.acusadas) }) : t(opera('liquidacion') ? 'ini.no_se_leyo' : 'ag.k.sin_liq')} />
-        <Kpi etiqueta={t('ag.k.decidir')} valor={<Cifra valor={porDecidir} info="resumen.desgloses_atencion" />} href={veAtencion ? conSufijo(RUTA_ATENCION, sufijo) : null}
-          sub={!veAtencion ? t('ag.k.decidir_no') : porDecidir === null ? t('ini.no_se_leyo') : t('ag.k.decidir_sub')} />
+        {cifras}
       </FilaKpi>
       <div className="mt">
         <Rejilla cols="g3">

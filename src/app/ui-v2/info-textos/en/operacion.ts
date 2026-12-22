@@ -189,4 +189,9 @@ export const INFO_OPERACION_EN: Record<keyof typeof INFO_OPERACION, InfoTexto> =
     'Counts the agents your role opens that are not marked “Coming soon” for your fleet.',
     'Your fleet’s configuration, read when the screen opens.',
   ),
+  'agentes.sin_responder': V(
+    'Unanswered conversations', 'Open conversations where a customer is waiting for a reply.',
+    'Counts the active threads whose last customer message is still unanswered, past the deadline or not.',
+    'The Customer service inbox, read when the screen opens.',
+  ),
 };
