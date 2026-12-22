@@ -26,7 +26,7 @@ describe('controles finos · alturas y forma', () => {
     expect(valor('--btn-h-movil')).toBe('var(--ctl-h-movil)');
     expect(valor('--toque')).toBe('44px');
   });
-  it('--item-h sigue literal en 38 px (shell_css.test lo cruza con ALTO_ITEM_PX)', () => {
+  it('--item-h sigue literal en 38 px', () => {
     expect(valor('--item-h')).toBe('38px');
   });
   it('radios por TIPO de control: 8 control, 12 tarjeta, 999 píldora, 8 tooltip', () => {
@@ -113,15 +113,6 @@ describe('controles finos · tipografía, iconos y marco', () => {
     expect(valor('--nav-activo-peso')).toBe('500');
     expect(valor('--nav-activo-barra')).toBe('#0e0e10');
     expect(valor('--nav-activo-barra', oscuro)).toBe('#f4f4f5');
-    // shell.css solo lee el token: ni rojo de Rovaq ni un valor propio.
-    expect(sinComentarios(leer('shell.css'))).not.toMatch(/rgb\(\s*232/);
-  });
-  it('grupo del menú: 11/500 mayúsculas con tracking 0.66 px', () => {
-    const g = /\.rv-grupo__t \{([^}]*)\}/.exec(sinComentarios(leer('shell.css')))?.[1] ?? '';
-    expect(g).toMatch(/font-size:\s*11px/);
-    expect(g).toMatch(/font-weight:\s*500/);
-    expect(g).toMatch(/letter-spacing:\s*0\.66px/);
-    expect(g).toMatch(/text-transform:\s*uppercase/);
   });
 });
 

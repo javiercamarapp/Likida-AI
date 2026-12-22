@@ -13,7 +13,7 @@ const tailwind = require('@tailwindcss/postcss');
 const OUT = process.argv[2] ?? path.join(homedir(), 'likida-loop/frontend-plan/.arnes-admin-sa');
 
 // Mismo orden que admin/layout.tsx (fonts.css se omite: apunta a /fonts, la pone el capturador con rutas de archivo).
-const LAYOUT = ['ui-v2/tokens.css', 'ui-v2/shell.css', 'admin/admin-shell.css', 'ui-v2/pie-sidebar.css', 'ui-v2/componentes.css', 'ui-v2/overlay.css',
+const LAYOUT = ['ui-v2/tokens.css', 'ui-v2/componentes.css', 'ui-v2/overlay.css',
   'ui-v2/piezas.css', 'ui-v2/barra-periodo.css', 'ui-v2/graficas.css', 'ui-v2/datos.css', 'ui-v2/movimiento.css', 'ui-v2/paginas.css',
   'ui-v2/paginas-dominio.css', 'ui-v2/carga.css'];
 const todos = (d) => readdirSync(d).flatMap((n) => { const p = path.join(d, n); return statSync(p).isDirectory() ? todos(p) : p.endsWith('.css') ? [p] : []; });

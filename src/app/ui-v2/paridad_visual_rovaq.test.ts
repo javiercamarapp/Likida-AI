@@ -12,7 +12,6 @@ const css = (f: string) => readFileSync(join(__dirname, f), 'utf8').replace(/\/\
 const chat = css('chat.css');
 const graf = css('graficas.css');
 const comp = css('componentes.css');
-const pie = css('pie-sidebar.css');
 
 describe('filete de KPI con el color de cada métrica (punto 8)', () => {
   it('la etiqueta decide el matiz por su familia, igual que el registro de métricas', () => {
@@ -65,11 +64,5 @@ describe('Copiloto: tema activo en paleta de marca (21-dic: pestaña de texto; a
 describe('tipografía del pie y de los rótulos (punto 20)', () => {
   it('eyebrow 12px/600 con tracking .06em (0.72 px) en v2 (la regla v1 queda intacta)', () => {
     expect(comp).toMatch(/\[data-ui="v2"\] \.rv-encabezado__rotulo \{[^}]*font: 600 12px[^}]*letter-spacing: \.06em/);
-  });
-  it('selector de organización 12/400, «Ir» y acceso cruzado 12/500 (nada de 13 px en el pie)', () => {
-    expect(pie).toMatch(/\.rv-ps-campo \{[^}]*font: 400 12px\/1/);
-    expect(pie).toMatch(/\.rv-ps-ir \{[^}]*font: 500 12px\/1/);
-    expect(pie).toMatch(/\.rv-ps-acceso \{[^}]*font: 500 12px\/1\.25/);
-    expect(pie).not.toMatch(/font: [0-9]+ 13px/);
   });
 });

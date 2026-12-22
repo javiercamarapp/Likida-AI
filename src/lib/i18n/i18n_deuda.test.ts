@@ -26,7 +26,6 @@ const ESCANEADO = 'src/app';
 
 /** Archivos ya traducidos por completo: su deuda debe ser 0 y no pueden figurar en la base. */
 const MIGRADOS = [
-  'src/app/ui-v2/componentes/pie-sidebar.tsx',
   // P1 (F15): el marco del dashboard y de /admin y la pantalla de entrada.
   'src/app/login/vista-login.tsx',
   // P11 (admin en inglés): archivos de /admin que quedaron sin texto suelto.

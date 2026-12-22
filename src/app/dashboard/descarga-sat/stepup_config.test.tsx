@@ -18,7 +18,6 @@ vi.mock('lucide-react', m.casiTodo);
 vi.mock('../sufijo', () => ({ sufijoTenant: () => '' }));
 vi.mock('../resumen-visual', m.casiTodo);
 vi.mock('../estados', m.casiTodo);
-vi.mock('@/app/dashboard/sello-hoy', () => ({ selloHoy: () => '' }));
 vi.mock('../../admin/ui/forma', () => ({ FormaConAviso: m.nulo, Campo: m.nulo, Selector: m.nulo }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock('@/lib/seguridad/eventos', () => ({ registrarEventoSeguridad: vi.fn(async () => {}) }));

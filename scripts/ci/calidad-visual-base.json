@@ -9,7 +9,6 @@
   ],
   "alturasAViewport": [
     "src/app/ui-v2/chat.css::|html:has(.rv-chat-pagina)",
-    "src/app/ui-v2/chat.css::|html:has(.rv-chat-pagina) body",
-    "src/app/ui-v2/shell.css::@media (min-width: 768px)|.rv-fila"
+    "src/app/ui-v2/chat.css::|html:has(.rv-chat-pagina) body"
   ]
 }

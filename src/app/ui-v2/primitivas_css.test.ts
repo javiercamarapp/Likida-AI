@@ -145,8 +145,6 @@ describe('identidad Rovaq · tokens del paquete B1 (10-nov-2026)', () => {
     // Cabecera de tabla (punto 10 del dueño, 11-nov; anula el petróleo de Rovaq): texto NEGRO sobre fondo neutro; en oscuro, texto claro.
     expect(tok).toMatch(/--tabla-cab-bg: #f1f1f2;\s*--tabla-cab-ink: #0e0e10;/);
     expect(tok).toMatch(/--tabla-cab-bg: #1f1f23;\s*--tabla-cab-ink: #f4f4f5;/);
-    const shell = readFileSync(join(__dirname, 'shell.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(shell).toMatch(/\.rv-col \{[^}]*background: var\(--ui-sunken\)/);
   });
   it('botón primario NEGRO (hover #3a3a40; oscuro claro #f4f4f5/#d4d4d8): el dueño devolvió el cromo a negro el 16-nov y segmentado 500', () => {
     expect(tok).toMatch(/--btn-bg: #0e0e10;/);
