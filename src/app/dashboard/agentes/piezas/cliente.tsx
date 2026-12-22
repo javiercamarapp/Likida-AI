@@ -144,8 +144,8 @@ export function FechaRango({ cual, nombre, valor, etiqueta }: { cual: 'desde' | 
 
 // ── Capas ────────────────────────────────────────────────────────────────
 interface PropsCapa { abierto: boolean; onCerrar: () => void; titulo: string; descripcion?: ReactNode; pie?: ReactNode; children: ReactNode }
-export function Drawer({ abierto, onCerrar, titulo, descripcion, pie, children }: PropsCapa & { tamano?: string; cierraConFondo?: boolean }) {
-  return <Cajon abierto={abierto} titulo={titulo} alCerrar={onCerrar} pie={pie}>{descripcion ? <p className="muted sm mb">{descripcion}</p> : null}{children}</Cajon>;
+export function Drawer({ abierto, onCerrar, titulo, descripcion, pie, cierraConFondo, children }: PropsCapa & { tamano?: string; cierraConFondo?: boolean }) {
+  return <Cajon abierto={abierto} titulo={titulo} alCerrar={onCerrar} pie={pie} cierraConFondo={cierraConFondo}>{descripcion ? <p className="muted sm mb">{descripcion}</p> : null}{children}</Cajon>;
 }
 /** Cajón de detalle que se abre por URL (`?ver=`): los datos en `.kv` y, debajo, las acciones. */
 export function CajonVistaRapida({ titulo, subtitulo, cifras, pie, hrefCerrar, children }: {

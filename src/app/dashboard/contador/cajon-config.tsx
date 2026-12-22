@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Boton, Drawer, useAbrirPorUrl } from '@/app/ui-v2/componentes';
+import { Boton, Drawer, useAbrirPorUrl } from '../agentes/piezas';
 
 /**
  * La configuración fiscal del contador (estímulo de peaje, plantilla del ERP, emisor de timbrado) vive en un cajón, no en el panel:
@@ -20,7 +20,7 @@ export function CajonConfigFiscal({ id, titulo, descripcion, disparador, childre
   return (
     <>
       <Boton type="button" variante="secondary" aria-haspopup="dialog" onClick={abrir}>{disparador}</Boton>
-      <Drawer abierto={abierto} onCerrar={cerrar} titulo={titulo} descripcion={descripcion} tamano="xl" cierraConFondo={false}>
+      <Drawer abierto={abierto} onCerrar={cerrar} titulo={titulo} descripcion={descripcion} cierraConFondo={false}>
         {children}
       </Drawer>
     </>

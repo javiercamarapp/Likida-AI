@@ -101,13 +101,15 @@ export function BotonConfirmar({ etiqueta, titulo, descripcion, etiquetaConfirma
 }
 
 /** Cajón lateral derecho (`u.drawer`): a toda la altura, también en móvil. */
-export function Cajon({ abierto, titulo, alCerrar, acciones, pie, ancho, children }: {
-  abierto: boolean; titulo: string; alCerrar: () => void; acciones?: AccionCapa[]; pie?: ReactNode; ancho?: number; children: ReactNode;
+export function Cajon({ abierto, titulo, alCerrar, acciones, pie, ancho, cierraConFondo = true, children }: {
+  abierto: boolean; titulo: string; alCerrar: () => void; acciones?: AccionCapa[]; pie?: ReactNode; ancho?: number;
+  /** `false` en formularios largos: un clic fuera no debe borrar lo capturado. */
+  cierraConFondo?: boolean; children: ReactNode;
 }) {
   const piePintado = Pie({ acciones, pie, alCerrar });
   return (
     <div className="sk-capa sk-capa-motor" style={anchoCapa(ancho)}>
-      <Drawer abierto={abierto} onCerrar={alCerrar} titulo={titulo} cierraConFondo {...(piePintado ? { pie: piePintado } : {})}>
+      <Drawer abierto={abierto} onCerrar={alCerrar} titulo={titulo} cierraConFondo={cierraConFondo} {...(piePintado ? { pie: piePintado } : {})}>
         {children}
       </Drawer>
     </div>
