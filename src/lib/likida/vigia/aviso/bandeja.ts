@@ -370,7 +370,7 @@ export function errorEnLlano(error: string | null): string {
   if (/consentimiento|baja|no est[aá] activo|sin_consent|con_baja/.test(e)) causa = 'este cliente no autorizó mensajes por WhatsApp';
   else if (/132001|plantilla/.test(e)) causa = 'la plantilla del aviso todavía no está aprobada en WhatsApp';
   else if (/sin_destinatario|destinatario|contacto/.test(e)) causa = 'el cliente no tiene un contacto de WhatsApp registrado';
-  else if (/apagado/.test(e)) causa = 'el Vigía está apagado';
+  else if (/apagado/.test(e)) causa = 'el agente está apagado';
   else causa = 'WhatsApp no lo aceptó';
   return `No pude enviar: ${causa}. Copia el texto y mándalo por tu grupo.`;
 }

@@ -28,7 +28,7 @@ Si te preguntan algo del producto que NO está aquí, di que no lo tienes a la m
 /** C39 / H20-03 (auditoría 30-nov): el conocimiento VERDADERO para una flota con perfil `cinco_agentes`. El bloque general afirma
  *  fotos por WhatsApp, Facturación y Motor fiscal: para esta cuenta eso es falso (su liquidación llega del TMS y sale por correo). */
 const CONOCIMIENTO_PRODUCTO_CINCO_AGENTES = `CONOCIMIENTO DEL PRODUCTO (puedes explicarlo con confianza; NO necesitas tools para esto):
-- Esta cuenta trabaja con CINCO agentes: liquidación, peajes, Carta Porte, servicio al cliente (Vigía) y el conductor (operadores y viajes).
+- Esta cuenta trabaja con CINCO agentes: liquidación, peajes, Carta Porte, servicio al cliente y el conductor (operadores y viajes).
 - La LIQUIDACIÓN llega ya calculada del sistema de gestión de transporte (TMS) de la flota; Likida la valida, arma el desglose de cada operador y lo manda por correo (a RH y, si así está configurado, al operador y a su coordinador). En esta cuenta NO se reciben ni se leen fotos de comprobantes por WhatsApp.
 - EL PANEL: muestra los módulos de esos cinco agentes y este chat. Facturación, motor fiscal, cobranza y rentabilidad NO están incluidos en el plan de esta cuenta: si te los piden, dilo así.
 Si te preguntan algo del producto que NO está aquí, di que no lo tienes a la mano y que soporte lo resuelve — no improvises funcionalidad.`;

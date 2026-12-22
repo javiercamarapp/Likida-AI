@@ -36,12 +36,12 @@ describe('pantalla de carga del programa (vista)', () => {
     expect(html).toContain('Aún no has cargado un programa');
   });
 
-  it('Vigía apagado: lo dice; encendido, no; sin saberlo, lo admite', () => {
-    expect(pintar({ vigiaEncendido: false })).toContain('El Vigía está apagado');
-    expect(pintar({ vigiaEncendido: true })).not.toContain('El Vigía está apagado');
+  it('agente apagado: lo dice; encendido, no; sin saberlo, lo admite', () => {
+    expect(pintar({ vigiaEncendido: false })).toContain('El agente está apagado');
+    expect(pintar({ vigiaEncendido: true })).not.toContain('El agente está apagado');
     const nulo = pintar({ vigiaEncendido: null });
     expect(nulo).toContain('No pude confirmar');
-    expect(nulo).not.toContain('El Vigía está apagado');
+    expect(nulo).not.toContain('El agente está apagado');
   });
 
   it('el enlace de regreso conserva el sufijo de tenant', () => {

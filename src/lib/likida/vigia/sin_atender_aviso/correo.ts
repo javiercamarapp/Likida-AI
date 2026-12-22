@@ -26,7 +26,7 @@ export interface DepsResumen {
   habilitado?: () => Promise<EstadoResumen>;
 }
 
-export const ASUNTO_RESUMEN = 'Vigía: conversaciones sin atender';
+export const ASUNTO_RESUMEN = 'Servicio al cliente: conversaciones sin atender';
 const TOPE_LINEAS = 12;
 const MAX_BLOQUES = 3;
 const ETIQUETA_MOTIVO: Record<MotivoSinAtender, string> = {

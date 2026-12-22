@@ -119,9 +119,14 @@ function pideDe(c: Comprobacion, tx: TAgentes): string {
 }
 
 /** El aviso del tablero: solo aparece si hay algo en rojo. Todo en verde (o sin lectura) = no se pinta nada. */
-export function BannerPreflight({ preflight, sufijo = '', tr = TR_ES }: { preflight: ResultadoPreflight | null; sufijo?: string; tr?: TrAgentes }) {
+export function BannerPreflight({ preflight, sufijo = '', demo = false, tr = TR_ES }: {
+  preflight: ResultadoPreflight | null; sufijo?: string; tr?: TrAgentes;
+  /** Cuenta de demostración: no hay piloto que preparar; se dice que nada es real. */
+  demo?: boolean;
+}) {
   const { t: tx } = tr;
   if (preflight === null || preflight.lista) return null;
+  if (demo) return <LineaEstado>{tx('bj.demo')}</LineaEstado>;
   const n = preflight.bloqueos.length;
   return (
     // Rediseño (Fase 4b): una línea gris con un punto ámbar y el enlace que lo arregla, no un recuadro de color.

@@ -195,34 +195,34 @@ export const INFO_AGENTES = {
 
   // ═══ Vigía · recuadros del tablero ══════════════════════════════════════
   'vigia.cola_aprobacion': V(
-    'Cola de aprobación', 'Respuestas redactadas por el Vigía que esperan que las apruebes.',
+    'Cola de aprobación', 'Respuestas redactadas por el agente que esperan que las apruebes.',
     'Lista cada borrador con el mensaje del cliente, la intención detectada, el riesgo y las señales. Las respuestas también te llegan por WhatsApp con botones.',
     'Mensajes salientes pendientes de aprobación de tu flota, los 50 más antiguos. Decide el dueño o el encargado; los demás roles solo ven el texto.',
     'Edita el borrador si hace falta y apruébalo o descártalo.',
   ),
   'vigia.configuracion': V(
-    'Configuración y SLA', 'Si el Vigía está encendido, su modo de aprobación, sus tiempos y la retención.',
+    'Configuración y SLA', 'Si el agente está encendido, su modo de aprobación, sus tiempos y la retención.',
     'No calcula nada: muestra los valores guardados. El dueño los edita en el formulario; el resto los ve en lista.',
-    'Configuración del Vigía de tu flota. Solo el dueño de la flota cambia estos valores.',
+    'Configuración del agente de tu flota. Solo el dueño de la flota cambia estos valores.',
   ),
   'vigia.bitacora': V(
-    'Bitácora', 'Lo último que hizo el Vigía y quienes lo atienden, sin texto de clientes.',
+    'Bitácora', 'Lo último que hizo el agente y quienes lo atienden, sin texto de clientes.',
     'Lista los eventos más recientes con su nombre en lenguaje llano, el nivel si aplica y la hora. No guarda el texto de los clientes ni sus teléfonos.',
     'Los 40 eventos más recientes de tu flota.',
   ),
   'vigia.clientes_autorizados': V(
-    'Clientes autorizados', 'Números de clientes a los que el Vigía puede atender, con su consentimiento.',
-    'Lista los contactos de tu flota con cliente, nombre, últimas 4 cifras del teléfono, estado y fecha de consentimiento. Solo estos números reciben atención del Vigía.',
+    'Clientes autorizados', 'Números de clientes a los que el agente puede atender, con su consentimiento.',
+    'Lista los contactos de tu flota con cliente, nombre, últimas 4 cifras del teléfono, estado y fecha de consentimiento. Solo estos números reciben atención del agente.',
     'Contactos de tu flota que no han sido suprimidos, hasta 200. El dueño autoriza, da de baja o suprime; los demás roles solo ven.',
   ),
   'vigia.directores': V(
-    'A quién avisa el Vigía', 'Lista de personas a quienes avisa cuando un cliente espera de más o se molesta.',
+    'A quién avisa el agente', 'Lista de personas a quienes avisa cuando un cliente espera de más o se molesta.',
     'Avisa al nivel 1 y, si nadie atiende, al nivel 2, por WhatsApp, correo o ambos. Sin lista, se avisa como siempre: al responsable del cliente o al jefe de la flota (nivel 1) y al dueño (nivel 2). Si alguien solo tiene correo y el respaldo está apagado, la pantalla lo señala.',
     'Lista de directores de tu flota, hasta 40. Solo el dueño la edita.',
   ),
   'vigia.servicio': V(
-    'A quién avisa cuando no hay dato', 'Personas de servicio al cliente a quienes el Vigía avisa si no tiene el dato.',
-    'Cuando un cliente pregunta algo que el sistema no tiene, el Vigía avisa en privado a estas personas. Sin lista, se avisa como siempre: al responsable del cliente o al jefe de la flota. Admite hasta 10 personas.',
+    'A quién avisa cuando no hay dato', 'Personas de servicio al cliente a quienes el agente avisa si no tiene el dato.',
+    'Cuando un cliente pregunta algo que el sistema no tiene, el agente avisa en privado a estas personas. Sin lista, se avisa como siempre: al responsable del cliente o al jefe de la flota. Admite hasta 10 personas.',
     'Lista de servicio al cliente de tu flota. Solo el dueño la edita; quien solo mira ve el teléfono enmascarado y ningún correo.',
   ),
   'vigia.correos': V(
@@ -242,18 +242,18 @@ export const INFO_AGENTES = {
   'vigia_sin_atender.correo': V(
     'Resumen por correo', 'Correo con las conversaciones sin atender para la gente que corresponde al turno.',
     'Arma un correo con el grupo, la prioridad, el tiempo sin respuesta y el motivo; no lleva el texto de los mensajes. Va a servicio al cliente y a los directores del turno actual; el dueño solo si hay una alerta alta en un grupo crítico. Mandarlo dos veces seguidas en el mismo turno normalmente no lo duplica, pero no está garantizado: pulsa el botón una sola vez.',
-    'Correos de servicio al cliente y de la lista de directores del Vigía, con su turno y los festivos de tu flota. Solo sale cuando quien administra pulsa el botón y el envío está encendido en la plataforma y para tu flota.',
+    'Correos de servicio al cliente y de la lista de directores del agente, con su turno y los festivos de tu flota. Solo sale cuando quien administra pulsa el botón y el envío está encendido en la plataforma y para tu flota.',
   ),
 
   // ═══ Vigía · grupos e histórico ═════════════════════════════════════════
   'vigia_historial.grupos': V(
     'Grupos', 'Grupos de WhatsApp de tus clientes, con su marca de crítico y su histórico.',
-    'No calcula nada: lista cada grupo con su cliente, si es crítico y cuántos mensajes tiene subidos. El Vigía no lee los grupos en vivo.',
+    'No calcula nada: lista cada grupo con su cliente, si es crítico y cuántos mensajes tiene subidos. El agente no lee los grupos en vivo.',
     'Grupos que registraste en tu flota. Marcar crítico y borrar los hace solo el dueño de la flota.',
   ),
   'vigia_historial.rapidas': V(
     'Respuestas rápidas aprobadas', 'Respuestas que aprobaste para preguntas parecidas a las que ya hicieron tus clientes.',
-    'Cuando un cliente escribe algo que el Vigía no entiende y se parece a una de estas preguntas, el borrador sale con la respuesta que aprobaste. Siempre te llega para aprobar antes de enviarse.',
+    'Cuando un cliente escribe algo que el agente no entiende y se parece a una de estas preguntas, el borrador sale con la respuesta que aprobaste. Siempre te llega para aprobar antes de enviarse.',
     'Respuestas rápidas de tu flota. Dueño o encargado aprueban y retiran. Con el perfil de cinco agentes no se muestra.',
     'Apruébalas desde las preguntas frecuentes del reporte.',
   ),
@@ -310,9 +310,9 @@ export const INFO_AGENTES = {
 
   // ═══ Vigía · programa de despacho ═══════════════════════════════════════
   'vigia_programa.subir': V(
-    'Subir el programa del día', 'Carga del CSV del programa de despacho para que el Vigía avise a tus clientes.',
+    'Subir el programa del día', 'Carga del CSV del programa de despacho para que el agente avise a tus clientes.',
     'Eliges la terminal y subes el archivo completo del día. Si ya estaba cargado no se duplica nada; si cambió, se guarda qué cambió.',
-    'El archivo que subes, hasta el tope que dice la pantalla, sin contar las columnas vacías. Solo el dueño o el encargado de la flota sube; el resto ve la pantalla sin cargar. Con el Vigía apagado se guarda, pero no se avisa a clientes.',
+    'El archivo que subes, hasta el tope que dice la pantalla, sin contar las columnas vacías. Solo el dueño o el encargado de la flota sube; el resto ve la pantalla sin cargar. Con el agente apagado se guarda, pero no se avisa a clientes.',
   ),
   'vigia_programa.entendi': V(
     'Qué entendí', 'Resumen de lo que se leyó y se guardó del archivo.',

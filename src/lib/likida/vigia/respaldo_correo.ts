@@ -74,16 +74,16 @@ export function correoDeEscalamiento(d: DatosAvisoCorreo): Correo {
   const cliente = (d.cliente || 'Un cliente').replace(/\s+/g, ' ').trim().slice(0, 80);
   const motivo = textoDeMotivoEscalamiento(d.motivo, d.minutos);
   return {
-    asunto: `Vigía de servicio: ${cliente} necesita atención (nivel ${d.nivel})`,
+    asunto: `Servicio al cliente: ${cliente} necesita atención (nivel ${d.nivel})`,
     avance: `${cliente} ${motivo}.`,
     titulo: 'Un cliente necesita atención',
     parrafos: [
-      `El cliente ${cliente} ${motivo}. Es un aviso de nivel ${d.nivel} de escalamiento del Vigía de servicio.`,
+      `El cliente ${cliente} ${motivo}. Es un aviso de nivel ${d.nivel} de escalamiento de Servicio al cliente.`,
       'Te llega por correo porque el aviso por WhatsApp no pudo entregarse. Revisa la conversación y atiéndela, o tómala desde el tablero.',
     ],
     datos: [['Cliente', cliente], ['Motivo', motivo], ['Nivel de escalamiento', String(d.nivel)]],
-    boton: { texto: 'Abrir el tablero del Vigía', href: `${appUrl()}/dashboard/agentes/vigia` },
-    porQueLoRecibes: 'Recibes este aviso porque estás en la lista de directores del Vigía de servicio al cliente de tu flota en Likida. El dueño de la flota puede cambiar esa lista en el tablero del Vigía.',
+    boton: { texto: 'Abrir el tablero de Servicio al cliente', href: `${appUrl()}/dashboard/agentes/vigia` },
+    porQueLoRecibes: 'Recibes este aviso porque estás en la lista de directores de Servicio al cliente de tu flota en Likida. El dueño de la flota puede cambiar esa lista en el tablero de Servicio al cliente.',
   };
 }
 

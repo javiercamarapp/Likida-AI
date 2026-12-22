@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
+import { esFlotaDemo } from '@/lib/likida/agentes/encendido';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { logger } from '@/lib/logger';
@@ -57,7 +58,8 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
   const { tenantId, rol, userId } = await resolverTenantEfectivo(RUTA, sp);
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
 
-  const standby = (await perfilDeTenant(tenantId)) === 'cinco_agentes';
+  const [perfil, demo] = await Promise.all([perfilDeTenant(tenantId), esFlotaDemo(tenantId)]);
+  const standby = perfil === 'cinco_agentes';
 
   const datos = vigilar(cargarTablero(tenantId));
   const chat = sp.chat && UUID.test(sp.chat) ? sp.chat : null;
@@ -86,7 +88,7 @@ export default async function PaginaBandeja({ searchParams }: { searchParams: Pr
 
   return (
     <VistaBandeja
-      standby={standby}
+      standby={standby} demo={demo}
       exportados={sp.origen === 'exportados' ? <ContenidoSinAtender tenantId={tenantId} userId={userId} rol={rol} sufijo={sufijoTenant(sp)} tr={tr} /> : undefined}
       pestanas={<PestanasAgente ficha="vigia" activa="bandeja" sp={sp} rol={rol} tenantId={tenantId} />}
         tr={tr} datos={datos} hilo={hilo} chat={chat} filtros={filtrosDeUrl(sp)} ahoraMs={ahoraMs()}

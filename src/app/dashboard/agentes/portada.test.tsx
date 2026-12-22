@@ -34,6 +34,8 @@ vi.mock('@/lib/likida/inicio_lecturas', () => ({ leerCasetasMes: async () => nul
 vi.mock('@/lib/likida/carta_porte_datos', () => ({ getEstadoCartaPorte: async () => { throw new Error('x'); } }));
 vi.mock('@/lib/saas/suscripcion', () => ({ getSuscripcion: async () => null }));
 vi.mock('../inicio-cinco-lectores', () => ({ leerUltimasCorridas: async () => ({}) }));
+const enc = vi.hoisted(() => ({ leer: vi.fn() }));
+vi.mock('@/lib/likida/agentes/encendido', () => ({ leerEncendidos: enc.leer }));
 vi.mock('./que-hara', () => ({ QueHara: () => null }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 
@@ -52,6 +54,7 @@ const pintar = async (rol = 'flota_admin') => renderToStaticMarkup(await VistaAg
 const tarjeta = (html: string, href: string) => (html.match(/<article[\s\S]*?<\/article>/g) ?? []).find((a) => a.includes(`href="${href}"`))?.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|') ?? '';
 
 beforeEach(() => {
+  enc.leer.mockReset().mockResolvedValue({});
   d.dias.length = 0;
   d.porDia = (desde) => ({ count: desde.startsWith('2026-12-21') ? 5 : desde.startsWith('2026-12-08') ? 2 : 0, error: null });
   d.tablero.mockReset().mockResolvedValue(tablero());
@@ -83,6 +86,18 @@ describe('las cifras de cada tarjeta son las de su ficha', () => {
     const h = await pintar('encargado');
     expect(h).not.toContain('por facturar');
     expect(d.facturar).not.toHaveBeenCalled();
+  });
+});
+
+describe('la insignia sale del interruptor del agente', () => {
+  it('apagado dice «Apagado» y no cuenta como activo; encendido, «Activo»; sin lectura no afirma', async () => {
+    enc.leer.mockResolvedValue({ vigia: 'apagado', conductor: 'sin_lectura' });
+    const h = await pintar();
+    expect(tarjeta(h, '/dashboard/agentes/vigia')).toContain('|Apagado|');
+    expect(tarjeta(h, '/dashboard/agentes/vigia')).not.toContain('|Activo|');
+    expect(tarjeta(h, '/dashboard/agentes/conductores')).toContain('|No se pudo leer|');
+    expect(tarjeta(h, '/dashboard/agentes/peajes')).toContain('|Activo|');
+    expect(h).toContain('1 sin encender'); expect(h).not.toContain('Todos encendidos');
   });
 });
 

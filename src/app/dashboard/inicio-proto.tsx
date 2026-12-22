@@ -20,6 +20,7 @@ import { AvisoSinFlota } from './sin-flota';
 import { filasAtencion, leerDatosResumen, conSufijo, type FilaAtencion } from './resumen-datos';
 import { leerUltimasCorridas, leerViajesEnCurso } from './inicio-cinco-lectores';
 import { fichasVisiblesInicio, proximamenteDeFicha } from './inicio-agentes-estado';
+import { leerEncendidos } from '@/lib/likida/agentes/encendido';
 import { estadoDeAgente } from './inicio-cinco-modelo';
 import { tieneSenal } from '@/lib/likida/orquestador/enganche_gps';
 import { HORAS_POSICION_VIGENTE, leerMapaInicio, rolVeMapa, type DatosMapaInicio } from './inicio-mapa-datos';
@@ -127,8 +128,9 @@ export async function InicioProto({
   const veMapa = rolVeMapa(rol) && puede(HREF_VIVO);
   const veAtencion = puede(RUTA_ATENCION);
   const vePeajes = puede(RUTA_PEAJES);
+  const fichas = fichasVisiblesInicio(rol, perfil, tr);
 
-  const [d, enRuta, corridas, viajes, mapa, porDia, porDecidir, retenidas, semanas, internas, casetas, flota, bandeja] = await Promise.all([
+  const [d, enRuta, corridas, viajes, mapa, porDia, porDecidir, retenidas, semanas, internas, casetas, flota, bandeja, encendidos] = await Promise.all([
     leerDatosResumen(tenantId, '30', veDinero),
     veOperacion ? leerViajesEnCurso(tenantId) : Promise.resolve(null),
     leerUltimasCorridas(tenantId),
@@ -144,6 +146,7 @@ export async function InicioProto({
     tenantNombre ? Promise.resolve(tenantNombre) : seguro(() => getNombreTenant(tenantId)),
     // Quien no ve operación (el contador) tiene en el centro lo suyo: las liquidaciones que esperan una decisión.
     !veOperacion && veAtencion ? seguro(() => leerItemsAtencion(tenantId)) : Promise.resolve(null),
+    leerEncendidos(tenantId, fichas.filter((f) => proximamenteDeFicha(perfil, f.href, proximos) === null).map((f) => f.clave), tenantNombre),
   ]);
 
   const n = (v: number) => numero(v, idioma);
@@ -283,7 +286,6 @@ export async function InicioProto({
   }
 
   // ── Mapa en vivo (solo con unidades con posición medida) ─────────────────
-  const fichas = fichasVisiblesInicio(rol, perfil, tr);
   const mapaEnColumna = fichas.length >= 5;
   let mapaCard = null;
   if (mapa && mapa.estado === 'error') {
@@ -342,6 +344,8 @@ export async function InicioProto({
           const e = estadoDeAgente(corridas[f.clave], ahora, { registraCorridas: f.corridas !== null, proximamente: prox !== null }, tr);
           // «Activo» = encendido para esta flota; la línea de abajo dice su última corrida real, y una corrida con fallo cambia la insignia.
           const insignia = prox ? <Insignia>{t('ini.ag.prox')}</Insignia>
+            : encendidos[f.clave] === 'apagado' ? <Insignia>{t('ini.ag.apagado')}</Insignia>
+            : encendidos[f.clave] === 'sin_lectura' ? <Insignia tono="alerta">{t('ini.no_se_leyo')}</Insignia>
             : e.punto === 'bad' ? <Insignia tono="critico">{t('ini.ag.error')}</Insignia>
               : e.punto === 'warn' ? <Insignia tono="alerta">{t('ini.ag.atencion')}</Insignia> : <Insignia tono="ok">{t('ini.ag.activo')}</Insignia>;
           return (

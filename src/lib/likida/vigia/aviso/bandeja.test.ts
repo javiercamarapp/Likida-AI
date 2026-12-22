@@ -245,7 +245,7 @@ describe('la tarjeta: qué tiene, qué falta, de dónde salió', () => {
   it('errorEnLlano cubre plantilla, contacto, apagado y lo desconocido; nunca repite el cuerpo crudo', () => {
     expect(errorEnLlano('La plantilla del aviso aún no está aprobada en WhatsApp (132001)')).toMatch(/plantilla del aviso todavía no está aprobada/);
     expect(errorEnLlano('El cliente no tiene un contacto de WhatsApp registrado.')).toMatch(/no tiene un contacto de WhatsApp/);
-    expect(errorEnLlano('El Vigía está apagado para esta flota.')).toMatch(/Vigía está apagado/);
+    expect(errorEnLlano('El Vigía está apagado para esta flota.')).toMatch(/el agente está apagado/);
     const raro = errorEnLlano('{"token":"abc"} boom');
     expect(raro).toMatch(/WhatsApp no lo aceptó/);
     expect(raro).not.toContain('token');

@@ -196,34 +196,34 @@ export const INFO_AGENTES_EN: Record<keyof typeof INFO_AGENTES, InfoTexto> = {
 
   // ═══ Vigía · board panels ═══
   'vigia.cola_aprobacion': V(
-    'Approval queue', 'Replies drafted by Vigía that are waiting for you to approve them.',
+    'Approval queue', 'Replies drafted by the agent that are waiting for you to approve them.',
     'Lists each draft with the customer’s message, the detected intent, the risk and the signals. The replies also reach you over WhatsApp with buttons.',
     'Your fleet’s outgoing messages pending approval, the 50 oldest. The owner or the manager decides; other roles only see the text.',
     'Edit the draft if needed and approve or discard it.',
   ),
   'vigia.configuracion': V(
-    'Settings and SLA', 'Whether Vigía is on, its approval mode, its times and retention.',
+    'Settings and SLA', 'Whether the agent is on, its approval mode, its times and retention.',
     'It calculates nothing: it shows the saved values. The owner edits them in the form; everyone else sees them as a list.',
-    'Your fleet’s Vigía settings. Only the fleet owner changes these values.',
+    'Your fleet’s agent settings. Only the fleet owner changes these values.',
   ),
   'vigia.bitacora': V(
-    'Log', 'Vigía’s latest actions and who handles them, without customer text.',
+    'Log', 'The agent’s latest actions and who handles them, without customer text.',
     'Lists the most recent events with their plain-language name, the level if applicable and the time. It does not store customers’ text or their phone numbers.',
     'The 40 most recent events of your fleet.',
   ),
   'vigia.clientes_autorizados': V(
-    'Authorized customers', 'Customer numbers Vigía may serve, with their consent.',
-    'Lists your fleet’s contacts with customer, name, last 4 digits of the phone, status and consent date. Only these numbers receive service from Vigía.',
+    'Authorized customers', 'Customer numbers the agent may serve, with their consent.',
+    'Lists your fleet’s contacts with customer, name, last 4 digits of the phone, status and consent date. Only these numbers receive service from the agent.',
     'Your fleet’s contacts that have not been suppressed, up to 200. The owner authorizes, removes or suppresses; other roles only view.',
   ),
   'vigia.directores': V(
-    'Who Vigía notifies', 'List of people it notifies when a customer waits too long or gets upset.',
+    'Who the agent notifies', 'List of people it notifies when a customer waits too long or gets upset.',
     'Notifies level 1 and, if nobody responds, level 2, by WhatsApp, email or both. With no list, it notifies as usual: the customer’s owner or the fleet manager (level 1) and the owner (level 2). If someone has only email and the fallback is off, the screen flags it.',
     'Your fleet’s list of directors, up to 40. Only the owner edits it.',
   ),
   'vigia.servicio': V(
-    'Who it notifies when there is no data', 'Customer service people Vigía notifies if it does not have the data.',
-    'When a customer asks something the system does not have, Vigía notifies these people privately. With no list, it notifies as usual: the customer’s owner or the fleet manager. It allows up to 10 people.',
+    'Who it notifies when there is no data', 'Customer service people the agent notifies if it does not have the data.',
+    'When a customer asks something the system does not have, the agent notifies these people privately. With no list, it notifies as usual: the customer’s owner or the fleet manager. It allows up to 10 people.',
     'Your fleet’s customer service list. Only the owner edits it; whoever only views sees the phone masked and no email.',
   ),
   'vigia.correos': V(
@@ -243,18 +243,18 @@ export const INFO_AGENTES_EN: Record<keyof typeof INFO_AGENTES, InfoTexto> = {
   'vigia_sin_atender.correo': V(
     'Email summary', 'Email with the unattended conversations for the people on the current shift.',
     'Builds an email with the group, the priority, the time without a reply and the reason; it does not carry the message text. It goes to customer service and to the current shift’s directors; to the owner only if there is a high alert in a critical group. Sending it twice in a row in the same shift normally does not duplicate it, but this is not guaranteed: press the button only once.',
-    'Emails of customer service and of Vigía’s directors list, with their shift and your fleet’s holidays. It only goes out when whoever manages presses the button and sending is turned on on the platform and for your fleet.',
+    'Emails of customer service and of the agent’s directors list, with their shift and your fleet’s holidays. It only goes out when whoever manages presses the button and sending is turned on on the platform and for your fleet.',
   ),
 
   // ═══ Vigía · groups and history ═══
   'vigia_historial.grupos': V(
     'Groups', 'Your customers’ WhatsApp groups, with their critical mark and their history.',
-    'It calculates nothing: it lists each group with its customer, whether it is critical and how many messages it has uploaded. Vigía does not read the groups live.',
+    'It calculates nothing: it lists each group with its customer, whether it is critical and how many messages it has uploaded. The agent does not read the groups live.',
     'Groups you registered in your fleet. Marking as critical and deleting them is done only by the fleet owner.',
   ),
   'vigia_historial.rapidas': V(
     'Approved quick replies', 'Replies you approved for questions similar to those your customers have already asked.',
-    'When a customer writes something Vigía does not understand and it resembles one of these questions, the draft goes out with the reply you approved. It always reaches you for approval before it is sent.',
+    'When a customer writes something the agent does not understand and it resembles one of these questions, the draft goes out with the reply you approved. It always reaches you for approval before it is sent.',
     'Your fleet’s quick replies. The owner or the manager approves and removes them. With the five-agent profile it is not shown.',
     'Approve them from the report’s frequently asked questions.',
   ),
@@ -311,9 +311,9 @@ export const INFO_AGENTES_EN: Record<keyof typeof INFO_AGENTES, InfoTexto> = {
 
   // ═══ Vigía · dispatch schedule ═══
   'vigia_programa.subir': V(
-    'Upload the day’s schedule', 'Upload of the dispatch schedule CSV so Vigía notifies your customers.',
+    'Upload the day’s schedule', 'Upload of the dispatch schedule CSV so the agent notifies your customers.',
     'You choose the terminal and upload the day’s full file. If it was already loaded, nothing is duplicated; if it changed, what changed is saved.',
-    'The file you upload, up to the cap the screen states, not counting empty columns. Only the owner or the fleet manager uploads; the rest see the screen without uploading. With Vigía off it is saved, but customers are not notified.',
+    'The file you upload, up to the cap the screen states, not counting empty columns. Only the owner or the fleet manager uploads; the rest see the screen without uploading. With the agent off it is saved, but customers are not notified.',
   ),
   'vigia_programa.entendi': V(
     'What I understood', 'Summary of what was read and saved from the file.',

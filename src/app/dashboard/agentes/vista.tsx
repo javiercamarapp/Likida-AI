@@ -18,6 +18,7 @@ import { ICONO_AGENTE } from '../marco/menu-dashboard';
 import { textoProximamente } from '../proximamente/contenido';
 import { conSufijo } from '../resumen-modelo';
 import { leerActividadPortada, leerComprobantesPortada, leerConductoresPortada, leerVigiaPortada } from './cifras-portada';
+import { leerEncendidos } from '@/lib/likida/agentes/encendido';
 import { QueHara } from './que-hara';
 
 const RUTA_ATENCION = '/dashboard/agentes/liquidacion/atencion';
@@ -55,7 +56,7 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
   // Los agentes que este usuario abre y que anotan corridas: la gráfica cuenta solo las suyas.
   const conCorridas = activas.flatMap((f) => (f.corridas ? [{ nombre: f.nombre, clave: f.corridas }] : []));
 
-  const [semanas, porDecidir, casetas, cp, corridas, plan, vigia, conductores, comprobantes, actividad] = await Promise.all([
+  const [semanas, porDecidir, casetas, cp, corridas, plan, vigia, conductores, comprobantes, actividad, encendidos] = await Promise.all([
     opera('liquidacion') ? leerSemanasLiquidadas(tenantId, hoy) : Promise.resolve(null),
     veAtencion ? contarAtencion(tenantId) : Promise.resolve(null),
     opera('peajes') ? leerCasetasMes(tenantId, hoy) : Promise.resolve(null),
@@ -67,8 +68,10 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
     opera('conductor') ? leerConductoresPortada(tenantId) : Promise.resolve(null),
     opera('comprobantes') && veDinero ? leerComprobantesPortada(tenantId, hoy) : Promise.resolve(null),
     conCorridas.length ? leerActividadPortada(tenantId, conCorridas.map((c) => c.clave), hoy) : Promise.resolve([]),
+    leerEncendidos(tenantId, activas.map((f) => f.clave)),
   ]);
   const semana = semanas?.[semanas.length - 1] ?? null;
+  const apagados = activas.filter((f) => encendidos[f.clave] === 'apagado').length;
   const totalActividad = (actividad ?? []).reduce((s, d) => s + d.corridas, 0);
 
   const medidas = (clave: string): Medida[] | null => {
@@ -123,8 +126,8 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
       <EncabezadoPagina titulo={t('ag.titulo')} sub={t(enEspera.length ? 'ag.sub_espera' : 'ag.sub')}
         acciones={puedeVerRuta(rol, RUTA_CONEXIONES, perfil) ? <BotonEnlace href={conSufijo(RUTA_CONEXIONES, sufijo)} icono="plug">{t('ag.conexiones')}</BotonEnlace> : null} />
       <FilaKpi columnas={3}>
-        <Kpi etiqueta={t('ag.k.activos')} valor={<Cifra valor={activas.length} info="agentes.activos" />}
-          sub={[enEspera.length ? t('ag.k.activos_sub', { n: n(enEspera.length) }) : t('ag.k.activos_todos'), plan ? t('ag.k.plan', { plan: plan.planNombre }) : ''].filter(Boolean).join(' · ')} />
+        <Kpi etiqueta={t('ag.k.activos')} valor={<Cifra valor={activas.length - apagados} info="agentes.activos" />}
+          sub={[apagados ? t('ag.k.apagados', { n: n(apagados) }) : '', enEspera.length ? t('ag.k.activos_sub', { n: n(enEspera.length) }) : '', !apagados && !enEspera.length ? t('ag.k.activos_todos') : '', plan ? t('ag.k.plan', { plan: plan.planNombre }) : ''].filter(Boolean).join(' · ')} />
         {cifras}
       </FilaKpi>
       <div className="mt">
@@ -137,7 +140,9 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
                 <div className="top">
                   <span className="ico"><Icono nombre={ICONO_AGENTE[f.clave] ?? 'agent'} /></span>
                   <div className="sp"><h2>{f.nombre}</h2></div>
-                  {e.punto === 'bad' ? <Insignia tono="critico">{t('ini.ag.error')}</Insignia> : <Insignia tono="ok">{t('ini.ag.activo')}</Insignia>}
+                  {encendidos[f.clave] === 'apagado' ? <Insignia>{t('ini.ag.apagado')}</Insignia>
+                    : encendidos[f.clave] === 'sin_lectura' ? <Insignia tono="alerta">{t('ini.no_se_leyo')}</Insignia>
+                    : e.punto === 'bad' ? <Insignia tono="critico">{t('ini.ag.error')}</Insignia> : <Insignia tono="ok">{t('ini.ag.activo')}</Insignia>}
                 </div>
                 <p>{f.descripcion}</p>
                 <div className="met">

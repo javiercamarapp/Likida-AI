@@ -25,7 +25,7 @@ export interface AgenteVigilado {
 /** Solo pares que de verdad existen en el repo: el cron que despierta a cada agente y su nombre de corridas. */
 export const AGENTES_VIGILADOS: readonly AgenteVigilado[] = [
   { id: 'conductor', etiqueta: 'Conductor (ciclo del chofer)', cron: 'conductor-hitos', corridas: 'conductores', pantalla: '/dashboard/agentes/conductores', destino: 'jefe_de_trafico' },
-  { id: 'vigia', etiqueta: 'Vigía (servicio al cliente)', cron: 'vigia', corridas: null, pantalla: '/dashboard/agentes/vigia', destino: 'mesa_de_control' },
+  { id: 'vigia', etiqueta: 'Servicio al cliente', cron: 'vigia', corridas: null, pantalla: '/dashboard/agentes/vigia', destino: 'mesa_de_control' },
   { id: 'buzon', etiqueta: 'Buzón de facturas', cron: 'buzon-entrega', corridas: 'facturas', pantalla: '/dashboard/agentes/facturas', destino: 'contador' },
   { id: 'cobranza', etiqueta: 'Cobranza', cron: 'runner', corridas: 'cobranza', pantalla: '/dashboard/agentes/cobranza', destino: 'contador' },
   { id: 'peajes', etiqueta: 'Peajes', cron: 'peajes', corridas: 'peajes', pantalla: '/dashboard/agentes/peajes', destino: 'liquidacion' },

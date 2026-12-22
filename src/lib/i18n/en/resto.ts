@@ -1197,7 +1197,7 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'ch.revisando_la_carta_porte': 'Reviewing the Carta Porte',
   'ch.leyendo_el_tablero_de_viajes_en': 'Reading the live trips board',
   'ch.revisando_el_viaje': 'Reviewing the trip',
-  'ch.consultando_al_vigia': 'Consulting the Vigía',
+  'ch.consultando_al_vigia': 'Consulting Customer service',
   'ch.revisando_el_buzon_de_facturas': 'Reviewing the invoice inbox',
   'ch.revisando_la_cobranza': 'Reviewing collections',
   'ch.revisando_la_autofactura': 'Reviewing the self-invoice',

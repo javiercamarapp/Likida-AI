@@ -1195,7 +1195,7 @@ export const resto = {
   'ch.revisando_la_carta_porte': 'Revisando la Carta Porte',
   'ch.leyendo_el_tablero_de_viajes_en': 'Leyendo el tablero de viajes en vivo',
   'ch.revisando_el_viaje': 'Revisando el viaje',
-  'ch.consultando_al_vigia': 'Consultando al Vigía',
+  'ch.consultando_al_vigia': 'Consultando a Servicio al cliente',
   'ch.revisando_el_buzon_de_facturas': 'Revisando el buzón de facturas',
   'ch.revisando_la_cobranza': 'Revisando la cobranza',
   'ch.revisando_la_autofactura': 'Revisando la autofactura',

@@ -364,7 +364,7 @@ export async function aprobarRespuestaRapidaPanel(ctx: ContextoGrupos, fd: FormD
       tenantId: ctx.tenantId, actor: { id: ctx.usuarioId, email: ctx.email }, accion: 'vigia.respuesta_rapida_aprobada', entidad: 'vigia_respuesta_rapida', entidadId: r.id,
       detalle: { tema: v.valor.tema, largoPregunta: v.valor.pregunta.length, largoTexto: v.valor.texto.length },
     });
-    return { ok: true, mensaje: 'Respuesta aprobada. Cuando un cliente escriba algo parecido que el Vigía no entienda, el borrador saldrá con este texto (siempre con tu aprobación antes de enviarse).' };
+    return { ok: true, mensaje: 'Respuesta aprobada. Cuando un cliente escriba algo parecido que el agente no entienda, el borrador saldrá con este texto (siempre con tu aprobación antes de enviarse).' };
   } catch (e) {
     logger.error('vigia.respuesta_rapida_aprobar_fallo', { err: e instanceof Error ? e.message : String(e) });
     return { ok: false, error: mensajeParaPantalla(e, 'guardar la respuesta') };
@@ -378,7 +378,7 @@ export async function retirarRespuestaRapidaPanel(ctx: ContextoGrupos, fd: FormD
   try {
     if (!(await d.retirar(ctx.tenantId, id))) return { ok: false, error: 'No encuentro esa respuesta en tu flota (o ya estaba retirada).' };
     await d.bitacora({ tenantId: ctx.tenantId, actor: { id: ctx.usuarioId, email: ctx.email }, accion: 'vigia.respuesta_rapida_retirada', entidad: 'vigia_respuesta_rapida', entidadId: id, detalle: {} });
-    return { ok: true, mensaje: 'Respuesta retirada: el Vigía ya no la propone.' };
+    return { ok: true, mensaje: 'Respuesta retirada: el agente ya no la propone.' };
   } catch (e) {
     logger.error('vigia.respuesta_rapida_retirar_fallo', { err: e instanceof Error ? e.message : String(e) });
     return { ok: false, error: mensajeParaPantalla(e, 'retirar la respuesta') };

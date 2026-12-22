@@ -39,7 +39,9 @@ function conParams(ruta: string, ocultos: ReadonlyArray<readonly [string, string
   return q ? ruta + '?' + q : ruta;
 }
 
-export function VistaBandeja({ pestanas, exportados, tr, datos, hilo, chat, filtros, ahoraMs, puedeDecidir, acciones, ocultos, standby = false }: {
+export function VistaBandeja({ pestanas, exportados, tr, datos, hilo, chat, filtros, ahoraMs, puedeDecidir, acciones, ocultos, standby = false, demo = false }: {
+  /** Cuenta de demostración: con el agente apagado se dice que nada es real, no que está apagado. */
+  demo?: boolean;
   /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
   pestanas?: React.ReactNode;
   /** La vista de los chats exportados (antes «Sin atender»); si llega, sustituye a la lista en vivo. */
@@ -72,7 +74,7 @@ export function VistaBandeja({ pestanas, exportados, tr, datos, hilo, chat, filt
         }} />
       )}>
       <Bloque mensaje={tx('bj.error')} esqueleto={<EsqBloque />}>
-        {exportados ?? <ContenidoBandeja tr={tr} datos={datos} hilo={hilo} chat={chat} filtros={filtros} ahoraMs={ahoraMs} puedeDecidir={puedeDecidir} acciones={acciones} ocultos={ocultos} standby={standby} />}
+        {exportados ?? <ContenidoBandeja tr={tr} datos={datos} hilo={hilo} chat={chat} filtros={filtros} ahoraMs={ahoraMs} puedeDecidir={puedeDecidir} acciones={acciones} ocultos={ocultos} standby={standby} demo={demo} />}
       </Bloque>
     </PantallaAgente>
   );
@@ -89,9 +91,9 @@ async function FraseBandeja({ tr, datos, ahoraMs }: { tr: TrAgentes; datos: Prom
   return <>{tx('f4b.bj.frase', { abiertas: numero(todas.length), urgentes: numero(c.porPrioridad.urgente), sin_responder: numero(c.sinResponder) })}{c.masAntiguaMin !== null ? ` ${tx('bj.mas_antigua', { dur: esperaCorta(c.masAntiguaMin, tr.idioma) })}` : ''}</>;
 }
 
-export async function ContenidoBandeja({ tr, datos, hilo, chat, filtros, ahoraMs, puedeDecidir, acciones, ocultos, standby = false }: {
+export async function ContenidoBandeja({ tr, datos, hilo, chat, filtros, ahoraMs, puedeDecidir, acciones, ocultos, standby = false, demo = false }: {
   tr: TrAgentes; datos: Promise<DatosTablero>; hilo: Promise<MensajeHilo[] | 'error' | null>; chat: string | null; filtros: FiltrosBandeja;
-  ahoraMs: number; puedeDecidir: boolean; acciones: AccionesBandeja; ocultos: ReadonlyArray<readonly [string, string]>; standby?: boolean;
+  ahoraMs: number; puedeDecidir: boolean; acciones: AccionesBandeja; ocultos: ReadonlyArray<readonly [string, string]>; standby?: boolean; demo?: boolean;
 }) {
   const { t: tx } = tr;
   const d = await datos;
@@ -105,7 +107,7 @@ export async function ContenidoBandeja({ tr, datos, hilo, chat, filtros, ahoraMs
 
   return (
     <div className="stack">
-      {!d.config.habilitado && <LineaEstado tono="warn">{tx('bj.apagado')}</LineaEstado>}
+      {!d.config.habilitado && (demo ? <LineaEstado>{tx('bj.demo')}</LineaEstado> : <LineaEstado tono="warn">{tx('bj.apagado')}</LineaEstado>)}
       {todas.length > 0 && <div className="ag-entra">
         <TiraCifras etiqueta={tx('bj.cifras.etiqueta')} items={[
           { etiqueta: tx('bj.cifra.urgentes'), valor: numero(cifras.porPrioridad.urgente), nota: tx('bj.cifra.urgentes_nota'), tono: cifras.porPrioridad.urgente > 0 ? 'bad' : undefined },

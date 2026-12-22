@@ -514,7 +514,7 @@ function advertenciaDeBorrador(
   if (b.adjuntos && b.adjuntos.length > 0) partes.push(`adjuntará: ${b.adjuntos.map(nombreDeAdjunto).join(', ')} (solo si la ventana de 24 h del cliente sigue abierta)`);
   if (senales.includes('inyeccion')) partes.push('el mensaje del cliente trae instrucciones raras; revisa bien antes de enviar');
   if (senales.includes('folio_ajeno')) partes.push('preguntó por un folio que no es suyo');
-  if (senales.includes('no_texto')) partes.push('mandó un archivo que el Vigía no lee');
+  if (senales.includes('no_texto')) partes.push('mandó un archivo que el agente no lee');
   if (b.faltantes.length > 0) partes.push(`falta información real: ${b.faltantes.join(', ')}`);
   // T-A4-vigía (21-oct): una `tarea` NO es un dato faltante (el texto ya contesta con datos reales) ni
   // necesariamente `requiereHumano` (no siempre dispara el escalamiento por SLA de `evaluarEscalamiento`
@@ -881,7 +881,7 @@ export async function tomarConversacion(actor: Actor, conversacionId: string, de
   // Los borradores pendientes de ese hilo quedan sin efecto: ya los lleva una persona.
   await descartarPendientes(actor.tenantId, conv.id, deps);
   await repo.evento(actor.tenantId, { conversacionId: conv.id, tipo: 'tomada', actorUserId: actor.userId });
-  return { ok: true, mensaje: `Listo, el hilo es tuyo: el Vigía ya no redacta ahí. Contesta desde ${appUrl()}/dashboard/agentes/vigia.` };
+  return { ok: true, mensaje: `Listo, el hilo es tuyo: el agente ya no redacta ahí. Contesta desde ${appUrl()}/dashboard/agentes/vigia.` };
 }
 
 async function descartarPendientes(tenantId: string, conversacionId: string, deps: DepsVigia): Promise<void> {
@@ -900,7 +900,7 @@ export async function devolverConversacion(actor: Actor, conversacionId: string,
   // real sí salió) ya la limpia por su cuenta, así que esto es correcto en los dos casos: con o sin respuesta previa.
   await repo.actualizarConversacion(actor.tenantId, conv.id, { control: 'agente', tomadaPor: null, tomadaEn: null, atendidaEn: null });
   await repo.evento(actor.tenantId, { conversacionId: conv.id, tipo: 'devuelta', actorUserId: actor.userId });
-  return { ok: true, mensaje: 'El Vigía vuelve a redactar en este hilo (con tu aprobación, según el modo de tu flota).' };
+  return { ok: true, mensaje: 'El agente vuelve a redactar en este hilo (con tu aprobación, según el modo de tu flota).' };
 }
 
 /** El gerente contesta él mismo desde el tablero. Pasa por los mismos límites que todo envío al cliente. */
@@ -963,7 +963,7 @@ export async function atenderDecisionVigia(cuenta: CuentaGerente, texto: string,
     return (await tomarConversacion(actor, m.conversacionId, deps)).mensaje;
   } catch (e) {
     logger.error('vigia.decision_fallo', { tenant: actor.tenantId, accion: b.accion, err: e instanceof Error ? e.message : String(e) });
-    return 'No pude completar eso ahora. Inténtalo otra vez o hazlo desde el tablero del Vigía.';
+    return 'No pude completar eso ahora. Inténtalo otra vez o hazlo desde el tablero de Servicio al cliente.';
   }
 }
 

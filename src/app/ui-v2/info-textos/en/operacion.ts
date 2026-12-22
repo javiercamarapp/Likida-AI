@@ -186,7 +186,7 @@ export const INFO_OPERACION_EN: Record<keyof typeof INFO_OPERACION, InfoTexto> =
   ),
   'agentes.activos': V(
     'Active agents', 'Agents your fleet can already use.',
-    'Counts the agents your role opens that are not marked “Coming soon” for your fleet.',
+    'Counts the agents your role opens that are not marked “Coming soon” and are turned on for your fleet.',
     'Your fleet’s configuration, read when the screen opens.',
   ),
   'agentes.sin_responder': V(

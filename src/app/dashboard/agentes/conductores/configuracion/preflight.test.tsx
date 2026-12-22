@@ -27,6 +27,14 @@ describe('«¿Está lista la flota?» (pantallas)', () => {
     expect(html).toContain('href="/dashboard/agentes/conductores/configuracion?tenant=abc#cfg-preflight"');
   });
 
+  it('apagado: una flota real lo dice; una cuenta de demostración dice que nada es real', () => {
+    const p = evaluarPreflight({ ...verde(), config: { ...verde().config, activo: false } });
+    expect(renderToStaticMarkup(<BannerPreflight preflight={p} />)).toContain('El agente está apagado para esta flota');
+    const demo = renderToStaticMarkup(<BannerPreflight preflight={p} demo />);
+    expect(demo).toContain('Cuenta de demostración: no se envían ni llegan mensajes reales.');
+    expect(demo).not.toMatch(/apagado|falta/);
+  });
+
   it('el panel deja a la vista lo que falta y pliega lo hecho con su conteo, sin perder ninguna de las 9', () => {
     const html = renderToStaticMarkup(<PanelPreflight preflight={evaluarPreflight({ ...verde(), contactos: [] })} />);
     expect(html).toContain('¿Está lista la flota?');

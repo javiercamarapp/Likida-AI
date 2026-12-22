@@ -185,7 +185,7 @@ export const INFO_OPERACION = {
   ),
   'agentes.activos': V(
     'Agentes activos', 'Agentes que tu flota ya puede usar.',
-    'Cuenta los agentes que tu rol abre y que no están en «Próximamente» para tu flota.',
+    'Cuenta los agentes que tu rol abre, que no están en «Próximamente» y que están encendidos para tu flota.',
     'La configuración de tu flota, leída al abrir la pantalla.',
   ),
   'agentes.sin_responder': V(

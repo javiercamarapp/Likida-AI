@@ -16,7 +16,7 @@ const pintar = (p?: Partial<P>) => renderToStaticMarkup(<VistaSinAtender {...bas
 describe('conversaciones sin atender (pantalla)', () => {
   it('dice que no hay conexión en tiempo real y que la medida es contra la exportación', () => {
     const h = pintar();
-    expect(h).toContain('Vigía por exportación de chats: sin conexión en tiempo real con WhatsApp');
+    expect(h).toContain('Servicio al cliente por exportación de chats: sin conexión en tiempo real con WhatsApp');
     expect(h).toContain('no contra este momento');
   });
   it('lista grupo, prioridad, motivo y tiempo; el correo apagado se dice', () => {

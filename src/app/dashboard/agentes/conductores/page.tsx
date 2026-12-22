@@ -8,6 +8,7 @@ import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import { EsqBloque } from '@/app/dashboard/agentes/piezas';
 import type { TrAgentes } from '@/app/dashboard/agentes/i18n-agentes';
 import { leerDatosPreflight, leerEpisodiosParaTablero } from '@/lib/likida/conductor/repo';
+import { esFlotaDemo } from '@/lib/likida/agentes/encendido';
 import { evaluarPreflight } from '@/lib/likida/conductor/preflight_piloto';
 import { leerCatalogosFiltro, listarSitios, type FiltrosTablero } from '@/lib/likida/conductor/repo_validacion';
 import { asignarSitiosDelPanel } from '@/lib/likida/conductor/acciones_sitios';
@@ -143,7 +144,7 @@ export default async function PaginaAgenteConductores({
       tr={tr} kpis={pConteos} sufijo={sufijoTenant(sp)}
       avisos={
         <Bloque mensaje={tx('rest.no_se_pudo_revisar_si_la_2')} esqueleto={null}>
-          <BloqueBannerPreflight pPreflight={pPreflight} sufijo={sufijoTenant(sp)} tr={tr} />
+          <BloqueBannerPreflight pPreflight={pPreflight} pDemo={esFlotaDemo(tenantId)} sufijo={sufijoTenant(sp)} tr={tr} />
         </Bloque>
       }
       tablero={
@@ -159,8 +160,8 @@ export default async function PaginaAgenteConductores({
   );
 }
 
-async function BloqueBannerPreflight({ pPreflight, sufijo, tr }: { pPreflight: Promise<ReturnType<typeof evaluarPreflight> | null>; sufijo: string; tr: TrAgentes }) {
-  return <BannerPreflight preflight={await pPreflight} sufijo={sufijo} tr={tr} />;
+async function BloqueBannerPreflight({ pPreflight, pDemo, sufijo, tr }: { pPreflight: Promise<ReturnType<typeof evaluarPreflight> | null>; pDemo: Promise<boolean>; sufijo: string; tr: TrAgentes }) {
+  return <BannerPreflight preflight={await pPreflight} demo={await pDemo} sufijo={sufijo} tr={tr} />;
 }
 
 async function BloqueTableroHitos({ pTablero, pCatalogos, pSitios, pEpisodios, filtros, ocultos, verId, pagina, hrefOperadores, puedeActuar, accion, accionSitios, tr }: {

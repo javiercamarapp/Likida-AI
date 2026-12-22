@@ -165,7 +165,7 @@ registrar('detalle_viaje',
   });
 
 registrar('estado_vigia',
-  'El estado del Vigía (servicio al cliente por WhatsApp): conversaciones esperando respuesta y cuáles ya pasaron su plazo (más corto para clientes con grupo crítico), clientes molestos, respuestas pendientes de aprobación, envíos que fallaron, tiempo de primera respuesta y los grupos de clientes. NO trae nombres de personas del cliente ni el texto de sus mensajes. SOLO LECTURA.',
+  'El estado de Servicio al cliente (por WhatsApp): conversaciones esperando respuesta y cuáles ya pasaron su plazo (más corto para clientes con grupo crítico), clientes molestos, respuestas pendientes de aprobación, envíos que fallaron, tiempo de primera respuesta y los grupos de clientes. NO trae nombres de personas del cliente ni el texto de sus mensajes. SOLO LECTURA.',
   SIN_PARAMS,
   async (_a, ctx) => {
     const { datos, grupos } = await fuentes().vigia(ctx.tenantId, ahora());
@@ -197,7 +197,7 @@ registrar('estado_autofactura',
   });
 
 registrar('salud_agentes',
-  'La salud de los agentes: por cada uno (Conductor, Vigía, buzón, cobranza, peajes, autofactura, liquidación) si el proceso que lo despierta sigue latiendo, cómo terminó su última corrida de esta flota y los envíos que no salieron. ÚSALA cuando algo parezca no estar pasando (un aviso que no llegó, un tablero sin movimiento) o cuando te pregunten si todo funciona; si un agente falla, díselo a la persona. SOLO LECTURA.',
+  'La salud de los agentes: por cada uno (Conductor, Servicio al cliente, buzón, cobranza, peajes, autofactura, liquidación) si el proceso que lo despierta sigue latiendo, cómo terminó su última corrida de esta flota y los envíos que no salieron. ÚSALA cuando algo parezca no estar pasando (un aviso que no llegó, un tablero sin movimiento) o cuando te pregunten si todo funciona; si un agente falla, díselo a la persona. SOLO LECTURA.',
   SIN_PARAMS,
   async (_a, ctx) => resumirSalud(await fuentes().salud(ctx.tenantId, ahora())));
 

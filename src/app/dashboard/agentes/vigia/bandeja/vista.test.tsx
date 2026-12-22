@@ -24,15 +24,24 @@ const datos = (e: Partial<DatosTablero> = {}): DatosTablero => ({
 });
 const hiloDe = (h: MensajeHilo[] | 'error' | null) => Promise.resolve(h);
 
-async function pintar(d: DatosTablero, o: { chat?: string | null; hilo?: MensajeHilo[] | 'error' | null; puedeDecidir?: boolean } = {}): Promise<string> {
+async function pintar(d: DatosTablero, o: { demo?: boolean; chat?: string | null; hilo?: MensajeHilo[] | 'error' | null; puedeDecidir?: boolean } = {}): Promise<string> {
   const el: ReactElement = await ContenidoBandeja({
     tr: TR_ES, datos: Promise.resolve(d), hilo: hiloDe(o.hilo ?? null), chat: o.chat ?? null, filtros: SIN_FILTROS, ahoraMs: AHORA,
-    puedeDecidir: o.puedeDecidir ?? true, acciones, ocultos: [],
+    puedeDecidir: o.puedeDecidir ?? true, acciones, ocultos: [], demo: o.demo,
   });
   return renderToStaticMarkup(el);
 }
 
 describe('Bandeja de atención · render', () => {
+  it('apagado: una flota real lo dice; una cuenta de demostración dice que nada es real; encendido no dice nada', async () => {
+    const apagada = datos({ config: configApagada('t1') });
+    const real = await pintar(apagada);
+    expect(real).toContain('El agente está apagado para esta flota'); expect(real).not.toMatch(/Vigía/);
+    const demo = await pintar(apagada, { demo: true });
+    expect(demo).toContain('Cuenta de demostración: no se envían ni llegan mensajes reales.'); expect(demo).not.toContain('apagado');
+    expect(await pintar(datos(), { demo: false })).not.toMatch(/apagado para esta flota|Cuenta de demostración/);
+  });
+
   it('sin conversaciones: estado vacío claro, sin cifras inventadas', async () => {
     const h = await pintar(datos());
     expect(h).toContain('Sin conversaciones activas');
@@ -51,7 +60,7 @@ describe('Bandeja de atención · render', () => {
     expect(h).toContain('Urgente · 1');
     expect(h).toContain('Normal · 1');
     expect(h).toContain('Espera 1 h 35 min');
-    expect(h).toContain('Contesta: el Vigía');
+    expect(h).toContain('Contesta: el agente');
     expect(h).toContain('Contesta: Laura');
     expect(h).toContain(`chat=${ID1}`);
   });
