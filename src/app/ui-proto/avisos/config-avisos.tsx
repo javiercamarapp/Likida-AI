@@ -79,8 +79,11 @@ export default function ConfigAvisos({ destino, ambito, prefs: prefsIniciales, s
                   <td>{rotuloTipo(cat)}</td>
                   {CANALES.map((c) => (
                     <td key={c}>
-                      <input type="checkbox" aria-label={t('notif.cfg.activar', { tipo: rotuloTipo(cat), canal: rotuloCanal(c) })}
-                        checked={estaActivo(prefs, cat, c)} disabled={ocupado} onChange={(e) => cambiar(cat, c, e.target.checked)} />
+                      {/* La etiqueta es el blanco del dedo: la caja mide 18 px y sola no se alcanza en el teléfono. */}
+                      <label className="av-blanco">
+                        <input type="checkbox" aria-label={t('notif.cfg.activar', { tipo: rotuloTipo(cat), canal: rotuloCanal(c) })}
+                          checked={estaActivo(prefs, cat, c)} disabled={ocupado} onChange={(e) => cambiar(cat, c, e.target.checked)} />
+                      </label>
                     </td>
                   ))}
                 </tr>

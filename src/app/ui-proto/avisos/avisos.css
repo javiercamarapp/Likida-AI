@@ -7,8 +7,11 @@
 .sk-app .av-titulo{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .sk-app .av-acciones{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:none}
 .sk-app .av-tabla th .badge{margin-left:8px}
+.sk-app .av-tabla :is(th,td):not(:first-child){text-align:center}
+.sk-app .av-blanco{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:32px;cursor:pointer}
 .sk-app .av-cuerpo{padding:14px 18px 18px}
 .sk-app .av-chk{display:flex;align-items:center;gap:10px;margin-bottom:12px;cursor:pointer}
+.sk-app label.av-chk{min-height:32px}
 .sk-app .av-chk input,.sk-app .av-tabla input{width:18px;height:18px;accent-color:var(--ink);flex:none}
 .sk-app .av-horas{max-width:360px}
 @media (max-width:640px){.sk-app .av-lista .li{flex-wrap:wrap} .sk-app .av-acciones{width:100%;padding-left:46px;justify-content:flex-start}}
