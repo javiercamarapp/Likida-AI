@@ -114,7 +114,7 @@ describe('SeccionCola', () => {
 
   it('los filtros van en un formulario GET (el método por omisión) con el contexto de la sesión', async () => {
     const html = await pintar(pagina([fila(1)], 1));
-    expect(html).toMatch(/<form action="\?"/);
+    expect(html).toMatch(/<form[^>]* action="\?"/);
     expect(html).not.toMatch(/method="post"/i);
     expect(html).toContain('name="rev"');
     expect(html).toContain('name="estado"');

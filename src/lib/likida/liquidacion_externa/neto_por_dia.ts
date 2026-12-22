@@ -21,7 +21,7 @@ export interface NetoPorDia {
 /** Los días AAAA-MM-DD de la ventana, del más viejo a hoy. */
 export function diasDeVentana(hoy: string, cuantos = DIAS_NETO): string[] {
   const base = Date.parse(inicioDiaMx(hoy));
-  return Array.from({ length: cuantos }, (_, i) => hoyMx(new Date(base - (cuantos - 1 - i) * DIA_MS)));
+  return [...Array(cuantos).keys()].map((i) => hoyMx(new Date(base - (cuantos - 1 - i) * DIA_MS)));
 }
 
 export function agruparNetoPorDia(envios: readonly EnvioConNeto[], dias: readonly string[]): NetoPorDia {
