@@ -320,9 +320,14 @@ export default async function PaginaRevision({
     }
   }
 
+  // El modelo y su costo son detalle interno: se separan del documento y solo se entregan a superadmin (rol EFECTIVO: al ver
+  // como la flota tampoco salen).
+  const { modelo, costoUsd, nivelModelo: _nivel, tokensIn: _entrada, tokensOut: _salida, ...docVista } = doc;
+
   return (
     <VistaRevision tr={tr}
-      doc={doc}
+      doc={docVista}
+      lecturaInterna={rol === 'superadmin' ? { modelo, costoUsd } : null}
       revision={revisionDe(doc)}
       original={original}
       operadores={restringido ? [] : operadores.filter((o) => o.activo).map((o) => ({ id: o.id, nombre: o.nombre }))}

@@ -42,13 +42,19 @@ describe('VistaRevision', () => {
     expect(h).toContain('name="version" value="4"');
   });
 
-  it('el original va al lado y la lectura dice cómo se hizo', () => {
-    const h = montar(doc());
+  it('el original va al lado; a superadmin la lectura le dice cómo se hizo', () => {
+    const h = montar(doc(), { lecturaInterna: { modelo: 'google/gemini-3.8-flash', costoUsd: 0.0071 } });
     expect(h).toMatch(/Folio \| ATL-20481/);
     expect(h).toMatch(/modelo nivel 2/);
     expect(h).toMatch(/google\/gemini-3\.8-flash/);
     expect(h).toMatch(/se releyó 1 vez con un modelo más fuerte/);
     expect(h).toMatch(/US\$0\.0071/);
+  });
+
+  it('sin detalle interno no se pinta modelo, nivel ni costo, y el campo dice «Lectura»', () => {
+    const h = montar(doc());
+    expect(h).not.toMatch(/US\$|gemini|modelo/i);
+    expect(h).toMatch(/>Lectura<\/span><span[^>]*>\d+ %/);
   });
 
   it('lo que bloquea sale en rojo con su motivo, lo dudoso pide confirmar y el resumen cuenta', () => {
@@ -356,11 +362,11 @@ describe('T-A3-63: lo inferido y lo poco seguro se resaltan al lado del document
     expect(h.match(/data-linea-resaltada/g)).toHaveLength(1);
   });
 
-  it('el resumen cuenta lo resaltado y avisa que aprobar con correcciones enseña al formato', () => {
+  it('el resumen cuenta lo resaltado y no promete cómo saldrá el siguiente documento', () => {
     const h = montar(conMarcas(), 'x');
     expect(h).toMatch(/1 dato inferido/);
     expect(h).toMatch(/1 dato poco seguro/);
-    expect(h).toMatch(/el siguiente documento igual sale sin modelo/);
+    expect(h).not.toMatch(/siguiente documento/);
   });
 
   it('un documento sin nada que resaltar no pinta marcas ni resumen', () => {

@@ -141,12 +141,19 @@ function Campo({ f, editable, tr = trEs }: { f: FilaCampo; editable: boolean; tr
   );
 }
 
+/** Cómo se leyó y cuánto costó: detalle interno de Likida. Nunca viaja a una sesión de flota. */
+export interface LecturaInterna { modelo: string | null; costoUsd: number }
+/** El documento SIN esos datos: así la vista no puede pintarlos por descuido. */
+export type DocumentoVista = Omit<DocumentoFila, 'modelo' | 'nivelModelo' | 'costoUsd' | 'tokensIn' | 'tokensOut'>;
+
 /** T-A3-31: a quién le toca este caso y a quién se le puede pasar. `null` = la flota no usa asignación (no se pinta nada). */
 export interface ClientesVista { actualId: string | null; opciones: Array<{ id: string; nombre: string }> }
 export interface RevisorVista { actualId: string | null; opciones: Array<{ id: string; nombre: string }> }
 
-export function VistaRevision({ doc, revision, original, operadores, eventos, acciones, sufijo = '', envio = null, salida = null, puedeEliminar = false, embarque = null, hijos = [], perfilRestringido = false, catalogo = null, revisor = null, clientes = null, tr = trEs }: {
-  doc: DocumentoFila;
+export function VistaRevision({ doc, revision, original, operadores, eventos, acciones, sufijo = '', envio = null, salida = null, puedeEliminar = false, embarque = null, hijos = [], perfilRestringido = false, catalogo = null, revisor = null, clientes = null, lecturaInterna = null, tr = trEs }: {
+  doc: DocumentoVista;
+  /** Solo superadmin; `null` para cualquier otro rol. */
+  lecturaInterna?: LecturaInterna | null;
   revision: Revision | null;
   original: OriginalVista;
   operadores: Array<{ id: string; nombre: string }>;
@@ -183,10 +190,10 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
         <p className="text-[12px] text-[var(--muted)]">
           {tr('cartaPorte.documentos.id.vista.recibido', { v: ROTULO_FORMATO[doc.formato] ?? doc.formato, v2: ROTULO_CANAL[doc.canal] ?? doc.canal, v3: pesoArchivo(doc.bytes), v4: fechaHoraMx(doc.createdAt), v5: doc.remitente ? ` · de ${doc.remitente}` : '', v6: doc.asunto ? ` · «${doc.asunto}»` : '' })}
         </p>
-        {meta && (
+        {meta && lecturaInterna && (
           <p className="text-[11px] text-[var(--faint)]">
             {tr('cartaPorte.documentos.id.vista.lecturaDosPuntos')} {meta.origen === 'xml' ? tr('cartaPorte.documentos.id.vista.directaDelXmlSin') : meta.origen === 'perfil' ? tr('cartaPorte.documentos.id.vista.conElPerfilDel') : meta.origen === 'perfil+llm' ? tr('cartaPorte.documentos.id.vista.perfilDelClienteModelo') : tr('cartaPorte.documentos.id.vista.modeloNivel', { nivel: meta.nivel })}
-            {doc.modelo ? ` (${doc.modelo})` : ''} · {usd4(doc.costoUsd)}
+            {lecturaInterna.modelo ? ` (${lecturaInterna.modelo})` : ''} · {usd4(lecturaInterna.costoUsd)}
             {meta.escalamientos.length > 0 ? ' ' + tr('cartaPorte.documentos.id.vista.seReleyoConUn', { v: numero(meta.escalamientos.length), v2: meta.escalamientos.length === 1 ? tr('cartaPorte.documentos.id.vista.vez') : tr('cartaPorte.documentos.id.vista.veces') }) : ''}
           </p>
         )}
@@ -522,7 +529,6 @@ function Resumen({ revision, tr = trEs }: { revision: Revision; tr?: Tr }) {
       {(inferidos > 0 || pocoSeguros > 0) && (
         <p className="text-[12px] px-3.5 text-[var(--warn)]" data-testid="resumen-marcas">
           {tr('cartaPorte.documentos.id.vista.resaltadosParaQueLos')} {inferidos > 0 && <strong>{tr('cartaPorte.documentos.id.vista.noVienenEnEl', { v: numero(inferidos), v2: inferidos === 1 ? tr('cartaPorte.documentos.id.vista.datoInferido') : tr('cartaPorte.documentos.id.vista.datosInferidos') })}</strong>}{inferidos > 0 && pocoSeguros > 0 && ' y '}{pocoSeguros > 0 && <strong>{numero(pocoSeguros)} {pocoSeguros === 1 ? tr('cartaPorte.documentos.id.vista.datoPocoSeguro') : tr('cartaPorte.documentos.id.vista.datosPocoSeguros')}</strong>}.
-          {' '}{tr('cartaPorte.documentos.id.vista.siCorrigesAlgoY')}
         </p>
       )}
     </div>
