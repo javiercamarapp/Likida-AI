@@ -1,24 +1,21 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireSessionTenant } from '@/lib/auth/guard';
 import { getSessionTenant } from '@/lib/auth/session';
 import { supabaseServer } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sufijoTenant } from '@/app/dashboard/sufijo';
-import { MarcoPublico } from '../ui-v2/componentes/marco-publico';
-import { Boton } from '../ui-v2/componentes/boton';
-import { Monograma } from '../ui-v2/componentes/monograma';
+import { MarcoAcceso } from '../marco-acceso';
+import { Boton, BotonEnlace } from '../ui-proto/piezas';
+import { inicialesDe } from '../ui-proto/marco/tipos';
 import { PreferenciasCuenta } from './preferencias';
 import { getT } from '@/lib/i18n/servidor';
-import '../ui-v2/piezas.css';
-import '../legal/publico-r2.css';
-import '../legal/flujo-publico.css';
-import './cuenta.css';
 import { nombreDeRol } from '@/lib/auth/roles';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = { title: 'Tu cuenta — Likida' };
+export async function generateMetadata() {
+  return { title: `${(await getT('publico')).t('cta.titulo')} — Likida` };
+}
 
 export default async function Cuenta({
   searchParams,
@@ -46,30 +43,26 @@ export default async function Cuenta({
   const { t, idioma } = await getT('publico');
   const nombre = s.nombre ?? (tenant?.nombre as string) ?? 'Likida';
   return (
-    <MarcoPublico
+    <MarcoAcceso
       rotulo={t('cta.rotulo')}
       titulo={t('cta.titulo')}
-      ancho="estrecho"
+      acciones={(
+        <>
+          <BotonEnlace href={esVendedor ? '/vendedor' : `/dashboard${sufijo}`}>{t('cta.volver')}</BotonEnlace>
+          <form action={cerrarSesion}>
+            <Boton type="submit" icono="logout">{t('cta.cerrar')}</Boton>
+          </form>
+        </>
+      )}
     >
-      <div className="rv-flujo" aria-hidden="true" />
-      {/* Orden de Rovaq: tarjeta de cuenta (monograma de 28, nombre, rol y flota) → filas rótulo-control (idioma, tema) → Cerrar sesión al final. */}
-      <div className="rv-pub__tarjeta rv-cuenta__tarjeta">
-        <Monograma id={s.userId} nombre={nombre} tamano={28} />
-        <div className="rv-cuenta__quien">
-          <strong>{s.nombre ?? s.userId}</strong>
-          <span>{esVendedor ? nombreDeRol(s.rol) : `${nombreDeRol(s.rol)} · ${(tenant?.nombre as string) ?? '—'}`}</span>
+      <div className="row">
+        <span className="av" aria-hidden="true">{inicialesDe(nombre)}</span>
+        <div className="sp">
+          <b>{s.nombre ?? s.userId}</b>
+          <p className="muted sm">{esVendedor ? nombreDeRol(s.rol) : `${nombreDeRol(s.rol)} · ${(tenant?.nombre as string) ?? '—'}`}</p>
         </div>
       </div>
-      <PreferenciasCuenta idiomaActivo={idioma} textos={{
-        idioma: t('cta.idioma'), tema: t('cta.tema'), temaClaro: t('cta.tema.claro'), temaSistema: t('cta.tema.sistema'), temaOscuro: t('cta.tema.oscuro'),
-        es: 'Español', en: 'English', fallo: t('cta.idioma.fallo'),
-      }} />
-      <div className="rv-cuenta__pie">
-        <Link href={esVendedor ? '/vendedor' : `/dashboard${sufijo}`} className="rv-pub__enlace">{t('cta.volver')}</Link>
-        <form action={cerrarSesion}>
-          <Boton type="submit" variante="secondary" tamano="sm">{t('cta.cerrar')}</Boton>
-        </form>
-      </div>
-    </MarcoPublico>
+      <PreferenciasCuenta idiomaActivo={idioma} textos={{ idioma: t('cta.idioma'), es: 'Español', en: 'English', fallo: t('cta.idioma.fallo') }} />
+    </MarcoAcceso>
   );
 }

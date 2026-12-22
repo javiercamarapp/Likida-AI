@@ -8,11 +8,9 @@ import {
   type VistaPortal,
 } from '@/lib/likida/portal_pago_lectura';
 import { FormaDePago } from './forma';
-import { MarcoPublico } from '../../ui-v2/componentes/marco-publico';
+import { MarcoAcceso } from '../../marco-acceso';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrPublico } from '@/lib/i18n/publico_tr';
-import '../../legal/publico-r2.css';
-import '../../legal/flujo-publico.css';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // /pago/<token> — LO QUE VE EL CLIENTE DE LA FLOTA. Sin sesión, sin cuenta.
@@ -59,15 +57,9 @@ export async function generateMetadata() {
   };
 }
 
-/** El sobre de todas las pantallas de esta ruta: mismo ancho, mismo tono, y
- *  colores del sistema — este documento se abre de noche, desde un teléfono en
- *  modo oscuro, igual que el aviso de privacidad. */
+/** El sobre de los avisos de esta ruta: una tarjeta con qué pasó y qué hacer. */
 function Aviso({ titulo, texto, rotulo }: { titulo: string; texto: string; rotulo: string }) {
-  return (
-    <MarcoPublico rotulo={rotulo} titulo={titulo} apoyo={texto} ancho="estrecho">
-      <div className="rv-flujo" aria-hidden="true" />
-    </MarcoPublico>
-  );
+  return <MarcoAcceso rotulo={rotulo} titulo={titulo} apoyo={texto} />;
 }
 
 export default async function PaginaPago({ params }: { params: Promise<{ token: string }> }) {
@@ -161,127 +153,84 @@ function Contenido({ v, token, tr }: { v: VistaPortal; token: string; tr: TrPubl
   const pendientes = v.propuestas.filter((p) => p.estado === 'pendiente');
 
   return (
-    <MarcoPublico
+    <MarcoAcceso
+      ancho="medio"
       rotulo={t('pg.factura.rotulo', { flota: v.flota })}
       titulo={identificaFactura(f, t('pg.sin_folio'))}
       apoyo={t('pg.factura.apoyo', { cliente: v.cliente })}
       pie={<p>{t('pg.factura.pie', { flota: v.flota })}</p>}
     >
       {/* ── EL SALDO ─────────────────────────────────────────────────────── */}
-      <section className="border-b border-[var(--line)] py-6">
-        <Renglon etiqueta={t('pg.r.total')} valor={mxn(f.total, idioma)} />
-        <Renglon
-          etiqueta={t('pg.r.pagado')}
-          valor={f.pagado === null ? t('pg.sin_dato') : mxn(f.pagado, idioma)}
-        />
-        <Renglon
-          etiqueta={t('pg.r.saldo')}
-          valor={f.saldo === null ? t('pg.sin_dato') : mxn(f.saldo, idioma)}
-          fuerte
-        />
-        <Renglon etiqueta={t('pg.r.fecha')} valor={fecha(f.fecha)} />
-        <Renglon etiqueta={t('pg.r.vence')} valor={f.venceEn ? fecha(f.venceEn) : t('pg.sin_plazo')} />
-        {f.cfdiUuid && <Renglon etiqueta={t('pg.r.uuid')} valor={f.cfdiUuid} />}
-
-        {f.saldo === null && (
-          <p className="mt-4 text-[13px]">
-            {t('pg.saldo.no_calculable')}
-          </p>
-        )}
+      <section>
+        <p><span className="muted sm">{t('pg.r.saldo')}</span><b className="kpi-v">{f.saldo === null ? t('pg.sin_dato') : mxn(f.saldo, idioma)}</b></p>
+        <dl className="kv">
+          <dt>{t('pg.r.total')}</dt><dd>{mxn(f.total, idioma)}</dd>
+          <dt>{t('pg.r.pagado')}</dt><dd>{f.pagado === null ? t('pg.sin_dato') : mxn(f.pagado, idioma)}</dd>
+          <dt>{t('pg.r.fecha')}</dt><dd>{fecha(f.fecha)}</dd>
+          <dt>{t('pg.r.vence')}</dt><dd>{f.venceEn ? fecha(f.venceEn) : t('pg.sin_plazo')}</dd>
+          {f.cfdiUuid && <><dt>{t('pg.r.uuid')}</dt><dd>{f.cfdiUuid}</dd></>}
+        </dl>
+        {f.saldo === null && <p className="acceso-nota sm">{t('pg.saldo.no_calculable')}</p>}
       </section>
 
       {/* ── LO QUE YA REGISTRASTE ────────────────────────────────────────── */}
       {v.propuestas.length > 0 && (
-        <section className="border-b border-[var(--line)] py-6">
-          <h2 className="text-base font-semibold">
-            {t('pg.reg.titulo')}
-          </h2>
-          <ul className="mt-3 space-y-2">
+        <section>
+          <h2>{t('pg.reg.titulo')}</h2>
+          <ul className="acceso-lista">
             {v.propuestas.map((p, i) => (
-              <li key={i} className="text-[14px] break-words">
+              <li key={i}>
                 <span>{t('pg.reg.linea', { monto: mxn(p.monto, idioma), fecha: fecha(p.fecha), referencia: p.referencia })}</span>
                 {' — '}
                 <span>{t(`pg.estado.${p.estado}`)}</span>
               </li>
             ))}
           </ul>
-          {pendientes.length > 0 && (
-            <p className="mt-3 text-[13px]">
-              {t('pg.reg.pendiente_nota', { flota: v.flota })}
-            </p>
-          )}
+          {pendientes.length > 0 && <p className="muted sm">{t('pg.reg.pendiente_nota', { flota: v.flota })}</p>}
         </section>
       )}
 
       {/* ── EL FORMULARIO ────────────────────────────────────────────────── */}
-      <section className="border-b border-[var(--line)] py-6">
-        <h2 className="text-base font-semibold">
-          {t('pg.forma.titulo')}
-        </h2>
+      <section>
+        <h2>{t('pg.forma.titulo')}</h2>
         {saldado ? (
-          <p className="mt-2 text-[14px]">
-            {t('pg.forma.saldado', { flota: v.flota })}
-          </p>
+          <p>{t('pg.forma.saldado', { flota: v.flota })}</p>
         ) : f.saldo === null ? (
-          <p className="mt-2 text-[14px]">
-            {t('pg.forma.sin_saldo')}
-          </p>
+          <p>{t('pg.forma.sin_saldo')}</p>
         ) : (
           <>
-            <p className="mt-2 text-[14px]">
-              {t('pg.forma.aclaracion', { flota: v.flota })}
-            </p>
+            <p className="muted">{t('pg.forma.aclaracion', { flota: v.flota })}</p>
             <FormaDePago token={token} saldo={f.saldo} metodos={METODOS_PORTAL.map((m) => ({ id: m.id, rotulo: t(`pg.metodo.${m.id}`) }))} />
           </>
         )}
       </section>
 
       {/* ── EL COMPLEMENTO DE PAGO ───────────────────────────────────────── */}
-      <section className="py-6">
-        <h2 className="text-base font-semibold">
-          {t('pg.rep.titulo')}
-        </h2>
-        <p className="mt-2 text-[14px] break-words">{textoDelRep(
+      <section>
+        <h2>{t('pg.rep.titulo')}</h2>
+        <p>{textoDelRep(
           v.reps.map((r) => ({ cfdi_uuid: r.cfdiUuid, tieneXml: r.tieneXml })), tr,
         )}</p>
         {/* TODOS los complementos, uno por bloque, cada uno con su descarga.
             Con parcialidades son varios y el contador del cliente necesita
             todos: cada uno acredita el IVA de su mes (`c7-16`). */}
         {v.reps.map((rep) => (
-          <div key={rep.cfdiUuid} className="mt-4 text-[14px]">
-            <Renglon etiqueta={t('pg.rep.folio')} valor={rep.cfdiUuid} />
-            <Renglon etiqueta={t('pg.rep.fecha')} valor={fecha(rep.fechaPago)} />
-            <Renglon etiqueta={t('pg.rep.importe')} valor={mxn(rep.impPagado, idioma)} />
+          <div key={rep.cfdiUuid} className="acceso-nota">
+            <dl className="kv">
+              <dt>{t('pg.rep.folio')}</dt><dd>{rep.cfdiUuid}</dd>
+              <dt>{t('pg.rep.fecha')}</dt><dd>{fecha(rep.fechaPago)}</dd>
+              <dt>{t('pg.rep.importe')}</dt><dd>{mxn(rep.impPagado, idioma)}</dd>
+            </dl>
             {rep.tieneXml ? (
-              <a
-                className="mt-2 inline-block underline"
-               
-                href={`/pago/${encodeURIComponent(token)}/complemento/${encodeURIComponent(rep.cfdiUuid)}`}
-              >
+              <a className="btn btn-s btn-sm mt" href={`/pago/${encodeURIComponent(token)}/complemento/${encodeURIComponent(rep.cfdiUuid)}`}>
                 {t('pg.rep.descargar')}
               </a>
             ) : (
-              <p className="mt-2 text-[13px]">
-                {t('pg.rep.sin_archivo', { flota: v.flota })}
-              </p>
+              <p className="muted sm">{t('pg.rep.sin_archivo', { flota: v.flota })}</p>
             )}
           </div>
         ))}
       </section>
-
-    </MarcoPublico>
-  );
-}
-
-function Renglon({ etiqueta, valor, fuerte }: { etiqueta: string; valor: string; fuerte?: boolean }) {
-  return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-4 py-1">
-      <span className="text-[14px]">{etiqueta}</span>
-      <span
-        className={`break-words ${fuerte ? 'text-lg font-semibold' : 'text-[14px]'}`}
-      >
-        {valor}
-      </span>
-    </div>
+    </MarcoAcceso>
   );
 }

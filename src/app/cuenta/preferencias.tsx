@@ -1,22 +1,18 @@
 'use client';
 
 import { useState } from 'react';
-import { SegmentedControl } from '../ui-v2/componentes/segmented';
-import { OPCIONES_TEMA, useTema, type Tema } from '../selector-tema';
+import { ChipBoton } from '../ui-proto/piezas';
 import { solicitarCambioIdioma } from '@/lib/i18n/cambiar';
 import { idiomaElegible, type Idioma } from '@/lib/i18n/idioma';
 
-interface Textos {
-  idioma: string; tema: string; temaClaro: string; temaSistema: string; temaOscuro: string; es: string; en: string; fallo: string;
-}
+interface Textos { idioma: string; es: string; en: string; fallo: string }
 
-/** Las dos filas rótulo-control de la cuenta (Rovaq CF): idioma y tema. Hacen lo mismo que el pie del panel: el tema se guarda en el
- *  navegador; el idioma pide la cookie al servidor y solo cuando confirma recarga (si no confirma lo dice y deja el vigente). */
+/** El idioma de la cuenta: pide la cookie al servidor y solo cuando confirma recarga (si no confirma lo dice y deja el vigente). Se ofrece
+ *  cuando AMBOS idiomas operan (`IDIOMA_EN_DISPONIBLE`, lib/i18n/idioma.ts): nunca una opción deshabilitada. */
 export function PreferenciasCuenta({ idiomaActivo, textos }: { idiomaActivo: Idioma; textos: Textos }) {
-  const { tema, elegir } = useTema();
   const [fallo, setFallo] = useState(false);
   const [pendiente, setPendiente] = useState(false);
-  const rotuloTema: Record<Tema, string> = { claro: textos.temaClaro, sistema: textos.temaSistema, oscuro: textos.temaOscuro };
+  if (!idiomaElegible('en')) return null;
   async function cambiarIdioma(nuevo: Idioma) {
     if (nuevo === idiomaActivo || pendiente || !idiomaElegible(nuevo)) return;
     setPendiente(true);
@@ -26,25 +22,14 @@ export function PreferenciasCuenta({ idiomaActivo, textos }: { idiomaActivo: Idi
     setFallo(true);
   }
   return (
-    <div className="rv-cuenta__prefs">
-      {/* El selector de idioma solo se ofrece cuando AMBOS idiomas son elegibles y operan: nunca una celda «English (próximamente)» deshabilitada.
-          Se enciende solo con `IDIOMA_EN_DISPONIBLE` (lib/i18n/idioma.ts). */}
-      {idiomaElegible('en') && (
-        <div className="rv-cuenta__fila">
-          <p>{textos.idioma}</p>
-          <SegmentedControl<Idioma> etiqueta={textos.idioma} valor={idiomaActivo} onChange={(v) => { void cambiarIdioma(v); }}
-            opciones={[
-              { valor: 'es', etiqueta: textos.es },
-              { valor: 'en', etiqueta: textos.en },
-            ]} />
-        </div>
-      )}
-      <div className="rv-cuenta__fila">
-        <p>{textos.tema}</p>
-        <SegmentedControl<Tema> etiqueta={textos.tema} valor={tema} onChange={elegir}
-          opciones={OPCIONES_TEMA.map((o) => ({ valor: o.valor, etiqueta: rotuloTema[o.valor] }))} />
+    <section>
+      <div className="row" role="group" aria-label={textos.idioma}>
+        <b className="sp">{textos.idioma}</b>
+        {(['es', 'en'] as const).map((i) => (
+          <ChipBoton key={i} className={i === idiomaActivo ? 'on' : undefined} aria-pressed={i === idiomaActivo} disabled={pendiente} onClick={() => { void cambiarIdioma(i); }}>{textos[i]}</ChipBoton>
+        ))}
       </div>
-      <p className="rv-sr" role="status">{fallo ? textos.fallo : ''}</p>
-    </div>
+      <p className="sm" role="status">{fallo ? textos.fallo : ''}</p>
+    </section>
   );
 }

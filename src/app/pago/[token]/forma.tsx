@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { mxn } from '@/lib/formato';
-import { Boton } from '../../ui-v2/componentes/boton';
+import { Boton } from '../../ui-proto/piezas';
 import { useIdioma, useT } from '@/lib/i18n/proveedor';
 import { publico } from '@/lib/i18n/es/publico';
 // SOLO EL TIPO de `portal_pago.ts`: ese módulo importa `node:crypto` para
@@ -77,20 +77,18 @@ export function FormaDePago({ token, saldo, metodos }: {
 
   if (envio === 'listo') {
     return (
-      <p className="mt-4 rounded-md p-3 text-[14px]">
-        {mensaje}
-      </p>
+      <p className="acceso-nota" role="status">{mensaje}</p>
     );
   }
 
   return (
-    <div className="mt-4 space-y-3">
+    <div className="acceso-forma">
       <Campo etiqueta={t('pg.f.dia')}>
         <input
           type="date"
           value={fecha}
           onChange={(e) => setFecha(e.target.value)}
-          className="rv-pub__campo"
+          className="inp"
         />
       </Campo>
 
@@ -101,7 +99,7 @@ export function FormaDePago({ token, saldo, metodos }: {
           placeholder="12345.67"
           value={monto}
           onChange={(e) => setMonto(e.target.value)}
-          className="rv-pub__campo"
+          className="inp"
         />
       </Campo>
 
@@ -112,18 +110,16 @@ export function FormaDePago({ token, saldo, metodos }: {
           placeholder={t('pg.f.referencia.ph')}
           value={referencia}
           onChange={(e) => setReferencia(e.target.value)}
-          className="rv-pub__campo"
+          className="inp"
         />
-        <p className="mt-1 text-[12px]">
-          {t('pg.f.referencia.nota')}
-        </p>
+        <span className="muted sm">{t('pg.f.referencia.nota')}</span>
       </Campo>
 
       <Campo etiqueta={t('pg.f.metodo')}>
         <select
           value={metodo}
           onChange={(e) => setMetodo(e.target.value)}
-          className="rv-pub__campo"
+          className="sel"
         >
           {metodos.map((m) => (
             <option key={m.id} value={m.id}>{m.rotulo}</option>
@@ -133,7 +129,7 @@ export function FormaDePago({ token, saldo, metodos }: {
 
       {/* Honeypot: fuera de la vista; un humano jamás lo llena. */}
       <input
-        className="absolute -left-[9999px] h-0 w-0 opacity-0"
+        className="sr"
         tabIndex={-1}
         autoComplete="off"
         aria-hidden="true"
@@ -143,10 +139,10 @@ export function FormaDePago({ token, saldo, metodos }: {
       />
 
       {mensaje && envio === 'error' && (
-        <p className="text-[14px]">{mensaje}</p>
+        <p className="acceso-nota" role="alert">{mensaje}</p>
       )}
 
-      <Boton variante="primary" onClick={mandar} disabled={envio === 'mandando'} loading={envio === 'mandando'}>
+      <Boton variante="p" onClick={mandar} disabled={envio === 'mandando'} aria-busy={envio === 'mandando'}>
         {envio === 'mandando' ? t('pg.f.registrando') : t('pg.f.registrar')}
       </Boton>
     </div>
@@ -155,8 +151,8 @@ export function FormaDePago({ token, saldo, metodos }: {
 
 function Campo({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
   return (
-    <label className="block">
-      <span className="mb-1 block text-[13px] font-medium">{etiqueta}</span>
+    <label className="fld">
+      <span className="sm strong">{etiqueta}</span>
       {children}
     </label>
   );

@@ -129,16 +129,15 @@ describe('FE-4/FE-B2 · ninguna pantalla de src/app referencia un token que nadi
   });
 
   it('el botón que concede el acceso (MCP) es el primario del sistema, con sus dos tokens definidos (fondo y texto distintos)', () => {
-    // L9a: el botón dejó de llevar `style` propio; es `<Boton variante="primary">` y su pintura sale de `.rv-btn--primary`.
+    // Es el `<Boton variante="p">` del prototipo y su pintura sale de `.btn-p`.
     const PAGINA = readFileSync('src/app/mcp/autorizar/page.tsx', 'utf8');
-    const boton = PAGINA.slice(PAGINA.indexOf('value="autorizar"') - 80, PAGINA.indexOf('Autorizar lectura'));
-    expect(boton).toContain('<Boton');
-    expect(boton).toContain('variante="primary"');
-    const CSS = readFileSync('src/app/ui-v2/componentes.css', 'utf8');
-    const regla = CSS.match(/\[data-ui="v2"\] \.rv-btn--primary \{([^}]*)\}/)?.[1] ?? '';
-    expect(regla).toContain('background: var(--btn-bg)');
-    expect(regla).toContain('color: var(--btn-fg)');
-    expect(DEFINIDOS.has('--btn-bg')).toBe(true);
-    expect(DEFINIDOS.has('--btn-fg')).toBe(true);
+    const boton = /<Boton [^>]*value="autorizar"[^>]*>/.exec(PAGINA)?.[0] ?? '';
+    expect(boton).toContain('variante="p"');
+    const CSS = readFileSync('src/app/ui-proto/proto.css', 'utf8');
+    const regla = CSS.match(/\.btn-p\{([^}]*)\}/)?.[1] ?? '';
+    expect(regla).toContain('background:var(--accent)');
+    expect(regla).toContain('color:var(--on-accent)');
+    expect(DEFINIDOS.has('--accent')).toBe(true);
+    expect(DEFINIDOS.has('--on-accent')).toBe(true);
   });
 });

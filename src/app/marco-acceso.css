@@ -1,0 +1,17 @@
+/* Páginas sueltas de acceso: solo la composición; tarjeta, botones, campos y tokens son de `ui-proto/proto.css`. */
+.sk-app.acceso{color-scheme:light;grid-template-rows:auto 1fr auto;justify-items:center;gap:24px;min-height:100dvh;padding:28px 16px;background:var(--bg)}
+.acceso-cab{width:100%;max-width:720px} .acceso-cab img{display:block;height:26px;width:auto} .acceso-cab a{display:inline-flex;align-items:center;min-height:44px}
+.acceso-tarjeta{display:grid;gap:20px;align-content:start;align-self:center;width:100%;max-width:480px;padding:28px}
+.acceso-tarjeta[data-ancho="medio"]{max-width:720px}
+.acceso-tarjeta h1{font-size:26px;line-height:1.2;overflow-wrap:anywhere} .acceso-tarjeta h2{font-size:17px}
+.acceso-tit{display:grid;gap:8px;justify-items:start}
+.acceso-tarjeta section{display:grid;gap:10px;padding-top:20px;border-top:1px solid var(--line)}
+.acceso-tarjeta .fld{margin-bottom:0} .acceso-tarjeta form.acceso-forma,.acceso-forma{display:grid;gap:14px}
+.acceso-tarjeta .kv dd{overflow-wrap:anywhere;min-width:0}
+.acceso-tarjeta .btn{max-width:100%;height:auto;min-height:var(--h-btn);white-space:normal;overflow-wrap:anywhere}
+.acceso-link{color:var(--ink);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.acceso-lista{display:grid;gap:6px;padding-left:18px;list-style:disc;overflow-wrap:anywhere}
+.acceso-nota{padding:14px;border:1px solid var(--line);border-radius:var(--radius-s);background:var(--panel2)} .acceso-nota p+p{margin-top:6px}
+.acceso-pie{display:grid;gap:8px;justify-items:center;max-width:720px;text-align:center} .acceso-pie nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px} .acceso-pie a{display:inline-flex;align-items:center;min-height:32px;text-decoration:underline;text-underline-offset:2px}
+@media (pointer:coarse){.acceso-pie a{min-height:44px} .acceso-tarjeta .inp,.acceso-tarjeta .sel{font-size:16px}}
+@media (max-width:480px){.acceso-tarjeta{padding:22px 18px}}
