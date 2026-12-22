@@ -58,6 +58,13 @@
 
 /* ── Cerebro ── */
 .cer-otras { margin: 12px 0 0; }
+/* «Pregúntale»: el hilo tiene su propio desplazamiento para no empujar la página. */
+.cer-hilo { display: flex; flex-direction: column; gap: 18px; max-height: 360px; margin-top: 12px; overflow: auto; overscroll-behavior: contain; }
+.cer-hilo:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.cer-sugerencias { gap: 6px; margin: 12px 0; }
+.cer-sugerencias .chip:disabled { opacity: .5; }
+.cer-pregunta { flex-wrap: nowrap; }
+.cer-pregunta .inp { min-width: 0; }
 .cer-tope { max-height: 220px; overflow: auto; }
 .cer-tope--tabla { max-height: 420px; }
 .cer-tope--tabla th { position: sticky; top: 0; z-index: 1; }
@@ -85,7 +92,7 @@
 .cer-mensaje .btn { align-self: flex-start; }
 
 @media (max-width: 1000px) { .split .cer-lista.lst { max-height: 460px; } }
-@media (max-width: 700px) { .cer-mapa { min-height: 380px; } .cer-lista__busca .inp { font-size: 16px; } }
+@media (max-width: 700px) { .cer-mapa { min-height: 380px; } .cer-lista__busca .inp, .cer-pregunta .inp { font-size: 16px; } }
 
 @media (prefers-reduced-motion: no-preference) {
   .cer-panel { animation: cer-entra .28s var(--ease) both; }

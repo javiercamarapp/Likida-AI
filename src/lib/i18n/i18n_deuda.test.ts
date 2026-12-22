@@ -77,6 +77,7 @@ const MIGRADOS = [
   'src/app/admin/mapa-prospectos/cerebro.tsx',
   'src/app/admin/mapa-prospectos/page.tsx',
   'src/app/admin/mapa-prospectos/control.tsx',
+  'src/app/admin/mapa-prospectos/preguntale.tsx',
   'src/app/admin/mapa-prospectos/respuesta_mensaje.ts',
   'src/app/admin/mapa-prospectos/seguimiento.tsx',
   'src/app/admin/mapa-prospectos/tarjeta-prospecto.tsx',

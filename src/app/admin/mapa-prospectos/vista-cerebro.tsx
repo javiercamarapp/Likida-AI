@@ -16,6 +16,7 @@ import { Control } from './control';
 import { ORDEN_EMBUDO, PASOS, nombreEtapa, sumarEstados, tonoEtapa } from './etapas';
 import { plazasDe } from './filtros';
 import { MapaCartera } from './mapa-cartera';
+import { Preguntale } from './preguntale';
 import { Puntaje } from './vista-mapa';
 
 const CIUDADES_EN_MAPA = 40;
@@ -73,6 +74,7 @@ export function VistaCerebro({ c }: { c: EstadoCartera }) {
             {hayLectura ? <Embudo filas={PASOS.map((p) => ({ etiqueta: tx(`ven21.paso_${p.clave}`), valor: sumarEstados(porEtapa, p.estados) }))} /> : <p className="muted sm">{tr.t('mapa.sinLectura')}</p>}
             {otras.length > 0 ? <p className="muted sm cer-otras">{tx('ven21.otras_etapas')} {otras.map((e) => `${nombreEtapa(e, tx)} ${numero(porEtapa.get(e) ?? 0, idioma)}`).join(' · ')}</p> : null}
           </Tarjeta>
+          <Preguntale />
           <Tarjeta titulo={tx('cer17.por_vendedor_titulo')}>
             {porVendedor.length > 0 ? <div className="cer-tope"><BarrasH filas={porVendedor} /></div>
               : <p className="muted sm">{vendedores === null ? tx('cer17.vendedores_sin_lectura') : listo ? tx('mapa_prospectos_cerebro.ningun_prospecto_pasa_el_filtro') : espera}</p>}
