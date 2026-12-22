@@ -1,0 +1,7 @@
+/* Insumos de un agente: la zona de soltar y la lista de lo entregado (lo demás es `ui-proto/proto.css`). */
+.ins-zona{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:110px;padding:20px 16px;margin-bottom:12px;border:1.5px dashed var(--line2);border-radius:var(--radius-m);background:var(--panel2);text-align:center;cursor:pointer;overflow-wrap:anywhere;transition:border-color var(--t)}
+.ins-zona:hover,.ins-zona--sobre{border-color:var(--ink)}
+.ins-zona:has(:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
+.ins-item{padding:12px 0;border-bottom:1px solid var(--line)}
+.ins-item:first-child{padding-top:0} .ins-item:last-child{border:0;padding-bottom:0}
+.ins-item p{overflow-wrap:anywhere} .ins-item a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}

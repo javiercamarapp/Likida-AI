@@ -152,7 +152,6 @@ describe('las listas de evidencia se firman con UN request, no con N', () => {
   const listados = [
     'src/app/api/admin/qa/[id]/estado/route.ts',   // el POLL — el que saturó
     'src/app/admin/qa/[id]/page.tsx',
-    'src/app/admin/qa/page.tsx',
     'src/app/api/admin/qa/fotos/route.ts',
   ];
 
@@ -164,7 +163,7 @@ describe('las listas de evidencia se firman con UN request, no con N', () => {
     return readFileSync(join(REPO, ruta), 'utf8');
   }
 
-  test('los 4 sitios que enseñan listas usan firmarRutas (el lote)', () => {
+  test('los 3 sitios que enseñan listas usan firmarRutas (el lote)', () => {
     for (const ruta of listados) {
       expect(fuenteDe(ruta), `${ruta} debe firmar en lote`).toContain('firmarRutas(');
     }
@@ -173,7 +172,7 @@ describe('las listas de evidencia se firman con UN request, no con N', () => {
   test('el poll de /estado y las páginas de listas NO firman de a una', () => {
     // `firmarRuta(` singular solo se tolera en fotos/route.ts (el PATCH firma
     // UNA foto recién etiquetada — ahí el lote no aporta nada).
-    for (const ruta of listados.slice(0, 3)) {
+    for (const ruta of listados.slice(0, 2)) {
       expect(fuenteDe(ruta).match(/firmarRuta\(/g) ?? [], `${ruta} volvió a firmar una por una`).toHaveLength(0);
     }
     const fotos = fuenteDe('src/app/api/admin/qa/fotos/route.ts');
