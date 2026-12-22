@@ -1,4 +1,5 @@
-/* Unidades: acciones de estado y renglones del taller. */
+/* Unidades: ficha en dos líneas, acciones de estado y renglones del taller. */
+.rv-un__ficha { display: block; padding: 8px 0; }
 .rv-un__acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .rv-un__acciones form { display: contents; }
 .rv-un__apagado { color: var(--muted); }

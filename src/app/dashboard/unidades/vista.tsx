@@ -1,12 +1,12 @@
 import { fraseUnidades } from '../frases-operacion';
 import type { UnidadRow, UnidadCruda } from '@/lib/likida/operacion';
-import { clasificarVigencia, avisoVigencias, DIAS_AVISO, type ConteoVigencias } from '@/lib/likida/vigencias';
+import { clasificarVigencia, DIAS_AVISO, type ConteoVigencias } from '@/lib/likida/vigencias';
 import { fechaMx, numero } from '@/lib/formato';
 import { urlRegistro, type PaginaRegistroUI } from '../paginar-registro';
 import { FormaUnidad, type AccionForma, type ProveedorGps, type PatioOpcion } from './forma';
 import { ImportadorMasivo, type AccionImportacion } from '../importador-masivo';
 import { AccionesEstadoUnidad, ReactivarUnidad, type AccionEstado } from './estado';
-import type { TonoEstado } from '@/app/ui-v2/componentes';
+import type { TonoEstado } from '../agentes/piezas';
 import { BotonEnlace, FilaKpi, FilaLista, Kpi, Lista, SinDato, Tabla, Tarjeta, type ItemPestana } from '@/app/ui-proto/piezas';
 import { Cifra } from '@/app/ui-proto/cifra';
 import { CajonForma, CajonUrl, Paginas } from '../viajes/capas-url';
@@ -19,7 +19,7 @@ const TONO_VIGENCIA: Record<'vencido' | 'por_vencer' | 'vigente' | 'sin_dato', T
   vencido: 'bad', por_vencer: 'warn', vigente: 'ok', sin_dato: 'muted',
 };
 
-const TONO_ESTADO: Record<string, TonoEstado> = { disponible: 'ok', en_ruta: 'info', taller: 'warn', baja: 'muted' };
+const TONO_ESTADO: Record<string, TonoEstado> = { disponible: 'ok', en_ruta: 'neutral', taller: 'warn', baja: 'muted' };
 
 /** Los estados que `unidad.estado` admite, en palabras de persona. La fuente
  *  es `ESTADOS_UNIDAD` de `operacion.ts` (el mismo dominio que el servidor
@@ -144,7 +144,6 @@ export function VistaUnidades({ tr = TR_OPERACION_ES,
   // base sobre el parque ENTERO; ordenar una página ya cortada solo reordena
   // 25 filas y escondería lo vencido en la página 3. El semáforo cuenta la
   // flota entera por el mismo motivo.
-  const aviso = conteos ? avisoVigencias(conteos) : null;
   const hayFiltro = pag.q !== '';
   const vacio = !hayFiltro && pag.filtrados === 0 && totalBajas === 0;
 
@@ -191,7 +190,6 @@ export function VistaUnidades({ tr = TR_OPERACION_ES,
 
   return (
     <MarcoViajes titulo={t('un.titulo')} sub={fraseUnidades(conteos, DIAS_AVISO, tr)} acciones={acciones} pestanas={pestanas} tr={tr}>
-      {aviso ? <Tarjeta variante="soft" clase="vj-aviso"><div role="alert"><b>{t('un.aviso.titulo')}</b> {aviso}</div></Tarjeta> : null}
       {/* «sin dato» y no 0 cuando no se pudo contar: un 0 aquí diría «no hay ninguna vencida». */}
       <FilaKpi>
         <Kpi tono="dark" etiqueta={t('un.cifra.vencidos')} valor={<Cifra valor={conteos?.vencidos} info="unidades.vencidas" />} sub={conteos ? t('un.p.vencidos.sub') : noLeyo} />
@@ -216,7 +214,7 @@ export function VistaUnidades({ tr = TR_OPERACION_ES,
           filas={pag.filas.map((u) => ({
             clave: u.id, href: hrefUnidad(u.id),
             celdas: [
-              <span key="u"><b>{u.numeroEconomico}</b>{u.placas ? <span className="vj-op"> · {u.placas}</span> : null}{ficha(u) ? <span className="vj-sub">{ficha(u)}</span> : null}</span>,
+              <span key="u" className="rv-un__ficha"><b>{u.numeroEconomico}</b>{u.placas ? <span className="vj-op"> · {u.placas}</span> : null}{ficha(u) ? <span className="vj-sub">{ficha(u)}</span> : null}</span>,
               ...(conPatios ? [patio(u)] : []),
               estado(u), papeles(u), taller_(u), km(u), u.gpsDeviceId && u.gpsVistoEn ? fechaMx(u.gpsVistoEn, idioma) : rastreo(u),
             ],
