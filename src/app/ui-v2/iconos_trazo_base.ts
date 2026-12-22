@@ -15,7 +15,6 @@ export const BASE_TRAZO_MEZCLADO: Record<string, number> = {
 
 // Iconos de lucide SIN strokeWidth declarado (se dibujan a 2). Mismo trinquete: solo baja.
 export const BASE_SIN_TRAZO: Record<string, number> = {
-  'app/admin/tu-turno/vista.tsx': 13,
   'app/dashboard/chat/agente-conversacion.tsx': 1,
   'app/dashboard/chat/composer.tsx': 3,
   'app/dashboard/chat/historial.tsx': 3,
