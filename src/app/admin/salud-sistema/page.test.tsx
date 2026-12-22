@@ -85,7 +85,7 @@ afterEach(() => { process.env = ENV_ORIGINAL; });
 it('Sentry sin DSN se marca "ciego", nunca un verde fijo (auditoría 4, D3)', async () => {
   dobles.sentryActivo.mockReturnValue(false);
   const html = await renderizar();
-  expect(html).toContain('Sin DSN — ciego');
+  expect(html).toContain('Sin seguimiento de errores');
   expect(html).not.toContain('Destino de errores puesto');
 });
 
@@ -141,7 +141,7 @@ it('QStash con token Y las dos llaves es OK', async () => {
 it('sin Redis distribuido, el límite de tasa se marca BAD (no protege entre instancias) — mismo peso que Sentry', async () => {
   dobles.redisConfigurado.mockReturnValue(false);
   const html = await renderizar();
-  expect(html).toContain('Sin configurar — límite solo por instancia');
+  expect(html).toContain('Sin configurar: el límite no se comparte entre servidores');
 });
 
 it('sin cofre (LIKIDA_COFRE_LLAVE ausente o corta), lo dice: no se puede guardar credenciales de conectores', async () => {

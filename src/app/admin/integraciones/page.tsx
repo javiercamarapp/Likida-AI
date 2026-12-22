@@ -59,7 +59,7 @@ export default async function IntegracionesPage() {
       titulo: t('integraciones.sentry'), link: { href: 'https://sentry.io', texto: t('salud_sistema.abrir_sentry') },
       ...(sentryActivo()
         ? { tono: 'ok' as const, etiqueta: t('integraciones.dsn_configurado'), detalle: t('integraciones.registro_de_errores_en_produccion_que') }
-        : { tono: 'bad' as const, etiqueta: t('integraciones.sin_dsn'), detalle: t('integraciones.los_errores_solo_quedan_en_el'), arreglo: t('salud_sistema.falta_el_dsn_de_sentry_en') }),
+        : { tono: 'bad' as const, etiqueta: tb('sal.sin_rastreo'), detalle: t('integraciones.los_errores_solo_quedan_en_el'), arreglo: t('salud_sistema.falta_el_dsn_de_sentry_en') }),
     },
     {
       // Desde adentro no hay nada que medir de Vercel: si esta página renderiza, Vercel ya contestó. Neutral honesto, nunca verde fijo.

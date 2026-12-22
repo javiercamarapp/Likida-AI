@@ -24,6 +24,7 @@ import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
 import { ahoraMs } from '@/lib/saludo';
 import { BotonEnlace, EncabezadoPagina, FilaLista, Insignia, Lista, Pila, Rejilla, SinDato, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { PestanasBo } from '../bo/piezas-bo';
+import { Plegado, VacioCorto } from '../bo/por-mes';
 import { TablaServicios, TONO_RENGLON, type RenglonSistema } from '../bo/renglones';
 import { cadaCuanto, desdeHace, nombreReloj } from '../crons/estado-relojes';
 import { QuemaSlo, leerQuema } from '../quema-slo';
@@ -191,7 +192,7 @@ function renglonQstash(tx: TSistema = T_SISTEMA_ES): RenglonSistema {
 /** Límite de intentos distribuido (auditoría externa 15-ago, P1). Sin las dos variables de Upstash Redis, `rateLimit` sigue funcionando
  *  pero cae al Map en memoria de CADA instancia — en Vercel, "10 intentos" se vuelven "10 × instancias en paralelo": no hay límite
  *  global. Mismo `bad` que Sentry: no es "un lote grande se corta", es "la protección contra fuerza bruta no protege". */
-function renglonRatelimit(tx: TSistema = T_SISTEMA_ES): RenglonSistema {
+function renglonRatelimit(tx: TSistema, etiquetaParcial: string): RenglonSistema {
   const titulo = tx('salud_sistema.limite_de_intentos_upstash_redis');
   return redisConfigurado()
     ? {
@@ -199,7 +200,7 @@ function renglonRatelimit(tx: TSistema = T_SISTEMA_ES): RenglonSistema {
       detalle: tx('salud_sistema.el_conteo_de_intentos_de_login'),
     }
     : {
-      titulo, tono: 'bad', etiqueta: tx('salud_sistema.sin_configurar_limite_solo_por_instancia'),
+      titulo, tono: 'bad', etiqueta: etiquetaParcial,
       detalle: tx('salud_sistema.el_limite_vive_en_la_memoria'),
       arreglo: tx('salud_sistema.faltan_upstash_redis_rest_url_y_token'),
     };
@@ -263,7 +264,7 @@ export default async function SaludSistemaPage() {
         link: { href: 'https://sentry.io', texto: tx('salud_sistema.abrir_sentry') },
       }
       : {
-        titulo: tx('salud_sistema.errores_sentry'), tono: 'bad', etiqueta: tx('salud_sistema.sin_dsn_ciego'),
+        titulo: tx('salud_sistema.errores_sentry'), tono: 'bad', etiqueta: tb('sal.sin_rastreo'),
         detalle: tx('salud_sistema.los_errores_solo_quedan_en_el'),
         arreglo: tx('salud_sistema.falta_el_dsn_de_sentry_en'),
         link: { href: 'https://sentry.io', texto: tx('salud_sistema.abrir_sentry') },
@@ -280,7 +281,7 @@ export default async function SaludSistemaPage() {
     { ...renglonCronSecret(tx), disponibilidad: disponibilidadDe(dias, 'crons') },
     renglonCofre(tx),
     renglonQstash(tx),
-    renglonRatelimit(tx),
+    renglonRatelimit(tx, tb('sal.limite_parcial')),
     {
       titulo: tx('salud_sistema.disponibilidad_y_despliegues_vercel'), tono: 'neutral', disponibilidad: disponibilidadDe(dias, 'app'), etiqueta: tx('salud_sistema.no_medido'),
       // Un verde fijo aquí es mentira; un neutral honesto no. Desde adentro no hay nada que medir: si esta página renderiza, Vercel ya contestó.
@@ -306,6 +307,15 @@ export default async function SaludSistemaPage() {
 
   // Los «no medido» (neutral) no cuentan ni a favor ni en contra.
   const mal = renglones.filter((r) => r.tono === 'bad' || r.tono === 'warn');
+  const resto = renglones.filter((r) => !mal.includes(r));
+  const nBien = resto.filter((r) => r.tono === 'ok').length;
+  const tabla = (filas: RenglonSistema[]) => (
+    <TablaServicios
+      renglones={filas} etiqueta={tb('sal.servicios')} sinDato={<SinDato texto={tb('comun.sin_dato')} />}
+      columnas={{ servicio: tx('salud_sistema.col_servicio'), estado: tx('salud_sistema.estado'), disponibilidad: tb('sal.disponibilidad'), enlace: tx('salud_sistema.col_enlace') }}
+      comoArreglar={tx('crons_vista.como_arreglarlo')}
+    />
+  );
 
   // ── Tareas programadas: primero las que no laten o fallaron ──
   const nombres = nombreReloj(tx);
@@ -315,6 +325,15 @@ export default async function SaludSistemaPage() {
     const texto = l.estado === 'vencido' ? tb('sal.retraso') : l.estado === 'sin_latido' ? tb('sal.nunca') : l.ultimoEstado === 'fallo' ? tb('sal.fallo') : l.ultimoEstado === 'parcial' ? tb('sal.parcial') : tb('sal.correcta');
     return { c, l, tono, texto, orden: tono === 'critico' ? 0 : tono === 'alerta' ? 1 : 2 };
   }).sort((a, b) => a.orden - b.orden);
+
+  const tareasMal = (tareas ?? []).filter((x) => x.tono !== 'ok');
+  const listaTareas = (filas: NonNullable<typeof tareas>) => (
+    <Lista etiqueta={tb('tab.tareas')}>
+      {filas.map(({ c, l, tono, texto }) => (
+        <FilaLista key={c} icono="clock" titulo={nombres[c]} sub={`${cadaCuanto(l.cadenciaMs, tx)} · ${tb('sal.ultima', { hace: desdeHace(l.haceMin, tx) })}`} fin={<Insignia tono={tono}>{texto}</Insignia>} />
+      ))}
+    </Lista>
+  );
 
   // ── Incidentes de 7 días: días con caídas medidas, señales de seguridad de severidad alta y el silencio de WhatsApp ──
   const desde = ahora - 7 * DIA_MS;
@@ -326,6 +345,7 @@ export default async function SaludSistemaPage() {
       .map((e) => ({ clave: e.id, cuando: Date.parse(e.creadoEn), titulo: `${e.tipo.replace(/_/g, ' ')}${e.repeticiones > 1 ? ` ×${e.repeticiones}` : ''}`, sub: `${fechaHoraMx(e.creadoEn)} · ${e.origen}`, tono: 'critico' as const })),
   ].sort((a, b) => b.cuando - a.cuando);
   const sinIncidentes = dias === null || eventos === null;
+  const enQuema = quemaSlo?.filter((e) => e.nivel === 'pagina' || e.nivel === 'ticket').length ?? 0;
   const incumplidos = slos?.filter((x) => x.cumple === false) ?? [];
 
   return (
@@ -342,20 +362,17 @@ export default async function SaludSistemaPage() {
 
       <Rejilla cols="g21" clase="mt">
         <Tarjeta titulo={tb('sal.servicios')} variante="flush">
-          <TablaServicios
-            renglones={renglones} etiqueta={tb('sal.servicios')} sinDato={<SinDato texto={tb('comun.sin_dato')} />}
-            columnas={{ servicio: tx('salud_sistema.col_servicio'), estado: tx('salud_sistema.estado'), disponibilidad: tb('sal.disponibilidad'), enlace: tx('salud_sistema.col_enlace') }}
-            comoArreglar={tx('crons_vista.como_arreglarlo')}
-          />
+          {mal.length > 0 ? tabla(mal) : <div className="bo-pie"><VacioCorto titulo={tb('sal.todo_en_orden')} icono="checkc" /></div>}
+          <Plegado clase="" titulo={tb(nBien === 1 ? 'sal.bien_uno' : 'sal.bien_n', { n: nBien })} resumen={<Insignia tono="gris">{tb('sal.sin_medir', { n: resto.length - nBien })}</Insignia>}>{tabla(resto)}</Plegado>
         </Tarjeta>
         <Pila>
           <Tarjeta titulo={tb('tab.tareas')} accion={<BotonEnlace href="/admin/crons" variante="g" tam="sm">{tb('comun.ver_todas')}</BotonEnlace>}>
             {tareas === null ? <Vacio titulo={noLeido} icono="alert" /> : (
-              <Lista etiqueta={tb('tab.tareas')}>
-                {tareas.slice(0, TOPE_TAREAS).map(({ c, l, tono, texto }) => (
-                  <FilaLista key={c} icono="clock" titulo={nombres[c]} sub={`${cadaCuanto(l.cadenciaMs, tx)} · ${tb('sal.ultima', { hace: desdeHace(l.haceMin, tx) })}`} fin={<Insignia tono={tono}>{texto}</Insignia>} />
-                ))}
-              </Lista>
+              <>
+                {tareasMal.length > 0 ? listaTareas(tareasMal.slice(0, TOPE_TAREAS)) : <VacioCorto titulo={tb('sal.tareas_todas_bien')} icono="checkc" />}
+                {tareasMal.length > TOPE_TAREAS ? <p className="muted sm mt">{tb('sal.y_mas', { n: tareasMal.length - TOPE_TAREAS })}</p> : null}
+                {tareas.length > tareasMal.length ? <Plegado titulo={tb('sal.tareas_bien', { n: tareas.length - tareasMal.length })}>{listaTareas(tareas.filter((x) => x.tono === 'ok'))}</Plegado> : null}
+              </>
             )}
           </Tarjeta>
           <Tarjeta titulo={tb('sal.incidentes')}>
@@ -374,7 +391,12 @@ export default async function SaludSistemaPage() {
       </Rejilla>
 
       <Rejilla cols="g2" clase="mt">
-        <Tarjeta titulo={tMon('quema.titulo')}>
+        <Plegado
+          clase="" titulo={tMon('quema.titulo')}
+          resumen={quemaSlo === null || slos === null ? <Insignia tono="alerta">{noLeido}</Insignia>
+            : enQuema + incumplidos.length > 0 ? <Insignia tono="critico">{tb('sal.slo_mal', { n: enQuema + incumplidos.length })}</Insignia>
+              : quemaSlo.every((e) => e.nivel === 'sin_medir') ? <Insignia tono="gris">{tx('salud_sistema.no_medido')}</Insignia> : <Insignia tono="ok">{tb('sal.slo_ok')}</Insignia>}
+        >
           <QuemaSlo evaluaciones={quemaSlo} t={tMon} />
           {slos === null ? <p className="muted sm mt">{tx('salud_sistema.no_se_pudieron_medir_los_objetivos')}</p> : null}
           {incumplidos.length > 0 ? (
@@ -385,14 +407,14 @@ export default async function SaludSistemaPage() {
               </Lista>
             </>
           ) : null}
-        </Tarjeta>
-        <Tarjeta titulo={tf('admin.titulo')} accion={<Insignia>{tf('conexiones.resumen', { alDia: resumenFuentes.alDia, total: resumenFuentes.total })}</Insignia>}>
+        </Plegado>
+        <Plegado clase="" titulo={tf('admin.titulo')} resumen={<Insignia>{tf('conexiones.resumen', { alDia: resumenFuentes.alDia, total: resumenFuentes.total })}</Insignia>}>
           <Lista etiqueta={tf('admin.titulo')}>
             {filasDeEvaluaciones(evalsFuentes, tf, (e) => tf('admin.reloj', { cron: RELOJ_DE_FUENTE[e.id] })).map((f) => (
               <FilaLista key={f.id} icono="plug" titulo={f.nombre} sub={f.detalle} fin={<Insignia tono={TONO_RENGLON[f.tono]}>{f.rotulo}</Insignia>} />
             ))}
           </Lista>
-        </Tarjeta>
+        </Plegado>
       </Rejilla>
 
       <div className="mt"><BloqueAgentesParados datos={parados} cola={cola} t={ti} td={td} tope={10} /></div>

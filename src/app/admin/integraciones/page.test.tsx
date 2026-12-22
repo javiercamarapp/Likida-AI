@@ -47,7 +47,7 @@ it('Vercel SIEMPRE dice "Sin medir" en neutro — nunca un verde fijo (D3, el bu
 
 it('Sentry sin DSN se pinta en rojo con el detalle real, no un "conectado" de adorno', async () => {
   const html = await renderizar();
-  expect(html).toContain('Sin DSN');
+  expect(html).toContain('Sin seguimiento de errores');
   expect(html).toContain('registro de ejecución de Vercel');
 });
 
