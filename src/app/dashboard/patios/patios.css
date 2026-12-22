@@ -1,8 +1,5 @@
-/* Patios · solo lo que las piezas del sistema no traen. Escala tipográfica 11/12/13 y colores de tokens. */
-.rv-pt__enviar { justify-self: start; }
-.rv-pt__editor { display: grid; gap: 12px; }
-.rv-pt__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.rv-pt__selector { min-width: 224px; }
-
-/* Ronda 8 (Rovaq `overlay-foot`): el primario del cajón de alta va en un pie pegado al fondo (padding 12x16, acciones a la derecha), no suelto bajo los campos. */
-.rv-pt__pie { position: sticky; bottom: -16px; z-index: 1; display: flex; justify-content: flex-end; gap: 8px; margin: 8px -16px -16px; padding: 12px 16px; background: var(--surface); border-top: 1px solid var(--line); }
+/* Patios: las filas «selector + botón» de jefes y de registros sin patio. */
+.rv-pt__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.rv-pt__fila { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.rv-pt__fila > .btn { margin-bottom: 12px; }
+.rv-pt__selector { flex: 0 1 320px; min-width: min(224px, 100%); }

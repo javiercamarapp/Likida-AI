@@ -8,7 +8,7 @@ import { FormaViaje, type AccionCrearViaje } from '../forma-viaje';
 import type { BuscarCatalogo } from '../combo-catalogo';
 import { AsignarFila, AsignarUnidadFila, BotonReenviar, type AccionDespacho } from './acciones';
 import { PillAviso } from '../viajes/pills';
-import { CajonForma, Heredado, Paginas } from '../viajes/capas-url';
+import { CajonForma, Paginas } from '../viajes/capas-url';
 import { Buscador, MarcoViajes, ocultosDe } from '../viajes/marco-viajes';
 import { fraseDespacho } from '../frases-operacion';
 import './despacho.css';
@@ -146,9 +146,7 @@ export function VistaDespacho({ tr = TR_OPERACION_ES,
                       <span className="muted sm">{fechaMx(v.fechaInicio, idioma)}</span>
                     </div>
                     {totalOperadores === 0 ? <p className="vj-nota">{t('dsp.sinoperadores')}</p> : (
-                      <Heredado>
-                        <AsignarFila viajeId={v.id} buscarCatalogo={buscarCatalogo} totalOperadores={totalOperadores} asignarYAvisar={asignarYAvisar} />
-                      </Heredado>
+                      <AsignarFila viajeId={v.id} buscarCatalogo={buscarCatalogo} totalOperadores={totalOperadores} asignarYAvisar={asignarYAvisar} />
                     )}
                   </div>
                 ))}
@@ -215,16 +213,14 @@ export function VistaDespacho({ tr = TR_OPERACION_ES,
                   v.operadorNombre ?? <span className="muted">{t('dsp.sinasignar')}</span>,
                   // «Asignar unidad después» vive aquí. Sin catálogo no se pinta un control hueco: se enseña lo que hay.
                   totalUnidades === 0 ? (v.unidadEco ?? <SinDato texto={t('vj.sindato')} />) : (
-                    <Heredado key="u">
-                      <AsignarUnidadFila viajeId={v.id} unidadId={v.unidadId} unidadEco={v.unidadEco}
-                        buscarCatalogo={buscarCatalogo} totalUnidades={totalUnidades} asignarUnidadViaje={asignarUnidadViaje} />
-                    </Heredado>
+                    <AsignarUnidadFila key="u" viajeId={v.id} unidadId={v.unidadId} unidadEco={v.unidadEco}
+                      buscarCatalogo={buscarCatalogo} totalUnidades={totalUnidades} asignarUnidadViaje={asignarUnidadViaje} />
                   ),
                   <span key="i" className="nowrap">{fechaMx(v.fechaInicio, idioma)}</span>,
                   <PillAviso key="a" v={v} tr={tr} />,
                   // Con operador y sin aceptar, siempre hay algo que mandar: «Avisar» si el aviso nunca salió, «Reavisar» para insistir.
                   !v.aceptadoEn && v.operadorNombre
-                    ? <Heredado key="r"><BotonReenviar viajeId={v.id} yaAvisado={v.avisadoEn !== null} reenviarAviso={reenviarAviso} /></Heredado> : null,
+                    ? <BotonReenviar key="r" viajeId={v.id} yaAvisado={v.avisadoEn !== null} reenviarAviso={reenviarAviso} /> : null,
                 ],
               }))} />
             {/* FE-2: `activos.total` es el conteo REAL de la consulta (`count: 'exact'`), no `filas.length` sobre un recorte fijo. */}

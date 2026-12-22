@@ -3,7 +3,7 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Save } from 'lucide-react';
-import { AvisoResultado, Boton, CampoFecha, CampoSelect, CampoTexto, Fieldset, Icono } from '@/app/ui-v2/componentes';
+import { AvisoResultado, Boton, CampoFecha, CampoSelect, CampoTexto, Fieldset, Icono } from '@/app/dashboard/agentes/piezas';
 import './unidades.css';
 // SOLO TIPOS de `operacion.ts` — misma restricción real que clientes/forma.tsx:
 // ese módulo importa `supabaseAdmin`, cuyo encabezado prohíbe acabar en código
@@ -20,7 +20,7 @@ function BotonGuardar({ etiqueta }: { etiqueta: string }) {
   const { t } = useT('operacion', operacionEs);
   const { pending } = useFormStatus();
   return (
-    <Boton type="submit" variante="primary" loading={pending} icono={<Icono icono={Save} />} className="rv-un__guardar">
+    <Boton type="submit" variante="primary" loading={pending} icono={<Icono icono={Save} />}>
       {pending ? t('un.f.guardando') : etiqueta}
     </Boton>
   );
@@ -75,10 +75,10 @@ export function FormaUnidad({ accion, id = '', inicial, idPrefijo, proveedoresGp
   const campo = (n: string) => `${idPrefijo}-${n}`;
 
   return (
-    <form action={despachar} className="rv-forma">
+    <form action={despachar} className="ag-pila">
       <input type="hidden" name="id" value={id} />
 
-      <div className="rv-forma__rejilla">
+      <div className="ag-cuad">
         <CampoTexto id={campo('eco')} name="numeroEconomico" etiqueta={t('un.f.eco')} obligatorio maxLength={40}
           defaultValue={inicial.numeroEconomico} placeholder="47, T-102…"
           ayuda={t('un.f.eco.ayuda')} />
@@ -104,7 +104,7 @@ export function FormaUnidad({ accion, id = '', inicial, idPrefijo, proveedoresGp
       {/* LAS TRES VIGENCIAS DE LEY: de otra naturaleza que lo de arriba (identifica al camión; esto decide si HOY puede salir a
           carretera). Vacío = sin capturar, y la unidad sale como "sin papeles" — nunca como vigente, que sería inventar que está en regla. */}
       <Fieldset leyenda={t('un.f.vigencias')} ayuda={t('un.f.vigencias.ayuda')}>
-        <div className="rv-un__tres">
+        <div className="ag-cuad">
           <CampoFecha id={campo('poliza')} name="polizaVence" etiqueta={t('un.f.poliza')} defaultValue={inicial.polizaVence} />
           <CampoFecha id={campo('sict')} name="permisoSictVence" etiqueta={t('un.f.sict')} defaultValue={inicial.permisoSictVence} />
           <CampoFecha id={campo('verif')} name="verificacionVence" etiqueta={t('un.f.verificacion')} defaultValue={inicial.verificacionVence} />
@@ -118,7 +118,7 @@ export function FormaUnidad({ accion, id = '', inicial, idPrefijo, proveedoresGp
           // Se dice cuándo, no «conectado»: la marca la pone el poller al asentar una lectura de verdad.
           ? t('un.f.gps.entra', { fecha: gpsVistoEn.slice(0, 10) })
           : t('un.f.gps.nada')}>
-        <div className="rv-forma__rejilla">
+        <div className="ag-cuad">
           <CampoSelect id={campo('gpsprov')} name="gpsProveedor" etiqueta={t('un.f.proveedor')} defaultValue={inicial.gpsProveedor}
             ayuda={t('un.f.proveedor.ayuda')}>
             <option value="">{t('un.f.singps')}</option>
@@ -133,7 +133,7 @@ export function FormaUnidad({ accion, id = '', inicial, idPrefijo, proveedoresGp
       </Fieldset>
 
       <Aviso estado={estado} />
-      <BotonGuardar etiqueta={id ? t('un.f.guardar') : t('un.f.alta')} />
+      <div className="row"><BotonGuardar etiqueta={id ? t('un.f.guardar') : t('un.f.alta')} /></div>
     </form>
   );
 }

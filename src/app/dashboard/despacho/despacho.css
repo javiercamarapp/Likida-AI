@@ -1,7 +1,7 @@
-/* Despacho · solo lo que las piezas del sistema no traen. Escala tipográfica 11/12/13 y colores de tokens. */
+/* Despacho: las filas «campo + botón». */
 .rv-dsp__fila-accion { display: flex; align-items: flex-start; gap: 8px; }
 .rv-dsp__fila-accion > .rv-dsp__crece { flex: 1 1 auto; min-width: 0; }
+.rv-dsp__alta { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.rv-dsp__alta > .fld { flex: 1 1 180px; min-width: 0; }
+.rv-dsp__alta > .btn { margin-bottom: 12px; }
 .rv-dsp__der { text-align: right; }
-
-/* Pie de acción del cajón «Nuevo viaje»: pegado al fondo del cuerpo desplazable, con el borde y el respiro del pie de cualquier overlay. */
-.rv-fv__pie { position: sticky; bottom: -16px; z-index: 1; display: flex; justify-content: flex-end; gap: 8px; margin: 8px -16px -16px; padding: 12px 16px; background: var(--surface); border-top: 1px solid var(--line); }

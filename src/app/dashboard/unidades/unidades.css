@@ -1,11 +1,8 @@
-/* Unidades · solo lo que las piezas del sistema no traen. Escala tipográfica 11/12/13 y colores de tokens. */
-.rv-un__tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
-@media (max-width: 640px) { .rv-un__tres { grid-template-columns: minmax(0, 1fr); } }
-.rv-un__guardar { justify-self: start; }
+/* Unidades: acciones de estado y renglones del taller. */
 .rv-un__acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .rv-un__acciones form { display: contents; }
 .rv-un__apagado { color: var(--muted); }
-.rv-un__item { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
-.rv-un__item-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: var(--t-body); }
+.rv-un__item { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-s); }
+.rv-un__item-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 14px; }
 .rv-un__item-cab > .rv-un__fin { margin-left: auto; color: var(--muted); }
-.rv-un__detalle { display: grid; gap: 8px; font-size: var(--t-small); color: var(--muted); }
+.rv-un__detalle { display: grid; gap: 8px; font-size: 13px; color: var(--muted); }

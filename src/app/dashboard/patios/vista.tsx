@@ -6,7 +6,7 @@ import {
 } from './formas';
 import { FilaKpi, Kpi, Tabla, Tarjeta, Vacio, type ItemPestana } from '@/app/ui-proto/piezas';
 import { Cifra } from '@/app/ui-proto/cifra';
-import { CajonForma, Heredado } from '../viajes/capas-url';
+import { CajonForma } from '../viajes/capas-url';
 import { MarcoViajes } from '../viajes/marco-viajes';
 import './patios.css';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
@@ -112,13 +112,11 @@ export function VistaPatios({ tr = TR_OPERACION_ES,
           <p className="muted sm mb">{t('patios.jefes.nota')}</p>
           {jefes === null ? <Vacio titulo={t('vj.noleyo')} sub={t('patios.jefes.error')} icono="alert" />
             : jefes.length === 0 ? <p className="muted sm">{t('patios.jefes.vacio')}</p> : (
-              <Heredado>
-                <ul className="rv-pt__lista">
-                  {jefes.map((j) => (
-                    <li key={j.userId}><FormaJefe accion={asignarJefe} jefe={j} patios={opciones} /></li>
-                  ))}
-                </ul>
-              </Heredado>
+              <ul className="rv-pt__lista">
+                {jefes.map((j) => (
+                  <li key={j.userId}><FormaJefe accion={asignarJefe} jefe={j} patios={opciones} /></li>
+                ))}
+              </ul>
             )}
         </Tarjeta>
       ) : null}
@@ -126,10 +124,8 @@ export function VistaPatios({ tr = TR_OPERACION_ES,
       {puedeAdministrar && lista.length > 0 && sinPatio && (sinPatio.operadores > 0 || sinPatio.unidades > 0) ? (
         <Tarjeta clase="mt" titulo={t('patios.sin.titulo')}>
           <p className="muted sm mb">{t('patios.sin.nota')}</p>
-          <Heredado>
-            <FormaSinPatio accion={asignarSinPatio} tabla="operador" cuantos={sinPatio.operadores} patios={opciones} />
-            <FormaSinPatio accion={asignarSinPatio} tabla="unidad" cuantos={sinPatio.unidades} patios={opciones} />
-          </Heredado>
+          <FormaSinPatio accion={asignarSinPatio} tabla="operador" cuantos={sinPatio.operadores} patios={opciones} />
+          <FormaSinPatio accion={asignarSinPatio} tabla="unidad" cuantos={sinPatio.unidades} patios={opciones} />
         </Tarjeta>
       ) : null}
     </MarcoViajes>

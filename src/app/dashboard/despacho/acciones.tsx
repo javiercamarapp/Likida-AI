@@ -4,7 +4,7 @@ import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Send, UserPlus, RefreshCw } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { AvisoCompacto, Boton, CampoTexto, Icono, Tooltip } from '@/app/ui-v2/componentes';
+import { AvisoCompacto, Boton, CampoTexto, Icono, Tooltip } from '@/app/dashboard/agentes/piezas';
 import { ComboCatalogo, type BuscarCatalogo } from '../combo-catalogo';
 import './despacho.css';
 import { useT } from '@/lib/i18n/proveedor';
@@ -54,7 +54,7 @@ export function AsignarFila({ viajeId, buscarCatalogo, totalOperadores, asignarY
         <div className="rv-dsp__crece">
           <ComboCatalogo tipo="operador" name="operadorId" buscar={buscarCatalogo} requerido
             aria-label={t('dsp.operador')} etiquetaVacia="Escribe el nombre del chofer…"
-            total={totalOperadores} className="rv-ctl" />
+            total={totalOperadores} className="inp" />
         </div>
         <BotonEnviar texto={t('dsp.asignar.avisar')} pendienteTexto="Asignando…" icono={Send} />
       </form>
@@ -90,7 +90,7 @@ export function AsignarUnidadFila({ viajeId, unidadId, unidadEco, buscarCatalogo
           <ComboCatalogo tipo="unidad" name="unidadId" buscar={buscarCatalogo}
             aria-label={t('dsp.unidad')} etiquetaVacia="Sin unidad"
             valorInicial={unidadId} textoInicial={unidadEco ?? ''} total={totalUnidades}
-            className="rv-ctl" />
+            className="inp" />
         </div>
         <BotonAsignarUnidad texto={unidadId ? t('dsp.cambiar') : t('dsp.asignar')} />
       </form>
@@ -153,10 +153,10 @@ export function AltaOperador({ altaOperador }: { altaOperador: AccionDespacho })
   const { t } = useT('operacion', operacionEs);
   const [estado, accion] = useActionState(altaOperador, null);
   return (
-    <form action={accion} className="rv-forma">
+    <form action={accion} className="ag-pila">
       <CampoTexto etiqueta={t('dsp.alta.nombre')} name="nombre" required />
-      <div className="rv-forma__fila">
-        <CampoTexto etiqueta={t('dsp.alta.whatsapp')} name="telefono" required inputMode="tel" className="rv-forma__crece" />
+      <div className="rv-dsp__alta">
+        <CampoTexto etiqueta={t('dsp.alta.whatsapp')} name="telefono" required inputMode="tel" />
         <BotonEnviar texto={t('dsp.alta.boton')} pendienteTexto="Guardando…" icono={UserPlus} />
       </div>
       <ErrorDeAccion estado={estado} />

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { sinComentarios } from '@/lib/pruebas/codigo';
 
-// Viajes, viajes-en-vivo, despacho y huérfanos viven en el sistema único (hoy ui-proto; los formularios de antes, envueltos). Una
+// Viajes, viajes-en-vivo, despacho y huérfanos viven en el sistema único (hoy ui-proto). Una
 // pantalla que vuelva al kit viejo, a `.card` a mano, a `style=` o a un emoji rompe esta prueba.
 const RAIZ = join(process.cwd(), 'src/app/dashboard');
 const CARPETAS = ['viajes', 'viajes-en-vivo', 'despacho', 'mapa', 'huerfanos'];

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Boton, EstadoVacio, Tarjeta, type TonoEstado } from '@/app/ui-v2/componentes';
+import { Boton, EstadoVacio, Tarjeta, type TonoEstado } from '@/app/dashboard/agentes/piezas';
 import { Boton as BotonProto, BotonEnlace, EncabezadoPagina, Insignia, Tarjeta as TarjetaProto, Vacio } from '@/app/ui-proto/piezas';
 import { fechaHoraMx, numero, type IdiomaFormato } from '@/lib/formato';
 import { ETIQUETA_DESTINO, type TareaAbierta } from '@/lib/likida/orquestador/escalamiento';
@@ -9,7 +9,6 @@ import type { TextosMapa } from '@/app/ui-v2/mapa/mapa-tipos';
 import { ActualizarSolo } from './actualizar_solo';
 import { PillSemaforo } from '../viajes/pills';
 import { InsigniaEstado } from '../viajes/marco-viajes';
-import { Heredado } from '../viajes/capas-url';
 import { EnVivo, type FilaEnVivo } from './mapa-en-vivo';
 import { camionesDelTablero, senalMasVieja } from './mapa-del-tablero';
 import './en-vivo.css';
@@ -223,8 +222,8 @@ export function VistaViajesEnVivo({ tablero, filtros, catalogo, accionUrl, ocult
       )}
       {tablero.hayMas ? <p className="muted sm mt">{t('op.hay_mas_viajes_activos_que_los')}</p> : null}
       {!vacio && sinSeguimiento > 0 ? <p className="muted sm mt">{t('op.viajes_sin_seguimiento', { n: numero(sinSeguimiento, idioma) })}</p> : null}
-      {tareas ? <div className="mt"><Heredado>{tareas}</Heredado></div> : null}
-      {notificaciones ? <TarjetaProto clase="mt" titulo={t('op.notificaciones_de_los_avisos')}><Heredado>{notificaciones}</Heredado></TarjetaProto> : null}
+      {tareas ? <div className="mt">{tareas}</div> : null}
+      {notificaciones ? <TarjetaProto clase="mt" titulo={t('op.notificaciones_de_los_avisos')}>{notificaciones}</TarjetaProto> : null}
     </div>
   );
 }

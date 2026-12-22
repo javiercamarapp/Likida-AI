@@ -9,7 +9,7 @@ import { AccionesEstadoUnidad, ReactivarUnidad, type AccionEstado } from './esta
 import type { TonoEstado } from '@/app/ui-v2/componentes';
 import { BotonEnlace, FilaKpi, FilaLista, Kpi, Lista, SinDato, Tabla, Tarjeta, type ItemPestana } from '@/app/ui-proto/piezas';
 import { Cifra } from '@/app/ui-proto/cifra';
-import { CajonForma, CajonUrl, Heredado, Paginas } from '../viajes/capas-url';
+import { CajonForma, CajonUrl, Paginas } from '../viajes/capas-url';
 import { Buscador, InsigniaEstado, MarcoViajes } from '../viajes/marco-viajes';
 import './unidades.css';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
@@ -250,13 +250,11 @@ export function VistaUnidades({ tr = TR_OPERACION_ES,
           {puedeCorregir ? (
             <>
               {/* El estado operativo es una acción de un clic sobre un hecho del mundo («se fue al taller»), no un campo del formulario. */}
-              <Heredado><AccionesEstadoUnidad accion={cambiarEstado} unidadId={editada.id} estado={editada.estado} numeroEconomico={editada.numeroEconomico} /></Heredado>
+              <AccionesEstadoUnidad accion={cambiarEstado} unidadId={editada.id} estado={editada.estado} numeroEconomico={editada.numeroEconomico} />
               <h3 className="vj-h">{t('un.corregir', { eco: editada.numeroEconomico })}</h3>
-              <Heredado>
-                <FormaUnidad accion={guardar} id={editada.id} inicial={aInicial(editada)} idPrefijo={`u-${editada.id}`}
-                  proveedoresGps={proveedoresGps} gpsVistoEn={editada.gpsVistoEn}
-                  patios={patios} terminalId={terminalPorUnidad[editada.id] ?? ''} patioFijo={patioDelJefe !== null} />
-              </Heredado>
+              <FormaUnidad accion={guardar} id={editada.id} inicial={aInicial(editada)} idPrefijo={`u-${editada.id}`}
+                proveedoresGps={proveedoresGps} gpsVistoEn={editada.gpsVistoEn}
+                patios={patios} terminalId={terminalPorUnidad[editada.id] ?? ''} patioFijo={patioDelJefe !== null} />
             </>
           ) : null}
         </CajonUrl>
@@ -273,7 +271,7 @@ export function VistaUnidades({ tr = TR_OPERACION_ES,
           <Lista etiqueta={t('un.bajas', { n: numero(totalBajas, idioma) })}>
             {bajas.map((u) => (
               <FilaLista key={u.id} icono="truck" titulo={<>{u.numeroEconomico}{u.placas ? <span className="vj-op"> · {u.placas}</span> : null}</>} sub={ficha(u) || undefined}
-                fin={puedeEditar && editablePorUnidad[u.id] ? <Heredado><ReactivarUnidad accion={cambiarEstado} unidadId={u.id} /></Heredado> : null} />
+                fin={puedeEditar && editablePorUnidad[u.id] ? <ReactivarUnidad accion={cambiarEstado} unidadId={u.id} /> : null} />
             ))}
           </Lista>
         </Tarjeta>
