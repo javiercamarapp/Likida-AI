@@ -125,8 +125,7 @@ describe('margenDeEncuadre', () => {
     expect(margenDeEncuadre(360, 500).top).toBe(124);
     expect(margenDeEncuadre(980, 620).top).toBe(76);
   });
-  it('los avisos de gestos salen en español y, en inglés, los de MapLibre', () => {
-    expect(Object.keys(textosDeGestos('es'))).toHaveLength(3);
-    expect(textosDeGestos('en')).toEqual({});
+  it('los avisos de gestos van con los textos que recibe', () => {
+    expect(Object.values(textosDeGestos({ windows: 'w', mac: 'm', tactil: 't' }))).toEqual(['w', 'm', 't']);
   });
 });

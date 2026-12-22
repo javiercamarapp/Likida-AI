@@ -146,11 +146,11 @@ export function margenDeEncuadre(ancho: number, alto: number): { top: number; ri
   return { top: 76, right: 72, bottom: 64, left: 56 };
 }
 
-/** Los avisos propios de MapLibre cuando el mapa va dentro de una página (en inglés usa los suyos). */
-export function textosDeGestos(idioma: IdiomaMapa): Record<string, string> {
-  return idioma === 'en' ? {} : {
-    'CooperativeGesturesHandler.WindowsHelpText': 'Usa Ctrl + la rueda para acercar el mapa',
-    'CooperativeGesturesHandler.MacHelpText': 'Usa ⌘ + la rueda para acercar el mapa',
-    'CooperativeGesturesHandler.MobileHelpText': 'Usa dos dedos para mover el mapa',
+/** Los avisos propios de MapLibre cuando el mapa va dentro de una página, con los textos ya traducidos por quien lo usa. */
+export function textosDeGestos(g: { windows: string; mac: string; tactil: string }): Record<string, string> {
+  return {
+    'CooperativeGesturesHandler.WindowsHelpText': g.windows,
+    'CooperativeGesturesHandler.MacHelpText': g.mac,
+    'CooperativeGesturesHandler.MobileHelpText': g.tactil,
   };
 }
