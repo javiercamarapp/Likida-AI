@@ -61,7 +61,7 @@ export function Preguntale() {
         <input className="inp" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={MAX_PREGUNTA} autoComplete="off"
           placeholder={t('ven21.preg_escribe')} aria-label={t('ven21.preg_escribe')} />
         {m.generando ? <Boton type="button" onClick={m.detener}>{t('ven21.preg_detener')}</Boton>
-          : <Boton type="submit" variante="p" icono="send" disabled={m.ocupado || texto.trim() === ''}>{t('ven21.preg_enviar')}</Boton>}
+          : <Boton type="submit" variante="p" icono="send" disabled={m.ocupado || texto.trim() === ''}><span className="cer-enviar">{t('ven21.preg_enviar')}</span></Boton>}
       </form>
     </Tarjeta>
   );

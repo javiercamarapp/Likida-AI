@@ -67,6 +67,9 @@
 .cer-sugerencias .chip:disabled { opacity: .5; }
 .cer-pregunta { flex-wrap: nowrap; }
 .cer-pregunta .inp { min-width: 0; }
+.cer-pregunta .btn { flex: none; }
+/* En el teléfono «Enviar» es solo su ícono; el texto se queda como nombre accesible del botón. */
+@media (max-width: 480px) { .cer-enviar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .cer-pregunta .btn { position: relative; } }
 .cer-tope { max-height: 220px; overflow: auto; }
 .cer-tope--tabla { max-height: 420px; }
 .cer-tope--tabla th { position: sticky; top: 0; z-index: 1; }
