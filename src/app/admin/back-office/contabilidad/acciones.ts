@@ -7,7 +7,7 @@ import { hoyMx, mxn } from '@/lib/formato';
 import { mensajeParaPantalla } from '@/lib/likida/administracion';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import {
   ErrorLibro, leerCuentas, leerEntidad, leerObligaciones, leerPaqueteDelMes, marcarPaqueteListo, marcarPresentada, registrarAsiento, reversarAsiento,
 } from '@/lib/backoffice/contabilidad';

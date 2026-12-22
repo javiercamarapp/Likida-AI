@@ -12,7 +12,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { usd } from '@/lib/utils';
 import { fechaHoraMx } from '@/lib/formato';
 import { ahoraMs } from '@/lib/saludo';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Tabla, Tarjeta, Vacio, BotonEnlace, type FilaTabla, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { getT } from '@/lib/i18n/servidor';
 import { etiquetaInterruptor } from '../observabilidad/etiquetas';

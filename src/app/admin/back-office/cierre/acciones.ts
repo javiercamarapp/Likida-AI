@@ -6,7 +6,7 @@ import { anotarAccionAdmin, pasoExtraSuperadmin, AVISO_SIN_BITACORA } from '@/li
 import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { getT, idiomaActual } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import {
   cerrarMes, cobradoDelMesAnterior, ErrorCierre, generarBorrador, guardarTipoCambio, leerVistaCierre, marcarListo, reabrirMes,
 } from '@/lib/backoffice/cierre';

@@ -16,7 +16,7 @@ import { Campo, CampoOpciones, FormaBo } from '../bo/campos';
 import { BotonCapa } from '../bo/capas-bo';
 import { conParams, PestanasBo, uno, type ParamsPagina } from '../bo/piezas-bo';
 import { mensajeDeFalla } from '../mensaje-falla';
-import type { ResultadoAccion } from '../ui/forma';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { accionGestionarPlan } from '../flotas/acciones-plan';
 import '../bo/bo.css';
 

@@ -13,7 +13,7 @@ import { appUrl } from '@/lib/env';
 import { tenantDemo } from '@/lib/auth/tenant-demo';
 import { guardarSeleccionFlota, limpiarSeleccionFlota, anotarSeleccionEnBitacora, destinoSeguro } from '@/lib/auth/admin-context';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import type { ResultadoAccion } from '../ui/forma';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 
 import { getT } from '@/lib/i18n/servidor';
 // Las dos acciones de servidor de Clientes, extraídas de page.tsx (una acción es un endpoint propio: cada una re-gatea con

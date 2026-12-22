@@ -13,8 +13,9 @@
 // un estado nuevo en `ESTADOS_TICKET` (lib/likida/soporte.ts, dominio de la
 // 0051) sin rótulo aquí NO COMPILA — el patrón de `rotulo-diferencia.ts`.
 // ═══════════════════════════════════════════════════════════════════════════
-import type { TonoEstado } from '@/app/ui-v2/componentes';
 import type { EstadoTicket } from '@/lib/likida/soporte';
+
+type TonoEstado = 'ok' | 'warn' | 'bad' | 'info' | 'neutral' | 'muted';
 
 /** `ticket_soporte.estado` (dominio de la 0051) como pill — mismo criterio
  *  de color que `PILL_ESTATUS` en resumen-visual. */

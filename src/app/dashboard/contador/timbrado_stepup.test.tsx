@@ -31,7 +31,6 @@ vi.mock('@/lib/supabase/server', () => ({
     getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: m.aal, currentAuthenticationMethods: [{ method: 'otp', timestamp: Math.floor(Date.now() / 1000) - 3600 }] }, error: null }),
   } } }),
 }));
-vi.mock('../../admin/ui/forma', () => ({ FormaConAviso: () => null }));
 
 const { Timbrado } = await import('./timbrado');
 

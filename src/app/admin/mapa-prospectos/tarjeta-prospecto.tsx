@@ -9,7 +9,7 @@ import { nombreGiroTr } from '@/lib/i18n/rotulos_tr';
 import { correoConFormaDeCorreo, hrefMailtoSeguro } from '@/lib/seguridad/forma_correo_publico';
 import { Boton, Insignia, SinDato } from '../../ui-proto/piezas';
 import { Progreso } from '../../ui-proto/graficas';
-import { useNotificar } from '../ui/notificaciones';
+import { useNotificar } from '@/app/ui-proto/notificaciones';
 import { nivelUrgencia, rotuloNivel } from './color';
 import { nombreEtapa, tonoEtapa } from './etapas';
 import { esperandoTextos, hrefCorreo, hrefWa, mensajeWa } from './mensajes';

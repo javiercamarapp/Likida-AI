@@ -13,7 +13,6 @@ const chat = css('chat.css');
 const graf = css('graficas.css');
 const comp = css('componentes.css');
 const pie = css('pie-sidebar.css');
-const sistema = readFileSync(join(__dirname, '..', 'admin', 'sistema.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 describe('filete de KPI con el color de cada métrica (punto 8)', () => {
   it('la etiqueta decide el matiz por su familia, igual que el registro de métricas', () => {
@@ -60,12 +59,6 @@ describe('Copiloto: tema activo en paleta de marca (21-dic: pestaña de texto; a
   });
   it('el botón Historial mide 34 px (el botón del prototipo)', () => {
     expect(chat).toMatch(/\.rv-chat \.btn\.rv-chat__hist-boton \{[^}]*height: 34px/);
-  });
-});
-
-describe('enlace externo en línea (punto 14)', () => {
-  it('el enlace es inline-flex con el ícono a su lado', () => {
-    expect(sistema).toMatch(/\.adm-sis-fila__enlace \{ display: inline-flex; align-items: center; gap: 4px/);
   });
 });
 

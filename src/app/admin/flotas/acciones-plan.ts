@@ -5,7 +5,7 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import { mensajeDeFalla } from '../mensaje-falla';
 import { pasoExtraSuperadmin, AVISO_SIN_BITACORA } from '@/lib/admin/acciones_riesgo';
 import { gestionarSuscripcionDeFlota, OPERACIONES_PLAN, type OperacionPlan, type ResultadoGestionPlan } from '@/lib/saas/asignar-plan';
-import type { ResultadoAccion } from '../ui/forma';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { getT } from '@/lib/i18n/servidor';

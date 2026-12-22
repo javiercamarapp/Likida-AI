@@ -61,7 +61,7 @@ vi.mock('@/lib/formato', async (importar) => ({
   hoyMx: dobles.hoyMx,
 }));
 
-import type { AccionDeForma } from '../ui/forma';
+import type { AccionDeForma } from '@/app/ui-proto/logica/resultado';
 import { FormaBo } from '../bo/campos';
 import { FormaEmitirMensualidad } from './forma-emitir';
 import { accionGestionarPlan } from '../flotas/acciones-plan';

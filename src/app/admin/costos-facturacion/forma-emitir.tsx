@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useState } from 'react';
-import type { AccionDeForma, ResultadoAccion } from '../ui/forma';
+import type { AccionDeForma, ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { useT } from '@/lib/i18n/proveedor';
 import { admin_dinero } from '@/lib/i18n/es/admin_dinero';
 import { CampoOpciones, RespuestaBo } from '../bo/campos';

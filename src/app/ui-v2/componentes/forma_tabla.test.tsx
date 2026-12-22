@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Campo, CampoTexto, Casilla, ESTILO_CONTROL, Selector } from '@/app/admin/ui/forma';
+import { Campo, CampoTexto, Casilla, ESTILO_CONTROL, Selector } from './forma';
 import { Switch } from './index';
 
 // B.5: la piel v2 NO cambia ids, name ni roles de forma.tsx (contrato e2e).

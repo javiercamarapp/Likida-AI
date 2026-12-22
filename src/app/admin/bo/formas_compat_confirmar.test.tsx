@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FormaConAviso } from './forma';
+import { FormaConAviso } from './formas-compat';
 
 // A37-S16-04: una forma destructiva puede pedir confirmación; sin ella el botón envía directo como siempre.
 const accion = async () => null;

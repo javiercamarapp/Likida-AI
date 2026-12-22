@@ -2,13 +2,13 @@
 
 import { useActionState, useId, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import type { AccionDeForma, ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { AccionDeForma, ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { Modal } from '@/app/ui-proto/capas';
 import type { NombreIcono } from '@/app/ui-proto/iconos';
 import { Boton } from '@/app/ui-proto/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { admin_backoffice } from '@/lib/i18n/es/admin_backoffice';
-import { useNotificar } from '../../ui/notificaciones';
+import { useNotificar } from '@/app/ui-proto/notificaciones';
 
 /**
  * Un botón que abre un diálogo con lo que se va a hacer, sus campos y el botón que lo confirma. Todo lo de esta pantalla mueve o registra

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { CampoFecha, CampoSelect, CampoTexto, FormaConAviso } from '../../bo/formas-compat';
-import type { AccionDeForma } from '../../ui/forma';
+import type { AccionDeForma } from '@/app/ui-proto/logica/resultado';
 import { CATEGORIAS_GASTO, sugerirClasificacion, type CategoriaGasto } from '@/lib/backoffice/clasificador';
 import { CADENCIAS_PROVEEDOR, CONCEPTOS_MANUALES, TIPOS_CUENTA } from '@/lib/backoffice/constantes-c';
 import { useT } from '@/lib/i18n/proveedor';

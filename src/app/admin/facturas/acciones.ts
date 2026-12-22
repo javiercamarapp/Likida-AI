@@ -9,7 +9,7 @@ import { conciliar, emitirMensualidad, listarFacturasSaas, TECHO_FACTURAS_SAAS, 
 import { hoyMx, mxn } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import { leerONull } from '@/lib/observability/leer_o_null';
-import type { ResultadoAccion } from '../ui/forma';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { aplicarVista, leerFiltros, rangoAlReves } from './filtros';
 import { periodoMesActualMx } from './periodo';
 

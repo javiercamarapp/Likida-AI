@@ -4,7 +4,7 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import { apagar, encender } from '@/lib/likida/interruptores';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { actualizarAgente } from '@/lib/likida/agentes/config-agente';
-import { type ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { PanelAgentesContenido } from './contenido';
 
 import { getT } from '@/lib/i18n/servidor';

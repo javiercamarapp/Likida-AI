@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useId, useState } from 'react';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { Cajon, Modal } from '@/app/ui-proto/capas';
 import { Boton } from '@/app/ui-proto/piezas';
 import { useT } from '@/lib/i18n/proveedor';

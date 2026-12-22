@@ -9,7 +9,7 @@ export type TonoAviso = 'info' | 'warn' | 'error' | 'ok';
 const ICONO = { info: Info, warn: AlertTriangle, error: OctagonAlert, ok: Check } as const;
 
 /** Aviso en línea con tono. Icono + texto (nunca color solo). `error` usa
- *  role="alert"; el resto "status". Distinto del `Aviso` de admin/ui/forma.tsx
+ *  role="alert"; el resto "status". Distinto del `Aviso` de `./forma`
  *  (resultado de server actions), que no se toca. */
 export function Aviso({ tono = 'info', titulo, children, acciones, className }: {
   tono?: TonoAviso;

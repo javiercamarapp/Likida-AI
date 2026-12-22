@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
-import type { AccionDeForma } from '@/app/ui-v2/componentes';
+import type { AccionDeForma } from '@/app/ui-proto/logica/resultado';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto } from '@/lib/i18n/es/resto';
 import type { TrDe } from '@/lib/i18n/tr_tipos';

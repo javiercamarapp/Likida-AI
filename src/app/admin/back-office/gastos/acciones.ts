@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { anotarAccionAdmin, pasoExtraSuperadmin, AVISO_SIN_BITACORA } from '@/lib/admin/acciones_riesgo';
 import { getT } from '@/lib/i18n/servidor';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { anularGasto, conciliarGasto, crearGasto } from '@/lib/backoffice/gastos';
 import { crearProveedor } from '@/lib/backoffice/proveedores';
 import { crearCuenta, registrarMovimiento, reversarMovimiento } from '@/lib/backoffice/tesoreria';

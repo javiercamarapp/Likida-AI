@@ -7,7 +7,7 @@ import { altaDeUsuarioDesdeAdmin, fraseDeAlta, ROLES_ALTA_ADMIN } from '@/lib/au
 import { pasoExtraSuperadmin } from '@/lib/admin/acciones_riesgo';
 import { appUrl } from '@/lib/env';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
-import type { ResultadoAccion } from '../../../ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { getT } from '@/lib/i18n/servidor';
 
 // ADM-7 (auditoría 24): EL RESULTADO SE VE. El éxito ya no redirige a una URL que nadie lee ni los errores se pierden: es un server

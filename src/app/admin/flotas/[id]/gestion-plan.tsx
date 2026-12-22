@@ -1,12 +1,13 @@
 'use client';
 
 import { useActionState } from 'react';
-import { CampoSelect } from '../../../ui-v2/componentes/campos';
-import { BotonConfirmar } from '../../../ui-v2/componentes/confirmar';
-import { Boton, clasesBoton } from '../../../ui-v2/componentes/boton';
+import { Boton } from '@/app/ui-proto/piezas';
+import type { AccionDeForma, ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { useT } from '@/lib/i18n/proveedor';
 import { admin_flotas as admin_flotasEs } from '@/lib/i18n/es/admin_flotas';
-import { FormaConAviso, Aviso, type AccionDeForma, type ResultadoAccion } from '../../ui/forma';
+import { RespuestaBo } from '../../bo/campos';
+import { ConfirmarBo } from '../../bo/capas-bo';
+import { CampoSelect, FormaConAviso } from '../../bo/formas-compat';
 
 /**
  * Asignar / cambiar / activar / pausar / cancelar el plan de ESTA flota (sección «Plan y cobro» de la ficha). Presentacional: la acción de
@@ -32,11 +33,11 @@ export function GestionPlan({ tenantId, planes, accion }: {
   );
 
   return (
-    <div className="adm-plan">
+    <div>
       {planes === null ? (
         <p>{t('cf6.plan_no_se_pudieron_leer')}</p>
       ) : (
-        <FormaConAviso accion={accion} boton={t('cf6.plan_asignar_o_cambiar')} columnas="md:grid-cols-1">
+        <FormaConAviso accion={accion} boton={t('cf6.plan_asignar_o_cambiar')}>
           {oculto('asignar')}
           <CampoSelect etiqueta={t('cf6.plan_etiqueta')} name="planClave" required defaultValue=""
             ayuda={t('cf6.plan_ayuda')}>
@@ -45,26 +46,26 @@ export function GestionPlan({ tenantId, planes, accion }: {
           </CampoSelect>
         </FormaConAviso>
       )}
-      <div className="adm-plan__fila">
+      <div className="row mt">
         <form action={enviar}>
           {oculto('activar')}
-          <Boton type="submit" variante="secondary" tamano="sm" disabled={pendiente}>{t('cf6.plan_activar')}</Boton>
+          <Boton type="submit" variante="s" tam="sm" disabled={pendiente}>{t('cf6.plan_activar')}</Boton>
         </form>
         <form action={enviar}>
           {oculto('pausar')}
-          <Boton type="submit" variante="secondary" tamano="sm" disabled={pendiente}>{t('cf6.plan_pausar')}</Boton>
+          <Boton type="submit" variante="s" tam="sm" disabled={pendiente}>{t('cf6.plan_pausar')}</Boton>
         </form>
         <form action={enviar}>
           {oculto('cancelar')}
-          <BotonConfirmar
-            etiqueta={t('cf6.plan_cancelar')} deshabilitado={pendiente} tono="peligro" className={clasesBoton('danger', 'sm')}
+          <ConfirmarBo
+            etiqueta={t('cf6.plan_cancelar')} deshabilitado={pendiente} tono="peligro" variante="d"
             titulo={t('cf6.plan_cancelar_titulo')}
             descripcion={t('cf6.plan_cancelar_desc')}
             etiquetaConfirmar={t('cf6.plan_cancelar_confirmar')}
           />
         </form>
       </div>
-      <Aviso estado={estado} />
+      <RespuestaBo estado={estado} />
     </div>
   );
 }

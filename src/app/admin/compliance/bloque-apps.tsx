@@ -1,7 +1,7 @@
 import type { ClienteParaRevision } from '@/lib/mcp/oauth';
 import { fechaHoraMx } from '@/lib/formato';
 import type { TSistema } from '@/lib/i18n/sistema_tr';
-import type { AccionDeForma } from '@/app/ui-v2/componentes';
+import type { AccionDeForma } from '@/app/ui-proto/logica/resultado';
 import { Insignia, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { FormaBo, type ResultadoBo } from '../bo/campos';
 import type { TBo } from '../bo/piezas-bo';

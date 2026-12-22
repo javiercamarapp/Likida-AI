@@ -6,7 +6,7 @@ import { anotarAccionAdmin, pasoExtraSuperadmin, AVISO_SIN_BITACORA } from '@/li
 import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import {
   EntidadNoDisponible, guardarEntidad, leerEntidad, validarEntidad, type CampoEntidad, type Entidad, type ErrorCampoEntidad,
 } from '@/lib/backoffice/entidad';

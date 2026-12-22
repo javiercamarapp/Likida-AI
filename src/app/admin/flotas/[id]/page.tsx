@@ -11,7 +11,7 @@ import { leerAgenteChoferHabilitado } from '@/lib/likida/conductor/repo';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { BotonEnlace, EncabezadoPagina, FilaKpi, Kpi, Vacio } from '@/app/ui-proto/piezas';
 import { CifraBo } from '../../bo/cifra-bo';
-import type { ResultadoAccion } from '../../ui/forma';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { getResumenNegocio } from '@/lib/admin/negocio';
 import { leerONull } from '@/lib/observability/leer_o_null';
 import { getOnboardingFlotas } from '@/lib/admin/onboarding';

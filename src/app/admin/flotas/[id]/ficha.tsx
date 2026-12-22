@@ -8,8 +8,8 @@ import { nombreDeRol } from '@/lib/auth/roles';
 import {
   BotonEnlace, FilaLista, Insignia, Lista, Rejilla, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia,
 } from '@/app/ui-proto/piezas';
-import { FormaConAviso, type AccionDeForma } from '../../ui/forma';
-import { CampoTexto } from '../../../ui-v2/componentes/campos';
+import type { AccionDeForma } from '@/app/ui-proto/logica/resultado';
+import { CampoTexto, FormaConAviso } from '../../bo/formas-compat';
 import { SeccionInterruptores } from '../../observabilidad/interruptores-ui';
 import { BotonCapa } from '../../bo/capas-bo';
 import { SeccionesFicha } from './secciones';
@@ -207,7 +207,7 @@ export function Ficha360({
                 </Insignia>
                 <BotonCapa texto={t('px.cambiar')} titulo={t('flotas_ficha.agente_5_escribirle_a')} tam="sm">
                   <FormaConAviso
-                    accion={accionAgenteChofer} boton={agenteChofer.habilitado ? t('flotas_ficha.deshabilitar_el_agente_5') : t('flotas_ficha.habilitar_el_agente_5')} columnas="md:grid-cols-1"
+                    accion={accionAgenteChofer} boton={agenteChofer.habilitado ? t('flotas_ficha.deshabilitar_el_agente_5') : t('flotas_ficha.habilitar_el_agente_5')}
                     confirmar={agenteChofer.habilitado ? undefined : {
                       titulo: t('flotas_ficha.habilitar_el_agente_5_2'),
                       descripcion: t('flotas_ficha.desde_ahora_el_agente'),

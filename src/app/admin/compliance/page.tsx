@@ -11,7 +11,7 @@ import { getSolicitudesArcoPendientes } from '@/lib/admin/escalaciones';
 import { agregarDiasHabiles } from '@/lib/admin/dias-habiles';
 import { diasHabilesEntre } from '@/lib/backoffice/periodo';
 import { mensajeDeFalla } from '../mensaje-falla';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { BotonEnlace, Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { listarClientesPendientes } from '@/lib/mcp/oauth';
 import { getEventosSeguridad, resumenEventosSeguridad } from '@/lib/seguridad/eventos';
