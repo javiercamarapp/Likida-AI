@@ -96,7 +96,7 @@ for (const rol of ROLES) {
       }
       for (const href of rol.negadas) {
         await page.goto(href);
-        await expect(page, `${rol.nombre}: ${href} debía negarse`).toHaveURL(/\/dashboard(\?.*)?$|\/dashboard\/agentes\/[a-z-]+(\?.*)?$/);
+        await expect(page, `${rol.nombre}: ${href} debía negarse`).toHaveURL(/\/dashboard(\?.*)?$/);
         await expect(page).not.toHaveURL(new RegExp(`${escaparRegex(href)}$`));
       }
       expect(errores).toEqual([]);

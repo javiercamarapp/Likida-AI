@@ -1,21 +1,19 @@
 /**
  * ═══════════════════════════════════════════════════════════════════════════
- * ONBOARDING DEL DUEÑO EN EL TELÉFONO (Pixel 7, proyecto `movil`: el nombre termina en `movil.nav.ts`). Solo con
- * `LIKIDA_UI_V2_FORZAR=1`. Complementa ui-v2-recorrido.nav.ts.
+ * ONBOARDING DEL DUEÑO EN EL TELÉFONO (Pixel 7, proyecto `movil`: el nombre termina en `movil.nav.ts`). Solo en la
+ * segunda pasada (servidor con `ONBOARDING_INVITACION=1`). Complementa ui-v2-recorrido.nav.ts.
  *
- * En el teléfono la tarjeta es una hoja inferior sobre la barra de navegación y el aside (donde viven las anclas `nav-*`) NO se
+ * En el teléfono la tarjeta es una hoja inferior sobre el dock y la barra de grupos (donde viven las anclas `nav-*`) NO se
  * ve: esos pasos degradan a «No veo este elemento…» y siguen guiados por texto. Se afirma: la invitación aparece y no se abre
  * solo nada, la hoja cabe en la pantalla sin desborde y sin tapar la barra inferior, los botones miden 44 px o más y todo el
  * recorrido corto se puede hacer a toque.
- *
- * NO CORRIDO EN LOCAL al escribirse; su primera corrida real es la de CI.
  * ═══════════════════════════════════════════════════════════════════════════
  */
 import { test, expect, type Page } from './apoyo/fixture';
 import { reiniciarGuiaDe } from './apoyo/guia';
 import { CORREOS, entrar } from './apoyo/sesion';
 
-test.skip(process.env.LIKIDA_UI_V2_FORZAR !== '1', 'solo corre con LIKIDA_UI_V2_FORZAR=1 en el servidor');
+test.skip(process.env.LIKIDA_UI_V2_FORZAR !== '1', 'solo corre en la segunda pasada: necesita ONBOARDING_INVITACION=1 en el servidor');
 test.use({ extraHTTPHeaders: { 'x-forwarded-for': '10.77.0.22' } });
 
 const tarjeta = (page: Page) => page.getByRole('region', { name: /Recorrido guiado, paso \d+ de \d+/ });
@@ -35,7 +33,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('invita sin abrir nada solo; la hoja cabe en la pantalla y sus botones son táctiles', async ({ page }) => {
-  await expect(page.locator('aside.rv-sb')).toBeHidden();
+  await expect(page.getByRole('complementary', { name: 'Accesos rápidos' })).toHaveCount(0);
   await expect(invitacion(page)).toBeVisible();
   await expect(tarjeta(page)).toHaveCount(0);
   await invitacion(page).getByRole('button', { name: 'Recorrido corto' }).tap();
@@ -46,7 +44,7 @@ test('invita sin abrir nada solo; la hoja cabe en la pantalla y sus botones son 
   expect(caja!.x).toBeGreaterThanOrEqual(0);
   expect(caja!.x + caja!.width).toBeLessThanOrEqual(ventana.width + 0.5);
   expect(caja!.y + caja!.height).toBeLessThanOrEqual(ventana.height + 0.5);
-  const boton = await tarjeta(page).getByRole('button', { name: /^(Siguiente|Llévame)$/ }).boundingBox();
+  const boton = await tarjeta(page).getByRole('button', { name: /^(Siguiente|Llévame|Omitir paso|Continuar)$/ }).boundingBox();
   expect(boton!.height).toBeGreaterThanOrEqual(43.5);
   await sinDesborde(page);
 });
@@ -55,7 +53,7 @@ test('el recorrido corto se hace entero a toque y «Omitir recorrido» cierra', 
   await invitacion(page).getByRole('button', { name: 'Recorrido corto' }).tap();
   for (let i = 0; i < 30 && (await tarjeta(page).count()) > 0; i++) {
     await sinDesborde(page);
-    await tarjeta(page).getByRole('button', { name: /^(Siguiente|Llévame|Terminar)$/ }).tap();
+    await tarjeta(page).getByRole('button', { name: /^(Siguiente|Llévame|Omitir paso|Continuar|Terminar)$/ }).tap();
     await page.waitForTimeout(150);
   }
   await expect(tarjeta(page)).toHaveCount(0);
