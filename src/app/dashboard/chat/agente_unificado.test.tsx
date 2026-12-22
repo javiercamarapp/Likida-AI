@@ -86,13 +86,14 @@ describe('el cliente y el superadmin comparten estructura y clases', () => {
     expect(cliente).toContain('te dice cuando no tiene el dato');
   });
 
-  it('D10 (auditoría 11-nov): «Decide hoy» va DESPUÉS de los temas y plegado: nada entre el recuadro y los temas', () => {
+  it('D10 (auditoría 11-nov): «Decide hoy» va DESPUÉS del recuadro y plegado: nada entre los temas y el recuadro', () => {
     const iDock = superadmin.indexOf('rv-chat__dock');
     const iTemas = superadmin.indexOf('rv-chat__temas');
     const iBriefing = superadmin.indexOf('rv-chat__briefing');
     expect(iDock).toBeGreaterThan(-1);
-    expect(iTemas).toBeGreaterThan(iDock);
-    expect(iBriefing).toBeGreaterThan(iTemas);
+    expect(iTemas).toBeGreaterThan(-1);
+    expect(iDock).toBeGreaterThan(iTemas);
+    expect(iBriefing).toBeGreaterThan(iDock);
     expect(superadmin).toMatch(/<details[^>]*rv-chat__briefing/);
     expect(superadmin).not.toMatch(/<details[^>]*rv-chat__briefing[^>]* open/);
   });

@@ -48,11 +48,16 @@ html[data-teclado="abierto"]:has(.rv-chat-pagina) .sk-dock { display: none; }
 .rv-chat[data-has="false"] .rv-chat__pixeles { opacity: .5; }
 
 /* ── Portada: marca, saludo, temas, pastillas y campo como UN grupo centrado (escritorio) ── */
-.rv-chat__hero { order: 1; margin-top: auto; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.rv-chat__agente > .rv-chat__portada {
+  order: 1; flex: 0 1 auto; min-height: 0; box-sizing: border-box; width: 100%; margin-top: auto; padding: 6px; display: flex; flex-direction: column; align-items: center;
+  overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+.rv-chat__portada > * { flex: none; }
+.rv-chat__hero { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .rv-chat__logo { margin-bottom: 18px; color: var(--ink); }
 .rv-chat__saludo { margin: 0; max-width: 560px; padding: 10px 14px; border-radius: 14px; background: var(--bg); font-size: 14px; line-height: 20px; color: var(--ink2); }
-.rv-chat__sug { order: 2; margin-top: 18px; display: flex; flex-direction: column; align-items: stretch; gap: 14px; width: 100%; max-width: var(--col-chat); }
-.rv-chat__dock { order: 3; margin-top: 18px; display: flex; justify-content: center; width: 100%; max-width: var(--col-chat); }
+.rv-chat__sug { margin-top: 18px; display: flex; flex-direction: column; align-items: stretch; gap: 14px; width: 100%; max-width: var(--col-chat); }
+.rv-chat__dock { order: 3; margin-top: 12px; display: flex; justify-content: center; width: 100%; max-width: var(--col-chat); }
 .rv-chat__agente[data-has="false"] > .rv-chat__dock { margin-bottom: auto; }
 .rv-chat__agente[data-has="true"] > .rv-chat__dock { margin-top: 10px; }
 .rv-chat__saludo { box-shadow: 0 0 0 6px var(--surface); }
@@ -124,10 +129,11 @@ html[data-teclado="abierto"]:has(.rv-chat-pagina) .sk-dock { display: none; }
   .rv-chat__composer textarea { font-size: 16px; line-height: 22px; min-height: 36px; max-height: 120px; padding: 7px 4px; }
   /* Celular: el campo queda en el fondo de la tarjeta, junto al pulgar, y todos los temas a la vista. */
   .rv-chat__agente { padding: 14px; }
-  .rv-chat__agente[data-has="false"] { overflow-y: auto; }
-  .rv-chat__agente[data-has="false"] > .rv-chat__dock { order: 6; margin: auto 0 0; position: sticky; bottom: 0; }
+  .rv-chat__agente > .rv-chat__portada { flex: 1 1 auto; margin-top: 0; padding-bottom: 16px; mask-image: linear-gradient(to top, transparent, #000 16px); }
+  .rv-chat__hero { margin-top: auto; }
+  .rv-chat__sug { margin-bottom: auto; }
+  .rv-chat__agente[data-has="false"] > .rv-chat__dock { margin: 6px 0 0; }
   .rv-chat__hero .rv-chat__logo.rv-chat__logo { display: none; }
-  .rv-chat__sug { margin-bottom: 14px; }
   .rv-chat__temas { gap: 0 14px; }
 }
 
@@ -377,7 +383,10 @@ summary.btn.rv-chat__resumen::marker { content: ""; }
 /* El panel ya es la tarjeta: la conversación no lleva otra adentro. */
 .rv-chat[data-variante="panel"] .rv-chat__agente { padding: 0; border: 0; border-radius: 0; box-shadow: none; }
 .rv-chat[data-variante="panel"] .rv-chat__pixeles { border-radius: var(--radius-m); }
-.rv-chat[data-variante="panel"] .rv-chat__agente[data-has="false"] > .rv-chat__dock { margin: auto 0 0; }
+.rv-chat[data-variante="panel"] .rv-chat__agente > .rv-chat__portada { flex: 1 1 auto; margin-top: 0; }
+.rv-chat[data-variante="panel"] .rv-chat__hero { margin-top: auto; }
+.rv-chat[data-variante="panel"] .rv-chat__sug { margin-bottom: auto; }
+.rv-chat[data-variante="panel"] .rv-chat__agente[data-has="false"] > .rv-chat__dock { margin: 6px 0 0; }
 
 /* El panel lateral persistente del marco de /admin: cerrado es ancho 0 (no se desmonta: la conversación sobrevive a la navegación). */
 .rv-copiloto-panel { flex: none; position: sticky; top: 16px; align-self: flex-start; height: calc(100dvh - 2rem); overflow: hidden; width: 0; margin-left: -16px; }
@@ -395,6 +404,7 @@ summary.btn.rv-chat__resumen::marker { content: ""; }
 }
 
 /* «Decide hoy» en la portada del Copiloto (F5): tarjetas con la decisión propuesta; la tarjeta y sus filas llevan el filete del prototipo. */
+.rv-chat__agente > .rv-chat__briefing { flex: 0 1 auto; min-height: 46px; box-sizing: border-box; }
 .rv-chat__briefing { order: 7; width: 100%; max-width: var(--col-chat); margin-top: 14px; padding: 10px 14px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); }
 .rv-chat__briefing-resumen { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; list-style: none; }
 .rv-chat__briefing-resumen::-webkit-details-marker { display: none; }

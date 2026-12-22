@@ -191,11 +191,15 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
         )}
         <div className="rv-chat__agente" data-has={hay}>
           <CampoPixeles intensidad="vexa" pausado={hay} />
+          {/* La portada cede y se desplaza por dentro cuando el lienzo es bajo (avisos inferiores, teclado): el recuadro nunca la tapa. */}
           {!hay && (
-            <header className="rv-chat__hero" data-onboarding="pantalla.titulo">
-              <LogoV2 variante={marca === 'simbolo' ? 'simbolo' : 'horizontal'} alto={28} className="rv-chat__logo" />
-              <p className="rv-chat__saludo">{tx.saludo}</p>
-            </header>
+            <div className="rv-chat__portada">
+              <header className="rv-chat__hero" data-onboarding="pantalla.titulo">
+                <LogoV2 variante={marca === 'simbolo' ? 'simbolo' : 'horizontal'} alto={28} className="rv-chat__logo" />
+                <p className="rv-chat__saludo">{tx.saludo}</p>
+              </header>
+              <TemasRapidos temas={listaTemas} onPreguntar={preguntar} deshabilitado={a.ocupado} />
+            </div>
           )}
           {hay && (
             <div className="rv-chat__hilo-caja">
@@ -219,13 +223,8 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
             </div>
           )}
           <div className="rv-chat__dock">{composer}</div>
-          {!hay && (
-            <>
-              <TemasRapidos temas={listaTemas} onPreguntar={preguntar} deshabilitado={a.ocupado} />
-              {/* «Decide hoy»: tarjeta aparte, plegada y DESPUÉS de los temas (como Rovaq: logo, título, recuadro y temas, sin tarjetas entre medias). */}
-              {modo === 'superadmin' && !panel && <BriefingDecideHoy onPreguntar={preguntar} deshabilitado={a.ocupado} endpoint={endpointAccion} />}
-            </>
-          )}
+          {/* «Decide hoy»: tarjeta aparte, plegada y DESPUÉS del recuadro: nada entre los temas y el campo. */}
+          {!hay && modo === 'superadmin' && !panel && <BriefingDecideHoy onPreguntar={preguntar} deshabilitado={a.ocupado} endpoint={endpointAccion} />}
         </div>
       </div>
       <PanelHistorial movil={movil} abierto={histAbierto} onCerrar={cerrarHistorial} convs={a.convs} activa={a.conversacionId}
