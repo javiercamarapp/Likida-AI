@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { Aviso, Boton, BotonEnlace, Chip, EncabezadoPagina } from './index';
-import { StatusPill } from '@/app/admin/ui/kit';
 
 describe('Boton / BotonEnlace', () => {
   it('renderiza <button> real con el mismo texto y type=button por defecto', () => {
@@ -40,18 +39,11 @@ describe('Boton / BotonEnlace', () => {
   });
 });
 
-describe('Chip / StatusPill info / Aviso / Encabezado', () => {
+describe('Chip / Aviso / Encabezado', () => {
   it('Chip de categoría lleva punto y texto', () => {
     const html = renderToStaticMarkup(<Chip categoria={3}>Peajes</Chip>);
     expect(html).toContain('data-categoria="3"');
     expect(html).toContain('Peajes');
-  });
-  it('StatusPill acepta tono info con texto (nunca color solo)', () => {
-    const html = renderToStaticMarkup(<StatusPill estado="info" />);
-    expect(html).toContain('Info');
-    // Sin relleno de color (pulido 21-dic-2026): el tono va en el punto, el texto en gris oscuro.
-    expect(html).toContain('var(--info, var(--muted))');
-    expect(html).not.toContain('var(--infobg');
   });
   it('Aviso: error es role=alert; info es status; trae icono y texto', () => {
     expect(renderToStaticMarkup(<Aviso tono="error">Falló</Aviso>)).toContain('role="alert"');

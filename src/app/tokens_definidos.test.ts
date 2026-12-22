@@ -113,16 +113,16 @@ describe('FE-4/FE-B2 · ninguna pantalla de src/app referencia un token que nadi
     expect(huerfanosPorArchivo, `tokens referenciados que nadie define: ${JSON.stringify(huerfanosPorArchivo)}`).toEqual({});
   });
 
-  it('el barrido no está ciego: encuentra ≥90 archivos con var(-- y ve los .css de ui-v2, de ui-proto y de las pantallas', () => {
+  it('el barrido no está ciego: encuentra ≥60 archivos con var(-- y ve los .css de ui-v2, de ui-proto y de las pantallas', () => {
     // Medido el 6-sep-2026: 245 en `src/` completo, la mayoría en `src/app`.
     // Un barrido que "pasara" porque devolvió 0 archivos sería una prueba
     // verde por la razón equivocada.
-    // El 21-dic-2026 quedaron 98 (eran 164): el rediseño borró 75 archivos con `var(--` de pantallas retiradas o portadas, y sus estilos se
+    // El 21-dic-2026 quedaron unos 75 (eran 164): el rediseño borró unos 90 archivos con `var(--` de pantallas retiradas o portadas, y sus estilos se
     // juntaron en pocos .css. No se perdió cobertura: el barrido recorre todo `src/app`; los de abajo son los que concentran esos estilos.
     // `f` sale del propio barrido de `archivosDeProduccion`.
     // eslint-disable-next-line security/detect-non-literal-fs-filename
     const conVar = ARCHIVOS.filter((f) => readFileSync(f, 'utf8').includes('var(--'));
-    expect(conVar.length).toBeGreaterThanOrEqual(90);
+    expect(conVar.length).toBeGreaterThanOrEqual(60);
     for (const f of ['ui-v2/marco-publico.css', 'ui-v2/componentes.css', 'ui-proto/proto.css', 'ui-proto/graficas.tsx', 'dashboard/agentes/piezas/piezas.css', 'admin/bo/bo.css']) {
       expect(conVar).toContain(`src/app/${f}`);
     }

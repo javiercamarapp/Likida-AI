@@ -6,7 +6,7 @@ import { Icono } from './icono';
  *  ilustración, sin borde punteado y sin datos de ejemplo. La ausencia de datos nunca va en rojo (eso es `EstadoError`).
  *  Compacto dentro de una tarjeta; con `pantalla` ocupa el cuerpo de una pantalla vacía; con `contenido` NO se estira a la altura
  *  del vecino de la rejilla (alto máximo 220 px, centrado arriba) y puede llevar un icono de lucide de 20 px, sobrio y apagado.
- *  Distinto del `EstadoVacio` de admin/ui/kit.tsx, que sigue siendo el de v1. Sin componente de cliente: `icono` (un componente de
+ *  Sin componente de cliente: `icono` (un componente de
  *  lucide) solo debe pasarse desde otro componente de servidor o de cliente, nunca desde un servidor hacia un componente 'use client'. */
 export function EstadoVacio({ titulo, children, accion, pantalla, contenido, icono }: {
   titulo: string;
