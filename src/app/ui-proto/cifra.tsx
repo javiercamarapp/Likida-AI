@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { mxnEntero, numero, porcentaje } from '@/lib/formato';
-import { infoDe, type InfoClave } from '@/app/ui-v2/info-catalogo';
+import { useInfoTexto, type InfoClave } from './info';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LA CIFRA QUE CUENTA (`u.cifra` + `u.contar` del prototipo): sube de 0 a su valor en 650 ms con salida cúbica, solo con movimiento
@@ -22,7 +22,7 @@ const DURACION_MS = 650;
 
 /** `info`: la clave del catálogo de ⓘ (`ui-v2/info-catalogo.ts`) que explica qué es la cifra y de dónde sale; se ofrece como `title`. */
 export function Cifra({ valor, formato = 'num', info }: { valor: number | null | undefined; formato?: FormatoCifra; info: InfoClave }) {
-  const ayuda = infoDe(info);
+  const ayuda = useInfoTexto(info);
   const fmt = FMT[formato];
   const fin = typeof valor === 'number' && Number.isFinite(valor) ? valor : null;
   const [texto, setTexto] = useState(() => (fin === null ? '' : fmt(fin)));

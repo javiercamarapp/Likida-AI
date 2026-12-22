@@ -10,7 +10,7 @@ import type { ResultadoImportacionUI } from '@/lib/likida/importacion/resultado_
 import {
   Aviso, AvisoResultado, Boton, BotonEnlace, CampoArchivo, Casilla, DialogoConfirmar, Icono, TablaBase, Tarjeta, useNotificar, type ColumnaBase,
 } from './agentes/piezas';
-import { infoDe, type InfoClave } from '@/app/ui-proto/info';
+import { useInfoTexto, type InfoClave } from '@/app/ui-proto/info';
 import './importador-masivo.css';
 import { useT } from '@/lib/i18n/proveedor';
 import { rico } from '@/lib/i18n/rico';
@@ -328,7 +328,7 @@ const columnasProblemas = (t: TrDe<'dashboard_b'>): readonly ColumnaBase<FilaPro
 ];
 
 function Cifra({ titulo, valor, nota, tono, info }: { titulo: string; valor: number; nota?: string; tono?: 'ok' | 'bad'; info: InfoClave }) {
-  const ayuda = infoDe(info);
+  const ayuda = useInfoTexto(info);
   return (
     <div className="kpi" title={`${ayuda.titulo}: ${ayuda.queEs}`}>
       <p className="kpi-l">{titulo}</p>
