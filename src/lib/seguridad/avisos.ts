@@ -97,7 +97,7 @@ export async function barrerAvisosSeguridad(opciones: { ahora?: Date } = {}): Pr
         `De cada incidente llegan como máximo ${MAX_AVISOS_POR_INCIDENTE} avisos, con una hora entre uno y otro, y solo si hubo repeticiones nuevas.`,
       ],
       datos: filas.map(lineaDe),
-      boton: { texto: 'Ver Trust & Safety', href: `${appUrl()}/admin/trust-safety` },
+      boton: { texto: 'Ver eventos de seguridad', href: `${appUrl()}/admin/compliance?vista=seguridad` },
       tono: 'urgente',
       porQueLoRecibes: 'Recibes este aviso porque tu dirección está en SEGURIDAD_EMAIL (o en ALERTA_EMAIL si no hay otra): es el canal de seguridad del operador del sistema, no de una flota.',
     });

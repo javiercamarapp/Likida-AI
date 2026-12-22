@@ -191,7 +191,7 @@ export function resumirConvenioViaje(c: ConvenioDeViaje) {
     instrucciones: lista.items.map((i) => ({ categoria: ETIQUETA_CATEGORIA[i.categoria], texto: nombreSeguro(i.texto, 240), cuando: i.momento, lugar: i.lugar })),
     masNoMostradas: lista.masNoMostradas,
     nota: c.convenioNombre === null ? 'Este viaje no tiene un convenio ligado: no hay instrucciones de la planta que citar. No las inventes.' : undefined,
-    ver: '/dashboard/convenios',
+    ver: '/dashboard/viajes',
   };
 }
 
@@ -268,7 +268,7 @@ export function resumirJornada(l: { dias: readonly FilaJornadaDia[]; truncada: b
     cerradosSinConformidadDelOperador: cerrados.filter((d) => d.conformeOperadorEn === null).length,
     incompleto: l.truncada,
     ...(l.truncada ? { notaIncompleto: 'La ventana superó el tope de lectura: estos números son un mínimo, no el total.' } : {}),
-    nota: 'Es un conteo del registro, no un dictamen laboral. Para el detalle por operador y su evaluación se abre la pantalla de jornada.',
-    ver: '/dashboard/jornada',
+    nota: 'Es un conteo del registro, no un dictamen laboral.',
+    ver: '/dashboard/operadores',
   };
 }

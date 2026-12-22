@@ -325,7 +325,7 @@ function pasosDespues(): Borrador[] {
   const base = { causa: null, evidencia: ninguna('Sin lectura disponible todavía.'), subpasos: [] as Subpaso[], accion: null, declara: null } as const;
   return [
     { id: 'whatsapp', titulo: 'WhatsApp con tus operadores', resumen: 'Depende de la verificación del número ante Meta; Likida la gestiona.', estado: 'en_espera', responsable: 'likida', ...base },
-    { id: 'peajes', titulo: 'Peajes: TAGs y casetas', resumen: 'Se arma cuando mandes tu primer estado de cuenta de casetas.', estado: 'pendiente', responsable: 'tu_lado', ...base, accion: { texto: 'Ir a Peajes', href: '/dashboard/agentes/peajes/configuracion' } },
+    { id: 'peajes', titulo: 'Peajes: TAGs y casetas', resumen: 'Se arma cuando mandes tu primer estado de cuenta de casetas.', estado: 'pendiente', responsable: 'tu_lado', ...base, accion: { texto: 'Ir a Peajes', href: '/dashboard/agentes/peajes' } },
     { id: 'vigia_conductor', titulo: 'Servicio al cliente y comunicación con operadores', resumen: 'Se encienden después, cuando WhatsApp esté verificado.', estado: 'bloqueado', responsable: 'likida', ...base },
     { id: 'legal', titulo: 'Aviso de privacidad y contrato de datos', resumen: 'Likida y tu gerencia lo cierran con la versión vigente.', estado: 'en_espera', responsable: 'gerencia', ...base },
   ];

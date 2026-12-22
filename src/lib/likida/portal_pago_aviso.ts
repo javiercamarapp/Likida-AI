@@ -80,7 +80,7 @@ export function correoDePropuesta(a: AvisoPropuesta): Correo {
       ['Forma', a.metodo],
       ['Referencia', a.referencia],
     ],
-    boton: { texto: 'Conciliarlo en Likida', href: `${appUrl()}/dashboard/facturacion` },
+    boton: { texto: 'Abrir Likida', href: `${appUrl()}/dashboard` },
     tono: 'atencion',
     porQueLoRecibes: `Recibes este correo porque administras la facturación de ${a.flota} en Likida y un cliente registró un pago en su enlace.`,
   };

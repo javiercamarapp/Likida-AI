@@ -75,7 +75,7 @@ export const correo: Record<keyof typeof correoEs, string> = {
   'ea.p1': 'The dashboard assistant does not decide sensitive matters: it leaves them as a task for the person who does. This one is open and waiting for someone.',
   'ea.dato.motivo': 'Reason',
   'ea.dato.toca': 'Up to',
-  'ea.boton.contador': 'Open the accountant dashboard',
+  'ea.boton.contador': 'Open your Likida home',
   'ea.boton': 'Open the assistant\'s tasks',
 
   'co.asunto.uno': '{agente}: {n} item not moving',
