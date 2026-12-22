@@ -2,3 +2,5 @@
 .sus-exacto{user-select:all;overflow-wrap:anywhere}
 .sus-planes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:var(--gap)}
 .sus-planes>.card{box-shadow:none}
+/* Planes y datos fiscales miden lo suyo: la tarjeta corta no se estira a la altura del formulario. */
+.sus-pares{align-items:start}

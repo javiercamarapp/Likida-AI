@@ -335,7 +335,7 @@ export default async function SuscripcionPage({
           <Tarjeta titulo={tr('suscripcion.page.tuPlan')}><Vacio icono="wallet" titulo={tr('suscripcion.page.sinSuscripcionTodavia')} sub={hayStripe ? tr('suscripcion.page.estaFlotaTodaviaNo2') : tr('r7.sus_sin_suscripcion_detalle')} /></Tarjeta>
         ) : null}
 
-        <Rejilla cols="g2">
+        <Rejilla cols="g2" clase="sus-pares">
           {/* ── Planes ── */}
           <Tarjeta titulo={tr('suscripcion.page.planes')}>
             {uso && <p className="muted sm mb">{tr('suscripcion.page.pasarseDelLimiteNo')}</p>}
@@ -380,10 +380,10 @@ export default async function SuscripcionPage({
                   defaultValue={fiscales?.razonSocial ?? ''} placeholder={tr('suscripcion.page.miFlotaSaDe')} ayuda={tr('suscripcion.page.exactaComoEnTu')} />
                 <Campo name="codigoPostal" etiqueta={tr('suscripcion.page.codigoPostalFiscal')} required defaultValue={fiscales?.codigoPostal ?? ''} placeholder="97000" />
                 <CampoOpciones name="regimenFiscal" etiqueta={tr('suscripcion.page.regimenFiscal')} required defaultValue={fiscales?.regimenFiscal ?? '601'}>
-                  {REGIMENES.map((r) => <option key={r.clave} value={r.clave}>{`${r.clave} — ${r.nombre}`}</option>)}
+                  {REGIMENES.map((r) => <option key={r.clave} value={r.clave}>{`${r.clave} · ${r.nombre}`}</option>)}
                 </CampoOpciones>
                 <CampoOpciones name="usoCfdi" etiqueta={tr('suscripcion.page.usoDelCfdi')} required defaultValue={fiscales?.usoCfdi ?? 'G03'} ayuda={tr('suscripcion.page.g03EsComoSe')}>
-                  {USOS_CFDI.map((u) => <option key={u.clave} value={u.clave}>{`${u.clave} — ${u.nombre}`}</option>)}
+                  {USOS_CFDI.map((u) => <option key={u.clave} value={u.clave}>{`${u.clave} · ${u.nombre}`}</option>)}
                 </CampoOpciones>
                 <Campo name="emailFacturacion" etiqueta={tr('suscripcion.page.correoParaTuFactura')}
                   defaultValue={fiscales?.email ?? ''} placeholder="contabilidad@miflota.com" ayuda={tr('suscripcion.page.ahiTeLlegaEl')} />
@@ -404,7 +404,7 @@ export default async function SuscripcionPage({
               filas={facturas.map((f) => ({
                 clave: f.id,
                 celdas: [
-                  `${fechaMx(f.periodoInicio)} — ${fechaMx(f.periodoFin)}`,
+                  tr('suscripcion.page.deA', { a: fechaMx(f.periodoInicio), b: fechaMx(f.periodoFin) }),
                   mxn(f.monto),
                   <span key="e" className="row">
                     <Insignia tono={f.estado === 'pagada' ? 'ok' : f.estado === 'fallida' ? 'critico' : 'gris'}>
@@ -416,7 +416,7 @@ export default async function SuscripcionPage({
                   </span>,
                   // Cobrada SIN timbrar es un estado real y hay que verlo: el dinero entró y el cliente no puede deducirlo.
                   f.cfdiUuid ? <code key="c">{f.cfdiUuid.slice(0, 8)}…</code>
-                    : f.estado === 'pagada' ? <Insignia key="c" tono="alerta">{tr('suscripcion.page.sinTimbrar')}</Insignia> : '—',
+                    : f.estado === 'pagada' ? <Insignia key="c" tono="alerta">{tr('suscripcion.page.sinTimbrar')}</Insignia> : <SinDato key="c" />,
                 ],
               }))}
               vacio={{ titulo: tr('suscripcion.page.sinFacturasTodavia'), sub: tr('suscripcion.page.aparecenAquiEnCuanto'), icono: 'invoice' }}
