@@ -38,6 +38,16 @@ export function barrasDePestanas(src: string): number {
 export const barraPagina = (src: string): number => cuenta(sinComentarios(src), /<BarraPagina(?=[\s/>])/g);
 export const h1Propio = (src: string): number => cuenta(sinComentarios(src), /<h1(?=[\s/>])/g);
 export const marcosDePagina = (src: string): number => cuenta(sinComentarios(src), /<(?:MarcoPagina|EncabezadoPagina|Esqueleto(?:Portada|TablaMaestra|PanelCifras|Ficha|Configuracion))(?=[\s/>])/g);
+/** Pantallas compartidas con el panel de la flota: el encabezado lo pinta el componente que montan, no un archivo de su carpeta. Solo
+ *  cuentan si la página de verdad monta ese componente y el componente trae exactamente un marco. */
+export const MARCO_COMPARTIDO: Record<string, { monta: RegExp; en: string }> = {
+  'app/admin/copiloto': { monta: /<AgenteConversacion(?=[\s/>])/, en: 'app/dashboard/chat/agente-conversacion.tsx' },
+  'app/admin/equipo': { monta: /<Equipo(?=[\s/>])/, en: 'app/dashboard/usuarios/equipo.tsx' },
+};
+function marcosCompartidos(dir: string, paginas: string[]): number {
+  const c = MARCO_COMPARTIDO[dir];
+  return c && paginas.some((f) => c.monta.test(sinComentarios(leer(f)))) ? marcosDePagina(leer(join(SRC, c.en))) : 0;
+}
 /** `apoyo` escrito como literal con más de 140 caracteres (los dinámicos no se pueden medir aquí). */
 export function apoyosLargos(src: string): number {
   let n = 0;
@@ -117,7 +127,7 @@ export function medirEncabezados() {
   }
   const sinMarco: string[] = [];
   for (const { dir, paginas } of rutasConArchivos()) {
-    const marcos = paginas.reduce((n, f) => n + marcosDePagina(leer(f)), 0);
+    const marcos = paginas.reduce((n, f) => n + marcosDePagina(leer(f)), 0) + marcosCompartidos(dir, paginas);
     // Una ruta que solo redirige (p. ej. /admin/usuarios/nuevo → Equipo) no es una pantalla: no dibuja encabezado ni necesita MarcoPagina.
     const pagina = paginas.filter((f) => f.endsWith('/page.tsx'));
     const soloRedirige = pagina.length > 0 && pagina.every((f) => { const t = leer(f); return /\bredirect\(/.test(t) && !/return\s*\(?\s*</.test(t); });
