@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// LAS PANTALLAS YA REHECHAS con el sistema del prototipo (fuera de la envoltura ui-v2). Una ruta por línea, en orden alfabético: varias
+// LAS PANTALLAS YA REHECHAS con el sistema del prototipo. Una ruta por línea, en orden alfabético: varias
 // personas agregan aquí a la vez. `*` es un segmento de identificador (uuid, folio, teléfono): solo empata con segmentos que traen un dígito,
-// así `/dashboard/*` es la ficha de una liquidación y nunca `/dashboard/viajes`. `+` es un segmento cualquiera (el id de un agente es una palabra). Al portar la última, esto y la envoltura se borran.
+// así `/dashboard/*` es la ficha de una liquidación y nunca `/dashboard/viajes`. `+` es un segmento cualquiera (el id de un agente es una palabra).
 // ═══════════════════════════════════════════════════════════════════════════
 export const RUTAS_PROTO: readonly string[] = [
   '/admin/agentes',

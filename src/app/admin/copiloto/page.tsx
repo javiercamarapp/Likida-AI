@@ -3,7 +3,7 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import AgenteConversacion from '../../dashboard/chat/agente-conversacion';
 import { getT } from '@/lib/i18n/servidor';
 // El chrome de /admin no trae el CSS del chat (solo /dashboard lo importa en su layout).
-import '../../ui-v2/chat.css';
+import '../../ui-proto/chat.css';
 
 export const dynamic = 'force-dynamic';
 

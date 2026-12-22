@@ -66,9 +66,7 @@ beforeAll(async () => {
   const salida = Array.isArray(res) ? res[0] : res;
   const rollup = 'output' in salida ? salida.output : [];
   bundle = (rollup.find((o) => o.type === 'chunk') as { code: string }).code;
-  const ui = join(SRC, 'app/ui-v2');
-  css = ['tokens.css', 'componentes.css', 'graficas.css', 'movimiento.css', 'overlay.css', 'chat.css'].map((f) => readFileSync(join(ui, f), 'utf8')).join('\n')
-    + '\n' + readFileSync(join(SRC, 'app/ui-proto/proto.css'), 'utf8');
+  css = ['ui-v2/overlay.css', 'ui-proto/chat.css', 'ui-proto/proto.css'].map((f) => readFileSync(join(SRC, 'app', f), 'utf8')).join('\n');
 }, 180_000);
 afterAll(async () => { await browser?.close(); });
 

@@ -349,10 +349,9 @@ export function TourProvider({ recorridos, ambito, soloLectura = false, rutasPer
     <Contexto.Provider value={api}>
       {children}
       {activo ? <CapaTour controlador={activo} /> : null}
-      {/* La invitación y la pista llevan SU PROPIA piel v2 (`data-ui`) y el z-index del recorrido (55, `.rv-tour`): fuera del chrome v2
-          no heredan los tokens y saldrían con la piel de v1. */}
+      {/* Se pintan FUERA de `.sk-app`: `sk-capa` les da los tokens del prototipo y `.rv-tour` el z-index del recorrido (55). */}
       {invitar || mostrarPista ? (
-        <div className="rv-tour" data-ui="v2">
+        <div className="rv-tour sk-capa">
           {invitar ? (
             <InvitacionRecorrido
               titulo={(principalCompleto?.titulo ?? 'Recorrido').replace(/^Recorrido: /, '')}

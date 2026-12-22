@@ -8,8 +8,7 @@ import { BurbujaUsuario, RespuestaVista } from '../../dashboard/chat/mensajes';
 import { useCopiloto } from '../../dashboard/chat/use-copiloto';
 import { Boton, Tarjeta } from '../../ui-proto/piezas';
 import { Control } from './control';
-import '../../ui-v2/movimiento.css';
-import '../../ui-v2/chat.css';
+import '../../ui-proto/chat.css';
 
 const COPILOTO = '/api/admin/copiloto';
 const MAX_PREGUNTA = 2_000;

@@ -34,9 +34,10 @@ Desde el 21 de diciembre de 2026 lo usan el marco de `/dashboard` y el de `/admi
 2. **Ninguna cifra inventada.**
    - Si un dato no se pudo leer, se muestra `<SinDato />` o `<Cifra valor={null}>`, nunca un 0.
    - Los números se formatean solo con `lib/formato.ts`.
-3. **Las pantallas viejas van envueltas.**
-   - Una página que todavía usa piezas de ui-v2 se pinta dentro de `EnvolturaLegada` (`dashboard/marco/envoltura-legada.tsx`). Esa envoltura pone `[data-ui="v2"].tema-neutro.sk-legado` y con eso esas páginas conservan sus tokens.
-   - Al portar una página a ui-proto, agrega su ruta a `marco/rutas-proto.ts`.
+3. **No quedan pantallas viejas.**
+   - `/dashboard` y `/admin` se pintan solo con ui-proto. De ui-v2 se usa el motor sin aspecto: overlays, recorrido guiado, mapa, catálogo de ayudas y avisos.
+   - Una ruta nueva se agrega a `marco/rutas-proto.ts` (decide la forma de carga).
+   - Las hojas que carga cada layout: `ui-v2/overlay.css`, `chat.css` (donde haya chat) y `proto.css` al final; `/dashboard` suma `ui-v2/onboarding.css`.
 4. **Un solo motor de overlays.** Usa `Modal` y `Cajon` de `capas.tsx`; no escribas un `<dialog>` propio. La guarda `overlays_guarda` lo vigila.
 5. **Sin azul y sin naranja de interfaz.**
    - El acento es negro.
@@ -62,6 +63,3 @@ Desde el 21 de diciembre de 2026 lo usan el marco de `/dashboard` y el de `/admi
 - `/dashboard` recibe el back-office por la prop `backOffice` de `MarcoDashboard`, solo para el superadmin y nunca mientras previsualiza otro rol (`?rol=`).
 - `extraCuenta` y `extraCajon` añaden renglones al menú de la cuenta y a la hoja «Más». Hoy llevan el botón que relanza el recorrido guiado.
 
-## Pendiente
-
-- **Pantallas por portar.** Las rutas que no están en `marco/rutas-proto.ts` siguen con piezas de ui-v2 dentro de `EnvolturaLegada`.

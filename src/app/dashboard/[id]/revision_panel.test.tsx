@@ -80,8 +80,8 @@ describe('PanelRevision', () => {
   // Los tres radios de la firma son el único control irreversible del producto:
   // sin foco visible, `→`/Tab mueven la selección a ciegas y Enter firma la
   // acción equivocada (WCAG 2.4.7). Antes eran `<input class="sr-only">` con un
-  // parche en globals.css; ahora son el `Radio` del sistema (ui-v2), que trae
-  // su propio anillo de foco de 2 px. La prueba tiene las mismas DOS mitades:
+  // parche en globals.css; ahora son el `Radio` del sistema, con el
+  // anillo de foco de 2 px de proto.css. La prueba tiene las mismas DOS mitades:
   // el markup sigue siendo un radio NATIVO dentro de su `<label>` (teclado y
   // lectores de pantalla gratis, y viaja en el FormData como `accion`), y la
   // regla de foco visible del sistema existe.
@@ -95,9 +95,9 @@ describe('PanelRevision', () => {
   });
 
   it('FE-M3: el sistema pinta el foco visible del radio', () => {
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- lee el piezas.css HERMANO de ui-v2, resuelto de import.meta.url en tiempo de prueba; no viene de entrada de usuario.
-    const css = readFileSync(new URL('../../ui-v2/piezas.css', import.meta.url), 'utf8');
-    expect(css).toMatch(/\.rv-marca__input:focus-visible\s*\{[^}]*outline:\s*2px solid/);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- lee el proto.css del sistema, resuelto de import.meta.url en tiempo de prueba; no viene de entrada de usuario.
+    const css = readFileSync(new URL('../../ui-proto/proto.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/:where\(\.sk-app,\.sk-capa\) :focus-visible\{outline:2px solid/);
   });
 
   it('rechazar pide confirmación en una ventana del sistema con la consecuencia (no firma al primer clic)', () => {

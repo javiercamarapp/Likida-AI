@@ -1,4 +1,4 @@
-import type { TonoEstado } from '@/app/ui-v2/componentes';
+import type { TonoEstado } from '../agentes/piezas';
 import { InsigniaEstado } from './marco-viajes';
 import type { ViajeEnCursoRow } from '@/lib/likida/repo_paginado';
 import type { Semaforo } from '@/lib/likida/conductor/tablero';

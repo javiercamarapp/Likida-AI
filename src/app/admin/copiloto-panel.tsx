@@ -7,7 +7,7 @@ import { useT } from '@/lib/i18n/proveedor';
 import { admin_inicio as admin_inicioEs } from '@/lib/i18n/es/admin_inicio';
 import AgenteConversacion from '../dashboard/chat/agente-conversacion';
 // El chrome de /admin no trae el CSS del chat (solo /dashboard lo importa en su layout); el panel vive en TODAS las pantallas de /admin.
-import '../ui-v2/chat.css';
+import '../ui-proto/chat.css';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EL PANEL LATERAL PERSISTENTE DEL COPILOTO — diseño §6: "las dos, y no es indecisión". La página (/admin/copiloto) es para sesiones

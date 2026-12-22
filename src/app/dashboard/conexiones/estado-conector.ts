@@ -1,5 +1,5 @@
 import type { Conector } from '@/lib/likida/conexiones';
-import type { TonoEstado } from '@/app/ui-v2/componentes';
+import type { TonoEstado } from '../agentes/piezas';
 import type { TResto } from '@/lib/i18n/resto_tr';
 
 /**

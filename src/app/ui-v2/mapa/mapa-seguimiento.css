@@ -6,7 +6,7 @@
   position: relative;
   min-height: 380px;
   height: 420px;
-  border-radius: var(--r-tarjeta);
+  border-radius: var(--radius, 16px);
   border: 1px solid var(--line);
   background: #e8e8ea;
   overflow: hidden;

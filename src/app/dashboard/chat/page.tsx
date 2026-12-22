@@ -60,7 +60,7 @@ export default async function PaginaChat({
   const temas = perfil ? CATALOGO_CONSULTA.filter((x) => x.clave !== 'fiscal') : undefined;
 
   return (
-    // `rv-chat-pagina`: la pantalla del agente llena el alto del marco SIN scroll de página (el hilo scrollea por dentro; ui-v2/chat.css
+    // `rv-chat-pagina`: la pantalla del agente llena el alto del marco SIN scroll de página (el hilo scrollea por dentro; ui-proto/chat.css
     // lo detecta con :has()). Piezas, gráficas y tokens: los del prototipo.
     <main className="rv-chat-pagina">
       {/* ARRIBA de la conversación, como en el Resumen: una respuesta de la IA sobre una flota que no existe no es un dato del negocio. */}

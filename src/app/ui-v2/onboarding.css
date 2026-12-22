@@ -4,6 +4,10 @@
    foco se escribe por CSSOM). Todo lo animado vive dentro de `prefers-reduced-motion: no-preference`.
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/* ── Contenedor (`.rv-tour.sk-capa`: los tokens salen de proto.css). z-index 55: sobre la barra inferior (45) y el encabezado, por debajo de los
+   popovers y diálogos (60+). ── */
+.rv-tour { position: fixed; inset: 0; z-index: 55; pointer-events: none; font-family: var(--font, inherit); }
+
 /* ── Tarjeta del paso: fija abajo a la derecha, 380 px, borde 1, radio 12, sombra del sistema ── */
 .rv-onb, .rv-onb-inv, .rv-onb-pista {
   position: fixed; right: 24px; bottom: 24px; box-sizing: border-box; width: min(380px, calc(100vw - 32px)); padding: 14px 18px 16px;
@@ -46,7 +50,7 @@
 /* Botones de 36 px. */
 .rv-onb__pie { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 0; }
 .rv-onb__der { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-.rv-onb .rv-btn, .rv-onb-inv .rv-btn, .rv-onb-pista .rv-btn { min-height: 36px; height: 36px; padding: 0 14px; font-size: 13px; }
+.rv-onb .btn, .rv-onb-inv .btn, .rv-onb-pista .btn { min-height: 36px; height: 36px; padding: 0 14px; font-size: 13px; }
 
 /* ── Ilustraciones: línea monocroma de 2 px. El estado final es el que se ve sin animación. ── */
 .rv-onb-ilu { width: auto; height: 92px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
@@ -153,7 +157,7 @@
   .rv-onb__ruta li:not([data-actual]) { display: none; }
   .rv-onb__ruta li + li::before { content: none; }
   .rv-onb__estado .rv-onb__enlace { min-height: 44px; }
-  .rv-onb .rv-btn, .rv-onb-inv .rv-btn, .rv-onb-pista .rv-btn { min-height: 44px; height: 44px; }
+  .rv-onb .btn, .rv-onb-inv .btn, .rv-onb-pista .btn { min-height: 44px; height: 44px; }
   .rv-onb-etiqueta { display: none; }
 }
 
@@ -207,6 +211,10 @@
   font-family: 'Urbanist', system-ui, -apple-system, 'Segoe UI', sans-serif; border-radius: 24px; box-shadow: 0 24px 60px -24px rgba(14, 14, 16, .35);
 }
 .rv-onb h2, .rv-onb-inv h2, .rv-onb-pista h2 { font-weight: 700; letter-spacing: -.2px; }
-.rv-onb .rv-btn, .rv-onb-inv .rv-btn, .rv-onb-pista .rv-btn { border-radius: 99px; font-family: inherit; font-weight: 650; }
+.rv-onb .btn, .rv-onb-inv .btn, .rv-onb-pista .btn { border-radius: 99px; font-family: inherit; font-weight: 650; }
 .rv-onb-pista__marco, .rv-onb__marco { border-radius: 16px; }
 .rv-onb-pista__desde { font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rv-tour, .rv-tour * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

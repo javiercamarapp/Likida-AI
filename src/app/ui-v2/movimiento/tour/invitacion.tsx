@@ -1,6 +1,6 @@
 'use client';
 
-import { Boton } from '../../componentes/boton';
+import { Boton } from '@/app/ui-proto/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { onboarding as onbEs } from '@/lib/i18n/es/onboarding';
 
@@ -17,17 +17,17 @@ export function InvitacionRecorrido({ titulo, asistente, onElegir, onAhoraNo, on
   const { t } = useT('onboarding', onbEs);
   return (
     <section className="rv-onb-inv" role="region" aria-label={t('ui.inv.region')}>
-      <div className="rv-sr" role="status">{t('ui.inv.anuncio')}</div>
+      <div className="sr" role="status">{t('ui.inv.anuncio')}</div>
       <h2>{t('ui.inv.titulo')}</h2>
       <p>
         {t('ui.inv.cuerpo', { titulo })}
         {asistente ? ` ${t('ui.inv.despues', { asistente })}` : ''} {t('ui.inv.salir')}
       </p>
       <div className="rv-onb-acciones">
-        <Boton variante="ghost" onClick={onNoVolver}>{t('ui.inv.no_volver')}</Boton>
-        <Boton variante="secondary" onClick={onAhoraNo}>{t('ui.inv.ahora_no')}</Boton>
-        <Boton variante="secondary" onClick={() => onElegir('completo')}>{t('ui.inv.completo')}</Boton>
-        <Boton variante="primary" onClick={() => onElegir('corto')} data-onb-primario>{t('ui.inv.corto')}</Boton>
+        <Boton variante="g" onClick={onNoVolver}>{t('ui.inv.no_volver')}</Boton>
+        <Boton variante="s" onClick={onAhoraNo}>{t('ui.inv.ahora_no')}</Boton>
+        <Boton variante="s" onClick={() => onElegir('completo')}>{t('ui.inv.completo')}</Boton>
+        <Boton variante="p" onClick={() => onElegir('corto')} data-onb-primario>{t('ui.inv.corto')}</Boton>
       </div>
     </section>
   );

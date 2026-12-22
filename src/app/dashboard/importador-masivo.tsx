@@ -10,7 +10,7 @@ import type { ResultadoImportacionUI } from '@/lib/likida/importacion/resultado_
 import {
   Aviso, AvisoResultado, Boton, BotonEnlace, CampoArchivo, Casilla, DialogoConfirmar, Icono, TablaBase, Tarjeta, useNotificar, type ColumnaBase,
 } from './agentes/piezas';
-import { infoDe, type InfoClave } from '@/app/ui-v2/info-catalogo';
+import { infoDe, type InfoClave } from '@/app/ui-proto/info';
 import './importador-masivo.css';
 import { useT } from '@/lib/i18n/proveedor';
 import { rico } from '@/lib/i18n/rico';

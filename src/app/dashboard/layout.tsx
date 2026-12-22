@@ -8,31 +8,18 @@ import { perfilDeTenant, agentesProximamenteDeTenant } from '@/lib/auth/perfil_t
 import { ProveedorProximos } from './shell/proximos-contexto';
 import { leerSeleccionFlota } from '@/lib/auth/admin-context';
 import { veredictoMfaDeSesion } from '@/lib/auth/superadmin-mfa';
-// El sistema visual del panel: el CSS de las piezas ui-v2 que las páginas todavía usan (se retira página por página) y, al final, el
-// sistema ÚNICO del prototipo (`ui-proto/proto.css`), que gana donde coinciden. Se importa SOLO aquí (CSS por ruta): no llega al login
-// ni a las páginas públicas. El marco viejo (riel de vidrio, píldora propia, capa de carga) se retiró el 21-dic-2026.
-import '../ui-v2/tokens.css';
-import '../ui-v2/fonts.css';
-import '../ui-v2/componentes.css';
+// El sistema visual del panel es el del prototipo (`ui-proto/proto.css`). Antes van solo las hojas del motor de overlays, del recorrido
+// guiado y del chat; proto.css va al final y gana donde coinciden. CSS por ruta: no llega al login ni a las páginas públicas.
 import '../ui-v2/overlay.css';
-import '../ui-v2/piezas.css';
-import '../ui-v2/barra-periodo.css';
-import '../ui-v2/graficas.css';
-import '../ui-v2/datos.css';
-import '../ui-v2/movimiento.css';
 import '../ui-v2/onboarding.css';
-import '../ui-v2/chat.css';
-import '../ui-v2/paginas.css';
-import '../ui-v2/paginas-dominio.css';
+import '../ui-proto/chat.css';
 import '../ui-proto/proto.css';
 import MarcoDashboard from './marco/marco-dashboard';
 import { buscablesBackOffice, gruposBackOffice } from '../admin/marco/menu-admin';
-import EnvolturaLegada from './marco/envoltura-legada';
 import { ProveedorNotificaciones } from '../admin/ui/notificaciones';
 import { ROL_BADGE, type RolAppUser } from '@/lib/auth/provisionar';
 import AvisoRol from './aviso-rol';
 import { SalirMarco } from '@/app/ui-proto/marco/salir';
-import ProveedorArea from './shell/proveedor-area';
 import type { AvisoMarco, CampanaMarco } from '@/app/ui-proto/marco/tipos';
 import { PulsoProducto } from './pulso-producto';
 import { AvisoLegalPendiente } from './aviso-legal';
@@ -180,7 +167,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           ruta. El servidor decide tenant (sesión) y pantalla (catálogo
           cerrado); el superadmin en preview se descarta allá. */}
       <PulsoProducto />
-      <EnvolturaLegada>{children}</EnvolturaLegada>
+      {children}
       {/* Después de la pantalla, no antes: el aviso no bloquea y no debe quedar por encima del título de cada página. */}
       <div className="sk-avisos">
         <AvisoLegalPendiente sesion={sesion} />
@@ -206,7 +193,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           campana={campanaFinal} salir={salir} antes={<AvisoRol rolReal={sesion.rol} />}
         >
           {/* El área del menú (la etiqueta y las pestañas sobre cada título de las páginas que aún no se rediseñan). */}
-          <ProveedorArea rol={sesion.rol} perfil={perfil}>{contenido}</ProveedorArea>
+          {contenido}
         </MarcoDashboard>
       </ProveedorNotificaciones>
     </ProveedorProximos>

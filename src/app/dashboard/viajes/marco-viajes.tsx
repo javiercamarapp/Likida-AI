@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { EncabezadoPagina, Insignia, Pestanas, type ItemPestana, type TonoInsignia } from '@/app/ui-proto/piezas';
-import type { TonoEstado } from '@/app/ui-v2/componentes';
+import type { TonoEstado } from '../agentes/piezas';
 import { puedeVerRuta, type PerfilTenant } from '@/lib/auth/visibilidad';
 import type { TrOperacion } from '@/lib/i18n/operacion_tr';
 import './viajes.css';

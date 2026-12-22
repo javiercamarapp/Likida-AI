@@ -9,7 +9,7 @@ import { TiraCifras } from './graficas';
 
 // Paridad visual con Rovaq (auditoría en vivo 10-nov, puntos 8, 9, 10, 14 y 20). Cada valor sale de getComputedStyle en app.rovaq.ai.
 const css = (f: string) => readFileSync(join(__dirname, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const chat = css('chat.css');
+const chat = css('../ui-proto/chat.css');
 const graf = css('graficas.css');
 const comp = css('componentes.css');
 

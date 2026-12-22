@@ -3,13 +3,14 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fuentesDeProduccion, sinComentarios } from '@/lib/pruebas/codigo';
-import { APOYO_MAX } from '../ui-v2/componentes';
 import { TODAS_LAS_RUTAS, ENTRADAS_DASHBOARD } from './rutas';
 
 // L2b · CONTRATO DE LOS ENCABEZADOS (super prompt A.R05 puntos 2 y 3; decisiones de Javier del 31-oct):
 //   · UN solo encabezado por pantalla (`MarcoPagina` → `EncabezadoPagina`): etiqueta del área sobre el título, h1 = nombre del menú
 //     y UNA línea de apoyo de ≤140 caracteres. Sin miga de pan, sin título repetido en una barra superior.
 //   · Las pantallas migradas no vuelven a pintar su propio h1, su `BarraPagina` ni su saludo (`HeroSaludo`).
+/** Tope de la línea de apoyo de un encabezado: una oración corta. */
+const APOYO_MAX = 140;
 const RAIZ = join(process.cwd(), 'src/app/dashboard');
 const fuente = (rel: string) => readFileSync(join(RAIZ, rel), 'utf8');
 const todas = fuentesDeProduccion(RAIZ);
@@ -69,9 +70,6 @@ describe('la línea de apoyo cabe en una oración (≤140 caracteres)', () => {
     expect(pasadas).toEqual([]);
   });
 
-  it('el tope es el del super prompt (140)', () => {
-    expect(APOYO_MAX).toBe(140);
-  });
 });
 
 describe('título de pestaña por pantalla «<Pantalla> · Likida»', () => {
