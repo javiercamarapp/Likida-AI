@@ -235,7 +235,7 @@ describe('duplicados, spam y mensajes que no son texto', () => {
     const [b] = repo.salientes();
     expect(b.intencion).toBe('otro');
     expect(b.texto).toContain('lo paso a tu ejecutivo');
-    expect(alGerente[0].op.texto).toContain('mandó un archivo que el Vigía no lee');
+    expect(alGerente[0].op.texto).toContain('mandó un archivo que el agente no lee');
   });
 
   // A4 Vigía (21-oct): `factura_pod` sin POD adjuntable deja una `tarea` pendiente («tu ejecutivo te lo hace

@@ -41,7 +41,7 @@ describe('llave y huella del correo', () => {
 describe('correoDeEscalamiento', () => {
   const c = correoDeEscalamiento({ cliente: 'Acme  SA', motivo: 'sin_respuesta', minutos: 45, nivel: 2 });
   it('dice el hecho en el asunto, lleva la liga al tablero y el porqué', () => {
-    expect(c.asunto).toBe('Vigía de servicio: Acme SA necesita atención (nivel 2)');
+    expect(c.asunto).toBe('Servicio al cliente: Acme SA necesita atención (nivel 2)');
     expect(c.boton?.href).toMatch(/\/dashboard\/agentes\/vigia$/);
     expect(c.porQueLoRecibes).toContain('lista de directores');
     expect(JSON.stringify(c.parrafos)).toContain('45 minutos sin respuesta');
