@@ -8,9 +8,9 @@ import { CajonPortal } from './portal-cajon';
 describe('CajonPortal', () => {
   it('envuelve el cajón en una raíz que fija text-align: start', () => {
     const html = renderToStaticMarkup(<CajonPortal titulo="OXXO Gas" disparador="Vista rápida"><p>cuerpo</p></CajonPortal>);
-    expect(html).toContain('rv-fact__cajon-raiz');
-    const css = readFileSync(join(__dirname, 'facturas.css'), 'utf8');
-    expect(css).toMatch(/\.rv-fact__cajon-raiz\s*{[^}]*text-align:\s*start/);
+    expect(html).toContain('ag-cajon-raiz');
+    const css = readFileSync(join(__dirname, '../piezas/piezas.css'), 'utf8');
+    expect(css).toMatch(/\.ag-cajon-raiz\s*{[^}]*text-align:\s*(?:start|left)/);
   });
 
   it('pinta la cuadrícula 2×2 de cifras y el pie con la acción primaria (Rovaq: vista rápida)', () => {

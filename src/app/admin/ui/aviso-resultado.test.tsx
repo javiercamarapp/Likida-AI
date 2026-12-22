@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AvisoResultado, leerResultado } from './aviso-resultado';
@@ -12,7 +14,7 @@ describe('leerResultado — las tres formas de resultado de los server actions',
     expect(leerResultado({ ok: false, error: 'Ese teléfono ya existe.' })).toEqual({ tono: 'error', texto: 'Ese teléfono ya existe.' });
   });
 
-  it('{ ok: string } y { error: string } (admin/ui/forma.tsx)', () => {
+  it('{ ok: string } y { error: string }', () => {
     expect(leerResultado({ ok: 'Listo.' })).toEqual({ tono: 'ok', texto: 'Listo.' });
     expect(leerResultado({ error: 'Falló.' })).toEqual({ tono: 'error', texto: 'Falló.' });
   });
@@ -46,10 +48,13 @@ describe('AvisoResultado — el HTML', () => {
     expect(html).not.toContain('<Norte>');
   });
 
-  it('el éxito es role="status", con ícono decorativo (aria-hidden): nunca color solo', () => {
+  it('el éxito es role="status", con la marca ✓ de .b-ok: nunca color solo', () => {
     const html = renderToStaticMarkup(<AvisoResultado estado={{ ok: true, mensaje: 'Operador actualizado.' }} />);
     expect(html).toContain('role="status"');
-    expect(html).toContain('aria-hidden="true"');
+    expect(html).toContain('b-ok');
+    const css = readFileSync(join(process.cwd(), 'src/app/ui-proto/proto.css'), 'utf8');
+    expect(css).toMatch(/\.b-ok::before\{content:"\\2713"/);
+    expect(css).toMatch(/\.b-critico::before\{content:"\\25B2"/);
     expect(html).toContain('Operador actualizado.');
   });
 
@@ -57,11 +62,10 @@ describe('AvisoResultado — el HTML', () => {
     expect(renderToStaticMarkup(<AvisoResultado estado={null} />)).toBe('');
   });
 
-  it('es el Aviso único de ui-v2 (rv-aviso) y la versión compacta añade su margen', () => {
+  it('es la insignia del prototipo y la versión compacta añade su margen', () => {
     const html = renderToStaticMarkup(<AvisoResultado compacto estado={{ ok: true, mensaje: 'x' }} />);
-    expect(html).toContain('rv-aviso');
-    expect(html).toContain('data-tono="ok"');
-    expect(html).toContain('mt-2');
-    expect(renderToStaticMarkup(<AvisoResultado estado={{ error: 'e' }} />)).toContain('data-tono="error"');
+    expect(html).toContain('badge b-ok badge-texto');
+    expect(html).toContain('mt-s');
+    expect(renderToStaticMarkup(<AvisoResultado estado={{ error: 'e' }} />)).toContain('b-critico');
   });
 });

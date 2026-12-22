@@ -4,23 +4,22 @@
  *
  * Nació de la queja del dueño en producción: «sale que tenemos notificaciones y no me salen, no me deja quitarlas». Cada caso de abajo
  * es una promesa del centro nuevo, probada en el navegador real contra la base local CON la migración 1002 aplicada:
- *   (a) el número de «Avisos» del pie ES el de «No leídas»;     (b) cada aviso trae origen, hora y un enlace que lleva a su pantalla;
- *   (c) marcar leído lo mueve y baja el pie sin recargar y tras recargar (persistencia en la base);   (d) marcar no leído lo regresa;
+ *   (a) el número de la campana ES el de «No leídas»;     (b) cada aviso trae origen, hora y un enlace que lleva a su pantalla;
+ *   (c) marcar leído lo mueve y baja la campana sin recargar y tras recargar (persistencia en la base);   (d) marcar no leído lo regresa;
  *   (e) «Marcar todo» deja No leídas vacía salvo lo que no se puede silenciar (y lo explica);   (f) filtros por tipo y severidad;
  *   (g) apagar un tipo en la configuración lo oculta de lista y conteo (salvo no silenciables) y persiste; el horario de silencio se guarda;
  *   (h) aislamiento entre flotas y respecto de la consola;   (i) móvil: avisos-movil.nav.ts;   (j) cero errores de consola.
  *
- * Las condiciones que producen avisos se siembran en `apoyo/avisos-datos.ts` (y se limpian al terminar). La interfaz se fija en v2 para la flota
- * A: es la que usa el producto por omisión y la única con el pie «Avisos».
+ * Las condiciones que producen avisos se siembran en `apoyo/avisos-datos.ts` (y se limpian al terminar).
  * ═══════════════════════════════════════════════════════════════════════════
  */
 import { test, expect } from './apoyo/fixture';
 import { CORREOS, ESTADOS } from './apoyo/sesion';
 import {
-  fijarVersionUi, leidasEnBase, limpiarCondiciones, preferenciasEnBase, reiniciarEstado, sembrarCondiciones, silencioEnBase, TENANT_A, TENANT_B, usuarioId,
+  leidasEnBase, limpiarCondiciones, preferenciasEnBase, reiniciarEstado, sembrarCondiciones, silencioEnBase, TENANT_A, TENANT_B, usuarioId,
 } from './apoyo/avisos-datos';
 import {
-  abrir, botonLeido, conteoPestana, esFija, esperarAviso, filas, irAPestana, listaLista, numeroPie, selectSeveridad, selectTipo, titulos, vigilarConsola,
+  abrir, botonLeido, conteoPestana, esFija, esperarAviso, filas, irAPestana, listaLista, numeroCampana, selectSeveridad, selectTipo, tituloDe, titulos, vigilarConsola,
 } from './apoyo/avisos-ui';
 
 interface Identidad {
@@ -32,7 +31,7 @@ interface Identidad {
   sembrado: RegExp;
   /** Un tipo con al menos un aviso silenciable sembrado, y su etiqueta en la matriz. */
   tipoSilenciable: { etiqueta: string; valor: string };
-  /** Pantalla a la que se vuelve para leer el pie en otra página. */
+  /** Pantalla a la que se vuelve para leer la campana en otra página. */
   otraPantalla: string;
   /** ¿La identidad tiene avisos que no se pueden silenciar? (la consola sí: ARCO, SLA, crons). */
   tieneFijos: boolean;
@@ -49,20 +48,13 @@ const IDENTIDADES: Identidad[] = [
   },
 ];
 
-let versionAnterior: 'v1' | 'v2' | null = null;
-let versionAnteriorB: 'v1' | 'v2' | null = null;
-
 test.beforeAll(async () => {
   await sembrarCondiciones();
-  versionAnterior = await fijarVersionUi(TENANT_A, 'v2');
-  versionAnteriorB = await fijarVersionUi(TENANT_B, 'v2');
 });
 
 test.afterAll(async () => {
   await limpiarCondiciones();
   for (const c of [CORREOS.superadmin, CORREOS.duena, CORREOS.intrusa]) await reiniciarEstado(await usuarioId(c));
-  if (versionAnterior) await fijarVersionUi(TENANT_A, versionAnterior);
-  if (versionAnteriorB) await fijarVersionUi(TENANT_B, versionAnteriorB);
 });
 
 for (const id of IDENTIDADES) {
@@ -83,19 +75,19 @@ for (const id of IDENTIDADES) {
       expect(consola.errores, 'errores de consola o de página').toEqual([]);
     });
 
-    test('(a) el número del pie es EXACTAMENTE el de «No leídas», aquí y en otra pantalla', async ({ page }) => {
+    test('(a) el número de la campana es EXACTAMENTE el de «No leídas», aquí y en otra pantalla', async ({ page }) => {
       await esperarAviso(page, id.ruta, id.sembrado);
       await listaLista(page);
       const noLeidas = await conteoPestana(page, 'No leídas');
       expect(noLeidas).toBeGreaterThan(0);
-      expect(await numeroPie(page)).toBe(noLeidas);
+      expect(await numeroCampana(page)).toBe(noLeidas);
       // Y la lista pinta tantas filas sin leer como dice el número.
       await irAPestana(page, 'No leídas');
       await expect(filas(page)).toHaveCount(noLeidas);
-      await expect(page.locator('li.av-fila[data-leido="no"]')).toHaveCount(noLeidas);
-      // Mismo número en otra pantalla (el pie sale de la misma bandeja, no de una segunda cuenta).
+      await expect(filas(page).and(page.locator('[data-leido="no"]'))).toHaveCount(noLeidas);
+      // Mismo número en otra pantalla (la campana sale de la misma bandeja, no de una segunda cuenta).
       await page.goto(id.otraPantalla);
-      expect(await numeroPie(page)).toBe(noLeidas);
+      expect(await numeroCampana(page)).toBe(noLeidas);
     });
 
     test('(b) cada aviso trae origen, hora y un enlace que lleva a SU pantalla', async ({ page }) => {
@@ -106,10 +98,12 @@ for (const id of IDENTIDADES) {
       const destinos: string[] = [];
       for (let i = 0; i < total; i++) {
         const fila = filas(page).nth(i);
-        const meta = fila.locator('.av-meta');
-        const metaTexto = ((await meta.textContent()) ?? '').trim();
+        const meta = fila.locator('.li-s').filter({ has: page.locator('time') });
+        await expect(meta).toHaveCount(1);
+        const origen = ((await meta.textContent()) ?? '').split('·')[0].trim();
         // Origen legible: ni vacío ni el comodín «Otro origen» (señal de una fuente sin rotular).
-        expect(metaTexto, `fila ${i}: sin origen`).not.toMatch(/Otro origen/);
+        expect(origen, `fila ${i}: sin origen`).not.toBe('');
+        expect(origen, `fila ${i}: sin origen`).not.toMatch(/Otro origen/);
         // Hora: un <time> con fecha ISO y texto «Desde …» o «Medido a las …».
         const hora = fila.locator('time');
         await expect(hora).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
@@ -135,22 +129,22 @@ for (const id of IDENTIDADES) {
       }
     });
 
-    test('(c)(d) marcar leído lo mueve a «Leídas» y baja el pie en 1 sin recargar y tras recargar; marcar no leído lo regresa', async ({ page }) => {
+    test('(c)(d) marcar leído lo mueve a «Leídas» y baja la campana en 1 sin recargar y tras recargar; marcar no leído lo regresa', async ({ page }) => {
       await esperarAviso(page, id.ruta, id.sembrado);
       await irAPestana(page, 'No leídas');
       const antes = await conteoPestana(page, 'No leídas');
-      expect(await numeroPie(page)).toBe(antes);
+      expect(await numeroCampana(page)).toBe(antes);
 
       // Un aviso silenciable (con botón); su título lo identifica a través de pestañas.
       const candidata = filas(page).filter({ has: page.getByRole('button', { name: 'Marcar leído' }) }).first();
       await expect(candidata).toBeVisible();
-      const titulo = ((await candidata.locator('.av-titulo').textContent()) ?? '').trim();
+      const titulo = await tituloDe(candidata);
       await botonLeido(candidata).click();
 
-      // SIN recargar: sale de «No leídas», el conteo y el pie bajan en 1.
+      // SIN recargar: sale de «No leídas», el conteo y la campana bajan en 1.
       await expect(filas(page).filter({ hasText: titulo })).toHaveCount(0);
       await expect.poll(() => conteoPestana(page, 'No leídas')).toBe(antes - 1);
-      await expect.poll(() => numeroPie(page), { message: 'el pie no bajó sin recargar' }).toBe(antes - 1);
+      await expect.poll(() => numeroCampana(page), { message: 'la campana no bajó sin recargar' }).toBe(antes - 1);
       await irAPestana(page, 'Leídas');
       await expect(filas(page).filter({ hasText: titulo })).toHaveCount(1);
       await expect(filas(page).filter({ hasText: titulo }).first()).toHaveAttribute('data-leido', 'si');
@@ -158,10 +152,10 @@ for (const id of IDENTIDADES) {
       // En la BASE, no solo en la pantalla.
       await expect.poll(async () => (await leidasEnBase(userId)).length).toBe(1);
 
-      // Tras recargar sigue leído y el pie sigue en antes-1.
+      // Tras recargar sigue leído y la campana sigue en antes-1.
       await page.reload();
       await listaLista(page);
-      expect(await numeroPie(page)).toBe(antes - 1);
+      expect(await numeroCampana(page)).toBe(antes - 1);
       expect(await conteoPestana(page, 'No leídas')).toBe(antes - 1);
       await irAPestana(page, 'Leídas');
       await expect(filas(page).filter({ hasText: titulo })).toHaveCount(1);
@@ -169,12 +163,12 @@ for (const id of IDENTIDADES) {
       // (d) Marcar como no leído lo regresa, también en la base.
       await botonLeido(filas(page).filter({ hasText: titulo }).first()).click();
       await expect(filas(page).filter({ hasText: titulo })).toHaveCount(0);
-      await expect.poll(() => numeroPie(page), { message: 'el pie no subió al desmarcar' }).toBe(antes);
+      await expect.poll(() => numeroCampana(page), { message: 'la campana no subió al desmarcar' }).toBe(antes);
       await expect.poll(async () => (await leidasEnBase(userId)).length).toBe(0);
       await irAPestana(page, 'No leídas');
       await expect(filas(page).filter({ hasText: titulo })).toHaveCount(1);
       await page.reload();
-      expect(await numeroPie(page)).toBe(antes);
+      expect(await numeroCampana(page)).toBe(antes);
     });
 
     test('(e) «Marcar todo como leído» deja «No leídas» sin nada que se pueda quitar, y explica lo que no', async ({ page }) => {
@@ -191,7 +185,7 @@ for (const id of IDENTIDADES) {
       }, { message: 'quedaron avisos silenciables sin leer' }).toBeGreaterThanOrEqual(0);
       const quedan = await filas(page).count();
       expect(await conteoPestana(page, 'No leídas')).toBe(quedan);
-      await expect.poll(() => numeroPie(page)).toBe(quedan);
+      await expect.poll(() => numeroCampana(page)).toBe(quedan);
 
       if (id.tieneFijos) {
         expect(quedan, 'la consola tiene ARCO y SLA vencido: no pueden desaparecer').toBeGreaterThan(0);
@@ -205,14 +199,14 @@ for (const id of IDENTIDADES) {
       } else {
         expect(quedan).toBe(0);
         await expect(page.getByText('No hay avisos sin leer.')).toBeVisible();
-        expect(await numeroPie(page)).toBe(0);
+        expect(await numeroCampana(page)).toBe(0);
       }
 
       // Persistió: tras recargar es lo mismo.
       await page.reload();
       await listaLista(page);
       expect(await conteoPestana(page, 'No leídas')).toBe(quedan);
-      expect(await numeroPie(page)).toBe(quedan);
+      expect(await numeroCampana(page)).toBe(quedan);
       expect((await leidasEnBase(userId)).length).toBe(antes - quedan);
     });
 
@@ -229,7 +223,7 @@ for (const id of IDENTIDADES) {
         await selectSeveridad(page).selectOption(valor);
         const n = await filas(page).count();
         suma += n;
-        for (let i = 0; i < n; i++) await expect(filas(page).nth(i).locator('.av-meta')).toContainText(rotulo);
+        for (let i = 0; i < n; i++) await expect(filas(page).nth(i).locator('.av-titulo')).toContainText(rotulo);
         if (n === 0) await expect(page.getByText('Ningún aviso coincide con los filtros.')).toBeVisible();
       }
       expect(suma, 'las severidades no suman el total').toBe(total);
@@ -269,7 +263,7 @@ for (const id of IDENTIDADES) {
       expect(silenciables, 'hace falta un aviso silenciable de este tipo para probar el apagado').toBeGreaterThan(0);
       await selectTipo(page).selectOption('todas');
       const totalAntes = await filas(page).count();
-      const pieAntes = await numeroPie(page);
+      const campanaAntes = await numeroCampana(page);
       const noLeidasAntes = await conteoPestana(page, 'No leídas');
 
       // Apagar el tipo «en la app».
@@ -286,7 +280,7 @@ for (const id of IDENTIDADES) {
       await irAPestana(page, 'Todas');
       await expect(filas(page)).toHaveCount(totalAntes - silenciables);
       expect(await conteoPestana(page, 'No leídas')).toBe(noLeidasAntes - silenciables);
-      expect(await numeroPie(page)).toBe((pieAntes ?? 0) - silenciables);
+      expect(await numeroCampana(page)).toBe((campanaAntes ?? 0) - silenciables);
       await selectTipo(page).selectOption(id.tipoSilenciable.valor);
       await expect(filas(page)).toHaveCount(fijos);
       for (let i = 0; i < fijos; i++) await expect(filas(page).nth(i)).toContainText('no se puede marcar como leído');
@@ -294,7 +288,7 @@ for (const id of IDENTIDADES) {
       // Persiste tras recargar la sesión del navegador.
       await page.reload();
       await listaLista(page);
-      expect(await numeroPie(page)).toBe((pieAntes ?? 0) - silenciables);
+      expect(await numeroCampana(page)).toBe((campanaAntes ?? 0) - silenciables);
       await page.goto(`${id.ruta}?seccion=configuracion`);
       await expect(page.getByRole('checkbox', { name: `${id.tipoSilenciable.etiqueta} · En la app` })).not.toBeChecked();
 
@@ -307,20 +301,20 @@ for (const id of IDENTIDADES) {
 
       // Horario de silencio: se guarda en la base y se relee.
       await page.goto(`${id.ruta}?seccion=configuracion`);
-      const interruptor = page.getByRole('switch', { name: /No avisar por correo ni WhatsApp/ });
+      const interruptor = page.getByRole('checkbox', { name: /No avisar por correo ni WhatsApp/ });
       await expect(interruptor).not.toBeChecked();
-      await interruptor.check({ force: true }); // la pista visual cubre al input: el clic real cae en el <label>
+      await interruptor.check();
       await page.getByLabel('Desde', { exact: true }).fill('21:30');
       await page.getByLabel('Hasta', { exact: true }).fill('06:45');
-      await page.getByRole('switch', { name: /Dejar pasar los avisos críticos/ }).uncheck({ force: true });
+      await page.getByRole('checkbox', { name: /Dejar pasar los avisos críticos/ }).uncheck();
       await page.getByRole('button', { name: 'Guardar horario' }).click();
       await expect(page.getByText('Horario guardado.')).toBeVisible();
       await expect.poll(() => silencioEnBase(userId)).toMatchObject({ activo: true, permite_criticos: false, desde: expect.stringMatching(/^21:30/), hasta: expect.stringMatching(/^06:45/) });
       await page.reload();
-      await expect(page.getByRole('switch', { name: /No avisar por correo ni WhatsApp/ })).toBeChecked();
+      await expect(page.getByRole('checkbox', { name: /No avisar por correo ni WhatsApp/ })).toBeChecked();
       await expect(page.getByLabel('Desde', { exact: true })).toHaveValue('21:30');
       await expect(page.getByLabel('Hasta', { exact: true })).toHaveValue('06:45');
-      await expect(page.getByRole('switch', { name: /Dejar pasar los avisos críticos/ })).not.toBeChecked();
+      await expect(page.getByRole('checkbox', { name: /Dejar pasar los avisos críticos/ })).not.toBeChecked();
 
       // Un horario vacío (desde = hasta) se rechaza y lo dice.
       await page.getByLabel('Hasta', { exact: true }).fill('21:30');
@@ -331,19 +325,19 @@ for (const id of IDENTIDADES) {
 
     test('(g2) las casillas de la matriz caen bajo la cabecera de su columna', async ({ page }) => {
       await page.goto(`${id.ruta}?seccion=configuracion`);
-      const cabeceras = page.locator('#contenido-principal table thead th');
+      const cabeceras = page.getByRole('table', { name: 'Qué avisos recibir' }).locator('thead th');
       await expect(cabeceras).toHaveCount(4);
       const centros: number[] = [];
       for (let c = 1; c < 4; c++) {
         const b = (await cabeceras.nth(c).boundingBox())!;
         centros.push(b.x + b.width / 2);
       }
-      const filasMatriz = page.locator('#contenido-principal table tbody tr');
+      const filasMatriz = page.getByRole('table', { name: 'Qué avisos recibir' }).locator('tbody tr');
       const n = await filasMatriz.count();
       expect(n).toBeGreaterThan(0);
       for (let r = 0; r < n; r++) {
         for (let c = 0; c < 3; c++) {
-          const caja = (await filasMatriz.nth(r).locator('td').nth(c).locator('input[type="checkbox"]').boundingBox())!;
+          const caja = (await filasMatriz.nth(r).getByRole('checkbox').nth(c).boundingBox())!;
           expect(Math.abs(caja.x + caja.width / 2 - centros[c]), `fila ${r}, columna ${c + 1}: la casilla no cae bajo su cabecera`).toBeLessThanOrEqual(6);
         }
       }
@@ -363,11 +357,10 @@ for (const id of IDENTIDADES) {
       // Y desde la pantalla se llega a la otra sección (acción de la cabecera) y se vuelve.
       await page.goto(id.ruta);
       await listaLista(page);
-      // `.first()`: la acción de la cabecera es la primera; en v1 (caché de `tenant_ui` de 30 s tras fijarlo a v2) el cambio de sección repite el mismo enlace.
-      await page.getByRole('main').getByRole('link', { name: /^(Configuración|Configurar avisos)$/ }).first().click();
+      await page.getByRole('main').getByRole('link', { name: 'Configurar avisos', exact: true }).click();
       await expect(page).toHaveURL(/seccion=configuracion/);
       await expect(page.getByRole('button', { name: 'Guardar horario' })).toBeVisible();
-      await page.getByRole('main').getByRole('link', { name: 'Avisos', exact: true }).first().click();
+      await page.getByRole('main').getByRole('link', { name: 'Avisos', exact: true }).click();
       await listaLista(page);
     });
 
@@ -377,7 +370,7 @@ for (const id of IDENTIDADES) {
       await page.goto(`${id.ruta}?seccion=configuracion`);
       await expect(page.getByRole('button', { name: 'Guardar horario' })).toBeVisible();
       await page.goto(id.otraPantalla);
-      await numeroPie(page);
+      await numeroCampana(page);
     });
   });
 }
@@ -391,10 +384,10 @@ test.describe('avisos · aislamiento (h)', () => {
       const page = await ctx.newPage();
       await esperarAviso(page, ruta, /comprobantes? lleg/i);
       const ts = await titulos(page);
-      const pie = await numeroPie(page);
+      const campana = await numeroCampana(page);
       const noLeidas = await conteoPestana(page, 'No leídas');
       await ctx.close();
-      return { ts, pie, noLeidas };
+      return { ts, campana, noLeidas };
     };
     const duena = await lectura(ESTADOS.duena, '/dashboard/notificaciones');
     const intrusa = await lectura(ESTADOS.intrusa, '/dashboard/notificaciones');
@@ -407,9 +400,9 @@ test.describe('avisos · aislamiento (h)', () => {
     expect(duena.ts.join(' | ')).not.toMatch(/1 comprobante llegó/);
     // Nadie del cliente ve cosas de la consola (ARCO, SLA, crons, costos de IA, flotas).
     for (const lista of [duena.ts, intrusa.ts]) expect(lista.join(' | ')).not.toMatch(/\bARCO\b|\bSLA\b|\bcrons?\b|costo de IA|proveedor de IA|Solicitudes|Tickets? de soporte/i);
-    // El pie de cada quien es el de SU bandeja.
-    expect(duena.pie).toBe(duena.noLeidas);
-    expect(intrusa.pie).toBe(intrusa.noLeidas);
+    // La campana de cada quien es la de SU bandeja.
+    expect(duena.campana).toBe(duena.noLeidas);
+    expect(intrusa.campana).toBe(intrusa.noLeidas);
     expect(duena.noLeidas).not.toBe(intrusa.noLeidas);
   });
 
@@ -422,16 +415,15 @@ test.describe('avisos · aislamiento (h)', () => {
     await ctx.close();
   });
 
-  test('«Ver como» del superadmin muestra los avisos de ESA flota y el pie no trae el conteo de otra', async ({ browser }) => {
+  test('«Ver como» del superadmin muestra los avisos de ESA flota y la campana no trae el conteo de otra', async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: ESTADOS.superadmin, baseURL: process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000' });
     const page = await ctx.newPage();
     await esperarAviso(page, `/dashboard/notificaciones?tenant=${TENANT_B}`, /comprobantes? lleg/i);
     const ts = (await titulos(page)).join(' | ');
     expect(ts).toMatch(/1 comprobante llegó sin viaje/);
     expect(ts).not.toMatch(/2 comprobantes|escalado|ARCO/);
-    // El pie del panel con «ver como» no lleva cifra (o, si la lleva, es la de la flota que se mira, nunca la de otra).
-    const etiqueta = (await page.locator('a.rv-ps-avisos').first().getAttribute('aria-label')) ?? '';
-    expect(etiqueta).not.toMatch(/\b[2-9]\d* pendientes/);
+    // La campana del panel con «ver como» no lleva cifra: sería la de otra flota.
+    expect(await numeroCampana(page)).toBe(0);
     // Y con la flota A se ven SUS avisos, no los de B.
     await esperarAviso(page, `/dashboard/notificaciones?tenant=${TENANT_A}`, /comprobantes? lleg/i);
     const ta = (await titulos(page)).join(' | ');

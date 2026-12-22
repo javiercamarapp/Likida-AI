@@ -1,60 +1,73 @@
-import { uniformes } from '@/app/admin/cifras-uniformes';
 import type { Metadata } from 'next';
-import { leerONull } from '@/lib/observability/leer_o_null';
-import type { ReactNode } from 'react';
 import { revalidatePath } from 'next/cache';
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import {
   bandejaPendiente, aprobadasSinEnviar, ultimasResueltas,
   rebotesRecientes, correosSuprimidos,
   aprobarPieza, rechazarPieza, enviarPiezaPorCorreo, liberarEnvioAmbiguo,
-  type PiezaEnCola,
 } from '@/lib/likida/agentes/cola';
-import { mensajeDeFalla } from '../mensaje-falla';
+import { contarVencidas, DIAS_VENCIDA_POR_OMISION, vaciarVencidas, leerResumenBandeja, normalizarParametros } from '@/lib/admin/cola-aprobacion';
+import { conteoDeFuente, getBandejaEscalaciones, type BandejaEscalaciones, type FuenteEscalacion } from '@/lib/admin/escalaciones';
 import { fechaHoraMx } from '@/lib/formato';
-import {
-  contarVencidas, vaciarVencidas, leerResumenBandeja, normalizarParametros,
-} from '@/lib/admin/cola-aprobacion';
+import { getT } from '@/lib/i18n/servidor';
 import { ahoraMs } from '@/lib/saludo';
-import { StatusChip, Tarjeta } from '../../ui-v2/componentes';
-import { EsqueletoTablaMaestra } from '../../ui-v2/esqueletos';
+import { BotonEnlace, Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
+import { mensajeDeFalla } from '../mensaje-falla';
+import { BotonCapa } from '../bo/capas-bo';
+import { CifraBo } from '../bo/cifra-bo';
+import { conParams, PestanasBo, uno, type ParamsPagina } from '../bo/piezas-bo';
 import { FormaPieza, FormaEnvio, FormaLiberarAmbiguo, type ResultadoPieza } from './forma-pieza';
 import { RebotesYBajas } from './rebotes';
 import { LimpiezaLote, type ResultadoConteo, type ResultadoVaciado } from './lote';
-import { BarraVistasAprobaciones, PanelesAprobaciones, ProveedorVistas, type VistaAprobaciones } from './vistas';
 import { leerEsperadas, leerParametrosLote } from './lote-parametros';
-import '../bandeja.css';
+import '../bo/bo.css';
 
-import { getT } from '@/lib/i18n/servidor';
 export const dynamic = 'force-dynamic';
 
-const VISTAS: readonly VistaAprobaciones[] = ['aprobar', 'enviar', 'historial'];
+const BASE = '/admin/aprobaciones';
 
-export default async function PaginaAprobaciones({ searchParams }: { searchParams: Promise<{ vista?: string }> }) {
+/** Las escalaciones abiertas de todas las fuentes; sin dato si alguna no se pudo leer (nunca una suma a medias). */
+function escalacionesAbiertas(b: BandejaEscalaciones | null): number | null {
+  if (!b) return null;
+  let suma = 0;
+  for (const f of Object.keys(b.fuentes) as FuenteEscalacion[]) {
+    const c = b.fuentes[f].error === null ? conteoDeFuente(f, b.conteos) : null;
+    if (c === null) return null;
+    suma += c;
+  }
+  return suma;
+}
+
+/**
+ * Bandeja · Por decidir (prototipo `bo-aprobaciones`): lo que los agentes redactaron y no sale sin una persona. Tres listas en una sola página:
+ * pendientes, aprobadas por enviar (el envío es OTRO clic, con su candado contra el doble clic) e historial. «Monto por aprobar» del prototipo
+ * no existe: la cola es de correos y mensajes, no de dinero.
+ */
+export default async function PaginaAprobaciones({ searchParams }: { searchParams: Promise<ParamsPagina> }) {
   const { t } = await getT('admin_inicio');
   const { t: td } = await getT('admin_dinero');
+  const { t: tb } = await getT('admin_bo');
   await requireSuperadmin();
   const sp = (await searchParams) ?? {};
-  const inicial: VistaAprobaciones = VISTAS.find((v) => v === sp.vista) ?? 'aprobar';
+  const ahora = ahoraMs();
 
-  // Cada lectura cae POR SU LADO: la urgente caída no esconde la normal ni
-  // al revés, y "no se pudo leer" jamás se pinta como "no hay nada".
-  const [urgente, normal, porEnviar, resueltas, rebotes, suprimidos, estadoBandeja] = await Promise.all([
-    bandejaPendiente('urgente').then((p) => ({ ok: p as PiezaEnCola[] | null, error: null as string | null })).catch((e) => ({ ok: null, error: String(e instanceof Error ? e.message : e) })),
-    bandejaPendiente('normal').then((p) => ({ ok: p as PiezaEnCola[] | null, error: null as string | null })).catch((e) => ({ ok: null, error: String(e instanceof Error ? e.message : e) })),
+  // Cada lectura cae POR SU LADO: la urgente caída no esconde la normal ni al revés, y «no se pudo leer» jamás se pinta como «no hay nada».
+  const [urgente, normal, porEnviar, resueltas, rebotes, suprimidos, estadoBandeja, vencidas, escalaciones] = await Promise.all([
+    leerONull('admin.aprobaciones.sin_urgentes', bandejaPendiente('urgente')),
+    leerONull('admin.aprobaciones.sin_normales', bandejaPendiente('normal')),
     leerONull('admin.aprobaciones.sin_por_enviar', aprobadasSinEnviar()),
     leerONull('admin.aprobaciones.sin_resueltas', ultimasResueltas(8)),
-    // `null` = no se pudo leer, y la sección lo DICE. Aplastarlo a lista
-    // vacía diría «no hay rebotes», que es la conclusión tranquilizadora
-    // que hace que nadie vuelva a mirar.
     leerONull('admin.aprobaciones.sin_rebotes', rebotesRecientes(15)),
     leerONull('admin.aprobaciones.sin_suprimidos', correosSuprimidos(25)),
-    leerResumenBandeja(ahoraMs()),
+    leerResumenBandeja(ahora),
+    leerONull('admin.aprobaciones.sin_vencidas', contarVencidas({ dias: DIAS_VENCIDA_POR_OMISION })),
+    leerONull('admin.aprobaciones.sin_escalaciones', getBandejaEscalaciones(ahora)),
   ]);
 
   async function accionResolver(_previo: ResultadoPieza, fd: FormData): Promise<ResultadoPieza> {
     'use server';
-  const { t } = await getT('admin_inicio');
+    const { t } = await getT('admin_inicio');
     const s = await requireSuperadmin();
     const id = String(fd.get('pieza') ?? '');
     const operacion = String(fd.get('operacion') ?? '');
@@ -83,7 +96,7 @@ export default async function PaginaAprobaciones({ searchParams }: { searchParam
 
   async function accionEnviar(_previo: ResultadoPieza, fd: FormData): Promise<ResultadoPieza> {
     'use server';
-  const { t } = await getT('admin_inicio');
+    const { t } = await getT('admin_inicio');
     const s = await requireSuperadmin();
     try {
       const r = await enviarPiezaPorCorreo(String(fd.get('pieza') ?? ''), s.userId);
@@ -98,7 +111,7 @@ export default async function PaginaAprobaciones({ searchParams }: { searchParam
   // afirma que verificó en Resend que el correo NO salió.
   async function accionLiberar(_previo: ResultadoPieza, fd: FormData): Promise<ResultadoPieza> {
     'use server';
-  const { t } = await getT('admin_inicio');
+    const { t } = await getT('admin_inicio');
     const s = await requireSuperadmin();
     try {
       const r = await liberarEnvioAmbiguo(String(fd.get('pieza') ?? ''), s.userId);
@@ -130,7 +143,7 @@ export default async function PaginaAprobaciones({ searchParams }: { searchParam
 
   async function accionVaciarLote(_previo: ResultadoVaciado, fd: FormData): Promise<ResultadoVaciado> {
     'use server';
-  const { t } = await getT('admin_inicio');
+    const { t } = await getT('admin_inicio');
     const s = await requireSuperadmin();
     try {
       const params = leerParametrosLote(fd);
@@ -152,136 +165,100 @@ export default async function PaginaAprobaciones({ searchParams }: { searchParam
     }
   }
 
-  const decidir = urgente.ok !== null && normal.ok !== null ? urgente.ok.length + normal.ok.length : null;
-
-  // UNA sola tarjeta «Por decidir» (Rovaq): las dos colas son subsecciones y un único vacío cuando ninguna tiene piezas.
-  function grupo(titulo: string, r: { ok: PiezaEnCola[] | null; error: string | null }, vacioTexto: string, extra?: ReactNode) {
-    return (
-      <section className="bj-grupo" aria-label={titulo}>
-        <div className="bj-grupo__cab">
-          <h3 className="bj-grupo__titulo">{titulo}</h3>
-          {extra}
-        </div>
-        {r.error !== null
-          ? <p className="bj-grupo__nota" data-tono="bad">{t('aprobaciones.no_se_pudo_leer')}</p>
-          : r.ok !== null && r.ok.length === 0
-            ? <p className="bj-grupo__nota">{vacioTexto}</p>
-            : <div className="bj-cola">{r.ok?.map((p) => <FormaPieza key={p.id} pieza={p} accion={accionResolver} />)}</div>}
-      </section>
-    );
-  }
-  const ambasVacias = urgente.ok !== null && normal.ok !== null && urgente.ok.length === 0 && normal.ok.length === 0;
-
-  const porAprobar = (
-    <>
-      <Tarjeta
-        titulo={t('aprobaciones.kpi_por_decidir')}
-        estado={ambasVacias ? 'vacio' : 'ok'}
-        mensaje={t('aprobaciones.nada_pendiente')}
-      >
-        <div className="bj-grupos">
-          {grupo(t('aprobaciones.urgente_respuesta_a_ads'), urgente, t('aprobaciones.nada_urgente_esperando'), <StatusChip tono="warn">{t('aprobaciones.sla_en_minutos')}</StatusChip>)}
-          {grupo(t('aprobaciones.normal_prospeccion_y_contenido'), normal, t('aprobaciones.nada_pendiente'))}
-        </div>
-      </Tarjeta>
-      <LimpiezaLote contar={accionContarLote} vaciar={accionVaciarLote} bandeja={estadoBandeja} />
-    </>
-  );
-
-  // ── LA COLA DE SALIDA: aprobada ≠ enviada ────────────────────────────────
-  // El envío es un click APARTE con claim anti-doble-click, y sale la versión final (la edición humana manda). Resend ACEPTA ≠ el
-  // prospecto RECIBIÓ — el id del proveedor es la prueba de salida; delivery/bounce es la capa siguiente, declarada.
-  const paraEnviar = (
-    <Tarjeta
-      titulo={t('aprobaciones.aprobadas_por_enviar_2')}
-      estado={porEnviar === null ? 'error' : porEnviar.length === 0 ? 'vacio' : 'ok'}
-      mensaje={porEnviar === null ? t('aprobaciones.no_se_pudo_leer_2') : t('aprobaciones.nada_aprobado_esperando_envio')}
-    >
-      <div className="bj-cola">
-        {porEnviar?.map((p) => <FormaEnvio key={p.id} pieza={p} accion={accionEnviar} />)}
-      </div>
-    </Tarjeta>
-  );
-
-  const historial = (
-    <>
-      <Tarjeta
-        titulo={t('aprobaciones.ultimas_resueltas')}
-        estado={resueltas === null ? 'error' : resueltas.length === 0 ? 'vacio' : 'ok'}
-        mensaje={resueltas === null ? t('aprobaciones.no_se_pudo_leer_3') : t('aprobaciones.aun_no_se_resuelve')}
-      >
-        <div className="bj-cola">
-          {resueltas?.map((p) => (
-            <div key={p.id} className="bj-item__fila">
-              <StatusChip tono={p.estado === 'aprobado' ? 'ok' : 'bad'}>
-                {p.estado === 'aprobado' ? (p.cuerpoFinal ? t('aprobaciones.aprobada_con_edicion') : t('aprobaciones.aprobada')) : td('neg5.ap_rechazada')}
-              </StatusChip>
-              <span>{p.titulo}</span>
-              <span className="bj-item__meta">{p.agente}</span>
-              {p.resueltoPorEmail && <span className="bj-item__meta">{td('neg5.ap_por', { email: p.resueltoPorEmail })}</span>}
-              {p.enviadoEn && (
-                p.providerMessageId
-                  ? <span className="bj-sub" data-tono="ok">{td('neg5.ap_enviada_el', { fecha: fechaHoraMx(p.enviadoEn) })}</span>
-                  // La inconsistencia VISIBLE: enviada estampada sin prueba del proveedor (el proceso murió entre envío y guardado).
-                  : <span className="bj-sub" data-tono="warn">{t('aprobaciones.enviada_sin_prueba_del')}</span>
-              )}
-              {/* A36-R11-01: el motivo («AMBIGUO… verificar en Resend») se ve también con enviado_en puesto, y hay salida:
-                  confirmar que NO salió y reintentar. */}
-              {p.enviadoEn && !p.providerMessageId && p.envioError && (
-                <span className="bj-sub" data-tono="warn">{p.envioError}</span>
-              )}
-              {p.enviadoEn && !p.providerMessageId && p.envioError?.startsWith('AMBIGUO') && (
-                <FormaLiberarAmbiguo pieza={p} accion={accionLiberar} />
-              )}
-              {!p.enviadoEn && p.envioError && <span className="bj-sub" data-tono="bad">{t('aprobaciones.envio_fallo_reintentable')}</span>}
-            </div>
-          ))}
-        </div>
-      </Tarjeta>
-      {/* REBOTES Y QUEJAS: el webhook de Resend (0124) llevaba meses escribiendo `entrega_estado` y llenando `correo_suprimido` (0217)
-          y NINGÚN .tsx lo pintaba. Aquí porque es la misma tabla, el mismo operador y la misma sesión: quien aprueba lo que sale es
-          quien tiene que ver qué no llegó. Sin botón de «reactivar»: suprimir es para siempre (0217). */}
-      <RebotesYBajas rebotes={rebotes} suprimidos={suprimidos} t={t} />
-    </>
-  );
-
-  // Fase 4f: las pestañas ya no llevan contador — «Por decidir» y «Por enviar» se cuentan una sola vez, en la fila de cifras.
-  const conteos = { aprobar: null, enviar: null };
+  const leidas = [...(urgente ?? []), ...(normal ?? [])];
+  const completa = urgente !== null && normal !== null;
+  // El total exacto lo cuenta la base; si solo falló ese conteo, vale el de las listas (que vienen acotadas) cuando se leyeron las dos.
+  const pendientes = estadoBandeja?.pendientes ?? (completa ? leidas.length : null);
+  const tipos = [...new Set(leidas.map((p) => p.tipo))].sort();
+  const tipo = tipos.includes(uno(sp.tipo)) ? uno(sp.tipo) : null;
+  const visibles = tipo ? leidas.filter((p) => p.tipo === tipo) : leidas;
+  const abiertas = escalacionesAbiertas(escalaciones);
+  const sd = tb('comun.sin_dato');
+  const noLeido = tb('comun.no_se_pudo_leer');
 
   return (
-    <ProveedorVistas inicial={inicial}>
-    <EsqueletoTablaMaestra
-      filtros={<BarraVistasAprobaciones conteos={conteos} />}
-      titulo={t('aprobaciones.aprobaciones')}
-      apoyo={decidir === null ? t('aprobaciones.lo_que_los_agentes') : decidir === 0 ? t('f4f.ap_frase_nada') : decidir === 1 ? t('f4f.ap_frase_uno') : t('f4f.ap_frase', { n: decidir })}
-      etiquetaCifras={t('aprobaciones.kpi_etiqueta')}
-      cifras={uniformes([
-        decidir === null
-          ? { etiqueta: t('aprobaciones.kpi_por_decidir'), valor: null, estado: 'error', reintentar: true }
-          : {
-            etiqueta: t('aprobaciones.kpi_por_decidir'), valor: decidir, formato: 'entero',
-            segmentos: [{ etiqueta: t('aprobaciones.kpi_urgentes'), valor: urgente.ok!.length }, { etiqueta: t('aprobaciones.kpi_normales'), valor: normal.ok!.length }],
-            tono: urgente.ok!.length > 0 ? 'warn' : undefined,
-            nota: urgente.ok!.length > 0 ? t('aprobaciones.kpi_n_urgentes', { n: urgente.ok!.length }) : undefined,
-          },
-        porEnviar === null
-          ? { etiqueta: t('aprobaciones.kpi_por_enviar'), valor: null, estado: 'error', reintentar: true }
-          : { etiqueta: t('aprobaciones.kpi_por_enviar'), valor: porEnviar.length, formato: 'entero' },
-        estadoBandeja === null || estadoBandeja === undefined || estadoBandeja.diasMasVieja === null
-          ? { etiqueta: t('aprobaciones.kpi_mas_vieja'), valor: null, estado: estadoBandeja ? 'vacio' : 'error', reintentar: true, mensaje: estadoBandeja ? t('aprobaciones.kpi_sin_pendientes') : undefined }
-          : { etiqueta: t('aprobaciones.kpi_mas_vieja'), valor: t('aprobaciones.kpi_dias', { n: Math.floor(estadoBandeja.diasMasVieja) }), tono: estadoBandeja.diasMasVieja >= estadoBandeja.diasVencimiento ? 'warn' : undefined },
-        estadoBandeja === null || estadoBandeja === undefined
-          ? { etiqueta: t('aprobaciones.kpi_bandeja'), valor: null, estado: 'error', reintentar: true }
-          : { etiqueta: t('aprobaciones.kpi_bandeja'), valor: estadoBandeja.frenaAlRunner ? t('aprobaciones.kpi_frena') : t('aprobaciones.kpi_libre'), tono: estadoBandeja.frenaAlRunner ? 'bad' : 'ok' },
-      ])}
-    >
-      <PanelesAprobaciones conteos={conteos} porAprobar={porAprobar} porEnviar={paraEnviar} historial={historial} />
-    </EsqueletoTablaMaestra>
-    </ProveedorVistas>
+    <>
+      <EncabezadoPagina
+        titulo={tb('ban.titulo')} sub={tb('ban.sub')}
+        acciones={(
+          <>
+            <BotonCapa texto={tb('ban.rebotes')} titulo={tb('ban.rebotes')} tipo="cajon" icono="mail"><RebotesYBajas rebotes={rebotes} suprimidos={suprimidos} t={t} /></BotonCapa>
+            <BotonCapa texto={tb('ban.vaciar')} titulo={tb('ban.vaciar')} icono="trash" ancho={560}>
+              <LimpiezaLote contar={accionContarLote} vaciar={accionVaciarLote} bandeja={estadoBandeja ?? null} />
+            </BotonCapa>
+          </>
+        )}
+      />
+      <PestanasBo grupo="bandeja" activa={BASE} conteos={{ [BASE]: pendientes, '/admin/escalaciones': abiertas }} t={tb} />
+
+      <FilaKpi columnas={3}>
+        <Kpi tono="dark" etiqueta={tb('ban.pendientes')} valor={<CifraBo valor={pendientes} sinDato={sd} />}
+          sub={pendientes === null ? noLeido : urgente?.length ? t('aprobaciones.kpi_n_urgentes', { n: urgente.length }) : tb('ban.pendientes_sub')} />
+        <Kpi etiqueta={tb('ban.vencidas')} valor={<CifraBo valor={vencidas?.vencidas} sinDato={sd} />} sub={vencidas ? tb('ban.vencidas_sub', { n: DIAS_VENCIDA_POR_OMISION }) : noLeido} />
+        <Kpi etiqueta={tb('ban.escalaciones')} valor={<CifraBo valor={abiertas} sinDato={sd} />} sub={abiertas === null ? noLeido : tb('ban.escalaciones_sub')} href="/admin/escalaciones" />
+      </FilaKpi>
+
+      {estadoBandeja?.frenaAlRunner ? (
+        <div className="card soft mt" role="alert"><div className="card-b row"><Insignia tono="alerta">{tb('ban.frena')}</Insignia><span className="muted sp">{tb('ban.frena_sub')}</span></div></div>
+      ) : null}
+
+      {tipos.length > 1 ? (
+        <div className="toolbar mt">
+          <Chips etiqueta={tb('comun.filtros')} items={[
+            { href: conParams(BASE, sp, { tipo: null }), nombre: tb('comun.todas'), activo: tipo === null },
+            ...tipos.map((x) => ({ href: conParams(BASE, sp, { tipo: x }), nombre: x, activo: tipo === x })),
+          ]} />
+        </div>
+      ) : null}
+
+      <h2 className="bo-h2">{tb('ban.pendientes')}{pendientes ? <Insignia tono="contador">{pendientes}</Insignia> : null}</h2>
+      {!completa ? (
+        <div className="card soft mb" role="alert"><div className="card-b row"><Insignia tono="critico">{noLeido}</Insignia><span className="muted sp">{t('aprobaciones.no_se_pudo_leer')}</span><BotonEnlace href={BASE} tam="sm" icono="refresh">{tb('comun.reintentar')}</BotonEnlace></div></div>
+      ) : null}
+      {visibles.length > 0
+        ? <Rejilla cols="g2">{visibles.map((p) => <FormaPieza key={p.id} pieza={p} accion={accionResolver} />)}</Rejilla>
+        : completa ? <Tarjeta><Vacio titulo={tb('ban.nada')} sub={tb('ban.nada_sub')} icono="checkc" /></Tarjeta> : null}
+
+      {/* LA COLA DE SALIDA: aprobada no es enviada. Sale la versión final, y que Resend acepte no quiere decir que el prospecto recibió. */}
+      {porEnviar === null ? (
+        <><h2 className="bo-h2">{tb('ban.por_enviar')}</h2><Tarjeta><Vacio titulo={t('aprobaciones.no_se_pudo_leer_2')} icono="alert" /></Tarjeta></>
+      ) : porEnviar.length > 0 ? (
+        <><h2 className="bo-h2">{tb('ban.por_enviar')}</h2><Rejilla cols="g2">{porEnviar.map((p) => <FormaEnvio key={p.id} pieza={p} accion={accionEnviar} />)}</Rejilla></>
+      ) : null}
+
+      <h2 className="bo-h2">{tb('ban.historial')}</h2>
+      <Tarjeta variante="flush" etiqueta={tb('ban.historial')}>
+        {resueltas === null ? <Vacio titulo={t('aprobaciones.no_se_pudo_leer_3')} icono="alert" /> : (
+          <Tabla
+            etiqueta={tb('ban.historial')}
+            columnas={[{ titulo: tb('ban.col_fecha') }, { titulo: tb('ban.col_tipo') }, { titulo: tb('ban.col_asunto') }, { titulo: tb('ban.col_decision') }]}
+            vacio={{ titulo: tb('ban.sin_historial'), icono: 'clock' }}
+            filas={resueltas.map((p) => ({
+              clave: p.id,
+              celdas: [
+                fechaHoraMx(p.creadoEn), p.tipo,
+                <span key="a">{p.titulo}{p.resueltoPorEmail ? <span className="muted sm"> · {td('neg5.ap_por', { email: p.resueltoPorEmail })}</span> : null}</span>,
+                <span key="d">
+                  <Insignia tono={p.estado === 'aprobado' ? 'ok' : 'gris'}>
+                    {p.estado === 'aprobado' ? (p.cuerpoFinal ? t('aprobaciones.aprobada_con_edicion') : t('aprobaciones.aprobada')) : td('neg5.ap_rechazada')}
+                  </Insignia>
+                  {/* La inconsistencia VISIBLE: enviada estampada sin prueba del proveedor (el proceso murió entre envío y guardado). */}
+                  {p.enviadoEn ? <span className="muted sm"> {p.providerMessageId ? td('neg5.ap_enviada_el', { fecha: fechaHoraMx(p.enviadoEn) }) : t('aprobaciones.enviada_sin_prueba_del')}</span> : null}
+                  {/* A36-R11-01: el motivo («AMBIGUO… verificar en Resend») se ve también con enviado_en puesto, y hay salida. */}
+                  {p.enviadoEn && !p.providerMessageId && p.envioError ? <span className="muted sm"> {p.envioError}</span> : null}
+                  {p.enviadoEn && !p.providerMessageId && p.envioError?.startsWith('AMBIGUO') ? <FormaLiberarAmbiguo pieza={p} accion={accionLiberar} /> : null}
+                  {!p.enviadoEn && p.envioError ? <span className="muted sm"> {t('aprobaciones.envio_fallo_reintentable')}</span> : null}
+                </span>,
+              ],
+            }))}
+          />
+        )}
+      </Tarjeta>
+    </>
   );
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getT('admin_inicio');
-  return { title: t('aprobaciones.aprobaciones') };
+  const { t } = await getT('admin_bo');
+  return { title: t('ban.titulo') };
 }

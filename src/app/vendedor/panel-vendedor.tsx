@@ -1,20 +1,20 @@
 import { revalidatePath } from 'next/cache';
-import { BadgePercent, Inbox } from 'lucide-react';
 import { getT } from '@/lib/i18n/servidor';
 import { getSessionTenant } from '@/lib/auth/session';
 import { veredictoMfaDeSesion } from '@/lib/auth/superadmin-mfa';
 import { MSG_MFA_SUPERADMIN } from '@/lib/auth/mfa';
 import {
   ESTADOS_PROSPECTO, ESTADOS_VIVOS, TRANSICIONES_PROSPECTO,
-  conteosVacios, normalizarEstadoProspecto, reglaComision,
+  COMISION_PRIMER_MES, COMISION_RECURRENTE, conteosVacios, normalizarEstadoProspecto,
   listarProspectos, listarVendedores, cambiarEstadoProspecto, actualizarNotasProspecto,
   type ProspectoRow, type VendedorRow,
 } from '@/lib/likida/vendedores';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { anotarAccionVendedor, type AccionRegistrada } from '@/lib/likida/vendedores_registro';
-import { Tarjeta, Icono, Aviso } from '../ui-v2/componentes';
-import { EsqueletoPortada } from '../ui-v2/esqueletos';
-import { TableroProspectos, type ColumnaTablero, type ResultadoAccion } from '../admin/vendedores/tablero';
+import { numero, porcentaje } from '@/lib/formato';
+import { EncabezadoPagina, FilaKpi, Kpi, Pila, Rejilla, Tarjeta, Vacio } from '../ui-proto/piezas';
+import { CifraBo } from '../admin/bo/cifra-bo';
+import { TableroProspectos, type ColumnaTablero, type ResultadoAccion } from './tablero';
 
 const RUTA = '/vendedor';
 
@@ -92,7 +92,7 @@ export async function PanelVendedor({
   pag?: string;
 }) {
   const esVendedor = rol === 'vendedor';
-  const { t: tu } = await getT('ui_comun');
+  const { t: tu, idioma } = await getT('ui_comun');
 
   // El vendedor ve SU cartera (filtro por el userId de SESIÓN, en SQL); el
   // superadmin ve todo y además resuelve nombres para las tarjetas.
@@ -151,13 +151,13 @@ export async function PanelVendedor({
         mas: restantes > 0
           ? {
             href: `${RUTA}?col=${e.valor}&pag=${esta ? pagina + 1 : 2}`,
-            etiqueta: tu('vend.mas_etapa', { restantes, ver: Math.min(TOPE_COLUMNA, restantes) }),
+            etiqueta: tu('vend.mas_etapa', { restantes: numero(restantes, idioma), ver: Math.min(TOPE_COLUMNA, restantes) }),
           }
           : null,
         menos: esta && pagina > 1
           ? {
             href: pagina === 2 ? RUTA : `${RUTA}?col=${e.valor}&pag=${pagina - 1}`,
-            etiqueta: 'Ver los anteriores',
+            etiqueta: tu('vend.anteriores'),
           }
           : null,
         tarjetas: en.slice(desde, hasta).map((p) => ({
@@ -176,62 +176,45 @@ export async function PanelVendedor({
     });
   }
   const vivos = ESTADOS_VIVOS.reduce((sum, e) => sum + totales[e], 0);
-  const comision = reglaComision();
-
   const { t: tv } = await getT('resto');
-  const cifras = prospectos === null ? undefined : [
-    // Sin icono en el rótulo (la celda ya lleva su punto de procedencia): solo rótulo, cifra y una nota que dice qué cuenta.
-    { etiqueta: esVendedor ? 'Mi cartera viva' : 'Cartera viva (todos)', valor: vivos, formato: 'entero' as const, nota: tv('e26b.vend_vivos_nota') },
-    { etiqueta: esVendedor ? 'Mis ganados' : 'Ganados (todos)', valor: totales.won, formato: 'entero' as const, nota: tv('e26b.vend_ganados_nota') },
-    { etiqueta: 'Propuesta o piloto', valor: totales.proposal + totales.pilot, formato: 'entero' as const, nota: tv('e26b.vend_propuesta_nota') },
-  ];
+  const sinDato = tu('vend.sin_dato');
+  const cifra = (valor: number, ayuda: string) => <CifraBo valor={prospectos === null ? null : valor} ayuda={ayuda} sinDato={sinDato} />;
 
   return (
-    <EsqueletoPortada
-      area={tv('r4.vend_area')} apoyo={tv('r4.vend_apoyo')}
-      titulo={esVendedor ? tu('vend.mis_prospectos') : tu('vend.prospectos_soporte')}
-      cifras={cifras} etiquetaCifras={esVendedor ? tu('vend.mi_cartera') : tu('vend.cartera_todos')}
-    >
-      {prospectos === null ? (
-        <Aviso tono="error">
-          {tu('vend.no_cargo')}
-        </Aviso>
-      ) : (
-        <>
-          {/* La regla de comisión, con su aclaración pegada: 50/20 es la regla pactada; el dinero sale de cobros reales, hoy $0. */}
-          <Tarjeta titulo={tu('vend.tu_comision')}>
-            <div className="vnd-comision">
-              <Icono icono={BadgePercent} tam={16} />
-              <div>
-                <p className="vnd-comision__regla">{comision.primerMes}</p>
-                <p className="vnd-comision__regla">{comision.recurrente}</p>
-                <p className="vnd-comision__nota">
-                  {tu('vend.falta_calculo')}
-                </p>
-              </div>
-            </div>
-          </Tarjeta>
-
-          <Tarjeta titulo={esVendedor ? tu('vend.tu_tablero') : tu('vend.tablero_completo')}
-            estado={prospectos.length === 0 ? 'vacio' : 'ok'}
-            mensaje={tu('vend.sin_asignados')}
-            detalle={tu('vend.sin_asignados_detalle')}
-            iconoVacio={Inbox}>
-            {columnas !== null && (
+    <>
+      <EncabezadoPagina titulo={esVendedor ? tu('vend.mis_prospectos') : tu('vend.prospectos_soporte')} sub={esVendedor ? tu('vend.sub') : tu('vend.sub_soporte')} />
+      <Pila>
+        <FilaKpi columnas={3}>
+          <Kpi etiqueta={esVendedor ? tu('vend.vivos') : tu('vend.vivos_todos')} valor={cifra(vivos, tv('e26b.vend_vivos_nota'))} sub={tv('e26b.vend_vivos_nota')} />
+          <Kpi etiqueta={tu('vend.propuesta')} valor={cifra(totales.proposal + totales.pilot, tv('e26b.vend_propuesta_nota'))} sub={tv('e26b.vend_propuesta_nota')} />
+          <Kpi etiqueta={esVendedor ? tu('vend.ganados') : tu('vend.ganados_todos')} valor={cifra(totales.won, tv('e26b.vend_ganados_nota'))} sub={tv('e26b.vend_ganados_nota')} />
+        </FilaKpi>
+        <Rejilla cols="g21">
+          <div>
+            {columnas === null ? (
+              // Un fallo de lectura no es una cartera vacía: se dice cuál de las dos es.
+              <Tarjeta><div role="alert"><Vacio icono="alert" titulo={tu('vend.no_cargo_t')} sub={tu('vend.no_cargo')} /></div></Tarjeta>
+            ) : (
               <TableroProspectos
                 columnas={columnas}
                 orden={ESTADOS_PROSPECTO.map((e) => e.valor)}
                 transiciones={TRANSICIONES_PROSPECTO}
                 rotulos={Object.fromEntries(ESTADOS_PROSPECTO.map((e) => [e.valor, e.rotulo]))}
-                vendedores={[]}
                 mover={accionMover}
                 guardarNota={accionNota}
                 conVendedor={!esVendedor}
               />
             )}
+          </div>
+          <Tarjeta titulo={tu('vend.tu_comision')}>
+            <p className="vnd-regla">
+              <span>{tu('vend.regla_primer', { pct: porcentaje(COMISION_PRIMER_MES * 100, 0, idioma) })}</span>
+              <span>{tu('vend.regla_recurrente', { pct: porcentaje(COMISION_RECURRENTE * 100, 0, idioma) })}</span>
+            </p>
+            <p className="muted sm mt">{tu('vend.falta_calculo')}</p>
           </Tarjeta>
-        </>
-      )}
-    </EsqueletoPortada>
+        </Rejilla>
+      </Pila>
+    </>
   );
 }

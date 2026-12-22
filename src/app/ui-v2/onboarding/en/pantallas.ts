@@ -23,16 +23,13 @@ export const PANTALLAS_EN: Readonly<Record<string, PantallaEn>> = {
       cinco_agentes: { que: 'Your five agents at a glance: what each one did and what is waiting for a person.', claveTitulo: 'One card per agent', claveTexto: 'Each card leads to its agent’s screen. There you decide what the agent cannot decide alone.' },
       encargado: { que: 'What to dispatch and chase today. Your role sees operations, without money.', claveTitulo: 'Unassigned and load per driver', claveTexto: 'Below you see unassigned trips, load per driver and recent trips. The Dispatch button creates a trip.' },
     } }),
-  '/dashboard/contador': p(
-    'Verified money and the paperwork behind it, with its basis cited.',
-    'Money and paperwork, side by side', 'Each figure comes with its receipt and its basis. If the paperwork is missing, the figure is not taken as good.'),
+  '/dashboard/agentes': p(
+    'Your agents: which are active, what they have done and what is waiting for your decision.',
+    'Each agent, with its real work', 'Open one to see its inbox and its settings. The ones marked “Coming soon” do not work in your account yet.'),
   '/dashboard/chat': p(
     'Ask about your trips and settlements in plain language. It answers with your fleet’s data.',
     'Write as you would ask a colleague', 'If the data does not exist, the answer says so. Use it to cross-check a figure before you sign it.'),
 
-  '/dashboard/arranque': p(
-    'The startup checklist for a new fleet, with the real status of each step.',
-    'Every step comes from a real signal', 'A step that could not be verified says so. There are no invented checkmarks.'),
   '/dashboard/puesta-en-marcha': p(
     'Get your operation ready so your agents work with your real data. Here you see what is missing and whose it is.',
     'Your progress, no embellishment', 'Only what is truly ready counts. If something could not be verified, it tells you instead of checking it off.',
@@ -41,9 +38,6 @@ export const PANTALLAS_EN: Readonly<Record<string, PantallaEn>> = {
     'This is where you act: create the trip with its driver, notify and nudge the driver, and add drivers.',
     'A new trip starts here', 'The driver is required. When the trip is created, the notice goes out by WhatsApp to the driver; if it fails, the trip stays and you can resend.',
     { accion: a('Create', 'a trip', 'Create the trip with its driver', 'Enter the trip and pick a driver: without one it is not created. Once created, the notice goes out by WhatsApp.') }),
-  '/dashboard/convenios': p(
-    'Each customer’s profile: gate, who to report to and documents. The driver’s instructions come from here.',
-    'One agreement per customer', 'What you load here is what the driver receives before arriving. Check that it is current.'),
   '/dashboard/viajes': p(
     'Your fleet’s trip records, browsable and filterable. Creating, assigning and notifying happen in Dispatch.',
     'The record, not the operation', 'Filter and open a trip to see its reconciliation. If you need to change it, do it in Dispatch.'),
@@ -51,9 +45,6 @@ export const PANTALLAS_EN: Readonly<Record<string, PantallaEn>> = {
     'Your roster of drivers with phone and license expiry. Without a phone on file, agents cannot message them.',
     'The phone number comes first', 'A driver without a phone gets no notices. Also check licenses about to expire.',
     { accion: a('Add', 'a driver', 'Add a driver', 'A name and phone are enough to start. You complete the license afterwards.') }),
-  '/dashboard/jornada': p(
-    'The duty-shift record required by labor law, per driver. It records and warns; it does not replace the hours logbook.',
-    'Recording is not certifying', 'Likida notes and warns. Correcting a recorded hour has legal consequences, so it stays in plain view.'),
   '/dashboard/unidades': p(
     'Your units with the expiry dates the law requires. Anything expired or about to expire shows first.',
     'Expired items go on top', 'A unit with an expired document should not leave. Check these rows before dispatching.',
@@ -64,16 +55,6 @@ export const PANTALLAS_EN: Readonly<Record<string, PantallaEn>> = {
   '/dashboard/viajes-en-vivo': p(
     'Trips in progress with their latest milestone and the truck’s position, and how old it is.',
     'Watch the age of the position', 'An old position is labeled as old. Exceptions appear so a person can handle them.'),
-  '/dashboard/carta-porte': p(
-    'For each trip in progress: whether it needs the Carta Porte complement and what is missing, split by who is responsible.',
-    'What is missing and whose it is', 'Each trip separates what your fleet declares from what the customer must give you. Ask the customer for theirs before the trip.',
-    { accion: a('Declare', 'what is missing', 'Declare what is missing on the trip', 'Enter the trip declaration here, such as the route. Let whoever knows the route do it; Likida does not guess.') }),
-  '/dashboard/carta-porte/documentos': p(
-    'The documents your customers send: the agent reads them and a person reviews and approves them side by side.',
-    'Review side by side', 'On the left the document; on the right what the agent read. Nothing is used until you approve it.'),
-  '/dashboard/emergencias': p(
-    'The tow truck, the policy and the contacts escalation uses when a driver reports and nobody answers.',
-    'Load it before you need it', 'If the directory is empty, escalation has nobody to call. Check that the phone numbers work.'),
   '/dashboard/asistencia': p(
     'Live incidents with their timeline and the intervention buttons. A person can always take over.',
     'Take over when needed', 'The agent helps the driver on the road; you see every step and can step in.'),
@@ -84,21 +65,6 @@ export const PANTALLAS_EN: Readonly<Record<string, PantallaEn>> = {
   '/dashboard/huerfanos': p(
     'Photos and receipts that arrived without a trip are kept here until someone files them. Nothing is rejected.',
     'File them under their trip', 'While they have no trip they are kept here and nothing is rejected. File each receipt under the trip it belongs to.'),
-  '/dashboard/combustible-casetas': p(
-    'The two items that weigh most in a trip, and how much of them is invoiced.',
-    'Reconciliation line by line', 'Each row is matched against the trip. Whatever does not match is flagged for you to resolve.'),
-  '/dashboard/rentabilidad': p(
-    'Real margin against what is verified, receivables and what is overdue per customer. If the data does not exist, it says so.',
-    'Missing data is not zero', 'If the data does not exist, the screen says so instead of showing a zero. Check what is missing before reading a margin.'),
-  '/dashboard/clientes': p(
-    'Who pays the freight and how much they owe, with each customer’s rates. A half-complete receivables view is never shown.',
-    'Customers, rates and trips with no revenue', 'Three blocks: the customer list, their rates and trips with no revenue entered. Missing data is stated, not filled in.'),
-  '/dashboard/cotizaciones': p(
-    'A trip’s real profit before accepting it: declared costs, measured tolls and every assumption in plain view.',
-    'Every assumption is visible', 'The quote separates what is measured from what is declared. Change an assumption and you will see how the profit moves.'),
-  '/dashboard/facturacion': p(
-    'Issued invoices, their payments and settled trips awaiting invoicing. If data is missing, it says so; a zero is never shown.',
-    'What you invoiced and what you are owed', 'On top, what you invoiced and what you are owed; below, the settled trips nobody invoiced.'),
   '/dashboard/timbrado': p(
     'This is where the CFDI with the Carta Porte complement is issued. It is a tax act: canceling has a window and a reason.',
     'Review before stamping', 'Confirm the tax data and the freight. Only the owner and the accountant can stamp.',
@@ -127,21 +93,22 @@ export const PANTALLAS_EN: Readonly<Record<string, PantallaEn>> = {
     'Whom the agent will chase for receipts and whom it cannot, with the reason. It collects receipts, not money.',
     'The reason behind each case', 'If the agent cannot chase someone, it says so and explains why.'),
   '/dashboard/agentes/conductores': p(
-    'The WhatsApp acceptance queue, what the agent sealed and what it understands from what your drivers write.',
-    'The acceptance queue', 'Each trip waits for the driver to accept it. If the driver does not answer, the agent follows up and escalates.'),
+    'Your trips in progress in a single table, most urgent first: their milestone, since when it is due and why it needs attention.',
+    'Open the row that needs attention', 'There you see what the driver answered and what the GPS said. If the trip is not accepted, the agent follows up and tells the dispatcher.'),
   '/dashboard/agentes/vigia': p(
     'It serves your fleet’s customers: classifies, answers with real data and escalates to a person whatever requires it.',
     'Approve with one tap', 'Anything upsetting or unanswered goes up to a person. You answer what the agent must not.'),
   '/dashboard/agentes/peajes': p(
-    'The TAG or wallet statement against the expenses verified by trips, and the status of the toll incentive.',
-    'Upload the statement', 'The agent matches it against the trips. What does not match stays in view, with its match.',
+    'The TAG statement against your trips, in four tabs: reconciliation, exceptions, claims and catalog.',
+    'From exception to claim', 'What does not match shows up as an exception. What you decide to claim moves to claims, with its deadline. Toll booths live in the catalog.',
     { accion: a('Upload', 'the statement', 'Upload the month’s file', 'Once the file is loaded, the agent does the match. Until you upload it, there is nothing to reconcile.') }),
   '/dashboard/agentes/proveedores': p(
     'The inbox where the shop’s XML awaits your decision, and the output that avoids keying it into the ERP by hand.',
     'Decide on each XML', 'Review the shop’s XML and approve or reject it. The output avoids manual entry.'),
   '/dashboard/agentes/carta-porte': p(
-    'On dispatch it runs the legal tree and asks by WhatsApp for what is missing. It prepares and validates; it never stamps.',
-    'What is missing, asked of the driver', 'The agent builds the draft and asks for what is missing. A person reviews it before it goes out.'),
+    'Your customers’ documents and the trips that need Carta Porte, in three tabs: to review, ready and failed.',
+    'Start with what is to review', 'Open a row to see the document next to what the agent read and what is missing. Nothing is sent until someone approves it.',
+    { accion: a('Declare', 'what is missing', 'Declare what is missing on the trip', 'Let whoever knows the route make the declaration; Likida does not guess it.') }),
 
   '/dashboard/conocimiento': p(
     'The regulatory sheets a figure in your settlement depends on, with their verification status at the source.',
@@ -186,9 +153,6 @@ export const PANTALLAS_EN: Readonly<Record<string, PantallaEn>> = {
   '/dashboard/soporte': p(
     'Tickets with priority, a response clock and the conversation with Likida.',
     'Write with the full context', 'Say which screen, what you expected and what happened. A clear ticket is answered faster.'),
-  '/dashboard/suscripcion': p(
-    'Your Likida plan, what you have used and your invoices.',
-    'Plan and usage', 'Here you see what you use and your Likida invoices. The owner changes the plan.'),
   '/dashboard/configuracion': p(
     'What the engine uses to reconcile your trips.',
     'The company, the settings and the units', 'Here live the company data, your operation’s settings and the calibrated units. What you change is used by the engine when reconciling.'),

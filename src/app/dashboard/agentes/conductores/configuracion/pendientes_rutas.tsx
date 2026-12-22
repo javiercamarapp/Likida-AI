@@ -4,8 +4,9 @@ import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Aviso, type AccionSitio } from '../sitios/formas';
 import type { PendienteRevision } from '@/lib/likida/conductor/rutas';
-import '../conductores.css';
-import { Boton } from '@/app/ui-v2/componentes';
+import {
+  Boton,
+} from '@/app/dashboard/agentes/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { type TAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
@@ -38,16 +39,16 @@ function Fila({ p, accion }: { p: FilaPendienteRuta; accion: AccionSitio }) {
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, enviar] = useActionState(accion, null);
   return (
-    <li className="rv-cd__item">
-      <form action={enviar} className="rv-cd__linea" aria-label={`Marcar revisada la ruta ${p.ruta.corredor}`}>
+    <li className="ag-pila--s">
+      <form action={enviar} className="row" aria-label={`Marcar revisada la ruta ${p.ruta.corredor}`}>
         <input type="hidden" name="id" value={p.ruta.id} />
         <div>
-          <div><span className="rv-cd__medio">{p.ruta.corredor}</span> <span className="rv-cd__muted">· {textoSitios(p.ruta)}</span></div>
-          <div className="rv-cd__nota">
+          <div><span className="ag-medio">{p.ruta.corredor}</span> <span className="muted">· {textoSitios(p.ruta)}</span></div>
+          <div className="ag-nota">
             {textoAntiguedad(p.diasSinRevisar)}{p.vencida ? tx('rest.vencida_el_chofer_no_la_recibe') : ''}
           </div>
         </div>
-        <span className="rv-cd__fin"><Revisada /></span>
+        <span className="ag-fin"><Revisada /></span>
       </form>
       <Aviso r={estado} />
     </li>
@@ -60,7 +61,7 @@ export function PendientesRutas({ pendientes, totalRutas, dias, accionRevisada }
   const { t: tx } = useT('agentes', agentesEs);
   if (pendientes.length === 0) {
     return (
-      <p role="status" className="rv-cd__nota">
+      <p role="status" className="ag-nota">
         {totalRutas === 0
           ? tx('rest.todavia_no_hay_rutas_cargadas_cuando')
           : tx('rest.todas_las_rutas_se_revisaron_en', { dias })}
@@ -68,16 +69,16 @@ export function PendientesRutas({ pendientes, totalRutas, dias, accionRevisada }
     );
   }
   return (
-    <div className="rv-cd__pila--s">
-      <p className="rv-cd__nota">
+    <div className="ag-pila--s">
+      <p className="ag-nota">
         {tx(pendientes.length === 1 ? 'rest.n_ruta_sin_revisar_en_dias.uno' : 'rest.n_ruta_sin_revisar_en_dias.otros', { n: pendientes.length, dias })}</p>
-      <ul className="rv-cd__lista" aria-label={tx('rest.rutas_pendientes_de_revision')}>
+      <ul className="ag-lista" aria-label={tx('rest.rutas_pendientes_de_revision')}>
         {pendientes.map((p) => (accionRevisada
           ? <Fila key={p.ruta.id} p={p} accion={accionRevisada} />
           : (
-            <li key={p.ruta.id} className="rv-cd__item">
-              <div><span className="rv-cd__medio">{p.ruta.corredor}</span> <span className="rv-cd__muted">· {textoSitios(p.ruta)}</span></div>
-              <div className="rv-cd__nota">{textoAntiguedad(p.diasSinRevisar)}{p.vencida ? ' · vencida' : ''}</div>
+            <li key={p.ruta.id} className="ag-pila--s">
+              <div><span className="ag-medio">{p.ruta.corredor}</span> <span className="muted">· {textoSitios(p.ruta)}</span></div>
+              <div className="ag-nota">{textoAntiguedad(p.diasSinRevisar)}{p.vencida ? ' · vencida' : ''}</div>
             </li>
           )))}
       </ul>

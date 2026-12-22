@@ -16,15 +16,13 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { usdCorto } from '../usd-corto';
-import { uniformes } from '@/app/admin/cifras-uniformes';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, FileText, MessageCircle } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { fechaHoraMx } from '@/lib/formato';
-import { Aviso, BotonEnlace, Disclosure, EstadoError, Icono, StatusChip, Tarjeta, TablaBase, type ColumnaBase, type TonoEstado } from '@/app/ui-v2/componentes';
-import { EsqueletoFicha } from '@/app/ui-v2/esqueletos';
-import { TiraCifras } from '@/app/ui-v2/graficas';
+import { Boton, BotonEnlace, EncabezadoPagina, FilaKpi, FilaLista, Insignia, Kpi, Lista, Rejilla, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import '../../bo/bo.css';
 import '../qa.css';
-import { pillCorrida } from '../pantalla';
+import { pillCorrida } from '../pill-corrida';
 import { escenarioPorId } from '@/lib/admin/qa-escenarios';
 import type { CorridaQA, EstadoPaso, PasoQA, FilaVeredicto } from '@/lib/admin/qa-tipos';
 import type { ResumenPrecisionCorrida } from '@/lib/admin/qa-verdad';
@@ -33,22 +31,23 @@ import { useT } from '@/lib/i18n/proveedor';
 import { admin_sistema as admin_sistemaEs } from '@/lib/i18n/es/admin_sistema';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
 import { rico } from '@/lib/i18n/rico';
+import { AbrirFirma, AvisoQa, PlegadoQa } from './piezas-qa';
 
 export interface FotoFirmada { id: string; etiqueta: string; url: string | null }
 export interface PdfFirmado { path: string; url: string | null }
 
-const pillPaso = (tx: TSistema = T_SISTEMA_ES): Record<EstadoPaso, { estado: TonoEstado; etiqueta: string }> => ({
-  pendiente: { estado: 'neutral', etiqueta: tx('qa_corrida_viva.pendiente') },
-  corriendo: { estado: 'neutral', etiqueta: tx('qa_corrida_viva.corriendo') },
+const pillPaso = (tx: TSistema = T_SISTEMA_ES): Record<EstadoPaso, { estado: TonoInsignia; etiqueta: string }> => ({
+  pendiente: { estado: 'gris', etiqueta: tx('qa_corrida_viva.pendiente') },
+  corriendo: { estado: 'gris', etiqueta: tx('qa_corrida_viva.corriendo') },
   ok: { estado: 'ok', etiqueta: 'ok' },
-  warn: { estado: 'warn', etiqueta: 'warn' },
-  bad: { estado: 'bad', etiqueta: 'bad' },
+  warn: { estado: 'alerta', etiqueta: 'warn' },
+  bad: { estado: 'critico', etiqueta: 'bad' },
 });
 
-const pillOraculo = (tx: TSistema = T_SISTEMA_ES): Record<'ok' | 'fallo' | 'no_verificado', { estado: TonoEstado; etiqueta: string }> => ({
+const pillOraculo = (tx: TSistema = T_SISTEMA_ES): Record<'ok' | 'fallo' | 'no_verificado', { estado: TonoInsignia; etiqueta: string }> => ({
   ok: { estado: 'ok', etiqueta: 'ok' },
-  fallo: { estado: 'bad', etiqueta: tx('qa_corrida_viva.fallo') },
-  no_verificado: { estado: 'warn', etiqueta: tx('qa_corrida_viva.no_verificado') },
+  fallo: { estado: 'critico', etiqueta: tx('qa_corrida_viva.fallo') },
+  no_verificado: { estado: 'alerta', etiqueta: tx('qa_corrida_viva.no_verificado') },
 });
 
 const TERMINALES = new Set(['ok', 'parcial', 'fallo', 'abortada']);
@@ -174,7 +173,7 @@ function CuerpoCorrida({ corridaInicial, fotosIniciales, pdfsIniciales, medicion
     return () => { montado = false; clearTimeout(t); clearInterval(timer); };
   }, [viva, corrida.carril, corrida.id, tx]);
 
-  const pill = pillCorrida(tx)[corrida.estado] ?? { estado: 'neutral' as TonoEstado, etiqueta: corrida.estado };
+  const pill = pillCorrida(tx)[corrida.estado] ?? { estado: 'gris' as TonoInsignia, etiqueta: corrida.estado };
   const sinLatidoS = useMemo(() => {
     if (ahora === null) return null;   // todavía sin reloj del cliente
     const t = new Date(corrida.latidoEn).getTime();
@@ -190,70 +189,33 @@ function CuerpoCorrida({ corridaInicial, fotosIniciales, pdfsIniciales, medicion
     && (corrida.carril === 'rapido' || enPasada);
   const av = corrida.avance;
 
-  const columnasPasos: ColumnaBase<PasoQA>[] = [
-    { id: 'n', titulo: '#', principal: true, celda: (p) => <span className="rv-qa-mono">{p.n}</span> },
-    {
-      id: 'paso', titulo: tx('qa_corrida_viva.la_corrida_paso_a_paso'),
-      celda: (p) => (<>{p.nombre}{p.detalle && <span className="rv-qa-detalle">{p.detalle}</span>}</>),
-    },
-    { id: 'costo', titulo: tx('qa_pantalla.costo_real'), alinear: 'der', celda: (p) => (p.costoUsd > 0 ? usdCorto(p.costoUsd) : '—') },
-    {
-      id: 'estado', titulo: tx('salud_sistema.estado'),
-      celda: (p) => { const pp = pillPaso(tx)[p.estado] ?? pillPaso(tx).pendiente; return <StatusChip tono={pp.estado}>{pp.etiqueta}</StatusChip>; },
-    },
-  ];
-  const columnasVeredicto: ColumnaBase<FilaVeredicto>[] = [
-    {
-      id: 'invariante', titulo: tx('qa_corrida_viva.invariante'), principal: true,
-      celda: (v) => (
-        <Disclosure variante="linea" titulo={v.invariante}>
-          <div className="rv-qa-pila rv-qa-pila--corta">
-            <div>
-              <strong>{tx('qa_corrida_viva.esperado')}</strong>{' '}
-              <code className="rv-qa-mono">{json(v.esperado)}</code>
-            </div>
-            <div>
-              <strong>{tx('qa_corrida_viva.real')}</strong>{' '}
-              <code className="rv-qa-mono">{json(v.real)}</code>
-            </div>
-            {v.detalle && <div className="rv-qa-mut">{v.detalle}</div>}
-            <div className="rv-qa-mono rv-qa-tenue">{v.oraculo}</div>
-          </div>
-        </Disclosure>
-      ),
-    },
-    { id: 'estado', titulo: tx('salud_sistema.estado'), celda: (v) => { const pv = pillOraculo(tx)[v.estado]; return <StatusChip tono={pv.estado}>{pv.etiqueta}</StatusChip>; } },
-    { id: 'severidad', titulo: tx('trust_safety.severidad'), celda: (v) => (v.estado === 'ok' ? '—' : v.severidad) },
-  ];
+  const vacioVeredicto = viva ? tx('qa_corrida_viva.los_oraculos_corren_al_final_de') : tx('qa_corrida_viva.esta_corrida_termino_sin_veredicto_los');
+  const etiquetaDeFoto = (fid: string) => fotos.find((f) => f.id === fid)?.etiqueta ?? fid;
 
   return (
-    <div className="rv-qa-pila">
+    <div className="stack">
       {/* ── Avisos de lectura (fallar cerrado, dicho) ─────────────────── */}
-      {errorLectura && <Aviso tono="error">{tx('qa_corrida_viva.no_se_pudo_leer_el_estado_2', { errorLectura })}</Aviso>}
-      {posiblementeMuerta && <Aviso tono="error">{tx('qa_corrida_viva.el_motor_lleva_s_sin_dar', { sinLatidoS, tenantNombre: corrida.tenantNombre })}</Aviso>}
+      {errorLectura && <AvisoQa grave>{tx('qa_corrida_viva.no_se_pudo_leer_el_estado_2', { errorLectura })}</AvisoQa>}
+      {posiblementeMuerta && <AvisoQa grave>{tx('qa_corrida_viva.el_motor_lleva_s_sin_dar', { sinLatidoS, tenantNombre: corrida.tenantNombre })}</AvisoQa>}
 
       {/* ── El renglón resumen ────────────────────────────────────────── */}
-      <TiraCifras
-        etiqueta={tx('qa_corrida_viva.calidad')}
-        items={uniformes([
-          {
-            etiqueta: tx('salud_sistema.estado'), valor: pill.etiqueta, nota: corrida.motivo ?? undefined,
-            tono: pill.estado === 'ok' || pill.estado === 'warn' || pill.estado === 'bad' ? pill.estado : undefined,
-          },
-          {
-            etiqueta: tx('qa_corrida_viva.carril'),
-            valor: corrida.carril === 'completo' ? tx('qa_corrida_viva.completo_en_varias_pasadas') : tx('qa_corrida_viva.rapido_en_un_solo_proceso'),
-            nota: corrida.carril === 'completo'
-              ? `${tx('qa_corrida_viva.pasada', { pasadas: corrida.pasadas })} ${enPasada ? tx('qa_corrida_viva.trabajando_ahora') : viva ? tx('qa_corrida_viva.pausada_entre_pasadas') : 'terminada'}`
-              : undefined,
-          },
-          { etiqueta: tx('qa_corrida_viva.costo_hasta_ahora_real'), valor: usdCorto(corrida.costoUsdTotal ?? 0), nota: tx('qa_corrida_viva.costo_registrado_nunca_estimado') },
-          {
-            etiqueta: tx('qa_corrida_viva.flota_de_prueba'), valor: corrida.tenantNombre,
-            nota: `${corrida.inicio ? tx('qa_corrida_viva.inicio', { v: fechaHoraMx(corrida.inicio, idioma) }) : tx('qa_corrida_viva.sin_arrancar')}${corrida.fin ? ` · ${tx('qa_corrida_viva.fin', { v: fechaHoraMx(corrida.fin, idioma) })}` : ''}`,
-          },
-        ])}
-      />
+      <div className="qa-texto">
+        <FilaKpi>
+          <Kpi etiqueta={tx('salud_sistema.estado')} valor={<Insignia tono={pill.estado}>{pill.etiqueta}</Insignia>} sub={corrida.motivo ?? undefined} />
+          <Kpi
+            etiqueta={tx('qa_corrida_viva.carril')}
+            valor={corrida.carril === 'completo' ? tx('qa_corrida_viva.completo_en_varias_pasadas') : tx('qa_corrida_viva.rapido_en_un_solo_proceso')}
+            sub={corrida.carril === 'completo'
+              ? `${tx('qa_corrida_viva.pasada', { pasadas: corrida.pasadas })} ${enPasada ? tx('qa_corrida_viva.trabajando_ahora') : viva ? tx('qa_corrida_viva.pausada_entre_pasadas') : tx('qa_corrida_viva.terminada')}`
+              : undefined}
+          />
+          <Kpi etiqueta={tx('qa_corrida_viva.costo_hasta_ahora_real')} valor={usdCorto(corrida.costoUsdTotal ?? 0)} sub={tx('qa_corrida_viva.costo_registrado_nunca_estimado')} />
+          <Kpi
+            etiqueta={tx('qa_corrida_viva.flota_de_prueba')} valor={corrida.tenantNombre}
+            sub={`${corrida.inicio ? tx('qa_corrida_viva.inicio', { v: fechaHoraMx(corrida.inicio, idioma) }) : tx('qa_corrida_viva.sin_arrancar')}${corrida.fin ? ` · ${tx('qa_corrida_viva.fin', { v: fechaHoraMx(corrida.fin, idioma) })}` : ''}`}
+          />
+        </FilaKpi>
+      </div>
 
       {/* ── EL AVANCE DEL CARRIL COMPLETO ─────────────────────────────
           Cuántas van, cuántas faltan, y —si se cortó— POR QUÉ y CUÁLES
@@ -261,61 +223,83 @@ function CuerpoCorrida({ corridaInicial, fotosIniciales, pdfsIniciales, medicion
           `qa_corrida_foto`, ninguno de una resta a ojo. */}
       {corrida.carril === 'completo' && av !== null && (
         <Tarjeta titulo={tx('qa_corrida_viva.el_avance_foto_por_foto')}>
-          <div className="rv-qa-pila rv-qa-pila--corta">
-            <div className="rv-qa-avance">
-              <div className="rv-qa-gran tabular">{rico(tx('qa_corrida_viva.e0_de_fotos_procesadas_e0', { ok: av.ok, total: av.total }), { e0: (c) => <span className="rv-qa-gran__sub">{c}</span> })}</div>
-              {av.sinTurno > 0 && <span className="rv-qa-mut">{tx('qa_corrida_viva.sin_turno_todavia', { sinTurno: av.sinTurno })}</span>}
-              {av.enVuelo > 0 && <span className="rv-qa-mut">{tx('qa_corrida_viva.en_vuelo', { enVuelo: av.enVuelo })}</span>}
-              {av.bad > 0 && <span className="rv-qa-bad">{tx('qa_corrida_viva.con_fallo', { bad: av.bad })}</span>}
+          <div className="stack">
+            <div className="row sm">
+              <span className="qa-gran"><b>{av.ok}</b> <span className="muted">{tx('qa_corrida_viva.de_fotos_procesadas', { total: av.total })}</span></span>
+              {av.sinTurno > 0 && <span className="muted">{tx('qa_corrida_viva.sin_turno_todavia', { sinTurno: av.sinTurno })}</span>}
+              {av.enVuelo > 0 && <span className="muted">{tx('qa_corrida_viva.en_vuelo', { enVuelo: av.enVuelo })}</span>}
+              {av.bad > 0 && <span className="qa-bad">{tx('qa_corrida_viva.con_fallo', { bad: av.bad })}</span>}
               {av.interrumpidas > 0 && (
-                <span className="rv-qa-warn">{tx(av.interrumpidas === 1 ? 'qa_corrida_viva.interrumpida_una' : 'qa_corrida_viva.interrumpida_varias', { interrumpidas: av.interrumpidas })}{' '}{tx('qa_corrida_viva.una_pasada_murio_con_ellas_en')}</span>
+                <span className="qa-warn">{tx(av.interrumpidas === 1 ? 'qa_corrida_viva.interrumpida_una' : 'qa_corrida_viva.interrumpida_varias', { interrumpidas: av.interrumpidas })}{' '}{tx('qa_corrida_viva.una_pasada_murio_con_ellas_en')}</span>
               )}
             </div>
-            <progress className="rv-qa-barra" value={av.ok + av.bad} max={Math.max(av.total, 1)} aria-label={tx('qa_corrida_viva.avance_de_la_corrida')} />
+            <progress className="qa-barra" value={av.ok + av.bad} max={Math.max(av.total, 1)} aria-label={tx('qa_corrida_viva.avance_de_la_corrida')} />
 
             {corrida.corte !== null && (
-              <Aviso tono={corrida.corte === 'dinero' ? 'error' : 'warn'}>
+              <AvisoQa grave={corrida.corte === 'dinero'}>
                 {corrida.corte === 'dinero'
                   ? tx('qa_corrida_viva.la_ultima_pasada_paro_por_dinero')
                   : tx('qa_corrida_viva.la_ultima_pasada_paro_por_reloj')}
-              </Aviso>
+              </AvisoQa>
             )}
 
             {av.sinTurnoIds.length > 0 && (
-              <Disclosure variante="linea" titulo={tx('qa_corrida_viva.las_que_no_han_tenido_turno', { length: av.sinTurnoIds.length })}>
-                <ul className="rv-qa-lista rv-qa-lista--alta">
-                  {av.sinTurnoIds.map((fid) => (
-                    <li key={fid} className="rv-qa-trunca">{fotos.find((f) => f.id === fid)?.etiqueta ?? fid}</li>
-                  ))}
-                </ul>
-              </Disclosure>
+              <PlegadoQa titulo={tx('qa_corrida_viva.las_que_no_han_tenido_turno', { length: av.sinTurnoIds.length })}>
+                <ul className="qa-lista qa-alto">{av.sinTurnoIds.map((fid) => <li key={fid}>{etiquetaDeFoto(fid)}</li>)}</ul>
+              </PlegadoQa>
             )}
 
-            {viva && <p className="rv-qa-nota">{tx('qa_corrida_viva.esta_pantalla_es_la_que_empuja')}</p>}
-            {avisoPasada && <p className="rv-qa-nota rv-qa-mono">{avisoPasada}</p>}
-            {errorPasada && <Aviso tono="error">{tx('qa_corrida_viva.la_pasada_no_pudo_correr', { errorPasada })}</Aviso>}
+            {viva && <p className="muted sm">{tx('qa_corrida_viva.esta_pantalla_es_la_que_empuja')}</p>}
+            {avisoPasada && <p className="muted qa-mono">{avisoPasada}</p>}
+            {errorPasada && <AvisoQa grave>{tx('qa_corrida_viva.la_pasada_no_pudo_correr', { errorPasada })}</AvisoQa>}
           </div>
         </Tarjeta>
       )}
 
       {/* ── Los pasos (el ledger en vivo) ─────────────────────────────── */}
-      <Tarjeta
-        titulo={tx('qa_corrida_viva.la_corrida_paso_a_paso')}
-        estado={corrida.pasos.length === 0 ? 'vacio' : 'ok'}
-        mensaje={tx('qa_corrida_viva.todavia_no_arranca_el_primer_paso')}
-        detalle={viva ? tx('qa_corrida_viva.esta_pantalla_se_actualiza_sola_cada') : undefined}
-      >
-        <TablaBase etiqueta={tx('qa_corrida_viva.la_corrida_paso_a_paso')} columnas={columnasPasos} filas={corrida.pasos} idFila={(p) => String(p.n)} densa altoMaximo={false} tarjetaMovil />
+      <Tarjeta variante="flush" titulo={tx('qa_corrida_viva.la_corrida_paso_a_paso')}>
+        <Tabla
+          etiqueta={tx('qa_corrida_viva.la_corrida_paso_a_paso')}
+          columnas={[{ titulo: '#' }, { titulo: tx('qa_corrida_viva.paso') }, { titulo: tx('qa_pantalla.costo_real'), num: true }, { titulo: tx('salud_sistema.estado') }]}
+          filas={corrida.pasos.map((p: PasoQA) => {
+            const pp = pillPaso(tx)[p.estado] ?? pillPaso(tx).pendiente;
+            return {
+              clave: String(p.n),
+              celdas: [
+                p.n,
+                <span key="p" className="qa-celda">{p.nombre}{p.detalle ? <span className="muted sm">{p.detalle}</span> : null}</span>,
+                p.costoUsd > 0 ? usdCorto(p.costoUsd) : '—',
+                <Insignia key="e" tono={pp.estado}>{pp.etiqueta}</Insignia>,
+              ],
+            };
+          })}
+          vacio={{ titulo: tx('qa_corrida_viva.todavia_no_arranca_el_primer_paso'), sub: viva ? tx('qa_corrida_viva.esta_pantalla_se_actualiza_sola_cada') : undefined, icono: 'clock' }}
+        />
       </Tarjeta>
 
-      {/* ── El veredicto ──────────────────────────────────────────────── */}
-      <Tarjeta
-        titulo={tx('qa_corrida_viva.el_veredicto_el_llm_explora_el')}
-        estado={corrida.veredicto === null ? 'vacio' : 'ok'}
-        mensaje={viva ? tx('qa_corrida_viva.los_oraculos_corren_al_final_de') : tx('qa_corrida_viva.esta_corrida_termino_sin_veredicto_los')}
-      >
-        {corrida.veredicto !== null && (
-          <TablaBase etiqueta={tx('qa_corrida_viva.veredicto_por_invariante')} columnas={columnasVeredicto} filas={corrida.veredicto} idFila={(v) => v.invariante} altoMaximo={false} tarjetaMovil />
+      {/* ── El veredicto: cada invariante se abre a lo esperado y lo real ── */}
+      <Tarjeta variante="flush" titulo={tx('qa_corrida_viva.el_veredicto_el_llm_explora_el')}>
+        {corrida.veredicto === null ? <Vacio titulo={vacioVeredicto} icono="checkc" /> : (
+          <Tabla
+            etiqueta={tx('qa_corrida_viva.veredicto_por_invariante')}
+            columnas={[{ titulo: tx('qa_corrida_viva.invariante') }, { titulo: tx('salud_sistema.estado') }, { titulo: tx('trust_safety.severidad') }]}
+            filas={corrida.veredicto.map((v: FilaVeredicto) => {
+              const pv = pillOraculo(tx)[v.estado];
+              return {
+                clave: v.invariante,
+                celdas: [
+                  <PlegadoQa key="i" titulo={v.invariante}>
+                    <span><b>{tx('qa_corrida_viva.esperado')}</b> <code className="qa-mono">{json(v.esperado)}</code></span>
+                    <span><b>{tx('qa_corrida_viva.real')}</b> <code className="qa-mono">{json(v.real)}</code></span>
+                    {v.detalle ? <span className="muted">{v.detalle}</span> : null}
+                    <span className="muted qa-mono">{v.oraculo}</span>
+                  </PlegadoQa>,
+                  <Insignia key="e" tono={pv.estado}>{pv.etiqueta}</Insignia>,
+                  v.estado === 'ok' ? '—' : v.severidad,
+                ],
+              };
+            })}
+          />
         )}
       </Tarjeta>
 
@@ -323,67 +307,43 @@ function CuerpoCorrida({ corridaInicial, fotosIniciales, pdfsIniciales, medicion
       <MedicionCorrida medicion={medicion} error={medicionError} fotos={fotos} viva={viva} />
 
       {/* ── Evidencia clicable ────────────────────────────────────────── */}
-      <div className="rv-qa-dos">
-        <Tarjeta
-          titulo={tx('qa_corrida_viva.la_conversacion_evidencia_solo_lectura')}
-          estado={corrida.turnos.length === 0 ? 'vacio' : 'ok'}
-          mensaje={viva ? tx('qa_corrida_viva.los_turnos_aparecen_al_cierre_de') : tx('qa_corrida_viva.no_quedo_conversacion_registrada')}
-        >
-          <div className="rv-qa-chat">
-            {corrida.turnos.map((t, i) => (
-              <div key={i} className={t.rol === 'user' ? 'rv-qa-fila-chat rv-qa-fila-chat--user' : 'rv-qa-fila-chat'}>
-                <div className={t.rol === 'user' ? 'rv-qa-burbuja rv-qa-burbuja-user' : 'rv-qa-burbuja rv-qa-burbuja-bot'}>
-                  <span className="rv-qa-burbuja__quien">
-                    <Icono icono={MessageCircle} tam={14} /> {t.rol === 'user' ? tx('qa_corrida_viva.chofer_sintetico') : 'Likida'}
-                  </span>
-                  <div>{t.texto}</div>
-                </div>
+      <Rejilla cols="g2">
+        <Tarjeta titulo={tx('qa_corrida_viva.la_conversacion_evidencia_solo_lectura')}>
+          {corrida.turnos.length === 0
+            ? <Vacio icono="chat" titulo={viva ? tx('qa_corrida_viva.los_turnos_aparecen_al_cierre_de') : tx('qa_corrida_viva.no_quedo_conversacion_registrada')} />
+            : (
+              <div className="chat qa-chat qa-alto" tabIndex={0} role="group" aria-label={tx('qa_corrida_viva.la_conversacion_evidencia_solo_lectura')}>
+                {corrida.turnos.map((t, i) => (
+                  <div key={i} className={t.rol === 'user' ? 'msg u' : 'msg a'}><b>{t.rol === 'user' ? tx('qa_corrida_viva.chofer_sintetico') : 'Likida'}</b>{t.texto}</div>
+                ))}
               </div>
-            ))}
-          </div>
+            )}
         </Tarjeta>
 
         <Tarjeta titulo={tx('qa_corrida_viva.fotos_y_pdf_de_esta_corrida')}>
-          <ul className="rv-qa-evidencia">
+          <Lista etiqueta={tx('qa_corrida_viva.fotos_y_pdf_de_esta_corrida')}>
             {fotos.map((f) => (
-              <li key={f.id}>
-                <span className="rv-qa-evidencia__nombre"><Icono icono={Camera} tam={14} /><span className="rv-qa-trunca">{f.etiqueta}</span></span>
-                {f.url ? (
-                  <BotonEnlace href={f.url} variante="secondary" tamano="sm" target="_blank" rel="noreferrer">{tx('qa_corrida_viva.abrir_firma_60_s')}</BotonEnlace>
-                ) : (
-                  <span className="rv-qa-tenue">{tx('qa_corrida_viva.sin_firma')}</span>
-                )}
-              </li>
+              <FilaLista key={f.id} icono="eye" titulo={f.etiqueta}
+                fin={f.url ? <AbrirFirma href={f.url}>{tx('qa_corrida_viva.abrir_firma_60_s')}</AbrirFirma> : <span className="sd">{tx('qa_corrida_viva.sin_firma')}</span>} />
             ))}
-            {(corrida.pdfs ?? []).length === 0 ? (
-              <li className="rv-qa-nota">
-                {viva ? tx('qa_corrida_viva.el_pdf_aparece_si_el_cierre') : tx('qa_corrida_viva.no_quedo_pdf_registrado_en_esta')}
-              </li>
-            ) : (
-              pdfs.map((p) => (
-                <li key={p.path}>
-                  <span className="rv-qa-evidencia__nombre"><Icono icono={FileText} tam={14} /><span className="rv-qa-trunca rv-qa-mono">{p.path.split('/').pop()}</span></span>
-                  {p.url ? (
-                    <BotonEnlace href={p.url} variante="secondary" tamano="sm" target="_blank" rel="noreferrer">{tx('qa_corrida_viva.abrir_pdf_firma_60_s')}</BotonEnlace>
-                  ) : (
-                    <span className="rv-qa-tenue">{tx('qa_corrida_viva.borrado_con_el_tenant_retencion_conservar')}</span>
-                  )}
-                </li>
-              ))
-            )}
-          </ul>
+            {pdfs.map((p) => (
+              <FilaLista key={p.path} icono="doc" titulo={<span className="qa-mono">{p.path.split('/').pop()}</span>}
+                fin={p.url ? <AbrirFirma href={p.url}>{tx('qa_corrida_viva.abrir_pdf_firma_60_s')}</AbrirFirma> : <span className="sd">{tx('qa_corrida_viva.borrado_con_el_tenant_retencion_conservar')}</span>} />
+            ))}
+          </Lista>
+          {(corrida.pdfs ?? []).length === 0 ? <p className="muted sm mt">{viva ? tx('qa_corrida_viva.el_pdf_aparece_si_el_cierre') : tx('qa_corrida_viva.no_quedo_pdf_registrado_en_esta')}</p> : null}
         </Tarjeta>
-      </div>
+      </Rejilla>
 
       {/* ── La limpieza, dicha ────────────────────────────────────────── */}
       {corrida.limpieza && (
-        <Aviso tono="info">{rico(tx('qa_corrida_viva.e0_limpieza_e0', { limpieza: corrida.limpieza }), { e0: (c) => <strong>{c}</strong> })}</Aviso>
+        <AvisoQa icono="checkc">{rico(tx('qa_corrida_viva.e0_limpieza_e0', { limpieza: corrida.limpieza }), { e0: (c) => <strong>{c}</strong> })}</AvisoQa>
       )}
     </div>
   );
 }
 
-/** La pantalla de una corrida: UN solo marco (esqueleto de ficha). Si la lectura de la corrida falló (`errorLectura`), lo dice en lugar del cuerpo: no es que no exista, es que no se pudo mirar. */
+/** La pantalla de una corrida: UN solo marco (encabezado y cuerpo). Si la lectura de la corrida falló (`errorLectura`), lo dice en lugar del cuerpo: no es que no exista, es que no se pudo mirar. */
 export function CorridaViva({ corridaInicial = null, errorLectura = null, ...resto }: {
   corridaInicial?: CorridaQA | null;
   errorLectura?: string | null;
@@ -393,20 +353,27 @@ export function CorridaViva({ corridaInicial = null, errorLectura = null, ...res
   medicionErrorInicial?: string | null;
 }) {
   const { t: tx } = useT('admin_sistema', admin_sistemaEs);
+  const router = useRouter();
   return (
-    <EsqueletoFicha
-      area={tx('qa_corrida_viva.calidad')}
-      volver={{ href: '/admin/qa', etiqueta: tx('qa_corrida_viva.volver_a_pruebas_reales') }}
-      titulo={corridaInicial ? tx('qa_corrida_viva.corrida', { v: corridaInicial.id.slice(0, 8) }) : tx('qa_corrida_viva.calidad')}
-      apoyo={corridaInicial
-        ? tx('qa_corrida_viva.escenario_el_avance_el_veredicto_y', { v: escenarioPorId(corridaInicial.escenario)?.nombre ?? corridaInicial.escenario })
-        : tx('qa_corrida_viva.la_corrida_de_pruebas_reales_no')}
-    >
+    <>
+      <EncabezadoPagina
+        titulo={corridaInicial ? tx('qa_corrida_viva.corrida', { v: corridaInicial.id.slice(0, 8) }) : tx('qa_corrida_viva.calidad')}
+        sub={corridaInicial
+          ? tx('qa_corrida_viva.escenario_el_avance_el_veredicto_y', { v: escenarioPorId(corridaInicial.escenario)?.nombre ?? corridaInicial.escenario })
+          : tx('qa_corrida_viva.la_corrida_de_pruebas_reales_no')}
+        acciones={<BotonEnlace href="/admin/corridas">{tx('corridas_id.volver_a_corridas')}</BotonEnlace>}
+      />
       {corridaInicial ? (
         <CuerpoCorrida corridaInicial={corridaInicial} fotosIniciales={resto.fotosIniciales ?? []} pdfsIniciales={resto.pdfsIniciales ?? []} medicionInicial={resto.medicionInicial} medicionErrorInicial={resto.medicionErrorInicial} />
       ) : (
-        <EstadoError reintentar>{tx('qa_corrida_viva.no_se_pudo_leer_la_corrida', { v: errorLectura ?? '' })}</EstadoError>
+        <div role="alert">
+          <Tarjeta>
+            <Vacio icono="alert" titulo={tx('qa_corrida_viva.no_se_pudo_leer_la_corrida', { v: errorLectura ?? '' })}>
+              <Boton icono="refresh" onClick={() => router.refresh()}>{tx('qa_corrida_viva.reintentar')}</Boton>
+            </Vacio>
+          </Tarjeta>
+        </div>
       )}
-    </EsqueletoFicha>
+    </>
   );
 }

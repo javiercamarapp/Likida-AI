@@ -3,35 +3,30 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// K3 · /admin pasa al sistema fino de controles: carga tokens.css y el marco lleva data-ui="v2" (los campos, chips, tooltips y
-// cajones heredan alto 32, radio 8/12, borde 1 px y trazo 1.75). R8 (7-nov-2026): se unifica la fuente con el dashboard (Hanken, fonts.css) y el marco usa `.rv-*` de shell.css.
+// /admin se pinta solo con ui-proto (21-dic-2026): del sistema anterior queda el motor de overlays, sin sus tokens ni su atributo.
 const leer = (f: string) => readFileSync(join(__dirname, f), 'utf8');
 
-describe('/admin: skin fino (K3)', () => {
-  it('el layout carga tokens.css antes que las hojas del kit y SÍ carga fonts.css (decisión de unificar la fuente, 7-nov-2026; reemplaza a D3)', () => {
+describe('/admin: solo el sistema del prototipo', () => {
+  it('de ui-v2 el layout solo carga overlay.css (el motor), y proto.css va al final', () => {
+    const css = [...leer('layout.tsx').matchAll(/^import '([^']+\.css)';/gm)].map((m) => m[1]);
+    expect(css).toEqual(['../ui-v2/overlay.css', '../ui-proto/proto.css']);
+  });
+  it('ninguna pantalla cuelga de data-ui="v2" ni de la envoltura legada', () => {
     const l = leer('layout.tsx');
-    expect(l).toContain("import '../ui-v2/tokens.css';");
-    expect(l.indexOf('tokens.css')).toBeLessThan(l.indexOf('componentes.css'));
-    expect(l).toContain("import '../ui-v2/fonts.css';");
-    expect(l).toContain("import '../ui-v2/shell.css';");
+    expect(l).not.toMatch(/data-ui=|EnvolturaLegada|sk-legado|glass-panel/);
+    expect(l).toMatch(/<MarcoProto[\s\S]*\{children\}/);
   });
-  it('el marco lleva data-ui="v2" y usa las clases del marco del dashboard (CLASES_V2)', () => {
-    const c = leer('chrome.tsx');
-    expect(c).toContain('data-ui="v2"');
-    expect(c).toContain('CLASES_V2.raiz');
-    expect(c).toContain('CLASES_V2.columna');
-    expect(c).not.toContain('glass-panel');
+  it('el layout monta los avisos flotantes: sin el proveedor, `useNotificar` no enseña nada', () => {
+    expect(leer('layout.tsx')).toMatch(/<ProveedorNotificaciones>[\s\S]*<MarcoProto[\s\S]*<\/ProveedorNotificaciones>/);
   });
-  it('la pantalla activa se marca con aria-current (lo dibuja BarraGrupos con tokens, sin estilos en línea)', () => {
-    const s = leer('cabecera-admin.tsx') + leer('../ui-v2/componentes/barra-grupos.tsx');
-    expect(s).toContain('aria-current');
-    expect(s).toContain('activo');
-    expect(s).not.toMatch(/background:\s*'var\(--marca\)'/);
+  it('la pantalla activa se marca con aria-current en la barra, el riel y el dock (el marco del prototipo)', () => {
+    const m = leer('../ui-proto/marco/marco.tsx');
+    expect(m).toContain("aria-current");
+    expect(m).not.toMatch(/style=\{\{/);
   });
-  it('el botón de cerrar sesión usa .rv-icono-boton (32x32, zona táctil de 44 px por ::after en shell.css)', () => {
-    // El botón vive en un componente de cliente (para leer el idioma activo); el <form> sigue en el servidor.
-    expect(leer('chrome.tsx')).toMatch(/<form action=\{cerrarSesion\}[\s\S]{0,120}<BotonSalirAdmin \/>/);
-    expect(leer('salir-admin.tsx')).toMatch(/aria-label=\{t\('pie\.cuenta\.salir'\)\}[\s\S]{0,100}rv-icono-boton/);
+  it('«Cerrar sesión» es un formulario con la server action, armado en el servidor', () => {
+    expect(leer('layout.tsx')).toMatch(/<SalirMarco accion=\{cerrarSesion\}[^>]*\/>/);
+    expect(leer('../ui-proto/marco/salir.tsx')).toMatch(/<form action=\{accion\}>/);
   });
   it('tokens.css no cambia nada fuera de un marco data-ui="v2" (el fondo global solo con :has)', () => {
     const t = readFileSync(join(__dirname, '../ui-v2/tokens.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');

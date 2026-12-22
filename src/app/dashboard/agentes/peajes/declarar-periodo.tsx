@@ -2,7 +2,8 @@
 
 import { useActionState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { AvisoResultado, Boton, CampoFecha, type ResultadoUI } from '@/app/ui-v2/componentes';
+import { AvisoResultado, Boton, CampoFecha, type ResultadoUI } from '../piezas';
+import { fechaCorta } from '@/lib/formato';
 import './peajes.css';
 
 export type EstadoPeriodo = { ok?: string; error?: string } | null;
@@ -23,7 +24,7 @@ export function DeclararPeriodo({ declarar, desgloseId, desde, hasta }: { declar
   return (
     <form action={accion} className="rv-pj-forma rv-pj-forma--linea">
       <input type="hidden" name="desglose" value={desgloseId} />
-      <span className="rv-pj-sub">Periodo oficial del archivo{desde && hasta ? `: ${desde} a ${hasta}` : ': sin declarar'}</span>
+      <span className="rv-pj-sub">Periodo oficial del archivo{desde && hasta ? `: ${fechaCorta(desde)} a ${fechaCorta(hasta)}` : ': sin declarar'}</span>
       <CampoFecha etiqueta="Inicio del periodo oficial" etiquetaOculta name="periodo_desde" required defaultValue={desde ?? ''} />
       <span className="rv-pj-sub">a</span>
       <CampoFecha etiqueta="Fin del periodo oficial" etiquetaOculta name="periodo_hasta" required defaultValue={hasta ?? ''} />

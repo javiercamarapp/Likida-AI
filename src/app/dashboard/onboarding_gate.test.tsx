@@ -57,8 +57,8 @@ vi.mock('@/lib/likida/perfil/preguntas', () => ({
 }));
 
 const leerInsightsResumen = vi.fn(async () => ({ principales: [], fallidos: ['peajes'] }));
-vi.mock('./inicio-cinco-agentes', () => ({ InicioCincoAgentes: () => null, leerInsightsResumen: (...a: unknown[]) => leerInsightsResumen(...(a as [])) }));
-vi.mock('./resumen-v2', () => ({ ResumenV2: function ResumenV2() { return null; } }));
+vi.mock('./inicio-insights', () => ({ leerInsightsResumen: (...a: unknown[]) => leerInsightsResumen(...(a as [])) }));
+vi.mock('./inicio-proto', () => ({ InicioProto: function InicioProto() { return null; } }));
 // Sin perfil de tenant (0770): este archivo prueba el Resumen de una flota normal (el respaldo v1 se retiró el 11-nov-2026:
 // la página ya no consulta la versión de interfaz y siempre entrega el Resumen v2).
 vi.mock('@/lib/auth/perfil_tenant', () => ({ perfilDeTenant: async () => null, agentesProximamenteDeTenant: async () => [] }));
@@ -133,11 +133,11 @@ describe('/dashboard — la compuerta de onboarding (FE-19-1)', () => {
 
   type ElV2 = { type: { name: string }; props: Record<string, unknown> };
 
-  it('el dueño recibe el Resumen v2 con su rol, sin perfil y sin asistente (cualquiera que sea la versión del chrome)', async () => {
+  it('el dueño recibe el Inicio del prototipo con su rol, sin perfil y con los agentes cuyo lector falló', async () => {
     onboardingFiscalListo.mockReturnValue(true);
     const r = await DashboardInicio({ searchParams: SIN_PARAMS }) as ElV2;
-    expect(r.type.name).toBe('ResumenV2');
-    expect(r.props).toMatchObject({ rol: 'flota_admin', perfil: null, veDinero: true, veAsistente: false, fallidos: ['peajes'] });
+    expect(r.type.name).toBe('InicioProto');
+    expect(r.props).toMatchObject({ rol: 'flota_admin', perfil: null, fallidos: ['peajes'] });
     expect(leerInsightsResumen).toHaveBeenCalledWith('tenant-1', 'flota_admin', null);
   });
 
@@ -151,10 +151,10 @@ describe('/dashboard — la compuerta de onboarding (FE-19-1)', () => {
     await expect(DashboardInicio({ searchParams: SIN_PARAMS })).rejects.toMatchObject({ digest: expect.stringContaining('NEXT_REDIRECT') });
   });
 
-  it('el encargado (sin dinero) también recibe el Resumen v2, con veDinero=false', async () => {
+  it('el encargado (sin dinero) recibe el mismo Inicio: lo que ve lo decide su rol dentro de la página', async () => {
     resolverTenantEfectivo.mockResolvedValue({ tenantId: 'tenant-1', tenantNombre: 'x', nombre: 'Ana', rol: 'encargado', tenantExiste: true });
     const r = await DashboardInicio({ searchParams: SIN_PARAMS }) as ElV2;
-    expect(r.type.name).toBe('ResumenV2');
+    expect(r.type.name).toBe('InicioProto');
     expect(r.props.rol).toBe('encargado');
   });
 

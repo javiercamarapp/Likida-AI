@@ -57,8 +57,8 @@ vi.mock('@/lib/formato', async (importar) => ({
   hoyMx: () => '2026-03-15',
 }));
 
-import { FormaConAviso } from '../ui/forma';
-import { FormaEmitirMensualidad } from './forma-emitir';
+import { FormaBo } from '../bo/campos';
+import { accionConciliar, accionEmitir as emitir } from '../facturas/acciones';
 import CostosFacturacionPage from './page';
 
 function buscar(nodo: ReactNode, componente: unknown, salida: Elemento[] = []): Elemento[] {
@@ -72,11 +72,12 @@ const fd = (c: Record<string, string>) => { const f = new FormData(); for (const
 
 let pagina: ReactNode;
 const accionDe = (patron: RegExp): Accion => {
-  const f = buscar(pagina, FormaConAviso).find((x) => patron.test(String(x.props.boton)));
+  const f = buscar(pagina, FormaBo).find((x) => patron.test(String(x.props.boton)));
   if (!f) throw new Error(`sin forma ${patron}`);
   return f.props.accion as Accion;
 };
-const accionEmitir = (): Accion => (buscar(pagina, FormaEmitirMensualidad)[0].props.accion as Accion);
+const accionEmitir = (): Accion => emitir as unknown as Accion;
+const accionPagada = accionConciliar as unknown as Accion;
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -130,7 +131,7 @@ it('emitir: si emitirMensualidad lanza (sin suscripción, doble cobro), no hay a
 });
 
 it('conciliar: asienta pago.conciliado atribuido a la flota de la factura, sin copiar la referencia del banco', async () => {
-  const r = await accionDe(/Marcar pagada/)(null, fd({ facturaId: 'f-1', referenciaBanco: 'SPEI-123456' }));
+  const r = await accionPagada(null, fd({ facturaId: 'f-1', referenciaBanco: 'SPEI-123456' }));
   expect(r.ok).toMatch(/marcada como pagada/);
   expect(dobles.anotar).toHaveBeenCalledWith({
     actor: expect.objectContaining({ userId: 'u-1' }), tenantId: 'tn-1', accion: 'pago.conciliado', entidad: 'factura_saas', entidadId: 'f-1',
@@ -140,13 +141,13 @@ it('conciliar: asienta pago.conciliado atribuido a la flota de la factura, sin c
 
 it('conciliar: si no se pudo leer la flota de la factura, el asiento sale SIN flota (no se pierde)', async () => {
   dobles.tenantDeFactura.mockRejectedValue(new Error('base caída'));
-  await accionDe(/Marcar pagada/)(null, fd({ facturaId: 'f-1', referenciaBanco: 'SPEI-123456' }));
+  await accionPagada(null, fd({ facturaId: 'f-1', referenciaBanco: 'SPEI-123456' }));
   expect(dobles.anotar).toHaveBeenCalledWith(expect.objectContaining({ tenantId: null, entidadId: 'f-1' }));
 });
 
 it('conciliar: si conciliar() rechaza (ya pagada), no se asienta pago alguno ni se timbra', async () => {
   dobles.conciliar.mockRejectedValue(new Error('Esa factura ya estaba marcada como pagada.'));
-  await accionDe(/Marcar pagada/)(null, fd({ facturaId: 'f-1', referenciaBanco: 'SPEI-123456' }));
+  await accionPagada(null, fd({ facturaId: 'f-1', referenciaBanco: 'SPEI-123456' }));
   expect(dobles.anotar).not.toHaveBeenCalled();
   expect(dobles.timbrarFactura).not.toHaveBeenCalled();
 });
@@ -155,7 +156,7 @@ it('sin segundo factor reciente: NO se ejecuta ni se asienta nada, y se dice por
   dobles.pasoExtra.mockResolvedValue('Cambiar precios exige tu segundo factor.');
   const a = await accionDe(/Guardar price/)(null, fd({ plan: 'pro', price: 'price_1' }));
   const b = await accionEmitir()(null, fd({ tenantId: 'tn-1' }));
-  const c = await accionDe(/Marcar pagada/)(null, fd({ facturaId: 'f-1', referenciaBanco: 'SPEI-123456' }));
+  const c = await accionPagada(null, fd({ facturaId: 'f-1', referenciaBanco: 'SPEI-123456' }));
   for (const r of [a, b, c]) expect(r.error).toMatch(/segundo factor/);
   expect(dobles.guardarPriceDePlan).not.toHaveBeenCalled();
   expect(dobles.emitirMensualidad).not.toHaveBeenCalled();
@@ -167,6 +168,6 @@ it('si la bitácora no pudo escribir, el acto SE DICE hecho y se avisa que falta
   dobles.anotar.mockResolvedValue(false);
   const a = await accionDe(/Guardar price/)(null, fd({ plan: 'pro', price: 'price_1' }));
   const b = await accionEmitir()(null, fd({ tenantId: 'tn-1' }));
-  const c = await accionDe(/Marcar pagada/)(null, fd({ facturaId: 'f-1', referenciaBanco: 'SPEI-123456' }));
+  const c = await accionPagada(null, fd({ facturaId: 'f-1', referenciaBanco: 'SPEI-123456' }));
   for (const r of [a, b, c]) { expect(r.ok).toMatch(/NO se pudo escribir en la bitácora/); expect(r.error).toBeUndefined(); }
 });

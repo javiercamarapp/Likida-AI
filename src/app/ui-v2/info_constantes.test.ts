@@ -13,12 +13,10 @@ import { INFO, type InfoTexto } from './info-catalogo';
 
 const SRC = join(process.cwd(), 'src');
 const LIGAS: Array<{ archivo: string; constante: string; claves: string[] }> = [
-  { archivo: 'lib/likida/auditor_cobranza.ts', constante: 'VENTANA_AUDITOR_DIAS', claves: ['facturacion.auditor', 'facturacion.dinero_dormido', 'facturacion.facturado_de_menos', 'facturacion.margen_medido'] },
   { archivo: 'lib/likida/facturacion/pendientes.ts', constante: 'DIAS_VENTANA_POR_FACTURAR', claves: ['facturas.por_facturar', 'facturas.monto_sin_factura', 'facturas.vencidos'] },
   { archivo: 'lib/likida/carta_porte_docs/metricas.ts', constante: 'MINUTOS_CAPTURA_MANUAL_EMBARQUE', claves: ['carta_porte_docs.tiempo_ahorrado'] },
   { archivo: 'lib/likida/conversaciones.ts', constante: 'TOPE_HILOS', claves: ['conversaciones.mensajes'] },
   { archivo: 'app/dashboard/arco/vencimiento.ts', constante: 'DIAS_VENCE_PRONTO', claves: ['arco.vencen_pronto'] },
-  { archivo: 'app/dashboard/carta-porte/documentos/page.tsx', constante: 'DIAS_VENTANA', claves: ['carta_porte_docs.recibidos', 'carta_porte_docs.aprobados'] },
   { archivo: 'app/dashboard/agentes/facturas/vista.tsx', constante: 'MAX_TE_TOCA', claves: ['facturas.te_toca'] },
   { archivo: 'app/dashboard/agentes/facturas/vista.tsx', constante: 'MAX_MINI', claves: ['facturas.hizo_solo', 'facturas.maquina'] },
   { archivo: 'lib/likida/agentes/cobranza_gasto.ts', constante: 'DIAS_EFECTIVIDAD', claves: ['cobranza.gasto_avisos', 'cobranza.gasto_efectividad', 'cobranza.gasto_efectividad_desglose'] },

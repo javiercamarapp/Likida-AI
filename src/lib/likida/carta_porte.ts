@@ -138,7 +138,7 @@ export function necesitaCartaPorte(e: EntradaDecision): DecisionCcp {
     pendientes.push(
       e.configVehicular
         ? `Confirmar contra la NOM-012 que la configuración «${e.configVehicular}» no excede un C2 (el caso con remolque exige verificar pesos y dimensiones)`
-        : 'La configuración vehicular de la unidad (catálogo c_ConfigAutotransporte)',
+        : 'La configuración vehicular de la unidad (se captura en Unidades)',
     );
   }
   if (e.radioFederalKm === null) {

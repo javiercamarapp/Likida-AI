@@ -24,7 +24,9 @@ describe('/login?enviado=1 conserva el formulario (B8)', () => {
     // Ninguna rama de `enviado` contiene un formulario ni sustituye a las acciones: ambas siguen montadas.
     expect(rama![1]).not.toMatch(/<form[\s>]/);
     expect(PAGINA).toMatch(/action=\{\s*entrarConGoogle\s*\}/);
-    expect(PAGINA).toMatch(/action=\{\s*entrarConEmail\s*\}/);
+    // Reenviar: la acción propia del formulario sin código y el segundo botón (`accion`) cuando el código está a la vista.
+    expect(PAGINA).toMatch(/action=\{conCodigo \? entrarConCodigo : entrarConEmail\}/);
+    expect(PAGINA).toMatch(/accion=\{\s*entrarConEmail\s*\}/);
     // Y los dos `<form` están antes o después de la rama, nunca dentro de ella.
     const ini = PAGINA.indexOf(rama![0]);
     for (const m of PAGINA.matchAll(/<form[\s>]/g)) {
@@ -35,6 +37,6 @@ describe('/login?enviado=1 conserva el formulario (B8)', () => {
   it('el aviso dice cómo reintentar con otro correo', () => {
     // El texto vive en el diccionario es (i18n P1) y la vista lo pinta con su clave.
     expect(PAGINA).toContain("t('enviado.nota')");
-    expect(login['enviado.nota']).toContain('te equivocaste de correo? Vuelve a escribirlo arriba');
+    expect(login['enviado.nota']).toMatch(/te equivocaste de correo\?.*vuelve a escribirlo abajo/);
   });
 });

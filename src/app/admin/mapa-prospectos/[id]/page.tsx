@@ -2,6 +2,9 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { getDetalleProspecto } from '@/lib/admin/prospectos-mapa';
+import { leerVendedoresBasico } from '@/lib/backoffice/comisiones';
+import { leerONull } from '@/lib/observability/leer_o_null';
+import { accionesSeguimiento } from '../acciones-pantalla';
 import { Detalle } from './detalle';
 import { getT } from '@/lib/i18n/servidor';
 
@@ -15,9 +18,9 @@ export const dynamic = 'force-dynamic';
 export default async function PaginaDetalleProspecto({ params }: { params: Promise<{ id: string }> }) {
   await requireSuperadmin();
   const { id } = await params;
-  const p = await getDetalleProspecto(id);
+  const [p, vendedores] = await Promise.all([getDetalleProspecto(id), leerONull('ficha_prospecto.vendedores', leerVendedoresBasico())]);
   if (!p) notFound();
-  return <Detalle p={p} />;
+  return <Detalle p={p} acciones={accionesSeguimiento()} vendedores={vendedores?.estado === 'ok' ? vendedores.dato.map((v) => ({ id: v.id, nombre: v.nombre })) : null} />;
 }
 
 export async function generateMetadata(): Promise<Metadata> {

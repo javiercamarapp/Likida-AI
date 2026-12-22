@@ -1,9 +1,9 @@
 import { ExternalLink } from 'lucide-react';
-import './facturas.css';
-import '../../estados.css';
-import { AvisoCompacto, Icono, StatusChip, TablaBase, Tarjeta, clasesBoton, type ColumnaBase, type TonoEstado } from '@/app/ui-v2/componentes';
+import {
+  AvisoCompacto, clasesBoton, type ColumnaBase, Disclosure, Icono, StatusChip, TablaBase, Tarjeta, type TonoEstado,
+} from '@/app/dashboard/agentes/piezas';
 import { CajonPortal } from './portal-cajon';
-import { fechaCorta } from '@/lib/formato';
+import { fechaCorta, numero } from '@/lib/formato';
 import type { EstadoVinculo } from '@/lib/likida/facturacion/vinculo_portal';
 import { ControlesRelogin, type AccionRelogin, type EstadoRelogin } from './relogin-controles';
 import { VincularAsistida } from './vincular-asistida';
@@ -73,23 +73,23 @@ export function SeccionPortales({ filas, vinculos, autorizarRelogin, revocarRelo
     {
       id: 'portal', titulo: tx('facturas.portales.colPortal'), principal: true,
       celda: (f) => (
-        <span className="rv-fact__dos">
+        <span className="ag-dos">
           <strong>{f.nombre}</strong>
-          {f.motivo && f.estado !== 'vinculado' && <span className="rv-fact__sub">{f.motivo}</span>}
+          {f.motivo && f.estado !== 'vinculado' && <span className="ag-sub">{f.motivo}</span>}
         </span>
       ),
     },
     { id: 'estado', titulo: tx('facturas.portales.colEstado'), celda: (f) => { const p = pildora(tx)[f.estado]; return <StatusChip tono={p.tono}>{p.rotulo}</StatusChip>; } },
-    { id: 'desde', titulo: tx('facturas.portales.colSesion'), celda: (f) => <span className="rv-fact__tenue">{leyenda(f, tx)}</span> },
+    { id: 'desde', titulo: tx('facturas.portales.colSesion'), celda: (f) => <span className="muted">{leyenda(f, tx)}</span> },
     {
       id: 'accion', titulo: tx('facturas.portales.colAccion'), alinear: 'der',
       celda: (f) => (
         <CajonPortal titulo={f.nombre} subtitulo={leyenda(f, tx)} disparador={tx('facturas.portales.vistaRapida')}
           cifras={[
             { etiqueta: tx('facturas.portales.cifraEstado'), valor: pildora(tx)[f.estado].rotulo },
-            { etiqueta: tx('facturas.portales.cifraVinculadoDesde'), valor: f.vinculadaEn ? fechaCorta(f.vinculadaEn) : '—' },
-            { etiqueta: tx('facturas.portales.cifraSesionCaida'), valor: f.caducadaEn ? fechaCorta(f.caducadaEn) : '—' },
-            { etiqueta: tx('facturas.portales.cifraReconexion'), valor: f.relogin === null ? '—' : f.relogin.permitido ? tx('facturas.portales.reconexionSi') : tx('facturas.portales.reconexionNo') },
+            { etiqueta: tx('facturas.portales.cifraVinculadoDesde'), valor: f.vinculadaEn ? fechaCorta(f.vinculadaEn) : tx('conductores.vista.sin_dato_valor') },
+            { etiqueta: tx('facturas.portales.cifraSesionCaida'), valor: f.caducadaEn ? fechaCorta(f.caducadaEn) : tx('conductores.vista.sin_dato_valor') },
+            { etiqueta: tx('facturas.portales.cifraReconexion'), valor: f.relogin === null ? tx('conductores.vista.sin_dato_valor') : f.relogin.permitido ? tx('facturas.portales.reconexionSi') : tx('facturas.portales.reconexionNo') },
           ]}
           pie={(
             <a href={f.portal} target="_blank" rel="noopener noreferrer" className={clasesBoton('primary')}>
@@ -101,28 +101,31 @@ export function SeccionPortales({ filas, vinculos, autorizarRelogin, revocarRelo
           {/* El permiso de re-login es por portal (una flota puede querer reconexión en la gasolinera diaria y no en el portal de su facturación del año). */}
           <ControlesRelogin clave={f.clave} nombre={f.nombre} estado={f.relogin} autorizar={autorizarRelogin} revocar={revocarRelogin} />
           {/* LO QUE NO SE PROMETE: Likida no resuelve ni rodea CAPTCHAs ni guarda tu contraseña con «Vincular con código». */}
-          <p className="rv-fact__nota" data-tono="faint">{tx('rest.vincular_con_codigo_te_da_un')}</p>
+          <p className="ag-nota" data-tono="faint">{tx('rest.vincular_con_codigo_te_da_un')}</p>
         </CajonPortal>
       ),
     },
   ];
 
+  // Una lectura caída NO es «ninguno vinculado»: se dice y no se pliega.
+  if (!vinculos) return <Tarjeta titulo={tx('rest.tus_portales')} estado="error" mensaje={tx('rest.no_se_pudo_leer_el_estado')} />;
+  if (filas.length === 0) return null;
+  const vinculados = filas.filter((f) => f.estado === 'vinculado').length;
   return (
-    <Tarjeta titulo={tx('rest.tus_portales')} className="rv-tarjeta--tabla" estado={!vinculos ? 'error' : filas.length === 0 ? 'vacio' : 'ok'}
-      mensaje={!vinculos ? tx('rest.no_se_pudo_leer_el_estado') : tx('rest.ningun_portal_por_vincular')}
-      detalle={tx('rest.ninguno_de_los_comercios_de_tus')}>
-      <div className="rv-fact__pila rv-fact__portales">
-        <div className="rv-fact__portales-pad">
-          <p className="rv-fact__nota">{tx('rest.portales_que_piden_tu_cuenta_entras')}</p>
-          {caducados.length > 0 && (
-            <AvisoCompacto tono="warn" resumen={caducados.length === 1
-              ? tx('rest.se_cayo_la_sesion_de_sus', { nombre: caducados[0].nombre })
-              : tx('rest.se_cayeron_sesiones_sus_tickets_estan', { length: caducados.length })} />
-          )}
+    <>
+      {/* Una sesión caída sí pide algo hoy: va a la vista aunque los portales estén plegados. */}
+      {caducados.length > 0 && (
+        <AvisoCompacto tono="warn" resumen={caducados.length === 1
+          ? tx('rest.se_cayo_la_sesion_de_sus', { nombre: caducados[0].nombre })
+          : tx('rest.se_cayeron_sesiones_sus_tickets_estan', { length: caducados.length })} />
+      )}
+      <Disclosure titulo={tx('rest.tus_portales')} resumen={tx('facturas.portales.resumen', { n: numero(vinculados, tr.idioma), total: numero(filas.length, tr.idioma) })}>
+        <div className="ag-pila">
+          <p className="ag-nota">{tx('rest.portales_que_piden_tu_cuenta_entras')}</p>
+          <TablaBase<FilaPortal> etiqueta={tx('rest.tus_portales')} columnas={columnas} filas={filas} idFila={(f) => f.clave} tarjetaMovil />
         </div>
-        <TablaBase<FilaPortal> etiqueta={tx('rest.tus_portales')} columnas={columnas} filas={filas} idFila={(f) => f.clave} tarjetaMovil />
-      </div>
-    </Tarjeta>
+      </Disclosure>
+    </>
   );
 }
 

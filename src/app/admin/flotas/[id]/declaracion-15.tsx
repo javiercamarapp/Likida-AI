@@ -2,8 +2,8 @@
 
 import { useT } from '@/lib/i18n/proveedor';
 import { admin_flotas as admin_flotasEs } from '@/lib/i18n/es/admin_flotas';
-import { CampoSelect } from '../../../ui-v2/componentes/campos';
-import { FormaConAviso, type AccionDeForma } from '../../ui/forma';
+import type { AccionDeForma } from '@/app/ui-proto/logica/resultado';
+import { CampoSelect, FormaConAviso } from '../../bo/formas-compat';
 
 /** La declaración del 15 % (RFA 2.9) de UNA flota: se ve y se corrige. Presentacional; la acción (`accionFacilidad`) llega por prop. */
 export function Declaracion15({ flotaId, ded, reg, accion }: {
@@ -15,7 +15,7 @@ export function Declaracion15({ flotaId, ded, reg, accion }: {
   const { t } = useT('admin_flotas', admin_flotasEs);
   const valor = (b: boolean | undefined) => (b === true ? 'si' : b === false ? 'no' : '');
   return (
-    <FormaConAviso accion={accion} boton={t('cf6.decl_guardar')} columnas="md:grid-cols-2">
+    <FormaConAviso accion={accion} boton={t('cf6.decl_guardar')} dos>
       <input type="hidden" name="flotaId" value={flotaId} />
       <CampoSelect etiqueta={t('cf6.decl_dedicacion')} name="ded" defaultValue={valor(ded)}>
         <option value="">{t('cf6.decl_sin_declarar')}</option>

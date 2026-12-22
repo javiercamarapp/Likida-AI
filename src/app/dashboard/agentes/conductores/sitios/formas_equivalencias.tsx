@@ -3,8 +3,9 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Upload } from 'lucide-react';
-import '../conductores.css';
-import { Boton, CampoArchivo, CampoSelect, CampoTextarea, Icono } from '@/app/ui-v2/componentes';
+import {
+  Boton, CampoArchivo, CampoSelect, CampoTextarea, Icono,
+} from '@/app/dashboard/agentes/piezas';
 import { Aviso, type AccionSitio } from './formas';
 import { MARCAR_IGNORAR, MARCAR_INSTRUCCION } from '@/lib/likida/conductor/sitios';
 import { useT } from '@/lib/i18n/proveedor';
@@ -28,11 +29,11 @@ export function FormaImportarEquivalencias({ accion }: { accion: AccionSitio }) 
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, enviar] = useActionState(accion, null);
   return (
-    <form action={enviar} className="rv-cd__form" aria-label={tx('rest.importar_equivalencias_desde_csv')} encType="multipart/form-data">
+    <form action={enviar} className="ag-pila" aria-label={tx('rest.importar_equivalencias_desde_csv')}>
       <CampoArchivo etiqueta={tx('rest.archivo_csv')} name="archivo" accept=".csv,text/csv,text/plain" />
-      <CampoTextarea etiqueta={tx('rest.o_pega_el_contenido')} name="csv" rows={4} spellCheck={false} claseControl="rv-cd__mono"
+      <CampoTextarea etiqueta={tx('rest.o_pega_el_contenido')} name="csv" rows={4} spellCheck={false} claseControl="ag-mono"
         placeholder={tx('rest.texto_geocerca_codigo_tipo_lado_stop')} />
-      <div className="rv-cd__linea"><Enviar texto={tx('rest.importar_equivalencias')} pendiente={tx('rest.importando')} /></div>
+      <div className="row"><Enviar texto={tx('rest.importar_equivalencias')} pendiente={tx('rest.importando')} /></div>
       <Aviso r={estado} />
     </form>
   );
@@ -45,7 +46,7 @@ export function FilaTextoSinSitio({ accion, texto, lado, sitios }: {
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, enviar] = useActionState(accion, null);
   return (
-    <form action={enviar} className="rv-cd__linea" aria-label={`Asignar «${texto}»`}>
+    <form action={enviar} className="row" aria-label={`Asignar «${texto}»`}>
       <input type="hidden" name="texto" value={texto} />
       <input type="hidden" name="lado" value={lado} />
       <CampoSelect etiqueta={tx('rest.que_es', { texto })} etiquetaOculta name="asignar" defaultValue="">

@@ -1,14 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState, useSyncExternalStore, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import {
   AlertTriangle, Ban, Check, ChevronDown, CircleDashed, Clock3, Copy, FileUp, HelpCircle, Hourglass, Lock, Mail, User,
 } from 'lucide-react';
 import {
   Aviso, Boton, BotonEnlace, Chip, Drawer, type TonoChip,
-} from '@/app/ui-v2/componentes';
+} from '@/app/dashboard/agentes/piezas';
 import './puesta.css';
-import { anclaTour } from '@/app/ui-v2/movimiento/tour';
+import { anclaTour, useProgresoTour, useTourOpcional } from '@/app/ui-v2/movimiento/tour';
 import {
   armarPasosCincoAgentes, etiquetaGlobal, MOTIVO_MINIMO, ROTULO_ESTADO, RESPONSABLES_POR_OMISION,
   type Declaraciones, type EstadoAsistente, type IdPaso, type PasoAsistente, type Responsables, type SenalesAsistente,
@@ -19,7 +19,9 @@ import { useDeclaraciones } from './usar-declaraciones';
 import { enviarPruebaCorreo, type ResultadoPruebaCorreo } from './acciones';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
+import { onboarding as onboardingEs } from '@/lib/i18n/es/onboarding';
 import { rico } from '@/lib/i18n/rico';
+import { Boton as BotonProto } from '@/app/ui-proto/piezas';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // PUESTA EN MARCHA — la pantalla del asistente (PLAN-MAESTRO §2.5).
@@ -46,17 +48,29 @@ function EstadoChip({ estado }: { estado: EstadoAsistente }) {
   // Mismo vocabulario que la lista de /dashboard/arranque («Hecho» / «Para revisar»): una sola puesta en marcha, no dos idiomas de estado.
   const rotulo = estado === 'listo' ? t('cfg.paso.hecho') : estado === 'pendiente' ? t('cfg.paso.para_revisar') : ROTULO_ESTADO[estado];
   return (
-    <Chip tono={tono} className="rv-pem__chip">
+    <Chip tono={tono}>
       <Icono width={12} height={12} strokeWidth={2.2} aria-hidden="true" />
       {rotulo}
     </Chip>
   );
 }
 
-export function SoloV2({ children }: { children: React.ReactNode }) {
-  // El recorrido solo existe bajo la interfaz nueva: se confirma en el cliente, sin desajuste de hidratación.
-  const v2 = useSyncExternalStore(() => () => {}, () => document.querySelector('[data-ui="v2"]') !== null, () => false);
-  return v2 ? <>{children}</> : null;
+/** «Ver recorrido» / «Reanudar recorrido (paso N de M)». Sin recorrido para esta persona no se pinta nada. */
+export function LanzadorRecorrido({ id }: { id: string }) {
+  return useTourOpcional()?.existe(id) ? <BotonRecorrido id={id} /> : null;
+}
+
+function BotonRecorrido({ id }: { id: string }) {
+  const { t } = useT('resto', restoEs);
+  const { t: to } = useT('onboarding', onboardingEs);
+  const tour = useTourOpcional();
+  const p = useProgresoTour(id);
+  const enCurso = p?.estado === 'en_curso';
+  return (
+    <BotonProto variante="g" icono="route" onClick={() => (enCurso ? tour?.reanudar(id) : tour?.reiniciar(id))}>
+      {enCurso ? to('ui.lanzador.reanudar', { n: p.indice + 1, total: p.total }) : t('op.ver_recorrido')}
+    </BotonProto>
+  );
 }
 
 export function VistaPuestaEnMarcha({ senales, ambito, tenantId, sufijo, soloLectura, pasoInicial, responsables = RESPONSABLES_POR_OMISION }: {
@@ -89,7 +103,7 @@ export function VistaPuestaEnMarcha({ senales, ambito, tenantId, sufijo, soloLec
     <div className="rv-pem">
 
       {soloLectura && (
-        <Aviso tono="info" className="rv-pem__aviso">{t('op.estas_viendo_esta_cuenta_como_superadmin')}</Aviso>
+        <Aviso tono="info">{t('op.estas_viendo_esta_cuenta_como_superadmin')}</Aviso>
       )}
 
       <div className="rv-pem__cuerpo" role="group" aria-label={t('op.tus_pasos')}>
@@ -158,10 +172,10 @@ function DetallePaso({ paso, sufijo, soloLectura, declaraciones, onCambiar, resp
   };
 
   return (
-    <article className="rv-pem__paso">
+    <article className="card rv-pem__paso">
       <header className="rv-pem__paso-cab">
         <p className="rv-pem__paso-rotulo">{paso.numero ? `Paso ${paso.numero}` : t('op.despues')}</p>
-        <h2 className="rv-pem__paso-titulo font-display">{paso.titulo}</h2>
+        <h2 className="rv-pem__paso-titulo">{paso.titulo}</h2>
         <p className="rv-pem__paso-resumen">{paso.resumen}</p>
         <div className="rv-pem__paso-estado">
           <EstadoChip estado={paso.estado} />
@@ -228,7 +242,7 @@ function DetallePaso({ paso, sufijo, soloLectura, declaraciones, onCambiar, resp
             setOmitiendo(false); setMotivo('');
           }}>
             <label htmlFor={`pem-motivo-${paso.id}`}>{t('op.por_que_lo_omites')}</label>
-            <input id={`pem-motivo-${paso.id}`} value={motivo} maxLength={140} onChange={(e) => setMotivo(e.target.value)} placeholder={t('op.ej_lo_resuelve_otra_area')} aria-describedby={`pem-motivo-ayuda-${paso.id}`} />
+            <input className="inp" id={`pem-motivo-${paso.id}`} value={motivo} maxLength={140} onChange={(e) => setMotivo(e.target.value)} placeholder={t('op.ej_lo_resuelve_otra_area')} aria-describedby={`pem-motivo-ayuda-${paso.id}`} />
             <p id={`pem-motivo-ayuda-${paso.id}`} className="rv-pem__omitir-ayuda">{t('op.cuentalo_en_al_menos_letras_un', { motivoMinimo: MOTIVO_MINIMO })}</p>
             <Boton type="submit" tamano="sm" variante="secondary" disabled={motivo.trim().length < MOTIVO_MINIMO}>{t('op.omitir')}</Boton>
             <Boton tamano="sm" variante="ghost" onClick={() => setOmitiendo(false)}>{t('op.cancelar')}</Boton>
@@ -262,14 +276,14 @@ function DrawerSolicitud({ abierto, onCerrar, responsables }: { abierto: boolean
       descripcion={t('op.dos_textos_listos_para_mandar_la')}>
       <div className="rv-pem__texto-bloque">
         <h3>{t('op.para_el_area_de_sistemas')}</h3>
-        <textarea readOnly rows={11} value={solicitud} aria-label={t('op.solicitud_para_el_area_de_sistemas')} />
+        <textarea className="txt" readOnly rows={11} value={solicitud} aria-label={t('op.solicitud_para_el_area_de_sistemas')} />
         <Boton variante="secondary" icono={<Copy />} onClick={() => copiar('solicitud', solicitud)}>
           {copiado === 'solicitud' ? 'Copiado' : `Copiar solicitud para ${responsables.ti_tms}`}
         </Boton>
       </div>
       <div className="rv-pem__texto-bloque">
         <h3>{t('op.para_gerencia')}</h3>
-        <textarea readOnly rows={10} value={carta} aria-label={t('op.carta_de_autorizacion_para_gerencia')} />
+        <textarea className="txt" readOnly rows={10} value={carta} aria-label={t('op.carta_de_autorizacion_para_gerencia')} />
         <Boton variante="secondary" icono={<Copy />} onClick={() => copiar('carta', carta)}>
           {copiado === 'carta' ? 'Copiado' : t('op.copiar_carta_de_autorizacion')}
         </Boton>

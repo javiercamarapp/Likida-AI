@@ -21,7 +21,7 @@ vi.mock('@/lib/auth/tenant-efectivo', () => ({ resolverTenantEfectivo: async () 
 vi.mock('@/lib/auth/tenant-atado', () => ({ resolverTenantAtadoOLanza: async () => sesion }));
 vi.mock('next/navigation', () => ({ redirect: (r: string) => { throw new Error(`REDIRECT:${r}`); } }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock('@/lib/likida/presupuesto', () => ({ acotada: async (q: unknown) => q }));
+vi.mock('@/lib/likida/presupuesto', async (orig) => ({ ...await orig<typeof import('@/lib/likida/presupuesto')>(), acotada: async (q: unknown) => q }));
 vi.mock('@/lib/likida/repo_paginado', () => ({ buscarViajesVivos: vi.fn(async () => [{ id: 'v1', etiqueta: 'F-1' }]) }));
 vi.mock('@/lib/likida/repo', () => ({
   getHuerfanosDeFlota: async () => [],
@@ -43,7 +43,7 @@ vi.mock('@/lib/supabase/admin', () => ({
   }),
 }));
 
-const { default: Pagina } = await import('./page');
+const { SeccionHuerfanos } = await import('./seccion');
 const { VistaHuerfanos } = await import('./vista');
 
 function buscar(nodo: ReactNode, componente: unknown, salida: Elemento[] = []): Elemento[] {
@@ -55,7 +55,8 @@ function buscar(nodo: ReactNode, componente: unknown, salida: Elemento[] = []): 
 }
 
 async function acciones() {
-  const pagina = await Pagina({ searchParams: Promise.resolve({}) });
+  // La sección es quien trae las acciones (21-dic-2026); la página solo le pone el marco y el regreso.
+  const pagina = await SeccionHuerfanos({ sp: {}, tenantId: 't-1', regreso: '/dashboard/huerfanos' });
   const vista = buscar(pagina, VistaHuerfanos)[0];
   return {
     ...(vista.props.acciones as { adjuntar: Accion; descartar: Accion }),

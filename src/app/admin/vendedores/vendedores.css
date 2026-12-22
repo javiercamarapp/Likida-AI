@@ -1,0 +1,4 @@
+/* Vendedores: el renglón con avatar, nombre y correo (el resto es `ui-proto/proto.css`). */
+.ven-quien { flex-wrap: nowrap; padding: 6px 0; }
+.ven-quien__txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.ven-quien:hover b { text-decoration: underline; text-underline-offset: 3px; }

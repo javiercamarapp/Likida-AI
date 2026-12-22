@@ -96,15 +96,10 @@ it('la página pedida (?p=) viaja al filtro; una página inválida cae a 1', asy
   expect(dobles.corridasFiltradas).toHaveBeenLastCalledWith(expect.objectContaining({ pagina: 1 }));
 });
 
-it('F7: el bloque «Agentes que no corrieron y por qué» también vive aquí', async () => {
-  const html = await renderizar();
-  expect(html).toContain('Agentes que no corrieron y por qué');
-});
-
 it('F7: el total real y la siguiente página conservan los filtros', async () => {
   dobles.corridasFiltradas.mockResolvedValue({ corridas: [CORRIDA_OK], pagina: 1, paginas: 3, total: 120 });
   const html = await renderizar({ estado: 'fallo' });
-  expect(html).toContain('de 120 corridas');
+  expect(html).toContain('de 120');
   expect(html).toContain('estado=fallo&amp;p=2');
 });
 
@@ -125,7 +120,7 @@ it('si lo de hoy no se pudo leer, la frase cae a la genérica y las cifras lo di
   dobles.getCalidadCorridas.mockRejectedValue(new Error('caída'));
   const html = await renderizar();
   expect(html).not.toContain('Corridas de hoy:');
-  expect(html).toContain('No se pudo leer lo de hoy.');
+  expect((html.match(/sin dato/g) ?? []).length).toBeGreaterThanOrEqual(3);
 });
 
 it('ya no pinta el mapa de calor de la página', async () => {

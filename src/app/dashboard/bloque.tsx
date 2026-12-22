@@ -1,7 +1,6 @@
 import { Suspense, type ReactNode } from 'react';
 import { LimiteError } from './limite-error';
-import { EsqCifrasV2, EsqTablaV2, EsqTarjetaV2, Tarjeta } from '../ui-v2/componentes';
-import './estados.css';
+import { textoUi } from '@/app/ui-proto/logica/texto-ui';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // FE-14 — STREAMING POR TARJETA.
@@ -32,8 +31,7 @@ import './estados.css';
 //
 // LA REGLA DEL ESQUELETO: misma altura aproximada que el contenido real. Un
 // esqueleto de 40px donde luego caen 300 produce el salto de layout que el
-// streaming venía a evitar; por eso estos helpers piden `alto` y aceptan el
-// MISMO `className` de rejilla que usa el contenido definitivo.
+// streaming venía a evitar; por eso `EsqTabla` pide cuántas filas van a caer.
 // ═══════════════════════════════════════════════════════════════════════════
 
 /**
@@ -74,51 +72,15 @@ export function vigilar<T>(p: Promise<T>): Promise<T> {
   return p;
 }
 
-/**
- * Una tarjeta del alto que va a ocupar la real. `alto` es el alto del CONTENIDO; se redondea al escalón más cercano de los que el
- * CSS conoce (60/84/120/160/240/320), medidos contra las tarjetas definitivas para que no haya salto.
- */
-const ESCALONES = [60, 84, 120, 160, 240, 320] as const;
-const escalon = (alto: number) => ESCALONES.reduce((a, b) => (Math.abs(b - alto) < Math.abs(a - alto) ? b : a));
-
-export function EsqTarjeta({ alto = 84, className = '' }: { alto?: number; className?: string }) {
-  return <EsqTarjetaV2 alto={escalon(alto)} className={className} />;
-}
-
-/**
- * La tira de n indicadores con la forma de `TiraCifras` (una tarjeta, celdas con filete, 112 px). `rejilla` y `alto` se aceptan por
- * compatibilidad con las llamadas anteriores y se ignoran: la tira se acomoda sola con su CSS.
- */
-export function EsqCifras({ n = 3 }: { n?: number; rejilla?: string; alto?: number }) {
-  return <EsqCifrasV2 n={Math.min(5, Math.max(2, n)) as 2 | 3 | 4 | 5} />;
-}
-
-/** Una tabla con su encabezado (36 px) y N filas parejas (40 px) — la forma de "Viajes recientes", "Esperan tu revisión" y "Últimos cierres". */
-export function EsqTabla({ filas = 6 }: { filas?: number; titulo?: boolean }) {
-  return <EsqTablaV2 filas={filas} />;
-}
-
-/** La tabla maestra DENTRO de una tarjeta blanca (Rovaq «Problemas»: radio 12, borde 1 px, título + contador a la derecha). El cuerpo va sin relleno
- *  para que la cabecera de 36 px y las filas de 40 lleguen al borde de la tarjeta. Nunca una tabla suelta sobre el lienzo. */
-export function TarjetaTabla({ titulo, contador, acciones, children }: { titulo: string; contador?: string; acciones?: ReactNode; children: ReactNode }) {
+/** Una tabla con su encabezado y N filas parejas (la `.tbl` del prototipo) mientras llega la lista. */
+export function EsqTabla({ filas = 6 }: { filas?: number }) {
   return (
-    <Tarjeta
-      titulo={titulo}
-      className="rv-tarjeta--tabla"
-      acciones={contador || acciones ? <>{contador ? <span className="rv-tarjeta__contador">{contador}</span> : null}{acciones}</> : undefined}
-    >
-      {children}
-    </Tarjeta>
+    <div role="status" aria-busy="true" aria-label={textoUi()('comun.cargando')} className="tbl-w">
+      <table className="tbl" aria-label="Cargando" aria-hidden="true">
+        <thead><tr>{COLUMNAS_ESQ.map((a) => <th scope="col" key={a}><span className="sk-esq" data-a="s" /></th>)}</tr></thead>
+        <tbody>{Array.from({ length: filas }, (_, i) => <tr key={i}>{COLUMNAS_ESQ.map((a) => <td key={a}><span className="sk-esq" data-a={a} /></td>)}</tr>)}</tbody>
+      </table>
+    </div>
   );
 }
-
-/** Acción bloqueada por una precondición (p. ej. exportar sin documentos aprobados): botón de contorno punteado que dice «No disponible ahora»
- *  y el motivo en su título. No es un enlace ni un botón activo: nadie descarga un archivo vacío. Su caja es la del botón `sm` del kit (28 px). */
-export function DescargaNoDisponible({ rotulo, motivo }: { rotulo: string; motivo: string }) {
-  return (
-    <span className="rv-nd" title={motivo}>
-      <span className="rv-nd__rotulo">{rotulo}</span>
-      <span className="rv-nd__motivo">{motivo}</span>
-    </span>
-  );
-}
+const COLUMNAS_ESQ = ['l', 'm', 's', 'xs'] as const;

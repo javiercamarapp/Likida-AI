@@ -35,7 +35,9 @@ vi.mock('@/lib/supabase/admin', () => ({
   }),
 }));
 
-const { default: PoliticasPage } = await import('./page');
+const { SeccionPolitica } = await import('./seccion');
+// 21-dic-2026: la pantalla se volvió la sección que monta Liquidaciones → Configuración; se prueba la sección.
+const PoliticasPage = async (p: { searchParams: Promise<Record<string, string>> }) => SeccionPolitica({ sp: await p.searchParams, tenantId: 't-1', rol: rolPrueba });
 
 async function render() {
   const elemento = await PoliticasPage({ searchParams: Promise.resolve({}) });
@@ -84,7 +86,7 @@ describe('H35 — "propia vs heredada" falla cerrado', () => {
 });
 
 describe('H39 — la tabla "Reglas por ruta" desliza en pantallas angostas', () => {
-  it('con reglas por ruta: la tabla va en la región desplazable de TablaBase (overflow y foco de teclado)', async () => {
+  it('con reglas por ruta: la tabla va en la caja desplazable de la tabla del prototipo', async () => {
     tenantSelectResultado = { data: { config: { politica: [] } }, error: null };
     politicaConfig = [
       { concepto: 'diesel', topeMonto: 500, requiereCfdi: true },
@@ -94,7 +96,7 @@ describe('H39 — la tabla "Reglas por ruta" desliza en pantallas angostas', () 
     const idx = html.indexOf('Reglas por ruta');
     expect(idx, 'debe existir la sección de reglas por ruta').toBeGreaterThan(-1);
     const seccion = html.slice(idx, idx + 4000);
-    expect(seccion).toContain('rv-tb__region');
+    expect(seccion).toContain('tbl-w');
     expect(seccion).toContain('CDMX - Nuevo Laredo, Tamaulipas');
   });
 });

@@ -8,8 +8,6 @@ const d = vi.hoisted(() => ({
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/auth/tenant-efectivo', () => ({ resolverTenantEfectivo: async () => d.sesion }));
-vi.mock('@/lib/likida/carta_porte_cfdi', () => ({ armarCfdiTimbrable: () => ({ ok: false, faltantes: ['x'] }) }));
-vi.mock('@/lib/likida/carta_porte', () => ({ generarIdCcp: () => 'id' }));
 vi.mock('@/lib/likida/carta_porte_cancelacion', () => ({ solicitarCancelacionTimbre: vi.fn(), confirmarCancelacionTimbre: vi.fn() }));
 vi.mock('@/lib/likida/administracion', () => ({ mensajeParaPantalla: (e: Error) => `ERR ${e.message}` }));
 vi.mock('@/lib/likida/carta_porte_timbre', () => ({

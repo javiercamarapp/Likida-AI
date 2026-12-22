@@ -46,7 +46,7 @@ describe('DialogoConfirmar', () => {
     expect(p).toContain('role="alertdialog"');
     expect(n).not.toContain('role="alertdialog"');
     const id = /aria-describedby="([^"]+)"/.exec(p)![1];
-    expect(p).toContain(`id="${id}" class="rv-confirmar__texto"`);
+    expect(p).toContain(`<div id="${id}">Dejará de recibir mensajes del bot.</div>`);
   });
 
   it('es el Modal del motor único: clases rv-ov, sin <dialog> ni estilos propios en línea', () => {

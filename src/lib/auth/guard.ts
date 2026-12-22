@@ -140,10 +140,10 @@ export async function requireSessionTenant(
       if (mfaSuperadminObligatorio() && destino.startsWith(RUTA_MFA)) {
         return { ...s, tenantId: tenantDemo() };
       }
-      // SIN selección NO hay tenant implícito: al selector, con el destino
+      // SIN selección NO hay tenant implícito: a Flotas (ahí se elige con «Entrar»), con el destino
       // para volver (con su querystring real, mismo criterio que arriba).
       // Este redirect es el que mató el fallback a demo.
-      redirect(`/admin/elegir-flota?next=${encodeURIComponent(destinoCompleto)}`);
+      redirect(`/admin/flotas?next=${encodeURIComponent(destinoCompleto)}`);
     }
     // El vendedor (0105) no tiene tenant NI pantalla en /dashboard: su casa
     // es /vendedor. Sin esta rama, el aterrizaje post-login (que por default

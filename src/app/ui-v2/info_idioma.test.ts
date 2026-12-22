@@ -2,13 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { INFO, INFO_CATALOGO, type InfoClave, type InfoTexto } from './info-catalogo';
 import { INFO_ADMIN } from './info-textos/administracion';
 import { INFO_AGENTES } from './info-textos/agentes';
-import { INFO_AGENTES_CPV } from './info-textos/agentes_cpv';
 import { INFO_LIQUIDACION } from './info-textos/liquidacion';
 import { INFO_OPERACION } from './info-textos/operacion';
 import { INFO_CATALOGO_EN } from './info-textos/en/catalogo';
 import { INFO_ADMIN_EN } from './info-textos/en/administracion';
 import { INFO_AGENTES_EN } from './info-textos/en/agentes';
-import { INFO_AGENTES_CPV_EN } from './info-textos/en/agentes_cpv';
 import { INFO_LIQUIDACION_EN } from './info-textos/en/liquidacion';
 import { INFO_OPERACION_EN } from './info-textos/en/operacion';
 import { cargarInfoEn, infoDeIdioma, sembrarInfoEnParaPruebas } from './info-idioma';
@@ -17,7 +15,6 @@ const GRUPOS: Array<[string, Record<string, InfoTexto>, Record<string, InfoTexto
   ['catalogo', INFO_CATALOGO, INFO_CATALOGO_EN],
   ['administracion', INFO_ADMIN, INFO_ADMIN_EN],
   ['agentes', INFO_AGENTES, INFO_AGENTES_EN],
-  ['agentes_cpv', INFO_AGENTES_CPV, INFO_AGENTES_CPV_EN],
   ['liquidacion', INFO_LIQUIDACION, INFO_LIQUIDACION_EN],
   ['operacion', INFO_OPERACION, INFO_OPERACION_EN],
 ];

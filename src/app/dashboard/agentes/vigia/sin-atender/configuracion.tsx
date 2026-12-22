@@ -3,8 +3,9 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Save } from 'lucide-react';
-import '../vigia.css';
-import { AvisoResultado, Boton, CampoTexto, CampoTextarea, Casilla, Disclosure, Icono } from '@/app/ui-v2/componentes';
+import {
+  AvisoResultado, Boton, CampoTextarea, CampoTexto, Casilla, Disclosure, Icono,
+} from '@/app/dashboard/agentes/piezas';
 import { CAMPO_FLOTA_PINTADA } from '@/lib/auth/flota_cambio';
 import type { ConfigGuardadaSinAtender } from '@/lib/likida/vigia/sin_atender_aviso/motor';
 import type { ResultadoGuardadoUI } from '@/lib/likida/vigia/sin_atender_aviso/acciones';
@@ -34,31 +35,31 @@ export function FormaConfiguracion({ guardar, flota, guardada, configLeida }: {
   const [resultado, despachar] = useActionState(guardar, null);
   const h = guardada.horarioAtencion;
   return (
-    <form action={despachar} className="rv-vg__pila" aria-describedby="sin-atender-config-ayuda">
+    <form action={despachar} className="ag-pila" aria-describedby="sin-atender-config-ayuda">
       {flota && <input type="hidden" name={CAMPO_FLOTA_PINTADA} value={flota} />}
-      <p id="sin-atender-config-ayuda" className="rv-vg__nota">{tx('rest.lo_que_guardes_aqui_se_usa')}</p>
+      <p id="sin-atender-config-ayuda" className="ag-nota">{tx('rest.lo_que_guardes_aqui_se_usa')}</p>
       {!configLeida && (
-        <p className="rv-vg__nota" role="note" data-tono="warn">{tx('rest.no_se_pudo_leer_la_configuracion_7')}</p>
+        <p className="ag-nota" role="note" data-tono="warn">{tx('rest.no_se_pudo_leer_la_configuracion_7')}</p>
       )}
       <Disclosure titulo={tx('rest.horario_de_atencion')} resumen={h !== null ? tx('vigia.vista.activo') : tx('rest.sin_horario')} abierto>
-        <div className="rv-vg__pila">
+        <div className="ag-pila">
           <Casilla name="horarioActivo" defaultChecked={h !== null} etiqueta={tx('rest.mi_equipo_atiende_solo_en_este')} />
-          <div className="rv-vg__cuad">
+          <div className="ag-cuad">
             <CampoTexto etiqueta={tx('rest.abre_a_las_hora_0_a')} name="desdeHora" inputMode="numeric" defaultValue={h?.desdeHora ?? ''} />
             <CampoTexto etiqueta={tx('rest.cierra_a_las_hora_1_a')} name="hastaHora" inputMode="numeric" defaultValue={h?.hastaHora ?? ''} />
           </div>
-          <div role="group" aria-label={tx('rest.dias_habiles')} className="rv-vg__linea">
+          <div role="group" aria-label={tx('rest.dias_habiles')} className="row">
             {DIAS.map(([v, n]) => (
               <Casilla key={v} name="diaHabil" value={v} defaultChecked={h?.diasHabiles?.includes(Number(v)) ?? false} etiqueta={n} />
             ))}
           </div>
-          <p className="rv-vg__nota">{tx('rest.si_no_marcas_ningun_dia_cuentan')}</p>
+          <p className="ag-nota">{tx('rest.si_no_marcas_ningun_dia_cuentan')}</p>
         </div>
       </Disclosure>
       <Disclosure titulo={tx('rest.plazos_y_noche')}>
-        <div className="rv-vg__pila">
-          <p className="rv-vg__nota">{tx('rest.si_dejas_un_campo_vacio_se')}</p>
-          <div className="rv-vg__cuad">
+        <div className="ag-pila">
+          <p className="ag-nota">{tx('rest.si_dejas_un_campo_vacio_se')}</p>
+          <div className="ag-cuad">
             <CampoTexto etiqueta={tx('rest.plazo_normal_de_espera_min')} name="umbralMin" inputMode="numeric" defaultValue={guardada.umbralMin ?? ''} />
             <CampoTexto etiqueta={tx('rest.plazo_en_clientes_criticos_min')} ayuda={tx('rest.no_puede_ser_mayor_que_el')} name="umbralCriticoMin" inputMode="numeric" defaultValue={guardada.umbralCriticoMin ?? ''} />
             <CampoTexto etiqueta={tx('rest.la_noche_empieza_a_las_hora')} name="nocheDesdeHora" inputMode="numeric" defaultValue={guardada.nocheDesdeHora ?? ''} />
@@ -67,7 +68,7 @@ export function FormaConfiguracion({ guardar, flota, guardada, configLeida }: {
         </div>
       </Disclosure>
       <Disclosure titulo={tx('rest.urgencia_e_insistencia')}>
-        <div className="rv-vg__cuad">
+        <div className="ag-cuad">
           <CampoTexto etiqueta={tx('rest.mensajes_seguidos_que_cuentan_como_insistencia')} ayuda={tx('rest.0_la_apaga')} name="insistenciaMin" inputMode="numeric" defaultValue={guardada.insistenciaMin} />
           <CampoTexto etiqueta={tx('rest.plazo_de_lo_urgente_min')} name="umbralUrgenteMin" inputMode="numeric" defaultValue={guardada.umbralUrgenteMin} />
           <CampoTexto etiqueta={tx('rest.palabras_que_marcan_urgencia')} ayuda={tx('rest.separadas_por_coma')} name="palabrasUrgentes" defaultValue={guardada.palabrasUrgentes.join(', ')} />
@@ -75,7 +76,7 @@ export function FormaConfiguracion({ guardar, flota, guardada, configLeida }: {
         </div>
       </Disclosure>
       <Disclosure titulo={tx('rest.equipo_y_resumen_por_correo')}>
-        <div className="rv-vg__pila">
+        <div className="ag-pila">
           <CampoTextarea etiqueta={tx('rest.nombres_de_tu_equipo_como_salen')} ayuda={tx('rest.separados_por_coma_se_guardan_tal')} name="equipo" rows={2} defaultValue={guardada.equipoNombres.join(', ')} />
           <Casilla name="resumenCorreo" defaultChecked={guardada.resumenCorreoHabilitado} etiqueta={tx('rest.permitir_que_se_mande_el_resumen')} />
         </div>

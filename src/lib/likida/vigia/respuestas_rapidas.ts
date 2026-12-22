@@ -68,7 +68,7 @@ export function validarRespuestaRapida(e: { tema: unknown; pregunta: unknown; te
   if (fichas(pregunta).length < 2) return { ok: false, error: 'La pregunta necesita al menos dos palabras con contenido para poder reconocerla después.' };
   const texto = colapsar(String(e.texto ?? ''));
   if (!texto) return { ok: false, error: 'Escribe la respuesta.' };
-  if (texto.length > MAX_TEXTO_RESPUESTA_RAPIDA) return { ok: false, error: `La respuesta pasa de ${MAX_TEXTO_RESPUESTA_RAPIDA} letras (límite de un mensaje de WhatsApp del Vigía).` };
+  if (texto.length > MAX_TEXTO_RESPUESTA_RAPIDA) return { ok: false, error: `La respuesta pasa de ${MAX_TEXTO_RESPUESTA_RAPIDA} letras (límite de un mensaje de WhatsApp del agente).` };
   return { ok: true, valor: { tema: tema as Tema, pregunta, texto } };
 }
 

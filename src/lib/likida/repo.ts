@@ -154,6 +154,14 @@ export async function getPerfilCrudo(tenantId: string): Promise<unknown> {
   return data?.perfil ?? {};
 }
 
+/** El nombre de la flota tal cual está en `tenant.nombre`; `null` si no tiene. LANZA si la base no contesta. */
+export async function getNombreTenant(tenantId: string): Promise<string | null> {
+  const { data, error } = await acotada(supabaseAdmin().from('tenant').select('nombre').eq('id', tenantId).maybeSingle(), 'getNombreTenant');
+  if (error) throw new Error(`nombre: ${error.message}`);
+  const n = (data as { nombre?: unknown } | null)?.nombre;
+  return typeof n === 'string' && n.trim() ? n.trim() : null;
+}
+
 /**
  * La zona horaria (IANA) de la flota: `tenant.zona_horaria` (0325, default 'America/Mexico_City').
  * La usa el Conductor para que su ventana de insistencia sea del chofer y no del servidor. Devuelve

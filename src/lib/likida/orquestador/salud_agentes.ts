@@ -25,7 +25,7 @@ export interface AgenteVigilado {
 /** Solo pares que de verdad existen en el repo: el cron que despierta a cada agente y su nombre de corridas. */
 export const AGENTES_VIGILADOS: readonly AgenteVigilado[] = [
   { id: 'conductor', etiqueta: 'Conductor (ciclo del chofer)', cron: 'conductor-hitos', corridas: 'conductores', pantalla: '/dashboard/agentes/conductores', destino: 'jefe_de_trafico' },
-  { id: 'vigia', etiqueta: 'Vigía (servicio al cliente)', cron: 'vigia', corridas: null, pantalla: '/dashboard/agentes/vigia', destino: 'mesa_de_control' },
+  { id: 'vigia', etiqueta: 'Servicio al cliente', cron: 'vigia', corridas: null, pantalla: '/dashboard/agentes/vigia', destino: 'mesa_de_control' },
   { id: 'buzon', etiqueta: 'Buzón de facturas', cron: 'buzon-entrega', corridas: 'facturas', pantalla: '/dashboard/agentes/facturas', destino: 'contador' },
   { id: 'cobranza', etiqueta: 'Cobranza', cron: 'runner', corridas: 'cobranza', pantalla: '/dashboard/agentes/cobranza', destino: 'contador' },
   { id: 'peajes', etiqueta: 'Peajes', cron: 'peajes', corridas: 'peajes', pantalla: '/dashboard/agentes/peajes', destino: 'liquidacion' },
@@ -34,7 +34,7 @@ export const AGENTES_VIGILADOS: readonly AgenteVigilado[] = [
   // Carta Porte multiformato (P3, 0640-0642): SÍ entra. Su worker de la bandeja corre en su propio cron (`carta-porte-docs`, cada 5 min)
   // que ya escribe latido; un documento que nadie procesa se queda en «recibido» sin ruido, que es justo lo que este barrido existe para
   // destapar. Sin `corridas`: el worker no escribe `agente_corrida` (su señal es el latido y los eventos de cada documento).
-  { id: 'carta_porte', etiqueta: 'Carta Porte (bandeja de documentos)', cron: 'carta-porte-docs', corridas: null, pantalla: '/dashboard/carta-porte/documentos', destino: 'jefe_de_trafico' },
+  { id: 'carta_porte', etiqueta: 'Carta Porte (bandeja de documentos)', cron: 'carta-porte-docs', corridas: null, pantalla: '/dashboard/agentes/carta-porte', destino: 'jefe_de_trafico' },
   // GPS (auditoría de orquestador, hallazgo medio): el poller de posiciones/geocercas tiene cron propio (`gps`, cada 5 min) que ya
   // registra latido — faltaba en esta lista, así que un GPS caído solo alertaba AL EQUIPO DE LIKIDA (`alertarOperador`), nunca a la
   // flota. Sin `corridas`: no es de `AgenteConCorridas` (no escribe `agente_corrida`); su señal es solo el latido. La pantalla es En vivo:
@@ -43,11 +43,11 @@ export const AGENTES_VIGILADOS: readonly AgenteVigilado[] = [
   // Jornada (0241): el motor que deriva el registro de jornada (LFT 132 fr. XXXIV) desde hitos y posiciones. Cron propio (`jornada`,
   // cada hora), sin mensajes a nadie — pero un cron caído deja huecos en un documento LABORAL que después nadie puede llenar. Mismo
   // trato que GPS: antes solo había `alertarOperador` interno.
-  { id: 'jornada', etiqueta: 'Jornada (derivación del registro legal)', cron: 'jornada', corridas: null, pantalla: '/dashboard/jornada', destino: 'jefe_de_trafico' },
+  { id: 'jornada', etiqueta: 'Jornada (derivación del registro legal)', cron: 'jornada', corridas: null, pantalla: '/dashboard/operadores', destino: 'jefe_de_trafico' },
   // Jornada — alerta de tope (0502, Agente 12): cron SEPARADO (`jornada-alertas`, cada 15 min) que sí manda WhatsApp al encargado y al
   // operador cuando una jornada cruza el umbral legal. Falla por su lado (ver cabecera de la ruta): un caído aquí no se nota en el
   // latido de `jornada` ni en el de `escalar`, así que necesita su propia entrada.
-  { id: 'jornada_alertas', etiqueta: 'Jornada (alerta de tope)', cron: 'jornada-alertas', corridas: null, pantalla: '/dashboard/jornada', destino: 'jefe_de_trafico' },
+  { id: 'jornada_alertas', etiqueta: 'Jornada (alerta de tope)', cron: 'jornada-alertas', corridas: null, pantalla: '/dashboard/operadores', destino: 'jefe_de_trafico' },
   // Reglas / «Mis reglas» (0229, A19 en el catálogo de vigilancias): el vigilante NO tiene cron propio — corre dentro de `escalar`
   // (`vigilarReglas`, importado en `cron/escalar/route.ts`), así que el cron que «lo despierta» y cuyo latido hay que vigilar es
   // `escalar`. Antes una regla caída solo mandaba `alertarOperador('cron.reglas', …)` al equipo de Likida; la flota que configuró la

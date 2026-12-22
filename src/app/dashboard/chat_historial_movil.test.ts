@@ -20,18 +20,18 @@ const claveDe = (texto: string): string => Object.entries(resto).find(([, v]) =>
 const leer = (rel: string) => readFileSync(path.join(__dirname, rel), 'utf8');
 const historial = leer('chat/historial.tsx');
 const flota = leer('chat/agente-conversacion.tsx');
-const css = readFileSync(path.join(__dirname, '../ui-v2/chat.css'), 'utf8');
+const css = readFileSync(path.join(__dirname, '../ui-proto/chat.css'), 'utf8');
 
 describe('chat: el historial en móvil es un Drawer del motor único (L3)', () => {
-  it('bajo `lg` monta el Drawer con su estado y su cierre; no queda ninguna cortina fixed a mano', () => {
-    expect(historial).toMatch(new RegExp(`<Drawer abierto=\\{abierto\\} onCerrar=\\{onCerrar\\} titulo=\\{t\\('${claveDe('Historial')}'\\)\\}>`));
+  it('bajo `lg` monta el cajón (que usa el Drawer del motor) con su estado y su cierre; no queda ninguna cortina fixed a mano', () => {
+    expect(historial).toMatch(new RegExp(`<Cajon abierto=\\{abierto\\} alCerrar=\\{onCerrar\\} titulo=\\{t\\('${claveDe('Historial')}'\\)\\}>`));
     expect(historial).not.toMatch(/max-lg:!fixed|max-lg:z-40|fixed inset-0/);
     expect(flota).toMatch(/\(max-width: 1023\.98px\)/); // el mismo corte `lg` de antes
   });
 
   it('el contenido del historial se define UNA vez y la X propia de la columna no se duplica en la hoja', () => {
     expect(historial.match(/function CuerpoHistorial/g)?.length).toBe(1);
-    expect(historial).toMatch(new RegExp(`\\{escritorio && \\(\\s*<Tooltip texto=\\{t\\('${claveDe('Cerrar historial')}'\\)\\}>\\s*<Boton variante="ghost" aria-label=\\{t\\('${claveDe('Cerrar historial')}'\\)\\}`));
+    expect(historial).toMatch(new RegExp(`\\{escritorio && \\(\\s*<button type="button" className="icon-btn rv-chat__hist-cerrar" title=\\{t\\('${claveDe('Cerrar historial')}'\\)\\} aria-label=\\{t\\('${claveDe('Cerrar historial')}'\\)\\}`));
     expect(historial).toMatch(/escritorio=\{false\}/);
   });
 

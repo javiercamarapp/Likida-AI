@@ -1,7 +1,6 @@
-import { KeyRound } from 'lucide-react';
 import { fechaMx, fechaHoraMx } from '@/lib/formato';
 import { AREAS_DE_LLAVE, llaveVencida, type LlaveListada } from '@/lib/auth/llave-api-escritura';
-import { StatusChip, TablaBase, Tarjeta, type ColumnaBase } from '@/app/ui-v2/componentes';
+import { Insignia, Tabla, Tarjeta } from '@/app/ui-proto/piezas';
 import { FormaRevocar, type AccionForma } from './forma';
 import './llaves-api.css';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
@@ -25,45 +24,44 @@ export function ListaLlaves({ llaves, revocarLlave, t = T_RESTO_ES }: {
   llaves: LlaveListada[];
   revocarLlave: AccionForma; t?: TResto;
 }) {
-  if (llaves.length === 0) {
-    // El vacío vive DENTRO de su tarjeta (Rovaq: nunca suelto sobre el lienzo).
-    return (
-      <Tarjeta titulo={t('llaves.llaves_de_api')} estado="vacio" iconoVacio={KeyRound} mensaje={t('llaves.aun_no_hay_llaves_emitidas')}
-        detalle={t('llaves.nada_fuera_de_este_panel_puede').replace(/<\/?strong>/g, '')} contenida />
-    );
-  }
-
-  const columnas: ColumnaBase<LlaveListada>[] = [
-    { id: 'pista', titulo: t('llaves.pista'), celda: (l) => <span className={muerta(l) ? 'rv-lla__muerta cifra-mono' : 'rv-lla__tenue cifra-mono'}>{l.prefijo}…</span> },
-    { id: 'nombre', titulo: t('llaves.nombre'), principal: true, celda: (l) => <span className={muerta(l) ? 'rv-lla__muerta' : undefined}>{l.nombre}</span> },
-    { id: 'area', titulo: t('llaves.area'), celda: (l) => <span className={muerta(l) ? 'rv-lla__muerta' : undefined}>{ROTULO_AREA[l.area] ?? l.area}</span> },
-    { id: 'creada', titulo: t('llaves.creada'), celda: (l) => <span className={muerta(l) ? 'rv-lla__muerta' : 'rv-lla__tenue'}>{fechaMx(l.creadaEn)}</span> },
-    {
-      id: 'vence', titulo: t('llaves.vence'),
-      // "no caduca" es la verdad de `expira_en` null, y una verdad incómoda a propósito: una llave eterna se ve como lo que es.
-      celda: (l) => <span className={muerta(l) ? 'rv-lla__muerta' : 'rv-lla__tenue'}>{l.expiraEn === null ? 'no caduca' : fechaMx(l.expiraEn)}</span>,
-    },
-    {
-      id: 'uso', titulo: t('llaves.ultimo_uso'),
-      // La verdad, no un guion: "nunca" es la respuesta a "¿la puedo revocar sin romperle nada a nadie?".
-      celda: (l) => <span className={muerta(l) ? 'rv-lla__muerta' : 'rv-lla__tenue'}>{l.ultimoUsoEn === null ? 'nunca' : fechaHoraMx(l.ultimoUsoEn)}</span>,
-    },
-    { id: 'estado', titulo: t('llaves.estado'), celda: (l) => <EstadoLlave l={l} revocarLlave={revocarLlave} /> },
-  ];
-
-  return <TablaBase etiqueta={t('llaves.llaves_de_api')} columnas={columnas} filas={llaves} idFila={(l) => l.id} altoMaximo={false} tarjetaMovil className="rv-lla__tabla" />;
+  return (
+    <Tarjeta variante="flush" clase="mt" titulo={t('llaves.llaves_de_api')}>
+      <Tabla
+        etiqueta={t('llaves.llaves_de_api')}
+        columnas={[
+          { titulo: t('llaves.nombre') }, { titulo: t('llaves.pista') }, { titulo: t('llaves.area') }, { titulo: t('llaves.creada') },
+          { titulo: t('llaves.vence') }, { titulo: t('llaves.ultimo_uso') }, { titulo: t('llaves.estado') },
+        ]}
+        filas={llaves.map((l) => {
+          const clase = muerta(l) ? 'lla-muerta' : undefined;
+          return {
+            clave: l.id,
+            celdas: [
+              <b key="n" className={clase}>{l.nombre}</b>,
+              <code key="p" className={clase}>{l.prefijo}…</code>,
+              <span key="a" className={clase}>{ROTULO_AREA[l.area] ?? l.area}</span>,
+              fechaMx(l.creadaEn),
+              // «no caduca» es la verdad de `expira_en` null, y una verdad incómoda a propósito: una llave eterna se ve como lo que es.
+              l.expiraEn === null ? t('llaves.no_caduca') : fechaMx(l.expiraEn),
+              // La verdad, no un guion: «nunca» es la respuesta a «¿la puedo revocar sin romperle nada a nadie?».
+              l.ultimoUsoEn === null ? t('e26.mcp_nunca') : fechaHoraMx(l.ultimoUsoEn),
+              <EstadoLlave key="e" l={l} revocarLlave={revocarLlave} t={t} />,
+            ],
+          };
+        })}
+        vacio={{ titulo: t('llaves.aun_no_hay_llaves_emitidas'), sub: t('llaves.nada_fuera_de_este_panel_puede').replace(/<\/?strong>/g, ''), icono: 'key' }}
+      />
+    </Tarjeta>
+  );
 }
 
-function EstadoLlave({ l, revocarLlave }: { l: LlaveListada; revocarLlave: AccionForma }) {
-  if (l.revocadaEn !== null) return <StatusChip tono="muted">{`revocada el ${fechaMx(l.revocadaEn)}`}</StatusChip>;
-  if (llaveVencida(l.expiraEn)) {
-    // Vencida pero NO revocada: se deja el botón, porque revocarla sella la fila y deja constancia de que ya nadie la va a resucitar.
-    return (
-      <div className="rv-lla__fila">
-        <StatusChip tono="bad">{`vencida el ${fechaMx(l.expiraEn)}`}</StatusChip>
-        <FormaRevocar accion={revocarLlave} id={l.id} nombre={l.nombre} />
-      </div>
-    );
-  }
-  return <FormaRevocar accion={revocarLlave} id={l.id} nombre={l.nombre} />;
+function EstadoLlave({ l, revocarLlave, t }: { l: LlaveListada; revocarLlave: AccionForma; t: TResto }) {
+  if (l.revocadaEn !== null) return <Insignia>{t('llaves.revocada_el', { fecha: fechaMx(l.revocadaEn) })}</Insignia>;
+  // Vencida pero NO revocada: se deja el botón, porque revocarla sella la fila y deja constancia de que ya nadie la va a resucitar.
+  return (
+    <div className="row">
+      {l.expiraEn !== null && llaveVencida(l.expiraEn) ? <Insignia tono="critico">{t('llaves.vencida_el', { fecha: fechaMx(l.expiraEn) })}</Insignia> : <Insignia tono="ok">{t('llaves.vigente')}</Insignia>}
+      <FormaRevocar accion={revocarLlave} id={l.id} nombre={l.nombre} />
+    </div>
+  );
 }

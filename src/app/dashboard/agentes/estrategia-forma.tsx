@@ -3,7 +3,7 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Save } from 'lucide-react';
-import { Boton as BotonV2, CampoTexto, Disclosure, Icono } from '@/app/ui-v2/componentes';
+import { Boton as BotonV2, CampoTexto, Disclosure, Icono } from '@/app/dashboard/agentes/piezas';
 import { AvisoResultado } from '../../admin/ui/aviso-resultado';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
@@ -43,7 +43,7 @@ export function FormaEstrategiaConductores({ accion, horasActuales }: {
   const [estado, despachar] = useActionState(accion, null);
   return (
     <Marco>
-      <form action={despachar} className="rv-ag-forma">
+      <form action={despachar} className="ag-pila">
         <CampoTexto id="est-horas" etiqueta={t('ch.horas_sin_confirmacion_antes_de_escalar')} name="horasEscalacion" inputMode="numeric" required
           defaultValue={horasActuales}
           ayuda={t('ch.si_el_chofer_no_confirma_su')} />
@@ -62,7 +62,7 @@ export function FormaEstrategiaLiquidacion({ accion, umbralActual }: {
   const [estado, despachar] = useActionState(accion, null);
   return (
     <Marco>
-      <form action={despachar} className="rv-ag-forma">
+      <form action={despachar} className="ag-pila">
         <CampoTexto id="est-umbral" etiqueta={t('ch.confianza_minima_de_lectura_ocr')} name="umbralConfianza" inputMode="decimal" required
           defaultValue={umbralActual}
           ayuda={t('ch.un_comprobante_leido_con_confianza_por')} />

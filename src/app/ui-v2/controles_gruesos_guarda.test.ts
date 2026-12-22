@@ -141,7 +141,6 @@ describe('R4 · el CSS del kit no engorda', () => {
   const css = (f: string) => readFileSync(join(SRC, 'app/ui-v2', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   it('ningún .rv-btn/.rv-fl/.rv-chip/.rv-seg/.rv-menu__item/.rv-item supera 36 px de alto a escritorio (fuera de ::after)', () => {
     const fallos: string[] = [];
-    // shell.css queda fuera: el riel (40) y la hoja «Más» (44, área táctil) son medidas del marco que fija el spec (K2).
     for (const f of ['componentes.css', 'piezas.css', 'overlay.css']) {
       const c = sinMovil(css(f));
       for (const m of c.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {

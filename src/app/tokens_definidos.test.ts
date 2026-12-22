@@ -96,8 +96,8 @@ describe('FE-4/FE-B2 · ninguna pantalla de src/app referencia un token que nadi
     expect(DEFINIDOS.size).toBeGreaterThan(20);
     expect(DEFINIDOS.has('--ink')).toBe(true);
     expect(DEFINIDOS.has('--bg')).toBe(true);
-    // Definido en login.css, no en globals.css — la prueba de la 26 no lo veía.
-    expect(DEFINIDOS.has('--login-bg')).toBe(true);
+    // Definido en ui-proto/proto.css, no en globals.css.
+    expect(DEFINIDOS.has('--on-oscuro-2')).toBe(true);
   });
 
   it('cada var(--x) sin fallback de TODOS los .tsx/.ts/.css de src/app está definido en algún .css de src/app', () => {
@@ -113,28 +113,31 @@ describe('FE-4/FE-B2 · ninguna pantalla de src/app referencia un token que nadi
     expect(huerfanosPorArchivo, `tokens referenciados que nadie define: ${JSON.stringify(huerfanosPorArchivo)}`).toEqual({});
   });
 
-  it('el barrido no está ciego: encuentra ≥100 archivos con var(-- y sigue viendo ui-v2/marco-publico.css', () => {
+  it('el barrido no está ciego: encuentra ≥60 archivos con var(-- y ve los .css de ui-v2, de ui-proto y de las pantallas', () => {
     // Medido el 6-sep-2026: 245 en `src/` completo, la mayoría en `src/app`.
     // Un barrido que "pasara" porque devolvió 0 archivos sería una prueba
     // verde por la razón equivocada.
+    // El 21-dic-2026 quedaron unos 75 (eran 164): el rediseño borró unos 90 archivos con `var(--` de pantallas retiradas o portadas, y sus estilos se
+    // juntaron en pocos .css. No se perdió cobertura: el barrido recorre todo `src/app`; los de abajo son los que concentran esos estilos.
     // `f` sale del propio barrido de `archivosDeProduccion`.
     // eslint-disable-next-line security/detect-non-literal-fs-filename
     const conVar = ARCHIVOS.filter((f) => readFileSync(f, 'utf8').includes('var(--'));
-    expect(conVar.length).toBeGreaterThanOrEqual(100);
-    expect(conVar).toContain('src/app/ui-v2/marco-publico.css');
+    expect(conVar.length).toBeGreaterThanOrEqual(60);
+    for (const f of ['ui-v2/marco-publico.css', 'ui-v2/componentes.css', 'ui-proto/proto.css', 'ui-proto/graficas.tsx', 'dashboard/agentes/piezas/piezas.css', 'admin/bo/bo.css']) {
+      expect(conVar).toContain(`src/app/${f}`);
+    }
   });
 
   it('el botón que concede el acceso (MCP) es el primario del sistema, con sus dos tokens definidos (fondo y texto distintos)', () => {
-    // L9a: el botón dejó de llevar `style` propio; es `<Boton variante="primary">` y su pintura sale de `.rv-btn--primary`.
+    // Es el `<Boton variante="p">` del prototipo y su pintura sale de `.btn-p`.
     const PAGINA = readFileSync('src/app/mcp/autorizar/page.tsx', 'utf8');
-    const boton = PAGINA.slice(PAGINA.indexOf('value="autorizar"') - 80, PAGINA.indexOf('Autorizar lectura'));
-    expect(boton).toContain('<Boton');
-    expect(boton).toContain('variante="primary"');
-    const CSS = readFileSync('src/app/ui-v2/componentes.css', 'utf8');
-    const regla = CSS.match(/\[data-ui="v2"\] \.rv-btn--primary \{([^}]*)\}/)?.[1] ?? '';
-    expect(regla).toContain('background: var(--btn-bg)');
-    expect(regla).toContain('color: var(--btn-fg)');
-    expect(DEFINIDOS.has('--btn-bg')).toBe(true);
-    expect(DEFINIDOS.has('--btn-fg')).toBe(true);
+    const boton = /<Boton [^>]*value="autorizar"[^>]*>/.exec(PAGINA)?.[0] ?? '';
+    expect(boton).toContain('variante="p"');
+    const CSS = readFileSync('src/app/ui-proto/proto.css', 'utf8');
+    const regla = CSS.match(/\.btn-p\{([^}]*)\}/)?.[1] ?? '';
+    expect(regla).toContain('background:var(--accent)');
+    expect(regla).toContain('color:var(--on-accent)');
+    expect(DEFINIDOS.has('--accent')).toBe(true);
+    expect(DEFINIDOS.has('--on-accent')).toBe(true);
   });
 });

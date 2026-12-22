@@ -97,7 +97,6 @@ vi.mock('@/lib/mcp/sesiones', () => ({
   revocarSesionesMcp: async () => {},
 }));
 vi.mock('../../admin/mi-perfil/avatar-uploader', () => ({ default: () => null }));
-vi.mock('../sesiones-mcp/vista', () => ({ TablaClientesMcp: () => null }));
 vi.mock('../sufijo', () => ({ sufijoTenant: () => '' }));
 
 // El punto bajo prueba: qué responde `app_user` al SELECT del correo y a los
@@ -138,9 +137,7 @@ function hallarAction(nodo: unknown, pista: string): ((fd: FormData) => Promise<
     return el.props.action as (fd: FormData) => Promise<void>;
   }
   const hijos = el.props?.children;
-  // F26: la página monta `EsqueletoConfiguracion`, cuyas secciones viajan en `props.secciones[].contenido` (no como hijos).
-  const secciones = Array.isArray(el.props?.secciones) ? (el.props!.secciones as Array<{ contenido?: unknown }>).map((s) => s.contenido) : [];
-  const lista = [...(Array.isArray(hijos) ? hijos : hijos != null ? [hijos] : []), ...secciones];
+  const lista = Array.isArray(hijos) ? hijos.flat() : hijos != null ? [hijos] : [];
   for (const h of lista) {
     const r = hallarAction(h, pista);
     if (r) return r;
@@ -180,7 +177,7 @@ beforeEach(() => {
 describe('cerrarTodasMisSesiones', () => {
   it('pide scope: global explícito y, si Auth lo confirma, manda a /login (la sesión propia también murió)', async () => {
     const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
-    const accion = hallarAction(arbol, 'Cerrar sesión en todos los dispositivos')!;
+    const accion = hallarAction(arbol, 'Cerrar todas mis sesiones')!;
     expect(accion).toBeTypeOf('function');
     await expect(accion(new FormData())).rejects.toThrow('NEXT_REDIRECT');
     expect(signOut).toHaveBeenCalledWith({ scope: 'global' });
@@ -190,7 +187,7 @@ describe('cerrarTodasMisSesiones', () => {
   it('si Auth no confirma el cierre, se DICE (error=sesiones) y NO manda a /login', async () => {
     signOutResultado = { error: { message: 'auth caído' } };
     const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
-    const accion = hallarAction(arbol, 'Cerrar sesión en todos los dispositivos')!;
+    const accion = hallarAction(arbol, 'Cerrar todas mis sesiones')!;
     await expect(accion(new FormData())).rejects.toThrow('NEXT_REDIRECT');
     expect(redirectMock).toHaveBeenCalledWith(expect.stringContaining('error=sesiones'));
     expect(redirectMock).not.toHaveBeenCalledWith('/login');
@@ -263,7 +260,7 @@ describe('quitarMfa — límite de tasa (HALLAZGO ALTO #1)', () => {
     mfaEstado = { inscrito: true, factorId: 'f-1', sinVerificar: [] };
     limiteMfaPermite = false;
     const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
-    const accion = hallarAction(arbol, 'Quitar el factor (exige el código)')!;
+    const accion = hallarAction(arbol, 'Desactivar verificación')!;
     expect(accion).toBeTypeOf('function');
     const fd = new FormData();
     fd.set('factorId', 'f-1');
@@ -277,7 +274,7 @@ describe('quitarMfa — límite de tasa (HALLAZGO ALTO #1)', () => {
   it('dentro del límite y con el código correcto: unenroll corre y redirige a ok=mfa_fuera', async () => {
     mfaEstado = { inscrito: true, factorId: 'f-1', sinVerificar: [] };
     const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
-    const accion = hallarAction(arbol, 'Quitar el factor (exige el código)')!;
+    const accion = hallarAction(arbol, 'Desactivar verificación')!;
     const fd = new FormData();
     fd.set('factorId', 'f-1');
     fd.set('codigo', '123456');
@@ -289,7 +286,7 @@ describe('quitarMfa — límite de tasa (HALLAZGO ALTO #1)', () => {
   it('sin código (o con forma inválida) se rechaza antes de llamar a Auth', async () => {
     mfaEstado = { inscrito: true, factorId: 'f-1', sinVerificar: [] };
     const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
-    const accion = hallarAction(arbol, 'Quitar el factor (exige el código)')!;
+    const accion = hallarAction(arbol, 'Desactivar verificación')!;
     const fd = new FormData();
     fd.set('factorId', 'f-1');
     fd.set('codigo', '12');
@@ -302,7 +299,7 @@ describe('quitarMfa — límite de tasa (HALLAZGO ALTO #1)', () => {
     mfaEstado = { inscrito: true, factorId: 'f-1', sinVerificar: [] };
     const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
     const verificar = hallarAction(arbol, 'Verificar sesión')!;
-    const quitar = hallarAction(arbol, 'Quitar el factor (exige el código)')!;
+    const quitar = hallarAction(arbol, 'Desactivar verificación')!;
     const fd1 = new FormData(); fd1.set('factorId', 'f-1'); fd1.set('codigo', '123456');
     await expect(verificar(fd1)).rejects.toThrow('NEXT_REDIRECT');
     const fd2 = new FormData(); fd2.set('factorId', 'f-1'); fd2.set('codigo', '123456');
@@ -329,7 +326,7 @@ describe('H16 — leer el correo falla cerrado', () => {
 describe('H36 — actualizarNombre falla cerrado', () => {
   it('UPDATE exitoso: redirige a ok=nombre', async () => {
     const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
-    const accion = hallarAction(arbol, 'Guardar nombre')!;
+    const accion = hallarAction(arbol, 'Guardar cambios')!;
     expect(accion).toBeTypeOf('function');
     const fd = new FormData();
     fd.set('nombre', 'Ana Nueva');
@@ -340,7 +337,7 @@ describe('H36 — actualizarNombre falla cerrado', () => {
   it('UPDATE falla: redirige a error=nombre_guardar, NO a ok=nombre — antes no comprobaba `error`', async () => {
     updateResultado = { error: { message: 'la base no contestó' } };
     const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
-    const accion = hallarAction(arbol, 'Guardar nombre')!;
+    const accion = hallarAction(arbol, 'Guardar cambios')!;
     const fd = new FormData();
     fd.set('nombre', 'Ana Nueva');
     await expect(accion(fd)).rejects.toThrow('NEXT_REDIRECT');
@@ -402,8 +399,7 @@ function hallarAvatarAction(nodo: unknown): ((fd: FormData) => Promise<void>) | 
   const el = nodo as { type?: unknown; props?: Record<string, unknown> };
   if (el.props && typeof el.props.accion === 'function') return el.props.accion as (fd: FormData) => Promise<void>;
   const hijos = el.props?.children;
-  const secciones = Array.isArray(el.props?.secciones) ? (el.props!.secciones as Array<{ contenido?: unknown }>).map((s) => s.contenido) : [];
-  const lista = [...(Array.isArray(hijos) ? hijos : hijos != null ? [hijos] : []), ...secciones];
+  const lista = Array.isArray(hijos) ? hijos.flat() : hijos != null ? [hijos] : [];
   for (const h of lista) {
     const r = hallarAvatarAction(h);
     if (r) return r;
@@ -533,7 +529,7 @@ describe('N1 — Mi perfil reconoce el factor del superadmin autorizado', () => 
 
 // Fase 4d: «Clientes MCP» se retiró del cliente; la sección solo existe para el superadmin.
 describe('Fase 4d — Mi perfil sin clientes MCP para el cliente', () => {
-  const ids = (arbol: ReactElement) => ((arbol.props as { secciones?: Array<{ id: string }> }).secciones ?? []).map((x) => x.id);
+  const ids = (arbol: ReactElement) => [...JSON.stringify(arbol).matchAll(/"id":"(perfil|mfa|sesiones|mcp)"/g)].map((m) => m[1]);
   it('el dueño ve perfil, segundo factor y sesiones, sin la sección MCP', async () => {
     const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
     expect(ids(arbol)).toEqual(['perfil', 'mfa', 'sesiones']);

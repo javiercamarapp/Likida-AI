@@ -6,14 +6,14 @@ import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { getBorradorViaje } from '@/lib/likida/carta_porte_datos';
 import { numero } from '@/lib/formato';
 import { sufijoTenant } from '../../sufijo';
-import { Aviso, BotonEnlace, Chip } from '@/app/ui-v2/componentes';
-import '../timbrado.css';
-import { EsqueletoFicha } from '@/app/ui-v2/esqueletos';
+import { BotonEnlace, Chip } from '../../agentes/piezas';
+import { Tarjeta } from '@/app/ui-proto/piezas';
+import { FichaCartaPorte } from '../../agentes/carta-porte/ficha';
 import { SeccionTimbrado } from './timbrar';
 
 export const dynamic = 'force-dynamic';
 // El PAC puede tardar hasta 20 s de autenticación + 20 s de timbrado (pac/sw.ts): las
-// server actions de esta página (timbrar, liberar el bloqueo) corren bajo ESTE límite.
+// server actions de esta página (cancelar, liberar el bloqueo) corren bajo ESTE límite.
 // Sin declararlo dependían del default de la plataforma (auditoría ola 1, #26).
 export const maxDuration = 60;
 
@@ -22,19 +22,12 @@ export const maxDuration = 60;
 // gateando su área a mano (ver visibilidad.ts).
 const RUTA = '/dashboard/timbrado';
 
+/** La pantalla de Carta Porte es del jefe de tráfico (`operacion`); el contador vuelve a la lista de comprobantes. */
+const PANTALLA_CP = '/dashboard/agentes/carta-porte';
+
 /**
- * EL TIMBRE DE UN VIAJE (0227 — auditoría Fable c6-3).
- *
- * Vive en `dinero` y no en `operacion` por una razón sola: emitir el CFDI es
- * un acto fiscal irreversible con los importes del flete adentro. Antes el
- * botón colgaba del borrador de Carta Porte, que es del jefe de tráfico — y
- * eso le daba a ese puesto tanto el poder de timbrar como la vista del flete,
- * el IVA y el total.
- *
- * ESTA PANTALLA NO SUSTITUYE AL BORRADOR. El borrador sigue siendo del jefe
- * de tráfico: ahí se declara la ruta, se corrigen los 37 datos del Apéndice 3
- * y se lee el veredicto del validador. Aquí solo se emite, y lo que falte se
- * dice con el mismo texto que el borrador ya enseña (misma función).
+ * EL COMPROBANTE DE UN VIAJE. Vive en `dinero` y no en `operacion` (0227, auditoría Fable c6-3): consultar o cancelar un CFDI es fiscal y no es del
+ * jefe de tráfico. No sustituye al borrador, que sigue siendo suyo: ahí se declara la ruta y se completan los 37 datos. Aquí no se timbra.
  */
 export default async function PaginaTimbradoViaje({
   params, searchParams,
@@ -57,40 +50,29 @@ export default async function PaginaTimbradoViaje({
   const borradorListo = v.borrador.borrador !== null && v.borrador.fallas.length === 0;
 
   return (
-    <EsqueletoFicha
-      area={tr('e26b.timb_ficha')}
-      titulo={tr('timbrado.viajeId.page.tituloViaje', { rotulo })}
-      apoyo={tr('e26b.timb_apoyo')}
-      volver={{ href: `${RUTA}${sufijoTenant(sp)}`, etiqueta: tr('timbrado.viajeId.page.volverATimbrado') }}
-      chips={(
+    <FichaCartaPorte
+      titulo={tr('cp3.comprobante_viaje', { rotulo })}
+      sub={v.origen && v.destino ? `${v.origen} → ${v.destino}` : tr('timbrado.viajeId.page.rutaSinCapturar')}
+      volver={{ href: `${puedeVerRuta(rol, PANTALLA_CP) ? PANTALLA_CP : RUTA}${sufijoTenant(sp)}`, etiqueta: tr('timbrado.viajeId.page.volverATimbrado') }}
+      insignias={(
         <>
-          <li><Chip>{v.origen && v.destino ? `${v.origen} → ${v.destino}` : tr('timbrado.viajeId.page.rutaSinCapturar')}</Chip></li>
-          <li><Chip>{tr('e26.timb_mercancias', { n: numero(v.mercancias.length) })}</Chip></li>
-          {v.unidadEconomico ? <li><Chip>{tr('e26.timb_unidad', { u: v.unidadEconomico })}</Chip></li> : null}
-          {v.operadorNombre ? <li><Chip>{tr('e26b.timb_operador', { n: v.operadorNombre })}</Chip></li> : null}
-          {v.clienteNombre ? <li><Chip>{tr('e26b.timb_cliente', { n: v.clienteNombre })}</Chip></li> : null}
+          <Chip>{tr('e26.timb_mercancias', { n: numero(v.mercancias.length) })}</Chip>
+          {v.unidadEconomico ? <Chip>{tr('e26.timb_unidad', { u: v.unidadEconomico })}</Chip> : null}
+          {v.operadorNombre ? <Chip>{tr('e26b.timb_operador', { n: v.operadorNombre })}</Chip> : null}
+          {v.clienteNombre ? <Chip>{tr('e26b.timb_cliente', { n: v.clienteNombre })}</Chip> : null}
         </>
       )}
-      avisos={(
-        <Aviso tono="warn">
-          {tr('timbrado.viajeId.page.timbrarEmiteUnCfdi')}
-        </Aviso>
-      )}
     >
-      <section className="rv-esq__paso rv-timb__paso" data-actual={borradorListo ? undefined : true} aria-label={tr('e26b.timb_paso_borrador')}>
-        <div className="rv-esq__paso-cab">
-          <p role="heading" aria-level={2} className="rv-timb__paso-titulo"><span className="rv-timb__dot" aria-hidden="true">1</span>{tr('e26b.timb_paso_borrador')}</p>
-          <Chip tono={borradorListo ? 'ok' : 'warn'} tamano="estado">{borradorListo ? tr('e26b.timb_paso_hecho') : tr('e26b.timb_paso_revisar')}</Chip>
+      <Tarjeta titulo={tr('e26b.timb_paso_borrador')} accion={<Chip tono={borradorListo ? 'ok' : 'warn'}>{borradorListo ? tr('e26b.timb_paso_hecho') : tr('e26b.timb_paso_revisar')}</Chip>}>
+        <div className="stack">
+          <p>{borradorListo ? tr('e26b.timb_borrador_ok') : tr('e26b.timb_borrador_falta', { n: numero(v.borrador.faltantes.length + v.borrador.fallas.length) })}</p>
+          {puedeVerRuta(rol, '/dashboard/carta-porte') && (
+            <div><BotonEnlace href={`/dashboard/carta-porte/borrador/${v.viajeId}${sufijoTenant(sp)}`} variante="secondary" tamano="sm">{tr('cp3.ver_borrador')}</BotonEnlace></div>
+          )}
         </div>
-        <p className="rv-esq__paso-quien">{borradorListo ? tr('e26b.timb_borrador_ok') : tr('e26b.timb_borrador_falta', { n: numero(v.borrador.faltantes.length + v.borrador.fallas.length) })}</p>
-        <div className="rv-esq__paso-acciones">
-          <BotonEnlace href={`/dashboard/carta-porte/borrador/${v.viajeId}${sufijoTenant(sp)}`} variante="secondary" tamano="sm">
-            {tr('r4.timb_ir_hacerlo')}
-          </BotonEnlace>
-        </div>
-      </section>
+      </Tarjeta>
       <SeccionTimbrado v={v} searchParams={sp} />
-    </EsqueletoFicha>
+    </FichaCartaPorte>
   );
 }
 

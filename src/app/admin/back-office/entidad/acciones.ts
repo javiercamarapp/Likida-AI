@@ -6,7 +6,7 @@ import { anotarAccionAdmin, pasoExtraSuperadmin, AVISO_SIN_BITACORA } from '@/li
 import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import {
   EntidadNoDisponible, guardarEntidad, leerEntidad, validarEntidad, type CampoEntidad, type Entidad, type ErrorCampoEntidad,
 } from '@/lib/backoffice/entidad';
@@ -52,7 +52,7 @@ export async function accionGuardarEntidad(_previo: ResultadoAccion, fd: FormDat
 
   try {
     await guardarEntidad(v.valor, s.userId);
-    for (const ruta of ['/admin/back-office', '/admin/back-office/entidad', '/admin/back-office/cierre', '/admin/back-office/contabilidad', '/admin/back-office/gastos', '/admin/back-office/contratos']) revalidatePath(ruta);
+    for (const ruta of ['/admin/back-office', '/admin/back-office/entidad', '/admin/back-office/cierre', '/admin/back-office/contabilidad', '/admin/back-office/gastos']) revalidatePath(ruta);
     const cambiados = CAMPOS.filter((c) => (antes?.[c] ?? null) !== v.valor[c]);
     const anotado = await anotarAccionAdmin({
       actor: s, tenantId: null, accion: 'bo_entidad.guardada', entidad: 'bo_entidad', entidadId: '1',

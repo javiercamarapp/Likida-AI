@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 vi.mock('next/navigation', () => ({ usePathname: () => '/dashboard/puesta-en-marcha', useRouter: () => ({ push: () => {} }) }));
 vi.mock('./acciones', () => ({ enviarPruebaCorreo: async () => ({ ok: true, destino: 'a•••@x.mx' }) }));
 
-import { VistaPuestaEnMarcha } from './vista';
+import { LanzadorRecorrido, VistaPuestaEnMarcha } from './vista';
 import type { SenalesAsistente } from '@/lib/likida/asistente/pasos_cinco_agentes';
 
 const vacias: SenalesAsistente = {
@@ -59,7 +59,7 @@ describe('pantalla Puesta en marcha', () => {
     expect(h).not.toContain('Omitir este paso');
   });
 
-  it('sin la interfaz nueva no se pinta el lanzador del recorrido (se confirma en el cliente)', () => {
-    expect(html(vacias)).not.toContain('Ver recorrido');
+  it('sin proveedor de recorridos el lanzador se degrada a nada, sin reventar', () => {
+    expect(renderToStaticMarkup(<LanzadorRecorrido id="dueno.completo" />)).toBe('');
   });
 });

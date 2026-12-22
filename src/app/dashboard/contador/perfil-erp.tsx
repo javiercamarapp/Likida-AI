@@ -17,8 +17,7 @@ import {
 import { ENCABEZADO_CONTPAQI, SAP_B1_BASE } from '@/lib/likida/contabilidad/formatos';
 import { mensajeParaPantalla } from '@/lib/likida/administracion';
 import { logger } from '@/lib/logger';
-import { BotonEnlace, CampoSelect, CampoTexto, Disclosure, FormaConAviso, Icono, Tarjeta, type ResultadoAccion } from '@/app/ui-v2/componentes';
-import './contador.css';
+import { BotonEnlace, CampoSelect, CampoTexto, Disclosure, FormaConAviso, Icono, Tarjeta, type ResultadoAccion } from '@/app/dashboard/agentes/piezas';
 
 /**
  * PLAN MAESTRO 26-ago, sección B — el formulario que desbloquea el export a
@@ -45,7 +44,7 @@ const listaDeColumnas = (v: FormDataEntryValue | null): string[] =>
 
 function EstadoPerfil({ etiqueta, perfil, leyoOk, tr = trEs }: { etiqueta: string; perfil: PerfilExportacionErp | null; leyoOk: boolean; tr?: Tr }) {
   return (
-    <p className="rv-cont__linea">
+    <p className="ag-nota">
       <strong>{etiqueta}:</strong>{' '}
       {!leyoOk
         ? tr('contador.perfilErp.noPudeLeerSi')
@@ -169,8 +168,8 @@ export async function PerfilErp({
 
   return (
     <Tarjeta titulo={tr('contador.perfilErp.plantillaDeExportacionContab')}>
-      <div className="rv-cont__lista">
-        <p className="rv-cont__linea">
+      <div className="ag-pila">
+        <p className="ag-nota">
           {tr('contador.perfilErp.elExportDeLa')}
         </p>
         <EstadoPerfil tr={tr} etiqueta="CONTPAQi" perfil={contpaqi} leyoOk={leyoOk} />
@@ -178,9 +177,9 @@ export async function PerfilErp({
 
         {/* El botón solo con plantilla CONTPAQi confirmada Y con permiso de exportar: sin lo primero la ruta contesta 409, y sin lo segundo 403. Ofrecerlo igual mandaría al contador a un error en vez de a un archivo. La puerta REAL sigue estando en la ruta. */}
         {leyoOk && contpaqi !== null && puedeExportar(rol) && (
-          <div className="rv-cont__lista">
+          <div className="ag-pila">
             <div><BotonPoliza tr={tr} sufijo={sufijoTenant(searchParams)} hoy={hoyMx(new Date(ahoraMs()))} /></div>
-            <p className="rv-cont__linea">
+            <p className="ag-nota">
               {tr('contador.perfilErp.elAsientoDelMes')}
             </p>
           </div>
@@ -192,7 +191,7 @@ export async function PerfilErp({
           <Disclosure titulo={tr('contador.perfilErp.contpaqiConfirmarPlantilla')}>
             {/* Una sola columna para el encabezado de 9 columnas: necesita todo el ancho; los tres campos cortos van en rejilla. */}
             <FormaConAviso accion={confirmarContpaqi} boton="Confirmar contra mi instancia" columnas="md:grid-cols-1">
-              <div className="rv-forma__rejilla">
+              <div className="ag-cuad">
                 <CampoSelect id="tipo" name="tipo" etiqueta={tr('contador.perfilErp.tipoDePoliza')} obligatorio defaultValue={cpInicial.tipo}>
                   <option value="Dr">{tr('contador.perfilErp.drDiario')}</option>
                   <option value="Ig">{tr('contador.perfilErp.igIngreso')}</option>
@@ -215,7 +214,7 @@ export async function PerfilErp({
 
           <Disclosure titulo={tr('contador.perfilErp.sapBusinessOneDtw')}>
             <FormaConAviso accion={confirmarSapB1} boton="Confirmar contra mi instancia" columnas="md:grid-cols-1">
-              <div className="rv-forma__rejilla">
+              <div className="ag-cuad">
                 <CampoTexto id="cabeceraTecnica" name="cabeceraTecnica" etiqueta={tr('contador.perfilErp.cabeceraFilaTecnicaColumnas')} obligatorio
                   defaultValue={sapInicial.cabeceraTecnica.join(', ')}
                   ayuda={tr('contador.perfilErp.laPrimeraFilaDe')} />

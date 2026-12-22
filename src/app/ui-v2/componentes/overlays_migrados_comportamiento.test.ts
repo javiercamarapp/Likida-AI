@@ -9,7 +9,7 @@ vi.setConfig({ testTimeout: 30_000 }); // Chromium bajo una Mac/CI cargada
 import { lanzarNavegador, SIN_NAVEGADOR } from '../navegador_prueba';
 
 // COMPORTAMIENTO REAL (Chromium) de cada overlay MIGRADO al motor único (L3), con los componentes de producción:
-// DialogoConfirmar (admin/ui/confirmar), CommandPalette (admin/command-palette), MenuAdjuntar (dashboard/menu-adjuntar)
+// DialogoConfirmar (admin/ui/confirmar), MenuAdjuntar (dashboard/menu-adjuntar)
 // y el Drawer del historial. Por overlay: foco adentro, Esc, retorno de foco al disparador y scroll lock.
 const RAIZ = join(__dirname, '..');
 const APP = join(RAIZ, '..');
@@ -19,10 +19,8 @@ const ENTRADA = `
 import React, { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DialogoConfirmar } from '${ruta('admin/ui/confirmar')}';
-import CommandPalette from '${ruta('admin/command-palette')}';
 import MenuAdjuntar from '${ruta('dashboard/menu-adjuntar')}';
 import { Drawer } from '${ruta('ui-v2/componentes/overlay')}';
-import { AvisoResultado } from '${ruta('admin/ui/aviso-resultado')}';
 window.__acciones = [];
 function App() {
   const [c, setC] = useState(false);
@@ -32,15 +30,11 @@ function App() {
   const clip = useRef(null);
   return (
     <div data-ui={window.__v1 ? undefined : 'v2'} style={{ padding: 40 }}>
-      <AvisoResultado estado={{ ok: true, mensaje: 'Guardado.' }} />
-      <AvisoResultado compacto estado={{ error: 'No se pudo.' }} />
       <form onSubmit={(e) => { e.preventDefault(); window.__acciones.push('submit'); }}>
         <button id="abre-c" type="button" onClick={() => setC(true)}>Dar de baja</button>
         <DialogoConfirmar abierto={c} titulo="Dar de baja a un operador" descripcion="Dejará de recibir mensajes." etiquetaConfirmar="Dar de baja"
           tipoConfirmar="submit" onConfirmar={() => setC(false)} onCancelar={() => setC(false)} />
       </form>
-      <CommandPalette />
-      <button id="abre-p" type="button" onClick={() => window.dispatchEvent(new CustomEvent('likida:abrir-buscador'))}>Buscar</button>
       <button id="clip" ref={clip} type="button" onClick={() => setM((v) => !v)}>Clip</button>
       <MenuAdjuntar abierto={m} onCerrar={() => setM(false)} ancla={clip} onCamara={() => window.__acciones.push('camara')} onImagen={() => {}} onArchivo={() => {}} />
       <button id="abre-h" type="button" onClick={() => setH(true)}>Historial</button>
@@ -87,7 +81,7 @@ async function abrir(ancho = 1280, alto = 800, v1 = false): Promise<Page> {
   await p.route('**/api/admin/palette', (ruta) => ruta.fulfill({ json: { interruptores: [], flotas: [] } }));
   // v1 = /admin: SIN data-ui="v2", sin tokens.css ni movimiento.css, solo las dos hojas que carga el layout de admin + los tokens v1 mínimos.
   const v1Tokens = ':root{--surface:#fff;--canvas:#f6f6f7;--ink:#0e0e10;--ink2:#3f3f46;--muted:#6b6b72;--line:#e4e4e7;--line2:#e4e4e7;--bad:#b4234a;--badbg:#fdecef;--ok:#176a3a;--okbg:#e8f6ee;--shadow-pop:0 12px 32px -8px rgba(0,0,0,.18)}';
-  const css = (v1 ? [v1Tokens, ...['componentes.css', 'overlay.css'].map((f) => readFileSync(join(RAIZ, f), 'utf8'))] : ['tokens.css', 'movimiento.css', 'componentes.css', 'overlay.css'].map((f) => readFileSync(join(RAIZ, f), 'utf8'))).join('\n');
+  const css = (v1 ? [v1Tokens, ...['componentes.css', 'overlay.css'].map((f) => readFileSync(join(RAIZ, f), 'utf8'))] : ['tokens.css', 'componentes.css', 'overlay.css'].map((f) => readFileSync(join(RAIZ, f), 'utf8'))).join('\n');
   await p.setContent(`<!doctype html><html data-theme="light"><head><style>${css}</style></head><body><div id="raiz"></div><script>window.process = { env: {} }; window.__v1 = ${v1};</script><script>${bundle.replace(/<\/script>/g, '<\\/script>')}</script></body></html>`);
   await p.waitForSelector('#abre-c');
   return p;
@@ -125,31 +119,6 @@ describe.skipIf(SIN_NAVEGADOR)('overlays migrados · comportamiento en Chromium'
       await p.keyboard.press('Tab');
       expect(await p.evaluate(() => document.querySelector('dialog[role="alertdialog"]')!.contains(document.activeElement))).toBe(true);
     }
-    await p.close();
-  });
-  it('paleta: abre con ⌘K, foco en el campo, scroll lock, Esc cierra y el foco vuelve a lo que lo tenía', async () => {
-    const p = await abrir();
-    await p.focus('#abre-p');
-    await p.keyboard.press('Control+k');
-    await p.waitForSelector('dialog.rv-ov--modal[open] input[aria-label]');
-    expect(await p.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Buscar una acción, interruptor o flota');
-    expect(await bloqueado(p)).toBe(true);
-    expect(await p.evaluate(() => document.querySelector('dialog[open]')!.getAttribute('aria-label'))).toBe('Buscar en administración');
-    await p.keyboard.press('Escape');
-    await p.waitForFunction(() => !document.querySelector('dialog[open]'));
-    expect(await bloqueado(p)).toBe(false);
-    expect(await activo(p)).toBe('abre-p');
-    await p.close();
-  });
-  it('paleta: sin cabecera, 560 de ancho y subida (margen superior ≈ 12 % de la altura)', async () => {
-    const p = await abrir(1440, 900);
-    await p.keyboard.press('Control+k');
-    await p.waitForSelector('dialog[open]');
-    const r = await p.evaluate(() => { const b = document.querySelector('dialog[open] .rv-ov__panel')!.getBoundingClientRect(); return { w: Math.round(b.width), top: Math.round(b.top), cab: !!document.querySelector('dialog[open] .rv-ov__cab') }; });
-    expect(r.w).toBe(560);
-    expect(r.cab).toBe(false);
-    expect(r.top).toBeGreaterThan(100);
-    expect(r.top).toBeLessThan(140);
     await p.close();
   });
   it('Adjuntar: foco en la primera fila, flechas recorren, Esc cierra y devuelve el foco al clip', async () => {
@@ -193,13 +162,9 @@ describe.skipIf(SIN_NAVEGADOR)('overlays migrados · comportamiento en Chromium'
     await p.close();
   });
 
-  it('modo /admin v1 (sin data-ui, solo overlay.css + componentes.css): la confirmación de peligro mide 440, radio 12, backdrop y botones; los avisos se pintan', async () => {
+  it('modo /admin v1 (sin data-ui, solo overlay.css + componentes.css): la confirmación de peligro mide 440, radio 12, backdrop y botones', async () => {
     const p = await abrir(1280, 800, true);
     expect(await p.evaluate(() => document.querySelector('[data-ui]'))).toBeNull();
-    const aviso = await p.evaluate(() => { const a = [...document.querySelectorAll('.rv-aviso')].map((e) => ({ tono: e.getAttribute('data-tono'), rol: e.getAttribute('role'), pad: getComputedStyle(e).paddingLeft, fondo: getComputedStyle(e).backgroundColor })); return a; });
-    expect(aviso.map((a) => a.tono)).toEqual(['ok', 'error']);
-    expect(aviso.map((a) => a.rol)).toEqual(['status', 'alert']);
-    expect(aviso.every((a) => a.pad === '12px' && a.fondo !== 'rgba(0, 0, 0, 0)')).toBe(true);
     await p.focus('#abre-c');
     await p.keyboard.press('Enter');
     const m = await p.evaluate(() => {

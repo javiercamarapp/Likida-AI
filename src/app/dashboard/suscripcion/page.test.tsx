@@ -66,19 +66,19 @@ vi.mock('@/lib/saas/fiscal', async (importar) => ({
   estanCompletos: dobles.estanCompletos,
 }));
 
-import { FormaConAviso } from '../../admin/ui/forma';
+import { FormaBo } from '../../admin/bo/campos';
 import SuscripcionPage from './page';
 
 function formasConAviso(nodo: ReactNode, salida: Elemento[] = []): Elemento[] {
   if (Array.isArray(nodo)) { for (const hijo of nodo) formasConAviso(hijo, salida); return salida; }
   if (!isValidElement<Record<string, unknown>>(nodo)) return salida;
-  if (nodo.type === FormaConAviso) salida.push(nodo);
+  if (nodo.type === FormaBo) salida.push(nodo);
   formasConAviso(nodo.props.children as ReactNode, salida);
   return salida;
 }
 function accionDelBoton(pagina: ReactNode, patron: RegExp) {
   const forma = formasConAviso(pagina).find((f) => patron.test(String(f.props.boton)));
-  if (!forma) throw new Error(`No se encontró un FormaConAviso con botón que matchee ${patron}`);
+  if (!forma) throw new Error(`No se encontró un FormaBo con botón que matchee ${patron}`);
   return forma.props.accion as (previo: unknown, fd: FormData) => Promise<{ ok?: string; error?: string }>;
 }
 
@@ -199,7 +199,7 @@ it('guardar datos fiscales: manda el domicilioFiscal (aviso de privacidad, audit
 });
 
 it('portal de cobro: contador queda rechazado', async () => {
-  dobles.getSuscripcion.mockResolvedValue({ stripeCustomerId: 'cus_1', estado: 'activa', planClave: 'pro', planNombre: 'Pro', inicio: '2026-01-01', periodoFin: null, vencida: false });
+  dobles.getSuscripcion.mockResolvedValue({ stripeSubscriptionId: 'sub_1', stripeCustomerId: 'cus_1', estado: 'activa', planClave: 'pro', planNombre: 'Pro', inicio: '2026-01-01', periodoFin: null, vencida: false });
   const pagina = await SuscripcionPage({ searchParams: SP });
   const accion = accionDelBoton(pagina, /Administrar cobro y tarjeta/);
   sesion = { tenantId: 't-1', rol: 'contador', userId: 'u-1' };
@@ -209,11 +209,11 @@ it('portal de cobro: contador queda rechazado', async () => {
 });
 
 it('portal de cobro: sin cliente de Stripe, error claro en vez de abrir un portal vacío', async () => {
-  dobles.getSuscripcion.mockResolvedValue({ stripeCustomerId: null, estado: 'prueba', planClave: 'pro', planNombre: 'Pro', inicio: '2026-01-01', periodoFin: null, vencida: false });
+  dobles.getSuscripcion.mockResolvedValue({ stripeSubscriptionId: 'sub_1', stripeCustomerId: null, estado: 'prueba', planClave: 'pro', planNombre: 'Pro', inicio: '2026-01-01', periodoFin: null, vencida: false });
   // Con stripeCustomerId null el botón no se ofrece en el render — se prueba
   // igual llamando la action que YA se extrajo antes de que faltara el
   // cliente (simula un POST directo con datos obsoletos).
-  dobles.getSuscripcion.mockResolvedValueOnce({ stripeCustomerId: 'cus_1', estado: 'activa', planClave: 'pro', planNombre: 'Pro', inicio: '2026-01-01', periodoFin: null, vencida: false });
+  dobles.getSuscripcion.mockResolvedValueOnce({ stripeSubscriptionId: 'sub_1', stripeCustomerId: 'cus_1', estado: 'activa', planClave: 'pro', planNombre: 'Pro', inicio: '2026-01-01', periodoFin: null, vencida: false });
   const pagina = await SuscripcionPage({ searchParams: SP });
   const accion = accionDelBoton(pagina, /Administrar cobro y tarjeta/);
   const r = await accion(null, new FormData());
@@ -221,7 +221,7 @@ it('portal de cobro: sin cliente de Stripe, error claro en vez de abrir un porta
 });
 
 it('portal de cobro: redirige al portal real de Stripe del tenant de la SESIÓN', async () => {
-  dobles.getSuscripcion.mockResolvedValue({ stripeCustomerId: 'cus_1', estado: 'activa', planClave: 'pro', planNombre: 'Pro', inicio: '2026-01-01', periodoFin: null, vencida: false });
+  dobles.getSuscripcion.mockResolvedValue({ stripeSubscriptionId: 'sub_1', stripeCustomerId: 'cus_1', estado: 'activa', planClave: 'pro', planNombre: 'Pro', inicio: '2026-01-01', periodoFin: null, vencida: false });
   dobles.crearPortal.mockResolvedValue('https://billing.stripe.com/session/x');
   const pagina = await SuscripcionPage({ searchParams: SP });
   const accion = accionDelBoton(pagina, /Administrar cobro y tarjeta/);
@@ -252,6 +252,8 @@ it('A37-S20-08: la pantalla de pago pasa el desglose de IVA a las instrucciones 
 });
 
 it('Fase 4d: el dueño no ve el modo de prueba del cobro ni «sin conectar»; el superadmin sí ve el aviso del modo', async () => {
+  // Con una suscripción de cobro la pantalla sigue visible aunque Stripe no esté conectado; sin ella se funde con Agentes.
+  dobles.getSuscripcion.mockResolvedValue({ stripeSubscriptionId: 'sub_1', stripeCustomerId: 'cus_1', estado: 'activa', planClave: 'pro', planNombre: 'Pro', inicio: '2026-01-01', periodoFin: null, vencida: false });
   dobles.modoStripe.mockReturnValue('prueba');
   dobles.stripeConfigurado.mockReturnValue(false);
   const html = renderToStaticMarkup(await SuscripcionPage({ searchParams: SP }) as ReactElement);
@@ -260,4 +262,33 @@ it('Fase 4d: el dueño no ve el modo de prueba del cobro ni «sin conectar»; el
   expect(html).toContain('Los cambios de plan se piden a Likida');
   sesion = { tenantId: 't-1', rol: 'superadmin', userId: 'u-1' };
   expect(renderToStaticMarkup(await SuscripcionPage({ searchParams: SP }) as ReactElement)).toContain('sk_live');
+});
+
+// Rediseño del 21-dic-2026: el plan vive en «Agentes»; esta ruta solo se queda abierta para quien tiene un cobro que atender aquí.
+const PLAN_SIN_COBRO = { stripeSubscriptionId: null, stripeCustomerId: null, estado: 'activa', planClave: 'pro', planNombre: 'Pro', inicio: '2026-01-01', periodoFin: null, vencida: false };
+
+it('con un plan que no se cobra aquí redirige a Agentes, conservando la vista', async () => {
+  dobles.getSuscripcion.mockResolvedValue(PLAN_SIN_COBRO);
+  await expect(SuscripcionPage({ searchParams: Promise.resolve({ tenant: 't-9', ok: 'x' }) })).rejects.toThrow('REDIRECT:/dashboard/agentes?tenant=t-9');
+});
+
+it('sin suscripción: el dueño conserva la pantalla para contratar; el contador, o una cuenta sin cobro conectado, va a Agentes', async () => {
+  dobles.getSuscripcion.mockResolvedValue(null);
+  await expect(SuscripcionPage({ searchParams: Promise.resolve({}) })).resolves.toBeTruthy();
+  sesion = { ...sesion, rol: 'contador' };
+  await expect(SuscripcionPage({ searchParams: Promise.resolve({}) })).rejects.toThrow('REDIRECT:/dashboard/agentes');
+  sesion = { ...sesion, rol: 'flota_admin' };
+  dobles.stripeConfigurado.mockReturnValue(false);
+  await expect(SuscripcionPage({ searchParams: Promise.resolve({}) })).rejects.toThrow('REDIRECT:/dashboard/agentes');
+});
+
+it.each(['morosa', 'pausada'])('una suscripción %s no se esconde: la pantalla de pago sigue abierta', async (estado) => {
+  dobles.getSuscripcion.mockResolvedValue({ ...PLAN_SIN_COBRO, estado });
+  await expect(SuscripcionPage({ searchParams: Promise.resolve({}) })).resolves.toBeTruthy();
+});
+
+it('una factura sin pagar tampoco se esconde, y una lectura caída no se confunde con «nada que atender»', async () => {
+  dobles.getSuscripcion.mockResolvedValue(PLAN_SIN_COBRO);
+  dobles.getFacturasSaas.mockRejectedValue(new Error('caída'));
+  await expect(SuscripcionPage({ searchParams: Promise.resolve({}) })).resolves.toBeTruthy();
 });

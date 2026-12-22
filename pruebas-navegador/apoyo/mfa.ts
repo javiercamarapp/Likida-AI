@@ -10,7 +10,7 @@ const archivo = 'pruebas-navegador/.estado/superadmin-mfa.json';
 export async function completarMfaSuperadmin(page: Page) {
   const entorno = entornoLocalE2E();
   await page.goto('/dashboard/mi-perfil');
-  await expect(page.getByRole('heading', { name: 'Seguridad — segundo factor', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Seguridad: segundo factor', exact: true })).toBeVisible();
   const activar = page.getByRole('link', { name: 'Activar segundo factor', exact: true });
   let estado: { secreto: string; app: string; supabase: string; ultimoPaso: number };
   let boton = 'Verificar sesión';
@@ -54,7 +54,7 @@ export async function rechazarCodigoMfaInvalido(page: Page) {
   await forma.locator('input[name="codigo"]').fill(invalido);
   await forma.getByRole('button', { name: 'Verificar sesión', exact: true }).click();
   await expect(page).toHaveURL(/error=mfa_codigo/);
-  await expect(page.getByText('El código no es válido — revisa tu app de autenticación y vuelve a intentar.')).toBeVisible();
+  await expect(page.getByText('El código no es válido; revisa tu app de autenticación y vuelve a intentar.')).toBeVisible();
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/dashboard\/mi-perfil\?exige=retar/);
 }

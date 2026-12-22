@@ -14,7 +14,7 @@ vi.mock('@/lib/likida/repo', async (importar) => ({
 }));
 vi.mock('@/lib/formato', async (importar) => ({ ...(await importar<typeof import('@/lib/formato')>()), hoyMx: () => '2026-09-13' }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 
 import CobranzaPage from './page';
@@ -52,16 +52,15 @@ it('Fase 4f: «Por cobrar» vive aquí; sin facturas la frase dice que no se deb
 it('MX-003: una factura con 4 toques alcanzados cuenta UN toque sin propuesta, no cuatro', async () => {
   dobles.getPorCobrarTodas.mockResolvedValue({ facturas: [{ ...factura, periodoInicio: '2026-01-01' }], total: 1 });
   const h = await html();
-  // R9: la cifra pasó a la Cifra del sistema (etiqueta y valor en spans); la aserción es la misma: UN toque, no cuatro.
-  const m = h.match(/Toques sin propuesta<\/span><\/span><span class="rv-kpi__fila"><span class="rv-kpi__valor"[^>]*>(\d+)</);
+  const m = h.match(/Toques sin propuesta<\/span><b class="kpi-v"><span><span class="sr">(\d+)</);
   expect(m?.[1]).toBe('1');
 });
 
 it('muestra el estado real: factura, toques alcanzados y toques sin propuesta', async () => {
   const h = await html();
+  expect(renderToStaticMarkup(await CobranzaPage({ searchParams: Promise.resolve({ ver: 'f1' }) }))).toContain('D-3 · sin propuesta (el agente solo propone el toque más alto)');
   expect(h).toContain('Flota Demo');
-  // Un solo chip por fila (el toque más alto); el detalle de todos va en el title.
-  expect(h).toContain('D-3 · sin propuesta (el agente solo propone el toque más alto)');
+  // Una sola insignia por fila (el toque más alto); los demás van en el cajón de la factura.
   expect(h).toContain('D+7 · sin propuesta<');
   expect(h).toContain('Nunca ha corrido');
 });
@@ -77,11 +76,9 @@ it('ronda 2: con la lectura completa y todo en cero SÍ hay tira (cero real, mis
   dobles.getPorCobrarTodas.mockResolvedValue({ facturas: [], total: 0 });
   const h = await html();
   expect(h).not.toContain('Sin facturas que medir todavía');
-  expect(h).toContain('Cobranza de las mensualidades');
   expect(h).toContain('0 mensualidades por cobrar');
-  expect(h).toContain('0 · $0.00');
-  expect(h).toContain('0 / 0');
-  expect((h.match(/data-matiz="8"/g) ?? []).length).toBe(4);
+  expect(h).toContain('$0');
+  expect(h).not.toContain('class="sd"');
 });
 
 it('si no se pudo leer algo, lo dice y NO afirma que no hay facturas ni propuestas', async () => {
@@ -109,9 +106,9 @@ const muchas = (n: number) => Array.from({ length: n }, (_, i) => ({
 it('M4: las cifras cubren TODAS las facturas, la lista se acota a 50 y lo dice', async () => {
   dobles.getPorCobrarTodas.mockResolvedValue({ facturas: muchas(60), total: 60 });
   const h = await html();
-  expect(h).toContain('60 · $60,000');
+  expect(h).toContain('$60,000');
   expect(h).toContain('Mostrando 50 de 60');
-  expect(h).toContain('Flota 49');
+  expect(h).toContain('Flota 49</b>');
   expect(h).not.toContain('Flota 50<');
 });
 
@@ -120,6 +117,7 @@ it('M4: si la base tiene más de las que se leyeron, el total está marcado como
   const h = await html();
   expect(h).toContain('Mostrando 50 de 75');
   expect(h).toContain('Incompleto');
+  expect(h).not.toContain('$60,000'); // un total a medias no se afirma
 });
 
 it('M4: las piezas se piden por los títulos de los toques de las facturas (no «las N más nuevas») y no hay falsos «sin propuesta»', async () => {

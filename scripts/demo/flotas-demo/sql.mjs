@@ -18,7 +18,7 @@ export const ORDEN = [
   'viaje', 'viaje_mercancia', 'viaje_hito', 'posicion', 'gasto', 'liquidacion', 'factura_emitida', 'factura_viaje', 'pod', 'pago_recibido',
   'cobranza_contacto', 'comprobante_huerfano', 'sat_cfdi_descargado', 'factura_proveedor',
   'liquidacion_externa', 'liquidacion_desglose', 'liquidacion_entrega_correo', 'liquidacion_excepcion', 'liquidacion_correo_config',
-  'peaje_caseta', 'desglose_peaje', 'desglose_peaje_linea', 'peaje_cruce_viaje', 'peaje_reclamo', 'peaje_atipico',
+  'peaje_caseta', 'peaje_tarifa', 'desglose_peaje', 'desglose_peaje_linea', 'peaje_cruce_viaje', 'peaje_reclamo', 'peaje_atipico',
   'cp_documento', 'ccp_timbre', 'vigia_config', 'vigia_contacto', 'vigia_conversacion', 'vigia_mensaje',
   'agente_conductor_config', 'agente_cobranza_config', 'conductor_contacto_trafico', 'jornada_dia', 'jornada_asiento', 'jornada_alerta',
   'incidencia', 'orquestador_escalacion', 'cliente_convenio', 'convenio_instruccion', 'convenio_comercial', 'cotizacion',

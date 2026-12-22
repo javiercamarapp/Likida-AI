@@ -18,6 +18,7 @@ import {
   type AvisoBandeja,
 } from '@/lib/likida/vigia/aviso/bandeja';
 import { AVISO_AUTOMATICO_CONECTADO } from '@/lib/likida/vigia/aviso/conexion';
+import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import { sufijoTenant } from '../../../sufijo';
 import { VistaAvisosVigia, type ResultadoAviso } from './vista';
 import { VistaConfiguracionAviso, type ConfigPantalla, type OpcionesConfigPantalla, type ResultadoConfig } from './configuracion';
@@ -430,6 +431,7 @@ export default async function PaginaAvisosVigia({ searchParams }: { searchParams
     }
     return (
       <VistaConfiguracionAviso
+        pestanas={<PestanasAgente ficha="vigia" activa="avisos" sp={sp} rol={rol} tenantId={tenantId} />}
         sufijo={sufijoTenant(sp)}
         config={leida?.config ?? null}
         opciones={opcionesConfig(tx)}
@@ -487,6 +489,7 @@ export default async function PaginaAvisosVigia({ searchParams }: { searchParams
 
   return (
     <VistaAvisosVigia
+      pestanas={<PestanasAgente ficha="vigia" activa="avisos" sp={sp} rol={rol} tenantId={tenantId} />}
       sufijo={sufijoTenant(sp)}
       grupos={agruparPorDia(tarjetas)}
       total={tarjetas.length}

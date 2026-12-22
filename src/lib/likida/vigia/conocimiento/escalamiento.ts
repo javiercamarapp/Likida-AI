@@ -41,7 +41,7 @@ export interface Hilo {
   llegoAPlanta?: boolean;
   /** ETA: nivel que pide `evaluarEta`. */
   etaNivel?: NivelEta;
-  /** Hueco estructural de turno ya medido por `franjasConHueco`. */
+  /** Hueco estructural de turno (cambio de turno o madrugada), ya medido por quien llama. */
   franja?: 'cambio_turno' | 'madrugada' | null;
   turnoCubierto?: boolean;
   finDeSemanaOFestivo?: boolean;

@@ -3,7 +3,6 @@ import { verificarTurnstile } from '@/lib/seguridad/turnstile';
 import { appUrl } from '@/lib/env';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { Fraunces, Instrument_Sans } from 'next/font/google';
 import { supabaseServer } from '@/lib/supabase/server';
 import { rateLimit } from '@/lib/ratelimit';
 import { logger } from '@/lib/logger';
@@ -12,48 +11,13 @@ import { registrarLoginFallido } from '@/lib/seguridad/registro_acceso';
 import { respuestaOtp, conPisoDeTiempo } from './respuesta_otp';
 import { VistaLogin } from './vista-login';
 import { getT } from '@/lib/i18n/servidor';
+// El sistema del prototipo entra por los layouts del panel; /login no tiene layout propio, así que lo carga aquí. Las páginas públicas no.
+import '../ui-proto/proto.css';
 import './login.css';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata = { title: 'Entrar — Likida' };
-
-// ── LAS DOS VOCES QUE EL SOFTWARE NO TENÍA ────────────────────────────────
-//
-// `layout.tsx` carga Inter, Inter Tight e IBM Plex Mono para TODA la app. Son
-// las voces de un panel de trabajo y están bien ahí. La landing de likida.ai
-// habla otras dos —Fraunces para los titulares, Instrument Sans para el
-// cuerpo— y el login es la bisagra entre las dos pantallas: se ve después de
-// la landing y antes del panel.
-//
-// SE CARGAN AQUÍ Y NO EN `layout.tsx` a propósito. `next/font` emite el
-// `<link rel=preload>` y el `@font-face` SOLO en las rutas que importan el
-// módulo, así que estas dos familias viajan únicamente en `/login`: ni el
-// dashboard ni el admin ni el PDF pagan dos tipografías que no pintan.
-// Ponerlas en el layout raíz habría metido ~90 KB de fuentes en cada pantalla
-// del panel.
-//
-// Y se aplican POR VARIABLE CSS (`--font-fraunces`, `--font-instrument`), no
-// cambiando `--font-sans`: la clase que las declara vive en el `<main>` de
-// esta página, así que ninguna regla global de `globals.css` se mueve. Quien
-// quiera ver de dónde salen los valores, `login.css` los mapea a
-// `--serif-marca`/`--sans-marca` y ahí se acaba su alcance.
-//
-// `<link>` suelto NO: sin `next/font` la fuente se pide después de que el CSS
-// se descargó y se parseó (una cascada más), no hay `size-adjust` calculado
-// contra el fallback —así que al cambiar Georgia por Fraunces el titular
-// SALTA— y en producción el archivo sale de fonts.gstatic.com en vez del
-// propio dominio.
-const fraunces = Fraunces({
-  subsets: ['latin'],
-  display: 'swap',
-  variable: '--font-fraunces',
-});
-const instrument = Instrument_Sans({
-  subsets: ['latin'],
-  display: 'swap',
-  variable: '--font-instrument',
-});
 
 /**
  * Sobre esto se arman el `emailRedirectTo` del magic link y el `redirectTo` de
@@ -291,7 +255,7 @@ export default async function Login({
     redirect(dest);
   }
 
-  // TEMA: esta pantalla es SIEMPRE clara (como la de Vexa: `color-scheme: light` en `login.css`); el script de
+  // TEMA: esta pantalla es SIEMPRE clara (`color-scheme: light` en `login.css`); el script de
   // `layout.tsx` solo aplica el tema guardado bajo /dashboard. La presentación vive en `vista-login.tsx`; aquí
   // solo queda la lógica de arriba, que no se tocó.
   // Se llama como función (es solo marcado, sin hooks) para que las pruebas recorran el árbol de formularios.
@@ -304,7 +268,6 @@ export default async function Login({
       entrarConGoogle,
       entrarConEmail,
       entrarConCodigo,
-      claseFuentes: `${fraunces.variable} ${instrument.variable}`,
       tr,
     },
   );

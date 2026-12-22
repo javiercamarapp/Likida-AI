@@ -16,7 +16,7 @@ it.runIf(process.env.GENERAR_BASE_GUARDAS_ADMIN)('escribe base.ts con lo medido 
   writeFileSync(join(SRC, 'app/admin/guardas/base.ts'), `// Líneas base MEDIDAS de las guardas de /admin (Fase 0, K3). Solo pueden BAJAR: al arreglar un archivo se borra o se reduce su línea.
 // Regenerar para bajar: GENERAR_BASE_GUARDAS_ADMIN=1 npx vitest run src/app/admin/guardas/generar_base.test.ts
 
-/** una_barra_de_pestanas: barras de pestañas propias fuera de la automática (pestanas-admin.tsx). */
+/** una_barra_de_pestanas: barras de pestañas propias distintas de la pieza Pestanas de ui-proto. */
 export const BASE_PESTANAS_PROPIAS: Record<string, number> = ${obj(medirPestanas())};
 
 /** admin_encabezados_contrato: un MarcoPagina por pantalla, sin BarraPagina, sin h1 propio, apoyo <= 140. */

@@ -48,7 +48,7 @@ export async function avisarAprobacion(e: EntradaAvisoAprobacion, enviar: Enviad
   const cliente = recortar(e.nombreCliente, 60) || 'Un cliente';
   const extracto = recortar(e.mensajeCliente, MAX_EXTRACTO);
   const texto = [
-    `Vigía de servicio — ${cliente} escribió: «${extracto}»`,
+    `Servicio al cliente — ${cliente} escribió: «${extracto}»`,
     '',
     `Respuesta propuesta: «${recortar(e.borrador, MAX_BORRADOR_TEXTO)}»`,
     ...(e.advertencia ? ['', `Ojo: ${recortar(e.advertencia, 160)}`] : []),
@@ -129,7 +129,7 @@ export async function avisarEscalamiento(e: EntradaAvisoEscalamiento, enviar: En
   if (e.servicio) {
     const detalle = recortar(e.servicio.detalle, 120);
     return enviar(e.telefonoDestino, {
-      texto: `Vigía de servicio: el cliente ${cliente} ${detalle}. Revísalo en ${liga} o toca «Yo me encargo».`,
+      texto: `Servicio al cliente: el cliente ${cliente} ${detalle}. Revísalo en ${liga} o toca «Yo me encargo».`,
       botones: [{ id: `${PREFIJO_TOMAR}:${e.mensajeId}`, titulo: 'Yo me encargo' }],
       plantilla: {
         nombre: PLANTILLA.vigiaEscalamiento,
@@ -143,7 +143,7 @@ export async function avisarEscalamiento(e: EntradaAvisoEscalamiento, enviar: En
     });
   }
   const motivo = textoDeMotivoEscalamiento(e.motivo, e.minutosEsperando);
-  const texto = `Vigía de servicio: el cliente ${cliente} necesita atención (${motivo}). Nivel ${e.nivel} de escalamiento. Revísalo en ${liga} o toca «Yo me encargo».`;
+  const texto = `Servicio al cliente: el cliente ${cliente} necesita atención (${motivo}). Nivel ${e.nivel} de escalamiento. Revísalo en ${liga} o toca «Yo me encargo».`;
   return enviar(e.telefonoDestino, {
     texto,
     botones: [{ id: `${PREFIJO_TOMAR}:${e.mensajeId}`, titulo: 'Yo me encargo' }],

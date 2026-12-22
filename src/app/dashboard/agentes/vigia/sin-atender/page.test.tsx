@@ -17,11 +17,14 @@ vi.mock('@/lib/likida/vigia/sin_atender_aviso/interruptor', () => ({ resumenHabi
 vi.mock('./acciones', () => ({ revisarSinAtenderAccion: vi.fn(), enviarResumenAccion: vi.fn(), guardarConfigAccion: vi.fn() }));
 
 const Pagina = (await import('./page')).default;
+const { ContenidoSinAtender } = await import('./contenido');
+const { TR_ES } = await import('../../i18n-agentes');
 const { crudos, resultado, alerta } = await import('@/lib/likida/vigia/sin_atender_aviso/fixtures');
 
 type Props = { guardada: { equipoNombres: string[]; resumenCorreoHabilitado: boolean }; configLeida: boolean; error: string | null; resultado: unknown; puedeEnviar: boolean; correoEncendido: boolean; gruposRevisados: number; sufijo: string };
-async function props(sp: Record<string, string> = {}): Promise<Props> {
-  return ((await Pagina({ searchParams: Promise.resolve(sp) })) as ReactElement<Props>).props;
+/** La vista vive en la Bandeja (`?origen=exportados`), que le pasa la flota y el rol ya resueltos por su propia puerta. */
+async function props(): Promise<Props> {
+  return ((await ContenidoSinAtender({ tenantId: sesion.tenantId, userId: sesion.userId, rol: sesion.rol, sufijo: '', tr: TR_ES })) as ReactElement<Props>).props;
 }
 
 beforeEach(() => {
@@ -34,14 +37,17 @@ beforeEach(() => {
 });
 
 describe('la página «sin atender»', () => {
-  it('rol sin ruta: redirige y no lee chats', async () => {
+  it('rol sin ruta: redirige al inicio y no lee chats', async () => {
     puedeVerRuta.mockReturnValue(false);
-    await expect(props()).rejects.toThrow('REDIRECT /dashboard');
+    await expect(Pagina({ searchParams: Promise.resolve({}) })).rejects.toThrow(/^REDIRECT \/dashboard$/);
     expect(revisar).not.toHaveBeenCalled();
   });
-  it('el tenant sale de resolverTenantEfectivo (no del parámetro) y la lectura no lleva ajustes', async () => {
-    const p = await props({ tenant: 'otro' });
-    expect(resolverEfectivo).toHaveBeenCalledWith('/dashboard/agentes/vigia/sin-atender', { tenant: 'otro' });
+  it('la ruta retirada lleva a los chats exportados de la Bandeja y conserva la flota', async () => {
+    await expect(Pagina({ searchParams: Promise.resolve({ tenant: 'otro' }) })).rejects.toThrow('REDIRECT /dashboard/agentes/vigia/bandeja?tenant=otro&origen=exportados');
+    expect(revisar).not.toHaveBeenCalled();
+  });
+  it('lee la flota que le pasa la Bandeja, sin ajustes', async () => {
+    const p = await props();
     expect(revisar).toHaveBeenCalledWith('t-sesion', {}, 80);
     expect(p.gruposRevisados).toBe(2);
     expect(p.error).toBeNull();
@@ -61,7 +67,7 @@ describe('la página «sin atender»', () => {
   });
   it('lee lo guardado de la flota de la sesión; sin fila o con la base caída la pantalla no lanza', async () => {
     leerConfig.mockResolvedValue({ equipoNombres: ['Operador 1'], resumenCorreoHabilitado: true });
-    const p = await props({ tenant: 'otro' });
+    const p = await props();
     expect(leerConfig).toHaveBeenCalledWith('t-sesion');
     expect(p.guardada).toMatchObject({ equipoNombres: ['Operador 1'], resumenCorreoHabilitado: true });
     expect(p.configLeida).toBe(true);

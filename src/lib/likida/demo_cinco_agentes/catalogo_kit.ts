@@ -54,14 +54,14 @@ export const KIT: readonly EntradaKit[] = [
     muestra: 'peajes/tags_unidades.csv',
     formato: 'tag;unidad;proveedor — el TAG de cada tracto (la unidad es el número económico o las placas)',
     importador: { estado: 'existe', donde: 'alta masiva de TAG (peajes/tags.ts, datos.ts)' },
-    pantalla: '/dashboard/agentes/peajes/configuracion',
+    pantalla: '/dashboard/agentes/peajes?tab=catalogo',
   },
   {
     id: 'casetas', agentes: ['Peajes'],
     muestra: 'peajes/casetas_catalogo.csv',
     formato: 'nombre;lat;lng;radio_m;alias;fuente — el catálogo de casetas con coordenadas (sin él no hay cruce con GPS)',
     importador: { estado: 'existe', donde: 'catálogo de casetas por CSV (peajes/casetas.ts)' },
-    pantalla: '/dashboard/agentes/peajes/configuracion',
+    pantalla: '/dashboard/agentes/peajes?tab=catalogo',
   },
   {
     id: 'liquidaciones', agentes: ['Liquidación fase 1'],
@@ -74,8 +74,8 @@ export const KIT: readonly EntradaKit[] = [
     id: 'convenios', agentes: ['Conductor/Vigía', 'Orquestador'],
     muestra: 'convenios/convenios.csv',
     formato: 'una fila por instrucción: clave, cliente, convenio, origen, destino, categoria, momento, orden, texto, tarifa, requisitos_cobro',
-    importador: { estado: 'existe', donde: 'convenios/importador.ts (0580: cliente_convenio, convenio_instruccion, convenio_comercial); el seed los carga en esas tablas y la pantalla /dashboard/convenios los importa por CSV o Excel y también los da de alta y los edita en pantalla (P7, migraciones 0656-0658; tarifa y requisitos de cobro solo por importación)' },
-    pantalla: '/dashboard/convenios y el mensaje de despacho al operador',
+    importador: { estado: 'existe', donde: 'convenios/importador.ts (0580: cliente_convenio, convenio_instruccion, convenio_comercial); el seed los carga en esas tablas (P7, migraciones 0656-0658; tarifa y requisitos de cobro solo por importación). La pantalla de convenios se retiró el 21-dic-2026 y redirige a Viajes' },
+    pantalla: 'el mensaje de despacho al operador (sin pantalla propia; los viajes, en /dashboard/viajes)',
   },
   {
     id: 'whatsapp', agentes: ['Vigía'],
@@ -89,7 +89,7 @@ export const KIT: readonly EntradaKit[] = [
     muestra: 'carta_porte/orden_c05_1.pdf',
     formato: 'los documentos de 3 a 5 clientes grandes (PDF, Excel, CSV) y su Excel/sistema de carga',
     importador: { estado: 'existe', donde: 'bandeja de Carta Porte multi-formato (carta_porte_docs/servicio.ts, perfiles.ts), el worker que la barre cada 5 min (cron carta-porte-docs, 0640-0642: reintentos con tope y aviso a la oficina) y la exportación por mapeo (exportacion.ts, cp_export_config)' },
-    pantalla: '/dashboard/carta-porte/documentos',
+    pantalla: '/dashboard/agentes/carta-porte',
   },
   {
     id: 'programa_despacho', agentes: ['Vigía'],

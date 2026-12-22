@@ -16,6 +16,13 @@ for (const formulario of formularios) {
     if (formulario.ruta === '/dashboard/viajes') {
       await abrirImportarTms(page);
     }
+    if (formulario.ruta === '/dashboard/agentes/peajes') {
+      const cajon = page.getByRole('dialog', { name: 'Subir el archivo decenal' });
+      await expect(async () => {
+        if (!(await cajon.isVisible())) await page.getByRole('button', { name: 'Subir archivo', exact: true }).click({ timeout: 2_000 });
+        await expect(cajon).toBeVisible({ timeout: 2_000 });
+      }).toPass({ timeout: 20_000 });
+    }
     const archivo = page.getByLabel(formulario.etiqueta, { exact: true });
     await expect(archivo).toBeVisible();
 

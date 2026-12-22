@@ -39,7 +39,7 @@ describe('enlaces entrantes a /admin tras la Fase 1', () => {
   const encontrados = new Map<string, string[]>();
   for (const f of fuentes(SRC)) {
     const rel = relative(SRC, f);
-    if (rel.startsWith('app/admin/guardas/')) continue;
+    if (rel.startsWith('app/admin/guardas/') || rel === 'app/admin/rutas.ts') continue; // el mapa de rutas nombra las retiradas para no ofrecerlas; lo que sí ofrece se prueba abajo
     const texto = sinComentarios(readFileSync(f, 'utf8'));
     for (const m of texto.matchAll(/(?<![\w/.-])\/admin[a-z0-9/-]*/g)) {
       // Una dirección armada con plantilla (`/admin/x/${id}`, `/admin/x/[id]`) no es un literal comprobable.
@@ -76,7 +76,7 @@ describe('enlaces entrantes a /admin tras la Fase 1', () => {
   it('todo lo que el menú, las pestañas y ⌘K ofrecen es una pantalla viva y ninguna es stub', () => {
     for (const r of [...TODAS_LAS_RUTAS, ...FUERA_DEL_MENU]) {
       if (r.href === '/admin') continue;
-      expect(existePantalla(r.href), r.href).toBe(true);
+      expect(existePantalla(r.href.split('?')[0]), r.href).toBe(true);
       expect(r.href in REDIRECCIONES_308, `${r.href} es un stub`).toBe(false);
     }
   });

@@ -4,7 +4,7 @@
 // oscuro ve un flash blanco en cada navegación dura. Corre SOLO en el panel:
 // la landing, el login y el PDF se quedan claros (nunca se diseñaron en
 // oscuro y el naranja de marca vive sobre fondos claros). La misma
-// resolución de "sistema" que selector-tema.tsx, duplicada a propósito:
+// resolución de "sistema" que el marco (ui-proto/marco), duplicada a propósito:
 // esto tiene que ser un string síncrono sin imports.
 //
 // Vive aquí y no en `app/layout.tsx` porque DOS lugares lo necesitan idéntico

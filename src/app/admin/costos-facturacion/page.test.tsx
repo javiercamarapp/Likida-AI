@@ -61,9 +61,12 @@ vi.mock('@/lib/formato', async (importar) => ({
   hoyMx: dobles.hoyMx,
 }));
 
-import { FormaConAviso, type AccionDeForma } from '../ui/forma';
+import type { AccionDeForma } from '@/app/ui-proto/logica/resultado';
+import { FormaBo } from '../bo/campos';
 import { FormaEmitirMensualidad } from './forma-emitir';
 import { accionGestionarPlan } from '../flotas/acciones-plan';
+import FacturasPage from '../facturas/page';
+import { accionConciliar, accionEmitir } from '../facturas/acciones';
 import CostosFacturacionPage from './page';
 
 type AccionEmitir = (previo: unknown, fd: FormData) => Promise<{ ok?: string; error?: string }>;
@@ -76,15 +79,16 @@ function buscarElementos(nodo: ReactNode, componente: unknown, salida: Elemento[
   if (Array.isArray(nodo)) { for (const hijo of nodo) buscarElementos(hijo, componente, salida); return salida; }
   if (!isValidElement<Record<string, unknown>>(nodo)) return salida;
   if (nodo.type === componente) salida.push(nodo);
-  buscarElementos(nodo.props.children as ReactNode, componente, salida);
+  // `acciones` del encabezado también lleva formularios (Asignar plan, Emitir).
+  buscarElementos([nodo.props.children, nodo.props.acciones] as ReactNode, componente, salida);
   return salida;
 }
 function accionDelBoton(pagina: ReactNode, patron: RegExp) {
-  const forma = buscarElementos(pagina, FormaConAviso).find((f) => patron.test(String(f.props.boton)));
-  if (!forma) throw new Error(`No se encontró un FormaConAviso con botón que matchee ${patron}`);
+  const forma = buscarElementos(pagina, FormaBo).find((f) => patron.test(String(f.props.boton)));
+  if (!forma) throw new Error(`No se encontró un FormaBo con botón que matchee ${patron}`);
   return forma.props.accion as (previo: unknown, fd: FormData) => Promise<{ ok?: string; error?: string }>;
 }
-/** "Emitir" dejó de ser un `FormaConAviso` de un clic (HALLAZGO MEDIO,
+/** "Emitir" dejó de ser un `FormaBo` de un clic (HALLAZGO MEDIO,
  *  auditoría adversarial) — ahora es `FormaEmitirMensualidad`, que SÍ exige
  *  confirmar en un diálogo antes de invocar la server action real. */
 function accionEmitirDeLaPagina(pagina: ReactNode) {
@@ -142,8 +146,7 @@ it('accionPrecio: con IVA declarado, dice que ya se puede contratar', async () =
 });
 
 it('accionEmitir: sin flota elegida, error explícito y NO llama emitirMensualidad', async () => {
-  const pagina = await CostosFacturacionPage({ searchParams: Promise.resolve({}) });
-  const accion = accionEmitirDeLaPagina(pagina).props.accion as AccionEmitir;
+  const accion = accionEmitir as unknown as AccionEmitir;
   const r = await accion(null, fd({ tenantId: '' }));
   expect(r).toEqual({ error: 'Elige una flota.' });
   expect(dobles.emitirMensualidad).not.toHaveBeenCalled();
@@ -152,8 +155,7 @@ it('accionEmitir: sin flota elegida, error explícito y NO llama emitirMensualid
 it('accionEmitir: el periodo es el MES EN CURSO en hora de México, no UTC (regresión DAT-23: 31-dic 18:01 MX ya era 1-ene en UTC)', async () => {
   dobles.hoyMx.mockReturnValue('2026-12-31'); // 31 de diciembre en México
   dobles.emitirMensualidad.mockResolvedValue({ monto: 2784, subtotal: 2400, iva: 384, referencia: 'REF-1' });
-  const pagina = await CostosFacturacionPage({ searchParams: Promise.resolve({}) });
-  const accion = accionEmitirDeLaPagina(pagina).props.accion as AccionEmitir;
+  const accion = accionEmitir as unknown as AccionEmitir;
   await accion(null, fd({ tenantId: 'tn-1' }));
   // Debe emitir DICIEMBRE (2026-12-01 al 2026-12-31), nunca enero.
   expect(dobles.emitirMensualidad).toHaveBeenCalledWith('tn-1', '2026-12-01', '2026-12-31');
@@ -161,16 +163,15 @@ it('accionEmitir: el periodo es el MES EN CURSO en hora de México, no UTC (regr
 
 it('accionEmitir: dice las TRES cifras (total, base, IVA) y la referencia — verlas juntas es lo que deja cachar un IVA mal puesto', async () => {
   dobles.emitirMensualidad.mockResolvedValue({ monto: 2784, subtotal: 2400, iva: 384, referencia: 'REF-1' });
-  const pagina = await CostosFacturacionPage({ searchParams: Promise.resolve({}) });
-  const accion = accionEmitirDeLaPagina(pagina).props.accion as AccionEmitir;
+  const accion = accionEmitir as unknown as AccionEmitir;
   const r = await accion(null, fd({ tenantId: 'tn-1' }));
-  expect(r.ok).toContain('REF-1');
+  expect(r?.ok).toContain('REF-1');
   expect(dobles.revalidatePath).toHaveBeenCalledWith('/admin/costos-facturacion');
   expect(dobles.revalidatePath).toHaveBeenCalledWith('/dashboard/suscripcion');
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
-// AUDITORÍA ADVERSARIAL, HALLAZGO MEDIO: "Emitir" era un `FormaConAviso` de un
+// AUDITORÍA ADVERSARIAL, HALLAZGO MEDIO: "Emitir" era un `FormaBo` de un
 // solo clic — sin diálogo — que disparaba `emitirMensualidad` (acción fiscal
 // real, constraint de unicidad por periodo en la base) de inmediato. Ahora es
 // `FormaEmitirMensualidad` (BotonConfirmar/DialogoConfirmar, tono="peligro",
@@ -181,17 +182,17 @@ it('accionEmitir: dice las TRES cifras (total, base, IVA) y la referencia — ve
 // se confirma.
 // ═══════════════════════════════════════════════════════════════════════════
 
-it('INTEGRACIÓN — "Emitir" de la página real es FormaEmitirMensualidad (confirmación), NUNCA FormaConAviso (un solo clic)', async () => {
-  const pagina = await CostosFacturacionPage({ searchParams: Promise.resolve({}) });
+it('INTEGRACIÓN — "Emitir" de la página real es FormaEmitirMensualidad (confirmación), NUNCA FormaBo (un solo clic)', async () => {
+  const pagina = await FacturasPage({ searchParams: Promise.resolve({}) });
   expect(buscarElementos(pagina, FormaEmitirMensualidad)).toHaveLength(1);
   // Si alguien revirtiera el arreglo reintroduciendo el de un clic, ningún
-  // FormaConAviso con botón "Emitir" debe volver a existir.
-  expect(buscarElementos(pagina, FormaConAviso).some((f) => f.props.boton === 'Emitir')).toBe(false);
+  // FormaBo con botón "Emitir" debe volver a existir.
+  expect(buscarElementos(pagina, FormaBo).some((f) => f.props.boton === 'Emitir')).toBe(false);
 });
 
 it('INTEGRACIÓN — el botón "Emitir" abre el diálogo de confirmación en vez de ejecutar directo, con el periodo REAL y las flotas reales', async () => {
   dobles.hoyMx.mockReturnValue('2026-10-15');
-  const pagina = await CostosFacturacionPage({ searchParams: Promise.resolve({}) });
+  const pagina = await FacturasPage({ searchParams: Promise.resolve({}) });
   const forma = accionEmitirDeLaPagina(pagina);
   expect(forma.props.periodoIni).toBe('2026-10-01');
   expect(forma.props.periodoFin).toBe('2026-10-31');
@@ -209,14 +210,14 @@ it('INTEGRACIÓN — el botón "Emitir" abre el diálogo de confirmación en vez
       periodoFin={forma.props.periodoFin as string}
     />,
   );
-  expect(html).toMatch(/<button type="button"[^>]*>Emitir<\/button>/);
+  expect(html).toMatch(/<button type="button"[^>]*>(?:<span>)?Emitir(?:<\/span>)?<\/button>/);
   expect(html).toContain('<dialog');
   expect(html).not.toMatch(/<dialog[^>]*\sopen/);
 });
 
 it('INTEGRACIÓN — confirmar en el diálogo (el type="submit" real) SÍ emite la mensualidad', async () => {
   dobles.emitirMensualidad.mockResolvedValue({ monto: 2784, subtotal: 2400, iva: 384, referencia: 'REF-1' });
-  const pagina = await CostosFacturacionPage({ searchParams: Promise.resolve({}) });
+  const pagina = await FacturasPage({ searchParams: Promise.resolve({}) });
   const forma = accionEmitirDeLaPagina(pagina);
   const accion = forma.props.accion as AccionEmitir;
 
@@ -225,7 +226,7 @@ it('INTEGRACIÓN — confirmar en el diálogo (el type="submit" real) SÍ emite 
   // envío, no un clic cualquiera sobre el disparador.
   const r = await accion(null, fd({ tenantId: 'tn-1' }));
   expect(dobles.emitirMensualidad).toHaveBeenCalledWith('tn-1', expect.any(String), expect.any(String));
-  expect(r.ok).toContain('REF-1');
+  expect(r?.ok).toContain('REF-1');
 });
 
 it('INTEGRACIÓN — cancelar NO ejecuta: el botón Cancelar es type="button" y no hay otra vía al formulario que emite', () => {
@@ -239,55 +240,34 @@ it('INTEGRACIÓN — cancelar NO ejecuta: el botón Cancelar es type="button" y 
 });
 
 it('accionConciliar: manda el userId de la SESIÓN al conciliar, y timbra DESPUÉS con su propio try', async () => {
-  dobles.getPorCobrarTodas.mockResolvedValue({ facturas: [{ id: 'f-1', tenantNombre: 'ACME', periodoInicio: '2026-01-01', periodoFin: '2026-01-31', referencia: 'R', monto: 2784, subtotal: 2400, iva: 384 }], total: 1 });
   dobles.conciliar.mockResolvedValue(undefined);
   dobles.timbrarFactura.mockResolvedValue({ uuid: 'uuid-real-12345678' });
-  const pagina = await CostosFacturacionPage({ searchParams: Promise.resolve({}) });
-  const accion = accionDelBoton(pagina, /Marcar pagada/);
+  const accion = accionConciliar;
   const r = await accion(null, fd({ facturaId: 'f-1', referenciaBanco: 'MOV-999' }));
   expect(dobles.conciliar).toHaveBeenCalledWith('f-1', 'MOV-999', 'u-1');
-  expect(r.ok).toContain('CFDI timbrado: uuid-rea…');
+  expect(r?.ok).toContain('CFDI timbrado: uuid-rea…');
 });
 
 it('accionConciliar: un PAC caído NO deshace el pago ya registrado — se dice por separado', async () => {
-  dobles.getPorCobrarTodas.mockResolvedValue({ facturas: [{ id: 'f-1', tenantNombre: 'ACME', periodoInicio: '2026-01-01', periodoFin: '2026-01-31', referencia: 'R', monto: 2784, subtotal: 2400, iva: 384 }], total: 1 });
   dobles.conciliar.mockResolvedValue(undefined);
   dobles.timbrarFactura.mockRejectedValue(new Error('PAC caído'));
-  const pagina = await CostosFacturacionPage({ searchParams: Promise.resolve({}) });
-  const accion = accionDelBoton(pagina, /Marcar pagada/);
+  const accion = accionConciliar;
   const r = await accion(null, fd({ facturaId: 'f-1', referenciaBanco: 'MOV-999' }));
-  expect(r.ok).toContain('Factura marcada como pagada');
-  expect(r.ok).toContain('NO se timbró');
+  expect(r?.ok).toContain('Factura marcada como pagada');
+  expect(r?.ok).toContain('NO se timbró');
 });
 
 it('A37-L-03: un timbrado AMBIGUO (el PAC no contestó) NO dice «NO se timbró» ni invita a timbrar a mano', async () => {
-  dobles.getPorCobrarTodas.mockResolvedValue({ facturas: [{ id: 'f-1', tenantNombre: 'ACME', periodoInicio: '2026-01-01', periodoFin: '2026-01-31', referencia: 'R', monto: 2784, subtotal: 2400, iva: 384 }], total: 1 });
   dobles.conciliar.mockResolvedValue(undefined);
   dobles.timbrarFactura.mockRejectedValue(Object.assign(new DatoInvalido('El PAC no contestó y NO se sabe si el CFDI se creó. Busca en el panel de Facturapi la referencia R'), { ambiguo: true }));
-  const pagina = await CostosFacturacionPage({ searchParams: Promise.resolve({}) });
-  const accion = accionDelBoton(pagina, /Marcar pagada/);
+  const accion = accionConciliar;
   const r = await accion(null, fd({ facturaId: 'f-1', referenciaBanco: 'MOV-999' }));
-  expect(r.ok).toContain('Factura marcada como pagada');
-  expect(r.ok).not.toContain('NO se timbró');
-  expect(r.ok).toContain('NO se sabe si el CFDI se emitió');
+  expect(r?.ok).toContain('Factura marcada como pagada');
+  expect(r?.ok).not.toContain('NO se timbró');
+  expect(r?.ok).toContain('NO se sabe si el CFDI se emitió');
 });
 
-it('un "por cobrar" caído se DICE — nunca se confunde con "nada pendiente"', async () => {
-  dobles.getPorCobrarTodas.mockRejectedValueOnce(new Error('caída'));
-  const html = renderToStaticMarkup(await CostosFacturacionPage({ searchParams: Promise.resolve({}) }));
-  expect(html).toContain('No se pudo leer lo que está por cobrarse');
-  expect(html).not.toContain('Nada pendiente de cobro');
-});
 
-// A37-S06-07
-it('A37-S06-07 — si hay más facturas por cobrar que las mostradas, la tabla DICE que está recortada', async () => {
-  const f = { id: 'f-1', tenantNombre: 'ACME', periodoInicio: '2026-01-01', periodoFin: '2026-01-31', referencia: 'R', monto: 2784, subtotal: 2400, iva: 384 };
-  dobles.getPorCobrarTodas.mockResolvedValue({ facturas: [f], total: 1200 });
-  const html = renderToStaticMarkup(await CostosFacturacionPage({ searchParams: Promise.resolve({}) }));
-  expect(html).toContain('Se muestran 1 de 1200 facturas por cobrar');
-  dobles.getPorCobrarTodas.mockResolvedValue({ facturas: [f], total: 1 });
-  expect(renderToStaticMarkup(await CostosFacturacionPage({ searchParams: Promise.resolve({}) }))).not.toContain('recortada');
-});
 
 // ── Planes y cobro: el plan de cada flota, las cifras y los estados (Fase 3) ───────────────────────────────────────────────
 
@@ -319,15 +299,15 @@ it('el filtro por estado deja solo las flotas de ese estado', async () => {
   dobles.getResumenNegocio.mockResolvedValue(DOS_FLOTAS);
   dobles.listarSuscripciones.mockResolvedValue([SUSCRIPCION({ estado: 'morosa' })]);
   const html = renderToStaticMarkup(await CostosFacturacionPage({ searchParams: Promise.resolve({ estado: 'morosa' }) }));
-  expect(html).toContain('data-label="Flota">ACME');
-  expect(html).not.toContain('data-label="Flota">Beta');
+  expect(html).toContain('<b>ACME</b>');
+  expect(html).not.toContain('<b>Beta</b>');
 });
 
 it('asignar, activar/pausar y cancelar el plan usan la acción de servidor de las flotas (con su puerta, su bitácora y su paso extra)', async () => {
   dobles.getPlanes.mockResolvedValue([{ clave: 'flota', nombre: 'Flota', precioMensual: 17500, precioIvaIncluido: false, stripePriceId: 'price_1' }]);
   const pagina = await CostosFacturacionPage({ searchParams: Promise.resolve({}) });
   for (const boton of [/Asignar o cambiar plan/, /^Aplicar$/, /Cancelar suscripción/]) {
-    const forma = buscarElementos(pagina, FormaConAviso).find((f) => boton.test(String(f.props.boton)));
+    const forma = buscarElementos(pagina, FormaBo).find((f) => boton.test(String(f.props.boton)));
     expect(forma, String(boton)).toBeDefined();
     expect(forma!.props.accion).toBe(accionGestionarPlan);
   }
@@ -335,31 +315,13 @@ it('asignar, activar/pausar y cancelar el plan usan la acción de servidor de la
 
 it('cancelar una suscripción pide confirmación que dice el alcance', async () => {
   const pagina = await CostosFacturacionPage({ searchParams: Promise.resolve({}) });
-  const forma = buscarElementos(pagina, FormaConAviso).find((f) => /Cancelar suscripción/.test(String(f.props.boton)));
+  const forma = buscarElementos(pagina, FormaBo).find((f) => /Cancelar suscripción/.test(String(f.props.boton)));
   const confirmar = forma!.props.confirmar as { descripcion: string };
   expect(confirmar.descripcion).toMatch(/plan de demostración/);
   expect(confirmar.descripcion).toMatch(/No se borra su historial de cobro/);
 });
 
-it('Fase 4f: «Por cobrar» vive en Cobranza y lo facturado en Facturas: aquí no se suma ni se grafica; título de la pestaña y sin el bloque «lo que aún no existe»', async () => {
-  dobles.getPorCobrarTodas.mockResolvedValue({ facturas: [
-    { id: 'f-1', tenantNombre: 'ACME', periodoInicio: '2026-01-01', periodoFin: '2026-01-31', referencia: 'R1', monto: 1000, subtotal: 862.07, iva: 137.93, estado: 'pendiente' },
-    { id: 'f-2', tenantNombre: 'Beta', periodoInicio: '2026-01-01', periodoFin: '2026-01-31', referencia: 'R2', monto: 500, subtotal: 431.03, iva: 68.97, estado: 'fallida' },
-  ], total: 2 });
-  const html = renderToStaticMarkup(await CostosFacturacionPage({ searchParams: Promise.resolve({}) }));
-  expect(html).not.toContain('$1,500.00');
-  expect(html).toContain('$1,000.00'); // la fila sigue en la tabla, con su «marcar pagada»
-  expect(html).toContain('>Planes y cobro</h1>');
-  expect(html).not.toContain('Lo que aún no existe aquí');
-  expect(html).not.toContain('Facturado por mes');
-});
 
-it('una factura sin desglose lo dice en su fila: no se puede timbrar', async () => {
-  dobles.getPorCobrarTodas.mockResolvedValue({ facturas: [
-    { id: 'f-1', tenantNombre: 'ACME', periodoInicio: '2026-01-01', periodoFin: '2026-01-31', referencia: 'R1', monto: 1000, subtotal: null, iva: null, estado: 'pendiente' },
-  ], total: 1 });
-  expect(renderToStaticMarkup(await CostosFacturacionPage({ searchParams: Promise.resolve({}) }))).toContain('sin desglose: no se puede timbrar');
-});
 
 it('sin cuenta bancaria configurada se avisa arriba, sin nombrar variables de entorno', async () => {
   const html = renderToStaticMarkup(await CostosFacturacionPage({ searchParams: Promise.resolve({}) }));

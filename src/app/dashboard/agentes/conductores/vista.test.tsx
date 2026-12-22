@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { BloqueCola, BloqueConteos, TarjetaInsights, type ColaConductores, type ConteosConductores } from './vista';
+import { BloqueCola, BloqueConteos, LineaAceptacion, TarjetaInsights, type ColaConductores, type ConteosConductores } from './vista';
 import { calcularInsights, type EntradaInsights, type HitoParaInsights } from '@/lib/likida/conductor/insights';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -82,7 +82,7 @@ describe('Conductores — "Esperan aceptar" declara el recorte de la paginación
 
 describe('Conductores — conteos separan chofer de importación (T-A5-06)', () => {
   const pintarConteos = async (k: ConteosConductores) =>
-    renderToStaticMarkup(await BloqueConteos({ kpis: Promise.resolve(k) }));
+    renderToStaticMarkup(<>{await BloqueConteos({ kpis: Promise.resolve(k) })}{await LineaAceptacion({ kpis: Promise.resolve(k) })}</>);
 
   it('con importados medidos: rotula las dos cifras por separado', async () => {
     const html = await pintarConteos({ vivos: 12, aceptados: 3, importados: 5, esperan: 1, escalados: 0 });
@@ -106,7 +106,7 @@ describe('Conductores — conteos separan chofer de importación (T-A5-06)', () 
 
 describe('Conductores — tarjeta «Tiempo en aceptar» (T-A5-06)', () => {
   const pintarConteos = async (k: ConteosConductores) =>
-    renderToStaticMarkup(await BloqueConteos({ kpis: Promise.resolve(k) }));
+    renderToStaticMarkup(<>{await BloqueConteos({ kpis: Promise.resolve(k) })}{await LineaAceptacion({ kpis: Promise.resolve(k) })}</>);
   const base = { vivos: 12, aceptados: 3, esperan: 1, escalados: 0 };
 
   it('muestra la media del chofer, su n y cuántos importados no cuenta', async () => {
@@ -266,10 +266,12 @@ describe('Conductores — tarjeta de insights (T-A5-32)', () => {
 });
 
 describe('A37-S13-07: los rótulos dicen lo que se cuenta', () => {
-  it('Escalados NO se rotula como «histórico»: cuenta solo viajes en curso escalados y sin aceptar', async () => {
+  it('los escalados se llaman «Sin aceptar a tiempo»: son viajes en curso, no histórico ni los hitos «Escalado sin atender»', async () => {
     const html = renderToStaticMarkup(await BloqueConteos({ kpis: Promise.resolve({ vivos: 3, aceptados: 1, esperan: 1, escalados: 2 }) }));
     expect(html).not.toMatch(/hist[oó]rico/);
-    expect(html).toContain('escalados y sin aceptar');
+    expect(html).toContain('Sin aceptar a tiempo');
+    expect(html).toContain('ya se avisó al jefe');
+    expect(html).not.toContain('Escalados');
   });
 });
 

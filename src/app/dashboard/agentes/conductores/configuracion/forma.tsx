@@ -3,11 +3,9 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Save } from 'lucide-react';
-import '../conductores.css';
 import {
-  AvisoResultado, BarraFiltros, Boton, CampoSelect, CampoTexto, Casilla as CasillaV2, Disclosure, FiltroBusqueda, Fieldset, Icono, Radio,
-  type ResultadoUI,
-} from '@/app/ui-v2/componentes';
+  AvisoResultado, BarraFiltros, Boton, CampoSelect, CampoTexto, Casilla as CasillaV2, Disclosure, Fieldset, FiltroBusqueda, Icono, Radio, type ResultadoUI,
+} from '@/app/dashboard/agentes/piezas';
 import { FILAS_NUEVAS_CONTACTO, NOMBRES_DIA, OPCIONES_PERFIL, avisoZona } from '@/lib/likida/conductor/config_forma';
 import type { ConfigConductor } from '@/lib/likida/conductor/config';
 import type { ContactoTrafico } from '@/lib/likida/conductor/escalamiento';
@@ -37,7 +35,7 @@ function Seccion({ id, titulo, resumen, abierto, children }: { id: string; titul
   return (
     <section id={id} aria-label={titulo}>
       <Disclosure titulo={titulo} resumen={resumen} abierto={abierto}>
-        <div className="rv-cd__seccion-conf">{children}</div>
+        <div className="ag-seccion-conf">{children}</div>
       </Disclosure>
     </section>
   );
@@ -69,7 +67,7 @@ export function FormaConfigConductor({ accion, config, valores, contactos, patio
   const off = !puedeEditar;
   const filas = contactos.length + FILAS_NUEVAS_CONTACTO;
   return (
-    <form action={enviar} className="rv-cd__pila" aria-label={t('conductores.forma.configuracion_del_agente_conductor')}>
+    <form action={enviar} className="ag-pila" aria-label={t('conductores.forma.configuracion_del_agente_conductor')}>
       <Seccion id="cfg-estado" titulo={t('conductores.forma.estado_del_agente')} abierto resumen={config.activo ? t('conductores.forma.activo') : t('conductores.forma.apagado')}>
         <Casilla nombre="activo" etiqueta={t('conductores.forma.agente_encendido_para_esta_flota')} marcada={config.activo} deshabilitada={off}
           ayuda={t('conductores.forma.apagado_el_agente_no_pide')} />
@@ -79,8 +77,8 @@ export function FormaConfigConductor({ accion, config, valores, contactos, patio
       </Seccion>
 
       <Seccion id="cfg-perfil" titulo={t('conductores.forma.que_sigue_el_agente')}>
-        <fieldset className="rv-fieldset" disabled={off}>
-          <legend className="rv-fieldset__leyenda">{t('conductores.forma.perfil_de_seguimiento')}</legend>
+        <fieldset className="ag-grupo" disabled={off}>
+          <legend>{t('conductores.forma.perfil_de_seguimiento')}</legend>
           {OPCIONES_PERFIL.map((o) => (
             <Radio key={o.valor} name="f_perfilSeguimiento" value={o.valor} defaultChecked={config.perfilSeguimiento === o.valor} etiqueta={o.etiqueta} ayuda={o.ayuda} />
           ))}
@@ -88,8 +86,8 @@ export function FormaConfigConductor({ accion, config, valores, contactos, patio
         <Casilla nombre="mostrarEstadosFrontera" etiqueta={t('conductores.forma.mostrar_en_el_tablero_los')} marcada={config.mostrarEstadosFrontera} deshabilitada={off}
           ayuda={t('conductores.forma.solo_informativo_no_genera_avisos')} />
         <Casilla nombre="aplicarSalidaDelTms" etiqueta={t('conductores.forma.dar_por_hecha_la_salida')} marcada={config.aplicarSalidaDelTms} deshabilitada={off} />
-        <p className="rv-cd__nota">{t('conductores.forma.estos_tiempos_son_una_primera')}</p>
-        <div className="rv-cd__cuad">
+        <p className="ag-nota">{t('conductores.forma.estos_tiempos_son_una_primera')}</p>
+        <div className="ag-cuad">
           <Numero nombre="gpsObsoletoMin" etiqueta={t('conductores.forma.el_gps_se_da_por')} valor={valores.gpsObsoletoMin} deshabilitada={off} ayuda={t('conductores.forma.de_5_a_720')} />
           <Numero nombre="detenidoMin" etiqueta={t('conductores.forma.la_unidad_se_da_por')} valor={valores.detenidoMin} deshabilitada={off} ayuda={t('conductores.forma.de_5_a_720')} />
           <Numero nombre="segundoAvisoMin" etiqueta={t('conductores.forma.segundo_aviso_al_chofer_despues')} valor={valores.segundoAvisoMin} deshabilitada={off} ayuda={t('conductores.forma.de_5_a_720')} />
@@ -99,7 +97,7 @@ export function FormaConfigConductor({ accion, config, valores, contactos, patio
       </Seccion>
 
       <Seccion id="cfg-escalera" titulo={t('conductores.forma.estrategia_de_recordatorios')}>
-        <div className="rv-cd__cuad">
+        <div className="ag-cuad">
           <CampoTexto etiqueta={t('conductores.forma.escalera_al_chofer_minutos_desde')} name="f_solicitudesMin" defaultValue={valores.solicitudesMin} disabled={off}
             placeholder="0, 15, 30, 45" ayuda={t('conductores.forma.el_primero_es_la_solicitud')} />
           <Numero nombre="escalarTrasMin" etiqueta={t('conductores.forma.avisar_al_patio_a_los')} valor={valores.escalarTrasMin} deshabilitada={off} ayuda={t('conductores.forma.debe_ser_despues_del_ultimo')} />
@@ -111,24 +109,24 @@ export function FormaConfigConductor({ accion, config, valores, contactos, patio
       </Seccion>
 
       <Seccion id="cfg-ventana" titulo={t('conductores.forma.ventana_horaria_y_dias')} resumen={`${valores.horaInicio}:00–${valores.horaFin}:00`}>
-        <p className="rv-cd__nota">{rico(t('conductores.forma.zona_horaria_de_la_flota'), { strong: <strong>{config.zonaHoraria}</strong> })}</p>
-        {avisoZona(config.zonaHoraria) && <p role="alert" className="rv-cd__nota" data-tono="bad">{avisoZona(config.zonaHoraria)}</p>}
-        <div className="rv-cd__cuad">
+        <p className="ag-nota">{rico(t('conductores.forma.zona_horaria_de_la_flota'), { strong: <strong>{config.zonaHoraria}</strong> })}</p>
+        {avisoZona(config.zonaHoraria) && <p role="alert" className="ag-nota" data-tono="bad">{avisoZona(config.zonaHoraria)}</p>}
+        <div className="ag-cuad">
           <Numero nombre="horaInicio" etiqueta={t('conductores.forma.desde_las_0_a_23')} valor={valores.horaInicio} deshabilitada={off} />
           <Numero nombre="horaFin" etiqueta={t('conductores.forma.hasta_las_1_a_24')} valor={valores.horaFin} deshabilitada={off} />
         </div>
         <Fieldset leyenda={t('conductores.forma.dias_permitidos')}>
-          <div className="rv-cd__dias">
+          <div className="ag-dias">
             {NOMBRES_DIA.map((n, i) => (
               <CasillaV2 key={n} name={`f_dia_${i + 1}`} value="si" defaultChecked={config.diasSemana.includes(i + 1)} disabled={off} etiqueta={n} />
             ))}
           </div>
         </Fieldset>
-        <p className="rv-cd__micro">{t('conductores.forma.fuera_de_la_ventana_el')}</p>
+        <p className="ag-micro">{t('conductores.forma.fuera_de_la_ventana_el')}</p>
       </Seccion>
 
       <Seccion id="cfg-plazos" titulo={t('conductores.forma.plazos_cuando_el_viaje_no')}>
-        <div className="rv-cd__cuad">
+        <div className="ag-cuad">
           <Numero nombre="anticipoCitaMin" etiqueta={t('conductores.forma.pedir_la_llegada_a_carga')} valor={valores.anticipoCitaMin} deshabilitada={off} />
           <Numero nombre="esperaSinCitaMin" etiqueta={t('conductores.forma.sin_cita_esperar_tras_aceptar')} valor={valores.esperaSinCitaMin} deshabilitada={off} />
           <Numero nombre="esperaCargaMin" etiqueta={t('conductores.forma.carga_esperar_antes_de_pedir')} valor={valores.esperaCargaMin} deshabilitada={off} />
@@ -145,7 +143,7 @@ export function FormaConfigConductor({ accion, config, valores, contactos, patio
         <Casilla nombre="pedirFotoEvidencia" etiqueta={t('conductores.forma.invitar_al_chofer_a_mandar')} marcada={config.pedirFotoEvidencia} deshabilitada={off} />
         <Casilla nombre="fotoRegistraHito" etiqueta={t('conductores.forma.la_foto_cuenta_como_aviso')} marcada={config.fotoRegistraHito} deshabilitada={off}
           ayuda={t('conductores.forma.con_la_hora_del_mensaje')} />
-        <div className="rv-cd__cuad">
+        <div className="ag-cuad">
           <Numero nombre="toleranciaUbicacionM" etiqueta={t('conductores.forma.tolerancia_sobre_el_radio_m')} valor={valores.toleranciaUbicacionM} deshabilitada={off} ayuda={t('conductores.forma.supuesto_ajustalo_con_tus_datos')} />
           <Numero nombre="ventanaUbicacionMin" etiqueta={t('conductores.forma.ventana_para_comparar_la_posicion')} valor={valores.ventanaUbicacionMin} deshabilitada={off} />
           <Numero nombre="margenAcercamientoM" etiqueta={t('conductores.forma.margen_de_acercamiento_a_la')} valor={valores.margenAcercamientoM} deshabilitada={off}
@@ -165,22 +163,22 @@ export function FormaConfigConductor({ accion, config, valores, contactos, patio
         {puedeForzarPreflight && (
           <CasillaV2 name="forzarPreflight" value="si" disabled={off} etiqueta={t('conductores.forma.encender_la_senal_de_vida')} />
         )}
-        <div className="rv-cd__cuad">
+        <div className="ag-cuad">
           <Numero nombre="estadiaAlertaCargaMin" etiqueta={t('conductores.forma.alerta_de_estadia_en_carga')} valor={valores.estadiaAlertaCargaMin} deshabilitada={off} placeholder={t('conductores.forma.vacio_sin_alerta')} ayuda={t('conductores.forma.de_15_a_4_320')} />
           <Numero nombre="estadiaAlertaDescargaMin" etiqueta={t('conductores.forma.alerta_de_estadia_en_descarga')} valor={valores.estadiaAlertaDescargaMin} deshabilitada={off} placeholder={t('conductores.forma.vacio_sin_alerta')} />
         </div>
       </Seccion>
 
       <Seccion id="cfg-contactos" titulo={t('conductores.forma.a_quien_se_escala')}>
-        <p className="rv-cd__nota">
+        <p className="ag-nota">
           {rico(t('conductores.forma.es_el_patio_responsable_si'), { strong: <strong>{t('conductores.forma.nivel_1')}</strong>, strong2: <strong>{t('conductores.forma.nivel_2')}</strong> })}
         </p>
         <input type="hidden" name="c_filas" value={filas} />
-        <div className="rv-cd__pila">
+        <div className="ag-pila">
           {[...new Array<number>(filas).keys()].map((i) => {
             const c = contactos[i];
             return (
-              <div key={`${i}-${c?.telefono ?? 'nuevo'}`} className="rv-cd__cuad">
+              <div key={`${i}-${c?.telefono ?? 'nuevo'}`} className="ag-cuad">
                 <CampoSelect etiqueta={t('conductores.forma.nivel_del_contacto', { v0: i + 1 })} etiquetaOculta name={`c_nivel_${i}`} defaultValue={String(c?.nivel ?? 1)} disabled={off}>
                   <option value="1">{t('conductores.forma.nivel_1_patio')}</option><option value="2">{t('conductores.forma.nivel_2_jefe_general')}</option>
                 </CampoSelect>
@@ -197,12 +195,12 @@ export function FormaConfigConductor({ accion, config, valores, contactos, patio
       </Seccion>
 
       {puedeEditar ? (
-        <div className="rv-cd__pila--s">
+        <div className="ag-pila--s">
           <div><Guardar /></div>
           <AvisoResultado estado={estado} />
         </div>
       ) : (
-        <p className="rv-cd__nota" data-tono="faint">{t('conductores.forma.solo_el_dueno_de_la')}</p>
+        <p className="ag-nota" data-tono="faint">{t('conductores.forma.solo_el_dueno_de_la')}</p>
       )}
     </form>
   );
@@ -236,9 +234,9 @@ function FilaVoluntario({ op, accion, puedeEditar }: { op: OperadorPilotoVista; 
   const { t } = useT('agentes', agentesEs);
   const [estado, enviar] = useActionState(accion, null);
   return (
-    <li className="rv-cd__item">
-      <form action={enviar} className="rv-cd__linea" aria-label={t('conductores.forma.retirar_a_del_piloto', { nombre: op.nombre })}>
-        <span><strong>{op.nombre}</strong> <span className="rv-cd__faint">{diezDigitos(op.telefono)}</span></span>
+    <li className="ag-pila--s">
+      <form action={enviar} className="row" aria-label={t('conductores.forma.retirar_a_del_piloto', { nombre: op.nombre })}>
+        <span><strong>{op.nombre}</strong> <span className="muted">{diezDigitos(op.telefono)}</span></span>
         <input type="hidden" name="operadorId" value={op.id} />
         {puedeEditar && <BotonVoluntario texto={t('conductores.forma.retirar_del_piloto')} enCurso="Retirando…" />}
       </form>
@@ -260,24 +258,24 @@ export function SeccionVoluntarios({ datos, puedeEditar, accionAlta, accionBaja,
   const n = datos.voluntarios.length;
   return (
     <Seccion id="cfg-voluntarios" titulo={t('conductores.forma.operadores_del_piloto')} abierto resumen={`${n} de ${datos.tope}`}>
-      <p className="rv-cd__nota">
+      <p className="ag-nota">
         {t('conductores.forma.el_agente_solo_da_seguimiento')}
       </p>
-      <p className="rv-cd__medio" aria-live="polite">{t('conductores.forma.de_operadores_en_el_piloto', { n, tope: datos.tope })}</p>
+      <p className="ag-medio" aria-live="polite">{t('conductores.forma.de_operadores_en_el_piloto', { n, tope: datos.tope })}</p>
       {n > 0 ? (
-        <ul className="rv-cd__lista">
+        <ul className="ag-lista">
           {datos.voluntarios.map((v) => <FilaVoluntario key={v.id} op={v} accion={accionBaja} puedeEditar={puedeEditar} />)}
         </ul>
       ) : (
-        <p className="rv-cd__nota" data-tono="faint">{t('conductores.forma.todavia_no_hay_operadores_en')}</p>
+        <p className="ag-nota" data-tono="faint">{t('conductores.forma.todavia_no_hay_operadores_en')}</p>
       )}
       {puedeEditar ? (
-        <div className="rv-cd__pila">
+        <div className="ag-pila">
           <BarraFiltros buscar accion="?" enLinea etiqueta={t('conductores.forma.buscar_operador')} ocultos={parametros.map(([k, v]) => [k, v] as const)}
             nActivos={datos.busqueda ? 1 : 0} limpiarHref={`?${new URLSearchParams(parametros).toString()}`}>
             <FiltroBusqueda nombre="q" valor={datos.busqueda} placeholder={t('conductores.forma.nombre_o_telefono')} etiqueta={t('conductores.forma.buscar_operador_activo_nombre_o')} />
           </BarraFiltros>
-          <form action={enviarAlta} className="rv-cd__linea" aria-label={t('conductores.forma.agregar_operador_al_piloto')}>
+          <form action={enviarAlta} className="row" aria-label={t('conductores.forma.agregar_operador_al_piloto')}>
             <CampoSelect etiqueta={t('conductores.forma.operador')} name="operadorId" defaultValue="" aria-label={t('conductores.forma.operador_a_agregar')}>
               <option value="" disabled>{datos.candidatos.length > 0 ? t('conductores.forma.elige_un_operador') : t('conductores.forma.sin_operadores_disponibles_con_ese')}</option>
               {datos.candidatos.map((c) => <option key={c.id} value={c.id}>{c.nombre} · {diezDigitos(c.telefono)}</option>)}
@@ -287,7 +285,7 @@ export function SeccionVoluntarios({ datos, puedeEditar, accionAlta, accionBaja,
           <AvisoResultado estado={estadoAlta} />
         </div>
       ) : (
-        <p className="rv-cd__nota" data-tono="faint">{t('conductores.forma.solo_el_dueno_de_la_2')}</p>
+        <p className="ag-nota" data-tono="faint">{t('conductores.forma.solo_el_dueno_de_la_2')}</p>
       )}
     </Seccion>
   );

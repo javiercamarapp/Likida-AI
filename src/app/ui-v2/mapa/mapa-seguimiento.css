@@ -6,7 +6,7 @@
   position: relative;
   min-height: 380px;
   height: 420px;
-  border-radius: var(--r-tarjeta);
+  border-radius: var(--radius, 16px);
   border: 1px solid var(--line);
   background: #e8e8ea;
   overflow: hidden;
@@ -76,12 +76,9 @@
   font-weight: 650;
 }
 .rv-mapa__aviso {
-  left: 14px;
-  bottom: 54px;
-  margin: 0;
-  padding: 7px 12px;
+  margin: 8px 0 0;
   font-size: 12px;
-  max-width: calc(100% - 28px);
+  color: var(--muted);
 }
 
 .rv-mapa__camion {
@@ -97,6 +94,7 @@
   place-items: center;
   cursor: pointer;
 }
+.rv-mapa__camion.is-elegido { box-shadow: 0 0 0 4px rgba(14, 14, 16, 0.28), 0 4px 14px rgba(0, 0, 0, 0.38); z-index: 3; }
 .rv-mapa__camion:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 .rv-mapa__popup .maplibregl-popup-content {
@@ -123,3 +121,6 @@
   .rv-mapa__camion { transition: background-color 160ms ease, color 160ms ease, transform 160ms ease; }
   .rv-mapa__camion:hover { transform: translateY(-1px); }
 }
+
+/* El aviso de «⌘ + rueda» con la letra del panel. */
+.rv-mapa .maplibregl-cooperative-gesture-screen { font-family: inherit; font-size: 14px; font-weight: 600; }

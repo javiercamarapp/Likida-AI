@@ -3,8 +3,9 @@
 import { useState, useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { ChevronDown, ChevronUp, Copy, Check, ExternalLink } from 'lucide-react';
-import './facturas.css';
-import { Boton, CampoTexto, clasesBoton, Icono, StatusChip } from '@/app/ui-v2/componentes';
+import {
+  Boton, CampoTexto, clasesBoton, Icono, StatusChip,
+} from '@/app/dashboard/agentes/piezas';
 import { mxn, fechaCorta } from '@/lib/formato';
 import { PillPlazo } from './pills';
 import type { TicketPorFacturar } from '@/lib/likida/facturacion/pendientes';
@@ -53,18 +54,18 @@ export function ColaJefe({ filas, marcarFacturada, maxFilas, totalFilas }: {
 
   return (
     <>
-      <div className="rv-fact__cola">
+      <div className="ag-cola">
         {filas.map((f) => (
-          <div key={f.gastoId} className="rv-fact__item" data-abierta={abierta === f.gastoId || undefined}>
+          <div key={f.gastoId} className="ag-pila--s" data-abierta={abierta === f.gastoId || undefined}>
             <Boton type="button" variante="ghost" onClick={() => setAbierta((v) => (v === f.gastoId ? null : f.gastoId))} aria-expanded={abierta === f.gastoId}
-              className="rv-fact__cab">
-              <span className="rv-fact__tenue">{fechaCorta(f.fecha)}</span>
-              <span className="rv-fact__dos">
+              className="ag-cab">
+              <span className="muted">{fechaCorta(f.fecha)}</span>
+              <span className="ag-dos">
                 <strong>{f.comercio}</strong>
-                <span className="rv-fact__sub">{f.portal}</span>
+                <span className="ag-sub">{f.portal}</span>
               </span>
-              <span className="rv-fact__corta">{f.concepto}</span>
-              <span className="rv-cifra rv-fact__der">{mxn(f.monto)}</span>
+              <span className="ag-recorta">{f.concepto}</span>
+              <span className="ag-num ag-der">{mxn(f.monto)}</span>
               <PillPlazo c={f.caducidad} />
               {f.motivo === 'requiere_cuenta' ? (
                 <StatusChip tono="muted">{tx('rest.tu_cuenta')}</StatusChip>
@@ -85,7 +86,7 @@ export function ColaJefe({ filas, marcarFacturada, maxFilas, totalFilas }: {
         ))}
       </div>
       {totalFilas > maxFilas && (
-        <p className="rv-fact__nota" data-tono="faint">{tx('rest.se_muestran_los_que_vencen_primero', { maxFilas, v: totalFilas - maxFilas })}</p>
+        <p className="ag-nota" data-tono="faint">{tx('rest.se_muestran_los_que_vencen_primero', { maxFilas, v: totalFilas - maxFilas })}</p>
       )}
     </>
   );
@@ -130,19 +131,19 @@ function MesaDeTrabajo({ fila, marcarFacturada }: { fila: FilaJefe; marcarFactur
   const conValor = fila.campos.filter((c) => c.valor);
 
   return (
-    <div className="rv-fact__mesa">
+    <div className="ag-mesa">
       {fila.motivo === 'bloqueado' && fila.detalle && (
-        <p className="rv-fact__nota" data-tono="warn">{tx('rest.la_maquina_se_rindio_a_proposito', { detalle: fila.detalle })}</p>
+        <p className="ag-nota" data-tono="warn">{tx('rest.la_maquina_se_rindio_a_proposito', { detalle: fila.detalle })}</p>
       )}
 
       {conValor.length > 0 ? (
-        <div className="rv-fact__campos">
-          <p className="rv-fact__rotulo">{tx('rest.lo_que_el_portal_te_va')}</p>
+        <div className="ag-grupo">
+          <p className="ag-rotulo">{tx('rest.lo_que_el_portal_te_va')}</p>
           {conValor.map((c) => (
-            <div key={c.etiqueta} className="rv-fact__campo">
-              <span className="rv-fact__tenue">{c.etiqueta}</span>
-              <span className="rv-fact__valor">
-                <span className="rv-cifra rv-fact__corta">{c.valor}</span>
+            <div key={c.etiqueta} className="ag-campo">
+              <span className="muted">{c.etiqueta}</span>
+              <span className="ag-valor">
+                <span className="ag-num ag-recorta">{c.valor}</span>
                 <Boton variante="ghost" tamano="sm" aria-label={`Copiar ${c.etiqueta}`} onClick={() => copiar(c.etiqueta, c.valor as string)} data-copiado={copiado === c.etiqueta || undefined}>
                   <Icono icono={copiado === c.etiqueta ? Check : Copy} tam={14} />
                 </Boton>
@@ -151,10 +152,10 @@ function MesaDeTrabajo({ fila, marcarFacturada }: { fila: FilaJefe; marcarFactur
           ))}
         </div>
       ) : (
-        <p className="rv-fact__nota" data-tono="faint">{tx('rest.este_portal_se_captura_con_tu')}</p>
+        <p className="ag-nota" data-tono="faint">{tx('rest.este_portal_se_captura_con_tu')}</p>
       )}
 
-      <div className="rv-fact__linea">
+      <div className="row">
         <a href={liga} target="_blank" rel="noopener noreferrer" className={clasesBoton('secondary', 'sm')}>
           <Icono icono={ExternalLink} tam={14} />{' '}{tx('rest.abrir_el_portal')}</a>
         {conValor.length > 0 && (
@@ -165,12 +166,12 @@ function MesaDeTrabajo({ fila, marcarFacturada }: { fila: FilaJefe; marcarFactur
 
       {/* Ya quedó: el folio fiscal que imprimió el portal saca el ticket de
           la cola DE VERDAD (escribe el CFDI en la base, anclado al tenant). */}
-      <form action={accion} className="rv-fact__linea">
+      <form action={accion} className="row">
         <input type="hidden" name="gastoId" value={fila.gastoId} />
         <CampoTexto etiqueta={tx('rest.folio_fiscal_del_cfdi')} etiquetaOculta name="uuid" placeholder={tx('rest.folio_fiscal_uuid_del_cfdi_que')} claseControl="cifra-mono" />
         <BotonGuardar />
       </form>
-      {estado?.error && <p role="alert" className="rv-fact__nota" data-tono="bad">{estado.error}</p>}
+      {estado?.error && <p role="alert" className="ag-nota" data-tono="bad">{estado.error}</p>}
     </div>
   );
 }

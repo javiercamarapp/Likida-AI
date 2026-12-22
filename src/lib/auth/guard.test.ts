@@ -74,7 +74,7 @@ describe('requireSessionTenant', () => {
     getSessionTenant.mockResolvedValue(SUPER);
     leerSeleccionFlota.mockResolvedValue(null);
     await expect(requireSessionTenant('/dashboard/viajes')).rejects.toThrow('NEXT_REDIRECT');
-    expect(redirect).toHaveBeenCalledWith(`/admin/elegir-flota?next=${encodeURIComponent('/dashboard/viajes')}`);
+    expect(redirect).toHaveBeenCalledWith(`/admin/flotas?next=${encodeURIComponent('/dashboard/viajes')}`);
   });
 
   it('superadmin CON flota elegida (cookie firmada): esa flota, sin rebote', async () => {
@@ -92,7 +92,7 @@ describe('requireSessionTenant', () => {
     getSessionTenant.mockResolvedValue(SUPER);
     leerSeleccionFlota.mockResolvedValue(null);
     await expect(requireSessionTenant('/dashboard')).rejects.toThrow('NEXT_REDIRECT');
-    expect(redirect).toHaveBeenCalledWith(`/admin/elegir-flota?next=${encodeURIComponent('/dashboard')}`);
+    expect(redirect).toHaveBeenCalledWith(`/admin/flotas?next=${encodeURIComponent('/dashboard')}`);
   });
 
   it('el "ver como" auditado SIGUE: con `?tenant=`/`?vista=demo`, la base demo de tenant-efectivo', async () => {
@@ -142,7 +142,7 @@ describe('requireSessionTenant', () => {
     getSessionTenant.mockResolvedValue(SUPER);
     leerSeleccionFlota.mockResolvedValue(null);
     await expect(requireSessionTenant('/dashboard', { vista: 'rara' })).rejects.toThrow('NEXT_REDIRECT');
-    expect(redirect).toHaveBeenCalledWith(`/admin/elegir-flota?next=${encodeURIComponent('/dashboard')}`);
+    expect(redirect).toHaveBeenCalledWith(`/admin/flotas?next=${encodeURIComponent('/dashboard')}`);
   });
 
   it('con sesión y tenant, regresa el SessionTenant tal cual', async () => {
@@ -184,7 +184,7 @@ describe('requireSessionTenant', () => {
       requireSessionTenant('/dashboard/viajes', undefined, '?f=abiertos&q=xyz'),
     ).rejects.toThrow('NEXT_REDIRECT');
     expect(redirect).toHaveBeenCalledWith(
-      `/admin/elegir-flota?next=${encodeURIComponent('/dashboard/viajes?f=abiertos&q=xyz')}`,
+      `/admin/flotas?next=${encodeURIComponent('/dashboard/viajes?f=abiertos&q=xyz')}`,
     );
   });
 });
@@ -399,7 +399,7 @@ describe('exigirVerRuta — el gate de pantalla por rol para los stubs', () => {
     await expect(exigirVerRuta('/dashboard/soporte', { vista: 'demo', rol: 'flota_admin' })).resolves.toMatchObject({ rol: 'superadmin' });
     expect(redirect).not.toHaveBeenCalled();
     await expect(exigirVerRuta('/dashboard/soporte')).rejects.toThrow('NEXT_REDIRECT');
-    expect(redirect).toHaveBeenCalledWith(`/admin/elegir-flota?next=${encodeURIComponent('/dashboard/soporte')}`);
+    expect(redirect).toHaveBeenCalledWith(`/admin/flotas?next=${encodeURIComponent('/dashboard/soporte')}`);
   });
 
   it('sin sesión pasa por requireSessionTenant: /login con el destino', async () => {

@@ -1,15 +1,16 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { Send, CheckCheck, Flag, MapPin, Package, Truck, Ban } from 'lucide-react';
 import type { EventoConductor } from '@/lib/likida/analytics';
 import { HORAS_PARA_ESCALAR } from '@/lib/likida/escalar_viaje';
 import { numero, fechaCorta } from '@/lib/formato';
-import './conductores.css';
 import { Bloque } from '../../bloque';
 import { MENSAJE_SIN_LINEA_BASE, type Cifra as CifraDato, type InsightsConductor, type KpiPiloto } from '@/lib/likida/conductor/insights';
-import { Cifra, TiraCifras } from '@/app/ui-v2/graficas';
-import { Disclosure, EsqCifrasV2, EstadoError, EstadoVacio, EsqTablaV2, FilaTarjetas, Icono, MarcoPagina, StatusChip, Tarjeta } from '@/app/ui-v2/componentes';
+import {
+  Disclosure, EsqCifras, EstadoError, EstadoVacio, Icono, PantallaAgente, StatusChip, Tarjeta, TiraCifras,
+} from '@/app/dashboard/agentes/piezas';
 import { fuenteLegible } from '@/app/dashboard/lenguaje-cliente';
-import { TR_ES, rico, type TrAgentes, type TAgentes, selloHoyTr } from '../i18n-agentes';
+import { TR_ES, rico, type TrAgentes, type TAgentes } from '../i18n-agentes';
 import { getT } from '@/lib/i18n/servidor';
 
 export interface EsperaAceptar {
@@ -49,6 +50,8 @@ export interface ConteosConductores {
   tiempoAceptacion?: { minutos: number | null; n: number; excluidosImportados: number } | null;
   esperan: number | null;
   escalados: number | null;
+  /** Vivos a los que todavía no se les manda el aviso. `null` o ausente = no se pudo contar: no se dice nada. */
+  sinAvisar?: number | null;
 }
 
 /** La cola listada y lo que hace falta para rotularla honestamente. */
@@ -78,138 +81,81 @@ export interface ColaConductores {
 }
 
 /**
- * La ventana del Agente de Conductores (F4): la cola honesta de aceptación,
- * la bitácora de todo lo que selló, y la carta de lo que entiende por
- * WhatsApp — que es la verdad del código, no marketing. Sin pesos: es la
- * pantalla del jefe de tráfico.
+ * Seguimiento: la frase de hoy, cuatro cifras y la tabla de viajes en curso. Lo que se consulta de vez en cuando (indicadores, resultados,
+ * estrategia, actividad, bitácora y notificaciones) vive plegado en Configuración. Sin pesos: es la pantalla del jefe de tráfico.
  *
- * FE-14 (22-ago-2026): recibe PROMESAS y monta un boundary por sección. Lo
- * que más se nota es "Lo que entiende por WhatsApp": es texto fijo, no lee
- * nada, y hasta hoy esperaba detrás de los cuatro `count` de la flota.
+ * FE-14 (22-ago-2026): recibe PROMESAS y monta un boundary por sección, para que las cifras no esperen a la tabla.
  */
-export function VistaAgenteConductores({
-  kpis, cola, eventos, sufijo = '', notificaciones, tablero, avisos, accesos = [], tr = TR_ES,
-}: {
-  /** Pantallas hermanas que el rol abre y viven en otra entrada del menú (Jornada, Convenios): tarjetas de acceso dentro del Panel. */
-  accesos?: ReadonlyArray<{ href: string; titulo: string; nota: string }>;
-  /** Los avisos de la flota (preflight): van ANTES de la tira de cifras, como en Rovaq (cabecera → avisos → cifras). */
+export function VistaAgenteConductores({ pestanas, kpis, sufijo = '', tablero, avisos, tr = TR_ES }: {
+  /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
+  pestanas?: React.ReactNode;
+  /** Los avisos de la flota (preflight): van antes de la tira de cifras. */
   avisos?: React.ReactNode;
-  /** 0385: el tablero de hitos (semáforo, excepciones, línea de tiempo). Ya renderizado en el servidor. */
+  /** 0385: la tabla de viajes con sus filtros y el cajón de detalle. Ya renderizada en el servidor. */
   tablero?: React.ReactNode;
-  /** FE-5: los cuatro salen de `count` en la base, no de filtrar las 100
-   *  filas más recientes en memoria. `null` = no se pudo contar → "—". */
+  /** FE-5: los cuatro salen de `count` en la base, no de filtrar las 100 filas más recientes en memoria. `null` = no se pudo contar. */
   kpis: Promise<ConteosConductores>;
-  cola: Promise<ColaConductores>;
-  eventos: Promise<EventoConductor[] | null>;
-  sufijo?: string;
-  /** La sección de Notificaciones, ya renderizada en el servidor
-   *  (`SeccionNotificaciones`). Entra como ReactNode y no como datos: esta
-   *  vista no debe importar el motor de avisos, que trae `supabaseAdmin`. */
-  notificaciones?: React.ReactNode; tr?: TrAgentes;
+  sufijo?: string; tr?: TrAgentes;
 }) {
   const { t: tx } = tr;
   return (
-    <MarcoPagina titulo={tx('f4b.cd.titulo')} apoyo={tx('conductores.vista.la_cola_de_aceptacion_por')}>
-
+    <PantallaAgente pestanas={pestanas} titulo={tx('ag.titulo.conductores')}
+      apoyo={<Suspense fallback={tx('conductores.vista.la_cola_de_aceptacion_por')}><FraseConteos kpis={kpis} /></Suspense>}>
       {avisos}
-
-      <Bloque mensaje={tx('conductores.vista.no_se_pudieron_leer_los')} esqueleto={<EsqCifrasV2 n={4} />}>
-        <BloqueConteos kpis={kpis} />
+      <Bloque mensaje={tx('conductores.vista.no_se_pudieron_leer_los')} esqueleto={<EsqCifras />}>
+        <BloqueConteos kpis={kpis} sufijo={sufijo} />
       </Bloque>
-
       {tablero}
-
-      <FilaTarjetas variante="6-6">
-        <Bloque mensaje={tx('conductores.vista.no_se_pudo_leer_la')} esqueleto={<EsqTablaV2 />}>
-          <BloqueCola cola={cola} sufijo={sufijo} />
-        </Bloque>
-        <Bloque mensaje={tx('conductores.vista.no_se_pudo_leer_la_2')} esqueleto={<EsqTablaV2 />}>
-          <BloqueBitacora eventos={eventos} />
-        </Bloque>
-      </FilaTarjetas>
-
-      {accesos.length > 0 && (
-        <nav aria-label={tx('f4b.cd.accesos')} className="rv-cd__accesos">
-          {accesos.map((a) => (
-            <Link key={a.href} href={`${a.href}${sufijo}`} className="rv-cd__acceso">
-              <span className="rv-cd__acceso-titulo">{a.titulo}</span>
-              <span className="rv-cd__acceso-nota">{a.nota}</span>
-            </Link>
-          ))}
-        </nav>
-      )}
-
-      {/* Lo que entiende — la verdad del código, como onboarding. Texto fijo, plegado: es referencia, no trabajo del día. */}
-      <Disclosure titulo={tx('conductores.vista.lo_que_entiende_por_whatsapp')}>
-        <div className="rv-cd__tres">
-          <div className="rv-cd__col">
-            <p className="rv-cd__rotulo">{tx('conductores.vista.el_chofer_avisa')}</p>
-            <p className="rv-cd__nota">
-              {tx('conductores.vista.ya_llegue_estoy_descargando_voy')}
-            </p>
-          </div>
-          <div className="rv-cd__col">
-            <p className="rv-cd__rotulo">{tx('conductores.vista.el_jefe_despacha')}</p>
-            <p className="rv-cd__nota">
-              {tx('conductores.vista.nuevo_viaje_para_juan_perez')}
-            </p>
-          </div>
-          <div className="rv-cd__col">
-            <p className="rv-cd__rotulo">{tx('conductores.vista.solo_sin_que_nadie_pida')}</p>
-            <p className="rv-cd__nota">
-              {tx('conductores.vista.persigue_la_aceptacion_del_viaje', { HORAS_PARA_ESCALAR })}
-            </p>
-          </div>
-        </div>
-      </Disclosure>
-
-      {notificaciones}
-    </MarcoPagina>
+    </PantallaAgente>
   );
 }
 
-export async function BloqueConteos({ kpis: p }: { kpis: Promise<ConteosConductores> }) {
+/** El dato de hoy, en una frase. */
+async function FraseConteos({ kpis: p }: { kpis: Promise<ConteosConductores> }) {
+  const { t: tx } = await getT('agentes');
+  const kpis = await p.catch(() => null);
+  if (!kpis || [kpis.vivos, kpis.aceptados, kpis.esperan, kpis.escalados].some((n) => n === null)) return <>{tx('f4b.cd.frase_sin_lectura')}</>;
+  if (kpis.vivos === 0) return <>{tx('f4b.cd.frase_sin_viajes')}</>;
+  return <>{tx('f4b.cd.frase', { vivos: numero(kpis.vivos ?? 0), esperan: numero(kpis.esperan ?? 0), escalados: numero(kpis.escalados ?? 0) })}</>;
+}
+
+export async function BloqueConteos({ kpis: p, sufijo = '' }: { kpis: Promise<ConteosConductores>; sufijo?: string }) {
   const tr = await getT('agentes');
   const { t: tx } = tr;
   const kpis = await p;
-  const cuatro = [kpis.vivos, kpis.aceptados, kpis.esperan, kpis.escalados];
-  // Rediseño (Fase 4b): la frase del día dice las cifras de hoy; la tira de cuatro solo cuando algo es distinto de cero (nunca una tira de ceros).
-  const algoMedido = cuatro.some((n) => n !== null && n > 0);
-  const frase = cuatro.some((n) => n === null) ? tx('f4b.cd.frase_sin_lectura')
-    : kpis.vivos === 0 ? tx('f4b.cd.frase_sin_viajes')
-      : tx('f4b.cd.frase', { vivos: numero(kpis.vivos ?? 0), esperan: numero(kpis.esperan ?? 0), escalados: numero(kpis.escalados ?? 0) });
-  // Lo que no cabe en la tira (importados y tiempo en aceptar) es UNA línea gris, no una segunda fila de cifras.
-  const extra: string[] = [];
+  // La tira solo cuando algo es distinto de cero (nunca una tira de ceros).
+  if (![kpis.vivos, kpis.aceptados, kpis.esperan, kpis.escalados].some((n) => n !== null && n > 0)) return null;
+  const sinAvisar = kpis.sinAvisar ?? 0;
+  return (
+    <TiraCifras etiqueta={tx('conductores.vista.viajes_de_la_flota')} items={[
+      { etiqueta: tx('conductores.vista.viajes_en_curso'), info: 'conductores.viajes_en_curso', valor: kpis.vivos === null ? '—' : numero(kpis.vivos),
+        nota: kpis.vivos === null ? tx('conductores.vista.no_se_pudo_contar') : sinAvisar > 0 ? tr.tp('ag.cd.sin_avisar', sinAvisar, { n: numero(sinAvisar) }) : tx('conductores.vista.abiertos_o_en_cuadre') },
+      { etiqueta: tx('conductores.vista.aceptados'), info: 'conductores.aceptados', valor: kpis.aceptados === null ? '—' : numero(kpis.aceptados),
+        nota: kpis.aceptados === null ? tx('conductores.vista.no_se_pudo_contar') : tx('conductores.vista.el_chofer_dijo_que_si') },
+      { etiqueta: tx('conductores.vista.esperan_aceptar'), info: 'conductores.esperan', valor: kpis.esperan === null ? '—' : numero(kpis.esperan),
+        nota: kpis.esperan === null ? tx('conductores.vista.no_se_pudo_contar') : undefined, href: `/dashboard/agentes/conductores/conversaciones${sufijo}` },
+      { etiqueta: tx('conductores.vista.escalados'), info: 'conductores.escalados', valor: kpis.escalados === null ? '—' : numero(kpis.escalados),
+        nota: kpis.escalados === null ? tx('conductores.vista.no_se_pudo_contar') : tx('f4b.cd.esperan_cambio') },
+    ]} />
+  );
+}
+
+/** Cómo se aceptan los viajes: lo que entró por importación (no lo aceptó el operador) y el tiempo medio en aceptar. Va con los indicadores. */
+export async function LineaAceptacion({ kpis: p }: { kpis: Promise<Pick<ConteosConductores, 'importados' | 'tiempoAceptacion'>> }) {
+  const { t: tx } = await getT('agentes');
+  const kpis = await p;
+  const partes: string[] = [];
   if (kpis.importados !== undefined) {
-    extra.push(`${tx('conductores.vista.en_seguimiento_por_importacion')}: ${kpis.importados === null ? `— (${tx('conductores.vista.no_se_pudo_contar')})`
+    partes.push(`${tx('conductores.vista.en_seguimiento_por_importacion')}: ${kpis.importados === null ? tx('conductores.vista.no_se_pudo_contar')
       : `${numero(kpis.importados)} (${tx('conductores.vista.cargados_por_archivo_no_los')})`}`);
   }
   if (kpis.tiempoAceptacion !== undefined) {
     const t = kpis.tiempoAceptacion;
-    extra.push(`${tx('conductores.vista.tiempo_en_aceptar')}: ${t === null ? `— (${tx('conductores.vista.no_se_pudo_medir')})`
-      : t.minutos === null ? `— (${tx('conductores.vista.aun_sin_aceptaciones_del_chofer')})`
+    partes.push(`${tx('conductores.vista.tiempo_en_aceptar')}: ${t === null ? tx('conductores.vista.no_se_pudo_medir')
+      : t.minutos === null ? tx('conductores.vista.aun_sin_aceptaciones_del_chofer')
         : `${numero(Math.round(t.minutos * 10) / 10)} min (${tx('conductores.vista.media_de_aceptados_por_el', { n: numero(t.n), excluidosImportados: numero(t.excluidosImportados) })})`}`);
   }
-  return (
-    <div className="rv-cd__pila--s rv-ag-sin-filete">
-      <p className="rv-cd__frase">{frase}</p>
-      {algoMedido && (
-        <TiraCifras sello={selloHoyTr(tr, tx('conductores.vista.viajes_de_la_flota'))}>
-          <Cifra etiqueta={tx('conductores.vista.viajes_en_curso')} info="conductores.viajes_en_curso" valor={kpis.vivos === null ? '—' : numero(kpis.vivos)}
-            nota={kpis.vivos === null ? tx('conductores.vista.no_se_pudo_contar') : tx('conductores.vista.abiertos_o_en_cuadre')} />
-          <Cifra etiqueta={tx('conductores.vista.aceptados')} info="conductores.aceptados" valor={kpis.aceptados === null ? '—' : numero(kpis.aceptados)}
-            nota={kpis.aceptados === null ? tx('conductores.vista.no_se_pudo_contar') : tx('conductores.vista.el_chofer_dijo_que_si')} />
-          <Cifra etiqueta={tx('conductores.vista.esperan_aceptar')} info="conductores.esperan" valor={kpis.esperan === null ? '—' : numero(kpis.esperan)}
-            nota={kpis.esperan === null ? tx('conductores.vista.no_se_pudo_contar') : undefined}
-            tono={(kpis.esperan ?? 0) > 0 ? 'warn' : undefined} />
-          <Cifra etiqueta={tx('conductores.vista.escalados')} info="conductores.escalados" valor={kpis.escalados === null ? '—' : numero(kpis.escalados)}
-            nota={kpis.escalados === null ? tx('conductores.vista.no_se_pudo_contar') : tx('f4b.cd.esperan_cambio')}
-            tono={(kpis.escalados ?? 0) > 0 ? 'bad' : undefined} />
-        </TiraCifras>
-      )}
-      {extra.length > 0 && <p className="rv-cd__micro">{extra.join(' · ')}</p>}
-    </div>
-  );
+  return partes.length > 0 ? <p className="ag-nota">{partes.join(' · ')}</p> : null;
 }
 
 /** Exportado para pruebas: `renderToStaticMarkup` no monta `<Bloque>`
@@ -224,8 +170,8 @@ export async function BloqueCola({ cola, sufijo }: {
   return (
     /* La cola honesta de aceptación */
     <Tarjeta titulo={tx('conductores.vista.esperan_aceptar')} info="conductores.cola">
-      <div className="rv-cd__pila">
-        <p className="rv-cd__micro">
+      <div className="ag-pila">
+        <p className="ag-micro">
           {tx('conductores.vista.avisados_sin_respuesta_a_las', { HORAS_PARA_ESCALAR })}
         </p>
         {error !== null ? (
@@ -236,12 +182,12 @@ export async function BloqueCola({ cola, sufijo }: {
           </EstadoVacio>
         ) : null}
         {error === null && esperan.length > 0 && (
-          <ul className="rv-cd__lista">
+          <ul className="ag-lista">
             {esperan.map((v) => (
-              <li key={v.id} className="rv-cd__linea rv-cd__nota">
-                <span className="rv-cd__medio">{v.folio}</span>
-                <span className="rv-cd__recorta">{v.operadorNombre ?? tx('conductores.vista.sin_operador')}</span>
-                <span className="rv-cd__fin rv-ag-num" data-tono={v.horasDesdeAviso >= HORAS_PARA_ESCALAR ? 'warn' : undefined}>
+              <li key={v.id} className="row ag-nota">
+                <span className="ag-medio">{v.folio}</span>
+                <span className="ag-recorta">{v.operadorNombre ?? tx('conductores.vista.sin_operador')}</span>
+                <span className="ag-fin ag-num" data-tono={v.horasDesdeAviso >= HORAS_PARA_ESCALAR ? 'warn' : undefined}>
                   {v.horasDesdeAviso === 0 ? 'hace menos de 1 h' : `hace ${numero(v.horasDesdeAviso)} h`}
                 </span>
                 {v.avisos > 1 && <StatusChip tono="muted">×{v.avisos}</StatusChip>}
@@ -257,14 +203,14 @@ export async function BloqueCola({ cola, sufijo }: {
             urgente primero) — lo que sobra del tope son los avisados hace MENOS
             tiempo, no viajes "más antiguos" que la lista no alcanzó a leer. */}
         {totalEsperan !== null && totalEsperan > esperan.length && (
-          <p className="rv-cd__micro">
-            {rico(tx('conductores.vista.se_listan_de_los_mas'), { length: numero(esperan.length), totalEsperan: numero(totalEsperan), Link: <Link href={`/dashboard/viajes${sufijo}`} className="rv-cd__enlace">{tx('conductores.vista.registro')}</Link> })}
+          <p className="ag-micro">
+            {rico(tx('conductores.vista.se_listan_de_los_mas'), { length: numero(esperan.length), totalEsperan: numero(totalEsperan), Link: <Link href={`/dashboard/viajes${sufijo}`} className="ag-enlace">{tx('conductores.vista.registro')}</Link> })}
           </p>
         )}
         {sinAvisar !== null && sinAvisar > 0 && (
-          <p className="rv-cd__nota" data-sin-aviso={compuerta ?? 'sin_dato'}>
-            <span className="rv-cd__punto" aria-hidden="true" />{rico(tr.tp('conductores.vista.sin_aviso', sinAvisar, { n: numero(sinAvisar) }), { nota: compuerta === 'habilitado'
-              ? <>{rico(tx('conductores.vista.el_aviso_sale_desde'), { Link: <Link href={`/dashboard/despacho${sufijo}`} className="rv-cd__enlace">{tx('conductores.vista.despacho')}</Link> })}</>
+          <p className="ag-nota" data-sin-aviso={compuerta ?? 'sin_dato'}>
+            <span className="ag-punto" aria-hidden="true" />{rico(tr.tp('conductores.vista.sin_aviso', sinAvisar, { n: numero(sinAvisar) }), { nota: compuerta === 'habilitado'
+              ? <>{rico(tx('conductores.vista.el_aviso_sale_desde'), { Link: <Link href={`/dashboard/despacho${sufijo}`} className="ag-enlace">{tx('conductores.vista.despacho')}</Link> })}</>
               : compuerta === 'apagado'
                 ? tx('conductores.vista.el_agente_de_conductores_todavia')
                 : tx('conductores.vista.no_pudimos_comprobar_si_el') })}
@@ -275,8 +221,8 @@ export async function BloqueCola({ cola, sufijo }: {
             se decía — mismo patrón que `despacho/vista.tsx` y
             `descarga-sat/bandeja/vista.tsx`. */}
         {truncada && (
-          <p className="rv-cd__nota" data-tono="warn">
-            {rico(tx('conductores.vista.esta_lista_no_alcanza_a'), { v0: ' ', Link: <Link href={`/dashboard/viajes${sufijo}`} className="rv-cd__enlace">{tx('conductores.vista.registro')}</Link> })}
+          <p className="ag-nota" data-tono="warn">
+            {rico(tx('conductores.vista.esta_lista_no_alcanza_a'), { v0: ' ', Link: <Link href={`/dashboard/viajes${sufijo}`} className="ag-enlace">{tx('conductores.vista.registro')}</Link> })}
           </p>
         )}
       </div>
@@ -284,7 +230,7 @@ export async function BloqueCola({ cola, sufijo }: {
   );
 }
 
-async function BloqueBitacora({ eventos: p }: { eventos: Promise<EventoConductor[] | null> }) {
+export async function BloqueBitacora({ eventos: p }: { eventos: Promise<EventoConductor[] | null> }) {
   const tr = await getT('agentes');
   const { t: tx } = tr;
   const eventos = await p;
@@ -294,17 +240,17 @@ async function BloqueBitacora({ eventos: p }: { eventos: Promise<EventoConductor
       estado={eventos === null ? 'error' : eventos.length === 0 ? 'vacio' : 'ok'}
       mensaje={eventos === null ? tx('conductores.vista.no_se_pudo_leer_la_4') : tx('conductores.vista.aun_sin_actividad')}
       detalle={tx('conductores.vista.cada_aviso_aceptacion_escalacion_o')}>
-      <div className="rv-cd__pila">
-        <p className="rv-cd__micro">{tx('conductores.vista.los_ultimos_sellos_sobre_los')}</p>
-        <ul className="rv-cd__lista">
+      <div className="ag-pila">
+        <p className="ag-micro">{tx('conductores.vista.los_ultimos_sellos_sobre_los')}</p>
+        <ul className="ag-lista">
           {(eventos ?? []).map((e, i) => {
             const cfg = EVENTO(tx)[e.tipo];
             return (
-              <li key={i} className="rv-cd__icono-linea" data-tono={cfg.tono === 'bad' ? undefined : cfg.tono}>
+              <li key={i} className="ag-icono-linea" data-tono={cfg.tono === 'bad' ? undefined : cfg.tono}>
                 <Icono icono={cfg.Icono} tam={14} />
                 <div>
-                  <span className="rv-cd__sin-color">{cfg.texto(e)}</span>
-                  <span className="rv-cd__micro rv-cd__bloquear">{fechaCorta(e.cuando, tr.idioma)}</span>
+                  <span className="ag-sin-color">{cfg.texto(e)}</span>
+                  <span className="ag-micro ag-sub">{fechaCorta(e.cuando, tr.idioma)}</span>
                 </div>
               </li>
             );
@@ -373,9 +319,9 @@ export function textoInsights(i: InsightsConductor, discrepancias: number | null
 function FilaFuente({ etiqueta, valor, cifra, tr = TR_ES }: { etiqueta: string; valor: string; cifra: { fuente: string; rotulo: string }; tr?: TrAgentes }) {
   const { t: tx } = tr;
   return (
-    <li className="rv-cd__linea rv-cd__nota">
+    <li className="row ag-nota">
       <span>{etiqueta}</span>
-      <span className="tabular-nums rv-cd__medio">{valor}</span>
+      <span className="ag-num ag-medio">{valor}</span>
       <span>{tx('conductores.vista.fuente', { rotulo: cifra.rotulo, fuente: fuenteLegible(cifra.fuente) })}</span>
     </li>
   );
@@ -408,31 +354,31 @@ export function TarjetaInsights({ insights, dias, discrepancias = null, recortad
   const t = textoInsights(insights, discrepancias, tr);
   const ex = insights.excepciones;
   const seccion = (titulo: string, lineas: string[]) => (
-    <div className="rv-cd__col">
-      <p className="rv-cd__rotulo">{titulo}</p>
-      <ul className="rv-cd__ul">{lineas.map((l, k) => <li key={k}>{l}</li>)}</ul>
+    <div className="ag-pila--s">
+      <p className="ag-rotulo">{titulo}</p>
+      <ul className="ag-puntos">{lineas.map((l, k) => <li key={k}>{l}</li>)}</ul>
     </div>
   );
   return (
     <Tarjeta titulo={tx('conductores.vista.insights_de_los_ultimos', { dias: numero(dias), v1: dias === 1 ? 'día' : tx('conductores.vista.dias') })} info="conductores.insights">
-      <div className="rv-cd__pila">
-        <div className="rv-cd__columnas">
+      <div className="ag-pila">
+        <div className="ag-columnas">
           {seccion(tx('conductores.vista.que_paso'), t.quePaso)}
           {seccion(tx('conductores.vista.que_significa'), t.queSignifica)}
           {seccion(tx('conductores.vista.que_hacer'), t.queHacer)}
         </div>
-        <section aria-label={tx('f4b.cd.indicadores')} className="rv-cd__pila">
-          <p className="rv-cd__rotulo">{tx('f4b.cd.indicadores')}</p>
+        <section aria-label={tx('f4b.cd.indicadores')} className="ag-pila">
+          <p className="ag-rotulo">{tx('f4b.cd.indicadores')}</p>
           {/* Solo las cifras con valor son tarjetas; las que no tienen dato van en un bloque plegado, con «—» y sin cifra grande. */}
           {insights.kpisPiloto.some((k) => k.valor !== null) && (
-            <ul className="rv-cd__kpis">
+            <ul className="ag-kpis">
               {insights.kpisPiloto.filter((k) => k.valor !== null).map((k) => {
                 const t2 = textoKpiPiloto(k, tx);
                 return (
-                  <li key={k.id} className="rv-cd__kpi">
-                    <div className="rv-cd__nota">{k.nombre}</div>
-                    <div className="rv-cd__kpi-valor">{t2.valor}</div>
-                    <div className="rv-cd__nota">{k.rotulo} · {t2.comparacion}</div>
+                  <li key={k.id} className="ag-bloque">
+                    <div className="ag-nota">{k.nombre}</div>
+                    <div className="ag-kpi-valor">{t2.valor}</div>
+                    <div className="ag-nota">{k.rotulo} · {t2.comparacion}</div>
                   </li>
                 );
               })}
@@ -440,21 +386,21 @@ export function TarjetaInsights({ insights, dias, discrepancias = null, recortad
           )}
           {insights.kpisPiloto.some((k) => k.valor === null) && (
             <Disclosure titulo={tx('conductores.vista.indicadores_sin_dato', { length: insights.kpisPiloto.filter((k) => k.valor === null).length })} variante="linea">
-              <ul className="rv-cd__lista">
+              <ul className="ag-lista">
                 {insights.kpisPiloto.filter((k) => k.valor === null).map((k) => (
-                  <li key={k.id}>{rico(tx('conductores.vista.sin_dato'), { span: <span className="rv-cd__medio">{k.nombre}</span>, rotulo: k.rotulo })}</li>
+                  <li key={k.id}>{rico(tx('conductores.vista.sin_dato'), { span: <span className="ag-medio">{k.nombre}</span>, rotulo: k.rotulo })}</li>
                 ))}
               </ul>
             </Disclosure>
           )}
           {insights.kpisPiloto.some((k) => k.contraBase === 'sin dato') && (
-            <p className="rv-cd__nota">
-              {rico(tx('conductores.vista.aun_no_hay_linea_base'), { v0: ' ', Link: <Link href="/dashboard/agentes/conductores/configuracion" className="rv-cd__enlace">{tx('conductores.vista.configuracion')}</Link>, v2: ' ' })}
+            <p className="ag-nota">
+              {rico(tx('conductores.vista.aun_no_hay_linea_base'), { v0: ' ', Link: <Link href="/dashboard/agentes/conductores/configuracion" className="ag-enlace">{tx('conductores.vista.configuracion')}</Link>, v2: ' ' })}
             </p>
           )}
         </section>
         <Disclosure titulo={tx('conductores.vista.de_donde_sale_cada_numero')} variante="linea">
-          <ul className="rv-cd__lista">
+          <ul className="ag-lista">
             <FilaFuente tr={tr} etiqueta={tx('conductores.vista.hitos_registrados')} valor={numero(insights.hitosRegistrados.valor)} cifra={insights.hitosRegistrados} />
             <FilaFuente tr={tr} etiqueta={tx('conductores.vista.sin_intervencion')} valor={numero(insights.sinIntervencion.valor)} cifra={insights.sinIntervencion} />
             <FilaFuente tr={tr} etiqueta={tx('conductores.vista.de_la_oficina')} valor={numero(insights.deOficina.valor)} cifra={insights.deOficina} />
@@ -469,7 +415,7 @@ export function TarjetaInsights({ insights, dias, discrepancias = null, recortad
               <FilaFuente tr={tr} etiqueta={tx('conductores.vista.chofer_vs_gps_sin_coincidir')} valor={numero(discrepancias)} cifra={{ rotulo: 'medido', fuente: tx('conductores.vista.validacion_de_ubicacion_de_cada') }} />
             )}
           </ul>
-          {recortada && <p className="rv-cd__nota" data-tono="warn">{tx('conductores.vista.la_lectura_llego_a_su')}</p>}
+          {recortada && <p className="ag-nota" data-tono="warn">{tx('conductores.vista.la_lectura_llego_a_su')}</p>}
         </Disclosure>
       </div>
     </Tarjeta>

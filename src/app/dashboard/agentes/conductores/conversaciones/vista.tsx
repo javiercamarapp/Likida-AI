@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { Send } from 'lucide-react';
-import '../conductores.css';
 import { fechaHoraEnZona, numero, TZ_MX } from '@/lib/formato';
 import {
   conteosConv, ESTADOS_CONV, armarHilo, type EntradaHilo, type EstadoConv, type FilaConv,
@@ -8,8 +7,9 @@ import {
 import type { DatosConversacion } from '@/lib/likida/conductor/repo_conversaciones';
 import type { CatalogosFiltro } from '@/lib/likida/conductor/repo_validacion';
 import type { TipoHito } from '@/lib/likida/conductor/tipos';
-import { Aviso, BarraPeriodo, BotonEnlace, EstadoError, EstadoVacio, hrefConParams, Icono, StatusChip, Tarjeta } from '@/app/ui-v2/componentes';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
+import { Boton,
+  Aviso, BarraPeriodo, EstadoError, EstadoVacio, hrefConParams, Icono, PantallaAgente, StatusChip, Tarjeta,
+} from '@/app/dashboard/agentes/piezas';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -48,20 +48,20 @@ function Ficha({ fila, tx, href, activa }: { fila: FilaConv; tx: TAgentes; href:
   const operador = v.operadorNombre ?? tx('cop.lista.sin_operador');
   const ruta = [v.origen, v.destino].filter(Boolean).join(' → ');
   return (
-    <li className="rv-conv__item">
-      <Link href={href} prefetch={false} scroll={false} className="rv-conv__ficha" data-activa={activa || undefined} data-estado={fila.estado} aria-current={activa ? 'true' : undefined}>
-        <span className="rv-conv__fila">
-          <span className="rv-conv__nombre rv-cd__recorta" title={operador}>{operador}</span>
+    <li className="ag-pila--s">
+      <Link href={href} prefetch={false} scroll={false} className="ag-ficha" data-activa={activa || undefined} data-estado={fila.estado} aria-current={activa ? 'true' : undefined}>
+        <span className="ag-fila">
+          <span className="ag-nombre ag-recorta" title={operador}>{operador}</span>
           <StatusChip tono={TONO_ESTADO[fila.estado]}>{tx(`cop.e.${fila.estado}`)}</StatusChip>
         </span>
-        <span className="rv-cd__micro rv-cd__recorta" title={`${folio} · ${ruta}`}>{folio}{ruta ? ` · ${ruta}` : ''}</span>
+        <span className="ag-micro ag-recorta" title={`${folio} · ${ruta}`}>{folio}{ruta ? ` · ${ruta}` : ''}</span>
         {fila.minutosSinRespuesta !== null ? (
-          <span className="rv-conv__linea" data-tono={fila.estado === 'acepto' ? undefined : 'warn'}>{tx('cop.lista.sin_respuesta_hace', { tiempo: duracion(fila.minutosSinRespuesta) })}</span>
+          <span className="row" data-tono={fila.estado === 'acepto' ? undefined : 'warn'}>{tx('cop.lista.sin_respuesta_hace', { tiempo: duracion(fila.minutosSinRespuesta) })}</span>
         ) : null}
-        {fila.hitoEscalado ? <span className="rv-cd__micro" data-tono="warn">{tx('cop.lista.hito_escalado')}</span> : null}
-        <span className="rv-conv__fila">
-          <span className="rv-cd__micro rv-cd__recorta" title={v.terminalNombre ?? ''}>{v.terminalNombre ?? ''}</span>
-          <span className="rv-cd__micro" data-tono={fila.prioridad === 'alta' ? 'warn' : 'muted'}>
+        {fila.hitoEscalado ? <span className="ag-micro" data-tono="warn">{tx('cop.lista.hito_escalado')}</span> : null}
+        <span className="ag-fila">
+          <span className="ag-micro ag-recorta" title={v.terminalNombre ?? ''}>{v.terminalNombre ?? ''}</span>
+          <span className="ag-micro" data-tono={fila.prioridad === 'alta' ? 'warn' : 'muted'}>
             {fila.minutosACita === null || fila.citaTipo === null ? tx(`cop.p.${fila.prioridad}`) : (
               fila.minutosACita >= 0
                 ? tx('cop.cita.en', { tipo: tx(`cop.cita.${fila.citaTipo}`), tiempo: duracion(fila.minutosACita) })
@@ -148,11 +148,11 @@ function Entrada({ e, tx, zona }: { e: EntradaHilo; tx: TAgentes; zona: string }
     }
   }
   return (
-    <li className="rv-conv__msg" data-actor={e.actor}>
-      <span className="rv-conv__cab"><strong>{tx(`cop.actor.${e.actor}`)}</strong><time dateTime={e.en}>{hora}</time></span>
-      <span className="rv-conv__burbuja" data-tono={tono}>
-        {lineas.map((l, i) => <span key={i} className="rv-conv__texto">{l}</span>)}
-        {aparte ? <span className="rv-cd__micro rv-conv__texto">{aparte}</span> : null}
+    <li className="ag-msg" data-actor={e.actor}>
+      <span className="ag-cab"><strong>{tx(`cop.actor.${e.actor}`)}</strong><time dateTime={e.en}>{hora}</time></span>
+      <span className="ag-burbuja" data-tono={tono}>
+        {lineas.map((l, i) => <span key={i} className="ag-sub-linea">{l}</span>)}
+        {aparte ? <span className="ag-micro">{aparte}</span> : null}
       </span>
     </li>
   );
@@ -165,47 +165,49 @@ function Hilo({ datos, tx, zona, hrefLista }: { datos: DatosConversacion; tx: TA
   const ruta = [v.origen, v.destino].filter(Boolean).join(' → ');
   return (
     <Tarjeta titulo={tx('cop.hilo.titulo', { folio })}>
-      <div className="rv-conv__hilo-cab">
-        <Link href={hrefLista} prefetch={false} scroll={false} className="rv-cd__enlace rv-conv__volver">{tx('cop.hilo.volver_lista')}</Link>
-        <span className="rv-cd__medio rv-cd__recorta" title={v.operadorNombre ?? ''}>{v.operadorNombre ?? tx('cop.lista.sin_operador')}</span>
-        <span className="rv-cd__micro rv-cd__recorta" title={ruta}>{[ruta, v.terminalNombre].filter(Boolean).join(' · ')}</span>
+      <div className="ag-hilo-cab">
+        <Link href={hrefLista} prefetch={false} scroll={false} className="ag-enlace ag-volver">{tx('cop.hilo.volver_lista')}</Link>
+        <span className="ag-medio ag-recorta" title={v.operadorNombre ?? ''}>{v.operadorNombre ?? tx('cop.lista.sin_operador')}</span>
+        <span className="ag-micro ag-recorta" title={ruta}>{[ruta, v.terminalNombre].filter(Boolean).join(' · ')}</span>
       </div>
       {entradas.length === 0 ? (
         <EstadoVacio titulo={tx('cop.hilo.vacio_titulo')} contenido>{tx('cop.hilo.vacio_texto')}</EstadoVacio>
       ) : (
-        <ol className="rv-conv__hilo" aria-label={tx('cop.hilo.etiqueta')}>
+        <ol className="ag-hilo" aria-label={tx('cop.hilo.etiqueta')}>
           {entradas.map((e) => <Entrada key={e.clave} e={e} tx={tx} zona={zona} />)}
         </ol>
       )}
-      <p className="rv-cd__nota">{tx('cop.hilo.nota')}</p>
-      <div className="rv-conv__atencion">
-        <p className="rv-cd__rotulo">{tx('cop.at.titulo')}</p>
-        {datos.atencion.length === 0 ? <p className="rv-cd__nota">{tx('cop.at.ninguno')}</p> : (
-          <ul className="rv-cd__lista">
+      <p className="ag-nota">{tx('cop.hilo.nota')}</p>
+      <div className="ag-atencion">
+        <p className="ag-rotulo">{tx('cop.at.titulo')}</p>
+        {datos.atencion.length === 0 ? <p className="ag-nota">{tx('cop.at.ninguno')}</p> : (
+          <ul className="ag-lista">
             {datos.atencion.map((c) => (
-              <li key={`${c.nivel}-${c.nombre}-${c.ult4}`} className="rv-cd__nota rv-cd__recorta" title={c.nombre}>
+              <li key={`${c.nivel}-${c.nombre}-${c.ult4}`} className="ag-nota ag-recorta" title={c.nombre}>
                 {tx('cop.at.nivel', { n: c.nivel, alcance: tx(c.alcance === 'terminal' ? 'cop.at.alcance_terminal' : 'cop.at.alcance_flota'), nombre: c.nombre, ult4: c.ult4 })}
               </li>
             ))}
           </ul>
         )}
-        <p className="rv-cd__micro">{tx('cop.at.nota')}</p>
+        <p className="ag-micro">{tx('cop.at.nota')}</p>
       </div>
       {/* Nada se envía desde aquí: el campo existe para mostrar a dónde llegará, deshabilitado hasta conectar la línea. */}
-      <div className="rv-conv__responder">
-        <label className="rv-cd__rotulo" htmlFor="rv-conv-resp">{tx('cop.resp.titulo')}</label>
-        <div className="rv-conv__responder-fila">
-          <textarea id="rv-conv-resp" className="rv-conv__campo" rows={2} disabled placeholder={tx('cop.resp.placeholder')} aria-describedby="rv-conv-resp-nota" />
-          <button type="button" className="rv-conv__enviar" disabled aria-disabled="true"><Icono icono={Send} tam={14} />{tx('cop.resp.enviar')}</button>
+      <div className="ag-responder">
+        <label className="ag-rotulo" htmlFor="conv-resp">{tx('cop.resp.titulo')}</label>
+        <div className="ag-responder-fila">
+          <textarea id="conv-resp" className="txt" rows={2} disabled placeholder={tx('cop.resp.placeholder')} aria-describedby="conv-resp-nota" />
+          <Boton variante="primary" disabled aria-disabled="true"><Icono icono={Send} tam={14} />{tx('cop.resp.enviar')}</Boton>
         </div>
-        <p id="rv-conv-resp-nota" className="rv-cd__micro">{tx('cop.resp.placeholder')}</p>
+        <p id="conv-resp-nota" className="ag-micro">{tx('cop.resp.placeholder')}</p>
       </div>
     </Tarjeta>
   );
 }
 
-export function VistaConversaciones({ sufijo, filtros, catalogos, filas, hayMas, error, seleccion, hilo, hiloError, ocultos, zonaHoraria = TZ_MX, tr = TR_ES }: {
-  sufijo: string; filtros: FiltrosConversaciones; catalogos: CatalogosFiltro | null;
+export function VistaConversaciones({ pestanas, filtros, catalogos, filas, hayMas, error, seleccion, hilo, hiloError, ocultos, zonaHoraria = TZ_MX, tr = TR_ES }: {
+  /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
+  pestanas?: React.ReactNode;
+  filtros: FiltrosConversaciones; catalogos: CatalogosFiltro | null;
   /** TODAS las filas leídas (sin el filtro de estado): los conteos de arriba salen de aquí. */
   filas: FilaConv[]; hayMas: boolean; error: string | null;
   seleccion: string; hilo: DatosConversacion | null; hiloError: boolean;
@@ -232,10 +234,9 @@ export function VistaConversaciones({ sufijo, filtros, catalogos, filas, hayMas,
   );
 
   return (
-    <EsqueletoTablaMaestra
-      titulo={tx('cop.titulo')}
+    <PantallaAgente pestanas={pestanas}
+      titulo={tx('ag.titulo.conductores')}
       apoyo={error ? tx('cop.apoyo') : fraseConversaciones(filas.length, c, tx)}
-      acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/agentes/conductores${sufijo}`}>{tx('cop.volver')}</BotonEnlace>}
       filtros={barra}
       avisos={!error && hayMas ? <Aviso tono="warn">{tx('cop.lista.hay_mas')}</Aviso> : undefined}
       cifras={error || filas.length === 0 ? undefined : ESTADOS_CONV.map((e) => ({ etiqueta: tx(`cop.e.${e}`), valor: numero(c[e]), tono: e === 'escalado' && c[e] > 0 ? ('bad' as const) : e === 'sin_respuesta' && c[e] > 0 ? ('warn' as const) : undefined }))}
@@ -244,22 +245,22 @@ export function VistaConversaciones({ sufijo, filtros, catalogos, filas, hayMas,
       {error ? (
         <EstadoError compacto>{error}</EstadoError>
       ) : (
-        <div className="rv-conv" data-abierto={seleccion ? '' : undefined}>
-          <section className="rv-conv__lista" aria-label={tx('cop.lista.etiqueta')}>
+        <div className="ag-bj" data-detalle={seleccion ? '1' : '0'}>
+          <section className="ag-bj__col" aria-label={tx('cop.lista.etiqueta')}>
             <Tarjeta titulo={tx('cop.lista.titulo')}>
               {visibles.length === 0 ? (
                 <EstadoVacio titulo={tx('cop.lista.vacio_titulo')} contenido>{filas.length === 0 ? tx('cop.lista.vacio_texto') : tx('cop.lista.vacio_estado')}</EstadoVacio>
               ) : (
                 <>
-                  <p className="rv-cd__micro">{tx('cop.lista.mostrando', { n: numero(visibles.length) })}</p>
-                  <ul className="rv-conv__fichas">
+                  <p className="ag-micro">{tx('cop.lista.mostrando', { n: numero(visibles.length) })}</p>
+                  <ul className="ag-sinlista ag-fichas">
                     {visibles.map((f) => <Ficha key={f.viaje.id} fila={f} tx={tx} href={hrefDe(f.viaje.id)} activa={f.viaje.id === seleccion} />)}
                   </ul>
                 </>
               )}
             </Tarjeta>
           </section>
-          <section className="rv-conv__detalle" aria-live="polite">
+          <section className="ag-bj__detalle" aria-live="polite">
             {!seleccion ? (
               <Tarjeta titulo={tx('cop.titulo')}><EstadoVacio titulo={tx('cop.hilo.elige_titulo')} contenido>{tx('cop.hilo.elige_texto')}</EstadoVacio></Tarjeta>
             ) : hilo ? (
@@ -272,6 +273,6 @@ export function VistaConversaciones({ sufijo, filtros, catalogos, filas, hayMas,
           </section>
         </div>
       )}
-    </EsqueletoTablaMaestra>
+    </PantallaAgente>
   );
 }

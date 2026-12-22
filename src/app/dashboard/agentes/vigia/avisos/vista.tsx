@@ -1,7 +1,8 @@
 'use client';
 
-import '../vigia.css';
-import { BarraPeriodo, BotonEnlace, Chip, Boton as BotonV2, CampoSelect, CampoFecha, CampoTexto, CampoTextarea, Casilla, Disclosure, Fieldset, Icono, StatusChip, Tarjeta, AvisoResultado, type TonoEstado } from '@/app/ui-v2/componentes';
+import {
+  AvisoResultado, BarraPeriodo, Boton as BotonV2, BotonEnlace, CampoFecha, CampoSelect, CampoTextarea, CampoTexto, Casilla, Chip, Disclosure, Fieldset, Icono, LineaEstado, PantallaAgente, StatusChip, Tarjeta, type TonoEstado, VacioAgente,
+} from '@/app/dashboard/agentes/piezas';
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Check, ClipboardCopy, Send, Trash2, Truck } from 'lucide-react';
@@ -9,9 +10,6 @@ import type { GrupoDia, TarjetaAviso } from '@/lib/likida/vigia/aviso/bandeja';
 import { AVISO_AUTOMATICO_CONECTADO, TEXTO_AVISO_AUTOMATICO_POR_CONECTAR, VACIO_BANDEJA_POR_CONECTAR } from '@/lib/likida/vigia/aviso/conexion';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { VacioAgente } from '@/app/dashboard/agentes/vacio-agente';
-import { LineaEstado } from '@/app/dashboard/agentes/linea-estado';
 import { type TAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
 
@@ -92,65 +90,65 @@ function TarjetaAvisoViaje({ t, accion, puedeDecidir }: { t: TarjetaAviso; accio
   const [estado, despachar] = useActionState(accion, null);
   const p = t.puede;
   return (
-    <article className="rv-vg__bloque" aria-labelledby={`aviso-${t.id}`} data-estado={t.estado}>
-      <header className="rv-vg__linea">
+    <article className="ag-bloque" aria-labelledby={`aviso-${t.id}`} data-estado={t.estado}>
+      <header className="row">
         <div>
-          <h4 id={`aviso-${t.id}`} className="rv-vg__titulo">{t.servicio}</h4>
-          <p className="rv-vg__nota">
+          <h4 id={`aviso-${t.id}`} className="ag-titulo">{t.servicio}</h4>
+          <p className="ag-nota">
             {t.cita ? `Cita: ${t.cita} · ` : ''}{t.canalRotulo}
           </p>
         </div>
-        <div className="rv-vg__fin rv-vg__der">
+        <div className="ag-fin ag-der">
           <span data-testid="estado"><StatusChip tono={TONO_ESTADO[t.estado] ?? 'neutral'}>{t.estadoRotulo}</StatusChip></span>
-          <p className="rv-vg__nota">{tx('rest.version')}{' '}{t.version}{t.tipo === 'actualizacion' ? tx('rest.actualizacion') : t.tipo === 'cancelacion' ? tx('rest.cancelacion') : ''}
+          <p className="ag-nota">{tx('rest.version')}{' '}{t.version}{t.tipo === 'actualizacion' ? tx('rest.actualizacion') : t.tipo === 'cancelacion' ? tx('rest.cancelacion') : ''}
             {t.editadoPorPersona ? ' · editado a mano' : ''}
           </p>
         </div>
       </header>
 
       {t.interno ? (
-        <p className="rv-vg__nota">{tx('rest.alerta_interna_para_la_oficina_no')}</p>
+        <p className="ag-nota">{tx('rest.alerta_interna_para_la_oficina_no')}</p>
       ) : null}
-      {t.cambio ? <p className="rv-vg__nota" data-testid="cambio">{ricoT(tx('rest.strong_que_cambio_strong'), { strong: (c) => <strong>{c}</strong> })}{' '}{t.cambio}</p> : null}
+      {t.cambio ? <p className="ag-nota" data-testid="cambio">{ricoT(tx('rest.strong_que_cambio_strong'), { strong: (c) => <strong>{c}</strong> })}{' '}{t.cambio}</p> : null}
 
       {t.errorLlano ? <Aviso>{t.errorLlano}</Aviso> : null}
       {t.causas.length > 0 ? (
-        <ul className="rv-vg__bullets" aria-label={tx('rest.por_que_no_hay_destinatario')} data-tono="bad">
+        <ul className="ag-puntos" aria-label={tx('rest.por_que_no_hay_destinatario')} data-tono="bad">
           {t.causas.map((c) => <li key={c}>{c}</li>)}
         </ul>
       ) : null}
 
-      <div className="rv-vg__cuad">
-        <div className="rv-vg__pila--s">
-          <p className="rv-vg__rotulo">{tx('rest.que_datos_tiene')}</p>
+      <div className="ag-cuad">
+        <div className="ag-pila--s">
+          <p className="ag-rotulo">{tx('rest.que_datos_tiene')}</p>
           {t.tiene.length > 0 ? (
-            <ul className="rv-vg__ul" aria-label={tx('rest.datos_que_tiene')}>
+            <ul className="ag-puntos" aria-label={tx('rest.datos_que_tiene')}>
               {t.tiene.map((d) => (
                 <li key={d.campo}>
-                  <span className="rv-vg__medio">{d.rotulo}:</span> {d.valor} <span className="rv-vg__muted">({d.fuente})</span>
+                  <span className="ag-medio">{d.rotulo}:</span> {d.valor} <span className="muted">({d.fuente})</span>
                 </li>
               ))}
             </ul>
-          ) : <p className="rv-vg__nota">{tx('rest.todavia_no_tiene_ningun_dato')}</p>}
+          ) : <p className="ag-nota">{tx('rest.todavia_no_tiene_ningun_dato')}</p>}
         </div>
-        <div className="rv-vg__pila--s">
-          <p className="rv-vg__rotulo">{tx('cobranza.gasto.que_falta')}</p>
+        <div className="ag-pila--s">
+          <p className="ag-rotulo">{tx('cobranza.gasto.que_falta')}</p>
           {t.faltan.length > 0 ? (
-            <ul className="rv-vg__bullets" aria-label={tx('rest.datos_que_faltan')} data-tono="bad">
+            <ul className="ag-puntos" aria-label={tx('rest.datos_que_faltan')} data-tono="bad">
               {t.faltan.map((f) => <li key={f.campo}>{f.texto}</li>)}
             </ul>
-          ) : <p className="rv-vg__nota">{tx('rest.no_falta_nada')}</p>}
+          ) : <p className="ag-nota">{tx('rest.no_falta_nada')}</p>}
         </div>
       </div>
 
-      <div className="rv-vg__pila--s">
-        <p className="rv-vg__rotulo">{tx('rest.lo_que_se_le_va_a')}</p>
-        <pre className="rv-vg__texto" data-testid="texto">{t.texto}</pre>
+      <div className="ag-pila--s">
+        <p className="ag-rotulo">{tx('rest.lo_que_se_le_va_a')}</p>
+        <pre className="ag-cita" data-testid="texto">{t.texto}</pre>
       </div>
 
       {puedeDecidir ? (
         <>
-          <form action={despachar} className="rv-vg__linea">
+          <form action={despachar} className="row">
             <input type="hidden" name="id" value={t.id} />
             {p.confirmar ? <Boton accion="confirmar"><Icono icono={Send} tam={14} />{tx('rest.confirmar_y_enviar')}</Boton> : null}
             {p.copiar ? <BotonCopiar texto={t.texto} /> : null}
@@ -158,7 +156,7 @@ function TarjetaAvisoViaje({ t, accion, puedeDecidir }: { t: TarjetaAviso; accio
 
           {p.editar ? (
             <Disclosure titulo={tx('rest.editar')} variante="linea">
-              <form action={despachar} className="rv-vg__pila">
+              <form action={despachar} className="ag-pila">
                 <input type="hidden" name="id" value={t.id} />
                 <CampoTextarea etiqueta={tx('rest.texto_del_aviso_hasta_1_000')} name="texto" required maxLength={1000} rows={6} defaultValue={t.texto} />
                 <div><Boton accion="editar"><Icono icono={Check} tam={14} />{tx('rest.guardar_el_texto')}</Boton></div>
@@ -168,9 +166,9 @@ function TarjetaAvisoViaje({ t, accion, puedeDecidir }: { t: TarjetaAviso; accio
 
           {p.capturar ? (
             <Disclosure titulo={tx('rest.capturar_lo_que_falta')} variante="linea">
-              <form action={despachar} className="rv-vg__pila">
+              <form action={despachar} className="ag-pila">
                 <input type="hidden" name="id" value={t.id} />
-                <div className="rv-vg__cuad">
+                <div className="ag-cuad">
                   <CampoTexto etiqueta={tx('conductores.forma.operador')} name="operadorNombre" maxLength={120} autoComplete="off" />
                   <CampoTexto etiqueta={tx('rest.placas_de_la_unidad')} name="placasUnidad" maxLength={14} autoComplete="off" />
                   <CampoTexto etiqueta={tx('rest.placas_de_la_caja')} name="placasCaja" maxLength={14} autoComplete="off" />
@@ -188,14 +186,14 @@ function TarjetaAvisoViaje({ t, accion, puedeDecidir }: { t: TarjetaAviso; accio
                 </div>
                 <div data-testid="borrar-datos">
                   <Fieldset leyenda={tx('rest.quitar_un_dato_mal_escrito_dejalo')}>
-                    <div className="rv-vg__linea">
+                    <div className="row">
                       {([['operadorNombre', 'Operador'], ['placasUnidad', 'Placas unidad'], ['placasCaja', 'Placas caja'], ['estadoCaja', 'Estado caja'], ['licencia', 'Licencia'], ['licenciaVence', 'Vigencia'], ['telefono', tx('rest.telefono')]] as const).map(([v, r]) => (
                         <Casilla key={v} name="borrar" value={v} etiqueta={r} />
                       ))}
                     </div>
                   </Fieldset>
                 </div>
-                <p className="rv-vg__nota" data-testid="privacidad">{politicaPrivacidad(tx)}</p>
+                <p className="ag-nota" data-testid="privacidad">{politicaPrivacidad(tx)}</p>
                 <div><Boton accion="capturar"><Icono icono={Truck} tam={14} />{tx('rest.guardar_los_datos')}</Boton></div>
               </form>
             </Disclosure>
@@ -203,9 +201,9 @@ function TarjetaAvisoViaje({ t, accion, puedeDecidir }: { t: TarjetaAviso; accio
 
           {p.descartar ? (
             <Disclosure titulo={tx('rest.descartar')} variante="linea">
-              <form action={despachar} className="rv-vg__pila">
+              <form action={despachar} className="ag-pila">
                 <input type="hidden" name="id" value={t.id} />
-                <p className="rv-vg__nota">{tx('rest.este_aviso_no_se_enviara_si')}</p>
+                <p className="ag-nota">{tx('rest.este_aviso_no_se_enviara_si')}</p>
                 <div><Boton accion="descartar" tono="peligro"><Icono icono={Trash2} tam={14} />{tx('rest.si_descartar')}</Boton></div>
               </form>
             </Disclosure>
@@ -226,7 +224,9 @@ export function fraseAvisos(tx: TAgentes, { sinLectura, pendientes, total, mas }
   return tx('f4b.vg.frase_vacio');
 }
 
-export function VistaAvisosVigia({ sufijo, grupos, total, hayMas = false, pendientes, soloPendientes, puedeDecidir, avisoEncendido, errorLectura, sinMigrar, accion }: {
+export function VistaAvisosVigia({ pestanas, sufijo, grupos, total, hayMas = false, pendientes, soloPendientes, puedeDecidir, avisoEncendido, errorLectura, sinMigrar, accion }: {
+  /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
+  pestanas?: React.ReactNode;
   sufijo: string;
   grupos: GrupoDia[];
   /** Cuántos avisos hay en la lista que se está viendo. */
@@ -263,11 +263,16 @@ export function VistaAvisosVigia({ sufijo, grupos, total, hayMas = false, pendie
   // Sin un solo aviso (ni pendiente ni cargado) no se pintan dos cifras en cero: el vacío de la lista ya lo dice.
   const sinNada = !sinLectura && total === 0 && (nPend === null || nPend === 0);
   return (
-    <EsqueletoTablaMaestra
-      titulo={tx('vigia.vista.sello_avisos_de_viaje')}
+    <PantallaAgente pestanas={pestanas}
+      titulo={tx('vigia.vista.servicio_al_cliente')}
       apoyo={fraseAvisos(tx, { sinLectura, pendientes: nPend, total, mas })}
       // El programa de despacho es de donde salen los avisos: se alcanza desde aquí, a la vista.
-      acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/agentes/vigia/programa${sufijo}`}>{tx('f4b.vg.programa')}</BotonEnlace>}
+      acciones={(
+        <>
+          <BotonEnlace tamano="sm" href={`${base}${sufijo ? '&' : '?'}config=1`}>{tx('ag.vg.configuracion')}</BotonEnlace>
+          <BotonEnlace tamano="sm" href={`/dashboard/agentes/vigia/programa${sufijo}`}>{tx('f4b.vg.programa')}</BotonEnlace>
+        </>
+      )}
       filtros={(
         <BarraPeriodo
           etiqueta={tx('f26d2.avisos.filtro')}
@@ -281,7 +286,7 @@ export function VistaAvisosVigia({ sufijo, grupos, total, hayMas = false, pendie
           }}
         />
       )}
-      avisos={avisosArriba.length > 0 ? <div className="rv-ag-lineas">{avisosArriba.slice(0, 2)}</div> : undefined}
+      avisos={avisosArriba.length > 0 ? avisosArriba.slice(0, 2) : undefined}
       // La tira es de DOS cifras reales: lo que espera a una persona (con «Al día» cuando no hay nada) y lo cargado en la lista.
       // Sin lectura de la lista, ambas dicen «sin dato»; con el tope de la bandeja la cuenta es parcial y lleva «+».
       cifras={sinNada ? undefined : [
@@ -301,19 +306,19 @@ export function VistaAvisosVigia({ sufijo, grupos, total, hayMas = false, pendie
         {sinLectura ? <VacioAgente titulo={tx('f26d2.avisos.sin_lectura')}>{tx('f26d2.avisos.sin_lectura_texto')}</VacioAgente> : null}
 
         {hayMas ? (
-          <p className="rv-vg__nota" data-testid="hay-mas">{tx('rest.se_muestran_los_avisos_mas_recientes', { total })}{' '}{soloPendientes ? tx('rest.resuelve_los_pendientes_para_ver_el') : tx('rest.usa_solo_pendientes_para_ver_lo')}
+          <p className="ag-nota" data-testid="hay-mas">{tx('rest.se_muestran_los_avisos_mas_recientes', { total })}{' '}{soloPendientes ? tx('rest.resuelve_los_pendientes_para_ver_el') : tx('rest.usa_solo_pendientes_para_ver_lo')}
           </p>
         ) : null}
 
         {grupos.length > 0 ? (
-          <div className="rv-vg__pila">
+          <div className="ag-pila">
             {grupos.map((g) => (
-              <section key={g.fecha || 'sin-fecha'} className="rv-vg__pila" aria-label={dia(g.fecha)}>
+              <section key={g.fecha || 'sin-fecha'} className="ag-pila" aria-label={dia(g.fecha)}>
                 {/* sin-info: separador de día de la bandeja, no un recuadro con cifra */}
-                <h3 className="rv-vg__dia">{dia(g.fecha)}</h3>
+                <h3 className="ag-titulo">{dia(g.fecha)}</h3>
                 {g.clientes.map((c) => (
-                  <div key={c.cliente} className="rv-vg__pila">
-                    <p className="rv-vg__rotulo">{c.cliente}</p>
+                  <div key={c.cliente} className="ag-pila">
+                    <p className="ag-rotulo">{c.cliente}</p>
                     {c.tarjetas.map((t) => <TarjetaAvisoViaje key={t.id} t={t} accion={accion} puedeDecidir={puedeDecidir} />)}
                   </div>
                 ))}
@@ -322,17 +327,16 @@ export function VistaAvisosVigia({ sufijo, grupos, total, hayMas = false, pendie
           </div>
         ) : null}
 
-        <div className="rv-vg__notas">
-          {total > 0 && <p className="rv-vg__nota" data-testid="ayuda">{ayudaReglaProvisional(tx)}</p>}
+        <div className="ag-pila--s">
+          {total > 0 && <p className="ag-nota" data-testid="ayuda">{ayudaReglaProvisional(tx)}</p>}
           {avisoEncendido === null && !sinMigrar && !errorLectura ? (
-            <p className="rv-vg__nota">{tx('rest.no_pude_confirmar_si_el_aviso')}</p>
+            <p className="ag-nota">{tx('rest.no_pude_confirmar_si_el_aviso')}</p>
           ) : null}
           {!puedeDecidir ? (
-            <p className="rv-vg__nota">{tx('rest.solo_el_dueno_o_el_encargado_4')}</p>
+            <p className="ag-nota">{tx('rest.solo_el_dueno_o_el_encargado_4')}</p>
           ) : null}
         </div>
       </Tarjeta>
-      <span className="rv-ag-sin-filete-marca" hidden aria-hidden="true" />
-    </EsqueletoTablaMaestra>
+    </PantallaAgente>
   );
 }

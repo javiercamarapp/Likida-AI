@@ -1,7 +1,7 @@
 import {
   BarraPeriodo, Boton, BotonEnlace, Casilla, CampoFecha, CampoTexto, EstadoError, EstadoVacio, hrefConParams, Icono, StatusChip, TablaBase, Tarjeta,
   type TonoEstado,
-} from '@/app/ui-v2/componentes';
+} from '../piezas';
 import './peajes.css';
 import { FileDown } from 'lucide-react';
 import { fechaMx, mxn, numero } from '@/lib/formato';
@@ -39,7 +39,7 @@ function Campos({ desglose, retorno, accion, indice, categoria }: { desglose: st
   );
 }
 
-function AccionesDeFila({ f, desglose, retorno, decidir, tr = TR_ES }: { f: FilaCandidato; desglose: string; retorno: string; decidir: AccionDecidir; tr?: TrAgentes }) {
+export function AccionesDeFila({ f, desglose, retorno, decidir, tr = TR_ES }: { f: FilaCandidato; desglose: string; retorno: string; decidir: AccionDecidir; tr?: TrAgentes }) {
   const { t: tx } = tr;
   if (f.estado !== 'pendiente') {
     return (
@@ -51,23 +51,26 @@ function AccionesDeFila({ f, desglose, retorno, decidir, tr = TR_ES }: { f: Fila
     );
   }
   const puedeReclamar = aplicaAccion(f, 'reclamado').ok;
+  // «Correcto» y «Descartar» piden su motivo antes de enviar: el campo se abre en el mismo renglón, sin JavaScript.
   return (
-    <div className="rv-pj-celda">
-      <StatusChip tono={TONO_ESTADO.pendiente}>{ETIQUETA_ESTADO_CANDIDATO.pendiente}</StatusChip>
+    <div className="pj-acciones">
+      {(['justificado', 'descartado'] as const).map((a) => (
+        <details key={a} className="pj-motivo">
+          <summary className={a === 'justificado' ? 'btn btn-s btn-sm' : 'btn btn-g btn-sm'}>{a === 'justificado' ? tx('pjp.x.correcto') : ROTULO_ACCION[a]}</summary>
+          <form action={decidir}>
+            <Campos desglose={desglose} retorno={retorno} accion={a} indice={f.indice} categoria={f.categoria} />
+            <CampoTexto etiquetaOculta name="motivo" required minLength={3} maxLength={300} placeholder={a === 'descartado' ? tx('rest.por_que_se_descarta') : tx('rest.por_que_esta_justificado')}
+              etiqueta={tx('rest.motivo_para_el_renglon', { v: a === 'descartado' ? 'descartar' : 'justificar', v2: f.indice + 1, etiquetaCategoriaFila: etiquetaCategoriaFila(f.categoria) })} />
+            <Boton type="submit" tamano="sm" variante="primary">{ROTULO_ACCION[a]}</Boton>
+          </form>
+        </details>
+      ))}
       {puedeReclamar && (
         <form action={decidir}>
           <Campos desglose={desglose} retorno={retorno} accion="reclamado" indice={f.indice} categoria={f.categoria} />
-          <Boton type="submit" variante="primary" tamano="sm">{ROTULO_ACCION.reclamado}</Boton>
+          <Boton type="submit" variante="primary" tamano="sm" title={ROTULO_ACCION.reclamado}>{tx('pjp.reclamar')}</Boton>
         </form>
       )}
-      {(['descartado', 'justificado'] as const).map((a) => (
-        <form key={a} action={decidir} className="rv-pj-forma">
-          <Campos desglose={desglose} retorno={retorno} accion={a} indice={f.indice} categoria={f.categoria} />
-          <CampoTexto etiquetaOculta name="motivo" required minLength={3} maxLength={300} placeholder={a === 'descartado' ? tx('rest.por_que_se_descarta') : tx('rest.por_que_esta_justificado')}
-            etiqueta={tx('rest.motivo_para_el_renglon', { v: a === 'descartado' ? 'descartar' : 'justificar', v2: f.indice + 1, etiquetaCategoriaFila: etiquetaCategoriaFila(f.categoria) })} />
-          <Boton type="submit" tamano="sm">{ROTULO_ACCION[a]}</Boton>
-        </form>
-      ))}
     </div>
   );
 }
@@ -129,12 +132,10 @@ export function TablaCandidatosCobros({ tabla, error, desglose, sufijo, decidir,
   }
   const f = tabla.filtros;
   const retorno = filtrosAQuery(f);
-  const enlace = (pag: number) => `?${new URLSearchParams([...new URLSearchParams(sufijo.replace(/^\?/, '')).entries(), ['desglose', desglose], ...new URLSearchParams(filtrosAQuery({ ...f, pagina: 1 }, false)).entries(), ...(pag > 1 ? [['pag', String(pag)] as [string, string]] : [])]).toString()}#candidatos`;
+  const enlace = (pag: number) => `?${new URLSearchParams([...new URLSearchParams(sufijo.replace(/^\?/, '')).entries(), ['tab', 'excepciones'], ['desglose', desglose], ...new URLSearchParams(filtrosAQuery({ ...f, pagina: 1 }, false)).entries(), ...(pag > 1 ? [['pag', String(pag)] as [string, string]] : [])]).toString()}#candidatos`;
   const desde = tabla.total === 0 ? 0 : (tabla.pagina - 1) * TAMANO_PAGINA + 1;
   const hasta = Math.min(tabla.total, tabla.pagina * TAMANO_PAGINA);
-  const ctxPares: Array<[string, string]> = [...new URLSearchParams(sufijo.replace(/^\?/, '')).entries(), ['desglose', desglose]];
-  const baseCand: Record<string, string> = { ...Object.fromEntries(ctxPares), ...Object.fromEntries(new URLSearchParams(filtrosAQuery({ ...f, pagina: 1 }, false)).entries()) };
-  const quitar = (cambios: Record<string, null>) => `${hrefConParams('', baseCand, cambios)}#candidatos`;
+  const ctxPares: Array<[string, string]> = [...new URLSearchParams(sufijo.replace(/^\?/, '')).entries(), ['tab', 'excepciones'], ['desglose', desglose]];
   const hayFiltro = f.categoria !== '' || f.estado !== '' || f.unidad !== '' || f.caseta !== '' || f.desde !== '' || f.hasta !== '';
   return (
     <div id="candidatos">
@@ -161,13 +162,6 @@ export function TablaCandidatosCobros({ tabla, error, desglose, sufijo, decidir,
       </div>
 
       <BarraPeriodo etiqueta={tx('rest.periodo_y_filtros_de_candidatos')}
-        chips={[
-          ...(f.desde || f.hasta ? [{ id: 'rango', etiqueta: `${f.desde ? fechaMx(f.desde) : 'Inicio'} – ${f.hasta ? fechaMx(f.hasta) : 'hoy'}`, hrefQuitar: quitar({ desde: null, hasta: null }) }] : []),
-          ...(f.categoria ? [{ id: 'cat', etiqueta: tx('rest.categoria', { etiquetaCategoriaFila: etiquetaCategoriaFila(f.categoria) }), hrefQuitar: quitar({ cat: null }) }] : []),
-          ...(f.estado ? [{ id: 'estado', etiqueta: `Estado: ${ETIQUETA_ESTADO_CANDIDATO[f.estado]}`, hrefQuitar: quitar({ estado: null }) }] : []),
-          ...(f.unidad ? [{ id: 'unidad', etiqueta: `Unidad: ${f.unidad}`, hrefQuitar: quitar({ unidad: null }) }] : []),
-          ...(f.caseta ? [{ id: 'caseta', etiqueta: `Caseta: ${f.caseta}`, hrefQuitar: quitar({ caseta: null }) }] : []),
-        ]}
         cajon={{
           accion: '#candidatos', ocultos: ctxPares, limpiarHref: `${hrefConParams('', Object.fromEntries(ctxPares))}#candidatos`,
           nActivos: [f.categoria, f.estado, f.unidad, f.caseta, f.desde || f.hasta].filter(Boolean).length,

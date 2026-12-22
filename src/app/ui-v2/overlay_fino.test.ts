@@ -55,7 +55,7 @@ describe('overlay.css fino (K2-1)', () => {
     expect(r).toMatch(/color:\s*var\(--tip-fg,/);
     expect(r).toMatch(/border-radius:\s*var\(--r-tip,\s*8px\)/);
     expect(r).toMatch(/padding:\s*6px 10px/);
-    expect(r).toMatch(/font-size:\s*var\(--t-small\)/);
+    expect(r).toMatch(/font-size:\s*12px/);
     expect(r).toMatch(/font-weight:\s*500/);
     expect(r).not.toMatch(/min-width:\s*160px/);
     expect(r).toMatch(/max-width:\s*min\(280px/);

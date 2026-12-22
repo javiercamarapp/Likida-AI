@@ -31,7 +31,7 @@ const cambio = (d: number | null): string => (d === null ? 'Histórico corto (me
 
 export function faqsAExcel(r: ReporteHistorial, meta: MetaReporteFaqs): Uint8Array {
   const resumen = XLSX.utils.aoa_to_sheet([
-    ['Preguntas frecuentes y tendencias del Vigía'],
+    ['Preguntas frecuentes y tendencias de Servicio al cliente'],
     [`Alcance: ${meta.alcance}`],
     [`Mensajes ${periodo(r)}`],
     [],

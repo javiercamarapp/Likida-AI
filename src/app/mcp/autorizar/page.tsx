@@ -35,10 +35,8 @@ import { leerCliente, emitirCodigo, redirectUriRegistrada, recursoCanonico, SCOP
 import { perfilDeDestino, requiereConfirmacionReforzada, evaluarConsentimiento } from '@/lib/mcp/consentimiento';
 import { appUrl } from '@/lib/env';
 import { anotarBitacora } from '@/lib/likida/bitacora_escritura';
-import { MarcoPublico } from '../../ui-v2/componentes/marco-publico';
-import { Boton } from '../../ui-v2/componentes/boton';
-import '../../legal/publico-r2.css';
-import '../../legal/flujo-publico.css';
+import { MarcoAcceso } from '../../marco-acceso';
+import { Boton } from '../../ui-proto/piezas';
 import { perfilRestringido } from '@/lib/auth/perfil_tenant';
 import { exigirStepUpAccion } from '@/lib/auth/stepup';
 import { getT } from '@/lib/i18n/servidor';
@@ -89,10 +87,7 @@ function pantallaConFlujo(p: ParamsAutorizar, error: string | null): string {
 
 function Marco({ titulo, rotulo, children }: { titulo: string; rotulo: string; children: ReactNode }) {
   return (
-    <MarcoPublico rotulo={rotulo} titulo={titulo} ancho="lectura">
-      <div className="rv-flujo" aria-hidden="true" />
-      <div className="rv-pub__prosa">{children}</div>
-    </MarcoPublico>
+    <MarcoAcceso rotulo={rotulo} titulo={titulo}>{children}</MarcoAcceso>
   );
 }
 
@@ -288,50 +283,48 @@ export default async function Autorizar({
       <p>
         {rico(t('mcp.consent.conectado', { nombre: s.nombre ?? t('mcp.consent.usuario_por_omision'), rol: s.rol.replace('_', ' ') }), { strong: (c) => <strong>{c}</strong> })}
       </p>
-      <ul className="rv-pub__vinetas">
+      <ul className="acceso-lista">
         {areas.map((a) => (
           <li key={a}>{['operacion', 'dinero', 'administracion'].includes(a) ? t(`mcp.area.${a as 'operacion' | 'dinero' | 'administracion'}`) : a}</li>
         ))}
       </ul>
       {uno(sp.error) === 'falta_confirmacion' ? (
-        <p role="alert"><strong>
+        <p role="alert" className="acceso-nota"><strong>
           {t('mcp.consent.dominio_no_coincide')}
         </strong></p>
       ) : null}
-      <div className="rv-pub__tarjeta" role="note">
+      <div className="acceso-nota" role="note">
         <p>
           {rico(t('mcp.consent.entrega', { host: destino.host, propia: destino.loopback ? t('mcp.consent.propia_maquina') : '' }), { strong: (c) => <strong>{c}</strong> })}
         </p>
-        <p className="rv-pub__nota">
+        <p className="muted sm">
           {destino.conocido ? t('mcp.consent.conocido') : t('mcp.consent.no_verificado')}
         </p>
       </div>
-      <p className="rv-pub__nota">
+      <p className="muted sm">
         {t('mcp.consent.nota', { cliente: nombreCliente, alcance: SCOPE_LECTURA })}
       </p>
-      <form action={autorizar} className="rv-pub__acciones">
+      <form action={autorizar} className="acceso-forma">
         <input type="hidden" name="client_id" value={params.client_id} />
         <input type="hidden" name="redirect_uri" value={params.redirect_uri} />
         {params.state !== null ? <input type="hidden" name="state" value={params.state} /> : null}
         <input type="hidden" name="code_challenge" value={params.code_challenge} />
         {params.resource !== null ? <input type="hidden" name="resource" value={params.resource} /> : null}
         {reforzada ? (
-          <label className="rv-pub__etiqueta">
+          <label className="fld">
             <span>
               {rico(t('mcp.consent.reforzada', { dominio: destino.hostname }), { strong: (c) => <strong>{c}</strong> })}
             </span>
             <input
               name="confirmacion" type="text" autoComplete="off" spellCheck={false}
-              className="rv-pub__campo"
+              className="inp"
             />
           </label>
         ) : null}
-        <Boton type="submit" name="decision" value="autorizar" variante="primary">
-          {t('mcp.consent.autorizar')}
-        </Boton>
-        <Boton type="submit" name="decision" value="denegar">
-          {t('mcp.consent.denegar')}
-        </Boton>
+        <div className="row">
+          <Boton type="submit" name="decision" value="autorizar" variante="p">{t('mcp.consent.autorizar')}</Boton>
+          <Boton type="submit" name="decision" value="denegar">{t('mcp.consent.denegar')}</Boton>
+        </div>
       </form>
     </Marco>
   );

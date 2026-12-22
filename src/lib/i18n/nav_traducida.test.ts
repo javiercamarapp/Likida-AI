@@ -5,8 +5,9 @@ import { claveNav, etiquetaNav, etiquetaRol, slugNav } from './nav';
 import { crearTraductor } from './traducir';
 import { ENTRADAS_DASHBOARD } from '../../app/dashboard/rutas';
 import { menuPorPerfil } from '../../app/dashboard/shell/menu-por-perfil';
-import { ETIQUETA_CORTA } from '../../app/dashboard/shell/barra-inferior-destinos';
+import { menuDashboardProto } from '../../app/dashboard/marco/menu-dashboard';
 import { SECCIONES, FUERA_DEL_MENU, TODAS_LAS_RUTAS } from '../../app/admin/rutas';
+import { menuAdminProto } from '../../app/admin/marco/menu-admin';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Todo NOMBRE que el shell enseña (entradas y pestañas del dashboard, grupos, etiquetas de la barra móvil, secciones y pantallas de
@@ -24,7 +25,8 @@ function nombresDelShell(): Set<string> {
       m.grupos.forEach((g) => { n.add(g.titulo); g.items.forEach((i) => { n.add(i.nombre); (i.pestanas ?? []).forEach((p) => n.add(p.nombre)); }); });
     }
   }
-  Object.values(ETIQUETA_CORTA).forEach((e) => n.add(e));
+  for (const rol of ['superadmin', 'nomina']) { const m = menuDashboardProto({ rol }); m.grupos.forEach((g) => { n.add(g.titulo); g.items.forEach((d) => n.add(d.nombre)); }); m.menuCuenta.forEach((d) => n.add(d.nombre)); }
+  menuAdminProto().menuCuenta.forEach((d) => n.add(d.nombre));
   for (const s of SECCIONES) { n.add(s.titulo); for (const i of s.items) { n.add(i.nombre); (i.pestanas ?? []).forEach((p) => n.add(p.nombre)); } }
   FUERA_DEL_MENU.forEach((f) => n.add(f.nombre));
   return n;

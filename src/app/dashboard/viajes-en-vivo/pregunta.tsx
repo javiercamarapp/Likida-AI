@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { numero } from '@/lib/formato';
 import { leerRespuesta, PREGUNTAS_OPERACION, textoDeBloques, type BloqueVista } from './respuesta';
-import { Boton, CampoTexto } from '@/app/ui-v2/componentes';
+import { Boton, CampoTexto } from '@/app/dashboard/agentes/piezas';
 import { Dona, Serie } from './graficas';
 import './en-vivo.css';
 import { useT } from '@/lib/i18n/proveedor';

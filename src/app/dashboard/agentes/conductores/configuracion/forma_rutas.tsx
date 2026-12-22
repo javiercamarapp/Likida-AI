@@ -3,8 +3,9 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Upload } from 'lucide-react';
-import '../conductores.css';
-import { Boton, CampoArchivo, CampoTextarea, Icono } from '@/app/ui-v2/componentes';
+import {
+  Boton, CampoArchivo, CampoTextarea, Icono,
+} from '@/app/dashboard/agentes/piezas';
 import { Aviso, type AccionSitio } from '../sitios/formas';
 import { PLANTILLA_CSV_RUTAS } from '@/lib/likida/conductor/rutas';
 import { useT } from '@/lib/i18n/proveedor';
@@ -30,10 +31,10 @@ export function FormaImportarRutas({ accion }: { accion: AccionSitio }) {
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, enviar] = useActionState(accion, null);
   return (
-    <form action={enviar} className="rv-cd__form" aria-label={tx('rest.importar_rutas_desde_csv')} encType="multipart/form-data">
+    <form action={enviar} className="ag-pila" aria-label={tx('rest.importar_rutas_desde_csv')}>
       <CampoArchivo etiqueta={tx('rest.archivo_csv')} name="archivo" accept=".csv,text/csv,text/plain" />
-      <CampoTextarea etiqueta={tx('rest.o_pega_el_contenido')} name="csv" rows={4} spellCheck={false} claseControl="rv-cd__mono" placeholder={PLANTILLA_CSV_RUTAS} />
-      <div className="rv-cd__linea"><Enviar /></div>
+      <CampoTextarea etiqueta={tx('rest.o_pega_el_contenido')} name="csv" rows={4} spellCheck={false} claseControl="ag-mono" placeholder={PLANTILLA_CSV_RUTAS} />
+      <div className="row"><Enviar /></div>
       <Aviso r={estado} />
     </form>
   );

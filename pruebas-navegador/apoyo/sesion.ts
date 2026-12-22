@@ -38,9 +38,10 @@ export const CORREOS = {
   perfilNomina: 'perfil.nomina.e2e@likida.test',
 } as const;
 
-/** Marca que SOLO pinta el Centro de Mando de /admin (eyebrow de la cabecera, fuera de todo Suspense: existe aun si una lectura cae). Antes fue «Consola de Likida»
- * y luego el título «Caja y clientes» (F26 lo renombró «Costos»): las pruebas negativas con una cadena retirada pasarían en vacío. */
-export const MARCA_CONSOLA = 'Consola de plataforma';
+/** Marca que SOLO pinta el marco de /admin (la etiqueta de la cuenta, en `admin/layout.tsx`, fuera de todo Suspense: existe aun si una lectura cae, y
+ * viene en el HTML del servidor). Antes fue «Consola de Likida», el título «Caja y clientes» y «Consola de plataforma» (la portada retirada el
+ * 21-dic-2026): las pruebas negativas con una cadena retirada pasarían en vacío, por eso admin-bloqueado y cache afirman también la positiva. */
+export const MARCA_CONSOLA = 'Back-office';
 
 export const ESTADOS = {
   superadmin: 'pruebas-navegador/.estado/superadmin.json',

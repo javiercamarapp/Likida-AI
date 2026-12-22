@@ -25,7 +25,9 @@ vi.mock('@/lib/likida/administracion', async (original) => ({
   guardarPolitica: (...a: unknown[]) => m.guardar(...a),
 }));
 
-const { default: PoliticasPage } = await import('./page');
+const { SeccionPolitica } = await import('./seccion');
+// 21-dic-2026: la pantalla se volvió la sección que monta Liquidaciones → Configuración; la acción vive ahí y sigue recibiendo `sp`.
+const PoliticasPage = async (p: { searchParams: Promise<Record<string, string>> }) => SeccionPolitica({ sp: await p.searchParams, tenantId: 't-demo', rol: 'superadmin' });
 
 type Accion = (previo: unknown, fd: FormData) => Promise<{ ok?: string; error?: string }>;
 function accionDe(nodo: ReactNode): Accion | null {

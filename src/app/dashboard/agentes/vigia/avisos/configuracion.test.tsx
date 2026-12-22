@@ -113,7 +113,7 @@ beforeEach(() => {
 });
 
 describe('la pantalla renderizada', () => {
-  const html = (p: Partial<Props> = {}) => renderToStaticMarkup(<VistaConfiguracionAviso {...({} as Props)} {...p} />);
+  const html = (p: Partial<Props> = {}) => renderToStaticMarkup(<VistaConfiguracionAviso {...({} as Props)} {...p} pestanas={undefined} />);
   async function base(): Promise<Props> { return props(); }
   /** Las etiquetas <input> con ese nombre (React reordena los atributos: se prueba atributo por atributo, no el orden). */
   const entradas = (h: string, nombre: string) => [...h.matchAll(/<input[^>]*>/g)].map((m) => m[0]).filter((e) => e.includes(`name="${nombre}"`));
@@ -393,7 +393,7 @@ describe('A37-S15-05: encender, modo y canal son de la dueña', () => {
   });
   it('la pantalla del encargado muestra los tres controles sin poder cambiarlos y los manda ocultos con su valor actual', async () => {
     const p = await props();
-    const h = renderToStaticMarkup(<VistaConfiguracionAviso {...p} config={{ ...p.config!, habilitado: true, modo: 'confirmar', canalDefault: 'cliente_1a1' }} puedeEditarEnvio={false} />);
+    const h = renderToStaticMarkup(<VistaConfiguracionAviso {...p} config={{ ...p.config!, habilitado: true, modo: 'confirmar', canalDefault: 'cliente_1a1' }} puedeEditarEnvio={false} pestanas={undefined} />);
     expect(h).toContain('Solo la dueña de la flota enciende o apaga el aviso');
     expect(h).toMatch(/<input[^>]*type="hidden"[^>]*name="habilitado"[^>]*value="1"/);
     expect(h).toMatch(/<input[^>]*type="hidden"[^>]*name="canal"[^>]*value="cliente_1a1"/);

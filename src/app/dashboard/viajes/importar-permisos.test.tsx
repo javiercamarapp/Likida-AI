@@ -18,6 +18,7 @@ vi.mock('@/lib/auth/tenant-efectivo', () => ({ resolverTenantEfectivo: async () 
 vi.mock('@/lib/ratelimit', () => ({ rateLimit: async () => m.permitir }));
 vi.mock('@/lib/auth/guard', () => ({ requireSessionTenant: async () => ({ tenantId: m.tenant, rol: m.rol, userId: 'u1' }) }));
 vi.mock('@/lib/likida/analytics', () => ({ getLiquidacionesDeViajes: async () => [] }));
+vi.mock('@/lib/likida/repo', async (original) => ({ ...(await original<typeof import('@/lib/likida/repo')>()), contarHuerfanosPendientes: async () => 0 }));
 vi.mock('@/lib/likida/viajes_registro', () => ({ getViajesRegistro: async () => ({ filas: [], hayMas: false, siguiente: null }), getConteosViajes: async () => null, TOPE_PAGINA: 25 }));
 vi.mock('@/lib/likida/importar_viajes', async original => ({
   ...(await original<typeof import('@/lib/likida/importar_viajes')>()),

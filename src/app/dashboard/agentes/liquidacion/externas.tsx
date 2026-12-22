@@ -1,20 +1,19 @@
 import Link from 'next/link';
 import {
-  AvisoCompacto, BarraFiltros, Boton, CampoArchivo, EstadoVacio, FiltroFecha, FiltroOpciones, Icono, StatusChip, TablaBase, Tarjeta,
-  type TonoEstado, Tooltip } from '@/app/ui-v2/componentes';
+  AvisoCompacto, BarraFiltros, Boton, BotonCajon, CampoArchivo, EstadoVacio, FechaRango, FiltroOpciones, Icono, StatusChip, TablaBase, Tarjeta, Tooltip,
+  type TonoEstado,
+} from '../piezas';
+import { FilaKpi, Kpi } from '@/app/ui-proto/piezas';
 import { Truck, Download, RefreshCw, FileText, FileSpreadsheet, Send, Settings2 } from 'lucide-react';
 import { fechaCorta, numero, hoyMx, fechaHoraMx } from '@/lib/formato';
-import './liquidacion.css';
-import { BloqueCifras } from '@/app/ui-v2/esqueletos';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { dinero } from '@/lib/likida/liquidacion_externa/presentacion';
+import './proto.css';
+import { importe } from '@/lib/likida/liquidacion_externa/presentacion';
 import { motivoDeFallo } from '@/lib/likida/liquidacion_externa/api';
 import {
   ESTADOS, type EstadoLiquidacionExterna, type LiquidacionExterna, type EstadoAvisoDiscrepancia,
 } from '@/lib/likida/liquidacion_externa/repo';
 import { ZonaSoltar } from '../zona-soltar';
 import { EnlacePagina, NavPaginas } from '../../paginador';
-import { CajonCarga } from './cajon-carga';
 import { getT } from '@/lib/i18n/servidor';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 
@@ -135,11 +134,13 @@ function textoImportacion(m: 'importada' | 'importacion_error', imp: ExternasPro
   return det ? `${base} ${det}` : base;
 }
 
-/** Una celda de la tira de «Liquidaciones externas»: `null` = no se pudo contar («—» con su leyenda), jamás un cero que parezca medición. */
-function cifraExterna(etiqueta: string, valor: number | null, o: { alerta?: boolean; ayuda: string; href: string }, tx: TAgentes): PropsCifra {
-  return valor === null
-    ? { etiqueta, valor: null, estado: 'vacio', mensaje: tx('conductores.vista.no_se_pudo_contar'), href: o.href }
-    : { etiqueta, valor: numero(valor), nota: o.ayuda, href: o.href, tono: o.alerta && valor > 0 ? 'bad' : undefined };
+/** Una cifra de «Liquidaciones externas»: `null` = no se pudo contar («—» con su leyenda), jamás un cero que parezca medición. */
+function CifraExterna({ etiqueta, valor, alerta, ayuda, href, primera, tx }: {
+  etiqueta: string; valor: number | null; alerta?: boolean; ayuda: string; href: string; primera?: boolean; tx: TAgentes;
+}) {
+  const mal = Boolean(alerta && valor);
+  return <Kpi etiqueta={etiqueta} href={href} tono={primera ? 'dark' : undefined} sub={valor === null ? tx('conductores.vista.no_se_pudo_contar') : ayuda}
+    valor={<span data-tono={mal ? 'bad' : undefined} className={mal && !primera ? 'liqp-neg' : undefined}>{valor === null ? '—' : numero(valor)}</span>} />;
 }
 
 function query(contexto: Array<[string, string]>, extra: Array<[string, string]> = []): string {
@@ -162,18 +163,18 @@ export async function SeccionExternas(p: ExternasProps) {
   const conteos = [fichas.noCoincide, fichas.porEstado.fallida, fichas.porEstado.pendiente, fichas.porEstado.en_cola, fichas.porEstado.enviada, fichas.porEstado.acusada];
   const todoEnCero = sinNada && !textoMensaje && conteos.every((c) => c === 0);
   const cargar = p.subirArchivo && (
-    <CajonCarga id="subir-liquidaciones" titulo={tx('rest.subir_liquidaciones_csv_o_excel_de')} disparador={tx('rest.subir_y_entregar')}>
-      <form action={p.subirArchivo} className="rv-liq-forma">
+    <BotonCajon id="subir-liquidaciones" variante="primary" titulo={tx('rest.subir_liquidaciones_csv_o_excel_de')} disparador={tx('rest.subir_y_entregar')}>
+      <form action={p.subirArchivo} className="ag-forma">
         <ZonaSoltar><CampoArchivo etiqueta={tx('rest.subir_liquidaciones_csv_o_excel_de')} name="archivo" accept=".csv,.txt,.xlsx,.xls,.ods" required /></ZonaSoltar>
-        <div className="rv-ag-acciones"><Boton type="submit" variante="primary" tamano="sm">{tx('rest.subir_y_entregar')}</Boton></div>
+        <div className="row"><Boton type="submit" variante="primary" tamano="sm">{tx('rest.subir_y_entregar')}</Boton></div>
       </form>
-    </CajonCarga>
+    </BotonCajon>
   );
   if (todoEnCero) {
     return (
       <div id="liquidaciones-externas">
         <Tarjeta titulo={tx('rest.liquidaciones_externas')} acciones={cargar || undefined}>
-          <p className="rv-liq-sub" data-testid="externas-vacio">{p.subirArchivo ? tx('f4a.ext.vacio_con_accion') : tx('f4a.ext.vacio')}</p>
+          <p className="muted sm" data-testid="externas-vacio">{p.subirArchivo ? tx('f4a.ext.vacio_con_accion') : tx('f4a.ext.vacio')}</p>
         </Tarjeta>
       </div>
     );
@@ -185,40 +186,40 @@ export async function SeccionExternas(p: ExternasProps) {
       titulo={tx('rest.liquidaciones_externas')}
       acciones={(
         <>
-          <span className="rv-liq-sub">{pagina.total !== null ? `${numero(pagina.total)} en total` : tx('rest.total_no_disponible')}</span>
+          <span className="muted sm">{pagina.total !== null ? `${numero(pagina.total)} en total` : tx('rest.total_no_disponible')}</span>
           {/* La importación es una acción de la cabecera que abre un cajón (como «Importar datos» de Rovaq), no una forma suelta pegada a la tira. */}
           {cargar}
         </>
       )}
     >
-      <p className="rv-liq-sub">
-        <Link href={`/dashboard/agentes/liquidacion/formato${query(p.contexto)}`} className="rv-liq-enlace">
+      <p className="muted sm">
+        <Link href={`/dashboard/agentes/liquidacion/formato${query(p.contexto)}`} className="ag-enlace ag-nowrap">
           <Icono icono={Settings2} tam={14} />{' '}{tx('rest.formato_de_las_liquidaciones')}</Link>{' · '}{tx('f4a.ext.origen')}</p>
 
       {textoMensaje && p.mensaje && <AvisoCompacto tono={mensajes(tx)[p.mensaje].tono === 'ok' ? 'ok' : 'error'} resumen={textoMensaje} />}
 
       {/* ── Las fichas: lo que pide a una persona, primero ── */}
-      <BloqueCifras etiqueta={tx('rest.liquidaciones_externas')} cifras={[
-        cifraExterna(tx('rest.no_coincide'), fichas.noCoincide, { alerta: true, ayuda: tx('rest.el_chofer_dice_que_su_liquidacion'), href: query(p.contexto, [['ext_estado', 'no_coincide']]) }, tx),
-        cifraExterna(tx('rest.fallaron'), fichas.porEstado.fallida, { alerta: true, ayuda: rotuloEstado(tx).fallida.ayuda, href: query(p.contexto, [['ext_estado', 'fallida']]) }, tx),
-        cifraExterna(tx('rest.pendientes'), fichas.porEstado.pendiente, { ayuda: rotuloEstado(tx).pendiente.ayuda, href: query(p.contexto, [['ext_estado', 'pendiente']]) }, tx),
-        cifraExterna(tx('rest.enviadas'), fichas.porEstado.enviada, { ayuda: rotuloEstado(tx).enviada.ayuda, href: query(p.contexto, [['ext_estado', 'enviada']]) }, tx),
-      ]} />
+      <FilaKpi>
+        <CifraExterna primera alerta tx={tx} etiqueta={tx('rest.no_coincide')} valor={fichas.noCoincide} ayuda={tx('rest.el_chofer_dice_que_su_liquidacion')} href={query(p.contexto, [['ext_estado', 'no_coincide']])} />
+        <CifraExterna alerta tx={tx} etiqueta={tx('rest.fallaron')} valor={fichas.porEstado.fallida} ayuda={rotuloEstado(tx).fallida.ayuda} href={query(p.contexto, [['ext_estado', 'fallida']])} />
+        <CifraExterna tx={tx} etiqueta={tx('rest.pendientes')} valor={fichas.porEstado.pendiente} ayuda={rotuloEstado(tx).pendiente.ayuda} href={query(p.contexto, [['ext_estado', 'pendiente']])} />
+        <CifraExterna tx={tx} etiqueta={tx('rest.enviadas')} valor={fichas.porEstado.enviada} ayuda={rotuloEstado(tx).enviada.ayuda} href={query(p.contexto, [['ext_estado', 'enviada']])} />
+      </FilaKpi>
       {/* Fase 4a: cuatro cifras a la vista; «en cola» y «con respuesta» quedan plegadas, con el mismo enlace a su lista. */}
-      <details className="rv-liq-recientes" data-testid="externas-mas">
+      <details className="liqp-mas" data-testid="externas-mas">
         <summary>{tx('f4a.ext.mas_estados')}</summary>
-        <ul className="rv-liq-filas">
+        <ul className="ag-sinlista liqp-lineas">
           {([['en_cola', tx('rest.en_cola'), fichas.porEstado.en_cola], ['acusada', tx('rest.con_respuesta'), fichas.porEstado.acusada]] as const).map(([estado, rotulo, n]) => (
-            <li key={estado} className="rv-liq-filas__fila">
-              <Link href={query(p.contexto, [['ext_estado', estado]])} className="rv-liq-filas__rotulo">{rotulo}</Link>
-              <span className="rv-liq-causa__n">{n === null ? '—' : numero(n)}</span>
+            <li key={estado}>
+              <Link href={query(p.contexto, [['ext_estado', estado]])} className="muted">{rotulo}</Link>
+              <span className="ag-num">{n === null ? '—' : numero(n)}</span>
             </li>
           ))}
         </ul>
       </details>
 
-      <div className="rv-liq-barras">
-        <BarraFiltros accion="?" enLinea ocultos={p.contexto} etiqueta={tx('rest.filtros_de_liquidaciones_externas')} nActivos={p.filtroEstado ? 1 : 0} limpiarHref={query(p.contexto)}>
+      <div className="row liqp-barras">
+        <BarraFiltros accion="?" ocultos={p.contexto} etiqueta={tx('rest.filtros_de_liquidaciones_externas')} nActivos={p.filtroEstado ? 1 : 0} limpiarHref={query(p.contexto)}>
           <FiltroOpciones nombre="ext_estado" etiqueta={tx('proveedores.vista.estado')} valor={p.filtroEstado ?? ''}
             opciones={[{ valor: '', rotulo: tx('rest.todos') }, ...ESTADOS.map((e) => ({ valor: e, rotulo: rotuloEstado(tx)[e].rotulo })), { valor: 'no_coincide', rotulo: tx('rest.no_coincide_respuesta_del_chofer') }]} />
         </BarraFiltros>
@@ -226,14 +227,14 @@ export async function SeccionExternas(p: ExternasProps) {
         {/* El CSV es de un PERIODO (máximo 3 meses): el rótulo lo dice. GET a la
             ruta de export, que re-gatea sesión, área y rol. Aquí elegir una fecha NO
             envía: exportar es una acción, no un filtro. */}
-        <BarraFiltros accion="/api/export/liquidaciones-externas" enLinea etiqueta={tx('rest.exportar_csv_por_periodo')}
+        <BarraFiltros accion="/api/export/liquidaciones-externas" etiqueta={tx('rest.exportar_csv_por_periodo')}
           ocultos={[
             ...p.contexto.filter(([k]) => k === 'tenant'),
             ...(p.filtroEstado && p.filtroEstado !== 'no_coincide' ? [['estado', p.filtroEstado] as const] : []),
             ...(p.filtroEstado === 'no_coincide' ? [['respuestaChofer', 'no_coincide'] as const] : []),
           ]}>
-          <FiltroFecha nombre="desde" etiqueta={tx('cobranza.estrategia.desde')} valor={hace30} autoEnvio={false} />
-          <FiltroFecha nombre="hasta" etiqueta={tx('cobranza.estrategia.hasta')} valor={hoy} autoEnvio={false} />
+          <FechaRango cual="desde" etiqueta={tx('cobranza.estrategia.desde')} valor={hace30} />
+          <FechaRango cual="hasta" etiqueta={tx('cobranza.estrategia.hasta')} valor={hoy} />
           <Boton type="submit" tamano="sm" icono={<Icono icono={Download} />}>{tx('rest.exportar_csv')}</Boton>
         </BarraFiltros>
       </div>
@@ -250,21 +251,19 @@ export async function SeccionExternas(p: ExternasProps) {
             etiqueta={tx('rest.liquidaciones_externas')}
             filas={pagina.filas}
             idFila={(l) => l.id}
-            altoMaximo={false}
-            tarjetaMovil
             columnas={[
               {
                 id: 'folio', titulo: tx('rest.folio'), principal: true,
                 celda: (l) => (
                   <>
                     <strong>{l.claveExterna}</strong>
-                    {l.sistemaOrigen && <span className="rv-liq-nota">{l.sistemaOrigen}</span>}
+                    {l.sistemaOrigen && <span className="ag-sub ag-nota">{l.sistemaOrigen}</span>}
                   </>
                 ),
               },
-              { id: 'operador', titulo: tx('conductores.forma.operador'), celda: (l) => <span className="rv-liq-apagado">{l.operadorNombre ?? '—'}</span> },
-              { id: 'periodo', titulo: tx('rest.periodo'), celda: (l) => <span className="rv-liq-apagado">{fechaCorta(l.periodoDesde)} – {fechaCorta(l.periodoHasta)}</span> },
-              { id: 'total', titulo: tx('rest.total_de_tu_sistema'), alinear: 'der', celda: (l) => <span className="rv-ag-num">{dinero(l.total, l.moneda)}</span> },
+              { id: 'operador', titulo: tx('conductores.forma.operador'), celda: (l) => <span className="muted">{l.operadorNombre ?? '—'}</span> },
+              { id: 'periodo', titulo: tx('rest.periodo'), celda: (l) => <span className="muted">{fechaCorta(l.periodoDesde)} – {fechaCorta(l.periodoHasta)}</span> },
+              { id: 'total', titulo: tx('rest.total_de_tu_sistema'), alinear: 'der', celda: (l) => <span className="ag-num">{importe(l.total, l.moneda)}</span> },
               {
                 id: 'estado', titulo: tx('proveedores.vista.estado'),
                 celda: (l) => {
@@ -273,9 +272,9 @@ export async function SeccionExternas(p: ExternasProps) {
                   return (
                     <>
                       <StatusChip tono={e.tono} title={e.ayuda}>{e.rotulo}</StatusChip>
-                      {l.via === 'plantilla' && <span className="rv-liq-nota">{tx('rest.por_plantilla_fuera_de_las_24')}</span>}
+                      {l.via === 'plantilla' && <span className="ag-sub ag-nota">{tx('rest.por_plantilla_fuera_de_las_24')}</span>}
                       {/* El porqué, en frase: jamás el cuerpo crudo del error de Meta. */}
-                      {fallo && l.estado !== 'acusada' && <span className="rv-liq-nota" data-tono="bad">{fallo.texto}</span>}
+                      {fallo && l.estado !== 'acusada' && <span className="ag-sub ag-nota" data-tono="bad">{fallo.texto}</span>}
                     </>
                   );
                 },
@@ -288,21 +287,21 @@ export async function SeccionExternas(p: ExternasProps) {
                   const aviso = disputa && avisos ? rotuloAviso(tx)[avisos[l.id]?.estado ?? 'sin_registro'] : null;
                   return (
                     <span data-disputa={disputa || undefined}>
-                      {l.acuseTipo === 'recibida' && <span className="rv-liq-ok">{tx('rest.recibida')}</span>}
-                      {disputa && <strong className="rv-liq-malo">{tx('rest.no_coincide')}</strong>}
-                      {l.acuseTipo === null && <span className="rv-liq-apagado">{tx('rest.sin_respuesta')}</span>}
-                      {l.acuseEn && <span className="rv-liq-nota">{fechaHoraMx(l.acuseEn)}</span>}
-                      {aviso && <span className="rv-liq-nota" data-tono={aviso.tono} title={aviso.ayuda}>{aviso.rotulo}</span>}
+                      {l.acuseTipo === 'recibida' && <span className="ag-nota" data-tono="ok">{tx('rest.recibida')}</span>}
+                      {disputa && <strong className="liqp-neg">{tx('rest.no_coincide')}</strong>}
+                      {l.acuseTipo === null && <span className="muted">{tx('rest.sin_respuesta')}</span>}
+                      {l.acuseEn && <span className="ag-sub ag-nota">{fechaHoraMx(l.acuseEn)}</span>}
+                      {aviso && <span className="ag-sub ag-nota" data-tono={aviso.tono} title={aviso.ayuda}>{aviso.rotulo}</span>}
                     </span>
                   );
                 },
               },
-              { id: 'enviada', titulo: tx('rest.enviada'), celda: (l) => <span className="rv-liq-apagado">{l.enviadaEn ? fechaHoraMx(l.enviadaEn) : '—'}</span> },
+              { id: 'enviada', titulo: tx('rest.enviada'), celda: (l) => <span className="muted">{l.enviadaEn ? fechaHoraMx(l.enviadaEn) : '—'}</span> },
               { id: 'acciones', titulo: tx('rest.acciones'), alinear: 'der', celda: (l) => <AccionesFila l={l} p={p} formato={formato} avisos={avisos} /> },
             ]}
           />
-          <div className="rv-liq-pagina">
-            <p className="rv-liq-sub">{tx('rest.de_la_mas_nueva_a_la')}</p>
+          <div className="row liqp-pie">
+            <span className="muted sm">{tx('rest.de_la_mas_nueva_a_la')}</span><span className="sp" />
             {pagina.siguiente && (
               <NavPaginas>
                 <EnlacePagina
@@ -324,14 +323,14 @@ function AccionesFila({ l, p, formato, avisos, tr = TR_ES }: { l: LiquidacionExt
   const disputa = l.acuseTipo === 'no_coincide';
   const puedeReavisar = disputa && avisos !== null && p.puedeReintentar && !!p.reavisar && (avisos[l.id]?.estado ?? 'sin_registro') !== 'enviado';
   return (
-    <span className="rv-liq-acciones">
+    <span className="row">
       {l.pdfRuta && (
-        <a href={`/api/export/liquidaciones-externas${query(p.contexto.filter(([k]) => k === 'tenant'), [['pdf', l.id]])}`} className="rv-liq-enlace">
+        <a href={`/api/export/liquidaciones-externas${query(p.contexto.filter(([k]) => k === 'tenant'), [['pdf', l.id]])}`} className="ag-enlace ag-nowrap">
           <Icono icono={FileText} tam={14} /> PDF
         </a>
       )}
       {formato?.excel && l.pdfRuta && l.pdfOrigen === 'generado' && (
-        <a href={`/api/export/liquidaciones-externas${query(p.contexto.filter(([k]) => k === 'tenant'), [['excel', l.id]])}`} className="rv-liq-enlace">
+        <a href={`/api/export/liquidaciones-externas${query(p.contexto.filter(([k]) => k === 'tenant'), [['excel', l.id]])}`} className="ag-enlace ag-nowrap">
           <Icono icono={FileSpreadsheet} tam={14} /> Excel
         </a>
       )}

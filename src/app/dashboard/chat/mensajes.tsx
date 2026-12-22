@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, FileSpreadsheet, RefreshCw, TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
-import { Boton } from '../../ui-v2/componentes/boton';
+import { Icono } from '@/app/ui-proto/iconos';
+import { Boton } from '@/app/ui-proto/piezas';
 import MarcaLikida from './marca';
 import BloqueRespuesta from './bloques';
 import TarjetaAccion from './tarjeta-accion';
@@ -71,8 +71,8 @@ export function RespuestaVista({ turno, ultimo, ocupado, fase, pasosVivos, onRep
   }
   // Ronda 7: «Reintentar» (respuesta de reserva) va en la MISMA fila que Copiar y Datos CSV, no sola en una segunda fila.
   const botonReintentar = (
-    <Boton disabled={ocupado} onClick={() => onRepetir(turno.id)}>
-      <RefreshCw aria-hidden="true" />{rico(tx('ch.e0_reintentar_e0'), { e0: (c) => <span>{c}</span> })}</Boton>
+    <Boton variante="g" tam="sm" icono="refresh" disabled={ocupado} onClick={() => onRepetir(turno.id)}>
+      {rico(tx('ch.e0_reintentar_e0'), { e0: (c) => <span>{c}</span> })}</Boton>
   );
   return (
     <div className="rv-chat__respuesta" data-nuevo={turno.nuevo} data-fallo={r.fallo || undefined}>
@@ -80,16 +80,16 @@ export function RespuestaVista({ turno, ultimo, ocupado, fase, pasosVivos, onRep
         <MarcaLikida />
         {r.fallo ? (
           <div className="rv-chat__aviso" role="alert">
-            <TriangleAlert width={16} height={16} aria-hidden="true" />
+            <Icono nombre="alert" />
             <p className="rv-chat__texto">{r.texto}</p>
           </div>
         ) : <p className="rv-chat__texto">{r.texto}</p>}
       </div>
-      {visuales.map((v, j) => <BloqueRespuesta t={tx} key={j} v={v} indice={j} />)}
+      {visuales.map((v, j) => <BloqueRespuesta t={tx} key={j} v={v} indice={j} nuevo={turno.nuevo} />)}
       {acciones && r.accion && (r.archivada ? (
         // Una acción reabierta del historial NO trae botón: la previsualización vieja describe el estado de AQUEL día; ejecutarla hoy
         // firmaría sobre un efecto que ya no es verdad. Se pide de nuevo y el servidor la re-propone.
-        <section className="rv-tarjeta rv-chat__bloque rv-accion" data-estado="archivada">
+        <section className="rv-chat__bloque rv-accion" data-estado="archivada">
           <p className="rv-accion__linea">{tx('ch.propuesta_archivada_del_historial')}<span className="rv-accion__objetivo">{r.accion.objetivo}</span>{tx('ch.para_ejecutarla_pidela_de_nuevo_se')}</p>
         </section>
       ) : (
@@ -97,34 +97,33 @@ export function RespuestaVista({ turno, ultimo, ocupado, fase, pasosVivos, onRep
       ))}
       {r.fuentes && r.fuentes.length > 0 && (
         <div className="rv-chat__fuentes" role="group" aria-label={tx('ch.fuentes')}>{rico(tx('ch.e0_fuentes_e0'), { e0: (c) => <span className="rv-chat__nota">{c}</span> })}{r.fuentes.map((f) => (
-            <Link key={f.ruta} href={f.ruta} className="rv-chip rv-chat__fuente">{f.etiqueta}<ExternalLink width={12} height={12} strokeWidth={1.75} aria-hidden="true" /></Link>
+            <Link key={f.ruta} href={f.ruta} className="chip rv-chat__fuente">{f.etiqueta}<Icono nombre="arrow" /></Link>
           ))}
         </div>
       )}
       {r.pasos && <TrazaFinal pasos={r.pasos} ms={r.ms} />}
-      {<Sello r={r} />}
+      <Sello r={r} />
       {r.texto.trim() && (
         <div className="rv-chat__acciones" role="group" aria-label={tx('ch.acciones_de_la_respuesta')}>
-          <Boton onClick={() => void copiar()}>
-            {copiado ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          <Boton variante="g" tam="sm" icono={copiado ? 'check' : 'copy'} onClick={() => void copiar()}>
             <span>{copiado ? tx('ch.copiado') : tx('ch.copiar')}</span>
           </Boton>
           {tablas.map((t, i) => (
-            <Boton key={i}
+            <Boton key={i} variante="g" tam="sm" icono="download"
               aria-label={tablas.length > 1 ? tx('ch.descargar_la_tabla_como_csv', { v: i + 1 }) : tx('ch.descargar_la_tabla_como_csv_2')}
               onClick={() => setErrorArchivo(!descargar(`likida-respuesta-${i + 1}.csv`, tablaACsv(t.filas), 'text/csv;charset=utf-8'))}>
-              <FileSpreadsheet aria-hidden="true" /><span>CSV</span>
+              <span>CSV</span>
             </Boton>
           ))}
           {graficas.map((g, i) => (
-            <Boton key={`g${i}`}
+            <Boton key={`g${i}`} variante="g" tam="sm" icono="download"
               aria-label={graficas.length > 1 ? tx('ch.descargar_los_datos_de_la_grafica', { v: i + 1 }) : tx('ch.descargar_los_datos_de_la_grafica_2')}
               onClick={() => setErrorArchivo(!descargar(`likida-grafica-${i + 1}.csv`, g.tipo === 'serie' ? serieACsv(g.puntos) : repartoACsv(g.segmentos), 'text/csv;charset=utf-8'))}>
-              <FileSpreadsheet aria-hidden="true" strokeWidth={1.75} />{rico(tx('ch.e0_datos_csv_e0'), { e0: (c) => <span>{c}</span> })}</Boton>
+              {rico(tx('ch.e0_datos_csv_e0'), { e0: (c) => <span>{c}</span> })}</Boton>
           ))}
           {ultimo && (r.origen === 'analista' || r.origen === 'copiloto') && (
-            <Boton className="rv-chat__solo" disabled={ocupado} onClick={() => onRepetir(turno.id)}>
-              <RefreshCw aria-hidden="true" />{rico(tx('ch.e0_regenerar_e0'), { e0: (c) => <span>{c}</span> })}</Boton>
+            <Boton variante="g" tam="sm" icono="refresh" className="rv-chat__solo" aria-label={tx('cta.pr.regenerar')} disabled={ocupado} onClick={() => onRepetir(turno.id)}>
+              {rico(tx('ch.e0_regenerar_e0'), { e0: (c) => <span>{c}</span> })}</Boton>
           )}
           {r.fallo && ultimo && botonReintentar}
           {errorArchivo && <span role="alert" className="rv-chat__error-linea">{tx('ch.no_se_pudo_crear_el_archivo')}</span>}

@@ -18,7 +18,7 @@ function evidencia(r: { status(): number; headers(): Record<string, string> }) {
 }
 for (const [rol, ruta, privado] of [
   ['duena', '/dashboard', 'Dueña E2E'],
-  ['superadmin', '/admin', MARCA_CONSOLA],
+  ['superadmin', '/admin/flotas', MARCA_CONSOLA],
   ['vendedor', '/vendedor', 'Cartera propia E2E'],
 ] as const) {
   test.describe(`caché privada ${ruta}`, () => {

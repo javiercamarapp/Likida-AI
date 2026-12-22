@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const dobles = vi.hoisted(() => ({
-  requireSuperadmin: vi.fn(), leerVistaCierre: vi.fn(), cobradoDelMesAnterior: vi.fn(), leerEntidad: vi.fn(), leerUpdateInversionistas: vi.fn(),
+  requireSuperadmin: vi.fn(), leerVistaCierre: vi.fn(), cobradoDelMesAnterior: vi.fn(), leerEntidad: vi.fn(), leerTablero: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/guard', () => ({ requireSuperadmin: dobles.requireSuperadmin }));
@@ -20,16 +20,17 @@ vi.mock('@/lib/backoffice/entidad', async (importar) => ({
   ...(await importar<typeof import('@/lib/backoffice/entidad')>()),
   leerEntidad: dobles.leerEntidad,
 }));
-vi.mock('@/lib/backoffice/reporte', async (importar) => ({
-  ...(await importar<typeof import('@/lib/backoffice/reporte')>()),
-  leerUpdateInversionistas: dobles.leerUpdateInversionistas,
+vi.mock('@/lib/backoffice/tablero', async (importar) => ({
+  ...(await importar<typeof import('@/lib/backoffice/tablero')>()),
+  leerTablero: dobles.leerTablero,
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => '/admin/back-office/cierre', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => '/admin/back-office/cierre', useSearchParams: () => new URLSearchParams() }));
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 
 import CierrePage from './page';
 import { armarCierre, comprobaciones, type CierreGuardado, type FacturaInsumo, type InsumosCierre, type VistaCierre } from '@/lib/backoffice/cierre';
 import { NO_DISPONIBLE, OK } from '@/lib/backoffice/lectura';
+import { armarTablero, type DatosTablero } from '@/lib/backoffice/tablero';
 
 const P = '2024-03-01';
 const fac: FacturaInsumo = {
@@ -47,6 +48,10 @@ const vista = (i: InsumosCierre = insumos(), o: Partial<VistaCierre> = {}): Vist
   const cierre = armarCierre(i, P);
   return { periodo: P, guardado: OK(guardado()), origen: 'en_vivo', cierre, comprobaciones: comprobaciones(cierre, i, { netoCent: 100000 }), ...o };
 };
+const SIN_TABLAS: DatosTablero = {
+  periodo: P, hoy: '2024-04-02', entidad: NO_DISPONIBLE, facturas: NO_DISPONIBLE, gastos: NO_DISPONIBLE, comisiones: NO_DISPONIBLE,
+  contratos: NO_DISPONIBLE, obligaciones: NO_DISPONIBLE, cierres: NO_DISPONIBLE,
+};
 const html = async (v: VistaCierre) => {
   dobles.leerVistaCierre.mockResolvedValue(v);
   return renderToStaticMarkup(await CierrePage({ searchParams: Promise.resolve({ mes: P }) }));
@@ -57,7 +62,7 @@ beforeEach(() => {
   dobles.leerVistaCierre.mockReset();
   dobles.cobradoDelMesAnterior.mockReset().mockResolvedValue(null);
   dobles.leerEntidad.mockReset().mockResolvedValue(NO_DISPONIBLE);
-  dobles.leerUpdateInversionistas.mockReset().mockResolvedValue(OK(null));
+  dobles.leerTablero.mockReset().mockResolvedValue(armarTablero(SIN_TABLAS));
 });
 
 describe('Back-office · Cierre mensual', () => {
@@ -72,7 +77,7 @@ describe('Back-office · Cierre mensual', () => {
     expect(h).toContain('No disponible ahora. No es cero. La tabla del cierre aún no existe');
     expect(h).toContain('El cierre aún no se puede guardar');
     expect(h).not.toContain('Generar borrador');
-    expect(h).toContain('$1,000.00');
+    expect(h).toContain('$1,000');
   });
 
   it('cifras y neto del mes con sus fórmulas; los bloques salen de la base y el neto es calculado', async () => {
@@ -83,7 +88,7 @@ describe('Back-office · Cierre mensual', () => {
     expect(h).not.toMatch(/rv-kpi__etq[^>]*>IVA trasladado</);
     expect(h.match(/name="mes"/g) ?? []).toHaveLength(0);
     expect(h).toContain('Neto del mes');
-    expect(h).toContain('Ingresos − COGS − gastos − comisiones');
+    expect(h).toContain('Ingresos − costo de IA − gastos − comisiones');
     expect(h).toContain('Del cobrado al neto');
     expect(h).toContain('Margen por cliente');
   });
@@ -126,22 +131,10 @@ describe('Back-office · Cierre mensual', () => {
     expect(h).not.toContain('Guardar tipo de cambio');
   });
 
-  it('el update a inversionistas se muestra con el orden fijo, se descarga y nunca se envía', async () => {
-    const h = await html(vista());
-    expect(h).toContain('Update a inversionistas');
-    for (const s of ['TL;DR', 'MÉTRICAS', 'CONSTRUIDO', 'APRENDIDO', 'VIENE', 'ASKS', 'GRACIAS']) expect(h, s).toContain(s);
-    expect(h.indexOf('TL;DR')).toBeLessThan(h.indexOf('MÉTRICAS'));
-    expect(h.indexOf('ASKS')).toBeLessThan(h.indexOf('GRACIAS'));
-    expect(h).toContain('download="update-2024-03.md"');
-    expect(h).toContain('nunca se envía desde aquí');
-    expect(h).toContain('Guardar borrador');
-  });
-
-  it('sin borrador del cierre guardado no ofrece guardar el update', async () => {
+  it('sin borrador del cierre lo dice arriba en una línea, con la acción', async () => {
     const h = await html(vista(insumos(), { guardado: OK(null) }));
-    expect(h).toContain('Para guardarlo, genera primero el borrador del cierre');
     // Fase 4f: la frase de arriba lo dice en una línea con la acción; ya no hay un aviso aparte.
-    expect(h).toMatch(/aún sin borrador: se genera abajo, con «Generar borrador»\./);
+    expect(h).toMatch(/aún sin borrador: se genera con «Generar borrador»\./);
     expect(h).not.toContain('Este mes aún no tiene borrador');
   });
 
@@ -153,5 +146,16 @@ describe('Back-office · Cierre mensual', () => {
   it('el estado del cierre que no se pudo leer NO se asume abierto ni cerrado', async () => {
     const h = await html(vista(insumos(), { guardado: { estado: 'error', mensaje: 'caída' } }));
     expect(h).toContain('No se pudo leer el estado del cierre');
+  });
+
+  it('el tablero de áreas vive aquí: ocho áreas con su enlace y su estado, sin ceros; si no se lee, lo dice', async () => {
+    const h = await html(vista());
+    for (const a of ['Facturación y cobro', 'Contabilidad y fiscal', 'Gastos y proveedores', 'Pagos a vendedores', 'Nómina y contratistas', 'Legal y contratos', 'Compliance', 'Reporting']) expect(h, a).toContain(a);
+    expect(h).toContain('Bloqueada: falta entidad');
+    expect(h).toContain('Compra, no construye');
+    dobles.leerTablero.mockRejectedValue(new Error('caída'));
+    const caido = await html(vista());
+    expect(caido).toContain('No se pudo leer');
+    expect(caido).not.toContain('Compra, no construye');
   });
 });

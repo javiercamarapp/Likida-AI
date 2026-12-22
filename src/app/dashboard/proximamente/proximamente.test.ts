@@ -39,9 +39,8 @@ describe('la pantalla «Próximamente» no toca datos de la flota', () => {
   });
 
   it('el componente es accesible: encabezado, región con nombre y la etiqueta «Próximamente»', () => {
-    // El h1 y la región con nombre ya los pone `MarcoPagina` (un solo encabezado): basta darle el id del título.
-    expect(fuentes.componente).toMatch(/<MarcoPagina[^>]*idTitulo="proximamente-titulo"/);
-    expect(fuentes.componente).not.toContain('BarraPagina');
+    // El h1 lo pone `EncabezadoPagina` (un solo encabezado) con el nombre del agente.
+    expect(fuentes.componente.match(/<EncabezadoPagina titulo=\{contenido\.nombre\}/g)).toHaveLength(1);
     // El rótulo sale del diccionario (clave `prox.area`); en español dice «Próximamente».
     expect(fuentes.componente).toContain("t('prox.area')");
   });

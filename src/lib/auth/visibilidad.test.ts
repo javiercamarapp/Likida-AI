@@ -121,8 +121,8 @@ describe('el contador — su panel volvió, y la operación le sigue cerrada', (
     for (const href of DINERO) expect(puedeVerRuta('encargado', href)).toBe(false);
   });
 
-  it('aterriza en su panel reconstruido, y su propio rol lo ve — sin bucle', () => {
-    expect(inicioDe('contador')).toBe('/dashboard/contador');
+  it('aterriza en el Inicio, y su propio rol lo ve — sin bucle', () => {
+    expect(inicioDe('contador')).toBe('/dashboard');
     expect(puedeVerRuta('contador', inicioDe('contador'))).toBe(true);
   });
 
@@ -150,8 +150,8 @@ describe('el contador — su panel volvió, y la operación le sigue cerrada', (
   });
 
   // El contador no despacha NI consulta el registro operativo: Viajes y
-  // Operadores (F2) son de operación, igual que el Resumen.
-  const OPERACION_PROHIBIDA = ['/dashboard', '/dashboard/viajes', '/dashboard/operadores', '/dashboard/mapa'];
+  // Operadores (F2) son de operación. (El Inicio sí lo abre desde el 21-dic-2026: es de todo rol con áreas y filtra adentro.)
+  const OPERACION_PROHIBIDA = ['/dashboard/despacho', '/dashboard/viajes-en-vivo', '/dashboard/viajes', '/dashboard/operadores', '/dashboard/mapa'];
   it.each(OPERACION_PROHIBIDA)('%s le sigue negada al contador aunque teclee la URL', (href) => {
     expect(puedeVerRuta('contador', href)).toBe(false);
   });
@@ -296,14 +296,10 @@ describe('a dónde se rebota a cada quien', () => {
     expect(inicioDe('encargado')).toBe('/dashboard');
   });
 
-  it('al contador NO a /dashboard — lo rebotaría otra vez y sería un bucle', () => {
-    // Iba a `/dashboard/contador` hasta el 10-ago-2026 (panel borrado), a
-    // Suscripción del 10 al 14, y de vuelta a su panel reconstruido desde el
-    // 14-ago. Lo que se prueba no es solo CUÁL es, sino las dos propiedades
-    // que hacen que el rebote no sea un bucle: no es `/dashboard`, y su
-    // propio rol la ve (o sea: la ruta está declarada en AREA_POR_RUTA).
-    expect(inicioDe('contador')).not.toBe('/dashboard');
-    expect(inicioDe('contador')).toBe('/dashboard/contador');
+  it('al contador también a /dashboard, que desde el 21-dic-2026 sí abre — sin bucle', () => {
+    // Su panel aparte (`/dashboard/contador`) se fusionó con el Inicio, que filtra adentro por área. La propiedad que importa sigue
+    // siendo la misma: el destino del rebote lo puede ver su propio rol.
+    expect(inicioDe('contador')).toBe('/dashboard');
     expect(puedeVerRuta('contador', inicioDe('contador'))).toBe(true);
   });
 

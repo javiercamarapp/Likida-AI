@@ -77,7 +77,7 @@ export function resumirVigia(d: DatosVigia, grupos: readonly GrupoVigia[] | null
     enviosFallidos24h: d.fallidos.length,
     tiempoPrimeraRespuesta7d: d.respuesta.muestra === 0 ? null : { muestra: d.respuesta.muestra, promedioMin: d.respuesta.promedioMin, medianaMin: d.respuesta.medianaMin },
     grupos: grupos === null
-      ? { disponible: false, nota: 'los grupos del Vigía todavía no están disponibles en esta base (falta aplicar una migración)' }
+      ? { disponible: false, nota: 'los grupos de Servicio al cliente todavía no están disponibles en esta base (falta aplicar una migración)' }
       : {
         disponible: true, total: grupos.length, criticos: grupos.filter((g) => g.critico).length,
         lista: grupos.slice(0, TOPE_LISTA).map((g) => ({ cliente: nombreSeguro(g.clienteNombre), grupo: nombreSeguro(g.nombre), critico: g.critico, mensajesImportados: g.mensajes, ultimaImportacion: g.ultimaImportacion })),
@@ -191,7 +191,7 @@ export function resumirConvenioViaje(c: ConvenioDeViaje) {
     instrucciones: lista.items.map((i) => ({ categoria: ETIQUETA_CATEGORIA[i.categoria], texto: nombreSeguro(i.texto, 240), cuando: i.momento, lugar: i.lugar })),
     masNoMostradas: lista.masNoMostradas,
     nota: c.convenioNombre === null ? 'Este viaje no tiene un convenio ligado: no hay instrucciones de la planta que citar. No las inventes.' : undefined,
-    ver: '/dashboard/convenios',
+    ver: '/dashboard/viajes',
   };
 }
 
@@ -268,7 +268,7 @@ export function resumirJornada(l: { dias: readonly FilaJornadaDia[]; truncada: b
     cerradosSinConformidadDelOperador: cerrados.filter((d) => d.conformeOperadorEn === null).length,
     incompleto: l.truncada,
     ...(l.truncada ? { notaIncompleto: 'La ventana superó el tope de lectura: estos números son un mínimo, no el total.' } : {}),
-    nota: 'Es un conteo del registro, no un dictamen laboral. Para el detalle por operador y su evaluación se abre la pantalla de jornada.',
-    ver: '/dashboard/jornada',
+    nota: 'Es un conteo del registro, no un dictamen laboral.',
+    ver: '/dashboard/operadores',
   };
 }

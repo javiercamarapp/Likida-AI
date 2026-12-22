@@ -1,14 +1,12 @@
-import { ArrowLeft, Save } from 'lucide-react';
-import '../liquidacion.css';
+import '../proto.css';
 
 // SOLO tipos y constantes: el repo importa supabaseAdmin y no debe entrar al bundle de la vista.
 import type { ConfigCorreo, CanalEntrega, Revisor } from '@/lib/likida/liquidacion_externa/repo_correo';
 import { hoyMx } from '@/lib/formato';
 import {
-  AvisoCompacto, Boton, BotonEnlace, Casilla, CampoFecha, CampoSelect, CampoTexto, CampoTextarea, Fieldset, Icono, Tarjeta,
-} from '@/app/ui-v2/componentes';
+  AvisoCompacto, Boton, Casilla, CampoFecha, CampoSelect, CampoTexto, CampoTextarea, Fieldset, Tarjeta,
+} from '../../piezas';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
-import { MarcoConfigAgente } from '@/app/dashboard/agentes/marco-config';
 import { trDashboardAEs } from '@/lib/i18n/tr_dashboard_a';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 
@@ -188,8 +186,9 @@ export function leerFormularioConfig(fd: FormData, tx: TAgentes = TR_ES.t, ta: T
 
 // ── Vista ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export function VistaConfiguracionLiquidacion({ sufijo, aviso, error, config, hayFila, disponible, puedeAdministrar, acciones, tr = TR_ES, ta = trDashboardAEs }: {
-  sufijo: string; aviso: string | null; error: string | null;
+export function VistaConfiguracionLiquidacion({ error, config, hayFila, disponible, puedeAdministrar, acciones, tr = TR_ES, ta = trDashboardAEs }: {
+  /** La lectura que falló (el resultado de guardar lo pinta la página). */
+  error: string | null;
   /** Lo guardado, o el defecto (WhatsApp, inactiva) cuando la flota no tiene fila. */
   config: ConfigCorreo;
   hayFila: boolean;
@@ -203,23 +202,23 @@ export function VistaConfiguracionLiquidacion({ sufijo, aviso, error, config, ha
   const off = !puedeAdministrar || !disponible;
   const renombres = (Array.isArray(config.renombres) ? config.renombres : []).filter(esRenombre);
   return (
-    <MarcoConfigAgente titulo={tx('rest.configuracion_del_desglose')} apoyo={tx('rest.como_se_entrega_el_desglose_de')} acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/agentes/liquidacion${sufijo}`} icono={<Icono icono={ArrowLeft} />}>{tx('rest.volver_al_agente')}</BotonEnlace>}>
-      {aviso && <AvisoCompacto tono="ok" resumen={aviso} />}
+    <section id="envio" className="stack liqp-sec">
       {error && <AvisoCompacto tono="error" resumen={error} />}
 
       {!disponible && (
         <AvisoCompacto tono="error" resumen={tx('rest.la_configuracion_de_la_entrega_por')} />
       )}
       {disponible && !hayFila && (
-        <p className="rv-liq-sub">{tx('rest.todavia_no_hay_configuracion_guardada_el')}</p>
+        <p className="muted sm">{tx('rest.todavia_no_hay_configuracion_guardada_el')}</p>
       )}
       {!puedeAdministrar && (
-        <p className="rv-liq-sub">{tx('conductores.forma.solo_el_dueno_de_la')}</p>
+        <p className="muted sm">{tx('conductores.forma.solo_el_dueno_de_la')}</p>
       )}
 
-      <form action={acciones.guardar} className="rv-liq-config">
+      <form action={acciones.guardar} className="stack">
+        <div className="grid g2">
         <Tarjeta titulo={tx('rest.1_entrega')} info="liquidacion_config.entrega">
-          <div className="rv-liq-dos">
+          <div className="ag-cuad">
             <CampoSelect etiqueta={tx('rest.canal')} name="canal" defaultValue={config.canal} disabled={off}>
               {canales(tx).map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}
             </CampoSelect>
@@ -235,7 +234,7 @@ export function VistaConfiguracionLiquidacion({ sufijo, aviso, error, config, ha
         </Tarjeta>
 
         <Tarjeta titulo={tx('rest.2_quien_lo_recibe')} info="liquidacion_config.destinatarios">
-          <div className="rv-liq-dos">
+          <div className="ag-cuad">
             <CampoTextarea etiqueta={tx('rest.correos_de_rh_hasta_uno_por', { maxRh: MAX_RH })} name="rhCorreos" rows={3} defaultValue={config.rhCorreos.join('\n')} placeholder={tx('rest.vacio_rh_no_recibe_copia')} disabled={off} />
             <CampoTexto tipo="email" etiqueta={tx('rest.buzon_de_archivo')} name="archivoCorreo" defaultValue={config.archivoCorreo ?? ''} maxLength={MAX_CORREO} placeholder={tx('rest.sin_definir')} disabled={off}
               ayuda={tx('rest.recibe_una_copia_de_cada_desglose')} />
@@ -249,15 +248,15 @@ export function VistaConfiguracionLiquidacion({ sufijo, aviso, error, config, ha
         </Tarjeta>
 
         <Tarjeta titulo={tx('rest.fecha_de_corte_del_arranque')} info="liquidacion_config.fecha_corte">
-          <p className="rv-liq-sub">{tx('rest.los_desgloses_cuyo_periodo_termina_antes')}</p>
-          <div className="rv-liq-dos">
+          <p className="muted sm">{tx('rest.los_desgloses_cuyo_periodo_termina_antes')}</p>
+          <div className="ag-cuad">
             <CampoFecha etiqueta={tx('rest.no_enviar_desgloses_anteriores_a_aaaa')} name="noEnviarAntes" defaultValue={config.noEnviarAntes ?? ''} disabled={off} />
           </div>
         </Tarjeta>
 
         <Tarjeta titulo={tx('rest.primer_mes_revision_por_departamento')} info="liquidacion_config.primer_mes">
-          <p className="rv-liq-sub">{tx('rest.durante_el_primer_mes_cada_desglose')}</p>
-          <div className="rv-liq-dos">
+          <p className="muted sm">{tx('rest.durante_el_primer_mes_cada_desglose')}</p>
+          <div className="ag-cuad">
             <Casilla etiqueta={tx('rest.activar_la_revision_por_departamento')} name="primerMes" defaultChecked={config.primerMesHasta !== null} disabled={off} />
             <CampoFecha etiqueta={tx('rest.dura_hasta_aaaa_mm_dd_inclusive')} name="primerMesHasta" defaultValue={config.primerMesHasta ?? sumarDias(hoyMx(), 30)} disabled={off} />
             <CampoTextarea etiqueta={tx('rest.revisores_hasta_departamento_correo_por_renglon', { maxRevisores: MAX_REVISORES })} name="revisores" rows={3}
@@ -266,7 +265,7 @@ export function VistaConfiguracionLiquidacion({ sufijo, aviso, error, config, ha
         </Tarjeta>
 
         <Tarjeta titulo={tx('rest.3_como_se_ve_el_desglose')} info="liquidacion_config.formato">
-          <div className="rv-liq-dos">
+          <div className="ag-cuad">
             <Casilla etiqueta={tx('rest.juntar_los_conceptos_de_viaje_en')} name="agruparViaje" defaultChecked={config.agruparViaje} disabled={off} />
             <CampoTexto etiqueta={tx('rest.etiqueta_del_renglon_de_viaje')} name="etiquetaViaje" defaultValue={config.etiquetaViaje} maxLength={MAX_ETIQUETA} disabled={off} />
             <CampoTextarea etiqueta={tx('rest.conceptos_que_se_funden_en_el')} name="conceptosViaje" rows={3} defaultValue={config.conceptosViaje.join('\n')} disabled={off} />
@@ -276,7 +275,7 @@ export function VistaConfiguracionLiquidacion({ sufijo, aviso, error, config, ha
         </Tarjeta>
 
         <Tarjeta titulo={tx('rest.4_que_retiene_el_envio')} info="liquidacion_config.retencion">
-          <div className="rv-liq-dos">
+          <div className="ag-cuad">
             <CampoTextarea etiqueta={tx('rest.conceptos_que_retienen_el_envio_uno')} name="conceptosProhibidos" rows={3} defaultValue={config.conceptosProhibidos.join('\n')} placeholder={ta('lcf.ninguno')} disabled={off}
               ayuda={tx('rest.si_un_desglose_trae_alguno_no')} />
             <CampoSelect etiqueta={tx('rest.neto_negativo')} name="netoNegativo" defaultValue={config.netoNegativo} disabled={off}>
@@ -286,12 +285,13 @@ export function VistaConfiguracionLiquidacion({ sufijo, aviso, error, config, ha
           </div>
         </Tarjeta>
 
+        </div>
         {puedeAdministrar && disponible && (
-          <div className="rv-liq-acciones">
-            <Boton type="submit" variante="primary" icono={<Icono icono={Save} />}>{tx('conductores.forma.guardar_configuracion')}</Boton>
+          <div className="row">
+            <Boton type="submit" variante="primary">{tx('conductores.forma.guardar_configuracion')}</Boton>
           </div>
         )}
       </form>
-    </MarcoConfigAgente>
+    </section>
   );
 }

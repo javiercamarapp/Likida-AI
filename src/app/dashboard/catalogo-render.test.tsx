@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ComboCatalogo } from './combo-catalogo';
-import { FiltroRegistro } from './registro-filtro';
-import { paginarRegistro } from './paginar-registro';
+import { Buscador, ocultosDe } from './viajes/marco-viajes';
+import { paginarRegistro, urlRegistro } from './paginar-registro';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LO QUE FE-2 Y FE-12 PROMETEN SE MIDE EN EL HTML SERVIDO, NO EN LA INTENCIÓN.
@@ -12,7 +12,7 @@ import { paginarRegistro } from './paginar-registro';
 // comprobara que "existe un buscador" seguiría verde con el catálogo pegado
 // al lado. Estas dos miran el markup que sale por el cable:
 //   · el combo NO trae una sola `<option>` (la lista se pide al usarlo);
-//   · el filtro DECLARA "25 de 200" — un tope que no se dice se lee como
+//   · el registro DECLARA "25 de 200" — un tope que no se dice se lee como
 //     total — y conserva el `?tenant=` del superadmin en el GET, que es como
 //     una búsqueda podría sacarlo de la flota que estaba mirando.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -42,29 +42,26 @@ describe('ComboCatalogo — el catálogo NO viaja (FE-2)', () => {
   });
 });
 
-describe('FiltroRegistro — el tope se declara y el sufijo sobrevive (FE-12)', () => {
+describe('El registro paginado — el tope se declara y el sufijo sobrevive (FE-12)', () => {
   const filas = Array.from({ length: 200 }, (_, i) => ({ id: `u${i}`, eco: `T-${i}` }));
 
-  it('dice cuántos de cuántos, y el GET conserva el ?tenant= del superadmin', () => {
+  it('dice cuántos de cuántos, y los enlaces de página conservan el ?tenant= del superadmin', () => {
     const pag = paginarRegistro(filas, (u) => u.eco, { p: '2' }, (u) => u.id);
+    expect([pag.filas.length, pag.total, pag.pagina, pag.paginas]).toEqual([25, 200, 2, 8]);
+    expect(urlRegistro('/dashboard/unidades', '?tenant=t-9', { p: 3 })).toBe('/dashboard/unidades?tenant=t-9&p=3');
+  });
+
+  it('el GET de la búsqueda lleva el ?tenant= como campo oculto: buscar no saca al superadmin de la flota que miraba', () => {
     const html = renderToStaticMarkup(
-      <FiltroRegistro ruta="/dashboard/unidades" sufijo="?tenant=t-9" pagina={pag}
-        sustantivo="unidades" camposOcultos={[['tenant', 't-9']]} />,
+      <Buscador accion="/dashboard/unidades" valor="" etiqueta="Buscar" placeholder="" ocultos={ocultosDe('?tenant=t-9')} />,
     );
-    expect(html).toContain('25 de 200 unidades');
-    expect(html).toContain('Página 2 de 8');
-    // Sin este hidden, buscar sacaría al superadmin de la flota que miraba.
+    expect(html).toContain('method="get"');
     expect(html).toContain('name="tenant" value="t-9"');
-    expect(html).toContain('/dashboard/unidades?tenant=t-9&amp;p=3');
   });
 
   it('con búsqueda dice cuántos COINCIDEN de cuántos hay — no solo cuántos se ven', () => {
     const pag = paginarRegistro(filas, (u) => u.eco, { q: 'T-1' }, (u) => u.id);
-    const html = renderToStaticMarkup(
-      <FiltroRegistro ruta="/dashboard/unidades" sufijo="" pagina={pag} sustantivo="unidades" />,
-    );
     // T-1, T-10..T-19, T-100..T-199 = 111
-    expect(html).toContain('111 coinciden de 200');
-    expect(html).toContain('Limpiar');
+    expect([pag.filtrados, pag.total]).toEqual([111, 200]);
   });
 });

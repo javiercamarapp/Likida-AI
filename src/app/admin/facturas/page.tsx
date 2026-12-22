@@ -1,213 +1,221 @@
 import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
-import { logger } from '@/lib/logger';
-import { fechaMx, hoyMx, mxn, numero } from '@/lib/formato';
-import { listarFacturasSaas, type FacturaSaasFila } from '@/lib/saas/transferencia';
-import { Aviso, BarraFiltros, BarraPeriodo, BotonEnlace, EstadoError, FiltroFecha, FiltroOpciones, StatusChip, Tarjeta, TablaBase, type TonoEstado } from '@/app/ui-v2/componentes';
-import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { uniformes } from '../cifras-uniformes';
-import { observadas } from '../sello-observado';
-import { Columnas, type PropsCifra } from '@/app/ui-v2/graficas';
-import { BotonExportarFacturas } from './boton-exportar';
-import { desdeDePeriodo, leerFiltros, periodoVigente, rangoAlReves, type ClavePeriodo } from './filtros';
-import { hrefConParams } from '@/app/ui-v2/datos';
-import '../dinero.css';
-
+import { getResumenNegocio } from '@/lib/admin/negocio';
+import { facturacionPorMes, leerVentana, recortarSerie } from '@/lib/admin/series_mes';
+import { mesDeMx, ultimosMeses } from '@/lib/backoffice/periodo';
+import { leerONull } from '@/lib/observability/leer_o_null';
+import { fechaMx, hoyMx, mxn, mxnEntero, numero } from '@/lib/formato';
+import { armarEstadoDunning } from '@/lib/likida/cobranza_estado';
+import { getPorCobrarTodas, listarFacturasSaas, TECHO_FACTURAS_SAAS, type FacturaSaasFila } from '@/lib/saas/transferencia';
 import { getT } from '@/lib/i18n/servidor';
-import type { TrDe } from '@/lib/i18n/tr_tipos';
+import { Boton, BotonEnlace, Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Tabla, Tarjeta } from '@/app/ui-proto/piezas';
+import { BuscadorBo } from '../bo/buscador-bo';
+import { Campo, FormaBo } from '../bo/campos';
+import { BotonCapa, CajonUrl } from '../bo/capas-bo';
+import { CifraBo } from '../bo/cifra-bo';
+import { GraficaMes, SelectorMeses } from '../bo/por-mes';
+import { estadoDeFactura, insigniaDeFactura } from '../bo/factura-estado';
+import { PieBo } from '../bo/pie-bo';
+import { conParams, PestanasBo, uno, type ParamsPagina } from '../bo/piezas-bo';
+import { FormaEmitirMensualidad } from '../costos-facturacion/forma-emitir';
+import { accionConciliar, accionEmitir } from './acciones';
+import { BotonExportarFacturas } from './boton-exportar';
+import { aplicarVista, leerFiltros, rangoAlReves } from './filtros';
+import { periodoMesActualMx } from './periodo';
+import '../bo/bo.css';
+
 export const dynamic = 'force-dynamic';
 
-// ═══════════════════════════════════════════════════════════════════════════
-// /admin/facturas — Facturación › Facturas. Las mensualidades que Likida emitió a sus flotas: pendientes, pagadas, fallidas y
-// canceladas, con la referencia del pago y su CFDI, y la exportación para el contador. Solo LEE (emitir, marcar pagada y timbrar viven
-// en Planes y cobro). Todo sale de las filas de `factura_saas`: lo que la fila no tiene se dice («—», «Sin timbrar»), no se rellena.
-// ═══════════════════════════════════════════════════════════════════════════
+const BASE = '/admin/facturas';
+const POR_PAGINA = 50;
+const PESTANAS = ['', 'por_cobrar', 'vencida', 'pagada'] as const;
 
-/** Cuántas filas se pintan. Si la base tiene más, la pantalla lo dice y las cifras no suman un total parcial. */
-const FILAS_EN_PANTALLA = 500;
+const normal = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const folioDe = (f: { id: string; referencia: string | null }) => f.referencia ?? f.id.slice(0, 8);
+const pagable = (f: { estado: string }) => f.estado === 'pendiente' || f.estado === 'fallida';
 
-const TONO: Record<string, TonoEstado> = { pagada: 'ok', pendiente: 'warn', fallida: 'bad', cancelada: 'muted' };
-const rotuloEstado = (e: string, t: TrDe<'admin_dinero'>): string => (({
-  pagada: t('neg5.est_pagada'), pendiente: t('neg5.est_pendiente'), fallida: t('neg5.est_fallida'), cancelada: t('neg5.est_cancelada'),
-} as Record<string, string>)[e] ?? e);
-
-function celdaCfdi(f: FacturaSaasFila, t: TrDe<'admin_dinero'>) {
-  if (f.cfdiCanceladoEn) return <StatusChip tono="muted">{t('neg5.fa_cfdi_cancelado')}</StatusChip>;
-  if (f.cfdiUuid) {
-    return (
-      <>
-        <span title={f.cfdiUuid}>{f.cfdiUuid.slice(0, 8)}…</span>
-        {f.cfdiVerificacionUrl ? <> <a href={f.cfdiVerificacionUrl} target="_blank" rel="noopener noreferrer">{t('neg5.fa_verificar_sat')}</a></> : null}
-      </>
-    );
-  }
-  if (f.estado === 'pagada') return <StatusChip tono="warn">{t('neg5.fa_sin_timbrar')}</StatusChip>;
-  return '—';
-}
-
-export default async function FacturasPage({ searchParams }: { searchParams: Promise<{ estado?: string; desde?: string; hasta?: string; ver?: string; personalizado?: string }> }) {
-  const { t } = await getT('admin_dinero');
+/**
+ * Facturas: las mensualidades que Likida emite a sus flotas, con las dos cosas que se hacen con ellas (emitir la del mes y marcar una como
+ * pagada, que dispara su CFDI) y el archivo para el contador. Todo sale de `factura_saas`. Una lista recortada no suma ni cuenta a medias, y
+ * lo que no se pudo leer se dice: «ninguna factura» es una afirmación sobre dinero.
+ */
+export default async function FacturasPage({ searchParams }: { searchParams: Promise<ParamsPagina> }) {
   // A39-S05-01/S06-01: puerta PROPIA en el render (el layout no se re-ejecuta en una petición RSC parcial).
   await requireSuperadmin();
+  const { t } = await getT('admin_dinero');
+  const { t: tb, idioma } = await getT('admin_bo');
   const sp = (await searchParams) ?? {};
   const filtros = leerFiltros(sp);
-  const ver = typeof sp.ver === 'string' ? sp.ver : '';
+  const ventana = leerVentana(sp.meses);
   const alReves = rangoAlReves(filtros);
+  const conFechas = Boolean(filtros.desde || filtros.hasta);
   const hoy = hoyMx();
-  const vigente = periodoVigente(filtros, hoy);
-  // «Personalizado» se ve al elegirlo y cuando el rango vigente no es un atajo (hay un `hasta` o un `desde` propio).
-  const personalizado = sp.personalizado === '1' || vigente === 'personalizado';
-  let lectura: Awaited<ReturnType<typeof listarFacturasSaas>> | null = null;
-  if (!alReves) {
-    try { lectura = await listarFacturasSaas({ ...filtros, limite: FILAS_EN_PANTALLA }); } catch (e) { logger.error('admin.facturas', { err: e instanceof Error ? e.message : String(e) }); }
-  }
-  const filas = lectura?.filas ?? [];
-  const recortada = lectura?.truncado ?? false;
-  const nFiltros = Object.keys(filtros).length;
+  const mes = hoy.slice(0, 7);
+  const periodo = periodoMesActualMx();
 
-  // Sumas sobre lo cargado: solo valen si la lista está completa. Una cancelada no es dinero facturado.
-  const suma = (pred: (f: FacturaSaasFila) => boolean) => filas.filter(pred).reduce((s, f) => s + f.monto, 0);
-  const cuenta = (pred: (f: FacturaSaasFila) => boolean) => filas.filter(pred).length;
-  const completa = lectura !== null && !recortada;
-  const errorCifra = (etiqueta: string) => ({ etiqueta, valor: null, estado: 'error' as const, mensaje: recortada ? t('facturas.la_lista_esta_recortada') : t('facturas.no_se_pudo_leer'), reintentar: true });
+  const [todas, delRango, porCobrar, resumen] = await Promise.all([
+    leerONull('admin.facturas.todas', () => listarFacturasSaas({ limite: TECHO_FACTURAS_SAAS })),
+    conFechas && !alReves ? leerONull('admin.facturas.rango', () => listarFacturasSaas({ desde: filtros.desde, hasta: filtros.hasta, limite: TECHO_FACTURAS_SAAS })) : null,
+    leerONull('admin.facturas.por_cobrar', getPorCobrarTodas),
+    leerONull('admin.facturas.flotas', getResumenNegocio),
+  ]);
+  const lectura = alReves ? null : conFechas ? delRango : todas;
+  const base = lectura?.filas ?? [];
+  const completa = lectura !== null && !lectura.truncado;
+  const estadoUrl = filtros.vista ?? filtros.estado ?? '';
+  const delEstado = filtros.vista ? aplicarVista(base, filtros.vista, hoy) : filtros.estado ? base.filter((f) => f.estado === filtros.estado) : base;
+  const q = uno(sp.q).trim();
+  const filas = q ? delEstado.filter((f) => normal(`${folioDe(f)} ${f.tenantNombre}`).includes(normal(q))) : delEstado;
+  const paginas = Math.max(1, Math.ceil(filas.length / POR_PAGINA));
+  const pagina = Math.min(paginas, Math.max(1, Math.trunc(Number(uno(sp.p))) || 1));
+  const visibles = filas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
 
-  const paramsFiltros: Record<string, string | undefined> = { ...filtros, ...(personalizado ? { personalizado: '1' } : {}) };
-  const hrefVer = (id: string) => hrefConParams('/admin/facturas', paramsFiltros, { ver: id });
-  const hrefCerrar = hrefConParams('/admin/facturas', paramsFiltros, {});
-  const posicion = ver ? filas.findIndex((f) => f.id === ver) : -1;
-  const sel = posicion >= 0 ? filas[posicion] : null;
+  // Del mes: solo con la lista COMPLETA (nunca una suma a medias). Una cancelada no es dinero facturado.
+  const delMes = todas && !todas.truncado ? {
+    cobradas: todas.filas.filter((f) => f.estado === 'pagada' && f.pagadaEn !== null && hoyMx(new Date(f.pagadaEn)).startsWith(mes)),
+    facturadas: todas.filas.filter((f) => f.estado !== 'cancelada' && f.periodoInicio.startsWith(mes)),
+  } : null;
+  const suma = (fs: FacturaSaasFila[]) => fs.reduce((a, f) => a + f.monto, 0);
+  const deuda = porCobrar ? armarEstadoDunning(porCobrar.facturas, [], hoy) : null;
+  // Si la base tiene más por cobrar de las que se leyeron, el total no se afirma.
+  const deudaEntera = deuda !== null && porCobrar!.total <= porCobrar!.facturas.length;
+  const sd = tb('comun.sin_dato');
+  const noLeido = tb('comun.no_se_pudo_leer');
+  const subDe = (n: number | null, incompleta: boolean) => (n === null ? (incompleta ? t('facturas.la_lista_esta_recortada') : noLeido) : tb(n === 1 ? 'fac.n_uno' : 'fac.n_otros', { n: numero(n) }));
 
-  // Facturado por mes (sin canceladas): solo con la lista COMPLETA y al menos dos meses; recortada o ilegible no se dibuja una serie a medias.
-  const porMes: Array<[string, number]> = (() => {
-    if (!completa) return [];
-    const m = new Map<string, number>();
-    for (const f of filas) if (f.estado !== 'cancelada') m.set(f.periodoInicio.slice(0, 7), (m.get(f.periodoInicio.slice(0, 7)) ?? 0) + f.monto);
-    return [...m.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).slice(-12);
-  })();
+  const cuenta = (e: (typeof PESTANAS)[number]) => (!completa ? null : e === '' ? base.length : e === 'pagada' ? base.filter((f) => f.estado === 'pagada').length : aplicarVista(base, e, hoy).length);
+  const rotulo = { '': tb('comun.todas'), por_cobrar: tb('fac.por_cobrar'), vencida: tb('fac.vencidas'), pagada: tb('fac.pagadas') };
+  const sel = uno(sp.ver) ? base.find((f) => f.id === uno(sp.ver)) ?? null : null;
+  const conMeses: Record<string, string> = ventana === 12 ? {} : { meses: String(ventana) };
+  const ocultos: Record<string, string> = { ...(estadoUrl ? { estado: estadoUrl } : {}), ...(q ? { q } : {}), ...conMeses };
+  // La gráfica lee TODAS las facturas (no las del filtro) y solo con la lista completa.
+  const porMes = todas && !todas.truncado ? recortarSerie(facturacionPorMes(todas.filas, ultimosMeses(mesDeMx(), 12)), ventana, (x) => x.facturado > 0 || x.cobrado > 0) : null;
+  const filtrada = Boolean(estadoUrl || conFechas || q);
 
-  // «Por cobrar» vive en Cobranza; aquí, lo facturado y lo cobrado del periodo y lo que falta timbrar.
-  const cifras: PropsCifra[] = [
-    completa
-      ? { etiqueta: t('facturas.facturado'), valor: suma((f) => f.estado !== 'cancelada'), formato: 'mxn', nota: t('neg5.fa_nota_facturado', { n: numero(cuenta((f) => f.estado !== 'cancelada')) }) }
-      : errorCifra(t('facturas.facturado')),
-    completa
-      ? { etiqueta: t('facturas.cobrado'), valor: suma((f) => f.estado === 'pagada'), formato: 'mxn', nota: t('neg5.fa_nota_cobrado', { n: numero(cuenta((f) => f.estado === 'pagada')) }), tono: 'ok' }
-      : errorCifra(t('facturas.cobrado')),
-    completa
-      ? { etiqueta: t('facturas.pagadas_sin_cfdi'), valor: cuenta((f) => f.estado === 'pagada' && !f.cfdiUuid), nota: t('facturas.cobradas_pero_sin_timbrar'), tono: cuenta((f) => f.estado === 'pagada' && !f.cfdiUuid) > 0 ? 'warn' : 'ok' }
-      : errorCifra(t('facturas.pagadas_sin_cfdi')),
-  ];
+  const marcarPagada = (f: FacturaSaasFila, variante: 'p' | 's') => (
+    <BotonCapa key="p" texto={t('neg5.cf_marcar_pagada')} titulo={t('neg5.cf_marcar_pagada')} variante={variante} tam="sm">
+      <p className="mb"><b>{f.tenantNombre}</b> · {t('neg5.rango_a', { ini: f.periodoInicio, fin: f.periodoFin })} · <b>{mxn(f.monto)}</b></p>
+      <FormaBo accion={accionConciliar} boton={t('neg5.cf_marcar_pagada')}>
+        <input type="hidden" name="facturaId" value={f.id} />
+        <Campo etiqueta={t('costos_facturacion.referencia_del_banco')} name="referenciaBanco" required placeholder={t('costos_facturacion.folio_del_movimiento')} ayuda={t('costos_facturacion.un_banco_no_manda')} />
+      </FormaBo>
+    </BotonCapa>
+  );
+  const cfdi = (f: FacturaSaasFila) => {
+    if (f.cfdiCanceladoEn) return <Insignia tono="gris">{t('neg5.fa_cfdi_cancelado')}</Insignia>;
+    if (f.cfdiUuid) {
+      return (
+        <>
+          <span title={f.cfdiUuid}>{f.cfdiUuid.slice(0, 8)}…</span>
+          {f.cfdiVerificacionUrl ? <> · <a href={f.cfdiVerificacionUrl} target="_blank" rel="noopener noreferrer">{t('neg5.fa_verificar_sat')}</a></> : null}
+        </>
+      );
+    }
+    return f.estado === 'pagada' ? <Insignia tono="alerta">{t('neg5.fa_sin_timbrar')}</Insignia> : '—';
+  };
 
   return (
-    <EsqueletoTablaMaestra
-      titulo={t('facturas.facturas')}
-      apoyo={completa && filas.length > 0
-        ? t('din4f.fa_frase', { facturado: mxn(suma((f) => f.estado !== 'cancelada')), cobrado: mxn(suma((f) => f.estado === 'pagada')) })
-        : t('facturas.las_mensualidades_que_likida')}
-      acciones={<BotonExportarFacturas estado={filtros.estado} desde={filtros.desde} hasta={filtros.hasta} deshabilitado={alReves || lectura === null || (completa && filas.length === 0)} />}
-      filtros={(
-        <div className="adm-filtros-fila">
-          {/* Periodo como en Rovaq (FilterBar): segmentado de 30/24 px y chip con el rango vigente; las fechas sueltas solo aparecen en «Personalizado». */}
-          <BarraPeriodo
-            etiqueta={t('facturas.periodo')}
-            periodo={{
-              etiqueta: t('facturas.periodo'), valor: personalizado ? 'personalizado' : vigente,
-              opciones: [
-                ...(['mes', '30', '90', '12m', 'todo'] as const).map((c: ClavePeriodo) => ({
-                  valor: c, etiqueta: t(`facturas.periodo_${c}` as 'facturas.periodo_mes'),
-                  href: hrefConParams('/admin/facturas', paramsFiltros, { desde: desdeDePeriodo(c, hoy) ?? null, hasta: null, personalizado: null, ver: null }),
-                })),
-                { valor: 'personalizado', etiqueta: t('facturas.periodo_personalizado'), href: hrefConParams('/admin/facturas', paramsFiltros, { personalizado: '1', ver: null }) },
-              ],
-            }}
-            chips={filtros.desde || filtros.hasta ? [{
-              id: 'rango',
-              etiqueta: `${filtros.desde ? fechaMx(filtros.desde) : '…'} – ${filtros.hasta ? fechaMx(filtros.hasta) : t('facturas.periodo_hoy')}`,
-              hrefQuitar: hrefConParams('/admin/facturas', paramsFiltros, { desde: null, hasta: null, personalizado: null, ver: null }),
-            }] : []}
-          />
-          <BarraFiltros accion="/admin/facturas" enLinea etiqueta={t('facturas.filtrar_facturas')} nActivos={nFiltros} limpiarHref="/admin/facturas"
-            ocultos={personalizado ? [['personalizado', '1']] : []}>
-            <FiltroOpciones
-              etiqueta={t('facturas.estado')} nombre="estado" valor={filtros.estado ?? ''}
-              opciones={(['pendiente', 'pagada', 'fallida', 'cancelada'] as const).map((e) => ({ valor: e, rotulo: rotuloEstado(e, t) }))}
-            />
-            {personalizado ? <FiltroFecha nombre="desde" etiqueta={t('facturas.periodo_desde')} valor={filtros.desde} className="adm-fecha-es" /> : null}
-            {personalizado ? <FiltroFecha nombre="hasta" etiqueta={t('facturas.periodo_hasta')} valor={filtros.hasta} className="adm-fecha-es" /> : null}
-          </BarraFiltros>
-        </div>
-      )}
-      avisos={(
-        <>
-          {alReves ? <Aviso tono="warn" titulo={t('facturas.el_rango_esta_al')}>{t('facturas.la_fecha_desde_es')}</Aviso> : null}
-          {recortada ? (
-            <Aviso tono="warn" titulo={t('facturas.se_muestran_de_facturas', { length: numero(filas.length), lectura: numero(lectura!.total) })}>
-          
-              {t('facturas.la_lista_esta_recortada_2')}
-            </Aviso>
-          ) : null}
+    <>
+      <EncabezadoPagina
+        titulo={tb('tab.facturas')} sub={tb('fac.sub')}
+        acciones={(
+          <>
+            <BotonExportarFacturas estado={estadoUrl || undefined} desde={filtros.desde} hasta={filtros.hasta} deshabilitado={alReves || lectura === null || delEstado.length === 0} />
+            <BotonCapa texto={tb('fac.emitir')} titulo={tb('fac.emitir')} variante="p" icono="plus">
+              {resumen === null ? <p role="alert">{t('costos_facturacion.no_se_pudo_leer_4')}</p>
+                : resumen.flotas.length === 0 ? <p className="muted">{t('costos_facturacion.sin_flotas_dadas_de')}</p>
+                  : <FormaEmitirMensualidad accion={accionEmitir} flotas={resumen.flotas.map((f) => ({ id: f.id, nombre: f.nombre }))} periodoIni={periodo.ini} periodoFin={periodo.fin} />}
+            </BotonCapa>
+          </>
+        )}
+      />
+      <PestanasBo grupo="facturas" activa={BASE} t={tb} />
 
-        </>
-      )}
-      etiquetaCifras={t('facturas.facturas_de_la_mensualidad')}
-      cifras={observadas(uniformes(cifras), t('a1r4.observado'))}
-      vistaRapida={sel ? (
-        <CajonVistaRapida
-          titulo={sel.tenantNombre} subtitulo={t('facturas.vr_subtitulo', { n: posicion + 1, total: filas.length })} hrefCerrar={hrefCerrar}
-          cifras={[
-            { etiqueta: t('facturas.total'), valor: mxn(sel.monto) },
-            { etiqueta: t('facturas.estado'), valor: rotuloEstado(sel.estado, t) },
-            { etiqueta: t('facturas.periodo'), valor: t('neg5.rango_a', { ini: sel.periodoInicio, fin: sel.periodoFin }) },
-            { etiqueta: t('facturas.pago'), valor: sel.pagadaEn ? fechaMx(sel.pagadaEn) : '—' },
-          ]}
-          pie={<BotonEnlace variante="primary" href="/admin/costos-facturacion">{t('facturas.vr_abrir')}</BotonEnlace>}
-        />
+      <FilaKpi>
+        <Kpi tono="dark" etiqueta={tb('fac.por_cobrar')} valor={<CifraBo valor={deudaEntera ? deuda!.montoPorCobrar : null} formato="money" sinDato={sd} />} sub={subDe(deudaEntera ? porCobrar!.total : null, porCobrar !== null)} />
+        <Kpi etiqueta={tb('fac.vencido')} valor={<CifraBo valor={deudaEntera ? deuda!.montoVencido : null} formato="money" sinDato={sd} />} sub={subDe(deudaEntera ? deuda!.vencidas : null, porCobrar !== null)} />
+        <Kpi etiqueta={tb('fac.cobrado_mes')} valor={<CifraBo valor={delMes ? suma(delMes.cobradas) : null} formato="money" sinDato={sd} />} sub={subDe(delMes ? delMes.cobradas.length : null, todas !== null)} />
+        <Kpi etiqueta={tb('fac.facturado_mes')} valor={<CifraBo valor={delMes ? suma(delMes.facturadas) : null} formato="money" sinDato={sd} />} sub={subDe(delMes ? delMes.facturadas.length : null, todas !== null)} />
+      </FilaKpi>
+
+      {alReves ? <div className="card soft mt" role="alert"><div className="card-b"><Insignia tono="alerta">{t('facturas.el_rango_esta_al')}</Insignia> <span className="muted">{t('facturas.la_fecha_desde_es')}</span></div></div> : null}
+      {lectura?.truncado ? (
+        <div className="card soft mt" role="status"><div className="card-b">
+          <Insignia tono="alerta">{t('facturas.se_muestran_de_facturas', { length: numero(base.length), lectura: numero(lectura.total) })}</Insignia>{' '}
+          <span className="muted">{t('facturas.la_lista_esta_recortada_2')}</span>
+        </div></div>
       ) : null}
-    >
-      {lectura === null && !alReves ? (
-        <EstadoError reintentar>{t('facturas.no_se_pudieron_leer')}</EstadoError>
-      ) : (
-        <>
-        {porMes.length > 1 ? (
-          <Tarjeta titulo={t('costos_facturacion.facturado_por_mes')} elevar entra="tarjeta">
-            <Columnas datos={porMes.map(([m, valor]) => ({ etiqueta: m, valor }))} etiqueta={t('costos_facturacion.facturado_por_mes')} formato="mxn" tinta="neutra" />
-          </Tarjeta>
-        ) : null}
-        <Tarjeta titulo={t('facturas.facturas')} estado={filas.length === 0 ? 'vacio' : 'ok'} mensaje={nFiltros > 0 ? t('facturas.ninguna_factura_con_ese') : t('facturas.aun_no_hay_facturas')}
-          detalle={nFiltros > 0 ? t('facturas.quita_el_filtro_o') : t('facturas.aparecen_aqui_en_cuanto')}>
-          <TablaBase
-            etiqueta={t('facturas.facturas_de_la_mensualidad')} idFila={(f) => f.id} tarjetaMovil filas={filas}
-            columnas={[
-              { id: 'flota', titulo: t('facturas.flota'), principal: true, celda: (f) => f.tenantNombre },
-              { id: 'periodo', titulo: t('facturas.periodo'), celda: (f) => t('neg5.rango_a', { ini: f.periodoInicio, fin: f.periodoFin }) },
-              { id: 'estado', titulo: t('facturas.estado'), celda: (f) => <StatusChip tono={TONO[f.estado] ?? 'neutral'}>{rotuloEstado(f.estado, t)}</StatusChip> },
-              {
-                id: 'total', titulo: t('facturas.total'), alinear: 'der',
-                celda: (f) => (
-                  <>
-                    {mxn(f.monto)}
-                    <span className="adm-din-sub">{f.subtotal === null || f.iva === null ? t('facturas.sin_desglose_no_se') : t('neg5.cf_sub_mas_iva', { subtotal: mxn(f.subtotal), iva: mxn(f.iva) })}</span>
-                  </>
-                ),
-              },
-              {
-                id: 'pago', titulo: t('facturas.pago'),
-                celda: (f) => (f.pagadaEn
-                  ? <>{fechaMx(f.pagadaEn)}<span className="adm-din-sub">{f.referenciaBanco ? t('neg5.fa_ref_banco', { referencia: f.referenciaBanco }) : t('facturas.sin_referencia_del_banco')}</span></>
-                  : <>—<span className="adm-din-sub">{f.referencia ? t('facturas.ref_de_pago', { referencia: f.referencia }) : ''}</span></>),
-              },
-              { id: 'cfdi', titulo: 'CFDI', celda: (f) => celdaCfdi(f, t) },
-              { id: 'vr', titulo: '', alinear: 'der', celda: (f) => <BotonEnlace href={hrefVer(f.id)} variante="ghost" tamano="sm">{t('facturas.vista_rapida')}</BotonEnlace> },
-            ]}
-          />
-        </Tarjeta>
-        </>
-      )}
-    </EsqueletoTablaMaestra>
+
+      <SelectorMeses base={BASE} sp={sp} activo={ventana} t={tb} />
+      <GraficaMes
+        titulo={tb('fac.grafica')} formato={mxnEntero} idioma={idioma} t={tb} leyenda={{ barra: tb('fac.facturado'), linea: tb('fac.cobrado') }}
+        puntos={porMes && porMes.map((x) => ({ periodo: x.periodo, barra: x.facturado, linea: x.cobrado }))}
+      />
+
+      <div className="toolbar mt">
+        <Chips etiqueta={tb('comun.estado')} items={PESTANAS.map((e) => ({ href: conParams(BASE, sp, { estado: e || null, p: null, ver: null }), nombre: rotulo[e], n: cuenta(e), activo: estadoUrl === e }))} />
+        <span className="sp" />
+        <BotonCapa texto={conFechas ? tb('fac.fechas_de', { desde: filtros.desde ?? '…', hasta: filtros.hasta ?? '…' }) : tb('fac.fechas')} titulo={tb('fac.fechas_titulo')} tam="sm" variante={conFechas ? 's' : 'g'} icono="cal">
+          <form action={BASE} aria-label={t('facturas.filtrar_facturas')}>
+            {Object.entries(ocultos).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+            <div className="bo-campos">
+              <Campo etiqueta={t('facturas.periodo_desde')} name="desde" type="date" defaultValue={filtros.desde} />
+              <Campo etiqueta={t('facturas.periodo_hasta')} name="hasta" type="date" defaultValue={filtros.hasta} />
+            </div>
+            <div className="row mt">
+              <Boton type="submit" variante="p">{tb('fac.aplicar')}</Boton>
+              {conFechas ? <BotonEnlace href={conParams(BASE, sp, { desde: null, hasta: null, p: null, ver: null })} variante="g">{tb('fac.quitar_fechas')}</BotonEnlace> : null}
+            </div>
+          </form>
+        </BotonCapa>
+        <BuscadorBo base={BASE} valor={q} placeholder={tb('fac.buscar')} params={{ ...conMeses, ...(estadoUrl ? { estado: estadoUrl } : {}), ...(filtros.desde ? { desde: filtros.desde } : {}), ...(filtros.hasta ? { hasta: filtros.hasta } : {}) }} />
+      </div>
+
+      <Tarjeta variante="flush" etiqueta={t('facturas.facturas_de_la_mensualidad')}>
+        <Tabla
+          etiqueta={t('facturas.facturas_de_la_mensualidad')}
+          columnas={[
+            { titulo: tb('fac.folio') }, { titulo: t('facturas.flota') }, { titulo: t('facturas.periodo') }, { titulo: t('facturas.total'), num: true },
+            { titulo: t('facturas.estado') }, { titulo: <span className="sr">{tb('fac.acciones')}</span>, num: true },
+          ]}
+          vacio={lectura === null && !alReves ? { titulo: t('facturas.no_se_pudieron_leer'), icono: 'alert' }
+            : filtrada ? { titulo: t('facturas.ninguna_factura_con_ese'), sub: t('facturas.quita_el_filtro_o'), icono: 'invoice' }
+              : { titulo: t('facturas.aun_no_hay_facturas'), sub: tb('fac.vacio_sub'), icono: 'invoice' }}
+          filas={visibles.map((f) => ({
+            clave: f.id,
+            celdas: [
+              <b key="f">{folioDe(f)}</b>, f.tenantNombre, t('neg5.rango_a', { ini: f.periodoInicio, fin: f.periodoFin }), <b key="t">{mxnEntero(f.monto)}</b>,
+              insigniaDeFactura(estadoDeFactura(f, hoy), tb),
+              <span key="a" className="row bo-acciones">
+                <BotonEnlace href={conParams(BASE, sp, { ver: f.id })} tam="sm" variante="g">{tb('fac.detalle')}</BotonEnlace>
+                {pagable(f) ? marcarPagada(f, 'p') : null}
+              </span>,
+            ],
+          }))}
+        />
+        {filas.length > POR_PAGINA ? <PieBo base={BASE} params={sp} pagina={pagina} paginas={paginas} total={filas.length} tamano={POR_PAGINA} t={tb} /> : null}
+      </Tarjeta>
+
+      {sel ? (
+        <CajonUrl titulo={`${folioDe(sel)} · ${sel.tenantNombre}`} hrefCerrar={conParams(BASE, sp, { ver: null })} pie={pagable(sel) ? marcarPagada(sel, 'p') : undefined}>
+          <dl className="kv">
+            <dt>{t('facturas.estado')}</dt><dd>{insigniaDeFactura(estadoDeFactura(sel, hoy), tb)}</dd>
+            <dt>{t('facturas.periodo')}</dt><dd>{t('neg5.rango_a', { ini: sel.periodoInicio, fin: sel.periodoFin })}</dd>
+            <dt>{tb('fac.subtotal')}</dt><dd>{sel.subtotal === null ? sd : mxn(sel.subtotal)}</dd>
+            <dt>IVA</dt><dd>{sel.iva === null ? sd : mxn(sel.iva)}</dd>
+            <dt>{t('facturas.total')}</dt><dd><b>{mxn(sel.monto)}</b></dd>
+            <dt>{t('facturas.pago')}</dt><dd>{sel.pagadaEn ? fechaMx(sel.pagadaEn) : '—'}</dd>
+            <dt>{t('costos_facturacion.referencia_del_banco')}</dt><dd>{sel.referenciaBanco ?? '—'}</dd>
+            <dt>CFDI</dt><dd>{cfdi(sel)}</dd>
+          </dl>
+          {sel.subtotal === null || sel.iva === null ? <p className="muted sm mt">{t('facturas.sin_desglose_no_se')}</p> : null}
+        </CajonUrl>
+      ) : null}
+    </>
   );
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getT('admin_dinero');
-  return { title: t('facturas.facturas') };
+  const { t } = await getT('admin_bo');
+  return { title: t('tab.facturas') };
 }

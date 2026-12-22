@@ -1,4 +1,3 @@
-import { uniformes } from '@/app/admin/cifras-uniformes';
 import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { getResumenNegocio } from '@/lib/admin/negocio';
@@ -8,27 +7,14 @@ import { sentryActivo } from '@/lib/observability/sentry';
 import { correoConfigurado } from '@/lib/correo/enviar';
 import { hookDeCorreoConfigurado } from '@/lib/correo/auth';
 import { envHealth, faltantes } from '@/lib/env';
-import { EstadoError, FilaTarjetas, Tarjeta } from '../../ui-v2/componentes';
-import { BarList } from '../../ui-v2/graficas';
-import { observadas } from '../sello-observado';
-import { TablaBase, type ColumnaBase } from '../../ui-v2/componentes';
-import { EsqueletoTablaMaestra } from '../../ui-v2/esqueletos';
-import { TablaRenglones, type RenglonSistema } from '../renglon-sistema';
-import '../sistema.css';
-import '../resumen.css';
+import { BarrasH } from '@/app/ui-proto/graficas';
+import { EncabezadoPagina, Rejilla, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
+import { PestanasBo } from '../bo/piezas-bo';
+import { TablaServicios, type RenglonSistema } from '../bo/renglones';
+import '../bo/bo.css';
 import { getT } from '@/lib/i18n/servidor';
-import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
-import type { Idioma } from '@/lib/i18n/idioma';
 
 export const dynamic = 'force-dynamic';
-
-type Modelo = { modelo: string; n: number; costoUsd: number };
-
-const columnasModelo = (t: TSistema = T_SISTEMA_ES, idioma?: Idioma): ColumnaBase<Modelo>[] => ([
-  { id: 'modelo', titulo: t('integraciones.modelo'), principal: true, celda: (m) => m.modelo },
-  { id: 'llamadas', titulo: t('integraciones.llamadas'), alinear: 'der', celda: (m) => numero(m.n, idioma) },
-  { id: 'costo', titulo: t('integraciones.costo'), alinear: 'der', celda: (m) => usd(m.costoUsd) },
-]);
 
 /**
  * Integraciones — los conectores REALES de los que depende Likida hoy. Su estado está MEDIDO (variables de entorno y configuración de
@@ -40,6 +26,7 @@ const columnasModelo = (t: TSistema = T_SISTEMA_ES, idioma?: Idioma): ColumnaBas
  */
 export default async function IntegracionesPage() {
   const { t, idioma } = await getT('admin_sistema');
+  const { t: tb } = await getT('admin_bo');
   // A37-S05-01/S06-01: puerta propia; el layout puede no ejecutarse en una petición RSC parcial.
   await requireSuperadmin();
   // Si la lectura de costos cae, los conectores siguen en pie: solo la lista de modelos se queda sin dato (y lo dice).
@@ -49,13 +36,13 @@ export default async function IntegracionesPage() {
 
   const conectores: RenglonSistema[] = [
     {
-      titulo: t('integraciones.supabase'), marca: 'supabase', link: { href: 'https://supabase.com/dashboard', texto: t('salud_sistema.abrir_el_panel_de_supabase') },
+      titulo: t('integraciones.supabase'), link: { href: 'https://supabase.com/dashboard', texto: t('salud_sistema.abrir_el_panel_de_supabase') },
       ...(salud.supabase
         ? { tono: 'ok' as const, etiqueta: t('integraciones.llaves_completas'), detalle: t('integraciones.la_base_de_datos_y_el') }
         : { tono: 'bad' as const, etiqueta: t('integraciones.faltan_llaves'), detalle: t('integraciones.la_base_de_datos_y_el_2'), arreglo: t('salud_sistema.faltan_variables', { lista: (falta.supabase ?? []).join(', ') }) }),
     },
     {
-      titulo: t('integraciones.resend'), marca: 'resend', link: { href: 'https://resend.com/emails', texto: t('integraciones.abrir_resend') },
+      titulo: t('integraciones.resend'), link: { href: 'https://resend.com/emails', texto: t('integraciones.abrir_resend') },
       ...(correoConfigurado()
         ? { tono: 'ok' as const, etiqueta: t('salud_sistema.configurado'), detalle: t('integraciones.correo_transaccional_avisos_invitaciones_y_con') }
         : { tono: 'warn' as const, etiqueta: t('salud_sistema.sin_configurar'), detalle: t('integraciones.ningun_correo_sale_esperado_en_local'), arreglo: t('salud_sistema.faltan_resend_api_key_o_resend') }),
@@ -69,63 +56,56 @@ export default async function IntegracionesPage() {
         : { tono: 'warn' as const, etiqueta: t('integraciones.sin_secreto'), detalle: t('integraciones.si_el_enlace_esta_encendido_en'), arreglo: t('integraciones.ver_docs_correo_de_acceso') }),
     },
     {
-      titulo: t('integraciones.sentry'), marca: 'sentry', link: { href: 'https://sentry.io', texto: t('salud_sistema.abrir_sentry') },
+      titulo: t('integraciones.sentry'), link: { href: 'https://sentry.io', texto: t('salud_sistema.abrir_sentry') },
       ...(sentryActivo()
         ? { tono: 'ok' as const, etiqueta: t('integraciones.dsn_configurado'), detalle: t('integraciones.registro_de_errores_en_produccion_que') }
-        : { tono: 'bad' as const, etiqueta: t('integraciones.sin_dsn'), detalle: t('integraciones.los_errores_solo_quedan_en_el'), arreglo: t('salud_sistema.falta_el_dsn_de_sentry_en') }),
+        : { tono: 'bad' as const, etiqueta: tb('sal.sin_rastreo'), detalle: t('integraciones.los_errores_solo_quedan_en_el'), arreglo: t('salud_sistema.falta_el_dsn_de_sentry_en') }),
     },
     {
       // Desde adentro no hay nada que medir de Vercel: si esta página renderiza, Vercel ya contestó. Neutral honesto, nunca verde fijo.
-      titulo: t('integraciones.vercel'), marca: 'vercel', link: { href: 'https://vercel.com/dashboard', texto: t('salud_sistema.abrir_el_panel_de_vercel') },
+      titulo: t('integraciones.vercel'), link: { href: 'https://vercel.com/dashboard', texto: t('salud_sistema.abrir_el_panel_de_vercel') },
       tono: 'neutral', etiqueta: t('integraciones.sin_medir'), detalle: t('integraciones.hosting_y_despliegues_vercel_ya_lo'),
     },
     {
-      titulo: t('integraciones.whatsapp_business_meta'), marca: 'whatsapp', link: { href: '/admin/conversaciones', texto: t('integraciones.ir_a_whatsapp') },
+      titulo: t('integraciones.whatsapp_business_meta'), link: { href: '/admin/soporte?conversaciones=1', texto: t('integraciones.ir_a_whatsapp') },
       ...(salud.whatsapp
         ? { tono: 'ok' as const, etiqueta: t('integraciones.variables_completas'), detalle: t('integraciones.el_numero_sigue_siendo_el_de') }
         : { tono: 'bad' as const, etiqueta: t('integraciones.faltan_variables'), detalle: t('integraciones.la_conexion_con_whatsapp_no_tiene'), arreglo: t('salud_sistema.faltan_variables', { lista: (falta.whatsapp ?? []).join(', ') }) }),
     },
   ];
 
+  const modelos = r === null ? [] : [...r.porModelo].sort((a, b) => b.costoUsd - a.costoUsd);
   return (
-    <EsqueletoTablaMaestra
-      titulo={t('integraciones.integraciones')}
-      apoyo={t('f4f.integraciones_frase', { ok: conectores.filter((c) => c.tono === 'ok').length, total: conectores.length })}
-      cifras={observadas(uniformes([
-        { etiqueta: t('integraciones.kpi_atencion'), valor: conectores.filter((c) => c.tono === 'warn').length, formato: 'entero', tono: conectores.some((c) => c.tono === 'warn') ? 'warn' : undefined },
-        { etiqueta: t('integraciones.kpi_faltan'), valor: conectores.filter((c) => c.tono === 'bad').length, formato: 'entero', tono: conectores.some((c) => c.tono === 'bad') ? 'bad' : undefined },
-        r === null
-          ? { etiqueta: t('integraciones.kpi_modelos'), valor: null, estado: 'vacio' as const, mensaje: t('integraciones.no_se_pudo_leer_el_gasto') }
-          : { etiqueta: t('integraciones.kpi_modelos'), valor: r.porModelo.length, formato: 'entero' as const },
-      ]), t('a1r4.observado'))}
-    >
-      <Tarjeta entra="tarjeta" titulo={t('integraciones.conectores')}>
-        <TablaRenglones
-          renglones={conectores} etiqueta={t('integraciones.conectores')}
-          columnas={{ servicio: t('salud_sistema.col_servicio'), estado: t('salud_sistema.estado'), significa: t('salud_sistema.col_significa'), enlace: t('salud_sistema.col_enlace') }}
-          rotuloArreglo={(n) => t('salud_sistema.como_arreglar_n', { n })}
+    <>
+      <EncabezadoPagina titulo={t('integraciones.integraciones')} sub={t('f4f.integraciones_frase', { ok: conectores.filter((c) => c.tono === 'ok').length, total: conectores.length })} />
+      <PestanasBo grupo="salud" activa="/admin/integraciones" t={tb} />
+      <Tarjeta titulo={t('integraciones.conectores')} variante="flush">
+        <TablaServicios
+          renglones={conectores} etiqueta={t('integraciones.conectores')} comoArreglar={t('crons_vista.como_arreglarlo')} sinDato={tb('comun.sin_dato')}
+          columnas={{ servicio: t('salud_sistema.col_servicio'), estado: t('salud_sistema.estado'), enlace: t('salud_sistema.col_enlace') }}
         />
       </Tarjeta>
-
-      {r === null ? (
-        <EstadoError reintentar>{t('integraciones.no_se_pudo_leer_el_gasto')}</EstadoError>
-      ) : r.porModelo.length === 0 ? (
-        <Tarjeta entra="tarjeta" titulo={t('integraciones.proveedores_de_modelos_de_ia')} estado="vacio" mensaje={t('integraciones.sin_llamadas_registradas_todavia')} detalle={t('integraciones.aparecen_aqui_los_modelos_en_cuanto')} contenida />
+      {modelos.length === 0 ? (
+        <Tarjeta titulo={t('integraciones.proveedores_de_modelos_de_ia')} clase="mt">
+          {r === null
+            ? <Vacio titulo={tb('comun.no_se_pudo_leer')} sub={t('integraciones.no_se_pudo_leer_el_gasto')} icono="alert" />
+            : <Vacio titulo={t('integraciones.sin_llamadas_registradas_todavia')} sub={t('integraciones.aparecen_aqui_los_modelos_en_cuanto')} icono="brain" />}
+        </Tarjeta>
       ) : (
-        <FilaTarjetas variante="6-6" className="fin16c-arriba">
-          <Tarjeta entra="tarjeta" titulo={t('integraciones.grafica_gasto')}>
-            <BarList
-              etiqueta={t('integraciones.grafica_gasto')}
-              items={[...r.porModelo].sort((a, b) => b.costoUsd - a.costoUsd).slice(0, 6).map((m) => ({ clave: m.modelo, etiqueta: m.modelo, valor: m.costoUsd, texto: usd(m.costoUsd), nota: t('integraciones.n_llamadas', { n: numero(m.n, idioma) }) }))}
+        <Rejilla cols="g2" clase="mt">
+          <Tarjeta titulo={t('integraciones.grafica_gasto')}>
+            <BarrasH filas={modelos.slice(0, 6).map((m) => ({ etiqueta: m.modelo, valor: m.costoUsd }))} formato={(v) => usd(v)} />
+          </Tarjeta>
+          <Tarjeta titulo={t('integraciones.proveedores_de_modelos_de_ia')} variante="flush">
+            <Tabla
+              etiqueta={t('integraciones.modelos_que_ya_corrieron')}
+              columnas={[{ titulo: t('integraciones.modelo') }, { titulo: t('integraciones.llamadas'), num: true }, { titulo: t('integraciones.costo'), num: true }]}
+              filas={modelos.map((m) => ({ clave: m.modelo, celdas: [m.modelo, numero(m.n, idioma), usd(m.costoUsd)] }))}
             />
           </Tarjeta>
-          <Tarjeta entra="tarjeta" titulo={t('integraciones.proveedores_de_modelos_de_ia')}>
-            <TablaBase etiqueta={t('integraciones.modelos_que_ya_corrieron')} columnas={columnasModelo(t, idioma)} filas={r.porModelo} idFila={(m) => m.modelo} densa tarjetaMovil />
-          </Tarjeta>
-        </FilaTarjetas>
+        </Rejilla>
       )}
-
-    </EsqueletoTablaMaestra>
+    </>
   );
 }
 

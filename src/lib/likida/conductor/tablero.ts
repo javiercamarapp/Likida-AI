@@ -551,6 +551,49 @@ export function filtrarPorSemaforo(t: Tablero, semaforo: Semaforo | null): Table
 }
 
 
+// ── La tabla única de Seguimiento: cada viaje con SUS excepciones, lo más urgente arriba ─────────────────────────────────────────────
+
+export interface FilaUrgencia {
+  fila: FilaTablero;
+  /** Las de este viaje, la más grave primero. Todas: la tabla enseña la principal y el cajón las lista. */
+  excepciones: Excepcion[];
+}
+
+const ORDEN_URGENCIA: Record<Semaforo, number> = { sin_reporte: 0, atrasado: 1, sin_ancla: 2, a_tiempo: 3, completo: 4 };
+
+/** Un hueco de la FLOTA (no hay a quién escalar) no es una excepción del viaje al que `armarTablero` la colgó: sale en `faltantesDelTablero`. */
+const esDeLaFlota = (e: Excepcion): boolean => e.tipo === 'sin_a_quien_escalar';
+
+/**
+ * Funde la cola de excepciones en la lista de viajes. Orden: la excepción más grave, luego el semáforo, luego lo que más lleva vencido.
+ * Puro y sin pérdida: cada excepción de viaje sale en exactamente una fila (toda excepción nace de un viaje listado).
+ */
+export function filasPorUrgencia(t: Pick<Tablero, 'filas' | 'excepciones'>): FilaUrgencia[] {
+  const porViaje = new Map<string, Excepcion[]>();
+  for (const e of t.excepciones) if (!esDeLaFlota(e)) porViaje.set(e.viajeId, [...(porViaje.get(e.viajeId) ?? []), e]);
+  return t.filas
+    .map((fila): FilaUrgencia => ({ fila, excepciones: (porViaje.get(fila.viaje.id) ?? []).sort((a, b) => b.gravedad - a.gravedad) }))
+    .sort((a, b) => (b.excepciones[0]?.gravedad ?? 0) - (a.excepciones[0]?.gravedad ?? 0)
+      || ORDEN_URGENCIA[a.fila.semaforo] - ORDEN_URGENCIA[b.fila.semaforo]
+      || (b.fila.minutosVencido ?? -1e9) - (a.fila.minutosVencido ?? -1e9));
+}
+
+export interface FaltantesTablero {
+  /** Operadores distintos, con viaje listado, a los que no se les puede escribir. */
+  sinTelefono: string[];
+  /** Un texto por cada nivel de escalamiento sin contacto (patio y nivel). */
+  sinEscalar: string[];
+}
+
+/** Lo que falta en la flota y se repetía en cada viaje: se cuenta una vez, arriba. */
+export function faltantesDelTablero(t: Pick<Tablero, 'filas' | 'excepciones'>): FaltantesTablero {
+  const operadores = new Map<string, string>();
+  for (const { viaje } of t.filas) {
+    if (viaje.operadorSinTelefono === true) operadores.set(viaje.operadorId ?? viaje.id, viaje.operadorNombre ?? viaje.folio ?? 'Sin nombre');
+  }
+  return { sinTelefono: [...operadores.values()], sinEscalar: [...new Set(t.excepciones.filter(esDeLaFlota).map((e) => e.texto))] };
+}
+
 // ── «Sin señal de vida»: la cadena de cada episodio, lista para pintar ────────────────────────────────────────────────────────────
 
 export interface EpisodioVista {

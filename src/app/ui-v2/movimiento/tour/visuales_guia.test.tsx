@@ -2,15 +2,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { BannerCelebracion } from './banner-celebracion';
 import { CheckDibujado } from './check-dibujado';
 import { CursorGesto } from './cursor-gesto';
 import { EtiquetaObjetivo } from './etiqueta-objetivo';
 import { EstadoDelPaso, GloboTour } from './globo';
 import { Ilustracion, NOMBRES_ILU } from './ilustraciones';
-import { ProgresoGuia } from './progreso-guia';
 import type { EstadoEspera, Instantanea, PasoTour } from './tipos';
-import { VacioGuiado } from './vacio-guiado';
 
 const CSS = readFileSync(join(__dirname, '..', '..', 'onboarding.css'), 'utf8');
 const html = (n: React.ReactElement) => renderToStaticMarkup(n);
@@ -30,31 +27,6 @@ describe('piezas visuales de la guía', () => {
     expect(html(<EtiquetaObjetivo texto="Probar" estado="accion" />)).toContain('Haz clic aquí: Probar');
     expect(html(<EtiquetaObjetivo texto="Probar" estado="aqui" />)).toContain('Aquí: Probar');
     expect(html(<EtiquetaObjetivo texto="Probar" estado="hecho" />)).toContain('Hecho');
-  });
-
-  it('el anillo de avance es una barra de progreso con valor y nombre, y no se pasa de su total', () => {
-    const h = html(<ProgresoGuia hechos={9} total={6} />);
-    expect(h).toContain('role="progressbar"');
-    expect(h).toContain('aria-valuenow="6"');
-    expect(h).toContain('aria-valuemax="6"');
-    expect(h).toContain('aria-label="Avance de la guía"');
-    expect(html(<ProgresoGuia hechos={-2} total={0} />)).toContain('aria-valuenow="0"');
-    expect(html(<ProgresoGuia hechos={3} total={6} />)).toContain('stroke-dasharray="50 50"');
-  });
-
-  it('el aviso de logro siempre es visible con texto y se cierra con un botón nombrado', () => {
-    const h = html(<BannerCelebracion titulo="Conectaste tu sistema" texto="Ya llegan tus viajes." onCerrar={noop} />);
-    expect(h).toContain('role="status"');
-    expect(h).toContain('Conectaste tu sistema');
-    expect(h).toContain('aria-label="Cerrar aviso"');
-    expect(html(<BannerCelebracion titulo="Listo" />)).not.toContain('Cerrar aviso');
-  });
-
-  it('el vacío guiado enseña los pasos en orden', () => {
-    const h = html(<VacioGuiado titulo="Aún no hay viajes" texto="Se llenan al conectar tu sistema." pasos={['Conecta tu sistema', 'Pide 20 bitácoras']} />);
-    expect(h).toContain('<ol');
-    expect(h.indexOf('Conecta tu sistema')).toBeLessThan(h.indexOf('Pide 20 bitácoras'));
-    expect(html(<VacioGuiado titulo="x" texto="y" pasos={[]} />)).not.toContain('<ol');
   });
 
   it('cada ilustración dibuja algo y las nuevas están en el catálogo', () => {
@@ -98,7 +70,7 @@ describe('estado del paso en la tarjeta', () => {
 });
 
 describe('onboarding.css · nuevas piezas', () => {
-  it('el cursor, la marca de hecho y el anillo solo se mueven bajo no-preference; sin él quedan en su estado final', () => {
+  it('el cursor y la marca de hecho solo se mueven bajo no-preference; sin él quedan en su estado final', () => {
     const fuera = CSS.replace(/@media \(prefers-reduced-motion: no-preference\)\s*\{[\s\S]*$/, '');
     expect(fuera).not.toMatch(/animation\s*:/);
     expect(fuera).not.toMatch(/transition\s*:/);
@@ -111,9 +83,9 @@ describe('onboarding.css · nuevas piezas', () => {
   });
   it('el alto contraste forzado cubre las piezas nuevas y el móvil da objetivos de 44 px', () => {
     const forzado = CSS.slice(CSS.indexOf('@media (forced-colors: active)'));
-    for (const c of ['.rv-onb-check', '.rv-onb-anillo__valor', '.rv-onb-cursor__flecha', '.rv-onb-celebra', '.rv-onb-vacio']) expect(forzado).toContain(c);
+    for (const c of ['.rv-onb-check', '.rv-onb-cursor__flecha', '.rv-onb__estado']) expect(forzado).toContain(c);
     const movil = CSS.slice(CSS.indexOf('@media (max-width: 767px)'));
-    expect(movil).toMatch(/\.rv-onb-celebra \.rv-btn[\s\S]*min-height: 44px/);
+    expect(movil).toMatch(/\.rv-onb__estado \.rv-onb__enlace \{ min-height: 44px/);
   });
   it('solo usa los tokens del sistema: ningún color suelto nuevo en las piezas', () => {
     const bloque = CSS.slice(CSS.indexOf('/* ── Pasos que piden hacer algo'), CSS.indexOf('/* ── Alto contraste forzado'));

@@ -1,3 +1,4 @@
+import { ahoraMs } from '@/lib/saludo';
 import { redirect } from 'next/navigation';
 import { supabaseServer } from '@/lib/supabase/server';
 import {
@@ -16,17 +17,20 @@ import {
 } from '@/lib/mcp/sesiones';
 import AvatarUploader from '../../admin/mi-perfil/avatar-uploader';
 import { sufijoTenant } from '../sufijo';
-import { TablaClientesMcp } from '../sesiones-mcp/vista';
 import type { Metadata } from 'next';
-import { Aviso, Boton, BotonEnlace, CampoTexto } from '@/app/ui-v2/componentes';
-import { EsqueletoConfiguracion, FilaConfig } from '@/app/ui-v2/esqueletos';
-import '../filas-ctl.css';
-import './mi-perfil.css';
+import { Boton, BotonEnlace, EncabezadoPagina, Insignia, Pestanas, Pila, Rejilla, SinDato, Tabla, Tarjeta } from '@/app/ui-proto/piezas';
+import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
+import { BotonConfirmar } from '@/app/admin/ui/confirmar';
+import { Casillas } from '../../login/casillas';
+import { BotonModal, CampoIdioma, ModalDeRuta } from './piezas-perfil';
+import { pestanasPerfil } from './pestanas';
+import { fechaHoraMx, fechaMx } from '@/lib/formato';
+import '../cuenta.css';
 import { getT } from '@/lib/i18n/servidor';
 import { rico } from '@/lib/i18n/rico';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('resto');
-  return { title: t('cfg.mi_perfil') };
+  return { title: t('cta.pf.titulo') };
 }
 
 export const dynamic = 'force-dynamic';
@@ -106,7 +110,7 @@ export default async function MiPerfilFlota({
 }: {
   searchParams: Promise<{ ok?: string; error?: string; tenant?: string; vista?: string; rol?: string; mfa?: string; exige?: string }>;
 }) {
-  const { t } = await getT('resto');
+  const { t, idioma } = await getT('resto');
   const s = await requireSessionTenant('/dashboard/mi-perfil');
   // El gate que faltaba (16-ago-2026): era la ÚNICA página del panel sin
   // puedeVerRuta — el sidebar la escondía y la URL abría. Con RUTAS_TODO_ROL
@@ -213,7 +217,7 @@ export default async function MiPerfilFlota({
     // se guardó.
     // `?t=` revienta el caché: la ruta pública no cambia entre subidas.
     const { error: errUpdate } = await admin.from('app_user')
-      .update({ avatar_url: `${pub.publicUrl}?t=${Date.now()}` }).eq('id', userId);
+      .update({ avatar_url: `${pub.publicUrl}?t=${ahoraMs()}` }).eq('id', userId);
     if (errUpdate) redirect(volverAMiPerfil(sufijo, 'error=avatar'));
     // A37-S19-06: el bucket es PÚBLICO y la ruta lleva la extensión; al cambiar de
     // formato la foto anterior (dato personal) seguía con URL estable. Se borran
@@ -357,118 +361,130 @@ export default async function MiPerfilFlota({
     sp.exige === 'inscribir' || sp.exige === 'retar' || sp.exige === 'no_verificable' || sp.exige === 'factor_no_autorizado' || sp.exige === 'factor_reciente'
       ? sp.exige : null;
 
+  const avisos: Array<{ ok: true; mensaje: string } | { ok: false; error: string }> = [];
+  if (sp.ok && OK[sp.ok]) avisos.push({ ok: true, mensaje: OK[sp.ok] });
+  // SEG-3 (auditoría 24): por qué te rebotaron aquí. Con `LIKIDA_SUPERADMIN_MFA=obligatorio`, la puerta de /admin y la de /dashboard mandan al
+  // superadmin sin segundo factor a esta pantalla (guard.ts); sin este aviso el rebote sería un misterio.
+  if (exigencia) avisos.push({ ok: false, error: exigencia === 'factor_reciente' ? MSG_FACTOR_RECIENTE : MSG_MFA_SUPERADMIN[exigencia] });
+  if (sp.error && ERROR[sp.error]) avisos.push({ ok: false, error: ERROR[sp.error] });
+
   return (
-    <EsqueletoConfiguracion
-      titulo={t('cfg.mi_perfil')} apoyo={t('cfg.tu_foto_nombre_y_correo_y')}
-      avisos={(
-        <>
-          {sp.ok && OK[sp.ok] && <Aviso tono="ok">{OK[sp.ok]}</Aviso>}
-          {/* SEG-3 (auditoría 24): por qué te rebotaron aquí. Con `LIKIDA_SUPERADMIN_MFA=obligatorio`, la puerta de /admin y la de /dashboard mandan al superadmin sin segundo factor a esta pantalla (guard.ts); sin este aviso el rebote sería un misterio. */}
-          {exigencia && <Aviso tono="error">{exigencia === 'factor_reciente' ? MSG_FACTOR_RECIENTE : MSG_MFA_SUPERADMIN[exigencia]}</Aviso>}
-          {sp.error && ERROR[sp.error] && <Aviso tono="error">{ERROR[sp.error]}</Aviso>}
-        </>
-      )}
-      secciones={[
-        {
-          id: 'perfil', titulo: t('cfg.tu_perfil'),
-          contenido: (
-            <div className="rv-mp__pila">
-              <AvatarUploader nombre={s.nombre ?? 'Tú'} avatarUrl={s.avatarUrl} accion={subirAvatar} />
-
-              {/* Filas rótulo-control (Rovaq CF): rótulo y ayuda a la izquierda, el campo a la derecha, y la acción de la sección en su pie. */}
-              <form action={actualizarNombre} className="rv-mp__forma">
-                <CampoTexto className="rv-fila-c" etiqueta={t('llaves.nombre')} id="perfil-nombre" name="nombre" defaultValue={s.nombre ?? ''} required maxLength={80}
-                  ayuda={t('cfg.es_el_nombre_con_el_que')} />
-                <div className="rv-fila-pie"><Boton type="submit" variante="primary" tamano="sm">{t('cfg.guardar_nombre')}</Boton></div>
-              </form>
-
-              <div className="rv-mp__datos">
-                <FilaConfig rotulo={t('cfg.correo')}>
-                  <span className="rv-mp__valor">{correoFalloLectura ? t('cfg.no_se_pudo_leer') : (fila?.email as string) ?? '—'}</span>
-                </FilaConfig>
-                <FilaConfig rotulo="Rol">
-                  <span className="rv-mp__valor">{ROL_LABEL[s.rol as RolAppUser] ?? s.rol}</span>
-                </FilaConfig>
+    <>
+      <EncabezadoPagina titulo={t('cta.pf.titulo')} sub={t('cta.pf.sub')} />
+      <Pestanas etiqueta={t('cta.pf.secciones')} items={pestanasPerfil(t, s.rol, sufijo, '/dashboard/mi-perfil')} />
+      {avisos.map((a, i) => <div key={i} className="cta-aviso"><AvisoResultado estado={a} /></div>)}
+      <Rejilla cols="g2">
+        <Pila>
+          <Tarjeta id="perfil" titulo={t('cta.pf.datos')}>
+            <AvatarUploader nombre={s.nombre ?? t('cta.pf.tu')} avatarUrl={s.avatarUrl} accion={subirAvatar} />
+            <form action={actualizarNombre}>
+              <div className="frow">
+                <div className="fld">
+                  <label htmlFor="perfil-nombre">{t('llaves.nombre')}</label>
+                  <input className="inp" id="perfil-nombre" name="nombre" defaultValue={s.nombre ?? ''} required maxLength={80} autoComplete="name" />
+                </div>
+                <CampoIdioma actual={idioma} etiqueta={t('cta.pf.idioma')} fallo={t('cta.pf.idioma_fallo')} />
               </div>
-              <p className="rv-mp__nota">{t('cfg.correo_y_rol_no_se_editan')}</p>
+              <div className="fld">
+                <label htmlFor="perfil-correo">{t('cta.pf.correo')}</label>
+                <input className="inp" id="perfil-correo" value={correoFalloLectura ? t('cfg.no_se_pudo_leer') : (fila?.email as string) ?? t('cta.sin_dato')} disabled readOnly />
+              </div>
+              <div className="row">
+                <Boton type="submit" variante="p">{t('cta.pf.guardar')}</Boton>
+                <span className="muted sm">{t('cta.pf.rol', { rol: ROL_LABEL[s.rol as RolAppUser] ?? s.rol })}</span>
+              </div>
+            </form>
+          </Tarjeta>
+        </Pila>
+        <Pila>
+          {/* Segundo factor TOTP. La política es incremental: activarlo es OPTAR por que las acciones sensibles exijan el código (lib/auth/mfa.ts). */}
+          <Tarjeta id="mfa" titulo={t('cta.pf.dos')}>
+            {/* Rótulo estable para lectores de pantalla y para las pruebas de navegador (`pruebas-navegador/apoyo/mfa.ts`). */}
+            <h4 className="cta-sr">{t('cfg.seguridad_segundo_factor')}</h4>
+            <div className="row cta-fijo">
+              <span className="sp"><b>{t('cta.pf.app')}</b><div className="muted">{t('cta.pf.app_sub')}</div></span>
+              {mfa.legible === false ? <SinDato texto={t('cta.sin_dato')} />
+                : <Insignia tono={mfa.inscrito ? 'ok' : 'alerta'}>{mfa.inscrito ? t('cta.eq.dos_activa') : t('cta.eq.dos_sin')}</Insignia>}
             </div>
-          ),
-        },
-        {
-          // SEGURIDAD: segundo factor TOTP (fase 7 enterprise). La política es incremental: inscribirlo es OPTAR por que las acciones sensibles exijan AAL2 (lib/auth/mfa.ts).
-          id: 'mfa', titulo: t('cfg.seguridad_segundo_factor'),
-          estado: { texto: mfa.inscrito ? t('e26.perfil_mfa_activo') : t('e26.perfil_mfa_inactivo'), tono: mfa.inscrito ? 'ok' : 'neutral' },
-          contenido: mfa.inscrito ? (
-            <div className="rv-mp__pila">
-              <p className="rv-mp__texto">{t('cfg.activo_las_acciones_sensibles_exigen_el')}</p>
-              <form action={verificarMfa} className="rv-mp__linea">
-                <input type="hidden" name="factorId" value={mfa.factorId ?? ''} />
-                <CampoTexto etiqueta={t('cfg.codigo_de_6_digitos')} etiquetaOculta name="codigo" inputMode="numeric" pattern="\d{6}" maxLength={6} placeholder="000000" required
-                  className="rv-mp__codigo" claseControl="tabular" />
-                <Boton type="submit">{t('cfg.verificar_sesion')}</Boton>
-              </form>
-              <form action={quitarMfa} className="rv-mp__linea">
-                <input type="hidden" name="factorId" value={mfa.factorId ?? ''} />
-                <CampoTexto etiqueta={t('cfg.codigo_para_quitar_el_factor')} etiquetaOculta name="codigo" inputMode="numeric" pattern="\d{6}" maxLength={6} placeholder={t('cfg.codigo')} required
-                  className="rv-mp__codigo-corto" claseControl="tabular" />
-                <Boton type="submit" variante="danger" tamano="sm">{t('cfg.quitar_el_factor_exige_el_codigo')}</Boton>
-              </form>
-            </div>
-          ) : qr ? (
-            <div className="rv-mp__pila">
-              <p className="rv-mp__texto">{t('cfg.escanea_el_codigo_con_tu_app')}</p>
-              {/* El SVG lo genera Supabase en el enroll — sin librerías. */}
-              <img src={qr.svg} alt={t('cfg.codigo_qr_del_segundo_factor')} width={168} height={168} className="rv-mp__qr" />
-              <p className="rv-mp__nota">{t('cfg.si_no_puedes_escanear')}{' '}{qr.secreto}</p>
-              <form action={verificarMfa} className="rv-mp__linea">
-                <input type="hidden" name="factorId" value={qr.factorId} />
-                <CampoTexto etiqueta={t('cfg.codigo_de_6_digitos')} etiquetaOculta name="codigo" inputMode="numeric" pattern="\d{6}" maxLength={6} placeholder="000000" required
-                  className="rv-mp__codigo" claseControl="tabular" />
-                <Boton type="submit" variante="primary">{t('cfg.activar')}</Boton>
-              </form>
-            </div>
-          ) : primerFactorBloqueado ? (
-            <div className="rv-mp__pila">
-              <Aviso tono="warn">{MSG_PRIMER_FACTOR_SUPERADMIN}</Aviso>
-            </div>
-          ) : (
-            <div className="rv-mp__pila">
-              <p className="rv-mp__texto">{t('cfg.un_codigo_de_tu_telefono_ademas')}</p>
-              <div><BotonEnlace href={volverAMiPerfil(sufijo, 'mfa=inscribir')} tamano="sm">{t('cfg.activar_segundo_factor')}</BotonEnlace></div>
-            </div>
-          ),
-        },
-        {
-          // SEGURIDAD: sesiones activas (FASE 1 · SEG-SESIONES). Cierra TODAS mis sesiones a la vez, en cualquier dispositivo — no solo esta pestaña.
-          id: 'sesiones', titulo: t('cfg.seguridad_sesiones_activas'),
-          contenido: (
-            <div className="rv-mp__pila">
-              <p className="rv-mp__texto">{t('cfg.si_crees_que_alguien_mas_entro')}</p>
-              <form action={cerrarTodasMisSesiones}>
-                <Boton type="submit" variante="danger" tamano="sm">{t('cfg.cerrar_sesion_en_todos_los_dispositivos')}</Boton>
-              </form>
-            </div>
-          ),
-        },
-        ...(conMcp ? [{
-            // SEGURIDAD: mis clientes MCP (H3, 29-ago-2026). Lo que Claude o ChatGPT pueden leer de la flota EN MI NOMBRE; vive junto al segundo factor porque es la misma pregunta: ¿qué puede entrar a mi cuenta hoy?
-            id: 'mcp', titulo: t('cfg.seguridad_clientes_mcp_conectados'),
-            contenido: mcp === null ? (
-              <p className="rv-mp__texto" data-tono="bad">{t('cfg.no_pude_leer_tus_conexiones_mcp')}</p>
-            ) : mcp.length === 0 ? (
-              <p className="rv-mp__texto">{t('cfg.no_tienes_ningun_cliente_mcp_conectado')}</p>
-            ) : (
-              <div className="rv-mp__pila rv-cfg-ancha">
-                <p className="rv-mp__texto">{rico(t('cfg.estos_clientes_strong_leen_strong_nunca'), { strong: (c) => <strong>{c}</strong> })}</p>
-                <TablaClientesMcp t={t} clientes={mcp} />
-                <form action={cortarMisSesionesMcp}>
-                  {/* Lo que la función de la 0265 hace, dicho tal cual: corta TODOS, no uno. Un rótulo más fino prometería una precisión que la revocación por usuario no tiene. */}
-                  <Boton type="submit" variante="danger" tamano="sm">{mcp.length === 1 ? t('cfg.cortar_este_acceso_no_hay_deshacer') : t('cfg.cortar_los_n_accesos_no_hay', { n: mcp.length })}</Boton>
+            {mfa.inscrito ? (
+              <>
+                <form action={verificarMfa} className="cta-codigo">
+                  <input type="hidden" name="factorId" value={mfa.factorId ?? ''} />
+                  <div className="fld"><label htmlFor="mfa-verificar">{t('cfg.codigo_de_6_digitos')}</label><Casillas id="mfa-verificar" /></div>
+                  <Boton type="submit">{t('cfg.verificar_sesion')}</Boton>
                 </form>
+                <div className="row cta-arriba">
+                  <BotonModal etiqueta={t('cta.pf.desactivar')} titulo={t('cta.pf.desactivar_titulo')}>
+                    <form action={quitarMfa}>
+                      <input type="hidden" name="factorId" value={mfa.factorId ?? ''} />
+                      <p className="cta-ficha">{t('cta.pf.desactivar_desc')}</p>
+                      <div className="fld"><label htmlFor="mfa-quitar">{t('cfg.codigo_de_6_digitos')}</label><Casillas id="mfa-quitar" /></div>
+                      <div className="cta-pie"><Boton type="submit" variante="d">{t('cta.pf.desactivar_si')}</Boton></div>
+                    </form>
+                  </BotonModal>
+                </div>
+              </>
+            ) : primerFactorBloqueado ? (
+              <div className="cta-arriba"><AvisoResultado estado={{ ok: false, error: MSG_PRIMER_FACTOR_SUPERADMIN }} /></div>
+            ) : (
+              <div className="row cta-arriba">
+                <BotonEnlace href={volverAMiPerfil(sufijo, 'mfa=inscribir')} variante="p">
+                  {t('cta.pf.activar')}<span className="cta-sr">{` ${t('cta.pf.activar_resto')}`}</span>
+                </BotonEnlace>
               </div>
-            ),
-          }] : []),
-      ]}
-    />
+            )}
+            {qr ? (
+              <ModalDeRuta titulo={t('cta.pf.activar_titulo')} volver={`/dashboard/mi-perfil${sufijo}`}>
+                <div className="cta-qr">
+                  {/* El SVG lo genera Supabase en el enroll, sin librerías. */}
+                  <img src={qr.svg} alt={t('cfg.codigo_qr_del_segundo_factor')} width={150} height={150} />
+                  <div>
+                    <b>1.</b> {t('cta.pf.paso1')}<br /><b>2.</b> {t('cta.pf.paso2')}<br /><b>3.</b> {t('cta.pf.paso3')}
+                    <form action={verificarMfa} className="cta-codigo">
+                      <input type="hidden" name="factorId" value={qr.factorId} />
+                      <div className="fld"><label htmlFor="mfa-alta">{t('cfg.codigo_de_6_digitos')}</label><Casillas id="mfa-alta" enfocar /></div>
+                      <div className="cta-pie"><Boton type="submit" variante="p">{t('cfg.activar')}</Boton></div>
+                    </form>
+                  </div>
+                </div>
+                <p className="muted sm cta-secreto">{t('cfg.si_no_puedes_escanear')}{' '}{qr.secreto}</p>
+              </ModalDeRuta>
+            ) : null}
+          </Tarjeta>
+
+          {/* Cierra TODAS mis sesiones a la vez, en cualquier dispositivo, no solo esta pestaña. */}
+          <Tarjeta id="sesiones" titulo={t('cta.pf.sesiones')}>
+            <p className="muted">{t('cta.pf.sesiones_desc')}</p>
+            <form action={cerrarTodasMisSesiones} className="row cta-arriba">
+              <BotonConfirmar etiqueta={t('cta.pf.cerrar_todas')} tono="normal" className="btn btn-s" titulo={t('cta.pf.cerrar_todas')}
+                descripcion={t('cta.pf.cerrar_desc')} etiquetaConfirmar={t('cta.eq.sesiones_si')} />
+            </form>
+          </Tarjeta>
+        </Pila>
+      </Rejilla>
+
+      {conMcp ? (
+        // Solo superadmin (H3, 29-ago-2026): lo que Claude o ChatGPT pueden leer de la flota EN MI NOMBRE.
+        <div className="mt">
+          <Tarjeta id="mcp" titulo={t('cta.pf.mcp')}>
+            {mcp === null ? <p>{t('cfg.no_pude_leer_tus_conexiones_mcp')}</p> : mcp.length === 0 ? <p className="muted">{t('cfg.no_tienes_ningun_cliente_mcp_conectado')}</p> : (
+              <>
+                <p className="cta-ficha">{rico(t('cfg.estos_clientes_strong_leen_strong_nunca'), { strong: (c) => <strong>{c}</strong> })}</p>
+                <Tabla etiqueta={t('cfg.sesiones_mcp_conectadas')}
+                  columnas={[{ titulo: t('cfg.cliente') }, { titulo: t('cfg.conectado') }, { titulo: t('llaves.ultimo_uso') }, { titulo: t('llaves.vence') }]}
+                  filas={mcp.map((c) => ({ clave: c.familia, celdas: [
+                    c.cliente ?? t('cta.pf.mcp_sin_nombre'), fechaMx(c.otorgadoEn, idioma),
+                    c.ultimoUsoEn === null ? t('cta.pf.nunca') : fechaHoraMx(c.ultimoUsoEn, idioma), fechaHoraMx(c.expiraEn, idioma),
+                  ] }))} />
+                <form action={cortarMisSesionesMcp} className="row cta-arriba">
+                  {/* La función de la 0265 corta TODOS, no uno: el rótulo lo dice tal cual. */}
+                  <Boton type="submit" variante="d">{mcp.length === 1 ? t('cfg.cortar_este_acceso_no_hay_deshacer') : t('cfg.cortar_los_n_accesos_no_hay', { n: mcp.length })}</Boton>
+                </form>
+              </>
+            )}
+          </Tarjeta>
+        </div>
+      ) : null}
+    </>
   );
 }

@@ -79,11 +79,11 @@ export const ROTULOS_ROL: Record<string, RotuloRol> = {
   },
   contador: {
     nombre: 'Contador',
-    detalle: 'Ve el dinero y lo fiscal — facturación, cobranza, clientes y tarifas — y puede exportar. No despacha viajes.',
+    detalle: 'Ve el dinero y lo fiscal (facturación, cobranza, clientes y tarifas) y puede exportar. No despacha viajes.',
   },
   encargado: {
     nombre: 'Jefe de tráfico',
-    detalle: 'Despacha y da seguimiento: viajes, mapa y patios; da de alta, corrige y da de baja operadores, unidades y jornadas (solo los de su patio si tiene uno asignado). No ve un peso — ni tarifas, ni facturación, ni rentabilidad.',
+    detalle: 'Despacha y da seguimiento: viajes, mapa y patios; da de alta, corrige y da de baja operadores, unidades y jornadas (solo los de su patio si tiene uno asignado). No ve un peso: ni tarifas, ni facturación, ni rentabilidad.',
   },
   nomina: {
     nombre: 'Nómina y RH',
@@ -95,11 +95,11 @@ export const ROTULOS_ROL: Record<string, RotuloRol> = {
   },
   captura_cp: {
     nombre: 'Carta Porte',
-    detalle: 'Solo Carta Porte: borradores, viajes, documentos de clientes, catálogo y timbrado. Nada más del panel.',
+    detalle: 'Solo Carta Porte: borradores, viajes, documentos de clientes y catálogo. Nada más del panel.',
   },
   servicio_cliente: {
     nombre: 'Servicio al cliente',
-    detalle: 'Solo Servicio al cliente (Vigía): bandeja, avisos e histórico; aprueba y envía respuestas a clientes. Nada más del panel.',
+    detalle: 'Solo Servicio al cliente: bandeja, avisos e histórico; aprueba y envía respuestas a clientes. Nada más del panel.',
   },
   monitoreo: {
     nombre: 'Apoyo a conductores',
@@ -115,11 +115,11 @@ export const ROTULOS_ROL: Record<string, RotuloRol> = {
   },
   superadmin: {
     nombre: 'Superadmin',
-    detalle: 'Personal de Likida — no pertenece a la flota.',
+    detalle: 'Personal de Likida: no pertenece a la flota.',
   },
   vendedor: {
     nombre: 'Vendedor',
-    detalle: 'Personal de ventas de Likida — su panel es /vendedor, no este.',
+    detalle: 'Personal de ventas de Likida: su panel es /vendedor, no este.',
   },
 };
 

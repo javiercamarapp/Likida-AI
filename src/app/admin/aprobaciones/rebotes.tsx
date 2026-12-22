@@ -3,9 +3,7 @@ import { fechaHoraMx } from '@/lib/formato';
 // tiene que poder renderizarse en una prueba sin base — mismo criterio que
 // `unidades/forma.tsx` con `operacion.ts`.
 import type { PiezaEnCola, CorreoSuprimido } from '@/lib/likida/agentes/cola';
-import { Tarjeta } from '../../ui-v2/componentes/tarjeta';
-import { StatusChip } from '../../ui-v2/componentes/status-chip';
-import '../bandeja.css';
+import { FilaLista, Insignia, Lista, Vacio } from '@/app/ui-proto/piezas';
 
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { trAdminInicioEs } from '@/lib/i18n/tr_admin';
@@ -25,61 +23,36 @@ export function RebotesYBajas({ rebotes, suprimidos, t = trAdminInicioEs }: {
   suprimidos: CorreoSuprimido[] | null; t?: TrDe<'admin_inicio'>;
 }) {
   return (
-    <Tarjeta titulo={rebotes !== null ? t('aprobaciones_rebotes.rebotes_quejas_y_bajas', { length: rebotes.length }) : t('aprobaciones_rebotes.rebotes_quejas_y_bajas_2')}>
-      <p className="bj-nota">
-        
-        {t('aprobaciones_rebotes.lo_que_el_proveedor')}
-      </p>
-
+    <>
+      <p className="muted mb">{t('aprobaciones_rebotes.lo_que_el_proveedor')}</p>
       {rebotes === null ? (
-        <p className="bj-item__aviso" role="alert">
-          
-          {t('aprobaciones_rebotes.no_se_pudieron_leer')}
-        </p>
+        <Vacio icono="alert" titulo={t('aprobaciones_rebotes.no_se_pudieron_leer')} />
       ) : rebotes.length === 0 ? (
-        <p className="bj-nota">
-          
-          {t('aprobaciones_rebotes.ninguna_pieza_enviada_ha')}
-        </p>
+        <Vacio icono="mail" titulo={t('aprobaciones_rebotes.ninguna_pieza_enviada_ha')} />
       ) : (
-        <ul className="bj-lista">
+        <Lista>
+          {/* Queja de spam y rebote NO son lo mismo y no se funden: el rebote suele ser una dirección muerta; la queja es una persona que
+              marcó el correo, y esa pesa mucho más. */}
           {rebotes.map((p) => (
-            <li key={p.id}>
-              {/* Queja de spam y rebote NO son lo mismo y no se funden: el rebote suele ser una dirección muerta; la queja es una
-                  persona que marcó el correo, y esa pesa mucho más. */}
-              <StatusChip tono="bad">{p.entregaEstado === 'queja' ? t('aprobaciones_rebotes.queja_de_spam') : t('aprobaciones_rebotes.reboto')}</StatusChip>
-              <span className="bj-lista__texto">{p.prospectoCorreo ?? p.titulo}</span>
-              {p.prospectoEmpresa && <span className="bj-lista__apoyo">{p.prospectoEmpresa}</span>}
-              {p.entregaEventoEn && <span className="bj-lista__apoyo">{fechaHoraMx(p.entregaEventoEn)}</span>}
-            </li>
+            <FilaLista
+              key={p.id} icono="mail" titulo={p.prospectoCorreo ?? p.titulo}
+              sub={[p.prospectoEmpresa, p.entregaEventoEn ? fechaHoraMx(p.entregaEventoEn) : null].filter(Boolean).join(' · ')}
+              fin={<Insignia tono="critico">{p.entregaEstado === 'queja' ? t('aprobaciones_rebotes.queja_de_spam') : t('aprobaciones_rebotes.reboto')}</Insignia>}
+            />
           ))}
-        </ul>
+        </Lista>
       )}
 
-      <p className="bj-item__titulo">{t('aprobaciones_rebotes.lista_de_bajas_a')}</p>
+      <h3 className="mt mb">{t('aprobaciones_rebotes.lista_de_bajas_a')}</h3>
       {suprimidos === null ? (
-        <p className="bj-item__aviso" role="alert">
-          
-          {t('aprobaciones_rebotes.no_se_pudo_leer')}
-        </p>
+        <Vacio icono="alert" titulo={t('aprobaciones_rebotes.no_se_pudo_leer')} />
       ) : suprimidos.length === 0 ? (
-        <p className="bj-nota">{t('aprobaciones_rebotes.nadie_en_la_lista')}</p>
+        <p className="muted">{t('aprobaciones_rebotes.nadie_en_la_lista')}</p>
       ) : (
-        <ul className="bj-lista">
-          {suprimidos.map((s) => (
-            <li key={s.correo}>
-              <span className="bj-lista__texto">{s.correo}</span>
-              <span className="bj-lista__apoyo">{s.motivo}</span>
-              <span className="bj-lista__apoyo">{fechaHoraMx(s.creadoEn)}</span>
-            </li>
-          ))}
-        </ul>
+        <Lista>{suprimidos.map((s) => <FilaLista key={s.correo} icono="ban" titulo={s.correo} sub={`${s.motivo} · ${fechaHoraMx(s.creadoEn)}`} />)}</Lista>
       )}
-      <p className="bj-nota">
-        
-        {t('aprobaciones_rebotes.aqui_no_hay_boton')}
-      </p>
-    </Tarjeta>
+      <p className="muted sm mt">{t('aprobaciones_rebotes.aqui_no_hay_boton')}</p>
+    </>
   );
 }
 

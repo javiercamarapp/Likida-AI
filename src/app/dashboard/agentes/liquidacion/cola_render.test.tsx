@@ -42,7 +42,7 @@ const pintar = async (
 describe('rotuloCola — «N de M» con la M contada por la base', () => {
   it('con más de las que caben en la página, dice cuántas de cuántas y en qué orden', () => {
     expect(rotuloCola(pagina([fila(1)], 340, 'cur'), SIN_FILTROS))
-      .toBe('1 de 340 — esperan firma, las que más llevan esperando primero');
+      .toBe('1 de 340 · esperan firma, las que más llevan esperando primero');
   });
 
   it('cuando la página ES la cola entera, no finge que falta algo', () => {
@@ -112,9 +112,10 @@ describe('SeccionCola', () => {
     expect(html).not.toContain('Limpiar');
   });
 
-  it('los filtros van en un <form method="get"> con el contexto de la sesión', async () => {
+  it('los filtros van en un formulario GET (el método por omisión) con el contexto de la sesión', async () => {
     const html = await pintar(pagina([fila(1)], 1));
-    expect(html).toContain('method="get"');
+    expect(html).toMatch(/<form[^>]* action="\?"/);
+    expect(html).not.toMatch(/method="post"/i);
     expect(html).toContain('name="rev"');
     expect(html).toContain('name="estado"');
     expect(html).toContain('name="terminal"');

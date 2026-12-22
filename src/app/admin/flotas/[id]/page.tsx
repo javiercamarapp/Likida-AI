@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -9,9 +9,9 @@ import {
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { leerAgenteChoferHabilitado } from '@/lib/likida/conductor/repo';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
-import { EstadoError } from '../../../ui-v2/componentes';
-import { EsqueletoFicha } from '../../../ui-v2/esqueletos';
-import type { ResultadoAccion } from '../../ui/forma';
+import { BotonEnlace, EncabezadoPagina, FilaKpi, Kpi, Vacio } from '@/app/ui-proto/piezas';
+import { CifraBo } from '../../bo/cifra-bo';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { getResumenNegocio } from '@/lib/admin/negocio';
 import { leerONull } from '@/lib/observability/leer_o_null';
 import { getOnboardingFlotas } from '@/lib/admin/onboarding';
@@ -28,6 +28,7 @@ import { GestionPlan } from './gestion-plan';
 import { AvisoPlanEnPausa } from '../../../dashboard/aviso-plan-en-pausa';
 
 import { getT } from '@/lib/i18n/servidor';
+import '../../bo/bo.css';
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -101,8 +102,8 @@ export default async function PaginaFicha({ params, searchParams }: { params: Pr
   if (ficha === null) notFound();
   if (ficha === 'error') {
     return (
-      <PantallaFicha area={t('ficha.eyebrow')} titulo={t('flotas.cliente')} apoyo={t('flotas.no_se_pudo_leer')} volver={{ href: '/admin/flotas', etiqueta: t('flotas_ficha.volver_a_clientes') }}>
-        <EstadoError reintentar>{t('flotas.no_se_pudo_leer_2')}</EstadoError>
+      <PantallaFicha titulo={t('flotas.cliente')} apoyo={t('flotas.no_se_pudo_leer')} acciones={<BotonEnlace href="/admin/flotas" variante="g">{t('flotas_ficha.volver_a_clientes')}</BotonEnlace>}>
+        <Vacio titulo={t('flotas.no_se_pudo_leer_2')} icono="alert"><BotonEnlace href={`/admin/flotas/${id}`} tam="sm" icono="refresh">{t('px.reintentar')}</BotonEnlace></Vacio>
       </PantallaFicha>
     );
   }
@@ -139,8 +140,13 @@ export default async function PaginaFicha({ params, searchParams }: { params: Pr
 
   const enc = encabezadoFicha(ficha, t);
   return (
-    <PantallaFicha {...enc} area={t('ficha.eyebrow')} formaCifras="tarjetas" cifras={cifrasFicha(ficha, t)} etiquetaCifras={t('flotas_ficha.resumen_de', { nombre: ficha.tenant.nombre })}>
+    <PantallaFicha {...enc}>
     <AvisoPlanEnPausa tenantId={id} />
+    <FilaKpi>
+      {cifrasFicha(ficha, t).map((c, i) => (
+        <Kpi key={c.clave} tono={i === 0 ? 'dark' : undefined} etiqueta={c.etiqueta} valor={<CifraBo valor={c.valor} formato={c.formato} sinDato={t('flotas_ficha.sin_dato').toLowerCase()} />} sub={c.sub} />
+      ))}
+    </FilaKpi>
     <Ficha360
       t={t}
       f={ficha} seccionInicial={seccion}
@@ -156,8 +162,8 @@ export default async function PaginaFicha({ params, searchParams }: { params: Pr
 }
 
 /** El marco de la ficha, UNO solo para toda la ruta: el mismo encabezado cuando la lectura falla y cuando carga. */
-function PantallaFicha({ children, ...marco }: Omit<ComponentProps<typeof EsqueletoFicha>, 'children'> & { children: ReactNode }) {
-  return <EsqueletoFicha {...marco}>{children}</EsqueletoFicha>;
+function PantallaFicha({ titulo, apoyo, acciones, children }: { titulo: string; apoyo: string; acciones: ReactNode; children: ReactNode }) {
+  return <><EncabezadoPagina titulo={titulo} sub={apoyo} acciones={acciones} />{children}</>;
 }
 
 export async function generateMetadata(): Promise<Metadata> {

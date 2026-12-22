@@ -2,10 +2,9 @@
 
 import { useState, useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { Link2, Trash2 } from 'lucide-react';
-import { AvisoCompacto, Boton, Icono } from '@/app/ui-v2/componentes';
+import { Boton } from '@/app/ui-proto/piezas';
+import { AvisoCompacto } from '../agentes/piezas/basicas';
 import { ComboViaje, type BuscarViaje } from './combo-viaje';
-import './huerfanos.css';
 import { useT } from '@/lib/i18n/proveedor';
 import { operacion as operacionEs } from '@/lib/i18n/es/operacion';
 
@@ -44,39 +43,36 @@ export function FilaAcciones({ huerfanoId, hayViajesVivos, sinMonto, buscarViaje
   const [confirmando, setConfirmando] = useState(false);
 
   return (
-    <div className="rv-hf__acciones">
+    <div className="liqp-hf">
       {confirmando ? (
-        <form action={accionDesc} onSubmit={() => setConfirmando(false)} className="rv-hf__fila">
+        <form action={accionDesc} onSubmit={() => setConfirmando(false)} className="row">
           <input type="hidden" name="huerfanoId" value={huerfanoId} />
-          <span className="rv-hf__pregunta">{t('hf.descartar.pregunta')}</span>
+          <span className="sm">{t('hf.descartar.pregunta')}</span>
           <BotonConfirmarDescarte />
-          <Boton tamano="sm" variante="ghost" onClick={() => setConfirmando(false)}>{t('hf.no')}</Boton>
+          <Boton tam="sm" variante="g" onClick={() => setConfirmando(false)}>{t('hf.no')}</Boton>
         </form>
       ) : (
-        <form action={accionAdj} className="rv-hf__fila">
+        <form action={accionAdj} className="row">
           <input type="hidden" name="huerfanoId" value={huerfanoId} />
           {sinMonto ? (
-            <span className="rv-hf__sin">
+            <span className="muted sm">
               {t('hf.sinmonto')}
             </span>
           ) : hayViajesVivos ? (
             <>
-              <ComboViaje name="viajeId" buscar={buscarViaje} requerido aria-label={t('hf.viaje.aria')} className="rv-ctl" />
+              <ComboViaje name="viajeId" buscar={buscarViaje} requerido aria-label={t('hf.viaje.aria')} className="inp" />
               <BotonAdjuntar />
             </>
           ) : (
-            <span className="rv-hf__sin">{t('hf.sinviajes')}</span>
+            <span className="muted sm">{t('hf.sinviajes')}</span>
           )}
           {/* FE-21: es un botón SOLO de ícono. Sin `aria-label`, un lector de pantalla lo anuncia como "botón" a secas — y el que
               borra un comprobante es el peor botón para no tener nombre. */}
-          <Boton tamano="sm" variante="ghost" onClick={() => setConfirmando(true)} title={t('hf.descartar.titulo')}
-            aria-label={t('hf.descartar.titulo')} icono={<Icono icono={Trash2} tam={16} />}>{''}</Boton>
+          <Boton tam="sm" variante="g" onClick={() => setConfirmando(true)} title={t('hf.descartar.titulo')}
+            aria-label={t('hf.descartar.titulo')} icono="trash" />
         </form>
       )}
       {/* FE-3: ya no hay ventana que confesar — el buscador pregunta a la flota entera de viajes vivos, no a un recorte cargado de una vez. */}
-      {!confirmando && !sinMonto && hayViajesVivos && (
-        <p className="rv-hf__ayuda">{t('hf.ayuda')}</p>
-      )}
       {estadoAdj?.error && <AvisoCompacto tono="error" resumen={estadoAdj.error} />}
       {estadoDesc?.error && <AvisoCompacto tono="error" resumen={estadoDesc.error} />}
     </div>
@@ -87,7 +83,7 @@ function BotonAdjuntar() {
   const { t } = useT('operacion', operacionEs);
   const { pending } = useFormStatus();
   return (
-    <Boton type="submit" variante="primary" tamano="sm" disabled={pending} icono={<Icono icono={Link2} tam={16} />}>
+    <Boton type="submit" variante="p" tam="sm" disabled={pending}>
       {pending ? t('hf.adjuntando') : t('hf.adjuntar')}
     </Boton>
   );
@@ -97,7 +93,7 @@ function BotonConfirmarDescarte() {
   const { t } = useT('operacion', operacionEs);
   const { pending } = useFormStatus();
   return (
-    <Boton type="submit" variante="danger" tamano="sm" disabled={pending} icono={<Icono icono={Trash2} tam={16} />}>
+    <Boton type="submit" variante="d" tam="sm" disabled={pending}>
       {pending ? t('hf.descartando') : t('hf.descartar.si')}
     </Boton>
   );

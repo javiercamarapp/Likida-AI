@@ -1,4 +1,2 @@
-/** Une clases ignorando lo falsy. Sin dependencias. */
-export function cx(...partes: Array<string | false | null | undefined>): string {
-  return partes.filter(Boolean).join(' ');
-}
+// Se mudó a ui-proto. Este reenvío existe solo para quien aún importa la ruta anterior.
+export { cx } from '@/app/ui-proto/logica/clases';

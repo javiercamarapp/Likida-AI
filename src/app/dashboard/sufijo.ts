@@ -4,13 +4,13 @@
  * link lo pierde, el siguiente clic te devuelve al tenant demo sin avisar,
  * viendo cifras de otra empresa bajo el mismo encabezado.
  *
- * El sidebar tiene su propia copia de esta lógica (`sidebar-nav.tsx`) porque
+ * El sidebar tiene su propia copia de esta lógica (`shell/use-menu.ts`) porque
  * ahí es un Client Component que lee `useSearchParams()`; aquí es para las
  * páginas server, que reciben `searchParams` como prop. Misma regla, dos
  * fuentes de entrada.
  *
  * `?rol=` viaja con ellos por la misma razón, y es la mitad que faltaba: el
- * sidebar ya lo arrastraba (`sidebar-nav.tsx`) pero los links DENTRO de la
+ * sidebar ya lo arrastraba (`shell/use-menu.ts`) pero los links DENTRO de la
  * página no, así que "Ver detalle →" o "Ir a despacho" apagaban la
  * previsualización a media navegación — volvías a ver el panel con tus propios
  * ojos de superadmin, sin cinta, creyendo que seguías viendo el del contador.

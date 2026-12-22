@@ -3,8 +3,9 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Check, X, Hand, Send, Save, UserPlus, RotateCcw, Archive, Trash2, UserX } from 'lucide-react';
-import './vigia.css';
-import { AvisoResultado as AvisoV2, Boton as BotonV2, CampoFecha, CampoSelect, CampoTexto, CampoTextarea, Casilla, Icono } from '@/app/ui-v2/componentes';
+import {
+  AvisoResultado as AvisoV2, Boton as BotonV2, CampoFecha, CampoSelect, CampoTextarea, CampoTexto, Casilla, Icono,
+} from '@/app/dashboard/agentes/piezas';
 import type { Director, ModoAprobacion } from '@/lib/likida/vigia/tipos';
 import type { ContactoServicio, FestivoFlota } from '@/lib/likida/vigia/repo';
 import { TURNOS_DIRECTOR, type TurnoDirector, type FestivoSugerido } from '@/lib/likida/vigia/turnos';
@@ -40,10 +41,10 @@ export function FormaBorrador({ accion, id, texto }: { accion: AccionVigia; id: 
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-vg__pila">
+    <form action={despachar} className="ag-pila">
       <input type="hidden" name="id" value={id} />
       <CampoTextarea id={`b-${id}`} etiqueta={tx('rest.respuesta_propuesta_puedes_editarla_antes_de')} name="texto" defaultValue={texto} rows={4} maxLength={1000} />
-      <div className="rv-vg__linea">
+      <div className="row">
         <Boton name="accion" value="aprobar" tono="marca" Icono={Send}>{tx('rest.enviar')}</Boton>
         <Boton name="accion" value="rechazar" Icono={X}>{tx('rest.no_enviar')}</Boton>
         <Boton name="accion" value="tomar" Icono={Hand}>{tx('vigia.vista.yo_me_encargo')}</Boton>
@@ -60,10 +61,10 @@ export function BotonConversacion({ accion, id, que, etiqueta }: {
   const [estado, despachar] = useActionState(accion, null);
   const Ic = que === 'tomar' ? Hand : que === 'devolver' ? RotateCcw : Archive;
   return (
-    <form action={despachar} className="rv-vg__pila--s">
+    <form action={despachar} className="ag-pila--s">
       <input type="hidden" name="id" value={id} />
       <Boton name="accion" value={que} Icono={Ic}>{etiqueta}</Boton>
-      {estado && !estado.ok && <span className="rv-vg__micro" data-tono="bad">{estado.error}</span>}
+      {estado && !estado.ok && <span className="ag-micro" data-tono="bad">{estado.error}</span>}
     </form>
   );
 }
@@ -73,7 +74,7 @@ export function FormaResponder({ accion, id }: { accion: AccionVigia; id: string
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-vg__pila">
+    <form action={despachar} className="ag-pila">
       <input type="hidden" name="id" value={id} />
       <CampoTextarea id={`r-${id}`} etiqueta={tx('rest.responder_al_cliente')} name="texto" rows={2} maxLength={1000} required
         ayuda={tx('rest.dentro_de_las_24_h_del')} />
@@ -95,10 +96,10 @@ export function FormaConfig({ accion, valores, standby = false }: {
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-vg__pila">
+    <form action={despachar} className="ag-pila">
       <Casilla name="habilitado" defaultChecked={valores.habilitado}
         etiqueta={<>{ricoT(tx('rest.strong_vigia_encendido_strong_apagado_ningun'), { strong: (c) => <strong>{c}</strong> })}</>} />
-      <div className="rv-vg__cuad">
+      <div className="ag-cuad">
         <CampoSelect id="cfg-modo" etiqueta={tx('rest.modo_de_aprobacion')} name="modoAprobacion" defaultValue={standby ? 'siempre' : valores.modoAprobacion}
           ayuda={standby
             ? tx('rest.el_vigia_solo_avisa_y_propone')
@@ -143,9 +144,9 @@ export function FormaDirector({ accion, director }: { accion: AccionVigia; direc
   const [estado, despachar] = useActionState(accion, null);
   const k = director?.id ?? 'nuevo';
   return (
-    <form action={despachar} className="rv-vg__pila">
+    <form action={despachar} className="ag-pila">
       {director && <input type="hidden" name="id" value={director.id} />}
-      <div className="rv-vg__cuad">
+      <div className="ag-cuad">
         <CampoTexto id={`dir-nombre-${k}`} etiqueta={tx('conductores.forma.nombre')} name="nombre" required maxLength={120} defaultValue={director?.nombre ?? ''} />
         <CampoSelect id={`dir-nivel-${k}`} etiqueta={tx('rest.nivel')} name="nivel" defaultValue={String(director?.nivel ?? 1)}>
           <option value="1">{tx('rest.1_gerente_de_servicio')}</option>
@@ -154,7 +155,7 @@ export function FormaDirector({ accion, director }: { accion: AccionVigia; direc
         <CampoTexto id={`dir-tel-${k}`} etiqueta={tx('rest.whatsapp_10_digitos')} name="telefono" tipo="tel" inputMode="tel" defaultValue={director?.telefono ? director.telefono.replace(/^52/, '') : ''} />
         <CampoTexto id={`dir-correo-${k}`} etiqueta={tx('vigia.vista.correo')} name="correo" tipo="email" maxLength={254} defaultValue={director?.correo ?? ''} />
       </div>
-      <div className="rv-vg__linea">
+      <div className="row">
         <Boton name="accion" value="guardar" tono="marca" Icono={director ? Save : UserPlus}>{director ? tx('rest.guardar_cambios') : tx('vigia.vista.agregar_a_la_lista')}</Boton>
         {director && <Boton name="accion" value="quitar" tono="peligro" Icono={Trash2}>{tx('rest.quitar')}</Boton>}
       </div>
@@ -172,9 +173,9 @@ export function FormaServicio({ accion, contacto, clientes }: { accion: AccionVi
   const [estado, despachar] = useActionState(accion, null);
   const k = contacto?.id ?? 'nuevo';
   return (
-    <form action={despachar} className="rv-vg__pila">
+    <form action={despachar} className="ag-pila">
       {contacto && <input type="hidden" name="id" value={contacto.id} />}
-      <div className="rv-vg__cuad">
+      <div className="ag-cuad">
         <CampoTexto id={`srv-nombre-${k}`} etiqueta={tx('conductores.forma.nombre')} name="nombre" required maxLength={120} defaultValue={contacto?.nombre ?? ''} />
         <CampoSelect id={`srv-cliente-${k}`} etiqueta={tx('rest.para')} name="clienteId" defaultValue={contacto?.clienteId ?? ''}>
           <option value="">{tx('vigia.vista.todos_los_clientes')}</option>
@@ -184,7 +185,7 @@ export function FormaServicio({ accion, contacto, clientes }: { accion: AccionVi
         <CampoTexto id={`srv-correo-${k}`} etiqueta={tx('vigia.vista.correo')} name="correo" tipo="email" maxLength={254} defaultValue={contacto?.correo ?? ''} />
       </div>
       <Casilla name="activo" defaultChecked={contacto?.activo ?? true} etiqueta={tx('rest.recibe_avisos')} />
-      <div className="rv-vg__linea">
+      <div className="row">
         <Boton name="accion" value="guardar" tono="marca" Icono={contacto ? Save : UserPlus}>{contacto ? tx('rest.guardar_cambios') : tx('vigia.vista.agregar_a_servicio_al_cliente')}</Boton>
         {contacto && <Boton name="accion" value="quitar" tono="peligro" Icono={Trash2}>{tx('rest.quitar')}</Boton>}
       </div>
@@ -201,8 +202,8 @@ export function FormaAlta({ accion, clientes, gerentes }: {
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-vg__pila">
-      <div className="rv-vg__cuad">
+    <form action={despachar} className="ag-pila">
+      <div className="ag-cuad">
         <CampoSelect id="alta-cliente" etiqueta={tx('rest.cliente_de_la_flota')} name="clienteId" required defaultValue="">
           <option value="" disabled>{tx('rest.elige_un_cliente')}</option>
           {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
@@ -227,12 +228,12 @@ export function AccionesContacto({ accion, id, activo }: { accion: AccionVigia; 
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-vg__linea">
+    <form action={despachar} className="row">
       <input type="hidden" name="id" value={id} />
       {activo && <Boton name="accion" value="baja" Icono={UserX}>{tx('rest.dar_de_baja')}</Boton>}
       <Casilla name="confirmo" etiqueta={tx('rest.entiendo_que_borra_sus_chats')} />
       <Boton name="accion" value="suprimir" tono="peligro" Icono={Trash2}>{tx('rest.suprimir_sus_datos_arco')}</Boton>
-      {estado && <span className="rv-vg__micro" data-tono={estado.ok ? 'ok' : 'bad'}>{estado.ok ? estado.mensaje : estado.error}</span>}
+      {estado && <span className="ag-micro" data-tono={estado.ok ? 'ok' : 'bad'}>{estado.ok ? estado.mensaje : estado.error}</span>}
     </form>
   );
 }
@@ -253,13 +254,13 @@ export function FormaTurnoDirector({ accion, directorId, turno }: { accion: Acci
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-vg__linea">
+    <form action={despachar} className="row">
       <input type="hidden" name="id" value={directorId} />
       <CampoSelect id={`dir-turno-${directorId}`} etiqueta={tx('rest.recibe_la_alerta')} name="turno" defaultValue={turno}>
         {TURNOS_DIRECTOR.map((t) => <option key={t} value={t}>{etiquetaTurno(tx)[t]}</option>)}
       </CampoSelect>
       <Boton name="accion" value="turno" tono="marca" Icono={Save}>{tx('rest.guardar_turno')}</Boton>
-      <div className="rv-vg__ancho"><Aviso estado={estado} /></div>
+      <div className="ag-ancho"><Aviso estado={estado} /></div>
     </form>
   );
 }
@@ -274,25 +275,25 @@ export function FormaFestivos({ accion, festivos, sugeridos }: { accion: AccionV
   const propios = new Set(festivos.map((f) => f.fecha));
   const faltan = sugeridos.filter((s) => !propios.has(s.fecha));
   return (
-    <form action={despachar} className="rv-vg__pila">
-      <ul className="rv-vg__lista">
-        {festivos.length === 0 && <li className="rv-vg__nota">{tx('rest.aun_no_hay_festivos_solo_cuentan')}</li>}
+    <form action={despachar} className="ag-pila">
+      <ul className="ag-lista">
+        {festivos.length === 0 && <li className="ag-nota">{tx('rest.aun_no_hay_festivos_solo_cuentan')}</li>}
         {festivos.map((f) => (
-          <li key={f.id} className="rv-vg__linea rv-vg__nota">
+          <li key={f.id} className="row ag-nota">
             <span>{f.fecha} · {f.nombre}</span>
-            <span className="rv-vg__fin"><Boton name="quitar" value={f.id} tono="peligro" Icono={Trash2}>{tx('rest.quitar')}</Boton></span>
+            <span className="ag-fin"><Boton name="quitar" value={f.id} tono="peligro" Icono={Trash2}>{tx('rest.quitar')}</Boton></span>
           </li>
         ))}
       </ul>
-      <div className="rv-vg__cuad">
+      <div className="ag-cuad">
         <CampoFecha id="festivo-fecha" etiqueta={tx('proveedores.vista.fecha')} name="fecha" />
         <CampoTexto id="festivo-nombre" etiqueta={tx('conductores.forma.nombre')} name="nombre" maxLength={120} />
       </div>
-      <div className="rv-vg__linea">
+      <div className="row">
         <Boton name="accion" value="festivo" tono="marca" Icono={Save}>{tx('rest.agregar_festivo')}</Boton>
         {faltan.length > 0 && <Boton name="accion" value="sugeridos" Icono={Archive}>{tx('rest.agregar_los_oficiales_que_faltan', { length: faltan.length })}</Boton>}
       </div>
-      <p className="rv-vg__nota">{tx('rest.los_oficiales_son_una_sugerencia_revisalos')}</p>
+      <p className="ag-nota">{tx('rest.los_oficiales_son_una_sugerencia_revisalos')}</p>
       <Aviso estado={estado} />
     </form>
   );

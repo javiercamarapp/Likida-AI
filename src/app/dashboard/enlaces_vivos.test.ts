@@ -60,7 +60,7 @@ function enlacesRotos(): Hallazgo[] {
     for (const linea of lineas) {
       // Los comentarios documentan (a veces con rutas de ejemplo): no son enlaces.
       if (/^\s*(\/\/|\*|\/\*)/.test(linea)) continue;
-      for (const m of linea.matchAll(/['"`](\/dashboard(?:\/[A-Za-z0-9_-]+)*)(\/\$\{)?/g)) {
+      for (const m of linea.matchAll(/['"`](\/dashboard(?:\/[A-Za-z0-9_-]+)*)(\/\$\{|\/\*)?/g)) {
         const ruta = m[1].replace(/\/$/, '') || '/dashboard';
         const dinamica = m[2] !== undefined;
         const ok = dinamica ? (existe(ruta) || tieneHijaDinamica(ruta)) : existe(ruta);

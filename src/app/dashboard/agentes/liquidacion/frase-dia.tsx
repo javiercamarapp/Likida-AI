@@ -36,7 +36,7 @@ export function fraseDiaWhatsapp(c: { porRevisar: number | null; conDiferencias:
 
 /** La línea, con la misma clase en los dos modos. */
 export function LineaFrase({ texto }: { texto: string }) {
-  return <p className="rv-liq-frase" data-testid="frase-dia">{texto}</p>;
+  return <span data-testid="frase-dia">{texto}</span>;
 }
 
 const medido = async <T,>(p: Promise<T>): Promise<T | null> => { try { return await p; } catch { return null; } };

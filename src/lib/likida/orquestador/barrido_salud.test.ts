@@ -31,7 +31,7 @@ function armar(entradas: EntradaSalud[]) {
 describe('qué agentes vigila el barrido', () => {
   it('carta-porte-docs ENTRA: su cron ya late cada 5 min y un documento sin procesar no hace ruido', () => {
     const cp = AGENTES_VIGILADOS.find((a) => a.id === 'carta_porte');
-    expect(cp).toMatchObject({ cron: 'carta-porte-docs', corridas: null, pantalla: '/dashboard/carta-porte/documentos', destino: 'jefe_de_trafico' });
+    expect(cp).toMatchObject({ cron: 'carta-porte-docs', corridas: null, pantalla: '/dashboard/agentes/carta-porte', destino: 'jefe_de_trafico' });
   });
 
   it('todo agente vigilado tiene un destino del dominio cerrado y su pantalla', () => {
@@ -47,7 +47,7 @@ describe('qué agentes vigila el barrido', () => {
     expect(plan.abrir).toHaveLength(1);
     expect(plan.abrir[0]).toMatchObject({ agente: 'carta_porte', destino: 'jefe_de_trafico', dedupe: 'barrido:carta_porte' });
     expect(plan.abrir[0].resumen).toMatch(/dejó de latir/);
-    expect(plan.abrir[0].resumen).toContain('/dashboard/carta-porte/documentos');
+    expect(plan.abrir[0].resumen).toContain('/dashboard/agentes/carta-porte');
   });
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -58,8 +58,8 @@ describe('qué agentes vigila el barrido', () => {
   // ═══════════════════════════════════════════════════════════════════════════
   it.each([
     { id: 'gps', cron: 'gps', pantalla: '/dashboard/viajes-en-vivo' },
-    { id: 'jornada', cron: 'jornada', pantalla: '/dashboard/jornada' },
-    { id: 'jornada_alertas', cron: 'jornada-alertas', pantalla: '/dashboard/jornada' },
+    { id: 'jornada', cron: 'jornada', pantalla: '/dashboard/operadores' },
+    { id: 'jornada_alertas', cron: 'jornada-alertas', pantalla: '/dashboard/operadores' },
     { id: 'reglas', cron: 'escalar', pantalla: '/dashboard/reglas' },
   ])('un latido vencido de $cron (agente $id) es una falla y abre su propia tarea', ({ id, cron, pantalla }) => {
     const e = sana({ latidos: { ...sana().latidos!, [cron]: { estado: 'vencido', haceMin: 40, ultimoEstado: 'ok' } } });

@@ -7,8 +7,8 @@ describe('ReabrirForma', () => {
     const html = renderToStaticMarkup(
       <ReabrirForma accion={async () => null} boton="Reabrir viaje"><input type="checkbox" name="confirmar" /></ReabrirForma>,
     );
-    expect(html).toContain('rv-btn--danger');
-    expect(html).not.toContain('rv-btn--primary');
+    expect(html).toContain('ag-peligro');
+    expect(html).not.toMatch(/btn-p\b/);
     expect(html).toContain('Reabrir viaje');
   });
 });

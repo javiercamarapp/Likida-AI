@@ -5,10 +5,9 @@ import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { leerSenalesAsistente } from '@/lib/likida/asistente/senales';
 import { sufijoTenant } from '../sufijo';
 import type { IdPaso } from '@/lib/likida/asistente/pasos_cinco_agentes';
-import { MarcoPagina } from '@/app/ui-v2/componentes';
-import { TourLanzador } from '@/app/ui-v2/movimiento/tour';
+import { MarcoConexiones, pestanasConexiones } from '../conexiones/marco-conexiones';
 import { getT } from '@/lib/i18n/servidor';
-import { SoloV2, VistaPuestaEnMarcha } from './vista';
+import { LanzadorRecorrido, VistaPuestaEnMarcha } from './vista';
 import { SeccionListo } from './seccion_listo';
 import { leerLecturasListo } from './listo_lecturas';
 import type { Metadata } from 'next';
@@ -37,32 +36,32 @@ export default async function PaginaPuestaEnMarcha({
   const sp = await searchParams;
   const s = await resolverTenantEfectivo(RUTA, sp);
   if (!puedeVerRuta(s.rol, RUTA)) redirect('/dashboard');
-  // UNA sola puesta en marcha: el asistente de seis pasos es del perfil de cinco agentes; una flota sin perfil usa el Checklist (/dashboard/arranque).
-  // Sin esto, la dueña sin perfil abría una página huérfana (sin ítem activo en el menú) con el mismo título que la otra.
-  if (!(await perfilDeTenant(s.tenantId))) redirect(`/dashboard/arranque${sufijoTenant(sp)}`);
+  // El asistente de seis pasos es del perfil de cinco agentes. Una flota sin perfil no lo tiene: va directo a Conexiones (el Checklist se retiró).
+  const perfil = await perfilDeTenant(s.tenantId);
+  const sufijo = sufijoTenant(sp);
+  if (!perfil) redirect(`/dashboard/conexiones${sufijo}`);
 
   const [senales, lecturasListo] = await Promise.all([leerSenalesAsistente(s.tenantId), leerLecturasListo(s.tenantId)]);
   // Viendo como otra persona (superadmin con ?tenant/?vista/?rol): se mira, pero no se escribe progreso.
   const soloLectura = Boolean(sp.tenant || sp.vista || sp.rol || s.tenantNombre);
 
   return (
-    <MarcoPagina
+    <MarcoConexiones t={t} sub={t('op.deja_lista_tu_operacion_seis_pasos')}
       titulo={t('cfg.puesta_en_marcha')}
-      idTitulo="puesta-titulo"
-      apoyo={t('op.deja_lista_tu_operacion_seis_pasos')}
-      acciones={<SoloV2><TourLanzador recorridoId="dueno.completo" etiqueta={t('op.ver_recorrido')} /></SoloV2>}
+      pestanas={pestanasConexiones({ activa: 'puesta', rol: s.rol, perfil, sufijo, t })}
+      acciones={<LanzadorRecorrido id="dueno.completo" />}
     >
       <VistaPuestaEnMarcha
         senales={senales}
         ambito={`${s.tenantId}:${s.userId}`}
         tenantId={s.tenantId}
-        sufijo={sufijoTenant(sp)}
+        sufijo={sufijo}
         soloLectura={soloLectura}
         pasoInicial={PASOS.find((x) => x === sp.paso)}
       />
       <div className="rv-pem rv-pem--listo">
-        <SeccionListo lecturas={lecturasListo} sufijo={sufijoTenant(sp)} />
+        <SeccionListo lecturas={lecturasListo} sufijo={sufijo} />
       </div>
-    </MarcoPagina>
+    </MarcoConexiones>
   );
 }

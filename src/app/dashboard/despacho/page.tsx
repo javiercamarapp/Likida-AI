@@ -18,6 +18,8 @@ import { viajesEnCursoPaginados, PAGINA_MAX_VIAJES_EN_CURSO } from '@/lib/likida
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { VistaDespacho } from './vista';
+import { pestanasViajes } from '../viajes/marco-viajes';
+import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { validarIngreso } from '@/lib/likida/ingreso_viaje';
 import { getConfig } from '@/lib/likida/config';
 import { topeAnticipoParaPanel, evaluarAnticipo, MENSAJE_POLITICA_ILEGIBLE, type TopeAnticipo } from '@/lib/likida/crear_viaje_wa';
@@ -411,9 +413,11 @@ export default async function PaginaDespacho({
     redirect(destino);
   }
 
+  const tr = await getT('operacion');
   return (
     <VistaDespacho
-      tr={await getT('operacion')}
+      tr={tr}
+      pestanas={pestanasViajes({ activa: 'despacho', rol, perfil: await perfilDeTenant(tenantId), sufijo, tr })}
       puedeCapturarDinero={puedeCapturarDinero}
       puedeCapturarAnticipo={puedeCapturarAnticipo}
       topeAnticipo={topeAnticipo}

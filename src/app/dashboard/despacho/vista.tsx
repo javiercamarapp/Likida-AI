@@ -1,19 +1,16 @@
-import { cifrasUniformes } from '../formato';
 import Link from 'next/link';
-import { Inbox, Truck, Users } from 'lucide-react';
 import type { TableroOperacion, ViajeSinAsignar, CargaOperador } from '@/lib/likida/operacion';
 import type { Pagina, ViajeEnCursoRow } from '@/lib/likida/repo_paginado';
 import { numero, fechaMx } from '@/lib/formato';
+import { FilaKpi, FilaLista, Insignia, Kpi, Lista, Rejilla, SinDato, Tabla, Tarjeta, Vacio, type ItemPestana } from '@/app/ui-proto/piezas';
+import { Cifra } from '@/app/ui-proto/cifra';
 import { FormaViaje, type AccionCrearViaje } from '../forma-viaje';
 import type { BuscarCatalogo } from '../combo-catalogo';
 import { AsignarFila, AsignarUnidadFila, BotonReenviar, type AccionDespacho } from './acciones';
 import { PillAviso } from '../viajes/pills';
-import { EnlacePagina, NavPaginas } from '../paginador';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { CajonAlta } from '../cajon-alta';
+import { CajonForma, Paginas } from '../viajes/capas-url';
+import { Buscador, MarcoViajes, ocultosDe } from '../viajes/marco-viajes';
 import { fraseDespacho } from '../frases-operacion';
-import { Aviso, BarraFiltros, EstadoVacio, FilaTarjetas, FiltroBusqueda, TablaBase, Tarjeta, type ColumnaBase } from '@/app/ui-v2/componentes';
 import './despacho.css';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 
@@ -44,7 +41,7 @@ function hrefPaginaActivos(sufijo: string, folioPedido: string, pagina: number):
  */
 export function VistaDespacho({ tr = TR_OPERACION_ES,
   tablero, sinAsignar, totalSinAsignar, activos, sufijo, folioPedido, buscarCatalogo, totalOperadores, totalClientes, totalUnidades,
-  puedeCapturarDinero = false, puedeCapturarAnticipo = false, topeAnticipo, topeAnticipoOrigen, carga, crear, asignarYAvisar, asignarUnidadViaje, reenviarAviso,
+  puedeCapturarDinero = false, puedeCapturarAnticipo = false, topeAnticipo, topeAnticipoOrigen, carga, crear, asignarYAvisar, asignarUnidadViaje, reenviarAviso, pestanas,
 }: { tr?: TrOperacion;
   puedeCapturarDinero?: boolean;
   /** Quien despacha captura anticipo aunque no vea dinero (E1-B). */
@@ -75,6 +72,7 @@ export function VistaDespacho({ tr = TR_OPERACION_ES,
   reenviarAviso: AccionDespacho;
   /** El alta rápida se retiró de Despacho (vive en Operadores); la prop se acepta para no tocar la página ni su acción. */
   altaOperador?: AccionDespacho;
+  pestanas?: ItemPestana[];
 }) {
   const { t, idioma } = tr;
   // ── FE-M1 (auditoría 28): vacío de CONSULTA vs vacío de NEGOCIO ─────────
@@ -109,198 +107,142 @@ export function VistaDespacho({ tr = TR_OPERACION_ES,
     && activos.filas.length === activos.porPagina
     && (activos.total === null || activos.pagina * activos.porPagina < activos.total);
 
-  const columnasActivos: ColumnaBase<ViajeEnCursoRow>[] = [
-    { id: 'viaje', titulo: t('dsp.col.viaje'), principal: true, celda: (v) => <span className="rv-dsp__folio">{v.folio}</span> },
-    { id: 'ruta', titulo: t('dsp.col.ruta'), celda: (v) => <span className="rv-dsp__ruta">{v.origen ?? '—'} → {v.destino ?? '—'}</span> },
-    { id: 'operador', titulo: t('dsp.col.operador'), celda: (v) => v.operadorNombre ? <span className="rv-dsp__nombre" title={v.operadorNombre}>{v.operadorNombre}</span> : <span className="rv-dsp__tenue">{t('dsp.sinasignar')}</span> },
-    {
-      id: 'unidad', titulo: t('dsp.col.unidad'),
-      celda: (v) => (
-        // "Asignar unidad después" vive aquí: el gemelo de asignar operador, sobre los viajes en curso. Sin catálogo no se pinta un
-        // select hueco — se enseña lo que hay (la unidad actual o el guion).
-        totalUnidades === 0 ? (
-          <span className="rv-dsp__mono">{v.unidadEco ?? '—'}</span>
-        ) : (
-          <AsignarUnidadFila viajeId={v.id} unidadId={v.unidadId} unidadEco={v.unidadEco}
-            buscarCatalogo={buscarCatalogo} totalUnidades={totalUnidades}
-            asignarUnidadViaje={asignarUnidadViaje} />
-        )
-      ),
-    },
-    { id: 'inicio', titulo: t('dsp.col.inicio'), celda: (v) => <span className="rv-dsp__mono">{fechaMx(v.fechaInicio, idioma)}</span> },
-    { id: 'aviso', titulo: t('dsp.col.aviso'), celda: (v) => <PillAviso v={v} tr={tr} /> },
-    {
-      id: 'accion', titulo: t('dsp.col.accion'), alinear: 'der',
-      // Con operador y sin aceptar, siempre hay algo que mandar: "Avisar" si el aviso nunca salió (el fallo silencioso al crear),
-      // "Reavisar" para insistir.
-      celda: (v) => (!v.aceptadoEn && v.operadorNombre ? <BotonReenviar viajeId={v.id} yaAvisado={v.avisadoEn !== null} reenviarAviso={reenviarAviso} /> : null),
-    },
-  ];
-
-  // Tira de 4 como Rovaq: «En taller» y «POD pendientes» viajan como nota de la cifra a la que pertenecen (mismo conteo, misma lectura).
-  // Sin un solo viaje activo ni unidad, la tira serían cuatro ceros: no se pinta; la frase del día ya lo dice.
-  const tableroVacio = tablero !== null && tablero.viajesActivos === 0 && tablero.unidadesDisponibles === 0 && tablero.incidenciasAbiertas === 0 && tablero.unidadesEnTaller === 0;
-  const cifras: PropsCifra[] | undefined = tablero === null || tableroVacio ? undefined : [
-    { etiqueta: t('dsp.cifra.activos'), valor: numero(tablero.viajesActivos, idioma), info: 'despacho.viajes_activos', nota: `${t('dsp.cifra.pod')}: ${numero(tablero.podPendientes, idioma)}` },
-    { etiqueta: t('dsp.cifra.sinunidad'), valor: numero(tablero.sinUnidad, idioma), tono: tablero.sinUnidad > 0 ? 'warn' : undefined, info: 'despacho.sin_unidad' },
-    { etiqueta: t('dsp.cifra.libres'), valor: numero(tablero.unidadesDisponibles, idioma), info: 'despacho.unidades_libres', nota: `${t('dsp.cifra.taller')}: ${numero(tablero.unidadesEnTaller, idioma)}` },
-    { etiqueta: t('dsp.cifra.incidencias'), valor: numero(tablero.incidenciasAbiertas, idioma), tono: tablero.incidenciasAbiertas > 0 ? 'warn' : undefined, info: 'despacho.incidencias' },
-  ];
+  // Un tablero que no se pudo leer no pinta ceros: cada cifra dice «sin dato».
   const frase = fraseDespacho({ activos: tablero?.viajesActivos ?? null, porAsignar: totalSinAsignar ?? sinAsignar.length, sinUnidad: tablero?.sinUnidad ?? null }, tr);
+  const noLeyo = t('vj.noleyo');
+  const pagina = (p: number) => hrefPaginaActivos(sufijo, folioPedido, p);
 
   return (
-    <EsqueletoTablaMaestra
-      titulo={t('dsp.titulo')}
-      apoyo={frase}
+    <MarcoViajes titulo={t('dsp.titulo')} sub={frase} pestanas={pestanas} tr={tr}
       acciones={(
-        <>
-          {/* El alta de operadores vive en Equipo · Operadores (01-clientes.md: aquí estaba duplicada). La acción del servidor sigue intacta. */}
-          {/* ── Crear operación nueva ── */}
-          <CajonAlta id="nuevo-viaje" titulo={t('dsp.nuevo')} descripcion={t('dsp.nuevo.nota')} disparador={t('dsp.nuevo')} primario tamano="xl">
-            <FormaViaje action={crear} buscarCatalogo={buscarCatalogo} puedeCapturarDinero={puedeCapturarDinero} puedeCapturarAnticipo={puedeCapturarAnticipo} topeAnticipo={topeAnticipo} topeAnticipoOrigen={topeAnticipoOrigen}
-              totalOperadores={totalOperadores} totalClientes={totalClientes} totalUnidades={totalUnidades} />
-          </CajonAlta>
-        </>
-      )}
-      cifras={cifrasUniformes(cifras)}
-      filtros={(
-        // FE-2: buscador por folio — antes no había forma de llegar a un viaje en curso que no estuviera entre los 12 más urgentes
-        // de la primera página. GET plano, con el sufijo de previsualización como hidden para no perderlo al buscar.
-        <BarraFiltros enLinea buscar accion="/dashboard/despacho" etiqueta={t('dsp.buscar.aria')} nActivos={folioPedido ? 1 : 0}
-          limpiarHref={`/dashboard/despacho${sufijo}`}
-          ocultos={[...new URLSearchParams(sufijo.startsWith('?') ? sufijo.slice(1) : sufijo).entries()]}>
-          <FiltroBusqueda nombre="q" valor={folioPedido} placeholder={t('dsp.buscar.ph')} etiqueta={t('dsp.buscar.folio')} />
-        </BarraFiltros>
-      )}
-      avisos={tablero === null ? <Aviso tono="warn">{t('dsp.tablero.error')}</Aviso> : undefined}
-    >
-      <FilaTarjetas variante="8-4">
-        {/* ── La cola que reparte el día ── */}
-        <Tarjeta titulo={t('dsp.porasignar')} info="despacho.por_asignar" className="rv-dsp__tarjeta">
-          {sinAsignar.length === 0 ? (
-            <EstadoVacio contenido icono={Inbox} titulo={t('dsp.nadasin')}>
-              {t('dsp.nadasin.nota')}
-            </EstadoVacio>
-          ) : (
-            <div className="rv-dsp__cola">
-              {sinAsignar.slice(0, MAX_FILAS).map((v) => (
-                <div key={v.id} className="rv-dsp__item">
-                  <div className="rv-dsp__item-cab">
-                    <span>{v.folio ?? t('dsp.sinfolio')}</span>
-                    <span className="rv-dsp__ruta">{v.origen ?? '—'} → {v.destino ?? '—'}</span>
-                    <span className="rv-dsp__fecha">{fechaMx(v.fechaInicio, idioma)}</span>
-                  </div>
-                  {totalOperadores === 0 ? (
-                    <p className="rv-dsp__nota">{t('dsp.sinoperadores')}</p>
-                  ) : (
-                    <AsignarFila viajeId={v.id} buscarCatalogo={buscarCatalogo}
-                      totalOperadores={totalOperadores} asignarYAvisar={asignarYAvisar} />
-                  )}
-                </div>
-              ))}
-              {(totalSinAsignar ?? sinAsignar.length) > MAX_FILAS && (
-                <p className="rv-dsp__nota">
-                  {t('dsp.semuestran', { max: MAX_FILAS, n: numero((totalSinAsignar ?? sinAsignar.length) - MAX_FILAS, idioma) })}
-                </p>
-              )}
-            </div>
-          )}
-        </Tarjeta>
+        <CajonForma id="nuevo-viaje" titulo={t('dsp.nuevo')} descripcion={t('dsp.nuevo.nota')} disparador={t('dsp.nuevo')} variante="p" icono="plus">
+          <FormaViaje action={crear} buscarCatalogo={buscarCatalogo} puedeCapturarDinero={puedeCapturarDinero} puedeCapturarAnticipo={puedeCapturarAnticipo} topeAnticipo={topeAnticipo} topeAnticipoOrigen={topeAnticipoOrigen}
+            totalOperadores={totalOperadores} totalClientes={totalClientes} totalUnidades={totalUnidades} />
+        </CajonForma>
+      )}>
+      <FilaKpi>
+        <Kpi tono="dark" etiqueta={t('dsp.cifra.activos')} valor={<Cifra valor={tablero?.viajesActivos} info="despacho.viajes_activos" />}
+          sub={tablero ? `${t('dsp.cifra.pod')}: ${numero(tablero.podPendientes, idioma)}` : noLeyo} />
+        <Kpi etiqueta={t('dsp.cifra.sinunidad')} valor={<Cifra valor={tablero?.sinUnidad} info="despacho.sin_unidad" />} sub={tablero ? t('dsp.p.sinunidad.sub') : noLeyo} />
+        <Kpi etiqueta={t('dsp.cifra.libres')} valor={<Cifra valor={tablero?.unidadesDisponibles} info="despacho.unidades_libres" />}
+          sub={tablero ? `${t('dsp.cifra.taller')}: ${numero(tablero.unidadesEnTaller, idioma)}` : noLeyo} />
+        <Kpi etiqueta={t('dsp.cifra.incidencias')} valor={<Cifra valor={tablero?.incidenciasAbiertas} info="despacho.incidencias" />} sub={tablero ? t('dsp.p.incidencias.sub') : noLeyo} />
+      </FilaKpi>
 
-
-        <div className="rv-dsp__pila">
-          {/* ── Quién trae cuánto ── */}
-          <Tarjeta titulo={t('dsp.carga')} info="despacho.carga" className="rv-dsp__tarjeta">
-            {carga === null ? (
-              <EstadoVacio contenido icono={Users} titulo={t('dsp.carga.error')}>{t('dsp.reintenta')}</EstadoVacio>
-            ) : carga.length === 0 ? (
-              <EstadoVacio contenido icono={Users} titulo={t('dsp.carga.vacio')}>
-                {t('dsp.carga.vacio.nota')}
-              </EstadoVacio>
+      <div className="mt">
+        <Rejilla cols="g21">
+          {/* ── La cola que reparte el día ── */}
+          <Tarjeta titulo={t('dsp.porasignar')} accion={sinAsignar.length > 0 ? <Insignia tono="alerta">{numero(totalSinAsignar ?? sinAsignar.length, idioma)}</Insignia> : null}>
+            {sinAsignar.length === 0 ? (
+              <Vacio titulo={t('dsp.nadasin')} sub={t('dsp.nadasin.nota')} icono="check" />
             ) : (
-              <ul className="rv-dsp__carga">
-                {carga.slice(0, 8).map((c) => (
-                  <li key={c.operadorId}>
-                    <span>
-                      {c.nombre}
-                      {!c.activo && <span className="rv-dsp__inactivo">{t('dsp.inactivo')}</span>}
-                    </span>
-                    <span>
-                      {t('dsp.carga.fila', { n: numero(c.enCurso, idioma) })}{c.sinPod > 0 ? t('dsp.carga.sinpod', { n: numero(c.sinPod, idioma) }) : ''}
-                    </span>
-                  </li>
+              <div className="vj-cola">
+                {sinAsignar.slice(0, MAX_FILAS).map((v) => (
+                  <div key={v.id} className="vj-item">
+                    <div className="row">
+                      <b>{v.folio ?? t('dsp.sinfolio')}</b>
+                      <span>{v.origen ?? t('vj.sindato')} → {v.destino ?? t('vj.sindato')}</span>
+                      <span className="sp" />
+                      <span className="muted sm">{fechaMx(v.fechaInicio, idioma)}</span>
+                    </div>
+                    {totalOperadores === 0 ? <p className="vj-nota">{t('dsp.sinoperadores')}</p> : (
+                      <AsignarFila viajeId={v.id} buscarCatalogo={buscarCatalogo} totalOperadores={totalOperadores} asignarYAvisar={asignarYAvisar} />
+                    )}
+                  </div>
                 ))}
-                {carga.length > 8 && <li className="rv-dsp__nota">{t('dsp.carga.mas', { n: numero(carga.length - 8, idioma) })}</li>}
-              </ul>
+                {(totalSinAsignar ?? sinAsignar.length) > MAX_FILAS ? (
+                  <p className="vj-nota">{t('dsp.semuestran', { max: MAX_FILAS, n: numero((totalSinAsignar ?? sinAsignar.length) - MAX_FILAS, idioma) })}</p>
+                ) : null}
+              </div>
             )}
           </Tarjeta>
-        </div>
-      </FilaTarjetas>
 
-      {/* A todo el ancho: con 7 columnas (select de unidad y botón de acción incluidos) no cabe en 8/12 y la acción quedaba cortada. */}
-      <FilaTarjetas variante="12">
-        {/* ── Lo vivo, con el estado del aviso ── */}
-        <Tarjeta titulo={t('dsp.encurso')} info="despacho.en_curso" className="rv-tarjeta--tabla rv-dsp__tarjeta">
-          {activos.error !== null ? (
-            <EstadoVacio contenido icono={Truck} titulo={t('dsp.encurso.noleyo')}>
-              {t('dsp.reintenta')}
-            </EstadoVacio>
-          ) : activosSinContar ? (
-            // `total === null`: la base no confirmó nada — "ningún viaje" sería una afirmación que la lectura no sostiene.
-            <EstadoVacio contenido icono={Truck} titulo={t('dsp.nocontar')}>
-              {t('dsp.nocontar.nota')}
-            </EstadoVacio>
-          ) : activosVacioDeNegocio ? (
-            // `total === 0`: aquí sí es cierto que no hay ni un viaje en curso (el folio buscado tampoco tiene coincidencias, si lo hay).
-            <EstadoVacio contenido icono={Truck} titulo={folioPedido ? t('dsp.vacio.sincoincidencias') : t('dsp.vacio.ninguno')}>
-              {folioPedido ? t('dsp.vacio.foliosin', { folio: folioPedido }) : t('dsp.vacio.ninguno.nota')}
-            </EstadoVacio>
-          ) : activosVacioDeConsulta ? (
-            // `total > 0` pero ESTA página no trajo filas (FE-M1): un `?p=` guardado o "atrás" sobre una cola que ya avanzó. Los viajes
-            // existen — lo que está vacío es la página pedida, no la flota — y por eso el rango impreso es "0–0".
-            <EstadoVacio contenido icono={Truck} titulo={t('dsp.pagvacia')} accion={<div className="rv-dsp__pagina-vacia">
-                <span>{t('dsp.pagvacia.cuenta', { n: numero(activos.total ?? 0, idioma) })}</span>
-                <NavPaginas>
-                  {activos.pagina > 1 && <EnlacePagina href={hrefPaginaActivos(sufijo, folioPedido, activos.pagina - 1)} direccion="anterior" />}
-                  {ultimaPaginaConDatos !== null && ultimaPaginaConDatos !== activos.pagina && (
-                    <EnlacePagina href={hrefPaginaActivos(sufijo, folioPedido, ultimaPaginaConDatos)} direccion="siguiente" etiqueta={t('dsp.pagvacia.ultima', { n: numero(ultimaPaginaConDatos, idioma) })} />
-                  )}
-                </NavPaginas>
-              </div>}>
-              {folioPedido
-                ? t('dsp.pagvacia.folio', { folio: folioPedido, n: numero(activos.total ?? 0, idioma) })
-                : t('dsp.pagvacia.hay', { n: numero(activos.total ?? 0, idioma) })}
-            </EstadoVacio>
-          ) : (
-            <>
-              <TablaBase<ViajeEnCursoRow> etiqueta={t('dsp.tabla.etiqueta')} columnas={columnasActivos} filas={activos.filas} idFila={(v) => v.id} tarjetaMovil className="rv-dsp__tabla" />
-              {/* FE-2: `activos.total` es el conteo REAL de la consulta (`count: 'exact'`), no `filas.length` sobre un recorte fijo — y
-                  hay paginación de verdad para llegar al resto. */}
-              <div className="rv-dsp__pie">
-                <p>
-                  {activos.total !== null
-                    ? t('dsp.pie.rango', { desde: numero((activos.pagina - 1) * activos.porPagina + 1, idioma), hasta: numero((activos.pagina - 1) * activos.porPagina + activos.filas.length, idioma), total: numero(activos.total, idioma) })
-                    : t('dsp.pie.pagina', { n: numero(activos.pagina, idioma) })}
-                </p>
-                {(activos.pagina > 1 || activosPuedeAvanzar) && (
-                  <NavPaginas>
-                    {activos.pagina > 1 && <EnlacePagina href={hrefPaginaActivos(sufijo, folioPedido, activos.pagina - 1)} direccion="anterior" />}
-                    {activosPuedeAvanzar && <EnlacePagina href={hrefPaginaActivos(sufijo, folioPedido, activos.pagina + 1)} direccion="siguiente" />}
-                  </NavPaginas>
+          {/* ── Quién trae cuánto ── */}
+          <Tarjeta titulo={t('dsp.carga')}>
+            {carga === null ? <Vacio titulo={t('dsp.carga.error')} sub={t('dsp.reintenta')} icono="users" />
+              : carga.length === 0 ? <Vacio titulo={t('dsp.carga.vacio')} sub={t('dsp.carga.vacio.nota')} icono="users" />
+                : (
+                  <>
+                    <Lista etiqueta={t('dsp.carga')}>
+                      {carga.slice(0, 8).map((c) => (
+                        <FilaLista key={c.operadorId} icono="user" titulo={c.nombre}
+                          sub={`${t('dsp.carga.fila', { n: numero(c.enCurso, idioma) })}${c.sinPod > 0 ? t('dsp.carga.sinpod', { n: numero(c.sinPod, idioma) }) : ''}`}
+                          fin={c.activo ? null : <Insignia>{t('dsp.inactivo')}</Insignia>} />
+                      ))}
+                    </Lista>
+                    {carga.length > 8 ? <p className="vj-nota">{t('dsp.carga.mas', { n: numero(carga.length - 8, idioma) })}</p> : null}
+                  </>
                 )}
-              </div>
-              {/* FE-B1: `truncada` se declara, no se esconde — al tope de `paginaMax` ya no queda "Siguiente" que pulsar, pero sin este
-                  párrafo el jefe de tráfico no tenía forma de saber que hay MÁS viajes en curso de los que esta paginación alcanza. */}
-              {activos.truncada && (
-                <Aviso tono="warn">
-                  {t('dsp.trunc.pre', { a: numero(activos.paginaMax * activos.porPagina, idioma), b: numero(activos.total ?? 0, idioma) })}
-                  <Link href={`/dashboard/viajes${sufijo}`} className="rv-dsp__enlace">{t('dsp.trunc.registro')}</Link>.
-                </Aviso>
-              )}
-            </>
-          )}
-        </Tarjeta>
-      </FilaTarjetas>
-    </EsqueletoTablaMaestra>
+          </Tarjeta>
+        </Rejilla>
+      </div>
+
+      {/* FE-2: buscador por folio — GET plano, con el sufijo de previsualización como campo oculto para no perderlo al buscar. */}
+      <div className="toolbar mt">
+        <h2 className="vj-h">{t('dsp.encurso')}</h2>
+        <span className="sp" />
+        <Buscador accion="/dashboard/despacho" valor={folioPedido} etiqueta={t('dsp.buscar.folio')} placeholder={t('dsp.buscar.ph')} ocultos={ocultosDe(sufijo)} />
+      </div>
+      <Tarjeta variante="flush" etiqueta={t('dsp.encurso')}>
+        {activos.error !== null ? (
+          <Vacio titulo={t('dsp.encurso.noleyo')} sub={t('dsp.reintenta')} icono="truck" />
+        ) : activosSinContar ? (
+          // `total === null`: la base no confirmó nada — «ningún viaje» sería una afirmación que la lectura no sostiene.
+          <Vacio titulo={t('dsp.nocontar')} sub={t('dsp.nocontar.nota')} icono="truck" />
+        ) : activosVacioDeNegocio ? (
+          <Vacio titulo={folioPedido ? t('dsp.vacio.sincoincidencias') : t('dsp.vacio.ninguno')}
+            sub={folioPedido ? t('dsp.vacio.foliosin', { folio: folioPedido }) : t('dsp.vacio.ninguno.nota')} icono="truck" />
+        ) : activosVacioDeConsulta ? (
+          // `total > 0` pero ESTA página no trajo filas (FE-M1): los viajes existen, lo vacío es la página pedida.
+          <Vacio titulo={t('dsp.pagvacia')} icono="truck"
+            sub={folioPedido ? t('dsp.pagvacia.folio', { folio: folioPedido, n: numero(activos.total ?? 0, idioma) }) : t('dsp.pagvacia.hay', { n: numero(activos.total ?? 0, idioma) })}>
+            <span>{t('dsp.pagvacia.cuenta', { n: numero(activos.total ?? 0, idioma) })}</span>
+            <Paginas anterior={activos.pagina > 1 ? pagina(activos.pagina - 1) : null}
+              ultima={ultimaPaginaConDatos !== null && ultimaPaginaConDatos !== activos.pagina
+                ? { href: pagina(ultimaPaginaConDatos), texto: t('dsp.pagvacia.ultima', { n: numero(ultimaPaginaConDatos, idioma) }) } : null} />
+          </Vacio>
+        ) : (
+          <>
+            <Tabla etiqueta={t('dsp.tabla.etiqueta')}
+              columnas={[{ titulo: t('dsp.col.viaje') }, { titulo: t('dsp.col.ruta') }, { titulo: t('dsp.col.operador') }, { titulo: t('dsp.col.unidad') }, { titulo: t('dsp.col.inicio') }, { titulo: t('dsp.col.aviso') }, { titulo: t('dsp.col.accion'), num: true }]}
+              filas={activos.filas.map((v) => ({
+                clave: v.id,
+                celdas: [
+                  <b key="f" className="nowrap">{v.folio}</b>,
+                  v.origen || v.destino ? `${v.origen ?? t('vj.sindato')} → ${v.destino ?? t('vj.sindato')}` : <SinDato texto={t('vj.sindato')} />,
+                  v.operadorNombre ?? <span className="muted">{t('dsp.sinasignar')}</span>,
+                  // «Asignar unidad después» vive aquí. Sin catálogo no se pinta un control hueco: se enseña lo que hay.
+                  totalUnidades === 0 ? (v.unidadEco ?? <SinDato texto={t('vj.sindato')} />) : (
+                    <AsignarUnidadFila key="u" viajeId={v.id} unidadId={v.unidadId} unidadEco={v.unidadEco}
+                      buscarCatalogo={buscarCatalogo} totalUnidades={totalUnidades} asignarUnidadViaje={asignarUnidadViaje} />
+                  ),
+                  <span key="i" className="nowrap">{fechaMx(v.fechaInicio, idioma)}</span>,
+                  <PillAviso key="a" v={v} tr={tr} />,
+                  // Con operador y sin aceptar, siempre hay algo que mandar: «Avisar» si el aviso nunca salió, «Reavisar» para insistir.
+                  !v.aceptadoEn && v.operadorNombre
+                    ? <BotonReenviar key="r" viajeId={v.id} yaAvisado={v.avisadoEn !== null} reenviarAviso={reenviarAviso} /> : null,
+                ],
+              }))} />
+            {/* FE-2: `activos.total` es el conteo REAL de la consulta (`count: 'exact'`), no `filas.length` sobre un recorte fijo. */}
+            <div className="vj-pie">
+              <span className="muted sm">
+                {activos.total !== null
+                  ? t('dsp.pie.rango', { desde: numero((activos.pagina - 1) * activos.porPagina + 1, idioma), hasta: numero((activos.pagina - 1) * activos.porPagina + activos.filas.length, idioma), total: numero(activos.total, idioma) })
+                  : t('dsp.pie.pagina', { n: numero(activos.pagina, idioma) })}
+              </span>
+              <span className="sp" />
+              <Paginas anterior={activos.pagina > 1 ? pagina(activos.pagina - 1) : null} siguiente={activosPuedeAvanzar ? pagina(activos.pagina + 1) : null} />
+            </div>
+            {/* FE-B1: `truncada` se declara, no se esconde. */}
+            {activos.truncada ? (
+              <p className="vj-nota">
+                {t('dsp.trunc.pre', { a: numero(activos.paginaMax * activos.porPagina, idioma), b: numero(activos.total ?? 0, idioma) })}
+                <Link href={`/dashboard/viajes${sufijo}`} className="vj-lnk">{t('dsp.trunc.registro')}</Link>.
+              </p>
+            ) : null}
+          </>
+        )}
+      </Tarjeta>
+    </MarcoViajes>
   );
 }

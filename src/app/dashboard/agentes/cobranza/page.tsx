@@ -1,7 +1,10 @@
 import { leerONull } from '@/lib/observability/leer_o_null';
-import { Tarjeta } from '@/app/ui-v2/componentes';
+import {
+  Tarjeta,
+} from '@/app/dashboard/agentes/piezas';
 import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
+import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import { sufijoTenant } from '../../sufijo';
 import { resolverTenantAtadoAccion, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
 import { puedeVerRuta, puedeOperarAgente } from '@/lib/auth/visibilidad';
@@ -193,6 +196,7 @@ export default async function PaginaAgenteCobranza({
 
   return (
     <VistaAgenteCobranza
+      pestanas={<PestanasAgente ficha="comprobantes" activa="cobranza" sp={sp} rol={rol} tenantId={tenantId} />}
       tr={tr}
       cola={cola}
       config={config}

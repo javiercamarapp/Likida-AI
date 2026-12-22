@@ -1,11 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 // La revisión: UNA acción atiende todos los botones por `intencion`; re-resuelve sesión y área; usa el tenant de la SESIÓN;
 // no deja aprobar con lo que la validación no deja; y un documento de otra flota dice que no existe dentro del marco, no la ficha ajena.
 let sesion: { tenantId: string; rol: string; userId: string } = { tenantId: 't-1', rol: 'flota_admin', userId: 'u-1' };
 const { revalidatePath } = vi.hoisted(() => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/auth/tenant-efectivo', () => ({ resolverTenantEfectivo: async () => sesion }));
-vi.mock('next/navigation', () => ({ redirect: (r: string) => { throw new Error(`REDIRECT:${r}`); }, notFound: () => { throw new Error('NOT_FOUND'); } }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh() {}, push() {} }), redirect: (r: string) => { throw new Error(`REDIRECT:${r}`); }, notFound: () => { throw new Error('NOT_FOUND'); } }));
 vi.mock('next/cache', () => ({ revalidatePath }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('@/lib/likida/bitacora_escritura', () => ({ anotarBitacora: vi.fn(async () => true) }));
@@ -56,9 +57,9 @@ it('un rol sin el área rebota; un id que no es uuid o de otra flota dice que no
   sesion = { ...sesion, rol: 'vendedor' };
   await expect(montar()).rejects.toThrow('REDIRECT:/dashboard');
   sesion = { ...sesion, rol: 'flota_admin', tenantId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' };
-  expect(JSON.stringify(await PaginaRevision({ params: Promise.resolve({ id: ID }), searchParams: SP }))).toContain('doc-no-encontrado');
+  expect(JSON.stringify(await PaginaRevision({ params: Promise.resolve({ id: ID }), searchParams: SP }))).toContain('No encontramos este documento');
   sesion = { ...sesion, tenantId: A };
-  expect(JSON.stringify(await PaginaRevision({ params: Promise.resolve({ id: 'no-es-uuid' }), searchParams: SP }))).toContain('doc-no-encontrado');
+  expect(JSON.stringify(await PaginaRevision({ params: Promise.resolve({ id: 'no-es-uuid' }), searchParams: SP }))).toContain('No encontramos este documento');
 });
 
 it('abrir la pantalla marca la primera apertura (inicio del tiempo medido) una sola vez', async () => {
@@ -282,4 +283,23 @@ it('A37-A3-18: un documento aprobado SIN envío se puede preparar desde su panta
   expect(estado.envios).toHaveLength(1);
   expect(await p.props.acciones.revisar(null, fd({ documentoId: ID, version: '5', intencion: 'preparar_envio' }))).toMatchObject({ ok: true, mensaje: expect.stringMatching(/ya estaba/) });
   expect(estado.envios).toHaveLength(1);
+});
+
+it('el costo y el modelo de la lectura solo llegan a superadmin: ni el HTML ni las props de una sesión de flota los traen', async () => {
+  sembrarDoc({ costoUsd: 0.0123 });
+  for (const rol of ['flota_admin', 'encargado', 'contador']) {
+    sesion = { ...sesion, rol };
+    let pagina: Awaited<ReturnType<typeof PaginaRevision>>;
+    try { pagina = await PaginaRevision({ params: Promise.resolve({ id: ID }), searchParams: SP }); } catch (e) { expect(String(e), rol).toContain('REDIRECT:/dashboard'); continue; }
+    const h = renderToStaticMarkup(pagina);
+    expect(h, rol).toContain('atlas.xlsx');
+    expect(h, rol).not.toMatch(/US\$|0\.0123|gemini|modelo nivel/i);
+    expect(JSON.stringify(pagina.props), rol).not.toMatch(/costoUsd|0\.0123|gemini|tokensIn/);
+  }
+  sesion = { ...sesion, rol: 'flota_admin' };
+  await expect(montar()).resolves.toBeTruthy(); // el dueño SÍ abre la pantalla: el caso de arriba no pasó por rebote
+  sesion = { ...sesion, rol: 'superadmin' };
+  const s = renderToStaticMarkup(await PaginaRevision({ params: Promise.resolve({ id: ID }), searchParams: SP }));
+  expect(s).toMatch(/US\$0\.0123/);
+  expect(s).toContain('gemini');
 });

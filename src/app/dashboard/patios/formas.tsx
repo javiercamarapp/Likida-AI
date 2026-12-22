@@ -3,7 +3,7 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Plus, Save, Trash2 } from 'lucide-react';
-import { AvisoResultado, Boton, BotonConfirmar, CampoSelect, CampoTexto, Icono, clasesBoton, useNotificarResultado } from '@/app/ui-v2/componentes';
+import { AvisoResultado, Boton, BotonConfirmar, CampoSelect, CampoTexto, Icono, clasesBoton, useNotificarResultado } from '@/app/dashboard/agentes/piezas';
 import './patios.css';
 import { useT } from '@/lib/i18n/proveedor';
 import { operacion as operacionEs } from '@/lib/i18n/es/operacion';
@@ -14,7 +14,7 @@ export type AccionForma = (previo: ResultadoForma, datos: FormData) => Promise<R
 function Enviar({ etiqueta, enviando, icono, variante = 'primary' }: { etiqueta: string; enviando: string; icono: React.ReactNode; variante?: 'primary' | 'secondary' }) {
   const { pending } = useFormStatus();
   return (
-    <Boton type="submit" variante={variante} tamano={variante === 'secondary' ? 'sm' : undefined} loading={pending} icono={icono} className="rv-pt__enviar">
+    <Boton type="submit" variante={variante} tamano={variante === 'secondary' ? 'sm' : undefined} loading={pending} icono={icono}>
       {pending ? enviando : etiqueta}
     </Boton>
   );
@@ -25,15 +25,15 @@ export function FormaNuevoPatio({ accion }: { accion: AccionForma }) {
   const { t } = useT('operacion', operacionEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-forma">
-      <div className="rv-forma__rejilla">
+    <form action={despachar} className="ag-pila">
+      <div className="ag-cuad">
         <CampoTexto id="patio-nuevo-nombre" name="nombre" etiqueta={t('patios.f.nombre')} obligatorio minLength={2} maxLength={80}
           placeholder={t('patios.f.nombre.ph')} autoComplete="off"
           ayuda={t('patios.f.nombre.ayuda')} />
         <CampoTexto id="patio-nuevo-ciudad" name="ciudad" etiqueta={t('patios.f.ciudad')} maxLength={80} placeholder={t('patios.f.ciudad.ph')} autoComplete="off" />
       </div>
       <AvisoResultado estado={estado} />
-      <div className="rv-pt__pie"><Enviar etiqueta={t('patios.f.crear')} enviando={t('patios.f.creando')} icono={<Icono icono={Plus} />} /></div>
+      <div className="row"><Enviar etiqueta={t('patios.f.crear')} enviando={t('patios.f.creando')} icono={<Icono icono={Plus} />} /></div>
     </form>
   );
 }
@@ -51,15 +51,15 @@ export function FormaEditarPatio({ accionEditar, accionEliminar, patio }: {
   useNotificarResultado(estadoBorrar);
   const id = `patio-${patio.id}`;
   return (
-    <div className="rv-pt__editor">
-      <form action={despachar} className="rv-forma">
+    <div className="ag-pila">
+      <form action={despachar} className="ag-pila">
         <input type="hidden" name="terminalId" value={patio.id} />
-        <div className="rv-forma__rejilla">
+        <div className="ag-cuad">
           <CampoTexto id={`${id}-nombre`} name="nombre" etiqueta={t('patios.f.nombre.corto')} obligatorio minLength={2} maxLength={80} defaultValue={patio.nombre} />
           <CampoTexto id={`${id}-ciudad`} name="ciudad" etiqueta={t('patios.f.ciudad')} maxLength={80} defaultValue={patio.ciudad ?? ''} />
         </div>
         <AvisoResultado estado={estado} />
-        <Enviar etiqueta={t('patios.f.guardar')} enviando={t('patios.f.guardando')} icono={<Icono icono={Save} />} />
+        <div className="row"><Enviar etiqueta={t('patios.f.guardar')} enviando={t('patios.f.guardando')} icono={<Icono icono={Save} />} /></div>
       </form>
 
       <form action={borrar}>
@@ -91,7 +91,7 @@ export function FormaJefe({ accion, jefe, patios }: {
   useNotificarResultado(estado);
   const id = `jefe-${jefe.userId}`;
   return (
-    <form action={despachar} className="rv-forma__fila">
+    <form action={despachar} className="rv-pt__fila">
       <input type="hidden" name="userId" value={jefe.userId} />
       <CampoSelect id={id} name="terminalId" etiqueta={jefe.etiqueta} defaultValue={jefe.terminalId} className="rv-pt__selector">
         <option value="">{t('patios.f.toda')}</option>
@@ -115,7 +115,7 @@ export function FormaSinPatio({ accion, tabla, cuantos, patios }: {
   const id = `sinpatio-${tabla}`;
   if (cuantos === 0) return null;
   return (
-    <form action={despachar} className="rv-forma__fila">
+    <form action={despachar} className="rv-pt__fila">
       <input type="hidden" name="tabla" value={tabla} />
       <CampoSelect id={id} name="terminalId" obligatorio defaultValue="" etiqueta={t(`patios.f.sinpatio.${tabla}`, { n: cuantos })} className="rv-pt__selector">
         <option value="" disabled>{t('patios.f.elige')}</option>

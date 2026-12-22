@@ -133,7 +133,7 @@ export async function pausarCampana(id: string, actorId: string): Promise<Result
     ok: true,
     remotaConfirmada,
     mensaje: remotaConfirmada
-      ? `«${c.nombre}» pausada — Meta confirmó; el gasto se detuvo.`
+      ? `«${c.nombre}» pausada: Meta confirmó; el gasto se detuvo.`
       : `«${c.nombre}» pausada AQUÍ, pero sin integración (${c.canal === 'meta' ? 'META_ADS_TOKEN sin configurar o campaña sin id externo' : 'Google Ads sin cliente'}) — apágala también en el Ads Manager o seguirá gastando allá.`,
   };
 }
@@ -170,7 +170,7 @@ export function estadoIntegracionAds(): EstadoIntegracionAds {
     metaConfigurada: meta,
     googleConfigurada: false,
     nota: meta
-      ? 'Meta conectada (lectura de gasto y pausa). Google Ads sin cliente: exige developer token + OAuth — trámite pendiente.'
+      ? 'Meta conectada (lectura de gasto y pausa). Google Ads sin cliente: exige developer token + OAuth (trámite pendiente).'
       : 'Sin integración de gasto: configura META_ADS_TOKEN para leer gasto real y pausar desde aquí. Google Ads además exige developer token + OAuth.',
   };
 }

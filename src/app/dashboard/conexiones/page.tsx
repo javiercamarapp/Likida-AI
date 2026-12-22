@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoAccion, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
 import { puedeVerRuta, conectorPermitidoEnPerfil, integracionPermitidaEnPerfil } from '@/lib/auth/visibilidad';
+import { esRetiradaParaCliente } from '@/lib/auth/retiradas_cliente';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { puedeAdministrar } from '@/lib/auth/permisos';
 import { getConexiones, contarCredencialesGps } from '@/lib/likida/conexiones';
@@ -20,10 +21,13 @@ import {
 import { SeccionIntegraciones } from './seccion-integraciones';
 import { SeccionGps, type ResultadoSecreto, type ResultadoImportGeocercas } from './seccion-gps';
 import { importarGeocercasDeTablaPropia } from '@/lib/likida/conectores/tabla_propia/importar_geocercas';
-import { VistaConexiones } from './vista';
-import { SeccionEstado } from './seccion-estado';
+import { VistaAvanzado, VistaConexiones } from './vista';
+import { armarTarjetas, IDS_TARJETA, type IdTarjeta } from './fuentes-tarjetas';
+import { pestanasConexiones } from './marco-conexiones';
+import { evaluarFuentes } from '@/lib/likida/fuentes/estado';
+import { leerRegistroWebhook } from '@/lib/likida/fuentes/registro_webhook';
 import { leerFuentesDeFlota, leerSilencioWebhook } from '@/lib/likida/fuentes/leer';
-import { EstadoError } from '@/app/ui-v2/componentes';
+import { EstadoError } from '@/app/dashboard/agentes/piezas';
 import { armarPanelGps } from '@/lib/likida/gps_push/panel';
 import { generarSecretoPush } from '@/lib/likida/gps_push/datos';
 import { mapearGpsDesdeArchivo } from '@/lib/likida/importacion/panel';
@@ -68,9 +72,9 @@ async function conectorFueraDelPerfil(tenantId: string, conectorId: string): Pro
 export default async function PaginaConexiones({
   searchParams,
 }: {
-  searchParams: Promise<{ vista?: string; tenant?: string; rol?: string }>;
+  searchParams: Promise<{ vista?: string; tenant?: string; rol?: string; ver?: string; seccion?: string }>;
 }) {
-  const { t } = await getT('resto');
+  const { t, idioma } = await getT('resto');
   const sp = await searchParams;
   const { tenantId, rol } = await resolverTenantEfectivo(RUTA, sp);
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
@@ -253,38 +257,63 @@ export default async function PaginaConexiones({
 
   // F19: estado por fuente. Cada fuente se lee por su lado y nunca lanza: lo que no se pudo leer sale como «sin dato».
   const ahora = ahoraMs();
-  const [fuentes, silencio] = await Promise.all([leerFuentesDeFlota(tenantId, ahora), leerSilencioWebhook(ahora, tenantId)]);
+  const [fuentes, silencio, registro] = await Promise.all([
+    leerFuentesDeFlota(tenantId, ahora), leerSilencioWebhook(ahora, tenantId), leerRegistroWebhook(tenantId, ahora),
+  ]);
+  const { t: tFuentes } = await getT('fuentes');
 
-  // Fase 4d: el cliente ve el estado y su GPS; el catálogo de sistemas, el cofre de credenciales y el envío firmado del GPS
-  // (endpoint y secreto) los opera el equipo de Likida. El superadmin conserva todo para soporte; las acciones no cambian.
+  const sufijo = sufijoTenant(sp);
+  // Fase 4d: el catálogo de sistemas y el cofre de credenciales los opera el equipo de Likida (solo superadmin). «Avanzado» es de quien
+  // administra la flota: la dirección del webhook y el envío firmado del GPS, que no salen en la pantalla principal.
   const vistaSoporte = rol === 'superadmin';
+  const avanzado = sp.seccion === 'avanzado' && puedeAdministrar(rol);
+  const pestanas = pestanasConexiones({ activa: avanzado ? 'avanzado' : 'fuentes', rol, perfil, sufijo, t });
+  const seccionGps = (soloPush: boolean) => (
+    panelGps.error !== null ? (
+      <EstadoError titulo={t('cfg.gps_no_disponible_ahora')} reintentar>{panelGps.error}</EstadoError>
+    ) : (
+      <SeccionGps
+        salud={panelGps.salud} push={panelGps.push} endpoint={panelGps.endpoint}
+        huerfanos={panelGps.huerfanos} hayMasHuerfanos={panelGps.hayMasHuerfanos} conteos={panelGps.conteos}
+        puedeAdministrarGps={puedeAdministrar(rol)} generarSecreto={generarSecreto} mapear={mapearGps}
+        plantillaCsv={plantillaGpsCsv()} hrefPatios={`/dashboard/patios${sufijo}`}
+        importarGeocercas={tieneTablaPropia ? importarGeocercas : undefined}
+        mostrarPush={soloPush} soloPush={soloPush}
+      />
+    )
+  );
 
+  if (avanzado) {
+    return (
+      <VistaAvanzado t={t} pestanas={pestanas} conectores={conectores}
+        endpointTms={`${appUrl()}/api/v1/liquidaciones-externas/desgloses`}
+        gpsPush={seccionGps(true)}
+        accesos={[
+          { href: '/dashboard/llaves-api', titulo: t('llaves.llaves_de_api'), sub: t('llaves.con_una_llave_un_sistema_tuyo'), icono: 'key' as const },
+          { href: '/dashboard/sesiones-mcp', titulo: t('cfg.sesiones_mcp'), sub: t('cfg.quien_de_tu_equipo_tiene_claude'), icono: 'plug' as const },
+        ].filter((a) => !esRetiradaParaCliente(a.href, rol) && puedeVerRuta(rol, a.href, perfil)).map((a) => ({ ...a, href: `${a.href}${sufijo}` }))}
+        sistemas={vistaSoporte ? <SeccionIntegraciones t={t} integraciones={catalogoIntegraciones({ credencialesRastreo }).filter((i) => perfil === null || integracionPermitidaEnPerfil(perfil, i.id))} /> : null}
+        credenciales={vistaSoporte ? (
+          <SeccionCredenciales t={t}
+            cofreListo={cofreConfigurado()}
+            puedeAdministrarCofre={puedeAdministrar(rol)}
+            guardadas={guardadas}
+            grupos={catalogoParaCaptura(perfil)}
+            acciones={{ guardar, desactivar, probar }}
+          />
+        ) : null}
+      />
+    );
+  }
+
+  const hrefDe = (id: IdTarjeta | null) => `${RUTA}${sufijo}${id ? `${sufijo ? '&' : '?'}ver=${id}` : ''}`;
   return (
-    <VistaConexiones t={t}
-      conectores={conectores}
-      estado={<SeccionEstado entradas={fuentes} silencio={silencio} ahoraMs={ahora} />}
-      integraciones={vistaSoporte && <SeccionIntegraciones t={t} integraciones={catalogoIntegraciones({ credencialesRastreo }).filter((i) => perfil === null || integracionPermitidaEnPerfil(perfil, i.id))} />}
-      gps={panelGps.error !== null ? (
-        <EstadoError titulo={t('cfg.gps_no_disponible_ahora')} reintentar>{panelGps.error}</EstadoError>
-      ) : (
-        <SeccionGps
-          salud={panelGps.salud} push={panelGps.push} endpoint={panelGps.endpoint}
-          huerfanos={panelGps.huerfanos} hayMasHuerfanos={panelGps.hayMasHuerfanos} conteos={panelGps.conteos}
-          puedeAdministrarGps={puedeAdministrar(rol)} generarSecreto={generarSecreto} mapear={mapearGps}
-          plantillaCsv={plantillaGpsCsv()} hrefPatios={`/dashboard/patios${sufijoTenant(sp)}`}
-          importarGeocercas={tieneTablaPropia ? importarGeocercas : undefined}
-          mostrarPush={vistaSoporte}
-        />
-      )}
-      credenciales={vistaSoporte && (
-        <SeccionCredenciales t={t}
-          cofreListo={cofreConfigurado()}
-          puedeAdministrarCofre={puedeAdministrar(rol)}
-          guardadas={guardadas}
-          grupos={catalogoParaCaptura(perfil)}
-          acciones={{ guardar, desactivar, probar }}
-        />
-      )}
+    <VistaConexiones t={t} tFuentes={tFuentes} idioma={idioma} pestanas={pestanas}
+      tarjetas={armarTarjetas({ conectores, evaluaciones: evaluarFuentes(fuentes, ahora), registro, ahoraMs: ahora })}
+      registro={registro}
+      abierta={IDS_TARJETA.find((x) => x === sp.ver) ?? null} hrefDe={hrefDe}
+      avisoSilencio={silencio?.hayAlerta ? tFuentes('conexiones.silencio', { horas: silencio.umbralHoras, viajes: silencio.viajesAbiertos ?? 0 }) : null}
+      gps={seccionGps(false)}
     />
   );
 }

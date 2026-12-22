@@ -1,11 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-// Imports directos y no el barril de ui-v2: el barril arrastra `BotonReintentar` (next/navigation) al paquete del chat.
-import { StatusChip } from '../../ui-v2/componentes/status-chip';
-import { Boton, BotonEnlace } from '../../ui-v2/componentes/boton';
-import { Icono } from '../../ui-v2/componentes/icono';
-import { MessageCircleQuestion } from 'lucide-react';
+import { Boton, BotonEnlace, Insignia } from '@/app/ui-proto/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
@@ -29,7 +25,7 @@ interface Tarjeta {
 }
 interface Briefing { tarjetas: Tarjeta[]; fuentesCiegas: string[] }
 
-const TONO = { alta: 'bad', media: 'warn', info: 'ok' } as const;
+const TONO = { alta: 'critico', media: 'alerta', info: 'ok' } as const;
 const rotulo = (t: TResto = T_RESTO_ES) => ({ alta: t('op.urgente'), media: t('ch.pendiente'), info: t('ch.al_dia') } as const);
 
 export default function BriefingDecideHoy({ onPreguntar, deshabilitado, endpoint = '/api/admin/copiloto' }: {
@@ -57,34 +53,34 @@ export default function BriefingDecideHoy({ onPreguntar, deshabilitado, endpoint
   return (
     // Tarjeta APARTE, plegada, DEBAJO de la portada (como Rovaq: logo, título, recuadro y temas centrados, sin tarjetas entre el recuadro y los temas).
     // El resumen sigue diciendo si algo urge sin abrirla; una lectura caída se dice en el resumen, nunca «sin pendientes».
-    <details className="rv-chat__briefing rv-tarjeta" aria-busy={b === null || undefined}>
+    <details className="rv-chat__briefing" aria-busy={b === null || undefined}>
       <summary className="rv-chat__briefing-resumen">
         {/* sin-info: portada del Copiloto, no es una cifra del dashboard del cliente */}
         <h2 className="rv-chat__briefing-titulo">{t('ch.decide_hoy')}</h2>
-        {urgentes > 0 && <StatusChip tono="bad">{rotulo(t).alta} · {urgentes}</StatusChip>}
-        {pendientes > 0 && <StatusChip tono="warn">{rotulo(t).media} · {pendientes}</StatusChip>}
-        {b === 'error' && <StatusChip tono="bad">{t('ch.no_disponible_ahora_no_es_cero')}</StatusChip>}
+        {urgentes > 0 && <Insignia tono="critico">{rotulo(t).alta} · {urgentes}</Insignia>}
+        {pendientes > 0 && <Insignia tono="alerta">{rotulo(t).media} · {pendientes}</Insignia>}
+        {b === 'error' && <Insignia tono="critico">{t('ch.no_disponible_ahora_no_es_cero')}</Insignia>}
       </summary>
       <div className="rv-chat__briefing-cuerpo">
       {b === null && <p className="rv-chat__nota">{t('ch.leyendo_lo_que_espera_tu_decision')}</p>}
       {b === 'error' && (
-        <p className="rv-chat__nota" role="alert">{t('ch.no_disponible_ahora_no_es_cero')}{' '}<Boton variante="ghost" tamano="sm" onClick={cargar}>{t('cfg.reintentar')}</Boton>
+        <p className="rv-chat__nota" role="alert">{t('ch.no_disponible_ahora_no_es_cero')}{' '}<Boton variante="g" tam="sm" onClick={cargar}>{t('cfg.reintentar')}</Boton>
         </p>
       )}
       {b !== null && b !== 'error' && (
         <>
           <ul className="rv-chat__briefing-lista">
             {b.tarjetas.map((tarjeta) => (
-              <li key={tarjeta.id} className="rv-tarjeta rv-chat__briefing-tarjeta" data-severidad={tarjeta.severidad}>
+              <li key={tarjeta.id} className="rv-chat__briefing-tarjeta" data-severidad={tarjeta.severidad}>
                 <div className="rv-chat__briefing-cab">
-                  <StatusChip tono={TONO[tarjeta.severidad]}>{rotulo(t)[tarjeta.severidad]}</StatusChip>
+                  <Insignia tono={TONO[tarjeta.severidad]}>{rotulo(t)[tarjeta.severidad]}</Insignia>
                   <strong>{tarjeta.titulo}</strong>
                 </div>
                 <p className="rv-chat__nota">{tarjeta.detalle}</p>
                 {tarjeta.severidad !== 'info' && <p className="rv-chat__nota">{rico(t('ch.b_propuesta_b'), { b: (c) => <b>{c}</b> })}{' '}{tarjeta.decision}</p>}
                 <div className="rv-chat__briefing-acciones">
-                  {tarjeta.href && <BotonEnlace href={tarjeta.href} tamano="sm">{t('ch.abrir_pantalla')}</BotonEnlace>}
-                  <Boton tamano="sm" variante="ghost" disabled={deshabilitado} onClick={() => onPreguntar(tarjeta.pregunta)} icono={<Icono icono={MessageCircleQuestion} />}>{t('ch.preguntar')}</Boton>
+                  {tarjeta.href && <BotonEnlace href={tarjeta.href} tam="sm">{t('ch.abrir_pantalla')}</BotonEnlace>}
+                  <Boton tam="sm" variante="g" icono="chat" disabled={deshabilitado} onClick={() => onPreguntar(tarjeta.pregunta)}>{t('ch.preguntar')}</Boton>
                 </div>
               </li>
             ))}
@@ -95,7 +91,7 @@ export default function BriefingDecideHoy({ onPreguntar, deshabilitado, endpoint
         </>
       )}
       <div className="rv-chat__briefing-acciones">
-        <Boton tamano="sm" variante="secondary" disabled={deshabilitado} onClick={() => onPreguntar(t('ch.que_debo_mirar_en_la_pantalla'))}>{t('ch.preguntar_sobre_esta_pantalla')}</Boton>
+        <Boton tam="sm" disabled={deshabilitado} onClick={() => onPreguntar(t('ch.que_debo_mirar_en_la_pantalla'))}>{t('ch.preguntar_sobre_esta_pantalla')}</Boton>
       </div>
       </div>
     </details>

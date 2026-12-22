@@ -2,17 +2,16 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// F26 ronda 2: el borrador de Carta Porte ya no es una hoja angosta fuera del marco; sigue el esqueleto de Ficha de Rovaq (eyebrow, h1 con
-// «Volver», chips, tira de cifras, bloques en dos columnas, tablas). Lo que no va en papel (XML, timbre) se sigue ocultando al imprimir.
+// El borrador se imprime: lo que no va en papel (XML, comprobante, «Volver») se oculta.
 const src = readFileSync(join(process.cwd(), 'src/app/dashboard/carta-porte/borrador/[viajeId]/page.tsx'), 'utf8');
 
-describe('borrador de Carta Porte (esqueleto de Ficha)', () => {
-  it('usa EsqueletoFicha y no su propio <main> ni h1', () => {
-    expect(src).toContain('<EsqueletoFicha');
+describe('borrador de Carta Porte (ficha)', () => {
+  it('usa la ficha de Carta Porte y no su propio <main> ni h1', () => {
+    expect(src).toContain('<FichaCartaPorte');
     expect(src).not.toMatch(/<main\b|<h1\b/);
   });
-  it('cero style=, <style> y .card', () => {
-    expect(src).not.toMatch(/style=\{|<style\b|\bcard\b|glass-panel/);
+  it('cero style= y <style>', () => {
+    expect(src).not.toMatch(/style=\{|<style\b|glass-panel/);
   });
   it('lo que no va en papel se oculta con print:hidden (XML, timbre)', () => {
     expect(src.match(/print:hidden/g)!.length).toBeGreaterThanOrEqual(2);

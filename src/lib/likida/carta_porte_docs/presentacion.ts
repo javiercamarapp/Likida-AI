@@ -89,7 +89,7 @@ export const ROTULO_ESTADO: Record<EstadoDoc, string> = {
 /** De dónde viene un hallazgo que no calculó Likida (rechazo del sistema del cliente, T-A3-29). */
 export const ROTULO_ORIGEN_HALLAZGO: Record<NonNullable<Hallazgo['origen']>, string> = { tms: 'Sistema del cliente' };
 
-export const ROTULO_ORIGEN: Record<Origen, string> = { xml: 'XML', perfil: 'Perfil del cliente', llm: 'Modelo', humano: 'Persona', derivado: 'Calculado', catalogo: 'Catálogo' };
+export const ROTULO_ORIGEN: Record<Origen, string> = { xml: 'XML', perfil: 'Perfil del cliente', llm: 'Lectura', humano: 'Persona', derivado: 'Calculado', catalogo: 'Catálogo' };
 
 export const ROTULO_FORMATO: Record<string, string> = {
   pdf_texto: 'PDF con texto', pdf_escaneado: 'PDF escaneado', imagen: 'Foto', excel: 'Excel', csv: 'CSV', xml: 'XML', correo: 'Correo', json: 'JSON',

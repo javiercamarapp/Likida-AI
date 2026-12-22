@@ -5,15 +5,15 @@ import { EstadoVacio, LARGO_MAX_VACIO, largoTexto } from './estados';
 describe('EstadoVacio de /dashboard (contenido)', () => {
   it('es contenido, lleva icono sobrio y la línea corta va tal cual', () => {
     const html = renderToStaticMarkup(<EstadoVacio titulo="Sin facturas">Aún no hay facturas emitidas.</EstadoVacio>);
-    expect(html).toContain('data-contenido');
-    expect(html).toContain('rv-vacio__icono');
+    expect(html).toContain('class="vacio-box"');
+    expect(html).toContain('<svg');
     expect(html).toContain('Aún no hay facturas emitidas.');
     expect(html).not.toContain('Ver más');
   });
   it('una explicación larga queda plegada en «Ver más», sin perder una palabra', () => {
     const largo = 'x'.repeat(LARGO_MAX_VACIO + 10);
     const html = renderToStaticMarkup(<EstadoVacio><strong>{largo}</strong></EstadoVacio>);
-    expect(html).toContain('<details class="rv-vacio__mas"><summary>Ver más</summary>');
+    expect(html).toContain('<details class="ag-mas"><summary>Ver más</summary>');
     expect(html).toContain(largo);
   });
   it('la acción única sigue saliendo', () => {

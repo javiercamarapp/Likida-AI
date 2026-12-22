@@ -1,12 +1,11 @@
 'use client';
 
 import { useActionState, useCallback } from 'react';
-import { Send } from 'lucide-react';
 import { numero } from '@/lib/formato';
-import { Aviso, AvisoResultado, BotonConfirmar, Icono, clasesBoton, leerResultado, useNotificar } from '@/app/ui-v2/componentes';
+import { leerResultado } from '@/app/ui-proto/logica/resultado';
+import { Aviso, AvisoResultado, BotonConfirmar, clasesBoton, useNotificar } from '../agentes/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { operacion as operacionEs } from '@/lib/i18n/es/operacion';
-import './operadores.css';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LA INVITACIÓN DEL OPERADOR POR WHATSAPP (W2): masiva y por renglón.
@@ -27,7 +26,7 @@ function Fallidas({ estado }: { estado: ResultadoInvitar }) {
   const fallidas = estado?.fallidas ?? [];
   if (fallidas.length === 0) return null;
   return (
-    <ul className="rv-eq__lista">
+    <ul className="liqp-lista">
       {fallidas.slice(0, 10).map((f) => <li key={f.nombre + f.motivo}>{f.nombre}: {f.motivo}</li>)}
       {fallidas.length > 10 && <li>{t('comun.mas', { n: numero(fallidas.length - 10, idioma) })}</li>}
     </ul>
@@ -48,7 +47,7 @@ export function InvitarPendientes({ pendientes, conFallo, accion, hrefGuia }: {
   // Un aviso de una o dos líneas con la acción a la derecha (`notice-bar` de Rovaq). El primario de la zona es «Dar de alta» de la
   // cabecera: aquí los botones son secundarios (un solo primario por zona).
   const acciones = (
-    <form action={despachar} className="rv-eq__fila">
+    <form action={despachar} className="row">
       {pendientes > 0 && (
         <BotonConfirmar
           etiqueta={t('op.inv.enviar', { n: numero(pendientes, idioma) })} tono="normal"
@@ -57,7 +56,6 @@ export function InvitarPendientes({ pendientes, conFallo, accion, hrefGuia }: {
           descripcion={pendientes > 40 ? t('op.inv.enviar.resto', { conf: t('op.inv.confirmacion'), n: numero(pendientes - 40, idioma) }) : t('op.inv.enviar.tope', { conf: t('op.inv.confirmacion') })}
           etiquetaConfirmar={t('op.inv.enviar.si')}
           className={clasesBoton('secondary', 'sm')}
-          icono={<Icono icono={Send} />}
         />
       )}
       {conFallo > 0 && (
@@ -79,7 +77,7 @@ export function InvitarPendientes({ pendientes, conFallo, accion, hrefGuia }: {
           ? <strong>{tp('op.inv.esperan', pendientes, { n: numero(pendientes, idioma) })}</strong>
           : t('op.inv.todos')}
         {t('op.inv.llega')}
-        {hrefGuia ? <>{' '}<a href={hrefGuia} className="rv-eq__enlace">{t('op.inv.guia')}</a>.</> : null}
+        {hrefGuia ? <>{' '}<a href={hrefGuia} className="ag-enlace">{t('op.inv.guia')}</a>.</> : null}
         {conFallo > 0 ? ` ${tp('op.inv.fallo', conFallo, { n: numero(conFallo, idioma) })}` : ''}
       </Aviso>
       {estado ? <AvisoResultado estado={estado} /> : null}
@@ -108,7 +106,7 @@ export function InvitarUno({ operadorId, nombre, reintento, accion }: {
   }, [accion, notificar]);
   const [, despachar] = useActionState(conAviso, null);
   return (
-    <form action={despachar} className="rv-eq__en-linea">
+    <form action={despachar}>
       <input type="hidden" name="modo" value="uno" />
       <input type="hidden" name="operadorId" value={operadorId} />
       <BotonConfirmar

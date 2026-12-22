@@ -3,8 +3,9 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { CheckCircle2, TriangleAlert } from 'lucide-react';
-import './conductores.css';
-import { Boton, Campo, CampoSelect, CampoTexto, Disclosure, Icono } from '@/app/ui-v2/componentes';
+import {
+  Boton, Campo, CampoSelect, CampoTexto, Disclosure, Icono,
+} from '@/app/dashboard/agentes/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { type TAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
@@ -38,11 +39,11 @@ function Enviar({ texto }: { texto: string }) {
 function Resultado({ r }: { r: ResultadoOficina }) {
   if (!r) return null;
   return r.ok ? (
-    <p role="status" className="rv-cd__icono-linea" data-tono="ok">
+    <p role="status" className="ag-icono-linea" data-tono="ok">
       <Icono icono={CheckCircle2} tam={14} />{r.mensaje}
     </p>
   ) : (
-    <p role="alert" className="rv-cd__icono-linea rv-cd__nota" data-tono="bad">
+    <p role="alert" className="ag-icono-linea ag-nota" data-tono="bad">
       <Icono icono={TriangleAlert} tam={14} />{r.error}
     </p>
   );
@@ -53,17 +54,17 @@ function FormaAccion({ modo, accion, hitoId, viajeId }: { modo: ModoAccion; acci
   const [estado, enviar] = useActionState(accion, null);
   return (
     <Disclosure titulo={TITULO[modo]} variante="linea">
-      <form action={enviar} className="rv-cd__form">
+      <form action={enviar} className="ag-pila">
         <input type="hidden" name="tipo" value={modo} />
         {modo === 'atender' ? <input type="hidden" name="viajeId" value={viajeId} /> : <input type="hidden" name="hitoId" value={hitoId ?? ''} />}
-        <p className="rv-cd__micro">{ayuda(tx)[modo]}</p>
+        <p className="ag-micro">{ayuda(tx)[modo]}</p>
         {modo === 'capturar' && (
           <Campo etiqueta={tx('rest.hora_del_hito_hora_de_mexico')}>
-            <input type="datetime-local" name="hora" required className="rv-ctl" />
+            <input type="datetime-local" name="hora" required className="inp" />
           </Campo>
         )}
         <CampoTexto etiqueta={tx('rest.motivo_queda_en_la_bitacora_con')} name="motivo" required minLength={5} maxLength={200} placeholder={tx('rest.p_ej_aviso_por_radio')} />
-        <div className="rv-cd__linea">
+        <div className="row">
           <Enviar texto={BOTON[modo]} />
           <Resultado r={estado} />
         </div>
@@ -78,7 +79,7 @@ export function AccionesHito({ accion, modos, hitoId, viajeId }: {
 }) {
   if (modos.length === 0) return null;
   return (
-    <div className="rv-cd__pila--s">
+    <div className="ag-pila--s">
       {modos.map((m) => <FormaAccion key={m} modo={m} accion={accion} hitoId={hitoId} viajeId={viajeId} />)}
     </div>
   );
@@ -101,17 +102,17 @@ export function FormaAsignarSitios({ accion, viajeId, sitios, hayMas = false }: 
   );
   return (
     <Disclosure titulo={tx('rest.asignar_sitios')} variante="linea">
-      <form action={enviar} className="rv-cd__form">
+      <form action={enviar} className="ag-pila">
         <input type="hidden" name="viajeId" value={viajeId} />
-        <p className="rv-cd__micro">{tx('rest.contra_estos_sitios_se_compara_cada')}</p>
+        <p className="ag-micro">{tx('rest.contra_estos_sitios_se_compara_cada')}</p>
         {hayMas && (
-          <p role="status" className="rv-cd__micro" data-tono="warn">{tx('rest.hay_mas_sitios_activos_de_los', { length: sitios.length })}</p>
+          <p role="status" className="ag-micro" data-tono="warn">{tx('rest.hay_mas_sitios_activos_de_los', { length: sitios.length })}</p>
         )}
-        <div className="rv-cd__cuad">
+        <div className="ag-cuad">
           <CampoSelect etiqueta={tx('rest.sitio_de_carga')} name="origen" defaultValue="">{opciones}</CampoSelect>
           <CampoSelect etiqueta={tx('rest.sitio_de_descarga')} name="destino" defaultValue="">{opciones}</CampoSelect>
         </div>
-        <div className="rv-cd__linea"><Enviar texto={tx('rest.guardar_sitios')} /><Resultado r={estado} /></div>
+        <div className="row"><Enviar texto={tx('rest.guardar_sitios')} /><Resultado r={estado} /></div>
       </form>
     </Disclosure>
   );

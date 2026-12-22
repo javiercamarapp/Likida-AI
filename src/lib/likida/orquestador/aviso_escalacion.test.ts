@@ -115,7 +115,7 @@ describe('el aviso de una tarea escalada', () => {
     const r = armar([tarea({ destino: 'contador', motivo: 'duda_fiscal', resumen: 'Duda sobre un CFDI' })], { conf: { eventos: ['escalado' as never], roles: ['flota_admin', 'encargado'] } });
     expect(await avisarEscalacion(T, 't1', r.deps)).toBe('enviado');
     expect(r.enviados[0].a.sort()).toEqual(['conta@flota.test', 'dueno@flota.test']);
-    expect(correoDeTarea({ destino: 'contador', motivo: 'duda_fiscal', viajeFolio: null, resumen: 'x' }, null).boton?.href).toContain('/dashboard/contador');
+    expect(correoDeTarea({ destino: 'contador', motivo: 'duda_fiscal', viajeFolio: null, resumen: 'x' }, null).boton?.href).toMatch(/\/dashboard$/); // el contador trabaja en el Inicio: su pantalla aparte redirige
     // el destino NO elige a otros: una tarea para liquidación no se la manda al contador, y una operativa tampoco
     const otra = armar([tarea({ destino: 'liquidacion', motivo: 'diferencia_liquidacion' })]);
     await avisarEscalacion(T, 't1', otra.deps);

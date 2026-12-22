@@ -2,10 +2,10 @@
 
 import { useRef, useState } from 'react';
 import { useActionState } from 'react';
-import { FileText, Image as ImageIcon, Video, Link2, MessageSquare, UploadCloud } from 'lucide-react';
 import { fechaHoraMx } from '@/lib/formato';
-import { Aviso as AvisoLinea, Boton, CampoTexto, CampoTextarea, SegmentedControl, StatusChip } from '../../../../ui-v2/componentes';
-import { Aviso, type AccionDeForma, type ResultadoAccion } from '../../../ui/forma';
+import { Icono, type NombreIcono } from '@/app/ui-proto/iconos';
+import { Boton, ChipBoton, Insignia } from '@/app/ui-proto/piezas';
+import { Campo, CampoArea, RespuestaBo, type ResultadoBo } from '../../../bo/campos';
 // De `insumos_tipos.ts`, NUNCA de `insumos.ts`: ese módulo importa
 // `supabaseAdmin` (usa `node:async_hooks`), y este archivo es 'use client' —
 // importar un VALOR desde ahí arrastra ese módulo entero al bundle del
@@ -15,13 +15,9 @@ import { useT } from '@/lib/i18n/proveedor';
 import { admin_sistema as admin_sistemaEs } from '@/lib/i18n/es/admin_sistema';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
 
-const ICONO_TIPO: Record<TipoInsumo, React.ReactNode> = {
-  documento: <FileText width={15} height={15} strokeWidth={1.75} />,
-  imagen: <ImageIcon width={15} height={15} strokeWidth={1.75} />,
-  video: <Video width={15} height={15} strokeWidth={1.75} />,
-  link: <Link2 width={15} height={15} strokeWidth={1.75} />,
-  texto: <MessageSquare width={15} height={15} strokeWidth={1.75} />,
-};
+type AccionInsumo = (previo: ResultadoBo, fd: FormData) => Promise<ResultadoBo>;
+
+const ICONO_TIPO: Record<TipoInsumo, NombreIcono> = { documento: 'doc', imagen: 'eye', video: 'live', link: 'arrow', texto: 'chat' };
 
 const rotuloTipo = (t: TSistema = T_SISTEMA_ES): Record<TipoInsumo, string> => ({
   documento: t('agentes_insumos_zona_insumos.documento'), imagen: t('agentes_insumos_zona_insumos.imagen'), video: t('agentes_insumos_zona_insumos.video'), link: t('agentes_insumos_zona_insumos.link'), texto: t('agentes_insumos_zona_insumos.idea_texto_libre'),
@@ -47,20 +43,19 @@ export function FormularioInsumo({
   tiposAceptados, accionArchivo, accionTexto,
 }: {
   tiposAceptados: TipoInsumo[];
-  accionArchivo: AccionDeForma;
-  accionTexto: AccionDeForma;
+  accionArchivo: AccionInsumo;
+  accionTexto: AccionInsumo;
 }) {
   const { t } = useT('admin_sistema', admin_sistemaEs);
   const [tipo, setTipo] = useState<TipoInsumo>(tiposAceptados[0] ?? 'texto');
 
   return (
-    <div className="rv-insumos-pila">
-      <SegmentedControl
-        etiqueta={t('agentes_insumos_zona_insumos.tipo_de_insumo')}
-        valor={tipo}
-        onChange={setTipo}
-        opciones={tiposAceptados.map((tp) => ({ valor: tp, etiqueta: rotuloTipo(t)[tp] }))}
-      />
+    <div>
+      <div className="row chips mb" role="group" aria-label={t('agentes_insumos_zona_insumos.tipo_de_insumo')}>
+        {tiposAceptados.map((tp) => (
+          <ChipBoton key={tp} aria-pressed={tp === tipo} className={tp === tipo ? 'on' : undefined} onClick={() => setTipo(tp)}>{rotuloTipo(t)[tp]}</ChipBoton>
+        ))}
+      </div>
 
       {TIPOS_ARCHIVO.has(tipo)
         ? <FormaArchivo key={tipo} tipo={tipo as 'documento' | 'imagen' | 'video'} accion={accionArchivo} />
@@ -69,9 +64,9 @@ export function FormularioInsumo({
   );
 }
 
-function FormaArchivo({ tipo, accion }: { tipo: 'documento' | 'imagen' | 'video'; accion: AccionDeForma }) {
+function FormaArchivo({ tipo, accion }: { tipo: 'documento' | 'imagen' | 'video'; accion: AccionInsumo }) {
   const { t } = useT('admin_sistema', admin_sistemaEs);
-  const [estado, enviar, pendiente] = useActionState<ResultadoAccion, FormData>(accion, null);
+  const [estado, enviar, pendiente] = useActionState<ResultadoBo, FormData>(accion, null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [nombreArchivo, setNombreArchivo] = useState<string | null>(null);
   const [arrastrando, setArrastrando] = useState(false);
@@ -85,9 +80,10 @@ function FormaArchivo({ tipo, accion }: { tipo: 'documento' | 'imagen' | 'video'
   }
 
   return (
-    <form action={enviar} className="rv-insumos-pila">
+    <form action={enviar}>
       <input type="hidden" name="tipo" value={tipo} />
-      <div
+      {/* Una etiqueta con el campo de archivo real dentro: se abre con clic y también con el teclado. */}
+      <label
         onDragOver={(e) => { e.preventDefault(); setArrastrando(true); }}
         onDragLeave={() => setArrastrando(false)}
         onDrop={(e) => {
@@ -95,47 +91,42 @@ function FormaArchivo({ tipo, accion }: { tipo: 'documento' | 'imagen' | 'video'
           setArrastrando(false);
           tomarArchivo(e.dataTransfer.files?.[0]);
         }}
-        onClick={() => inputRef.current?.click()}
-        className={arrastrando ? 'rv-insumos-zona rv-insumos-zona--sobre' : 'rv-insumos-zona'}
+        className={arrastrando ? 'ins-zona ins-zona--sobre' : 'ins-zona'}
       >
-        <UploadCloud width={22} height={22} strokeWidth={1.75} className="rv-insumos-zona__icono" aria-hidden="true" />
-        <p className="rv-insumos-zona__texto">
-          {nombreArchivo ?? <>{t('agentes_insumos_zona_insumos.arrastra_un_aqui_o_haz_click', { rotuloTipo: rotuloTipo(t)[tipo].toLowerCase() })}</>}
-        </p>
+        <Icono nombre="up" />
+        <span>{nombreArchivo ?? t('agentes_insumos_zona_insumos.arrastra_un_aqui_o_haz_click', { rotuloTipo: rotuloTipo(t)[tipo].toLowerCase() })}</span>
         <input
           ref={inputRef}
           type="file"
           name="archivo"
           accept={ACEPTA_POR_TIPO[tipo]}
-          hidden
+          className="sr"
           onChange={(e) => setNombreArchivo(e.target.files?.[0]?.name ?? null)}
         />
-      </div>
-      <CampoTexto name="titulo" required obligatorio etiqueta={t('agentes_insumos_zona_insumos.titulo_del_insumo_que_es_esto')} />
-      <Aviso estado={estado} />
-      <Boton type="submit" variante="primary" loading={pendiente}>
+      </label>
+      <Campo name="titulo" required etiqueta={t('agentes_insumos_zona_insumos.titulo_del_insumo_que_es_esto')} />
+      <Boton type="submit" variante="p" disabled={pendiente}>
         {pendiente ? t('agentes_insumos_zona_insumos.subiendo') : t('agentes_insumos_zona_insumos.agregar_insumo')}
       </Boton>
+      <RespuestaBo estado={estado} />
     </form>
   );
 }
 
-function FormaTexto({ tipo, accion }: { tipo: 'link' | 'texto'; accion: AccionDeForma }) {
+function FormaTexto({ tipo, accion }: { tipo: 'link' | 'texto'; accion: AccionInsumo }) {
   const { t } = useT('admin_sistema', admin_sistemaEs);
-  const [estado, enviar, pendiente] = useActionState<ResultadoAccion, FormData>(accion, null);
+  const [estado, enviar, pendiente] = useActionState<ResultadoBo, FormData>(accion, null);
   return (
-    <form action={enviar} className="rv-insumos-pila">
+    <form action={enviar}>
       <input type="hidden" name="tipo" value={tipo} />
-      <CampoTexto name="titulo" required obligatorio etiqueta={t('agentes_insumos_zona_insumos.titulo_del_insumo')} />
-      {tipo === 'link' ? (
-        <CampoTexto name="contenido" required obligatorio tipo="url" etiqueta={rotuloTipo(t).link} placeholder="https://…" />
-      ) : (
-        <CampoTextarea name="contenido" required obligatorio rows={4} etiqueta={t('agentes_insumos_zona_insumos.la_idea_en_tus_palabras_el')} />
-      )}
-      <Aviso estado={estado} />
-      <Boton type="submit" variante="primary" loading={pendiente}>
+      <Campo name="titulo" required etiqueta={t('agentes_insumos_zona_insumos.titulo_del_insumo')} />
+      {tipo === 'link'
+        ? <Campo name="contenido" required type="url" etiqueta={rotuloTipo(t).link} placeholder="https://…" />
+        : <CampoArea name="contenido" required rows={4} etiqueta={t('agentes_insumos_zona_insumos.la_idea_en_tus_palabras_el')} />}
+      <Boton type="submit" variante="p" disabled={pendiente}>
         {pendiente ? t('agentes_insumos_zona_insumos.guardando') : t('agentes_insumos_zona_insumos.agregar_insumo')}
       </Boton>
+      <RespuestaBo estado={estado} />
     </form>
   );
 }
@@ -146,31 +137,23 @@ function FormaTexto({ tipo, accion }: { tipo: 'link' | 'texto'; accion: AccionDe
 export function ListaInsumos({ insumos }: { insumos: Array<InsumoAgente & { url: string | null }> }) {
   const { t, idioma } = useT('admin_sistema', admin_sistemaEs);
   return (
-    <ul className="rv-insumos-lista">
+    <div role="list">
       {insumos.map((i) => (
-        <li key={i.id} className="rv-insumos-item">
-          <div className="rv-insumos-cab">
-            <div className="rv-insumos-nombre">
-              <span className="rv-insumos-tipo">{ICONO_TIPO[i.tipo]}</span>
-              <span className="rv-insumos-nombre__t">{i.titulo}</span>
-              {i.url && (
-                <a href={i.url} target="_blank" rel="noreferrer" className="rv-insumos-ver">
-                  {t('agentes_insumos_zona_insumos.ver')}
-                </a>
-              )}
-            </div>
-            <StatusChip tono={i.procesadoEn ? 'ok' : 'neutral'}>
-              {i.procesadoEn ? t('agentes_insumos_zona_insumos.procesado') : t('trust_safety.pendiente')}
-            </StatusChip>
+        <div key={i.id} role="listitem" className="ins-item">
+          <div className="row">
+            <Icono nombre={ICONO_TIPO[i.tipo]} />
+            <b className="sp">{i.titulo}</b>
+            {i.url ? <a href={i.url} target="_blank" rel="noreferrer">{t('agentes_insumos_zona_insumos.ver')}</a> : null}
+            <Insignia tono={i.procesadoEn ? 'ok' : 'gris'}>{i.procesadoEn ? t('agentes_insumos_zona_insumos.procesado') : t('trust_safety.pendiente')}</Insignia>
           </div>
-          <div className="rv-insumos-meta">{t('agentes_insumos_zona_insumos.subido', { fechaHoraMx: fechaHoraMx(i.subidoEn, idioma) })}{i.tipo === 'link' && i.contenidoTexto && <> · <a href={i.contenidoTexto} target="_blank" rel="noreferrer">{i.contenidoTexto}</a></>}
-            {i.tipo === 'texto' && i.contenidoTexto && <> · {i.contenidoTexto.slice(0, 140)}{i.contenidoTexto.length > 140 ? '…' : ''}</>}
-          </div>
-          {i.resumenUso && (
-            <AvisoLinea tono="ok">{t('agentes_insumos_zona_insumos.que_uso_el_agente')}{' '}{i.resumenUso}</AvisoLinea>
-          )}
-        </li>
+          <p className="muted sm">
+            {t('agentes_insumos_zona_insumos.subido', { fechaHoraMx: fechaHoraMx(i.subidoEn, idioma) })}
+            {i.tipo === 'link' && i.contenidoTexto ? <> · <a href={i.contenidoTexto} target="_blank" rel="noreferrer">{i.contenidoTexto}</a></> : null}
+            {i.tipo === 'texto' && i.contenidoTexto ? <> · {i.contenidoTexto.slice(0, 140)}{i.contenidoTexto.length > 140 ? '…' : ''}</> : null}
+          </p>
+          {i.resumenUso ? <p className="sm"><b>{t('agentes_insumos_zona_insumos.que_uso_el_agente')}</b> {i.resumenUso}</p> : null}
+        </div>
       ))}
-    </ul>
+    </div>
   );
 }

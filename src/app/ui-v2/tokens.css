@@ -151,7 +151,7 @@
   --foco-sep-dentro: 1px;
 
   /* Navegación: ítem activo = barra izquierda inset + fondo tinta al 7 % + peso 500. UN solo token para el color de la barra (--nav-activo-barra): NEGRA
-     (decisión del dueño, 11-nov-2026, que anula el rojo de Rovaq; en oscuro, blanca). Cambiarlo aquí cambia todos los menús (aside, riel y hoja). Lo lee shell.css. */
+     (decisión del dueño, 11-nov-2026, que anula el rojo de Rovaq; en oscuro, blanca). Cambiarlo aquí cambia todos los menús (aside, riel y hoja). */
   --nav-activo-bg: color-mix(in srgb, var(--ink) 7%, transparent);
   --nav-activo-fg: var(--ink);
   --nav-activo-peso: 500;
@@ -289,7 +289,7 @@
   --gap-ico: 6px;
   --btn-px: 12px;
 
-  /* Medidas de shell y de composición (§4–§7); el shell las lee de aquí y `marco-v2.ts` las cruza con `shell.css` */
+  /* Medidas de shell y de composición (§4–§7) */
   --marco-pad: 16px;
   --sb-w: 232px;
   --rail-w: 72px;

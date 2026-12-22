@@ -1,4 +1,5 @@
-import { MarcaIntegracion, StatusChip, Tarjeta, type MarcaId, type TonoEstado } from '@/app/ui-v2/componentes';
+import { MarcaIntegracion, type MarcaId } from '@/app/ui-v2/componentes/marca-integracion';
+import { StatusChip, Tarjeta, type TonoEstado } from '@/app/dashboard/agentes/piezas';
 import './conexiones.css';
 import { porCategoria, ESTADO_INTEGRACION, type Integracion } from '@/lib/likida/integraciones';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';

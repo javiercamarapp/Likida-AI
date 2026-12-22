@@ -11,6 +11,7 @@ import { ErrorLectorPrograma, leerProgramaCsv } from '@/lib/likida/vigia/program
 import { normalizarPrograma } from '@/lib/likida/vigia/programa/normalizar';
 import { crearRepoPrograma, ProgramaSinMigrar } from '@/lib/likida/vigia/programa/repo';
 import { armarLectura, sha256Hex, sincronizarPrograma } from '@/lib/likida/vigia/programa/sincronizar';
+import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import { sufijoTenant } from '../../../sufijo';
 import { VistaProgramaVigia, TOPE_ARCHIVO_PROGRAMA_BYTES, type ResultadoPrograma, type ResumenPrograma } from './vista';
 import type { Metadata } from 'next';
@@ -165,6 +166,7 @@ export default async function PaginaProgramaVigia({ searchParams }: { searchPara
 
   return (
     <VistaProgramaVigia
+      pestanas={<PestanasAgente ficha="vigia" activa="avisos" sp={sp} rol={rol} tenantId={tenantId} />}
       sufijo={sufijoTenant(sp)}
       puedeEscribir={puedeOperarAgente(rol, 'vigia')}
       vigiaEncendido={config === null ? null : config.habilitado}

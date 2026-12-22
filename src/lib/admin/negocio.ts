@@ -250,17 +250,6 @@ export async function costoIaMesActual(locale: string = 'es-MX'): Promise<{ mesU
 }
 
 /**
- * El costo de IA de TODAS las flotas desde un instante — para el modelo de
- * capacidad (capacidad.ts), que antes sumaba `llm_costo` en JS con un
- * `.limit(10000)` que recortaba en silencio. Misma agregación, sin redondear
- * (el llamador divide entre viajes antes de mostrar). LANZA si no se pudo leer.
- */
-export async function costoIaDesde(desdeIso: string): Promise<{ n: number; costoUsd: number }> {
-  const r = await traerResumenCostoIa(desdeIso, null);
-  return { n: r.totales.n, costoUsd: r.totales.costoUsd };
-}
-
-/**
  * A37-S05-03: el costo de IA por día (UTC, SIN redondear) desde un instante —
  * para el forecast, que necesita una ventana real y no el historial entero.
  * LANZA si la base no responde.
@@ -268,6 +257,15 @@ export async function costoIaDesde(desdeIso: string): Promise<{ n: number; costo
 export async function costoIaPorDiaDesde(desdeIso: string): Promise<Array<{ dia: string; costoUsd: number }>> {
   const r = await traerResumenCostoIa(desdeIso, null);
   return r.porDia.map((d) => ({ dia: d.dia, costoUsd: d.costoUsd }));
+}
+
+/**
+ * El mismo resumen con su desglose, para Costo de IA: por día (UTC) y por fase y modelo desde un instante, SIN redondear.
+ * Es el gasto del PRODUCTO (`llm_costo`, todas las flotas). LANZA si la base no responde: un cero aquí diría que la IA salió gratis.
+ */
+export async function costoIaDesde(desdeIso: string): Promise<Pick<ResumenCostoIa, 'porDia' | 'porFaseModelo'>> {
+  const { porDia, porFaseModelo } = await traerResumenCostoIa(desdeIso, null);
+  return { porDia, porFaseModelo };
 }
 
 /**
@@ -316,6 +314,8 @@ export interface ResumenNegocio {
      *  vacío cuenta como configurada — `fusionarConfig` lo documenta como una
      *  decisión, no un hueco. */
     politicaPropia: boolean;
+    /** `tenant.created_at`: cuándo se dio de alta. */
+    creadaEn?: string | null;
   }>;
   viajesProcesados: number;
   costoIaUsd: number;
@@ -392,13 +392,13 @@ export async function getResumenNegocio(
   // es la misma llave que usa el guard de borrado del ejército de QA
   // (`scripts/qa-agentes/config.qa.ts`) — no una convención nueva.
   const [tenantsData, costoIa, negocio] = await Promise.all([
-    traerTodo<{ id: string; nombre: string; plan: string; config: unknown; perfil: unknown }>(
+    traerTodo<{ id: string; nombre: string; plan: string; config: unknown; perfil: unknown; created_at?: string | null }>(
       (d, h) => acotada(
         // AUDITORÍA 28, FIS-A3: `perfil` viaja junto con `config` — la
         // facilidad del 15% que se muestra/edita aquí tiene que leer la MISMA
         // fuente única (perfil primero) que `desde_db.ts`/`fiscal.ts`/
         // `tools.ts`, no solo el legado de `tenant.config`.
-        admin.from('tenant').select('id, nombre, plan, config, perfil', conteo(d)).not('nombre', 'ilike', 'ZZZ %').order('id').range(d, h),
+        admin.from('tenant').select('id, nombre, plan, config, perfil, created_at', conteo(d)).not('nombre', 'ilike', 'ZZZ %').order('id').range(d, h),
         'getResumenNegocio/tenant',
       ),
       'getResumenNegocio/tenant',
@@ -471,6 +471,7 @@ export async function getResumenNegocio(
       facilidad15: facilidad15Vigente(t.perfil, cfg),
       // Sobre el override CRUDO, no sobre getConfig() — ver el comentario del tipo.
       politicaPropia: Array.isArray(cfg?.politica),
+      creadaEn: t.created_at ?? null,
     };
   });
   return {

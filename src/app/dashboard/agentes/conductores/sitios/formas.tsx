@@ -3,8 +3,9 @@
 import { useActionState, useEffect, useId, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Save, Upload } from 'lucide-react';
-import '../conductores.css';
-import { Aviso as AvisoV2, Boton, CampoArchivo, CampoSelect, CampoTexto, CampoTextarea, Drawer, Icono } from '@/app/ui-v2/componentes';
+import {
+  Aviso as AvisoV2, Boton, CampoArchivo, CampoSelect, CampoTextarea, CampoTexto, Drawer, Icono,
+} from '@/app/dashboard/agentes/piezas';
 import { TIPOS_SITIO } from '@/lib/likida/conductor/sitios';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
@@ -37,7 +38,7 @@ function Boton1({ texto, icono }: { texto: string; icono: 'guardar' | 'subir' })
 export function Aviso({ r }: { r: ResultadoSitio }) {
   if (!r) return null;
   const detalles = r.detalles && r.detalles.length > 0
-    ? <ul className="rv-cd__ul">{r.detalles.map((d, i) => <li key={i}>{d}</li>)}</ul>
+    ? <ul className="ag-puntos">{r.detalles.map((d, i) => <li key={i}>{d}</li>)}</ul>
     : null;
   return (
     <AvisoV2 tono={r.ok ? 'ok' : 'error'}>
@@ -65,9 +66,9 @@ export function FormaSitio({ accion, inicial, clientes, padres, idForma, alOk, a
   useEffect(() => { if (estado?.ok) alOk?.(); }, [estado, alOk]);
   useEffect(() => { alPendiente?.(pendiente); }, [pendiente, alPendiente]);
   return (
-    <form id={idForma} action={enviar} className="rv-cd__pila" aria-label={inicial.id ? tx('rest.editar_sitio') : tx('rest.nuevo_sitio')}>
+    <form id={idForma} action={enviar} className="ag-pila" aria-label={inicial.id ? tx('rest.editar_sitio') : tx('rest.nuevo_sitio')}>
       {inicial.id && <input type="hidden" name="id" value={inicial.id} />}
-      <div className="rv-cd__cuad">
+      <div className="ag-cuad">
         <CampoTexto etiqueta={tx('conductores.forma.nombre')} name="nombre" defaultValue={inicial.nombre} required maxLength={120} />
         <CampoSelect etiqueta={tx('rest.tipo')} name="tipo" defaultValue={inicial.tipo}>
           {TIPOS_SITIO.map((t) => <option key={t} value={t}>{tipoTexto(tx)[t] ?? t}</option>)}
@@ -84,7 +85,7 @@ export function FormaSitio({ accion, inicial, clientes, padres, idForma, alOk, a
           <option value="">—</option>{padres.filter((p) => p.id !== inicial.id).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
         </CampoSelect>
       </div>
-      {!idForma && <div className="rv-cd__linea"><Boton1 texto={inicial.id ? tx('rest.guardar_cambios') : tx('rest.crear_sitio')} icono="guardar" /></div>}
+      {!idForma && <div className="row"><Boton1 texto={inicial.id ? tx('rest.guardar_cambios') : tx('rest.crear_sitio')} icono="guardar" /></div>}
       <Aviso r={estado} />
     </form>
   );
@@ -130,12 +131,12 @@ export function FormaImportar({ accion }: { accion: AccionSitio }) {
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, enviar] = useActionState(accion, null);
   return (
-    <form action={enviar} className="rv-cd__form" aria-label={tx('rest.importar_sitios_desde_csv')} encType="multipart/form-data">
+    <form action={enviar} className="ag-pila" aria-label={tx('rest.importar_sitios_desde_csv')}>
       <CampoArchivo etiqueta={tx('rest.archivo_csv')} name="archivo" accept=".csv,text/csv,text/plain" />
-      <CampoTextarea etiqueta={tx('rest.o_pega_el_contenido')} name="csv" rows={5} spellCheck={false} claseControl="rv-cd__mono"
+      <CampoTextarea etiqueta={tx('rest.o_pega_el_contenido')} name="csv" rows={5} spellCheck={false} claseControl="ag-mono"
         placeholder={tx('rest.codigo_nombre_tipo_lat_lng_radio')} />
       <CampoTexto etiqueta={tx('rest.radio_por_defecto_en_metros_solo')} name="radio_defecto" inputMode="numeric" placeholder={tx('rest.vacio_el_archivo_manda')} />
-      <div className="rv-cd__linea"><Boton1 texto={tx('rest.importar')} icono="subir" /></div>
+      <div className="row"><Boton1 texto={tx('rest.importar')} icono="subir" /></div>
       <Aviso r={estado} />
     </form>
   );

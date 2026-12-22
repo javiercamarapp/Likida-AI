@@ -15,6 +15,7 @@ import type { admin_flotas as admin_flotasEs } from './es/admin_flotas';
 import type { admin_dinero as admin_dineroEs } from './es/admin_dinero';
 import type { admin_sistema as admin_sistemaEs } from './es/admin_sistema';
 import type { admin_backoffice as admin_backofficeEs } from './es/admin_backoffice';
+import type { admin_bo as admin_boEs } from './es/admin_bo';
 import type { dashboard_a as dashboard_aEs } from './es/dashboard_a';
 import type { dashboard_b as dashboard_bEs } from './es/dashboard_b';
 import type { onboarding as onboardingEs } from './es/onboarding';
@@ -24,6 +25,7 @@ import type { publico as publicoEs } from './es/publico';
 import type { correo as correoEs } from './es/correo';
 import type { mensajes as mensajesEs } from './es/mensajes';
 import type { resto as restoEs } from './es/resto';
+import type { proto as protoEs } from './es/proto';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CATÁLOGO DE NAMESPACES — el único lugar donde se registra un diccionario nuevo.
@@ -54,6 +56,7 @@ export interface Diccionarios {
   admin_dinero: typeof admin_dineroEs;
   admin_sistema: typeof admin_sistemaEs;
   admin_backoffice: typeof admin_backofficeEs;
+  admin_bo: typeof admin_boEs;
   dashboard_a: typeof dashboard_aEs;
   dashboard_b: typeof dashboard_bEs;
   onboarding: typeof onboardingEs;
@@ -63,6 +66,7 @@ export interface Diccionarios {
   correo: typeof correoEs;
   mensajes: typeof mensajesEs;
   resto: typeof restoEs;
+  proto: typeof protoEs;
 }
 export type Namespace = keyof Diccionarios;
 
@@ -70,7 +74,7 @@ export type Namespace = keyof Diccionarios;
 export type DiccionarioDe<N extends Namespace> = { readonly [K in keyof Diccionarios[N]]: string };
 export type ClaveDe<N extends Namespace> = keyof Diccionarios[N] & string;
 
-export const NAMESPACES = ['shell', 'errores', 'graficas', 'avisos', 'monitoreo', 'fuentes', 'login', 'operacion', 'dinero', 'agentes', 'admin_inicio', 'admin_agentes', 'admin_flotas', 'admin_dinero', 'admin_sistema', 'admin_backoffice', 'dashboard_a', 'dashboard_b', 'onboarding', 'ui_comun', 'admin_resto', 'publico', 'correo', 'mensajes', 'resto'] as const satisfies readonly Namespace[];
+export const NAMESPACES = ['shell', 'errores', 'graficas', 'avisos', 'monitoreo', 'fuentes', 'login', 'operacion', 'dinero', 'agentes', 'admin_inicio', 'admin_agentes', 'admin_flotas', 'admin_dinero', 'admin_sistema', 'admin_backoffice', 'admin_bo', 'dashboard_a', 'dashboard_b', 'onboarding', 'ui_comun', 'admin_resto', 'publico', 'correo', 'mensajes', 'resto', 'proto'] as const satisfies readonly Namespace[];
 
 type Cargadores = { [I in Idioma]: { [N in Namespace]: () => Promise<DiccionarioDe<N>> } };
 
@@ -89,6 +93,7 @@ export const CARGADORES: Cargadores = {
     admin_dinero: () => import('./es/admin_dinero').then((m) => m.admin_dinero),
     admin_sistema: () => import('./es/admin_sistema').then((m) => m.admin_sistema),
     admin_backoffice: () => import('./es/admin_backoffice').then((m) => m.admin_backoffice),
+    admin_bo: () => import('./es/admin_bo').then((m) => m.admin_bo),
     dashboard_a: () => import('./es/dashboard_a').then((m) => m.dashboard_a),
     dashboard_b: () => import('./es/dashboard_b').then((m) => m.dashboard_b),
     onboarding: () => import('./es/onboarding').then((m) => m.onboarding),
@@ -97,7 +102,8 @@ export const CARGADORES: Cargadores = {
     publico: () => import('./es/publico').then((m) => m.publico),
     correo: () => import('./es/correo').then((m) => m.correo),
     mensajes: () => import('./es/mensajes').then((m) => m.mensajes),
-    resto: () => import('./es/resto').then((m) => m.resto) },
+    resto: () => import('./es/resto').then((m) => m.resto),
+    proto: () => import('./es/proto').then((m) => m.proto) },
   en: { shell: () => import('./en/shell').then((m) => m.shell), errores: () => import('./en/errores').then((m) => m.errores),
     graficas: () => import('./en/graficas').then((m) => m.graficas), avisos: () => import('./en/avisos').then((m) => m.avisos),
     monitoreo: () => import('./en/monitoreo').then((m) => m.monitoreo),
@@ -112,6 +118,7 @@ export const CARGADORES: Cargadores = {
     admin_dinero: () => import('./en/admin_dinero').then((m) => m.admin_dinero),
     admin_sistema: () => import('./en/admin_sistema').then((m) => m.admin_sistema),
     admin_backoffice: () => import('./en/admin_backoffice').then((m) => m.admin_backoffice),
+    admin_bo: () => import('./en/admin_bo').then((m) => m.admin_bo),
     dashboard_a: () => import('./en/dashboard_a').then((m) => m.dashboard_a),
     dashboard_b: () => import('./en/dashboard_b').then((m) => m.dashboard_b),
     onboarding: () => import('./en/onboarding').then((m) => m.onboarding),
@@ -120,7 +127,8 @@ export const CARGADORES: Cargadores = {
     publico: () => import('./en/publico').then((m) => m.publico),
     correo: () => import('./en/correo').then((m) => m.correo),
     mensajes: () => import('./en/mensajes').then((m) => m.mensajes),
-    resto: () => import('./en/resto').then((m) => m.resto) },
+    resto: () => import('./en/resto').then((m) => m.resto),
+    proto: () => import('./en/proto').then((m) => m.proto) },
 };
 
 /** Carga SOLO los namespaces pedidos, y SOLO en el idioma pedido. */

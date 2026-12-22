@@ -125,7 +125,7 @@ export function ComboCatalogo({
   const ambiguo = sinResolver && coincidencias(opciones, texto).length > 1;
 
   return (
-    <div className={enBarra ? 'rv-fl__combo' : undefined}>
+    <div>
       <input type="hidden" name={name} value={id ?? ''} />
       <input
         ref={entrada}
@@ -149,17 +149,17 @@ export function ComboCatalogo({
         {opciones.map((o) => <option key={o.id} value={o.etiqueta} />)}
       </datalist>
       {fallo ? (
-        <p className={enBarra ? 'rv-sr' : 'mt-1 text-[11px] text-[var(--bad)]'} role={enBarra ? 'status' : undefined}>
+        <p className={enBarra ? 'sr' : 'mt-1 text-[12px] text-[var(--bad)]'} role={enBarra ? 'status' : undefined}>
           {t('cmb.fallo')}
         </p>
       ) : sinResolver ? (
-        <p className={enBarra ? 'rv-sr' : 'mt-1 text-[11px] text-[var(--warn)]'} role={enBarra ? 'status' : undefined}>
+        <p className={enBarra ? 'sr' : 'mt-1 text-[12px] text-[var(--warn)]'} role={enBarra ? 'status' : undefined}>
           {ambiguo
             ? t('cmb.ambiguo')
             : t('cmb.elige')}
         </p>
       ) : total !== null && total > opciones.length && opciones.length > 0 ? (
-        <p className={enBarra ? 'rv-sr' : 'mt-1 text-[11px] text-[var(--faint)]'}>
+        <p className={enBarra ? 'sr' : 'mt-1 text-[12px] text-[var(--faint)]'}>
           {t(opciones.length === 1 ? 'cmb.sugerencias.uno' : 'cmb.sugerencias.otros', { n: numero(opciones.length), total: numero(total) })}
         </p>
       ) : null}

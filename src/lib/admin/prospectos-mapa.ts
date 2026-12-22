@@ -894,7 +894,7 @@ export async function getDetalleProspecto(id: string): Promise<DetalleProspecto 
     .select(`id, empresa, ciudad, lat, lng, telefono, correo, contacto_nombre, vacante, estado,
       fuente, notas, scian, urgencia, unidades, mensaje_wa, mensaje_correo_asunto, mensaje_correo, mensajes_generados_en,
       sitio, sitio_verificado, num_unidades, historia, similitud_icp_pct, necesidad_pct,
-      viajes_mes_estimado, duplicado_de, created_at, updated_at,
+      viajes_mes_estimado, vendedor_id, duplicado_de, created_at, updated_at,
       prospecto_toque(creado_en),
       prospecto_persona(id, nombre, puesto, correo, telefono, linkedin, origen, confianza, evidencia)`)
     .eq('id', id)
@@ -934,7 +934,7 @@ export async function getDetalleProspecto(id: string): Promise<DetalleProspecto 
     sitio: p.sitio, sitioVerificado: p.sitio_verificado,
     numUnidades: p.num_unidades, historia: p.historia,
     similitudIcpPct: p.similitud_icp_pct, necesidadPct: p.necesidad_pct,
-    viajesMesEstimado: p.viajes_mes_estimado,
+    viajesMesEstimado: p.viajes_mes_estimado, vendedorId: p.vendedor_id ?? null,
     fuenteCruda: p.fuente, creadoEn: p.created_at,
     personas: (p.prospecto_persona ?? []).map((x) => ({
       id: x.id, nombre: x.nombre, puesto: x.puesto, correo: x.correo, telefono: x.telefono,

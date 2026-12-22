@@ -1,5 +1,6 @@
-import { CampoSelect, CampoTexto, Casilla } from '../../ui-v2/componentes/campos';
-import { FormaConAviso, type AccionDeForma } from '../ui/forma';
+import type { AccionDeForma } from '@/app/ui-proto/logica/resultado';
+import { CampoMarca } from '../bo/campos';
+import { CampoSelect, CampoTexto, FormaConAviso } from '../bo/formas-compat';
 import { REGIMENES, USOS_CFDI } from '@/lib/saas/fiscal';
 
 import type { TrDe } from '@/lib/i18n/tr_tipos';
@@ -10,11 +11,9 @@ import { trAdminFlotasEs } from '@/lib/i18n/tr_admin';
  */
 export function AltaFlota({ accion, planes, t = trAdminFlotasEs }: { accion: AccionDeForma; planes: Array<{ clave: string; nombre: string }> | null; t?: TrDe<'admin_flotas'> }) {
   return (
-    <div className="adm-forma-fina">
-      <FormaConAviso accion={accion} boton={t('flotas_alta.dar_de_alta')}>
-        <CamposAltaFlota planes={planes} t={t} />
-      </FormaConAviso>
-    </div>
+    <FormaConAviso accion={accion} boton={t('flotas_alta.dar_de_alta')} dos>
+      <CamposAltaFlota planes={planes} t={t} />
+    </FormaConAviso>
   );
 }
 
@@ -39,19 +38,19 @@ export function CamposAltaFlota({ planes, t = trAdminFlotasEs }: { planes: Array
         ayuda={t('flotas_alta.el_del_domicilio_fiscal')} />
       <CampoSelect etiqueta={t('flotas_alta.uso_del_cfdi')} name="usoCfdi" defaultValue="">
         <option value="">{t('flotas_alta.sin_declarar')}</option>
-        {USOS_CFDI.map((u) => <option key={u.clave} value={u.clave}>{u.clave} — {u.nombre}</option>)}
+        {USOS_CFDI.map((u) => <option key={u.clave} value={u.clave}>{u.clave} · {u.nombre}</option>)}
       </CampoSelect>
       <CampoSelect etiqueta={t('flotas_alta.regimen_fiscal')} name="regimenFiscal" defaultValue=""
         ayuda={t('flotas_alta.la_facilidad_del_15')}>
         <option value="">{t('flotas_alta.sin_declarar')}</option>
-        {REGIMENES.map((r) => <option key={r.clave} value={r.clave}>{r.clave} — {r.nombre}</option>)}
+        {REGIMENES.map((r) => <option key={r.clave} value={r.clave}>{r.clave} · {r.nombre}</option>)}
       </CampoSelect>
-      <CampoTexto etiqueta={t('flotas_alta.correo_del_administrador')} name="emailAdmin" tipo="email" placeholder={t('flotas_alta.dueno_flota_mx')}
+      <CampoTexto etiqueta={t('flotas_alta.correo_del_administrador')} name="emailAdmin" type="email" placeholder={t('flotas_alta.dueno_flota_mx')}
         ayuda={t('flotas_alta.recibe_el_correo_de')} />
       <CampoTexto etiqueta={t('flotas_alta.nombre_del_administrador')} name="nombreAdmin" placeholder={t('flotas_alta.opcional')} />
       <CampoTexto etiqueta={t('flotas_alta.whatsapp_del_administrador')} name="telefonoAdmin" placeholder={t('flotas_alta.10_digitos_opcional')}
         ayuda={t('flotas_alta.con_el_el_bot')} />
-      <Casilla name="dedicacionExclusivaCarga" etiqueta={t('flotas_alta.exclusivamente_autotransporte_de_carga')}
+      <CampoMarca name="dedicacionExclusivaCarga" etiqueta={t('flotas_alta.exclusivamente_autotransporte_de_carga')}
         ayuda={t('flotas_alta.habilita_la_facilidad_del')} />
     </>
   );

@@ -9,7 +9,7 @@ import { VistaAgenteCobranza } from './cobranza/vista';
 import { CONFIG_COBRANZA_DEFAULT } from '@/lib/likida/agentes/cobranza_pura';
 import { VistaAgenteFacturas } from './facturas/vista';
 import { SeccionBuzon } from './proveedores/vista';
-import { VistaAgenteCartaPorte } from './carta-porte/vista';
+import { VistaCartaPorte } from './carta-porte/vista';
 
 // Los paneles de los agentes en inglés: la misma pantalla, con el diccionario `agentes` en. En español (sin traductor) dicen lo de
 // siempre; sus pruebas de render por agente siguen afirmando el texto en español.
@@ -43,7 +43,7 @@ describe('Agente de seguimiento de comprobantes (cobranza) en inglés', () => {
         />
       </IdiomaProvider>,
     );
-    expect(html).toContain('Receipt follow-up');
+    expect(html).toContain('Receipts and invoices');
     expect(html).toContain('To contact');
     expect(html).toContain('Contact log');
     expect(html).toContain('Aug 4');
@@ -63,9 +63,9 @@ describe('Agente de facturas en inglés', () => {
         control={{ control: { emisionReal: false, maxMontoTicket: 1500, maxTicketsLote: 5, maxTicketsDia: 20, maxMontoDia: 20000 }, lotes: [], portales: [], minimoParaAutonomia: 5 } as never}
       />,
     );
-    expect(html).toContain('Invoices on autopilot');
-    expect(html).toContain('Nothing for you to enter today');
-    expect(html).not.toContain('Hoy no te toca capturar nada');
+    expect(html).toContain('Receipts and invoices');
+    expect(html).toContain('There are no tickets without a CFDI today.');
+    expect(html).not.toContain('Hoy no hay tickets sin CFDI');
   });
 });
 
@@ -81,9 +81,12 @@ describe('Agente de proveedores en inglés', () => {
 });
 
 describe('Agente de Carta Porte en inglés', () => {
-  it('rotula las cifras y la explicación sin mencionar grupos de WhatsApp fuera de su frase', () => {
-    const html = renderToStaticMarkup(<VistaAgenteCartaPorte tr={trEn} datos={null} />);
-    expect(html).toContain('Carta Porte on autopilot');
-    expect(html).not.toContain('Carta Porte en automático');
+  it('pestañas, cifras y vacío salen en inglés', () => {
+    const html = renderToStaticMarkup(
+      <VistaCartaPorte tr={trEn} tab="por-revisar" base={{}} cifras={{ llegaronHoy: 0, porRevisar: 0, enviados: 0, fallidas: 0 }} conteos={{ 'por-revisar': 0, listas: 0, fallidas: 0 }}
+        filtros={{ cliente: '', q: '', envio: 'todos', clientes: [], opcionesEnvio: [], mios: null }} filas={[]} totalFiltrado={0} pagina={1} sinTraer={0} fuentesCaidas={[]} vacioInicial procesar={null} />,
+    );
+    for (const k of ['cpp.tab.por-revisar', 'cpp.k.enviados', 'cpp.vacio.inicial'] as const) expect(html).toContain(trEn.t(k));
+    expect(html).not.toMatch(/Por revisar|Fallidas/);
   });
 });

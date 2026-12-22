@@ -5,8 +5,9 @@ import { dinero } from '@/lib/i18n/es/dinero';
 import { useActionState, useState } from 'react';
 import { Archive, Link2, RotateCcw, Search } from 'lucide-react';
 import { fechaMx, fechaHoraMx, mxn } from '@/lib/formato';
-import { AvisoCompacto, Boton, BotonEnlace, CampoFecha, CampoTexto, Disclosure, Icono, StatusChip } from '@/app/ui-v2/componentes';
-import '../descarga-sat.css';
+import {
+  AvisoCompacto, Boton, BotonEnlace, CampoFecha, CampoTexto, Disclosure, Icono, StatusChip,
+} from '@/app/dashboard/agentes/piezas';
 import type { FilaBandeja, CandidatoVista, GastoCandidatoBusqueda } from '@/lib/likida/sat_descarga/bandeja';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -39,23 +40,23 @@ export type AccionFila = (previo: ResultadoFila, fd: FormData) => Promise<Result
 function EstadoCandidato({ c }: { c: CandidatoVista }) {
   const { t: tr } = useT('dinero', dinero);
   if (c.vive === null) {
-    return <span className="rv-sat__nota" data-tono="warn">{tr('descargaSat.bandeja.fila.noSePudoComprobar')}</span>;
+    return <span className="ag-nota" data-tono="warn">{tr('descargaSat.bandeja.fila.noSePudoComprobar')}</span>;
   }
   if (c.vive === false) {
-    return <span className="rv-sat__nota" data-tono="bad">{tr('descargaSat.bandeja.fila.eseGastoYaNo')}</span>;
+    return <span className="ag-nota" data-tono="bad">{tr('descargaSat.bandeja.fila.eseGastoYaNo')}</span>;
   }
   if (c.yaTieneCfdi === true) {
-    return <span className="rv-sat__nota" data-tono="warn">{tr('descargaSat.bandeja.fila.yaTieneComprobanteLe')}</span>;
+    return <span className="ag-nota" data-tono="warn">{tr('descargaSat.bandeja.fila.yaTieneComprobanteLe')}</span>;
   }
   // EL GASTO CAMBIÓ DESDE EL CRUCE — y solo entonces se dice. Repetir «hoy: …» debajo de un candidato idéntico llena la fila de ruido y entierra justo el caso que importa: el gasto al que alguien le movió el monto o la fecha entre que el motor lo propuso y hoy.
   const cambio = c.montoHoy !== c.montoOfrecido
     || c.fechaHoy !== c.fechaOfrecida
     || c.conceptoHoy !== c.conceptoOfrecido;
   if (!cambio) {
-    return <span className="rv-sat__nota">{tr('descargaSat.bandeja.fila.sinCambiosDesdeEl')}</span>;
+    return <span className="ag-nota">{tr('descargaSat.bandeja.fila.sinCambiosDesdeEl')}</span>;
   }
   return (
-    <span className="rv-sat__nota" data-tono="warn">
+    <span className="ag-nota" data-tono="warn">
       {tr('descargaSat.bandeja.fila.cambioHoy', { v: c.montoHoy === null ? tr('descargaSat.bandeja.fila.sinMontoLegible') : mxn(c.montoHoy), v2: c.fechaHoy ? ` · ${fechaMx(c.fechaHoy)}` : '', v3: c.conceptoHoy ? ` · ${c.conceptoHoy}` : '' })}
     </span>
   );
@@ -86,12 +87,12 @@ export function FilaComprobante({
   const [motivando, setMotivando] = useState<null | 'ignorar' | 'revertir'>(null);
 
   return (
-    <li className="rv-sat__fila">
+    <li className="ag-caso">
       {/* ── La identidad del comprobante ─────────────────────────────── */}
-      <div className="rv-sat__cab">
+      <div className="ag-caso-cab">
         <strong>
           {/* `null` ≠ 0: un CFDI sin total legible lo dice. */}
-          {fila.total === null ? <span className="rv-sat__nota" data-tono="warn">{tr('descargaSat.bandeja.fila.sinTotalLegible')}</span> : mxn(fila.total)}
+          {fila.total === null ? <span className="ag-nota" data-tono="warn">{tr('descargaSat.bandeja.fila.sinTotalLegible')}</span> : mxn(fila.total)}
         </strong>
         <StatusChip tono={
           fila.estatus === 'casado' ? 'ok'
@@ -100,32 +101,32 @@ export function FilaComprobante({
         }>
           {fila.estatus}
         </StatusChip>
-        <span className="rv-sat__tenue">
+        <span className="muted">
           {fila.rfcEmisor ?? tr('descargaSat.bandeja.fila.sinRfcDeEmisor')}
           {' · '}
           {fila.fecha ? fechaMx(fila.fecha) : tr('descargaSat.bandeja.fila.sinFecha')}
           {fila.tipoComprobante ? ' ' + tr('descargaSat.bandeja.fila.tipo', { tipoComprobante: fila.tipoComprobante }) : ''}
         </span>
-        <span className="rv-sat__uuid" title={tr('descargaSat.bandeja.fila.folioFiscalLaLlave')}>{fila.cfdiUuid}</span>
+        <span className="ag-uuid" title={tr('descargaSat.bandeja.fila.folioFiscalLaLlave')}>{fila.cfdiUuid}</span>
       </div>
 
       {/* Lo que el motor dijo, TAL CUAL. */}
-      {fila.motivo && <p className="rv-sat__texto">{fila.motivo}</p>}
+      {fila.motivo && <p className="ag-cita">{fila.motivo}</p>}
 
       {/* La firma viva: quién dejó esta fila como está. */}
       {fila.resueltoPorEmail && (
-        <p className="rv-sat__nota">
+        <p className="ag-nota">
           {tr('descargaSat.bandeja.fila.loDejoAsi', { resueltoPorEmail: fila.resueltoPorEmail, v: fila.resueltoEn ? ` el ${fechaHoraMx(fila.resueltoEn)}` : '' })}
         </p>
       )}
       {!fila.resueltoPorEmail && fila.estatus === 'casado' && (
-        <p className="rv-sat__nota">{tr('descargaSat.bandeja.fila.casoSoloLoDecidio')}</p>
+        <p className="ag-nota">{tr('descargaSat.bandeja.fila.casoSoloLoDecidio')}</p>
       )}
 
       {estado?.error && <AvisoCompacto tono="error" resumen={estado.error} />}
       {estado?.ok && <AvisoCompacto tono="ok" resumen={estado.ok} />}
 
-      <form action={enviar} className="rv-sat__bloque">
+      <form action={enviar} className="ag-bloque">
         <input type="hidden" name="cfdi" value={fila.id} />
 
         {/* ── AMBIGUO: los candidatos, y se ELIGE uno ─────────────────── */}
@@ -134,12 +135,12 @@ export function FilaComprobante({
             <AvisoCompacto tono="warn" resumen={tr('descargaSat.bandeja.fila.estaMarcadoComoAmbiguo')}
               mas={tr('descargaSat.bandeja.fila.noSePuedeElegir')} />
           ) : (
-            <div className="rv-sat__bloque">
-              <p className="rv-sat__nota">
+            <div className="ag-bloque">
+              <p className="ag-nota">
                 {tr('descargaSat.bandeja.fila.variosGastosEmpataronCon')}
               </p>
               {fila.candidatos.map((c) => (
-                <div key={c.gastoId} className="rv-sat__candidato">
+                <div key={c.gastoId} className="ag-candidato">
                   <span>
                     {c.montoOfrecido === null ? tr('descargaSat.bandeja.fila.sinMontoAnotado') : mxn(c.montoOfrecido)}
                     {c.fechaOfrecida ? ` · ${fechaMx(c.fechaOfrecida)}` : ''}
@@ -159,8 +160,8 @@ export function FilaComprobante({
 
         {/* ── DISPONIBLE: el buscador de gastos ───────────────────────── */}
         {fila.estatus === 'disponible' && busqueda !== null && (
-          <div className="rv-sat__candidato rv-sat__candidato--col">
-            <p className="rv-sat__nota">
+          <div className="ag-candidato ag-candidato--col">
+            <p className="ag-nota">
               {tr('descargaSat.bandeja.fila.soloSeOfrecenGastos')}
             </p>
             {busqueda.error !== null ? (
@@ -168,13 +169,13 @@ export function FilaComprobante({
             ) : (
               <>
                 {busqueda.gastos.length === 0 ? (
-                  <p className="rv-sat__texto">
+                  <p className="ag-cita">
                     {tr('descargaSat.bandeja.fila.ningunGastoSinComprobante')}
                   </p>
                 ) : (
-                  <ul className="rv-sat__lista">
+                  <ul className="ag-lista">
                     {busqueda.gastos.map((g) => (
-                      <li key={g.id} className="rv-sat__candidato">
+                      <li key={g.id} className="ag-candidato">
                         <span>
                           {mxn(g.monto)}
                           {g.fecha ? ` · ${fechaMx(g.fecha)}` : ' ' + tr('descargaSat.bandeja.fila.sinFecha2')}
@@ -206,7 +207,7 @@ export function FilaComprobante({
               : tr('descargaSat.bandeja.fila.porQueSeDeshace2')} />
         )}
 
-        <div className="rv-sat__acciones">
+        <div className="row">
           {fila.estatus === 'disponible' && hrefBuscar !== null && busqueda === null && (
             <BotonEnlace href={hrefBuscar} variante="secondary" tamano="sm" icono={<Icono icono={Search} />}>
               {tr('descargaSat.bandeja.fila.buscarElGastoQue')}
@@ -250,7 +251,7 @@ export function FilaComprobante({
 
       {/* El buscador va en SU PROPIO form (GET, sin JS): navegar no puede compartir formulario con las acciones de arriba. */}
       {busqueda !== null && (
-        <form method="get" className="rv-sat__buscador">
+        <form method="get" className="ag-buscador">
           {busqueda.campoPagina.map((c) => (
             <input key={c.nombre} type="hidden" name={c.nombre} value={c.valor} />
           ))}
@@ -266,15 +267,15 @@ export function FilaComprobante({
       {/* ── EL EXPEDIENTE: lo que hace que deshacer no sea borrar ────── */}
       {fila.historial.length > 0 && (
         <Disclosure variante="linea" titulo={tr('descargaSat.bandeja.fila.queSeHaDecidido', { length: fila.historial.length })}>
-          <ul className="rv-sat__lista">
+          <ul className="ag-lista">
             {fila.historial.map((h, i) => (
-              <li key={i} className="rv-sat__nota">
+              <li key={i} className="ag-nota">
                 <strong>{h.acto}</strong>{' '}
                 {h.estatusAntes} → {h.estatusDespues} ·{' '}
                 {/* `null` en actorEmail SOLO ocurre en 'degradado': lo hizo la base, no una persona, y se dice con esas palabras. */}
                 {h.actorEmail ?? tr('descargaSat.bandeja.fila.loHizoLaBase')} ·{' '}
                 {fechaHoraMx(h.creadoEn)}
-                {h.motivo ? ` — ${h.motivo}` : ''}
+                {h.motivo ? `: ${h.motivo}` : ''}
               </li>
             ))}
           </ul>

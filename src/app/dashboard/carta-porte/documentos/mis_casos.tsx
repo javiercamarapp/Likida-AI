@@ -1,7 +1,7 @@
 import { numero } from '@/lib/formato';
 import { trEs, type Tr } from '@/lib/i18n/dinero_tr';
 import type { CasoRevisor, FuenteFaltante, MedicionRevisor } from '@/lib/likida/carta_porte_docs/mis_casos';
-import { BotonEnlace, Tarjeta } from '@/app/ui-v2/componentes';
+import { BotonEnlace, Tarjeta } from '../../agentes/piezas';
 
 /**
  * «MIS CASOS» — lo que le toca revisar a ESTA persona y cómo va su revisión.
@@ -86,7 +86,7 @@ function Caso({ c, nombreCliente, sufijo, tr }: { c: CasoRevisor; nombreCliente:
               {visibles.map((p, i) => (
                 <li key={`${p.rotulo}-${i}`}>
                   <strong data-tono={p.marca === '✗' ? 'bad' : 'warn'}>{p.marca} {p.rotulo}</strong>
-                  {p.conflicto ? ` · ${tr('cartaPorte.documentos.misCasos.enConflicto')}` : ''} — {p.motivo}
+                  {p.conflicto ? ` · ${tr('cartaPorte.documentos.misCasos.enConflicto')}` : ''}: {p.motivo}
                 </li>
               ))}
               {resto > 0 && <li className="rv-doc__sub">{tr('cartaPorte.documentos.misCasos.yMas', { n: numero(resto) })}</li>}

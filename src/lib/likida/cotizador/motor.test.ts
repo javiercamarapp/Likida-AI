@@ -171,17 +171,6 @@ describe('A37-S40-03 — markup objetivo vs margen sobre precio', () => {
     expect(round2Test(10_000 * (1 + 30 / 100))).toBe(13_000);
     expect(gananciaReal(13_000, 10_000)).toEqual({ pesos: 3_000, margenPct: 23.08 });
   });
-  it('la pantalla rotula cada base: markup sobre el costo / % del precio', async () => {
-    const { readFileSync } = await import('node:fs');
-    const src = readFileSync('src/app/dashboard/cotizaciones/page.tsx', 'utf8');
-    // Los rótulos viven en el diccionario (i18n): la pantalla pide la clave y el texto en español sigue rotulando cada base.
-    const dic = readFileSync('src/lib/i18n/es/dinero.ts', 'utf8');
-    expect(src).toContain("'cotizaciones.page.markupObjetivoSobreEl'");
-    expect(dic).toContain("'cotizaciones.page.markupObjetivoSobreEl': 'Markup objetivo sobre el costo (%)'");
-    expect(src).not.toContain('Margen objetivo (%)');
-    expect(src).toContain("'cotizaciones.page.delPrecio'");
-    expect(dic).toContain("'cotizaciones.page.delPrecio': '({v} del precio)'");
-  });
 });
 const round2Test = (n: number) => Math.round(n * 100) / 100;
 

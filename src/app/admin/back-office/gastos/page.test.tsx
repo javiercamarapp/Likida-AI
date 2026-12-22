@@ -16,13 +16,13 @@ vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: (tabla: s
 vi.mock('@/lib/auth/guard', () => ({ requireSuperadmin: base.requireSuperadmin }));
 vi.mock('@/lib/formato', async (importar) => ({ ...(await importar<typeof import('@/lib/formato')>()), hoyMx: () => '2026-11-15' }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }) }));
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 
 import GastosPage from './page';
 
 const tablaAusente = { code: '42P01', message: 'relation "bo_gasto" does not exist' };
-const html = async (mes?: string) => renderToStaticMarkup(await GastosPage({ searchParams: Promise.resolve(mes ? { mes } : {}) }));
+const html = async (sp: Record<string, string> = {}) => renderToStaticMarkup(await GastosPage({ searchParams: Promise.resolve(sp) }));
 
 beforeEach(() => {
   base.requireSuperadmin.mockReset().mockResolvedValue({ userId: 'u1', rol: 'superadmin' });
@@ -59,7 +59,7 @@ describe('/admin/back-office/gastos', () => {
   it('Fase 4f: un mes sin gastos lo dice en una línea con la acción y no pinta gráficas vacías', async () => {
     base.respuesta = { data: [], error: null, count: 0 } as { data: unknown; error: unknown };
     const h = await html();
-    expect(h).toMatch(/Sin gastos en [^:]+: el primero se registra abajo, en «Registrar un gasto»\./);
+    expect(h).toMatch(/Sin gastos en [^:]+: el primero se registra con «Registrar gasto»\./);
     expect(h).not.toContain('Gasto por proveedor del mes');
   });
 
@@ -82,7 +82,7 @@ describe('/admin/back-office/gastos', () => {
       count: 1,
       error: null,
     } as { data: unknown; error: unknown };
-    const h = await html();
+    const h = await html({ ver: 'g1' });
     expect(h).toContain('Vercel');
     expect(h).toContain('Plan Pro');
     expect(h).toContain('Deducible en forma: no evaluable');

@@ -125,12 +125,3 @@ export async function limpiarCondiciones(): Promise<void> {
   exigir((await db.from('ticket_soporte').delete().eq('id', TICKET)).error, 'borrar ticket');
   exigir((await db.from('factura_proveedor').delete().eq('id', FACTURA)).error, 'borrar factura');
 }
-
-/** La versión de interfaz de la flota A: la suite necesita v2 (el pie «Avisos» y los estilos de la lista solo existen ahí). Devuelve la anterior. */
-export async function fijarVersionUi(tenant: string, version: 'v1' | 'v2'): Promise<'v1' | 'v2' | null> {
-  const db = servicio();
-  const { data, error } = await db.from('tenant_ui').select('version').eq('tenant_id', tenant).maybeSingle();
-  exigir(error, 'leer tenant_ui');
-  exigir((await db.from('tenant_ui').upsert({ tenant_id: tenant, version }, { onConflict: 'tenant_id' })).error, 'fijar tenant_ui');
-  return ((data as { version?: 'v1' | 'v2' } | null)?.version) ?? null;
-}

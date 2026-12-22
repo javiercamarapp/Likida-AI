@@ -2,9 +2,7 @@
 
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { Save, UserPlus } from 'lucide-react';
-import { AvisoResultado, Boton, BotonConfirmar, CampoSelect, CampoTexto, CampoFecha, Disclosure, Icono, clasesBoton } from '@/app/ui-v2/componentes';
-import './operadores.css';
+import { AvisoResultado, Boton, BotonConfirmar, CampoSelect, CampoTexto, CampoFecha, clasesBoton } from '../agentes/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { operacion as operacionEs } from '@/lib/i18n/es/operacion';
 
@@ -36,7 +34,7 @@ function BotonGuardar() {
   const { t } = useT('operacion', operacionEs);
   const { pending } = useFormStatus();
   return (
-    <Boton type="submit" variante="primary" loading={pending} icono={<Icono icono={Save} />}>
+    <Boton type="submit" variante="primary" loading={pending}>
       {pending ? t('op.f.guardando') : t('op.f.guardar')}
     </Boton>
   );
@@ -48,13 +46,6 @@ const Aviso = AvisoResultado;
 
 /** Un patio, como llega del servidor: solo id y nombre. */
 export interface PatioOpcion { id: string; nombre: string }
-
-/** Un bloque que se abre. `<details>` nativo y no `useState`: sin JavaScript sigue abriendo (mismo patrón que `dashboard/clientes/forma.tsx`). */
-export function Plegable({ resumen, children }: { resumen: string; children: React.ReactNode }) {
-  return (
-    <Disclosure variante="linea" titulo={resumen}>{children}</Disclosure>
-  );
-}
 
 /**
  * Corregir la licencia, su vigencia y el RFC de un operador ya dado de alta. SOLO EDITA: el alta rápida sigue viviendo en Despacho.
@@ -78,10 +69,10 @@ export function FormaOperador({ accion, operadorId, inicial, idPrefijo, patios =
   const campo = (n: string) => `${idPrefijo}-${n}`;
 
   return (
-    <form action={despachar} className="rv-forma">
+    <form action={despachar} className="ag-pila">
       <input type="hidden" name="operadorId" value={operadorId} />
 
-      <div className="rv-forma__rejilla">
+      <div className="ag-cuad">
         <CampoTexto id={campo('nombre')} name="nombre" etiqueta={t('op.f.nombre')} obligatorio minLength={3} maxLength={120} defaultValue={inicial.nombre} />
 
         {/* El teléfono es la IDENTIDAD del chofer frente al bot: un dígito mal tecleado lo deja sin poder reportar un gasto. Se avisa de
@@ -95,7 +86,7 @@ export function FormaOperador({ accion, operadorId, inicial, idPrefijo, patios =
         <CampoTexto id={campo('numeroEmpleado')} name="numeroEmpleado" etiqueta={t('op.f.empleado.opc')} maxLength={40} defaultValue={inicial.numeroEmpleado} />
 
         <CampoTexto id={campo('rfc')} name="rfc" etiqueta={t('op.f.rfc')} maxLength={13} defaultValue={inicial.rfc}
-          placeholder="GODE561231GR8" claseControl="rv-eq__mayus"
+          placeholder="GODE561231GR8"
           ayuda={t('op.f.rfc.ayuda')} />
 
         {patios.length > 0 && (
@@ -116,7 +107,7 @@ export function FormaOperador({ accion, operadorId, inicial, idPrefijo, patios =
 
       {/* LA BAJA DEL CHOFER: un botón con su diálogo, que dice los efectos. Reactivar no necesita diálogo: devuelve, no corta. */}
       <Aviso estado={estado} />
-      <div className="rv-forma__fila">
+      <div className="row">
         <BotonGuardar />
         {inicial.activo ? (
           <BotonConfirmar
@@ -149,8 +140,8 @@ export function FormaAltaOperador({ accion, patios = [], terminalFijo = null, si
   const { t } = useT('operacion', operacionEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-forma">
-      <div className="rv-forma__rejilla">
+    <form action={despachar} className="ag-pila">
+      <div className="ag-cuad">
         <CampoTexto id="alta-op-nombre" name="nombre" etiqueta={t('op.f.nombre')} obligatorio minLength={3} maxLength={120} autoComplete="off" />
         <CampoTexto id="alta-op-telefono" name="telefono" tipo="tel" etiqueta={sinWhatsApp ? t('op.f.wa.opc') : t('op.f.wa')}
           obligatorio={!sinWhatsApp} maxLength={25} autoComplete="off" placeholder="55 1234 5678"
@@ -162,9 +153,9 @@ export function FormaAltaOperador({ accion, patios = [], terminalFijo = null, si
           <CampoTexto id="alta-op-correo" name="correo" tipo="email" etiqueta={t('op.f.correo')} maxLength={254} autoComplete="off" />
         )}
         {terminalFijo ? (
-          <div className="rv-campo">
-            <span className="rv-campo__etq">{t('op.f.patio')}</span>
-            <p id="alta-op-patio" className="rv-eq__fijo">{terminalFijo}</p>
+          <div className="fld">
+            <b className="sm">{t('op.f.patio')}</b>
+            <p id="alta-op-patio">{terminalFijo}</p>
           </div>
         ) : patios.length > 0 ? (
           <CampoSelect id="alta-op-patio" name="terminalId" etiqueta={t('op.f.patio')} defaultValue="">
@@ -183,7 +174,7 @@ function BotonAlta() {
   const { t } = useT('operacion', operacionEs);
   const { pending } = useFormStatus();
   return (
-    <Boton type="submit" variante="primary" loading={pending} icono={<Icono icono={UserPlus} />} className="rv-eq__alta">
+    <Boton type="submit" variante="primary" loading={pending}>
       {pending ? t('op.f.dando') : t('op.f.alta')}
     </Boton>
   );

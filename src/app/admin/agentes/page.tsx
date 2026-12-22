@@ -4,7 +4,7 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import { apagar, encender } from '@/lib/likida/interruptores';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { actualizarAgente } from '@/lib/likida/agentes/config-agente';
-import { type ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { PanelAgentesContenido } from './contenido';
 
 import { getT } from '@/lib/i18n/servidor';
@@ -72,13 +72,13 @@ async function accionConfig(_previo: ResultadoAccion, fd: FormData): Promise<Res
   }
 }
 
-export default async function PaginaAgentes({ searchParams }: { searchParams: Promise<{ pag?: string; ver?: string; estado?: string; depto?: string; todos?: string }> }) {
+export default async function PaginaAgentes({ searchParams }: { searchParams: Promise<{ ver?: string; estado?: string; depto?: string; todos?: string }> }) {
   await requireSuperadmin();
   const params = (await searchParams) ?? {};
   return <PanelAgentesContenido accionPalanca={accionPalanca} accionConfig={accionConfig} params={params} />;
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getT('admin_agentes');
-  return { title: t('agentes.agentes') };
+  const { t } = await getT('admin_bo');
+  return { title: t('tab.agentes') };
 }

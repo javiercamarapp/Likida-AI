@@ -1,10 +1,7 @@
-import { Download, MessageCircle } from 'lucide-react';
-import {
-  Aviso, BotonEnlace, CamposSistema, Casilla, EstadoVacio, FormaConAviso, Icono, StatusChip, TablaBase, Tarjeta,
-  type ColumnaBase, type ResultadoAccion, type TonoEstado,
-} from '@/app/ui-v2/componentes';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { EsqueletoFicha } from '@/app/ui-v2/esqueletos';
+import '../agentes/liquidacion/proto.css';
+import { EncabezadoPagina, FilaKpi, Insignia, Kpi, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
+import { Icono } from '@/app/ui-proto/iconos';
+import { Aviso, BotonEnlace, Casilla, Disclosure, FormaConAviso, type ResultadoAccion, type TonoEstado } from '../agentes/piezas';
 import type { LiquidacionDetalle } from '@/lib/likida/analytics';
 import type { ResumenLaboral } from '@/lib/likida/laboral/pagadero';
 import { filasDeducibilidad } from '@/lib/likida/liquidacion/deducibilidad';
@@ -18,22 +15,19 @@ import { FormaReasignar } from './reasignar-forma';
 import { ReabrirForma } from './reabrir-forma';
 import type { RevisionDetalle } from '@/lib/likida/revision';
 import {
-  Diferencia, LineaDeTiempo, PillRenglon, estadoRenglon, etiquetaFormaPago, plural, TIPOS_TOPE, type Hito,
+  Diferencia, LineaDeTiempo, PillRenglon, estadoRenglon, etiquetaFormaPago, plural, TIPOS_TOPE, TONO_INSIGNIA, type Hito,
 } from './vista';
-import '../caja-vacia.css';
-import './liquidacion.css';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// EL DETALLE DE LIQUIDACIÓN, EN PANTALLA (sistema ui-v2).
+// EL DETALLE DE LIQUIDACIÓN, EN PANTALLA (aspecto del prototipo).
 //
 // Pura props: la sesión, el tenant, los permisos y las acciones las decide
 // `page.tsx`; aquí se pinta. Así se puede mirar con fixtures bajo un preview
 // temporal (CLAUDE.md §Cómo se verifica) sin montar un login — y lo que se
 // mira es el componente REAL, no una copia.
 //
-// Orden de lectura (CONTRATO-VISUAL P5): encabezado → avisos que ponen en duda
-// lo demás → ficha → tira de cifras → tarjetas (acreditable y línea de tiempo,
-// diferencias) → comprobantes → firma → reabrir → leyenda.
+// Orden de lectura: encabezado → avisos que ponen en duda lo demás → cifras → ficha y línea de tiempo → acreditable → diferencias →
+// comprobantes → firma → reabrir → leyenda.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export interface PropsDetalle {
@@ -89,8 +83,6 @@ export interface PropsDetalle {
   /** El traductor del namespace «dinero» (la página lo obtiene con `getT`); sin él, español. */
   tr?: Tr;
 }
-
-type Gasto = LiquidacionDetalle['gastos'][number];
 
 export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfHref, revisionIlegible, reintentarPdf, wa, reasignar, reabrir, revision, tr = trEs }: PropsDetalle) {
   // LA FOTO DEL TICKET SE GUARDA (CFF art. 30, conservación 5 años) PERO NO SE
@@ -167,280 +159,186 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
   const sumaRenglones = d.gastos.reduce((s, g) => s + g.monto, 0);
   const montoTotal = d.comprobantesCuadran ? d.totalComprobado : sumaRenglones;
 
-  const columnas: ColumnaBase<Gasto>[] = [
-    {
-      id: 'concepto', titulo: tr('liquidacion.detalle.colConcepto'), principal: true,
-      celda: (g) => (
-        <>
-          {etiqueta(g)}
-          {g.imagenUrl && <span className="rv-liq__sub-celda">{tr('liquidacion.detalle.fotoArchivada')}</span>}
-        </>
-      ),
-    },
-    {
-      id: 'folio', titulo: tr('liquidacion.detalle.colFolio'),
-      celda: (g) => (
-        <>
-          <span className={g.folio ? 'rv-liq__mono' : 'rv-liq__vacio-celda'}>{g.folio ?? '—'}</span>
-          {g.cfdiUuid && <span className="rv-liq__uuid" title={g.cfdiUuid}>{g.cfdiUuid}</span>}
-        </>
-      ),
-    },
-    { id: 'fecha', titulo: tr('liquidacion.detalle.colFecha'), celda: (g) => (g.fecha ? fechaMx(g.fecha) : '—') },
-    {
-      id: 'forma', titulo: tr('liquidacion.detalle.colFormaPago'),
-      celda: (g) => (g.formaPago ? etiquetaFormaPago(g.formaPago, tr) : <span className="rv-liq__vacio-celda">—</span>),
-    },
-    { id: 'monto', titulo: tr('liquidacion.detalle.colMonto'), alinear: 'der', celda: (g) => <span className="rv-liq__mono">{mxn(g.monto)}</span> },
-    { id: 'estado', titulo: tr('liquidacion.detalle.colEstado'), celda: (g) => <PillRenglon tr={tr} e={estadoRenglon(g, g.id ? (tiposPorGasto.get(g.id) ?? []) : [])} /> },
-  ];
-
-  // Las cifras de la tira: valor en texto ya formateado (`mxn`), «—» cuando no se puede cruzar. Nada se rellena con un cero que nadie midió.
-  const cifras: PropsCifra[] = ([
-    { etiqueta: tr('liquidacion.detalle.anticipo'), valor: mxn(d.totalAnticipo), nota: tr('liquidacion.detalle.anticipoNota'), info: 'liquidacion_detalle.anticipo' },
-    {
-      etiqueta: tr('liquidacion.detalle.comprobado'), valor: mxn(d.totalComprobado), info: 'liquidacion_detalle.comprobado',
-      nota: d.comprobantesCuadran ? plural(tr, 'liquidacion.detalle.comprobadoValidos', d.gastos.length) : tr('liquidacion.detalle.comprobadoPersistido'),
-    },
-    {
-      etiqueta: tr('liquidacion.detalle.diferencia'),
-      valor: d.diferencia === 0 ? tr('liquidacion.detalle.cuadraExacto') : mxn(Math.abs(d.diferencia)),
-      tono: d.diferencia === 0 ? 'ok' : d.diferencia > 0 ? 'warn' : 'bad',
-      nota: d.diferencia === 0 ? tr('liquidacion.detalle.cuadraNota') : d.diferencia > 0 ? tr('liquidacion.detalle.sobranteNota') : tr('liquidacion.detalle.faltanteNota'),
-      info: 'liquidacion_detalle.diferencia',
-    },
-    {
-      etiqueta: tr('liquidacion.detalle.sinCfdi'),
-      valor: difsSinCfdi.length === 0 ? mxn(0) : sinCfdiCruzable ? mxn(montoSinCfdi) : '—',
-      tono: difsSinCfdi.length > 0 ? 'warn' : undefined,
-      info: 'liquidacion_detalle.sin_cfdi',
-      nota: difsSinCfdi.length === 0 ? tr('liquidacion.detalle.sinCfdiTodoTrae') : sinCfdiCruzable ? plural(tr, 'liquidacion.detalle.sinCfdiNota', idsSinCfdi.size) : plural(tr, 'liquidacion.detalle.sinCfdiNoCruzable', difsSinCfdi.length),
-    },
-  ] as PropsCifra[]).map((c) => ({ ...c, matiz: c.matiz ?? 8 })); // filete en TODAS las celdas (Rovaq: tira de 4 con filete)
-
+  const vacio = (texto: string) => <span className="muted">{texto}</span>;
   return (
-    <EsqueletoFicha
-      area={tr('liquidacion.detalle.area')}
-      titulo={tr('liquidacion.detalle.titulo', { folio: d.folio })}
-      apoyo={tr('liquidacion.detalle.apoyo')}
-      volver={volverA === 'contador'
-        ? { href: `/dashboard/contador${sufijo}`, etiqueta: tr('liquidacion.detalle.volverContador') }
-        : { href: `/dashboard/viajes${sufijo}`, etiqueta: tr('liquidacion.detalle.volverViajes') }}
-      acciones={(
-        <>
-          {wa && (
-            <BotonEnlace variante="secondary" href={wa} target="_blank" rel="noopener noreferrer" icono={<Icono icono={MessageCircle} />}>
-              {tr('liquidacion.detalle.verWhatsapp')}
+    <div className="liqp anim">
+      <EncabezadoPagina
+        titulo={tr('liquidacion.detalle.titulo', { folio: d.folio })}
+        sub={tr('liquidacion.detalle.apoyo')}
+        acciones={(
+          <>
+            <BotonEnlace variante="ghost" href={volverA === 'contador' ? `/dashboard/contador${sufijo}` : `/dashboard/viajes${sufijo}`}>
+              {volverA === 'contador' ? tr('liquidacion.detalle.volverContador') : tr('liquidacion.detalle.volverViajes')}
             </BotonEnlace>
-          )}
-          {/* El PDF existía, estaba autenticado y no había forma de llegar a
-              él: `pdf_url` ni se seleccionaba (auditoría 5, frontend, MEDIO 5). */}
-          {pdfHref && (
-            <BotonEnlace variante="primary" href={pdfHref} icono={<Icono icono={Download} />}>
-              {tr('liquidacion.detalle.descargarPdf')}
-            </BotonEnlace>
-          )}
-        </>
+            {wa && (
+              <BotonEnlace href={wa} target="_blank" rel="noopener noreferrer" icono={<Icono nombre="chat" />}>{tr('liquidacion.detalle.verWhatsapp')}</BotonEnlace>
+            )}
+            {/* El PDF existía, estaba autenticado y no había forma de llegar a él (auditoría 5, frontend, MEDIO 5). */}
+            {pdfHref && <BotonEnlace variante="primary" href={pdfHref} icono={<Icono nombre="download" />}>{tr('liquidacion.detalle.descargarPdf')}</BotonEnlace>}
+          </>
+        )}
+      />
+      {/* No se pudo leer el estado de revisión (BE-A1/FE-M2): esta pantalla NO puede afirmar que la liquidación está vigente. Va PRIMERO
+          porque pone en duda todo lo que sigue. */}
+      {revisionIlegible && (
+        <div className="liqp-avisos"><Aviso tono="error" titulo={tr('liquidacion.detalle.revisionIlegibleTitulo')}>{tr('liquidacion.detalle.revisionIlegibleCuerpo')}</Aviso></div>
       )}
-      etiquetaResumen={tr('liquidacion.detalle.fichaTitulo')}
-      chips={(
-        <>
-          <li><StatusChip tono={estatus.estado}>{estatus.label}</StatusChip></li>
-          {/* Hora de México, no UTC: `.slice(0,10)` fechaba en agosto una liquidación cerrada el 31 de julio a las 20:00 (ver formato.ts). */}
-          <li className="rv-liq__nota">{tr('liquidacion.detalle.cerradaEl', { fecha: fechaMx(d.creadoEn) })}</li>
-          {/* «Sobre tope» sale de la tira (Rovaq: tira de 4) y se dice aquí, con el excedente real y cuántos comprobantes lo causan. */}
-          {difsTope.length > 0 && (
-            <li><StatusChip tono="warn">{tr('liquidacion.detalle.sobreTope')}: {mxn(excedenteTope)} · {plural(tr, 'liquidacion.detalle.sobreTopeNota', difsTope.length)}</StatusChip></li>
-          )}
-        </>
-      )}
-      avisos={(
-        <>
-          {/* No se pudo leer el estado de revisión (BE-A1/FE-M2): esta pantalla NO puede afirmar que la liquidación está vigente, porque
-              podría estar rechazada y no lo sabemos. Va PRIMERO — antes que cualquier otro aviso — porque pone en duda todo lo que sigue. */}
-          {revisionIlegible && (
-            <Aviso tono="error" titulo={tr('liquidacion.detalle.revisionIlegibleTitulo')}>{tr('liquidacion.detalle.revisionIlegibleCuerpo')}</Aviso>
-          )}
-        </>
-      )}
-      cifras={cifras}
-      etiquetaCifras={tr('liquidacion.detalle.titulo', { folio: d.folio })}
-      variante="6-6"
-      bloques={[
-        <Tarjeta key="ficha" className="rv-liq__ficha" titulo={tr('liquidacion.detalle.fichaTitulo')}>
-          <CamposSistema className="rv-liq__datos"
-            etiqueta={tr('liquidacion.detalle.fichaTitulo')}
-            campos={[
-              { etiqueta: tr('liquidacion.detalle.inicio'), valor: d.viaje.fechaInicio ? fechaMx(d.viaje.fechaInicio) : '—' },
-              { etiqueta: tr('liquidacion.detalle.ruta'), valor: ruta ?? <span className="rv-liq__vacio-celda">{tr('liquidacion.detalle.sinRuta')}</span> },
-              { etiqueta: tr('liquidacion.detalle.operador'), valor: d.operadorNombre },
-              {
-                etiqueta: tr('liquidacion.detalle.unidad'),
-                valor: d.viaje.unidadEco
-                  ? <>{d.viaje.unidadEco}{d.viaje.unidadPlacas && <span className="rv-liq__sub-celda"> · {d.viaje.unidadPlacas}</span>}</>
-                  : <span className="rv-liq__vacio-celda">{tr('liquidacion.detalle.sinUnidad')}</span>,
-              },
-              { etiqueta: tr('liquidacion.detalle.cliente'), valor: d.viaje.clienteNombre ?? <span className="rv-liq__vacio-celda">{tr('liquidacion.detalle.sinCliente')}</span> },
-              { etiqueta: tr('liquidacion.detalle.comprobantes'), valor: d.comprobantesEntre.n > 0 ? comprobantes(d.comprobantesEntre.n) : '—' },
-            ]}
-          />
-          {/* ── Chofer asignado / reasignar ──
-              Solo dueño/encargado (permisos.ts: puedeAsignar) — un contador o un superadmin de paso por el tenant demo no mueve viajes de chofer. */}
+      <div className="row liqp-avisos liqp-estado">
+        <Insignia tono={TONO_INSIGNIA[estatus.estado]}>{estatus.label}</Insignia>
+        {/* Hora de México, no UTC: `.slice(0,10)` fechaba en agosto una liquidación cerrada el 31 de julio a las 20:00 (ver formato.ts). */}
+        <span className="muted sm">{tr('liquidacion.detalle.cerradaEl', { fecha: fechaMx(d.creadoEn) })}</span>
+        {difsTope.length > 0 && (
+          <Insignia tono="alerta">{tr('liquidacion.detalle.sobreTope')}: {mxn(excedenteTope)} · {plural(tr, 'liquidacion.detalle.sobreTopeNota', difsTope.length)}</Insignia>
+        )}
+      </div>
+
+      {/* «—» cuando no se puede cruzar: nada se rellena con un cero que nadie midió. */}
+      <FilaKpi columnas={4}>
+        <Kpi tono="dark" etiqueta={tr('liquidacion.detalle.comprobado')} valor={mxn(d.totalComprobado)}
+          sub={d.comprobantesCuadran ? plural(tr, 'liquidacion.detalle.comprobadoValidos', d.gastos.length) : tr('liquidacion.detalle.comprobadoPersistido')} />
+        <Kpi etiqueta={tr('liquidacion.detalle.anticipo')} valor={mxn(d.totalAnticipo)} sub={tr('liquidacion.detalle.anticipoNota')} />
+        <Kpi etiqueta={tr('liquidacion.detalle.diferencia')}
+          valor={d.diferencia === 0 ? tr('liquidacion.detalle.cuadraExacto') : <span className={d.diferencia < 0 ? 'liqp-neg' : undefined}>{mxn(Math.abs(d.diferencia))}</span>}
+          sub={d.diferencia === 0 ? tr('liquidacion.detalle.cuadraNota') : d.diferencia > 0 ? tr('liquidacion.detalle.sobranteNota') : tr('liquidacion.detalle.faltanteNota')} />
+        <Kpi etiqueta={tr('liquidacion.detalle.sinCfdi')} valor={difsSinCfdi.length === 0 ? mxn(0) : sinCfdiCruzable ? mxn(montoSinCfdi) : '—'}
+          sub={difsSinCfdi.length === 0 ? tr('liquidacion.detalle.sinCfdiTodoTrae')
+            : sinCfdiCruzable ? plural(tr, 'liquidacion.detalle.sinCfdiNota', idsSinCfdi.size) : plural(tr, 'liquidacion.detalle.sinCfdiNoCruzable', difsSinCfdi.length)} />
+      </FilaKpi>
+
+      <div className="grid g2 mt">
+        <Tarjeta titulo={tr('liquidacion.detalle.fichaTitulo')}>
+          <dl className="liqp-datos">
+            <div><dt>{tr('liquidacion.detalle.operador')}</dt><dd>{d.operadorNombre}</dd></div>
+            <div><dt>{tr('liquidacion.detalle.inicio')}</dt><dd>{d.viaje.fechaInicio ? fechaMx(d.viaje.fechaInicio) : '—'}</dd></div>
+            <div><dt>{tr('liquidacion.detalle.ruta')}</dt><dd>{ruta ?? vacio(tr('liquidacion.detalle.sinRuta'))}</dd></div>
+            <div><dt>{tr('liquidacion.detalle.unidad')}</dt><dd>{d.viaje.unidadEco
+              ? <>{d.viaje.unidadEco}{d.viaje.unidadPlacas && <span className="muted"> · {d.viaje.unidadPlacas}</span>}</> : vacio(tr('liquidacion.detalle.sinUnidad'))}</dd></div>
+            <div><dt>{tr('liquidacion.detalle.cliente')}</dt><dd>{d.viaje.clienteNombre ?? vacio(tr('liquidacion.detalle.sinCliente'))}</dd></div>
+            <div><dt>{tr('liquidacion.detalle.comprobantes')}</dt><dd>{d.comprobantesEntre.n > 0 ? comprobantes(d.comprobantesEntre.n) : '—'}</dd></div>
+          </dl>
+          {/* Solo dueño/encargado (permisos.ts: puedeAsignar): un contador no mueve viajes de chofer. */}
           {reasignar && (
-            <div className="rv-liq__reasignar">
+            <div className="liqp-bloque mt">
               <FormaReasignar accion={reasignar.accion} buscar={reasignar.buscar}
                 actual={reasignar.actual} actualNombre={reasignar.actualNombre} total={reasignar.total} />
             </div>
           )}
-        </Tarjeta>,
-        /* ── Línea de tiempo ──
-            Dos columnas PAREJAS (Rovaq, ficha de problema): ficha y línea de tiempo, de alto parecido, lado a lado y estiradas a la misma altura.
-            El bloque fiscal (largo, variable) va a todo el ancho debajo: nunca queda una columna con un hueco de cientos de px. */
-          <Tarjeta key="linea" titulo={tr('liquidacion.detalle.lineaTitulo')} info="liquidacion_detalle.linea_tiempo">
-            <LineaDeTiempo hitos={hitos} tr={tr} />
-            <p className="rv-liq__tenue">{tr('liquidacion.detalle.lineaNota')}</p>
-        </Tarjeta>,
-      ]}
-    >
-      {/* ── Acreditable / recuperable ──
-          Litros, no pesos: el estímulo del LIF 20-A es cuota semanal del DOF × litros y esa cuota no la tenemos. `ieps` solo puede venir de
-          filas viejas escritas antes del cambio; se conserva para no ocultarlas. */}
-      <Tarjeta className="rv-liq__acred" titulo={tr('liquidacion.detalle.acreditableTitulo')} info="liquidacion_detalle.acreditable">
-        <div className="rv-liq__acred-datos">
-          {/* Sin nada acreditable no se pintan cuatro filas de «—»: la nota de abajo ya lo dice (Rovaq: lo vacío es una línea, no una tabla). */}
-          {hayAcred && <CamposSistema className="rv-liq__datos"
-          etiqueta={tr('liquidacion.detalle.acreditableTabla')}
-          campos={[
-            { etiqueta: tr('liquidacion.detalle.dieselElegible'), valor: d.litrosDiesel > 0 ? litros(d.litrosDiesel) : '—' },
-            { etiqueta: tr('liquidacion.detalle.iepsDiesel'), valor: d.ieps > 0 ? mxn(d.ieps) : '—' },
-            { etiqueta: tr('liquidacion.detalle.ivaAcreditable'), valor: d.iva > 0 ? mxn(d.iva) : '—' },
-            { etiqueta: tr('liquidacion.detalle.peaje50'), valor: d.peaje > 0 ? mxn(d.peaje) : '—' },
-          ]}
-        />}
-        {/* AUDITORÍA 12, ALTO (fiscal): el peaje acreditable no es automático — el motor no verifica ninguna de las condiciones de la ficha
-            (ingresos < $300M, autopistas de cuota). El PDF ya lo decía; el panel no. */}
-        <p className="rv-liq__tenue">{hayAcred ? tr('liquidacion.detalle.acreditableNota') : tr('liquidacion.detalle.acreditableNada')}</p>
-          </div>
+        </Tarjeta>
+        <Tarjeta titulo={tr('liquidacion.detalle.lineaTitulo')}>
+          <LineaDeTiempo hitos={hitos} tr={tr} />
+          <p className="muted sm">{tr('liquidacion.detalle.lineaNota')}</p>
+        </Tarjeta>
+      </div>
 
-        {/* ── De lo comprobado, cuánto sobrevive al SAT ──
-            Este reparto es la razón por la que el contralor compra, y hasta hoy solo existía en el PDF (auditoría 5, frontend, ALTO 2). */}
-        {deducibilidad && (
-          <div className="rv-liq__sub">
-            <p className="rv-liq__sub-titulo">{tr('liquidacion.detalle.deducibleTitulo')}</p>
-            <ul className="rv-liq__lista">
-              {deducibilidad.map((f) => (
-                <li key={f.label} className="rv-liq__fila" data-tono={f.tono === 'malo' ? 'bad' : undefined}>
-                  <span className="rv-liq__fila-etq">
-                    {f.label}
-                    {f.pie && <span className="rv-liq__fila-pie">{f.pie}</span>}
-                  </span>
-                  <span className="rv-liq__cifra">{mxn(f.monto)}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="rv-liq__tenue">{tr('liquidacion.detalle.deducibleNota')}</p>
-          </div>
+      {/* ── Acreditable ── Litros, no pesos: el estímulo del LIF 20-A es cuota semanal del DOF × litros y esa cuota no la tenemos. `ieps` solo
+          puede venir de filas viejas escritas antes del cambio; se conserva para no ocultarlas. */}
+      <Tarjeta clase="mt" titulo={tr('liquidacion.detalle.acreditableTitulo')}>
+        {hayAcred && (
+          <dl className="liqp-datos">
+            <div><dt>{tr('liquidacion.detalle.dieselElegible')}</dt><dd>{d.litrosDiesel > 0 ? litros(d.litrosDiesel) : '—'}</dd></div>
+            <div><dt>{tr('liquidacion.detalle.iepsDiesel')}</dt><dd>{d.ieps > 0 ? mxn(d.ieps) : '—'}</dd></div>
+            <div><dt>{tr('liquidacion.detalle.ivaAcreditable')}</dt><dd>{d.iva > 0 ? mxn(d.iva) : '—'}</dd></div>
+            <div><dt>{tr('liquidacion.detalle.peaje50')}</dt><dd>{d.peaje > 0 ? mxn(d.peaje) : '—'}</dd></div>
+          </dl>
         )}
-
-        {/* ── DEDUCIBLE ≠ PAGADERO (tableros al día, 28-ago-2026) ──
-            El mismo resumen que el PDF imprime desde el 1-ago, con las MISMAS funciones. La decisión se toma aquí; la advertencia (LFT
-            110/111/263: «no deducible» NO autoriza descontárselo al operador) va aquí. */}
+        {/* AUDITORÍA 12, ALTO (fiscal): el peaje acreditable no es automático — el motor no verifica las condiciones de la ficha. */}
+        <p className="muted sm">{hayAcred ? tr('liquidacion.detalle.acreditableNota') : tr('liquidacion.detalle.acreditableNada')}</p>
+        {/* ── De lo comprobado, cuánto sobrevive al SAT ── */}
+        {deducibilidad && (
+          <section>
+            <h4 className="liqp-h">{tr('liquidacion.detalle.deducibleTitulo')}</h4>
+            <div className="liqp-lineas">
+              {deducibilidad.map((f) => (
+                <div key={f.label}>
+                  <span>{f.label}{f.pie && <span className="muted sm liqp-ayuda">{f.pie}</span>}</span>
+                  <span className={f.tono === 'malo' ? 'liqp-num liqp-neg' : 'liqp-num'}>{mxn(f.monto)}</span>
+                </div>
+              ))}
+            </div>
+            <p className="muted sm">{tr('liquidacion.detalle.deducibleNota')}</p>
+          </section>
+        )}
+        {/* DEDUCIBLE ≠ PAGADERO: el mismo resumen que imprime el PDF (LFT 110/111/263). */}
         {d.laboral && <SeccionLaboral laboral={d.laboral} tr={tr} />}
       </Tarjeta>
 
       {reintentarPdf && (
-        <Tarjeta titulo={tr('liquidacion.detalle.pdfPendienteTitulo')}>
-          <p className="rv-liq__nota">{tr('liquidacion.detalle.pdfPendienteTexto')}</p>
+        <Tarjeta clase="mt" titulo={tr('liquidacion.detalle.pdfPendienteTitulo')}>
+          <p className="muted">{tr('liquidacion.detalle.pdfPendienteTexto')}</p>
           <FormaConAviso accion={reintentarPdf} boton={tr('liquidacion.detalle.reintentarPdf')} columnas="md:grid-cols-1">
-            <span className="rv-liq__tenue">{tr('liquidacion.detalle.reintentarPdfNota')}</span>
+            <span className="muted sm">{tr('liquidacion.detalle.reintentarPdfNota')}</span>
           </FormaConAviso>
         </Tarjeta>
       )}
 
-      {/* ── Diferencias en lenguaje humano ── */}
       {d.diferencias.length > 0 && (
-        <Tarjeta titulo={`${tr('liquidacion.detalle.diferenciasTitulo')} · ${d.diferencias.length}`} info="liquidacion_detalle.diferencias">
-          <ul className="rv-liq__lista">
+        <Tarjeta clase="mt" titulo={`${tr('liquidacion.detalle.diferenciasTitulo')} · ${d.diferencias.length}`}>
+          <ul className="liqp-lista">
             {d.diferencias.map((df, i) => <Diferencia key={i} nota={df.nota} monto={df.monto} tr={tr} />)}
           </ul>
-          <p className="rv-liq__tenue">{tr('liquidacion.detalle.aprobarDescontarRazon')}</p>
+          <p className="muted sm">{tr('liquidacion.detalle.aprobarDescontarRazon')}</p>
         </Tarjeta>
       )}
 
-      {/* ── Comprobantes ──
-          Los renglones son los mismos que imprime el PDF (duplicados y
-          montos inválidos fuera) y el total va al pie, para que el
-          contralor no tenga que sumar la columna con el dedo. */}
-      <Tarjeta titulo={tr('liquidacion.detalle.comprobantesTitulo')} info="liquidacion_detalle.comprobantes">
-        {d.comprobantesExcluidos > 0 && (
-          <p className="rv-liq__nota">{plural(tr, 'liquidacion.detalle.excluidos', d.comprobantesExcluidos)}</p>
-        )}
+      {/* ── Comprobantes ── Los renglones son los mismos que imprime el PDF (duplicados y montos inválidos fuera) y el total va al pie. */}
+      <Tarjeta clase="mt" variante="flush" titulo={tr('liquidacion.detalle.comprobantesTitulo')}>
+        {d.comprobantesExcluidos > 0 && <p className="muted sm liqp-pad">{plural(tr, 'liquidacion.detalle.excluidos', d.comprobantesExcluidos)}</p>}
         {d.gastos.length === 0 ? (
-          // Pasa de verdad: en el tenant del demo hay liquidaciones con total
-          // guardado y cero filas en `gasto`. Una tabla con encabezados y nada
-          // debajo se lee como "se perdieron los comprobantes"; esto dice qué
-          // pasó y a dónde ir.
-          <div className="rv-caja-vacia"><EstadoVacio titulo={tr('liquidacion.detalle.sinRenglonesTitulo')}>{tr('liquidacion.detalle.sinRenglones', { total: mxn(d.totalComprobado) })}</EstadoVacio></div>
+          // Pasa de verdad: hay liquidaciones con total guardado y cero filas en `gasto`. Se dice qué pasó, no se pinta una tabla hueca.
+          <Vacio icono="receipt" titulo={tr('liquidacion.detalle.sinRenglonesTitulo')} sub={tr('liquidacion.detalle.sinRenglones', { total: mxn(d.totalComprobado) })} />
         ) : (
           <>
-            <TablaBase
-              etiqueta={tr('liquidacion.detalle.renglonesTabla')}
-              columnas={columnas}
-              filas={d.gastos}
-              idFila={(g) => g.id ?? `${g.concepto}-${g.folio ?? ''}-${g.fecha ?? ''}-${g.monto}`}
-              tarjetaMovil
-            />
-            <div className="rv-liq__total">
-              <span className="rv-liq__total-etq">
-                {d.comprobantesCuadran ? tr('liquidacion.detalle.totalComprobado') : tr('liquidacion.detalle.sumaRenglones')}
-                <span>{comprobantes(d.gastos.length)}</span>
-              </span>
-              <span className="rv-liq__total-monto">{mxn(montoTotal)}</span>
+            <Tabla etiqueta={tr('liquidacion.detalle.renglonesTabla')}
+              columnas={[
+                { titulo: tr('liquidacion.detalle.colConcepto') }, { titulo: tr('liquidacion.detalle.colFolio') }, { titulo: tr('liquidacion.detalle.colFecha') },
+                { titulo: tr('liquidacion.detalle.colFormaPago') }, { titulo: tr('liquidacion.detalle.colMonto'), num: true }, { titulo: tr('liquidacion.detalle.colEstado') },
+              ]}
+              filas={d.gastos.map((g, i) => ({
+                clave: g.id ?? `${i}-${g.concepto}`,
+                celdas: [
+                  <span key="c"><b>{etiqueta(g)}</b>{g.imagenUrl && <span className="muted sm liqp-ayuda">{tr('liquidacion.detalle.fotoArchivada')}</span>}</span>,
+                  <span key="f">{g.folio ?? '—'}{g.cfdiUuid && <span className="muted sm liqp-uuid" title={g.cfdiUuid}>{g.cfdiUuid}</span>}</span>,
+                  g.fecha ? fechaMx(g.fecha) : '—',
+                  g.formaPago ? etiquetaFormaPago(g.formaPago, tr) : '—',
+                  mxn(g.monto),
+                  <PillRenglon key="e" tr={tr} e={estadoRenglon(g, g.id ? (tiposPorGasto.get(g.id) ?? []) : [])} />,
+                ],
+              }))} />
+            <div className="liqp-lineas liqp-pad">
+              <div data-total=""><span>{d.comprobantesCuadran ? tr('liquidacion.detalle.totalComprobado') : tr('liquidacion.detalle.sumaRenglones')} <span className="muted sm">{comprobantes(d.gastos.length)}</span></span><span className="liqp-num">{mxn(montoTotal)}</span></div>
             </div>
           </>
         )}
-        {!d.comprobantesCuadran && d.gastos.length > 0 && (
-          <p className="rv-liq__nota">{tr('liquidacion.detalle.noCuadran', { total: mxn(d.totalComprobado) })}</p>
-        )}
+        {!d.comprobantesCuadran && d.gastos.length > 0 && <p className="muted sm liqp-pad">{tr('liquidacion.detalle.noCuadran', { total: mxn(d.totalComprobado) })}</p>}
       </Tarjeta>
 
-      {/* La firma va ANTES de «reabrir»: es lo que se hace todos los
-          días; reabrir es lo excepcional y destructivo. */}
+      {/* La firma va ANTES de «reabrir»: es lo que se hace todos los días; reabrir es lo excepcional y destructivo. */}
       {revision && (
         <PanelRevision estado={revision.estado} gastos={revision.gastos}
           accion={revision.accion} folio={d.folio} corregir={revision.corregir ?? null} />
       )}
 
       {reabrir && (
-        <Tarjeta titulo={tr('liquidacion.detalle.reabrirTitulo')} info="liquidacion_detalle.reabrir">
-          <p className="rv-liq__nota">
-            {rico(tr('liquidacion.detalle.reabrirTexto'), { strong: (c) => <strong>{c}</strong> })}
-          </p>
+        <Tarjeta clase="mt" titulo={tr('liquidacion.detalle.reabrirTitulo')}>
+          <p className="muted">{rico(tr('liquidacion.detalle.reabrirTexto'), { strong: (c) => <strong>{c}</strong> })}</p>
           <ReabrirForma accion={reabrir} boton={tr('liquidacion.detalle.reabrirBoton')}>
             <Casilla name="confirmar" etiqueta={tr('liquidacion.detalle.reabrirEntiendo', { folio: d.folio })} />
           </ReabrirForma>
         </Tarjeta>
       )}
 
-      {/* Rovaq 06d cierra la ficha con «Qué se sabe / Qué no se sabe»: lo desconocido se dibuja, no se omite. */}
-      <div className="rv-esq__saberes">
-        <section className="rv-esq__saber" aria-labelledby="liq-saber-si">
-          {/* sin-info: encabezado de lista «lo que sí sabemos», no un recuadro con cifra */}
-          <h3 id="liq-saber-si">{tr('liquidacion.detalle.saberSiTitulo')}</h3>
-          <ul>{(['saberSi1', 'saberSi2', 'saberSi3'] as const).map((k) => <li key={k}>{tr(`liquidacion.detalle.${k}`)}</li>)}</ul>
-        </section>
-        <section className="rv-esq__saber" data-no-sabe="" aria-labelledby="liq-saber-no">
-          {/* sin-info: encabezado de lista «lo que no sabemos», no un recuadro con cifra */}
-          <h3 id="liq-saber-no">{tr('liquidacion.detalle.saberNoTitulo')}</h3>
-          <ul>{(['saberNo1', 'saberNo2', 'saberNo3'] as const).map((k) => <li key={k}>{tr(`liquidacion.detalle.${k}`)}</li>)}</ul>
-        </section>
+      <div className="mt">
+        <Disclosure titulo={`${tr('liquidacion.detalle.saberSiTitulo')} · ${tr('liquidacion.detalle.saberNoTitulo')}`}>
+          <h4 className="liqp-h">{tr('liquidacion.detalle.saberSiTitulo')}</h4>
+          <ul className="liqp-porque">{(['saberSi1', 'saberSi2', 'saberSi3'] as const).map((k) => <li key={k}>{tr(`liquidacion.detalle.${k}`)}</li>)}</ul>
+          <h4 className="liqp-h">{tr('liquidacion.detalle.saberNoTitulo')}</h4>
+          <ul className="liqp-porque">{(['saberNo1', 'saberNo2', 'saberNo3'] as const).map((k) => <li key={k}>{tr(`liquidacion.detalle.${k}`)}</li>)}</ul>
+        </Disclosure>
       </div>
-
-      <p className="rv-liq__cierre">{LEYENDA_CORTA}</p>
-    </EsqueletoFicha>
+      <p className="muted sm mt">{LEYENDA_CORTA}</p>
+    </div>
   );
 }
-
 
 /** DEDUCIBLE ≠ PAGADERO en pantalla — exportada para probarla sin montar el
  *  detalle entero. El texto es EL MISMO que imprime el PDF (`resumenLaboral`):
@@ -448,13 +346,12 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
  *  legales, y este producto emite una. */
 export function SeccionLaboral({ laboral, tr = trEs }: { laboral: ResumenLaboral; tr?: Tr }) {
   return (
-    <div className="rv-liq__sub">
-      <p className="rv-liq__sub-titulo">{tr('liquidacion.detalle.laboralTitulo')}</p>
-      <div className="rv-liq__fila">
-        <span className="rv-liq__fila-etq">{laboral.texto}</span>
-        {laboral.montoPagadero > 0 && <span className="rv-liq__cifra">{mxn(laboral.montoPagadero)}</span>}
+    <section>
+      <h4 className="liqp-h">{tr('liquidacion.detalle.laboralTitulo')}</h4>
+      <div className="liqp-lineas">
+        <div><span>{laboral.texto}</span>{laboral.montoPagadero > 0 && <span className="liqp-num">{mxn(laboral.montoPagadero)}</span>}</div>
       </div>
-      <p className="rv-liq__tenue">{tr('liquidacion.detalle.laboralNota')}</p>
-    </div>
+      <p className="muted sm">{tr('liquidacion.detalle.laboralNota')}</p>
+    </section>
   );
 }

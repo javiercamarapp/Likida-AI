@@ -33,7 +33,8 @@ preparar('intrusa (flota_admin de Flota E2E B) → /dashboard', async ({ page })
 
 for (const [rol, destino] of [
   ['encargado', '/dashboard'],
-  ['contador', '/dashboard/contador'],
+  // El panel propio del contador se fusionó con el Inicio (21-dic-2026).
+  ['contador', '/dashboard'],
   ['vendedor', '/vendedor'],
 ] as const) {
   preparar(`${rol} entra por correo real y aterriza en ${destino}`, async ({ page }) => {

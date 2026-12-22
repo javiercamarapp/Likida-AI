@@ -1,5 +1,4 @@
-// Fija, ANTES de migrar la pantalla, lo que hacen las acciones que emiten, cancelan y liberan un CFDI: las dos puertas (área y verbo),
-// el segundo factor, el mapeo PUE/PPD a forma de pago, y que un fallo del PAC jamás se dé por «no emitido».
+// Lo que queda de un CFDI ya emitido: cancelar y liberar, con sus dos puertas (área y verbo) y el segundo factor. Timbrar ya no vive en el panel.
 import { isValidElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,8 +14,6 @@ vi.mock('@/lib/auth/tenant-atado', () => ({ resolverTenantAtadoAccion: async () 
 vi.mock('@/lib/auth/visibilidad', () => ({ puedeVerRuta: () => d.ve }));
 vi.mock('@/lib/auth/permisos', () => ({ puedeTimbrar: () => d.timbra }));
 vi.mock('@/lib/auth/stepup', () => ({ exigirStepUpAccion: async () => d.paso }));
-vi.mock('@/lib/likida/carta_porte_cfdi', () => ({ armarCfdiTimbrable: () => ({ ok: true, subTotal: 1000, iva: 160, total: 1160, retencionIva: null }) }));
-vi.mock('@/lib/likida/carta_porte', () => ({ generarIdCcp: () => 'id' }));
 vi.mock('@/lib/likida/carta_porte_cancelacion', () => ({
   solicitarCancelacionTimbre: (...a: unknown[]) => d.cancelar(...a), confirmarCancelacionTimbre: (...a: unknown[]) => d.confirmar(...a),
 }));
@@ -55,44 +52,13 @@ const pintar = async () => SeccionTimbrado({ v: V, searchParams: {} }) as Promis
 beforeEach(() => {
   vi.clearAllMocks();
   d.ctx = base(); d.sesion = { tenantId: 't-1', rol: 'contador', userId: 'u-1' }; d.ve = true; d.timbra = true; d.paso = null;
-  d.timbrarViaje.mockResolvedValue({ ok: true, uuid: 'U-1', modo: 'sandbox', yaExistia: false });
 });
 
-describe('timbrar', () => {
-  it('cambio de flota, sin ruta o sin el verbo de timbrar: no llama al PAC', async () => {
-    const a = (await accion(await pintar(), /^Timbrar/))!;
-    d.sesion = null;
-    expect((await a(null, fd({}))).error).toBe('cambio de flota');
-    d.sesion = { tenantId: 't-1', rol: 'encargado', userId: 'u-1' }; d.ve = false;
-    expect((await a(null, fd({}))).error).toMatch(/no ve el timbrado/);
-    d.ve = true; d.timbra = false;
-    expect((await a(null, fd({}))).error).toMatch(/no puede timbrar/);
+describe('aquí no se timbra', () => {
+  it('con todo listo para emitir no hay botón ni acción que llame al PAC', async () => {
+    const nodo = await pintar();
+    expect(accion(nodo, /[Tt]imbrar|Emitir/)).toBeUndefined();
     expect(d.timbrarViaje).not.toHaveBeenCalled();
-  });
-  it('el segundo factor pendiente corta antes de emitir', async () => {
-    const a = (await accion(await pintar(), /^Timbrar/))!;
-    d.paso = 'Falta el segundo factor.';
-    expect((await a(null, fd({ metodoPago: 'PUE' }))).error).toBe('Falta el segundo factor.');
-    expect(d.timbrarViaje).not.toHaveBeenCalled();
-  });
-  it('PPD fuerza forma 99; PUE usa la forma capturada', async () => {
-    const a = (await accion(await pintar(), /^Timbrar/))!;
-    await a(null, fd({ metodoPago: 'PPD', formaPago: '03', fechaLlegadaEstimada: '2026-11-11T10:00' }));
-    expect(d.timbrarViaje).toHaveBeenLastCalledWith('t-1', 'v-1', { metodoPago: 'PPD', formaPago: '99', fechaLlegadaEstimada: '2026-11-11T10:00' }, { id: 'u-1' });
-    await a(null, fd({ metodoPago: 'PUE', formaPago: '03' }));
-    expect(d.timbrarViaje).toHaveBeenLastCalledWith('t-1', 'v-1', { metodoPago: 'PUE', formaPago: '03', fechaLlegadaEstimada: null }, { id: 'u-1' });
-  });
-  it('éxito de sandbox se rotula de prueba; rechazo regresa motivo y faltantes', async () => {
-    const a = (await accion(await pintar(), /^Timbrar/))!;
-    expect((await a(null, fd({ metodoPago: 'PUE' }))).ok).toMatch(/DE PRUEBA.*U-1/);
-    d.timbrarViaje.mockResolvedValueOnce({ ok: false, motivo: 'Falta dato', faltantes: ['RFC', 'CP'] });
-    expect((await a(null, fd({ metodoPago: 'PUE' }))).error).toBe('Falta dato · RFC · CP');
-  });
-  it('un fallo del PAC nunca se da por «no emitido»', async () => {
-    const a = (await accion(await pintar(), /^Timbrar/))!;
-    d.timbrarViaje.mockRejectedValueOnce(new Error('red'));
-    const r = await a(null, fd({ metodoPago: 'PUE' }));
-    expect(r.error).toMatch(/No des el timbre por fallido/);
   });
 });
 

@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { resolverCiudad } from './ciudades';
-import { proyectar, VIEWBOX, PUNTOS_MEXICO } from '@/app/dashboard/mapa/mexico-geo';
 
 describe('resolverCiudad — el texto libre del despachador', () => {
   it('resuelve el nombre limpio, con y sin acentos', () => {
@@ -36,40 +35,23 @@ describe('resolverCiudad — el texto libre del despachador', () => {
   });
 });
 
-describe('la proyección y el trazo generado se hablan', () => {
-  // Si alguien regenera mexico-geo.ts con otra proyección y las ciudades se
-  // quedan con la vieja, TODOS los puntos caen chueco. Estas aserciones de
-  // geometría relativa lo atrapan sin depender de píxeles exactos.
-  it('las ciudades conocidas caen DENTRO del viewBox', () => {
+describe('las coordenadas de la tabla son de México', () => {
+  it('las ciudades conocidas caen dentro del país', () => {
     for (const nombre of ['Tijuana', 'Cancún', 'Tapachula', 'Ciudad Juárez', 'Ciudad de México']) {
       const c = resolverCiudad(nombre);
       expect(c, nombre).not.toBeNull();
-      const p = proyectar(c!.lat, c!.lng);
-      expect(p.x, `${nombre} x`).toBeGreaterThan(0);
-      expect(p.x, `${nombre} x`).toBeLessThan(VIEWBOX.w);
-      expect(p.y, `${nombre} y`).toBeGreaterThan(0);
-      expect(p.y, `${nombre} y`).toBeLessThan(VIEWBOX.h);
+      expect(c!.lat, `${nombre} lat`).toBeGreaterThan(14);
+      expect(c!.lat, `${nombre} lat`).toBeLessThan(33);
+      expect(c!.lng, `${nombre} lng`).toBeGreaterThan(-118);
+      expect(c!.lng, `${nombre} lng`).toBeLessThan(-86);
     }
   });
 
-  it('la geografía relativa es la de México: oeste<este, norte<sur', () => {
-    const tij = proyectar(32.52, -117.04);   // Tijuana (NO)
-    const cun = proyectar(21.16, -86.85);    // Cancún (E)
-    const cdmx = proyectar(19.43, -99.13);   // centro
-    const tap = proyectar(14.9, -92.26);     // Tapachula (S)
-    expect(tij.x).toBeLessThan(cdmx.x);
-    expect(cdmx.x).toBeLessThan(cun.x);
-    expect(tij.y).toBeLessThan(cdmx.y);      // y crece hacia el sur
-    expect(cdmx.y).toBeLessThan(tap.y);
-  });
-
-  it('la matriz de puntos existe y vive dentro del viewBox', () => {
-    expect(PUNTOS_MEXICO.length).toBeGreaterThan(500);
-    for (const [x, y] of PUNTOS_MEXICO) {
-      expect(x).toBeGreaterThanOrEqual(0);
-      expect(x).toBeLessThanOrEqual(VIEWBOX.w);
-      expect(y).toBeGreaterThanOrEqual(0);
-      expect(y).toBeLessThanOrEqual(VIEWBOX.h);
-    }
+  it('la geografía relativa es la de México: oeste<este, norte>sur', () => {
+    const [tij, cdmx, cun, tap] = ['Tijuana', 'Ciudad de México', 'Cancún', 'Tapachula'].map((n) => resolverCiudad(n)!);
+    expect(tij.lng).toBeLessThan(cdmx.lng);
+    expect(cdmx.lng).toBeLessThan(cun.lng);
+    expect(tij.lat).toBeGreaterThan(cdmx.lat);
+    expect(cdmx.lat).toBeGreaterThan(tap.lat);
   });
 });

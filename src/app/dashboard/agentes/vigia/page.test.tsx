@@ -47,12 +47,19 @@ const cerrarConversacion = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/likida/vigia/servicio', () => ({ aprobarMensaje, rechazarMensaje, tomarConversacion, devolverConversacion, responderComoHumano, cerrarConversacion }));
 
 const Pagina = (await import('./page')).default;
+const Bandeja = (await import('./bandeja/page')).default;
 
 const ID = '12345678-1234-4234-8234-123456789abc';
 const fd = (campos: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(campos)) f.append(k, v); return f; };
 
 async function acciones() {
-  const el = (await Pagina({ searchParams: Promise.resolve({}) })) as ReactElement<{ acciones: Record<string, (p: null, f: FormData) => Promise<{ ok: boolean; mensaje?: string; error?: string } | null>>; puedeDecidir: boolean; puedeAdministrar: boolean }>;
+  const el = (await Pagina({ searchParams: Promise.resolve({ ajustes: '1' }) })) as ReactElement<{ acciones: Record<string, (p: null, f: FormData) => Promise<{ ok: boolean; mensaje?: string; error?: string } | null>>; puedeDecidir: boolean; puedeAdministrar: boolean }>;
+  return el.props;
+}
+
+/** Aprobar, tomar y responder viven en la bandeja (una sola superficie). */
+async function accionesBandeja() {
+  const el = (await Bandeja({ searchParams: Promise.resolve({}) })) as ReactElement<{ acciones: Record<string, (p: null, f: FormData) => Promise<{ ok: boolean; mensaje?: string; error?: string } | null>>; puedeDecidir: boolean; puedeAdministrar: boolean }>;
   return el.props;
 }
 
@@ -71,9 +78,15 @@ beforeEach(() => {
 
 describe('la página', () => {
   it('lo que ve cada rol: el encargado decide pero no administra; el dueño hace ambas', async () => {
-    expect(await acciones()).toMatchObject({ puedeDecidir: true, puedeAdministrar: false });
+    expect(await accionesBandeja()).toMatchObject({ puedeDecidir: true });
+    expect(await acciones()).toMatchObject({ puedeAdministrar: false });
     sesion = { ...sesion, rol: 'flota_admin' };
-    expect(await acciones()).toMatchObject({ puedeDecidir: true, puedeAdministrar: true });
+    expect(await acciones()).toMatchObject({ puedeAdministrar: true });
+  });
+  it('sin «ajustes» la raíz manda a la bandeja; un rol sin permiso no llega ahí', async () => {
+    await expect(Pagina({ searchParams: Promise.resolve({ tenant: 't-x' }) } as never)).rejects.toThrow('REDIRECT /dashboard/agentes/vigia/bandeja?tenant=t-x');
+    sesion = { ...sesion, rol: 'contador' };
+    await expect(Pagina({ searchParams: Promise.resolve({}) })).rejects.toThrow(/REDIRECT \/dashboard$/);
   });
   it('un rol sin la pantalla rebota (el contador no entra)', async () => {
     sesion = { ...sesion, rol: 'contador' };
@@ -87,19 +100,19 @@ describe('la página', () => {
 
 describe('decidir (aprobar / rechazar / tomar)', () => {
   it('aprobar usa el tenant y el usuario de la SESIÓN, aunque el formulario traiga otros', async () => {
-    const { acciones: a } = await acciones();
+    const { acciones: a } = await accionesBandeja();
     const r = await a.decidir(null, fd({ id: ID, accion: 'aprobar', texto: '', tenantId: 't-ajeno', tenant_id: 't-ajeno', userId: 'u-ajeno' }));
     expect(r).toEqual({ ok: true, mensaje: 'hecho' });
     expect(aprobarMensaje).toHaveBeenCalledWith({ tenantId: 't-sesion', userId: 'u-sesion' }, ID, expect.anything(), {});
-    expect(revalidatePath).toHaveBeenCalledWith('/dashboard/agentes/vigia');
+    expect(revalidatePath).toHaveBeenCalledWith('/dashboard/agentes/vigia/bandeja');
   });
   it('aprobar con el texto editado lo pasa como edición', async () => {
-    const { acciones: a } = await acciones();
+    const { acciones: a } = await accionesBandeja();
     await a.decidir(null, fd({ id: ID, accion: 'aprobar', texto: 'Hola, va en camino.' }));
     expect(aprobarMensaje).toHaveBeenCalledWith(expect.anything(), ID, expect.anything(), { textoEditado: 'Hola, va en camino.' });
   });
   it('rechazar y tomar; «tomar» resuelve el hilo DENTRO de la flota de la sesión', async () => {
-    const { acciones: a } = await acciones();
+    const { acciones: a } = await accionesBandeja();
     await a.decidir(null, fd({ id: ID, accion: 'rechazar' }));
     expect(rechazarMensaje).toHaveBeenCalledTimes(1);
     await a.decidir(null, fd({ id: ID, accion: 'tomar' }));
@@ -108,20 +121,20 @@ describe('decidir (aprobar / rechazar / tomar)', () => {
   });
   it('tomar un mensaje que no es de la flota: «no encuentro», sin tocar nada', async () => {
     repoMsg.mockResolvedValue(null);
-    const { acciones: a } = await acciones();
+    const { acciones: a } = await accionesBandeja();
     const r = await a.decidir(null, fd({ id: ID, accion: 'tomar' }));
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining('No encuentro') });
     expect(tomarConversacion).not.toHaveBeenCalled();
   });
   it('id que no es uuid o acción inventada: se rechaza antes de llamar al servicio', async () => {
-    const { acciones: a } = await acciones();
+    const { acciones: a } = await accionesBandeja();
     expect(await a.decidir(null, fd({ id: "1'; drop table", accion: 'aprobar' }))).toMatchObject({ ok: false });
     expect(await a.decidir(null, fd({ id: ID, accion: 'borrar_todo' }))).toMatchObject({ ok: false, error: 'Acción no válida.' });
     expect(await a.decidir(null, fd({ accion: 'aprobar' }))).toMatchObject({ ok: false });
     expect(aprobarMensaje).not.toHaveBeenCalled();
   });
   it('un rol que perdió el permiso entre el render y el clic (superadmin «viendo como», contador): no decide', async () => {
-    const { acciones: a } = await acciones();
+    const { acciones: a } = await accionesBandeja();
     for (const rol of ['contador', 'superadmin', 'vendedor']) {
       sesion = { ...sesion, rol };
       const r = await a.decidir(null, fd({ id: ID, accion: 'aprobar' }));
@@ -131,12 +144,12 @@ describe('decidir (aprobar / rechazar / tomar)', () => {
   });
   it('el servicio dice que ya estaba atendido: se muestra tal cual', async () => {
     aprobarMensaje.mockResolvedValue({ ok: false, motivo: 'ya_atendido', mensaje: 'Ese mensaje ya estaba atendido (enviado).' });
-    const { acciones: a } = await acciones();
+    const { acciones: a } = await accionesBandeja();
     expect(await a.decidir(null, fd({ id: ID, accion: 'aprobar' }))).toEqual({ ok: false, error: 'Ese mensaje ya estaba atendido (enviado).' });
   });
   it('un fallo inesperado se contesta, no se traga ni se filtra', async () => {
     aprobarMensaje.mockRejectedValue(new Error('select * from vigia_mensaje: password=hunter2'));
-    const { acciones: a } = await acciones();
+    const { acciones: a } = await accionesBandeja();
     const r = await a.decidir(null, fd({ id: ID, accion: 'aprobar' }));
     expect(r).toEqual({ ok: false, error: 'No se pudo atender al cliente' });
   });
@@ -144,7 +157,7 @@ describe('decidir (aprobar / rechazar / tomar)', () => {
 
 describe('conversación (tomar, devolver, cerrar, responder)', () => {
   it('cada acción llama a su servicio con el actor de la sesión', async () => {
-    const { acciones: a } = await acciones();
+    const { acciones: a } = await accionesBandeja();
     await a.conversacion(null, fd({ id: ID, accion: 'tomar' }));
     await a.conversacion(null, fd({ id: ID, accion: 'devolver' }));
     await a.conversacion(null, fd({ id: ID, accion: 'cerrar' }));
@@ -156,7 +169,7 @@ describe('conversación (tomar, devolver, cerrar, responder)', () => {
     expect(responderComoHumano).toHaveBeenCalledWith(actor, ID, 'Hola', expect.anything());
   });
   it('validaciones y permisos', async () => {
-    const { acciones: a } = await acciones();
+    const { acciones: a } = await accionesBandeja();
     expect(await a.conversacion(null, fd({ id: 'x', accion: 'tomar' }))).toMatchObject({ ok: false });
     expect(await a.conversacion(null, fd({ id: ID, accion: 'x' }))).toMatchObject({ ok: false });
     sesion = { ...sesion, rol: 'contador' };

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Chip, Tarjeta, type TonoChip } from '@/app/ui-v2/componentes';
+import { Chip, Tarjeta, type TonoChip } from '@/app/dashboard/agentes/piezas';
 import { armarListo, resumirListo, ROTULO_COMPROBACION, ROTULO_RESPONSABLE, type EstadoComprobacion, type LecturasListo } from './listo';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 

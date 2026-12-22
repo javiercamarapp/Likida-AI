@@ -1,33 +1,50 @@
 import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
-import { fechaMx, mxn } from '@/lib/formato';
+import { fechaMx, hoyMx, mxn } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
-import { Aviso, CampoFecha, Disclosure, CampoSelect, CampoTexto, CampoTextarea, FormaConAviso, StatusChip, TablaBase, Tarjeta, type TonoEstado } from '@/app/ui-v2/componentes';
-import { BarList, type PropsCifra } from '@/app/ui-v2/graficas';
-import { EsqueletoPanelCifras } from '@/app/ui-v2/esqueletos';
-import { uniformes } from '../../cifras-uniformes';
-import { observadas } from '../../sello-observado';
+import { EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { BotonCapa } from '../../bo/capas-bo';
+import { CifraBo } from '../../bo/cifra-bo';
+import { CampoFecha, CampoSelect, CampoTextarea, CampoTexto, FormaConAviso } from '../../bo/formas-compat';
+import { PestanasBo } from '../../bo/piezas-bo';
+import { leerGastos, proveedoresSinGastoReciente } from '@/lib/backoffice/gastos';
+import { listarProveedores, sugeridosFaltantes, type Proveedor } from '@/lib/backoffice/proveedores';
+import { periodoMesActualMx, sumarMeses } from '@/lib/backoffice/utiles-c';
+import { accionCrearProveedor } from '../gastos/acciones';
+import { FormaProveedor, FormaProveedorSugerido } from '../gastos/forma-gasto';
 import { listarContratos } from '@/lib/backoffice/contratos';
 import { ESQUEMAS_CONTRATISTA, estadoCfdiHonorarios, hallazgosContratista, listarContratistas, type Contratista, type EstadoCfdiHonorarios } from '@/lib/backoffice/contratistas';
 import { MESES_CAJA_REQUERIDOS, puedeAbrirPuestoFijo, UMBRAL_NETO_MENSUAL_MXN } from '@/lib/backoffice/caja-minima';
 import { accionCrearContratista, accionDesactivarContratista } from './acciones';
-import '../../dinero.css';
-import '../../resumen.css';
-import { NotaVacia } from '../../nota-vacia';
+import '../../bo/bo.css';
 
 export const dynamic = 'force-dynamic';
 
 type T = TrDe<'admin_backoffice'>;
-const TONO_CFDI: Record<EstadoCfdiHonorarios, TonoEstado> = { vigente: 'ok', vencido: 'bad', ausente: 'warn', no_aplica: 'muted' };
+const TONO_CFDI: Record<EstadoCfdiHonorarios, TonoInsignia> = { vigente: 'ok', vencido: 'critico', ausente: 'alerta', no_aplica: 'gris' };
 const rotuloCfdi = (e: EstadoCfdiHonorarios, t: T): string => ({
   vigente: t('contratistas.cfdi_vigente'), vencido: t('contratistas.cfdi_vencido'), ausente: t('contratistas.cfdi_ausente'), no_aplica: t('contratistas.cfdi_no_aplica'),
 })[e];
 
+const rotuloCategoria = (c: Proveedor['categoria'], t: T): string => ({
+  infraestructura: t('gastos.cat_infraestructura'), ia_modelos: t('gastos.cat_ia_modelos'), correo_observabilidad: t('gastos.cat_correo_observabilidad'),
+  legal_firma: t('gastos.cat_legal_firma'), whatsapp: t('gastos.cat_whatsapp'), otro: t('gastos.cat_otro'),
+})[c];
+const rotuloCadencia = (c: Proveedor['cadencia'], t: T): string => ({
+  mensual: t('proveedores.cad_mensual'), anual: t('proveedores.cad_anual'), por_uso: t('proveedores.cad_por_uso'),
+})[c];
+
 export default async function ContratistasPage() {
   const { t, idioma } = await getT('admin_backoffice');
+  const { t: tb } = await getT('admin_bo');
   await requireSuperadmin();
-  const [lista, contratos] = await Promise.all([listarContratistas(), listarContratos()]);
+  const actual = periodoMesActualMx(hoyMx());
+  const [lista, contratos, proveedores, gastos] = await Promise.all([
+    listarContratistas(), listarContratos(), listarProveedores(), leerGastos({ desdePeriodo: sumarMeses(actual, -2), hastaPeriodo: actual }),
+  ]);
+  const sinGasto = gastos.estado === 'ok' && proveedores.estado === 'ok' ? proveedoresSinGastoReciente(proveedores.dato, gastos.dato, actual, 2) : [];
+  const sugeridos = proveedores.estado === 'ok' ? sugeridosFaltantes(proveedores.dato) : [];
 
   const todos: Contratista[] = lista.estado === 'ok' ? lista.dato : [];
   const activos = todos.filter((c) => c.activo);
@@ -38,33 +55,9 @@ export default async function ContratistasPage() {
   // Candado de caja: hoy el neto mensual, la caja y el costo del puesto NO se miden en el sistema (insumos null): permitido=false con «falta».
   const caja = puedeAbrirPuestoFijo({ netoMensualMxn: null, cajaMxn: null, costoPuestoMxn: null });
 
-  const cifra = (etiqueta: string, valor: number, extra: Partial<PropsCifra> = {}): PropsCifra => {
-    if (lista.estado === 'no_disponible') return { etiqueta, valor: null, estado: 'vacio', mensaje: t('bo.no_disponible') };
-    if (lista.estado === 'error') return { etiqueta, valor: null, estado: 'error', mensaje: t('contratistas.no_se_pudo_leer'), reintentar: true };
-    return { etiqueta, valor, formato: 'entero', ...extra };
-  };
-  const cifras: PropsCifra[] = uniformes([
-    cifra(t('contratistas.c_activos'), activos.length, { nota: t('contratistas.c_activos_nota') }),
-    cifra(t('contratistas.c_comision'), aComision.length, { nota: t('contratistas.c_comision_nota') }),
-    cifra(t('contratistas.c_cfdi'), comisionSinCfdi.length, { nota: t('contratistas.c_cfdi_nota'), tono: comisionSinCfdi.length > 0 ? 'warn' : undefined }),
-    cifra(t('contratistas.c_hallazgos'), conHallazgo.length, { nota: t('contratistas.c_hallazgos_nota'), tono: conHallazgo.length > 0 ? 'warn' : undefined }),
-  ]);
-
-  const porEsquema = ESQUEMAS_CONTRATISTA.map((k) => ({ k, n: activos.filter((c) => c.esquema === k).length })).filter((x) => x.n > 0);
-  const porCfdi = (['vigente', 'vencido', 'ausente'] as const).map((k) => ({ k, n: aComision.concat(activos.filter((c) => c.esquema === 'honorarios')).filter((c) => estadoCfdiHonorarios(c) === k).length })).filter((x) => x.n > 0);
-  // Gráficas en gris y solo con contratistas activos: sin ellos, la frase y la tabla ya lo dicen (no se pinta una tarjeta vacía).
-  const graficas = lista.estado !== 'ok' || activos.length === 0 ? [] : [
-    <Tarjeta key="esquema" titulo={t('contratistas.g_esquema')} elevar entra="tarjeta">
-      <BarList etiqueta={t('contratistas.g_esquema')} items={porEsquema.map((x) => ({ clave: x.k, etiqueta: t(`contratistas.esquema_${x.k}` as const), valor: x.n }))} />
-    </Tarjeta>,
-    porCfdi.length === 0
-      ? <Tarjeta key="cfdi" titulo={t('contratistas.g_cfdi')} contenida><NotaVacia titulo={t('contratistas.g_cfdi_vacio')} /></Tarjeta>
-      : (
-        <Tarjeta key="cfdi" titulo={t('contratistas.g_cfdi')} elevar entra="tarjeta">
-          <BarList etiqueta={t('contratistas.g_cfdi')} items={porCfdi.map((x) => ({ clave: x.k, etiqueta: rotuloCfdi(x.k, t), valor: x.n }))} />
-        </Tarjeta>
-      ),
-  ];
+  const leida = lista.estado === 'ok';
+  const noLeida = lista.estado === 'error' ? t('contratistas.no_se_pudo_leer') : t('bo.no_disponible');
+  const kpi = (etiqueta: string, n: number, sub: string) => <Kpi etiqueta={etiqueta} valor={<CifraBo valor={leida ? n : null} sinDato={tb('comun.sin_dato')} />} sub={leida ? sub : noLeida} />;
 
   // La frase de hoy: activos y comisionistas sin CFDI vigente. Sin ninguno: una línea con la acción. Sin lectura: la general.
   const apoyo = lista.estado !== 'ok' ? t('contratistas.apoyo')
@@ -72,23 +65,15 @@ export default async function ContratistasPage() {
       : t('din4f.cn_frase', { n: activos.length, sin: comisionSinCfdi.length });
 
   return (
-    <EsqueletoPanelCifras
-      titulo={t('contratistas.titulo')} apoyo={apoyo} etiquetaCifras={t('contratistas.titulo')} cifras={observadas(cifras, t('venc.observado'))}
-      graficas={graficas} variante="6-6"
-      avisos={<Aviso tono="info" titulo={t('contratistas.nomina_titulo')}>{t('contratistas.nomina_aviso')}</Aviso>}
-    >
-      <div className="adm-pila adm-forma-fina">
-          <Tarjeta titulo={t('contratistas.caja_titulo')} acciones={<StatusChip tono="bad">{t('contratistas.caja_no_permitido')}</StatusChip>}>
-            <p className="adm-din-nota">{t('contratistas.caja_regla', { neto: mxn(UMBRAL_NETO_MENSUAL_MXN, idioma), meses: MESES_CAJA_REQUERIDOS })}</p>
-            <ul className="adm-din-lista">
-              {caja.falta.map((f) => <li key={f}>{t(`contratistas.falta_${f}` as const)}</li>)}
-            </ul>
-            <p className="adm-din-nota">{t('contratistas.caja_vendedores')}</p>
-          </Tarjeta>
-
-            {lista.estado === 'ok' ? (
-              <Disclosure titulo={t('contratistas.alta_titulo')} variante="linea" abierto={todos.length === 0}>
-              <FormaConAviso accion={accionCrearContratista} boton={t('contratistas.guardar')} columnas="md:grid-cols-2">
+    <>
+      <EncabezadoPagina
+        titulo={t('pul9.h_gastos')} sub={apoyo}
+        acciones={(
+          <>
+            {proveedores.estado === 'ok' ? <BotonCapa texto={t('proveedores.alta_titulo')} titulo={t('proveedores.alta_titulo')}><FormaProveedor accion={accionCrearProveedor} /></BotonCapa> : null}
+            {leida ? (
+              <BotonCapa texto={t('contratistas.alta_titulo')} titulo={t('contratistas.alta_titulo')} variante="p" icono="plus" ancho={640}>
+              <FormaConAviso accion={accionCrearContratista} boton={t('contratistas.guardar')} dos>
                 <CampoTexto etiqueta={t('contratistas.f_nombre')} name="nombre" obligatorio maxLength={160} />
                 <CampoTexto etiqueta={t('contratistas.f_rol')} name="rol" maxLength={120} />
                 <CampoSelect etiqueta={t('contratistas.f_esquema')} name="esquema" obligatorio defaultValue="">
@@ -110,38 +95,77 @@ export default async function ContratistasPage() {
                 ) : null}
                 <CampoTextarea etiqueta={t('contratistas.f_nota')} name="nota" maxLength={500} />
               </FormaConAviso>
-              </Disclosure>
+              </BotonCapa>
             ) : null}
+          </>
+        )}
+      />
+      <PestanasBo grupo="gastos" activa="/admin/back-office/contratistas" t={tb} />
+      <FilaKpi>
+        {kpi(t('contratistas.c_activos'), activos.length, t('contratistas.c_activos_nota'))}
+        {kpi(t('contratistas.c_comision'), aComision.length, t('contratistas.c_comision_nota'))}
+        {kpi(t('contratistas.c_cfdi'), comisionSinCfdi.length, t('contratistas.c_cfdi_nota'))}
+        {kpi(t('contratistas.c_hallazgos'), conHallazgo.length, t('contratistas.c_hallazgos_nota'))}
+      </FilaKpi>
 
-        <Tarjeta
-          titulo={t('contratistas.lista')} estado={lista.estado === 'ok' ? 'ok' : lista.estado === 'error' ? 'error' : 'vacio'}
-          mensaje={lista.estado === 'error' ? t('contratistas.no_se_pudo_leer') : t('bo.no_disponible')} reintentar={lista.estado === 'error'}
-        >
-          {lista.estado === 'ok' ? (
-            <TablaBase
-              etiqueta={t('contratistas.lista')} idFila={(c) => c.id} filas={todos} tarjetaMovil densa
-              vacio={{ titulo: t('contratistas.sin_contratistas'), texto: t('contratistas.sin_contratistas_detalle') }}
-              columnas={[
-                { id: 'nombre', titulo: t('contratistas.f_nombre'), principal: true, celda: (c) => <>{c.nombre}{c.rol ? <span className="adm-din-sub">{c.rol}</span> : null}</> },
-                { id: 'esquema', titulo: t('contratistas.f_esquema'), celda: (c) => t(`contratistas.esquema_${c.esquema}` as const) },
-                { id: 'cfdi', titulo: t('contratistas.f_cfdi'), celda: (c) => { const e = estadoCfdiHonorarios(c); return c.activo ? <StatusChip tono={TONO_CFDI[e]}>{rotuloCfdi(e, t)}</StatusChip> : '—'; } },
-                { id: 'rfc', titulo: t('contratistas.f_rfc'), celda: (c) => c.rfc ?? '—' },
-                { id: 'constancia', titulo: t('contratistas.f_constancia'), celda: (c) => (c.constanciaSituacionFiscalEn ? fechaMx(c.constanciaSituacionFiscalEn, idioma) : '—') },
-                { id: 'estado', titulo: t('contratistas.f_estado'), celda: (c) => <StatusChip tono={c.activo ? 'ok' : 'muted'}>{c.activo ? t('contratistas.activo') : t('contratistas.inactivo')}</StatusChip> },
-                {
-                  id: 'acciones', titulo: t('contratistas.acciones'), tituloOculto: true,
-                  celda: (c) => (c.activo ? (
-                    <FormaConAviso accion={accionDesactivarContratista} boton={t('contratistas.desactivar')} enLinea>
-                      <input type="hidden" name="id" value={c.id} />
-                    </FormaConAviso>
-                  ) : null),
-                },
-              ]}
-            />
-          ) : null}
+      <Tarjeta titulo={t('proveedores.titulo')} variante="flush" clase="mt">
+        {proveedores.estado === 'ok' ? (
+          <Tabla
+            etiqueta={t('proveedores.titulo')}
+            columnas={[{ titulo: t('proveedores.col_nombre') }, { titulo: t('proveedores.col_categoria') }, { titulo: t('proveedores.col_cadencia') }, { titulo: t('proveedores.col_rfc') }]}
+            vacio={{ titulo: t('proveedores.vacio_titulo'), sub: t('proveedores.vacio_texto'), icono: 'users' }}
+            filas={proveedores.dato.map((p) => ({ clave: p.id, celdas: [<b key="n">{p.nombre}</b>, rotuloCategoria(p.categoria, t), rotuloCadencia(p.cadencia, t), p.rfc ?? t('proveedores.sin_rfc')] }))}
+          />
+        ) : <Vacio titulo={proveedores.estado === 'error' ? tb('comun.no_se_pudo_leer') : t('bo.no_disponible')} icono={proveedores.estado === 'error' ? 'alert' : 'users'} />}
+        {sinGasto.length > 0 ? (
+          <p className="bo-pie" role="status"><Insignia tono="alerta">{t('proveedores.alerta_titulo')}</Insignia>{' '}
+            <span className="muted">{sinGasto.map((x) => t('proveedores.alerta_item', { nombre: x.proveedor.nombre, meses: x.mesesSinGasto })).join(' · ')}</span></p>
+        ) : null}
+        {sugeridos.length > 0 ? (
+          <details className="bo-pie">
+            <summary>{t('proveedores.sugeridos_titulo')} · {t('proveedores.sugeridos_resumen', { n: sugeridos.length })}</summary>
+            <p className="muted sm mt mb">{t('proveedores.sugeridos_nota')}</p>
+            <div className="row">{sugeridos.map((s) => <FormaProveedorSugerido key={s.nombre} accion={accionCrearProveedor} nombre={s.nombre} categoria={s.categoria} cadencia={s.cadencia} />)}</div>
+          </details>
+        ) : null}
+      </Tarjeta>
+
+      <Tarjeta titulo={t('contratistas.lista')} variante="flush" clase="mt">
+        {leida ? (
+          <Tabla
+            etiqueta={t('contratistas.lista')}
+            columnas={[
+              { titulo: t('contratistas.f_nombre') }, { titulo: t('contratistas.f_esquema') }, { titulo: t('contratistas.f_cfdi') }, { titulo: t('contratistas.f_rfc') },
+              { titulo: t('contratistas.f_constancia') }, { titulo: t('contratistas.f_estado') }, { titulo: <span className="sr">{t('contratistas.acciones')}</span>, num: true },
+            ]}
+            vacio={{ titulo: t('contratistas.sin_contratistas'), sub: t('contratistas.sin_contratistas_detalle'), icono: 'users' }}
+            filas={todos.map((c) => {
+              const e = estadoCfdiHonorarios(c);
+              return {
+                clave: c.id,
+                celdas: [
+                  <span key="n" className="bo-dos"><b>{c.nombre}</b>{c.rol ? <span className="muted sm">{c.rol}</span> : null}</span>,
+                  t(`contratistas.esquema_${c.esquema}` as const),
+                  c.activo ? <Insignia key="c" tono={TONO_CFDI[e]}>{rotuloCfdi(e, t)}</Insignia> : '—',
+                  c.rfc ?? '—', c.constanciaSituacionFiscalEn ? fechaMx(c.constanciaSituacionFiscalEn, idioma) : '—',
+                  <Insignia key="s" tono={c.activo ? 'ok' : 'gris'}>{c.activo ? t('contratistas.activo') : t('contratistas.inactivo')}</Insignia>,
+                  c.activo ? <FormaConAviso key="d" accion={accionDesactivarContratista} boton={t('contratistas.desactivar')} variante="g"><input type="hidden" name="id" value={c.id} /></FormaConAviso> : null,
+                ],
+              };
+            })}
+          />
+        ) : <Vacio titulo={noLeida} icono={lista.estado === 'error' ? 'alert' : 'users'} />}
+      </Tarjeta>
+
+      <Rejilla cols="g2" clase="mt">
+        <Tarjeta titulo={t('contratistas.caja_titulo')} accion={<Insignia tono="critico">{t('contratistas.caja_no_permitido')}</Insignia>}>
+          <p>{t('contratistas.caja_regla', { neto: mxn(UMBRAL_NETO_MENSUAL_MXN, idioma), meses: MESES_CAJA_REQUERIDOS })}</p>
+          <ul className="bo-lista">{caja.falta.map((f) => <li key={f}>{t(`contratistas.falta_${f}` as const)}</li>)}</ul>
+          <p className="muted sm mt">{t('contratistas.caja_vendedores')}</p>
         </Tarjeta>
-      </div>
-    </EsqueletoPanelCifras>
+        <Tarjeta titulo={t('contratistas.nomina_titulo')}><p className="muted">{t('contratistas.nomina_aviso')}</p></Tarjeta>
+      </Rejilla>
+    </>
   );
 }
 

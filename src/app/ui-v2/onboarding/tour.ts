@@ -19,7 +19,7 @@ import type { ClaveVariante, Modo, Pista, TextosPantalla } from './tipos';
 // ═══════════════════════════════════════════════════════════════════════════
 
 const HREF_ASISTENTE_PERFIL = '/dashboard/puesta-en-marcha';
-const HREF_ASISTENTE_FLOTA = '/dashboard/arranque';
+const HREF_ASISTENTE_FLOTA = '/dashboard/onboarding';
 
 /** Pantallas del menú de un rol/perfil que tienen contenido de recorrido, en el orden del menú. */
 export function pantallasDelMenu(menu: MenuV2): string[] {
@@ -32,7 +32,7 @@ type Clave = 'ir' | 'que' | 'clave' | 'accion';
 export const ESENCIALES: Readonly<Record<Pista, ReadonlyArray<readonly [string, readonly Clave[]]>>> = {
   dueno: [
     ['/dashboard', ['ir', 'que', 'clave']], ['/dashboard/chat', ['ir', 'que']], ['/dashboard/agentes/liquidacion', ['ir', 'que']],
-    ['/dashboard/despacho', ['ir', 'que']], ['/dashboard/puesta-en-marcha', ['ir', 'que']], ['/dashboard/arranque', ['ir', 'que']],
+    ['/dashboard/despacho', ['ir', 'que']], ['/dashboard/puesta-en-marcha', ['ir', 'que']], ['/dashboard/onboarding', ['ir', 'que']],
     ['/dashboard/conexiones', ['ir', 'que']],
   ],
   encargado: [
@@ -40,8 +40,8 @@ export const ESENCIALES: Readonly<Record<Pista, ReadonlyArray<readonly [string, 
     ['/dashboard/operadores', ['ir', 'que']], ['/dashboard/viajes-en-vivo', ['ir', 'que']],
   ],
   contador: [
-    ['/dashboard/contador', ['ir', 'que', 'clave']], ['/dashboard/agentes/liquidacion', ['ir', 'que', 'clave']],
-    ['/dashboard/agentes/peajes', ['ir', 'que']], ['/dashboard/facturacion', ['ir', 'que']], ['/dashboard/notificaciones', ['ir', 'que']],
+    ['/dashboard', ['ir', 'que', 'clave']], ['/dashboard/agentes/liquidacion', ['ir', 'que', 'clave']],
+    ['/dashboard/agentes/peajes', ['ir', 'que']], ['/dashboard/timbrado', ['ir', 'que']], ['/dashboard/notificaciones', ['ir', 'que']],
   ],
   nomina: [
     ['/dashboard/agentes/liquidacion', ['ir', 'que', 'clave']], ['/dashboard/notificaciones', ['ir', 'que']], ['/dashboard/mi-perfil', ['ir', 'que']],
@@ -96,7 +96,7 @@ function cierre(menu: MenuV2, cx: CtxOnb): PasoTour {
     id: 'cierre', tipo: 'cierre', ilu: 'cierre',
     titulo: cx.t('tour.cierre.titulo'),
     texto: asistente ? cx.t('tour.cierre.texto_asistente') : cx.t('tour.cierre.texto_ayuda'),
-    ...(asistente ? { cta: { etiqueta: cx.t('tour.cierre.cta', { nombre: cx.t(asistente === HREF_ASISTENTE_PERFIL ? 'asistente.puesta' : 'asistente.arranque') }), ruta: asistente } } : {}),
+    ...(asistente ? { cta: { etiqueta: cx.t('tour.cierre.cta', { nombre: cx.t(asistente === HREF_ASISTENTE_PERFIL ? 'asistente.puesta' : 'asistente.perfil') }), ruta: asistente } } : {}),
   };
 }
 

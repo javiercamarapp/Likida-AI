@@ -34,7 +34,7 @@ export const CASOS_A_EN: CasosGrupo = {
     titulo: 'Example: a trip is dispatched without a declared route',
     pasos: [
       { etapa: 'entra', ancla: 'pantalla.titulo', titulo: 'The trip and shipment documents',
-        texto: 'The trip arrives from your TMS when it is dispatched. Shipment documents (PDF, Excel, XML or photo) reach the inbox on their own through the fleet email.' },
+        texto: 'The trip arrives from your TMS when it is dispatched. Shipment documents (PDF, Excel, XML or photo) reach the review tab on their own through the fleet email.' },
       { etapa: 'procesa', titulo: 'The draft is built and checked',
         texto: 'The agent runs the legal tree, builds the draft of the complement and checks it against what the PAC would surely reject. A key it cannot verify is marked that way.' },
       { etapa: 'decide', titulo: 'If data is missing, it asks',
@@ -42,20 +42,6 @@ export const CASOS_A_EN: CasosGrupo = {
         persona: 'Whoever knows the route answers on WhatsApp. The declaration is signed with who and when.' },
       { etapa: 'sale', titulo: 'Checked draft, not stamped',
         texto: 'Once declared, the trip is marked as needing the complement or not, and the draft can be opened and printed. Likida prepares and checks; your PAC stamps. Likida never stamps.' },
-    ],
-  },
-  '/dashboard/carta-porte': {
-    titulo: 'Example: you review trips before they leave',
-    pasos: [
-      { etapa: 'entra', ancla: 'pantalla.titulo', titulo: 'Trips in progress, already assessed',
-        texto: 'Each trip in progress enters the list with its route and what the fleet and the customer have already declared. The list says if it assesses only part of the trips.' },
-      { etapa: 'procesa', titulo: 'What is missing, and whose',
-        texto: 'For each trip the complement data is checked and split between customer and carrier, because each party answers for what it provided.' },
-      { etapa: 'decide', titulo: 'The traffic light says what is next',
-        texto: 'Each trip ends up as needs complement, no complement or missing declaration. When missing, the trip waits for a declaration, not a guess.',
-        persona: 'Whoever knows the route declares what is missing; Likida does not guess it. What belongs to the customer is requested from the customer.' },
-      { etapa: 'sale', titulo: 'You open the trip draft',
-        texto: 'The Open button takes you to that trip’s printable draft, with what is declared and what is still missing. It is a draft: Likida does not stamp the complement.' },
     ],
   },
   '/dashboard': {

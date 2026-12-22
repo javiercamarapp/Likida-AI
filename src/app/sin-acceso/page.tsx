@@ -1,15 +1,13 @@
 import { redirect } from 'next/navigation';
 import { supabaseServer } from '@/lib/supabase/server';
 import { envPuesta } from '@/lib/env';
-import { MarcoPublico } from '../ui-v2/componentes/marco-publico';
-import { Boton } from '../ui-v2/componentes/boton';
-import '../legal/publico-r2.css';
-import '../legal/flujo-publico.css';
+import { MarcoAcceso } from '../marco-acceso';
+import { Boton } from '../ui-proto/piezas';
 import { getT } from '@/lib/i18n/servidor';
 
 export const metadata = { title: 'Sin acceso — Likida' };
 
-// El 403 de la casa sobre el marco público único (L9a): la CAUSA dicha en claro (la cuenta no está vinculada a una flota, o se
+// El 403 de la casa sobre el marco de acceso único: la CAUSA dicha en claro (la cuenta no está vinculada a una flota, o se
 // entró con otro correo) y la SALIDA a la vista (cerrar sesión e ingresar con otra cuenta, o escribir a ayuda).
 //
 // W2 (auditoría de producto): el comentario de este archivo decía «llegar aquí es
@@ -30,20 +28,19 @@ export default async function SinAcceso() {
   // (se pinta en el HTML), así que va en una variable `NEXT_PUBLIC_*`.
   const correoAyuda = envPuesta('NEXT_PUBLIC_SOPORTE_EMAIL') ? String(process.env.NEXT_PUBLIC_SOPORTE_EMAIL).trim() : null;
   return (
-    <MarcoPublico
+    <MarcoAcceso
       rotulo={t('sa.rotulo')}
       titulo={t('sa.titulo')}
-      ancho="estrecho"
       apoyo={t('sa.apoyo')}
       acciones={
         <>
           <form action={cerrarSesion}>
-            <Boton type="submit" variante="primary">{t('sa.cerrar')}</Boton>
+            <Boton type="submit" variante="p">{t('sa.cerrar')}</Boton>
           </form>
           {correoAyuda && (
             <a
               href={`mailto:${correoAyuda}?subject=${encodeURIComponent(t('sa.asunto'))}`}
-              className="rv-pub__enlace"
+              className="acceso-link"
             >
               {t('sa.escribir', { correo: correoAyuda })}
             </a>
@@ -51,11 +48,10 @@ export default async function SinAcceso() {
         </>
       }
     >
-      <div className="rv-flujo" aria-hidden="true" />
-      <div className="rv-pub__prosa rv-pub__sec">
+      <section>
         <h2>{t('sa.h2')}</h2>
-        <p>{t('sa.p')}</p>
-      </div>
-    </MarcoPublico>
+        <p className="muted">{t('sa.p')}</p>
+      </section>
+    </MarcoAcceso>
   );
 }

@@ -16,7 +16,7 @@ const pintar = (p?: Partial<P>) => renderToStaticMarkup(<VistaSinAtender {...bas
 describe('conversaciones sin atender (pantalla)', () => {
   it('dice que no hay conexión en tiempo real y que la medida es contra la exportación', () => {
     const h = pintar();
-    expect(h).toContain('Vigía por exportación de chats: sin conexión en tiempo real con WhatsApp');
+    expect(h).toContain('Servicio al cliente por exportación de chats: sin conexión en tiempo real con WhatsApp');
     expect(h).toContain('no contra este momento');
   });
   it('lista grupo, prioridad, motivo y tiempo; el correo apagado se dice', () => {
@@ -24,7 +24,7 @@ describe('conversaciones sin atender (pantalla)', () => {
     expect(h).toContain('Grupo A');
     expect(h).toContain('Alta');
     expect(h).toContain('Urgente, Pregunta');
-    expect(h).toContain('2 h 0 min');
+    expect(h).toContain('2 h');
     expect(h).toContain('apagado');
   });
   it('los ajustes de la revisión viven en un cajón (no a todo el ancho de la tarjeta) con su botón de apertura', () => {

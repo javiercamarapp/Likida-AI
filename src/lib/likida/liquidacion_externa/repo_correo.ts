@@ -502,10 +502,43 @@ export async function guardarCoordinador(
 
 /** Cuántos operadores de la flota tienen correo cargado: sin ninguno, activar el envío abriría una excepción por cada desglose. */
 export async function contarOperadoresConCorreo(tenantId: string): Promise<number> {
-  const res = await acotada(supabaseAdmin().from('operador')
-    .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).not('correo', 'is', null), 'liqcorreo.operadores_con_correo');
+  return contarOperadoresPorCorreo(tenantId, true);
+}
+
+/** Cuántas personas ACTIVAS de la flota no tienen correo: a ellas no se les puede mandar su desglose. Lanza si no se pudo contar. */
+export async function contarOperadoresSinCorreo(tenantId: string): Promise<number> {
+  return contarOperadoresPorCorreo(tenantId, false);
+}
+
+export interface ContactoEnRegistro { correo: string | null; coordinador: string | null }
+
+/** Correo y coordinador de los operadores de UNA página del registro (siempre de esta flota). Lanza si no se pudo leer: «sin correo» no se afirma a ciegas. */
+export async function contactosDeOperadores(tenantId: string, ids: ReadonlyArray<string>): Promise<Map<string, ContactoEnRegistro>> {
+  const salida = new Map<string, ContactoEnRegistro>();
+  const unicos = [...new Set(ids)];
+  // En lotes: un `.in()` de cientos de uuids rebasa el límite de URL del gateway.
+  for (let i = 0; i < unicos.length; i += 150) {
+    const { data, error } = await acotada(
+      supabaseAdmin().from('operador').select('id, correo, coordinador:liquidacion_coordinador!operador_coordinador_tenant_fkey(nombre)')
+        .eq('tenant_id', tenantId).in('id', unicos.slice(i, i + 150)),
+      'liqcorreo.contactos_operadores',
+    );
+    if (error) throw new Error(`liqcorreo.contactos_operadores: ${error.message}`);
+    for (const f of (data ?? []) as unknown as Array<{ id: string; correo: string | null; coordinador: { nombre: string | null } | null }>) {
+      salida.set(f.id, { correo: f.correo ?? null, coordinador: f.coordinador?.nombre ?? null });
+    }
+  }
+  return salida;
+}
+
+async function contarOperadoresPorCorreo(tenantId: string, con: boolean): Promise<number> {
+  const etiqueta = con ? 'liqcorreo.operadores_con_correo' : 'liqcorreo.operadores_sin_correo';
+  const base = supabaseAdmin().from('operador').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId);
+  const res = await acotada(con ? base.not('correo', 'is', null) : base.eq('activo', true).is('correo', null), etiqueta);
   const r = res as unknown as { count: number | null; error: ErrorPg };
-  if (r.error) throw new Error(`liqcorreo.operadores_con_correo: ${r.error.message ?? 'error'}`);
+  if (r.error) throw new Error(`${etiqueta}: ${r.error.message ?? 'error'}`);
+  // Con correo: sin conteo es 0, como siempre (cierra: no deja activar el envío). Sin correo: un conteo ausente no es un cero.
+  if (!con && typeof r.count !== 'number') throw new Error(`${etiqueta}: la base no devolvió el conteo`);
   return r.count ?? 0;
 }
 
@@ -1398,6 +1431,9 @@ export function rutaXlsxDesglose(tenantId: string, claveExterna: string, huella:
   return rutaExcelExterno(rutaPdfExterno(tenantId, claveExterna, huella));
 }
 
+/** ¿El almacén dijo que el archivo NO existe? Todo lo demás (red, tiempo agotado, permiso) es una falla que se puede reintentar. */
+export const esArchivoInexistente = (e: unknown): boolean => /object not found/i.test(e instanceof Error ? e.message : String(e));
+
 /** Una ruta ajena (otra flota, `..`, absoluta) NO se firma ni se sube: es el cierre del escape entre flotas. */
 function exigirRutaDelTenant(tenantId: string, ruta: string): void {
   if (!ruta.startsWith(`${tenantId}/`) || ruta.split('/').includes('..') || ruta.includes('\\') || !ruta.endsWith('.xlsx')) {
@@ -1701,13 +1737,17 @@ export async function buscarOperadorPorNumero(tenantId: string, numeroEmpleado: 
 /** El neto de una moneda en la ventana: la suma, cuántos desgloses la forman y cuántos llegaron sin neto (no se suman). */
 export interface TotalNetoMoneda { moneda: 'MXN' | 'USD'; neto: number; desgloses: number; sinNeto: number }
 
+/** Los netos de la flota desde (y hasta) una fecha, por recepción o por envío. Completo o lanza: es la lectura de las dos sumas de abajo. */
+function netosDesde(tenantId: string, columna: 'created_at' | 'enviada_en', desde: string, hasta: string | null, consulta: string): Promise<Fila[]> {
+  return traerTodo<Fila>((a, b) => {
+    const q = supabaseAdmin().from('liquidacion_externa')
+      .select('id, total, moneda, enviada_en', a === 0 ? { count: 'exact' } : {}).eq('tenant_id', tenantId).gte(columna, desde);
+    return acotada((hasta === null ? q : q.lt(columna, hasta)).order('id').range(a, b), consulta) as never;
+  }, consulta);
+}
+
 export async function totalNetoDeLaFlota(tenantId: string, ventana: { desde: string; hasta: string }): Promise<TotalNetoMoneda[]> {
-  const filas = await traerTodo<Fila>(
-    (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
-      .select('id, total, moneda', a === 0 ? { count: 'exact' } : {})
-      .eq('tenant_id', tenantId).gte('created_at', ventana.desde).lt('created_at', ventana.hasta)
-      .order('id').range(a, b), 'liqcorreo.total_neto') as never,
-    'liqcorreo.total_neto');
+  const filas = await netosDesde(tenantId, 'created_at', ventana.desde, ventana.hasta, 'liqcorreo.total_neto');
   const porMoneda = new Map<'MXN' | 'USD', TotalNetoMoneda>();
   for (const r of filas) {
     const moneda = r.moneda === 'USD' ? 'USD' : 'MXN';
@@ -1719,4 +1759,21 @@ export async function totalNetoDeLaFlota(tenantId: string, ventana: { desde: str
   // Centavos exactos: la suma en flotante se redondea una vez, al final.
   return [...porMoneda.values()].map((t) => ({ ...t, neto: Math.round(t.neto * 100) / 100 }))
     .sort((x, y) => (x.moneda === y.moneda ? 0 : x.moneda === 'MXN' ? -1 : 1));
+}
+
+// ── Neto enviado por día (la gráfica de Liquidaciones) ───────────────────────
+
+/** Una liquidación que salió, con su neto y el instante en que quedó `enviada`. */
+export interface EnvioConNeto { id: string; neto: number | null; moneda: 'MXN' | 'USD'; enviadaEn: string }
+
+/**
+ * Las liquidaciones que quedaron enviadas desde `desde`, una vez cada una. `enviada_en` lo ponen los tres caminos (operador por correo, RH por
+ * correo, WhatsApp) al salir de `pendiente`, y una reposición no lo cambia: un reenvío no la vuelve a contar. Completo o lanza (`traerTodo`).
+ */
+export async function leerEnviosDesde(tenantId: string, desde: string): Promise<EnvioConNeto[]> {
+  const filas = await netosDesde(tenantId, 'enviada_en', desde, null, 'liqcorreo.neto_por_dia');
+  return filas.map((l) => {
+    const total = l.total == null ? Number.NaN : Number(l.total);
+    return { id: String(l.id), neto: Number.isFinite(total) ? total : null, moneda: l.moneda === 'USD' ? 'USD' : 'MXN', enviadaEn: String(l.enviada_en) };
+  });
 }

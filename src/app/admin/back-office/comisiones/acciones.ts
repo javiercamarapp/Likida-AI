@@ -5,7 +5,7 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import { anotarAccionAdmin, pasoExtraSuperadmin, AVISO_SIN_BITACORA } from '@/lib/admin/acciones_riesgo';
 import { getT } from '@/lib/i18n/servidor';
 import { mxn } from '@/lib/formato';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { devengarPeriodo } from '@/lib/backoffice/comisiones';
 import { autorizarPago, marcarPagado, registrarCfdiHonorarios } from '@/lib/backoffice/pago-vendedor';
 import { importeDeTexto } from '@/lib/backoffice/utiles-c';

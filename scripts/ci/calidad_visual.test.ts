@@ -40,8 +40,8 @@ describe('colisión de clases CSS entre hojas (causa de .rv-fila)', () => {
   });
   it('la base solo baja: ninguna colisión nueva y ninguna entrada obsoleta', () => {
     const hoy = colisionesDeClases(CSS).map(claveColision);
-    const nuevas = hoy.filter((k: string) => !base.colisiones.includes(k));
-    const obsoletas = base.colisiones.filter((k) => !hoy.includes(k));
+    const nuevas = hoy.filter((k: string) => !(base.colisiones as string[]).includes(k));
+    const obsoletas = (base.colisiones as string[]).filter((k) => !hoy.includes(k));
     expect({ nuevas, obsoletas }).toEqual({ nuevas: [], obsoletas: [] });
   });
 });

@@ -34,6 +34,12 @@ export interface PropsMapaSeguimiento {
   /** Nombre accesible del mapa. */
   etiqueta: string;
   textos: TextosMapa;
+  /** El camión elegido fuera del mapa (la lista de al lado): el mapa lo acerca y lo marca. `null`/ausente = encuadre de todos. */
+  elegido?: string | null;
+  /** Se pulsó un camión del mapa: quien lo usa marca su fila en la lista. */
+  alElegir?: (id: string) => void;
+  /** El mapa va dentro de una página que se desplaza: la rueda (o un dedo) mueve la página y el mapa pide ⌘/Ctrl o dos dedos, con estos avisos. */
+  gestos?: { windows: string; mac: string; tactil: string };
   /** Idioma de la interfaz: el de las etiquetas del mapa base (ciudades, estados, mares). Por omisión, español. */
   idioma?: 'es' | 'en';
 }

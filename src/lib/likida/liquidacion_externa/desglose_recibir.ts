@@ -295,7 +295,7 @@ function guardasDeConfig(c: ConfigCorreo): Partial<ConfigGuardasEnvio> {
 export const SOLO_TIPOS_RENGLON_VIAJE: TipoOperadorDesglose[] = ['foraneo'];
 
 /** Lo que verá el operador: renombres del contralor y renglón de viaje. Solo reagrupa/renombra; el neto no cambia. */
-export function presentar(d: DesgloseBitacora, c: ConfigCorreo): { percepciones: RenglonBitacora[]; deducciones: RenglonBitacora[] } {
+export function presentar(d: Pick<DesgloseBitacora, 'percepciones' | 'deducciones' | 'tipoOperador'>, c: ConfigCorreo): { percepciones: RenglonBitacora[]; deducciones: RenglonBitacora[] } {
   const renombres = renombresDeConfig(c.renombres);
   const percepciones = aplicarRenombres(
     colapsarRenglonViaje(d.percepciones, {

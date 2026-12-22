@@ -98,9 +98,17 @@ describe('qué guarda cada «No volver a mostrar»', () => {
 describe('el proveedor cablea cada botón a su decisión', () => {
   const fuente = readFileSync(new URL('./proveedor.tsx', import.meta.url), 'utf8');
   it('la PISTA usa descarteDePista en «Entendido» y en «No volver», y NUNCA apaga la invitación', () => {
-    const bloque = fuente.slice(fuente.indexOf('<PistaContextual'), fuente.indexOf('/>', fuente.indexOf('onNoVolver={() => { const d = descarteDePista')));
+    const bloque = fuente.slice(fuente.indexOf('<PistaContextual'), fuente.indexOf('/>', fuente.indexOf('onNoVolver={() => { setPistaAbierta(null); const d = descarteDePista')));
     expect(bloque.match(/descarteDePista\(/g)).toHaveLength(2);
     expect(bloque).not.toMatch(/descarteDeInvitacion|descartado|invitacion:/);
+  });
+  it('la PISTA sale sola una vez: al pintarse queda anotada como vista, sin tocar la invitación', () => {
+    const i = fuente.indexOf('setPistaAbierta(rutaNueva)');
+    expect(i).toBeGreaterThan(0);
+    const bloque = fuente.slice(i, i + 200);
+    expect(bloque).toMatch(/descarteDePista\(/);
+    expect(bloque).toMatch(/guardarEst\(d\.local, d\.remoto\)/);
+    expect(bloque).not.toMatch(/descarteDeInvitacion/);
   });
   it('la INVITACIÓN y el menú de la Guía usan descarteDeInvitacion', () => {
     expect(fuente.match(/descarteDeInvitacion\(\)/g)?.length).toBe(2);

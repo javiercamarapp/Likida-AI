@@ -37,7 +37,7 @@ vi.mock('@/lib/likida/analytics', async (importar) => ({
 
 import ChatFlota from '../chat';
 import { AvisoSinFlota } from '../sin-flota';
-import PaginaChat, { metadata } from './page';
+import PaginaChat, { generateMetadata } from './page';
 
 function buscar(nodo: ReactNode, componente: unknown, salida: Elemento[] = []): Elemento[] {
   if (Array.isArray(nodo)) { for (const hijo of nodo) buscar(hijo, componente, salida); return salida; }
@@ -100,8 +100,8 @@ it('flota que sí existe: no se muestra el aviso de flota inexistente', async ()
   expect(buscar(pagina, AvisoSinFlota)).toHaveLength(0);
 });
 
-it('el título de la pestaña es el nombre de la entrada del menú (Pregunta a tus datos)', () => {
-  expect(metadata.title).toBe('Pregunta a tus datos');
+it('el título de la pestaña es el nombre de la entrada del menú (Pregúntale)', async () => {
+  expect((await generateMetadata()).title).toBe('Pregúntale');
 });
 
 it('flota con perfil cinco_agentes: lo fiscal NI SE LEE ni se ofrece como tema; los KPIs de liquidación sí', async () => {

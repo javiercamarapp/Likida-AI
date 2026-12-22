@@ -211,13 +211,14 @@ const {
   getCorridasFallidas, getLiquidacionesEnRevisar, contarLiquidacionesEnRevisar, LIMITE_LIQUIDACIONES_REVISAR,
   costoIaMesActual, costoIaDeTenant, SEGUNDOS_CACHE_CONSOLA, getMrr,
   getInterruptoresPipelineDeTenant, apagarPipelineDeTenant, encenderPipelineDeTenant,
+  costoIaDesde,
 } = await import('./negocio');
 
 describe('getResumenNegocio', () => {
   beforeEach(() => { respuestas.clear(); rangos.clear(); rpcs.clear(); llamadasRpc.length = 0; });
 
   it('suma costo/tokens de TODOS los tenants y agrupa por fase', async () => {
-    respuestas.set('tenant', { data: [{ id: 't1', nombre: 'Flota Demo SA de CV', plan: 'demo' }], error: null });
+    respuestas.set('tenant', { data: [{ id: 't1', nombre: 'Flota Demo SA de CV', plan: 'demo', created_at: '2026-07-01T12:00:00Z' }], error: null });
     respuestas.set('viaje', { data: [{ id: 'v1', tenant_id: 't1' }, { id: 'v2', tenant_id: 't1' }], error: null });
     // Lo mismo que antes eran tres filas de `llm_costo` ($1.005 + $0.5 en ocr,
     // $0.4272 en cuadre) llega ya sumado por la 0062, SIN redondear: el
@@ -256,7 +257,7 @@ describe('getResumenNegocio', () => {
     expect(r.tenants).toBe(1);
     // `politicaPropia` sale del override CRUDO de tenant.config — sin
     // config, false: la flota corre con la política de demo.
-    expect(r.flotas).toEqual([{ id: 't1', nombre: 'Flota Demo SA de CV', plan: 'demo', viajes: 2, costoIaUsd: 1.93, politicaPropia: false }]);
+    expect(r.flotas).toEqual([{ id: 't1', nombre: 'Flota Demo SA de CV', plan: 'demo', viajes: 2, costoIaUsd: 1.93, politicaPropia: false, creadaEn: '2026-07-01T12:00:00Z' }]);
     expect(r.viajesProcesados).toBe(2);
     expect(r.costoIaUsd).toBe(1.93);
     expect(r.tokensIn).toBe(1800);
@@ -1161,5 +1162,32 @@ describe('apagarPipelineDeTenant / encenderPipelineDeTenant', () => {
   it('con la escritura caída LANZA — "apagué" que no apagó es el peor resultado', async () => {
     respuestas.set('interruptor_tenant', { data: null, error: { message: 'db down' } });
     await expect(apagarPipelineDeTenant('t1', 'ocr', 'motivo', 'u1')).rejects.toThrow();
+  });
+});
+
+// Costo de IA (`/admin/consumo`): los 30 días y los 12 meses salen de la MISMA agregación en SQL, acotada por `p_desde`.
+describe('costoIaDesde', () => {
+  const DESDE = '2026-11-01T00:00:00.000Z';
+  const RESUMEN = {
+    totales: { n: 2, costoUsd: 0.123456, tokensIn: 1, tokensOut: 1 }, porFase: [], porModelo: [], porTenant: [{ tenantId: 't1', costoUsd: 0.123456 }],
+    porFaseModelo: [{ fase: 'ocr', modelo: 'm', n: 2, costoUsd: 0.123456 }], porDia: [{ dia: '2026-11-02', costoUsd: 0.123456, tokens: 2 }],
+  };
+  beforeEach(() => { llamadasRpc.length = 0; });
+
+  it('acota desde el instante pedido, sin fecha final, y no recorre `llm_costo`', async () => {
+    rpcs.set('resumen_costo_ia', { data: RESUMEN, error: null });
+    await costoIaDesde(DESDE);
+    expect(llamadasRpc).toEqual([{ fn: 'resumen_costo_ia', args: { p_desde: DESDE, p_hasta: null } }]);
+    expect(rangos.get('llm_costo')).toBeUndefined();
+  });
+  it('devuelve solo la serie por día y el desglose por fase y modelo, sin redondear', async () => {
+    rpcs.set('resumen_costo_ia', { data: RESUMEN, error: null });
+    expect(await costoIaDesde(DESDE)).toEqual({ porDia: RESUMEN.porDia, porFaseModelo: RESUMEN.porFaseModelo });
+  });
+  it('una base caída o una respuesta con otra forma LANZA: nunca un gasto de cero', async () => {
+    rpcs.set('resumen_costo_ia', { data: null, error: { message: 'fetch failed' } });
+    await expect(costoIaDesde(DESDE)).rejects.toThrow('fetch failed');
+    rpcs.set('resumen_costo_ia', { data: {}, error: null });
+    await expect(costoIaDesde(DESDE)).rejects.toThrow(/no tiene la forma esperada/);
   });
 });

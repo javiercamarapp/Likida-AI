@@ -7,12 +7,9 @@ import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { puedeVerRuta, puedeVerArea } from '@/lib/auth/visibilidad';
 import { getBorradorViaje, type ViajeCcp } from '@/lib/likida/carta_porte_datos';
 import { numero } from '@/lib/formato';
-import { Aviso, AvisoCompacto, BotonEnlace, EstadoVacio, FilaTarjetas, Icono, StatusChip, TablaBase, Tarjeta } from '@/app/ui-v2/componentes';
-import { EsqueletoFicha } from '@/app/ui-v2/esqueletos';
-import '../../carta-porte.css';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { cifrasUniformes } from '../../../formato';
-import { selloHoy } from '../../../sello-hoy';
+import { FilaKpi, Kpi } from '@/app/ui-proto/piezas';
+import { Aviso, AvisoCompacto, BotonEnlace, EstadoVacio, Icono, StatusChip, TablaBase, Tarjeta } from '../../../agentes/piezas';
+import { FichaCartaPorte } from '../../../agentes/carta-porte/ficha';
 import { sufijoTenant } from '../../../sufijo';
 
 export const dynamic = 'force-dynamic';
@@ -21,14 +18,12 @@ export const dynamic = 'force-dynamic';
 // usa la llave de su padre — misma área, mismos datos, mismo criterio que
 // /dashboard/<uuid> gateando su área a mano (ver visibilidad.ts).
 const RUTA_PADRE = '/dashboard/carta-porte';
-/** El timbre se emite del otro lado, en `dinero` (0227 — auditoría Fable
- *  c6-3). Aquí solo se pinta el link, y solo para quien ve esa área. */
+/** El comprobante vive del otro lado, en `dinero` (0227, auditoría Fable c6-3). Aquí solo se pinta el link, y solo para quien ve esa área. */
 const RUTA_TIMBRADO = '/dashboard/timbrado';
 
 /**
- * FICHA (F26, ronda 2): el borrador sigue el esqueleto de Ficha de Rovaq (eyebrow, h1 con «Volver», tarjeta de chips, tira de cifras, bloques
- * en dos columnas y tablas relacionadas). Ya no es una hoja angosta: la impresión la resuelven las variantes `print:` de Tailwind para lo que
- * no va en papel (XML, timbre) y el marco del panel. La guarda `borrador_hoja_impresion.test.ts` fija el esqueleto.
+ * FICHA imprimible: lo que no va en papel (XML, comprobante, «Volver») se oculta con `print:hidden`. La guarda
+ * `borrador_hoja_impresion.test.ts` lo fija.
  *
  * EL ENTREGABLE DE LA FASE C: la vista imprimible del borrador — los 37 datos
  * del Apéndice 3 con su responsable y su valor (o su hueco), las mercancías
@@ -62,32 +57,29 @@ export default async function PaginaBorradorCcp({
   const delResp = (r: 'cliente' | 'transportista') => campos.filter((c) => c.responsable === r);
   const capturados = (r: 'cliente' | 'transportista') => delResp(r).filter((c) => c.presente === true).length;
   const validacion = b.borrador === null ? tr('cartaPorte.borrador.viajeId.page.cifraSinArmar') : b.fallas.length === 0 ? tr('cartaPorte.borrador.viajeId.page.cifraPasa') : tr('cartaPorte.borrador.viajeId.page.cifraFallas', { n: numero(b.fallas.length) });
-  const cifras: PropsCifra[] = [
-    { etiqueta: tr('cartaPorte.borrador.viajeId.page.cifraMercancias'), valor: v.mercancias.length, matiz: 8, sello: selloHoy('Borrador de Carta Porte') },
-    { etiqueta: tr('cartaPorte.borrador.viajeId.page.cifraCliente'), valor: `${numero(capturados('cliente'))} / ${numero(delResp('cliente').length)}`, matiz: 3, sello: selloHoy('Borrador de Carta Porte') },
-    { etiqueta: tr('cartaPorte.borrador.viajeId.page.cifraTransportista'), valor: `${numero(capturados('transportista'))} / ${numero(delResp('transportista').length)}`, matiz: 3, sello: selloHoy('Borrador de Carta Porte') },
-    { etiqueta: tr('cartaPorte.borrador.viajeId.page.cifraValidacion'), valor: validacion, matiz: b.borrador !== null && b.fallas.length > 0 ? 6 : 5, tono: b.borrador !== null && b.fallas.length > 0 ? 'bad' : undefined, sello: selloHoy('Borrador de Carta Porte') },
-  ];
   const veredicto = v.decision.necesita === 'si' ? tr('cartaPorte.borrador.viajeId.page.necesitaComplemento') : v.decision.necesita === 'no' ? tr('cartaPorte.borrador.viajeId.page.sinComplementoSegunLo') : tr('cartaPorte.borrador.viajeId.page.faltaDeclararParaDecidir');
 
   return (
-    <EsqueletoFicha
-      area={tr('cartaPorte.borrador.viajeId.page.area')}
+    <FichaCartaPorte
       titulo={tr('cartaPorte.borrador.viajeId.page.borradorDeComplementoCarta', { rotulo })}
-      volver={{ href: `${RUTA_PADRE}${sufijoTenant(sp)}`, etiqueta: tr('cartaPorte.borrador.viajeId.page.volverACartaPorte') }}
-      chips={(
+      sub={`${v.origen && v.destino ? `${v.origen} → ${v.destino}` : tr('cartaPorte.borrador.viajeId.page.rutaSinCapturar')}${v.unidadEconomico ? ' ' + tr('cartaPorte.borrador.viajeId.page.unidad', { unidadEconomico: v.unidadEconomico }) : ''}${v.operadorNombre ? ' ' + tr('cartaPorte.borrador.viajeId.page.operador', { operadorNombre: v.operadorNombre }) : ''}`}
+      volver={{ href: `/dashboard/agentes/carta-porte${sufijoTenant(sp)}`, etiqueta: tr('cartaPorte.borrador.viajeId.page.volverACartaPorte') }}
+      insignias={(
         <>
-          <li><StatusChip tono={v.decision.necesita === 'si' ? 'warn' : v.decision.necesita === 'no' ? 'ok' : 'neutral'}>{veredicto}</StatusChip></li>
-          {b.borrador !== null ? <li><StatusChip tono={b.fallas.length === 0 ? 'ok' : 'bad'}>{validacion}</StatusChip></li> : null}
+          <StatusChip tono={v.decision.necesita === 'si' ? 'warn' : v.decision.necesita === 'no' ? 'ok' : 'neutral'}>{veredicto}</StatusChip>
+          {b.borrador !== null ? <StatusChip tono={b.fallas.length === 0 ? 'ok' : 'bad'}>{validacion}</StatusChip> : null}
         </>
       )}
-      descripcion={`${v.origen && v.destino ? `${v.origen} → ${v.destino}` : tr('cartaPorte.borrador.viajeId.page.rutaSinCapturar')}${v.unidadEconomico ? ' ' + tr('cartaPorte.borrador.viajeId.page.unidad', { unidadEconomico: v.unidadEconomico }) : ''}${v.operadorNombre ? ' ' + tr('cartaPorte.borrador.viajeId.page.operador', { operadorNombre: v.operadorNombre }) : ''}`}
       avisos={<AvisoCompacto tono="warn" resumen={tr('cartaPorte.borrador.viajeId.page.documentoDeTrabajoNo')} />}
-      cifras={cifrasUniformes(cifras)}
-      etiquetaCifras={tr('cartaPorte.borrador.viajeId.page.los37DatosDel')}
-      variante="6-6"
-      bloques={[
-        <Tarjeta key="veredicto" titulo={tr('cartaPorte.borrador.viajeId.page.veredicto')} className="rv-cp__ajusta">
+    >
+      <FilaKpi>
+        <Kpi tono="dark" etiqueta={tr('cartaPorte.borrador.viajeId.page.cifraValidacion')} valor={validacion} />
+        <Kpi etiqueta={tr('cartaPorte.borrador.viajeId.page.cifraMercancias')} valor={numero(v.mercancias.length)} />
+        <Kpi etiqueta={tr('cartaPorte.borrador.viajeId.page.cifraCliente')} valor={`${numero(capturados('cliente'))} / ${numero(delResp('cliente').length)}`} />
+        <Kpi etiqueta={tr('cartaPorte.borrador.viajeId.page.cifraTransportista')} valor={`${numero(capturados('transportista'))} / ${numero(delResp('transportista').length)}`} />
+      </FilaKpi>
+      <div className="grid g2">
+        <Tarjeta titulo={tr('cartaPorte.borrador.viajeId.page.veredicto')}>
           <p className="text-[13px]">
             {veredicto}{' '}
             <span className="text-[var(--muted)]">{v.decision.motivo}</span>{' '}
@@ -96,8 +88,8 @@ export default async function PaginaBorradorCcp({
           <p className="text-[12px] text-[var(--muted)]">
             {tr('cartaPorte.borrador.viajeId.page.declaradoEnElViaje', { v: v.declarado.pisaFederal === null ? tr('cartaPorte.borrador.viajeId.page.sinDeclarar') : v.declarado.pisaFederal ? tr('cartaPorte.borrador.viajeId.page.sinMin') : tr('cartaPorte.borrador.viajeId.page.noMin'), v2: ' · ', v3: v.declarado.radioKm === null ? tr('cartaPorte.borrador.viajeId.page.sinDeclarar') : tr('cartaPorte.borrador.viajeId.page.radioKm', { km: numero(v.declarado.radioKm) }) })}
           </p>
-        </Tarjeta>,
-        <Tarjeta key="validacion" titulo={tr('cartaPorte.borrador.viajeId.page.validacionContraElRechazo')} className="rv-cp__ajusta">
+        </Tarjeta>
+        <Tarjeta titulo={tr('cartaPorte.borrador.viajeId.page.validacionContraElRechazo')}>
           {b.borrador === null ? (
             <>
               <p className="text-[12px] text-[var(--muted)]">{tr('cartaPorte.borrador.viajeId.page.elBorradorAunNo')}</p>
@@ -137,10 +129,9 @@ export default async function PaginaBorradorCcp({
               {b.advertencias.map((a) => <li key={a}>{a}</li>)}
             </ul>
           )}
-        </Tarjeta>,
-      ]}
-    >
-      <Tarjeta titulo={tr('cartaPorte.borrador.viajeId.page.mercancias', { v: numero(v.mercancias.length) })} className="rv-tarjeta--tabla">
+        </Tarjeta>
+      </div>
+      <Tarjeta titulo={tr('cartaPorte.borrador.viajeId.page.mercancias', { v: numero(v.mercancias.length) })} sinRelleno>
         {v.mercancias.length === 0 ? (
           <EstadoVacio contenido titulo={tr('cartaPorte.borrador.viajeId.page.sinRenglonesCapturadosEl')} />
         ) : (
@@ -159,30 +150,27 @@ export default async function PaginaBorradorCcp({
         )}
       </Tarjeta>
 
-      <FilaTarjetas variante="6-6">
-        <Tarjeta titulo={tr('cartaPorte.borrador.viajeId.page.delCliente19')} className="rv-tarjeta--tabla">
-          <p className="text-[11px] text-[var(--muted)]">{tr('cartaPorte.borrador.viajeId.page.laRegla27')}</p>
-          <TablaCampos tr={tr} v={v} responsable="cliente" />
+      <div className="grid g2">
+        <Tarjeta titulo={tr('cartaPorte.borrador.viajeId.page.delCliente19')} sinRelleno>
+          <p className="muted sm cpp-pie">{tr('cartaPorte.borrador.viajeId.page.laRegla27')}</p>
+          <div className="cpp-dos"><TablaCampos tr={tr} v={v} responsable="cliente" /></div>
         </Tarjeta>
-        <Tarjeta titulo={tr('cartaPorte.borrador.viajeId.page.delTransportista18')} className="rv-tarjeta--tabla">
-          <TablaCampos tr={tr} v={v} responsable="transportista" />
+        <Tarjeta titulo={tr('cartaPorte.borrador.viajeId.page.delTransportista18')} sinRelleno>
+          <div className="cpp-dos"><TablaCampos tr={tr} v={v} responsable="transportista" /></div>
         </Tarjeta>
-      </FilaTarjetas>
+      </div>
 
-      {/* FASE D vía PAC (0226/0227): el timbre NO se emite desde aquí. Esta pantalla es del jefe de tráfico (área `operacion`) y el CFDI —con el
-          flete, el IVA y la retención— es del contador (área `dinero`). Solo se pinta el camino, y solo para quien ve esa área: al encargado esta
-          sección no le aparece, que es exactamente el punto. */}
+      {/* El comprobante es del contador (área `dinero`), no del jefe de tráfico: solo se pinta el camino, y solo para quien ve esa área. Aquí
+          tampoco se timbra: eso pasa en el sistema del cliente. */}
       {puedeVerArea(rol, 'dinero') && (
-        <Tarjeta titulo={tr('cartaPorte.borrador.viajeId.page.timbre')} className="print:hidden"
-          acciones={(
-            <BotonEnlace href={`${RUTA_TIMBRADO}/${v.viajeId}${sufijoTenant(sp)}`} variante="secondary" tamano="sm">
-              {tr('cartaPorte.borrador.viajeId.page.irATimbradoDe')}
-            </BotonEnlace>
-          )}>
-          <p className="text-[12px] text-[var(--muted)]">{tr('cartaPorte.borrador.viajeId.page.elCfdiConEste')}</p>
-        </Tarjeta>
+        <div className="print:hidden">
+          <Tarjeta titulo={tr('cp3.comprobante')}
+            acciones={<BotonEnlace href={`${RUTA_TIMBRADO}/${v.viajeId}${sufijoTenant(sp)}`} variante="secondary" tamano="sm">{tr('cp3.ver_comprobante')}</BotonEnlace>}>
+            <p className="muted sm">{tr('cp3.sin_comprobante_txt')}</p>
+          </Tarjeta>
+        </div>
       )}
-    </EsqueletoFicha>
+    </FichaCartaPorte>
   );
 }
 

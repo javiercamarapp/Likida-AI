@@ -253,9 +253,9 @@ export function avisoEscalacionAsistente(d: DatosEscalacionAsistente, idioma?: u
       [t('ea.dato.toca'), d.destino],
       ...(d.folio ? ([[t('es.dato.viaje'), d.folio]] as Array<[string, string]>) : []),
     ],
-    // La tarea dirigida al contador se abre desde SU panel (el tablero de viajes en vivo no es de su área y lo rebotaría).
+    // La tarea dirigida al contador se abre desde su Inicio (el tablero de viajes en vivo no es de su área y lo rebotaría).
     boton: d.alContador
-      ? { texto: t('ea.boton.contador'), href: `${APP}/dashboard/contador` }
+      ? { texto: t('ea.boton.contador'), href: `${APP}/dashboard` }
       : { texto: t('ea.boton'), href: `${APP}/dashboard/viajes-en-vivo` },
     tono: d.urgente ? 'urgente' : 'atencion',
     porQueLoRecibes: porQue(tr, d.flota, 'av.que.operacion'),

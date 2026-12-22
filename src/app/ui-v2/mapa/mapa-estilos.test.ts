@@ -4,8 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ATRIBUCION_SATELITE, COLOR_FILETE_RUTA, COLOR_RUTA, DURACION_CAMARA_MS, ESTILOS_MAPA, HOST_OPENFREEMAP, HOST_SATELITE, URL_ESTILO_VECTORIAL,
-  cajaDe, campoNombre, capaEdificios3d, estiloDe, estiloRespaldo, estiloSatelite, textoLocalizado,
-} from './mapa-estilos';
+  cajaDe, campoNombre, capaEdificios3d, estiloDe, estiloRespaldo, estiloSatelite, textoLocalizado, camionParaAcercar, margenDeEncuadre, textosDeGestos } from './mapa-estilos';
 import { ORIGENES_MAPA } from '@/lib/seguridad/csp';
 
 const RAIZ = join(__dirname, '..', '..', '..', '..');
@@ -107,5 +106,26 @@ describe('mapa de seguimiento: etiquetas en el idioma de la interfaz', () => {
 
   it('también reconoce la forma antigua con llaves ("{name}")', () => {
     expect(textoLocalizado('{name:latin}', 'es')).toEqual(campoNombre('es'));
+  });
+});
+
+describe('camionParaAcercar', () => {
+  const flota = [{ id: 'norte', lng: -100, lat: 26 }, { id: 'centro', lng: -99, lat: 19 }];
+  it('va al elegido; sin elegido, al más próximo; sin camiones, a ninguno', () => {
+    expect(camionParaAcercar(flota, 'norte', { lng: -99, lat: 20 })?.id).toBe('norte');
+    expect(camionParaAcercar(flota, null, { lng: -99, lat: 20 })?.id).toBe('centro');
+    expect(camionParaAcercar([], null, { lng: -99, lat: 20 })).toBeNull();
+  });
+});
+
+describe('margenDeEncuadre', () => {
+  it('en el mapa ancho y bajo del Inicio deja libre casi todo el alto; en el resto respeta las franjas', () => {
+    const m = margenDeEncuadre(850, 340);
+    expect(340 - m.top - m.bottom).toBeGreaterThan(260);
+    expect(margenDeEncuadre(360, 500).top).toBe(124);
+    expect(margenDeEncuadre(980, 620).top).toBe(76);
+  });
+  it('los avisos de gestos van con los textos que recibe', () => {
+    expect(Object.values(textosDeGestos({ windows: 'w', mac: 'm', tactil: 't' }))).toEqual(['w', 'm', 't']);
   });
 });

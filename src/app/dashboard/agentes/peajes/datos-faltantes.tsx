@@ -1,7 +1,7 @@
 import { numero } from '@/lib/formato';
 import type { EstadoFila, FilaFaltante, ResultadoDatosFaltantes } from '@/lib/likida/peajes/datos_faltantes';
-import { AvisoCompacto, StatusChip, TablaBase, Tarjeta } from '@/app/ui-v2/componentes';
-import type { TonoEstado } from '@/app/ui-v2/componentes/status-chip';
+import { AvisoCompacto, StatusChip, TablaBase, Tarjeta } from '../piezas';
+import type { TonoEstado } from '../piezas';
 import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import './peajes.css';
 

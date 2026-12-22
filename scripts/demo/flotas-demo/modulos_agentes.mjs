@@ -128,6 +128,11 @@ function peajes(ctx) {
       id: id(`caseta:${c.clave}`), nombre: c.nombre, nombre_norm: c.nombre.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''),
       alias: A([c.clave]), lat: c.lat, lng: c.lng, radio_m: 600, activa: true, fuente: 'demo', carretera: c.carretera,
     });
+    // La tarifa que la flota declaró para sus tractos: contra ella se calculan «Esperado» y «Diferencia».
+    agregar('peaje_tarifa', {
+      id: id(`tarifa-caseta:${c.clave}`), caseta_norm: c.nombre.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''), clase: 5, importe: c.tarifa,
+      vigente_desde: D(-(flota.dias + 60)), origen: 'declarada', confirmada: true, confirmada_por: ctx.usuarios[0].email, created_at: T(-(flota.dias + 30) * DIA),
+    });
   }
   // Un estado de cuenta IAVE por decena, de los últimos 90 días.
   const decenas = Math.floor(flota.dias / 10);
@@ -190,7 +195,7 @@ function peajes(ctx) {
       const estado = ['acreditado', 'acreditado_parcial', 'enviado', 'preparado'][i - 2];
       const monto = 1450 + i * 230;
       agregar('peaje_reclamo', {
-        id: id(`reclamo:${i}`), desglose_id: desgloseId, proveedor: 'IAVE', categoria: 'cobro_sin_viaje', estado,
+        id: id(`reclamo:${i}`), desglose_id: desgloseId, proveedor: 'IAVE', categoria: ['duplicado_exacto', 'extemporaneo', 'clase_fuera_de_3_5', 'duplicado_exacto'][i - 2], estado,
         n_cruces: 3 + (i % 3), monto_reclamado: monto, monto_acreditado: estado === 'acreditado' ? monto : estado === 'acreditado_parcial' ? Math.round(monto * 0.6) : 0,
         fecha_cobro_mas_antiguo: DT(desde + DIA), enviado_en: estado === 'preparado' ? null : DT(hasta + 4 * DIA),
         referencia_portal: estado === 'preparado' ? null : `ACL-${flota.clave}-${2600 + i}`, lote: i,
@@ -211,6 +216,43 @@ function peajes(ctx) {
 }
 
 // ── Carta Porte: documentos recibidos, timbres de prueba y viajes sin CCP ───
+/** El estado como lo pide el complemento (clave de tres letras). */
+const CLAVE_ESTADO = { 'Ags.': 'AGU', CDMX: 'CMX', 'Coah.': 'COA', 'Col.': 'COL', Edomex: 'MEX', 'Gto.': 'GUA', 'Jal.': 'JAL', 'Mich.': 'MIC', 'N.L.': 'NLE', 'Pue.': 'PUE', 'Qro.': 'QUE', 'S.L.P.': 'SLP', 'Tamps.': 'TAM', 'Ver.': 'VER' };
+
+/**
+ * Lo que la lectura dejó de un documento, con la MISMA forma que guarda el producto (`ExtraccionGuardada`): campos, mercancías y meta. Un documento por
+ * revisar trae el peso dudoso y no trae el código postal del destino, para que la revisión lado a lado tenga algo que confirmar y algo que capturar.
+ */
+function lecturaDeDocumento(v, unidad, descripcion, clave, cantidad, pesoKg, porRevisar) {
+  const a = CIUDADES[v.a], b = CIUDADES[v.b];
+  const c = (valor, evidencia, confianza = 0.95) => ({ valor: String(valor), confianza, evidencia, origen: 'llm' });
+  const razon = `${v.cliente.nombre} SA de CV`;
+  const renglones = [
+    `ORDEN DE EMBARQUE ${v.folio}`, `Remitente: ${razon}`, `RFC: ${v.cliente.rfc}`, `Origen: ${a.nombre}, ${a.estado} C.P. ${a.cp}`,
+    `Destinatario: ${razon}, CEDIS ${b.nombre}`, `RFC destinatario: ${v.cliente.rfc}`, porRevisar ? `Destino: ${b.nombre}, ${b.estado}` : `Destino: ${b.nombre}, ${b.estado} C.P. ${b.cp}`,
+    `Unidad: ${unidad.eco}`, `Mercancía: ${descripcion}`, `Clave SAT: ${clave}`, `Cantidad: ${cantidad} tarimas (XPX)`, porRevisar ? `Peso: ${pesoKg} (ilegible) kg` : `Peso: ${pesoKg} kg`,
+    'Material peligroso: No',
+  ];
+  const campos = {
+    folio_cliente: c(v.folio, renglones[0]), origen_nombre: c(razon, renglones[1]), origen_rfc: c(v.cliente.rfc, renglones[2]), origen_cp: c(a.cp, renglones[3]), origen_estado: c(CLAVE_ESTADO[a.estado], renglones[3]),
+    destino_nombre: c(`${razon}, CEDIS ${b.nombre}`, renglones[4]), destino_rfc: c(v.cliente.rfc, renglones[5]), destino_estado: c(CLAVE_ESTADO[b.estado], renglones[6]),
+    ...(porRevisar ? {} : { destino_cp: c(b.cp, renglones[6]) }), unidad_economico: c(unidad.eco, renglones[7]), peso_bruto_total: c(pesoKg, renglones[11], porRevisar ? 0.64 : 0.95),
+  };
+  const mercancias = [{
+    descripcion: c(descripcion, renglones[8]), bienes_transp: c(clave, renglones[9]), cantidad: c(cantidad, renglones[10]), clave_unidad: c('XPX', renglones[10]), unidad_texto: c('tarimas', renglones[10]),
+    peso_kg: c(pesoKg, renglones[11], porRevisar ? 0.64 : 0.95), material_peligroso: c('false', renglones[12]),
+  }];
+  const hallazgos = porRevisar ? [
+    { campo: 'destino_cp', renglon: null, severidad: 'bloqueo', codigo: 'critico_ausente', mensaje: 'Código postal de destino: el documento no lo trae o no se pudo leer. Captúralo para poder aprobar.' },
+    { campo: 'peso_kg', renglon: 0, severidad: 'confirmar', codigo: 'confianza_baja', mensaje: 'Mercancía 1 · Peso (kg): la lectura no es segura (64 %). Confírmala contra el documento.' },
+  ] : [];
+  return {
+    texto: renglones.join('\n'),
+    extraccion: { campos, mercancias, meta: { origen: 'llm', nivel: 1, escalamientos: [], avisos: [], notasModelo: [], indiciosInyeccion: [] } },
+    validacion: { hallazgos, bloqueos: porRevisar ? 1 : 0, porConfirmar: porRevisar ? 1 : 0, listoParaAprobar: !porRevisar },
+  };
+}
+
 function cartaPorte(ctx) {
   const { flota, az, id, agregar, post } = ctx;
   const recientes = ctx.viajes.filter((v) => v.t0 > -30 * DIA);
@@ -229,12 +271,13 @@ function cartaPorte(ctx) {
     const estado = pendiente && i % 4 === 1 ? 'por_revisar' : i % 37 === 0 ? 'rechazado' : 'aprobado';
     const creado = Math.min(v.t0 - 4 * HORA, -3 * HORA); // un programado ya mandó su documento
     const nombre = `CP_${v.folio}.pdf`;
+    const lectura = lecturaDeDocumento(v, v.unidad, descripcion, clave, 22 + (v.n % 10), 16000 + (v.n % 9) * 1100, estado === 'por_revisar');
     agregar('cp_documento', {
       id: id(`cpdoc:${v.n}`), canal: 'correo', formato: 'pdf_texto', nombre_archivo: nombre, mime: 'application/pdf',
       bytes: 48000 + (v.n % 50) * 731, sha256: sha256(`${flota.lote}:${nombre}`), estado, version: 1, cliente_id: v.cliente.id,
       remitente: `embarques.${flota.prefijoCorreo}@likida.test`, asunto: `Embarque ${v.folio} ${CIUDADES[v.a].nombre} - ${CIUDADES[v.b].nombre}`,
       remitente_reconocido: true, riesgo_inyeccion: false, confianza_min: estado === 'por_revisar' ? 0.64 : 0.93,
-      extraccion: J({ origen: CIUDADES[v.a].nombre, destino: CIUDADES[v.b].nombre, mercancia: 'Carga general paletizada', peso_kg: 18000 + (v.n % 9) * 1100 }),
+      extraccion: J(lectura.extraccion), validacion: J(lectura.validacion), texto_extracto: lectura.texto, storage_ruta: `demo/${flota.clave}/${nombre}`,
       viaje_id: v.id, intentos: 1, rechazo_causa: estado === 'rechazado' ? 'falta_dato_critico' : null, rechazo_motivo: estado === 'rechazado' ? 'El documento no trae el peso de la mercancía (dato de demo).' : null,
       aprobado_en: estado === 'aprobado' ? T(creado + 25 * 60) : null, tiempo_revision_seg: estado === 'aprobado' ? 95 : null,
       created_at: T(creado), retener_hasta: T(400 * DIA),

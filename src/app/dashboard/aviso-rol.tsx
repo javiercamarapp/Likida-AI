@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import { Aviso } from '../ui-v2/componentes/aviso';
 import { useT } from '@/lib/i18n/proveedor';
 import { rico } from '@/lib/i18n/rico';
 import { dashboard_b as dashboard_bEs } from '@/lib/i18n/es/dashboard_b';
@@ -59,7 +58,7 @@ export default function AvisoRol({ rolReal }: { rolReal: string }) {
     : null;
   // Sin rol previsualizado, esta cinta solo aplica al "ver como" por query
   // string (`?vista=demo` o `?tenant=`). Un superadmin SIN esos params está en
-  // la flota que eligió en /admin/elegir-flota (cookie de admin-context.ts,
+  // la flota que eligió en /admin/flotas (cookie de admin-context.ts,
   // 16-ago-2026) — ese camino no pasa por aquí (esto es un Client Component
   // que solo ve la URL): su aviso es el badge "viendo como superadmin ·
   // <flota>" que las páginas pintan con `tenantNombre` del servidor.
@@ -73,23 +72,14 @@ export default function AvisoRol({ rolReal }: { rolReal: string }) {
   const qs = restantes.toString();
 
   return (
-    <Aviso
-      tono="info"
-      className="mb-3"
-      acciones={(
-        <>
-          {comoRol && <Link href={`${pathname}${qs ? `?${qs}` : ''}`} className="underline">{t('avr.quitar')}</Link>}
-          <Link href="/admin" className="inline-flex items-center gap-1 font-medium underline">
-            <ArrowLeft width={11} height={11} strokeWidth={2} aria-hidden="true" /> {t('avr.volver')}
-          </Link>
-        </>
-      )}
-    >
-      {comoRol ? (
-        <>{rico(t('avr.como', { rol: comoRol }), { strong: (c) => <strong>{c}</strong> })}</>
-      ) : (
-        <>{rico(t('avr.previa'), { strong: (c) => <strong>{c}</strong> })}</>
-      )}
-    </Aviso>
+    <div className="sk-previa" role="status">
+      <span className="sp">
+        {comoRol
+          ? rico(t('avr.como', { rol: comoRol }), { strong: (c) => <strong>{c}</strong> })
+          : rico(t('avr.previa'), { strong: (c) => <strong>{c}</strong> })}
+      </span>
+      {comoRol && <Link href={`${pathname}${qs ? `?${qs}` : ''}`}>{t('avr.quitar')}</Link>}
+      <Link href="/admin/flotas"><ArrowLeft width={12} height={12} strokeWidth={2} aria-hidden="true" /> {t('avr.volver')}</Link>
+    </div>
   );
 }

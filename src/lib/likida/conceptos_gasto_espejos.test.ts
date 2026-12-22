@@ -4,12 +4,12 @@ import { readFileSync } from 'node:fs';
 // ═══════════════════════════════════════════════════════════════════════════
 // `ConceptoGasto` (types/likida.ts, 9 valores) tiene CUATRO espejos escritos a
 // mano — auditoría 21, MEDIO: `contabilidad/catalogo.ts`, `dashboard/
-// politicas/page.tsx`, `intake/ocr.ts` y `reglas/catalogo.ts` (el más nuevo,
+// politicas/seccion.tsx`, `intake/ocr.ts` y `reglas/catalogo.ts` (el más nuevo,
 // PR #136, `CONCEPTOS_VIGILABLES`). Cada uno es `readonly ConceptoGasto[]` (o
 // equivalente), y TypeScript solo verifica PERTENENCIA, no EXHAUSTIVIDAD: una
 // lista de cinco de los nueve compila exactamente igual.
 //
-// No se leen por IMPORT porque `politicas/page.tsx` es un server component de
+// No se leen por IMPORT porque `politicas/seccion.tsx` es un server component de
 // Next (arrastraría `next/cache`, Supabase admin, auth…) — el mismo problema
 // que ya resolvió `etiquetas_sincronizadas.test.ts` leyendo el FUENTE en vez
 // de importar el módulo. `intake/ocr.ts` excluye 'viaticos' A PROPÓSITO (es
@@ -55,8 +55,8 @@ const ESPEJOS: readonly Espejo[] = [
     excluye: [],
   },
   {
-    nombre: 'dashboard/politicas/page.tsx (CONCEPTOS)',
-    ruta: 'src/app/dashboard/politicas/page.tsx',
+    nombre: 'dashboard/politicas/seccion.tsx (CONCEPTOS)',
+    ruta: 'src/app/dashboard/politicas/seccion.tsx',
     ancla: 'const CONCEPTOS = [',
     excluye: [],
   },

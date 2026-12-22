@@ -88,7 +88,7 @@ export async function enviarAlCliente(
 
 export function textoDeMotivo(m: MotivoNoEnviado): string {
   switch (m) {
-    case 'agente_apagado': return 'El Vigía está apagado para esta flota.';
+    case 'agente_apagado': return 'El agente está apagado para esta flota.';
     case 'contacto_no_activo': return 'Ese contacto ya no está activo.';
     case 'sin_consentimiento': return 'Ese contacto no tiene constancia de consentimiento: no se le escribe.';
     case 'con_baja': return 'Ese contacto pidió la baja: no se le escribe.';

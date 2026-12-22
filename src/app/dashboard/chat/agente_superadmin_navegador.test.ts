@@ -64,9 +64,7 @@ beforeAll(async () => {
   const salida = Array.isArray(res) ? res[0] : res;
   const rollup = 'output' in salida ? salida.output : [];
   bundle = (rollup.find((o) => o.type === 'chunk') as { code: string }).code;
-  const ui = join(SRC, 'app/ui-v2');
-  css = ['tokens.css', 'componentes.css', 'graficas.css', 'movimiento.css', 'overlay.css', 'chat.css'].map((f) => readFileSync(join(ui, f), 'utf8')).join('\n')
-    + '\n' + readFileSync(join(SRC, 'app/dashboard/chat/chat-pagina.css'), 'utf8');
+  css = ['ui-v2/overlay.css', 'ui-proto/chat.css', 'ui-proto/proto.css'].map((f) => readFileSync(join(SRC, 'app', f), 'utf8')).join('\n');
 }, 180_000);
 afterAll(async () => { await browser?.close(); });
 
@@ -106,7 +104,7 @@ async function abrir(opts: { panel?: boolean; convs?: unknown[]; respuestaAccion
   await p.route('http://admin.prueba/**', (r) => r.fulfill({
     contentType: 'text/html',
     body: `<!doctype html><html lang="es-MX" data-theme="light"><head><meta charset="utf-8"><style>*{box-sizing:border-box}html,body{margin:0}:root{--font-sans-ui:system-ui,sans-serif}${css}</style></head>
-      <body><div data-ui="v2" class="tema-neutro" style="display:flex;height:100dvh"><div id="montaje" class="rv-chat-pagina" style="flex:1;display:flex;min-width:0;height:calc(100dvh - 2rem)"></div></div>
+      <body><div class="sk-app" style="display:flex;height:100dvh"><div id="montaje" class="rv-chat-pagina" style="flex:1;display:flex;min-width:0;height:calc(100dvh - 2rem)"></div></div>
       <script>${bundle.replace(/<\/script>/g, '<\\/script>')}</script></body></html>`,
   }));
   const errores: string[] = [];
@@ -132,14 +130,14 @@ const FIN_ACCION = {
 };
 
 describe.skipIf(SIN_NAVEGADOR)('copiloto unificado · página', () => {
-  it('portada idéntica a «Pregunta a tus datos»: recuadro 650 × 62, título 20/600, temas como pestañas, sin clip', async () => {
+  it('portada idéntica a «Pregúntale»: recuadro 760 × 52, título 34/600 del prototipo, temas como pestañas, sin clip', async () => {
     const p = await abrir();
-    expect(await p.locator('h1').innerText()).toBe('Copiloto');
+    expect(await p.locator('h1').innerText()).toBe('Pregúntale');
     const caja = await p.locator('.rv-chat__composer').boundingBox();
-    expect(Math.round(caja!.width)).toBe(650);
-    // 62 = 40 de la caja de texto + 2 × 10 de relleno + 2 × 1 de borde: el rediseño (4cd4993be) subió el relleno de 8 a 10 px.
-    expect(Math.round(caja!.height)).toBe(62);
-    expect(await p.locator('.rv-chat__hero :is(h1, h2)').evaluate((e) => `${getComputedStyle(e).fontSize}/${getComputedStyle(e).fontWeight}`)).toBe('20px/600');
+    expect(Math.round(caja!.width)).toBe(760);
+    // 52 = 36 de la caja de texto + 2 × 7 de relleno + 2 × 1 de borde.
+    expect(Math.round(caja!.height)).toBe(52);
+    expect(await p.locator('h1').evaluate((e) => `${getComputedStyle(e).fontSize}/${getComputedStyle(e).fontWeight}`)).toBe('34px/600');
     expect(await p.locator('.rv-chat__tema').count()).toBe(3);
     expect(await p.locator('.rv-chat__clip').count()).toBe(0);
     await p.close();
@@ -199,7 +197,7 @@ describe.skipIf(SIN_NAVEGADOR)('copiloto unificado · página', () => {
     await p.fill('.rv-accion input', 'motivo');
     await p.click('.rv-accion button:has-text("Apagar")');
     await p.waitForSelector('.rv-accion[data-estado="armada"]');
-    expect(await p.locator('.rv-accion button.rv-btn--primary').innerText()).toBe('Confirmar de nuevo');
+    expect(await p.locator('.rv-accion button.btn-p').innerText()).toBe('Confirmar de nuevo');
     await p.close();
   }, 40_000);
 
@@ -255,7 +253,7 @@ describe.skipIf(SIN_NAVEGADOR)('copiloto unificado · panel lateral', () => {
     expect((await llamadas(p)).some((l) => l.url === '/api/admin/copiloto/conversaciones')).toBe(true);
     await p.keyboard.press('Escape');
     await p.keyboard.press('Control+j');
-    await p.waitForSelector('aside.rv-copiloto-panel[data-abierto="false"]');
+    await p.waitForSelector('aside.rv-copiloto-panel[data-abierto="false"]', { state: 'attached' });
     await p.close();
   }, 40_000);
 

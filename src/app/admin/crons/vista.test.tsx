@@ -162,12 +162,12 @@ describe('resumenDetalle del Vigía (T-A4-42)', () => {
 describe('F26 ronda 3: la tira de relojes lleva varias cifras, no una sola estirada', () => {
   it('con lectura sana pinta 3 celdas (sin latir, con fallo, parciales); el total y los a tiempo van en la frase', () => {
     const html = renderToStaticMarkup(<VistaCrons latidos={todos({ [CRONS[0]]: { ultimoEstado: 'fallo' } })} />);
-    expect((html.match(/class="rv-kpi"/g) ?? []).length).toBe(3);
+    expect((html.match(/class="kpi"/g) ?? []).length).toBe(3);
     expect(html).not.toContain('Relojes a tiempo');
     expect(html).toContain('Con fallo');
   });
   it('sin lectura no pinta la tira (no un cero)', () => {
     const html = renderToStaticMarkup(<VistaCrons latidos={null} />);
-    expect(html).not.toContain('class="rv-kpi"');
+    expect(html).not.toContain('class="kpi"');
   });
 });

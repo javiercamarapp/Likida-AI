@@ -180,7 +180,7 @@ const TEXTO_MOTIVO: Record<MotivoNoEnviadoResumen, string> = {
   flota_apagada: 'El resumen por correo está apagado para tu flota. Quien administra puede encenderlo en «Configuración de tu flota»; no se mandó nada.',
   bandera_apagada: 'El resumen por correo todavía no está encendido para tu cuenta. Pídele a Likida que lo encienda; no se mandó nada.',
   sin_alertas: 'No hay conversaciones sin atender en la revisión (con esa fecha de corte): no se mandó nada.',
-  sin_destinatarios: 'No hay a quién mandárselo: agrega correos en servicio al cliente o en la lista de directores del Vigía. No se mandó nada.',
+  sin_destinatarios: 'No hay a quién mandárselo: agrega correos en servicio al cliente o en la lista de directores del agente. No se mandó nada.',
   sin_configurar: 'El correo de Likida no está configurado en esta cuenta. No se mandó nada.',
   rechazado: 'El proveedor de correo rechazó el envío. Intenta de nuevo en unos minutos.',
   red: 'No se pudo conectar con el proveedor de correo. Intenta de nuevo en unos minutos.',

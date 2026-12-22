@@ -109,7 +109,7 @@ it('si el aviso de WhatsApp falla, la reasignación QUEDA igual (best-effort) y 
   expect(mocks.reasignarOperador).toHaveBeenCalledWith('flota-1', 'viaje-1', 'op-nuevo');
   expect(mocks.instrucciones).toHaveBeenCalled();
   expect(r).toEqual({
-    error: 'El viaje quedó a nombre del chofer que elegiste, pero el aviso de WhatsApp no salió — vuelve a intentarlo desde aquí.',
+    error: 'El viaje quedó a nombre del chofer que elegiste, pero el aviso de WhatsApp no salió; vuelve a intentarlo desde aquí.',
   });
 });
 

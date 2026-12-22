@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
+import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import { sufijoTenant } from '../../sufijo';
 import { resolverTenantAtadoAccion, firmarFlotaPintada, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
 import { puedeVerRuta, esDuenoDeFlota, puedeOperarAgente } from '@/lib/auth/visibilidad';
@@ -277,6 +278,7 @@ export default async function PaginaAgenteFacturas({
 
   return (
     <VistaAgenteFacturas
+      pestanas={<PestanasAgente ficha="comprobantes" activa="facturas" sp={sp} rol={rol} tenantId={tenantId} />}
       tr={tr}
       tickets={tickets}
       portalesConAdaptador={PORTALES_CONOCIDOS}

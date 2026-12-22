@@ -79,17 +79,20 @@ describe('sin candidato (flota sin perfil): todo igual que hoy', () => {
 });
 
 describe('cableado en la página', () => {
-  const src = readFileSync(join(process.cwd(), 'src/app/dashboard/agentes/peajes/reclamacion/page.tsx'), 'utf8');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- fuente del propio repo
+const leer = (f: string) => readFileSync(join(process.cwd(), 'src/app/dashboard/agentes/peajes/reclamacion', f), 'utf8');
+  const src = leer('pestana.tsx');
+  const acciones = leer('acciones.ts');
   it('con superficie completa el reporte es el de siempre; con perfil se arma restringido y se pasa `candidato` a la vista', () => {
     expect(src).toMatch(/superficie\.gps\s*\?[\s\S]{0,120}reporteReclamacion\(tenantId, desgloseValido\)/);
     expect(src).toContain('perfilRestringido: true');
     expect(src).toContain('candidato=');
     expect(src).toContain('leerMargenLejosM');
-    expect(src).toContain('guardarMargenLejosM');
+    expect(acciones).toContain('guardarMargenLejosM');
   });
   it('la acción de fijar el margen repite su puerta adentro', () => {
-    const i = src.indexOf('async function accionGuardarMargen(');
+    const i = acciones.indexOf('async function accionGuardarMargen(');
     expect(i).toBeGreaterThan(-1);
-    expect(src.slice(i, i + 900)).toContain('puertaReclamos');
+    expect(acciones.slice(i, i + 900)).toContain('puertaReclamos');
   });
 });

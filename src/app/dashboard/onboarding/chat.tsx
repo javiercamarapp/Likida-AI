@@ -4,8 +4,8 @@ import MenuAdjuntar from '../menu-adjuntar';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ArrowUp, Search, Paperclip, X, FileText, Check } from 'lucide-react';
-import { Boton, BotonEnlace, Icono, Tooltip, cx } from '@/app/ui-v2/componentes';
-import { AreaMini, DonaMini } from '@/app/ui-v2/graficas';
+import { Boton, BotonEnlace, Icono } from '@/app/dashboard/agentes/piezas';
+import { cx } from '@/app/ui-proto/logica/clases';
 import './entrevista.css';
 import { mxn, litros } from '@/lib/formato';
 import { Logo, LogoIcono } from '../../logo';
@@ -69,48 +69,20 @@ const catalogoConsulta = (t: TResto = T_RESTO_ES): Array<{ categoria: string; pr
   },
 ]);
 
-type Visual =
-  | { tipo: 'tabla'; filas: Array<[string, string]> }
-  | { tipo: 'dona'; segmentos: Array<{ etiqueta: string; valor: number }> }
-  | { tipo: 'cifra'; valor: string; nota?: string }
-  | { tipo: 'serie'; puntos: Array<{ dia: string; valor: number }>; formato: 'mxn' | 'numero' };
+/** Los datos leídos de un archivo o de una foto, renglón por renglón. */
+type Filas = Array<[string, string]>;
 
 interface Turno {
   q: string;
-  r: { texto: string; chips?: OpcionChip[]; pendiente?: boolean; visual?: Visual };
+  r: { texto: string; chips?: OpcionChip[]; pendiente?: boolean; filas?: Filas };
 }
 
-function VisualRespuesta({ v }: { v: Visual }) {
+function DatosRespuesta({ filas }: { filas: Filas }) {
   const { t } = useT('resto', restoEs);
-  if (v.tipo === 'cifra') {
-    return (
-      <div className="rv-ob__visual">
-        <div className="rv-ob__cifra tabular">{v.valor}</div>
-        {v.nota && <p className="rv-ob__cifra-nota">{v.nota}</p>}
-      </div>
-    );
-  }
-  if (v.tipo === 'dona') {
-    return <div className="rv-ob__visual rv-ob__visual--ancho"><DonaMini gajos={v.segmentos.map((g) => ({ etiqueta: g.etiqueta, valor: g.valor }))} etiqueta={t('op.distribucion_de_la_respuesta_del_asistente')} /></div>;
-  }
-  if (v.tipo === 'serie') {
-    return (
-      <div className="rv-ob__visual rv-ob__visual--ancho">
-        <AreaMini valores={v.puntos.map((p) => p.valor)} etiquetas={v.puntos.map((p) => p.dia)} etiqueta={t('op.serie_de_la_respuesta_del_asistente')} formato={v.formato === 'mxn' ? 'mxn' : 'numero'} />
-      </div>
-    );
-  }
   return (
-    <div className="rv-ob__visual rv-ob__visual--ancho">
-      <dl className="rv-ob__datos" aria-label={t('op.datos_de_la_respuesta_del_asistente')}>
-        {v.filas.map(([k, val]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd className="cifra-mono">{val}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
+    <dl className="kv rv-ob__datos" aria-label={t('op.datos_de_la_respuesta_del_asistente')}>
+      {filas.map(([k, v]) => <div key={k} className="ag-kv"><dt>{k}</dt><dd>{v}</dd></div>)}
+    </dl>
   );
 }
 
@@ -180,7 +152,7 @@ export function ChatEntrevista({
           q: etiqueta,
           r: {
             texto: t('op.listo_lei_y_lo_tengo_a', { name: archivo.name }),
-            visual: Array.isArray(d.meta) && d.meta.length > 0 ? { tipo: 'tabla', filas: d.meta as Array<[string, string]> } : undefined,
+            filas: Array.isArray(d.meta) && d.meta.length > 0 ? d.meta as Filas : undefined,
             chips,
           },
         }]);
@@ -226,7 +198,7 @@ export function ChatEntrevista({
         q: etiquetaQ,
         r: {
           texto: t('op.esto_fue_lo_que_el_motor'),
-          visual: filas.length > 0 ? { tipo: 'tabla', filas } : undefined,
+          filas: filas.length > 0 ? filas : undefined,
           chips,
         },
       }]);
@@ -358,9 +330,7 @@ export function ChatEntrevista({
         <div className="rv-ob__adjunto">
           <Icono icono={FileText} tam={14} />
           <span>{documento.nombre}</span>
-          <Tooltip texto={t('op.quitar_archivo')}>
-            <Boton variante="ghost" tamano="sm" className="rv-btn--icono" aria-label={t('op.quitar_archivo')} onClick={() => setDocumento(null)} icono={<Icono icono={X} tam={14} />}>{null}</Boton>
-          </Tooltip>
+          <button type="button" className="icon-btn rv-ob__icono" title={t('op.quitar_archivo')} aria-label={t('op.quitar_archivo')} onClick={() => setDocumento(null)}><Icono icono={X} tam={14} /></button>
         </div>
       )}
       <input
@@ -371,7 +341,7 @@ export function ChatEntrevista({
         className="rv-ob__campo" data-anillo="envolvente"
       />
       <div className="rv-ob__barra">
-        <Boton variante="secondary" tamano="sm" aria-expanded={recomendar} icono={<Icono icono={Search} tam={14} />} onClick={() => setRecomendar((v) => !v)}>{t('op.consulta')}</Boton>
+        <Boton variante="ghost" tamano="sm" aria-expanded={recomendar} icono={<Icono icono={Search} tam={14} />} onClick={() => setRecomendar((v) => !v)}>{t('op.consulta')}</Boton>
 
         <div className="rv-ob__herramientas">
           <input ref={inputCamara} type="file" accept="image/*" capture="environment" className="rv-ob__archivo"
@@ -380,13 +350,9 @@ export function ChatEntrevista({
             onChange={(e) => { const f = e.target.files?.[0]; if (f) void leerArchivo(f); }} />
           <input ref={inputArchivo} type="file" accept="image/*,.pdf,.xlsx,.xls,.csv,.tsv,.ods,.xml,.txt,.json,.md" className="rv-ob__archivo"
             onChange={(e) => { const f = e.target.files?.[0]; if (f) void leerArchivo(f); }} />
-          <span className="rv-ob__clip"><Tooltip texto={t('op.adjuntar_comprobante')}>
-            <Boton ref={botonClip} variante="ghost" className="rv-btn--icono" aria-label={t('op.adjuntar_comprobante')}
-              onClick={() => setMenuAdjuntar((v) => !v)} disabled={ocupado} icono={<Icono icono={Paperclip} />}>{null}</Boton>
-          </Tooltip></span>
-          <span className="rv-ob__enviar"><Tooltip texto={t('op.enviar')}>
-            <Boton type="submit" variante="primary" className="rv-btn--icono" aria-label={t('op.enviar')} disabled={!puedeEnviar} icono={<Icono icono={ArrowUp} />}>{null}</Boton>
-          </Tooltip></span>
+          <button ref={botonClip} type="button" className="icon-btn rv-ob__icono" title={t('op.adjuntar_comprobante')} aria-label={t('op.adjuntar_comprobante')}
+            onClick={() => setMenuAdjuntar((v) => !v)} disabled={ocupado}><Icono icono={Paperclip} /></button>
+          <Boton type="submit" variante="primary" className="rv-ob__enviar" disabled={!puedeEnviar} icono={<Icono icono={ArrowUp} />}>{t('op.enviar')}</Boton>
         </div>
       </div>
     </form>
@@ -398,7 +364,7 @@ export function ChatEntrevista({
         <div key={c.categoria} className="rv-ob__tema">
           <div className="rv-ob__tema-titulo">{c.categoria}</div>
           {c.preguntas.map((rq) => (
-            <Boton key={rq} variante="ghost" tamano="sm" className="rv-ob__pregunta !w-full !justify-start"
+            <Boton key={rq} variante="ghost" tamano="sm" className="rv-ob__pregunta"
               onClick={() => { setRecomendar(false); preguntar(rq); }}>
               {rq}
             </Boton>
@@ -457,7 +423,7 @@ export function ChatEntrevista({
                     ) : (
                       <div className="rv-ob__r-texto">{h.r.texto}</div>
                     )}
-                    {h.r.visual && <VisualRespuesta v={h.r.visual} />}
+                    {h.r.filas && <DatosRespuesta filas={h.r.filas} />}
                   </div>
                 </div>
               ))}

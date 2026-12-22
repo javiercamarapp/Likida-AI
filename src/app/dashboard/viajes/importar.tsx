@@ -5,7 +5,7 @@ import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { FileUp } from 'lucide-react';
-import { AvisoCompacto, Boton, CampoArchivo, Icono } from '@/app/ui-v2/componentes';
+import { AvisoCompacto, Boton, CampoArchivo, Icono } from '@/app/dashboard/agentes/piezas';
 import './registro.css';
 import { validarArchivoElegido } from '@/lib/http/subidas_formulario';
 import { frasesSeguimiento } from '@/lib/likida/importacion/resultado_ui';

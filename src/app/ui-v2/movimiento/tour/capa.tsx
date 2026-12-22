@@ -124,7 +124,7 @@ export function CapaTour({ controlador }: { controlador: ControladorTour }) {
   const cumplido = snap.espera?.estado === 'hecho' || snap.espera?.estado === 'ya_hecho';
   const pideHacer = paso.tipo === 'hacer' || paso.tipo === 'practicar';
   return (
-    <div className="rv-tour" data-ui="v2" data-reducido={snap.reducirMovimiento || undefined}>
+    <div className="rv-tour sk-capa" data-reducido={snap.reducirMovimiento || undefined}>
       <div ref={capa} className="rv-onb-capa" data-sin-foco data-scrim={centrada || undefined} aria-hidden="true">
         <div className="rv-onb-foco" />
         {hayElemento && (pideHacer || paso.tipo === 'ir') && !cumplido ? <CursorGesto key={pasoId} gesto={paso.deteccion?.via === 'dom' && paso.deteccion.evento === 'input' ? 'escribir' : 'clic'} /> : null}

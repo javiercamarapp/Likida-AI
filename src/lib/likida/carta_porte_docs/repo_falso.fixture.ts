@@ -629,6 +629,13 @@ export const api: typeof Real = {
     }
     return salida;
   },
+  async enviosEnEstado(tenantId, estadoEnvio, f = {}) {
+    const suyos = [...estado.envios].reverse().filter((e) => e.tenantId === tenantId && e.estado === estadoEnvio);
+    return { total: suyos.length, documentoIds: [...new Set(suyos.map((e) => e.documentoId))].slice(0, f.limite ?? 500) };
+  },
+  async foliosDeViajes(tenantId, ids) {
+    return Object.fromEntries(estado.viajes.filter((v) => v.tenantId === tenantId && ids.includes(v.id) && v.folio).map((v) => [v.id, v.folio as string]));
+  },
   // T-A3-37: agregados de los insights (misma semántica que la real: solo conteos y nombres de campo).
   async contarCorreccionesPorCampo(tenantId, ids) {
     const m = new Map<string, number>();

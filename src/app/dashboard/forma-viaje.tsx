@@ -5,7 +5,7 @@ import { useFormStatus } from 'react-dom';
 import { Plus } from 'lucide-react';
 import { ComboCatalogo, type BuscarCatalogo } from './combo-catalogo';
 import { mxn } from '@/lib/formato';
-import { Aviso, Boton, CampoFecha, CampoTexto, Icono } from '@/app/ui-v2/componentes';
+import { Aviso, Boton, CampoFecha, CampoTexto, Icono } from '@/app/dashboard/agentes/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { dashboard_b as dashboard_bEs } from '@/lib/i18n/es/dashboard_b';
 
@@ -73,8 +73,8 @@ export function FormaViaje({ action, buscarCatalogo, totalOperadores, totalClien
   const [estado, dispatch] = useActionState(action, null);
 
   return (
-    <form action={dispatch} className="rv-forma">
-      <div className="rv-forma__rejilla">
+    <form action={dispatch} className="ag-pila">
+      <div className="ag-cuad">
         <CampoTexto id="folio" etiqueta={t('fv.folio')} name="folio" maxLength={40} placeholder={t('fv.folio_ph')} claseControl="cifra-mono" />
         <CampoFecha id="fechaInicio" etiqueta={t('fv.fecha_inicio')} name="fechaInicio" />
         <CampoTexto id="origen" etiqueta={t('fv.origen')} name="origen" maxLength={120} placeholder={t('fv.origen_ph')} />
@@ -85,8 +85,8 @@ export function FormaViaje({ action, buscarCatalogo, totalOperadores, totalClien
               ? t('fv.anticipo_tope_politica', { monto: mxn(topeAnticipo) })
               : t('fv.anticipo_tope_umbral', { monto: mxn(topeAnticipo) })} />
         )}
-        <div className="rv-campo">
-          <label htmlFor="operadorId" className="rv-campo__etq">{t('fv.operador')}</label>
+        <div className="fld">
+          <label htmlFor="operadorId">{t('fv.operador')}</label>
           {/* SIN "Sin asignar todavía". `viaje.operador_id` es NOT NULL desde la
               0001, así que esa opción no creaba un viaje sin operador: tronaba
               con un 23502 y el usuario veía "No se pudo crear el viaje" sin
@@ -94,8 +94,8 @@ export function FormaViaje({ action, buscarCatalogo, totalOperadores, totalClien
               Ofrecer una opción que la base rechaza es peor que no ofrecerla. */}
           <ComboCatalogo tipo="operador" name="operadorId" campoId="operadorId" buscar={buscarCatalogo} requerido
             aria-label={t('fv.operador')} etiquetaVacia={t('fv.operador_vacia')}
-            total={totalOperadores} className="w-full" />
-          <span className="rv-campo__ayuda">
+            total={totalOperadores} className="inp" />
+          <span className="ag-ayuda">
             {totalOperadores === 0
               ? t('fv.operador_sin')
               : t('fv.operador_aviso')}
@@ -105,11 +105,11 @@ export function FormaViaje({ action, buscarCatalogo, totalOperadores, totalClien
           // Campo con estado vacío (no un párrafo): deshabilitado, sin `name`, y dice dónde se resuelve.
           <CampoTexto id="unidadId" etiqueta={t('fv.unidad')} disabled placeholder={t('fv.unidad_ph')} ayuda={t('fv.unidad_ayuda')} />
         ) : (
-          <div className="rv-campo">
-            <label htmlFor="unidadId" className="rv-campo__etq">{t('fv.unidad')}</label>
+          <div className="fld">
+            <label htmlFor="unidadId">{t('fv.unidad')}</label>
             <ComboCatalogo tipo="unidad" name="unidadId" campoId="unidadId" buscar={buscarCatalogo}
               aria-label={t('fv.unidad')} etiquetaVacia={t('fv.sin_asignar')}
-              total={totalUnidades} className="w-full cifra-mono" />
+              total={totalUnidades} className="inp cifra-mono" />
           </div>
         )}
       </div>
@@ -121,18 +121,18 @@ export function FormaViaje({ action, buscarCatalogo, totalOperadores, totalClien
           quien conoce lo que se le cobra al cliente. Juntos en la misma
           cuadrícula, el anticipo y el ingreso se confunden — y confundirlos
           produce márgenes que se ven bien y están mal. */}
-      {puedeCapturarDinero && <fieldset className="rv-forma__ingreso">
-        <legend className="rv-forma__leyenda">{t('fv.ingreso_leyenda')}</legend>
+      {puedeCapturarDinero && <fieldset className="ag-grupo">
+        <legend>{t('fv.ingreso_leyenda')}</legend>
 
-        <div className="rv-forma__rejilla">
+        <div className="ag-cuad">
           {totalClientes === 0 ? (
             <CampoTexto id="clienteId" etiqueta={t('fv.cliente')} disabled placeholder={t('fv.cliente_ph')} ayuda={t('fv.cliente_ayuda')} />
           ) : (
-            <div className="rv-campo">
-              <label htmlFor="clienteId" className="rv-campo__etq">{t('fv.cliente')}</label>
+            <div className="fld">
+              <label htmlFor="clienteId">{t('fv.cliente')}</label>
               <ComboCatalogo tipo="cliente" name="clienteId" campoId="clienteId" buscar={buscarCatalogo}
                 aria-label={t('fv.cliente')} etiquetaVacia={t('fv.sin_asignar')}
-                total={totalClientes} className="w-full" />
+                total={totalClientes} className="inp" />
             </div>
           )}
           <CampoTexto id="ingresoFlete" etiqueta={t('fv.ingreso')} name="ingresoFlete" inputMode="decimal" placeholder={t('fv.ingreso_ph')} claseControl="cifra-mono"
@@ -140,7 +140,7 @@ export function FormaViaje({ action, buscarCatalogo, totalOperadores, totalClien
           <CampoTexto id="kmRecorridos" etiqueta={t('fv.km')} name="kmRecorridos" inputMode="numeric" placeholder={t('fv.km_ph')} claseControl="cifra-mono" />
         </div>
 
-        <p className="rv-campo__ayuda">
+        <p className="ag-ayuda">
           {t('fv.ingreso_nota')}
         </p>
       </fieldset>}
@@ -153,8 +153,7 @@ export function FormaViaje({ action, buscarCatalogo, totalOperadores, totalClien
         <Aviso tono="error">{estado.error}</Aviso>
       )}
 
-      {/* El primario va en un pie fijo del cajón (Rovaq `overlay-foot`: padding 12x16, acciones a la derecha), no suelto al final del cuerpo. */}
-      <div className="rv-fv__pie">
+      <div className="row">
         <BotonCrear />
       </div>
     </form>

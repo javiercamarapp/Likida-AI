@@ -3,9 +3,10 @@
 import { useActionState, useEffect } from 'react';
 import Link from 'next/link';
 import { ShieldCheck, ShieldOff } from 'lucide-react';
-import './facturas.css';
 import { mxn, fechaCorta } from '@/lib/formato';
-import { Boton as BotonV2, CampoTexto, Icono, StatusChip, Tarjeta, useNotificar, type TonoEstado } from '@/app/ui-v2/componentes';
+import {
+  Boton as BotonV2, CampoTexto, Icono, StatusChip, Tarjeta, type TonoEstado, useNotificar,
+} from '@/app/dashboard/agentes/piezas';
 import {
   accionEncenderEmision, accionApagarEmision, accionCambiarLimites, accionDecidirLote, accionPromoverPortal, accionDevolverPortal,
   type RespuestaControl,
@@ -81,7 +82,7 @@ function Interruptor({ encendida, esDueno, flota }: { encendida: boolean; esDuen
   ) : esDueno ? (
     <form action={encender}><CampoFlota valor={flota} /><Boton pendiente={pEn}><Icono icono={ShieldCheck} tam={14} />{' '}{tx('rest.encender_la_emision_real')}</Boton></form>
   ) : (
-    <p className="rv-fact__nota" data-tono="faint">{tx('rest.la_emision_real_la_enciende_el')}</p>
+    <p className="ag-nota" data-tono="faint">{tx('rest.la_emision_real_la_enciende_el')}</p>
   );
 }
 
@@ -92,24 +93,24 @@ function Limites({ c, esDueno, flota }: { c: ControlPantalla | 'sin_fila'; esDue
   const v = c === 'sin_fila' ? { maxMontoTicket: 1500, maxTicketsLote: 5, maxTicketsDia: 20, maxMontoDia: 20000 } : c;
   // Rovaq FM: fila rótulo-control (rótulo a la izquierda, control a la derecha, filete entre filas); el rótulo accesible es el del campo.
   const campo = (name: string, rotulo: string, valor: number) => (
-    <div className="rv-fact__ctl-fila">
-      <span className="rv-fact__ctl-etq" aria-hidden="true">{rotulo}</span>
-      <CampoTexto etiqueta={rotulo} etiquetaOculta name={name} defaultValue={valor} inputMode="decimal" className="rv-fact__ctl-campo" />
+    <div className="ag-ctl-fila">
+      <span className="ag-ctl-etq" aria-hidden="true">{rotulo}</span>
+      <CampoTexto etiqueta={rotulo} etiquetaOculta name={name} defaultValue={valor} inputMode="decimal" className="ag-ctl-campo" />
     </div>
   );
   if (!esDueno) {
     return (
-      <p className="rv-fact__nota">{tx('rest.limites_por_ticket_tickets_por_lote', { mxn: mxn(v.maxMontoTicket), maxTicketsLote: v.maxTicketsLote, maxTicketsDia: v.maxTicketsDia, mxn2: mxn(v.maxMontoDia) })}</p>
+      <p className="ag-nota">{tx('rest.limites_por_ticket_tickets_por_lote', { mxn: mxn(v.maxMontoTicket), maxTicketsLote: v.maxTicketsLote, maxTicketsDia: v.maxTicketsDia, mxn2: mxn(v.maxMontoDia) })}</p>
     );
   }
   return (
-    <form action={guardar} className="rv-fact__ctl-forma">
+    <form action={guardar} className="ag-ctl-forma">
       <CampoFlota valor={flota} />
       {campo('maxMontoTicket', tx('rest.monto_max_por_ticket'), v.maxMontoTicket)}
       {campo('maxTicketsLote', 'Tickets por lote', v.maxTicketsLote)}
       {campo('maxTicketsDia', tx('rest.tickets_por_dia'), v.maxTicketsDia)}
       {campo('maxMontoDia', tx('rest.monto_max_por_dia'), v.maxMontoDia)}
-      <div className="rv-fact__pie"><Boton pendiente={p}>{tx('rest.guardar_limites')}</Boton></div>
+      <div className="ag-pie"><Boton pendiente={p}>{tx('rest.guardar_limites')}</Boton></div>
     </form>
   );
 }
@@ -119,13 +120,13 @@ function FilaLote({ l, flota }: { l: LotePantalla; flota: string | null }) {
   const [r, decidir, p] = useActionState(accionDecidirLote, null);
   useRespuesta(r);
   return (
-    <li className="rv-fact__reglon">
-      <span className="rv-fact__nota">
+    <li className="ag-reglon">
+      <span className="ag-nota">
         <strong>{l.nombre}</strong>{' '}{tx('rest.ticket', { tickets: l.tickets })}{l.tickets === 1 ? '' : 's'} · {mxn(l.montoTotal)}
-        <span className="rv-fact__sub">
+        <span className="ag-sub">
           {l.estado === 'confirmado' ? tx('rest.confirmado_sale_en_la_proxima_corrida') : tx('rest.esperando_tu_confirmacion')}{' '}{tx('rest.propuesto_vence', { fechaCorta: fechaCorta(l.propuestoEn), fechaCorta2: fechaCorta(l.expiraEn) })}</span>
       </span>
-      <form action={decidir} className="rv-fact__linea">
+      <form action={decidir} className="row">
         <CampoFlota valor={flota} />
         <input type="hidden" name="loteId" value={l.id} />
         {/* A37-S29-06: lo que se está viendo; confirmar se rechaza si el lote cambió desde que se pintó */}
@@ -147,20 +148,20 @@ function FilaPortalControl({ f, minimo, esDueno, flota }: { f: PortalControlPant
   useRespuesta(rP); useRespuesta(rD);
   const puede = f.emisionesConfirmadas >= minimo;
   return (
-    <li className="rv-fact__reglon">
-      <span className="rv-fact__nota">
-        <strong>{f.nombre}</strong> · {f.fase === 'autonoma' ? tx('rest.autonomo') : tx('rest.supervisado')} · {tx(f.emisionesConfirmadas === 1 ? 'rest.n_emision_con_uuid.uno' : 'rest.n_emision_con_uuid.otros', { n: f.emisionesConfirmadas })}<span className="rv-fact__sub"><StatusChip tono={TONO_VERIF[f.verificacion]}>{verif(tx)[f.verificacion]}</StatusChip></span>
+    <li className="ag-reglon">
+      <span className="ag-nota">
+        <strong>{f.nombre}</strong> · {f.fase === 'autonoma' ? tx('rest.autonomo') : tx('rest.supervisado')} · {tx(f.emisionesConfirmadas === 1 ? 'rest.n_emision_con_uuid.uno' : 'rest.n_emision_con_uuid.otros', { n: f.emisionesConfirmadas })}<span className="ag-sub"><StatusChip tono={TONO_VERIF[f.verificacion]}>{verif(tx)[f.verificacion]}</StatusChip></span>
       </span>
       {f.fase === 'autonoma' ? (
         <form action={devolver}><CampoFlota valor={flota} /><input type="hidden" name="comercio" value={f.clave} /><Boton pendiente={pD}>{tx('rest.volver_a_supervisado')}</Boton></form>
       ) : !esDueno ? (
-        <span className="rv-fact__nota" data-tono="faint">{tx('rest.un_portal_lo_pasa_a_autonomo')}</span>
+        <span className="ag-nota" data-tono="faint">{tx('rest.un_portal_lo_pasa_a_autonomo')}</span>
       ) : (
-        <form action={promover} className="rv-fact__linea">
+        <form action={promover} className="row">
           <CampoFlota valor={flota} />
           <input type="hidden" name="comercio" value={f.clave} />
           <Boton pendiente={pP}>{tx('rest.pasar_a_autonomo')}</Boton>
-          {!puede && <span className="rv-fact__nota" data-tono="faint">{tx('rest.faltan_emision_es_confirmadas', { v: minimo - f.emisionesConfirmadas })}</span>}
+          {!puede && <span className="ag-nota" data-tono="faint">{tx('rest.faltan_emision_es_confirmadas', { v: minimo - f.emisionesConfirmadas })}</span>}
         </form>
       )}
     </li>
@@ -173,15 +174,15 @@ export function SeccionControlEmision({ datos }: { datos: DatosControl }) {
   const encendida = control !== null && control !== 'sin_fila' && control.emisionReal;
   return (
     <Tarjeta titulo={tx('rest.emision_real_de_facturas')}>
-      <div className="rv-fact__emision">
-        <div className="rv-fact__pila rv-fact__emision-col">
-        <p className="rv-fact__nota">{ricoT(tx('rest.un_cfdi_emitido_no_se_deshace'), { e0: (c) => <Link className="rv-fact__enlace" href="/dashboard/legal">{c}</Link> })}</p>
+      <div className="ag-emision">
+        <div className="ag-pila ag-emision-col">
+        <p className="ag-nota">{ricoT(tx('rest.un_cfdi_emitido_no_se_deshace'), { e0: (c) => <Link className="ag-enlace" href="/dashboard/legal">{c}</Link> })}</p>
         {control === null ? (
-          <p role="alert" className="rv-fact__nota" data-tono="bad">{tx('rest.no_se_pudo_leer_el_control')}</p>
+          <p role="alert" className="ag-nota" data-tono="bad">{tx('rest.no_se_pudo_leer_el_control')}</p>
         ) : (
           <>
-            <div className="rv-fact__ctl-fila">
-              <span className="rv-fact__ctl-etq">
+            <div className="ag-ctl-fila">
+              <span className="ag-ctl-etq">
                 {tx('rest.estado')}{' '}<strong>{encendida ? tx('rest.emision_real_encendida') : tx('rest.ensayo_llena_el_portal_y_no')}</strong>
               </span>
               <Interruptor encendida={encendida} esDueno={esDueno} flota={flotaPintada} />
@@ -190,20 +191,20 @@ export function SeccionControlEmision({ datos }: { datos: DatosControl }) {
           </>
         )}
         </div>
-        <div className="rv-fact__pila rv-fact__emision-col">
-        <p className="rv-fact__sec">{tx('rest.lotes_por_confirmar')}</p>
+        <div className="ag-pila ag-emision-col">
+        <p className="ag-sec">{tx('rest.lotes_por_confirmar')}</p>
         {lotes === null ? (
-          <p className="rv-fact__nota" data-tono="bad">{tx('rest.no_se_pudieron_leer_los_lotes')}</p>
+          <p className="ag-nota" data-tono="bad">{tx('rest.no_se_pudieron_leer_los_lotes')}</p>
         ) : lotes.length === 0 ? (
-          <p className="rv-fact__nota">{tx('rest.ninguno_cuando_el_agente_tenga_tickets')}</p>
+          <p className="ag-nota">{tx('rest.ninguno_cuando_el_agente_tenga_tickets')}</p>
         ) : (
-          <ul className="rv-fact__reglones">{lotes.map((l) => <FilaLote key={l.id} l={l} flota={flotaPintada} />)}</ul>
+          <ul className="ag-reglones">{lotes.map((l) => <FilaLote key={l.id} l={l} flota={flotaPintada} />)}</ul>
         )}
-        <p className="rv-fact__sec">{tx('rest.portales')}</p>
+        <p className="ag-sec">{tx('rest.portales')}</p>
         {portales.length === 0 ? (
-          <p className="rv-fact__nota">{tx('rest.ningun_portal_ha_emitido_todavia')}</p>
+          <p className="ag-nota">{tx('rest.ningun_portal_ha_emitido_todavia')}</p>
         ) : (
-          <ul className="rv-fact__reglones">{portales.map((f) => <FilaPortalControl key={f.clave} f={f} minimo={minimoParaAutonoma} esDueno={esDueno} flota={flotaPintada} />)}</ul>
+          <ul className="ag-reglones">{portales.map((f) => <FilaPortalControl key={f.clave} f={f} minimo={minimoParaAutonoma} esDueno={esDueno} flota={flotaPintada} />)}</ul>
         )}
         </div>
       </div>

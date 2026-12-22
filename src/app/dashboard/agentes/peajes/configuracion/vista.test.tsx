@@ -64,7 +64,7 @@ describe('honestidad de los catálogos', () => {
     expect(html).not.toContain('Aún no hay TAGs');
   });
   it('el aviso del archivo REAL de PASE sin calibrar está a la vista', () => {
-    expect(pintar()).toContain('archivo REAL de PASE todavía no se ha calibrado');
+    expect(pintar()).toContain('archivo real de PASE todavía no se ha calibrado');
   });
 });
 

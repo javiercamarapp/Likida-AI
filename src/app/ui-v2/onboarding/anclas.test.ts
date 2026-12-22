@@ -1,7 +1,13 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- recorre el propio árbol de src */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { PantallaAgente } from '@/app/dashboard/agentes/piezas';
+import { EncabezadoPagina } from '@/app/ui-proto/piezas';
+import { lanzarNavegador, SIN_NAVEGADOR } from '../navegador_prueba';
+import { menuDashboardProto } from '@/app/dashboard/marco/menu-dashboard';
 import { hrefsDelMenu, menuPorPerfil } from '@/app/dashboard/shell/menu-por-perfil';
 import { ANCLAS_DERIVADAS, anclaNav } from './anclas';
 import { ANCLA_BLOQUE, ANCLA_TITULO, PANTALLAS } from './pantallas';
@@ -31,14 +37,29 @@ describe('anclas del recorrido', () => {
   it('las dos anclas universales existen: el encabezado de toda pantalla y la estructura del primer bloque', () => {
     expect(existeEnMarcado(ANCLA_TITULO)).toBe(true);
     expect(Object.keys(ANCLAS_DERIVADAS)).toContain(ANCLA_BLOQUE);
-    const marco = readFileSync(join(SRC, 'app/ui-v2/componentes/marco-pagina.tsx'), 'utf8');
-    expect(marco).toContain('rv-marco');
-    expect(readFileSync(join(SRC, 'app/ui-v2/componentes/encabezado-pagina.tsx'), 'utf8')).toContain('rv-encabezado');
+    expect(readFileSync(join(SRC, 'app/ui-proto/marco/marco.tsx'), 'utf8')).toContain('id="contenido-principal"');
   });
 
+  // El selector anterior apuntaba a clases retiradas y el paso salía siempre «sin elemento» sin que ninguna prueba lo notara: se comprueba en el DOM.
+  it.skipIf(SIN_NAVEGADOR)('el primer bloque se encuentra en el marcado real: salta las pestañas y entra a la pila', async () => {
+    const paginas = [
+      createElement(PantallaAgente, { titulo: 'Peajes', pestanas: createElement('nav', { className: 'tabs' }, 'pestañas') }, createElement('section', { id: 'bloque' }, 'contenido')),
+      createElement('div', null, createElement(EncabezadoPagina, { titulo: 'Soporte' }), createElement('nav', null, 'pestañas'), createElement('section', { id: 'bloque' }, 'contenido')),
+    ];
+    const navegador = await lanzarNavegador();
+    try {
+      const p = await navegador.newPage();
+      for (const pagina of paginas) {
+        await p.setContent(`<div id="contenido-principal">${renderToStaticMarkup(pagina)}</div>`);
+        expect(await p.evaluate((sel) => document.querySelector(sel)?.id, ANCLAS_DERIVADAS[ANCLA_BLOQUE])).toBe('bloque');
+      }
+    } finally { await navegador.close(); }
+  }, 60_000);
+
   it('el ítem del menú de cada pantalla lleva su ancla nav-<ruta> (mismo cálculo que el menú)', () => {
-    expect(FUENTE).toMatch(/data-tour=\{`nav-\$\{anclaDe\(item\.href\)\}`\}/);
-    expect(FUENTE).toMatch(/data-tour=\{`nav-\$\{anclaDe\(it\.href\)\}`\}/);
+    expect(FUENTE).toMatch(/data-tour=\{d\.ancla \? `nav-\$\{d\.ancla\}` : undefined\}/);
+    const anclas = menuDashboardProto({ rol: 'flota_admin' }).grupos.flatMap((g) => g.items.map((d) => [`nav-${d.ancla}`, anclaNav(d.href)]));
+    for (const [pintada, esperada] of anclas) expect(pintada).toBe(esperada);
     expect(FUENTE).toContain('data-tour="nav-notificaciones"');
   });
 
@@ -75,7 +96,7 @@ describe('anclas del recorrido', () => {
     const faltan: string[] = [];
     for (const [ruta, d] of Object.entries(PANTALLAS)) {
       const texto = archivosDe(ruta).map((f) => readFileSync(f, 'utf8')).join('\n');
-      if (!/MarcoPagina|EncabezadoPagina|Esqueleto(?:Portada|TablaMaestra|PanelCifras|Ficha|Configuracion)|MarcoConfigAgente/.test(texto)) {
+      if (!/MarcoPagina|EncabezadoPagina|PantallaAgente|MarcoLiquidaciones|Esqueleto(?:Portada|TablaMaestra|PanelCifras|Ficha|Configuracion)|MarcoConfigAgente|MarcoViajes|MarcoConexiones/.test(texto)) {
         sinEncabezado.push(ruta);
         // Sin el encabezado compartido, la pantalla pone el ancla de título en su propio encabezado.
         if (!/data-onboarding="pantalla\.titulo"/.test(texto)) faltan.push(`${ruta}: pantalla.titulo propio`);
@@ -92,4 +113,4 @@ describe('anclas del recorrido', () => {
 });
 
 /** Pantallas del menú que NO usan el encabezado compartido: su paso «qué es» degrada (ancla ausente) en vez de resaltar el título. */
-const SIN_ENCABEZADO_COMPARTIDO: string[] = ['/dashboard/chat'];
+const SIN_ENCABEZADO_COMPARTIDO: string[] = [];

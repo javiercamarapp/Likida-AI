@@ -1,6 +1,6 @@
 import type { ConfigCorreoAvisos } from '@/lib/likida/peajes/aviso_correo';
 import { MAX_DESTINATARIOS_CORREO_AVISOS } from '@/lib/likida/peajes/aviso_correo';
-import { Tarjeta, Boton } from '@/app/ui-v2/componentes';
+import { Tarjeta, Boton } from '../../piezas';
 import '../peajes.css';
 import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
@@ -37,9 +37,9 @@ export function SeccionCorreoAvisos({ datos, tr = TR_ES }: { datos: CorreoAvisos
         <div className="space-y-4">
           <form action={acciones.guardar} className="space-y-3" id="correo-avisos-guardar">
             <label className="block">{ricoT(tx('rest.e0_correos_que_reciben_el_aviso', { maxDestinatariosCorreoAvisos: MAX_DESTINATARIOS_CORREO_AVISOS }), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<textarea name="correo_destinatarios" defaultValue={config.destinatarios.join('\n')} rows={4} maxLength={4000}
-                placeholder="nombre@empresa.com" className="w-full max-w-[420px] mt-0.5 rv-ctl" />
+                placeholder="nombre@empresa.com" className="w-full max-w-[420px] mt-0.5 inp" />
             </label>
-            <label className="block">{ricoT(tx('rest.e0_fecha_de_corte_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input type="date" name="correo_corte" defaultValue={config.noEnviarAntes ?? ''} className="w-[170px] mt-0.5 rv-ctl rv-ctl--fecha"
+            <label className="block">{ricoT(tx('rest.e0_fecha_de_corte_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input type="date" name="correo_corte" defaultValue={config.noEnviarAntes ?? ''} className="w-[170px] mt-0.5 inp"
                 aria-label={tx('rest.fecha_de_corte_no_se_avisa')} />{ricoT(tx('rest.e0_no_se_avisa_de_archivos'), { e0: (c) => <span className="block text-[11px] mt-0.5 rv-pj-c-faint">{c}</span> })}</label>
             <label className="flex items-start gap-2 text-[12px]">
               <input type="checkbox" name="correo_activo" value="1" defaultChecked={config.activo} className="mt-0.5" />

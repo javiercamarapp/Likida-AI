@@ -9,6 +9,10 @@ const FLOTA_B = conTenantId(FLOTA_B_SIN_ID, ID_B);
 import { sqlSiembra, sqlRespaldo, sqlReversa, validarPlan, ORDEN } from './sql.mjs';
 import { resolverCiudad } from '@/lib/likida/geo/ciudades';
 import { rfcChecksumOk } from '@/lib/likida/intake/cfdi';
+import { validarExtraccion, type ResultadoValidacion } from '@/lib/likida/carta_porte_docs/validacion';
+import type { Extraccion } from '@/lib/likida/carta_porte_docs/campos';
+import { CATEGORIAS_COBRO } from '@/lib/likida/peajes/reglas_cobro';
+import { normalizarNombre } from '@/lib/likida/peajes/formatos';
 
 type Fila = Record<string, unknown>;
 type Plan = Map<string, Fila[]>;
@@ -184,6 +188,28 @@ describe('generarFlota', () => {
     expect(() => conTenantId(FLOTA_B_SIN_ID, undefined)).toThrow(/FLOTA_B_TENANT_ID/);
     expect(() => conTenantId(FLOTA_B_SIN_ID, 'no-es-uuid')).toThrow();
     expect(conTenantId(FLOTA_B_SIN_ID, ID_B.toUpperCase()).tenantId).toBe(ID_B);
+  });
+
+  it('la lectura de Carta Porte tiene la forma que guarda el producto y su validación es la que daría el validador real', () => {
+    for (const gen of [genA, genB]) {
+      const docs = filas(gen, 'cp_documento');
+      expect(docs.some((d) => d.estado === 'por_revisar')).toBe(true);
+      for (const d of docs) {
+        const e = (d.extraccion as { $j: Extraccion }).$j;
+        const v = (d.validacion as { $j: ResultadoValidacion }).$j;
+        const real = validarExtraccion(e, { ahora: new Date('2026-12-21T12:00:00Z') });
+        const clave = (r: ResultadoValidacion) => r.hallazgos.filter((h) => h.severidad !== 'aviso').map((h) => `${h.campo}:${h.codigo}:${h.mensaje}`).sort();
+        expect(clave(v)).toEqual(clave(real));
+        expect([v.bloqueos, v.porConfirmar, v.listoParaAprobar]).toEqual([real.bloqueos, real.porConfirmar, real.listoParaAprobar]);
+      }
+    }
+  });
+
+  it('peajes: cada caseta tiene tarifa declarada y los reclamos usan categorías que el producto conoce', () => {
+    for (const gen of [genA, genB]) {
+      expect(filas(gen, 'peaje_tarifa').map((x) => x.caseta_norm)).toEqual(filas(gen, 'peaje_caseta').map((x) => normalizarNombre(String(x.nombre))));
+      for (const r of filas(gen, 'peaje_reclamo')) expect(CATEGORIAS_COBRO).toContain(r.categoria);
+    }
   });
 
   it('hay corridas de los agentes HOY y candidatos a reclamo de peaje', () => {

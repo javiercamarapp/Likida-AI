@@ -38,7 +38,7 @@ describe('preflight del piloto', () => {
       const r = evaluarPreflight({ ...verde(), agenteChoferHabilitado: estado });
       expect(r.bloqueos.map((b) => b.id)).toEqual(['agente_habilitado']);
       expect(r.lista).toBe(false);
-      expect(r.bloqueos[0].queHacer).toContain('superadmin');
+      expect(r.bloqueos[0].queHacer).toContain('equipo de Likida');
     }
   });
 

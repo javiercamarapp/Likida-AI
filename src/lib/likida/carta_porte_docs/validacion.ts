@@ -208,7 +208,7 @@ function validarFormato(def: CampoDoc, c: CampoValor, renglon: number | null, re
       if (seg < 10 || seg > 95) aqui('bloqueo', 'clave_segmento', `La clave ${v} no pertenece a ningún segmento del catálogo (10 a 95).`);
       else if (v === '78101800') aqui('confirmar', 'clave_servicio', 'La 78101800 es el SERVICIO de transporte de carga, no la mercancía. Pon la clave del producto que se transporta.');
       // Con el catálogo cargado (true/false) la verificación real la hace `verificarCatalogosSat`; el aviso solo queda si no se sabe.
-      else if (sat?.existe(CAT_PRODUCTO, v) == null) aqui('aviso', 'clave_sin_catalogo', `La clave ${v} tiene forma válida; el catálogo completo lo valida el PAC al timbrar.`);
+      else if (sat?.existe(CAT_PRODUCTO, v) == null) aqui('aviso', 'clave_sin_catalogo', `La clave ${v} tiene forma válida, pero no se comprobó contra el catálogo completo del SAT.`);
       break;
     }
     case 'clave_unidad': {
@@ -225,7 +225,7 @@ function validarFormato(def: CampoDoc, c: CampoValor, renglon: number | null, re
     }
     case 'moneda':
       if (!/^[A-Z]{3}$/.test(v)) aqui('bloqueo', 'moneda_forma', `«${v}» no es una clave de moneda ISO (MXN, USD…).`);
-      else if (v !== 'MXN' && v !== 'USD') aqui('aviso', 'moneda_rara', `La moneda ${v} no es MXN ni USD; verifica el tipo de cambio al timbrar.`);
+      else if (v !== 'MXN' && v !== 'USD') aqui('aviso', 'moneda_rara', `La moneda ${v} no es MXN ni USD; verifica el tipo de cambio.`);
       break;
     case 'embalaje':
       if (!/^[0-9A-Z]{2,3}$/.test(v)) aqui('confirmar', 'embalaje_forma', `«${v}» no parece una clave c_TipoEmbalaje (2 o 3 caracteres).`);

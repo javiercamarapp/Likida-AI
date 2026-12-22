@@ -3,8 +3,9 @@
 import { useActionState, useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Copy, MonitorSmartphone, X } from 'lucide-react';
-import './facturas.css';
-import { Boton, Icono, useNotificar } from '@/app/ui-v2/componentes';
+import {
+  Boton, Icono, useNotificar,
+} from '@/app/dashboard/agentes/piezas';
 import {
   accionIniciarVinculacion, accionCancelarVinculacion, accionEstadoVinculacion,
   type ResultadoVincular, type EstadoVinculacionPantalla,
@@ -67,7 +68,7 @@ export function VincularAsistida({ clave, nombre, flota = null }: { clave: strin
 
   if (!hayCodigo) {
     return (
-      <form action={(fd) => { setCerrado(false); setEstado(null); iniciar(fd); }} className="rv-fact__pila">
+      <form action={(fd) => { setCerrado(false); setEstado(null); iniciar(fd); }} className="ag-pila">
         <input type="hidden" name="comercio" value={clave} />
         {flota && <input type="hidden" name={CAMPO_FLOTA_PINTADA} value={flota} />}
         <div>
@@ -75,32 +76,32 @@ export function VincularAsistida({ clave, nombre, flota = null }: { clave: strin
             {iniciando ? tb('vin.generando') : tx('rest.vincular_con_codigo')}
           </Boton>
         </div>
-        {res && !res.ok && <span role="alert" className="rv-fact__nota" data-tono="bad">{res.error}</span>}
+        {res && !res.ok && <span role="alert" className="ag-nota" data-tono="bad">{res.error}</span>}
       </form>
     );
   }
 
   const vivo = estado?.ok ? estado.estado : 'pendiente';
   return (
-    <div className="rv-fact__relogin" role="region" aria-label={tb('vin.aria', { nombre })}>
-      <div className="rv-fact__pila">
-        <p className="rv-fact__titulo">{tx('rest.vincular')}{' '}{nombre}</p>
-        <ol className="rv-fact__pasos">
+    <div className="ag-relogin" role="region" aria-label={tb('vin.aria', { nombre })}>
+      <div className="ag-pila">
+        <p className="ag-titulo">{tx('rest.vincular')}{' '}{nombre}</p>
+        <ol className="ag-pila ag-sinlista">
           <li>{ricoT(tx('rest.en_una_computadora_strong_con_pantalla'), { strong: (c) => <strong>{c}</strong> })}</li>
         </ol>
-        <div className="rv-fact__linea">
-          <code className="rv-fact__codigo" data-testid="comando-vinculacion">{res.comando}</code>
+        <div className="row">
+          <code className="ag-codigo" data-testid="comando-vinculacion">{res.comando}</code>
           <Boton variante="ghost" tamano="sm" aria-label={tx('rest.copiar_comando')}
             onClick={() => { void navigator.clipboard?.writeText(res.comando); notificar({ tono: 'info', mensaje: tx('rest.comando_copiado') }); }}>
             <Icono icono={Copy} tam={14} />
           </Boton>
         </div>
-        <ol start={2} className="rv-fact__pasos">
+        <ol start={2} className="ag-pila ag-sinlista">
           <li>{ricoT(tx('rest.se_abre_el_portal_strong_entra'), { strong: (c) => <strong>{c}</strong> })}</li>
           <li>{tx('rest.cuando_estes_dentro_la_ventana_se')}</li>
         </ol>
-        <p className="rv-fact__nota" data-tono="warn">{tx('rest.el_codigo_se_muestra_solo_ahora', { horaMx: horaMx(res.expiraEn) })}</p>
-        <p className="rv-fact__nota" role="status">{rotulo(tx)[vivo] ?? ''}</p>
+        <p className="ag-nota" data-tono="warn">{tx('rest.el_codigo_se_muestra_solo_ahora', { horaMx: horaMx(res.expiraEn) })}</p>
+        <p className="ag-nota" role="status">{rotulo(tx)[vivo] ?? ''}</p>
         <div>
           <Boton variante="ghost" tamano="sm" loading={cancelando} icono={<Icono icono={X} tam={14} />}
             onClick={() => empezarCancelar(async () => {

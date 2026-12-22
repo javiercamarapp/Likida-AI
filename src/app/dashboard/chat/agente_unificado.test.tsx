@@ -46,22 +46,23 @@ describe('el cliente y el superadmin comparten estructura y clases', () => {
     const soloSuperadmin = [...s].filter((x) => !c.has(x)).sort();
     expect(soloCliente).toEqual(['rv-chat__clip']);
     // El briefing «Decide hoy» es de la portada del Copiloto (F5): su estructura propia es lo único que el superadmin tiene de más.
-    expect(soloSuperadmin).toEqual(['rv-btn--sm', 'rv-chat__briefing', 'rv-chat__briefing-acciones', 'rv-chat__briefing-cuerpo', 'rv-chat__briefing-resumen', 'rv-chat__briefing-titulo', 'rv-chat__nota', 'rv-tarjeta']);
+    expect(soloSuperadmin).toEqual(['rv-chat__briefing', 'rv-chat__briefing-acciones', 'rv-chat__briefing-cuerpo', 'rv-chat__briefing-resumen', 'rv-chat__briefing-titulo', 'rv-chat__nota']);
   });
 
-  it.each([['cliente', cliente], ['superadmin', superadmin]])('%s: portada completa (hero, recuadro, temas, línea de garantías, historial) y cero style=', (_n, html) => {
-    for (const k of ['rv-chat__hero', 'rv-chat__dock', 'rv-chat__composer', 'rv-chat__temas', 'rv-chat__tema', 'rv-chat__preguntas', 'rv-chat__meta', 'rv-chat__hist-boton', 'rv-chat__enviar']) {
+  it.each([['cliente', cliente], ['superadmin', superadmin]])('%s: portada completa (hero, recuadro, temas, historial) y cero style=', (_n, html) => {
+    for (const k of ['rv-chat__hero', 'rv-chat__dock', 'rv-chat__composer', 'rv-chat__temas', 'rv-chat__tema', 'rv-chat__preguntas', 'rv-chat__hist-boton', 'rv-chat__enviar']) {
       expect(html, k).toContain(k);
     }
     // El único `style=` es el del logo vectorial (LogoV2, igual en los dos modos); el resto del componente va por clases.
     expect(html.replace(/<span class="rv-chat__logo".*?<\/svg><\/span>/s, '')).not.toMatch(/\bstyle=/);
     expect(html).toContain('<textarea');
     // Rediseño 21-dic: los temas ya no llevan punto de color (la marca no admite naranja ni morado de interfaz); el elegido se marca
-    // con aria-pressed y el CSS lo distingue por peso y raya de tinta. Las garantías son UNA línea: sin chips ni párrafo de pie.
+    // con aria-pressed y el CSS lo distingue por peso y raya de tinta. Sin chips ni párrafo de pie.
     expect(html).not.toContain('data-tema=');
-    expect(html).toMatch(/aria-pressed="true" class="[^"]*rv-chat__tema/);
+    expect(html).toMatch(/class="rv-chat__tema" aria-pressed="true"/);
     expect(html).not.toContain('rv-chat__pie');
-    expect(html).not.toMatch(/rv-chat__meta">(?:(?!<\/p>)[\s\S])*rv-chip/);
+    // Nada de la interfaz anterior: ni botones ni tarjetas ui-v2.
+    expect(html).not.toMatch(/\brv-(?:btn|tarjeta|chip|tip)\b/);
   });
 
   it('cada modo lleva su título, su placeholder y sus temas; el logo y el título tienen el mismo marcado', () => {
@@ -79,20 +80,20 @@ describe('el cliente y el superadmin comparten estructura y clases', () => {
     expect(superadmin).toContain('data-sin-clip');
   });
 
-  it('los chips solo afirman lo que es verdad en cada modo (el copiloto no dice «Cifras calculadas por el motor»)', () => {
-    expect(cliente).toContain('Cifras calculadas por el motor');
-    expect(superadmin).not.toContain('Cifras calculadas por el motor');
-    expect(superadmin).toContain('Tú confirmas cada acción');
-    expect(cliente).not.toContain('Tú confirmas cada acción');
+  it('sin línea de garantías: es lenguaje interno y el subtítulo o el saludo ya lo dicen en claro (21-dic)', () => {
+    for (const html of [cliente, superadmin]) expect(html).not.toMatch(/calculadas por el motor|consultas libres|rv-chat__meta/);
+    expect(superadmin).toContain('Cada acción la confirmas tú antes de ejecutarla');
+    expect(cliente).toContain('te dice cuando no tiene el dato');
   });
 
-  it('D10 (auditoría 11-nov): «Decide hoy» va DESPUÉS de los temas y plegado: nada entre el recuadro y los temas', () => {
+  it('D10 (auditoría 11-nov): «Decide hoy» va DESPUÉS del recuadro y plegado: nada entre los temas y el recuadro', () => {
     const iDock = superadmin.indexOf('rv-chat__dock');
     const iTemas = superadmin.indexOf('rv-chat__temas');
     const iBriefing = superadmin.indexOf('rv-chat__briefing');
     expect(iDock).toBeGreaterThan(-1);
-    expect(iTemas).toBeGreaterThan(iDock);
-    expect(iBriefing).toBeGreaterThan(iTemas);
+    expect(iTemas).toBeGreaterThan(-1);
+    expect(iDock).toBeGreaterThan(iTemas);
+    expect(iBriefing).toBeGreaterThan(iDock);
     expect(superadmin).toMatch(/<details[^>]*rv-chat__briefing/);
     expect(superadmin).not.toMatch(/<details[^>]*rv-chat__briefing[^>]* open/);
   });
@@ -102,7 +103,7 @@ describe('el cliente y el superadmin comparten estructura y clases', () => {
     expect(panel).toContain('data-variante="panel"');
     // El briefing «Decide hoy» es solo de la página: el panel, cerrado, no pide nada a la red.
     // El panel conserva TODAS las clases de la pantalla; solo suma la hoja del historial (el Drawer del motor de overlays).
-    for (const c of [...clases(superadmin)].filter((x) => !x.startsWith('rv-chat__hist') && !x.startsWith('rv-chat__briefing') && !x.startsWith('rv-tip') && !x.startsWith('rv-pop') && !['rv-btn--ghost', 'rv-btn--sm', 'rv-chat__nota', 'rv-tarjeta'].includes(x))) expect(clases(panel).has(c), c).toBe(true);
+    for (const c of [...clases(superadmin)].filter((x) => !x.startsWith('rv-chat__hist') && !x.startsWith('rv-chat__briefing') && !x.startsWith('rv-tip') && !x.startsWith('rv-pop') && x !== 'rv-chat__nota')) expect(clases(panel).has(c), c).toBe(true);
   });
 
   it('los perfiles son datos puros: ninguna función en textos ni temas (props serializables)', () => {

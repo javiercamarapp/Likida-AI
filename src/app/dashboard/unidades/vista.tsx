@@ -1,22 +1,16 @@
-import { TarjetaTabla } from '../bloque';
 import { fraseUnidades } from '../frases-operacion';
-import { cifrasUniformes } from '../formato';
-import { Satellite, Truck } from 'lucide-react';
 import type { UnidadRow, UnidadCruda } from '@/lib/likida/operacion';
-import { clasificarVigencia, avisoVigencias, DIAS_AVISO, type ConteoVigencias } from '@/lib/likida/vigencias';
-import { numero } from '@/lib/formato';
+import { clasificarVigencia, DIAS_AVISO, type ConteoVigencias } from '@/lib/likida/vigencias';
+import { fechaMx, numero } from '@/lib/formato';
 import { urlRegistro, type PaginaRegistroUI } from '../paginar-registro';
-import { FiltroRegistro, PieRegistro } from '../registro-filtro';
 import { FormaUnidad, type AccionForma, type ProveedorGps, type PatioOpcion } from './forma';
 import { ImportadorMasivo, type AccionImportacion } from '../importador-masivo';
 import { AccionesEstadoUnidad, ReactivarUnidad, type AccionEstado } from './estado';
-import {
-  Aviso, AvisoCompacto, BotonEnlace, EstadoVacio, Icono, StatusChip, TablaBase, Tarjeta,
-  type ColumnaBase, type TonoEstado,
-} from '@/app/ui-v2/componentes';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { CajonAlta } from '../cajon-alta';
+import type { TonoEstado } from '../agentes/piezas';
+import { BotonEnlace, FilaKpi, FilaLista, Kpi, Lista, SinDato, Tabla, Tarjeta, type ItemPestana } from '@/app/ui-proto/piezas';
+import { Cifra } from '@/app/ui-proto/cifra';
+import { CajonForma, CajonUrl, Paginas } from '../viajes/capas-url';
+import { Buscador, InsigniaEstado, MarcoViajes } from '../viajes/marco-viajes';
 import './unidades.css';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 
@@ -25,7 +19,7 @@ const TONO_VIGENCIA: Record<'vencido' | 'por_vencer' | 'vigente' | 'sin_dato', T
   vencido: 'bad', por_vencer: 'warn', vigente: 'ok', sin_dato: 'muted',
 };
 
-const TONO_ESTADO: Record<string, TonoEstado> = { disponible: 'ok', en_ruta: 'info', taller: 'warn', baja: 'muted' };
+const TONO_ESTADO: Record<string, TonoEstado> = { disponible: 'ok', en_ruta: 'neutral', taller: 'warn', baja: 'muted' };
 
 /** Los estados que `unidad.estado` admite, en palabras de persona. La fuente
  *  es `ESTADOS_UNIDAD` de `operacion.ts` (el mismo dominio que el servidor
@@ -92,7 +86,7 @@ const INICIAL_VACIO: UnidadCruda = {
  */
 export function VistaUnidades({ tr = TR_OPERACION_ES,
   pag, bajas, totalBajas, conteos, totalActivasConocido, puedeEditar, guardar, cambiarEstado, sufijo, camposOcultos, proveedoresGps,
-  patios, patioDelJefe, terminalPorUnidad, editablePorUnidad, cargarUnidades, plantillaCsv, hrefPatios, taller,
+  patios, patioDelJefe, terminalPorUnidad, editablePorUnidad, cargarUnidades, plantillaCsv, hrefPatios, taller, pestanas,
 }: { tr?: TrOperacion;
   /** El bloque del taller (órdenes y rutinas), armado en el servidor; entra como hijo del esqueleto para no quedar fuera del marco. */
   taller?: import('react').ReactNode;
@@ -135,6 +129,7 @@ export function VistaUnidades({ tr = TR_OPERACION_ES,
   /** El CSV de la plantilla (con BOM), armado en el servidor. */
   plantillaCsv: string;
   hrefPatios: string;
+  pestanas?: ItemPestana[];
 }) {
   const { t, tp, idioma } = tr;
   const nombrePatio = new Map(patios.map((p) => [p.id, p.nombre] as const));
@@ -149,186 +144,138 @@ export function VistaUnidades({ tr = TR_OPERACION_ES,
   // base sobre el parque ENTERO; ordenar una página ya cortada solo reordena
   // 25 filas y escondería lo vencido en la página 3. El semáforo cuenta la
   // flota entera por el mismo motivo.
-  const aviso = conteos ? avisoVigencias(conteos) : null;
   const hayFiltro = pag.q !== '';
   const vacio = !hayFiltro && pag.filtrados === 0 && totalBajas === 0;
 
   const hrefUnidad = (id: string | null) => urlRegistro('/dashboard/unidades', sufijo, { q: pag.q || null, p: pag.pagina, editar: id });
   const editada = pag.editando ? pag.filas.find((u) => u.id === pag.editando) : undefined;
 
-  // Altas (formulario y carga masiva): cada una en su cajón lateral, abierto desde la cabecera de página (primario = alta). Sin unidades
-  // el alta nace abierta: es la única forma de que deje de haber cero. Solo se pinta a quien puede administrar: el encargado la lee, no la escribe.
+  const sd = <SinDato texto={t('vj.sindato')} />;
+  // Altas (formulario y carga masiva): cada una en su cajón. Solo se pintan a quien puede; la puerta real está en cada server action.
   const acciones = puedeEditar ? (
     <>
-      <CajonAlta id="importar" titulo={t('un.carga.titulo')} disparador={t('un.carga.titulo')} tamano="xl">
+      <CajonForma id="importar" titulo={t('un.carga.titulo')} disparador={t('un.carga.titulo')}>
         <ImportadorMasivo
           entidad="unidades" accion={cargarUnidades} plantillaCsv={plantillaCsv}
           archivoPlantilla="plantilla-unidades.csv"
           columnas={t('un.carga.cols')}
           hrefPatios={hrefPatios} patioDelJefe={patioDelJefe} tope={2_000}
         />
-      </CajonAlta>
-      <CajonAlta id="alta" titulo={t('un.alta.titulo')} descripcion={t('un.alta.resumen')} disparador={t('un.alta.titulo')} primario>
+      </CajonForma>
+      <CajonForma id="alta" titulo={t('un.alta.titulo')} descripcion={t('un.alta.resumen')} disparador={t('un.alta.titulo')} variante="p" icono="plus">
         <FormaUnidad accion={guardar} inicial={INICIAL_VACIO} idPrefijo="alta" proveedoresGps={proveedoresGps}
           patios={patios} terminalId="" patioFijo={patioDelJefe !== null} />
-      </CajonAlta>
+      </CajonForma>
     </>
   ) : undefined;
 
-  const columnas: ColumnaBase<UnidadRow>[] = [
-    {
-      id: 'unidad', titulo: t('un.col.unidad'), principal: true,
-      celda: (u) => (
-        <>
-          {u.numeroEconomico}
-          {u.placas && <span className="rv-un__placas"> · {u.placas}</span>}
-          {(u.marca || u.modelo || u.anio) && <span className="rv-un__tenue">{[u.marca, u.modelo, u.anio].filter(Boolean).join(' · ')}</span>}
-        </>
-      ),
-    },
-    ...(patios.length > 0 ? [{
-      id: 'patio', titulo: t('un.col.patio'),
-      celda: (u: UnidadRow) => nombrePatio.get(terminalPorUnidad[u.id] ?? '') ?? <span className="rv-un__tenue">{t('un.sinpatio')}</span>,
-    } satisfies ColumnaBase<UnidadRow>] : []),
-    { id: 'estado', titulo: t('un.col.estado'), celda: (u) => <StatusChip tono={TONO_ESTADO[u.estado] ?? 'neutral'}>{ESTADO_UNIDAD[u.estado] ?? u.estado}</StatusChip> },
-    {
-      id: 'papeles', titulo: t('un.col.papeles'),
-      celda: (u) => {
-        const v = clasificarVigencia(u.diasAlVencimiento, u.queVence);
-        return <StatusChip tono={TONO_VIGENCIA[v.estado]}>{v.rotulo}</StatusChip>;
-      },
-    },
-    {
-      id: 'taller', titulo: t('un.col.taller'),
-      celda: (u) => (u.ordenesAbiertas > 0
-        ? <StatusChip tono="warn">{tp('un.orden', u.ordenesAbiertas)}</StatusChip>
-        : <span className="rv-un__tenue">{t('un.sinordenes')}</span>),
-    },
-    // Sin lectura de odómetro NO es 0 km: «—».
-    { id: 'km', titulo: 'Km', alinear: 'der', celda: (u) => (u.kmActual !== null ? `${numero(u.kmActual, idioma)} km` : '—') },
-    {
-      // El GPS a la vista en la fila: «ligada» y «entrando» son cosas distintas. Sin dispositivo no se dice nada: no toda flota tiene
-      // rastreo. La FECHA y no «al día»: `gps_visto_en` puede ser de hace tres semanas, y «conectado» a secas taparía justo a la
-      // unidad que dejó de reportar.
-      id: 'gps', titulo: t('un.col.rastreo'),
-      celda: (u) => (u.gpsDeviceId ? (
-        <span className="rv-un__gps" data-vivo={u.gpsVistoEn ? '' : undefined}>
-          <Icono icono={Satellite} tam={14} />
-          {u.gpsProveedor}{u.gpsVistoEn ? t('un.gps.ultima', { fecha: u.gpsVistoEn.slice(0, 10) }) : t('un.gps.ligada')}
-        </span>
-      ) : <span className="rv-un__tenue">{t('un.sinrastreo')}</span>),
-    },
-  ];
-  columnas.push({
-    // El estado operativo NO vive en la forma de edición: es una acción de un clic sobre un hecho del mundo («se fue al taller»,
-    // «la vendimos»), no un campo que se captura junto a las placas. Va siempre visible, no solo en la fila que `?editar=` abrió.
-    id: 'acciones', titulo: t('un.col.acciones'), alinear: 'der',
-    celda: (u) => (
-      <span className="rv-un__acciones">
-        <BotonEnlace href={hrefUnidad(u.id)} variante="ghost" tamano="sm">{t('un.vr.ver')}</BotonEnlace>
-        {puedeEditar && editablePorUnidad[u.id] ? (
-          <AccionesEstadoUnidad accion={cambiarEstado} unidadId={u.id} estado={u.estado} numeroEconomico={u.numeroEconomico} />
-        ) : null}
-      </span>
-    ),
-  });
-
-  // `—` y no 0 cuando no se pudo contar: un 0 aquí diría «no hay ninguna vencida», que es la afirmación más cara que esta pantalla puede
-  // hacer en falso. `unidades` y no `activas`: con todo el parque dado de baja, «todavía no hay unidades» sería falso.
-  const cifras: PropsCifra[] = [
-    { etiqueta: t('un.cifra.vencidos'), valor: conteos?.vencidos, tono: conteos && conteos.vencidos > 0 ? 'bad' : undefined, info: 'unidades.vencidas' },
-    { etiqueta: t('un.cifra.vencen', { n: DIAS_AVISO }), valor: conteos?.porVencer, tono: conteos && conteos.porVencer > 0 ? 'warn' : undefined, info: 'unidades.por_vencer' },
-    { etiqueta: t('un.cifra.enregla'), valor: conteos?.vigentes, info: 'unidades.en_regla' },
-    { etiqueta: t('un.cifra.sinpapeles'), valor: conteos?.sinDato, info: 'unidades.sin_papeles' },
-  ];
+  const papeles = (u: UnidadRow) => {
+    const v = clasificarVigencia(u.diasAlVencimiento, u.queVence);
+    return <InsigniaEstado tono={TONO_VIGENCIA[v.estado]}>{v.rotulo}</InsigniaEstado>;
+  };
+  const estado = (u: UnidadRow) => <InsigniaEstado tono={TONO_ESTADO[u.estado] ?? 'neutral'}>{ESTADO_UNIDAD[u.estado] ?? u.estado}</InsigniaEstado>;
+  const taller_ = (u: UnidadRow) => (u.ordenesAbiertas > 0
+    ? <InsigniaEstado tono="warn">{tp('un.orden', u.ordenesAbiertas)}</InsigniaEstado> : <span className="muted">{t('un.sinordenes')}</span>);
+  // La FECHA y no «al día»: `gps_visto_en` puede ser de hace tres semanas, y «conectado» a secas taparía justo a la unidad que dejó de reportar.
+  const rastreo = (u: UnidadRow) => (u.gpsDeviceId
+    ? `${u.gpsProveedor}${u.gpsVistoEn ? t('un.gps.ultima', { fecha: u.gpsVistoEn.slice(0, 10) }) : t('un.gps.ligada')}` : <span className="muted">{t('un.sinrastreo')}</span>);
+  // Sin lectura de odómetro NO es 0 km.
+  const km = (u: UnidadRow) => (u.kmActual !== null ? `${numero(u.kmActual, idioma)} km` : sd);
+  const patio = (u: UnidadRow) => nombrePatio.get(terminalPorUnidad[u.id] ?? '') ?? <span className="muted">{t('un.sinpatio')}</span>;
+  const ficha = (u: UnidadRow) => [u.marca, u.modelo, u.anio].filter(Boolean).join(' · ');
+  const conPatios = patios.length > 0;
+  const noLeyo = t('vj.noleyo');
+  const enlacePagina = (p: number) => urlRegistro('/dashboard/unidades', sufijo, { q: pag.q || null, p, editar: null });
   const puedeCorregir = puedeEditar && editada !== undefined && editablePorUnidad[editada.id];
 
   return (
-    <EsqueletoTablaMaestra
-      titulo={t('un.titulo')}
-      apoyo={fraseUnidades(conteos, DIAS_AVISO, tr)}
-      acciones={acciones}
-      // Con el parque vacío la tira serían cuatro ceros: no se pinta (la frase del día ya lo dice).
-      cifras={vacio ? undefined : cifrasUniformes(cifras)}
-      filtros={(
-        <FiltroRegistro ruta="/dashboard/unidades" sufijo={sufijo} pagina={pag}
-          sustantivo="unidades" camposOcultos={camposOcultos} conteoEnPie />
-      )}
-      avisos={(
-        <>
-          {aviso && <Aviso tono="error" titulo={t('un.aviso.titulo')}>{aviso}</Aviso>}
-          {!vacio && hayFiltro && !totalActivasConocido && (
-            // No se pudo contar el parque entero, así que el «de N» del pie sería un número inventado. Se dice.
-            <AvisoCompacto tono="warn" resumen={t('un.aviso.parque')} />
-          )}
-        </>
-      )}
-      vistaRapida={editada ? (
-        <CajonVistaRapida
-          titulo={editada.numeroEconomico}
-          subtitulo={[editada.placas, editada.marca, editada.modelo, editada.anio].filter(Boolean).join(' · ') || undefined}
-          hrefCerrar={hrefUnidad(null)}
-          cifras={[
-            { etiqueta: t('un.col.estado'), valor: ESTADO_UNIDAD[editada.estado] ?? editada.estado },
-            { etiqueta: t('un.col.papeles'), valor: clasificarVigencia(editada.diasAlVencimiento, editada.queVence).rotulo },
-            { etiqueta: 'Km', valor: editada.kmActual !== null ? `${numero(editada.kmActual, idioma)} km` : '—' },
-            { etiqueta: t('un.col.taller'), valor: editada.ordenesAbiertas > 0 ? tp('un.orden', editada.ordenesAbiertas) : t('un.sinordenes') },
+    <MarcoViajes titulo={t('un.titulo')} sub={fraseUnidades(conteos, DIAS_AVISO, tr)} acciones={acciones} pestanas={pestanas} tr={tr}>
+      {/* «sin dato» y no 0 cuando no se pudo contar: un 0 aquí diría «no hay ninguna vencida». */}
+      <FilaKpi>
+        <Kpi tono="dark" etiqueta={t('un.cifra.vencidos')} valor={<Cifra valor={conteos?.vencidos} info="unidades.vencidas" />} sub={conteos ? t('un.p.vencidos.sub') : noLeyo} />
+        <Kpi etiqueta={t('un.cifra.vencen', { n: DIAS_AVISO })} valor={<Cifra valor={conteos?.porVencer} info="unidades.por_vencer" />} sub={conteos ? t('un.p.vencen.sub') : noLeyo} />
+        <Kpi etiqueta={t('un.cifra.enregla')} valor={<Cifra valor={conteos?.vigentes} info="unidades.en_regla" />} sub={conteos ? t('un.p.enregla.sub', { n: numero(conteos.activas, idioma) }) : noLeyo} />
+        <Kpi etiqueta={t('un.cifra.sinpapeles')} valor={<Cifra valor={conteos?.sinDato} info="unidades.sin_papeles" />} sub={conteos ? t('un.p.sinpapeles.sub') : noLeyo} />
+      </FilaKpi>
+
+      <div className="toolbar mt">
+        <span className="muted sm">{t('un.nota.papel')}</span>
+        <span className="sp" />
+        <Buscador accion="/dashboard/unidades" valor={pag.q} etiqueta={t('un.p.buscar')} placeholder={t('un.p.buscar.ph')} ocultos={camposOcultos} />
+      </div>
+      <Tarjeta variante="flush" etiqueta={t('un.tabla.etiqueta')}>
+        <Tabla etiqueta={t('un.tabla.etiqueta')}
+          columnas={[
+            { titulo: t('un.col.unidad') }, ...(conPatios ? [{ titulo: t('un.col.patio') }] : []), { titulo: t('un.col.estado') }, { titulo: t('un.col.papeles') },
+            { titulo: t('un.col.taller') }, { titulo: 'Km', num: true }, { titulo: t('un.p.ultima') },
           ]}
-          // La vista rápida es de LECTURA (2x2 y pie); corregir la unidad es otro cajón que se abre desde el pie.
-          pie={puedeCorregir ? (
-            <CajonAlta id={`editar-${editada.id}`} titulo={t('un.corregir', { eco: editada.numeroEconomico })} disparador={t('op.editar')} primario tamano="xl">
+          vacio={vacio ? { titulo: t('un.vacio.titulo'), sub: `${t('un.vacio.nota')}${puedeEditar ? t('un.vacio.manual') : ''}`, icono: 'truck' }
+            : { titulo: t('un.vacio.sincoincidencias'), sub: hayFiltro ? t('un.vacio.busqueda', { q: pag.q }) : undefined, icono: 'truck' }}
+          filas={pag.filas.map((u) => ({
+            clave: u.id, href: hrefUnidad(u.id),
+            celdas: [
+              <span key="u" className="rv-un__ficha"><b>{u.numeroEconomico}</b>{u.placas ? <span className="vj-op"> · {u.placas}</span> : null}{ficha(u) ? <span className="vj-sub">{ficha(u)}</span> : null}</span>,
+              ...(conPatios ? [patio(u)] : []),
+              estado(u), papeles(u), taller_(u), km(u), u.gpsDeviceId && u.gpsVistoEn ? fechaMx(u.gpsVistoEn, idioma) : rastreo(u),
+            ],
+          }))} />
+      </Tarjeta>
+      {pag.filas.length > 0 ? (
+        <div className="vj-pie">
+          <span className="muted sm">
+            {hayFiltro
+              // Si no se pudo contar el parque entero, el «de N» sería un número inventado: se dice.
+              ? (totalActivasConocido ? t('un.p.coinciden', { n: numero(pag.filtrados, idioma), total: numero(pag.total, idioma) }) : t('un.aviso.parque'))
+              : t('viajes.pie.de', { n: numero(pag.filas.length, idioma), total: numero(pag.total, idioma) })}
+          </span>
+          <span className="sp" />
+          <Paginas anterior={pag.pagina > 1 ? enlacePagina(pag.pagina - 1) : null} siguiente={pag.pagina < pag.paginas ? enlacePagina(pag.pagina + 1) : null} />
+        </div>
+      ) : null}
+
+      {editada ? (
+        <CajonUrl key={editada.id} titulo={t('un.p.ficha', { eco: editada.numeroEconomico })} ancho={puedeCorregir ? 640 : 480} hrefCerrar={hrefUnidad(null)}>
+          <dl className="kv">
+            <dt>{t('un.p.placas')}</dt><dd>{editada.placas || sd}</dd>
+            <dt>{t('un.p.vehiculo')}</dt><dd>{ficha(editada) || sd}</dd>
+            {conPatios ? <><dt>{t('un.col.patio')}</dt><dd>{patio(editada)}</dd></> : null}
+            <dt>{t('un.col.estado')}</dt><dd>{estado(editada)}</dd>
+            <dt>{t('un.col.papeles')}</dt><dd>{papeles(editada)}</dd>
+            <dt>{t('un.col.taller')}</dt><dd>{taller_(editada)}</dd>
+            <dt>Km</dt><dd>{km(editada)}</dd>
+            <dt>{t('un.col.rastreo')}</dt><dd>{rastreo(editada)}</dd>
+          </dl>
+          {puedeCorregir ? (
+            <>
+              {/* El estado operativo es una acción de un clic sobre un hecho del mundo («se fue al taller»), no un campo del formulario. */}
+              <AccionesEstadoUnidad accion={cambiarEstado} unidadId={editada.id} estado={editada.estado} numeroEconomico={editada.numeroEconomico} />
+              <h3 className="vj-h">{t('un.corregir', { eco: editada.numeroEconomico })}</h3>
               <FormaUnidad accion={guardar} id={editada.id} inicial={aInicial(editada)} idPrefijo={`u-${editada.id}`}
                 proveedoresGps={proveedoresGps} gpsVistoEn={editada.gpsVistoEn}
                 patios={patios} terminalId={terminalPorUnidad[editada.id] ?? ''} patioFijo={patioDelJefe !== null} />
-            </CajonAlta>
-          ) : undefined}
-        />
+            </>
+          ) : null}
+        </CajonUrl>
       ) : null}
-    >
-      {vacio ? (
-        <EstadoVacio pantalla contenido icono={Truck} titulo={t('un.vacio.titulo')}
-          accion={puedeEditar ? <BotonEnlace tamano="sm" href={urlRegistro('/dashboard/unidades', sufijo, { abrir: 'alta' })}>{t('un.alta.titulo')}</BotonEnlace> : undefined}>
-          {t('un.vacio.nota')}
-          {puedeEditar ? t('un.vacio.manual') : ''}
-        </EstadoVacio>
-      ) : (
-        <>
-          <TarjetaTabla titulo={t('un.tabla.etiqueta')}>
-          <TablaBase<UnidadRow> etiqueta={t('un.tabla.etiqueta')} columnas={columnas} filas={pag.filas} idFila={(u) => u.id} tarjetaMovil
-            vacio={{ titulo: t('un.vacio.sincoincidencias'), texto: t('un.vacio.busqueda', { q: pag.q }) }} />
-          <PieRegistro ruta="/dashboard/unidades" sufijo={sufijo} pagina={pag} sustantivo="unidades" />
-          {/* La nota de método va dentro de la tarjeta, bajo la tabla (Rovaq), no suelta sobre el lienzo. */}
-          <p className="rv-un__nota">{t('un.nota.papel')}</p>
-          </TarjetaTabla>
-        </>
-      )}
 
-      {/* LAS QUE YA NO ESTÁN EN EL PARQUE. Aparte y al final: no cuentan en los cuatro contadores de arriba (una póliza vencida de un
-          camión vendido no es un pendiente) ni se ofrecen en Despacho. Pero SE VEN: un activo dado de baja que desaparece de la
-          pantalla se lee como borrado, y no lo está: su historial de viajes y de taller sigue completo. */}
-      {totalBajas > 0 && (
-        <Tarjeta titulo={t('un.bajas', { n: numero(totalBajas, idioma) })} info="unidades.bajas">
-          <p className="rv-un__nota">
-            {t('un.bajas.nota')}
-          </p>
-          <ul className="rv-un__lista">
+      {vacio && puedeEditar ? (
+        <div className="row mt"><BotonEnlace href={urlRegistro('/dashboard/unidades', sufijo, { abrir: 'alta' })}>{t('un.alta.titulo')}</BotonEnlace></div>
+      ) : null}
+
+      {/* LAS QUE YA NO ESTÁN EN EL PARQUE: aparte y al final. No cuentan arriba ni se ofrecen en Despacho, pero SE VEN: su historial sigue completo. */}
+      {totalBajas > 0 ? (
+        <Tarjeta clase="mt" titulo={t('un.bajas', { n: numero(totalBajas, idioma) })}>
+          <p className="vj-nota mb">{t('un.bajas.nota')}</p>
+          <Lista etiqueta={t('un.bajas', { n: numero(totalBajas, idioma) })}>
             {bajas.map((u) => (
-              <li key={u.id}>
-                <div>
-                  <strong>{u.numeroEconomico}</strong>
-                  {u.placas && <span className="rv-un__placas"> · {u.placas}</span>}
-                  {(u.marca || u.modelo || u.anio) && (
-                    <span className="rv-un__tenue">{[u.marca, u.modelo, u.anio].filter(Boolean).join(' · ')}</span>
-                  )}
-                </div>
-                {puedeEditar && editablePorUnidad[u.id] && <ReactivarUnidad accion={cambiarEstado} unidadId={u.id} />}
-              </li>
+              <FilaLista key={u.id} icono="truck" titulo={<>{u.numeroEconomico}{u.placas ? <span className="vj-op"> · {u.placas}</span> : null}</>} sub={ficha(u) || undefined}
+                fin={puedeEditar && editablePorUnidad[u.id] ? <ReactivarUnidad accion={cambiarEstado} unidadId={u.id} /> : null} />
             ))}
-          </ul>
+          </Lista>
         </Tarjeta>
-      )}
+      ) : null}
 
       {taller}
-    </EsqueletoTablaMaestra>
+    </MarcoViajes>
   );
 }

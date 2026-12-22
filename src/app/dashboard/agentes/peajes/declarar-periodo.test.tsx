@@ -17,7 +17,7 @@ describe('DeclararPeriodo', () => {
   });
   it('con periodo lo muestra y lo precarga para corregirlo', () => {
     const html = renderToStaticMarkup(<DeclararPeriodo declarar={accion} desgloseId="d1" desde="2026-08-01" hasta="2026-08-10" />);
-    expect(html).toContain('2026-08-01 a 2026-08-10');
+    expect(html).toMatch(/01.ago a 10.ago/);
     expect(html).toContain('value="2026-08-01"');
   });
 });

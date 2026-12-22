@@ -316,8 +316,8 @@ describe('correoDePropuesta — dice que el saldo NO se movió', () => {
     expect((c.datos ?? []).find(([k]) => k === 'Referencia')?.[1]).toBe('REF-8891');
   });
 
-  it('el botón lleva a Facturación, que es donde se concilia', () => {
-    expect(correoDePropuesta(A).boton?.href).toMatch(/\/dashboard\/facturacion$/);
+  it('el botón lleva al Inicio: la pantalla de Facturación se retiró el 21-dic-2026 y solo redirige', () => {
+    expect(correoDePropuesta(A).boton?.href).toMatch(/\/dashboard$/);
   });
 
   it('dice por qué le llegó, que es obligatorio en este canal', () => {

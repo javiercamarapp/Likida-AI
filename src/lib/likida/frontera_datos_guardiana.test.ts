@@ -795,7 +795,10 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 371;
 // para Nómina y RH (`totalNetoDeLaFlota`, por `acotada` con `traerTodo` y `tenant_id`). Funcionalidad nueva, no código migrado.
 // Además, sin registrar aquí cuando entraron (rediseño, 21-dic-2026): +1 en `liquidacion_externa/repo_correo.ts` (Fase 4a, frase del día, 6ae78d08c) y +1 en
 // `app/dashboard/inicio-mapa-datos.ts` (mapa del inicio del cliente, b7f2cfdcd; archivo nuevo, ver TECHO_ARCHIVOS). Total del árbol medido: 2,700.
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_700;
+// Inicio idéntico al prototipo (21-dic-2026): 2,700 → 2,704 (+4, 1 archivo nuevo con acceso a datos, dentro del techo de archivos).
+// `lib/likida/inicio_lecturas.ts`: liquidado por semana, retenidas, casetas del mes y viajes por día; todas por flota (`.eq('tenant_id')`),
+// con `acotada` y completas (`traerTodo` o `head`). Funcionalidad nueva, no código migrado.
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_704;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.

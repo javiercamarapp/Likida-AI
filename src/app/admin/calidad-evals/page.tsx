@@ -6,5 +6,5 @@ export const dynamic = 'force-dynamic';
 /** Fase 6b (21-dic-2026): fuera del menú (02-superadmin.md). La dirección vieja sigue llevando a su sucesora. */
 export default async function ResumenDeCalidad({ searchParams }: { searchParams: Promise<ParametrosDeBusqueda> }) {
   await requireSuperadmin();
-  redirigirPermanente('/admin/evals', await searchParams);
+  redirigirPermanente('/admin/consumo', await searchParams);
 }

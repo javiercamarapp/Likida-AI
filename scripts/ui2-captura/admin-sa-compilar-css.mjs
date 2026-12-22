@@ -13,13 +13,11 @@ const tailwind = require('@tailwindcss/postcss');
 const OUT = process.argv[2] ?? path.join(homedir(), 'likida-loop/frontend-plan/.arnes-admin-sa');
 
 // Mismo orden que admin/layout.tsx (fonts.css se omite: apunta a /fonts, la pone el capturador con rutas de archivo).
-const LAYOUT = ['ui-v2/tokens.css', 'ui-v2/shell.css', 'admin/admin-shell.css', 'ui-v2/pie-sidebar.css', 'ui-v2/componentes.css', 'ui-v2/overlay.css',
-  'ui-v2/piezas.css', 'ui-v2/barra-periodo.css', 'ui-v2/graficas.css', 'ui-v2/datos.css', 'ui-v2/movimiento.css', 'ui-v2/paginas.css',
-  'ui-v2/paginas-dominio.css', 'ui-v2/carga.css'];
+const LAYOUT = ['ui-v2/overlay.css', 'ui-proto/proto.css'];
 const todos = (d) => readdirSync(d).flatMap((n) => { const p = path.join(d, n); return statSync(p).isDirectory() ? todos(p) : p.endsWith('.css') ? [p] : []; });
 const rel = (p) => path.relative(path.join(raiz, 'src/app'), p);
 const paginas = todos(path.join(raiz, 'src/app/admin')).map(rel).filter((p) => !LAYOUT.includes(p)).sort();
-const extra = ['ui-v2/avisos/avisos.css', 'ui-v2/componentes/fila-tarjetas.css', 'ui-v2/componentes/lista-fuentes.css', 'ui-v2/esqueletos/esqueletos.css', 'ui-v2/icono-agente.css', 'dashboard/chat/chat-pagina.css', 'ui-v2/chat.css'];
+const extra = ['ui-proto/avisos/avisos.css', 'ui-proto/chat.css'];
 
 const globals = readFileSync(path.join(raiz, 'src/app/globals.css'), 'utf8');
 if (!globals.includes('@import "tailwindcss";')) throw new Error('globals.css cambió');

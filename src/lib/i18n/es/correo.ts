@@ -78,7 +78,7 @@ export const correo = {
   'ea.p1': 'El asistente del panel no decide los temas delicados: los deja en una tarea para la persona que sí decide. Esta quedó abierta y espera a alguien.',
   'ea.dato.motivo': 'Motivo',
   'ea.dato.toca': 'Le toca a',
-  'ea.boton.contador': 'Abrir el panel del contador',
+  'ea.boton.contador': 'Abrir tu Inicio en Likida',
   'ea.boton': 'Abrir las tareas del asistente',
 
   'co.asunto.uno': '{agente}: {n} pendiente sin avanzar',

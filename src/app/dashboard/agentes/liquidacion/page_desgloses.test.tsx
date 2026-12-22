@@ -30,7 +30,7 @@ const m = vi.hoisted(() => {
 
 vi.mock('@/lib/auth/tenant-efectivo', () => ({ resolverTenantEfectivo: async () => ({ tenantId: 't-1', rol: 'flota_admin', userId: 'u-1' }) }));
 vi.mock('@/lib/auth/visibilidad', () => ({ puedeVerRuta: () => true, puedeVerArea: () => true, puedeOperarAgente: () => true }));
-vi.mock('@/lib/auth/permisos', () => ({ puedeAdministrar: (r: string) => m.admin(r) }));
+vi.mock('@/lib/auth/permisos', () => ({ puedeAdministrar: (r: string) => m.admin(r), puedeExportar: () => true }));
 vi.mock('next/navigation', () => ({ redirect: () => { throw new Error('redirect'); } }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('@/lib/likida/analytics', () => ({
@@ -46,7 +46,8 @@ vi.mock('@/lib/likida/revision', () => ({
   colaRevision: m.colaRevision, leerFiltrosCola: () => ({}), decodificarCursorCola: () => null, listarTerminales: m.otras(),
 }));
 vi.mock('@/lib/likida/repo', () => ({ buscarCatalogo: async () => [] }));
-vi.mock('@/lib/likida/liquidacion_externa/repo', () => ({
+vi.mock('@/lib/likida/liquidacion_externa/repo', async (orig) => ({
+  ...await orig<typeof import('@/lib/likida/liquidacion_externa/repo')>(),
   contarPorEstado: m.otras(), contarNoCoincide: m.otras(), avisosDiscrepanciaDe: async () => null,
   listarLiquidacionesExternas: async () => ({ filas: [], hayMas: false, total: 0 }),
   leerFormatoFlota: m.otras(), leerTelefonosFlota: m.otras(), leerPorId: (...a: unknown[]) => m.leerPorId(...a),
@@ -58,7 +59,9 @@ vi.mock('@/lib/likida/liquidacion_externa/servicio', () => ({
 }));
 vi.mock('@/lib/likida/liquidacion_externa/reenvio_correo', () => ({ reenviarDesglose: async () => ({ estado: 'reenviado' }) }));
 vi.mock('@/lib/likida/liquidacion_externa/importar_archivo', () => ({ importarLiquidacionesDeArchivo: async () => ({}) }));
-vi.mock('@/lib/likida/liquidacion_externa/repo_correo', () => ({
+vi.mock('@/lib/likida/liquidacion_externa/repo_correo', async (orig) => ({
+  ...await orig<typeof import('@/lib/likida/liquidacion_externa/repo_correo')>(),
+  leerEnviosDesde: async () => [],
   leerConfigCorreo: m.leerConfigCorreo,
   listarDesgloses: (...a: unknown[]) => m.listar(...a),
   entregasDe: (...a: unknown[]) => m.entregas(...a),
@@ -76,10 +79,22 @@ vi.mock('../estrategia-forma', () => ({ FormaEstrategiaLiquidacion: () => null }
 
 import PaginaAgenteLiquidacion from './page';
 import { VistaAgenteLiquidacion } from './vista';
-import { VistaDesgloses, SeccionDesgloses } from './desgloses';
+import { SeccionDesgloses } from './desgloses';
 import { SeccionExternas } from './externas';
 import { SeccionCargas } from './cargas';
 import type { ReactElement } from 'react';
+
+/** Busca en el árbol que devuelve la página el elemento de un componente (el marco de Liquidaciones envuelve la pestaña). */
+function buscarEl(nodo: unknown, tipo: unknown, vistos = new Set<unknown>()): ReactElement<Record<string, unknown>> | null {
+  if (!nodo || typeof nodo !== 'object' || vistos.has(nodo) || typeof (nodo as { then?: unknown }).then === 'function') return null;
+  vistos.add(nodo);
+  if ((nodo as { type?: unknown }).type === tipo) return nodo as ReactElement<Record<string, unknown>>;
+  for (const v of Array.isArray(nodo) ? nodo : Object.values((nodo as { props?: object }).props ?? {})) {
+    const r = buscarEl(v, tipo, vistos);
+    if (r) return r;
+  }
+  return null;
+}
 
 const pedir = async () => (await PaginaAgenteLiquidacion({ searchParams: Promise.resolve({}) })) as ReactElement<Record<string, unknown>>;
 const config = (canal: 'whatsapp' | 'correo' | 'ambos') => ({ ok: true, valor: { canal } });
@@ -90,37 +105,35 @@ describe('la puerta elige la pantalla por el canal', () => {
   it('sin fila de configuración (canal por defecto) sigue la pantalla de siempre, con Liquidaciones externas', async () => {
     m.leerConfigCorreo.mockResolvedValue(config('whatsapp'));
     const el = await pedir();
-    expect(el.type).toBe(VistaAgenteLiquidacion);
+    const vista = buscarEl(el, VistaAgenteLiquidacion)!;
     expect(m.getKpis).toHaveBeenCalled();
-    const bloque = el.props.externas as ReactElement<{ children: ReactElement }>;
+    const bloque = vista.props.externas as ReactElement<{ children: ReactElement }>;
     expect(bloque.props.children.type).toBe(SeccionExternas);
   });
 
   it('si la configuración no se puede leer, no cambia la pantalla de la flota', async () => {
     m.leerConfigCorreo.mockResolvedValue({ ok: false, motivo: 'no_disponible' });
-    expect((await pedir()).type).toBe(VistaAgenteLiquidacion);
+    expect(buscarEl(await pedir(), VistaAgenteLiquidacion)).not.toBeNull();
     m.leerConfigCorreo.mockRejectedValue(new Error('base caída'));
-    expect((await pedir()).type).toBe(VistaAgenteLiquidacion);
+    expect(buscarEl(await pedir(), VistaAgenteLiquidacion)).not.toBeNull();
   });
 
   it.each(['correo', 'ambos'] as const)('con el canal «%s» muestra los desgloses y no lee ni pinta KPIs, cola ni estrategia', async (canal) => {
     m.leerConfigCorreo.mockResolvedValue(config(canal));
     const el = await pedir();
-    expect(el.type).toBe(VistaDesgloses);
     expect(m.getKpis).not.toHaveBeenCalled();
     expect(m.colaRevision).not.toHaveBeenCalled();
-    const bloque = el.props.desgloses as ReactElement<{ children: ReactElement }>;
-    expect(bloque.props.children.type).toBe(SeccionDesgloses);
-    expect(el.props).not.toHaveProperty('externas');
-    expect(el.props).not.toHaveProperty('kpis');
+    expect(buscarEl(el, SeccionDesgloses)).not.toBeNull();
+    expect(buscarEl(el, SeccionExternas)).toBeNull();
+    expect(buscarEl(el, VistaAgenteLiquidacion)).toBeNull();
   });
 
   it('los filtros de la URL de los desgloses se validan antes de llegar a la sección', async () => {
     m.leerConfigCorreo.mockResolvedValue(config('correo'));
-    const el = (await PaginaAgenteLiquidacion({
+    const el = await PaginaAgenteLiquidacion({
       searchParams: Promise.resolve({ des_estado: 'drop table', des_desde: '2026-13-45', des_hasta: '2026-10-05' }),
-    })) as ReactElement<{ desgloses: ReactElement<{ children: ReactElement<{ filtro: unknown; desde: unknown; hasta: unknown }> }> }>;
-    const seccion = el.props.desgloses.props.children.props;
+    });
+    const seccion = buscarEl(el, SeccionDesgloses)!.props;
     expect(seccion.filtro).toBeNull();
     expect(seccion.desde).toBeNull();
     expect(seccion.hasta).toBe('2026-10-05');
@@ -133,8 +146,7 @@ describe('A37-A1-liquidaciones-20: las acciones de WhatsApp de la pantalla exige
   type Acciones = { reintentar: (f: FormData) => Promise<void>; reenviarCopia: (f: FormData) => Promise<void>; reavisar: (f: FormData) => Promise<void> };
   const acciones = async () => {
     m.leerConfigCorreo.mockResolvedValue(config('whatsapp'));
-    const el = await pedir();
-    const bloque = el.props.externas as ReactElement<{ children: ReactElement<Acciones> }>;
+    const bloque = buscarEl(await pedir(), VistaAgenteLiquidacion)!.props.externas as ReactElement<{ children: ReactElement<Acciones> }>;
     return bloque.props.children.props;
   };
 
@@ -163,16 +175,14 @@ describe('Ola 1 · A1: las cargas por archivo viven solo en el canal correo', ()
   it.each(['correo', 'ambos'] as const)('con el canal «%s» la pantalla trae la sección de cargas con sus dos acciones, para el dueño', async (canal) => {
     m.leerConfigCorreo.mockResolvedValue(config(canal));
     const el = await pedir();
-    const cargas = el.props.cargas as ReactElement<{ acciones: Record<string, unknown>; puedeCargar: boolean }>;
-    expect(cargas.type).toBe(SeccionCargas);
-    expect(cargas.props.puedeCargar).toBe(true);
-    expect(typeof cargas.props.acciones.desgloses).toBe('function');
-    expect(typeof cargas.props.acciones.contactos).toBe('function');
+    const acciones = buscarEl(el, SeccionCargas)!.props.acciones as Record<string, unknown>;
+    expect(typeof acciones.desgloses).toBe('function');
+    expect(typeof acciones.contactos).toBe('function');
   });
 
   it('con el canal WhatsApp la pantalla de siempre no cambia: no hay sección de cargas', async () => {
     m.leerConfigCorreo.mockResolvedValue(config('whatsapp'));
-    expect((await pedir()).props).not.toHaveProperty('cargas');
+    expect(buscarEl(await pedir(), SeccionCargas)).toBeNull();
   });
 });
 
@@ -183,8 +193,7 @@ describe('C22: la lista de desgloses lee los encabezados por lote, no fila por f
     tipoOperador: null, dias: null, totalOrigen: 'tms', enviadoOrigenEn: null, retenidaMotivo: null, creadoEn: '2026-10-01T12:00:00Z' });
   const leerLista = async () => {
     m.leerConfigCorreo.mockResolvedValue(config('correo'));
-    const el = (await pedir()) as ReactElement<{ desgloses: ReactElement<{ children: ReactElement<{ lectura: Promise<{ ok: boolean; filas?: Array<{ operador: string | null; neto: number | null }> }> }> }> }>;
-    return el.props.desgloses.props.children.props.lectura;
+    return buscarEl(await pedir(), SeccionDesgloses)!.props.lectura as Promise<{ ok: boolean; filas?: Array<{ operador: string | null; neto: number | null }> }>;
   };
   beforeEach(() => {
     m.listar.mockReset().mockResolvedValue({ ok: true, valor: { items: [desglose('a'), desglose('b'), desglose('c')], siguiente: null } });

@@ -1,7 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-
-vi.mock('next/font/google', () => ({ Fraunces: () => ({ variable: '--f' }), Instrument_Sans: () => ({ variable: '--i' }) }));
 
 const { VistaLogin } = await import('./vista-login');
 const { mensajeDeError } = await import('@/lib/auth/motivo_login');
@@ -16,21 +14,21 @@ const html = (props: Partial<Parameters<typeof VistaLogin>[0]>) => renderToStati
 describe('/login por idioma', () => {
   it('sin traductor dice lo de siempre, en español, sin atributo lang', () => {
     const h = html({});
-    expect(h).toContain('Bienvenido a Likida');
-    expect(h).toContain('Continuar con correo');
+    expect(h).toContain('Entra a tu flota');
+    expect(h).toContain('Enviarme un enlace de acceso');
     expect(h).toContain('<a href="/terminos">Términos de Servicio</a>');
     expect(h).not.toContain('lang=');
   });
 
   it('con el traductor en inglés cambia el texto y conserva los dos enlaces legales', () => {
     const h = html({ tr: en, enviado: true });
-    expect(h).toContain('Welcome to Likida');
-    expect(h).toContain('Continue with email');
+    expect(html({ tr: en })).toContain('Sign in to your fleet');
+    expect(html({ tr: en })).toContain('Send me a sign-in link');
     expect(h).toContain('We sent a link to your email.');
     expect(h).toContain('<a href="/terminos">Terms of Service</a>');
     expect(h).toContain('<a href="/privacidad">Privacy Notice</a>');
     expect(h).toContain('lang="en"');
-    expect(h).not.toContain('Bienvenido');
+    expect(h).not.toContain('Entra a');
   });
 
   it('cada motivo de fallo dice lo mismo que `mensajeDeError` en español y habla del enlace, no de la cuenta, en inglés', () => {

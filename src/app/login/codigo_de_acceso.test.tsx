@@ -91,6 +91,15 @@ describe('VistaLogin: el bloque del código', () => {
     }
   });
 
+  it('el correo se pide UNA sola vez, y reenviar sale del mismo formulario sin exigir el código', () => {
+    for (const o of [{}, { enviado: true }, { enviado: true, reenviado: true }, { error: 'codigo' }]) {
+      const marcado = html({ ...conAccion, ...o });
+      expect(marcado.match(/name="email"/g), JSON.stringify(o)).toHaveLength(1);
+      expect(marcado.match(/>Correo</g)?.length, JSON.stringify(o)).toBe(1);
+    }
+    expect(html({ ...conAccion, enviado: true })).toMatch(/<button[^>]*formNoValidate=""[^>]*>/i);
+  });
+
   it('no aparece con el error genérico (no hay nada que canjear)', () => {
     expect(html({ ...conAccion, error: '1' })).not.toContain('name="codigo"');
   });

@@ -5,7 +5,7 @@ import { dinero } from '@/lib/i18n/es/dinero';
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Save } from 'lucide-react';
-import { AvisoResultado, Boton, CampoSelect, CampoTexto, Icono } from '@/app/ui-v2/componentes';
+import { AvisoResultado, Boton, CampoSelect, CampoTexto, Icono } from '../agentes/piezas';
 import './carta-porte.css';
 
 export type ResultadoForma = { ok: true; mensaje: string } | { ok: false; error: string } | null;
@@ -39,7 +39,7 @@ export function FormaDeclaracion({ accion, viajeId, inicial }: {
   const campo = (n: string) => `ccp-${viajeId}-${n}`;
 
   return (
-    <form action={despachar} className="rv-forma">
+    <form action={despachar} className="ag-pila">
       <input type="hidden" name="viajeId" value={viajeId} />
       <div className="rv-ccp__rejilla">
         <CampoSelect id={campo('federal')} name="pisaFederal" etiqueta={tr('cartaPorte.forma.laRutaPisaCarretera')}
@@ -79,7 +79,7 @@ export function FormaDatosCliente({ accion, viajeId, inicial }: {
   const campo = (n: string) => `ccpdc-${viajeId}-${n}`;
 
   return (
-    <form action={despachar} className="rv-forma">
+    <form action={despachar} className="ag-pila">
       <input type="hidden" name="viajeId" value={viajeId} />
       <div className="rv-ccp__rejilla">
         <CampoTexto id={campo('ocp')} name="origenCp" etiqueta={tr('cartaPorte.forma.cpDeOrigen')} inputMode="numeric" maxLength={5}
@@ -119,7 +119,7 @@ export function FormaMercancia({ accion, viajeId }: { accion: AccionForma; viaje
   const campo = (n: string) => `ccpm-${viajeId}-${n}`;
 
   return (
-    <form action={despachar} className="rv-forma">
+    <form action={despachar} className="ag-pila">
       <input type="hidden" name="viajeId" value={viajeId} />
       <div className="rv-ccp__rejilla">
         <CampoTexto id={campo('desc')} name="descripcion" etiqueta={tr('cartaPorte.forma.descripcionDeLaMercancia')} maxLength={500}

@@ -1,23 +1,17 @@
-import { Suspense } from 'react';
-import Link from 'next/link';
-import { Hand, Clock, Flame, Inbox, History, Mail } from 'lucide-react';
-import './vigia.css';
-import { numero, fechaHoraMx } from '@/lib/formato';
-import type { DatosTablero, ConversacionTablero } from '@/lib/likida/vigia/repo';
-import { tarjetasInsights, type InsightsEntrada } from '@/lib/likida/vigia/insights';
+import { Clock, History, Mail } from 'lucide-react';
+import { esperaCorta, numero, fechaHoraMx } from '@/lib/formato';
+import type { DatosTablero } from '@/lib/likida/vigia/repo';
 import { Bloque } from '../../bloque';
 import {
-  FormaBorrador, BotonConversacion, FormaResponder, FormaConfig, FormaAlta, FormaDirector, FormaServicio, AccionesContacto, type AccionVigia,
+  FormaConfig, FormaAlta, FormaDirector, FormaServicio, AccionesContacto, type AccionVigia,
 } from './controles';
-import { TiraCifras } from '@/app/ui-v2/graficas';
-import { VacioAgente } from '../vacio-agente';
-import { AvisoCompacto, Chip as ChipV2, Disclosure, EsqCifrasV2, EsqTablaV2, Icono, MarcoPagina, Tarjeta } from '@/app/ui-v2/componentes';
-import { TR_ES, type TrAgentes, type TAgentes, selloHoyTr } from '../i18n-agentes';
+import {
+  BotonEnlace, Chip as ChipV2, Disclosure, EsqBloque, Icono, PantallaAgente, Tarjeta, VacioAgente,
+} from '@/app/dashboard/agentes/piezas';
+import { TR_ES, type TrAgentes, type TAgentes } from '../i18n-agentes';
 import { getT } from '@/lib/i18n/servidor';
 
 export interface AccionesVigia {
-  decidir: AccionVigia;
-  conversacion: AccionVigia;
   config: AccionVigia;
   alta: AccionVigia;
   contacto: AccionVigia;
@@ -27,60 +21,8 @@ export interface AccionesVigia {
   servicio?: AccionVigia;
 }
 
-const ENLACE = 'rv-vg__enlace';
-
-/** T-A4-22: el acceso a la bandeja de avisos de viaje, con cuántos esperan a una persona. Si no se pudo contar, el enlace va sin número. */
-export async function EnlaceAvisos({ sufijo, pendientes }: { sufijo: string; pendientes?: Promise<number | null> }) {
-  const { t: tx } = await getT('agentes');
-  const n = pendientes ? await pendientes.catch(() => null) : null;
-  return (
-    <Link href={`/dashboard/agentes/vigia/avisos${sufijo}`} className={ENLACE}>
-      {tx('vigia.vista.avisos_de_viaje', { v0: typeof n === 'number' && n > 0 ? tx('vigia.vista.n_por_revisar', { n }) : '' })}
-    </Link>
-  );
-}
-
-/** Solo si hay avisos de viaje esperando a una persona; sin número o en cero no pinta nada (las pestañas ya llevan a Avisos). */
-async function AvisosPorRevisar({ sufijo, pendientes }: { sufijo: string; pendientes?: Promise<number | null> }) {
-  const n = pendientes ? await pendientes.catch(() => null) : null;
-  if (typeof n !== 'number' || n <= 0) return null;
-  return <div className="rv-vg__herr"><EnlaceAvisos sufijo={sufijo} pendientes={Promise.resolve(n)} /></div>;
-}
-
-/** Minutos enteros que lleva esperando una conversación (0 si nadie espera). */
-export function minutosDeEspera(sinRespuestaDesde: string | null, ahoraMs: number): number {
-  if (!sinRespuestaDesde) return 0;
-  const t = Date.parse(sinRespuestaDesde);
-  return Number.isNaN(t) ? 0 : Math.max(0, Math.floor((ahoraMs - t) / 60_000));
-}
-
-export function duracion(min: number): string {
-  if (min < 60) return `${numero(min)} min`;
-  const h = Math.floor(min / 60);
-  const r = min % 60;
-  return r === 0 ? `${numero(h)} h` : `${numero(h)} h ${numero(r)} min`;
-}
-
-/**
- * Orden del tablero (0798): primero la prioridad alta, luego quien lleva más tiempo esperando, y por último el id para que sea
- * estable. PURA; no muta la lista. Solo ordena: no cambia ningún umbral de aviso.
- */
-export function ordenarPorPrioridad<T extends Pick<ConversacionTablero, 'id' | 'prioridad' | 'sinRespuestaDesde'>>(lista: readonly T[], ahoraMs: number): T[] {
-  return [...lista].sort((a, b) => (b.prioridad ?? 0) - (a.prioridad ?? 0)
-    || minutosDeEspera(b.sinRespuestaDesde, ahoraMs) - minutosDeEspera(a.sinRespuestaDesde, ahoraMs)
-    || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-}
-
-/** Por qué una conversación es una EXCEPCIÓN (vacío = no lo es). PURA. */
-export function motivosDeExcepcion(c: ConversacionTablero, slaMin: number, ahoraMs: number, tr: TrAgentes = TR_ES): string[] {
-  const { t: tx } = tr;
-  const m: string[] = [];
-  const espera = minutosDeEspera(c.sinRespuestaDesde, ahoraMs);
-  if (c.molestiaNivel >= 2) m.push(c.molestiaNivel >= 3 ? tx('vigia.vista.muy_molesto') : tx('vigia.vista.molesto'));
-  if (c.sinRespuestaDesde && espera >= slaMin) m.push(tx('vigia.vista.sin_respuesta_dur', { dur: duracion(espera) }));
-  if (c.escalamientoNivel > 0) m.push(tx('vigia.vista.escalada_nivel', { nivel: c.escalamientoNivel }));
-  return m;
-}
+/** Una espera: el formato vive en `lib/formato.ts` (desde dos días, en días). */
+export const duracion = esperaCorta;
 
 const NOMBRE_INTENCION = (tx: TAgentes): Record<string, string> => ({
   ubicacion: tx('vigia.vista.donde_va_su_viaje'), eta: tx('vigia.vista.a_que_hora_llega'), documentos: tx('vigia.vista.ni_documentos'), factura_pod: tx('vigia.vista.ni_factura_pod'),
@@ -109,72 +51,41 @@ export const TEXTO_ESTADO_CORREO = (tx: TAgentes): Record<string, string> => ({
   red: tx('vigia.vista.no_se_pudo_mandar_por_2'),
 });
 
-export function VistaAgenteVigia({ datos, ahoraMs, puedeDecidir, puedeAdministrar, acciones, sufijo = '', avisosPendientes, standby = false, tr = TR_ES }: {
+/** Los ajustes del agente (`?ajustes=1`): encendido y plazos, clientes autorizados, a quién avisa, correos y bitácora. Lo diario es la Bandeja. */
+export function VistaAgenteVigia({ pestanas, datos, puedeAdministrar, acciones, sufijo = '', standby = false, tr = TR_ES }: {
+  /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
+  pestanas?: React.ReactNode;
   datos: Promise<DatosTablero>;
-  /** T-A4-32: perfil cinco_agentes → se ocultan los controles stand-by (autoenvío, POD adjunto). Sin perfil: idéntico a hoy. */
+  /** T-A4-32: perfil cinco_agentes → se ocultan los controles stand-by (autoenvío). Sin perfil: idéntico a hoy. */
   standby?: boolean;
   sufijo?: string;
-  /** T-A4-22: cuántos avisos de viaje esperan a una persona (`null` = no se pudo contar). Opcional: sin él el enlace va sin número. */
-  avisosPendientes?: Promise<number | null>;
-  ahoraMs: number;
-  /** flota_admin y encargado deciden por los clientes; el resto solo mira. */
-  puedeDecidir: boolean;
   /** Solo el dueño configura, autoriza contactos y ejerce ARCO. */
   puedeAdministrar: boolean;
   acciones: AccionesVigia; tr?: TrAgentes;
 }) {
   const { t: tx } = tr;
   return (
-    <MarcoPagina titulo={tx('vigia.vista.servicio_al_cliente')} apoyo={tx('vigia.vista.atiende_a_los_clientes_de')}>
-      {/* La navegación entre las secciones del agente son las pestañas del marco; aquí solo queda el aviso con número cuando algo espera. */}
-      <Suspense fallback={null}><AvisosPorRevisar sufijo={sufijo} pendientes={avisosPendientes} /></Suspense>
-      <Bloque mensaje={tx('vigia.vista.no_se_pudo_leer_el')} esqueleto={<EsqCifrasV2 n={4} />}>
-        <BloqueEstadoYKpis datos={datos} ahoraMs={ahoraMs} />
+    <PantallaAgente pestanas={pestanas} titulo={tx('vigia.vista.servicio_al_cliente')} apoyo={tx('ag.vg.ajustes_apoyo')}
+      acciones={<BotonEnlace tamano="sm" href={`/dashboard/agentes/vigia/bandeja${sufijo}`}>{tx('ag.vg.volver_bandeja')}</BotonEnlace>}>
+      <Bloque mensaje={tx('vigia.vista.no_se_pudo_leer_la_2')} esqueleto={<EsqBloque />}>
+        <BloqueConfiguracion datos={datos} puedeAdministrar={puedeAdministrar} acciones={acciones} standby={standby} />
       </Bloque>
-
-      {/* Las cuatro tarjetas de atención diaria: si TODAS están vacías se dicen una sola vez en una caja punteada (Rovaq: un solo `ac-vacio`),
-          no cuatro tarjetas altas con el mismo vacío. Si alguna tiene datos, cada una conserva su tarjeta. */}
-      <Bloque mensaje={tx('vigia.vista.no_se_pudo_leer_la')} esqueleto={<EsqTablaV2 />}>
-        <BloqueActividad datos={datos} ahoraMs={ahoraMs} puedeDecidir={puedeDecidir} acciones={acciones} standby={standby} />
+      <Bloque mensaje={tx('vigia.vista.no_se_pudieron_leer_los_2')} esqueleto={<EsqBloque />}>
+        <BloqueContactos datos={datos} puedeAdministrar={puedeAdministrar} acciones={acciones} />
       </Bloque>
-
-      {/* A quién avisa, correos de respaldo, clientes autorizados y límites: se configuran una vez, así que van plegados y la página no pasa
-          de dos pantallas de lo que se atiende cada día. Todo sigue en la página (no se quita nada, solo se pliega). */}
-      <Disclosure titulo={tx('f26d2.vigia.avisos_y_limites')} resumen={tx('f26d2.vigia.avisos_y_limites_resumen')}>
-        <div className="rv-vg__pila">
-          {/* El formulario de Configuración y SLA (≈900 px) vive aquí, no en una fila 6/6 con la bitácora: se llena una vez y no deja huecos. */}
-          <Bloque mensaje={tx('vigia.vista.no_se_pudo_leer_la_2')} esqueleto={<EsqTablaV2 />}>
-            <BloqueConfiguracion datos={datos} puedeAdministrar={puedeAdministrar} acciones={acciones} standby={standby} />
-          </Bloque>
-
-          <Bloque mensaje={tx('vigia.vista.no_se_pudo_leer_la_4')} esqueleto={<EsqTablaV2 />}>
-            <BloqueDirectores datos={datos} puedeAdministrar={puedeAdministrar} acciones={acciones} />
-          </Bloque>
-
-          <Bloque mensaje={tx('vigia.vista.no_se_pudo_leer_la_5')} esqueleto={<EsqTablaV2 />}>
-            <BloqueServicio datos={datos} puedeAdministrar={puedeAdministrar} acciones={acciones} />
-          </Bloque>
-
-          <Bloque mensaje={tx('vigia.vista.no_se_pudieron_leer_los')} esqueleto={<EsqTablaV2 />}>
-            <BloqueCorreos datos={datos} />
-          </Bloque>
-
-          <Bloque mensaje={tx('vigia.vista.no_se_pudieron_leer_los_2')} esqueleto={<EsqTablaV2 />}>
-            <BloqueContactos datos={datos} puedeAdministrar={puedeAdministrar} acciones={acciones} />
-          </Bloque>
-
-          <Tarjeta titulo={tx('vigia.vista.los_limites_del_vigia')} info="vigia.limites">
-            <ul className="rv-vg__bullets">
-              <li>{tx('vigia.vista.solo_contesta_a_clientes_que')}</li>
-              <li>{tx('vigia.vista.cada_cifra_de_una_respuesta')}</li>
-              <li>{tx('vigia.vista.un_cliente_jamas_ve_datos')}</li>
-              <li>{tx('vigia.vista.fuera_de_las_24_h')}</li>
-              <li>{tx('vigia.vista.baja_corta_los_mensajes_de')}</li>
-            </ul>
-          </Tarjeta>
-        </div>
-      </Disclosure>
-    </MarcoPagina>
+      <Bloque mensaje={tx('vigia.vista.no_se_pudo_leer_la_4')} esqueleto={<EsqBloque />}>
+        <BloqueDirectores datos={datos} puedeAdministrar={puedeAdministrar} acciones={acciones} />
+      </Bloque>
+      <Bloque mensaje={tx('vigia.vista.no_se_pudo_leer_la_5')} esqueleto={<EsqBloque />}>
+        <BloqueServicio datos={datos} puedeAdministrar={puedeAdministrar} acciones={acciones} />
+      </Bloque>
+      <Bloque mensaje={tx('vigia.vista.no_se_pudieron_leer_los')} esqueleto={<EsqBloque />}>
+        <BloqueCorreos datos={datos} />
+      </Bloque>
+      <Bloque mensaje={tx('vigia.vista.no_se_pudo_leer_la')} esqueleto={<EsqBloque />}>
+        <BloqueBitacora datos={datos} />
+      </Bloque>
+    </PantallaAgente>
   );
 }
 
@@ -182,193 +93,18 @@ function Chip({ children, tono }: { children: React.ReactNode; tono?: 'warn' | '
   return <ChipV2 tono={tono ?? 'neutral'} tamano="estado">{children}</ChipV2>;
 }
 
-export async function BloqueEstadoYKpis({ datos: p, ahoraMs }: { datos: Promise<DatosTablero>; ahoraMs: number }) {
-  const tr = await getT('agentes');
+/** Lo que hay que saber antes de aprobar una respuesta: intención, riesgo, señales raras y el archivo que saldría con ella. */
+export function SenalesBorrador({ m, standby, tr }: { m: DatosTablero['pendientes'][number]; standby: boolean; tr: TrAgentes }) {
   const { t: tx } = tr;
-  const d = await p;
-  const sla = d.config.slaRespuestaMin;
-  const vencidas = d.conversaciones.filter((c) => c.sinRespuestaDesde && minutosDeEspera(c.sinRespuestaDesde, ahoraMs) >= sla).length;
-  const molestasOEscaladas = d.conversaciones.filter((c) => c.molestiaNivel >= 2 || c.escalamientoNivel > 0).length;
   return (
-    <div className="rv-vg__pila rv-ag-sin-filete">
-      {!d.config.habilitado && (
-        <AvisoCompacto tono="warn" resumen={<>{tx('vigia.vista.el_vigia_esta_apagado_para')}{' '}<a href="#vg-config" className="rv-vg__enlace">{tx('f26d2.vigia.ir_a_configuracion')}</a></>} />
-      )}
-      <TiraCifras sello={selloHoyTr(tr, tx('vigia.vista.sello_avisos_de_viaje'))} items={([
-        { etiqueta: tx('vigia.vista.conversaciones_activas'), info: 'vigia.conversaciones_activas', valor: numero(d.conversaciones.length), nota: tx('vigia.vista.clientes_con_un_hilo_abierto') },
-        { etiqueta: tx('vigia.vista.por_aprobar'), info: 'vigia.por_aprobar', valor: numero(d.pendientes.length), nota: tx('vigia.vista.respuestas_que_esperan_tu_toque'), tono: d.pendientes.length > 0 ? 'warn' : undefined },
-        { etiqueta: tx('vigia.vista.sin_respuesta_sla_min', { sla: numero(sla) }), info: 'vigia.sin_respuesta', valor: numero(vencidas), nota: tx('vigia.vista.esperan_mas_de_lo_permitido'), tono: vencidas > 0 ? 'bad' : undefined },
-        { etiqueta: tx('vigia.vista.molestos_o_escalados'), info: 'vigia.molestos_escalados', valor: numero(molestasOEscaladas), nota: tx('vigia.vista.requieren_a_una_persona'), tono: molestasOEscaladas > 0 ? 'bad' : undefined },
-      ])} />
-      {d.respuesta.muestra > 0 && (
-        <p className="rv-vg__nota">
-          {tx('vigia.vista.tiempo_de_primera_respuesta', { v0: ' ', v1: tx('vigia.vista.mediana_y_promedio_medido_sobre', { v0: duracion(d.respuesta.medianaMin ?? 0), v1: duracion(d.respuesta.promedioMin ?? 0), muestra: numero(d.respuesta.muestra) }) })}
-        </p>
-      )}
+    <div className="row">
+      {m.intencion && <Chip>{NOMBRE_INTENCION(tx)[m.intencion] ?? m.intencion}</Chip>}
+      {m.riesgo && <Chip tono={m.riesgo === 'alto' ? 'bad' : m.riesgo === 'medio' ? 'warn' : 'ok'}>{tx('vigia.vista.riesgo', { riesgo: m.riesgo })}</Chip>}
+      {m.senales.includes('inyeccion') && <Chip tono="bad">{tx('vigia.vista.mensaje_con_instrucciones_raras')}</Chip>}
+      {m.senales.includes('folio_ajeno') && <Chip tono="warn">{tx('vigia.vista.pregunto_por_un_folio_que')}</Chip>}
+      {!standby && m.adjuntos.length > 0 && <Chip>{tx('vigia.vista.adjuntara', { v0: m.adjuntos.join(', ') })}</Chip>}
+      <span className="muted sm ag-fin">{fechaHoraMx(m.creadoEn, tr.idioma)}</span>
     </div>
-  );
-}
-
-/** ¿Están vacías las cuatro tarjetas de atención diaria? PURA: la misma condición que usa cada bloque para pintar su vacío. */
-export function actividadVacia(d: Pick<DatosTablero, 'pendientes' | 'conversaciones' | 'fallidos' | 'eventos'>, slaMin: number, ahoraMs: number): boolean {
-  const sinExcepciones = d.fallidos.length === 0 && !d.conversaciones.some((c) => motivosDeExcepcion(c, slaMin, ahoraMs).length > 0);
-  return d.pendientes.length === 0 && sinExcepciones && d.conversaciones.length === 0 && d.eventos.length === 0;
-}
-
-export async function BloqueActividad({ datos: p, ahoraMs, puedeDecidir, acciones, standby = false }: { datos: Promise<DatosTablero>; ahoraMs: number; puedeDecidir: boolean; acciones: AccionesVigia; standby?: boolean }) {
-  const tr = await getT('agentes');
-  const { t: tx } = tr;
-  const d = await p;
-  if (actividadVacia(d, d.config.slaRespuestaMin, ahoraMs)) {
-    return (
-      <Tarjeta titulo={tx('f26d4.vigia.atencion_del_dia')} info="vigia.cola_aprobacion">
-        <VacioAgente icono={Inbox} titulo={tx('f26d4.vigia.sin_nada_que_atender')}>
-          {tx('f26d4.vigia.sin_nada_que_atender_detalle')}{d.respuesta.muestra === 0 ? ` ${tx('f26d4.vigia.sin_tiempo_de_respuesta')}` : ''}
-        </VacioAgente>
-      </Tarjeta>
-    );
-  }
-  return (
-    <>
-      <BloqueAprobacion datos={p} puedeDecidir={puedeDecidir} acciones={acciones} standby={standby} />
-      <BloqueExcepciones datos={p} ahoraMs={ahoraMs} puedeDecidir={puedeDecidir} acciones={acciones} />
-      <BloqueConversaciones datos={p} ahoraMs={ahoraMs} puedeDecidir={puedeDecidir} acciones={acciones} />
-      <BloqueBitacora datos={p} />
-    </>
-  );
-}
-
-export async function BloqueAprobacion({ datos: p, puedeDecidir, acciones, standby = false }: { datos: Promise<DatosTablero>; puedeDecidir: boolean; acciones: AccionesVigia; standby?: boolean }) {
-  const tr = await getT('agentes');
-  const { t: tx } = tr;
-  const d = await p;
-  return (
-    <Tarjeta titulo={tx('vigia.vista.cola_de_aprobacion')} info="vigia.cola_aprobacion">
-      {d.pendientes.length === 0 ? (
-        <VacioAgente icono={Inbox} titulo={tx('vigia.vista.nada_por_aprobar')}>{tx('vigia.vista.nada_por_aprobar_cada_respuesta')}</VacioAgente>
-      ) : (
-      <div className="rv-vg__pila">
-        <p className="rv-vg__nota">
-          {tx('vigia.vista.las_respuestas_que_redacto_el')}
-        </p>
-        {d.pendientes.map((m) => (
-          <article key={m.id} className="rv-vg__bloque">
-            <div className="rv-vg__linea">
-              <strong>{m.clienteNombre ?? tx('vigia.vista.cliente')}</strong>
-              {m.intencion && <Chip>{NOMBRE_INTENCION(tx)[m.intencion] ?? m.intencion}</Chip>}
-              {m.riesgo && <Chip tono={m.riesgo === 'alto' ? 'bad' : m.riesgo === 'medio' ? 'warn' : 'ok'}>{tx('vigia.vista.riesgo', { riesgo: m.riesgo })}</Chip>}
-              {m.senales.includes('inyeccion') && <Chip tono="bad">{tx('vigia.vista.mensaje_con_instrucciones_raras')}</Chip>}
-              {m.senales.includes('folio_ajeno') && <Chip tono="warn">{tx('vigia.vista.pregunto_por_un_folio_que')}</Chip>}
-              {!standby && m.adjuntos.length > 0 && <Chip>{tx('vigia.vista.adjuntara', { v0: m.adjuntos.join(', ') })}</Chip>}
-              <span className="rv-vg__micro rv-vg__fin">{fechaHoraMx(m.creadoEn, tr.idioma)}</span>
-            </div>
-            <blockquote className="rv-vg__cita">
-              {m.mensajeCliente ?? tx('vigia.vista.archivo_o_mensaje_sin_texto')}
-            </blockquote>
-            {puedeDecidir
-              ? <FormaBorrador accion={acciones.decidir} id={m.id} texto={m.borrador} />
-              : <p className="rv-vg__nota rv-vg__texto-libre">{m.borrador}</p>}
-          </article>
-        ))}
-      </div>
-      )}
-    </Tarjeta>
-  );
-}
-
-export async function BloqueExcepciones({ datos: p, ahoraMs, puedeDecidir, acciones }: {
-  datos: Promise<DatosTablero>; ahoraMs: number; puedeDecidir: boolean; acciones: AccionesVigia;
-}) {
-  const tr = await getT('agentes');
-  const { t: tx } = tr;
-  const d = await p;
-  const filas = ordenarPorPrioridad(d.conversaciones, ahoraMs)
-    .map((c) => ({ c, motivos: motivosDeExcepcion(c, d.config.slaRespuestaMin, ahoraMs, tr) }))
-    .filter((x) => x.motivos.length > 0);
-  const vacio = filas.length === 0 && d.fallidos.length === 0;
-  return (
-    <Tarjeta titulo={tx('vigia.vista.excepciones')} info="vigia.excepciones">
-      {vacio ? (
-        <VacioAgente icono={Flame} titulo={tx('vigia.vista.sin_excepciones')}>{tx('vigia.vista.sin_excepciones_nadie_espera_de')}</VacioAgente>
-      ) : (
-      <div className="rv-vg__pila">
-        <p className="rv-vg__nota">
-          {tx('vigia.vista.clientes_molestos_sin_respuesta_pasa')}
-        </p>
-        <ul className="rv-vg__lista">
-          {filas.map(({ c, motivos }) => (
-            <li key={c.id} className="rv-vg__linea rv-vg__nota">
-              <strong>{c.clienteNombre ?? tx('vigia.vista.cliente')}</strong>
-              <span>{c.contactoNombre ?? ''}</span>
-              {motivos.map((m) => <Chip key={m} tono="bad">{m}</Chip>)}
-              {c.atendida && <Chip tono="ok">{tx('vigia.vista.atendida')}</Chip>}
-              {puedeDecidir && c.control === 'agente' && (
-                <span className="rv-vg__fin"><BotonConversacion accion={acciones.conversacion} id={c.id} que="tomar" etiqueta={tx('vigia.vista.yo_me_encargo')} /></span>
-              )}
-            </li>
-          ))}
-          {d.fallidos.map((f) => (
-            <li key={f.id} className="rv-vg__linea rv-vg__nota">
-              <strong>{f.clienteNombre ?? tx('vigia.vista.cliente')}</strong>
-              <Chip tono="warn">{tx('vigia.vista.fallo_un_envio')}</Chip>
-              <span>{f.error ?? tx('vigia.vista.sin_detalle')}</span>
-              <span className="rv-vg__micro rv-vg__fin">{fechaHoraMx(f.creadoEn, tr.idioma)}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      )}
-    </Tarjeta>
-  );
-}
-
-export async function BloqueConversaciones({ datos: p, ahoraMs, puedeDecidir, acciones }: {
-  datos: Promise<DatosTablero>; ahoraMs: number; puedeDecidir: boolean; acciones: AccionesVigia;
-}) {
-  const tr = await getT('agentes');
-  const { t: tx } = tr;
-  const d = await p;
-  return (
-    <Tarjeta titulo={tx('vigia.vista.conversaciones_activas')} info="vigia.conversaciones">
-      {d.conversaciones.length === 0 ? (
-        <VacioAgente icono={Hand} titulo={tx('vigia.vista.sin_hilos_abiertos')}>{tx('vigia.vista.ningun_cliente_tiene_un_hilo')}</VacioAgente>
-      ) : (
-      <div className="rv-vg__pila">
-        <p className="rv-vg__nota">
-          {tx('vigia.vista.al_tomar_un_hilo_el')}
-        </p>
-        {ordenarPorPrioridad(d.conversaciones, ahoraMs).map((c) => {
-          const espera = minutosDeEspera(c.sinRespuestaDesde, ahoraMs);
-          return (
-            <article key={c.id} className="rv-vg__bloque">
-              <div className="rv-vg__linea">
-                <strong>{c.clienteNombre ?? tx('vigia.vista.cliente')}</strong>
-                <span className="rv-vg__muted">{c.contactoNombre ?? ''}</span>
-                {(c.prioridad ?? 0) >= 2 && <Chip tono="bad">{tx('vigia.vista.prioridad_alta')}</Chip>}
-                <Chip tono={c.control === 'humano' ? 'ok' : undefined}>{c.control === 'humano' ? tx('vigia.vista.lo_lleva_una_persona') : tx('vigia.vista.lo_lleva_el_vigia')}</Chip>
-                {c.sinRespuestaDesde
-                  ? <Chip tono={espera >= d.config.slaRespuestaMin ? 'bad' : 'warn'}>{tx('vigia.vista.espera', { espera: duracion(espera) })}</Chip>
-                  : <Chip tono="ok">{tx('vigia.vista.al_dia')}</Chip>}
-                {c.molestiaNivel >= 2 && <Chip tono="bad">{c.molestiaNivel >= 3 ? tx('vigia.vista.muy_molesto') : tx('vigia.vista.molesto')}</Chip>}
-              </div>
-              {c.ultimoMensajeCliente && (
-                <p className="rv-vg__nota">{tx('vigia.vista.ultimo_mensaje', { ultimoMensajeCliente: c.ultimoMensajeCliente })}</p>
-              )}
-              {puedeDecidir && (
-                <div className="rv-vg__linea">
-                  {c.control === 'agente'
-                    ? <BotonConversacion accion={acciones.conversacion} id={c.id} que="tomar" etiqueta={tx('vigia.vista.yo_me_encargo')} />
-                    : <BotonConversacion accion={acciones.conversacion} id={c.id} que="devolver" etiqueta={tx('vigia.vista.devolver_al_vigia')} />}
-                  <BotonConversacion accion={acciones.conversacion} id={c.id} que="cerrar" etiqueta={tx('vigia.vista.cerrar')} />
-                </div>
-              )}
-              {puedeDecidir && c.control === 'humano' && <FormaResponder accion={acciones.conversacion} id={c.id} />}
-            </article>
-          );
-        })}
-      </div>
-      )}
-    </Tarjeta>
   );
 }
 
@@ -382,12 +118,12 @@ export async function BloqueConfiguracion({ datos: p, puedeAdministrar, acciones
       {puedeAdministrar ? (
         <FormaConfig accion={acciones.config} valores={config} standby={standby} />
       ) : (
-        <ul className="rv-vg__ul">
+        <ul className="ag-puntos">
           <li>{tx('vigia.vista.vigia', { v0: config.habilitado ? 'encendido' : 'apagado' })}</li>
           {!standby && <li>{tx('vigia.vista.modo', { v0: config.modoAprobacion === 'siempre' ? 'siempre aprobar' : 'autoenviar solo bajo riesgo ya validado' })}</li>}
           <li>{tx('vigia.vista.sla_de_respuesta_min_dueno', { slaRespuestaMin: numero(config.slaRespuestaMin), v1: numero(config.slaRespuestaMin + config.escalarNivel2Min), v2: numero(Math.min(config.slaRespuestaMin, config.slaCriticoMin)) })}</li>
           <li>{tx('vigia.vista.retencion_dias', { retencionDias: numero(config.retencionDias) })}</li>
-          <li className="rv-vg__faint">{tx('vigia.vista.solo_el_dueno_de_la')}</li>
+          <li className="muted">{tx('vigia.vista.solo_el_dueno_de_la')}</li>
         </ul>
       )}
     </Tarjeta>
@@ -404,15 +140,15 @@ export async function BloqueBitacora({ datos: p }: { datos: Promise<DatosTablero
       {eventos.length === 0 ? (
         <VacioAgente icono={History} titulo={tx('vigia.vista.aun_sin_actividad')}>{tx('vigia.vista.aun_sin_actividad_2')}</VacioAgente>
       ) : (
-      <div className="rv-vg__pila">
-        <p className="rv-vg__nota">{tx('vigia.vista.lo_ultimo_que_hizo_el')}</p>
-        <ul className="rv-vg__lista">
+      <div className="ag-pila">
+        <p className="ag-nota">{tx('vigia.vista.lo_ultimo_que_hizo_el')}</p>
+        <ul className="ag-lista">
           {eventos.map((e) => (
-            <li key={e.id} className="rv-vg__linea rv-vg__nota">
+            <li key={e.id} className="row ag-nota">
               <Icono icono={Clock} tam={14} />
               <div>
                 <span>{NOMBRE_EVENTO(tx)[e.tipo] ?? e.tipo}{e.nivel ? tx('vigia.vista.nivel_n', { nivel: e.nivel }) : ''}</span>
-                <span className="rv-vg__micro rv-vg__bloquear">{fechaHoraMx(e.creadoEn, tr.idioma)}</span>
+                <span className="ag-micro ag-sub">{fechaHoraMx(e.creadoEn, tr.idioma)}</span>
               </div>
             </li>
           ))}
@@ -429,21 +165,21 @@ export async function BloqueContactos({ datos: p, puedeAdministrar, acciones }: 
   const d = await p;
   return (
     <Tarjeta titulo={tx('vigia.vista.clientes_autorizados')} info="vigia.clientes_autorizados">
-      <div className="rv-vg__pila">
-        <p className="rv-vg__nota">
+      <div className="ag-pila">
+        <p className="ag-nota">
           {tx('vigia.vista.solo_estos_numeros_reciben_atencion')}
         </p>
         {d.contactos.length === 0 ? (
-          <p className="rv-vg__nota">{tx('vigia.vista.todavia_no_autorizas_a_ningun')}</p>
+          <p className="ag-nota">{tx('vigia.vista.todavia_no_autorizas_a_ningun')}</p>
         ) : (
-          <ul className="rv-vg__lista">
+          <ul className="ag-lista">
             {d.contactos.map((c) => (
-              <li key={c.id} className="rv-vg__linea rv-vg__nota">
+              <li key={c.id} className="row ag-nota">
                 <strong>{c.clienteNombre ?? tx('vigia.vista.cliente')}</strong>
                 <span>{c.nombre ?? tx('vigia.vista.sin_nombre')} · …{c.telefonoTerminacion}</span>
                 <Chip tono={c.estado === 'activo' ? 'ok' : 'warn'}>{c.estado === 'activo' ? tx('vigia.vista.activo') : tx('vigia.vista.dado_de_baja')}</Chip>
-                {c.consentimientoEn && <span className="rv-vg__micro">{tx('vigia.vista.consentimiento', { consentimientoEn: fechaHoraMx(c.consentimientoEn, tr.idioma) })}</span>}
-                {puedeAdministrar && <span className="rv-vg__fin"><AccionesContacto accion={acciones.contacto} id={c.id} activo={c.estado === 'activo'} /></span>}
+                {c.consentimientoEn && <span className="ag-micro">{tx('vigia.vista.consentimiento', { consentimientoEn: fechaHoraMx(c.consentimientoEn, tr.idioma) })}</span>}
+                {puedeAdministrar && <span className="ag-fin"><AccionesContacto accion={acciones.contacto} id={c.id} activo={c.estado === 'activo'} /></span>}
               </li>
             ))}
           </ul>
@@ -451,11 +187,11 @@ export async function BloqueContactos({ datos: p, puedeAdministrar, acciones }: 
         {puedeAdministrar ? (
           <Disclosure titulo={tx('vigia.vista.autorizar_a_un_cliente')} variante="linea" abierto={d.contactos.length === 0}>
             {d.clientes.length === 0
-              ? <p className="rv-vg__nota">{tx('vigia.vista.primero_da_de_alta_al')}</p>
+              ? <p className="ag-nota">{tx('vigia.vista.primero_da_de_alta_al')}</p>
               : <FormaAlta accion={acciones.alta} clientes={d.clientes} gerentes={d.gerentes} />}
           </Disclosure>
         ) : (
-          <p className="rv-vg__micro">{tx('vigia.vista.solo_el_dueno_de_la_2')}</p>
+          <p className="ag-micro">{tx('vigia.vista.solo_el_dueno_de_la_2')}</p>
         )}
       </div>
     </Tarjeta>
@@ -471,8 +207,8 @@ export async function BloqueDirectores({ datos: p, puedeAdministrar, acciones }:
   const d = await p;
   return (
     <Tarjeta titulo={tx('vigia.vista.a_quien_avisa_el_vigia')} info="vigia.directores">
-      <div className="rv-vg__pila">
-        <p className="rv-vg__nota">
+      <div className="ag-pila">
+        <p className="ag-nota">
           {tx('vigia.vista.cuando_un_cliente_espera_de', { v0: ' ', v1: d.config.respaldoCorreo
             ? tx('vigia.vista.el_respaldo_por_correo_esta')
             : tx('vigia.vista.el_respaldo_por_correo_esta_2'), v2: ' ' })}
@@ -480,23 +216,23 @@ export async function BloqueDirectores({ datos: p, puedeAdministrar, acciones }:
         {[1, 2].map((nivel) => {
           const lista = (d.directores ?? []).filter((x) => x.nivel === nivel);
           return (
-            <div key={nivel} className="rv-vg__pila--s">
-              <p className="rv-vg__rotulo">{NOMBRE_NIVEL(tx)[nivel]}</p>
+            <div key={nivel} className="ag-pila--s">
+              <p className="ag-rotulo">{NOMBRE_NIVEL(tx)[nivel]}</p>
               {lista.length === 0 ? (
-                <p className="rv-vg__nota">{tx('vigia.vista.nadie_en_la_lista_se')}</p>
+                <p className="ag-nota">{tx('vigia.vista.nadie_en_la_lista_se')}</p>
               ) : (
-                <ul className="rv-vg__lista">
+                <ul className="ag-lista">
                   {lista.map((x) => (
-                    <li key={x.id} className="rv-vg__bloque">
+                    <li key={x.id} className="ag-bloque">
                       {!d.config.respaldoCorreo && !x.telefono && x.correo && (
-                        <p role="alert" className="rv-vg__nota" data-tono="bad">
+                        <p role="alert" className="ag-nota" data-tono="bad">
                           {tx('vigia.vista.solo_tiene_correo_y_el', { nombre: x.nombre })}
                         </p>
                       )}
                       {puedeAdministrar ? (
                         <FormaDirector accion={acciones.director} director={x} />
                       ) : (
-                        <div className="rv-vg__linea">
+                        <div className="row">
                           <strong>{x.nombre}</strong>
                           {x.telefono && <Chip>{tx('vigia.vista.whatsapp', { v0: x.telefono.slice(-4) })}</Chip>}
                           {x.correo && <Chip>{tx('vigia.vista.correo')}</Chip>}
@@ -514,7 +250,7 @@ export async function BloqueDirectores({ datos: p, puedeAdministrar, acciones }:
             <FormaDirector accion={acciones.director} />
           </Disclosure>
         ) : (
-          <p className="rv-vg__micro">{tx('vigia.vista.solo_el_dueno_de_la_3')}</p>
+          <p className="ag-micro">{tx('vigia.vista.solo_el_dueno_de_la_3')}</p>
         )}
       </div>
     </Tarjeta>
@@ -534,20 +270,20 @@ export async function BloqueServicio({ datos: p, puedeAdministrar, acciones }: {
   const accion = acciones.servicio;
   return (
     <Tarjeta titulo={tx('vigia.vista.a_quien_avisa_cuando_no')} info="vigia.servicio">
-      <div className="rv-vg__pila">
-        <p className="rv-vg__nota">
+      <div className="ag-pila">
+        <p className="ag-nota">
           {tx('vigia.vista.cuando_un_cliente_pregunta_algo', { v0: ' ' })}
         </p>
         {lista.length === 0 ? (
-          <p className="rv-vg__nota">{tx('vigia.vista.nadie_en_la_lista_se')}</p>
+          <p className="ag-nota">{tx('vigia.vista.nadie_en_la_lista_se')}</p>
         ) : (
-          <ul className="rv-vg__lista">
+          <ul className="ag-lista">
             {lista.map((x) => (
-              <li key={x.id} className="rv-vg__bloque">
+              <li key={x.id} className="ag-bloque">
                 {puedeAdministrar && accion ? (
                   <FormaServicio accion={accion} contacto={x} clientes={d.clientes} />
                 ) : (
-                  <div className="rv-vg__linea">
+                  <div className="row">
                     <strong>{x.nombre}</strong>
                     <Chip>{x.clienteId ? (nombreCliente.get(x.clienteId) ?? tx('vigia.vista.un_cliente')) : tx('vigia.vista.todos_los_clientes')}</Chip>
                     {x.telefono && <Chip>{tx('vigia.vista.whatsapp', { v0: x.telefono.slice(-4) })}</Chip>}
@@ -564,7 +300,7 @@ export async function BloqueServicio({ datos: p, puedeAdministrar, acciones }: {
             <FormaServicio accion={accion} clientes={d.clientes} />
           </Disclosure>
         ) : (
-          <p className="rv-vg__micro">{tx('vigia.vista.solo_el_dueno_de_la_3')}</p>
+          <p className="ag-micro">{tx('vigia.vista.solo_el_dueno_de_la_3')}</p>
         )}
       </div>
     </Tarjeta>
@@ -581,16 +317,16 @@ export async function BloqueCorreos({ datos: p }: { datos: Promise<DatosTablero>
       {correos.length === 0 ? (
         <VacioAgente icono={Mail} titulo={tx('vigia.vista.ningun_aviso_por_correo')}>{tx('vigia.vista.ningun_aviso_ha_necesitado_el')}</VacioAgente>
       ) : (
-      <div className="rv-vg__pila">
-        <p className="rv-vg__nota">
+      <div className="ag-pila">
+        <p className="ag-nota">
           {tx('vigia.vista.los_ultimos_avisos_que_se')}
         </p>
-        <ul className="rv-vg__lista">
+        <ul className="ag-lista">
           {correos.map((c) => (
-            <li key={c.id} className="rv-vg__linea rv-vg__nota">
+            <li key={c.id} className="row ag-nota">
               <Chip tono={c.estado === 'enviado' ? 'ok' : c.estado === 'enviando' ? undefined : 'bad'}>{TEXTO_ESTADO_CORREO(tx)[c.estado] ?? c.estado}</Chip>
               <span>{tx('vigia.vista.nivel', { nivel: c.nivel })}</span>
-              <span className="rv-vg__micro rv-vg__fin">{fechaHoraMx(c.creadoEn, tr.idioma)}</span>
+              <span className="ag-micro ag-fin">{fechaHoraMx(c.creadoEn, tr.idioma)}</span>
             </li>
           ))}
         </ul>
@@ -600,36 +336,3 @@ export async function BloqueCorreos({ datos: p }: { datos: Promise<DatosTablero>
   );
 }
 
-/**
- * T-A4-41: insights del agente. Cada tarjeta dice qué pasó, qué significa y qué hacer, con su fuente; el ahorro de tiempo sale
- * siempre rotulado como supuesto (no hay línea base real, B13) y nunca como porcentaje.
- */
-export async function BloqueInsights({ datos: p }: { datos: Promise<InsightsEntrada> }) {
-  const tr = await getT('agentes');
-  const { t: tx } = tr;
-  const tarjetas = tarjetasInsights(await p);
-  return (
-    <Tarjeta titulo={tx('vigia.vista.resultados_del_agente')} info="vigia.resultados">
-      <div className="rv-vg__pila">
-        <p className="rv-vg__nota">
-          {tx('vigia.vista.cada_numero_dice_de_donde')}
-        </p>
-        <div className="rv-vg__tarjetas">
-          {tarjetas.map((t) => (
-            <article key={t.id} className="rv-vg__tarjeta" data-tarjeta={t.id}>
-              <p className="rv-vg__rotulo">{t.titulo}</p>
-              <div className="rv-vg__cifra rv-ag-num">{t.valor}</div>
-              {t.rotulo && <div><Chip tono="warn">{t.rotulo}</Chip></div>}
-              <dl className="rv-vg__pila--s">
-                <div><dt className="rv-vg__medio">{tx('vigia.vista.que_paso')} </dt><dd className="rv-vg__nota">{t.quePaso}</dd></div>
-                <div><dt className="rv-vg__medio">{tx('vigia.vista.que_significa')} </dt><dd className="rv-vg__nota">{t.queSignifica}</dd></div>
-                <div><dt className="rv-vg__medio">{tx('vigia.vista.que_hacer')} </dt><dd className="rv-vg__nota">{t.queHacer}</dd></div>
-              </dl>
-              <p className="rv-vg__micro">{tx('vigia.vista.fuente', { fuente: t.fuente })}</p>
-            </article>
-          ))}
-        </div>
-      </div>
-    </Tarjeta>
-  );
-}

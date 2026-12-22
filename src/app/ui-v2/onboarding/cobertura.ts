@@ -1,5 +1,5 @@
 import { hrefsConPestanas, menuPorPerfil } from '@/app/dashboard/shell/menu-por-perfil';
-import { TODAS_LAS_RUTAS } from '@/app/dashboard/rutas';
+import { FUERA_DEL_MENU_CLIENTE, TODAS_LAS_RUTAS } from '@/app/dashboard/rutas';
 import { areaDeRuta, esRolNomina, puedeVerArea, puedeVerRuta, rutasConocidas, rutaPermitidaEnPerfil, type PerfilTenant } from '@/lib/auth/visibilidad';
 import { RETIRADAS_DEL_CLIENTE, MOTIVO_RETIRADA_CLIENTE } from '@/lib/auth/retiradas_cliente';
 import { PANTALLAS } from './pantallas';
@@ -26,12 +26,15 @@ const DINAMICAS: Readonly<Record<string, (rol: string, perfil: PerfilTenant | nu
   [`${RUTA_CARTA_PORTE}/borrador/[id]`]: (rol, perfil) => puedeVerRuta(rol, '/dashboard/carta-porte', perfil),
 };
 
+const MOTIVO_FUSIONADA = 'Se fusionó con otra pantalla (rediseño del 21-dic-2026); la ruta redirige y ya no se ofrece ni se explica.';
+
 /** Rutas visibles para un rol que NO se explican a propósito, con el motivo. Cada entrada debe seguir siendo necesaria. */
 export const NO_APLICA_DECLARADO: Readonly<Record<string, string>> = {
-  '/dashboard/contador': 'Es la portada del contador; el dueño y el jefe de tráfico tienen su Resumen en /dashboard.',
-  '/dashboard/puesta-en-marcha': 'Es el asistente de las flotas con los cinco agentes; las demás usan Arranque.',
+  '/dashboard/puesta-en-marcha': 'Es el asistente de las flotas con los cinco agentes; las demás usan el Perfil de la flota.',
   // Retiradas del menú del cliente (propuesta cerrada del 21-dic-2026, §4): la ruta sigue viva por URL pero ya no se ofrece ni se explica.
   ...Object.fromEntries(RETIRADAS_DEL_CLIENTE.map((h) => [h, MOTIVO_RETIRADA_CLIENTE])),
+  // Fusionadas por el rediseño del 21-dic-2026: la ruta redirige a donde hoy vive lo suyo.
+  ...Object.fromEntries(FUERA_DEL_MENU_CLIENTE.map((h) => [h, MOTIVO_FUSIONADA])),
   // Fase 4c: el Mapa se fusionó con «En vivo». La ruta solo redirige a /dashboard/viajes-en-vivo, que es la pantalla que se explica.
   '/dashboard/mapa': 'Se fusionó con En vivo (Fase 4c); la ruta solo redirige a Viajes en vivo, que es la que se explica.',
 };

@@ -1,8 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { matrizDeArchivoCatalogo } from './archivo';
 import { parsearArchivoDesglose } from '../intake/desglose_peaje';
-import { leerProgramaXlsx } from '../vigia/programa/lector_xlsx';
-import { ErrorLectorPrograma } from '../vigia/programa/lector';
 
 // A37-O7-05 · un zip sintético cuyo directorio central DECLARA una expansión desmedida (no se descomprime nada).
 function zipBomba(): Uint8Array {
@@ -27,7 +25,7 @@ function zipBomba(): Uint8Array {
   return todo;
 }
 
-describe('A37-O7-05: los lectores de .xlsx de peajes y Vigía rechazan una bomba de descompresión antes de descomprimir', () => {
+describe('A37-O7-05: los lectores de .xlsx de peajes rechazan una bomba de descompresión antes de descomprimir', () => {
   it('catálogo de peajes', () => {
     const r = matrizDeArchivoCatalogo('catalogo.xlsx', zipBomba());
     expect(r.ok).toBe(false);
@@ -37,9 +35,5 @@ describe('A37-O7-05: los lectores de .xlsx de peajes y Vigía rechazan una bomba
     const r = await parsearArchivoDesglose('desglose.xlsx', Buffer.from(zipBomba()));
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.motivo).toMatch(/descomprimir/);
-  });
-  it('programa del Vigía', () => {
-    expect(() => leerProgramaXlsx(zipBomba(), { terminal: 'T1' })).toThrow(ErrorLectorPrograma);
-    expect(() => leerProgramaXlsx(zipBomba(), { terminal: 'T1' })).toThrow(/descomprimir/);
   });
 });

@@ -8,10 +8,8 @@ import { describe, expect, it } from 'vitest';
  * no corre. Cada uno de estos archivos arma el href de dueño con el rol.
  */
 const ARCHIVOS = [
-  'src/app/admin/consola.tsx',
   'src/app/admin/flotas/page.tsx',
   'src/app/admin/flotas/[id]/ficha.tsx',
-  'src/app/admin/command-palette.tsx',
   'src/app/admin/corridas/[id]/page.tsx',
 ];
 

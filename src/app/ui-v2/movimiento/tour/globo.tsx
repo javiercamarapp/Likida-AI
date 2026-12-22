@@ -1,7 +1,7 @@
 import { ArrowRight, MoveRight } from 'lucide-react';
 import type { Ref } from 'react';
-import { Boton, BotonEnlace } from '../../componentes/boton';
-import { Chip } from '../../componentes/chip';
+import Link from 'next/link';
+import { Boton } from '@/app/ui-proto/piezas';
 import { CheckDibujado } from './check-dibujado';
 import { Ilustracion } from './ilustraciones';
 import type { Instantanea } from './tipos';
@@ -39,7 +39,7 @@ export function EstadoDelPaso({ snap, onDeclarar }: { snap: Instantanea; onDecla
   const hecho = e.estado === 'hecho';
   return (
     <div className="rv-onb__estado" role="status" data-estado={e.estado}>
-      {paso.tipo === 'practicar' ? <Chip>{t('ui.estado.muestra')}</Chip> : null}
+      {paso.tipo === 'practicar' ? <span className="badge b-gris">{t('ui.estado.muestra')}</span> : null}
       {e.estado === 'leyendo' ? <span>{t('ui.estado.comprobando')}</span> : null}
       {e.estado === 'esperando' ? <span>{t('ui.estado.esperando')}</span> : null}
       {hecho ? <span className="rv-onb__hecho"><CheckDibujado tamano={16} /> {t(e.evidencia === 'confirmado' ? 'ui.estado.hecho_confirmado' : 'ui.estado.hecho')}</span> : null}
@@ -85,7 +85,7 @@ export function GloboTour({ snap, lado = 'der', centrada = false, refGlobo, onSi
       data-reducido={snap.reducirMovimiento || undefined}
       tabIndex={-1}
     >
-      <div className="rv-sr" aria-live="polite">{t('ui.globo.anuncio', { n, total, titulo: paso.titulo })}</div>
+      <div className="sr" aria-live="polite">{t('ui.globo.anuncio', { n, total, titulo: paso.titulo })}</div>
       <div className="rv-onb__marco" aria-hidden="true"><Ilustracion nombre={paso.ilu} /></div>
 
       <div className="rv-onb__cab">
@@ -124,11 +124,12 @@ export function GloboTour({ snap, lado = 'der', centrada = false, refGlobo, onSi
       ) : null}
 
       <div className="rv-onb__pie">
-        {!cierre ? <Boton variante="ghost" onClick={onSaltar}>{t('ui.globo.omitir_recorrido')}</Boton> : <span />}
+        {!cierre ? <Boton variante="g" onClick={onSaltar}>{t('ui.globo.omitir_recorrido')}</Boton> : <span />}
         <div className="rv-onb__der">
-          {!snap.esPrimero ? <Boton variante="secondary" onClick={onAtras}>{t('ui.globo.anterior')}</Boton> : null}
-          {cierre && paso.cta ? <BotonEnlace variante="secondary" href={paso.cta.ruta} onClick={onSiguiente}>{paso.cta.etiqueta}</BotonEnlace> : null}
-          <Boton variante="primary" onClick={onSiguiente} data-onb-primario icono={snap.esUltimo ? undefined : <ArrowRight width={14} height={14} aria-hidden="true" />}>
+          {!snap.esPrimero ? <Boton variante="s" onClick={onAtras}>{t('ui.globo.anterior')}</Boton> : null}
+          {cierre && paso.cta ? <Link className="btn btn-s" href={paso.cta.ruta} onClick={onSiguiente}>{paso.cta.etiqueta}</Link> : null}
+          <Boton variante="p" onClick={onSiguiente} data-onb-primario>
+            {snap.esUltimo ? null : <ArrowRight width={14} height={14} aria-hidden="true" />}
             {t(snap.esUltimo ? 'ui.globo.terminar' : esIr ? 'ui.globo.llevame' : pideHacer ? (cumplido ? 'ui.globo.continuar' : 'ui.globo.omitir_paso') : 'ui.globo.siguiente')}
           </Boton>
         </div>

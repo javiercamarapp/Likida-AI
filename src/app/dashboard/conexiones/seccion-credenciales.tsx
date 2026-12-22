@@ -1,5 +1,5 @@
 import { TriangleAlert } from 'lucide-react';
-import { Icono, Tarjeta } from '@/app/ui-v2/componentes';
+import { Icono, Tarjeta } from '@/app/dashboard/agentes/piezas';
 import './conexiones.css';
 import { fechaCorta } from '@/lib/formato';
 import { CONECTORES, conectorPorId } from '@/lib/likida/conectores/registro';

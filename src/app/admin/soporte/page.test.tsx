@@ -44,19 +44,19 @@ vi.mock('@/lib/likida/soporte', async (importar) => ({
   cambiarEstadoTicket: dobles.cambiarEstadoTicket,
 }));
 
-import { FormaConAviso } from '../ui/forma';
+import { FormaBo } from '../bo/campos';
 import SoportePage from './page';
 
-function formasConAviso(nodo: ReactNode, salida: Elemento[] = []): Elemento[] {
-  if (Array.isArray(nodo)) { for (const hijo of nodo) formasConAviso(hijo, salida); return salida; }
+function formasDeLaPagina(nodo: ReactNode, salida: Elemento[] = []): Elemento[] {
+  if (Array.isArray(nodo)) { for (const hijo of nodo) formasDeLaPagina(hijo, salida); return salida; }
   if (!isValidElement<Record<string, unknown>>(nodo)) return salida;
-  if (nodo.type === FormaConAviso) salida.push(nodo);
-  formasConAviso(nodo.props.children as ReactNode, salida);
+  if (nodo.type === FormaBo) salida.push(nodo);
+  formasDeLaPagina(nodo.props.children as ReactNode, salida);
   return salida;
 }
 function accionDelBoton(pagina: ReactNode, patron: RegExp) {
-  const forma = formasConAviso(pagina).find((f) => patron.test(String(f.props.boton)));
-  if (!forma) throw new Error(`No se encontró un FormaConAviso con botón que matchee ${patron}`);
+  const forma = formasDeLaPagina(pagina).find((f) => patron.test(String(f.props.boton)));
+  if (!forma) throw new Error(`No se encontró un FormaBo con botón que matchee ${patron}`);
   return forma.props.accion as (previo: unknown, fd: FormData) => Promise<{ ok?: string; error?: string }>;
 }
 
@@ -87,7 +87,7 @@ it('no-superadmin: requireSuperadmin ya redirige (lo prueba guard.test.ts) — a
 it('una cola caída se dice — nunca se confunde con "nadie necesita nada"', async () => {
   dobles.getTicketsCruzados.mockRejectedValueOnce(new Error('caída'));
   const pagina = await SoportePage({ searchParams: Promise.resolve({}) });
-  expect(formasConAviso(pagina)).toHaveLength(0);
+  expect(formasDeLaPagina(pagina)).toHaveLength(0);
 });
 
 it('responder: manda el userId de la SESIÓN, resuelve la flota del ticket por el form (no confía en un tenant suelto)', async () => {
@@ -185,7 +185,7 @@ it('un ticket cerrado ofrece REABRIR (y no responder): vuelve a «abierto» con 
   dobles.getTicketDelTenant.mockResolvedValue({ ...DETALLE, estado: 'cerrado' });
   dobles.getHilo.mockResolvedValue([]);
   const pagina = await SoportePage({ searchParams: Promise.resolve({ ticket: 't-1' }) });
-  expect(formasConAviso(pagina).some((f) => /^Enviar$/.test(String(f.props.boton)))).toBe(false);
+  expect(formasDeLaPagina(pagina).some((f) => /^Enviar$/.test(String(f.props.boton)))).toBe(false);
   const accion = accionDelBoton(pagina, /Reabrir el ticket/);
   dobles.cambiarEstadoTicket.mockResolvedValue({ estadoPrevio: 'cerrado', estado: 'abierto', anotado: true });
   const r = await accion(null, fd({ ticket: 't-1', estado: 'abierto' }));
@@ -195,7 +195,7 @@ it('un ticket cerrado ofrece REABRIR (y no responder): vuelve a «abierto» con 
 
 it('un ticket abierto NO ofrece reabrir; ofrece responder con nota interna que el cliente no ve', async () => {
   const pagina = await paginaConTicketAbierto();
-  expect(formasConAviso(pagina).some((f) => /Reabrir/.test(String(f.props.boton)))).toBe(false);
+  expect(formasDeLaPagina(pagina).some((f) => /Reabrir/.test(String(f.props.boton)))).toBe(false);
   const salida = await html({ ticket: 't-1' });
   expect(salida).toContain('Nota interna: el cliente NO la ve');
 });
@@ -218,12 +218,12 @@ it('la pantalla no imprime claves internas (tablas ni columnas)', async () => {
   expect(salida).not.toMatch(/vence_en|ticket_mensaje|ticket_soporte|bitacora_auditoria/);
 });
 
-it('ronda 2: una cola sin tickets conserva el esqueleto (pestañas y tira en cero real) y dice que la cola está vacía', async () => {
+it('una cola sin tickets conserva sus filtros y sus cifras en cero real y dice que la cola está vacía', async () => {
   dobles.getTicketsCruzados.mockResolvedValue([]);
   const h = await html();
   expect(h).toContain('Vista');
-  expect(h).toContain('Con SLA vencido');
-  expect(h).toMatch(/rv-tarjeta[\s\S]*La cola está vacía/);
+  expect(h).toContain('Con plazo vencido');
+  expect(h).toContain('La cola está vacía');
 });
 
 it('las pestañas filtran la cola: un ticket «esperando» no sale en Abiertos y sí en Esperando', async () => {
@@ -233,7 +233,7 @@ it('las pestañas filtran la cola: un ticket «esperando» no sale en Abiertos y
   const es = renderToStaticMarkup(await SoportePage({ searchParams: Promise.resolve({ vista: 'esperando' }) }));
   expect(ab).not.toContain('Pendiente del cliente');
   expect(es).toContain('Pendiente del cliente');
-  expect(es).toContain('Vista rápida');
+  expect(es).toContain('ticket=t-9');
 });
 
 it('Fase 4f: la frase dice los tickets abiertos y vencidos de hoy; las pestañas no repiten conteos; sin «cómo se lee» ni explicaciones largas', async () => {
@@ -241,7 +241,6 @@ it('Fase 4f: la frase dice los tickets abiertos y vencidos de hoy; las pestañas
   dobles.getTicketsCruzados.mockResolvedValue([FILA()]);
   const h = await html();
   expect(h).toContain('Hoy hay 4 tickets abiertos; 2 con el plazo vencido.');
-  expect(h).not.toContain('rv-tabs__conteo');
   expect(h).not.toContain('Qué pasa cuando vence');
   expect(h).not.toContain('El reloj cuenta contra el plazo pactado');
   expect(h).not.toContain('Pasó el plazo y siguen sin cerrarse');

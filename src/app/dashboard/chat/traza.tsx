@@ -1,9 +1,8 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Check, ChevronRight } from 'lucide-react';
 import MarcaLikida from './marca';
-import { Boton } from '../../ui-v2/componentes/boton';
+import { Icono } from '@/app/ui-proto/iconos';
 import { rotuloTool, type PasoTraza } from './respuestas';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
@@ -22,7 +21,7 @@ function ListaPasos({ pasos }: { pasos: PasoTraza[] }) {
       {pasos.map((p, i) => (
         <li key={i} className="rv-traza__paso" data-listo={p.listo}>
           <span className="rv-traza__icono" aria-hidden="true">
-            {p.listo ? <Check width={12} height={12} strokeWidth={2} /> : <span className="rv-traza__punto" />}
+            {p.listo ? <Icono nombre="check" /> : <span className="rv-traza__punto" />}
           </span>
           <span className="rv-traza__titulo">
             {rotuloTool(p.tool, t)}{p.listo ? '' : '…'}
@@ -48,10 +47,10 @@ export function TrazaViva({ fase, pasos }: { fase: string; pasos: PasoTraza[] })
         <p className="rv-traza__fase"><span key={fase} className="rv-traza__fase-texto">{fase.replace(/(…|\.\.\.)\s*$/, '')}</span><span className="rv-traza__puntos" aria-hidden="true"><i /><i /><i /></span></p>
         {pasos.length > 0 && (
           <>
-            <Boton variante="ghost" className="rv-traza__alternar" aria-expanded={abierta} aria-controls={id} onClick={() => setAbierta((v) => !v)}>
-              <ChevronRight width={12} height={12} aria-hidden="true" />
+            <button type="button" className="rv-traza__alternar" aria-expanded={abierta} aria-controls={id} onClick={() => setAbierta((v) => !v)}>
+              <Icono nombre="chev" />
               {pasos.length === 1 ? '1 paso en vivo' : `${pasos.length} pasos en vivo`}
-            </Boton>
+            </button>
             {abierta && <div id={id}><ListaPasos pasos={pasos} /></div>}
           </>
         )}
@@ -67,7 +66,7 @@ export function TrazaFinal({ pasos, ms }: { pasos: PasoTraza[]; ms?: number }) {
   const total = ms !== undefined ? ` · ${textoMs(ms)}` : '';
   return (
     <details className="rv-traza__final">
-      <summary className="rv-btn rv-btn--secondary rv-chat__resumen">{t('ch.como_llegue_a_esto')}{pasos.length === 1 ? '1 paso' : `${pasos.length} pasos`}{total})
+      <summary className="btn btn-s btn-sm rv-chat__resumen">{t('ch.como_llegue_a_esto')}{pasos.length === 1 ? '1 paso' : `${pasos.length} pasos`}{total})
       </summary>
       <ListaPasos pasos={pasos} />
       <p className="rv-chat__nota">{t('ch.los_pasos_y_los_tiempos_son')}</p>

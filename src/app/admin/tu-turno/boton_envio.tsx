@@ -1,15 +1,10 @@
 'use client';
 
 import { useFormStatus } from 'react-dom';
-import { Boton, type VarianteBoton } from '../../ui-v2/componentes/boton';
+import { Boton } from '@/app/ui-proto/piezas';
 
-/** A37-S08-03: botón de formulario que se deshabilita mientras el server action
- *  corre — un doble toque en el teléfono ya no encola dos órdenes. */
-export function BotonEnvio({ children, variante = 'secondary' }: { children: React.ReactNode; variante?: VarianteBoton }) {
+/** A37-S08-03: botón de formulario que se deshabilita mientras el server action corre — un doble toque en el teléfono ya no encola dos órdenes. */
+export function BotonEnvio({ children, variante = 's' }: { children: React.ReactNode; variante?: 'p' | 's' }) {
   const { pending } = useFormStatus();
-  return (
-    <Boton type="submit" variante={variante} tamano="sm" disabled={pending} loading={pending} aria-busy={pending}>
-      {children}
-    </Boton>
-  );
+  return <Boton type="submit" variante={variante} tam="sm" disabled={pending} aria-busy={pending}>{children}</Boton>;
 }

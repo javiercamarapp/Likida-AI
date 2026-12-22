@@ -77,7 +77,7 @@ export function crearDbFalsa(
     not(c: string, o: string, v: unknown) { this.filtros.push([c, o === 'is' ? 'nis' : o, v]); return this; }
     lt(c: string, v: unknown) { this.filtros.push([c, 'lt', v]); return this; }
     neq(c: string, v: unknown) { this.filtros.push([c, 'neq', v]); return this; }
-    /** `.or('col.is.null,col.gte.X')`: solo las formas `is.null`, `gte`, `lte`, `eq` (lo que usa el código). */
+    /** `.or('col.is.null,col.gte.X')`: solo las formas `is.null`, `gte`, `lte`, `eq`, `ilike.%x%` (lo que usa el código). */
     or(expr: string) { this.filtros.push([expr, 'or', null]); return this; }
     order(c: string, o?: { ascending?: boolean }) { this.orden.push([c, o?.ascending !== false]); return this; }
     range(d: number, h: number) { this.desde = d; this.hasta = h; return this; }
@@ -96,6 +96,7 @@ export function crearDbFalsa(
             if (y === null || y === undefined) return false;
             if (op === 'gte') return (y as string) >= val;
             if (op === 'lte') return (y as string) <= val;
+            if (op === 'ilike') return String(y).toLowerCase().includes(val.replaceAll('%', '').toLowerCase());
             return op === 'eq' && String(y) === val;
           });
         }

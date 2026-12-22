@@ -36,20 +36,20 @@ it('R9: cabecera con KPIs reales, tarjetas de altura uniforme, imagen con marco 
     <VistaTuTurno bus={conPiezas} escalaciones={vacio} envios={[]} prs={{ estado: 'sin_token' } as never} ahora={0}
       sesionNombre="x" accionPieza={async () => {}} accionOrden={async () => {}} />,
   );
-  // KPIs: cifras reales de lo que vive aquí; PRs sin token es «—» (no un cero) y lo dice UNA sola vez.
-  expect(html).toContain('Piezas para tu tap');
+  // KPIs: cifras reales de lo que vive aquí; PRs sin token es «sin dato» (no un cero) y lo dice UNA sola vez.
+  expect(html).toContain('Por aprobar');
   expect(html).toContain('Cambios por aprobar');
   expect(html).toContain('Rutinas con falla');
   expect((html.match(/Falta conectar GitHub/g) ?? []).length).toBe(1);
   expect(html).not.toContain('Sin ese acceso no se pueden ver');
-  // Las dos tarjetas tienen la misma caja de imagen (con o sin imagen; el 16:9 vive en bandeja.css, no en style=).
-  expect((html.match(/class="bj-pieza__marco"/g) ?? []).length).toBe(2);
+  // Las dos tarjetas tienen la misma caja de imagen (con o sin imagen; el 16:9 vive en tu-turno.css, no en style=).
+  expect((html.match(/class="tt-pieza__marco"/g) ?? []).length).toBe(2);
   expect(html).toContain('Sin imagen');
-  expect((html.match(/class="bj-pieza"/g) ?? []).length).toBe(2);
+  expect((html.match(/class="tt-pieza"/g) ?? []).length).toBe(2);
   expect(html).not.toContain('style=');
   // Jerarquía: Aprobar sólido (primary), Descartar discreto (ghost), ambos submit.
-  expect(html).toMatch(/rv-btn--primary[^>]*>[^<]*Aprobar/);
-  expect(html).toMatch(/rv-btn--ghost[^>]*>[^<]*Descartar/);
+  expect(html).toMatch(/btn-p[^>]*>[^<]*Aprobar/);
+  expect(html).toMatch(/btn-g[^>]*>[^<]*Descartar/);
 });
 
 it('Fase 4f: la frase dice el total de pendientes de hoy y NO repite conteos en títulos, filtros ni procedencia', () => {
@@ -64,7 +64,7 @@ it('Fase 4f: la frase dice el total de pendientes de hoy y NO repite conteos en 
   );
   expect(html).toContain('Hoy esperan tu decisión 2 pendientes.');
   expect(html).not.toContain('Envíos por aprobar (');
-  expect(html).not.toContain('Piezas para tu tap (');
+  expect(html).not.toContain('Por aprobar (');
   expect(html).not.toContain('Siguiente mejor acción');
   expect(html).not.toContain('Fuentes de esta pantalla');
   expect(html).not.toContain('Filtrar Tu turno');

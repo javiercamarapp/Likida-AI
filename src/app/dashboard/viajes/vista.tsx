@@ -1,54 +1,40 @@
-import { cifrasUniformes } from '../formato';
-import { fraseRegistro } from '../frases-operacion';
-import { TarjetaTabla } from '../bloque';
-import { CajonAlta } from '../cajon-alta';
-import { Eye, Inbox } from 'lucide-react';
-import Link from 'next/link';
 import { numero, fechaMx, mxn } from '@/lib/formato';
+import { BotonEnlace, Chips, FilaKpi, FilaLista, Insignia, Kpi, Lista, SinDato, Tabla, Tarjeta, type ItemPestana } from '@/app/ui-proto/piezas';
+import { Cifra } from '@/app/ui-proto/cifra';
+import type { FichaViaje } from '@/lib/likida/viajes_ficha';
 import { PillAviso, PillEstatusViaje } from './pills';
 import { ImportarViajes, type AccionImportar } from './importar';
-import { EnlacePagina, NavPaginas } from '../paginador';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { AvisoCompacto, BarraFiltros, BotonEnlace, EstadoVacio, FiltroBusqueda, Icono } from '@/app/ui-v2/componentes';
-import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import './registro.css';
-import { TablaLista, type ColumnaTabla } from '@/app/ui-v2/datos';
+import { CajonForma, CajonUrl, Paginas } from './capas-url';
+import { Buscador, MarcoViajes, ocultosDe } from './marco-viajes';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
-import { trBCompleto } from '@/lib/i18n/tr_dashboard_b';
 
 export type FiltroViajes = 'todos' | 'abiertos' | 'en_cuadre' | 'liquidados' | 'escalados';
 
-/** La fila del registro v2 (22-ago-2026): la ficha operativa del viaje más,
- *  SOLO si la página lo permitió (`verDinero`), el anticipo y lo que su
- *  liquidación comprobó. Los tres pesos vienen `null` cuando el rol no ve
- *  finanzas — la página los deja en el servidor, la vista no los pinta. */
+/** La fila del registro: la ficha operativa del viaje más, SOLO si la página lo permitió (`verDinero`), el anticipo y lo que su
+ *  liquidación comprobó. Los tres pesos vienen `null` cuando el rol no ve finanzas: la página los deja en el servidor. */
 export interface FilaRegistroViaje {
   id: string; folio: string; origen: string | null; destino: string | null;
   estatus: string; operadorNombre: string | null; unidadEco: string | null;
   fechaInicio: string | null;
-  intakePendientes: number;
+  /** `null` = sin cliente capturado, o no se pudo leer: la pantalla dice «sin dato». */
+  cliente: string | null;
   avisadoEn: string | null; aceptadoEn: string | null; escaladoEn: string | null;
   avisosEnviados: number;
-  /** `null` = el rol no ve pesos (no "sin anticipo"). */
   anticipo: number | null;
-  /** `null` = sin liquidación todavía, o sin permiso. */
   comprobado: number | null;
   diferencia: number | null;
+  /** Solo para quien ve dinero (la ficha de la liquidación rebota a los demás). */
   liqId: string | null;
   liqEstatus: string | null;
 }
 
 const ROTULO_FILTRO = {
-  todos: 'viajes.filtro.todos', abiertos: 'viajes.filtro.abiertos', en_cuadre: 'viajes.filtro.en_cuadre',
+  todos: 'viajes.filtro.todos', abiertos: 'vj.estado.en_ruta', en_cuadre: 'viajes.filtro.en_cuadre',
   liquidados: 'viajes.filtro.liquidados', escalados: 'viajes.filtro.escalados',
 } as const satisfies Record<FiltroViajes, string>;
 
-/** Arma un href a esta misma página conservando el sufijo de
- *  previsualización (`?tenant=`/`?vista=`/`?rol=`) y los controles (filtro,
- *  búsqueda, cursor de página). Un `null` quita el parámetro. El `p` de la
- *  paginación por número (hasta el 22-ago-2026) se BORRA siempre: cambiar de
- *  filtro o de búsqueda vuelve a la primera página, y un `p` heredado ya no
- *  significa nada (ver page.tsx). */
+/** Arma un href a esta misma página conservando el sufijo de previsualización y los controles (filtro, búsqueda, cursor). El `p` de la
+ *  paginación por número (hasta el 22-ago-2026) se borra siempre: un `p` heredado ya no significa nada (ver page.tsx). */
 export function hrefRegistro(
   sufijo: string,
   controles: { f?: FiltroViajes | null; q?: string | null; c?: string | null; ver?: string | null },
@@ -57,211 +43,186 @@ export function hrefRegistro(
   if (controles.f && controles.f !== 'todos') params.set('f', controles.f); else params.delete('f');
   if (controles.q) params.set('q', controles.q); else params.delete('q');
   if (controles.c) params.set('c', controles.c); else params.delete('c');
-  // `ver` abre el cajón de vista rápida de esa fila; sin él (cambiar de filtro, de búsqueda o de página) el cajón se cierra.
+  // `ver` abre el cajón de esa fila; sin él (cambiar de filtro, de búsqueda o de página) el cajón se cierra.
   if (controles.ver) params.set('ver', controles.ver); else params.delete('ver');
   params.delete('p');
   const qs = params.toString();
   return `/dashboard/viajes${qs ? `?${qs}` : ''}`;
 }
 
+/** A dónde lleva cada cosa que sale de un viaje; `null` = el rol no abre esa pantalla (la fila se ve, sin enlace). */
+export interface DestinosViaje { cartaPorte: string | null; peajes: string | null; despacho: string | null }
 
-/** Las columnas del registro. Los tres pesos (anticipo, comprobado, diferencia) SOLO existen si el rol ve dinero: para el jefe de
- *  tráfico ni la cabecera se arma. El orden es el del servidor (cursor, del más reciente al más antiguo): ninguna cabecera ordena,
- *  porque ordenar solo la página visible fingiría ordenar el total. */
-function columnasViajes(hrefVista: (id: string) => string, verDinero: boolean, tr: TrOperacion): ColumnaTabla<FilaRegistroViaje>[] {
-  const { t, idioma } = tr;
-  const dinero: ColumnaTabla<FilaRegistroViaje>[] = verDinero ? [
-    { id: 'anticipo', titulo: t('viajes.col.anticipo'), alinear: 'der', celda: (v) => (v.anticipo === null ? <span className="rv-tl__nada">—</span> : mxn(v.anticipo, idioma)) },
-    { id: 'comprobado', titulo: t('viajes.col.comprobado'), alinear: 'der', celda: (v) => (v.comprobado === null ? <span className="rv-tl__tenue rv-tl__nada">—</span> : mxn(v.comprobado, idioma)) },
-    {
-      id: 'diferencia', titulo: t('viajes.col.diferencia'), alinear: 'der',
-      celda: (v) => v.diferencia === null ? <span className="rv-tl__tenue rv-tl__nada">—</span>
-        : <span className={v.diferencia === 0 ? 'rv-tl__ok' : v.diferencia > 0 ? 'rv-tl__warn' : 'rv-tl__bad'}>{v.diferencia === 0 ? t('viajes.exacta') : mxn(Math.abs(v.diferencia), idioma)}</span>,
-    },
-  ] : [];
-  return [
-    {
-      id: 'viaje', titulo: t('viajes.col.viaje'), principal: true,
-      celda: (v) => {
-        const ruta = v.origen && v.destino ? `${v.origen} → ${v.destino}` : v.origen ?? v.destino ?? null;
-        return (
+const ESTADO_CP: Record<string, { clave: 'vj.cp.por_revisar' | 'vj.cp.aprobada' | 'vj.cp.fallida' | 'vj.cp.rechazada' | 'vj.cp.leyendo'; tono: 'ok' | 'alerta' | 'critico' | 'gris' }> = {
+  por_revisar: { clave: 'vj.cp.por_revisar', tono: 'alerta' }, aprobado: { clave: 'vj.cp.aprobada', tono: 'ok' },
+  fallido: { clave: 'vj.cp.fallida', tono: 'critico' }, rechazado: { clave: 'vj.cp.rechazada', tono: 'critico' },
+  recibido: { clave: 'vj.cp.leyendo', tono: 'gris' }, procesando: { clave: 'vj.cp.leyendo', tono: 'gris' }, dividido: { clave: 'vj.cp.leyendo', tono: 'gris' },
+};
+
+/** El detalle del viaje: sus datos y «Lo que sale de este viaje» (Carta Porte, liquidación y casetas), con lo que de verdad se leyó. */
+function CajonViaje({ v, ficha, destinos, sufijo, verDinero, hrefCerrar, tr }: {
+  v: FilaRegistroViaje; ficha: FichaViaje | null; destinos: DestinosViaje; sufijo: string; verDinero: boolean; hrefCerrar: string; tr: TrOperacion;
+}) {
+  const { t, tp, idioma } = tr;
+  const cp = ficha?.cartaPorte ?? null;
+  const estadoCp = cp && cp !== 'ninguno' ? ESTADO_CP[cp.estado] : undefined;
+  const casetas = ficha?.casetas ?? null;
+  const sd = <SinDato texto={t('vj.sindato')} />;
+  return (
+    <CajonUrl titulo={t('vj.cajon.titulo', { folio: v.folio })} ancho={540} hrefCerrar={hrefCerrar}
+      pie={v.liqId ? <BotonEnlace variante="p" href={`/dashboard/${v.liqId}${sufijo}`}>{t('vj.cajon.abrir_liq')}</BotonEnlace>
+        : v.estatus !== 'liquidado' && destinos.despacho ? <BotonEnlace variante="p" href={destinos.despacho}>{t('viajes.vr.despacho')}</BotonEnlace> : undefined}>
+      <div className="row mb">
+        <b className="vj-ruta">{v.origen || v.destino ? `${v.origen ?? t('vj.sindato')} → ${v.destino ?? t('vj.sindato')}` : t('viajes.sinruta')}</b>
+        <PillEstatusViaje estatus={v.estatus} tr={tr} />
+      </div>
+      <dl className="kv">
+        <dt>{t('vj.col.fecha')}</dt><dd>{v.fechaInicio ? fechaMx(v.fechaInicio, idioma) : sd}</dd>
+        <dt>{t('viajes.col.operador')}</dt><dd>{v.operadorNombre ?? t('viajes.sinasignar')}</dd>
+        <dt>{t('viajes.col.unidad')}</dt><dd>{v.unidadEco ?? sd}</dd>
+        <dt>{t('vj.col.cliente')}</dt><dd>{v.cliente ?? sd}</dd>
+        {v.estatus !== 'liquidado' ? <><dt>{t('viajes.col.aviso')}</dt><dd><PillAviso v={v} tr={tr} /></dd></> : null}
+        {verDinero ? (
           <>
-            <span className="rv-reg__folio">{v.folio}</span>
-            <span className="rv-tl__sub">{ruta ?? t('viajes.sinruta')}</span>
+            <dt>{t('viajes.col.anticipo')}</dt><dd>{v.anticipo === null ? sd : mxn(v.anticipo, idioma)}</dd>
+            <dt>{t('viajes.col.comprobado')}</dt><dd>{v.comprobado === null ? sd : mxn(v.comprobado, idioma)}</dd>
+            <dt>{t('viajes.col.diferencia')}</dt>
+            <dd>{v.diferencia === null ? sd : v.diferencia === 0 ? t('viajes.exacta')
+              : t(v.diferencia > 0 ? 'vj.dif.sobrante' : 'vj.dif.faltante', { monto: mxn(Math.abs(v.diferencia), idioma) })}</dd>
           </>
-        );
-      },
-    },
-    { id: 'operador', titulo: t('viajes.col.operador'), celda: (v) => v.operadorNombre ? <span className="rv-reg__nombre" title={v.operadorNombre}>{v.operadorNombre}</span> : <span className="rv-tl__tenue">{t('viajes.sinasignar')}</span> },
-    { id: 'unidad', titulo: t('viajes.col.unidad'), corta: true, celda: (v) => (v.unidadEco ? <span className="rv-reg__mono">{v.unidadEco}</span> : <span className="rv-tl__tenue rv-tl__nada">—</span>) },
-    { id: 'inicio', titulo: t('viajes.col.inicio'), corta: true, celda: (v) => <span className="rv-tl__apagado">{v.fechaInicio ? fechaMx(v.fechaInicio, idioma) : '—'}</span> },
-    ...dinero,
-    { id: 'aviso', titulo: t('viajes.col.aviso'), corta: true, celda: (v) => (v.estatus === 'liquidado' ? <span className="rv-tl__tenue rv-tl__nada">—</span> : <PillAviso v={v} tr={tr} />) },
-    { id: 'estatus', titulo: t('viajes.col.estatus'), corta: true, celda: (v) => <PillEstatusViaje estatus={v.estatus} tr={tr} /> },
-    {
-      id: 'accion', titulo: t('viajes.col.accion'), alinear: 'der', tituloOculto: true,
-      celda: (v) => (
-        <BotonEnlace variante="ghost" tamano="sm" href={hrefVista(v.id)} className="rv-tl__enlace">
-          {t('viajes.vr.ver')} <Icono icono={Eye} tam={16} />
-        </BotonEnlace>
-      ),
-    },
-  ];
+        ) : null}
+      </dl>
+      <h3 className="vj-h">{t('vj.sale.titulo')}</h3>
+      <Lista etiqueta={t('vj.sale.titulo')}>
+        <FilaLista icono="doc" titulo={t('vj.sale.cp')} href={cp && cp !== 'ninguno' ? destinos.cartaPorte : null}
+          sub={cp === null ? t('vj.noleyo') : cp === 'ninguno' ? t('vj.sale.cp.nada') : t('vj.sale.cp.hay')}
+          fin={cp === null ? null : cp === 'ninguno' ? <Insignia>{t('vj.sale.sindoc')}</Insignia>
+            : <Insignia tono={estadoCp?.tono ?? 'gris'}>{estadoCp ? t(estadoCp.clave) : cp.estado}</Insignia>} />
+        <FilaLista icono="receipt" titulo={t('vj.sale.liq')} href={v.liqId ? `/dashboard/${v.liqId}${sufijo}` : null}
+          sub={v.liqEstatus ? t('vj.sale.liq.hay') : t('vj.sale.liq.nada')}
+          fin={<Insignia tono={v.liqEstatus ? 'ok' : 'gris'}>{t(v.liqEstatus ? 'vj.sale.creada' : 'vj.sale.pendiente')}</Insignia>} />
+        <FilaLista icono="toll" titulo={t('vj.sale.casetas')} href={casetas ? destinos.peajes : null}
+          sub={casetas === null ? t('vj.noleyo') : casetas === 0 ? t('vj.sale.casetas.nada') : tp('vj.sale.casetas.n', casetas, { n: numero(casetas, idioma) })}
+          fin={casetas ? <Insignia tono="ok">{t('vj.sale.ligadas')}</Insignia> : null} />
+      </Lista>
+    </CajonUrl>
+  );
 }
 
 /**
- * El Registro de Viajes (F2), v2: navegable, filtrable, buscable y paginado
- * (nunca más de `porPagina` filas por render). Los pesos solo se pintan
- * cuando la página los mandó (`verDinero`); para el jefe de tráfico las
- * tres columnas no existen, ni vacías.
+ * VIAJES con la composición del prototipo (`core/pages/viajes.js`) y solo lo esencial de `22` §7: 4 cifras, chips con conteo, búsqueda,
+ * tabla (Viaje, Fecha, Ruta, Operador, Cliente, Estado) y el cajón del viaje. Sin vales ni gráficas: no hay dato que las respalde.
  */
 export function VistaViajes({ tr = TR_OPERACION_ES,
-  filas, filtro, conteos, sufijo, importar, puedeImportar, verDinero, q, cursor, siguiente, hayMas, porPagina, ver = null,
+  filas, filtro, conteos, porRevisar, sufijo, importar, puedeImportar, puedeCrear = false, verDinero, q, cursor, siguiente, hayMas, porPagina, ver = null,
+  ficha = null, destinos = { cartaPorte: null, peajes: null, despacho: null }, pestanas,
 }: { tr?: TrOperacion;
   filas: FilaRegistroViaje[];
   filtro: FiltroViajes;
+  /** Un conteo que no se pudo leer es `null`: se pinta «sin dato», NUNCA 0. */
   conteos: {
     total: number | null; abiertos: number | null; enCuadre: number | null;
     liquidados: number | null; escalados: number | null;
   };
+  /** La cuarta cifra: comprobantes sin viaje (quien ve dinero) o viajes escalados sin aceptar (los demás). */
+  porRevisar: { tipo: 'huerfanos' | 'escalados'; n: number | null; href: string | null };
   sufijo: string;
   importar: AccionImportar;
-
   /** Solo quien puede crear viajes ve el botón de importar. */
   puedeImportar: boolean;
+  /** «Nuevo viaje»: rol que asigna y flota SIN TMS (con TMS los viajes llegan solos). */
+  puedeCrear?: boolean;
   /** `puedeVerArea(rol, 'dinero')`, decidido en la página. */
   verDinero: boolean;
   q: string;
-  /** Cursor de ESTA página (`null` = la primera). Solo decide si se ofrece
-   *  "Volver al inicio": el contenido ya vino paginado del servidor. */
+  /** Cursor de ESTA página (`null` = la primera): solo decide si se ofrece «Volver al inicio». */
   cursor: string | null;
-  /** Cursor de la página siguiente; `null` si no la hay. */
   siguiente: string | null;
   hayMas: boolean;
   porPagina: number;
-  /** Id del viaje cuyo cajón de vista rápida está abierto (`?ver=`); `null` = cerrado. */
+  /** Id del viaje cuyo cajón está abierto (`?ver=`); `null` = cerrado. */
   ver?: string | null;
+  ficha?: FichaViaje | null;
+  destinos?: DestinosViaje;
+  pestanas?: ItemPestana[];
 }) {
   const { t, idioma } = tr;
-  const tb = trBCompleto(idioma).t;
-  const conteo = (n: number | null): { valor: string; estado?: 'error'; reintentar?: boolean } => (n === null ? { valor: '—', estado: 'error', reintentar: true } : { valor: numero(n, idioma) });
-  const params = new URLSearchParams(sufijo.startsWith('?') ? sufijo.slice(1) : sufijo);
-  const hrefVista = (id: string) => hrefRegistro(sufijo, { f: filtro, q, c: cursor, ver: id });
-  const hrefCerrar = hrefRegistro(sufijo, { f: filtro, q, c: cursor });
-  const seleccion = ver ? filas.findIndex((f) => f.id === ver) : -1;
-  const sel = seleccion >= 0 ? filas[seleccion] : null;
-  // «25 de N» solo cuando N es verdad: el conteo del filtro vigente, sin búsqueda (la búsqueda no tiene conteo propio) y sin paginar por cursor.
-  const totalFiltro = { todos: conteos.total, abiertos: conteos.abiertos, en_cuadre: conteos.enCuadre, liquidados: conteos.liquidados, escalados: conteos.escalados }[filtro];
-  const pie = !q && !cursor && totalFiltro !== null
-    ? t('viajes.pie.de', { n: numero(filas.length, idioma), total: numero(totalFiltro, idioma) })
+  const sel = ver ? filas.find((f) => f.id === ver) ?? null : null;
+  const sinLiquidar = conteos.abiertos === null || conteos.enCuadre === null ? null : conteos.abiertos + conteos.enCuadre;
+  const nDe: Record<FiltroViajes, number | null> = { todos: conteos.total, abiertos: conteos.abiertos, en_cuadre: conteos.enCuadre, liquidados: conteos.liquidados, escalados: conteos.escalados };
+  // «25 de N» solo cuando N es verdad: el conteo del filtro vigente, sin búsqueda (no tiene conteo propio) y sin paginar por cursor.
+  const pie = !q && !cursor && nDe[filtro] !== null
+    ? t('viajes.pie.de', { n: numero(filas.length, idioma), total: numero(nDe[filtro]!, idioma) })
     : t('viajes.pie.pagina', { n: numero(filas.length, idioma) });
-
-  // Un conteo que no se pudo leer es `null`: NUNCA se pinta como 0. La celda dice «No disponible ahora. No es cero.» y ofrece Reintentar.
-  const cifras: PropsCifra[] = [
-    { etiqueta: t('viajes.cifra.total'), ...conteo(conteos.total), nota: tb('vv.historico'), info: 'viajes.total' },
-    { etiqueta: t('viajes.cifra.abiertos'), ...conteo(conteos.abiertos), info: 'viajes.abiertos' },
-    { etiqueta: t('viajes.cifra.cuadre'), ...conteo(conteos.enCuadre), info: 'viajes.en_cuadre' },
-    { etiqueta: t('viajes.cifra.escalados'), ...conteo(conteos.escalados), tono: (conteos.escalados ?? 0) > 0 ? 'bad' : undefined, info: 'viajes.escalados' },
-  ];
+  const sd = <SinDato texto={t('vj.sindato')} />;
+  const noLeyo = t('vj.noleyo');
 
   return (
-    <EsqueletoTablaMaestra
-      titulo={t('viajes.titulo')}
-      apoyo={fraseRegistro({ total: conteos.total, enCurso: conteos.abiertos === null || conteos.enCuadre === null ? null : conteos.abiertos + conteos.enCuadre }, tr)}
-      // Sin un solo viaje, la tira serían cuatro ceros: no se pinta (la frase del día ya lo dice).
-      cifras={conteos.total === 0 ? undefined : cifrasUniformes(cifras)}
-      etiquetaCifras={t('viajes.sello')}
-      filtros={(
-        // GET puro: la búsqueda vive en la URL y sobrevive a recargar, compartir y volver atrás. El sufijo y el filtro viajan como
-        // campos ocultos para no perderse al enviar; el estado es un enlace (hrefRegistro) con la búsqueda vigente.
-        <BarraFiltros enLinea accion="/dashboard/viajes" buscar etiqueta={t('viajes.filtros')} nActivos={(filtro !== 'todos' ? 1 : 0) + (q ? 1 : 0)} limpiarHref={hrefRegistro(sufijo, {})}
-          ocultos={[...params.entries(), ...(filtro !== 'todos' ? [['f', filtro] as [string, string]] : [])]}>
-          {/* Ronda 8 (Rovaq FilterBar): el estado es un segmentado de 30 px con la opción vigente en alto contraste, no un select. El periodo no se ofrece:
-              la consulta del registro no filtra por fecha y un filtro que no mueve la tabla sería un rótulo falso (pedido: `desde` en getViajesRegistro). */}
-          <nav className="rv-seg rv-bp__seg" data-tam="sm" aria-label={t('viajes.filtro.estado')}>
-            {(Object.keys(ROTULO_FILTRO) as FiltroViajes[]).map((f) => (
-              <Link key={f} href={hrefRegistro(sufijo, { f, q })} prefetch={false} scroll={false} className="rv-seg__btn" aria-current={f === filtro ? 'true' : undefined}>{t(ROTULO_FILTRO[f])}</Link>
-            ))}
-          </nav>
-          <FiltroBusqueda nombre="q" valor={q} placeholder={t('viajes.buscar.ph')} etiqueta={t('viajes.buscar.aria')} />
-        </BarraFiltros>
-      )}
-      acciones={puedeImportar ? (
-        <CajonAlta id="importar" titulo={t('viajes.importar.tms')} disparador={t('viajes.importar.tms')} tamano="xl">
-          <ImportarViajes importar={importar} verDinero={verDinero} />
-        </CajonAlta>
-      ) : undefined}
-      vistaRapida={sel ? (
-        <CajonVistaRapida
-          titulo={sel.folio}
-          subtitulo={t('viajes.vr.sub', { n: numero(seleccion + 1, idioma), total: numero(filas.length, idioma) })}
-          hrefCerrar={hrefCerrar}
-          aviso={<AvisoCompacto tono="info" resumen={t('viajes.vr.aviso')} />}
-          cifras={[
-            { etiqueta: t('viajes.col.estatus'), valor: t(`viajes.estatus.${sel.estatus}` as 'viajes.estatus.abierto') },
-            { etiqueta: t('viajes.col.operador'), valor: sel.operadorNombre ?? '—' },
-            { etiqueta: t('viajes.col.unidad'), valor: sel.unidadEco ?? '—' },
-            { etiqueta: t('viajes.col.inicio'), valor: sel.fechaInicio ? fechaMx(sel.fechaInicio, idioma) : '—' },
-          ]}
-          pie={sel.liqId ? (
-            <BotonEnlace variante="primary" tamano="sm" href={`/dashboard/${sel.liqId}${sufijo}`}>{t('viajes.vr.abrir')}</BotonEnlace>
-          ) : (
-            // Sin liquidación todavía no hay ficha que abrir: el viaje se sigue en Despacho. La vista rápida siempre cierra con su acción primaria.
-            <BotonEnlace variante="primary" tamano="sm" href={`/dashboard/despacho${sufijo}`}>{t('viajes.vr.despacho')}</BotonEnlace>
-          )}
-        >
-          <div className="rv-reg__vr-extra">
-            <PillAviso v={sel} tr={tr} />
-            {verDinero ? (
-              <dl className="rv-reg__vr-dinero">
-                <div><dt>{t('viajes.col.anticipo')}</dt><dd>{sel.anticipo === null ? '—' : mxn(sel.anticipo, idioma)}</dd></div>
-                <div><dt>{t('viajes.col.comprobado')}</dt><dd>{sel.comprobado === null ? '—' : mxn(sel.comprobado, idioma)}</dd></div>
-                <div><dt>{t('viajes.col.diferencia')}</dt><dd>{sel.diferencia === null ? '—' : <span className={sel.diferencia === 0 ? 'rv-tl__ok' : sel.diferencia > 0 ? 'rv-tl__warn' : 'rv-tl__bad'}>{sel.diferencia === 0 ? t('viajes.exacta') : mxn(Math.abs(sel.diferencia), idioma)}</span>}</dd></div>
-              </dl>
-            ) : null}
-          </div>
-        </CajonVistaRapida>
+    <MarcoViajes titulo={t('viajes.titulo')} sub={t('vj.sub')} pestanas={pestanas} tr={tr}
+      acciones={(
+        <>
+          {puedeImportar ? (
+            <CajonForma id="importar" titulo={t('viajes.importar.tms')} disparador={t('viajes.importar.tms')}>
+              <ImportarViajes importar={importar} verDinero={verDinero} />
+            </CajonForma>
+          ) : null}
+          {puedeCrear && destinos.despacho ? (
+            <BotonEnlace variante="p" icono="plus" href={`${destinos.despacho}${destinos.despacho.includes('?') ? '&' : '?'}abrir=nuevo-viaje`}>{t('vj.nuevo')}</BotonEnlace>
+          ) : null}
+        </>
+      )}>
+      <FilaKpi>
+        <Kpi tono="dark" etiqueta={t('vj.kpi.ruta')} valor={<Cifra valor={conteos.abiertos} info="viajes.abiertos" />} sub={conteos.abiertos === null ? noLeyo : t('vj.kpi.ruta.sub')} />
+        <Kpi etiqueta={t('vj.kpi.sinliquidar')} valor={<Cifra valor={sinLiquidar} info="viajes.sin_liquidar" />}
+          sub={sinLiquidar === null ? noLeyo : t('vj.kpi.sinliquidar.sub', { n: numero(conteos.enCuadre!, idioma) })} />
+        <Kpi etiqueta={t('vj.kpi.liquidados')} valor={<Cifra valor={conteos.liquidados} info="viajes.liquidados" />}
+          sub={conteos.total === null ? noLeyo : t('vj.kpi.liquidados.sub', { n: numero(conteos.total, idioma) })} />
+        <Kpi etiqueta={t('vj.kpi.revisar')} href={porRevisar.href}
+          valor={<Cifra valor={porRevisar.n} info={porRevisar.tipo === 'huerfanos' ? 'viajes.por_revisar' : 'viajes.escalados'} />}
+          sub={porRevisar.n === null ? noLeyo : t(porRevisar.tipo === 'huerfanos' ? 'vj.kpi.revisar.huerfanos' : 'vj.kpi.revisar.escalados')} />
+      </FilaKpi>
+
+      <div className="toolbar mt">
+        <Chips etiqueta={t('viajes.filtros')} items={(Object.keys(ROTULO_FILTRO) as FiltroViajes[]).map((f) => ({
+          href: hrefRegistro(sufijo, { f, q }), nombre: t(ROTULO_FILTRO[f]), activo: f === filtro, n: nDe[f],
+        }))} />
+        <span className="sp" />
+        <Buscador accion="/dashboard/viajes" valor={q} etiqueta={t('viajes.buscar.aria')} placeholder={t('viajes.buscar.ph')}
+          ocultos={ocultosDe(sufijo, filtro !== 'todos' ? [['f', filtro]] : [])} />
+      </div>
+
+      <Tarjeta variante="flush" etiqueta={t('viajes.tabla.etiqueta')}>
+        <Tabla etiqueta={t('viajes.tabla.etiqueta')}
+          columnas={[{ titulo: t('viajes.col.viaje') }, { titulo: t('vj.col.fecha') }, { titulo: t('vj.col.ruta') }, { titulo: t('viajes.col.operador') }, { titulo: t('vj.col.cliente') }, { titulo: t('vj.col.estado') }]}
+          vacio={{
+            icono: 'truck',
+            titulo: q || filtro !== 'todos' ? t('viajes.vacio.sincoincidencias') : t('viajes.vacio.sinviajes'),
+            sub: q ? (filtro !== 'todos' ? t('viajes.vacio.busqueda.filtro', { q, filtro: t(ROTULO_FILTRO[filtro]) }) : t('viajes.vacio.busqueda', { q }))
+              : filtro === 'todos' ? t('viajes.vacio.primero') : t('viajes.vacio.filtro', { filtro: t(ROTULO_FILTRO[filtro]) }),
+          }}
+          filas={filas.map((v) => ({
+            clave: v.id, href: hrefRegistro(sufijo, { f: filtro, q, c: cursor, ver: v.id }),
+            celdas: [
+              <b key="f">{v.folio}</b>,
+              v.fechaInicio ? fechaMx(v.fechaInicio, idioma) : sd,
+              v.origen || v.destino ? `${v.origen ?? t('vj.sindato')} → ${v.destino ?? t('vj.sindato')}` : t('viajes.sinruta'),
+              <span key="o">{v.operadorNombre ?? t('viajes.sinasignar')}{v.unidadEco ? <span className="vj-op"> · {v.unidadEco}</span> : null}</span>,
+              v.cliente ?? sd,
+              <PillEstatusViaje key="e" estatus={v.estatus} tr={tr} />,
+            ],
+          }))} />
+      </Tarjeta>
+      {filas.length > 0 ? (
+        // Paginación por CURSOR (escala 50k): nunca más de `porPagina` filas por render; no se dice «página N de M».
+        <div className="vj-pie">
+          <span className="muted sm">{pie}{hayMas || cursor ? ` · ${t('viajes.pie', { n: numero(porPagina, idioma) })}` : ''}</span>
+          <span className="sp" />
+          <Paginas inicio={cursor ? hrefRegistro(sufijo, { f: filtro, q }) : null}
+            siguiente={hayMas && siguiente ? hrefRegistro(sufijo, { f: filtro, q, c: siguiente }) : null} />
+        </div>
       ) : null}
-    >
-      <TarjetaTabla titulo={t('viajes.tabla.etiqueta')}>
-        {filas.length === 0 ? (
-          <EstadoVacio contenido icono={Inbox} titulo={q || filtro !== 'todos' ? t('viajes.vacio.sincoincidencias') : t('viajes.vacio.sinviajes')}>
-            {q
-              ? (filtro !== 'todos' ? t('viajes.vacio.busqueda.filtro', { q, filtro: t(ROTULO_FILTRO[filtro]) }) : t('viajes.vacio.busqueda', { q }))
-              : filtro === 'todos'
-                ? t('viajes.vacio.primero')
-                : t('viajes.vacio.filtro', { filtro: t(ROTULO_FILTRO[filtro]) })}
-          </EstadoVacio>
-        ) : (
-          <TablaLista<FilaRegistroViaje>
-            etiqueta={t('viajes.tabla.etiqueta')}
-            columnas={columnasViajes(hrefVista, verDinero, tr)}
-            filas={filas}
-            idFila={(v) => v.id}
-            base="/dashboard/viajes"
-            params={{}}
-            pie={(
-              <>
-                {/* «25 de N» en el pie de la tabla (Rovaq), una sola vez: antes salía también en la cabecera de la tarjeta. */}
-                <p className="rv-tl__nota">{pie}</p>
-                {verDinero ? <p className="rv-tl__nota">{t('viajes.nota.diferencia')}</p> : null}
-                {/* Paginación por CURSOR (escala 50k, 22-ago-2026): nunca más de `porPagina` filas por render. No se dice "página N de M": el
-                    cursor es la posición del último viaje visto y "Siguientes" continúa desde ahí. Hacia atrás sirve el botón del navegador o
-                    "Volver al inicio". */}
-                {(cursor || hayMas) && (
-                  <div className="rv-reg__pie">
-                    <span className="rv-reg__nota">{t('viajes.pie', { n: numero(porPagina, idioma) })}</span>
-                    <NavPaginas>
-                      {cursor ? <EnlacePagina href={hrefRegistro(sufijo, { f: filtro, q })} direccion="inicio" /> : null}
-                      {hayMas && siguiente ? <EnlacePagina href={hrefRegistro(sufijo, { f: filtro, q, c: siguiente })} direccion="siguiente" /> : null}
-                    </NavPaginas>
-                  </div>
-                )}
-              </>
-            )}
-          />
-        )}
-      </TarjetaTabla>
-    </EsqueletoTablaMaestra>
+
+      {sel ? <CajonViaje key={sel.id} v={sel} ficha={ficha} destinos={destinos} sufijo={sufijo} verDinero={verDinero} hrefCerrar={hrefRegistro(sufijo, { f: filtro, q, c: cursor })} tr={tr} /> : null}
+    </MarcoViajes>
   );
 }

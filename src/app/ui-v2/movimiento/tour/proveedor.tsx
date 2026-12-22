@@ -315,7 +315,21 @@ export function TourProvider({ recorridos, ambito, soloLectura = false, rutasPer
   const opciones = { soloLectura, desactivado: apagado };
   const invitar = invitacion && !superpuesto && !activo && est !== null && principal !== null && recorridos.some((r) => r.id === `${principal}.corto`) && debeInvitar(est, opciones);
   const pista = !activo && !invitar && !superpuesto && est !== null ? pistaDeRuta(pathname ?? '', pistas) : null;
-  const mostrarPista = pista !== null && debeMostrarPista(est ?? ESTADO_VACIO, pista.ruta, opciones);
+  // Sale sola UNA vez: en cuanto se pinta queda anotada como vista, y sigue abierta solo hasta cerrarla o cambiar de pantalla.
+  const [pistaAbierta, setPistaAbierta] = useState<string | null>(null);
+  const pistaNueva = pista !== null && debeMostrarPista(est ?? ESTADO_VACIO, pista.ruta, opciones);
+  const mostrarPista = pista !== null && (pistaNueva || pistaAbierta === pista.ruta);
+  const rutaNueva = pistaNueva ? pista.ruta : null;
+  useEffect(() => {
+    if (rutaNueva === null) return;
+    const id = window.setTimeout(() => {
+      setPistaAbierta(rutaNueva);
+      const d = descarteDePista(est?.pistas ?? [], rutaNueva);
+      guardarEst(d.local, d.remoto);
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [rutaNueva, est?.pistas, guardarEst]);
+  useEffect(() => () => setPistaAbierta(null), [pathname]);
   // Si la persona se va a otra pantalla con la invitación abierta, la ignoró: cuenta como «ahora no» y no sigue tapando las demás pantallas.
   const rutaInvitacion = useRef<string | null>(null);
   useEffect(() => {
@@ -335,10 +349,9 @@ export function TourProvider({ recorridos, ambito, soloLectura = false, rutasPer
     <Contexto.Provider value={api}>
       {children}
       {activo ? <CapaTour controlador={activo} /> : null}
-      {/* La invitación y la pista llevan SU PROPIA piel v2 (`data-ui`) y el z-index del recorrido (55, `.rv-tour`): fuera del chrome v2
-          no heredan los tokens y saldrían con la piel de v1. */}
+      {/* Se pintan FUERA de `.sk-app`: `sk-capa` les da los tokens del prototipo y `.rv-tour` el z-index del recorrido (55). */}
       {invitar || mostrarPista ? (
-        <div className="rv-tour" data-ui="v2">
+        <div className="rv-tour sk-capa">
           {invitar ? (
             <InvitacionRecorrido
               titulo={(principalCompleto?.titulo ?? 'Recorrido').replace(/^Recorrido: /, '')}
@@ -351,10 +364,10 @@ export function TourProvider({ recorridos, ambito, soloLectura = false, rutasPer
           {mostrarPista && pista ? (
             <PistaContextual
               titulo={pista.titulo} texto={pista.texto} ilu={pista.ilu} desde={pista.desde}
-              onEntendido={() => { const d = descarteDePista(est?.pistas ?? [], pista.ruta); guardarEst(d.local, d.remoto); }}
+              onEntendido={() => { setPistaAbierta(null); const d = descarteDePista(est?.pistas ?? [], pista.ruta); guardarEst(d.local, d.remoto); }}
               // «No volver» de UNA pista descarta esa pista (en todos los equipos), no la invitación al recorrido: la invitación se apaga solo
               // con su propio «No volver a mostrar» o desde el menú de la Guía.
-              onNoVolver={() => { const d = descarteDePista(est?.pistas ?? [], pista.ruta); guardarEst(d.local, d.remoto); }}
+              onNoVolver={() => { setPistaAbierta(null); const d = descarteDePista(est?.pistas ?? [], pista.ruta); guardarEst(d.local, d.remoto); }}
             />
           ) : null}
         </div>

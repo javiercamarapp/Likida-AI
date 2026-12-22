@@ -1,35 +1,35 @@
 /**
  * ═══════════════════════════════════════════════════════════════════════════
- * ONBOARDING DEL DUEÑO EN ESCRITORIO (lote O). Solo con `LIKIDA_UI_V2_FORZAR=1` en el servidor (segunda pasada de
- * e2e-navegador.yml). Identidad: el dueño de «Flota E2E Perfil» (cinco_agentes, sembrada por sembrar-e2e.mjs). Cada prueba
+ * ONBOARDING DEL DUEÑO EN ESCRITORIO (lote O). Solo en la segunda pasada de e2e-navegador.yml, donde el servidor trae
+ * `ONBOARDING_INVITACION=1`. Identidad: el dueño de «Flota E2E Perfil» (cinco_agentes, sembrada por sembrar-e2e.mjs). Cada prueba
  * entra con el contexto limpio (localStorage vacío) = «primer ingreso».
  *
  * Qué se afirma:
  *   · Primer ingreso: aparece la INVITACIÓN (corto / completo / ahora no) y NO se abre ningún recorrido solo.
  *   · «Recorrido corto» abre la tarjeta (región «Recorrido guiado, paso n de N»), sin atrapar el foco ni bloquear la página.
- *   · Se recorre hasta el final con «Llévame» / «Siguiente» / «Terminar», navegando de pantalla en pantalla.
- *   · Esc cierra y conserva el paso; el menú Guía ofrece «Retomar donde lo dejé» y vuelve a ese paso.
+ *   · Se recorre hasta el final con «Llévame» / «Siguiente» / «Omitir paso» / «Terminar», navegando de pantalla en pantalla.
+ *   · Esc cierra y conserva el paso; el menú de la cuenta ofrece «Seguir recorrido (n de N)» y vuelve a ese paso.
  *   · «Omitir recorrido» guarda que se omitió: la invitación no vuelve, ni tras recargar.
- *   · El menú Guía lista las pantallas del rol («Saltar a una pantalla») y un recorrido por agente.
- *   · Claro y oscuro: la tarjeta queda dentro de la ventana y cambia de superficie con el tema.
+ *   · Quien dijo «Ahora no» lo encuentra en el menú de la cuenta («Ver recorrido guiado»): abre el completo desde el principio.
+ *   · La tarjeta queda dentro de la ventana en cada paso del corto y su superficie es la del panel, también con el tema oscuro de antes
+ *     guardado en el navegador (el tema oscuro y el menú «Guía», con sus saltos por pantalla y por agente, se retiraron el 21-dic-2026).
  *
  * PRESUPUESTO DE CORREOS (apoyo/sesion.ts): cada prueba con su PROPIA IP de origen no es necesaria aquí (6 logins como máximo).
- * NO CORRIDO EN LOCAL al escribirse (exige Docker con la pila de Supabase + build de producción): su primera corrida real es la
- * de CI y puede necesitar ajustes de localizadores.
  * ═══════════════════════════════════════════════════════════════════════════
  */
 import { test, expect, type Page } from './apoyo/fixture';
 import { reiniciarGuiaDe } from './apoyo/guia';
-import { enlaceDelMenu } from './apoyo/navegacion';
+import { abrirMenuCuenta, enlaceDelMenu } from './apoyo/navegacion';
 import { CORREOS, entrar } from './apoyo/sesion';
 
-test.skip(process.env.LIKIDA_UI_V2_FORZAR !== '1', 'solo corre con LIKIDA_UI_V2_FORZAR=1 en el servidor');
+test.skip(process.env.LIKIDA_UI_V2_FORZAR !== '1', 'solo corre en la segunda pasada: necesita ONBOARDING_INVITACION=1 en el servidor');
 test.use({ extraHTTPHeaders: { 'x-forwarded-for': '10.77.0.21' }, viewport: { width: 1440, height: 900 } });
 
 const tarjeta = (page: Page) => page.getByRole('region', { name: /Recorrido guiado, paso \d+ de \d+/ });
 const invitacion = (page: Page) => page.getByRole('region', { name: 'Invitación al recorrido' });
-const guia = (page: Page) => page.locator('[data-onboarding="recorrido.boton"]:visible').first();
-const avanzar = (page: Page) => tarjeta(page).getByRole('button', { name: /^(Siguiente|Llévame|Terminar)$/ });
+/** La entrada del recorrido en el menú de la cuenta: «Ver recorrido guiado» o, a medias, «Seguir recorrido (n de N)». */
+const relanzar = async (page: Page, nombre: string | RegExp) => (await abrirMenuCuenta(page)).getByRole('menuitem', { name: nombre });
+const avanzar = (page: Page) => tarjeta(page).getByRole('button', { name: /^(Siguiente|Llévame|Omitir paso|Continuar|Terminar)$/ });
 
 async function numeroDePaso(page: Page): Promise<number> {
   const nombre = (await tarjeta(page).getAttribute('aria-label')) ?? '';
@@ -50,9 +50,9 @@ test('primer ingreso: invita, no abre solo, y «Recorrido corto» abre la tarjet
   await invitacion(page).getByRole('button', { name: 'Recorrido corto' }).click();
   await expect(tarjeta(page)).toBeVisible();
   expect(await numeroDePaso(page)).toBe(1);
-  // La página sigue operable: el menú recibe clics con la tarjeta abierta (la capa no los captura). En v2 el destino vive en un grupo
+  // La página sigue operable: el menú recibe clics con la tarjeta abierta (la capa no los captura). El destino vive en un grupo
   // de la barra superior: abrir el grupo es un clic real y el enlace, ya visible, recibe el de prueba.
-  await (await enlaceDelMenu(page, '/dashboard/despacho')).click({ trial: true });
+  await (await enlaceDelMenu(page, '/dashboard/viajes')).click({ trial: true });
   await expect(tarjeta(page)).toBeVisible();
 });
 
@@ -73,7 +73,7 @@ test('el recorrido corto se recorre hasta el final y deja «terminado»', async 
   expect(guardado).toMatchObject({ estado: 'terminado' });
 });
 
-test('Esc cierra conservando el paso y la Guía ofrece «Retomar donde lo dejé»', async ({ page }) => {
+test('Esc cierra conservando el paso y el menú de la cuenta ofrece seguir donde se quedó', async ({ page }) => {
   await invitacion(page).getByRole('button', { name: 'Recorrido completo' }).click();
   await avanzar(page).click();
   await avanzar(page).click();
@@ -81,8 +81,7 @@ test('Esc cierra conservando el paso y la Guía ofrece «Retomar donde lo dejé�
   const paso = await numeroDePaso(page);
   await page.keyboard.press('Escape');
   await expect(tarjeta(page)).toHaveCount(0);
-  await guia(page).click();
-  await page.getByRole('menuitem', { name: /Retomar donde lo dejé/ }).click();
+  await (await relanzar(page, /^Seguir recorrido \(\d+ de \d+\)$/)).click();
   await expect(tarjeta(page)).toBeVisible();
   expect(await numeroDePaso(page)).toBe(paso);
 });
@@ -96,35 +95,33 @@ test('«Omitir recorrido» recuerda que se omitió: la invitación no vuelve, ni
   await expect(tarjeta(page)).toHaveCount(0);
 });
 
-test('el menú Guía ofrece las pantallas del rol y un recorrido por agente', async ({ page }) => {
+test('«Ahora no» lo deja a la mano: el menú de la cuenta abre el recorrido completo desde el principio', async ({ page }) => {
   await invitacion(page).getByRole('button', { name: 'Ahora no' }).click();
-  await guia(page).click();
-  await expect(page.getByRole('menuitem', { name: 'Recorrido corto' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Recorrido completo' })).toBeVisible();
-  await expect(page.getByText('Saltar a una pantalla')).toBeVisible();
-  await expect(page.getByText('Recorrido por agente')).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Primeros pasos' })).toBeVisible();
-  await page.getByRole('menuitem', { name: 'Equipo · Operadores', exact: true }).click();
+  await expect(invitacion(page)).toHaveCount(0);
+  await expect(tarjeta(page)).toHaveCount(0);
+  await (await relanzar(page, 'Ver recorrido guiado')).click();
   await expect(tarjeta(page)).toBeVisible();
+  expect(await numeroDePaso(page)).toBe(1);
+  // La invitación habla de dos modos; el menú abre el completo, que es más largo que el corto.
+  const guardados = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('likida:tour:v1:')).map((k) => k.split(':').at(-1)));
+  expect(guardados).toContain('dueno.completo');
 });
 
-test('claro y oscuro: la tarjeta queda dentro de la ventana y cambia de superficie con el tema', async ({ page }) => {
-  await invitacion(page).getByRole('button', { name: 'Ahora no' }).click();
-  const fondos: Record<string, string> = {};
-  for (const tema of ['light', 'dark'] as const) {
-    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), tema);
-    await guia(page).click();
-    await page.getByRole('menuitem', { name: 'Recorrido corto' }).click();
-    await expect(tarjeta(page)).toBeVisible();
+test('la tarjeta queda dentro de la ventana en cada paso y con la superficie del panel, aunque haya un tema oscuro guardado', async ({ page }) => {
+  await page.evaluate(() => { localStorage.setItem('likida-tema', 'oscuro'); document.documentElement.setAttribute('data-theme', 'dark'); });
+  await invitacion(page).getByRole('button', { name: 'Recorrido corto' }).click();
+  await expect(tarjeta(page)).toBeVisible();
+  const ventana = page.viewportSize()!;
+  for (let i = 0; i < 6; i++) {
     await tarjeta(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     const caja = await tarjeta(page).boundingBox();
-    const ventana = page.viewportSize()!;
     expect(caja!.x).toBeGreaterThanOrEqual(0);
     expect(caja!.y).toBeGreaterThanOrEqual(0);
     expect(caja!.x + caja!.width).toBeLessThanOrEqual(ventana.width + 0.5);
     expect(caja!.y + caja!.height).toBeLessThanOrEqual(ventana.height + 0.5);
-    fondos[tema] = await tarjeta(page).evaluate((el) => getComputedStyle(el).backgroundColor);
-    await tarjeta(page).getByRole('button', { name: 'Omitir recorrido' }).click();
+    await expect(tarjeta(page)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(tarjeta(page).getByRole('heading', { level: 2 })).toHaveCSS('color', 'rgb(14, 14, 16)');
+    await avanzar(page).click();
+    await page.waitForTimeout(150);
   }
-  expect(fondos.light).not.toBe(fondos.dark);
 });

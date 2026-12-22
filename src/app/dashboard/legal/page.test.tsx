@@ -36,9 +36,7 @@ function accionDe(nodo: ReactNode, boton: string): Accion | undefined {
   if (Array.isArray(nodo)) return nodo.map((n) => accionDe(n, boton)).find(Boolean);
   if (!isValidElement<{ boton?: string; accion?: Accion; children?: ReactNode }>(nodo)) return;
   if (nodo.props.boton === boton) return nodo.props.accion;
-  // F26: las secciones de `EsqueletoConfiguracion` viajan en `props.secciones[].contenido`.
-  const secs = (nodo.props as { secciones?: Array<{ contenido?: ReactNode }> }).secciones;
-  return accionDe(nodo.props.children, boton) ?? (secs ? accionDe(secs.map((s) => s.contenido), boton) : undefined);
+  return accionDe(nodo.props.children, boton);
 }
 const sp = { searchParams: Promise.resolve({}) };
 

@@ -5,6 +5,7 @@ import * as maplibregl from 'maplibre-gl';
 import type { ErrorEvent as ErrorMl, Map as MapaMl, Marker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
+  camionParaAcercar, margenDeEncuadre, textosDeGestos,
   CAMARA_3D, CAMARA_PLANA, COLOR_FILETE_RUTA, COLOR_RUTA, DURACION_CAMARA_MS, ESTILOS_MAPA, ID_CAPA_3D, ATRIBUCION_BASE,
   cajaDe, capaEdificios3d, esNoche, estiloDe, estiloRespaldo, textoLocalizado, type ClaveEstiloMapa,
 } from './mapa-estilos';
@@ -25,7 +26,7 @@ const duracion = () => (reducido() ? 0 : DURACION_CAMARA_MS);
 
 const SVG_CAMION = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>';
 
-export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta, textos, idioma = 'es' }: PropsMapaSeguimiento) {
+export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta, textos, idioma = 'es', elegido = null, alElegir, gestos }: PropsMapaSeguimiento) {
   const contenedor = useRef<HTMLDivElement>(null);
   const mapa = useRef<MapaMl | null>(null);
   const [estilo, setEstilo] = useState<ClaveEstiloMapa>('claro');
@@ -45,12 +46,19 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
       center: [-102.5, 23.6],
       zoom: 4,
       attributionControl: { compact: true, customAttribution: ATRIBUCION_BASE },
-      cooperativeGestures: false,
+      cooperativeGestures: Boolean(gestos),
+      locale: gestos ? textosDeGestos(gestos) : {},
       dragRotate: true,
       maxPitch: 70,
     });
     mapa.current = m;
     m.on('rotate', () => setRumbo(m.getBearing()));
+    // En un mapa angosto los créditos abiertos tapan el conteo: arrancan plegados en su botón (i), que los abre.
+    if (m.getContainer().clientWidth < 640) m.once('load', () => {
+      const creditos = m.getContainer().querySelector('.maplibregl-ctrl-attrib');
+      creditos?.classList.remove('maplibregl-compact-show');
+      creditos?.removeAttribute('open');
+    });
     let respaldo = false;
     m.on('error', (ev: ErrorMl) => {
       // Un estilo remoto que no carga deja el lienzo en blanco: se cae a un fondo gris y los camiones se siguen viendo.
@@ -62,7 +70,10 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
       m.setStyle(estiloRespaldo());
     });
     const caja = cajaDe(camiones.map((c) => [c.lng, c.lat] as const).concat(rutas.flatMap((r) => r.puntos)));
-    if (caja) m.fitBounds(caja, { padding: 56, maxZoom: 11, duration: 0 });
+    // Margen para lo que va encima (estilos, controles, conteo, leyenda): en un mapa angosto y alto se apilan en dos franjas.
+    const { clientWidth: ancho, clientHeight: alto } = m.getContainer();
+    const padding = margenDeEncuadre(ancho, alto);
+    if (caja) m.fitBounds(caja, { padding, maxZoom: 11, duration: 0 });
     return () => { m.remove(); mapa.current = null; };
     // Los datos llegan del servidor una vez; un cambio de props vuelve a dibujar las capas en el efecto de abajo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,6 +123,9 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
     return () => { m.off('style.load', localizar); };
   }, [idioma]);
 
+  const avisar = useRef(alElegir);
+  useEffect(() => { avisar.current = alElegir; }, [alElegir]);
+
   // Marcadores: DOM propio (botón accesible, negro redondeado), con el detalle en un popup de texto plano.
   useEffect(() => {
     const m = mapa.current;
@@ -120,6 +134,8 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
       const el = document.createElement('button');
       el.type = 'button';
       el.className = 'rv-mapa__camion';
+      el.dataset.camion = c.id;
+      el.addEventListener('click', () => avisar.current?.(c.id));
       el.setAttribute('aria-label', [c.etiqueta, c.detalle].filter(Boolean).join(' · '));
       el.innerHTML = SVG_CAMION;
       const cuerpo = document.createElement('div');
@@ -132,6 +148,18 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
     });
     return () => { for (const p of puestos) p.remove(); };
   }, [camiones]);
+
+  // El elegido en la lista: se marca siempre y el mapa se mueve a él solo cuando cambia la elección (un refresco de posiciones no arrastra la cámara).
+  const enfocado = useRef<string | null>(null);
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    for (const el of m.getContainer().querySelectorAll<HTMLElement>('[data-camion]')) el.classList.toggle('is-elegido', el.dataset.camion === elegido);
+    if (elegido === enfocado.current) return;
+    enfocado.current = elegido;
+    const c = elegido ? camiones.find((x) => x.id === elegido) : undefined;
+    if (c) m.easeTo({ center: [c.lng, c.lat], zoom: Math.max(m.getZoom(), 8), duration: duracion() });
+  }, [elegido, camiones]);
 
   const cambiarEstilo = (e: ClaveEstiloMapa) => {
     if (e === estilo || !mapa.current) return;
@@ -151,11 +179,15 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
     else if (ahora) { const capa = capaEdificios3d(estilo); if (capa && m.getSource('openmaptiles')) m.addLayer(capa); }
     // Los edificios aparecen desde z12: al entrar al 3D se acerca lo justo para verlos.
     const zoom = ahora ? Math.max(m.getZoom(), 12.8) : m.getZoom();
-    m.easeTo({ ...(ahora ? CAMARA_3D : CAMARA_PLANA), zoom, duration: duracion() });
+    // Si hay que acercarse, se va al elegido o al camión más próximo: acercarse al centro del encuadre dejaría un tramo de mapa sin camiones.
+    const c = m.getCenter();
+    const destino = zoom > m.getZoom() ? camionParaAcercar(camiones, elegido, c) : null;
+    m.easeTo({ ...(ahora ? CAMARA_3D : CAMARA_PLANA), zoom, ...(destino ? { center: [destino.lng, destino.lat] as [number, number] } : {}), duration: duracion() });
   };
 
   const noche = esNoche(estilo);
   return (
+    <>
     <div className={`rv-mapa${noche ? ' rv-mapa--noche' : ''}`}>
       <div ref={contenedor} className="rv-mapa__lienzo" role="region" aria-label={etiqueta} />
       <div className="rv-mapa__estilos rv-mapa__vidrio" role="group" aria-label={textos.grupoEstilos}>
@@ -176,7 +208,9 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
         </button>
       </div>
       <p className="rv-mapa__nota rv-mapa__vidrio">{nota}</p>
-      {sinFondo ? <p className="rv-mapa__aviso rv-mapa__vidrio">{textos.sinFondo}</p> : null}
     </div>
+    {/* Fuera del lienzo: encima tapaba unidades. */}
+    {sinFondo ? <p className="rv-mapa__aviso" role="status">{textos.sinFondo}</p> : null}
+    </>
   );
 }

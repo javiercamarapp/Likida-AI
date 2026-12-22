@@ -1,28 +1,48 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Conector } from '@/lib/likida/conexiones';
-import { VistaConexiones } from './vista';
+import type { RegistroWebhook } from '@/lib/likida/fuentes/registro_webhook';
+import { evaluarFuentes } from '@/lib/likida/fuentes/estado';
+import { armarTarjetas } from './fuentes-tarjetas';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), usePathname: () => '/dashboard/conexiones', useSearchParams: () => new URLSearchParams() }));
+import { VistaAvanzado, VistaConexiones } from './vista';
 import { SeccionIntegraciones } from './seccion-integraciones';
 import { catalogoIntegraciones } from '@/lib/likida/integraciones';
 
 const conectores: Conector[] = [
   { id: 'whatsapp', nombre: 'WhatsApp (choferes y oficina)', estado: 'sin_configurar', detalle: 'No configurado.', falta: [] },
   { id: 'correo', nombre: 'Correo de avisos', estado: 'incompleto', detalle: 'Configurado.', falta: ['activar el envío'] },
-  { id: 'sat', nombre: 'SAT (validación de CFDI)', estado: 'ensayo', detalle: 'En ensayo.', falta: [] },
+  { id: 'timbrado', nombre: 'Emisión de CFDI (timbrado)', estado: 'ensayo', detalle: 'En ensayo.', falta: [] },
 ];
+const AHORA = Date.UTC(2026, 11, 18, 20);
+const registro: RegistroWebhook = { bitacoras: 5, empujes: [{ en: '2026-12-18T14:00:00Z', bitacoras: 5, retenidas: 2 }] };
+const pintar = (o: Partial<Parameters<typeof VistaConexiones>[0]> = {}) => renderToStaticMarkup(
+  <VistaConexiones registro={registro} hrefDe={(id) => `/dashboard/conexiones${id ? `?ver=${id}` : ''}`} tFuentes={(k) => k}
+    tarjetas={armarTarjetas({ conectores, registro, ahoraMs: AHORA, evaluaciones: evaluarFuentes([{ id: 'whatsapp', lectura: 'medida', configurada: false, ultimaSenalMs: null }, { id: 'correo', lectura: 'caida', configurada: false, ultimaSenalMs: null }], AHORA) })} {...o} />);
 
-describe('Conexiones: marca verificada, fila compacta y estado como pastilla', () => {
-  const html = renderToStaticMarkup(<VistaConexiones conectores={conectores} />);
-  it('WhatsApp lleva su logo de marca; las demás un icono sobrio, nunca un logo inventado', () => {
-    expect(html).toContain('data-marca="whatsapp"');
-    expect(html).not.toMatch(/data-marca="(hubspot|zendesk|sap|resend|gmail|outlook|microsoft|google)"/);
+describe('Conexiones: cinco fuentes con su estado medido y el registro del webhook', () => {
+  it('pinta las cinco fuentes, y ni SAP ni Telepeaje (no son conexiones reales)', () => {
+    const h = pintar();
+    for (const x of ['TMS de la flota (webhook)', 'Correo (buzón de facturas)', 'Proveedor de GPS', 'WhatsApp Business', 'Timbrado de CFDI (PAC)']) expect(h).toContain(x);
+    expect(h).not.toMatch(/\bSAP\b|Telepeaje/);
   });
-  it('el estado va como pastilla con texto (nunca solo color)', () => {
-    expect(html).toContain('rv-estado');
-    for (const t of ['Sin conectar', 'Incompleto', 'En ensayo']) expect(html).toContain(t);
+  it('el estado va como insignia con texto (nunca solo color) y una lectura caída no se pinta como sin conectar', () => {
+    const h = pintar();
+    for (const x of ['Conectada', 'Sin conectar', 'En ensayo', 'Sin dato']) expect(h).toContain(`>${x}<`);
+  });
+  it('el registro dice cuándo, cuántas y con qué resultado; sin HTTP ni tiempos de respuesta', () => {
+    const h = pintar();
+    expect(h).toContain('Recibidas, 2 retenidas para revisión');
+    expect(h).not.toMatch(/HTTP|\d+ ms/);
+    expect(pintar({ registro: null })).toContain('No se pudo leer el registro del webhook');
+  });
+  it('ni la dirección del webhook ni un secreto salen en la pantalla principal, tampoco en el detalle', () => {
+    for (const abierta of [null, 'tms', 'gps'] as const) expect(pintar({ abierta }).replaceAll('http://www.w3.org/2000/svg', '')).not.toMatch(/https?:\/\/|\/api\/|secreto/i);
+    expect(renderToStaticMarkup(<VistaAvanzado conectores={conectores} endpointTms="https://x.test/api/v1/liquidaciones-externas/desgloses" />)).toContain('https://x.test/api/v1/liquidaciones-externas/desgloses');
   });
   it('no filtra nombres de proveedores de infraestructura al cliente', () => {
-    expect(html).not.toMatch(/Resend|marketplace de Vercel/);
+    expect(pintar()).not.toMatch(/Resend|marketplace de Vercel/);
   });
 });
 

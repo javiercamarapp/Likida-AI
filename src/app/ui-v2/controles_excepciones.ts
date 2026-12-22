@@ -5,8 +5,11 @@ export interface Excepcion { razon: string; R1?: number; R2?: number; R3?: numbe
 export const EXCEPCIONES: Record<string, Excepcion> = {
   // Controles que NO son botones de acción del kit (fila, tarjeta-botón, flecha minúscula, cabecera de grupo, campo embebido). Llevan tope
   // y se miden: no pueden crecer.
-  'app/dashboard/sidebar-nav.tsx': { razon: 'cabecera plegable de grupo del menú antiguo (rotulo en mayúsculas); el marco nuevo lo reemplaza (K2)', R1: 1 },
   'app/ui-v2/componentes/': { razon: 'las propias primitivas del kit: aquí se define lo que el resto consume' },
   'app/ui-v2/graficas/': { razon: 'gráficas: sus controles internos (leyenda, interruptores de serie) son parte del dibujo' },
+  'app/dashboard/marco/relanzar-recorrido.tsx': { razon: 'renglón del menú de la cuenta del marco (el mismo estilo que sus enlaces), no un botón de acción', R1: 1 },
+  'app/dashboard/agentes/peajes/tabla-cobros.tsx': { razon: 'celda enfocable tipo texto (abre detalle lateral)', R1: 1 },
+  'app/dashboard/agentes/carta-porte/tabla.tsx': { razon: 'celda enfocable tipo texto (abre detalle lateral)', R1: 1 },
+  'app/vendedor/tablero.tsx': { razon: 'celda enfocable tipo texto (abre detalle lateral)', R1: 1 },
   'app/dashboard/global-error.tsx': { razon: 'pantalla de error global: se pinta sin el chrome v2 ni su CSS' },
 };

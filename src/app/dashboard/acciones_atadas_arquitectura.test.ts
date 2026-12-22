@@ -13,9 +13,6 @@ const RAIZ = join(process.cwd(), 'src/app/dashboard');
 const LISTA = [
   'timbrado/[viajeId]/timbrar.tsx', // timbrar, cancelar timbre, receptor
   'contador/timbrado.tsx',
-  'facturacion/page.tsx', // factura, pago, sello de emitida, cancelar
-  'facturacion/portal.tsx', // cobro: generar/revocar/conciliar/descartar
-  'facturacion/estadias.tsx',
   'agentes/facturas/page.tsx',
   'agentes/facturas/acciones-control.ts', // encender/apagar emisión real, límites, lotes
   'agentes/facturas/acciones-vinculacion.ts',

@@ -1,8 +1,0 @@
-/* Calidad › Exámenes (F5): lo que el kit ui-v2 no trae. */
-.rv-evals__sub { display: block; margin-top: 2px; font-size: var(--t-small); color: var(--muted); }
-.rv-evals__nota { margin: 8px 0; font-size: var(--t-body); }
-.rv-evals__huella { font-variant-numeric: tabular-nums; color: var(--muted); }
-.rv-evals__juez { display: inline-flex; gap: 4px; }
-
-/* F26 ronda 4: el vacío dentro de una tarjeta va punteado (Rovaq `ac-vacio`: 1 px, radio 8, 20×14). */
-[data-ui="v2"] .rv-tarjeta .rv-vacio:not([data-pantalla]) { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: baseline; gap: 2px 10px; max-height: none; text-align: left; border: 1px solid var(--line2, var(--line)); border-radius: 8px; padding: 8px 12px; background: var(--ui-sunken); }

@@ -126,12 +126,14 @@ function comprobarSitios(d: DatosPreflight): Comprobacion {
 }
 
 function comprobarEscalamiento(d: DatosPreflight): Comprobacion {
-  const t = 'Contacto de escalamiento por terminal';
+  const t = 'Primer contacto de escalamiento en los patios del piloto';
   const nivel1 = d.contactos.filter((c) => c.nivel === 1);
   const delaFlota = nivel1.some((c) => c.terminalId === null);
   const terminales = [...new Set(d.viajes.map((v) => v.terminalId))];
   const sinContacto = terminales.filter((tid) => !delaFlota && (tid === null || !nivel1.some((c) => c.terminalId === tid))).length;
-  if (nivel1.length > 0 && (terminales.length === 0 || sinContacto === 0)) return ok('escalamiento', t, 'Cada patio con viajes en seguimiento tiene a quién avisar.');
+  if (nivel1.length > 0 && (terminales.length === 0 || sinContacto === 0)) return ok('escalamiento', t, terminales.length === 0
+    ? 'Hay un contacto de nivel 1. Aún no hay viajes del piloto para revisar sus patios.'
+    : 'Cada patio con viajes de operadores del piloto tiene contacto de nivel 1. No revisa el nivel 2, los patios fuera del piloto ni si el teléfono del contacto es válido.');
   return falta('escalamiento', t,
     nivel1.length === 0 ? 'No hay ningún contacto de nivel 1 configurado.' : `${plural(sinContacto, 'patio con viajes', 'patios con viajes')} sin contacto de nivel 1.`,
     'Agrega, en «Contactos de escalamiento», un contacto de nivel 1 para cada patio (o uno para toda la flota).');
@@ -155,12 +157,12 @@ function comprobarActivo(d: DatosPreflight): Comprobacion {
 }
 
 function comprobarAgenteHabilitado(d: DatosPreflight): Comprobacion | null {
-  const t = 'Agente 5 habilitado para escribirle a los choferes';
+  const t = 'Agente habilitado para escribirle a los operadores';
   if (d.agenteChoferHabilitado === undefined) return null;
-  if (d.agenteChoferHabilitado === 'habilitado') return ok('agente_habilitado', t, 'La habilitación del agente (0859) está encendida para esta flota.');
+  if (d.agenteChoferHabilitado === 'habilitado') return ok('agente_habilitado', t, 'El agente ya puede escribirle a los operadores de esta flota.');
   return falta('agente_habilitado', t,
-    d.agenteChoferHabilitado === 'apagado' ? 'La habilitación del agente está apagada: el agente no le escribe a ningún chofer de esta flota.' : 'No se pudo leer la habilitación del agente; se trata como apagada.',
-    'Pídele a Likida que habilite el Agente 5 para tu flota (solo un superadmin puede, con motivo y firma en la bitácora).');
+    d.agenteChoferHabilitado === 'apagado' ? 'El agente todavía no le escribe a ningún operador de esta flota.' : 'No se pudo leer la habilitación del agente; se trata como apagada.',
+    'Lo activa el equipo de Likida. Pídelo por Soporte.');
 }
 
 /**

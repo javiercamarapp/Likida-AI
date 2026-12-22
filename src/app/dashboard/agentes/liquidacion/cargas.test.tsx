@@ -5,7 +5,7 @@ import { SeccionCargas } from './cargas';
 const nada = async () => {};
 const acciones = { desgloses: nada, contactos: nada };
 const pintar = (o: Partial<Parameters<typeof SeccionCargas>[0]> = {}) => renderToStaticMarkup(
-  <SeccionCargas acciones={acciones} aviso={null} error={null} detalle={null} puedeCargar {...o} />,
+  <SeccionCargas acciones={acciones} aviso={null} error={null} detalle={null} {...o} />,
 );
 
 describe('SeccionCargas (Ola 1 · A1)', () => {
@@ -25,12 +25,6 @@ describe('SeccionCargas (Ola 1 · A1)', () => {
     expect(html.match(/<form/g)).toHaveLength(2);
   });
 
-  it('quien no administra no ve ningún formulario y se le dice por qué', () => {
-    const html = pintar({ puedeCargar: false });
-    expect(html).not.toContain('type="file"');
-    expect(html).toContain('Solo el dueño de la flota sube archivos');
-  });
-
   it('muestra el aviso, el error y el detalle, escapados', () => {
     const html = pintar({ aviso: 'Listo <b>x</b>', error: 'Falló <script>', detalle: 'BIT-1: motivo\nBIT-2: otro' });
     expect(html).toContain('role="status"');
@@ -40,10 +34,10 @@ describe('SeccionCargas (Ola 1 · A1)', () => {
     expect(html).toContain('BIT-2: otro');
   });
 
-  it('ronda 7: la importación es el botón «Importar datos» de la cabecera que abre un cajón; sin resultado nace cerrado y con resultado nace abierto', () => {
-    const cerrado = pintar();
-    expect(cerrado).toContain('Importar datos');
-    expect(cerrado).toContain('rv-ov--drawer');
-    expect(cerrado).not.toContain('<h2 class="rv-tarjeta__titulo">');
+  // Quien no administra no recibe la sección: lo fijan `page_nomina.test.tsx` y el re-chequeo de cada acción.
+  it('la carga es un botón de la cabecera que abre un cajón; sin resultado nace cerrado y con resultado nace abierto', () => {
+    expect(pintar()).toContain('Subir archivo');
+    expect(pintar()).not.toContain('open=""');
+    expect(pintar()).toMatch(/<dialog|role="dialog"/);
   });
 });

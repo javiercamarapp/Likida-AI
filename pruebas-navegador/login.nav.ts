@@ -45,7 +45,8 @@ test('el superadmin debe verificar el segundo factor antes de abrir su consola',
   await rechazarCodigoMfaInvalido(page);
   await completarMfaSuperadmin(page);
   await page.goto('/admin');
-  await expect(page).toHaveURL(/\/admin$/);
+  // La portada se retiró: /admin abre en Flotas.
+  await expect(page).toHaveURL(/\/admin\/flotas$/);
   await expect(page.locator('body')).toContainText(MARCA_CONSOLA);
 });
 

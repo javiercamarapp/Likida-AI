@@ -1,15 +1,10 @@
-import { Inbox } from 'lucide-react';
 import type { HuerfanoDeFlota, MotivoHuerfano } from '@/lib/likida/repo';
 import { etiquetaConcepto } from '@/lib/likida/cuadre/engine';
 import { mxn, numero, fechaCorta } from '@/lib/formato';
 import { FilaAcciones, type AccionHuerfano } from './acciones';
 import type { BuscarViaje } from './combo-viaje';
-import { Aviso, EstadoVacio, TablaBase, type ColumnaBase } from '@/app/ui-v2/componentes';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import '../caja-vacia.css';
-import { fraseHuerfanos } from '../frases-operacion';
-import './huerfanos.css';
+import '../agentes/liquidacion/proto.css';
+import { SinDato, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 
 /** Por qué quedó suelto, en palabras de oficina. Un motivo nuevo cae al
@@ -43,60 +38,37 @@ export function VistaHuerfanos({ tr = TR_OPERACION_ES, pendientes, hayViajesVivo
   // El tope real de `getHuerfanosDeFlota`. Si la página viene llena Y el
   // conteo dice que hay más, se declara — "N de M", nunca "M" a secas.
   const hayMas = totalPendientes !== null && totalPendientes > pendientes.length;
-  const columnas: ColumnaBase<HuerfanoDeFlota>[] = [
-    { id: 'recibido', titulo: t('hf.col.recibido'), celda: (h) => fechaCorta(h.creadoEn, idioma) },
-    { id: 'operador', titulo: t('hf.col.operador'), celda: (h) => h.operadorNombre ?? t('hf.sinnombre') },
-    {
-      id: 'comprobante', titulo: t('hf.col.comprobante'), principal: true,
-      celda: (h) => (
-        <>
-          {etiquetaConcepto(h.concepto)}
-          {h.fecha && <span className="rv-hf__tenue">{t('hf.del')} {fechaCorta(h.fecha, idioma)}</span>}
-        </>
-      ),
-    },
-    {
-      id: 'monto', titulo: t('hf.col.monto'), alinear: 'der',
-      // Un $0.00 aquí sería una cifra que nadie midió (el OCR no pudo leerla) — se dice, no se pinta.
-      celda: (h) => (h.monto > 0 ? <span className="rv-hf__mono">{mxn(h.monto, idioma)}</span> : <span className="rv-hf__tenue">{t('hf.sinmonto.celda')}</span>),
-    },
-    { id: 'motivo', titulo: t('hf.col.motivo'), celda: (h) => (MOTIVO[h.motivo] ? t(MOTIVO[h.motivo]) : h.motivo) },
-    {
-      id: 'resolver', titulo: t('hf.col.resolver'), alinear: 'der',
-      celda: (h) => (
-        <FilaAcciones huerfanoId={h.id} hayViajesVivos={hayViajesVivos}
-          sinMonto={h.monto <= 0} buscarViaje={buscarViaje}
-          adjuntar={acciones.adjuntar} descartar={acciones.descartar} />
-      ),
-    },
-  ];
-  // Cifras: solo lo que se midió en las filas que llegaron. Si la página viene truncada, el conteo total se declara aparte.
-  const conMonto = pendientes.filter((h) => h.monto > 0);
-  const sumaMonto = conMonto.reduce((a, h) => a + h.monto, 0);
-  const total = totalPendientes ?? (pendientes.length > 0 ? null : 0);
-  const cifras = ([
-    { etiqueta: t('hf.k.pendientes'), valor: total, formato: 'entero' as const, nota: hayMas ? t('hf.k.pendientes.mostrados', { n: numero(pendientes.length, idioma) }) : t('hf.k.pendientes.nota'), estado: total === null ? 'vacio' as const : 'ok' as const, mensaje: t('hf.k.sinconteo') },
-    { etiqueta: t('hf.k.conmonto'), valor: conMonto.length, formato: 'entero' as const, nota: t('hf.k.conmonto.nota') },
-    { etiqueta: t('hf.k.sinmonto'), valor: pendientes.length - conMonto.length, formato: 'entero' as const, nota: t('hf.k.sinmonto.nota'), tono: pendientes.length - conMonto.length > 0 ? 'warn' as const : undefined },
-    { etiqueta: t('hf.k.suma'), valor: sumaMonto, formato: 'mxn' as const, nota: hayMas ? t('hf.k.suma.parcial') : t('hf.k.suma.nota') },
-  ] as PropsCifra[]).map((c) => ({ ...c, matiz: c.matiz ?? 8 }));
+  const sinMonto = pendientes.filter((h) => !(h.monto > 0)).length;
+  const conMonto = pendientes.length - sinMonto;
+  const suma = pendientes.reduce((a, h) => a + (h.monto > 0 ? h.monto : 0), 0);
+  // Lo que se midió en las filas que llegaron; el total de la bandeja va aparte y, si no se pudo contar, no se afirma.
+  const pie = [
+    hayMas ? t('hf.de', { a: numero(pendientes.length, idioma), b: numero(totalPendientes!, idioma) }) : t('hf.pie', { n: numero(pendientes.length, idioma) }),
+    conMonto > 0 ? `${mxn(suma, idioma)} ${hayMas ? t('hf.k.suma.parcial') : t('hf.k.suma.nota')}` : null,
+    sinMonto > 0 ? `${t('hf.k.sinmonto')}: ${numero(sinMonto, idioma)}` : null,
+  ].filter(Boolean).join(' · ');
   return (
-    <EsqueletoTablaMaestra
-      titulo={t('hf.titulo')}
-      apoyo={fraseHuerfanos({ total, sinMonto: pendientes.length - conMonto.length }, tr)}
-      avisos={hayMas ? <Aviso tono="info">{t('hf.nota.mas').trim()}</Aviso> : undefined}
-      // Con la bandeja vacía la tira serían cuatro ceros: no se pinta (la frase del día ya lo dice).
-      cifras={pendientes.length === 0 ? undefined : cifras}
-      etiquetaCifras={t('hf.k.etiqueta')}
-      pie={pendientes.length > 0 ? (hayMas ? t('hf.de', { a: numero(pendientes.length, idioma), b: numero(totalPendientes!, idioma) }) : t('hf.pie', { n: numero(pendientes.length, idioma) })) : undefined}
-    >
-      {pendientes.length === 0 ? (
-        <div className="rv-caja-vacia">
-          <EstadoVacio icono={Inbox} titulo={t('hf.vacio.titulo')} />
-        </div>
-      ) : (
-        <TablaBase<HuerfanoDeFlota> etiqueta={t('hf.tabla.etiqueta')} columnas={columnas} filas={pendientes} idFila={(h) => h.id} tarjetaMovil />
+    <Tarjeta id="sin-viaje" variante="flush" clase="mt liqp-sec" titulo={t('hf.titulo')}
+      accion={pendientes.length > 0 ? <span className="badge b-alerta">{totalPendientes === null ? `${numero(pendientes.length, idioma)}+` : numero(totalPendientes, idioma)}</span> : undefined}>
+      {pendientes.length === 0 ? <Vacio icono="receipt" titulo={t('hf.vacio.titulo')} /> : (
+        <>
+          <Tabla etiqueta={t('hf.tabla.etiqueta')}
+            columnas={[{ titulo: t('hf.col.recibido') }, { titulo: t('hf.col.operador') }, { titulo: t('hf.col.comprobante') }, { titulo: t('hf.col.motivo') }, { titulo: t('hf.col.monto'), num: true }, { titulo: t('hf.col.resolver') }]}
+            filas={pendientes.map((h) => ({
+              clave: h.id,
+              celdas: [
+                fechaCorta(h.creadoEn, idioma),
+                h.operadorNombre ?? t('hf.sinnombre'),
+                <span key="c">{etiquetaConcepto(h.concepto)}{h.fecha ? <span className="muted sm liqp-ayuda">{t('hf.del')} {fechaCorta(h.fecha, idioma)}</span> : null}</span>,
+                MOTIVO[h.motivo] ? t(MOTIVO[h.motivo]) : h.motivo,
+                // Un $0.00 aquí sería una cifra que nadie midió (el OCR no pudo leerla) — se dice, no se pinta.
+                h.monto > 0 ? mxn(h.monto, idioma) : <SinDato key="m" texto={t('hf.sinmonto.celda')} />,
+                <FilaAcciones key="a" huerfanoId={h.id} hayViajesVivos={hayViajesVivos} sinMonto={h.monto <= 0} buscarViaje={buscarViaje} adjuntar={acciones.adjuntar} descartar={acciones.descartar} />,
+              ],
+            }))} />
+          <p className="muted sm liqp-pie liqp-pad">{pie}{hayMas ? ` · ${t('hf.nota.mas').trim()}` : ''}{hayViajesVivos ? <span className="liqp-ayuda">{t('hf.ayuda')}</span> : null}</p>
+        </>
       )}
-    </EsqueletoTablaMaestra>
+    </Tarjeta>
   );
 }

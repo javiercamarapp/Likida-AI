@@ -6,7 +6,7 @@ import AgentesError from './error';
 import Loading from './loading';
 
 // CT-CAL-06: los segmentos de agentes tienen su propia frontera de error y de carga.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }), usePathname: () => '/dashboard/agentes' }));
 
 describe('boundaries de /dashboard/agentes', () => {
   it('error.tsx es componente de cliente, avisa con role=alert, muestra el digest y ofrece Reintentar', () => {

@@ -36,7 +36,7 @@ const CON_ACCIONES = recorrer(RAIZ)
 describe('MX-002 · TODA server action de /dashboard está atada a la flota pintada', () => {
   it('la enumeración ve las pantallas del panel (no se vacía en silencio)', () => {
     expect(CON_ACCIONES.length).toBeGreaterThan(50);
-    expect(CON_ACCIONES.map((a) => a.rel)).toContain('clientes/page.tsx');
+    expect(CON_ACCIONES.map((a) => a.rel)).toContain('viajes/page.tsx');
   });
 
   it('cada exención existe, tiene acciones y lleva razón', () => {

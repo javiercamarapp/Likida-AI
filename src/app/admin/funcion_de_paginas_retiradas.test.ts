@@ -17,8 +17,7 @@ describe('lo retirado no pierde función', () => {
     }
   });
 
-  it('el plan de cada flota (lo único real de Configuración) se pinta en Flotas y en el Resumen', () => {
+  it('el plan de cada flota (lo único real de Configuración) se pinta en Flotas, la casa del back-office', () => {
     expect(sinComentarios(readFileSync(join(ADMIN, 'flotas/page.tsx'), 'utf8'))).toMatch(/\{f\.plan\}/);
-    expect(sinComentarios(readFileSync(join(ADMIN, 'consola.tsx'), 'utf8'))).toMatch(/\{f\.plan\}/);
   });
 });

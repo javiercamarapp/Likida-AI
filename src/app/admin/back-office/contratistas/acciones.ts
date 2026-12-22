@@ -6,7 +6,7 @@ import { anotarAccionAdmin, AVISO_SIN_BITACORA } from '@/lib/admin/acciones_ries
 import { mensajeParaPantalla } from '@/lib/likida/administracion';
 import { getT } from '@/lib/i18n/servidor';
 import { crearContratista, desactivarContratista } from '@/lib/backoffice/contratistas';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 
 const RUTA = '/admin/back-office/contratistas';
 const texto = (fd: FormData, k: string): string => String(fd.get(k) ?? '');

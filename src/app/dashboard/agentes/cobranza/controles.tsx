@@ -5,8 +5,9 @@ import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { Play, Pause, Send } from 'lucide-react';
 import type { ResultadoCobranza } from '@/lib/likida/agentes/cobranza';
-import { AvisoCompacto, Boton, Icono, Tooltip } from '@/app/ui-v2/componentes';
-import '../agentes.css';
+import {
+  AvisoCompacto, Boton, Icono, Tooltip,
+} from '@/app/dashboard/agentes/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { rico } from '../i18n-agentes';
@@ -48,17 +49,17 @@ export function BotonEjecutar({ ejecutarAhora, enCola, activo }: {
   const r = estado?.resultado;
 
   return (
-    <div className="rv-ag-accion">
+    <div className="ag-pila--s">
       {confirmando ? (
-        <form action={accion} onSubmit={() => setConfirmando(false)} className="rv-ag-accion__confirmar">
-          <span className="rv-ag-notif__nota">
+        <form action={accion} onSubmit={() => setConfirmando(false)} className="row">
+          <span className="ag-nota">
             {tr.tp('cobranza.controles.mandar', enCola)}</span>
           <BotonConfirmar />
           <Boton variante="ghost" onClick={() => setConfirmando(false)}>{t('cobranza.controles.cancelar')}</Boton>
         </form>
       ) : (
         <Tooltip texto={!activo ? t('cobranza.controles.el_agente_esta_pausado') : enCola === 0 ? t('cobranza.controles.no_hay_a_quien_contactar') : t('cobranza.controles.correr_la_cobranza_ahora_sin')}><Boton variante="primary" onClick={() => setConfirmando(true)}
-          disabled={!activo || enCola === 0} className={!activo || enCola === 0 ? 'rv-ag-no-disponible' : undefined}
+          disabled={!activo || enCola === 0}
           icono={<Icono icono={Send} tam={14} />}>
           {t('cobranza.controles.ejecutar_ahora')}
         </Boton></Tooltip>
@@ -66,12 +67,12 @@ export function BotonEjecutar({ ejecutarAhora, enCola, activo }: {
 
       {estado?.error && <AvisoCompacto tono="error" resumen={estado.error} />}
       {r && !confirmando && (
-        <div className="rv-ag-accion__resultado">
+        <div className="ag-pila--s">
           {r.omitido ? (
             <AvisoCompacto tono="warn" resumen={t('cobranza.controles.el_agente_no_corrio', { omitido: r.omitido })} />
           ) : (
-            <p className="rv-ag-notif__nota">
-              {rico(t('cobranza.controles.contacto_a_de'), { contactados: <strong>{r.contactados}</strong>, revisados: <span className="rv-cifra">{r.revisados}</span>, sinTelefono: r.sinTelefono > 0 && <> {t('cobranza.controles.sin_telefono', { n: r.sinTelefono })}</>, fallos: r.fallos.length > 0 && <> <span className="rv-ag-malo">{t('cobranza.controles.fallos', { n: r.fallos.length })}</span></> })}
+            <p className="ag-nota">
+              {rico(t('cobranza.controles.contacto_a_de'), { contactados: <strong>{r.contactados}</strong>, revisados: <span className="ag-num">{r.revisados}</span>, sinTelefono: r.sinTelefono > 0 && <> {t('cobranza.controles.sin_telefono', { n: r.sinTelefono })}</>, fallos: r.fallos.length > 0 && <> <span className="ag-error">{t('cobranza.controles.fallos', { n: r.fallos.length })}</span></> })}
             </p>
           )}
           {/* FE-14: el reloj de corte (25 s) puede dejar folios sin tocar en una cola grande: se dice, para que el humano sepa que hay
@@ -103,7 +104,7 @@ function BotonConfirmar() {
 export function BotonPausa({ alternarPausa, activo }: { alternarPausa: AccionSimple; activo: boolean }) {
   const [estado, accion] = useActionState(alternarPausa, null);
   return (
-    <div className="rv-ag-accion">
+    <div className="ag-pila--s">
       <form action={accion}>
         {/* A37-S12-04: el estado DESEADO viaja en el form; el servidor no invierte. */}
         <input type="hidden" name="deseado" value={activo ? 'pausado' : 'activo'} />

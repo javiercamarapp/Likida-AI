@@ -1,1 +1,1 @@
-export { default } from '../../loading-hub';
+export { default } from '../../bo/cargando';

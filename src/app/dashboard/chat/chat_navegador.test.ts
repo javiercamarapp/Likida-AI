@@ -66,9 +66,7 @@ beforeAll(async () => {
   const salida = Array.isArray(res) ? res[0] : res;
   const rollup = 'output' in salida ? salida.output : [];
   bundle = (rollup.find((o) => o.type === 'chunk') as { code: string }).code;
-  const ui = join(SRC, 'app/ui-v2');
-  css = ['tokens.css', 'componentes.css', 'graficas.css', 'movimiento.css', 'overlay.css', 'chat.css'].map((f) => readFileSync(join(ui, f), 'utf8')).join('\n')
-    + '\n' + readFileSync(join(SRC, 'app/dashboard/chat/chat-pagina.css'), 'utf8');
+  css = ['ui-v2/overlay.css', 'ui-proto/chat.css', 'ui-proto/proto.css'].map((f) => readFileSync(join(SRC, 'app', f), 'utf8')).join('\n');
 }, 180_000);
 afterAll(async () => { await browser?.close(); });
 
@@ -120,8 +118,7 @@ async function abrir(ancho: number, alto: number, opts: { reducido?: boolean; co
   await p.route('http://chat.prueba/', (r) => r.fulfill({
     contentType: 'text/html',
     body: `<!doctype html><html lang="es-MX" data-theme="light"><head><meta charset="utf-8"><style>*{box-sizing:border-box}html,body{margin:0}${css}</style></head>
-      <body><div data-ui="v2" class="rv-app tema-neutro"><div class="rv-contenido-prueba"><main class="rv-chat-pagina"><div id="montaje" class="rv-chat-pagina"></div></main></div></div>
-      <style>.rv-contenido-prueba{display:flex;flex-direction:column;height:100dvh;padding:8px 20px 16px;overflow:hidden}</style>
+      <body><div class="sk-app"><div class="sk-col"><main class="sk-view"><div class="rv-chat-pagina"><div id="montaje" class="rv-chat-pagina"></div></main></div></div></div>
       <script>${bundle.replace(/<\/script>/g, '<\\/script>')}</script></body></html>`,
   }));
   const errores: string[] = [];
@@ -142,13 +139,13 @@ async function preguntar(p: Page, q: string) {
 const linea = (p: Page, o: unknown) => p.evaluate((x) => (window as unknown as { __flujo: { linea: (o: unknown) => void } }).__flujo.linea(x), o);
 
 describe.skipIf(SIN_NAVEGADOR)('chat · portada y medidas', () => {
-  it('portada: título, frase, recuadro 650 × 62 y temas con sus tres preguntas; campo de puntos pintando', async () => {
+  it('portada: título, saludo, recuadro 760 × 52 y temas con sus tres preguntas; campo de puntos pintando', async () => {
     const p = await abrir(1440, 900);
-    expect(await p.locator('h1').innerText()).toBe('Pregunta a tus datos');
+    expect(await p.locator('h1').innerText()).toBe('Pregúntale');
     const caja = await p.locator('.rv-chat__composer').boundingBox();
-    expect(Math.round(caja!.width)).toBe(650);
-    // 62 = 40 de la caja de texto + 2 × 10 de relleno + 2 × 1 de borde: el rediseño (4cd4993be) subió el relleno de 8 a 10 px.
-    expect(Math.round(caja!.height)).toBe(62);
+    expect(Math.round(caja!.width)).toBe(760);
+    // 52 = 36 de la caja de texto + 2 × 7 de relleno + 2 × 1 de borde.
+    expect(Math.round(caja!.height)).toBe(52);
     expect(await p.locator('.rv-chat__tema').count()).toBe(3);
     expect(await p.locator('.rv-chat__q').count()).toBe(3);
     await p.waitForTimeout(400);
@@ -165,13 +162,66 @@ describe.skipIf(SIN_NAVEGADOR)('chat · portada y medidas', () => {
     await p.close();
   }, 30_000);
 
+  it.each([[1440, 900], [390, 844]])('el menú de adjuntar se ve completo y encima de la tarjeta (%i px)', async (w, h) => {
+    const p = await abrir(w, h);
+    await p.waitForTimeout(900); // la portada ya terminó de entrar
+    await p.click('.rv-chat__clip');
+    await p.waitForSelector('.rv-pop--adjuntar');
+    await p.waitForTimeout(200);
+    const m = await p.evaluate(() => {
+      const b = document.querySelector('.rv-pop--adjuntar')!.getBoundingClientRect();
+      const encima = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return { dentro: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight, visible: !!encima?.closest('.rv-pop--adjuntar') };
+    });
+    expect(m).toEqual({ dentro: true, visible: true });
+    await p.close();
+  }, 30_000);
+
   it('390 px: sin desborde horizontal y el recuadro llena el ancho útil', async () => {
     const p = await abrir(390, 844);
     expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     const caja = await p.locator('.rv-chat__composer').boundingBox();
-    expect(caja!.width).toBeGreaterThan(390 - 2 * 20 - 2);
+    expect(caja!.width).toBeGreaterThan(390 - 2 * (14 + 14 + 1) - 2);
     await p.close();
   }, 30_000);
+
+  it.each([[390, 844], [360, 740]])('%i×%i con avisos abajo: lienzo de 480 px o más, se desplaza la página y nada tapa las sugerencias', async (w, h) => {
+    const p = await abrir(w, h);
+    await p.evaluate(() => {
+      const avisos = document.createElement('div');
+      avisos.id = 'avisos';
+      avisos.setAttribute('style', 'flex:none;height:240px;margin-top:16px');
+      document.querySelector('.sk-view')!.append(avisos);
+    });
+    const medir = () => p.evaluate(() => {
+      const r = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+      const lienzo = r('.rv-chat__agente');
+      return {
+        lienzo: lienzo.height, avisosDebajo: r('#avisos').top >= lienzo.bottom, campoDentro: r('.rv-chat__dock').bottom <= lienzo.bottom,
+        desplaza: document.documentElement.scrollHeight > innerHeight, ancho: document.documentElement.scrollWidth,
+        tapadas: [...document.querySelectorAll('.rv-chat__portada')].filter((e) => e.getBoundingClientRect().bottom > r('.rv-chat__dock').top).length,
+        preguntasVisibles: [...document.querySelectorAll('.rv-chat__q')].filter((e) => e.getBoundingClientRect().bottom <= r('.rv-chat__portada').bottom).length,
+      };
+    });
+    const m = await medir();
+    expect(m).toMatchObject({ avisosDebajo: true, campoDentro: true, desplaza: true, tapadas: 0, preguntasVisibles: 3 });
+    expect(m.lienzo).toBeGreaterThanOrEqual(480);
+    expect(m.ancho).toBeLessThanOrEqual(w);
+    await p.mouse.move(w / 2, 300);
+    await p.mouse.wheel(0, 2000);
+    await expect.poll(() => p.evaluate(() => document.scrollingElement!.scrollTop)).toBeGreaterThan(0);
+    // Con conversación: el alto sigue siendo el del lienzo (no crece con los mensajes) y el hilo se desplaza por dentro.
+    await preguntar(p, 'Prueba');
+    await p.evaluate((fin) => { const f = (window as unknown as { __flujo: { linea: (o: unknown) => void; cerrar: () => void } }).__flujo; f.linea(fin); f.cerrar(); }, FIN_COMPLETO);
+    await p.waitForSelector('[data-tipo="dona"]');
+    const c = await p.evaluate(() => {
+      const hilo = document.querySelector('.rv-chat__hilo')!;
+      return { lienzo: document.querySelector('.rv-chat__agente')!.getBoundingClientRect().height, dentro: hilo.scrollHeight > hilo.clientHeight };
+    });
+    expect(c.lienzo).toBeCloseTo(m.lienzo, 0);
+    expect(c.dentro).toBe(true);
+    await p.close();
+  }, 60_000);
 });
 
 describe.skipIf(SIN_NAVEGADOR)('chat · envío y streaming', () => {
@@ -205,7 +255,7 @@ describe.skipIf(SIN_NAVEGADOR)('chat · envío y streaming', () => {
     await p.evaluate(() => (window as unknown as { __flujo: { cerrar: () => void } }).__flujo.cerrar());
     await p.waitForSelector('[data-tipo="tabla"]', { timeout: 15_000 });
     expect(await p.locator('[data-tipo="tabla"]').innerText()).toContain('Monto comprobado');
-    expect(await p.locator('[data-tipo="dona"] svg circle.rv-dona__gajo').count()).toBe(3);
+    expect(await p.locator('[data-tipo="dona"] svg.donut circle.arc').count()).toBe(3);
     expect(await p.locator('.rv-chat__sello').innerText()).toContain('Respuesta del analista');
     // la traza guardada queda colapsada con su tiempo total
     expect(await p.locator('details.rv-traza__final').getAttribute('open')).toBeNull();

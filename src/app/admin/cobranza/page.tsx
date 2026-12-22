@@ -1,21 +1,22 @@
 import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
-import { hoyMx, mxn } from '@/lib/formato';
+import { fechaHoraMx, hoyMx, mxn, mxnEntero, numero } from '@/lib/formato';
 import { logger } from '@/lib/logger';
 import { getPorCobrarTodas } from '@/lib/saas/transferencia';
 import { getPiezasDunningPlataforma, getUltimaCorridaDunningPlataforma, type CorridaDunning, type PiezaDunning } from '@/lib/likida/repo';
 import { armarEstadoDunning, type SelloToque } from '@/lib/likida/cobranza_estado';
 import { toquesDeHoy, tituloToque } from '@/lib/likida/agentes/exito';
 import type { FacturaPorCobrar } from '@/lib/saas/transferencia';
-import { Aviso, BotonEnlace, FilaTarjetas, StatusChip, Tarjeta, TablaBase, type TonoEstado } from '@/app/ui-v2/componentes';
-import { Columnas } from '@/app/ui-v2/graficas';
-import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { uniformes } from '../cifras-uniformes';
-import { observadas } from '../sello-observado';
-import '../dinero.css';
-
+import { BotonEnlace, EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, Tabla, Tarjeta, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { BarrasH } from '@/app/ui-proto/graficas';
+import { CajonUrl } from '../bo/capas-bo';
+import { CifraBo } from '../bo/cifra-bo';
+import { estadoDeFactura, insigniaDeFactura } from '../bo/factura-estado';
+import { PestanasBo } from '../bo/piezas-bo';
+import '../bo/bo.css';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
+
 export const dynamic = 'force-dynamic';
 
 /**
@@ -31,7 +32,7 @@ export const dynamic = 'force-dynamic';
  * mientras tanto el texto no promete un «editar y mandar» que no existe). Y `null` es «no se pudo leer», `[]` es «no hay nada»: cada
  * lectura falla por separado y se avisa, para no decir «nada por cobrar» con la base caída.
  */
-const TONO_SELLO: Record<SelloToque, TonoEstado> = { sin_propuesta: 'bad', superado: 'neutral', pendiente: 'warn', aprobada: 'warn', rechazada: 'neutral', enviada: 'ok' };
+const TONO_SELLO: Record<SelloToque, TonoInsignia> = { sin_propuesta: 'critico', superado: 'gris', pendiente: 'alerta', aprobada: 'alerta', rechazada: 'gris', enviada: 'ok' };
 const textoSello = (k: SelloToque, t: TrDe<'admin_dinero'>): string => ({
   sin_propuesta: t('neg5.co_sello_sin_propuesta'),
   superado: t('neg5.co_sello_superado'),
@@ -44,10 +45,6 @@ const textoSello = (k: SelloToque, t: TrDe<'admin_dinero'>): string => ({
 /** Filas de la lista; las cifras de arriba cubren todas las facturas, no solo estas. */
 const FILAS_MOSTRADAS = 50;
 
-const rotuloEstadoFactura = (e: string, t: TrDe<'admin_dinero'>): string => (({
-  pendiente: t('neg5.est_pendiente'), fallida: t('neg5.est_fallida'), pagada: t('neg5.est_pagada'), cancelada: t('neg5.est_cancelada'),
-} as Record<string, string>)[e] ?? e);
-
 const hito = (h: number) => `D${h >= 0 ? '+' : ''}${h}`;
 
 async function leer<T>(nombre: string, f: () => Promise<T>): Promise<{ dato: T | null; error: boolean }> {
@@ -58,6 +55,7 @@ async function leer<T>(nombre: string, f: () => Promise<T>): Promise<{ dato: T |
 
 export default async function CobranzaPage({ searchParams }: { searchParams?: Promise<{ ver?: string }> }) {
   const { t } = await getT('admin_dinero');
+  const { t: tb } = await getT('admin_bo');
   // La puerta de la PÁGINA, no solo la del layout: en Next un layout no se vuelve a ejecutar si la petición RSC declara que el cliente
   // ya lo tiene, así que lo único que protege estos datos de TODAS las flotas (service role) es esta llamada.
   await requireSuperadmin();
@@ -83,18 +81,9 @@ export default async function CobranzaPage({ searchParams }: { searchParams?: Pr
   const posicion = ver ? filasVistas.findIndex((f) => f.factura.id === ver) : -1;
   const sel = posicion >= 0 ? filasVistas[posicion] : null;
 
-  // Una lectura completa con todo en cero SÍ es un dato (cero mensualidades): se muestra (Rovaq pinta la tira y la tabla aunque estén en cero).
-  // Solo una lectura caída deja la tira vacía.
-  const cifras = estado ? uniformes([
-    { etiqueta: t('cobranza.por_cobrar'), valor: `${totalBase} · ${mxn(estado.montoPorCobrar)}`, nota: truncada ? t('cobranza.incompleto_hay_mas_facturas') : undefined, tono: truncada ? 'warn' as const : undefined },
-    { etiqueta: t('cobranza.vencidas'), valor: `${estado.vencidas} · ${mxn(estado.montoVencido)}`, tono: estado.vencidas > 0 ? 'bad' as const : undefined },
-    {
-      etiqueta: t('cobranza.toques_sin_propuesta'), valor: String(estado.toquesSinPropuesta),
-      nota: estado.toquesSinPropuesta > 0 ? t('cobranza.el_agente_no_ha') : undefined,
-      tono: estado.toquesSinPropuesta > 0 && !piezas.error ? 'warn' as const : undefined,
-    },
-    { etiqueta: t('cobranza.propuestas_pendientes_enviadas_por'), valor: `${estado.propuestasPendientes} / ${estado.propuestasEnviadas}` },
-  ]) : undefined;
+  const sd = tb('comun.sin_dato');
+  const noLeido = tb('comun.no_se_pudo_leer');
+  const textoToque = (k: SelloToque) => (piezas.error ? t('cobranza.estado_de_la_propuesta') : textoSello(k, t));
 
   // Antigüedad: monto por tramo de días desde el corte, sobre las facturas leídas (nunca un tramo sin facturas inventado: 0 es 0 pesos reales).
   const tramos = estado ? [
@@ -105,113 +94,100 @@ export default async function CobranzaPage({ searchParams }: { searchParams?: Pr
   ].map((b) => ({ etiqueta: b.etiqueta, valor: estado.facturas.filter((f) => b.cumple(f.dias)).reduce((s, f) => s + f.factura.monto, 0) })) : [];
 
   // La frase de hoy: lo que se debe y cuánto ya venció. Sin lectura completa, la frase general (el aviso dice qué no cargó).
-  const apoyo = !estado ? t('cobranza.seguimiento_de_lo_que')
+  const apoyo = !estado || truncada ? t('cobranza.seguimiento_de_lo_que')
     : totalBase === 0 ? t('din4f.co_frase_cero')
       : t('din4f.co_frase', { monto: mxn(estado.montoPorCobrar), vencido: mxn(estado.montoVencido) });
 
   return (
-    <EsqueletoTablaMaestra
-      titulo={t('cobranza.cobranza')} apoyo={apoyo}
-      etiquetaCifras={t('cobranza.cobranza_de_las_mensualidades')}
-      cifras={cifras ? observadas(cifras, t('a1r4.observado')) : undefined}
-      vistaRapida={sel ? (
-        <CajonVistaRapida
-          titulo={sel.factura.tenantNombre} subtitulo={t('cobranza.vr_subtitulo', { n: posicion + 1, total: filasVistas.length })} hrefCerrar="/admin/cobranza"
-          cifras={[
-            { etiqueta: t('cobranza.total'), valor: mxn(sel.factura.monto) },
-            { etiqueta: t('cobranza.corte'), valor: sel.dias >= 0 ? t('cobranza.dias_desde_el_corte', { dias: sel.dias }) : t('cobranza.faltan_dias', { dias: -sel.dias }) },
-            { etiqueta: t('cobranza.toques'), valor: String(sel.toques.length) },
-            { etiqueta: t('facturas.periodo'), valor: t('neg5.rango_a', { ini: sel.factura.periodoInicio, fin: sel.factura.periodoFin }) },
-          ]}
-          pie={<BotonEnlace variante="primary" href="/admin/costos-facturacion">{t('cobranza.vr_abrir')}</BotonEnlace>}
-        />
+    <>
+      <EncabezadoPagina titulo={t('cobranza.cobranza')} sub={apoyo} />
+      <PestanasBo grupo="facturas" activa="/admin/cobranza" t={tb} />
+
+      {hayError ? (
+        <div role="alert"><Tarjeta variante="soft" clase="mb">
+          <Insignia tono="critico">{t('cobranza.no_se_pudo_leer')}</Insignia>{' '}
+          <span className="muted">
+            {facturas.error && t('cobranza.las_facturas_por_cobrar')}
+            {piezas.error && t('cobranza.las_propuestas_de_recordatorio')}
+            {corrida.error && t('cobranza.la_ultima_corrida_del')}
+            {t('cobranza.recarga_la_pagina_si')}
+          </span>
+        </Tarjeta></div>
       ) : null}
-      avisos={hayError ? (
-        <Aviso tono="error" titulo={t('cobranza.no_se_pudo_leer')}>
-          {facturas.error && t('cobranza.las_facturas_por_cobrar')}
-          {piezas.error && t('cobranza.las_propuestas_de_recordatorio')}
-          {corrida.error && t('cobranza.la_ultima_corrida_del')}
-          {t('cobranza.recarga_la_pagina_si')}
-        </Aviso>
-      ) : null}
-    >
-      <FilaTarjetas variante="6-6" className="adm-fila-pareja">
-        <Tarjeta titulo={t('cobranza.ultima_corrida_del_agente')} estado={corrida.error ? 'error' : 'ok'} mensaje={t('cobranza.no_se_pudo_leer_2')} reintentar>
-          {corrida.dato === null ? (
-            <p className="adm-din-nota">
-              <StatusChip tono="warn">{t('cobranza.nunca_ha_corrido')}</StatusChip>  {t('cobranza.no_hay_una_sola')}
-            </p>
+
+      <FilaKpi>
+        <Kpi tono="dark" etiqueta={t('cobranza.por_cobrar')} valor={<CifraBo valor={estado && !truncada ? estado.montoPorCobrar : null} formato="money" sinDato={sd} />}
+          sub={!estado ? noLeido : truncada ? t('cobranza.incompleto_hay_mas_facturas') : tb(totalBase === 1 ? 'fac.n_uno' : 'fac.n_otros', { n: numero(totalBase) })} />
+        <Kpi etiqueta={t('cobranza.vencidas')} valor={<CifraBo valor={estado && !truncada ? estado.montoVencido : null} formato="money" sinDato={sd} />}
+          sub={!estado ? noLeido : tb(estado.vencidas === 1 ? 'fac.n_uno' : 'fac.n_otros', { n: numero(estado.vencidas) })} />
+        <Kpi etiqueta={t('cobranza.toques_sin_propuesta')} valor={<CifraBo valor={estado && !piezas.error ? estado.toquesSinPropuesta : null} sinDato={sd} />}
+          sub={!estado || piezas.error ? noLeido : estado.toquesSinPropuesta > 0 ? t('cobranza.el_agente_no_ha') : undefined} />
+        <Kpi etiqueta={tb('cob.propuestas')} valor={<CifraBo valor={estado && !piezas.error ? estado.propuestasPendientes : null} sinDato={sd} />}
+          sub={!estado || piezas.error ? noLeido : tb('cob.enviadas', { n: numero(estado.propuestasEnviadas) })} href="/admin/aprobaciones" />
+      </FilaKpi>
+
+      <Rejilla cols="g2" clase="mt">
+        <Tarjeta titulo={t('cobranza.ultima_corrida_del_agente')}>
+          {corrida.error ? <p role="alert">{t('cobranza.no_se_pudo_leer_2')}</p> : corrida.dato === null ? (
+            <p><Insignia tono="alerta">{t('cobranza.nunca_ha_corrido')}</Insignia> <span className="muted">{t('cobranza.no_hay_una_sola')}</span></p>
           ) : (
             <>
-              <p className="adm-din-nota">
-                <StatusChip tono={corrida.dato.estado === 'ok' ? 'ok' : 'bad'}>{corrida.dato.estado === 'ok' ? t('cobranza.ultima_corrida_ok') : t('cobranza.ultima_corrida_con_fallo')}</StatusChip>{' '}
-                {corrida.dato.fin.slice(0, 16).replace('T', ' ')} UTC
+              <p>
+                <Insignia tono={corrida.dato.estado === 'ok' ? 'ok' : 'critico'}>{corrida.dato.estado === 'ok' ? t('cobranza.ultima_corrida_ok') : t('cobranza.ultima_corrida_con_fallo')}</Insignia>{' '}
+                {fechaHoraMx(corrida.dato.fin)}
               </p>
-              {corrida.dato.error ? <Aviso tono="error">{corrida.dato.error}</Aviso> : null}
+              {corrida.dato.error ? <p className="muted mt" role="alert">{corrida.dato.error}</p> : null}
             </>
           )}
         </Tarjeta>
         {/* Sin facturas por cobrar no hay antigüedad que dibujar: la frase y las cifras ya lo dicen (nunca una gráfica vacía). */}
-        {estado && estado.facturas.length > 0 ? (
-          <Tarjeta titulo={t('cobranza.antiguedad_titulo')}>
-            <Columnas datos={tramos} etiqueta={t('cobranza.antiguedad_etiqueta')} formato="mxnCompacto" tinta="neutra" alto={120} variacion={false} />
-            <p className="adm-din-nota">{t('cobranza.antiguedad_nota')}</p>
-          </Tarjeta>
+        {estado && !truncada && estado.facturas.length > 0 ? (
+          <Tarjeta titulo={t('cobranza.antiguedad_titulo')}><BarrasH filas={tramos} formato={mxnEntero} /></Tarjeta>
         ) : null}
-      </FilaTarjetas>
+      </Rejilla>
 
       {estado ? (
-        <Tarjeta titulo={t('cobranza.facturas_por_cobrar_y')}>
-          <p className="adm-din-nota">{t('din4f.co_nota')}</p>
-          {estado.facturas.length > filasVistas.length || truncada ? (
-            <p className="adm-din-nota" role="note">
-              {truncada ? t('neg5.co_mostrando_trunc', { n: filasVistas.length, total: totalBase, leidas: estado.facturas.length }) : t('neg5.co_mostrando_todas', { n: filasVistas.length, total: totalBase })}
-            </p>
-          ) : null}
-          <TablaBase
-            etiqueta={t('cobranza.facturas_por_cobrar_y')} idFila={(f) => f.factura.id} tarjetaMovil filas={filasVistas}
-            vacio={{ titulo: t('neg5.co_cero_mensualidades'), texto: t('cobranza.no_hay_ninguna_factura') }}
-            columnas={[
-              { id: 'flota', titulo: t('cobranza.flota'), principal: true, celda: (f) => f.factura.tenantNombre },
-              { id: 'monto', titulo: t('cobranza.total'), alinear: 'der', celda: (f) => mxn(f.factura.monto) },
-              {
-                id: 'corte', titulo: t('cobranza.corte'),
-                celda: (f) => (
-                  <>
-                    <StatusChip tono={f.vencida ? 'bad' : 'neutral'}>{f.dias >= 0 ? t('cobranza.dias_desde_el_corte', { dias: f.dias }) : t('cobranza.faltan_dias', { dias: -f.dias })}</StatusChip>
-                    <span className="adm-din-sub">{rotuloEstadoFactura(f.factura.estado, t)} · {t('neg5.rango_a', { ini: f.factura.periodoInicio, fin: f.factura.periodoFin })}</span>
-                  </>
-                ),
-              },
-              {
-                id: 'toques', titulo: t('cobranza.toques'),
-                celda: (f) => (f.toques.length === 0 ? (
-                  <>{t('neg5.co_aun_no_toque', { hito: hito(f.proximoHito ?? -3) })}</>
-                ) : (
-                  <span className="adm-din-acciones adm-cob-toques">
-                    {(() => {
-                      const ultimo = f.toques[f.toques.length - 1];
-                      const previos = f.toques.slice(0, -1);
-                      const detalle = f.toques.map((q) => `${hito(q.hito)} · ${piezas.error ? t('cobranza.estado_de_la_propuesta') : textoSello(q.sello, t)}`).join('\n');
-                      return (
-                        <>
-                          <StatusChip tono={piezas.error ? 'neutral' : TONO_SELLO[ultimo.sello]} title={detalle}>
-                            {hito(ultimo.hito)} · {piezas.error ? t('cobranza.estado_de_la_propuesta') : textoSello(ultimo.sello, t)}
-                          </StatusChip>
-                          {previos.length > 0 ? <span className="adm-din-sub">{t('pul9.co_previos', { n: previos.length })}</span> : null}
-                        </>
-                      );
-                    })()}
-                    {f.proximoHito !== null ? <span className="adm-din-sub">{t('neg5.co_siguiente', { hito: hito(f.proximoHito) })}</span> : null}
-                  </span>
-                )),
-              },
-              { id: 'vr', titulo: '', alinear: 'der', celda: (f) => <BotonEnlace className="adm-cob-vr" href={`/admin/cobranza?ver=${encodeURIComponent(f.factura.id)}`} variante="ghost" tamano="sm">{t('cobranza.vista_rapida')}</BotonEnlace> },
-            ]}
+        <Tarjeta titulo={t('cobranza.facturas_por_cobrar_y')} variante="flush" clase="mt">
+          <Tabla
+            etiqueta={t('cobranza.facturas_por_cobrar_y')}
+            columnas={[{ titulo: t('cobranza.flota') }, { titulo: t('cobranza.total'), num: true }, { titulo: t('cobranza.corte') }, { titulo: t('cobranza.toques') }, { titulo: <span className="sr">{tb('fac.acciones')}</span>, num: true }]}
+            vacio={{ titulo: t('neg5.co_cero_mensualidades'), sub: t('cobranza.no_hay_ninguna_factura'), icono: 'checkc' }}
+            filas={filasVistas.map((f) => {
+              const ultimo = f.toques[f.toques.length - 1];
+              return {
+                clave: f.factura.id,
+                celdas: [
+                  <b key="f">{f.factura.tenantNombre}</b>, <b key="m">{mxnEntero(f.factura.monto)}</b>,
+                  <Insignia key="c" tono={f.vencida ? 'critico' : 'gris'}>{f.dias >= 0 ? t('cobranza.dias_desde_el_corte', { dias: f.dias }) : t('cobranza.faltan_dias', { dias: -f.dias })}</Insignia>,
+                  ultimo ? <Insignia key="t" tono={piezas.error ? 'gris' : TONO_SELLO[ultimo.sello]}>{hito(ultimo.hito)} · {textoToque(ultimo.sello)}</Insignia> : t('neg5.co_aun_no_toque', { hito: hito(f.proximoHito ?? -3) }),
+                  <BotonEnlace key="v" href={`/admin/cobranza?ver=${encodeURIComponent(f.factura.id)}`} variante="g" tam="sm">{tb('fac.detalle')}</BotonEnlace>,
+                ],
+              };
+            })}
           />
         </Tarjeta>
       ) : null}
-    </EsqueletoTablaMaestra>
+      {estado && (estado.facturas.length > filasVistas.length || truncada) ? (
+        <p className="muted sm mt" role="note">
+          {truncada ? t('neg5.co_mostrando_trunc', { n: filasVistas.length, total: totalBase, leidas: estado.facturas.length }) : t('neg5.co_mostrando_todas', { n: filasVistas.length, total: totalBase })}
+        </p>
+      ) : null}
+      <p className="muted sm mt">{t('din4f.co_nota')}</p>
+
+      {sel ? (
+        <CajonUrl titulo={sel.factura.tenantNombre} hrefCerrar="/admin/cobranza" pie={<BotonEnlace variante="p" href={`/admin/facturas?ver=${encodeURIComponent(sel.factura.id)}`}>{tb('cob.ir_factura')}</BotonEnlace>}>
+          <dl className="kv mb">
+            <dt>{t('cobranza.total')}</dt><dd>{mxn(sel.factura.monto)}</dd>
+            <dt>{tb('comun.estado')}</dt><dd>{insigniaDeFactura(estadoDeFactura(sel.factura, hoy), tb)}</dd>
+            <dt>{t('facturas.periodo')}</dt><dd>{t('neg5.rango_a', { ini: sel.factura.periodoInicio, fin: sel.factura.periodoFin })}</dd>
+            <dt>{t('cobranza.corte')}</dt><dd>{sel.dias >= 0 ? t('cobranza.dias_desde_el_corte', { dias: sel.dias }) : t('cobranza.faltan_dias', { dias: -sel.dias })}</dd>
+          </dl>
+          <h3 className="bo-h2">{t('cobranza.toques')}</h3>
+          {sel.toques.map((q) => <p key={q.hito}><Insignia tono={piezas.error ? 'gris' : TONO_SELLO[q.sello]}>{hito(q.hito)} · {textoToque(q.sello)}</Insignia></p>)}
+          {sel.proximoHito !== null ? <p className="muted sm">{t('neg5.co_siguiente', { hito: hito(sel.proximoHito) })}</p> : null}
+        </CajonUrl>
+      ) : null}
+    </>
   );
 }
 

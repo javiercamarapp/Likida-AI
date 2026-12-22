@@ -11,7 +11,7 @@ const config: ConfigFormatoFlota = {
   copiaTelefonos: ['525511110001'], discrepanciaTelefonos: ['525511110002'],
 };
 const pintar = (o: Partial<Parameters<typeof VistaFormatoLiquidacion>[0]> = {}) => renderToStaticMarkup(
-  <VistaFormatoLiquidacion sufijo="?tenant=f-1" aviso={null} error={null} config={config} puedeAdministrar acciones={acciones} {...o} />,
+  <VistaFormatoLiquidacion error={null} config={config} puedeAdministrar acciones={acciones} {...o} />,
 );
 
 describe('la pantalla del formato de las liquidaciones', () => {
@@ -22,11 +22,9 @@ describe('la pantalla del formato de las liquidaciones', () => {
     expect(html).not.toContain('Columnas de la tabla');
   });
 
-  it('«Subir muestra» espera a que haya un archivo: sin él es punteado y deshabilitado; el vacío vive en la misma tarjeta', () => {
+  it('«Subir muestra» espera a que haya un archivo: sin él está deshabilitado', () => {
     const html = pintar({ config: null });
-    expect(html).toMatch(/<button[^>]*rv-ag-no-disponible[^>]*disabled|<button[^>]*disabled[^>]*rv-ag-no-disponible/);
-    expect(html).toContain('rv-ag-vacio');
-    expect((html.match(/<h2 class="rv-tarjeta__titulo">/g) ?? []).length).toBeLessThanOrEqual(2);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*Subir muestra/);
   });
 
   it('con formato muestra título, columnas con su campo de origen, datos de arriba y los teléfonos', () => {
@@ -48,17 +46,13 @@ describe('la pantalla del formato de las liquidaciones', () => {
     expect(html).not.toContain('type="file"');
   });
 
-  it('muestra el aviso y el error (con rol de alerta), y escapa lo que traiga', () => {
-    const html = pintar({ aviso: 'Listo <b>x</b>', error: 'Falló <script>' });
-    expect(html).toContain('role="status"');
+  it('muestra el error (con rol de alerta) y escapa lo que traiga', () => {
+    const html = pintar({ error: 'Falló <script>' });
     expect(html).toContain('role="alert"');
     expect(html).toContain('Falló &lt;script&gt;');
-    expect(html).not.toContain('<b>x</b>');
   });
 
-  it('vuelve al agente conservando el contexto de la flota', () => {
-    expect(pintar()).toContain('/dashboard/agentes/liquidacion?tenant=f-1');
-  });
+  // El regreso y el aviso de éxito son del marco y de la página (pestañas, 21-dic-2026): aquí queda el error de lectura.
 });
 
 describe('los teléfonos SIN formato de Excel (0645)', () => {

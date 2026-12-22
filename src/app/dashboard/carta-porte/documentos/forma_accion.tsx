@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { Aviso as AvisoSistema, Boton, BotonConfirmar, clasesBoton } from '@/app/ui-v2/componentes';
+import { Aviso as AvisoSistema, Boton, BotonConfirmar, clasesBoton } from '../../agentes/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { dinero } from '@/lib/i18n/es/dinero';
 import './documentos.css';
@@ -27,10 +27,10 @@ export function Aviso({ estado }: { estado: ResultadoAccion }) {
 }
 
 /** Una forma con su resultado visible. Los campos van como hijos (los arma el servidor). */
-export function FormaAccion({ accion, children, className = 'space-y-3', enctype }: { accion: AccionDoc; children: ReactNode; className?: string; enctype?: 'multipart/form-data' }) {
+export function FormaAccion({ accion, children, className = 'space-y-3' }: { accion: AccionDoc; children: ReactNode; className?: string }) {
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className={className} encType={enctype}>
+    <form action={despachar} className={className}>
       {children}
       <Aviso estado={estado} />
     </form>

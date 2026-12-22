@@ -19,11 +19,12 @@ import {
   ETIQUETA_DOCUMENTO, MANDATO_AUTOFACTURACION, VIGENTE_DESDE_TERMINOS, VIGENTE_DESDE_AVISO_PRIVACIDAD,
 } from '@/lib/legal/documentos';
 import type { Metadata } from 'next';
-import {
-  CampoTexto, Disclosure, EstadoError, FormaConAviso, StatusChip, type ResultadoAccion,
-} from '@/app/ui-v2/componentes';
-import { EsqueletoConfiguracion } from '@/app/ui-v2/esqueletos';
-import './legal.css';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
+import { BotonEnlace, EncabezadoPagina, Insignia, Pila, Rejilla, Tarjeta } from '@/app/ui-proto/piezas';
+import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
+import { FormaCuenta } from '../forma-cuenta';
+import { sufijoTenant } from '../sufijo';
+import '../cuenta.css';
 export async function generateMetadata(): Promise<Metadata> {
   const { t: tr } = await getT('dinero');
   return { title: tr('meta.legal') };
@@ -64,6 +65,7 @@ export default async function PaginaLegal({
   searchParams: Promise<{ vista?: string; tenant?: string; rol?: string }>;
 }) {
   const { t: tr, idioma } = await getT('dinero');
+  const { t } = await getT('resto');
   const sp = await searchParams;
   const { tenantId, rol, userId } = await resolverTenantEfectivo(RUTA, sp);
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
@@ -145,90 +147,60 @@ export default async function PaginaLegal({
   const conPerfil = (await perfilDeTenant(tenantId)) !== null;
 
   return (
-    <EsqueletoConfiguracion
-      titulo={tr('legal.page.legalYPrivacidad')} apoyo={tr('legal.page.aceptacionDeTerminosY')}
-      avisos={filas === null ? <EstadoError>{tr('legal.page.noPudeLeerEl')}</EstadoError> : undefined}
-      secciones={filas === null ? [] : [
-        {
-          id: 'responsable', titulo: tr('legal.page.responsableDePrivacidadDe'),
-          contenido: (
-            <>
-            <p className="rv-legal__nota">
-              {rico(tr('legal.page.elAvisoDePrivacidad'), { strong: (c) => <strong>{c}</strong> })}
-            </p>
-            {responsable === null ? (
-              <EstadoError>{tr('legal.page.noPudeLeerLos')}</EstadoError>
-            ) : esDueno ? (
-              <FormaConAviso accion={accionGuardarDatos} boton="Guardar datos del responsable" columnas="md:grid-cols-1">
-                <div className="rv-forma__rejilla">
-                  <CampoTexto id="razonSocial" name="razonSocial" etiqueta={tr('legal.page.razonSocialComoEn')} defaultValue={responsable.razonSocial ?? ''} />
-                  <CampoTexto id="contactoPrivacidad" name="contactoPrivacidad" etiqueta={tr('legal.page.contactoDePrivacidadCorreo')} defaultValue={responsable.contactoPrivacidad ?? ''} />
-                </div>
-                <CampoTexto id="domicilio" name="domicilio" etiqueta={tr('legal.page.domicilioFiscal')} defaultValue={responsable.domicilio ?? ''} />
-              </FormaConAviso>
-            ) : (
-              <p className="rv-legal__nota">{soloDueno(tr)}</p>
-            )}
-            </>
-          ),
-        },
-        {
-          id: 'documentos', titulo: tr('legal.page.documentosVigentes'),
-          contenido: (
-            <>
-            <p className="rv-legal__nota">
-              {rico(tr('legal.page.linkLinkVersionY', { terminos: ETIQUETA_DOCUMENTO.terminos, desdeTerminos: fechaMx(VIGENTE_DESDE_TERMINOS, idioma), aviso_privacidad: ETIQUETA_DOCUMENTO.aviso_privacidad, desdeAviso: fechaMx(VIGENTE_DESDE_AVISO_PRIVACIDAD, idioma) }), { link: (c) => <Link href="/terminos" className="rv-legal__enlace">{c}</Link>, link2: (c) => <Link href="/privacidad" className="rv-legal__enlace">{c}</Link> })}
-            </p>
-            {pendientes && pendientes.length === 0 ? (
-              <p className="rv-legal__estado">{rico(tr('legal.page.statuschipAlDiaStatuschip'), { statuschip: (c) => <StatusChip tono="ok">{c}</StatusChip> })}</p>
-            ) : esDueno ? (
-              <FormaConAviso accion={accionAceptarVigentes} boton={tr('legal.page.aceptoLosTerminosY')} columnas="md:grid-cols-1">
-                <span />
-              </FormaConAviso>
-            ) : (
-              <p className="rv-legal__nota">{soloDueno(tr)}</p>
-            )}
-            </>
-          ),
-        },
-        {
-          id: 'mandato', titulo: tr('legal.page.mandatoDeAutofacturacion'),
-          contenido: (
-            <>
-            <Disclosure variante="linea" abierto={!mandato} titulo={tr('legal.page.textoDelMandato')} resumen={tr('legal.page.version', { version: MANDATO_AUTOFACTURACION.version })}>
-              <blockquote className="rv-legal__cita">
-                {MANDATO_AUTOFACTURACION.texto}
-              </blockquote>
-              <p className="rv-legal__pie">
-                {tr('legal.page.versionSinEsteMandato', { version: MANDATO_AUTOFACTURACION.version })}
+    <>
+      <EncabezadoPagina titulo={tr('legal.page.legalYPrivacidad')} sub={tr('legal.page.aceptacionDeTerminosY')}
+        acciones={<BotonEnlace href={`/dashboard/soporte${sufijoTenant(sp)}`}>{t('cta.so.volver')}</BotonEnlace>} />
+      {filas === null ? <AvisoResultado estado={{ ok: false, error: tr('legal.page.noPudeLeerEl') }} /> : (
+        <Rejilla cols="g2">
+          <Pila>
+            <Tarjeta id="documentos" titulo={tr('legal.page.documentosVigentes')}>
+              <p className="cta-texto cta-ficha">
+                {rico(tr('legal.page.linkLinkVersionY', { terminos: ETIQUETA_DOCUMENTO.terminos, desdeTerminos: fechaMx(VIGENTE_DESDE_TERMINOS, idioma), aviso_privacidad: ETIQUETA_DOCUMENTO.aviso_privacidad, desdeAviso: fechaMx(VIGENTE_DESDE_AVISO_PRIVACIDAD, idioma) }), { link: (c) => <Link href="/terminos">{c}</Link>, link2: (c) => <Link href="/privacidad">{c}</Link> })}
               </p>
-            </Disclosure>
+              {pendientes && pendientes.length === 0 ? (
+                <p>{rico(tr('legal.page.statuschipAlDiaStatuschip'), { statuschip: (c) => <Insignia tono="ok">{c}</Insignia> })}</p>
+              ) : esDueno ? (
+                <FormaCuenta accion={accionAceptarVigentes} boton={tr('legal.page.aceptoLosTerminosY')} variante="p">{null}</FormaCuenta>
+              ) : <p className="muted">{soloDueno(tr)}</p>}
+            </Tarjeta>
+            <Tarjeta id="responsable" titulo={tr('legal.page.responsableDePrivacidadDe')}>
+              <p className="muted cta-ficha">{rico(tr('legal.page.elAvisoDePrivacidad'), { strong: (c) => <strong>{c}</strong> })}</p>
+              {responsable === null ? (
+                <AvisoResultado estado={{ ok: false, error: tr('legal.page.noPudeLeerLos') }} />
+              ) : esDueno ? (
+                <FormaCuenta accion={accionGuardarDatos} boton={t('cta.so.guardar_responsable')} variante="p">
+                  <div className="fld"><label htmlFor="razonSocial">{tr('legal.page.razonSocialComoEn')}</label>
+                    <input className="inp" id="razonSocial" name="razonSocial" defaultValue={responsable.razonSocial ?? ''} /></div>
+                  <div className="fld"><label htmlFor="contactoPrivacidad">{tr('legal.page.contactoDePrivacidadCorreo')}</label>
+                    <input className="inp" id="contactoPrivacidad" name="contactoPrivacidad" defaultValue={responsable.contactoPrivacidad ?? ''} /></div>
+                  <div className="fld"><label htmlFor="domicilio">{tr('legal.page.domicilioFiscal')}</label>
+                    <input className="inp" id="domicilio" name="domicilio" defaultValue={responsable.domicilio ?? ''} /></div>
+                </FormaCuenta>
+              ) : <p className="muted">{soloDueno(tr)}</p>}
+            </Tarjeta>
+          </Pila>
+          <Tarjeta id="mandato" titulo={tr('legal.page.mandatoDeAutofacturacion')} accion={mandato ? <Insignia tono="ok">{tr('legal.page.vigente')}</Insignia> : undefined}>
+            <details className="cta-det cta-ficha" open={!mandato}>
+              <summary>{tr('legal.page.textoDelMandato')}</summary>
+              <blockquote className="cta-cita">{MANDATO_AUTOFACTURACION.texto}</blockquote>
+              <p className="muted sm">{tr('legal.page.versionSinEsteMandato', { version: MANDATO_AUTOFACTURACION.version })}</p>
+            </details>
             {mandato ? (
               <>
-                <p className="rv-legal__estado">
-                  <StatusChip tono="ok">{tr('legal.page.vigente')}</StatusChip>
-                  {tr('legal.page.mandatoVigenteOtorgadoEl')} {fechaHoraMx(mandato.aceptadoEn)}
+                <p className="cta-ficha">
+                  {tr('legal.page.mandatoVigenteOtorgadoEl')} {fechaHoraMx(mandato.aceptadoEn, idioma)}
                   {mandato.userId === null ? ' ' + tr('legal.page.laCuentaQueLo') : ''}.
                 </p>
-                {esDueno && (
-                  <FormaConAviso accion={accionRetirarMandato} boton="Retirar el mandato" columnas="md:grid-cols-1">
-                    <span />
-                  </FormaConAviso>
-                )}
+                {esDueno ? <FormaCuenta accion={accionRetirarMandato} boton={t('cta.so.retirar_mandato')}>{null}</FormaCuenta> : null}
               </>
             ) : conPerfil ? (
-              <p className="rv-legal__nota">{mandatoNoDisponible(tr)}</p>
+              <p className="muted">{mandatoNoDisponible(tr)}</p>
             ) : esDueno ? (
-              <FormaConAviso accion={accionOtorgarMandato} boton={tr('legal.page.otorgoElMandatoEn')} columnas="md:grid-cols-1">
-                <span />
-              </FormaConAviso>
-            ) : (
-              <p className="rv-legal__nota">{tr('legal.page.aunNoEstaOtorgado', { SOLO_DUENO: soloDueno(tr) })}</p>
-            )}
-            </>
-          ),
-        },
-      ]}
-    />
+              <FormaCuenta accion={accionOtorgarMandato} boton={tr('legal.page.otorgoElMandatoEn')} variante="p">{null}</FormaCuenta>
+            ) : <p className="muted">{tr('legal.page.aunNoEstaOtorgado', { SOLO_DUENO: soloDueno(tr) })}</p>}
+          </Tarjeta>
+        </Rejilla>
+      )}
+    </>
   );
 }

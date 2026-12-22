@@ -27,9 +27,9 @@ describe('ImportadorMasivo — los tres tiempos', () => {
     const html = pintar(null);
     expect(html).toContain('download="plantilla-operadores.csv"');
     expect(decodeURIComponent(/href="data:text\/csv;charset=utf-8,([^"]+)"/.exec(html)![1])).toBe('﻿nombre,telefono\r\n');
-    // La etiqueta sigue ahí (nombre accesible del input) pero oculta con la clase `rv-sr` del campo de archivo del sistema, que además
+    // La etiqueta sigue ahí (nombre accesible del input) pero oculta con la clase `sr` del campo de archivo del sistema, que además
     // muestra el botón y el nombre elegido; el input real conserva id y `accept`.
-    expect(html).toMatch(/<label[^>]*for="archivo-operadores"[^>]*class="[^"]*rv-sr"/);
+    expect(html).toMatch(/<label[^>]*for="archivo-operadores"[^>]*class="[^"]*\bsr"/);
     expect(html).toContain('type="file"');
     expect(html).toContain('Sin archivo seleccionado');
     expect(html).toContain('accept=".csv,.xlsx,.xls"');
@@ -72,12 +72,12 @@ describe('ImportadorMasivo — los tres tiempos', () => {
     expect(html).toContain('Pártelo en archivos más chicos');
   });
 
-  it('tras CONFIRMAR: dice «CARGA CONFIRMADA», lo que se dio de alta y el resultado de las invitaciones por nombre', () => {
+  it('tras CONFIRMAR: dice «carga confirmada», lo que se dio de alta y el resultado de las invitaciones por nombre', () => {
     const html = pintar({
       ...BASE, paso: 'confirmar', confirmado: true,
       invitacion: { enviadas: 2, fallidas: [{ nombre: 'Beto Cruz', motivo: 'Sin WhatsApp.' }], pendientesRestantes: 40 },
     });
-    expect(html).toContain('CARGA CONFIRMADA');
+    expect(html).toContain('carga confirmada');
     expect(html).toContain('Se dieron de alta');
     expect(html).toContain('Invitaciones por WhatsApp: 2 enviadas');
     expect(html).toContain('Beto Cruz: Sin WhatsApp.');

@@ -1,5 +1,6 @@
-import type { TonoEstado } from '@/app/ui-v2/componentes';
 import type { agentes } from '@/lib/i18n/es/agentes';
+
+export type TonoCorrida = 'warn' | 'bad' | 'neutral';
 
 const HORAS = 3_600_000;
 
@@ -16,7 +17,7 @@ export function haceTiempo(inicioIso: string, ahora: number, t: Tr): string {
 
 /** El RESULTADO de la última corrida, dicho con texto. Rojo solo si de verdad falló; parcial va en ámbar; «ok» es texto llano (sin chip: no es un aviso).
  *  Antes la FECHA se pintaba en rojo por antigüedad aunque la corrida hubiera terminado bien, y parecía un error. */
-export function resultadoCorrida(estado: string, t: Tr): { texto: string; tono: TonoEstado | null } {
+export function resultadoCorrida(estado: string, t: Tr): { texto: string; tono: TonoCorrida | null } {
   if (estado === 'ok') return { texto: t('catalogo.corrida.ok'), tono: null };
   if (estado === 'parcial') return { texto: t('catalogo.corrida.parcial'), tono: 'warn' };
   if (estado === 'fallo') return { texto: t('catalogo.corrida.fallo'), tono: 'bad' };

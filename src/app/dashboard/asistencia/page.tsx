@@ -9,22 +9,17 @@ import {
   ROTULO_EVENTO, type IncidenciaMesa,
 } from '@/lib/likida/mesa_control';
 import { NIVEL_MAXIMO } from '@/lib/likida/asistencia_escalamiento';
-import { fechaHoraMx, cifrasUniformes } from '../formato';
+import { fechaHoraMx } from '../formato';
 import { logger } from '@/lib/logger';
 import { BotonAccionMesa } from './boton-accion';
+import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import type { Metadata } from 'next';
 import {
-  BarraPeriodo, BotonEnlace, CampoTexto, Chip, Disclosure, EstadoVacio, FormaConAviso, Icono, StatusChip, type ResultadoAccion,
-} from '@/app/ui-v2/componentes';
-import { TarjetaTabla } from '../bloque';
-import './asistencia.css';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { TablaLista, type ColumnaTabla } from '@/app/ui-v2/datos';
-import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
+  BarraPeriodo, BotonEnlace, CajonVistaRapida, CampoTexto, Chip, type ColumnaTabla, Disclosure, EstadoVacio, FormaConAviso, Icono, PantallaAgente, type PropsCifra, type ResultadoAccion, StatusChip, TablaLista, Tarjeta,
+} from '@/app/dashboard/agentes/piezas';
+import { DirectorioEmergencias } from './directorio';
 import { sufijoTenant } from '../sufijo';
-import { etiquetaNav } from '@/lib/i18n/nav';
 import { numero } from '@/lib/formato';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
 import { getT } from '@/lib/i18n/servidor';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('operacion');
@@ -173,37 +168,35 @@ export default async function PaginaMesaControl({
     {
       id: 'tipo', titulo: t('asist.col.tipo'), principal: true,
       celda: (i) => (
-        <span className="rv-as__tipo">
+        <span className="ag-tipo">
           {nombreTipo(i.tipo)}
           {i.hayLesionados === true && <StatusChip tono="bad">{t('asist.lesionados')}</StatusChip>}
         </span>
       ),
     },
-    { id: 'quien', titulo: t('asist.col.quien'), celda: (i) => i.operadorNombre ?? <span className="rv-tl__tenue">{i.unidadRotulo ? t('asist.sinchofer') : t('asist.sinchofer.sinunidad')}</span> },
+    { id: 'quien', titulo: t('asist.col.quien'), celda: (i) => i.operadorNombre ?? <span className="muted">{i.unidadRotulo ? t('asist.sinchofer') : t('asist.sinchofer.sinunidad')}</span> },
     {
       id: 'ref', titulo: t('asist.col.referencia'),
       celda: (i) => (i.unidadRotulo || i.viajeFolio
         ? [i.unidadRotulo ? t('asist.unidad', { r: i.unidadRotulo }) : null, i.viajeFolio ? t('asist.viaje', { folio: i.viajeFolio }) : null].filter(Boolean).join(' · ')
-        : <span className="rv-tl__tenue rv-tl__nada">—</span>),
+        : <span className="muted">—</span>),
     },
     { id: 'prioridad', titulo: t('asist.col.prioridad'), corta: true, celda: (i) => <StatusChip tono={i.prioridad === 'critica' ? 'bad' : 'warn'}>{nombrePrio(i.prioridad)}</StatusChip> },
     { id: 'nivel', titulo: t('asist.col.nivel'), corta: true, alinear: 'der', celda: (i) => `${i.nivelEscalado}/${NIVEL_MAXIMO}` },
     // NADIE la ha tomado se dice con palabras y tono de aviso: el escalamiento automático sigue corriendo.
     { id: 'atencion', titulo: t('asist.col.atencion'), corta: true, celda: (i) => <StatusChip tono={i.reconocidaEn ? 'ok' : 'warn'}>{i.reconocidaEn ? t('asist.atendida.corta') : t('asist.sintomar.corta')}</StatusChip> },
-    { id: 'abierta', titulo: t('asist.col.abierta'), corta: true, celda: (i) => <span className="rv-tl__apagado">{fechaHoraMx(i.abiertaEn, idioma)}</span> },
+    { id: 'abierta', titulo: t('asist.col.abierta'), corta: true, celda: (i) => <span className="muted">{fechaHoraMx(i.abiertaEn, idioma)}</span> },
     {
       id: 'accion', titulo: t('asist.col.estado'), alinear: 'der', tituloOculto: true,
-      celda: (i) => <BotonEnlace variante="ghost" tamano="sm" href={hrefVer(i.id)} className="rv-tl__enlace">{t('asist.vr.ver')}</BotonEnlace>,
+      celda: (i) => <BotonEnlace variante="ghost" tamano="sm" href={hrefVer(i.id)}>{t('asist.vr.ver')}</BotonEnlace>,
     },
   ];
 
-  // Fase 4b: el directorio de emergencias vive dentro de «Ayuda en ruta» (ya no es pestaña): se alcanza desde el encabezado.
-  const trShell = await getT('shell');
   return (
-    <EsqueletoTablaMaestra
-      titulo={t('asist.titulo')}
+    <PantallaAgente
+      titulo={(await getT('agentes')).t('ag.titulo.conductores')}
+      pestanas={<PestanasAgente ficha="conductores" activa="asistencia" sp={sp} rol={rol} tenantId={tenantId} conteos={{ asistencia: leyoOk ? incidencias.length : null }} />}
       apoyo={apoyo}
-      acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/emergencias${sufijoTenant(sp)}`}>{etiquetaNav(trShell, 'Directorio')}</BotonEnlace>}
       filtros={leyoOk ? (
         <BarraPeriodo etiqueta={t('asist.filtros')}
           periodo={{ etiqueta: t('asist.filtro.estado'), valor: filtro, opciones: [
@@ -212,8 +205,7 @@ export default async function PaginaMesaControl({
             { valor: 'sin_tomar', etiqueta: t('asist.filtro.sin_tomar'), href: hrefFiltro('sin_tomar') },
           ] }} />
       ) : undefined}
-      cifras={cifrasUniformes(cifras)}
-      selloCifras={selloHoy('Mesa de control')}
+      cifras={cifras}
       vistaRapida={sel ? (
         <CajonVistaRapida
           titulo={`${nombreTipo(sel.tipo)} · ${sel.operadorNombre ?? (sel.unidadRotulo ? t('asist.sinchofer') : t('asist.sinchofer.sinunidad'))}`}
@@ -226,13 +218,13 @@ export default async function PaginaMesaControl({
             { etiqueta: t('asist.col.abierta'), valor: fechaHoraMx(sel.abiertaEn, idioma) },
           ]}
         >
-          <div className="rv-as__cuerpo">
-            <div className="rv-as__etiquetas">
+          <div className="ag-pila">
+            <div className="row">
               <StatusChip tono={sel.prioridad === 'critica' ? 'bad' : 'warn'}>{t('asist.prioridad', { p: nombrePrio(sel.prioridad).toLowerCase() })}</StatusChip>
               <Chip>{t('asist.nivel', { n: sel.nivelEscalado, max: NIVEL_MAXIMO })}</Chip>
               {sel.hayLesionados === true && <StatusChip tono="bad">{t('asist.lesionados')}</StatusChip>}
             </div>
-            <p className="rv-as__nota">
+            <p className="ag-nota">
               {sel.unidadRotulo ? t('asist.unidad', { r: sel.unidadRotulo }) : ''}
               {sel.unidadRotulo && sel.viajeFolio ? ' · ' : ''}
               {sel.viajeFolio ? t('asist.viaje', { folio: sel.viajeFolio }) : ''}
@@ -240,21 +232,21 @@ export default async function PaginaMesaControl({
               {t('asist.abierta', { fecha: fechaHoraMx(sel.abiertaEn, idioma) })}
             </p>
             {sel.soloCamara && (
-              <p className="rv-as__camara">
+              <p className="ag-camara">
                 <Icono icono={Camera} />
                 {t('asist.camara')}
               </p>
             )}
             {sel.descripcion && (
-              <p className="rv-as__descripcion">«{sel.descripcion.slice(0, 240)}»</p>
+              <p className="ag-cita">«{sel.descripcion.slice(0, 240)}»</p>
             )}
-            <p className="rv-as__atencion" data-atendida={sel.reconocidaEn ? '' : undefined}>
+            <p className="ag-atencion" data-atendida={sel.reconocidaEn ? '' : undefined}>
               {sel.reconocidaEn
                 ? t('asist.atendida', { quien: sel.reconocidaPorNombre ?? t('asist.alguien'), desde: fechaHoraMx(sel.reconocidaEn, idioma) })
                 : t('asist.nadie')}
             </p>
 
-            <span className="rv-as__acciones">
+            <span className="row">
               {!sel.reconocidaEn && (
                 <BotonAccionMesa
                   accion={tomarControl} campos={{ id: sel.id }} etiqueta={t('asist.tomar')}
@@ -262,13 +254,13 @@ export default async function PaginaMesaControl({
                 />
               )}
               {sel.nivelEscalado < NIVEL_MAXIMO && (
-                <div className="rv-as__nivel">
+                <div className="ag-nivel">
                   {/* A37-S16-05: el aviso NO puede ir solo en el `title` (en celular no existe). Se rotula con texto visible. */}
                   <BotonAccionMesa
                     accion={reescalar} campos={{ id: sel.id, nivel: sel.nivelEscalado + 1 }} etiqueta={t('asist.reescalar', { n: sel.nivelEscalado + 1 })}
                     titulo={t('asist.reescalar.titulo')}
                   />
-                  <span className="rv-as__nota">
+                  <span className="ag-nota">
                     {t('asist.reescalar.nota')}
                   </span>
                 </div>
@@ -278,15 +270,15 @@ export default async function PaginaMesaControl({
             {/* ── Timeline: la bitácora citable — quién supo qué y cuándo ── */}
             <Disclosure variante="linea" titulo={tp('asist.timeline', sel.eventos.length)}>
               {sel.eventos.length === 0 ? (
-                <p className="rv-as__nota">
+                <p className="ag-nota">
                   {t('asist.sineventos')}
                 </p>
               ) : (
-                <ol className="rv-as__linea">
+                <ol className="ag-lista">
                   {sel.eventos.map((e, idx) => (
                     <li key={idx}>
-                      <span className="rv-as__hora">{fechaHoraMx(e.creadoEn, idioma)}</span>
-                      {' — '}{ROTULO_EVENTO[e.tipo] ?? legible(e.tipo)}
+                      <span className="ag-hora">{fechaHoraMx(e.creadoEn, idioma)}</span>
+                      {' · '}{ROTULO_EVENTO[e.tipo] ?? legible(e.tipo)}
                       {typeof e.detalle?.nota === 'string' ? `: «${String(e.detalle.nota).slice(0, 200)}»` : ''}
                       {typeof e.detalle?.texto === 'string' ? `: «${String(e.detalle.texto).slice(0, 200)}»` : ''}
                       {typeof e.detalle?.nivel === 'number' ? t('asist.evento.nivel', { n: e.detalle.nivel }) : ''}
@@ -309,7 +301,7 @@ export default async function PaginaMesaControl({
         </CajonVistaRapida>
       ) : null}
     >
-      <TarjetaTabla titulo={t('asist.tabla')} contador={leyoOk ? numero(visibles.length, idioma) : undefined}>
+      <Tarjeta titulo={t('asist.tabla')} sinRelleno={visibles.length > 0}>
         {!leyoOk ? (
           <EstadoVacio contenido icono={TriangleAlert} titulo={t('asist.error.titulo')}>
             {t('asist.error')}
@@ -325,7 +317,9 @@ export default async function PaginaMesaControl({
             atributosFila={(i) => ({ 'data-critica': i.prioridad === 'critica' ? '' : undefined })}
           />
         )}
-      </TarjetaTabla>
-    </EsqueletoTablaMaestra>
+      </Tarjeta>
+
+      <DirectorioEmergencias sp={{ tenant: sp.tenant, rol: sp.rol, vista: sp.vista }} tenantId={tenantId} />
+    </PantallaAgente>
   );
 }

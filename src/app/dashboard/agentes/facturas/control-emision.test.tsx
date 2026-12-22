@@ -24,7 +24,7 @@ describe('SeccionControlEmision (0542)', () => {
   });
   it('encendida: dice ENCENDIDA y ofrece apagar', () => {
     const h = render({ control: { emisionReal: true, ...BASE } });
-    expect(h).toContain('Emisión real ENCENDIDA');
+    expect(h).toContain('Emisión real encendida');
     expect(h).toContain('Apagar la emisión real');
   });
   it('sin fila: apagada con los límites por omisión editables', () => {

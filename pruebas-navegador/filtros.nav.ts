@@ -18,14 +18,15 @@ test('«Liquidados» enseña los liquidados y esconde el abierto', async ({ page
   await page.goto('/dashboard/viajes');
   await filtroEstado(page, 'Liquidados').click();
   await expect(page).toHaveURL(/f=liquidados/);
+  await expect(filtroEstado(page, 'Liquidados')).toHaveAttribute('aria-current', /.+/);
   await expect(page.locator('body')).toContainText('VJ-2026-0844');
   await expect(page.locator('body')).toContainText('VJ-2026-0846');
   await expect(page.locator('body')).not.toContainText('VJ-2026-0001');
 });
 
-test('«Abiertos» enseña el abierto y esconde los liquidados', async ({ page }) => {
+test('«En ruta» enseña el abierto y esconde los liquidados', async ({ page }) => {
   await page.goto('/dashboard/viajes');
-  await filtroEstado(page, 'Abiertos').click();
+  await filtroEstado(page, 'En ruta').click();
   await expect(page).toHaveURL(/f=abiertos/);
   await expect(page.locator('body')).toContainText('VJ-2026-0001');
   await expect(page.locator('body')).not.toContainText('VJ-2026-0844');

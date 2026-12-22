@@ -22,17 +22,34 @@ import { rateLimit } from '@/lib/ratelimit';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { logger } from '@/lib/logger';
 import { conPisoDeTiempo } from '../../login/respuesta_otp';
-import { VistaUsuarios, type UsuarioRow } from './vista';
-import type { ResultadoForma } from './forma';
+import { leerAccesoEquipo } from '@/lib/perfil/acceso_equipo';
+import { fechaHoraMx, fechaMx } from '@/lib/formato';
+import { Equipo, type PersonaEquipo } from './equipo';
+import '../cuenta.css';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('resto');
-  return { title: t('cfg.usuarios_del_equipo') };
+  return { title: t('cta.eq.titulo') };
 }
 
 export const dynamic = 'force-dynamic';
+
+type ResultadoForma = { ok: true; mensaje: string } | { ok: false; error: string } | null;
+
+interface UsuarioRow {
+  id: string;
+  nombre: string | null;
+  email: string;
+  rol: string;
+  /** Canónico (52 + 10 dígitos, forma de `destinatarioWhatsApp`) o null. */
+  telefono: string | null;
+  /** `false` = dada de baja (0294). Sigue en la lista: es el rastro. */
+  activo: boolean;
+  /** ISO de la baja, o null. */
+  desactivadoEn: string | null;
+}
 
 const RUTA = '/dashboard/usuarios';
 
@@ -145,7 +162,7 @@ export default async function UsuariosPage({
 }: {
   searchParams: Promise<{ vista?: string; tenant?: string; rol?: string }>;
 }) {
-  const { t } = await getT('resto');
+  const { t, idioma } = await getT('resto');
   const sp = await searchParams;
   const { tenantId, userId, rol, rolReal } = await resolverTenantEfectivo(RUTA, sp);
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
@@ -324,15 +341,27 @@ export default async function UsuariosPage({
     }
   }
 
+  // Último acceso y dos pasos viven en Auth: si no se pudieron leer, esa persona queda «sin dato».
+  const accesos = usuarios ? await leerAccesoEquipo(usuarios.map((u) => u.id)) : null;
+  const personas: PersonaEquipo[] | null = usuarios?.map((u) => {
+    const a = accesos?.get(u.id);
+    return {
+      id: u.id, nombre: u.nombre, email: u.email, rol: u.rol, rolNombre: nombreDeRol(u.rol), telefono: u.telefono,
+      estado: u.activo ? 'activa' as const : 'baja' as const,
+      bajaDesde: u.desactivadoEn ? fechaMx(u.desactivadoEn, idioma) : null,
+      acceso: a ? { ultimo: a.ultimoAcceso ? fechaHoraMx(a.ultimoAcceso, idioma) : null, dosPasos: a.dosPasos } : null,
+      esYo: u.id === userId,
+      // Un superadmin en la lista es personal de Likida: no se administra aquí (el motor también lo rechaza).
+      bloqueo: u.id === userId ? t('cfg.tu_propia_cuenta_la_administra_otro') : u.rol === 'superadmin' ? t('cta.eq.de_likida') : null,
+    };
+  }) ?? null;
+  const roles = rolesInvitablesPara(contextoDeInvitacion({ rol, rolReal }, perfilDeLaFlota));
+
   return (
-    <VistaUsuarios t={t}
-      usuarios={usuarios}
-      userId={userId}
-      puedeInvitar={puedeAdministrar(rol)}
-      // Como PROP y no como import del componente cliente — ver forma.tsx.
-      roles={rolesInvitablesPara(contextoDeInvitacion({ rol, rolReal }, perfilDeLaFlota))}
-      // Solo el formulario de invitar ofrece `nomina` (y solo con perfil + dueño); el cambio de rol sigue con la lista de siempre.
-      rolesInvitar={rolesInvitablesPara(contextoDeInvitacion({ rol, rolReal }, perfilDeLaFlota))}
+    <Equipo
+      titulo={t('cta.eq.titulo')} sub={t('cta.eq.sub')} personas={personas} puedeAdministrar={puedeAdministrar(rol)}
+      // Como PROP y no como import del componente cliente: ver equipo.tsx.
+      roles={roles} rolesInvitar={roles}
       acciones={{ invitar: invitarUsuario, cambiarRol, darDeBaja, reactivar, reenviarAcceso: reenviar, cerrarSesiones }}
     />
   );

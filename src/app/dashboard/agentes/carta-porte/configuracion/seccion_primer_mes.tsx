@@ -12,7 +12,7 @@ import { BotonEnvio, FormaAccion, type AccionDoc } from '../../../carta-porte/do
  */
 
 import '../carta-porte.css';
-import { Aviso, CampoFecha, CampoTextarea, Tarjeta } from '@/app/ui-v2/componentes';
+import { Aviso, CampoFecha, CampoTextarea, Tarjeta } from '../../piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 

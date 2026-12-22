@@ -49,25 +49,25 @@ export interface Adquisicion {
 
 /** Fuentes con costo $0 POR DISEÑO (panel-de-adquisicion §1). */
 const COSTO_CERO: Record<string, string> = {
-  censo: '$0 por diseño — bolsas de trabajo públicas',
-  denue: '$0 por diseño — directorio público del INEGI',
-  manual: '$0 — alta a mano desde /admin/vendedores',
-  inbound: '$0 en adquisición — el lead llegó solo',
-  aaag: '$0 por diseño — padrón público de transportistas de la Asociación de Agentes Aduanales de Guadalajara',
-  bolsa: '$0 por diseño — bolsas de trabajo públicas (histórico)',
-  'scribd-tampico': '$0 por diseño — directorio público del corredor Tampico-Madero',
-  landing: '$0 por diseño — formulario orgánico de la landing',
+  censo: 'Sin costo: bolsas de trabajo públicas',
+  denue: 'Sin costo: directorio público del INEGI',
+  manual: 'Sin costo: se dio de alta a mano',
+  inbound: 'Sin costo: el prospecto llegó solo',
+  aaag: 'Sin costo: padrón público de transportistas de la Asociación de Agentes Aduanales de Guadalajara',
+  bolsa: 'Sin costo: bolsas de trabajo públicas (histórico)',
+  'scribd-tampico': 'Sin costo: directorio público del corredor Tampico-Madero',
+  landing: 'Sin costo: formulario de la página web',
 };
 const SIN_INTEGRACION: Record<string, string> = {
-  maps: 'falta integración con el consumo de la API de Google Cloud',
-  linkedin: 'costo de suscripción, no por lead — sin integración',
+  maps: 'falta integración para leer el gasto en Google Maps',
+  linkedin: 'se paga por suscripción, no por prospecto',
   ads: 'falta integración con Meta/Google Ads',
   // NO es $0: directorio de socios COMPRADO a CANACAR (~$800 MXN, pago
   // único, 17-ago) — no hay integración de gasto que lo trackee por lead,
   // así que no se reparte un costo-por-lead que nadie midió. El monto real
   // vive aquí en texto, no como cifra — inventar un $/lead sería la
   // "proyección con cara de medición" que la regla de arriba prohíbe.
-  canacar: 'directorio comprado (~$800 MXN, pago único, 17-ago-2026) — sin integración de gasto que reparta el costo por lead',
+  canacar: 'directorio comprado (~$800 MXN, pago único, 17-ago-2026); no se reparte por prospecto',
 };
 
 const CANALES_PAGADOS = new Set(['ads', 'ads-meta', 'ads-google']);
@@ -112,7 +112,7 @@ export async function getAdquisicion(ahoraMs: number): Promise<Adquisicion> {
       leads: filas.length,
       ultimoCapturado: ultimo,
       costo: cero ? { usd: 0 } : null,
-      costoNota: cero ?? (CANALES_PAGADOS.has(fuente) ? SIN_INTEGRACION.ads : SIN_INTEGRACION[fuente]) ?? 'sin regla de costo declarada para esta fuente',
+      costoNota: cero ?? (CANALES_PAGADOS.has(fuente) ? SIN_INTEGRACION.ads : SIN_INTEGRACION[fuente]) ?? 'no se ha declarado cuánto cuesta esta fuente',
     };
   }).sort((a, b) => b.leads - a.leads);
 
@@ -127,7 +127,7 @@ export async function getAdquisicion(ahoraMs: number): Promise<Adquisicion> {
       alertas.push({
         id: 'fuente_muerta',
         titulo: `Fuente «${f.fuente}» sin capturar hace ${dias} días`,
-        detalle: `El prospecto más nuevo de esta fuente entró hace ${dias} días — si el Cazador debía correr, no está corriendo.`,
+        detalle: `El prospecto más nuevo de esta fuente entró hace ${dias} días: si el Cazador debía correr, no está corriendo.`,
         regla: 'prompts/cazador.md — "días desde la última corrida exitosa es LA alarma"',
       });
     }

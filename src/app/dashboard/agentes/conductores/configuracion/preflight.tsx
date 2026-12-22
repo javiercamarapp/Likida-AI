@@ -1,8 +1,7 @@
 import Link from 'next/link';
-import { CircleCheck, CircleAlert } from 'lucide-react';
-import '../conductores.css';
-import { Chip, Icono, Tarjeta } from '@/app/ui-v2/componentes';
-import { LineaEstado } from '../../linea-estado';
+import {
+  Chip, Disclosure, LineaEstado, Tarjeta,
+} from '@/app/dashboard/agentes/piezas';
 import type { Comprobacion, IdComprobacion, ResultadoPreflight } from '@/lib/likida/conductor/preflight_piloto';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
@@ -53,49 +52,54 @@ export function PanelPreflight({ preflight, sufijo = '', tr = TR_ES }: { preflig
     );
   }
   const n = preflight.bloqueos.length;
-  const hechos = preflight.comprobaciones.length - n;
+  const listas = preflight.comprobaciones.filter((c) => c.estado === 'ok');
+  const paso = (c: Comprobacion) => <Paso key={c.id} c={c} sufijo={sufijo} tx={tx} />;
   return (
     <section id="cfg-preflight">
-      <Tarjeta titulo={tx('rest.esta_lista_la_flota')} acciones={<Chip tono={preflight.lista ? 'ok' : 'warn'} tamano="estado">{hechos} / {preflight.comprobaciones.length}</Chip>}>
-        <div className="rv-cd__pila">
-          <p className="rv-cd__nota">
+      <Tarjeta titulo={tx('rest.esta_lista_la_flota')} acciones={<Chip tono={preflight.lista ? 'ok' : 'warn'} tamano="estado">{listas.length} / {preflight.comprobaciones.length}</Chip>}>
+        <div className="ag-pila">
+          <p className="ag-nota">
             {preflight.lista
               ? tx('rest.todo_en_orden_ya_se_puede')
               : tx(n === 1 ? 'rest.falta_n_cosa_antes_de_encender.uno' : 'rest.falta_n_cosa_antes_de_encender.otros', { n })}
           </p>
-          <ul className="rv-cd__pasos">
-            {preflight.comprobaciones.map((c) => {
-              const ok = c.estado === 'ok';
-              const g = GUIA[c.id];
-              return (
-                <li key={c.id} className="rv-cd__paso" data-estado={ok ? 'ok' : 'falta'}>
-                  <div className="rv-cd__paso-cab">
-                    {/* sin-info: título de paso de la lista de verificación, no un recuadro con cifra */}
-                    <h3 className="rv-cd__paso-titulo">{c.titulo}</h3>
-                    <Chip tono={ok ? 'ok' : 'warn'} tamano="estado">
-                      <Icono icono={ok ? CircleCheck : CircleAlert} tam={14} etiqueta={ok ? tx('rest.en_orden') : tx('rest.falta')} />
-                      {ok ? tx('f26d2.pre.hecho') : tx('f26d2.pre.para_revisar')}
-                    </Chip>
-                  </div>
-                  <p className="rv-cd__nota">{textoPaso(c, tx)}</p>
-                  {!ok && (
-                    <>
-                      <dl className="rv-cd__paso-datos">
-                        <div><dt>{tx('f26d2.pre.quien')}</dt><dd>{tx(g.quien)}</dd></div>
-                        <div><dt>{tx('f26d2.pre.que_se_pide')}</dt><dd>{pideDe(c, tx)}</dd></div>
-                      </dl>
-                      {g.ir && (
-                        <Link href={`${g.ir.ruta ?? ''}${sufijo}${g.ir.ancla ?? ''}`} className="rv-cd__enlace">{tx('f26d2.pre.ir')}</Link>
-                      )}
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          {n > 0 && <ul className="ag-pila ag-sinlista">{preflight.bloqueos.map(paso)}</ul>}
+          {listas.length > 0 && (
+            <Disclosure variante="linea" titulo={tr.tp('ag.cd.pre.hechas', listas.length, { n: listas.length })}>
+              <ul className="ag-pila ag-sinlista">{listas.map(paso)}</ul>
+            </Disclosure>
+          )}
         </div>
       </Tarjeta>
     </section>
+  );
+}
+
+function Paso({ c, sufijo, tx }: { c: Comprobacion; sufijo: string; tx: TAgentes }) {
+  const ok = c.estado === 'ok';
+  const g = GUIA[c.id];
+  return (
+    <li className="ag-bloque" data-estado={ok ? 'ok' : 'falta'}>
+      <div className="ag-paso-cab">
+        {/* sin-info: título de paso de la lista de verificación, no un recuadro con cifra */}
+        <h3 className="ag-paso-titulo">{c.titulo}</h3>
+        <Chip tono={ok ? 'ok' : 'warn'} tamano="estado">
+          {ok ? tx('f26d2.pre.hecho') : tx('f26d2.pre.para_revisar')}
+        </Chip>
+      </div>
+      <p className="ag-nota">{textoPaso(c, tx)}</p>
+      {!ok && (
+        <>
+          <dl className="ag-paso-datos">
+            <div><dt>{tx('f26d2.pre.quien')}</dt><dd>{tx(g.quien)}</dd></div>
+            <div><dt>{tx('f26d2.pre.que_se_pide')}</dt><dd>{pideDe(c, tx)}</dd></div>
+          </dl>
+          {g.ir && (
+            <Link href={`${g.ir.ruta ?? ''}${sufijo}${g.ir.ancla ?? ''}`} className="ag-enlace">{tx('f26d2.pre.ir')}</Link>
+          )}
+        </>
+      )}
+    </li>
   );
 }
 
@@ -115,14 +119,19 @@ function pideDe(c: Comprobacion, tx: TAgentes): string {
 }
 
 /** El aviso del tablero: solo aparece si hay algo en rojo. Todo en verde (o sin lectura) = no se pinta nada. */
-export function BannerPreflight({ preflight, sufijo = '', tr = TR_ES }: { preflight: ResultadoPreflight | null; sufijo?: string; tr?: TrAgentes }) {
+export function BannerPreflight({ preflight, sufijo = '', demo = false, tr = TR_ES }: {
+  preflight: ResultadoPreflight | null; sufijo?: string; tr?: TrAgentes;
+  /** Cuenta de demostración: no hay piloto que preparar; se dice que nada es real. */
+  demo?: boolean;
+}) {
   const { t: tx } = tr;
   if (preflight === null || preflight.lista) return null;
+  if (demo) return <LineaEstado>{tx('bj.demo')}</LineaEstado>;
   const n = preflight.bloqueos.length;
   return (
     // Rediseño (Fase 4b): una línea gris con un punto ámbar y el enlace que lo arregla, no un recuadro de color.
     <LineaEstado tono="warn">
-      {tx('rest.la_flota_aun_no_esta_lista')}{' '}{n === 1 ? 'falta 1 cosa' : `faltan ${n} cosas`}{ricoT(tx('rest.e0_ver_que_falta_e0', { detalle: lenguajeLlano(preflight.bloqueos[0].detalle) }), { e0: (c) => <Link href={`/dashboard/agentes/conductores/configuracion${sufijo}#cfg-preflight`} className="rv-cd__enlace">{c}</Link> })}
+      {tx('rest.la_flota_aun_no_esta_lista')}{' '}{n === 1 ? 'falta 1 cosa' : `faltan ${n} cosas`}{ricoT(tx('rest.e0_ver_que_falta_e0', { detalle: lenguajeLlano(preflight.bloqueos[0].detalle) }), { e0: (c) => <Link href={`/dashboard/agentes/conductores/configuracion${sufijo}#cfg-preflight`} className="ag-enlace">{c}</Link> })}
     </LineaEstado>
   );
 }

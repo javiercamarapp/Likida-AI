@@ -152,9 +152,11 @@ describe('los demás roles NO cambian de comportamiento', () => {
   const ROLES = ['superadmin', 'flota_admin', 'encargado', 'contador', 'vendedor', 'operador', 'sin_rol', 'basura', ''] as const;
   for (const rol of ROLES) {
     for (const perfil of ['cinco_agentes', null, undefined] as const) {
-      it(`${rol || '(vacío)'} · perfil=${String(perfil)}: puedeVerRuta == la función de antes, en las ${UNIVERSO.length} rutas`, () => {
+      it(`${rol || '(vacío)'} · perfil=${String(perfil)}: puedeVerRuta == la función de antes (el contador suma el Inicio y Agentes), en las ${UNIVERSO.length} rutas`, () => {
         const distintas = UNIVERSO.filter((r) => puedeVerRuta(rol, r, perfil) !== puedeVerRutaDeAntes(rol, r, perfil));
-        expect(distintas).toEqual([]);
+        // Única diferencia, a propósito (21-dic-2026): se retiró el panel aparte del contador (`/dashboard/contador` redirige) y desde
+        // entonces ese rol entra al Inicio y a «Agentes». Las dos filtran ADENTRO por área: `agentes_ruta.test.ts` fija que solo ve los de dinero.
+        expect(distintas.sort()).toEqual(rol === 'contador' ? ['/dashboard', '/dashboard/agentes'] : []);
       });
     }
   }
@@ -163,16 +165,17 @@ describe('los demás roles NO cambian de comportamiento', () => {
     expect(inicioDe('flota_admin')).toBe('/dashboard');
     expect(inicioDe('encargado')).toBe('/dashboard');
     expect(inicioDe('superadmin')).toBe('/dashboard');
-    expect(inicioDe('contador')).toBe('/dashboard/contador');
-    expect(inicioDe('contador', 'cinco_agentes')).toBe('/dashboard/agentes/liquidacion');
+    // 21-dic-2026: el panel propio del contador se fusionó con el Inicio (auditoría 20 §2d).
+    expect(inicioDe('contador')).toBe('/dashboard');
+    expect(inicioDe('contador', 'cinco_agentes')).toBe('/dashboard');
     expect(inicioDe('vendedor')).toBe('/vendedor');
     expect(inicioDe('basura')).toBe('/sin-acceso');
     expect(inicioDe('flota_admin', 'cinco_agentes')).toBe('/dashboard');
   });
 
-  it('puertaDeEntrada no cambia: todo rol de oficina entra por /dashboard, y de ahí se reparte', () => {
+  it('puertaDeEntrada: todo rol de oficina entra por /dashboard, y de ahí se reparte; el superadmin, por Flotas (la portada de /admin se retiró)', () => {
     expect(puertaDeEntrada('nomina')).toBe('/dashboard');
-    expect(puertaDeEntrada('superadmin')).toBe('/admin');
+    expect(puertaDeEntrada('superadmin')).toBe('/admin/flotas');
     expect(puertaDeEntrada('encargado')).toBe('/dashboard');
   });
 
@@ -196,9 +199,10 @@ describe('aterrizaje y menú de nomina', () => {
   it('el menú con perfil muestra SOLO Liquidaciones (y lo de la persona): ni Resumen, ni chat, ni otros agentes, ni Cuenta', () => {
     const menu = menuPorPerfil('nomina', 'cinco_agentes');
     expect(menu.resumen).toEqual([]);
-    expect(menu.grupos.map((g) => g.id)).toEqual(['agentes']);
+    // Menú del prototipo (21-dic-2026): Liquidaciones es una entrada de «Operación», también para Nómina.
+    expect(menu.grupos.map((g) => g.id)).toEqual(['operacion']);
     expect(menu.grupos[0].items.map((i) => i.href)).toEqual(['/dashboard/agentes/liquidacion']);
-    expect(menu.pie.map((i) => i.href).sort()).toEqual(['/dashboard/mi-perfil', '/dashboard/notificaciones']);
+    expect(menu.pie.map((i) => i.href).sort()).toEqual(['/dashboard/mi-perfil']); // los avisos se abren desde la campana de la barra (21-dic-2026)
     const todos = hrefsDelMenu(menu);
     expect(todos.every((h) => (PERMITIDAS_NOMINA as readonly string[]).includes(h))).toBe(true);
   });
@@ -302,13 +306,13 @@ describe('el código de la página del agente de Liquidaciones', () => {
     expect(gateadas).toBeGreaterThanOrEqual(acciones);
   });
 
-  // Fase 3 (D1/D5): en el canal de fotos nomina sigue viendo solo conteos; lo único que se lee antes de cortar es el canal.
-  it('la rama de nomina (canal de fotos) corta ANTES de leer el flash, los desgloses, los KPIs o la cola', () => {
-    const iNomina = fuente.indexOf("if (nomina && (await canalDeLaFlota(tenantId)) === 'whatsapp') return <PaginaConteosNomina");
+  // Decisión del dueño (21-dic-2026): nomina ve el neto y los renglones con cualquier canal (antes, en el de fotos, solo conteos). Lo que
+  // se sigue fijando: su rama devuelve la lista de desgloses ANTES de leer nada del flujo de fotos.
+  it('la rama de nomina devuelve los desgloses y corta ANTES de leer los KPIs o la cola de firma', () => {
+    const iNomina = fuente.indexOf("if (nomina || (await canalDeLaFlota(tenantId)) !== 'whatsapp') {");
     expect(iNomina).toBeGreaterThan(0);
-    for (const lectura of ['leerFlash(', 'getKpis(tenantId)', 'colaRevision(', 'cargarDesgloses(tenantId']) {
-      const i = fuente.indexOf(lectura, fuente.indexOf('export default async function'));
-      expect(i, lectura).toBeGreaterThan(iNomina);
+    for (const lectura of ['getKpis(tenantId)', 'colaRevision(tenantId', 'listarLiquidacionesExternas(tenantId']) {
+      expect(fuente.indexOf(lectura, iNomina), lectura).toBeGreaterThan(fuente.indexOf('</MarcoLiquidaciones>', iNomina));
     }
   });
 });

@@ -52,7 +52,7 @@ describe('Back-office · Entidad', () => {
     // Fase 4f: la frase de arriba dice lo que falta hoy; el aviso del candado ya no lo repite.
     expect(h).toContain('Hoy falta el RFC propio de Likida: 4 piezas fiscales esperan estos datos.');
     expect(h).not.toContain('Likida aún no tiene razón social ni RFC propios');
-    expect(h).toContain('>Datos fiscales</h1>');
+    expect(h).toContain('>Contabilidad</h1>');
   });
 
   it('con RFC: lo muestra, quita el candado y las piezas se pueden evaluar', async () => {

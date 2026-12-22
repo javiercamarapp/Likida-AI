@@ -48,7 +48,7 @@ describe('ARCO — las KPI dicen NO MEDIBLE cuando la lectura falla', () => {
     // KpiTile pinta `null` como "—" y un número como el número mismo — con
     // lectura sana, ninguna de las tres debe salir "—".
     const tiles = html.match(/(?<!Información: )(Por responder|Vencen pronto|Vencidas sin responder)/g);
-    expect(tiles?.length).toBe(3);
+    expect(new Set(tiles).size).toBe(3); // el rótulo también viaja en el botón de información
   });
 
   it('lectura caída: las tres KPI dicen "—" (no medible), NUNCA "0" — y la caja roja explica por qué', async () => {

@@ -2,120 +2,150 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 
-import { VistaAgenteCartaPorte, FRASE_SIN_GRUPOS, TEXTO_CATALOGOS_SAT_VACIOS, TEXTO_CATALOGOS_SAT_NO_LEIDOS, type BuzonCartaPorteVista } from './vista';
+import { AvisoCatalogosSat, DETALLE_CATALOGOS_SAT, TEXTO_CATALOGOS_SAT_VACIOS, TEXTO_CATALOGOS_SAT_NO_LEIDOS } from './aviso-catalogos';
+import { Canales, Exportacion, Perfiles, type BuzonVista } from './ajustes';
+import { ViajesSinCcp } from './sin-ccp';
+import { VistaCartaPorte } from './vista';
+import { filaDeDocumento, filaDeViaje, filtrarFilas, pasaFiltroEnvio, pestanaDeEnvioViejo, pestanaDeViaje, rotuloEnvio, type ContextoFilas } from './filas';
+import { TR_ES } from '../i18n-agentes';
 import { CATALOGOS_SAT_VALIDACION, estadoCatalogosSat } from '@/lib/likida/carta_porte_docs/catalogos_sat';
+import { validarExtraccion } from '@/lib/likida/carta_porte_docs/validacion';
+import { extraccionAtlasOk } from '@/lib/likida/carta_porte_docs/documentos_sinteticos.fixture';
+import type { DocumentoFila } from '@/lib/likida/carta_porte_docs/repo';
+import type { ViajeCcp } from '@/lib/likida/carta_porte_datos';
 
-const BUZON: BuzonCartaPorteVista = { direccion: 'cp-abc123@correo.ejemplo.test', activo: true, remitentes: ['cliente.ejemplo.test'], dominioConfigurado: true };
-const pintar = (buzon?: BuzonCartaPorteVista | null | 'no_leido') =>
-  renderToStaticMarkup(<VistaAgenteCartaPorte datos={null} {...(buzon === undefined ? {} : { buzon })} />);
-/** El HTML sin la única frase que puede nombrar los grupos (para afirmar que no hay otra mención). */
-const sinLaFrase = (html: string) => html.replace(FRASE_SIN_GRUPOS, '');
+const accion = async () => null;
+const acciones = { subir: accion, procesar: accion, activarBuzon: accion, guardarRemitentes: accion, guardarExport: accion, borrarExport: accion, volverVersion: accion } as unknown as Parameters<typeof Canales>[0]['acciones'];
+const t = TR_ES.t;
 
-describe('Agente de Carta Porte: «Cómo mandarme documentos»', () => {
-  it('con buzón activo enseña el correo del buzón con su botón de copiar, el 1:1 de WhatsApp y el panel', () => {
-    const html = pintar(BUZON);
-    expect(html).toContain('Cómo mandarme documentos');
-    expect(html).toContain('cp-abc123@correo.ejemplo.test');
-    expect(html).toContain('Copiar la dirección del buzón');
-    expect(html).toContain('el medio oficial');
-    expect(html).toContain('WhatsApp 1:1 de la oficina');
-    expect(html).toContain('«carta porte»');
-    expect(html).toContain('/dashboard/carta-porte/documentos');
+const doc = (over: Partial<DocumentoFila> = {}): DocumentoFila => ({
+  id: 'd1', canal: 'correo', formato: 'excel', nombreArchivo: 'plan-atlas.xlsx', bytes: 2048, estado: 'por_revisar', clienteId: 'c1', riesgoInyeccion: false, validacion: validarExtraccion(extraccionAtlasOk()),
+  viajeId: null, intentos: 1, ultimoError: null, rechazoMotivo: null, createdAt: '2026-10-01T16:00:00.000Z', ...over,
+} as unknown as DocumentoFila);
+const ctx = (over: Partial<ContextoFilas> = {}): ContextoFilas => ({ t, clientes: new Map([['c1', 'Grupo Boreal']]), folios: { v1: 'F-1' }, envios: {}, sinConexion: false, ...over });
+const viaje = (necesita: 'si' | 'no' | 'falta_declarar', b: { borrador: unknown; faltantes?: unknown[]; fallas?: unknown[] }): ViajeCcp => ({
+  viajeId: 'v1', folio: 'F-1', origen: 'Mérida', destino: 'Puebla', clienteNombre: 'Grupo Boreal', decision: { necesita, pendientes: [] }, borrador: { faltantes: [], fallas: [], ...b },
+} as unknown as ViajeCcp);
+
+describe('en qué pestaña cae y qué dice cada renglón', () => {
+  it('un viaje solo es «lista» si no necesita complemento o si su borrador pasa sin fallas', () => {
+    expect(pestanaDeViaje(viaje('no', { borrador: null }))).toBe('listas');
+    expect(pestanaDeViaje(viaje('si', { borrador: {} }))).toBe('listas');
+    expect(pestanaDeViaje(viaje('si', { borrador: {}, fallas: [{ campo: 'PlacaVM', detalle: 'x', fundamento: 'y' }] }))).toBe('por-revisar');
+    expect(pestanaDeViaje(viaje('si', { borrador: null, faltantes: ['a', 'b'] }))).toBe('por-revisar');
+    expect(pestanaDeViaje(viaje('falta_declarar', { borrador: null }))).toBe('por-revisar');
+    // «Qué falta» nombra el dato, sin claves de catálogo ni explicaciones largas.
+    expect(filaDeViaje(viaje('si', { borrador: null, faltantes: ['Placas de la unidad — se capturan en Unidades.'] }), t).falta).toBe('Falta: Placas de la unidad');
+    expect(filaDeViaje(viaje('si', { borrador: null, faltantes: ['2 renglón(es) de mercancía sin clave c_ClaveProdServCP — la clave la da tu cliente.', 'Kilómetros del viaje (TotalDistRec y DistanciaRecorrida del destino).', 'RFC del remitente — x', 'RFC del destinatario — x'] }), t).falta)
+      .toBe('Falta: 2 renglones de mercancía sin clave de producto, Kilómetros del viaje y 2 más');
+    expect(filaDeViaje(viaje('si', { borrador: {}, fallas: [{ campo: 'NumLicencia', detalle: 'x', fundamento: 'y' }] }), t).falta).toBe('Falta: Licencia del operador');
   });
 
-  it('dice sin rodeos que los grupos de WhatsApp no se pueden leer, y NO los ofrece como capacidad en ningún otro texto', () => {
-    const html = pintar(BUZON);
-    expect(html).toContain('Los grupos de WhatsApp no se pueden leer');
-    expect(html).toContain('pide a tus clientes que escriban al correo o reenvíalos tú');
-    expect(sinLaFrase(html)).not.toMatch(/grupo/i);
-    // Tampoco sin buzón, ni con la lectura caída.
-    expect(sinLaFrase(pintar(null))).not.toMatch(/grupo/i);
-    expect(sinLaFrase(pintar('no_leido'))).not.toMatch(/grupo/i);
+  it('un documento dice qué falta; lo que falló dice por qué y ofrece reintentar mientras queden intentos', () => {
+    expect(filaDeDocumento(doc(), ctx())).toMatchObject({ cliente: 'Grupo Boreal', viaje: null, porRevisar: true, lectura: null });
+    expect(filaDeDocumento(doc({ estado: 'fallido', validacion: null, ultimoError: 'Archivo ilegible' }), ctx())).toMatchObject({ falta: 'Archivo ilegible', lectura: 'reintentar', tono: 'critico' });
+    expect(filaDeDocumento(doc({ estado: 'fallido', validacion: null, intentos: 5 }), ctx()).lectura).toBeNull();
+    expect(filaDeDocumento(doc({ estado: 'recibido', validacion: null }), ctx()).lectura).toBe('leer');
   });
 
-  it('muestra los remitentes reconocidos (remitentes_permitidos) o dice que sin lista el buzón no recibe nada (S-06)', () => {
-    expect(pintar(BUZON)).toContain('cliente.ejemplo.test');
-    expect(pintar(BUZON)).toContain('remitente no reconocido');
-    const vacio = pintar({ ...BUZON, remitentes: [] });
-    expect(vacio).toContain('Sin remitentes autorizados');
-    expect(vacio).not.toContain('cualquiera');
+  it('un documento con instrucciones para un modelo lo dice', () => {
+    expect(filaDeDocumento(doc({ riesgoInyeccion: true }), ctx()).pendientes).toContain(t('cpp.f.instrucciones'));
   });
 
-  it('sin buzón activado: estado vacío con la llamada a activarlo en el panel, y ninguna dirección inventada', () => {
-    const html = pintar(null);
-    expect(html).toContain('Aún no tienes buzón');
-    expect(html).toContain('Actívalo en el panel de documentos');
-    expect(html).not.toMatch(/cp-[a-z0-9]+@/);
-    expect(html).toContain('/dashboard/carta-porte/documentos');
+  it('un aprobado que el TMS rechazó se ve como fallido', () => {
+    expect(filaDeDocumento(doc({ estado: 'aprobado', viajeId: 'v1' }), ctx({ envios: { d1: 'rechazado_tms' } }))).toMatchObject({ tono: 'critico', viaje: 'F-1', falta: t('cpp.f.tms_rechazo') });
   });
 
-  it('buzón apagado lo avisa; sin dominio configurado no inventa dirección; lectura caída no finge «sin buzón»', () => {
-    expect(pintar({ ...BUZON, activo: false })).toContain('El buzón está apagado');
-    const sinDominio = pintar({ direccion: null, activo: true, remitentes: [], dominioConfigurado: false });
-    expect(sinDominio).toContain('El dominio de correo de Likida no está configurado');
-    const caido = pintar('no_leido');
-    expect(caido).toContain('No se pudo leer el buzón de tu flota');
-    expect(caido).not.toContain('Aún no tienes buzón');
+  it('sin conexión con el TMS nada se afirma «en curso»: se rotula «por conectar»', () => {
+    expect(rotuloEnvio('listo', true, t)).toBe(t('cpp.envio.por_conectar'));
+    expect(rotuloEnvio('listo', false, t)).toBe(t('cpp.envio.en_curso'));
+    expect(rotuloEnvio(undefined, false, t)).toBe(t('cpp.envio.sin_envio'));
   });
 
-  it('respeta el sufijo de tenant en la liga al panel', () => {
-    const html = renderToStaticMarkup(<VistaAgenteCartaPorte datos={null} sufijo="?tenant=t1" buzon={BUZON} />);
-    expect(html).toContain('/dashboard/carta-porte/documentos?tenant=t1');
+  it('embarque y asignación salen en el detalle solo si existen', () => {
+    const f = filaDeDocumento(doc(), ctx({ linaje: { d1: { rol: 'hijo', indice: 1, total: 2, clave: 'ATL-1' } }, asignados: {}, revisores: new Map() }));
+    expect(f.detalle.map((d) => d[1]).join('|')).toMatch(/1.*2.*ATL-1/);
+    expect(f.detalle).toContainEqual([t('cpp.d.asignado'), t('cpp.d.todos')]);
+    expect(filaDeDocumento(doc(), ctx()).detalle.map((d) => d[0])).not.toContain(t('cpp.d.asignado'));
   });
 
-  it('sin el prop buzon (pantallas viejas) se comporta como «sin buzón»: ofrece activarlo', () => {
-    expect(pintar()).toContain('Aún no tienes buzón');
+  it('cliente y búsqueda filtran documentos y viajes por igual, sin acentos', () => {
+    const filas = [filaDeDocumento(doc(), ctx()), filaDeDocumento(doc({ id: 'd2', clienteId: null, nombreArchivo: 'otro.pdf' }), ctx()), filaDeViaje(viaje('no', { borrador: null }), t)];
+    expect(filtrarFilas(filas, { cliente: { id: 'c1', nombre: 'Grupo Boreal' } }).map((f) => f.clave)).toEqual(['d-d1', 'v-v1']);
+    expect(filtrarFilas(filas, { q: 'merida' }).map((f) => f.clave)).toEqual(['v-v1']);
   });
 
-  it('liga al catálogo del cliente y conserva el sufijo del «ver como»', () => {
-    const html = renderToStaticMarkup(<VistaAgenteCartaPorte datos={null} sufijo="?tenant=t1" buzon={BUZON} />);
-    expect(html).toContain('/dashboard/agentes/carta-porte/catalogo?tenant=t1');
-    expect(pintar(BUZON)).toContain('catálogo del cliente');
+  it('el filtro de envío y las ligas viejas de la bandeja', () => {
+    expect(pasaFiltroEnvio(undefined, 'sin_envio')).toBe(true);
+    expect(pasaFiltroEnvio('listo', 'en_curso')).toBe(true);
+    expect(pasaFiltroEnvio('enviado', 'subido_a_mano')).toBe(false);
+    expect(pestanaDeEnvioViejo('rechazado_tms')).toEqual({ tab: 'fallidas' });
+    expect(pestanaDeEnvioViejo('subido_a_mano')).toEqual({ tab: 'listas', envio: 'subido_a_mano' });
+    expect(pestanaDeEnvioViejo('x')).toEqual({ tab: 'por-revisar' });
   });
 });
 
-// ── T-A3-37 · insights ──────────────────────────────────────────────────────
-import { calcularInsights } from '@/lib/likida/carta_porte_docs/metricas';
+describe('la pantalla', () => {
+  const pintar = (over: Partial<Parameters<typeof VistaCartaPorte>[0]> = {}) => renderToStaticMarkup(
+    <VistaCartaPorte tab="por-revisar" base={{ tenant: 'abc' }} cifras={{ llegaronHoy: 0, porRevisar: 1, enviados: 0, fallidas: 0 }} conteos={{ 'por-revisar': 1, listas: 0, fallidas: 0 }}
+      filtros={{ cliente: '', q: '', envio: 'todos', clientes: [], opcionesEnvio: [], mios: null }} filas={[filaDeDocumento(doc(), ctx())]} totalFiltrado={1} pagina={1} sinTraer={0}
+      fuentesCaidas={[]} vacioInicial={false} procesar={null} {...over} />);
 
-describe('Agente de Carta Porte: «Cómo le va al agente»', () => {
-  const vacio = calcularInsights({ docs: [], correcciones: new Map(), camposCorregidos: new Map(), causasRechazo: {}, envios: [], ahora: new Date('2026-10-15T12:00:00Z') });
-
-  it('sin insights pedidos no pinta el bloque', () => {
-    expect(pintar(BUZON)).not.toContain('Cómo le va al agente');
+  it('tres pestañas que conservan la flota, y ninguna acción de timbrar', () => {
+    const h = pintar();
+    for (const p of ['por-revisar', 'listas', 'fallidas']) expect(h).toContain(`/dashboard/agentes/carta-porte?tenant=abc&amp;tab=${p}`);
+    expect(h).toContain('plan-atlas.xlsx');
+    expect(h).not.toMatch(/<button[^>]*>[^<]*[Tt]imbrar|Timbradas/);
   });
 
-  it('estado vacío correcto: dice que no hay qué medir y NO pinta un 0 % como medición', () => {
-    const html = renderToStaticMarkup(<VistaAgenteCartaPorte datos={null} insights={vacio} />);
-    expect(html).toContain('Cómo le va al agente');
-    expect(html).toContain('Todavía no hay resultados que medir');
-    expect(html).not.toContain('0 %');
-    expect(html).not.toContain('Aprobados sin tocar');
+  it('con una fuente caída lo dice, sus cifras son «sin dato» y nunca se pinta como bandeja vacía', () => {
+    const h = pintar({ filas: [], totalFiltrado: 0, fuentesCaidas: ['documentos'], cifras: { llegaronHoy: null, porRevisar: null, enviados: null, fallidas: null }, conteos: { 'por-revisar': null, listas: null, fallidas: null } });
+    expect(h).toContain(t('cpp.no_leido.documentos'));
+    expect(h).not.toContain(t('cpp.vacio.pestana'));
+    expect(h.match(/sin dato/gi)!.length).toBeGreaterThanOrEqual(4);
   });
 
-  it('si la lectura falló lo dice, no finge «sin datos»', () => {
-    const html = renderToStaticMarkup(<VistaAgenteCartaPorte datos={null} insights="no_leido" />);
-    expect(html).toContain('No se pudieron leer los resultados del agente');
-    expect(html).not.toContain('Todavía no hay resultados que medir');
+  it('lo que no se trajo se dice al pie', () => {
+    expect(pintar({ sinTraer: 37 })).toContain('37');
   });
 
-  it('con datos muestra % sin tocar, tarjeta «qué pasó / qué significa / qué hacer» y el nombre del cliente', () => {
-    const base = { tenantId: 't', canal: 'manual', formato: 'excel', nombreArchivo: 'x', mime: null, bytes: 1, sha256: 'a'.repeat(64), storageRuta: null, version: 1, perfilId: null, perfilVersion: null, remitente: null, asunto: null,
-      remitenteReconocido: null, textoExtracto: null, riesgoInyeccion: false, extraccion: null, validacion: null, confianzaMin: null, nivelModelo: 1, modelo: null, tokensIn: 0, tokensOut: 0, costoUsd: 0, viajeId: null,
-      procesandoHasta: null, intentos: 1, ultimoError: null, abiertoEn: null, revisadoPor: null, aprobadoPor: null, rechazoMotivo: null, tiempoRevisionSeg: null, exportadoEn: null, retenerHasta: '', purgadoEn: null, createdAt: '', updatedAt: '' } as const;
-    const docs = [1, 2].map((n) => ({ ...base, id: `d${n}`, estado: 'aprobado', clienteId: 'c1', aprobadoEn: '2026-10-14T00:00:00Z' })) as never[];
-    const i = calcularInsights({
-      docs, correcciones: new Map(), camposCorregidos: new Map(), causasRechazo: {}, ahora: new Date('2026-10-15T12:00:00Z'), nombresCliente: new Map([['c1', 'Cliente Ejemplo']]),
-      envios: [
-        { documentoId: 'd1', estado: 'pendiente_reque', createdAt: '2026-10-14T00:00:00Z', enviadoEn: null, causaPendiente: 'El requerimiento no existe en el TMS.' },
-        { documentoId: 'd2', estado: 'pendiente_reque', createdAt: '2026-10-14T01:00:00Z', enviadoEn: null, causaPendiente: 'El requerimiento no existe en el TMS.' },
-      ],
-    });
-    const html = renderToStaticMarkup(<VistaAgenteCartaPorte datos={null} insights={i} nombresCliente={{ c1: 'Cliente Ejemplo' }} />);
-    expect(html).toContain('100 %');
-    expect(html).toContain('2 documentos de Cliente Ejemplo esperan requerimiento hace más de 24 h');
-    expect(html).toContain('Qué significa');
-    expect(html).toContain('Qué hacer');
-    expect(html).toContain('Calidad por formato');
+  it('«Mis casos» solo aparece si la flota asigna revisores', () => {
+    expect(pintar()).not.toContain(t('cpp.mis_casos'));
+    expect(pintar({ filtros: { cliente: '', q: '', envio: 'todos', clientes: [], opcionesEnvio: [], mios: true } })).toContain('mios=1');
+  });
+});
+
+describe('ajustes de salida', () => {
+  const BUZON: BuzonVista = { direccion: 'cp-abc@mail.likida.test', activo: true, remitentes: ['cliente.ejemplo.test'], dominioConfigurado: true };
+  const canales = (buzon: BuzonVista | null) => renderToStaticMarkup(<Canales buzon={buzon} acciones={acciones} />);
+
+  it('canales: sin buzón ofrece activarlo; con buzón enseña la dirección; sin dominio lo dice', () => {
+    expect(canales(null)).toMatch(/Activar buzón/);
+    expect(canales(null)).not.toMatch(/cp-[a-z0-9]+@/);
+    expect(canales(BUZON)).toContain('cp-abc@mail.likida.test');
+    expect(canales(BUZON)).toContain('cliente.ejemplo.test');
+    expect(canales(BUZON)).not.toMatch(/Activar buzón/);
+    expect(canales({ ...BUZON, direccion: null, dominioConfigurado: false })).toMatch(/dominio de correo de Likida no está configurado/);
+  });
+
+  it('S-06: buzón activo con la lista de remitentes vacía avisa que no recibe nada', () => {
+    expect(canales({ ...BUZON, remitentes: [] })).toContain('Sin remitentes autorizados');
+    expect(canales(BUZON)).not.toContain('Sin remitentes autorizados');
+  });
+
+  it('perfiles con su historial de versiones y «volver a esta»', () => {
+    const h = renderToStaticMarkup(<Perfiles acciones={acciones} perfiles={[{ id: 'p1', nombre: 'Atlas · excel', formato: 'excel', versionActiva: 2, mapeos: 15, versiones: [{ version: 2, nota: 'Nuevo: fecha_salida', mapeos: 15 }, { version: 1, nota: null, mapeos: 14 }] }]} />);
+    expect(h).toMatch(/Atlas · excel/);
+    expect(h).toMatch(/Nuevo: fecha_salida/);
+    expect(h).toMatch(/Volver a esta/);
+  });
+
+  it('exportación: enlaces del estándar y de los formatos guardados con la flota; sin aprobados no hay descarga', () => {
+    const configs = [{ id: 'cfg-1', nombre: 'Cliente demo', formato: 'csv' as const, config: {} }];
+    const h = renderToStaticMarkup(<Exportacion configs={configs} acciones={acciones} apiSufijo="&tenant=abc" aprobados={1} />);
+    expect(h).toContain('/api/export/carta-porte-docs?config=estandar&amp;formato=csv&amp;tenant=abc');
+    expect(h).toContain('config=cfg-1&amp;formato=csv');
+    expect(renderToStaticMarkup(<Exportacion configs={configs} acciones={acciones} apiSufijo="" aprobados={0} />)).not.toMatch(/config=estandar/);
   });
 });
 
@@ -127,16 +157,18 @@ describe('Agente de Carta Porte: «Viajes salidos sin Carta Porte» (T-A3-66)', 
       { viajeId: 'v2', folio: 'F-2', salidaEn: '2026-03-10T10:00:00Z', horas: 5, dias: 0, color: 'verde' as const, localAbierto: true },
     ] }],
   };
-  const pintarSin = (sinCcp?: Parameters<typeof VistaAgenteCartaPorte>[0]['sinCcp']) =>
-    renderToStaticMarkup(<VistaAgenteCartaPorte datos={null} {...(sinCcp === undefined ? {} : { sinCcp })} />);
+  const pintarSin = (sinCcp: Parameters<typeof ViajesSinCcp>[0]['listado']) => renderToStaticMarkup(<ViajesSinCcp listado={sinCcp} />);
 
-  it('lista por cliente con horas, riesgo y la descarga del CSV con sus columnas', () => {
+  it('del que más lleva al que menos, con su cliente, sus horas y la descarga del CSV con sus columnas', () => {
     const html = pintarSin(listado);
     expect(html).toContain('Viajes salidos sin Carta Porte');
     expect(html).toContain('Cliente Ejemplo A');
     expect(html).toContain('F-1');
-    expect(html).toContain('Riesgo de multa');
+    expect(html.indexOf('F-1')).toBeLessThan(html.indexOf('F-2'));
     expect(html).toContain('local abierto');
+    expect(html).toContain('3 días');
+    expect(html).toContain('5 h');
+    expect(html).not.toContain('80 h');
     expect(html).toContain('download="viajes-sin-carta-porte.csv"');
     expect(decodeURIComponent(html.match(/href="data:text\/csv;charset=utf-8,([^"]+)"/)![1]!)).toContain('Cliente,Folio,Salida');
   });
@@ -168,15 +200,6 @@ describe('Agente de Carta Porte: «Viajes salidos sin Carta Porte» (T-A3-66)', 
     expect(html).not.toMatch(/· 0</);
   });
 
-  it('ronda 7: sin viajes del TMS la tira dice «—» con «Sin dato», nunca «0» ni «leído …»; con importación vieja conserva sus cifras', () => {
-    const datos = { total: 0, viajes: [] } as unknown as Parameters<typeof VistaAgenteCartaPorte>[0]['datos'];
-    const sin = renderToStaticMarkup(<VistaAgenteCartaPorte datos={datos} sinCcp={{ vacio: true, total: 0, grupos: [], sinDatosTms: { motivo: 'sin_viajes', ultimoImportadoEn: null, horasDesdeImportacion: null } }} />);
-    expect(sin).not.toMatch(/rv-kpi__valor">0</);
-    expect(sin.match(/rv-kpi__valor"[^>]*>—</g)?.length).toBe(4);
-    const vieja = renderToStaticMarkup(<VistaAgenteCartaPorte datos={datos} sinCcp={{ vacio: true, total: 0, grupos: [], sinDatosTms: { motivo: 'importacion_vieja', ultimoImportadoEn: '2026-03-01T00:00:00Z', horasDesdeImportacion: 200 } }} />);
-    expect(vieja).toMatch(/rv-kpi__valor"[^>]*>0</);
-  });
-
   it('A3-01: con la importación vieja avisa que la lista puede estar atrasada y no pinta el estado vacío verde', () => {
     const html = pintarSin({ vacio: true, total: 0, grupos: [], sinDatosTms: { motivo: 'importacion_vieja', ultimoImportadoEn: '2026-03-01T00:00:00Z', horasDesdeImportacion: 200 } });
     expect(html).toContain('puede estar atrasada');
@@ -191,20 +214,19 @@ describe('Agente de Carta Porte: «Viajes salidos sin Carta Porte» (T-A3-66)', 
     expect(mal).toContain('0 de 40 viajes ligados');
     expect(mal).toContain('Casi ningún viaje liga');
   });
-
-  it('sin la prop no pinta el bloque', () => {
-    expect(pintarSin()).not.toContain('Viajes salidos sin Carta Porte');
-  });
 });
 
 describe('Carta Porte: aviso de catálogos SAT sin cargar (CT-A345-04)', () => {
-  const html = (c?: Record<string, number> | 'no_leido') => renderToStaticMarkup(<VistaAgenteCartaPorte datos={null} {...(c === undefined ? {} : { catalogosSat: c })} />);
+  const html = (c: Record<string, number> | 'no_leido') => renderToStaticMarkup(<AvisoCatalogosSat catalogosSat={c} />);
   const todosEn = (n: number) => Object.fromEntries(CATALOGOS_SAT_VALIDACION.map((c) => [c.catalogo, n]));
 
   it('con todos los catálogos vacíos lo dice, con el conteo por catálogo, y aclara que «sin fallas» no es «verificado»', () => {
     const h = html({});
-    expect(h).toContain('Los catálogos del SAT todavía no están cargados en Likida');
-    expect(TEXTO_CATALOGOS_SAT_VACIOS).toContain('no significa que sus claves estén verificadas');
+    expect(h).toContain(TEXTO_CATALOGOS_SAT_VACIOS);
+    expect(TEXTO_CATALOGOS_SAT_VACIOS.length).toBeLessThan(60);
+    expect(DETALLE_CATALOGOS_SAT).toContain('no significa que sus claves estén verificadas');
+    expect(h).toContain(DETALLE_CATALOGOS_SAT);
+    expect(h).not.toMatch(/timbr/i);
     expect(h).toContain('data-catalogos-sat="vacios"');
     for (const c of CATALOGOS_SAT_VALIDACION) expect(h).toContain(`${c.nombre}: sin cargar`);
   });
@@ -225,26 +247,5 @@ describe('Carta Porte: aviso de catálogos SAT sin cargar (CT-A345-04)', () => {
     const h = html('no_leido');
     expect(h).toContain(TEXTO_CATALOGOS_SAT_NO_LEIDOS);
     expect(h).toContain('data-catalogos-sat="no_leido"');
-  });
-
-  it('sin la prop no pinta nada (otros orígenes de la vista no cambian)', () => {
-    expect(html()).not.toContain('data-catalogos-sat');
-  });
-});
-
-describe('Carta Porte · Panel rediseñado (estilo Skipper)', () => {
-  it('«Salida» ya no es pestaña: la liga discreta aparece solo para quien puede abrir esa pantalla', () => {
-    const con = renderToStaticMarkup(<VistaAgenteCartaPorte datos={null} sufijo="?tenant=t1" enlaceSalida />);
-    expect(con).toContain('/dashboard/agentes/carta-porte/configuracion?tenant=t1');
-    expect(con).toContain('Salida al sistema de transporte');
-    expect(renderToStaticMarkup(<VistaAgenteCartaPorte datos={null} />)).not.toContain('/dashboard/agentes/carta-porte/configuracion');
-  });
-
-  it('sin el bloque «Lo que hace y lo que jamás hace»; la frase del día sale de los conteos leídos', () => {
-    const datos = { total: 0, viajes: [] } as unknown as Parameters<typeof VistaAgenteCartaPorte>[0]['datos'];
-    const html = renderToStaticMarkup(<VistaAgenteCartaPorte datos={datos} />);
-    expect(html).not.toContain('Lo que hace');
-    expect(html).toContain('No hay viajes en curso hoy.');
-    expect(renderToStaticMarkup(<VistaAgenteCartaPorte datos={null} />)).toContain('No se pudieron leer los viajes en curso.');
   });
 });

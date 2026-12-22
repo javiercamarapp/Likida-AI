@@ -14,7 +14,7 @@ export const onboarding = {
   'tour.ir.texto_pestana': 'Abre «{menu}» en el menú y elige la pestaña «{pestana}». Si prefieres, pulsa Llévame y lo hago por ti.',
   'tour.ir.verbo': 'Aprieta',
   'asistente.puesta': 'Puesta en marcha',
-  'asistente.arranque': 'Arranque',
+  'asistente.perfil': 'Perfil de la flota',
   // Un recorrido corto por agente
   'agente.titulo': 'Agente: {nombre}',
   'agente.ir.titulo': 'Abre {nombre}',
@@ -77,12 +77,5 @@ export const onboarding = {
   'ui.pista.anuncio': 'Pista: {titulo}. {texto}',
   'ui.pista.desde': 'Se abre desde {desde}',
   'ui.pista.entendido': 'Entendido',
-  'ui.lanzador.ver': 'Ver recorrido',
   'ui.lanzador.reanudar': 'Reanudar recorrido (paso {n} de {total})',
-  'ui.progreso.etiqueta': 'Avance de la guía',
-  'ui.progreso.valor': '{hechos} de {total}',
-  'ui.progreso.de': ' de ',
-  'ui.vacio.como': 'Cómo se llena',
-  'ui.celebra.cerrar_aviso': 'Cerrar aviso',
-  'ui.celebra.cerrar': 'Cerrar',
 } as const;

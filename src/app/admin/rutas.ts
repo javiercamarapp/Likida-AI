@@ -1,12 +1,12 @@
 import {
-  LayoutGrid, Sparkles, Bot, BadgeCheck, Inbox, Truck, Cpu, Receipt, TrendingUp,
-  ShieldCheck, Users, UsersRound, HeartPulse, LifeBuoy, Bell, UserRound, Eye, Brain, Landmark, Handshake, BadgeDollarSign, WalletCards, Workflow, Megaphone,
+  type LayoutGrid, Sparkles, Inbox, Truck, Cpu, Receipt, TrendingUp, Users, UsersRound, HeartPulse, Bell, UserRound, Brain, Landmark, BadgeDollarSign,
+  WalletCards, MapPinned,
 } from 'lucide-react';
 
 /**
  * El mapa de navegación de /admin — plano, SIN 'use client', a propósito:
- * lo consumen tanto Client Components (`sidebar-nav.tsx`,
- * `command-palette.tsx`) como Server Components (`sidebar-nav-iconos.tsx`).
+ * lo consumen tanto Client Components (el buscador del marco)
+ * como Server Components (`marco/menu-admin.ts`).
  * Importar una constante desde un archivo 'use client' hacia un Server
  * Component no funciona (`TODAS_LAS_RUTAS.map is not a function` —
  * Next.js la sustituye por una referencia de cliente, no el arreglo real);
@@ -27,111 +27,92 @@ export type Item = { href: string; nombre: string; Icono: typeof LayoutGrid; pes
 // (Ventas, Clientes, Dinero, Compañía de agentes, Sistema; Resumen/Copiloto/Bandeja van sueltos). Nada se pierde: cada pantalla sigue siendo
 // una ruta propia (cuando no es entrada, es pestaña de una entrada) y todas siguen en ⌘K. Desarrollo, Código y la infraestructura de WhatsApp
 // (exponían el repositorio y a sus autores) se borraron el 21-dic-2026.
-/** El Copiloto es entrada de PRIMER NIVEL: va justo debajo de «Resumen», fuera de las secciones (decisión del dueño, 11-nov-2026). Es la puerta que
- *  sustituye recorrer pantallas. Lo pintan el sidebar y la hoja «Más» del móvil tras el Resumen; ⌘K lo lista en `todasLasRutas`. */
-export const COPILOTO: Item = { href: '/admin/copiloto', nombre: 'Copiloto', Icono: Sparkles };
+/** «Pregúntale» de la consola: vive en el ícono de la barra, en el riel y en el menú de la cuenta (el prototipo no lo pone en la píldora). */
+export const COPILOTO: Item = { href: '/admin/copiloto', nombre: 'Pregúntale', Icono: Sparkles };
 
-/** Bandeja: lo que espera al dueño (primer nivel, tras el Copiloto). Su `href` es «Tu turno»; Aprobaciones lleva el conteo vivo (ver `conteos-pestanas.ts`).
- *  Las escalaciones de clientes pasaron a «Soporte y escalaciones» (Clientes). */
-export const BANDEJA: Item = { href: '/admin/tu-turno', nombre: 'Bandeja', Icono: Inbox, pestanas: [
-  { href: '/admin/tu-turno', nombre: 'Tu turno' },
+/** Lo que espera al dueño. Aprobaciones lleva el conteo vivo (ver `conteos-pestanas.ts`). */
+export const BANDEJA: Item = { href: '/admin/aprobaciones', nombre: 'Aprobaciones', Icono: Inbox, pestanas: [
   { href: '/admin/aprobaciones', nombre: 'Aprobaciones' },
+  { href: '/admin/escalaciones', nombre: 'Escalaciones' },
+  { href: '/admin/soporte', nombre: 'Soporte' },
 ] };
 
+export const NEGOCIO: Item[] = [
+  { href: '/admin/flotas', nombre: 'Flotas', Icono: Truck },
+  BANDEJA,
+  { href: '/admin/facturas', nombre: 'Facturas', Icono: Receipt, pestanas: [
+    { href: '/admin/facturas', nombre: 'Facturas' },
+    { href: '/admin/cobranza', nombre: 'Cobranza' },
+    { href: '/admin/costos-facturacion', nombre: 'Planes y cobro' },
+  ] },
+];
+
+/** El mapa y el cerebro son la misma dirección con dos vistas (los correos a vendedores enlazan a ella): el mapa se abre con `?vista=mapa`. */
+export const HREF_MAPA = '/admin/mapa-prospectos?vista=mapa';
 export const VENTAS: Item[] = [
-  // Cerebro de ventas: entrada PROPIA y visible (15-nov-2026). El mapa de prospectos es la misma pantalla.
+  { href: HREF_MAPA, nombre: 'Mapa de prospectos', Icono: MapPinned },
   { href: '/admin/mapa-prospectos', nombre: 'Cerebro de ventas', Icono: Brain },
   { href: '/admin/vendedores', nombre: 'Vendedores', Icono: UsersRound },
   { href: '/admin/back-office/comisiones', nombre: 'Comisiones', Icono: BadgeDollarSign },
 ];
 
-export const CLIENTES: Item[] = [
-  // Flotas: lista y ficha 360 (`/admin/flotas/[id]`); sin pestañas.
-  { href: '/admin/flotas', nombre: 'Flotas', Icono: Truck },
-  { href: '/admin/soporte', nombre: 'Soporte y escalaciones', Icono: LifeBuoy, pestanas: [
-    { href: '/admin/soporte', nombre: 'Soporte' },
-    { href: '/admin/escalaciones', nombre: 'Escalaciones' },
-    { href: '/admin/conversaciones', nombre: 'Conversaciones' },
-  ] },
-  // Equipo: una sola pantalla (lista e invitación). /admin/usuarios/nuevo es un 308 hacia aquí.
-  { href: '/admin/equipo', nombre: 'Equipo', Icono: Users },
-];
-
-export const DINERO: Item[] = [
-  { href: '/admin/cobranza', nombre: 'Facturación', Icono: Receipt, pestanas: [
-    { href: '/admin/cobranza', nombre: 'Cobranza' },
-    { href: '/admin/costos-facturacion', nombre: 'Planes y cobro' },
-    { href: '/admin/facturas', nombre: 'Facturas' },
-  ] },
+export const FINANZAS: Item[] = [
   { href: '/admin/back-office/contabilidad', nombre: 'Contabilidad', Icono: Landmark, pestanas: [
     { href: '/admin/back-office/contabilidad', nombre: 'Contabilidad' },
     { href: '/admin/back-office/entidad', nombre: 'Datos fiscales' },
   ] },
-  // Contratistas (nómina y honorarios) es el otro gasto de la compañía: pestaña de Gastos.
   { href: '/admin/back-office/gastos', nombre: 'Gastos', Icono: WalletCards, pestanas: [
     { href: '/admin/back-office/gastos', nombre: 'Gastos' },
     { href: '/admin/back-office/contratistas', nombre: 'Contratistas' },
   ] },
-  { href: '/admin/back-office/contratos', nombre: 'Contratos', Icono: Handshake },
-  // Reportes se construye uniendo el Tablero y el Cierre mensual del back-office con Crecimiento (adquisición). El Estudio de marketing
-  // (lo que produce el agente de marketing) vive en Compañía de agentes (02-superadmin §3.2).
   { href: '/admin/back-office', nombre: 'Reportes', Icono: TrendingUp, pestanas: [
-    { href: '/admin/back-office', nombre: 'Tablero' },
     { href: '/admin/back-office/cierre', nombre: 'Cierre mensual' },
-    { href: '/admin/crecimiento', nombre: 'Adquisición' },
+    { href: '/admin/back-office', nombre: 'Actualización a inversionistas' },
+    { href: '/admin/crecimiento', nombre: 'Adquisición de clientes' },
   ] },
-];
-
-/** «Compañía de agentes»: el catálogo con su estado real, sus corridas y su calidad (los interruptores viven en el panel de Agentes). */
-export const COMPANIA: Item[] = [
-  // Agentes: el catálogo con su estado real y sus interruptores. El gasto por agente, fase y modelo vive en Consumo de IA;
-  // las conversaciones de WhatsApp, en Soporte y escalaciones.
-  { href: '/admin/agentes', nombre: 'Agentes', Icono: Bot },
-  { href: '/admin/corridas', nombre: 'Corridas', Icono: Workflow },
-  // Calidad: Exámenes y Pruebas reales. El antiguo «Resumen» (`/admin/calidad-evals`) es un 308 a Exámenes (fase 6b).
-  { href: '/admin/evals', nombre: 'Calidad', Icono: BadgeCheck, pestanas: [
-    { href: '/admin/evals', nombre: 'Exámenes' },
-    { href: '/admin/qa', nombre: 'Pruebas reales' },
-  ] },
-  { href: '/admin/marketing', nombre: 'Estudio de marketing', Icono: Megaphone },
 ];
 
 export const SISTEMA: Item[] = [
-  // Consumo de IA: UNA pantalla con todo el gasto de IA (por día, modelo, fase, agente y flota) y el techo diario de cada flota.
-  { href: '/admin/consumo', nombre: 'Consumo de IA', Icono: Cpu },
-  // Los correos de alerta aterrizan en `/admin/salud-sistema` (Estado): esa URL no cambia. `/admin/corridas/<id>` cuelga de «Corridas» (Compañía de agentes).
+  { href: '/admin/consumo', nombre: 'Costo de IA', Icono: Cpu },
   { href: '/admin/salud-sistema', nombre: 'Salud', Icono: HeartPulse, pestanas: [
     { href: '/admin/salud-sistema', nombre: 'Estado' },
     { href: '/admin/crons', nombre: 'Relojes' },
+    { href: '/admin/agentes', nombre: 'Agentes' },
+    { href: '/admin/corridas', nombre: 'Corridas' },
     { href: '/admin/integraciones', nombre: 'Conexiones' },
-  ] },
-  { href: '/admin/compliance', nombre: 'Seguridad y datos', Icono: ShieldCheck, pestanas: [
     { href: '/admin/compliance', nombre: 'Privacidad' },
-    { href: '/admin/trust-safety', nombre: 'Incidentes' },
-    { href: '/admin/mcp-clientes', nombre: 'Apps con acceso' },
     { href: '/admin/bitacora', nombre: 'Bitácora' },
   ] },
 ];
 
-/** Las secciones CON su rótulo — el MISMO agrupamiento y los MISMOS títulos que pintan la barra superior y la hoja «Más», exportados
- *  para que el grid de accesos del Inicio y el rótulo de área de cada pantalla (`areaDeRutaAdmin`) se generen DESDE este mapa. */
+/** Los cuatro grupos del back-office en el prototipo (auditoría 22 (b)): doce pantallas. */
 export const SECCIONES: Array<{ titulo: string; items: Item[] }> = [
+  { titulo: 'Negocio', items: NEGOCIO },
   { titulo: 'Ventas', items: VENTAS },
-  { titulo: 'Clientes', items: CLIENTES },
-  { titulo: 'Dinero', items: DINERO },
-  { titulo: 'Compañía de agentes', items: COMPANIA },
+  { titulo: 'Finanzas', items: FINANZAS },
   { titulo: 'Sistema', items: SISTEMA },
 ];
 
-/** Pantallas que viven FUERA del menú, lista cerrada: la campana, el avatar y el «ver como». Todo `page.tsx` bajo `/admin` está en
- *  `SECCIONES`, aquí, o es un stub 308 (guarda `admin_paginas_en_menu`). Aparecen en ⌘K. */
+/** Pantallas que viven FUERA de los grupos, lista cerrada: la campana y el menú de la cuenta. */
 export const FUERA_DEL_MENU: ReadonlyArray<{ href: string; nombre: string; Icono: typeof LayoutGrid; alias?: readonly string[] }> = [
   { href: '/admin/notificaciones', nombre: 'Avisos', Icono: Bell, alias: ['notificaciones', 'campana', 'pendientes'] },
   { href: '/admin/mi-perfil', nombre: 'Mi perfil', Icono: UserRound, alias: ['avatar', 'cuenta', 'contraseña'] },
-  { href: '/admin/elegir-flota', nombre: 'Ver como una flota', Icono: Eye, alias: ['elegir flota', 'ver como'] },
+  { href: '/admin/equipo', nombre: 'Equipo', Icono: Users },
 ];
 
-const ENTRADAS: Item[] = [COPILOTO, BANDEJA, ...SECCIONES.flatMap((s) => s.items)];
+/**
+ * Pantallas RETIRADAS o fusionadas por el rediseño (auditoría 20 §2d y 22 (a), 21-dic-2026): su dirección se conserva y redirige, así que ni el
+ * menú ni ⌘K las ofrecen. Lista cerrada.
+ */
+export const RETIRADAS_ADMIN: readonly string[] = [
+  '/admin', '/admin/elegir-flota', '/admin/conversaciones', '/admin/marketing', '/admin/back-office/contratos', '/admin/evals', '/admin/qa',
+  '/admin/trust-safety', '/admin/mcp-clientes',
+];
+
+/** Pantallas VIVAS solo por URL (auditoría 22, 21-dic-2026): abren y funcionan, pero ni el menú ni ⌘K las ofrecen. Lista cerrada. */
+export const OCULTAS_ADMIN: readonly string[] = ['/admin/tu-turno'];
+
+const ENTRADAS: Item[] = [COPILOTO, ...SECCIONES.flatMap((s) => s.items)];
 const coincide = (pathname: string, href: string): boolean => pathname === href || pathname.startsWith(`${href}/`);
 /** La entrada del sidebar a la que pertenece una ruta (por la ruta de la entrada o la de cualquiera de sus pestañas; las rutas con
  *  parámetro, p. ej. `/admin/flotas/<id>`, cuentan por prefijo). `null` si no es de ninguna (Inicio…); las de `FUERA_DEL_MENU` (Avisos, Mi perfil…) devuelven una entrada sin pestañas. */
@@ -160,6 +141,7 @@ export function pestanaActiva(item: Item, pathname: string): Pestana | null {
 
 /** Palabras con las que la gente busca una pantalla y que NO están en su nombre (⌘K las encuentra: «kill switch» → Agentes). Por `href`. */
 export const ALIAS_BUSQUEDA: Readonly<Record<string, readonly string[]>> = {
+  '/admin/copiloto': ['copiloto', 'preguntar'],
   '/admin/agentes': ['kill switch', 'apagar', 'encender', 'interruptor', 'palanca'],
   '/admin/compliance': ['arco', 'privacidad', 'datos personales'],
   '/admin/bitacora': ['auditoría', 'auditoria', 'registro', 'quién hizo', 'historial'],
@@ -167,15 +149,13 @@ export const ALIAS_BUSQUEDA: Readonly<Record<string, readonly string[]>> = {
   '/admin/equipo': ['invitar', 'invitación', 'alta de usuario', 'nuevo usuario', 'nuevo acceso'],
   '/admin/corridas': ['traza', 'trazas', 'corrida'],
   '/admin/salud-sistema': ['latidos', 'alertas', 'estado del sistema'],
-  '/admin/mapa-prospectos': ['cerebro', 'prospectos', 'mapa', 'mapa de prospectos'],
-  '/admin/tu-turno': ['turno', 'pendientes'],
-  '/admin/flotas': ['flotas', 'clientes', 'alta de flota'],
-  '/admin/back-office': ['back office', 'backoffice', 'administracion', 'finanzas'],
+  '/admin/mapa-prospectos': ['cerebro', 'prospectos'],
+  '/admin/flotas': ['flotas', 'clientes', 'alta de flota', 'elegir flota', 'ver como', 'inicio'],
+  '/admin/back-office': ['back office', 'backoffice', 'administracion', 'finanzas', 'tablero', 'inversionistas'],
   '/admin/back-office/cierre': ['cierre', 'cierre de mes', 'update a inversionistas', 'reporte mensual'],
   '/admin/back-office/contabilidad': ['sat', 'diot', 'iva', 'impuestos', 'calendario fiscal', 'poliza', 'balanza'],
   '/admin/back-office/gastos': ['proveedores', 'gastos de likida', 'comprobantes'],
   '/admin/back-office/comisiones': ['comision', 'clawback', 'pago a vendedores', 'honorarios'],
-  '/admin/back-office/contratos': ['vencimientos', 'renovaciones', 'dominios', 'suscripciones', 'legal'],
   '/admin/back-office/contratistas': ['nomina', 'honorarios', 'contratistas'],
 };
 
@@ -184,14 +164,13 @@ export type RutaPlana = { href: string; nombre: string; Icono: typeof LayoutGrid
 
 /** Lista plana de todas las rutas (no cites el conteo) — la usa `command-palette.tsx` (⌘K). Una ENTRADA aparece con su nombre; cada
  *  pestaña con el de «Entrada · Pestaña» (así «Agentes · OCR» se encuentra por «ocr»). La primera pestaña comparte `href` con su entrada,
- *  así que no se repite: su nombre pasa a ser alias de la entrada («Bandeja» se encuentra por «tu turno»). Las tres pantallas fuera del
+ *  así que no se repite: su nombre pasa a ser alias de la entrada («Reportes» se encuentra por «inversionistas»). Las tres pantallas fuera del
  *  menú también están. Una `href` aparece UNA sola vez (es la llave de la lista del buscador). */
 export function todasLasRutas(traducir?: (nombre: string) => string): RutaPlana[] {
   // Con `traducir` (otro idioma) los nombres salen traducidos y los nombres en español pasan a alias: «bandeja» sigue encontrando Inbox.
   const nom = (n: string) => (traducir ? traducir(n) : n);
   const conEspanol = (n: string): string[] => (traducir && traducir(n) !== n ? [n] : []);
   return [
-    { href: '/admin', nombre: nom('Inicio'), Icono: LayoutGrid, alias: [...conEspanol('Inicio'), 'resumen', 'centro de mando'] },
     ...ENTRADAS.flatMap((it): RutaPlana[] => {
       const primera = (it.pestanas ?? []).find((p) => p.href === it.href);
       const entrada: RutaPlana = {
@@ -209,7 +188,7 @@ export function todasLasRutas(traducir?: (nombre: string) => string): RutaPlana[
         }));
       return [entrada, ...resto];
     }),
-    ...FUERA_DEL_MENU.map((f): RutaPlana => ({ href: f.href, nombre: nom(f.nombre), Icono: f.Icono, alias: [...conEspanol(f.nombre), ...(f.alias ?? [])] })),
+    ...FUERA_DEL_MENU.map((f): RutaPlana => ({ href: f.href, nombre: nom(f.nombre), Icono: f.Icono, alias: [...conEspanol(f.nombre), ...(f.alias ?? []), ...(ALIAS_BUSQUEDA[f.href] ?? [])] })),
   ];
 }
 export const TODAS_LAS_RUTAS: RutaPlana[] = todasLasRutas();

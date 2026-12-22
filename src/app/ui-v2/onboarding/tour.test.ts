@@ -60,7 +60,7 @@ describe('recorrido derivado del menú', () => {
 
   it('nómina solo recorre sus tres pantallas', () => {
     const r = construirRecorrido('nomina', 'cinco_agentes', 'completo')!;
-    expect(pantallasDeRecorrido(r).map((g) => g.href)).toEqual(['/dashboard/agentes/liquidacion', '/dashboard/notificaciones', '/dashboard/mi-perfil']);
+    expect(pantallasDeRecorrido(r).map((g) => g.href)).toEqual(['/dashboard/agentes/liquidacion', '/dashboard/mi-perfil', '/dashboard/notificaciones']);
     const liq = r.pasos.find((p) => p.id === 'agentes-liquidacion.que')!;
     expect(liq.texto).toMatch(/conteos/i);
     expect(r.pasos.some((p) => p.id.endsWith('.accion'))).toBe(false);
@@ -79,10 +79,10 @@ describe('recorrido derivado del menú', () => {
     expect(dueno.pasos.length).toBeLessThanOrEqual(16);
   });
 
-  it('reporta los conteos por rol (cinco agentes): dueño ≈ 23 pantallas, encargado 16, contador 6, nómina 3', () => {
+  it('reporta los conteos por rol (cinco agentes): dueño 22 pantallas, encargado 15, contador 8, nómina 3', () => {
     const n = (rol: string) => pantallasDeRecorrido(construirRecorrido(rol, 'cinco_agentes', 'completo')!).length;
-    // El Mapa se fusionó con En vivo (Fase 4c): /dashboard/mapa solo redirige y ya no es una parada del recorrido (dueño y encargado, −1).
-    expect([n('flota_admin'), n('encargado'), n('contador'), n('nomina')]).toEqual([23, 16, 6, 3]);
+    // El Mapa se fusionó con En vivo (Fase 4c): /dashboard/mapa solo redirige y ya no es una parada del recorrido. 21-dic-2026: +1 por Agentes, y el contador suma el Inicio; -2 por las dos pantallas de Carta Porte fusionadas en la del agente.
+    expect([n('flota_admin'), n('encargado'), n('contador'), n('nomina')]).toEqual([22, 15, 8, 3]);
     for (const rol of ['flota_admin', 'encargado']) expect(pantallasDeRecorrido(construirRecorrido(rol, 'cinco_agentes', 'completo')!).map((p) => p.href)).not.toContain('/dashboard/mapa');
     // Pasos sin contar los saltos de menú: lo que muestra la tarjeta.
     expect(contarPasos(construirRecorrido('flota_admin', 'cinco_agentes', 'completo')!.pasos)).toBeGreaterThan(50);
@@ -92,7 +92,7 @@ describe('recorrido derivado del menú', () => {
     const cinco = construirRecorrido('flota_admin', 'cinco_agentes', 'completo')!.pasos.at(-1)!;
     expect(cinco.cta?.ruta).toBe('/dashboard/puesta-en-marcha');
     const flota = construirRecorrido('flota_admin', null, 'completo')!.pasos.at(-1)!;
-    expect(flota.cta?.ruta).toBe('/dashboard/arranque');
+    expect(flota.cta?.ruta).toBe('/dashboard/onboarding');
     expect(construirRecorrido('contador', 'cinco_agentes', 'completo')!.pasos.at(-1)!.cta).toBeUndefined();
   });
 

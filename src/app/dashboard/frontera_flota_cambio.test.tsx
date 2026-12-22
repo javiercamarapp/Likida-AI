@@ -7,13 +7,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 // que puede atraparlo en el árbol de /dashboard. El repo no corre un DOM (vitest en node), así que, como el resto de pruebas
 // de pantalla, se mira lo que el render pinta.
 
-vi.mock('../editorial', () => ({
-  Kicker: ({ children }: { children: unknown }) => <span>{children as string}</span>,
-  TituloEditorial: ({ children }: { children: unknown }) => <h1>{children as string}</h1>,
-  Pildora: ({ children }: { children: unknown }) => <button>{children as string}</button>,
-  serifEditorial: { variable: 'serif' },
-}));
-
 const getSessionTenant = vi.fn();
 vi.mock('@/lib/auth/session', () => ({ getSessionTenant: () => getSessionTenant() }));
 const resolverTenantEfectivo = vi.fn();

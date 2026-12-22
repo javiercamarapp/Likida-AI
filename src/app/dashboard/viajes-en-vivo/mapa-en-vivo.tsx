@@ -1,30 +1,66 @@
-import { Tarjeta } from '@/app/ui-v2/componentes';
-import { MapaSeguimiento, type CamionEnMapa, type RutaEnMapa, type TextosMapa } from '@/app/ui-v2/mapa/mapa-seguimiento';
-import { numero, type IdiomaFormato } from '@/lib/formato';
-import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
+'use client';
 
-/** Los textos del mapa de MapLibre, los mismos del inicio (un solo juego de rótulos para el mismo componente). */
-export function textosMapa(t: TResto): TextosMapa {
-  return {
-    estilos: { claro: t('ini.mapa.claro'), mapa: t('ini.mapa.mapa'), oscuro: t('ini.mapa.oscuro'), satelite: t('ini.mapa.satelite') },
-    grupoEstilos: t('ini.mapa.grupo_estilos'), grupoControles: t('ini.mapa.grupo_controles'),
-    acercar: t('ini.mapa.acercar'), alejar: t('ini.mapa.alejar'), norte: t('ini.mapa.norte'), sinFondo: t('ini.mapa.sin_fondo'),
-  };
+import { useMemo, useState, type ReactNode } from 'react';
+import { Icono } from '@/app/ui-proto/iconos';
+import { Insignia, RenglonElegible, SinDato, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { MapaSeguimiento, type CamionEnMapa, type TextosMapa } from '@/app/ui-v2/mapa/mapa-seguimiento';
+import type { IdiomaFormato } from '@/lib/formato';
+
+/** Una fila de la lista, ya redactada en el servidor: aquí no se calcula ni se formatea nada. */
+export interface FilaEnVivo {
+  id: string; folio: string; ruta: string; quien: string;
+  /** «hace 12 min», o null si el tractor no tiene posición. */
+  senal: string | null;
+  insignia: { tono: TonoInsignia; texto: string } | null;
+  masVieja: boolean;
+  /** El detalle del viaje (último hito, excepciones): se pinta bajo la lista al elegirlo. */
+  detalle: ReactNode;
+}
+
+export interface TextosEnVivo {
+  lista: string; masVieja: string; sinPosicion: { titulo: string; sub: string }; leyenda: { con: string; sin: string }; nota: string; etiquetaMapa: string; mapa: TextosMapa;
 }
 
 /**
- * El mapa de la pestaña «En vivo»: los tractores con posición medida, sobre el mapa de seguimiento del inicio (Claro/Mapa/Oscuro/Satélite,
- * 3D, píldora «N con GPS», marcadores negros). Sin posiciones no se pinta nada: ni un mapa vacío ni un hueco; la tabla de abajo sigue
- * diciendo qué viajes hay.
+ * La pantalla partida del prototipo: a la izquierda la lista de viajes y el detalle del elegido; a la derecha el mapa a toda la altura. Elegir en
+ * la lista acerca el mapa a ese camión, y pulsar un camión elige su fila.
  */
-export function MapaEnVivo({ camiones, rutas, idioma = 'es', t = T_RESTO_ES }: {
-  camiones: readonly CamionEnMapa[]; rutas: readonly RutaEnMapa[]; idioma?: IdiomaFormato; t?: TResto;
+export function EnVivo({ filas, camiones, textos, idioma, inicial }: {
+  filas: FilaEnVivo[]; camiones: CamionEnMapa[]; textos: TextosEnVivo; idioma: IdiomaFormato; inicial?: string | null;
 }) {
-  if (camiones.length === 0) return null;
+  const [elegido, setElegido] = useState<string | null>(inicial ?? null);
+  const sel = filas.find((f) => f.id === elegido) ?? filas[0];
+  const sinRutas = useMemo(() => [], []);
   return (
-    <Tarjeta titulo={t('ini.mapa.titulo')} className="rv-vv__mapa">
-      <MapaSeguimiento camiones={camiones} rutas={rutas} nota={t('ini.mapa.nota', { n: numero(camiones.length, idioma) })} etiqueta={t('ini.mapa.etiqueta')} textos={textosMapa(t)} idioma={idioma} />
-      {rutas.length > 0 ? <p className="rv-vv__sub">{t('ini.mapa.trazo')}</p> : null}
-    </Tarjeta>
+    <div className="split vv-split">
+      <div className="lst card flush">
+        <div role="group" aria-label={textos.lista}>
+          {filas.map((f) => (
+            <RenglonElegible key={f.id} elegido={f.id === sel?.id} data-mas-vieja={f.masVieja || undefined} onClick={() => setElegido(f.id)}>
+              <span className="n"><Icono nombre="truck" /></span>
+              <span className="sp">
+                <span className="vv-t"><b>{f.folio}</b> · {f.ruta}</span>
+                <span className="muted sm vv-t">{f.quien}</span>
+              </span>
+              <span className="vv-fin">
+                {f.senal ? <b>{f.senal}</b> : <SinDato />}
+                {f.insignia ? <span><Insignia tono={f.insignia.tono}>{f.insignia.texto}</Insignia></span> : null}
+                {f.masVieja ? <span className="sm vv-vieja">{textos.masVieja}</span> : null}
+              </span>
+            </RenglonElegible>
+          ))}
+        </div>
+        {sel ? <div className="vv-det" key={sel.id}>{sel.detalle}</div> : null}
+      </div>
+      <div className="mapa-w vv-mapa">
+        {camiones.length === 0 ? <div className="vv-sin"><Vacio titulo={textos.sinPosicion.titulo} sub={textos.sinPosicion.sub} icono="live" /></div> : (
+          <>
+            <MapaSeguimiento camiones={camiones} rutas={sinRutas} nota={textos.nota} etiqueta={textos.etiquetaMapa} textos={textos.mapa} idioma={idioma}
+              elegido={elegido} alElegir={setElegido} />
+            <div className="mleg glass"><span><i className="vv-con" />{textos.leyenda.con}</span><span><i className="vv-sinp" />{textos.leyenda.sin}</span></div>
+          </>
+        )}
+      </div>
+    </div>
   );
 }

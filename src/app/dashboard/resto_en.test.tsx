@@ -7,8 +7,6 @@ import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { agentes as agentesEn } from '@/lib/i18n/en/agentes';
 import type { DiccionarioDe } from '@/lib/i18n/catalogo';
 import { ListaLlaves } from './llaves-api/vista';
-import { VistaPuestaEnMarcha } from './arranque/vista';
-import { resumenMarcha } from '@/lib/likida/puesta_en_marcha';
 
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 
@@ -24,13 +22,6 @@ describe('«resto» en inglés', () => {
     expect(en).toContain('No keys issued yet');
     expect(en).not.toContain('Aún no hay llaves');
     expect(es).toContain('Aún no hay llaves emitidas');
-  });
-
-  it('la puesta en marcha traduce sus grupos y no deja los rótulos en español', () => {
-    const html = renderToStaticMarkup(<VistaPuestaEnMarcha pasos={[]} resumen={resumenMarcha([])} puedeAdministrar={false} hrefAutomatizacion={{}} t={tEn} />);
-    expect(html).toContain('Getting started');
-    expect(html).toContain('Your fleet and its account');
-    expect(html).toContain('Your people and your trucks');
   });
 
   it('el diccionario de agentes en inglés cubre las claves nuevas con las mismas variables', () => {

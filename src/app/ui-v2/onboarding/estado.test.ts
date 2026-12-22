@@ -43,7 +43,7 @@ describe('estado del onboarding', () => {
 describe('asistente y prerrequisitos', () => {
   it('el asistente depende del perfil y del menú del rol', () => {
     expect(asistenteDe('flota_admin', 'cinco_agentes')?.href).toBe('/dashboard/puesta-en-marcha');
-    expect(asistenteDe('flota_admin', null)?.href).toBe('/dashboard/arranque');
+    expect(asistenteDe('flota_admin', null)?.href).toBe('/dashboard/onboarding');
     expect(asistenteDe('contador', 'cinco_agentes')).toBeNull();
     expect(asistenteDe('nomina', 'cinco_agentes')).toBeNull();
   });

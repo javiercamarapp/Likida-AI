@@ -1,12 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CONFIG_CONDUCTOR_DEFAULT } from '@/lib/likida/conductor/config';
 import { resumenDocumentosCierre, type DocumentoCierreFila } from '@/lib/likida/conductor/documentos_cierre';
 import { hitoVacio } from '@/lib/likida/conductor/memoria.fixture';
 import type { DatosTablero, ViajeTablero } from '@/lib/likida/conductor/repo_validacion';
-import { armarTablero, episodiosVista, esFolioSimulado, indicadoresVista } from '@/lib/likida/conductor/tablero';
+import { armarTablero, episodiosVista, esFolioSimulado, faltantesDelTablero, filasPorUrgencia, filtrarPorSemaforo, indicadoresVista } from '@/lib/likida/conductor/tablero';
 import type { HitoFila, TipoHito } from '@/lib/likida/conductor/tipos';
-import { TableroHitos, TEXTO_SIN_GPS, TEXTO_SIN_TELEFONO, TEXTO_SIN_VIAJES, type FiltrosVista } from './tablero-hitos';
+vi.mock('next/navigation', async (real) => ({ ...(await real<typeof import('next/navigation')>()), useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }) }));
+import { IndicadoresHitos, ReubicacionesPorCliente, TableroHitos, TEXTO_SIN_GPS, TEXTO_SIN_TELEFONO, TEXTO_SIN_VIAJES, type FiltrosVista } from './tablero-hitos';
 
 const AHORA = new Date('2026-10-02T18:00:00.000Z');
 const hace = (min: number) => new Date(AHORA.getTime() - min * 60_000).toISOString();
@@ -25,22 +26,25 @@ function H(viajeId: string, e: Partial<Record<TipoHito, string | Partial<HitoFil
     return hitoVacio({ id: `${viajeId}-${tipo}`, tipo, viajeId, ...extra });
   });
 }
-const FILTROS: FiltrosVista = { terminalId: '', clienteId: '', operadorId: '', semaforo: '', dias: 7 };
+const FILTROS: FiltrosVista = { terminalId: '', clienteId: '', operadorId: '', semaforo: '' };
 const IND = indicadoresVista({
   recibidos: 40, sinInsistencia: 30, conRespuestaMedida: 25, minutosRespuestaPromedio: 12.4, escalados: 3, omitidos: 0, validadosUbicacion: 20, sinCoincidencia: 1, capturadosOficina: 0,
   llegadasValidables: 22, validacionDegradada: 2,
 });
 
-function pintar(datos: DatosTablero, o: { puedeActuar?: boolean; ind?: ReturnType<typeof indicadoresVista> | null; filtros?: FiltrosVista; episodios?: ReturnType<typeof episodiosVista> | null; sitiosHayMas?: boolean } = {}) {
+/** `ver`: el viaje abierto en el cajón. Sin decirlo, el primero (casi todo lo del viaje vive ahí); `''` = solo la tabla. */
+function pintar(datos: DatosTablero, o: { puedeActuar?: boolean; filtros?: FiltrosVista; episodios?: ReturnType<typeof episodiosVista> | null; sitiosHayMas?: boolean; ver?: string; hrefOperadores?: string | null } = {}) {
+  const t = armarTablero(datos, cfg, AHORA);
   return renderToStaticMarkup(
     <TableroHitos
-      tablero={armarTablero(datos, cfg, AHORA)} indicadores={o.ind === undefined ? IND : o.ind} dias={7} filtros={o.filtros ?? FILTROS}
+      tablero={t} faltantes={faltantesDelTablero(t)} filtros={o.filtros ?? FILTROS} verId={o.ver ?? datos.viajes[0]?.id ?? ''} hrefOperadores={o.hrefOperadores === undefined ? '/dashboard/operadores' : o.hrefOperadores}
       catalogos={{ terminales: [{ id: 'tm1', nombre: 'Tlaquepaque' }], clientes: [{ id: 'c1', nombre: 'Cliente A' }], operadores: [{ id: 'o1', nombre: 'Chofer 1' }] }}
       ocultos={{ tenant: 't-9' }} accionUrl="/dashboard/agentes/conductores" puedeActuar={o.puedeActuar ?? true} accion={accion}
       accionSitios={accion} sitios={[{ id: 's1', nombre: 'Planta Zapopan', tipo: 'planta' }]} sitiosHayMas={o.sitiosHayMas} episodios={o.episodios}
     />,
   );
 }
+const pintarInd = (i: ReturnType<typeof indicadoresVista> | null) => renderToStaticMarkup(<IndicadoresHitos i={i} dias={7} />);
 const datos = (viajes: ViajeTablero[], hitos: HitoFila[], extra: Partial<DatosTablero> = {}): DatosTablero => ({ viajes, hayMas: false, hitos, veredictos: [], evidencias: [], acciones: [], sitios: new Map(), ...extra });
 
 describe('el tablero de hitos — los episodios de «sin señal de vida» se LISTAN en pantalla', () => {
@@ -60,10 +64,8 @@ describe('el tablero de hitos — los episodios de «sin señal de vida» se LIS
     expect(html).toContain('El chofer respondió: «Sí, estoy»');
   });
 
-  it('sin episodios lo dice (no pinta un hueco); sin poder leerlos lo dice; una vista que no los trae no pinta la sección', () => {
-    expect(pintar(datos([V('1')], H('1', {})), { episodios: [] })).toContain('Ningún tractor quedó sin señal de vida en los últimos 7 días');
-    // Fase 4b: con el tablero vacío (sin viajes ni excepciones) no se pinta una sección vacía más; un fallo de lectura sí se dice.
-    expect(pintar(datos([], []), { episodios: [] })).not.toContain('Ningún tractor quedó sin señal de vida');
+  it('sin episodios no pinta la sección; sin poder leerlos lo dice; una vista que no los trae tampoco la pinta', () => {
+    expect(pintar(datos([V('1')], H('1', {})), { episodios: [] })).not.toContain('Sin señal de vida');
     expect(pintar(datos([], []), { episodios: null })).toContain('No se pudieron leer los episodios');
     expect(pintar(datos([], []))).not.toContain('Sin señal de vida');
   });
@@ -82,9 +84,9 @@ describe('el tablero de hitos — por qué un hito está omitido (R10-8)', () =>
 });
 
 describe('el tablero de hitos — lo que ve el jefe de tráfico', () => {
-  it('pinta el semáforo con conteos, los 5 hitos de cada viaje y la hora del mensaje', () => {
+  it('pinta la tabla, y en el cajón los 5 hitos de cada viaje y la hora del mensaje', () => {
     const html = pintar(datos([V('1')], H('1', { llegada_carga: hace(300), salida_carga: hace(240) })));
-    expect(html).toContain('Viajes en curso');
+    expect(html).toContain('Viajes en seguimiento');
     for (const etiqueta of ['llegada a carga', 'salida de carga', 'llegada a descarga', 'salida de descarga', 'regreso']) expect(html).toContain(etiqueta);
     expect(html).toContain('Hora del mensaje del chofer');
     expect(html).toContain('F-1');
@@ -92,7 +94,7 @@ describe('el tablero de hitos — lo que ve el jefe de tráfico', () => {
   });
 
   it('los indicadores dicen su base: tasa sin insistencia, tiempo medio y escalados', () => {
-    const html = pintar(datos([], []));
+    const html = pintarInd(IND);
     expect(html).toContain('Hitos reportados sin insistencia');
     expect(html).toContain('75%');
     expect(html).toContain('de 40 hitos');
@@ -106,30 +108,24 @@ describe('el tablero de hitos — lo que ve el jefe de tráfico', () => {
     expect(html).toContain('2 de 22 llegadas');
   });
 
-  it('un indicador SIN datos dice «Sin dato», nunca 0; con el tablero vacío y sin hitos la tarjeta no se pinta', () => {
-    const sinHitos = indicadoresVista({
+  it('un indicador SIN datos dice «sin dato», nunca 0', () => {
+    const html = pintarInd(indicadoresVista({
       recibidos: 0, sinInsistencia: 0, conRespuestaMedida: 0, minutosRespuestaPromedio: null, escalados: 0, omitidos: 0, validadosUbicacion: 0, sinCoincidencia: 0, capturadosOficina: 0,
       llegadasValidables: 0, validacionDegradada: 0,
-    });
-    expect(pintar(datos([], []), { ind: sinHitos })).not.toContain('Hitos reportados sin insistencia');
-    const html = pintar(datos([V('1')], H('1', {})), {
-      ind: indicadoresVista({
-        recibidos: 0, sinInsistencia: 0, conRespuestaMedida: 0, minutosRespuestaPromedio: null, escalados: 0, omitidos: 0, validadosUbicacion: 0, sinCoincidencia: 0, capturadosOficina: 0,
-        llegadasValidables: 0, validacionDegradada: 0,
-      }),
-    });
-    expect(html).toContain('Sin dato');
+    }));
+    expect(html).toContain('sin dato');
     expect(html).toContain('ningún hito recibido en el periodo');
     expect(html).not.toContain('0%');
   });
 
   it('si los indicadores no se pudieron leer lo dice (no pinta ceros)', () => {
-    expect(pintar(datos([], []), { ind: null })).toContain('No se pudieron calcular los indicadores');
+    expect(pintarInd(null)).toContain('No se pudieron calcular los indicadores');
   });
 
-  it('la cola de excepciones muestra el escalado urgente primero con sus acciones (atender y capturar)', () => {
+  it('el escalado urgente sale en la fila y, en su cajón, con sus acciones (atender y capturar) una sola vez', () => {
     const html = pintar(datos([V('1')], H('1', { llegada_carga: { estado: 'escalado', escaladoEn: hace(10), escalacionNivel: 1 } })));
-    expect(html).toContain('Cola de excepciones');
+    expect(html).not.toContain('Cola de excepciones');
+    expect(html.match(/Guardar captura/g)).toHaveLength(5);
     expect(html).toContain('Urgente');
     expect(html).toContain('Escalado sin atender');
     expect(html).toContain('Marcar atendido');
@@ -152,7 +148,7 @@ describe('el tablero de hitos — lo que ve el jefe de tráfico', () => {
     expect(html).toContain('Capturar a mano');
   });
 
-  it('sin coincidencia sale en la cola con la explicación que no acusa', () => {
+  it('sin coincidencia sale en la fila y en el cajón con la explicación que no acusa', () => {
     const veredictos = [{ hitoId: '1-llegada_carga', ciclo: 1, resultado: 'sin_coincidencia' as const, motivo: null, fuente: 'gps' as const, distanciaM: 900, radioM: 300, toleranciaM: 150, sitioId: 's1', medidaEn: hace(30) }];
     const html = pintar(datos([V('1', { origenSitioId: 's1' })], H('1', { llegada_carga: hace(30) }), { veredictos, sitios: new Map([['s1', 'Planta Zapopan']]) }));
     expect(html).toContain('Ubicación sin coincidencia');
@@ -172,7 +168,7 @@ describe('el tablero de hitos — lo que ve el jefe de tráfico', () => {
   it('T-A5 (0852): una foto marcada como reuso entre viajes se ve con alerta', () => {
     const evidencias = [{ id: 'e', hitoId: '1-llegada_carga', ciclo: 1, tipo: 'anden' as const, ruta: 'x', creadaEn: hace(29), reusoTenant: true }];
     const html = pintar(datos([V('1')], H('1', { llegada_carga: hace(30) }), { evidencias }));
-    expect(html).toContain('OTRO viaje/hito de la flota');
+    expect(html).toContain('otro viaje o hito de la flota');
   });
 
   it('una captura de oficina muestra quién y por qué', () => {
@@ -212,9 +208,10 @@ describe('el tablero de hitos — lo que ve el jefe de tráfico', () => {
     expect(html).not.toContain('d0e2'); // la purgada (sin ruta) no se ofrece
   });
 
-  it('los filtros: patio, cliente, chofer, semáforo y periodo; y conservan el tenant de la vista de superadmin', () => {
+  it('los filtros: patio, cliente, operador y estado, en una sola barra; y conservan el tenant de la vista de superadmin', () => {
     const html = pintar(datos([V('1')], H('1', {})));
-    for (const n of ['name="terminal"', 'name="cliente"', 'name="chofer"', 'name="semaforo"', 'name="dias"']) expect(html).toContain(n);
+    for (const n of ['name="terminal"', 'name="cliente"', 'name="chofer"', 'name="semaforo"']) expect(html).toContain(n);
+    expect(html).not.toContain('name="dias"');
     expect(html).toContain('type="hidden" name="tenant" value="t-9"');
     expect(html).toContain('Chofer 1');
   });
@@ -299,7 +296,7 @@ describe('el tablero de hitos — estados vacíos y avisos en lenguaje llano (T-
     expect(pintar(datos([], [], { posiciones: new Map() }))).not.toContain('Sin GPS conectado');
   });
 
-  it('estado 3, operador sin teléfono: se dice en su viaje; con teléfono o sin dato no se dice', () => {
+  it('estado 3, operador sin teléfono: se dice en el cajón de su viaje; con teléfono o sin dato no se dice', () => {
     expect(TEXTO_SIN_TELEFONO).toBe('Este operador no tiene teléfono: no se le puede escribir; se avisará al jefe.');
     expect(pintar(datos([V('1', { operadorSinTelefono: true })], H('1', {})))).toContain('Este operador no tiene teléfono: no se le puede escribir; se avisará al jefe.');
     expect(pintar(datos([V('2', { operadorSinTelefono: false })], H('2', {})))).not.toContain('no tiene teléfono');
@@ -359,7 +356,7 @@ describe('el tablero de hitos — estados de frontera (T-A5-21)', () => {
     armarTablero(datos([V('1')], H('1', {}), { transito }), { ...cfg, ...c }, AHORA);
   const html = (t: ReturnType<typeof armarTablero>) => renderToStaticMarkup(
     <TableroHitos
-      tablero={t} indicadores={IND} dias={7} filtros={FILTROS}
+      tablero={t} filtros={FILTROS} verId="1"
       catalogos={{ terminales: [], clientes: [], operadores: [] }}
       ocultos={{ tenant: 't-9' }} accionUrl="/dashboard/agentes/conductores" puedeActuar accion={accion}
       accionSitios={accion} sitios={[]}
@@ -378,7 +375,7 @@ describe('el tablero de hitos — estados de frontera (T-A5-21)', () => {
     expect(h).not.toContain('En patio NLD');
   });
 
-  it('pendiente_cruce largo con umbral: aparece en la cola de excepciones con etiqueta propia', () => {
+  it('pendiente_cruce largo con umbral: aparece en la fila con etiqueta propia', () => {
     const t = new Map([['1', { estado: 'pendiente_cruce' as const, textoOrigen: 'PEND CRUCE', actualizadoEn: hace(7 * 60) }]]);
     const h = html(armar({ mostrarEstadosFrontera: true, umbralPendienteCruceH: 6 }, t));
     expect(h).toContain('Pendiente de cruce por mucho tiempo');
@@ -387,21 +384,10 @@ describe('el tablero de hitos — estados de frontera (T-A5-21)', () => {
 });
 
 describe('el tablero de hitos — reubicaciones por cliente (T-A5-63)', () => {
-  const base = () => armarTablero({ viajes: [V('1')], hayMas: false, hitos: H('1', {}), veredictos: [], evidencias: [], acciones: [], sitios: new Map() }, cfg, AHORA);
-  const html = (t: ReturnType<typeof armarTablero>) => renderToStaticMarkup(
-    <TableroHitos tablero={t} indicadores={IND} dias={7} filtros={FILTROS} catalogos={null} ocultos={{}} accionUrl="/x" puedeActuar={false} accion={accion} accionSitios={accion} sitios={[]} />,
-  );
-
-  it('sin el cálculo compuesto (perilla apagada o bitácora ilegible) no se pinta la sección', () => {
-    expect(html(base())).not.toContain('Reubicaciones por cliente');
-  });
+  const html = (filas: Parameters<typeof ReubicacionesPorCliente>[0]['filas'], csv: string) => renderToStaticMarkup(<ReubicacionesPorCliente filas={filas} csv={csv} />);
 
   it('con datos: reubicaciones y minutos por cliente y el enlace de descarga', () => {
-    const t = { ...base(), reubicaciones: {
-      porCliente: [{ clienteId: 'c1', clienteNombre: 'Cliente A', viajes: 2, viajesConDato: 2, viajesReubicados: 1, reubicaciones: 3, minutos: 95 }],
-      csv: 'folio\nF-1\n',
-    } };
-    const h = html(t);
+    const h = html([{ clienteId: 'c1', clienteNombre: 'Cliente A', viajes: 2, viajesConDato: 2, viajesReubicados: 1, reubicaciones: 3, minutos: 95 }], 'folio\nF-1\n');
     expect(h).toContain('Reubicaciones por cliente');
     expect(h).toContain('Cliente A');
     expect(h).toContain('3');
@@ -410,11 +396,7 @@ describe('el tablero de hitos — reubicaciones por cliente (T-A5-63)', () => {
   });
 
   it('un cliente sin ninguna respuesta dice «Sin dato», no cero, y no ofrece CSV', () => {
-    const t = { ...base(), reubicaciones: {
-      porCliente: [{ clienteId: 'c1', clienteNombre: 'Cliente A', viajes: 1, viajesConDato: 0, viajesReubicados: null, reubicaciones: null, minutos: null }],
-      csv: '',
-    } };
-    const h = html(t);
+    const h = html([{ clienteId: 'c1', clienteNombre: 'Cliente A', viajes: 1, viajesConDato: 0, viajesReubicados: null, reubicaciones: null, minutos: null }], '');
     expect(h).toContain('Sin dato');
     expect(h).not.toContain('Descargar evidencia');
   });
@@ -466,14 +448,67 @@ describe('el tablero de hitos — documentos de cierre (T-A5-69, A5 Conductor)',
     expect(html).toContain('1 con foto por revisar (calidad)');
   });
 
-  it('un viaje con solicitud y otro sin ella: cada tarjeta pinta lo que de verdad le corresponde', () => {
+  it('un viaje con solicitud y otro sin ella: cada cajón pinta lo que de verdad le corresponde', () => {
     const documentosCierre = new Map([
       ['1', resumenDocumentosCierre([docFila({ viajeId: '1', estado: 'pendiente' })])],
       ['2', resumenDocumentosCierre([])],
     ]);
-    const html = pintar(datos([V('1'), V('2')], [...H('1', {}), ...H('2', {})], { documentosCierre }));
-    // El aria-label y el texto visible repiten la frase una vez por tarjeta: con una sola solicitud viva, solo un par.
-    expect(html.match(/Documentos de cierre/g)?.length).toBe(2);
-    expect(html).toContain('faltan: Carta porte firmada');
+    const d = datos([V('1'), V('2')], [...H('1', {}), ...H('2', {})], { documentosCierre });
+    expect(pintar(d, { ver: '1' })).toContain('faltan: Carta porte firmada');
+    expect(pintar(d, { ver: '2' })).not.toContain('Documentos de cierre');
+  });
+});
+
+describe('Seguimiento: la cola fundida en la tabla y los faltantes dichos una vez', () => {
+  const escalado = { llegada_carga: { estado: 'escalado' as const, escaladoEn: hace(10), escalacionNivel: 1 } };
+  const conTodo = () => datos(
+    [V('1', { aceptadoEn: hace(5) }), V('2'), V('3', { operadorSinTelefono: true }), V('4', { operadorId: 'o3', operadorNombre: 'Chofer 3', operadorSinTelefono: true })],
+    [...H('1', {}), ...H('2', escalado), ...H('3', { llegada_carga: hace(50) }), ...H('4', {})],
+    { sinDestino: [{ nivel: 1, terminalId: 'tm1', texto: 'El nivel 1 de Tlaquepaque no tiene a quién avisar.' }], patiosDistintos: [{ viajeId: '3', hitoId: '3-llegada_descarga', desde: hace(20), texto: 'Dejó la caja en otro patio.' }] as DatosTablero['patiosDistintos'] },
+  );
+
+  it('ninguna excepción se pierde: cada una sale en exactamente un viaje, o en el aviso si es de la flota', () => {
+    const t = armarTablero(conTodo(), cfg, AHORA);
+    const enFilas = filasPorUrgencia(t).flatMap((x) => x.excepciones);
+    const deFlota = t.excepciones.filter((e) => e.tipo === 'sin_a_quien_escalar');
+    expect(t.excepciones.length).toBeGreaterThan(3);
+    expect(new Set([...enFilas, ...deFlota])).toEqual(new Set(t.excepciones));
+    expect(enFilas.length + deFlota.length).toBe(t.excepciones.length);
+    for (const x of filasPorUrgencia(t)) for (const e of x.excepciones) expect(e.viajeId).toBe(x.fila.viaje.id);
+    expect(faltantesDelTablero(t).sinEscalar).toHaveLength(deFlota.length);
+  });
+
+  it('ordena por urgencia: lo grave arriba y lo que va a tiempo al final', () => {
+    const ids = filasPorUrgencia(armarTablero(conTodo(), cfg, AHORA)).map((x) => x.fila.viaje.id);
+    expect(new Set(ids.slice(0, 2))).toEqual(new Set(['2', '3']));
+    expect(ids.at(-1)).toBe('1');
+  });
+
+  it('sin teléfono y sin a quién escalar: UN aviso con el conteo y el enlace, no una línea por viaje', () => {
+    const html = pintar(conTodo(), { ver: '' });
+    // Dos viajes, un solo operador (o3).
+    expect(html.match(/operador(es)? sin teléfono/g)).toHaveLength(1);
+    expect(html).toContain('Falta un contacto con teléfono válido en 1 nivel de aviso de los patios con viajes en seguimiento');
+    expect(html).toContain('href="/dashboard/operadores"');
+    expect(html).toContain('/dashboard/agentes/conductores/configuracion?tenant=t-9#cfg-contactos');
+    expect(html).not.toContain(TEXTO_SIN_TELEFONO);
+    expect(html).not.toContain('Sin a quién escalar');
+    // Sin permiso para abrir Operadores no hay enlace muerto, pero el faltante se dice.
+    const sinEnlace = pintar(conTodo(), { ver: '', hrefOperadores: null });
+    expect(sinEnlace).toContain('sin teléfono');
+    expect(sinEnlace).not.toContain('href="/dashboard/operadores"');
+  });
+
+  it('el filtro de estado esconde viajes, no el hueco de la flota', () => {
+    const t = armarTablero(conTodo(), cfg, AHORA);
+    expect(filtrarPorSemaforo(t, 'a_tiempo').filas.length).toBeLessThan(t.filas.length);
+    expect(faltantesDelTablero(t).sinTelefono).toEqual(['Chofer 3']);
+  });
+
+  it('la tabla sola no trae formularios; cada fila abre su cajón por la dirección y conserva los filtros', () => {
+    const html = pintar(conTodo(), { ver: '', filtros: { ...FILTROS, terminalId: 'tm1' } });
+    expect(html).not.toContain('Asignar sitios');
+    expect(html).not.toContain('Capturar a mano');
+    expect(html).toContain('tenant=t-9&amp;terminal=tm1&amp;ver=2');
   });
 });

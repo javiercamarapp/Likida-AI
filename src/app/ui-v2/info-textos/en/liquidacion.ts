@@ -46,34 +46,12 @@ export const INFO_LIQUIDACION_EN: Record<keyof typeof INFO_LIQUIDACION, InfoText
     'Lists the 12 most recent collection contact records, ordered by date. It marks whether each one went out, and gives the detail when it did not. It does not summarize or group.',
     'Your fleet’s contact log, read when the page opens; if it could not be read, it says so instead of showing up empty.',
   ),
-  'cobranza.estrategia': V(
-    'Follow-up strategy', 'Form where you set when the agent chases, during which hours and in what words.',
-    'It calculates nothing: it saves your day tiers, schedule, allowed days, a line of instructions and the signature. The preview builds the message with your data in the browser. On saving it validates: 1 to 5 distinct tiers of 1 to 60 days, an end time later than the start time, and at least one allowed day.',
-    'Your fleet’s configuration. If the profile declares a contact window, that window takes precedence over the one saved here.',
-    'Edit the fields and use Save strategy; use the pause button to stop the agent.',
-  ),
   // ── Collections by expense ───────────────────────────────────────────────────
   'cobranza.gasto': V(
     'Collections by expense', 'Which receipt is missing for which expense and which driver is due a notice today.',
     'For each expense on an open or in-reconciliation trip with a Likida notice, it decides whether its receipt is missing (cancelled invoice, no photo or invoice, unreadable photo, or ticket without an invoice). It groups by driver: one message per driver, with a daily cap that you set.',
     'Expenses on your fleet’s open or in-reconciliation trips when the page opens. It starts switched off: until you turn it on, the agent collects by trip.',
     'Turn it on or adjust it in “Collections by expense settings”.',
-  ),
-  'cobranza.gasto_sin_comprobante': V(
-    'Expenses without a receipt', 'Expenses on open or in-reconciliation trips that are missing their receipt.',
-    'Counts all expenses with a missing receipt, whether or not they have reached a tier. A receipt is missing if the invoice is cancelled with the SAT, if there is neither a photo nor an invoice, if the photo reads below your threshold and there is no invoice, or if the expense type requires an invoice and none is attached.',
-    'Expenses on open or in-reconciliation trips with a Likida notice, when the page opens. An expense with no measured photo reading is not accused of being unreadable.',
-  ),
-  'cobranza.gasto_les_toca_hoy': V(
-    'Due today', 'Expenses with a missing receipt that have already reached a tier and whose driver has a phone number.',
-    'Adds up the expenses grouped by drivers with a phone number whose tier of days since capture has been reached and who had not been contacted. The note counts the drivers: one message each.',
-    'Your fleet’s expenses when the page opens, with the cadence you configured. It does not subtract the daily message cap: the figure is what is due, not what will go out.',
-  ),
-  'cobranza.gasto_sin_telefono': V(
-    'No phone number', 'Expenses with a tier reached whose driver has no phone number on file.',
-    'Adds up the expenses in a tier grouped by drivers with no phone number. They are shown, not lost.',
-    'Your fleet’s expenses when the page opens.',
-    'Enter the driver’s phone number.',
   ),
   'cobranza.gasto_avisos': V(
     'Notices in the last 30 days', 'Per-expense notices that did go out in the last 30 days.',
@@ -99,12 +77,6 @@ export const INFO_LIQUIDACION_EN: Record<keyof typeof INFO_LIQUIDACION, InfoText
     'Latest per-expense notices', 'The most recent per-expense notices, whether or not they went out.',
     'Lists the 15 most recent per-expense contact records from the last 30 days, with driver, expense type, amount, reason, tier and whether it went out. It does not summarize or group.',
     'Your fleet’s per-expense contact log; if it could not be read, it says so.',
-  ),
-  'cobranza.gasto_config': V(
-    'Collections by expense settings', 'Form to turn on collections by expense and set their cadence and caps.',
-    'It calculates nothing: it saves whether it is on, the days of chasing since the expense was captured, the cap on messages per driver per day, the expense types that require an invoice and the photo reading threshold. On saving it validates that there are 1 to 5 distinct days, 1 to 3 daily messages and a threshold between 0.10 and 0.95.',
-    'Your fleet’s configuration.',
-    'Edit the fields and use Save collections by expense.',
   ),
   // ── Automatic invoices ───────────────────────────────────────────────────────
   'facturas.por_facturar': V(
@@ -221,40 +193,11 @@ export const INFO_LIQUIDACION_EN: Record<keyof typeof INFO_LIQUIDACION, InfoText
     'Your fleet’s breakdowns and emails. A card that could not be measured shows “—”, not zero. On hold and without a payroll entry are only measured if they fit within a bounded read. The list is filtered by status and dates.',
     'Fix the email that bounced and resend from each breakdown’s detail.',
   ),
-  'desgloses.detalle': V(
-    'Breakdown detail', 'A payment breakdown with its line items, recipients, deliveries and actions.',
-    'It calculates nothing: it shows the lines of earnings and deductions as they arrived, each recipient’s status, the delivery history and the open exceptions of that log.',
-    'Your fleet’s breakdown. Resending, correcting an email and releasing a held delivery depend on your role and are only released when the breakdown allows it.',
-    'Download the Excel, resend or, if it is on hold and releasable, release the delivery.',
-  ),
-  'desgloses.excepciones': V(
-    'Exceptions', 'What needs a person before a breakdown arrives complete.',
-    'Lists the fleet’s open, unresolved exceptions, with their type, log and since when. It shows the 50 most recent and warns if there are more.',
-    'Your fleet’s exceptions, ordered by the last time they occurred. If they could not be read, it says so instead of showing “no exceptions”.',
-    'Resolve the visible ones to see the rest; each one says what to fix.',
-  ),
   // ── Needs attention (30-nov-2026) ─────────────────────────────────────────
-  'atencion.bandeja': V(
-    'Inbox', 'Held, unusual or unsaved logs, with their reason and the status of their decision.',
-    'Gathers held breakdowns, the ones flagged as unusual (net above 2 times the average of their last 8 logs, or a new item, with at least 3 previous ones) and the exceptions that kept a breakdown from being saved. It filters by type, reason, status, driver and dates, and pages 25 at a time over the full list.',
-    'Your fleet’s breakdowns, events and exceptions. If something could not be read, the inbox says so instead of showing up empty.',
-    'Open each detail to release it, leave it pending with a note or discard it.',
-  ),
-  'atencion.detalle': V(
-    'Detail', 'A log that needs attention, with its full reason, its breakdown and its decision history.',
-    'It does not calculate the payment: it shows the lines as they arrived. The unusual flag is recalculated when the detail opens, using the driver’s history.',
-    'A log from your fleet. The fleet owner and Payroll and HR decide; everyone else can only see it.',
-    'Release and send, leave pending with a note or discard with a reason.',
-  ),
   'atencion.abiertas': V(
     'Need attention', 'How many logs still lack a final decision.',
     'Counts the ones not reviewed or pending. Released and discarded ones no longer count.',
     'Your fleet’s whole inbox, without filters.',
-  ),
-  'atencion.filtradas': V(
-    'With this filter', 'How many logs match the filter you chose.',
-    'Counts the full filtered list, not just the visible page.',
-    'Your fleet’s inbox with the filters above.',
   ),
   // ── Email breakdown settings ─────────────────────────────────────────────────
   'liquidacion_config.entrega': V(

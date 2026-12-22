@@ -1,17 +1,13 @@
-import { TarjetaTabla } from '../bloque';
-import { frasePatios } from '../frases-operacion';
-import { cifrasUniformes } from '../formato';
 import Link from 'next/link';
+import { frasePatios } from '../frases-operacion';
 import { numero } from '@/lib/formato';
 import {
   FormaNuevoPatio, FormaEditarPatio, FormaJefe, FormaSinPatio, type AccionForma,
 } from './formas';
-import {
-  AvisoCompacto, EstadoError, EstadoVacio, TablaBase, Tarjeta, type ColumnaBase,
-} from '@/app/ui-v2/componentes';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
-import { CajonAlta } from '../cajon-alta';
+import { FilaKpi, Kpi, Tabla, Tarjeta, Vacio, type ItemPestana } from '@/app/ui-proto/piezas';
+import { Cifra } from '@/app/ui-proto/cifra';
+import { CajonForma } from '../viajes/capas-url';
+import { MarcoViajes } from '../viajes/marco-viajes';
 import './patios.css';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 
@@ -41,7 +37,7 @@ export interface FilaJefe { userId: string; etiqueta: string; terminalId: string
  */
 export function VistaPatios({ tr = TR_OPERACION_ES,
   patios, jefes, sinPatio, puedeAdministrar, ilegible, hrefOperadores, hrefUnidades,
-  crear, editar, eliminar, asignarJefe, asignarSinPatio, patioDelJefe,
+  crear, editar, eliminar, asignarJefe, asignarSinPatio, patioDelJefe, pestanas,
 }: { tr?: TrOperacion;
   /** `null` = no se pudieron leer (se dice; no se enseña «sin patios»). */
   patios: FilaPatio[] | null;
@@ -60,108 +56,78 @@ export function VistaPatios({ tr = TR_OPERACION_ES,
   asignarSinPatio: AccionForma;
   /** El nombre del patio del jefe que mira esta pantalla (null = toda la flota). */
   patioDelJefe: string | null;
+  pestanas?: ItemPestana[];
 }) {
   const { t } = tr;
   const lista = patios ?? [];
   const opciones = lista.map((p) => ({ id: p.id, nombre: p.nombre }));
-  const columnas: ColumnaBase<FilaPatio>[] = [
-    {
-      id: 'patio', titulo: t('patios.col.patio'), principal: true,
-      celda: (p) => (
-        <>
-          {p.nombre}
-          {p.ciudad && <span className="rv-pt__tenue">{p.ciudad}</span>}
-        </>
-      ),
-    },
-    { id: 'operadores', titulo: t('patios.col.operadores'), alinear: 'der', celda: (p) => numero(p.operadores) },
-    { id: 'unidades', titulo: t('patios.col.unidades'), alinear: 'der', celda: (p) => numero(p.unidades) },
-    { id: 'jefes', titulo: t('patios.col.jefes'), alinear: 'der', celda: (p) => numero(p.jefes) },
-  ];
-  // La edición de cada patio vive en su cajón (Rovaq: alta y edición en cajón lateral), abierto desde la fila. Solo quien administra.
-  if (puedeAdministrar) {
-    columnas.push({
-      id: 'acciones', titulo: t('patios.col.acciones'), alinear: 'der', tituloOculto: true,
-      celda: (p) => (
-        <CajonAlta id={`editar-${p.id}`} titulo={t('patios.editar.titulo', { nombre: p.nombre })} disparador={t('op.editar')} variante="ghost">
-          <FormaEditarPatio accionEditar={editar} accionEliminar={eliminar} patio={p} />
-        </CajonAlta>
-      ),
-    });
-  }
-  // Cifras sobre los patios que SÍ se leyeron; si la lista no se pudo leer no hay tira (nunca ceros de relleno).
-  // Con uno o ningún patio la tira no dice nada que la frase no diga: solo se pinta desde dos patios (01-clientes.md).
-  const cifras: PropsCifra[] | undefined = ilegible || lista.length < 2 ? undefined : [
-    { etiqueta: t('patios.kpi'), valor: lista.length, info: 'patios.lista' },
-    { etiqueta: t('patios.col.operadores'), valor: lista.reduce((n, p) => n + p.operadores, 0), info: 'patios.lista' },
-    { etiqueta: t('patios.col.unidades'), valor: lista.reduce((n, p) => n + p.unidades, 0), info: 'patios.lista' },
-    { etiqueta: t('patios.cifra.jefes'), valor: lista.reduce((n, p) => n + p.jefes, 0), info: 'patios.jefes' },
-  ];
+  const suma = (k: 'operadores' | 'unidades' | 'jefes') => (ilegible ? null : lista.reduce((n, p) => n + p[k], 0));
+  const noLeyo = ilegible ? t('vj.noleyo') : null;
   return (
-    <EsqueletoTablaMaestra
-      titulo={t('patios.titulo')}
-      apoyo={frasePatios(ilegible ? null : { patios: lista.length, operadores: lista.reduce((n, p) => n + p.operadores, 0), unidades: lista.reduce((n, p) => n + p.unidades, 0) }, tr)}
+    <MarcoViajes titulo={t('patios.titulo')} pestanas={pestanas} tr={tr}
+      sub={frasePatios(ilegible ? null : { patios: lista.length, operadores: suma('operadores') ?? 0, unidades: suma('unidades') ?? 0 }, tr)}
       acciones={puedeAdministrar ? (
-        <CajonAlta id="crear" titulo={t('patios.crear.titulo')} disparador={t('patios.crear.titulo')} primario>
+        <CajonForma id="crear" titulo={t('patios.crear.titulo')} disparador={t('patios.crear.titulo')} variante="p" icono="plus" ancho={480}>
           <FormaNuevoPatio accion={crear} />
-        </CajonAlta>
-      ) : undefined}
-      cifras={cifrasUniformes(cifras)}
-      avisos={(
-        <AvisoCompacto tono="info"
-          resumen={<>{t('patios.aviso')}
-            {patioDelJefe && <> {t('patios.aviso.jefe.pre')} <strong>{patioDelJefe}</strong>{t('patios.aviso.jefe.post')}</>}</>}
-          mas="Las plantillas de carga masiva también saben a dónde va cada camión. Un jefe con patio solo corrige operadores, unidades y jornadas de ese patio." />
-      )}
-    >
-      <TarjetaTabla titulo={t('patios.tarjeta')} contador={ilegible ? undefined : numero(lista.length)}>
-        {ilegible ? (
-          <EstadoError reintentar>{t('patios.error.lista')}</EstadoError>
-        ) : lista.length === 0 ? (
-          <EstadoVacio titulo={t('patios.vacio.titulo')}>
-            {puedeAdministrar
-              ? t('patios.vacio.admin')
-              : t('patios.vacio.otro')}
-          </EstadoVacio>
-        ) : (
-          <TablaBase<FilaPatio> etiqueta={t('patios.tabla.etiqueta')} columnas={columnas} filas={lista}
-            idFila={(p) => p.id} tarjetaMovil className="rv-pt__tabla" />
+        </CajonForma>
+      ) : undefined}>
+      {/* Cifras sobre los patios que SÍ se leyeron; si la lista no se pudo leer dicen «sin dato», nunca ceros de relleno. */}
+      <FilaKpi>
+        <Kpi tono="dark" etiqueta={t('patios.kpi')} valor={<Cifra valor={ilegible ? null : lista.length} info="patios.lista" />} sub={noLeyo ?? t('patios.p.kpi.sub')} />
+        <Kpi etiqueta={t('patios.col.operadores')} valor={<Cifra valor={suma('operadores')} info="patios.lista" />} sub={noLeyo ?? t('patios.p.con')} />
+        <Kpi etiqueta={t('patios.col.unidades')} valor={<Cifra valor={suma('unidades')} info="patios.lista" />} sub={noLeyo ?? t('patios.p.con')} />
+        <Kpi etiqueta={t('patios.cifra.jefes')} valor={<Cifra valor={suma('jefes')} info="patios.jefes" />} sub={noLeyo ?? t('patios.p.con')} />
+      </FilaKpi>
+
+      <p className="vj-nota mb">{t('patios.aviso')}
+        {patioDelJefe ? <> {t('patios.aviso.jefe.pre')} <strong>{patioDelJefe}</strong>{t('patios.aviso.jefe.post')}</> : null}
+        {' '}{t('patios.p.aviso.mas')}</p>
+
+      <Tarjeta variante="flush" etiqueta={t('patios.tabla.etiqueta')}>
+        {ilegible ? <Vacio titulo={t('vj.noleyo')} sub={t('patios.error.lista')} icono="alert" /> : (
+          <Tabla etiqueta={t('patios.tabla.etiqueta')}
+            columnas={[{ titulo: t('patios.col.patio') }, { titulo: t('patios.col.operadores'), num: true }, { titulo: t('patios.col.unidades'), num: true }, { titulo: t('patios.col.jefes'), num: true },
+              // La edición de cada patio vive en su cajón, abierto desde la fila. Solo quien administra.
+              ...(puedeAdministrar ? [{ titulo: t('patios.col.acciones'), num: true }] : [])]}
+            vacio={{ titulo: t('patios.vacio.titulo'), sub: puedeAdministrar ? t('patios.vacio.admin') : t('patios.vacio.otro'), icono: 'live' }}
+            filas={lista.map((p) => ({
+              clave: p.id,
+              celdas: [
+                <span key="p"><b>{p.nombre}</b>{p.ciudad ? <span className="vj-op"> · {p.ciudad}</span> : null}</span>,
+                numero(p.operadores), numero(p.unidades), numero(p.jefes),
+                ...(puedeAdministrar ? [
+                  <CajonForma key="e" id={`editar-${p.id}`} titulo={t('patios.editar.titulo', { nombre: p.nombre })} disparador={t('op.editar')} variante="g" tam="sm" ancho={480}>
+                    <FormaEditarPatio accionEditar={editar} accionEliminar={eliminar} patio={p} />
+                  </CajonForma>] : []),
+              ],
+            }))} />
         )}
-        <p className="rv-pt__nota">
-        {t('patios.nota.pre')} <Link href={hrefOperadores} className="rv-pt__enlace">{t('patios.nota.operadores')}</Link> {t('comun.y')} <Link href={hrefUnidades} className="rv-pt__enlace">{t('patios.nota.unidades')}</Link>{t('patios.nota.post')}
+      </Tarjeta>
+      <p className="vj-nota">
+        {t('patios.nota.pre')} <Link href={hrefOperadores} className="vj-lnk">{t('patios.nota.operadores')}</Link> {t('comun.y')} <Link href={hrefUnidades} className="vj-lnk">{t('patios.nota.unidades')}</Link>{t('patios.nota.post')}
       </p>
-      </TarjetaTabla>
 
-      {puedeAdministrar && lista.length > 0 && (
-        <Tarjeta titulo={t('patios.jefes.titulo')} info="patios.jefes">
-          <p className="rv-pt__nota">
-            {t('patios.jefes.nota')}
-          </p>
-          {jefes === null ? (
-            <EstadoError reintentar>{t('patios.jefes.error')}</EstadoError>
-          ) : jefes.length === 0 ? (
-            <p className="rv-pt__nota">
-              {t('patios.jefes.vacio')}
-            </p>
-          ) : (
-            <ul className="rv-pt__lista">
-              {jefes.map((j) => (
-                <li key={j.userId}><FormaJefe accion={asignarJefe} jefe={j} patios={opciones} /></li>
-              ))}
-            </ul>
-          )}
+      {puedeAdministrar && lista.length > 0 ? (
+        <Tarjeta clase="mt" titulo={t('patios.jefes.titulo')}>
+          <p className="muted sm mb">{t('patios.jefes.nota')}</p>
+          {jefes === null ? <Vacio titulo={t('vj.noleyo')} sub={t('patios.jefes.error')} icono="alert" />
+            : jefes.length === 0 ? <p className="muted sm">{t('patios.jefes.vacio')}</p> : (
+              <ul className="rv-pt__lista">
+                {jefes.map((j) => (
+                  <li key={j.userId}><FormaJefe accion={asignarJefe} jefe={j} patios={opciones} /></li>
+                ))}
+              </ul>
+            )}
         </Tarjeta>
-      )}
+      ) : null}
 
-      {puedeAdministrar && lista.length > 0 && sinPatio && (sinPatio.operadores > 0 || sinPatio.unidades > 0) && (
-        <Tarjeta titulo={t('patios.sin.titulo')} info="patios.sin_patio">
-          <p className="rv-pt__nota">
-            {t('patios.sin.nota')}
-          </p>
+      {puedeAdministrar && lista.length > 0 && sinPatio && (sinPatio.operadores > 0 || sinPatio.unidades > 0) ? (
+        <Tarjeta clase="mt" titulo={t('patios.sin.titulo')}>
+          <p className="muted sm mb">{t('patios.sin.nota')}</p>
           <FormaSinPatio accion={asignarSinPatio} tabla="operador" cuantos={sinPatio.operadores} patios={opciones} />
           <FormaSinPatio accion={asignarSinPatio} tabla="unidad" cuantos={sinPatio.unidades} patios={opciones} />
         </Tarjeta>
-      )}
-    </EsqueletoTablaMaestra>
+      ) : null}
+    </MarcoViajes>
   );
 }

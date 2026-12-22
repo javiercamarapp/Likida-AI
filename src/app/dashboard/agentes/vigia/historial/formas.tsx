@@ -3,8 +3,9 @@
 import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Save, Upload, Trash2, Check } from 'lucide-react';
-import '../vigia.css';
-import { AvisoResultado, Boton, BotonEnlace, CampoArchivo, CampoSelect, CampoTexto, CampoTextarea, Casilla, Fieldset, Icono, type ResultadoUI } from '@/app/ui-v2/componentes';
+import {
+  AvisoResultado, Boton, BotonEnlace, CampoArchivo, CampoSelect, CampoTextarea, CampoTexto, Casilla, Fieldset, Icono, type ResultadoUI,
+} from '@/app/dashboard/agentes/piezas';
 import { AVISO_SOLO_TEXTO, nombreGrupoDeArchivo, MAX_ARCHIVOS_LOTE, type ResultadoLote } from '@/lib/likida/vigia/historial/lote_nombres';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
@@ -28,7 +29,7 @@ export function FormaAltaCliente({ accion }: { accion: AccionGrupos }) {
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-vg__pila">
+    <form action={despachar} className="ag-pila">
       <CampoTexto etiqueta={tx('rest.nombre_del_cliente_nuevo')} name="nombre" required minLength={3} maxLength={120} ayuda={tx('rest.solo_el_nombre_lo_demas_se')} />
       <div><Enviar Ic={Save}>{tx('rest.agregar_cliente')}</Enviar></div>
       <AvisoResultado estado={estado} />
@@ -40,8 +41,8 @@ export function FormaAltaGrupo({ accion, clientes }: { accion: AccionGrupos; cli
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-vg__pila">
-      <div className="rv-vg__cuad">
+    <form action={despachar} className="ag-pila">
+      <div className="ag-cuad">
         <CampoSelect etiqueta={tx('vigia.vista.cliente')} name="clienteId" required defaultValue="">
           <option value="" disabled>{tx('rest.elige_un_cliente_2')}</option>
           {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
@@ -59,7 +60,7 @@ export function FilaCritico({ accion, grupoId, critico }: { accion: AccionGrupos
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-vg__linea">
+    <form action={despachar} className="row">
       <input type="hidden" name="grupoId" value={grupoId} />
       <input type="hidden" name="critico" value={critico ? 'no' : 'si'} />
       <Boton type="submit" tamano="sm">{critico ? tx('rest.quitar_critico') : tx('rest.marcar_critico')}</Boton>
@@ -72,7 +73,7 @@ export function FilaBorrar({ accion, grupoId }: { accion: AccionGrupos; grupoId:
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-vg__linea">
+    <form action={despachar} className="row">
       <input type="hidden" name="grupoId" value={grupoId} />
       <Boton type="submit" tamano="sm" variante="danger" aria-label={tx('rest.borrar_el_grupo_y_todo_su')} icono={<Icono icono={Trash2} tam={14} />}>{tx('rest.borrar')}</Boton>
       <AvisoResultado estado={estado} />
@@ -101,7 +102,7 @@ export function FormaImportar({ accion, grupos, clientes, sufijo }: {
     setNombres(elegidos);
   };
   return (
-    <form action={despachar} className="rv-vg__pila">
+    <form action={despachar} className="ag-pila">
       <CampoArchivo etiqueta={tx('rest.archivos_de_los_chats_txt_o', { maxArchivosLote: MAX_ARCHIVOS_LOTE })} name="archivo" multiple required
         accept=".txt,.zip,text/plain,application/zip" onChange={alElegir} ayuda={tx('rest.en_whatsapp_el_grupo_exportar_chat')} />
       {nombres.length > 0 && (
@@ -119,20 +120,20 @@ export function FormaImportar({ accion, grupos, clientes, sufijo }: {
       </CampoSelect>
       <CampoTexto etiqueta={tx('rest.nombres_de_tu_equipo_en_esos')} name="equipo" required placeholder={tx('rest.ana_servicio_luis_trafico')}
         ayuda={tx('rest.tal_como_salen_en_el_chat')} />
-      <p className="rv-vg__nota">{AVISO_SOLO_TEXTO}</p>
+      <p className="ag-nota">{AVISO_SOLO_TEXTO}</p>
       <div><Enviar Ic={Upload}>{tx('rest.subir_historico')}</Enviar></div>
       <AvisoResultado estado={estado} />
       {estado?.archivos && estado.archivos.length > 0 && (
-        <ul aria-label={tx('rest.resultado_por_archivo')} className="rv-vg__lista">
+        <ul aria-label={tx('rest.resultado_por_archivo')} className="ag-lista">
           {estado.archivos.map((r, i) => (
-            <li key={`${r.archivo}-${i}`} className="rv-vg__bloque rv-vg__nota">
+            <li key={`${r.archivo}-${i}`} className="ag-bloque ag-nota">
               <span><strong>{rotuloEstado(tx)[r.estado]}</strong>: {r.archivo} → «{r.grupo}». {r.detalle}</span>
             </li>
           ))}
         </ul>
       )}
       {estado?.ok && estado.hayImportados && (
-        <BotonEnlace href={`/dashboard/agentes/vigia/sin-atender${sufijo}`}>{tx('rest.ver_conversaciones_sin_atender')}</BotonEnlace>
+        <BotonEnlace href={`/dashboard/agentes/vigia/bandeja${sufijo}${sufijo ? '&' : '?'}origen=exportados`}>{tx('rest.ver_conversaciones_sin_atender')}</BotonEnlace>
       )}
     </form>
   );
@@ -146,7 +147,7 @@ export function FormaAprobarRapida({ accion, tema, pregunta, textoInicial }: { a
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-vg__pila">
+    <form action={despachar} className="ag-pila">
       <input type="hidden" name="tema" value={tema} />
       <input type="hidden" name="pregunta" value={pregunta} />
       <CampoTextarea etiqueta={tx('rest.respuesta_rapida_que_el_vigia_propondra')} name="texto" required maxLength={700} rows={2} defaultValue={textoInicial} />
@@ -160,7 +161,7 @@ export function FilaRetirarRapida({ accion, respuestaId }: { accion: AccionGrupo
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-vg__linea">
+    <form action={despachar} className="row">
       <input type="hidden" name="respuestaId" value={respuestaId} />
       <Boton type="submit" tamano="sm" variante="danger" aria-label={tx('rest.retirar_esta_respuesta_rapida')} icono={<Icono icono={Trash2} tam={14} />}>{tx('rest.retirar')}</Boton>
       <AvisoResultado estado={estado} />

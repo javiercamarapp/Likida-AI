@@ -226,8 +226,8 @@ const nextConfig: NextConfig = {
   //
   // RE-VERIFICADO para esta entrega, no asumido: el fondo con shader WebGL
   // que la CSP de `proxy.ts` documenta como riesgo ya NO EXISTE — cambió a
-  // un lienzo plano `var(--bg)` el 12-ago-2026 (`src/app/fondo.tsx`, ver su
-  // propio historial). Sentry sigue siendo server-only (no hay
+  // un lienzo plano `var(--bg)` el 12-ago-2026 (ver el historial de
+  // git). Sentry sigue siendo server-only (no hay
   // `NEXT_PUBLIC_SENTRY_DSN` ni `instrumentation-client.ts` en el repo), así
   // que `connect-src 'self'` sigue siendo toda la excepción que hace falta.
   //

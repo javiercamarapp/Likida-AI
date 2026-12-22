@@ -8,12 +8,14 @@ import { DocumentosCliente } from './documentos_cliente';
 import type { DocumentoCliente } from '@/lib/likida/conductor/documentos_cliente';
 import type { AccionSitio } from '../sitios/formas';
 import { FormaConfigConductor, SeccionVoluntarios, type AccionConfig, type AccionVoluntario, type DatosVoluntarios } from './forma';
-import '../conductores.css';
-import { AvisoCompacto, BotonEnlace, EstadoError, Tarjeta } from '@/app/ui-v2/componentes';
+import {
+  EstadoError, LineaEstado, PantallaAgente, Tarjeta,
+} from '@/app/dashboard/agentes/piezas';
 import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
-import { MarcoConfigAgente } from '@/app/dashboard/agentes/marco-config';
 
-export function VistaConfigConductor({ sufijo, config, valores, contactos, patios, puedeEditar, accionGuardar, voluntarios, accionAlta, accionBaja, preflight, puedeForzarPreflight, accionImportarRutas, rutasPendientes, totalRutas = 0, diasRevisionRutas = 90, accionRutaRevisada, documentosCliente, clientes, accionAltaDocumento, accionBajaDocumento, tr = TR_ES }: {
+export function VistaConfigConductor({ pestanas, sufijo, config, valores, contactos, patios, puedeEditar, accionGuardar, voluntarios, accionAlta, accionBaja, preflight, puedeForzarPreflight, accionImportarRutas, rutasPendientes, totalRutas = 0, diasRevisionRutas = 90, accionRutaRevisada, documentosCliente, clientes, accionAltaDocumento, accionBajaDocumento, plegados, tr = TR_ES }: {
+  /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
+  pestanas?: React.ReactNode;
   sufijo: string;
   /** `null` = no se pudo leer: se dice, no se enseña un formulario con los defaults como si fueran lo guardado. */
   config: ConfigConductor | null;
@@ -42,13 +44,15 @@ export function VistaConfigConductor({ sufijo, config, valores, contactos, patio
   /** Clientes activos de la flota (para elegir de cuál es el documento). */
   clientes?: Array<{ id: string; nombre: string }>;
   accionAltaDocumento?: AccionSitio;
-  accionBajaDocumento?: AccionSitio; tr?: TrAgentes;
+  accionBajaDocumento?: AccionSitio;
+  /** Indicadores, resultados, estrategia, actividad y notificaciones, ya renderizados y plegados: se consultan de vez en cuando. */
+  plegados?: React.ReactNode; tr?: TrAgentes;
 }) {
   const { t: tx } = tr;
   const legible = config !== null && valores !== null && contactos !== null;
   return (
-    <MarcoConfigAgente titulo={tx('conductores.forma.configuracion_del_agente_conductor')} apoyo={tx('rest.cuando_y_cuanto_insiste_el_agente')} acciones={<BotonEnlace tamano="sm" variante="secondary" href={`/dashboard/agentes/conductores${sufijo}`}>{tx('rest.volver_al_tablero')}</BotonEnlace>}>
-      <AvisoCompacto tono="info" resumen={tx('rest.lo_que_guardes_aplica_desde_la')} />
+    <PantallaAgente pestanas={pestanas} titulo={tx('ag.titulo.conductores')} apoyo={tx('rest.cuando_y_cuanto_insiste_el_agente')}>
+      <LineaEstado>{tx('rest.lo_que_guardes_aplica_desde_la')}</LineaEstado>
       {preflight !== undefined && <PanelPreflight tr={tr} preflight={preflight} sufijo={sufijo} />}
       {legible ? (
         <FormaConfigConductor accion={accionGuardar} config={config} valores={valores} contactos={contactos} patios={patios} puedeEditar={puedeEditar} puedeForzarPreflight={puedeForzarPreflight} />
@@ -64,12 +68,12 @@ export function VistaConfigConductor({ sufijo, config, valores, contactos, patio
       )}
       {accionImportarRutas && (
         <Tarjeta titulo={tx('rest.rutas_autorizadas_de_google_maps')} info="conductores_config.rutas">
-          <div className="rv-cd__pila">
-            <p className="rv-cd__nota">{tx('rest.la_base_de_rutas_hechas_con')}</p>
+          <div className="ag-pila">
+            <p className="ag-nota">{tx('rest.la_base_de_rutas_hechas_con')}</p>
             <FormaImportarRutas accion={accionImportarRutas} />
             {rutasPendientes && (
-              <div className="rv-cd__pila">
-                <p className="rv-cd__rotulo">{tx('rest.rutas_por_revisar')}</p>
+              <div className="ag-pila">
+                <p className="ag-rotulo">{tx('rest.rutas_por_revisar')}</p>
                 <PendientesRutas pendientes={rutasPendientes} totalRutas={totalRutas} dias={diasRevisionRutas} accionRevisada={accionRutaRevisada} />
               </div>
             )}
@@ -78,12 +82,13 @@ export function VistaConfigConductor({ sufijo, config, valores, contactos, patio
       )}
       {documentosCliente !== undefined && (
         <Tarjeta titulo={tx('rest.documentos_que_pide_cada_cliente')} info="conductores_config.documentos_cliente">
-          <div className="rv-cd__pila">
-            <p className="rv-cd__nota">{tx('rest.cada_cliente_pide_papeles_distintos_al')}</p>
+          <div className="ag-pila">
+            <p className="ag-nota">{tx('rest.cada_cliente_pide_papeles_distintos_al')}</p>
             <DocumentosCliente clientes={clientes ?? []} documentos={documentosCliente} accionAlta={accionAltaDocumento} accionBaja={accionBajaDocumento} />
           </div>
         </Tarjeta>
       )}
-    </MarcoConfigAgente>
+      {plegados}
+    </PantallaAgente>
   );
 }

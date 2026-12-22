@@ -8,16 +8,12 @@ import { join } from 'node:path';
 // ARQUITECTURA 25 (BAJO) — `resumen-visual.tsx` exporta `PILL_ESTATUS` con el comentario de que se hace justo para que otra pantalla
 // que pinte el mismo `viaje.estatus` no reconstruya su propio mapa ("dos mapas se separan al primer estatus nuevo").
 //
-// `facturacion/vista.tsx` también tiene un `PILL_ESTATUS` propio, y NO es el mismo hallazgo: es `factura_emitida.estatus`
-// (borrador/cancelada), otro dominio. Se excluye a propósito, no por descuido.
-//
 // FASE 8 (P-DAS-OP-1): la regla cubre las TRES pastillas de la operación de viajes —estatus, aviso y semáforo—. Cada una se define en
 // `viajes/pills.tsx` y las tres pantallas (Registro, Viajes en vivo, Despacho) la importan de ahí; ninguna la reconstruye.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const EXCEPCIONES = new Set([
   'src/app/dashboard/resumen-visual.tsx',
-  'src/app/dashboard/facturacion/vista.tsx',
 ]);
 
 function grep(patron: string, carpeta: string): string[] {
@@ -33,7 +29,7 @@ function grep(patron: string, carpeta: string): string[] {
 const leer = (rel: string) => readFileSync(join(process.cwd(), 'src/app/dashboard', rel), 'utf8');
 
 describe('PILL_ESTATUS de viaje.estatus tiene UNA sola fuente', () => {
-  it('ningún archivo fuera de resumen-visual.tsx (y la excepción declarada de facturacion) declara su propio PILL_ESTATUS', () => {
+  it('ningún archivo fuera de resumen-visual.tsx declara su propio PILL_ESTATUS', () => {
     const archivos = grep('(const|let) PILL_ESTATUS', 'src').filter((f) => !EXCEPCIONES.has(f));
     expect(archivos, `estos archivos declaran su propio PILL_ESTATUS en vez de importar el de resumen-visual.tsx: ${archivos.join(', ')}`).toEqual([]);
   });
@@ -60,9 +56,9 @@ describe('las tres pastillas de viajes / en vivo / despacho tienen UNA sola defi
     }
   });
 
-  it('el aviso y el semáforo se pintan con StatusChip (punto + texto)', () => {
+  it('el aviso y el semáforo se pintan con la insignia del prototipo (siempre con texto)', () => {
     const f = leer('viajes/pills.tsx');
-    expect(f).toMatch(/StatusChip/);
+    expect(f).toMatch(/InsigniaEstado/);
     expect(f).not.toMatch(/style=/);
   });
 });

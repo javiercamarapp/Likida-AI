@@ -1,8 +1,9 @@
-/* Comisiones y pagos a vendedores del Back-office. Solo tokens globales (--ink, --muted, --line, --surface). Sin hex, sin style en el JSX. */
-[data-ui="v2"] .bo-com-celda { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-[data-ui="v2"] .bo-com-celda__nombre { font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
-[data-ui="v2"] .bo-com-celda__tenue { font-size: var(--t-small); color: var(--muted); overflow-wrap: anywhere; }
-[data-ui="v2"] .bo-com-regla { display: grid; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; font-size: var(--t-body); color: var(--ink); }
-[data-ui="v2"] .bo-com-regla li { display: flex; flex-wrap: wrap; gap: 4px 8px; }
-[data-ui="v2"] .bo-com-regla__rotulo { color: var(--muted); }
-[data-ui="v2"] .bo-monto { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Comisiones: lo que `ui-proto/proto.css` no trae. */
+.com-quien { display: flex; flex-direction: column; min-width: 0; padding: 6px 0; line-height: 1.3; }
+.com-monto { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; }
+.com-desc { margin: 0 0 14px; }
+.com-error { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--line2); border-radius: var(--radius-s); color: var(--ink); font-weight: 600; }
+.com-pie { justify-content: flex-end; margin-top: 16px; }
+.com-nota { margin: 12px 2px 0; }
+/* El encabezado solo para lectores se ancla a su celda: suelto, su posición absoluta ensanchaba la página a 390 px. */
+.com-oculto { position: relative; display: block; }

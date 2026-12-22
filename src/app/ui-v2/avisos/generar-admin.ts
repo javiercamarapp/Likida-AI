@@ -140,7 +140,7 @@ export function avisosDeAdmin(e: EntradaAvisosAdmin, t: TrDe<'avisos'> = trAviso
     out.push({
       clave: 'resumen_ilegible|1', fuente: 'resumen_ilegible', categoria: 'costos', severidad: 'critica',
       titulo: t('gen.resumen_ilegible'),
-      detalle: null, href: '/admin', desde: null, silenciable: false,
+      detalle: null, href: '/admin/flotas', desde: null, silenciable: false,
     });
   } else {
     for (const a of calcularAlertas(e.resumen, [], CEROS, null)) {

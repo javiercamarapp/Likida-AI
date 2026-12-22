@@ -6,7 +6,7 @@ import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { FileSpreadsheet } from 'lucide-react';
 import { validarArchivoElegido } from '@/lib/http/subidas_formulario';
-import { Boton, CampoArchivo, CampoFecha, CampoTexto, Icono } from '@/app/ui-v2/componentes';
+import { Boton, CampoArchivo, CampoFecha, CampoTexto, Icono } from '../piezas';
 import { ZonaSoltar } from '../zona-soltar';
 import './peajes.css';
 import { useT } from '@/lib/i18n/proveedor';

@@ -4,34 +4,24 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { leerSeleccionFlota } from '@/lib/auth/admin-context';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
-import AdminChrome from './chrome';
-import { ProveedorRequiereAccion } from './cabecera-admin';
-import { obtenerPanoramaAccion, SIN_DATO, type RequiereAccion } from './requiere-accion';
+import { obtenerPanoramaAccion } from './requiere-accion';
 import { resolverBandeja } from '@/lib/avisos/bandeja';
 import { clienteAvisos } from '@/lib/avisos/cliente';
 import { leerAvisosAdmin } from '@/app/ui-v2/avisos/fuente-admin';
 import { conteosDePestanas } from './conteos-pestanas';
-import { ProveedorConteosPestanas } from './conteos-pestanas-contexto';
 import { IdiomaProvider } from '@/lib/i18n/proveedor';
 import { datosParaProveedor } from '@/lib/i18n/servidor';
-import '../ui-v2/tokens.css';
-// Fuente unificada con el dashboard (Hanken Grotesk, decisión de 7-nov-2026; antes D3 la dejaba en Inter).
-import '../ui-v2/fonts.css';
-import '../ui-v2/shell.css';
-import './admin-shell.css';
-import './fin16c.css';
-import '../ui-v2/pie-sidebar.css';
-import '../ui-v2/marco-riel.css';
-import '../ui-v2/componentes.css';
+// El motor único de diálogos, menús y avisos flotantes (sus medidas y su comportamiento) y, al final, el sistema del prototipo, que le da el aspecto.
 import '../ui-v2/overlay.css';
-import '../ui-v2/piezas.css';
-import '../ui-v2/barra-periodo.css';
-import '../ui-v2/graficas.css';
-import '../ui-v2/datos.css';
-import '../ui-v2/movimiento.css';
-import '../ui-v2/paginas.css';
-import '../ui-v2/paginas-dominio.css';
-import '../ui-v2/carga.css';
+import '../ui-proto/proto.css';
+import MarcoProto from '../ui-proto/marco/marco';
+import { SalirMarco } from '../ui-proto/marco/salir';
+import { inicialesDe, normalizar, type AvisoMarco, type Buscable, type CampanaMarco } from '../ui-proto/marco/tipos';
+import { ProveedorNotificaciones } from '../ui-proto/notificaciones';
+import CopilotoPanel from './copiloto-panel';
+import { menuAdminProto } from './marco/menu-admin';
+import { menuDashboardProto } from '../dashboard/marco/menu-dashboard';
+import { agentesProximamenteDeTenant, perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { leerONull } from '@/lib/observability/leer_o_null';
 
 export const dynamic = 'force-dynamic';
@@ -46,14 +36,13 @@ export const metadata: Metadata = { title: { default: 'Admin · Likida', templat
  * chrome = dibujo verificable sin sesión).
  */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { nombre, avatarUrl, userId } = await requireSuperadmin();
+  const { nombre, userId } = await requireSuperadmin();
   // UNA lectura (caché de 45 s; nunca lanza, lectura caída = «sin dato») alimenta la campana de la cabecera (cuántas cosas esperan a un
   // humano) y los números de las pestañas (hoy Escalaciones): así campana y pestaña no pueden discrepar ni leer la base dos veces.
   const { bandeja, cola } = await obtenerPanoramaAccion();
   // El número de «Avisos» del pie: la MISMA bandeja que pinta /admin/notificaciones (`resolverBandeja`): no leídos de ESTA persona, sin
   // dato (`null`) si no se pudo leer qué ya leyó. Nunca la suma de conteos de antes (19 en el pie y una lista que no los mostraba).
   const avisos = await leerONull('admin.layout.sin_avisos', async () => resolverBandeja(clienteAvisos(), { tipo: 'admin' }, userId, await leerAvisosAdmin()));
-  const requiereAccion: RequiereAccion = avisos ? { pendientes: avisos.noLeidos, hayUrgente: avisos.hayCritico } : SIN_DATO;
   const conteosPestanas = conteosDePestanas(bandeja, cola);
 
   // Flotas para el selector del pie. Fallar cerrado y decirlo: si la lectura cae, el pie dice «Sin dato» (no una lista vacía).
@@ -73,17 +62,41 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   // Idioma de la interfaz (i18n P0): cookie > preferencia del usuario > es. Solo viajan al navegador los namespaces de /admin que usan
   // componentes de cliente (`useT`); los de servidor leen el suyo con `getT` y no mandan nada.
-  const idiomaDatos = await datosParaProveedor(['shell', 'avisos', 'errores', 'graficas', 'admin_inicio', 'admin_agentes', 'admin_sistema', 'admin_dinero', 'admin_flotas', 'admin_backoffice', 'admin_resto', 'onboarding', 'ui_comun', 'resto']);
+  const idiomaDatos = await datosParaProveedor(['shell', 'avisos', 'errores', 'graficas', 'admin_inicio', 'admin_agentes', 'admin_sistema', 'admin_dinero', 'admin_flotas', 'admin_backoffice', 'admin_resto', 'onboarding', 'ui_comun', 'resto', 'proto', 'admin_bo']);
+
+  // El marco del prototipo: menú armado desde `rutas.ts`, con el conteo vivo de la Bandeja; las flotas entran al buscador (Ctrl K).
+  const contadores: Record<string, number | null> = Object.fromEntries(
+    Object.entries(conteosPestanas).map(([href, c]) => [href, c.conteo]),
+  );
+  // Con una flota elegida, sus grupos (Inicio, Operación, Cuenta) van antes que los del back-office, con el perfil y el «Próximamente» de ESA flota.
+  const [perfil, proximos] = flotaActual ? await Promise.all([perfilDeTenant(flotaActual), agentesProximamenteDeTenant(flotaActual)]) : [null, []];
+  const menu = menuAdminProto(contadores, flotaActual ? menuDashboardProto({ rol: 'superadmin', perfil, proximos }) : null);
+  const buscables: Buscable[] = [
+    ...menu.buscables,
+    ...(flotas ?? []).map((f) => ({ href: `/admin/flotas/${f.id}`, nombre: f.nombre, tipo: 'Flota' as const, icono: 'truck' as const, busca: normalizar(f.nombre) })),
+  ];
+  const items: AvisoMarco[] = avisos
+    ? avisos.avisos.filter((a) => !avisos.leidas.has(a.clave)).slice(0, 5).map((a) => ({
+      href: a.href ?? '/admin/notificaciones', titulo: a.titulo, ...(a.detalle ? { sub: a.detalle } : {}), icono: a.severidad === 'critica' ? 'alert' : 'bell',
+    }))
+    : [];
+  const campana: CampanaMarco = { n: avisos ? avisos.noLeidos : null, href: '/admin/notificaciones', items };
+  const flotaVista = flotaActual && flotas ? flotas.find((f) => f.id === flotaActual)?.nombre ?? null : null;
+  // «Cerrar sesión»: la server action se arma aquí (servidor) y baja dentro del formulario del marco.
+  const salir = <SalirMarco accion={cerrarSesion} key="salir" />;
 
   return (
     <IdiomaProvider idioma={idiomaDatos.idioma} diccionarios={idiomaDatos.diccionarios}>
-    <ProveedorRequiereAccion valor={requiereAccion}>
-      <ProveedorConteosPestanas valor={conteosPestanas}>
-        <AdminChrome nombre={nombre ?? null} avatarUrl={avatarUrl ?? null} cerrarSesion={cerrarSesion} flotas={flotas} flotaActual={flotaActual}>
+      <ProveedorNotificaciones>
+        <MarcoProto
+          inicio={menu.inicio} grupos={menu.grupos} rail={menu.rail} dock={menu.dock} preguntale={menu.preguntale} buscables={buscables}
+          usuario={{ nombre: nombre?.trim() || 'Tu cuenta', iniciales: inicialesDe(nombre), rolEtiqueta: 'Superadmin', flota: flotaVista }}
+          ctag={flotaVista ?? 'Back-office'} campana={campana} menuCuenta={menu.menuCuenta} salir={salir}
+          despues={<CopilotoPanel key="copiloto" />}
+        >
           {children}
-        </AdminChrome>
-      </ProveedorConteosPestanas>
-    </ProveedorRequiereAccion>
+        </MarcoProto>
+      </ProveedorNotificaciones>
     </IdiomaProvider>
   );
 }

@@ -1,6 +1,6 @@
 /* eslint-disable security/detect-non-literal-fs-filename, security/detect-unsafe-regex -- pruebas que leen archivos de FUENTE del propio repo; ninguna ruta viene de entrada de usuario. */
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
-import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server';
+import { renderToReadableStream } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -91,6 +91,11 @@ vi.mock('../resumen-datos', async () => ({ ...(await import('../resumen-modelo')
   rango: '30', hoy: '2026-10-02', veDinero: false, peajes: null, porTipo: null, kpis: null, cartaPorte: null, cierres: [], hechos: [], escalados: null,
 }) }));
 vi.mock('@/lib/likida/asistente/senales', () => ({ leerSenalesAsistente: async () => null }));
+vi.mock('@/lib/likida/liquidacion_externa/atencion_lectura', () => ({ contarAtencion: async () => 0 }));
+vi.mock('../inicio-mapa-datos', async (orig) => ({ ...(await orig<Record<string, unknown>>()), leerMapaInicio: async () => ({ estado: 'ok', camiones: [], rutas: [], conUnidad: 0, avance: {}, senal: {}, conSenal: 0 }) }));
+vi.mock('@/lib/likida/analytics', async (importar) => ({
+  ...(await importar<Record<string, unknown>>()), getViajes: async () => [], getLiquidacionesPorDia: async () => [],
+}));
 vi.mock('@/lib/saas/fiscal', async (importar) => ({
   ...(await importar<typeof import('@/lib/saas/fiscal')>()),
   getDatosFiscales: dobles.getDatosFiscales,
@@ -98,13 +103,13 @@ vi.mock('@/lib/saas/fiscal', async (importar) => ({
   estanCompletos: () => true,
 }));
 
-import { FormaConAviso } from '../../admin/ui/forma';
+import { FormaBo } from '../../admin/bo/campos';
 import SuscripcionPage from './page';
 import { reiniciarCachePerfil } from '@/lib/auth/perfil_tenant';
 import { requireSuperadmin, requireVendedor } from '@/lib/auth/guard';
 import { RUTAS_PERFIL_CINCO_AGENTES, RUTAS_STAND_BY_PERFIL_CINCO_AGENTES, rutaPermitidaEnPerfil } from '@/lib/auth/visibilidad';
-import DashboardChrome from '../chrome';
-import { InicioCincoAgentes } from '../inicio-cinco-agentes';
+import { menuDashboardProto } from '../marco/menu-dashboard';
+import { InicioProto } from '../inicio-proto';
 
 const RAIZ = process.cwd();
 const SP = Promise.resolve({});
@@ -114,7 +119,7 @@ const PLAN_SINTETICO = { clave: 'plan-x', nombre: 'Plan X', precioMensual: 1234,
 function formasConAviso(nodo: ReactNode, salida: Elemento[] = []): Elemento[] {
   if (Array.isArray(nodo)) { for (const hijo of nodo) formasConAviso(hijo, salida); return salida; }
   if (!isValidElement<Record<string, unknown>>(nodo)) return salida;
-  if (nodo.type === FormaConAviso) salida.push(nodo);
+  if (nodo.type === FormaBo) salida.push(nodo);
   formasConAviso(nodo.props.children as ReactNode, salida);
   return salida;
 }
@@ -194,11 +199,12 @@ describe('la pantalla de Suscripción bajo el perfil', () => {
 });
 
 describe('ningún texto de la app bajo el perfil trae un «$» de plan', () => {
-  const chrome = (rol: string) => renderToStaticMarkup(
-    <DashboardChrome nombre="Ana" rol={rol} cerrarSesion={async () => {}} usoIa={undefined} perfil="cinco_agentes">
-      <main>contenido</main>
-    </DashboardChrome>,
-  );
+  // El marco del prototipo se arma con datos puros (`menuDashboardProto`): se vigila todo lo que pinta, en texto.
+  const chrome = (rol: string) => {
+    const m = menuDashboardProto({ rol, perfil: 'cinco_agentes', proximos: [], sufijo: '' });
+    const destinos = [...m.grupos.flatMap((g) => g.items), ...m.rail, ...m.dock, ...m.menuCuenta];
+    return [...m.grupos.map((g) => g.titulo), ...destinos.map((d) => `${d.nombre} ${d.sub ?? ''}`), ...m.buscables.map((b) => b.nombre)].join(' ');
+  };
   const texto = (html: string) => html.replace(/<script[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const PLANES = /\$|MXN|\/\s*mes|mensualidad|plan\s+(pro|básico|basico|x)\b|precio|suscripci|facturaci[oó]n/i;
 
@@ -207,7 +213,7 @@ describe('ningún texto de la app bajo el perfil trae un «$» de plan', () => {
   });
 
   it('el Resumen del perfil (árbol de render, con sus cinco fichas) no tiene «$» ni texto de plan', async () => {
-    const arbol = await InicioCincoAgentes({ tenantId: 't-1', tenantNombre: 'Flota sintetica', nombre: 'Ana' }).catch(() => null);
+    const arbol = await InicioProto({ tenantId: 't-1', tenantNombre: 'Flota sintetica', nombre: 'Ana', tenantExiste: true, sufijo: '', rol: 'flota_admin', perfil: 'cinco_agentes' }).catch(() => null);
     // Si el Resumen necesita más contexto del que esta prueba simula, no se calla: se falla.
     expect(arbol, 'el Resumen del perfil no se pudo montar con datos sintéticos').not.toBeNull();
     const flujo = await renderToReadableStream(arbol as ReactElement);
@@ -239,7 +245,7 @@ describe('el perfil no siembra plan, suscripción ni precios', () => {
   );
 
   it('el repo público no recibe precios: ni el perfil ni el Resumen del perfil tienen un monto literal', () => {
-    for (const rel of ['src/app/dashboard/inicio-cinco-agentes.tsx', 'src/lib/auth/perfil_tenant.ts']) {
+    for (const rel of ['src/app/dashboard/inicio-proto.tsx', 'src/lib/auth/perfil_tenant.ts']) {
       expect(sinComentarios(leer(rel)), rel).not.toMatch(/\$\s?\d|\b\d{1,3}(,\d{3})+\s?(mxn|pesos)\b/i);
     }
   });
@@ -265,7 +271,7 @@ describe('/admin y /vendedor para el usuario de la flota con perfil', () => {
   });
 
   it('ni el menú ni la paleta de rutas de la flota con perfil apuntan a /admin o /vendedor', () => {
-    const fuentes = ['src/app/dashboard/sidebar-nav.tsx', 'src/app/dashboard/chrome.tsx', 'src/app/dashboard/inicio-cinco-agentes.tsx'];
+    const fuentes = ['src/app/dashboard/marco/menu-dashboard.ts', 'src/app/dashboard/inicio-proto.tsx'];
     for (const rel of fuentes) {
       const enlaces = [...readFileSync(join(RAIZ, rel), 'utf8').matchAll(/href=\{?[`'"]\/(admin|vendedor)\b/g)];
       expect(enlaces.map((m) => m[0]), rel).toEqual([]);

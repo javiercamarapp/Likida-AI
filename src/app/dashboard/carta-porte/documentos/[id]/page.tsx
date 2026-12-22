@@ -2,8 +2,7 @@ import { getT } from '@/lib/i18n/servidor';
 import { type Tr } from '@/lib/i18n/dinero_tr';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { MarcoPagina } from '@/app/ui-v2/componentes';
-import { EstadoVacio } from '../../../estados';
+import { Vacio, BotonEnlace, EncabezadoPagina } from '@/app/ui-proto/piezas';
 import { revalidatePath } from 'next/cache';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
@@ -37,6 +36,8 @@ export const maxDuration = 60;
 // La ruta REAL es dinámica (/dashboard/carta-porte/documentos/<uuid>); el gate usa la llave de su padre —
 // misma área, mismos datos, mismo criterio que el borrador del complemento (ver visibilidad.ts).
 const RUTA_PADRE = '/dashboard/carta-porte/documentos';
+/** La pantalla donde se ve el resultado (la bandeja vieja redirige a ella). */
+const PANTALLA = '/dashboard/agentes/carta-porte';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TTL_FIRMA_S = 300;
 
@@ -79,12 +80,10 @@ export default async function PaginaRevision({
   if (!puedeVerRuta(rol, RUTA_PADRE)) redirect('/dashboard');
   // Un id que no existe se dice DENTRO del marco (con su menú), no como un 404 global sin sidebar.
   const noEncontrado = (
-    <MarcoPagina titulo={tr('cartaPorte.documentos.id.noEncontradoTitulo')} idTitulo="doc-no-encontrado">
-      <EstadoVacio pantalla titulo={tr('cartaPorte.documentos.id.noEncontradoTitulo')}
-        accion={{ href: `/dashboard/carta-porte/documentos${sufijoTenant(sp)}`, texto: tr('cartaPorte.documentos.id.volverALaBandeja') }}>
-        {tr('cartaPorte.documentos.id.noEncontradoNota')}
-      </EstadoVacio>
-    </MarcoPagina>
+    <>
+      <EncabezadoPagina titulo={tr('cartaPorte.documentos.id.noEncontradoTitulo')} acciones={<BotonEnlace href={`${PANTALLA}${sufijoTenant(sp)}`}>{tr('cartaPorte.documentos.id.volverALaBandeja')}</BotonEnlace>} />
+      <section className="card"><Vacio titulo={tr('cartaPorte.documentos.id.noEncontradoTitulo')} sub={tr('cartaPorte.documentos.id.noEncontradoNota')} icono="doc" /></section>
+    </>
   );
   if (!UUID.test(id)) return noEncontrado;
 
@@ -151,7 +150,7 @@ export default async function PaginaRevision({
       const crudo = String(fd.get('revisorId') ?? '');
       if (crudo !== '' && !UUID.test(crudo)) return { ok: false, error: tr('cartaPorte.documentos.id.page.noSeReconoceA') };
       const r = await reasignarRevisor(s.tenantId, id, crudo === '' ? null : crudo, { id: s.userId });
-      revalidatePath(ruta); revalidatePath(RUTA_PADRE);
+      revalidatePath(ruta); revalidatePath(PANTALLA);
       return { ok: true, mensaje: r.cambio ? (r.usuarioId ? ta('cpd.reasignado') : tr('cartaPorte.documentos.id.page.elCasoQuedoSin')) : tr('cartaPorte.documentos.id.page.yaEstabaAsignadoAsi') };
     } catch (e) {
       return { ok: false, error: mensajeParaPantalla(e, 'reasignar el caso', idioma) };
@@ -171,7 +170,7 @@ export default async function PaginaRevision({
       const crudo = String(fd.get('clienteId') ?? '');
       if (crudo !== '' && !UUID.test(crudo)) return { ok: false, error: tr('cartaPorte.documentos.id.page.noSeReconoceA2') };
       await asignarCliente(s.tenantId, id, version, crudo === '' ? null : crudo, s.userId);
-      revalidatePath(ruta); revalidatePath(RUTA_PADRE);
+      revalidatePath(ruta); revalidatePath(PANTALLA);
       return { ok: true, mensaje: crudo === '' ? ta('cpd.clienteQuitado') : tr('cartaPorte.documentos.id.page.clienteAsignadoSeAplico') };
     } catch (e) {
       return { ok: false, error: mensajeParaPantalla(e, 'asignar el cliente', idioma) };
@@ -229,7 +228,7 @@ export default async function PaginaRevision({
       if (intencion === 'aprobar') {
         const nueva = await aplicarForma(version);
         const r = await aprobarDocumento(s.tenantId, id, nueva, actor, { operadorId: operador });
-        revalidatePath(ruta); revalidatePath(RUTA_PADRE);
+        revalidatePath(ruta); revalidatePath(PANTALLA);
         const detalles: string[] = [];
         if (r.salida?.ok) {
           detalles.push(r.salida.accion === 'creado' ? tr('cartaPorte.documentos.id.page.viajeCreadoConMercancia', { folio: r.salida.folio, mercancias: r.salida.mercancias }) : tr('cartaPorte.documentos.id.page.elViajeYaExistia', { folio: r.salida.folio, columnasCompletadas: r.salida.columnasCompletadas, mercancias: r.salida.mercancias }));
@@ -242,31 +241,31 @@ export default async function PaginaRevision({
       }
       if (intencion === 'rechazar') {
         await rechazarDocumento(s.tenantId, id, version, String(fd.get('motivo') ?? ''), s.userId, new Date(), String(fd.get('causa') ?? ''));
-        revalidatePath(ruta); revalidatePath(RUTA_PADRE);
+        revalidatePath(ruta); revalidatePath(PANTALLA);
         return { ok: true, mensaje: tr('cartaPorte.documentos.id.page.documentoRechazado') };
       }
       if (intencion === 'reintentar') {
         await reintentarLectura(s.tenantId, id, version, s.userId);
-        revalidatePath(ruta); revalidatePath(RUTA_PADRE);
+        revalidatePath(ruta); revalidatePath(PANTALLA);
         return { ok: true, mensaje: tr('cartaPorte.documentos.id.page.listoElDocumentoVolvio') };
       }
       if (intencion === 'reabrir') {
         await reabrirDocumento(s.tenantId, id, version, s.userId);
-        revalidatePath(ruta); revalidatePath(RUTA_PADRE);
+        revalidatePath(ruta); revalidatePath(PANTALLA);
         return { ok: true, mensaje: tr('cartaPorte.documentos.id.page.documentoReabiertoYaSe') };
       }
       if (intencion === 'eliminar') {
         // Borrar datos personales de terceros es un acto de administración, no de revisión.
         if (!puedeAdministrar(s.rol)) return { ok: false, error: tr('cartaPorte.documentos.id.page.soloQuienAdministraLa') };
         await eliminarDocumento(s.tenantId, id, actor);
-        revalidatePath(RUTA_PADRE);
+        revalidatePath(PANTALLA);
         return { ok: true, mensaje: tr('cartaPorte.documentos.id.page.documentoYArchivoEliminados') };
       }
       if (intencion === 'subido_a_mano') {
         const d = await repo.leerDocumento(s.tenantId, id);
         if (!d) throw new DatoInvalido(ta('cpd.docNoEnFlota'));
         const r = await marcarSubidoAMano(s.tenantId, d, version, actor, String(fd.get('referenciaTms') ?? ''));
-        revalidatePath(ruta); revalidatePath(RUTA_PADRE);
+        revalidatePath(ruta); revalidatePath(PANTALLA);
         return r.ok
           ? { ok: true, mensaje: r.yaEstaba ? tr('cartaPorte.documentos.id.page.yaEstabaMarcadaComo') : tr('cartaPorte.documentos.id.page.listoQuedoRegistradoQue') }
           : { ok: false, error: r.mensaje };
@@ -278,7 +277,7 @@ export default async function PaginaRevision({
         if (!d) throw new DatoInvalido(ta('cpd.docNoEnFlota'));
         if (d.version !== version) return { ok: false, error: tr('cartaPorte.documentos.id.page.otraPersonaCambioEste') };
         const r = await prepararEnvioTms(s.tenantId, d, actor);
-        revalidatePath(ruta); revalidatePath(RUTA_PADRE);
+        revalidatePath(ruta); revalidatePath(PANTALLA);
         const conexion = estadoConexionTms(await salidaDeFlota(s.tenantId));
         return r.ok ? { ok: true, mensaje: mensajeEnvioPreparado(r.creado, conexion) } : { ok: false, error: r.mensaje };
       }
@@ -321,9 +320,14 @@ export default async function PaginaRevision({
     }
   }
 
+  // El modelo y su costo son detalle interno: se separan del documento y solo se entregan a superadmin (rol EFECTIVO: al ver
+  // como la flota tampoco salen).
+  const { modelo, costoUsd, nivelModelo: _nivel, tokensIn: _entrada, tokensOut: _salida, ...docVista } = doc;
+
   return (
     <VistaRevision tr={tr}
-      doc={doc}
+      doc={docVista}
+      lecturaInterna={rol === 'superadmin' ? { modelo, costoUsd } : null}
       revision={revisionDe(doc)}
       original={original}
       operadores={restringido ? [] : operadores.filter((o) => o.activo).map((o) => ({ id: o.id, nombre: o.nombre }))}

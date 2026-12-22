@@ -29,11 +29,29 @@ export interface Filtros {
 
 export const SIN_FILTROS: Filtros = {
   giros: null, etapas: null, fuentes: null, minUrgencia: 0,
-  soloTel: false, soloDecisor: false, orden: 'cierre',
+  soloTel: false, soloDecisor: false, orden: 'urgencia',
   tamanos: null, minCompletitud: 0, soloMensajeIA: false, soloVacante: false,
   sinToqueDias: 0, minSimilitud: 0, minNecesidad: 0,
   centro: null, radioKm: 0,
 };
+
+const sinAcentos = (t: string): string => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** El texto buscable de cada fila se arma una vez: con 33 mil prospectos, normalizar en cada tecla se siente. */
+const INDICE_TEXTO = new WeakMap<ProspectoMapa, string>();
+
+/** Busca por empresa, ciudad, estado o giro, sin acentos ni mayúsculas. Texto vacío = la lista tal cual. */
+export function buscarProspectos(lista: readonly ProspectoMapa[], texto: string): readonly ProspectoMapa[] {
+  const q = sinAcentos(texto.trim());
+  if (q === '') return lista;
+  return lista.filter((p) => {
+    let t = INDICE_TEXTO.get(p);
+    if (t === undefined) {
+      t = sinAcentos(`${p.empresa} ${p.ciudad ?? ''} ${p.entidad ?? ''} ${NOMBRE_GIRO[p.giro]}`);
+      INDICE_TEXTO.set(p, t);
+    }
+    return t.includes(q);
+  });
+}
 
 /** Distancia esférica en km: suficiente para un radio comercial. */
 export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {

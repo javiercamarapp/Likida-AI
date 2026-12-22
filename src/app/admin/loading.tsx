@@ -1,7 +1,6 @@
-import { EsqPagina } from '../ui-v2/componentes';
+import { CargaPagina } from '../ui-proto/cargas';
 
-/** La pantalla de carga de /admin en cada navegación: el esqueleto de la pantalla (encabezado, tira de cifras y tarjetas) con la forma
- *  y la altura reales, como /dashboard. Las pantallas lentas (Crecimiento, Vendedores, Cerebro de ventas) ya no muestran un logo solo. */
+/** La carga de cada navegación de /admin: el esqueleto con la forma de la pantalla a la que se va, nunca un logo solo. */
 export default function Loading() {
-  return <EsqPagina />;
+  return <CargaPagina />;
 }

@@ -1,13 +1,13 @@
 'use client';
 
 import { useActionState, useState } from 'react';
-import { Aviso, AvisoResultado, Boton, BotonConfirmar, CampoTexto, CampoTextarea, Fieldset, Radio, StatusChip, Tarjeta, clasesBoton, type ResultadoAccion } from '@/app/ui-v2/componentes';
+import { Tarjeta } from '@/app/ui-proto/piezas';
+import { Aviso, AvisoResultado, Boton, BotonConfirmar, CampoTexto, CampoTextarea, Fieldset, Radio, StatusChip, clasesBoton, type ResultadoAccion } from '../agentes/piezas';
 import { mxn, fechaMx } from '@/lib/formato';
 import { useT } from '@/lib/i18n/proveedor';
 import { dinero } from '@/lib/i18n/es/dinero';
 import type { AccionRevision, RevisionDetalle } from '@/lib/likida/revision';
 import type { DisputaDeMonto } from '@/lib/likida/gasto_disputa';
-import './liquidacion.css';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LA FIRMA HUMANA, EN PANTALLA (auditoría 24, bloqueante 6 — mig. 0299).
@@ -58,19 +58,19 @@ export function PanelRevision({ estado, gastos, accion, folio, corregir = null }
   const { t: tr } = useT('dinero', dinero);
   const disputados = gastos.filter((g) => g.disputa);
   return (
-    <Tarjeta titulo={tr('liquidacion.revision.titulo')}>
+    <Tarjeta clase="mt" titulo={tr('liquidacion.revision.titulo')}>
       {/* Dos bloques lado a lado (Rovaq: fichas de 2 columnas): a la izquierda el estado de la firma, las disputas y las notas; a la derecha la forma de
           firmar. Sin forma (rol sin permiso o ya cerrada) queda una sola columna, sin media tarjeta vacía. */}
-      <div className="rv-liq__rev" data-dos={accion && estado.firmable ? '' : undefined}>
-        <div className="rv-liq__firma">
+      <div className="liqp-rev" data-dos={accion && estado.firmable ? '' : undefined}>
+        <div className="ag-pila">
           <FirmaActual estado={estado} />
 
           {disputados.length > 0 && (
             <Disputas gastos={disputados} firmable={estado.firmable} corregir={estado.firmable ? null : corregir} />
           )}
 
-          {!accion && estado.firmable && <p className="rv-liq__nota">{tr('liquidacion.revision.rolNoFirma')}</p>}
-          {!estado.firmable && estado.revision === 'rechazada' && <p className="rv-liq__nota">{tr('liquidacion.revision.rechazadaSigue')}</p>}
+          {!accion && estado.firmable && <p className="muted sm">{tr('liquidacion.revision.rolNoFirma')}</p>}
+          {!estado.firmable && estado.revision === 'rechazada' && <p className="muted sm">{tr('liquidacion.revision.rechazadaSigue')}</p>}
         </div>
 
         {accion && estado.firmable && (
@@ -93,13 +93,13 @@ function Disputas({ gastos, firmable, corregir }: {
 }) {
   const { t: tr } = useT('dinero', dinero);
   return (
-    <div className="rv-liq__disputa">
+    <div className="ag-pila">
       <Aviso tono="warn" titulo={gastos.length === 1 ? tr('liquidacion.revision.disputaTituloUno') : tr('liquidacion.revision.disputaTituloVarios')}>
         {firmable ? tr('liquidacion.revision.disputaAjustar') : undefined}
       </Aviso>
-      <ul className="rv-liq__ajustes">
+      <ul className="liqp-porque">
         {gastos.map((g) => (
-          <li key={g.id} className="rv-liq__disputa-item">
+          <li key={g.id} className="ag-pila">
             <span>
               {tr('liquidacion.revision.disputaLeyo', { etiqueta: g.etiqueta, monto: mxn(g.disputa!.montoLeido) })}
               {' · '}
@@ -118,7 +118,7 @@ function CorregirMonto({ accion, gasto }: { accion: Accion; gasto: GastoAjustabl
   const { t: tr } = useT('dinero', dinero);
   const [resultado, enviar, pendiente] = useActionState<ResultadoAccion, FormData>(accion, null);
   return (
-    <form action={enviar} className="rv-liq__corregir">
+    <form action={enviar} className="liqp-forma">
       <input type="hidden" name="gastoId" value={gasto.id} />
       <CampoTexto name="monto" required inputMode="decimal" placeholder={tr('liquidacion.revision.montoCorrecto')}
         etiqueta={tr('liquidacion.revision.montoCorrectoDe', { etiqueta: gasto.etiqueta })} etiquetaOculta />
@@ -140,7 +140,7 @@ function FirmaActual({ estado }: { estado: RevisionDetalle }) {
     : revision;
   return (
     <div>
-      <p className="rv-liq__firma-estado">
+      <p className="row liqp-firma">
         {/* El estado de la firma es un sello, no una palabra en negritas (Rovaq 06d: chip de estado junto al título). Pendiente es lo que pide
             acción; las demás ya están resueltas. */}
         <StatusChip tono={revision === 'pendiente' ? 'warn' : revision === 'rechazada' ? 'bad' : revision === 'aprobada' || revision === 'ajustada' ? 'ok' : 'neutral'}>{rotulo}</StatusChip>
@@ -152,9 +152,9 @@ function FirmaActual({ estado }: { estado: RevisionDetalle }) {
             : <> · {revisadaEn ? tr('liquidacion.revision.cuadroSolaFecha', { fecha: fechaMx(revisadaEn) }) : tr('liquidacion.revision.cuadroSola')}</>
         )}
       </p>
-      {motivo && <p className="rv-liq__firma-estado">{tr('liquidacion.revision.motivo', { motivo })}</p>}
+      {motivo && <p className="row liqp-firma">{tr('liquidacion.revision.motivo', { motivo })}</p>}
       {ajustes.length > 0 && (
-        <ul className="rv-liq__ajustes">
+        <ul className="liqp-porque">
           {ajustes.map((a) => (
             <li key={a.gastoId}>{tr('liquidacion.revision.ajusteDe', { concepto: a.concepto, antes: mxn(a.montoAnterior), despues: mxn(a.montoNuevo) })}</li>
           ))}
@@ -184,12 +184,12 @@ function Forma({ accion, gastos, folio, yaFirmadaPorElMotor }: {
   const rotuloElegido = tr(`liquidacion.revision.${OPCIONES.find((o) => o.id === elegida)!.clave}`);
 
   return (
-    <form action={enviar} className="rv-liq__firma">
-      {yaFirmadaPorElMotor && <p className="rv-liq__nota">{tr('liquidacion.revision.cuadroSolaCorregible')}</p>}
+    <form action={enviar} className="ag-pila">
+      {yaFirmadaPorElMotor && <p className="muted sm">{tr('liquidacion.revision.cuadroSolaCorregible')}</p>}
 
-      {/* Mismo fieldset/legend accesible, pero sin el marco de navegador: rótulo 13/600 y opciones en fila (clase `rv-liq__plano`). */}
-      <Fieldset leyenda={tr('liquidacion.revision.queHacer')} className="rv-liq__plano">
-        <div className="rv-liq__opciones">
+      {/* Mismo fieldset/legend accesible, con las opciones en fila. */}
+      <Fieldset leyenda={tr('liquidacion.revision.queHacer')}>
+        <div className="row">
           {OPCIONES.map((o) => (
             <Radio key={o.id} name="accion" value={o.id} checked={elegida === o.id} onChange={() => setElegida(o.id)} etiqueta={tr(`liquidacion.revision.${o.clave}`)} />
           ))}
@@ -197,15 +197,15 @@ function Forma({ accion, gastos, folio, yaFirmadaPorElMotor }: {
       </Fieldset>
 
       {elegida === 'ajustar' && (
-        <div className="rv-liq__firma">
-          <p className="rv-liq__nota">{tr('liquidacion.revision.ajustarAyuda')}</p>
+        <div className="ag-pila">
+          <p className="muted sm">{tr('liquidacion.revision.ajustarAyuda')}</p>
           {gastos.length === 0 ? (
-            <p className="rv-liq__nota">{tr('liquidacion.revision.sinRenglones')}</p>
+            <p className="muted sm">{tr('liquidacion.revision.sinRenglones')}</p>
           ) : (
             gastos.map((g) => (
-              <div key={g.id} className="rv-liq__monto-fila">
+              <div key={g.id} className="liqp-monto">
                 <span>{g.etiqueta}</span>
-                <span className="rv-liq__mono">{mxn(g.monto)}</span>
+                <span className="liqp-num">{mxn(g.monto)}</span>
                 <CampoTexto name={`monto:${g.id}`} inputMode="decimal" placeholder={tr('liquidacion.revision.montoCorrecto')}
                   etiqueta={tr('liquidacion.revision.montoCorrectoDe', { etiqueta: g.etiqueta })} etiquetaOculta />
               </div>
@@ -222,11 +222,11 @@ function Forma({ accion, gastos, folio, yaFirmadaPorElMotor }: {
             ? tr('liquidacion.revision.placeholderAjustar')
             : tr('liquidacion.revision.placeholderAprobar')} />
 
-      {elegida === 'rechazar' && <p className="rv-liq__nota">{tr('liquidacion.revision.rechazarAviso', { folio })}</p>}
+      {elegida === 'rechazar' && <p className="muted sm">{tr('liquidacion.revision.rechazarAviso', { folio })}</p>}
 
       <Resultado estado={resultado} />
 
-      <div className="rv-liq__confirma">
+      <div className="row">
         {elegida === 'rechazar' ? (
           /* Rechazar devuelve el viaje a cuadre y le manda el motivo al chofer: se confirma en una ventana del sistema. */
           <BotonConfirmar

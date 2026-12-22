@@ -171,24 +171,21 @@ describe('previsualizar solo quita visibilidad, y solo a un superadmin', () => {
   });
 
   it('el rebote CONSERVA la previsualización — no se apaga sola a media navegación', async () => {
-    // /dashboard es de `operacion`: el contador no la ve y se le rebota a su
-    // aterrizaje (su panel, reconstruido el 14-ago-2026 — mientras estuvo
-    // borrado, del 10 al 14, el aterrizaje fue Suscripción). Sin el sufijo,
-    // ese salto lo dejaba ahí con sus propios ojos de superadmin: menú
-    // completo, sin cinta, y creyendo que eso era lo que ve un contador.
+    // Viajes es de `operacion`: el contador no la ve y se le rebota a su aterrizaje (el Inicio). Sin el sufijo, ese salto lo dejaba ahí con
+    // sus propios ojos de superadmin: menú completo, sin cinta, y creyendo que eso era lo que ve un contador.
     requireSessionTenant.mockResolvedValue(SUPER);
     await expect(
-      resolverTenantEfectivo('/dashboard', { vista: 'demo', rol: 'contador' }),
+      resolverTenantEfectivo('/dashboard/viajes', { vista: 'demo', rol: 'contador' }),
     ).rejects.toThrow('NEXT_REDIRECT');
-    expect(redirect).toHaveBeenCalledWith('/dashboard/contador?vista=demo&rol=contador');
+    expect(redirect).toHaveBeenCalledWith('/dashboard?vista=demo&rol=contador');
   });
 
   it('`?tenant=` gana a `?vista=` en el sufijo del rebote, igual que en sufijoTenant', async () => {
     requireSessionTenant.mockResolvedValue(SUPER);
     await expect(
-      resolverTenantEfectivo('/dashboard', { tenant: 't-7', vista: 'demo', rol: 'contador' }),
+      resolverTenantEfectivo('/dashboard/viajes', { tenant: 't-7', vista: 'demo', rol: 'contador' }),
     ).rejects.toThrow('NEXT_REDIRECT');
-    expect(redirect).toHaveBeenCalledWith('/dashboard/contador?tenant=t-7&rol=contador');
+    expect(redirect).toHaveBeenCalledWith('/dashboard?tenant=t-7&rol=contador');
   });
 
   it('a un rol real NO se le arrastra `?rol=` en el rebote', async () => {
@@ -196,9 +193,9 @@ describe('previsualizar solo quita visibilidad, y solo a un superadmin', () => {
     // invita a leerlo como si hiciera algo.
     requireSessionTenant.mockResolvedValue(CONTADOR);
     await expect(
-      resolverTenantEfectivo('/dashboard', { rol: 'flota_admin' }),
+      resolverTenantEfectivo('/dashboard/viajes', { rol: 'flota_admin' }),
     ).rejects.toThrow('NEXT_REDIRECT');
-    expect(redirect).toHaveBeenCalledWith('/dashboard/contador');
+    expect(redirect).toHaveBeenCalledWith('/dashboard');
   });
 
   it('el destino del rebote sí lo puede ver el rol previsualizado — no hay bucle', async () => {

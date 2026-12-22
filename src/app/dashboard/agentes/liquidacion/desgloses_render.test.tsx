@@ -1,9 +1,16 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import {
-  SeccionDesgloses, destinosDe, cumpleFiltro, leerFiltroDesglose, leerDia, rotuloDestino, ayudaDestino,
+// El cajón es cliente (portal + router): aquí se prueba lo que lleva dentro, así que se pinta su contenido con el mismo título, pie y enlace de cierre.
+vi.mock('./cajon-url', () => ({
+  CajonUrl: ({ titulo, hrefCerrar, pie, children }: { titulo: string; hrefCerrar: string; pie?: React.ReactNode; children: React.ReactNode }) => (
+    <section aria-label={titulo}><h2>{titulo}</h2><a href={hrefCerrar}>Cerrar</a>{children}<footer>{pie}</footer></section>
+  ),
+}));
+import { TarjetaNetoPorDia,
+  SeccionDesgloses, CifrasDesgloses, porcentajeEntregado, type CifrasLiquidaciones, destinosDe, cumpleFiltro, leerFiltroDesglose, leerDia, rotuloDestino, ayudaDestino,
   type FilaDesglose, type FichasDesgloses, type LecturaDesgloses, type DesglosesProps,
 } from './desgloses';
+import { agruparNetoPorDia, diasDeVentana } from '@/lib/likida/liquidacion_externa/neto_por_dia';
 import type { EntregaCorreo } from '@/lib/likida/liquidacion_externa/repo_correo';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -113,9 +120,9 @@ describe('tres estados mezclados', () => {
     expect(html).toContain('no tiene correo registrado');
   });
 
-  it('el neto lleva su moneda y un neto desconocido es «—», no cero', async () => {
+  it('el neto en pesos va con «$», sin sufijo, y un neto desconocido es «—», no cero', async () => {
     const html = await pintar(ok([entregado, fila({ liquidacionId: 'l-4', bitacora: 'BIT-1004', neto: null, operador: null })]));
-    expect(html).toContain('$3,120.50 MXN');
+    expect(html).toContain('$3,120.50<');
     expect(html).not.toContain('$0.00');
   });
 
@@ -138,46 +145,37 @@ describe('tres estados mezclados', () => {
   });
 });
 
-describe('las fichas', () => {
+// 21-dic-2026: las cifras salieron de la lista y son las cuatro del prototipo (Recibidos hoy · Entregadas 30 días · Retenidas · Sin correo).
+describe('las cuatro cifras', () => {
   afterEach(() => { vi.useRealTimers(); });
+  const cifras = (o: Partial<CifrasLiquidaciones> = {}) => renderToStaticMarkup(
+    <CifrasDesgloses contexto={[['tenant', 'flota-1']]} hrefSinCorreo="/dashboard/operadores?tenant=flota-1"
+      cifras={{ fichas: FICHAS, retenidas: { esperan: 1, historicas: 5 }, sinCorreo: 7, ...o } as CifrasLiquidaciones} />,
+  );
 
-  it('A37-S14-04: Enviados/Entregados/Rebotados rotulan su ventana de 30 días y su enlace abre la lista de esa misma ventana', async () => {
+  it('A37-S14-04: el porcentaje entregado es de 30 días y su enlace abre la lista de esa misma ventana', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-15T18:00:00Z'));
-    const html = await pintar(ok([fila()]));
-    // Rovaq pc-kpis de 4: Entregados y rebotados (misma ventana) van en la nota de Enviados.
-    expect(html).toContain('Enviados · 30 días');
-    expect(html).toContain('Entregados');
-    // Retenidos / Sin póliza / Recibidos hoy no son de 30 días: no llevan el rótulo.
-    expect(html).not.toContain('Retenidos · 30');
-    expect(html).not.toContain('Sin póliza · 30');
-    // La ventana de la ficha (hoy y los 29 días anteriores) es la misma del filtro de la lista.
-    for (const estado of ['enviado']) {
-      expect(html).toContain(`des_estado=${estado}&amp;des_desde=2026-09-16`);
-    }
+    const html = cifras();
+    // La ventana de la cifra (hoy y los 29 días anteriores) es la misma del filtro de la lista.
+    expect(html).toContain('des_estado=entregado&amp;des_desde=2026-09-16');
     expect(html).not.toMatch(/des_estado=retenido&amp;des_desde/);
   });
 
-  it('con números de verdad los pinta, con sus rótulos (cuatro celdas)', async () => {
-    const html = await pintar(ok([fila()]));
-    for (const t of ['Recibidos hoy', 'Enviados', 'Entregados', 'rebotados', 'Retenidos', 'Sin póliza']) expect(html).toContain(t);
-  });
-
-  it('un conteo `null` es «—» con su leyenda, no un cero', async () => {
+  it('un conteo `null` dice que no se pudo contar, nunca un cero', () => {
     const nulos: FichasDesgloses = { recibidosHoy: null, enviados: null, entregados: null, rebotados: null, retenidos: null, sinPoliza: null };
-    const html = await pintar(ok([fila()], { fichas: nulos }));
-    expect(html).toContain('—');
+    const html = cifras({ fichas: nulos, retenidas: null, sinCorreo: null });
     expect(html).toContain('no se pudo contar');
     expect(html).not.toMatch(/>0</);
+    expect(html).not.toContain('0%');
   });
 
-  it('un cero medido sí es cero', async () => {
+  it('un cero medido sí es cero, y sin correos en 30 días no hay porcentaje', () => {
     const ceros: FichasDesgloses = { recibidosHoy: 0, enviados: 0, entregados: 0, rebotados: 0, retenidos: 0, sinPoliza: 0 };
-    const html = await pintar(ok([]), { });
-    expect(html).toBeTruthy();
-    const conCeros = await pintar(ok([fila()], { fichas: ceros }));
-    expect(conCeros).toContain('>0<');
-    expect(conCeros).not.toContain('no se pudo contar');
+    const html = cifras({ fichas: ceros, retenidas: { esperan: 0, historicas: 0 }, sinCorreo: 0 } as Partial<CifrasLiquidaciones>);
+    expect(html).toContain('>0<');
+    expect(html).not.toContain('no se pudo contar');
+    expect(porcentajeEntregado(ceros)).toBeNull();
   });
 });
 
@@ -316,10 +314,42 @@ const panel = async (lectura: LecturaDetalle, o: Partial<PanelDetalleProps> = {}
     lectura: Promise.resolve(lectura), acciones: accionesNulas, mensaje: null, contexto: [['tenant', 'flota-1']], params: [['des_estado', 'rebotado']], ...o,
   }));
 
+describe('neto enviado por día', () => {
+  const dias = diasDeVentana('2026-12-21');
+  const envio = (id: string, enviadaEn: string, neto: number | null, moneda: 'MXN' | 'USD' = 'MXN') => ({ id, enviadaEn, neto, moneda });
+  const neto = agruparNetoPorDia([
+    envio('a', '2026-12-20T18:00:00Z', 100.1), envio('b', '2026-12-20T19:00:00Z', 200.2),
+    // 03:00 UTC del 21 todavía es el 20 en México.
+    envio('c', '2026-12-21T03:00:00Z', 50), envio('d', '2026-12-19T18:00:00Z', 80, 'USD'), envio('e', '2026-12-19T18:00:00Z', null),
+  ], dias);
+
+  it('suma por día de México, solo pesos con neto, y cuenta aparte lo demás', () => {
+    expect(dias).toHaveLength(14);
+    expect([dias[0], dias[13]]).toEqual(['2026-12-08', '2026-12-21']);
+    expect(neto.dias.filter((d) => d.n > 0)).toEqual([{ dia: '2026-12-20', neto: 350.3, n: 3 }]);
+    expect([neto.total, neto.enDolares, neto.sinNeto]).toEqual([350.3, 1, 1]);
+  });
+  it('el último día con envíos va en tinta, y lo que no se sumó se dice', () => {
+    const html = renderToStaticMarkup(<TarjetaNetoPorDia neto={neto} />);
+    expect(html.match(/class="bar hi"/g)).toHaveLength(1);
+    expect(html).toContain('$350.30');
+    expect(html).toContain('1 en dólares');
+    expect(html).toContain('1 llegaron sin neto');
+  });
+  it('sin envíos: vacío honesto, sin barras ni $0.00; y no poder leer no es lo mismo', () => {
+    const vacio = renderToStaticMarkup(<TarjetaNetoPorDia neto={agruparNetoPorDia([], dias)} />);
+    expect(vacio).toContain('Sin envíos en los últimos 14 días');
+    expect(vacio).not.toMatch(/class="bar|\$0/);
+    const ciego = renderToStaticMarkup(<TarjetaNetoPorDia neto={null} />);
+    expect(ciego).toContain('role="alert"');
+    expect(ciego).not.toContain('Sin envíos');
+  });
+});
+
 describe('detalle de una bitácora', () => {
   it('muestra los dos bloques de la liquidación y el neto de la fuente', async () => {
     const html = await panel({ estado: 'ok', detalle: detalleDe() });
-    for (const t of ['Percepciones', 'Deducciones', 'Sueldo base', 'Taxi aeropuerto', 'Anticipo', '$3,000.00 MXN', '$600.00 MXN', '$2,600.00 MXN', 'Bitácora BIT-1001']) {
+    for (const t of ['Percepción', 'Deducción', 'Sueldo base', 'Taxi aeropuerto', 'Anticipo', '$3,000.00', '$600.00', '$2,600.00', 'Bitácora BIT-1001']) {
       expect(html).toContain(t);
     }
   });
@@ -443,8 +473,8 @@ describe('excepciones y liberar el envío', () => {
     expect(d.excepciones).toEqual([]);
   });
 
-  it('sin excepciones lo dice', async () => {
-    expect(await panel({ estado: 'ok', detalle: detalleDe() })).toContain('Sin excepciones abiertas para esta bitácora');
+  it('sin excepciones no pinta la sección (el cajón del prototipo solo lleva lo que hay)', async () => {
+    expect(await panel({ estado: 'ok', detalle: detalleDe() })).not.toContain('Excepciones');
   });
 });
 
@@ -571,25 +601,23 @@ describe('ayudaExcepcion: operador sin alta según su motivo (CT-A12-09)', () =>
 });
 
 describe('decisión 3: la póliza provisional se ve y exige revisión humana', () => {
-  it('la fila retenida por póliza provisional lleva su marca bajo la bitácora y el estado de cada destinatario', async () => {
+  it('la fila retenida por póliza provisional lo dice en su estado y en qué sigue', async () => {
     const prov = fila({ destinos: destinosDe([], 'póliza provisional: pendiente de revisión') });
     const html = await pintar(ok([prov]));
-    expect(html).toContain('rv-liq-marca');
-    expect(html).toContain('Póliza provisional');
     expect(html).toContain('Retenido: póliza provisional');
-    // Una fila normal no lleva la marca.
-    expect(await pintar(ok([fila()]))).not.toContain('rv-liq-marca');
+    expect(html).toContain('una persona debe revisarlo antes de enviarlo');
+    expect(await pintar(ok([fila()]))).not.toMatch(/póliza provisional/i);
   });
 
-  it('la tira cuenta cuántos retenidos son póliza provisional; sin ese conteo no inventa el número', async () => {
-    const con = await pintar(ok([fila()], { fichas: { ...FICHAS, retenidos: 3, polizaProvisional: 2 } }));
-    expect(con).toContain('2 con póliza provisional: revisión humana antes de enviar');
-    const sin = await pintar(ok([fila()], { fichas: { ...FICHAS, retenidos: 3, polizaProvisional: null } }));
-    expect(sin).not.toContain('con póliza provisional: revisión humana');
+  it('la cifra cuenta cuántos retenidos son póliza provisional; sin ese conteo no inventa el número', () => {
+    const con = (polizaProvisional: number | null) => renderToStaticMarkup(<CifrasDesgloses contexto={[]} hrefSinCorreo={null}
+      cifras={{ fichas: { ...FICHAS, retenidos: 3, polizaProvisional }, retenidas: { esperan: 3, historicas: 0 }, sinCorreo: 0 } as CifrasLiquidaciones} />);
+    expect(con(2)).toContain('2 con póliza provisional: revisión humana antes de enviar');
+    expect(con(null)).not.toContain('con póliza provisional: revisión humana');
   });
 
-  it('la regla se dice siempre en la tarjeta: nada sale sin revisión humana', async () => {
-    expect(await pintar(ok([]))).toContain('nada sale sin revisión humana');
+  it('la regla se dice al ver los retenidos: nada sale sin revisión humana', async () => {
+    expect(await pintar(ok([]), { filtro: 'retenido' })).toContain('nada sale sin revisión humana');
   });
 });
 

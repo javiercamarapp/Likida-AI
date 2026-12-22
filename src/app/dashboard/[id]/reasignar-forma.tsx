@@ -1,12 +1,10 @@
 'use client';
 
 import { useActionState } from 'react';
-import { UserCog } from 'lucide-react';
-import { AvisoResultado, Boton, Icono, type ResultadoAccion } from '@/app/ui-v2/componentes';
+import { AvisoResultado, Boton, type ResultadoAccion } from '../agentes/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { dinero } from '@/lib/i18n/es/dinero';
 import { ComboCatalogo, type BuscarCatalogo } from '../combo-catalogo';
-import './liquidacion.css';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // REASIGNAR CHOFER — con `pending` y con su rechazo en pantalla (FE-11).
@@ -36,15 +34,15 @@ export function FormaReasignar({ accion, buscar, actual, actualNombre, total }: 
   const [resultado, enviar, pendiente] = useActionState<ResultadoAccion, FormData>(accion, null);
   return (
     <>
-      <form action={enviar} className="rv-liq__reasignar-forma">
-        <label htmlFor="operadorId" className="sr-only">{tr('liquidacion.reasignar.chofer')}</label>
+      <form action={enviar} className="row">
+        <label htmlFor="operadorId" className="sr">{tr('liquidacion.reasignar.chofer')}</label>
         <ComboCatalogo tipo="operador" name="operadorId" campoId="operadorId"
           buscar={buscar} aria-label={tr('liquidacion.reasignar.chofer')}
           etiquetaVacia={tr('liquidacion.reasignar.escribe')}
           valorInicial={actual} textoInicial={actualNombre}
           total={total}
-          className="rv-ctl" />
-        <Boton type="submit" variante="secondary" loading={pendiente} icono={<Icono icono={UserCog} />}>
+          className="inp" />
+        <Boton type="submit" variante="secondary" loading={pendiente}>
           {pendiente ? tr('liquidacion.reasignar.reasignando') : tr('liquidacion.reasignar.boton')}
         </Boton>
       </form>

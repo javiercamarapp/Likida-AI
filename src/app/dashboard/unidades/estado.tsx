@@ -3,7 +3,7 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Wrench, CircleCheck, Ban, RotateCcw } from 'lucide-react';
-import { Boton, BotonConfirmar, Icono, clasesBoton, useNotificarResultado } from '@/app/ui-v2/componentes';
+import { Boton, BotonConfirmar, Icono, clasesBoton, useNotificarResultado } from '@/app/dashboard/agentes/piezas';
 import './unidades.css';
 import { useT } from '@/lib/i18n/proveedor';
 import { operacion as operacionEs } from '@/lib/i18n/es/operacion';

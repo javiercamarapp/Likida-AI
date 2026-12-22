@@ -4,11 +4,10 @@ import { useT } from '@/lib/i18n/proveedor';
 import { dinero } from '@/lib/i18n/es/dinero';
 import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { Sparkles, ShieldQuestion } from 'lucide-react';
-import {
-  AvisoResultado, Boton, BotonConfirmar, CampoSelect, CampoTexto, CampoTextarea, Icono, clasesBoton,
-} from '@/app/ui-v2/componentes';
-import './reglas.css';
+import { Boton, ChipBoton } from '@/app/ui-proto/piezas';
+import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
+import { BotonConfirmar } from '@/app/admin/ui/confirmar';
+import { resto as restoEs } from '@/lib/i18n/es/resto';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LA PANTALLA DE "MIS REGLAS" — lado del navegador.
@@ -47,41 +46,28 @@ export type ResultadoForma =
   | null;
 export type AccionForma = (previo: ResultadoForma, fd: FormData) => Promise<ResultadoForma>;
 
-function AvisoError({ estado }: { estado: { error: string; puedoVigilar?: string[] } }) {
+function Resultado({ estado }: { estado: ResultadoForma }) {
   const { t: tr } = useT('dinero', dinero);
+  if (!estado) return null;
+  if (estado.ok) return <div className="cta-arriba"><AvisoResultado estado={{ ok: true, mensaje: estado.mensaje }} compacto /></div>;
   return (
-    <div className="rv-reglas__avisos">
-      <AvisoResultado estado={{ ok: false, error: estado.error }} />
-      {/* La mitad honesta de la negativa. Un "no puedo" a secas deja a la persona adivinando qué sí; esta lista es lo que evita que se rinda. */}
-      {estado.puedoVigilar && estado.puedoVigilar.length > 0 && (
-        <div className="rv-reglas__puedo">
-          <p className="rv-reglas__rotulo">{tr('reglas.forma.estoEsLoQue')}</p>
-          <ul className="rv-reglas__lista">
-            {estado.puedoVigilar.map((linea) => (
-              <li key={linea}>{linea}</li>
-            ))}
-          </ul>
+    <div className="cta-arriba">
+      <AvisoResultado estado={{ ok: false, error: estado.error }} compacto />
+      {/* La mitad honesta de la negativa: un «no puedo» a secas deja a la persona adivinando qué sí. */}
+      {estado.puedoVigilar && estado.puedoVigilar.length > 0 ? (
+        <div className="cta-arriba">
+          <p className="li-t">{tr('reglas.forma.estoEsLoQue')}</p>
+          <ul className="cta-lista">{estado.puedoVigilar.map((linea) => <li key={linea}>{linea}</li>)}</ul>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
 
-function AvisoOk({ mensaje }: { mensaje: string }) {
-  return <AvisoResultado estado={{ ok: true, mensaje }} />;
-}
-
-function BotonEnvio({ etiqueta, ocupado, tono = 'marca', icono }: {
-  etiqueta: string; ocupado: string; tono?: 'marca' | 'suave' | 'malo';
-  icono?: typeof Sparkles;
-}) {
+function BotonEnvio({ etiqueta, variante = 's' }: { etiqueta: string; variante?: 'p' | 's' }) {
+  const { t } = useT('resto', restoEs);
   const { pending } = useFormStatus();
-  return (
-    <Boton type="submit" variante={tono === 'marca' ? 'primary' : tono === 'malo' ? 'danger' : 'secondary'}
-      loading={pending} icono={icono ? <Icono icono={icono} /> : undefined}>
-      {pending ? ocupado : etiqueta}
-    </Boton>
-  );
+  return <Boton type="submit" variante={variante} disabled={pending} aria-busy={pending || undefined}>{pending ? t('cta.enviando') : etiqueta}</Boton>;
 }
 
 /**
@@ -98,24 +84,18 @@ export function FormaEscribirRegla({ accion, ejemplos }: {
   const [texto, setTexto] = useState('');
 
   return (
-    <form action={despachar} className="rv-reglas__forma">
-      <CampoTextarea id="regla-texto" name="texto" required maxLength={400} rows={3}
-        etiqueta={tr('reglas.forma.deQueQuieresQue')}
-        value={texto} onChange={(e) => setTexto(e.target.value)}
-        placeholder={tr('reglas.forma.avisameSiUnGasto')}
-        ayuda={tr('reglas.forma.escribeloComoSeLo')} />
-
-      <div className="rv-reglas__ejemplos">
-        {ejemplos.map((e) => (
-          <Boton key={e} type="button" variante="secondary" onClick={() => setTexto(e)}>
-            {e}
-          </Boton>
-        ))}
+    <form action={despachar}>
+      <div className="fld">
+        <label htmlFor="regla-texto">{tr('reglas.forma.deQueQuieresQue')}</label>
+        <textarea className="txt" id="regla-texto" name="texto" required maxLength={400} rows={3} aria-describedby="regla-ayuda"
+          value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={tr('reglas.forma.avisameSiUnGasto')} />
+        <span className="muted sm" id="regla-ayuda">{tr('reglas.forma.escribeloComoSeLo')}</span>
       </div>
-
-      {estado && !estado.ok && <AvisoError estado={estado} />}
-      {estado?.ok && <AvisoOk mensaje={estado.mensaje} />}
-      <BotonEnvio etiqueta={tr('reglas.forma.interpretar')} ocupado="Interpretando…" icono={Sparkles} />
+      <div className="row cta-ejemplos">
+        {ejemplos.map((e) => <ChipBoton key={e} onClick={() => setTexto(e)}>{e}</ChipBoton>)}
+      </div>
+      <BotonEnvio etiqueta={tr('reglas.forma.interpretar')} variante="p" />
+      <Resultado estado={estado} />
     </form>
   );
 }
@@ -137,83 +117,61 @@ export function FormaElegirAMano({ accion, plantillas }: {
   if (!plantilla) return null;
 
   return (
-    <form action={despachar} className="rv-reglas__forma">
-      <CampoSelect id="regla-plantilla" name="plantilla" etiqueta={tr('reglas.forma.vigilancia')} value={elegida}
-        onChange={(e) => setElegida(e.target.value)} ayuda={plantilla.queVigila}>
-        {plantillas.map((p) => (
-          <option key={p.id} value={p.id}>{p.titulo}</option>
-        ))}
-      </CampoSelect>
-
-      <div className="rv-forma__rejilla">
+    <form action={despachar}>
+      <div className="fld">
+        <label htmlFor="regla-plantilla">{tr('reglas.forma.vigilancia')}</label>
+        <select className="sel" id="regla-plantilla" name="plantilla" value={elegida} onChange={(e) => setElegida(e.target.value)} aria-describedby="regla-que">
+          {plantillas.map((p) => <option key={p.id} value={p.id}>{p.titulo}</option>)}
+        </select>
+        <span className="muted sm" id="regla-que">{plantilla.queVigila}</span>
+      </div>
+      <div className="frow">
         {plantilla.campos.map((c) => (
-          c.tipo === 'opcion' ? (
-            <CampoSelect key={c.nombre} id={`p-${c.nombre}`} name={`p_${c.nombre}`}
-              etiqueta={`${c.etiqueta}${c.sufijo ? ` (${c.sufijo})` : ''}`}>
-              {(c.opciones ?? []).map((o) => (
-                <option key={o.valor} value={o.valor}>{o.rotulo}</option>
-              ))}
-            </CampoSelect>
-          ) : (
-            <CampoTexto key={c.nombre} id={`p-${c.nombre}`} name={`p_${c.nombre}`} tipo="number" step="any" min="0" required
-              etiqueta={`${c.etiqueta}${c.sufijo ? ` (${c.sufijo})` : ''}`} />
-          )
+          <div className="fld" key={c.nombre}>
+            <label htmlFor={`p-${c.nombre}`}>{`${c.etiqueta}${c.sufijo ? ` (${c.sufijo})` : ''}`}</label>
+            {c.tipo === 'opcion' ? (
+              <select className="sel" id={`p-${c.nombre}`} name={`p_${c.nombre}`}>
+                {(c.opciones ?? []).map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
+              </select>
+            ) : <input className="inp" id={`p-${c.nombre}`} name={`p_${c.nombre}`} type="number" step="any" min="0" required />}
+          </div>
         ))}
       </div>
-
-      {estado && !estado.ok && <AvisoError estado={estado} />}
-      {estado?.ok && <AvisoOk mensaje={estado.mensaje} />}
-      <BotonEnvio etiqueta={tr('reglas.forma.prepararLaRegla')} ocupado="Preparando…" tono="suave" icono={ShieldQuestion} />
+      <BotonEnvio etiqueta={tr('reglas.forma.prepararLaRegla')} />
+      <Resultado estado={estado} />
     </form>
   );
 }
 
-/** Un botón que manda un id. La confirmación, la pausa, el descarte y el
- *  borrado son todos esta forma con otra etiqueta. */
-export function BotonDeRegla({ accion, id, etiqueta, ocupado, tono = 'suave' }: {
-  accion: AccionForma; id: string; etiqueta: string; ocupado: string;
-  tono?: 'marca' | 'suave' | 'malo';
-}) {
+/** Un botón que manda un id: confirmar, pausar y reanudar son esta forma con otra etiqueta. */
+export function BotonDeRegla({ accion, id, etiqueta, variante = 's' }: { accion: AccionForma; id: string; etiqueta: string; variante?: 'p' | 's' }) {
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <div className="rv-reglas__avisos">
-      <form action={despachar}>
-        <input type="hidden" name="id" value={id} />
-        <BotonEnvio etiqueta={etiqueta} ocupado={ocupado} tono={tono} />
-      </form>
-      {estado && !estado.ok && (
-        <p className="rv-reglas__error" role="alert">{estado.error}</p>
-      )}
-    </div>
+    <form action={despachar}>
+      <input type="hidden" name="id" value={id} />
+      <BotonEnvio etiqueta={etiqueta} variante={variante} />
+      {estado && !estado.ok ? <Resultado estado={estado} /> : null}
+    </form>
   );
 }
 
-/**
- * Borrar una regla, con el diálogo de confirmación ÚNICO del panel (W2): dice lo
- * que se pierde —la regla y la memoria de lo que ya avisó— antes de confirmar.
- */
+/** Borrar una regla con el diálogo de confirmación único del panel: dice lo que se pierde (la regla y la memoria de lo que ya avisó). */
 export function BorrarRegla({ accion, id }: { accion: AccionForma; id: string }) {
   const { t: tr } = useT('dinero', dinero);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-reglas__avisos">
+    <form action={despachar}>
       <input type="hidden" name="id" value={id} />
-      <BotonConfirmar
-        etiqueta={tr('reglas.forma.borrar')} tono="peligro" etiquetaConfirmar={tr('reglas.forma.siBorrarla')}
-        titulo={tr('reglas.forma.borrarEstaRegla')}
-        descripcion={tr('reglas.forma.seVaLaRegla')}
-        className={clasesBoton('danger-soft', 'sm')}
-      />
-      {estado && !estado.ok && <AvisoError estado={estado} />}
+      <BotonConfirmar etiqueta={tr('reglas.forma.borrar')} tono="peligro" etiquetaConfirmar={tr('reglas.forma.siBorrarla')}
+        titulo={tr('reglas.forma.borrarEstaRegla')} descripcion={tr('reglas.forma.seVaLaRegla')} className="btn btn-g" />
+      {estado && !estado.ok ? <Resultado estado={estado} /> : null}
     </form>
   );
 }
 
-
 /**
- * El límite de frecuencia de UNA regla (0520): cuántos avisos como máximo en 24 h
- * y cuántas horas de separación entre dos avisos. Lo que se pospone no se pierde:
- * sale agrupado en el siguiente aviso permitido.
+ * El límite de frecuencia de UNA regla (0520): cuántos avisos como máximo en 24 h y cuántas horas de separación entre dos avisos. Lo que se
+ * pospone no se pierde: sale agrupado en el siguiente aviso permitido.
  */
 export function FormaFrecuencia({ accion, id, maxAvisosDia, minHorasEntreAvisos }: {
   accion: AccionForma; id: string; maxAvisosDia: number; minHorasEntreAvisos: number;
@@ -221,16 +179,16 @@ export function FormaFrecuencia({ accion, id, maxAvisosDia, minHorasEntreAvisos 
   const { t: tr } = useT('dinero', dinero);
   const [estado, despachar] = useActionState(accion, null);
   return (
-    <form action={despachar} className="rv-reglas__avisos">
+    <form action={despachar}>
       <input type="hidden" name="id" value={id} />
-      <div className="rv-reglas__frecuencia">
-        <CampoTexto tipo="number" name="maxAvisosDia" min={1} max={24} step={1} required
-          etiqueta={tr('reglas.forma.maximoDeAvisosEn')} defaultValue={maxAvisosDia} />
-        <CampoTexto tipo="number" name="minHorasEntreAvisos" min={0} max={168} step={1} required
-          etiqueta={tr('reglas.forma.horasEntreUnAviso')} defaultValue={minHorasEntreAvisos} />
-        <BotonEnvio etiqueta={tr('reglas.forma.guardarLimite')} ocupado="Guardando…" tono="suave" />
+      <div className="frow">
+        <div className="fld"><label htmlFor={`max-${id}`}>{tr('reglas.forma.maximoDeAvisosEn')}</label>
+          <input className="inp" id={`max-${id}`} type="number" name="maxAvisosDia" min={1} max={24} step={1} required defaultValue={maxAvisosDia} /></div>
+        <div className="fld"><label htmlFor={`min-${id}`}>{tr('reglas.forma.horasEntreUnAviso')}</label>
+          <input className="inp" id={`min-${id}`} type="number" name="minHorasEntreAvisos" min={0} max={168} step={1} required defaultValue={minHorasEntreAvisos} /></div>
       </div>
-      {estado && <AvisoResultado estado={estado.ok ? { ok: true, mensaje: estado.mensaje } : { ok: false, error: estado.error }} />}
+      <BotonEnvio etiqueta={tr('reglas.forma.guardarLimite')} />
+      <Resultado estado={estado} />
     </form>
   );
 }
