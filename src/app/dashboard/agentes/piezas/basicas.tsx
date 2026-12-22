@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import type { LucideIcon } from 'lucide-react';
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, Ref } from 'react';
-import { infoDe, type InfoClave } from '@/app/ui-proto/info';
+import type { InfoClave } from '@/app/ui-proto/info';
 import { leerResultado, type ResultadoUI } from '@/app/ui-proto/logica/resultado';
-import { BotonReintentar, TextoAg } from './cliente';
+import { BotonReintentar, ConAyuda, TextoAg } from './cliente';
 import { cx } from '@/app/ui-proto/logica/clases';
 import { numero } from '@/lib/formato';
 import { FilaKpi, Kpi, SinDato } from '@/app/ui-proto/piezas';
@@ -117,11 +117,10 @@ export function Tarjeta({ titulo, info, acciones, estado = 'ok', mensaje, detall
   sinRelleno?: boolean;
 }) {
   // La explicación del catálogo va en el `title` del encabezado: el prototipo no lleva ⓘ.
-  const ayuda = info ? infoDe(info) : null;
   return (
     <section className={cx('card', sinRelleno && estado === 'ok' && 'flush', 'ag-card')} id={id}>
       {/* sin-info: la explicación del catálogo va en el `title` del propio encabezado */}
-      <div className="card-h"><h3 title={ayuda ? `${ayuda.titulo}: ${ayuda.queEs}` : undefined}>{titulo}</h3>{acciones}</div>
+      <div className="card-h"><h3>{info ? <ConAyuda clave={info}>{titulo}</ConAyuda> : titulo}</h3>{acciones}</div>
       <div className="card-b">
         {estado === 'vacio' ? <EstadoVacio titulo={mensaje ?? titulo} icono={iconoVacio} accion={accionVacio}>{detalle}</EstadoVacio>
           : estado === 'error' ? <EstadoError reintentar={reintentar}>{mensaje}</EstadoError> : children}
@@ -161,9 +160,8 @@ export function TiraCifras({ items, etiqueta }: { items?: readonly PropsCifra[];
         {cuatro.map((c, i) => {
           const sin = c.valor === null || c.valor === undefined || c.valor === '—' || c.estado === 'vacio' || c.estado === 'error';
           const v = sin ? <SinDato /> : typeof c.valor === 'number' ? numero(c.valor) : c.valor;
-          const ayuda = c.info ? infoDe(c.info) : null;
           return <Kpi key={c.etiqueta} tono={i === 0 ? 'dark' : undefined} etiqueta={c.etiqueta} href={c.href}
-            valor={ayuda ? <span title={`${ayuda.titulo}: ${ayuda.queEs}`}>{v}</span> : v} sub={(sin ? c.mensaje : undefined) ?? c.nota} />;
+            valor={c.info ? <ConAyuda clave={c.info}>{v}</ConAyuda> : v} sub={(sin ? c.mensaje : undefined) ?? c.nota} />;
         })}
       </FilaKpi>
     </div>
@@ -235,8 +233,7 @@ export function TablaVacia({ etiqueta, titulos, titulo, children }: { etiqueta: 
 
 /** Un título suelto dentro de una pantalla; la explicación del catálogo va en su `title`. */
 export function TituloRecuadro({ info, children, nivel: H = 'h3', id }: { info?: InfoClave; children: ReactNode; nivel?: 'h2' | 'h3'; id?: string; className?: string }) {
-  const ayuda = info ? infoDe(info) : null;
-  return <H id={id} className="ag-titulo" title={ayuda ? `${ayuda.titulo}: ${ayuda.queEs}` : undefined}>{children}</H>;
+  return <H id={id} className="ag-titulo">{info ? <ConAyuda clave={info}>{children}</ConAyuda> : children}</H>;
 }
 /** Un control suelto de la barra de filtros con su rótulo. */
 export function FiltroCampo({ etiqueta, pista, children }: { etiqueta: string; pista?: string; children: ReactNode; className?: string }) {

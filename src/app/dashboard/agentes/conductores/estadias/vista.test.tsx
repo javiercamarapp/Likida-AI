@@ -77,11 +77,11 @@ describe('estadías en andén', () => {
   });
 
   it('una lectura truncada NO se presenta como el total', () => {
-    expect(pintar(filas, { truncada: true })).toContain('Lo que ves NO es el total');
+    expect(pintar(filas, { truncada: true })).toContain('Lo que ves no es el total');
   });
 
   it('el periodo se rotula por la hora de LLEGADA, en días de México', () => {
-    expect(pintar(filas)).toContain('Periodo por la hora del aviso de LLEGADA');
+    expect(pintar(filas)).toContain('Periodo por la hora del aviso de llegada');
   });
 
   it('la barra trae el rango y el patio elegidos puestos en sus controles, y «Limpiar» conserva el tenant', () => {

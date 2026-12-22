@@ -1,5 +1,6 @@
 'use client';
 
+import { useInfoTexto, type InfoClave } from '@/app/ui-proto/info';
 import { cloneElement, isValidElement, useActionState, useId, useState, useTransition } from 'react';
 import type { InputHTMLAttributes, ReactElement, ReactNode, Ref, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { useRouter } from 'next/navigation';
@@ -20,6 +21,12 @@ type PropsInput = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'children
 /** Un texto fijo de estas piezas en el idioma activo: lo usan las que se pintan en el servidor. */
 export function TextoAg({ k }: { k: 'reintentar' | 'aplicar' | 'limpiar' | 'anterior' | 'siguiente' | 'ver_mas' | 'sin_filas' | 'no_disponible' | 'no_es_cero' }) {
   return <>{useT('agentes', agentesEs).t(`ag.ui.${k}`)}</>;
+}
+
+/** La explicación del catálogo en el `title`, en el idioma del panel. */
+export function ConAyuda({ clave, children }: { clave: InfoClave; children: ReactNode }) {
+  const ayuda = useInfoTexto(clave);
+  return <span title={`${ayuda.titulo}: ${ayuda.queEs}`}>{children}</span>;
 }
 
 /** «Reintentar» desde el servidor: vuelve a pedir los datos de la página. */
