@@ -1,10 +1,11 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // LAS PANTALLAS YA REHECHAS con el sistema del prototipo (fuera de la envoltura ui-v2). Una ruta por línea, en orden alfabético: varias
 // personas agregan aquí a la vez. `*` es un segmento de identificador (uuid, folio, teléfono): solo empata con segmentos que traen un dígito,
-// así `/dashboard/*` es la ficha de una liquidación y nunca `/dashboard/viajes`. Al portar la última, esto y la envoltura se borran.
+// así `/dashboard/*` es la ficha de una liquidación y nunca `/dashboard/viajes`. `+` es un segmento cualquiera (el id de un agente es una palabra). Al portar la última, esto y la envoltura se borran.
 // ═══════════════════════════════════════════════════════════════════════════
 export const RUTAS_PROTO: readonly string[] = [
   '/admin/agentes',
+  '/admin/agentes/+/insumos',
   '/admin/aprobaciones',
   '/admin/back-office',
   '/admin/back-office/cierre',
@@ -34,8 +35,10 @@ export const RUTAS_PROTO: readonly string[] = [
   '/admin/mapa-prospectos/*',
   '/admin/mi-perfil',
   '/admin/notificaciones',
+  '/admin/qa/*',
   '/admin/salud-sistema',
   '/admin/soporte',
+  '/admin/tu-turno',
   '/admin/vendedores',
   '/dashboard',
   '/dashboard/*',
@@ -64,16 +67,18 @@ export const RUTAS_PROTO: readonly string[] = [
   '/dashboard/agentes/vigia/programa',
   '/dashboard/arco',
   '/dashboard/asistencia',
+  '/dashboard/chat',
   '/dashboard/carta-porte/borrador/*',
   '/dashboard/carta-porte/documentos/*',
-  '/dashboard/chat',
   '/dashboard/conexiones',
   '/dashboard/configuracion',
+  '/dashboard/conversaciones',
   '/dashboard/descarga-sat',
   '/dashboard/descarga-sat/bandeja',
   '/dashboard/despacho',
   '/dashboard/huerfanos',
   '/dashboard/legal',
+  '/dashboard/llaves-api',
   '/dashboard/mi-perfil',
   '/dashboard/notificaciones',
   '/dashboard/onboarding',
@@ -89,13 +94,16 @@ export const RUTAS_PROTO: readonly string[] = [
   '/dashboard/proximamente/vigia',
   '/dashboard/puesta-en-marcha',
   '/dashboard/reglas',
+  '/dashboard/sesiones-mcp',
   '/dashboard/soporte',
+  '/dashboard/suscripcion',
   '/dashboard/timbrado',
   '/dashboard/timbrado/*',
   '/dashboard/unidades',
   '/dashboard/usuarios',
   '/dashboard/viajes',
   '/dashboard/viajes-en-vivo',
+  '/dashboard/whatsapp',
 ];
 
 /** ¿Esta ruta ya usa el sistema del prototipo? */
@@ -104,8 +112,8 @@ export function esRutaProto(ruta: string, rutas: readonly string[] = RUTAS_PROTO
   const segmentos = limpia.split('/');
   return rutas.some((r) => {
     if (r === limpia) return true;
-    if (!r.includes('*')) return false;
+    if (!/[*+]/.test(r)) return false;
     const patron = r.split('/');
-    return patron.length === segmentos.length && patron.every((p, i) => (p === '*' ? /\d/.test(segmentos[i]) : p === segmentos[i]));
+    return patron.length === segmentos.length && patron.every((p, i) => (p === '*' ? /\d/.test(segmentos[i]) : p === '+' ? segmentos[i] !== '' : p === segmentos[i]));
   });
 }

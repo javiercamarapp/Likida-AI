@@ -5,13 +5,13 @@
 .vj .toolbar form{display:flex}
 .vj .toolbar .inp{min-width:260px}
 .vj .vj-op{color:var(--muted)}
-.vj .vj-sub{display:block;font-size:12.5px;color:var(--muted)}
+.vj .vj-sub{display:block;font-size:13px;color:var(--muted)}
 .vj .vj-acc{display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:nowrap}
 .vj .card.flush>.card-b>.tbl-w{border-radius:var(--radius)}
 .vj .card.flush>.card-h+.card-b{padding-top:10px}
 .vj .card.flush .card-b>.vj-pie,.vj .card.flush .card-b>.vj-nota{padding:0 18px 14px}
 .vj .card.flush .card-b>.vacio-box{margin:4px 18px 18px}
-.vj .vj-nota{font-size:12.5px;color:var(--muted);margin-top:10px}
+.vj .vj-nota{font-size:13px;color:var(--muted);margin-top:10px}
 .vj .vj-cola{display:flex;flex-direction:column}
 .vj .vj-item{padding:12px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .vj .vj-item:first-child{padding-top:0}

@@ -10,5 +10,6 @@ export const EXCEPCIONES: Record<string, Excepcion> = {
   'app/dashboard/marco/relanzar-recorrido.tsx': { razon: 'renglón del menú de la cuenta del marco (el mismo estilo que sus enlaces), no un botón de acción', R1: 1 },
   'app/dashboard/agentes/peajes/tabla-cobros.tsx': { razon: 'celda enfocable tipo texto (abre detalle lateral)', R1: 1 },
   'app/dashboard/agentes/carta-porte/tabla.tsx': { razon: 'celda enfocable tipo texto (abre detalle lateral)', R1: 1 },
+  'app/vendedor/tablero.tsx': { razon: 'celda enfocable tipo texto (abre detalle lateral)', R1: 1 },
   'app/dashboard/global-error.tsx': { razon: 'pantalla de error global: se pinta sin el chrome v2 ni su CSS' },
 };

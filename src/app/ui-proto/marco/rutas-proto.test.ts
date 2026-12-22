@@ -12,4 +12,10 @@ describe('esRutaProto', () => {
     expect(esRutaProto('/dashboard/viajes', rutas)).toBe(false);
     expect(esRutaProto('/admin/flotas/9f62/extra', rutas)).toBe(false);
   });
+  it('`+` empata una palabra cualquiera en ese lugar (el id de un agente), sin tragarse otro segmento', () => {
+    const conMas = ['/admin/agentes/+/insumos'];
+    expect(esRutaProto('/admin/agentes/control_costos/insumos', conMas)).toBe(true);
+    expect(esRutaProto('/admin/agentes/insumos', conMas)).toBe(false);
+    expect(esRutaProto('/admin/agentes/a/b/insumos', conMas)).toBe(false);
+  });
 });
