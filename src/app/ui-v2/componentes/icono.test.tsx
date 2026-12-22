@@ -1,7 +1,7 @@
 import { Info } from 'lucide-react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Icono } from './index';
+import { Icono } from './icono';
 
 describe('Icono', () => {
   it('fija trazo 1.75 y 16 px por omisión, decorativo', () => {

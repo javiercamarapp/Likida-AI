@@ -127,23 +127,6 @@ describe('controles finos · reglas de las primitivas (K1-1)', () => {
     expect(comp).toMatch(/\.rv-btn--suave \{[^}]*var\(--accion-cajon-bg\)[^}]*var\(--accion-cajon-borde\)[^}]*var\(--accion-cajon-fg\)/);
     expect(comp).toMatch(/\.rv-btn--suave:hover \{[^}]*var\(--accion-cajon-hover\)/);
   });
-  it('segmentado: pista blanca con borde claro; activo con el trío y solo el anillo de 1 px, SIN sombra de relieve', () => {
-    expect(piezas).toMatch(/\.rv-seg \{[^}]*background: var\(--surface\)[^}]*var\(--btn-borde-sec\)/);
-    const activo = /\.rv-seg__btn\[aria-checked="true"\] \{([^}]*)\}/.exec(piezas)?.[1] ?? '';
-    expect(activo).toContain('var(--seg-activo-bg)');
-    expect(activo).toContain('var(--seg-activo-fg)');
-    expect(activo.replace(/\s+/g, ' ').trim()).toMatch(/box-shadow: 0 0 0 1px var\(--seg-activo-borde\);$/);
-  });
-  it('chip y filtro activos leen --seg-activo-* (ya no --chip-activo-*)', () => {
-    expect(comp).not.toMatch(/\.rv-(?:chip|fl)[^{]*\{[^}]*--chip-activo/);
-    expect(comp).toMatch(/\.rv-chip\[aria-pressed="true"\][^{]*\{[^}]*var\(--seg-activo-bg\)/);
-    expect(comp).toMatch(/\.rv-fl\[data-activo\][^{]*\{[^}]*var\(--seg-activo-bg\)/);
-  });
-  it('barra de filtros de una línea de 32 px; chip de filtro en píldora; icono (i) de 14 px', () => {
-    expect(comp).toMatch(/\.rv-filtros \{[^}]*min-height: var\(--ctl-h, 32px\)[^}]*padding: 2px/);
-    expect(comp).toMatch(/\.rv-fl--chip \{[^}]*padding: 0 12px/);
-    expect(comp).toMatch(/\.rv-info svg \{[^}]*var\(--ico-sm, 14px\)/);
-  });
   it('ningún control del kit fija un borde de 2 px (excepciones técnicas: spinner y subrayado de pestaña)', () => {
     for (const h of [comp, piezas]) {
       for (const m of h.matchAll(/([^{}]*\.rv-(?:btn|fl|chip|seg|info)\b[^{}]*)\{([^}]*)\}/g)) {

@@ -29,7 +29,7 @@ describe('DESIGN.md v4', () => {
   });
   it('los archivos que cita existen', () => {
     for (const f of ['src/app/ui-v2/tokens.css', 'src/app/ui-v2/fonts.css', 'src/app/ui-v2/componentes/CATALOGO-L7.md', 'src/app/ui-v2/graficas']) {
-      expect(() => readFileSync(join(RAIZ, f).endsWith('graficas') ? join(RAIZ, 'src/app/ui-v2/graficas/index.ts') : join(RAIZ, f))).not.toThrow();
+      expect(() => readFileSync(join(RAIZ, f).endsWith('graficas') ? join(RAIZ, 'src/app/ui-v2/graficas/kind-badge.tsx') : join(RAIZ, f))).not.toThrow();
     }
   });
 });

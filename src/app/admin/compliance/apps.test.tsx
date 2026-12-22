@@ -43,7 +43,7 @@ vi.mock('@/lib/mcp/oauth', async (importar) => ({
   decidirCliente: dobles.decidirCliente,
 }));
 
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { FormaBo } from '../bo/campos';
 import { BloqueApps } from './bloque-apps';
 import { FormaRechazarCliente } from './forma-rechazar';

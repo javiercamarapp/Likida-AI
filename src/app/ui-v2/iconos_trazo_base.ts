@@ -1,12 +1,9 @@
 // Base del trinquete de iconos_trazo.test.ts: archivos con iconos de lucide en grosor distinto de 1.75, con su tope.
 // Solo puede BAJAR: al migrar un archivo a <Icono> (o a 1.75) se borra su línea. Un archivo nuevo no entra aquí.
 export const BASE_TRAZO_MEZCLADO: Record<string, number> = {
-  'app/ui-v2/componentes/forma.tsx': 2,
   'app/ui-proto/notificaciones.tsx': 1,
   'app/dashboard/aviso-rol.tsx': 1,
   'app/ui-v2/componentes/overlay.tsx': 1,
-  'app/ui-v2/datos/banda-cobertura.tsx': 1,
-  'app/ui-v2/datos/chips-filtro.tsx': 1,
   'app/ui-v2/movimiento/tour/globo.tsx': 1,
 };
 

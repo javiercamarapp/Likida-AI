@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 
 const dobles = vi.hoisted(() => ({
   requireSuperadmin: vi.fn(), paso: vi.fn(), anotar: vi.fn(), revalidar: vi.fn(), leerEntidad: vi.fn(), guardarEntidad: vi.fn(),

@@ -60,7 +60,7 @@ afterAll(async () => { await browser?.close(); });
 
 async function abrir(ancho = 1280, alto = 800): Promise<Page> {
   page = await browser!.newPage({ viewport: { width: ancho, height: alto }, reducedMotion: 'reduce' });
-  const css = ['tokens.css', 'movimiento.css', 'componentes.css', 'overlay.css'].map((f) => readFileSync(join(RAIZ, f), 'utf8')).join('\n');
+  const css = ['tokens.css', 'componentes.css', 'overlay.css'].map((f) => readFileSync(join(RAIZ, f), 'utf8')).join('\n');
   await page.setContent(`<!doctype html><html data-theme="light"><head><style>${css}</style></head><body><div id="raiz"></div><script>${bundle.replace(/<\/script>/g, '<\\/script>')}</script></body></html>`);
   await page.waitForSelector('#abre-d');
   return page;

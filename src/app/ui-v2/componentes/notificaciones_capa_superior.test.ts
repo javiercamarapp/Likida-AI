@@ -12,7 +12,7 @@ const ENTRADA = `
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Drawer } from '${join(RAIZ, 'componentes/overlay').replace(/\\/g, '/')}';
-import { ProveedorNotificaciones, useNotificar } from '${join(RAIZ, 'componentes/notificaciones').replace(/\\/g, '/')}';
+import { ProveedorNotificaciones, useNotificar } from '${join(RAIZ, '../ui-proto/notificaciones').replace(/\\/g, '/')}';
 function Botones() {
   const { notificar } = useNotificar();
   const [d, setD] = useState(false);
@@ -41,7 +41,7 @@ afterAll(async () => { await browser?.close(); });
 
 async function abrir(ancho = 1280): Promise<Page> {
   const p = await browser!.newPage({ viewport: { width: ancho, height: 800 }, reducedMotion: 'reduce' });
-  const css = ['tokens.css', 'movimiento.css', 'componentes.css', 'overlay.css'].map((f) => readFileSync(join(RAIZ, f), 'utf8')).join('\n');
+  const css = ['tokens.css', 'componentes.css', 'overlay.css'].map((f) => readFileSync(join(RAIZ, f), 'utf8')).join('\n');
   await p.setContent(`<!doctype html><html data-theme="light"><head><style>${css}</style></head><body><div id="raiz"></div><script>${bundle.replace(/<\/script>/g, '<\\/script>')}</script></body></html>`);
   await p.waitForSelector('#abre-d');
   return p;

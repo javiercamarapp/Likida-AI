@@ -2,9 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Inbox } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
-import { AvisoCompacto, CamposSistema, CampoArchivo, CampoFecha, CampoSelect, CampoTexto, CampoTextarea, Disclosure, EstadoVacio, Tarjeta } from './index';
+import { AvisoCompacto } from './aviso';
+import { CampoArchivo, CampoFecha, CampoSelect, CampoTexto, CampoTextarea } from './campos';
 
 const fuente = (f: string) => readFileSync(join(__dirname, f), 'utf8');
 const css = (f: string) => readFileSync(join(__dirname, '..', f), 'utf8');
@@ -57,50 +57,7 @@ describe('R9 · campos con estilo del sistema', () => {
   });
 });
 
-describe('R9 · estado vacío contenido', () => {
-  it('EstadoVacio contenido: marca data-contenido, icono decorativo, título, línea y acción; sin icono no pinta el hueco', () => {
-    const h = renderToStaticMarkup(<EstadoVacio contenido icono={Inbox} titulo="Nada sin repartir" accion={<a href="/x">Crear viaje</a>}>Los viajes sin operador caen aquí.</EstadoVacio>);
-    expect(h).toContain('data-contenido="true"');
-    expect(h).toContain('rv-vacio__icono');
-    expect(h).toContain('aria-hidden="true"');
-    expect(h).toContain('Nada sin repartir');
-    expect(h).toContain('Crear viaje');
-    expect(renderToStaticMarkup(<EstadoVacio titulo="Sin datos" />)).not.toContain('rv-vacio__icono');
-  });
-  it('Tarjeta contenida con vacío: el vacío va dentro de la tarjeta y la tarjeta no se estira (align-self: start)', () => {
-    const h = renderToStaticMarkup(<Tarjeta titulo="Por asignar" estado="vacio" contenida iconoVacio={Inbox} mensaje="Nada sin repartir" detalle="Aquí caen los viajes sin chofer." />);
-    expect(h).toContain('data-contenida="true"');
-    expect(h).toContain('data-contenido="true"');
-    expect(h.indexOf('rv-tarjeta__cuerpo')).toBeLessThan(h.indexOf('rv-vacio'));
-    const c = css('piezas.css');
-    expect(c).toMatch(/\.rv-tarjeta\[data-contenida\] \{ align-self: start; \}/);
-    const regla = c.match(/\.rv-vacio\[data-contenido\] \{([^}]*)\}/)![1];
-    expect(regla).toContain('max-height: 220px');
-    expect(regla).toContain('flex: 0 0 auto');
-  });
-});
-
-describe('R9 · Disclosure y AvisoCompacto', () => {
-  it('Disclosure: <details>/<summary> con chevron visible, resumen opcional y abierto opcional', () => {
-    const cerrado = renderToStaticMarkup(<Disclosure titulo="Mercancías" resumen="2 partidas">contenido</Disclosure>);
-    expect(cerrado).toContain('<details');
-    expect(cerrado).not.toContain('open=""');
-    expect(cerrado).toContain('<summary');
-    expect(cerrado).toContain('rv-disc__chev');
-    expect(cerrado).toContain('<svg');
-    expect(cerrado).toContain('2 partidas');
-    expect(renderToStaticMarkup(<Disclosure titulo="A" abierto>x</Disclosure>)).toContain('open=""');
-  });
-  it('Disclosure (CSS): el resumen cede ante el título (shrink + elipsis) y en móvil pasa debajo; ya no es flex:none', () => {
-    const p = css('piezas.css');
-    const resumen = p.match(/\.rv-disc__resumen \{[^}]*\}/)![0];
-    expect(resumen).not.toMatch(/flex:\s*none/);
-    expect(resumen).toMatch(/text-overflow:\s*ellipsis/);
-    expect(resumen).toMatch(/min-width:\s*0/);
-    expect(p.match(/\.rv-disc__titulo \{[^}]*\}/)![0]).toMatch(/min-width:\s*min-content/);
-    const movil = p.slice(p.indexOf('@media (max-width: 767.98px)', p.indexOf('.rv-disc__cab { min-height: 44px')));
-    expect(movil.slice(0, 700)).toMatch(/\.rv-disc__resumen \{[^}]*grid-column:\s*1 \/ -1/);
-  });
+describe('R9 · AvisoCompacto', () => {
   it('AvisoCompacto: resumen recortado a 2 líneas por CSS y «Ver más» en <details> solo si hay detalle', () => {
     const h = renderToStaticMarkup(<AvisoCompacto tono="warn" resumen="Resumen corto" mas={<p>Detalle legal completo</p>} />);
     expect(h).toContain('rv-aviso--compacto');
@@ -114,10 +71,7 @@ describe('R9 · Disclosure y AvisoCompacto', () => {
 
 describe('R9 · las piezas nuevas no cruzan funciones servidor → cliente', () => {
   // Una función (o un componente) como prop de un componente de servidor hacia uno 'use client' tumbó producción una vez. Los
-  // componentes de cliente de la ronda (campos.tsx) solo declaran props serializables; los demás ni siquiera son de cliente.
-  it('disclosure, aviso, estado-vacio y tarjeta NO son de cliente (se pintan desde el servidor sin frontera)', () => {
-    for (const f of ['disclosure.tsx', 'aviso.tsx', 'estado-vacio.tsx', 'tarjeta.tsx']) expect(fuente(f), f).not.toMatch(/^['"]use client['"]/m);
-  });
+  // campos de cliente solo declaran props serializables.
   it('los campos de cliente nuevos no piden funciones ni componentes por props (solo onChange del propio input, que ya existía)', () => {
     const src = fuente('campos.tsx');
     const bloque = src.slice(src.indexOf('interface PropsCampoBase'));
@@ -126,17 +80,5 @@ describe('R9 · las piezas nuevas no cruzan funciones servidor → cliente', () 
       expect(tipo, `${nombre}: ${tipo}`).not.toMatch(/=>|ComponentType|ElementType|LucideIcon|Function/);
     }
     expect(src).not.toMatch(/icono\??: LucideIcon/);
-  });
-});
-
-describe('R9b · CamposSistema', () => {
-  it('pinta valores de solo lectura en un <dl> sin controles de entrada, con nota opcional', () => {
-    const h = renderToStaticMarkup(<CamposSistema etiqueta="Topes" campos={[{ etiqueta: 'Tope diario', valor: '$750', nota: 'LISR' }, { etiqueta: 'Peaje', valor: '50%' }]} />);
-    expect(h).toContain('<dl');
-    expect(h).toContain('aria-label="Topes"');
-    expect(h).toContain('rv-sis__valor');
-    expect(h).toContain('LISR');
-    expect(h).not.toContain('<input');
-    expect(h.match(/rv-sis__nota/g)?.length).toBe(1);
   });
 });

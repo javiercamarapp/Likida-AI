@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Aviso, Boton, BotonEnlace, Chip, EncabezadoPagina } from './index';
+import { Aviso } from './aviso';
+import { Boton, BotonEnlace } from './boton';
+import { Chip } from './chip';
 
 describe('Boton / BotonEnlace', () => {
   it('renderiza <button> real con el mismo texto y type=button por defecto', () => {
@@ -39,7 +41,7 @@ describe('Boton / BotonEnlace', () => {
   });
 });
 
-describe('Chip / Aviso / Encabezado', () => {
+describe('Chip / Aviso', () => {
   it('Chip de categoría lleva punto y texto', () => {
     const html = renderToStaticMarkup(<Chip categoria={3}>Peajes</Chip>);
     expect(html).toContain('data-categoria="3"');
@@ -51,12 +53,5 @@ describe('Chip / Aviso / Encabezado', () => {
     expect(info).toContain('role="status"');
     expect(info).toContain('<svg');
     expect(info).toContain('Detalle');
-  });
-  it('EncabezadoPagina: un solo h1, descripción y acciones opcionales', () => {
-    const html = renderToStaticMarkup(<EncabezadoPagina area="Agente 1" titulo="Liquidación" apoyo="Desglose" acciones={<Boton>Nuevo</Boton>} />);
-    expect(html.match(/<h1/g)).toHaveLength(1);
-    expect(html).toContain('Agente 1');
-    expect(html).toContain('Nuevo');
-    expect(renderToStaticMarkup(<EncabezadoPagina titulo="A" />)).not.toContain('rv-encabezado__acciones');
   });
 });

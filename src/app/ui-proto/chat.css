@@ -435,7 +435,9 @@ summary.btn.rv-chat__resumen::marker { content: ""; }
   html:has(.rv-chat-pagina) body { height: auto; overflow: hidden auto; overscroll-behavior: auto; }
   .sk-app .sk-col:has(.rv-chat-pagina) { height: auto; min-height: calc(100dvh - var(--teclado, 0px)); }
   .rv-chat-pagina { height: auto; }
-  .rv-chat-pagina .rv-chat { --lienzo: 480px; }
+  .rv-chat-pagina .rv-chat {
+    --lienzo: 480px;
+  }
   /* Base fija en `flex`: el alto no depende de cuánto mide la conversación, así el hilo sigue desplazándose por dentro. */
   .rv-chat-pagina .rv-chat__agente { flex: 1 0 var(--lienzo); min-height: var(--lienzo); }
   html[data-teclado="abierto"] .rv-chat-pagina .rv-chat { --lienzo: clamp(240px, calc(100dvh - var(--teclado, 0px) - 80px), 480px); }

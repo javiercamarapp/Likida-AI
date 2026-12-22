@@ -43,7 +43,7 @@ describe('paleta de MARCA de Likida: naranja ladrillo, azul marino y crema (deci
     // 21-dic-2026: el naranja ladrillo (vivía solo en la serie 2) y el marino salieron de tokens.css: las series son grises.
     for (const h of ['c2410c', 'fb923c', '2a3f5f', '9db8e0']) expect(tokens, h).not.toContain(`#${h}`);
     const dir = new URL('../../ui-v2/', import.meta.url);
-    const archivos = ['tokens.css', 'componentes.css', 'overlay.css', 'paginas.css', 'paginas-dominio.css', 'graficas.css', 'movimiento.css'];
+    const archivos = ['tokens.css', 'componentes.css', 'overlay.css', 'piezas.css', 'graficas.css', 'onboarding.css'];
     const intrusos: string[] = [];
     for (const a of archivos) {
       const css = readFileSync(fileURLToPath(new URL(a, dir)), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');

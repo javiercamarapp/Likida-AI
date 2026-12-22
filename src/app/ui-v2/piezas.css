@@ -74,113 +74,6 @@
 @media (max-width: 819px) { [data-ui="v2"] .rv-archivo__boton { min-height: 44px; } }
 @media (forced-colors: active) { [data-ui="v2"] .rv-archivo__boton { forced-color-adjust: auto; border: 1px solid ButtonText; } }
 
-/* ── Disclosure: bloque plegable con chevron visible (<details> nativo: teclado y lectores gratis, sin JavaScript) ──────────── */
-[data-ui="v2"] .rv-disc { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-[data-ui="v2"] .rv-disc + .rv-disc { margin-top: 8px; }
-[data-ui="v2"] .rv-disc__cab { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; list-style: none; cursor: pointer; font-size: var(--t-body); font-weight: 600; color: var(--ink); border-radius: 12px; }
-[data-ui="v2"] .rv-disc__cab::-webkit-details-marker { display: none; }
-[data-ui="v2"] .rv-disc__cab:hover { background: var(--ui-soft); }
-[data-ui="v2"] .rv-disc__cab:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-/* El título manda: nunca se aplasta por debajo de su palabra más larga; el resumen cede primero y se recorta con elipsis. */
-[data-ui="v2"] .rv-disc__titulo { flex: 1 1 auto; min-width: min-content; }
-[data-ui="v2"] .rv-disc__resumen { flex: 0 10 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); font-weight: 400; color: var(--muted); }
-[data-ui="v2"] .rv-disc__chev { flex: none; color: var(--ink2); }
-[data-ui="v2"] .rv-disc[open] > .rv-disc__cab { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom: 1px solid var(--line); }
-[data-ui="v2"] .rv-disc[open] > .rv-disc__cab .rv-disc__chev { transform: rotate(180deg); }
-[data-ui="v2"] .rv-disc__cuerpo { padding: 14px; min-width: 0; }
-@media (prefers-reduced-motion: no-preference) { [data-ui="v2"] .rv-disc__chev { transition: transform var(--ui-fast) ease; } }
-@media (max-width: 819px) { [data-ui="v2"] .rv-disc__cab { min-height: 44px; } }
-/* Móvil: el resumen pasa DEBAJO del título (ancho completo, una línea con elipsis); el chevron queda junto al título. */
-@media (max-width: 767.98px) {
-  [data-ui="v2"] .rv-disc__cab { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; padding-block: 6px; }
-  [data-ui="v2"] .rv-disc__titulo { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
-  [data-ui="v2"] .rv-disc__chev { grid-column: 2; grid-row: 1; }
-  [data-ui="v2"] .rv-disc__resumen { grid-column: 1 / -1; grid-row: 2; max-width: 100%; }
-}
-
-/* ── SegmentedControl (Vexa .segmented): pista suave + borde, activo blanco con anillo ──────────────────────────────── */
-[data-ui="v2"] .rv-seg { display: inline-flex; width: fit-content; max-width: 100%; padding: 2px; gap: 2px; overflow-x: auto; background: var(--surface); border: var(--borde-w, 1px) solid var(--btn-borde-sec); border-radius: 999px; }
-[data-ui="v2"] .rv-seg__btn { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 1px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--ink2); font-size: var(--t-small); font-weight: 500; line-height: 1.3; font-family: var(--font-sans-ui, inherit); white-space: nowrap; cursor: pointer; }
-[data-ui="v2"] .rv-seg[data-tam="sm"] .rv-seg__btn { padding: 1px 10px; }
-[data-ui="v2"] .rv-seg__btn[aria-checked="true"] { background: var(--seg-activo-bg); color: var(--seg-activo-fg); box-shadow: 0 0 0 1px var(--seg-activo-borde); }
-[data-ui="v2"] .rv-seg__btn[aria-checked="false"]:hover:not(:disabled) { background: var(--ui-soft); color: var(--ink); }
-[data-ui="v2"] .rv-seg__btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-[data-ui="v2"] .rv-seg__btn:disabled { color: var(--muted); border: 1px solid var(--line2); cursor: not-allowed; }
-[data-ui="v2"] .rv-seg__conteo { font-size: var(--t-small); font-weight: 500; font-family: var(--font-sans-ui, inherit); color: var(--muted); }
-/* Móvil: botones de 44 px de alto (zona táctil). */
-@media (max-width: 819px) {
-  [data-ui="v2"] .rv-seg { padding: 1px; }
-  [data-ui="v2"] .rv-seg__btn { min-height: 44px; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  [data-ui="v2"] .rv-seg__btn { transition: background-color var(--ui-fast) ease, color var(--ui-fast) ease; }
-}
-@media (forced-colors: active) {
-  [data-ui="v2"] .rv-seg__btn[aria-checked="true"] { border: 2px solid Highlight; forced-color-adjust: none; background: Canvas; color: CanvasText; }
-}
-
-/* ── Pestañas de sección (Vexa pc-tabs): 36 px, 13/500, activa 600 con subrayado de 2 px en tinta ───────────────────── */
-[data-ui="v2"] .rv-tabs { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
-[data-ui="v2"] .rv-tabs::-webkit-scrollbar { display: none; }
-[data-ui="v2"] .rv-tabs__tab { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 36px; margin-bottom: -1px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: var(--t-body); font-weight: 500; line-height: 1.25; font-family: var(--font-sans-ui, inherit); text-decoration: none; white-space: nowrap; cursor: pointer; }
-[data-ui="v2"] .rv-tabs__tab:hover { color: var(--ink); }
-[data-ui="v2"] .rv-tabs__tab[aria-selected="true"],
-[data-ui="v2"] .rv-tabs__tab[aria-current="page"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
-[data-ui="v2"] .rv-tabs__tab:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 8px; }
-[data-ui="v2"] .rv-tabs__conteo { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--canvas); color: var(--ink); font-size: var(--t-small); font-weight: 600; line-height: 1; font-family: var(--font-sans-ui, inherit); font-variant-numeric: tabular-nums; }
-/* Neutro por omisión (parece contador, no alerta); burdeos solo con `atencion` y un conteo > 0. */
-[data-ui="v2"] .rv-tabs__conteo[data-atencion] { background: var(--soft-6, var(--canvas)); color: var(--ink-6, var(--ink)); }
-[data-ui="v2"] .rv-tabs__conteo[data-cero] { color: var(--muted); }
-@media (max-width: 819px) { [data-ui="v2"] .rv-tabs__tab { height: 44px; } } /* zona táctil de 44 en móvil */
-[data-ui="v2"] .rv-tabs__panel { padding-top: 16px; }
-[data-ui="v2"] .rv-tabs__panel[hidden] { display: none; }
-[data-ui="v2"] .rv-tabs__panel:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-@media (forced-colors: active) {
-  [data-ui="v2"] .rv-tabs__tab[aria-selected="true"], [data-ui="v2"] .rv-tabs__tab[aria-current="page"] { border-bottom-color: Highlight; forced-color-adjust: none; color: CanvasText; }
-}
-
-/* ── StatusChip (Vexa .status-chip): punto 6 px + texto, 22 px, 12/600, tinte por tono ──────────────────────────────── */
-/* Insignia de estado (pulido 21-dic-2026): SIN relleno de color. Punto con el tono + texto gris oscuro; el texto siempre dice el estado. */
-[data-ui="v2"] .rv-estado { display: inline-flex; align-items: center; gap: 6px; height: 22px; max-width: 100%; padding: 0; border-radius: 0; background: transparent; color: var(--ink2); font-size: var(--t-small); font-weight: 600; line-height: 1; font-family: var(--font-sans-ui, inherit); white-space: nowrap; }
-[data-ui="v2"] .rv-estado__punto { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
-[data-ui="v2"] .rv-estado[data-tono="ok"] .rv-estado__punto { background: var(--ok); }
-[data-ui="v2"] .rv-estado[data-tono="warn"] .rv-estado__punto { background: var(--warn); }
-[data-ui="v2"] .rv-estado[data-tono="bad"] .rv-estado__punto { background: var(--bad); }
-[data-ui="v2"] .rv-estado[data-tono="info"] .rv-estado__punto { background: var(--ink2); }
-[data-ui="v2"] .rv-estado[data-tono="muted"] { color: var(--muted); }
-[data-ui="v2"] .rv-estado[data-tono="muted"] .rv-estado__punto { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
-@media (forced-colors: active) { [data-ui="v2"] .rv-estado { border: 1px solid CanvasText; } [data-ui="v2"] .rv-estado__punto { forced-color-adjust: none; background: CanvasText; } }
-
-/* ── Tabla base: región con scroll y foco; la cabecera pegajosa y las filas de 40 las dan `.card table` (componentes.css) ── */
-[data-ui="v2"] .rv-tb { overflow: hidden; padding: 0; }
-[data-ui="v2"] .rv-tb__region { overflow: auto; scrollbar-width: thin; }
-[data-ui="v2"] .rv-tb__region[data-alto="max"] { max-height: min(62dvh, 640px); }
-[data-ui="v2"] .rv-tb__region:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-[data-ui="v2"] .rv-tb table tbody th { height: 40px; padding: 0 12px; border-bottom: 1px solid var(--line); font-size: var(--t-body); font-weight: 500; text-align: left; vertical-align: middle; }
-[data-ui="v2"] .rv-tb table[data-densa] tbody th { height: 32px; }
-[data-ui="v2"] .rv-tb table tbody tr:last-child th { border-bottom: 0; }
-[data-ui="v2"] .rv-tb table tbody tr:hover { background: var(--canvas); }
-@media (max-width: 819px) {
-  [data-ui="v2"] .rv-tb table[data-tarjeta] tbody th { display: flex; justify-content: space-between; gap: 8px; height: auto; padding: 0; border: 0; }
-}
-
-/* ── Cajón ⓘ (R8, estilo Rovaq): bloques `rv-ov-bloque` dentro del cuerpo del Drawer. Cada selector cuelga de `.rv-ov__cuerpo` (ajuste de contexto:
-   el motor del overlay sigue siendo overlay.css). Contenido: componentes/info-contenido.tsx. ── */
-[data-ui="v2"] .rv-ov__cuerpo .rv-ov-info { display: grid; gap: 8px; }
-[data-ui="v2"] .rv-ov__cuerpo .rv-ov-bloque { box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-[data-ui="v2"] .rv-ov__cuerpo .rv-ov-bloque__tit { margin: 0 0 6px; font-size: 12px; line-height: 1.3; font-weight: 600; color: var(--ink); }
-[data-ui="v2"] .rv-ov__cuerpo .rv-ov-bloque__txt { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink2); text-wrap: pretty; }
-/* «Cómo se calcula»: el texto va en un recuadro gris dentro del bloque. */
-[data-ui="v2"] .rv-ov__cuerpo .rv-ov-calculo { margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--canvas); font-size: 13px; line-height: 1.5; color: var(--ink2); text-wrap: pretty; }
-/* Pares clave/valor: clave 12/500 muted a la izquierda (96 px), valor 13 a la derecha. */
-[data-ui="v2"] .rv-ov__cuerpo .rv-ov-kv { display: grid; gap: 8px; margin: 0; }
-[data-ui="v2"] .rv-ov__cuerpo .rv-ov-kv__fila { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: baseline; }
-[data-ui="v2"] .rv-ov__cuerpo .rv-ov-kv dt { margin: 0; font-size: 12px; font-weight: 500; color: var(--muted); }
-[data-ui="v2"] .rv-ov__cuerpo .rv-ov-kv dd { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
-[data-ui="v2"] .rv-ov__cuerpo .rv-ov-lista { display: grid; gap: 4px; margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45; color: var(--ink2); }
-[data-ui="v2"] .rv-ov__cuerpo .rv-ov-bloque--sello { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-[data-ui="v2"] .rv-ov__cuerpo .rv-ov-bloque--sello .rv-ov-bloque__tit { margin: 0; }
-
 /* ── Marcas de integración y chip de fuente (R8): componentes/marca-integracion.tsx. El color de cada logo vive en su <path fill>
    (marca-integracion.data.ts); aquí solo el tamaño, el modo oscuro y el chip. ── */
 [data-ui="v2"] .rv-marcaint { display: inline-block; flex: none; vertical-align: middle; }
@@ -202,20 +95,6 @@
 @media (max-width: 819px) { [data-ui="v2"] .rv-chipfuente { min-height: 44px; } }
 @media (forced-colors: active) { [data-ui="v2"] .rv-chipfuente:has(.rv-chipfuente__in:checked) { border-color: Highlight; } }
 
-/* ── Estado vacío contenido y tarjeta contenida: no se estiran a la altura del vecino de la rejilla ───────────────────── */
-[data-ui="v2"] .rv-vacio__icono { display: none; color: var(--muted); }
-[data-ui="v2"] .rv-vacio[data-contenido] { flex: 0 0 auto; align-self: stretch; max-height: 220px; overflow: hidden; padding: 6px 0; gap: 2px 8px; border: 0; border-radius: 0; background: transparent; }
-[data-ui="v2"] .rv-vacio[data-contenido] .rv-vacio__accion { margin-top: 6px; }
-[data-ui="v2"] .rv-tarjeta[data-contenida] { align-self: start; }
-[data-ui="v2"] .rv-res__fila > .rv-tarjeta[data-contenida] > .rv-tarjeta__cuerpo > .rv-vacio[data-contenido] { flex: 0 0 auto; }
-
-/* ── Campos del sistema: valores de solo lectura (fijados por la ley o calculados), rejilla compacta sin cajas de entrada ───── */
-[data-ui="v2"] .rv-sis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 0; min-width: 0; }
-[data-ui="v2"] .rv-sis__campo { display: grid; gap: 2px; align-content: start; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
-[data-ui="v2"] .rv-sis__etq { margin: 0; font-size: var(--t-small); font-weight: 500; color: var(--muted); }
-[data-ui="v2"] .rv-sis__valor { margin: 0; font-size: var(--t-body); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-[data-ui="v2"] .rv-sis__nota { margin: 0; font-size: 11px; line-height: 1.4; color: var(--muted); }
-
 /* ── AvisoCompacto: 2 líneas del resumen + «Ver más» en <details> ──────────────────────────────────────────────────────── */
 [data-ui="v2"] .rv-aviso--compacto { align-items: flex-start; }
 [data-ui="v2"] .rv-aviso__compacto { flex: 1 1 auto; min-width: 0; }
@@ -227,27 +106,6 @@
 [data-ui="v2"] .rv-aviso__mas-cuerpo { display: grid; gap: 6px; line-height: 1.45; }
 [data-ui="v2"] .rv-aviso__mas-cuerpo p { margin: 0; }
 
-/* ── Formulario compacto de pantalla (Nuevo viaje y hermanos): rejilla de campos del sistema, 12 px entre campos ────────── */
-[data-ui="v2"] .rv-forma { display: grid; gap: 12px; min-width: 0; }
-[data-ui="v2"] .rv-forma__rejilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
-[data-ui="v2"] .rv-forma__ingreso { display: grid; gap: 10px; min-inline-size: 0; margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); }
-[data-ui="v2"] .rv-forma__leyenda { padding: 0; font: var(--t-etq); color: var(--ink2); }
-@media (max-width: 640px) { [data-ui="v2"] .rv-forma__rejilla { grid-template-columns: minmax(0, 1fr); } }
-[data-ui="v2"] .rv-forma__fila { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
-[data-ui="v2"] .rv-forma__crece { flex: 1 1 auto; min-width: 0; }
-
-/* Disclosure en línea (dentro de una tarjeta): sin marco, el texto y el chevron pegados a la izquierda */
-[data-ui="v2"] .rv-disc--linea { border: 0; border-radius: 0; background: transparent; }
-[data-ui="v2"] .rv-disc--linea + .rv-disc--linea { margin-top: 4px; }
-[data-ui="v2"] .rv-disc--linea > .rv-disc__cab { width: fit-content; max-width: 100%; min-height: 32px; padding: 0 8px 0 0; border-radius: 8px; font-size: var(--t-small); }
-[data-ui="v2"] .rv-disc--linea > .rv-disc__cab:hover { background: transparent; text-decoration: underline; text-underline-offset: 2px; }
-[data-ui="v2"] .rv-disc--linea .rv-disc__titulo { flex: none; display: inline-flex; align-items: center; gap: 6px; }
-[data-ui="v2"] .rv-disc--linea[open] > .rv-disc__cab { border-bottom: 0; border-radius: 8px; }
-[data-ui="v2"] .rv-disc--linea > .rv-disc__cuerpo { padding: 10px 0 0; }
-
 /* Controles de barra de herramientas: un <summary> con aspecto de botón mide lo mismo que un filtro (32), no más */
 [data-ui="v2"] summary.rv-btn { box-sizing: border-box; min-height: var(--ctl-h, 32px); }
 @media (max-width: 819px) { [data-ui="v2"] summary.rv-btn { min-height: 44px; } }
-
-/* Pila vertical con el ritmo del sistema: para los grupos de tarjetas que no cuelgan directamente de `.rv-marco` (pestañas de una ficha). */
-[data-ui="v2"] .rv-pila { display: flex; flex-direction: column; gap: var(--ui-rhythm); min-width: 0; }

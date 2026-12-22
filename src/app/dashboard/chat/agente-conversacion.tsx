@@ -40,7 +40,7 @@ const UMBRAL_FONDO_PX = 96;
  * (`perfiles.ts`), nunca en una copia de la interfaz.
  *
  * PROPS SERIALIZABLES: todo lo que cruza de un componente de servidor a este es dato (cadenas, listas, booleanos, `kpis`/`acred` ya
- * calculados) — NUNCA funciones (caída real de producción por eso; guarda: ui-v2/graficas/formato_frontera_guarda.test.ts). Los
+ * calculados) — NUNCA funciones (caída real de producción por eso; guarda: ui-proto/formato_frontera_guarda.test.ts). Los
  * adaptadores se importan AQUÍ, dentro del cliente.
  *
  * Una sola pantalla sin scroll de página en `variante="pagina"`; en `variante="panel"` (el lateral de 400 px del chrome de /admin) es

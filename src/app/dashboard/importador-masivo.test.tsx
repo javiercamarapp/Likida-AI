@@ -72,12 +72,12 @@ describe('ImportadorMasivo — los tres tiempos', () => {
     expect(html).toContain('Pártelo en archivos más chicos');
   });
 
-  it('tras CONFIRMAR: dice «CARGA CONFIRMADA», lo que se dio de alta y el resultado de las invitaciones por nombre', () => {
+  it('tras CONFIRMAR: dice «carga confirmada», lo que se dio de alta y el resultado de las invitaciones por nombre', () => {
     const html = pintar({
       ...BASE, paso: 'confirmar', confirmado: true,
       invitacion: { enviadas: 2, fallidas: [{ nombre: 'Beto Cruz', motivo: 'Sin WhatsApp.' }], pendientesRestantes: 40 },
     });
-    expect(html).toContain('CARGA CONFIRMADA');
+    expect(html).toContain('carga confirmada');
     expect(html).toContain('Se dieron de alta');
     expect(html).toContain('Invitaciones por WhatsApp: 2 enviadas');
     expect(html).toContain('Beto Cruz: Sin WhatsApp.');

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Drawer, Modal } from './index';
+import { Drawer, Modal } from './overlay';
 
 describe('Drawer / Modal', () => {
   it('Drawer: <dialog> nativo cerrado, nombrado por su título, con botón Cerrar y grabber', () => {
@@ -37,7 +37,7 @@ describe('Drawer / Modal', () => {
   it('CSS: la salida no se anima (no hay keyframes de cierre) y la entrada ≤ 180 ms', () => {
     const css = readFileSync(join(__dirname, '..', 'overlay.css'), 'utf8');
     expect(css).not.toMatch(/rv-ov[^{]*:not\(\[open\]\)[^{]*\{[^}]*animation/);
-    expect(readFileSync(join(__dirname, '..', 'movimiento.css'), 'utf8')).toContain('--ov-in: 180ms');
+    for (const m of css.matchAll(/var\(--ov-in, (\d+)ms\)/g)) expect(Number(m[1])).toBeLessThanOrEqual(180);
   });
 
   it('marca al pie del Drawer (.rv-ov__marca): el logo oficial, decorativo, solo en escritorio y nunca en el Modal', () => {

@@ -21,7 +21,6 @@ import { createRoot } from 'react-dom/client';
 import { DialogoConfirmar } from '${ruta('admin/ui/confirmar')}';
 import MenuAdjuntar from '${ruta('dashboard/menu-adjuntar')}';
 import { Drawer } from '${ruta('ui-v2/componentes/overlay')}';
-import { AvisoResultado } from '${ruta('ui-v2/componentes/aviso-resultado')}';
 window.__acciones = [];
 function App() {
   const [c, setC] = useState(false);
@@ -31,8 +30,6 @@ function App() {
   const clip = useRef(null);
   return (
     <div data-ui={window.__v1 ? undefined : 'v2'} style={{ padding: 40 }}>
-      <AvisoResultado estado={{ ok: true, mensaje: 'Guardado.' }} />
-      <AvisoResultado compacto estado={{ error: 'No se pudo.' }} />
       <form onSubmit={(e) => { e.preventDefault(); window.__acciones.push('submit'); }}>
         <button id="abre-c" type="button" onClick={() => setC(true)}>Dar de baja</button>
         <DialogoConfirmar abierto={c} titulo="Dar de baja a un operador" descripcion="Dejará de recibir mensajes." etiquetaConfirmar="Dar de baja"
@@ -84,7 +81,7 @@ async function abrir(ancho = 1280, alto = 800, v1 = false): Promise<Page> {
   await p.route('**/api/admin/palette', (ruta) => ruta.fulfill({ json: { interruptores: [], flotas: [] } }));
   // v1 = /admin: SIN data-ui="v2", sin tokens.css ni movimiento.css, solo las dos hojas que carga el layout de admin + los tokens v1 mínimos.
   const v1Tokens = ':root{--surface:#fff;--canvas:#f6f6f7;--ink:#0e0e10;--ink2:#3f3f46;--muted:#6b6b72;--line:#e4e4e7;--line2:#e4e4e7;--bad:#b4234a;--badbg:#fdecef;--ok:#176a3a;--okbg:#e8f6ee;--shadow-pop:0 12px 32px -8px rgba(0,0,0,.18)}';
-  const css = (v1 ? [v1Tokens, ...['componentes.css', 'overlay.css'].map((f) => readFileSync(join(RAIZ, f), 'utf8'))] : ['tokens.css', 'movimiento.css', 'componentes.css', 'overlay.css'].map((f) => readFileSync(join(RAIZ, f), 'utf8'))).join('\n');
+  const css = (v1 ? [v1Tokens, ...['componentes.css', 'overlay.css'].map((f) => readFileSync(join(RAIZ, f), 'utf8'))] : ['tokens.css', 'componentes.css', 'overlay.css'].map((f) => readFileSync(join(RAIZ, f), 'utf8'))).join('\n');
   await p.setContent(`<!doctype html><html data-theme="light"><head><style>${css}</style></head><body><div id="raiz"></div><script>window.process = { env: {} }; window.__v1 = ${v1};</script><script>${bundle.replace(/<\/script>/g, '<\\/script>')}</script></body></html>`);
   await p.waitForSelector('#abre-c');
   return p;
@@ -165,13 +162,9 @@ describe.skipIf(SIN_NAVEGADOR)('overlays migrados · comportamiento en Chromium'
     await p.close();
   });
 
-  it('modo /admin v1 (sin data-ui, solo overlay.css + componentes.css): la confirmación de peligro mide 440, radio 12, backdrop y botones; los avisos se pintan', async () => {
+  it('modo /admin v1 (sin data-ui, solo overlay.css + componentes.css): la confirmación de peligro mide 440, radio 12, backdrop y botones', async () => {
     const p = await abrir(1280, 800, true);
     expect(await p.evaluate(() => document.querySelector('[data-ui]'))).toBeNull();
-    const aviso = await p.evaluate(() => { const a = [...document.querySelectorAll('.rv-aviso')].map((e) => ({ tono: e.getAttribute('data-tono'), rol: e.getAttribute('role'), pad: getComputedStyle(e).paddingLeft, fondo: getComputedStyle(e).backgroundColor })); return a; });
-    expect(aviso.map((a) => a.tono)).toEqual(['ok', 'error']);
-    expect(aviso.map((a) => a.rol)).toEqual(['status', 'alert']);
-    expect(aviso.every((a) => a.pad === '12px' && a.fondo !== 'rgba(0, 0, 0, 0)')).toBe(true);
     await p.focus('#abre-c');
     await p.keyboard.press('Enter');
     const m = await p.evaluate(() => {
