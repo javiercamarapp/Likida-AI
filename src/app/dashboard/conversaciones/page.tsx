@@ -1,21 +1,14 @@
-import { cifrasUniformes } from '../formato';
 import { destinoRetiradaParaCliente } from '@/lib/auth/retiradas_cliente';
 import { redirect } from 'next/navigation';
-import { MessageCircle } from 'lucide-react';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { getHilosDeFlota, contarHilosDeFlota, TOPE_HILOS } from '@/lib/likida/conversaciones';
 import { fechaHoraMx, numero } from '@/lib/formato';
 import { logger } from '@/lib/logger';
 import type { Metadata } from 'next';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import { selloHoy } from '@/app/dashboard/sello-hoy';
-import { BarraFiltros, BotonEnlace, EstadoError, EstadoVacio, FiltroBusqueda } from '@/app/ui-v2/componentes';
-import { TarjetaTabla } from '../bloque';
-import { TablaLista, type ColumnaTabla } from '@/app/ui-v2/datos';
-import { CajonVistaRapida, EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
+import { EncabezadoPagina, FilaKpi, Insignia, Kpi, SinDato, Tabla, Tarjeta, Vacio, Boton, BotonEnlace } from '@/app/ui-proto/piezas';
+import { CajonUrl } from '../viajes/capas-url';
 import { sufijoTenant } from '../sufijo';
-import './conversaciones.css';
 import { getT } from '@/lib/i18n/servidor';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('operacion');
@@ -78,7 +71,6 @@ export default async function ConversacionesFlotaPage({ searchParams }: {
   const mensajes = hilos.reduce((s, h) => s + h.turns.length, 0);
   const recortado = total !== null && total > hilos.length;
 
-  type Hilo = (typeof hilos)[number];
   const hrefVer = (tel: string | null) => {
     const qs = new URLSearchParams(sufijoTenant(sp).replace(/^\?/, ''));
     if (tel) qs.set('ver', tel); else qs.delete('ver');
@@ -90,71 +82,57 @@ export default async function ConversacionesFlotaPage({ searchParams }: {
   const seleccion = verTel ? hilos.findIndex((h) => h.telefono === verTel) : -1;
   const sel = seleccion >= 0 ? hilos[seleccion] : null;
 
-  const cifras: PropsCifra[] = [
-    { etiqueta: t('conv.hilos'), info: 'conversaciones.hilos', valor: total, formato: 'entero', mensaje: total === null ? t('conv.hilos.nocuenta') : undefined },
-    { etiqueta: t('conv.mensajes.etiqueta'), info: 'conversaciones.mensajes', valor: mensajes, formato: 'entero' },
-  ];
-  const columnas: ColumnaTabla<Hilo>[] = [
-    { id: 'chofer', titulo: t('conv.col.chofer'), principal: true, celda: (h) => (<>{h.operadorNombre ?? h.telefono}{h.operadorNombre ? <span className="rv-tl__sub">{h.telefono}</span> : null}</>) },
-    { id: 'viaje', titulo: t('conv.col.viaje'), corta: true, celda: (h) => h.viajeFolio ?? <span className="rv-tl__tenue rv-tl__nada">—</span> },
-    { id: 'mensajes', titulo: t('conv.col.mensajes'), corta: true, alinear: 'der', celda: (h) => (h.turns.length > 0 ? numero(h.turns.length, idioma) : <span className="rv-tl__tenue">{t('conv.sinmensajes')}</span>) },
-    { id: 'actividad', titulo: t('conv.col.actualizada'), corta: true, celda: (h) => <span className="rv-tl__apagado">{fechaHoraMx(h.actualizadaEn, idioma)}</span> },
-    { id: 'accion', titulo: t('conv.vr.ver'), alinear: 'der', tituloOculto: true, celda: (h) => <BotonEnlace variante="ghost" tamano="sm" href={hrefVer(h.telefono)} className="rv-tl__enlace">{t('conv.vr.ver')}</BotonEnlace> },
-  ];
+  const ocultos = [...new URLSearchParams(sufijoTenant(sp).replace(/^\?/, '')).entries()];
 
   return (
-    <EsqueletoTablaMaestra
-      titulo={t('conv.titulo')}
-      apoyo={t('conv.apoyo')}
-      filtros={errorCarga === null ? (
-        <BarraFiltros enLinea accion={RUTA} buscar etiqueta={t('conv.filtros')} nActivos={q ? 1 : 0} limpiarHref={`${RUTA}${sufijoTenant(sp)}`}
-          ocultos={[...new URLSearchParams(sufijoTenant(sp).replace(/^\?/, '')).entries()]}>
-          <FiltroBusqueda nombre="q" valor={q} placeholder={t('conv.buscar.ph')} etiqueta={t('conv.buscar.aria')} />
-        </BarraFiltros>
-      ) : undefined}
-      cifras={cifrasUniformes(cifras)}
-      selloCifras={selloHoy(t('conv.sello'))}
-      pie={errorCarga === null && hilos.length > 0 ? (recortado ? t('conv.tarjeta.recientes', { tope: TOPE_HILOS, total: total ?? 0 }) : t('conv.tarjeta.todos')) : undefined}
-      vistaRapida={sel ? (
-        <CajonVistaRapida
-          titulo={sel.operadorNombre ?? sel.telefono}
-          subtitulo={t('conv.vr.sub', { n: numero(seleccion + 1, idioma), total: numero(hilos.length, idioma) })}
-          hrefCerrar={hrefVer(null)}
-          cifras={[
-            { etiqueta: t('conv.col.mensajes'), valor: numero(sel.turns.length, idioma) },
-            { etiqueta: t('conv.vr.chofer'), valor: numero(sel.turns.filter((x) => x.role === 'user').length, idioma) },
-            { etiqueta: t('conv.vr.bot'), valor: numero(sel.turns.filter((x) => x.role !== 'user').length, idioma) },
-            { etiqueta: t('conv.col.actualizada'), valor: fechaHoraMx(sel.actualizadaEn, idioma) },
-          ]}
-        >
-          {sel.turns.length > 0 && (
-            <div className="rv-cv__turnos">
-              {sel.turns.map((turno, i) => (
-                <div key={i} className="rv-cv__turno" data-rol={turno.role === 'user' ? 'chofer' : 'bot'}>
-                  <div className="rv-cv__burbuja">{turno.content}</div>
-                </div>
-              ))}
-              <p className="rv-cv__nota">
-                {t('conv.nota')}
-              </p>
-            </div>
-          )}
-        </CajonVistaRapida>
+    <>
+      <EncabezadoPagina titulo={t('conv.titulo')} sub={t('conv.apoyo')} />
+      <FilaKpi columnas={3}>
+        <Kpi etiqueta={t('conv.hilos')} valor={total === null ? <SinDato texto={t('conv.sindato')} /> : numero(total, idioma)} sub={total === null ? t('conv.hilos.nocuenta') : undefined} />
+        <Kpi etiqueta={t('conv.mensajes.etiqueta')} valor={errorCarga === null ? numero(mensajes, idioma) : <SinDato texto={t('conv.sindato')} />} />
+      </FilaKpi>
+      {errorCarga === null ? (
+        <form className="toolbar" action={RUTA} role="search" aria-label={t('conv.filtros')}>
+          {ocultos.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+          <input className="inp" type="search" name="q" defaultValue={q} placeholder={t('conv.buscar.ph')} aria-label={t('conv.buscar.aria')} />
+          <Boton type="submit" icono="search">{t('conv.buscar')}</Boton>
+          {q ? <BotonEnlace variante="g" href={`${RUTA}${sufijoTenant(sp)}`}>{t('conv.limpiar')}</BotonEnlace> : null}
+        </form>
       ) : null}
-    >
-      <TarjetaTabla titulo={t('conv.tabla')} contador={errorCarga === null && hilos.length > 0 ? numero(hilos.length, idioma) : undefined}>
-        {errorCarga !== null ? (
-          <EstadoError reintentar>
-            {t('conv.error')}
-          </EstadoError>
-        ) : hilos.length === 0 ? (
-          <EstadoVacio icono={MessageCircle} contenido titulo={q ? t('conv.sincoincidencias') : t('conv.vacio.titulo')}>
-            {t('conv.vacio')}
-          </EstadoVacio>
-        ) : (
-          <TablaLista<Hilo> etiqueta={t('conv.tabla')} columnas={columnas} filas={hilos} idFila={(h) => h.telefono} base={RUTA} params={{}} />
+      <Tarjeta variante="flush" titulo={t('conv.tabla')} accion={errorCarga === null && hilos.length > 0 ? <Insignia>{numero(hilos.length, idioma)}</Insignia> : undefined}>
+        {errorCarga !== null ? <div role="alert"><Vacio icono="alert" titulo={t('conv.error')} /></div> : (
+          <Tabla
+            etiqueta={t('conv.tabla')}
+            columnas={[{ titulo: t('conv.col.chofer') }, { titulo: t('conv.col.viaje') }, { titulo: t('conv.col.mensajes'), num: true }, { titulo: t('conv.col.actualizada') }]}
+            filas={hilos.map((h) => ({
+              clave: h.telefono, href: hrefVer(h.telefono),
+              celdas: [
+                h.operadorNombre ? <span key="c">{h.operadorNombre} <span className="muted sm">{h.telefono}</span></span> : h.telefono,
+                h.viajeFolio ?? '—',
+                h.turns.length > 0 ? numero(h.turns.length, idioma) : <span key="s" className="muted">{t('conv.sinmensajes')}</span>,
+                fechaHoraMx(h.actualizadaEn, idioma),
+              ],
+            }))}
+            vacio={{ titulo: q ? t('conv.sincoincidencias') : t('conv.vacio.titulo'), sub: q ? undefined : t('conv.vacio'), icono: 'chat' }}
+          />
         )}
-      </TarjetaTabla>
-    </EsqueletoTablaMaestra>
+      </Tarjeta>
+      {errorCarga === null && hilos.length > 0 ? <p className="muted sm mt">{recortado ? t('conv.tarjeta.recientes', { tope: TOPE_HILOS, total: total ?? 0 }) : t('conv.tarjeta.todos')}</p> : null}
+      {sel ? (
+        <CajonUrl key={sel.telefono} titulo={sel.operadorNombre ?? sel.telefono} hrefCerrar={hrefVer(null)}>
+          <dl className="kv mb">
+            <dt>{t('conv.vr.chofer')}</dt><dd>{numero(sel.turns.filter((x) => x.role === 'user').length, idioma)}</dd>
+            <dt>{t('conv.vr.bot')}</dt><dd>{numero(sel.turns.filter((x) => x.role !== 'user').length, idioma)}</dd>
+            <dt>{t('conv.col.actualizada')}</dt><dd>{fechaHoraMx(sel.actualizadaEn, idioma)}</dd>
+          </dl>
+          {sel.turns.length > 0 ? (
+            <>
+              <div className="chat">{sel.turns.map((turno, i) => <div key={i} className={turno.role === 'user' ? 'msg a' : 'msg u'}>{turno.content}</div>)}</div>
+              <p className="muted sm mt">{t('conv.nota')}</p>
+            </>
+          ) : <p className="muted">{t('conv.sinmensajes')}</p>}
+        </CajonUrl>
+      ) : null}
+    </>
   );
 }

@@ -1,9 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Copy, Printer } from 'lucide-react';
-import { Boton, Icono, useNotificar } from '@/app/ui-v2/componentes';
-import './whatsapp.css';
+import { useNotificar } from '@/app/ui-proto/notificaciones';
+import { Boton } from '@/app/ui-proto/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { operacion as operacionEs } from '@/lib/i18n/es/operacion';
 
@@ -27,13 +26,9 @@ export function AccionesEnlace({ enlace, esPrueba = false }: { enlace: string; e
   }
 
   return (
-    <div className="rv-wa__botones">
-      <Boton type="button" onClick={copiar} disabled={esPrueba} variante="secondary" icono={<Icono icono={copiado ? Check : Copy} />}>
-        {copiado ? t('wa.copiado') : t('wa.copiar')}
-      </Boton>
-      <Boton type="button" onClick={() => window.print()} disabled={esPrueba} variante="secondary" icono={<Icono icono={Printer} />}>
-        {t('wa.imprimir')}
-      </Boton>
+    <div className="row">
+      <Boton onClick={copiar} disabled={esPrueba} icono={copiado ? 'checkc' : 'doc'}>{copiado ? t('wa.copiado') : t('wa.copiar')}</Boton>
+      <Boton onClick={() => window.print()} disabled={esPrueba} icono="print">{t('wa.imprimir')}</Boton>
     </div>
   );
 }
