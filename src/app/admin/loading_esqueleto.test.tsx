@@ -18,10 +18,10 @@ describe('esqueletos de carga de /admin', () => {
     for (const h of [raiz, hub]) {
       expect(h).toContain('data-carga="pagina"');
       expect(h).toContain('aria-busy="true"');
-      expect(h).toContain('rv-kpi');
+      expect(h).toContain('class="kpi"');
     }
-    expect(raiz).toContain('rv-encabezado');
-    expect(hub).not.toContain('rv-encabezado');
+    expect(raiz).toContain('class="ph"');
+    expect(hub).not.toContain('class="ph"');
     expect(hub).toContain('data-sin-encabezado');
   });
 

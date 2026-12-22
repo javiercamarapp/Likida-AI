@@ -334,3 +334,11 @@ html:has(.sk-app) .rv-toasts .rv-toast :is(.rv-aviso__icono,.rv-aviso__titulo){c
 }
 /* Una tabla sin renglones no necesita ancho mínimo ni encabezado en el teléfono: el aviso de vacío se lee completo. */
 @media (max-width:700px){.tbl:has(td>.vacio-box){min-width:0} .tbl:has(td>.vacio-box) thead{display:none} .tbl td:has(>.vacio-box){white-space:normal;padding:0}}
+
+/* ---------- Pantalla de carga (`cargas.tsx`): las clases reales con una barra gris donde irá cada texto; el alto lo da el renglón. ---------- */
+.sk-esq{display:inline-block;height:.72em;max-width:100%;border-radius:99px;background:var(--line);vertical-align:middle} .sk-esq[data-a=xs]{width:44px} .sk-esq[data-a=s]{width:64px} .sk-esq[data-a=m]{width:120px} .sk-esq[data-a=l]{width:190px} .sk-esq[data-a=full]{width:100%}
+.sk-carga-h{font-size:var(--h1);line-height:1.1} .sk-carga-h .sk-esq{width:240px} .sk-carga .ph-s .sk-esq{width:320px}
+.sk-esq-bloque{display:block;border-radius:var(--radius-s);background:var(--panel2)} .sk-esq-bloque[data-alto=m]{height:150px} .sk-esq-bloque[data-alto=l]{height:200px} .sk-esq-bloque[data-alto=xl]{height:min(56vh,460px)} .sk-esq-renglones{display:grid;gap:18px}
+.sk-carga .toolbar{margin-bottom:0}
+@media (prefers-reduced-motion:no-preference){.sk-carga{animation:sk-respira 1.6s ease-in-out infinite}}
+@keyframes sk-respira{50%{opacity:.55}}

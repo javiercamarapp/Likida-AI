@@ -8,7 +8,7 @@ import { EstadoError, Tarjeta } from './componentes';
 import Loading from '../dashboard/loading';
 import { Proximamente } from '../dashboard/proximamente/proximamente';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }), usePathname: () => '/dashboard/agentes' }));
 
 // ROLLBACK A v1: un tenant con tenant_ui='v1' ve las pantallas migradas SIN la capa [data-ui="v2"]. Las clases nuevas (marco, tarjeta, error,
 // esqueletos, nota/atención/error de la cifra) deben traer una regla BASE sin ámbito (en paginas.css, que el snapshot de v1 no vigila) para que
