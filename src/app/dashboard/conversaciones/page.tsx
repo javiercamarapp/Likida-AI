@@ -92,14 +92,14 @@ export default async function ConversacionesFlotaPage({ searchParams }: {
         <Kpi etiqueta={t('conv.mensajes.etiqueta')} valor={errorCarga === null ? numero(mensajes, idioma) : <SinDato texto={t('conv.sindato')} />} />
       </FilaKpi>
       {errorCarga === null ? (
-        <form className="toolbar" action={RUTA} role="search" aria-label={t('conv.filtros')}>
+        <form className="toolbar mt" action={RUTA} role="search" aria-label={t('conv.filtros')}>
           {ocultos.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <input className="inp" type="search" name="q" defaultValue={q} placeholder={t('conv.buscar.ph')} aria-label={t('conv.buscar.aria')} />
           <Boton type="submit" icono="search">{t('conv.buscar')}</Boton>
           {q ? <BotonEnlace variante="g" href={`${RUTA}${sufijoTenant(sp)}`}>{t('conv.limpiar')}</BotonEnlace> : null}
         </form>
       ) : null}
-      <Tarjeta variante="flush" titulo={t('conv.tabla')} accion={errorCarga === null && hilos.length > 0 ? <Insignia>{numero(hilos.length, idioma)}</Insignia> : undefined}>
+      <Tarjeta variante="flush" clase={errorCarga === null ? undefined : 'mt'} titulo={t('conv.tabla')} accion={errorCarga === null && hilos.length > 0 ? <Insignia>{numero(hilos.length, idioma)}</Insignia> : undefined}>
         {errorCarga !== null ? <div role="alert"><Vacio icono="alert" titulo={t('conv.error')} /></div> : (
           <Tabla
             etiqueta={t('conv.tabla')}

@@ -25,7 +25,7 @@ export function ListaSesionesMcp({ sesiones, cortarSesiones, t = T_RESTO_ES }: {
   cortarSesiones: AccionForma; t?: TResto;
 }) {
   return (
-    <Tarjeta variante="flush" titulo={t('cfg.sesiones_mcp_conectadas')}>
+    <Tarjeta variante="flush" clase="mt" titulo={t('cfg.sesiones_mcp_conectadas')}>
       <Tabla
         etiqueta={t('cfg.sesiones_mcp_conectadas')}
         columnas={[

@@ -3,8 +3,9 @@
 import { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { buscarNormas, PUEDE_AFIRMARSE, JERARQUIA_ROTULO, type Norma } from '@/lib/likida/normas/tipos';
-import { Aviso, Boton, BotonEnlace, Chip, Drawer, Icono, PantallaAgente, StatusChip, TablaBase, type ColumnaBase } from '../agentes/piezas';
-import { ChipBoton } from '@/app/ui-proto/piezas';
+import { Aviso, Boton, BotonEnlace, Chip, Drawer, Icono, PantallaAgente, StatusChip } from '../agentes/piezas';
+import { ChipBoton, Tabla, Tarjeta } from '@/app/ui-proto/piezas';
+import './conocimiento.css';
 import { useFormato, useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
 
@@ -49,24 +50,19 @@ export function VistaConocimiento({ normas }: { normas: readonly Norma[] }) {
   const conteo = (f: FiltroEstado) =>
     f === 'todas' ? normas.length : normas.filter((n) => (PUEDE_AFIRMARSE[n.estado_verificacion]?.puede === true) === (f === 'afirmables')).length;
 
-  const cols: ColumnaBase<Norma>[] = [
-    {
-      id: 'norma', titulo: t('e26.con_norma'), principal: true,
-      celda: (n) => (
-        <span className="ag-pila--s">
-          <strong>{n.titulo ?? n.instrumento}</strong>
-          <span className="muted sm">{n.instrumento}{n.articulo_o_regla ? ` · Art./regla ${n.articulo_o_regla}` : ''}</span>
-        </span>
-      ),
-    },
-    { id: 'nivel', titulo: t('e26.con_nivel'), celda: (n) => <Chip>{JERARQUIA_ROTULO[n.jerarquia] ?? `Nivel ${n.jerarquia}`}</Chip> },
-    {
-      id: 'estado', titulo: t('llaves.estado'),
-      celda: (n) => { const v = PUEDE_AFIRMARSE[n.estado_verificacion]; return <StatusChip tono={v?.puede ? 'ok' : 'warn'}>{v?.rotulo ?? n.estado_verificacion}</StatusChip>; },
-    },
-    { id: 'rev', titulo: t('cfg.revisada_el'), celda: (n) => <span className="muted sm">{n.verificado_el ? fechaMx(n.verificado_el) : t('e26.con_sin_fecha')}</span> },
-    { id: 'ver', titulo: t('e27.con_detalle'), alinear: 'der', celda: (n) => <Boton variante="ghost" tamano="sm" onClick={() => setAbierta(n.id)} aria-label={`${t('e26.con_ver')}: ${n.titulo ?? n.instrumento}`}>{t('e26.con_ver')}</Boton> },
-  ];
+  const celdas = (n: Norma) => {
+    const v = PUEDE_AFIRMARSE[n.estado_verificacion];
+    return [
+      <span key="n" className="con-norma">
+        <b>{n.titulo ?? n.instrumento}</b>
+        <span className="muted sm">{n.instrumento}{n.articulo_o_regla ? ` · Art./regla ${n.articulo_o_regla}` : ''}</span>
+      </span>,
+      <Chip key="j">{JERARQUIA_ROTULO[n.jerarquia] ?? `Nivel ${n.jerarquia}`}</Chip>,
+      <StatusChip key="e" tono={v?.puede ? 'ok' : 'warn'}>{v?.rotulo ?? n.estado_verificacion}</StatusChip>,
+      <span key="r" className="muted sm con-fecha">{n.verificado_el ? fechaMx(n.verificado_el) : t('e26.con_sin_fecha')}</span>,
+      <Boton key="v" variante="ghost" tamano="sm" onClick={() => setAbierta(n.id)} aria-label={`${t('e26.con_ver')}: ${n.titulo ?? n.instrumento}`}>{t('e26.con_ver')}</Boton>,
+    ];
+  };
   const elegida = abierta ? normas.find((n) => n.id === abierta) ?? null : null;
   const vElegida = elegida ? PUEDE_AFIRMARSE[elegida.estado_verificacion] : undefined;
 
@@ -125,13 +121,20 @@ export function VistaConocimiento({ normas }: { normas: readonly Norma[] }) {
         </Drawer>
       )}
     >
-      <TablaBase
-        etiqueta={t('cfg.fichas')} columnas={cols} filas={lista.slice(0, visibles)} idFila={(n) => n.id}
-        vacio={{
-          titulo: buscando ? t('cfg.ninguna_ficha_habla_de_eso') : t('cfg.no_hay_fichas_con_ese_estado'),
-          texto: buscando ? t('cfg.no_se_muestra_la_mas_parecida') : t('cfg.prueba_con_otro_estado_de_verificacion'),
-        }}
-      />
+      <Tarjeta variante="flush" etiqueta={t('cfg.fichas')}>
+        <Tabla
+          etiqueta={t('cfg.fichas')}
+          columnas={[
+            { titulo: t('e26.con_norma') }, { titulo: t('e26.con_nivel') }, { titulo: t('llaves.estado') }, { titulo: t('cfg.revisada_el') },
+            { titulo: t('e27.con_detalle'), num: true },
+          ]}
+          filas={lista.slice(0, visibles).map((n) => ({ clave: n.id, celdas: celdas(n) }))}
+          vacio={{
+            titulo: buscando ? t('cfg.ninguna_ficha_habla_de_eso') : t('cfg.no_hay_fichas_con_ese_estado'),
+            sub: buscando ? t('cfg.no_se_muestra_la_mas_parecida') : t('cfg.prueba_con_otro_estado_de_verificacion'),
+          }}
+        />
+      </Tarjeta>
     </PantallaAgente>
   );
 }

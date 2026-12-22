@@ -1,0 +1,4 @@
+/* Conocimiento: la norma en dos líneas que se parten; la tabla se desliza dentro de su tarjeta. */
+.con-norma{display:block;min-width:220px;max-width:640px;padding:8px 0;white-space:normal;overflow-wrap:anywhere}
+.con-norma>.muted{display:block}
+.con-fecha{white-space:nowrap}

@@ -25,7 +25,7 @@ export function ListaLlaves({ llaves, revocarLlave, t = T_RESTO_ES }: {
   revocarLlave: AccionForma; t?: TResto;
 }) {
   return (
-    <Tarjeta variante="flush" titulo={t('llaves.llaves_de_api')}>
+    <Tarjeta variante="flush" clase="mt" titulo={t('llaves.llaves_de_api')}>
       <Tabla
         etiqueta={t('llaves.llaves_de_api')}
         columnas={[
