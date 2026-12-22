@@ -53,6 +53,12 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
     });
     mapa.current = m;
     m.on('rotate', () => setRumbo(m.getBearing()));
+    // En un mapa angosto los créditos abiertos tapan el conteo: arrancan plegados en su botón (i), que los abre.
+    if (m.getContainer().clientWidth < 640) m.once('load', () => {
+      const creditos = m.getContainer().querySelector('.maplibregl-ctrl-attrib');
+      creditos?.classList.remove('maplibregl-compact-show');
+      creditos?.removeAttribute('open');
+    });
     let respaldo = false;
     m.on('error', (ev: ErrorMl) => {
       // Un estilo remoto que no carga deja el lienzo en blanco: se cae a un fondo gris y los camiones se siguen viendo.
