@@ -59,7 +59,7 @@ describe('Copiloto: tema activo en paleta de marca (21-dic: pestaña de texto; a
     expect(css('tokens.css')).toMatch(/--chart-1: #0e0e10;/);
   });
   it('el botón Historial mide 34 px (el botón del prototipo)', () => {
-    expect(chat).toMatch(/\.rv-chat \.rv-btn\.rv-chat__hist-boton \{[^}]*height: 34px/);
+    expect(chat).toMatch(/\.rv-chat \.btn\.rv-chat__hist-boton \{[^}]*height: 34px/);
   });
 });
 

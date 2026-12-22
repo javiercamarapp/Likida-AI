@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Re
 import type { DashboardKpis } from '@/lib/likida/analytics';
 import type { AcreditablesOFuera } from './respuestas';
 import LogoV2 from '../shell/logo-v2';
-import { Boton } from '../../ui-v2/componentes/boton';
 import { EncabezadoPagina } from '@/app/ui-proto/piezas';
 import { Icono } from '@/app/ui-proto/iconos';
 import { CampoPixeles } from '../pixeles';
@@ -213,9 +212,9 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
                 </div>
               </div>
               {lejosDelFondo && (
-                <Boton className="rv-chat__redondo rv-chat__bajar" aria-label={tl('ch.ir_al_final_de_la_conversacion')} onClick={bajar}>
+                <button type="button" className="icon-btn rv-chat__bajar" aria-label={tl('ch.ir_al_final_de_la_conversacion')} onClick={bajar}>
                   <Icono nombre="down" />
-                </Boton>
+                </button>
               )}
             </div>
           )}
@@ -223,11 +222,6 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
           {!hay && (
             <>
               <TemasRapidos temas={listaTemas} onPreguntar={preguntar} deshabilitado={a.ocupado} />
-              {/* Las garantías en UNA línea discreta (rediseño 21-dic: sin chips de relleno ni párrafo explicativo); la explicación de cada
-                  una queda como ayuda y en el texto accesible. */}
-              <p className="rv-chat__meta">
-                {tx.chips.map((c) => <span key={c.texto} title={c.ayuda}>{c.texto}<span className="rv-sr">. {c.ayuda}</span></span>)}
-              </p>
               {/* «Decide hoy»: tarjeta aparte, plegada y DESPUÉS de los temas (como Rovaq: logo, título, recuadro y temas, sin tarjetas entre medias). */}
               {modo === 'superadmin' && !panel && <BriefingDecideHoy onPreguntar={preguntar} deshabilitado={a.ocupado} endpoint={endpointAccion} />}
             </>

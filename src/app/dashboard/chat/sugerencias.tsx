@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { Boton } from '../../ui-v2/componentes/boton';
 import type { TemaAgente } from './perfiles';
 
 /**
@@ -16,16 +15,12 @@ export default function TemasRapidos({ temas, onPreguntar, deshabilitado }: { te
     <section className="rv-chat__sug" aria-label="Temas para preguntar">
       <div className="rv-chat__temas" role="group" aria-label="Temas">
         {temas.map((t, k) => (
-          <Boton key={t.categoria} variante="ghost" className="rv-chat__tema" aria-pressed={k === i} onClick={() => setI(k)}>
-            <span>{t.categoria}</span>
-          </Boton>
+          <button key={t.categoria} type="button" className="rv-chat__tema" aria-pressed={k === i} onClick={() => setI(k)}>{t.categoria}</button>
         ))}
       </div>
       <div className="rv-chat__preguntas" role="group" aria-label={tema.categoria} key={tema.categoria}>
         {tema.preguntas.slice(0, 3).map((q) => (
-          <Boton key={q} variante="ghost" className="rv-chat__q" disabled={deshabilitado} onClick={() => onPreguntar(q)}>
-            <span>{q}</span>
-          </Boton>
+          <button key={q} type="button" className="chip rv-chat__q" disabled={deshabilitado} onClick={() => onPreguntar(q)}>{q}</button>
         ))}
       </div>
     </section>

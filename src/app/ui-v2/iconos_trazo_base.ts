@@ -4,9 +4,6 @@ export const BASE_TRAZO_MEZCLADO: Record<string, number> = {
   'app/ui-v2/componentes/forma.tsx': 2,
   'app/ui-proto/notificaciones.tsx': 1,
   'app/dashboard/aviso-rol.tsx': 1,
-  'app/dashboard/chat/composer.tsx': 1,
-  'app/dashboard/chat/historial.tsx': 1,
-  'app/dashboard/chat/traza.tsx': 1,
   'app/ui-v2/componentes/overlay.tsx': 1,
   'app/ui-v2/datos/banda-cobertura.tsx': 1,
   'app/ui-v2/datos/chips-filtro.tsx': 1,
@@ -15,11 +12,6 @@ export const BASE_TRAZO_MEZCLADO: Record<string, number> = {
 
 // Iconos de lucide SIN strokeWidth declarado (se dibujan a 2). Mismo trinquete: solo baja.
 export const BASE_SIN_TRAZO: Record<string, number> = {
-  'app/dashboard/chat/agente-conversacion.tsx': 1,
-  'app/dashboard/chat/composer.tsx': 3,
-  'app/dashboard/chat/historial.tsx': 3,
-  'app/dashboard/chat/mensajes.tsx': 6,
-  'app/dashboard/chat/traza.tsx': 1,
   'app/dashboard/menu-adjuntar.tsx': 3,
   'app/dashboard/puesta-en-marcha/vista.tsx': 6,
   'app/ui-v2/movimiento/tour/globo.tsx': 1,

@@ -120,7 +120,7 @@ async function abrir(ancho: number, alto: number, opts: { reducido?: boolean; co
   await p.route('http://chat.prueba/', (r) => r.fulfill({
     contentType: 'text/html',
     body: `<!doctype html><html lang="es-MX" data-theme="light"><head><meta charset="utf-8"><style>*{box-sizing:border-box}html,body{margin:0}${css}</style></head>
-      <body><div class="sk-app"><div class="sk-col"><div class="sk-view"><main data-ui="v2" class="tema-neutro sk-legado rv-chat-pagina"><div id="montaje" class="rv-chat-pagina"></div></main></div></div></div>
+      <body><div class="sk-app"><div class="sk-col"><div class="sk-view"><main class="rv-chat-pagina"><div id="montaje" class="rv-chat-pagina"></div></main></div></div></div>
       <script>${bundle.replace(/<\/script>/g, '<\\/script>')}</script></body></html>`,
   }));
   const errores: string[] = [];
@@ -164,6 +164,21 @@ describe.skipIf(SIN_NAVEGADOR)('chat · portada y medidas', () => {
     await p.close();
   }, 30_000);
 
+  it.each([[1440, 900], [390, 844]])('el menú de adjuntar se ve completo y encima de la tarjeta (%i px)', async (w, h) => {
+    const p = await abrir(w, h);
+    await p.waitForTimeout(900); // la portada ya terminó de entrar
+    await p.click('.rv-chat__clip');
+    await p.waitForSelector('.rv-pop--adjuntar');
+    await p.waitForTimeout(200);
+    const m = await p.evaluate(() => {
+      const b = document.querySelector('.rv-pop--adjuntar')!.getBoundingClientRect();
+      const encima = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return { dentro: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight, visible: !!encima?.closest('.rv-pop--adjuntar') };
+    });
+    expect(m).toEqual({ dentro: true, visible: true });
+    await p.close();
+  }, 30_000);
+
   it('390 px: sin desborde horizontal y el recuadro llena el ancho útil', async () => {
     const p = await abrir(390, 844);
     expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -204,7 +219,7 @@ describe.skipIf(SIN_NAVEGADOR)('chat · envío y streaming', () => {
     await p.evaluate(() => (window as unknown as { __flujo: { cerrar: () => void } }).__flujo.cerrar());
     await p.waitForSelector('[data-tipo="tabla"]', { timeout: 15_000 });
     expect(await p.locator('[data-tipo="tabla"]').innerText()).toContain('Monto comprobado');
-    expect(await p.locator('[data-tipo="dona"] svg circle.rv-dona__gajo').count()).toBe(3);
+    expect(await p.locator('[data-tipo="dona"] svg.donut circle.arc').count()).toBe(3);
     expect(await p.locator('.rv-chat__sello').innerText()).toContain('Respuesta del analista');
     // la traza guardada queda colapsada con su tiempo total
     expect(await p.locator('details.rv-traza__final').getAttribute('open')).toBeNull();

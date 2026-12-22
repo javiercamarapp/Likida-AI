@@ -1,8 +1,8 @@
 'use client';
 
-import { ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
-import { Boton } from '../../ui-v2/componentes/boton';
+import { Icono } from '@/app/ui-proto/iconos';
+import { Boton } from '@/app/ui-proto/piezas';
 import type { AccionPropuesta } from './respuestas';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
@@ -33,8 +33,8 @@ export default function TarjetaAccion({ a, endpoint, onEjecutada }: {
 
   if (!a.implementada) {
     return (
-      <section className="rv-tarjeta rv-chat__bloque rv-accion" data-estado="no-implementada" aria-label={t('ch.accion_no_disponible')}>
-        <p className="rv-accion__titulo"><ShieldAlert width={14} height={14} strokeWidth={1.75} aria-hidden="true" />{a.accion}{' '}{t('ch.todavia_no_esta_implementada_desde_el')}</p>
+      <section className="rv-chat__bloque rv-accion" data-estado="no-implementada" aria-label={t('ch.accion_no_disponible')}>
+        <p className="rv-accion__titulo"><Icono nombre="shield" />{a.accion}{' '}{t('ch.todavia_no_esta_implementada_desde_el')}</p>
         <p className="rv-accion__linea">{a.efecto}</p>
         <p className="rv-chat__nota">{t('ch.hoy_se_hace_desde_su_pantalla')}</p>
       </section>
@@ -43,14 +43,14 @@ export default function TarjetaAccion({ a, endpoint, onEjecutada }: {
   // Sin intent no hay botón (defensa: una propuesta vieja re-pintada sin su llave no puede fingir que ejecuta).
   if (!a.intentId) {
     return (
-      <section className="rv-tarjeta rv-chat__bloque rv-accion" data-estado="sin-llave">
+      <section className="rv-chat__bloque rv-accion" data-estado="sin-llave">
         <p className="rv-accion__linea">{t('ch.esta_propuesta_ya_no_trae_su')}</p>
       </section>
     );
   }
   if (estado === 'hecha' || estado === 'cancelada') {
     return (
-      <section className="rv-tarjeta rv-chat__bloque rv-accion" data-estado={estado} role="status">
+      <section className="rv-chat__bloque rv-accion" data-estado={estado} role="status">
         <p className="rv-accion__linea">{estado === 'hecha' ? t('ch.accion_ejecutada_el_resultado_quedo_abajo') : t('ch.accion_cancelada_nada_se_movio')}</p>
       </section>
     );
@@ -83,9 +83,9 @@ export default function TarjetaAccion({ a, endpoint, onEjecutada }: {
   }
 
   return (
-    <section className="rv-tarjeta rv-chat__bloque rv-accion" data-estado={estado} aria-label={t('ch.confirmar_accion')}>
+    <section className="rv-chat__bloque rv-accion" data-estado={estado} aria-label={t('ch.confirmar_accion')}>
       <p className="rv-accion__titulo">{t('ch.voy_a')}{' '}{apagar ? ta('tac.verbo.apagar') : encender ? ta('tac.verbo.encender') : ta('tac.verbo.ejecutar')} <span className="rv-accion__objetivo">{a.objetivo}</span></p>
-      <label className="rv-accion__campo">{rico(t('ch.e0_motivo_obligatorio_e0'), { e0: (c) => <span>{c}</span> })}<input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder={encender ? t('ch.por_que_se_enciende_queda_en') : t('ch.por_que_se_apaga_queda_en')} />
+      <label className="rv-accion__campo">{rico(t('ch.e0_motivo_obligatorio_e0'), { e0: (c) => <span>{c}</span> })}<input className="inp" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder={encender ? t('ch.por_que_se_enciende_queda_en') : t('ch.por_que_se_apaga_queda_en')} />
       </label>
       <p className="rv-accion__linea">{rico(t('ch.b_efecto_b'), { b: (c) => <b>{c}</b> })}{' '}{a.efecto}</p>
       <p className="rv-accion__linea">{rico(t('ch.b_revertir_b'), { b: (c) => <b>{c}</b> })}{' '}{a.revertir}</p>
@@ -94,8 +94,8 @@ export default function TarjetaAccion({ a, endpoint, onEjecutada }: {
       )}
       {error && <p className="rv-chat__error-linea" role="alert">{error}</p>}
       <div className="rv-accion__botones">
-        <Boton tamano="sm" onClick={() => setEstado('cancelada')}>{t('op.cancelar')}</Boton>
-        <Boton variante="primary" tamano="sm" disabled={estado === 'ejecutando'} onClick={() => void ejecutar()}>
+        <Boton onClick={() => setEstado('cancelada')}>{t('op.cancelar')}</Boton>
+        <Boton variante="p" disabled={estado === 'ejecutando'} onClick={() => void ejecutar()}>
           {estado === 'ejecutando' ? (apagar ? ta('tac.apagando') : encender ? ta('tac.encendiendo') : ta('tac.ejecutando')) : estado === 'armada' ? t('ch.confirmar_de_nuevo') : (apagar ? t('ch.apagar') : encender ? ta('tac.btn.encender') : ta('tac.btn.ejecutar'))}
         </Boton>
       </div>

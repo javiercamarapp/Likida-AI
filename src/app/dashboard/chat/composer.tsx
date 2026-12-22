@@ -1,10 +1,9 @@
 'use client';
 
-import { FileText, Paperclip, Square, X } from 'lucide-react';
+import { Paperclip } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import MenuAdjuntar from '../menu-adjuntar';
-import { Boton } from '../../ui-v2/componentes/boton';
-import { Tooltip } from '../../ui-v2/componentes/overlay';
+import { Boton } from '@/app/ui-proto/piezas';
 import { Icono } from '@/app/ui-proto/iconos';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
@@ -28,17 +27,15 @@ export function Adjuntar({ ocupado, onArchivo, anclaRef }: { ocupado: boolean; o
   };
   return (
     <>
-      <MenuAdjuntar abierto={menu} onCerrar={() => setMenu(false)} ancla={anclaRef}
+      <MenuAdjuntar abierto={menu} onCerrar={() => setMenu(false)} ancla={anclaRef} alineacion="inicio"
         onCamara={() => camara.current?.click()} onImagen={() => imagen.current?.click()} onArchivo={() => archivo.current?.click()} />
-      <input ref={camara} type="file" accept="image/*" capture="environment" className="rv-sr" tabIndex={-1} aria-hidden="true" onChange={alElegir} />
-      <input ref={imagen} type="file" accept="image/*" className="rv-sr" tabIndex={-1} aria-hidden="true" onChange={alElegir} />
-      <input ref={archivo} type="file" accept="image/*,.pdf,.xlsx,.xls,.csv,.tsv,.ods,.xml,.txt,.json,.md" className="rv-sr" tabIndex={-1} aria-hidden="true" onChange={alElegir} />
-      <Tooltip texto={t('op.adjuntar_comprobante')}>
-        <Boton ref={anclaRef} className="rv-chat__redondo rv-chat__clip" aria-label={t('op.adjuntar_comprobante')}
-          aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} disabled={ocupado}>
-          <Paperclip aria-hidden="true" />
-        </Boton>
-      </Tooltip>
+      <input ref={camara} type="file" accept="image/*" capture="environment" className="sr" tabIndex={-1} aria-hidden="true" onChange={alElegir} />
+      <input ref={imagen} type="file" accept="image/*" className="sr" tabIndex={-1} aria-hidden="true" onChange={alElegir} />
+      <input ref={archivo} type="file" accept="image/*,.pdf,.xlsx,.xls,.csv,.tsv,.ods,.xml,.txt,.json,.md" className="sr" tabIndex={-1} aria-hidden="true" onChange={alElegir} />
+      <button ref={anclaRef} type="button" className="icon-btn rv-chat__clip" title={t('op.adjuntar_comprobante')} aria-label={t('op.adjuntar_comprobante')}
+        aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} disabled={ocupado}>
+        <Paperclip className="ic" strokeWidth={1.75} aria-hidden="true" />
+      </button>
     </>
   );
 }
@@ -80,19 +77,19 @@ export default function Composer({ valor, onCambio, onEnviar, onDetener, generan
     <form className="rv-chat__composer" data-documento={documento ? '' : undefined} data-sin-clip={adjuntos ? undefined : ''} onSubmit={enviar} aria-label={etiquetaFormulario ?? t('ch.preguntar_a_tus_datos')}>
       {documento && (
         <span className="rv-chat__documento">
-          <FileText width={13} height={13} strokeWidth={1.75} aria-hidden="true" />
+          <Icono nombre="doc" />
           <span className="rv-chat__documento-nombre">{documento.nombre}</span>
-          <Boton variante="ghost" className="rv-chat__quitar" aria-label={t('op.quitar_archivo')} onClick={onQuitarDocumento}><X width={12} height={12} strokeWidth={2} aria-hidden="true" /></Boton>
+          <button type="button" className="rv-chat__quitar" aria-label={t('op.quitar_archivo')} onClick={onQuitarDocumento}><Icono nombre="x" /></button>
         </span>
       )}
-      <label htmlFor="chat-pregunta" className="rv-sr">{etiquetaCampo ?? t('op.pregunta_sobre_tu_operacion_2')}</label>
+      <label htmlFor="chat-pregunta" className="sr">{etiquetaCampo ?? t('op.pregunta_sobre_tu_operacion_2')}</label>
       <textarea id="chat-pregunta" ref={campo} rows={1} className="bg-transparent border-0" value={valor} maxLength={MAX_PREGUNTA} onChange={(e) => onCambio(e.target.value)} onKeyDown={tecla}
         placeholder={documento ? t('op.pregunta_sobre_o_tu_operacion', { nombre: documento.nombre }) : (placeholder ?? t('op.pregunta_sobre_tu_operacion'))} data-anillo="envolvente" />
       {adjuntos && <Adjuntar ocupado={ocupado} onArchivo={onArchivo} anclaRef={clip} />}
       {valor.length >= Math.floor(MAX_PREGUNTA * 0.8) && <span className="rv-chat__cuenta" aria-live="polite">{valor.length}/{MAX_PREGUNTA}</span>}
       {generando
-        ? <Boton variante="primary" className="rv-chat__enviar" aria-label={t('ch.detener_la_generacion')} onClick={onDetener}><Square aria-hidden="true" /><span>{t('cta.pr.detener')}</span></Boton>
-        : <Boton type="submit" variante="primary" className="rv-chat__enviar" aria-label={t('op.enviar')} disabled={vacio || ocupado}><Icono nombre="send" /><span>{t('op.enviar')}</span></Boton>}
+        ? <Boton variante="p" className="rv-chat__enviar" aria-label={t('ch.detener_la_generacion')} onClick={onDetener}><span className="rv-chat__alto" aria-hidden="true" /><span>{t('cta.pr.detener')}</span></Boton>
+        : <Boton type="submit" variante="p" className="rv-chat__enviar" aria-label={t('op.enviar')} disabled={vacio || ocupado}><Icono nombre="send" /><span>{t('op.enviar')}</span></Boton>}
     </form>
   );
 }

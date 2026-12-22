@@ -7,8 +7,6 @@ import { useT } from '@/lib/i18n/proveedor';
 import { admin_inicio as admin_inicioEs } from '@/lib/i18n/es/admin_inicio';
 import AgenteConversacion from '../dashboard/chat/agente-conversacion';
 // El chrome de /admin no trae el CSS del chat (solo /dashboard lo importa en su layout); el panel vive en TODAS las pantallas de /admin.
-import '../ui-v2/graficas.css';
-import '../ui-v2/movimiento.css';
 import '../ui-v2/chat.css';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -44,16 +42,17 @@ export default function CopilotoPanel() {
   }, []);
 
   return (
-    <aside aria-label={t('raiz7.copiloto_aria')} className="rv-copiloto-panel" data-abierto={abierto} inert={!abierto}>
+    // `sk-capa`: los tokens del prototipo, aunque el marco monte este panel dentro de una envoltura de la interfaz anterior.
+    <aside aria-label={t('raiz7.copiloto_aria')} className="sk-capa rv-copiloto-panel" data-abierto={abierto} inert={!abierto}>
       <div className="rv-copiloto-panel__caja">
         <div className="rv-copiloto-panel__cab">
           <strong>{t('raiz7.copiloto_titulo')}</strong>
           <kbd>⌘J</kbd>
           <span className="rv-copiloto-panel__esp" />
-          <Link href="/admin/copiloto" title={t('raiz7.copiloto_abrir_completa')} aria-label={t('raiz7.copiloto_abrir_completa')} className="rv-copiloto-panel__btn">
+          <Link href="/admin/copiloto" title={t('raiz7.copiloto_abrir_completa')} aria-label={t('raiz7.copiloto_abrir_completa')} className="icon-btn rv-copiloto-panel__btn">
             <Icono nombre="arrow" />
           </Link>
-          <button type="button" onClick={() => setAbierto(false)} title={t('raiz7.copiloto_cerrar')} aria-label={t('raiz7.copiloto_cerrar_aria')} className="rv-copiloto-panel__btn">
+          <button type="button" onClick={() => setAbierto(false)} title={t('raiz7.copiloto_cerrar')} aria-label={t('raiz7.copiloto_cerrar_aria')} className="icon-btn rv-copiloto-panel__btn">
             <Icono nombre="x" />
           </button>
         </div>

@@ -1,10 +1,9 @@
 'use client';
 
-import { History, PanelRightClose, PencilLine, Search } from 'lucide-react';
 import { useMemo, useState, type RefObject } from 'react';
-import { Tooltip } from '../../ui-v2/componentes/overlay';
 import { Cajon } from '@/app/ui-proto/capas';
-import { Boton } from '../../ui-v2/componentes/boton';
+import { Icono } from '@/app/ui-proto/iconos';
+import { Boton } from '@/app/ui-proto/piezas';
 import { fechaCorta, numero } from '@/lib/formato';
 import type { Conversacion } from './use-analista';
 import { useT } from '@/lib/i18n/proveedor';
@@ -36,10 +35,10 @@ export function BotonHistorial({ convs, expandido, oculto, onClick, boton }: {
 }) {
   const { t, idioma } = useT('resto', restoEs);
   return (
-    <Boton ref={boton} className="rv-chat__hist-boton" data-oculto={oculto || undefined}
+    <button ref={boton} type="button" className="btn btn-s rv-chat__hist-boton" data-oculto={oculto || undefined}
       aria-expanded={expandido} aria-controls="chat-historial" aria-label={t('ch.historial_de_conversaciones')} onClick={onClick}>
-      <History aria-hidden="true" />{rico(t('ch.e0_historial_e0'), { e0: (c) => <span>{c}</span> })}{Array.isArray(convs) && <span className="rv-chat__hist-cuenta">{convs.length >= TOPE_CONVERSACIONES ? `${TOPE_CONVERSACIONES}+` : numero(convs.length, idioma)}</span>}
-    </Boton>
+      <Icono nombre="clock" />{rico(t('ch.e0_historial_e0'), { e0: (c) => <span>{c}</span> })}{Array.isArray(convs) && <span className="rv-chat__hist-cuenta">{convs.length >= TOPE_CONVERSACIONES ? `${TOPE_CONVERSACIONES}+` : numero(convs.length, idioma)}</span>}
+    </button>
   );
 }
 
@@ -64,17 +63,15 @@ function CuerpoHistorial({ convs, activa, errorCarga, onNuevo, onAbrir, onCerrar
     <>
       <div className="rv-chat__hist-top">
         <Boton onClick={onNuevo} data-autofocus className="rv-chat__hist-nuevo">
-          <PencilLine aria-hidden="true" />{rico(t('ch.e0_nuevo_chat_e0'), { e0: (c) => <span>{c}</span> })}</Boton>
+          <Icono nombre="plus" />{rico(t('ch.e0_nuevo_chat_e0'), { e0: (c) => <span>{c}</span> })}</Boton>
         {escritorio && (
-          <Tooltip texto={t('ch.cerrar_historial')}>
-            <Boton variante="ghost" aria-label={t('ch.cerrar_historial')} onClick={onCerrar} className="rv-chat__redondo">
-              <PanelRightClose aria-hidden="true" />
-            </Boton>
-          </Tooltip>
+          <button type="button" className="icon-btn rv-chat__hist-cerrar" title={t('ch.cerrar_historial')} aria-label={t('ch.cerrar_historial')} onClick={onCerrar}>
+            <Icono nombre="x" />
+          </button>
         )}
       </div>
       <label className="rv-chat__hist-buscar">
-        <Search width={14} height={14} strokeWidth={2} aria-hidden="true" />{rico(t('ch.e0_buscar_chats_e0'), { e0: (c) => <span className="rv-sr">{c}</span> })}<input type="search" className="bg-transparent border-0" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder={t('ch.buscar_chats')} aria-label={t('ch.buscar_chats')} data-anillo="envolvente" />
+        <Icono nombre="search" />{rico(t('ch.e0_buscar_chats_e0'), { e0: (c) => <span className="sr">{c}</span> })}<input type="search" className="bg-transparent border-0" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder={t('ch.buscar_chats')} aria-label={t('ch.buscar_chats')} data-anillo="envolvente" />
       </label>
       {errorCarga && <p className="rv-chat__hist-error" role="alert">{errorCarga}</p>}
       <div className="rv-chat__hist-lista">
@@ -100,12 +97,10 @@ function CuerpoHistorial({ convs, activa, errorCarga, onNuevo, onAbrir, onCerrar
             <ul>
               {lista.map((c) => (
                 <li key={c.id}>
-                  <Tooltip texto={c.titulo}>
-                    <Boton variante="ghost" className="rv-chat__hist-fila" aria-current={c.id === activa ? 'true' : undefined} onClick={() => onAbrir(c.id)}>
-                      <span className="rv-chat__hist-nombre">{c.titulo}</span>
-                      <span className="rv-chat__hist-fecha">{fechaCorta(c.actualizadoEn, idioma)}</span>
-                    </Boton>
-                  </Tooltip>
+                  <button type="button" className="rv-chat__hist-fila" title={c.titulo} aria-current={c.id === activa ? 'true' : undefined} onClick={() => onAbrir(c.id)}>
+                    <span className="rv-chat__hist-nombre">{c.titulo}</span>
+                    <span className="rv-chat__hist-fecha">{fechaCorta(c.actualizadoEn, idioma)}</span>
+                  </button>
                 </li>
               ))}
             </ul>

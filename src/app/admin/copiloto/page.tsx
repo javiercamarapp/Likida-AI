@@ -3,8 +3,6 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import AgenteConversacion from '../../dashboard/chat/agente-conversacion';
 import { getT } from '@/lib/i18n/servidor';
 // El chrome de /admin no trae el CSS del chat (solo /dashboard lo importa en su layout).
-import '../../ui-v2/graficas.css';
-import '../../ui-v2/movimiento.css';
 import '../../ui-v2/chat.css';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +16,7 @@ export const dynamic = 'force-dynamic';
 export default async function PaginaCopiloto() {
   await requireSuperadmin();
   return (
-    <main data-ui="v2" className="tema-neutro sk-legado rv-chat-pagina">
+    <main className="rv-chat-pagina">
       <AgenteConversacion modo="superadmin" variante="pagina" />
     </main>
   );
