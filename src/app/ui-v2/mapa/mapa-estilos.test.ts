@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ATRIBUCION_SATELITE, COLOR_FILETE_RUTA, COLOR_RUTA, DURACION_CAMARA_MS, ESTILOS_MAPA, HOST_OPENFREEMAP, HOST_SATELITE, URL_ESTILO_VECTORIAL,
-  cajaDe, campoNombre, capaEdificios3d, estiloDe, estiloRespaldo, estiloSatelite, textoLocalizado, camionParaAcercar } from './mapa-estilos';
+  cajaDe, campoNombre, capaEdificios3d, estiloDe, estiloRespaldo, estiloSatelite, textoLocalizado, camionParaAcercar, margenDeEncuadre, textosDeGestos } from './mapa-estilos';
 import { ORIGENES_MAPA } from '@/lib/seguridad/csp';
 
 const RAIZ = join(__dirname, '..', '..', '..', '..');
@@ -115,5 +115,18 @@ describe('camionParaAcercar', () => {
     expect(camionParaAcercar(flota, 'norte', { lng: -99, lat: 20 })?.id).toBe('norte');
     expect(camionParaAcercar(flota, null, { lng: -99, lat: 20 })?.id).toBe('centro');
     expect(camionParaAcercar([], null, { lng: -99, lat: 20 })).toBeNull();
+  });
+});
+
+describe('margenDeEncuadre', () => {
+  it('en el mapa ancho y bajo del Inicio deja libre casi todo el alto; en el resto respeta las franjas', () => {
+    const m = margenDeEncuadre(850, 340);
+    expect(340 - m.top - m.bottom).toBeGreaterThan(260);
+    expect(margenDeEncuadre(360, 500).top).toBe(124);
+    expect(margenDeEncuadre(980, 620).top).toBe(76);
+  });
+  it('los avisos de gestos salen en español y, en inglés, los de MapLibre', () => {
+    expect(Object.keys(textosDeGestos('es'))).toHaveLength(3);
+    expect(textosDeGestos('en')).toEqual({});
   });
 });

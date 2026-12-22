@@ -294,7 +294,7 @@ export async function InicioProto({
     const pie = tr('ini.mapa.pie', { n: n(mapa.camiones.length), total: n(mapa.conUnidad), horas: HORAS_POSICION_VIGENTE });
     mapaCard = (
       <Tarjeta titulo={tr('ini.mapa.titulo')} clase="sk-mapa-inicio">
-        <MapaSeguimiento camiones={mapa.camiones} rutas={mapa.rutas} nota={tr('ini.mapa.nota', { n: n(mapa.camiones.length) })} etiqueta={tr('ini.mapa.etiqueta')} textos={textos} idioma={idioma} />
+        <MapaSeguimiento camiones={mapa.camiones} rutas={mapa.rutas} nota={tr('ini.mapa.nota', { n: n(mapa.camiones.length) })} etiqueta={tr('ini.mapa.etiqueta')} textos={textos} idioma={idioma} enPagina />
         <p className="muted sm mt">{mapa.rutas.length > 0 ? `${pie} ${tr('ini.mapa.trazo')}` : pie}</p>
       </Tarjeta>
     );

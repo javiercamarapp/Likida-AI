@@ -135,3 +135,22 @@ export function camionParaAcercar<C extends { id: string; lng: number; lat: numb
   const distancia = (c: C) => (c.lng - centro.lng) ** 2 + (c.lat - centro.lat) ** 2;
   return camiones.find((c) => c.id === elegido) ?? camiones.reduce<C | null>((mejor, c) => (mejor === null || distancia(c) < distancia(mejor) ? c : mejor), null);
 }
+
+/**
+ * Cuánto se aparta el encuadre de lo que va encima (estilos, controles, conteo, leyenda). Angosto y alto: se apilan en dos franjas. Ancho y bajo (el
+ * del Inicio): viven en las esquinas, así que se cede ancho, que sobra, y no alto; si no, los camiones quedan encimados en un mapa de medio continente.
+ */
+export function margenDeEncuadre(ancho: number, alto: number): { top: number; right: number; bottom: number; left: number } {
+  if (ancho < 520 && alto >= 440) return { top: 124, right: 40, bottom: 110, left: 40 };
+  if (ancho >= 640 && alto < 400) return { top: 34, right: 90, bottom: 34, left: 90 };
+  return { top: 76, right: 72, bottom: 64, left: 56 };
+}
+
+/** Los avisos propios de MapLibre cuando el mapa va dentro de una página (en inglés usa los suyos). */
+export function textosDeGestos(idioma: IdiomaMapa): Record<string, string> {
+  return idioma === 'en' ? {} : {
+    'CooperativeGesturesHandler.WindowsHelpText': 'Usa Ctrl + la rueda para acercar el mapa',
+    'CooperativeGesturesHandler.MacHelpText': 'Usa ⌘ + la rueda para acercar el mapa',
+    'CooperativeGesturesHandler.MobileHelpText': 'Usa dos dedos para mover el mapa',
+  };
+}

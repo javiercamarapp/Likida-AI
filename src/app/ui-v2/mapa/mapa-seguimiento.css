@@ -121,3 +121,6 @@
   .rv-mapa__camion { transition: background-color 160ms ease, color 160ms ease, transform 160ms ease; }
   .rv-mapa__camion:hover { transform: translateY(-1px); }
 }
+
+/* El aviso de «⌘ + rueda» con la letra del panel. */
+.rv-mapa .maplibregl-cooperative-gesture-screen { font-family: inherit; font-size: 14px; font-weight: 600; }
