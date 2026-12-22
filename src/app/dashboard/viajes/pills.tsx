@@ -18,7 +18,7 @@ const CLAVE_ESTATUS = {
 } as const;
 
 /** El tono de cada `viaje.estatus` (el dominio lo fija el constraint `viaje_estatus_dominio`). */
-const TONO_ESTATUS: Record<keyof typeof CLAVE_ESTATUS, TonoEstado> = { liquidado: 'ok', en_cuadre: 'warn', abierto: 'info' };
+const TONO_ESTATUS: Record<keyof typeof CLAVE_ESTATUS, TonoEstado> = { liquidado: 'ok', en_cuadre: 'warn', abierto: 'neutral' };
 
 /** `viaje.estatus`: el rótulo sale del diccionario y el tono de `TONO_ESTATUS`; un valor fuera del dominio se pinta crudo en neutro. */
 export function PillEstatusViaje({ estatus, tr = TR_OPERACION_ES }: { estatus: string; tr?: TrOperacion }) {
