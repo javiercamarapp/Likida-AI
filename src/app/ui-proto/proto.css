@@ -259,7 +259,7 @@ html:has(.sk-app) body{background:radial-gradient(1200px 520px at 85% -10%,#ECEC
 .sk-app .rv-ov .rv-ov__pie{padding:12px 18px;border-top:1px solid #E6E6E8}
 .sk-app .rv-ov .rv-ov__marca,.sk-app .rv-ov .rv-ov__grabber{display:none}
 .sk-app .rv-ov.rv-ov--modal{width:min(var(--sk-ancho,520px),calc(100vw - 32px))} .sk-app .rv-ov.rv-ov--modal .rv-ov__panel{max-height:92vh;max-height:92dvh}
-.sk-app .rv-ov.rv-ov--drawer{margin:0 0 0 auto;height:100dvh;max-height:none;width:min(var(--sk-ancho,480px),100vw)}
+.sk-app .rv-ov.rv-ov--drawer{inset:0 0 0 auto;margin:0;height:auto;max-height:none;width:min(var(--sk-ancho,480px),100vw)}
 .sk-app .rv-ov.rv-ov--drawer[data-tamano="xl"],.sk-app .rv-ov.rv-ov--drawer[data-ancho="560"]{width:min(var(--sk-ancho,640px),100vw)}
 .sk-app .rv-ov.rv-ov--drawer .rv-ov__panel{height:100%;max-height:none;border-radius:0;box-shadow:-18px 0 50px rgba(14,14,16,.28);padding-bottom:env(safe-area-inset-bottom)}
 .sk-app .rv-ov .rv-ov__pie .rv-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:0;height:var(--h-btn);padding:0 14px;border-radius:99px;font:650 14px/1 var(--font);border:1px solid #D6D6D9;background:#F1F1F2;color:#0E0E10}

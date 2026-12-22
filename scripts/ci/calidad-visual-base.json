@@ -3,7 +3,6 @@
   "colisiones": [],
   "alturasAViewport": [
     "src/app/ui-proto/chat.css::|html:has(.rv-chat-pagina)",
-    "src/app/ui-proto/chat.css::|html:has(.rv-chat-pagina) body",
-    "src/app/ui-proto/proto.css::|.sk-app .rv-ov.rv-ov--drawer"
+    "src/app/ui-proto/chat.css::|html:has(.rv-chat-pagina) body"
   ]
 }
