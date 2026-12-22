@@ -608,8 +608,6 @@ export const resto = {
   'op.que_necesitas_para_el_whatsapp_de': '¿Qué necesitas para el WhatsApp de los choferes?',
   'op.los_topes_de_gasto_son_ley': '¿Los topes de gasto son ley?',
   'op.que_infieres_de_los_tickets_y': '¿Qué infieres de los tickets y qué no?',
-  'op.distribucion_de_la_respuesta_del_asistente': 'Distribución de la respuesta del asistente',
-  'op.serie_de_la_respuesta_del_asistente': 'Serie de la respuesta del asistente',
   'op.datos_de_la_respuesta_del_asistente': 'Datos de la respuesta del asistente',
   'op.no_se_pudo_leer_el_archivo': 'No se pudo leer el archivo en este momento.',
   'op.listo_lei_y_lo_tengo_a': 'Listo, leí «{name}» y lo tengo a la mano en esta conversación — pregúntame lo que quieras sobre él o mándalo como respuesta.',

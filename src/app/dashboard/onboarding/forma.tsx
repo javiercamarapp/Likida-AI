@@ -3,7 +3,7 @@
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Save } from 'lucide-react';
-import { AvisoResultado, Boton, CampoArchivo, CampoSelect, CampoTexto, Fieldset, Icono, type AccionDeForma, type ResultadoAccion } from '@/app/ui-v2/componentes';
+import { AvisoResultado, Boton, CampoArchivo, CampoSelect, CampoTexto, Fieldset, Icono, type AccionDeForma, type ResultadoAccion } from '@/app/dashboard/agentes/piezas';
 import './entrevista.css';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
@@ -84,7 +84,7 @@ export function FormaOnboarding({
     <form action={enviar} encType="multipart/form-data" className="rv-ob__forma">
       <Fieldset leyenda={t('op.fiscal_lo_que_ningun_comprobante_revela')}
         ayuda={t('op.estas_dos_son_las_unicas_obligatorias')}>
-        <div className="rv-forma__rejilla">
+        <div className="ag-cuad">
           <Selector nombre="ingresos" etiqueta={t('op.ingresos_anuales_del_ultimo_ejercicio')} requerido
             valorInicial={inicial.ingresos}
             opciones={[
@@ -124,7 +124,7 @@ export function FormaOnboarding({
 
       <Fieldset leyenda={t('op.stack_con_que_trabajan_hoy')}
         ayuda={t('op.solo_lo_que_el_catalogo_de')}>
-        <div className="rv-forma__rejilla">
+        <div className="ag-cuad">
           <Selector nombre="gps" etiqueta={t('op.gps_rastreo')} valorInicial={inicial.gps} opciones={gps} />
           <Selector nombre="erp" etiqueta={t('op.erp_contabilidad')} valorInicial={inicial.erp} opciones={erp} />
           <Selector nombre="tag" etiqueta={t('op.tag_de_peaje')} valorInicial={inicial.tag} opciones={tag} />
@@ -134,7 +134,7 @@ export function FormaOnboarding({
       </Fieldset>
 
       <Fieldset leyenda={t('op.operacion')}>
-        <div className="rv-forma__rejilla">
+        <div className="ag-cuad">
           <Selector nombre="pagoOperador" etiqueta={t('op.como_le_pagan_al_operador')}
             valorInicial={inicial.pagoOperador}
             opciones={[

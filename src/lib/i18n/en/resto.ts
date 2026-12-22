@@ -610,8 +610,6 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'op.que_necesitas_para_el_whatsapp_de': 'What do you need for the drivers\' WhatsApp?',
   'op.los_topes_de_gasto_son_ley': 'Are the expense caps the law?',
   'op.que_infieres_de_los_tickets_y': 'What do you infer from the receipts and what not?',
-  'op.distribucion_de_la_respuesta_del_asistente': 'Distribution of the assistant\'s answer',
-  'op.serie_de_la_respuesta_del_asistente': 'Series of the assistant\'s answer',
   'op.datos_de_la_respuesta_del_asistente': 'Data of the assistant\'s answer',
   'op.no_se_pudo_leer_el_archivo': 'The file could not be read at this time.',
   'op.listo_lei_y_lo_tengo_a': 'Done, I read "{name}" and have it at hand in this conversation — ask me anything about it or send it as an answer.',

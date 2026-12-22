@@ -20,9 +20,8 @@ import { sufijoTenant } from '../sufijo';
 import { FormaOnboarding, type Opcion } from './forma';
 import { ChatEntrevista } from './chat';
 import { estadoEntrevista, mensajeBienvenida, CATALOGO } from '@/lib/likida/perfil/entrevista';
-import { Boton, Disclosure, StatusChip, type ResultadoAccion } from '@/app/ui-v2/componentes';
+import { Boton, Disclosure, StatusChip, type ResultadoAccion } from '@/app/dashboard/agentes/piezas';
 import { MarcoConexiones, pestanasConexiones } from '../conexiones/marco-conexiones';
-import { Heredado } from '../viajes/capas-url';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import './entrevista.css';
 import { getT } from '@/lib/i18n/servidor';
@@ -144,7 +143,6 @@ export default async function OnboardingFlotaPage({
   return (
     <MarcoConexiones t={t} titulo={t('cx.tab.fiscales')} sub={t('op.lo_que_likida_necesita_saber_de')}
       pestanas={pestanasConexiones({ activa: 'fiscales', rol: s.rol, perfil: await perfilDeTenant(s.tenantId), sufijo, t })}>
-      <Heredado>
       <div className="rv-ob">
         {puedeAdministrar(s.rol) && !onboardingFiscalListo(perfil) && (
           <form action={posponer} className="rv-ob__pospuesto">{t('op.no_tienes_a_la_mano_tus')}{' '}<Boton type="submit" variante="ghost" tamano="sm">{t('op.lo_confirmo_con_mi_contador')}</Boton>{' '}{t('op.el_resumen_se_abre_con_un')}</form>
@@ -180,7 +178,6 @@ export default async function OnboardingFlotaPage({
           formulario={formulario}
         />
       </div>
-      </Heredado>
     </MarcoConexiones>
   );
 }
