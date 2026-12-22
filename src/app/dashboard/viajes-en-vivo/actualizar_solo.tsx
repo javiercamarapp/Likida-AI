@@ -47,7 +47,7 @@ export function ActualizarSolo({ cadaSeg = CADA_SEG_POR_OMISION }: { cadaSeg?: n
       <span>{pausado ? t('vv.act.pausa') : t('vv.act.cada', { n: cadaSeg })}{ultima ? t('vv.act.ultima', { hora: ultima.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) }) : ''}</span>
       <Boton icono="refresh" onClick={() => refrescar(true)}>{t('vv.act.ahora')}</Boton>
       <Boton variante="g" aria-label={pausado ? t('vv.act.reanudar') : t('vv.act.pausar')} title={pausado ? t('vv.act.reanudar') : t('vv.act.pausar')}
-        aria-pressed={pausado} onClick={() => setPausado((p) => !p)}>{pausado ? <Play size={15} aria-hidden /> : <Pause size={15} aria-hidden />}</Boton>
+        aria-pressed={pausado} onClick={() => setPausado((p) => !p)}>{pausado ? <Play size={15} strokeWidth={1.75} aria-hidden /> : <Pause size={15} strokeWidth={1.75} aria-hidden />}</Boton>
     </div>
   );
 }

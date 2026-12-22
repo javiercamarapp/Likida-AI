@@ -3,7 +3,7 @@ import { clasificarVigencia } from '@/lib/likida/vigencias';
 import type { ContactoEnRegistro } from '@/lib/likida/liquidacion_externa/repo_correo';
 import type { InvitacionDeOperador } from '@/lib/likida/invitacion_operador';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
-import { BotonEnlace, FilaKpi, Insignia, Kpi, SinDato, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
+import { Boton, BotonEnlace, FilaKpi, Insignia, Kpi, SinDato, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { AvisoCompacto, BotonCajon, EstadoError } from '../agentes/piezas';
 import { CajonUrl } from '../agentes/liquidacion/cajon-url';
 import '../agentes/liquidacion/proto.css';
@@ -140,7 +140,7 @@ export function VistaOperadores({ tr = TR_OPERACION_ES, filas, pag, totalConocid
           <form method="get" action={RUTA} className="toolbar" role="search">
             {camposOcultos.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
             <input className="inp" type="search" name="q" defaultValue={pag.q} maxLength={80} placeholder={t('opp.buscar')} aria-label={t('opp.buscar')} />
-            <button type="submit" className="btn btn-s">{t('opp.buscar_boton')}</button>
+            <Boton type="submit">{t('opp.buscar_boton')}</Boton>
             {hayFiltro ? <BotonEnlace href={url({ q: null, p: null })} variante="g">{t('opp.limpiar')}</BotonEnlace> : null}
             <span className="sp" />
             <span className="muted sm">{conteo}</span>

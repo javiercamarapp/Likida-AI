@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Boton, EstadoVacio, Tarjeta, type TonoEstado } from '@/app/ui-v2/componentes';
-import { BotonEnlace, EncabezadoPagina, Insignia, Tarjeta as TarjetaProto, Vacio } from '@/app/ui-proto/piezas';
+import { Boton as BotonProto, BotonEnlace, EncabezadoPagina, Insignia, Tarjeta as TarjetaProto, Vacio } from '@/app/ui-proto/piezas';
 import { fechaHoraMx, numero, type IdiomaFormato } from '@/lib/formato';
 import { ETIQUETA_DESTINO, type TareaAbierta } from '@/lib/likida/orquestador/escalamiento';
 import { textoAntiguedad, type FilaViaje, type TableroViajes, type TipoExcepcionViaje } from '@/lib/likida/orquestador/tablero_viajes';
@@ -64,7 +64,7 @@ function Filtros({ f, c, accionUrl, ocultos, t }: { f: FiltrosVistaViajes; c: Ca
         {c.clientes.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
       </select>
       <label className="row sm"><input type="checkbox" name="vista" value="excepciones" defaultChecked={f.soloExcepciones} /> {t('op.solo_con_excepciones')}</label>
-      <button type="submit" className="btn s sm">{t('vv.filtrar')}</button>
+      <BotonProto type="submit" tam="sm">{t('vv.filtrar')}</BotonProto>
       {f.terminalId || f.clienteId || f.soloExcepciones ? <BotonEnlace tam="sm" variante="g" href={`${accionUrl}${limpiar ? `?${limpiar}` : ''}`}>{t('vv.limpiar')}</BotonEnlace> : null}
     </form>
   );

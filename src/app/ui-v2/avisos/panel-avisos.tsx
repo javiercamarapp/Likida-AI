@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
 import { Icono } from '@/app/ui-proto/iconos';
-import { Boton, BotonEnlace, Insignia, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { Boton, BotonEnlace, ChipBoton, Insignia, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { useFormato, useT } from '@/lib/i18n/proveedor';
 import { avisos as avisosEs } from '@/lib/i18n/es/avisos';
 import {
@@ -75,8 +75,8 @@ export default function PanelAvisos({ destino, ambito, avisos, leidas: leidasIni
       <div className="toolbar">
         <div className="row chips" role="group" aria-label={t('notif.pestana.etiqueta')}>
           {pestanas.map((p) => (
-            <button key={p.valor} type="button" className={filtros.pestana === p.valor ? 'chip on' : 'chip'} aria-pressed={filtros.pestana === p.valor}
-              onClick={() => setFiltros((v) => ({ ...v, pestana: p.valor }))}>{p.etiqueta}<b>{p.conteo}</b></button>
+            <ChipBoton key={p.valor} className={filtros.pestana === p.valor ? 'on' : undefined} aria-pressed={filtros.pestana === p.valor}
+              onClick={() => setFiltros((v) => ({ ...v, pestana: p.valor }))}>{p.etiqueta}<b>{p.conteo}</b></ChipBoton>
           ))}
         </div>
         <span className="sp" />

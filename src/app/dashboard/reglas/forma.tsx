@@ -4,7 +4,7 @@ import { useT } from '@/lib/i18n/proveedor';
 import { dinero } from '@/lib/i18n/es/dinero';
 import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { Boton } from '@/app/ui-proto/piezas';
+import { Boton, ChipBoton } from '@/app/ui-proto/piezas';
 import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
 import { BotonConfirmar } from '@/app/admin/ui/confirmar';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
@@ -92,7 +92,7 @@ export function FormaEscribirRegla({ accion, ejemplos }: {
         <span className="muted sm" id="regla-ayuda">{tr('reglas.forma.escribeloComoSeLo')}</span>
       </div>
       <div className="row cta-ejemplos">
-        {ejemplos.map((e) => <button key={e} type="button" className="chip" onClick={() => setTexto(e)}>{e}</button>)}
+        {ejemplos.map((e) => <ChipBoton key={e} onClick={() => setTexto(e)}>{e}</ChipBoton>)}
       </div>
       <BotonEnvio etiqueta={tr('reglas.forma.interpretar')} variante="p" />
       <Resultado estado={estado} />

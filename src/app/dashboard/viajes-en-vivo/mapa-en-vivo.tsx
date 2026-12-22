@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import { Icono } from '@/app/ui-proto/iconos';
-import { Insignia, SinDato, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { Insignia, RenglonElegible, SinDato, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { MapaSeguimiento, type CamionEnMapa, type TextosMapa } from '@/app/ui-v2/mapa/mapa-seguimiento';
 import type { IdiomaFormato } from '@/lib/formato';
 
@@ -36,7 +36,7 @@ export function EnVivo({ filas, camiones, textos, idioma, inicial }: {
       <div className="lst card flush">
         <div role="group" aria-label={textos.lista}>
           {filas.map((f) => (
-            <button key={f.id} type="button" className={f.id === sel?.id ? 'item-sel on' : 'item-sel'} data-mas-vieja={f.masVieja || undefined} aria-pressed={f.id === sel?.id} onClick={() => setElegido(f.id)}>
+            <RenglonElegible key={f.id} elegido={f.id === sel?.id} data-mas-vieja={f.masVieja || undefined} onClick={() => setElegido(f.id)}>
               <span className="n"><Icono nombre="truck" /></span>
               <span className="sp">
                 <span className="vv-t"><b>{f.folio}</b> · {f.ruta}</span>
@@ -47,7 +47,7 @@ export function EnVivo({ filas, camiones, textos, idioma, inicial }: {
                 {f.insignia ? <span><Insignia tono={f.insignia.tono}>{f.insignia.texto}</Insignia></span> : null}
                 {f.masVieja ? <span className="sm vv-vieja">{textos.masVieja}</span> : null}
               </span>
-            </button>
+            </RenglonElegible>
           ))}
         </div>
         {sel ? <div className="vv-det" key={sel.id}>{sel.detalle}</div> : null}
