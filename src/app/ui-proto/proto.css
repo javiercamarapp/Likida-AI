@@ -321,7 +321,7 @@ html:has(.sk-app) .rv-toasts .rv-aviso__icono{flex:none;margin-top:3px} html:has
   .sk-search{flex:none;min-width:0;width:var(--h-ctl);padding:0;justify-content:center;border-radius:50%} .sk-search span,.sk-search kbd,.sk-user .nm{display:none}
   .sk-user>button{padding:0 4px}
 }
-@media (min-width:1280px) and (max-width:1400px){.sk-search{min-width:176px}}
+@media (min-width:1280px) and (max-width:1400px){.sk-search{min-width:150px} .sk-search kbd{display:none} .sk-ctag{flex-shrink:0;max-width:160px}}
 @media (min-width:861px) and (max-width:960px){.sk-top .sk-brand{display:none}} /* el riel ya trae el símbolo, con el mismo enlace */
 
 /* ---------- Barra con siete grupos (superadmin): lo que no cabe se reduce, nunca se sale de la pantalla ---------- */
