@@ -2,12 +2,12 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
+import { AvisoResultado } from '@/app/ui-proto/resultado';
 import { Boton, Insignia, Tarjeta } from '@/app/ui-proto/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { avisos as avisosEs } from '@/lib/i18n/es/avisos';
 import { CANALES, CATEGORIAS, enSilencio, estaActivo, validarSilencio, type Canal, type Categoria, type Preferencia, type Silencio } from '@/lib/avisos/modelo';
-import { guardarPreferenciaAviso, guardarSilencioAviso, type Destino } from './acciones';
+import { guardarPreferenciaAviso, guardarSilencioAviso, type Destino } from '@/app/ui-v2/avisos/acciones';
 import './avisos.css';
 
 /** El envío por correo y WhatsApp aún no tiene un despachador que lea esta lista: se dice «pendiente», no se finge «disponible». */

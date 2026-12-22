@@ -9,29 +9,15 @@ import { resolverBandeja } from '@/lib/avisos/bandeja';
 import { clienteAvisos } from '@/lib/avisos/cliente';
 import { leerAvisosAdmin } from '@/app/ui-v2/avisos/fuente-admin';
 import { conteosDePestanas } from './conteos-pestanas';
-import { ProveedorConteosPestanas } from './conteos-pestanas-contexto';
 import { IdiomaProvider } from '@/lib/i18n/proveedor';
 import { datosParaProveedor } from '@/lib/i18n/servidor';
-// El CSS de las piezas ui-v2 que las pantallas todavía usan y, al final, el sistema ÚNICO del prototipo (`ui-proto/proto.css`). El marco
-// viejo (riel de vidrio, píldora propia, capa de carga, pie del sidebar) se retiró el 21-dic-2026.
-import '../ui-v2/tokens.css';
-import '../ui-v2/fonts.css';
-import './fin16c.css';
-import '../ui-v2/componentes.css';
+// El motor único de diálogos, menús y avisos flotantes (sus medidas y su comportamiento) y, al final, el sistema del prototipo, que le da el aspecto.
 import '../ui-v2/overlay.css';
-import '../ui-v2/piezas.css';
-import '../ui-v2/barra-periodo.css';
-import '../ui-v2/graficas.css';
-import '../ui-v2/datos.css';
-import '../ui-v2/movimiento.css';
-import '../ui-v2/paginas.css';
-import '../ui-v2/paginas-dominio.css';
 import '../ui-proto/proto.css';
 import MarcoProto from '../ui-proto/marco/marco';
 import { SalirMarco } from '../ui-proto/marco/salir';
 import { inicialesDe, normalizar, type AvisoMarco, type Buscable, type CampanaMarco } from '../ui-proto/marco/tipos';
-import EnvolturaLegada from '../dashboard/marco/envoltura-legada';
-import ProveedorMarcoAdmin from './pestanas-admin';
+import { ProveedorNotificaciones } from '../ui-proto/notificaciones';
 import CopilotoPanel from './copiloto-panel';
 import { menuAdminProto } from './marco/menu-admin';
 import { menuDashboardProto } from '../dashboard/marco/menu-dashboard';
@@ -101,18 +87,16 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <IdiomaProvider idioma={idiomaDatos.idioma} diccionarios={idiomaDatos.diccionarios}>
-      <ProveedorConteosPestanas valor={conteosPestanas}>
+      <ProveedorNotificaciones>
         <MarcoProto
           inicio={menu.inicio} grupos={menu.grupos} rail={menu.rail} dock={menu.dock} preguntale={menu.preguntale} buscables={buscables}
           usuario={{ nombre: nombre?.trim() || 'Tu cuenta', iniciales: inicialesDe(nombre), rolEtiqueta: 'Superadmin', flota: flotaVista }}
           ctag={flotaVista ?? 'Back-office'} campana={campana} menuCuenta={menu.menuCuenta} salir={salir}
-          despues={<div data-ui="v2" className="tema-neutro sk-legado"><CopilotoPanel /></div>}
+          despues={<CopilotoPanel />}
         >
-          <EnvolturaLegada>
-            <ProveedorMarcoAdmin>{children}</ProveedorMarcoAdmin>
-          </EnvolturaLegada>
+          {children}
         </MarcoProto>
-      </ProveedorConteosPestanas>
+      </ProveedorNotificaciones>
     </IdiomaProvider>
   );
 }

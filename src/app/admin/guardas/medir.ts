@@ -109,8 +109,7 @@ const soloSi = (r: Record<string, number>): Record<string, number> => Object.fro
 
 export function medirPestanas(): Record<string, number> {
   const r: Record<string, number> = {};
-  // La barra automática vive en pestanas-admin.tsx (la monta chrome.tsx) y las primitivas en ui-v2: ahí SÍ se definen.
-  for (const f of archivos(ADMIN, /\.tsx$/)) if (!f.endsWith('/pestanas-admin.tsx')) r[ruta(f)] = barrasDePestanas(leer(f));
+  for (const f of archivos(ADMIN, /\.tsx$/)) r[ruta(f)] = barrasDePestanas(leer(f));
   return soloSi(r);
 }
 

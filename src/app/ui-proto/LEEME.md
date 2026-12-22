@@ -12,8 +12,11 @@ Desde el 21 de diciembre de 2026 lo usan el marco de `/dashboard` y el de `/admi
 | `piezas.tsx` | Las piezas de página: `EncabezadoPagina`, `Tarjeta`, `FilaKpi`/`Kpi`, `Insignia`, `Etiqueta`, `Boton`/`BotonEnlace`, `Vacio`, `SinDato`, `Rejilla`, `Pila`, `Lista`/`FilaLista`, `Tabla`, `Pestanas`, `Chips`. |
 | `graficas.tsx` | Gráficas SVG sin librería: `Barras`, `BarrasH`, `Linea`, `Dona`, `Leyenda`, `Progreso`, `Spark`, `Embudo`. |
 | `cifra.tsx` | `<Cifra valor formato info>`: anima el conteo, muestra «sin dato» si el valor es `null` y explica de dónde sale la cifra con la clave `info` de `ui-v2/info-catalogo`. `info` es obligatorio. |
-| `capas.tsx` | `Modal`, `Cajon` y `Confirmar`, con el aspecto del prototipo sobre el motor único de overlays de ui-v2 (foco, Esc, scroll lock). `Prensa` da el efecto de pulsación. |
+| `capas.tsx` | `Modal`, `Cajon`, `Confirmar` y `BotonConfirmar`, con el aspecto del prototipo sobre el motor único de overlays de ui-v2 (foco, Esc, scroll lock). `Prensa` da el efecto de pulsación. |
 | `cargas.tsx` | `CargaPagina`, lo que pintan todos los `loading.tsx`: las clases reales con barras grises. La forma de cada ruta (pestañas, cifras, filtros, cuerpo) está en `logica/forma-carga.ts`; una ruta que no aparece usa cifras, filtros y tabla. |
+| `resultado.tsx` | `AvisoResultado`: lo que respondió un formulario, junto a sus campos. |
+| `error-panel.tsx` | `ErrorPanel`, la pantalla de error de los segmentos. |
+| `avisos/` | La bandeja de Notificaciones y sus preferencias. Las fuentes de datos siguen en `ui-v2/avisos/fuente-*`. |
 | `notificaciones.tsx` | Los avisos flotantes: `ProveedorNotificaciones`, `useNotificar` y `useNotificarResultado`. |
 | `info.ts` | La entrada al catálogo de explicaciones de cifras (`infoDe`, `InfoClave`). |
 | `logica/` | Lo que no pinta: estado de tabla por URL, abrir un cajón por URL, leer el resultado de una acción, textos comunes y `cx`. ui-v2 conserva reenvíos a estos archivos hasta que nadie los importe por la ruta anterior. |

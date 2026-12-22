@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { Boton, BotonEnlace, EncabezadoPagina, Insignia, Pestanas, Pila, Rejilla, SinDato, Tarjeta } from '@/app/ui-proto/piezas';
-import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
+import { AvisoResultado } from '@/app/ui-proto/resultado';
 import { estadoMfa } from '@/lib/auth/mfa';
 import { supabaseServer } from '@/lib/supabase/server';
 import { CampoIdioma } from '@/app/dashboard/mi-perfil/piezas-perfil';

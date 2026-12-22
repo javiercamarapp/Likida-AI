@@ -389,7 +389,7 @@ summary.btn.rv-chat__resumen::marker { content: ""; }
 .rv-copiloto-panel__esp { flex: 1 1 auto; }
 .rv-copiloto-panel__cuerpo { flex: 1 1 auto; min-height: 0; display: flex; }
 /* Con la barra inferior a la vista, el panel termina encima de ella: el campo nunca queda tapado. */
-@media (max-width: 860px) { .sk-app > .sk-legado > .sk-capa.rv-copiloto-panel { height: calc(100dvh - 86px - 76px); } }
+@media (max-width: 860px) { .sk-app > .sk-capa.rv-copiloto-panel { height: calc(100dvh - 86px - 76px); } }
 @media (prefers-reduced-motion: no-preference) {
   .rv-copiloto-panel { transition: width var(--chat-hist) var(--ui-ease), margin-left var(--chat-hist) var(--ui-ease); }
 }

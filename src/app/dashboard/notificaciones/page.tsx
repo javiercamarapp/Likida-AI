@@ -4,7 +4,7 @@ import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { leerAvisosFlota } from '@/app/ui-v2/avisos/fuente-flota';
 import { BotonEnlace, EncabezadoPagina, Pestanas } from '@/app/ui-proto/piezas';
-import PaginaAvisos from '@/app/ui-v2/avisos/pagina-avisos';
+import PaginaAvisos from '@/app/ui-proto/avisos/pagina-avisos';
 import { pestanasPerfil } from '../mi-perfil/pestanas';
 import { sufijoTenant } from '../sufijo';
 import { getT } from '@/lib/i18n/servidor';

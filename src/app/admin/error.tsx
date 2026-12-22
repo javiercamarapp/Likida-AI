@@ -1,6 +1,6 @@
 'use client';
 
-import { ErrorPanel } from '../ui-v2/componentes/error-panel';
+import { ErrorPanel } from '../ui-proto/error-panel';
 
 // Error boundary de /admin (y, por re-exportación, de flotas, mapa-prospectos, observabilidad y qa): el fallo se queda en el área.
 export default function AdminError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {

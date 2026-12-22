@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { leerAvisosAdmin } from '@/app/ui-v2/avisos/fuente-admin';
 import { BotonEnlace, EncabezadoPagina, Pestanas } from '@/app/ui-proto/piezas';
-import PaginaAvisos from '@/app/ui-v2/avisos/pagina-avisos';
+import PaginaAvisos from '@/app/ui-proto/avisos/pagina-avisos';
 import { pestanasPerfilAdmin } from '@/app/dashboard/mi-perfil/pestanas';
 import { getT } from '@/lib/i18n/servidor';
 

@@ -21,7 +21,7 @@ import { createRoot } from 'react-dom/client';
 import { DialogoConfirmar } from '${ruta('admin/ui/confirmar')}';
 import MenuAdjuntar from '${ruta('dashboard/menu-adjuntar')}';
 import { Drawer } from '${ruta('ui-v2/componentes/overlay')}';
-import { AvisoResultado } from '${ruta('admin/ui/aviso-resultado')}';
+import { AvisoResultado } from '${ruta('ui-v2/componentes/aviso-resultado')}';
 window.__acciones = [];
 function App() {
   const [c, setC] = useState(false);

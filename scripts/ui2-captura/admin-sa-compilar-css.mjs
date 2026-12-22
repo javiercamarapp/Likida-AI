@@ -19,7 +19,7 @@ const LAYOUT = ['ui-v2/tokens.css', 'ui-v2/shell.css', 'admin/admin-shell.css', 
 const todos = (d) => readdirSync(d).flatMap((n) => { const p = path.join(d, n); return statSync(p).isDirectory() ? todos(p) : p.endsWith('.css') ? [p] : []; });
 const rel = (p) => path.relative(path.join(raiz, 'src/app'), p);
 const paginas = todos(path.join(raiz, 'src/app/admin')).map(rel).filter((p) => !LAYOUT.includes(p)).sort();
-const extra = ['ui-v2/avisos/avisos.css', 'ui-v2/componentes/fila-tarjetas.css', 'ui-v2/componentes/lista-fuentes.css', 'ui-v2/esqueletos/esqueletos.css', 'ui-v2/icono-agente.css', 'dashboard/chat/chat-pagina.css', 'ui-v2/chat.css'];
+const extra = ['ui-proto/avisos/avisos.css', 'ui-v2/componentes/fila-tarjetas.css', 'ui-v2/componentes/lista-fuentes.css', 'ui-v2/esqueletos/esqueletos.css', 'ui-v2/icono-agente.css', 'dashboard/chat/chat-pagina.css', 'ui-v2/chat.css'];
 
 const globals = readFileSync(path.join(raiz, 'src/app/globals.css'), 'utf8');
 if (!globals.includes('@import "tailwindcss";')) throw new Error('globals.css cambió');

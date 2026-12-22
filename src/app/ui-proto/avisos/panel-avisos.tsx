@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
+import { AvisoResultado } from '@/app/ui-proto/resultado';
 import { Icono } from '@/app/ui-proto/iconos';
 import { Boton, BotonEnlace, ChipBoton, Insignia, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { useFormato, useT } from '@/lib/i18n/proveedor';
@@ -11,7 +11,7 @@ import {
   CATEGORIAS, clavesParaMarcarTodo, contarPestanas, estaLeido, filtrarAvisos, FILTROS_INICIALES,
   type Aviso, type Categoria, type Filtros, type Pestana, type Severidad,
 } from '@/lib/avisos/modelo';
-import { marcarAvisos, type Destino } from './acciones';
+import { marcarAvisos, type Destino } from '@/app/ui-v2/avisos/acciones';
 import './avisos.css';
 
 const TONO: Record<Severidad, TonoInsignia> = { critica: 'critico', atencion: 'alerta', info: 'gris' };

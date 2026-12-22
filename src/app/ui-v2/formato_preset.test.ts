@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { resolverFormato, type FormatoPreset } from './formato-preset';
 import { numero, mxn, usd } from '@/lib/formato';
-import * as viejoPreset from '../admin/ui/formato-preset';
-import * as viejoForma from '../admin/ui/forma';
-import * as nuevoForma from './componentes/forma';
-import * as viejoConfirmar from '../admin/ui/confirmar';
-import * as nuevoConfirmar from './componentes/confirmar';
-import * as viejoResultado from '../admin/ui/aviso-resultado';
-import * as nuevoResultado from './componentes/aviso-resultado';
-import * as viejoNotif from '../admin/ui/notificaciones';
-import * as nuevoNotif from './componentes/notificaciones';
+import * as confirmar from '../admin/ui/confirmar';
+import * as resultado from '../admin/ui/aviso-resultado';
+import * as notificaciones from '../admin/ui/notificaciones';
+import { BotonConfirmar, Confirmar } from '../ui-proto/capas';
+import { AvisoResultado } from '../ui-proto/resultado';
+import { leerResultado } from '../ui-proto/logica/resultado';
+import * as notifProto from '../ui-proto/notificaciones';
 
 describe('ui-v2/formato-preset', () => {
   it('cada preset formatea con lib/formato (una cifra se lee igual en toda pantalla)', () => {
@@ -26,17 +24,11 @@ describe('ui-v2/formato-preset', () => {
   });
 });
 
-describe('re-exportaciones delgadas de admin/ui (mismo API, misma identidad)', () => {
-  const mismas = (viejo: Record<string, unknown>, nuevo: Record<string, unknown>) => {
-    const claves = Object.keys(viejo);
-    expect(claves.length).toBeGreaterThan(0);
-    for (const k of claves) expect(viejo[k], k).toBe(nuevo[k]);
-    // y nada del valor público se perdió en la mudanza
-    for (const k of Object.keys(nuevo)) expect(claves, k).toContain(k);
-  };
-  it('formato-preset', () => mismas(viejoPreset, { resolverFormato }));
-  it('forma', () => mismas(viejoForma, nuevoForma));
-  it('confirmar', () => mismas(viejoConfirmar, nuevoConfirmar));
-  it('aviso-resultado', () => mismas(viejoResultado, nuevoResultado));
-  it('notificaciones', () => mismas(viejoNotif, nuevoNotif));
+describe('reenvíos delgados de admin/ui: la misma pieza que ui-proto', () => {
+  it('confirmar', () => expect({ ...confirmar }).toEqual({ DialogoConfirmar: Confirmar, BotonConfirmar }));
+  it('aviso-resultado', () => expect({ ...resultado }).toEqual({ AvisoResultado, leerResultado }));
+  it('notificaciones', () => {
+    expect(Object.keys(notificaciones)).toContain('ProveedorNotificaciones');
+    for (const [k, v] of Object.entries(notificaciones)) expect(v, k).toBe(notifProto[k as keyof typeof notifProto]);
+  });
 });

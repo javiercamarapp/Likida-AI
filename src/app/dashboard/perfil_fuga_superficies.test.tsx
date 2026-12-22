@@ -50,7 +50,7 @@ vi.mock('@/lib/likida/orquestador/tablero_viajes', () => ({
   armarTableroViajes: () => ({ conteos: { conExcepcion: 2, sinSenal: 1 } }),
 }));
 vi.mock('@/lib/saludo', async (orig) => ({ ...(await orig<Record<string, unknown>>()), ahoraMs: () => Date.parse('2026-10-02T18:00:00.000Z') }));
-vi.mock('@/app/ui-v2/avisos/pagina-avisos', () => ({ default: () => null }));
+vi.mock('@/app/ui-proto/avisos/pagina-avisos', () => ({ default: () => null }));
 // La tira de cifras de Notificaciones (F26 B/E) lee la bandeja del cliente de avisos: aquí no es lo que se prueba.
 vi.mock('@/lib/avisos/cliente', () => ({ clienteAvisos: () => ({}) }));
 vi.mock('@/lib/avisos/bandeja', () => ({ resolverBandeja: async () => ({ noLeidos: 0, hayCritico: false, avisos: [] }) }));

@@ -3,24 +3,21 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// K3 · /admin pasa al sistema fino de controles: carga tokens.css y el marco lleva data-ui="v2" (los campos, chips, tooltips y
-// cajones heredan alto 32, radio 8/12, borde 1 px y trazo 1.75). R8 (7-nov-2026): se unifica la fuente con el dashboard (Hanken, fonts.css) y el marco usa `.rv-*` de shell.css.
+// /admin se pinta solo con ui-proto (21-dic-2026): del sistema anterior queda el motor de overlays, sin sus tokens ni su atributo.
 const leer = (f: string) => readFileSync(join(__dirname, f), 'utf8');
 
-describe('/admin: skin fino (K3)', () => {
-  it('el layout carga tokens.css antes que las hojas del kit y SÍ carga fonts.css (decisión de unificar la fuente, 7-nov-2026; reemplaza a D3)', () => {
-    const l = leer('layout.tsx');
-    expect(l).toContain("import '../ui-v2/tokens.css';");
-    expect(l.indexOf('tokens.css')).toBeLessThan(l.indexOf('componentes.css'));
-    expect(l).toContain("import '../ui-v2/fonts.css';");
-    // El marco es el del prototipo (21-dic-2026): su hoja va al final y el marco viejo (shell.css del riel) ya no se carga.
-    expect(l).toMatch(/import '\.\.\/ui-proto\/proto\.css';/);
-    expect(l).not.toContain("import '../ui-v2/shell.css';");
+describe('/admin: solo el sistema del prototipo', () => {
+  it('de ui-v2 el layout solo carga overlay.css (el motor), y proto.css va al final', () => {
+    const css = [...leer('layout.tsx').matchAll(/^import '([^']+\.css)';/gm)].map((m) => m[1]);
+    expect(css).toEqual(['../ui-v2/overlay.css', '../ui-proto/proto.css']);
   });
-  it('las pantallas de /admin que usan piezas ui-v2 cuelgan de data-ui="v2" (envoltura legada) dentro del marco del prototipo', () => {
+  it('ninguna pantalla cuelga de data-ui="v2" ni de la envoltura legada', () => {
     const l = leer('layout.tsx');
-    expect(l).toMatch(/<MarcoProto[\s\S]*<EnvolturaLegada>[\s\S]*<ProveedorMarcoAdmin>\{children\}<\/ProveedorMarcoAdmin>/);
-    expect(l).not.toContain('glass-panel');
+    expect(l).not.toMatch(/data-ui=|EnvolturaLegada|sk-legado|glass-panel/);
+    expect(l).toMatch(/<MarcoProto[\s\S]*\{children\}/);
+  });
+  it('el layout monta los avisos flotantes: sin el proveedor, `useNotificar` no enseña nada', () => {
+    expect(leer('layout.tsx')).toMatch(/<ProveedorNotificaciones>[\s\S]*<MarcoProto[\s\S]*<\/ProveedorNotificaciones>/);
   });
   it('la pantalla activa se marca con aria-current en la barra, el riel y el dock (el marco del prototipo)', () => {
     const m = leer('../ui-proto/marco/marco.tsx');

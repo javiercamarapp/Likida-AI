@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { Drawer, Modal as ModalMotor } from '@/app/ui-v2/componentes/overlay';
 import { textoUi } from './logica/texto-ui';
 
@@ -81,6 +81,22 @@ export function Confirmar({ abierto, titulo, descripcion, etiquetaConfirmar, eti
         <div id={idTexto}>{descripcion}</div>
       </ModalMotor>
     </div>
+  );
+}
+
+/** El botón de un formulario que pide confirmación ANTES de enviarlo: va dentro del `<form>`; abre el diálogo y el envío es el botón del diálogo. */
+export function BotonConfirmar({ etiqueta, titulo, descripcion, etiquetaConfirmar, tono = 'peligro', className = 'btn btn-s', icono, deshabilitado = false, nombreConfirmar, valorConfirmar }: {
+  etiqueta: string; titulo: string; descripcion: ReactNode; etiquetaConfirmar: string; tono?: 'peligro' | 'normal'; className?: string; icono?: ReactNode;
+  deshabilitado?: boolean; nombreConfirmar?: string; valorConfirmar?: string;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const cerrar = () => setAbierto(false);
+  return (
+    <>
+      <button type="button" className={className} disabled={deshabilitado} aria-haspopup="dialog" onClick={() => setAbierto(true)}>{icono}{etiqueta}</button>
+      <Confirmar abierto={abierto} titulo={titulo} descripcion={descripcion} etiquetaConfirmar={etiquetaConfirmar} tono={tono} tipoConfirmar="submit"
+        nombreConfirmar={nombreConfirmar} valorConfirmar={valorConfirmar} onConfirmar={cerrar} onCancelar={cerrar} />
+    </>
   );
 }
 

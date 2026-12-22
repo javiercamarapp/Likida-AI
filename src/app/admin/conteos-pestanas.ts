@@ -3,8 +3,8 @@ import type { BandejaEscalaciones } from '@/lib/admin/escalaciones';
 import type { ResumenBandejaCola } from '@/lib/admin/cola-aprobacion';
 
 /**
- * Los números vivos de las pestañas de /admin. Un mapa `href de la pestaña -> { conteo, atencion }` que el layout (servidor) resuelve y
- * `pestanas-admin.tsx` mezcla sobre el árbol estático de `rutas.ts`. Reglas:
+ * Los números vivos del menú de /admin. Un mapa `href de la pestaña -> { conteo, atencion }` que el layout (servidor) resuelve y
+ * `marco/menu-admin.ts` pone como insignia del destino. Reglas:
  *   · `conteo: null` = «sin dato» (lectura caída): la pestaña no pinta número. NUNCA se convierte en 0.
  *   · Una pestaña que no está en el mapa no tiene conteo (Tu turno y Aprobaciones viven en la Bandeja; Escalaciones, en «Soporte y escalaciones»).
  *   · `atencion` solo si de verdad hay algo que atender (conteo > 0 y urgencia real de `calcularAlertas`).

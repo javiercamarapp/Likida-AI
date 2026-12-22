@@ -3,7 +3,7 @@ import { ahoraMs } from '@/lib/saludo';
 import { resolverBandeja, type FuenteAvisos } from '@/lib/avisos/bandeja';
 import { leerPreferencias, leerSilencio } from '@/lib/avisos/estado';
 import { SILENCIO_POR_OMISION, type Ambito } from '@/lib/avisos/modelo';
-import type { Destino } from './acciones';
+import type { Destino } from '@/app/ui-v2/avisos/acciones';
 import PanelAvisos from './panel-avisos';
 import ConfigAvisos from './config-avisos';
 

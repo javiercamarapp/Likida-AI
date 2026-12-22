@@ -66,6 +66,7 @@
   --chart-7:#6E6E76;
   --chart-8:#ECECEE;
   --chart-borde:#5A5A61;
+  --g3:#8A8A90;
   --c1:var(--chart-1);
   --c2:var(--chart-2);
   --c3:var(--chart-3);
@@ -102,7 +103,7 @@ html:root:has(.sk-app){--bg:#F6F6F7;--ink:#0E0E10}
    prototipo y sin fondo propio, para que se lean dentro del mismo marco. */
 .sk-app .sk-legado{font-family:var(--font);background:transparent;min-width:0}
 /* El Copiloto lateral de /admin (⌘J, `admin/copiloto-panel.tsx`): flota a la derecha, bajo la barra, sin mover la columna. */
-.sk-app > .sk-legado > .rv-copiloto-panel{position:fixed;right:14px;top:72px;height:calc(100dvh - 86px);margin:0;z-index:40}
+.sk-app > .rv-copiloto-panel{position:fixed;right:14px;top:72px;height:calc(100dvh - 86px);margin:0;z-index:40}
 html:has(.sk-app) body{background:radial-gradient(1200px 520px at 85% -10%,#ECECEE 0,rgba(236,236,238,0) 60%),#F6F6F7;background-attachment:fixed;overflow-x:hidden}
 :where(.sk-app,.sk-capa) :where(a){color:inherit;text-decoration:none}
 :where(.sk-app,.sk-capa) :where(h1,h2,h3){color:var(--ink);font-weight:600;letter-spacing:-.4px;font-family:var(--font-titulo)}
@@ -200,6 +201,7 @@ html:has(.sk-app) body{background:radial-gradient(1200px 520px at 85% -10%,#ECEC
 .b-ok{background:var(--ok-bg);color:var(--ok)} .b-alerta{background:var(--warn-bg);color:var(--warn)} .b-critico{background:var(--bad-bg);color:var(--bad)} .b-gris{background:var(--chip-gris-bg);color:var(--ink2)} .b-acc{background:var(--seg-activo-bg);color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}  .b-dark{background:var(--ink);color:#fff}
 /* El burdeos `--senal` solo en el contador de «requiere acción» (decisión 12 del dueño): por eso va en su propia regla. */
 .b-contador{background:var(--bad-bg);color:var(--senal)}
+.badge-texto{height:auto;max-width:100%;padding:6px 12px;margin:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4;border-radius:12px} .badge-texto.mt-s{margin-top:10px}
 .b-ok::before{content:"\2713";width:auto;height:auto;background:none;font-weight:800;font-size:11px} .b-alerta::before{content:"!";width:auto;height:auto;background:none;font-weight:800;font-size:11px} .b-critico::before{content:"\25B2";width:auto;height:auto;background:none;font-size:8px}
 .etq{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line2);border-radius:5px;padding:0 5px;white-space:nowrap}
 .card.dark .etq{color:var(--on-oscuro-2);border-color:var(--oscuro-line)}
@@ -265,8 +267,9 @@ html:has(.sk-app) body{background:radial-gradient(1200px 520px at 85% -10%,#ECEC
 .sk-app .rv-ov .rv-ov__pie .rv-btn:hover{background:#E4E4E6} .sk-app .rv-ov .rv-ov__pie .rv-btn--primary{background:#0E0E10;border-color:#0E0E10;color:#fff} .sk-app .rv-ov .rv-ov__pie .rv-btn--primary:hover{background:#3A3A40}
 .sk-app .rv-ov .rv-ov__pie .rv-btn--danger-soft{background:var(--bad-bg);border-color:var(--bad);color:var(--bad)} .sk-app .rv-ov .rv-ov__pie .rv-btn:disabled{opacity:.5;cursor:not-allowed}
 /* avisos emergentes (la región vive fuera de `.sk-app`: por eso los valores van escritos) */
-html:has(.sk-app) .rv-toasts .rv-toast{background:#0E0E10;color:#fff;border:0;padding:10px 14px;border-radius:12px;font:600 14px/1.45 'Urbanist',system-ui,sans-serif;box-shadow:0 18px 40px -20px rgba(14,14,16,.30)}
+html:has(.sk-app) .rv-toasts .rv-toast{display:flex;gap:10px;background:#0E0E10;color:#fff;border:0;padding:10px 14px;border-radius:12px;font:600 14px/1.45 'Urbanist',system-ui,sans-serif;box-shadow:0 18px 40px -20px rgba(14,14,16,.30)}
 html:has(.sk-app) .rv-toasts .rv-toast :is(.rv-aviso__icono,.rv-aviso__titulo){color:#fff}
+html:has(.sk-app) .rv-toasts .rv-aviso__icono{flex:none;margin-top:3px} html:has(.sk-app) .rv-toasts .rv-aviso__cuerpo{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:0 8px}
 @media (prefers-reduced-motion:no-preference){
   .sk-app .rv-ov[open]::backdrop{animation:fadein .18s var(--ease) both}
   .sk-app .rv-ov.rv-ov--modal[open] .rv-ov__panel{animation:fadein .18s var(--ease) both}
