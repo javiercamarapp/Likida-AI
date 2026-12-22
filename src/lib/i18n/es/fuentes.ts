@@ -29,7 +29,7 @@ export const fuentes = {
   'cada.h': 'cada {n} h',
   'cada.dias': 'cada {n} días',
   // Detalle por motivo
-  'detalle.lectura_caida': 'No se pudo leer esta fuente ahora mismo. Eso NO dice que esté bien ni que esté mal: dice que no se sabe.',
+  'detalle.lectura_caida': 'No se pudo leer esta fuente ahora mismo. Eso no dice que esté bien ni que esté mal: dice que no se sabe.',
   'detalle.no_configurada': 'Todavía no está conectada. No es una falla: falta conectarla.',
   'detalle.sin_senal': 'Está conectada, pero todavía no ha llegado ni una señal.',
   'detalle.sin_senal_con_falla': 'Está conectada pero nunca ha entregado nada, y reportó: {falla}',

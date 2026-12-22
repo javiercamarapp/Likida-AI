@@ -26,7 +26,7 @@ export const fuentes: Record<keyof typeof fuentesEs, string> = {
   'cada.min': 'every {n} min',
   'cada.h': 'every {n} h',
   'cada.dias': 'every {n} days',
-  'detalle.lectura_caida': 'This source could not be read right now. That does NOT mean it is fine or broken: it means we do not know.',
+  'detalle.lectura_caida': 'This source could not be read right now. That does not mean it is fine or broken: it means we do not know.',
   'detalle.no_configurada': 'Not connected yet. This is not a failure: it still needs to be connected.',
   'detalle.sin_senal': 'It is connected, but not a single signal has arrived yet.',
   'detalle.sin_senal_con_falla': 'It is connected but has never delivered anything, and it reported: {falla}',

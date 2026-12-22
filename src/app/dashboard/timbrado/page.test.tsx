@@ -66,7 +66,7 @@ it('un timbre a medio registrar bloquea con su folio y manda a soporte, no invit
     timbre: { estado: 'pendiente', uuidFiscal: 'uuid-parcial-123', modo: 'produccion', fechaTimbrado: null },
   }]);
   const html = await renderizar();
-  expect(html).toContain('A MEDIO REGISTRAR');
+  expect(html).toContain('a medio registrar');
   expect(html).toContain('uuid-parcial-123');
   expect(html).toContain('avisa a soporte');
 });
@@ -77,7 +77,7 @@ it('un timbre completo de sandbox dice "DE PRUEBA (no ampara nada)" en el rengl√
     timbre: { estado: 'vigente', uuidFiscal: 'uuid-real-456', modo: 'sandbox', fechaTimbrado: '2026-01-01T00:00:00Z' },
   }]);
   const html = await renderizar();
-  expect(html).toContain('DE PRUEBA (no ampara nada)');
+  expect(html).toContain('De prueba (no ampara nada)');
   expect(html).toContain('uuid-real-456');
 });
 

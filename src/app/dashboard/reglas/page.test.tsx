@@ -78,7 +78,7 @@ async function accionesDeReglas() {
 
 const SP = Promise.resolve({});
 const fd = (campos: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(campos)) f.set(k, v); return f; };
-const NEGADO = { ok: false, error: 'Tu rol no puede declarar reglas de vigilancia — las declara quien recibe los avisos de dinero.' };
+const NEGADO = { ok: false, error: 'Tu rol no puede declarar reglas de vigilancia: las declara quien recibe los avisos de dinero.' };
 
 beforeEach(() => {
   vi.clearAllMocks();

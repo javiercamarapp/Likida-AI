@@ -92,7 +92,7 @@ describe('estadoDePrueba — tres estados, porque los dos campos solos mienten',
   const base = { activo: true, probadaEn: null as string | null, ultimoError: null as string | null };
 
   it('nunca probada: `null` no es cero y no es un fallo', () => {
-    expect(estadoDePrueba(base)).toEqual({ texto: 'guardada — sin probar contra el sistema real', tono: 'warn' });
+    expect(estadoDePrueba(base)).toEqual({ texto: 'guardada, sin probar contra el sistema real', tono: 'warn' });
   });
 
   it('probada: dice la fecha, que es la evidencia', () => {
@@ -101,7 +101,7 @@ describe('estadoDePrueba — tres estados, porque los dos campos solos mienten',
 
   it('la última prueba falló: NO se pinta «sin probar» — eso manda a apretar un botón ya apretado', () => {
     const r = estadoDePrueba({ ...base, ultimoError: 'Samsara rechazó la credencial (401).' });
-    expect(r).toEqual({ texto: 'la última prueba FALLÓ', tono: 'bad' });
+    expect(r).toEqual({ texto: 'la última prueba falló', tono: 'bad' });
   });
 
   it('desactivada gana sobre todo lo demás', () => {
@@ -168,7 +168,7 @@ describe('SeccionCredenciales — estados honestos y gateo', () => {
       puedeAdministrarCofre: true,
       guardadas: [{ ...FILA_SIN_PROBAR, ultimoError: 'SAP Business One rechazó la credencial (401).' }],
     });
-    expect(html).toContain('la última prueba FALLÓ');
+    expect(html).toContain('la última prueba falló');
     expect(html).toContain('SAP Business One rechazó la credencial (401).');
     expect(html).not.toContain('sin probar contra el sistema real');
   });

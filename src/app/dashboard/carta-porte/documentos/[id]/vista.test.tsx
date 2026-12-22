@@ -295,12 +295,12 @@ describe('VistaRevision · perfil restringido (envío al TMS, sin viaje)', () =>
     expect(f({ estado: 'enviado' })).toMatch(/Enviado\./);
     expect(f({ estado: 'subido_a_mano' })).toMatch(/Subido a mano/);
     const espera = f({ estado: 'pendiente_reque', proximaRevision: '2026-10-20T15:00:00.000Z' });
-    expect(espera).toMatch(/Esperando que exista el requerimiento — se reintentará el /);
+    expect(espera).toMatch(/Esperando que exista el requerimiento; se reintentará el /);
     expect(espera).toMatch(/2026|20/);
     expect(f({ estado: 'pendiente_reque' })).toMatch(/Esperando que exista el requerimiento\./);
-    expect(f({ estado: 'error_transitorio' })).toMatch(/no contestó — se reintentará/);
+    expect(f({ estado: 'error_transitorio' })).toMatch(/no contestó; se reintentará/);
     const rechazo = f({ estado: 'rechazado_tms', motivo: 'hoja Mercancias, fila 22, campo Cantidad' });
-    expect(rechazo).toMatch(/lo rechazó: hoja Mercancias, fila 22, campo Cantidad — corrige y vuelve a aprobar/);
+    expect(rechazo).toMatch(/lo rechazó: hoja Mercancias, fila 22, campo Cantidad; corrige y vuelve a aprobar/);
   });
 
   it('conserva los botones del modo manual (descargar plantilla y marcar subido a mano)', () => {

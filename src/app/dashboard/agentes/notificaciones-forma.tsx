@@ -238,7 +238,7 @@ export function FormaNotificaciones({ datos, guardar }: {
             <h3 className="ag-rotulo">{t('ch.a_quien_no_y_por_que')}</h3>
               {datos.reparto.excluidos.map((x) => (
                 <p key={x.id} className="ag-nota">
-                  <strong>{x.nombre ?? rotuloRol(t)[x.rol] ?? x.rol}</strong> — {x.porque}
+                  <strong>{x.nombre ?? rotuloRol(t)[x.rol] ?? x.rol}</strong>: {x.porque}
                 </p>
               ))}
             </section>

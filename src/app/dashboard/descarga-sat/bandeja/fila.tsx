@@ -8,7 +8,6 @@ import { fechaMx, fechaHoraMx, mxn } from '@/lib/formato';
 import {
   AvisoCompacto, Boton, BotonEnlace, CampoFecha, CampoTexto, Disclosure, Icono, StatusChip,
 } from '@/app/dashboard/agentes/piezas';
-import '../descarga-sat.css';
 import type { FilaBandeja, CandidatoVista, GastoCandidatoBusqueda } from '@/lib/likida/sat_descarga/bandeja';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -276,7 +275,7 @@ export function FilaComprobante({
                 {/* `null` en actorEmail SOLO ocurre en 'degradado': lo hizo la base, no una persona, y se dice con esas palabras. */}
                 {h.actorEmail ?? tr('descargaSat.bandeja.fila.loHizoLaBase')} ·{' '}
                 {fechaHoraMx(h.creadoEn)}
-                {h.motivo ? ` — ${h.motivo}` : ''}
+                {h.motivo ? `: ${h.motivo}` : ''}
               </li>
             ))}
           </ul>

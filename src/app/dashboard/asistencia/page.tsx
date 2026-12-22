@@ -278,7 +278,7 @@ export default async function PaginaMesaControl({
                   {sel.eventos.map((e, idx) => (
                     <li key={idx}>
                       <span className="ag-hora">{fechaHoraMx(e.creadoEn, idioma)}</span>
-                      {' — '}{ROTULO_EVENTO[e.tipo] ?? legible(e.tipo)}
+                      {' · '}{ROTULO_EVENTO[e.tipo] ?? legible(e.tipo)}
                       {typeof e.detalle?.nota === 'string' ? `: «${String(e.detalle.nota).slice(0, 200)}»` : ''}
                       {typeof e.detalle?.texto === 'string' ? `: «${String(e.detalle.texto).slice(0, 200)}»` : ''}
                       {typeof e.detalle?.nivel === 'number' ? t('asist.evento.nivel', { n: e.detalle.nivel }) : ''}

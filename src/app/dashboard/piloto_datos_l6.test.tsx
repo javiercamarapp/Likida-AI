@@ -196,7 +196,7 @@ describe('Bandeja de proveedores · misma función, tabla accesible', () => {
   it('todos los datos y avisos de cada fila siguen: receptor ajeno, OCR, SAT, decididor y los botones de decisión', () => {
     const h = pintarBandeja(lista);
     expect(h).toContain('receptor ajeno');
-    expect(h).toMatch(/leída de foto \(OCR 0\.7\) — revisa contra el papel/);
+    expect(h).toMatch(/leída de foto \(OCR 0\.7\); revisa contra el papel/);
     expect(h).toContain('vigente ante el SAT');
     expect(h).toContain('Pendiente');
     expect(h).toContain('Aprobada');

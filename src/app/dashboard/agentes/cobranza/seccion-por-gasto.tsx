@@ -116,14 +116,14 @@ export function SeccionPorGasto({ config, plan, tablero, tr = TR_ES }: {
           {tablero !== null && tablero.bitacora.map((c) => (
             <p key={`${c.gastoId}-${c.tier}`} className="ag-nota">
               <strong>{c.operadorNombre ?? t('cobranza.gasto.chofer')}</strong>
-              {' — '}
+              {' · '}
               {c.concepto ? (ROTULO_CONCEPTO_COBRANZA[c.concepto] ?? c.concepto) : t('cobranza.gasto.gasto_generico')}
               {c.monto !== null && <> <span className="ag-num">{mxn(c.monto, idioma)}</span></>}
               {c.folioViaje && <> {t('cobranza.gasto.viaje_folio', { folio: c.folioViaje })}</>}
               : {ROTULO_MOTIVO[c.motivo]}, {t('cobranza.gasto.tier_n', { tier: c.tier })}.{' '}
               {c.enviado
                 ? <StatusChip tono="ok">{c.via === 'plantilla' ? t('cobranza.gasto.enviado_plantilla') : t('cobranza.gasto.enviado')}</StatusChip>
-                : <StatusChip tono="bad">{t('cobranza.gasto.no_salio', { detalle: c.detalle ? ` — ${c.detalle}` : '' })}</StatusChip>}
+                : <StatusChip tono="bad">{t('cobranza.gasto.no_salio', { detalle: c.detalle ? ` · ${c.detalle}` : '' })}</StatusChip>}
               {c.resueltoPor === 'chofer' && <> <StatusChip tono="ok">{t('cobranza.gasto.ya_llego_el_comprobante')}</StatusChip></>}
               {c.resueltoPor === 'cierre' && <> <StatusChip tono="warn">{t('cobranza.gasto.el_viaje_se_cerro_sin')}</StatusChip></>}
               {' · '}{fechaCorta(c.cuando, idioma)}

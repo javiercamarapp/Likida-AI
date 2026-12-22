@@ -168,7 +168,7 @@ describe('el tablero de hitos — lo que ve el jefe de tráfico', () => {
   it('T-A5 (0852): una foto marcada como reuso entre viajes se ve con alerta', () => {
     const evidencias = [{ id: 'e', hitoId: '1-llegada_carga', ciclo: 1, tipo: 'anden' as const, ruta: 'x', creadaEn: hace(29), reusoTenant: true }];
     const html = pintar(datos([V('1')], H('1', { llegada_carga: hace(30) }), { evidencias }));
-    expect(html).toContain('OTRO viaje/hito de la flota');
+    expect(html).toContain('otro viaje o hito de la flota');
   });
 
   it('una captura de oficina muestra quién y por qué', () => {

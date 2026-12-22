@@ -258,7 +258,7 @@ function CancelacionDelTimbre({ cancelacion, cancelar, confirmar, tr = trEs }: {
         <FormaConAviso accion={cancelar} boton={tr('timbrado.viajeId.timbrar.pedirLaCancelacion')} columnas="md:grid-cols-2">
           <CampoSelect id="motivo" name="motivo" etiqueta={tr('timbrado.viajeId.timbrar.motivoSat')} defaultValue="02">
             {(Object.keys(MOTIVOS_CANCELACION) as MotivoCancelacion[]).map((k) => (
-              <option key={k} value={k}>{`${k} — ${MOTIVOS_CANCELACION[k]}`}</option>
+              <option key={k} value={k}>{`${k} · ${MOTIVOS_CANCELACION[k]}`}</option>
             ))}
           </CampoSelect>
           <CampoTexto id="folioSustitucion" name="folioSustitucion" etiqueta={tr('timbrado.viajeId.timbrar.folioFiscalDelCfdi')} placeholder="UUID" />

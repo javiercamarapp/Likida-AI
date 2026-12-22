@@ -42,7 +42,7 @@ const pintar = async (
 describe('rotuloCola — «N de M» con la M contada por la base', () => {
   it('con más de las que caben en la página, dice cuántas de cuántas y en qué orden', () => {
     expect(rotuloCola(pagina([fila(1)], 340, 'cur'), SIN_FILTROS))
-      .toBe('1 de 340 — esperan firma, las que más llevan esperando primero');
+      .toBe('1 de 340 · esperan firma, las que más llevan esperando primero');
   });
 
   it('cuando la página ES la cola entera, no finge que falta algo', () => {

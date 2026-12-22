@@ -76,7 +76,7 @@ describe('VistaAgenteCobranza — la cola honesta', () => {
 describe('VistaAgenteCobranza — a quién no puede escribirle', () => {
   it('todos con teléfono: la leyenda dice que nadie quedó con las manos atadas', () => {
     const html = pintar({});
-    expect(html).toContain('no trae las manos atadas con nadie');
+    expect(html).toContain('Todos los operadores con viajes atrasados tienen teléfono.');
   });
 
   it('con operadores sin teléfono: la fila dice folio, operador y días, con el ícono de alerta', () => {

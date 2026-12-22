@@ -86,7 +86,7 @@ function Caso({ c, nombreCliente, sufijo, tr }: { c: CasoRevisor; nombreCliente:
               {visibles.map((p, i) => (
                 <li key={`${p.rotulo}-${i}`}>
                   <strong data-tono={p.marca === '✗' ? 'bad' : 'warn'}>{p.marca} {p.rotulo}</strong>
-                  {p.conflicto ? ` · ${tr('cartaPorte.documentos.misCasos.enConflicto')}` : ''} — {p.motivo}
+                  {p.conflicto ? ` · ${tr('cartaPorte.documentos.misCasos.enConflicto')}` : ''}: {p.motivo}
                 </li>
               ))}
               {resto > 0 && <li className="rv-doc__sub">{tr('cartaPorte.documentos.misCasos.yMas', { n: numero(resto) })}</li>}

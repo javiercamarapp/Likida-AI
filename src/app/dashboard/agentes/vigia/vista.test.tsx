@@ -100,8 +100,8 @@ describe('P14 · lista de directores y respaldo por correo', () => {
 
   it('el dueño ve a cada persona en su nivel con sus campos para corregir y quitar, y la forma de agregar', async () => {
     const html = await pintar(BloqueDirectores({ datos: Promise.resolve(base({ directores: dirs })), puedeAdministrar: true, acciones }));
-    expect(html).toContain('Nivel 1 — gerente de servicio');
-    expect(html).toContain('Nivel 2 — director o dueño');
+    expect(html).toContain('Nivel 1: gerente de servicio');
+    expect(html).toContain('Nivel 2: director o dueño');
     expect(html).toContain('value="Ana Gerente"');
     expect(html).toContain('value="ana@flota.mx"');
     expect(html).toContain('value="5577770001"');                       // el 52 no se le pide al dueño

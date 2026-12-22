@@ -79,7 +79,7 @@ describe('ayuda y privacidad', () => {
   it('la política de privacidad va visible junto a la captura manual', () => {
     const html = pintar([aviso()]);
     expect(html).toContain('data-testid="privacidad"');
-    expect(html).toContain('NO se envían al cliente');
+    expect(html).toContain('no se envían al cliente');
     expect(POLITICA_PRIVACIDAD).toContain('licencia');
   });
 });

@@ -25,7 +25,7 @@ describe('#26: la reserva ambigua del PAC y la duración de la ruta', () => {
   it('la sección de reserva ofrece liberar el bloqueo SOLO con la declaración de haber verificado en el PAC', () => {
     expect(FUENTE).toContain('liberarReservaTimbre');
     expect(FUENTE).toMatch(/name="verificadoEnPac"/);
-    expect(DICCIONARIO).toMatch(/Verifiqué en el panel de mi PAC que NO existe un CFDI/);
+    expect(DICCIONARIO).toMatch(/Verifiqué en el panel de mi PAC que no existe un CFDI/);
     // el verbo: dueño o contador, no el jefe de tráfico
     const accion = FUENTE.slice(FUENTE.indexOf('async function liberarReserva'));
     expect(accion).toContain('puedeTimbrar(s.rol)');
