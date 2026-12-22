@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 
-import { AvisoCatalogosSat, TEXTO_CATALOGOS_SAT_VACIOS, TEXTO_CATALOGOS_SAT_NO_LEIDOS } from './aviso-catalogos';
+import { AvisoCatalogosSat, DETALLE_CATALOGOS_SAT, TEXTO_CATALOGOS_SAT_VACIOS, TEXTO_CATALOGOS_SAT_NO_LEIDOS } from './aviso-catalogos';
 import { Canales, Exportacion, Perfiles, type BuzonVista } from './ajustes';
 import { ViajesSinCcp } from './sin-ccp';
 import { VistaCartaPorte } from './vista';
@@ -31,10 +31,14 @@ describe('en qué pestaña cae y qué dice cada renglón', () => {
   it('un viaje solo es «lista» si no necesita complemento o si su borrador pasa sin fallas', () => {
     expect(pestanaDeViaje(viaje('no', { borrador: null }))).toBe('listas');
     expect(pestanaDeViaje(viaje('si', { borrador: {} }))).toBe('listas');
-    expect(pestanaDeViaje(viaje('si', { borrador: {}, fallas: [1] }))).toBe('por-revisar');
-    expect(pestanaDeViaje(viaje('si', { borrador: null, faltantes: [1, 2] }))).toBe('por-revisar');
+    expect(pestanaDeViaje(viaje('si', { borrador: {}, fallas: [{ campo: 'PlacaVM', detalle: 'x', fundamento: 'y' }] }))).toBe('por-revisar');
+    expect(pestanaDeViaje(viaje('si', { borrador: null, faltantes: ['a', 'b'] }))).toBe('por-revisar');
     expect(pestanaDeViaje(viaje('falta_declarar', { borrador: null }))).toBe('por-revisar');
-    expect(filaDeViaje(viaje('si', { borrador: null, faltantes: [1, 2] }), t).falta).toContain('2');
+    // «Qué falta» nombra el dato, sin claves de catálogo ni explicaciones largas.
+    expect(filaDeViaje(viaje('si', { borrador: null, faltantes: ['Placas de la unidad — se capturan en Unidades.'] }), t).falta).toBe('Falta: Placas de la unidad');
+    expect(filaDeViaje(viaje('si', { borrador: null, faltantes: ['2 renglón(es) de mercancía sin clave c_ClaveProdServCP — la clave la da tu cliente.', 'Kilómetros del viaje (TotalDistRec y DistanciaRecorrida del destino).', 'RFC del remitente — x', 'RFC del destinatario — x'] }), t).falta)
+      .toBe('Falta: 2 renglones de mercancía sin clave de producto, Kilómetros del viaje y 2 más');
+    expect(filaDeViaje(viaje('si', { borrador: {}, fallas: [{ campo: 'NumLicencia', detalle: 'x', fundamento: 'y' }] }), t).falta).toBe('Falta: Licencia del operador');
   });
 
   it('un documento dice qué falta; lo que falló dice por qué y ofrece reintentar mientras queden intentos', () => {
@@ -162,6 +166,9 @@ describe('Agente de Carta Porte: «Viajes salidos sin Carta Porte» (T-A3-66)', 
     expect(html).toContain('F-1');
     expect(html.indexOf('F-1')).toBeLessThan(html.indexOf('F-2'));
     expect(html).toContain('local abierto');
+    expect(html).toContain('3 días');
+    expect(html).toContain('5 h');
+    expect(html).not.toContain('80 h');
     expect(html).toContain('download="viajes-sin-carta-porte.csv"');
     expect(decodeURIComponent(html.match(/href="data:text\/csv;charset=utf-8,([^"]+)"/)![1]!)).toContain('Cliente,Folio,Salida');
   });
@@ -215,8 +222,11 @@ describe('Carta Porte: aviso de catálogos SAT sin cargar (CT-A345-04)', () => {
 
   it('con todos los catálogos vacíos lo dice, con el conteo por catálogo, y aclara que «sin fallas» no es «verificado»', () => {
     const h = html({});
-    expect(h).toContain('Los catálogos del SAT todavía no están cargados en Likida');
-    expect(TEXTO_CATALOGOS_SAT_VACIOS).toContain('no significa que sus claves estén verificadas');
+    expect(h).toContain(TEXTO_CATALOGOS_SAT_VACIOS);
+    expect(TEXTO_CATALOGOS_SAT_VACIOS.length).toBeLessThan(60);
+    expect(DETALLE_CATALOGOS_SAT).toContain('no significa que sus claves estén verificadas');
+    expect(h).toContain(DETALLE_CATALOGOS_SAT);
+    expect(h).not.toMatch(/timbr/i);
     expect(h).toContain('data-catalogos-sat="vacios"');
     for (const c of CATALOGOS_SAT_VALIDACION) expect(h).toContain(`${c.nombre}: sin cargar`);
   });

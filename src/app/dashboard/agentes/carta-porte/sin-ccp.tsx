@@ -1,4 +1,4 @@
-import { numero } from '@/lib/formato';
+import { esperaCorta, numero } from '@/lib/formato';
 import { aCsvSinCcp, type ColorAntiguedad, type ListadoSinCcp } from '@/lib/likida/carta_porte_docs/viajes_sin_ccp';
 import { FilaLista, Insignia, Lista, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { Aviso, clasesBoton, EstadoError } from '../piezas';
@@ -19,7 +19,7 @@ export function ViajesSinCcp({ listado, tr = TR_ES }: { listado: ListadoSinCcp |
     return (
       <Tarjeta titulo={titulo}>
         <Aviso tono="warn">
-          {rico(tx('cartaporte.vista.no_se_puede_decir_si'), { strong: <strong>{tx('cartaporte.vista.sin_datos_del_tms')}</strong>, v1: listado.sinDatosTms.ultimoImportadoEn ? tx('cartaporte.vista.el_ultimo_que_entro_fue', { v0: numero(listado.sinDatosTms.horasDesdeImportacion ?? 0) }) : '' })}
+          {rico(tx('cartaporte.vista.no_se_puede_decir_si'), { strong: <strong>{tx('cartaporte.vista.sin_datos_del_tms')}</strong>, v1: listado.sinDatosTms.ultimoImportadoEn ? tx('cartaporte.vista.el_ultimo_que_entro_fue', { v0: esperaCorta((listado.sinDatosTms.horasDesdeImportacion ?? 0) * 60, tr.idioma) }) : '' })}
         </Aviso>
       </Tarjeta>
     );
@@ -33,7 +33,7 @@ export function ViajesSinCcp({ listado, tr = TR_ES }: { listado: ListadoSinCcp |
       accion={listado.vacio ? undefined : (
         <a download="viajes-sin-carta-porte.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(aCsvSinCcp(listado))}`} className={clasesBoton('secondary', 'sm')}>{tx('cpp.descargar')}</a>
       )}>
-      {listado.sinDatosTms?.motivo === 'importacion_vieja' && <Aviso tono="warn">{tx('cartaporte.vista.la_ultima_importacion_de_viajes', { v0: numero(listado.sinDatosTms.horasDesdeImportacion ?? 0) })}</Aviso>}
+      {listado.sinDatosTms?.motivo === 'importacion_vieja' && <Aviso tono="warn">{tx('cartaporte.vista.la_ultima_importacion_de_viajes', { v0: esperaCorta((listado.sinDatosTms.horasDesdeImportacion ?? 0) * 60, tr.idioma) })}</Aviso>}
       {pocoLigado && <Aviso tono="warn">{tx('cartaporte.vista.casi_ningun_viaje_liga_con')}</Aviso>}
       {listado.truncado && <Aviso tono="warn">{tx('cartaporte.vista.la_lista_esta_incompleta_hay')}</Aviso>}
       {listado.vacio && !listado.truncado && !listado.sinDatosTms
@@ -42,7 +42,7 @@ export function ViajesSinCcp({ listado, tr = TR_ES }: { listado: ListadoSinCcp |
           <Lista etiqueta={titulo}>
             {viajes.slice(0, VISIBLES).map((v) => (
               <FilaLista key={v.viajeId} icono="truck" titulo={v.folio ?? tx('cartaporte.vista.sin_folio')} sub={`${v.cliente}${v.localAbierto ? ` · ${tx('cpp.local_abierto')}` : ''}`}
-                fin={<Insignia tono={TONO[v.color]}>{tx('cpp.horas', { h: numero(v.horas) })}</Insignia>} />
+                fin={<Insignia tono={TONO[v.color]}>{esperaCorta(v.horas * 60, tr.idioma)}</Insignia>} />
             ))}
           </Lista>
         )}

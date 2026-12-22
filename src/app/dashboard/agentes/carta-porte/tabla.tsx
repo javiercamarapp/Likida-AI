@@ -90,7 +90,7 @@ export function FiltrosCartaPorte({ ocultos, clientes, cliente, envio, q }: {
         {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
       </select>
       <input className="inp" type="search" name="q" key={`q-${q}`} defaultValue={q} maxLength={60} placeholder={tx('cpp.buscar')} aria-label={tx('cpp.buscar')} />
-      <button type="submit" className="sr">{tx('cpp.aplicar')}</button>
+      <input type="submit" className="sr" value={tx('cpp.aplicar')} />
     </form>
   );
 }

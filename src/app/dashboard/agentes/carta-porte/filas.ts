@@ -55,6 +55,22 @@ export interface FilaCp {
   porRevisar: boolean; buscable: string;
 }
 
+/** Los datos del complemento que la validación nombra con su clave técnica, en palabras de la operación. */
+const CAMPOS_CCP = ['PesoBrutoTotal', 'NumTotalMercancias', 'Ubicaciones', 'DistanciaRecorrida', 'TotalDistRec', 'PlacaVM', 'AseguraMedAmbiente', 'FiguraTransporte', 'NumLicencia', 'PartesTransporte', 'SubTotal', 'Total', 'Moneda', 'UsoCFDI', 'Receptor.Rfc'] as const;
+
+/** El nombre corto de un dato: sin el paréntesis con la clave del catálogo ni la explicación tras el guion (esas se leen al abrir el viaje). */
+export function datoCorto(texto: string): string {
+  return texto.split(' — ')[0].replace(/\s+\([^)]*\)/g, '').replace(/(\d+) (rengl)(.)n\(es\)/g, (_, n: string, r: string, o: string) => `${n} ${r}${n === '1' ? `${o}n` : 'ones'}`)
+    .replace(/\bc_ClaveProdServCP\b/g, 'de producto').replace(/\s*\bc_\w+/g, '').replace(/[.\s]+$/, '');
+}
+
+/** Qué le falta al borrador de un viaje, por nombre y sin repetir. */
+export function datosQueFaltan(v: Pick<ViajeCcp, 'borrador'>, t: TAgentes): string[] {
+  const nombres = v.borrador.borrador === null ? v.borrador.faltantes.map(datoCorto)
+    : v.borrador.fallas.map((f) => { const c = CAMPOS_CCP.find((x) => x === f.campo); return c ? t(`cpp.campo.${c}`) : datoCorto(f.detalle); });
+  return [...new Set(nombres)];
+}
+
 const TONO_DOC: Record<DocumentoFila['estado'], TonoInsignia> = {
   por_revisar: 'alerta', aprobado: 'ok', rechazado: 'gris', fallido: 'critico', recibido: 'gris', procesando: 'gris', dividido: 'gris',
 };
@@ -101,9 +117,11 @@ export function filaDeDocumento(d: DocumentoFila, c: ContextoFilas): FilaCp {
 
 export function filaDeViaje(v: ViajeCcp, t: TAgentes): FilaCp {
   const ruta = v.origen && v.destino ? `${v.origen} → ${v.destino}` : v.origen ?? v.destino ?? null;
-  const n = v.borrador.borrador === null ? v.borrador.faltantes.length : v.borrador.fallas.length;
+  const datos = datosQueFaltan(v, t);
+  const visibles = datos.slice(0, 2).join(', ');
   const lista = pestanaDeViaje(v) === 'listas';
-  const falta = lista ? null : v.decision.necesita === 'falta_declarar' ? v.decision.pendientes.join(' · ') || t('cpp.v.falta_declarar') : t(n === 1 ? 'cpp.v.falta_uno' : 'cpp.v.faltan', { n: numero(n) });
+  const falta = lista ? null : v.decision.necesita === 'falta_declarar' ? v.decision.pendientes.map(datoCorto).join(' · ') || t('cpp.v.falta_declarar')
+    : datos.length <= 2 ? t('cpp.v.falta_uno', { datos: visibles }) : t('cpp.v.faltan', { datos: visibles, n: numero(datos.length - 2) });
   const folio = v.folio ?? v.viajeId.slice(0, 8);
   return {
     clave: `v-${v.viajeId}`, tipo: 'viaje', id: v.viajeId, documento: t('cpp.v.borrador'), cliente: v.clienteNombre, clienteId: null, viaje: folio,
