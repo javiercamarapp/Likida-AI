@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { sinComentarios } from '@/lib/pruebas/codigo';
 import { execSync } from 'node:child_process';
-import { instanteRFC3339, mxn, usd, usd4, mxnCompacto, mxnEntero, litros, fechaMx, fechaCorta, fechaHoraMx, horaMx, round2, pctCambio, porcentaje, hoyMx, inicioDiaMx, finDiaMx, pesoArchivo, parsearImporteMx } from './formato';
+import { instanteRFC3339, mxn, usd, usd4, mxnCompacto, mxnEntero, litros, fechaMx, fechaCorta, fechaHoraMx, horaMx, round2, pctCambio, porcentaje, hoyMx, inicioDiaMx, finDiaMx, pesoArchivo, parsearImporteMx, fechaConDiaMx, fechaHoraSat, instanteMx, masDeDosDecimales } from './formato';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // AUDITORÍA 7 · MEDIO REINCIDENTE POR TERCERA RONDA — y el número CRECÍA:
@@ -620,5 +620,29 @@ describe('esperaCorta: la unidad que se lee de un vistazo', () => {
     expect(esperaCorta(455 * 60 + 5)).toBe('18 días');
     expect(esperaCorta(455 * 60 + 5, 'en')).toBe('18 days');
     expect(esperaCorta(-3)).toBe('0 min');
+  });
+});
+
+describe('fechas en hora de México y centavos', () => {
+  // 03:30 UTC del 22 todavía es el 21 por la noche en México: el servidor no debe adelantar el día.
+  const noche = new Date('2026-12-22T03:30:05Z');
+  it('fechaConDiaMx dice el día de México, sin coma ni año', () => {
+    expect(fechaConDiaMx(noche)).toBe('lunes 21 de diciembre');
+    expect(fechaConDiaMx(noche, 'en')).toBe('Monday December 21');
+  });
+  it('instanteMx y fechaHoraSat dan la misma hora de México, cada una en su formato', () => {
+    expect(instanteMx(noche)).toBe('2026-12-21 21:30:05');
+    expect(fechaHoraSat(noche.toISOString())).toBe('2026-12-21T21:30:05');
+  });
+  it('fechaHoraSat: un día sin hora es ese día local; uno imposible es null, nunca un vecino', () => {
+    expect(fechaHoraSat('2026-12-21')).toBe('2026-12-21T00:00:00');
+    expect(fechaHoraSat('2026-02-31')).toBeNull();
+    expect(fechaHoraSat('ayer')).toBeNull();
+  });
+  it('masDeDosDecimales: el texto se mira por sus dígitos y el número tolera el ruido binario', () => {
+    expect(masDeDosDecimales('38.500')).toBe(true);
+    expect(masDeDosDecimales('38.50')).toBe(false);
+    expect(masDeDosDecimales(1234.56)).toBe(false);
+    expect(masDeDosDecimales(1.005)).toBe(true);
   });
 });
