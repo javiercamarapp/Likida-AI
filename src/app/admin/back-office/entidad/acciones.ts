@@ -52,7 +52,7 @@ export async function accionGuardarEntidad(_previo: ResultadoAccion, fd: FormDat
 
   try {
     await guardarEntidad(v.valor, s.userId);
-    for (const ruta of ['/admin/back-office', '/admin/back-office/entidad', '/admin/back-office/cierre', '/admin/back-office/contabilidad', '/admin/back-office/gastos', '/admin/back-office/contratos']) revalidatePath(ruta);
+    for (const ruta of ['/admin/back-office', '/admin/back-office/entidad', '/admin/back-office/cierre', '/admin/back-office/contabilidad', '/admin/back-office/gastos']) revalidatePath(ruta);
     const cambiados = CAMPOS.filter((c) => (antes?.[c] ?? null) !== v.valor[c]);
     const anotado = await anotarAccionAdmin({
       actor: s, tenantId: null, accion: 'bo_entidad.guardada', entidad: 'bo_entidad', entidadId: '1',

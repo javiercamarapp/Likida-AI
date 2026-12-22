@@ -8,7 +8,8 @@ import { getT } from '@/lib/i18n/servidor';
 import { actualizarContrato, crearContrato, terminarContrato, type EntradaContrato } from '@/lib/backoffice/contratos';
 import type { ResultadoAccion } from '@/app/ui-v2/componentes';
 
-const RUTA = '/admin/back-office/contratos';
+// Sin pantalla propia desde el rediseño: la dirección vieja lleva a Gastos, que es lo que se refresca si estas acciones vuelven a usarse.
+const RUTA = '/admin/back-office/gastos';
 const texto = (fd: FormData, k: string): string => String(fd.get(k) ?? '');
 
 function entradaDe(fd: FormData): EntradaContrato {
