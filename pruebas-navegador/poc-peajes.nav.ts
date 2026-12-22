@@ -51,7 +51,10 @@ test.describe('PoC A: conciliación de peajes con base real', () => {
 
   test('desglose → tres cubetas → confirmación humana → bitácora CSV sólo de lo conciliado', async ({ page, browser }, info) => {
     await page.goto('/dashboard/agentes/peajes');
-    await page.getByLabel('Desglose del proveedor de peaje (Excel, CSV o PDF)').setInputFiles({
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('button', { name: 'Subir archivo', exact: true }).click();
+    const subir = page.getByRole('dialog', { name: 'Subir el archivo decenal' });
+    await subir.getByLabel('Desglose del proveedor de peaje (Excel, CSV o PDF)').setInputFiles({
       name: ARCHIVO, mimeType: 'text/csv', buffer: Buffer.from([
         'fecha,caseta,importe,tag',
         `2026-06-01,Caseta exacta PoC,431.27,${TAG}`,
@@ -59,13 +62,20 @@ test.describe('PoC A: conciliación de peajes con base real', () => {
         `2026-06-20,Caseta sin gasto PoC,123.45,${TAG}`,
       ].join('\n')),
     });
-    await page.getByLabel('Proveedor del desglose (opcional)').fill(FOLIO);
-    await page.getByRole('button', { name: 'Importar y cruzar', exact: true }).click();
-    await expect(page.locator('body')).toContainText('Desglose importado (3 líneas) y cruzado: 1 cuadran · 1 con discrepancia · 1 sin contraparte');
-    await page.getByRole('link').filter({ hasText: FOLIO }).click();
-    await expect(page.getByText('Caseta exacta PoC', { exact: true })).toBeVisible();
-    await expect(page.getByText('Caseta discrepante PoC', { exact: true })).toBeVisible();
-    await expect(page.getByText('Caseta sin gasto PoC', { exact: true })).toBeVisible();
+    await subir.getByLabel('Proveedor del desglose (opcional)').fill(FOLIO);
+    await subir.getByRole('button', { name: 'Importar y cruzar', exact: true }).click();
+    await expect(subir).toContainText('Desglose importado (3 líneas) y cruzado: 1 cuadran · 1 con discrepancia · 1 sin contraparte');
+    await page.keyboard.press('Escape');
+    await expect(subir).toBeHidden();
+    // El archivo recién importado queda abierto en el selector; «Todos» enseña las tres cubetas (por omisión solo se ve lo que no concilia).
+    await expect(page.getByRole('combobox', { name: 'Archivo', exact: true }).locator('option:checked')).toContainText(FOLIO);
+    const cobros = page.getByRole('region', { name: 'Cobros del archivo' });
+    await expect(cobros.getByText('Caseta discrepante PoC', { exact: true })).toBeVisible();
+    await expect(cobros.getByText('Caseta exacta PoC', { exact: true })).toHaveCount(0);
+    await page.getByRole('navigation', { name: 'Estado', exact: true }).getByRole('link', { name: 'Todos 3', exact: true }).click();
+    await expect(cobros.getByText('Caseta exacta PoC', { exact: true })).toBeVisible();
+    await expect(cobros.getByText('Caseta discrepante PoC', { exact: true })).toBeVisible();
+    await expect(cobros.getByText('Caseta sin gasto PoC', { exact: true })).toBeVisible();
     await expect(page).toHaveURL(/[?&]desglose=[a-f0-9-]{36}/);
     const desgloseId = new URL(page.url()).searchParams.get('desglose');
     expect(desgloseId).toMatch(/^[a-f0-9-]{36}$/);
@@ -81,15 +91,17 @@ test.describe('PoC A: conciliación de peajes con base real', () => {
     expect(Math.abs(Number(antes[1].diferencia))).toBe(12);
     expect(antes[2].viaje_id).toBeNull();
     // Cancelar no reescribe; confirmar recalcula y conserva las tres cubetas.
-    await page.getByRole('button', { name: 'Conciliar', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Sí, cruzar', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await page.getByRole('button', { name: 'Archivo', exact: true }).click();
+    const archivo = page.getByRole('dialog', { name: 'Archivo', exact: true });
+    await archivo.getByRole('button', { name: 'Conciliar', exact: true }).click();
+    await expect(archivo.getByRole('button', { name: 'Sí, cruzar', exact: true })).toBeVisible();
+    await archivo.getByRole('button', { name: 'Cancelar', exact: true }).click();
     expect(await estados()).toEqual(antes);
-    await page.getByRole('button', { name: 'Conciliar', exact: true }).click();
-    await page.getByRole('button', { name: 'Sí, cruzar', exact: true }).click();
-    await expect(page.locator('body')).toContainText('Crucé 3 líneas: 1 cuadran, 1 con discrepancia, 1 sin contraparte');
+    await archivo.getByRole('button', { name: 'Conciliar', exact: true }).click();
+    await archivo.getByRole('button', { name: 'Sí, cruzar', exact: true }).click();
+    await expect(archivo).toContainText('Crucé 3 líneas: 1 cuadran, 1 con discrepancia, 1 sin contraparte');
     expect(await estados()).toEqual(antes);
-    const enlace = page.getByRole('link', { name: 'Bitácora RMF 9.1.8 (CSV)', exact: true });
+    const enlace = archivo.getByRole('link', { name: 'Bitácora RMF 9.1.8 (CSV)', exact: true });
     const href = await enlace.getAttribute('href');
     expect(href).toContain(`/api/export/bitacora-peaje?desglose=${desgloseId}`);
     const respuesta = await getLocalE2E(page.request, href!);
