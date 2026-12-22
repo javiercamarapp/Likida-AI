@@ -19,7 +19,7 @@ import {
   ETIQUETA_DOCUMENTO, MANDATO_AUTOFACTURACION, VIGENTE_DESDE_TERMINOS, VIGENTE_DESDE_AVISO_PRIVACIDAD,
 } from '@/lib/legal/documentos';
 import type { Metadata } from 'next';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { BotonEnlace, EncabezadoPagina, Insignia, Pila, Rejilla, Tarjeta } from '@/app/ui-proto/piezas';
 import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
 import { FormaCuenta } from '../forma-cuenta';

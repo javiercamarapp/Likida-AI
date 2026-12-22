@@ -16,7 +16,7 @@ import { pillTicket } from './estatus';
 import { fechaMx, fechaHoraMx } from '@/lib/formato';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import type { Metadata } from 'next';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { BotonEnlace, EncabezadoPagina, FilaLista, Insignia, Lista, Pila, Rejilla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { Icono } from '@/app/ui-proto/iconos';
 import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';

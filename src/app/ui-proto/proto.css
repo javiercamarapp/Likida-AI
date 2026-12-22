@@ -325,8 +325,9 @@ html:has(.sk-app) .rv-toasts .rv-aviso__icono{flex:none;margin-top:3px} html:has
 @media (min-width:861px) and (max-width:1120px){.sk-top[data-muchos] .sk-brand{display:none} .sk-top[data-muchos] .sk-g>.t .ic{display:none} .sk-top[data-muchos] .sk-gmenu{margin-left:0}}
 
 /* ---------- Aviso «estás viendo el panel como…» del superadmin ---------- */
-.sk-col .rv-aviso.sk-previa{margin:4px var(--pad) 0;padding:10px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow-s);font-size:13px;color:var(--ink)}
-@media (max-width:860px){.sk-col .rv-aviso.sk-previa{margin:4px 14px 0}}
+.sk-previa{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:4px var(--pad) 0;padding:10px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow-s);font-size:13px;color:var(--ink)}
+.sk-previa a{display:inline-flex;align-items:center;gap:4px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+@media (max-width:860px){.sk-previa{margin:4px 14px 0}}
 
 /* Inicio: las dos columnas cierran a la misma altura (el mapa y la lista de agentes absorben la diferencia), sin hueco debajo de ninguna. */
 @media (min-width:1181px){

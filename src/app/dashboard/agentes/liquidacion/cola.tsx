@@ -9,7 +9,7 @@ import {
   type FiltrosCola, type PaginaCola, type FilaCola, type RevisionLiquidacion,
 } from '@/lib/likida/revision';
 import { EnlacePagina, NavPaginas } from '../../paginador';
-import { chipsActivos } from '@/app/ui-v2/datos';
+import { chipsActivos } from '@/app/ui-proto/logica/chips-filtro';
 import { fechaMx } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';

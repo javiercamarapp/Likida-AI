@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { BotonEnlace, Icono } from '@/app/ui-v2/componentes';
+import { BotonEnlace, Icono } from './agentes/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { dashboard_b as dashboard_bEs } from '@/lib/i18n/es/dashboard_b';
 
@@ -42,5 +42,5 @@ export function EnlacePagina({ href, direccion, etiqueta }: {
 /** El contenedor: se pinta solo si hay algún enlace que mostrar. */
 export function NavPaginas({ children }: { children: React.ReactNode }) {
   const { t } = useT('dashboard_b', dashboard_bEs);
-  return <nav aria-label={t('pag.nav')} className="flex flex-wrap items-center gap-1.5">{children}</nav>;
+  return <nav aria-label={t('pag.nav')} className="row">{children}</nav>;
 }

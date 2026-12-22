@@ -2,10 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import './conocimiento.css';
 import { buscarNormas, PUEDE_AFIRMARSE, JERARQUIA_ROTULO, type Norma } from '@/lib/likida/normas/tipos';
-import { Aviso, Boton, BotonEnlace, Chip, CampoTexto, Drawer, Icono, SegmentedControl, StatusChip, TablaBase, type ColumnaBase } from '@/app/ui-v2/componentes';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
+import { Aviso, Boton, BotonEnlace, Chip, Drawer, Icono, PantallaAgente, StatusChip, TablaBase, type ColumnaBase } from '../agentes/piezas';
+import { ChipBoton } from '@/app/ui-proto/piezas';
 import { useFormato, useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
 
@@ -54,9 +53,9 @@ export function VistaConocimiento({ normas }: { normas: readonly Norma[] }) {
     {
       id: 'norma', titulo: t('e26.con_norma'), principal: true,
       celda: (n) => (
-        <span className="rv-conocimiento__norma">
+        <span className="ag-pila--s">
           <strong>{n.titulo ?? n.instrumento}</strong>
-          <span className="rv-conocimiento__nota">{n.instrumento}{n.articulo_o_regla ? ` · Art./regla ${n.articulo_o_regla}` : ''}</span>
+          <span className="muted sm">{n.instrumento}{n.articulo_o_regla ? ` · Art./regla ${n.articulo_o_regla}` : ''}</span>
         </span>
       ),
     },
@@ -65,57 +64,46 @@ export function VistaConocimiento({ normas }: { normas: readonly Norma[] }) {
       id: 'estado', titulo: t('llaves.estado'),
       celda: (n) => { const v = PUEDE_AFIRMARSE[n.estado_verificacion]; return <StatusChip tono={v?.puede ? 'ok' : 'warn'}>{v?.rotulo ?? n.estado_verificacion}</StatusChip>; },
     },
-    { id: 'rev', titulo: t('cfg.revisada_el'), celda: (n) => <span className="rv-conocimiento__nota">{n.verificado_el ? fechaMx(n.verificado_el) : t('e26.con_sin_fecha')}</span> },
-    { id: 'ver', titulo: t('e27.con_detalle'), alinear: 'der', celda: (n) => <Boton variante="ghost" tamano="sm" className="rv-conocimiento__ver" onClick={() => setAbierta(n.id)} aria-label={`${t('e26.con_ver')}: ${n.titulo ?? n.instrumento}`}>{t('e26.con_ver')}</Boton> },
+    { id: 'rev', titulo: t('cfg.revisada_el'), celda: (n) => <span className="muted sm">{n.verificado_el ? fechaMx(n.verificado_el) : t('e26.con_sin_fecha')}</span> },
+    { id: 'ver', titulo: t('e27.con_detalle'), alinear: 'der', celda: (n) => <Boton variante="ghost" tamano="sm" onClick={() => setAbierta(n.id)} aria-label={`${t('e26.con_ver')}: ${n.titulo ?? n.instrumento}`}>{t('e26.con_ver')}</Boton> },
   ];
   const elegida = abierta ? normas.find((n) => n.id === abierta) ?? null : null;
   const vElegida = elegida ? PUEDE_AFIRMARSE[elegida.estado_verificacion] : undefined;
 
   return (
-    <EsqueletoTablaMaestra
+    <PantallaAgente
       titulo={t('cfg.conocimiento_normativo')} apoyo={t('cfg.las_fichas_de_las_que_depende')}
       avisos={<Aviso tono="info">{t('cfg.esto_es_de_donde_sale_el')}</Aviso>}
       filtros={(
-        <div className="rv-conocimiento__filtros">
-          <CampoTexto
-            tipo="search"
-            id="norma-q"
-            etiqueta={t('cfg.buscar_una_norma')}
-            etiquetaOculta
-            value={q}
-            onChange={(e) => { setQ(e.target.value); setVisibles(PAGINA); }}
-            placeholder={t('cfg.peaje_20_a_diesel_carta_porte')}
-          />
-          <SegmentedControl<FiltroEstado>
-            etiqueta={t('cfg.estado_de_verificacion')}
-            valor={estado}
-            onChange={(v) => { setEstado(v); setVisibles(PAGINA); }}
-            opciones={[
-              { valor: 'todas', etiqueta: t('cfg.todas'), conteo: conteo('todas') },
-              { valor: 'afirmables', etiqueta: t('cfg.se_puede_afirmar'), conteo: conteo('afirmables') },
-              { valor: 'sin_verificar', etiqueta: t('cfg.sin_verificar'), conteo: conteo('sin_verificar') },
-            ]}
-          />
+        <div className="toolbar">
+          <input type="search" id="norma-q" className="inp sp" aria-label={t('cfg.buscar_una_norma')} value={q}
+            onChange={(e) => { setQ(e.target.value); setVisibles(PAGINA); }} placeholder={t('cfg.peaje_20_a_diesel_carta_porte')} />
+          <div className="row chips" role="group" aria-label={t('cfg.estado_de_verificacion')}>
+            {([['todas', t('cfg.todas')], ['afirmables', t('cfg.se_puede_afirmar')], ['sin_verificar', t('cfg.sin_verificar')]] as const).map(([valor, rotulo]) => (
+              <ChipBoton key={valor} className={estado === valor ? 'on' : undefined} aria-pressed={estado === valor}
+                onClick={() => { setEstado(valor); setVisibles(PAGINA); }}>{rotulo} <b>{conteo(valor)}</b></ChipBoton>
+            ))}
+          </div>
         </div>
       )}
       cifras={[
-        { etiqueta: t('cfg.fichas'), matiz: 1, info: 'conocimiento.ficha', valor: normas.length },
-        { etiqueta: t('cfg.se_puede_afirmar'), matiz: 1, valor: conteo('afirmables') },
-        { etiqueta: t('cfg.sin_verificar'), matiz: 1, valor: conteo('sin_verificar'), tono: conteo('sin_verificar') > 0 ? 'warn' : undefined },
+        { etiqueta: t('cfg.fichas'), info: 'conocimiento.ficha', valor: normas.length },
+        { etiqueta: t('cfg.se_puede_afirmar'), valor: conteo('afirmables') },
+        { etiqueta: t('cfg.sin_verificar'), valor: conteo('sin_verificar') },
       ]}
       etiquetaCifras={t('cfg.fichas')}
       pie={(
         <>
           {t('e26.con_pie', { n: Math.min(visibles, lista.length), total: lista.length })}
           {visibles < lista.length ? (
-            <Boton variante="ghost" tamano="sm" className="rv-conocimiento__mas" onClick={() => setVisibles((v) => v + PAGINA)}>{t('r6.con_mas')}</Boton>
+            <Boton variante="ghost" tamano="sm" onClick={() => setVisibles((v) => v + PAGINA)}>{t('r6.con_mas')}</Boton>
           ) : null}
         </>
       )}
       vistaRapida={(
-        <Drawer abierto={elegida !== null} onCerrar={() => setAbierta(null)} titulo={elegida ? (elegida.titulo ?? elegida.instrumento) : t('cfg.fichas')} descripcion={elegida ? elegida.instrumento : undefined} tamano="m"
+        <Drawer abierto={elegida !== null} onCerrar={() => setAbierta(null)} titulo={elegida ? (elegida.titulo ?? elegida.instrumento) : t('cfg.fichas')} descripcion={elegida ? elegida.instrumento : undefined}
           pie={elegida ? (
-            <div className="rv-esq__vr-pie">
+            <div className="row">
               <Boton variante="secondary" tamano="sm" onClick={() => setAbierta(null)}>{t('e26.con_cerrar')}</Boton>
               {elegida.fuente_url ? (
                 <BotonEnlace href={elegida.fuente_url} tamano="sm" variante="suave" target="_blank" rel="noopener noreferrer">{t('cfg.leer_la_fuente')}{' '}<Icono icono={ExternalLink} tam={14} /></BotonEnlace>
@@ -123,27 +111,27 @@ export function VistaConocimiento({ normas }: { normas: readonly Norma[] }) {
             </div>
           ) : undefined}>
           {elegida ? (
-            <div className="rv-conocimiento__detalle">
-              <dl className="rv-esq__vr">
-                <div><dt>{t('e26.con_nivel')}</dt><dd>{JERARQUIA_ROTULO[elegida.jerarquia] ?? `Nivel ${elegida.jerarquia}`}</dd></div>
-                <div><dt>{t('llaves.estado')}</dt><dd>{vElegida?.rotulo ?? elegida.estado_verificacion}</dd></div>
-                <div><dt>{t('cfg.revisada_el')}</dt><dd>{elegida.verificado_el ? fechaMx(elegida.verificado_el) : t('e26.con_sin_fecha')}</dd></div>
-                <div><dt>{t('e26.con_articulo')}</dt><dd>{elegida.articulo_o_regla ?? '—'}</dd></div>
+            <div className="ag-pila">
+              <dl className="kv mb">
+                <div className="ag-kv"><dt>{t('e26.con_nivel')}</dt><dd>{JERARQUIA_ROTULO[elegida.jerarquia] ?? `Nivel ${elegida.jerarquia}`}</dd></div>
+                <div className="ag-kv"><dt>{t('llaves.estado')}</dt><dd>{vElegida?.rotulo ?? elegida.estado_verificacion}</dd></div>
+                <div className="ag-kv"><dt>{t('cfg.revisada_el')}</dt><dd>{elegida.verificado_el ? fechaMx(elegida.verificado_el) : t('e26.con_sin_fecha')}</dd></div>
+                <div className="ag-kv"><dt>{t('e26.con_articulo')}</dt><dd>{elegida.articulo_o_regla ?? '—'}</dd></div>
               </dl>
               {vElegida ? <Aviso tono={vElegida.puede ? 'info' : 'warn'}>{vElegida.nota}</Aviso> : null}
-              {elegida.citasEnCodigo.length > 0 ? <p className="rv-conocimiento__nota">{t('cfg.se_aplica_como')}{' '}{elegida.citasEnCodigo.join(' · ')}</p> : null}
+              {elegida.citasEnCodigo.length > 0 ? <p className="muted sm">{t('cfg.se_aplica_como')}{' '}{elegida.citasEnCodigo.join(' · ')}</p> : null}
             </div>
           ) : null}
         </Drawer>
       )}
     >
       <TablaBase
-        etiqueta={t('cfg.fichas')} columnas={cols} filas={lista.slice(0, visibles)} idFila={(n) => n.id} altoMaximo={false} className="rv-conocimiento__tabla"
+        etiqueta={t('cfg.fichas')} columnas={cols} filas={lista.slice(0, visibles)} idFila={(n) => n.id}
         vacio={{
           titulo: buscando ? t('cfg.ninguna_ficha_habla_de_eso') : t('cfg.no_hay_fichas_con_ese_estado'),
           texto: buscando ? t('cfg.no_se_muestra_la_mas_parecida') : t('cfg.prueba_con_otro_estado_de_verificacion'),
         }}
       />
-    </EsqueletoTablaMaestra>
+    </PantallaAgente>
   );
 }

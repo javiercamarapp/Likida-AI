@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { InfoClave } from '@/app/ui-v2/info-catalogo';
+import type { InfoClave } from '@/app/ui-proto/info';
 import { Disclosure, Tarjeta } from '../../piezas';
 import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 

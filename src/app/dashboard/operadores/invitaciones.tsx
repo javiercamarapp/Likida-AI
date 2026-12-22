@@ -2,7 +2,7 @@
 
 import { useActionState, useCallback } from 'react';
 import { numero } from '@/lib/formato';
-import { leerResultado } from '@/app/ui-v2/componentes/aviso-resultado';
+import { leerResultado } from '@/app/ui-proto/logica/resultado';
 import { Aviso, AvisoResultado, BotonConfirmar, clasesBoton, useNotificar } from '../agentes/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { operacion as operacionEs } from '@/lib/i18n/es/operacion';

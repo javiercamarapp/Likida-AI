@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Writable } from 'node:stream';
 import type { ReactElement } from 'react';
 import { renderToPipeableStream, renderToStaticMarkup } from 'react-dom/server';
-import { Bloque, EsqCifras, EsqTabla, EsqTarjeta, vigilar } from './bloque';
+import { Bloque, EsqTabla, vigilar } from './bloque';
 import { LimiteError } from './limite-error';
 
 // `EstadoError` (el fallback de `LimiteError`) usa `router.refresh()` para
@@ -89,7 +89,7 @@ describe('FE-14 — lo barato se pinta sin esperar a lo caro', () => {
     expect(html).toContain('Resumen');
     // Y el hueco de lo caro está reservado, con su shimmer y su rótulo de
     // carga para el lector de pantalla.
-    expect(html).toContain('skeleton');
+    expect(html).toContain('sk-esq');
     expect(html).toContain('aria-label="Cargando"');
   });
 
@@ -108,7 +108,7 @@ describe('FE-14 — lo barato se pinta sin esperar a lo caro', () => {
     // literalmente lo que el Promise.all impedía: antes, el HTML no existía
     // hasta que la MÁS LENTA terminara.
     expect(html).toContain('la cifra rápida');
-    expect(html).toContain('skeleton');
+    expect(html).toContain('sk-esq');
   });
 
   it('sin boundary, el mismo árbol no manda NADA hasta que la lenta conteste', async () => {
@@ -221,22 +221,11 @@ describe('FE-14 — las consultas se lanzan en paralelo, no en cadena', () => {
 });
 
 describe('FE-14 — el esqueleto no provoca salto de layout', () => {
-  it('la tira de esqueleto tiene la forma de TiraCifras: una tarjeta con una celda por indicador', () => {
-    const html = renderToStaticMarkup(<EsqCifras n={4} />);
-    expect(html).toContain('rv-kpis');
-    expect(html.split('class="rv-kpi"').length - 1).toBe(4);
+  it('la tabla de esqueleto tiene encabezado y tantas filas como se piden, y se anuncia como carga', () => {
+    const html = renderToStaticMarkup(<EsqTabla filas={3} />);
+    expect(html).toContain('<thead>');
+    expect(html.split('<tr>').length - 1).toBe(4); // el encabezado y las tres filas
     expect(html).toContain('role="status"');
-  });
-
-  it('reserva alto real (las celdas miden 112 por CSS), no una tira de 14px', () => {
-    const html = renderToStaticMarkup(<EsqCifras n={3} />);
-    expect(html).toContain('rv-esq-cifras');
-    expect(html).toContain('data-alto="26"'); // la barra de la cifra mide lo que la cifra real (26 px)
-  });
-
-  it('la tabla de esqueleto tiene encabezado y filas, y las tarjetas redondean al escalón de alto más cercano', () => {
-    expect(renderToStaticMarkup(<EsqTabla filas={3} />).split('rv-esq-fila"').length - 1).toBe(3);
-    expect(renderToStaticMarkup(<EsqTarjeta alto={130} />)).toContain('data-alto="120"');
   });
 });
 

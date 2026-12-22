@@ -72,6 +72,7 @@ export const RUTAS_PROTO: readonly string[] = [
   '/dashboard/carta-porte/documentos/*',
   '/dashboard/conexiones',
   '/dashboard/configuracion',
+  '/dashboard/conocimiento',
   '/dashboard/conversaciones',
   '/dashboard/descarga-sat',
   '/dashboard/descarga-sat/bandeja',

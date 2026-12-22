@@ -14,7 +14,7 @@ import { mensajeParaPantalla } from '@/lib/likida/administracion';
 import { fechaMx, hoyMx } from '@/lib/formato';
 import { venceDentroDe, yaVencio, DIAS_VENCE_PRONTO } from './vencimiento';
 import type { Metadata } from 'next';
-import type { ResultadoAccion } from '@/app/ui-v2/componentes';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { Cifra } from '@/app/ui-proto/cifra';
 import { EncabezadoPagina, FilaKpi, Insignia, Kpi, Pestanas, SinDato, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
