@@ -4,7 +4,6 @@ import { rico } from '@/lib/i18n/rico';
 import { appUrl } from '@/lib/env';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { TriangleAlert } from 'lucide-react';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
 import { puedeAdministrar } from '@/lib/auth/permisos';
@@ -27,13 +26,11 @@ import { sufijoTenant } from '../sufijo';
 import { puedeContratarAqui, tieneCobroQueAtender } from './puerta';
 import { TarjetaPlan, InstruccionesTransferencia } from './vista';
 import type { Metadata } from 'next';
-import {
-  Aviso, CampoSelect, CampoTexto, EstadoError, EstadoVacio, FormaConAviso, StatusChip, TablaBase, Tarjeta,
-  type ColumnaBase, type ResultadoAccion,
-} from '@/app/ui-v2/componentes';
-import { EsqueletoPortada } from '@/app/ui-v2/esqueletos';
-import type { PropsCifra } from '@/app/ui-v2/graficas';
-import '../filas-ctl.css';
+import { Campo, CampoOpciones, FormaBo } from '@/app/admin/bo/campos';
+import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
+import { Icono } from '@/app/ui-proto/iconos';
+import { EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import '@/app/admin/bo/bo.css';
 import './suscripcion.css';
 export async function generateMetadata(): Promise<Metadata> {
   const { t: tr } = await getT('dinero');
@@ -74,12 +71,12 @@ async function tenantDelAction(
   return { t, email: (u?.email as string) ?? null, rol: s.rol };
 }
 
-const estadoPill = (tr: Tr): Record<Suscripcion['estado'], { tono: 'ok' | 'warn' | 'bad' | 'neutral'; texto: string }> => ({
-  prueba: { tono: 'neutral', texto: tr('suscripcion.page.enPrueba') },
+const estadoPill = (tr: Tr): Record<Suscripcion['estado'], { tono: TonoInsignia; texto: string }> => ({
+  prueba: { tono: 'gris', texto: tr('suscripcion.page.enPrueba') },
   activa: { tono: 'ok', texto: tr('suscripcion.page.activa') },
-  morosa: { tono: 'bad', texto: tr('suscripcion.page.pagoPendiente') },
-  pausada: { tono: 'warn', texto: tr('suscripcion.page.pausada') },
-  cancelada: { tono: 'neutral', texto: tr('suscripcion.page.cancelada') },
+  morosa: { tono: 'critico', texto: tr('suscripcion.page.pagoPendiente') },
+  pausada: { tono: 'alerta', texto: tr('suscripcion.page.pausada') },
+  cancelada: { tono: 'gris', texto: tr('suscripcion.page.cancelada') },
 });
 /**
  * Plan & Facturación — lo que Likida le cobra a ESTA flota.
@@ -272,48 +269,7 @@ export default async function SuscripcionPage({
 
   const pill = suscripcion ? estadoPill(tr)[suscripcion.estado] : null;
 
-  const columnasFacturas: ColumnaBase<FacturaSaas>[] = [
-    { id: 'periodo', titulo: tr('suscripcion.page.periodo'), principal: true, celda: (f) => `${fechaMx(f.periodoInicio)} — ${fechaMx(f.periodoFin)}` },
-    { id: 'monto', titulo: tr('suscripcion.page.monto'), alinear: 'der', celda: (f) => mxn(f.monto) },
-    {
-      id: 'estado', titulo: tr('suscripcion.page.estado'),
-      celda: (f) => (
-        <>
-          <StatusChip tono={f.estado === 'pagada' ? 'ok' : f.estado === 'fallida' ? 'bad' : 'neutral'}>
-            {f.estado === 'pagada' ? tr('suscripcion.page.pagada') : f.estado === 'fallida' ? tr('suscripcion.page.falloElCobro') : f.estado === 'pendiente' ? tr('suscripcion.page.pendiente') : tr('suscripcion.page.cancelada')}
-          </StatusChip>
-          {f.estado !== 'pagada' && f.urlPago && (
-            <a href={f.urlPago} target="_blank" rel="noopener noreferrer" className="rv-sus__enlace">{tr('suscripcion.page.verDatosParaTransferir')}</a>
-          )}
-        </>
-      ),
-    },
-    {
-      id: 'cfdi', titulo: 'CFDI',
-      // Cobrada SIN timbrar es un estado real y hay que verlo: el dinero entró y el cliente no puede deducirlo.
-      celda: (f) => (f.cfdiUuid
-        ? <span className="rv-sus__mono">{f.cfdiUuid.slice(0, 8)}…</span>
-        : f.estado === 'pagada'
-          ? <StatusChip tono="warn">{tr('suscripcion.page.sinTimbrar')}</StatusChip>
-          : <span className="rv-sus__tenue">—</span>),
-    },
-  ];
-
-  // La tira: plan, mensualidad, uso contra el límite y próximo corte. Cada cifra sale de su lectura; sin lectura no hay celda (nunca un 0 inventado).
-  const cifrasPlan: PropsCifra[] = [];
-  if (!suscripcionCaida && suscripcion !== null) {
-    cifrasPlan.push(
-      { etiqueta: 'Plan', valor: suscripcion.planNombre, nota: tb('su.desde', { fecha: fechaMx(suscripcion.inicio) }) },
-      { etiqueta: tr('suscripcion.page.mensualidad'), valor: planActual?.precioMensual === null || planActual === null || planActual === undefined ? tr('suscripcion.page.sinPrecioConfigurado') : mxn(planActual.precioMensual) },
-    );
-  }
-  if (uso) {
-    cifrasPlan.push(
-      { etiqueta: tr('suscripcion.page.viajesCreadosEsteMes'), valor: uso.viajesMes, nota: uso.limiteViajesMes === null ? tr('suscripcion.vista.sinLimiteEnEste') : tr('suscripcion.page.deLimiteDelPlan', { limite: uso.limiteViajesMes }) },
-      { etiqueta: tr('suscripcion.page.operadoresActivos'), valor: uso.operadores, nota: uso.limiteOperadores === null ? tr('suscripcion.vista.sinLimiteEnEste') : tr('suscripcion.page.deLimiteDelPlan', { limite: uso.limiteOperadores }) },
-    );
-  }
-  // Fase 4d: la tira se queda en cuatro cifras; el próximo corte va en la frase de arriba, junto con el uso del mes.
+  // Cuatro cifras; el próximo corte va en la frase de arriba, junto con el uso del mes.
   const frasePlan = suscripcionCaida ? tr('suscripcion.page.tuPlanDeLikida')
     : suscripcion === null ? tr('suscripcion.page.f4dSinPlan')
       : [
@@ -323,171 +279,161 @@ export default async function SuscripcionPage({
       ].filter(Boolean).join(' ');
 
   return (
-    <EsqueletoPortada titulo={tr('suscripcion.page.planYFacturacion')} apoyo={frasePlan}
-      etiquetaCifras={tr('suscripcion.page.tuPlan')}
-      cifras={cifrasPlan.length > 0 ? cifrasPlan : undefined}
-      acciones={<>
-        {/* H8 (auditoría 24): aquí decía "Pago recibido" solo porque la URL traía `?ok=contratado` — un query string lo escribe cualquiera, no una lectura del cobro. El estado real se pinta con `pill` (lee `suscripcion.estado` de la base). */}
-        {/* La fecha de corte ya pasó (DAT-40): una prueba con corte vencido se leía como cliente al corriente y nadie le cobraba nunca. Se DICE, no se apaga nada — el mismo criterio que el límite del plan. */}
-        {suscripcion?.vencida && <StatusChip tono="warn">{tr('suscripcion.page.vencioEl', { v: fechaMx(suscripcion.periodoFin!) })}</StatusChip>}
-        {pill && <StatusChip tono={pill.tono}>{pill.texto}</StatusChip>}
-      </>}>
-      {/* El modo de prueba del cobro es asunto del equipo de Likida: el cliente no ve llaves ni modos (Fase 4d). */}
-      {modo === 'prueba' && rol === 'superadmin' && (
-        <Aviso tono="warn">
-          {rico(tr('suscripcion.page.stripeEstaEnModo'), { strong: (c) => <strong>{c}</strong>, code: (c) => <code>{c}</code> })}
-        </Aviso>
-      )}
+    <>
+      <EncabezadoPagina titulo={tr('suscripcion.page.planYFacturacion')} sub={frasePlan}
+        acciones={<>
+          {/* H8 (auditoría 24): aquí decía "Pago recibido" solo porque la URL traía `?ok=contratado` — un query string lo escribe cualquiera, no una lectura del cobro. El estado real se pinta con `pill` (lee `suscripcion.estado` de la base). */}
+          {/* La fecha de corte ya pasó (DAT-40): una prueba con corte vencido se leía como cliente al corriente y nadie le cobraba nunca. Se DICE, no se apaga nada — el mismo criterio que el límite del plan. */}
+          {suscripcion?.vencida && <Insignia tono="alerta">{tr('suscripcion.page.vencioEl', { v: fechaMx(suscripcion.periodoFin!) })}</Insignia>}
+          {pill && <Insignia tono={pill.tono}>{pill.texto}</Insignia>}
+        </>} />
+      <div className="stack">
+        {/* El modo de prueba del cobro es asunto del equipo de Likida: el cliente no ve llaves ni modos (Fase 4d). */}
+        {modo === 'prueba' && rol === 'superadmin' && (
+          <div className="sk-aviso" role="status"><Icono nombre="alert" /><span>{rico(tr('suscripcion.page.stripeEstaEnModo'), { strong: (c) => <strong>{c}</strong>, code: (c) => <code>{c}</code> })}</span></div>
+        )}
 
-      {/* ── Cómo pagar: lo primero cuando hay algo pendiente ── */}
-      {porPagar && (
-        <Tarjeta titulo={tr('suscripcion.page.comoPagarTuMensualidad')} info="suscripcion.como_pagar" acciones={<StatusChip tono="warn">{tr('suscripcion.page.pendiente')}</StatusChip>}>
-          {banco === null ? (
-            <EstadoVacio titulo={tr('suscripcion.page.datosDePagoSin')} icono={TriangleAlert} contenido>
-              {tr('suscripcion.page.losDatosParaTransferir')}
-            </EstadoVacio>
-          ) : !porPagar.referencia ? (
-            <EstadoVacio titulo={tr('suscripcion.page.facturaSinReferenciaDe')} contenido>
-              {tr('suscripcion.page.pideselaALikidaAntes')}
-            </EstadoVacio>
-          ) : (
-            <>
-              <InstruccionesTransferencia tr={tr}
-                beneficiario={banco.beneficiario} banco={banco.banco} clabe={banco.clabe}
-                monto={porPagar.monto} subtotal={porPagar.subtotal} iva={porPagar.iva}
-                moneda={porPagar.moneda} referencia={porPagar.referencia}
-              />
-              <p className="rv-sus__nota">
-                {tr('suscripcion.page.unBancoNoNos')}
-              </p>
-            </>
+        {/* Plan, mensualidad y uso contra el límite. Cada cifra sale de su lectura; sin lectura no hay celda (nunca un 0 inventado). */}
+        {(!suscripcionCaida && suscripcion !== null) || uso ? (
+          <FilaKpi>
+            {!suscripcionCaida && suscripcion !== null ? (
+              <>
+                <Kpi etiqueta="Plan" valor={suscripcion.planNombre} sub={tb('su.desde', { fecha: fechaMx(suscripcion.inicio) })} />
+                <Kpi etiqueta={tr('suscripcion.page.mensualidad')} valor={planActual === null || planActual.precioMensual === null ? <SinDato texto={tr('suscripcion.page.sinPrecioConfigurado')} /> : mxn(planActual.precioMensual)} />
+              </>
+            ) : null}
+            {uso ? (
+              <>
+                <Kpi etiqueta={tr('suscripcion.page.viajesCreadosEsteMes')} valor={uso.viajesMes} sub={uso.limiteViajesMes === null ? tr('suscripcion.vista.sinLimiteEnEste') : tr('suscripcion.page.deLimiteDelPlan', { limite: uso.limiteViajesMes })} />
+                <Kpi etiqueta={tr('suscripcion.page.operadoresActivos')} valor={uso.operadores} sub={uso.limiteOperadores === null ? tr('suscripcion.vista.sinLimiteEnEste') : tr('suscripcion.page.deLimiteDelPlan', { limite: uso.limiteOperadores })} />
+              </>
+            ) : null}
+          </FilaKpi>
+        ) : null}
+
+        {/* ── Cómo pagar: lo primero cuando hay algo pendiente ── */}
+        {porPagar && (
+          <Tarjeta titulo={tr('suscripcion.page.comoPagarTuMensualidad')} accion={<Insignia tono="alerta">{tr('suscripcion.page.pendiente')}</Insignia>}>
+            {banco === null ? <Vacio icono="alert" titulo={tr('suscripcion.page.datosDePagoSin')} sub={tr('suscripcion.page.losDatosParaTransferir')} />
+              : !porPagar.referencia ? <Vacio icono="alert" titulo={tr('suscripcion.page.facturaSinReferenciaDe')} sub={tr('suscripcion.page.pideselaALikidaAntes')} /> : (
+                <>
+                  <InstruccionesTransferencia tr={tr}
+                    beneficiario={banco.beneficiario} banco={banco.banco} clabe={banco.clabe}
+                    monto={porPagar.monto} subtotal={porPagar.subtotal} iva={porPagar.iva}
+                    moneda={porPagar.moneda} referencia={porPagar.referencia}
+                  />
+                  <p className="muted sm mt">{tr('suscripcion.page.unBancoNoNos')}</p>
+                </>
+              )}
+          </Tarjeta>
+        )}
+
+        {/* ── Las cifras del plan van arriba; aquí solo lo que NO hay (lectura caída o sin suscripción). ── */}
+        {suscripcionCaida ? (
+          <div role="alert"><Tarjeta titulo={tr('suscripcion.page.tuPlan')}><Vacio icono="alert" titulo={tr('suscripcion.page.noSePudoLeer')} /></Tarjeta></div>
+        ) : suscripcion === null ? (
+          <Tarjeta titulo={tr('suscripcion.page.tuPlan')}><Vacio icono="wallet" titulo={tr('suscripcion.page.sinSuscripcionTodavia')} sub={hayStripe ? tr('suscripcion.page.estaFlotaTodaviaNo2') : tr('r7.sus_sin_suscripcion_detalle')} /></Tarjeta>
+        ) : null}
+
+        <Rejilla cols="g2">
+          {/* ── Planes ── */}
+          <Tarjeta titulo={tr('suscripcion.page.planes')}>
+            {uso && <p className="muted sm mb">{tr('suscripcion.page.pasarseDelLimiteNo')}</p>}
+            {!hayStripe ? <Vacio icono="wallet" titulo={tr('suscripcion.page.f4dCambioPorAyuda')} sub={tr('suscripcion.page.f4dCambioPorAyudaDetalle')} />
+              : planes === null ? <div role="alert"><Vacio icono="alert" titulo={tr('suscripcion.page.noSePudieronLeer')} /></div> : (
+                <div className="sus-planes">
+                  {planes.map((p) => {
+                    const esActual = p.clave === suscripcion?.planClave;
+                    return (
+                      <TarjetaPlan tr={tr} key={p.clave} plan={p} esActual={esActual}>
+                        {esActual ? null : !puedeContratar ? (
+                          <p className="muted sm">{tr('suscripcion.page.soloElDuenoDe4')}</p>
+                        ) : !puedeFacturar ? (
+                          <p className="muted sm">{tr('suscripcion.page.capturaPrimeroTusDatos')}</p>
+                        ) : (
+                          <FormaBo accion={accionContratar} boton={suscripcion ? tr('suscripcion.page.cambiarA', { nombre: p.nombre }) : tr('suscripcion.page.contratarPorTransferencia')}>
+                            <input type="hidden" name="plan" value={p.clave} />
+                          </FormaBo>
+                        )}
+                      </TarjetaPlan>
+                    );
+                  })}
+                </div>
+              )}
+            {hayStripe && puedeContratar && suscripcion?.stripeCustomerId && (
+              <div className="mt">
+                <FormaBo accion={accionPortal} boton={tb('su.administrar_cobro')} variante="s">
+                  <p className="muted sm mb">{tr('suscripcion.page.cambiarTarjetaVerRecibos')}</p>
+                </FormaBo>
+              </div>
+            )}
+          </Tarjeta>
+
+          {/* ── Datos fiscales ── */}
+          <Tarjeta titulo={tr('suscripcion.page.datosParaTuFactura')}
+            accion={puedeFacturar ? <Insignia tono="ok">{tr('suscripcion.page.completos')}</Insignia> : <Insignia tono="alerta">{tr('suscripcion.page.faltan')}</Insignia>}>
+            <p className="muted sm mb">{rico(tr('suscripcion.page.conEstosSeEmite'), { strong: (c) => <strong>{c}</strong> })}</p>
+            {!puedeContratar ? <Vacio icono="lock" titulo={tr('suscripcion.page.soloElDuenoLos')} sub={!puedeFacturar ? tr('suscripcion.page.todaviaFaltanAsiQue') : tr('suscripcion.page.losDatosYaEstan')} /> : (
+              <FormaBo accion={accionFiscales} boton={tb('su.guardar_fiscales')}>
+                <Campo name="rfc" etiqueta="RFC" required defaultValue={fiscales?.rfc ?? ''} placeholder="TIN010101AB1" ayuda={tr('suscripcion.page.seValidaElDigito')} />
+                <Campo name="razonSocial" etiqueta={tr('suscripcion.page.razonSocial')} required
+                  defaultValue={fiscales?.razonSocial ?? ''} placeholder={tr('suscripcion.page.miFlotaSaDe')} ayuda={tr('suscripcion.page.exactaComoEnTu')} />
+                <Campo name="codigoPostal" etiqueta={tr('suscripcion.page.codigoPostalFiscal')} required defaultValue={fiscales?.codigoPostal ?? ''} placeholder="97000" />
+                <CampoOpciones name="regimenFiscal" etiqueta={tr('suscripcion.page.regimenFiscal')} required defaultValue={fiscales?.regimenFiscal ?? '601'}>
+                  {REGIMENES.map((r) => <option key={r.clave} value={r.clave}>{`${r.clave} — ${r.nombre}`}</option>)}
+                </CampoOpciones>
+                <CampoOpciones name="usoCfdi" etiqueta={tr('suscripcion.page.usoDelCfdi')} required defaultValue={fiscales?.usoCfdi ?? 'G03'} ayuda={tr('suscripcion.page.g03EsComoSe')}>
+                  {USOS_CFDI.map((u) => <option key={u.clave} value={u.clave}>{`${u.clave} — ${u.nombre}`}</option>)}
+                </CampoOpciones>
+                <Campo name="emailFacturacion" etiqueta={tr('suscripcion.page.correoParaTuFactura')}
+                  defaultValue={fiscales?.email ?? ''} placeholder="contabilidad@miflota.com" ayuda={tr('suscripcion.page.ahiTeLlegaEl')} />
+                {/* AUDITORÍA 19, CRÍTICO (legal C3 / C.16): la columna existía desde la 0018 y ninguna pantalla la llenaba, así que el aviso de privacidad de TODA flota real respondía 404. Este es el lugar: los mismos datos de la constancia, capturados juntos. */}
+                <Campo name="domicilioFiscal" etiqueta={tr('suscripcion.page.domicilioFiscal')}
+                  defaultValue={fiscales?.domicilioFiscal ?? ''} placeholder={tr('suscripcion.page.calle60123Col')} ayuda={tr('suscripcion.page.completoComoEnTu')} />
+              </FormaBo>
+            )}
+          </Tarjeta>
+        </Rejilla>
+
+        {/* ── Facturas ── */}
+        <Tarjeta variante="flush" titulo={tr('suscripcion.page.tusFacturasDeLikida')}>
+          {facturas === null ? <div role="alert"><Vacio icono="alert" titulo={tr('suscripcion.page.noSePudieronLeer2')} /></div> : (
+            <Tabla
+              etiqueta={tr('suscripcion.page.pagosPorPeriodoY')}
+              columnas={[{ titulo: tr('suscripcion.page.periodo') }, { titulo: tr('suscripcion.page.monto'), num: true }, { titulo: tr('suscripcion.page.estado') }, { titulo: 'CFDI' }]}
+              filas={facturas.map((f) => ({
+                clave: f.id,
+                celdas: [
+                  `${fechaMx(f.periodoInicio)} — ${fechaMx(f.periodoFin)}`,
+                  mxn(f.monto),
+                  <span key="e" className="row">
+                    <Insignia tono={f.estado === 'pagada' ? 'ok' : f.estado === 'fallida' ? 'critico' : 'gris'}>
+                      {f.estado === 'pagada' ? tr('suscripcion.page.pagada') : f.estado === 'fallida' ? tr('suscripcion.page.falloElCobro') : f.estado === 'pendiente' ? tr('suscripcion.page.pendiente') : tr('suscripcion.page.cancelada')}
+                    </Insignia>
+                    {f.estado !== 'pagada' && f.urlPago && (
+                      <a href={f.urlPago} target="_blank" rel="noopener noreferrer" className="btn btn-g btn-sm">{tr('suscripcion.page.verDatosParaTransferir')}</a>
+                    )}
+                  </span>,
+                  // Cobrada SIN timbrar es un estado real y hay que verlo: el dinero entró y el cliente no puede deducirlo.
+                  f.cfdiUuid ? <code key="c">{f.cfdiUuid.slice(0, 8)}…</code>
+                    : f.estado === 'pagada' ? <Insignia key="c" tono="alerta">{tr('suscripcion.page.sinTimbrar')}</Insignia> : '—',
+                ],
+              }))}
+              vacio={{ titulo: tr('suscripcion.page.sinFacturasTodavia'), sub: tr('suscripcion.page.aparecenAquiEnCuanto'), icono: 'invoice' }}
+            />
           )}
         </Tarjeta>
-      )}
+        {/* H41 (auditoría 24): `getFacturasSaas` topa a 12 sin decirlo — el tope se declara, como en el resto del panel. */}
+        {facturas !== null && facturas.length >= LIMITE_FACTURAS_SAAS && <p className="muted sm">{tr('suscripcion.page.seMuestranLasMas', { LIMITE_FACTURAS_SAAS })}</p>}
 
-      <div className="rv-sus__dos">
-      {/* ── Estado: las cifras del plan viven en la tira de arriba; aquí solo lo que NO hay (lectura caída o sin suscripción). ── */}
-      {suscripcionCaida ? (
-        <Tarjeta titulo={tr('suscripcion.page.tuPlan')} info="suscripcion.plan" estado="error" mensaje={tr('suscripcion.page.noSePudoLeer')} reintentar />
-      ) : suscripcion === null ? (
-        // El vacío es de la propia tarjeta (caja punteada de Rovaq), no una caja dentro de ella.
-        <Tarjeta titulo={tr('suscripcion.page.tuPlan')} info="suscripcion.plan" estado="vacio" mensaje={tr('suscripcion.page.sinSuscripcionTodavia')} detalle={hayStripe ? tr('suscripcion.page.estaFlotaTodaviaNo2') : tr('r7.sus_sin_suscripcion_detalle')} contenida />
-      ) : null}
-
-      {/* ── Datos fiscales ── */}
-      <Tarjeta titulo={tr('suscripcion.page.datosParaTuFactura')} info="suscripcion.datos_factura"
-        acciones={puedeFacturar ? <StatusChip tono="ok">{tr('suscripcion.page.completos')}</StatusChip> : <StatusChip tono="warn">{tr('suscripcion.page.faltan')}</StatusChip>}>
-        <p className="rv-sus__nota">
-          {rico(tr('suscripcion.page.conEstosSeEmite'), { strong: (c) => <strong>{c}</strong> })}
-        </p>
-
-        {!puedeContratar ? (
-          <EstadoVacio titulo={tr('suscripcion.page.soloElDuenoLos')} contenido>
-            {!puedeFacturar ? tr('suscripcion.page.todaviaFaltanAsiQue') : tr('suscripcion.page.losDatosYaEstan')}
-          </EstadoVacio>
-        ) : (
-          <div className="rv-sus__fiscales">
-          <FormaConAviso accion={accionFiscales} boton={tb('su.guardar_fiscales')} columnas="md:grid-cols-1">
-            <CampoTexto className="rv-fila-c" id="rfc" name="rfc" etiqueta="RFC" obligatorio defaultValue={fiscales?.rfc ?? ''}
-              placeholder="TIN010101AB1" ayuda={tr('suscripcion.page.seValidaElDigito')} />
-            <CampoTexto className="rv-fila-c" id="razonSocial" name="razonSocial" etiqueta={tr('suscripcion.page.razonSocial')} obligatorio
-              defaultValue={fiscales?.razonSocial ?? ''} placeholder={tr('suscripcion.page.miFlotaSaDe')}
-              ayuda={tr('suscripcion.page.exactaComoEnTu')} />
-            <CampoTexto className="rv-fila-c" id="codigoPostal" name="codigoPostal" etiqueta={tr('suscripcion.page.codigoPostalFiscal')} obligatorio
-              defaultValue={fiscales?.codigoPostal ?? ''} placeholder="97000" />
-            <CampoSelect className="rv-fila-c" id="regimenFiscal" name="regimenFiscal" etiqueta={tr('suscripcion.page.regimenFiscal')} obligatorio
-              defaultValue={fiscales?.regimenFiscal ?? '601'}>
-              {REGIMENES.map((r) => <option key={r.clave} value={r.clave}>{`${r.clave} — ${r.nombre}`}</option>)}
-            </CampoSelect>
-            <CampoSelect className="rv-fila-c" id="usoCfdi" name="usoCfdi" etiqueta={tr('suscripcion.page.usoDelCfdi')} obligatorio
-              defaultValue={fiscales?.usoCfdi ?? 'G03'}
-              ayuda={tr('suscripcion.page.g03EsComoSe')}>
-              {USOS_CFDI.map((u) => <option key={u.clave} value={u.clave}>{`${u.clave} — ${u.nombre}`}</option>)}
-            </CampoSelect>
-            <CampoTexto className="rv-fila-c" id="emailFacturacion" name="emailFacturacion" etiqueta={tr('suscripcion.page.correoParaTuFactura')}
-              defaultValue={fiscales?.email ?? ''} placeholder="contabilidad@miflota.com"
-              ayuda={tr('suscripcion.page.ahiTeLlegaEl')} />
-            {/* AUDITORÍA 19, CRÍTICO (legal C3 / C.16): la columna existía desde la 0018 y ninguna pantalla la llenaba, así que el aviso de privacidad de TODA flota real respondía 404. Este es el lugar: los mismos datos de la constancia, capturados juntos. */}
-            <CampoTexto className="rv-fila-c rv-fila-c--larga" id="domicilioFiscal" name="domicilioFiscal" etiqueta={tr('suscripcion.page.domicilioFiscal')}
-              defaultValue={fiscales?.domicilioFiscal ?? ''}
-              placeholder={tr('suscripcion.page.calle60123Col')}
-              ayuda={tr('suscripcion.page.completoComoEnTu')} />
-          </FormaConAviso>
-          </div>
+        {/* H27 (auditoría 24): antes esta leyenda decía "el CFDI no se timbra todavía" SIEMPRE, aunque la columna CFDI ya mostrara un UUID real — dos rótulos contradiciéndose sobre el mismo dato. La leyenda genérica solo aparece cuando de verdad ninguna factura trae CFDI; si alguna sí lo tiene, la columna ya lo dice por fila. */}
+        {facturas !== null && facturas.some((f) => f.cfdiUuid) ? null : (
+          <p className="muted sm">
+            {tr('suscripcion.page.elCfdiDeEstas')}
+            {suscripcion?.stripeCustomerId && <> {tr('suscripcion.page.f4dRecibosEnPortal')}</>}
+          </p>
         )}
-      </Tarjeta>
-
-      {/* ── Planes ── */}
-      <Tarjeta titulo={tr('suscripcion.page.planes')} info="suscripcion.planes">
-        {/* La nota del límite vive DENTRO de la tarjeta (12 px, tono secundario), no suelta entre el aviso y el pie. */}
-        {uso && <p className="rv-sus__nota rv-sus__nota--tarjeta">{tr('suscripcion.page.pasarseDelLimiteNo')}</p>}
-        {!hayStripe ? (
-          <EstadoVacio titulo={tr('suscripcion.page.f4dCambioPorAyuda')} contenido>
-            {tr('suscripcion.page.f4dCambioPorAyudaDetalle')}
-          </EstadoVacio>
-        ) : planes === null ? (
-          <EstadoError reintentar>{tr('suscripcion.page.noSePudieronLeer')}</EstadoError>
-        ) : (
-          <div className="rv-sus__rejilla">
-            {planes.map((p) => {
-              const esActual = p.clave === suscripcion?.planClave;
-              return (
-                <TarjetaPlan tr={tr} key={p.clave} plan={p} esActual={esActual}>
-                  {esActual ? null : !puedeContratar ? (
-                    <p className="rv-sus__tenue">{tr('suscripcion.page.soloElDuenoDe4')}</p>
-                  ) : !puedeFacturar ? (
-                    <p className="rv-sus__tenue">{tr('suscripcion.page.capturaPrimeroTusDatos')}</p>
-                  ) : (
-                    <FormaConAviso accion={accionContratar} boton={suscripcion ? tr('suscripcion.page.cambiarA', { nombre: p.nombre }) : tr('suscripcion.page.contratarPorTransferencia')} columnas="md:grid-cols-1">
-                      <input type="hidden" name="plan" value={p.clave} />
-                    </FormaConAviso>
-                  )}
-                </TarjetaPlan>
-              );
-            })}
-          </div>
-        )}
-
-        {hayStripe && puedeContratar && suscripcion?.stripeCustomerId && (
-          <FormaConAviso accion={accionPortal} boton={tb('su.administrar_cobro')} columnas="md:grid-cols-1">
-            <p className="rv-sus__tenue">
-              {tr('suscripcion.page.cambiarTarjetaVerRecibos')}
-            </p>
-          </FormaConAviso>
-        )}
-      </Tarjeta>
-
       </div>
-
-      {/* ── Facturas ── */}
-      <Tarjeta titulo={tr('suscripcion.page.tusFacturasDeLikida')} info="suscripcion.facturas">
-        {facturas === null ? (
-          <EstadoError reintentar>{tr('suscripcion.page.noSePudieronLeer2')}</EstadoError>
-        ) : facturas.length === 0 ? (
-          <EstadoVacio titulo={tr('suscripcion.page.sinFacturasTodavia')} contenido>
-            {tr('suscripcion.page.aparecenAquiEnCuanto')}
-          </EstadoVacio>
-        ) : (
-          <>
-            <TablaBase<FacturaSaas> etiqueta={tr('suscripcion.page.pagosPorPeriodoY')} columnas={columnasFacturas} filas={facturas}
-              idFila={(f) => f.id} altoMaximo={false} tarjetaMovil />
-            {/* H41 (auditoría 24): `getFacturasSaas` topa a 12 sin decirlo — el tope se declara, como en el resto del panel. */}
-            {facturas.length >= LIMITE_FACTURAS_SAAS && (
-              <p className="rv-sus__nota">{tr('suscripcion.page.seMuestranLasMas', { LIMITE_FACTURAS_SAAS })}</p>
-            )}
-          </>
-        )}
-      </Tarjeta>
-
-      {/* H27 (auditoría 24): antes esta leyenda decía "el CFDI no se timbra todavía" SIEMPRE, aunque la columna CFDI ya mostrara un UUID real — dos rótulos contradiciéndose sobre el mismo dato. La leyenda genérica solo aparece cuando de verdad ninguna factura trae CFDI; si alguna sí lo tiene, la columna ya lo dice por fila. */}
-      {facturas !== null && facturas.length > 0 && facturas.some((f) => f.cfdiUuid) ? null : (
-        <Aviso tono="info">
-          {tr('suscripcion.page.elCfdiDeEstas')}
-          {suscripcion?.stripeCustomerId && (
-            <> {tr('suscripcion.page.f4dRecibosEnPortal')}</>
-          )}
-        </Aviso>
-      )}
-    </EsqueletoPortada>
+    </>
   );
 }

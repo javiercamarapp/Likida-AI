@@ -66,19 +66,19 @@ vi.mock('@/lib/saas/fiscal', async (importar) => ({
   estanCompletos: dobles.estanCompletos,
 }));
 
-import { FormaConAviso } from '../../admin/ui/forma';
+import { FormaBo } from '../../admin/bo/campos';
 import SuscripcionPage from './page';
 
 function formasConAviso(nodo: ReactNode, salida: Elemento[] = []): Elemento[] {
   if (Array.isArray(nodo)) { for (const hijo of nodo) formasConAviso(hijo, salida); return salida; }
   if (!isValidElement<Record<string, unknown>>(nodo)) return salida;
-  if (nodo.type === FormaConAviso) salida.push(nodo);
+  if (nodo.type === FormaBo) salida.push(nodo);
   formasConAviso(nodo.props.children as ReactNode, salida);
   return salida;
 }
 function accionDelBoton(pagina: ReactNode, patron: RegExp) {
   const forma = formasConAviso(pagina).find((f) => patron.test(String(f.props.boton)));
-  if (!forma) throw new Error(`No se encontró un FormaConAviso con botón que matchee ${patron}`);
+  if (!forma) throw new Error(`No se encontró un FormaBo con botón que matchee ${patron}`);
   return forma.props.accion as (previo: unknown, fd: FormData) => Promise<{ ok?: string; error?: string }>;
 }
 

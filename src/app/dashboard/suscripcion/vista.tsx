@@ -1,7 +1,6 @@
+import { Fragment } from 'react';
 import { trEs, type Tr } from '@/lib/i18n/dinero_tr';
-import { CamposSistema, StatusChip, Tarjeta } from '@/app/ui-v2/componentes';
-import { Bullet } from '@/app/ui-v2/graficas';
-import './suscripcion.css';
+import { Insignia, Tarjeta } from '@/app/ui-proto/piezas';
 import { mxn } from '@/lib/utils';
 import type { Plan } from '@/lib/saas/suscripcion';
 import { etiquetaIva } from '@/lib/saas/iva';
@@ -16,29 +15,6 @@ import { etiquetaIva } from '@/lib/saas/iva';
 // componente que ve el cliente en vez de una copia con los mismos estilos, que
 // solo se verificaría a sí misma.
 // ═══════════════════════════════════════════════════════════════════════════
-
-/**
- * Uso contra el límite del plan.
- *
- * `null` es SIN LÍMITE y se dice con palabras. Pintarlo como una barra al 0%
- * haría ver un plan ilimitado como uno vacío.
- */
-export function Uso({ etiqueta, usado, limite, tr = trEs }: { etiqueta: string; usado: number; limite: number | null; tr?: Tr }) {
-  return (
-    <div className="rv-sus__uso">
-      <div className="rv-sus__uso-cifra">
-        {usado}
-        {limite !== null && <span className="rv-sus__tenue"> / {limite}</span>}
-      </div>
-      <div className="rv-sus__tenue">{etiqueta}</div>
-      {limite === null ? (
-        <div className="rv-sus__tenue">{tr('suscripcion.vista.sinLimiteEnEste')}</div>
-      ) : (
-        <Bullet etiqueta={etiqueta} valor={usado} maximo={Math.max(limite, usado)} meta={limite} />
-      )}
-    </div>
-  );
-}
 
 /**
  * La tarjeta de un plan.
@@ -67,23 +43,17 @@ export function TarjetaPlan({
   children?: React.ReactNode; tr?: Tr;
 }) {
   return (
-    <Tarjeta titulo={plan.nombre} acciones={esActual ? <StatusChip tono="ok">{tr('suscripcion.vista.tuPlan')}</StatusChip> : undefined}>
-      <div className="rv-sus__plan">
-        <div className="rv-sus__precio">
-          {plan.precioMensual === null
-            ? <span className="rv-sus__tenue">{tr('suscripcion.vista.sinPrecioConfigurado')}</span>
-            : <>{mxn(plan.precioMensual)}<span className="rv-sus__tenue"> {tr('suscripcion.vista.alMes')} {etiquetaIva(plan.precioIvaIncluido)}</span></>}
-        </div>
-        <ul className="rv-sus__limites">
-          <li>{plan.limiteViajesMes === null ? tr('suscripcion.vista.viajesSinLimite') : tr('suscripcion.vista.hastaViajesAlMes', { limiteViajesMes: plan.limiteViajesMes })}</li>
-          <li>{plan.limiteOperadores === null ? tr('suscripcion.vista.operadoresSinLimite') : tr('suscripcion.vista.hastaOperadores', { limiteOperadores: plan.limiteOperadores })}</li>
-        </ul>
-        {!plan.stripePriceId ? (
-          <p className="rv-sus__tenue">{tr('suscripcion.vista.todaviaNoSePuede')}</p>
-        ) : (
-          <div>{children}</div>
-        )}
-      </div>
+    <Tarjeta titulo={plan.nombre} accion={esActual ? <Insignia tono="ok">{tr('suscripcion.vista.tuPlan')}</Insignia> : undefined}>
+      <p className="mb">
+        {plan.precioMensual === null
+          ? <span className="sd">{tr('suscripcion.vista.sinPrecioConfigurado')}</span>
+          : <><b className="kpi-v">{mxn(plan.precioMensual)}</b><span className="muted sm"> {tr('suscripcion.vista.alMes')} {etiquetaIva(plan.precioIvaIncluido)}</span></>}
+      </p>
+      <ul className="lista-puntos sm mb">
+        <li>{plan.limiteViajesMes === null ? tr('suscripcion.vista.viajesSinLimite') : tr('suscripcion.vista.hastaViajesAlMes', { limiteViajesMes: plan.limiteViajesMes })}</li>
+        <li>{plan.limiteOperadores === null ? tr('suscripcion.vista.operadoresSinLimite') : tr('suscripcion.vista.hastaOperadores', { limiteOperadores: plan.limiteOperadores })}</li>
+      </ul>
+      {plan.stripePriceId ? children : <p className="muted sm">{tr('suscripcion.vista.todaviaNoSePuede')}</p>}
     </Tarjeta>
   );
 }
@@ -128,14 +98,11 @@ export function InstruccionesTransferencia({
     [tr('suscripcion.vista.referenciaPonlaEnEl'), referencia, true],
   ];
   return (
-    <div className="rv-sus__transf">
-      <CamposSistema etiqueta={tr('suscripcion.vista.datosParaLaTransferencia')} campos={filas.map(([k, v, mono]) => ({
-        etiqueta: k,
-        valor: mono ? <span className="rv-sus__mono">{v}</span> : v,
-      }))} />
-      <p className="rv-sus__tenue">
-        {tr('suscripcion.vista.sinLaReferenciaEn')}
-      </p>
-    </div>
+    <>
+      <dl className="kv" aria-label={tr('suscripcion.vista.datosParaLaTransferencia')}>
+        {filas.map(([k, v, exacto]) => <Fragment key={k}><dt>{k}</dt><dd>{exacto ? <b className="sus-exacto">{v}</b> : v}</dd></Fragment>)}
+      </dl>
+      <p className="muted sm mt">{tr('suscripcion.vista.sinLaReferenciaEn')}</p>
+    </>
   );
 }

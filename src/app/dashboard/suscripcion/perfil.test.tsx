@@ -103,7 +103,7 @@ vi.mock('@/lib/saas/fiscal', async (importar) => ({
   estanCompletos: () => true,
 }));
 
-import { FormaConAviso } from '../../admin/ui/forma';
+import { FormaBo } from '../../admin/bo/campos';
 import SuscripcionPage from './page';
 import { reiniciarCachePerfil } from '@/lib/auth/perfil_tenant';
 import { requireSuperadmin, requireVendedor } from '@/lib/auth/guard';
@@ -119,7 +119,7 @@ const PLAN_SINTETICO = { clave: 'plan-x', nombre: 'Plan X', precioMensual: 1234,
 function formasConAviso(nodo: ReactNode, salida: Elemento[] = []): Elemento[] {
   if (Array.isArray(nodo)) { for (const hijo of nodo) formasConAviso(hijo, salida); return salida; }
   if (!isValidElement<Record<string, unknown>>(nodo)) return salida;
-  if (nodo.type === FormaConAviso) salida.push(nodo);
+  if (nodo.type === FormaBo) salida.push(nodo);
   formasConAviso(nodo.props.children as ReactNode, salida);
   return salida;
 }
