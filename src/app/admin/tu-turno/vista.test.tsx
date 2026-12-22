@@ -37,7 +37,7 @@ it('R9: cabecera con KPIs reales, tarjetas de altura uniforme, imagen con marco 
       sesionNombre="x" accionPieza={async () => {}} accionOrden={async () => {}} />,
   );
   // KPIs: cifras reales de lo que vive aquí; PRs sin token es «sin dato» (no un cero) y lo dice UNA sola vez.
-  expect(html).toContain('Piezas para tu tap');
+  expect(html).toContain('Por aprobar');
   expect(html).toContain('Cambios por aprobar');
   expect(html).toContain('Rutinas con falla');
   expect((html.match(/Falta conectar GitHub/g) ?? []).length).toBe(1);
@@ -64,7 +64,7 @@ it('Fase 4f: la frase dice el total de pendientes de hoy y NO repite conteos en 
   );
   expect(html).toContain('Hoy esperan tu decisión 2 pendientes.');
   expect(html).not.toContain('Envíos por aprobar (');
-  expect(html).not.toContain('Piezas para tu tap (');
+  expect(html).not.toContain('Por aprobar (');
   expect(html).not.toContain('Siguiente mejor acción');
   expect(html).not.toContain('Fuentes de esta pantalla');
   expect(html).not.toContain('Filtrar Tu turno');
