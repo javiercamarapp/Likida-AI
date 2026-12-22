@@ -16,5 +16,5 @@ export default async function PaginaReclamacionPeajes({ searchParams }: { search
   const { rol } = await resolverTenantEfectivo(RUTA, sp, querystringCompleto(sp));
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
   const deReclamos = Boolean(sp.mes || sp.meses || sp.nota) || !sp.desglose;
-  redirect(`/dashboard/agentes/peajes${querystringCompleto({ ...sp, tab: deReclamos ? 'reclamaciones' : 'excepciones' })}`);
+  redirect(`/dashboard/agentes/peajes${querystringCompleto({ ...sp, tab: deReclamos ? 'reclamaciones' : 'excepciones', ...(sp.nota ? { abrir: 'casar-nota' } : sp.mes || sp.meses ? { abrir: 'cierre-mensual' } : {}) })}`);
 }

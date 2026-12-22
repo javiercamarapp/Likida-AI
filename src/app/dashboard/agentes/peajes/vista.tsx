@@ -16,7 +16,9 @@ export type PestanaPeajes = (typeof PESTANAS_PEAJES)[number];
 export interface CifrasPeajes {
   /** Lo cobrado en el archivo abierto. `null` en cualquiera = no hay lectura: se pinta «sin dato», nunca 0. */
   importe: number | null; periodo: string | null; conciliadoPct: number | null; cobros: number | null;
-  porRevisar: number | null; reclamosAbiertos: number | null; reclamosPorVencer: number | null;
+  porRevisar: number | null;
+  /** Cobros del archivo que no concilian con los gastos de viaje (otra revisión: no es lo mismo que «por revisar»). */
+  sinConciliar?: number | null; reclamosAbiertos: number | null; reclamosPorVencer: number | null;
 }
 
 /**
@@ -45,7 +47,7 @@ export function VistaAgentePeajes({ tr = TR_ES, tab, pestanas, sufijo, desgloseI
   };
   return (
     <div className="pj">
-      <EncabezadoPagina titulo={tx('pjp.titulo')} sub={fraseDelDiaPeajes({ porRevisar: archivos === 0 ? 0 : cifras.porRevisar, archivos, reclamos: cifras.reclamosAbiertos }, tr.idioma, tx)}
+      <EncabezadoPagina titulo={tx('pjp.titulo')} sub={fraseDelDiaPeajes({ porRevisar: archivos === 0 ? 0 : cifras.porRevisar, archivos, sinConciliar: cifras.sinConciliar, reclamos: cifras.reclamosAbiertos }, tr.idioma, tx)}
         acciones={(
           <>
             {desgloseId && <BotonEnlace href={`/api/export/peajes-revision?desglose=${desgloseId}${sufijo ? `&${sufijo.slice(1)}` : ''}`}>{tx('pjp.exportar')}</BotonEnlace>}

@@ -17,7 +17,7 @@ export function SelectorArchivo({ opciones, valor, ocultos, busqueda }: {
         {opciones.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
       </select>
       {busqueda !== undefined && <input className="inp" type="search" name="q" key={`q-${busqueda}`} defaultValue={busqueda} maxLength={60} placeholder={tx('pjp.buscar')} aria-label={tx('pjp.buscar')} />}
-      <button type="submit" className="sr">{tx('pjp.aplicar')}</button>
+      <input type="submit" className="sr" value={tx('pjp.aplicar')} />
     </form>
   );
 }

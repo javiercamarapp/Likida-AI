@@ -57,3 +57,25 @@ describe('cobrosDeArchivo: una página de los cobros del archivo', () => {
     await expect(D.cobrosDeArchivo(T, 'd1', { filtro: 'reclamacion', reclamados: [1] })).rejects.toThrow();
   });
 });
+
+describe('montosPorDia: la gráfica suma lo mismo que filtra la tabla', () => {
+  it('suma por día con el filtro y la búsqueda, rellena con 0 los días sin cobros y nunca cruza flotas', async () => {
+    db = crearDbFalsa({ desglose_peaje_linea: [
+      linea(0, { fecha: '2026-08-05', monto: 100.1 }), linea(1, { fecha: '2026-08-05', monto: 0.2 }), linea(2, { fecha: '2026-08-07', monto: 50, estatus: 'no_cuadra' }),
+      linea(3, { fecha: '2026-08-08', monto: 999, tenant_id: 'tenant-2' }), linea(4, { fecha: null, monto: 7 }),
+    ] });
+    expect(await D.montosPorDia(T, 'd1', { filtro: 'todos' })).toEqual([{ fecha: '2026-08-05', monto: 100.3 }, { fecha: '2026-08-06', monto: 0 }, { fecha: '2026-08-07', monto: 50 }]);
+    expect(await D.montosPorDia(T, 'd1', { filtro: 'sin_conciliar' })).toEqual([{ fecha: '2026-08-07', monto: 50 }]);
+    expect(await D.montosPorDia(T, 'd1', { filtro: 'todos', busqueda: 'no existe' })).toEqual([]);
+    expect(await D.montosPorDia(T, 'd1', { filtro: 'reclamacion', reclamados: [2] })).toEqual([{ fecha: '2026-08-07', monto: 50 }]);
+    for (const l of db.llamadas) expect(l.filtros).toContainEqual(['tenant_id', 'eq', T]);
+  });
+
+  it('solo los últimos 14 días, con todas las páginas de la base, y un error se lanza', async () => {
+    db = crearDbFalsa({ desglose_peaje_linea: [linea(9999, { fecha: '2026-05-01', monto: 5000 }), ...Array.from({ length: 1500 }, (_, i) => linea(i, { fecha: `2026-08-${String(1 + (i % 20)).padStart(2, '0')}`, monto: 1 }))] });
+    const r = await D.montosPorDia(T, 'd1', { filtro: 'todos' });
+    expect([r.length, r[0].fecha, r[13].fecha, r.reduce((s, x) => s + x.monto, 0)]).toEqual([14, '2026-08-07', '2026-08-20', 14 * 75]);
+    db.fallar('desglose_peaje_linea.select', 'caída');
+    await expect(D.montosPorDia(T, 'd1', { filtro: 'todos' })).rejects.toThrow(/caída/);
+  });
+});

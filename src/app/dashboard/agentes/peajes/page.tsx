@@ -8,7 +8,7 @@ import { guardarYConciliarConsolidado, barrerPorConciliar, type ResumenBarrido }
 import { conciliarDesglose, listarDesgloses } from '@/lib/likida/intake/desglose_peaje';
 import {
   anularDesgloseDb, listarTarifas, declararPeriodoDesglose, listarTags, listarCasetas, lineasDeDesglose, listarReglasCasetas,
-  cobrosDeArchivo, limpiarBusquedaCobros, FILTROS_COBROS, type FiltroCobros,
+  cobrosDeArchivo, montosPorDia, limpiarBusquedaCobros, FILTROS_COBROS, type FiltroCobros,
 } from '@/lib/likida/peajes/datos';
 import { evaluarContraTarifa } from '@/lib/likida/peajes/reglas_tarifa';
 import { filasDeCandidatos } from '@/lib/likida/peajes/candidatos_tabla';
@@ -23,7 +23,7 @@ import { actorDePanel } from '@/lib/likida/peajes/actor_panel';
 import { superficiePeajesDeTenant, MOTIVO_STAND_BY_PERFIL } from '@/lib/likida/peajes/superficie_perfil';
 import { VistaAgentePeajes, PESTANAS_PEAJES, type PestanaPeajes } from './vista';
 import { PestanaConciliacion, opcionesDeArchivo } from './conciliacion';
-import { casetasConMasDiferencias, filasDeCobros } from './cobros-modelo';
+import { casetasConMasDiferencias, filasDeCobros, tiposDeDiferencia } from './cobros-modelo';
 import { DatosFaltantes } from './datos-faltantes';
 import { PestanaReclamos } from './reclamacion/pestana';
 import { accionesDeReclamos } from './reclamacion/acciones';
@@ -390,10 +390,12 @@ export default async function PaginaAgentePeajes({
   } else {
     const filtro: FiltroCobros = FILTROS_COBROS.find((f) => f === spCompleto.f) ?? 'sin_conciliar';
     const busqueda = limpiarBusquedaCobros(spCompleto.q ?? '');
-    const [pagina, tarifas, casetas] = await Promise.all([
+    const [pagina, porDia, tarifas, casetas] = await Promise.all([
       // Sin saber qué se reclamó, el filtro «En reclamación» no puede decir «no hay»: se dice que no se pudo leer.
       filtro === 'reclamacion' && reclamados === null ? Promise.resolve(null)
         : safe(() => cobrosDeArchivo(tenantId, desgloseSel.desgloseId, { filtro, busqueda, pagina: Number(spCompleto.p) || 1, reclamados: reclamados ?? [] })),
+      filtro === 'reclamacion' && reclamados === null ? Promise.resolve(null)
+        : safe(() => montosPorDia(tenantId, desgloseSel.desgloseId, { filtro, busqueda, reclamados: reclamados ?? [] })),
       safe(() => listarTarifas(tenantId)),
       safe(() => listarReglasCasetas(tenantId)),
     ]);
@@ -407,7 +409,8 @@ export default async function PaginaAgentePeajes({
     cuerpo = (
       <PestanaConciliacion tr={tr} sufijo={sufijo} archivos={desglosesProveedor} sel={desgloseSel} filtro={filtro} busqueda={busqueda}
         pagina={pagina && { ...pagina, filas: filasDeCobros(pagina.filas, { tarifas: porIndice, candidatos: candidatos ?? [], reclamados: new Set(reclamados ?? []), idioma: tr.idioma, t: tr.t }) }}
-        reclamados={reclamados ? reclamados.length : null} topCasetas={candidatos && casetasConMasDiferencias(candidatos)}
+        reclamados={reclamados ? reclamados.length : null} porDia={porDia} porTipo={candidatos && tiposDeDiferencia(candidatos, desgloseSel, tr.t)}
+        topCasetas={candidatos && casetasConMasDiferencias(candidatos)}
         periodoOficial={reporteCobros ? { desde: reporteCobros.periodoOficialDesde, hasta: reporteCobros.periodoOficialHasta } : null}
         superficie={superficie} puedeAnular={puedeVerArea(rol, 'administracion')}
         conciliar={conciliarDesgloseAhora} anular={anularDesgloseAhora} declararPeriodo={declararPeriodoAhora}
@@ -425,6 +428,7 @@ export default async function PaginaAgentePeajes({
       cifras={{
         importe: reporteCobros?.revision.montoRevisado ?? null, periodo: periodo ? `${fechaCorta(periodo[0], tr.idioma)} – ${fechaCorta(periodo[1], tr.idioma)}` : null,
         conciliadoPct: desgloseSel?.pctCuadra ?? null, cobros: desgloseSel?.total ?? null, porRevisar: pendientes,
+        sinConciliar: desgloseSel ? desgloseSel.noCuadra + desgloseSel.sinContraparte : null,
         reclamosAbiertos: abiertos, reclamosPorVencer: seguimiento?.resumen.porVencer ?? null,
       }}
       conteos={{ conciliacion: desgloseSel?.total, excepciones: pendientes, reclamaciones: abiertos }}

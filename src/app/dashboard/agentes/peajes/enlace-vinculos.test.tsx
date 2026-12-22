@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PestanaConciliacion } from './conciliacion';
+import { tiposDeDiferencia } from './cobros-modelo';
+import { TR_ES } from '../i18n-agentes';
+import type { FilaCandidato } from '@/lib/likida/peajes/candidatos_tabla';
 import { SUPERFICIE_PEAJES_COMPLETA, SUPERFICIE_PEAJES_RESTRINGIDA } from '@/lib/likida/peajes/superficie_perfil';
 import type { ResumenDesglose } from '@/lib/likida/intake/desglose_peaje';
 
@@ -14,11 +17,11 @@ const base: ResumenDesglose = {
   desgloseId: 'd1', proveedor: 'PASE', archivoNombre: 'corte.csv', periodoDesde: '2026-08-01', periodoHasta: '2026-08-10',
   creadoEn: '2026-08-11T00:00:00Z', total: 10, cuadra: 6, noCuadra: 1, sinContraparte: 3, pctCuadra: 60,
 };
-const pintar = (o: { sufijo?: string; sel?: Partial<ResumenDesglose>; perfil?: boolean; anular?: boolean; pagina?: Parameters<typeof PestanaConciliacion>[0]['pagina'] } = {}) => {
+const pintar = (o: { sufijo?: string; sel?: Partial<ResumenDesglose>; perfil?: boolean; anular?: boolean; pagina?: Parameters<typeof PestanaConciliacion>[0]['pagina']; porDia?: Parameters<typeof PestanaConciliacion>[0]['porDia'] } = {}) => {
   const sel = { ...base, ...o.sel };
   return renderToStaticMarkup(
     <PestanaConciliacion sufijo={o.sufijo ?? ''} archivos={[sel]} sel={sel} filtro="sin_conciliar" busqueda=""
-      pagina={o.pagina === undefined ? { filas: [], total: 0, pagina: 1, paginas: 1 } : o.pagina} reclamados={null} topCasetas={null} periodoOficial={null}
+      pagina={o.pagina === undefined ? { filas: [], total: 0, pagina: 1, paginas: 1 } : o.pagina} reclamados={null} porDia={o.porDia === undefined ? [] : o.porDia} porTipo={null} topCasetas={null} periodoOficial={null}
       superficie={o.perfil ? SUPERFICIE_PEAJES_RESTRINGIDA : SUPERFICIE_PEAJES_COMPLETA} puedeAnular={o.anular ?? false}
       conciliar={accion} anular={accion} declararPeriodo={accion} />,
   );
@@ -57,5 +60,20 @@ describe('honestidad de la pestaña', () => {
   it('anular solo aparece para quien administra', () => {
     expect(pintar()).not.toMatch(/>Anular/);
     expect(pintar({ anular: true })).toMatch(/Anular/);
+  });
+});
+
+describe('las gráficas de la pestaña', () => {
+  it('monto por día: barras con dos días o más; con uno solo no se dibuja, y sin lectura completa lo dice', () => {
+    const dos = pintar({ porDia: [{ fecha: '2026-08-05', monto: 100 }, { fecha: '2026-08-06', monto: 250.5 }] });
+    expect(dos).toContain('Monto cobrado por día (según tus filtros)');
+    expect(dos).toContain('06: $250.50');
+    expect(pintar({ porDia: [{ fecha: '2026-08-05', monto: 100 }] })).not.toContain('Monto cobrado por día');
+    expect(pintar({ porDia: null })).toContain('No se pudo sumar lo cobrado por día.');
+  });
+  it('por tipo de diferencia cuenta renglones pendientes por categoría y aparte lo que no concilia, sin inventar ceros', () => {
+    const c = (indices: number[], etiquetaCategoria: string, estado = 'pendiente') => ({ indices, etiquetaCategoria, estado }) as unknown as FilaCandidato;
+    expect(tiposDeDiferencia([c([1], 'Extemporáneo'), c([2], 'Extemporáneo'), c([2, 3, 4], 'Atípico'), c([9], 'Extemporáneo', 'reclamado')], { noCuadra: 0, sinContraparte: 5 }, TR_ES.t))
+      .toEqual([{ etiqueta: TR_ES.t('pjp.e.sin_contraparte'), valor: 5 }, { etiqueta: 'Atípico', valor: 3 }, { etiqueta: 'Extemporáneo', valor: 2 }]);
   });
 });

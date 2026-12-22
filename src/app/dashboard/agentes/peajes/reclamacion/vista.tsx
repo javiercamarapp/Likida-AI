@@ -88,14 +88,12 @@ export function VistaReclamacionPeajes({ sufijo, desglose, estado, reporte, extr
       )}
 
       {verReclamos && extras && (
-        <>
-          <SeccionSeguimiento tr={tr}
-            reclamos={extras.seguimiento?.reclamos ?? null} resumen={extras.seguimiento?.resumen ?? null} acciones={extras.acciones}
-            desglose={estado === 'ok' ? desglose : null} revision={extras.revision} error={extras.errorSeguimiento === true}
-            propuestaNota={extras.propuestaNota ?? null} sufijo={sufijo} mes={extras.mes} />
-          <SeccionCierreMensual tr={tr} mes={extras.mes} cierre={extras.cierre} error={extras.errorCierre === true} sufijo={sufijo} desglose={desglose}
-            opciones={extras.mesesOpciones} dosMeses={extras.dosMeses === true} cierreDos={extras.cierreDos ?? null} />
-        </>
+        <SeccionSeguimiento tr={tr}
+          reclamos={extras.seguimiento?.reclamos ?? null} resumen={extras.seguimiento?.resumen ?? null} acciones={extras.acciones}
+          desglose={estado === 'ok' ? desglose : null} revision={extras.revision} error={extras.errorSeguimiento === true}
+          propuestaNota={extras.propuestaNota ?? null} sufijo={sufijo} mes={extras.mes}
+          cierre={<SeccionCierreMensual tr={tr} mes={extras.mes} cierre={extras.cierre} error={extras.errorCierre === true} sufijo={sufijo} desglose={desglose}
+            opciones={extras.mesesOpciones} dosMeses={extras.dosMeses === true} cierreDos={extras.cierreDos ?? null} />} />
       )}
       {verExcepciones && estado === 'ok' && reporte && desglose && (
         <Disclosure titulo={tx('pjp.x.gps')} resumen={mxn(reporte.resumen.montoReclamable)}>

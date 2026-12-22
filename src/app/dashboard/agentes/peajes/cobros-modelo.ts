@@ -48,9 +48,25 @@ export function filasDeCobros(cobros: readonly CobroDeArchivo[], o: {
   });
 }
 
-/** Las casetas con más candidatos pendientes (máx. 5): la única gráfica de la pantalla. */
+/** Las casetas con más candidatos pendientes (máx. 5). */
 export function casetasConMasDiferencias(filas: readonly FilaCandidato[], tope = 5): Array<{ etiqueta: string; valor: number }> {
   const n = new Map<string, number>();
   for (const f of filas) if (f.estado === 'pendiente' && f.caseta) n.set(f.caseta, (n.get(f.caseta) ?? 0) + 1);
   return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, tope).map(([etiqueta, valor]) => ({ etiqueta, valor }));
+}
+
+/**
+ * «Por tipo de diferencia»: lo que las reglas de cobro señalan y nadie ha decidido, más lo que no concilia con los gastos de viaje. Son dos revisiones
+ * distintas del mismo archivo: un cobro puede estar en las dos, por eso no se suman.
+ */
+export function tiposDeDiferencia(filas: readonly FilaCandidato[], archivo: { noCuadra: number; sinContraparte: number }, t: TAgentes): Array<{ etiqueta: string; valor: number }> {
+  const porCategoria = new Map<string, Set<number>>();
+  for (const f of filas) {
+    if (f.estado !== 'pendiente') continue;
+    const s = porCategoria.get(f.etiquetaCategoria) ?? new Set<number>();
+    for (const i of f.indices) s.add(i);
+    porCategoria.set(f.etiquetaCategoria, s);
+  }
+  return [...[...porCategoria].map(([etiqueta, s]) => ({ etiqueta, valor: s.size })), { etiqueta: t('pjp.e.no_cuadra'), valor: archivo.noCuadra }, { etiqueta: t('pjp.e.sin_contraparte'), valor: archivo.sinContraparte }]
+    .filter((x) => x.valor > 0).sort((a, b) => b.valor - a.valor || a.etiqueta.localeCompare(b.etiqueta));
 }

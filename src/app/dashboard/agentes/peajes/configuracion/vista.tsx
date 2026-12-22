@@ -358,7 +358,7 @@ function SeccionCasetas({ casetas, acciones, tarifas, busqueda, sufijo, tr = TR_
       <form method="get" action="/dashboard/agentes/peajes" className="toolbar" role="search">
         {[...new URLSearchParams(sufijo.replace(/^\?/, '')).entries(), ['tab', 'catalogo'], ['sec', 'casetas']].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <input className="inp" type="search" name="qc" defaultValue={busqueda} maxLength={60} placeholder={tx('pjp.c.buscar')} aria-label={tx('pjp.c.buscar')} />
-        <button type="submit" className="sr">{tx('pjp.aplicar')}</button>
+        <input type="submit" className="sr" value={tx('pjp.aplicar')} />
         <span className="sp" /><span className="muted sm">{tx('pjp.c.nota_tarifas')}</span>
       </form>
       <section id="casetas" className="card flush" aria-label={tx('rest.catalogo_de_casetas')}>

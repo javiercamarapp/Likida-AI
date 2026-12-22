@@ -2897,10 +2897,57 @@ const COLUMNAS_COBRO = 'id, indice, fecha, hora, caseta, tag, monto, clase, unid
 /** La búsqueda del usuario sin los caracteres con significado en PostgREST (`,()."*%\\`): nunca puede ampliar el filtro. */
 export const limpiarBusquedaCobros = (q: string): string => q.replace(/[^\p{L}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
 
+/** La búsqueda ya limpia como filtro `or` de PostgREST; `null` = sin búsqueda. */
+const patronDeCobros = (busqueda: string | undefined): string | null => {
+  const q = limpiarBusquedaCobros(busqueda ?? '');
+  return q ? ['caseta', 'tag', 'unidad_archivo'].map((c) => `${c}.ilike.%${q}%`).join(',') : null;
+};
+
+/** Días que enseña la gráfica «Monto cobrado por día». */
+export const DIAS_GRAFICA_COBROS = 14;
+
+/**
+ * Lo cobrado por día con los MISMOS filtros que la tabla, de los últimos 14 días naturales que llegan hasta el cobro más reciente. Un día sin cobros
+ * dentro de esa ventana vale 0 (sí se midió). Lanza si algo no se pudo leer completo: nunca devuelve una suma parcial.
+ */
+export async function montosPorDia(tenantId: string, desgloseId: string, o: { filtro: FiltroCobros; busqueda?: string; reclamados?: readonly number[] }): Promise<Array<{ fecha: string; monto: number }>> {
+  const patron = patronDeCobros(o.busqueda);
+  type F = { fecha: string | null; monto: unknown };
+  const dia = (f: string, menos: number) => new Date(Date.parse(`${f}T00:00:00Z`) - menos * 86_400_000).toISOString().slice(0, 10);
+  let filas: F[];
+  let ultimo: string | null;
+  if (o.filtro === 'reclamacion') {
+    filas = await traerPorIds<F>([...new Set(o.reclamados ?? [])].map(String), (tanda) => {
+      let c = supabaseAdmin().from('desglose_peaje_linea').select('fecha, monto').eq('tenant_id', tenantId).eq('desglose_id', desgloseId).in('indice', tanda.map(Number));
+      if (patron) c = c.or(patron);
+      return acotada(c, 'peajes.montos_por_dia');
+    }, 'peajes.montos_por_dia');
+    ultimo = filas.reduce<string | null>((m, f) => (f.fecha && (m === null || f.fecha > m) ? f.fecha : m), null);
+  } else {
+    const base = <Q extends string>(columnas: Q, n?: ReturnType<typeof conteo>) => {
+      let c = supabaseAdmin().from('desglose_peaje_linea').select(columnas, n).eq('tenant_id', tenantId).eq('desglose_id', desgloseId).not('fecha', 'is', null);
+      if (o.filtro === 'sin_conciliar') c = c.in('estatus', ['no_cuadra', 'sin_contraparte']);
+      if (o.filtro === 'conciliados') c = c.eq('estatus', 'cuadra');
+      return patron ? c.or(patron) : c;
+    };
+    const { data, error } = await acotada(base('fecha').order('fecha', { ascending: false }).limit(1), 'peajes.montos_por_dia');
+    if (error) throw new Error(`montosPorDia: ${error.message}`);
+    ultimo = ((data ?? []) as unknown as F[])[0]?.fecha ?? null;
+    const desde = ultimo === null ? null : dia(ultimo, DIAS_GRAFICA_COBROS - 1);
+    filas = desde === null ? [] : await traerTodo<F>((d, h) => acotada(base('fecha, monto', conteo(d)).gte('fecha', desde).order('indice').order('id').range(d, h), 'peajes.montos_por_dia'), 'peajes.montos_por_dia');
+  }
+  if (ultimo === null) return [];
+  const centavos = new Map<string, number>();
+  for (const f of filas) if (f.fecha) centavos.set(f.fecha, (centavos.get(f.fecha) ?? 0) + Math.round(Number(f.monto) * 100));
+  const primero = [...centavos.keys()].sort()[0] ?? ultimo;
+  const fin = ultimo;
+  return Array.from({ length: DIAS_GRAFICA_COBROS }, (_, i) => dia(fin, DIAS_GRAFICA_COBROS - 1 - i))
+    .filter((f) => f >= primero).map((fecha) => ({ fecha, monto: (centavos.get(fecha) ?? 0) / 100 }));
+}
+
 /** Una página de los cobros de un desglose de la flota. `reclamados` = renglones ya reclamados (de `listarDecisionesCandidatos`). Lanza ante error de base. */
 export async function cobrosDeArchivo(tenantId: string, desgloseId: string, o: { filtro: FiltroCobros; busqueda?: string; pagina?: number; reclamados?: readonly number[] }): Promise<PaginaCobros> {
-  const q = limpiarBusquedaCobros(o.busqueda ?? '');
-  const patron = q ? ['caseta', 'tag', 'unidad_archivo'].map((c) => `${c}.ilike.%${q}%`).join(',') : null;
+  const patron = patronDeCobros(o.busqueda);
   const pedida = Math.max(1, Math.trunc(o.pagina ?? 1) || 1);
   let crudas: Record<string, unknown>[];
   let total: number;

@@ -1,9 +1,9 @@
-import { fechaCorta, numero } from '@/lib/formato';
+import { fechaCorta, mxn, numero } from '@/lib/formato';
 import type { ResumenDesglose } from '@/lib/likida/intake/desglose_peaje';
 import type { SuperficiePeajes } from '@/lib/likida/peajes/superficie_perfil';
 import { BotonEnlace, Chips, SinDato, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
-import { BarrasH } from '@/app/ui-proto/graficas';
-import { EstadoError } from '../piezas';
+import { Barras, BarrasH } from '@/app/ui-proto/graficas';
+import { BotonCajon, EstadoError } from '../piezas';
 import { TR_ES, type TAgentes, type TrAgentes } from '../i18n-agentes';
 import { BotonConciliar, type AccionConciliar } from './conciliar-desglose';
 import { BotonAnular, type AccionAnular } from './anular-desglose';
@@ -29,14 +29,17 @@ function Descarga({ href, children }: { href: string; children: React.ReactNode 
 }
 
 export function PestanaConciliacion({
-  tr = TR_ES, sufijo, archivos, sel, filtro, busqueda, pagina, reclamados, topCasetas, periodoOficial, superficie, puedeAnular, conciliar, anular, declararPeriodo, decidir,
+  tr = TR_ES, sufijo, archivos, sel, filtro, busqueda, pagina, reclamados, porDia, porTipo, topCasetas, periodoOficial, superficie, puedeAnular, conciliar, anular, declararPeriodo, decidir,
 }: {
   tr?: TrAgentes; sufijo: string; archivos: ResumenDesglose[]; sel: ResumenDesglose; filtro: FiltroVista; busqueda: string;
   /** La página de cobros ya leída; `null` = no se pudo leer (y se dice). */
   pagina: { filas: FilaCobro[]; total: number; pagina: number; paginas: number } | null;
   /** Cuántos renglones del archivo ya se reclamaron; `null` = no se pudo leer. */
   reclamados: number | null;
-  /** `null` = la revisión del archivo no se pudo leer. */
+  /** Lo cobrado por día con los filtros puestos; `null` = no se pudo leer completo (nunca una suma parcial). */
+  porDia: Array<{ fecha: string; monto: number }> | null;
+  /** `null` en las dos = la revisión del archivo no se pudo leer. */
+  porTipo: Array<{ etiqueta: string; valor: number }> | null;
   topCasetas: Array<{ etiqueta: string; valor: number }> | null;
   periodoOficial: { desde: string | null; hasta: string | null } | null;
   superficie: SuperficiePeajes; puedeAnular: boolean;
@@ -65,9 +68,36 @@ export function PestanaConciliacion({
         <span className="sp" />
         <SelectorArchivo opciones={opcionesDeArchivo(archivos, tr)} valor={sel.desgloseId} busqueda={busqueda}
           ocultos={[...base, ['tab', 'conciliacion'], ...(filtro !== 'sin_conciliar' ? [['f', filtro] as [string, string]] : [])]} />
+        <BotonCajon id="archivo-peaje" tamano="md" titulo={t('pjp.archivo')} disparador={t('pjp.archivo')}>
+          <div className="stack">
+            <dl className="kv">
+              <dt>{t('pjp.a.nombre')}</dt><dd className="pj-parte">{sel.archivoNombre ?? <SinDato />}</dd>
+              <dt>{t('pjp.a.cobros')}</dt><dd>{n(sel.total)}</dd>
+            </dl>
+            <DeclararPeriodo declarar={declararPeriodo} desgloseId={sel.desgloseId} desde={periodoOficial?.desde ?? null} hasta={periodoOficial?.hasta ?? null} />
+            <div className="row">
+              <BotonConciliar conciliar={conciliar} desgloseId={sel.desgloseId} />
+              {puedeAnular && <BotonAnular anular={anular} desgloseId={sel.desgloseId} />}
+            </div>
+            <ul className="lista pj-descargas" aria-label={t('pjp.descargas')}>
+              <Descarga href={`/api/export/peajes-revision?${ctx}`}>{t('pjp.x.revision')}</Descarga>
+              <Descarga href={`/api/export/peajes-candidatos?${ctx}`}>{t('pjp.x.reclamacion')}</Descarga>
+              <Descarga href={`/api/export/peajes-vinculos?${ctx}`}>{t('pjp.x.vinculos')}</Descarga>
+              {superficie.bitacoraEstimulo && sel.cuadra > 0 && <Descarga href={`/api/export/bitacora-peaje?${ctx}`}>{t('peajes.vista.bitacora_rmf_9_1_8')}</Descarga>}
+              {superficie.bitacoraEstimulo && <Descarga href={`/api/export/bitacora-conciliada?${ctx}`}>{t('peajes.vista.bitacora_conciliada_csv')}</Descarga>}
+            </ul>
+            {superficie.bitacoraEstimulo && sel.cuadra === 0 && <p className="muted sm">{t('peajes.vista.la_bitacora_rmf_9_1')}</p>}
+          </div>
+        </BotonCajon>
       </div>
       <div className="grid g21">
         <div className="stack">
+          {porDia === null ? <Tarjeta titulo={t('pjp.g.por_dia')}><EstadoError>{t('pjp.g.error_por_dia')}</EstadoError></Tarjeta> : porDia.length > 1 && (
+            <Tarjeta titulo={t('pjp.g.por_dia')}>
+              <Barras valores={porDia.map((d) => d.monto)} etiquetas={porDia.map((d) => d.fecha.slice(8))} ancho={820} alto={130} hi={porDia.length - 1}
+                formato={(v) => mxn(v, tr.idioma)} aria={t('pjp.g.por_dia_aria', { desde: fechaCorta(porDia[0].fecha, tr.idioma), hasta: fechaCorta(porDia[porDia.length - 1].fecha, tr.idioma) })} />
+            </Tarjeta>
+          )}
           <section className="card flush" aria-label={t('pjp.tabla')}>
             {pagina === null ? <div className="pj-vacio"><EstadoError>{t('pjp.error_cobros')}</EstadoError></div> : (
               <TablaCobros filas={pagina.filas} desglose={sel.desgloseId} decidir={decidir}
@@ -83,30 +113,13 @@ export function PestanaConciliacion({
           )}
         </div>
         <div className="stack">
+          <Tarjeta titulo={t('pjp.g.por_tipo')}>
+            {porTipo === null ? <EstadoError>{t('pjp.error_revision')}</EstadoError>
+              : porTipo.length === 0 ? <Vacio titulo={t('pjp.sin_diferencias')} sub={t('pjp.g.sin_tipos')} icono="checkc" /> : <BarrasH filas={porTipo} />}
+          </Tarjeta>
           <Tarjeta titulo={t('pjp.casetas_top')}>
             {topCasetas === null ? <EstadoError>{t('pjp.error_revision')}</EstadoError>
               : topCasetas.length === 0 ? <Vacio titulo={t('pjp.sin_diferencias')} sub={t('pjp.sin_diferencias_sub')} icono="checkc" /> : <BarrasH filas={topCasetas} />}
-          </Tarjeta>
-          <Tarjeta titulo={t('pjp.archivo')}>
-            <div className="stack">
-              <dl className="kv">
-                <dt>{t('pjp.a.nombre')}</dt><dd className="pj-parte">{sel.archivoNombre ?? <SinDato />}</dd>
-                <dt>{t('pjp.a.cobros')}</dt><dd>{n(sel.total)}</dd>
-              </dl>
-              <DeclararPeriodo declarar={declararPeriodo} desgloseId={sel.desgloseId} desde={periodoOficial?.desde ?? null} hasta={periodoOficial?.hasta ?? null} />
-              <div className="row">
-                <BotonConciliar conciliar={conciliar} desgloseId={sel.desgloseId} />
-                {puedeAnular && <BotonAnular anular={anular} desgloseId={sel.desgloseId} />}
-              </div>
-              <ul className="lista pj-descargas" aria-label={t('pjp.descargas')}>
-                <Descarga href={`/api/export/peajes-revision?${ctx}`}>{t('pjp.x.revision')}</Descarga>
-                <Descarga href={`/api/export/peajes-candidatos?${ctx}`}>{t('pjp.x.reclamacion')}</Descarga>
-                <Descarga href={`/api/export/peajes-vinculos?${ctx}`}>{t('pjp.x.vinculos')}</Descarga>
-                {superficie.bitacoraEstimulo && sel.cuadra > 0 && <Descarga href={`/api/export/bitacora-peaje?${ctx}`}>{t('peajes.vista.bitacora_rmf_9_1_8')}</Descarga>}
-                {superficie.bitacoraEstimulo && <Descarga href={`/api/export/bitacora-conciliada?${ctx}`}>{t('peajes.vista.bitacora_conciliada_csv')}</Descarga>}
-              </ul>
-              {superficie.bitacoraEstimulo && sel.cuadra === 0 && <p className="muted sm">{t('peajes.vista.la_bitacora_rmf_9_1')}</p>}
-            </div>
           </Tarjeta>
         </div>
       </div>

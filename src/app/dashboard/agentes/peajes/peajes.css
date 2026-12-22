@@ -79,12 +79,14 @@
 .pj-vacio { padding: 18px; }
 .pj-grande { font-size: 18px; color: var(--ink); }
 .pj-kv { display: contents; }
+.pj .tbl tbody :is(td, th) { padding-block: 8px; } /* aire en las filas de dos líneas */
+.pj-botones { gap: 8px; }
 .pj-parte { overflow-wrap: anywhere; }
 .pj-candidato { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 .pj-candidato h3 { font-size: 15px; }
-.pj-candidato .fld > span { font-size: 12.5px; font-weight: 650; color: var(--txt); }
+.pj-candidato .fld > span { font-size: 12px; font-weight: 650; color: var(--txt); }
 .pj-descargas { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.pj-descarga { display: block; padding: 8px 0; font-size: 13.5px; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
+.pj-descarga { display: block; padding: 8px 0; font-size: 13px; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
 .pj-descarga:hover { text-decoration-color: currentColor; }
 .pj-cfdi { display: grid; gap: 10px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
 .pj-cfdi h3, .pj-sub { font-size: 15px; font-weight: 650; color: var(--ink); }

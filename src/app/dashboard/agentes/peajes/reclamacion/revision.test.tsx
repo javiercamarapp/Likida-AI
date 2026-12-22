@@ -127,7 +127,8 @@ describe('el seguimiento de reclamos en pantalla', () => {
     const html = pintar(extras(null, { seguimiento: { reclamos, resumen: resumirSeguimiento(reclamos, hoy) } }), 'sin_desglose');
     expect(html).toContain('Por vencer');
     expect(html).toContain('Vencido');
-    expect(html).toContain('vence 2026-09-15');
+    expect(html).toMatch(/vence 15.sep/);
+    expect(html).not.toMatch(/vence \d{4}-/);
     expect(html).toContain('Acreditado en parte');
     expect(html).toContain('Registrar nota de crédito');
     expect(html).toContain('Folio P-123');
@@ -146,6 +147,12 @@ describe('el seguimiento de reclamos en pantalla', () => {
     const html = pintar(extras(null, { seguimiento: { reclamos: [vista({ id: 'p', estado: 'preparado', enviadoEn: null }, hoy), vista({ id: 'c', estado: 'acreditado', montoAcreditado: 10_000 }, hoy)], resumen: resumirSeguimiento([], hoy) } }), 'sin_desglose');
     expect(html.match(/Marcar como enviado/g)).toHaveLength(1);
     expect(html.match(/Registrar nota de crédito/g)).toBeNull();
+  });
+  it('una categoría que no está en el catálogo se lee como texto, nunca como clave cruda', () => {
+    const reclamos = [vista({ id: 'x', categoria: 'cobro_sin_viaje' as never }, '2026-07-01')];
+    const html = pintar(extras(null, { seguimiento: { reclamos, resumen: resumirSeguimiento(reclamos, '2026-07-01') } }), 'sin_desglose');
+    expect(html).toContain('Cobro sin viaje');
+    expect(html).not.toContain('cobro_sin_viaje');
   });
   it('un fallo al leer el seguimiento se dice, no se pinta «aún no registras reclamos»', () => {
     const html = pintar(extras(null, { seguimiento: null, errorSeguimiento: true }), 'sin_desglose');

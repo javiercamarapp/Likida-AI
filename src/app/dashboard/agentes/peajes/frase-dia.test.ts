@@ -31,6 +31,11 @@ describe('fraseDelDiaPeajes', () => {
     expect(f).not.toMatch(/\b0\b/);
   });
 
+  it('dice aparte lo que no concilia con los gastos: son dos cuentas distintas', () => {
+    expect(fraseDelDiaPeajes({ porRevisar: 170, archivos: 9, sinConciliar: 19 })).toBe('Las reglas señalan 170 por revisar con el proveedor; aparte, 19 sin conciliar con tus gastos.');
+    expect(fraseDelDiaPeajes({ porRevisar: null, archivos: 9, sinConciliar: 19 })).toBe('No se pudo leer qué cobros esperan revisión.');
+  });
+
   it('en inglés', () => {
     expect(fraseDelDiaPeajes({ porRevisar: 2, archivos: 1, reclamos: 1 }, 'en', tEn)).toBe('Today there are 2 charges to review. 1 claim is still open.');
     expect(fraseDelDiaPeajes({ porRevisar: null, archivos: 1 }, 'en', tEn)).toBe('Could not read which charges are waiting for review.');
