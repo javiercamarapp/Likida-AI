@@ -2,7 +2,7 @@
 .rv-ob { position: relative; display: flex; flex-direction: column; min-height: 520px; }
 .rv-ob__pospuesto, .rv-ob__fl, .rv-ob__portada, .rv-ob__listo { position: relative; z-index: 1; }
 .rv-ob__pospuesto { padding-bottom: 12px; text-align: center; font-size: 13px; color: var(--muted); }
-.rv-ob__fl { width: 100%; max-width: 780px; margin: 0 auto; background: var(--bg); }
+.rv-ob__fl { width: 100%; max-width: 780px; margin: 24px auto 0; }
 .rv-ob__avance { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .rv-ob__avance-barra { flex: 1 1 auto; height: 6px; appearance: none; border: 0; border-radius: 999px; background: var(--line); overflow: hidden; }
 .rv-ob__avance-barra::-webkit-progress-bar { background: var(--line); border-radius: 999px; }

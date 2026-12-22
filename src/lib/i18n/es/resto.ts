@@ -1002,6 +1002,7 @@ export const resto = {
   'op.res.est_en_cuadre': 'En cuadre',
   'op.res.est_liquidado': 'Liquidado',
   'op.ob.avance': '{n} de {total} datos del perfil declarados',
+  'op.ob.ver': 'Ver los datos declarados y los pendientes',
   'op.ob.pasos': 'Pasos de la entrevista del perfil',
   'op.ob.paso.hecho': 'Declarado',
   'op.ob.paso.actual': 'Ahora',

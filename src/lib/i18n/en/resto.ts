@@ -1004,6 +1004,7 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'op.res.est_en_cuadre': 'Reconciling',
   'op.res.est_liquidado': 'Settled',
   'op.ob.avance': '{n} of {total} profile items declared',
+  'op.ob.ver': 'See declared and pending data',
   'op.ob.pasos': 'Profile interview steps',
   'op.ob.paso.hecho': 'Declared',
   'op.ob.paso.actual': 'Now',

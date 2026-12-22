@@ -81,7 +81,7 @@ export function FormaOnboarding({
   const [estado, enviar] = useActionState(accion, null as ResultadoAccion);
 
   return (
-    <form action={enviar} encType="multipart/form-data" className="rv-ob__forma">
+    <form action={enviar} className="rv-ob__forma">
       <Fieldset leyenda={t('op.fiscal_lo_que_ningun_comprobante_revela')}
         ayuda={t('op.estas_dos_son_las_unicas_obligatorias')}>
         <div className="ag-cuad">

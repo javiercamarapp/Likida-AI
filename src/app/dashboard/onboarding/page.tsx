@@ -147,6 +147,16 @@ export default async function OnboardingFlotaPage({
         {puedeAdministrar(s.rol) && !onboardingFiscalListo(perfil) && (
           <form action={posponer} className="rv-ob__pospuesto">{t('op.no_tienes_a_la_mano_tus')}{' '}<Boton type="submit" variante="ghost" tamano="sm">{t('op.lo_confirmo_con_mi_contador')}</Boton>{' '}{t('op.el_resumen_se_abre_con_un')}</form>
         )}
+        {/* El asistente va primero; el avance y sus datos, plegados, después. */}
+        <ChatEntrevista
+          preguntaInicial={preguntaInicial}
+          preguntaIdInicial={entrevista.siguiente?.id ?? null}
+          chipsIniciales={bien.chips}
+          sustentoInicial={bien.sustento}
+          perfilListoInicial={entrevista.perfilListo || onboardingFiscalListo(perfil)}
+          sufijo={sufijo}
+          formulario={formulario}
+        />
         <div className="rv-ob__fl">
         {/* Indicador de avance (plantilla FL de Rovaq): cuántos datos del perfil ya están declarados, contados del perfil guardado, nunca estimados. */}
         <div className="rv-ob__avance" role="group" aria-label={t('op.ob.avance', { n: entrevista.declaradas.length, total: CATALOGO.length })}>
@@ -154,6 +164,7 @@ export default async function OnboardingFlotaPage({
           <span className="rv-ob__avance-txt">{t('op.ob.avance', { n: entrevista.declaradas.length, total: CATALOGO.length })}</span>
         </div>
         {/* Pasos de la entrevista (plantilla FL): una tarjeta por dato del perfil con su chip de estado y el paso actual con borde. Todo sale del perfil guardado. */}
+        <Disclosure titulo={t('op.ob.ver')} variante="linea">
         <ol className="rv-ob__pasos-fl" aria-label={t('op.ob.pasos')}>
           {CATALOGO.map((p, i) => {
             const hecho = entrevista.declaradas.includes(p.id);
@@ -167,16 +178,8 @@ export default async function OnboardingFlotaPage({
             );
           })}
         </ol>
+        </Disclosure>
         </div>
-        <ChatEntrevista
-          preguntaInicial={preguntaInicial}
-          preguntaIdInicial={entrevista.siguiente?.id ?? null}
-          chipsIniciales={bien.chips}
-          sustentoInicial={bien.sustento}
-          perfilListoInicial={entrevista.perfilListo || onboardingFiscalListo(perfil)}
-          sufijo={sufijo}
-          formulario={formulario}
-        />
       </div>
     </MarcoConexiones>
   );
