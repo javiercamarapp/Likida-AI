@@ -13,9 +13,9 @@
 import { test, expect } from './apoyo/fixture';
 import { ESTADOS, MARCA_CONSOLA } from './apoyo/sesion';
 
-/** Las rutas que se atacan: la raíz y dos hondas, elegidas porque enseñan lo
+/** Las rutas que se atacan: la raíz (que abre en Flotas) y las hondas, elegidas porque enseñan lo
  *  más caro de la consola (dinero de Likida y datos cruzados de tenants). */
-const OBJETIVOS = ['/admin', '/admin/salud-sistema', '/admin/consumo'];
+const OBJETIVOS = ['/admin', '/admin/flotas', '/admin/salud-sistema', '/admin/consumo'];
 
 test.describe('con credenciales de la Flota Demo (flota_admin)', () => {
   test.use({ storageState: ESTADOS.duena });
@@ -54,7 +54,7 @@ test.describe('el superadmin sí entra (el candado no está soldado)', () => {
 
   test('/admin sirve la consola al único rol que la posee', async ({ page }) => {
     await page.goto('/admin');
-    await expect(page).toHaveURL(/\/admin/);
+    await expect(page).toHaveURL(/\/admin\/flotas$/);
     await expect(page.locator('body')).toContainText(MARCA_CONSOLA);
   });
 });
