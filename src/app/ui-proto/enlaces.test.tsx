@@ -28,10 +28,14 @@ describe('un enlace a /api nunca se precarga', () => {
   it('ningún <Link> del código apunta a /api', () => {
     const malos: string[] = [];
     const recorrer = (d: string) => {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- recorre el código del propio repo
       for (const e of readdirSync(d, { withFileTypes: true })) {
         const p = join(d, e.name);
         if (e.isDirectory()) recorrer(p);
-        else if (e.name.endsWith('.tsx') && !e.name.includes('.test.') && /<Link\b[^>]*?href=(\{[`'"]|")\/api\//.test(readFileSync(p, 'utf8'))) malos.push(p);
+        else if (e.name.endsWith('.tsx') && !e.name.includes('.test.')) {
+          // eslint-disable-next-line security/detect-non-literal-fs-filename -- ruta salida del recorrido de arriba
+          if (/<Link\b[^>]*?href=(\{[`'"]|")\/api\//.test(readFileSync(p, 'utf8'))) malos.push(p);
+        }
       }
     };
     recorrer(join(process.cwd(), 'src'));
