@@ -5,6 +5,7 @@ import * as maplibregl from 'maplibre-gl';
 import type { ErrorEvent as ErrorMl, Map as MapaMl, Marker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
+  camionParaAcercar,
   CAMARA_3D, CAMARA_PLANA, COLOR_FILETE_RUTA, COLOR_RUTA, DURACION_CAMARA_MS, ESTILOS_MAPA, ID_CAPA_3D, ATRIBUCION_BASE,
   cajaDe, capaEdificios3d, esNoche, estiloDe, estiloRespaldo, textoLocalizado, type ClaveEstiloMapa,
 } from './mapa-estilos';
@@ -171,7 +172,10 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
     else if (ahora) { const capa = capaEdificios3d(estilo); if (capa && m.getSource('openmaptiles')) m.addLayer(capa); }
     // Los edificios aparecen desde z12: al entrar al 3D se acerca lo justo para verlos.
     const zoom = ahora ? Math.max(m.getZoom(), 12.8) : m.getZoom();
-    m.easeTo({ ...(ahora ? CAMARA_3D : CAMARA_PLANA), zoom, duration: duracion() });
+    // Si hay que acercarse, se va al elegido o al camión más próximo: acercarse al centro del encuadre dejaría un tramo de mapa sin camiones.
+    const c = m.getCenter();
+    const destino = zoom > m.getZoom() ? camionParaAcercar(camiones, elegido, c) : null;
+    m.easeTo({ ...(ahora ? CAMARA_3D : CAMARA_PLANA), zoom, ...(destino ? { center: [destino.lng, destino.lat] as [number, number] } : {}), duration: duracion() });
   };
 
   const noche = esNoche(estilo);

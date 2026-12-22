@@ -129,3 +129,9 @@ export function cajaDe(puntos: ReadonlyArray<readonly [number, number]>): [[numb
   }
   return Number.isFinite(o) ? [[o, s], [e, n]] : null;
 }
+
+/** A qué camión se acerca la cámara al entrar al 3D: el elegido; si no hay, el más próximo al centro. Sin camiones, ninguno. */
+export function camionParaAcercar<C extends { id: string; lng: number; lat: number }>(camiones: readonly C[], elegido: string | null, centro: { lng: number; lat: number }): C | null {
+  const distancia = (c: C) => (c.lng - centro.lng) ** 2 + (c.lat - centro.lat) ** 2;
+  return camiones.find((c) => c.id === elegido) ?? camiones.reduce<C | null>((mejor, c) => (mejor === null || distancia(c) < distancia(mejor) ? c : mejor), null);
+}

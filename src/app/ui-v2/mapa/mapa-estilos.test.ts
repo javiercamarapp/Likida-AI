@@ -4,8 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ATRIBUCION_SATELITE, COLOR_FILETE_RUTA, COLOR_RUTA, DURACION_CAMARA_MS, ESTILOS_MAPA, HOST_OPENFREEMAP, HOST_SATELITE, URL_ESTILO_VECTORIAL,
-  cajaDe, campoNombre, capaEdificios3d, estiloDe, estiloRespaldo, estiloSatelite, textoLocalizado,
-} from './mapa-estilos';
+  cajaDe, campoNombre, capaEdificios3d, estiloDe, estiloRespaldo, estiloSatelite, textoLocalizado, camionParaAcercar } from './mapa-estilos';
 import { ORIGENES_MAPA } from '@/lib/seguridad/csp';
 
 const RAIZ = join(__dirname, '..', '..', '..', '..');
@@ -107,5 +106,14 @@ describe('mapa de seguimiento: etiquetas en el idioma de la interfaz', () => {
 
   it('también reconoce la forma antigua con llaves ("{name}")', () => {
     expect(textoLocalizado('{name:latin}', 'es')).toEqual(campoNombre('es'));
+  });
+});
+
+describe('camionParaAcercar', () => {
+  const flota = [{ id: 'norte', lng: -100, lat: 26 }, { id: 'centro', lng: -99, lat: 19 }];
+  it('va al elegido; sin elegido, al más próximo; sin camiones, a ninguno', () => {
+    expect(camionParaAcercar(flota, 'norte', { lng: -99, lat: 20 })?.id).toBe('norte');
+    expect(camionParaAcercar(flota, null, { lng: -99, lat: 20 })?.id).toBe('centro');
+    expect(camionParaAcercar([], null, { lng: -99, lat: 20 })).toBeNull();
   });
 });
