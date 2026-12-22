@@ -1,61 +1,65 @@
 /**
- * Ayudas de la suite de avisos: leer el número del pie, las pestañas y las filas SIN asumir el shell, y esperar por condición
- * (nada de `waitForTimeout`). El número del pie solo existe en la UI v2; por eso la suite fija v2 antes de empezar.
+ * Ayudas de la suite de avisos: leer el número de la campana, las pestañas y las filas, y esperar por condición (nada de
+ * `waitForTimeout`).
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
-export const PIE = 'a.rv-ps-avisos';
-
-/** El pie «Avisos»: en escritorio vive en el sidebar; en el teléfono, dentro de la hoja «Más». */
-export function pie(page: Page): Locator {
-  return page.locator(PIE).first();
+/** La campana de la barra superior: en escritorio y en el teléfono es el MISMO botón, siempre a la vista. */
+export function campana(page: Page): Locator {
+  return page.getByRole('button', { name: /^Avisos(,| \(sin dato\)|$)/ });
 }
 
-/** El número del pie (el total de su etiqueta accesible); «nada pendiente» = 0; «sin dato» = null (nunca se confunde con 0). */
-export async function numeroPie(page: Page): Promise<number | null> {
-  const enlace = pie(page);
-  await expect(enlace).toBeAttached();
-  const etiqueta = (await enlace.getAttribute('aria-label')) ?? '';
+/** El número de la campana (el total de su etiqueta accesible); sin cifra = 0; «sin dato» = null (nunca se confunde con 0). */
+export async function numeroCampana(page: Page): Promise<number | null> {
+  const boton = campana(page);
+  await expect(boton).toBeVisible();
+  const etiqueta = (await boton.getAttribute('aria-label')) ?? '';
   if (/sin dato/i.test(etiqueta)) return null;
-  // El pie es un punto de no leídos (sin cifra): el total vive en la etiqueta accesible («Avisos: 5 pendientes…»).
-  const m = /(\d+)\s+pendiente/i.exec(etiqueta);
-  if (!m) {
-    expect(etiqueta, 'sin total en la etiqueta, el pie debe decir que no hay nada pendiente').toMatch(/nada pendiente/i);
-    return 0;
-  }
-  return Number.parseInt(m[1], 10);
+  const m = /^Avisos, (\d+) sin leer$/.exec(etiqueta);
+  if (!m) expect(etiqueta, 'sin total en la etiqueta, la campana no debe insinuar pendientes').toBe('Avisos');
+  const n = m ? Number.parseInt(m[1], 10) : 0;
+  // La burbuja que se VE dice lo mismo que la etiqueta que se OYE.
+  await expect(boton).toHaveText(n === 0 ? '' : n > 99 ? '99+' : String(n));
+  return n;
 }
 
 export type Pestana = 'No leídas' | 'Leídas' | 'Todas';
 
-/** El botón (radio) de una pestaña del segmentado. */
+/** El chip (botón con `aria-pressed`) de una pestaña de la lista. */
 export function pestana(page: Page, nombre: Pestana): Locator {
-  return page.getByRole('radio', { name: new RegExp(`^${nombre}`) });
+  return page.getByRole('group', { name: 'Estado del aviso' }).getByRole('button', { name: new RegExp(`^${nombre}`) });
 }
 
 export async function conteoPestana(page: Page, nombre: Pestana): Promise<number> {
-  const texto = (await pestana(page, nombre).locator('.rv-seg__conteo').textContent()) ?? '';
-  return Number.parseInt(texto.trim(), 10);
+  const texto = ((await pestana(page, nombre).textContent()) ?? '').trim();
+  const m = new RegExp(`^${nombre}\\s*(\\d+)$`).exec(texto);
+  expect(m, `la pestaña «${nombre}» no trae su conteo: «${texto}»`).not.toBeNull();
+  return Number.parseInt(m![1], 10);
 }
 
 export async function irAPestana(page: Page, nombre: Pestana): Promise<void> {
   await pestana(page, nombre).click();
-  await expect(pestana(page, nombre)).toHaveAttribute('aria-checked', 'true');
+  await expect(pestana(page, nombre)).toHaveAttribute('aria-pressed', 'true');
 }
 
 export function filas(page: Page): Locator {
-  return page.locator('ul.av-lista > li.av-fila');
+  return page.getByRole('list', { name: 'Avisos', exact: true }).getByRole('listitem');
+}
+
+/** El título de una fila, sin la insignia de severidad que comparte su renglón. */
+export async function tituloDe(fila: Locator): Promise<string> {
+  return fila.locator('.av-titulo').evaluate((el) => [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim());
 }
 
 /** Títulos de las filas visibles, en orden. */
 export async function titulos(page: Page): Promise<string[]> {
-  return (await filas(page).locator('.av-titulo').allTextContents()).map((t) => t.trim());
+  return Promise.all((await filas(page).all()).map(tituloDe));
 }
 
-/** Espera a que la lista termine de cargar (hay filas, o el estado vacío). */
+/** Espera a que la lista termine de cargar (hay filas, o el estado vacío de la pestaña). */
 export async function listaLista(page: Page): Promise<void> {
-  await expect(page.locator('ul.av-lista, [data-estado="vacio"], .rv-estado, :text("No hay")').first()).toBeVisible();
   await expect(pestana(page, 'No leídas')).toBeVisible();
+  await expect(filas(page).first().or(page.getByText(/^(No hay avisos sin leer|Todavía no has leído ningún aviso vigente|No hay ningún aviso vigente|Ningún aviso coincide con los filtros)\.$/))).toBeVisible();
 }
 
 export function selectTipo(page: Page): Locator {
@@ -81,7 +85,7 @@ export const botonLeido = (fila: Locator): Locator => fila.getByRole('button', {
 
 /** ¿La fila es de las que NO se pueden marcar leídas? (lleva la nota fija y no tiene botón). */
 export async function esFija(fila: Locator): Promise<boolean> {
-  return (await fila.locator('.av-nota', { hasText: 'no se puede marcar como leído' }).count()) > 0;
+  return (await fila.getByText('no se puede marcar como leído').count()) > 0 && (await botonLeido(fila).count()) === 0;
 }
 
 /** Errores de consola y de página durante un tramo de la prueba. Se ignora el ruido del proxy local de Next (HMR no existe en start). */
@@ -90,12 +94,4 @@ export function vigilarConsola(page: Page): { errores: string[] } {
   page.on('console', (m) => { if (m.type() === 'error') errores.push(`console: ${m.text()}`); });
   page.on('pageerror', (e) => errores.push(`pageerror: ${e.message}`));
   return { errores };
-}
-
-/** La versión de interfaz se lee con caché de 30 s (perfil_tenant): tras fijar v2 en la base, espera a que el chrome ya sea v2. */
-export async function esperarChromeV2(page: Page, ruta = '/dashboard'): Promise<void> {
-  await expect.poll(async () => {
-    await page.goto(ruta);
-    return page.locator('[data-ui="v2"]').count();
-  }, { message: 'el chrome v2 no llegó (caché de la versión de interfaz)', timeout: 60_000, intervals: [2_000] }).toBeGreaterThan(0);
 }
