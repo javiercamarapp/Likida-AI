@@ -9,6 +9,14 @@ import { numero } from '@/lib/formato';
 
 const f1 = (n: number) => n.toFixed(1);
 
+/** Desde este ancho de dibujo las etiquetas van FUERA del SVG: dentro se encogen con él y a 390 px quedaban de 4 px. */
+const ANCHO_ETIQUETAS_FUERA = 600;
+/** Lo que mide por dentro una tarjeta a 390 px de pantalla (a la baja), para decidir cuántas etiquetas caben a 11 px. */
+export const ANCHO_CELULAR = 300;
+/** Cada cuántas barras cabe una etiqueta de 11 px en el celular. */
+export const pasoCelular = (etiquetas: readonly string[], n: number) =>
+  Math.max(1, Math.ceil((n * (Math.max(0, ...etiquetas.map((e) => e.length)) * 6.2 + 6)) / ANCHO_CELULAR));
+
 /** Barras verticales (`.chart .bar`). `hi` resalta una barra (tinta). */
 export function Barras({ valores, etiquetas = [], ancho = 360, alto = 150, hi, aria, formato = (v: number) => numero(v) }: {
   valores: number[]; etiquetas?: string[]; ancho?: number; alto?: number; hi?: number; aria?: string; formato?: (v: number) => string;
@@ -16,8 +24,12 @@ export function Barras({ valores, etiquetas = [], ancho = 360, alto = 150, hi, a
   const mx = Math.max(...valores, 1);
   const bw = ancho / Math.max(valores.length, 1);
   const paso = Math.ceil(valores.length / Math.max(4, Math.floor(ancho / 34)));
-  return (
-    <svg className="chart" viewBox={`0 0 ${ancho} ${alto}`} role={aria ? 'img' : undefined} aria-label={aria} aria-hidden={aria ? undefined : true}>
+  const fuera = ancho >= ANCHO_ETIQUETAS_FUERA;
+  // Se salta contando desde la barra resaltada (hoy) o la última, para que esa siempre lleve su etiqueta.
+  const ancla = hi ?? valores.length - 1;
+  const pasoCel = pasoCelular(etiquetas, valores.length);
+  const svg = (
+    <svg className="chart" viewBox={`0 0 ${ancho} ${fuera ? alto - 20 : alto}`} preserveAspectRatio={fuera ? 'none' : undefined} role={aria ? 'img' : undefined} aria-label={aria} aria-hidden={aria ? undefined : true}>
       {valores.map((v, i) => {
         const bh = (v / mx) * (alto - 26);
         return (
@@ -26,11 +38,20 @@ export function Barras({ valores, etiquetas = [], ancho = 360, alto = 150, hi, a
               width={f1(bw * 0.68)} height={f1(Math.max(bh, 1))} rx="4">
               <title>{`${etiquetas[i] ?? ''}: ${formato(v)}`}</title>
             </rect>
-            {i % paso === 0 ? <text className="axis" x={f1(i * bw + bw / 2)} y={alto - 4} textAnchor="middle">{etiquetas[i] ?? ''}</text> : null}
+            {!fuera && i % paso === 0 ? <text className="axis" x={f1(i * bw + bw / 2)} y={alto - 4} textAnchor="middle">{etiquetas[i] ?? ''}</text> : null}
           </g>
         );
       })}
     </svg>
+  );
+  if (!fuera) return svg;
+  return (
+    <div className="chart-caja">
+      {svg}
+      <div className="chart-dias" aria-hidden="true">
+        {valores.map((_, i) => <span key={i} className={(ancla - i) % pasoCel === 0 ? undefined : 'salta'}>{(ancla - i) % paso === 0 ? etiquetas[i] ?? '' : ''}</span>)}
+      </div>
+    </div>
   );
 }
 
