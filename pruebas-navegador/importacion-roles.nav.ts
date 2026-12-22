@@ -45,9 +45,17 @@ for (const [rol, financiero] of [['duena', true], ['encargado', true], ['encarga
         const registro = await duena.newPage();
         await registro.goto(`/dashboard/viajes?q=${folio}`);
         const fila = registro.locator('tr', { hasText: folio });
-        if (rol === 'duena') await expect(fila).toContainText('7,890');
-        else if (!financiero) await expect(fila).toContainText('Abierto');
-        else await expect(fila).toHaveCount(0);
+        if (rol === 'duena') {
+          // El anticipo importado se lee en el cajón del viaje.
+          await fila.getByRole('link', { name: folio, exact: true }).click();
+          const cajon = registro.getByRole('dialog', { name: `Viaje ${folio}`, exact: true });
+          await expect(cajon.locator('dt', { hasText: /^Anticipo$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('$7,890.00');
+        } else if (!financiero) await expect(fila).toContainText('En ruta');
+        else {
+          // El renglón vacío repite el folio buscado: su frase prueba que el registro sí se leyó.
+          await expect(registro.getByText(`Ningún viaje coincide con «${folio}».`, { exact: true })).toBeVisible();
+          await expect(registro.getByRole('link', { name: folio, exact: true })).toHaveCount(0);
+        }
       } finally { await duena.close(); }
     });
   });

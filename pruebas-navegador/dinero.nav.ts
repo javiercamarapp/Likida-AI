@@ -83,7 +83,9 @@ for (const rol of ['duena', 'encargado'] as const) {
       await forma.getByRole('button', { name: 'Crear viaje', exact: true }).click();
       await expect(page.locator('body')).toContainText(/Tu rol no puede/);
       await page.goto(`/dashboard/viajes?q=${FOLIO}`);
-      await expect(page.locator('tr', { hasText: FOLIO })).toHaveCount(0);
+      // El renglón vacío repite el folio buscado: su frase prueba que el registro sí se leyó, y no hay viaje con ese folio.
+      await expect(page.getByText(`Ningún viaje coincide con «${FOLIO}».`, { exact: true })).toBeVisible();
+      await expect(page.getByRole('link', { name: FOLIO, exact: true })).toHaveCount(0);
     });
 
     if (rol === 'encargado') test('rechaza en servidor un anticipo por encima del umbral aunque el navegador lo deje pasar', async ({ page }) => {
@@ -105,7 +107,9 @@ for (const rol of ['duena', 'encargado'] as const) {
       await forma.getByRole('button', { name: 'Crear viaje', exact: true }).click();
       await expect(page.locator('body')).toContainText(/rebasa el (umbral de revisión|tope)/);
       await page.goto(`/dashboard/viajes?q=${FOLIO}`);
-      await expect(page.locator('tr', { hasText: FOLIO })).toHaveCount(0);
+      // El renglón vacío repite el folio buscado: su frase prueba que el registro sí se leyó, y no hay viaje con ese folio.
+      await expect(page.getByText(`Ningún viaje coincide con «${FOLIO}».`, { exact: true })).toBeVisible();
+      await expect(page.getByRole('link', { name: FOLIO, exact: true })).toHaveCount(0);
     });
 
     test('el viaje nace en el panel y el registro lo enseña abierto', async ({ page }) => {
@@ -128,15 +132,25 @@ for (const rol of ['duena', 'encargado'] as const) {
       await combo.fill('Fernando Aguilar Cruz');
       await expect(forma.locator('input[type="hidden"][name="operadorId"]')).not.toHaveValue('');
 
+      // Se espera a que la acción conteste antes de navegar: irse con el POST en vuelo lo aborta y el viaje no nace.
+      const creada = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/dashboard/despacho' && r.request().headers()['next-action'] !== undefined);
       await forma.getByRole('button', { name: 'Crear viaje' }).click();
+      expect((await creada).status()).toBeLessThan(400);
       // La señal de éxito es el dato en su fuente de verdad navegable, no un
       // toast: el registro, filtrado a abiertos y buscado por el folio único.
       await expect(async () => {
         await page.goto(`/dashboard/viajes?f=abiertos&q=${FOLIO}`);
         const fila = page.locator('tr', { hasText: FOLIO });
-        await expect(fila).toContainText('Abierto');
-        if (rol === 'duena') await expect(fila).toContainText('8,000');
-        else await expect(page.getByRole('columnheader', { name: /Anticipo/i })).toHaveCount(0);
+        await expect(fila).toContainText('En ruta');
+        // El anticipo se lee en el cajón del viaje: el dueño ve la cifra; al encargado no le llega ni el renglón.
+        await fila.getByRole('link', { name: FOLIO, exact: true }).click();
+        const cajon = page.getByRole('dialog', { name: `Viaje ${FOLIO}`, exact: true });
+        await expect(cajon).toContainText('Silao, GTO → Monterrey, NL');
+        if (rol === 'duena') await expect(cajon.locator('dt', { hasText: /^Anticipo$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('$8,000.00');
+        else {
+          await expect(cajon).not.toContainText(/Anticipo|Comprobado|Diferencia/i);
+          expect(await page.content()).not.toMatch(/8,000|"anticipo\\*":8000/);
+        }
       }).toPass({ timeout: 15_000 });
     });
   });
