@@ -49,7 +49,7 @@ vi.mock('@/lib/likida/agentes/corridas', () => ({
   ultimasCorridasNegocio: async () => [],
   duracionLegible: () => '',
 }));
-vi.mock('./acciones', () => ({
+vi.mock('../admin/vendedores/acciones', () => ({
   accionMover: async () => ({ ok: true }),
   accionAsignar: async () => ({ ok: true }),
   accionNota: async () => ({ ok: true }),
@@ -67,7 +67,7 @@ async function renderCompleto(el: ReactElement): Promise<string> {
   return new Response(flujo).text();
 }
 
-const { PanelVendedor } = await import('../../vendedor/panel-vendedor');
+const { PanelVendedor } = await import('./panel-vendedor');
 
 // El administrador trabaja los prospectos en el Mapa: que ningún estado se quede fuera ahí lo fija `mapa-prospectos/cerebro_piel.test.tsx`.
 describe('FUNC-P1-01: ningún estado válido desaparece del embudo', () => {

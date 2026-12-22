@@ -21,7 +21,7 @@ import {
 import { redactarCorreoFrio } from '@/lib/likida/agentes/redactor';
 import { descifrarErrorProvision } from '@/lib/auth/invitar';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
-import type { ResultadoAccion } from './tablero';
+import type { ResultadoAccion } from '../../vendedor/tablero';
 import type { ResultadoForma } from './formas';
 import { getT } from '@/lib/i18n/servidor';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';

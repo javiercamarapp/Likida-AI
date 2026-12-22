@@ -32,8 +32,8 @@ async function render(el: ReactElement): Promise<string> {
 }
 const leer = (f: string) => readFileSync(join(__dirname, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-describe('Vendedores: contrato visual del tablero compartido', () => {
-  it.each(['tablero.tsx', 'formas.tsx', 'consola-vendedores.tsx', 'tablero.css'])('%s: sin emojis, glifos de icono, hex, style= ni .card', (f) => {
+describe('Vendedores: contrato visual de la consola', () => {
+  it.each(['formas.tsx', 'consola-vendedores.tsx', 'tablero.css'])('%s: sin emojis, glifos de icono, hex, style= ni .card', (f) => {
     const t = leer(f);
     expect(emojis(t)).toBe(0);
     expect(t).not.toMatch(/[✓✕⌂⤢⛔✉]/);

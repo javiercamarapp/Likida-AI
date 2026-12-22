@@ -6,7 +6,7 @@ import { admin_sistema as admin_sistemaEs } from '@/lib/i18n/es/admin_sistema';
 import { Boton } from '../../ui-proto/piezas';
 import { DialogoConfirmar } from '../ui/confirmar';
 import { useNotificar } from '../ui/notificaciones';
-import type { ResultadoAccion } from '../vendedores/tablero';
+import type { ResultadoAccion } from '../../vendedor/tablero';
 import { nombreEtapa, siguienteEtapa } from './etapas';
 
 // Dar seguimiento a un prospecto: mover de etapa, asignar vendedor, guardar la nota y pedir el primer correo a la cola de aprobación. Son las
