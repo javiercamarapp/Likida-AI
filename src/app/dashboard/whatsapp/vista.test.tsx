@@ -47,19 +47,19 @@ describe('la guía de arranque del chofer', () => {
 
   it('un número de PRUEBA se enseña CON la advertencia de no repartirlo', () => {
     const html = pintar({ numero: { ...CONFIGURADO, esPrueba: true }, nombreFlota: 'X', enlace, qrSvg: null, operadores: null });
-    expect(html).toContain('número de PRUEBA');
+    expect(html).toContain('número de prueba');
   });
 
   it('A36-R15-06: con número de PRUEBA la leyenda va DENTRO del cartel imprimible y Imprimir queda deshabilitado', () => {
     const html = pintar({ numero: { ...CONFIGURADO, esPrueba: true }, nombreFlota: 'X', enlace, qrSvg: null, operadores: null });
     const cartel = html.slice(html.indexOf('id="cartel-whatsapp"'), html.indexOf('</section>', html.indexOf('id="cartel-whatsapp"')));
-    expect(cartel).toContain('PRUEBA');
+    expect(cartel).toContain('Número de prueba');
     const botonImprimir = cartel.split('<button').find((b) => b.includes('Imprimir cartel')) ?? '';
     expect(botonImprimir).toContain('disabled=""');
     // Con el número comercial, el cartel NO lleva leyenda y Imprimir funciona.
     const real = pintar({ numero: CONFIGURADO, nombreFlota: 'X', enlace, qrSvg: null, operadores: null });
     const cartelReal = real.slice(real.indexOf('id="cartel-whatsapp"'), real.indexOf('</section>', real.indexOf('id="cartel-whatsapp"')));
-    expect(cartelReal).not.toContain('PRUEBA');
+    expect(cartelReal).not.toContain('Número de prueba');
     expect(cartelReal).not.toContain('disabled=""');
   });
 

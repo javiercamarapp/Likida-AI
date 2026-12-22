@@ -2930,7 +2930,7 @@ export async function montosPorDia(tenantId: string, desgloseId: string, o: { fi
       if (o.filtro === 'conciliados') c = c.eq('estatus', 'cuadra');
       return patron ? c.or(patron) : c;
     };
-    const { data, error } = await acotada(base('fecha').order('fecha', { ascending: false }).limit(1), 'peajes.montos_por_dia');
+    const { data, error } = await acotada(base('fecha').order('fecha', { ascending: false }).order('id').limit(1), 'peajes.montos_por_dia');
     if (error) throw new Error(`montosPorDia: ${error.message}`);
     ultimo = ((data ?? []) as unknown as F[])[0]?.fecha ?? null;
     const desde = ultimo === null ? null : dia(ultimo, DIAS_GRAFICA_COBROS - 1);

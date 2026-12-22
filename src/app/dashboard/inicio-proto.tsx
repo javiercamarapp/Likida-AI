@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { saludo, ahoraMs } from '@/lib/saludo';
-import { fechaCorta, fechaHoraMx, hoyMx, mxnEntero, numero, porcentaje, TZ_MX, type IdiomaFormato } from '@/lib/formato';
+import { fechaConDiaMx, fechaCorta, fechaHoraMx, hoyMx, mxnEntero, numero, porcentaje, type IdiomaFormato } from '@/lib/formato';
 import { getLiquidadoPorSemana, getViajes, type ViajeRow } from '@/lib/likida/analytics';
 import { getNombreTenant } from '@/lib/likida/repo';
 import { contarAtencion, leerItemsAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
@@ -55,11 +55,6 @@ const ROTULO_SENAL = {
   en_vivo: { tono: 'ok', clave: 'ini.t.con_senal' }, atrasada: { tono: 'alerta', clave: 'ini.t.atrasada' }, obsoleta: { tono: 'critico', clave: 'ini.t.obsoleta' },
 } as const;
 const ICONO_FILA: Record<FilaAtencion['severidad'], NombreIcono> = { accion: 'alert', atencion: 'clock', info: 'list' };
-
-/** «lunes 21 de diciembre»: la fecha del encabezado, sin coma ni año. */
-function fechaEncabezado(fecha: Date, idioma: IdiomaFormato): string {
-  return fecha.toLocaleDateString(idioma === 'en' ? 'en-US' : 'es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ_MX }).replace(',', '');
-}
 
 /** La tarjeta negra: la cifra de la semana pasada y las tres semanas (la pasada, resaltada). Sin acceso al dinero, cuenta liquidaciones. */
 function TarjetaLiquidado({ semanas, internas, veDinero, idioma, t }: {
@@ -162,7 +157,7 @@ export async function InicioProto({
   const encabezado = (
     <EncabezadoPagina
       titulo={`${saludo(new Date(ahora))}, ${(nombre?.trim() || t('ini.equipo')).split(' ')[0]}`}
-      sub={<>{fechaEncabezado(new Date(ahora), idioma)}{flota ? ` · ${flota}` : ''}{tenantNombre ? <> <Etiqueta titulo={t('ini.superadmin_ayuda')}>{t('ini.superadmin')}</Etiqueta></> : null}</>}
+      sub={<>{fechaConDiaMx(new Date(ahora), idioma)}{flota ? ` · ${flota}` : ''}{tenantNombre ? <> <Etiqueta titulo={t('ini.superadmin_ayuda')}>{t('ini.superadmin')}</Etiqueta></> : null}</>}
       acciones={hrefVivo ? <BotonEnlace href={hrefVivo} variante="p" icono="live">{t('ini.ver_vivo')}</BotonEnlace> : null}
     />
   );

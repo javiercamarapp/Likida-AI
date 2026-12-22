@@ -1281,6 +1281,7 @@ export async function foliosDeViajes(tenantId: string, ids: string[]): Promise<R
   const unicos = [...new Set(ids)];
   const salida: Record<string, string> = {};
   for (let i = 0; i < unicos.length; i += 100) {
+    // orden-no-importa: filtra por `id` exacto en tandas de 100, así que caben todas las filas pedidas
     const r = await acotada(supabaseAdmin().from('viaje').select('id, folio').eq('tenant_id', tenantId).in('id', unicos.slice(i, i + 100)).limit(100), 'cpdocs.folios_viajes');
     for (const x of (exigir(r, 'cpdocs.folios_viajes') ?? []) as unknown as Fila[]) if (x.folio) salida[String(x.id)] = String(x.folio);
   }

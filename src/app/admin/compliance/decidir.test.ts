@@ -30,7 +30,7 @@ describe('A37-S07-03 · la bitácora de decidir un cliente MCP no se pierde en s
     anotar.mockResolvedValue(false);
     const r = await decidirYAnotar('rechazado', fd());
     expect(anotar).toHaveBeenCalledTimes(2);
-    expect(r?.ok).toContain('NO se pudo anotar en la bitácora');
+    expect(r?.ok).toContain('no se pudo anotar en la bitácora');
   });
   it('si la decisión misma falla no se anota nada', async () => {
     decidirCliente.mockResolvedValue({ ok: false, error: 'no_valido', detalle: 'x' });

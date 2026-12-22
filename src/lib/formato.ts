@@ -395,6 +395,11 @@ export function litros(n: number, idioma: IdiomaFormato = 'es'): string {
   return `${n.toLocaleString(LOCALE_FORMATO[idioma], { maximumFractionDigits: 2 })} L`;
 }
 
+/** «lunes 21 de diciembre» en horario de México: la fecha de un encabezado, sin coma ni año. */
+export function fechaConDiaMx(fecha: Date, idioma: IdiomaFormato = 'es'): string {
+  return fecha.toLocaleDateString(idioma === 'en' ? 'en-US' : 'es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ_MX }).replace(',', '');
+}
+
 /**
  * Fecha en hora de México: `31 jul 2026`.
  *

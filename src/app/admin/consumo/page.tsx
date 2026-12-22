@@ -9,7 +9,7 @@ import { getTechosIa } from '@/lib/admin/techo_ia';
 import { avisosDeTopeEncendidos, DIAS_SIN_REGISTRO_AVISO, diasSinRegistroIa, leerEstadoCreditoIa, type EstadoCreditoIa } from '@/lib/admin/estado-ia';
 import { listarAlertasTopeRecientes, type FilaAlertaTope } from '@/lib/llm/repo';
 import { ahoraMs } from '@/lib/saludo';
-import { hoyMx, numero, porcentaje, usd } from '@/lib/formato';
+import { diaEnZona, hoyMx, numero, porcentaje, usd } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { Barras, Dona, Leyenda, Progreso } from '@/app/ui-proto/graficas';
@@ -80,7 +80,7 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
   const sp: ParamsPagina = (await searchParams) ?? {};
   const hoy = hoyMx();
   // La serie viene por día UTC: el último día es el UTC de ahora, para no perder lo gastado después de las 18:00 de México.
-  const ultimoDia = new Date(ahoraMs()).toISOString().slice(0, 10);
+  const ultimoDia = diaEnZona(new Date(ahoraMs()), 'UTC');
   const dias = Array.from({ length: DIAS }, (_, i) => restarDias(ultimoDia, DIAS - 1 - i));
 
   const meses = ultimosMeses(`${ultimoDia.slice(0, 7)}-01`, 12);

@@ -19,8 +19,8 @@ const veces = (n: number, f: (i: number) => ReactNode) => Array.from({ length: n
 function TablaGris({ filas }: { filas: number }) {
   return (
     <div className="tbl-w">
-      <table className="tbl">
-        <thead><tr>{veces(5, (c) => <th key={c}><Barra a="s" /></th>)}</tr></thead>
+      <table className="tbl" aria-label="Cargando" aria-hidden="true">
+        <thead><tr>{veces(5, (c) => <th scope="col" key={c}><Barra a="s" /></th>)}</tr></thead>
         <tbody>{veces(filas, (f) => <tr key={f}>{veces(5, (c) => <td key={c}><Barra a={c === 0 ? 'l' : c === 4 ? 's' : 'm'} /></td>)}</tr>)}</tbody>
       </table>
     </div>

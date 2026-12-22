@@ -76,8 +76,8 @@ export function vigilar<T>(p: Promise<T>): Promise<T> {
 export function EsqTabla({ filas = 6 }: { filas?: number }) {
   return (
     <div role="status" aria-busy="true" aria-label={textoUi()('comun.cargando')} className="tbl-w">
-      <table className="tbl" aria-hidden="true">
-        <thead><tr>{COLUMNAS_ESQ.map((a) => <th key={a}><span className="sk-esq" data-a="s" /></th>)}</tr></thead>
+      <table className="tbl" aria-label="Cargando" aria-hidden="true">
+        <thead><tr>{COLUMNAS_ESQ.map((a) => <th scope="col" key={a}><span className="sk-esq" data-a="s" /></th>)}</tr></thead>
         <tbody>{Array.from({ length: filas }, (_, i) => <tr key={i}>{COLUMNAS_ESQ.map((a) => <td key={a}><span className="sk-esq" data-a={a} /></td>)}</tr>)}</tbody>
       </table>
     </div>
