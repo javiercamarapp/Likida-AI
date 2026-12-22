@@ -95,11 +95,11 @@ export const ROTULOS_ROL: Record<string, RotuloRol> = {
   },
   captura_cp: {
     nombre: 'Carta Porte',
-    detalle: 'Solo Carta Porte: borradores, viajes, documentos de clientes, catálogo y timbrado. Nada más del panel.',
+    detalle: 'Solo Carta Porte: borradores, viajes, documentos de clientes y catálogo. Nada más del panel.',
   },
   servicio_cliente: {
     nombre: 'Servicio al cliente',
-    detalle: 'Solo Servicio al cliente (Vigía): bandeja, avisos e histórico; aprueba y envía respuestas a clientes. Nada más del panel.',
+    detalle: 'Solo Servicio al cliente: bandeja, avisos e histórico; aprueba y envía respuestas a clientes. Nada más del panel.',
   },
   monitoreo: {
     nombre: 'Apoyo a conductores',
