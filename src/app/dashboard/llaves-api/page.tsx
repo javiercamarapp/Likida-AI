@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { destinoRetiradaParaCliente } from '@/lib/auth/retiradas_cliente';
 import { sufijoTenant } from '../sufijo';
+import { hrefAvanzado } from '../conexiones/marco-conexiones';
 import { exigirStepUpAccion } from '@/lib/auth/stepup';
 import { revalidatePath } from 'next/cache';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
@@ -15,8 +16,7 @@ import {
 } from '@/lib/auth/llave-api-escritura';
 import type { ResultadoForma } from './forma';
 import { ListaLlaves } from './vista';
-import { EstadoError } from '@/app/ui-v2/componentes';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
+import { BotonEnlace, EncabezadoPagina, FilaKpi, Kpi, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { CajonEmitirLlave } from './cajon-emitir';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
@@ -130,27 +130,34 @@ export default async function PaginaLlavesApi({
   const vigentes = llaves === null ? 0 : llaves.filter((l) => l.revocadaEn === null && !llaveVencida(l.expiraEn)).length;
   const sinCaducidad = llaves === null ? 0 : llaves.filter((l) => l.revocadaEn === null && l.expiraEn === null).length;
   const muertas = llaves === null ? 0 : llaves.filter((l) => l.revocadaEn !== null || llaveVencida(l.expiraEn)).length;
-  const cifras = llaves === null ? undefined : [
-    { etiqueta: t('e26.llaves_vigentes'), valor: vigentes, nota: t('e26b.llaves_vigentes_nota'), segmentos: llaves.length > 0 ? [{ etiqueta: t('e26.llaves_vigentes'), valor: vigentes }, { etiqueta: t('e26.llaves_revocadas_vencidas'), valor: muertas }] : undefined },
-    { etiqueta: t('e26.llaves_sin_caducidad'), valor: sinCaducidad, nota: t('e26b.llaves_sin_caducidad_nota') },
-    { etiqueta: t('e26.llaves_revocadas_vencidas'), valor: muertas, nota: t('e26b.llaves_muertas_nota') },
-  ];
 
   return (
-    <EsqueletoTablaMaestra
-      titulo={t('llaves.llaves_de_api')} apoyo={t('llaves.con_una_llave_un_sistema_tuyo')}
-      pie={rico(t('llaves.la_llave_se_manda_como_e0'), { e0: (c) => <code className="cifra-mono">{c}</code>, e1: (c) => <code className="cifra-mono">{c}</code> })}
-      cifras={cifras} etiquetaCifras={t('llaves.llaves_de_api')}
-      acciones={llaves === null ? undefined : (
-        <CajonEmitirLlave titulo={t('llaves.emitir_una_llave')} disparador={t('llaves.emitir_llave')} abiertoInicial={sp.abrir === 'emitir-llave'}
-          accion={emitirLlave} areas={AREAS_DE_LLAVE} vigencias={VIGENCIAS_DE_LLAVE} vigenciaDefault={VIGENCIA_DEFAULT} />
-      )}
-    >
+    <>
+      <EncabezadoPagina
+        titulo={t('llaves.llaves_de_api')} sub={t('llaves.con_una_llave_un_sistema_tuyo')}
+        acciones={(
+          <>
+            <BotonEnlace href={hrefAvanzado(sp)}>{t('cx.av.volver')}</BotonEnlace>
+            {llaves === null ? null : (
+              <CajonEmitirLlave titulo={t('llaves.emitir_una_llave')} disparador={t('llaves.emitir_llave')} abiertoInicial={sp.abrir === 'emitir-llave'}
+                accion={emitirLlave} areas={AREAS_DE_LLAVE} vigencias={VIGENCIAS_DE_LLAVE} vigenciaDefault={VIGENCIA_DEFAULT} />
+            )}
+          </>
+        )}
+      />
       {llaves === null ? (
-        <EstadoError reintentar>{t('llaves.no_pude_leer_las_llaves_de')}</EstadoError>
+        <div role="alert"><Tarjeta><Vacio icono="alert" titulo={t('llaves.no_pude_leer_las_llaves_de')} /></Tarjeta></div>
       ) : (
-        <ListaLlaves t={t} llaves={llaves} revocarLlave={revocarLlave} />
+        <>
+          <FilaKpi columnas={3}>
+            <Kpi etiqueta={t('e26.llaves_vigentes')} valor={vigentes} sub={t('e26b.llaves_vigentes_nota')} />
+            <Kpi etiqueta={t('e26.llaves_sin_caducidad')} valor={sinCaducidad} sub={t('e26b.llaves_sin_caducidad_nota')} />
+            <Kpi etiqueta={t('e26.llaves_revocadas_vencidas')} valor={muertas} sub={t('e26b.llaves_muertas_nota')} />
+          </FilaKpi>
+          <ListaLlaves t={t} llaves={llaves} revocarLlave={revocarLlave} />
+        </>
       )}
-    </EsqueletoTablaMaestra>
+      <p className="muted sm mt">{rico(t('llaves.la_llave_se_manda_como_e0'), { e0: (c) => <code>{c}</code>, e1: (c) => <code>{c}</code> })}</p>
+    </>
   );
 }

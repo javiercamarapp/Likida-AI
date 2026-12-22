@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { destinoRetiradaParaCliente } from '@/lib/auth/retiradas_cliente';
 import { sufijoTenant } from '../sufijo';
+import { hrefAvanzado } from '../conexiones/marco-conexiones';
 import { revalidatePath } from 'next/cache';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
@@ -11,9 +12,7 @@ import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { listarSesionesMcp, revocarSesionesMcp, type SesionMcpUsuario } from '@/lib/mcp/sesiones';
 import type { ResultadoForma } from './forma';
 import { ListaSesionesMcp } from './vista';
-import './sesiones-mcp.css';
-import { EstadoError } from '@/app/ui-v2/componentes';
-import { EsqueletoTablaMaestra } from '@/app/ui-v2/esqueletos';
+import { BotonEnlace, EncabezadoPagina, FilaKpi, Kpi, SinDato, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
 export async function generateMetadata(): Promise<Metadata> {
@@ -94,9 +93,7 @@ export default async function PaginaSesionesMcp({
       revalidatePath(RUTA);
       return {
         ok: true,
-        mensaje: tumbados === 1
-          ? 'Acceso cortado.'
-          : `Accesos cortados (${tumbados} tokens).`,
+        mensaje: tumbados === 1 ? t('cfg.acceso_cortado') : t('cfg.accesos_cortados', { n: tumbados }),
       };
     } catch (e) {
       return { ok: false, error: mensajeParaPantalla(e, 'cortar los accesos MCP') };
@@ -105,26 +102,24 @@ export default async function PaginaSesionesMcp({
 
   // Las cifras salen de las mismas filas que la tabla; si la lectura cayó no hay cifras (nunca un 0 que parezca «nadie conectado»).
   const ultimoUso = sesiones === null ? null : sesiones.reduce<string | null>((m, s) => (s.ultimoUsoEn !== null && (m === null || s.ultimoUsoEn > m) ? s.ultimoUsoEn : m), null);
-  const cifras = sesiones === null ? undefined : [
-    { etiqueta: t('e26.mcp_personas'), valor: sesiones.length, nota: t('e26b.mcp_personas_nota') },
-    { etiqueta: t('e26.mcp_clientes'), valor: sesiones.reduce((n, s) => n + s.clientes.length, 0), nota: t('e26b.mcp_clientes_nota') },
-    { etiqueta: t('e26.mcp_ultimo_uso'), valor: ultimoUso === null ? null : fechaMx(ultimoUso), nota: ultimoUso === null ? t('e26b.mcp_sin_uso_nota') : t('e26b.mcp_ultimo_uso_nota') },
-  ];
 
   return (
-    <EsqueletoTablaMaestra
-      titulo={t('cfg.sesiones_mcp')} apoyo={t('cfg.quien_de_tu_equipo_tiene_claude')}
-      cifras={cifras} etiquetaCifras={t('cfg.sesiones_mcp')}
-      pie={`${t('cfg.quien_conecta_claude_o_chatgpt_a')} ${t('cfg.el_nombre_del_cliente_lo_declaro')}`}
-    >
-      {/* Marcador (display: contents): la tira de cifras lleva su forma también con la lista vacía, cuando no hay tabla que la dispare. */}
-      <div className="rv-mcp__cuerpo">
-        {sesiones === null ? (
-          <EstadoError reintentar>{t('cfg.no_pude_leer_las_sesiones_mcp')}</EstadoError>
-        ) : (
+    <>
+      <EncabezadoPagina titulo={t('cfg.sesiones_mcp')} sub={t('cfg.quien_de_tu_equipo_tiene_claude')}
+        acciones={<BotonEnlace href={hrefAvanzado(sp)}>{t('cx.av.volver')}</BotonEnlace>} />
+      {sesiones === null ? (
+        <div role="alert"><Tarjeta><Vacio icono="alert" titulo={t('cfg.no_pude_leer_las_sesiones_mcp')} /></Tarjeta></div>
+      ) : (
+        <>
+          <FilaKpi columnas={3}>
+            <Kpi etiqueta={t('e26.mcp_personas')} valor={sesiones.length} sub={t('e26b.mcp_personas_nota')} />
+            <Kpi etiqueta={t('e26.mcp_clientes')} valor={sesiones.reduce((n, s) => n + s.clientes.length, 0)} sub={t('e26b.mcp_clientes_nota')} />
+            <Kpi etiqueta={t('e26.mcp_ultimo_uso')} valor={ultimoUso === null ? <SinDato texto={t('e26.mcp_nunca')} /> : fechaMx(ultimoUso)} sub={ultimoUso === null ? t('e26b.mcp_sin_uso_nota') : t('e26b.mcp_ultimo_uso_nota')} />
+          </FilaKpi>
           <ListaSesionesMcp t={t} sesiones={sesiones} cortarSesiones={cortarSesiones} />
-        )}
-      </div>
-    </EsqueletoTablaMaestra>
+        </>
+      )}
+      <p className="muted sm mt">{t('cfg.quien_conecta_claude_o_chatgpt_a')} {t('cfg.el_nombre_del_cliente_lo_declaro')}</p>
+    </>
   );
 }

@@ -3,6 +3,7 @@ import { EncabezadoPagina, Pestanas, type ItemPestana } from '@/app/ui-proto/pie
 import { puedeAdministrar } from '@/lib/auth/permisos';
 import { puedeVerRuta, type PerfilTenant } from '@/lib/auth/visibilidad';
 import type { TResto } from '@/lib/i18n/resto_tr';
+import { sufijoTenant } from '../sufijo';
 import './cx.css';
 
 export type PestanaConexiones = 'fuentes' | 'puesta' | 'fiscales' | 'avanzado';
@@ -21,6 +22,12 @@ export function pestanasConexiones({ activa, rol, perfil, sufijo, t }: {
     { id: 'avanzado', ve: puedeAdministrar(rol), href: `/dashboard/conexiones${sufijo}${sufijo ? '&' : '?'}seccion=avanzado`, nombre: t('cx.tab.avanzado') },
   ];
   return items.filter((i) => i.ve).map((i) => ({ href: i.href, nombre: i.nombre, activo: i.id === activa }));
+}
+
+/** Conexiones › Avanzado, con el contexto de la flota: de ahí salen y ahí vuelven las llaves de API y las sesiones MCP. */
+export function hrefAvanzado(sp: Parameters<typeof sufijoTenant>[0]): string {
+  const s = sufijoTenant(sp);
+  return `/dashboard/conexiones${s}${s ? '&' : '?'}seccion=avanzado`;
 }
 
 export function MarcoConexiones({ titulo, sub, acciones, pestanas, t, children }: {

@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoAccion, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
 import { puedeVerRuta, conectorPermitidoEnPerfil, integracionPermitidaEnPerfil } from '@/lib/auth/visibilidad';
+import { esRetiradaParaCliente } from '@/lib/auth/retiradas_cliente';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { puedeAdministrar } from '@/lib/auth/permisos';
 import { getConexiones, contarCredencialesGps } from '@/lib/likida/conexiones';
@@ -290,6 +291,10 @@ export default async function PaginaConexiones({
       <VistaAvanzado t={t} pestanas={pestanas} conectores={conectores}
         endpointTms={`${appUrl()}/api/v1/liquidaciones-externas/desgloses`}
         gpsPush={seccionGps(true)}
+        accesos={[
+          { href: '/dashboard/llaves-api', titulo: t('llaves.llaves_de_api'), sub: t('llaves.con_una_llave_un_sistema_tuyo'), icono: 'key' as const },
+          { href: '/dashboard/sesiones-mcp', titulo: t('cfg.sesiones_mcp'), sub: t('cfg.quien_de_tu_equipo_tiene_claude'), icono: 'plug' as const },
+        ].filter((a) => !esRetiradaParaCliente(a.href, rol) && puedeVerRuta(rol, a.href, perfil)).map((a) => ({ ...a, href: `${a.href}${sufijo}` }))}
         sistemas={vistaSoporte ? <Heredado><SeccionIntegraciones t={t} integraciones={catalogoIntegraciones({ credencialesRastreo }).filter((i) => perfil === null || integracionPermitidaEnPerfil(perfil, i.id))} /></Heredado> : null}
         credenciales={vistaSoporte ? (
           <Heredado>

@@ -80,6 +80,19 @@ describe('Fase 4d: el cliente no ve el cofre', () => {
   });
 });
 
+describe('«Avanzado» enlaza llaves de API y sesiones MCP solo a quien abre esas pantallas', () => {
+  const accesos = async () => ((await PaginaConexiones({ searchParams: Promise.resolve({ seccion: 'avanzado' }) })) as { props: { accesos: Array<{ href: string }> } }).props.accesos.map((a) => a.href.split('?')[0]);
+  it('el superadmin (soporte) llega a emitir, revocar y cortar', async () => {
+    d.perfil = null;
+    d.sesion = { tenantId: 't-1', rol: 'superadmin', userId: 'u-s' };
+    expect(await accesos()).toEqual(['/dashboard/llaves-api', '/dashboard/sesiones-mcp']);
+  });
+  it('el dueño, que rebota de las dos, no recibe un enlace que no abre', async () => {
+    d.perfil = null;
+    expect(await accesos()).toEqual([]);
+  });
+});
+
 describe('A37-S17-09: desactivar no depende del perfil', () => {
   it('un conector fuera del perfil cinco_agentes SÍ se puede desactivar (destruir el secreto propio)', async () => {
     const a = await accionesDelCofre();

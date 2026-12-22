@@ -4,7 +4,7 @@ import type { RegistroWebhook } from '@/lib/likida/fuentes/registro_webhook';
 import { detalleFuente, type TFuentes } from '@/lib/likida/fuentes/texto';
 import { fechaHoraMx, numero, type IdiomaFormato } from '@/lib/formato';
 import { Icono, type NombreIcono } from '@/app/ui-proto/iconos';
-import { BotonEnlace, FilaKpi, Insignia, Kpi, Rejilla, SinDato, Tabla, Tarjeta, type ItemPestana, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { BotonEnlace, FilaKpi, FilaLista, Insignia, Kpi, Lista, Rejilla, SinDato, Tabla, Tarjeta, type ItemPestana, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { CajonUrl } from '../viajes/capas-url';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 import { estadoConector } from './estado-conector';
@@ -111,8 +111,10 @@ export function VistaConexiones({ tarjetas, registro, abierta = null, hrefDe, av
 }
 
 /** «Avanzado»: lo técnico (la dirección del webhook, el envío firmado del GPS, el estado crudo de cada conector y, para soporte, el cofre). */
-export function VistaAvanzado({ endpointTms, conectores, gpsPush, sistemas, credenciales, pestanas, t = T_RESTO_ES }: {
+export function VistaAvanzado({ endpointTms, conectores, gpsPush, sistemas, credenciales, accesos = [], pestanas, t = T_RESTO_ES }: {
   endpointTms: string; conectores: Conector[]; gpsPush?: ReactNode; sistemas?: ReactNode; credenciales?: ReactNode; pestanas?: ItemPestana[]; t?: TResto;
+  /** Las llaves de API y las sesiones MCP de la flota (emitir, revocar y cortar): solo si este rol abre esas pantallas. */
+  accesos?: ReadonlyArray<{ href: string; titulo: string; sub: string; icono: NombreIcono }>;
 }) {
   const rotulos = estadoConector(t);
   return (
@@ -128,6 +130,11 @@ export function VistaAvanzado({ endpointTms, conectores, gpsPush, sistemas, cred
           vacio={{ titulo: t('cx.sindato'), icono: 'plug' }}
           filas={conectores.map((c) => ({ clave: c.id, celdas: [<b key="n">{c.nombre}</b>, <InsigniaEstado key="e" tono={rotulos[c.estado].tono}>{rotulos[c.estado].rotulo}</InsigniaEstado>, <span key="d" className="sm">{c.detalle}</span>] }))} />
       </Tarjeta>
+      {accesos.length > 0 ? (
+        <Tarjeta clase="mt" titulo={t('cx.av.accesos')}>
+          <Lista etiqueta={t('cx.av.accesos')}>{accesos.map((a) => <FilaLista key={a.href} href={a.href} icono={a.icono} titulo={a.titulo} sub={a.sub} chevron />)}</Lista>
+        </Tarjeta>
+      ) : null}
       {sistemas ? <div className="mt">{sistemas}</div> : null}
       {credenciales ? <div className="mt" data-tour="conexiones.credenciales">{credenciales}</div> : null}
     </MarcoConexiones>

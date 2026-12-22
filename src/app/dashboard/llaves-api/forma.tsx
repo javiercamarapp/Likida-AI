@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useActionState } from 'react';
-import { Check, Copy, ShieldAlert } from 'lucide-react';
-import { Boton, BotonConfirmar, CampoSelect, CampoTexto, AvisoResultado, Icono, Tooltip, clasesBoton } from '@/app/ui-v2/componentes';
+import { Campo, CampoOpciones } from '@/app/admin/bo/campos';
+import { Confirmar } from '@/app/ui-proto/capas';
+import { Boton } from '@/app/ui-proto/piezas';
 // SOLO TIPOS de `llave-api-escritura.ts`: ese módulo importa `supabaseAdmin`,
 // que no puede acabar en el bundle del navegador. El catálogo de áreas viaja
 // como PROP desde la página, igual que `MODOS_TARIFA` en /dashboard/clientes.
@@ -20,9 +21,9 @@ export type ResultadoForma =
   | null;
 export type AccionForma = (previo: ResultadoForma, fd: FormData) => Promise<ResultadoForma>;
 
-/** El error del servidor, VERBATIM, con el aviso único del panel. */
+/** El error del servidor, VERBATIM. */
 function AvisoError({ error }: { error: string }) {
-  return <AvisoResultado estado={{ ok: false, error }} />;
+  return <p className="badge b-critico lla-error" role="alert">{error}</p>;
 }
 
 /**
@@ -42,19 +43,15 @@ export function SecretoUnaVez({ enClaro }: { enClaro: string }) {
   }
 
   return (
-    <div className="rv-lla__secreto">
-      <div className="rv-lla__alerta">
-        <Icono icono={ShieldAlert} />{t('llaves.guardala_ahora_no_se_puede_volver')}</div>
-      <div className="rv-lla__clave">
-        {/* `break-all` y no truncate: si el copiado falla, que al menos se
-            pueda leer y transcribir completa. */}
-        <code className="cifra-mono">{enClaro}</code>
-        <Tooltip texto={t('llaves.copiar_la_llave')}>
-          <Boton variante="ghost" tamano="sm" className="rv-btn--icono" aria-label={t('llaves.copiar_la_llave')} onClick={copiar} icono={<Icono icono={copiado ? Check : Copy} />}>{null}</Boton>
-        </Tooltip>
+    <div className="card soft mb" role="status"><div className="card-b">
+      <b>{t('llaves.guardala_ahora_no_se_puede_volver')}</b>
+      <div className="lla-clave">
+        {/* Se parte y no se trunca: si el copiado falla, que al menos se pueda leer y transcribir completa. */}
+        <code>{enClaro}</code>
+        <Boton tam="sm" icono={copiado ? 'checkc' : 'doc'} onClick={copiar}>{copiado ? t('llaves.copiada') : t('llaves.copiar')}</Boton>
       </div>
-      <p className="rv-lla__nota">{rico(t('llaves.se_manda_en_cada_peticion_como'), { e0: (c) => <code className="cifra-mono">{c}</code> })}</p>
-    </div>
+      <p className="muted sm">{rico(t('llaves.se_manda_en_cada_peticion_como'), { e0: (c) => <code>{c}</code> })}</p>
+    </div></div>
   );
 }
 
@@ -76,58 +73,42 @@ export function FormaEmision({ estado, despachar, idForma, areas, vigencias, vig
   const { t } = useT('resto', restoEs);
 
   return (
-    <div className="rv-lla__forma">
+    <>
       {estado?.ok && estado.secreto && <SecretoUnaVez enClaro={estado.secreto.enClaro} />}
+      {estado?.ok && <p className="muted sm mb">{estado.mensaje}</p>}
 
-      <form id={idForma} action={despachar} className="rv-lla__forma">
-        <div className="rv-lla__rejilla">
-          <CampoTexto etiqueta={t('llaves.para_que_sistema_es')} id="llave-nombre" name="nombre" required maxLength={80}
-            placeholder={t('llaves.tms_propio_tablero_de_tableau')} ayuda={t('llaves.el_nombre_es_lo_que_te')} />
-
-          <CampoSelect etiqueta={t('llaves.area_que_puede_leer')} id="llave-area" name="area" defaultValue={areas[0]?.valor}
-            ayuda={t('llaves.cada_area_alcanza_tambien_las_de', { areas: areas.map((a) => `${a.rotulo}: ${a.detalle}`).join(' ') })}>
-            {areas.map((a) => (
-              <option key={a.valor} value={a.valor}>{a.rotulo}</option>
-            ))}
-          </CampoSelect>
-
-          <CampoSelect etiqueta={t('llaves.hasta_cuando_vale')} id="llave-vigencia" name="vigencia" defaultValue={vigenciaDefault}
-            ayuda={t('llaves.pasada_esa_fecha_la_llave_deja')}>
-            {vigencias.map((v) => (
-              <option key={v.valor} value={v.valor}>{v.rotulo}</option>
-            ))}
-          </CampoSelect>
-        </div>
-
+      <form id={idForma} action={despachar}>
+        <Campo etiqueta={t('llaves.para_que_sistema_es')} name="nombre" required maxLength={80}
+          placeholder={t('llaves.tms_propio_tablero_de_tableau')} ayuda={t('llaves.el_nombre_es_lo_que_te')} />
+        <CampoOpciones etiqueta={t('llaves.area_que_puede_leer')} name="area" defaultValue={areas[0]?.valor}
+          ayuda={t('llaves.cada_area_alcanza_tambien_las_de', { areas: areas.map((a) => `${a.rotulo}: ${a.detalle}`).join(' ') })}>
+          {areas.map((a) => <option key={a.valor} value={a.valor}>{a.rotulo}</option>)}
+        </CampoOpciones>
+        <CampoOpciones etiqueta={t('llaves.hasta_cuando_vale')} name="vigencia" defaultValue={vigenciaDefault} ayuda={t('llaves.pasada_esa_fecha_la_llave_deja')}>
+          {vigencias.map((v) => <option key={v.valor} value={v.valor}>{v.rotulo}</option>)}
+        </CampoOpciones>
         {estado && !estado.ok && <AvisoError error={estado.error} />}
       </form>
-    </div>
+    </>
   );
 }
 
-/**
- * Revocar, con confirmación en DOS pasos pero SIN `confirm()`: el diálogo
- * nativo bloquea headless y no se puede mirar en un screenshot. Un
- * `<details>` deja el botón real detrás de un clic explícito y funciona sin
- * JavaScript.
- */
+/** Revocar, siempre con confirmación (el diálogo del sistema, nunca `confirm()`): dice qué llave y qué deja de funcionar. */
 export function FormaRevocar({ accion, id, nombre }: {
   accion: AccionForma;
   id: string;
   nombre: string;
 }) {
   const { t } = useT('resto', restoEs);
-  const [estado, despachar] = useActionState(accion, null);
+  const [estado, despachar, pendiente] = useActionState(accion, null);
+  const [abierto, setAbierto] = useState(false);
 
   return (
-    <form action={despachar} className="rv-lla__revocar">
+    <form action={despachar}>
       <input type="hidden" name="id" value={id} />
-      <BotonConfirmar
-        etiqueta={t('llaves.revocar')} tono="peligro" etiquetaConfirmar={t('llaves.si_revocar_esta_llave')}
-        titulo={`Revocar la llave «${nombre}»`}
-        descripcion={t('llaves.el_sistema_que_use_esta_llave')}
-        className={clasesBoton('danger', 'sm')}
-      />
+      <Boton variante="d" tam="sm" disabled={pendiente} aria-haspopup="dialog" onClick={() => setAbierto(true)}>{t('llaves.revocar')}</Boton>
+      <Confirmar abierto={abierto} titulo={t('llaves.revocar_la_llave', { nombre })} descripcion={t('llaves.el_sistema_que_use_esta_llave')}
+        etiquetaConfirmar={t('llaves.si_revocar_esta_llave')} tipoConfirmar="submit" onConfirmar={() => setAbierto(false)} onCancelar={() => setAbierto(false)} />
       {estado && !estado.ok && <AvisoError error={estado.error} />}
     </form>
   );
