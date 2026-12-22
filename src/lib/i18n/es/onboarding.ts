@@ -79,10 +79,4 @@ export const onboarding = {
   'ui.pista.entendido': 'Entendido',
   'ui.lanzador.ver': 'Ver recorrido',
   'ui.lanzador.reanudar': 'Reanudar recorrido (paso {n} de {total})',
-  'ui.progreso.etiqueta': 'Avance de la guía',
-  'ui.progreso.valor': '{hechos} de {total}',
-  'ui.progreso.de': ' de ',
-  'ui.vacio.como': 'Cómo se llena',
-  'ui.celebra.cerrar_aviso': 'Cerrar aviso',
-  'ui.celebra.cerrar': 'Cerrar',
 } as const;

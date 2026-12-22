@@ -74,10 +74,4 @@ export const onboarding: Record<keyof typeof onboardingEs, string> = {
   'ui.pista.entendido': 'Got it',
   'ui.lanzador.ver': 'View tour',
   'ui.lanzador.reanudar': 'Resume tour (step {n} of {total})',
-  'ui.progreso.etiqueta': 'Guide progress',
-  'ui.progreso.valor': '{hechos} of {total}',
-  'ui.progreso.de': ' of ',
-  'ui.vacio.como': 'How to fill it in',
-  'ui.celebra.cerrar_aviso': 'Dismiss notice',
-  'ui.celebra.cerrar': 'Close',
 };

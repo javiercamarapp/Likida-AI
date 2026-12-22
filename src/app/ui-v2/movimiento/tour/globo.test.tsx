@@ -8,7 +8,6 @@ import { ControladorTour } from './controlador';
 import { GloboTour, ventanaDeRuta } from './globo';
 import type { Instantanea, Recorrido } from './tipos';
 import { validarRecorrido } from './validar';
-import { debeOcultar, Revelar } from '../revelar';
 
 const R: Recorrido = {
   id: 'demo', version: 1, titulo: 'Prueba',
@@ -98,21 +97,6 @@ describe('recorrido completo con anfitrión falso (patrón para cada tour de A/C
     expect(c.instantanea().paso?.id).toBe('b');
     c.siguiente();
     expect(c.instantanea().fase).toBe('terminado');
-  });
-});
-
-describe('Revelar', () => {
-  it('decisión: lo ya visible, reduced-motion y sin IntersectionObserver no se ocultan', () => {
-    expect(debeOcultar({ arriba: 100, altoVentana: 800, reducido: false, hayObservador: true })).toBe(false);
-    expect(debeOcultar({ arriba: 1500, altoVentana: 800, reducido: false, hayObservador: true })).toBe(true);
-    expect(debeOcultar({ arriba: 1500, altoVentana: 800, reducido: true, hayObservador: true })).toBe(false);
-    expect(debeOcultar({ arriba: 1500, altoVentana: 800, reducido: false, hayObservador: false })).toBe(false);
-  });
-  it('el HTML servido nunca viene oculto (contenido real en el primer render)', () => {
-    const h = renderToStaticMarkup(<Revelar retardoMs={999}>Texto real</Revelar>);
-    expect(h).toContain('Texto real');
-    expect(h).not.toContain('data-rv-revelar');
-    expect(h).toContain('transition-delay:240ms'); // tope del escalonado
   });
 });
 

@@ -85,15 +85,6 @@
     from { opacity: 0; transform: scale(1.03); }
   }
 
-  /* Revelado al hacer scroll (ver movimiento/revelar.tsx). */
-  /* Entrada de bloque: translateY(5px)→0 en 250 ms, SIN opacidad, una sola vez. */
-  [data-rv-revelar="oculto"] {
-    transform: translateY(5px);
-  }
-  [data-rv-revelar="visto"] {
-    transition: transform var(--ui-slow) var(--ui-ease);
-  }
-
   /* Hover / foco de los controles propios: fondo, borde, color a 120 ms. */
   .rv-btn,
   .rv-chip,
@@ -147,16 +138,10 @@
   .rv-btn,
   .rv-btn *,
   .rv-tour,
-  .rv-tour *,
-  [data-rv-revelar] {
+  .rv-tour * {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
-  }
-  /* El revelado no oculta nada: con reduce el contenido está ya a la vista. */
-  [data-rv-revelar] {
-    opacity: 1 !important;
-    transform: none !important;
   }
   .rv-btn__spinner {
     /* arco fijo: sigue diciendo «trabajando» sin girar */
