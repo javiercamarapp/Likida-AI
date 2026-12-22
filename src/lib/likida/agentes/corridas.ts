@@ -15,6 +15,7 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { acotada } from '../presupuesto';
+import { inicioDiaMx } from '@/lib/formato';
 
 /** El dominio del CHECK de la 0102 (los seis del catálogo de notificaciones)
  *  más `ventas` (0105): el asignador de prospectos, que corre para LIKIDA y
@@ -283,4 +284,29 @@ export function duracionLegible(ms: number | null): string | null {
   const min = Math.floor(s / 60);
   const resto = s % 60;
   return `${min} min ${String(resto).padStart(2, '0')} s`;
+}
+
+/** Un día de la gráfica de actividad: cuántas corridas EMPEZARON ese día (día de México). */
+export interface DiaCorridas { dia: string; corridas: number }
+
+/**
+ * Corridas registradas por día de los agentes pedidos, de `dias` días que terminan en `hoy` (inclusive). Un `count` por día, sin traer
+ * filas: el costo no crece con la flota. LANZA si un día no se pudo contar: media serie se leería como días sin trabajo.
+ */
+export async function corridasPorDia(tenantId: string, agentes: readonly AgenteConCorridas[], hoy: string, dias = 14): Promise<DiaCorridas[]> {
+  const base = Date.parse(`${hoy}T00:00:00Z`);
+  const dia = (i: number) => new Date(base + i * 86_400_000).toISOString().slice(0, 10);
+  const lista = Array.from({ length: dias }, (_, i) => i - dias + 1);
+  if (agentes.length === 0) return [];
+  return Promise.all(lista.map(async (i) => {
+    const { count, error } = await acotada(supabaseAdmin()
+      .from('agente_corrida')
+      .select('id', { count: 'exact', head: true })
+      .eq('tenant_id', tenantId)
+      .in('agente', [...agentes])
+      .gte('inicio', inicioDiaMx(dia(i)))
+      .lt('inicio', inicioDiaMx(dia(i + 1))), 'corridasPorDia');
+    if (error || typeof count !== 'number') throw new Error(`corridasPorDia: ${error?.message ?? 'sin conteo'}`);
+    return { dia: dia(i), corridas: count };
+  }));
 }

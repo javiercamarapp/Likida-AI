@@ -7,7 +7,8 @@ import { getEstadoCartaPorte } from '@/lib/likida/carta_porte_datos';
 import { getSuscripcion } from '@/lib/saas/suscripcion';
 import { agenteProximamenteDeRuta, moduloProximamenteDeRuta, puedeVerArea, puedeVerRuta, type AgenteCliente, type PerfilTenant } from '@/lib/auth/visibilidad';
 import { getT } from '@/lib/i18n/servidor';
-import { BotonEnlace, EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, SinDato } from '@/app/ui-proto/piezas';
+import { BotonEnlace, EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, SinDato, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
+import { Barras } from '@/app/ui-proto/graficas';
 import { Cifra } from '@/app/ui-proto/cifra';
 import { Icono } from '@/app/ui-proto/iconos';
 import { fichasVisiblesInicio } from '../inicio-agentes-estado';
@@ -16,6 +17,7 @@ import { estadoDeAgente } from '../inicio-cinco-modelo';
 import { ICONO_AGENTE } from '../marco/menu-dashboard';
 import { textoProximamente } from '../proximamente/contenido';
 import { conSufijo } from '../resumen-modelo';
+import { leerActividadPortada, leerComprobantesPortada, leerConductoresPortada, leerVigiaPortada } from './cifras-portada';
 import { QueHara } from './que-hara';
 
 const RUTA_ATENCION = '/dashboard/agentes/liquidacion/atencion';
@@ -50,7 +52,10 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
   const opera = (clave: string) => activas.some((f) => f.clave === clave);
   const veAtencion = opera('liquidacion') && puedeVerRuta(rol, RUTA_ATENCION, perfil);
 
-  const [semanas, porDecidir, casetas, cp, corridas, plan] = await Promise.all([
+  // Los agentes que este usuario abre y que anotan corridas: la gráfica cuenta solo las suyas.
+  const conCorridas = activas.flatMap((f) => (f.corridas ? [{ nombre: f.nombre, clave: f.corridas }] : []));
+
+  const [semanas, porDecidir, casetas, cp, corridas, plan, vigia, conductores, comprobantes, actividad] = await Promise.all([
     opera('liquidacion') ? leerSemanasLiquidadas(tenantId, hoy) : Promise.resolve(null),
     veAtencion ? contarAtencion(tenantId) : Promise.resolve(null),
     opera('peajes') ? leerCasetasMes(tenantId, hoy) : Promise.resolve(null),
@@ -58,8 +63,13 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
     leerUltimasCorridas(tenantId),
     // El plan contratado se dice aquí (la pantalla de planes se retiró). Solo a quien ve el dinero de una flota sin perfil.
     veDinero && !perfil ? seguro(() => getSuscripcion(tenantId)) : Promise.resolve(null),
+    opera('vigia') ? leerVigiaPortada(tenantId, ahora) : Promise.resolve(null),
+    opera('conductor') ? leerConductoresPortada(tenantId) : Promise.resolve(null),
+    opera('comprobantes') && veDinero ? leerComprobantesPortada(tenantId, hoy) : Promise.resolve(null),
+    conCorridas.length ? leerActividadPortada(tenantId, conCorridas.map((c) => c.clave), hoy) : Promise.resolve([]),
   ]);
   const semana = semanas?.[semanas.length - 1] ?? null;
+  const totalActividad = (actividad ?? []).reduce((s, d) => s + d.corridas, 0);
 
   const medidas = (clave: string): Medida[] | null => {
     if (clave === 'liquidacion') {
@@ -76,6 +86,20 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
       ];
     }
     if (clave === 'carta_porte') return [[cp ? n(cp.total) : null, t('ag.m.viajes')], [cp ? n(cp.completas) : null, t('ag.m.listas')], [cp ? n(cp.total - cp.completas) : null, t('ag.m.pendiente')]];
+    if (clave === 'vigia') {
+      const v = (x: number | undefined) => (x === undefined ? null : `${n(x)}${vigia?.hayMas ? '+' : ''}`);
+      return [[v(vigia?.abiertas), t('ag.m.abiertas')], [v(vigia?.sinResponder), t('ag.m.sin_responder')], [v(vigia?.porAprobar), t('ag.m.por_aprobar')]];
+    }
+    if (clave === 'conductor') {
+      const v = (x: number | null | undefined) => (x === null || x === undefined ? null : n(x));
+      return [[v(conductores?.enCurso), t('ag.m.en_curso')], [v(conductores?.aceptados), t('ag.m.aceptados')], [v(conductores?.sinAceptar), t('ag.m.sin_aceptar')]];
+    }
+    if (clave === 'comprobantes' && veDinero) {
+      return [
+        [comprobantes ? n(comprobantes.porFacturar) : null, t('ag.m.por_facturar')], [comprobantes ? mxnEntero(comprobantes.monto, idioma) : null, t('ag.m.monto')],
+        [comprobantes ? n(comprobantes.vencidos) : null, t('ag.m.vencidos')],
+      ];
+    }
     return null;
   };
 
@@ -114,6 +138,15 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
           })}
         </Rejilla>
       </div>
+      {conCorridas.length ? (
+        <Tarjeta titulo={t('ag.act.titulo')} clase="mt">
+          {actividad === null ? <Vacio titulo={t('ini.no_se_leyo')} icono="chartbar" />
+            : totalActividad === 0 ? <Vacio titulo={t('ag.act.vacio')} icono="chartbar" />
+              : <Barras valores={actividad.map((d) => d.corridas)} etiquetas={actividad.map((d) => d.dia.slice(8))} hi={actividad.length - 1} ancho={820}
+                aria={t('ag.act.aria', { n: n(totalActividad) })} formato={n} />}
+          <p className="muted sm">{t('ag.act.nota', { agentes: conCorridas.map((c) => c.nombre).join(', ') })}</p>
+        </Tarjeta>
+      ) : null}
       {enEspera.length ? (
         <>
           <h2 className="agente-t">{t('ini.ag.prox')}</h2>
