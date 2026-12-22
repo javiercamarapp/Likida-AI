@@ -11,8 +11,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '@/lib/likida/presupuesto';
 import { mensajeParaPantalla } from '@/lib/likida/administracion';
 import { logger } from '@/lib/logger';
-import { AvisoCompacto, BotonEnlace, CamposSistema, CampoSelect, CampoTexto, Fieldset, FormaConAviso, Tarjeta, type ResultadoAccion } from '@/app/ui-v2/componentes';
-import './contador.css';
+import { AvisoCompacto, BotonEnlace, CampoSelect, CampoTexto, Fieldset, FormaConAviso, Tarjeta, type ResultadoAccion } from '@/app/dashboard/agentes/piezas';
 
 /**
  * TIMBRADO (0226) — el perfil del EMISOR y el estado del PAC, en el panel del
@@ -103,15 +102,17 @@ export async function Timbrado({ searchParams, tenantExiste, sufijo = '' }: {
 
   return (
     <Tarjeta titulo={tr('contador.timbrado.timbradoCartaPorteVia')}>
-      <div className="rv-cont__lista">
+      <div className="ag-pila">
       {pac.configurado ? (
-        <CamposSistema etiqueta={tr('contador.timbrado.estadoDelPac')} campos={[
-          { etiqueta: 'PAC conectado', valor: String(pac.proveedor ?? '').toUpperCase() },
-          { etiqueta: 'Ambiente', valor: pac.pareceSandbox ? 'Pruebas' : tr('contador.timbrado.produccion'), nota: pac.pareceSandbox ? tr('contador.timbrado.losTimbresNoAmparan') : 'Timbres fiscales reales.' },
-          { etiqueta: tr('contador.timbrado.csdDeLaFlota'), valor: tr('contador.timbrado.enLaBovedaDel'), nota: tr('contador.timbrado.seCargaEnSu') },
-        ]} />
+        <dl className="ag-datos" aria-label={tr('contador.timbrado.estadoDelPac')}>
+          {[
+            { etiqueta: 'PAC conectado', valor: String(pac.proveedor ?? '').toUpperCase() },
+            { etiqueta: 'Ambiente', valor: pac.pareceSandbox ? 'Pruebas' : tr('contador.timbrado.produccion'), nota: pac.pareceSandbox ? tr('contador.timbrado.losTimbresNoAmparan') : 'Timbres fiscales reales.' },
+            { etiqueta: tr('contador.timbrado.csdDeLaFlota'), valor: tr('contador.timbrado.enLaBovedaDel'), nota: tr('contador.timbrado.seCargaEnSu') },
+          ].map((c) => <div key={c.etiqueta}><dt>{c.etiqueta}</dt><dd>{c.valor}<span className="ag-sub">{c.nota}</span></dd></div>)}
+        </dl>
       ) : (
-        <p className="rv-cont__linea">
+        <p className="ag-nota">
           {tr('contador.timbrado.sinPacConfiguradoEl')}
         </p>
       )}
@@ -120,7 +121,7 @@ export async function Timbrado({ searchParams, tenantExiste, sufijo = '' }: {
           el único acceso al timbre era el borrador de Carta Porte, que es del
           área `operacion` — o sea, la pantalla donde este rol rebota. Declarar
           el perfil aquí y no poder usarlo era la mitad de un flujo. */}
-      <p className="rv-cont__linea">
+      <p className="ag-nota">
         {rico(tr('contador.timbrado.botonenlaceIrALa'), { botonenlace: (c) => <BotonEnlace href={`/dashboard/timbrado${sufijo}`} variante="secondary" tamano="sm">{c}</BotonEnlace> })}
       </p>
 
@@ -129,7 +130,7 @@ export async function Timbrado({ searchParams, tenantExiste, sufijo = '' }: {
       ) : (
         <FormaConAviso accion={guardar} boton="Declarar mi perfil fiscal" columnas="md:grid-cols-1">
           <Fieldset leyenda={tr('contador.timbrado.emisor')}>
-            <div className="rv-forma__rejilla">
+            <div className="ag-cuad">
               <CampoTexto id="rfc" name="rfc" etiqueta={tr('contador.timbrado.rfcDelEmisor')} defaultValue={String(perfil?.rfc ?? '')} placeholder={tr('contador.timbrado.eku9003173c9ElDePruebas')} />
               <CampoTexto id="razonSocial" name="razonSocial" etiqueta={tr('contador.timbrado.razonSocialExactaA')} defaultValue={String(perfil?.razon_social ?? '')} placeholder={tr('contador.timbrado.escuelaKemperUrgate')} />
               <CampoTexto id="regimenFiscal" name="regimenFiscal" etiqueta={tr('contador.timbrado.regimenFiscalClave')} defaultValue={String(perfil?.regimen_fiscal ?? '')} placeholder="601" />
@@ -137,7 +138,7 @@ export async function Timbrado({ searchParams, tenantExiste, sufijo = '' }: {
             </div>
           </Fieldset>
           <Fieldset leyenda={tr('contador.timbrado.emision')}>
-            <div className="rv-forma__rejilla">
+            <div className="ag-cuad">
               <CampoTexto id="serie" name="serie" etiqueta={tr('contador.timbrado.serieOpcional')} defaultValue={String(perfil?.serie ?? '')} placeholder="CCP" />
               <CampoSelect id="modo" name="modo" etiqueta={tr('contador.timbrado.ambiente')} defaultValue={modoActual}>
                 <option value="sandbox">{tr('contador.timbrado.sandboxTimbresDePrueba')}</option>

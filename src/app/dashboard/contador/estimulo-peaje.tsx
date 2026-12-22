@@ -11,8 +11,7 @@ import {
 import { getPerfilCrudo, guardarDeclaracionEstimuloPeaje } from '@/lib/likida/repo';
 import { mensajeParaPantalla } from '@/lib/likida/administracion';
 import { logger } from '@/lib/logger';
-import { CampoSelect, FormaConAviso, Tarjeta, type ResultadoAccion } from '@/app/ui-v2/componentes';
-import './contador.css';
+import { CampoSelect, FormaConAviso, Tarjeta, type ResultadoAccion } from '@/app/dashboard/agentes/piezas';
 
 /**
  * FASE 3 — la pregunta que cierra el hueco H6 (LIF 2026 art. 20-A).
@@ -94,8 +93,8 @@ export async function EstimuloPeaje({
 
   return (
     <Tarjeta titulo={tr('contador.estimuloPeaje.estimuloDePeajeLif')}>
-      <div className="rv-cont__lista">
-        <p className="rv-cont__linea">
+      <div className="ag-pila">
+        <p className="ag-nota">
           {!leyoOk
             ? tr('contador.estimuloPeaje.noPudeLeerSi')
             : pendiente

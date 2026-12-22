@@ -15,7 +15,7 @@ export function TarjetaConfigFiscal({ titulo, descripcion, boton, children }: { 
       <p className="muted sm mb">{descripcion}</p>
       <Boton icono="settings" aria-haspopup="dialog" onClick={() => setAbierto(true)}>{boton}</Boton>
       <Cajon abierto={abierto} titulo={titulo} ancho={620} alCerrar={() => setAbierto(false)}>
-        <div data-ui="v2" className="tema-neutro sk-legado">{children}</div>
+        <div className="stack">{children}</div>
       </Cajon>
     </Tarjeta>
   );
