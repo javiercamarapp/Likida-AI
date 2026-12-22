@@ -245,7 +245,8 @@ export function Modal({ abierto, onCerrar, titulo, descripcion, children, pie, t
 function colocarPanel(el: HTMLElement, ancla: Element | null, alineacion: 'inicio' | 'fin' | 'centro', lado: 'abajo' | 'arriba' | 'junto' | 'derecha' = 'abajo') {
   const a = ancla?.getBoundingClientRect();
   if (!a) return;
-  const p = el.getBoundingClientRect();
+  // Medida de maquetación, no la pintada: el panel nace a escala .97 (animación de entrada) y con la medida pintada quedaba fuera de la pantalla en móvil.
+  const p = { width: el.offsetWidth, height: el.offsetHeight };
   const margen = 8;
   if (lado === 'derecha') {
     // Tooltip LATERAL (pie del sidebar): a la derecha del disparador, centrado en vertical, volteado a la izquierda si no cabe. Así no tapa las filas de arriba ni de abajo.

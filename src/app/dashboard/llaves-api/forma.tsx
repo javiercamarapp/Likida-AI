@@ -3,7 +3,7 @@
 import { useState, useActionState } from 'react';
 import { Campo, CampoOpciones } from '@/app/admin/bo/campos';
 import { Confirmar } from '@/app/ui-proto/capas';
-import { Boton } from '@/app/ui-proto/piezas';
+import { Boton, Tarjeta } from '@/app/ui-proto/piezas';
 // SOLO TIPOS de `llave-api-escritura.ts`: ese módulo importa `supabaseAdmin`,
 // que no puede acabar en el bundle del navegador. El catálogo de áreas viaja
 // como PROP desde la página, igual que `MODOS_TARIFA` en /dashboard/clientes.
@@ -43,15 +43,14 @@ export function SecretoUnaVez({ enClaro }: { enClaro: string }) {
   }
 
   return (
-    <div className="card soft mb" role="status"><div className="card-b">
-      <b>{t('llaves.guardala_ahora_no_se_puede_volver')}</b>
+    <div role="status"><Tarjeta variante="soft" clase="mb" titulo={t('llaves.guardala_ahora_no_se_puede_volver')}>
       <div className="lla-clave">
         {/* Se parte y no se trunca: si el copiado falla, que al menos se pueda leer y transcribir completa. */}
         <code>{enClaro}</code>
         <Boton tam="sm" icono={copiado ? 'checkc' : 'doc'} onClick={copiar}>{copiado ? t('llaves.copiada') : t('llaves.copiar')}</Boton>
       </div>
       <p className="muted sm">{rico(t('llaves.se_manda_en_cada_peticion_como'), { e0: (c) => <code>{c}</code> })}</p>
-    </div></div>
+    </Tarjeta></div>
   );
 }
 

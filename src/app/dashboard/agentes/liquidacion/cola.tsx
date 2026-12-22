@@ -12,7 +12,7 @@ import { EnlacePagina, NavPaginas } from '../../paginador';
 import { chipsActivos } from '@/app/ui-proto/logica/chips-filtro';
 import { fechaMx } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
-import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
+import { selloHoyTr, type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // «ESPERAN TU REVISIÓN» — LA COLA DE VERDAD (auditoría 24, FE-5 · BLOQ-6).
@@ -87,7 +87,8 @@ export function rotuloCola(p: PaginaCola, f: FiltrosCola, tx: TAgentes = TR_ES.t
 }
 
 export async function SeccionCola({ cola, filtros, terminales, buscar, contexto, sufijo }: ColaProps) {
-  const { t: tx } = await getT('agentes');
+  const tr = await getT('agentes');
+  const { t: tx } = tr;
   const [pagina, terms] = await Promise.all([cola, terminales]);
   const conFiltros = hayFiltrosCola(filtros);
 
@@ -115,6 +116,7 @@ export async function SeccionCola({ cola, filtros, terminales, buscar, contexto,
           pie={(
             <div className="row">
               <span>{tx('rest.por_antiguedad_la_firma_se_pone')}</span><span className="sp" />
+              <span>{selloHoyTr(tr, tx('rest.cola_de_revision'))}</span>
               {pagina.siguiente && (
                 <NavPaginas>
                   <EnlacePagina
