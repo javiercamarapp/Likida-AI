@@ -1,0 +1,10 @@
+/* Tu turno: las piezas con su imagen (marco 16:9 con tope); lo demás es `ui-proto/proto.css`. */
+.tt-piezas{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--gap)}
+.tt-pieza{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:var(--radius-m)}
+.tt-pieza__marco{display:grid;place-items:center;aspect-ratio:16/9;max-height:176px;overflow:hidden;background:var(--bg)}
+.tt-pieza__marco img{width:100%;height:100%;object-fit:cover}
+.tt-pieza__cuerpo{display:flex;flex:1;flex-direction:column;gap:8px;padding:14px;min-width:0}
+.tt-pieza__cuerpo h3{font-size:14px;overflow-wrap:anywhere}
+.tt-pieza__cuerpo summary{cursor:pointer}
+.tt-pieza__acciones{margin-top:auto}
+.tt-una{grid-template-columns:minmax(0,1fr)}

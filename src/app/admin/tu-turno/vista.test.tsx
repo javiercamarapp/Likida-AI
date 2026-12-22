@@ -36,20 +36,20 @@ it('R9: cabecera con KPIs reales, tarjetas de altura uniforme, imagen con marco 
     <VistaTuTurno bus={conPiezas} escalaciones={vacio} envios={[]} prs={{ estado: 'sin_token' } as never} ahora={0}
       sesionNombre="x" accionPieza={async () => {}} accionOrden={async () => {}} />,
   );
-  // KPIs: cifras reales de lo que vive aquí; PRs sin token es «—» (no un cero) y lo dice UNA sola vez.
+  // KPIs: cifras reales de lo que vive aquí; PRs sin token es «sin dato» (no un cero) y lo dice UNA sola vez.
   expect(html).toContain('Piezas para tu tap');
   expect(html).toContain('Cambios por aprobar');
   expect(html).toContain('Rutinas con falla');
   expect((html.match(/Falta conectar GitHub/g) ?? []).length).toBe(1);
   expect(html).not.toContain('Sin ese acceso no se pueden ver');
-  // Las dos tarjetas tienen la misma caja de imagen (con o sin imagen; el 16:9 vive en bandeja.css, no en style=).
-  expect((html.match(/class="bj-pieza__marco"/g) ?? []).length).toBe(2);
+  // Las dos tarjetas tienen la misma caja de imagen (con o sin imagen; el 16:9 vive en tu-turno.css, no en style=).
+  expect((html.match(/class="tt-pieza__marco"/g) ?? []).length).toBe(2);
   expect(html).toContain('Sin imagen');
-  expect((html.match(/class="bj-pieza"/g) ?? []).length).toBe(2);
+  expect((html.match(/class="tt-pieza"/g) ?? []).length).toBe(2);
   expect(html).not.toContain('style=');
   // Jerarquía: Aprobar sólido (primary), Descartar discreto (ghost), ambos submit.
-  expect(html).toMatch(/rv-btn--primary[^>]*>[^<]*Aprobar/);
-  expect(html).toMatch(/rv-btn--ghost[^>]*>[^<]*Descartar/);
+  expect(html).toMatch(/btn-p[^>]*>[^<]*Aprobar/);
+  expect(html).toMatch(/btn-g[^>]*>[^<]*Descartar/);
 });
 
 it('Fase 4f: la frase dice el total de pendientes de hoy y NO repite conteos en títulos, filtros ni procedencia', () => {

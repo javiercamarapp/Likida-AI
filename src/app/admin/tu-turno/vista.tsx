@@ -1,27 +1,23 @@
-import { uniformes } from '@/app/admin/cifras-uniformes';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
-import {
-  Play, Power, PowerOff, GitPullRequest, Image as ImageIcon, Bot,
-} from 'lucide-react';
 // SOLO tipos: lib/admin/bus importa supabaseAdmin y no debe entrar al bundle.
 import type { EstadoBus, ResultadoPrs, RutinaBus } from '@/lib/admin/bus';
 import { totalEscalacionesLegible, type BandejaEscalaciones } from '@/lib/admin/escalaciones';
 import type { ResumenBandejaCola } from '@/lib/admin/cola-aprobacion';
 import type { PiezaEnCola } from '@/lib/likida/agentes/cola';
 import { fechaHoraMx, numero } from '@/lib/formato';
+import { Icono } from '@/app/ui-proto/iconos';
 import {
-  Aviso, Boton, BotonEnlace, CampoTextarea, Disclosure, EstadoVacio, FilaTarjetas, StatusChip, TablaBase, Tarjeta,
-  clasesBoton, type ColumnaBase,
-} from '../../ui-v2/componentes';
-import { BotonConfirmar } from '../../ui-v2/componentes/confirmar';
-import { EsqueletoPortada } from '../../ui-v2/esqueletos';
+  Boton, BotonEnlace, EncabezadoPagina, FilaKpi, FilaLista, Insignia, Kpi, Lista, Pila, Rejilla, Tabla, Tarjeta, Vacio, type TonoInsignia,
+} from '@/app/ui-proto/piezas';
+import { CifraBo } from '../bo/cifra-bo';
+import { CampoArea } from '../bo/campos';
+import { ConfirmarBo } from '../bo/capas-bo';
 import { BotonEnvio } from './boton_envio';
-import '../bandeja.css';
+import '../bo/bo.css';
+import './tu-turno.css';
 
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { trAdminInicioEs } from '@/lib/i18n/tr_admin';
-const ICONO = { width: 15, height: 15, strokeWidth: 1.75 } as const;
 
 /** El tope de piezas pendientes que trae `leerEstadoBus` (lib/admin/bus.ts).
  *  Se declara aquí porque es la vista quien tiene que confesarlo: con la cola
@@ -47,6 +43,8 @@ const nombreOrden = (tipo: string, t: TrDe<'admin_inicio'>): string => {
   };
   return ROTULOS[tipo] ?? tipo;
 };
+
+const TONO_ORDEN: Record<string, TonoInsignia> = { hecha: 'ok', fallida: 'critico' };
 
 export type AccionForm = (fd: FormData) => Promise<void>;
 
@@ -101,246 +99,178 @@ export function VistaTuTurno({
   const frase = (total === 0 ? t('f4f.tt_frase_nada') : total === 1 && !piezasTopadas ? t('f4f.tt_frase_uno') : t('f4f.tt_frase', { n: totalTexto }))
     + (hayCiegas ? ` ${t('turno.titular_sin_lectura')}` : '');
 
-  const columnasRutinas: ColumnaBase<RutinaBus>[] = [
-    { id: 'rutina', titulo: t('tu_turno_vista.rutina'), principal: true, celda: (r) => r.nombre },
-    { id: 'horario', titulo: t('tu_turno_vista.horario'), celda: (r) => r.horario || '—' },
-    { id: 'ultima', titulo: t('tu_turno_vista.ultima_corrida'), celda: (r) => (r.ultimaCorrida ? fechaHoraMx(r.ultimaCorrida.inicio) : t('tu_turno_vista.sin_corridas_en_el')) },
-    {
-      id: 'veredicto', titulo: t('tu_turno_vista.veredicto'),
-      celda: (r) => (r.ultimaCorrida ? (
-        <>
-          {r.ultimaCorrida.exitCode !== null && (
-            <StatusChip tono={r.ultimaCorrida.exitCode === 0 ? 'ok' : 'bad'}>{r.ultimaCorrida.exitCode === 0 ? 'ok' : `exit ${r.ultimaCorrida.exitCode}`}</StatusChip>
-          )}{' '}
-          {r.ultimaCorrida.veredicto ?? '—'}
-          {r.ultimaCorrida.prUrl && <>{' '}<a href={r.ultimaCorrida.prUrl} target="_blank" rel="noreferrer">PR</a></>}
-        </>
-      ) : '—'),
-    },
-    {
-      id: 'accion', titulo: t('tu_turno_vista.accion'), alinear: 'der',
-      celda: (r) => (
-        <form action={accionOrden}>
-          <input type="hidden" name="tipo" value="correr_ahora" />
-          <input type="hidden" name="rutina" value={r.nombre} />
-          <BotonEnvio><Play {...ICONO} />  {t('tu_turno_vista.correr_ahora')}</BotonEnvio>
-        </form>
-      ),
-    },
-  ];
-
-  // Cambios de código: con GitHub sin conectar o caído, la cifra lo dice en UNA línea y no se pinta otra tarjeta repitiéndolo.
-  const tarjetaCambios: ReactNode = prs.estado === 'ok' ? (
-    <Tarjeta key="cambios" titulo={t('tu_turno_vista.cambios_por_aprobar')} estado={prs.prs.length === 0 ? 'vacio' : 'ok'} contenida mensaje={t('tu_turno_vista.no_hay_cambios_por')}>
-      <ul className="bj-lista">
-        {prs.prs.map((pr) => (
-          <li key={pr.numero}>
-            <GitPullRequest {...ICONO} aria-hidden="true" />
-            <a className="bj-lista__texto" href={pr.url} target="_blank" rel="noreferrer">#{pr.numero} · {pr.titulo}</a>
-            <span className="bj-lista__apoyo">{edadDe(pr.creadoEn, ahora, t)}</span>
-          </li>
-        ))}
-      </ul>
-    </Tarjeta>
-  ) : null;
-
-  const tarjetaOrdenes = (
-    <Tarjeta key="ordenes" titulo={t('tu_turno_vista.ordenes_recientes')} estado={bus.ordenesRecientes.length === 0 ? 'vacio' : 'ok'} contenida mensaje={t('tu_turno_vista.aun_no_has_ordenado')}>
-      <ul className="bj-lista">
-        {bus.ordenesRecientes.map((o) => (
-          <li key={o.id}>
-            <StatusChip tono={o.estado === 'hecha' ? 'ok' : o.estado === 'fallida' ? 'bad' : 'neutral'}>{o.estado}</StatusChip>
-            <span>{nombreOrden(o.tipo, t)}{o.rutina ? ` · ${o.rutina}` : ''}</span>
-            <span className="bj-lista__apoyo">{edadDe(o.creadoEn, ahora, t)}</span>
-            {o.resultado && <span className="bj-lista__texto bj-lista__apoyo">— {o.resultado}</span>}
-          </li>
-        ))}
-      </ul>
-    </Tarjeta>
-  );
+  const sinDato = t('f4f.tt_sin_dato');
+  const cifra = (valor: number | null) => <CifraBo valor={valor} sinDato={sinDato} />;
 
   return (
-    <EsqueletoPortada
-      titulo={t('tu_turno_vista.tu_turno')}
-      apoyo={frase}
-      avisos={(aviso || error || bus.errores.length > 0 || cola?.frenaAlRunner) ? (
-        <>
-          {aviso && <Aviso tono="ok">{aviso}</Aviso>}
-          {error && <Aviso tono="error">{error}</Aviso>}
-          {cola?.frenaAlRunner && (
-            <Aviso tono="error" titulo={t('aprobaciones.la_bandeja_esta_frenando')}
-              acciones={<BotonEnlace href="/admin/aprobaciones" variante="secondary" tamano="sm">{t('tu_turno_vista.ir_a_aprobaciones')}</BotonEnlace>} />
+    <>
+      <EncabezadoPagina titulo={t('tu_turno_vista.tu_turno')} sub={frase} />
+      <Pila>
+        {aviso ? <div className="sk-aviso" role="status"><Icono nombre="checkc" /><span>{aviso}</span></div> : null}
+        {error ? <div className="sk-aviso" role="alert"><Icono nombre="alert" /><span>{error}</span></div> : null}
+        {cola?.frenaAlRunner ? (
+          <div className="sk-aviso" role="alert">
+            <Icono nombre="alert" /><span>{t('aprobaciones.la_bandeja_esta_frenando')}</span>
+            <BotonEnlace href="/admin/aprobaciones" tam="sm">{t('tu_turno_vista.ir_a_aprobaciones')}</BotonEnlace>
+          </div>
+        ) : null}
+        {bus.errores.length > 0 ? <div className="sk-aviso" role="status"><Icono nombre="alert" /><span>{t('tu_turno_vista.fuentes_que_no_se')}</span></div> : null}
+
+        {/* Cifras REALES de lo que vive en esta pantalla. Una fuente que no se pudo leer es «sin dato», no un cero. */}
+        <FilaKpi columnas={3}>
+          <Kpi etiqueta={t('tu_turno_vista.piezas_para_tu_tap')} valor={cifra(piezasSinDato ? null : bus.piezasPendientes.length)}
+            sub={piezasSinDato ? t('tu_turno_vista.no_se_pudo_leer_2') : piezasTopadas ? t('tu_turno_vista.se_cuentan_las_mas', { TOPE_PIEZAS }) : undefined} />
+          <Kpi etiqueta={t('tu_turno_vista.cambios_por_aprobar')} valor={cifra(prs.estado === 'ok' ? prs.prs.length : null)}
+            sub={prs.estado === 'ok' ? undefined : prs.estado === 'sin_token' ? t('tu_turno_vista.falta_conectar_github') : t('tu_turno_vista.github_no_contesto')} />
+          <Kpi etiqueta={t('f4f.tt_rutinas_falla')} valor={cifra(rutinasSinDato ? null : conFalla)} sub={rutinasSinDato ? t('f4f.tt_rutinas_sin_leer') : undefined} />
+        </FilaKpi>
+
+        {/* ── 1 · Piezas de las rutinas — el tap de publicar. FE-13: `leerEstadoBus` trae 50 como tope. */}
+        <Tarjeta titulo={t('tu_turno_vista.piezas_para_tu_tap')}>
+          {piezasSinDato ? <Vacio icono="alert" titulo={t('tu_turno_vista.no_se_pudo_leer_2')} />
+            : bus.piezasPendientes.length === 0 ? <Vacio icono="checkc" titulo={t('tu_turno_vista.no_hay_piezas_esperando')} /> : (
+              <>
+                {piezasTopadas ? <p className="muted sm mb">{t('turno.se_listan_recientes', { n: TOPE_PIEZAS })}</p> : null}
+                <div className="tt-piezas">
+                  {bus.piezasPendientes.map((p) => (
+                    <article key={p.id} className="tt-pieza">
+                      <div className="tt-pieza__marco">
+                        {p.mediaUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- URL firmada de storage, dominio propio
+                          <img src={p.mediaUrl} alt={p.titulo} loading="lazy" />
+                        ) : <span className="muted sm">{t('tu_turno_vista.sin_imagen')}</span>}
+                      </div>
+                      <div className="tt-pieza__cuerpo">
+                        <div className="row muted sm"><Insignia>{p.tipo}</Insignia><span className="sp">{p.rutina}</span><span>{edadDe(p.creadoEn, ahora, t)}</span></div>
+                        <h3 title={p.titulo}>{p.titulo}</h3>
+                        {p.copyMd ? <details className="sm"><summary>{t('tu_turno_vista.ver_el_copy')}</summary><pre className="bo-borrador">{p.copyMd}</pre></details> : null}
+                        {/* Acción principal sólida y secundaria discreta: aprobar publica, descartar no. */}
+                        <div className="row tt-pieza__acciones">
+                          {([['aprobada', 'p', 'f4f.tt_aprobar'], ['descartada', 'g', 'f4f.tt_descartar']] as const).map(([accion, variante, clave]) => (
+                            <form key={accion} action={accionPieza}>
+                              <input type="hidden" name="pieza" value={p.id} />
+                              <input type="hidden" name="accion" value={accion} />
+                              <Boton type="submit" variante={variante} tam="sm">{t(clave)}</Boton>
+                            </form>
+                          ))}
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </>
+            )}
+        </Tarjeta>
+
+        {/* ── 2 · Envíos y escalaciones: lo más reciente, sin conteo (su cifra vive en su pantalla) ── */}
+        <Rejilla cols="g2">
+          <Tarjeta titulo={t('tu_turno_vista.envios_por_aprobar')} accion={<BotonEnlace href="/admin/aprobaciones" tam="sm">{t('tu_turno_vista.revisar_y_aprobar_en')}</BotonEnlace>}>
+            {envios.length === 0 ? <Vacio icono="mail" titulo={t('tu_turno_vista.nada_redactado_esperando_tu')} /> : (
+              <Lista etiqueta={t('tu_turno_vista.envios_por_aprobar')}>
+                {envios.slice(0, 5).map((p) => (
+                  <FilaLista key={p.id} titulo={p.titulo} sub={p.prospectoEmpresa ?? p.agente} fin={<Insignia tono={p.prioridad === 'urgente' ? 'alerta' : 'gris'}>{p.prioridad}</Insignia>} />
+                ))}
+              </Lista>
+            )}
+          </Tarjeta>
+          <Tarjeta titulo={t('tu_turno_vista.escalaciones')} accion={<BotonEnlace href="/admin/escalaciones" tam="sm">{t('tu_turno_vista.la_cola_completa')}</BotonEnlace>}>
+            {totalEscalaciones === null ? <Vacio icono="alert" titulo={t('tu_turno_vista.no_se_pudo_leer_4')} />
+              : totalEscalaciones === 0 ? <Vacio icono="checkc" titulo={t('tu_turno_vista.nada_escalado_a_un')} /> : (
+                <Lista etiqueta={t('tu_turno_vista.escalaciones')}>
+                  {escalaciones.cola.slice(0, 5).map((it, i) => (
+                    <FilaLista key={`${it.fuente}-${i}`} titulo={it.href ? <Link href={it.href}>{it.titulo}</Link> : it.titulo} sub={edadDe(it.desde, ahora, t)}
+                      fin={<Insignia tono={it.vence && new Date(it.vence).getTime() < ahora ? 'critico' : 'gris'}>{it.fuente}</Insignia>} />
+                  ))}
+                </Lista>
+              )}
+          </Tarjeta>
+        </Rejilla>
+
+        {/* ── 3 · Las rutinas de la Mac — estado y mando ───────────────────── */}
+        <Tarjeta
+          variante="flush"
+          titulo={t('tu_turno_vista.rutinas_programadas')}
+          accion={(
+            <div className="row">
+              {/* A37-S08-03: un toque accidental apagaba TODAS las rutinas; las dos órdenes piden confirmación. */}
+              <form action={accionOrden}>
+                <input type="hidden" name="tipo" value="kill_switch_on" />
+                <ConfirmarBo etiqueta={t('tu_turno_vista.apagar_todas')} tono="peligro" etiquetaConfirmar={t('f4f.tt_si_apagar')}
+                  titulo={t('tu_turno_vista.apagar_todas_las_rutinas')} descripcion={t('tu_turno_vista.se_encola_la_orden', { length: bus.rutinas.length })} />
+              </form>
+              <form action={accionOrden}>
+                <input type="hidden" name="tipo" value="kill_switch_off" />
+                <ConfirmarBo etiqueta={t('tu_turno_vista.encender_todas')} tono="normal" etiquetaConfirmar={t('f4f.tt_si_encender')}
+                  titulo={t('tu_turno_vista.encender_todas_las_rutinas')} descripcion={t('tu_turno_vista.se_encola_la_orden_2', { length: bus.rutinas.length })} />
+              </form>
+            </div>
           )}
-          {bus.errores.length > 0 && <Aviso tono="warn" titulo={t('tu_turno_vista.fuentes_que_no_se')} />}
-        </>
-      ) : null}
-      /* Cifras REALES de lo que vive en esta pantalla. Una fuente que no se pudo leer es «—», no un cero. */
-      etiquetaCifras={t('tu_turno_vista.lo_que_espera_tu')}
-      cifras={uniformes([
-        {
-          etiqueta: t('tu_turno_vista.piezas_para_tu_tap'), formato: 'entero',
-          valor: piezasSinDato ? null : bus.piezasPendientes.length,
-          nota: piezasSinDato ? t('tu_turno_vista.no_se_pudo_leer_2') : piezasTopadas ? t('tu_turno_vista.se_cuentan_las_mas', { TOPE_PIEZAS }) : undefined,
-        },
-        {
-          etiqueta: t('tu_turno_vista.cambios_por_aprobar'), formato: 'entero',
-          valor: prs.estado === 'ok' ? prs.prs.length : null,
-          nota: prs.estado === 'ok' ? undefined : prs.estado === 'sin_token' ? t('tu_turno_vista.falta_conectar_github') : t('tu_turno_vista.github_no_contesto'),
-        },
-        {
-          etiqueta: t('f4f.tt_rutinas_falla'), formato: 'entero',
-          valor: rutinasSinDato ? null : conFalla,
-          tono: !rutinasSinDato && conFalla > 0 ? 'warn' : undefined,
-          nota: rutinasSinDato ? t('f4f.tt_rutinas_sin_leer') : undefined,
-        },
-      ])}
-    >
-
-      {/* ── 1 · Piezas de las rutinas — el tap de publicar. FE-13: `leerEstadoBus` trae 50 como tope. */}
-      <Tarjeta
-        titulo={t('tu_turno_vista.piezas_para_tu_tap')}
-        estado={piezasSinDato ? 'error' : bus.piezasPendientes.length === 0 ? 'vacio' : 'ok'} contenida
-        mensaje={piezasSinDato ? t('tu_turno_vista.no_se_pudo_leer_2') : t('tu_turno_vista.no_hay_piezas_esperando')}
-      >
-        <div id="tt-piezas">
-          {piezasTopadas && <p className="bj-nota">{t('turno.se_listan_recientes', { n: TOPE_PIEZAS })}</p>}
-          <div className="bj-piezas bj-piezas--compacta">
-            {bus.piezasPendientes.map((p) => (
-              <article key={p.id} className="bj-pieza">
-                <div className="bj-pieza__marco">
-                  {p.mediaUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- URL firmada de storage, dominio propio
-                    <img src={p.mediaUrl} alt={p.titulo} loading="lazy" />
-                  ) : (
-                    <span><ImageIcon {...ICONO} />  {t('tu_turno_vista.sin_imagen')}</span>
-                  )}
-                </div>
-                <div className="bj-pieza__cuerpo">
-                  <div className="bj-pieza__meta">
-                    <StatusChip tono="neutral">{p.tipo}</StatusChip>
-                    <span>{p.rutina}</span>
-                    <span className="bj-pieza__edad">{edadDe(p.creadoEn, ahora, t)}</span>
-                  </div>
-                  <h3 className="bj-pieza__titulo" title={p.titulo}>{p.titulo}</h3>
-                  {p.copyMd && (
-                    <details className="bj-pieza__copy">
-                      <summary>{t('tu_turno_vista.ver_el_copy')}</summary>
-                      <pre>{p.copyMd}</pre>
-                    </details>
-                  )}
-                  <div className="bj-pieza__acciones">
-                    {/* Acción principal sólida y secundaria discreta: aprobar publica, descartar no. */}
-                    <form action={accionPieza}>
-                      <input type="hidden" name="pieza" value={p.id} />
-                      <input type="hidden" name="accion" value="aprobada" />
-                      <Boton type="submit" variante="primary" tamano="sm">Aprobar</Boton>
-                    </form>
-                    <form action={accionPieza}>
-                      <input type="hidden" name="pieza" value={p.id} />
-                      <input type="hidden" name="accion" value="descartada" />
-                      <Boton type="submit" variante="ghost" tamano="sm">Descartar</Boton>
-                    </form>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </Tarjeta>
-
-      {/* ── 2 · Envíos y escalaciones: lo más reciente, sin conteo (su cifra vive en su pantalla) ── */}
-      <FilaTarjetas variante="6-6" className="fin16c-arriba">
-        <Tarjeta
-          titulo={t('tu_turno_vista.envios_por_aprobar')}
-          estado={envios.length === 0 ? 'vacio' : 'ok'} contenida mensaje={t('tu_turno_vista.nada_redactado_esperando_tu')}
-          acciones={<BotonEnlace href="/admin/aprobaciones" variante="secondary" tamano="sm">{t('tu_turno_vista.revisar_y_aprobar_en')}</BotonEnlace>}
         >
-          <ul className="bj-lista">
-            {envios.slice(0, 5).map((p) => (
-              <li key={p.id}>
-                <StatusChip tono={p.prioridad === 'urgente' ? 'warn' : 'neutral'}>{p.prioridad}</StatusChip>
-                <span className="bj-lista__texto">{p.titulo}</span>
-                <span className="bj-lista__apoyo">{p.prospectoEmpresa ?? p.agente}</span>
-              </li>
-            ))}
-          </ul>
-        </Tarjeta>
-
-        <Tarjeta
-          titulo={t('tu_turno_vista.escalaciones')}
-          estado={totalEscalaciones === null ? 'error' : totalEscalaciones === 0 ? 'vacio' : 'ok'} contenida
-          mensaje={totalEscalaciones === null ? t('tu_turno_vista.no_se_pudo_leer_4') : t('tu_turno_vista.nada_escalado_a_un')}
-          acciones={<BotonEnlace href="/admin/escalaciones" variante="secondary" tamano="sm">{t('tu_turno_vista.la_cola_completa')}</BotonEnlace>}
-        >
-          <ul className="bj-lista">
-            {escalaciones.cola.slice(0, 5).map((it, i) => (
-              <li key={`${it.fuente}-${i}`}>
-                <StatusChip tono={it.vence && new Date(it.vence).getTime() < ahora ? 'bad' : 'neutral'}>{it.fuente}</StatusChip>
-                {it.href ? <Link className="bj-lista__texto" href={it.href}>{it.titulo}</Link> : <span className="bj-lista__texto">{it.titulo}</span>}
-                <span className="bj-lista__apoyo">{edadDe(it.desde, ahora, t)}</span>
-              </li>
-            ))}
-          </ul>
-        </Tarjeta>
-      </FilaTarjetas>
-
-      {/* ── 3 · Las rutinas de la Mac — estado y mando ───────────────────── */}
-      <Tarjeta
-        titulo={t('tu_turno_vista.rutinas_programadas')}
-        acciones={(
-          <div className="bj-acciones">
-            <form action={accionOrden}>
-              <input type="hidden" name="tipo" value="kill_switch_on" />
-              {/* A37-S08-03: un toque accidental apagaba TODAS las rutinas. */}
-              <BotonConfirmar
-                etiqueta={t('tu_turno_vista.apagar_todas')} icono={<PowerOff {...ICONO} />} tono="peligro"
-                etiquetaConfirmar="Sí, apagar todas" titulo={t('tu_turno_vista.apagar_todas_las_rutinas')}
-                descripcion={t('tu_turno_vista.se_encola_la_orden', { length: bus.rutinas.length })}
-                className={clasesBoton('secondary', 'sm')}
-              />
-            </form>
-            <form action={accionOrden}>
-              <input type="hidden" name="tipo" value="kill_switch_off" />
-              <BotonConfirmar
-                etiqueta={t('tu_turno_vista.encender_todas')} icono={<Power {...ICONO} />} tono="normal"
-                etiquetaConfirmar="Sí, encender todas" titulo={t('tu_turno_vista.encender_todas_las_rutinas')}
-                descripcion={t('tu_turno_vista.se_encola_la_orden_2', { length: bus.rutinas.length })}
-                className={clasesBoton('secondary', 'sm')}
-              />
-            </form>
-          </div>
-        )}
-      >
-        {bus.killSwitchPendiente && (
-          <p className="bj-nota">{t('turno.orden_esperando')}</p>
-        )}
-        {bus.rutinas.length === 0 ? (
-          <EstadoVacio titulo={t('tu_turno_vista.aun_no_hay_rutinas')} icono={Bot} contenido />
-        ) : (
-          <>
-            <TablaBase etiqueta={t('tu_turno_vista.rutinas_programadas')} columnas={columnasRutinas} filas={bus.rutinas} idFila={(r) => r.nombre} densa tarjetaMovil />
-            {/* ── EL EDITOR DE RUTINAS (Fase D, cerrado 17-ago-2026) ────────
-                El encargo se edita AQUÍ y viaja como orden editar_encargo: la Mac abre un PR chico con el cambio — jamás escritura
-                directa. Solo rutinas con encargo sembrado se pueden editar (sin el texto original no hay qué pre-llenar ni qué PR). */}
-            {bus.rutinas.filter((r) => r.encargoMd).map((r) => (
-              <Disclosure key={`ed-${r.nombre}`} titulo={t('tu_turno_vista.editar_encargo', { nombre: r.nombre })}>
-                <form action={accionOrden} className="bj-item__forma">
-                  <input type="hidden" name="tipo" value="editar_encargo" />
+          {bus.killSwitchPendiente ? <p className="muted sm bo-pie">{t('turno.orden_esperando')}</p> : null}
+          <Tabla
+            etiqueta={t('tu_turno_vista.rutinas_programadas')}
+            columnas={[
+              { titulo: t('tu_turno_vista.rutina') }, { titulo: t('tu_turno_vista.horario') }, { titulo: t('tu_turno_vista.ultima_corrida') },
+              { titulo: t('tu_turno_vista.veredicto') }, { titulo: <span className="sr">{t('tu_turno_vista.accion')}</span>, num: true },
+            ]}
+            filas={bus.rutinas.map((r) => ({
+              clave: r.nombre,
+              celdas: [
+                r.nombre, r.horario || '—', r.ultimaCorrida ? fechaHoraMx(r.ultimaCorrida.inicio) : t('tu_turno_vista.sin_corridas_en_el'),
+                r.ultimaCorrida ? (
+                  <span key="v" className="row">
+                    {r.ultimaCorrida.exitCode !== null ? <Insignia tono={r.ultimaCorrida.exitCode === 0 ? 'ok' : 'critico'}>{r.ultimaCorrida.exitCode === 0 ? 'ok' : `exit ${r.ultimaCorrida.exitCode}`}</Insignia> : null}
+                    {r.ultimaCorrida.veredicto}
+                    {r.ultimaCorrida.prUrl ? <a href={r.ultimaCorrida.prUrl} target="_blank" rel="noreferrer">PR</a> : null}
+                  </span>
+                ) : '—',
+                <form key="a" action={accionOrden}>
+                  <input type="hidden" name="tipo" value="correr_ahora" />
                   <input type="hidden" name="rutina" value={r.nombre} />
-                  <CampoTextarea etiqueta={t('tu_turno_vista.encargo_de', { nombre: r.nombre })} etiquetaOculta name="contenido" defaultValue={r.encargoMd} required maxLength={20000} rows={12} />
-                  <div className="bj-item__fila">
-                    <BotonEnvio variante="primary">{t('tu_turno_vista.encolar_el_cambio_la')}</BotonEnvio>
-                  </div>
-                </form>
-              </Disclosure>
-            ))}
-          </>
-        )}
-      </Tarjeta>
+                  <BotonEnvio>{t('tu_turno_vista.correr_ahora')}</BotonEnvio>
+                </form>,
+              ],
+            }))}
+            vacio={{ titulo: t('tu_turno_vista.aun_no_hay_rutinas'), icono: 'agent' }}
+          />
+          {/* ── EL EDITOR DE RUTINAS (Fase D): el encargo viaja como orden editar_encargo y la Mac abre un PR chico con el cambio, jamás
+              escritura directa. Solo las rutinas con encargo sembrado se pueden editar (sin el original no hay qué pre-llenar ni qué PR). */}
+          {bus.rutinas.filter((r) => r.encargoMd).map((r) => (
+            <details key={`ed-${r.nombre}`} className="bo-plegado">
+              <summary><h3>{t('tu_turno_vista.editar_encargo', { nombre: r.nombre })}</h3><Icono nombre="down" /></summary>
+              <form action={accionOrden} className="bo-pie">
+                <input type="hidden" name="tipo" value="editar_encargo" />
+                <input type="hidden" name="rutina" value={r.nombre} />
+                <CampoArea etiqueta={t('tu_turno_vista.encargo_de', { nombre: r.nombre })} name="contenido" defaultValue={r.encargoMd ?? ''} required maxLength={20000} rows={12} />
+                <BotonEnvio variante="p">{t('tu_turno_vista.encolar_el_cambio_la')}</BotonEnvio>
+              </form>
+            </details>
+          ))}
+        </Tarjeta>
 
-      {/* ── 4 · Cambios de código (solo con GitHub legible) y órdenes recientes (el acuse de la Mac) ── */}
-      {tarjetaCambios ? <FilaTarjetas variante="6-6" className="fin16c-arriba">{tarjetaCambios}{tarjetaOrdenes}</FilaTarjetas> : tarjetaOrdenes}
-
-    </EsqueletoPortada>
+        {/* ── 4 · Cambios de código (solo con GitHub legible: si no, su cifra ya lo dice) y órdenes recientes (el acuse de la Mac) ── */}
+        <Rejilla cols={prs.estado === 'ok' ? 'g2' : 'g12'} clase={prs.estado === 'ok' ? undefined : 'tt-una'}>
+          {prs.estado === 'ok' ? (
+            <Tarjeta titulo={t('tu_turno_vista.cambios_por_aprobar')}>
+              {prs.prs.length === 0 ? <Vacio icono="checkc" titulo={t('tu_turno_vista.no_hay_cambios_por')} /> : (
+                <Lista etiqueta={t('tu_turno_vista.cambios_por_aprobar')}>
+                  {prs.prs.map((pr) => <FilaLista key={pr.numero} titulo={<a href={pr.url} target="_blank" rel="noreferrer">#{pr.numero} · {pr.titulo}</a>} sub={edadDe(pr.creadoEn, ahora, t)} />)}
+                </Lista>
+              )}
+            </Tarjeta>
+          ) : null}
+          <Tarjeta titulo={t('tu_turno_vista.ordenes_recientes')}>
+            {bus.ordenesRecientes.length === 0 ? <Vacio icono="clock" titulo={t('tu_turno_vista.aun_no_has_ordenado')} /> : (
+              <Lista etiqueta={t('tu_turno_vista.ordenes_recientes')}>
+                {bus.ordenesRecientes.map((o) => (
+                  <FilaLista key={o.id} titulo={`${nombreOrden(o.tipo, t)}${o.rutina ? ` · ${o.rutina}` : ''}`}
+                    sub={`${edadDe(o.creadoEn, ahora, t)}${o.resultado ? ` · ${o.resultado}` : ''}`} fin={<Insignia tono={TONO_ORDEN[o.estado] ?? 'gris'}>{o.estado}</Insignia>} />
+                ))}
+              </Lista>
+            )}
+          </Tarjeta>
+        </Rejilla>
+      </Pila>
+    </>
   );
 }
