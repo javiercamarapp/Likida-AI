@@ -16,7 +16,7 @@
 .cer-item { display: flex; flex-direction: column; min-width: 0; }
 .cer-item b { overflow-wrap: anywhere; }
 .cer-mas { width: 100%; }
-.cer-enlace { font-weight: 650; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.cer-enlace { min-height: 24px; font-weight: 650; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .cer-lista .vacio-box { margin: 14px; }
 
 /* ── El panel del prospecto elegido ── */

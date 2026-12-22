@@ -12,6 +12,7 @@ import { Boton, FilaKpi, Insignia, Kpi, Pila, Rejilla, SinDato, Tabla, Tarjeta, 
 import { CifraBo } from '../bo/cifra-bo';
 import { SIN_VENDEDOR, textosDelMapa, type EstadoCartera } from './cerebro';
 import { UMBRAL_URGENTE, puntajeDe } from './color';
+import { Control } from './control';
 import { ORDEN_EMBUDO, PASOS, nombreEtapa, sumarEstados, tonoEtapa } from './etapas';
 import { plazasDe } from './filtros';
 import { MapaCartera } from './mapa-cartera';
@@ -113,7 +114,7 @@ export function VistaCerebro({ c }: { c: EstadoCartera }) {
             filas={c.filasEstado.map((f) => ({
               clave: f.nombre,
               celdas: [
-                <button key="n" type="button" className={entidad === f.nombre ? 'chip on' : 'chip'} aria-pressed={entidad === f.nombre} onClick={() => c.setEntidad(entidad === f.nombre ? null : f.nombre)}>{f.nombre}</button>,
+                <Control key="n" clase="chip" activo={entidad === f.nombre} onClick={() => c.setEntidad(entidad === f.nombre ? null : f.nombre)}>{f.nombre}</Control>,
                 numero(f.n, idioma), f.tel === null ? <SinDato key="t" texto={sd} /> : numero(f.tel, idioma), f.dec === null ? <SinDato key="d" texto={sd} /> : numero(f.dec, idioma),
               ],
             }))}

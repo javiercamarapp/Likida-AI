@@ -12,6 +12,7 @@ import { URL_WORKER_MAPLIBRE } from '../../ui-v2/mapa/mapa-seguimiento-lienzo';
 import { leerONull } from '@/lib/observability/leer_o_null';
 import { Icono } from '../../ui-proto/iconos';
 import { NIVELES_PUNTAJE } from './color';
+import { Control } from './control';
 import { GRIS_NIVEL, type PropsMapaCartera } from './mapa-cartera';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -277,14 +278,14 @@ export default function MapaCarteraLienzo({ puntos, ciudades, elegido = null, on
       <div className="mctl">
         <div className="glass" role="group" aria-label={textos.grupoEstilos}>
           {ESTILOS_MAPA.map((e) => (
-            <button key={e} type="button" aria-pressed={e === estilo} className={e === estilo ? 'on' : undefined} onClick={() => cambiarEstilo(e)}>{textos.estilos[e]}</button>
+            <Control key={e} clase="vidrio" activo={e === estilo} onClick={() => cambiarEstilo(e)}>{textos.estilos[e]}</Control>
           ))}
         </div>
         <div className="glass" role="group" aria-label={textos.grupoControles}>
-          <button type="button" aria-label={textos.acercar} onClick={() => mapa.current?.zoomIn({ duration: ms(MS_BOTON) })}>+</button>
-          <button type="button" aria-label={textos.alejar} onClick={() => mapa.current?.zoomOut({ duration: ms(MS_BOTON) })}>−</button>
-          <button type="button" aria-pressed={tres} className={tres ? 'on' : undefined} onClick={alternar3d}>3D</button>
-          <button type="button" aria-label={textos.norte} title={textos.norte} onClick={inicio}><Icono nombre="compass" /></button>
+          <Control clase="vidrio" aria-label={textos.acercar} onClick={() => mapa.current?.zoomIn({ duration: ms(MS_BOTON) })}>+</Control>
+          <Control clase="vidrio" aria-label={textos.alejar} onClick={() => mapa.current?.zoomOut({ duration: ms(MS_BOTON) })}>−</Control>
+          <Control clase="vidrio" activo={tres} onClick={alternar3d}>3D</Control>
+          <Control clase="vidrio" aria-label={textos.norte} title={textos.norte} onClick={inicio}><Icono nombre="compass" /></Control>
         </div>
       </div>
       {nota ? <div className="mnota glass">{nota}</div> : null}

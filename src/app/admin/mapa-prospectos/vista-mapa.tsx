@@ -8,6 +8,7 @@ import { shell as shellEs } from '@/lib/i18n/es/shell';
 import { Boton, Insignia, Vacio } from '../../ui-proto/piezas';
 import { textosDelMapa, type EstadoCartera } from './cerebro';
 import { nivelPuntaje, puntajeDe } from './color';
+import { Control } from './control';
 import { PASOS, PASO_PERDIDO, esPaso, nombreEtapa, tonoEtapa } from './etapas';
 import { MapaCartera, type PuntoCartera } from './mapa-cartera';
 import type { AccionesSeguimiento } from './seguimiento';
@@ -23,7 +24,7 @@ export function Puntaje({ n }: { n: number }) {
 function ListaProspectos({ c, filas }: { c: EstadoCartera; filas: readonly ProspectoMapa[] }) {
   const { tx, idioma, elegido, setElegido, filtros } = c;
   const [cuantas, setCuantas] = useState(TANDA);
-  const fin = useRef<HTMLButtonElement>(null);
+  const fin = useRef<HTMLDivElement>(null);
   const faltan = filas.length > cuantas;
   useEffect(() => {
     if (!faltan || !fin.current || typeof IntersectionObserver === 'undefined') return;
@@ -34,7 +35,7 @@ function ListaProspectos({ c, filas }: { c: EstadoCartera; filas: readonly Prosp
   return (
     <>
       {filas.slice(0, cuantas).map((p) => (
-        <button key={p.id} type="button" className={p.id === elegido ? 'item-sel on' : 'item-sel'} aria-pressed={p.id === elegido} onClick={() => setElegido(p.id)}
+        <Control key={p.id} clase="item-sel" activo={p.id === elegido} onClick={() => setElegido(p.id)}
           data-nuevo={c.recientes.has(p.id) || undefined}>
           <Puntaje n={puntajeDe(p, filtros.orden)} />
           <span className="sp cer-item">
@@ -42,9 +43,9 @@ function ListaProspectos({ c, filas }: { c: EstadoCartera; filas: readonly Prosp
             <span className="muted sm">{p.ciudad ?? p.entidad ?? tx('ven21.sin_ciudad')} · {p.numUnidades === null ? tx('ven21.flota_sin_dato') : tx('mapa_prospectos_cerebro.n_unidades', { n: numero(p.numUnidades, idioma) })}</span>
           </span>
           <Insignia tono={tonoEtapa(p.estado)}>{nombreEtapa(p.estado, tx)}</Insignia>
-        </button>
+        </Control>
       ))}
-      {faltan ? <button ref={fin} type="button" className="btn btn-g cer-mas" onClick={() => setCuantas((n) => n + TANDA)}>{tx('ven21.ver_mas', { n: numero(filas.length - cuantas, idioma) })}</button> : null}
+      {faltan ? <div ref={fin}><Boton variante="g" className="cer-mas" onClick={() => setCuantas((n) => n + TANDA)}>{tx('ven21.ver_mas', { n: numero(filas.length - cuantas, idioma) })}</Boton></div> : null}
     </>
   );
 }
@@ -79,16 +80,16 @@ export function VistaMapa({ c, abrirFiltros, acciones }: { c: EstadoCartera; abr
             <Boton icono="sliders" onClick={abrirFiltros} disabled={!listo} aria-haspopup="dialog">{tx('ven21.filtros')}{c.criterios > 0 ? ` · ${c.criterios}` : ''}</Boton>
           </div>
           <div className="row cer-chips" role="group" aria-label={tx('mapa_prospectos_cerebro.etapa_del_embudo')}>
-            <button type="button" className={filtros.etapas === null ? 'chip on' : 'chip'} aria-pressed={filtros.etapas === null} disabled={!listo} onClick={() => etapa(null)}>{tx('mapa_prospectos_cerebro.todas')}</button>
+            <Control clase="chip" activo={filtros.etapas === null} disabled={!listo} onClick={() => etapa(null)}>{tx('mapa_prospectos_cerebro.todas')}</Control>
             {[...PASOS, PASO_PERDIDO].map((p) => {
               const on = esPaso(filtros.etapas, p.estados);
-              return <button key={p.clave} type="button" className={on ? 'chip on' : 'chip'} aria-pressed={on} disabled={!listo} onClick={() => etapa(on ? null : p.estados)}>{nombreEtapa(p.clave, tx)}</button>;
+              return <Control key={p.clave} clase="chip" activo={on} disabled={!listo} onClick={() => etapa(on ? null : p.estados)}>{nombreEtapa(p.clave, tx)}</Control>;
             })}
           </div>
           {hayFiltros ? (
             <p className="muted sm cer-lista__resumen" role="status">
               {tx('ven21.n_de_total', { n: numero(vista.length, idioma), total: numero(c.prospectos.length, idioma) })}{' '}
-              <button type="button" className="cer-enlace" onClick={c.quitarFiltros}>{tx('cer17.quitar_filtros')}</button>
+              <Control clase="cer-enlace" onClick={c.quitarFiltros}>{tx('cer17.quitar_filtros')}</Control>
             </p>
           ) : null}
         </div>

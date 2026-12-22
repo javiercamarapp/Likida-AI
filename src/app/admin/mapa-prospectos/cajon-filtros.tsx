@@ -8,6 +8,7 @@ import type { TSistema } from '@/lib/i18n/sistema_tr';
 import { Cajon } from '../../ui-proto/capas';
 import { Boton } from '../../ui-proto/piezas';
 import { SIN_VENDEDOR, type EstadoCartera } from './cerebro';
+import { Control } from './control';
 import { ORDEN_EMBUDO, nombreEtapa } from './etapas';
 import { alternarEnSet, type Filtros } from './filtros';
 
@@ -34,7 +35,7 @@ function Grupo({ titulo, ayuda, children }: { titulo: string; ayuda?: string; ch
 }
 
 function Opcion({ activo, onClick, children }: { activo: boolean; onClick: () => void; children: ReactNode }) {
-  return <button type="button" className={activo ? 'chip on' : 'chip'} aria-pressed={activo} onClick={onClick}>{children}</button>;
+  return <Control clase="chip" activo={activo} onClick={onClick}>{children}</Control>;
 }
 
 /** Elección única entre pocos valores («Todas», ≥40 %, ≥65 %…). Elegir el primero apaga el criterio. */
