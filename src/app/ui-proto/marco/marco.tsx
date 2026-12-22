@@ -153,9 +153,9 @@ export default function MarcoProto(p: PropsMarco) {
           </div>
         </header>
         {p.antes}
-        <div id="contenido-principal" className="sk-view anim" tabIndex={-1}>
+        <main id="contenido-principal" className="sk-view anim" tabIndex={-1}>
           {p.children}
-        </div>
+        </main>
       </div>
 
       <aside className="sk-rail" aria-label={t('m.rapidos')}>

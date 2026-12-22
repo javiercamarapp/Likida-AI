@@ -16,9 +16,9 @@ export const dynamic = 'force-dynamic';
 export default async function PaginaCopiloto() {
   await requireSuperadmin();
   return (
-    <main className="rv-chat-pagina">
+    <div className="rv-chat-pagina">
       <AgenteConversacion modo="superadmin" variante="pagina" />
-    </main>
+    </div>
   );
 }
 

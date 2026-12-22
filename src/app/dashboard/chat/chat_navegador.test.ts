@@ -118,7 +118,7 @@ async function abrir(ancho: number, alto: number, opts: { reducido?: boolean; co
   await p.route('http://chat.prueba/', (r) => r.fulfill({
     contentType: 'text/html',
     body: `<!doctype html><html lang="es-MX" data-theme="light"><head><meta charset="utf-8"><style>*{box-sizing:border-box}html,body{margin:0}${css}</style></head>
-      <body><div class="sk-app"><div class="sk-col"><div class="sk-view"><main class="rv-chat-pagina"><div id="montaje" class="rv-chat-pagina"></div></main></div></div></div>
+      <body><div class="sk-app"><div class="sk-col"><main class="sk-view"><div class="rv-chat-pagina"><div id="montaje" class="rv-chat-pagina"></div></main></div></div></div>
       <script>${bundle.replace(/<\/script>/g, '<\\/script>')}</script></body></html>`,
   }));
   const errores: string[] = [];

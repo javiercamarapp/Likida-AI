@@ -62,7 +62,7 @@ export default async function PaginaChat({
   return (
     // `rv-chat-pagina`: la pantalla del agente llena el alto del marco SIN scroll de página (el hilo scrollea por dentro; ui-proto/chat.css
     // lo detecta con :has()). Piezas, gráficas y tokens: los del prototipo.
-    <main className="rv-chat-pagina">
+    <div className="rv-chat-pagina">
       {/* ARRIBA de la conversación, como en el Resumen: una respuesta de la IA sobre una flota que no existe no es un dato del negocio. */}
       {!tenantExiste && <div className="rv-chat-pagina__aviso"><AvisoSinFlota tenantId={tenantId} /></div>}
       <ChatFlota
@@ -73,7 +73,7 @@ export default async function PaginaChat({
           <span className="rv-chat__cinta">{t('cta.pr.viendo')} · {tenantNombre}</span>
         ) : undefined}
       />
-    </main>
+    </div>
   );
 }
 
