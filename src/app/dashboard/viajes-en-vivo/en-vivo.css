@@ -53,7 +53,9 @@
 .vv .vv-mapa .rv-mapa__nota{top:12px;left:12px;bottom:auto;border-radius:14px;font-size:12px}
 .vv .vv-mapa .rv-mapa__estilos{top:12px;right:12px;left:auto}
 .vv .vv-mapa .rv-mapa__controles{top:58px;right:12px;flex-direction:row}
+/* Aquí el mapa ocupa toda la caja: el aviso de fondo va en la franja de arriba, junto al conteo, donde el encuadre deja margen y no hay unidades. */
+.vv .vv-mapa .rv-mapa__aviso{position:absolute;z-index:3;left:104px;top:12px;margin:0;padding:7px 12px;max-width:calc(100% - 370px);border-radius:14px;background:rgba(255,255,255,.86)}
 .vv .vv-sin{position:absolute;inset:0;display:grid;place-items:center;padding:18px;background:var(--surface)}
 .vv .mleg .vv-con{background:var(--ink)} .vv .mleg .vv-sinp{background:#8A8A90}
-@media (max-width:700px){.vv .vv-mapa .rv-mapa__nota{top:auto;bottom:10px;left:10px}.vv .vv-mapa .rv-mapa__estilos{top:8px;right:8px}.vv .vv-mapa .rv-mapa__controles{top:54px;right:8px}.vv .toolbar .sel{flex:1 1 140px;min-width:0}}
+@media (max-width:700px){.vv .vv-mapa .rv-mapa__aviso{left:8px;top:54px;max-width:calc(100% - 172px);padding:5px 9px;font-size:11px;line-height:1.25}.vv .vv-mapa .rv-mapa__nota{top:auto;bottom:10px;left:10px}.vv .vv-mapa .rv-mapa__estilos{top:8px;right:8px}.vv .vv-mapa .rv-mapa__controles{top:54px;right:8px}.vv .toolbar .sel{flex:1 1 140px;min-width:0}}
 .vv .item-sel .n .ic{width:14px;height:14px}

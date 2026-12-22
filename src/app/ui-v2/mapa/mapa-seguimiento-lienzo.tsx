@@ -62,7 +62,7 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
       m.setStyle(estiloRespaldo());
     });
     const caja = cajaDe(camiones.map((c) => [c.lng, c.lat] as const).concat(rutas.flatMap((r) => r.puntos)));
-    if (caja) m.fitBounds(caja, { padding: 56, maxZoom: 11, duration: 0 });
+    if (caja) m.fitBounds(caja, { padding: { top: 76, right: 72, bottom: 64, left: 56 }, maxZoom: 11, duration: 0 });
     return () => { m.remove(); mapa.current = null; };
     // Los datos llegan del servidor una vez; un cambio de props vuelve a dibujar las capas en el efecto de abajo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -173,6 +173,7 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
 
   const noche = esNoche(estilo);
   return (
+    <>
     <div className={`rv-mapa${noche ? ' rv-mapa--noche' : ''}`}>
       <div ref={contenedor} className="rv-mapa__lienzo" role="region" aria-label={etiqueta} />
       <div className="rv-mapa__estilos rv-mapa__vidrio" role="group" aria-label={textos.grupoEstilos}>
@@ -193,7 +194,9 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
         </button>
       </div>
       <p className="rv-mapa__nota rv-mapa__vidrio">{nota}</p>
-      {sinFondo ? <p className="rv-mapa__aviso rv-mapa__vidrio">{textos.sinFondo}</p> : null}
     </div>
+    {/* Fuera del lienzo: encima tapaba unidades. */}
+    {sinFondo ? <p className="rv-mapa__aviso" role="status">{textos.sinFondo}</p> : null}
+    </>
   );
 }

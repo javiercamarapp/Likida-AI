@@ -96,6 +96,16 @@ export function Boton({ variante = 's', tam, icono, children, ...resto }: {
   );
 }
 
+/** Un chip (`.chip`) que ejecuta algo en la misma pantalla (llenar un ejemplo), no que navega. */
+export function ChipBoton({ children, ...resto }: { children: ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'children'>) {
+  return <button type="button" {...resto} className={une('chip', resto.className)}>{children}</button>;
+}
+
+/** Un renglón que se elige en una lista (`.item-sel`): se enciende con `elegido` y lo anuncia con `aria-pressed`. */
+export function RenglonElegible({ elegido, children, ...resto }: { elegido: boolean; children: ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'children'>) {
+  return <button type="button" aria-pressed={elegido} {...resto} className={une('item-sel', elegido && 'on', resto.className)}>{children}</button>;
+}
+
 /** El mismo botón como enlace (navegación). */
 export function BotonEnlace({ href, variante = 's', tam, icono, children, clase, etiqueta }: {
   href: string; variante?: 'p' | 's' | 'g' | 'd'; tam?: 'sm' | 'l'; icono?: NombreIcono; children?: ReactNode; clase?: string;

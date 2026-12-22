@@ -15,7 +15,7 @@ import {
 } from '@/app/ui-proto/piezas';
 import { Barras, Dona, Leyenda, Linea } from '@/app/ui-proto/graficas';
 import { Cifra } from '@/app/ui-proto/cifra';
-import { Icono, type NombreIcono } from '@/app/ui-proto/iconos';
+import type { NombreIcono } from '@/app/ui-proto/iconos';
 import { AvisoSinFlota } from './sin-flota';
 import { filasAtencion, leerDatosResumen, conSufijo, type FilaAtencion } from './resumen-datos';
 import { leerUltimasCorridas, leerViajesEnCurso } from './inicio-cinco-lectores';
@@ -295,7 +295,7 @@ export async function InicioProto({
     );
   } else if (mapa && mapa.estado === 'ok' && mapaEnColumna) {
     mapaCard = (
-      <Tarjeta titulo={tr('ini.mapa.titulo')}>
+      <Tarjeta titulo={tr('ini.mapa.titulo')} clase="sk-mapa-inicio">
         <Vacio icono="map"
           titulo={mapa.conUnidad > 0 ? tr('ini.mapa.pie', { n: n(0), total: n(mapa.conUnidad), horas: HORAS_POSICION_VIGENTE }) : t('ini.g.vacio')}
           {...(mapa.conUnidad > 0 ? {} : { sub: t('ini.g.vacio_sub') })} />
@@ -327,13 +327,13 @@ export async function InicioProto({
 
   // ── Tus agentes ──────────────────────────────────────────────────────────
   const agentes = fichas.length ? (
-    <Tarjeta id={ANCLA_AGENTES} titulo={t('ini.ag.titulo')} accion={enlace(HREF_AGENTES) ? <BotonEnlace href={conSufijo(HREF_AGENTES, sufijo)} variante="g" tam="sm">{t('ini.ag.ver_todos')}</BotonEnlace> : null}>
+    <Tarjeta id={ANCLA_AGENTES} clase="sk-agentes-inicio" titulo={t('ini.ag.titulo')} accion={enlace(HREF_AGENTES) ? <BotonEnlace href={conSufijo(HREF_AGENTES, sufijo)} variante="g" tam="sm">{t('ini.ag.ver_todos')}</BotonEnlace> : null}>
       <Lista etiqueta={t('ini.ag.titulo')}>
         {fichas.map((f) => {
           const prox = proximamenteDeFicha(perfil, f.href, proximos);
           const e = estadoDeAgente(corridas[f.clave], ahora, { registraCorridas: f.corridas !== null, proximamente: prox !== null }, tr);
           // «Activo» = encendido para esta flota; la línea de abajo dice su última corrida real, y una corrida con fallo cambia la insignia.
-          const insignia = prox ? <Insignia><Icono nombre="lock" />{t('ini.ag.prox')}</Insignia>
+          const insignia = prox ? <Insignia>{t('ini.ag.prox')}</Insignia>
             : e.punto === 'bad' ? <Insignia tono="critico">{t('ini.ag.error')}</Insignia>
               : e.punto === 'warn' ? <Insignia tono="alerta">{t('ini.ag.atencion')}</Insignia> : <Insignia tono="ok">{t('ini.ag.activo')}</Insignia>;
           return (

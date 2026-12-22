@@ -71,8 +71,8 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
     if (clave === 'peajes') {
       const hay = casetas !== null && casetas.cruces > 0;
       return [
-        [hay ? n(casetas.cruces) : null, t('ag.m.cruces')], [hay ? porcentaje((casetas.conciliadas / casetas.cruces) * 100, 0, idioma) : null, t('ag.m.conciliado')],
-        hay && veDinero ? [mxnEntero(casetas.montoSinConciliar, idioma), t('ag.m.revisar')] : [hay ? n(casetas.sinRespaldo + casetas.porVerificar) : null, t('ag.m.revisar')],
+        [casetas ? n(casetas.cruces) : null, t('ag.m.cruces')], [hay ? porcentaje((casetas.conciliadas / casetas.cruces) * 100, 0, idioma) : null, t('ag.m.conciliado')],
+        casetas && veDinero ? [mxnEntero(casetas.montoSinConciliar, idioma), t('ag.m.revisar')] : [casetas ? n(casetas.sinRespaldo + casetas.porVerificar) : null, t('ag.m.revisar')],
       ];
     }
     if (clave === 'carta_porte') return [[cp ? n(cp.total) : null, t('ag.m.viajes')], [cp ? n(cp.completas) : null, t('ag.m.listas')], [cp ? n(cp.total - cp.completas) : null, t('ag.m.pendiente')]];
