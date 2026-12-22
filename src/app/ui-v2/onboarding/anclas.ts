@@ -2,9 +2,11 @@
 // y las del menú: `nav-<ruta>`). Las DERIVADAS no son un atributo: apuntan a una estructura que toda pantalla comparte.
 export const ATRIBUTOS_ANCLA = ['data-onboarding', 'data-tour'] as const;
 
-/** Nombre → selector CSS. `pantalla.titulo` también existe como atributo (EncabezadoPagina); `primer-bloque` es lo que sigue al encabezado. */
+/** Nombre → selector CSS. `pantalla.titulo` es un atributo del encabezado de toda pantalla; `primer-bloque` es lo primero que le sigue, sin contar
+ *  las pestañas: si el contenido va en una pila (`.stack`), su primer hijo. */
+const TITULO = '#contenido-principal [data-onboarding="pantalla.titulo"]';
 export const ANCLAS_DERIVADAS: Readonly<Record<string, string>> = {
-  'pantalla.primer-bloque': 'main.rv-marco > header.rv-encabezado ~ :not(script):not(style)',
+  'pantalla.primer-bloque': `${TITULO} ~ .stack > *, ${TITULO} ~ :not(script, style, nav, .tabs, .stack)`,
 };
 
 /** Atributo estable para marcar un elemento: `<div {...anclaOnboarding('viajes.tabla')}>`. Aditivo: no cambia clases ni ids. */

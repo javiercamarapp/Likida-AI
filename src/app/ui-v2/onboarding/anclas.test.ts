@@ -1,7 +1,12 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- recorre el propio árbol de src */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { PantallaAgente } from '@/app/dashboard/agentes/piezas';
+import { EncabezadoPagina } from '@/app/ui-proto/piezas';
+import { lanzarNavegador, SIN_NAVEGADOR } from '../navegador_prueba';
 import { menuDashboardProto } from '@/app/dashboard/marco/menu-dashboard';
 import { hrefsDelMenu, menuPorPerfil } from '@/app/dashboard/shell/menu-por-perfil';
 import { ANCLAS_DERIVADAS, anclaNav } from './anclas';
@@ -32,10 +37,24 @@ describe('anclas del recorrido', () => {
   it('las dos anclas universales existen: el encabezado de toda pantalla y la estructura del primer bloque', () => {
     expect(existeEnMarcado(ANCLA_TITULO)).toBe(true);
     expect(Object.keys(ANCLAS_DERIVADAS)).toContain(ANCLA_BLOQUE);
-    const marco = readFileSync(join(SRC, 'app/ui-v2/componentes/marco-pagina.tsx'), 'utf8');
-    expect(marco).toContain('rv-marco');
-    expect(readFileSync(join(SRC, 'app/ui-v2/componentes/encabezado-pagina.tsx'), 'utf8')).toContain('rv-encabezado');
+    expect(readFileSync(join(SRC, 'app/ui-proto/marco/marco.tsx'), 'utf8')).toContain('id="contenido-principal"');
   });
+
+  // El selector anterior apuntaba a clases retiradas y el paso salía siempre «sin elemento» sin que ninguna prueba lo notara: se comprueba en el DOM.
+  it.skipIf(SIN_NAVEGADOR)('el primer bloque se encuentra en el marcado real: salta las pestañas y entra a la pila', async () => {
+    const paginas = [
+      createElement(PantallaAgente, { titulo: 'Peajes', pestanas: createElement('nav', { className: 'tabs' }, 'pestañas') }, createElement('section', { id: 'bloque' }, 'contenido')),
+      createElement('div', null, createElement(EncabezadoPagina, { titulo: 'Soporte' }), createElement('nav', null, 'pestañas'), createElement('section', { id: 'bloque' }, 'contenido')),
+    ];
+    const navegador = await lanzarNavegador();
+    try {
+      const p = await navegador.newPage();
+      for (const pagina of paginas) {
+        await p.setContent(`<div id="contenido-principal">${renderToStaticMarkup(pagina)}</div>`);
+        expect(await p.evaluate((sel) => document.querySelector(sel)?.id, ANCLAS_DERIVADAS[ANCLA_BLOQUE])).toBe('bloque');
+      }
+    } finally { await navegador.close(); }
+  }, 60_000);
 
   it('el ítem del menú de cada pantalla lleva su ancla nav-<ruta> (mismo cálculo que el menú)', () => {
     expect(FUENTE).toMatch(/data-tour=\{d\.ancla \? `nav-\$\{d\.ancla\}` : undefined\}/);
