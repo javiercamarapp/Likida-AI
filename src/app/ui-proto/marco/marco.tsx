@@ -38,6 +38,8 @@ export interface PropsMarco {
   ctag: string | null;
   campana: CampanaMarco;
   menuCuenta: DestinoMarco[];
+  /** Nombre de la pantalla abierta cuando no cuelga de ninguna entrada del menú (barra del teléfono). */
+  tituloSuelto?: string | null;
   /** Filas extra del menú de cuenta (idioma, recorrido guiado…), ya armadas. */
   extraCuenta?: ReactNode;
   /** Las mismas filas extra, para el cajón «Todas las pantallas» del móvil. */
@@ -106,7 +108,7 @@ export default function MarcoProto(p: PropsMarco) {
             <img src="/brand/likida-logo-horizontal-positivo.svg" alt="Likida" />
           </Link>
           <div className="sk-crumb">
-            <b>{actual ? nom(actual.nombre) : 'Likida'}</b>
+            <b>{actual ? nom(actual.nombre) : p.tituloSuelto ? nom(p.tituloSuelto) : 'Likida'}</b>
             {actual?.sub ? <span>{t(actual.sub)}</span> : null}
           </div>
           <BarraGrupos grupos={p.grupos} activo={activo} />
