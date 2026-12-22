@@ -45,34 +45,12 @@ export const INFO_LIQUIDACION = {
     'Lista los 12 registros más recientes de contactos de cobranza, ordenados por fecha. Marca si salió o no, y el detalle cuando no salió. No resume ni agrupa.',
     'Registro de contactos de tu flota, leído al abrir la página; si no se pudo leer, lo dice en vez de mostrarse vacío.',
   ),
-  'cobranza.estrategia': V(
-    'Estrategia de seguimiento', 'Formulario donde fijas cuándo insiste el agente, en qué horario y con qué palabras.',
-    'No calcula nada: guarda tus tiers de días, horario, días permitidos, una línea de instrucciones y la firma. La vista previa arma el mensaje con tus datos en el navegador. Al guardar se valida: de 1 a 5 tiers distintos de 1 a 60 días, hora de fin posterior a la de inicio y al menos un día permitido.',
-    'Configuración de tu flota. Si el perfil declara una ventana de contacto, esa ventana gana sobre la guardada aquí.',
-    'Edita los campos y usa Guardar estrategia; usa el botón de pausa para detener al agente.',
-  ),
   // ── Cobranza por gasto ───────────────────────────────────────────────────────
   'cobranza.gasto': V(
     'Cobranza por gasto', 'Qué comprobante falta de qué gasto y a qué chofer le toca aviso hoy.',
     'Para cada gasto de un viaje abierto o en cuadre con aviso de Likida, decide si falta su comprobante (factura cancelada, sin foto ni factura, foto ilegible o ticket sin factura). Agrupa por chofer: un mensaje por chofer, con un tope diario que tú fijas.',
     'Gastos de los viajes abiertos o en cuadre de tu flota al abrir la página. Nace apagada: mientras no la enciendas, el agente cobra por viaje.',
     'Enciéndela o ajústala en «Configuración de la cobranza por gasto».',
-  ),
-  'cobranza.gasto_sin_comprobante': V(
-    'Gastos sin comprobante', 'Gastos de viajes abiertos o en cuadre a los que les falta su comprobante.',
-    'Cuenta todos los gastos con comprobante faltante, hayan alcanzado un tier o no. Falta comprobante si la factura está cancelada ante el SAT, si no hay foto ni factura, si la foto se lee por debajo de tu umbral sin factura, o si el concepto exige factura y no la trae.',
-    'Gastos de viajes abiertos o en cuadre con aviso de Likida, al abrir la página. Un gasto sin lectura de foto medida no se acusa de ilegible.',
-  ),
-  'cobranza.gasto_les_toca_hoy': V(
-    'Les toca hoy', 'Gastos con comprobante faltante que ya alcanzaron un tier y cuyo chofer tiene teléfono.',
-    'Suma los gastos agrupados por chofer con teléfono cuyo tier de días desde la captura ya se alcanzó y no se había contactado. La nota cuenta los choferes: un mensaje cada uno.',
-    'Gastos de tu flota al abrir la página, con la cadencia que configuraste. No descuenta el tope diario de mensajes: la cifra es lo que toca, no lo que saldrá.',
-  ),
-  'cobranza.gasto_sin_telefono': V(
-    'Sin teléfono', 'Gastos con tier alcanzado cuyo chofer no tiene teléfono capturado.',
-    'Suma los gastos en tier agrupados por choferes sin teléfono. Se muestran, no se pierden.',
-    'Gastos de tu flota al abrir la página.',
-    'Captura el teléfono del chofer.',
   ),
   'cobranza.gasto_avisos': V(
     'Avisos de los últimos 30 días', 'Avisos por gasto que sí salieron en los últimos 30 días.',
@@ -98,12 +76,6 @@ export const INFO_LIQUIDACION = {
     'Últimos avisos por gasto', 'Los avisos por gasto más recientes, hayan salido o no.',
     'Lista los 15 registros más recientes de contacto por gasto de los últimos 30 días, con chofer, concepto, monto, motivo, tier y si salió. No resume ni agrupa.',
     'Registro de contactos por gasto de tu flota; si no se pudo leer, lo dice.',
-  ),
-  'cobranza.gasto_config': V(
-    'Configuración de la cobranza por gasto', 'Formulario para encender la cobranza por gasto y fijar su cadencia y topes.',
-    'No calcula nada: guarda si está encendida, los días de insistencia desde la captura del gasto, el tope de mensajes por chofer y día, los conceptos que exigen factura y el umbral de lectura de la foto. Al guardar valida que sean de 1 a 5 días distintos, de 1 a 3 mensajes diarios y un umbral entre 0.10 y 0.95.',
-    'Configuración de tu flota.',
-    'Edita los campos y usa Guardar cobranza por gasto.',
   ),
   // ── Facturas en automático ───────────────────────────────────────────────────
   'facturas.por_facturar': V(
@@ -220,40 +192,11 @@ export const INFO_LIQUIDACION = {
     'Desgloses y correos de tu flota. Una ficha que no se pudo medir muestra «—», no cero. Retenidos y sin póliza solo se miden si caben en una lectura acotada. La lista se filtra por estado y fechas.',
     'Corrige el correo que rebotó y reenvía desde el detalle de cada desglose.',
   ),
-  'desgloses.detalle': V(
-    'Detalle del desglose', 'Un desglose de pago con sus renglones, destinatarios, envíos y acciones.',
-    'No calcula nada: muestra los renglones de percepciones y deducciones tal como llegaron, el estado de cada destinatario, el historial de envíos y las excepciones abiertas de esa bitácora.',
-    'Desglose de tu flota. Reenviar, corregir un correo y liberar un envío retenido dependen de tu rol y solo se liberan cuando el desglose lo permite.',
-    'Descarga el Excel, reenvía o, si está retenido y es liberable, libera el envío.',
-  ),
-  'desgloses.excepciones': V(
-    'Excepciones', 'Lo que necesita a una persona antes de que un desglose llegue completo.',
-    'Lista las excepciones abiertas de la flota, sin resolver, con su tipo, bitácora y desde cuándo. Muestra las 50 más recientes y avisa si hay más.',
-    'Excepciones de tu flota, ordenadas por la última vez que ocurrieron. Si no se pudieron leer, lo dice en vez de mostrar «sin excepciones».',
-    'Resuelve las visibles para ver el resto; cada una dice qué corregir.',
-  ),
   // ── Necesitan atención (30-nov-2026) ─────────────────────────────────────────
-  'atencion.bandeja': V(
-    'Bandeja', 'Las bitácoras retenidas, extraordinarias o que no se guardaron, con su motivo y el estado de su decisión.',
-    'Junta los desgloses retenidos, los marcados como extraordinarios (neto mayor a 2 veces el promedio de sus últimas 8 bitácoras, o un concepto nuevo, con al menos 3 previas) y las excepciones que no dejaron guardar el desglose. Se filtra por tipo, motivo, estado, operador y fechas, y se pagina en páginas de 25 sobre la lista completa.',
-    'Desgloses, eventos y excepciones de tu flota. Si algo no se pudo leer, la bandeja lo dice en vez de mostrarse vacía.',
-    'Abre el detalle de cada una para liberarla, dejarla pendiente con una nota o descartarla.',
-  ),
-  'atencion.detalle': V(
-    'Detalle', 'Una bitácora que necesita atención, con su motivo completo, su desglose y su historial de decisiones.',
-    'No calcula el pago: muestra los renglones como llegaron. La marca de extraordinaria se recalcula al abrir el detalle con el historial del operador.',
-    'Bitácora de tu flota. Deciden el dueño de la flota y Nómina y RH; las demás personas solo la ven.',
-    'Libera y envía, deja pendiente con una nota o descarta con un motivo.',
-  ),
   'atencion.abiertas': V(
     'Necesitan atención', 'Cuántas bitácoras siguen sin una decisión final.',
     'Cuenta las que están sin revisar o pendientes. Las liberadas y las descartadas ya no cuentan.',
     'Toda la bandeja de tu flota, sin filtros.',
-  ),
-  'atencion.filtradas': V(
-    'Con este filtro', 'Cuántas bitácoras caen en el filtro que elegiste.',
-    'Cuenta la lista completa filtrada, no solo la página que se ve.',
-    'La bandeja de tu flota con los filtros de arriba.',
   ),
   // ── Configuración del desglose por correo ────────────────────────────────────
   'liquidacion_config.entrega': V(

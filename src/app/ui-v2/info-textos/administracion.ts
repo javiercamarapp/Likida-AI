@@ -1,6 +1,5 @@
 import type { InfoTexto } from '../info-catalogo';
 import { V } from './constructores';
-import { resto } from '@/lib/i18n/es/resto';
 
 // Textos de ⓘ: administración y cuenta. Claves `<pagina>.<recuadro>`; tono de guía (ANEXO C), solo lo que el lector hace de verdad.
 export const INFO_ADMIN = {
@@ -23,45 +22,11 @@ export const INFO_ADMIN = {
     'Fecha de vencimiento guardada en cada solicitud, comparada con la fecha de hoy en México. Si la lectura falla muestra «—», no 0.',
     'Responde estas primero desde la lista.',
   ),
-  'arco.solicitudes': V(
-    'Solicitudes de tus operadores', 'Lista de las solicitudes ARCO registradas para tu flota.',
-    'No se calcula: es la lista de solicitudes con su fecha de recepción, derecho, titular, vencimiento, estado y respuesta, de la más reciente a la más antigua.',
-    'Tabla de solicitudes ARCO de tu flota. Las acciones de responder solo las ve y puede usar un rol con permiso de administrar la cuenta.',
-    'Abre cada solicitud y responde con el botón de la fila.',
-  ),
-  // ── arranque ──
   // ── carta_porte_docs ──
-  'carta_porte_docs.recibidos': V(
-    'Documentos recibidos', 'Documentos de clientes que llegaron en los últimos 90 días.',
-    'Cuenta los documentos de los últimos 90 días, sin contar los archivos que se partieron en varios embarques; cuenta cada embarque.',
-    'Documentos de tu flota con corte de 90 días. Si hay más de 500, se leen los más recientes y la página lo avisa.',
-  ),
-  'carta_porte_docs.aprobados': V(
-    'Aprobados', 'Documentos de los últimos 90 días que una persona ya aprobó.',
-    'Cuenta los documentos en estado «aprobado» dentro de la misma ventana de 90 días. Los rechazados se muestran aparte en la nota.',
-    'Documentos de tu flota, últimos 90 días.',
-  ),
-  'carta_porte_docs.sin_correccion': V(
-    'Aprobados sin corrección', 'Porcentaje de aprobados en los que nadie cambió un valor.',
-    'Aprobados sin correcciones registradas entre aprobados totales. Confirmar un dato dudoso no cuenta como corregirlo. Sin aprobados muestra «—», no 0 %.',
-    'Documentos aprobados de tu flota en 90 días y las correcciones registradas por documento.',
-  ),
   'carta_porte_docs.tiempo_ahorrado': V(
     'Tiempo ahorrado por embarque', 'Estimación de minutos ahorrados frente a capturar el embarque a mano.',
     'Promedio de max(0, 12 min de captura manual menos los minutos de revisión medidos) por aprobado medido. Los 12 min son un supuesto de diseño, no una medición.',
     'Tiempo de revisión medido desde que se abre el documento hasta que se aprueba, solo en aprobados que lo traen. Sin medidos muestra «—».',
-  ),
-  'carta_porte_docs.subir': V(
-    'Subir un documento', 'Formulario para cargar a mano un documento de un cliente.',
-    'No se calcula: al enviarlo, el agente lee el archivo y lo deja en la bandeja de revisión.',
-    'El archivo que subes; indicar el cliente es opcional y ayuda a reconocer su formato. Solo aparece si tu rol puede subir.',
-    'Elige el archivo y pulsa «Subir y leer».',
-  ),
-  'carta_porte_docs.bandeja': V(
-    'Bandeja de revisión', 'Lista de los documentos recibidos, con los que esperan a una persona primero.',
-    'No se calcula: ordena por prioridad de estado y luego por fecha de recepción, más recientes primero. Puedes filtrar por estado de envío al TMS.',
-    'Los 200 documentos más recientes de tu flota más todos los por revisar o sin poder leer, sin importar su antigüedad.',
-    'Abre un documento por revisar y apruébalo o recházalo.',
   ),
   'carta_porte_docs.correo': V(
     'Correo de tu flota', 'Buzón propio al que tus clientes pueden mandar documentos.',
@@ -86,38 +51,11 @@ export const INFO_ADMIN = {
     'Documentos aprobados de tu flota y los formatos destino que hayas guardado.',
     'Descarga el estándar o declara un formato destino.',
   ),
-  // ── carta_porte ──
-  'carta_porte.datos_transportista': V(
-    'Datos del transportista', 'Los 18 datos del complemento Carta Porte que responde tu flota, uno por uno.',
-    'Cada dato marca si ya está capturado, si falta o si Likida aún no tiene casilla para él. Un dato sin casilla cuenta como faltante del transportista.',
-    'Se arma al abrir la página con lo capturado del viaje, la unidad y el operador. Si falta, indica en qué pantalla se captura.',
-    'Captura lo que falte en la pantalla que indica cada renglón.',
-  ),
-  'carta_porte.datos_cliente': V(
-    'Datos del cliente', 'Los 19 datos del complemento Carta Porte que aporta tu cliente, uno por uno.',
-    'Cada dato marca si ya está capturado, si falta o si Likida aún no tiene casilla para él. Su hueco se reporta, pero no cambia el avance de los datos del transportista.',
-    'Se arma al abrir la página con lo capturado del viaje y del cliente.',
-    'Pídele a tu cliente lo que falte antes del viaje.',
-  ),
-  // ── combustible_casetas ──
-  // ── conexiones ──
-  'conexiones.conector': V(
-    'Estado de una conexión', 'Estado medido de una conexión de tu flota: listo, incompleto o sin conectar.',
-    'Cada conexión muestra una de cinco etiquetas: listo, incompleto, sin conectar, no se pudo medir o en ensayo. «No se pudo medir» significa que la lectura falló, no que falte la conexión.',
-    'Configuración y credenciales de tu flota leídas al abrir la página; el detalle de cada renglón dice qué se midió y qué falta.',
-    'Revisa la lista de faltantes de cada conexión y captura lo que pida.',
-  ),
   // ── configuracion ──
   'configuracion.empresa': V(
     'La empresa', 'RFC de tu flota contra el que se valida cada CFDI de gasto.',
     'No se calcula: muestra el RFC guardado. Si no coincide con el receptor del comprobante, el motor marca el CFDI como no verificable.',
     'Configuración de tu flota. El RFC principal no se edita aquí.',
-  ),
-  'configuracion.rfcs_adicionales': V(
-    'Otras razones sociales que facturas', 'RFC adicionales cuyos CFDI de gasto el motor acepta como tuyos.',
-    'No se calcula: guarda la lista que escribes tras comprobar forma y dígito verificador del RFC. Guardar la lista vacía la borra.',
-    'Configuración de tu flota. El máximo y la validación los aplica el servidor al guardar.',
-    'Escribe un RFC por línea y pulsa «Guardar RFC adicionales».',
   ),
   'configuracion.ajustes': V(
     'Ajustes de tu operación', 'Parámetros que el motor usa para cuadrar tus viajes.',
@@ -137,82 +75,12 @@ export const INFO_ADMIN = {
     'Corpus de normas incluido en la aplicación; es el mismo para todas las flotas. «Revisada el» es la fecha de verificación de la ficha.',
     'Abre «Leer la fuente» y confirma con tu contador antes de decidir con una ficha corroborada.',
   ),
-  // ── contador ──
-  'contador.iva_liquidaciones': V(
-    'IVA acreditable de tus liquidaciones', 'IVA acreditable que el motor calculó al cerrar tus liquidaciones del ejercicio.',
-    'Suma el IVA acreditable guardado en cada liquidación de tu flota, desde el 1 de enero hasta hoy. Es aritmética de columnas ya calculadas por el motor; no recalcula el impuesto.',
-    'Liquidaciones de tu flota, ejercicio en curso hasta hoy en México. Si la lectura falla, la sección dice que no se pudo cargar.',
-  ),
-  'contador.estimulo_peaje': V(
-    'Estímulo de peaje 50%', 'Estímulo de peaje de tus liquidaciones del ejercicio, sujeto a elegibilidad.',
-    'Suma el estímulo de peaje guardado en cada liquidación de tu flota, desde el 1 de enero hasta hoy. La nota indica que la base es el subtotal sin IVA de casetas con CFDI.',
-    'Liquidaciones de tu flota, ejercicio en curso. No es un derecho ya ganado: depende de la elegibilidad.',
-  ),
-  'contador.en_riesgo': V(
-    resto['op.mf_info_titulo'], resto['op.mf_info_que_es'], resto['op.mf_info_como'], resto['op.mf_info_fuente'], resto['op.mf_info_hacer'],
-  ),
-  'contador.recuperable': V(
-    'Recuperable pidiendo factura', 'Gasto cuya factura aún se puede pedir.',
-    'Suma el monto de los gastos del ejercicio cuya causa dominante de pérdida es de las que se arreglan pidiendo la factura. No es IVA: es el monto del gasto.',
-    'Gastos fiscales de tu flota del ejercicio en curso. Si no se pudo calcular, muestra un error con «Reintentar», no 0.',
-    'Pide la factura a los proveedores que el motor señala abajo.',
-  ),
-  'contador.diesel_elegible': V(
-    'Diésel elegible para el estímulo', 'Litros de diésel de tus liquidaciones del ejercicio.',
-    'Suma los litros de diésel elegibles guardados en cada liquidación, desde el 1 de enero hasta hoy. Se muestra en litros, no en pesos: la cuota semanal del DOF no se aplica aquí.',
-    'Liquidaciones de tu flota, ejercicio en curso. Tu contador aplica la cuota que corresponde a cada fecha.',
-  ),
-  'contador.gasto_leido': V(
-    'Gasto comprobado leído', 'Suma de los comprobantes leídos del ejercicio, con cuántos traen CFDI.',
-    'Suma el monto de los comprobantes leídos del ejercicio. Es lo que salió de caja, no la base gravable. La nota cuenta cuántos comprobantes son, con y sin CFDI.',
-    'Gastos fiscales de tu flota, ejercicio en curso. Sin comprobantes, la sección muestra un aviso en lugar de ceros.',
-  ),
-  'contador.iva_documentado': V(
-    'IVA acreditable documentado', 'IVA que se puede documentar como acreditable con los CFDI leídos.',
-    'Suma el IVA trasladado de comprobantes con CFDI cuya vigencia, emisor y deducibilidad no lo impiden. Con combustible prorrateado, es una estimación agregada que puede diferir de PDFs ya firmados.',
-    'Gastos fiscales de tu flota, ejercicio en curso. Un CFDI sin desglose de IVA leído no se afirma.',
-  ),
-  'contador.iva_no_acreditable': V(
-    'IVA desglosado que no se acredita', 'IVA desglosado de comprobantes que no lo sostienen.',
-    'Suma el IVA de los comprobantes que no sostienen el acreditamiento, más la parte no deducible de los viáticos sobre el tope. Junto con el acreditable suma todo el IVA desglosado del periodo.',
-    'Gastos fiscales de tu flota, ejercicio en curso.',
-  ),
   // ── conversaciones ──
-  'conversaciones.hilos': V(
-    'Hilos de tu flota', 'Número de conversaciones de WhatsApp entre el bot y números de tu flota.',
-    'Cuenta las conversaciones guardadas de tu flota. Si el conteo falla, en lugar de la cifra aparece un guion largo (—); eso no significa que no haya ninguna.',
-    'Conversaciones de WhatsApp de tu flota, sin ventana de fechas. Solo el dueño y el superadmin ven esta pantalla.',
-  ),
   'conversaciones.mensajes': V(
     'Mensajes en los hilos listados', 'Mensajes guardados en los hilos que se listan abajo.',
     'Suma los mensajes de los hilos listados, que son como máximo los 30 más recientes. Si hay más hilos, la cifra no los incluye.',
     'Ventana reciente de cada conversación: se guardan los últimos turnos, no el historial completo.',
   ),
-  // ── timbrado ──
-  'timbrado.en_cola': V(
-    'En la cola de timbrado', 'Viajes de la lista de abajo: los que ya tienen su borrador de Carta Porte trabajado o un timbre.',
-    'Cuenta los renglones de la lista. No es «todos los viajes que necesitan complemento»: eso lo decide el borrador viaje por viaje.',
-    'Viajes con XML de Carta Porte generado alguna vez y timbres vigentes o en curso, leídos al abrir la pantalla; la lista muestra a lo más los 25 más recientes.',
-    'Abre cada viaje para revisar su borrador y emitir el timbre.',
-  ),
-  'timbrado.sin_timbre': V(
-    'Sin timbre', 'Viajes de la lista que todavía no tienen ningún intento de timbrado.',
-    'Cuenta los renglones de la lista sin timbre ni reserva.',
-    'Los mismos viajes de la cola, leídos al abrir la pantalla.',
-    'Abre el viaje, revisa el borrador y emite cuando esté listo.',
-  ),
-  'timbrado.timbrados': V(
-    'Timbrados', 'Viajes de la lista con un timbre vigente.',
-    'Cuenta los renglones con timbre vigente. Un timbre de prueba cuenta aquí pero lo dice en su renglón: no ampara nada.',
-    'Los mismos viajes de la cola, leídos al abrir la pantalla.',
-  ),
-  'timbrado.bloqueados': V(
-    'Bloqueados', 'Viajes con un intento de timbrado en curso o sin respuesta del PAC, bloqueados a propósito.',
-    'Cuenta los renglones con reserva viva. Mientras dura no se vuelve a timbrar ese viaje, para no duplicar un timbre.',
-    'Los mismos viajes de la cola, leídos al abrir la pantalla.',
-    'Si un renglón dice que el timbre quedó a medio registrar, avisa a soporte; no lo vuelvas a timbrar.',
-  ),
-  // ── cotizaciones ──
   // ── descarga_sat ──
   'descarga_sat.intro': V(
     'Descarga del buzón del SAT', 'Explica qué baja esta pantalla del buzón del SAT y qué se necesita para usarla.',
@@ -242,34 +110,6 @@ export const INFO_ADMIN = {
     'Comprobantes descargados de tu flota, contados en la base, sin ventana de fechas.',
     'Abre «los que ningún gasto reclama» y revisa si falta capturar un gasto.',
   ),
-  'descarga_sat.ignorados': V(
-    'Archivados a propósito', 'CFDI descargados que el motor archivó porque ya entraron por otro camino.',
-    'Cuenta los comprobantes descargados con estatus «ignorado». Los cinco grupos suman el total de bajados.',
-    'Comprobantes descargados de tu flota, contados en la base, sin ventana de fechas.',
-  ),
-  // ── facturacion ──
-  'facturacion.cartera': V(
-    'Lo que facturaste y lo que te deben', 'Cartera de las facturas que tu flota emitió, con lo cobrado y lo que falta por cobrar.',
-    'Suma solo las facturas vivas (emitidas o pagadas). Las borradores y las canceladas no cuentan como cobrables. El saldo se reparte en cubetas de antigüedad y por cliente.',
-    'Facturas emitidas de tu flota, sin ventana de fechas, fechadas contra un solo día de hoy en México. La tabla lista las 100 más atrasadas; las cifras son de todas.',
-    'Registra una factura emitida con el botón de arriba si aún no la capturaste.',
-  ),
-  'facturacion.facturado': V(
-    'Facturado a clientes', 'Total de las facturas emitidas vivas de tu flota.',
-    'Suma el total de las facturas emitidas o pagadas. No incluye borradores ni canceladas.',
-    'Facturas emitidas de tu flota, sin ventana de fechas.',
-  ),
-  'facturacion.por_cobrar': V(
-    'Por cobrar', 'Saldo vivo de las facturas emitidas con saldo pendiente.',
-    'Suma el saldo de las facturas vivas con saldo mayor a un centavo. No incluye borradores ni canceladas. Es la suma de las cubetas de antigüedad.',
-    'Facturas emitidas de tu flota, sin ventana de fechas.',
-    'Revisa la antigüedad de saldos y el corte por cliente para decidir a quién cobrar primero.',
-  ),
-  'facturacion.sin_factura': V(
-    'Viajes liquidados sin factura', 'Número de viajes liquidados que no tienen una factura viva.',
-    'Cuenta los viajes liquidados sin factura emitida o pagada que los ampare. La nota da el total de viajes liquidados.',
-    'Viajes liquidados y facturas de tu flota, sin ventana de fechas.',
-  ),
   // ── importador ──
   'importador.carga': V(
     'Carga desde Excel o CSV', 'Carga masiva en tres pasos: plantilla, revisión del archivo y confirmación.',
@@ -294,81 +134,6 @@ export const INFO_ADMIN = {
     'El archivo revisado, comparado con los datos de tu flota.',
     'Descarga el CSV de errores, corrige el archivo y revísalo de nuevo.',
   ),
-  // ── legal ──
-  'legal.responsable': V(
-    'Responsable de privacidad de tu flota', 'Datos de tu empresa que aparecen en el aviso de privacidad que reciben tus choferes.',
-    'No se calcula: guarda razón social, domicilio y contacto de privacidad. Si falta alguno, el aviso sale igual y dice qué falta.',
-    'Datos guardados de tu flota. Solo el dueño puede editarlos; otros roles ven un texto que lo indica.',
-    'Completa los tres datos y pulsa «Guardar datos del responsable».',
-  ),
-  'legal.documentos': V(
-    'Documentos vigentes', 'Versión vigente de los Términos y del Aviso de privacidad, y si ya los aceptaste.',
-    'No se calcula: compara las versiones que aceptó tu usuario contra las vigentes. Si ya aceptaste ambas, lo dice; si no, ofrece el botón de aceptación.',
-    'Registro de aceptaciones de tu flota. Solo el dueño puede aceptar. Si la lectura falla, la página lo dice y no afirma que no aceptaste.',
-    'Abre cada documento y, si eres el dueño, acepta las versiones vigentes.',
-  ),
-  'legal.mandato': V(
-    'Mandato de autofacturación', 'Texto del mandato y su estado: otorgado, retirado o aún sin otorgar.',
-    'No se calcula: muestra el texto vigente tal como está publicado, su versión y, si existe, la fecha en que se otorgó. Sin el mandato, Likida prepara las facturas pero no las emite.',
-    'Registro de aceptaciones de tu flota. Otorgarlo o retirarlo lo hace el dueño; en algunas cuentas el mandato no está disponible y la página lo indica.',
-    'Si eres el dueño y quieres que Likida emita en tu nombre, otórgalo con el botón.',
-  ),
-  // ── llaves_api ──
-  'llaves_api.emitir': V(
-    'Emitir una llave', 'Formulario para crear una llave de API de tu flota.',
-    'No se calcula: al emitir, la llave se muestra una sola vez y de ella solo se guarda un hash. La vigencia que elijas fija cuándo deja de valer; una llave sin caducidad vale hasta que se revoque.',
-    'Sesión del dueño de la flota: solo ese rol emite y revoca llaves. La lista de llaves de arriba sale de las llaves de tu flota.',
-    'Copia la llave al emitirla; después no se puede volver a ver. Revoca desde la lista las que ya no uses.',
-  ),
-  // ── mi_perfil ──
-  'mi_perfil.segundo_factor': V(
-    'Segundo factor', 'Código de una app de autenticación como segundo paso de seguridad de tu cuenta.',
-    'No se calcula: muestra si tienes un segundo factor activo y permite activarlo, verificar tu sesión con el código de 6 dígitos o quitarlo. Quitarlo exige el código.',
-    'Factores de autenticación de tu cuenta. Activarlo hace que las acciones sensibles exijan el código.',
-    'Activa el segundo factor y verifica tu sesión con el código de tu app.',
-  ),
-  'mi_perfil.sesiones': V(
-    'Sesiones activas', 'Cierre de todas tus sesiones en todos los dispositivos.',
-    'No se calcula: el botón cierra tu sesión en todos los dispositivos, incluida esta, y te manda a iniciar sesión de nuevo.',
-    'Tu cuenta de acceso; no muestra una lista de sesiones, solo el cierre global.',
-    'Úsalo si perdiste un teléfono o laptop donde quedaste conectado, o si sospechas que alguien entró.',
-  ),
-  'mi_perfil.clientes_mcp': V(
-    'Clientes MCP conectados', 'Clientes externos con acceso de solo lectura a los datos de tu flota en tu nombre.',
-    'No se calcula: lista los clientes conectados con tu usuario. El nombre lo declaró quien registró el cliente. Cortar el acceso corta todos los que tengas, no uno.',
-    'Conexiones MCP de tu usuario en tu flota. Si la lectura falla, la página lo dice y no afirma que no tengas ninguna.',
-    'Corta los accesos si no reconoces alguno; no hay deshacer.',
-  ),
-  // ── politicas ──
-  'politicas.topes': V(
-    'Topes por concepto', 'Tope por comprobante y exigencia de CFDI para cada concepto de gasto.',
-    'No se calcula: son las reglas que el motor usa al cuadrar cada viaje. Vacío es sin tope; un 0 es tope de cero y el concepto deja de permitirse. El motor los trata distinto.',
-    'Política de tu flota. Si no ha guardado la suya, usa la política base y la etiqueta lo dice. Solo un rol que puede administrar edita; los demás ven la tabla.',
-    'Ajusta los topes y pulsa «Guardar política»; el motor los aplica desde el siguiente cuadre.',
-  ),
-  'politicas.reglas_ruta': V(
-    'Reglas por ruta', 'Topes que aplican a una ruta concreta, de solo lectura.',
-    'No se calcula: lista los topes por concepto y ruta tal como están guardados. Al guardar la política por concepto se conservan intactos; aquí no se editan.',
-    'Política de tu flota, solo las reglas que traen ruta. La sección aparece únicamente si existen.',
-  ),
-  'politicas.topes_fiscales': V(
-    'Topes fiscales que aplica el motor', 'Valores fiscales de la configuración que el motor usa al revisar gastos.',
-    'No se calcula: muestra los valores de la configuración de tu flota (tope diario de alimentación, tope de efectivo, factor de peaje y umbral de desviación de consumo). No se editan desde aquí.',
-    'Configuración de tu flota leída al abrir la página.',
-  ),
-  // ── proximamente ──
-  'proximamente.que_hara': V(
-    'Qué hará por tu operación', 'Lista fija de lo que hará un módulo que aún no está activo en tu cuenta.',
-    'No se calcula: es texto fijo del módulo. Esta pantalla no consulta datos de tu flota ni envía mensajes.',
-    'Descripción del módulo incluida en la aplicación; no depende de tu cuenta ni de tu rol.',
-  ),
-  // ── reglas ──
-  'reglas.vigilancia': V(
-    'Lo que sé vigilar hoy', 'Tipos de vigilancia que Likida puede declarar para tu rol, cada uno con un ejemplo.',
-    'No se calcula: lista las plantillas de vigilancia disponibles para tu rol, con su título y un ejemplo de frase. Lo que no está aquí, Likida no lo vigila.',
-    'Catálogo de vigilancias del producto, filtrado por tu rol.',
-    'Escribe una vigilancia con una frase parecida a los ejemplos.',
-  ),
   // ── soporte ──
   'soporte.abiertos': V(
     'Abiertos', 'Tickets de soporte de tu flota que no están resueltos ni cerrados.',
@@ -376,56 +141,10 @@ export const INFO_ADMIN = {
     'Todos los tickets de soporte de tu flota, sin ventana de fechas, leídos al abrir la página.',
     'Abre el asunto de un ticket para ver la conversación con Likida.',
   ),
-  'soporte.sla_vencido': V(
-    'SLA vencido', 'Tickets abiertos cuyo plazo de atención ya pasó.',
-    'Cuenta los tickets abiertos con fecha de vencimiento anterior al momento de abrir la página.',
-    'Tickets de soporte de tu flota. El plazo es el que quedó pactado al abrir cada ticket.',
-    'Abre el ticket y escribe en la conversación para dar seguimiento.',
-  ),
-  'soporte.sin_sla': V(
-    'Sin SLA pactado', 'Tickets abiertos que no tienen plazo de atención.',
-    'Cuenta los tickets abiertos sin fecha de vencimiento. No están vencidos: nadie les puso plazo.',
-    'Tickets de soporte de tu flota, sin ventana de fechas.',
-  ),
   // ── suscripcion ──
-  'suscripcion.como_pagar': V(
-    'Cómo pagar tu mensualidad', 'Datos para pagar por transferencia la factura de tu mensualidad que está pendiente.',
-    'No se calcula: muestra beneficiario, banco, CLABE, monto y referencia de la factura pendiente. Si los datos bancarios o la referencia no están configurados, no muestra datos a medias.',
-    'Factura pendiente de tu flota y datos bancarios configurados por Likida. La factura pasa a pagada cuando Likida ve el depósito en el estado de cuenta.',
-    'Transfiere con la referencia exacta que se muestra.',
-  ),
   'suscripcion.plan': V(
     'Tu plan', 'Plan contratado, mensualidad, fecha de inicio y próximo corte.',
     'No se calcula: son los datos guardados de tu suscripción. Sin precio configurado o sin fecha de corte, lo dice en lugar de mostrar 0.',
     'Suscripción de tu flota leída al abrir la página. Si la lectura falla, la página lo dice y no afirma que no tengas una.',
-  ),
-  'suscripcion.uso': V(
-    'Lo que llevas este mes', 'Viajes creados en el mes y operadores activos, contra los límites de tu plan.',
-    'Cuenta los viajes creados desde el primer día del mes en México y los operadores activos de tu flota. Un límite vacío significa sin límite, no cero.',
-    'Viajes y operadores de tu flota al abrir la página; los límites son los de tu plan. Pasarse del límite no apaga nada.',
-  ),
-  'suscripcion.datos_factura': V(
-    'Datos para tu factura', 'Datos fiscales con los que se emite el CFDI de cada mensualidad.',
-    'No se calcula: guarda RFC, razón social, código postal, régimen, uso del CFDI, correo y domicilio fiscal. El RFC se valida al guardar. «Completos» o «Faltan» refleja si ya se puede facturar.',
-    'Datos fiscales de tu flota. Solo el dueño los captura; otros roles ven un aviso.',
-    'Cópialos tal cual de tu Constancia de Situación Fiscal y guarda.',
-  ),
-  'suscripcion.planes': V(
-    'Planes', 'Planes disponibles con sus límites y el botón para contratar o cambiar.',
-    'No se calcula: lista los planes y marca el actual. Sin cobro en línea conectado no hay botón de pago y la página lo dice. Contratar o cambiar de plan exige ser el dueño y tener los datos fiscales completos.',
-    'Planes configurados por Likida y la suscripción de tu flota.',
-    'Captura tus datos fiscales y elige el plan.',
-  ),
-  'suscripcion.facturas': V(
-    'Tus facturas de Likida', 'Facturas de tu mensualidad con periodo, monto, estado de pago y CFDI.',
-    'No se calcula: lista las facturas con su estado. Una factura pagada sin UUID se marca «Sin timbrar»: el dinero entró pero aún no hay CFDI.',
-    'Las 12 facturas más recientes de tu flota; si hay más, la página lo avisa.',
-  ),
-  // ── usuarios ──
-  'usuarios.equipo': V(
-    'Tu equipo', 'Las cuentas con acceso al panel de tu flota, con su rol y WhatsApp.',
-    'No se calcula: lista cada cuenta con su nombre, su rol, lo que ese rol puede hacer y su teléfono. Las cuentas dadas de baja siguen visibles, tachadas.',
-    'Cuentas de tu flota leídas al abrir la página. Solo el dueño puede invitar, cambiar roles o dar de baja; otros roles ven la lista sin acciones.',
-    'Si eres el dueño, invita a alguien o ajusta su rol desde la fila.',
   ),
 } as const satisfies Record<string, InfoTexto>;

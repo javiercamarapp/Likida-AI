@@ -19,11 +19,10 @@ export function cargarInfoEn(): Promise<MapaInfo> {
     import('./info-textos/en/catalogo'),
     import('./info-textos/en/administracion'),
     import('./info-textos/en/agentes'),
-    import('./info-textos/en/agentes_cpv'),
     import('./info-textos/en/liquidacion'),
     import('./info-textos/en/operacion'),
-  ]).then(([cat, adm, ag, cpv, liq, op]) => {
-    cacheEn = { ...cat.INFO_CATALOGO_EN, ...adm.INFO_ADMIN_EN, ...ag.INFO_AGENTES_EN, ...cpv.INFO_AGENTES_CPV_EN, ...liq.INFO_LIQUIDACION_EN, ...op.INFO_OPERACION_EN };
+  ]).then(([cat, adm, ag, liq, op]) => {
+    cacheEn = { ...cat.INFO_CATALOGO_EN, ...adm.INFO_ADMIN_EN, ...ag.INFO_AGENTES_EN, ...liq.INFO_LIQUIDACION_EN, ...op.INFO_OPERACION_EN };
     return cacheEn;
   }).catch((e: unknown) => { promesaEn = null; throw e; });
   return promesaEn;

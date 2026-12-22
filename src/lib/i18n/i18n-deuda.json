@@ -151,7 +151,6 @@
   "src/app/ui-v2/graficas/partes.tsx": 2,
   "src/app/ui-v2/info-catalogo.ts": 80,
   "src/app/ui-v2/info-textos/administracion.ts": 393,
-  "src/app/ui-v2/info-textos/agentes_cpv.ts": 30,
   "src/app/ui-v2/info-textos/agentes.ts": 430,
   "src/app/ui-v2/info-textos/constructores.ts": 2,
   "src/app/ui-v2/info-textos/liquidacion.ts": 238,

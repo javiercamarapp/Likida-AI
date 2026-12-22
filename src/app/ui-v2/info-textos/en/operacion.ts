@@ -54,51 +54,7 @@ export const INFO_OPERACION_EN: Record<keyof typeof INFO_OPERACION, InfoTexto> =
     'Your fleet’s trips table, read when the screen opens; no date filter. With no data “—” is shown, not zero.',
     'Use the “Escalated” filter in the log to see which ones they are; follow-up and the notice to the driver are done in Dispatch.',
   ),
-  'viajes.importar': V(
-    'Import trips',
-    'Loads trips into your log from a CSV or Excel exported from your TMS.',
-    'It is not calculated: it reads the file’s rows, creates the trips it can match to a driver, unit and customer, and tells you which ones it skipped and why.',
-    'Your CSV or Excel file. Only those who can create trips see it. Money columns are read only if your role sees money. Importing sends no WhatsApp to anyone.',
-    'Choose the file and review the summary: the skipped folios indicate which driver, unit or customer still needs to be registered.',
-  ),
   // ── drivers ──
-  'operadores.ficha_datos': V(
-    'Data', 'Who the driver is and how to reach them.',
-    'It calculates nothing: it shows the employee number, the type their latest log came with, their email, their WhatsApp, when they were added and whether they are still active.',
-    'Your fleet’s driver registry.',
-    'Use Edit data to fix anything that is wrong.',
-  ),
-  'operadores.ficha_perfil': V(
-    'Calculated profile', 'How this driver’s payments look over time.',
-    'Over all their logs: how many, the first and the latest, the average, lowest and highest net, how many per month, the most repeated items, the units they drove and how many were held or flagged as unusual.',
-    'All the driver’s logs in your fleet. Amounts are only visible to those with access to money.',
-  ),
-  'operadores.ficha_historial': V(
-    'Log history', 'All the driver’s logs, newest first.',
-    'One row per log with its date, period, net and status (sent, held, released, discarded or pending). It pages 20 at a time.',
-    'Logs from your fleet. The net and the Excel are only visible to those with access to money.',
-    'Open a log to see its detail or download its Excel.',
-  ),
-  'operadores.activos': V(
-    'Active drivers',
-    'Drivers in your fleet marked as active.',
-    'Counts the drivers with active status across your whole fleet, not just those on the page you see. The note below gives the total, including those who have left.',
-    'Your fleet’s driver roster, read when the screen opens. If it could not be counted, you see “—”, not zero.',
-  ),
-  'operadores.sin_telefono': V(
-    'Drivers without a phone number',
-    'Active drivers whose phone number is empty.',
-    'Counts the active drivers with an empty phone field, across your whole fleet. It is the WhatsApp number from which the driver writes to Likida.',
-    'Your fleet’s driver roster, read when the screen opens. With no data “—” is shown, not zero.',
-    'Enter the driver’s phone number in The log; without it the agents cannot write to them.',
-  ),
-  'operadores.licencias_vencidas': V(
-    'Expired licenses',
-    'Active drivers whose license expiration date has already passed.',
-    'Counts the active drivers with a license expiration date earlier than today. A driver with no date entered is not counted: “no date” does not mean valid.',
-    'Your fleet’s driver roster, compared against today’s date in Mexico when the screen opens. With no data “—” is shown, not zero.',
-    'Update the driver’s license date in The log when they renew it.',
-  ),
   'operadores.licencias_por_vencer': V(
     'Licenses about to expire',
     'Active drivers whose license expires within the notice period.',
@@ -106,55 +62,7 @@ export const INFO_OPERACION_EN: Record<keyof typeof INFO_OPERACION, InfoTexto> =
     'Your fleet’s driver roster, compared against today’s date in Mexico when the screen opens. With no data “—” is shown, not zero.',
     'Let the driver know and update their license date in The log when they renew it.',
   ),
-  'operadores.alta': V(
-    'Register a driver',
-    'Form to add a driver to your roster, one at a time.',
-    'It is not calculated: what you enter is saved as a driver of your fleet.',
-    'Only roles that can edit the operations catalog see it. A manager with an assigned yard registers within their yard.',
-    'Enter the WhatsApp number the driver uses to write to Likida; with any other number the bot does not recognize them.',
-  ),
-  'operadores.registro': V(
-    'Driver log',
-    'The list of your fleet’s drivers, active ones first.',
-    'It is not calculated: it is the list as saved, with active drivers first and then sorted by name. Search by name, phone or employee number. The Trips column counts that driver’s trips.',
-    'Your fleet’s driver roster, one page at a time, read when the screen opens. Editing depends on your role and your yard.',
-  ),
-  // ── whatsapp ──
-  'whatsapp.cartel': V(
-    'Likida WhatsApp number',
-    'The number, link and QR your drivers use to write to Likida.',
-    'It is not calculated: the number comes from Likida’s configuration; the link and QR are built from that number and your fleet’s name.',
-    'Likida’s configuration and your fleet’s name, read when the screen opens. If the number is a test number, the screen flags it and you should not hand it out.',
-    'Share the link or the QR, or print the poster with the buttons below.',
-  ),
-  'whatsapp.flujo': V(
-    'What happens with each driver',
-    'The steps a driver goes through from the moment you register them until they receive their settlement.',
-    'It is not calculated: it is fixed screen text describing the driver’s journey; it does not change with your data.',
-    'Screen text. It does not measure how many drivers are at each step.',
-  ),
-  'whatsapp.avance': V(
-    'Progress with your drivers',
-    'How many active drivers you have and how many are waiting for a WhatsApp invitation.',
-    'Counts your fleet’s active drivers and the active ones with no invitation sent and no send failure. If it could not be counted, the screen says so, it does not put zero.',
-    'Your fleet’s driver roster, read when the screen opens.',
-    'Invite the pending ones from Drivers.',
-  ),
-  // ── orphans ──
-  'huerfanos.bandeja': V(
-    'Receipts without a trip',
-    'Photos and receipts that arrived without a trip to attach to and are still unresolved.',
-    'It is not calculated: it is the list of loose, unresolved receipts, oldest first. The list has a cap; if there are more receipts, the title says “N of M”.',
-    'Your fleet’s loose receipts, read when the screen opens. The reason (“Arrived with no open trip”, “Arrived after settlement” or “The photo could not be fully read”) is recorded with each one. The photo is not shown, only the extracted data; with no legible amount, zero is not drawn.',
-    'Attach each receipt to an open or in-reconciliation trip, or discard it, in the Resolve column.',
-  ),
   // ── yards ──
-  'patios.crear': V(
-    'Create a yard',
-    'Form to register a yard (terminal) of your fleet.',
-    'It is not calculated: what you enter is saved as a yard of your fleet.',
-    'Only roles that manage the fleet (owner and support) see it.',
-  ),
   'patios.lista': V(
     'Your yards',
     'Your fleet’s yards with how many drivers, units and traffic managers each one has.',
@@ -169,7 +77,6 @@ export const INFO_OPERACION_EN: Record<keyof typeof INFO_OPERACION, InfoTexto> =
     'Your fleet’s users with the manager role, read when the screen opens. Only roles that manage the fleet see it.',
     'Assign or change each manager’s yard here; to add managers, invite them from Users.',
   ),
-  // ── agreements ──
   // ── control desk (assistance) ──
   'asistencia.abiertas': V(
     'Open',
@@ -207,13 +114,6 @@ export const INFO_OPERACION_EN: Record<keyof typeof INFO_OPERACION, InfoTexto> =
     'Your fleet’s emergency directory, entered by hand and read when the screen opens. The agent only uses phone numbers from here.',
     'Add the providers on your routes and mark them “Verified” only when someone has called and they answered.',
   ),
-  'emergencias.sin_confirmar': V(
-    'Unconfirmed',
-    'Providers on file that nobody has verified with a phone call.',
-    'Counts the providers without a verification mark. Entering a phone number is not verifying it.',
-    'Your fleet’s emergency directory, read when the screen opens. With no providers it shows 0 because there is nothing to confirm.',
-    'Call the provider and press “Verified ✓” only if they answered.',
-  ),
   'emergencias.contactos': V(
     'Contacts',
     'Emergency contacts entered for your fleet’s drivers.',
@@ -250,177 +150,7 @@ export const INFO_OPERACION_EN: Record<keyof typeof INFO_OPERACION, InfoTexto> =
     'Your fleet’s active units, read when the screen opens. With no data “—” is shown, not zero.',
     'Enter the dates in “Edit unit” or load the fleet from Excel with the expiration columns.',
   ),
-  // ── dispatch (the six board figures are reused on the manager’s Home operations board) ──
-  // ── map ──
-  // ── workday ──
-  'jornada.alcance': V(
-    'What this log is',
-    'The workday log of art. 132 fr. XXXIV of the LFT (Mexico’s Federal Labor Law) and what it is not.',
-    'It is not calculated: these are the screen’s fixed notices. They clarify that it is not the hours-of-service log of art. 83, that it measures the workday and not driving time, and that Likida warns of excesses without ruling on legal compliance.',
-    'Screen text; it does not change with your data.',
-    'To rule on whether your fleet complies, consult your lawyer or your accountant.',
-  ),
-  'jornada.sin_registro': V(
-    'Workdays with no declared record',
-    'Driver days in the period in which nobody reported a single mark.',
-    'Counts the workday records in the table that have no live mark (neither start nor end). A day with no marks is not zero hours: it is a gap.',
-    'The workday records (driver and day) of the period and the driver you chose above; if the read comes back truncated, it only counts what is visible. If it could not be read, you see “—”, not zero.',
-    'Ask the driver to declare their workday over WhatsApp, or enter the marks when opening the day.',
-  ),
-  'jornada.posible_exceso': V(
-    'Possible excess',
-    'Driver days in the period in which the workday exceeds a limit the law allows citing.',
-    'Counts the records in the table whose reading is “excess”: some workday signal exceeds a citable limit. It is a warning, not a ruling.',
-    'The workday records (driver and day) of the period and the driver you chose above; if the read comes back truncated, it only counts what is visible. If it could not be read, you see “—”, not zero.',
-    'Open the day in the table to see the signal and its legal basis, and correct or enter the marks if there is an error.',
-  ),
-  'jornada.dato_insuficiente': V(
-    'Insufficient data',
-    'Driver days in the period in which the marks are not enough to reach a conclusion.',
-    'Counts the records in the table whose reading is “insufficient data”: a mark is missing, or the start or the end was derived from the GPS or from a trip milestone and that only bounds the workday from below.',
-    'The workday records (driver and day) of the period and the driver you chose above; if the read comes back truncated, it only counts what is visible. If it could not be read, you see “—”, not zero.',
-    'Ask the driver to declare their hours, or enter them when opening the day.',
-  ),
-  'jornada.sin_conformidad': V(
-    'No confirmation',
-    'Driver days in the period that the driver has not yet confirmed.',
-    'Counts the records in the table that have no driver confirmation date.',
-    'The workday records (driver and day) of the period and the driver you chose above; if the read comes back truncated, it only counts what is visible. If it could not be read, you see “—”, not zero.',
-  ),
-  'jornada.registro': V(
-    'Workday log for the period',
-    'One row per driver and day of the period, with start, end, rest, total and reading.',
-    'Each time is shown with its source (declared by the driver, the GPS, a trip milestone or entered by the controller). The reading classifies the day; a day with no marks is stated in words, not as zero hours.',
-    'Your fleet’s workday records between the dates you choose, and for the driver you choose. If the period has more records than fit, the screen states it and what you see is not the whole period. The button downloads the same period as CSV.',
-    'Shorten the date range if the read comes back truncated; open a day to correct marks or close it, depending on your role and your yard.',
-  ),
-  'jornada.semana': V(
-    'Full week against the limit',
-    'Each driver’s weekly workday, Monday to Sunday, against the year’s limit.',
-    'Only evaluates whole weeks that fit in the range. If some day could not be measured, the week is not concluded as “no signal”: it says which days are missing and that they are not zero hours; if the sum already exceeds the limit, it does flag an excess.',
-    'Workday records for the range you choose, against the annual table of the May 1, 2026 decree and your fleet’s thresholds. If the read came back truncated, no week is evaluated.',
-    'Widen the date range if no full week appears.',
-  ),
-  'jornada.umbrales': V(
-    'Your fleet’s thresholds',
-    'Your fleet’s own limits, stricter than those of the law, if you declared them.',
-    'It is not calculated: it saves what you declare. An empty field means not declared, not zero. Likida evaluates the law’s limits with or without your thresholds.',
-    'Your fleet’s policy. Only those who can declare it see the form.',
-  ),
-  'jornada.alerta_tope': V(
-    'Workday limit alert',
-    'Notice to the manager and the driver when a workday in progress approaches the limit or exceeds it.',
-    'It is not calculated here: it shows the configuration (on or off, limit and warning and critical percentages) and the alerts already issued for the workdays in the table. It only counts what is recorded: with no start time it does not warn.',
-    'Your fleet’s alert settings and issued alerts, read when the screen opens. If it could not be read, the screen says so and does not put “none”. Only those who manage the fleet configure it.',
-    'Turn on and adjust the alert in this section’s form.',
-  ),
-  // ── customers ──
-  // ── profitability ──
-  // ── live trips ──
-  // ── settlement detail (/dashboard/[id]; only roles that see money) ──
-  'liquidacion_detalle.anticipo': V(
-    'Advance',
-    'What was given to the driver before the trip.',
-    'It is not calculated here: it is the advance saved in the settlement when the trip was closed.',
-    'This trip’s settlement. Only roles that see money see it.',
-  ),
-  'liquidacion_detalle.comprobado': V(
-    'Verified',
-    'Total of the trip’s receipts that the reconciliation engine accepted.',
-    'It is the verified total saved when the settlement was closed. If the lines below add up to it, the note says how many valid receipts there are; if not, it warns that it is the persisted total. Duplicates and invalid amounts do not add.',
-    'This trip’s settlement, as it was closed. Only roles that see money see it.',
-  ),
-  'liquidacion_detalle.diferencia': V(
-    'Difference',
-    'Advance minus the trip’s verified amount.',
-    'Subtracts the verified total from the advance. If positive it is a surplus in the company’s favor; if negative it is a shortfall in the driver’s favor; at zero it says “Balances exactly”. The figure is shown without a sign and the direction is in the note.',
-    'This trip’s settlement, as it was closed. Only roles that see money see it.',
-  ),
-  'liquidacion_detalle.sin_cfdi': V(
-    'No CFDI',
-    'Amount of the receipts that required an invoice and do not carry one.',
-    'Adds up the amount of the receipts with the “no CFDI” difference detected by the engine. If a difference cannot be matched to its receipt, the figure stays at “—” and the note says so.',
-    'This settlement’s differences and receipts, as it was closed.',
-    'Ask the driver or the supplier for the invoice for the lines marked “No CFDI” in Receipts.',
-  ),
-  'liquidacion_detalle.sobre_tope': V(
-    'Over the cap',
-    'Excess of expenses that go over your fleet’s policy or a tax cap.',
-    'Adds up the excess amount of the differences of type over policy, per diem exceeding the tax cap, cash over its limit and cash over the cap. The note says in how many receipts it occurs.',
-    'Differences detected by the engine when this settlement was closed, with the policy and caps in force at the time.',
-    'Review the lines marked “Over the cap” in Receipts.',
-  ),
-  'liquidacion_detalle.acreditable': V(
-    'Creditable and recoverable',
-    'Diesel in liters, IEPS, creditable VAT and 50% toll that the engine found in this settlement.',
-    'It is not calculated on screen: it shows the values the engine saved when the trip was closed. Diesel is in liters, not pesos. The 50% toll is subject to eligibility that the engine does not verify. Below, the split of what is deductible is an estimate with the information entered, and the final determination is up to your accountant.',
-    'This trip’s settlement, as it was closed. Only roles that see money see it.',
-    'Check what is deductible with your accountant before crediting.',
-  ),
-  'liquidacion_detalle.diferencias': V(
-    'Differences detected',
-    'What the reconciliation engine found in this settlement’s receipts, in words.',
-    'It is not calculated on screen: it lists each difference the engine saved when the settlement was closed, with its note and amount. The number next to the title is how many there are.',
-    'This settlement’s differences, as they were closed.',
-  ),
-  'liquidacion_detalle.linea_tiempo': V(
-    'Trip timeline',
-    'The trip’s milestones with the time they were recorded.',
-    'It is not calculated: it shows when the driver was notified, when they accepted, their arrival, unloading or return notices, the receipt of receipts over WhatsApp and the closing. A milestone with no timestamp is not estimated.',
-    'Records of the trip and its receipts, in Mexico time.',
-  ),
-  'liquidacion_detalle.comprobantes': V(
-    'Trip receipts',
-    'The lines that back the verified total, with their folio, date, payment method and status.',
-    'The lines are the same ones the PDF prints; duplicates and invalid amounts are left out and explained in the differences. The footer adds up the verified total, or the sum of the lines if the settlement could not be rebuilt. The ticket photo is archived but not shown.',
-    'This settlement’s receipts, as they were entered and closed.',
-  ),
-  'liquidacion_detalle.reabrir': V(
-    'Reopen this trip',
-    'Reopens the trip to accept receipts over WhatsApp; deletes the current settlement and its PDF.',
-    'It is not calculated: on confirming, it deletes the settlement and its PDF and a new one is generated when the trip is closed again.',
-    'Only appears on settled trips and to roles that manage the fleet. If you already handed the paper to the driver or your accountant, it will stop matching the system.',
-    'Tick the confirmation box and use “Reopen trip” only if it truly must be corrected.',
-  ),
   // ── home (spend and savings strip on the owner’s Home) ──
-  'inicio.gasto_total': V(
-    'Total spend',
-    'Sum of your fleet’s expenses dated within the window shown by the label.',
-    'Adds up the amount of the expenses recorded with a date within the window: the last 7 days, the last 30 days or the full history, depending on what you choose with the arrows. The change compares against the previous window of the same size; the full history has no comparison.',
-    'Your fleet’s expenses by their date, up to today in Mexico, read when the screen opens.',
-  ),
-  'inicio.costo_por_viaje': V(
-    'Cost per trip',
-    'The window’s spend divided by the trips that started in that same window.',
-    'Divides the sum of expenses dated within the window by the trips whose start date falls in it. With no trips in the window there is no division and you see “No data”, not zero.',
-    'Your fleet’s expenses and trips, up to today in Mexico, read when the screen opens. Expenses and trips are placed by their own date, so the quotient mixes both.',
-  ),
-  'inicio.total_viajes': V(
-    'Total trips',
-    'Trips that started within the window shown by the label.',
-    'Counts the trips whose start date falls within the chosen window; the change compares against the previous window of the same size.',
-    'Your fleet’s trips by their start date, up to today in Mexico, read when the screen opens.',
-  ),
-  'inicio.liquidado': V(
-    'Settled',
-    'Sum of what was verified in the settlements created within the window, excluding rejected ones.',
-    'Adds up the verified total of the non-rejected settlements created within the window, by Mexico day; the change compares against the previous window.',
-    'Your fleet’s settlements, up to today in Mexico, read when the screen opens.',
-  ),
-  'inicio.ahorro_generado': V(
-    'To recover',
-    'Amount of the fiscal period’s spend that the tax engine marks as recoverable.',
-    'Adds up the amount of the fiscal period’s receipts whose dominant cause of loss the engine classifies as recoverable by asking for the invoice. It does not add what is already lost or what remains at risk. It is an amount to recover, not a saving already collected.',
-    'Your fleet’s tax expenses in the period indicated by the label, read when the screen opens. If the read fails or there is no tax configuration, you see “No data”, not zero.',
-    'The breakdown by cause is in “Your tax engine” further down on the Home.',
-  ),
-  'convenios.importar': V(
-    'Import agreements',
-    'Loads agreements and instructions from a CSV or Excel, one row per instruction.',
-    'It is not calculated: it reads the file’s rows. It is all or nothing: if one row fails none is imported and it tells you which to fix. Re-uploading the same file updates by customer and agreement without duplicating, and removes the instructions it no longer carries.',
-    'Your CSV or Excel file. The customer must exist in Customers and the sites in the sites catalog; nothing is made up. The rate columns are only read with finance permission. Only those who can edit agreements see it.',
-    'If you see the “Download the template” link, use it to see the columns.',
-  ),
   'despacho.viajes_activos': V(
     'Active trips',
     'Trips in your fleet that are still in progress today.',
@@ -446,12 +176,6 @@ export const INFO_OPERACION_EN: Record<keyof typeof INFO_OPERACION, InfoTexto> =
     'Incidents in your fleet that are not yet resolved.',
     'Counts the incidents whose status is other than “resolved”, with no date limit.',
     'Your fleet’s incidents table, read when the screen opens.',
-  ),
-  'despacho.alta_operador': V(
-    'Quick driver registration',
-    'Minimal form to register a driver with their name and WhatsApp number.',
-    'It is not calculated: what you enter is saved as a driver of your fleet. According to the screen, the server takes care of the 52 country code and of duplicates.',
-    'Your fleet’s driver roster. Full details are edited in Drivers.',
   ),
   'viajes_en_vivo.tareas': V(
     'Assistant tasks',
