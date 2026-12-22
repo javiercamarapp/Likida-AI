@@ -15,5 +15,4 @@ export const BASE_SIN_TRAZO: Record<string, number> = {
   'app/dashboard/menu-adjuntar.tsx': 3,
   'app/dashboard/puesta-en-marcha/vista.tsx': 6,
   'app/ui-v2/movimiento/tour/globo.tsx': 1,
-  'app/ui-v2/movimiento/tour/lanzador.tsx': 2,
 };

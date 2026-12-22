@@ -72,6 +72,5 @@ export const onboarding: Record<keyof typeof onboardingEs, string> = {
   'ui.pista.anuncio': 'Hint: {titulo}. {texto}',
   'ui.pista.desde': 'Opens from {desde}',
   'ui.pista.entendido': 'Got it',
-  'ui.lanzador.ver': 'View tour',
   'ui.lanzador.reanudar': 'Resume tour (step {n} of {total})',
 };

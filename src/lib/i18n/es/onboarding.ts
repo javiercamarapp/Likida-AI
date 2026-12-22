@@ -77,6 +77,5 @@ export const onboarding = {
   'ui.pista.anuncio': 'Pista: {titulo}. {texto}',
   'ui.pista.desde': 'Se abre desde {desde}',
   'ui.pista.entendido': 'Entendido',
-  'ui.lanzador.ver': 'Ver recorrido',
   'ui.lanzador.reanudar': 'Reanudar recorrido (paso {n} de {total})',
 } as const;

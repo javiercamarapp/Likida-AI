@@ -102,7 +102,7 @@ describe('recorrido completo con anfitrión falso (patrón para cada tour de A/C
 
 describe('contrato de código del motor', () => {
   const dir = join(__dirname);
-  const archivos = ['tipos.ts', 'controlador.ts', 'persistencia.ts', 'geometria.ts', 'validar.ts', 'globo.tsx', 'capa.tsx', 'proveedor.tsx', 'lanzador.tsx', 'anfitrion-dom.ts'];
+  const archivos = ['tipos.ts', 'controlador.ts', 'persistencia.ts', 'geometria.ts', 'validar.ts', 'globo.tsx', 'capa.tsx', 'proveedor.tsx', 'anfitrion-dom.ts'];
   it('sin librerías nuevas (solo react, next, lucide y código propio)', () => {
     for (const a of archivos) {
       const src = readFileSync(join(dir, a), 'utf8');

@@ -1,56 +1,66 @@
-/* Puesta en marcha como el flujo /setup de Rovaq: aviso, barra de avance «N de M» y TODAS las tarjetas de paso completas, apiladas en una sola columna
-   de ~880 px alineada a la izquierda (el marco ya pone el relleno). El paso que le toca a la persona lleva borde de tinta; no hay lista lateral ni detalle aparte. */
-.rv-pem.rv-pem.rv-pem { max-width: none; margin: 0; padding: 0; gap: 12px; }
-.rv-pem .rv-pem__cuerpo { display: flex; flex-direction: column; gap: 12px; max-width: 780px; width: 100%; }
-.rv-pem .rv-pem__avance { padding: 0; border: 0; background: transparent; display: flex; gap: 12px; align-items: center; }
-.rv-pem .rv-pem__avance-num { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 0; }
-.rv-pem .rv-pem__avance-txt { margin: 0; font-size: 12px; }
-.rv-pem .rv-pem__avance > div { display: flex; align-items: baseline; gap: 8px; }
+/* Puesta en marcha: barra de avance «N de M» y las tarjetas de paso completas en UNA columna de 780 px. El paso que le toca a la persona
+   lleva borde de tinta; el color queda para los estados. */
+.rv-pem { display: flex; flex-direction: column; gap: 12px; max-width: 780px; color: var(--ink); }
+.rv-pem--listo { margin-top: var(--gap); }
+.rv-pem__cuerpo { display: flex; flex-direction: column; gap: 12px; }
+.rv-pem__avance { display: flex; align-items: center; gap: 12px; }
+.rv-pem__avance > div { display: flex; align-items: baseline; gap: 8px; }
+.rv-pem__avance-num { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.rv-pem__avance-txt { font-size: 13px; color: var(--muted); }
 .rv-pem__barra { flex: none; width: 160px; height: 6px; appearance: none; border: 0; border-radius: 999px; background: var(--line); overflow: hidden; }
 .rv-pem__barra::-webkit-progress-bar { background: var(--line); border-radius: 999px; }
 .rv-pem__barra::-webkit-progress-value { background: var(--ink); border-radius: 999px; }
 .rv-pem__barra::-moz-progress-bar { background: var(--ink); border-radius: 999px; }
-.rv-pem .rv-pem__pasos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.rv-pem .rv-pem__tarjeta { margin: 0; }
-.rv-pem .rv-pem__tarjeta .rv-pem__paso { padding: 14px 16px; gap: 10px; }
-.rv-pem .rv-pem__tarjeta[data-activo] .rv-pem__paso { border-color: var(--ink); }
-/* Cabecera compacta: rótulo + título a la izquierda, estado a la derecha; el resumen debajo. */
-.rv-pem .rv-pem__paso-cab { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: center; }
-.rv-pem .rv-pem__paso-rotulo { grid-column: 1; }
-.rv-pem .rv-pem__paso-titulo { grid-column: 1; font-size: 15px; line-height: 1.3; }
-.rv-pem .rv-pem__paso-resumen { grid-column: 1 / -1; font-size: 13px; max-width: none; }
-.rv-pem .rv-pem__paso-estado { grid-column: 2; grid-row: 1 / span 2; margin: 0; justify-content: flex-end; }
-.rv-pem .rv-pem__sub-item { padding: 10px 14px; }
-.rv-pem .rv-pem__despues { background: transparent; border: 0; padding: 0; }
-.rv-pem .rv-pem__despues > summary { padding-left: 0; }
-.rv-pem .rv-pem__despues[open] > summary { margin-bottom: 4px; }
-/* «Sin comprobar» y el rótulo del paso con la tipografía de la interfaz, no monoespaciada. */
-.rv-pem .rv-pem__evidencia-sello, .rv-pem .rv-pem__paso-rotulo { font-family: inherit; text-transform: none; letter-spacing: 0; }
+.rv-pem__pasos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.rv-pem__paso { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; }
+.rv-pem__tarjeta[data-activo] .rv-pem__paso { border-color: var(--ink); }
+.rv-pem__paso-cab { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; }
+.rv-pem__paso-rotulo { grid-column: 1; font-size: 12px; color: var(--muted); }
+.rv-pem__paso-titulo { grid-column: 1; font-size: 16px; line-height: 1.3; font-weight: 650; }
+.rv-pem__paso-resumen { grid-column: 1 / -1; font-size: 14px; color: var(--ink2); }
+.rv-pem__paso-estado { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.rv-pem__falta { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--ink2); }
+.rv-pem__evidencia { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-s); font-size: 13px; line-height: 1.45; color: var(--ink2); }
+.rv-pem__evidencia[data-tipo="declarado"] { border-style: dashed; }
+.rv-pem__evidencia-sello { margin-right: 8px; font-size: 12px; font-weight: 650; color: var(--muted); }
+.rv-pem__sub { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-s); }
+.rv-pem__sub-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; }
+.rv-pem__sub-item + .rv-pem__sub-item { border-top: 1px solid var(--line); }
+.rv-pem__sub-item > .badge { flex: none; }
+.rv-pem__sub-titulo { font-size: 14px; font-weight: 650; }
+.rv-pem__sub-detalle { margin-top: 2px; font-size: 13px; color: var(--muted); }
+.rv-pem__acciones, .rv-pem__omitir-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rv-pem__paso > .btn-g { align-self: flex-start; }
+.rv-pem__omitir { font-size: 13px; color: var(--muted); }
+.rv-pem__omitir-form label { width: 100%; font-size: 13px; font-weight: 650; }
+.rv-pem__omitir-form .inp { flex: 1 1 220px; min-width: 0; }
+.rv-pem__omitir-ayuda { width: 100%; font-size: 12px; color: var(--muted); }
+.rv-pem__despues > summary { display: flex; align-items: center; gap: 8px; min-height: var(--h-row); cursor: pointer; list-style: none; font-size: 14px; font-weight: 650; }
+.rv-pem__despues > summary::-webkit-details-marker { display: none; }
+.rv-pem__despues > summary span { color: var(--muted); font-weight: 500; }
+.rv-pem__despues > summary svg { transform: rotate(-90deg); }
+.rv-pem__despues[open] > summary svg { transform: none; }
+.rv-pem__despues-nota { margin-bottom: 10px; font-size: 13px; color: var(--muted); }
+.rv-pem__texto-bloque { display: grid; gap: 8px; justify-items: start; margin-bottom: 24px; }
+.rv-pem__texto-bloque h3 { font-size: 15px; font-weight: 650; }
+.rv-pem__texto-bloque .txt { width: 100%; resize: vertical; }
+
+/* «¿Estoy listo?»: insignia, texto y enlace en columnas fijas para que las filas no se desalineen. */
+.rv-pem__listo-titulo { font-size: 16px; font-weight: 650; }
+.rv-pem__listo-apoyo { font-size: 13px; color: var(--muted); }
+.rv-pem__listo-lista { list-style: none; margin: 0; padding: 0; }
+.rv-pem__listo-fila { display: grid; grid-template-columns: 92px minmax(0, 1fr) 56px; align-items: start; column-gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.rv-pem__listo-fila:first-child { border-top: 0; }
+.rv-pem__listo-fila > .badge { justify-self: start; }
+.rv-pem__listo-texto { display: grid; min-width: 0; }
+.rv-pem__listo-nombre { font-size: 14px; font-weight: 650; }
+.rv-pem__listo-evidencia { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.rv-pem__listo-enlace { justify-self: end; font-size: 14px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 640px) {
-  .rv-pem .rv-pem__paso-cab { grid-template-columns: minmax(0, 1fr); }
-  .rv-pem .rv-pem__paso-estado { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+  .rv-pem__paso-cab { grid-template-columns: minmax(0, 1fr); }
+  .rv-pem__paso-estado { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+  .rv-pem__sub-item { flex-direction: column; gap: 6px; }
+  .rv-pem__listo-fila { grid-template-columns: 92px minmax(0, 1fr); }
+  .rv-pem__listo-enlace { grid-column: 2; justify-self: start; }
 }
 @media (prefers-reduced-motion: no-preference) { .rv-pem__barra::-webkit-progress-value { transition: width 300ms cubic-bezier(.22, 1, .36, 1); } }
-.rv-pem.rv-pem--listo { max-width: 780px; }
-
-/* Ronda 5: UNA columna de 780 px para pasos, «Después» y «¿Estoy listo?» (antes 750 / 520 / 1180). */
-.rv-pem .rv-pem__despues { width: 100%; }
-.rv-pem.rv-pem--listo { width: 100%; }
-/* Los chips de estado miden lo que dice su texto (22 px), no una caja fija de 128 px; el texto del subpaso arranca pegado al chip. */
-.rv-pem .rv-pem__sub-item > :first-child { min-width: 0; }
-.rv-pem .rv-pem__sub-item { align-items: flex-start; gap: 10px; }
-@media (max-width: 640px) { .rv-pem .rv-pem__sub-item { flex-direction: column; gap: 6px; } }
-/* «¿Estoy listo?»: la columna de texto no se desalinea cuando una fila trae «Abrir» o el chip «Listo»: chip, texto y enlace en columnas fijas. */
-.rv-pem .rv-pem__listo-fila { display: grid; grid-template-columns: 84px minmax(0, 1fr) 56px; align-items: start; column-gap: 12px; }
-.rv-pem .rv-pem__listo-fila > :first-child { justify-self: start; }
-.rv-pem .rv-pem__listo-enlace { min-height: 24px; justify-self: end; }
-@media (max-width: 640px) { .rv-pem .rv-pem__listo-fila { grid-template-columns: 84px minmax(0, 1fr); } .rv-pem .rv-pem__listo-enlace { grid-column: 2; justify-self: start; } }
-/* Acciones del paso: una línea (sin partir «Ir a Peajes» en dos), y «Omitir este paso» a la izquierda, no centrado en su propia fila. */
-.rv-pem .rv-pem__acciones .rv-btn { white-space: nowrap; }
-.rv-pem .rv-pem__paso > .rv-btn--ghost { align-self: flex-start; padding-left: 0; }
-
-/* Ronda 6 (Rovaq /setup): chips de estado de CONTORNO, sin relleno de color; el paso actual solo se marca con el borde; la nota «Lo vimos nosotros»
-   sin filete verde decorativo (decisión 10: el color queda para los semáforos). */
-.rv-pem .rv-pem__chip { background: transparent; border: 1px solid var(--line2); color: var(--ink); }
-.rv-pem .rv-pem__evidencia, .rv-pem .rv-pem__evidencia[data-tipo="medido"], .rv-pem .rv-pem__evidencia[data-tipo="declarado"] { border-left: 0; border: 1px solid var(--line); background: transparent; }
-.rv-pem .rv-pem__evidencia[data-tipo="declarado"] { border-style: dashed; }

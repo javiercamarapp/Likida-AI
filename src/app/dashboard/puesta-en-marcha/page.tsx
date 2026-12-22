@@ -6,10 +6,8 @@ import { leerSenalesAsistente } from '@/lib/likida/asistente/senales';
 import { sufijoTenant } from '../sufijo';
 import type { IdPaso } from '@/lib/likida/asistente/pasos_cinco_agentes';
 import { MarcoConexiones, pestanasConexiones } from '../conexiones/marco-conexiones';
-import { Heredado } from '../viajes/capas-url';
-import { TourLanzador } from '@/app/ui-v2/movimiento/tour';
 import { getT } from '@/lib/i18n/servidor';
-import { SoloV2, VistaPuestaEnMarcha } from './vista';
+import { LanzadorRecorrido, VistaPuestaEnMarcha } from './vista';
 import { SeccionListo } from './seccion_listo';
 import { leerLecturasListo } from './listo_lecturas';
 import type { Metadata } from 'next';
@@ -51,9 +49,8 @@ export default async function PaginaPuestaEnMarcha({
     <MarcoConexiones t={t} sub={t('op.deja_lista_tu_operacion_seis_pasos')}
       titulo={t('cfg.puesta_en_marcha')}
       pestanas={pestanasConexiones({ activa: 'puesta', rol: s.rol, perfil, sufijo, t })}
-      acciones={<Heredado enLinea><SoloV2><TourLanzador recorridoId="dueno.completo" etiqueta={t('op.ver_recorrido')} /></SoloV2></Heredado>}
+      acciones={<LanzadorRecorrido id="dueno.completo" />}
     >
-      <Heredado>
       <VistaPuestaEnMarcha
         senales={senales}
         ambito={`${s.tenantId}:${s.userId}`}
@@ -65,7 +62,6 @@ export default async function PaginaPuestaEnMarcha({
       <div className="rv-pem rv-pem--listo">
         <SeccionListo lecturas={lecturasListo} sufijo={sufijo} />
       </div>
-      </Heredado>
     </MarcoConexiones>
   );
 }

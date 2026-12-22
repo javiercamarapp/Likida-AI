@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 const SRC = join(process.cwd(), 'src');
 const CLIENTE = [
   'app/ui-v2/movimiento/tour/proveedor.tsx', 'app/ui-v2/movimiento/tour/capa.tsx', 'app/ui-v2/movimiento/tour/globo.tsx',
-  'app/ui-v2/movimiento/tour/invitacion.tsx', 'app/ui-v2/movimiento/tour/pista.tsx', 'app/ui-v2/movimiento/tour/lanzador.tsx',
+  'app/ui-v2/movimiento/tour/invitacion.tsx', 'app/ui-v2/movimiento/tour/pista.tsx',
   'app/ui-v2/movimiento/tour/anfitrion-dom.ts',
 ];
 const PROHIBIDOS = ['app/ui-v2/onboarding/pantallas.ts', 'app/ui-v2/onboarding/tour.ts', 'app/ui-v2/onboarding/agentes.ts', 'app/ui-v2/onboarding/cobertura.ts', 'app/ui-v2/onboarding/roles.ts',
