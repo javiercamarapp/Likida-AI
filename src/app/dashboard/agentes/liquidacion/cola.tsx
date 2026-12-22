@@ -1,16 +1,15 @@
 import Link from 'next/link';
 import { Inbox, ArrowRight, SlidersHorizontal } from 'lucide-react';
-import './liquidacion.css';
+import './proto.css';
 import { mxn, numero, fechaCorta } from '@/lib/formato';
-import { BarraFiltros, EstadoVacio, FiltroCampo, FiltroFecha, FiltroOpciones, Icono, StatusChip, Tarjeta } from '@/app/ui-v2/componentes';
+import { BarraFiltros, EstadoVacio, FechaRango, FiltroCampo, FiltroOpciones, Icono, StatusChip, TablaLista, Tarjeta, type ColumnaTabla } from '../piezas';
 import { ComboCatalogo, type BuscarCatalogo } from '../../combo-catalogo';
 import {
   ESTADOS_CUADRE, REVISIONES, hayFiltrosCola,
   type FiltrosCola, type PaginaCola, type FilaCola, type RevisionLiquidacion,
 } from '@/lib/likida/revision';
 import { EnlacePagina, NavPaginas } from '../../paginador';
-import { SelloDato, TablaLista, chipsActivos, type ColumnaTabla } from '@/app/ui-v2/datos';
-import { ahoraMs } from '@/lib/saludo';
+import { chipsActivos } from '@/app/ui-v2/datos';
 import { fechaMx } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
@@ -93,7 +92,7 @@ export async function SeccionCola({ cola, filtros, terminales, buscar, contexto,
   const conFiltros = hayFiltrosCola(filtros);
 
   return (
-    <Tarjeta titulo={tx('rest.esperan_tu_revision')} acciones={<span className="rv-liq-sub">{rotuloCola(pagina, filtros)}</span>}>
+    <Tarjeta titulo={tx('rest.esperan_tu_revision')} acciones={<span className="muted sm">{rotuloCola(pagina, filtros)}</span>}>
 
       <FormaFiltros filtros={filtros} terminales={terms} buscar={buscar} contexto={contexto} conFiltros={conFiltros}
         nombres={Object.fromEntries(chipsDeCola(pagina, filtros, terms, contexto).map((c) => [c.id, c.valor]))} />
@@ -114,8 +113,8 @@ export async function SeccionCola({ cola, filtros, terminales, buscar, contexto,
           base=""
           params={{}}
           pie={(
-            <div className="rv-tl__sellos">
-              <p className="rv-tl__nota">{tx('rest.por_antiguedad_la_firma_se_pone')}</p>
+            <div className="row">
+              <span>{tx('rest.por_antiguedad_la_firma_se_pone')}</span><span className="sp" />
               {pagina.siguiente && (
                 <NavPaginas>
                   <EnlacePagina
@@ -128,9 +127,6 @@ export async function SeccionCola({ cola, filtros, terminales, buscar, contexto,
           )}
         />
       )}
-      <div className="rv-tl__sellos">
-        <SelloDato tipo="observado" fuente="Cola de revisión" leidoEn={ahoraMs()} edad={false} />
-      </div>
     </Tarjeta>
   );
 }
@@ -162,31 +158,31 @@ function FormaFiltros({ filtros, terminales, buscar, contexto, conFiltros, nombr
   const nMas = [filtros.estado, filtros.unidadId, filtros.terminalId].filter(Boolean).length;
   return (
     /* GET y no server action: un filtro tiene que poder compartirse por chat y
-       sobrevivir al botón de atrás. `cursor` NO se conserva — cambiar el filtro
+       sobrevivir al botón de atrás. Las fechas y los buscadores se aplican con «Aplicar»; los selectores, al elegir. `cursor` NO se conserva — cambiar el filtro
        empieza la cola desde arriba, o la página 3 de otro filtro no significa
-       nada. Una sola barra (LF): elegir envía, sin botón «Filtrar». */
+       nada. */
     <BarraFiltros accion="?" ocultos={contexto} etiqueta={tx('rest.filtros_de_la_cola')} nActivos={conFiltros ? 1 : 0}
-      limpiarHref={`?${new URLSearchParams(contexto).toString()}`} className="mb-3">
+      limpiarHref={`?${new URLSearchParams(contexto).toString()}`} buscar>
       <FiltroOpciones nombre="rev" etiqueta={tx('rest.revision')} valor={filtros.revision} porDefecto="pendiente"
         opciones={REVISIONES.map((r) => ({ valor: r, rotulo: ROTULO_REVISION[r] }))} />
       {/* El catálogo NO viaja: el combo pide 20 al escribir (FE-2). */}
       <FiltroCampo etiqueta={tx('conductores.forma.operador')}>
-        <ComboCatalogo tipo="operador" name="operador" buscar={buscar} etiquetaVacia="Cualquiera" enBarra
+        <ComboCatalogo tipo="operador" name="operador" buscar={buscar} etiquetaVacia="Cualquiera" className="inp"
           valorInicial={filtros.operadorId} textoInicial={filtros.operadorId && nombres.operador !== 'elegido' ? nombres.operador : ''} aria-label={tx('rest.filtrar_por_operador')} />
       </FiltroCampo>
-      <FiltroFecha nombre="desde" etiqueta={tx('cobranza.estrategia.desde')} valor={filtros.desde} />
-      <FiltroFecha nombre="hasta" etiqueta={tx('cobranza.estrategia.hasta')} valor={filtros.hasta} />
+      <FechaRango cual="desde" etiqueta={tx('cobranza.estrategia.desde')} valor={filtros.desde} />
+      <FechaRango cual="hasta" etiqueta={tx('cobranza.estrategia.hasta')} valor={filtros.hasta} />
       {/* Fase 4a: a la vista solo búsqueda (operador), Revisión y Periodo; Cuadre, Unidad y Terminal se pliegan bajo «Filtros». Es un
           <details> DENTRO del <form>: lo que se elige ahí viaja en el mismo GET (un cajón en portal quedaría fuera de la forma). */}
-      <details className="rv-liq-masfiltros" open={nMas > 0 || undefined}>
-        <summary className="rv-fl" data-activo={nMas > 0 ? '' : undefined}>
-          <Icono icono={SlidersHorizontal} tam={14} /><span>{tx('f4a.cola.filtros')}</span>{nMas > 0 ? <span className="rv-fl__n">{nMas}</span> : null}
+      <details className="liqp-masf" open={nMas > 0 || undefined}>
+        <summary className="btn btn-s">
+          <Icono icono={SlidersHorizontal} tam={14} /><span>{tx('f4a.cola.filtros')}</span>{nMas > 0 ? <span className="badge b-gris">{nMas}</span> : null}
         </summary>
-        <div className="rv-liq-masfiltros__panel">
+        <div className="liqp-masf-p">
           <FiltroOpciones nombre="estado" etiqueta={tx('rest.cuadre')} valor={filtros.estado ?? ''}
             opciones={[{ valor: '', rotulo: tx('rest.cualquiera') }, ...ESTADOS_CUADRE.map((e) => ({ valor: e, rotulo: rotuloEstado(tx)[e]?.rotulo ?? e }))]} />
           <FiltroCampo etiqueta={tx('rest.unidad')}>
-            <ComboCatalogo tipo="unidad" name="unidad" buscar={buscar} etiquetaVacia="Cualquiera" enBarra
+            <ComboCatalogo tipo="unidad" name="unidad" buscar={buscar} etiquetaVacia="Cualquiera" className="inp"
               valorInicial={filtros.unidadId} textoInicial={filtros.unidadId && nombres.unidad !== 'elegida' ? nombres.unidad : ''} aria-label={tx('rest.filtrar_por_unidad')} />
           </FiltroCampo>
           {/* Sin terminales legibles NO se pinta el selector: un selector con
@@ -207,12 +203,12 @@ function FormaFiltros({ filtros, terminales, buscar, contexto, conFiltros, nombr
 function columnasCola(sufijo: string, tx: TAgentes = TR_ES.t): ColumnaTabla<FilaCola>[] {
   return [
     { id: 'viaje', titulo: tx('liquidacion.vista.viaje'), principal: true, celda: (l) => l.folio },
-    { id: 'cerrada', titulo: tx('rest.cerrada'), corta: true, celda: (l) => <span className="rv-tl__apagado">{fechaCorta(l.creadoEn)}</span> },
+    { id: 'cerrada', titulo: tx('rest.cerrada'), corta: true, celda: (l) => <span className="muted">{fechaCorta(l.creadoEn)}</span> },
     // Sin nombre no se inventa uno: la ficha del chofer puede estar incompleta y «—» es la verdad.
-    { id: 'operador', titulo: tx('conductores.forma.operador'), celda: (l) => <span className="rv-tl__apagado">{l.operadorNombre ?? '—'}</span> },
-    { id: 'unidad', titulo: tx('rest.unidad'), corta: true, celda: (l) => <span className="rv-tl__apagado">{l.unidadEco ?? '—'}</span> },
-    { id: 'comprobado', titulo: tx('liquidacion.vista.comprobado'), alinear: 'der', celda: (l) => <span className="rv-ag-num">{mxn(l.comprobado)}</span> },
-    { id: 'diferencia', titulo: tx('liquidacion.vista.diferencia'), alinear: 'der', celda: (l) => <span className={l.diferencia !== 0 ? 'rv-ag-num rv-tl__bad' : 'rv-ag-num'}>{mxn(l.diferencia)}</span> },
+    { id: 'operador', titulo: tx('conductores.forma.operador'), celda: (l) => <span className="muted">{l.operadorNombre ?? '—'}</span> },
+    { id: 'unidad', titulo: tx('rest.unidad'), corta: true, celda: (l) => <span className="muted">{l.unidadEco ?? '—'}</span> },
+    { id: 'comprobado', titulo: tx('liquidacion.vista.comprobado'), alinear: 'der', celda: (l) => <span className="ag-num">{mxn(l.comprobado)}</span> },
+    { id: 'diferencia', titulo: tx('liquidacion.vista.diferencia'), alinear: 'der', celda: (l) => <span className={l.diferencia !== 0 ? 'ag-num liqp-neg' : 'ag-num'}>{mxn(l.diferencia)}</span> },
     {
       id: 'cuadre', titulo: tx('rest.cuadre'), corta: true,
       celda: (l) => {
@@ -223,7 +219,7 @@ function columnasCola(sufijo: string, tx: TAgentes = TR_ES.t): ColumnaTabla<Fila
     {
       id: 'accion', titulo: tx('rest.revisar'), tituloOculto: true, alinear: 'der',
       celda: (l) => (
-        <Link href={`/dashboard/${l.id}${sufijo}`} className="rv-liq-enlace rv-tl__enlace">{tx('rest.revisar')}{' '}<Icono icono={ArrowRight} tam={14} />
+        <Link href={`/dashboard/${l.id}${sufijo}`} className="ag-enlace ag-nowrap">{tx('rest.revisar')}{' '}<Icono icono={ArrowRight} tam={14} />
         </Link>
       ),
     },

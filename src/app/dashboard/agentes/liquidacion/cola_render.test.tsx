@@ -112,9 +112,10 @@ describe('SeccionCola', () => {
     expect(html).not.toContain('Limpiar');
   });
 
-  it('los filtros van en un <form method="get"> con el contexto de la sesión', async () => {
+  it('los filtros van en un formulario GET (el método por omisión) con el contexto de la sesión', async () => {
     const html = await pintar(pagina([fila(1)], 1));
-    expect(html).toContain('method="get"');
+    expect(html).toMatch(/<form action="\?"/);
+    expect(html).not.toMatch(/method="post"/i);
     expect(html).toContain('name="rev"');
     expect(html).toContain('name="estado"');
     expect(html).toContain('name="terminal"');

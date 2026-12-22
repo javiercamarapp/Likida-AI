@@ -54,8 +54,8 @@ describe('lo que dice la sección', () => {
 
   it('la cifra lleva su moneda (un «$» a secas es ambiguo en un documento de pago)', async () => {
     const html = await pintar([fila(), fila({ id: '22222222-2222-4222-8222-222222222222', claveExterna: 'SAP-2', moneda: 'USD', total: 80 })]);
-    expect(html).toContain('$2,499.75 MXN');
-    expect(html).toContain('US$80.00 USD');
+    expect(html).toContain('$2,499.75<');
+    expect(html).toContain('US$80.00<');
   });
 });
 
@@ -275,9 +275,9 @@ describe('subir el archivo de liquidaciones desde el panel', () => {
     expect(html).not.toContain('<script>x');
   });
   it('un conteo malformado de la URL no se pinta', async () => {
-    const html = renderToStaticMarkup(await base({ mensaje: 'importada', importacion: { conteo: '<b>', detalle: undefined } }));
+    const html = renderToStaticMarkup(await base({ mensaje: 'importada', importacion: { conteo: '<i>9', detalle: undefined } }));
     expect(html).toContain('Archivo procesado.');
-    expect(html).not.toContain('<b>');
+    expect(html).not.toMatch(/<i>9|&lt;i&gt;9/);
   });
 });
 

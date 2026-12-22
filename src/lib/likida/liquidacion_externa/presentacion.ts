@@ -14,6 +14,12 @@ export function dinero(n: number, moneda: MonedaExterna): string {
   return moneda === 'USD' ? `${usd(n)} USD` : `${mxn(n)} MXN`;
 }
 
+/** El importe como se lee en el PANEL (tablas, tarjetas y cajones): pesos con «$», dólares con «US$». La moneda la distingue el signo, así que
+ *  no lleva sufijo. En un mensaje o documento que sale de Likida se usa `dinero`, con la moneda escrita. */
+export function importe(n: number, moneda: MonedaExterna): string {
+  return moneda === 'USD' ? usd(n) : mxn(n);
+}
+
 export function periodoTexto(desde: string, hasta: string): string {
   return desde === hasta ? fechaMx(desde) : `${fechaMx(desde)} al ${fechaMx(hasta)}`;
 }
