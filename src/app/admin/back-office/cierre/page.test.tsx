@@ -88,7 +88,7 @@ describe('Back-office · Cierre mensual', () => {
     expect(h).not.toMatch(/rv-kpi__etq[^>]*>IVA trasladado</);
     expect(h.match(/name="mes"/g) ?? []).toHaveLength(0);
     expect(h).toContain('Neto del mes');
-    expect(h).toContain('Ingresos − COGS − gastos − comisiones');
+    expect(h).toContain('Ingresos − costo de IA − gastos − comisiones');
     expect(h).toContain('Del cobrado al neto');
     expect(h).toContain('Margen por cliente');
   });

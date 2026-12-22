@@ -68,9 +68,11 @@ describe('Reportes · Actualización a inversionistas', () => {
   it('el update a inversionistas se muestra con el orden fijo, se descarga y nunca se envía', async () => {
     const h = await html(vista());
     expect(h).toContain('Actualización a inversionistas');
-    for (const s of ['TL;DR', 'MÉTRICAS', 'CONSTRUIDO', 'APRENDIDO', 'VIENE', 'ASKS', 'GRACIAS']) expect(h, s).toContain(s);
-    expect(h.indexOf('TL;DR')).toBeLessThan(h.indexOf('MÉTRICAS'));
-    expect(h.indexOf('ASKS')).toBeLessThan(h.indexOf('GRACIAS'));
+    const titulos = [...h.matchAll(/<h4>([^<]+)<\/h4>/g)].map((m) => m[1]);
+    expect(titulos).toEqual(['Resumen', 'Métricas', 'Construido', 'Aprendido', 'Lo que sigue', 'Peticiones', 'Gracias']);
+    // Lo visible es un documento; el Markdown crudo vive solo en la descarga.
+    expect(h).toMatch(/<article class="bo-doc"[\s\S]*<li>Costo de IA: /);
+    expect(h.replace(/href="[^"]*"/g, '')).not.toMatch(/##|TL;DR|COGS|clawback|ASKS/);
     expect(h).toContain('download="update-2024-03.md"');
     expect(h).toContain('nunca se envía desde aquí');
     expect(h).toContain('Guardar borrador');

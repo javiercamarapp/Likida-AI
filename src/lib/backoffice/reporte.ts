@@ -1,6 +1,6 @@
 // REPORTING del Back-office: el borrador del «Update a inversionistas» y la métrica de días de cierre.
 //
-//   · El borrador sale SOLO del cierre del mes y lleva siempre el mismo orden: TL;DR · MÉTRICAS · CONSTRUIDO · APRENDIDO · VIENE · ASKS · GRACIAS.
+//   · El borrador sale SOLO del cierre del mes y lleva siempre el mismo orden: Resumen · Métricas · Construido · Aprendido · Lo que sigue · Peticiones · Gracias.
 //   · Lo que el sistema no puede saber (qué se construyó, qué se aprendió, qué se pide) queda como «por completar»: no se inventa.
 //   · GUARDIA DE NÚMEROS (patrón RTM): cada cifra que aparece en el texto debe existir en el cierre. Si una no existe, el borrador NO se ofrece.
 //   · «0 clientes» no se pinta como crecimiento: sin clientes con cobro, o sin una base mayor que cero, no hay variación que reportar.
@@ -107,7 +107,7 @@ export function armarUpdateInversionistas(c: CierreMes, tr: Tr, opciones: Opcion
     ? Math.round(((c.cobradoTotalCent - base) / base) * 1000) / 10
     : null;
 
-  // TL;DR: lo que se puede afirmar con el cierre, y nada más.
+  // Resumen: lo que se puede afirmar con el cierre, y nada más.
   const tldr: string[] = [];
   if (c.cobradoTotalCent === null) tldr.push(tr('reporte.tldr_sin_dato', { mes }));
   else if (c.cobradoTotalCent === 0) tldr.push(tr('reporte.tldr_sin_cobro', { mes }));

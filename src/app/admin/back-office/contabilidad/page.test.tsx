@@ -117,7 +117,7 @@ describe('candado de entidad (sin RFC propio)', () => {
   it('dice que Likida no tiene razón social ni RFC, bloquea el paquete y NO pone fechas a las obligaciones', async () => {
     dobles.leerPaqueteDelMes.mockResolvedValue(datos({ rfc: null, libro: LIBRO_DEL_MES }));
     const h = await html({ tab: 'calendario' }) + await html();
-    expect(h).toContain('Likida aún no tiene razón social ni RFC propios');
+    expect(h).toContain('Sin razón social ni RFC propios: lo fiscal no se evalúa. El libro contable sí funciona.');
     expect(h).toContain('Bloqueado');
     expect(h).toContain('Sin RFC propio');
     expect(h).toContain('Aún no aplica');
@@ -170,7 +170,7 @@ describe('con RFC y libro', () => {
     expect(h).toContain('Balanza (CSV)');
     expect(h).toContain('data:text/csv');
     expect(h).toContain('no es el layout de CONTPAQi');
-    expect(h).toContain('SIN CFDI — no incluir sin revisión');
+    expect(h).toContain('SIN CFDI: no incluir sin revisión');
   });
 
   it('el cruce sin cierre no cuadra ni deja de cuadrar: «sin cierre», y no ajusta', async () => {

@@ -25,7 +25,14 @@
 .bo-lista { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
 .bo-lista > li { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); justify-items: start; }
 .bo-lista > li:first-child { padding-top: 0; border-top: 0; }
-.bo-update { max-height: none; padding: 18px; font-size: 14px; }
+.bo-lista--fila { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.bo-lista--fila > li { padding-top: 0; border-top: 0; }
+.bo-arriba { align-items: start; }
+.bo-doc { max-width: 72ch; margin: 0 0 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.bo-doc h3 { margin: 0 0 14px; font-size: 20px; }
+.bo-doc h4 { margin: 18px 0 6px; font-size: 15px; font-weight: 650; }
+.bo-doc p { margin: 0; }
+.bo-doc ul { margin: 0; padding-left: 18px; list-style: disc; }
 .tbl td:has(> .bo-dos), .tbl td:has(> .bo-servicio) { padding-block: 10px; }
 .bo-servicio { min-width: 220px; }
 .bo-servicio > span { display: block; margin-top: 4px; }

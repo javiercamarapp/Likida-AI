@@ -25,13 +25,13 @@ const cierre = (o: Partial<CierreMes> = {}): CierreMes => ({
 });
 
 describe('armarUpdateInversionistas', () => {
-  it('lleva las siete secciones en el orden fijo TL;DR · MÉTRICAS · CONSTRUIDO · APRENDIDO · VIENE · ASKS · GRACIAS', () => {
+  it('lleva las siete secciones en el orden fijo Resumen · Métricas · Construido · Aprendido · Lo que sigue · Peticiones · Gracias', () => {
     const r = armarUpdateInversionistas(cierre(), tr);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const encabezados = r.markdown.split('\n').filter((l) => l.startsWith('## '));
     expect(encabezados).toEqual(SECCIONES_UPDATE.map((s) => `## ${tr(`reporte.h_${s}` as Parameters<typeof tr>[0])}`));
-    expect(encabezados.map((h) => h.slice(3))).toEqual(['TL;DR', 'MÉTRICAS', 'CONSTRUIDO', 'APRENDIDO', 'VIENE', 'ASKS', 'GRACIAS']);
+    expect(encabezados.map((h) => h.slice(3))).toEqual(['Resumen', 'Métricas', 'Construido', 'Aprendido', 'Lo que sigue', 'Peticiones', 'Gracias']);
     expect(r.secciones).toEqual([...SECCIONES_UPDATE]);
   });
 

@@ -7,6 +7,7 @@ import { armarUpdateInversionistas, leerUpdateInversionistas } from '@/lib/backo
 import { desplazarMes, esPeriodo, etiquetaMes, mesDeMx } from '@/lib/backoffice/periodo';
 import { BotonEnlace, EncabezadoPagina, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { FormaConAviso } from '../bo/formas-compat';
+import { DocumentoMd } from '../bo/documento-md';
 import { Descarga, PestanasBo } from '../bo/piezas-bo';
 import { accionGuardarUpdate } from './cierre/acciones';
 import { SelectorMes } from './selector-mes';
@@ -48,7 +49,7 @@ export default async function BackOfficePage({ searchParams }: { searchParams?: 
       <Tarjeta titulo={t('reporte.seccion')}>
         {borrador.ok ? (
           <>
-            <pre className="bo-borrador bo-update" tabIndex={0} aria-label={t('reporte.seccion')}>{borrador.markdown}</pre>
+            <DocumentoMd markdown={borrador.markdown} etiqueta={t('reporte.seccion')} />
             <p className="muted sm mb">
               {guardado ? t('reporte.guardado_el', { cuando: fechaHoraMx(guardado.actualizadoEn, idioma) }) : t('reporte.sin_guardar')} {t('reporte.nunca_se_envia')}
             </p>

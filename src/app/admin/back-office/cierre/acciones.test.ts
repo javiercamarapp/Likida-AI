@@ -191,7 +191,7 @@ describe('accionGuardarUpdate', () => {
     expect(dobles.guardarUpdate).toHaveBeenCalledTimes(1);
     const [periodo, md] = dobles.guardarUpdate.mock.calls[0];
     expect(periodo).toBe(P);
-    expect(md).toContain('TL;DR');
+    expect(md).toContain('## Resumen');
     expect(dobles.anotar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'bo_cierre.update_guardado', entidadId: P }));
   });
 

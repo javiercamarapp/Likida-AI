@@ -6,6 +6,7 @@ import { hoyMx, mxn, mxnEntero, numero, porcentaje } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { EncabezadoPagina, FilaKpi, Insignia, Kpi, Pila, Rejilla, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { Icono } from '@/app/ui-proto/iconos';
 import { BotonCapa } from '../../bo/capas-bo';
 import { CifraBo } from '../../bo/cifra-bo';
 import { CampoFecha, CampoSelect, CampoTexto, FormaConAviso } from '../../bo/formas-compat';
@@ -220,7 +221,7 @@ export default async function ContabilidadPage({ searchParams }: { searchParams?
       </FilaKpi>
 
       <SelectorMeses base={BASE} sp={sp} activo={ventana} t={tb} />
-      <Rejilla cols="g21">
+      <Reparto conGrafica={(serie?.length ?? 0) >= 2}>
         <Pila>
           <GraficaMes
             titulo={tb('con.grafica')} formato={mxnEntero} idioma={idioma} t={tb} leyenda={{ barra: tb('con.ley_ingresos'), linea: tb('con.ley_gastos') }}
@@ -245,7 +246,7 @@ export default async function ContabilidadPage({ searchParams }: { searchParams?
         <Tarjeta titulo={t('contab.paquete')}>
           {candado.bloqueado ? <PaqueteBloqueado t={t} /> : armado ? <PaqueteMes t={t} paquete={armado} periodo={periodo} /> : <Hueco de={libro.estado !== 'ok' ? libro : cuentas} t={t} />}
         </Tarjeta>
-      </Rejilla>
+      </Reparto>
 
       <Tarjeta
         titulo={t('contab.polizas')} variante="flush" clase="mt"
@@ -296,11 +297,16 @@ function ResumenComprobaciones({ lista, sd, tb }: { lista: readonly Comprobacion
   );
 }
 
+/** Con gráfica, el paquete va a su lado; sin ella (una sola línea) los dos van apilados a todo el ancho, para no dejar un hueco. */
+function Reparto({ conGrafica, children }: { conGrafica: boolean; children: ReactNode }) {
+  return conGrafica ? <Rejilla cols="g21">{children}</Rejilla> : <Pila>{children}</Pila>;
+}
+
 function AvisoCandado({ motivo, t }: { motivo: string; t: T }) {
   return (
-    <div className="card soft mb" role="status"><div className="card-b">
-      <Insignia tono="alerta">{motivo === 'sin_rfc' ? t('fiscal.candado_resumen') : t('fiscal.candado_resumen_ilegible')}</Insignia> <span className="muted">{t('fiscal.candado_mas')}</span>
-    </div></div>
+    <div className="sk-aviso mb" role="status">
+      <Icono nombre="alert" /><span>{motivo === 'sin_rfc' ? t('fiscal.candado_resumen') : t('fiscal.candado_resumen_ilegible')}</span>
+    </div>
   );
 }
 
@@ -395,7 +401,7 @@ function PaqueteBloqueado({ t }: { t: T }) {
         <Insignia tono="alerta">{t('contab.paquete_bloqueado')}</Insignia>
       </p>
       <p className="muted sm mt">{t('fiscal.paquete_bloqueado_texto')}</p>
-      <ul className="bo-lista">
+      <ul className="bo-lista bo-lista--fila">
         <li><Insignia tono="gris">{t('fiscal.no_evaluable_sin_rfc')}</Insignia><b>{t('fiscal.diot')}</b></li>
         <li><Insignia tono="gris">{t('fiscal.no_evaluable_sin_rfc')}</Insignia><b>{t('fiscal.cfdi_gastos')}</b></li>
         <li><Insignia tono="gris">{t('fiscal.no_evaluable_sin_rfc')}</Insignia><b>{t('fiscal.deducible_en_forma')}</b></li>
