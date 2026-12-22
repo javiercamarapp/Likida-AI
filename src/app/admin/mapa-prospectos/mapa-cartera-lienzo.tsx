@@ -71,7 +71,7 @@ export default function MapaCarteraLienzo({ puntos, ciudades, elegido = null, on
 
   /** Aire para las piezas de vidrio; en un lienzo angosto se reduce para que el encuadre quepa. */
   const margen = (m: MapaMl) => (m.getContainer().clientWidth < 560
-    ? { top: 100, bottom: 56, left: 28, right: 28 } : { top: 72, bottom: 64, left: 56, right: 72 });
+    ? { top: 100, bottom: 104, left: 28, right: 28 } : { top: 72, bottom: 64, left: 56, right: 72 });
 
   const poner3d = (m: MapaMl) => {
     const capa = capaEdificios3d(estado.current.estilo);
