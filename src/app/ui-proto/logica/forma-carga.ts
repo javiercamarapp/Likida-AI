@@ -15,7 +15,7 @@ const COMUN: Carga = { pestanas: 0, cifras: 4, filtros: true, cuerpo: 'tabla' };
 const FORMAS: ReadonlyArray<readonly [Partial<Carga>, readonly string[]]> = [
   [{ cifras: 0, filtros: false, cuerpo: 'columnas' }, ['/dashboard', '/dashboard/soporte', '/dashboard/legal']],
   [{ cifras: 3, filtros: false, cuerpo: 'tarjetas' }, ['/dashboard/agentes', '/admin/agentes']],
-  [{ cifras: 0, filtros: false, cuerpo: 'conversacion' }, ['/dashboard/chat', '/admin/copiloto', '/admin/conversaciones/*/*']],
+  [{ cifras: 0, filtros: false, cuerpo: 'conversacion' }, ['/dashboard/chat', '/admin/copiloto']],
   [{ filtros: false, cuerpo: 'columnas' }, ['/dashboard/*', '/admin/corridas/*', '/admin/flotas/*', '/admin/mapa-prospectos', '/admin/mapa-prospectos/*', '/admin/consumo']],
   [{ filtros: true, cuerpo: 'columnas' }, ['/dashboard/agentes/carta-porte', '/admin/flotas']],
   [{ pestanas: 4, filtros: false, cuerpo: 'columnas' }, ['/dashboard/agentes/cobranza', '/admin/cobranza', '/admin/back-office/cierre', '/admin/back-office/contabilidad', '/admin/back-office/gastos']],
@@ -43,7 +43,11 @@ const FORMAS: ReadonlyArray<readonly [Partial<Carga>, readonly string[]]> = [
 /** Todas las rutas con forma propia: la prueba comprueba que ninguna esté dos veces. */
 export const RUTAS_CON_FORMA: readonly string[] = FORMAS.flatMap(([, rutas]) => rutas);
 
+/** Un hilo de WhatsApp (flota y teléfono). Va por patrón: la lista de la que cuelga ya se retiró y no debe quedar como dirección escrita. */
+const HILO = /\/conversaciones\/[^/]+\/[^/]+\/?$/;
+
 export function formaDeRuta(ruta: string): Carga {
+  if (HILO.test(ruta)) return { pestanas: 0, cifras: 0, filtros: false, cuerpo: 'conversacion' };
   const propia = FORMAS.find(([, rutas]) => esRutaProto(ruta, rutas));
   return { ...COMUN, ...propia?.[0] };
 }

@@ -27,6 +27,7 @@ describe('la pantalla mientras carga', () => {
     expect(pintar('/dashboard/agentes')).toContain('kpis k3');
     expect(pintar('/dashboard/agentes/conductores')).toContain('class="tabs"');
     expect(formaDeRuta('/dashboard/3f2b')).toMatchObject({ cuerpo: 'columnas', filtros: false });
+    expect(formaDeRuta('/admin/conversaciones/a1/5219990000000').cuerpo).toBe('conversacion');
     expect(formaDeRuta('/dashboard/ruta-nueva')).toEqual({ pestanas: 0, cifras: 4, filtros: true, cuerpo: 'tabla' });
   });
   it('sin encabezado deja solo lo que cambia', () => {
