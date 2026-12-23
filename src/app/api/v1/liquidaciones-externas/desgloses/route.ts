@@ -59,7 +59,8 @@ import { CONCURRENCIA_DESGLOSES, mapAcotado, type CachePeticion } from '@/lib/li
 import {
   estadoDeConflicto, estadoDeRecepcion, leerSimulacion, type AdvertenciaResultado, type ResultadoBitacoraApi,
 } from '@/lib/likida/liquidacion_externa/desglose_resultados';
-import { DesgloseEnConflicto, abrirExcepcion, listarExcepciones, resolverExcepcion, type ConfigCorreo } from '@/lib/likida/liquidacion_externa/repo_correo';
+import { aplicarCorreosDeMuestra } from '@/lib/likida/liquidacion_externa/correos_operadores_muestra';
+import { correosRebotados, DesgloseEnConflicto, guardarContactoOperador, leerOperadoresConCorreo, abrirExcepcion, listarExcepciones, resolverExcepcion, type ConfigCorreo } from '@/lib/likida/liquidacion_externa/repo_correo';
 import { claveDeBitacora, claveDeLiquidacion } from '@/lib/likida/liquidacion_externa/desglose_contrato';
 import {
   cerrarRevisionesResueltas, esFormatoMuestraTms, muestraTmsHabilitada, prepararMuestraTms, registrarRevisionesMuestra, resumenRevisiones, SISTEMA_ORIGEN_MUESTRA_TMS,
@@ -198,6 +199,15 @@ async function procesar(req: Request): Promise<Response> {
       clavesMuestraLimpias = m.desgloses.map((d) => claveDeBitacora(undefined, d.bitacora));
       enRevision = resumenRevisiones(m.revisiones);
       advertenciasMuestra = m.advertencias;
+      // `EmailOperador`: se guarda antes de recibir, para que esta misma entrega ya lo use. Si falla, la bitácora entra igual.
+      try {
+        const c = await aplicarCorreosDeMuestra(acceso.tenantId, cuerpo.cuerpo, m, { simular }, {
+          porNumero: (t, xs) => leerOperadoresConCorreo(t, 'numero_empleado', xs), porCorreo: (t, xs) => leerOperadoresConCorreo(t, 'correo', xs),
+          rebotados: correosRebotados, guardar: (t, id, correo) => guardarContactoOperador(t, id, { correo }),
+        });
+        for (const [i, a] of c.avisos) advertenciasMuestra.set(i, [...(advertenciasMuestra.get(i) ?? []), a]);
+        if (c.guardados > 0 || c.avisos.size > 0) logger.info('v1.desgloses.correos_operador', { tenant: acceso.tenantId, simular, guardados: c.guardados, avisos: [...c.avisos.values()].map((a) => a.codigo) });
+      } catch (e) { logger.warn('v1.desgloses.correos_operador_falla', { tenant: acceso.tenantId, err: e instanceof Error ? e.name : 'desconocido' }); }
     } else {
       preparado = preparar(cuerpo.cuerpo);
     }

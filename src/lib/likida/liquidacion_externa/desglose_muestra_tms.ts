@@ -135,6 +135,7 @@ const MAX_LARGO_CAMPO_ADVERTENCIA = 40;
 
 const CAMPOS_BITACORA_CONOCIDOS: ReadonlySet<string> = new Set([
   'BitacoraID', 'Operador', 'Unidad', 'Fecha', 'Percepciones', 'Deducciones', 'NumeroEmpleado', 'TipoOperador', 'Poliza', 'NumeroPago', 'Neto', 'Folio',
+  'EmailOperador', // correo del operador (23-dic-2026): lo guarda `correos_operadores_muestra.ts`, no viaja en el desglose
   'NumeroLiquidacion', // ignorado a propósito y documentado (ver cabecera): no es una errata del integrador
 ]);
 const CAMPOS_FECHA_CONOCIDOS: ReadonlySet<string> = new Set(['Inicia', 'Termina']);

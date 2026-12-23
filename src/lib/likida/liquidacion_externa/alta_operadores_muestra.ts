@@ -27,7 +27,7 @@ const esObjeto = (v: unknown): v is Record<string, unknown> => v !== null && typ
 const texto = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
 
 /** Las bitácoras crudas del cuerpo `muestra-tms` (sobre con `bitacoras`, o una suelta con `BitacoraID`). */
-function bitacorasCrudas(cuerpo: Record<string, unknown>): unknown[] {
+export function bitacorasCrudas(cuerpo: Record<string, unknown>): unknown[] {
   if ('BitacoraID' in cuerpo) return [cuerpo];
   return Array.isArray(cuerpo.bitacoras) ? cuerpo.bitacoras : [];
 }
