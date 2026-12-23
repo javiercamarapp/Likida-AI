@@ -437,8 +437,10 @@ export function liberablesSinRegla(items: ReadonlyArray<ItemAtencion>, tipoElegi
   const porTipo: Record<string, number> = {};
   for (const it of items) {
     if (it.liquidacionId === null || !it.tipos.includes('retenida') || esEstadoFinal(it.estado)) continue;
-    if (it.motivos.length === 0 || !it.motivos.every((m) => m.tipo === 'tipo_sin_regla')) continue;
-    const tipo = it.motivos.map((m) => (m.tipo === 'tipo_sin_regla' && m.tipoOperador ? m.tipoOperador : TIPO_SIN_DATO))[0];
+    // Los avisos (neto alto, concepto nuevo) no retienen nada: no sacan a la bitácora del bloque. Un neto negativo sí.
+    const retiene = it.motivos.filter((m) => m.tipo !== 'neto_alto' && m.tipo !== 'concepto_nuevo');
+    if (retiene.length === 0 || !retiene.every((m) => m.tipo === 'tipo_sin_regla')) continue;
+    const tipo = retiene.map((m) => (m.tipo === 'tipo_sin_regla' && m.tipoOperador ? m.tipoOperador : TIPO_SIN_DATO))[0];
     // R4 (re-auditoría 2, 1-dic): «(sin tipo)» NO se libera en bloque (no se sabe de qué tipo es: se decide una por una), y el bloque
     // solo toca el tipo que la persona vio y confirmó.
     if (tipo === TIPO_SIN_DATO) continue;
