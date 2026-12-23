@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { saludo, ahoraMs } from '@/lib/saludo';
-import { fechaConDiaMx, fechaCorta, fechaHoraMx, hoyMx, mxnEntero, numero, porcentaje, type IdiomaFormato } from '@/lib/formato';
+import { fechaConDiaMx, fechaCorta, fechaHoraMx, hoyMx, mxn, mxnEntero, numero, porcentaje, type IdiomaFormato } from '@/lib/formato';
 import { getLiquidadoPorSemana, getViajes, type ViajeRow } from '@/lib/likida/analytics';
 import { getNombreTenant } from '@/lib/likida/repo';
 import { pideDecision } from '@/lib/likida/liquidacion_externa/atencion';
@@ -17,7 +17,11 @@ import {
 import { Barras, Dona, Leyenda, Linea } from '@/app/ui-proto/graficas';
 import { Periodos } from '@/app/ui-proto/graficas-cliente';
 import type { DiaDeSerie } from '@/lib/likida/periodos_grafica';
+import type { Analisis } from '@/lib/likida/liquidacion_externa/analisis';
+import type { TrAgentes } from '@/app/dashboard/agentes/i18n-agentes';
 import { panelesLiquidado, panelesViajes } from './periodos-liquidado';
+import { CuadreLiquidaciones } from './agentes/liquidacion/cuadre';
+import { leerAnalisis } from './agentes/liquidacion/analisis/lectura';
 import { Cifra } from '@/app/ui-proto/cifra';
 import type { NombreIcono } from '@/app/ui-proto/iconos';
 import { AvisoSinFlota } from './sin-flota';
@@ -59,6 +63,19 @@ const ROTULO_SENAL = {
   en_vivo: { tono: 'ok', clave: 'ini.t.con_senal' }, atrasada: { tono: 'alerta', clave: 'ini.t.atrasada' }, obsoleta: { tono: 'critico', clave: 'ini.t.obsoleta' },
 } as const;
 const ICONO_FILA: Record<FilaAtencion['severidad'], NombreIcono> = { accion: 'alert', atencion: 'clock', info: 'list' };
+
+/** La tarjeta negra de una flota que recibe sus bitácoras: el total de TODAS, repartido por estado (suma exacta), y su historia por la fecha en que terminan. */
+function TarjetaTodas({ datos, hoy, veDinero, hrefs, idioma, t, tra }: { datos: Analisis; hoy: string; veDinero: boolean; hrefs: { analisis: string | null; atencion: string | null }; idioma: IdiomaFormato; t: T; tra: TrAgentes }) {
+  const paneles = panelesLiquidado({ serie: datos.serie, hoy, veDinero, idioma, t, conCifra: false });
+  return (
+    <Tarjeta variante="dark" titulo={t('ini.todas.titulo')} accion={hrefs.analisis ? <BotonEnlace href={hrefs.analisis} variante="g" tam="sm">{t('ini.todas.ver')}</BotonEnlace> : null}>
+      <b className="kpi-v cifra-g">{veDinero ? mxn(datos.neto, idioma) : numero(datos.n, idioma)}</b>
+      <p className="muted sm">{t('ini.todas.sub', { n: numero(datos.n, idioma) })}{veDinero && datos.otraMoneda > 0 ? ` · ${t('ini.l.otra_moneda', { n: numero(datos.otraMoneda, idioma) })}` : ''}</p>
+      <CuadreLiquidaciones datos={datos} conMonto={veDinero} tr={tra} href={{ negativo: hrefs.atencion, otro: hrefs.atencion }} />
+      {paneles.length > 0 ? <div className="mt"><Periodos paneles={paneles} inicial={paneles.some((p) => p.clave === 'semana') ? 'semana' : paneles[0].clave} etiqueta={t('ini.p.aria')} /></div> : null}
+    </Tarjeta>
+  );
+}
 
 /** La tarjeta negra: la cifra de la semana pasada y las tres semanas (la pasada, resaltada). Sin acceso al dinero, cuenta liquidaciones. */
 function TarjetaLiquidado({ semanas, internas, serie, hoy, veDinero, idioma, t }: {
@@ -139,7 +156,7 @@ export async function InicioProto({
   const vePeajes = puede(RUTA_PEAJES);
   const fichas = fichasVisiblesInicio(rol, perfil, tr);
 
-  const [d, enRuta, corridas, viajes, mapa, porDia, porDecidir, retenidas, semanas, internas, casetas, flota, bandeja, encendidos, serie, viajesSerie] = await Promise.all([
+  const [d, enRuta, corridas, viajes, mapa, porDia, porDecidir, retenidas, semanas, internas, casetas, flota, bandeja, encendidos, serie, viajesSerie, todas, tra] = await Promise.all([
     leerDatosResumen(tenantId, '30', veDinero),
     veOperacion ? leerViajesEnCurso(tenantId) : Promise.resolve(null),
     leerUltimasCorridas(tenantId),
@@ -158,6 +175,8 @@ export async function InicioProto({
     leerEncendidos(tenantId, fichas.filter((f) => proximamenteDeFicha(perfil, f.href, proximos) === null).map((f) => f.clave), tenantNombre),
     leerSerieLiquidada(tenantId, hoy),
     veOperacion ? leerSerieViajes(tenantId, hoy) : Promise.resolve(null),
+    leerAnalisis(tenantId),
+    getT('agentes'),
   ]);
   const panelesV = viajesSerie ? panelesViajes({ viajes: viajesSerie, hoy, idioma, t }) : [];
 
@@ -386,7 +405,10 @@ export async function InicioProto({
           {mapaEnColumna ? mapaCard : null}
         </Pila>
         <Pila>
-          <TarjetaLiquidado serie={serie} hoy={hoy} semanas={semanas} internas={internas} veDinero={veDinero} idioma={idioma} t={t} />
+          {todas && todas.n > 0 ? (
+            <TarjetaTodas datos={todas} hoy={hoy} veDinero={veDinero} idioma={idioma} t={t} tra={tra}
+              hrefs={{ analisis: enlace(`${RUTA_LIQ}/analisis`), atencion: enlace(RUTA_ATENCION) }} />
+          ) : <TarjetaLiquidado serie={serie} hoy={hoy} semanas={semanas} internas={internas} veDinero={veDinero} idioma={idioma} t={t} />}
           {atencion}
           {agentes}
           {extra}

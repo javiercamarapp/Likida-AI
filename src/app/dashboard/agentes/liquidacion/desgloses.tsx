@@ -406,7 +406,7 @@ export function CifrasDesgloses({ cifras, contexto, hrefSinCorreo, tr = TR_ES }:
         sub={fichas.recibidosHoy === null ? noContado : tx('rest.desgloses_que_llegaron_hoy_del_sistema')} />
       <Kpi etiqueta={tx('liqp.k.entregadas')} valor={<Cifra valor={pct?.pct ?? null} formato="pct" info="desgloses.lista" />}
         href={`${query(contexto, [['des_estado', 'entregado'], ['des_desde', desde30]])}#desgloses`}
-        sub={pct ? tx('liqp.k.entregadas_sub', { e: numero(fichas.entregados ?? 0), t: numero(pct.de), r: numero(fichas.rebotados ?? 0) })
+        sub={pct ? tx('liqp.k.entregadas_sub', { e: numero(fichas.entregados ?? 0), s: numero(fichas.enviados ?? 0), t: numero(pct.de), r: numero(fichas.rebotados ?? 0) })
           : fichas.entregados === null ? noContado : tx('liqp.k.sin_correos_30')} />
       <Kpi etiqueta={tx('liqp.k.retenidas')} valor={<Cifra valor={retenidas?.esperan ?? null} info="atencion.abiertas" />}
         href={`${query(contexto, [['des_estado', 'retenido']])}#desgloses`}

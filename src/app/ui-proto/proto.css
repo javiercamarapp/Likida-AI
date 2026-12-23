@@ -309,6 +309,7 @@ html:has(.sk-app) .rv-toasts .rv-aviso__icono{flex:none;margin-top:3px} html:has
 :where(.sk-app) code{font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--btn-soft);border-radius:5px;padding:1px 6px}
 /* Inicio: la cifra de la tarjeta negra (34 px) y la dona con su leyenda al lado */
 .kpi-v.cifra-g{display:block;font-size:34px} .cifra-g + .muted.sm{margin-bottom:10px} @media (max-width:640px){.liqp-ana .kpi-v{font-size:21px}}
+.card.dark .btn-g{color:var(--on-oscuro)} .cuadre{width:100%;border-collapse:collapse;font-size:13px} .cuadre th{font-weight:500;text-align:left;padding:7px 0} .cuadre td{text-align:right;padding:7px 0 7px 14px;white-space:nowrap;font-variant-numeric:tabular-nums} .cuadre tbody tr+tr>*{border-top:1px solid var(--line)} .cuadre tfoot>tr>*{border-top:1px solid currentColor;font-weight:650} .cuadre a:hover{text-decoration:underline;text-underline-offset:4px} .card.dark .cuadre{color:var(--on-oscuro)} .card.dark .cuadre tbody tr+tr>*{border-top-color:var(--oscuro-line)}
 .dona-fila{gap:18px;flex-wrap:nowrap} @media (max-width:480px){.dona-fila{flex-wrap:wrap}}
 /* Agentes: el nombre de cada tarjeta es un encabezado de segundo nivel con el tamaño del h3 del prototipo */
 .agente .top h2{font-size:15px;font-weight:700} .agente-t{margin:22px 0 12px;font-size:17px} .lista-puntos{margin:10px 0;padding-left:18px;list-style:disc}
