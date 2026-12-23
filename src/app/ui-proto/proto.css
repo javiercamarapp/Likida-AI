@@ -202,6 +202,8 @@ html:has(.sk-app) body{background:radial-gradient(1200px 520px at 85% -10%,#ECEC
 .b-ok{background:var(--ok-bg);color:var(--ok)} .b-alerta{background:var(--warn-bg);color:var(--warn)} .b-critico{background:var(--bad-bg);color:var(--bad)} .b-gris{background:var(--chip-gris-bg);color:var(--ink2)} .b-acc{background:var(--seg-activo-bg);color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}  .b-dark{background:var(--ink);color:#fff}
 /* El burdeos `--senal` solo en el contador de «requiere acción» (decisión 12 del dueño): por eso va en su propia regla. */
 .b-contador{background:var(--bad-bg);color:var(--senal)}
+/* Una etiqueta con ícono propio no lleva además la marca de su tono. */
+.badge.badge:has(>svg)::before{display:none}
 .badge-texto{height:auto;max-width:100%;padding:6px 12px;margin:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4;border-radius:12px} .badge-texto.mt-s{margin-top:10px}
 .b-ok::before{content:"\2713";width:auto;height:auto;background:none;font-weight:800;font-size:11px} .b-alerta::before{content:"!";width:auto;height:auto;background:none;font-weight:800;font-size:11px} .b-critico::before{content:"\25B2";width:auto;height:auto;background:none;font-size:8px}
 .etq{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line2);border-radius:5px;padding:0 5px;white-space:nowrap}
