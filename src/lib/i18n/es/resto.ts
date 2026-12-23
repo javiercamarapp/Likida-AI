@@ -1093,6 +1093,7 @@ export const resto = {
   'ch.cuantos_correos_como_maximo': 'Cuántos correos, como máximo',
   'ch.si_algo_se_rompe_y_sigue': 'Si algo se rompe y sigue roto, no llega un correo por corrida. Llegan <strong>{length} como máximo</strong> por incidente: el primero, y luego solo cuando la cosa empeora de verdad ({datos} veces). Entre dos avisos siempre pasan al menos {pisoMinutos} minutos, también cuando algo se rompe, se arregla y se vuelve a romper. La cuenta vuelve a cero en cuanto el problema se resuelve, así que el siguiente incidente te avisa desde el primero.',
   'ch.guardar_notificaciones': 'Guardar notificaciones',
+  'ch.notificaciones_guardadas': 'Notificaciones guardadas.',
   'ch.enviada_revisa_tu_bandeja_de_si': 'Enviada. Revisa tu bandeja de {ofuscarCorreo}. Si en unos minutos no aparece, mira también la carpeta de spam.',
   'ch.el_correo_saliente_no_esta_configurado': 'El correo saliente no está configurado: falta RESEND_API_KEY/RESEND_EMAIL_DOMAIN. Hasta que se conecte no sale ningún aviso, tampoco esta prueba.',
   'ch.el_servidor_de_correo_rechazo_el': 'El servidor de correo rechazó el envío ({detalle}). El detalle completo quedó en los registros del sistema.',

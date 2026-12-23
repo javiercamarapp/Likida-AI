@@ -1095,6 +1095,7 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'ch.cuantos_correos_como_maximo': 'How many emails, at most',
   'ch.si_algo_se_rompe_y_sigue': 'If something breaks and stays broken, you do not get one email per run. At most <strong>{length}</strong> arrive per incident: the first, and then only when things really get worse ({datos} times). At least {pisoMinutos} minutes always pass between two alerts, even when something breaks, is fixed and breaks again. The count resets as soon as the problem is resolved, so the next incident notifies you from the first one.',
   'ch.guardar_notificaciones': 'Save notifications',
+  'ch.notificaciones_guardadas': 'Notifications saved.',
   'ch.enviada_revisa_tu_bandeja_de_si': 'Sent. Check your inbox at {ofuscarCorreo}. If it does not show up in a few minutes, check your spam folder too.',
   'ch.el_correo_saliente_no_esta_configurado': 'Outgoing email is not configured: RESEND_API_KEY/RESEND_EMAIL_DOMAIN are missing. Until it is connected no alert goes out, nor this test.',
   'ch.el_servidor_de_correo_rechazo_el': 'The email server rejected the delivery ({detalle}). The full detail was left in the system logs.',
