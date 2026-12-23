@@ -4,6 +4,7 @@ import { BarrasH } from '@/app/ui-proto/graficas';
 import { Periodos, type PanelPeriodo } from '@/app/ui-proto/graficas-cliente';
 import { fechaMx, mxn, numero, porcentaje } from '@/lib/formato';
 import { RANGOS, type Analisis, type RangoAnalisis } from '@/lib/likida/liquidacion_externa/analisis';
+import { CuadreLiquidaciones } from '../cuadre';
 import { TR_ES, type TrAgentes } from '@/app/dashboard/agentes/i18n-agentes';
 
 export const RUTA_ANALISIS = '/dashboard/agentes/liquidacion/analisis';
@@ -76,6 +77,7 @@ export function VistaAnalisis({ datos, filtros, rango, contexto, paneles, hrefOp
         <Kpi etiqueta={t('ana.ded')} valor={mxn(datos.deducciones, idioma)} sub={datos.percepciones > 0 ? t('ana.ded_sub', { pct: porcentaje((datos.deducciones / datos.percepciones) * 100, 0, idioma) }) : undefined} />
       </FilaKpi>
       {datos.otraMoneda > 0 ? <p className="muted sm mt-s">{t('ana.otra', { n: n(datos.otraMoneda) })}</p> : null}
+      <Tarjeta titulo={t('cua.titulo')} clase="mt"><CuadreLiquidaciones datos={datos} conMonto tr={tr} /></Tarjeta>
       {paneles.length > 0 ? (
         <Tarjeta titulo={t('ana.hist')} clase="mt"><Periodos paneles={paneles} inicial={paneles.some((x) => x.clave === 'semana') ? 'semana' : paneles[0].clave} etiqueta={t('ana.hist')} /></Tarjeta>
       ) : null}

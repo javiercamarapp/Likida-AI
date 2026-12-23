@@ -27,6 +27,7 @@
  * ═══════════════════════════════════════════════════════════════════════════
  */
 import { test, expect, request as apiRequest } from './apoyo/fixture';
+import type { Response } from '@playwright/test';
 import { ESTADOS } from './apoyo/sesion';
 import { abrirDetalleDeViaje, abrirNuevoViaje } from './apoyo/viajes';
 import { entornoLocalE2E, getLocalE2E } from '../scripts/ci/e2e/entorno-local.mjs';
@@ -127,13 +128,17 @@ for (const rol of ['duena', 'encargado'] as const) {
       // cuando la opción ya llegó se teclea la etiqueta completa. La espera es
       // por condición: el <option> del datalist y el hidden con id resuelto.
       const combo = forma.locator('#operadorId');
+      const accionDe = (r: Response) => (r.request().method() === 'POST' && new URL(r.url()).pathname === '/dashboard/despacho' ? r.request().headers()['next-action'] : undefined);
+      const busqueda = page.waitForResponse((r) => accionDe(r) !== undefined);
       await combo.fill('Fernando');
       await expect(forma.locator('option[value="Fernando Aguilar Cruz"]')).toBeAttached();
       await combo.fill('Fernando Aguilar Cruz');
       await expect(forma.locator('input[type="hidden"][name="operadorId"]')).not.toHaveValue('');
 
       // Se espera a que la acción conteste antes de navegar: irse con el POST en vuelo lo aborta y el viaje no nace.
-      const creada = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/dashboard/despacho' && r.request().headers()['next-action'] !== undefined);
+      // La búsqueda del chofer también es una acción de esta página y puede contestar tarde: se descarta por su identificador.
+      const accionBusqueda = accionDe(await busqueda);
+      const creada = page.waitForResponse((r) => accionDe(r) !== undefined && accionDe(r) !== accionBusqueda);
       await forma.getByRole('button', { name: 'Crear viaje' }).click();
       expect((await creada).status()).toBeLessThan(400);
       // La señal de éxito es el dato en su fuente de verdad navegable, no un

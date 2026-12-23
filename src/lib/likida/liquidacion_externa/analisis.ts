@@ -1,12 +1,41 @@
 import type { DiaDeSerie } from '../periodos_grafica';
+import { MARCA_RETENIDA_OMITIDA } from './desglose_reglas';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EL ANÁLISIS DE LAS LIQUIDACIONES (23-dic-2026): montos, histórico, operadores y conceptos de TODAS las bitácoras guardadas, por la fecha
 // en que termina cada una. Puro. Solo pesos: las de otra moneda se cuentan aparte. Una bitácora corregida (`-R<n>`) cuenta una vez: la última.
 // ═══════════════════════════════════════════════════════════════════════════
 
+// ── El cuadre: cada bitácora está en UN solo grupo, así que los grupos suman el total ─────────────────────────────────────
+
+/** enviada: ya salió · cola: por salir · negativo / otro: detenida para revisión · fallida: no se pudo entregar · no_enviada: anterior al arranque o descartada. */
+export const GRUPOS = ['enviada', 'cola', 'negativo', 'otro', 'fallida', 'no_enviada'] as const;
+export type GrupoCuadre = (typeof GRUPOS)[number];
+
+export function grupoDe(f: { estado: string; enviadaEn: string | null; retenidaMotivo: string | null; decisionFinal: string | null; entregas: readonly string[]; neto: number }): GrupoCuadre {
+  if (f.enviadaEn !== null || f.estado === 'enviada' || f.estado === 'acusada') return 'enviada';
+  if (f.decisionFinal === 'descartar' || f.retenidaMotivo?.startsWith(MARCA_RETENIDA_OMITIDA)) return 'no_enviada';
+  if (f.retenidaMotivo) return f.neto < 0 ? 'negativo' : 'otro';
+  if (f.estado === 'en_cola' || f.entregas.some((e) => e === 'pendiente' || e === 'enviando')) return 'cola';
+  return f.estado === 'fallida' || f.entregas.some((e) => e === 'fallida' || e === 'rebotada') ? 'fallida' : 'no_enviada';
+}
+
+export interface ParteCuadre { grupo: GrupoCuadre; n: number; neto: number; pct: number; extraordinarias: number }
+
+/** Porcentajes a un decimal que suman 100.0 exactos (el resto se da a las fracciones más grandes). */
+export function porcentajesExactos(ns: readonly number[]): number[] {
+  const total = ns.reduce((a, b) => a + b, 0);
+  if (total === 0) return ns.map(() => 0);
+  const crudo = ns.map((n) => (n / total) * 1000);
+  const base = crudo.map(Math.floor);
+  const orden = crudo.map((c, i) => [c - base[i], i] as const).sort((a, b) => b[0] - a[0]);
+  for (let falta = 1000 - base.reduce((a, b) => a + b, 0), k = 0; falta > 0; falta--, k++) base[orden[k][1]] += 1;
+  return base.map((b) => b / 10);
+}
+
 export interface FilaAnalisis {
-  claveExterna: string; operadorId: string; operador: string | null; tipo: string | null; fecha: string; neto: number; moneda: string; enviada: boolean;
+  grupo: GrupoCuadre; extraordinaria: boolean;
+  claveExterna: string; operadorId: string; operador: string | null; tipo: string | null; fecha: string; neto: number; moneda: string;
   conceptos: Array<{ tipo: string; descripcion: string; monto: number }>;
 }
 export interface FiltroAnalisis { desde: string | null; hasta: string | null; tipo: string | null }
@@ -14,7 +43,7 @@ export interface OperadorAnalisis { operadorId: string; operador: string | null;
 export interface MontoDe { etiqueta: string; valor: number; n: number }
 export interface Analisis {
   n: number; enviadas: number; neto: number; percepciones: number; deducciones: number; otraMoneda: number;
-  serie: DiaDeSerie[]; porTipo: MontoDe[]; percepcionesDe: MontoDe[]; deduccionesDe: MontoDe[]; operadores: OperadorAnalisis[];
+  cuadre: ParteCuadre[]; serie: DiaDeSerie[]; porTipo: MontoDe[]; percepcionesDe: MontoDe[]; deduccionesDe: MontoDe[]; operadores: OperadorAnalisis[];
 }
 
 const centavos = (x: number) => Math.round(x * 100) / 100;
@@ -58,10 +87,15 @@ export function analizar(todas: readonly FilaAnalisis[], filtro: FiltroAnalisis)
       suma(conceptos[c.tipo], nombre.toLowerCase(), nombre, c.monto);
     }
   }
+  const partes = GRUPOS.map((grupo) => {
+    const g = filas.filter((f) => f.grupo === grupo);
+    return { grupo, n: g.length, neto: centavos(g.reduce((a, f) => a + (f.moneda === 'MXN' && Number.isFinite(f.neto) ? f.neto : 0), 0)), extraordinarias: g.filter((f) => f.extraordinaria).length };
+  }).filter((p) => p.n > 0);
+  const pcts = porcentajesExactos(partes.map((p) => p.n));
   const lista = (m: Map<string, MontoDe>) => [...m.values()].map((x) => ({ ...x, valor: centavos(x.valor) })).sort((a, b) => b.valor - a.valor);
   return {
-    n: filas.length, enviadas: filas.filter((f) => f.enviada).length, neto: centavos(neto), percepciones: centavos(percepciones), deducciones: centavos(deducciones),
-    otraMoneda: filas.length - pesos.length, serie: [...dias.values()], porTipo: lista(tipos),
+    n: filas.length, enviadas: filas.filter((f) => f.grupo === 'enviada').length, neto: centavos(neto), percepciones: centavos(percepciones), deducciones: centavos(deducciones),
+    otraMoneda: filas.length - pesos.length, cuadre: partes.map((p, i) => ({ ...p, pct: pcts[i] })), serie: [...dias.values()], porTipo: lista(tipos),
     percepcionesDe: lista(conceptos.percepcion), deduccionesDe: lista(conceptos.deduccion),
     operadores: [...ops.values()].map((o) => ({ ...o, neto: centavos(o.neto) })).sort((a, b) => b.neto - a.neto),
   };

@@ -18,7 +18,7 @@ const une = (...c: Array<string | false | null | undefined>) => c.filter(Boolean
  * El enlace de todas las piezas. Una ruta /api es una descarga, no una pantalla: <Link> la pediría sola al aparecer (`?_rsc`), y hay
  * descargas que escriben (la plantilla del TMS sella «exportado»). Por eso /api va en un <a> simple: solo se pide al pulsarla.
  */
-function Enlace({ href, children, ...resto }: { href: string; children?: ReactNode } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
+export function Enlace({ href, children, ...resto }: { href: string; children?: ReactNode } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
   return href.startsWith('/api/') ? <a href={href} {...resto}>{children}</a> : <Link href={href} {...resto}>{children}</Link>;
 }
 

@@ -1,16 +1,14 @@
 import { redirect } from 'next/navigation';
-import { unstable_cache } from 'next/cache';
 import type { Metadata } from 'next';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { puedeVerArea, puedeVerRuta } from '@/lib/auth/visibilidad';
 import { getT } from '@/lib/i18n/servidor';
 import { hoyMx } from '@/lib/formato';
-import { logger } from '@/lib/logger';
-import { filasParaAnalisis } from '@/lib/likida/liquidacion_externa/repo';
-import { analizar, fechasDe, RANGOS, type Analisis, type RangoAnalisis } from '@/lib/likida/liquidacion_externa/analisis';
+import { fechasDe, RANGOS, type RangoAnalisis } from '@/lib/likida/liquidacion_externa/analisis';
 import { sufijoTenant } from '../../../sufijo';
 import { panelesLiquidado } from '../../../periodos-liquidado';
 import { MarcoLiquidaciones, RUTA_LIQ } from '../marco-liquidaciones';
+import { leerAnalisis } from './lectura';
 import { VistaAnalisis, leerFiltros, type SpAnalisis } from './vista';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -19,12 +17,6 @@ export async function generateMetadata(): Promise<Metadata> {
 export const dynamic = 'force-dynamic';
 
 const RUTA = '/dashboard/agentes/liquidacion/analisis';
-
-async function calcular(tenantId: string, desde: string | null, hasta: string | null, tipo: string | null): Promise<Analisis> {
-  return analizar(await filasParaAnalisis(tenantId), { desde, hasta, tipo });
-}
-// Lee todas las bitácoras: el resultado (ya resumido) se guarda dos minutos. Un fallo lanza y por eso nunca se guarda.
-const conCache = process.env.NEXT_RUNTIME === 'nodejs' ? unstable_cache(calcular, ['liquidacion-analisis'], { revalidate: 120 }) : calcular;
 
 /**
  * «Análisis»: cuánto se ha liquidado, a quién y por qué conceptos, con TODAS las bitácoras guardadas (enviadas o no). Todo son importes:
@@ -39,10 +31,7 @@ export default async function PaginaAnalisis({ searchParams }: { searchParams: P
   const filtros = leerFiltros(sp);
   const rango: RangoAnalisis | null = filtros.desde || filtros.hasta ? null : RANGOS.find((r) => r === sp.r) ?? 'todo';
   const { desde, hasta } = rango ? fechasDe(rango, hoy) : filtros;
-  const datos = await conCache(tenantId, desde, hasta, filtros.tipo).catch((e: unknown) => {
-    logger.warn('dashboard.liquidacion.analisis', { tenantId, err: e instanceof Error ? e.name : 'desconocido' });
-    return null;
-  });
+  const datos = await leerAnalisis(tenantId, { desde, hasta, tipo: filtros.tipo });
   const sufijo = sufijoTenant(sp);
   const fin = hasta && hasta < hoy ? hasta : hoy;
   return (

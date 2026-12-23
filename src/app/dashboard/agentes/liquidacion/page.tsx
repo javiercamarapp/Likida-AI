@@ -50,7 +50,10 @@ import { Icono as IconoProto } from '@/app/ui-proto/iconos';
 import type { PanelPeriodo } from '@/app/ui-proto/graficas-cliente';
 import { panelesLiquidado } from '../../periodos-liquidado';
 import { leerSerieLiquidada } from '@/lib/likida/inicio_lecturas';
-import { MarcoLiquidaciones } from './marco-liquidaciones';
+import { Tarjeta } from '@/app/ui-proto/piezas';
+import { MarcoLiquidaciones, RUTA_LIQ } from './marco-liquidaciones';
+import { CuadreLiquidaciones } from './cuadre';
+import { leerAnalisis } from './analisis/lectura';
 import { FraseDiaCorreo, FraseDiaWhatsapp } from './frase-dia';
 import type { TrAgentes } from '@/app/dashboard/agentes/i18n-agentes';
 import { hoyMx, inicioDiaMx, finDiaMx } from '@/lib/formato';
@@ -443,6 +446,9 @@ export default async function PaginaAgenteLiquidacion({
         <Bloque mensaje={tx('liqp.cuadre.error')} esqueleto={null}>
           <CuadreEsperado resumen={pCuadre} enviadas={pEnviadas} tr={tr} />
         </Bloque>
+        <Bloque mensaje={tx('ana.error')} esqueleto={<EsqTabla filas={3} />}>
+          <CuadreTotal tenantId={tenantId} conMonto={veNeto} sufijo={sufijo} contexto={contexto} tr={tr} />
+        </Bloque>
         {pNeto && (
           <Bloque mensaje={tx('liqp.neto.error')} esqueleto={<EsqTabla filas={3} />}>
             <NetoEsperado neto={pNeto} paneles={panelesNeto(tenantId)} tr={tr} />
@@ -750,6 +756,19 @@ async function CifrasEsperadas({ fichas, resumen, sinCorreo, contexto, hrefSinCo
 async function CuadreEsperado({ resumen, enviadas, tr }: { resumen: Promise<ResumenCorrida | null>; enviadas: Promise<number | null>; tr: TrAgentes }) {
   const [r, e] = await Promise.all([resumen, enviadas]);
   return <TarjetaCuadre resumen={r} enviadas={e} tr={tr} />;
+}
+
+/** Todas las bitácoras repartidas en un solo grupo cada una: la suma es la de «Análisis». */
+async function CuadreTotal({ tenantId, conMonto, sufijo, contexto, tr }: { tenantId: string; conMonto: boolean; sufijo: string; contexto: Array<[string, string]>; tr: TrAgentes }) {
+  const datos = await leerAnalisis(tenantId);
+  if (datos === null) return <Tarjeta titulo={tr.t('cua.titulo')} clase="mt"><p className="muted sm" role="alert">{tr.t('ana.error')}</p></Tarjeta>;
+  if (datos.n === 0) return null;
+  const atencion = `${RUTA_LIQ}/atencion${sufijo}`;
+  return (
+    <Tarjeta titulo={tr.t('cua.titulo')} clase="mt">
+      <CuadreLiquidaciones datos={datos} conMonto={conMonto} tr={tr} href={{ negativo: atencion, otro: atencion, enviada: `?${new URLSearchParams([...contexto, ['des_estado', 'enviado']]).toString()}#desgloses` }} />
+    </Tarjeta>
+  );
 }
 
 async function NetoEsperado({ neto, paneles, tr }: { neto: Promise<NetoPorDia | null>; paneles: Promise<PanelPeriodo[]>; tr: TrAgentes }) {
