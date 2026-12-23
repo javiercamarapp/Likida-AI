@@ -37,6 +37,7 @@
 .ag-plegable--linea>.ag-plegable__cuerpo{padding:4px 0 10px}
 .ag-cuad{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:0 12px;align-items:start}
 .ag-pila{display:grid;gap:10px;min-width:0}
+.row.ag-sin-salto{flex-wrap:nowrap}
 .ag-pila--s{display:grid;gap:5px;min-width:0}
 .ag-pila>*,.ag-pila--s>*{min-width:0}
 .ag-ayuda{font-size:12px;color:var(--muted);line-height:1.4}

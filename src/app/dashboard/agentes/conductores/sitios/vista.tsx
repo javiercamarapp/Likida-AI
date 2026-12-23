@@ -69,7 +69,7 @@ export function VistaSitios(p: PropsVistaSitios) {
     {
       id: 'acciones', titulo: tx('rest.acciones'), alinear: 'der',
       celda: (s) => (p.puedeEditar ? (
-        <span className="row">{ricoT(tx('rest.e0_editar_e0'), { e0: (c) => <Link href={`/dashboard/agentes/conductores/sitios?editar=${s.id}${p.sufijo.startsWith('?') ? `&${p.sufijo.slice(1)}` : ''}`} className="ag-enlace">{c}</Link> })}<FormaEstadoSitio accion={p.accionEstado} id={s.id} activa={s.activa} />
+        <span className="row ag-nowrap ag-sin-salto">{ricoT(tx('rest.e0_editar_e0'), { e0: (c) => <Link href={`/dashboard/agentes/conductores/sitios?editar=${s.id}${p.sufijo.startsWith('?') ? `&${p.sufijo.slice(1)}` : ''}`} className="ag-enlace">{c}</Link> })}<FormaEstadoSitio accion={p.accionEstado} id={s.id} activa={s.activa} />
         </span>
       ) : null),
     },

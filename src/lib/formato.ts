@@ -479,7 +479,7 @@ export function fechaCorta(iso?: string | null, idioma: IdiomaFormato = 'es'): s
  * se corra un día. Las cuatro columnas de la 0058 son `timestamptz`, así que en
  * la práctica esa rama no se usa; existe para que no pueda mentir si se usa.
  */
-export function fechaHoraMx(iso?: string | null, idioma: IdiomaFormato = 'es'): string {
+export function fechaHoraMx(iso?: string | null, idioma: IdiomaFormato = 'es', zonaHoraria: string = TZ_MX): string {
   if (!iso) return '—';
   if (/^\d{4}-\d{2}-\d{2}$/.test(iso.trim())) return fechaMx(iso, idioma);
   const d = new Date(iso);
@@ -487,7 +487,7 @@ export function fechaHoraMx(iso?: string | null, idioma: IdiomaFormato = 'es'): 
   return d.toLocaleString(LOCALE_FORMATO[idioma], {
     day: idioma === 'en' ? 'numeric' : '2-digit', month: 'short', year: 'numeric',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-    timeZone: TZ_MX,
+    timeZone: zonaHoraria,
   });
 }
 

@@ -189,7 +189,7 @@ export function Embudo({ filas }: { filas: Array<{ etiqueta: string; valor: numb
       {filas.map((r, i) => (
         <div className="fun-r" key={i}>
           <span>{r.etiqueta}</span>
-          <span className="fun-b"><i style={{ ['--i' as string]: i, ['--o' as string]: (1 - i * 0.13).toFixed(2), width: `${Math.max((r.valor / mx) * 100, 3).toFixed(1)}%` }} /></span>
+          <span className="fun-b"><i style={{ ['--i' as string]: i, ['--o' as string]: (1 - i * 0.13).toFixed(2), width: r.valor > 0 ? `${Math.max((r.valor / mx) * 100, 3).toFixed(1)}%` : 0 }} /></span>
           <b className="num">{numero(r.valor)}</b>
         </div>
       ))}

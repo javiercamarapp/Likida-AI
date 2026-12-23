@@ -339,18 +339,17 @@ html, body {
    · Inter (base, --font-sans-ui) — todo el texto de UI.
    · Inter Tight (--font-display) — SOLO titulares y la cifra grande de una
      stat: la grotesca apretada de los encabezados.
-   · IBM Plex Mono (--font-mono) — micro-rótulos en mayúsculas y cifras de
-     tabla: la voz que hace que el panel se lea como estado de cuenta. */
+   · `.etiqueta-mono` y `.cifra-mono` conservan el nombre, pero ya van en la
+     letra del panel: el prototipo usa una sola tipografía. */
 .font-display {
   font-family: var(--font-display), var(--font-sans);
   letter-spacing: -0.02em;
 }
 .etiqueta-mono {
-  font-family: var(--font-mono), ui-monospace, monospace;
-  letter-spacing: 0.08em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 .cifra-mono {
-  font-family: var(--font-mono), ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
 }
 
