@@ -3,7 +3,7 @@
 .liqp-h{margin:16px 0 6px}
 .liqp-pie{margin-top:10px}
 .liqp-ayuda{display:block}
-.liqp-entrega{display:flex;flex-direction:column;gap:3px;max-width:340px;white-space:normal}
+.liqp-entrega{display:flex;flex-direction:column;gap:3px;min-width:240px;max-width:340px;white-space:normal}
 .liqp-fechas{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .toolbar .liqp-fechas .inp{min-width:0;width:150px} .toolbar .liqp-fechas .inp[name=operador]{width:200px}
 .liqp-nombre{font-size:18px}
