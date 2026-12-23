@@ -5,6 +5,7 @@ import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { leerAvisosFlota } from '@/app/ui-v2/avisos/fuente-flota';
 import { BotonEnlace, EncabezadoPagina, Pestanas } from '@/app/ui-proto/piezas';
 import PaginaAvisos from '@/app/ui-proto/avisos/pagina-avisos';
+import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { pestanasPerfil } from '../mi-perfil/pestanas';
 import { sufijoTenant } from '../sufijo';
 import { getT } from '@/lib/i18n/servidor';
@@ -45,7 +46,7 @@ export default async function PaginaNotificaciones({
             {config ? ta('notif.seccion.avisos') : ta('e26b.avisos_configurar')}
           </BotonEnlace>
         )} />
-      <Pestanas etiqueta={t('cta.pf.secciones')} items={pestanasPerfil(t, s.rol, sufijo, RUTA)} />
+      <Pestanas etiqueta={t('cta.pf.secciones')} items={pestanasPerfil(t, s.rol, sufijo, RUTA, await perfilDeTenant(s.tenantId))} />
       <PaginaAvisos destino={{ panel: 'flota', tenant: sp.tenant ?? null }} ambito={{ tipo: 'flota', tenantId: s.tenantId }} userId={s.userId}
         fuente={fuente} sufijo={sufijo} seccion={config ? 'configuracion' : 'avisos'} />
     </>

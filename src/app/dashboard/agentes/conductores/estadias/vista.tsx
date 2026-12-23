@@ -1,5 +1,5 @@
 import { Download } from 'lucide-react';
-import { numero } from '@/lib/formato';
+import { fechaHoraMx, numero } from '@/lib/formato';
 import { horaExactaMx, type FilaEstadia, type ResumenEstadias } from '@/lib/likida/conductor/estadias_anden';
 import { textoTiempo } from '@/lib/likida/conductor/planificador';
 import type { CatalogosFiltro } from '@/lib/likida/conductor/repo_validacion';
@@ -40,7 +40,7 @@ export function VistaEstadias({ pestanas, filtros, catalogos, filas, resumen, tr
   /** Solo si el rol ve dinero: el CSV de cobro (con horas libres, tarifa y monto propuesto). */
   csvUrl: string | null; ocultos: Record<string, string>; tr?: TrAgentes;
 }) {
-  const { t: tx } = tr;
+  const { t: tx, idioma } = tr;
   const RUTA = '/dashboard/agentes/conductores/estadias';
   const todos = { valor: '', rotulo: tx('rest.todos') };
   const criterios = [
@@ -56,8 +56,8 @@ export function VistaEstadias({ pestanas, filtros, catalogos, filas, resumen, tr
     { id: 'viaje', titulo: tx('liquidacion.vista.viaje'), principal: true, celda: (f) => <><span className="ag-medio">{f.viaje.folio ?? tx('cobranza.vista.sin_folio_2')}</span><span className="ag-micro ag-sub">{f.viaje.clienteNombre ?? ''}</span></> },
     { id: 'chofer', titulo: tx('cobranza.gasto.chofer'), celda: (f) => <>{f.viaje.operadorNombre ?? '—'}<span className="ag-micro ag-sub">{f.viaje.terminalNombre ?? ''}</span></> },
     { id: 'parada', titulo: tx('rest.parada'), celda: (f) => <>{f.estancia.lugar === 'carga' ? tx('rest.carga') : tx('rest.descarga')}<span className="ag-micro ag-sub">{f.sitio ?? ''}</span></> },
-    { id: 'llegada', titulo: tx('rest.llegada_hora_del_mensaje'), celda: (f) => <><span className="ag-num">{horaExactaMx(f.estancia.llegada?.en ?? null, zonaHoraria) || '—'}</span><span className="ag-micro ag-sub">{f.estancia.llegada ? FUENTE[f.estancia.llegada.fuente] : ''}</span></> },
-    { id: 'salida', titulo: tx('rest.salida'), celda: (f) => <><span className="ag-num">{horaExactaMx(f.estancia.salida?.en ?? null, zonaHoraria) || '—'}</span><span className="ag-micro ag-sub">{f.estancia.salida ? FUENTE[f.estancia.salida.fuente] : ''}</span></> },
+    { id: 'llegada', titulo: tx('rest.llegada_hora_del_mensaje'), celda: (f) => <><span className="ag-num" title={horaExactaMx(f.estancia.llegada?.en ?? null, zonaHoraria) || undefined}>{fechaHoraMx(f.estancia.llegada?.en, idioma, zonaHoraria)}</span><span className="ag-micro ag-sub">{f.estancia.llegada ? FUENTE[f.estancia.llegada.fuente] : ''}</span></> },
+    { id: 'salida', titulo: tx('rest.salida'), celda: (f) => <><span className="ag-num" title={horaExactaMx(f.estancia.salida?.en ?? null, zonaHoraria) || undefined}>{fechaHoraMx(f.estancia.salida?.en, idioma, zonaHoraria)}</span><span className="ag-micro ag-sub">{f.estancia.salida ? FUENTE[f.estancia.salida.fuente] : ''}</span></> },
     { id: 'tiempo', titulo: tx('rest.tiempo'), alinear: 'der', celda: (f) => <span className="ag-num">{minutos(f.estancia.minutos)}</span> },
     { id: 'estado', titulo: tx('proveedores.vista.estado'), celda: (f) => <StatusChip tono={f.estancia.fase === 'cerrada' ? 'ok' : f.estancia.fase === 'en_curso' ? 'warn' : 'muted'}>{faseTr(tx)[f.estancia.fase]}</StatusChip> },
     {

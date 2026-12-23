@@ -1528,6 +1528,13 @@ export interface EpisodioTablero {
 const TOPE_EPISODIOS_TABLERO = 40;
 /** Cuántos viajes de un filtro del tablero se pasan a la consulta de episodios/insights; más de esto se RECORTA y se declara `hayMas` (A37-S36-10). */
 const TOPE_VIAJES_FILTRO = 1000;
+const VIAJES_POR_TROZO = 150;
+/** Cientos de uuid en un solo `in` pasan del largo de URL que acepta la base («URI too long») y tumbaban la sección: se lee por trozos. */
+const enTrozosDeViajes = (ids: readonly string[]): string[][] =>
+  Array.from({ length: Math.ceil(ids.length / VIAJES_POR_TROZO) }, (_, i) => ids.slice(i * VIAJES_POR_TROZO, (i + 1) * VIAJES_POR_TROZO));
+/** Junta lo leído por trozos con lo más reciente primero. Un solo trozo ya viene ordenado por la base. */
+const masRecientes = (partes: Fila[][], campo: string): Fila[] => (partes.length === 1 ? partes[0]
+  : partes.flat().sort((x, y) => Date.parse(String(y[campo])) - Date.parse(String(x[campo])) || String(x.id).localeCompare(String(y.id))));
 const UUID_FILTRO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -1551,16 +1558,24 @@ export async function leerEpisodiosParaTablero(
     if (viajeIds.length === 0) return { episodios: [], hayMas: false };
     recortadoPorViajes = viajeIds.length > TOPE_VIAJES_FILTRO;
   }
-  let q = supabaseAdmin().from('viaje_senal_vida')
-    .select('id, viaje_id, motivo, abierto_en, nivel_enviado, aviso_1_en, aviso_2_en, escalado_en, cerrado_en, cierre_motivo, respuesta, ultimo_error')
-    .eq('tenant_id', tenantId).gte('abierto_en', desde.toISOString());
-  if (viajeIds) q = q.in('viaje_id', viajeIds.slice(0, TOPE_VIAJES_FILTRO));
-  const r = await acotada(q.order('abierto_en', { ascending: false }).order('id').limit(limite + 1), 'tablero.episodios');
-  if (r.error) {
-    if (faltaEsquema(r.error, /viaje_senal_vida/i)) return null;
-    throw new Error(`tablero.episodios: ${r.error.message}`);
+  const leer = (ids: readonly string[] | null) => {
+    let q = supabaseAdmin().from('viaje_senal_vida')
+      .select('id, viaje_id, motivo, abierto_en, nivel_enviado, aviso_1_en, aviso_2_en, escalado_en, cerrado_en, cierre_motivo, respuesta, ultimo_error')
+      .eq('tenant_id', tenantId).gte('abierto_en', desde.toISOString());
+    if (ids) q = q.in('viaje_id', [...ids]);
+    return acotada(q.order('abierto_en', { ascending: false }).order('id').limit(limite + 1), 'tablero.episodios');
+  };
+  // Cada trozo trae sus `limite + 1` más recientes, así que los más recientes del total siempre están entre lo leído.
+  const respuestas = await Promise.all(viajeIds ? enTrozosDeViajes(viajeIds.slice(0, TOPE_VIAJES_FILTRO)).map(leer) : [leer(null)]);
+  const partes: Fila[][] = [];
+  for (const r of respuestas) {
+    if (r.error) {
+      if (faltaEsquema(r.error, /viaje_senal_vida/i)) return null;
+      throw new Error(`tablero.episodios: ${r.error.message}`);
+    }
+    partes.push((r.data ?? []) as unknown as Fila[]);
   }
-  const filas = ((r.data ?? []) as unknown as Fila[]);
+  const filas = masRecientes(partes, 'abierto_en');
   const hayMas = filas.length > limite || recortadoPorViajes;
   const visibles = filas.slice(0, limite);
   if (visibles.length === 0) return { episodios: [], hayMas: recortadoPorViajes };
@@ -1615,16 +1630,24 @@ export async function leerEntradaInsights(
     viajeIds = todos.slice(0, TOPE_VIAJES_FILTRO);
     if (viajeIds.length === 0) return { hitos: [], cruces: [], episodios: [], hayMas: false };
   }
-  let qh = supabaseAdmin().from('viaje_hito').select(COLUMNAS_HITO).eq('tenant_id', tenantId).gte('updated_at', desde.toISOString());
-  let qc = supabaseAdmin().from('viaje_cruce_geocerca').select('detectado_en, registrado_en').eq('tenant_id', tenantId).gte('registrado_en', desde.toISOString());
-  if (viajeIds) { qh = qh.in('viaje_id', viajeIds); qc = qc.in('viaje_id', viajeIds); }
   // A39-S36-01: TOPE_INSIGHTS+1 (5,001) pasa de max_rows (1,000): se pagina para que `hayMas` y los porcentajes sean reales.
-  const qho = qh.order('updated_at', { ascending: false }).order('id');
-  const qco = qc.order('registrado_en', { ascending: false }).order('id');
+  const hitosDe = (ids: readonly string[] | null) => {
+    let q = supabaseAdmin().from('viaje_hito').select(COLUMNAS_HITO).eq('tenant_id', tenantId).gte('updated_at', desde.toISOString());
+    if (ids) q = q.in('viaje_id', [...ids]);
+    const o = q.order('updated_at', { ascending: false }).order('id');
+    return traerHastaTope<Fila>((d, h) => acotada(o.range(d, h), 'insights.hitos') as never, TOPE_INSIGHTS + 1, 'insights.hitos');
+  };
+  const crucesDe = (ids: readonly string[] | null) => {
+    let q = supabaseAdmin().from('viaje_cruce_geocerca').select('detectado_en, registrado_en').eq('tenant_id', tenantId).gte('registrado_en', desde.toISOString());
+    if (ids) q = q.in('viaje_id', [...ids]);
+    const o = q.order('registrado_en', { ascending: false }).order('id');
+    return traerHastaTope<Fila>((d, h) => acotada(o.range(d, h), 'insights.cruces') as never, TOPE_INSIGHTS + 1, 'insights.cruces');
+  };
+  const trozos: Array<readonly string[] | null> = viajeIds ? enTrozosDeViajes(viajeIds) : [null];
   const [filasH, filasCruces, ep] = await Promise.all([
-    traerHastaTope<Fila>((d, h) => acotada(qho.range(d, h), 'insights.hitos') as never, TOPE_INSIGHTS + 1, 'insights.hitos'),
-    traerHastaTope<Fila>((d, h) => acotada(qco.range(d, h), 'insights.cruces') as never, TOPE_INSIGHTS + 1, 'insights.cruces')
-      .then((x) => ({ filas: x, error: null as Error | null }), (e: unknown) => ({ filas: [] as Fila[], error: e instanceof Error ? e : new Error(String(e)) })),
+    Promise.all(trozos.map(hitosDe)).then((x) => masRecientes(x, 'updated_at')),
+    Promise.all(trozos.map(crucesDe))
+      .then((x) => ({ filas: masRecientes(x, 'registrado_en'), error: null as Error | null }), (e: unknown) => ({ filas: [] as Fila[], error: e instanceof Error ? e : new Error(String(e)) })),
     leerEpisodiosParaTablero(tenantId, desde, f, 500),
   ]);
   let filasC: Fila[] = [];

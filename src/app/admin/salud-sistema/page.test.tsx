@@ -219,7 +219,7 @@ it('incidentes de 7 días: caídas medidas y señales graves recientes; lo viejo
   ]);
   const html = await renderizar();
   expect(html).toContain('Caída: correo');
-  expect(html).toContain('firma invalida ×3');
+  expect(html).toContain('Firma inválida ×3');
   expect(html).not.toContain('senal vieja');
   dobles.leerEstado30Dias.mockResolvedValue([]);
   dobles.getEventosSeguridad.mockResolvedValue([]);

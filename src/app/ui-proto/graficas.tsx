@@ -1,4 +1,5 @@
 import { numero } from '@/lib/formato';
+import { Globo } from './graficas-cliente';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LAS GRÁFICAS DEL PROTOTIPO (`u.bars`, `u.line`, `u.donut`, `u.leyenda`, `u.hbars`, `u.progress`, `u.spark`, `u.embudo`), en SVG puro
@@ -18,8 +19,10 @@ export const pasoCelular = (etiquetas: readonly string[], n: number) =>
   Math.max(1, Math.ceil((n * (Math.max(0, ...etiquetas.map((e) => e.length)) * 6.2 + 6)) / ANCHO_CELULAR));
 
 /** Barras verticales (`.chart .bar`). `hi` resalta una barra (tinta). */
-export function Barras({ valores, etiquetas = [], ancho = 360, alto = 150, hi, aria, formato = (v: number) => numero(v) }: {
+export function Barras({ valores, etiquetas = [], ancho = 360, alto = 150, hi, aria, formato = (v: number) => numero(v), textos }: {
   valores: number[]; etiquetas?: string[]; ancho?: number; alto?: number; hi?: number; aria?: string; formato?: (v: number) => string;
+  /** El texto completo del globo de cada barra, cuando «etiqueta: valor» no basta. */
+  textos?: string[];
 }) {
   const mx = Math.max(...valores, 1);
   const bw = ancho / Math.max(valores.length, 1);
@@ -34,20 +37,20 @@ export function Barras({ valores, etiquetas = [], ancho = 360, alto = 150, hi, a
   const ancla = hi ?? valores.length - 1;
   const pasoCel = pasoCelular(etiquetas, valores.length);
   const svg = (
-    <svg className="chart" viewBox={`0 0 ${ancho} ${fuera ? alto - 20 : alto}`} preserveAspectRatio={fuera ? 'none' : undefined} role={aria ? 'img' : undefined} aria-label={aria} aria-hidden={aria ? undefined : true}>
+    <Globo forma="barras"><svg className="chart" viewBox={`0 0 ${ancho} ${fuera ? alto - 20 : alto}`} preserveAspectRatio={fuera ? 'none' : undefined} role={aria ? 'img' : undefined} aria-label={aria} aria-hidden={aria ? undefined : true}>
       {valores.map((v, i) => {
         const bh = (v / mx) * (alto - 26);
         return (
           <g key={i}>
             <rect className={hi === i ? 'bar hi' : 'bar'} style={{ ['--i' as string]: i }} x={f1(i * bw + bw * 0.16)} y={f1(alto - 20 - bh)}
               width={f1(bw * 0.68)} height={f1(Math.max(bh, 1))} rx="4">
-              <title>{`${etiquetas[i] ?? ''}: ${formato(v)}`}</title>
+              <title>{textos?.[i] ?? `${etiquetas[i] ?? ''}: ${formato(v)}`}</title>
             </rect>
             {!fuera && rotula(i) ? <text className="axis" x={f1(i * bw + bw / 2)} y={alto - 4} textAnchor="middle">{etiquetas[i] ?? ''}</text> : null}
           </g>
         );
       })}
-    </svg>
+    </svg></Globo>
   );
   if (!fuera) return svg;
   return (
@@ -61,8 +64,8 @@ export function Barras({ valores, etiquetas = [], ancho = 360, alto = 150, hi, a
 }
 
 /** Línea con área (`.chart .ln`/`.area`), puntos si hay 14 o menos. */
-export function Linea({ valores, etiquetas = [], ancho = 360, alto = 150, aria, formato = (v: number) => numero(v) }: {
-  valores: number[]; etiquetas?: string[]; ancho?: number; alto?: number; aria?: string; formato?: (v: number) => string;
+export function Linea({ valores, etiquetas = [], ancho = 360, alto = 150, aria, formato = (v: number) => numero(v), textos }: {
+  valores: number[]; etiquetas?: string[]; ancho?: number; alto?: number; aria?: string; formato?: (v: number) => string; textos?: string[];
 }) {
   const p = 16;
   const mx = Math.max(...valores, 1);
@@ -73,15 +76,15 @@ export function Linea({ valores, etiquetas = [], ancho = 360, alto = 150, aria, 
   const ultimo = pts[pts.length - 1];
   const fuera = ancho >= ANCHO_ETIQUETAS_FUERA;
   const svg = (
-    <svg className="chart" style={fuera ? { minHeight: 0 } : undefined} viewBox={`0 0 ${ancho} ${fuera ? alto - 18 : alto}`} role={aria ? 'img' : undefined} aria-label={aria} aria-hidden={aria ? undefined : true}>
+    <Globo forma="linea"><svg className="chart" style={fuera ? { minHeight: 0 } : undefined} viewBox={`0 0 ${ancho} ${fuera ? alto - 18 : alto}`} role={aria ? 'img' : undefined} aria-label={aria} aria-hidden={aria ? undefined : true}>
       <line className="grid" x1={p} x2={ancho - p} y1={alto - 24} y2={alto - 24} />
       {pts.length ? <path d={`${d} L${ultimo[0]} ${alto - 24} L${pts[0][0]} ${alto - 24}Z`} className="area" /> : null}
       <path d={d} className="ln" pathLength={1} />
-      {valores.length > 14 ? null : pts.map((q, i) => (
-        <circle key={i} className="dot" cx={f1(q[0])} cy={f1(q[1])} r="3.2"><title>{`${etiquetas[i] ?? ''}: ${formato(valores[i])}`}</title></circle>
+      {pts.map((q, i) => (
+        <circle key={i} className="dot" cx={f1(q[0])} cy={f1(q[1])} r={valores.length > 14 ? 0 : 3.2}><title>{textos?.[i] ?? `${etiquetas[i] ?? ''}: ${formato(valores[i])}`}</title></circle>
       ))}
       {fuera ? null : etiquetas.map((l, i) => (i % step === 0 && pts[i] ? <text key={i} className="axis" x={f1(pts[i][0])} y={alto - 4} textAnchor="middle">{l}</text> : null))}
-    </svg>
+    </svg></Globo>
   );
   if (!fuera) return svg;
   // Cada etiqueta va bajo su punto; se salta contando desde la última, que siempre queda.
@@ -109,20 +112,20 @@ export function Dona({ partes, centro, lado = 124, aria }: { partes: ParteDona[]
   const largos = partes.map((x) => (x.valor / tot) * 100);
   const inicios = largos.map((_, i) => largos.slice(0, i).reduce((a, b) => a + b, 0));
   return (
-    <svg className="donut" viewBox={`0 0 ${lado} ${lado}`} width={lado} height={lado} role={aria ? 'img' : undefined} aria-label={aria} aria-hidden={aria ? undefined : true}>
+    <Globo forma="dona"><svg className="donut" viewBox={`0 0 ${lado} ${lado}`} width={lado} height={lado} role={aria ? 'img' : undefined} aria-label={aria} aria-hidden={aria ? undefined : true}>
       <g transform={`rotate(-90 ${lado / 2} ${lado / 2})`}>
         {partes.map((x, i) => {
           const visible = Math.max(largos[i] - 0.8, 0.2);
           return (
             <circle key={i} className={`arc a${i % 6}`} cx={lado / 2} cy={lado / 2} r={r} pathLength={100}
               strokeDasharray={`${visible.toFixed(2)} ${(100 - visible).toFixed(2)}`} strokeDashoffset={(-inicios[i]).toFixed(2)}>
-              <title>{`${x.etiqueta}: ${numero(x.valor)}`}</title>
+              <title>{`${x.etiqueta}: ${numero(x.valor)} (${Math.round(largos[i])}%)`}</title>
             </circle>
           );
         })}
       </g>
       <text className="donut-n" x="50%" y="50%" textAnchor="middle" dominantBaseline="central">{centro ?? ''}</text>
-    </svg>
+    </svg></Globo>
   );
 }
 
@@ -143,7 +146,7 @@ export function Leyenda({ partes }: { partes: Array<{ etiqueta: string; valor: n
 export function BarrasH({ filas, formato = (v: number) => numero(v) }: { filas: Array<{ etiqueta: string; valor: number }>; formato?: (v: number) => string }) {
   const mx = Math.max(...filas.map((r) => r.valor), 1);
   return (
-    <div className="hbars">
+    <Globo forma="filas"><div className="hbars">
       {filas.map((r, i) => (
         <div className="hb" key={i}>
           <span>{r.etiqueta}</span>
@@ -151,7 +154,7 @@ export function BarrasH({ filas, formato = (v: number) => numero(v) }: { filas: 
           <span className="hb-v">{formato(r.valor)}</span>
         </div>
       ))}
-    </div>
+    </div></Globo>
   );
 }
 
@@ -185,14 +188,14 @@ export function Spark({ valores, ancho = 120, alto = 34 }: { valores: number[]; 
 export function Embudo({ filas }: { filas: Array<{ etiqueta: string; valor: number }> }) {
   const mx = Math.max(...filas.map((r) => r.valor), 1);
   return (
-    <div className="fun">
+    <Globo forma="filas"><div className="fun">
       {filas.map((r, i) => (
         <div className="fun-r" key={i}>
           <span>{r.etiqueta}</span>
-          <span className="fun-b"><i style={{ ['--i' as string]: i, ['--o' as string]: (1 - i * 0.13).toFixed(2), width: `${Math.max((r.valor / mx) * 100, 3).toFixed(1)}%` }} /></span>
+          <span className="fun-b"><i style={{ ['--i' as string]: i, ['--o' as string]: (1 - i * 0.13).toFixed(2), width: r.valor > 0 ? `${Math.max((r.valor / mx) * 100, 3).toFixed(1)}%` : 0 }} /></span>
           <b className="num">{numero(r.valor)}</b>
         </div>
       ))}
-    </div>
+    </div></Globo>
   );
 }

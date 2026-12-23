@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { ErrorEvent as ErrorMl, Map as MapaMl, MapLayerMouseEvent, Marker } from 'maplibre-gl';
+import { globosQueCaben } from './globos';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
   ATRIBUCION_BASE, CAMARA_3D, CAMARA_PLANA, ESTILOS_MAPA, ID_CAPA_3D,
@@ -217,7 +218,8 @@ export default function MapaCarteraLienzo({ puntos, ciudades, elegido = null, on
     const m = mapa.current;
     if (!m || !ciudades) return;
     const max = Math.max(1, ...ciudades.map((c) => c.n));
-    const puestos: Marker[] = ciudades.map((c) => {
+    const mayorPrimero = [...ciudades].sort((a, b) => b.n - a.n);
+    const globos = mayorPrimero.map((c) => {
       const el = document.createElement('button');
       el.type = 'button';
       el.className = 'mk-stop cer-ciudad';
@@ -231,9 +233,16 @@ export default function MapaCarteraLienzo({ puntos, ciudades, elegido = null, on
       n.textContent = c.n >= 1_000 ? `${Math.round(c.n / 100) / 10}k` : String(c.n);
       el.appendChild(n);
       el.addEventListener('click', () => { activar3dRef.current(m); volar(m, [c.lng, c.lat], ZOOM_CIUDAD); });
-      return new maplibregl.Marker({ element: el }).setLngLat([c.lng, c.lat]).addTo(m);
+      return { el, lado, c, marcador: new maplibregl.Marker({ element: el }).setLngLat([c.lng, c.lat]).addTo(m) as Marker };
     });
-    return () => { for (const p of puestos) p.remove(); };
+    const acomodar = () => {
+      const caben = globosQueCaben(globos.map(({ c, lado }) => ({ ...m.project([c.lng, c.lat]), lado })));
+      globos.forEach(({ el }, i) => { el.style.visibility = caben[i] ? '' : 'hidden'; });
+    };
+    acomodar();
+    m.on('move', acomodar);
+    m.on('resize', acomodar);
+    return () => { m.off('move', acomodar); m.off('resize', acomodar); for (const g of globos) g.marcador.remove(); };
   }, [ciudades]);
 
   const cambiarEstilo = (e: ClaveEstiloMapa) => {

@@ -51,18 +51,16 @@ export const metadata: Metadata = {
 
 // `width=device-width` FALTÓ una vez y se vio mirando la página en un teléfono (lienzo de 980 px, texto cortado, scroll horizontal).
 // Ahora además: `viewportFit: 'cover'` (sin él `env(safe-area-inset-bottom)` vale 0 en iPhone con muesca y la barra inferior móvil queda
-// bajo el indicador de inicio), `colorScheme` claro/oscuro, `themeColor` por esquema (#ffffff / #0e0e10, como Rovaq) e
+// bajo el indicador de inicio), `colorScheme` SOLO claro (el rediseño no tiene tema oscuro: con `light dark` una Mac en modo oscuro
+// pintaba las casillas sin marcar como cuadros negros, que se leían como marcadas), `themeColor` blanco e
 // `interactiveWidget: 'resizes-content'` (el teclado redimensiona el contenido y no tapa los campos).
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  colorScheme: 'light dark',
+  colorScheme: 'light',
   interactiveWidget: 'resizes-content',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#0e0e10' },
-  ],
+  themeColor: '#ffffff',
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

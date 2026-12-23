@@ -31,6 +31,7 @@ import { logger } from '@/lib/logger';
 import { acotada } from './presupuesto';
 import { anotarBitacora } from './bitacora_escritura';
 import { datoInvalido } from './errores';
+import { LIKE_SIN_TELEFONO } from './operador_sin_telefono';
 import { esUuidValido } from './intake/cfdi';
 import { enviarConFallback } from '@/lib/meta/enviar_con_fallback';
 import { opcionesDeEnvio, textoRenderizado, PLANTILLA } from '@/lib/meta/plantillas_catalogo';
@@ -94,11 +95,12 @@ export function primerNombre(nombre: string): string {
   return p || 'operador';
 }
 
-/** Cuántos operadores activos esperan invitación (sin enviar y sin fallo). */
+/** Cuántos operadores activos esperan invitación (sin enviar y sin fallo). Quien no tiene teléfono no espera nada: no hay a dónde escribirle. */
 export async function contarPendientes(tenantId: string, alcance: AlcancePatio): Promise<number> {
   let q = supabaseAdmin().from('operador').select('id', { count: 'exact', head: true })
     .eq('tenant_id', tenantId).eq('activo', true)
-    .is('invitacion_enviada_en', null).is('invitacion_fallo_en', null);
+    .is('invitacion_enviada_en', null).is('invitacion_fallo_en', null)
+    .not('telefono', 'like', LIKE_SIN_TELEFONO);
   if (alcance.tipo === 'patio') q = q.eq('terminal_id', alcance.terminalId);
   const { count, error } = await acotada(q, 'contarPendientesInvitacion');
   if (error) throw new Error(`contarPendientes: ${error.message}`);
@@ -134,6 +136,7 @@ async function reclamar(
   // `in(ids)` acotado: un UPDATE sin LIMIT sobre «todos los pendientes» le
   // reclamaría a este envío 800 filas de las que solo manda 40.
   let sel = admin.from('operador').select('id').eq('tenant_id', tenantId).eq('activo', true)
+    .not('telefono', 'like', LIKE_SIN_TELEFONO)
     .or(`invitacion_enviada_en.is.null,and(invitacion_via.eq.reclamada,invitacion_enviada_en.lt.${huerfano})`);
   if (alcance.tipo === 'patio') sel = sel.eq('terminal_id', alcance.terminalId);
   if (modo.tipo === 'pendientes') sel = sel.is('invitacion_fallo_en', null).order('created_at').order('id').limit(LIMITE_POR_LLAMADA);

@@ -47,6 +47,9 @@ import { resumirAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectu
 import { resumirCorrida, type ResumenCorrida } from '@/lib/likida/liquidacion_externa/resumen_corrida';
 import { agruparNetoPorDia, diasDeVentana, type NetoPorDia } from '@/lib/likida/liquidacion_externa/neto_por_dia';
 import { Icono as IconoProto } from '@/app/ui-proto/iconos';
+import type { PanelPeriodo } from '@/app/ui-proto/graficas-cliente';
+import { panelesLiquidado } from '../../periodos-liquidado';
+import { leerSerieLiquidada } from '@/lib/likida/inicio_lecturas';
 import { MarcoLiquidaciones } from './marco-liquidaciones';
 import { FraseDiaCorreo, FraseDiaWhatsapp } from './frase-dia';
 import type { TrAgentes } from '@/app/dashboard/agentes/i18n-agentes';
@@ -148,6 +151,13 @@ async function netoPorDia(tenantId: string): Promise<NetoPorDia | null> {
   return leerONull('dashboard.liquidacion.neto_por_dia', async () => agruparNetoPorDia(await leerEnviosDesde(tenantId, inicioDiaMx(dias[0]!)), dias));
 }
 
+/** Los filtros de tiempo de esa gráfica. Sin historia, o si no se pudo leer, no hay filtros y queda la de 14 días. */
+async function panelesNeto(tenantId: string): Promise<PanelPeriodo[]> {
+  const hoy = hoyMx();
+  const [serie, { t, idioma }] = await Promise.all([leerSerieLiquidada(tenantId, hoy), getT('proto')]);
+  return serie ? panelesLiquidado({ serie, hoy, veDinero: true, idioma, t, ancho: 820, alto: 140, conCifra: false }) : [];
+}
+
 /** Vuelve al detalle con el código del resultado en la URL (el texto lo pone la pantalla). Módulo, no cierre: una acción de servidor no puede capturar funciones. */
 function volverAlDetalle(contexto: Array<[string, string]>, id: string | null, codigo: string): never {
   revalidatePath('/dashboard/agentes/liquidacion');
@@ -176,7 +186,12 @@ async function cargarDesgloses(
     const cota = { desde: desde ? Date.parse(inicioDiaMx(desde)) : null, hasta: hasta ? Date.parse(finDiaMx(hasta)) : null };
     // C09 · modo «solo RH»: la flota no manda al operador; su falta de entrega no es «Sin correo». Si no se lee, se pinta como siempre.
     let soloRh = false;
-    try { const c = await leerConfigCorreo(tenantId); soloRh = c.ok && c.valor.enviaOperador === false; } catch { soloRh = false; }
+    let siempreRh = false;
+    try {
+      const c = await leerConfigCorreo(tenantId);
+      soloRh = c.ok && c.valor.enviaOperador === false;
+      siempreRh = c.ok && c.valor.activa && c.valor.enviaRh && c.valor.rhCorreos.length > 0;
+    } catch { soloRh = false; siempreRh = false; }
     const filtrando = !!(filtro || desde || hasta);
     const limite = filtrando ? LOTE_FILTRADO : PAGINA_DESGLOSES;
     const filas: FilaDesglose[] = [];
@@ -202,7 +217,7 @@ async function cargarDesgloses(
         const fila: FilaDesglose = {
           liquidacionId: d.liquidacionExternaId, bitacora: bitacoraVisible(d), operador: liq?.operadorNombre ?? null,
           periodoDesde: liq?.periodoDesde ?? null, periodoHasta: liq?.periodoHasta ?? null, neto: liq?.neto ?? null,
-          moneda: liq?.moneda ?? 'MXN', creadoEn: d.creadoEn, terminal: d.terminal || null, destinos: destinosDe(ent.valor, d.retenidaMotivo, { soloRh }),
+          moneda: liq?.moneda ?? 'MXN', creadoEn: d.creadoEn, terminal: d.terminal || null, rabon: d.tipoOperador === 'rabon', destinos: destinosDe(ent.valor, d.retenidaMotivo, { soloRh, siempreRh }),
         };
         return { d, fila };
       }));
@@ -430,7 +445,7 @@ export default async function PaginaAgenteLiquidacion({
         </Bloque>
         {pNeto && (
           <Bloque mensaje={tx('liqp.neto.error')} esqueleto={<EsqTabla filas={3} />}>
-            <NetoEsperado neto={pNeto} tr={tr} />
+            <NetoEsperado neto={pNeto} paneles={panelesNeto(tenantId)} tr={tr} />
           </Bloque>
         )}
         {nomina && (
@@ -737,6 +752,7 @@ async function CuadreEsperado({ resumen, enviadas, tr }: { resumen: Promise<Resu
   return <TarjetaCuadre resumen={r} enviadas={e} tr={tr} />;
 }
 
-async function NetoEsperado({ neto, tr }: { neto: Promise<NetoPorDia | null>; tr: TrAgentes }) {
-  return <TarjetaNetoPorDia neto={await neto} tr={tr} />;
+async function NetoEsperado({ neto, paneles, tr }: { neto: Promise<NetoPorDia | null>; paneles: Promise<PanelPeriodo[]>; tr: TrAgentes }) {
+  const [n, periodos] = await Promise.all([neto, paneles]);
+  return <TarjetaNetoPorDia neto={n} tr={tr} periodos={periodos} />;
 }

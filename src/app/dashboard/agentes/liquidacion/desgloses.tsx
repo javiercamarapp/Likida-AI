@@ -7,6 +7,8 @@ import type { DetalleDesglose, LecturaDetalle, RolDetalle } from './detalle_desg
 import { Boton, BotonEnlace as Enlace, Chips, FilaKpi, Insignia, Kpi, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { Cifra } from '@/app/ui-proto/cifra';
 import { Barras } from '@/app/ui-proto/graficas';
+import { Periodos, type PanelPeriodo } from '@/app/ui-proto/graficas-cliente';
+import { MARCA_RETENIDA_OMITIDA } from '@/lib/likida/liquidacion_externa/desglose_reglas';
 import { DIAS_NETO, type NetoPorDia } from '@/lib/likida/liquidacion_externa/neto_por_dia';
 import { Icono } from '@/app/ui-proto/iconos';
 import { Aviso, TablaBase, type TonoEstado } from '../piezas/basicas';
@@ -60,6 +62,8 @@ export interface FilaDesglose {
   /** T-A1-41: consecutivo de liquidación y número de pago del origen; ausentes = desglose de una sola bitácora. */
   numeroLiquidacion?: string | null;
   numeroPago?: string | null;
+  /** El operador es de tipo rabón: se marca en la lista. */
+  rabon?: boolean;
   destinos: Record<RolVisible, DestinoVista>;
 }
 
@@ -158,11 +162,15 @@ const ESTADO_DE_ENTREGA: Record<EstadoEntregaCorreo, EstadoDestino> = {
  * Un desglose retenido no salió a nadie. Sin entrega del operador y sin retención ⇒ «Sin correo» (no hay a dónde mandarlo), salvo
  * en el modo «solo RH» (C09, `soloRh`): la flota no manda al operador, así que su ausencia es «No aplica», no un problema.
  */
-export function destinosDe(entregas: EntregaCorreo[], retenidaMotivo: string | null, opciones: { soloRh?: boolean } = {}): Record<RolVisible, DestinoVista> {
+export function destinosDe(entregas: EntregaCorreo[], retenidaMotivo: string | null, opciones: { soloRh?: boolean; siempreRh?: boolean } = {}): Record<RolVisible, DestinoVista> {
+  // El histórico omitido no se envía ni espera decisión: no es una retención.
+  if (retenidaMotivo?.startsWith(MARCA_RETENIDA_OMITIDA)) return { operador: { estado: 'omitido' }, coordinador: { estado: 'omitido' }, rh: { estado: 'omitido' } };
   if (retenidaMotivo) {
     const retenidoPor = /^póliza provisional/i.test(retenidaMotivo) ? 'poliza_provisional' : /neto/i.test(retenidaMotivo) ? 'neto' : 'revision';
     return { operador: { estado: 'retenido', retenidoPor }, coordinador: { estado: 'retenido', retenidoPor }, rh: { estado: 'retenido', retenidoPor } };
   }
+  // Con RH configurado todo envío deja al menos su entrega: sin ninguna, nunca se programó (anterior al arranque). No es «Sin correo».
+  if (opciones.siempreRh && entregas.length === 0) return { operador: { estado: 'omitido' }, coordinador: { estado: 'omitido' }, rh: { estado: 'omitido' } };
   const out = {} as Record<RolVisible, DestinoVista>;
   for (const rol of ROLES_VISIBLES) {
     const deRol = entregas.filter((e) => e.rol === rol);
@@ -338,7 +346,7 @@ export async function SeccionDesgloses(p: DesglosesProps) {
                 celdas: [
                   <b key="b">{f.bitacora}</b>,
                   f.creadoEn ? fechaHoraMx(f.creadoEn) : <SinDato key="f" texto={tx('liqp.sin_dato')} />,
-                  f.operador ?? <SinDato key="o" texto={tx('liqp.sin_dato')} />,
+                  <span key="o" className="row">{f.operador ?? <SinDato texto={tx('liqp.sin_dato')} />}{f.rabon ? <Insignia tono="gris">{tx('atn.insignia.rabon')}</Insignia> : null}</span>,
                   f.neto === null ? <span key="n">—</span> : <b key="n" className={f.neto < 0 ? 'liqp-neg' : undefined}>{importe(f.neto, f.moneda)}</b>,
                   <Insignia key="e" tono={TONO_INSIGNIA[e.tono]}>{e.rotulo}</Insignia>,
                   <Entrega key="d" destinos={f.destinos} tx={tx} />,
@@ -436,20 +444,35 @@ export function TarjetaCuadre({ resumen, enviadas, tr = TR_ES }: { resumen: Resu
  * «Neto enviado por día»: lo que salió cada día (primer envío de cada liquidación), en pesos, los últimos 14 días. La última barra con envíos
  * va en tinta. No la mueven los filtros de la lista: por eso va arriba de ellos y dice su ventana. `null` = no se pudo leer (no son ceros).
  */
-export function TarjetaNetoPorDia({ neto, tr = TR_ES }: { neto: NetoPorDia | null; tr?: TrAgentes }) {
+export function TarjetaNetoPorDia({ neto, tr = TR_ES, periodos = [] }: {
+  neto: NetoPorDia | null; tr?: TrAgentes;
+  /** Semanas, meses y años ya dibujados, cuando la historia alcanza (`periodos-liquidado.tsx`); sin ellos queda solo la de días. */
+  periodos?: PanelPeriodo[];
+}) {
   const { t: tx } = tr;
   const notas = neto === null ? [] : [
     ...(neto.enDolares > 0 ? [tx('liqp.neto.dolares', { n: numero(neto.enDolares) })] : []),
     ...(neto.sinNeto > 0 ? [tx('liqp.neto.sin_neto', { n: numero(neto.sinNeto) })] : []),
   ];
   const ultimo = neto === null ? -1 : neto.dias.reduce((u, d, i) => (d.n > 0 ? i : u), -1);
+  const porDia = neto !== null && neto.n > 0 ? (
+    <Barras valores={neto.dias.map((d) => d.neto)} etiquetas={neto.dias.map((d) => d.dia.slice(8, 10))} ancho={820} alto={140} hi={ultimo}
+      aria={tx('liqp.neto.aria', { d: neto.dias.length, monto: importe(neto.total, 'MXN') })} formato={(v) => importe(v, 'MXN')} />
+  ) : null;
+  if (periodos.length > 1) {
+    return (
+      <Tarjeta titulo={tx('liqp.neto.titulo_p')} clase="mt liqp-neto">
+        <Periodos paneles={periodos} inicial="dia" etiqueta={tx('liqp.neto.periodo')} />
+        {notas.length > 0 ? <p className="muted sm liqp-pie">{notas.join(' ')}</p> : null}
+      </Tarjeta>
+    );
+  }
   return (
     <Tarjeta titulo={tx('liqp.neto.titulo')} clase="mt liqp-neto"
       accion={<span className="muted sm">{neto !== null && neto.n > 0 ? tx('liqp.neto.ventana_total', { d: neto.dias.length, monto: importe(neto.total, 'MXN') }) : tx('liqp.neto.ventana', { d: DIAS_NETO })}</span>}>
       {neto === null ? <Aviso tono="error">{tx('liqp.neto.error')}</Aviso>
         : neto.n === 0 ? <Vacio icono="receipt" titulo={tx('liqp.neto.vacio')} sub={tx('liqp.neto.vacio_sub')} />
-          : <Barras valores={neto.dias.map((d) => d.neto)} etiquetas={neto.dias.map((d) => d.dia.slice(8, 10))} ancho={820} alto={140} hi={ultimo}
-              aria={tx('liqp.neto.aria', { d: neto.dias.length, monto: importe(neto.total, 'MXN') })} formato={(v) => importe(v, 'MXN')} />}
+          : porDia}
       {notas.length > 0 ? <p className="muted sm liqp-pie">{notas.join(' ')}</p> : null}
     </Tarjeta>
   );

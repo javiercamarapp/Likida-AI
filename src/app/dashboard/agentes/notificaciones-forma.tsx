@@ -34,10 +34,9 @@ import { rico } from '@/lib/i18n/rico';
 //   · No ofrece interruptores cuando el canal está apagado. Lo dice.
 // ═══════════════════════════════════════════════════════════════════════════
 
-export type AccionNotificaciones = (
-  prev: { error?: string } | null,
-  fd: FormData,
-) => Promise<{ error?: string } | null>;
+export type EstadoNotificaciones = { error?: string; ok?: true } | null;
+
+export type AccionNotificaciones = (prev: EstadoNotificaciones, fd: FormData) => Promise<EstadoNotificaciones>;
 
 /**
  * Cómo se llama cada rol para una persona.
@@ -202,6 +201,7 @@ export function FormaNotificaciones({ datos, guardar }: {
           <div className="row">
             <BotonGuardar apagado={apagado} sucio={sucio} />
             {estado?.error && <AvisoCompacto tono="error" resumen={estado.error} />}
+            {estado?.ok && !sucio && <span role="status">{t('ch.notificaciones_guardadas')}</span>}
           </div>
         </form>
 

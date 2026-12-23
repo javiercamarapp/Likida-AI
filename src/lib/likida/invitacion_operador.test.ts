@@ -54,6 +54,14 @@ beforeEach(() => {
 });
 
 describe('invitarOperadores — el envío', () => {
+  it('quien no tiene teléfono (marcador `sin-tel:`) ni se cuenta como pendiente ni se le intenta escribir', async () => {
+    base.tabla('operador').push(op(1), op(2, { telefono: `sin-tel:${'a'.repeat(20)}` }));
+    expect(await contarPendientes(T, { tipo: 'flota' })).toBe(1);
+    expect(await invitarOperadores(T, flota)).toMatchObject({ enviadas: 1, fallidas: [], pendientesRestantes: 0 });
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(base.tabla('operador')[1]).toMatchObject({ invitacion_enviada_en: null, invitacion_fallo: null });
+  });
+
   it('manda por el selector con la plantilla del catálogo, el primer nombre y el de la flota', async () => {
     base.tabla('operador').push(op(1, { nombre: 'Juan Pérez García' }));
     const r = await invitarOperadores(T, flota);

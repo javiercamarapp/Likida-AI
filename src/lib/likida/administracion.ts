@@ -30,7 +30,7 @@ import { rateLimit } from '@/lib/ratelimit';
 import { datoInvalido } from './errores';
 import { trMensajes } from '@/lib/i18n/mensajes_tr';
 import {
-  nuevoMarcadorSinTelefono, correoDeOperador, telefonoVisible, esMarcadorSinTelefono,
+  nuevoMarcadorSinTelefono, correoDeOperador, telefonoVisible, esMarcadorSinTelefono, LIKE_SIN_TELEFONO,
 } from './operador_sin_telefono';
 import type { AjustesValidos } from './ajustes_operativos';
 import { acotada } from './presupuesto';
@@ -910,6 +910,18 @@ export async function getOperadoresConteos(tenantId: string, hoyMx: string, dias
     }
     salida[k] = n;
   }
+  // La función de la base solo cuenta teléfonos VACÍOS; desde la 0932 quien no tiene lleva el marcador `sin-tel:`. Sin sumarlos,
+  // la pantalla decía «sin teléfono: 0» encima de una lista entera de «Sin teléfono».
+  const { count, error: errMarcados } = await acotada(
+    supabaseAdmin().from('operador').select('id', { count: 'exact', head: true })
+      .eq('tenant_id', tenantId).eq('activo', true).like('telefono', LIKE_SIN_TELEFONO),
+    'operadores_sin_telefono',
+  );
+  if (errMarcados || count === null) {
+    logger.warn('getOperadoresConteos.sin_telefono', { tenantId, err: errMarcados?.message ?? 'sin conteo' });
+    return null;
+  }
+  salida.sinTelefono += count;
   return salida;
 }
 

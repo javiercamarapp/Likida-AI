@@ -14,7 +14,8 @@ import { ahoraMs } from '@/lib/saludo';
 // bajo al flota_admin mientras el admin sí lo traducía con su mapa privado.
 import { pillTicket } from './estatus';
 import { fechaMx, fechaHoraMx } from '@/lib/formato';
-import { puedeVerRuta } from '@/lib/auth/visibilidad';
+import { agenteProximamenteDeRuta, puedeVerRuta, rutaOperativaEnPerfil } from '@/lib/auth/visibilidad';
+import { agentesProximamenteDeTenant, perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import type { Metadata } from 'next';
 import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { BotonEnlace, EncabezadoPagina, FilaLista, Insignia, Lista, Pila, Rejilla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
@@ -34,6 +35,7 @@ export const dynamic = 'force-dynamic';
 /** El correo que Likida ya usa como contacto con sus clientes (`lib/correo/enviar.ts`). */
 const CORREO_LIKIDA = 'ventas@likida.ai';
 
+const HREF_VIVO = '/dashboard/viajes-en-vivo';
 const PREGUNTAS = ['corregir', 'caseta', 'retenida', 'camion', 'pronto'] as const;
 const TONO: Record<ReturnType<typeof pillTicket>['estado'], TonoInsignia> = { ok: 'ok', warn: 'alerta', bad: 'critico', info: 'gris', muted: 'gris', neutral: 'gris' };
 
@@ -170,6 +172,12 @@ export default async function SoportePage({
     }
   }
 
+  // Una pregunta sobre una pantalla que esta flota no tiene (el mapa en vivo) no se enseña; la de corregir cambia cuando el cálculo
+  // no es de Likida sino del sistema del cliente.
+  const [perfil, proximos] = await Promise.all([perfilDeTenant(tenantId), agentesProximamenteDeTenant(tenantId)]);
+  const tieneMapa = (perfil === null || rutaOperativaEnPerfil(perfil, HREF_VIVO)) && !agenteProximamenteDeRuta(HREF_VIVO, proximos);
+  const preguntas = PREGUNTAS.filter((p) => p !== 'camion' || tieneMapa);
+
   const tickets = await safe<TicketRow[]>(() => getTickets(tenantId, ahoraMs()));
 
   // ── El ticket abierto en el panel de hilo (`?ticket=`) ───────────────────
@@ -197,8 +205,8 @@ export default async function SoportePage({
       <Rejilla cols="g21">
         <Pila>
           <Tarjeta titulo={t('cta.so.preguntas')}>
-            {PREGUNTAS.map((p) => (
-              <details key={p} className="cta-det"><summary>{t(`cta.so.p_${p}`)}</summary><p>{t(`cta.so.r_${p}`)}</p></details>
+            {preguntas.map((p) => (
+              <details key={p} className="cta-det"><summary>{t(`cta.so.p_${p}`)}</summary><p>{t(p === 'corregir' && perfil !== null ? 'cta.so.r_corregir_externa' : `cta.so.r_${p}`)}</p></details>
             ))}
           </Tarjeta>
           <Tarjeta titulo={t('cfg.abrir_un_ticket')}>

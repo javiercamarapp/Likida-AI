@@ -162,11 +162,13 @@ describe('la bandeja', () => {
     expect(items.find((i) => i.clave === 'liq:5')!).toMatchObject({ estado: 'liberada', tipos: ['retenida'] });
   });
 
-  it('por omisión filtra lo que necesita atención (sin revisar o pendiente) y cuenta las abiertas', () => {
+  it('por omisión solo cuenta y enseña lo que espera decisión: lo retenido y los errores, no lo que ya se envió con una marca', () => {
     const items = armarItems(entrada());
     const abiertas = filtrarItems(items, FILTRO_ATENCION_VACIO, (iso) => iso.slice(0, 10));
-    expect(abiertas.map((i) => i.clave).sort()).toEqual(['exc:7', 'liq:1', 'liq:4']);
-    expect(contarAbiertas(items)).toBe(3);
+    expect(abiertas.map((i) => i.clave).sort()).toEqual(['exc:7', 'liq:1']);
+    expect(contarAbiertas(items)).toBe(2);
+    // Si una persona la dejó pendiente a propósito, sí cuenta.
+    expect(contarAbiertas(items.map((i) => (i.clave === 'liq:4' ? { ...i, estado: 'pendiente' as const } : i)))).toBe(3);
   });
 
   it('filtra por tipo, motivo, estado, operador (texto) y rango de fechas', () => {
@@ -175,7 +177,7 @@ describe('la bandeja', () => {
     expect(filtrarItems(items, { ...FILTRO_ATENCION_VACIO, tipo: 'extraordinaria' }, dia).map((i) => i.clave).sort()).toEqual(['liq:1', 'liq:4']);
     expect(filtrarItems(items, { ...FILTRO_ATENCION_VACIO, estado: null, motivo: 'neto_negativo' }, dia).map((i) => i.clave).sort()).toEqual(['liq:1', 'liq:3', 'liq:5']);
     expect(filtrarItems(items, { ...FILTRO_ATENCION_VACIO, estado: 'descartada' }, dia).map((i) => i.clave).sort()).toEqual(['exc:11', 'liq:3']);
-    expect(filtrarItems(items, { ...FILTRO_ATENCION_VACIO, operador: '9002' }, dia).map((i) => i.clave)).toEqual(['liq:4']);
+    expect(filtrarItems(items, { ...FILTRO_ATENCION_VACIO, estado: null, operador: '9002' }, dia).map((i) => i.clave)).toEqual(['liq:4']);
     expect(filtrarItems(items, { ...FILTRO_ATENCION_VACIO, estado: null, desde: '2026-10-12', hasta: '2026-10-12' }, dia).map((i) => i.clave)).toEqual(['liq:1']);
   });
 
@@ -230,10 +232,13 @@ describe('liberablesSinRegla (liberar en bloque, ronda 3)', () => {
       it0({ liquidacionId: 'e', estado: 'liberada' }), it0({ liquidacionId: 'f', estado: 'descartada' }),
       it0({ liquidacionId: 'g', tipos: ['extraordinaria'] }), it0({ liquidacionId: null, tipos: ['excepcion'] }),
       it0({ liquidacionId: 'h', motivos: [] }),
+      // Un aviso no la saca del bloque; un neto negativo sí: ésa se decide aparte.
+      it0({ liquidacionId: 'i', motivos: [{ tipo: 'tipo_sin_regla', tipoOperador: 'rabon' }, { tipo: 'concepto_nuevo', conceptos: ['Bono'], previas: 4 }] }),
+      it0({ liquidacionId: 'j', motivos: [{ tipo: 'tipo_sin_regla', tipoOperador: 'rabon' }, { tipo: 'neto_negativo', neto: -1 }] }),
     ]);
     // R4: «(sin tipo)» (la 'c') ya no entra al bloque.
-    expect(r.ids).toEqual(['a', 'b']);
-    expect(r.porTipo).toEqual({ rabon: 2 });
+    expect(r.ids).toEqual(['a', 'b', 'i']);
+    expect(r.porTipo).toEqual({ rabon: 3 });
     expect(liberablesSinRegla([it0({ liquidacionId: 'a' }), it0({ liquidacionId: 'z', motivos: [{ tipo: 'tipo_sin_regla', tipoOperador: 'torton' }] })], 'torton').ids).toEqual(['z']);
   });
 });

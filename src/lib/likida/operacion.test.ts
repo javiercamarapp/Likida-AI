@@ -631,10 +631,10 @@ describe('validarUnidad — la regla pura del formulario', () => {
     expect(() => validarUnidad({ ...CRUDO_VACIO, numeroEconomico: '47', placas: 'x'.repeat(21) }, HOY)).toThrow(/20/);
   });
 
-  it('el año: entero entre 1950 y añoActual+2 (los modelos se venden adelantados)', () => {
+  it('el año: entero entre 1980 y añoActual+2 (los modelos se venden adelantados)', () => {
     expect(validarUnidad({ ...CRUDO_VACIO, numeroEconomico: '47', anio: '2028' }, HOY).anio).toBe(2028);
     expect(() => validarUnidad({ ...CRUDO_VACIO, numeroEconomico: '47', anio: '2029' }, HOY)).toThrow(/2028/);
-    expect(() => validarUnidad({ ...CRUDO_VACIO, numeroEconomico: '47', anio: '1949' }, HOY)).toThrow(/1950/);
+    expect(() => validarUnidad({ ...CRUDO_VACIO, numeroEconomico: '47', anio: '1979' }, HOY)).toThrow(/1980/);
     expect(() => validarUnidad({ ...CRUDO_VACIO, numeroEconomico: '47', anio: '2019.5' }, HOY)).toThrow(/entero/);
   });
 

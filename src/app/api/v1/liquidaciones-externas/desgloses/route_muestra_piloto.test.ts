@@ -20,12 +20,17 @@ vi.mock('@/lib/likida/liquidacion_externa/desglose_recibir', () => ({ recibirDes
 const padron = vi.fn(async (_t: string) => [
   { numeroEmpleado: '1001', nombre: 'Operador Ficticio Uno' }, { numeroEmpleado: '1002', nombre: 'Operador Ficticio Dos' },
 ]);
-vi.mock('@/lib/likida/liquidacion_externa/repo', async (orig) => ({ ...((await orig()) as Record<string, unknown>), leerPadronOperadores: (t: string) => padron(t) }));
+vi.mock('@/lib/likida/liquidacion_externa/repo', async (orig) => ({ ...((await orig()) as Record<string, unknown>), leerPadronOperadores: (t: string) => padron(t),
+  leerOperadoresConCorreo: (...a: unknown[]) => fichas(...a), correosRebotados: async () => [] }));
 const excepcion = vi.fn(async (..._a: unknown[]) => ({ id: 1, nueva: true }));
 const listar = vi.fn(async (..._a: unknown[]) => ({ ok: true, valor: [] as unknown[] }));
+const orden: string[] = [];
+const fichas = vi.fn(async (_t?: unknown, por?: unknown, ..._a: unknown[]): Promise<unknown[]> => (por === 'numero_empleado' ? [{ id: 'op-1', numeroEmpleado: '1001', correo: null }] : []));
+const guardarCorreo = vi.fn(async (..._a: unknown[]) => { orden.push('correo'); });
 const resolver = vi.fn(async (..._a: unknown[]) => true);
 vi.mock('@/lib/likida/liquidacion_externa/repo_correo', async (orig) => ({
   ...((await orig()) as Record<string, unknown>),
+  guardarContactoOperador: (...a: unknown[]) => guardarCorreo(...a),
   abrirExcepcion: (...a: unknown[]) => excepcion(...a), listarExcepciones: (...a: unknown[]) => listar(...a), resolverExcepcion: (...a: unknown[]) => resolver(...a),
 }));
 vi.mock('@/lib/likida/liquidacion_externa/desglose_muestra_recepcion', async (orig) => ({
@@ -75,6 +80,34 @@ describe('P0-4 · resultados por bitácora', () => {
     const r = await postear(sobre([buena({ NumeroEmpleado: '1001', Folio: 1098 })]));
     expect((await json(r)).datos.resultados[0]).toMatchObject({ bitacora: '900001', folio: '1098' });
     expect(recibir.mock.calls[0][1]).toMatchObject({ bitacora: '900001', folio: '1098' });
+  });
+});
+
+describe('EmailOperador (23-dic-2026)', () => {
+  it('se guarda antes de recibir la bitácora, sin aviso y sin que el correo aparezca en la respuesta', async () => {
+    orden.length = 0; guardarCorreo.mockClear();
+    recibir.mockImplementationOnce(async (_t, d) => { orden.push('recibir'); return { estado: 'creada', claveExterna: `BIT-${d.bitacora}`, liquidacionId: 'x', entregas: 1, retenida: false, motivos: [], excepciones: [] }; });
+    const d = (await json(await postear(sobre([buena({ NumeroEmpleado: '1001', EmailOperador: 'Uno@Ejemplo.test' })])))).datos;
+    expect(guardarCorreo.mock.calls).toEqual([['t-1', 'op-1', { correo: 'uno@ejemplo.test' }]]);
+    expect(orden).toEqual(['correo', 'recibir']);
+    expect(d.resultados[0].advertencias).toBeUndefined();
+    expect(JSON.stringify(d)).not.toMatch(/ejemplo\.test/i);
+  });
+
+  it('un correo malo o una falla al guardarlo no detiene la bitácora', async () => {
+    const malo = (await json(await postear(sobre([buena({ NumeroEmpleado: '1001', EmailOperador: 'no tiene' })])))).datos;
+    expect(malo).toMatchObject({ retenidas: 1 });
+    expect(malo.resultados[0].advertencias).toEqual([{ codigo: 'correo_descartado', campo: 'EmailOperador' }]);
+    fichas.mockRejectedValueOnce(new Error('base caída'));
+    const r = await postear(sobre([buena({ NumeroEmpleado: '1001', EmailOperador: 'uno@ejemplo.test' })]));
+    expect(r.status).toBe(201);
+    expect((await json(r)).datos).toMatchObject({ retenidas: 1 });
+  });
+
+  it('en simulación no se guarda', async () => {
+    guardarCorreo.mockClear();
+    await postear(sobre([buena({ NumeroEmpleado: '1001', EmailOperador: 'uno@ejemplo.test' })]), { 'Likida-Simular': 'si' });
+    expect(guardarCorreo).not.toHaveBeenCalled();
   });
 });
 

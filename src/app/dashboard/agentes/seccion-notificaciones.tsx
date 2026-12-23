@@ -12,7 +12,7 @@ import {
   type AgenteId, type Reparto, type UsuarioAvisable,
 } from '@/lib/likida/agentes/notificaciones';
 import { reclamarTurnoDePrueba, acuseDeEnvio } from './prueba-correo';
-import { FormaNotificaciones } from './notificaciones-forma';
+import { FormaNotificaciones, type EstadoNotificaciones } from './notificaciones-forma';
 import { BotonPrueba, type EstadoPrueba } from './boton-prueba';
 import { getT } from '@/lib/i18n/servidor';
 import { ahoraMs } from '@/lib/saludo';
@@ -88,7 +88,7 @@ export async function SeccionNotificaciones({ tenantId, agenteId, sp }: {
     ? repartoDe(usuarios.usuarios, config, agente)
     : { reciben: [], excluidos: [] };
 
-  async function guardar(_prev: { error?: string } | null, fd: FormData): Promise<{ error?: string } | null> {
+  async function guardar(_prev: EstadoNotificaciones, fd: FormData): Promise<EstadoNotificaciones> {
     'use server';
     const { t } = await getT('resto');
     const objetivo = agentePorId(agenteId);
@@ -126,7 +126,8 @@ export async function SeccionNotificaciones({ tenantId, agenteId, sp }: {
     // (?tenant=…&rol=…) lo conserva el navegador solo — no hace falta arrastrar
     // el `sufijo` para esquivar el redirect de `requireSessionTenant`, que es
     // la trampa que documenta `dashboard/sufijo.ts`.
-    return null;
+    // Se contesta que SÍ quedó: sin esto el botón no decía nada y parecía no servir.
+    return { ok: true };
   }
 
   /**

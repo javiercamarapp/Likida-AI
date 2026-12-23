@@ -236,6 +236,21 @@ describe('getOperadoresConteos', () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'se cayó' } });
     expect(await getOperadoresConteos('t-1', '2026-09-01', 30)).toBeNull();
   });
+
+  const CONTEOS = { total: 280, activos: 280, sinTelefono: 0, avisoPendiente: 0, licenciasVencidas: 0, licenciasPorVencer: 0 };
+  const cadena = (r: unknown) => { const c: Record<string, unknown> = {}; for (const k of ['select', 'eq', 'like', 'abortSignal']) c[k] = () => c; c.then = (ok: (v: unknown) => unknown) => Promise.resolve(r).then(ok); return c; };
+
+  it('quien lleva el marcador `sin-tel:` cuenta como «sin teléfono» (la base solo cuenta los vacíos)', async () => {
+    rpc.mockResolvedValue({ data: CONTEOS, error: null });
+    from.mockReturnValue(cadena({ count: 280, error: null }) as never);
+    expect(await getOperadoresConteos('t-1', '2026-09-01', 30)).toMatchObject({ activos: 280, sinTelefono: 280 });
+  });
+
+  it('si ese conteo falla devuelve `null`: no se afirma «sin teléfono: 0»', async () => {
+    rpc.mockResolvedValue({ data: CONTEOS, error: null });
+    from.mockReturnValue(cadena({ count: null, error: { message: 'se cayó' } }) as never);
+    expect(await getOperadoresConteos('t-1', '2026-09-01', 30)).toBeNull();
+  });
 });
 
 // ── FE-4: el teléfono de WhatsApp, editable ────────────────────────────────

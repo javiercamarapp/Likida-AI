@@ -135,10 +135,10 @@ describe('actividad de los agentes', () => {
     await pintar('encargado');
     expect(d.dias[0].filtros['in:agente']).not.toContain('facturas');
   });
-  it('sin corridas: vacío corto; si un día no se pudo contar, no se pinta media serie', async () => {
+  it('sin corridas la tarjeta no se pinta; si un día no se pudo contar, no se pinta media serie', async () => {
     d.porDia = () => ({ count: 0, error: null });
     let h = await pintar();
-    expect(h).toContain('Sin corridas en los últimos 14 días'); expect(h).not.toContain('class="bar');
+    expect(h).not.toContain('Sin corridas en los últimos'); expect(h).not.toContain('cuenta las corridas registradas de:'); expect(h).not.toContain('class="bar');
     d.porDia = (desde) => (desde.startsWith('2026-12-10') ? { count: null, error: { message: 'x' } } : { count: 4, error: null });
     h = await pintar();
     expect(h).not.toContain('class="bar'); expect(h).not.toContain('Sin corridas en los últimos');

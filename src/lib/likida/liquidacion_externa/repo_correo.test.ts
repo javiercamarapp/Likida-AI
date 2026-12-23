@@ -764,6 +764,16 @@ describe('A37-A1-01: carga de contactos y guardia de activar', () => {
     await expect(r.exigirContactosParaActivar(T, { activa: true, canal: 'ambos' })).resolves.toBeUndefined();
   });
 
+  it('con el envío por correo YA activo se pueden guardar otros ajustes aunque ningún operador tenga correo; apagado o ilegible, no', async () => {
+    const sinCorreos = { data: null, error: null, count: 0 };
+    respuestas = [sinCorreos, { data: { tenant_id: T, activa: true, canal: 'correo' }, error: null }];
+    await expect(r.exigirContactosParaActivar(T, { activa: true, canal: 'correo' })).resolves.toBeUndefined();
+    respuestas = [sinCorreos, { data: { tenant_id: T, activa: false, canal: 'correo' }, error: null }];
+    await expect(r.exigirContactosParaActivar(T, { activa: true, canal: 'correo' })).rejects.toThrow(/contactos/);
+    respuestas = [sinCorreos, { data: null, error: { message: 'caída' } }];
+    await expect(r.exigirContactosParaActivar(T, { activa: true, canal: 'correo' })).rejects.toThrow();
+  });
+
   it('no consulta nada si el envío sigue apagado o el canal es WhatsApp', async () => {
     await r.exigirContactosParaActivar(T, { activa: false, canal: 'correo' });
     await r.exigirContactosParaActivar(T, { activa: true, canal: 'whatsapp' });

@@ -46,6 +46,9 @@ export function paramsDeFiltro(f: FiltroAtencion): Array<[string, string]> {
 
 // ── Rótulos ────────────────────────────────────────────────────────────────
 
+/** Los tipos llegan sin acento desde la fuente; en pantalla se leen bien escritos. */
+const tipoLegible = (t: string, tx: TAgentes) => (t === 'foraneo' ? tx('atn.tipo.foraneo') : t === 'rabon' ? tx('atn.tipo.rabon') : t);
+
 const TONO_ESTADO: Record<EstadoDecision, TonoInsignia> = { sin_revisar: 'critico', pendiente: 'alerta', liberada: 'ok', descartada: 'gris' };
 const TONO_TIPO: Record<TipoAtencion, TonoInsignia> = { retenida: 'alerta', excepcion: 'critico', extraordinaria: 'gris' };
 
@@ -62,7 +65,7 @@ export function textoMotivo(m: MotivoAtencion, moneda: 'MXN' | 'USD', tx: TAgent
   switch (m.tipo) {
     case 'neto_negativo': return m.neto !== null ? tx('atn.mot.neto_negativo', { neto: importe(m.neto, moneda) }) : tx('atn.mot.neto_negativo_sin');
     case 'concepto_prohibido': return m.conceptos.length > 0 ? tx('atn.mot.concepto_prohibido', { conceptos: m.conceptos.join(', ') }) : tx('atn.mot.concepto_prohibido_sin');
-    case 'tipo_sin_regla': return m.tipoOperador ? tx('atn.mot.tipo_sin_regla', { tipo: m.tipoOperador }) : tx('atn.mot.tipo_sin_regla_sin');
+    case 'tipo_sin_regla': return m.tipoOperador ? tx('atn.mot.tipo_sin_regla', { tipo: tipoLegible(m.tipoOperador, tx) }) : tx('atn.mot.tipo_sin_regla_sin');
     case 'poliza_provisional': return tx('atn.mot.poliza_provisional');
     case 'sin_poliza': return tx('atn.mot.sin_poliza');
     case 'neto_alto':
@@ -359,18 +362,18 @@ function Historial({ decisiones, tx }: { decisiones: DecisionVista[]; tx: TAgent
 function BloqueSinRegla({ sinRegla, liberar, tx }: { sinRegla: LiberablesSinRegla; liberar: Accion; tx: TAgentes }) {
   const total = sinRegla.ids.length;
   const porTipo = Object.entries(sinRegla.porTipo).sort((a, b) => b[1] - a[1]);
-  const tipos = porTipo.map(([tipo, n]) => tx('atn.bloque.tipo', { tipo, n })).join(', ');
+  const tipos = porTipo.map(([tipo, n]) => tx('atn.bloque.tipo', { tipo: tipoLegible(tipo, tx), n })).join(', ');
   return (
     <Tarjeta id="bloque-sin-regla" titulo={tx('atn.bloque.titulo')}>
       <p>{tx('atn.bloque.texto', { total: numero(total), tipos })}</p>
       {porTipo.map(([tipo, n], i) => (
         <form key={tipo} action={liberar} className="liqp-bloque">
           <input type="hidden" name="tipo" value={tipo} />
-          <b>{tx('atn.bloque.tipo', { tipo, n })}</b>
+          <b>{tx('atn.bloque.tipo', { tipo: tipoLegible(tipo, tx), n })}</b>
           <CampoTextarea id={`atn-nota-bloque-${i}`} name="nota" etiqueta={tx('atn.bloque.nota')} maxLength={500} rows={2} />
           <BotonConfirmar
             etiqueta={tx('atn.bloque.boton')} titulo={tx('atn.bloque.boton')}
-            descripcion={tx('atn.bloque.desc', { tope: TOPE_LIBERAR_EN_BLOQUE, total: numero(n) })}
+            descripcion={n > TOPE_LIBERAR_EN_BLOQUE ? tx('atn.bloque.desc', { tope: TOPE_LIBERAR_EN_BLOQUE, total: numero(n) }) : tx('atn.bloque.desc_todas', { total: numero(n) })}
             etiquetaConfirmar={tx('atn.bloque.si')} tono="normal" className="btn btn-p"
           />
         </form>
@@ -409,6 +412,7 @@ function DetalleLiquidacion({ d, p, tx }: { d: DetalleAtencionLiquidacion; p: Pr
         {d.retenidaMotivo !== null && <Insignia tono="alerta">{rotuloTipo('retenida', tx)}</Insignia>}
         {extraordinaria && <Insignia tono="gris">{rotuloTipo('extraordinaria', tx)}</Insignia>}
         <Insignia tono={TONO_ESTADO[d.estado]}>{rotuloEstado(d.estado, tx)}</Insignia>
+        {d.tipoOperador === 'rabon' && <Insignia tono="gris">{tx('atn.insignia.rabon')}</Insignia>}
         <span className="muted sm">{tx('atn.det.llego')} {fechaHoraMx(d.creadoEn)}</span>
         {d.operadorId && p.hrefOperador ? <Link href={p.hrefOperador(d.operadorId)} className="ag-enlace sm">{tx('atn.det.ver_ficha')}</Link> : null}
       </div>
@@ -423,7 +427,7 @@ function DetalleLiquidacion({ d, p, tx }: { d: DetalleAtencionLiquidacion; p: Pr
         <Dato rotulo={tx('atn.det.periodo')}>{`${fechaCorta(d.periodoDesde)} – ${fechaCorta(d.periodoHasta)}`}</Dato>
         <Dato rotulo={tx('atn.det.unidad')}>{d.unidad ?? '—'}</Dato>
         <Dato rotulo={tx('atn.det.terminal')}>{d.terminal ?? '—'}</Dato>
-        <Dato rotulo={tx('atn.det.tipo_op')}>{d.tipoOperador ?? '—'}</Dato>
+        <Dato rotulo={tx('atn.det.tipo_op')}>{d.tipoOperador ? tipoLegible(d.tipoOperador, tx) : '—'}</Dato>
         <Dato rotulo={tx('atn.det.viajes')}>{d.viajes.length === 0 ? tx('atn.det.sin_viajes') : d.viajes.join(', ')}</Dato>
       </dl>
       <section>

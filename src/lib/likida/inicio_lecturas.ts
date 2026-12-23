@@ -4,6 +4,8 @@ import { acotada } from '@/lib/likida/presupuesto';
 import { conteo, traerTodo } from '@/lib/likida/pg';
 import { hoyMx, inicioDiaMx, round2 } from '@/lib/formato';
 import { logger } from '@/lib/logger';
+import { MARCA_RETENIDA_OMITIDA } from '@/lib/likida/liquidacion_externa/desglose_reglas';
+import type { DiaDeSerie } from '@/lib/likida/periodos_grafica';
 import { clasificarVerificacion, type EstadoConciliado } from '@/lib/likida/peajes/verificacion';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -68,19 +70,45 @@ export function agruparSemanas(filas: readonly FilaEnviada[], hoy: string, seman
   return salida;
 }
 
+/** Lo enviado (o ya acusado) de la flota desde un instante, completo o lanza. */
+const filasEnviadas = (tenantId: string, desde: string, etiqueta: string) =>
+  traerTodo<{ total: unknown; moneda: unknown; enviada_en: unknown; estado: unknown }>(
+    (d, h) => acotada(supabaseAdmin().from('liquidacion_externa')
+      .select('id, total, moneda, enviada_en, estado', conteo(d))
+      .eq('tenant_id', tenantId).in('estado', ['enviada', 'acusada']).gte('enviada_en', desde)
+      .order('enviada_en').order('id').range(d, h), etiqueta),
+    etiqueta,
+  );
+
 /** Liquidaciones ENVIADAS a los operadores por semana de envío. `null` = no se pudo leer. */
 export async function leerSemanasLiquidadas(tenantId: string, hoy: string, semanas = 3): Promise<SemanaLiquidada[] | null> {
   return seguro('inicio.semanas_liquidadas', tenantId, async () => {
     const desde = inicioDiaMx(masDias(lunesDe(hoy), -7 * (semanas - 1)));
-    const filas = await traerTodo<{ total: unknown; moneda: unknown; enviada_en: unknown; estado: unknown }>(
-      (d, h) => acotada(supabaseAdmin().from('liquidacion_externa')
-        .select('id, total, moneda, enviada_en, estado', conteo(d))
-        .eq('tenant_id', tenantId).in('estado', ['enviada', 'acusada']).gte('enviada_en', desde)
-        .order('enviada_en').order('id').range(d, h), 'inicio.semanas_liquidadas'),
-      'inicio.semanas_liquidadas',
-    );
+    const filas = await filasEnviadas(tenantId, desde, 'inicio.semanas_liquidadas');
     return agruparSemanas(filas.map((f) => ({ total: Number(f.total), moneda: String(f.moneda), enviadaEn: String(f.enviada_en), estado: String(f.estado) })), hoy, semanas);
   });
+}
+
+// Los totales por día de este año y el anterior: la gráfica con filtros (días, semanas, meses, años) se arma de aquí.
+async function serieLiquidada(tenantId: string, hoy: string): Promise<DiaDeSerie[]> {
+  const desde = inicioDiaMx(`${Number(hoy.slice(0, 4)) - 1}-01-01`);
+  const filas = await filasEnviadas(tenantId, desde, 'inicio.serie_liquidada');
+  const por = new Map<string, DiaDeSerie>();
+  for (const f of filas) {
+    const dia = hoyMx(new Date(String(f.enviada_en)));
+    const s = por.get(dia) ?? { dia, monto: 0, enviadas: 0, acusadas: 0, otraMoneda: 0 };
+    s.enviadas += 1;
+    if (f.estado === 'acusada') s.acusadas += 1;
+    if (f.moneda === 'MXN' && f.total != null && Number.isFinite(Number(f.total))) s.monto = round2(s.monto + Number(f.total)); else s.otraMoneda += 1;
+    por.set(dia, s);
+  }
+  return [...por.values()];
+}
+const serieConCache = process.env.NEXT_RUNTIME === 'nodejs' ? unstable_cache(serieLiquidada, ['inicio-serie-liquidada'], { revalidate: 120 }) : serieLiquidada;
+
+/** Lo enviado a los operadores por día, de este año y el anterior (solo días con envíos). `null` = no se pudo leer. */
+export async function leerSerieLiquidada(tenantId: string, hoy: string): Promise<DiaDeSerie[] | null> {
+  return seguro('inicio.serie_liquidada', tenantId, () => serieConCache(tenantId, hoy));
 }
 
 /** Cuántas liquidaciones están RETENIDAS ahora (no salen hasta que alguien decida). `null` = no se pudo contar. */
@@ -88,7 +116,7 @@ export async function contarRetenidas(tenantId: string): Promise<number | null> 
   return seguro('inicio.retenidas', tenantId, async () => {
     const { count, error } = await acotada(supabaseAdmin().from('liquidacion_desglose')
       .select('liquidacion_externa_id', { count: 'exact', head: true })
-      .eq('tenant_id', tenantId).not('retenida_motivo', 'is', null), 'inicio.retenidas');
+      .eq('tenant_id', tenantId).not('retenida_motivo', 'is', null).not('retenida_motivo', 'like', `${MARCA_RETENIDA_OMITIDA}%`), 'inicio.retenidas');
     if (error) throw new Error(`inicio.retenidas: ${error.message}`);
     return count ?? null;
   });
@@ -166,4 +194,16 @@ export async function leerViajesPorDia(tenantId: string, hoy: string, dias = 14)
     for (let i = 0; i < dias; i++) { const dia = masDias(desde, i); serie.push({ dia, valor: porDia.get(dia) ?? 0 }); }
     return serie;
   });
+}
+
+const viajesDelAnio = async (tenantId: string, hoy: string): Promise<Array<{ dia: string; valor: number }>> => {
+  const v = await leerViajesPorDia(tenantId, hoy, 366);
+  if (v === null) throw new Error('inicio.serie_viajes'); // un fallo no se cachea
+  return v.filter((x) => x.valor > 0);
+};
+const viajesConCache = process.env.NEXT_RUNTIME === 'nodejs' ? unstable_cache(viajesDelAnio, ['inicio-serie-viajes'], { revalidate: 120 }) : viajesDelAnio;
+
+/** Los días con viajes del último año, para la gráfica con filtros de tiempo. `null` = no se pudo leer. */
+export async function leerSerieViajes(tenantId: string, hoy: string): Promise<Array<{ dia: string; valor: number }> | null> {
+  return seguro('inicio.serie_viajes', tenantId, () => viajesConCache(tenantId, hoy));
 }

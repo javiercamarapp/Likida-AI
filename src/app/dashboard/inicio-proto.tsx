@@ -3,8 +3,9 @@ import { saludo, ahoraMs } from '@/lib/saludo';
 import { fechaConDiaMx, fechaCorta, fechaHoraMx, hoyMx, mxnEntero, numero, porcentaje, type IdiomaFormato } from '@/lib/formato';
 import { getLiquidadoPorSemana, getViajes, type ViajeRow } from '@/lib/likida/analytics';
 import { getNombreTenant } from '@/lib/likida/repo';
+import { pideDecision } from '@/lib/likida/liquidacion_externa/atencion';
 import { contarAtencion, leerItemsAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
-import { contarRetenidas, leerCasetasMes, leerSemanasLiquidadas, leerViajesPorDia, type SemanaLiquidada } from '@/lib/likida/inicio_lecturas';
+import { contarRetenidas, leerCasetasMes, leerSemanasLiquidadas, leerSerieLiquidada, leerSerieViajes, leerViajesPorDia, type SemanaLiquidada } from '@/lib/likida/inicio_lecturas';
 import { agenteProximamenteDeRuta, puedeVerArea, puedeVerRuta, type AgenteCliente, type PerfilTenant } from '@/lib/auth/visibilidad';
 import type { AgenteInsight, Insight } from '@/lib/likida/insights/tipos';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
@@ -14,6 +15,9 @@ import {
   BotonEnlace, EncabezadoPagina, Etiqueta, FilaKpi, FilaLista, Insignia, Kpi, Lista, Pila, Rejilla, SinDato, Tabla, Tarjeta, Vacio,
 } from '@/app/ui-proto/piezas';
 import { Barras, Dona, Leyenda, Linea } from '@/app/ui-proto/graficas';
+import { Periodos } from '@/app/ui-proto/graficas-cliente';
+import type { DiaDeSerie } from '@/lib/likida/periodos_grafica';
+import { panelesLiquidado, panelesViajes } from './periodos-liquidado';
 import { Cifra } from '@/app/ui-proto/cifra';
 import type { NombreIcono } from '@/app/ui-proto/iconos';
 import { AvisoSinFlota } from './sin-flota';
@@ -57,7 +61,8 @@ const ROTULO_SENAL = {
 const ICONO_FILA: Record<FilaAtencion['severidad'], NombreIcono> = { accion: 'alert', atencion: 'clock', info: 'list' };
 
 /** La tarjeta negra: la cifra de la semana pasada y las tres semanas (la pasada, resaltada). Sin acceso al dinero, cuenta liquidaciones. */
-function TarjetaLiquidado({ semanas, internas, veDinero, idioma, t }: {
+function TarjetaLiquidado({ semanas, internas, serie, hoy, veDinero, idioma, t }: {
+  serie: DiaDeSerie[] | null; hoy: string;
   semanas: SemanaLiquidada[] | null; internas: Array<{ dia: string; valor: number }> | null; veDinero: boolean; idioma: IdiomaFormato; t: T;
 }) {
   const pasada = semanas?.[semanas.length - 2];
@@ -69,6 +74,15 @@ function TarjetaLiquidado({ semanas, internas, veDinero, idioma, t }: {
         <b className="kpi-v cifra-g"><Cifra valor={internas[internas.length - 2]?.valor ?? null} formato="money" info="resumen.monto_comprobado" /></b>
         <p className="muted sm">{t('ini.l.cerradas')}</p>
         <div className="mt-s"><Barras valores={internas.map((s) => s.valor)} etiquetas={internas.map((s) => t('ini.l.semana', { n: Number(s.dia.slice(-2)) }))} hi={internas.length - 2} alto={120} aria={t('ini.l.aria')} formato={(v) => mxnEntero(v, idioma)} /></div>
+      </Tarjeta>
+    );
+  }
+  // Con historia para comparar, la tarjeta trae sus filtros de tiempo; sin ella (o si esa lectura falló) queda la de semanas de abajo.
+  const paneles = serie ? panelesLiquidado({ serie, hoy, veDinero, idioma, t }) : [];
+  if (paneles.length > 0) {
+    return (
+      <Tarjeta variante="dark" titulo={t(veDinero ? 'ini.p.titulo' : 'ini.p.titulo_n')}>
+        <Periodos paneles={paneles} inicial="semana" etiqueta={t('ini.p.aria')} />
       </Tarjeta>
     );
   }
@@ -125,7 +139,7 @@ export async function InicioProto({
   const vePeajes = puede(RUTA_PEAJES);
   const fichas = fichasVisiblesInicio(rol, perfil, tr);
 
-  const [d, enRuta, corridas, viajes, mapa, porDia, porDecidir, retenidas, semanas, internas, casetas, flota, bandeja, encendidos] = await Promise.all([
+  const [d, enRuta, corridas, viajes, mapa, porDia, porDecidir, retenidas, semanas, internas, casetas, flota, bandeja, encendidos, serie, viajesSerie] = await Promise.all([
     leerDatosResumen(tenantId, '30', veDinero),
     veOperacion ? leerViajesEnCurso(tenantId) : Promise.resolve(null),
     leerUltimasCorridas(tenantId),
@@ -142,7 +156,10 @@ export async function InicioProto({
     // Quien no ve operación (el contador) tiene en el centro lo suyo: las liquidaciones que esperan una decisión.
     !veOperacion && veAtencion ? seguro(() => leerItemsAtencion(tenantId)) : Promise.resolve(null),
     leerEncendidos(tenantId, fichas.filter((f) => proximamenteDeFicha(perfil, f.href, proximos) === null).map((f) => f.clave), tenantNombre),
+    leerSerieLiquidada(tenantId, hoy),
+    veOperacion ? leerSerieViajes(tenantId, hoy) : Promise.resolve(null),
   ]);
+  const panelesV = viajesSerie ? panelesViajes({ viajes: viajesSerie, hoy, idioma, t }) : [];
 
   const n = (v: number) => numero(v, idioma);
   const porRevisar = d.kpis?.porRevisar ?? null;
@@ -210,7 +227,7 @@ export async function InicioProto({
     return <span title={t('ini.t.ultima_posicion', { hora: fechaHoraMx(s.medidaEn, idioma) })}><Insignia tono={r.tono}>{t(r.clave)}</Insignia></span>;
   };
   const sd = <SinDato texto={t('ini.sin_dato').toLowerCase()} />;
-  const porResolver = (bandeja ?? []).filter((i) => i.estado === 'sin_revisar' || i.estado === 'pendiente').slice(0, FILAS_EN_RUTA);
+  const porResolver = (bandeja ?? []).filter(pideDecision).slice(0, FILAS_EN_RUTA);
   const enVivo = !veOperacion ? (
     <Tarjeta titulo={t('ini.k.decidir')} accion={enlace(RUTA_ATENCION) ? <BotonEnlace href={conSufijo(RUTA_ATENCION, sufijo)} variante="g" tam="sm">{t('ini.b.abrir')}</BotonEnlace> : null}>
       {veAtencion && bandeja === null ? <Vacio titulo={t('ini.sin_dato')} sub={t('ini.l.error')} icono="receipt" /> : (
@@ -253,8 +270,9 @@ export async function InicioProto({
           : <DonaConLeyenda idioma={idioma} aria={t('ini.c.titulo')} partes={[{ etiqueta: t('ini.c.con'), valor: pasada.acusadas }, { etiqueta: t('ini.c.sin'), valor: pasada.enviadas - pasada.acusadas }]} />}
     </Tarjeta>
   ) : (
-    <Tarjeta titulo={t('ini.v.titulo')} accion={<span className="muted sm">{t('ini.v.periodo')}</span>}>
-      {porDia === null ? <Vacio titulo={t('ini.sin_dato')} sub={t('ini.v.error')} icono="chartbar" />
+    <Tarjeta titulo={t('ini.v.titulo')} accion={panelesV.length > 1 ? null : <span className="muted sm">{t('ini.v.periodo')}</span>}>
+      {panelesV.length > 1 ? <Periodos paneles={panelesV} inicial="dia" etiqueta={t('ini.p.aria')} />
+        : porDia === null ? <Vacio titulo={t('ini.sin_dato')} sub={t('ini.v.error')} icono="chartbar" />
         : salidas ? <Linea valores={porDia.map((x) => x.valor)} etiquetas={porDia.map((x) => x.dia.slice(8))} aria={t('ini.v.aria')} />
           : <Vacio titulo={t('ini.v.vacio')} sub={t('ini.v.vacio_sub')} icono="truck" />}
     </Tarjeta>
@@ -337,7 +355,7 @@ export async function InicioProto({
       <Lista etiqueta={t('ini.ag.titulo')}>
         {fichas.map((f) => {
           const prox = proximamenteDeFicha(perfil, f.href, proximos);
-          const e = estadoDeAgente(corridas[f.clave], ahora, { registraCorridas: f.corridas !== null, proximamente: prox !== null }, tr);
+          const e = estadoDeAgente(corridas[f.clave], ahora, { registraCorridas: f.corridas !== null, proximamente: prox !== null, encendido: encendidos[f.clave] !== 'apagado' && encendidos[f.clave] !== 'sin_lectura' }, tr);
           // «Activo» = encendido para esta flota; la línea de abajo dice su última corrida real, y una corrida con fallo cambia la insignia.
           const insignia = prox ? <Insignia>{t('ini.ag.prox')}</Insignia>
             : encendidos[f.clave] === 'apagado' ? <Insignia>{t('ini.ag.apagado')}</Insignia>
@@ -368,7 +386,7 @@ export async function InicioProto({
           {mapaEnColumna ? mapaCard : null}
         </Pila>
         <Pila>
-          <TarjetaLiquidado semanas={semanas} internas={internas} veDinero={veDinero} idioma={idioma} t={t} />
+          <TarjetaLiquidado serie={serie} hoy={hoy} semanas={semanas} internas={internas} veDinero={veDinero} idioma={idioma} t={t} />
           {atencion}
           {agentes}
           {extra}

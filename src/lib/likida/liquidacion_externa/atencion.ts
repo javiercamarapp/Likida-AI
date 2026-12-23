@@ -394,6 +394,14 @@ export interface FiltroAtencion {
 
 export const FILTRO_ATENCION_VACIO: FiltroAtencion = { tipo: null, motivo: null, estado: 'abiertas', operador: null, desde: null, hasta: null };
 
+/**
+ * ¿Espera a una persona? Decisión del dueño (23-dic-2026): solo lo RETENIDO (neto negativo u otro motivo) y los errores. Una que solo es
+ * «extraordinaria» (concepto nuevo, neto alto) ya siguió su envío: es un aviso que se consulta con su filtro, no un pendiente. Si alguien
+ * la dejó «pendiente» a propósito, sí cuenta. Antes se sumaban y cientos de desgloses ya enviados parecían por decidir.
+ */
+export const pideDecision = (i: Pick<ItemAtencion, 'tipos' | 'estado'>): boolean =>
+  !esEstadoFinal(i.estado) && (i.estado === 'pendiente' || i.tipos.some((t) => t !== 'extraordinaria'));
+
 /** `dia` convierte el instante ISO al día de México (lo inyecta quien llama: esta función no sabe de zonas horarias). */
 export function filtrarItems(items: ReadonlyArray<ItemAtencion>, f: FiltroAtencion, dia: (iso: string) => string): ItemAtencion[] {
   const q = f.operador ? normalizarConceptoAtencion(f.operador) : '';
@@ -401,6 +409,8 @@ export function filtrarItems(items: ReadonlyArray<ItemAtencion>, f: FiltroAtenci
     if (f.tipo && !it.tipos.includes(f.tipo)) return false;
     if (f.motivo && !it.motivos.some((m) => m.tipo === f.motivo)) return false;
     if (f.estado === 'abiertas' && esEstadoFinal(it.estado)) return false;
+    // Las que solo son aviso se ven al pedirlas («Extraordinaria» o «Todas»), no mezcladas con lo que espera decisión.
+    if ((f.estado === 'abiertas' || f.estado === 'sin_revisar') && f.tipo !== 'extraordinaria' && !pideDecision(it)) return false;
     if (f.estado && f.estado !== 'abiertas' && it.estado !== f.estado) return false;
     if (q !== '') {
       const pajar = [it.operadorNombre, it.numeroEmpleado, it.bitacora].filter(Boolean).map((s) => normalizarConceptoAtencion(String(s)));
@@ -427,8 +437,10 @@ export function liberablesSinRegla(items: ReadonlyArray<ItemAtencion>, tipoElegi
   const porTipo: Record<string, number> = {};
   for (const it of items) {
     if (it.liquidacionId === null || !it.tipos.includes('retenida') || esEstadoFinal(it.estado)) continue;
-    if (it.motivos.length === 0 || !it.motivos.every((m) => m.tipo === 'tipo_sin_regla')) continue;
-    const tipo = it.motivos.map((m) => (m.tipo === 'tipo_sin_regla' && m.tipoOperador ? m.tipoOperador : TIPO_SIN_DATO))[0];
+    // Los avisos (neto alto, concepto nuevo) no retienen nada: no sacan a la bitácora del bloque. Un neto negativo sí.
+    const retiene = it.motivos.filter((m) => m.tipo !== 'neto_alto' && m.tipo !== 'concepto_nuevo');
+    if (retiene.length === 0 || !retiene.every((m) => m.tipo === 'tipo_sin_regla')) continue;
+    const tipo = retiene.map((m) => (m.tipo === 'tipo_sin_regla' && m.tipoOperador ? m.tipoOperador : TIPO_SIN_DATO))[0];
     // R4 (re-auditoría 2, 1-dic): «(sin tipo)» NO se libera en bloque (no se sabe de qué tipo es: se decide una por una), y el bloque
     // solo toca el tipo que la persona vio y confirmó.
     if (tipo === TIPO_SIN_DATO) continue;
@@ -441,8 +453,8 @@ export function liberablesSinRegla(items: ReadonlyArray<ItemAtencion>, tipoElegi
 /** Tope por gesto: cada liberación envía correos y toma su candado; un gesto no debe correr sin límite (el resto queda para otro). */
 export const TOPE_LIBERAR_EN_BLOQUE = 40;
 
-/** Cuántas «necesitan atención»: sin revisar o pendientes. */
-export const contarAbiertas = (items: ReadonlyArray<ItemAtencion>): number => items.filter((i) => !esEstadoFinal(i.estado)).length;
+/** Cuántas «necesitan atención»: lo que de verdad espera a una persona (`pideDecision`). */
+export const contarAbiertas = (items: ReadonlyArray<ItemAtencion>): number => items.filter(pideDecision).length;
 
 export const POR_PAGINA_ATENCION = 25;
 

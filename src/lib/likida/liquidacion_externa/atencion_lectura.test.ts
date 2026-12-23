@@ -35,12 +35,12 @@ beforeEach(() => {
 describe('cargarBandeja', () => {
   it('junta todo, cuenta las abiertas de TODA la flota y pagina de 25 (sin tope: 32 renglones = 2 páginas)', async () => {
     const p1 = await cargarBandeja(T, FILTRO_ATENCION_VACIO, 1);
-    expect(p1).toMatchObject({ ok: true, pagina: 1, paginas: 2, filtradas: 31, abiertas: 31, total: 32 });
+    expect(p1).toMatchObject({ ok: true, pagina: 1, paginas: 2, filtradas: 30, abiertas: 30, total: 32 });
     if (!p1.ok) throw new Error('x');
     expect(p1.items).toHaveLength(25);
     const p2 = await cargarBandeja(T, FILTRO_ATENCION_VACIO, 2);
     if (!p2.ok) throw new Error('x');
-    expect(p2.items).toHaveLength(6);
+    expect(p2.items).toHaveLength(5);
     // La marca trae su liquidación (que no está retenida) con UNA lectura por ids.
     expect(m.resumen).toHaveBeenCalledWith(T, ['x1']);
   });
@@ -57,7 +57,7 @@ describe('cargarBandeja', () => {
   });
 
   it('el contador de la cabecera cuenta sin revisar + pendientes', async () => {
-    expect(await contarAtencion(T)).toBe(31);
+    expect(await contarAtencion(T)).toBe(30);
   });
 });
 
@@ -65,8 +65,8 @@ describe('las cifras de la cabecera y de la bandeja', () => {
   it('resumirAtencion separa lo que espera decisión del histórico omitido, con una sola lectura', async () => {
     m.retenidas.mockClear();
     const antes = await resumirAtencion(T);
-    // 30 retenidas menos la descartada; abiertas suma además la extraordinaria y la excepción.
-    expect(antes).toEqual({ abiertas: 31, retenidasEsperan: 29, retenidasHistoricas: 0 });
+    // 30 retenidas menos la descartada; abiertas suma además la excepción, no la que solo es extraordinaria.
+    expect(antes).toEqual({ abiertas: 30, retenidasEsperan: 29, retenidasHistoricas: 0 });
     expect(m.retenidas).toHaveBeenCalledTimes(1);
     m.retenidas.mockResolvedValue([fila('h1', { retenidaMotivo: `${MARCA_RETENIDA_OMITIDA} por el corte` }), fila('r1', { retenidaMotivo: 'El neto es negativo.' })]);
     expect((await resumirAtencion(T))?.retenidasHistoricas).toBe(1);
@@ -75,7 +75,7 @@ describe('las cifras de la cabecera y de la bandeja', () => {
   it('la bandeja trae sin revisar y pendientes; una lectura caída es null, jamás ceros', async () => {
     const b = await cargarBandeja(T, FILTRO_ATENCION_VACIO, 1);
     if (!b.ok) throw new Error('x');
-    expect(b.resumen).toEqual({ sinRevisar: 31, pendientes: 0, historicas: 0 });
+    expect(b.resumen).toEqual({ sinRevisar: 30, pendientes: 0, historicas: 0 });
     m.eventos.mockRejectedValue(new Error('caída'));
     expect(await resumirAtencion(T)).toBeNull();
   });

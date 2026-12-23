@@ -12,6 +12,7 @@
 .bo-servicio summary { cursor: pointer; font-weight: 600; color: var(--ink); }
 .bo-pie { padding: 12px 18px; }
 .bo-dos { display: grid; gap: 2px; white-space: normal; }
+@media (max-width: 700px) { .tbl .bo-dos { min-width: 170px; } }
 .bo-uris { margin: 6px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
 .bo-acciones { justify-content: flex-end; flex-wrap: nowrap; }
 .bo-corte { height: 1px; margin: 18px 0; border: 0; background: var(--line); }

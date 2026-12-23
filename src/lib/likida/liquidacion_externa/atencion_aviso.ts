@@ -7,7 +7,7 @@
 //      SUS operadores (una consulta por tanda de 100 operadores, nunca una por bitácora), evalúa en memoria (`evaluarLote`) y deja
 //      la marca como evento (`aviso_oficina` con `detalle.accion = 'marca_extraordinaria'`) SOLO en las que no la tenían. Marcar no
 //      retiene: el desglose sigue su envío.
-//   2. AVISA al encargado: si hay bitácoras retenidas o extraordinarias (de los últimos `DIAS_AVISO` días) que todavía no se
+//   2. AVISA al encargado: si hay bitácoras retenidas (de los últimos `DIAS_AVISO` días) que todavía no se
 //      avisaron y no tienen decisión final, manda UN correo de resumen por flota —sin importes: bitácora, operador y motivo— a los
 //      administradores de la flota y a los revisores configurados, con el enlace a la bandeja. Cada bitácora avisada deja su evento
 //      (`aviso_atencion`): la siguiente pasada no la repite. La llave de idempotencia del proveedor es la huella del conjunto: si
@@ -192,13 +192,7 @@ export async function avisarAtencionFlota(tenantId: string, deps: DependenciasAt
       motivos: [...motivosDeRetencion(r.retenidaMotivo, { neto: null, poliza: r.poliza }), ...(marcas.get(r.id) ?? [])],
     });
   }
-  const faltan = [...marcas.keys()].filter((id) => !items.has(id) && pide(id));
-  if (faltan.length > 0) {
-    for (const r of await deps.resumen(tenantId, faltan)) {
-      if (r.creadoEn < desde || r.retenidaMotivo?.startsWith(MARCA_RETENIDA_OMITIDA)) continue;
-      items.set(r.id, { liquidacionId: r.id, bitacora: r.bitacora, operador: r.operadorNombre, motivos: marcas.get(r.id) ?? [] });
-    }
-  }
+  // Las que SOLO son extraordinarias no entran al correo (decisión del dueño, 23-dic-2026): ya siguieron su envío y no piden decisión.
   if (items.size === 0) return { estado: 'sin_pendientes' };
 
   const lista = [...items.values()].sort((a, b) => (a.operador ?? '').localeCompare(b.operador ?? '', 'es') || a.bitacora.localeCompare(b.bitacora));

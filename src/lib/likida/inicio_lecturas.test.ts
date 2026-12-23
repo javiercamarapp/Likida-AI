@@ -6,7 +6,7 @@ const d = vi.hoisted(() => ({
   resultado: { data: [] as unknown[] | null, count: 0 as number | null, error: null as null | { message: string } },
 }));
 vi.mock('next/cache', () => ({ unstable_cache: (f: unknown) => f }));
-vi.mock('@/lib/likida/presupuesto', () => ({ acotada: (q: unknown) => q }));
+vi.mock('@/lib/likida/presupuesto', async (original) => ({ ...(await original<object>()), acotada: (q: unknown) => q }));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => {
     const q: Record<string, unknown> = {};
@@ -21,7 +21,7 @@ vi.mock('@/lib/supabase/admin', () => ({
   },
 }));
 
-const { agruparSemanas, contarRetenidas, leerCasetasMes, leerSemanasLiquidadas, leerViajesPorDia, lunesDe, numeroSemanaIso } = await import('./inicio_lecturas');
+const { agruparSemanas, contarRetenidas, leerCasetasMes, leerSemanasLiquidadas, leerSerieLiquidada, leerViajesPorDia, lunesDe, numeroSemanaIso } = await import('./inicio_lecturas');
 const HOY = '2026-12-21'; // lunes
 const poner = (data: unknown[]) => { d.resultado = { data, count: data.length, error: null }; };
 
@@ -54,6 +54,17 @@ describe('lecturas: por flota, completas y con falla = null', () => {
     expect(s?.[1]).toMatchObject({ monto: 10.5, enviadas: 1, acusadas: 1 });
     expect(d.filtros).toEqual(expect.arrayContaining([['eq', 'tenant_id', 't-1'], ['in', 'estado', ['enviada', 'acusada']]]));
   });
+  it('serie de la gráfica: junta por día de México, solo pesos, desde el año anterior; una falla es null', async () => {
+    poner([
+      { total: '10.50', moneda: 'MXN', enviada_en: '2026-12-15T18:00:00Z', estado: 'acusada' },
+      { total: '5', moneda: 'MXN', enviada_en: '2026-12-16T03:00:00Z', estado: 'enviada' },
+      { total: '9', moneda: 'USD', enviada_en: '2026-12-15T19:00:00Z', estado: 'enviada' },
+    ]);
+    expect(await leerSerieLiquidada('t-1', HOY)).toEqual([{ dia: '2026-12-15', monto: 15.5, enviadas: 3, acusadas: 1, otraMoneda: 1 }]);
+    expect(d.filtros).toEqual(expect.arrayContaining([['eq', 'tenant_id', 't-1'], ['gte', 'enviada_en', expect.stringContaining('2025-')]]));
+    d.resultado = { data: null, count: null, error: { message: 'caída' } };
+    expect(await leerSerieLiquidada('t-1', HOY)).toBeNull();
+  });
   it('casetas del mes: usa la clasificación de Peajes, sin archivos anulados y pasa de 1,000 renglones', async () => {
     poner([
       ...Array.from({ length: 1500 }, (_, i) => ({ id: `c${i}`, monto: 100, estatus: 'cuadra', detalle: null, gps_veredicto: null, gps_detalle: null })),
@@ -78,7 +89,7 @@ describe('lecturas: por flota, completas y con falla = null', () => {
   it('retenidas: cuenta solo las de la flota con motivo', async () => {
     d.resultado = { data: null, count: 5, error: null };
     expect(await contarRetenidas('t-1')).toBe(5);
-    expect(d.filtros).toEqual([['eq', 'tenant_id', 't-1'], ['not', 'retenida_motivo', null]]);
+    expect(d.filtros).toEqual([['eq', 'tenant_id', 't-1'], ['not', 'retenida_motivo', null], ['not', 'retenida_motivo', 'NO SE ENVÍA (histórico omitido): %']]);
   });
   it('base caída = null, nunca 0; sin flota no consulta', async () => {
     d.resultado = { data: null, count: null, error: { message: 'caída' } };

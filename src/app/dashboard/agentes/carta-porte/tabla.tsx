@@ -1,5 +1,6 @@
 'use client';
 
+import { FilasQueAbren } from '@/app/ui-proto/filas-que-abren';
 import { useState } from 'react';
 import Link from 'next/link';
 import { BotonEnlace, Insignia, SinDato, Vacio } from '@/app/ui-proto/piezas';
@@ -27,9 +28,9 @@ export function TablaCartaPorte({ filas, sufijo, hrefViaje, vacio, procesar }: {
       <div className="tbl-w">
         <table className="tbl" aria-label={tx('cpp.tabla')}>
           <thead><tr>{(['documento', 'cliente', 'viaje', 'estado', 'falta'] as const).map((c) => <th key={c} scope="col">{tx(`cpp.col.${c}`)}</th>)}</tr></thead>
-          <tbody>
+          <FilasQueAbren>
             {filas.map((f) => (
-              <tr key={f.clave} className={f.tipo === 'documento' ? 'cpp-fila' : undefined} onClick={f.tipo === 'documento' ? () => setAbierta(f.clave) : undefined}>
+              <tr key={f.clave} data-href={f.tipo === 'documento' ? undefined : hrefViaje[f.id]} className={f.tipo === 'documento' ? 'cpp-fila' : undefined} onClick={f.tipo === 'documento' ? () => setAbierta(f.clave) : undefined}>
                 <td className="cpp-doc">
                   {f.tipo === 'documento'
                     ? <button type="button" className="cpp-abrir" aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); setAbierta(f.clave); }}><b>{f.documento}</b></button>
@@ -41,7 +42,7 @@ export function TablaCartaPorte({ filas, sufijo, hrefViaje, vacio, procesar }: {
                 <td className="cpp-falta">{f.falta ? <span className="sm">{f.falta}</span> : <span className="muted">{tx('cpp.f.nada')}</span>}</td>
               </tr>
             ))}
-          </tbody>
+          </FilasQueAbren>
         </table>
       </div>
       <Cajon abierto={sel !== null} titulo={tx('cpp.cajon')} ancho={540} alCerrar={() => setAbierta(null)}

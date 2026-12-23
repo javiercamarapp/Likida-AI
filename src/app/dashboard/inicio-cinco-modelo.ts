@@ -32,12 +32,12 @@ const dia = (iso: string | number) => hoyMx(new Date(iso));
  */
 export function estadoDeAgente(
   corrida: CorridaRegistrada | null | undefined, ahora: number,
-  o: { registraCorridas: boolean; proximamente?: boolean }, t: TResto = T_RESTO_ES,
+  o: { registraCorridas: boolean; proximamente?: boolean; encendido?: boolean }, t: TResto = T_RESTO_ES,
 ): EstadoAgente {
   if (o.proximamente) return { punto: 'muted', texto: t('op.todavia_no_esta_activo') };
   if (!o.registraCorridas) return { punto: 'muted', texto: t('op.sin_corridas_abre_su_tablero') };
   if (corrida === null) return { punto: 'warn', texto: t('op.no_se_pudo_leer_la_ultima_2') };
-  if (corrida === undefined) return { punto: 'muted', texto: t('op.sin_corridas_registradas') };
+  if (corrida === undefined) return { punto: 'muted', texto: t(o.encendido ? 'op.encendido_sin_corridas' : 'op.sin_corridas_registradas') };
   const hoy = dia(ahora) === dia(corrida.inicio);
   const cuando = `${hoy ? 'hoy' : fechaCorta(corrida.inicio)} ${horaMx(corrida.inicio)}`;
   if (corrida.estado === 'fallo') return { punto: 'bad', texto: t('op.fallo_2', { cuando }) };

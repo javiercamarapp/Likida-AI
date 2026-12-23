@@ -19,6 +19,7 @@
 // `repo.ts` (bucket `liquidaciones`) y las rutas direccionadas por contenido de `almacen.ts`.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { MARCA_RETENIDA_OMITIDA } from './desglose_reglas';
 import { randomUUID } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
@@ -549,6 +550,10 @@ async function contarOperadoresPorCorreo(tenantId: string, con: boolean): Promis
 export async function exigirContactosParaActivar(tenantId: string, c: Pick<ConfigCorreo, 'activa' | 'canal'>): Promise<void> {
   if (!c.activa || c.canal === 'whatsapp') return;
   if ((await contarOperadoresConCorreo(tenantId)) === 0) {
+    // Es guardia de ACTIVAR: con el envío por correo ya encendido, guardar otro ajuste (p. ej. qué tipos reciben) no activa nada y antes se
+    // rechazaba entero. Si no se puede leer lo guardado, la guardia se queda puesta.
+    const previa = await leerConfigCorreo(tenantId);
+    if (previa.ok && previa.valor.activa && previa.valor.canal !== 'whatsapp') return;
     throw new DatoInvalido('Antes de activar el envío por correo carga los correos de los operadores (POST /v1/liquidaciones-externas/contactos): hoy ninguno tiene correo y cada desglose quedaría como excepción «operador sin correo».');
   }
 }
@@ -723,7 +728,8 @@ export async function listarDesgloses(
   let q = supabaseAdmin().from('liquidacion_desglose').select(COLS_DESGLOSE).eq('tenant_id', tenantId);
   if (filtro.bitacora) q = q.eq('bitacora', filtro.bitacora);
   if (filtro.terminal) q = q.eq('terminal', filtro.terminal);
-  if (filtro.soloRetenidos) q = q.not('retenida_motivo', 'is', null);
+  // Retenido de verdad: el histórico omitido lleva motivo pero ni se envía ni espera a nadie (decisión del dueño, 23-dic-2026).
+  if (filtro.soloRetenidos) q = q.not('retenida_motivo', 'is', null).not('retenida_motivo', 'like', `${MARCA_RETENIDA_OMITIDA}%`);
   if (cursor) {
     q = q.or(`created_at.lt.${cursor.creadoEn},and(created_at.eq.${cursor.creadoEn},liquidacion_externa_id.lt.${cursor.id})`);
   }

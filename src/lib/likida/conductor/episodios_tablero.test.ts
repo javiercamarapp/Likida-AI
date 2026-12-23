@@ -80,8 +80,10 @@ describe('leerEpisodiosParaTablero', () => {
     const ids = Array.from({ length: 1500 }, (_, i) => ({ id: `v${i}` }));
     respuestas = { viaje: { data: ids }, viaje_senal_vida: { data: [] } };
     const r = (await leerEpisodiosParaTablero('t1', DESDE, { clienteId: UUID_C }))!;
-    const q = registros.find((x) => x.tabla === 'viaje_senal_vida')!;
-    expect((q.ops.find((o) => o[0] === 'in')![2] as string[])).toHaveLength(1000);
+    // Se recorta a 1000 viajes, repartidos en consultas cuya URL sí cabe (con todos en una, la base respondía «URI too long»).
+    const trozos = registros.filter((x) => x.tabla === 'viaje_senal_vida').map((q) => q.ops.find((o) => o[0] === 'in')![2] as string[]);
+    expect(new Set(trozos.flat()).size).toBe(1000);
+    expect(Math.max(...trozos.map((t) => t.length))).toBeLessThanOrEqual(150);
     expect(r.hayMas).toBe(true);
     // Con 1000 o menos, la lectura es completa y no declara recorte.
     registros.length = 0;
@@ -112,6 +114,16 @@ describe('leerEpisodiosParaTablero', () => {
     respuestas = { viaje: { data: ids } };
     const r = await leerEntradaInsights('t1', DESDE, { clienteId: UUID_C });
     expect(r.hayMas).toBe(true);
+  });
+
+  it('los insights filtrados tampoco mandan una lista de viajes que no cabe en la URL, y cada viaje se consulta una vez', async () => {
+    respuestas = { viaje: { data: Array.from({ length: 400 }, (_, i) => ({ id: `v${i}` })) } };
+    await leerEntradaInsights('t1', DESDE, { clienteId: UUID_C });
+    for (const tabla of ['viaje_hito', 'viaje_cruce_geocerca', 'viaje_senal_vida']) {
+      const listas = registros.filter((x) => x.tabla === tabla).map((q) => q.ops.find((o) => o[0] === 'in')![2] as string[]);
+      expect(listas.flat()).toHaveLength(400);
+      expect(Math.max(...listas.map((t) => t.length))).toBeLessThanOrEqual(150);
+    }
   });
 
   it('sin la 0636 (tabla ausente) da null; una base caída LANZA (no es «cero episodios»)', async () => {

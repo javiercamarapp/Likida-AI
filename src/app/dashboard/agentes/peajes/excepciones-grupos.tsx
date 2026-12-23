@@ -17,7 +17,8 @@ export function BarraExcepciones({ filas, estado, sufijo, desglose, archivos, tr
   filas: readonly FilaCandidato[] | null; estado: string; sufijo: string; desglose: string; archivos: Array<{ valor: string; rotulo: string }>; tr?: TrAgentes;
 }) {
   const { t } = tr;
-  const cuenta = (e: FilaCandidato['estado']) => (filas ? filas.filter((f) => f.estado === e).length : undefined);
+  // Se cuentan COBROS, no motivos (un cobro puede tener dos): el mismo número que la pestaña y la tarjeta de arriba.
+  const cuenta = (e: FilaCandidato['estado']) => (filas ? new Set(filas.filter((f) => f.estado === e).map((f) => f.indice)).size : undefined);
   return (
     <div className="toolbar">
       <Chips etiqueta={t('pjp.filtro_estado')} items={[

@@ -170,6 +170,12 @@ export function crearBaseEnMemoria(
     neq(c: string, v: unknown) { this.filtros.push((f) => f[c] !== v); return this; }
     is(c: string, v: unknown) { this.filtros.push((f) => (v === null ? f[c] === null || f[c] === undefined : f[c] === v)); return this; }
     not(c: string, op: string, v: unknown) {
+      if (op === 'like') { // solo prefijos («sin-tel:%»)
+        const m = /^([^%_]*)%$/.exec(String(v));
+        if (!m) throw new Error('fixture: not(like) solo admite un prefijo');
+        this.filtros.push((f) => typeof f[c] === 'string' && !(f[c] as string).startsWith(m[1]));
+        return this;
+      }
       if (op !== 'is') throw new Error(`fixture: not(${op}) no soportado`);
       this.filtros.push((f) => !(v === null ? f[c] === null || f[c] === undefined : f[c] === v));
       return this;

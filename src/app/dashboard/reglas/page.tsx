@@ -20,6 +20,7 @@ import {
 import { casosDeReglas } from './vista';
 import { EncabezadoPagina, Pestanas, Pila, Rejilla, Tarjeta } from '@/app/ui-proto/piezas';
 import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
+import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { pestanasPerfil } from '../mi-perfil/pestanas';
 import { sufijoTenant } from '../sufijo';
 import '../cuenta.css';
@@ -229,7 +230,7 @@ export default async function PaginaReglas({
   return (
     <IdiomaProvider idioma={idiomaDatos.idioma} diccionarios={idiomaDatos.diccionarios}>
       <EncabezadoPagina titulo={t('cta.pf.titulo')} sub={tr('reglas.page.escribeDeQueQuieres2')} />
-      <Pestanas etiqueta={t('cta.pf.secciones')} items={pestanasPerfil(t, rol, sufijoTenant(sp), RUTA)} />
+      <Pestanas etiqueta={t('cta.pf.secciones')} items={pestanasPerfil(t, rol, sufijoTenant(sp), RUTA, await perfilDeTenant(tenantId))} />
       <Rejilla cols="g21">
         <Pila>
           <Tarjeta titulo={tr('reglas.page.escribeUnaRegla')}>
