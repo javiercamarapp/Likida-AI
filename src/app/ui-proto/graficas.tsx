@@ -148,7 +148,7 @@ export function BarrasH({ filas, formato = (v: number) => numero(v) }: { filas: 
   return (
     <Globo forma="filas"><div className="hbars">
       {filas.map((r, i) => (
-        <div className="hb" key={i} data-globo={`${r.etiqueta}: ${formato(r.valor)}`}>
+        <div className="hb" key={i}>
           <span>{r.etiqueta}</span>
           <span className="hb-t"><i style={{ ['--i' as string]: i, width: `${((r.valor / mx) * 100).toFixed(1)}%` }} /></span>
           <span className="hb-v">{formato(r.valor)}</span>
@@ -190,7 +190,7 @@ export function Embudo({ filas }: { filas: Array<{ etiqueta: string; valor: numb
   return (
     <Globo forma="filas"><div className="fun">
       {filas.map((r, i) => (
-        <div className="fun-r" key={i} data-globo={`${r.etiqueta}: ${numero(r.valor)}`}>
+        <div className="fun-r" key={i}>
           <span>{r.etiqueta}</span>
           <span className="fun-b"><i style={{ ['--i' as string]: i, ['--o' as string]: (1 - i * 0.13).toFixed(2), width: r.valor > 0 ? `${Math.max((r.valor / mx) * 100, 3).toFixed(1)}%` : 0 }} /></span>
           <b className="num">{numero(r.valor)}</b>

@@ -20,8 +20,9 @@ export function Globo({ forma, children }: { forma: FormaGrafica; children: Reac
     const x = e.clientX - m.left;
     const base = { x, y: e.clientY - m.top, ancho: m.width };
     if (forma === 'dona' || forma === 'filas') {
-      const parte = document.elementsFromPoint(e.clientX, e.clientY).find((n) => (n.classList.contains('arc') || n.hasAttribute('data-globo')) && c.contains(n));
-      const texto = parte?.getAttribute('data-globo') ?? parte?.querySelector('title')?.textContent;
+      const parte = document.elementsFromPoint(e.clientX, e.clientY).find((n) => (forma === 'dona' ? n.classList.contains('arc') : n.matches('.hb, .fun-r')) && c.contains(n));
+      // Una fila ya lleva su rótulo y su cifra a la vista: el globo los junta (y enteros, aunque la columna los corte).
+      const texto = forma === 'dona' ? parte?.querySelector('title')?.textContent : parte && `${parte.firstElementChild?.textContent}: ${parte.lastElementChild?.textContent}`;
       setG(texto ? { ...base, texto, franja: null } : null);
       return;
     }
