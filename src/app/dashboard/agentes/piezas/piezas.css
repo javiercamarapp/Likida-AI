@@ -224,4 +224,4 @@ body:has(.ag-pantalla) .rv-pestanas-respaldo{display:none}
   .ag-pantalla form.toolbar>.sel{flex:1 1 calc(50% - 8px);width:auto;min-width:0;max-width:none}
 }
 /* Campo con rótulo y su botón: el botón se alinea con el control, no con el centro del bloque. */
-.row.ag-al-pie{align-items:flex-end}
+.row.ag-al-pie{align-items:flex-end} .row.ag-al-pie>*{margin-bottom:0}

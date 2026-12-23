@@ -11,7 +11,7 @@ export function FormaSubirMuestra({ accion, etiqueta, boton }: { accion: (fd: Fo
     <form action={accion} className="row ag-al-pie">
       <CampoArchivo etiqueta={etiqueta} name="archivo" accept=".xlsx,.xls,.ods,.csv" required
         onChange={(e) => setHayArchivo((e.currentTarget.files?.length ?? 0) > 0)} />
-      <Boton type="submit" tamano="md" variante={hayArchivo ? 'primary' : 'secondary'} disabled={!hayArchivo}>{boton}</Boton>
+      <Boton type="submit" tamano="sm" variante={hayArchivo ? 'primary' : 'secondary'} disabled={!hayArchivo}>{boton}</Boton>
     </form>
   );
 }

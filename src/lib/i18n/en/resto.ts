@@ -543,6 +543,7 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'op.todavia_no_esta_activo': 'Not active yet',
   'op.sin_corridas_abre_su_tablero': 'No runs: open its dashboard',
   'op.no_se_pudo_leer_la_ultima_2': 'The last run could not be read',
+  'op.encendido_sin_corridas': 'On for your fleet',
   'op.sin_corridas_registradas': 'No runs recorded',
   'op.fallo_2': 'Failed {cuando}',
   'op.corrio': 'Ran {cuando}',

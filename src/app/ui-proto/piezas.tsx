@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Icono, type NombreIcono } from './iconos';
+import { textoUi } from './logica/texto-ui';
 import { PestanasNav } from './pestanas-nav';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -21,8 +22,8 @@ function Enlace({ href, children, ...resto }: { href: string; children?: ReactNo
 }
 
 /** «sin dato»: lo que se pinta cuando no hay lectura. Nunca un 0. */
-export function SinDato({ texto = 'sin dato' }: { texto?: string }) {
-  return <span className="sd">{texto}</span>;
+export function SinDato({ texto }: { texto?: string }) {
+  return <span className="sd">{texto ?? textoUi()('vend.sin_dato')}</span>;
 }
 
 /** Encabezado de página (`.ph`): título, una línea de apoyo y las acciones a la derecha. */

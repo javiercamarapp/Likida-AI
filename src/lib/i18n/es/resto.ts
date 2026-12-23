@@ -541,6 +541,7 @@ export const resto = {
   'op.todavia_no_esta_activo': 'Todavía no está activo',
   'op.sin_corridas_abre_su_tablero': 'Sin corridas: abre su tablero',
   'op.no_se_pudo_leer_la_ultima_2': 'No se pudo leer la última corrida',
+  'op.encendido_sin_corridas': 'Encendido para tu flota',
   'op.sin_corridas_registradas': 'Sin corridas registradas',
   'op.fallo_2': 'Falló {cuando}',
   'op.corrio': 'Corrió {cuando}',

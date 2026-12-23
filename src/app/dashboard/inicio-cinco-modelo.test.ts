@@ -39,6 +39,7 @@ describe('estadoDeAgente', () => {
   });
   it('sin corridas, lectura fallida, sin registro y próximamente son distintos', () => {
     expect(estadoDeAgente(undefined, AHORA, o)).toEqual({ punto: 'muted', texto: 'Sin corridas registradas' });
+    expect(estadoDeAgente(undefined, AHORA, { ...o, encendido: true })).toEqual({ punto: 'muted', texto: 'Encendido para tu flota' });
     expect(estadoDeAgente(null, AHORA, o)).toMatchObject({ punto: 'warn', texto: 'No se pudo leer la última corrida' });
     expect(estadoDeAgente(undefined, AHORA, { registraCorridas: false })).toMatchObject({ punto: 'muted', texto: expect.stringContaining('abre su tablero') });
     expect(estadoDeAgente(undefined, AHORA, { registraCorridas: true, proximamente: true }).texto).toContain('no está activo');

@@ -337,7 +337,7 @@ export async function InicioProto({
       <Lista etiqueta={t('ini.ag.titulo')}>
         {fichas.map((f) => {
           const prox = proximamenteDeFicha(perfil, f.href, proximos);
-          const e = estadoDeAgente(corridas[f.clave], ahora, { registraCorridas: f.corridas !== null, proximamente: prox !== null }, tr);
+          const e = estadoDeAgente(corridas[f.clave], ahora, { registraCorridas: f.corridas !== null, proximamente: prox !== null, encendido: encendidos[f.clave] !== 'apagado' && encendidos[f.clave] !== 'sin_lectura' }, tr);
           // «Activo» = encendido para esta flota; la línea de abajo dice su última corrida real, y una corrida con fallo cambia la insignia.
           const insignia = prox ? <Insignia>{t('ini.ag.prox')}</Insignia>
             : encendidos[f.clave] === 'apagado' ? <Insignia>{t('ini.ag.apagado')}</Insignia>
