@@ -8,6 +8,7 @@ import { Boton, BotonEnlace as Enlace, Chips, FilaKpi, Insignia, Kpi, SinDato, T
 import { Cifra } from '@/app/ui-proto/cifra';
 import { Barras } from '@/app/ui-proto/graficas';
 import { Periodos, type PanelPeriodo } from '@/app/ui-proto/graficas-cliente';
+import { MARCA_RETENIDA_OMITIDA } from '@/lib/likida/liquidacion_externa/desglose_reglas';
 import { DIAS_NETO, type NetoPorDia } from '@/lib/likida/liquidacion_externa/neto_por_dia';
 import { Icono } from '@/app/ui-proto/iconos';
 import { Aviso, TablaBase, type TonoEstado } from '../piezas/basicas';
@@ -162,6 +163,8 @@ const ESTADO_DE_ENTREGA: Record<EstadoEntregaCorreo, EstadoDestino> = {
  * en el modo «solo RH» (C09, `soloRh`): la flota no manda al operador, así que su ausencia es «No aplica», no un problema.
  */
 export function destinosDe(entregas: EntregaCorreo[], retenidaMotivo: string | null, opciones: { soloRh?: boolean } = {}): Record<RolVisible, DestinoVista> {
+  // El histórico omitido no se envía ni espera decisión: no es una retención.
+  if (retenidaMotivo?.startsWith(MARCA_RETENIDA_OMITIDA)) return { operador: { estado: 'omitido' }, coordinador: { estado: 'omitido' }, rh: { estado: 'omitido' } };
   if (retenidaMotivo) {
     const retenidoPor = /^póliza provisional/i.test(retenidaMotivo) ? 'poliza_provisional' : /neto/i.test(retenidaMotivo) ? 'neto' : 'revision';
     return { operador: { estado: 'retenido', retenidoPor }, coordinador: { estado: 'retenido', retenidoPor }, rh: { estado: 'retenido', retenidoPor } };

@@ -4,6 +4,7 @@ import { acotada } from '@/lib/likida/presupuesto';
 import { conteo, traerTodo } from '@/lib/likida/pg';
 import { hoyMx, inicioDiaMx, round2 } from '@/lib/formato';
 import { logger } from '@/lib/logger';
+import { MARCA_RETENIDA_OMITIDA } from '@/lib/likida/liquidacion_externa/desglose_reglas';
 import type { DiaDeSerie } from '@/lib/likida/periodos_grafica';
 import { clasificarVerificacion, type EstadoConciliado } from '@/lib/likida/peajes/verificacion';
 
@@ -117,7 +118,7 @@ export async function contarRetenidas(tenantId: string): Promise<number | null> 
   return seguro('inicio.retenidas', tenantId, async () => {
     const { count, error } = await acotada(supabaseAdmin().from('liquidacion_desglose')
       .select('liquidacion_externa_id', { count: 'exact', head: true })
-      .eq('tenant_id', tenantId).not('retenida_motivo', 'is', null), 'inicio.retenidas');
+      .eq('tenant_id', tenantId).not('retenida_motivo', 'is', null).not('retenida_motivo', 'like', `${MARCA_RETENIDA_OMITIDA}%`), 'inicio.retenidas');
     if (error) throw new Error(`inicio.retenidas: ${error.message}`);
     return count ?? null;
   });

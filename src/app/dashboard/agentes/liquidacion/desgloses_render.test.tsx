@@ -346,6 +346,14 @@ describe('neto enviado por día', () => {
   });
 });
 
+describe('el histórico omitido no es una retención', () => {
+  it('se pinta «No se envió», no «Retenido»', () => {
+    const d = destinosDe([], 'NO SE ENVÍA (histórico omitido): El neto es negativo.');
+    expect(Object.values(d).map((x) => x.estado)).toEqual(['omitido', 'omitido', 'omitido']);
+    expect(destinosDe([], 'El neto es negativo.').operador.estado).toBe('retenido');
+  });
+});
+
 describe('detalle de una bitácora', () => {
   it('muestra los dos bloques de la liquidación y el neto de la fuente', async () => {
     const html = await panel({ estado: 'ok', detalle: detalleDe() });

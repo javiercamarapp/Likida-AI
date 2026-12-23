@@ -6,7 +6,7 @@ const d = vi.hoisted(() => ({
   resultado: { data: [] as unknown[] | null, count: 0 as number | null, error: null as null | { message: string } },
 }));
 vi.mock('next/cache', () => ({ unstable_cache: (f: unknown) => f }));
-vi.mock('@/lib/likida/presupuesto', () => ({ acotada: (q: unknown) => q }));
+vi.mock('@/lib/likida/presupuesto', async (original) => ({ ...(await original<object>()), acotada: (q: unknown) => q }));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => {
     const q: Record<string, unknown> = {};
@@ -89,7 +89,7 @@ describe('lecturas: por flota, completas y con falla = null', () => {
   it('retenidas: cuenta solo las de la flota con motivo', async () => {
     d.resultado = { data: null, count: 5, error: null };
     expect(await contarRetenidas('t-1')).toBe(5);
-    expect(d.filtros).toEqual([['eq', 'tenant_id', 't-1'], ['not', 'retenida_motivo', null]]);
+    expect(d.filtros).toEqual([['eq', 'tenant_id', 't-1'], ['not', 'retenida_motivo', null], ['not', 'retenida_motivo', 'NO SE ENVÍA (histórico omitido): %']]);
   });
   it('base caída = null, nunca 0; sin flota no consulta', async () => {
     d.resultado = { data: null, count: null, error: { message: 'caída' } };

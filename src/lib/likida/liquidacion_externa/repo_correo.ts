@@ -19,6 +19,7 @@
 // `repo.ts` (bucket `liquidaciones`) y las rutas direccionadas por contenido de `almacen.ts`.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { MARCA_RETENIDA_OMITIDA } from './desglose_reglas';
 import { randomUUID } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
@@ -727,7 +728,8 @@ export async function listarDesgloses(
   let q = supabaseAdmin().from('liquidacion_desglose').select(COLS_DESGLOSE).eq('tenant_id', tenantId);
   if (filtro.bitacora) q = q.eq('bitacora', filtro.bitacora);
   if (filtro.terminal) q = q.eq('terminal', filtro.terminal);
-  if (filtro.soloRetenidos) q = q.not('retenida_motivo', 'is', null);
+  // Retenido de verdad: el histórico omitido lleva motivo pero ni se envía ni espera a nadie (decisión del dueño, 23-dic-2026).
+  if (filtro.soloRetenidos) q = q.not('retenida_motivo', 'is', null).not('retenida_motivo', 'like', `${MARCA_RETENIDA_OMITIDA}%`);
   if (cursor) {
     q = q.or(`created_at.lt.${cursor.creadoEn},and(created_at.eq.${cursor.creadoEn},liquidacion_externa_id.lt.${cursor.id})`);
   }
