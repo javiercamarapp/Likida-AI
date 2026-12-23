@@ -202,7 +202,7 @@ async function cargarDesgloses(
         const fila: FilaDesglose = {
           liquidacionId: d.liquidacionExternaId, bitacora: bitacoraVisible(d), operador: liq?.operadorNombre ?? null,
           periodoDesde: liq?.periodoDesde ?? null, periodoHasta: liq?.periodoHasta ?? null, neto: liq?.neto ?? null,
-          moneda: liq?.moneda ?? 'MXN', creadoEn: d.creadoEn, terminal: d.terminal || null, destinos: destinosDe(ent.valor, d.retenidaMotivo, { soloRh }),
+          moneda: liq?.moneda ?? 'MXN', creadoEn: d.creadoEn, terminal: d.terminal || null, rabon: d.tipoOperador === 'rabon', destinos: destinosDe(ent.valor, d.retenidaMotivo, { soloRh }),
         };
         return { d, fila };
       }));

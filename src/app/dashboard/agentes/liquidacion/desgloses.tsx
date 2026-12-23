@@ -60,6 +60,8 @@ export interface FilaDesglose {
   /** T-A1-41: consecutivo de liquidación y número de pago del origen; ausentes = desglose de una sola bitácora. */
   numeroLiquidacion?: string | null;
   numeroPago?: string | null;
+  /** El operador es de tipo rabón: se marca en la lista. */
+  rabon?: boolean;
   destinos: Record<RolVisible, DestinoVista>;
 }
 
@@ -338,7 +340,7 @@ export async function SeccionDesgloses(p: DesglosesProps) {
                 celdas: [
                   <b key="b">{f.bitacora}</b>,
                   f.creadoEn ? fechaHoraMx(f.creadoEn) : <SinDato key="f" texto={tx('liqp.sin_dato')} />,
-                  f.operador ?? <SinDato key="o" texto={tx('liqp.sin_dato')} />,
+                  <span key="o" className="row">{f.operador ?? <SinDato texto={tx('liqp.sin_dato')} />}{f.rabon ? <Insignia tono="gris">{tx('atn.insignia.rabon')}</Insignia> : null}</span>,
                   f.neto === null ? <span key="n">—</span> : <b key="n" className={f.neto < 0 ? 'liqp-neg' : undefined}>{importe(f.neto, f.moneda)}</b>,
                   <Insignia key="e" tono={TONO_INSIGNIA[e.tono]}>{e.rotulo}</Insignia>,
                   <Entrega key="d" destinos={f.destinos} tx={tx} />,
