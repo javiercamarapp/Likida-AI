@@ -49,7 +49,7 @@ import { logger } from '@/lib/logger';
 import { registrarRechazoWebhookLiq } from '@/lib/seguridad/registro_acceso';
 import { esperarRegistro } from '@/lib/seguridad/esperar_registro';
 import { aLiquidacionExterna, validarDesgloseBitacora, type DesgloseBitacora } from '@/lib/likida/liquidacion_externa/desglose_contrato';
-import { insertarOperadorDesdeBitacora, leerPadronOperadores } from '@/lib/likida/liquidacion_externa/repo';
+import { correosRebotados, insertarOperadorDesdeBitacora, leerOperadoresConCorreo, leerPadronOperadores } from '@/lib/likida/liquidacion_externa/repo';
 import { completarPadronConAltas } from '@/lib/likida/liquidacion_externa/alta_operadores_muestra';
 import { permiteAltaSinTelefono } from '@/lib/likida/operador_sin_telefono_canal';
 import { recibirDesglose } from '@/lib/likida/liquidacion_externa/desglose_recibir';
@@ -60,7 +60,7 @@ import {
   estadoDeConflicto, estadoDeRecepcion, leerSimulacion, type AdvertenciaResultado, type ResultadoBitacoraApi,
 } from '@/lib/likida/liquidacion_externa/desglose_resultados';
 import { aplicarCorreosDeMuestra } from '@/lib/likida/liquidacion_externa/correos_operadores_muestra';
-import { correosRebotados, DesgloseEnConflicto, guardarContactoOperador, leerOperadoresConCorreo, abrirExcepcion, listarExcepciones, resolverExcepcion, type ConfigCorreo } from '@/lib/likida/liquidacion_externa/repo_correo';
+import { DesgloseEnConflicto, guardarContactoOperador, abrirExcepcion, listarExcepciones, resolverExcepcion, type ConfigCorreo } from '@/lib/likida/liquidacion_externa/repo_correo';
 import { claveDeBitacora, claveDeLiquidacion } from '@/lib/likida/liquidacion_externa/desglose_contrato';
 import {
   cerrarRevisionesResueltas, esFormatoMuestraTms, muestraTmsHabilitada, prepararMuestraTms, registrarRevisionesMuestra, resumenRevisiones, SISTEMA_ORIGEN_MUESTRA_TMS,

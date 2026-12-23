@@ -452,24 +452,6 @@ export async function leerContactoOperador(tenantId: string, operadorId: string)
   };
 }
 
-const aOperadorConCorreo = (r: Fila) => ({ id: String(r.id), numeroEmpleado: String(r.numero_empleado ?? ''), correo: (r.correo as string | null) ?? null });
-
-/** Operadores de la flota por número de empleado o por correo (para guardar el correo que manda la fuente). Lanza si no se pudo leer. */
-export async function leerOperadoresConCorreo(tenantId: string, por: 'numero_empleado' | 'correo', valores: string[]) {
-  if (valores.length === 0) return [];
-  const res = await acotada(supabaseAdmin().from('operador').select('id, numero_empleado, correo')
-    .eq('tenant_id', tenantId).in(por, valores).order('id').limit(500), 'liqcorreo.operadores_correo');
-  return ((exigir(res as unknown as RespuestaPg<Fila[]>, 'liqcorreo.operadores_correo') ?? []) as Fila[]).map(aOperadorConCorreo);
-}
-
-/** De esos correos, los que ya rebotaron en alguna entrega de la flota. */
-export async function correosRebotados(tenantId: string, correos: string[]): Promise<string[]> {
-  if (correos.length === 0) return [];
-  const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').select('correo')
-    .eq('tenant_id', tenantId).in('correo', correos).not('rebotada_en', 'is', null).order('id').limit(500), 'liqcorreo.correos_rebotados');
-  return ((exigir(res as unknown as RespuestaPg<Fila[]>, 'liqcorreo.correos_rebotados') ?? []) as Fila[]).map((r) => String(r.correo));
-}
-
 /** Cambia el correo y/o el coordinador. Un correo nuevo borra el rebote anterior (era del correo viejo). */
 export async function guardarContactoOperador(
   tenantId: string, operadorId: string, cambios: { correo?: string | null; coordinadorId?: string | null },

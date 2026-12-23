@@ -428,6 +428,24 @@ export async function leerPadronOperadores(tenantId: string): Promise<Array<{ nu
     ? [{ numeroEmpleado: typeof f.numero_empleado === 'string' ? f.numero_empleado.trim() : '', nombre: f.nombre }] : []));
 }
 
+const aOperadorConCorreo = (r: Fila) => ({ id: String(r.id), numeroEmpleado: String(r.numero_empleado ?? ''), correo: (r.correo as string | null) ?? null });
+
+/** Operadores de la flota por número de empleado o por correo (para guardar el correo que manda la fuente). Lanza si no se pudo leer. */
+export async function leerOperadoresConCorreo(tenantId: string, por: 'numero_empleado' | 'correo', valores: string[]) {
+  if (valores.length === 0) return [];
+  const res = await acotada(supabaseAdmin().from('operador').select('id, numero_empleado, correo')
+    .eq('tenant_id', tenantId).in(por, valores).order('id').limit(500), 'liqcorreo.operadores_correo');
+  return ((exigir(res, 'liqcorreo.operadores_correo') ?? []) as unknown as Fila[]).map(aOperadorConCorreo);
+}
+
+/** De esos correos, los que ya rebotaron en alguna entrega de la flota. */
+export async function correosRebotados(tenantId: string, correos: string[]): Promise<string[]> {
+  if (correos.length === 0) return [];
+  const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').select('correo')
+    .eq('tenant_id', tenantId).in('correo', correos).not('rebotada_en', 'is', null).order('id').limit(500), 'liqcorreo.correos_rebotados');
+  return ((exigir(res, 'liqcorreo.correos_rebotados') ?? []) as unknown as Fila[]).map((r) => String(r.correo));
+}
+
 /** Los viajes de Likida que coinciden con los folios del cliente. Vacío no es
  *  error: el viaje puede vivir solo en su TMS. */
 export async function resolverViajeIds(tenantId: string, folios: string[]): Promise<string[]> {

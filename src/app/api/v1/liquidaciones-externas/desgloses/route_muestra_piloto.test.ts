@@ -20,7 +20,8 @@ vi.mock('@/lib/likida/liquidacion_externa/desglose_recibir', () => ({ recibirDes
 const padron = vi.fn(async (_t: string) => [
   { numeroEmpleado: '1001', nombre: 'Operador Ficticio Uno' }, { numeroEmpleado: '1002', nombre: 'Operador Ficticio Dos' },
 ]);
-vi.mock('@/lib/likida/liquidacion_externa/repo', async (orig) => ({ ...((await orig()) as Record<string, unknown>), leerPadronOperadores: (t: string) => padron(t) }));
+vi.mock('@/lib/likida/liquidacion_externa/repo', async (orig) => ({ ...((await orig()) as Record<string, unknown>), leerPadronOperadores: (t: string) => padron(t),
+  leerOperadoresConCorreo: (...a: unknown[]) => fichas(...a), correosRebotados: async () => [] }));
 const excepcion = vi.fn(async (..._a: unknown[]) => ({ id: 1, nueva: true }));
 const listar = vi.fn(async (..._a: unknown[]) => ({ ok: true, valor: [] as unknown[] }));
 const orden: string[] = [];
@@ -29,7 +30,7 @@ const guardarCorreo = vi.fn(async (..._a: unknown[]) => { orden.push('correo'); 
 const resolver = vi.fn(async (..._a: unknown[]) => true);
 vi.mock('@/lib/likida/liquidacion_externa/repo_correo', async (orig) => ({
   ...((await orig()) as Record<string, unknown>),
-  leerOperadoresConCorreo: (...a: unknown[]) => fichas(...a), correosRebotados: async () => [], guardarContactoOperador: (...a: unknown[]) => guardarCorreo(...a),
+  guardarContactoOperador: (...a: unknown[]) => guardarCorreo(...a),
   abrirExcepcion: (...a: unknown[]) => excepcion(...a), listarExcepciones: (...a: unknown[]) => listar(...a), resolverExcepcion: (...a: unknown[]) => resolver(...a),
 }));
 vi.mock('@/lib/likida/liquidacion_externa/desglose_muestra_recepcion', async (orig) => ({
