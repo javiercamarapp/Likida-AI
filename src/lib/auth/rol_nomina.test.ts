@@ -26,7 +26,7 @@ import { ROLES_INVITABLES, rolesInvitablesPara, validarInvitacion } from './invi
 // Fase 3 (roles por agente, D1): Nómina y RH ve TODAS las pestañas de Liquidación automática (Panel, Atención, Entrega y Formato) más
 // lo de la persona. Siguen fuera `/dashboard/soporte` y el detalle `/dashboard/[id]`.
 const PERMITIDAS_NOMINA = [
-  '/dashboard/agentes/liquidacion', '/dashboard/agentes/liquidacion/atencion', '/dashboard/agentes/liquidacion/configuracion',
+  '/dashboard/agentes/liquidacion', '/dashboard/agentes/liquidacion/atencion', '/dashboard/agentes/liquidacion/analisis', '/dashboard/agentes/liquidacion/configuracion',
   '/dashboard/agentes/liquidacion/formato', '/dashboard/notificaciones', '/dashboard/mi-perfil',
 ] as const;
 const UUID = '0b6f2c1e-7d3a-4c8e-9f10-123456789abc';

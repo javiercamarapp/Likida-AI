@@ -36,15 +36,17 @@ export function panelesViajes({ viajes, hoy, idioma, t }: { viajes: ReadonlyArra
   });
 }
 
-export function panelesLiquidado({ serie, hoy, veDinero, idioma, t, ancho, alto = 120, conCifra = true }: {
+export function panelesLiquidado({ serie, hoy, veDinero, idioma, t, ancho, alto = 120, conCifra = true, conResumen = true }: {
   serie: readonly DiaDeSerie[]; hoy: string; veDinero: boolean; idioma: IdiomaFormato; t: T; ancho?: number; alto?: number;
   /** La tarjeta del Resumen lleva la cifra grande arriba de cada gráfica. */
   conCifra?: boolean;
+  /** Sin resumen, la pantalla ya dice sus totales: queda la gráfica sola, con la última barra en tinta. */
+  conResumen?: boolean;
 }): PanelPeriodo[] {
   return periodosDisponibles(serie, hoy).map(({ clave, barras }) => {
     const rotulos = barras.map((b) => rotulo(b, clave, idioma, t));
     // Semanas: la última completa. Días: la suma de los que se ven. Mes y año: el que va corriendo.
-    const hi = clave === 'semana' ? barras.length - 2 : clave === 'dia' ? barras.reduce((u, b, i) => (b.enviadas > 0 ? i : u), 0) : barras.length - 1;
+    const hi = !conResumen ? barras.length - 1 : clave === 'semana' ? barras.length - 2 : clave === 'dia' ? barras.reduce((u, b, i) => (b.enviadas > 0 ? i : u), 0) : barras.length - 1;
     const cuentan = clave === 'dia' ? barras : [barras[hi]];
     const suma = (k: 'monto' | 'enviadas' | 'acusadas' | 'otraMoneda') => Math.round(cuentan.reduce((a, b) => a + b[k], 0) * 100) / 100;
     const [monto, enviadas, acusadas, otra] = [suma('monto'), suma('enviadas'), suma('acusadas'), suma('otraMoneda')];
@@ -63,7 +65,7 @@ export function panelesLiquidado({ serie, hoy, veDinero, idioma, t, ancho, alto 
                 {veDinero && otra > 0 ? ` · ${t('ini.l.otra_moneda', { n: numero(otra, idioma) })}` : ''}
               </p>
             </>
-          ) : <p className="muted sm">{`${titulo}: ${veDinero ? `${mxn(monto, idioma)} · ` : ''}${cuantas(enviadas)}`}</p>}
+          ) : !conResumen ? null : <p className="muted sm">{`${titulo}: ${veDinero ? `${mxn(monto, idioma)} · ` : ''}${cuantas(enviadas)}`}</p>}
           <div className="mt-s">
             <Barras valores={barras.map((b) => (veDinero ? b.monto : b.enviadas))} etiquetas={rotulos.map((r) => r.corto)} hi={hi} ancho={ancho} alto={alto}
               aria={titulo} textos={barras.map((b, i) => `${rotulos[i].largo}: ${veDinero ? `${mxn(b.monto, idioma)} · ` : ''}${cuantas(b.enviadas)}`)} />

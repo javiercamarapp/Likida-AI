@@ -54,6 +54,7 @@ export const RUTAS_PROTO: readonly string[] = [
   '/dashboard/agentes/conductores/sitios',
   '/dashboard/agentes/facturas',
   '/dashboard/agentes/liquidacion',
+  '/dashboard/agentes/liquidacion/analisis',
   '/dashboard/agentes/liquidacion/atencion',
   '/dashboard/agentes/liquidacion/configuracion',
   '/dashboard/agentes/liquidacion/formato',

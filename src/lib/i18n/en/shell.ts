@@ -174,6 +174,7 @@ export const shell: Record<keyof typeof shellEs, string> = {
   'nav.n.sistema': 'System',
   'nav.n.preguntale': 'Ask',
   'nav.n.liquidaciones': 'Settlements',
+  'nav.n.analisis': 'Analysis',
   'nav.n.necesitan-atencion': 'Need attention',
   'nav.n.datos-de-la-empresa': 'Company details',
   'nav.n.equipo-y-usuarios': 'Team and users',

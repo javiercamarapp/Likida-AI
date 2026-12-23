@@ -109,18 +109,18 @@ const concreta = (g: string) => (g === '/dashboard/[id]' ? '/dashboard/0f8fad5b-
 /** La función de puerta que la propia página usa: el detalle de liquidación entra por `requireSessionTenant`, el resto por `resolverTenantEfectivo`. */
 const abrirPuerta = (g: string) => (g === '/dashboard/[id]' ? requireSessionTenant(concreta(g)) : resolverTenantEfectivo(g, {}));
 
-describe('(a) las 78 páginas: enumeración y puerta', () => {
+describe('(a) las 79 páginas: enumeración y puerta', () => {
   // +2 (30-nov-2026): «Necesitan atención» de Liquidaciones y la ficha del operador (`/dashboard/operadores/[id]`); las dos gatean con su padre.
-  it('hay 78 page.tsx (+1: /dashboard/agentes, 21-dic-2026) en /dashboard (cuenta independiente del disco) y todas se leen', () => {
-    expect(TABLA).toHaveLength(78);
-    expect(new Set(TABLA.map((p) => p.archivo)).size).toBe(78);
+  it('hay 79 page.tsx (+1: /dashboard/agentes, 21-dic-2026) (+1: «Análisis» de Liquidaciones, 23-dic-2026) en /dashboard (cuenta independiente del disco) y todas se leen', () => {
+    expect(TABLA).toHaveLength(79);
+    expect(new Set(TABLA.map((p) => p.archivo)).size).toBe(79);
   });
 
   // Fase 4c (21-dic-2026): /dashboard/mapa se fusionó con En vivo y quedó como redirect puro a /dashboard/viajes-en-vivo (que gatea).
-  it('solo /dashboard/integraciones y /dashboard/mapa son redirects puros (su destino ya gatea); las otras 76 llaman a su puerta', () => {
+  it('solo /dashboard/integraciones y /dashboard/mapa son redirects puros (su destino ya gatea); las otras 77 llaman a su puerta', () => {
     expect(TABLA.filter((p) => p.puerta === 'REDIRECT_PURO').map((p) => p.ruta)).toEqual(['/dashboard/integraciones', '/dashboard/mapa']);
     expect(TABLA.filter((p) => p.puerta === null).map((p) => p.archivo)).toEqual([]);
-    expect(GATEADAS).toHaveLength(76);
+    expect(GATEADAS).toHaveLength(77);
     expect(readFileSync(join(RAIZ, 'src/app/dashboard/mapa/page.tsx'), 'utf8')).toContain('/dashboard/viajes-en-vivo');
     expect(rutaPermitidaEnPerfil('cinco_agentes', '/dashboard/viajes-en-vivo')).toBe(true);
     const src = readFileSync(join(RAIZ, 'src/app/dashboard/integraciones/page.tsx'), 'utf8');
@@ -150,11 +150,11 @@ describe('(a) bajo el perfil, cada página no permitida rebota y cada permitida 
   const proximamente = permitidasEnLista.filter((p) => rutaProximamenteEnPerfil('cinco_agentes', clave(p)));
   const abiertas = permitidasEnLista.filter((p) => !rutaProximamenteEnPerfil('cinco_agentes', clave(p)));
 
-  it('el reparto es el de la matriz de T-PER-01 con A4/A5 encendidos: 27 negadas, 47 abiertas (+1: la bandeja de atención del Vigía, 17-nov) (+1: conversaciones con operadores del Agente 5, 17-nov) (+1: /dashboard/chat, «Pregunta a tus datos», 11-nov) (+1: conversaciones sin atender del Vigía, ronda 5) (+1: /dashboard/puesta-en-marcha, rediseño UI v2 Fase 1; +3: llaves-api, usuarios y patios, Ola 1 · A1; +1: la referencia de Carta Porte, Ola 1 · A3) (ARCO pasó a base: A37-TRANSVERSAL-06) (+2: el catálogo y la configuración del Agente de Carta Porte, A3) (+2: «Necesitan atención» y la ficha del operador, 30-nov) y 0 «Próximamente»', () => {
+  it('el reparto es el de la matriz de T-PER-01 con A4/A5 encendidos: 27 negadas, 48 abiertas (+1: la bandeja de atención del Vigía, 17-nov) (+1: conversaciones con operadores del Agente 5, 17-nov) (+1: /dashboard/chat, «Pregunta a tus datos», 11-nov) (+1: conversaciones sin atender del Vigía, ronda 5) (+1: /dashboard/puesta-en-marcha, rediseño UI v2 Fase 1; +3: llaves-api, usuarios y patios, Ola 1 · A1; +1: la referencia de Carta Porte, Ola 1 · A3) (ARCO pasó a base: A37-TRANSVERSAL-06) (+2: el catálogo y la configuración del Agente de Carta Porte, A3) (+2: «Necesitan atención» y la ficha del operador, 30-nov) y 0 «Próximamente»', () => {
     expect(negadas.length).toBe(27);
-    expect(abiertas.length).toBe(49); // −1: el Mapa es un redirect puro desde la Fase 4c; +1: Agentes (21-dic-2026)
+    expect(abiertas.length).toBe(50); // −1: el Mapa es un redirect puro desde la Fase 4c; +1: Agentes (21-dic-2026); +1: «Análisis» (23-dic-2026)
     expect(proximamente.length).toBe(0);
-    expect(negadas.length + abiertas.length + proximamente.length + 2).toBe(78);
+    expect(negadas.length + abiertas.length + proximamente.length + 2).toBe(79);
   });
 
   it.each(negadas.map((p) => [p.ruta, clave(p)] as const))('%s (puerta %s): CON perfil rebota a /dashboard', async (_ruta, puerta) => {

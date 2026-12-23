@@ -7,17 +7,18 @@ import { getT } from '@/lib/i18n/servidor';
 import type { TAgentes } from '@/app/dashboard/agentes/i18n-agentes';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// EL MARCO DE LIQUIDACIONES: encabezado del prototipo y SOLO cuatro pestañas (Desgloses · Necesitan atención · Operadores ·
+// EL MARCO DE LIQUIDACIONES: encabezado del prototipo y SOLO cinco pestañas (Desgloses · Necesitan atención · Análisis · Operadores ·
 // Configuración). Cada pestaña es una ruta que ya existía; aquí se filtran con `puedeVerRuta` (rol + perfil de la flota): lo que
 // un rol no abre no se le ofrece (Nómina no ve Operadores; el encargado solo ve Operadores y entonces no hay pestañas).
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const RUTA_LIQ = '/dashboard/agentes/liquidacion';
-export type PestanaLiq = 'desgloses' | 'atencion' | 'operadores' | 'configuracion';
+export type PestanaLiq = 'desgloses' | 'atencion' | 'analisis' | 'operadores' | 'configuracion';
 
 const PESTANAS: ReadonlyArray<{ id: PestanaLiq; ruta: string; clave: Parameters<TAgentes>[0] }> = [
   { id: 'desgloses', ruta: RUTA_LIQ, clave: 'liqp.tab.desgloses' },
   { id: 'atencion', ruta: `${RUTA_LIQ}/atencion`, clave: 'liqp.tab.atencion' },
+  { id: 'analisis', ruta: `${RUTA_LIQ}/analisis`, clave: 'liqp.tab.analisis' },
   { id: 'operadores', ruta: '/dashboard/operadores', clave: 'liqp.tab.operadores' },
   { id: 'configuracion', ruta: `${RUTA_LIQ}/configuracion`, clave: 'liqp.tab.configuracion' },
 ];

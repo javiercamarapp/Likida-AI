@@ -15,6 +15,7 @@ import { acotada } from '../presupuesto';
 import { exigir, traerTodo } from '../pg';
 import { OperadorAmbiguo, OperadorDeBaja, datoInvalido } from '../errores';
 import { destinatarioWhatsApp } from '@/lib/meta/client';
+import type { FilaAnalisis } from './analisis';
 import { validarFormato, type FormatoFlota } from './formato_flota';
 import { PATRON_FOLIO } from '../orquestador/escalamiento';
 import { ESTADOS, type EstadoLiquidacionExterna, type ConceptoExterno, type LiquidacionExternaNormalizada, type MonedaExterna } from './esquema';
@@ -952,4 +953,23 @@ export async function listarParaExportacion(
   const res = await acotada(q, 'liqext.exportar');
   const filas = ((exigir(res, 'liqext.exportar') ?? []) as unknown as Fila[]);
   return { filas: filas.slice(0, tope).map(aLiquidacionExterna), truncado: filas.length > tope };
+}
+
+/** TODAS las liquidaciones de la flota con lo que pide el análisis (operador, tipo, fecha, neto y conceptos). Completo o lanza. */
+export async function filasParaAnalisis(tenantId: string): Promise<FilaAnalisis[]> {
+  const uno = (x: unknown) => (Array.isArray(x) ? x[0] : x) as Record<string, unknown> | null | undefined;
+  const filas = await traerTodo<Record<string, unknown>>(
+    (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
+      .select('id, clave_externa, operador_id, periodo_hasta, total, moneda, enviada_en, conceptos, operador:operador_id(nombre), liquidacion_desglose(tipo_operador)', a === 0 ? { count: 'exact' } : {})
+      .eq('tenant_id', tenantId).order('id').range(a, b), 'liquidacion_externa.analisis') as never,
+    'liquidacion_externa.analisis');
+  return filas.map((r) => ({
+    claveExterna: String(r.clave_externa), operadorId: String(r.operador_id), operador: (uno(r.operador)?.nombre as string | null | undefined) ?? null,
+    tipo: (uno(r.liquidacion_desglose)?.tipo_operador as string | null | undefined) ?? null, fecha: String(r.periodo_hasta).slice(0, 10),
+    neto: r.total == null ? Number.NaN : Number(r.total), moneda: String(r.moneda ?? 'MXN'), enviada: r.enviada_en != null,
+    conceptos: (Array.isArray(r.conceptos) ? r.conceptos : []).map((c) => {
+      const x = c as { tipo?: unknown; descripcion?: unknown; monto?: unknown };
+      return { tipo: String(x.tipo ?? ''), descripcion: String(x.descripcion ?? ''), monto: x.monto == null ? Number.NaN : Number(x.monto) };
+    }),
+  }));
 }
