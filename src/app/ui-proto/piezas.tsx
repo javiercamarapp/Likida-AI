@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Icono, type NombreIcono } from './iconos';
 import { textoUi } from './logica/texto-ui';
 import { PestanasNav } from './pestanas-nav';
+import { FilasQueAbren } from './filas-que-abren';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LAS PIEZAS DEL PROTOTIPO EN REACT (equivalentes a `u.card`, `u.kpi`, `u.tabla`, `u.tabs`, `u.chips`, `u.pageHead`, `u.vacio`,
@@ -187,9 +188,9 @@ export function Tabla({ columnas, filas, vacio, etiqueta }: {
         <thead>
           <tr>{columnas.map((c, i) => <th key={i} scope="col" className={c.num ? 'num' : undefined}>{c.titulo}</th>)}</tr>
         </thead>
-        <tbody>
+        <FilasQueAbren>
           {filas.length ? filas.map((f) => (
-            <tr key={f.clave}>
+            <tr key={f.clave} data-href={f.href}>
               {f.celdas.map((c, i) => (
                 <td key={i} className={columnas[i]?.num ? 'num' : undefined}>
                   {i === 0 && f.href ? <Enlace href={f.href}>{c}</Enlace> : c}
@@ -199,7 +200,7 @@ export function Tabla({ columnas, filas, vacio, etiqueta }: {
           )) : (
             <tr><td colSpan={columnas.length}><Vacio titulo={vacio?.titulo ?? 'Sin registros'} sub={vacio?.sub} icono={vacio?.icono} /></td></tr>
           )}
-        </tbody>
+        </FilasQueAbren>
       </table>
     </div>
   );
