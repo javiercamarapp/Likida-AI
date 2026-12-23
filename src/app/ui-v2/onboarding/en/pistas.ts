@@ -7,6 +7,7 @@ export const PISTAS_EN: Readonly<Record<string, PistaEn>> = {
   '/dashboard/carta-porte/borrador/[id]': { titulo: 'The Carta Porte draft', texto: 'Review what is missing and who declares it. The draft is validated before stamping; nothing is issued here.' },
   '/dashboard/agentes/liquidacion/formato': { titulo: 'Your settlement format', texto: 'Likida takes the payment data and sends it to the driver in the format you already use.' },
   '/dashboard/agentes/liquidacion/atencion': { titulo: 'What needs attention', texto: 'Held, unusual or unsaved logs. Open each one and decide: release and send, leave pending or discard.' },
+  '/dashboard/agentes/liquidacion/analisis': { titulo: 'Settlement analysis', texto: 'How much was settled, to whom and for which items. Choose the dates and the driver type.' },
   '/dashboard/agentes/liquidacion/configuracion': { titulo: 'How the statement is delivered', texto: 'Who receives it, how it looks and which items hold the delivery.' },
   '/dashboard/agentes/carta-porte/catalogo': { titulo: 'Customer catalog', texto: 'What the agent learns once about each customer: products, shippers, consignees, internal number and whether they require a reference.' },
   '/dashboard/agentes/carta-porte/configuracion': { titulo: 'Output settings', texto: 'How the template goes out to the customer’s system and what the agent does when something is missing.' },

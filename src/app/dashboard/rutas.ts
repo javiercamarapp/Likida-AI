@@ -263,6 +263,7 @@ export const ENTRADAS_DASHBOARD: readonly Entrada[] = [
   entrada('liquidacion', 'operacion', 'Liquidaciones', Route, [
     p('/dashboard/agentes/liquidacion', 'Liquidaciones'),
     p('/dashboard/agentes/liquidacion/atencion', 'Necesitan atención', [{ href: '/dashboard/huerfanos', nombre: 'Comprobantes sin viaje' }]),
+    p('/dashboard/agentes/liquidacion/analisis', 'Análisis'),
     p('/dashboard/operadores', 'Operadores'),
     p('/dashboard/agentes/liquidacion/configuracion', 'Configuración', [
       { href: '/dashboard/agentes/liquidacion/formato', nombre: 'Formato' }, { href: '/dashboard/politicas', nombre: 'Topes de gasto' },

@@ -75,7 +75,7 @@ export function puedeVerArea(rol: string, area: Area): boolean {
 /** Las rutas de cada agente: todas sus pestañas. Explícito y exacto, no por prefijo (las dinámicas gatean con su padre). */
 export const RUTAS_POR_AGENTE: Readonly<Record<AgenteCliente, readonly string[]>> = {
   liquidacion: [
-    '/dashboard/agentes/liquidacion', '/dashboard/agentes/liquidacion/atencion',
+    '/dashboard/agentes/liquidacion', '/dashboard/agentes/liquidacion/atencion', '/dashboard/agentes/liquidacion/analisis',
     '/dashboard/agentes/liquidacion/configuracion', '/dashboard/agentes/liquidacion/formato',
   ],
   peajes: ['/dashboard/agentes/peajes', '/dashboard/agentes/peajes/reclamacion', '/dashboard/agentes/peajes/configuracion'],
@@ -313,6 +313,8 @@ const AREA_POR_RUTA: Record<string, Area> = {
   // «Necesitan atención» (30-nov-2026): retenidas, extraordinarias y excepciones con su desglose. Dinero a la vista. Su página gatea con la de su
   // padre (así Nómina y RH, que solo tiene al padre en su lista cerrada, también la abre); decidir lo exige `puedeDecidirAtencion` en la acción.
   '/dashboard/agentes/liquidacion/atencion': 'dinero',
+  // «Análisis» (23-dic-2026): montos, histórico, operadores y conceptos de todas las bitácoras.
+  '/dashboard/agentes/liquidacion/analisis': 'dinero',
   '/dashboard/agentes/facturas': 'dinero',
   // Cobranza de COMPROBANTES (0089): la página no enseña pesos, pero es la
   // cola del cierre contable — el dolor del contador — y opera al bloque
@@ -506,6 +508,7 @@ export const RUTAS_PERFIL_CINCO_AGENTES: Readonly<Record<string, ModuloPerfil>> 
   '/dashboard/agentes/liquidacion/configuracion': 'liquidacion',
   // «Necesitan atención» (30-nov-2026): la bandeja de lo retenido/extraordinario es parte del agente.
   '/dashboard/agentes/liquidacion/atencion': 'liquidacion',
+  '/dashboard/agentes/liquidacion/analisis': 'liquidacion',
   '/dashboard/[id]': 'liquidacion',
   // A2 · Peajes.
   '/dashboard/agentes/peajes': 'peajes',

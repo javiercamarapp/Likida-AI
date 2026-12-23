@@ -30,7 +30,7 @@ const FORMAS: ReadonlyArray<readonly [Partial<Carga>, readonly string[]]> = [
   ]],
   [{ pestanas: 4, cifras: 0, filtros: false, cuerpo: 'tabla' }, ['/dashboard/agentes/vigia/programa', '/dashboard/notificaciones', '/admin/bitacora', '/admin/notificaciones']],
   [{ pestanas: 4, cifras: 0, filtros: false, cuerpo: 'formulario' }, ['/dashboard/agentes/conductores/configuracion', '/dashboard/mi-perfil', '/admin/mi-perfil']],
-  [{ filtros: false, cuerpo: 'tabla' }, ['/dashboard/agentes/liquidacion/atencion', '/dashboard/conexiones', '/dashboard/patios']],
+  [{ filtros: false, cuerpo: 'tabla' }, ['/dashboard/agentes/liquidacion/analisis', '/dashboard/agentes/liquidacion/atencion', '/dashboard/conexiones', '/dashboard/patios']],
   [{ cifras: 0, filtros: true, cuerpo: 'tabla' }, ['/admin/equipo']],
   [{ cifras: 0, filtros: false, cuerpo: 'tabla' }, ['/dashboard/asistencia', '/dashboard/descarga-sat/bandeja', '/dashboard/huerfanos', '/dashboard/usuarios']],
   [{ cifras: 0, filtros: false, cuerpo: 'formulario' }, [

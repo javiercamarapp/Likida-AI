@@ -181,6 +181,7 @@ export const shell = {
   'nav.n.sistema': 'Sistema',
   'nav.n.preguntale': 'Pregúntale',
   'nav.n.liquidaciones': 'Liquidaciones',
+  'nav.n.analisis': 'Análisis',
   'nav.n.necesitan-atencion': 'Necesitan atención',
   'nav.n.datos-de-la-empresa': 'Datos de la empresa',
   'nav.n.equipo-y-usuarios': 'Equipo y usuarios',
