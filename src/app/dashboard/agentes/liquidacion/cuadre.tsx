@@ -18,8 +18,8 @@ export function CuadreLiquidaciones({ datos, conMonto, href, tr }: {
   const extra = datos.cuadre.find((p) => p.grupo === 'enviada')?.extraordinarias ?? 0;
   return (
     <>
-      <table className={conMonto ? 'cuadre' : 'cuadre sin-monto'}>
-        <thead className="sr"><tr><th>{t('cua.estado')}</th><th>{t('ana.c.n')}</th><th>%</th>{conMonto ? <th>{t('cua.monto')}</th> : null}</tr></thead>
+      <table className="cuadre" aria-label={t('cua.titulo')}>
+        <thead className="sr"><tr><th scope="col">{t('cua.estado')}</th><th scope="col">{t('ana.c.n')}</th><th scope="col">%</th>{conMonto ? <th scope="col">{t('cua.monto')}</th> : null}</tr></thead>
         <tbody>
           {datos.cuadre.map((p) => {
             const a = href?.[p.grupo];
