@@ -186,7 +186,12 @@ async function cargarDesgloses(
     const cota = { desde: desde ? Date.parse(inicioDiaMx(desde)) : null, hasta: hasta ? Date.parse(finDiaMx(hasta)) : null };
     // C09 · modo «solo RH»: la flota no manda al operador; su falta de entrega no es «Sin correo». Si no se lee, se pinta como siempre.
     let soloRh = false;
-    try { const c = await leerConfigCorreo(tenantId); soloRh = c.ok && c.valor.enviaOperador === false; } catch { soloRh = false; }
+    let siempreRh = false;
+    try {
+      const c = await leerConfigCorreo(tenantId);
+      soloRh = c.ok && c.valor.enviaOperador === false;
+      siempreRh = c.ok && c.valor.activa && c.valor.enviaRh && c.valor.rhCorreos.length > 0;
+    } catch { soloRh = false; siempreRh = false; }
     const filtrando = !!(filtro || desde || hasta);
     const limite = filtrando ? LOTE_FILTRADO : PAGINA_DESGLOSES;
     const filas: FilaDesglose[] = [];
@@ -212,7 +217,7 @@ async function cargarDesgloses(
         const fila: FilaDesglose = {
           liquidacionId: d.liquidacionExternaId, bitacora: bitacoraVisible(d), operador: liq?.operadorNombre ?? null,
           periodoDesde: liq?.periodoDesde ?? null, periodoHasta: liq?.periodoHasta ?? null, neto: liq?.neto ?? null,
-          moneda: liq?.moneda ?? 'MXN', creadoEn: d.creadoEn, terminal: d.terminal || null, rabon: d.tipoOperador === 'rabon', destinos: destinosDe(ent.valor, d.retenidaMotivo, { soloRh }),
+          moneda: liq?.moneda ?? 'MXN', creadoEn: d.creadoEn, terminal: d.terminal || null, rabon: d.tipoOperador === 'rabon', destinos: destinosDe(ent.valor, d.retenidaMotivo, { soloRh, siempreRh }),
         };
         return { d, fila };
       }));

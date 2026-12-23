@@ -70,17 +70,21 @@ export function agruparSemanas(filas: readonly FilaEnviada[], hoy: string, seman
   return salida;
 }
 
+/** Lo enviado (o ya acusado) de la flota desde un instante, completo o lanza. */
+const filasEnviadas = (tenantId: string, desde: string, etiqueta: string) =>
+  traerTodo<{ total: unknown; moneda: unknown; enviada_en: unknown; estado: unknown }>(
+    (d, h) => acotada(supabaseAdmin().from('liquidacion_externa')
+      .select('id, total, moneda, enviada_en, estado', conteo(d))
+      .eq('tenant_id', tenantId).in('estado', ['enviada', 'acusada']).gte('enviada_en', desde)
+      .order('enviada_en').order('id').range(d, h), etiqueta),
+    etiqueta,
+  );
+
 /** Liquidaciones ENVIADAS a los operadores por semana de envío. `null` = no se pudo leer. */
 export async function leerSemanasLiquidadas(tenantId: string, hoy: string, semanas = 3): Promise<SemanaLiquidada[] | null> {
   return seguro('inicio.semanas_liquidadas', tenantId, async () => {
     const desde = inicioDiaMx(masDias(lunesDe(hoy), -7 * (semanas - 1)));
-    const filas = await traerTodo<{ total: unknown; moneda: unknown; enviada_en: unknown; estado: unknown }>(
-      (d, h) => acotada(supabaseAdmin().from('liquidacion_externa')
-        .select('id, total, moneda, enviada_en, estado', conteo(d))
-        .eq('tenant_id', tenantId).in('estado', ['enviada', 'acusada']).gte('enviada_en', desde)
-        .order('enviada_en').order('id').range(d, h), 'inicio.semanas_liquidadas'),
-      'inicio.semanas_liquidadas',
-    );
+    const filas = await filasEnviadas(tenantId, desde, 'inicio.semanas_liquidadas');
     return agruparSemanas(filas.map((f) => ({ total: Number(f.total), moneda: String(f.moneda), enviadaEn: String(f.enviada_en), estado: String(f.estado) })), hoy, semanas);
   });
 }
@@ -88,13 +92,7 @@ export async function leerSemanasLiquidadas(tenantId: string, hoy: string, seman
 // Los totales por día de este año y el anterior: la gráfica con filtros (días, semanas, meses, años) se arma de aquí.
 async function serieLiquidada(tenantId: string, hoy: string): Promise<DiaDeSerie[]> {
   const desde = inicioDiaMx(`${Number(hoy.slice(0, 4)) - 1}-01-01`);
-  const filas = await traerTodo<{ total: unknown; moneda: unknown; enviada_en: unknown; estado: unknown }>(
-    (d, h) => acotada(supabaseAdmin().from('liquidacion_externa')
-      .select('id, total, moneda, enviada_en, estado', conteo(d))
-      .eq('tenant_id', tenantId).in('estado', ['enviada', 'acusada']).gte('enviada_en', desde)
-      .order('enviada_en').order('id').range(d, h), 'inicio.serie_liquidada'),
-    'inicio.serie_liquidada',
-  );
+  const filas = await filasEnviadas(tenantId, desde, 'inicio.serie_liquidada');
   const por = new Map<string, DiaDeSerie>();
   for (const f of filas) {
     const dia = hoyMx(new Date(String(f.enviada_en)));

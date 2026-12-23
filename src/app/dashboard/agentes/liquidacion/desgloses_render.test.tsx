@@ -351,6 +351,9 @@ describe('el histórico omitido no es una retención', () => {
     const d = destinosDe([], 'NO SE ENVÍA (histórico omitido): El neto es negativo.');
     expect(Object.values(d).map((x) => x.estado)).toEqual(['omitido', 'omitido', 'omitido']);
     expect(destinosDe([], 'El neto es negativo.').operador.estado).toBe('retenido');
+    // Anterior al arranque: guardada sin programar ningún envío, con RH configurado. Sin RH, la falta del operador sí es «Sin correo».
+    expect(destinosDe([], null, { siempreRh: true }).operador.estado).toBe('omitido');
+    expect(destinosDe([], null).operador.estado).toBe('sin_correo');
   });
 });
 

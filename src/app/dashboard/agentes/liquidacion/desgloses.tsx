@@ -162,13 +162,15 @@ const ESTADO_DE_ENTREGA: Record<EstadoEntregaCorreo, EstadoDestino> = {
  * Un desglose retenido no salió a nadie. Sin entrega del operador y sin retención ⇒ «Sin correo» (no hay a dónde mandarlo), salvo
  * en el modo «solo RH» (C09, `soloRh`): la flota no manda al operador, así que su ausencia es «No aplica», no un problema.
  */
-export function destinosDe(entregas: EntregaCorreo[], retenidaMotivo: string | null, opciones: { soloRh?: boolean } = {}): Record<RolVisible, DestinoVista> {
+export function destinosDe(entregas: EntregaCorreo[], retenidaMotivo: string | null, opciones: { soloRh?: boolean; siempreRh?: boolean } = {}): Record<RolVisible, DestinoVista> {
   // El histórico omitido no se envía ni espera decisión: no es una retención.
   if (retenidaMotivo?.startsWith(MARCA_RETENIDA_OMITIDA)) return { operador: { estado: 'omitido' }, coordinador: { estado: 'omitido' }, rh: { estado: 'omitido' } };
   if (retenidaMotivo) {
     const retenidoPor = /^póliza provisional/i.test(retenidaMotivo) ? 'poliza_provisional' : /neto/i.test(retenidaMotivo) ? 'neto' : 'revision';
     return { operador: { estado: 'retenido', retenidoPor }, coordinador: { estado: 'retenido', retenidoPor }, rh: { estado: 'retenido', retenidoPor } };
   }
+  // Con RH configurado todo envío deja al menos su entrega: sin ninguna, nunca se programó (anterior al arranque). No es «Sin correo».
+  if (opciones.siempreRh && entregas.length === 0) return { operador: { estado: 'omitido' }, coordinador: { estado: 'omitido' }, rh: { estado: 'omitido' } };
   const out = {} as Record<RolVisible, DestinoVista>;
   for (const rol of ROLES_VISIBLES) {
     const deRol = entregas.filter((e) => e.rol === rol);
