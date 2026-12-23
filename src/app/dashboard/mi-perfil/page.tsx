@@ -23,6 +23,7 @@ import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
 import { BotonConfirmar } from '@/app/admin/ui/confirmar';
 import { Casillas } from '../../login/casillas';
 import { BotonModal, CampoIdioma, ModalDeRuta } from './piezas-perfil';
+import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { pestanasPerfil } from './pestanas';
 import { fechaHoraMx, fechaMx } from '@/lib/formato';
 import '../cuenta.css';
@@ -371,7 +372,7 @@ export default async function MiPerfilFlota({
   return (
     <>
       <EncabezadoPagina titulo={t('cta.pf.titulo')} sub={t('cta.pf.sub')} />
-      <Pestanas etiqueta={t('cta.pf.secciones')} items={pestanasPerfil(t, s.rol, sufijo, '/dashboard/mi-perfil')} />
+      <Pestanas etiqueta={t('cta.pf.secciones')} items={pestanasPerfil(t, s.rol, sufijo, '/dashboard/mi-perfil', await perfilDeTenant(s.tenantId))} />
       {avisos.map((a, i) => <div key={i} className="cta-aviso"><AvisoResultado estado={a} /></div>)}
       <Rejilla cols="g2">
         <Pila>

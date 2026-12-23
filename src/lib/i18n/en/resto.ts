@@ -1564,6 +1564,7 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'cta.so.titulo': 'Support',
   'cta.so.preguntas': 'Frequently asked questions',
   'cta.so.p_corregir': 'How do I correct a settlement?',
+  'cta.so.r_corregir_externa': 'The figures come from your system and Likida does not change them. Correct them there and send the trip log again: it goes to “Need attention” so someone on your team can review it.',
   'cta.so.r_corregir': 'Open it from Settlements and check the calculation in its PDF. If something is wrong, correct the source receipt or trip and calculate it again.',
   'cta.so.p_caseta': 'What happens if a toll has no trip?',
   'cta.so.r_caseta': 'It is flagged in the Tolls exceptions. From there you can claim it, dismiss it or justify it with a reason.',

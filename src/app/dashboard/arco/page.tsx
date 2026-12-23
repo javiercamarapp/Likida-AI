@@ -19,6 +19,7 @@ import { Cifra } from '@/app/ui-proto/cifra';
 import { EncabezadoPagina, FilaKpi, Insignia, Kpi, Pestanas, SinDato, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { AvisoResultado } from '@/app/admin/ui/aviso-resultado';
 import { FormaCuenta } from '../forma-cuenta';
+import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { pestanasPerfil } from '../mi-perfil/pestanas';
 import { sufijoTenant } from '../sufijo';
 import '../cuenta.css';
@@ -207,7 +208,7 @@ export default async function ArcoPage({ searchParams }: { searchParams: Promise
   return (
     <>
       <EncabezadoPagina titulo={t('cta.pf.titulo')} sub={tr('arco.page.solicitudesDeTusOperadores2')} />
-      <Pestanas etiqueta={t('cta.pf.secciones')} items={pestanasPerfil(t, rol, sufijoTenant(sp), RUTA)} />
+      <Pestanas etiqueta={t('cta.pf.secciones')} items={pestanasPerfil(t, rol, sufijoTenant(sp), RUTA, await perfilDeTenant(tenantId))} />
       <div className="mb"><FilaKpi columnas={3}>
         <Kpi etiqueta={tr('arco.page.porResponder')} valor={<Cifra valor={medida(pendientes.length)} info="arco.por_responder" />} />
         <Kpi etiqueta={tr('arco.page.vencenProntoDias', { DIAS_VENCE_PRONTO })} valor={<Cifra valor={medida(vencenPronto.length)} info="arco.vencen_pronto" />} />

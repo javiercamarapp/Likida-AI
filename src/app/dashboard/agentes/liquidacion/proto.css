@@ -5,7 +5,7 @@
 .liqp-ayuda{display:block}
 .liqp-entrega{display:flex;flex-direction:column;gap:3px;max-width:340px;white-space:normal}
 .liqp-fechas{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.toolbar .liqp-fechas .inp{min-width:0;width:150px}
+.toolbar .liqp-fechas .inp{min-width:0;width:150px} .toolbar .liqp-fechas .inp[name=operador]{width:200px}
 .liqp-nombre{font-size:18px}
 .liqp-det{display:flex;flex-direction:column;gap:14px}
 .liqp-det section{min-width:0}

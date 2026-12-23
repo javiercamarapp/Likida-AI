@@ -155,10 +155,10 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
           })}
         </Rejilla>
       </div>
-      {conCorridas.length ? (
+      {/* Sin una sola corrida en 14 días la tarjeta no informa nada (y contradice las cifras de arriba): no se pinta. */}
+      {conCorridas.length && (actividad === null || totalActividad > 0) ? (
         <Tarjeta titulo={t('ag.act.titulo')} clase="mt">
           {actividad === null ? <Vacio titulo={t('ini.no_se_leyo')} icono="chartbar" />
-            : totalActividad === 0 ? <Vacio titulo={t('ag.act.vacio')} icono="chartbar" />
               : <Barras valores={actividad.map((d) => d.corridas)} etiquetas={actividad.map((d) => d.dia.slice(8))} hi={actividad.length - 1} ancho={820}
                 aria={t('ag.act.aria', { n: n(totalActividad) })} formato={n} />}
           <p className="muted sm">{t('ag.act.nota', { agentes: conCorridas.map((c) => c.nombre).join(', ') })}</p>

@@ -1562,6 +1562,7 @@ export const resto = {
   'cta.so.titulo': 'Soporte',
   'cta.so.preguntas': 'Preguntas frecuentes',
   'cta.so.p_corregir': '¿Cómo corrijo una liquidación?',
+  'cta.so.r_corregir_externa': 'Las cifras vienen de tu sistema y Likida no las cambia. Corrígelas ahí y vuelve a mandar la bitácora: queda en «Necesitan atención» para que alguien de tu equipo la revise.',
   'cta.so.r_corregir': 'Ábrela desde Liquidaciones y revisa el cálculo en su PDF. Si algo está mal, corrige el comprobante o el viaje de origen y vuelve a calcularla.',
   'cta.so.p_caseta': '¿Qué pasa si una caseta no tiene viaje?',
   'cta.so.r_caseta': 'Queda señalado en las excepciones de Peajes. Desde ahí puedes reclamarlo al proveedor, descartarlo o justificarlo con un motivo.',

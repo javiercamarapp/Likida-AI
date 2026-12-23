@@ -20,6 +20,9 @@ const RE_MARCADOR = /^sin-tel:[a-z]{20}$/;
 const FORMA_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MAX_CORREO = 254;
 
+/** Patrón LIKE del marcador, para contar o excluir en la base a quien no tiene WhatsApp. */
+export const LIKE_SIN_TELEFONO = `${PREFIJO}%`;
+
 /** Un marcador nuevo: 20 letras minúsculas al azar (26^20 combinaciones). Nunca contiene dígitos. */
 export function nuevoMarcadorSinTelefono(): string {
   let s = PREFIJO;

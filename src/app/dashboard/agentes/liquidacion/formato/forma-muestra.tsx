@@ -8,7 +8,7 @@ import { Boton, CampoArchivo } from '../../piezas';
 export function FormaSubirMuestra({ accion, etiqueta, boton }: { accion: (fd: FormData) => Promise<void>; etiqueta: string; boton: string }) {
   const [hayArchivo, setHayArchivo] = useState(false);
   return (
-    <form action={accion} className="row">
+    <form action={accion} className="row ag-al-pie">
       <CampoArchivo etiqueta={etiqueta} name="archivo" accept=".xlsx,.xls,.ods,.csv" required
         onChange={(e) => setHayArchivo((e.currentTarget.files?.length ?? 0) > 0)} />
       <Boton type="submit" tamano="md" variante={hayArchivo ? 'primary' : 'secondary'} disabled={!hayArchivo}>{boton}</Boton>
