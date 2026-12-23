@@ -35,7 +35,7 @@
 .liqp .tbl td .fld{margin:0}
 .liqp-sec{scroll-margin-top:90px}
 @media (max-width:640px){.liqp-atn-fin{align-items:flex-start;width:100%}.liqp-fechas .inp{flex:1 1 130px}}
-.liqp-porque{margin:8px 0 0;padding-left:18px;color:var(--ink2);display:flex;flex-direction:column;gap:4px}
+.liqp-porque{margin:8px 0 0;padding:0;list-style:none;color:var(--ink2);display:flex;flex-direction:column;gap:4px}
 .liqp-bloque{display:flex;flex-direction:column;gap:10px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
 .liqp-bloque:first-of-type{border-top:0}
 .liqp-bloque>.fld,.liqp-bloque>div{width:100%;margin:0}

@@ -200,10 +200,10 @@ describe('liberar en bloque las retenidas por tipo sin regla', () => {
 
   it('muestra el motivo con el tipo y qué hacer, y el bloque con el conteo y la confirmación', () => {
     const html = renderToStaticMarkup(<VistaAtencion {...base} lectura={lectura(3)} liberarEnBloque={async () => {}} />);
-    expect(html).toContain('No hay regla de envío para operadores de tipo rabon');
+    expect(html).toContain('No hay regla de envío para operadores de tipo rabón');
     expect(html).toContain('la oficina decide si se envía');
     expect(html).toContain('Liberar todas las retenidas por tipo sin regla');
-    expect(html).toContain('rabon: 3');
+    expect(html).toContain('rabón: 3');
   });
 
   it('sin la acción (rol que no decide) o sin elegibles no se pinta el bloque', () => {

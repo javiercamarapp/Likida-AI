@@ -53,7 +53,7 @@ describe('la placa', () => {
   });
 
   it('reusa validarUnidad: mismo tope de año y misma regla de fecha que el formulario', () => {
-    expect(() => validarUnidadImportada({ numeroEconomico: 'T-1', placas: 'ABC1234', anio: '1919' }, 1, HOY)).toThrow(/1950/);
+    expect(() => validarUnidadImportada({ numeroEconomico: 'T-1', placas: 'ABC1234', anio: '1919' }, 1, HOY)).toThrow(/1980/);
     expect(() => validarUnidadImportada({ numeroEconomico: 'T-1', placas: 'ABC1234', polizaVence: '2026-02-30' }, 1, HOY)).toThrow(/no es una fecha que exista/);
     expect(validarUnidadImportada({ numeroEconomico: ' T-1 ', placas: 'abc-123-4', anio: 2019, polizaVence: '2027-01-31' }, 3, HOY))
       .toMatchObject({ fila: 3, numeroEconomico: 'T-1', placas: 'ABC-123-4', anio: 2019, polizaVence: '2027-01-31', permisoSictVence: null, gpsProveedor: null });

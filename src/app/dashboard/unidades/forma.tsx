@@ -97,7 +97,7 @@ export function FormaUnidad({ accion, id = '', inicial, idPrefijo, proveedoresGp
           </>
         )}
 
-        <CampoTexto id={campo('anio')} name="anio" tipo="number" etiqueta={t('un.f.anio')} min={1950} step={1}
+        <CampoTexto id={campo('anio')} name="anio" tipo="number" etiqueta={t('un.f.anio')} min={1980} step={1}
           defaultValue={inicial.anio} placeholder={t('un.f.anio.ayuda')} />
       </div>
 

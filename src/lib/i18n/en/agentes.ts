@@ -3508,6 +3508,7 @@ export const agentes: Record<keyof typeof agentesEs, string> = {
   'atn.bloque.nota': 'Note (optional)',
   'atn.bloque.boton': 'Release all held for a driver type without a rule',
   'atn.bloque.desc': 'The breakdown of up to {tope} of these {total} will be sent to their recipients (driver, coordinator and HR), one by one and with your name on each decision. This cannot be undone from here.',
+  'atn.bloque.desc_todas': '{total} breakdowns will be sent to their recipients (driver, coordinator and HR), one by one and with your name on each decision. This cannot be undone from here.',
   'atn.bloque.si': 'Yes, release and send',
   'atn.acc.final': 'This log already has a final decision.',
   'atn.acc.solo_ver': 'Your role can see this log, but cannot decide on it.',

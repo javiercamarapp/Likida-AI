@@ -3506,6 +3506,7 @@ export const agentes = {
   'atn.bloque.nota': 'Nota (opcional)',
   'atn.bloque.boton': 'Liberar todas las retenidas por tipo sin regla',
   'atn.bloque.desc': 'Se enviará el desglose de hasta {tope} de estas {total} bitácoras a sus destinatarios (operador, coordinador y RH), una por una y con tu nombre en cada decisión. No se puede deshacer desde aquí.',
+  'atn.bloque.desc_todas': 'Se enviará el desglose de {total} bitácoras a sus destinatarios (operador, coordinador y RH), una por una y con tu nombre en cada decisión. No se puede deshacer desde aquí.',
   'atn.bloque.si': 'Sí, liberar y enviar',
   'atn.acc.final': 'Esta bitácora ya tiene una decisión final.',
   'atn.acc.solo_ver': 'Tu rol puede ver esta bitácora, pero no decidir sobre ella.',

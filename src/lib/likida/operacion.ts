@@ -1061,7 +1061,7 @@ function fechaOpcional(crudo: string, campo: string): string | null {
 
 /** El primer año de una unidad de carga que siga rodando; espeja
  *  `ANIO_MIN_UNIDAD` de la API para que las dos puertas admitan lo mismo. */
-const ANIO_MIN = 1950;
+const ANIO_MIN = 1980; // el mismo piso que `unidad_anio_sano` en la base: con otro, el alta fallaba como «falla del sistema»
 
 /** Los ids válidos de proveedor, DERIVADOS del catálogo. Escribir la lista a
  *  mano aquí la desincronizaría del día que entre el sexto proveedor, y una
