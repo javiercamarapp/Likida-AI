@@ -6,6 +6,7 @@ import type { TSistema } from '@/lib/i18n/sistema_tr';
 import { FilaKpi, Insignia, Kpi, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { CifraBo } from '../bo/cifra-bo';
 import type { TBo } from '../bo/piezas-bo';
+import { etiquetaEvento } from './etiqueta-evento';
 
 /** Nombres legibles de flotas y personas (id → nombre). Un identificador sin nombre conocido se enseña tal cual: nunca se inventa un nombre. */
 export interface NombresSeguridad { flotas: Map<string, string>; personas: Map<string, string> }
@@ -46,7 +47,7 @@ export function BloqueSeguridad({ eventos, resumen, cobertura, nombres, t, tb, i
                 celdas: [
                   fechaHoraMx(e.creadoEn, idioma),
                   // 0681: una ráfaga de la misma señal es UNA fila con su conteo medido.
-                  <span key="q" className="bo-dos"><b>{e.tipo.replace(/_/g, ' ')}{(e.repeticiones ?? 1) > 1 ? <span title={t('trust_safety.veces_que_se_vio_la_misma')}> ×{e.repeticiones}</span> : null}</b><span className="muted sm">{e.origen}</span></span>,
+                  <span key="q" className="bo-dos"><b>{etiquetaEvento(tb, e.tipo)}{(e.repeticiones ?? 1) > 1 ? <span title={t('trust_safety.veces_que_se_vio_la_misma')}> ×{e.repeticiones}</span> : null}</b><span className="muted sm">{e.origen}</span></span>,
                   <Insignia key="s" tono={TONO[e.severidad] ?? 'gris'}>{severidad[e.severidad] ?? e.severidad}</Insignia>,
                   // El actor viene truncado y JAMÁS trae un secreto completo (contrato de registrarEventoSeguridad).
                   e.actor ? (nombres.personas.get(e.actor) ?? e.actor) : '—',

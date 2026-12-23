@@ -26,11 +26,14 @@ export function vaciarCacheAvisosAdmin(): void { cacheResumen = null; }
 export async function leerAvisosAdmin(ahoraMs: number = Date.now()): Promise<FuenteAvisos> {
   const [panorama, r] = await Promise.all([obtenerPanoramaAccion(ahoraMs), resumen(ahoraMs)]);
   // Nunca lanza: sin idioma resoluble (fuera de una petición) los avisos hablan español.
-  const t = await getT('avisos').then((r) => r.t).catch(() => undefined);
+  const [t, ts] = await Promise.all([
+    getT('avisos').then((r) => r.t).catch(() => undefined),
+    getT('admin_sistema').then((r) => r.t).catch(() => undefined),
+  ]);
   const avisos = avisosDeAdmin({
     bandeja: panorama.bandeja ? { conteos: panorama.bandeja.conteos, cola: panorama.bandeja.cola } : null,
     extras: panorama.extras,
     resumen: r,
-  }, t);
+  }, t, ts);
   return { avisos, generadoEn: new Date(ahoraMs).toISOString() };
 }

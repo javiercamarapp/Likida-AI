@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { etiquetaEvento } from '../compliance/etiqueta-evento';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { sentryActivo } from '@/lib/observability/sentry';
 import { alertaConfigurada } from '@/lib/observability/alerta';
@@ -342,7 +343,7 @@ export default async function SaludSistemaPage() {
     ...(dias ?? []).filter((d) => d.caidas > 0 && Date.parse(`${d.dia}T12:00:00Z`) >= desde)
       .map((d) => ({ clave: `${d.componente}-${d.dia}`, cuando: Date.parse(`${d.dia}T12:00:00Z`), titulo: tb('sal.caida', { que: tb(`sal.comp_${d.componente}`) }), sub: `${fechaCorta(d.dia)} · ${tb('sal.caida_sub', { n: d.caidas, total: d.muestras })}`, tono: 'critico' as const })),
     ...(eventos ?? []).filter((e) => e.severidad === 'alta' && Date.parse(e.creadoEn) >= desde)
-      .map((e) => ({ clave: e.id, cuando: Date.parse(e.creadoEn), titulo: `${e.tipo.replace(/_/g, ' ')}${e.repeticiones > 1 ? ` ×${e.repeticiones}` : ''}`, sub: `${fechaHoraMx(e.creadoEn)} · ${e.origen}`, tono: 'critico' as const })),
+      .map((e) => ({ clave: e.id, cuando: Date.parse(e.creadoEn), titulo: `${etiquetaEvento(tb, e.tipo)}${e.repeticiones > 1 ? ` ×${e.repeticiones}` : ''}`, sub: `${fechaHoraMx(e.creadoEn)} · ${e.origen}`, tono: 'critico' as const })),
   ].sort((a, b) => b.cuando - a.cuando);
   const sinIncidentes = dias === null || eventos === null;
   const enQuema = quemaSlo?.filter((e) => e.nivel === 'pagina' || e.nivel === 'ticket').length ?? 0;
@@ -353,10 +354,10 @@ export default async function SaludSistemaPage() {
       <EncabezadoPagina titulo={tb('sal.titulo')} sub={tb('sal.sub')} acciones={<BotonEnlace href="/admin/salud-sistema" icono="refresh">{tb('comun.actualizar')}</BotonEnlace>} />
       <PestanasBo grupo="salud" activa="/admin/salud-sistema" t={tb} />
 
-      <Tarjeta variante={mal.length ? 'soft' : undefined}>
+      <Tarjeta variante={mal.length || tareasMal.length ? 'soft' : undefined}>
         <div className="row bo-resumen">
-          <Insignia tono={mal.length ? 'alerta' : 'ok'}>{mal.length === 0 ? tb('sal.todo_bien') : mal.length === 1 ? tb('sal.degradado_uno') : tb('sal.degradados', { n: mal.length })}</Insignia>
-          <span className="muted sp">{mal.map((r) => r.titulo).join(' · ')}</span>
+          <Insignia tono={mal.length || tareasMal.length ? 'alerta' : 'ok'}>{mal.length === 0 ? (tareasMal.length === 0 ? tb('sal.todo_bien') : tareasMal.length === 1 ? tb('sal.tarea_aviso_una') : tb('sal.tareas_aviso', { n: tareasMal.length })) : mal.length === 1 ? tb('sal.degradado_uno') : tb('sal.degradados', { n: mal.length })}</Insignia>
+          <span className="muted sp">{(mal.length ? mal.map((r) => r.titulo) : tareasMal.map((x) => nombres[x.c])).join(' · ')}</span>
         </div>
       </Tarjeta>
 

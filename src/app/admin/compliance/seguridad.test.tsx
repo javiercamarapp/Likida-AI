@@ -84,7 +84,7 @@ describe('Eventos de seguridad — la pantalla dice lo medido', () => {
     resumenEventosSeguridad.mockResolvedValue({ total: 137, d30: { alta: 3, media: 20, info: 40 } });
     const html = renderToStaticMarkup(await TrustSafetyPage({ searchParams: Promise.resolve({}) }));
     expect(html).toContain('de 137 eventos históricos');
-    expect(html).toContain('firma invalida');
+    expect(html).toContain('Firma inválida');
     // Los conteos por severidad de 30 días llegan a sus tarjetas.
     expect(html).toContain('Severidad alta · 30 días');
   });

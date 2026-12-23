@@ -2,6 +2,8 @@
 // resumen del negocio) en UNA lista de `Aviso`. Los textos salen de `calcularAlertas` y de `alertasExtra` (no se duplican): se llama a
 // `calcularAlertas` con los conteos de UNA fuente a la vez (las demás en 0) para obtener exactamente su alerta.
 import { calcularAlertas } from '@/app/admin/calcular-alertas';
+import { nombreReloj } from '@/app/admin/crons/estado-relojes';
+import { T_SISTEMA_ES, type TSistema } from '@/lib/i18n/sistema_tr';
 import type { ConteosEscalaciones, FuenteEscalacion, ItemEscalacion } from '@/lib/admin/escalaciones';
 import type { AlertaExtra, IdAlertaExtra } from '@/lib/admin/fuentes-alerta-extra';
 import type { ResumenNegocio } from '@/lib/admin/negocio';
@@ -69,7 +71,18 @@ const trAvisosEs: TrDe<'avisos'> = crearTraductor<DiccionarioDe<'avisos'>>('es',
 // Las alertas extra que NO se pueden marcar como leídas: dicen que el sistema está caído o ciego.
 const EXTRA_NO_SILENCIABLE: ReadonlySet<IdAlertaExtra> = new Set<IdAlertaExtra>(['crons_ilegibles', 'cron_sin_latido', 'ia_credito_agotado', 'ia_sin_registro', 'webhook_en_silencio']);
 
-export function avisosDeAdmin(e: EntradaAvisosAdmin, t: TrDe<'avisos'> = trAvisosEs): Aviso[] {
+const TAREAS_A_LA_VISTA = 3;
+/** Las alertas de tareas programadas, con el nombre que se ve en pantalla (los ids son del sistema) y sin listar las 21. */
+function tituloExtra(x: AlertaExtra, t: TrDe<'avisos'>, ts: TSistema): string {
+  if (x.id !== 'cron_sin_latido' && x.id !== 'cron_estado_no_ok') return x.texto;
+  const nombres: Record<string, string> = nombreReloj(ts);
+  const vistas = x.items.slice(0, TAREAS_A_LA_VISTA).map((c) => nombres[c] ?? c).join(', ');
+  const resto = x.items.length - TAREAS_A_LA_VISTA;
+  const lista = resto > 0 ? t('gen.y_mas', { lista: vistas, n: resto }) : vistas;
+  return t(x.id === 'cron_sin_latido' ? 'gen.tareas_sin_senal' : 'gen.tareas_no_sanas', { n: x.items.length, lista });
+}
+
+export function avisosDeAdmin(e: EntradaAvisosAdmin, t: TrDe<'avisos'> = trAvisosEs, ts: TSistema = T_SISTEMA_ES): Aviso[] {
   const out: Aviso[] = [];
 
   // ── Bandeja de escalaciones ───────────────────────────────────────────────
@@ -130,7 +143,7 @@ export function avisosDeAdmin(e: EntradaAvisosAdmin, t: TrDe<'avisos'> = trAviso
       const noSilenciable = EXTRA_NO_SILENCIABLE.has(x.id);
       out.push({
         clave: `${x.id}|${[...x.items].sort().join(',')}`, fuente: x.id, categoria: 'sistema',
-        severidad: noSilenciable ? 'critica' : 'atencion', titulo: x.texto, detalle: null, href: x.href, desde: null, silenciable: !noSilenciable,
+        severidad: noSilenciable ? 'critica' : 'atencion', titulo: tituloExtra(x, t, ts), detalle: null, href: x.href, desde: null, silenciable: !noSilenciable,
       });
     }
   }
