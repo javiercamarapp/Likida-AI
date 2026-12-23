@@ -549,6 +549,10 @@ async function contarOperadoresPorCorreo(tenantId: string, con: boolean): Promis
 export async function exigirContactosParaActivar(tenantId: string, c: Pick<ConfigCorreo, 'activa' | 'canal'>): Promise<void> {
   if (!c.activa || c.canal === 'whatsapp') return;
   if ((await contarOperadoresConCorreo(tenantId)) === 0) {
+    // Es guardia de ACTIVAR: con el envío por correo ya encendido, guardar otro ajuste (p. ej. qué tipos reciben) no activa nada y antes se
+    // rechazaba entero. Si no se puede leer lo guardado, la guardia se queda puesta.
+    const previa = await leerConfigCorreo(tenantId);
+    if (previa.ok && previa.valor.activa && previa.valor.canal !== 'whatsapp') return;
     throw new DatoInvalido('Antes de activar el envío por correo carga los correos de los operadores (POST /v1/liquidaciones-externas/contactos): hoy ninguno tiene correo y cada desglose quedaría como excepción «operador sin correo».');
   }
 }
