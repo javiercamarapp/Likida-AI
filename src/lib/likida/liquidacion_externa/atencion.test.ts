@@ -162,11 +162,13 @@ describe('la bandeja', () => {
     expect(items.find((i) => i.clave === 'liq:5')!).toMatchObject({ estado: 'liberada', tipos: ['retenida'] });
   });
 
-  it('por omisión filtra lo que necesita atención (sin revisar o pendiente) y cuenta las abiertas', () => {
+  it('por omisión solo cuenta y enseña lo que espera decisión: lo retenido y los errores, no lo que ya se envió con una marca', () => {
     const items = armarItems(entrada());
     const abiertas = filtrarItems(items, FILTRO_ATENCION_VACIO, (iso) => iso.slice(0, 10));
-    expect(abiertas.map((i) => i.clave).sort()).toEqual(['exc:7', 'liq:1', 'liq:4']);
-    expect(contarAbiertas(items)).toBe(3);
+    expect(abiertas.map((i) => i.clave).sort()).toEqual(['exc:7', 'liq:1']);
+    expect(contarAbiertas(items)).toBe(2);
+    // Si una persona la dejó pendiente a propósito, sí cuenta.
+    expect(contarAbiertas(items.map((i) => (i.clave === 'liq:4' ? { ...i, estado: 'pendiente' as const } : i)))).toBe(3);
   });
 
   it('filtra por tipo, motivo, estado, operador (texto) y rango de fechas', () => {
@@ -175,7 +177,7 @@ describe('la bandeja', () => {
     expect(filtrarItems(items, { ...FILTRO_ATENCION_VACIO, tipo: 'extraordinaria' }, dia).map((i) => i.clave).sort()).toEqual(['liq:1', 'liq:4']);
     expect(filtrarItems(items, { ...FILTRO_ATENCION_VACIO, estado: null, motivo: 'neto_negativo' }, dia).map((i) => i.clave).sort()).toEqual(['liq:1', 'liq:3', 'liq:5']);
     expect(filtrarItems(items, { ...FILTRO_ATENCION_VACIO, estado: 'descartada' }, dia).map((i) => i.clave).sort()).toEqual(['exc:11', 'liq:3']);
-    expect(filtrarItems(items, { ...FILTRO_ATENCION_VACIO, operador: '9002' }, dia).map((i) => i.clave)).toEqual(['liq:4']);
+    expect(filtrarItems(items, { ...FILTRO_ATENCION_VACIO, estado: null, operador: '9002' }, dia).map((i) => i.clave)).toEqual(['liq:4']);
     expect(filtrarItems(items, { ...FILTRO_ATENCION_VACIO, estado: null, desde: '2026-10-12', hasta: '2026-10-12' }, dia).map((i) => i.clave)).toEqual(['liq:1']);
   });
 

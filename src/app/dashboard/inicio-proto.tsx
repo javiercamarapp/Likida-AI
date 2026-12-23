@@ -3,6 +3,7 @@ import { saludo, ahoraMs } from '@/lib/saludo';
 import { fechaConDiaMx, fechaCorta, fechaHoraMx, hoyMx, mxnEntero, numero, porcentaje, type IdiomaFormato } from '@/lib/formato';
 import { getLiquidadoPorSemana, getViajes, type ViajeRow } from '@/lib/likida/analytics';
 import { getNombreTenant } from '@/lib/likida/repo';
+import { pideDecision } from '@/lib/likida/liquidacion_externa/atencion';
 import { contarAtencion, leerItemsAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
 import { contarRetenidas, leerCasetasMes, leerSemanasLiquidadas, leerViajesPorDia, type SemanaLiquidada } from '@/lib/likida/inicio_lecturas';
 import { agenteProximamenteDeRuta, puedeVerArea, puedeVerRuta, type AgenteCliente, type PerfilTenant } from '@/lib/auth/visibilidad';
@@ -210,7 +211,7 @@ export async function InicioProto({
     return <span title={t('ini.t.ultima_posicion', { hora: fechaHoraMx(s.medidaEn, idioma) })}><Insignia tono={r.tono}>{t(r.clave)}</Insignia></span>;
   };
   const sd = <SinDato texto={t('ini.sin_dato').toLowerCase()} />;
-  const porResolver = (bandeja ?? []).filter((i) => i.estado === 'sin_revisar' || i.estado === 'pendiente').slice(0, FILAS_EN_RUTA);
+  const porResolver = (bandeja ?? []).filter(pideDecision).slice(0, FILAS_EN_RUTA);
   const enVivo = !veOperacion ? (
     <Tarjeta titulo={t('ini.k.decidir')} accion={enlace(RUTA_ATENCION) ? <BotonEnlace href={conSufijo(RUTA_ATENCION, sufijo)} variante="g" tam="sm">{t('ini.b.abrir')}</BotonEnlace> : null}>
       {veAtencion && bandeja === null ? <Vacio titulo={t('ini.sin_dato')} sub={t('ini.l.error')} icono="receipt" /> : (

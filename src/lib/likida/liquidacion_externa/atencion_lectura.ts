@@ -12,7 +12,7 @@ import { MARCA_RETENIDA_OMITIDA } from './desglose_reglas';
 import { hoyMx } from '@/lib/formato';
 import {
   ACCION_AVISO_ATENCION, ACCION_LIBERAR_ENVIO, ACCION_MARCA_EXTRAORDINARIA, ACCIONES_DECISION, TIPOS_NO_SE_GUARDA, armarItems, calcularPerfil,
-  contarAbiertas, decisionDeEvento, decisionesDeExcepcion, esExcepcionSinDesglose, estadoDeDecisiones, evaluarExtraordinaria, filtrarItems,
+  contarAbiertas, pideDecision, decisionDeEvento, decisionesDeExcepcion, esExcepcionSinDesglose, estadoDeDecisiones, evaluarExtraordinaria, filtrarItems,
   motivoDeExcepcion, motivosDeMarca, motivosDeRetencion, motivosDeTipos, nombreDescarga, paginarItems, POR_PAGINA_ATENCION,
   type DecisionRegistrada, type EstadoDecision, type FiltroAtencion, type ItemAtencion, type MotivoAtencion, type MotivoExtraordinaria,
   liberablesSinRegla, type LiberablesSinRegla, type PerfilOperador, type ResumenLiquidacion,
@@ -75,7 +75,7 @@ export async function cargarBandeja(tenantId: string, filtro: FiltroAtencion, pa
     const p = paginarItems(filtrados, pagina, POR_PAGINA_ATENCION);
     return { ok: true, items: p.items, pagina: p.pagina, paginas: p.paginas, filtradas: p.total, abiertas: contarAbiertas(todos), total: todos.length, sinRegla: liberablesSinRegla(todos),
       resumen: {
-        sinRevisar: todos.filter((i) => i.estado === 'sin_revisar').length, pendientes: todos.filter((i) => i.estado === 'pendiente').length,
+        sinRevisar: todos.filter((i) => i.estado === 'sin_revisar' && pideDecision(i)).length, pendientes: todos.filter((i) => i.estado === 'pendiente').length,
         historicas: contarHistoricas(retenidas),
       } };
   } catch {

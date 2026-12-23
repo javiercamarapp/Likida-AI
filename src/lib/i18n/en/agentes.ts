@@ -3372,7 +3372,7 @@ export const agentes: Record<keyof typeof agentesEs, string> = {
   'peajes.faltantes.sin_fuente': 'Nothing to measure yet: there is no {fuente}. This does not mean nothing is missing.',
   'peajes.faltantes.error': 'This panel could not be calculated. It does not mean nothing is missing.',
   // "Needs attention" in Settlements (30-nov-2026).
-  'atn.apoyo': 'Held, unusual or unsaved logs. Each one waits for a decision: release and send, leave pending or discard.',
+  'atn.apoyo': 'Held logs (negative net or another reason) or logs that could not be saved. Each one waits for a decision: release and send, leave pending or discard.',
   'atn.col.llego': 'Arrived',
   'atn.num': 'No. {numero}',
   'atn.vacio.titulo': 'Nothing to review',
@@ -3450,7 +3450,7 @@ export const agentes: Record<keyof typeof agentesEs, string> = {
   'atn.det.neto': 'Net',
   'atn.det.texto_original': 'Hold text: {texto}',
   'atn.det.explica.retenida': 'A held log has not been sent to anyone. If the breakdown is right, release it; if not, fix it in your company system and send it again.',
-  'atn.det.explica.extraordinaria': 'An unusual log was not stopped: it is still being sent. The flag asks someone to confirm the payment is correct.',
+  'atn.det.explica.extraordinaria': 'An unusual log was not stopped: it is still being sent. It is only a notice, in case you want to confirm the payment is correct.',
   'atn.det.explica.excepcion': 'This log was not saved: there is no breakdown to send. Fix the data in your company system and send it again.',
   'atn.det.concepto': 'Item',
   'atn.det.sin_renglones': 'No lines.',

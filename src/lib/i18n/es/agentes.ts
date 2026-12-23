@@ -3370,7 +3370,7 @@ export const agentes = {
   'peajes.faltantes.sin_fuente': 'Nada que medir todavía: no hay {fuente}. Esto no significa que no falte nada.',
   'peajes.faltantes.error': 'No se pudo calcular este panel. No es que no falte nada.',
   // «Necesitan atención» de Liquidaciones (30-nov-2026).
-  'atn.apoyo': 'Bitácoras retenidas, extraordinarias o que no se pudieron guardar. Cada una espera una decisión: liberar y enviar, dejar pendiente o descartar.',
+  'atn.apoyo': 'Bitácoras retenidas (neto negativo u otro motivo) o que no se pudieron guardar. Cada una espera una decisión: liberar y enviar, dejar pendiente o descartar.',
   'atn.col.llego': 'Llegó',
   'atn.num': 'Nº {numero}',
   'atn.vacio.titulo': 'Nada que revisar',
@@ -3448,7 +3448,7 @@ export const agentes = {
   'atn.det.neto': 'Neto',
   'atn.det.texto_original': 'Texto de la retención: {texto}',
   'atn.det.explica.retenida': 'Una bitácora retenida no se ha enviado a nadie. Si el desglose está bien, libéralo; si no, corrígelo en el sistema de tu empresa y vuelve a mandarlo.',
-  'atn.det.explica.extraordinaria': 'Una extraordinaria no se detuvo: su envío sigue. La marca pide que alguien confirme que el pago es correcto.',
+  'atn.det.explica.extraordinaria': 'Una extraordinaria no se detuvo: su envío sigue. Es solo un aviso, por si quieres confirmar que el pago es correcto.',
   'atn.det.explica.excepcion': 'Esta bitácora no se guardó: no hay desglose que enviar. Corrige el dato en el sistema de tu empresa y vuelve a mandarla.',
   'atn.det.concepto': 'Concepto',
   'atn.det.sin_renglones': 'Sin renglones.',

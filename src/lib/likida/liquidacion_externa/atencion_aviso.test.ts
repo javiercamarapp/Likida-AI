@@ -47,18 +47,18 @@ function doble(o: { retenidas?: ResumenLiquidacionFila[]; otras?: ResumenLiquida
 }
 
 describe('el aviso al encargado', () => {
-  it('UN correo por flota con las retenidas y extraordinarias de la corrida, a los administradores y revisores', async () => {
+  it('UN correo por flota con las retenidas de la corrida, a los administradores y revisores; las que solo son extraordinarias no entran', async () => {
     const { d, eventos, correos } = doble({ retenidas: [fila('1'), fila('2', { operadorNombre: 'Ana Sintética' })], otras: [fila('3', { retenidaMotivo: null })] });
     eventos.push({ id: 99, liquidacionId: '3', tipo: 'aviso_oficina', detalle: { accion: 'marca_extraordinaria', motivos: ['concepto_nuevo'], conceptosNuevos: ['Bono'], previas: 4 }, creadoEn: AHORA.toISOString() });
-    expect(await avisarAtencionFlota(T, d)).toEqual({ estado: 'enviado', bitacoras: 3, destinatarios: 2 });
+    expect(await avisarAtencionFlota(T, d)).toEqual({ estado: 'enviado', bitacoras: 2, destinatarios: 2 });
     expect(correos).toHaveLength(1);
     expect(correos[0].para).toEqual(['dueno@ejemplo.test', 'revisor.nomina@ejemplo.test']);
     expect(correos[0].texto).toContain('B-1');
     expect(correos[0].texto).toContain('Ana Sintética');
     expect(correos[0].texto).toContain('Retenida: neto negativo');
-    expect(correos[0].texto).toContain('Extraordinaria: concepto nuevo (Bono)');
+    expect(correos[0].texto).not.toContain('Extraordinaria');
     // Cada bitácora avisada deja su evento.
-    expect(eventos.filter((e) => e.detalle.accion === 'aviso_atencion').map((e) => e.liquidacionId).sort()).toEqual(['1', '2', '3']);
+    expect(eventos.filter((e) => e.detalle.accion === 'aviso_atencion').map((e) => e.liquidacionId).sort()).toEqual(['1', '2']);
   });
 
   it('SIN importes: ni el neto ni signos de dinero en el asunto o el cuerpo', async () => {
