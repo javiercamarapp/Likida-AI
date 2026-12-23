@@ -3623,6 +3623,8 @@ export const agentes = {
   'liqp.cuadre.retenidas': 'Retenidas',
   'liqp.cuadre.error': 'No se pudo leer el cuadre de hoy.',
   'liqp.neto.titulo': 'Neto enviado por día',
+  'liqp.neto.titulo_p': 'Neto enviado',
+  'liqp.neto.periodo': 'Periodo de la gráfica',
   'liqp.neto.ventana': 'Últimos {d} días',
   'liqp.neto.ventana_total': 'Últimos {d} días · {monto}',
   'liqp.neto.aria': 'Neto enviado por día, últimos {d} días: {monto} en total',

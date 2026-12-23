@@ -3625,6 +3625,8 @@ export const agentes: Record<keyof typeof agentesEs, string> = {
   'liqp.cuadre.retenidas': 'Held',
   'liqp.cuadre.error': 'Could not read today’s reconciliation.',
   'liqp.neto.titulo': 'Net sent per day',
+  'liqp.neto.titulo_p': 'Net sent',
+  'liqp.neto.periodo': 'Chart period',
   'liqp.neto.ventana': 'Last {d} days',
   'liqp.neto.ventana_total': 'Last {d} days · {monto}',
   'liqp.neto.aria': 'Net sent per day, last {d} days: {monto} in total',
