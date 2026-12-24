@@ -50,6 +50,12 @@ describe('proxy · gate de /dashboard sin sesión', () => {
     expect(destino.searchParams.get('next')).toBe('/dashboard');
   });
 
+  it('conserva los parámetros del destino, y no los deja sueltos en /login', async () => {
+    const destino = new URL((await pedir('/dashboard/viajes?tab=excepciones&desglose=9')).headers.get('location')!);
+    expect(destino.searchParams.get('next')).toBe('/dashboard/viajes?tab=excepciones&desglose=9');
+    expect([...destino.searchParams.keys()]).toEqual(['next']);
+  });
+
   it('el redirect ARRASTRA las cookies que Supabase escribió durante getUser', async () => {
     const res = await pedir('/dashboard');
     expect(res.cookies.get('sb-proyecto-auth-token')?.value).toBe('');

@@ -62,7 +62,7 @@ describe('server action entrarConCodigo', () => {
   });
 
   it('el destino tras entrar respeta la misma allowlist de rutas propias que el enlace', () => {
-    expect(ACCION).toMatch(/destinoPermitido\(rawNext\)/);
+    expect(ACCION).toMatch(/destinoDeLogin\(/);
     expect(ACCION).toMatch(/redirect\(dest\)/);
   });
 
