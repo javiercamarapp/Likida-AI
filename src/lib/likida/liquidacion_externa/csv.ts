@@ -14,14 +14,13 @@
 //      moneda se suma mal sin que nada avise.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { celdaCsvSegura } from '@/lib/csv_seguro';
 import { fechaIsoMx } from '../export';
 import type { LiquidacionExterna } from './repo';
 
 /** Texto → celda segura: sin fórmulas, con comillas escapadas. */
 export function celdaTexto(v: string | null | undefined): string {
-  let s = v == null ? '' : String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  return celdaCsvSegura(v);
 }
 
 /** Número → celda. Solo números finitos; cualquier otra cosa sale vacía. */

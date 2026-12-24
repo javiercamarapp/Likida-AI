@@ -33,7 +33,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('@/lib/ratelimit', () => ({ rateLimit: async () => true, limiteAgotado: async () => false, clientIp: () => '1.1.1.1' }));
 vi.mock('@/lib/auth/session', () => ({
-  getSessionTenant: async () => ({ userId: 'u1', tenantId: tenantDeSesion, rol, nombre: 'Ana', operadorId: null, avatarUrl: null }),
+  getSessionTenant: async () => ({ userId: 'u1', factorInscrito: false, tenantId: tenantDeSesion, rol, nombre: 'Ana', operadorId: null, avatarUrl: null }),
   SIN_ROL: 'sin_rol',
 }));
 vi.mock('@/lib/auth/api-superadmin', () => ({ rechazoMfaSuperadminApi: async () => null }));
@@ -180,7 +180,7 @@ describe('autorización MCP (/mcp/autorizar)', () => {
   it('bajo el perfil no ofrece el consentimiento: muestra que la cuenta no incluye MCP', async () => {
     vi.resetModules();
     vi.doMock('@/lib/auth/session', () => ({
-      getSessionTenant: async () => ({ userId: 'u1', tenantId: CON, rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null }),
+      getSessionTenant: async () => ({ userId: 'u1', factorInscrito: false, tenantId: CON, rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null }),
       SIN_ROL: 'sin_rol',
     }));
     vi.doMock('@/lib/mcp/oauth', async (orig) => ({

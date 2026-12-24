@@ -60,7 +60,7 @@ function mundo(opciones: { textosPdf?: Record<string, string>; visionConfianza?:
       subirPdf: async (_t, sha) => { subidos.push(sha); return `${TENANT}/${sha}.pdf`; },
       facturaPorUuid: async (_t, uuid) => {
         const f = facturas.find((x) => x.uuid === uuid.toLowerCase());
-        return f ? { id: f.id, estado: 'pendiente', tieneXml: f.xml, tienePdf: f.pdf } : null;
+        return f ? { id: f.id, estado: 'pendiente', tieneXml: f.xml, tienePdf: f.pdf, total: 1160, emisorRfc: 'AAA010101AAA' } : null;
       },
       adjuntarPdfAFactura: async (_t, id) => {
         const f = facturas.find((x) => x.id === id);
@@ -131,6 +131,17 @@ describe('E2E buzón — del correo a la bandeja', () => {
     expect(r.guardadas).toBe(1);
   });
 
+  it.each([['sat_pendiente', 1], ['chofer', 0]] as const)('F2: un complemento de pago con aviso %s se reintenta solo si el SAT no contestó', async (aviso, caidas) => {
+    const m = mundo();
+    const llamadas: unknown[] = [];
+    m.deps.parseRep = () => ({ uuid: U1 }) as never;
+    m.deps.ingerirRep = (async (...x: unknown[]) => { llamadas.push(x[3]); return { pendientes: 0, aviso }; }) as never;
+    const rep = Buffer.from(Buffer.from(xml(U1)).toString('utf8').replace(/TipoDeComprobante="I"/, 'TipoDeComprobante="P"'));
+    const r = await procesarCorreoBuzon(ctx(), [{ nombre: 'rep.xml', bytes: rep }], m.deps);
+    expect(llamadas).toEqual(['correo']);
+    expect(r.caidas).toBe(caidas);
+  });
+
   it('el reintento del MISMO correo no duplica nada (idempotente)', async () => {
     const m = mundo();
     const adjuntos = [{ nombre: 'a.xml', bytes: xml(U1) }];
@@ -178,6 +189,14 @@ describe('E2E buzón — del correo a la bandeja', () => {
     expect(r.ignoradas).toBe(0);
   });
 
+  it('un CFDI en ceros se ignora con motivo: no se reintenta como si la base hubiera fallado', async () => {
+    const m = mundo();
+    m.deps.guardarFactura = async () => ({ ok: false, motivo: 'error' });
+    const r = await procesarCorreoBuzon(ctx(), [{ nombre: 'cero.xml', bytes: new Uint8Array(Buffer.from(cfdi(U1, '0.00'))) }], m.deps);
+    expect(r).toMatchObject({ caidas: 0, ignoradas: 1 });
+    expect((await procesarCorreoBuzon(ctx('em-2'), [{ nombre: 'a.xml', bytes: xml(U2) }], m.deps)).caidas).toBe(1);
+  });
+
   it('un archivo que no es XML, PDF ni zip se ignora con motivo', async () => {
     const m = mundo();
     const r = await procesarCorreoBuzon(ctx(), [{ nombre: 'foto.jpg', bytes: new Uint8Array([0xff, 0xd8, 0xff]) }], m.deps);
@@ -211,5 +230,101 @@ describe('A37-S30-05 — el PDF se coteja contra la factura antes de colgarse', 
     conCotejo(m, 1160, 'AAA010101AAA');
     await procesarCorreoBuzon(ctx(), [{ nombre: 'a.xml', bytes: xml(U1) }, { nombre: 'a.pdf', bytes: pdf('p1') }], m.deps);
     expect(m.facturas[0].pdf).toBe(true);
+  });
+});
+
+describe('F74/F126 — el PDF solo se cuelga si total y RFC coinciden de verdad; si no, espera a una persona', () => {
+  it.each([
+    ['sin total legible', (t: string) => t.replace('Total $1,160.00', '')],
+    ['sin RFC legible', (t: string) => t.replace(/AAA010101AAA/g, '')],
+  ])('un PDF %s no se adjunta solo', async (_n, quitar) => {
+    const m = mundo({ textosPdf: { p1: quitar(textoPdf(U1)) } });
+    const r = await procesarCorreoBuzon(ctx(), [{ nombre: 'a.xml', bytes: xml(U1) }, { nombre: 'a.pdf', bytes: pdf('p1') }], m.deps);
+    expect(m.facturas[0].pdf).toBe(false);
+    expect(r.revision).toBe(1);
+    expect(m.subidos).toHaveLength(1); // no se pierde
+  });
+
+  it('una factura ya aprobada no recibe PDF sola', async () => {
+    const m = mundo({ textosPdf: { p1: textoPdf(U1) } });
+    await procesarCorreoBuzon(ctx('em-1'), [{ nombre: 'a.xml', bytes: xml(U1) }], m.deps);
+    m.deps.repo.facturaPorUuid = async () => ({ id: 'f1', estado: 'aprobada', tieneXml: true, tienePdf: false, total: 1160, emisorRfc: 'AAA010101AAA' });
+    const r = await procesarCorreoBuzon(ctx('em-2'), [{ nombre: 'a.pdf', bytes: pdf('p1') }], m.deps);
+    expect(m.facturas[0].pdf).toBe(false);
+    expect(r.documentos[0].motivo).toMatch(/ya está aprobada/);
+  });
+
+  it('por la vía de visión se coteja igual: otro total no entra', async () => {
+    const m = mundo();
+    await procesarCorreoBuzon(ctx('em-1'), [{ nombre: 'a.xml', bytes: xml(U3) }], m.deps);
+    m.deps.pdf.vision = async () => ({ legible: true, uuid: U3, monto: 9999, subTotal: null, rfcEmisor: 'AAA010101AAA', rfcReceptor: null, fecha: null, confianza: 0.95 });
+    const r = await procesarCorreoBuzon(ctx('em-2'), [{ nombre: 'otro.pdf', bytes: pdf('escaneo') }], m.deps);
+    expect(m.facturas[0].pdf).toBe(false);
+    expect(r.revision).toBe(1);
+  });
+});
+
+describe('F58/F131 — lo que no se pudo medir espera revisión; lo que pasa del tope deja rastro', () => {
+  it.each([['sin_medir', 'revision'], ['pesado', 'revision'], ['inseguro', 'rechazada']] as const)('PDF %s → %s', async (motivo, estado) => {
+    const m = mundo();
+    m.deps.pdf.leerTexto = async () => ({ ok: false, motivo });
+    const r = await procesarCorreoBuzon(ctx(), [{ nombre: 'a.pdf', bytes: pdf('p1') }], m.deps);
+    expect(r.documentos[0].estado).toBe(estado);
+    expect(m.subidos).toHaveLength(estado === 'revision' ? 1 : 0);
+    expect(m.visiones()).toBe(0);
+  });
+
+  it('más de 60 archivos: los que sobran no se leen y se dice cuántos', async () => {
+    const m = mundo();
+    const muchos = Array.from({ length: 63 }, (_, i) => ({ nombre: `${i}.txt`, bytes: new Uint8Array(Buffer.from(`hoja ${i}`)) }));
+    const r = await procesarCorreoBuzon(ctx(), muchos, m.deps);
+    expect(r.rechazadas).toBe(1);
+    expect(m.recepciones.find((x) => x.estado === 'rechazada')?.motivo).toMatch(/3 no se leyeron/);
+  });
+});
+
+describe('F74 — un PDF que solo cita los datos de una factura no queda como comprobado', () => {
+  const conMarcas = (m: ReturnType<typeof mundo>) => {
+    const marcas: boolean[] = [];
+    const real = m.deps.repo.adjuntarPdfAFactura;
+    m.deps.repo.adjuntarPdfAFactura = async (t, id, p) => { marcas.push(p.sinComprobar); return real(t, id, p); };
+    return marcas;
+  };
+  const conPdf = () => mundo({ textosPdf: { p1: textoPdf(U1) } });
+
+  it('en el mismo correo que su XML se adjunta normal', async () => {
+    const m = conPdf(); const marcas = conMarcas(m);
+    await procesarCorreoBuzon(ctx(), [{ nombre: 'a.pdf', bytes: pdf('p1') }, { nombre: 'a.xml', bytes: xml(U1) }], m.deps);
+    expect(marcas).toEqual([false]);
+    expect(m.recepciones.find((x) => x.nombre === 'a.pdf')?.motivo).toBe('PDF emparejado con su CFDI');
+  });
+
+  it('en otro correo se adjunta marcado', async () => {
+    const m = conPdf(); const marcas = conMarcas(m);
+    await procesarCorreoBuzon(ctx('em-1'), [{ nombre: 'a.xml', bytes: xml(U1) }], m.deps);
+    await procesarCorreoBuzon(ctx('em-2'), [{ nombre: 'a.pdf', bytes: pdf('p1') }], m.deps);
+    expect(marcas).toEqual([true]);
+    expect(m.recepciones.find((x) => x.nombre === 'a.pdf')?.motivo).toMatch(/SIN COMPROBAR/);
+  });
+
+  it.each([
+    ['el mismo archivo', xml(U1)],
+    ['el mismo folio con otros bytes', new Uint8Array(Buffer.from(`${cfdi(U1)}\n`))],
+  ])('reenviar un XML ya recibido (%s) junto con el PDF no lo comprueba', async (_n, repetido) => {
+    const m = conPdf(); const marcas = conMarcas(m);
+    const previa = m.deps.repo.recepcionPrevia;
+    m.deps.repo.recepcionPrevia = async (t, sha) => { const p = await previa(t, sha); return p ? { ...p, cfdiUuid: U1, facturaId: 'f1' } : null; };
+    await procesarCorreoBuzon(ctx('em-1'), [{ nombre: 'a.xml', bytes: xml(U1) }], m.deps);
+    await procesarCorreoBuzon(ctx('em-2'), [{ nombre: 'b.xml', bytes: repetido }, { nombre: 'b.pdf', bytes: pdf('p1') }], m.deps);
+    expect(marcas).toEqual([true]);
+  });
+
+  it('el reintento del MISMO correo sigue siendo el mismo correo', async () => {
+    const m = conPdf(); const marcas = conMarcas(m);
+    const previa = m.deps.repo.recepcionPrevia;
+    m.deps.repo.recepcionPrevia = async (t, sha) => { const p = await previa(t, sha); return p ? { ...p, cfdiUuid: U1, facturaId: 'f1' } : null; };
+    await procesarCorreoBuzon(ctx('em-1'), [{ nombre: 'a.xml', bytes: xml(U1) }], m.deps);
+    await procesarCorreoBuzon(ctx('em-1'), [{ nombre: 'a.xml', bytes: xml(U1) }, { nombre: 'a.pdf', bytes: pdf('p1') }], m.deps);
+    expect(marcas).toEqual([false]);
   });
 });

@@ -60,6 +60,8 @@ export const avisos: Record<keyof typeof avisosEs, string> = {
   'notif.fuente.excepciones-conductor': 'Driver agent',
   'notif.fuente.escalados': 'Trips',
   'notif.fuente.huerfanos': 'Receipts',
+  'notif.fuente.peajes-archivo': 'Tolls',
+  'notif.fuente.cfdi': 'Invoices and SAT',
   'notif.fuente.duplicados': 'Receipts',
   'notif.fuente.por-revisar': 'Settlements',
   'notif.fuente.otro': 'Other source',

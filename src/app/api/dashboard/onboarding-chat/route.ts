@@ -12,6 +12,7 @@ import { vieneDeNuestroSitio } from '@/lib/auth/csrf';
 import { leerTextoAcotado } from '@/lib/http/cuerpo_acotado';
 import { MAX_CHAT_BYTES } from '../chat/limites';
 import { respuestaSiPerfilNiegaApi } from '@/lib/auth/perfil_tenant';
+import { escrituraVedadaEnVerComo, MENSAJE_VER_COMO_SOLO_LECTURA } from '@/lib/auth/ver_como';
 import { getT } from '@/lib/i18n/servidor';
 
 /** El traductor, pedido SOLO cuando hay un texto que decir. */
@@ -54,7 +55,8 @@ export async function POST(req: NextRequest) {
 
   const sesion = await getSessionTenant();
   if (!sesion) return NextResponse.json({ error: 'sin sesion' }, { status: 401 });
-  const rechazoMfa = await rechazoMfaSuperadminApi(sesion);
+  // La entrevista escribe el perfil fiscal: mismo paso que el formulario equivalente (F82/F117).
+  const rechazoMfa = await rechazoMfaSuperadminApi(sesion, 'perfil_fiscal');
   if (rechazoMfa) return rechazoMfa;
   if (!puedeVerRuta(sesion.rol, '/dashboard/onboarding')) {
     return NextResponse.json({ error: 'sin acceso' }, { status: 403 });
@@ -68,6 +70,10 @@ export async function POST(req: NextRequest) {
     { status: req.nextUrl.searchParams.get('tenant') ? 503 : 403 });
   const negadoPerfil = await respuestaSiPerfilNiegaApi(efectivo.tenantId, req.url);
   if (negadoPerfil) return negadoPerfil;
+  // Cada turno guarda en el perfil de la flota: en «ver como» de solo lectura no se escribe.
+  if (escrituraVedadaEnVerComo(sesion.rol, efectivo.tenantId)) {
+    return NextResponse.json({ error: MENSAJE_VER_COMO_SOLO_LECTURA, codigo: 'solo_lectura' }, { status: 403 });
+  }
 
 
   if (!(await rateLimit(`onboarding-chat:${sesion.userId}`, TURNOS_POR_MINUTO, 60_000))) {

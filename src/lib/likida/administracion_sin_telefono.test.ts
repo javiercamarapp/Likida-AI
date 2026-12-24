@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 type Op = [string, unknown[]];
 let resolver: (tabla: string, ops: Op[]) => unknown = () => ({ data: [], error: null });
 const from = vi.fn();
-vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: (t: string) => from(t) }) }));
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ rpc: async () => ({ data: [], error: null }), from: (t: string) => from(t) }) }));
 vi.mock('@/lib/logger', () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('./config', () => ({ getConfig: vi.fn() }));
 const anotarBitacora = vi.fn(async (_e: Record<string, unknown>) => {});
@@ -17,7 +17,7 @@ vi.mock('./liquidacion_externa/repo_correo', () => ({ leerConfigCorreo: async ()
 function cadena(tabla: string) {
   const ops: Op[] = [];
   const nodo: Record<string, unknown> = {};
-  for (const m of ['select', 'eq', 'ilike', 'in', 'order', 'limit', 'insert', 'update', 'maybeSingle', 'single']) {
+  for (const m of ['select', 'eq', 'ilike', 'in', 'not', 'order', 'limit', 'insert', 'update', 'maybeSingle', 'single']) {
     nodo[m] = (...a: unknown[]) => { ops.push([m, a]); return nodo; };
   }
   nodo.then = (r: (v: unknown) => unknown, j?: (e: unknown) => unknown) => Promise.resolve().then(() => resolver(tabla, ops)).then(r, j);
@@ -84,7 +84,7 @@ describe('crearOperador sin teléfono', () => {
     expect(patron).toBe('ana\\_torres@ejemplo.test');
   });
 
-  it('con teléfono, todo igual que siempre (no consulta el canal ni escribe correo si no viene)', async () => {
+  it('con teléfono: el número queda por confirmar (1049); no consulta el canal ni escribe correo si no viene', async () => {
     let insertado: Record<string, unknown> | null = null;
     resolver = (tabla, ops) => {
       const ins = ops.find((o) => o[0] === 'insert');
@@ -92,7 +92,7 @@ describe('crearOperador sin teléfono', () => {
       return { data: [], error: null };
     };
     await crearOperador(T, { nombre: 'Ana Torres', telefono: '5512345678' });
-    expect(insertado).toMatchObject({ telefono: '525512345678' });
+    expect(insertado).toMatchObject({ telefono_pendiente: '525512345678' });
     expect(insertado).not.toHaveProperty('correo');
   });
 });

@@ -9,14 +9,15 @@
 //   · Sin forma de correo ⇒ `correo_descartado`.
 //   · El mismo correo para dos operadores (en el lote o ya guardado en otro) ⇒ `correo_repetido`: uno recibiría el desglose del otro.
 //   · Un correo que ya rebotó en esta flota ⇒ `correo_rebotado`: no se vuelve a poner en lugar de uno corregido.
-//   · Distinto del guardado ⇒ manda la fuente, y con él se limpia la marca de rebote del correo anterior.
+//   · Distinto del guardado ⇒ con credencial de quien administra manda la fuente, y con él se limpia la marca de rebote del anterior. Con
+//     la llave de solo ingesta (`retenerCambio`), si el registrado FUNCIONA no se cambia y la bitácora sale al registrado: queda por aprobar en el panel (`cambio_correo.ts`) ⇒ `correo_por_aprobar`. Si el registrado ya rebotó, el nuevo se acepta (`reemplazarRebotado`) con aviso en el panel.
 // Solo se aplica a las bitácoras que quedaron listas: ahí el número de empleado ya se validó contra el nombre.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { bitacorasCrudas } from './alta_operadores_muestra';
 import type { DesgloseBitacora } from './desglose_contrato';
 
-export interface OperadorConCorreo { id: string; numeroEmpleado: string; correo: string | null }
+export interface OperadorConCorreo { id: string; numeroEmpleado: string; correo: string | null; /** El correo guardado ya rebotó: no llega nada a él. */ rebotado?: boolean }
 
 export interface DepsCorreosMuestra {
   /** Los operadores de la flota con esos números de empleado. */
@@ -26,9 +27,13 @@ export interface DepsCorreosMuestra {
   /** De esos correos, los que ya rebotaron en la flota. */
   rebotados: (tenantId: string, correos: string[]) => Promise<string[]>;
   guardar: (tenantId: string, operadorId: string, correo: string) => Promise<void>;
+  /** Presente = quien llama no administra contactos: un correo registrado que funciona no se cambia, se manda a aprobar. */
+  retenerCambio?: (tenantId: string, p: { operadorId: string; numeroEmpleado: string; correo: string; bitacora: string }) => Promise<void>;
+  /** Con `retenerCambio`: el registrado ya rebotó, así que el nuevo entra sin esperar, con auditoría y aviso. */
+  reemplazarRebotado?: (tenantId: string, p: { operadorId: string; numeroEmpleado: string; correo: string; bitacora: string }) => Promise<void>;
 }
 
-export interface AvisoCorreo { codigo: 'correo_descartado' | 'correo_repetido' | 'correo_rebotado'; campo: 'EmailOperador' }
+export interface AvisoCorreo { codigo: 'correo_descartado' | 'correo_repetido' | 'correo_rebotado' | 'correo_por_aprobar'; campo: 'EmailOperador' }
 
 const FORMA_CORREO = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/;
 
@@ -48,14 +53,14 @@ export async function aplicarCorreosDeMuestra(
 ): Promise<{ avisos: Map<number, AvisoCorreo>; guardados: number }> {
   const avisos = new Map<number, AvisoCorreo>();
   const crudas = bitacorasCrudas(cuerpo);
-  const pedidos: Array<{ indice: number; numero: string; correo: string }> = [];
+  const pedidos: Array<{ indice: number; numero: string; correo: string; bitacora: string }> = [];
   listas.desgloses.forEach((d, pos) => {
     const indice = listas.indices[pos] ?? pos;
     const cruda = crudas[indice];
     const correo = correoDeMuestra(cruda !== null && typeof cruda === 'object' ? (cruda as Record<string, unknown>).EmailOperador : undefined);
     if (correo === null) return;
     if (correo === false) { avisos.set(indice, { codigo: 'correo_descartado', campo: 'EmailOperador' }); return; }
-    pedidos.push({ indice, numero: d.operador.numeroEmpleado.trim(), correo });
+    pedidos.push({ indice, numero: d.operador.numeroEmpleado.trim(), correo, bitacora: d.bitacora });
   });
   if (pedidos.length === 0) return { avisos, guardados: 0 };
 
@@ -84,7 +89,18 @@ export async function aplicarCorreosDeMuestra(
     }
     if ((op.correo ?? '').trim().toLowerCase() === p.correo || hechos.has(op.id)) continue;
     if (rebotes.has(p.correo)) { avisos.set(p.indice, { codigo: 'correo_rebotado', campo: 'EmailOperador' }); continue; }
-    if (!opciones.simular) await deps.guardar(tenantId, op.id, p.correo);
+    const peticion = { operadorId: op.id, numeroEmpleado: p.numero, correo: p.correo, bitacora: p.bitacora };
+    const yaTiene = (op.correo ?? '').trim() !== '';
+    if (deps.retenerCambio && yaTiene && !(op.rebotado && deps.reemplazarRebotado)) {
+      if (!opciones.simular) await deps.retenerCambio(tenantId, peticion);
+      avisos.set(p.indice, { codigo: 'correo_por_aprobar', campo: 'EmailOperador' });
+      hechos.add(op.id);
+      continue;
+    }
+    if (!opciones.simular) {
+      if (deps.retenerCambio && yaTiene && deps.reemplazarRebotado) await deps.reemplazarRebotado(tenantId, peticion);
+      else await deps.guardar(tenantId, op.id, p.correo);
+    }
     hechos.add(op.id);
     guardados += 1;
   }

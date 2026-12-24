@@ -79,7 +79,9 @@ export function textoMotivo(m: MotivoAtencion, moneda: 'MXN' | 'USD', tx: TAgent
         ? tx(`atn.mot.${base}` as 'atn.mot.op_baja', { numero: m.numeroEmpleado })
         : tx(`atn.mot.${base}_sin` as 'atn.mot.op_baja_sin');
     }
-    case 'correccion_pendiente': return m.cambioElNeto ? tx('atn.mot.correccion_neto') : tx('atn.mot.correccion_pendiente');
+    case 'correccion_pendiente': return m.sinOriginal ? tx('atn.mot.correccion_sin_original') : m.cambioElNeto ? tx('atn.mot.correccion_neto') : tx('atn.mot.correccion_pendiente');
+    case 'cambio_correo': return m.correo ? tx('atn.mot.cambio_correo', { numero: m.numeroEmpleado ?? '—', correo: m.correo }) : tx('atn.mot.cambio_correo_sin', { numero: m.numeroEmpleado ?? '—' });
+    case 'correo_reemplazado': return tx('atn.mot.correo_reemplazado', { numero: m.numeroEmpleado ?? '—', correo: m.correo ?? '—' });
     case 'unidades_mezcladas': return m.unidades.length > 0 ? tx('atn.mot.unidades_mezcladas', { unidades: m.unidades.join(', ') }) : tx('atn.mot.unidades_mezcladas_sin');
     case 'mapeo_invalido': return m.detalle ? tx('atn.mot.mapeo_invalido', { detalle: m.detalle }) : tx('atn.mot.mapeo_invalido_sin');
     default: return tx('atn.mot.otro', { texto: m.texto });
@@ -128,7 +130,7 @@ export const claveObjetivo = (o: ObjetivoUrl): string => (o.tipo === 'liquidacio
 export interface MensajeAtencion { texto: string; tono: 'ok' | 'bad' }
 
 const CODIGOS = [
-  'ok_liberar', 'ok_pendiente', 'ok_descartar', 'r_sin_permiso', 'r_nota_obligatoria', 'r_no_encontrada', 'r_ya_decidida', 'r_no_aplica',
+  'ok_liberar', 'ok_correo', 'r_correo_no_disponible', 'ok_pendiente', 'ok_descartar', 'r_sin_permiso', 'r_nota_obligatoria', 'r_no_encontrada', 'r_ya_decidida', 'r_no_aplica',
   'r_no_disponible', 'r_conflicto', 'r_error', 'r_entrada', 'r_sin_destinatarios', 'r_omitido_por_corte', 'r_reemplazado', 'r_no_liberable',
   'r_no_retenida', 'r_descartada', 'r_cancelada', 'ok_bloque', 'ok_bloque_resto', 'r_bloque_parcial', 'r_nada_que_liberar',
 ] as const;
@@ -283,6 +285,8 @@ export interface PropsDetalleAtencion {
   decidir: (fd: FormData) => Promise<void>;
   /** ¿El rol de la sesión puede decidir? Sin permiso no se pinta ni un botón. */
   puedeDecidir: boolean;
+  /** ¿Puede aprobar un cambio de correo? Solo quien administra (el servidor lo vuelve a comprobar). */
+  puedeAprobarCorreo?: boolean;
   /** Enlace a la ficha del operador (solo si el rol abre /dashboard/operadores). */
   hrefOperador: ((operadorId: string) => string) | null;
   hrefCerrar: string;
@@ -317,6 +321,19 @@ function FormaLiberar({ objetivo, bitacora, decidir, retenida, conNota = false, 
   );
 }
 
+/** Aprobar el correo que propuso el sistema de origen. */
+function FormaAprobarCorreo({ objetivo, correo, decidir, tx }: { objetivo: string; correo: string; decidir: Accion; tx: TAgentes }) {
+  return (
+    <form action={decidir} className="liqp-bloque">
+      <Ocultos objetivo={objetivo} accion="liberar" />
+      <BotonConfirmar
+        etiqueta={tx('atn.acc.aprobar_correo')} titulo={tx('atn.acc.aprobar_correo')} descripcion={tx('atn.acc.aprobar_correo_desc', { correo })}
+        etiquetaConfirmar={tx('atn.acc.aprobar_correo_si')} tono="normal" className="btn btn-p"
+      />
+    </form>
+  );
+}
+
 /** Pendiente exige nota (el navegador y el servidor). */
 function FormaPendiente({ objetivo, decidir, tx }: PropsForma) {
   return (
@@ -329,13 +346,13 @@ function FormaPendiente({ objetivo, decidir, tx }: PropsForma) {
 }
 
 /** Descartar exige motivo y confirmación. */
-function FormaDescartar({ objetivo, bitacora, decidir, tx }: PropsForma) {
+function FormaDescartar({ objetivo, bitacora, decidir, tx, descripcion }: PropsForma & { descripcion?: string }) {
   return (
     <form action={decidir} className="liqp-bloque">
       <Ocultos objetivo={objetivo} accion="descartar" />
       <CampoTextarea id={`atn-nota-des-${objetivo}`} name="nota" etiqueta={tx('atn.acc.motivo')} obligatorio required minLength={3} maxLength={500} rows={2} />
       <BotonConfirmar
-        etiqueta={tx('atn.acc.descartar')} titulo={tx('atn.acc.descartar')} descripcion={tx('atn.acc.descartar_desc', { bitacora })}
+        etiqueta={tx('atn.acc.descartar')} titulo={tx('atn.acc.descartar')} descripcion={descripcion ?? tx('atn.acc.descartar_desc', { bitacora })}
         etiquetaConfirmar={tx('atn.acc.descartar_si')} tono="peligro" className="btn btn-d"
       />
     </form>
@@ -466,6 +483,8 @@ function DetalleLiquidacion({ d, p, tx }: { d: DetalleAtencionLiquidacion; p: Pr
 
 function DetalleExcepcion({ d, p, tx }: { d: DetalleAtencionExcepcion; p: PropsDetalleAtencion; tx: TAgentes }) {
   const final = esEstadoFinal(d.estado) || d.resueltaEn !== null;
+  const reemplazado = d.motivo.tipo === 'correo_reemplazado';
+  const cambioCorreo = d.motivo.tipo === 'cambio_correo' ? d.motivo : null;
   return (
     <>
       <div className="row liqp-det-h">
@@ -476,7 +495,7 @@ function DetalleExcepcion({ d, p, tx }: { d: DetalleAtencionExcepcion; p: PropsD
       <Tarjeta variante="soft">
         <b>{tx('liqp.det.por_que')}</b>
         <p>{textoMotivo(d.motivo, 'MXN', tx)}</p>
-        <p className="sm">{tx('atn.det.explica.excepcion')}</p>
+        <p className="sm">{tx(cambioCorreo ? 'atn.det.explica.cambio_correo' : reemplazado ? 'atn.det.explica.correo_reemplazado' : 'atn.det.explica.excepcion')}</p>
         {d.liquidacionExistenteId && <Link href={p.hrefLiquidacion(d.liquidacionExistenteId)} className="ag-enlace">{tx('atn.det.ver_existente')}</Link>}
         {d.liquidacionExistenteId && d.tipoExcepcion === 'correccion_pendiente' && !final && p.hrefCorregir
           ? <p><Link href={p.hrefCorregir(d.liquidacionExistenteId)} className="ag-enlace">{tx('liqc.comparar')}</Link></p> : null}
@@ -494,7 +513,20 @@ function DetalleExcepcion({ d, p, tx }: { d: DetalleAtencionExcepcion; p: PropsD
         </section>
       )}
       <Historial decisiones={d.decisiones} tx={tx} />
-      {final ? <p className="muted sm">{tx('atn.acc.final')}</p> : p.puedeDecidir ? (
+      {final ? <p className="muted sm">{tx('atn.acc.final')}</p> : reemplazado && p.puedeDecidir ? (
+        <form action={p.decidir} className="liqp-bloque">
+          <Ocultos objetivo={`exc:${d.excepcionId}`} accion="liberar" />
+          <Boton type="submit" variante="primary">{tx('atn.acc.visto')}</Boton>
+        </form>
+      ) : cambioCorreo && p.puedeDecidir ? (
+        <section>
+          <h3 className="liqp-h">{tx('atn.acc.titulo')}</h3>
+          {p.puedeAprobarCorreo && cambioCorreo.correo
+            ? <FormaAprobarCorreo objetivo={`exc:${d.excepcionId}`} correo={cambioCorreo.correo} decidir={p.decidir} tx={tx} /> : <p className="muted sm">{tx('atn.acc.correo_solo_admin')}</p>}
+          <FormaPendiente objetivo={`exc:${d.excepcionId}`} bitacora={d.bitacora} decidir={p.decidir} tx={tx} />
+          {p.puedeAprobarCorreo ? <FormaDescartar objetivo={`exc:${d.excepcionId}`} bitacora={d.bitacora} decidir={p.decidir} tx={tx} descripcion={tx('atn.acc.descartar_correo_desc')} /> : null}
+        </section>
+      ) : p.puedeDecidir ? (
         <>
           <p className="muted sm">{tx('atn.acc.exc_no_libera')}</p>
           <Decisiones objetivo={`exc:${d.excepcionId}`} bitacora={d.bitacora} decidir={p.decidir} tx={tx} liberar="no" />

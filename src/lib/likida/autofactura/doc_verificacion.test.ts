@@ -9,7 +9,7 @@ import { huellaDeGuion, sha256Texto } from './verificacion';
 const manifiesto = JSON.parse(readFileSync(join(process.cwd(), 'src/lib/likida/facturacion/adaptadores/fixtures/manifest.json'), 'utf8'));
 
 describe('docs/operacion/verificacion-portales.md', () => {
-  it('es exactamente el render del estado real (regenerar con npx tsx scripts/generar-doc-verificacion.ts)', () => {
+  it('es exactamente el render del estado real (regenerar con node scripts/correr-ts.mjs scripts/generar-doc-verificacion.ts)', () => {
     const doc = readFileSync(join(process.cwd(), 'docs/operacion/verificacion-portales.md'), 'utf8');
     expect(doc).toBe(renderizarDocVerificacion(GUIONES, REGISTRO_VERIFICACIONES, manifiesto));
   });

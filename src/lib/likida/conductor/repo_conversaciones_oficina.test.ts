@@ -23,8 +23,11 @@ describe('leerEntrantesDelOperador', () => {
   it('los de la línea de otra flota nunca se ven; los de plataforma, solo si el teléfono no es de otra flota', async () => {
     respuestas.wa_evento_pendiente = { data: [evento('a', 'mío', 't1'), evento('b', 'ajeno', 't2'), evento('c', 'plataforma', null)], error: null };
     expect((await leer())?.map((m) => m.id)).toEqual(['a', 'c']);
-    respuestas.operador = { data: [{ id: 'o9' }], error: null };
-    expect((await leer())?.map((m) => m.id)).toEqual(['a']);
+    for (const tabla of ['operador', 'app_user', 'vigia_contacto']) {
+      respuestas[tabla] = { data: [{ id: 'x9' }], error: null };
+      expect((await leer())?.map((m) => m.id), tabla).toEqual(['a']);
+      delete respuestas[tabla];
+    }
   });
   it('un dato de seguridad se marca y su texto no sale del servidor', async () => {
     respuestas.wa_evento_pendiente = { data: [evento('a', 'mi clave de amago es 1234', 't1')], error: null };

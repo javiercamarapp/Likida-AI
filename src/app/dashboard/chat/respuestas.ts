@@ -55,6 +55,8 @@ export interface Respuesta {
   origen?: OrigenRespuesta; hora?: string; pasos?: PasoTraza[]; ms?: number;
   /** El turno falló (red, tiempo, analista): la respuesta ofrece Reintentar. Solo se pone al fallar de verdad. */
   fallo?: boolean;
+  /** Falta el segundo factor: la pantalla donde se teclea. Se pinta como botón en vez de Reintentar. */
+  verificar?: string;
   /** El usuario detuvo la generación. */
   cancelada?: boolean;
   /** Solo superadmin: la acción propuesta, las pantallas fuente, y si el turno viene archivado del historial (sin botón de ejecutar). */

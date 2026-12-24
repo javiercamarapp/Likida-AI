@@ -44,8 +44,10 @@ export type CuadreParaResumen = Pick<
  */
 export const SOLO_CONTRALOR: TipoDiferencia[] = [
   'cfdi_efos', 'cfdi_efos_indeterminado', 'cfdi_cancelado', 'cfdi_no_encontrado',
-  'cfdi_pendiente', 'rfc_receptor', 'complemento_hidrocarburos',
+  'cfdi_pendiente', 'cfdi_por_confirmar', 'rfc_receptor', 'complemento_hidrocarburos',
   'ieps_no_desglosado', 'texto_sospechoso', 'permiso_cre_no_verificable',
+  // Los confirma la oficina; al operador no se le acusa de nada.
+  'litros_no_coinciden',
   // Cómo está titulada la tarjeta lo confirma la oficina; al operador no se le juzga.
   'tarjeta_no_empresa', 'tarjeta_sin_declarar',
   // El operador no puede cambiar retroactivamente cómo pagó una comida ya
@@ -53,6 +55,8 @@ export const SOLO_CONTRALOR: TipoDiferencia[] = [
   // `alimentacion_sin_soporte`, que sí puede resolver adjuntando la foto que
   // le faltó mandar.
   'alimentacion_transporte_sin_tarjeta_credito',
+  // Sus notas traen cuánto combustible lleva TODA la flota en el ejercicio: cifra de la empresa, no de su viaje (F119).
+  'combustible_efectivo_dentro15', 'efectivo_sobre_15',
 ];
 
 // `complemento_no_verificable` NO va en esa lista, y estuvo. Su propia nota le

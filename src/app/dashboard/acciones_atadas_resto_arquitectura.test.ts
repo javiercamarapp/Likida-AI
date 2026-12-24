@@ -52,4 +52,17 @@ describe('MX-002 · TODA server action de /dashboard está atada a la flota pint
       expect(accionesSinGuarda(fuente), `acciones sin guarda en ${rel}`).toEqual([]);
     },
   );
+
+  // F139/F187: `exigirFlotaPintada` ata la flota pero no mira el «ver como» de solo lectura; las demás guardas sí. Quien la use y escriba
+  // tiene que negarse él. `marco/buscar.ts` solo lee.
+  it('quien usa `exigirFlotaPintada` para escribir se niega en «ver como» de solo lectura', () => {
+    const suyas = CON_ACCIONES.filter((a) => a.rel !== 'marco/buscar.ts' && a.fuente.includes('exigirFlotaPintada('));
+    expect(suyas.map((a) => a.rel)).toContain('[id]/page.tsx');
+    for (const a of suyas) {
+      const guardas = a.fuente.match(/exigirFlotaPintada\(/g)!.length;
+      const negativas = (a.fuente.match(/if \(escrituraVedadaEnVerComo\(/g) ?? []).length;
+      const soloLeen = a.rel === '[id]/page.tsx' ? 1 : 0; // buscarOperadores
+      expect(negativas, a.rel).toBe(guardas - soloLeen);
+    }
+  });
 });

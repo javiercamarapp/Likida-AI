@@ -9,7 +9,7 @@ type Op = [string, unknown[]];
 type Resolver = (tabla: string, ops: Op[]) => unknown;
 let resolver: Resolver = () => ({ data: null, error: null });
 const from = vi.fn();
-vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: (t: string) => from(t) }) }));
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ rpc: async () => ({ data: [], error: null }), from: (t: string) => from(t) }) }));
 vi.mock('@/lib/logger', () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('@/lib/likida/bitacora_escritura', () => ({ anotarBitacora: vi.fn(async () => {}) }));
 vi.mock('@/lib/ratelimit', () => ({ rateLimit: async () => true }));

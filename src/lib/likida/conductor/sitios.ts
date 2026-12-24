@@ -1,3 +1,4 @@
+import { celdaCsvSegura } from '@/lib/csv_seguro';
 import { coordenadasValidas, dentroDeMexico } from './geo';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -519,11 +520,8 @@ export function contarTextosSinSitio(
   return lista.slice(0, tope);
 }
 
-const celdaCsv = (t: string): string => {
-  // Un texto que empieza como fórmula no se ejecuta al abrirlo en una hoja de cálculo (la normalización ignora el apóstrofo).
-  const seguro = /^[=+\-@\t\r]/.test(t) ? `'${t}` : t;
-  return /[",\n\r]/.test(seguro) ? `"${seguro.replace(/"/g, '""')}"` : seguro;
-};
+// La normalización, al volver a entrar, ignora el apóstrofo que neutraliza una fórmula.
+const celdaCsv = (t: string): string => celdaCsvSegura(t);
 
 /**
  * El listado como CSV para que el cliente lo complete. Solo trae el texto, el lado y cuántas veces salió: ningún nombre de

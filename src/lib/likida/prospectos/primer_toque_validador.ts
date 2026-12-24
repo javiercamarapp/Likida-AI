@@ -7,6 +7,8 @@
 // del modelo y, si fallan, el texto NO se guarda ni se entrega (fail-closed):
 // el botón del Cerebro sigue con la plantilla determinista.
 
+import { contactosAjenos } from './texto_saliente';
+
 /** Montos en pesos que Likida puede citar: $35 (tabulador), $38 / $31.25 (tramos)
  *  y ~$105 (ciclo manual). Cualquier otro `$` es una cifra inventada. */
 export const CIFRAS_CANONICAS: ReadonlySet<number> = new Set([35, 38, 31.25, 105]);
@@ -22,6 +24,8 @@ const PESOS = /\$|\bpesos\b|\bmxn\b/i;
 export function violacionesPrimerToque(t: PrimerToque): string[] {
   const out: string[] = [];
   for (const [campo, texto] of Object.entries(t) as Array<[keyof PrimerToque, string]>) {
+    // F120: la liga del aviso la agrega el servidor DESPUÉS de esta revisión; una que ya venga en el texto no es de Likida.
+    for (const c of contactosAjenos(texto)) out.push(`${campo}: trae ${c === 'enlace' ? 'un enlace o correo' : 'un teléfono'} ajeno`);
     if (CLIENTES.test(texto)) out.push(`${campo}: habla de «nuestros clientes» (Likida aún no tiene)`);
     for (const m of texto.matchAll(MONTO)) {
       const n = Number((m[1] ?? m[2]).replace(/,/g, '').replace(/\.$/, ''));

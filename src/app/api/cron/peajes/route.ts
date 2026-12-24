@@ -85,7 +85,7 @@ export async function GET(req: Request) {
       logger.error('cron.peajes.sftp_fallo', { error: e instanceof Error ? e.message : String(e) });
     }
     // 2. La cola.
-    const r = await procesarColaPeajes({ limite: 3, venceEn: inicio + 85_000 });
+    const r = await procesarColaPeajes({ limite: 3, venceEn: inicio + 85_000, terminaEn: venceTodo });
     // 3. Los avisos a la oficina que no salieron al procesar.
     let avisos: ResumenAvisos | null = null;
     try { avisos = await reintentarAvisosPeajes(5); } catch (e) {

@@ -31,6 +31,8 @@ const POLITICA: PoliticaGasto[] = [
 
 /** Tope real en bytes, aplicado durante la lectura del stream. */
 const MAX_BODY = 64 * 1024;
+/** Comprobantes por petición: un viaje real trae unas docenas (F130: 64 KB de objetos vacíos eran miles). */
+const MAX_COMPROBANTES = 60;
 
 export async function POST(req: Request) {
   // El lector corta por bytes aunque no exista Content-Length: este endpoint
@@ -57,6 +59,9 @@ export async function POST(req: Request) {
     || (body.comprobantes !== undefined && body.comprobantes !== null && (!Array.isArray(body.comprobantes) || !body.comprobantes.every(esObjeto)))
     || (body.anticipo !== undefined && body.anticipo !== null && (typeof body.anticipo !== 'number' || !Number.isFinite(body.anticipo)))) {
     return NextResponse.json({ error: 'Cuerpo inválido: se esperaba { comprobantes: [...], anticipo: número }.' }, { status: 400 });
+  }
+  if ((body.comprobantes?.length ?? 0) > MAX_COMPROBANTES) {
+    return NextResponse.json({ error: `Acepta hasta ${MAX_COMPROBANTES} comprobantes.` }, { status: 413 });
   }
   const gastos: Gasto[] = (body.comprobantes ?? []).map((c, i) => ({
     id: `g${i}`,

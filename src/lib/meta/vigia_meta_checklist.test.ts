@@ -47,7 +47,7 @@ describe('docs/operacion/vigia-meta-checklist.md', () => {
     expect(script).toMatch(/crear && !\(consultar && confirmado\)/);
     const linea = doc.split('\n').find((l) => l.includes('--crear'));
     expect(linea).toBeDefined();
-    const cmd = /`(npx tsx scripts\/verificar-plantillas-meta\.ts[^`]*--crear[^`]*)`/.exec(linea ?? '')?.[1];
+    const cmd = /`(node scripts\/correr-ts\.mjs scripts\/verificar-plantillas-meta\.ts[^`]*--crear[^`]*)`/.exec(linea ?? '')?.[1];
     expect(cmd).toBeDefined();
     for (const b of ['--consultar', '--crear', '--confirmo-meta-real']) expect(cmd).toContain(b);
     expect(linea).toContain('tres banderas');

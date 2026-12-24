@@ -43,7 +43,8 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "$VERCEL_TOKEN" ] || { echo "::error::Falta VERCEL_TOKEN."; exit 1; }
-          npx --yes "vercel@${VERCEL_CLI_VERSION}" rollback "$URL" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
+          # La CLI toma VERCEL_TOKEN del entorno, igual que en deploy-preview-promote.yml: nada de credenciales en argumentos.
+          npx --yes "vercel@${VERCEL_CLI_VERSION}" rollback "$URL" --scope "$VERCEL_ORG_ID"
       - name: Verificar salud del deployment restaurado
         env:
           URL: ${{ inputs.deployment_url }}
@@ -55,7 +56,7 @@ jobs:
           # reporta como `degraded` con HTTP 503: con `--fail` el rollback
           # exitoso salía en rojo justo en el caso para el que existe. curl
           # sigue reintentando 5xx; lo que decide es el cuerpo, abajo.
-          respuesta=$(curl --silent --show-error --retry 5 --retry-all-errors --max-time 15 -H "x-health-token: ${HEALTH_TOKEN:-}" "$URL/api/health")
+          respuesta=$(curl --silent --show-error --retry 5 --retry-all-errors --max-time 15 -H @- "$URL/api/health" <<<"x-health-token: ${HEALTH_TOKEN:-}")
           # Aceptable: status=ok, o degraded SOLO por migraciones adelante (la base
           # nunca atrás del código) con db ok y crons sin degradar. Cualquier otra
           # cosa (db caída, base atrás, crons vencidos) sigue siendo fallo.

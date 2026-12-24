@@ -5,7 +5,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // `campania.respuesta` con `codigo: 'campania_respuesta'` y sin prospecto: compartía el piso de UNA hora con cualquier respuesta
 // común, así que una BAJA sin verificar no avisaba si esa hora ya había salido otra contestación cualquiera. Ahora la BAJA sin
 // verificar tiene aviso PROPIO (`campania_baja_sin_verificar`), con el prospecto en la huella del piso, y sigue SIN suprimir ni
-// borrar nada. Se prueba con el módulo REAL de alertas (el correo es el doble): lo que se afirma es QUÉ correos salen.
+// borrar nada. F92 (24-dic-2026): tampoco entra al historial del prospecto —eso detenía los seguimientos por un correo que cualquiera
+// puede falsificar—: espera en `correo_respuesta_pendiente` (1060) a que decida una persona. Se prueba con el módulo REAL de alertas (el correo es el doble): lo que se afirma es QUÉ correos salen.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const respuestas = new Map<string, Array<{ data: unknown; error: { message: string } | null }>>();
@@ -18,7 +19,8 @@ function builder(tabla: string) {
   let payload: Record<string, unknown> | undefined;
   const b: Record<string, unknown> = {};
   Object.assign(b, {
-    select: () => b, eq: () => b, ilike: () => b, is: () => b, or: () => b, limit: () => b,
+    select: () => b, eq: () => b, ilike: () => b, is: () => b, or: () => b, limit: () => b, order: () => b, not: () => b, gte: () => b,
+    upsert: (p: Record<string, unknown>) => { inserts.push({ tabla, payload: p }); return b; },
     insert: (p: Record<string, unknown>) => { inserts.push({ tabla, payload: p }); return b; },
     update: (p: Record<string, unknown>) => { op = 'update'; payload = p; return b; },
     delete: () => { op = 'delete'; return b; },
@@ -33,8 +35,8 @@ function builder(tabla: string) {
   return b;
 }
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: (t: string) => builder(t) }) }));
-const suprimir = vi.fn(async (_correo: string, _motivo: string) => {});
-vi.mock('@/lib/likida/agentes/enviador', () => ({ suprimirCorreo: (c: string, m: string) => suprimir(c, m) }));
+const suprimir = vi.fn(async (_correo: string, _motivo: string) => ({ ok: true as const }));
+vi.mock('@/lib/likida/agentes/enviador', () => ({ suprimirCorreoConfirmado: (c: string, m: string) => suprimir(c, m) }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }, redactarTexto: (s: string) => s }));
 vi.mock('@/lib/env', () => ({ appUrl: () => 'https://app.likida.ai' }));
 
@@ -67,7 +69,7 @@ vi.mock('@/lib/ratelimit', () => ({
   },
 }));
 
-const { procesarRespuestaCampana, RESUMEN_BAJA_SIN_VERIFICAR, TOPE_AVISOS_BAJA_SIN_VERIFICAR_HORA } = await import('./respuesta_campana');
+const { procesarRespuestaCampana, TOPE_AVISOS_BAJA_SIN_VERIFICAR_HORA, TOPE_AVISOS_RESPUESTA_HORA } = await import('./respuesta_campana');
 const { alertarOperador, huellaDeDetalle } = await import('@/lib/observability/alerta');
 const { planDeRespuesta } = await import('./respuesta_campana_remitente');
 
@@ -86,16 +88,17 @@ beforeEach(() => {
 });
 
 describe('una BAJA SIN VERIFICAR no suprime ni borra nada, pero se registra y se avisa', () => {
-  it('no suprime, no borra, no anonimiza; deja la respuesta en el historial con texto FIJO y avisa con código propio y el prospecto', async () => {
+  it('no suprime, no borra, no anonimiza ni toca el historial; queda por confirmar y avisa con código propio y el prospecto', async () => {
     prospecto('pr-solo-1');
-    const r = await procesarRespuestaCampana({ from: DE }, { bajaSinVerificar: true });
+    const r = await procesarRespuestaCampana({ from: DE }, { bajaSinVerificar: true, emailId: 'em-1' });
     expect(r).toEqual({ ok: true, resultado: 'baja_sin_verificar' });
 
     expect(suprimir).not.toHaveBeenCalled();
     expect(deletes, 'no se borra ningún dato personal').toEqual([]);
     expect(updates, 'no se anonimiza el prospecto').toEqual([]);
-    // La cadencia del SDR se detiene (es reversible) con una fila de respuesta de texto fijo.
-    expect(inserts).toEqual([{ tabla: 'prospecto_contacto', payload: expect.objectContaining({ prospecto_id: 'pr-solo-1', direccion: 'respuesta', resumen: RESUMEN_BAJA_SIN_VERIFICAR }) }]);
+    expect(inserts, 'una sola fila, en la lista por confirmar; nada en el historial').toEqual([
+      { tabla: 'correo_respuesta_pendiente', payload: { correo: 'persona@empresa.mx', tipo: 'baja', verificacion: 'sin_informacion', email_id: 'em-1' } },
+    ]);
 
     const alertas = llamadasDeAlerta();
     expect(alertas, 'un solo aviso y NO el de respuesta común').toHaveLength(1);
@@ -103,7 +106,7 @@ describe('una BAJA SIN VERIFICAR no suprime ni borra nada, pero se registra y se
     expect(alertas[0].detalle).toMatchObject({ codigo: 'campania_baja_sin_verificar', prospectoId: 'pr-solo-1' });
     expect(String(alertas[0].detalle.error)).toContain('BAJA SIN VERIFICAR');
     expect(String(alertas[0].detalle.error)).toContain('no se suprimió nada');
-    expect(String(alertas[0].detalle.error)).toContain('suprímelo a mano');
+    expect(String(alertas[0].detalle.error)).toContain('Aprobaciones');
     // Texto propio de aviso (no «Falló …») y a la vista del operador.
     expect(enviados).toHaveLength(1);
     expect(enviados[0].asunto).toContain('BAJA SIN VERIFICAR');
@@ -128,19 +131,19 @@ describe('una BAJA SIN VERIFICAR no suprime ni borra nada, pero se registra y se
     expect(deletes).toEqual([]);
   });
 
-  it('sin prospecto que matchee: no suprime, no escribe historial ni avisa (no hay a quién revisar); queda el log', async () => {
+  it('sin prospecto que matchee: no suprime ni avisa, pero la baja queda por confirmar (es de la persona, no de nuestra lista)', async () => {
     respuestas.set('prospecto', [{ data: [], error: null }]);
     respuestas.set('prospecto_correo', [{ data: [], error: null }]);
     const r = await procesarRespuestaCampana({ from: DE }, { bajaSinVerificar: true });
     expect(r).toEqual({ ok: true, resultado: 'baja_sin_verificar' });
     expect(suprimir).not.toHaveBeenCalled();
-    expect(inserts).toEqual([]);
+    expect(inserts).toEqual([{ tabla: 'correo_respuesta_pendiente', payload: expect.objectContaining({ correo: 'persona@empresa.mx', tipo: 'baja' }) }]);
     expect(llamadasDeAlerta()).toEqual([]);
   });
 
-  it('si el historial no se puede escribir devuelve ok:false (503, el proveedor reintenta) y NO avisa todavía', async () => {
+  it('si la baja por confirmar no se puede guardar devuelve ok:false (503, el proveedor reintenta) y NO avisa todavía', async () => {
     prospecto('pr-solo-4');
-    respuestas.set('prospecto_contacto', [{ data: null, error: { message: 'base caída' } }]);
+    respuestas.set('correo_respuesta_pendiente', [{ data: null, error: { message: 'base caída' } }]);
     const r = await procesarRespuestaCampana({ from: DE }, { bajaSinVerificar: true });
     expect(r.ok).toBe(false);
     expect(llamadasDeAlerta()).toEqual([]);
@@ -182,13 +185,13 @@ describe('el piso del aviso es POR PROSPECTO, no el de «una respuesta cualquier
     prospecto('pr-dos-A');
     await procesarRespuestaCampana({ from: DE }, { bajaSinVerificar: true });
     expect(enviados, 'el mismo prospecto, dentro de la hora, no repite el correo').toHaveLength(2);
-    // Pero la respuesta SÍ queda en el historial cada vez.
-    expect(inserts.filter((i) => i.tabla === 'prospecto_contacto')).toHaveLength(3);
+    // Pero la baja SÍ se guarda cada vez (la base deja una fila por dirección).
+    expect(inserts.filter((i) => i.tabla === 'correo_respuesta_pendiente')).toHaveLength(3);
   });
 });
 
 describe('el aviso por prospecto lo dispara un remitente anónimo: tiene tope por hora', () => {
-  it(`pasadas ${TOPE_AVISOS_BAJA_SIN_VERIFICAR_HORA} bajas sin verificar en una hora sale UN aviso agregado y no uno por prospecto; todas quedan en el historial`, async () => {
+  it(`pasadas ${TOPE_AVISOS_BAJA_SIN_VERIFICAR_HORA} bajas sin verificar en una hora sale UN aviso agregado y no uno por prospecto; todas quedan por confirmar`, async () => {
     const n = TOPE_AVISOS_BAJA_SIN_VERIFICAR_HORA;
     for (let i = 0; i < n; i++) {
       prospecto(`pr-tope-${i}`);
@@ -203,7 +206,7 @@ describe('el aviso por prospecto lo dispara un remitente anónimo: tiene tope po
     expect(enviados, 'pasado el tope, UN solo aviso agregado en toda la hora').toHaveLength(n + 1);
     expect(enviados[n].asunto).toContain('Muchas BAJAS SIN VERIFICAR');
     expect(enviados[n].cuerpo).toContain('campania_baja_sin_verificar_tope');
-    expect(inserts.filter((i) => i.tabla === 'prospecto_contacto'), 'ninguna respuesta se pierde del historial').toHaveLength(n + 5);
+    expect(inserts.filter((i) => i.tabla === 'correo_respuesta_pendiente'), 'ninguna baja se pierde').toHaveLength(n + 5);
     expect(suprimir).not.toHaveBeenCalled();
     expect(deletes).toEqual([]);
   });
@@ -230,7 +233,7 @@ describe('el aviso por prospecto lo dispara un remitente anónimo: tiene tope po
     await procesarRespuestaCampana({ from: DE, subject: 'Me interesa' }, { cuerpo: 'llámame' });
     prospecto('pr-no-cuenta-2');
     await procesarRespuestaCampana({ from: DE, subject: 'BAJA' }, { cuerpo: '' });
-    expect(cobros).toEqual([]);
+    expect(cobros.map((c) => c.clave)).toEqual(['campania:respuesta:avisos']);
   });
 });
 
@@ -273,5 +276,57 @@ describe('R3-2: el texto plano ya calculado viaja en las opciones y NO se vuelve
     prospecto('pr-cuerpo-3');
     await procesarRespuestaCampana({ from: DE, subject: 'Re: hola', html: '<p>BAJA</p>' });
     expect(suprimir).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('F92 / F122 — una respuesta común sin verificar no detiene los seguimientos de nadie', () => {
+  it('no entra al historial: queda por confirmar y el aviso lo dice, con su prospecto y sin el asunto', async () => {
+    prospecto('pr-comun-1');
+    const plan = planDeRespuesta({ from: DE, subject: 'texto-del-remitente', text: 'texto-del-remitente' });
+    const r = await procesarRespuestaCampana(plan.evento, plan.opciones);
+    expect(r).toEqual({ ok: true, resultado: 'respuesta_sin_verificar' });
+    expect(inserts).toEqual([{ tabla: 'correo_respuesta_pendiente', payload: expect.objectContaining({ correo: 'persona@empresa.mx', tipo: 'respuesta' }) }]);
+    const [a] = llamadasDeAlerta();
+    expect(a.detalle).toMatchObject({ codigo: 'campania_respuesta_sin_verificar', prospectoId: 'pr-comun-1' });
+    expect(String(a.detalle.error)).toContain('no se detuvieron');
+    expect(JSON.stringify([inserts, llamadasDeAlerta()])).not.toContain('texto-del-remitente');
+  });
+
+  it('de quien no es prospecto no se guarda ni se avisa nada', async () => {
+    const r = await procesarRespuestaCampana({ from: 'x@otro.mx' }, { sinVerificar: true });
+    expect(r).toEqual({ ok: true, resultado: 'respuesta_sin_prospecto' });
+    expect(inserts).toEqual([]);
+    expect(llamadasDeAlerta()).toEqual([]);
+  });
+
+  it('las falsas no tapan el aviso de una comprobada: topes separados y cada uno con su prospecto', async () => {
+    for (let i = 0; i < TOPE_AVISOS_RESPUESTA_HORA + 5; i++) {
+      prospecto(`pr-falsa-${i}`);
+      await procesarRespuestaCampana({ from: DE }, { sinVerificar: true });
+    }
+    const antes = enviados.length;
+    prospecto('pr-buena');
+    const plan = planDeRespuesta({ from: DE, subject: 'Me interesa', text: 'llámame', authentication: { dmarc: 'pass' } });
+    expect(await procesarRespuestaCampana(plan.evento, plan.opciones)).toEqual({ ok: true, resultado: 'respuesta_registrada' });
+    expect(llamadasDeAlerta().at(-1)?.detalle).toMatchObject({ codigo: 'campania_respuesta', prospectoId: 'pr-buena' });
+    expect(enviados).toHaveLength(antes + 1);
+  });
+
+  it('F93: otra respuesta comprobada del mismo prospecto en el día no agrega otra fila al historial; una BAJA sí', async () => {
+    const reciente = () => respuestas.set('prospecto_contacto', [{ data: [{ id: 'c-1' }], error: null }]);
+    prospecto('pr-repite'); reciente();
+    expect(await procesarRespuestaCampana({ from: DE, subject: 'otra vez' }, { cuerpo: '' })).toEqual({ ok: true, resultado: 'respuesta_registrada' });
+    expect(inserts).toEqual([]);
+    prospecto('pr-repite'); reciente();
+    await procesarRespuestaCampana({ from: DE, subject: 'BAJA' }, { cuerpo: '' });
+    expect(inserts).toEqual([{ tabla: 'prospecto_contacto', payload: expect.objectContaining({ resumen: 'Pidió BAJA' }) }]);
+  });
+
+  it('una BAJA comprobada que no se pudo guardar pide reintento: no se afirma que quedó', async () => {
+    suprimir.mockResolvedValueOnce({ ok: false, reintentable: true, motivo: 'base caída' } as never);
+    prospecto('pr-no-guardo');
+    const r = await procesarRespuestaCampana({ from: DE, subject: 'BAJA' }, { cuerpo: '' });
+    expect(r.ok).toBe(false);
+    expect(deletes).toEqual([]);
   });
 });

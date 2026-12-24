@@ -51,7 +51,7 @@ export async function load(url, ctx, siguiente) {
     return { format: 'module', source: 'export default ' + readFileSync(fileURLToPath(url), 'utf8') + ';', shortCircuit: true };
   }
   if (url.startsWith('file:') && /\\.tsx?$/.test(url) && !url.includes('/node_modules/')) {
-    const fuente = ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+    const fuente = ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8'), { fileName: fileURLToPath(url), compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
     return { format: 'module', source: fuente, shortCircuit: true };
   }
   return siguiente(url, ctx);

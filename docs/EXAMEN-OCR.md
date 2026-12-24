@@ -23,11 +23,11 @@ llegue a producción.
 ## Comandos
 
 ```
-npx tsx scripts/evals/correr-ocr.ts --check            # deriva, sin red (CI lo corre vía vitest: ocr-dorado.test.ts)
-npx tsx scripts/evals/correr-ocr.ts                    # doble realista + informe
-npx tsx scripts/evals/correr-ocr.ts --sabotaje         # debe salir en FALLO
-npx tsx scripts/evals/correr-ocr.ts --congelar-doble   # re-congela el doble tras cambiar prompt/modelo/esquema/corpus
-npx tsx scripts/evals/correr-ocr.ts --real --max-usd N # APAGADA hasta que el dueño fije el tope (D25)
+node scripts/correr-ts.mjs scripts/evals/correr-ocr.ts --check            # deriva, sin red (CI lo corre vía vitest: ocr-dorado.test.ts)
+node scripts/correr-ts.mjs scripts/evals/correr-ocr.ts                    # doble realista + informe
+node scripts/correr-ts.mjs scripts/evals/correr-ocr.ts --sabotaje         # debe salir en FALLO
+node scripts/correr-ts.mjs scripts/evals/correr-ocr.ts --congelar-doble   # re-congela el doble tras cambiar prompt/modelo/esquema/corpus
+node scripts/correr-ts.mjs scripts/evals/correr-ocr.ts --real --max-usd N # APAGADA hasta que el dueño fije el tope (D25)
 ```
 
 ## Encender la corrida real (decisión del dueño, D25)

@@ -9,6 +9,8 @@ import { AvisoResultado, type ResultadoUI } from '@/app/admin/ui/aviso-resultado
 import { BotonConfirmar } from '@/app/admin/ui/confirmar';
 // SOLO TIPOS de `lib`: el catálogo de roles viaja como prop desde la página, para no atar este bundle al árbol de `invitar.ts`.
 import type { OpcionRol } from '@/lib/auth/invitar';
+import type { IntegracionViva } from '@/lib/auth/revocacion';
+import { fechaHoraMx } from '@/lib/formato';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
 
@@ -30,7 +32,8 @@ export interface PersonaEquipo {
   /** Solo en la consola: de qué flota es (o «Likida»). */
   pertenece?: string;
   telefono?: string | null;
-  estado: 'activa' | 'baja' | 'sin_acceso';
+  /** `pendiente`: invitación que nadie ha usado; su `id` es el de la invitación, no el de una cuenta. */
+  estado: 'activa' | 'baja' | 'sin_acceso' | 'pendiente';
   /** Fecha de la baja, ya con formato. */
   bajaDesde?: string | null;
   /** `null` = no se pudo leer (la pantalla dice «sin dato»). `ultimo: null` = medido: nunca ha entrado. */
@@ -51,6 +54,8 @@ export interface AccionesEquipo {
   cerrarSesiones: AccionEquipo;
   darDeBajaLikida?: AccionEquipo;
   reactivarLikida?: AccionEquipo;
+  reenviarInvitacion?: AccionEquipo;
+  cancelarInvitacion?: AccionEquipo;
 }
 
 type T = ReturnType<typeof useT<'resto'>>['t'];
@@ -66,6 +71,7 @@ function BotonEnviar({ children, variante = 's', form }: { children: ReactNode; 
 
 function EstadoPersona({ p, t }: { p: PersonaEquipo; t: T }) {
   if (p.estado === 'baja') return <Insignia tono="gris">{t('cta.eq.baja')}</Insignia>;
+  if (p.estado === 'pendiente') return <Insignia tono="alerta">{t('cta.eq.inv_pendiente')}</Insignia>;
   if (p.estado === 'sin_acceso') return <Insignia tono="critico">{t('cta.eq.sin_cuenta')}</Insignia>;
   return <Insignia tono="ok">{t('cta.eq.activa')}</Insignia>;
 }
@@ -165,7 +171,9 @@ export function Equipo({ titulo, sub, personas, acciones, puedeAdministrar, role
         <Invitar abierto={invitando} alCerrar={() => setInvitando(false)} accion={acciones.invitar} roles={rolesInvitar} t={t}
           flotas={conFlota ? flotas : undefined} flotaElegida={flotaElegida} />
       ) : null}
-      {persona ? (
+      {persona && persona.estado === 'pendiente' ? (
+        <FichaInvitacion key={persona.id} p={persona} t={t} alCerrar={() => setFicha(null)} acciones={acciones} administra={puedeAdministrar} />
+      ) : persona ? (
         // La llave remonta la ficha al cambiar de persona: así ningún aviso de una cuenta aparece en la de otra.
         <Ficha key={persona.id} p={persona} t={t} alCerrar={() => setFicha(null)} acciones={acciones} roles={roles} administra={puedeAdministrar} />
       ) : null}
@@ -230,6 +238,71 @@ function Invitar({ abierto, alCerrar, accion, roles, flotas, flotaElegida, t }: 
         <AvisoResultado estado={estado} compacto />
       </form>
     </Modal>
+  );
+}
+
+/** Las integraciones que la acción devolvió pendientes de decisión (`integracionesPorDecidir`); `null` si no hay nada que decidir. */
+function porDecidir(estado: ResultadoUI): IntegracionViva[] | null {
+  const l = (estado as { integraciones?: IntegracionViva[] } | null | undefined)?.integraciones;
+  return Array.isArray(l) && l.length > 0 ? l : null;
+}
+
+/** La decisión explícita sobre lo que está en uso: nada viene marcado, y la confirmación manda qué lista se vio. */
+export function DecidirIntegraciones({ lista, accion, campos, etiqueta, pendiente, t }: {
+  lista: IntegracionViva[]; accion: (fd: FormData) => void; campos: ReactNode; etiqueta: string; pendiente: boolean; t: T;
+}) {
+  const nombre = (i: IntegracionViva) => (i.tipo === 'llave' ? t('cta.eq.int_llave', { nombre: i.nombre ?? '' }) : i.tipo === 'gps' ? t('cta.eq.int_gps') : t('cta.eq.int_buzon'));
+  return (
+    <form action={accion} className="mt" aria-label={t('cta.eq.int_titulo')}>
+      {campos}
+      <b>{t('cta.eq.int_titulo')}</b>
+      <p className="muted sm">{t('cta.eq.int_nota')}</p>
+      <div className="lista">
+        {lista.map((i) => (
+          <label className="li" key={i.id}>
+            <input type="hidden" name="integracion_vista" value={i.id} />
+            <input type="checkbox" name="integracion_cortar" value={i.id} />
+            <span className="sp">
+              <span className="li-t">{nombre(i)}</span>
+              <span className="li-s"> {i.flota ? `${i.flota} · ` : ''}{i.ultimoUsoEn ? t('cta.eq.int_uso', { fecha: fechaHoraMx(i.ultimoUsoEn) }) : t('cta.eq.int_sin_uso')}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <Boton type="submit" variante="p" disabled={pendiente} aria-busy={pendiente || undefined}>{etiqueta}</Boton>
+    </form>
+  );
+}
+
+/** La ficha de una invitación pendiente. No dice si detrás hay cuenta: esta pantalla tampoco lo sabe. */
+function FichaInvitacion({ p, t, alCerrar, acciones, administra }: {
+  p: PersonaEquipo; t: T; alCerrar: () => void; acciones: AccionesEquipo; administra: boolean;
+}) {
+  const nada: AccionEquipo = async () => null;
+  const [eReenvio, reenviar, pReenvio] = useAccion(acciones.reenviarInvitacion ?? nada);
+  const [eCancelar, cancelar, pCancelar] = useAccion(acciones.cancelarInvitacion ?? nada);
+  const oculto = <input type="hidden" name="id" value={p.id} />;
+  const quien = p.nombre ?? p.email;
+  return (
+    <Cajon abierto alCerrar={alCerrar} titulo={quien} pie={administra ? (
+      <>
+        <form action={cancelar}>{oculto}
+          <BotonConfirmar etiqueta={t('cta.eq.inv_cancelar')} deshabilitado={pCancelar} tono="peligro" className="btn btn-s" titulo={t('cta.eq.inv_cancelar_titulo', { quien })}
+            descripcion={t('cta.eq.inv_cancelar_desc')} etiquetaConfirmar={t('cta.eq.inv_cancelar_si')} />
+        </form>
+        <form action={reenviar}>{oculto}
+          <Boton type="submit" variante="p" disabled={pReenvio} aria-busy={pReenvio || undefined}>{t('cta.eq.inv_reenviar')}</Boton>
+        </form>
+      </>
+    ) : undefined}>
+      <dl className="kv">
+        <dt>{t('cta.correo')}</dt><dd>{p.email}</dd>
+        <dt>{t('cta.eq.rol')}</dt><dd>{p.rolNombre}</dd>
+        <dt>{t('cta.eq.estado')}</dt><dd><EstadoPersona p={p} t={t} /></dd>
+      </dl>
+      <p className="muted sm mt">{t('cta.eq.inv_nota')}</p>
+      {[eReenvio, eCancelar].map((e, i) => <AvisoResultado key={i} estado={e} compacto />)}
+    </Cajon>
   );
 }
 
@@ -300,6 +373,13 @@ function Ficha({ p, t, alCerrar, acciones, roles, administra }: {
               descripcion={t('cta.eq.sesiones_desc')} etiquetaConfirmar={t('cta.eq.sesiones_si')} />
           </form>
         </div>
+      ) : null}
+      {activa && !bloqueo && porDecidir(eBaja) ? (
+        <DecidirIntegraciones lista={porDecidir(eBaja)!} accion={baja} campos={oculto} etiqueta={t('cta.eq.int_baja')} pendiente={pBaja} t={t} />
+      ) : null}
+      {activa && !bloqueo && rol !== p.rol && porDecidir(eRol) ? (
+        <DecidirIntegraciones lista={porDecidir(eRol)!} accion={cambiar} campos={<>{oculto}<input type="hidden" name="rol" value={rol} /></>}
+          etiqueta={t('cta.eq.int_rol')} pendiente={pRol} t={t} />
       ) : null}
       {[eRol, eBaja, eAlta, eAcceso, eSesiones].map((e, i) => <AvisoResultado key={i} estado={e} compacto />)}
     </Cajon>

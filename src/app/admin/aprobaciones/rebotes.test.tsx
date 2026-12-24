@@ -73,4 +73,22 @@ describe('RebotesYBajas — lo que el operador tenía que poder ver y no veía',
     expect(html).toContain('suprimir es para siempre');
     expect(html).not.toContain('Reactivar');
   });
+
+  it('1060: las respuestas sin comprobar se ven con su decisión; una BAJA no se «confirma como real», se da de baja', () => {
+    const r = { id: 'r-1', correo: 'persona@empresa.mx', tipo: 'baja' as const, verificacion: 'sin_informacion' as const, recibidaEn: '2026-12-24T18:00:00Z' };
+    const baja = renderToStaticMarkup(<RebotesYBajas rebotes={[]} suprimidos={[]} porConfirmar={[r]} />);
+    expect(baja).toContain('persona@empresa.mx');
+    expect(baja).toContain('Pide la baja');
+    expect(baja).toContain('Dar de baja');
+    expect(baja).toContain('Descartar');
+    expect(baja).not.toContain('Es real');
+    expect(renderToStaticMarkup(<RebotesYBajas rebotes={[]} suprimidos={[]} porConfirmar={[{ ...r, tipo: 'respuesta' }]} />)).toContain('Es real');
+    expect(renderToStaticMarkup(<RebotesYBajas rebotes={[]} suprimidos={[]} porConfirmar={[{ ...r, tipo: 'ilegible' }]} />)).toContain('No se pudo leer');
+  });
+
+  it('1060: si no se pudieron leer se dice; no se pinta como «ninguna»', () => {
+    const html = renderToStaticMarkup(<RebotesYBajas rebotes={[]} suprimidos={[]} porConfirmar={null} />);
+    expect(html).toContain('No se pudieron leer las respuestas por confirmar');
+    expect(html).not.toContain('Ninguna respuesta por confirmar');
+  });
 });

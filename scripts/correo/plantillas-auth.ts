@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // GENERA LAS PLANTILLAS DE AUTH — dos salidas del MISMO redactor.
 //
-//   npx vite-node scripts/correo/plantillas-auth.ts
+//   node scripts/correr-ts.mjs scripts/correo/plantillas-auth.ts
 //
 //  1. `docs/correo-auth/*.html` — para pegar en Supabase → Authentication →
 //     Emails. Es la RED por si el Send Email Hook está apagado: mientras el

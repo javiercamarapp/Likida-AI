@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { publico as ES } from '@/lib/i18n/es/publico';
+import { publico as EN } from '@/lib/i18n/en/publico';
 import {
-  perfilDeDestino, requiereConfirmacionReforzada, confirmacionValida, evaluarConsentimiento,
+  perfilDeDestino, requiereConfirmacionReforzada, confirmacionValida, FRASES_LOOPBACK, evaluarConsentimiento,
 } from './consentimiento';
 
 describe('perfilDeDestino', () => {
@@ -8,8 +10,9 @@ describe('perfilDeDestino', () => {
     expect(perfilDeDestino('https://claude.ai/api/mcp/auth_callback')).toMatchObject({ host: 'claude.ai', conocido: true, loopback: false });
     expect(perfilDeDestino('https://chatgpt.com/connector_platform_oauth_redirect')).toMatchObject({ host: 'chatgpt.com', conocido: true });
   });
-  it('loopback es conocido y se marca como tu propia máquina', () => {
-    expect(perfilDeDestino('http://localhost:53124/callback')).toMatchObject({ hostname: 'localhost', host: 'localhost:53124', conocido: true, loopback: true });
+  // F142: antes esta prueba afirmaba `conocido: true`; el loopback no identifica al programa que lo pide.
+  it('loopback NO es un destino conocido y se marca como la propia máquina', () => {
+    expect(perfilDeDestino('http://localhost:53124/callback')).toMatchObject({ hostname: 'localhost', host: 'localhost:53124', conocido: false, loopback: true });
   });
   it('un host desconocido NO es conocido y el host se muestra completo', () => {
     expect(perfilDeDestino('https://atacante.tld/cb')).toMatchObject({ host: 'atacante.tld', conocido: false });
@@ -58,11 +61,19 @@ describe('confirmación reforzada (alcance de dinero)', () => {
     expect(confirmacionValida(u, null)).toBe(false);
     expect(confirmacionValida(u, undefined)).toBe(false);
   });
-  it('en loopback vale el nombre de host sin puerto o con él', () => {
-    const u = 'http://localhost:53124/cb';
-    expect(confirmacionValida(u, 'localhost')).toBe(true);
-    expect(confirmacionValida(u, 'localhost:53124')).toBe(true);
-    expect(confirmacionValida(u, 'localhost:1')).toBe(false);
+  // F142: antes bastaba teclear «localhost», que no dice nada de quién pide el acceso.
+  it('en loopback se exige afirmar que la persona inició la conexión; el nombre de host ya no basta', () => {
+    for (const u of ['http://localhost:53124/cb', 'http://127.0.0.1/cb']) {
+      for (const mal of ['localhost', 'localhost:53124', '127.0.0.1', 'conexión', '']) expect(confirmacionValida(u, mal), mal).toBe(false);
+      for (const bien of [FRASES_LOOPBACK.es, FRASES_LOOPBACK.en, ' Yo  inicie esta conexion. ', 'I started this connection']) expect(confirmacionValida(u, bien), bien).toBe(true);
+    }
+    // Y la frase no sirve para un destino que no es loopback.
+    expect(confirmacionValida('https://claude.ai/api/mcp/auth_callback', FRASES_LOOPBACK.es)).toBe(false);
+  });
+
+  it('la pantalla pide en cada idioma exactamente la frase que se acepta', () => {
+    expect(ES['mcp.consent.reforzada_loopback']).toContain(FRASES_LOOPBACK.es);
+    expect(EN['mcp.consent.reforzada_loopback'].toLowerCase()).toContain(FRASES_LOOPBACK.en);
   });
 });
 

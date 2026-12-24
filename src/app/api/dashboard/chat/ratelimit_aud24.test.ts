@@ -22,7 +22,7 @@ let permitidos = 2;
 const rateLimit = vi.fn(async () => permitidos-- > 0);
 
 vi.mock('@/lib/auth/session', () => ({
-  getSessionTenant: vi.fn(async () => ({ userId: 'u-77', tenantId: 't1', rol: 'flota_admin', nombre: 'Ana' })),
+  getSessionTenant: vi.fn(async () => ({ userId: 'u-77', factorInscrito: false, tenantId: 't1', rol: 'flota_admin', nombre: 'Ana' })),
 }));
 vi.mock('./tenant', () => ({ tenantEfectivoChat: vi.fn(async () => ({ tenantId: 't1', nombreFlota: 'Flota' })) }));
 vi.mock('./tope', () => ({ topeDiaUsd: () => 1, gastoChatHoyUsd: vi.fn(async () => 0) }));

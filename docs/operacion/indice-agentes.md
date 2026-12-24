@@ -47,4 +47,4 @@ migración; correr antes la cadena contra una copia del estado actual de producc
 ## Plantillas de WhatsApp
 
 La lista consolidada de las que hay que someter a Meta, con agente, llamador, variables y botones, se **genera desde el catálogo**: `docs/operacion/plantillas-meta.md`
-(regenerar con `npx tsx scripts/generar-doc-plantillas.ts`; una prueba falla si el doc difiere del catálogo). Verificar el estado contra Meta: `npx tsx scripts/verificar-plantillas-meta.ts`.
+(regenerar con `node scripts/correr-ts.mjs scripts/generar-doc-plantillas.ts`; una prueba falla si el doc difiere del catálogo). Verificar el estado contra Meta: `node scripts/correr-ts.mjs scripts/verificar-plantillas-meta.ts`.

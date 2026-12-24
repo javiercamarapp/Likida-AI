@@ -45,6 +45,12 @@ describe('Cerebro: filtros', () => {
     expect(ids(filtrarProspectos(cartera, con({ soloMensajeIA: true }), AHORA))).toEqual(['a']);
   });
 
+  it('1061: «por revisar o confirmar» deja solo lo que espera a una persona', () => {
+    const con1061 = [p('x', { pendiente: 'revisar' }), p('y', { pendiente: 'cita' }), p('z')];
+    expect(ids(filtrarProspectos(con1061, con({ soloPendientes: true }), AHORA))).toEqual(['x', 'y']);
+    expect(contarFiltrosActivos(con({ soloPendientes: true }))).toBe(1);
+  });
+
   it('giro, etapa, fuente, tamaño (incluido «sin dato») y datos completos', () => {
     expect(ids(filtrarProspectos(cartera, con({ giros: new Set(['logistica']) }), AHORA))).toEqual(['b']);
     expect(ids(filtrarProspectos(cartera, con({ etapas: new Set(['demo']) }), AHORA))).toEqual(['b']);

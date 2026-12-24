@@ -35,7 +35,7 @@ const MAX_TEXTO_FILTRO = 200;
 const LLAVES_FILTRO = new Set([
   'giros', 'etapas', 'fuentes', 'tamanos', 'minUrgencia', 'soloTel', 'soloDecisor',
   'orden', 'minCompletitud', 'minSimilitud', 'minNecesidad', 'sinToqueDias',
-  'soloMensajeIA', 'soloVacante', 'radioKm', 'busqueda',
+  'soloMensajeIA', 'soloVacante', 'soloPendientes', 'radioKm', 'busqueda',
   // Los filtros rápidos de la barra del Cerebro (Fase 4e): estado y vendedor también recortan lo que se exporta.
   'entidad', 'vendedor',
 ]);

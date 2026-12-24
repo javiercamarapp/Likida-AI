@@ -15,6 +15,7 @@ import { rateLimit } from '@/lib/ratelimit';
 import { getSessionTenant } from '@/lib/auth/session';
 import { rechazoMfaSuperadminApi } from '@/lib/auth/api-superadmin';
 import { puedeVerArea } from '@/lib/auth/visibilidad';
+import { LibroRechazado } from '@/lib/archivos/libro_seguro';
 import { leerArchivoUniversal, ArchivoNoSoportado, ArchivoDemasiadoGrande } from '@/lib/likida/intake/archivo';
 import { logger } from '@/lib/logger';
 import { vieneDeNuestroSitio } from '@/lib/auth/csrf';
@@ -88,6 +89,7 @@ export async function POST(req: NextRequest) {
         error: (await T()).t('dash.archivo.extension', { extension: err.extension }),
       }, { status: 415 });
     }
+    if (err instanceof LibroRechazado) return NextResponse.json({ error: err.message }, { status: 422 });
     logger.error('archivo.fallo', { err: err instanceof Error ? err.message : String(err) });
     return NextResponse.json({ error: (await T()).t('dash.archivo.ilegible') }, { status: 502 });
   }

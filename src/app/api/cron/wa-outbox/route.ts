@@ -175,7 +175,7 @@ export async function GET(req: Request) {
       // F20: la pausa/cancelación del plan frena la salida. Pausa/cancelación = terminal (no sale nunca, ni al reanudar:
       // instrucciones caducas). No leer el plan = reintentable con backoff. En ambos casos no se llama a Meta ni se alerta por fila.
       if (typeof destino === 'string') {
-        const v = await veredictoSalidasHaciaTelefono(destino);
+        const v = await veredictoSalidasHaciaTelefono(destino, s.tenantId);
         if (!v.salen) {
           frenadas++;
           await finalizarSalidaWhatsApp(s, undefined, `${v.estado === 'ilegible' ? 'retryable' : 'terminal'}:plan_${v.estado}`);

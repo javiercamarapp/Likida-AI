@@ -62,8 +62,8 @@ export interface MarcasConversacion {
   cierreSinComprobantes?: boolean;
 }
 
-import { variantesTelefono } from './telefono_variantes';
-export { variantesTelefono };
+import { variantesTelefono, variantesRemitente } from './telefono_variantes';
+export { variantesTelefono, variantesRemitente };
 
 
 /** Resuelve el operador (y su flota) por número de WhatsApp. */
@@ -71,7 +71,7 @@ export async function resolveOperador(telefono: string): Promise<ResolvedOperado
   const { data, error } = await acotada(supabaseAdmin()
     .from('operador')
     .select('id, tenant_id, nombre, telefono')
-    .in('telefono', variantesTelefono(telefono))
+    .in('telefono', variantesRemitente(telefono))
     .eq('activo', true)
     // DOS, no una. `.limit(1)` recortaba ANTES de que `maybeSingle()` mirara, así
     // que ante dos filas no fallaba: devolvía una arbitraria —sin `order by`— y
@@ -1196,7 +1196,7 @@ export async function buscarTenantPorTelefono(telefono: string): Promise<string 
   const { data, error } = await acotada(supabaseAdmin()
     .from('operador')
     .select('tenant_id')
-    .in('telefono', variantesTelefono(telefono))
+    .in('telefono', variantesRemitente(telefono))
     .limit(2), 'buscarTenantPorTelefono');
   if (error) throw new Error(`buscarTenantPorTelefono: ${error.message}`);
   const filas = data ?? [];
@@ -1220,7 +1220,7 @@ export async function buscarOperadorPorTelefono(telefono: string): Promise<{ ten
   const { data, error } = await acotada(supabaseAdmin()
     .from('operador')
     .select('id, tenant_id')
-    .in('telefono', variantesTelefono(telefono))
+    .in('telefono', variantesRemitente(telefono))
     .limit(2), 'buscarOperadorPorTelefono');
   if (error) throw new Error(`buscarOperadorPorTelefono: ${error.message}`);
   const filas = data ?? [];

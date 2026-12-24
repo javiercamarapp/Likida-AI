@@ -173,8 +173,13 @@ describe('toCsv — inyección de fórmulas CSV (CWE-1236)', () => {
     for (const payload of ['+1+1', '-2+3', '@SUM(A1:A9)', '\tcmd', '\rcmd']) {
       const csv = toCsv([{ nota: payload }]);
       const celda = csv.trimEnd().split('\n')[1];
-      expect(celda.startsWith("'")).toBe(true);
+      // El retorno de carro además va entre comillas: suelto, Excel lo toma como fin de renglón.
+      expect(celda.startsWith(payload === '\rcmd' ? `"'` : "'")).toBe(true);
     }
+  });
+
+  it('un retorno de carro EN MEDIO de la celda no abre un renglón nuevo: va entre comillas', () => {
+    expect(toCsv([{ concepto: 'Flete\r=1+1', total: -5 }])).toContain('"Flete\r=1+1",-5');
   });
 
   it('un NÚMERO negativo legítimo (nota de crédito) NO se toca — sigue siendo número, no texto protegido', () => {

@@ -167,6 +167,7 @@ export default async function PaginaOperadores({
     operadorId: o.operadorId,
     nombre: o.nombre,
     telefono: o.telefono,
+    telefonoPorConfirmar: o.telefonoPorConfirmar ?? null,
     numeroEmpleado: o.numeroEmpleado,
     activo: o.activo,
     viajes: o.viajes,
@@ -244,7 +245,7 @@ export default async function PaginaOperadores({
       // `actualizarOperador` es la que manda (misma función que prueba
       // `administracion.test.ts`); anota la bitácora con el actor, y la baja y
       // la reactivación con su propio nombre.
-      await actualizarOperador(s.tenantId, operadorId, {
+      const r = await actualizarOperador(s.tenantId, operadorId, {
         nombre: String(fd.get('nombre') ?? ''),
         telefono: String(fd.get('telefono') ?? ''),
         numeroEmpleado: String(fd.get('numeroEmpleado') ?? ''),
@@ -254,7 +255,7 @@ export default async function PaginaOperadores({
         rfc: String(fd.get('rfc') ?? ''),
         ...(activo !== undefined ? { activo } : {}),
         ...(terminalId !== undefined ? { terminalId } : {}),
-      }, { id: s.userId });
+      }, { id: s.userId, rol: s.rol });
 
       revalidatePath(RUTA);
       // El mensaje DICE lo que pasó. "Datos actualizados" sobre una baja
@@ -264,6 +265,7 @@ export default async function PaginaOperadores({
         ok: true,
         mensaje: activo === false
           ? t('op.a.baja')
+          : r?.telefonoPorConfirmar ? t('op.a.telefono.pendiente')
           : activo === true ? t('op.a.reactivado')
             : ta2('opr.actualizado'),
       };

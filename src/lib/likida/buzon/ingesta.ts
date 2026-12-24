@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { logger } from '@/lib/logger';
 import { parseRepXml, ingerirRep } from '../intake/rep';
-import { guardarFacturaProveedor, estadoSatDeCfdi } from '../proveedores';
-import { leerZipSeguro, pareceZip } from './zip_seguro';
+import { cfdiIngresable, guardarFacturaProveedor, estadoSatDeCfdi } from '../proveedores';
+import { leerZipSeguro, pareceZip, presupuestoZipDeCorreo } from './zip_seguro';
 import { leerCfdiSeguro } from './xml_seguro';
 import {
-  leerPdfFactura, esPdf, uuidsEnTexto, extraerDeTexto, candidatosDeTotal, requiereRevision, MAX_PDF_BYTES, type PuertosPdf,
+  leerPdfFactura, esPdf, uuidsEnTexto, extraerDeTexto, candidatosDeTotal, requiereRevision, type PuertosPdf,
 } from './pdf_factura';
 import { aBuffer } from './bytes';
 import * as repoBuzon from './repo';
@@ -130,14 +130,20 @@ export async function procesarCorreoBuzon(
 
   // ── 1. Abrir: zips a sus hojas, con límites; lo demás tal cual ──────────────
   const hojas: Hoja[] = [];
+  // UN presupuesto para todos los zip del correo: por separado, cada uno podría descomprimir su máximo.
+  const presupuesto = presupuestoZipDeCorreo();
   for (const adj of adjuntos) {
     const sha = sha256(adj.bytes);
     const tipo = tipoDe(adj.bytes);
     try {
       if (tipo !== 'zip') { hojas.push({ nombre: adj.nombre, zipOrigen: null, bytes: adj.bytes }); continue; }
-      const z = leerZipSeguro(adj.bytes);
+      const z = leerZipSeguro(adj.bytes, {}, presupuesto);
       if (z.rechazado) {
-        await anotar({ nombre: adj.nombre, bytes: adj.bytes, sha }, 'zip', 'rechazada', { motivo: `zip rechazado por seguridad: ${z.rechazado}` });
+        await anotar({ nombre: adj.nombre, bytes: adj.bytes, sha }, 'zip', 'rechazada', {
+          motivo: z.rechazado === 'presupuesto_del_correo'
+            ? 'el correo trae más archivos comprimidos de los que se pueden abrir de una vez: reenvíalo en otro correo'
+            : `zip rechazado por seguridad: ${z.rechazado}`,
+        });
         continue;
       }
       const omitidas = z.omitidas.filter((o) => o.motivo !== 'tipo_ignorado');
@@ -158,20 +164,31 @@ export async function procesarCorreoBuzon(
   // Tope y dedup por contenido dentro del correo.
   const vistos = new Set<string>();
   const unicas: Array<Hoja & { sha: string; tipo: TipoRecepcion }> = [];
+  const sobrantes: Array<Hoja & { sha: string }> = [];
   for (const h of hojas) {
-    if (unicas.length >= MAX_HOJAS_POR_CORREO) {
-      logger.warn('buzon.correo_con_demasiadas_hojas', { emailId, tenantId, tope: MAX_HOJAS_POR_CORREO });
-      break;
-    }
     const sha = sha256(h.bytes);
     if (vistos.has(sha)) continue;
     vistos.add(sha);
+    if (unicas.length >= MAX_HOJAS_POR_CORREO) { sobrantes.push({ ...h, sha }); continue; }
     unicas.push({ ...h, sha, tipo: tipoDe(h.bytes) });
+  }
+
+  if (sobrantes.length > 0) {
+    // Lo que pasa del tope no se lee, y se dice: sin rastro, esas facturas se darían por recibidas.
+    logger.warn('buzon.correo_con_demasiadas_hojas', { emailId, tenantId, tope: MAX_HOJAS_POR_CORREO, sobrantes: sobrantes.length });
+    const h = sobrantes[0];
+    try {
+      await anotar(h, tipoDe(h.bytes), 'rechazada', {
+        motivo: `el correo trae más de ${MAX_HOJAS_POR_CORREO} archivos: ${sobrantes.length} no se leyeron, desde este; reenvíalos en otro correo`,
+      });
+    } catch (e) { caida(h.nombre, e); }
   }
 
   // CFDI de este correo, para emparejar PDFs: uuid → factura y nombre sin extensión → uuid.
   const delCorreo = new Map<string, { facturaId: string | null }>();
   const porNombre = new Map<string, string>();
+  /** Facturas cuyo XML entró con ESTE correo. Un XML repetido no cuenta: quien lo reenvía puede traerlo con otro PDF. */
+  const xmlPropios = new Set<string>();
 
   // ── 2. Los XML primero ─────────────────────────────────────────────────────
   for (const h of unicas.filter((x) => x.tipo === 'xml')) {
@@ -182,6 +199,7 @@ export async function procesarCorreoBuzon(
           // A39-S30-01: es ESTE mismo correo reintentado (otro archivo suyo se quedó sin tiempo). La fila ya está bien: no se
           // re-registra (el upsert la degradaría a `duplicada`) ni se vuelve a leer; solo se reconoce para emparejar PDFs.
           contar(h.nombre, 'duplicada', { motivo: 'ya registrado en un intento anterior de este correo', cfdiUuid: previa.cfdiUuid });
+          if (previa.cfdiUuid && previa.estado === 'procesada') xmlPropios.add(previa.cfdiUuid);
           if (previa.cfdiUuid) { delCorreo.set(previa.cfdiUuid, { facturaId: previa.facturaId }); porNombre.set(sinExtension(h.nombre), previa.cfdiUuid); }
           continue;
         }
@@ -201,10 +219,11 @@ export async function procesarCorreoBuzon(
       if (cfdi.tipoComprobante === 'P') {
         const rep = deps.parseRep(texto);
         if (!rep) { await anotar(h, 'xml', 'ignorada', { motivo: 'REP ilegible' }); continue; }
-        const r = await deps.ingerirRep(tenantId, rep, texto, ctx.finPresupuesto);
+        const r = await deps.ingerirRep(tenantId, rep, texto, 'correo', ctx.finPresupuesto);
         // Pendientes = el reloj cortó a media lista: el correo se reintenta y retoma (ingerir es idempotente).
-        if (r.pendientes > 0) { resumen.caidas++; continue; }
-        await anotar(h, 'xml', 'procesada', { motivo: 'REP registrado', cfdiUuid: rep.uuid ?? null });
+        // Lo mismo si el SAT no contestó: sin confirmarlo no puede marcar nada como pagado.
+        if (r.pendientes > 0 || r.aviso === 'sat_pendiente') { resumen.caidas++; continue; }
+        await anotar(h, 'xml', 'procesada', { motivo: r.aviso ? `REP registrado sin marcar pagos (${r.aviso})` : 'REP registrado', cfdiUuid: rep.uuid ?? null });
         continue;
       }
 
@@ -214,13 +233,19 @@ export async function procesarCorreoBuzon(
       const uuid = cfdi.uuid ? cfdi.uuid.toLowerCase() : null;
       if (g.ok) {
         await anotar(h, 'xml', 'procesada', { cfdiUuid: uuid, facturaId: g.facturaId });
-        if (uuid) { delCorreo.set(uuid, { facturaId: g.facturaId }); porNombre.set(sinExtension(h.nombre), uuid); }
+        if (uuid) { xmlPropios.add(uuid); delCorreo.set(uuid, { facturaId: g.facturaId }); porNombre.set(sinExtension(h.nombre), uuid); }
       } else if (g.motivo === 'duplicada' && uuid) {
         // ¿La fila existente se leyó de un PDF? Entonces este XML la COMPLETA con el dato duro.
         const resultado = await deps.repo.completarFacturaConXml(tenantId, uuid, cfdi, texto, ctx.rfcFlota, estadoSat);
         const existente = await deps.repo.facturaPorUuid(tenantId, uuid);
         if (resultado === 'completada') {
+          xmlPropios.add(uuid);
           await anotar(h, 'xml', 'procesada', { cfdiUuid: uuid, facturaId: existente?.id ?? null, motivo: 'completó con el XML una factura leída de un PDF' });
+        } else if (existente?.xmlConflicto) {
+          // El segundo XML no dice lo mismo que el primero: la factura queda detenida y marcada en la bandeja, no archivada en silencio.
+          await anotar(h, 'xml', 'duplicada', { cfdiUuid: uuid, facturaId: existente.id, motivo: `mismo folio fiscal y datos distintos: decide en la bandeja cuál es el bueno. ${existente.xmlConflicto}`.slice(0, 300) });
+        } else if (resultado === 'guardado_tardio' && existente?.estado === 'pendiente') {
+          await anotar(h, 'xml', 'duplicada', { cfdiUuid: uuid, facturaId: existente.id, motivo: 'otro XML de la misma factura: se guardó como evidencia' });
         } else if (resultado === 'guardado_tardio') {
           // AUDITORÍA ADVERSARIAL ALTO #2 (0845): la factura ya estaba aprobada/rechazada por una persona — la
           // decisión NO cambia — pero el CFDI real (evidencia fiscal, CFF 30) quedó guardado, no descartado.
@@ -235,11 +260,11 @@ export async function procesarCorreoBuzon(
       } else if (g.motivo === 'moneda_no_mxn') {
         // A37-S55-02: la bandeja no guarda moneda ni tipo de cambio: un USD saldría como pesos en el export.
         await anotar(h, 'xml', 'ignorada', { cfdiUuid: uuid, motivo: `CFDI en moneda ${cfdi.moneda ?? '?'}: la bandeja solo recibe facturas en MXN` });
-      } else if (g.motivo === 'error' && cfdi.uuid && typeof cfdi.total === 'number') {
+      } else if (g.motivo === 'error' && cfdiIngresable(cfdi)) {
         // Con UUID y total es la base la que falló: transitorio.
         resumen.caidas++;
       } else {
-        await anotar(h, 'xml', 'ignorada', { motivo: 'CFDI sin folio fiscal o sin total' });
+        await anotar(h, 'xml', 'ignorada', { motivo: 'CFDI sin folio fiscal, sin total o con total en cero' });
       }
     } catch (e) {
       caida(h.nombre, e);
@@ -259,12 +284,43 @@ export async function procesarCorreoBuzon(
         await anotar(h, 'pdf', 'duplicada', { motivo: 'archivo ya recibido antes', cfdiUuid: previa.cfdiUuid, facturaId: previa.facturaId });
         continue;
       }
-      if (h.bytes.length > MAX_PDF_BYTES) { await anotar(h, 'pdf', 'rechazada', { motivo: 'pdf demasiado grande' }); continue; }
       const t = await deps.pdf.leerTexto(h.bytes);
       if (!t.ok) {
-        await anotar(h, 'pdf', 'rechazada', { motivo: t.motivo === 'protegido' ? 'pdf protegido con contraseña' : 'pdf corrupto o ilegible' });
+        // Demasiado pesado o imposible de medir sin abrirlo: no se abre, pero puede ser una factura buena. Se guarda y lo mira una persona.
+        if (t.motivo === 'pesado' || t.motivo === 'sin_medir') {
+          const rutaRev = await deps.repo.subirPdf(tenantId, h.sha, h.bytes);
+          await anotar(h, 'pdf', 'revision', {
+            storageRuta: rutaRev,
+            motivo: `${t.motivo === 'pesado' ? 'pdf demasiado grande para leerlo solo' : 'pdf que no se pudo revisar por seguridad'}: revisar a mano o pedir el XML`,
+          });
+          continue;
+        }
+        const motivoPdf = { protegido: 'pdf protegido con contraseña', corrupto: 'pdf corrupto o ilegible', inseguro: 'pdf rechazado por seguridad' }[t.motivo];
+        await anotar(h, 'pdf', 'rechazada', { motivo: motivoPdf });
         continue;
       }
+
+      // Un PDF no autenticado no se cuelga de una factura solo por citar su folio o llamarse igual (viajaría al contador como SU PDF): el
+      // total y el RFC del emisor tienen que coincidir. Si no, se guarda sin ligarlo y una persona decide si lo adjunta o lo descarta.
+      const adjuntarOCotejar = async (uuid: string, lectura: { totales: number[]; rfcEmisor: string | null; texto?: string }, rutaYa?: string) => {
+        const fac = await deps.repo.facturaPorUuid(tenantId, uuid);
+        const ruta = rutaYa ?? await deps.repo.subirPdf(tenantId, h.sha, h.bytes);
+        let motivo = repoBuzon.motivoParaNoAdjuntar(lectura, fac);
+        if (!motivo && fac) {
+          const sinComprobar = !xmlPropios.has(uuid);
+          const colgado = await deps.repo.adjuntarPdfAFactura(tenantId, fac.id, { ruta, sha256: h.sha, nombre: h.nombre, sinComprobar });
+          if (colgado) {
+            await anotar(h, 'pdf', 'procesada', { cfdiUuid: uuid, facturaId: fac.id, storageRuta: ruta, motivo: sinComprobar ? 'PDF adjuntado SIN COMPROBAR: no llegó con su XML, ábrelo antes de aprobar la factura' : 'PDF emparejado con su CFDI' });
+            // El PDF emparejado no es una factura nueva: no suma a «guardadas».
+            resumen.guardadas--;
+            return;
+          }
+          motivo = 'la factura cambió mientras se cotejaba';
+        }
+        await anotar(h, 'pdf', 'revision', {
+          cfdiUuid: uuid, storageRuta: ruta, motivo: `El PDF no cuadra con la factura ${uuid} (${motivo}): no se adjuntó; revísalo a mano`,
+        });
+      };
 
       // (a) ¿Es la pareja de un CFDI? Por folio fiscal en su texto (de este correo o ya guardado) o por nombre.
       const uuidsPdf = uuidsEnTexto(t.texto);
@@ -282,31 +338,7 @@ export async function procesarCorreoBuzon(
         if (ex) pareja = { uuid: uuidsPdf[0], facturaId: ex.id };
       }
       if (pareja?.facturaId) {
-        // A37-S30-05: un PDF sin autenticar NO se cuelga de una factura (y viaja al contador como SU PDF) solo por
-        // citar su UUID o llamarse igual: se coteja el total y el RFC emisor del texto contra la factura. Si
-        // contradicen, el PDF se guarda y va a revisión humana; no se adjunta.
-        const leido = extraerDeTexto(t.texto);
-        const cand = candidatosDeTotal(t.texto);
-        const fac = await deps.repo.facturaPorUuid(tenantId, pareja.uuid);
-        const totalFac = typeof fac?.total === 'number' ? fac.total : null;
-        const choqueTotal = totalFac !== null && cand.length > 0 && !cand.some((n) => Math.abs(n - totalFac) <= 0.01);
-        const choqueRfc = Boolean(leido.rfcEmisor && fac?.emisorRfc && leido.rfcEmisor.toUpperCase() !== fac.emisorRfc.toUpperCase());
-        if (choqueTotal || choqueRfc) {
-          const rutaRev = await deps.repo.subirPdf(tenantId, h.sha, h.bytes);
-          await anotar(h, 'pdf', 'revision', {
-            cfdiUuid: pareja.uuid, facturaId: pareja.facturaId, storageRuta: rutaRev,
-            motivo: `El PDF no cuadra con la factura ${pareja.uuid}${choqueTotal ? ' (el total del PDF es distinto)' : ''}${choqueRfc ? ' (el RFC emisor del PDF es distinto)' : ''}: no se adjuntó; revísalo a mano`,
-          });
-          continue;
-        }
-        const ruta = await deps.repo.subirPdf(tenantId, h.sha, h.bytes);
-        const colgado = await deps.repo.adjuntarPdfAFactura(tenantId, pareja.facturaId, { ruta, sha256: h.sha, nombre: h.nombre });
-        await anotar(h, 'pdf', colgado ? 'procesada' : 'duplicada', {
-          cfdiUuid: pareja.uuid, facturaId: pareja.facturaId, storageRuta: ruta,
-          motivo: colgado ? 'PDF emparejado con su CFDI' : 'esa factura ya tenía su PDF',
-        });
-        // El PDF emparejado no es una factura nueva: no suma a «guardadas».
-        if (colgado) resumen.guardadas--;
+        await adjuntarOCotejar(pareja.uuid, { totales: candidatosDeTotal(t.texto), rfcEmisor: extraerDeTexto(t.texto).rfcEmisor, texto: t.texto });
         continue;
       }
 
@@ -341,9 +373,7 @@ export async function procesarCorreoBuzon(
         });
         delCorreo.set(r.datos.uuid, { facturaId: g.facturaId });
       } else if (g.motivo === 'duplicada') {
-        const ex = await deps.repo.facturaPorUuid(tenantId, r.datos.uuid);
-        if (ex && !ex.tienePdf) await deps.repo.adjuntarPdfAFactura(tenantId, ex.id, { ruta, sha256: h.sha, nombre: h.nombre });
-        await anotar(h, 'pdf', 'duplicada', { cfdiUuid: r.datos.uuid, facturaId: ex?.id ?? null, storageRuta: ruta, motivo: 'CFDI ya recibido (mismo folio fiscal)' });
+        await adjuntarOCotejar(r.datos.uuid, { totales: [r.datos.total], rfcEmisor: r.datos.rfcEmisor }, ruta);
       } else {
         resumen.caidas++;
       }

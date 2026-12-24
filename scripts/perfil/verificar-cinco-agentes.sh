@@ -10,7 +10,8 @@
 #   --produccion         permite una base no local (solo lectura, sin confirmación; los cambios sí la exigen).
 #   --env-file RUTA      lee DATABASE_URL de ese archivo (no se ejecuta ni se imprime).
 #   --base-url URL       además prueba rutas por curl contra la app (sin seguir redirecciones); con --cookie "…".
-#   --cookie "nombre=valor"   cookie de sesión de un usuario de la flota (no se imprime).
+#   --cookie "nombre=valor"   cookie de sesión de un usuario de la flota (no se imprime). Mejor en la variable PERFIL_COOKIE: así no
+#                        queda en los argumentos del proceso.
 #
 # Imprime: la fila de `tenant_perfil`, los interruptores `ocr` y `cuadre`, (opcional) las rutas probadas y un RESUMEN.
 # Código de salida: 0 = coincide con lo esperado, 1 = no coincide, 2 = uso, 3 = la flota no existe.
@@ -23,7 +24,7 @@ ESPERADO="con"
 PRODUCCION=0
 ENV_FILE=""
 BASE_URL=""
-COOKIE=""
+COOKIE="${PERFIL_COOKIE:-}"
 TENANT=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -94,11 +95,8 @@ fi
 if [ -n "$BASE_URL" ]; then
   echo "── rutas por curl (sin seguir redirecciones; el perfil niega redirigiendo a /dashboard)"
   for ruta in /dashboard/agentes/liquidacion /dashboard/agentes/peajes /dashboard/agentes/carta-porte /dashboard/reglas /dashboard/rentabilidad; do
-    if [ -n "$COOKIE" ]; then
-      salida="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H "Cookie: $COOKIE" "${BASE_URL%/}$ruta" || echo 'error')"
-    else
-      salida="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "${BASE_URL%/}$ruta" || echo 'error')"
-    fi
+    # La cookie va por la entrada estándar: en los argumentos la vería cualquier proceso del equipo.
+    salida="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H @- "${BASE_URL%/}$ruta" <<<"Cookie: $COOKIE" || echo 'error')"
     echo "  $ruta -> $salida"
     # Con perfil, cada ruta restringida tiene que NEGARSE (3xx a /dashboard o 403) y cuenta en FALLAS. Sin perfil
     # («sin») no se exige nada por ruta: un rol puede ser redirigido por otras razones; solo se imprime.

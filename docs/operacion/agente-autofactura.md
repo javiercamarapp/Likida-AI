@@ -79,7 +79,7 @@ Flujo:
 1. En **/dashboard/agentes/facturas** el dueño pulsa «Vincular con código» en el portal. Se crea una solicitud con un
    **código de un solo uso** (80 bits, `XXXX-XXXX-XXXX-XXXX`, vence en 15 min). El panel lo muestra **una vez**; en la
    base solo vive su SHA-256 (`portal_vinculacion_solicitud.codigo_hash`).
-2. En una **computadora con pantalla** se corre `npx tsx scripts/vincular-portal.mjs --codigo XXXX-XXXX-XXXX-XXXX`
+2. En una **computadora con pantalla** se corre `node scripts/correr-ts.mjs scripts/vincular-portal.mjs --codigo XXXX-XXXX-XXXX-XXXX`
    (opcional `--url` o `LIKIDA_URL`). El script no lleva llaves de Likida: presenta el código a
    `POST /api/vinculacion-portal/reclamar`, que lo consume (una sola máquina lo gana) y devuelve **qué portal abrir**.
 3. El script abre un Chromium **visible**; la persona entra y resuelve el reto. El script solo espera a que

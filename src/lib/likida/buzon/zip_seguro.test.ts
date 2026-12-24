@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { randomBytes } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
 import { leerZipSeguro, pareceZip, LIMITES_ZIP } from './zip_seguro';
 import { crearZip, nombreSeguroZip } from './zip_escribir';
@@ -100,6 +101,15 @@ describe('ADVERSARIAL — bombas de descompresión', () => {
     const ruido = (n: number) => { const b = Buffer.alloc(7 * 1024 * 1024); for (let i = 0; i < b.length; i++) b[i] = (i * 2654435761 + n) & 0xff; return b; };
     const zip = construirZipCrudo([1, 2, 3, 4].map((n) => ({ nombre: `f${n}.pdf`, datos: ruido(n), metodo: 0 as const })));
     expect(leerZipSeguro(zip, { maxBytesZip: 40 * 1024 * 1024 }).rechazado).toBe('bomba');
+  });
+
+  it('F131: varios zips dentro de norma comparten el presupuesto del correo: al agotarse, el siguiente no se descomprime', () => {
+    const ruido = randomBytes(1024 * 1024);
+    const zip = crearZip([{ nombre: 'a.pdf', bytes: ruido }]);
+    const presupuesto = { bytes: 2.5 * 1024 * 1024, entradas: 200 };
+    expect([1, 2, 3].map(() => leerZipSeguro(zip, {}, presupuesto).rechazado ?? 'leido')).toEqual(['leido', 'leido', 'presupuesto_del_correo']);
+    const pocas = { bytes: 1e9, entradas: 1 };
+    expect([1, 2].map(() => leerZipSeguro(zip, {}, pocas).rechazado ?? 'leido')).toEqual(['leido', 'presupuesto_del_correo']);
   });
 
   it('la bomba de ZIPS ANIDADOS rechaza todo: no se lee nada de lo demás', () => {

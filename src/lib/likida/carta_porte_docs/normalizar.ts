@@ -18,6 +18,9 @@ export interface Normalizado {
   penalizacion: number;
 }
 
+/** Una fecha o una cifra no mide más: lo que pasa de aquí no se interpreta (y las expresiones de abajo no lo recorren). */
+const MAX_CARACTERES_CIFRA = 300;
+
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
 
 /** Texto libre: sin controles ni marcas bidireccionales, espacios colapsados, con tope. */
@@ -68,6 +71,7 @@ export type OrdenFecha = 'dmy' | 'mdy';
 export function normalizarFecha(crudo: string, opciones: { orden?: OrdenFecha } = {}): { valor: string | null; nota?: string } {
   const mdy = opciones.orden === 'mdy';
   const t = crudo.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (t.length > MAX_CARACTERES_CIFRA) return { valor: null };
   // Hora opcional al final: 10:30 o 10:30:15 (sin cuantificadores anidados: se quita el sufijo «hrs» y luego se prueba cada forma).
   const base = t.replace(/\s+a las\s+/, ' ').replace(/\s*(hrs|hr|h)\.?$/, '');
   const conSeg = /[ t,]+(\d{1,2}):(\d{2}):(\d{2})$/.exec(base);
@@ -125,6 +129,7 @@ function esMilesAgrupados(t: string, sep: ',' | '.'): boolean {
 export function normalizarNumero(crudo: string | number, miles?: ',' | '.'): { valor: number | null; ambiguo: boolean } {
   if (typeof crudo === 'number') return { valor: Number.isFinite(crudo) ? Math.round(crudo * 1000) / 1000 : null, ambiguo: false };
   let t = crudo.replace(CONTROL, ' ').trim().replace(/^\$/, '').trim();
+  if (t.length > MAX_CARACTERES_CIFRA) return { valor: null, ambiguo: false };
   // Una unidad o moneda pegada al número («30 ton», «1,250 MXN»): se quita la última palabra si es una de las conocidas.
   const sufijo = /\s+([a-z.]{1,12})$/i.exec(t);
   if (sufijo && SUFIJOS_NUMERO.has(sufijo[1].toLowerCase().replace(/\.+$/, ''))) t = t.slice(0, sufijo.index).trim();

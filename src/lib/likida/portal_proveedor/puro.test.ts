@@ -9,7 +9,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 const fila = (x: Partial<FilaFacturaPortal> = {}): FilaFacturaPortal => ({
   id: 'f1', cfdi_uuid: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee1', fecha: '2026-12-01', total: '1160.00', estado: 'pendiente', created_at: '2026-12-02T10:00:00Z',
-  requiere_revision: false, fuente_datos: 'xml', ocr_confianza: null, pdf_ruta: null, receptor_es_flota: true, motivo_rechazo_proveedor: null, ...x,
+  requiere_revision: false, fuente_datos: 'xml', ocr_confianza: null, pdf_ruta: null, receptor_es_flota: true, motivo_rechazo_proveedor: null, xml_conflicto: null, ...x,
 });
 
 describe('identidad del proveedor', () => {
@@ -68,6 +68,14 @@ describe('lo que el proveedor ve de su factura', () => {
     expect(aFacturaPortal(fila({ requiere_revision: true })).estado).toBe('en_revision');
     expect(aFacturaPortal(fila({ estado: 'aprobada', requiere_revision: true })).estado).toBe('aprobada');
     expect(aFacturaPortal(fila({ estado: 'rechazada' })).estado).toBe('rechazada');
+  });
+  it('con dos XML por decidir está en revisión, también si ya se había aprobado', () => {
+    for (const estado of ['pendiente', 'aprobada']) {
+      const f = aFacturaPortal(fila({ estado, xml_conflicto: 'NOTA INTERNA' }));
+      expect(f.estado).toBe('en_revision');
+      expect(JSON.stringify(f)).not.toContain('NOTA INTERNA');
+    }
+    expect(aFacturaPortal(fila({ estado: 'rechazada', xml_conflicto: 'x' })).estado).toBe('rechazada');
   });
   it('el motivo solo acompaña a una rechazada', () => {
     expect(aFacturaPortal(fila({ estado: 'rechazada', motivo_rechazo_proveedor: ' Falta la orden ' })).motivoRechazo).toBe('Falta la orden');

@@ -48,6 +48,7 @@ vi.mock('./pg', () => ({
 const updates = vi.hoisted(() => ({
   incidencia: [] as Array<Record<string, unknown>>,
   filas: [{ id: 'inc-1' }] as Array<Record<string, unknown>>,
+  error: null as { message: string } | null,
 }));
 const selects = vi.hoisted(() => ({
   incidencia: [] as Array<Record<string, unknown>>,
@@ -69,7 +70,7 @@ vi.mock('@/lib/supabase/admin', () => ({
         return api;
       };
       api.then = (res: (v: unknown) => unknown) => {
-        if (esUpdate) return res({ data: updates.filas, error: null });
+        if (esUpdate) return res(updates.error ? { data: null, error: updates.error } : { data: updates.filas, error: null });
         const filas = (selects as Record<string, Array<Record<string, unknown>>>)[tabla] ?? [];
         return res({ data: filas, error: null });
       };
@@ -97,6 +98,7 @@ beforeEach(() => {
   tablas.eventos = [];
   tablas.consultasEventos = 0;
   updates.incidencia = [];
+  updates.error = null;
   updates.filas = [{ id: 'inc-1' }];
   selects.incidencia = [];
   selects.app_user = [];
@@ -145,22 +147,24 @@ describe('listarMesaAsistencia — orden y verdad', () => {
   });
 });
 
+const INC = '10000000-0000-4000-8000-000000000001';
+
 describe('tomarControlMesa — el claim de la mesa', () => {
   it('el ganador reconoce, pasa a en_proceso y deja su fila en el expediente', async () => {
-    const r = await tomarControlMesa('t1', 'inc-1', 'u-yo');
+    const r = await tomarControlMesa('t1', INC, 'u-yo');
     expect('ok' in r).toBe(true);
     const patch = updates.incidencia[0];
     expect(patch.reconocida_por).toBe('u-yo');
     expect(patch.estado).toBe('en_proceso');
     expect(patch.responsable).toBe('u-yo');
-    expect(anotarEventoIncidencia).toHaveBeenCalledWith('t1', 'inc-1', 'control_tomado', { por: 'u-yo', desde: 'mesa' });
+    expect(anotarEventoIncidencia).toHaveBeenCalledWith('t1', INC, 'control_tomado', { por: 'u-yo', desde: 'mesa' });
   });
 
   it('el perdedor recibe QUIÉN la tiene — y no anota nada en el expediente', async () => {
     updates.filas = []; // el UPDATE condicional no ganó ninguna fila
     selects.incidencia = [{ estado: 'en_proceso', reconocida_por: 'u-otra' }];
     selects.app_user = [{ nombre: 'Karla' }];
-    const r = await tomarControlMesa('t1', 'inc-1', 'u-yo');
+    const r = await tomarControlMesa('t1', INC, 'u-yo');
     expect('error' in r && r.error).toBe('Ya la está atendiendo Karla.');
     expect(anotarEventoIncidencia).not.toHaveBeenCalled();
   });
@@ -179,7 +183,7 @@ describe('A37-S50-07 — muchas incidencias vivas no tumban la mesa', () => {
 
 describe('resolverDesdeMesa — sin nota no hay cierre', () => {
   it('una nota vacía o de puro aire se rechaza SIN tocar la base', async () => {
-    const r = await resolverDesdeMesa('t1', 'inc-1', 'u-yo', '   ok  ');
+    const r = await resolverDesdeMesa('t1', INC, 'u-yo', '   ok  ');
     expect('error' in r).toBe(true);
     expect(updates.incidencia).toHaveLength(0);
     expect(anotarEventoIncidencia).not.toHaveBeenCalled();
@@ -187,19 +191,19 @@ describe('resolverDesdeMesa — sin nota no hay cierre', () => {
 
   it('con nota real cierra, la nota queda en el expediente y las coordinaciones se cierran (c4-2)', async () => {
     selects.incidencia = [{ estado: 'abierta' }];
-    const r = await resolverDesdeMesa('t1', 'inc-1', 'u-yo', 'Grúa de López llegó, unidad en el taller.');
+    const r = await resolverDesdeMesa('t1', INC, 'u-yo', 'Grúa de López llegó, unidad en el taller.');
     expect('ok' in r).toBe(true);
     expect(updates.incidencia[0].estado).toBe('resuelta');
-    expect(anotarEventoIncidencia).toHaveBeenCalledWith('t1', 'inc-1', 'resuelta_desde_mesa', {
+    expect(anotarEventoIncidencia).toHaveBeenCalledWith('t1', INC, 'resuelta_desde_mesa', {
       por: 'u-yo', nota: 'Grúa de López llegó, unidad en el taller.',
     });
-    expect(cerrarCoordinacionesDeIncidencia).toHaveBeenCalledWith('t1', 'inc-1', 'resuelta_desde_mesa');
+    expect(cerrarCoordinacionesDeIncidencia).toHaveBeenCalledWith('t1', INC, 'resuelta_desde_mesa');
   });
 
   it('la que ya estaba resuelta lo dice — no finge un segundo cierre', async () => {
     updates.filas = [];
     selects.incidencia = [{ estado: 'abierta' }]; // pierde la carrera DESPUÉS de la lectura previa
-    const r = await resolverDesdeMesa('t1', 'inc-1', 'u-yo', 'Nota perfectamente válida.');
+    const r = await resolverDesdeMesa('t1', INC, 'u-yo', 'Nota perfectamente válida.');
     expect('error' in r && /ya estaba resuelta/.test(r.error)).toBe(true);
     // La nota SÍ quedó (va antes del cierre desde c4-8): una nota de más es
     // citable; una incidencia "resuelta" sin cómo, no.
@@ -210,7 +214,7 @@ describe('resolverDesdeMesa — sin nota no hay cierre', () => {
   // A37-S50-08: nada se anota contra una incidencia ajena, inexistente o ya resuelta.
   it('A37-S50-08: incidencia inexistente o de otro tenant (0 filas): no se anota nada', async () => {
     selects.incidencia = [];
-    const r = await resolverDesdeMesa('t1', 'inc-ajena', 'u-yo', 'Nota perfectamente válida.');
+    const r = await resolverDesdeMesa('t1', '99999999-9999-4999-8999-999999999999', 'u-yo', 'Nota perfectamente válida.');
     expect('error' in r && /ya no existe/.test(r.error)).toBe(true);
     expect(anotarEventoIncidencia).not.toHaveBeenCalled();
     expect(updates.incidencia).toHaveLength(0);
@@ -218,7 +222,7 @@ describe('resolverDesdeMesa — sin nota no hay cierre', () => {
 
   it('A37-S50-08: incidencia ya resuelta: se dice y no se anota', async () => {
     selects.incidencia = [{ estado: 'resuelta' }];
-    const r = await resolverDesdeMesa('t1', 'inc-1', 'u-yo', 'Nota perfectamente válida.');
+    const r = await resolverDesdeMesa('t1', INC, 'u-yo', 'Nota perfectamente válida.');
     expect('error' in r && /ya estaba resuelta/.test(r.error)).toBe(true);
     expect(anotarEventoIncidencia).not.toHaveBeenCalled();
   });
@@ -226,7 +230,7 @@ describe('resolverDesdeMesa — sin nota no hay cierre', () => {
   it('c4-8: si la nota NO se puede escribir, la incidencia NO se cierra — y se dice', async () => {
     selects.incidencia = [{ estado: 'abierta' }];
     anotarEventoIncidencia.mockResolvedValueOnce('fallo' as never);
-    const r = await resolverDesdeMesa('t1', 'inc-1', 'u-yo', 'Nota perfectamente válida.');
+    const r = await resolverDesdeMesa('t1', INC, 'u-yo', 'Nota perfectamente válida.');
     expect('error' in r && /sigue abierta/.test(r.error)).toBe(true);
     expect(updates.incidencia).toHaveLength(0); // ni un UPDATE: el cierre sin nota no existe
   });
@@ -235,7 +239,7 @@ describe('resolverDesdeMesa — sin nota no hay cierre', () => {
 describe('A37-S50-05: no afirma «registrado en el expediente» si el evento no se escribió', () => {
   it('tomar control: la acción se aplicó pero el expediente no se anotó → se dice', async () => {
     anotarEventoIncidencia.mockResolvedValueOnce('fallo' as never);
-    const r = await tomarControlMesa('t1', 'inc-1', 'u-yo');
+    const r = await tomarControlMesa('t1', INC, 'u-yo');
     expect('ok' in r).toBe(true);
     const txt = 'ok' in r ? r.ok : '';
     expect(txt).not.toMatch(/quedó registrado en el expediente/);
@@ -244,7 +248,7 @@ describe('A37-S50-05: no afirma «registrado en el expediente» si el evento no 
 
   it('reescalar: igual', async () => {
     anotarEventoIncidencia.mockResolvedValueOnce('fallo' as never);
-    const r = await reescalarDesdeMesa('t1', 'inc-1', 'u-yo', 2);
+    const r = await reescalarDesdeMesa('t1', INC, 'u-yo', 2);
     const txt = 'ok' in r ? r.ok : '';
     expect(txt).not.toMatch(/registrado en el expediente/);
     expect(txt).toMatch(/NO se anotó en el expediente/);
@@ -254,22 +258,49 @@ describe('A37-S50-05: no afirma «registrado en el expediente» si el evento no 
 describe('reescalarDesdeMesa — monótono, como el claim del cron', () => {
   it('un nivel inválido no llega a la base', async () => {
     for (const nivel of [0, 5, 2.5, NaN]) {
-      const r = await reescalarDesdeMesa('t1', 'inc-1', 'u-yo', nivel);
+      const r = await reescalarDesdeMesa('t1', INC, 'u-yo', nivel);
       expect('error' in r).toBe(true);
     }
     expect(updates.incidencia).toHaveLength(0);
   });
 
   it('subir gana y queda en el expediente; "bajar" (0 filas por el lt) se explica', async () => {
-    const sube = await reescalarDesdeMesa('t1', 'inc-1', 'u-yo', 2);
+    const sube = await reescalarDesdeMesa('t1', INC, 'u-yo', 2);
     expect('ok' in sube).toBe(true);
     expect(updates.incidencia[0].nivel_escalado).toBe(2);
-    expect(anotarEventoIncidencia).toHaveBeenCalledWith('t1', 'inc-1', 'reescalada_manual', { por: 'u-yo', nivel: 2, desde: 'mesa' });
+    expect(anotarEventoIncidencia).toHaveBeenCalledWith('t1', INC, 'reescalada_manual', { por: 'u-yo', nivel: 2, desde: 'mesa' });
 
     anotarEventoIncidencia.mockClear();
     updates.filas = []; // el `lt('nivel_escalado', nivel)` no encontró fila
-    const baja = await reescalarDesdeMesa('t1', 'inc-1', 'u-yo', 1);
+    const baja = await reescalarDesdeMesa('t1', INC, 'u-yo', 1);
     expect('error' in baja && /solo sube/.test(baja.error)).toBe(true);
+    expect(anotarEventoIncidencia).not.toHaveBeenCalled();
+  });
+});
+
+// F101: el texto de la base trae nombres de tablas y restricciones; se queda en la bitácora técnica.
+describe('F101 — la mesa no enseña errores internos ni consulta ids inválidos', () => {
+  const INTERNO = 'violates foreign key constraint "incidencia_responsable_fkey"';
+  it('ninguna de las tres acciones devuelve el texto de la base', async () => {
+    updates.error = { message: INTERNO };
+    selects.incidencia = [{ estado: 'abierta' }];
+    for (const r of [
+      await tomarControlMesa('t1', INC, 'u-yo'),
+      await resolverDesdeMesa('t1', INC, 'u-yo', 'Nota perfectamente válida.'),
+      await reescalarDesdeMesa('t1', INC, 'u-yo', 2),
+    ]) {
+      expect('error' in r).toBe(true);
+      expect(JSON.stringify(r)).not.toMatch(/constraint|fkey/);
+    }
+  });
+
+  it('un id que no es UUID se rechaza sin tocar la base', async () => {
+    for (const r of [
+      await tomarControlMesa('t1', "x' or 1", 'u-yo'),
+      await resolverDesdeMesa('t1', '', 'u-yo', 'Nota perfectamente válida.'),
+      await reescalarDesdeMesa('t1', '123', 'u-yo', 2),
+    ]) expect('error' in r && r.error).toMatch(/ya no existe/);
+    expect(updates.incidencia).toHaveLength(0);
     expect(anotarEventoIncidencia).not.toHaveBeenCalled();
   });
 });

@@ -325,8 +325,8 @@ begin
     raise exception 'futuro lejano creó ledger/replay: %/%', r.resultado, n;
   end if;
 
-  -- El barrido propio recupera sin pedirle a Cal.com otra entrega. Un correo
-  -- único se enlaza; uno ambiguo queda durable/observable y no se adivina.
+  -- El barrido propio recupera sin pedirle a Cal.com otra entrega. Desde la
+  -- 1061 el correo tecleado no enlaza: solo una reserva que ya es del prospecto.
   select * into r from public.aplicar_evento_calcom_tx(
     'calcom:TEST0323:BARRIDO:SIN', 'BOOKING_CREATED', 'uid:AUTO', null,
     '{}'::jsonb, '2026-08-21 11:00:00+00', null,
@@ -335,28 +335,20 @@ begin
   insert into public.prospecto(id, empresa, correo, estado)
     values (s, 'Auto Cal.com', 'AUTO@example.test', 'contactado');
   perform public.reconciliar_eventos_calcom_pendientes(250);
+  if (select estado from public.prospecto where id=s) <> 'contactado' then
+    raise exception 'el barrido enlazó por el correo tecleado';
+  end if;
+  update public.prospecto set calcom_booking_id='uid:AUTO', calcom_booking_aliases=array['uid:AUTO'] where id=s;
+  update public.comercial_evento set reintentar_despues=clock_timestamp()
+   where clave_idempotencia='calcom:TEST0323:BARRIDO:SIN';
+  perform public.reconciliar_eventos_calcom_pendientes(250);
   if not exists (
     select 1 from public.comercial_evento
      where clave_idempotencia='calcom:TEST0323:BARRIDO:SIN'
        and prospecto_id=s and estado_proceso='aplicado'
-  ) or not exists (
-    select 1 from public.prospecto where id=s and estado='appointment'
-      and calcom_booking_id='uid:AUTO'
-  ) then raise exception 'barrido propio no recuperó correo único'; end if;
-
-  update public.prospecto set correo='ambiguo@example.test' where id in (q,s);
-  select * into r from public.aplicar_evento_calcom_tx(
-    'calcom:TEST0323:BARRIDO:AMBIGUO', 'BOOKING_CREATED', 'uid:AMB', null,
-    '{}'::jsonb, '2026-08-21 12:00:00+00', null,
-    array['uid:AMB'], '{}'::text[], null, 'ambiguo@example.test', 'correo_ambiguo'
-  );
-  perform public.reconciliar_eventos_calcom_pendientes(250);
-  if not exists (
-    select 1 from public.comercial_evento
-     where clave_idempotencia='calcom:TEST0323:BARRIDO:AMBIGUO'
-       and prospecto_id is null and estado_proceso='sin_prospecto'
-       and error='correo_ambiguo' and vinculo_error='correo_ambiguo'
-  ) then raise exception 'correo ambiguo fue elegido o perdió diagnóstico'; end if;
+  ) or (select estado from public.prospecto where id=s) <> 'appointment' then
+    raise exception 'barrido propio no recuperó la reserva ligada';
+  end if;
 
   -- BOOKING_NO_SHOW_UPDATED oficial: true marca; false desmarca y restaura el
   -- estado activo anterior. La entrega sin reloj jamás resucita terminales.

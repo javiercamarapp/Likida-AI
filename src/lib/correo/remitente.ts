@@ -1,19 +1,31 @@
 // Quién mandó un correo entrante, contra la lista de remitentes que declaró la flota.
 // Pura (sin I/O): la comparten los buzones de carta porte y de peajes.
 
-const DIRECCION = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+/** Lo más largo que puede medir una dirección (64 del buzón, la arroba y 255 del dominio). */
+const MAX_DIRECCION = 320;
+const DIRECCION = /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 
 /**
  * La dirección REAL del From (A37-A3-16, A37-S31-09): la que va entre `< >` o, sin ellos, el valor completo si es una
  * sola dirección. El nombre visible ("alguien@listado.com" <otro@x.com>) NUNCA cuenta: es texto libre del remitente.
- * `null` = no hay una dirección inequívoca (no se adivina). La autenticación SPF/DKIM del proveedor no llega a este
- * punto: lo que se reconoce aquí es solo el From declarado.
+ * `null` = no hay una dirección inequívoca (no se adivina). Lo que se lee aquí es solo el From DECLARADO: si de verdad lo
+ * mandó esa dirección lo dice `evaluarRemitente` (autenticacion_entrante.ts) con lo que comprobó el proveedor.
  */
 export function direccionDeRemitente(remitente: string | null | undefined): string | null {
   const t = (remitente ?? '').trim();
   const ang = /<([^<>]*)>\s*$/.exec(t);
+  if (ang && traeOtraDireccion(t.slice(0, ang.index))) return null;
   const candidato = (ang ? ang[1] : t).trim();
-  return DIRECCION.test(candidato) ? candidato.toLowerCase() : null;
+  return candidato.length <= MAX_DIRECCION && DIRECCION.test(candidato) ? candidato.toLowerCase() : null;
+}
+
+/**
+ * ¿Hay OTRO remitente antes del último «<…>»? Un From con varias direcciones no dice cuál comprobó el proveedor. Un correo escrito como nombre
+ * visible («ana@x.com <otro@y.com>») no es otro remitente: para serlo tiene que ir entre «< >» o separado por una coma.
+ */
+function traeOtraDireccion(antes: string): boolean {
+  const partes = sinTramos(antes, '"', '"').split(',');
+  return partes.some((p, i) => contenidoEntreAngulos(p)?.includes('@') === true || (i < partes.length - 1 && p.length <= MAX_DIRECCION * 2 && DIRECCION.test(p.trim())));
 }
 
 // ── Lectura LINEAL de los encabezados (N-1, escaneo de seguridad 2-dic-2026) ─────────────────────────────────────────────

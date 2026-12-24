@@ -3,7 +3,7 @@
 import { useActionState, useState } from 'react';
 import { Tarjeta } from '@/app/ui-proto/piezas';
 import { Aviso, AvisoResultado, Boton, BotonConfirmar, CampoTexto, CampoTextarea, Fieldset, Radio, StatusChip, clasesBoton, type ResultadoAccion } from '../agentes/piezas';
-import { mxn, fechaMx } from '@/lib/formato';
+import { litros, mxn, fechaMx } from '@/lib/formato';
 import { useT } from '@/lib/i18n/proveedor';
 import { dinero } from '@/lib/i18n/es/dinero';
 import type { AccionRevision, RevisionDetalle } from '@/lib/likida/revision';
@@ -36,6 +36,8 @@ export interface GastoAjustable {
   id: string; etiqueta: string; monto: number;
   /** A37-P-01: el operador dijo que este monto está mal (`ocr_extra.montoDisputado`) y nadie lo ha corregido. */
   disputa?: DisputaDeMonto | null;
+  /** Los litros de la factura no son los del ticket y nadie los ha confirmado. */
+  litros?: { factura: number; ticket: number } | null;
 }
 
 type Accion = (previo: ResultadoAccion, fd: FormData) => Promise<ResultadoAccion>;
@@ -45,7 +47,7 @@ function Resultado({ estado }: { estado: ResultadoAccion }) {
   return <div aria-live="polite"><AvisoResultado estado={estado} /></div>;
 }
 
-export function PanelRevision({ estado, gastos, accion, folio, corregir = null }: {
+export function PanelRevision({ estado, gastos, accion, folio, corregir = null, confirmarLitros = null }: {
   estado: RevisionDetalle;
   /** Los comprobantes con id — los únicos que se pueden ajustar. */
   gastos: GastoAjustable[];
@@ -54,9 +56,12 @@ export function PanelRevision({ estado, gastos, accion, folio, corregir = null }
   folio: string;
   /** A37-P-01: corrige el monto de un comprobante disputado (solo cuando la liquidación ya no está vigente). `null` = sin permiso. */
   corregir?: Accion | null;
+  /** Da por buenos los litros de una factura. `null` = sin permiso: se ve, no se confirma. */
+  confirmarLitros?: Accion | null;
 }) {
   const { t: tr } = useT('dinero', dinero);
   const disputados = gastos.filter((g) => g.disputa);
+  const conLitros = gastos.filter((g) => g.litros);
   return (
     <Tarjeta clase="mt" titulo={tr('liquidacion.revision.titulo')}>
       {/* Dos bloques lado a lado (Rovaq: fichas de 2 columnas): a la izquierda el estado de la firma, las disputas y las notas; a la derecha la forma de
@@ -68,6 +73,8 @@ export function PanelRevision({ estado, gastos, accion, folio, corregir = null }
           {disputados.length > 0 && (
             <Disputas gastos={disputados} firmable={estado.firmable} corregir={estado.firmable ? null : corregir} />
           )}
+
+          {conLitros.length > 0 && <LitrosPorConfirmar gastos={conLitros} confirmar={confirmarLitros} />}
 
           {!accion && estado.firmable && <p className="muted sm">{tr('liquidacion.revision.rolNoFirma')}</p>}
           {!estado.firmable && estado.revision === 'rechazada' && <p className="muted sm">{tr('liquidacion.revision.rechazadaSigue')}</p>}
@@ -111,6 +118,40 @@ function Disputas({ gastos, firmable, corregir }: {
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Los litros de la factura no son los del ticket: no cuentan para el estímulo hasta que alguien con permiso los confirme. */
+function LitrosPorConfirmar({ gastos, confirmar }: { gastos: GastoAjustable[]; confirmar: Accion | null }) {
+  const { t: tr } = useT('dinero', dinero);
+  return (
+    <div className="ag-pila">
+      <Aviso tono="warn" titulo={tr('liquidacion.revision.litrosTitulo')}>{tr('liquidacion.revision.litrosAyuda')}</Aviso>
+      <ul className="liqp-porque">
+        {gastos.map((g) => (
+          <li key={g.id} className="ag-pila">
+            <span>{tr('liquidacion.revision.litrosCifras', { etiqueta: g.etiqueta, factura: litros(g.litros!.factura), ticket: litros(g.litros!.ticket) })}</span>
+            {confirmar && <ConfirmarLitros accion={confirmar} gasto={g} />}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ConfirmarLitros({ accion, gasto }: { accion: Accion; gasto: GastoAjustable }) {
+  const { t: tr } = useT('dinero', dinero);
+  const [resultado, enviar, pendiente] = useActionState<ResultadoAccion, FormData>(accion, null);
+  return (
+    <form action={enviar} className="liqp-forma">
+      <input type="hidden" name="gastoId" value={gasto.id} />
+      <input type="hidden" name="factura" value={gasto.litros!.factura} />
+      <input type="hidden" name="ticket" value={gasto.litros!.ticket} />
+      <CampoTexto name="motivo" required maxLength={500} placeholder={tr('liquidacion.revision.motivoBitacora')}
+        etiqueta={tr('liquidacion.revision.litrosMotivoDe', { etiqueta: gasto.etiqueta })} etiquetaOculta />
+      <Boton type="submit" variante="primary" tamano="sm" loading={pendiente}>{tr('liquidacion.revision.litrosConfirmar')}</Boton>
+      <Resultado estado={resultado} />
+    </form>
   );
 }
 

@@ -75,6 +75,12 @@ const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
 const textos = () => salientes.filter((s) => s.body.type === 'text').map((s) => String((s.body.text as { body: string }).body));
 const documentos = () => salientes.filter((s) => s.body.type === 'document');
 
+// El SAT contesta lo que cada prueba necesite; por omisión, que el CFDI está vigente.
+const comprobarCfdi = vi.fn(async (_c: unknown, origen: string) => ({ origen, confianza: 2, estadoSat: 'vigente', efos: false, efosRevisar: false }) as Record<string, unknown>);
+vi.mock('@/lib/likida/intake/procedencia_cfdi', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  comprobarCfdi: (...a: unknown[]) => comprobarCfdi(...(a as [unknown, string])),
+}));
 vi.mock('@/lib/agents/run', () => ({ runAgent: (...a: unknown[]) => runAgent(...a) }));
 vi.mock('@/lib/likida/conv', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -96,6 +102,7 @@ vi.mock('@/lib/likida/repo', () => ({
   getHuerfanos: vi.fn(async () => []), guardarHuerfano: vi.fn(async () => true),
   resolverHuerfanos: vi.fn(), marcarHuerfanosOfrecidos: vi.fn(),
   addGasto: vi.fn(), getGastos: vi.fn(async () => []), updateGastoCfdiXml: vi.fn(),
+  leerXmlGuardado: vi.fn(async () => null),
   saveCfdiXmlRaw: (...a: unknown[]) => saveCfdiXmlRaw(...a), gastoExistePorHash: vi.fn(async () => false),
   enriquecerGastoConCodigo: vi.fn(), guardarCodigoPendiente: vi.fn(),
   getCodigosPendientes: vi.fn(async () => []), reclamarCodigoPendiente: vi.fn(),
@@ -342,7 +349,7 @@ describe('el XML que llega después del cierre no se pierde', () => {
 
   it('sin viaje abierto, el XML se conserva por UUID en vez de descartarse', async () => {
     await processInbound(xmlDoc);
-    expect(saveCfdiXmlRaw).toHaveBeenCalledWith('t1', 'uuid-abc', null, '<cfdi/>');
+    expect(saveCfdiXmlRaw).toHaveBeenCalledWith('t1', 'uuid-abc', null, '<cfdi/>', expect.objectContaining({ origen: 'chofer', estadoSat: 'vigente' }));
   });
 
   it('y se le dice al operador que sí llegó, no "no tienes viaje abierto"', async () => {

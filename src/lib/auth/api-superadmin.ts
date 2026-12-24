@@ -20,17 +20,26 @@
 import { NextResponse } from 'next/server';
 import { getSessionTenant, type SessionTenant } from './session';
 import { veredictoMfaDeSesion } from './superadmin-mfa';
+import { evaluarStepUpAccion, rutaVerificacion, CODIGO_SEGUNDO_FACTOR, type AccionRiesgo } from './stepup';
 import { logger } from '@/lib/logger';
 
+function respuestaSegundoFactor(mensaje: string, verificar: string): NextResponse {
+  return NextResponse.json({ error: mensaje, codigo: CODIGO_SEGUNDO_FACTOR, verificar }, { status: 403 });
+}
+
 /**
- * Adaptador HTTP de la puerta MFA. Se usa también en APIs tenant: para un rol
- * distinto de superadmin devuelve null sin consultar MFA.
+ * LA puerta del segundo factor de las APIs que leen la sesión directo (`/api/dashboard/*`, `/api/admin/*`): superadmin por su política,
+ * dueño y contador por la de `stepup.ts`. Hasta el 24-dic-2026 solo miraba al superadmin (F51, F52, F55, F82, F83, F99, F117) y el chat
+ * contestaba el dinero de la flota a una cookie que el panel ya no dejaba pasar. Conserva el nombre: lo que creció es a quién alcanza.
  */
-export async function rechazoMfaSuperadminApi(sesion: SessionTenant): Promise<NextResponse | null> {
+export async function rechazoMfaSuperadminApi(sesion: SessionTenant, accion: AccionRiesgo = 'acceso_api'): Promise<NextResponse | null> {
   const veredicto = await veredictoMfaDeSesion(sesion);
-  if (veredicto === 'ok') return null;
-  logger.warn('mfa.superadmin_exigido_api', { veredicto });
-  return new NextResponse(null, { status: 403 });
+  if (veredicto !== 'ok') {
+    logger.warn('mfa.superadmin_exigido_api', { veredicto });
+    return respuestaSegundoFactor('Verifica tu segundo factor para continuar.', rutaVerificacion(veredicto));
+  }
+  const paso = await evaluarStepUpAccion(sesion.rol, accion, { tenantId: sesion.tenantId, userId: sesion.userId }, { factorInscrito: sesion.factorInscrito });
+  return paso ? respuestaSegundoFactor(paso.mensaje, paso.verificar) : null;
 }
 
 export async function sesionSuperadmin(): Promise<

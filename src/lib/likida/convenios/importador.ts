@@ -1,3 +1,4 @@
+import { filaCsvSegura } from '@/lib/csv_seguro';
 import { celdaTexto, detectarColumnas, esFilaDeEjemplo, filaVacia, normalizarEncabezado, TOPE_FILAS_IMPORTACION } from '../importacion/archivo';
 import {
   ETIQUETA_CATEGORIA, MAX_INSTRUCCIONES_POR_CONVENIO, MAX_TEXTO_INSTRUCCION, MODOS_TARIFA,
@@ -161,7 +162,7 @@ export function parsearMatrizConvenios(matriz: unknown[][], opciones: { puedeVer
   }
 
   const crudo = (fila: unknown[], c: Col): unknown => (idx[c] === undefined ? undefined : fila[idx[c] as number]);
-  // El `'` que la exportación antepone a lo que parece fórmula (seguraParaExcel) se quita al volver a subir el CSV (A37-S39-08).
+  // El `'` que la exportación antepone a lo que parece fórmula (`csv_seguro`) se quita al volver a subir el CSV (A37-S39-08).
   const sinApostrofoAntiFormula = (t: string): string => (/^'[=+\-@\t\r]/.test(t) ? t.slice(1) : t);
   const texto = (fila: unknown[], c: Col, max: number): string => sinApostrofoAntiFormula(celdaTexto(crudo(fila, c), max));
 
@@ -276,15 +277,6 @@ export interface ConvenioExportable {
   comercial?: ComercialImportado | null;
 }
 
-function celdaCsv(v: string): string {
-  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-}
-
-/** Evita la inyección de fórmulas al abrir el CSV en Excel: una celda que empieza con = + - @ se pega como texto. */
-function seguraParaExcel(v: string): string {
-  return /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
-}
-
 /**
  * El CSV que se vuelve a subir tal cual (misma forma que la plantilla), con BOM para Excel en español.
  * `conFinanzas` añade tarifa y requisitos de cobro; sin él el archivo es seguro para entregárselo a operación.
@@ -307,7 +299,7 @@ export function csvConvenios(convenios: readonly ConvenioExportable[], opciones:
     if (c.instrucciones.length === 0) filas.push(base(null, true));
     else c.instrucciones.forEach((i, n) => filas.push(base(i, n === 0)));
   }
-  return '﻿' + [enc.slice(), ...filas].map((f) => f.map((v) => celdaCsv(seguraParaExcel(v))).join(',')).join('\r\n') + '\r\n';
+  return '﻿' + [enc.slice(), ...filas].map((f) => filaCsvSegura(f)).join('\r\n') + '\r\n';
 }
 
 /** El texto de UN convenio listo para pegarse en la «calle de instrucciones» del sistema de la flota. Sin dinero. */
@@ -326,5 +318,5 @@ export function plantillaCsvConvenios(opciones: { conFinanzas: boolean }): strin
   const enc = opciones.conFinanzas ? ENCABEZADOS_PLANTILLA_CONVENIOS_FINANZAS : ENCABEZADOS_PLANTILLA_CONVENIOS;
   const ejemplo = ['Cliente de ejemplo', 'EJEMPLO — bórrame', 'Planta de ejemplo', 'CEDIS de ejemplo', '', '', '', '', '', 'puerta', 'Entra por la puerta 3', 'ambos', 'destino', '0'];
   if (opciones.conFinanzas) ejemplo.push('por_viaje', '5000', 'MXN', 'Factura | Carta porte');
-  return '﻿' + [enc.slice(), ejemplo].map((f) => f.map(celdaCsv).join(',')).join('\r\n') + '\r\n';
+  return '﻿' + [enc.slice(), ejemplo].map((f) => filaCsvSegura(f)).join('\r\n') + '\r\n';
 }

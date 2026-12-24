@@ -83,6 +83,8 @@ const DIA_MS = 86_400_000;
  */
 export const RETENCION_MAX_DIAS = 7;
 const LOTE_BASE = 200;
+/** Fracción del reloj de la flota que puede gastar la LECTURA de posiciones; el resto es para guardarlas. */
+const PARTE_DE_LECTURA = 0.7;
 
 // ── Dependencias (todo lo que toca la base o a otros módulos) ───────────────
 
@@ -132,7 +134,8 @@ export interface Entregas {
   viajes(tenantId: string, filas: FilaViajeTms[]): Promise<ResultadoEntrega>;
   liquidaciones(tenantId: string, items: LiquidacionTms[]): Promise<ResultadoEntrega>;
   peajes(tenantId: string, filas: FilaPeajeTms[], ventana: { desde: string; hasta: string }): Promise<ResultadoEntrega>;
-  posiciones(tenantId: string, lectura: Pick<LecturaPosiciones, 'filas' | 'descartadasPorCoordenada'>): Promise<{ guardadas: number; error?: string }>;
+  /** `venceEn`: el reloj de ESTA flota; la puerta deja de escribir al cumplirse y lo dice en `error`. */
+  posiciones(tenantId: string, lectura: Pick<LecturaPosiciones, 'filas' | 'descartadasPorCoordenada'>, venceEn?: number): Promise<{ guardadas: number; error?: string }>;
 }
 
 export interface DepsSincronizacion {
@@ -140,6 +143,8 @@ export interface DepsSincronizacion {
   listarFlotas(): Promise<FlotaTms[]>;
   leerEstado(tenantId: string, recurso: RecursoSincronizable): Promise<EstadoSync | null>;
   guardarEstado(tenantId: string, recurso: RecursoSincronizable, e: EstadoSync): Promise<void>;
+  /** Deja constancia de que a esta flota YA le tocó turno, antes de llamar a su servidor: así rota aunque la corrida muera a la mitad. */
+  marcarIntento?(tenantId: string, recursos: RecursoSincronizable[]): Promise<void>;
   huellasPrevias(tenantId: string, recurso: RecursoSincronizable, claves: string[]): Promise<Map<string, string>>;
   guardarHuellas(tenantId: string, recurso: RecursoSincronizable, filas: Array<{ clave: string; huella: string }>): Promise<void>;
   entregas: Entregas;
@@ -424,7 +429,8 @@ async function sincronizarRecurso(
       if (porEntregar.length > 0) {
         const e = await deps.entregas.viajes(flota.tenantId, porEntregar);
         entregado(e);
-        await deps.guardarHuellas(flota.tenantId, 'viajes', items.filter((i) => e.hechas.includes(i.clave)));
+        const hechas = new Set(e.hechas);
+        await deps.guardarHuellas(flota.tenantId, 'viajes', items.filter((i) => hechas.has(i.clave)));
       }
       if (cambiados.length > 0) {
         r.conflictos += cambiados.length;
@@ -449,7 +455,8 @@ async function sincronizarRecurso(
       if (porEntregar.length > 0) {
         const e = await deps.entregas.peajes(flota.tenantId, porEntregar, { desde, hasta });
         entregado(e);
-        await deps.guardarHuellas(flota.tenantId, 'peajes', base.filas.filter((f) => e.hechas.includes(f.clave)).map((f) => ({ clave: f.clave, huella: f.huella })));
+        const hechas = new Set(e.hechas);
+        await deps.guardarHuellas(flota.tenantId, 'peajes', base.filas.filter((f) => hechas.has(f.clave)).map((f) => ({ clave: f.clave, huella: f.huella })));
       }
       if (!l.ok) return await falloLector(l.motivo, base.reanudar);
       return await cerrar({ completa: base.completa, backlog: base.backlog, reanudar: base.reanudar, avisos: base.avisos });
@@ -468,7 +475,8 @@ async function sincronizarRecurso(
       if (porEntregar.length > 0) {
         const e = await deps.entregas.liquidaciones(flota.tenantId, porEntregar);
         entregado(e);
-        await deps.guardarHuellas(flota.tenantId, 'liquidaciones', base.cuerpos.filter((c) => e.hechas.includes(c.clave)).map((c) => ({ clave: c.clave, huella: c.huella })));
+        const hechas = new Set(e.hechas);
+        await deps.guardarHuellas(flota.tenantId, 'liquidaciones', base.cuerpos.filter((c) => hechas.has(c.clave)).map((c) => ({ clave: c.clave, huella: c.huella })));
       }
       if (!l.ok) return await falloLector(l.motivo);
       // Una nómina a medias no se reanuda: se repite entera en la siguiente corrida.
@@ -481,13 +489,16 @@ async function sincronizarRecurso(
     const mapeo = mapeoCrudo as MapeoTms;
     const malo = validarMapeoOError(mapeo);
     if (malo) return await fallar(`el mapeo de posiciones no es válido: ${malo}`);
-    const l = await leerPosiciones(sesion, { desde, hasta, reanudar: reanudar as PuntoReanudo | undefined }, { ...opcionesLector, mapeo });
+    // Se lee con una parte del reloj y se guarda lo que queda: sin esa reserva, un origen lento gastaría todo en leer y nunca avanzaría.
+    const venceLectura = venceEn === undefined ? undefined : ahora + (venceEn - ahora) * PARTE_DE_LECTURA;
+    const l = await leerPosiciones(sesion, { desde, hasta, reanudar: reanudar as PuntoReanudo | undefined }, { ...opcionesLector, venceEn: venceLectura, mapeo });
     const base = l.ok ? l : l.parcial;
     r.leidas = base.filas.length; r.rechazadas = base.rechazadas.length + base.descartadasPorCoordenada;
     if (base.filas.length > 0) {
-      const e = await deps.entregas.posiciones(flota.tenantId, base);
+      const e = await deps.entregas.posiciones(flota.tenantId, base, venceEn);
       r.entregadas = e.guardadas; r.nuevas = e.guardadas; r.omitidas = Math.max(0, base.filas.length - e.guardadas);
-      if (e.error) return await fallar(e.error, base.backlog ? base.reanudar : undefined);
+      // Lo leído no quedó guardado: no se adelanta el punto de reanudación, para que esas páginas se vuelvan a leer.
+      if (e.error) return await falloLector(e.error);
     }
     if (!l.ok) return await falloLector(l.motivo, base.reanudar);
     return await cerrar({
@@ -574,6 +585,11 @@ async function sincronizarFlota(
   return resumen;
 }
 
+/** Instante hasta el que puede trabajar una flota: ahora + (lo que queda) / (flotas que faltan, ella incluida). */
+export function parteDelReloj(ahora: number, venceEn: number, flotasQueFaltan: number): number {
+  return Math.floor(ahora + Math.max(0, venceEn - ahora) / Math.max(1, flotasQueFaltan));
+}
+
 /** Corre UNA pasada para todas las flotas que cumplen el opt-in. Nunca lanza por una flota o un recurso. */
 export async function sincronizarTms(deps: DepsSincronizacion, opciones: OpcionesSincronizar = {}): Promise<ResumenSincronizacion> {
   const flotas = await deps.listarFlotas();
@@ -587,7 +603,7 @@ export async function sincronizarTms(deps: DepsSincronizacion, opciones: Opcione
     if (ult === undefined) return;
     if (ult === null || !Number.isFinite(ult) || deps.ahora() - ult > ATRASO_ALERTA_MS) total.atrasadas.push(flota.tenantId);
   };
-  for (const flota of flotas) {
+  for (const [i, flota] of flotas.entries()) {
     if (opciones.venceEn !== undefined && deps.ahora() >= opciones.venceEn) {
       marcarAtrasada(flota);
       total.sinTurno += 1;
@@ -596,7 +612,15 @@ export async function sincronizarTms(deps: DepsSincronizacion, opciones: Opcione
     }
     let f: ResumenFlota;
     try {
-      f = await sincronizarFlota(deps, flota, opciones.venceEn);
+      await deps.marcarIntento?.(flota.tenantId, RECURSOS_SINCRONIZABLES.filter((r) => flota.mapeos[r] !== undefined && flota.mapeos[r] !== null));
+    } catch (e) {
+      logger.warn('tms.sincronizar.intento_no_marcado', { tenant: flota.tenantId, error: e instanceof Error ? e.message : String(e) });
+    }
+    // A cada flota, la parte justa de lo que QUEDA del reloj entre ella y las que siguen: un servidor lento (o que no termina nunca)
+    // gasta la suya y no la de las demás. Con una sola flota es todo el reloj.
+    const venceFlota = opciones.venceEn === undefined ? undefined : parteDelReloj(deps.ahora(), opciones.venceEn, flotas.length - i);
+    try {
+      f = await sincronizarFlota(deps, flota, venceFlota);
     } catch (e) {
       logger.error('tms.sincronizar.flota_fallo', { tenant: flota.tenantId, error: e instanceof Error ? e.message : String(e) });
       f = { tenantId: flota.tenantId, recursos: [], peticiones: 0, renovados401: 0, credencialRechazada: false, sinTurno: false };
@@ -633,15 +657,18 @@ async function listarFlotasReales(): Promise<FlotaTms[]> {
   const tenants = [...new Set((cred.data ?? []).map((f) => String((f as { tenant_id: unknown }).tenant_id)))].sort();
   if (tenants.length === 0) return [];
 
-  // A37-TRANSVERSAL-08: el turno ROTA. La base devolvía las flotas siempre en el mismo orden y la primera con páginas lentas
-  // agotaba el reloj en cada corrida; ahora va primero la que lleva más tiempo sin una lectura exitosa. Si la lectura falla,
-  // se queda el orden estable por id (nunca se corta la corrida por esto).
+  // A37-TRANSVERSAL-08: el turno ROTA por el último INTENTO (`actualizado_en`), no por el último éxito: una flota que nunca termina
+  // conservaba el éxito más viejo y volvía a ir primero en cada corrida. `ultimaOk` se conserva para la alarma de atraso. Si la
+  // lectura falla, se queda el orden estable por id (nunca se corta la corrida por esto).
   const ultimaOk = new Map<string, string | null>();
+  const ultimoIntento = new Map<string, number>();
   try {
-    const est = await acotada(admin.from('tms_sincronizacion').select('tenant_id, ultima_ok_en').in('tenant_id', tenants), 'tms.sincronizar.rotacion');
+    const est = await acotada(admin.from('tms_sincronizacion').select('tenant_id, ultima_ok_en, actualizado_en').in('tenant_id', tenants), 'tms.sincronizar.rotacion');
     if (est.error) throw new Error(est.error.message);
-    for (const f of (est.data ?? []) as Array<{ tenant_id: unknown; ultima_ok_en: unknown }>) {
+    for (const f of (est.data ?? []) as Array<{ tenant_id: unknown; ultima_ok_en: unknown; actualizado_en?: unknown }>) {
       const t = String(f.tenant_id);
+      const intento = typeof f.actualizado_en === 'string' ? Date.parse(f.actualizado_en) : NaN;
+      if (Number.isFinite(intento)) ultimoIntento.set(t, Math.max(intento, ultimoIntento.get(t) ?? Number.NEGATIVE_INFINITY));
       const u = typeof f.ultima_ok_en === 'string' && Number.isFinite(Date.parse(f.ultima_ok_en)) ? f.ultima_ok_en : null;
       const previa = ultimaOk.get(t);
       if (previa === undefined) ultimaOk.set(t, u);
@@ -649,13 +676,10 @@ async function listarFlotasReales(): Promise<FlotaTms[]> {
       else if (Date.parse(u) < Date.parse(previa)) ultimaOk.set(t, u);
     }
   } catch (e) {
-    ultimaOk.clear();
+    ultimaOk.clear(); ultimoIntento.clear();
     logger.warn('tms.sincronizar.rotacion_ilegible', { error: e instanceof Error ? e.message : String(e) });
   }
-  const claveRotacion = (t: string): number => {
-    const u = ultimaOk.get(t);
-    return u === undefined || u === null ? Number.NEGATIVE_INFINITY : Date.parse(u); // sin estado o con un recurso sin éxito: primero
-  };
+  const claveRotacion = (t: string): number => ultimoIntento.get(t) ?? Number.NEGATIVE_INFINITY; // sin ningún intento: primero
   tenants.sort((a, b) => (claveRotacion(a) === claveRotacion(b) ? (a < b ? -1 : a > b ? 1 : 0) : claveRotacion(a) < claveRotacion(b) ? -1 : 1));
 
   const map = await acotada(admin.from('tms_mapeo').select('tenant_id, recurso, mapeo').in('tenant_id', tenants).eq('activo', true), 'tms.sincronizar.mapeos');
@@ -698,6 +722,15 @@ async function guardarEstadoReal(tenantId: string, recurso: RecursoSincronizable
     ultimo_error: e.ultimoError, filas_leidas: e.filasLeidas, actualizado_en: new Date().toISOString(),
   }, { onConflict: 'tenant_id,recurso' }), 'tms.sincronizar.guardar_estado');
   if (error) throw new Error(`tms.sincronizar.guardar_estado: ${error.message}`);
+}
+
+async function marcarIntentoReal(tenantId: string, recursos: RecursoSincronizable[]): Promise<void> {
+  if (recursos.length === 0) return;
+  const actualizado_en = new Date().toISOString();
+  // Solo toca la marca de tiempo: PostgREST actualiza únicamente las columnas enviadas y el avance guardado queda intacto.
+  const { error } = await acotada(supabaseAdmin().from('tms_sincronizacion')
+    .upsert(recursos.map((recurso) => ({ tenant_id: tenantId, recurso, actualizado_en })), { onConflict: 'tenant_id,recurso' }), 'tms.sincronizar.marcar_intento');
+  if (error) throw new Error(`tms.sincronizar.marcar_intento: ${error.message}`);
 }
 
 async function huellasPreviasReales(tenantId: string, recurso: RecursoSincronizable, claves: string[]): Promise<Map<string, string>> {
@@ -810,8 +843,8 @@ export const entregasReales: Entregas = {
     return { hechas: filas.map((f) => f.clave), pendientes: 0 };
   },
 
-  async posiciones(tenantId, lectura) {
-    const r = await asentarPosicionesTms(tenantId, lectura);
+  async posiciones(tenantId, lectura, venceEn) {
+    const r = await asentarPosicionesTms(tenantId, lectura, { venceEn });
     return { guardadas: r.guardadas, error: r.error };
   },
 };
@@ -833,6 +866,7 @@ export function depsReales(): DepsSincronizacion {
     listarFlotas: listarFlotasReales,
     leerEstado: leerEstadoReal,
     guardarEstado: guardarEstadoReal,
+    marcarIntento: marcarIntentoReal,
     huellasPrevias: huellasPreviasReales,
     guardarHuellas: guardarHuellasReales,
     entregas: entregasReales,

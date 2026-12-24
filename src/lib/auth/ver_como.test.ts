@@ -5,7 +5,7 @@ vi.mock('./session', () => ({ getSessionTenant: () => getSessionTenant() }));
 const resolverTenantEfectivo = vi.fn();
 vi.mock('./tenant-efectivo', () => ({ resolverTenantEfectivo: (...a: unknown[]) => resolverTenantEfectivo(...a) }));
 
-const { exigirEscrituraPermitida, verComoSoloLecturaActivo, VerComoSoloLecturaError, esVerComoDeFlotaReal } = await import('./ver_como');
+const { exigirEscrituraPermitida, verComoSoloLecturaActivo, VerComoSoloLecturaError, esVerComoDeFlotaReal, escrituraVedadaEnVerComo } = await import('./ver_como');
 const { resolverTenantAtadoAccion, resolverTenantAtadoFirmado, firmarFlotaPintada } = await import('./tenant-atado');
 
 const A = '11111111-1111-4111-8111-111111111111';
@@ -42,6 +42,7 @@ describe('ver como: solo lectura (palanca)', () => {
     vi.stubEnv('LIKIDA_VER_COMO_SOLO_LECTURA', 'activo');
     resolverTenantEfectivo.mockResolvedValue({ tenantId: A, rol: 'flota_admin', rolReal: 'flota_admin', tenantNombre: null });
     expect(await resolverTenantAtadoAccion('/dashboard/x', undefined, A)).toMatchObject({ tenantId: A });
+    vi.stubEnv('DEMO_TENANT_ID', A); // la demo se reconoce por su id, no por la falta de nombre
     resolverTenantEfectivo.mockResolvedValue({ tenantId: A, rol: 'flota_admin', rolReal: 'superadmin', tenantNombre: null });
     expect(await resolverTenantAtadoAccion('/dashboard/x', { vista: 'demo' }, A)).toMatchObject({ tenantId: A });
   });
@@ -51,5 +52,16 @@ describe('ver como: solo lectura (palanca)', () => {
     expect(esVerComoDeFlotaReal({ rolReal: 'flota_admin', tenantNombre: 'X' })).toBe(false);
     expect(() => exigirEscrituraPermitida({ rolReal: 'superadmin', tenantNombre: 'X' }, { LIKIDA_VER_COMO_SOLO_LECTURA: 'activo' })).toThrow(/solo lectura/);
     expect(() => exigirEscrituraPermitida({ rolReal: 'superadmin', tenantNombre: 'X' }, {})).not.toThrow();
+  });
+
+  it('F139: sin nombre de flota legible, el id decide; la demo sigue abierta', () => {
+    const env = { LIKIDA_VER_COMO_SOLO_LECTURA: 'activo' };
+    vi.stubEnv('DEMO_TENANT_ID', A);
+    const B = '22222222-2222-4222-8222-222222222222';
+    expect(escrituraVedadaEnVerComo('superadmin', B, env)).toBe(true);
+    expect(escrituraVedadaEnVerComo('superadmin', A, env)).toBe(false);
+    expect(escrituraVedadaEnVerComo('flota_admin', B, env)).toBe(false);
+    expect(escrituraVedadaEnVerComo('superadmin', B, {})).toBe(false);
+    expect(() => exigirEscrituraPermitida({ rolReal: 'superadmin', tenantNombre: null, tenantId: B }, env)).toThrow(/solo lectura/);
   });
 });

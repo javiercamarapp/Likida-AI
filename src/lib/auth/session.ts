@@ -48,6 +48,11 @@ export interface SessionTenant {
   operadorId: string | null;
   /** URL pública en el bucket `avatares` (0046), o null si no ha subido foto. */
   avatarUrl: string | null;
+  /**
+   * ¿Auth reporta un TOTP verificado en esta cuenta? Sale del mismo `getUser` que abre la sesión, sin otra ida. Opcional: `undefined`
+   * significa «no se sabe» y quien decide con esto (`veredictoStepUp`) vuelve a preguntar.
+   */
+  factorInscrito?: boolean;
 }
 
 /**
@@ -112,6 +117,7 @@ async function leerSessionTenant(): Promise<SessionTenant | null> {
         nombre: typeof data?.nombre === 'string' && data.nombre.trim() !== '' ? data.nombre.trim() : null,
         operadorId: (data?.operador_id as string) ?? null,
         avatarUrl: (data?.avatar_url as string) ?? null,
+        factorInscrito: (user.factors ?? []).some((f) => f.factor_type === 'totp' && f.status === 'verified'),
       };
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : String(e);

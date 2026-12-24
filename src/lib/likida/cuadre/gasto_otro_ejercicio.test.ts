@@ -33,7 +33,7 @@ import type { Gasto } from '@/types/likida';
 
 const g = (over: Partial<Gasto> = {}): Gasto => ({
   id: 'g1', viajeId: 'v1', concepto: 'peaje', monto: 1000,
-  cfdiUuid: 'aa5cb2f5-3e2b-4c1a-9c1a-000000000001',
+  cfdiUuid: 'aa5cb2f5-3e2b-4c1a-9c1a-000000000001', estadoSat: 'vigente',
   rfcReceptor: 'GMX0902279I1', forma_pago: '04',
   ...over,
 } as Gasto);

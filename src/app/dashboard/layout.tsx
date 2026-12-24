@@ -7,6 +7,7 @@ import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { perfilDeTenant, agentesProximamenteDeTenant } from '@/lib/auth/perfil_tenant';
 import { ProveedorProximos } from './shell/proximos-contexto';
 import { leerSeleccionFlota } from '@/lib/auth/admin-context';
+import { veredictoStepUp } from '@/lib/auth/stepup';
 import { veredictoMfaDeSesion } from '@/lib/auth/superadmin-mfa';
 // El sistema visual del panel es el del prototipo (`ui-proto/proto.css`). Antes van solo las hojas del motor de overlays, del recorrido
 // guiado y del chat; proto.css va al final y gana donde coinciden. CSS por ruta: no llega al login ni a las páginas públicas.
@@ -64,14 +65,20 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // F16 (escaneo de seguridad, 2-dic-2026). La puerta del segundo factor del SUPERADMIN (`exigirMfaSuperadmin`) corre en cada página, nunca
   // aquí, y Mi perfil queda exenta a propósito (ahí se inscribe o se teclea el código): una sesión de superadmin en AAL1 (un enlace mágico
   // phisheado) o con el AAL2 vencido recibía este layout con la lista COMPLETA de flotas (nombre y uuid, hasta 1,000) dentro del payload.
-  // El mismo veredicto, ANTES de cualquier lectura con el service-role: si no es `ok`, no se lee ni se manda ninguna flota. Para el resto de
-  // los roles, o con la política apagada, `veredictoMfaDeSesion` es `ok` sin tocar Supabase y todo queda idéntico.
+  // El mismo veredicto, ANTES de cualquier lectura con el service-role: si no es `ok`, no se lee ni se manda ninguna flota. F127: lo mismo
+  // para dueño y contador —Mi perfil también está exenta para ellos y este layout le mandaba los avisos de la flota a una sesión sin el
+  // código—. Un rol o una cuenta sin factor que la política no alcanza sale `ok` sin tocar Supabase y todo queda idéntico.
   // Si el veredicto ni siquiera se puede calcular (Auth caído, una env var ausente), se falla CERRADO —sin flotas— y la pantalla sigue
   // pintando: Mi perfil es justo donde se arregla el segundo factor, y un layout que lanza la tumbaría.
   let sinPuertaMfa = false;
-  if (sesion.rol === 'superadmin') {
-    try { sinPuertaMfa = (await veredictoMfaDeSesion(sesion)) !== 'ok'; } catch { sinPuertaMfa = true; }
-  }
+  try {
+    sinPuertaMfa = (sesion.rol === 'superadmin'
+      ? await veredictoMfaDeSesion(sesion)
+      : await veredictoStepUp(sesion.rol, { factorInscrito: sesion.factorInscrito })) !== 'ok';
+  } catch { sinPuertaMfa = true; }
+  // El nombre y el menú de SU PROPIA flota no son datos que proteger de esta sesión: para dueño y contador se recortan los avisos, el
+  // estado de la guía y el plan, y el marco sigue pintándose completo para que llegue a teclear su código.
+  const sinFlotaDeMenu = sinPuertaMfa && sesion.rol === 'superadmin';
 
   // El widget de uso del sidebar (16-ago-2026): cuánto del presupuesto
   // diario de análisis con IA lleva usado HOY el tenant — el MISMO número
@@ -83,7 +90,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // que eligió en el selector; con `?tenant=` el layout no ve el parámetro (limitación
   // de Next), pero las PÁGINAS sí aplican el perfil de la flota que miran.
   // Un superadmin que no pasó la puerta (F16) no tiene flota de menú: ni la elegida por cookie, ni su nombre, ni su perfil.
-  const tenantDelMenu = sinPuertaMfa ? null : (sesion.tenantId ?? (sesion.rol === 'superadmin' ? await leerSeleccionFlota() : null));
+  const tenantDelMenu = sinFlotaDeMenu ? null : (sesion.tenantId ?? (sesion.rol === 'superadmin' ? await leerSeleccionFlota() : null));
   const jarra = await cookies();
   // «Próximamente» por flota (1038): qué agentes se ven en el menú con la etiqueta y sin enlace. Misma flota de menú que el perfil.
   // Ya no hay dos marcos: `tenant_ui` (v1/v2) dejó de decidir el dibujo; todas las flotas ven el marco del prototipo.
@@ -94,7 +101,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   // Nombre de la flota para la etiqueta de la barra. `null` = no se pudo leer: no se nombra ninguna flota.
   let organizacion: { id: string; nombre: string } | null | undefined;
-  if (sinPuertaMfa) {
+  if (sinFlotaDeMenu) {
     organizacion = null; // F16: sin lectura; el pie dice «Sin dato» (nunca el nombre de una flota a una sesión sin segundo factor)
   } else if (tenantDelMenu) {
     try {
@@ -106,7 +113,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Solo el SUPERADMIN: la lista de flotas para la etiqueta de la barra. El layout no ve `?tenant=`; el pie (cliente) elige el nombre con esta lista y la URL.
   // Lectura acotada, con orden y desempate; caída = `null` y el pie dice «Sin dato» (nunca el nombre de otra flota). Quien es de flota no la recibe.
   let flotas: Array<{ id: string; nombre: string }> | null | undefined;
-  if (sinPuertaMfa) {
+  if (sinFlotaDeMenu) {
     flotas = null; // F16: ni la lista ni un solo nombre ni uuid de flota viajan a una sesión que no pasó la puerta del segundo factor
   } else if (sesion.rol === 'superadmin') {
     try {
@@ -132,7 +139,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // no existe todavía o la base falla, la guía sigue con su respaldo local y la invitación sigue el interruptor global. «Ver como» no lee ni escribe.
   let estadoGuia: { estado: EstadoGuia; version: number } | null = null;
   let invitacionDeLaFlota = false;
-  if (onb?.principal && tenantDelMenu && sesion.rol !== 'superadmin') {
+  if (onb?.principal && tenantDelMenu && !sinPuertaMfa && sesion.rol !== 'superadmin') {
     try {
       const db = supabaseAdmin();
       const [leido, encendida] = await Promise.all([leerEstado(db, sesion.userId, tenantDelMenu), invitacionEncendida(db, tenantDelMenu)]);
@@ -145,7 +152,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // de otra flota bajo este encabezado mentiría; ahí el pie no lleva cifra. Lectura caída = sin cifra, nunca 0.
   let avisosPendientes: string | undefined;
   let campana: CampanaMarco = { n: null, href: null, items: [] };
-  if (sesion.rol !== 'superadmin' && sesion.tenantId && puedeVerRuta(sesion.rol, HREF_AVISOS, perfil)) {
+  if (sesion.rol !== 'superadmin' && !sinPuertaMfa && sesion.tenantId && puedeVerRuta(sesion.rol, HREF_AVISOS, perfil)) {
     try {
       const b = await resolverBandeja(clienteAvisos(), { tipo: 'flota', tenantId: sesion.tenantId }, sesion.userId, await leerAvisosFlota(sesion.tenantId, sesion.rol));
       if (b.noLeidos !== null) avisosPendientes = String(b.noLeidos);
@@ -171,7 +178,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       {/* Después de la pantalla, no antes: el aviso no bloquea y no debe quedar por encima del título de cada página. */}
       <div className="sk-avisos">
         <AvisoLegalPendiente sesion={sesion} />
-        <AvisoPlanEnPausa tenantId={tenantDelMenu} />
+        {sinPuertaMfa ? null : <AvisoPlanEnPausa tenantId={tenantDelMenu} />}
       </div>
     </>
   );

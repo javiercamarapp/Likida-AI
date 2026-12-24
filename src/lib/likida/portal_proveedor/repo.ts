@@ -185,7 +185,7 @@ export async function nombreFlota(tenantId: string): Promise<string | null> {
 // ── Lo que ve el proveedor ─────────────────────────────────────────────────
 export const TOPE_FACTURAS_PORTAL = 100;
 /** Lista cerrada: ni `revision_motivo`, ni quién decidió, ni el estatus SAT guardado salen de aquí. */
-const COLUMNAS_FACTURA_PORTAL = 'id, cfdi_uuid, fecha, total, estado, created_at, requiere_revision, fuente_datos, ocr_confianza, pdf_ruta, receptor_es_flota, motivo_rechazo_proveedor';
+const COLUMNAS_FACTURA_PORTAL = 'id, cfdi_uuid, fecha, total, estado, created_at, requiere_revision, fuente_datos, ocr_confianza, pdf_ruta, receptor_es_flota, motivo_rechazo_proveedor, xml_conflicto';
 
 /** Las facturas de ESE RFC en ESA flota, las más recientes. `hayMas` = quedaron otras más viejas fuera. LANZA si no puede leer. */
 export async function facturasDelProveedor(a: Alcance): Promise<{ facturas: FacturaPortal[]; hayMas: boolean }> {

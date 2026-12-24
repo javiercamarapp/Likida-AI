@@ -40,7 +40,13 @@ import { logger } from '@/lib/logger';
 import { enLotes } from '../lotes';
 import { strip_accents } from '../cuadre/util';
 import type { Gasto } from '@/types/likida';
-import type { CfdiLineaXml, CfdiXmlData } from './cfdi_xml';
+import { aplicarVeredictoSat, guardarXmlConProcedencia } from '../repo';
+import { conLitrosDeXml } from '../litros_declarados';
+import { parseCfdiXml, type CfdiLineaXml, type CfdiXmlData } from './cfdi_xml';
+import {
+  comprobarCfdiDeFlota, esVerificada, PROCEDENCIA_SAT, puedeLigarFlota, selloDeGasto,
+  type OrigenCfdi, type Procedencia,
+} from './procedencia_cfdi';
 
 /**
  * Tolerancia de monto: rondeos entre lo que el ticket fotografiado (u OCR)
@@ -239,6 +245,30 @@ export interface ResumenConciliacion {
   totalLineas: number;
   conciliadas: number;
   porConciliar: number;
+  /** Por qué no se ligó nada, o por qué lo ligado aún no está verificado. Ausente = sin nada que avisar. */
+  aviso?: AvisoConsolidado;
+}
+
+export type AvisoConsolidado =
+  /** Lo mandó un chofer o llegó por correo: la oficina tiene que confirmarlo. */
+  | 'espera_oficina'
+  | 'sat_cancelado'
+  | 'sat_no_encontrado'
+  /** El receptor del CFDI no es la flota. */
+  | 'otro_receptor'
+  | 'incoherente'
+  /** Ligado, pero el SAT no contestó: queda pendiente de verificar. */
+  | 'sat_pendiente'
+  /** Ya había un XML con ese folio y otro contenido, de igual o más confianza: se conservó aquél. */
+  | 'contenido_distinto';
+
+function avisoDe(p: Procedencia): AvisoConsolidado | undefined {
+  if (p.estadoSat === 'cancelado') return 'sat_cancelado';
+  if (p.estadoSat === 'no_encontrado') return 'sat_no_encontrado';
+  if (p.receptorEsFlota === false) return 'otro_receptor';
+  if (p.incoherente) return 'incoherente';
+  if (!puedeLigarFlota(p)) return 'espera_oficina';
+  return esVerificada(p) ? undefined : 'sat_pendiente';
 }
 
 /**
@@ -263,6 +293,8 @@ async function ligarLineaAGasto(
   cfdiUuid: string,
   orden: number,
   gastoId: string,
+  // Quién respalda el XML: decide si el gasto queda verificado o pendiente.
+  procedencia: Procedencia,
   // FASE 1: presente solo cuando la línea es diésel identificable (ver
   // `claveProdServDeLinea`) y trae litros > 0 — cualquier otro concepto
   // (caseta, gasolina, …) liga igual que siempre, sin tocar ocr_extra.
@@ -283,7 +315,7 @@ async function ligarLineaAGasto(
   // CFDI completo, y asignarle el total del documento a una sola transacción
   // sería inventar un desglose que no existe — se deja `null`, que es lo que
   // hace que el motor avise "IEPS no desglosado" en vez de acreditar de más.
-  const cambios: Record<string, unknown> = { cfdi_uuid: cfdiUuid, cfdi_orden: orden, xml_verificado: true };
+  const cambios: Record<string, unknown> = { cfdi_uuid: cfdiUuid, cfdi_orden: orden, ...selloDeGasto(procedencia) };
   if (diesel) {
     // Lectura + fusión + escritura sobre `ocr_extra` — mismo patrón que
     // `updateGastoCfdiXml` en repo.ts (auditoría 12): el jsonb ya guarda
@@ -322,9 +354,8 @@ async function ligarLineaAGasto(
       return false;
     }
     cambios.clave_prod_serv = diesel.claveProdServ;
-    const ocrExtra = { ...((leido.data?.ocr_extra as Record<string, unknown> | null) ?? {}) };
-    ocrExtra.litros = diesel.litros;
-    cambios.ocr_extra = ocrExtra;
+    // Los litros del XML son declarados mientras no baje del SAT: lo que decía el ticket se conserva para cotejarlo.
+    cambios.ocr_extra = conLitrosDeXml(leido.data?.ocr_extra as Record<string, unknown> | null | undefined, diesel.litros, procedencia.origen);
   }
   const { data, error } = await acotada(supabaseAdmin()
     .from('gasto')
@@ -414,6 +445,8 @@ export async function guardarYConciliarConsolidado(
   tenantId: string,
   xml: CfdiXmlData,
   xmlText: string,
+  /** De dónde llegó. Decide si puede ligar gastos de la flota (`intake/procedencia_cfdi.ts`). */
+  origen: OrigenCfdi,
   /** REN-30-C2: el reloj de la invocación que despachó esta unidad. El llamador
    *  (`sat_descarga/ciclo.ts`) mira la hora UNA vez por XML y a partir de ahí no
    *  vuelve a mirarla; sin esto, la lectura de candidatos de aquí abajo puede
@@ -428,25 +461,31 @@ export async function guardarYConciliarConsolidado(
   }
   if (!xml.uuid) throw new Error('guardarYConciliarConsolidado: el CFDI no trae UUID');
 
-  const { data: filaXml, error: errXml } = await acotada(supabaseAdmin()
-    .from('cfdi_xml')
-    .upsert(
-      {
-        tenant_id: tenantId,
-        cfdi_uuid: xml.uuid,
-        gasto_id: null, // un consolidado no es 1:1 con un solo gasto
-        xml: xmlText,
-        tiene_multiples_conceptos: true,
-        total_conceptos: xml.lineas.length,
-      },
-      { onConflict: 'tenant_id,cfdi_uuid' },
-    )
-    .select('id')
-    .single(), 'consolidado.guardar_cfdi_xml');
-  if (errXml || !filaXml) {
-    throw new Error(`guardarYConciliarConsolidado: ${errXml?.message ?? 'sin id de cfdi_xml'}`);
+  const uuid = xml.uuid;
+  const p = origen === 'sat' ? PROCEDENCIA_SAT : await comprobarCfdiDeFlota(tenantId, xml, origen);
+  const puede = puedeLigarFlota(p);
+
+  // Un XML guardado solo lo sustituye uno de más confianza; entonces sus líneas se rehacen desde cero (la 1065 guarda las
+  // anteriores y suelta los gastos que sellaron). Antes el primero que llegaba fijaba las líneas para siempre.
+  const guardado = await guardarXmlConProcedencia(tenantId, uuid, null, xmlText, p, {
+    extras: { tiene_multiples_conceptos: true, total_conceptos: xml.lineas.length },
+    antesDeReemplazar: async (id) => {
+      const { data, error } = await acotada(supabaseAdmin()
+        .rpc('cfdi_consolidado_reiniciar', { p_tenant: tenantId, p_cfdi_xml: id }), 'consolidado.reiniciar');
+      if (error) throw new Error(`guardarYConciliarConsolidado: no se pudieron rehacer las líneas — ${error.message}`);
+      const r = (data ?? {}) as { lineas?: number; gastos_sueltos?: number; gastos_trabados?: number };
+      const datos = { tenant: tenantId, cfdiXmlId: id, lineas: r.lineas ?? 0, sueltos: r.gastos_sueltos ?? 0, trabados: r.gastos_trabados ?? 0 };
+      // Un gasto de un viaje ya liquidado no se suelta solo: lo tiene que ver una persona.
+      if (datos.trabados > 0) logger.error('consolidado.sellos_en_viajes_liquidados', datos);
+      else logger.warn('consolidado.lineas_rehechas', datos);
+    },
+  });
+  if (guardado.resultado === 'error' || !guardado.id) {
+    throw new Error('guardarYConciliarConsolidado: no se pudo guardar el XML del CFDI');
   }
-  const cfdiXmlId = filaXml.id as string;
+  const cfdiXmlId = guardado.id;
+  const aviso = guardado.resultado === 'conservado' ? 'contenido_distinto' : avisoDe(p);
+  const conAviso = (r: ResumenConciliacion): ResumenConciliacion => (aviso ? { ...r, aviso } : r);
 
   // ── IDEMPOTENCIA REAL, no solo del upsert de arriba ──────────────────────
   // Si este CFDI YA se conció una vez (reenvío del mismo archivo — humano o
@@ -461,12 +500,12 @@ export async function guardarYConciliarConsolidado(
   // 1,000 líneas donde había más, con toda la pinta de un total. El error de
   // lectura conserva su camino de siempre (seguir al JOIN, que la reanudación
   // de abajo protege), pero ahora con su línea de log.
-  let existentes: Array<{ estatus: unknown }> | null = null;
+  let existentes: Array<{ estatus: unknown; confiable?: unknown }> | null = null;
   try {
-    existentes = await traerTodo<{ estatus: unknown }>(
+    existentes = await traerTodo<{ estatus: unknown; confiable?: unknown }>(
       (d, h) => acotada(supabaseAdmin()
         .from('cfdi_consolidado_linea')
-        .select('estatus', conteo(d))
+        .select('estatus, confiable', conteo(d))
         // `tenant_id` además del id del XML: todas sus vecinas del archivo lo
         // filtran y esta era la única que no (misma auditoría).
         .eq('tenant_id', tenantId)
@@ -478,11 +517,30 @@ export async function guardarYConciliarConsolidado(
     logger.warn('consolidado.lineas_existentes_ilegibles', {
       tenant: tenantId, cfdiXmlId, err: e instanceof Error ? e.message : String(e),
     });
+    // Sin saber qué hay escrito, lo que no puede ligar tampoco puede arriesgarse a pisar una línea ya resuelta.
+    if (!puede) throw e;
     existentes = null;
   }
+  const contar = (filas: Array<{ estatus: unknown }>): ResumenConciliacion => {
+    const conciliadas = filas.filter((f) => f.estatus === 'conciliada').length;
+    return conAviso({ cfdiXmlId, totalLineas: filas.length, conciliadas, porConciliar: filas.length - conciliadas });
+  };
+  // Las líneas pertenecen al XML guardado: de uno que no se guardó no se escribe ninguna.
+  if (guardado.resultado === 'conservado') return contar(existentes ?? []);
   if (existentes && existentes.length > 0) {
-    const conciliadasYa = existentes.filter((f) => f.estatus === 'conciliada').length;
-    return { cfdiXmlId, totalLineas: existentes.length, conciliadas: conciliadasYa, porConciliar: existentes.length - conciliadasYa };
+    // El SAT dijo «cancelado» de este mismo archivo: vale venga de quien venga.
+    if (p.estadoSat === 'cancelado') await actualizarSellos(tenantId, uuid, 'cancelado', p);
+    if (!puede) return contar(existentes);
+    if (esVerificada(p)) await actualizarSellos(tenantId, uuid, 'vigente', p);
+    if (!existentes.some((f) => f.confiable === false)) return contar(existentes);
+    // Las había mandado alguien sin comprobar y ahora las confirma la oficina o el SAT: ya pueden ligar.
+    const { error: errConfirma } = await acotada(supabaseAdmin()
+      .from('cfdi_consolidado_linea').update({ confiable: true })
+      .eq('tenant_id', tenantId).eq('cfdi_xml_id', cfdiXmlId).eq('confiable', false), 'consolidado.confirmar_lineas');
+    if (errConfirma) throw new Error(`guardarYConciliarConsolidado: no se pudieron confirmar las líneas — ${errConfirma.message}`);
+    const b = await barrerPorConciliar(tenantId, { venceEn, soloCfdi: { id: cfdiXmlId, procedencia: p } });
+    const r = contar(existentes);
+    return { ...r, conciliadas: r.conciliadas + b.conciliadas, porConciliar: r.porConciliar - b.conciliadas };
   }
 
   // ── REANUDACIÓN TRAS FALLA PARCIAL (auditoría 3, BE-A4) ──────────────────
@@ -497,18 +555,21 @@ export async function guardarYConciliarConsolidado(
   // de 1,000 sellados, el mapa salía incompleto y el reenvío re-corría el JOIN
   // sobre líneas ya resueltas — reportando como huérfano lo que estaba bien
   // ligado, que es EXACTAMENTE el fallo que este bloque dice venir a evitar.
-  const yaSellados = await traerTodo<{ id: unknown; cfdi_orden: unknown }>(
+  const yaSellados = await traerTodo<{ id: unknown; cfdi_orden: unknown; monto?: unknown }>(
     (d, h) => acotada(supabaseAdmin()
       .from('gasto')
-      .select('id, cfdi_orden', conteo(d))
+      .select('id, cfdi_orden, monto', conteo(d))
       .eq('tenant_id', tenantId)
       .eq('cfdi_uuid', xml.uuid)
       .order('id').range(d, h), 'consolidado.gastos_ya_sellados'),
     'consolidado.gastos_ya_sellados',
   );
+  const montoPorIndice = new Map(xml.lineas.map((l) => [l.indice, l.monto]));
   const selladoPorIndice = new Map(
     yaSellados
       .filter((g) => g.cfdi_orden !== null && g.cfdi_orden !== undefined)
+      // Un sello de un XML anterior (viaje ya liquidado) puede traer el mismo índice y otro importe: no es de esta línea.
+      .filter((g) => g.monto == null || Math.abs(Number(g.monto) - (montoPorIndice.get(Number(g.cfdi_orden)) ?? NaN)) <= TOLERANCIA_MONTO_MXN)
       .map((g) => [Number(g.cfdi_orden), String(g.id)]),
   );
 
@@ -520,10 +581,8 @@ export async function guardarYConciliarConsolidado(
   const preClamadas: ResultadoLinea[] = xml.lineas
     .filter((l) => selladoPorIndice.has(l.indice))
     .map((l) => ({ linea: l, estatus: 'conciliada' as const, gastoId: selladoPorIndice.get(l.indice) as string, candidatos: [] }));
-  const resultados = [
-    ...preClamadas,
-    ...conciliarLineas(xml.lineas.filter((l) => !selladoPorIndice.has(l.indice)), candidatosDb),
-  ];
+  const cruzadas = conciliarLineas(xml.lineas.filter((l) => !selladoPorIndice.has(l.indice)), candidatosDb);
+  const resultados: ResultadoLinea[] = [...preClamadas, ...(puede ? cruzadas : cruzadas.map((r) => soloCandidata(r, candidatosDb)))];
 
   // EN LOTES DE 10, NO EN SERIE (auditoría 3, REND-C1): el UPDATE por línea
   // en serie sumaba ~300s con 1,000 conciliadas contra maxDuration=120 —
@@ -536,7 +595,7 @@ export async function guardarYConciliarConsolidado(
   const porLigar = resultados.filter((r) =>
     r.estatus === 'conciliada' && r.gastoId && !selladoPorIndice.has(r.linea.indice));
   const ligados = await enLotes(porLigar, 10, (r) =>
-    ligarLineaAGasto(tenantId, xml.uuid!, r.linea.indice, r.gastoId as string, datosDieselDeLinea(r.linea)));
+    ligarLineaAGasto(tenantId, uuid, r.linea.indice, r.gastoId as string, p, datosDieselDeLinea(r.linea)));
   // BE-32C8-C1 (auditoría 32 c8, CRÍTICO): las líneas cuya ligadura NO ocurrió.
   // `69c4e0d` hizo que `ligarLineaAGasto` fallara CERRADO —no sella el gasto y
   // devuelve `false`—, pero aquí ese `false` sólo se registraba en el log: más
@@ -595,10 +654,11 @@ export async function guardarYConciliarConsolidado(
     // caseta es un cruce, no un litro — ver el bloque de esa función.
     litros: litrosDeLinea(r.linea),
     clave_prod_serv: claveProdServDeLinea(r.linea) ?? null,
+    confiable: puede,
   }));
   const { error: errLineas } = await acotada(supabaseAdmin()
     .from('cfdi_consolidado_linea')
-    .upsert(filasLinea, { onConflict: 'cfdi_xml_id,indice' }), 'consolidado.guardar_lineas');
+    .upsert(filasLinea, { onConflict: 'cfdi_xml_id,indice', ignoreDuplicates: !puede }), 'consolidado.guardar_lineas');
   if (errLineas) {
     // SE PROPAGA, no se traga (auditoría 3, BE-A4): devolver el resumen
     // normal aquí era un acuse que mentía — "están en el panel" con el panel
@@ -611,7 +671,48 @@ export async function guardarYConciliarConsolidado(
   }
 
   const conciliadas = resueltos.filter((r) => r.estatus === 'conciliada').length;
-  return { cfdiXmlId, totalLineas: resueltos.length, conciliadas, porConciliar: resueltos.length - conciliadas };
+  return conAviso({ cfdiXmlId, totalLineas: resueltos.length, conciliadas, porConciliar: resueltos.length - conciliadas });
+}
+
+/** Una coincidencia única de una línea sin confirmar no liga: se ofrece como candidata para una persona. */
+function soloCandidata(r: ResultadoLinea, gastos: Gasto[]): ResultadoLinea {
+  if (r.estatus !== 'conciliada') return r;
+  const g = gastos.find((x) => x.id === r.gastoId);
+  return { linea: r.linea, estatus: 'por_conciliar', gastoId: null, candidatos: g ? [{ gastoId: g.id, monto: g.monto, fecha: g.fecha ?? null }] : [] };
+}
+
+/** Pone al día el veredicto de los gastos que ya llevan este CFDI, salvo los de viajes ya liquidados. Lanza si la base falla: el reenvío lo repite. */
+async function actualizarSellos(tenantId: string, cfdiUuid: string, estado: 'vigente' | 'cancelado', p: Procedencia): Promise<void> {
+  const r = await aplicarVeredictoSat(tenantId, cfdiUuid, estado, { efos: p.efos, efosRevisar: p.efosRevisar, xmlVerificado: estado === 'vigente' });
+  if (r.liquidados > 0) logger.warn('consolidado.veredicto_en_viajes_liquidados', { tenant: tenantId, estado, gastos: r.liquidados });
+}
+
+/**
+ * La procedencia de un consolidado YA guardado, al momento de ligar. Si el SAT no lo ha confirmado se le vuelve a preguntar
+ * con el XML que está en la base (lo pide la oficina, desde la mesa o el barrido) y el resultado queda escrito.
+ * `null` = no se pudo leer.
+ */
+async function procedenciaGuardada(tenantId: string, cfdiXmlId: string): Promise<Procedencia | null> {
+  const { data, error } = await acotada(supabaseAdmin()
+    .from('cfdi_xml').select('cfdi_uuid, xml, origen, confianza, estado_sat')
+    .eq('id', cfdiXmlId).eq('tenant_id', tenantId).maybeSingle(), 'consolidado.procedencia_guardada');
+  if (error || !data) {
+    logger.warn('consolidado.procedencia_ilegible', { tenant: tenantId, cfdiXmlId, err: error?.message ?? 'sin fila' });
+    return null;
+  }
+  const f = data as { cfdi_uuid: string; xml: string; origen: OrigenCfdi | null; confianza: number | null; estado_sat: Procedencia['estadoSat'] };
+  if (f.origen === 'sat') return PROCEDENCIA_SAT;
+  const x = parseCfdiXml(f.xml);
+  if (!x || x.uuid !== f.cfdi_uuid.toLowerCase()) {
+    return { origen: 'oficina', confianza: 0, estadoSat: 'pendiente', incoherente: true };
+  }
+  const p = await comprobarCfdiDeFlota(tenantId, x, 'oficina');
+  // La confianza que se guarda es la de quien ENTREGÓ el archivo: que la oficina lo ligue no lo vuelve su archivo.
+  if (f.origen) {
+    const confianza = f.origen === 'oficina' ? p.confianza : esVerificada(p) ? 2 : 0;
+    await guardarXmlConProcedencia(tenantId, f.cfdi_uuid, null, f.xml, { ...p, origen: f.origen, confianza });
+  }
+  return p;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -632,7 +733,7 @@ export type ResolucionLineaManual =
 export interface ResultadoResolverLinea {
   ok: boolean;
   /** Presente solo cuando `ok === false` — por qué no se pudo cerrar. */
-  motivo?: 'linea_no_encontrada' | 'ya_resuelta' | 'candidato_no_ofrecido' | 'gasto_ya_no_disponible' | 'error_bd';
+  motivo?: 'linea_no_encontrada' | 'ya_resuelta' | 'candidato_no_ofrecido' | 'gasto_ya_no_disponible' | 'cfdi_no_respaldado' | 'error_bd';
 }
 
 /**
@@ -701,6 +802,10 @@ export async function resolverLineaAMano(
     .eq('tenant_id', tenantId)
     .maybeSingle(), 'consolidado.leer_cfdi_xml');
   if (errXml || !filaXml?.cfdi_uuid) return { ok: false, motivo: 'error_bd' };
+  // La persona decide QUÉ gasto es; que el CFDI exista y sea de la flota lo dice el SAT.
+  const procedencia = await procedenciaGuardada(tenantId, fila.cfdi_xml_id as string);
+  if (!procedencia) return { ok: false, motivo: 'error_bd' };
+  if (!puedeLigarFlota(procedencia)) return { ok: false, motivo: 'cfdi_no_respaldado' };
 
   // FASE 1: litros/clave ya quedaron resueltos y guardados al persistir la
   // línea (`guardarYConciliarConsolidado`) — se leen tal cual, no se
@@ -708,7 +813,7 @@ export async function resolverLineaAMano(
   const litrosFila = fila.litros != null ? Number(fila.litros) : null;
   const claveFila = (fila.clave_prod_serv as string | null) ?? null;
   const diesel = litrosFila != null && litrosFila > 0 && claveFila ? { litros: litrosFila, claveProdServ: claveFila } : undefined;
-  const ligado = await ligarLineaAGasto(tenantId, filaXml.cfdi_uuid as string, fila.indice as number, resolucion.gastoId, diesel);
+  const ligado = await ligarLineaAGasto(tenantId, filaXml.cfdi_uuid as string, fila.indice as number, resolucion.gastoId, procedencia, diesel);
   if (!ligado) {
     // A37-S46-08: si un corte de red cayó ENTRE el UPDATE del gasto y el de la
     // línea, el gasto quedó sellado y el guardia `.is('cfdi_uuid', null)` hace
@@ -731,7 +836,7 @@ export async function resolverLineaAMano(
 
   const { data: actualizado, error: errUpdate } = await acotada(supabaseAdmin()
     .from('cfdi_consolidado_linea')
-    .update({ estatus: 'conciliada', gasto_id: resolucion.gastoId, resuelto_por: resueltoPor, resuelto_en: new Date().toISOString() })
+    .update({ estatus: 'conciliada', gasto_id: resolucion.gastoId, confiable: true, resuelto_por: resueltoPor, resuelto_en: new Date().toISOString() })
     .eq('id', lineaId).eq('tenant_id', tenantId).eq('estatus', 'por_conciliar')
     .select('id'), 'consolidado.marcar_conciliada_a_mano');
   if (errUpdate) {
@@ -787,7 +892,7 @@ interface FilaPendiente {
   id: unknown; cfdi_xml_id: unknown; indice: unknown; fuente: unknown;
   fecha: unknown; monto: unknown; descripcion: unknown; estacion_rfc: unknown;
   estacion_clave: unknown; folio_operacion: unknown; candidatos: unknown;
-  litros: unknown; clave_prod_serv: unknown;
+  litros: unknown; clave_prod_serv: unknown; confiable?: unknown;
 }
 
 /** La fila de la base, de vuelta a la forma que `conciliarLineas` espera.
@@ -843,7 +948,7 @@ function mismosCandidatos(a: CandidatoConciliacion[], b: CandidatoConciliacion[]
  */
 export async function barrerPorConciliar(
   tenantId: string,
-  opts: { venceEn?: number } = {},
+  opts: { venceEn?: number; soloCfdi?: { id: string; procedencia: Procedencia } } = {},
 ): Promise<ResumenBarrido> {
   // REN-30-C1 (auditoría 30, reincidente en la 31): este bucle recorría la cola
   // completa —hasta 1,000 líneas, 3 consultas cada una— sin un solo chequeo de
@@ -861,11 +966,13 @@ export async function barrerPorConciliar(
   //    explícito porque PostgREST recorta a 1,000 en silencio (CLAUDE.md); el
   //    barrido es re-entrante — lo que no quepa en esta pasada lo barre la
   //    siguiente, y el acuse solo afirma lo que sí revisó.
-  const { data: filas, error: errFilas } = await acotada(supabaseAdmin()
+  let cola = supabaseAdmin()
     .from('cfdi_consolidado_linea')
-    .select('id, cfdi_xml_id, indice, fuente, fecha, monto, descripcion, estacion_rfc, estacion_clave, folio_operacion, candidatos, litros, clave_prod_serv')
+    .select('id, cfdi_xml_id, indice, fuente, fecha, monto, descripcion, estacion_rfc, estacion_clave, folio_operacion, candidatos, litros, clave_prod_serv, confiable')
     .eq('tenant_id', tenantId)
-    .eq('estatus', 'por_conciliar')
+    .eq('estatus', 'por_conciliar');
+  if (opts.soloCfdi) cola = cola.eq('cfdi_xml_id', opts.soloCfdi.id);
+  const { data: filas, error: errFilas } = await acotada(cola
     // A37-S46-07: una línea SIN fecha nace por_conciliar sin candidatos y el barrido
     // jamás la puede ligar (conciliarLineas no intenta match sin fecha): miles de
     // ellas (un CFDI de TAG sin fechas) ocupaban el corte de 1,000 y dejaban fuera a
@@ -934,7 +1041,10 @@ export async function barrerPorConciliar(
     if (cortado) break;
     filasGrupo.sort((a, b) => Number(a.indice) - Number(b.indice));
     const uuid = uuidPorXmlId.get(xmlId) ?? null;
-    const resultados = conciliarLineas(filasGrupo.map(lineaDesdeFila), disponibles);
+    // Las líneas que nadie de la oficina ha confirmado no ligan: solo se les pone al día la lista de candidatos.
+    const resultados = conciliarLineas(filasGrupo.map(lineaDesdeFila), disponibles)
+      .map((r, i) => (filasGrupo[i].confiable === false ? soloCandidata(r, disponibles) : r));
+    let procedencia: Procedencia | null | undefined = opts.soloCfdi?.procedencia;
 
     // `conciliarLineas` devuelve un resultado por línea EN EL MISMO ORDEN, así
     // que el índice del arreglo alinea resultado con su fila de la base.
@@ -960,10 +1070,16 @@ export async function barrerPorConciliar(
           resumen.siguenPendientes++;
           continue;
         }
+        // Una consulta por CFDI, y solo si hay algo que ligar. Sin respaldo del SAT la línea sigue esperando.
+        if (procedencia === undefined) procedencia = await procedenciaGuardada(tenantId, xmlId);
+        if (!procedencia || !puedeLigarFlota(procedencia)) {
+          resumen.siguenPendientes++;
+          continue;
+        }
         // 4) El MISMO sello y el MISMO guardia de los otros dos caminos. Un
         //    `false` es que otro proceso reclamó ese gasto entre la lectura y
         //    aquí: la línea se queda por_conciliar y cuenta como pendiente.
-        const ligado = await ligarLineaAGasto(tenantId, uuid, r.linea.indice, r.gastoId, datosDieselDeLinea(r.linea));
+        const ligado = await ligarLineaAGasto(tenantId, uuid, r.linea.indice, r.gastoId, procedencia, datosDieselDeLinea(r.linea));
         if (!ligado) {
           resumen.siguenPendientes++;
           continue;
@@ -1036,11 +1152,32 @@ export async function barrerPorConciliar(
  */
 export function mensajeConsolidadoRecibido(r: ResumenConciliacion): string {
   const n = r.totalLineas === 1 ? '1 movimiento' : `${r.totalLineas} movimientos`;
+  switch (r.aviso) {
+    case 'sat_cancelado':
+      return `Recibí tu XML consolidado (${n}), pero el SAT lo reporta *cancelado*. No ligué ningún gasto con él.`;
+    case 'sat_no_encontrado':
+      return `Recibí tu XML consolidado (${n}), pero el SAT *no lo encuentra* con esos datos. No ligué ningún gasto. Si se acaba de timbrar, reenvíalo más tarde.`;
+    case 'otro_receptor':
+      return `Recibí tu XML consolidado (${n}), pero está a nombre de *otro RFC*, no del de tu empresa. No ligué ningún gasto con él.`;
+    case 'incoherente':
+      return `Recibí tu XML consolidado (${n}), pero sus importes no cuadran con su propio total. No ligué ningún gasto: revisa el archivo con quien lo emitió.`;
+    case 'espera_oficina':
+      return `Recibí tu XML consolidado (${n}). Quedó guardado y espera a que la oficina lo confirme.`;
+    case 'contenido_distinto':
+      return 'Ya tenía guardado un XML con ese mismo folio fiscal y otro contenido. Conservé el que ya estaba y no cambié ningún gasto.';
+  }
+  const pendiente = r.aviso === 'sat_pendiente'
+    ? ' El SAT no contestó: queda *pendiente de verificar*. Reenvíame el mismo archivo más tarde para confirmarlo.' : '';
   if (r.porConciliar === 0) {
-    return `Recibí tu XML consolidado (${n}) y ya quedó ligado ✅. Los ${r.totalLineas} coincidieron uno a uno contra tickets que ya tenías cargados.`;
+    return `Recibí tu XML consolidado (${n}) y ya quedó ligado. Los ${r.totalLineas} coincidieron uno a uno contra tickets que ya tenías cargados.${pendiente}`;
   }
   if (r.conciliadas === 0) {
-    return `Recibí tu XML consolidado con ${n} 📄. Ninguno lo pude ligar solo contra un ticket ya cargado — quedaron en el panel, en *Combustible & Casetas*, para que tu contador los revise a mano.`;
+    return `Recibí tu XML consolidado con ${n}. Ninguno lo pude ligar solo contra un ticket ya cargado — quedaron en el panel, en *Combustible & Casetas*, para que tu contador los revise a mano.${pendiente}`;
   }
-  return `Recibí tu XML consolidado (${n}) ✅. *${r.conciliadas}* ya quedaron ligados a su ticket; *${r.porConciliar}* necesitan revisión — están en el panel, en *Combustible & Casetas*.`;
+  return `Recibí tu XML consolidado (${n}). *${r.conciliadas}* ya quedaron ligados a su ticket; *${r.porConciliar}* necesitan revisión — están en el panel, en *Combustible & Casetas*.${pendiente}`;
+}
+
+/** El acuse al CHOFER: sin cuántos coincidieron ni con qué — son gastos de toda la flota, no suyos. */
+export function mensajeConsolidadoDeChofer(): string {
+  return 'Recibí el XML y quedó guardado. Como ampara varios movimientos de la flota, tu oficina tiene que confirmarlo: reenvíale este mismo archivo para que lo suba en *Combustible & Casetas*.';
 }

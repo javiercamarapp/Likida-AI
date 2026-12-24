@@ -75,7 +75,7 @@ Sin filas la validación SAT **no bloquea nada** (degrada a aviso). Para cargarl
 este cambio no carga datos):
 
 ```
-NEXT_PUBLIC_SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npx tsx scripts/importar-catalogo-sat.ts <archivo.xls|.xlsx|.csv> [--catalogo c_ClaveProdServCP]
+NEXT_PUBLIC_SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node scripts/correr-ts.mjs scripts/importar-catalogo-sat.ts <archivo.xls|.xlsx|.csv> [--catalogo c_ClaveProdServCP]
 ```
 
 Un archivo por catálogo (`c_ClaveProdServCP`, `c_ClaveUnidad`, `c_Pais`, `c_Estado`…). Reimportar el mismo archivo no duplica (upsert por catálogo y clave).

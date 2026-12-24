@@ -116,6 +116,7 @@ export async function leerPeajes(
   const avisos: string[] = [];
   const claves = new Set<string>();
   let duplicadas = 0; let trozosPedidos = 0;
+  const presupuesto = { bytes: 0, filas: 0 }; // uno para todos los trozos: es UNA lectura
   const foto = (extra: Partial<LecturaPeajes> = {}): LecturaPeajes =>
     ({ filas, rechazadas, duplicadas, trozos: trozosPedidos, avisos, completa: false, backlog: false, ...extra });
 
@@ -130,7 +131,7 @@ export async function leerPeajes(
   for (let i = primero; i < trozos.length; i += 1) {
     const t = trozos[i];
     const punto = i === primero ? ventana.reanudar?.punto : undefined;
-    const r = await paginar<Cruda>(sesion, mapeo, { desde: t.desde, hasta: t.hasta, reanudar: punto }, opciones);
+    const r = await paginar<Cruda>(sesion, mapeo, { desde: t.desde, hasta: t.hasta, reanudar: punto }, { ...opciones, presupuesto });
     trozosPedidos += 1;
     const base = r.ok ? r : r.parcial;
     for (const x of base.rechazadas) rechazadas.push({ indice: x.indice, motivo: `trozo ${t.desde.slice(0, 10)}: ${x.motivo}` });

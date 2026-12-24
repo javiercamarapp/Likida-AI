@@ -26,6 +26,7 @@ si lo hiciera — por eso hay dos bloques, no uno con una columna optimista.
 | Resultado de las herramientas mutadoras de los agentes (liga de PDF, folio, cifras; solo filas terminadas) | `agente_mutacion_idempotencia` | 90 días (default técnico, piso 7; no es decisión legal) | `mantener_agente_idempotencia` (0909; cron `purgar`) — A37-S60-07 |
 | **Cuerpo crudo del webhook del TMS** (nómina con nombres e importes tal como llegó, C11) | Storage `liquidaciones/<flota>/webhook-tms/…` | 90 días (piso 30); lo normalizado sigue en `liquidacion_externa` | `purgar_cuerpo_webhook_tms` (1020; cron `purgar`, encola en `storage_huerfano_candidato`) — re-auditoría N3 |
 | Costo de LLM por llamada (se consolida antes) | `llm_costo` | 13 meses | `purgar_llm_costo` |
+| Vistas y conversiones del sitio público (página, evento y fecha; ningún dato del visitante) | `sitio_evento` | 92 días (piso 35) | `purgar_sitio_evento` (1062; cron `purgar`) |
 | Bitácora de auditoría | `bitacora_auditoria` | 365 días | `purgar_bitacora_auditoria` |
 | Contacto de cobranza | `cobranza_contacto` | 180 días | `purgar_cobranza_contacto` |
 | **Evento de Trust & Safety** (actor, detalle de lo detectado) | `evento_seguridad` | info 90 / media 180 / alta 365 días | `purgar_evento_seguridad` vía `mantener_ledgers` (0680; cron `purgar`) |

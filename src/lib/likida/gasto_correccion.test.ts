@@ -47,7 +47,7 @@ vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from, rpc }) })
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
 vi.mock('@/lib/logger', () => ({ logger }));
 
-const { corregirMontoGasto, marcarMontoDisputado } = await import('./gasto_correccion');
+const { confirmarLitrosGasto, corregirMontoGasto, marcarMontoDisputado } = await import('./gasto_correccion');
 
 const ACTOR = { id: 'u1', email: 'contralor@flota.mx' };
 const FILA = {
@@ -249,5 +249,40 @@ describe('A37-S45-10 — con la 0876, ocr_extra se mezcla en SQL y se comprueban
   it('marcarMontoDisputado con 0 filas (el gasto ya no existe) devuelve false', async () => {
     rpcResp = { data: 0, error: null };
     expect(await marcarMontoDisputado({ tenantId: 't1', gastoId: 'g1', quien: 'o1' })).toBe(false);
+  });
+});
+
+describe('confirmarLitrosGasto — la oficina da por buenos los litros de la factura', () => {
+  const PENDIENTE = { id: 'g1', viaje_id: 'v1', ocr_extra: { litros: 200, litrosTicket: 150, litrosDeclaradosPor: 'chofer' } };
+  const pedir = (o: Partial<Parameters<typeof confirmarLitrosGasto>[0]> = {}) =>
+    confirmarLitrosGasto({ tenantId: 't1', gastoId: 'g1', visto: { factura: 200, ticket: 150 }, actor: ACTOR, motivo: 'revisé el ticket', ...o });
+  const bitacora = () => llamadas.filter((l) => l.tabla === 'bitacora_auditoria' && l.metodo === 'insert');
+  beforeEach(() => { lectura = { data: PENDIENTE, error: null }; rpcResp = { data: 1, error: null }; });
+
+  it('guarda las dos cifras, quién y por qué, sin tocar el monto, y deja bitácora', async () => {
+    expect(await pedir()).toEqual({ ok: true, litros: 200 });
+    expect(rpcLlamadas[0]).toMatchObject({ fn: 'gasto_mezclar_ocr_extra', args: {
+      p_tenant: 't1', p_gasto: 'g1', p_monto: null,
+      p_parche: { litrosConfirmados: { factura: 200, ticket: 150, motivo: 'revisé el ticket', por: ACTOR.email } },
+    } });
+    expect(bitacora()).toHaveLength(1);
+    expect(JSON.stringify(bitacora()[0].args)).toContain('gasto.confirmar_litros');
+  });
+
+  it('sin motivo, sin persona, sin nada pendiente o si las cifras ya no son las que vio, no confirma', async () => {
+    expect(await pedir({ motivo: ' ' })).toEqual({ ok: false, motivo: 'sin_motivo' });
+    expect(await pedir({ actor: {} })).toEqual({ ok: false, motivo: 'sin_actor' });
+    expect(await pedir({ visto: { factura: 190, ticket: 150 } })).toEqual({ ok: false, motivo: 'sin_pendiente' });
+    lectura = { data: null, error: null };
+    expect(await pedir()).toEqual({ ok: false, motivo: 'sin_pendiente' });
+    expect(rpcLlamadas).toHaveLength(0);
+  });
+
+  it('si no se pudo leer o guardar lo dice, y no deja bitácora de algo que no pasó', async () => {
+    rpcResp = { data: null, error: { message: 'x', code: '57014' } };
+    expect(await pedir()).toEqual({ ok: false, motivo: 'error' });
+    lectura = { data: null, error: { message: 'timeout' } };
+    expect(await pedir()).toEqual({ ok: false, motivo: 'error' });
+    expect(bitacora()).toHaveLength(0);
   });
 });

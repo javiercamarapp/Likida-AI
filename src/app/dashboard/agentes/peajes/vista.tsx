@@ -5,6 +5,8 @@ import { AvisoCompacto, BotonCajon, BotonEnlace } from '../piezas';
 import type { SuperficiePeajes } from '@/lib/likida/peajes/superficie_perfil';
 import { SubirDesglose, type AccionSubir } from './subir';
 import { BotonEjecutar, type AccionBarrer } from './controles';
+import { ConsolidadosDeChofer, type AccionConsolidadoChofer } from './consolidados-chofer';
+import type { ConsolidadoEnEspera } from '@/lib/likida/intake/consolidados_en_espera';
 import { SubirDesgloseProveedor, type AccionImportar } from './subir-desglose';
 import { fraseDelDiaPeajes } from './frase-dia';
 import { TR_ES, type TrAgentes } from '../i18n-agentes';
@@ -25,7 +27,7 @@ export interface CifrasPeajes {
  * Peajes: el encabezado, las cuatro cifras y las pestañas. Cada pestaña llega ya resuelta en `children` (con su propia puerta). Todo sale
  * del archivo abierto (el de `?desglose=` o el más reciente); los reclamos son de toda la flota, porque su plazo corre aunque cambies de archivo.
  */
-export function VistaAgentePeajes({ tr = TR_ES, tab, pestanas, sufijo, desgloseId, archivos, cifras, conteos, avisos, superficie, colaTickets, subirDesglose, ejecutarAhora, importarDesglose, children }: {
+export function VistaAgentePeajes({ tr = TR_ES, tab, pestanas, sufijo, desgloseId, archivos, cifras, conteos, avisos, superficie, colaTickets, deChofer, porRevisarCorreo = 0, subirDesglose, ejecutarAhora, importarDesglose, children }: {
   tr?: TrAgentes; tab: PestanaPeajes;
   /** Las que el rol puede ver. */
   pestanas: readonly PestanaPeajes[]; sufijo: string; desgloseId: string | null;
@@ -34,6 +36,10 @@ export function VistaAgentePeajes({ tr = TR_ES, tab, pestanas, sufijo, desgloseI
   avisos?: { aviso?: string | null; error?: string | null }; superficie: SuperficiePeajes;
   /** Cargos del estado de cuenta (CFDI) que esperan a una persona; `null` = no se leyó. Solo sin perfil. */
   colaTickets: number | null;
+  /** Los estados de cuenta que mandó un chofer y esperan a la oficina; `archivos: null` = no se pudo leer. */
+  deChofer?: { archivos: ConsolidadoEnEspera[] | null; resolver: AccionConsolidadoChofer };
+  /** Archivos llegados por correo sin remitente comprobado, detenidos hasta que alguien los acepte; `null` = no se pudo leer. */
+  porRevisarCorreo?: number | null;
   subirDesglose: AccionSubir; ejecutarAhora: AccionBarrer; importarDesglose: AccionImportar; children: ReactNode;
 }) {
   const { t: tx } = tr;
@@ -57,6 +63,7 @@ export function VistaAgentePeajes({ tr = TR_ES, tab, pestanas, sufijo, desgloseI
                 <section className="pj-cfdi">
                   <h3>{tx('peajes.vista.subir_estado_de_cuenta')}</h3>
                   <SubirDesglose subirDesglose={subirDesglose} />
+                  {deChofer && <ConsolidadosDeChofer {...deChofer} />}
                   <h3>{tx('peajes.vista.esperan_a_un_humano_2')}</h3>
                   <p className="muted sm">{colaTickets === null ? tx('peajes.vista.no_se_pudo_leer_la') : colaTickets === 0 ? tx('peajes.vista.nada_espera_a_un_humano') : tx('pjp.cola', { n: n(colaTickets) })}</p>
                   <div className="row">
@@ -72,6 +79,12 @@ export function VistaAgentePeajes({ tr = TR_ES, tab, pestanas, sufijo, desgloseI
         <div className="mb">
           {avisos.aviso && <AvisoCompacto tono="ok" resumen={avisos.aviso} />}
           {avisos.error && <AvisoCompacto tono="error" resumen={avisos.error} />}
+        </div>
+      )}
+      {porRevisarCorreo !== 0 && (
+        <div className="mb" role="status">
+          <AvisoCompacto tono="warn" resumen={porRevisarCorreo === null ? tx('pjp.revisar.ilegible') : tx(porRevisarCorreo === 1 ? 'pjp.revisar.uno' : 'pjp.revisar.otros', { n: n(porRevisarCorreo) })} />
+          {pestanas.includes('catalogo') && <BotonEnlace tamano="sm" href={`${liga('catalogo')}&sec=conexion`}>{tx('pjp.revisar.ver')}</BotonEnlace>}
         </div>
       )}
       <FilaKpi>

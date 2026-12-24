@@ -38,7 +38,7 @@ import {
   crearLigaPago, revocarLigaPago,
   conciliarPropuesta, descartarPropuesta, registrarRepEmitido, sellarRepEntregado,
 } from './portal_pago_escritura';
-import { registrarPropuesta, TOPE_PENDIENTES_POR_FACTURA } from './portal_pago_propuesta';
+import { registrarPropuesta, TOPE_PENDIENTES_POR_FACTURA, TOPE_PROPUESTAS_FLOTA_HORA, TOPE_PROPUESTAS_LIGA_HORA } from './portal_pago_propuesta';
 // `AbonoYaRegistrado` se importa del módulo REAL de errores y no del mock de
 // `facturacion_escritura`: la clase vive en `errores.ts` justo para que quien
 // necesita reconocerla no tenga que arrastrar la cadena de facturación. Si
@@ -91,17 +91,20 @@ const OK = (data: unknown): Resultado => ({ data, error: null });
 const FALLA = (message: string, code?: string): Resultado => ({ data: null, error: { message, code } });
 const CHOQUE = (m = 'duplicate key value'): Resultado => FALLA(m, '23505');
 
+/** Las funciones de la base que se llamaron, con sus argumentos. Su respuesta se da en `conTablas` bajo el nombre de la función. */
+const rpcs: Array<[string, unknown]> = [];
+const REGISTRAR = 'portal_pago_propuesta_registrar';
+
 function conTablas(porTabla: Record<string, Resultado[]>) {
   const usados: Record<string, number> = {};
-  sbMock.mockReturnValue({
-    from(tabla: string) {
-      const r = porTabla[tabla];
-      if (!r) return cadena(tabla, OK(null));
-      const i = usados[tabla] ?? 0;
-      usados[tabla] = i + 1;
-      return cadena(tabla, r[Math.min(i, r.length - 1)]);
-    },
-  });
+  const from = (tabla: string) => {
+    const r = porTabla[tabla];
+    if (!r) return cadena(tabla, OK(null));
+    const i = usados[tabla] ?? 0;
+    usados[tabla] = i + 1;
+    return cadena(tabla, r[Math.min(i, r.length - 1)]);
+  };
+  sbMock.mockReturnValue({ from, rpc: (fn: string, args: unknown) => { rpcs.push([fn, args]); return from(fn); } });
 }
 
 const T = '11111111-1111-4111-8111-111111111111';
@@ -110,7 +113,7 @@ const PROPUESTA = '33333333-3333-4333-8333-333333333333';
 const PAGO = '44444444-4444-4444-8444-444444444444';
 const LIGA = { ligaId: 'liga-1', tenantId: T, facturaId: FACTURA };
 
-beforeEach(() => { vi.clearAllMocks(); registrarPago.mockResolvedValue(PAGO); filasConGuarda.clear(); });
+beforeEach(() => { vi.clearAllMocks(); registrarPago.mockResolvedValue(PAGO); filasConGuarda.clear(); rpcs.length = 0; });
 
 describe('crearLigaPago — sobre qué factura SÍ y sobre cuál no', () => {
   it('un id que no es UUID ni consulta la base', async () => {
@@ -240,15 +243,15 @@ describe('revocarLigaPago — revocar dos veces pisaría el sello original', () 
 
 describe('registrarPropuesta — el único verbo del cliente, y nunca lanza', () => {
   it('el camino feliz devuelve el id y `repetida: false`', async () => {
-    conTablas({ portal_pago_propuesta: [OK({ id: 'p-1' })] });
+    conTablas({ [REGISTRAR]: [OK({ codigo: 'creada', id: 'p-1' })] });
     const r = await registrarPropuesta(LIGA, {
       fecha: '2026-08-20', monto: 1160, referencia: 'REF-1', metodo: 'transferencia',
     });
     expect(r).toEqual({ ok: true, id: 'p-1', repetida: false });
   });
 
-  it('EL CHOQUE 23505 NO ES UN ERROR: es el segundo clic', async () => {
-    conTablas({ portal_pago_propuesta: [OK([]), { data: null, error: null, count: 0 } as unknown as Resultado, CHOQUE()] }); // 1.ª: el tope por hora (A37-L-06); 2.ª: el conteo de pendientes (A37-S54-04); 3.ª: el insert
+  it('el depósito que ya espera en la bandeja NO ES UN ERROR: es el segundo clic', async () => {
+    conTablas({ [REGISTRAR]: [OK({ codigo: 'repetida' })] });
     const r = await registrarPropuesta(LIGA, {
       fecha: '2026-08-20', monto: 1160, referencia: 'REF-1', metodo: 'transferencia',
     });
@@ -258,28 +261,38 @@ describe('registrarPropuesta — el único verbo del cliente, y nunca lanza', ()
   });
 
   it('A37-S54-04: una factura con demasiados pagos PENDIENTES ya no acepta más (cada uno dispara un correo)', async () => {
-    conTablas({
-      portal_pago_propuesta: [OK([]), { data: null, error: null, count: TOPE_PENDIENTES_POR_FACTURA } as unknown as Resultado, OK({ id: 'p-1' })],
-    });
+    conTablas({ [REGISTRAR]: [OK({ codigo: 'tope_factura' })] });
     const r = await registrarPropuesta(LIGA, {
       fecha: '2026-08-20', monto: 1160, referencia: 'REF-1', metodo: 'transferencia',
     });
-    expect(r.ok).toBe(false);
+    expect(r).toMatchObject({ ok: false, limite: true });
     expect(anotarBitacora).not.toHaveBeenCalled();
   });
 
-  it('A37-S54-04: por debajo del tope se registra normal', async () => {
-    conTablas({
-      portal_pago_propuesta: [OK([]), { data: null, error: null, count: TOPE_PENDIENTES_POR_FACTURA - 1 } as unknown as Resultado, OK({ id: 'p-1' })],
-    });
-    const r = await registrarPropuesta(LIGA, {
-      fecha: '2026-08-20', monto: 1160, referencia: 'REF-1', metodo: 'transferencia',
-    });
-    expect(r).toEqual({ ok: true, id: 'p-1', repetida: false });
+  // F102: antes el código contaba en una consulta e insertaba en otra; con varias peticiones a la vez el tope no topaba.
+  it('F102: contar e insertar es una sola llamada a la base, con los tres topes; el código no inserta por su cuenta', async () => {
+    const tablas: string[] = [];
+    conTablas({ [REGISTRAR]: [OK({ codigo: 'creada', id: 'p-1' })] });
+    const cliente = sbMock() as { from: (t: string) => unknown; rpc: unknown };
+    sbMock.mockReturnValue({ ...cliente, from: (t: string) => { tablas.push(t); return cliente.from(t); } });
+    await registrarPropuesta(LIGA, { fecha: '2026-08-20', monto: 1160, referencia: 'REF-1', metodo: 'transferencia' });
+    expect(rpcs).toEqual([[REGISTRAR, {
+      p_tenant: T, p_liga: LIGA.ligaId, p_factura: FACTURA, p_fecha: '2026-08-20', p_monto: 1160, p_referencia: 'REF-1', p_metodo: 'transferencia',
+      p_tope_liga_hora: TOPE_PROPUESTAS_LIGA_HORA, p_tope_flota_hora: TOPE_PROPUESTAS_FLOTA_HORA, p_tope_factura: TOPE_PENDIENTES_POR_FACTURA,
+    }]]);
+    expect(tablas).not.toContain('portal_pago_propuesta');
+  });
+
+  it('F102: una respuesta que no se entiende no se da por registrada', async () => {
+    for (const raro of [OK(null), OK({}), OK({ codigo: 'creada' }), OK({ codigo: 'otra', id: 'p-1' })]) {
+      conTablas({ [REGISTRAR]: [raro] });
+      expect((await registrarPropuesta(LIGA, { fecha: '2026-08-20', monto: 10, referencia: 'R-1', metodo: 'transferencia' })).ok).toBe(false);
+    }
+    expect(anotarBitacora).not.toHaveBeenCalled();
   });
 
   it('cualquier otro error contesta `ok: false` — no lanza contra la página pública', async () => {
-    conTablas({ portal_pago_propuesta: [FALLA('sin red')] });
+    conTablas({ [REGISTRAR]: [FALLA('sin red')] });
     const r = await registrarPropuesta(LIGA, {
       fecha: '2026-08-20', monto: 1160, referencia: 'REF-1', metodo: 'transferencia',
     });
@@ -295,37 +308,22 @@ describe('registrarPropuesta — el único verbo del cliente, y nunca lanza', ()
   });
 
   // A37-L-06: quien tenga la liga (90 días) no puede llenar la bandeja y el buzón del contralor rotando referencia e IP.
-  it('A37-L-06: topa las propuestas por liga en la última hora, sin insertar ni avisar', async () => {
-    const hace = Array.from({ length: 5 }, () => ({ liga_id: LIGA.ligaId }));
-    conTablas({ portal_pago_propuesta: [OK(hace)] });
+  it('A37-L-06: pasado el tope por hora (enlace o flota) contesta límite, sin avisar', async () => {
+    conTablas({ [REGISTRAR]: [OK({ codigo: 'tope_hora' })] });
     const r = await registrarPropuesta(LIGA, { fecha: '2026-08-20', monto: 10, referencia: 'REF-NUEVA', metodo: 'transferencia' });
     expect(r).toMatchObject({ ok: false, limite: true });
     expect(anotarBitacora).not.toHaveBeenCalled();
   });
 
-  it('A37-L-06: topa también las propuestas de TODA la flota por hora', async () => {
-    const hace = Array.from({ length: 60 }, (_, i) => ({ liga_id: `otra-${i}` }));
-    conTablas({ portal_pago_propuesta: [OK(hace)] });
-    const r = await registrarPropuesta(LIGA, { fecha: '2026-08-20', monto: 10, referencia: 'REF-NUEVA', metodo: 'transferencia' });
-    expect(r).toMatchObject({ ok: false, limite: true });
-  });
-
   it('A37-L-06: si no se puede contar, no se registra (falla cerrado: nadie recibe un correo sin tope)', async () => {
-    conTablas({ portal_pago_propuesta: [FALLA('sin red')] });
+    conTablas({ [REGISTRAR]: [FALLA('sin red')] });
     const r = await registrarPropuesta(LIGA, { fecha: '2026-08-20', monto: 10, referencia: 'REF-1', metodo: 'transferencia' });
     expect(r.ok).toBe(false);
     expect(anotarBitacora).not.toHaveBeenCalled();
   });
 
-  it('A37-L-06: por debajo del tope se registra normal', async () => {
-    const hace = Array.from({ length: 2 }, () => ({ liga_id: LIGA.ligaId }));
-    conTablas({ portal_pago_propuesta: [OK(hace), OK({ id: 'p-9' })] });
-    const r = await registrarPropuesta(LIGA, { fecha: '2026-08-20', monto: 10, referencia: 'REF-OK', metodo: 'transferencia' });
-    expect(r).toEqual({ ok: true, id: 'p-9', repetida: false });
-  });
-
   it('el actor de la bitácora es `sistema`: no hay cuenta detrás, hay un token', async () => {
-    conTablas({ portal_pago_propuesta: [OK({ id: 'p-1' })] });
+    conTablas({ [REGISTRAR]: [OK({ codigo: 'creada', id: 'p-1' })] });
     await registrarPropuesta(LIGA, {
       fecha: '2026-08-20', monto: 1160, referencia: 'REF-1', metodo: 'transferencia',
     });
@@ -717,19 +715,19 @@ describe('A37-S54-02 — el mismo depósito no genera un segundo abono', () => {
   const ABONO_PREVIO = { id: 'pago-previo', referencia: 'spei 8891 ', propuesta_id: 'otra-propuesta' };
 
   it('registrar: si ya hay un abono con la misma fecha, monto y referencia (otra ortografía), contesta «repetida» y NO inserta otra pendiente', async () => {
-    conTablas({ pago_recibido: [OK([ABONO_PREVIO])], portal_pago_propuesta: [OK({ id: 'p-9' })] });
+    conTablas({ pago_recibido: [OK([ABONO_PREVIO])], [REGISTRAR]: [OK({ codigo: 'creada', id: 'p-9' })] });
     const r = await registrarPropuesta(LIGA, V);
     expect(r).toEqual({ ok: true, id: null, repetida: true });
     expect(anotarBitacora).not.toHaveBeenCalled();
   });
 
   it('registrar: otra referencia (otro depósito) sí entra', async () => {
-    conTablas({ pago_recibido: [OK([{ ...ABONO_PREVIO, referencia: 'SPEI-0001' }])], portal_pago_propuesta: [OK({ id: 'p-9' })] });
+    conTablas({ pago_recibido: [OK([{ ...ABONO_PREVIO, referencia: 'SPEI-0001' }])], [REGISTRAR]: [OK({ codigo: 'creada', id: 'p-9' })] });
     expect(await registrarPropuesta(LIGA, V)).toEqual({ ok: true, id: 'p-9', repetida: false });
   });
 
   it('registrar: si no se puede preguntar por el abono, NO se bloquea al cliente', async () => {
-    conTablas({ pago_recibido: [FALLA('sin red')], portal_pago_propuesta: [OK({ id: 'p-9' })] });
+    conTablas({ pago_recibido: [FALLA('sin red')], [REGISTRAR]: [OK({ codigo: 'creada', id: 'p-9' })] });
     expect(await registrarPropuesta(LIGA, V)).toEqual({ ok: true, id: 'p-9', repetida: false });
   });
 

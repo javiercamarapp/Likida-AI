@@ -107,7 +107,7 @@ describe('manifiesto de fixtures', () => {
   const manifiesto = JSON.parse(readFileSync(join(DIR, 'manifest.json'), 'utf8')).portales as Record<string, { origen: string; huellaGuion?: string; noSintetizable?: string[] }>;
   it('hay fixture para CADA guion y su origen está declarado', () => {
     for (const g of GUIONES) {
-      expect(manifiesto[g.comercio], `falta el fixture de ${g.comercio}: npx tsx scripts/generar-fixtures-portales.ts`).toBeDefined();
+      expect(manifiesto[g.comercio], `falta el fixture de ${g.comercio}: node scripts/correr-ts.mjs scripts/generar-fixtures-portales.ts`).toBeDefined();
       expect(['sintetico_desde_guion', 'grabado']).toContain(manifiesto[g.comercio].origen);
       expect(existsSync(join(DIR, g.comercio, 'formulario.html'))).toBe(true);
       expect(existsSync(join(DIR, g.comercio, 'rechazo.html'))).toBe(true);
@@ -117,7 +117,7 @@ describe('manifiesto de fixtures', () => {
     for (const g of GUIONES) {
       const m = manifiesto[g.comercio];
       if (m.origen !== 'sintetico_desde_guion') continue;
-      expect(m.huellaGuion, `${g.comercio}: la tabla de selectores cambió; corre npx tsx scripts/generar-fixtures-portales.ts`).toBe(huellaDeGuion(g));
+      expect(m.huellaGuion, `${g.comercio}: la tabla de selectores cambió; corre node scripts/correr-ts.mjs scripts/generar-fixtures-portales.ts`).toBe(huellaDeGuion(g));
       expect(leer(g.comercio, 'formulario.html')).toBe(construirFixture(g).formulario);
     }
   });

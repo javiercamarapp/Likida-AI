@@ -21,6 +21,35 @@
 > (M-01). La normalización de versiones, si algún día se quiere, es una decisión de Javier con
 > respaldo y escritura en la base; no es parte de aplicar una migración.
 
+> **Pendiente (24-dic-2026): 1051 y 1052, antes del despliegue y en ese orden, una por una.** Compatibles con el código en producción. La 1051
+> hace que cambiar un rol borre primero las conexiones MCP de la persona; la 1052 deja a cada quien ver solo su propia fila de `app_user`
+> con su JWT (la única lectura así es la de la sesión). Reversa: volver a crear la función de la 0846 y la política anterior.
+
+> **Pendiente (24-dic-2026): 1057 y 1058, antes del despliegue y en ese orden, una por una.** Compatibles con el código en producción. La 1057
+> reparte por turnos entre flotas la cola de archivos de peajes y permite que la subida manual procese solo el suyo; la 1058 agrega el estado
+> «en revisión» para lo que llega por correo sin remitente comprobado. **El código nuevo las necesita:** sin la 1057 lo subido a mano espera al
+> cron; sin la 1058 un correo sin comprobar contesta 503 y el proveedor lo reintenta. Reversa: en el encabezado de cada archivo.
+
+> **Pendiente (24-dic-2026): 1059 y 1060, antes del despliegue y en ese orden, una por una.** Compatibles con el código en producción. La 1059
+> agrega `factura_proveedor.xml_conflicto` y `pdf_sin_comprobar`, y no deja guardar un folio sin forma de UUID ni importes negativos; la 1060 crea la lista de respuestas
+> de campaña por confirmar. **El código nuevo las necesita:** sin la 1059 la bandeja de proveedores no se puede leer; sin la 1060 una BAJA que no se
+> pudo comprobar contesta 503 y Resend la reintenta. Reversa: en la cabecera de cada una (con el código anterior desplegado).
+
+> **Pendiente (24-dic-2026): 1061 y 1062, antes del despliegue y en ese orden, una por una.** Compatibles con el código en producción. La 1061
+> agrega a `prospecto` la marca `por_revisar` (visible en el CRM), `coincide_con` y `cita_por_confirmar`, pasa a columna las marcas de copia que
+> vivían en el texto de las notas y deja de ligar citas de Cal.com solo por correo; la 1062 crea la purga y el conteo de `sitio_evento`.
+> Reversa: las columnas nuevas admiten nulo y se pueden dejar; `reconciliar_eventos_calcom_pendientes` se vuelve a crear desde su migración previa.
+
+> **Pendiente (24-dic-2026): 1063 y 1064, antes del despliegue, una por una.** Compatibles con el código en producción, que no las llama. La 1063
+> registra las propuestas del portal de pago con sus topes en una sola transacción; la 1064 reparte por turnos los avisos del asistente. **El código
+> nuevo las necesita:** sin la 1063 el portal contesta «no pudimos registrar tu pago»; sin la 1064 el barrido de avisos no manda y lo deja en el
+> registro de errores. Reversa: `drop function` de cada una (con el código anterior desplegado).
+
+> **Pendiente (24-dic-2026): 1065, antes del despliegue.** Compatible con el código en producción y repetible. Guarda de dónde salió cada
+> CFDI y qué contestó el SAT, conserva la versión que se sustituye y crea la reconsulta automática. Si una de sus tablas está ocupada se
+> rinde a los 5 segundos sin dejar nada a medias: se vuelve a aplicar. **El código nuevo la necesita:** sin ella no se leen los gastos de un
+> viaje ni se guarda un XML. Reversa: en el encabezado del archivo (con el código anterior desplegado).
+
 > **Estado verificado el 3-nov-2026 (CT-BAS-16, solo lectura).** Cotejo por nombre de los 537 archivos de
 > `supabase/migrations/` contra `supabase_migrations.schema_migrations` de producción: **0 migraciones del repo sin
 > aplicar**, prefijo máximo 0949 en ambos lados, ningún prefijo repetido. Las secciones «Pendiente de aplicar» de

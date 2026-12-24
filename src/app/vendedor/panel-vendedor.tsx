@@ -168,6 +168,7 @@ export async function PanelVendedor({
           notas: p.notas,
           estado: normalizarEstadoProspecto(p.estado) ?? p.estado,
           vendedorId: p.vendedorId,
+          citaPorConfirmar: p.citaPorConfirmar ? { inicio: p.citaPorConfirmar.inicio } : null,
           // En SU panel el dueño de cada tarjeta es él (la línea de vendedor
           // ni se pinta — `conVendedor` abajo); al superadmin sí le sirve.
           vendedorNombre: p.vendedorId ? nombresVendedor.get(p.vendedorId) ?? null : null,

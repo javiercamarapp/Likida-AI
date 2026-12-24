@@ -41,6 +41,10 @@ export type MotivoSinCampos =
   | 'folio_distinto'
   | 'nota_de_credito'
   | 'consolidado'
+  /** Complemento de pago, traslado o nómina: no documentan un gasto. */
+  | 'tipo_no_ligable'
+  /** El XML guardado no bajó del SAT y no coincide con lo que el SAT entregó. */
+  | 'xml_no_confiable'
   | 'total_ilegible'
   | 'sin_subtotal'
   // Los dos siguientes los decide la base (necesitan el gasto):
@@ -78,6 +82,7 @@ export function camposFiscalesDeXml(xml: string | null | undefined, cfdiUuid: st
   if (!c.uuid) return { campos: null, motivo: 'sin_folio' };
   if (c.uuid.toLowerCase() !== cfdiUuid.trim().toLowerCase()) return { campos: null, motivo: 'folio_distinto' };
   if (c.tipoComprobante === 'E') return { campos: null, motivo: 'nota_de_credito' };
+  if (c.tipoComprobante !== undefined && c.tipoComprobante !== 'I') return { campos: null, motivo: 'tipo_no_ligable' };
   if (esConsolidado(c)) return { campos: null, motivo: 'consolidado' };
   if (!esNumeroValido(c.total) || !(c.total > 0)) return { campos: null, motivo: 'total_ilegible' };
   if (!esNumeroValido(c.subTotal) || c.subTotal < 0) return { campos: null, motivo: 'sin_subtotal' };
@@ -143,6 +148,8 @@ export async function ligarGastoAutomatico(
   xml: string,
 ): Promise<ResultadoLigaAutomatica> {
   const { campos, motivo } = camposFiscalesDeXml(xml, cfdiUuid);
+  // Se rechaza aquí y no solo en la base (1065): sin campos, la función ligaría el gasto «sin copiar».
+  if (motivo === 'tipo_no_ligable') return { ligado: false, fallo: false, camposCopiados: false, motivo };
 
   const { data, error } = await acotada(supabaseAdmin().rpc('gasto_ligar_cfdi_campos', {
     p_tenant: tenantId,

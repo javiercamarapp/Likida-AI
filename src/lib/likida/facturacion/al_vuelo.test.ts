@@ -639,7 +639,7 @@ describe('facturarAlVuelo · lo que pasa después del portal', () => {
     // vez por el camino de ingesta.
     expect(sinSello()).toEqual([{
       // A39-S43-01: el portal lo devuelve en MAYÚSCULAS; `gasto_cfdi_uuid_minuscula` (0158) exige minúsculas.
-      fila: { cfdi_uuid: 'b0800a68-1111-2222-3333-444455556666', cfdi_orden: 1 },
+      fila: { cfdi_uuid: 'b0800a68-1111-2222-3333-444455556666', cfdi_orden: 1, cfdi_emision_propia: true },
       por: [['id', 'g-1'], ['tenant_id', 't-1']],
     }]);
     expect(logger.info).toHaveBeenCalledWith('autofactura.ok', expect.objectContaining({ gastoId: 'g-1' }));

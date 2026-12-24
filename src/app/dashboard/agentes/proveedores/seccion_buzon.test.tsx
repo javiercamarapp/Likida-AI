@@ -126,6 +126,13 @@ describe('SeccionRecepcion', () => {
     expect(html).not.toContain('Descartar');
   });
 
+  it('un archivo en revisión que coincide con una factura ofrece adjuntarlo; sin la acción no hay botón', () => {
+    const r = rec({ cfdiUuid: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee01' });
+    const html = renderToStaticMarkup(<SeccionRecepcion recepciones={[r]} conteo={CONTEO} acciones={{ descartar: accion, adjuntar: accion, verPdf: accion }} />);
+    expect(html).toContain('Adjuntar a la factura');
+    expect(recepcion([r])).not.toContain('Adjuntar a la factura');
+  });
+
   it('el archivo de un zip dice de cuál venía', () => {
     expect(recepcion([rec({ zipOrigen: 'lote.zip', estado: 'procesada', storageRuta: null })])).toContain('dentro de lote.zip');
   });
@@ -136,7 +143,7 @@ describe('la bandeja con las marcas del buzón', () => {
     id: 'f1', cfdiUuid: 'U1', emisorRfc: 'AAA010101AAA', emisorNombre: null, receptorRfc: 'BBB010101BBB', receptorEsFlota: true, fecha: '2026-09-30',
     subTotal: 1000, iva: null, total: 1160, descripcion: null, conceptos: 1, estado: 'pendiente', decididoPor: null, decididoEn: null,
     creadoEn: '2026-10-01T10:00:00Z', origen: 'correo', ocrConfianza: 0.55, estadoSat: 'pendiente', exportadaEn: null,
-    requiereRevision: true, revisionMotivo: 'lectura de PDF con confianza 0.55 (umbral 0.8)', fuenteDatos: 'pdf_vision', tienePdf: true, entregaId: null, entregadaEn: null,
+    requiereRevision: true, revisionMotivo: 'lectura de PDF con confianza 0.55 (umbral 0.8)', fuenteDatos: 'pdf_vision', tienePdf: true, xmlConflicto: null, entregaId: null, entregadaEn: null,
   };
   const pintar = (f: FacturaProveedor, verPdf = true) => renderToStaticMarkup(
     <VistaAgenteProveedores facturas={[f]} rfcFlota="BBB010101BBB" sufijo=""
@@ -153,6 +160,26 @@ describe('la bandeja con las marcas del buzón', () => {
 
   it('sin la acción de PDF no se pinta un botón muerto', () => {
     expect(pintar(F, false)).not.toContain('Ver PDF');
+  });
+
+  it('la factura enseña su folio y cómo se compone el total, que es lo que se coteja contra el papel', () => {
+    const html = pintar({ ...F, iva: 160 });
+    expect(html).toContain('U1');
+    expect(html).toContain('Subtotal');
+    expect(html).toContain('IVA');
+  });
+
+  it('F73: con dos XML del mismo folio dice en qué difieren y pide elegir uno', () => {
+    const conConflicto = { ...F, xmlConflicto: 'el total es distinto' };
+    const html = renderToStaticMarkup(
+      <VistaAgenteProveedores facturas={[conConflicto]} rfcFlota="BBB010101BBB" sufijo=""
+        acciones={{ subirFactura: accion, subirFoto: accion, decidir: accion, resolverXml: accion, generarBuzon: accion, rotarBuzon: accion }}
+        buzon={{ token: null, direccion: null }} dominioConfigurado={false} puedeAdministrarBuzon={false} />,
+    );
+    expect(html).toContain('el total es distinto');
+    expect(html).toContain('Conservar el guardado');
+    expect(html).toContain('Usar el que llegó después');
+    expect(html).not.toContain('Aprobar<');
   });
 
   it('una aprobada ya entregada al contador lo dice en su rótulo', () => {

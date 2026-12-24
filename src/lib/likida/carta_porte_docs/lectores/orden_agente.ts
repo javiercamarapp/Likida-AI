@@ -22,12 +22,13 @@ import {
   type ClaveColumna, type IncidenciaLector, type ResultadoLector,
 } from '../derivar';
 import { PEDIMENTO_PARCIAL } from '../normalizar';
+import { renglonesAcotados } from '../renglones';
 
 const CONF_ROTULO = 0.97;
 const RFC_FORMA = '[A-ZÑ&]{3,4}\\d{6}[A-Z0-9]{3}';
 
 const REGEX = {
-  control: /^control\s*(?:no\.?|#|n[uú]mero)?\s*[:.]\s*(.+)$/i,
+  control: /^control\s*(?:(?:no\.?|#|n[uú]mero)\s*)?[:.]\s*(.+)$/i,
   origen: /^origen\s*:\s*(.+)$/i,
   remitente: /^remitente\s*:\s*(.+)$/i,
   importador: /^importador\s*:\s*(.+)$/i,
@@ -53,7 +54,7 @@ export function leerOrdenAgente(c: ContenidoDoc): ResultadoLector {
     avisos.push('El lector de la orden del agente aduanal necesita el texto del PDF; este documento no lo trae. Sigue el flujo genérico y una persona lo confirma.');
     return fin(false);
   }
-  const lineas = c.texto.split(/\r?\n/).map((l) => l.trim());
+  const lineas = renglonesAcotados(c.texto).map((l) => l.trim());
 
   const buscar = (re: RegExp): { valor: string; linea: string } | null => {
     for (const l of lineas) { const m = re.exec(l); if (m && m[1].trim() !== '') return { valor: m[1].trim(), linea: l }; }
@@ -78,9 +79,9 @@ export function leerOrdenAgente(c: ContenidoDoc): ResultadoLector {
   const imp = buscar(REGEX.importador);
   let rfcImp: { valor: string; linea: string } | null = null;
   if (imp) {
-    const m = new RegExp(`\\bRFC\\b\\s*[:.]?\\s*(${RFC_FORMA})\\b`, 'i').exec(imp.valor);
+    const m = new RegExp(`\\bRFC\\b\\s*(?:[:.]\\s*)?(${RFC_FORMA})\\b`, 'i').exec(imp.valor);
     if (m) rfcImp = { valor: m[1], linea: imp.linea };
-    adicionales.importador = imp.valor.replace(new RegExp(`\\s*\\bRFC\\b\\s*[:.]?\\s*${RFC_FORMA}\\b`, 'i'), '').trim();
+    adicionales.importador = (m ? imp.valor.slice(0, m.index).trimEnd() + imp.valor.slice(m.index + m[0].length) : imp.valor).trim();
   }
   if (!rfcImp) { const r = buscar(REGEX.rfcImportador); if (r && new RegExp(`^${RFC_FORMA}$`, 'i').test(r.valor.replace(/[\s-]/g, ''))) rfcImp = r; }
 

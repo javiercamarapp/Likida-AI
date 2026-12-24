@@ -16,14 +16,14 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { puedeAdministrar } from '@/lib/auth/permisos';
-import { buscarPorClave, leerPorId, registrarEvento, type LiquidacionExterna, type TipoEvento } from './repo';
+import { leerPorId, registrarEvento, type LiquidacionExterna, type TipoEvento } from './repo';
 import {
   entregasDe, guardarContactoOperador, insertarEntregas, leerConfigCorreo, leerContactoOperador, leerDesglose, listarCoordinadores, rutaXlsxDesglose,
   type ConfigCorreo, type ContactoOperador, type Coordinador, type EntregaCorreo, type NuevaEntrega,
 } from './repo_correo';
 import { resolverDestinatarios, type RolDestinatario } from './correo_destinatarios';
 import { inicioVentanaHoy } from './entrega_correo';
-import { claveSiguienteCorreccion } from './liberar_envio';
+import { hayCorreccionSiguiente } from './liberar_envio';
 
 /** Máximo de reenvíos por desglose y por día (hora de México). */
 export const MAX_REENVIOS_POR_DIA = 5;
@@ -85,7 +85,7 @@ export const dependenciasReenvioPorOmision: DependenciasReenvio = {
   registrarEvento,
   leerDesglose: async (t, id) => { const l = await leerDesglose(t, id); return l.ok ? { existe: l.valor !== null, retenidaMotivo: l.valor?.retenidaMotivo ?? null } : null; },
   existeCorreccionSiguiente: async (t, clave) => {
-    try { return (await buscarPorClave(t, claveSiguienteCorreccion(clave))) !== null; } catch { return null; }
+    return hayCorreccionSiguiente(t, clave);
   },
   rutaXlsx: rutaXlsxDesglose,
 };

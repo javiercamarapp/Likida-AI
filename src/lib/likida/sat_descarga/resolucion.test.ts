@@ -445,10 +445,10 @@ describe('ligar — el total del CFDI tiene que coincidir con el monto del gasto
 describe('ligar a mano — copia de los campos fiscales del XML (0858)', () => {
   const XML = `<?xml version="1.0"?><cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" TipoDeComprobante="I" Total="1160.00" SubTotal="1000.00" Fecha="2026-10-01T10:15:00"><cfdi:Emisor Rfc="AAA010101AAA"/><cfdi:Receptor Rfc="BBB020202BBB"/><cfdi:Conceptos><cfdi:Concepto ClaveProdServ="78101800" ClaveUnidad="E48" Cantidad="1" Importe="1000.00"/></cfdi:Conceptos><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Impuesto="002" Importe="160.00"/></cfdi:Traslados></cfdi:Impuestos><cfdi:Complemento><tfd:TimbreFiscalDigital UUID="${UUID.toUpperCase()}"/></cfdi:Complemento></cfdi:Comprobante>`;
 
-  function prepara(xml: string | null) {
-    respuestas.sat_cfdi_descargado = [cfdi({ total: '1160.00' })];
+  function prepara(xml: string | null, origen: string | null = 'sat') {
+    respuestas.sat_cfdi_descargado = [cfdi({ total: '1160.00', rfc_emisor: 'AAA010101AAA', rfc_receptor: 'BBB020202BBB' })];
     respuestas.gasto = [{ data: { id: 'g-1', cfdi_uuid: null, monto: '1160.00' }, error: null }];
-    respuestas.cfdi_xml = [{ data: xml === null ? null : { xml }, error: null }];
+    respuestas.cfdi_xml = [{ data: xml === null ? null : { xml, origen }, error: null }];
   }
 
   it('con XML válido y la migración aplicada usa sat_cfdi_ligar_campos_tx con los campos', async () => {
@@ -462,6 +462,25 @@ describe('ligar a mano — copia de los campos fiscales del XML (0858)', () => {
     const args = llamadasRpc[0].args as Record<string, unknown>;
     expect(args.p_estatus_esperado).toBe('disponible');
     expect(args.p_campos).toMatchObject({ total: 1160, sub_total: 1000, iva_traslado: 160, rfc_receptor: 'BBB020202BBB' });
+  });
+
+  it('F54: un XML que no bajó del SAT solo se copia si coincide con lo que el SAT entregó de ese folio', async () => {
+    prepara(XML, null);
+    respuestasRpc = [{ data: { gasto_id: 'g-1', cfdi_uuid: UUID, campos_copiados: true, motivo_campos: null }, error: null }];
+    expect((await ligarComprobante(TENANT, 'cfdi-1', 'g-1', ACTOR)).mensaje).toContain('Se copiaron');
+
+    llamadasRpc.length = 0;
+    prepara(XML.replace('BBB020202BBB', 'CCC030303CCC'), 'chofer');
+    respuestasRpc = [{ data: { gasto_id: 'g-1', cfdi_uuid: UUID }, error: null }];
+    const r = await ligarComprobante(TENANT, 'cfdi-1', 'g-1', ACTOR);
+    expect(llamadasRpc.map((l) => l.nombre)).toEqual(['sat_cfdi_ligar_tx']);
+    expect(r.mensaje).toContain('no coincide con lo que entregó el SAT');
+  });
+
+  it('F160: un complemento de pago no se liga a un gasto', async () => {
+    prepara(XML.replace('TipoDeComprobante="I"', 'TipoDeComprobante="P"'));
+    expect(await ligarComprobante(TENANT, 'cfdi-1', 'g-1', ACTOR)).toMatchObject({ ok: false, motivo: 'cfdi_no_ligable' });
+    expect(llamadasRpc).toEqual([]);
   });
 
   it('sin migración 0858 cae a sat_cfdi_ligar_tx, liga y AVISA que no se copiaron campos', async () => {

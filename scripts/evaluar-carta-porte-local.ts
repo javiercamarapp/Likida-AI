@@ -1,6 +1,6 @@
 // Medición LOCAL del agente de Carta Porte contra las muestras REALES (T-A3-36). Script MANUAL, fuera de CI.
 //
-//   npx tsx scripts/evaluar-carta-porte-local.ts \
+//   node scripts/correr-ts.mjs scripts/evaluar-carta-porte-local.ts \
 //     --muestras "<carpeta con las muestras reales>" \
 //     --llave-archivo "<ruta de un archivo chmod 600 con la llave del modelo>" \
 //     [--ccp-timbrados "<carpeta con los CCP timbrados .xml>"] \

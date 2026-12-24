@@ -5,15 +5,17 @@ vi.unmock('@/lib/saas/salidas_flota');
 
 type R = { data: unknown; error: { message: string } | null };
 let porTabla: Record<string, R> = {};
+let suscripcionDe: Record<string, string> | null = null;
 const consultas: string[] = [];
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
     from: (t: string) => {
       consultas.push(t);
       const b: Record<string, unknown> = {};
-      for (const m of ['select', 'eq', 'in', 'order', 'limit']) b[m] = () => b;
+      let tenant = '';
+      for (const m of ['select', 'eq', 'in', 'order', 'limit']) b[m] = (c: string, v: string) => { if (c === 'tenant_id') tenant = v; return b; };
       b.then = (res: (x: unknown) => unknown, rej: (e: unknown) => unknown) =>
-        Promise.resolve(porTabla[t] ?? { data: [], error: null }).then(res, rej);
+        Promise.resolve(t === 'suscripcion' && suscripcionDe ? { data: [{ estado: suscripcionDe[tenant] }], error: null } : porTabla[t] ?? { data: [], error: null }).then(res, rej);
       return b;
     },
   }),
@@ -26,7 +28,9 @@ const {
   AVISO_PLAN_EN_PAUSA,
 } = await import('./salidas_flota');
 
-beforeEach(() => { porTabla = {}; consultas.length = 0; olvidarCacheSalidas(); });
+const { conFlotaQueEnvia } = await import('./flota_que_envia');
+
+beforeEach(() => { suscripcionDe = null; porTabla = {}; consultas.length = 0; olvidarCacheSalidas(); });
 
 describe('decidirSalidas (pura)', () => {
   it.each([
@@ -90,5 +94,27 @@ describe('veredictoSalidasHaciaTelefono', () => {
     porTabla.operador = { data: [{ tenant_id: 't1' }], error: null };
     porTabla.suscripcion = { data: [{ estado: 'activa' }], error: null };
     expect((await veredictoSalidasHaciaTelefono('5215512345678')).salen).toBe(true);
+  });
+  // F69: la flota que tiene servicio no se queda muda porque el número aparezca en otra pausada o cancelada.
+  it('de baja en una flota cancelada y activo en una viva → sale', async () => {
+    porTabla.operador = { data: [{ tenant_id: 'cancelada', activo: false }, { tenant_id: 'viva', activo: true }], error: null };
+    suscripcionDe = { cancelada: 'cancelada', viva: 'activa' };
+    expect((await veredictoSalidasHaciaTelefono('5215512345678')).salen).toBe(true);
+  });
+  it('activo en dos flotas: frena solo si las dos están frenadas', async () => {
+    porTabla.operador = { data: [{ tenant_id: 'a', activo: true }], error: null };
+    porTabla.app_user = { data: [{ tenant_id: 'b', activo: true }], error: null };
+    suscripcionDe = { a: 'pausada', b: 'activa' };
+    expect((await veredictoSalidasHaciaTelefono('5215512345678')).salen).toBe(true);
+    olvidarCacheSalidas();
+    suscripcionDe = { a: 'pausada', b: 'cancelada' };
+    expect((await veredictoSalidasHaciaTelefono('5215512345678')).salen).toBe(false);
+  });
+  it('si se sabe qué flota envía, decide su plan y no mira el teléfono', async () => {
+    porTabla.operador = { data: [{ tenant_id: 'viva', activo: true }], error: null };
+    suscripcionDe = { viva: 'activa', pausada: 'pausada' };
+    expect((await veredictoSalidasHaciaTelefono('5215512345678', 'pausada')).salen).toBe(false);
+    expect((await conFlotaQueEnvia('viva', () => veredictoSalidasHaciaTelefono('5215512345678'))).salen).toBe(true);
+    expect(consultas).not.toContain('operador');
   });
 });

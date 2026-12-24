@@ -277,7 +277,7 @@ describe('mensajeConsolidadoRecibido — el acuse dice la verdad', () => {
 
   it('nada conciliado: no promete un "listo" que no pasó', () => {
     const msg = mensajeConsolidadoRecibido({ cfdiXmlId: 'x', totalLineas: 3, conciliadas: 0, porConciliar: 3 });
-    expect(msg).not.toMatch(/ligado ✅/);
+    expect(msg).not.toMatch(/ligado/);
     expect(msg).toMatch(/revise/);
   });
 
@@ -297,7 +297,7 @@ describe('resolverLineaAMano — la pantalla que faltaba, contra Supabase mockea
 
   beforeEach(() => {
     respLineaLectura = { data: filaLinea(), error: null };
-    respXmlLectura = { data: { cfdi_uuid: 'uuid-abc' }, error: null };
+    respXmlLectura = { data: { cfdi_uuid: 'uuid-abc', origen: 'sat' }, error: null };
     respGastoLectura = { data: null, error: null };
     respGastoEscritura = { data: [{ id: 'g1' }], error: null };
     respLineaEscritura = { data: [{ id: 'linea-1' }], error: null };
@@ -678,11 +678,11 @@ describe('AUDITORÍA 32 c8 — el camino AUTOMÁTICO no puede marcar conciliada 
     for (const k of Object.keys(guionSelects)) delete guionSelects[k];
     upsertsVistos.length = 0;
     // 1 · `cfdi_xml.upsert(...).select('id')` → el id de la fila del XML.
-    respUpsert = { data: { id: 'xml-c8' }, error: null };
+    respUpsert = { data: [{ id: 'xml-c8' }], error: null };
     // 2 · líneas ya existentes para este XML: ninguna (primera pasada).
-    guionSelects['cfdi_consolidado_linea|estatus'] = { data: [], error: null };
+    guionSelects['cfdi_consolidado_linea|estatus, confiable'] = { data: [], error: null };
     // 3 · gastos ya sellados con este uuid: ninguno (primera pasada).
-    guionSelects['gasto|id, cfdi_orden'] = { data: [], error: null };
+    guionSelects['gasto|id, cfdi_orden, monto'] = { data: [], error: null };
     // 4 · candidatos de gasto en el rango: uno que casa exacto.
     guionSelects['gasto|id, concepto, monto, fecha'] = [
       { data: [{ id: 'g-217', concepto: 'diesel', monto: 2904.05, fecha: '2026-04-03' }], error: null },
@@ -701,7 +701,7 @@ describe('AUDITORÍA 32 c8 — el camino AUTOMÁTICO no puede marcar conciliada 
       lineas: [linea(1, 2904.05, '2026-04-03T09:12:00', { descripcion: 'DIESEL', claveProdServ: '15101505', cantidad: 300 })],
     } as unknown as Parameters<typeof guardarYConciliarConsolidado>[1];
 
-    const resumen = await guardarYConciliarConsolidado('t-1', xml, '<xml/>');
+    const resumen = await guardarYConciliarConsolidado('t-1', xml, '<xml/>', 'sat');
 
     const filas = upsertsVistos.find((u) => u.tabla === 'cfdi_consolidado_linea')?.payload as Array<Record<string, unknown>>;
     expect(filas, 'se escribió la tabla de líneas').toBeTruthy();
@@ -725,7 +725,7 @@ describe('AUDITORÍA 32 c8 — el camino AUTOMÁTICO no puede marcar conciliada 
       lineas: [linea(1, 2904.05, '2026-04-03T09:12:00', { descripcion: 'DIESEL', claveProdServ: '15101505', cantidad: 300 })],
     } as unknown as Parameters<typeof guardarYConciliarConsolidado>[1];
 
-    const resumen = await guardarYConciliarConsolidado('t-1', xml, '<xml/>');
+    const resumen = await guardarYConciliarConsolidado('t-1', xml, '<xml/>', 'sat');
 
     const filas = upsertsVistos.find((u) => u.tabla === 'cfdi_consolidado_linea')?.payload as Array<Record<string, unknown>>;
     expect(filas[0].estatus).toBe('conciliada');

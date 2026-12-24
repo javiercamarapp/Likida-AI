@@ -45,6 +45,7 @@ import { llaveDelHeader, resolverLlave } from '@/lib/auth/llave-api';
 import { puedeVerArea, type Area } from '@/lib/auth/visibilidad';
 import { LecturaIncompleta } from '@/lib/likida/pg';
 import { vieneDeNuestroSitio, escribe } from '@/lib/auth/csrf';
+import { escrituraVedadaEnVerComo, MENSAJE_VER_COMO_SOLO_LECTURA } from '@/lib/auth/ver_como';
 import { registrarLlaveInvalida, registrarApiNegada } from '@/lib/seguridad/registro_acceso';
 import { esperarRegistro } from '@/lib/seguridad/esperar_registro';
 
@@ -76,6 +77,9 @@ export interface CuerpoError {
     codigo: CodigoError;
     /** En español y para un humano. NUNCA lleva el mensaje de Postgres. */
     mensaje: string;
+    /** Solo por cookie: `segundo_factor_requerido` cuando lo que falta es el código, con la pantalla donde se teclea. */
+    motivo?: string;
+    verificar?: string;
   };
 }
 
@@ -325,7 +329,17 @@ export async function abrir(req: Request, area: Area): Promise<Acceso> {
     // "esta flota no tiene viajes", que es una mentira medible).
     const codigo: CodigoError =
       t.status === 401 ? 'no_autenticado' : t.status === 403 ? 'sin_permiso' : 'dependencia_no_disponible';
+    if (t.codigo) {
+      return { ok: false, respuesta: NextResponse.json(
+        { error: { codigo, mensaje: t.motivo, motivo: t.codigo, ...(t.verificar ? { verificar: t.verificar } : {}) } }, { status: t.status },
+      ) };
+    }
     return { ok: false, respuesta: errorApi(codigo, t.motivo) };
+  }
+
+  // F139: el «ver como» de solo lectura vale también para la API por cookie (un superadmin con una flota elegida en el selector).
+  if (escribe(req.method) && escrituraVedadaEnVerComo(t.rol, t.tenantId)) {
+    return { ok: false, respuesta: errorApi('sin_permiso', MENSAJE_VER_COMO_SOLO_LECTURA) };
   }
 
   if (!(await rateLimit(`v1:flota:${t.tenantId}`, TASA_POR_FLOTA, VENTANA_MS))) {

@@ -1047,3 +1047,42 @@ describe('1003 · Folio: el número que ve el operador', () => {
     expect(celdaBitacora(b.subidas[1].bytes)).toBe('1098 — CORRECCIÓN');
   });
 });
+
+describe('un número terminado en `-R<n>` no se hace pasar por corrección', () => {
+  const alterado = (extra: Partial<DesgloseBitacora>) => desglose({ percepciones: [{ concepto: 'Sueldo', monto: 10 }], deducciones: [], neto: 10, ...extra });
+
+  it('con la original guardada: queda `correccion_pendiente` contra ella, sin liquidación ni correo nuevos', async () => {
+    const b = banco();
+    await recibirDesglose(TENANT, desglose(), b.deps);
+    const antes = b.entregas.length;
+    const r = await recibirDesglose(TENANT, alterado({ bitacora: `${f.bitacora}-R1` }), b.deps);
+    expect(r).toEqual({ estado: 'correccion_pendiente', liquidacionId: 'liq-1', claveExterna: `BIT-T1-${f.bitacora}` });
+    expect(b.liquidaciones).toHaveLength(1);
+    expect(b.entregas).toHaveLength(antes);
+    expect(b.excepciones.at(-1)).toMatchObject({ clave: `BIT-T1-${f.bitacora}`, tipo: 'correccion_pendiente' });
+  });
+
+  it('lo mismo si el sufijo viene en el número de liquidación', async () => {
+    const b = banco();
+    await recibirDesglose(TENANT, desglose({ numeroLiquidacion: '500' }), b.deps);
+    expect(await recibirDesglose(TENANT, alterado({ numeroLiquidacion: '500-R2' }), b.deps)).toMatchObject({ estado: 'correccion_pendiente', claveExterna: 'LIQ-T1-500' });
+    expect(b.liquidaciones).toHaveLength(1);
+  });
+
+  it('sin original: no se guarda ni se envía y queda a la vista', async () => {
+    const b = banco();
+    expect(await recibirDesglose(TENANT, desglose({ bitacora: '77-R1' }), b.deps)).toEqual({ estado: 'correccion_pendiente', liquidacionId: null, claveExterna: 'BIT-T1-77-R1' });
+    expect(b.liquidaciones).toHaveLength(0);
+    expect(b.entregas).toHaveLength(0);
+    expect(b.excepciones).toEqual([{ clave: 'BIT-T1-77-R1', tipo: 'correccion_pendiente', detalle: { bitacora: '77-R1', motivo: 'sin_original' } }]);
+  });
+
+  it('una bitácora que se llama «R123» entra normal, y una ya guardada con sufijo sigue siendo idempotente', async () => {
+    const b = banco();
+    expect(await recibirDesglose(TENANT, desglose({ bitacora: 'R123' }), b.deps)).toMatchObject({ estado: 'creada' });
+    const previa = desglose({ bitacora: '88-R1' });
+    const liq = aLiquidacionExterna(previa, { sistemaOrigen: 'desglose-bitacora' }).liquidacion;
+    b.liquidaciones.push({ id: 'liq-previa', claveExterna: liq.claveExterna, huella: huellaDesglose(liq), total: liq.total } as unknown as LiquidacionExterna);
+    expect(await recibirDesglose(TENANT, previa, b.deps)).toMatchObject({ estado: 'idempotente', liquidacionId: 'liq-previa' });
+  });
+});

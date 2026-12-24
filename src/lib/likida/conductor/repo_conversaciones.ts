@@ -207,14 +207,17 @@ export async function leerEntrantesDelOperador(tenantId: string, telefono: strin
   try {
     const variantes = variantesTelefono(telefono);
     const desde = avisadoEn ?? new Date(ahora.getTime() - HORAS_ENTRANTES_SIN_AVISO * 3_600_000).toISOString();
-    const [otras, eventos] = await Promise.all([
+    // Las tres tablas que ligan un teléfono con una flota: también puede ser de la oficina o de un cliente de otra.
+    const ajenoEn = (tabla: 'operador' | 'app_user' | 'vigia_contacto') =>
       // orden-no-importa: solo comprueba si existe alguna fila de otra flota
-      acotada(supabaseAdmin().from('operador').select('id').neq('tenant_id', tenantId).in('telefono', variantes).limit(1), 'conversaciones.telefono_ajeno'),
+      acotada(supabaseAdmin().from(tabla).select('id').neq('tenant_id', tenantId).in('telefono', variantes).limit(1), 'conversaciones.telefono_ajeno');
+    const [operador, oficina, cliente, eventos] = await Promise.all([
+      ajenoEn('operador'), ajenoEn('app_user'), ajenoEn('vigia_contacto'),
       acotada(supabaseAdmin().from('wa_evento_pendiente')
         .select('id, recibido_en, tipo:evento->>type, texto:evento->>text, flota:evento->>tenantId, hora:evento->timestampMs')
         .in('evento->>from', variantes).gte('recibido_en', desde).order('recibido_en', { ascending: false }).order('id').limit(TOPE_ENTRANTES), 'conversaciones.entrantes'),
     ]);
-    const compartido = ((exigir(otras as never, 'conversaciones.telefono_ajeno') ?? []) as unknown[]).length > 0;
+    const compartido = [operador, oficina, cliente].map((r) => ((exigir(r as never, 'conversaciones.telefono_ajeno') ?? []) as unknown[]).length).some((n) => n > 0);
     const filas = (exigir(eventos as never, 'conversaciones.entrantes') ?? []) as unknown as Fila[];
     return filas
       .filter((f) => (s(f.flota) === null ? !compartido : f.flota === tenantId))

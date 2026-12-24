@@ -20,7 +20,8 @@ vi.mock('./mfa', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   veredictoMfaSuperadmin: () => veredictoMfa(),
 }));
-vi.mock('@/lib/supabase/server', () => ({ supabaseServer: async () => ({}) }));
+const supabaseServer = vi.fn(async (): Promise<unknown> => ({}));
+vi.mock('@/lib/supabase/server', () => ({ supabaseServer: () => supabaseServer() }));
 // Sin perfil de tenant (0770): este archivo prueba las puertas de siempre; el perfil
 // tiene su propia prueba (perfil_tenant.test.ts + perfil_integracion.test.ts).
 const exigirRutaDePerfil = vi.fn(async (_t: unknown, _d: string) => {});
@@ -43,7 +44,7 @@ describe('requireSessionTenant', () => {
   });
 
   it('con sesión y rol pero sin tenant asignado, manda a /sin-acceso', async () => {
-    getSessionTenant.mockResolvedValue({ userId: 'u-1', tenantId: null, rol: 'flota_admin', nombre: null });
+    getSessionTenant.mockResolvedValue({ userId: 'u-1', factorInscrito: false, tenantId: null, rol: 'flota_admin', nombre: null });
     await expect(requireSessionTenant('/dashboard')).rejects.toThrow('NEXT_REDIRECT');
     expect(redirect).toHaveBeenCalledWith('/sin-acceso');
   });
@@ -146,7 +147,7 @@ describe('requireSessionTenant', () => {
   });
 
   it('con sesión y tenant, regresa el SessionTenant tal cual', async () => {
-    const s = { userId: 'u-1', tenantId: 't-1', rol: 'flota_admin', nombre: 'Ana' };
+    const s = { userId: 'u-1', factorInscrito: false, tenantId: 't-1', rol: 'flota_admin', nombre: 'Ana' };
     getSessionTenant.mockResolvedValue(s);
     await expect(requireSessionTenant('/dashboard')).resolves.toEqual(s);
     expect(redirect).not.toHaveBeenCalled();
@@ -203,7 +204,7 @@ describe('requireSuperadmin', () => {
   });
 
   it('cualquier rol que no sea superadmin manda a /dashboard — es SU panel, no la consola de negocio', async () => {
-    getSessionTenant.mockResolvedValue({ userId: 'u-1', tenantId: 't-1', rol: 'flota_admin', nombre: 'Ana', operadorId: null });
+    getSessionTenant.mockResolvedValue({ userId: 'u-1', factorInscrito: false, tenantId: 't-1', rol: 'flota_admin', nombre: 'Ana', operadorId: null });
     await expect(requireSuperadmin()).rejects.toThrow('NEXT_REDIRECT');
     expect(redirect).toHaveBeenCalledWith('/dashboard');
   });
@@ -304,7 +305,7 @@ describe('MFA obligatorio para superadmin (SEG-3)', () => {
 
   it('un rol que NO es superadmin nunca pasa por esta exigencia', async () => {
     vi.stubEnv('LIKIDA_SUPERADMIN_MFA', 'obligatorio');
-    getSessionTenant.mockResolvedValue({ userId: 'u-1', tenantId: 't-1', rol: 'flota_admin', nombre: 'Ana' });
+    getSessionTenant.mockResolvedValue({ userId: 'u-1', factorInscrito: false, tenantId: 't-1', rol: 'flota_admin', nombre: 'Ana' });
     await requireSessionTenant('/dashboard');
     expect(veredictoMfa).not.toHaveBeenCalled();
   });
@@ -335,7 +336,7 @@ describe('requireVendedor — la puerta de /vendedor', () => {
   });
 
   it('vendedor entra y recibe SU sesión tal cual (la página filtra por su userId)', async () => {
-    const s = { userId: 'u-v', tenantId: null, rol: 'vendedor', nombre: 'Vendedor' };
+    const s = { userId: 'u-v', factorInscrito: false, tenantId: null, rol: 'vendedor', nombre: 'Vendedor' };
     getSessionTenant.mockResolvedValue(s);
     await expect(requireVendedor()).resolves.toEqual(s);
     expect(redirect).not.toHaveBeenCalled();
@@ -362,7 +363,7 @@ describe('requireVendedor — la puerta de /vendedor', () => {
   it.each(['flota_admin', 'contador', 'encargado', 'operador'])(
     'un %s de una flota cliente NO entra: rebota a SU casa (inicioDe), jamás al pipeline comercial',
     async (rol) => {
-      getSessionTenant.mockResolvedValue({ userId: 'u-c', tenantId: 't-cliente', rol, nombre: 'Cliente' });
+      getSessionTenant.mockResolvedValue({ userId: 'u-c', factorInscrito: false, tenantId: 't-cliente', rol, nombre: 'Cliente' });
       await expect(requireVendedor()).rejects.toThrow('NEXT_REDIRECT');
       expect(redirect).toHaveBeenCalledWith(inicioDe(rol));
       expect(inicioDe(rol)).not.toBe('/vendedor');
@@ -380,13 +381,13 @@ describe('exigirVerRuta — el gate de pantalla por rol para los stubs', () => {
   beforeEach(() => { redirect.mockClear(); getSessionTenant.mockReset(); });
 
   it('un encargado (solo operación) NO ve /dashboard/rentabilidad: rebota a su inicio', async () => {
-    getSessionTenant.mockResolvedValue({ userId: 'u-e', tenantId: 't-1', rol: 'encargado', nombre: 'Jefe' });
+    getSessionTenant.mockResolvedValue({ userId: 'u-e', factorInscrito: false, tenantId: 't-1', rol: 'encargado', nombre: 'Jefe' });
     await expect(exigirVerRuta('/dashboard/rentabilidad')).rejects.toThrow('NEXT_REDIRECT');
     expect(redirect).toHaveBeenCalledWith(inicioDe('encargado'));
   });
 
   it('un contador (dinero) sí la ve y recibe la sesión', async () => {
-    const s = { userId: 'u-c', tenantId: 't-1', rol: 'contador', nombre: 'Conta' };
+    const s = { userId: 'u-c', factorInscrito: false, tenantId: 't-1', rol: 'contador', nombre: 'Conta' };
     getSessionTenant.mockResolvedValue(s);
     await expect(exigirVerRuta('/dashboard/rentabilidad')).resolves.toEqual(s);
     expect(redirect).not.toHaveBeenCalled();
@@ -406,5 +407,33 @@ describe('exigirVerRuta — el gate de pantalla por rol para los stubs', () => {
     getSessionTenant.mockResolvedValue(null);
     await expect(exigirVerRuta('/dashboard/cobranza')).rejects.toThrow('NEXT_REDIRECT');
     expect(redirect).toHaveBeenCalledWith(`/login?next=${encodeURIComponent('/dashboard/cobranza')}`);
+  });
+});
+
+// F40: a quien ya inscribió su factor se le pide en las pantallas de dinero y administración aunque la palanca D8 esté apagada.
+describe('requireSessionTenant: segundo factor de quien ya lo inscribió, sin la palanca', () => {
+  const conta = { userId: 'u-1', tenantId: 't-1', rol: 'contador', nombre: 'Ana', factorInscrito: true };
+  beforeEach(() => {
+    vi.unstubAllEnvs();
+    redirect.mockClear();
+    getSessionTenant.mockResolvedValue(conta);
+    supabaseServer.mockResolvedValue({ auth: { mfa: {
+      listFactors: async () => ({ data: { totp: [{ id: 'f1', status: 'verified', created_at: '2026-01-01T00:00:00Z' }] }, error: null }),
+      getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1', currentAuthenticationMethods: [] }, error: null }),
+    } } });
+  });
+
+  it.each(['/dashboard', '/dashboard/facturacion', '/dashboard/3f0c2a10-0000-4000-8000-000000000001'])('%s manda a teclear el código', async (ruta) => {
+    await expect(requireSessionTenant(ruta)).rejects.toThrow('NEXT_REDIRECT');
+    expect(redirect).toHaveBeenCalledWith(expect.stringMatching(/^\/dashboard\/mi-perfil\?exige=retar/));
+  });
+
+  it.each(['/dashboard/viajes', '/dashboard/mi-perfil'])('%s no lo pide', async (ruta) => {
+    await expect(requireSessionTenant(ruta)).resolves.toEqual(conta);
+  });
+
+  it('a quien no lo ha inscrito no se le cambia nada', async () => {
+    getSessionTenant.mockResolvedValue({ ...conta, factorInscrito: false });
+    await expect(requireSessionTenant('/dashboard/facturacion')).resolves.toMatchObject({ rol: 'contador' });
   });
 });

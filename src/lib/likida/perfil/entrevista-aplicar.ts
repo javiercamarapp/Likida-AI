@@ -210,7 +210,7 @@ async function nutrirDesdeHechos(
   for (const o of hechos.operadoresAlta ?? []) {
     try {
       await crearOperador(tenantId, { nombre: o.nombre, telefono: o.telefono }, actor);
-      notas.push(`Operador listo para WhatsApp: ${o.nombre}.`);
+      notas.push(`Operador dado de alta: ${o.nombre}. Falta que confirme su número escribiendo a Likida desde ese WhatsApp.`);
     } catch (e) {
       logger.error('entrevista.operador_alta', { tenantId, err: e instanceof Error ? e.message : String(e) });
       operadoresOk = false;

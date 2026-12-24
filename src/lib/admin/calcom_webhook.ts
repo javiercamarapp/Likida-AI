@@ -38,6 +38,9 @@ const EVENTOS_SOPORTADOS = new Set([
   'BOOKING_NO_SHOW',
 ]);
 
+/** Los que dejan una cita en pie: son los que una persona tiene que confirmar. */
+const EVENTOS_QUE_AGENDAN = new Set(['BOOKING_CREATED', 'BOOKING_REQUESTED', 'BOOKING_RESCHEDULED']);
+
 type CalcomEvent = {
   triggerEvent?: string;
   /** Instante del webhook en el sobre oficial de Cal.com. Forma parte del
@@ -52,7 +55,9 @@ type ProspectoActual = { id: string };
 type VinculoProspecto = {
   prospecto: ProspectoActual | null;
   correo: string | null;
-  error: 'sin_correo' | 'sin_prospecto' | 'correo_ambiguo' | null;
+  error: 'sin_correo' | 'sin_prospecto' | 'correo_ambiguo' | 'reserva_ambigua' | 'correo_sin_verificar' | null;
+  /** El prospecto cuyo correo tecleó quien agendó: se le anota una cita por confirmar, sin mover nada más. */
+  porConfirmar?: string;
 };
 type ResultadoRpc = { resultado?: string; estado_prospecto?: string | null };
 
@@ -124,6 +129,14 @@ function participanteDelEvento(evt: CalcomEvent, tipo: string): ParticipanteEven
   };
 }
 
+/** El tipo de evento de Cal.com que trae el sobre; `null` si no lo dice (payloads antiguos). */
+function tipoDeEventoCalcom(evt: CalcomEvent): string | null {
+  const p = evt.payload ?? {};
+  const anidado = p.eventType && typeof p.eventType === 'object' ? (p.eventType as Record<string, unknown>).id : undefined;
+  const v = p.eventTypeId ?? anidado;
+  return typeof v === 'number' || typeof v === 'string' ? String(v).trim() || null : null;
+}
+
 /** Solo acepta el `createdAt` del sobre firmado, nunca startTime (hora de la
  * cita) ni un reloj local. Un payload antiguo sin este campo sigue entrando,
  * pero queda sujeto a la precedencia conservadora de estado. */
@@ -174,6 +187,11 @@ export async function procesarWebhookCalcom(req: Request): Promise<Response> {
   // no al evento, y sin createdAt no se puede ordenar ni aplicar de forma
   // segura. Rechazar antes del lookup/RPC evita crear efectos parciales.
   if (!ocurridoEn) return new NextResponse('Evento Cal.com sin createdAt válido', { status: 400 });
+  // F112: la misma cuenta puede publicar otras agendas; solo cuenta la configurada.
+  const tipoEvento = tipoDeEventoCalcom(evt);
+  if (config.eventTypeId && tipoEvento && tipoEvento !== config.eventTypeId.trim()) {
+    return NextResponse.json({ ok: true, resultado: 'ignorado', motivo: 'otra_agenda' });
+  }
   const participante = participanteDelEvento(evt, tipo);
   if (tipo === 'BOOKING_NO_SHOW_UPDATED' && (participante.noShow === null || !participante.email)) {
     return new NextResponse('Evento Cal.com sin attendee/noShow coherente', { status: 400 });
@@ -187,7 +205,9 @@ export async function procesarWebhookCalcom(req: Request): Promise<Response> {
   try {
     // Lookup is inside the retryable path too: a transient CRM read failure
     // must be a loud 500, never an unhandled rejection or a false 2xx.
-    const vinculo = await encontrarProspecto(participante.email, actual.canonica);
+    const vinculo = await encontrarProspecto(participante.email, actual, anterior);
+    // Antes de la RPC: si esto falla se contesta 500 y Cal.com reintenta; al revés, la reentrega saldría «repetida» sin la anotación.
+    if (vinculo.porConfirmar) await actualizarCitaPorConfirmar(vinculo.porConfirmar, tipo, actual, evt);
     // 0323: ledger, orden, vínculo de booking y cambio de embudo viven en UNA
     // transacción PostgreSQL. Un error/rollback nunca queda sellado como 200 y
     // un duplicado concurrente espera a saber si el dueño hizo COMMIT.
@@ -231,22 +251,66 @@ export async function procesarWebhookCalcom(req: Request): Promise<Response> {
   }
 }
 
-async function encontrarProspecto(email: string | null, reservaUid: string): Promise<VinculoProspecto> {
+/**
+ * F112: LA FIRMA PRUEBA QUE EL AVISO ES DE CAL.COM, NO QUE QUIEN AGENDÓ SEA DUEÑO DEL CORREO QUE TECLEÓ.
+ *
+ * Un prospecto solo se mueve solo por una reserva que YA es suya (`calcom_booking_aliases`): se ligó antes o una persona la confirmó.
+ * Si el único vínculo es el correo, el evento queda en el ledger y el prospecto recibe una «cita por confirmar» visible en el CRM;
+ * ni su etapa ni su reserva vigente cambian hasta que alguien mueve la ficha a «cita» (`cambiarEstadoProspecto` liga la reserva).
+ */
+async function encontrarProspecto(
+  email: string | null, actual: IdentidadReserva, anterior: IdentidadReserva | null,
+): Promise<VinculoProspecto> {
+  // orden-no-importa: limit(2) sólo distingue cero, una o varias coincidencias; se rechaza si hay más de una.
+  const { data: ligados, error: errLigados } = await supabaseAdmin().from('prospecto').select('id')
+    .overlaps('calcom_booking_aliases', [...actual.aliases, ...(anterior?.aliases ?? [])])
+    .is('duplicado_de', null).limit(2);
+  if (errLigados) throw new Error(`prospecto lookup (reserva): ${errLigados.message}`);
+  const conReserva = (ligados ?? []) as ProspectoActual[];
   const correo = email?.trim().toLowerCase() || null;
+  if (conReserva.length === 1) return { prospecto: conReserva[0], correo, error: null };
+  if (conReserva.length > 1) {
+    logger.warn('calcom.webhook.reserva_ambigua', { reserva: actual.canonica });
+    return { prospecto: null, correo, error: 'reserva_ambigua' };
+  }
+
   if (!correo) return { prospecto: null, correo: null, error: 'sin_correo' };
   // Dos filas bastan para distinguir 0/1/ambiguo. Nunca se decide por
   // `updated_at`: con correos duplicados eso vinculaba una cita a una empresa
-  // arbitraria y la mutación parecía exitosa.
+  // arbitraria. Las filas por revisar (envíos repetidos) no hacen ambiguo al prospecto que ya se trabaja.
   // orden-no-importa: limit(2) sólo distingue cero, una o varias coincidencias; se rechaza si hay más de una.
   const { data, error } = await supabaseAdmin().from('prospecto').select('id')
-    .eq('correo_normalizado', correo).is('duplicado_de', null).limit(2);
+    .eq('correo_normalizado', correo).is('duplicado_de', null).is('por_revisar', null).limit(2);
   if (error) throw new Error(`prospecto lookup: ${error.message}`);
   const filas = (data ?? []) as ProspectoActual[];
-  if (filas.length === 1) return { prospecto: filas[0], correo, error: null };
+  if (filas.length === 1) return { prospecto: null, correo, error: 'correo_sin_verificar', porConfirmar: filas[0].id };
   if (filas.length > 1) {
     // A37-S22-06: sin el correo del contacto (PII innecesaria): bastan la reserva y el conteo.
-    logger.warn('calcom.webhook.correo_ambiguo', { reserva: reservaUid, coincidencias: filas.length });
+    logger.warn('calcom.webhook.correo_ambiguo', { reserva: actual.canonica, coincidencias: filas.length });
     return { prospecto: null, correo, error: 'correo_ambiguo' };
   }
   return { prospecto: null, correo, error: 'sin_prospecto' };
+}
+
+async function actualizarCitaPorConfirmar(
+  prospectoId: string, tipo: string, reservaDelEvento: IdentidadReserva, evt: CalcomEvent,
+): Promise<void> {
+  if (!EVENTOS_QUE_AGENDAN.has(tipo)) {
+    if (tipo !== 'BOOKING_CANCELLED' && tipo !== 'BOOKING_REJECTED') return;
+    // Se canceló ESA reserva: ya no hay nada que confirmar. Otra que siga en pie no se toca.
+    const { error } = await supabaseAdmin().from('prospecto').update({ cita_por_confirmar: null })
+      .eq('id', prospectoId).eq('cita_por_confirmar->>reserva', reservaDelEvento.canonica);
+    if (error) throw new Error(`cita por confirmar: ${error.message}`);
+    return;
+  }
+  const { error } = await supabaseAdmin().from('prospecto').update({
+    cita_por_confirmar: {
+      reserva: reservaDelEvento.canonica,
+      aliases: reservaDelEvento.aliases,
+      inicio: instanteRFC3339(evt.payload?.startTime),
+      en: new Date().toISOString(),
+    },
+  }).eq('id', prospectoId).is('duplicado_de', null);
+  if (error) throw new Error(`cita por confirmar: ${error.message}`);
+  logger.info('calcom.webhook.cita_por_confirmar', { prospecto: prospectoId, reserva: reservaDelEvento.canonica });
 }

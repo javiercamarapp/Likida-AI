@@ -28,7 +28,7 @@
 import type { Http, ValoresCredencial } from './tipos';
 import {
   type PosicionLeida, type ResultadoPosiciones, type OpcionesLecturaPaginada,
-  coordenadaValida, retryAfterMs,
+  MAX_BYTES_LECTURA, MAX_LARGO_ID, coordenadaValida, cursorAcotado, excesoDePosiciones, retryAfterMs,
 } from './posiciones_comun';
 import { leerPosicionesTablaPropia } from './tabla_propia/lector';
 import { leerPosicionesWialon, leerPosicionesGeotab, leerPosicionesNavixy, leerPosicionesGenerico } from './posiciones_proveedores';
@@ -61,6 +61,7 @@ export async function leerPosicionesSamsara(
   let reintentos5xx = 0;
   let invalidas = 0;
   const vistos = new Set<string>();
+  let bytes = 0;
   const ahora = opciones.ahora ?? Date.now;
   const dormir = opciones.dormir ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   // Todas las páginas pertenecen al mismo snapshot. Sin `time`, la página 2
@@ -84,6 +85,10 @@ export async function leerPosicionesSamsara(
       });
     } catch (e) {
       return { ok: false, motivo: `no se pudo llamar a Samsara: ${e instanceof Error ? e.message : String(e)}`, falla: 'proveedor' };
+    }
+    bytes += Buffer.byteLength(r.cuerpo);
+    if (bytes > MAX_BYTES_LECTURA) {
+      return { ok: false, motivo: `Samsara entregó más de ${MAX_BYTES_LECTURA / 1024 / 1024} MB en una lectura; no se declara completa.`, paginas, falla: 'formato' };
     }
     if (r.estado >= 500 && r.estado <= 599) {
       if (reintentos5xx >= MAX_REINTENTOS_5XX) {
@@ -125,7 +130,7 @@ export async function leerPosicionesSamsara(
     if (typeof json !== 'object' || json === null || Array.isArray(json)) return { ok: false, motivo: 'Samsara contestó 200 con un cuerpo que no es un objeto JSON.', falla: 'formato' };
     for (const v of json.data ?? []) {
       const g = v.gps;
-      if (!v.id || !g || !coordenadaValida(g.latitude, g.longitude) || !g.time) {
+      if (!v.id || !g || !coordenadaValida(g.latitude, g.longitude) || !g.time || String(g.time).length > 64 || String(v.id).length > MAX_LARGO_ID) {
         invalidas += 1;
         continue;
       }
@@ -135,6 +140,8 @@ export async function leerPosicionesSamsara(
         rumbo: typeof g.headingDegrees === 'number' ? g.headingDegrees : null,
       });
     }
+    const exceso = excesoDePosiciones(posiciones.length, 'Samsara', paginas);
+    if (exceso) return exceso;
     if (!json.pagination?.hasNextPage) {
       return { ok: true, posiciones, paginas, completo: true, invalidas };
     }
@@ -142,6 +149,7 @@ export async function leerPosicionesSamsara(
     if (!siguiente || siguiente === cursor || vistos.has(siguiente)) {
       return { ok: false, motivo: 'Samsara anunció otra página sin entregar un cursor nuevo; la lectura no es completa.', paginas, backlog: true, falla: 'formato' };
     }
+    if (!cursorAcotado(siguiente)) return { ok: false, motivo: 'Samsara entregó un cursor fuera de tamaño; la lectura no es completa.', paginas, falla: 'formato' };
     vistos.add(siguiente);
     cursor = siguiente;
   }

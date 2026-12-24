@@ -32,15 +32,15 @@ vi.mock('@/lib/observability/alerta', () => ({
 
 // crearProspecto se dobla (escribe base); validarProspecto es el REAL — así
 // la ruta no puede divergir del pipeline de ventas.
-const creados: Array<{ p: unknown; fuente: string; atribucion?: Record<string, string> | null }> = [];
+const creados: Array<{ p: unknown; fuente: string; atribucion?: Record<string, string> | null; revision?: string | null }> = [];
 let fallaCrear = false;
 vi.mock('@/lib/likida/vendedores', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/likida/vendedores')>();
   return {
     ...real,
-    crearProspecto: async (p: unknown, fuente: string, atribucion?: Record<string, string> | null) => {
+    crearProspecto: async (p: unknown, fuente: string, atribucion?: Record<string, string> | null, revision?: string | null) => {
       if (fallaCrear) throw new Error('base caída');
-      creados.push({ p, fuente, atribucion });
+      creados.push({ p, fuente, atribucion, ...(revision ? { revision } : {}) });
       // Un id DISTINTO por prospecto, como en la base real: así una alerta que lo llevara en su detalle se vería única.
       return `prospecto-${creados.length}`;
     },
@@ -53,6 +53,10 @@ vi.mock('@/lib/supabase/admin', () => ({
     from: () => ({ insert: async (v: Record<string, unknown>) => { eventos.push(v); return { error: null }; } }),
   }),
 }));
+
+let motivoTurnstile = 'apagado';
+vi.mock('@/lib/seguridad/turnstile', () => ({ verificarTurnstile: async () => ({ ok: true, modo: 'observar', motivo: motivoTurnstile }) }));
+const porRevisar = () => creados.filter((x) => x.revision).map((x) => x.revision);
 
 const { POST } = await import('./route');
 const { logger } = await import('@/lib/logger');
@@ -202,16 +206,19 @@ describe('F10 — los topes de lo que una petición anónima puede escribir', ()
     expect(alertas).toHaveLength(0);
   });
 
-  it('el MISMO correo no abre filas sin fin aunque cambie de IP: pasado el tope se descarta en silencio (200, nada escrito)', async () => {
+  it('el MISMO correo no abre filas sin fin aunque cambie de IP: pasado el tope se guarda por revisar, sin aviso ni conversión (F81)', async () => {
     const misma = { ...VALIDO, correo: 'ana@prueba.mx' };
     const respuestas: number[] = [];
     for (let i = 0; i < cupos.ENVIOS_POR_CONTACTO_DIA + 2; i++) {
       desde(`10.0.0.${i}`);
       respuestas.push((await POST(pedir({ ...misma, empresa: `Empresa ${i}` }))).status);
     }
-    expect(creados).toHaveLength(cupos.ENVIOS_POR_CONTACTO_DIA);
+    expect(creados).toHaveLength(cupos.ENVIOS_POR_CONTACTO_DIA + 2);
+    expect(porRevisar()).toEqual(['repetido', 'repetido']);
+    expect(eventos).toHaveLength(cupos.ENVIOS_POR_CONTACTO_DIA);
+    expect(alertas).toHaveLength(cupos.ENVIOS_POR_CONTACTO_DIA);
     expect(new Set(respuestas)).toEqual(new Set([200])); // al script no se le dice qué lo frenó
-    expect(logger.info).toHaveBeenCalledWith('marketing.tope_contacto', expect.any(Object));
+    expect(logger.info).toHaveBeenCalledWith('marketing.prospecto_por_revisar', expect.any(Object));
   });
 
   it('mayúsculas y espacios no esquivan el tope por correo', async () => {
@@ -221,7 +228,7 @@ describe('F10 — los topes de lo que una petición anónima puede escribir', ()
     }
     desde('10.0.2.1');
     await POST(pedir({ ...VALIDO, correo: '  ANA@Prueba.MX ' }));
-    expect(creados).toHaveLength(cupos.ENVIOS_POR_CONTACTO_DIA);
+    expect(porRevisar()).toEqual(['repetido']);
   });
 
   it('el teléfono también cuenta: sin correo no se esquiva el tope (formato aparte, mismos dígitos)', async () => {
@@ -230,18 +237,27 @@ describe('F10 — los topes de lo que una petición anónima puede escribir', ()
       desde(`10.0.3.${i}`);
       await POST(pedir({ ...VALIDO, correo: '', telefono: formatos[i] }));
     }
-    expect(creados).toHaveLength(cupos.ENVIOS_POR_CONTACTO_DIA);
+    expect(creados).toHaveLength(formatos.length);
+    expect(porRevisar()).toEqual(['repetido', 'repetido']);
   });
 
-  it('el cupo GLOBAL lleno: 429 honesto (no un 200 falso), nada escrito, Retry-After y UN aviso al operador', async () => {
+  it('el cupo GLOBAL lleno no rechaza (F78): se guarda por revisar, sin conversión, con UN aviso del tope al operador', async () => {
     contadores.set(cupos.LLAVE_TOPE_ALTAS_CALCULADORA, cupos.TOPE_ALTAS_CALCULADORA_DIA);
     const res = await POST(pedir(VALIDO));
-    expect(res.status).toBe(429);
-    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
-    expect((await res.json() as { error: string }).error).toContain('No pudimos registrar');
-    expect(creados).toHaveLength(0);
+    expect(res.status).toBe(200);
+    expect(porRevisar()).toEqual(['sobre_cupo']);
     expect(eventos).toHaveLength(0);
     expect(alertas).toEqual([['prospecto.landing.tope_global', { tope: cupos.TOPE_ALTAS_CALCULADORA_DIA, ventana_h: 24, codigo: 'prospecto_landing_tope_global' }]]);
+  });
+
+  it('con el cupo lleno, quien Turnstile comprobó entra como un alta normal', async () => {
+    contadores.set(cupos.LLAVE_TOPE_ALTAS_CALCULADORA, cupos.TOPE_ALTAS_CALCULADORA_DIA);
+    motivoTurnstile = 'verificado';
+    expect((await POST(pedir(VALIDO))).status).toBe(200);
+    motivoTurnstile = 'apagado';
+    expect(creados).toHaveLength(1);
+    expect(porRevisar()).toEqual([]);
+    expect(eventos).toHaveLength(1);
   });
 
   it('ese cupo global es EL SUYO: el de /api/lead no lo gasta ni él gasta el de /api/lead', async () => {

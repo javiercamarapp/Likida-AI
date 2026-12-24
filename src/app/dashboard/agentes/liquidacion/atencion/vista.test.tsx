@@ -147,6 +147,21 @@ describe('el detalle', () => {
     expect(html).not.toContain('Liberar y enviar');
   });
 
+  it('un cambio de correo retenido: quien administra lo aprueba o descarta; los demás solo dejan nota', () => {
+    const d: DetalleAtencionExcepcion = {
+      tipo: 'excepcion', excepcionId: 8, tipoExcepcion: 'correccion_pendiente', bitacora: 'B-0078', claveExterna: 'CORREO:op-9', numeroEmpleado: '123',
+      motivo: { tipo: 'cambio_correo', numeroEmpleado: '123', correo: 'nuevo@ejemplo.test' }, primeraVez: '2026-11-29T10:00:00Z', ultimaVez: '2026-11-30T10:00:00Z',
+      resueltaEn: null, datos: [], estado: 'sin_revisar', decisiones: [], operadorId: 'op-9', liquidacionExistenteId: null,
+    };
+    const admin = renderToStaticMarkup(<PanelDetalleAtencion {...props({ estado: 'ok', detalle: d }, true)} puedeAprobarCorreo />);
+    expect(admin).toContain('nuevo@ejemplo.test');
+    expect(admin).toContain('Aprobar el correo nuevo');
+    expect(admin.match(/<form/g)).toHaveLength(3);
+    const nomina = renderToStaticMarkup(<PanelDetalleAtencion {...props({ estado: 'ok', detalle: d }, true)} />);
+    expect(nomina).not.toContain('Aprobar el correo nuevo');
+    expect(nomina.match(/<form/g)).toHaveLength(1);
+  });
+
   it('un detalle que no se pudo leer lo dice', () => {
     expect(renderToStaticMarkup(<PanelDetalleAtencion {...props({ estado: 'error' }, true)} />)).toContain('No se pudo leer el detalle');
   });

@@ -1,14 +1,14 @@
 // Avisos del panel del cliente, leídos. Es la lectura que antes vivía dentro de la página (`dashboard/notificaciones/page.tsx`), movida
 // aquí para que el pie (layout) y la pantalla cuenten con la MISMA función. Cada señal falla por su lado (`catch → null`, jamás 0).
-import { puedeVerRuta } from '@/lib/auth/visibilidad';
+import { puedeVerArea, puedeVerRuta } from '@/lib/auth/visibilidad';
 import { esRolDeAgente } from '@/lib/auth/roles';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { getKpis, detectarAnomalias, contarEscalados } from '@/lib/likida/analytics';
-import { contarHuerfanosPendientes } from '@/lib/likida/repo';
+import { cfdiPorAtender, contarHuerfanosPendientes } from '@/lib/likida/repo';
+import { contarArchivosPorRevisar } from '@/lib/likida/peajes/repo';
 import { getConexiones } from '@/lib/likida/conexiones';
 import { fuentes } from '@/lib/likida/orquestador/fuentes';
 import '@/lib/likida/orquestador/fuentes_reales';
-import { rolPuedeLeerTarea } from '@/lib/likida/orquestador/permisos';
 import { armarTableroViajes } from '@/lib/likida/orquestador/tablero_viajes';
 import { calcularAlertasFlota } from '@/app/dashboard/calcular-alertas-flota';
 import { avisosDeFlota } from './generar-flota';
@@ -32,16 +32,19 @@ export async function leerAvisosFlota(tenantId: string, rol: string, ahoraMs: nu
 
   const perfil = await perfilDeTenant(tenantId);
   const veViajesEnVivo = puedeVerRuta(rol, '/dashboard/viajes-en-vivo', perfil);
-  const [kpis, anomalias, escalados, huerfanos, conectores, tareas, tablero] = await Promise.all([
+  const [kpis, anomalias, escalados, huerfanos, conectores, tareas, tablero, cfdi, peajesPorRevisar] = await Promise.all([
     getKpis(tenantId).catch(() => null),
     detectarAnomalias(tenantId).catch(() => null),
     contarEscalados(tenantId).catch(() => null),
     contarHuerfanosPendientes(tenantId).catch(() => null),
     getConexiones(tenantId).catch(() => null),
-    veViajesEnVivo ? fuentes().escalacionesAbiertas(tenantId, 60).then((l) => (l === null ? null : l.filter((t) => rolPuedeLeerTarea(rol, t)).length)).catch(() => null) : Promise.resolve(undefined),
+    veViajesEnVivo ? fuentes().contarEscalacionesAbiertas(tenantId, rol).catch(() => null) : Promise.resolve(undefined),
     veViajesEnVivo
       ? fuentes().entradaTablero(tenantId, new Date(ahoraMs)).then((e) => armarTableroViajes({ ...e, filtros: { terminalId: null, clienteId: null, soloExcepciones: false } }).conteos).catch(() => null)
       : Promise.resolve(undefined),
+    // Habla de dinero: solo se lee para quien lo ve.
+    puedeVerArea(rol, 'dinero') ? cfdiPorAtender(tenantId).catch(() => null) : Promise.resolve(undefined),
+    puedeVerRuta(rol, '/dashboard/agentes/peajes', perfil) ? contarArchivosPorRevisar(tenantId).catch(() => null) : Promise.resolve(undefined),
   ]);
 
   const alertas = calcularAlertasFlota(
@@ -49,6 +52,8 @@ export async function leerAvisosFlota(tenantId: string, rol: string, ahoraMs: nu
       porRevisar: kpis ? kpis.porRevisar : null,
       duplicados: anomalias ? anomalias.length : null,
       escalados, huerfanos, conectores,
+      cfdiPorAtender: cfdi,
+      peajesPorRevisar,
       tareasAsistente: tareas,
       excepcionesConductor: tablero === undefined ? undefined : tablero === null ? null : tablero.conExcepcion,
       sinSenalDeVida: tablero == null ? undefined : tablero.sinSenal,

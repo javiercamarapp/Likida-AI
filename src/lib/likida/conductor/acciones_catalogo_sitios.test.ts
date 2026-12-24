@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+const rateLimit = vi.hoisted(() => vi.fn(async () => true));
+vi.mock('@/lib/ratelimit', () => ({ rateLimit }));
 vi.mock('./repo_validacion', () => ({ asignarSitiosViaje: vi.fn(), cambiarEstadoSitio: vi.fn(), guardarSitio: vi.fn(), importarSitios: vi.fn() }));
 
 const { importarCatalogoDelPanel } = await import('./acciones_sitios');
@@ -17,6 +19,14 @@ const deps = (importar: unknown = { ok: true, creados: 2, actualizados: 0 }) =>
   ({ importar: vi.fn(async () => importar), guardar: vi.fn(), estado: vi.fn(), asignar: vi.fn() }) as unknown as Deps & { importar: ReturnType<typeof vi.fn> };
 
 describe('importarCatalogoDelPanel (T-SYS-25)', () => {
+  it('el tope por flota corta antes de leer el archivo, y no gasta el de otra', async () => {
+    rateLimit.mockResolvedValueOnce(false);
+    const d = deps();
+    expect(await importarCatalogoDelPanel(ctx(), { texto: CSV, modo: 'importar' }, d)).toMatchObject({ ok: false, error: expect.stringMatching(/Espera/) });
+    expect(d.importar).not.toHaveBeenCalled();
+    expect(rateLimit).toHaveBeenCalledWith('catalogo-sitios:t-sesion', expect.any(Number), expect.any(Number));
+  });
+
   it('sin permiso no lee ni escribe', async () => {
     const d = deps();
     expect(await importarCatalogoDelPanel(ctx('contador'), { texto: CSV, modo: 'importar' }, d)).toMatchObject({ ok: false });

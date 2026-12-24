@@ -10,6 +10,7 @@ import {
   FASES_PENSANDO, respuestaDeBloques, respuestaLocal,
   type PasoTraza, type Respuesta,
 } from './respuestas';
+import { avisoSegundoFactor } from '@/lib/auth/segundo_factor_codigo';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
 import { dashboard_a as dashboard_aEs } from '@/lib/i18n/es/dashboard_a';
@@ -90,6 +91,8 @@ export function useAnalista({ kpis, acred, endpoint = '/api/dashboard/chat' }: {
           signal: AbortSignal.timeout(TIEMPO_MAXIMO_MS),
         });
         const d = await resp.json().catch(() => null);
+        const paso = resp.ok ? null : avisoSegundoFactor(d);
+        if (paso) { agregar(etiqueta, { texto: paso.mensaje, verificar: paso.verificar }); return; }
         if (!resp.ok || !d?.extracto) {
           agregar(etiqueta, { texto: d?.error ?? tx('op.no_se_pudo_leer_el_archivo') });
           return;
@@ -118,6 +121,8 @@ export function useAnalista({ kpis, acred, endpoint = '/api/dashboard/chat' }: {
         body: JSON.stringify({ imagen: dataUrl }),
       });
       const d = await resp.json().catch(() => null);
+      const paso = resp.ok ? null : avisoSegundoFactor(d);
+      if (paso) { agregar(etiquetaQ, { texto: paso.mensaje, verificar: paso.verificar }); return; }
       if (!resp.ok || !d) {
         agregar(etiquetaQ, { texto: d?.error ?? tx('op.no_se_pudo_leer_la_imagen') });
         return;
@@ -154,6 +159,8 @@ export function useAnalista({ kpis, acred, endpoint = '/api/dashboard/chat' }: {
     try {
       const resp = await fetch(`/api/dashboard/conversaciones/${id}${tenant ? `?tenant=${encodeURIComponent(tenant)}` : ''}`);
       const d = await resp.json().catch(() => null);
+      const paso = resp.ok ? null : avisoSegundoFactor(d);
+      if (paso) { setErrorCarga(paso.mensaje); return false; }
       if (!resp.ok || !d || !Array.isArray(d.mensajes)) throw new Error('respuesta inválida');
       const pares: Turno[] = [];
       for (const m of d.mensajes as Array<{ rol: string; texto: string; bloques: unknown }>) {
@@ -261,6 +268,9 @@ export function useAnalista({ kpis, acred, endpoint = '/api/dashboard/chat' }: {
       // fallo va DENTRO del NDJSON). `respuestaLocal` declara el fallo antes de dar la respuesta de reserva — «fallar cerrado y decirlo».
       // Un código de error (401, 403, 429, 5xx) también es un fallo: antes caía en «todavía no sé responder eso», como si la pregunta
       // no tuviera respuesta. Se dice el motivo del servidor solo en 429 (es para la persona); los demás son internos.
+      // Falta el segundo factor: no es una caída del analista ni algo que se arregle reintentando. Se dice y se manda a teclearlo.
+      const paso = resp.ok ? null : avisoSegundoFactor(d);
+      if (paso) { reemplazarTurno({ texto: paso.mensaje, verificar: paso.verificar, hora: hora() }); return; }
       const motivo = d && d.t === 'error' && typeof d.error === 'string'
         ? d.error
         : !resp.ok

@@ -17,14 +17,15 @@ const respuestas = new Map<string, Resp>();
 
 interface Llamada {
   tabla: string;
-  op: 'update' | 'select';
+  op: 'update' | 'select' | 'insert';
   fila: Record<string, unknown> | null;
   eq: Array<[string, unknown]>;
+  is: Array<[string, unknown]>;
 }
 const llamadas: Llamada[] = [];
 
 function crearBuilder(tabla: string) {
-  const l: Llamada = { tabla, op: 'update', fila: null, eq: [] };
+  const l: Llamada = { tabla, op: 'update', fila: null, eq: [], is: [] };
   llamadas.push(l);
   const resp = (): Resp => respuestas.get(`${tabla}#update`) ?? { data: [{ id: 'fp-1' }], error: null };
   const b: Record<string, unknown> = {};
@@ -33,6 +34,8 @@ function crearBuilder(tabla: string) {
     maybeSingle: () => Promise.resolve(respuestas.get(`${tabla}#select`) ?? { data: { cfdi_uuid: 'u', emisor_rfc: 'AAA010101AAA', receptor_rfc: 'BBB010101BBB', total: 100, estado: 'pendiente', estado_sat: 'vigente', receptor_es_flota: true }, error: null }),
     update: (fila: Record<string, unknown>) => { l.fila = fila; l.op = 'update'; return b; },
     eq: (c: string, v: unknown) => { l.eq.push([c, v]); return b; },
+    is: (c: string, v: unknown) => { l.is.push([c, v]); return b; },
+    insert: (fila: Record<string, unknown>) => { l.fila = fila; l.op = 'insert'; return Promise.resolve({ error: null }); },
     then: (res: (x: unknown) => unknown, rej?: (e: unknown) => unknown) =>
       Promise.resolve().then(() => resp()).then(res, rej),
   });
@@ -112,6 +115,7 @@ describe('A37-S55-03 — aprobar comprueba CFDI cancelado y receptor ajeno en el
 
   it('no_encontrado exige confirmación; rechazar nunca se condiciona', async () => {
     respuestas.set('factura_proveedor#select', previa({ estado_sat: 'no_encontrado' }));
+    consultar.mockResolvedValueOnce({ estado: 'no_encontrado', efos: null });
     expect((await decidirFacturaProveedor(TENANT, 'fp-1', 'aprobada', 'u1')).requiereConfirmacion).toBe(true);
     expect(await decidirFacturaProveedor(TENANT, 'fp-1', 'rechazada', 'u1')).toEqual({});
   });
@@ -121,6 +125,60 @@ describe('A37-S55-03 — aprobar comprueba CFDI cancelado y receptor ajeno en el
     const r = await decidirFacturaProveedor(TENANT, 'fp-1', 'aprobada', 'u1');
     expect(r.error).toMatch(/No se pudo comprobar/);
     expect(actualizaciones()).toHaveLength(0);
+  });
+});
+
+describe('F87/F116 — el SAT se consulta al aprobar, no se confía en la foto de la ingesta', () => {
+  const aprobadas = () => llamadas.filter((x) => x.op === 'update' && x.fila?.estado === 'aprobada');
+  const anotadas = () => llamadas.filter((x) => x.tabla === 'bitacora_auditoria' && x.op === 'insert');
+
+  it('guardada como vigente y cancelada después: no se aprueba', async () => {
+    consultar.mockResolvedValueOnce({ estado: 'cancelado', efos: null });
+    const r = await decidirFacturaProveedor(TENANT, 'fp-1', 'aprobada', 'u1', { confirmarAdvertencias: true });
+    expect(r.error).toMatch(/CANCELADO/);
+    expect(aprobadas()).toHaveLength(0);
+  });
+
+  it('el SAT no contesta: se dice, exige confirmación y queda en la bitácora', async () => {
+    consultar.mockResolvedValue({ estado: 'pendiente', efos: null });
+    const sin = await decidirFacturaProveedor(TENANT, 'fp-1', 'aprobada', 'u1');
+    expect(sin).toMatchObject({ requiereConfirmacion: true });
+    expect(sin.error).toMatch(/SAT no contestó/);
+    expect(aprobadas()).toHaveLength(0);
+    expect(await decidirFacturaProveedor(TENANT, 'fp-1', 'aprobada', 'u1', { confirmarAdvertencias: true, actorId: 'id-1' })).toEqual({});
+    expect(aprobadas()).toHaveLength(1);
+    expect(anotadas()[0].fila).toMatchObject({ accion: 'aprobada_con_advertencias', actor_id: 'id-1', entidad_id: 'fp-1' });
+    consultar.mockResolvedValue({ estado: 'vigente', efos: null });
+  });
+
+  it('sin RFC no hay consulta posible: tampoco se aprueba en silencio', async () => {
+    respuestas.set('factura_proveedor#select', previa({ emisor_rfc: null }));
+    const r = await decidirFacturaProveedor(TENANT, 'fp-1', 'aprobada', 'u1');
+    expect(consultar).not.toHaveBeenCalled();
+    expect(r.requiereConfirmacion).toBe(true);
+  });
+
+  it('importes que no cuadran: se enseña el motivo y se confirma', async () => {
+    respuestas.set('factura_proveedor#select', previa({ requiere_revision: true, revision_motivo: 'los importes no cuadran' }));
+    const r = await decidirFacturaProveedor(TENANT, 'fp-1', 'aprobada', 'u1');
+    expect(r).toMatchObject({ requiereConfirmacion: true, error: expect.stringContaining('los importes no cuadran') });
+  });
+
+  it('F74: el PDF sin comprobar se advierte antes de aprobar', async () => {
+    respuestas.set('factura_proveedor#select', previa({ pdf_sin_comprobar: true }));
+    const r = await decidirFacturaProveedor(TENANT, 'fp-1', 'aprobada', 'u1');
+    expect(r).toMatchObject({ requiereConfirmacion: true, error: expect.stringContaining('PDF adjunto está sin comprobar') });
+    expect(aprobadas()).toHaveLength(0);
+  });
+
+  it('F73: con dos XML del mismo folio sin decidir no se aprueba, ni confirmando, y la escritura lleva el candado', async () => {
+    respuestas.set('factura_proveedor#select', previa({ xml_conflicto: 'Dos XML' }));
+    const r = await decidirFacturaProveedor(TENANT, 'fp-1', 'aprobada', 'u1', { confirmarAdvertencias: true });
+    expect(r.error).toMatch(/otro XML/);
+    expect(aprobadas()).toHaveLength(0);
+    respuestas.clear();
+    await decidirFacturaProveedor(TENANT, 'fp-1', 'aprobada', 'u1');
+    expect(aprobadas()[0].is).toContainEqual(['xml_conflicto', null]);
   });
 });
 

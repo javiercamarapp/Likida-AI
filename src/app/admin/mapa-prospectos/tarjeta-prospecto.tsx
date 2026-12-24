@@ -39,6 +39,14 @@ export function EnlaceCorreo({ correo: crudo }: { correo: string }) {
   return href ? <a href={href}>{correo}</a> : <span>{correo}</span>;
 }
 
+/** Lo que espera a una persona, con lo que tiene que hacer. */
+export function AvisoPendiente({ pendiente }: { pendiente: ProspectoMapa['pendiente'] }) {
+  const { t: tx } = useT('admin_sistema', admin_sistemaEs);
+  if (!pendiente) return null;
+  const clave = pendiente === 'cita' ? 'cita_por_confirmar' : 'por_revisar';
+  return <p className="sm cer-aviso" role="note"><Insignia tono="alerta">{tx(`cer61.${clave}`)}</Insignia> {tx(`cer61.${clave}_nota`)}</p>;
+}
+
 /** El prospecto elegido, arriba de la lista: sus datos, sus porcentajes y todo lo que se puede hacer con él. */
 export function TarjetaProspecto({ p, t, puntaje, vendedor, nuevo, afinando, onAfinar, onToque, avisoIa, acciones, alCambiarEtapa, alCerrar }: {
   p: ProspectoMapa;
@@ -79,6 +87,7 @@ export function TarjetaProspecto({ p, t, puntaje, vendedor, nuevo, afinando, onA
         {alCerrar ? <Boton tam="sm" variante="g" icono="x" onClick={alCerrar} aria-label={tx('cer17.cerrar_ficha')} title={tx('cer17.cerrar_ficha')} /> : null}
       </div>
       <p className="muted sm">{[nombreGiroTr(p.giro, tx), p.ciudad, p.entidad].filter(Boolean).join(' · ')} {tx('mapa_prospectos_cerebro.datos', { completitud: p.completitud })}</p>
+      <AvisoPendiente pendiente={p.pendiente} />
       <dl className="kv">
         <dt>{tx('ven21.puntaje')}</dt><dd>{tx('ven21.de_100', { n: puntaje ?? p.urgencia })}</dd>
         <dt>{tx('mapa_prospectos_detalle.urgencia')}</dt><dd>{rotuloNivel(nivel, tx)}</dd>

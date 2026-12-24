@@ -37,6 +37,14 @@ export const TERMINAL_SIN_ASIGNAR = '(sin terminal)';
 export const TERMINAL_EXTRANJERO = 'Extranjero (EE. UU. y otros)';
 /** Tope de filas por llamada a la base: el importador de la 0385 acepta 2000 por lote (MAX_FILAS_SITIOS). */
 export const TAMANO_LOTE = 2000;
+/** Tope de filas de un archivo: casi cuatro veces el catálogo real más grande (≈13 440). */
+export const MAX_FILAS_CATALOGO = 50_000;
+/** Distancias que se miden al buscar duplicados; un catálogo real usa una fracción. */
+const MAX_COMPARACIONES = 5_000_000;
+/** Demasiados sitios distintos amontonados para compararlos en una petición. */
+export class CatalogoInabarcable extends Error {
+  constructor() { super('El archivo tiene demasiados sitios distintos en la misma zona para compararlos juntos. Divídelo por terminal y súbelo por partes.'); }
+}
 
 export interface FilaCatalogo {
   linea: number;
@@ -86,7 +94,7 @@ const VALORES_INACTIVO = new Set(['0', 'no', 'n', 'false', 'falso', 'inactivo', 
 const VALORES_ACTIVO = new Set(['1', 'si', 's', 'true', 'verdadero', 'activo', 'activa', 'alta', 'a', 'yes', 'y']);
 
 /** Parte texto delimitado en registros y campos respetando comillas (`""` = comilla). */
-function partirDelimitado(texto: string, sep: string): string[][] {
+function partirDelimitado(texto: string, sep: string, maxFilas: number): string[][] {
   const filas: string[][] = [];
   let fila: string[] = [];
   let campo = '';
@@ -101,6 +109,7 @@ function partirDelimitado(texto: string, sep: string): string[][] {
       if (c === '\r' && texto[i + 1] === '\n') i++;
       fila.push(campo); campo = '';
       if (fila.some((x) => x.trim() !== '')) filas.push(fila);
+      if (filas.length >= maxFilas) return filas;
       fila = [];
     } else campo += c;
   }
@@ -166,8 +175,10 @@ function construirFila(linea: number, r: Record<string, unknown>, errores: Error
   return { linea, nombre, codigo: texto(r.codigo), lat, lng, radio_m: radio, activo, terminal: texto(r.terminal), pais: texto(r.pais), direccion: texto(r.direccion), tipo };
 }
 
+const DEMASIADAS_FILAS: ErrorCatalogo = { linea: 0, mensaje: `El archivo trae más de ${MAX_FILAS_CATALOGO} filas. Divídelo por terminal y súbelo por partes.` };
+
 /**
- * Lee el catálogo desde JSON (arreglo de objetos o `{ sitios|filas|catalogo: [...] }`) o CSV. Sin tope de filas.
+ * Lee el catálogo desde JSON (arreglo de objetos o `{ sitios|filas|catalogo: [...] }`) o CSV. Más de `MAX_FILAS_CATALOGO` filas se rechaza completo.
  * Un registro ilegible se rechaza con «fila N: …» y no frena a los demás.
  */
 export function leerCatalogo(textoEntrada: string): ResultadoLectura {
@@ -182,6 +193,7 @@ export function leerCatalogo(textoEntrada: string): ResultadoLectura {
     const lista = Array.isArray(json) ? json
       : (json && typeof json === 'object' ? ((json as Record<string, unknown>).sitios ?? (json as Record<string, unknown>).filas ?? (json as Record<string, unknown>).catalogo) : null);
     if (!Array.isArray(lista)) return { filas, errores: [{ linea: 0, mensaje: 'El JSON debe ser un arreglo de sitios.' }] };
+    if (lista.length > MAX_FILAS_CATALOGO) return { filas, errores: [DEMASIADAS_FILAS] };
     lista.forEach((el, i) => {
       const linea = i + 1;
       if (!el || typeof el !== 'object' || Array.isArray(el)) { errores.push({ linea, mensaje: 'El registro no es un objeto.' }); return; }
@@ -194,7 +206,8 @@ export function leerCatalogo(textoEntrada: string): ResultadoLectura {
   }
 
   const primera = t.split(/\r?\n/, 1)[0] ?? '';
-  const registros = partirDelimitado(t, detectarSeparador(primera));
+  const registros = partirDelimitado(t, detectarSeparador(primera), MAX_FILAS_CATALOGO + 2);
+  if (registros.length > MAX_FILAS_CATALOGO + 1) return { filas, errores: [DEMASIADAS_FILAS] };
   const cabecera = (registros[0] ?? []).map((c) => ALIAS_COLUMNA[clave(c)] ?? null);
   if (!cabecera.includes('nombre')) return { filas, errores: [{ linea: 1, mensaje: 'Falta la columna «nombre».' }] };
   for (let i = 1; i < registros.length; i++) {
@@ -286,7 +299,7 @@ class UnionFind {
   private p: number[];
   constructor(n: number) { this.p = Array.from({ length: n }, (_, i) => i); }
   find(x: number): number { while (this.p[x] !== x) { this.p[x] = this.p[this.p[x]!]!; x = this.p[x]!; } return x; }
-  union(a: number, b: number): void { const ra = this.find(a); const rb = this.find(b); if (ra !== rb) this.p[Math.max(ra, rb)] = Math.min(ra, rb); }
+  union(a: number, b: number): number { const ra = this.find(a); const rb = this.find(b); const r = Math.min(ra, rb); this.p[Math.max(ra, rb)] = r; return r; }
 }
 
 /** Largo máximo del nombre de un sitio al desambiguarlo (el sufijo con el código cabe dentro). */
@@ -313,8 +326,18 @@ export function analizarCatalogo(filas: readonly FilaCatalogo[], opciones: Opcio
   const motivosCoord = filas.map((f) => motivosCoordenadas(f));
 
   // ── Candidatos a duplicado: nombre normalizado o ≤ 100 m (solo entre coordenadas confiables) ──
+  // Se guarda el MOTIVO por grupo, no cada pareja: con miles de filas en un mismo punto las parejas crecen al cuadrado y agotan la memoria.
   const uf = new UnionFind(n);
-  const aristas: Array<[number, number, 'mismo_nombre' | 'cerca_100m']> = [];
+  type Motivo = GrupoDuplicado['motivos'][number];
+  const motivosDe = new Map<number, Set<Motivo>>(); // por raíz
+  const unir = (a: number, b: number, m: Motivo): void => {
+    const ra = uf.find(a); const rb = uf.find(b);
+    const juntos = motivosDe.get(ra) ?? new Set<Motivo>();
+    if (ra !== rb) for (const x of motivosDe.get(rb) ?? []) juntos.add(x);
+    juntos.add(m);
+    motivosDe.delete(ra); motivosDe.delete(rb);
+    motivosDe.set(uf.union(ra, rb), juntos);
+  };
 
   const porNombre = new Map<string, number>();
   for (let i = 0; i < n; i++) {
@@ -322,43 +345,60 @@ export function analizarCatalogo(filas: readonly FilaCatalogo[], opciones: Opcio
     if (k === '') continue;
     const previo = porNombre.get(k);
     if (previo === undefined) porNombre.set(k, i);
-    else { uf.union(previo, i); aristas.push([previo, i, 'mismo_nombre']); }
+    else unir(previo, i, 'mismo_nombre');
   }
 
-  const rejilla = new Map<string, number[]>();
+  // Celda (≈111 m) → cuadrantes (≈56 m). Dos puntos del mismo cuadrante están SIEMPRE a menos de 100 m: se unen sin medir. Entre
+  // cuadrantes basta un par cercano para unirlos completos, y cada coordenada exacta se guarda una vez.
+  const rejilla = new Map<string, Map<number, number[]>>();
+  const vistas = new Set<string>();
+  let comparaciones = 0;
   const banda = (lat: number): number => Math.floor(lat / CELDA_GRADOS);
   const columna = (b: number, lng: number): number => Math.floor(lng / celdaLngGrados(b));
   for (let i = 0; i < n; i++) {
     if (motivosCoord[i]!.length > 0) continue;
     const f = filas[i]!;
     const cy = banda(f.lat!);
+    const ancho = celdaLngGrados(cy);
+    const k = `${cy}:${columna(cy, f.lng!)}`;
+    const cuadrante = (f.lat! / CELDA_GRADOS - cy >= 0.5 ? 2 : 0) + (f.lng! / ancho - Math.floor(f.lng! / ancho) >= 0.5 ? 1 : 0);
+    const propio = rejilla.get(k)?.get(cuadrante);
+    if (propio) unir(propio[0]!, i, 'cerca_100m');
     for (let dy = -1; dy <= 1; dy++) {
       const cxVecina = columna(cy + dy, f.lng!);
       for (let dx = -1; dx <= 1; dx++) {
-        for (const j of rejilla.get(`${cy + dy}:${cxVecina + dx}`) ?? []) {
-          const g = filas[j]!;
-          if (haversineM({ lat: f.lat!, lng: f.lng! }, { lat: g.lat!, lng: g.lng! }) <= DISTANCIA_DUPLICADO_M) { uf.union(j, i); aristas.push([j, i, 'cerca_100m']); }
+        for (const lista of rejilla.get(`${cy + dy}:${cxVecina + dx}`)?.values() ?? []) {
+          const raiz = uf.find(i);
+          if (lista === propio || (uf.find(lista[0]!) === raiz && motivosDe.get(raiz)?.has('cerca_100m'))) continue; // no agregaría nada
+          for (const j of lista) {
+            if (++comparaciones > MAX_COMPARACIONES) throw new CatalogoInabarcable();
+            const g = filas[j]!;
+            if (haversineM({ lat: f.lat!, lng: f.lng! }, { lat: g.lat!, lng: g.lng! }) <= DISTANCIA_DUPLICADO_M) { unir(j, i, 'cerca_100m'); break; }
+          }
         }
       }
     }
-    const k = `${cy}:${columna(cy, f.lng!)}`;
-    const lista = rejilla.get(k);
-    if (lista) lista.push(i); else rejilla.set(k, [i]);
+    const punto = `${f.lat}|${f.lng}`;
+    if (vistas.has(punto)) continue;
+    vistas.add(punto);
+    const celda = rejilla.get(k) ?? new Map<number, number[]>();
+    const lista = celda.get(cuadrante);
+    if (lista) lista.push(i); else celda.set(cuadrante, [i]);
+    rejilla.set(k, celda);
   }
 
-  const miembros = new Map<number, { idx: Set<number>; motivos: Set<'mismo_nombre' | 'cerca_100m'> }>();
-  for (const [a, b, m] of aristas) {
-    const raiz = uf.find(a);
-    const g = miembros.get(raiz) ?? { idx: new Set<number>(), motivos: new Set<'mismo_nombre' | 'cerca_100m'>() };
-    g.idx.add(a); g.idx.add(b); g.motivos.add(m);
-    miembros.set(raiz, g);
+  const miembros = new Map<number, number[]>();
+  for (let i = 0; i < n; i++) {
+    const raiz = uf.find(i);
+    if (!motivosDe.has(raiz)) continue;
+    const g = miembros.get(raiz);
+    if (g) g.push(i); else miembros.set(raiz, [i]);
   }
   const duplicados: GrupoDuplicado[] = [];
   const enDuplicado = new Set<number>();
-  for (const g of miembros.values()) {
-    const idx = [...g.idx].sort((x, y) => x - y);
-    idx.forEach((i) => enDuplicado.add(i));
-    duplicados.push({ lineas: idx.map((i) => filas[i]!.linea), motivos: [...g.motivos].sort() });
+  for (const [raiz, idx] of miembros) {
+    for (const i of idx) enDuplicado.add(i);
+    duplicados.push({ lineas: idx.map((i) => filas[i]!.linea), motivos: [...motivosDe.get(raiz)!].sort() });
   }
   duplicados.sort((a, b) => a.lineas[0]! - b.lineas[0]!);
 

@@ -23,6 +23,7 @@ import {
   type ClaveColumna, type IncidenciaLector, type ResultadoLector,
 } from '../derivar';
 import { FACTOR_A_KG } from '../catalogos';
+import { renglonesAcotados } from '../renglones';
 
 /** Confianza de lo escrito junto a su rótulo. */
 const CONF_ROTULO = 0.97;
@@ -38,15 +39,18 @@ function fechaEnEspanol(t: string): string {
 }
 
 const REGEX = {
-  folio: /^(?:bol|b\/l)\s*(?:#|no\.?|number)\s*[:.]?\s*(.+)$/i,
+  // eslint-disable-next-line security/detect-unsafe-regex -- separador opcional sin tramos ambiguos y renglón acotado (renglones.ts); lineal en renglones.test.ts
+  folio: /^(?:bol|b\/l)\s*(?:#|no\.?|number)\s*(?:[:.]\s*)?(.+)$/i,
   salida: /^ship(?:ping)?\s*date\s*:\s*(.+)$/i,
   llegada: /^(?:delivery|deliver|due)\s*date\s*:\s*(.+)$/i,
   shipper: /^shipper\s*:\s*(.+)$/i,
   consignee: /^consignee\s*:\s*(.+)$/i,
   piezas: /^(?:pieces|pcs|qty|quantity)\s*:\s*(.+)$/i,
   descripcion: /^(?:description(?:\s+of\s+(?:articles|goods))?|commodity)\s*:\s*(.+)$/i,
-  peso: /^(?:gross\s+)?weight\s*(?:\(\s*lbs?\s*\))?\s*:\s*(.+)$/i,
-  pesoTotal: /^total\s+(?:gross\s+)?weight\s*(?:\(\s*lbs?\s*\))?\s*:\s*(.+)$/i,
+  // eslint-disable-next-line security/detect-unsafe-regex -- separador opcional sin tramos ambiguos y renglón acotado (renglones.ts); lineal en renglones.test.ts
+  peso: /^(?:gross\s+)?weight\s*(?:\(\s*lbs?\s*\)\s*)?:\s*(.+)$/i,
+  // eslint-disable-next-line security/detect-unsafe-regex -- separador opcional sin tramos ambiguos y renglón acotado (renglones.ts); lineal en renglones.test.ts
+  pesoTotal: /^total\s+(?:gross\s+)?weight\s*(?:\(\s*lbs?\s*\)\s*)?:\s*(.+)$/i,
   hm: /^hm\s*:\s*(.+)$/i,
   notes: /^notes?\s*:\s*(.*)$/i,
 } as const;
@@ -64,8 +68,22 @@ export function partirNombreYDomicilio(t: string): { nombre: string; domicilio: 
 
 /** El número y su unidad («14502 lb», «14,502 LBS», «6577 kg», «14502»). */
 function pesoYUnidad(t: string): { numero: string; unidad: string | null } | null {
-  const m = /^\s*([\d.,]+)\s*([a-z]{1,8}\.?)?\s*$/i.exec(t);
+  // eslint-disable-next-line security/detect-unsafe-regex -- separador opcional sin tramos ambiguos y renglón acotado (renglones.ts); lineal en renglones.test.ts
+  const m = /^([\d.,]+)\s*([a-z]{1,8}\.?)?$/i.exec(t.trim());
   return m ? { numero: m[1], unidad: m[2] ? m[2].replace(/\.$/, '') : null } : null;
+}
+
+/** La cifra y la unidad con que TERMINA el renglón del total («Total 3 pallets 14,502 lb» → «14,502 lb»), leídas desde el final. */
+export function cifraFinal(l: string): string | null {
+  const t = l.trim();
+  let u = t.length;
+  while (u > 0 && t.length - u <= 8 && /[a-z]/i.test(t[u - 1])) u--;
+  if (t.length - u > 8) return null;
+  const antes = t.slice(0, u).trimEnd();
+  let i = antes.length;
+  while (i > 0 && /[\d.,]/.test(antes[i - 1])) i--;
+  while (i < antes.length && !/\d/.test(antes[i])) i++; // la cifra empieza en un dígito, no en «.» ni «,»
+  return i === antes.length ? null : `${antes.slice(i)}${u < t.length ? ` ${t.slice(u)}` : ''}`;
 }
 
 const esUnidadKg = (u: string): boolean => /^(kg|kgs|kilo|kilos|kilogram|kilograms)$/i.test(u);
@@ -103,23 +121,23 @@ function leerNotes(texto: string, fila: Fila, campos: Record<string, CampoValor>
     if (!c) return;
     if (merc) fila[clave] = c; else if (campos) campos[clave] = c;
   };
-  const rfc = /\bRFC(?:\s+(?:remitente|importador|emisor))?\s*[:.]?\s*([A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3})\b/i.exec(texto);
+  const rfc = /\bRFC(?:\s+(?:remitente|importador|emisor))?\s*(?:[:.]\s*)?([A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3})\b/i.exec(texto);
   if (rfc && campos) poner('origen_rfc', false, rfc[1], ['Un RFC en «Notes» no se da por del remitente: puede ser del fiscal o del importador.'], 0.7);
-  const fraccion = /\bFracci[oó]n(?:\s+arancelaria)?\s*[:.]?\s*(\d[\d .]{6,13}\d)/i.exec(texto);
+  const fraccion = /\bFracci[oó]n(?:\s+arancelaria)?\s*(?:[:.]\s*)?(\d[\d .]{6,13}\d)/i.exec(texto);
   if (soloEmbarque) {
     // Con varios renglones las Notes no dicen a cuál pertenece cada dato: solo el régimen vale para todo el embarque.
-    const reg = /\bR[eé]gimen(?:\s+aduanero)?\s*[:.]?\s*([A-Za-z]{3})\b/i.exec(texto);
+    const reg = /\bR[eé]gimen(?:\s+aduanero)?\s*(?:[:.]\s*)?([A-Za-z]{3})\b/i.exec(texto);
     if (reg) poner('regimen_aduanero', true, reg[1]);
     return;
   }
   if (fraccion) poner('fraccion_arancelaria', true, fraccion[1]);
-  const regimen = /\bR[eé]gimen(?:\s+aduanero)?\s*[:.]?\s*([A-Za-z]{3}|[A-Za-zÁÉÍÓÚáéíóú ]{6,40}?)(?=\s+(?:Unidad|Embalaje|RFC|Fracci|Clave)\b|\s*$|[,.;])/i.exec(texto);
+  const regimen = /\bR[eé]gimen(?:\s+aduanero)?\s*(?:[:.]\s*)?([A-Za-z]{3}|[A-Za-zÁÉÍÓÚáéíóú ]{6,40}?)(?=\s+(?:Unidad|Embalaje|RFC|Fracci|Clave)\b|\s*$|[,.;])/i.exec(texto);
   if (regimen) poner('regimen_aduanero', true, regimen[1].trim());
-  const claveSat = /\bClave\s+(?:SAT|de\s+producto)\s*[:.]?\s*(\d{8})\b/i.exec(texto);
+  const claveSat = /\bClave\s+(?:SAT|de\s+producto)\s*(?:[:.]\s*)?(\d{8})\b/i.exec(texto);
   if (claveSat) poner('bienes_transp', true, claveSat[1], [], 0.8);
-  const unidad = /\bUnidad\s*[:.]?\s*([A-Za-z0-9]{1,6})\b/i.exec(texto);
+  const unidad = /\bUnidad\s*(?:[:.]\s*)?([A-Za-z0-9]{1,6})\b/i.exec(texto);
   if (unidad) poner('unidad_texto', true, unidad[1], /^\d{1,2}$/.test(unidad[1]) ? [`«${unidad[1]}» no es una clave de unidad del SAT: se conserva como texto y la clave se confirma.`] : []);
-  const embalaje = /\bEmbalaje\s*[:.]?\s*([A-Za-z0-9]{1,3})\b/i.exec(texto);
+  const embalaje = /\bEmbalaje\s*(?:[:.]\s*)?([A-Za-z0-9]{1,3})\b/i.exec(texto);
   if (embalaje) poner('embalaje', true, embalaje[1], ['El embalaje solo aplica a material peligroso; confirma si corresponde.'], 0.6);
 }
 
@@ -127,7 +145,7 @@ export function leerBol(c: ContenidoDoc): ResultadoLector {
   const e: Extraccion = extraccionVacia();
   const avisos: string[] = [...c.avisos]; const incidencias: IncidenciaLector[] = [];
   const adicionales: Record<string, string> = {};
-  const lineas = (c.texto ?? '').split(/\r?\n/).map((l) => l.replace(/\s+$/, ''));
+  const lineas = renglonesAcotados(c.texto ?? '');
   const vacia = (): ResultadoLector => ({ formato: 'D', leido: false, extraccion: e, avisos, incidencias, vacios: pendientesDeEnriquecimiento(e), adicionales });
   if (c.texto === null || c.formato !== 'pdf_texto') {
     avisos.push('El lector del Bill of Lading necesita el texto del PDF; este documento no lo trae. Sigue el flujo genérico y una persona lo confirma.');
@@ -217,8 +235,8 @@ export function leerBol(c: ContenidoDoc): ResultadoLector {
   // Peso total declarado: en libras → kg, con su nota; el validador lo cuadra contra la suma de renglones.
   const total = buscar(REGEX.pesoTotal) ?? (() => {
     const l = lineas.find((x) => /^total\b/i.test(x.trim()) && /\d/.test(x));
-    const m = l ? /(\d[\d.,]*)\s*([a-z]{1,8})?\s*$/i.exec(l.trim()) : null;
-    return l && m ? { valor: `${m[1]}${m[2] ? ` ${m[2]}` : ''}`, linea: l.trim() } : null;
+    const valor = l ? cifraFinal(l) : null;
+    return l && valor ? { valor, linea: l.trim() } : null;
   })();
   const pt = total ? pesoYUnidad(total.valor) : null;
   if (total && pt) {

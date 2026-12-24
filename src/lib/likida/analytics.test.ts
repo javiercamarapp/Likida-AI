@@ -80,7 +80,7 @@ vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: 
 const cuadrarDesdeDB = vi.fn();
 vi.mock('./cuadre/desde_db', () => ({ cuadrarDesdeDB: (...a: unknown[]) => cuadrarDesdeDB(...a) }));
 
-const { getKpis, getAcreditables, detectarAnomalias, getLiquidacionDetalle, getValorAhorro, getLineasPorConciliar } =
+const { pagoPosteriorAlCierre, getKpis, getAcreditables, detectarAnomalias, getLiquidacionDetalle, getValorAhorro, getLineasPorConciliar } =
   await import('./analytics');
 
 const TENANT = 't1';
@@ -187,7 +187,17 @@ describe('los renglones del panel son los mismos que los del PDF', () => {
 
   it('A2: reconstruye con la fecha de cierre de la liquidación (la regla de tarjeta ajena no es retroactiva)', async () => {
     await getLiquidacionDetalle('00000000-0000-4000-8000-0000000000a1', TENANT);
-    expect(cuadrarDesdeDB.mock.calls[0][3]).toEqual({ cerradaEn: '2026-07-31T02:00:00Z' });
+    expect(cuadrarDesdeDB.mock.calls[0][3]).toMatchObject({ cerradaEn: '2026-07-31T02:00:00Z' });
+    // …y con lo que se observó al cerrar, aunque no se haya guardado ninguna lista: nunca como un cierre nuevo.
+    expect((cuadrarDesdeDB.mock.calls[0][3] as { diferenciasFirmadas: unknown }).diferenciasFirmadas).not.toBeUndefined();
+  });
+
+  it('un complemento de pago posterior al cierre no hace que la pantalla contradiga al PDF', () => {
+    const g = (o: object) => ({ formaPago: '99', pagadoEn: '2026-07-20', ivaTraslado: 160, ...o });
+    expect(pagoPosteriorAlCierre({ gastos: [g({})], ivaAcreditable: 160 }, 0, '2026-07-10T00:00:00Z')).toBe(true);
+    expect(pagoPosteriorAlCierre({ gastos: [g({})], ivaAcreditable: 160 }, 160, '2026-07-25T00:00:00Z')).toBe(false);
+    expect(pagoPosteriorAlCierre({ gastos: [g({ ivaTraslado: undefined })], ivaAcreditable: 0 }, 0, '2026-07-10T00:00:00Z')).toBe(true);
+    expect(pagoPosteriorAlCierre({ gastos: [g({ formaPago: '03' }), g({ pagadoEn: undefined })], ivaAcreditable: 9 }, 0, '2026-07-10T00:00:00Z')).toBe(false);
   });
 
   it('A37-S12-02: el detalle expone el estatus del VIAJE (el de la liquidación no sirve para «Reabrir»)', async () => {

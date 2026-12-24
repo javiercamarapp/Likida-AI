@@ -1,7 +1,7 @@
 import { normalizarNombre } from './formatos';
 import { TZ_MX } from '@/lib/formato';
 import { haversineM } from './geo';
-import { resolverCaseta, type CasetaCatalogo } from './casetas';
+import { crearResolutorCasetas, type CasetaCatalogo } from './casetas';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // DETECTOR PURO DE CRUCES ATÍPICOS POR UNIDAD (T-A2-11).
@@ -200,12 +200,13 @@ export function detectarAtipicos(
   }
 
   const cache = new Map<string, { key: string; nombre: string; coord: { lat: number; lng: number } | null }>();
+  const enCatalogo = catalogo && catalogo.length > 0 ? crearResolutorCasetas(catalogo) : null;
   const resolver = (crudo: string) => {
     const hit = cache.get(crudo);
     if (hit) return hit;
     let r = { key: normalizarNombre(crudo), nombre: crudo.trim(), coord: null as { lat: number; lng: number } | null };
-    if (catalogo && catalogo.length > 0) {
-      const res = resolverCaseta(crudo, catalogo);
+    if (enCatalogo) {
+      const res = enCatalogo(crudo);
       if (res.tipo === 'unica') {
         const c = res.caseta;
         r = { key: `cat:${c.id}`, nombre: c.nombre, coord: c.lat !== null && c.lng !== null && Number.isFinite(c.lat) && Number.isFinite(c.lng) ? { lat: c.lat, lng: c.lng } : null };

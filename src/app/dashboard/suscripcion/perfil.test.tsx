@@ -32,7 +32,7 @@ const dobles = vi.hoisted(() => ({
   guardarDatosFiscales: vi.fn(),
   getDatosFiscales: vi.fn(),
   perfil: null as string | null,
-  sesion: { userId: 'u-1', tenantId: 't-1', rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null } as Record<string, unknown> | null,
+  sesion: { userId: 'u-1', factorInscrito: false, tenantId: 't-1', rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null } as Record<string, unknown> | null,
   redirect: vi.fn((url: string) => { throw new Error(`REDIRECT:${url}`); }),
 }));
 
@@ -127,7 +127,7 @@ const acciones = (pagina: ReactNode) =>
   formasConAviso(pagina).map((f) => f.props.accion as (previo: unknown, fd: FormData) => Promise<unknown>);
 
 const sesionDe = (rol: string, tenantId: string | null = 't-1') =>
-  ({ userId: 'u-1', tenantId, rol, nombre: 'Ana', operadorId: null, avatarUrl: null });
+  ({ userId: 'u-1', factorInscrito: false, tenantId, rol, nombre: 'Ana', operadorId: null, avatarUrl: null });
 
 beforeEach(() => {
   vi.clearAllMocks();

@@ -121,6 +121,9 @@ export async function enviarLote(deps: DepsEntrega, lote: Entrega, vencePorReloj
   try {
     const filas = await deps.repo.facturasDelLote(tomado.tenantId, tomado.id);
     if (filas.length === 0) return await fallar('El lote no tiene facturas reservadas.');
+    // Otro XML con datos distintos pudo llegar después de reservar: no sale hasta que una persona elija el bueno.
+    const enConflicto = filas.filter((f) => f.factura.xmlConflicto).length;
+    if (enConflicto > 0) return await fallar(`${enConflicto} factura(s) del lote tienen dos XML distintos con el mismo folio: decide en la bandeja cuál es el bueno.`);
 
     const mapa = mapaDeFormato(tomado.formato);
     const csv = toCsv(filas.map((f) => mapa(f.factura)));
@@ -130,6 +133,7 @@ export async function enviarLote(deps: DepsEntrega, lote: Entrega, vencePorReloj
 
     let faltanXml = 0;
     const sinPdf: string[] = [];
+    let pdfSinComprobar = 0;
     let bytesPdf = 0;
     if (tomado.incluyeZip) {
       const entradas: EntradaParaZip[] = [];
@@ -144,7 +148,9 @@ export async function enviarLote(deps: DepsEntrega, lote: Entrega, vencePorReloj
             const pdf = await deps.descargarPdf(f.pdfRuta);
             if (bytesPdf + pdf.byteLength > MAX_BYTES_PDF_ZIP) { sinPdf.push(uuid); continue; }
             bytesPdf += pdf.byteLength;
-            entradas.push({ nombre: nombreArchivoFactura(f.factura.emisorRfc, uuid, 'pdf'), bytes: pdf });
+            const sinComprobar = f.factura.pdfSinComprobar === true;
+            if (sinComprobar) pdfSinComprobar++;
+            entradas.push({ nombre: nombreArchivoFactura(f.factura.emisorRfc, uuid, 'pdf', sinComprobar), bytes: pdf });
           }
           catch (e) {
             sinPdf.push(uuid);
@@ -162,6 +168,7 @@ export async function enviarLote(deps: DepsEntrega, lote: Entrega, vencePorReloj
     const nombre = await deps.nombreFlota(tomado.tenantId).catch(() => null);
     const t = textoCorreoEntrega({ nFacturas: filas.length, total: tomado.total, formato: tomado.formato, incluyeZip: tomado.incluyeZip, faltanXml, nombreFlota: nombre });
     if (sinPdf.length > 0) t.parrafos.splice(t.parrafos.length - 1, 0, `${sinPdf.length} PDF no se pudieron adjuntar en este envío (no bajaron, o no cabían en el tope del correo); el XML sí va.`);
+    if (pdfSinComprobar > 0) t.parrafos.splice(t.parrafos.length - 1, 0, `${pdfSinComprobar} PDF van SIN COMPROBAR (su nombre empieza con «SIN-COMPROBAR»): no llegaron junto con su XML y nadie confirmó que sean de esa factura. El dato bueno es el del XML.`);
     const correo: Correo = { ...t, porQueLoRecibes: 'Recibes esto porque la flota te registró como destinataria de sus facturas de proveedores aprobadas.', datos: [['Facturas', String(filas.length)], ['Total', mxn(tomado.total)]], imagen: 'dinero' };
 
     // La llave NO lleva el intento: un reintento tras un timeout ambiguo debe deduplicarse en Resend.

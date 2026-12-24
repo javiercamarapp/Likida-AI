@@ -179,7 +179,7 @@ const procesar = () => ingesta.procesarColaPeajes({ avisar: avisarEnCola });
 
 const adjuntos = new Map<string, Uint8Array>();
 const correo = (id: string, archivos: Array<[string, string]>, from = 'Cortes <cortes@pase.example>') => ({
-  emailId: id, from, subject: 'Corte', attachments: archivos.map(([nombre, adj]) => ({ id: adj, filename: nombre })),
+  emailId: id, from, subject: 'Corte', authentication: { spf: 'pass', dkim: 'pass', dmarc: 'pass' }, attachments: archivos.map(([nombre, adj]) => ({ id: adj, filename: nombre })),
 });
 const deps = { descargar: async (_e: string, adj: string) => (adjuntos.has(adj) ? { ok: true as const, bytes: adjuntos.get(adj)! } : { ok: false as const, transitorio: false }) };
 const guardar = (adj: string, contenido: string) => adjuntos.set(adj, new TextEncoder().encode(contenido));

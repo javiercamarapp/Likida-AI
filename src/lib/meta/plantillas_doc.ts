@@ -1,6 +1,6 @@
 // Genera docs/operacion/plantillas-meta.md a partir del catálogo. El documento
 // NO se edita a mano: `plantillas_catalogo.test.ts` falla si no coincide con esta
-// salida. Regenerar: `npx tsx scripts/generar-doc-plantillas.ts`.
+// salida. Regenerar: `node scripts/correr-ts.mjs scripts/generar-doc-plantillas.ts`.
 import { CATALOGO_PLANTILLAS, type PlantillaCatalogo, type BotonCatalogo } from './plantillas_catalogo';
 import {
   perfilDePlantilla, PLANTILLAS_CICLO, estadoEnProveedor, plantillasDelCicloPorPerfil, type EstadoProveedor,
@@ -103,7 +103,7 @@ export function renderizarDocPlantillas(catalogo: readonly PlantillaCatalogo[] =
   const l: string[] = [];
   l.push('# Plantillas de WhatsApp (Meta) — catálogo versionado');
   l.push('');
-  l.push('> Generado desde `src/lib/meta/plantillas_catalogo.ts`. **No editar a mano**: una prueba falla si difiere. Regenerar con `npx tsx scripts/generar-doc-plantillas.ts`.');
+  l.push('> Generado desde `src/lib/meta/plantillas_catalogo.ts`. **No editar a mano**: una prueba falla si difiere. Regenerar con `node scripts/correr-ts.mjs scripts/generar-doc-plantillas.ts`.');
   l.push('');
   l.push('## Por qué hay plantillas');
   l.push('');
@@ -120,7 +120,7 @@ export function renderizarDocPlantillas(catalogo: readonly PlantillaCatalogo[] =
   l.push('');
   l.push('## Cómo someterlas y verificarlas (sin ejecutar nada contra Meta desde CI)');
   l.push('');
-  l.push('1. **Verificar el estado** de todas (solo lectura, `GET /{WABA}/message_templates`): `npx tsx scripts/verificar-plantillas-meta.ts` — sin credenciales muestra el plan en seco; con `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_BUSINESS_ACCOUNT_ID` y la bandera `--consultar` consulta a Meta y compara estado de aprobación, categoría, idioma, cuerpo y botones contra este catálogo.');
+  l.push('1. **Verificar el estado** de todas (solo lectura, `GET /{WABA}/message_templates`): `node scripts/correr-ts.mjs scripts/verificar-plantillas-meta.ts` — sin credenciales muestra el plan en seco; con `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_BUSINESS_ACCOUNT_ID` y la bandera `--consultar` consulta a Meta y compara estado de aprobación, categoría, idioma, cuerpo y botones contra este catálogo.');
   l.push('2. **Someter las nuevas**: el mismo script con `--crear --confirmo-meta-real` hace `POST /{WABA}/message_templates` SOLO de las que Meta no tiene. Sin esas dos banderas no escribe nada.');
   l.push('3. Aprobación: Meta tarda de minutos a 2–5 días hábiles. Hasta que una plantilla esté `APPROVED`, el envío devuelve `132001` y el selector lo reporta con ese motivo (fail-closed y dicho).');
   l.push('4. Si Meta reclasifica una plantilla a MARKETING, el script lo marca como desviación: sale más cara y con más límites; hay que apelar o reescribir. Las que ya se aceptaron así llevan `categoriaEnMeta` en el catálogo y no cuentan como desviación:');

@@ -27,10 +27,12 @@ const listar = vi.fn(async (..._a: unknown[]) => ({ ok: true, valor: [] as unkno
 const orden: string[] = [];
 const fichas = vi.fn(async (_t?: unknown, por?: unknown, ..._a: unknown[]): Promise<unknown[]> => (por === 'numero_empleado' ? [{ id: 'op-1', numeroEmpleado: '1001', correo: null }] : []));
 const guardarCorreo = vi.fn(async (..._a: unknown[]) => { orden.push('correo'); });
+const primerCorreo = vi.fn(async (..._a: unknown[]) => true);
 const resolver = vi.fn(async (..._a: unknown[]) => true);
 vi.mock('@/lib/likida/liquidacion_externa/repo_correo', async (orig) => ({
   ...((await orig()) as Record<string, unknown>),
   guardarContactoOperador: (...a: unknown[]) => guardarCorreo(...a),
+  registrarCorreoSinVigente: (...a: unknown[]) => primerCorreo(...a), auditarCorreoOperador: async () => true,
   abrirExcepcion: (...a: unknown[]) => excepcion(...a), listarExcepciones: (...a: unknown[]) => listar(...a), resolverExcepcion: (...a: unknown[]) => resolver(...a),
 }));
 vi.mock('@/lib/likida/liquidacion_externa/desglose_muestra_recepcion', async (orig) => ({
@@ -102,6 +104,36 @@ describe('EmailOperador (23-dic-2026)', () => {
     const r = await postear(sobre([buena({ NumeroEmpleado: '1001', EmailOperador: 'uno@ejemplo.test' })]));
     expect(r.status).toBe(201);
     expect((await json(r)).datos).toMatchObject({ retenidas: 1 });
+  });
+
+  it('con la llave de solo ingesta: el primer correo entra igual que siempre; cambiar uno registrado queda retenido y la bitácora entra', async () => {
+    abrir.mockResolvedValue({ ok: true, tenantId: 't-1', rol: 'llave:ingesta_liquidaciones', llaveId: 'llave-1' });
+    guardarCorreo.mockClear(); primerCorreo.mockClear();
+    const primero = (await json(await postear(sobre([buena({ NumeroEmpleado: '1001', EmailOperador: 'uno@ejemplo.test' })])))).datos;
+    expect(primerCorreo.mock.calls).toEqual([['t-1', 'op-1', 'uno@ejemplo.test']]);
+    expect(primero.resultados[0].advertencias).toBeUndefined();
+    primerCorreo.mockClear();
+    fichas.mockImplementationOnce(async () => [{ id: 'op-1', numeroEmpleado: '1001', correo: 'registrado@ejemplo.test' }]);
+    const r = await postear(sobre([buena({ NumeroEmpleado: '1001', EmailOperador: 'otro@ejemplo.test' })]));
+    const d = (await json(r)).datos;
+    expect(r.status).toBe(201);
+    expect(d.retenidas).toBe(1);
+    expect(d.resultados[0].advertencias).toEqual([{ codigo: 'correo_por_aprobar', campo: 'EmailOperador' }]);
+    expect(JSON.stringify(d)).not.toMatch(/ejemplo\.test/);
+    expect(guardarCorreo).not.toHaveBeenCalled();
+    expect(primerCorreo).not.toHaveBeenCalled();
+    expect(excepcion).toHaveBeenCalledWith('t-1', 'CORREO:op-1', 'correccion_pendiente', expect.objectContaining({ correoPropuesto: 'otro@ejemplo.test' }), expect.any(Date));
+  });
+
+  it('con la llave de solo ingesta: si el registrado ya rebotó, el nuevo entra sin retener y deja aviso, sin el correo completo', async () => {
+    abrir.mockResolvedValue({ ok: true, tenantId: 't-1', rol: 'llave:ingesta_liquidaciones', llaveId: 'llave-1' });
+    primerCorreo.mockClear();
+    fichas.mockImplementationOnce(async () => [{ id: 'op-1', numeroEmpleado: '1001', correo: 'rebota@ejemplo.test', rebotado: true }]);
+    const d = (await json(await postear(sobre([buena({ NumeroEmpleado: '1001', EmailOperador: 'corregido@ejemplo.test' })])))).datos;
+    expect(primerCorreo.mock.calls).toEqual([['t-1', 'op-1', 'corregido@ejemplo.test']]);
+    expect(d.resultados[0].advertencias).toBeUndefined();
+    expect(excepcion).toHaveBeenCalledWith('t-1', 'CORREO:op-1', 'correccion_pendiente', expect.objectContaining({ motivo: 'correo_reemplazado' }), expect.any(Date));
+    expect(JSON.stringify(excepcion.mock.calls)).not.toContain('corregido@ejemplo.test');
   });
 
   it('en simulación no se guarda', async () => {

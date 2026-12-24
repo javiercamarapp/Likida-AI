@@ -161,7 +161,10 @@ export type EntidadBitacora =
   | 'autofactura'
   // CT-A345-09: lo que el correo entrante de Carta Porte NO leyó (extensión no admitida, sin identificador, ilegible, cuerpo corto).
   // `entidadId` es el id del correo en Resend; el detalle lleva conteos por motivo y extensiones, nunca nombres de archivo ni texto.
-  | 'cp_correo';
+  | 'cp_correo'
+  // La factura de un proveedor aprobada CON advertencias (el SAT no contestó, no cuadra, receptor ajeno), el XML que se eligió cuando
+  // llegaron dos con el mismo folio, y el PDF que una persona colgó a mano. Id de la factura; nunca RFC ni nombres.
+  | 'factura_proveedor';
 
 /**
  * Quién lo hizo. `'sistema'` es una decisión, no un olvido: un cron o una

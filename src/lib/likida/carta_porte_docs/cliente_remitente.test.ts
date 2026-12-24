@@ -19,6 +19,13 @@ describe('resolverClientePorRemitente', () => {
     expect(resolverClientePorRemitente('WhatsApp · Pau', C)).toMatchObject({ motivo: 'sin_remitente' });
     expect(resolverClientePorRemitente('q@nadie.example', C)).toMatchObject({ motivo: 'sin_coincidencia' });
   });
+  it('manda la dirección real, no un correo escrito en el nombre visible', () => {
+    expect(resolverClientePorRemitente('"ana@acme.example" <intruso@otro.example>', C)).toMatchObject({ clienteId: null, motivo: 'sin_coincidencia' });
+    expect(resolverClientePorRemitente('ana@acme.example <intruso@otro.example>', C)).toMatchObject({ clienteId: null });
+    expect(remitenteDeEncabezado('De: ana@acme.example <intruso@otro.example>')).toBe('intruso@otro.example');
+    expect(remitenteDeEncabezado('De: Ana [mailto:ana@acme.example]')).toBe('ana@acme.example');
+    expect(remitenteDeEncabezado('De: ana@acme.example, otro@otro.example')).toBeNull();
+  });
   it('lee el De: de un texto pegado', () => {
     expect(remitenteDeEncabezado('hola\nDe: Ana <ana@acme.example>\nAsunto: x')).toBe('ana@acme.example');
     expect(remitenteDeEncabezado('sin encabezado')).toBeNull();

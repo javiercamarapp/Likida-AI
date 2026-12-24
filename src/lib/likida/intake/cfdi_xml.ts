@@ -50,6 +50,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { XMLParser } from 'fast-xml-parser';
+import { esRfcValido, esUuidValido } from './cfdi';
 
 export interface CfdiConceptoXml {
   claveProdServ?: string;
@@ -157,6 +158,8 @@ export interface CfdiXmlData {
   ivaRetenido: number;
   /** Σ Retencion[Impuesto=001] Importe — ISR retenido. Mismo criterio. */
   isrRetenido: number;
+  /** 003 retenido, solo si lo trae: cuenta para cuadrar el total. */
+  iepsRetenido?: number;
   uuid?: string;
   conceptos: CfdiConceptoXml[];
   // Concepto REPRESENTATIVO (el de combustible si existe, si no el primero):
@@ -272,7 +275,7 @@ export function parseCfdiXml(xml: string): CfdiXmlData | null {
     const num = (v: unknown): number | undefined => {
       if (v == null) return undefined;
       const n = parseFloat(v as string);
-      return Number.isNaN(n) ? undefined : n;
+      return Number.isFinite(n) ? n : undefined; // `1e999` se lee Infinity: no es un importe
     };
 
     const conceptos: CfdiConceptoXml[] = conceptosRaw.map((c) => {
@@ -297,6 +300,12 @@ export function parseCfdiXml(xml: string): CfdiXmlData | null {
     const tfd = toArr(complemento.TimbreFiscalDigital as Record<string, string>[] | undefined)[0]
       ?? (complemento.TimbreFiscalDigital as Record<string, string> | undefined);
     const uuidRaw = tfd?.['@_UUID'];
+    // Un folio fiscal o un RFC que no tienen la forma del estándar no son un dato mal leído: el archivo no es un CFDI
+    // timbrado. Se rechaza entero, antes de que esos textos lleguen a una consulta, un filtro o la base.
+    if (uuidRaw !== undefined && !esUuidValido(typeof uuidRaw === 'string' ? uuidRaw.trim() : undefined)) return null;
+    for (const r of [emisor['@_Rfc'], receptor['@_Rfc']]) {
+      if (r !== undefined && r !== '' && !esRfcValido(typeof r === 'string' ? r.trim() : undefined)) return null;
+    }
 
     // Esquemas alternos que la regla 2.7.1.48 excluye: Carta Porte (transporte)
     // y Estado de Cuenta de Combustibles / monedero electrónico (ECC).
@@ -366,11 +375,13 @@ export function parseCfdiXml(xml: string): CfdiXmlData | null {
     );
     let ivaRetenido = 0;
     let isrRetenido = 0;
+    let iepsRetenido = 0;
     for (const r of retenciones) {
       const imp = r['@_Impuesto'];
       const importe = num(r['@_Importe']) ?? 0;
       if (imp === '002') ivaRetenido += importe;
       else if (imp === '001') isrRetenido += importe;
+      else if (imp === '003') iepsRetenido += importe;
     }
 
     return {
@@ -381,8 +392,8 @@ export function parseCfdiXml(xml: string): CfdiXmlData | null {
       metodoPago: metodoPagoSat(comp['@_MetodoPago'] as string | undefined),
       subTotal: num(comp['@_SubTotal']),
       descuento: num(comp['@_Descuento']),
-      rfcEmisor: (emisor['@_Rfc'] as string)?.toUpperCase() || undefined,
-      rfcReceptor: (receptor['@_Rfc'] as string)?.toUpperCase() || undefined,
+      rfcEmisor: (emisor['@_Rfc'] as string)?.trim().toUpperCase() || undefined,
+      rfcReceptor: (receptor['@_Rfc'] as string)?.trim().toUpperCase() || undefined,
       total: num(comp['@_Total']),
       // DAT-19: en MAYÚSCULAS y sólo la forma ISO de tres letras — este valor
       // se COMPARA contra 'MXN' para decidir si el importe está en pesos, y un
@@ -393,8 +404,9 @@ export function parseCfdiXml(xml: string): CfdiXmlData | null {
       iepsTraslado,
       ivaRetenido,
       isrRetenido,
+      ...(iepsRetenido !== 0 ? { iepsRetenido } : {}),
       ivaTraslado,
-      uuid: uuidRaw ? uuidRaw.toLowerCase() : undefined,
+      uuid: uuidRaw ? uuidRaw.trim().toLowerCase() : undefined,
       conceptos,
       claveProdServ: rep?.claveProdServ,
       claveUnidad: rep?.claveUnidad,

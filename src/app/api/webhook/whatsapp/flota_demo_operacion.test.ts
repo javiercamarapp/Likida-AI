@@ -103,7 +103,7 @@ vi.mock('@/lib/supabase/admin', () => ({
     from: (tabla: string) => {
       const b: Record<string, unknown> = {};
       const self = () => b;
-      for (const m of ['select', 'eq', 'gte', 'lte', 'lt', 'or', 'order', 'in', 'is', 'not', 'limit']) b[m] = self;
+      for (const m of ['select', 'eq', 'neq', 'gte', 'lte', 'lt', 'or', 'order', 'in', 'is', 'not', 'limit']) b[m] = self;
       b.range = async () => ({ data: [], error: null, count: 0 });
       // `interruptor` responde SIN FILA = encendido: el route y tools.ts
       // consultan el estaApagado REAL a través de este builder — el kill

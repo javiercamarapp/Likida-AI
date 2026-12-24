@@ -2,8 +2,8 @@
 // METE UNA CARPETA DE TICKETS REALES AL BANCO DE QA — bytes al bucket, ficha a
 // la tabla, y la VERDAD-DE-TERRENO que un humano leyó mirando cada foto.
 //
-//   npx tsx scripts/qa/ingesta-banco-tickets.ts <carpeta> <verdad.json>
-//   npx tsx scripts/qa/ingesta-banco-tickets.ts <carpeta> <verdad.json> --aplicar
+//   node scripts/correr-ts.mjs scripts/qa/ingesta-banco-tickets.ts <carpeta> <verdad.json>
+//   node scripts/correr-ts.mjs scripts/qa/ingesta-banco-tickets.ts <carpeta> <verdad.json> --aplicar
 //
 // Sin `--aplicar` NO escribe nada: dice exactamente qué haría. El default es el
 // ensayo porque esto sube archivos a Storage y ahí no hay deshacer.
@@ -137,7 +137,7 @@ function listarImagenes(carpeta: string): string[] {
 
 async function main(): Promise<void> {
   if (ARGS.length < 2) {
-    morir('uso: npx tsx scripts/qa/ingesta-banco-tickets.ts <carpeta-de-jpeg> <verdad-terreno.json> [--aplicar] [--minutos=N]');
+    morir('uso: node scripts/correr-ts.mjs scripts/qa/ingesta-banco-tickets.ts <carpeta-de-jpeg> <verdad-terreno.json> [--aplicar] [--minutos=N]');
   }
   const carpeta = resolve(ARGS[0]);
   const rutaVerdad = resolve(ARGS[1]);

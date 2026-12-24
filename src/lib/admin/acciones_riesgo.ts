@@ -12,9 +12,8 @@ import { exigirStepUpAccion, type AccionRiesgo } from '@/lib/auth/stepup';
 //     TAMBIÉN el segundo factor reciente en las acciones de riesgo se evalúa su
 //     sesión como la de un `flota_admin`: mismo veredicto, mismo tope de
 //     `LIKIDA_MFA_TOPE_SESION_MIN`, mismo mensaje, misma huella `step_up_rechazado`.
-//     HEREDA LA PALANCA: con `LIKIDA_TOTP_ESCALONADO` apagada (decisión D8 del
-//     dueño, apagada por omisión) devuelve `null` sin tocar Supabase, así que hoy
-//     el comportamiento de /admin no cambia. Encenderla es de Javier.
+//     HEREDA LA PALANCA: sin `LIKIDA_TOTP_ESCALONADO` (decisión D8) se le pide a
+//     quien ya inscribió su factor y a quien no lo tiene devuelve `null` (F40).
 //  2. `anotarAccionAdmin` — la huella en `bitacora_auditoria` del acto: quién
 //     (el superadmin), sobre qué flota, qué cambió. Sin datos personales ni
 //     secretos. `anotarBitacora` nunca lanza: devuelve false si no pudo escribir,

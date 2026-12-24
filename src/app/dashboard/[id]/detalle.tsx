@@ -81,6 +81,8 @@ export interface PropsDetalle {
     accion: ((previo: ResultadoAccion, fd: FormData) => Promise<ResultadoAccion>) | null;
     /** A37-P-01: corregir el monto de un comprobante disputado por el operador. `null` = sin permiso. */
     corregir?: ((previo: ResultadoAccion, fd: FormData) => Promise<ResultadoAccion>) | null;
+    /** Confirmar los litros de una factura que no coinciden con el ticket. `null` = sin permiso. */
+    confirmarLitros?: ((previo: ResultadoAccion, fd: FormData) => Promise<ResultadoAccion>) | null;
   } | null;
   /** Qué se decidió sobre cada diferencia (mig. 1046). `estado` null = no se pudo leer: se ven las diferencias, sin botones. */
   decisiones?: {
@@ -319,7 +321,7 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
       {/* La firma va ANTES de «reabrir»: es lo que se hace todos los días; reabrir es lo excepcional y destructivo. */}
       {revision && (
         <PanelRevision estado={revision.estado} gastos={revision.gastos}
-          accion={revision.accion} folio={d.folio} corregir={revision.corregir ?? null} />
+          accion={revision.accion} folio={d.folio} corregir={revision.corregir ?? null} confirmarLitros={revision.confirmarLitros ?? null} />
       )}
 
       {reabrir && (

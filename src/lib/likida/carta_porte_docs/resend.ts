@@ -65,7 +65,7 @@ export function descargadorResend(llave: string, restanteMs: () => number): (ema
 }
 
 /**
- * El cuerpo de un correo recibido: GET /emails/receiving/{id}. El webhook solo trae metadatos. `html_format=cid` evita que las imágenes
+ * El cuerpo de un correo recibido y la autenticación que calculó el proveedor: GET /emails/receiving/{id}. El webhook solo trae metadatos. `html_format=cid` evita que las imágenes
  * incrustadas viajen en base64 dentro del HTML. Cualquier tropiezo (también un 404: el correo puede no estar listo aún) es `ok: false`.
  */
 export function lectorCuerpoResend(llave: string, restanteMs: () => number): (emailId: string) => Promise<LecturaCuerpo> {
@@ -79,9 +79,9 @@ export function lectorCuerpoResend(llave: string, restanteMs: () => number): (em
         encabezados: { Authorization: `Bearer ${llave}` },
       }, plazo);
       if (r.estado < 200 || r.estado >= 300) return { ok: false };
-      const c = JSON.parse(r.cuerpo) as { text?: unknown; html?: unknown } | null;
+      const c = JSON.parse(r.cuerpo) as { text?: unknown; html?: unknown; authentication?: unknown } | null;
       if (!c || typeof c !== 'object') return { ok: false };
-      return { ok: true, text: typeof c.text === 'string' ? c.text : '', html: typeof c.html === 'string' ? c.html : '' };
+      return { ok: true, text: typeof c.text === 'string' ? c.text : '', html: typeof c.html === 'string' ? c.html : '', authentication: c.authentication };
     } catch {
       return { ok: false };
     }

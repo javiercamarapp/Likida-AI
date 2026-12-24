@@ -15,6 +15,7 @@ import { ROL_LABEL, type RolAppUser } from '@/lib/auth/provisionar';
 import {
   listarMisClientesMcp, revocarSesionesMcp, type ClienteMcpConectado,
 } from '@/lib/mcp/sesiones';
+import { revocarConexionesMcp } from '@/lib/auth/revocacion';
 import AvatarUploader from '../../admin/mi-perfil/avatar-uploader';
 import { sufijoTenant } from '../sufijo';
 import type { Metadata } from 'next';
@@ -41,6 +42,9 @@ export const dynamic = 'force-dynamic';
  *  dominio sería XSS almacenado, así que no entra. */
 const TIPOS = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const TOPE_BYTES = 2 * 1024 * 1024;
+
+/** Los roles de flota que pueden tener una conexión MCP (CHECK `mcp_oauth_token_rol_dominio`, 0271). */
+const ROLES_CON_MCP: ReadonlySet<string> = new Set(['flota_admin', 'contador', 'encargado']);
 
 /**
  * MI PERFIL — el panel del cliente por fin edita su propio perfil.
@@ -141,16 +145,18 @@ export default async function MiPerfilFlota({
   // `null` = la consulta FALLÓ, y se dice. Pintar "no tienes nada conectado"
   // sobre una base caída es exactamente la mentira que haría que nadie
   // cortara nada.
-  // Fase 4d: «Clientes MCP» se retiró del cliente (como Sesiones MCP); solo el superadmin la ve y la lee.
-  const conMcp = s.rol === 'superadmin';
+  // Fase 4d retiró «Clientes MCP» de la vista del cliente. Pero quien puede tener una conexión (los roles que la 0271 admite) debe poder
+  // verla y cortarla: si no, una abierta por otra persona desde su sesión seguía leyendo sin que nada se lo dijera (F10). Al cliente solo se le enseña si HAY
+  // algo conectado o si no se pudo saber; sin conexiones la pantalla queda como estaba.
   let mcp: ClienteMcpConectado[] | null = [];
-  if (conMcp) {
+  if (s.rol === 'superadmin' || ROLES_CON_MCP.has(s.rol)) {
     try {
       mcp = await listarMisClientesMcp(s.tenantId, s.userId);
     } catch {
       mcp = null;
     }
   }
+  const conMcp = s.rol === 'superadmin' || mcp === null || mcp.length > 0;
 
   // ── MFA (fase 7): el estado del factor y, si está inscribiendo, el QR. ──
   // El enroll corre EN EL RENDER cuando ?mfa=inscribir (no en la action: el
@@ -275,8 +281,15 @@ export default async function MiPerfilFlota({
    */
   async function cerrarTodasMisSesiones() {
     'use server';
-    await requireSessionTenant('/dashboard/mi-perfil');
+    const { userId, tenantId } = await requireSessionTenant('/dashboard/mi-perfil');
+    // F10: una conexión MCP no depende de la sesión del panel y sobrevivía a este botón, que es justo el que se usa ante un robo de cuenta.
+    const mcpCortado = await revocarConexionesMcp(tenantId, userId);
     const sb2 = await supabaseServer();
+    if (!mcpCortado) {
+      // Se cierran las demás sesiones y se conserva ESTA, para poder decir que falta algo y volver a intentarlo.
+      const { error: errOtras } = await sb2.auth.signOut({ scope: 'others' });
+      redirect(volverAMiPerfil(sufijo, errOtras ? 'error=sesiones' : 'error=sesiones_mcp'));
+    }
     const { error } = await sb2.auth.signOut({ scope: 'global' });
     if (error) redirect(volverAMiPerfil(sufijo, 'error=sesiones'));
     // La sesión propia también murió: no hay a dónde volver en el panel.
@@ -352,6 +365,7 @@ export default async function MiPerfilFlota({
     mfa_limite: t('cfg.demasiados_intentos_con_el_codigo_espera'),
     mcp: t('cfg.no_se_pudieron_cortar_los_accesos'),
     sesiones: t('cfg.no_se_pudo_confirmar_el_cierre'),
+    sesiones_mcp: t('cfg.sesiones_cerradas_mcp_no'),
     mfa_primer_factor: MSG_PRIMER_FACTOR_SUPERADMIN,
   };
 
@@ -465,7 +479,7 @@ export default async function MiPerfilFlota({
       </Rejilla>
 
       {conMcp ? (
-        // Solo superadmin (H3, 29-ago-2026): lo que Claude o ChatGPT pueden leer de la flota EN MI NOMBRE.
+        // Lo que Claude o ChatGPT pueden leer de la flota EN MI NOMBRE (H3, 29-ago-2026).
         <div className="mt">
           <Tarjeta id="mcp" titulo={t('cta.pf.mcp')}>
             {mcp === null ? <p>{t('cfg.no_pude_leer_tus_conexiones_mcp')}</p> : mcp.length === 0 ? <p className="muted">{t('cfg.no_tienes_ningun_cliente_mcp_conectado')}</p> : (

@@ -7,7 +7,7 @@ import {
   type ColumnaBase, StatusChip, TablaBase, Tarjeta, type TonoEstado,
 } from '@/app/dashboard/agentes/piezas';
 import type { AccionProveedores } from './controles';
-import { FormaEntrega, BotonEnviarAhora, BotonesLote, BotonDescartar, BotonVerPdf } from './controles_buzon';
+import { FormaEntrega, BotonEnviarAhora, BotonesLote, BotonAdjuntar, BotonDescartar, BotonVerPdf } from './controles_buzon';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
 
@@ -126,7 +126,8 @@ const rotuloRecepcion = (tx: TAgentes = TR_ES.t): Record<Recepcion['estado'], { 
 export function SeccionRecepcion({ recepciones, conteo, acciones, tr = TR_ES }: {
   recepciones: Recepcion[] | null;
   conteo: ConteoBuzon | null;
-  acciones: { descartar: AccionProveedores; verPdf: AccionProveedores }; tr?: TrAgentes;
+  /** Sin `adjuntar` no se pinta ese botón. */
+  acciones: { descartar: AccionProveedores; adjuntar?: AccionProveedores; verPdf: AccionProveedores }; tr?: TrAgentes;
 }) {
   const { t: tx } = tr;
   const columnas: readonly ColumnaBase<Recepcion>[] = [
@@ -154,6 +155,7 @@ export function SeccionRecepcion({ recepciones, conteo, acciones, tr = TR_ES }: 
       celda: (r) => (
         <div className="row">
           {r.storageRuta && <BotonVerPdf campo="recepcionId" id={r.id} ver={acciones.verPdf} />}
+          {r.estado === 'revision' && r.facturaId === null && r.cfdiUuid && r.storageRuta && acciones.adjuntar && <BotonAdjuntar id={r.id} adjuntar={acciones.adjuntar} />}
           {r.estado === 'revision' && r.facturaId === null && <BotonDescartar id={r.id} descartar={acciones.descartar} />}
         </div>
       ),

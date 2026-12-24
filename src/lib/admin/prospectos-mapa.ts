@@ -22,11 +22,11 @@ import { logger } from '@/lib/logger';
 import { anotarBitacora } from '@/lib/likida/bitacora_escritura';
 import {
   ESTADOS_PROSPECTO, conteosVacios, esEstadoVivo, filtrarProspectosTexto, normalizarEstadoProspecto, normalizarConteosProspecto,
-  type EstadoProspecto,
+  leerCitaPorConfirmar, type EstadoProspecto,
 } from '@/lib/likida/vendedores';
 import {
   type DatosMapa, type DetalleProspecto, type FilaCompacta, type Giro,
-  type ProspectoMapa, type ResumenEntidad, type ResumenProspectos, type Tamano, type TextosProspecto,
+  type PendienteProspecto, type ProspectoMapa, type ResumenEntidad, type ResumenProspectos, type Tamano, type TextosProspecto,
 } from './prospectos-mapa-client';
 export { COLOR_EMBUDO, CRITERIO_SCORES, NOMBRE_GIRO, TAMANOS, desempacar } from './prospectos-mapa-client';
 export type {
@@ -327,7 +327,7 @@ function unidadesMinimas(rango: string | null | undefined): number | null {
 // abren (`getTextosProspectos`) y no viajan en la carga inicial.
 //
 // `notas` sí se LEE del servidor: `giroDe`, `tamanoDe`, `scoreUrgencia`,
-// `completitudDe` y el filtro de duplicados viven de ella. Lo que cambia es
+// `completitudDe` viven de ella. Lo que cambia es
 // que se queda de este lado.
 
 /**
@@ -344,12 +344,15 @@ function unidadesMinimas(rango: string | null | undefined): number | null {
  * ellos) a ~8.5 MB (tuplas).
  */
 export function empacar(p: ProspectoMapa): FilaCompacta {
-  return [
+  const fila: FilaCompacta = [
     p.id, p.empresa, p.ciudad, p.entidad, p.lat, p.lng, p.telefono, p.correo,
     p.contacto, p.vacante, p.estado, p.fuente, p.giro, p.urgencia, p.cierre,
     p.tamano, p.completitud, p.ultimoToque, p.mensajesGeneradosEn,
     p.numUnidades, p.similitudIcpPct, p.necesidadPct, p.vendedorId ?? null,
   ];
+  // Al final y solo si hay algo: 33,000 filas no cargan un nulo cada una.
+  if (p.pendiente) fila[23] = p.pendiente;
+  return fila;
 }
 
 interface FilaProspecto {
@@ -372,15 +375,17 @@ interface FilaProspecto {
   necesidad_pct: number;
   /** El vendedor asignado: viaja al mapa para filtrar por vendedor. */
   vendedor_id?: string | null;
+  /** 1061. */
+  por_revisar?: string | null;
+  cita_por_confirmar?: unknown;
   prospecto_persona: Array<{ confianza: 'alta' | 'media' | 'baja'; origen: string }> | null;
 }
 
 /** Las columnas del LISTADO. `mensaje_wa`, `mensaje_correo_asunto` y
  *  `mensaje_correo` NO están: 7.5 MB que no se pintan en el mapa. `notas` sí
- *  —la usan giroDe/tamanoDe/scoreUrgencia/completitudDe y el filtro de
- *  duplicados—, pero se queda en el servidor. */
+ *  —la usan giroDe/tamanoDe/scoreUrgencia/completitudDe—, pero se queda en el servidor. */
 const COLUMNAS_LISTADO =
-  'id, empresa, ciudad, lat, lng, telefono, correo, contacto_nombre, vacante, estado, fuente, notas, scian, urgencia, unidades, duplicado_de, mensajes_generados_en, updated_at, created_at, sitio_verificado, num_unidades, similitud_icp_pct, necesidad_pct, vendedor_id, prospecto_toque(creado_en), prospecto_persona(confianza, origen)';
+  'id, empresa, ciudad, lat, lng, telefono, correo, contacto_nombre, vacante, estado, fuente, notas, scian, urgencia, unidades, duplicado_de, mensajes_generados_en, updated_at, created_at, sitio_verificado, num_unidades, similitud_icp_pct, necesidad_pct, vendedor_id, por_revisar, cita_por_confirmar, prospecto_toque(creado_en), prospecto_persona(confianza, origen)';
 
 /** El select del listado sobre los prospectos vivos (`duplicado_de is null`); `desde` solo decide el count. */
 function vivosDelListado(desde: number) {
@@ -398,11 +403,16 @@ const despuesDeCreadoId = (c: LlaveMapa): string =>
 // `traerTodoEnParalelo` vive ahora en pg.ts (lo comparten /admin/vendedores y /admin/crecimiento); se re-exporta para no mover a los llamadores.
 export { traerTodoEnParalelo };
 
-/** El filtro de duplicados del mapa: la marca la escribe el deduplicador
- *  dentro de `notas` (0139). Se resuelve aquí y no en SQL porque `notas` ya
- *  viaja hasta el servidor para calcular giro/tamaño/urgencia. */
-function esDuplicado(f: { notas: string | null; duplicado_de?: string | null }): boolean {
-  return Boolean(f.duplicado_de) || /DUPLICADO:/.test(f.notas ?? '');
+/** Una copia la decide SOLO la columna `duplicado_de`. Antes contaba también un texto dentro de `notas`, y `notas` la escribe quien
+ *  vende: bastaba teclearlo para sacar un prospecto de la vista del equipo (F113). La 1061 pasó las marcas viejas a la columna. */
+function esDuplicado(f: { duplicado_de?: string | null }): boolean {
+  return Boolean(f.duplicado_de);
+}
+
+/** Qué espera a una persona en esta fila (1061). La cita manda: tiene fecha. */
+function pendienteDe(f: Pick<FilaProspecto, 'por_revisar' | 'cita_por_confirmar'>): { pendiente?: PendienteProspecto } {
+  if (leerCitaPorConfirmar(f.cita_por_confirmar)) return { pendiente: 'cita' };
+  return f.por_revisar ? { pendiente: 'revisar' } : {};
 }
 
 function aProspecto(p: FilaProspecto): ProspectoMapa {
@@ -449,6 +459,7 @@ function aProspecto(p: FilaProspecto): ProspectoMapa {
     numUnidades: p.num_unidades,
     similitudIcpPct: p.similitud_icp_pct,
     necesidadPct: p.necesidad_pct,
+    ...pendienteDe(p),
   };
 }
 
@@ -457,48 +468,18 @@ function aProspecto(p: FilaProspecto): ProspectoMapa {
  *
  * Existe por una sola razón: el delta no puede ver una BAJA. Una fila borrada
  * (purga, deduplicación) no se "actualiza", desaparece, y un cliente que solo
- * pide cambios se quedaría con su fantasma para siempre. Dos `count` de
+ * pide cambios se quedaría con su fantasma para siempre. Un `count` de
  * cabecera (`head: true` — no viaja una sola fila) contra el conteo del
- * cliente bastan para detectarlo y pedir la carga completa.
+ * cliente basta para detectarlo y pedir la carga completa.
  *
- * Se cuenta en dos preguntas y no en una con `not.ilike`: `notas` es NULL en
- * miles de filas y `NULL not ilike '...'` es NULL, o sea que el filtro
- * negado se comería en silencio a todo prospecto sin notas. Restar los
- * duplicados —un filtro POSITIVO, que con NULL simplemente no aplica— no
- * tiene esa trampa.
+ * `duplicado_de is null` es la MISMA definición de «vivo» que las filas que se
+ * entregan: si divergieran, el cliente concluiría «se fue alguien» y pediría
+ * la carga completa en cada latido.
  */
 async function contarMapa(): Promise<number | null> {
-  const admin = supabaseAdmin();
-  const base = admin.from('prospecto').select('id', { count: 'exact', head: true });
-  if (typeof (base as { is?: unknown }).is === 'function') {
-    const vivas = await (base as typeof base & { is: (c: string, v: null) => typeof base }).is('duplicado_de', null);
-    if (vivas.error || typeof vivas.count !== 'number') return null;
-    return vivas.count;
-  }
-  // Compatibility for tiny test doubles and older PostgREST clients. The
-  // production path above always uses the indexed NULL predicate.
-  const [todo, dup] = await Promise.all([
-    admin.from('prospecto').select('id', { count: 'exact', head: true }),
-    admin.from('prospecto').select('id', { count: 'exact', head: true }).ilike('notas', '%DUPLICADO:%'),
-  ]);
-  if (todo.error || dup.error || typeof todo.count !== 'number' || typeof dup.count !== 'number') return null;
-  return todo.count - dup.count;
-}
-
-/**
- * El conteo del servidor con LA MISMA definición de «vivo» que las filas que entrega: sin duplicado_de Y sin la marca `DUPLICADO:` en notas.
- * `contarMapa` (head count) no ve la segunda mitad, y por eso decía 5 de más: el cliente comparaba 33,148 contra 33,153, concluía «se fue
- * alguien» y pedía la carga COMPLETA en cada latido (la factura de 33 MB cada 5 minutos que el delta vino a quitar). Si la lectura de las
- * marcas falla se queda el conteo bruto: sobra para el cliente, que pide la carga completa — el comportamiento seguro de antes.
- */
-async function contarVivosDelMapa(): Promise<number | null> {
-  const bruto = await contarMapa();
-  if (bruto === null) return null;
-  try {
-    return bruto - (await leerMarcadasDuplicado()).length;
-  } catch {
-    return bruto;
-  }
+  const { count, error } = await supabaseAdmin().from('prospecto')
+    .select('id', { count: 'exact', head: true }).is('duplicado_de', null);
+  return error || typeof count !== 'number' ? null : count;
 }
 
 /** A37-S22-05: cuánto se retrocede la marca del delta para no perder filas con commit tardío. */
@@ -616,7 +597,7 @@ export async function getDatosMapa(
     // En la carga completa el conteo del servidor ES la lista (y
     // `traerTodoEnParalelo` ya demostró que llegó entera): no se paga un
     // viaje extra para preguntar lo que se acaba de leer.
-    total: desde ? await contarVivosDelMapa() : vivas.length,
+    total: desde ? await contarMapa() : vivas.length,
   };
 }
 
@@ -632,8 +613,7 @@ export async function getDatosMapa(
 // SOLO para lo que se pinta, o por el latido del Cerebro cuando alguien lo necesita.
 //
 // UNA CIFRA, UNA LECTURA. El 10-nov el mismo número se leyó 33,148 en Ventas, 33,153 en el título del embudo y 33,676 en su fila «Nuevo»:
-// tres consultas con tres definiciones de «vivo». Aquí «vivo» es UNA sola: `duplicado_de is null` y sin la marca `DUPLICADO:` en
-// `notas` (la misma exclusión que el mapa siempre aplicó). El total, el embudo, las fuentes y las plazas salen de las MISMAS filas.
+// tres consultas con tres definiciones de «vivo». Aquí «vivo» es UNA sola: `duplicado_de is null`. El total, el embudo, las fuentes y las plazas salen de las MISMAS filas.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export interface FilaIndice {
@@ -660,7 +640,7 @@ interface FilaCruda {
   vendedor_id: string | null; created_at: string; telefono: string | null; contacto_nombre: string | null;
 }
 
-/** UNA sola entrada a la tabla para las tres lecturas ligeras de abajo (índice, marcas de duplicado y notas del tablero). */
+/** UNA sola entrada a la tabla para las lecturas ligeras de abajo (índice y notas del tablero). */
 const tablaProspecto = () => supabaseAdmin().from('prospecto');
 
 const COLUMNAS_INDICE = 'id, empresa, vacante, ciudad, estado, fuente, vendedor_id, created_at, telefono, contacto_nombre';
@@ -675,30 +655,13 @@ export function reiniciarIndiceProspectos(): void {
   memoIndice = null;
 }
 
-/** Los ids de los vivos (`duplicado_de is null`) que el deduplicador marcó SOLO en `notas`: unos cuantos, no miles. */
-async function leerMarcadasDuplicado(): Promise<string[]> {
-  const filas = await traerTodoEnParalelo<{ id: string; notas: string | null }>(
-    (d, h) => tablaProspecto().select('id, notas', conteo(d))
-      .is('duplicado_de', null).ilike('notas', '%DUPLICADO:%').order('id', { ascending: true }).range(d, h),
-    'prospecto (indice, marcas de duplicado)',
-  );
-  return filas.filter((f) => esDuplicado({ notas: f.notas })).map((f) => f.id);
-}
-
 async function leerIndice(): Promise<IndiceProspectos> {
-  // Las dos lecturas son livianas y salen en paralelo: el índice (≈100 bytes por fila, sin `notas`) y los pocos vivos que el
-  // deduplicador marcó SOLO en `notas` (0139). `notas` se lee únicamente de estos últimos.
-  const [crudas, marcadas] = await Promise.all([
-    traerTodoEnParalelo<FilaCruda>(
-      (d, h) => tablaProspecto().select(COLUMNAS_INDICE, conteo(d))
-        .is('duplicado_de', null).order('id', { ascending: true }).range(d, h),
-      'prospecto (indice)',
-    ),
-    leerMarcadasDuplicado(),
-  ]);
-  const duplicados = new Set(marcadas);
+  const crudas = await traerTodoEnParalelo<FilaCruda>(
+    (d, h) => tablaProspecto().select(COLUMNAS_INDICE, conteo(d))
+      .is('duplicado_de', null).order('id', { ascending: true }).range(d, h),
+    'prospecto (indice)',
+  );
   const filas = crudas
-    .filter((f) => !duplicados.has(f.id))
     .map((f): FilaIndice => ({
       id: f.id, empresa: f.empresa, vacante: f.vacante, ciudad: f.ciudad, estado: f.estado, fuente: f.fuente ?? 'censo',
       vendedorId: f.vendedor_id, createdAt: f.created_at, conTelefono: Boolean(f.telefono), conDecisor: Boolean(f.contacto_nombre),
@@ -894,7 +857,7 @@ export async function getDetalleProspecto(id: string): Promise<DetalleProspecto 
     .select(`id, empresa, ciudad, lat, lng, telefono, correo, contacto_nombre, vacante, estado,
       fuente, notas, scian, urgencia, unidades, mensaje_wa, mensaje_correo_asunto, mensaje_correo, mensajes_generados_en,
       sitio, sitio_verificado, num_unidades, historia, similitud_icp_pct, necesidad_pct,
-      viajes_mes_estimado, vendedor_id, duplicado_de, created_at, updated_at,
+      viajes_mes_estimado, vendedor_id, por_revisar, cita_por_confirmar, duplicado_de, created_at, updated_at,
       prospecto_toque(creado_en),
       prospecto_persona(id, nombre, puesto, correo, telefono, linkedin, origen, confianza, evidencia)`)
     .eq('id', id)
@@ -934,7 +897,7 @@ export async function getDetalleProspecto(id: string): Promise<DetalleProspecto 
     sitio: p.sitio, sitioVerificado: p.sitio_verificado,
     numUnidades: p.num_unidades, historia: p.historia,
     similitudIcpPct: p.similitud_icp_pct, necesidadPct: p.necesidad_pct,
-    viajesMesEstimado: p.viajes_mes_estimado, vendedorId: p.vendedor_id ?? null,
+    viajesMesEstimado: p.viajes_mes_estimado, vendedorId: p.vendedor_id ?? null, ...pendienteDe(p),
     fuenteCruda: p.fuente, creadoEn: p.created_at,
     personas: (p.prospecto_persona ?? []).map((x) => ({
       id: x.id, nombre: x.nombre, puesto: x.puesto, correo: x.correo, telefono: x.telefono,

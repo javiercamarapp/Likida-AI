@@ -13,6 +13,7 @@ import { zonaOCdmx } from '@/lib/likida/conductor/config';
 import { logger } from '@/lib/logger';
 import { rateLimit } from '@/lib/ratelimit';
 import { matrizDeArchivo } from '@/lib/likida/importacion/archivo';
+import { mensajeDeLibro } from '@/lib/archivos/libro_seguro';
 import { sufijoTenant, querystringCompleto } from '../sufijo';
 import { hrefRegistro, VistaViajes, type FiltroViajes, type FilaRegistroViaje } from './vista';
 import { pestanasViajes } from './marco-viajes';
@@ -132,8 +133,8 @@ export default async function PaginaViajes({
     try {
       // Lectura ACOTADA (filas, columnas y descompresión del zip) — la misma de los demás importadores (A37-S21-06).
       matriz = matrizDeArchivo(await archivo.arrayBuffer());
-    } catch {
-      return { error: t('viajes.a.ilegible') };
+    } catch (e) {
+      return { error: mensajeDeLibro(e, t('viajes.a.ilegible')) };
     }
 
     // La hora de las citas del archivo viene sin zona: se lee como hora de la flota (T-A5-05).

@@ -1,4 +1,5 @@
 import { hoyMx } from '@/lib/formato';
+import { celdaCsvSegura } from '@/lib/csv_seguro';
 
 // Export a ERP/Excel. CSV es universalmente importable (Excel lo abre directo,
 // y todo ERP acepta CSV). También expone JSON estructurado para conectores API.
@@ -58,9 +59,8 @@ export function fechaIsoMx(iso?: string | null): string {
  * chequeo mira el TIPO original de `v`, antes de convertirlo a string.
  */
 function csvCell(v: unknown): string {
-  const s = v == null ? '' : String(v);
-  const protegido = typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-  return /[",\n]/.test(protegido) ? `"${protegido.replace(/"/g, '""')}"` : protegido;
+  // La guarda común también entrecomilla el retorno de carro: suelto a media celda, Excel lo toma como fin de renglón.
+  return celdaCsvSegura(v);
 }
 
 export function toCsv<T extends object>(rows: T[], headers?: Array<keyof T>): string {

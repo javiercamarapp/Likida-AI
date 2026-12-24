@@ -89,3 +89,25 @@ describe('consultarCFDI — un presunto en el 69-B no es un definitivo', () => {
     expect(r.efosDesconocido).toBeFalsy();
   });
 });
+
+describe('F3/F154 · solo se le pregunta al SAT por datos con forma de CFDI', () => {
+  it.each([
+    ['UUID con más texto', { ...Q, id: `${Q.id}&tt=1` }],
+    ['UUID con marcas', { ...Q, id: `${Q.id}]]>` }],
+    ['RFC emisor con separador', { ...Q, re: 'PEM850101AAA&rr=X' }],
+    ['RFC receptor con marcas', { ...Q, rr: '<x/>' }],
+    ['total no finito', { ...Q, tt: Number.POSITIVE_INFINITY }],
+    ['total negativo', { ...Q, tt: -1 }],
+  ])('%s: no sale la consulta y queda sin verificar', async (_n, q) => {
+    expect(await consultarCFDI(q)).toMatchObject({ estado: 'pendiente', noVerificable: true });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('un RFC con & legítimo sí se consulta, escapado', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response(soap('Vigente', '200'), { status: 200 }));
+    expect((await consultarCFDI({ ...Q, re: 'A&B850101AB1' })).estado).toBe('vigente');
+    const cuerpo = String(vi.mocked(fetch).mock.calls[0][1]?.body);
+    expect(cuerpo).toContain('?re=A&amp;amp;B850101AB1&amp;rr=TRA850101AB1');
+    expect(cuerpo).not.toContain('CDATA');
+  });
+});
