@@ -40,4 +40,12 @@ describe('avisoTope15', () => {
   it('lleva el año: un acumulado sin ejercicio no significa nada', () => {
     expect(avisoTope15(ev(13_000, 100_000), 2026, true)).toContain('2026');
   });
+
+  it('ejercicio 2027: ningún aviso da por vigente la RFA 2026; en 2026 la cita queda limpia', () => {
+    const casos = [[ev(13_000, 100_000), true], [ev(40_000, 100_000), true], [ev(5_000, 0), true], [ev(5_000, 100_000), false], [ev(5_000, 100_000), undefined]] as const;
+    for (const [r, elegible] of casos) {
+      expect(avisoTope15(r, 2027, elegible)).toMatch(/VENCIDA el 2026-12-31/);
+      expect(avisoTope15(r, 2026, elegible)).not.toMatch(/VENCIDA/);
+    }
+  });
 });

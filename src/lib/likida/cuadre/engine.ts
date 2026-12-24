@@ -16,7 +16,7 @@ import { esRfcValido, rfcChecksumOk } from '../intake/cfdi';
 import { calcularCaducidad, type Plazo } from '../facturacion/caducidad';
 import { identificarComercio } from '../facturacion/identificar';
 import { NORMAS } from '../normas/indice';
-import { exigibleVencida } from '../normas/consulta';
+import { citaRfa29 } from '../normas/consulta';
 import { evidenciaMonedero, notaTicketMonedero, type LineaEccRef } from '../intake/evidencia_monedero';
 import type { Gasto, Diferencia, Liquidacion, EstatusLiquidacion, TipoDiferencia } from '@/types/likida';
 // `formato.ts` no importa NADA: el motor sigue siendo puro y sin I/O.
@@ -789,36 +789,8 @@ export function proporcionesDeducibles(
   return p;
 }
 
-/**
- * La cita de la RFA 2.9 **con la verdad de su vigencia**.
- *
- * A71-FIS-01: el motor imprimía «RFA 2026 regla 2.9» con el año CABLEADO en las
- * notas que lee el contralor y no consultaba nunca `exigibleVencida`, que existe
- * desde A39-S50-01 y que hasta ahora solo usaban el contador y el agente de
- * crecimiento. La ficha ya trae su fecha de muerte escrita
- * (`normas/rfa-2026-2.9.yaml` → `exigibleHasta: 2026-12-31`), así que el dato
- * para decir la verdad estaba en el índice, sin salir a buscarlo.
- *
- * La vigencia se mide contra el **EJERCICIO**, no contra el día del proceso:
- * liquidar en enero de 2027 un gasto del ejercicio 2026 cita la RFA 2026 con
- * razón, y marcarla de vencida ahí sería un falso aviso. Lo que no puede es
- * respaldar un ejercicio que arranca después de que la resolución dejó de regir.
- *
- * NO cambia la aritmética del 15%: el motor sigue midiendo igual. Lo que cambia
- * es que la nota deje de AFIRMAR como vigente un fundamento que el propio repo
- * tiene por muerto — fallar cerrado y decirlo.
- */
-function citaRfa29(input: Pick<CuadreInput, 'anioEjercicio' | 'hoy'>): string {
-  const CITA = 'RFA 2026 regla 2.9';
-  const hasta = NORMAS['rfa-2026-2.9']?.exigibleHasta ?? null;
-  const anio = input.anioEjercicio ?? input.hoy?.slice(0, 4);
-  if (!hasta || !anio) return CITA;
-  if (!exigibleVencida(hasta, `${anio}-01-01`)) return CITA;
-  return `${CITA} — VENCIDA el ${hasta}, ya no rige el ejercicio ${anio}; confírmalo con tu contador contra la RFA vigente`;
-}
-
 export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'creadaEn'> {
-  const CITA_RFA29 = citaRfa29(input);
+  const CITA_RFA29 = citaRfa29(input.anioEjercicio ?? input.hoy?.slice(0, 4));
   const umbral = input.umbralConfianza ?? 0.85;
   const diferencias: Diferencia[] = [];
 
