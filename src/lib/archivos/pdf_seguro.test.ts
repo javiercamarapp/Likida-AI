@@ -268,6 +268,7 @@ describe('el proceso lector contiene lo que la medición no ve', () => {
   it('el proceso lector no recibe las llaves del entorno', async () => {
     const carpeta = mkdtempSync(join(tmpdir(), 'lector-pdf-'));
     const ruta = join(carpeta, 'entorno.mjs');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- ruta fija de una muestra del repo
     writeFileSync(ruta, "process.on('message', (m) => { if (m.tipo === 'pedir') process.send({ tipo: 'respuesta', id: m.id, valor: Object.keys(process.env) }); });");
     vi.stubEnv('LLAVE_DE_PRUEBA', 'x');
     const lector = abrirProcesoPdf(pdf(flate(TEXTO)), LIMITES_PDF, { ruta });

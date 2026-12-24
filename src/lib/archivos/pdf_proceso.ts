@@ -113,7 +113,7 @@ export function abrirProcesoPdf(bytes: Uint8Array, limites: LimitesPdf, opciones
     // Murió sin avisar: si ya había arrancado fue el documento (el motor abortó); si no, el lector no está bien instalado.
     // El respiro deja llegar el último mensaje del canal, que trae la causa.
     hijo.on('exit', (codigo, senal) => { soltar(); setTimeout(() => caer(listo ? 'memoria' : 'no_disponible', { codigo, senal }), 50); });
-    hijo.send({ tipo: 'abrir', bytes: Buffer.from(bytes), limites, recursos }, () => {}); // si el canal ya cayó, lo cuenta `exit`
+    hijo.send({ tipo: 'abrir', bytes: new Uint8Array(bytes), limites, recursos }, () => {}); // si el canal ya cayó, lo cuenta `exit`
     hijo.unref();
     hijo.channel?.unref();
   };
