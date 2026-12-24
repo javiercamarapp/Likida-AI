@@ -157,10 +157,12 @@ describe('un rechazo REINTENTABLE de Meta YA está en wa_outbox: el sello se con
   it('un envío bueno reinicia la racha: no se para por rechazos sueltos', async () => {
     viajes = Array.from({ length: 12 }, (_, i) => viaje(i));
     let n = 0;
-    sendText.mockImplementation(async () => (++n % 3 === 0 ? 'wamid.OK' : null));
-    sendTemplate.mockResolvedValue({ ok: false, error: 'rate limit', codigo: 130429 });
+    // Sin dato de la ventana, el aviso sale por plantilla (1042): el envío bueno llega por ahí.
+    sendText.mockResolvedValue(null);
+    sendTemplate.mockImplementation(async () => (++n % 3 === 0 ? { ok: true, id: 'wamid.OK' } : { ok: false, error: 'rate limit', codigo: 130429 }));
     const r = await escalarViajesSinAceptar({ ahora: AHORA });
 
+    expect(r.rechazosReintentables).toBeGreaterThan(TOPE_RECHAZOS_META); // muchos, pero salteados
     expect(r.cortadosPorReloj).toBe(0);          // nunca llegó a 5 seguidos
     expect(alertarOperador).not.toHaveBeenCalled();
   });
