@@ -155,6 +155,7 @@ export const RUTA_DE_DIFERENCIA: Record<TipoDiferencia, RutaDeAviso> = {
   // acuse «decisión pendiente» del encargado. Va al panel; el dueño recibe UN
   // aviso por flota (`aviso_perfil_tarjetas.ts`) con la instrucción.
   tarjeta_sin_declarar: 'panel',
+  litros_no_coinciden: 'panel',        // se confirma en el detalle de la liquidación, con las dos cifras a la vista
   fecha_sospechosa: 'decision',        // un ticket de otro viaje cobrado aquí es dinero mal asignado
   gasto_otro_ejercicio: 'decision',    // no deducible en este ejercicio; solo el jefe decide qué hacer con el papel
   iva_mes_del_pago: 'panel',           // información contable de periodo — la asienta el contador, no la decide el jefe en WhatsApp
@@ -167,6 +168,7 @@ export const RUTA_DE_DIFERENCIA: Record<TipoDiferencia, RutaDeAviso> = {
   factura_por_vencer: 'panel',
   folio_verificar: 'panel',
   cfdi_pendiente: 'panel',
+  cfdi_por_confirmar: 'panel',
   cfdi_efos_indeterminado: 'panel',
   permiso_cre_no_verificable: 'panel',
   ocr_baja_confianza: 'panel',         // bandeja de revisión, no decisión de negocio

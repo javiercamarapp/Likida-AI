@@ -38,8 +38,10 @@ let rpcConversacionRespuestas: RespuestaRpc[];
 let rpcCodigoRespuestas: RespuestaRpc[];
 let rpcConversacionDefault: RespuestaRpc;
 let rpcCodigoDefault: RespuestaRpc;
+let rpcSitioRespuesta: { data: unknown; error: { message: string } | null } = { data: { borradas: 0, parcial: false }, error: null };
 const rpc = vi.fn(async (nombre?: unknown) => {
   if (nombre === 'mantener_producto_evento') return rpcProductoRespuesta;
+  if (nombre === 'purgar_sitio_evento') return rpcSitioRespuesta;
   if (nombre === 'mantener_mcp_oauth') return rpcMcpOauthRespuesta;
   if (nombre === 'mantener_llm_presupuesto') return rpcLlmPresupuestoRespuesta;
   if (nombre === 'purgar_vinculacion_portal') return { data: 0, error: null };
@@ -264,6 +266,19 @@ describe('la corrida', () => {
     rpcRespuesta = { data: { waPurgados: 12, parcial: false }, error: null };
     await GET(peticion('Bearer secreto-de-prueba'));
     expect(llamadasMantenimiento()).toBe(1);
+  });
+
+  it('F104: purga las vistas del sitio; si falla, la corrida lo dice en vez de quedar «ok»', async () => {
+    const bien = await (await GET(peticion('Bearer secreto-de-prueba'))).json();
+    expect(rpc).toHaveBeenCalledWith('purgar_sitio_evento', expect.objectContaining({ p_dias: 92, p_vence: expect.any(String) }));
+    expect(bien.sitioEvento).toMatchObject({ borradas: 0 });
+
+    rpcSitioRespuesta = { data: null, error: { message: 'caída' } };
+    try {
+      const mal = await (await GET(peticion('Bearer secreto-de-prueba'))).json();
+      expect(mal.estado).toBe('parcial');
+      expect(mal.purgasConFallo).toContain('sitio_evento: purga fallida');
+    } finally { rpcSitioRespuesta = { data: { borradas: 0, parcial: false }, error: null }; }
   });
 
   it('drena cada purga 0104 en RPCs separadas hasta `agotado`, sumando la cardinalidad', async () => {

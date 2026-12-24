@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { appUrl } from '@/lib/env';
 
-// AUDITORÍA 24, BE-6 (b): las salidas 503/401 de este callback eran MUDAS.
+// Una petición sin firma verificada NO escribe el latido del cron: solo deja log.
 const registrarLatido = vi.fn(async (..._a: unknown[]) => {});
 vi.mock('@/lib/admin/salud', () => ({ registrarLatido: (...a: unknown[]) => registrarLatido(...a) }));
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
@@ -37,7 +37,7 @@ describe('el presupuesto de la cola de facturación', () => {
   });
 });
 
-describe('BE-6 (b) — el callback LATE en sus salidas de puerta', () => {
+describe('el callback NO escribe el latido en sus salidas de puerta', () => {
   const pedir = () => POST(new Request('https://app.likida.ai/api/cron/facturar/cola', {
     method: 'POST', headers: { 'upstash-signature': 'x' }, body: JSON.stringify({ lote: [{ id: 'g-1' }], quedaron: 0 }),
   }) as never);
@@ -58,11 +58,12 @@ describe('BE-6 (b) — el callback LATE en sus salidas de puerta', () => {
     expect(verifyArgs[0]).toMatchObject({ url: `${appUrl()}/api/cron/facturar/cola` });
   });
 
-  it('sin una signing key: 503 Y latido `fallo` — antes el cron latía `ok` por encolar y esto callaba', async () => {
+  it('sin una signing key: 503, log de error y el latido del cron intacto', async () => {
     delete process.env.QSTASH_CURRENT_SIGNING_KEY;
     const res = await pedir();
     expect(res.status).toBe(503);
-    expect(registrarLatido).toHaveBeenCalledWith('facturar', 'fallo', expect.objectContaining({ codigo: 'qstash_config_ausente', current: false }));
+    expect(logger.error).toHaveBeenCalledWith('qstash.cola.sin_config', expect.objectContaining({ current: false }));
+    expect(registrarLatido).not.toHaveBeenCalled();
     expect(procesarLoteEnCola).not.toHaveBeenCalled();
   });
 
@@ -86,11 +87,12 @@ describe('BE-6 (b) — el callback LATE en sus salidas de puerta', () => {
     expect(procesarLoteEnCola).not.toHaveBeenCalled();
   });
 
-  it('firma inválida (llave rotada en QStash y no en Vercel): 401 Y latido `fallo`', async () => {
+  it('firma inválida: 401, log y el latido del cron intacto (la llave rotada la detecta el cron por `cola_sin_procesar`)', async () => {
     firmaValida = false;
     const res = await pedir();
     expect(res.status).toBe(401);
-    expect(registrarLatido).toHaveBeenCalledWith('facturar', 'fallo', { codigo: 'qstash_firma_invalida' });
+    expect(logger.warn).toHaveBeenCalledWith('qstash.cola.firma_invalida', {});
+    expect(registrarLatido).not.toHaveBeenCalled();
     expect(procesarLoteEnCola).not.toHaveBeenCalled();
   });
 

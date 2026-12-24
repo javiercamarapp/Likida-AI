@@ -205,6 +205,7 @@ describe('PDF0346: pareja inmutable y publicación condicionada', () => {
 });
 
 describe('A2: el recálculo de un ajuste no aplica retroactivamente la regla de tarjeta ajena', () => {
+  const FIRMADAS = [{ tipo: 'cfdi_pendiente', gastoId: 'g' }];
   const CUADRE_A2 = {
     viajeId: U(9), totalComprobado: 8000, totalAnticipo: 9000, diferencia: 1000, estatus: 'cuadrada' as const,
     diferencias: [], gastos: [], totalDeducible: 0, totalNoDeducible: 0, totalPorConfirmar: 0,
@@ -213,8 +214,8 @@ describe('A2: el recálculo de un ajuste no aplica retroactivamente la regla de 
   it('recalcularParaAjuste le pasa al motor la fecha de cierre de la liquidación', async () => {
     getGastos.mockResolvedValueOnce([gasto({ cfdiUuid: undefined, xmlVerificado: false })]);
     cuadrarDesdeDB.mockResolvedValueOnce(CUADRE_A2);
-    await recalcularParaAjuste('t1', U(9), [{ gastoId: U(3), montoNuevo: 8000 }], '2026-09-20T12:00:00Z');
-    expect(cuadrarDesdeDB.mock.calls[0][3]).toEqual({ cerradaEn: '2026-09-20T12:00:00Z' });
+    await recalcularParaAjuste('t1', U(9), [{ gastoId: U(3), montoNuevo: 8000 }], '2026-09-20T12:00:00Z', FIRMADAS);
+    expect(cuadrarDesdeDB.mock.calls[0][3]).toEqual({ cerradaEn: '2026-09-20T12:00:00Z', diferenciasFirmadas: FIRMADAS });
   });
 
   it('reintentarPdfAjustado reconstruye con el created_at de la fila (no como cierre nuevo)', async () => {
@@ -222,9 +223,9 @@ describe('A2: el recálculo de un ajuste no aplica retroactivamente la regla de 
     getOperador.mockResolvedValue({ id: U(5), nombre: 'Sintético', telefono: '000' });
     getDatosFiscales.mockResolvedValue(null);
     generarLiquidacionPDF.mockResolvedValue(new Uint8Array([8]));
-    fila = { id: U(1), viaje_id: U(9), created_at: '2026-09-20T12:00:00Z', pdf_url: null, pdf_versionada: true, revision: 'ajustada', revisada_en: '2026-09-21T00:00:00Z', revisada_por_email: 'synthetic@test' };
+    fila = { id: U(1), viaje_id: U(9), created_at: '2026-09-20T12:00:00Z', diferencias: FIRMADAS, pdf_url: null, pdf_versionada: true, revision: 'ajustada', revisada_en: '2026-09-21T00:00:00Z', revisada_por_email: 'synthetic@test' };
     cuadrarDesdeDB.mockResolvedValueOnce(CUADRE_A2);
     await reintentarPdfAjustado('t1', U(1));
-    expect(cuadrarDesdeDB.mock.calls[0][3]).toEqual({ cerradaEn: '2026-09-20T12:00:00Z' });
+    expect(cuadrarDesdeDB.mock.calls[0][3]).toEqual({ cerradaEn: '2026-09-20T12:00:00Z', diferenciasFirmadas: FIRMADAS });
   });
 });

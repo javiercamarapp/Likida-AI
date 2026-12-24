@@ -1,5 +1,6 @@
 import { logger } from '@/lib/logger';
 import { normalizarTelefonoWa } from '../wa_ventana';
+import { variantesRemitente } from '../telefono_variantes';
 import { esTelefonoDemo } from '@/lib/meta/telefono_demo';
 import { telefonosJefe, resolverCuentaOficina } from '../contactos';
 import type { HitoFila } from './tipos';
@@ -126,9 +127,10 @@ export async function destinatariosEscalacion(tenantId: string, terminalId: stri
 
 /** ¿Este teléfono puede acusar escalaciones de esta flota? (contacto de tráfico, o cuenta de oficina de ESA flota). */
 export async function puedeAcusar(tenantId: string, telefono: string): Promise<boolean> {
-  const t = normalizarTelefonoWa(telefono);
+  // `variantesRemitente`: un remitente extranjero de diez dígitos no es el contacto mexicano capturado sin lada.
+  const formas = new Set(variantesRemitente(telefono));
   const contactos = await cargarContactosTrafico(tenantId);
-  if (contactos.some((c) => normalizarTelefonoWa(c.telefono) === t)) return true;
+  if (contactos.some((c) => formas.has(normalizarTelefonoWa(c.telefono)))) return true;
   const cuenta = await resolverCuentaOficina(telefono).catch((e) => {
     logger.error('conductor.acuse_cuenta_no_resuelta', { err: e instanceof Error ? e.message : String(e) });
     return null;

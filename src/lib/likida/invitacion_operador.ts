@@ -71,6 +71,10 @@ export const ERROR_WHATSAPP_NO_CONECTADO =
 
 type FilaOperador = { id: string; nombre: string; telefono: string };
 
+/** A quién se puede invitar: tiene un número vigente, o uno por confirmar que su titular no ha rechazado (1049). La invitación es justo lo
+ *  que lo lleva a escribir y confirmar. */
+const CON_NUMERO = `telefono.not.like."${LIKE_SIN_TELEFONO}",and(telefono_pendiente.not.is.null,telefono_rechazado_en.is.null)`;
+
 /** Corre `tarea` sobre cada elemento con un máximo de `n` a la vez. */
 async function conConcurrencia<T>(items: readonly T[], n: number, tarea: (x: T) => Promise<void>): Promise<void> {
   let i = 0;
@@ -100,7 +104,7 @@ export async function contarPendientes(tenantId: string, alcance: AlcancePatio):
   let q = supabaseAdmin().from('operador').select('id', { count: 'exact', head: true })
     .eq('tenant_id', tenantId).eq('activo', true)
     .is('invitacion_enviada_en', null).is('invitacion_fallo_en', null)
-    .not('telefono', 'like', LIKE_SIN_TELEFONO);
+    .or(CON_NUMERO);
   if (alcance.tipo === 'patio') q = q.eq('terminal_id', alcance.terminalId);
   const { count, error } = await acotada(q, 'contarPendientesInvitacion');
   if (error) throw new Error(`contarPendientes: ${error.message}`);
@@ -136,7 +140,7 @@ async function reclamar(
   // `in(ids)` acotado: un UPDATE sin LIMIT sobre «todos los pendientes» le
   // reclamaría a este envío 800 filas de las que solo manda 40.
   let sel = admin.from('operador').select('id').eq('tenant_id', tenantId).eq('activo', true)
-    .not('telefono', 'like', LIKE_SIN_TELEFONO)
+    .or(CON_NUMERO)
     .or(`invitacion_enviada_en.is.null,and(invitacion_via.eq.reclamada,invitacion_enviada_en.lt.${huerfano})`);
   if (alcance.tipo === 'patio') sel = sel.eq('terminal_id', alcance.terminalId);
   if (modo.tipo === 'pendientes') sel = sel.is('invitacion_fallo_en', null).order('created_at').order('id').limit(LIMITE_POR_LLAMADA);
@@ -154,10 +158,14 @@ async function reclamar(
     .eq('tenant_id', tenantId).eq('activo', true).in('id', ids)
     .or(`invitacion_enviada_en.is.null,and(invitacion_via.eq.reclamada,invitacion_enviada_en.lt.${huerfano})`);
   if (alcance.tipo === 'patio') upd = upd.eq('terminal_id', alcance.terminalId);
-  const { data, error } = await acotada(upd.select('id, nombre, telefono'), 'invitarOperadores.reclamar');
+  const { data, error } = await acotada(upd.select('id, nombre, telefono, telefono_pendiente, telefono_rechazado_en'), 'invitarOperadores.reclamar');
   if (error) throw new Error(`invitarOperadores: no se pudo reclamar — ${error.message}`);
-  return ((data ?? []) as Array<{ id: unknown; nombre: unknown; telefono: unknown }>)
-    .map((f) => ({ id: String(f.id), nombre: String(f.nombre ?? ''), telefono: String(f.telefono ?? '') }));
+  return ((data ?? []) as Array<{ id: unknown; nombre: unknown; telefono: unknown; telefono_pendiente?: unknown; telefono_rechazado_en?: unknown }>)
+    .map((f) => ({
+      id: String(f.id), nombre: String(f.nombre ?? ''),
+      // Con un cambio de número en espera, a quien hay que invitar a escribir es al número nuevo.
+      telefono: String((f.telefono_pendiente && !f.telefono_rechazado_en ? f.telefono_pendiente : f.telefono) ?? ''),
+    }));
 }
 
 /** Intentos de afinar la constancia: el mensaje YA salió, así que un parpadeo de red no debe dejarla sin afinar. */

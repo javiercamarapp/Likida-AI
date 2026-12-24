@@ -19,6 +19,7 @@ export const admin_resto: Record<keyof typeof admin_restoEs, string> = {
   'verbo.apr_rechazar_pieza': 'reject the piece',
   'verbo.apr_aprobar_pieza': 'approve the piece',
   'verbo.apr_enviar_pieza': 'send the piece',
+  'verbo.apr_decidir_respuesta': 'handle that reply',
   'verbo.apr_liberar_envio': 'release the ambiguous send',
   'verbo.apr_contar_vencidas': 'count the expired pieces',
   'verbo.apr_archivar_vencidas': 'archive the expired pieces',

@@ -239,4 +239,22 @@ describe('P6 — las tareas del asistente y las excepciones del Conductor son no
   it('el sufijo de tenant (superadmin viendo como flota) se pega al link', () => {
     expect(calcularAlertasFlota({ ...NADA, tareasAsistente: 1 }, '?tenant=t-9')[0].href).toBe('/dashboard/viajes-en-vivo?tenant=t-9');
   });
+
+  it('facturas que el SAT canceló o no confirma: con los folios de los viajes, y lleva a la lista de viajes', () => {
+    const [a] = calcularAlertasFlota({ ...NADA, cfdiPorAtender: { n: 2, viajes: ['V-1', 'V-7'] } });
+    expect(a).toMatchObject({ tipo: 'atencion', href: '/dashboard/viajes' });
+    expect(a.texto).toContain('V-1, V-7');
+    expect(calcularAlertasFlota({ ...NADA, cfdiPorAtender: { n: 0, viajes: [] } })).toEqual([]);
+    expect(calcularAlertasFlota({ ...NADA, cfdiPorAtender: null })[0].id).toContain('ilegibles');
+  });
+});
+
+describe('archivos de peajes por revisar', () => {
+  it('se avisa mientras haya uno, lleva a Peajes, y no poder contarlos no se calla', () => {
+    const [a] = calcularAlertasFlota({ ...NADA, peajesPorRevisar: 1 });
+    expect(a).toMatchObject({ id: 'peajes-archivo:1', tipo: 'atencion', href: expect.stringContaining('/dashboard/agentes/peajes') });
+    expect(calcularAlertasFlota({ ...NADA, peajesPorRevisar: 0 })).toEqual([]);
+    expect(calcularAlertasFlota({ ...NADA, peajesPorRevisar: null })[0].id).toContain('ilegibles');
+    expect(calcularAlertasFlota({ ...NADA, peajesPorRevisar: 2 }, '', () => false)).toEqual([]);
+  });
 });

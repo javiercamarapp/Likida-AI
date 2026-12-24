@@ -92,8 +92,11 @@ vi.mock('@/lib/supabase/server', () => ({
     },
   }),
 }));
+let clientesMcp: unknown[] | Error = [];
+const revocarMcp = vi.fn(async (_t: string, _u: string) => true);
+vi.mock('@/lib/auth/revocacion', () => ({ revocarConexionesMcp: (t: string, u: string) => revocarMcp(t, u) }));
 vi.mock('@/lib/mcp/sesiones', () => ({
-  listarMisClientesMcp: async () => [],
+  listarMisClientesMcp: async () => { if (clientesMcp instanceof Error) throw clientesMcp; return clientesMcp; },
   revocarSesionesMcp: async () => {},
 }));
 vi.mock('../../admin/mi-perfil/avatar-uploader', () => ({ default: () => null }));
@@ -154,6 +157,9 @@ beforeEach(() => {
   redirectMock.mockClear();
   signOutResultado = { error: null };
   signOut.mockClear();
+  clientesMcp = [];
+  revocarMcp.mockReset();
+  revocarMcp.mockResolvedValue(true);
   mfaEstado = { inscrito: false, factorId: null, sinVerificar: [] };
   limiteMfaPermite = true;
   rateLimitMock.mockClear();
@@ -182,6 +188,20 @@ describe('cerrarTodasMisSesiones', () => {
     await expect(accion(new FormData())).rejects.toThrow('NEXT_REDIRECT');
     expect(signOut).toHaveBeenCalledWith({ scope: 'global' });
     expect(redirectMock).toHaveBeenCalledWith('/login');
+  });
+
+  it('F10: también corta las conexiones MCP; si no se confirma, cierra las OTRAS sesiones y lo dice en vez de mandar a /login', async () => {
+    let arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
+    await expect(hallarAction(arbol, 'Cerrar todas mis sesiones')!(new FormData())).rejects.toThrow('NEXT_REDIRECT');
+    expect(revocarMcp).toHaveBeenCalledTimes(1);
+    expect(signOut).toHaveBeenLastCalledWith({ scope: 'global' });
+
+    revocarMcp.mockResolvedValue(false);
+    redirectMock.mockClear();
+    arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
+    await expect(hallarAction(arbol, 'Cerrar todas mis sesiones')!(new FormData())).rejects.toThrow('NEXT_REDIRECT');
+    expect(signOut).toHaveBeenLastCalledWith({ scope: 'others' });
+    expect(redirectMock.mock.calls[0]?.[0]).toContain('error=sesiones_mcp');
   });
 
   it('si Auth no confirma el cierre, se DICE (error=sesiones) y NO manda a /login', async () => {
@@ -533,6 +553,13 @@ describe('Fase 4d — Mi perfil sin clientes MCP para el cliente', () => {
   it('el dueño ve perfil, segundo factor y sesiones, sin la sección MCP', async () => {
     const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
     expect(ids(arbol)).toEqual(['perfil', 'mfa', 'sesiones']);
+  });
+  it('F10: con una conexión viva, o si no se pudo saber, el dueño sí ve la sección', async () => {
+    for (const estado of [[{ clienteId: 'c1', nombre: 'Cliente', conectadoEn: null, ultimoUso: null }], new Error('base caída')]) {
+      clientesMcp = estado;
+      const arbol = await MiPerfilFlota({ searchParams: Promise.resolve({}) }) as ReactElement;
+      expect(ids(arbol)).toContain('mcp');
+    }
   });
   it('el superadmin la conserva', async () => {
     sesion = { userId: 'u-sa', tenantId: 't-demo', rol: 'superadmin', nombre: 'SA', avatarUrl: null };

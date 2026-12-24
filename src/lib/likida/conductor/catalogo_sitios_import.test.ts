@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   analizarCatalogo, codigoDerivado, cupoValido, enLotes, leerCatalogo, motivosCoordenadas, normalizarNombre,
-  CUPO_DEFECTO, CUPO_MAX, CUPO_MIN, TERMINAL_EXTRANJERO, TERMINAL_SIN_ASIGNAR, type FilaCatalogo,
+  CatalogoInabarcable, MAX_FILAS_CATALOGO, CUPO_DEFECTO, CUPO_MAX, CUPO_MIN, TERMINAL_EXTRANJERO, TERMINAL_SIN_ASIGNAR, type FilaCatalogo,
 } from './catalogo_sitios_import';
 
 // Todo sintético: nombres «Sitio NNNNN» y coordenadas de una rejilla inventada dentro de la caja de México.
@@ -311,4 +311,30 @@ describe('A37-S34-01: nombres repetidos con ids distintos no rompen la importaci
     expect(a.listas.map((l) => l.nombre)).toEqual(['A', 'B']);
     expect(a.resumen.nombresDesambiguados).toBe(0);
   });
+});
+
+describe('archivos amontonados o enormes', () => {
+  it('miles de filas en el mismo punto dan UN grupo, sin guardar cada pareja', () => {
+    const n = 20_000;
+    const a = analizarCatalogo(Array.from({ length: n }, (_, i) => fila(i + 2, { lat: 20.5, lng: -100.5 })));
+    expect(a.duplicados).toHaveLength(1);
+    expect(a.duplicados[0]!.lineas).toHaveLength(n);
+    expect(a.duplicados[0]!.motivos).toEqual(['cerca_100m']);
+  }, 20_000);
+
+  it('dos amontonamientos separados por poco más de 100 m se cortan con un mensaje, no con minutos de cálculo', () => {
+    const filas = Array.from({ length: 12_000 }, (_, i) => fila(i + 2, { lat: (i % 2 ? 20.0002 : 20.0012) + i * 1e-10, lng: -100.5 }));
+    expect(() => analizarCatalogo(filas)).toThrow(CatalogoInabarcable);
+  }, 20_000);
+
+  it('más filas que el tope se rechaza completo, en CSV y en JSON', () => {
+    const csv = `nombre\n${'a\n'.repeat(MAX_FILAS_CATALOGO + 1)}`;
+    const json = `[${'{"nombre":"a"},'.repeat(MAX_FILAS_CATALOGO)}{"nombre":"a"}]`;
+    for (const t of [csv, json]) {
+      const r = leerCatalogo(t);
+      expect(r.filas).toEqual([]);
+      expect(r.errores).toEqual([{ linea: 0, mensaje: expect.stringMatching(/Divídelo/) }]);
+    }
+    expect(leerCatalogo(`nombre\n${'a\n'.repeat(MAX_FILAS_CATALOGO)}`).filas).toHaveLength(MAX_FILAS_CATALOGO);
+  }, 20_000);
 });

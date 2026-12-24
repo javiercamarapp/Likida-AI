@@ -14,6 +14,12 @@ const getGastos = vi.fn();
 const downloadMediaAsText = vi.fn();
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
 
+// El SAT contesta lo que cada prueba necesite; por omisión, que el CFDI está vigente.
+const comprobarCfdi = vi.fn(async (_c: unknown, origen: string) => ({ origen, confianza: 2, estadoSat: 'vigente', efos: false, efosRevisar: false }) as Record<string, unknown>);
+vi.mock('@/lib/likida/intake/procedencia_cfdi', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  comprobarCfdi: (...a: unknown[]) => comprobarCfdi(...(a as [unknown, string])),
+}));
 vi.mock('@/lib/agents/run', () => ({ runAgent: (...a: unknown[]) => runAgent(...a) }));
 vi.mock('@/lib/likida/conv', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -35,6 +41,7 @@ vi.mock('@/lib/likida/repo', () => ({
   resolverHuerfanos: vi.fn(), marcarHuerfanosOfrecidos: vi.fn(),
   addGasto: vi.fn(), getGastos: (...a: unknown[]) => getGastos(...a),
   updateGastoCfdiXml: (...a: unknown[]) => updateGastoCfdiXml(...a),
+  leerXmlGuardado: vi.fn(async () => null),
   saveCfdiXmlRaw: vi.fn(), gastoExistePorHash: vi.fn(async () => false),
   enriquecerGastoConCodigo: vi.fn(), guardarCodigoPendiente: vi.fn(),
   getCodigosPendientes: vi.fn(async () => []), reclamarCodigoPendiente: vi.fn(),

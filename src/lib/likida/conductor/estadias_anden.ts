@@ -1,3 +1,4 @@
+import { celdaCsvSegura } from '@/lib/csv_seguro';
 import { calcularDetencion, resolverPolitica, type Detencion, type OrigenPolitica, type PoliticaDetencion } from '../estadias/motor';
 import { estaResuelto, type HitoFila, type Lugar, type TipoHito } from './tipos';
 import type { ResultadoValidacion } from './validacion';
@@ -245,11 +246,7 @@ export function horaExactaMx(iso: string | null, zonaHoraria: string = TZ_MX): s
 
 /** Neutraliza la inyección de fórmulas de hoja de cálculo (=, +, -, @, tab, CR al inicio) y escapa para CSV. */
 export function celdaCsv(v: string | number | null): string {
-  if (v === null || v === undefined) return '';
-  let t = String(v);
-  // Solo el TEXTO puede ser una fórmula: un número (incluso negativo) es un número.
-  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = `'${t}`;
-  return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  return celdaCsvSegura(v);
 }
 
 const VALIDACION_TEXTO: Record<ResultadoValidacion, string> = { validado: 'validada', sin_coincidencia: 'sin coincidencia', sin_dato: 'sin dato' };

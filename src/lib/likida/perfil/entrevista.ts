@@ -75,6 +75,12 @@ function strip(s: string): string {
   return s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
 }
 
+/** Como `strip`, con cada corrida de espacios reducida a UNO: así ningún patrón de abajo necesita dos `\s*` seguidos, que ante una
+ *  corrida larga prueban todas las formas de repartirla (el texto puede traer un documento de 16 mil caracteres). */
+function stripCompacto(s: string): string {
+  return strip(s).replace(/\s+/g, ' ');
+}
+
 export const CATALOGO: PreguntaEntrevista[] = [
   {
     id: 'ingresosMenoresA300M',
@@ -586,11 +592,11 @@ function parseConector(t: string, categoria: 'Rastreo GPS' | 'ERP y contabilidad
 }
 
 function parseVentana(t: string): DatosOnboarding['cobranzaVentana'] | undefined {
-  const s = strip(t);
+  const s = stripCompacto(t);
   if (s === '9-18-lv') return { horaInicio: 9, horaFin: 18, diasSemana: [1, 2, 3, 4, 5] };
   if (s === '9-18-ls') return { horaInicio: 9, horaFin: 18, diasSemana: [1, 2, 3, 4, 5, 6] };
   if (s === '8-20-ls') return { horaInicio: 8, horaFin: 20, diasSemana: [1, 2, 3, 4, 5, 6] };
-  const hm = s.match(/\b(\d{1,2})\s*(?::00)?\s*(?:a|hasta|-|–)\s*(\d{1,2})\b/);
+  const hm = s.match(/\b(\d{1,2}) ?(?::00)? ?(?:a|hasta|-|–) ?(\d{1,2})\b/);
   if (!hm) return undefined;
   const horaInicio = Number(hm[1]);
   const horaFin = Number(hm[2]);
@@ -628,7 +634,7 @@ function parseRegimenSat(t: string): string | undefined {
 }
 
 function parseEmail(t: string): string | undefined {
-  const m = t.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  const m = t.match(/[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]+\.[A-Z]{2,}/i);
   return m ? m[0].toLowerCase() : undefined;
 }
 
@@ -671,12 +677,12 @@ export function montoDeTope(crudo: string): number | undefined {
 }
 
 function parseTopes(t: string): DatosOnboarding['topesPolitica'] | undefined {
-  const s = strip(t);
+  const s = stripCompacto(t);
   if (s === 'topes-demo') return { diesel: 4000, caseta: 1500, alimentacion: 800, hospedaje: 2500 };
   const num = (k: string): number | undefined => {
     // A39-S53-03: se toma el número COMPLETO (con sus separadores) y luego se interpreta; antes el lookahead hacía retroceder
     // la regex y «4000.00» se leía como 400. Lo que no cierra con una forma conocida NO se adivina (undefined).
-    const m = s.match(new RegExp(`${k}\\s*:?\\s*\\$?\\s*(\\d[\\d.,]*\\d|\\d)`));
+    const m = s.match(new RegExp(`${k} ?:? ?\\$? ?(\\d[\\d.,]*\\d|\\d)`));
     return m ? montoDeTope(m[1]) : undefined;
   };
   const diesel = num('diesel');
@@ -689,9 +695,11 @@ function parseTopes(t: string): DatosOnboarding['topesPolitica'] | undefined {
 
 function parseOperadores(t: string): Array<{ nombre: string; telefono: string }> | undefined {
   const out: Array<{ nombre: string; telefono: string }> = [];
-  const re = /([A-Za-zÁÉÍÓÚÜÑáéíóúüñ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ .'-]{1,40}?)\s+(?:\+?52)?[\s-]*(\d{10})\b/g;
+  // Cada corrida de espacios queda en un solo carácter (el salto de línea y el tabulador se conservan: separan un nombre del siguiente).
+  const compacto = t.replace(/\s+/g, (e) => (e.includes('\n') ? '\n' : /^ +$/.test(e) ? ' ' : '\t'));
+  const re = /([A-Za-zÁÉÍÓÚÜÑáéíóúüñ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ .'-]{1,40}?)\s(?:\+?52)?[\s-]{0,5}(\d{10})\b/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(t)) !== null) {
+  while ((m = re.exec(compacto)) !== null) {
     out.push({ nombre: m[1].trim(), telefono: m[2] });
   }
   return out.length > 0 ? out : undefined;
@@ -732,9 +740,16 @@ function parsePoliza(t: string): DatosOnboarding['poliza'] | undefined {
   return { aseguradora: aseguradora.slice(0, 80), numero: num?.[1], telefono800: tel?.[0]?.replace(/\s+/g, '') };
 }
 
+/** «el encargado y luego yo»: las tres partes en ese orden, buscadas una tras otra (con `.*` repetido el costo crecía al cubo). */
+function encargadoLuegoDueno(s: string): boolean {
+  const encargado = s.indexOf('encargado');
+  const luego = encargado < 0 ? -1 : s.indexOf('luego', encargado);
+  return luego >= 0 && ['dueno', 'yo', 'admin'].some((quien) => s.indexOf(quien, luego + 5) >= 0);
+}
+
 function parseOrden(t: string): RolAviso[] | undefined {
   const s = strip(t);
-  if (s === 'encargado_dueno' || /encargado.*luego.*(dueno|yo|admin)/.test(s) || s === 'el encargado primero') {
+  if (s === 'encargado_dueno' || encargadoLuegoDueno(s) || s === 'el encargado primero') {
     return ['encargado', 'flota_admin'];
   }
   if (s === 'dueno_encargado' || /yo primero|dueno primero|a mi primero/.test(s)) {

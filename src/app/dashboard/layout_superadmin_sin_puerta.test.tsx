@@ -37,10 +37,12 @@ vi.mock('@/lib/auth/superadmin-mfa', () => ({ veredictoMfaDeSesion: (s: { rol: s
 
 // Las lecturas al service-role: cuenta cada `from('tenant')`, que es donde viven el nombre y el id de las flotas.
 const lecturasATenant: string[] = [];
+const tablasLeidas = new Set<string>();
 const FLOTAS_EN_BASE = [{ id: 't-1', nombre: 'Flota Uno SA' }, { id: 't-2', nombre: 'Flota Dos SA' }];
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
     from: (tabla: string) => {
+      tablasLeidas.add(tabla);
       if (tabla === 'tenant') lecturasATenant.push(tabla);
       const b: Record<string, unknown> = {};
       for (const m of ['select', 'eq', 'order']) b[m] = () => b;
@@ -61,11 +63,12 @@ const { default: DashboardLayout } = await import('./layout');
 const pintar = async () => renderToStaticMarkup(await DashboardLayout({ children: <p>pagina</p> }));
 
 const superadmin = { userId: 'u-sa', tenantId: null, rol: 'superadmin', nombre: 'Javier', operadorId: null, avatarUrl: null };
-const dueno = { userId: 'u1', tenantId: 't-1', rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null };
+const dueno = { userId: 'u1', factorInscrito: false, tenantId: 't-1', rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null };
 
 beforeEach(() => {
   vi.clearAllMocks();
   lecturasATenant.length = 0;
+  tablasLeidas.clear();
   propsDelChrome = {};
   leerSeleccionFlota.mockResolvedValue('t-1');
   veredictoMfaDeSesion.mockResolvedValue('ok');
@@ -142,6 +145,22 @@ describe('DashboardLayout: el superadmin que SÍ pasó la puerta, el dueño y la
     veredictoMfaDeSesion.mockResolvedValue('retar');
     await pintar();
     expect(propsDelChrome.organizacion).toEqual({ id: 't-1', nombre: 'Flota Uno SA' });
+  });
+
+  // F127: Mi perfil está exenta para que tecleen su código, y el layout le mandaba los avisos de la flota a esa misma sesión.
+  it('dueño o contador con factor inscrito y sin el código: el marco se pinta con su flota, pero sin avisos', async () => {
+    getSessionTenant.mockResolvedValue(dueno);
+    await pintar();
+    expect([...tablasLeidas].filter((t) => t !== 'tenant').length, 'sin factor, los avisos se leen como siempre').toBeGreaterThan(0);
+    for (const rol of ['flota_admin', 'contador']) {
+      tablasLeidas.clear();
+      getSessionTenant.mockResolvedValue({ ...dueno, rol, factorInscrito: true });
+      const html = await pintar();
+      expect([...tablasLeidas]).toEqual(['tenant']);
+      expect(propsDelChrome.campana).toEqual({ n: null, href: null, items: [] });
+      expect(propsDelChrome.organizacion).toEqual({ id: 't-1', nombre: 'Flota Uno SA' });
+      expect(html).toContain('<p>pagina</p>');
+    }
   });
 
   it('sin sesión rebota a /login, igual que antes (y no se calcula ningún veredicto)', async () => {
