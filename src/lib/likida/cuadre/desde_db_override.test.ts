@@ -27,7 +27,7 @@ const cuadrarViaje = vi.fn();
 // de ejercitar el código real.
 let eccRespuesta: { data: unknown; error: null | { message: string }; count?: number | null } = { data: [], error: null };
 const eccCadena: Record<string, unknown> = {};
-for (const metodo of ['select', 'eq', 'not', 'gte', 'lte', 'order', 'range']) {
+for (const metodo of ['select', 'eq', 'neq', 'not', 'gte', 'lte', 'order', 'range']) {
   eccCadena[metodo] = () => eccCadena;
 }
 eccCadena.then = (resolve: (valor: unknown) => unknown) => Promise.resolve(eccRespuesta).then(resolve);

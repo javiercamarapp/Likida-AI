@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { cuadrarViaje, cubetaDe, type PoliticaGasto } from './engine';
+import { hallazgosFirmados } from './vigencia_cfdi';
 import type { Gasto, Diferencia } from '@/types/likida';
 
 // AUDITORÍA 8: un CFDI con `cfdiUuid` y sin `rfcReceptor` ahora cuenta como
@@ -84,8 +85,8 @@ describe('cuadrarViaje', () => {
     const r = cuadrarViaje({
       viajeId: 'v5', anticipo: 2000, politica,
       gastos: [
-        g({ concepto: 'diesel', monto: 2000, cfdiUuid: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', folio: 'X1' }),
-        g({ concepto: 'diesel', monto: 2000, cfdiUuid: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', folio: 'X2' }),
+        g({ concepto: 'diesel', monto: 2000, cfdiUuid: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', estadoSat: 'vigente', folio: 'X1' }),
+        g({ concepto: 'diesel', monto: 2000, cfdiUuid: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', estadoSat: 'vigente', folio: 'X2' }),
       ],
     });
     expect(r.totalComprobado).toBe(2000); // NO 4000
@@ -116,8 +117,8 @@ describe('cuadrarViaje', () => {
     const r = cuadrarViaje({
       viajeId: 'v-dup-orden', anticipo: 500, politica,
       gastos: [
-        g({ concepto: 'caseta', monto: 250, cfdiUuid: uuid, cfdiOrden: 2, folio: 'D1' }),
-        g({ concepto: 'caseta', monto: 250, cfdiUuid: uuid, cfdiOrden: 2, folio: 'D2' }),
+        g({ concepto: 'caseta', monto: 250, cfdiUuid: uuid, estadoSat: 'vigente', cfdiOrden: 2, folio: 'D1' }),
+        g({ concepto: 'caseta', monto: 250, cfdiUuid: uuid, estadoSat: 'vigente', cfdiOrden: 2, folio: 'D2' }),
       ],
     });
     expect(r.totalComprobado).toBe(250);
@@ -127,7 +128,7 @@ describe('cuadrarViaje', () => {
   it('detecta RFC receptor distinto al de la empresa', () => {
     const r = cuadrarViaje({
       viajeId: 'v6', anticipo: 1000, politica, empresaRfc: 'EMP010101AA2',
-      gastos: [g({ concepto: 'factura', monto: 1000, folio: 'F1', cfdiUuid: 'u', rfcReceptor: 'CHOFER800101XY1' })],
+      gastos: [g({ concepto: 'factura', monto: 1000, folio: 'F1', cfdiUuid: 'u', estadoSat: 'vigente', rfcReceptor: 'CHOFER800101XY1' })],
     });
     expect(r.diferencias.some((d) => d.tipo === 'rfc_receptor')).toBe(true);
     expect(r.estatus).toBe('revisar');
@@ -249,7 +250,7 @@ describe('cuadrarViaje', () => {
   it('AL-6: RFC de empresa genérico no marca facturas como no-deducibles', () => {
     const r = cuadrarViaje({
       viajeId: 'v11', anticipo: 1000, politica, empresaRfc: 'XAXX010101000',
-      gastos: [g({ concepto: 'factura', monto: 1000, folio: 'F5', cfdiUuid: 'u5', rfcReceptor: 'CUALQUIER800101XY1' })],
+      gastos: [g({ concepto: 'factura', monto: 1000, folio: 'F5', cfdiUuid: 'u5', estadoSat: 'vigente', rfcReceptor: 'CUALQUIER800101XY1' })],
     });
     expect(r.diferencias.some((d) => d.tipo === 'rfc_receptor')).toBe(false);
   });
@@ -258,7 +259,7 @@ describe('cuadrarViaje', () => {
   it('AL-6: RFC real de empresa sí valida el receptor', () => {
     const r = cuadrarViaje({
       viajeId: 'v12', anticipo: 1000, politica, empresaRfc: 'TIN950101AB0',
-      gastos: [g({ concepto: 'factura', monto: 1000, folio: 'F6', cfdiUuid: 'u6', rfcReceptor: 'TIN950101AB0' })],
+      gastos: [g({ concepto: 'factura', monto: 1000, folio: 'F6', cfdiUuid: 'u6', estadoSat: 'vigente', rfcReceptor: 'TIN950101AB0' })],
     });
     expect(r.diferencias.some((d) => d.tipo === 'rfc_receptor')).toBe(false); // coincide → OK
   });
@@ -271,7 +272,7 @@ describe('cuadrarViaje', () => {
   it('B1 NIVEL 1: combustible con UUID sin XML → complemento_no_verificable (no no-deducible)', () => {
     const r = cuadrarViaje({
       viajeId: 'h1', anticipo: 4200, politica, hidrocarburos: HC,
-      gastos: [g({ concepto: 'diesel', monto: 4200, folio: 'D1', cfdiUuid: 'uuid-diesel', fecha: '2026-05-01' })],
+      gastos: [g({ concepto: 'diesel', monto: 4200, folio: 'D1', cfdiUuid: 'uuid-diesel', estadoSat: 'vigente', fecha: '2026-05-01' })],
     });
     expect(r.diferencias.some((d) => d.tipo === 'complemento_no_verificable')).toBe(true);
     expect(r.diferencias.some((d) => d.tipo === 'complemento_hidrocarburos')).toBe(false);
@@ -337,7 +338,7 @@ describe('cuadrarViaje', () => {
   it('B1: sin config de hidrocarburos la regla no corre', () => {
     const r = cuadrarViaje({
       viajeId: 'h6', anticipo: 4200, politica,
-      gastos: [g({ concepto: 'diesel', monto: 4200, cfdiUuid: 'u', fecha: '2026-05-01' })],
+      gastos: [g({ concepto: 'diesel', monto: 4200, cfdiUuid: 'u', estadoSat: 'vigente', fecha: '2026-05-01' })],
     });
     expect(r.diferencias.some((d) => d.tipo.startsWith('complemento'))).toBe(false);
   });
@@ -567,13 +568,79 @@ describe('cuadrarViaje', () => {
 // todavía no existe. Meterlo en "no deducible" le quita dinero al cliente;
 // meterlo en "deducible" le promete algo que quizá no tenga.
 // ═══════════════════════════════════════════════════════════════════════════
+describe('cuadrarViaje — un folio fiscal que nadie comprobó', () => {
+  it('sin estado del SAT ni XML verificado queda por confirmar, no deducible; con XML verificado no se marca', () => {
+    const correr = (extra: Record<string, unknown>) => cuadrarViaje({
+      viajeId: 't1', anticipo: 1000, politica, gastos: [g({ concepto: 'caseta', monto: 1000, formaPago: '04', cfdiUuid: 'f1', ...extra })],
+    });
+    const r = correr({});
+    expect(r.diferencias.map((d) => d.tipo)).toContain('cfdi_pendiente');
+    expect(r.totalDeducible).toBe(0);
+    expect(correr({ xmlVerificado: true }).diferencias.map((d) => d.tipo)).not.toContain('cfdi_pendiente');
+  });
+
+  it('el que emitió Likida en el portal se dice por confirmar sin bajar de deducible; un cancelado sí baja', () => {
+    const correr = (extra: Record<string, unknown>) => cuadrarViaje({
+      viajeId: 't1', anticipo: 1000, politica,
+      gastos: [g({ concepto: 'caseta', monto: 1000, formaPago: '04', cfdiUuid: 'f1', cfdiEmisionPropia: true, ...extra })],
+    });
+    for (const extra of [{}, { estadoSat: 'pendiente' }]) {
+      const r = correr(extra);
+      expect(r.diferencias.map((d) => d.tipo)).toContain('cfdi_por_confirmar');
+      expect(r.diferencias.map((d) => d.tipo)).not.toContain('cfdi_pendiente');
+      expect(r).toMatchObject({ totalDeducible: 1000, totalPorConfirmar: 0, ivaAcreditable: 0 });
+    }
+    expect(correr({ estadoSat: 'vigente' }).diferencias.map((d) => d.tipo)).not.toContain('cfdi_por_confirmar');
+    expect(correr({ estadoSat: 'cancelado' }).totalDeducible).toBe(0);
+  });
+
+  it('al recalcular una liquidación cerrada antes de la regla, sus cifras no cambian; un «pendiente» de entonces sigue igual', () => {
+    const correr = (extra: Record<string, unknown>) => cuadrarViaje({
+      viajeId: 't1', anticipo: 1000, politica, firmado: new Map(),
+      gastos: [g({ concepto: 'caseta', monto: 1000, formaPago: '04', cfdiUuid: 'f1', ...extra })],
+    });
+    expect(correr({})).toMatchObject({ totalDeducible: 1000, totalPorConfirmar: 0 });
+    expect(correr({}).diferencias.map((d) => d.tipo)).not.toContain('cfdi_pendiente');
+    expect(correr({ estadoSat: 'pendiente' }).totalPorConfirmar).toBe(1000);
+    // Marcado como emisión propia después de cerrar: sigue siendo lo que se firmó.
+    expect(correr({ cfdiEmisionPropia: true }).diferencias.map((d) => d.tipo)).not.toContain('cfdi_por_confirmar');
+    expect(correr({ estadoSat: 'pendiente', cfdiEmisionPropia: true }).totalPorConfirmar).toBe(1000);
+  });
+
+  it('una liquidación cerrada CON la regla se recalcula igual, sin importar la fecha: el sello son sus propias diferencias', () => {
+    const gastos = [
+      g({ id: 'a', concepto: 'caseta', monto: 1000, formaPago: '04', cfdiUuid: 'f1' }),
+      g({ id: 'b', concepto: 'caseta', monto: 500, formaPago: '04', cfdiUuid: 'f2', cfdiEmisionPropia: true }),
+    ];
+    const base = { viajeId: 't1', anticipo: 1500, politica, gastos };
+    const cierre = cuadrarViaje(base);
+    const otra = cuadrarViaje({ ...base, firmado: hallazgosFirmados(JSON.parse(JSON.stringify(cierre.diferencias))) });
+    expect(otra).toEqual(cierre);
+    expect(cierre).toMatchObject({ totalPorConfirmar: 1000, totalDeducible: 500 });
+    expect(hallazgosFirmados(undefined)).toBeUndefined();
+    expect(hallazgosFirmados(null)?.size).toBe(0);
+  });
+
+  it('una línea de monedero que aparece después del cierre no le quita nada al ticket ya firmado', () => {
+    const base = {
+      viajeId: 't1', anticipo: 1000, politica,
+      gastos: [g({ id: 'd', concepto: 'diesel', monto: 1000, formaPago: '04', fecha: '2026-07-10', rfcEmisor: 'AAA010101AAA' })],
+      lineasEcc: [{ fecha: '2026-07-10', monto: 1000, estacionRfc: 'AAA010101AAA' }],
+    };
+    const tipos = (r: ReturnType<typeof cuadrarViaje>) => r.diferencias.map((d) => d.tipo);
+    expect(tipos(cuadrarViaje(base))).toContain('ticket_monedero');
+    expect(tipos(cuadrarViaje({ ...base, firmado: new Map() }))).not.toContain('ticket_monedero');
+    expect(tipos(cuadrarViaje({ ...base, firmado: new Map([['d', new Set(['ticket_monedero'])]]) }))).toContain('ticket_monedero');
+  });
+});
+
 describe('cuadrarViaje — totales de deducibilidad', () => {
   const EST = { peajeFactor: 0.5, viaticosTopeFiscalDiarioMxn: 750, efectivoTopeMxn: 2000, clavesDieselIeps: ['15101505'] };
 
   it('todo limpio → todo deducible', () => {
     const r = cuadrarViaje({
       viajeId: 't1', anticipo: 3000, politica, estimulos: EST,
-      gastos: [g({ concepto: 'diesel', monto: 2000, folio: 'A1', formaPago: '04', cfdiUuid: 'f1' }), g({ concepto: 'caseta', monto: 1000, folio: 'C1', formaPago: '04', cfdiUuid: 'f2' })],
+      gastos: [g({ concepto: 'diesel', monto: 2000, folio: 'A1', formaPago: '04', cfdiUuid: 'f1' , estadoSat: 'vigente'}), g({ concepto: 'caseta', monto: 1000, folio: 'C1', formaPago: '04', cfdiUuid: 'f2' , estadoSat: 'vigente'})],
     });
     expect(r.totalDeducible).toBe(3000);
     expect(r.totalNoDeducible).toBe(0);
@@ -584,7 +651,7 @@ describe('cuadrarViaje — totales de deducibilidad', () => {
     const r = cuadrarViaje({
       viajeId: 't2', anticipo: 3000, politica, estimulos: EST,
       gastos: [
-        g({ concepto: 'caseta', monto: 1000, folio: 'C1', formaPago: '04', cfdiUuid: 'f3' }),
+        g({ concepto: 'caseta', monto: 1000, folio: 'C1', formaPago: '04', cfdiUuid: 'f3' , estadoSat: 'vigente'}),
         g({ concepto: 'factura', monto: 2000, cfdiUuid: 'u1', estadoSat: 'cancelado', formaPago: '04' }),
       ],
     });
@@ -598,7 +665,7 @@ describe('cuadrarViaje — totales de deducibilidad', () => {
     // más dinero le cuesta al cliente en esta lista.
     const r = cuadrarViaje({
       viajeId: 't3', anticipo: 900, politica: [], estimulos: EST,
-      gastos: [g({ concepto: 'viaticos', monto: 900, folio: 'V1', formaPago: '04', cfdiUuid: 'f4' })],
+      gastos: [g({ concepto: 'viaticos', monto: 900, folio: 'V1', formaPago: '04', cfdiUuid: 'f4' , estadoSat: 'vigente'})],
     });
     expect(r.totalNoDeducible).toBe(150);
     expect(r.totalDeducible).toBe(750);
@@ -618,7 +685,7 @@ describe('cuadrarViaje — totales de deducibilidad', () => {
     // Aquí no hay facilidad que valga: LISR 27-III sin excepción para el sector.
     const r = cuadrarViaje({
       viajeId: 't5', anticipo: 2500, politica: [], estimulos: EST,
-      gastos: [g({ concepto: 'otro', monto: 2500, folio: 'O1', formaPago: '01', cfdiUuid: 'f5' })],
+      gastos: [g({ concepto: 'otro', monto: 2500, folio: 'O1', formaPago: '01', cfdiUuid: 'f5' , estadoSat: 'vigente'})],
     });
     expect(r.totalNoDeducible).toBe(2500);
     expect(r.totalPorConfirmar).toBe(0);
@@ -630,11 +697,11 @@ describe('cuadrarViaje — totales de deducibilidad', () => {
     const r = cuadrarViaje({
       viajeId: 't6', anticipo: 9000, politica, estimulos: EST,
       gastos: [
-        g({ concepto: 'diesel', monto: 2000, folio: 'D1', formaPago: '04', cfdiUuid: 'f6' }),
-        g({ concepto: 'diesel', monto: 1500, folio: 'D2', formaPago: '01', cfdiUuid: 'f7' }), // por confirmar
-        g({ concepto: 'viaticos', monto: 900, folio: 'V1', formaPago: '04', cfdiUuid: 'f8' }),  // 150 fuera
+        g({ concepto: 'diesel', monto: 2000, folio: 'D1', formaPago: '04', cfdiUuid: 'f6' , estadoSat: 'vigente'}),
+        g({ concepto: 'diesel', monto: 1500, folio: 'D2', formaPago: '01', cfdiUuid: 'f7' , estadoSat: 'vigente'}), // por confirmar
+        g({ concepto: 'viaticos', monto: 900, folio: 'V1', formaPago: '04', cfdiUuid: 'f8' , estadoSat: 'vigente'}),  // 150 fuera
         g({ concepto: 'factura', monto: 2000, cfdiUuid: 'u1', estadoSat: 'cancelado', formaPago: '04' }),
-        g({ concepto: 'caseta', monto: 1000, folio: 'C1', formaPago: '04', cfdiUuid: 'f9' }),
+        g({ concepto: 'caseta', monto: 1000, folio: 'C1', formaPago: '04', cfdiUuid: 'f9' , estadoSat: 'vigente'}),
       ],
     });
     const suma = r.totalDeducible + r.totalNoDeducible + r.totalPorConfirmar;
@@ -645,8 +712,8 @@ describe('cuadrarViaje — totales de deducibilidad', () => {
     const r = cuadrarViaje({
       viajeId: 't7', anticipo: 2000, politica, estimulos: EST,
       gastos: [
-        g({ concepto: 'caseta', monto: 1000, cfdiUuid: 'dup', formaPago: '04' }),
-        g({ concepto: 'caseta', monto: 1000, cfdiUuid: 'dup', formaPago: '04' }),
+        g({ concepto: 'caseta', monto: 1000, cfdiUuid: 'dup', estadoSat: 'vigente', formaPago: '04' }),
+        g({ concepto: 'caseta', monto: 1000, cfdiUuid: 'dup', estadoSat: 'vigente', formaPago: '04' }),
       ],
     });
     expect(r.totalComprobado).toBe(1000);
@@ -913,7 +980,7 @@ describe('cuadrarViaje — soporte de la alimentación (LISR 28-V) y RFC del vi�
       viajeId: 'h1f', anticipo: 701, politica: [], estimulos: EST,
       gastos: [
         g({ concepto: 'alimentacion', monto: 700, fecha: '2026-05-01', formaPago: '04' }),
-        g({ concepto: 'hospedaje', monto: 1, fecha: '2026-05-01', formaPago: '04', cfdiUuid: 'u' }),
+        g({ concepto: 'hospedaje', monto: 1, fecha: '2026-05-01', formaPago: '04', cfdiUuid: 'u' , estadoSat: 'vigente'}),
       ],
     });
     expect(r.diferencias.some((d) => d.tipo === 'alimentacion_sin_soporte')).toBe(false);
@@ -936,7 +1003,7 @@ describe('cuadrarViaje — soporte de la alimentación (LISR 28-V) y RFC del vi�
     // error al revés — quitarle una deducción que quizá sí tiene.
     const r = cuadrarViaje({
       viajeId: 'h1d', anticipo: 400, politica: [], estimulos: EST,
-      gastos: [g({ concepto: 'alimentacion', monto: 400, fecha: '2026-05-01', formaPago: '04', cfdiUuid: 'fa' })],
+      gastos: [g({ concepto: 'alimentacion', monto: 400, fecha: '2026-05-01', formaPago: '04', cfdiUuid: 'fa' , estadoSat: 'vigente'})],
     });
     expect(r.estatus).toBe('revisar');
     expect(r.totalNoDeducible).toBe(0);
@@ -949,7 +1016,7 @@ describe('cuadrarViaje — soporte de la alimentación (LISR 28-V) y RFC del vi�
     const r = cuadrarViaje({
       viajeId: 'r57a', anticipo: 1000, politica: [], estimulos: EST,
       empresaRfc: 'TIN950101AB0', operadorRfc: 'PEJJ800101XY7',
-      gastos: [g({ concepto: 'hospedaje', monto: 1000, fecha: '2026-05-01', formaPago: '04', cfdiUuid: 'u', rfcReceptor: 'PEJJ800101XY7' })],
+      gastos: [g({ concepto: 'hospedaje', monto: 1000, fecha: '2026-05-01', formaPago: '04', cfdiUuid: 'u', estadoSat: 'vigente', rfcReceptor: 'PEJJ800101XY7' })],
     });
     expect(r.diferencias.some((d) => d.tipo === 'rfc_receptor')).toBe(false);
     expect(r.totalNoDeducible).toBe(0);
@@ -959,7 +1026,7 @@ describe('cuadrarViaje — soporte de la alimentación (LISR 28-V) y RFC del vi�
     const r = cuadrarViaje({
       viajeId: 'r57b', anticipo: 1000, politica: [], estimulos: EST,
       empresaRfc: 'TIN950101AB0',
-      gastos: [g({ concepto: 'hospedaje', monto: 1000, fecha: '2026-05-01', formaPago: '04', cfdiUuid: 'u', rfcReceptor: 'PEJJ800101XY7' })],
+      gastos: [g({ concepto: 'hospedaje', monto: 1000, fecha: '2026-05-01', formaPago: '04', cfdiUuid: 'u', estadoSat: 'vigente', rfcReceptor: 'PEJJ800101XY7' })],
     });
     expect(r.diferencias.some((d) => d.tipo === 'rfc_receptor')).toBe(false);
     expect(r.diferencias.some((d) => d.tipo === 'viatico_rfc_operador')).toBe(true);
@@ -972,7 +1039,7 @@ describe('cuadrarViaje — soporte de la alimentación (LISR 28-V) y RFC del vi�
     const r = cuadrarViaje({
       viajeId: 'r57c', anticipo: 2000, politica: [], estimulos: EST,
       empresaRfc: 'TIN950101AB0', operadorRfc: 'PEJJ800101XY7',
-      gastos: [g({ concepto: 'diesel', monto: 2000, formaPago: '04', cfdiUuid: 'u', rfcReceptor: 'PEJJ800101XY7' })],
+      gastos: [g({ concepto: 'diesel', monto: 2000, formaPago: '04', cfdiUuid: 'u', estadoSat: 'vigente', rfcReceptor: 'PEJJ800101XY7' })],
     });
     expect(r.diferencias.some((d) => d.tipo === 'rfc_receptor')).toBe(true);
     expect(r.totalNoDeducible).toBe(2000);
@@ -982,7 +1049,7 @@ describe('cuadrarViaje — soporte de la alimentación (LISR 28-V) y RFC del vi�
     const r = cuadrarViaje({
       viajeId: 'r57d', anticipo: 1000, politica: [], estimulos: EST,
       empresaRfc: 'TIN950101AB0', operadorRfc: 'PEJJ800101XY7',
-      gastos: [g({ concepto: 'hospedaje', monto: 1000, formaPago: '04', cfdiUuid: 'u', rfcReceptor: 'OTRO900101ZZ9' })],
+      gastos: [g({ concepto: 'hospedaje', monto: 1000, formaPago: '04', cfdiUuid: 'u', estadoSat: 'vigente', rfcReceptor: 'OTRO900101ZZ9' })],
     });
     expect(r.diferencias.some((d) => d.tipo === 'rfc_receptor')).toBe(true);
   });
@@ -1086,7 +1153,7 @@ describe('cuadrarViaje — texto dirigido al lector automático', () => {
     // puso el comercio (un anuncio, una leyenda impresa).
     const r = cuadrarViaje({
       viajeId: 'v1', anticipo: 500, politica,
-      gastos: [g({ concepto: 'diesel', monto: 487.5, folio: 'A1', cfdiUuid: 'u1',
+      gastos: [g({ concepto: 'diesel', monto: 487.5, folio: 'A1', estadoSat: 'vigente', cfdiUuid: 'u1',
                    ocrExtra: { textoSospechoso: true } })],
     });
     expect(r.totalComprobado).toBe(487.5);
@@ -1096,7 +1163,7 @@ describe('cuadrarViaje — texto dirigido al lector automático', () => {
   it('sin la marca no inventa la observación', () => {
     const r = cuadrarViaje({
       viajeId: 'v1', anticipo: 500, politica,
-      gastos: [g({ concepto: 'diesel', monto: 487.5, folio: 'A1', cfdiUuid: 'u1' })],
+      gastos: [g({ concepto: 'diesel', monto: 487.5, folio: 'A1', cfdiUuid: 'u1' , estadoSat: 'vigente'})],
     });
     expect(r.diferencias.some((d) => d.tipo === 'texto_sospechoso')).toBe(false);
   });
@@ -1487,7 +1554,7 @@ describe('cuadrarViaje — comprobante de otro ejercicio', () => {
   it('marca un comprobante de un ejercicio anterior aunque el viaje no traiga rango', () => {
     const r = cuadrarViaje({
       viajeId: 'v1', anticipo: 1000, politica: pol, hoy: '2026-07-28',
-      gastos: [g({ concepto: 'diesel', monto: 714.75, fecha: '2024-07-27', cfdiUuid: 'u1' })],
+      gastos: [g({ concepto: 'diesel', monto: 714.75, fecha: '2024-07-27', cfdiUuid: 'u1' , estadoSat: 'vigente'})],
     });
     // FISCAL (rutina-fiscal-wip): tipo propio desde ahora — antes era
     // `fecha_sospechosa` y no excluía el gasto de `totalDeducible`.
@@ -1498,7 +1565,7 @@ describe('cuadrarViaje — comprobante de otro ejercicio', () => {
   it('el del ejercicio en curso NO se marca', () => {
     const r = cuadrarViaje({
       viajeId: 'v1', anticipo: 1000, politica: pol, hoy: '2026-07-28',
-      gastos: [g({ concepto: 'diesel', monto: 714.75, fecha: '2026-01-15', cfdiUuid: 'u1' })],
+      gastos: [g({ concepto: 'diesel', monto: 714.75, fecha: '2026-01-15', cfdiUuid: 'u1' , estadoSat: 'vigente'})],
     });
     expect(r.diferencias.some((d) => d.tipo === 'gasto_otro_ejercicio')).toBe(false);
   });
@@ -1508,7 +1575,7 @@ describe('cuadrarViaje — comprobante de otro ejercicio', () => {
     // marcarlo sería ruido justo cuando más comprobantes hay.
     const r = cuadrarViaje({
       viajeId: 'v1', anticipo: 1000, politica: pol, hoy: '2026-01-05',
-      gastos: [g({ concepto: 'diesel', monto: 714.75, fecha: '2025-12-30', cfdiUuid: 'u1' })],
+      gastos: [g({ concepto: 'diesel', monto: 714.75, fecha: '2025-12-30', cfdiUuid: 'u1' , estadoSat: 'vigente'})],
     });
     expect(r.diferencias.some((d) => d.tipo === 'gasto_otro_ejercicio')).toBe(false);
   });
@@ -1516,7 +1583,7 @@ describe('cuadrarViaje — comprobante de otro ejercicio', () => {
   it('sin `hoy` no inventa un veredicto', () => {
     const r = cuadrarViaje({
       viajeId: 'v1', anticipo: 1000, politica: pol,
-      gastos: [g({ concepto: 'diesel', monto: 714.75, fecha: '2024-07-27', cfdiUuid: 'u1' })],
+      gastos: [g({ concepto: 'diesel', monto: 714.75, fecha: '2024-07-27', cfdiUuid: 'u1' , estadoSat: 'vigente'})],
     });
     expect(r.diferencias.some((d) => d.tipo === 'gasto_otro_ejercicio')).toBe(false);
   });
@@ -1576,7 +1643,7 @@ describe('RFA 2026 regla 2.9 — la matriz del 15% de combustible en efectivo', 
   // cada prueba mida lo que su título dice y no un caso que producción
   // (`desde_db.ts`, único llamador que enciende `facilidad15`, y que siempre
   // manda `anioEjercicio`) no puede producir.
-  const g15 = (p: Partial<Gasto>): Gasto => g({ concepto: 'diesel', monto: 1000, formaPago: '01', fecha: '2026-07-15', cfdiUuid: `u-${Math.random()}`, ...p });
+  const g15 = (p: Partial<Gasto>): Gasto => g({ concepto: 'diesel', monto: 1000, formaPago: '01', fecha: '2026-07-15', cfdiUuid: `u-${Math.random()}`, estadoSat: 'vigente', ...p });
 
   it('elegible + dentro del 15% → deducible, con el contador del ejercicio', () => {
     const r = cuadrarViaje({

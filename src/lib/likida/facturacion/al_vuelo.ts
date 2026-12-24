@@ -751,7 +751,8 @@ async function escribirUuid(
   }
   const { error } = await admin
     .from('gasto')
-    .update({ cfdi_uuid: uuid, cfdi_orden: orden })
+    // 1065: el folio lo dio el portal. Queda «por confirmar» hasta que el SAT conteste (la reconsulta automática le pregunta).
+    .update({ cfdi_uuid: uuid, cfdi_orden: orden, cfdi_emision_propia: true })
     .eq('id', gastoId)
     // Acotado por tenant además de por id, aunque quien llama ya probó que la
     // fila es de esta flota. Cuesta nada y cierra el camino de que un `gastoId`

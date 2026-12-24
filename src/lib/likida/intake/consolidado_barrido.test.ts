@@ -58,6 +58,7 @@ function lecturable(resp: () => Resp) {
     return nodo;
   };
   nodo.limit = (n: number) => { tope = n; return nodo; };
+  nodo.maybeSingle = () => Promise.resolve(resp()).then((r) => ({ ...r, data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data }));
   // `traerTodo` pagina con `.range(d, h)`: el mock rebana como lo haría el
   // servidor, y la página que empieza más allá del final llega vacía — que es
   // la prueba de término que `traerTodo` acepta cuando no hay `count`.
@@ -131,7 +132,7 @@ const gasto = (id: string, monto = 500, fecha = '2026-08-10') => ({ id, concepto
 
 beforeEach(() => {
   respLineas = { data: [], error: null };
-  respXml = { data: [{ id: 'xml-1', cfdi_uuid: 'uuid-1' }], error: null };
+  respXml = { data: [{ id: 'xml-1', cfdi_uuid: 'uuid-1', origen: 'sat' }], error: null };
   respGastos = { data: [], error: null };
   respGastoUpdate = { data: [{ id: 'g' }], error: null };
   respLineaUpdate = { data: [{ id: 'l' }], error: null };
@@ -284,7 +285,7 @@ describe('barrerPorConciliar', () => {
       ],
       error: null,
     };
-    respXml = { data: [{ id: 'xml-1', cfdi_uuid: 'uuid-1' }, { id: 'xml-2', cfdi_uuid: 'uuid-2' }], error: null };
+    respXml = { data: [{ id: 'xml-1', cfdi_uuid: 'uuid-1', origen: 'sat' }, { id: 'xml-2', cfdi_uuid: 'uuid-2', origen: 'sat' }], error: null };
     respGastos = { data: [gasto('g-1')], error: null };
 
     const r = await barrerPorConciliar('t1');

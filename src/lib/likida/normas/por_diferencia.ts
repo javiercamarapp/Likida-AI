@@ -56,6 +56,7 @@ export const NORMA_POR_DIFERENCIA: Partial<Record<TipoDiferencia, string[]>> = {
   cfdi_cancelado: ['cff-29-A'],
   cfdi_no_encontrado: ['cff-29-A'],
   cfdi_pendiente: ['cff-29-A'],
+  cfdi_por_confirmar: ['cff-29-A'],
   complemento_hidrocarburos: ['rmf-2026-2.7.1.48'],
   complemento_no_verificable: ['rmf-2026-2.7.1.48'],
   ieps_no_desglosado: ['lif-2026-art-20-A', 'lif-2027-art-20-A', 'criterio-1-LIF-PI'],
@@ -118,6 +119,7 @@ export const SIN_NORMA: Partial<Record<TipoDiferencia, string>> = {
   folio_verificar: 'Calidad del dato.',
   texto_sospechoso: 'Seguridad, no fiscalidad.',
   diesel_desviacion: 'Señal operativa contra el rendimiento esperado.',
+  litros_no_coinciden: 'Calidad del dato: los litros de la factura y los del ticket no coinciden; los confirma una persona.',
 };
 
 /**

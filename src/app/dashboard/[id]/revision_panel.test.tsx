@@ -166,4 +166,17 @@ describe('A37-P-01: la disputa de monto del operador llega a la oficina', () => 
     expect(pintar(estado(), null)).not.toContain('data-dos');
     expect(pintar(estado({ firmable: false, revision: 'aprobada' }))).not.toContain('data-dos');
   });
+
+  it('litros que no coinciden: se ven las dos cifras, y solo quien firma puede confirmarlos', () => {
+    const gastos = [{ id: 'g-1', etiqueta: 'Diésel', monto: 5400, litros: { factura: 200, ticket: 150 } }];
+    const ver = (confirmar: unknown) => renderToStaticMarkup(<PanelRevision estado={estado()} gastos={gastos} accion={null} folio="V-1" confirmarLitros={confirmar as never} />);
+    const html = ver(async () => null);
+    expect(html).toContain('Los litros de la factura no coinciden con el ticket');
+    expect(html).toContain('la factura dice 200');
+    expect(html).toContain('el ticket 150');
+    expect(html).toContain('name="motivo"');
+    expect(ver(null)).toContain('no coinciden');
+    expect(ver(null)).not.toContain('name="motivo"');
+    expect(pintar(estado())).not.toContain('no coinciden');
+  });
 });

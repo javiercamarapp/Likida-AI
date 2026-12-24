@@ -16,7 +16,10 @@
 
 import * as XLSX from 'xlsx';
 import { LIMITES_ZIP } from '../buzon/zip_seguro';
-import { esZipParaSheetJS, medirZipInflado, ZipInfladoRechazado, type LimitesZipInflado, type MotivoZipRechazado } from '../importacion/lectura_acotada_libro';
+import { leerLibroSeguro, LibroRechazado } from '@/lib/archivos/libro_seguro';
+import { abrirPdfSeguro, PdfRechazado, type PdfSeguro, type TextoPdf } from '@/lib/archivos/pdf_seguro';
+import { sinEspaciosAntesDeSalto } from '@/lib/archivos/texto_seguro';
+import type { LimitesZipInflado } from '../importacion/lectura_acotada_libro';
 
 export const MAX_EXTRACTO = 15_000;
 const MAX_FILAS_HOJA = 60;
@@ -65,17 +68,13 @@ const LIMITES_LIBRO_CHAT: LimitesZipInflado = {
   razonMax: LIMITES_ZIP.maxRazon,
   parteChicaBytes: LIMITES_ZIP.pisoRazon,
 };
-/** Rechazos de la medición que significan «demasiado grande»; el resto (zip dañado, cifrado, método raro) es un archivo ilegible. */
-const MOTIVOS_DE_TAMANO: ReadonlySet<MotivoZipRechazado> = new Set<MotivoZipRechazado>([
-  'zip64', 'demasiadas_entradas', 'entrada_grande', 'demasiado_grande', 'razon_desmedida',
-]);
 
 /** Tope de filas × columnas declaradas por una hoja antes de materializarla. Una hoja honesta de 60 filas visibles
  *  cabe de sobra; `A1:XFD1048576` declarada en un archivo de pocos KB no. */
 const MAX_COLUMNAS_HOJA = 200;
 
 function recortar(s: string): string {
-  const limpio = s.replace(/\x00/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  const limpio = sinEspaciosAntesDeSalto(s.replace(/\x00/g, '')).replace(/\n{3,}/g, '\n\n').trim();
   return limpio.length > MAX_EXTRACTO ? `${limpio.slice(0, MAX_EXTRACTO)}\n…[recortado: el archivo sigue]` : limpio;
 }
 
@@ -88,17 +87,24 @@ function extensionDe(nombre: string): string {
 
 async function leerPdf(nombre: string, buffer: Buffer): Promise<ArchivoLeido> {
   // F40: el PDF lo analiza pdfjs EN PROCESO. Sin topes, un PDF hostil agotaba bytes, tiempo o ambos. Lo que lo acota DE VERDAD: el tope
-  // de bytes (se rechaza lo que pesa de más ANTES de abrirlo), `isEvalSupported: false` (cierra la evaluación dinámica de pdfjs), `last`
-  // (solo las últimas páginas) y el `maxDuration` de la ruta, que es el límite DURO. El plazo de abajo solo corta una lectura que cede al
+  // de bytes (se rechaza lo que pesa de más ANTES de abrirlo), lo que sus flujos se inflan (`abrirPdfSeguro` lo mide antes de que pdfjs
+  // vea un byte), `isEvalSupported: false` (cierra la evaluación dinámica de pdfjs), `last` (solo las últimas páginas) y el `maxDuration` de la ruta, que es el límite DURO. El plazo de abajo solo corta una lectura que cede al
   // event loop (falla cerrado, con un error que dice que fue el tiempo): la CPU síncrona de pdfjs no se interrumpe desde aquí, y por eso
   // al vencer el plazo tampoco se espera a que pdfjs cierre.
   if (buffer.length > MAX_BYTES_PDF_LECTOR) {
     throw new ArchivoDemasiadoGrande(`el PDF pesa más de ${MAX_BYTES_PDF_LECTOR / 1024 / 1024} MB`, 'pdf');
   }
-  // pdf-parse v2: clase PDFParse sobre pdfjs (legacy build, corre en Node
-  // sin worker). `last` acota páginas — el extracto igual recorta chars.
-  const { PDFParse } = await import('pdf-parse');
-  const parser = new PDFParse({ data: buffer, isEvalSupported: false });
+  let lector: PdfSeguro;
+  try { lector = await abrirPdfSeguro(buffer, { maxBytes: MAX_BYTES_PDF_LECTOR }); } catch (e) {
+    if (!(e instanceof PdfRechazado)) throw e;
+    if (e.motivo !== 'sin_medir') throw new ArchivoDemasiadoGrande(e.message, 'pdf');
+    // Protegido: no se pudo comprobar lo que trae. Se dice, no se finge haberlo leído.
+    return {
+      clase: 'pdf', titulo: nombre,
+      extracto: '(Este PDF viene protegido y no se leyó. Pídele al usuario una copia sin protección —abrirlo e imprimirlo a PDF— o una foto de la página.)',
+      meta: [['Texto legible', 'no — PDF protegido']],
+    };
+  }
   // El plazo se arma justo antes de pedir el texto y se desarma en `finally`: una lectura a tiempo no deja temporizadores.
   let temporizador: ReturnType<typeof setTimeout> | undefined;
   let vencio = false;
@@ -109,9 +115,10 @@ async function leerPdf(nombre: string, buffer: Buffer): Promise<ArchivoLeido> {
         rechazar(new ArchivoDemasiadoGrande(`el PDF tardó más de ${PLAZO_LECTURA_PDF_MS / 1000} s en leerse`, 'pdf', 'plazo'));
       }, PLAZO_LECTURA_PDF_MS);
     });
-    const r = await Promise.race([parser.getText({ last: MAX_PAGINAS_PDF }), plazo]);
-    const texto = r.text?.trim() ?? '';
-    const paginas = r.pages?.length ?? 0;
+    // `last` acota páginas — el extracto igual recorta chars.
+    const r: TextoPdf = await Promise.race([lector.texto({ last: MAX_PAGINAS_PDF }), plazo]);
+    const texto = r.texto.trim();
+    const paginas = r.paginasLeidas;
     if (texto.length < 40) {
       // Un PDF escaneado no trae capa de texto — decirlo vale más que
       // entregar un extracto vacío con cara de lectura.
@@ -125,11 +132,13 @@ async function leerPdf(nombre: string, buffer: Buffer): Promise<ArchivoLeido> {
       clase: 'pdf', titulo: nombre, extracto: recortar(texto),
       meta: [['Páginas leídas', paginas], ['Caracteres leídos', Math.min(texto.length, MAX_EXTRACTO)]],
     };
+  } catch (e) {
+    throw e instanceof PdfRechazado ? new ArchivoDemasiadoGrande(e.message, 'pdf') : e;
   } finally {
     clearTimeout(temporizador);
     // Vencido el plazo, pdfjs sigue ocupado y su cierre puede no terminar nunca: no se espera (la respuesta sale ya; el rechazo del
     // cierre queda manejado). En una lectura normal sí se espera, como siempre.
-    const cierre = parser.destroy().catch(() => {});
+    const cierre = lector.cerrar().catch(() => {});
     if (!vencio) await cierre;
   }
 }
@@ -137,25 +146,19 @@ async function leerPdf(nombre: string, buffer: Buffer): Promise<ArchivoLeido> {
 // ── Excel / CSV ─────────────────────────────────────────────────────────────
 
 function leerHoja(nombre: string, buffer: Buffer): ArchivoLeido {
-  // A37-S10-04 — .xlsx/.ods son un ZIP y `XLSX.read` lo descomprime SIN tope de expansión: un archivo de pocos KB con una
-  // hoja XML de GB (bomba) agotaba la memoria o bloqueaba el event loop hasta el maxDuration. Antes de parsear se mide con
-  // el lector seguro de zips (límites por entrada, totales y razón de compresión).
-  // F3: la guarda de antes solo miraba archivos que empiezan con `PK\x03\x04` y se fiaba de tamaños declarados; SheetJS también abre
-  // otras firmas y toma método y tamaños del encabezado local. Ahora se lee como SheetJS e INFLA de verdad con tope
-  // (`lectura_acotada_libro.ts`): lo que no cuadra o pasa de los topes no llega a `XLSX.read`.
-  if (esZipParaSheetJS(buffer)) {
-    try {
-      medirZipInflado(buffer, LIMITES_LIBRO_CHAT);
-    } catch (e) {
-      if (!(e instanceof ZipInfladoRechazado)) throw e;
-      if (MOTIVOS_DE_TAMANO.has(e.motivo)) throw new ArchivoDemasiadoGrande('el libro se descomprime a un tamaño que no se puede leer con seguridad');
-      throw new Error(`el libro no se pudo leer con seguridad: ${e.message}`); // dañado o cifrado: la ruta lo dice como archivo ilegible
-    }
+  // A37-S10-04, F3: la librería descomprime sin tope y elige su lector por los primeros BYTES, no por la extensión; varios de sus formatos
+  // repiten celdas según un número escrito en el archivo. `leerLibroSeguro` identifica el formato y mide todo eso antes de interpretarlo.
+  // A37-S46-06: se lee solo una fila más que lo mostrable (la de más delata que hay más) y el conteo se dice como «más de N».
+  let libro: XLSX.WorkBook;
+  try {
+    ({ libro } = leerLibroSeguro(buffer, {
+      sheets: Array.from({ length: MAX_HOJAS }, (_, i) => i), sheetRows: MAX_FILAS_HOJA + 1, cellText: false, rango: 'sin_tocar', limites: { zip: LIMITES_LIBRO_CHAT },
+    }));
+  } catch (e) {
+    // Lo dañado, lo protegido y lo que no es una hoja de cálculo sale como error de lectura: la ruta lo dice como archivo ilegible.
+    if (e instanceof LibroRechazado && e.esTamano) throw new ArchivoDemasiadoGrande(e.message);
+    throw e;
   }
-  // A37-S46-06: sin `sheetRows` un .xlsx que declara A1:XFD1048576 materializaba el
-  // rango completo antes del recorte a 60. Se lee solo una fila más que lo mostrable
-  // (la de más delata que hay más) y el conteo se dice como «más de N».
-  const libro = XLSX.read(buffer, { type: 'buffer', sheetRows: MAX_FILAS_HOJA + 1 });
   const hojas = libro.SheetNames.slice(0, MAX_HOJAS);
   const partes: string[] = [];
   let filasTotales = 0;

@@ -13,6 +13,7 @@ import { guardiaCifras } from '@/lib/likida/cuadre/guardia';
 import { cuadrarDesdeDB, ventanaDesdeDB } from '@/lib/likida/cuadre/desde_db';
 import { fechaDudosa } from '@/lib/likida/cuadre/fecha_dudosa';
 import { pipelineTenantApagado } from '@/lib/likida/interruptor_tenant';
+import { estaApagado } from '@/lib/likida/interruptores';
 import { moduloEnStandBy } from '@/lib/auth/perfil_tenant';
 import { etiquetaConcepto, copiasDeComprobante } from '@/lib/likida/cuadre/engine';
 import { mensajePideFechaOtraVez } from '@/lib/likida/intake/pedir_fecha';
@@ -51,6 +52,7 @@ import {
 } from '@/lib/likida/jornada/wa';
 import { asientosDeJornada } from '@/lib/likida/jornada/repo';
 import { puedeAsignar } from '@/lib/auth/permisos';
+import { puedeOperarAgente } from '@/lib/auth/visibilidad';
 import { atenderDespachoOficina } from '@/lib/likida/despacho_wa';
 import { interpretarTalacha, atenderTalachaChofer, atenderAutorizacionTalacha } from '@/lib/likida/talacha_wa';
 import { atenderCcpOficina } from '@/lib/likida/carta_porte_wa';
@@ -75,11 +77,15 @@ import { crearPresupuesto, PRESUPUESTO_WEBHOOK_MS, MARGEN_CIERRE_CRITICO_MS, aco
 import { conceptoDesdeClave } from '@/lib/likida/intake/concepto';
 import { getConfig } from '@/lib/likida/config';
 import { emparejarPendiente, emparejarXmlConTicket } from '@/lib/likida/intake/emparejar';
-import { parseCfdiXml, esConsolidado } from '@/lib/likida/intake/cfdi_xml';
+import { parseCfdiXml, esConsolidado, type CfdiXmlData } from '@/lib/likida/intake/cfdi_xml';
 import { parseRepXml, ingerirRep, mensajeRepRecibido } from '@/lib/likida/intake/rep';
-import { guardarYConciliarConsolidado, mensajeConsolidadoRecibido } from '@/lib/likida/intake/consolidado';
+import { guardarYConciliarConsolidado, mensajeConsolidadoRecibido, mensajeConsolidadoDeChofer } from '@/lib/likida/intake/consolidado';
+import { comprobarCfdi, esVerificada, rechazadaPorSat, type Procedencia } from '@/lib/likida/intake/procedencia_cfdi';
+import type { VeredictoDeCodigo } from '@/lib/likida/intake/emparejar';
+import { superficiePeajesDeTenant, MOTIVO_STAND_BY_PERFIL } from '@/lib/likida/peajes/superficie_perfil';
+import { rateLimit } from '@/lib/ratelimit';
 import {
-  addGasto, getGastos, updateGastoCfdiXml, saveCfdiXmlRaw, gastoExistePorHash, gastoPorHash, ubicarGastoPorHash, corregirFechaGasto,
+  addGasto, getGastos, updateGastoCfdiXml, saveCfdiXmlRaw, leerXmlGuardado, gastoExistePorHash, gastoPorHash, ubicarGastoPorHash, corregirFechaGasto,
   guardarHuerfano, getHuerfanos, resolverHuerfanos, marcarHuerfanosOfrecidos, getViaje,
   enriquecerGastoConCodigo, guardarCodigoPendiente, getCodigosPendientes, reclamarCodigoPendiente,
   getDatosResponsable, reclamarEnvioAviso, confirmarEnvioAviso, liberarEnvioAviso,
@@ -110,6 +116,7 @@ import { estadoDelViaje, responderConsulta } from './consulta_chofer';
 import { resolverCuentaOficina, telefonoJefeDe, type CuentaOficina } from './contactos';
 import { exigirIdentidadUnica } from './identidad_telefono';
 import { remitenteEnTenant, responderPorLinea, TEXTO_NO_REGISTRADO_EN_LINEA } from './entrada_linea';
+import { atenderRespuestaTelefono, preguntarTelefonoPendiente } from './telefono_pendiente';
 import { atenderComandoAdmin } from './admin_comandos_wa';
 import { atenderConfirmacion, aceptarPorActividad } from './confirmar_viaje';
 import { enviarBriefingInicio } from './briefing_inicio_wa';
@@ -188,16 +195,71 @@ export interface InboundMessage {
   mediaDataUrlQA?: string;
 }
 
+// ── A quien no está dado de alta se le contesta una vez al día, y con un tope para todos juntos (F60): cualquiera puede escribirle
+// a este número, y cada respuesta cuesta y, si Meta la rechazaba, se quedaba en la misma cola que las alertas de las flotas.
+const DIA_MS = 24 * 60 * 60_000;
+const RESPUESTAS_A_DESCONOCIDOS_POR_HORA = 120;
+
+async function puedoContestarADesconocido(telefono: string): Promise<boolean> {
+  // Primero el del número: quien ya gastó su respuesta no gasta también el cupo de los demás.
+  const cabe = await rateLimit(`wa-desconocido:${telefono}`, 1, DIA_MS, { fallaCerrado: true })
+    && await rateLimit('wa-desconocido-total', RESPUESTAS_A_DESCONOCIDOS_POR_HORA, 60 * 60_000, { fallaCerrado: true });
+  if (!cabe) logger.info('wa.desconocido_sin_respuesta', {});
+  return cabe;
+}
+
+async function contestarADesconocido(telefono: string, texto: string): Promise<void> {
+  if (await puedoContestarADesconocido(telefono)) await sendText(telefono, texto, { sinCola: true });
+}
+
+/**
+ * Los XML que la oficina manda por WhatsApp tocan gastos de toda la flota: mismas puertas que subirlos en Combustible & Casetas
+ * (F88) — rol, perfil de la flota e interruptor del agente. `null` = puede pasar.
+ */
+async function frenoXmlDeOficina(tenantId: string, rol: string): Promise<string | null> {
+  if (!puedeOperarAgente(rol, 'peajes')) return 'Tu cuenta no tiene permiso para subir los CFDI de la flota. Pídeselo al administrador o a contabilidad.';
+  if (!(await superficiePeajesDeTenant(tenantId)).cfdiYTickets) return MOTIVO_STAND_BY_PERFIL;
+  if (await estaApagado('agente:peajes')) return 'La recepción de CFDI de la flota está en pausa en este momento. Guarda el archivo y reenvíalo más tarde.';
+  return null;
+}
+
+/** El UUID de un código, con lo que contestó el SAT sobre él (F118): nunca se pasa uno sin el otro. */
+function veredictoDe(g: VeredictoDeCodigo): VeredictoDeCodigo {
+  return {
+    cfdiUuid: g.cfdiUuid, estadoSat: g.estadoSat, efos: g.efos, efosRevisar: g.efosRevisar,
+    rfcEmisor: g.rfcEmisor, rfcReceptor: g.rfcReceptor,
+  };
+}
+
+/**
+ * El XML que vale para un gasto, y cuánto se le cree. Si ya había uno guardado con ese folio, de igual o más confianza y otro
+ * contenido (el que bajó del SAT no trae la addenda del proveedor), manda el guardado: lo que se copia al gasto sale de ahí.
+ */
+async function xmlQueVale(tenantId: string, xml: CfdiXmlData, xmlText: string): Promise<{ xml: CfdiXmlData; procedencia: Procedencia }> {
+  const procedencia = await comprobarCfdi(xml, 'chofer');
+  const previo = await leerXmlGuardado(tenantId, xml.uuid as string);
+  if (!previo || previo.procedencia.confianza < procedencia.confianza) return { xml, procedencia };
+  if (previo.xml.trim() === xmlText.trim() && previo.procedencia.confianza === procedencia.confianza) return { xml, procedencia };
+  const x = parseCfdiXml(previo.xml);
+  if (x && x.uuid === xml.uuid && x.tipoComprobante === xml.tipoComprobante && !esConsolidado(x)) {
+    // Una cancelación posterior la dice la consulta que se acaba de hacer. Del que bajó del SAT no se guarda consulta: vale vigente.
+    const estadoSat = procedencia.estadoSat === 'cancelado' ? 'cancelado'
+      : previo.procedencia.origen === 'sat' ? 'vigente' : previo.procedencia.estadoSat;
+    return { xml: x, procedencia: { ...previo.procedencia, estadoSat, efos: procedencia.efos, efosRevisar: procedencia.efosRevisar } };
+  }
+  return { xml, procedencia: { ...procedencia, confianza: 0 } };
+}
+
 /** La misma conservación y el mismo acuse para oficina, con y sin viaje. */
-async function conservarNotaCredito(tenantId: string, uuid: string, xmlText: string): Promise<string> {
+async function conservarNotaCredito(tenantId: string, uuid: string, xmlText: string, origen: 'oficina' | 'chofer'): Promise<string> {
   let guardado = false;
   try {
-    guardado = await saveCfdiXmlRaw(tenantId, uuid, null, xmlText);
+    guardado = await saveCfdiXmlRaw(tenantId, uuid, null, xmlText, { origen, confianza: origen === 'oficina' ? 1 : 0, estadoSat: null });
   } catch (e) {
     logger.warn('xml.nota_credito_no_guardada', { tenant: tenantId, err: e instanceof Error ? e.message : String(e) });
   }
   if (!guardado) return 'Ese XML es una *nota de crédito*, no un gasto. No pude guardar el archivo; reenvíalo para conservarlo. No registré ni concilié sus conceptos como gastos.';
-  return 'Ese XML es una *nota de crédito* (comprobante de egreso), no un gasto 🧾. No la registro como deducible — es una devolución o bonificación sobre otra factura. Guardé el archivo; si el gasto original no está registrado, mándame su ticket o su XML de ingreso.';
+  return 'Ese XML es una *nota de crédito* (comprobante de egreso), no un gasto. No la registro como deducible — es una devolución o bonificación sobre otra factura. Guardé el archivo; si el gasto original no está registrado, mándame su ticket o su XML de ingreso.';
 }
 
 /**
@@ -294,7 +356,7 @@ async function pegarCodigoEnEspera(tenantId: string, viajeId: string, gasto: Gas
       folioPortal: cod.folioPortal,
       codigoBarras: cod.codigoBarras,
       urlFacturacion: cod.urlFacturacion,
-      cfdiUuid: cod.cfdiUuid,
+      ...veredictoDe(cod),
     });
     if (!pegado) {
       // El código pendiente YA quedó reclamado y el gasto resultó tener folio: en
@@ -1707,11 +1769,14 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
         return;
       }
     }
+    // El titular de un número por confirmar (1049) contesta si reconoce a la flota que lo registró. Solo mira los ids de esos botones.
+    if (await atenderRespuestaTelefono(msg)) return;
     // Línea propia de un tenant: el remitente tiene que existir DENTRO de ese tenant. Si no, se le dice por ESA línea y se corta
     // (nunca se busca en otras flotas). Un fallo de lectura lanza y lo contesta el `catch` general.
     if (msg.tenantId && !(await remitenteEnTenant(msg.tenantId, msg.from))) {
+      if (await preguntarTelefonoPendiente(msg)) return;
       logger.info('wa.linea.remitente_no_registrado', { tenantId: msg.tenantId, id: msg.waMessageId });
-      await responderPorLinea(msg.tenantId, msg.from, TEXTO_NO_REGISTRADO_EN_LINEA);
+      if (await puedoContestarADesconocido(msg.from)) await responderPorLinea(msg.tenantId, msg.from, TEXTO_NO_REGISTRADO_EN_LINEA);
       return;
     }
     await exigirIdentidadUnica(msg.from);
@@ -1759,7 +1824,7 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
       if (tenantId) {
         await atenderPrivacidad(tenantId, porOperador?.operadorId ?? null, msg.from, msg.text, cuentaOficina?.userId ?? null);
       } else {
-        await sendText(msg.from, 'Claro. No te tengo identificado con una flota en Likida, así que no sé a qué empresa reclamarle. Si trabajaste con una flota que usa Likida, pídeles que te confirmen qué hicieron con tus datos. 🙏');
+        await contestarADesconocido(msg.from, 'Claro. No te tengo identificado con una flota en Likida, así que no sé a qué empresa reclamarle. Si trabajaste con una flota que usa Likida, pídeles que te confirmen qué hicieron con tus datos.');
       }
       return;
     }
@@ -1821,6 +1886,14 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
           try {
             const xmlText = await downloadMediaAsText(msg.mediaId);
             const xml = xmlText ? parseCfdiXml(xmlText) : null;
+            if (xml?.uuid && (xml.tipoComprobante === 'P' || xml.tipoComprobante === 'E' || esConsolidado(xml))) {
+              const freno = await frenoXmlDeOficina(cuenta.tenantId, cuenta.rol);
+              if (freno) {
+                logger.warn('oficina.xml_sin_permiso', { tenant: cuenta.tenantId, user: cuenta.userId, rol: cuenta.rol });
+                await sendText(msg.from, freno);
+                return;
+              }
+            }
             // ── FASE 7 (mig. 0199): el REP entra por CUALQUIER puerta ──────
             // Un complemento de pago no es "el ticket de un viaje": libera el
             // IVA a crédito de la flota entera. La oficina es de hecho quien
@@ -1833,19 +1906,19 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
                 // AUDITORÍA 28 (AG-C1/REN-C1): el presupuesto de ESTA invocación
                 // como tope de `ingerirRep` — un consolidado con muchos doctos ya
                 // no se corta a la mitad sin avisar.
-                const resumen = await ingerirRep(cuenta.tenantId, rep, xmlText, Date.now() + reloj.restante());
+                const resumen = await ingerirRep(cuenta.tenantId, rep, xmlText, 'oficina', Date.now() + reloj.restante());
                 logger.info('oficina.rep', { tenant: cuenta.tenantId, rep: rep.uuid, ...resumen });
                 await sendText(msg.from, mensajeRepRecibido(resumen));
                 return;
               }
             }
             if (xml?.uuid && xml.tipoComprobante === 'E') {
-              await sendText(msg.from, await conservarNotaCredito(cuenta.tenantId, xml.uuid, xmlText!));
+              await sendText(msg.from, await conservarNotaCredito(cuenta.tenantId, xml.uuid, xmlText!, 'oficina'));
               return;
             }
             if (xml?.uuid && esConsolidado(xml)) {
               logger.info('oficina.xml_consolidado', { tenant: cuenta.tenantId, user: cuenta.userId, uuid: xml.uuid, lineas: xml.lineas.length });
-              const resumen = await guardarYConciliarConsolidado(cuenta.tenantId, xml, xmlText!);
+              const resumen = await guardarYConciliarConsolidado(cuenta.tenantId, xml, xmlText!, 'oficina');
               await sendText(msg.from, mensajeConsolidadoRecibido(resumen));
               return;
             }
@@ -1955,6 +2028,8 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
       // sigue recibiendo la regla de siempre (`no_es_cliente`). Cualquier falla al
       // buscarlo también cae ahí (ver `atenderMensajeCliente`): el Vigía no puede
       // dejar a un desconocido sin su respuesta de siempre.
+      // Antes, si una flota espera que este número confirme (1049), se le pregunta; no interrumpe a quien ya está registrado.
+      if (await preguntarTelefonoPendiente(msg)) return;
       const rCliente = await atenderMensajeCliente(msg, crearDepsVigia()).catch((e) => {
         logger.error('vigia.mensaje_error', { err: e instanceof Error ? e.message : String(e) });
         return 'no_es_cliente' as const;
@@ -1962,7 +2037,7 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
       if (rCliente === 'reintentar') { await soltarClaim(); return; }
       if (rCliente === 'atendido') return;
 
-      await sendText(msg.from, 'Hola, no te tengo registrado como operador. Pídele a tu flota que te dé de alta en Likida. 🚛');
+      await contestarADesconocido(msg.from, 'Hola, no te tengo registrado como operador. Pídele a tu flota que te dé de alta en Likida.');
       return;
     }
     // ── AUDITORÍA 24, ADM-6: EL INTERRUPTOR POR FLOTA (mig. 0297) ───────────
@@ -2279,7 +2354,7 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
           const rep = parseRepXml(xmlText);
           if (rep) {
             // AUDITORÍA 28 (AG-C1/REN-C1): ver comentario en el camino de oficina.
-            const resumen = await ingerirRep(op.tenantId, rep, xmlText, Date.now() + reloj.restante());
+            const resumen = await ingerirRep(op.tenantId, rep, xmlText, 'chofer', Date.now() + reloj.restante());
             logger.info('rep.sin_viaje', { tenant: op.tenantId, rep: rep.uuid, ...resumen });
             await sendText(msg.from, mensajeRepRecibido(resumen));
             return;
@@ -2293,19 +2368,20 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
         // consolidado nunca lo usó. Va ANTES del camino de ticket 1:1 de
         // abajo, que asume 1 CFDI = 1 gasto.
         if (xml?.uuid && xml.tipoComprobante === 'E') {
-          await sendText(msg.from, await conservarNotaCredito(op.tenantId, xml.uuid, xmlText!));
+          await sendText(msg.from, await conservarNotaCredito(op.tenantId, xml.uuid, xmlText!, 'chofer'));
           return;
         }
         if (xml?.uuid && esConsolidado(xml)) {
-          const resumen = await guardarYConciliarConsolidado(op.tenantId, xml, xmlText!);
+          const resumen = await guardarYConciliarConsolidado(op.tenantId, xml, xmlText!, 'chofer');
           logger.info('xml.consolidado_sin_viaje', { tenant: op.tenantId, operador: op.operadorId, uuid: xml.uuid, ...resumen });
-          await sendText(msg.from, mensajeConsolidadoRecibido(resumen));
+          // Sin cuántos coincidieron: son gastos de toda la flota y los confirma la oficina (F39).
+          await sendText(msg.from, mensajeConsolidadoDeChofer());
           return;
         }
         if (xml?.uuid) {
-          await saveCfdiXmlRaw(op.tenantId, xml.uuid, null, xmlText!);
+          await saveCfdiXmlRaw(op.tenantId, xml.uuid, null, xmlText!, await comprobarCfdi(xml, 'chofer'));
           logger.info('xml.sin_viaje_abierto', { tenant: op.tenantId, operador: op.operadorId, uuid: xml.uuid });
-          await sendText(msg.from, 'Recibí tu XML y ya quedó guardado ✅. Tu viaje ya estaba cerrado, así que tu contralor lo aplica desde el panel. 🙏');
+          await sendText(msg.from, 'Recibí tu XML y ya quedó guardado. Tu viaje ya estaba cerrado, así que tu contralor lo aplica desde el panel.');
           return;
         }
       }
@@ -3152,7 +3228,7 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
               folioPortal: extra.folioPortal as string | undefined,
               codigoBarras: extra.codigoBarras as string | undefined,
               urlFacturacion: extra.urlFacturacion as string | undefined,
-              cfdiUuid: gasto.cfdiUuid,
+              ...veredictoDe(gasto),
             });
             logger.info('foto.codigo_en_espera', { viaje: viajeId, monto: gasto.monto });
           } catch (e) {
@@ -3236,7 +3312,7 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
                 folioPortal: extra.folioPortal as string | undefined,
                 codigoBarras: extra.codigoBarras as string | undefined,
                 urlFacturacion: extra.urlFacturacion as string | undefined,
-                cfdiUuid: gasto.cfdiUuid,
+                ...veredictoDe(gasto),
               });
               // false = ese gasto ya tenía su acercamiento. No es un error: es
               // el claim haciendo su trabajo (dos acercamientos del mismo total,
@@ -3796,7 +3872,7 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
           const rep = parseRepXml(xmlText!);
           if (rep) {
             // AUDITORÍA 28 (AG-C1/REN-C1): ver comentario en el camino de oficina.
-            const resumen = await ingerirRep(op.tenantId, rep, xmlText!, Date.now() + reloj.restante());
+            const resumen = await ingerirRep(op.tenantId, rep, xmlText!, 'chofer', Date.now() + reloj.restante());
             logger.info('rep.con_viaje', { tenant: op.tenantId, viaje: viajeId, rep: rep.uuid, ...resumen });
             await say(mensajeRepRecibido(resumen));
             return;
@@ -3819,7 +3895,7 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
         // XML sí se conserva (CFF 30); lo que no se hace es contarlo como gasto.
         if (xml.tipoComprobante === 'E') {
           logger.warn('xml.nota_credito', { tenant: op.tenantId, viaje: viajeId, uuid: xml.uuid });
-          await say(await conservarNotaCredito(op.tenantId, xml.uuid, xmlText!));
+          await say(await conservarNotaCredito(op.tenantId, xml.uuid, xmlText!, 'chofer'));
           return;
         }
 
@@ -3834,11 +3910,17 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
         // consolidado escribe en gastos de otros viajes, y su propia
         // idempotencia por `(tenant_id, cfdi_uuid)` es la que lo protege).
         if (esConsolidado(xml)) {
-          const resumen = await guardarYConciliarConsolidado(op.tenantId, xml, xmlText!);
+          const resumen = await guardarYConciliarConsolidado(op.tenantId, xml, xmlText!, 'chofer');
           logger.info('xml.consolidado', { tenant: op.tenantId, viaje: viajeId, uuid: xml.uuid, ...resumen });
-          await sendText(msg.from, mensajeConsolidadoRecibido(resumen));
+          // Sin cuántos coincidieron: son gastos de toda la flota y los confirma la oficina (F39).
+          await sendText(msg.from, mensajeConsolidadoDeChofer());
           return;
         }
+
+        // F5/F152: el archivo lo mandó una persona. Se le pregunta al SAT ANTES del candado (tarda) y su respuesta decide qué se
+        // copia al gasto; el XML que vale puede ser el que ya había bajado del SAT.
+        const { xml: cfdi, procedencia } = await xmlQueVale(op.tenantId, xml, xmlText!);
+        const verificado = esVerificada(procedencia);
 
         // AUDITORÍA 9, MEDIO agéntico — MUTEX, porque esto es read-modify-write
         // sobre una fila COMPARTIDA, no un insert nuevo como la foto. Sin él, dos
@@ -3875,7 +3957,7 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
             // encontraba nada y se creaba un SEGUNDO gasto — el mismo consumo contado
             // dos veces, con su IVA y su IEPS encima. Un unique(cfdi_uuid) no lo
             // arregla: el del ticket es NULL y NULL no colisiona.
-            const porTicket = emparejarXmlConTicket({ total: xml.total, fecha: xml.fecha }, gastos);
+            const porTicket = emparejarXmlConTicket({ total: cfdi.total, fecha: cfdi.fecha }, gastos);
             if (porTicket) {
               match = porTicket; eraTicket = true;
               // AUDITORÍA 24 · WA-5: cuando el empate fue APROXIMADO (el OCR
@@ -3883,11 +3965,18 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
               // monto —`updateGastoCfdiXml` escribe su `total`, que viene de
               // un comprobante timbrado—. Queda dicho en el log: es la única
               // señal de que una cifra del chofer se movió sin que él lo pidiera.
-              const brecha = xml.total != null ? Math.abs(porTicket.monto - xml.total) : 0;
-              if (brecha > 0.01) logger.info('xml.monto_corregido_por_cfdi', { viaje: viajeId, gasto: porTicket.id, leido: porTicket.monto, cfdi: xml.total });
+              const brecha = cfdi.total != null ? Math.abs(porTicket.monto - cfdi.total) : 0;
+              if (verificado && brecha > 0.01) logger.info('xml.monto_corregido_por_cfdi', { viaje: viajeId, gasto: porTicket.id, leido: porTicket.monto, cfdi: cfdi.total });
             }
           }
           let gastoId: string;
+          // Lo que no se pudo comprobar no toca un gasto que el SAT ya había confirmado.
+          if (match && !verificado && (match.xmlVerificado || match.estadoSat === 'vigente')) {
+            logger.warn('xml.sin_comprobar_sobre_verificado', { viaje: viajeId, gasto: match.id });
+            await saveCfdiXmlRaw(op.tenantId, xml.uuid, match.id, xmlText!, procedencia);
+            await sendText(msg.from, 'Recibí tu XML y lo guardé. Ese gasto ya estaba registrado y el SAT no confirmó este archivo, así que no le cambié nada.');
+            return;
+          }
           if (match) {
             // Ya existía el gasto: se enriquece con el XML. Si era un ticket, el XML
             // además le aporta UUID, RFC, monto y fecha, que son autoritativos.
@@ -3899,13 +3988,18 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
             // trabó tantito" en vez de la verdad, igual que el brazo de imagen ya
             // corrige más abajo con `llegoTarde`.
             try {
-              await updateGastoCfdiXml(op.tenantId, match.id, eraTicket
-                ? { ...xml, uuid: xml.uuid, rfcEmisor: xml.rfcEmisor, rfcReceptor: xml.rfcReceptor, total: xml.total, fecha: xml.fecha }
-                : xml);
+              await updateGastoCfdiXml(op.tenantId, match.id, cfdi, procedencia);
             } catch (e) {
               if (llegoTarde(e)) {
                 logger.warn('xml.llego_tarde', { viaje: viajeId, gasto: match.id });
                 await sendText(msg.from, `El XML que mandaste llegó después de que cerré tu liquidación, así que NO se aplicó. Guárdalo: mándalo en tu siguiente viaje o pídele a la oficina que lo agregue.`);
+                return;
+              }
+              if ((e as { code?: string }).code === 'CU017') {
+                // La base no deja mover el importe de un gasto ya verificado: lo decide la oficina.
+                logger.error('xml.otro_total_sobre_verificado', { viaje: viajeId, gasto: match.id });
+                await saveCfdiXmlRaw(op.tenantId, xml.uuid, match.id, xmlText!, procedencia);
+                await sendText(msg.from, 'Recibí tu XML y lo guardé, pero trae un importe distinto al del gasto que ya estaba verificado. No lo cambié: tu oficina lo tiene que revisar.');
                 return;
               }
               throw e;
@@ -3930,10 +4024,19 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
             //
             // El XML crudo SÍ se conserva (CFF 30, abajo): la evidencia no se
             // tira; lo que no se hace es inventarle un importe.
-            if (xml.total == null || !(xml.total > 0)) {
+            if (cfdi.total == null || !(cfdi.total > 0)) {
               logger.warn('xml.sin_total', { viaje: viajeId, uuid: xml.uuid });
-              await saveCfdiXmlRaw(op.tenantId, xml.uuid, null, xmlText!);
-              await sendText(msg.from, 'Recibí tu XML pero viene *sin el total* del comprobante 🤔, así que no lo puedo registrar como gasto — me saldría en $0.00. Guardé el archivo; mándame la foto del ticket para capturar el monto, o pídele a la gasolinera el XML completo. 📎');
+              await saveCfdiXmlRaw(op.tenantId, xml.uuid, null, xmlText!, procedencia);
+              await sendText(msg.from, 'Recibí tu XML pero viene *sin el total* del comprobante, así que no lo puedo registrar como gasto — me saldría en $0.00. Guardé el archivo; mándame la foto del ticket para capturar el monto, o pídele a la gasolinera el XML completo.');
+              return;
+            }
+            // Sin ticket que lo acompañe, un CFDI que el SAT desconoce o reporta cancelado no abre un gasto.
+            if (rechazadaPorSat(procedencia)) {
+              logger.warn('xml.rechazado_por_sat', { viaje: viajeId, uuid: xml.uuid, estado: procedencia.estadoSat });
+              await saveCfdiXmlRaw(op.tenantId, xml.uuid, null, xmlText!, procedencia);
+              await sendText(msg.from, procedencia.estadoSat === 'cancelado'
+                ? 'Recibí tu XML y lo guardé, pero el SAT lo reporta *cancelado*, así que no lo registré como gasto. Mándame la foto del ticket y pide la factura de nuevo.'
+                : 'Recibí tu XML y lo guardé, pero el SAT todavía *no lo encuentra*, así que no lo registré como gasto. Mándame la foto del ticket, o reenvía el XML más tarde si te lo acaban de facturar.');
               return;
             }
             gastoId = randomUUID();
@@ -3945,24 +4048,26 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
             try {
               await addGasto(op.tenantId, viajeId, {
                 id: gastoId,
-                concepto: conceptoDesdeClave(xml.claveProdServ, cfg.hidrocarburos.claves, cfg.estimulos.clavesPeaje),
-                monto: xml.total,
-                fecha: xml.fecha,
-                rfcEmisor: xml.rfcEmisor,
-                rfcReceptor: xml.rfcReceptor,
+                concepto: conceptoDesdeClave(cfdi.claveProdServ, cfg.hidrocarburos.claves, cfg.estimulos.clavesPeaje),
+                monto: cfdi.total,
+                fecha: cfdi.fecha,
+                rfcEmisor: cfdi.rfcEmisor,
+                rfcReceptor: cfdi.rfcReceptor,
                 cfdiUuid: xml.uuid,
-                claveProdServ: xml.claveProdServ,
-                claveUnidad: xml.claveUnidad,
-                tipoComprobante: xml.tipoComprobante,
-                complementoHidrocarburos: xml.complementoHidrocarburos,
-                cfdiEsquemaAlterno: xml.esquemaAlterno,
-                formaPago: xml.formaPago,
-                metodoPago: xml.metodoPago,
-                subTotal: xml.subTotal,
-                descuento: xml.descuento,
-                iepsTraslado: xml.iepsTraslado,
-                ivaTraslado: xml.ivaTraslado,
-                xmlVerificado: true,
+                claveProdServ: cfdi.claveProdServ,
+                claveUnidad: cfdi.claveUnidad,
+                tipoComprobante: cfdi.tipoComprobante,
+                complementoHidrocarburos: cfdi.complementoHidrocarburos,
+                cfdiEsquemaAlterno: cfdi.esquemaAlterno,
+                formaPago: cfdi.formaPago,
+                metodoPago: cfdi.metodoPago,
+                subTotal: verificado ? cfdi.subTotal : undefined,
+                descuento: verificado ? cfdi.descuento : undefined,
+                iepsTraslado: verificado ? cfdi.iepsTraslado : undefined,
+                ivaTraslado: verificado ? cfdi.ivaTraslado : undefined,
+                // Sin el sí del SAT entra PENDIENTE: ni se da por verificado ni se copia su desglose.
+                xmlVerificado: verificado,
+                estadoSat: procedencia.estadoSat ?? 'pendiente', efos: procedencia.efos ?? undefined, efosRevisar: procedencia.efosRevisar,
                 // Auditoría 12 (fiscal, ALTO): el XML 1:1 trae la cantidad
                 // (Cantidad="113.00" ClaveUnidad="LTR") y sin esto el gasto
                 // nacía con 0 litros — el estímulo no se acreditaba.
@@ -3972,9 +4077,9 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
                 // columna de pesos y el motor no tenía cómo enterarse.
                 ocrExtra: (() => {
                   const extra: Record<string, unknown> = {};
-                  if (xml.claveUnidad === 'LTR' && xml.cantidad != null) extra.litros = xml.cantidad;
-                  if (xml.moneda) extra.moneda = xml.moneda;
-                  if (xml.tipoCambio != null) extra.tipoCambio = xml.tipoCambio;
+                  if (verificado && cfdi.claveUnidad === 'LTR' && cfdi.cantidad != null) extra.litros = cfdi.cantidad;
+                  if (cfdi.moneda) extra.moneda = cfdi.moneda;
+                  if (cfdi.tipoCambio != null) extra.tipoCambio = cfdi.tipoCambio;
                   return Object.keys(extra).length ? extra : undefined;
                 })(),
               });
@@ -3988,7 +4093,14 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
             }
           }
           // 1.8: conservar el XML crudo (CFF 30). Best-effort.
-          await saveCfdiXmlRaw(op.tenantId, xml.uuid, gastoId, xmlText!);
+          await saveCfdiXmlRaw(op.tenantId, xml.uuid, gastoId, xmlText!, procedencia);
+          if (rechazadaPorSat(procedencia)) {
+            await sendText(msg.from, procedencia.estadoSat === 'cancelado'
+              ? 'Recibí tu XML, pero el SAT lo reporta *cancelado*. El gasto quedó marcado para que tu oficina lo revise; pide la factura de nuevo.'
+              : 'Recibí tu XML, pero el SAT todavía *no lo encuentra*. El gasto quedó marcado; si te lo acaban de facturar, reenvíame el archivo más tarde.');
+          } else if (!verificado) {
+            await sendText(msg.from, 'Recibí tu XML y quedó en tu viaje, pero el SAT no me lo confirmó: está *pendiente de verificar*. Si puedes, reenvíame el mismo archivo más tarde.');
+          }
         } finally {
           await releaseViajeLock(viajeId, xmlToken);
         }

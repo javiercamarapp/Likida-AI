@@ -68,6 +68,7 @@ export interface Gasto {
   complementoHidrocarburos?: boolean; // el XML trae el nodo del complemento
   cfdiEsquemaAlterno?: boolean;    // ECC (monedero) o Carta Porte → la regla 2.7.1.48 NO aplica
   xmlVerificado?: boolean;         // true = se recibió y parseó el XML del CFDI
+  cfdiEmisionPropia?: boolean;     // true = el folio lo devolvió el portal al facturar Likida por la flota (1065)
   // ── Acreditamiento (del XML) ────────────────────────────────────────────────
   formaPago?: string;              // c_FormaPago (01=efectivo…) — deducibilidad por medio de pago
   metodoPago?: string;             // c_MetodoPago (PUE/PPD) — PPD espera un REP (Fase 7, mig. 0199)
@@ -115,6 +116,7 @@ export type TipoDiferencia =
   | 'cfdi_efos_indeterminado' // SAT devolvió código EFOS no concluyente → a bandeja (no fraude)
   | 'cfdi_no_encontrado'   // el SAT no pudo confirmar el UUID (602, AMBIGUO: también un UUID/RFC/total mal leído) → no se toma como deducible hasta confirmarlo
   | 'cfdi_pendiente'       // no se pudo validar con el SAT (continuar, revisar después)
+  | 'cfdi_por_confirmar'   // lo emitió Likida en el portal y el SAT aún no contesta: se dice, sin quitar la deducción ni afirmar verificado
   | 'monto_invalido'       // monto ≤ 0 (OCR erróneo / nota de crédito) → revisar a mano
   | 'complemento_hidrocarburos'  // CFDI de combustible SIN el complemento requerido → NO deducible (NIVEL 2, del XML)
   | 'complemento_no_verificable' // factura de combustible sin XML → no se puede verificar el complemento (NIVEL 1, a bandeja)
@@ -138,6 +140,7 @@ export type TipoDiferencia =
   | 'factura_por_vencer'   // ticket de portal sin timbrar y con la ventana cerrándose
   | 'comprobante_no_fiscal' // el papel dice de sí mismo que no lo es → no ampara deducción (CFF 29-A)
   | 'diesel_desviacion'    // consumo de diésel fuera del rango esperado
+  | 'litros_no_coinciden'  // los litros del XML que entregó el chofer (o llegó por correo) no son los del ticket → no cuentan para el estímulo hasta que la oficina los confirme
   | 'tarjeta_no_empresa'   // diésel pagado con tarjeta/monedero y la flota DECLARÓ que no es de la empresa (o que el chofer paga y se le reembolsa) → no acredita litros (LIF 20-A fr. IV)
   | 'tarjeta_sin_declarar'  // lo mismo, pero la flota todavía NO contestó de quién es la tarjeta: se resuelve contestando el perfil, no decidiendo el viaje
   | 'permiso_cre_no_verificable' // CFDI de combustible: el permiso CRE del proveedor no se valida (LISR 27-III / RFA 2026 2.9) → a revisión, no baja la cubeta

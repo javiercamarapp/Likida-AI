@@ -48,6 +48,8 @@ export interface LineaEccRef {
   fecha?: string;
   monto: number;
   estacionRfc?: string;
+  /** El gasto al que ya se ligó esta línea: solo prueba la carga de ESE gasto. */
+  gastoId?: string;
 }
 
 export type SenalMonedero =
@@ -60,7 +62,7 @@ export type SenalMonedero =
  * monedero? `ninguna` significa "no lo sabemos", nunca "no lo es".
  */
 export function evidenciaMonedero(
-  g: Pick<Gasto, 'rfcEmisor' | 'fecha' | 'monto'>,
+  g: Pick<Gasto, 'rfcEmisor' | 'fecha' | 'monto'> & { id?: string },
   lineasEcc?: readonly LineaEccRef[],
 ): SenalMonedero {
   const rfc = rfcNorm(g.rfcEmisor);
@@ -76,7 +78,7 @@ export function evidenciaMonedero(
   const hit = lineasEcc.find((l) => {
     const est = rfcNorm(l.estacionRfc);
     const fd = l.fecha?.slice(0, 10);
-    if (!est || !fd) return false;
+    if (!est || !fd || (l.gastoId !== undefined && l.gastoId !== g.id)) return false;
     return est === estacion
       && Math.abs(l.monto - g.monto) <= TOLERANCIA_ECC_MXN
       && diasDeDiferenciaEcc(fd, dia) <= VENTANA_ECC_DIAS;
