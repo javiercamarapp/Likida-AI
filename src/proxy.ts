@@ -152,7 +152,10 @@ export async function proxy(req: NextRequest) {
     if (!user) {
       const url = req.nextUrl.clone();
       url.pathname = '/login';
-      url.searchParams.set('next', path);
+      // El destino viaja COMPLETO: el enlace de un correo trae `?ticket=` o `?vista=`, y sin ellos la persona entra y
+      // aterriza en una pantalla sin el registro que venía a ver.
+      url.search = '';
+      url.searchParams.set('next', path + req.nextUrl.search);
       // Las cookies que `setAll` escribió en `res` viajan TAMBIÉN en el
       // redirect. Cuando `getUser()` encuentra un refresh token muerto, el SDK
       // pide borrar la cookie por esa vía — y este camino devolvía otra

@@ -46,11 +46,11 @@ export type TemaNormativo = (typeof TEMAS_NORMATIVOS)[number];
  */
 export const TEMAS: Record<TemaNormativo, readonly string[]> = {
   diesel_y_combustible: [
-    'lif-2026-art-20-A', 'criterio-1-LIF-PI', 'rfa-2026-2.9',
+    'lif-2026-art-20-A', 'lif-2027-art-20-A', 'criterio-1-LIF-PI', 'rfa-2026-2.9',
     'rmf-2026-2.7.1.48', 'rmf-2026-3.3.1.7', 'lisr-27-fr-III',
   ],
   peajes_y_casetas: [
-    'lif-2026-art-20-A', 'rmf-2026-9.1.7', 'rmf-2026-9.1.8',
+    'lif-2026-art-20-A', 'lif-2027-art-20-A', 'rmf-2026-9.1.7', 'rmf-2026-9.1.8',
     'red-nacional-autopistas', 'tesis-autotransporte',
   ],
   carta_porte: ['rmf-2026-2.7.7', 'rliva-3-fr-II'],
@@ -62,7 +62,7 @@ export const TEMAS: Record<TemaNormativo, readonly string[]> = {
     'cff-29-A', 'criterio-1-CFF-PI', 'cff-69-B', 'rmf-2026-2.7.1.21', 'rmf-2026-2.7.1.29',
     'rmf-2026-2.7.1.48', 'politica-portales-plazos-facturacion',
   ],
-  iva_acreditable: ['liva-art-5', 'lif-2026-art-20-A', 'rliva-3-fr-II'],
+  iva_acreditable: ['liva-art-5', 'lif-2026-art-20-A', 'lif-2027-art-20-A', 'rliva-3-fr-II'],
   nomina_imss_y_descuentos: [
     'lss-27', 'criterios-imss-sbc', 'lft-110-111-263', 'rlisr-57',
     'rfa-2026-2.1',
@@ -136,6 +136,33 @@ export function exigibleVencida(exigibleHasta: string | null | undefined, dia: s
   return !!exigibleHasta && dia > exigibleHasta;
 }
 
+/**
+ * La cita de la RFA 2.9 **con la verdad de su vigencia**.
+ *
+ * A71-FIS-01: el motor imprimía «RFA 2026 regla 2.9» con el año CABLEADO en las
+ * notas que lee el contralor y no consultaba nunca `exigibleVencida`, que existe
+ * desde A39-S50-01 y que hasta ahora solo usaban el contador y el agente de
+ * crecimiento. La ficha ya trae su fecha de muerte escrita
+ * (`normas/rfa-2026-2.9.yaml` → `exigibleHasta: 2026-12-31`), así que el dato
+ * para decir la verdad estaba en el índice, sin salir a buscarlo.
+ *
+ * La vigencia se mide contra el **EJERCICIO**, no contra el día del proceso:
+ * liquidar en enero de 2027 un gasto del ejercicio 2026 cita la RFA 2026 con
+ * razón, y marcarla de vencida ahí sería un falso aviso. Lo que no puede es
+ * respaldar un ejercicio que arranca después de que la resolución dejó de regir.
+ *
+ * NO cambia la aritmética del 15%: el motor sigue midiendo igual. Lo que cambia
+ * es que la nota deje de AFIRMAR como vigente un fundamento que el propio repo
+ * tiene por muerto — fallar cerrado y decirlo.
+ */
+export function citaRfa29(anioEjercicio: string | null | undefined): string {
+  const CITA = 'RFA 2026 regla 2.9';
+  const hasta = NORMAS['rfa-2026-2.9']?.exigibleHasta ?? null;
+  if (!hasta || !anioEjercicio) return CITA;
+  if (!exigibleVencida(hasta, `${anioEjercicio}-01-01`)) return CITA;
+  return `${CITA} — VENCIDA el ${hasta}, ya no rige el ejercicio ${anioEjercicio}; confírmalo con tu contador contra la RFA vigente`;
+}
+
 function aConsultada(n: Norma, hoy: Date): NormaConsultada {
   // A37-S50-04: `exigibleHasta` no lo leía nadie; desde 2027 el chat seguiría
   // afirmando facilidades de la RFA 2026 como vigentes. Vencida => no afirmable.
@@ -148,7 +175,8 @@ function aConsultada(n: Norma, hoy: Date): NormaConsultada {
     jerarquia: n.jerarquia,
     vinculante: esVinculante(n.jerarquia),
     estado: n.estado,
-    afirmable: n.estado !== 'sin_verificar' && !vencida,
+    // Publicada pero sin entrar en vigor (LIF 2027 antes del 1-ene) tampoco se afirma como vigente.
+    afirmable: n.estado !== 'sin_verificar' && !vencida && !(n.exigibleDesde && hoyMx(hoy) < n.exigibleDesde),
     exigible_desde: n.exigibleDesde ?? null,
     exigible_hasta: hasta,
     vencida,

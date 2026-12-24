@@ -81,8 +81,6 @@ export async function cuadrarDesdeDB(
   if (!viaje) throw new Error('viaje no encontrado');
   // `elegible: null` (perfil sin declarar o ilegible) se traduce a
   // `undefined`; el motor no acredita estímulo sin una declaración positiva.
-  const { elegible: elegiblePeajeODeclarado } = calificaEstimuloPeaje(perfilCrudo);
-  const elegiblePeaje = elegiblePeajeODeclarado ?? undefined;
   // AUDITORÍA 12, MEDIO (fiscal): `operadorRfc` no tenía productor — la rama
   // buena de RLISR 57 (viático timbrado al RFC del operador, trabajador
   // subordinado) era inalcanzable y todo viático a su nombre caía en 'revisar'.
@@ -126,6 +124,8 @@ export async function cuadrarDesdeDB(
   const anioEjercicio = String(
     (viaje.fechaInicio ?? gastos.find((g) => g.fecha)?.fecha ?? new Date().toISOString()).slice(0, 4),
   );
+  // El tope de ingresos del estímulo de peaje es el de la LIF de ESE ejercicio.
+  const elegiblePeaje = calificaEstimuloPeaje(perfilCrudo, Number(anioEjercicio)).elegible ?? undefined;
   const clavesCombustible = config.hidrocarburos?.claves ?? [];
   // AUDITORÍA 14, MEDIO: se REUSA getAcumuladoCombustible (el mismo que usa la
   // tool de periodo) con las claves del SAT — una sola barrida del ejercicio,

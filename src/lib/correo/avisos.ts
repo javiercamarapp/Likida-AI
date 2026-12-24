@@ -69,6 +69,7 @@ export function avisoVigencias(d: DatosVigencias, idioma?: unknown): Correo {
   }
 
   return {
+    imagen: 'documento',
     asunto: tp('vig.asunto', pendientes),
     avance: d.detalle[0] ? `${d.detalle[0].unidad}: ${d.detalle[0].estado}` : titulo,
     titulo,
@@ -126,7 +127,8 @@ export function avisoCorridaFallida(d: DatosCorridaFallida, idioma?: unknown): C
   const v = { agente: d.agente, seguidas: d.seguidas };
   if (d.plataforma) {
     return {
-      asunto: repetido ? t('cf.plat.asunto.repetido', v) : t('cf.plat.asunto', v),
+      imagen: 'aviso',
+    asunto: repetido ? t('cf.plat.asunto.repetido', v) : t('cf.plat.asunto', v),
       avance: t('cf.plat.avance'),
       titulo: repetido ? t('cf.plat.titulo.repetido') : t('cf.plat.titulo'),
       parrafos: [repetido ? t('cf.plat.p.repetido', v) : t('cf.plat.p')],
@@ -143,6 +145,7 @@ export function avisoCorridaFallida(d: DatosCorridaFallida, idioma?: unknown): C
   }
 
   return {
+    imagen: 'aviso',
     asunto: repetido ? t('cf.asunto.repetido', v) : t('cf.asunto', v),
     avance: d.motivo,
     titulo: repetido ? t('cf.titulo.repetido', v) : t('cf.titulo', v),
@@ -180,6 +183,7 @@ export function avisoHuerfanos(d: DatosHuerfanos, idioma?: unknown): Correo {
   const { t, tp } = tr;
   const viejo = d.diasDelMasViejo !== null && d.diasDelMasViejo >= 7;
   return {
+    imagen: 'documento',
     asunto: tp('hu.asunto', d.cuantos),
     avance: t('hu.avance'),
     titulo: tp('hu.titulo', d.cuantos),
@@ -206,6 +210,7 @@ export function avisoEscalados(d: DatosEscalados, idioma?: unknown): Correo {
   const tr = trCorreo(idioma);
   const { t, tp } = tr;
   return {
+    imagen: 'viaje',
     asunto: tp('es.asunto', d.cuantos),
     avance: t('es.avance'),
     titulo: tp('es.titulo', d.cuantos),
@@ -244,6 +249,7 @@ export function avisoEscalacionAsistente(d: DatosEscalacionAsistente, idioma?: u
   const tr = trCorreo(idioma);
   const { t } = tr;
   return {
+    imagen: 'aviso',
     asunto: d.folio ? t('ea.asunto.folio', { motivo: d.motivo, folio: d.folio }) : t('ea.asunto', { motivo: d.motivo }),
     avance: t('ea.avance'),
     titulo: t('ea.titulo', { motivo: d.motivo, destino: d.destino }),
@@ -288,6 +294,7 @@ export function avisoColaAtorada(d: DatosColaAtorada, idioma?: unknown): Correo 
   const { t, tp } = tr;
   const viejo = d.diasSinBajar !== null && d.diasSinBajar >= 3;
   return {
+    imagen: 'aviso',
     asunto: tp('co.asunto', d.cuantos, { agente: d.agente }),
     avance: t('co.avance'),
     titulo: t('co.titulo', { agente: d.agente }),
@@ -332,6 +339,7 @@ export function avisoInvitacion(d: DatosInvitacion, idioma?: unknown): Correo {
   const flota = d.flota ?? t('inv.flota_por_omision');
   const v = { flota, rol: d.rol };
   return {
+    imagen: 'acceso',
     asunto: t('inv.asunto', v),
     avance: t('inv.avance', v),
     titulo: t('inv.titulo', v),
@@ -378,6 +386,7 @@ export function avisoDePrueba(d: DatosPrueba, idioma?: unknown): Correo {
   const tr = trCorreo(idioma);
   const { t } = tr;
   return {
+    imagen: 'aviso',
     asunto: t('pr.asunto', { agente: d.agente }),
     avance: t('pr.avance'),
     titulo: t('pr.titulo', { agente: d.agente }),

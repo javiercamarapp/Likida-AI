@@ -7,6 +7,7 @@ import { publico } from '@/lib/i18n/es/publico';
 import { MarcoPublico } from '../ui-v2/componentes/marco-publico';
 import { Boton } from '../ui-v2/componentes/boton';
 import { Chip } from '../ui-v2/componentes/chip';
+import { comportamientoScroll, useMovimientoReducido } from '@/app/dashboard/chat/movimiento';
 import '../legal/publico-r2.css';
 import '../legal/flujo-publico.css';
 
@@ -38,11 +39,12 @@ export default function Demo() {
   const [added, setAdded] = useState<Comprobante[]>([]);
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const reducido = useMovimientoReducido();
 
   // Auto-scroll al último mensaje cuando entra una burbuja nueva. ME-16.
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [bubbles]);
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: comportamientoScroll(reducido) });
+  }, [bubbles, reducido]);
 
   const add = (c: Comprobante) => {
     setAdded((a) => [...a, c]);

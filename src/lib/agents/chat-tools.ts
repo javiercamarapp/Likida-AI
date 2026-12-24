@@ -116,7 +116,7 @@ registerTool('acreditables_periodo', {
     type: 'function',
     function: {
       name: 'acreditables_periodo',
-      description: 'Acreditables fiscales del ejercicio en curso: IVA MXN, peaje al 50% MXN y litros de diésel elegibles para el estímulo (LIF 2026 Art. 20-A). El estímulo en pesos NO se calcula aquí: es cuota DOF semanal × litros.',
+      description: 'Acreditables fiscales del ejercicio en curso: IVA MXN, peaje al 50% MXN y litros de diésel elegibles para el estímulo (LIF Art. 20-A del ejercicio). El estímulo en pesos NO se calcula aquí: es cuota DOF semanal × litros.',
       parameters: SIN_PARAMS,
     },
   },

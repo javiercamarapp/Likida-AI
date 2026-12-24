@@ -107,10 +107,11 @@ describe('enviarRespuestaArco fuera de la ventana de 24 h', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
   it('la plantilla respuesta_arco_v2 lleva la respuesta aplanada', async () => {
-    const r = await enviarRespuestaArco('5219993700779', 'Hola.\n\nTu solicitud fue atendida.\n\n- Punto 1\n- Punto 2');
+    const r = await enviarRespuestaArco('5219993700779', 'Hola.\n\nTu solicitud fue atendida.\n\n- Punto 1\n- Punto 2', { razonSocial: 'Transportes Ejemplo SA de CV' });
     expect(r.ok).toBe(true);
     const cuerpo = JSON.parse(String((fetchSpy.mock.calls[1] as [string, RequestInit])[1].body));
     const params = cuerpo.template.components[0].parameters as Array<{ text: string }>;
+    expect(params[0].text).toBe('Transportes Ejemplo SA de CV');
     expect(params[1].text).toBe('Hola. Tu solicitud fue atendida. - Punto 1 - Punto 2');
     expect(SIN_BLANCOS_PROHIBIDOS(params[1].text)).toBe(true);
   });

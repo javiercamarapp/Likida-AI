@@ -45,7 +45,8 @@ describe('normasPorTema', () => {
   it('lo sin_verificar sale declarado como NO afirmable, no escondido', () => {
     for (const tema of TEMAS_NORMATIVOS) {
       for (const n of normasPorTema(tema, new Date('2026-06-01T12:00:00Z'))) {
-        expect(n.afirmable).toBe(n.estado !== 'sin_verificar');
+        const aunNoRige = n.exigible_desde !== null && n.exigible_desde > '2026-06-01';
+        expect(n.afirmable).toBe(n.estado !== 'sin_verificar' && !aunNoRige);
       }
     }
   });

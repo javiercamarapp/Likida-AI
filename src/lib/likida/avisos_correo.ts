@@ -108,6 +108,7 @@ export async function enviarAvisoCorreo(a: AvisoCorreo, deps: DepsAvisoCorreo = 
     ...(a.referencia ? { datos: [['Caso', a.referencia.slice(0, 40)]] as Array<[string, string]> } : {}),
     ...(a.liga ? { boton: { texto: 'Abrir en Likida', href: a.liga } } : {}),
     tono: 'atencion',
+    imagen: 'aviso',
     porQueLoRecibes: 'Eres destinatario de los avisos de esta flota en Likida.',
   };
   try {

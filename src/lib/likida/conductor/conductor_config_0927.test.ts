@@ -92,6 +92,8 @@ describe('A39-A5-01/04/06: el PUT acepta las llaves (antes: 400 «llaves descono
   });
   it('una perilla booleana con texto se rechaza; y `agenteChoferHabilitado` NO es una llave del PUT (la habilitación es del dueño)', () => {
     expect('error' in ok({ deteccionParadaActiva: 'true' })).toBe(true);
+    const g = ok({ gastosEtcActiva: true });
+    expect('error' in g && g.error).toMatch(/todavía no se puede encender/);
     const r = ok({ agenteChoferHabilitado: true });
     expect('error' in r && /desconocidas/.test(r.error)).toBe(true);
   });

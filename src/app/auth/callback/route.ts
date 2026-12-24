@@ -8,6 +8,7 @@ import { logger } from '@/lib/logger';
 import { supabaseServer } from '@/lib/supabase/server';
 import { getSessionTenant } from '@/lib/auth/session';
 import { puertaDeEntrada } from '@/lib/auth/visibilidad';
+import { destinoDeLogin } from '@/lib/auth/destino_login';
 import { aParametro, motivoDeIntercambio, motivoSinCode } from '@/lib/auth/motivo_login';
 import { reenviarEnlaceCaducado } from '@/lib/auth/reenvio_enlace';
 import { registrarLoginFallido } from '@/lib/seguridad/registro_acceso';
@@ -16,13 +17,8 @@ import { esperarRegistro } from '@/lib/seguridad/esperar_registro';
 export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get('code');
   const next = req.nextUrl.searchParams.get('next');
-  // La allowlist es de PREFIJOS DE RUTA PROPIOS, nunca URLs completas: es lo
-  // que cierra el open redirect. `/mcp/autorizar` entró con el servidor MCP
-  // — el consentimiento OAuth rebota aquí a mitad de flujo y sin este
-  // prefijo el usuario aterrizaba en su panel mientras Claude/ChatGPT se
-  // quedaba esperando la autorización que nunca volvió.
-  const destinoExplicito =
-    next && (next.startsWith('/dashboard') || next.startsWith('/mcp/autorizar')) ? next : null;
+  // La misma lista que usa /login (`destino_login.ts`): solo rutas propias, nunca URLs completas.
+  const destinoExplicito = destinoDeLogin(next);
 
   // Con qué se vuelve a /login si esto no acaba en sesión. Empieza en el
   // motivo que Supabase pegó al redirect cuando rechazó el token ANTES de

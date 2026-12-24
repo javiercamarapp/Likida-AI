@@ -96,8 +96,20 @@ vi.mock('./agentes/cobranza', () => ({ leerConfigCobranza: vi.fn(async () => ({ 
 vi.mock('./agentes/cobranza_pura', () => ({ dentroDeVentana: () => enVentana.valor }));
 
 const sendButtons = vi.hoisted(() => vi.fn(async (): Promise<string | null> => 'wamid.esc'));
+const rechazo = vi.hoisted(() => ({ codigo: 131030 }));
+const sendTemplate = vi.hoisted(() => vi.fn(async () => ({ ok: true, id: 'wamid.tpl' })));
 vi.mock('@/lib/meta/client', () => ({
-  MAX_CUERPO_BOTONES: 1024, sendButtons: (...a: unknown[]) => sendButtons(...(a as [])) }));
+  MAX_CUERPO_BOTONES: 1024,
+  enviarBotones: async (...a: unknown[]) => {
+    const id = await sendButtons(...(a as []));
+    return id ? { ok: true, id } : { ok: false, error: 'rechazo', codigo: rechazo.codigo };
+  },
+  sendTemplate: (...a: unknown[]) => sendTemplate(...(a as [])),
+  esReintentableMeta: () => false, motivoDeFalloWhatsApp: (e: string) => e,
+}));
+vi.mock('@/lib/meta/canal_envio', () => ({ canalDeEnvio: async () => ({ canal: undefined }) }));
+vi.mock('@/lib/meta/respaldo_envio', () => ({ guardarRespaldoEnvio: async () => null, codigoDeAcuse: () => null }));
+vi.mock('./wa_ventana', () => ({ ventanaDeContacto: async () => ({ estado: 'desconocida' }), registrarDecisionEnvio: async () => {} }));
 
 const alertarOperador = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('@/lib/observability/alerta', () => ({ alertarOperador: (...a: unknown[]) => alertarOperador(...(a as [])) }));
@@ -130,6 +142,7 @@ beforeEach(() => {
   // en su assert, la línea de limpieza no corre y contamina las 16 siguientes.
   duenoActivo.valor = null;
   sendButtons.mockResolvedValue('wamid.esc');
+  rechazo.codigo = 131030;
   polizaVigenteDe.mockResolvedValue(null);
   contactoSiLesionadosDe.mockResolvedValue(null);
 });
@@ -341,6 +354,18 @@ describe('escalarAsistenciasPendientes — claim, destinatarios y ventana', () =
     expect(r.fallosAviso).toBe(1);
     expect(alertarOperador).toHaveBeenCalledWith('asistencia.escalamiento', expect.objectContaining({ codigo: 'aviso_escalada_fallido' }));
     expect(anotarEvento).toHaveBeenCalledWith('t-1', 'inc-1', 'aviso_escalada_fallido', expect.anything());
+  });
+
+  it('fuera de la ventana de 24 h el aviso sale por la plantilla de siniestro sin atender, y cuenta como avisado', async () => {
+    sendButtons.mockResolvedValue(null);
+    rechazo.codigo = 131047;
+    filasPendientes.mockReturnValue([fila()]);
+    const r = await escalarAsistenciasPendientes(AHORA);
+    expect(r).toMatchObject({ escaladas: 1, fallosAviso: 0 });
+    const [tel, nombre, op] = sendTemplate.mock.calls[0] as unknown as [string, string, { parametros: string[] }];
+    expect([tel, nombre]).toEqual(['5210000000001', 'siniestro_sin_atender_v1']);
+    expect(op.parametros).toEqual(['un operador de tu flota', '6 minutos', 'siniestro, aviso 1 de 4 sin respuesta']);
+    expect(alertarOperador).not.toHaveBeenCalled();
   });
 
   it('nivel 4 alerta al operador de Likida aunque el WhatsApp SÍ haya salido', async () => {

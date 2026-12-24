@@ -199,10 +199,11 @@ export function correoDeAuth(d: DatosCorreoAuth): Correo {
   const { t } = tr;
   const dura = caducidadEnPalabras(d.minutos, d.idioma);
   const v = { dura };
-  const base: Pick<Correo, 'porQueLoRecibes' | 'nota' | 'enlaceLiteral' | 'idioma'> = {
+  const base: Pick<Correo, 'porQueLoRecibes' | 'nota' | 'enlaceLiteral' | 'imagen' | 'idioma'> = {
     porQueLoRecibes: t('au.porque'),
     nota: t('au.nofuiste'),
     enlaceLiteral: true,
+    imagen: 'acceso',
     ...marcoIdioma(tr),
   };
 
@@ -261,6 +262,7 @@ export function correoDeAuth(d: DatosCorreoAuth): Correo {
         parrafos: [t('au.cambio.p1', { destino }), t('au.cambio.p2', v)],
         boton: { texto: t('au.cambio.boton'), href: d.liga },
         tono: 'atencion',
+        imagen: 'seguridad',
         nota: t('au.cambio.nota'),
       };
     }
@@ -276,6 +278,7 @@ export function correoDeAuth(d: DatosCorreoAuth): Correo {
         titulo: t('au.reauth.titulo'),
         parrafos: [t('au.reauth.p1'), t('au.reauth.p2', v)],
         codigo: d.codigo,
+        imagen: 'seguridad',
         nota: t('au.reauth.nota'),
       };
   }
@@ -324,7 +327,7 @@ export type AvisoAuth =
 export function correoDeAvisoAuth(tipo: AvisoAuth, idioma?: unknown): Correo {
   const tr = trCorreo(idioma);
   const { t } = tr;
-  const base = { porQueLoRecibes: t('as.porque'), nota: t('as.nofuiste'), ...marcoIdioma(tr) };
+  const base = { porQueLoRecibes: t('as.porque'), nota: t('as.nofuiste'), imagen: 'seguridad' as const, ...marcoIdioma(tr) };
   const antes = t('as.dato.antes');
   const ahora = t('as.dato.ahora');
   const metodo = t('as.dato.metodo');

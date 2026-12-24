@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { armarHtml, aTextoPlano, esc, hrefSeguro, type Correo } from './plantilla';
+import { statSync } from 'node:fs';
+import { afterEach, beforeEach, describe, it, expect } from 'vitest';
+import { armarHtml, aTextoPlano, esc, hrefSeguro, type Correo, type ImagenCorreo } from './plantilla';
 
 const BASE: Correo = {
   asunto: 'Papeles por vencer',
@@ -25,7 +26,7 @@ describe('el wordmark va arriba a la IZQUIERDA y NO puede romperse', () => {
     // <img> a su alt. Así no queda un estado feo posible.
     expect(html).toMatch(/<img[^>]+alt="LIKIDA"/);
     expect(html).toMatch(/<img[^>]+letter-spacing:0\.34em/);
-    expect(html).toMatch(/<img[^>]+font-family:'Inter Tight'/);
+    expect(html).toMatch(/<img[^>]+font-family:Urbanist/);
   });
 
   it('va alineado a la IZQUIERDA y antes que la tarjeta', () => {
@@ -44,14 +45,14 @@ describe('el wordmark va arriba a la IZQUIERDA y NO puede romperse', () => {
 
   it('usa el NEGRO de las consolas, no el naranja de los tokens', () => {
     // Las dos consolas corren bajo `.tema-neutro`, que pivota --marca a
-    // #18181b. El naranja #c2410c vive en globals.css pero no es lo que el
+    // #0e0e10. El naranja #c2410c vive en globals.css pero no es lo que el
     // usuario ve, así que un correo naranja no se parecía al producto.
-    expect(html).toContain('#18181b');
+    expect(html).toContain('#0e0e10');
     expect(html).not.toContain('#c2410c');
   });
 
-  it('la tipografía de titulares es la de la app (Inter Tight primero)', () => {
-    expect(html).toMatch(/<h1[^>]+font-family:'Inter Tight',Inter/);
+  it('la tipografía de titulares es la de la app (Urbanist primero)', () => {
+    expect(html).toMatch(/<h1[^>]+font-family:Urbanist,'Inter Tight'/);
   });
 });
 
@@ -63,6 +64,12 @@ describe('HTML que los clientes de correo de verdad entienden', () => {
     expect(html).toContain('<table role="presentation"');
     expect(html).not.toContain('display:flex');
     expect(html).not.toContain('display:grid');
+  });
+
+  it('600px es un tope y no un ancho: en el teléfono la tarjeta se encoge', () => {
+    // Con `width:600px;max-width:100%` en la tabla, el correo se desbordaba a 390px. Outlook recibe su ancho aparte.
+    expect(html).toContain('<div style="max-width:600px;');
+    expect(html.replace(/<!--\[if mso\]>.*?<!\[endif\]-->/g, '')).not.toMatch(/width:600px;max-width|width="600"/);
   });
 
   it('no usa custom properties: var() no existe en Outlook', () => {
@@ -191,7 +198,7 @@ describe('el tono es un micro-rótulo, no una banda de color', () => {
     expect(html).toContain('#b91c1c');
     // El botón sigue siendo negro, no rojo.
     expect(armarHtml({ ...BASE, tono: 'urgente', boton: { texto: 'Ver', href: 'https://app.likida.ai' } }))
-      .toMatch(/bgcolor="#18181b"/);
+      .toMatch(/bgcolor="#0e0e10"/);
   });
 
   it('neutral no pone rótulo ninguno', () => {
@@ -272,5 +279,39 @@ describe('el logo enlazado — solo para las plantillas del panel de Supabase', 
     expect(html).not.toContain('cid:likida-logo');
     expect(html).toMatch(/<img[^>]+alt="LIKIDA"[^>]*/);
     expect(html).toMatch(/letter-spacing:0\.34em/);
+  });
+});
+
+describe('la portada es un adorno que puede faltar sin perder nada', () => {
+  const conPortada = (extra: Partial<Correo> = {}) => armarHtml({ ...BASE, imagen: 'acceso', ...extra });
+  const ANTES = process.env.NEXT_PUBLIC_APP_URL;
+  beforeEach(() => { process.env.NEXT_PUBLIC_APP_URL = 'https://app.likida.ai'; });
+  afterEach(() => { process.env.NEXT_PUBLIC_APP_URL = ANTES; });
+
+  it('sin `imagen` no se pinta ninguna', () => {
+    expect(armarHtml(BASE)).not.toContain('/images/correo/');
+  });
+
+  it('va con alto, ancho, alt vacío y fondo negro: bloqueada, queda una franja y no un ícono roto', () => {
+    expect(conPortada()).toMatch(/<td bgcolor="#0e0e10"[^>]*>\s*<img src="https:\/\/app\.likida\.ai\/images\/correo\/acceso\.jpg" alt="" width="598" height="256"/);
+  });
+
+  it('la prospección en frío nunca la lleva', () => {
+    expect(conPortada({ bajaHref: 'https://app.likida.ai/baja' })).not.toContain('/images/correo/');
+  });
+
+  it('en local no enlaza a la máquina de quien prueba', () => {
+    process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000';
+    expect(conPortada()).not.toContain('/images/correo/');
+  });
+
+  it('cada familia tiene su archivo publicado', () => {
+    const familias: ImagenCorreo[] = ['acceso', 'seguridad', 'aviso', 'dinero', 'documento', 'viaje', 'reporte'];
+    for (const f of familias) {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- ruta fija del repo; `f` sale de la lista de arriba
+      const bytes = statSync(`public/images/correo/${f}.jpg`).size;
+      expect(bytes, f).toBeGreaterThan(5_000);
+      expect(bytes, `${f}: pesa demasiado para un correo`).toBeLessThan(90_000);
+    }
   });
 });

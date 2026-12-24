@@ -1092,7 +1092,7 @@ export async function downloadMediaAsDataUrl(mediaId: string, opts: OpcionesCana
  * Fuera de la ventana devuelve false — la flota entrega por otro canal, y la
  * UI lo dice (no se miente como "recibió su respuesta").
  */
-export async function enviarRespuestaArco(telefono: string, respuesta: string, opts: OpcionesCanal = {}): Promise<{ ok: boolean; error?: string }> {
+export async function enviarRespuestaArco(telefono: string, respuesta: string, opts: OpcionesCanal & { razonSocial?: string | null } = {}): Promise<{ ok: boolean; error?: string }> {
   if (esDestinatarioBloqueado(telefono)) return rechazarDemo(telefono, 'arco.envio');
   const envia = (body: Record<string, unknown>) => fetch(`${GRAPH}/${phoneNumberId(opts.canal)}/messages`, {
     method: 'POST',
@@ -1128,7 +1128,7 @@ export async function enviarRespuestaArco(telefono: string, respuesta: string, o
       if (j.error?.code && FUERA_VENTANA.includes(j.error.code)) {
         // La respuesta ARCO suele traer saltos de línea: sin aplanar, Meta
         // contesta 132018 y el titular nunca recibe su respuesta.
-        const armado = armarComponentesPlantilla({ parametros: ['la flota', respuesta] });
+        const armado = armarComponentesPlantilla({ parametros: [opts.razonSocial?.trim() || 'la flota', respuesta] });
         if (!armado.ok) {
           logger.warn('arco.envio_plantilla_invalida', { para, error: armado.error });
           return { ok: false, error: 'fuera de la ventana de 24h y la respuesta no cabe en la plantilla' };

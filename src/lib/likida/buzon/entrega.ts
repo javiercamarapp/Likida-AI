@@ -1,3 +1,4 @@
+import { mxn } from '@/lib/formato';
 import { logger } from '@/lib/logger';
 import { toCsv } from '../export';
 import { mapaDeFormato } from '../proveedores';
@@ -161,7 +162,7 @@ export async function enviarLote(deps: DepsEntrega, lote: Entrega, vencePorReloj
     const nombre = await deps.nombreFlota(tomado.tenantId).catch(() => null);
     const t = textoCorreoEntrega({ nFacturas: filas.length, total: tomado.total, formato: tomado.formato, incluyeZip: tomado.incluyeZip, faltanXml, nombreFlota: nombre });
     if (sinPdf.length > 0) t.parrafos.splice(t.parrafos.length - 1, 0, `${sinPdf.length} PDF no se pudieron adjuntar en este envío (no bajaron, o no cabían en el tope del correo); el XML sí va.`);
-    const correo: Correo = { ...t, porQueLoRecibes: 'Recibes esto porque la flota te registró como destinataria de sus facturas de proveedores aprobadas.', datos: [['Facturas', String(filas.length)], ['Total', `$${tomado.total.toFixed(2)} MXN`]] };
+    const correo: Correo = { ...t, porQueLoRecibes: 'Recibes esto porque la flota te registró como destinataria de sus facturas de proveedores aprobadas.', datos: [['Facturas', String(filas.length)], ['Total', mxn(tomado.total)]], imagen: 'dinero' };
 
     // La llave NO lleva el intento: un reintento tras un timeout ambiguo debe deduplicarse en Resend.
     const r = await deps.enviarCorreo(tomado.destinatarios, correo, { idempotencyKey: `buzon-entrega-${tomado.id}`, adjuntos, tenantId: tomado.tenantId });

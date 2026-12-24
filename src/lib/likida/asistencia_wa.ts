@@ -5,7 +5,8 @@ import { strip_accents } from './cuadre/util';
 import { crearIncidencia } from './operacion';
 import { telefonoJefeDe } from './contactos';
 import type { RolOficina } from './contactos';
-import { sendText, sendButtons, MAX_CUERPO_BOTONES } from '@/lib/meta/client';
+import { sendText, MAX_CUERPO_BOTONES } from '@/lib/meta/client';
+import { enviarAvisoEmergencia, tipoParaPlantilla } from './asistencia_aviso';
 import { avisarOficina, parametrosAvisoOficina } from '@/lib/meta/aviso_oficina';
 import { appUrl } from '@/lib/env';
 import { puedeAsignar } from '@/lib/auth/permisos';
@@ -458,15 +459,23 @@ async function avisarAlJefe(args: {
   // recorte de textoCascadaParaJefe la deja caber o la anula), el aviso sale
   // SIN ella antes que no salir.
   if (cuerpo.length > MAX_CUERPO_AVISO) cuerpo = armarCuerpo(null);
-  const enviado = await sendButtons(telefono, cuerpo, [
+  const botones = [
     { id: `asi_ok:${args.incidenciaId}`, titulo: 'Ya lo atiendo' },
     // Capa D (0213): el botón que AUTORIZA a Likida a escribirle al primer
     // proveedor VERIFICADO de la lista de arriba. En modo mudo no existe —
     // en violencia no se coordina nada (mismo candado que la cascada), y el
     // handler re-verifica tipo y directorio al apretarlo.
     ...(args.modoMudo ? [] : [{ id: `coo_ir:${args.incidenciaId}`, titulo: 'Contactar proveedor' }]),
-  ]);
-  if (enviado) return true;
+  ];
+  const envio = await enviarAvisoEmergencia(telefono, {
+    tenantId: args.tenantId, contexto: 'asistencia.aviso_jefe', texto: cuerpo, botones,
+    plantilla: 'siniestro_reportado_v1',
+    parametros: [`${args.chofer}${args.folio ? ` (viaje ${args.folio})` : ''}`, tipoParaPlantilla(args.tipo, args.hayLesionados === true), 'sin dato todavía'],
+  });
+  if (envio.ok) return true;
+  // Meta contestó «vuelve más tarde»: el aviso YA está en la cola y saldrá solo; otro texto lo duplicaría. Aún no llega, así que se
+  // devuelve `false` y al chofer se le dice que marque directo.
+  if (envio.encolado || envio.reintentable) return false;
   // Tirantes (c4-1): si los botones fallaron por lo que sea, el AVISO viaja en
   // texto plano (límite 4096) — sin botones, pero con las salidas que ya
   // existen dichas: la palabra «contactar» y la mesa de control del panel.

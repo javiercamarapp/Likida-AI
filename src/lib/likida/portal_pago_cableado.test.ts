@@ -305,7 +305,7 @@ describe('correoDePropuesta — dice que el saldo NO se movió', () => {
   it('el cuerpo declara que NO está aplicado — es la línea que evita el error caro', () => {
     const c = correoDePropuesta(A);
     const cuerpo = c.parrafos.join(' ');
-    expect(cuerpo).toMatch(/NO está aplicado/);
+    expect(cuerpo).toMatch(/no está aplicado/i);
     expect(cuerpo).toMatch(/no se movió/);
   });
 

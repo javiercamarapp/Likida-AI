@@ -4,7 +4,7 @@ import type { NuevoAviso, PuertosConductor } from './ejecutor';
 import { puertosReales } from './ejecutor';
 import type { Salida } from './mensajes';
 import type { EventoPatioFila, ViajeContexto } from './repo';
-import { leerEventosPatio, registrarEventoConfirmado } from './repo';
+import { leerEventosPatio, registrarEventoConfirmado, ultimaPosicionUnidad } from './repo';
 import { limpiarComoDescarga } from './interprete';
 import { listarSitios } from './repo_validacion';
 import {
@@ -58,6 +58,8 @@ const una = (t: string, n: number): string => t.replace(/\s+/g, ' ').trim().slic
 export interface PuertosPatio extends Pick<PuertosConductor, 'reclamar' | 'cerrarAviso' | 'enviar' | 'destinatarios' | 'evento'> {
   patios(tenantId: string): Promise<PatioOpcion[]>;
   eventos(tenantId: string, viajeIds: string[]): Promise<EventoPatioFila[]>;
+  /** La última posición de la unidad como texto, para el aviso al supervisor. Sin ella el aviso dice «sin dato». */
+  ubicacion?(v: ViajeContexto, ahora: Date): Promise<string | null>;
   /** A37-S36-03: como `evento`, pero devuelve si quedó guardado. Sin él (puertos de prueba) se asume que sí. */
   guardar?(h: HitoFila, evento: Parameters<PuertosConductor['evento']>[1], detalle: Record<string, string | number | boolean | null>): Promise<boolean>;
 }
@@ -79,6 +81,10 @@ export function puertosPatioReales(): PuertosPatio {
       return sitios.filter((s) => s.activa).map((s) => ({ id: s.id, nombre: s.nombre }));
     },
     eventos: leerEventosPatio,
+    ubicacion: async (v, ahora) => {
+      const pos = v.unidadId ? await ultimaPosicionUnidad(v.tenantId, v.unidadId, ahora) : null;
+      return pos ? `${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}` : null;
+    },
     guardar: registrarEventoConfirmado,
   };
 }
@@ -187,7 +193,8 @@ async function avisarSupervisor(p: PuertosPatio, v: ViajeContexto, h: HitoFila, 
       await p.evento(h, 'validacion', detalle(h.ciclo, 'alertado', { destinatarios: 0, entregados: 0 }));
       return false;
     }
-    const msg = armarAvisoPatioDistinto(v, c);
+    const ubicacion = p.ubicacion ? await p.ubicacion(v, ahora).catch(() => null) : null;
+    const msg = armarAvisoPatioDistinto(v, c, ubicacion);
     let entregados = 0;
     let canal: 'texto' | 'botones' | 'plantilla' = 'texto';
     let ultimoError = '';

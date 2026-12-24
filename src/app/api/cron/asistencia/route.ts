@@ -14,7 +14,8 @@ export const dynamic = 'force-dynamic';
 // Con el índice parcial de la 0198 la consulta es corta; el presupuesto es
 // para los envíos. 120 s con margen: el corte por reloj deja el resto a la
 // corrida siguiente (5 min después) y el conteo lo dice.
-export const maxDuration = 120;
+// 240 desde el 24-dic-2026: el aviso lleva respaldo de plantilla (4 consultas y 1 envío más) y el peor caso ya no cabía en 120.
+export const maxDuration = 240;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EL CRON DEL RELOJ MUERTO (Fase 5).
@@ -86,7 +87,10 @@ export async function GET(req: Request) {
   // queda en 120.0 s exactos contra `maxDuration = 120`. El precio declarado:
   // la ventana para admitir trabajo baja a ~14.5 s, y lo que no entra lo toma
   // la corrida de 5 minutos después.
-  const MARGEN_MS = margenUnidadAtomicaMs({ consultas: 8, envios: 2, extraMs: EXTRA_LATIDO_MS });
+  //
+  // 24-dic-2026: el aviso sale por `enviarConFallback`. En el peor caso suma la línea de la flota, la ventana de 24 h, el respaldo del
+  // envío y el registro de la decisión (4 consultas) y la plantilla después del mensaje rechazado (1 envío): 12 y 3.
+  const MARGEN_MS = margenUnidadAtomicaMs({ consultas: 12, envios: 3, extraMs: EXTRA_LATIDO_MS });
   const venceEn = entrada + maxDuration * 1000 - MARGEN_MS;
   try {
     // Las flotas con perfil (0770) se saltan: la mesa de asistencia es un módulo en stand-by. EXCEPTO lo crítico (A39-S09-01): el cron gps

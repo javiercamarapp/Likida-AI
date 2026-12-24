@@ -64,7 +64,7 @@ function BotonMandar({ apagado }: { apagado: boolean }) {
   ) : (
     <Boton type="submit" variante="secondary" tamano="sm" loading={pending} disabled={pending}
       icono={<Icono icono={Send} tam={14} />}>
-      {pending ? 'Mandando…' : t('ch.mandate_una_prueba')}
+      {pending ? t('ch.mandando') : t('ch.mandate_una_prueba')}
     </Boton>
   );
   return apagado ? <Tooltip texto={t('ch.el_correo_no_esta_configurado_en')}>{boton}</Tooltip> : boton;

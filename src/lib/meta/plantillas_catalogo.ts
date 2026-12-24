@@ -187,7 +187,7 @@ export const CATALOGO_PLANTILLAS: readonly PlantillaCatalogo[] = [
   {
     nombre: 'siniestro_reportado_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'asistencia',
     proposito: 'Avisar de una incidencia en carretera al jefe (fase 0 de asistencia).',
-    llamador: 'scripts/mandar-plantillas-meta-fase0.sh',
+    llamador: 'src/lib/likida/asistencia_wa.ts',
     cuerpo: 'Incidencia en carretera: {{1}} reportó una incidencia. Tipo: {{2}}. Última ubicación conocida: {{3}}. Responde este mensaje para coordinar la atención.',
     ejemplos: ['Juan Pérez', 'choque', 'Carretera 180, km 45, cerca de Valladolid'],
     variables: ['chofer', 'tipo de incidencia', 'última ubicación'],
@@ -196,7 +196,7 @@ export const CATALOGO_PLANTILLAS: readonly PlantillaCatalogo[] = [
   {
     nombre: 'siniestro_sin_atender_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'asistencia',
     proposito: 'Escalar una incidencia que lleva tiempo sin atenderse.',
-    llamador: 'scripts/mandar-plantillas-meta-fase0.sh',
+    llamador: 'src/lib/likida/asistencia_escalamiento.ts',
     cuerpo: 'La incidencia de {{1}} sigue sin atenderse desde hace {{2}}. Último estado: {{3}}. Responde este mensaje ahora para tomar el caso.',
     ejemplos: ['Juan Pérez', '10 minutos', 'N2, sin respuesta del jefe'],
     variables: ['chofer', 'tiempo sin atender', 'último estado'],
@@ -237,6 +237,30 @@ export const CATALOGO_PLANTILLAS: readonly PlantillaCatalogo[] = [
     botones: [
       { tipo: 'QUICK_REPLY', texto: 'Aún no tengo contacto', payloadPrefijo: 'hito_sin_contacto_anden' },
     ],
+    textoVerificado: true, estado: 'nueva_para_aprobacion',
+  },
+  {
+    nombre: 'conductor_rampa_descarga_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'agente5_ciclo',
+    proposito: 'Preguntar al llegar a descargar si ya le asignaron rampa (respaldo fuera de la ventana de 24 h).',
+    llamador: 'src/lib/likida/conductor/alertas_llegada.ts',
+    cuerpo: 'Hola {{1}}, sobre la entrega del viaje {{2}}: ¿ya te asignaron rampa de descarga? Toca una opción.',
+    ejemplos: ['Juan', 'F-1042'],
+    variables: ['nombre del chofer', 'folio'],
+    botones: [
+      { tipo: 'QUICK_REPLY', texto: 'Sí, me dieron rampa', payloadPrefijo: 'rampa_estado_si' },
+      { tipo: 'QUICK_REPLY', texto: 'No', payloadPrefijo: 'rampa_estado_no' },
+      { tipo: 'QUICK_REPLY', texto: 'Más opciones', payloadPrefijo: 'rampa_mas' },
+    ],
+    textoVerificado: true, estado: 'nueva_para_aprobacion',
+  },
+  {
+    nombre: 'conductor_como_descarga_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'agente5_ciclo',
+    proposito: 'Pregunta opcional de cómo descarga cuando no hay rampa (respaldo fuera de la ventana de 24 h).',
+    llamador: 'src/lib/likida/conductor/alertas_llegada.ts',
+    cuerpo: 'Hola {{1}}, en el viaje {{2}} anotamos una entrega sin rampa. Si quieres, responde cómo descargas, por ejemplo a pie de calle o a granel. Es opcional.',
+    ejemplos: ['Juan', 'F-1042'],
+    variables: ['nombre del chofer', 'folio'],
+    botones: [{ tipo: 'QUICK_REPLY', texto: 'Omitir', payloadPrefijo: 'rampa_como_omitir' }],
     textoVerificado: true, estado: 'nueva_para_aprobacion',
   },
   {
@@ -474,7 +498,7 @@ export const CATALOGO_PLANTILLAS: readonly PlantillaCatalogo[] = [
   {
     nombre: 'conductor_estadia_descarga_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'agente5_ciclo',
     proposito: 'N07 · Preguntar a las 2 h de la llegada si ya inició la descarga (respaldo cuando la ventana de 24 h está cerrada).',
-    llamador: null,
+    llamador: 'src/lib/likida/conductor/alertas_estadia.ts',
     cuerpo: 'Hola {{1}}, llevas {{2}} desde tu llegada a {{3}} con el viaje {{4}}. ¿Ya inició la descarga?',
     ejemplos: ['Juan', '2 horas', 'Planta Escobedo', 'F-1042'],
     variables: ['nombre del chofer', 'tiempo transcurrido', 'sitio de descarga', 'folio'],
@@ -488,7 +512,7 @@ export const CATALOGO_PLANTILLAS: readonly PlantillaCatalogo[] = [
   {
     nombre: 'aviso_supervisor_patio_distinto_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'agente5_ciclo',
     proposito: 'N08 · Avisar al supervisor que el operador declaró un patio distinto del asignado para la entrega.',
-    llamador: null,
+    llamador: 'src/lib/likida/conductor/patio_regla.ts',
     cuerpo: 'Atención, supervisor: {{1}} indica estar en el patio {{2}} con el viaje {{3}}, pero la entrega está asignada al patio {{4}}. Última ubicación conocida: {{5}}. Confirma con el operador antes de que descargue.',
     ejemplos: ['Juan Pérez', 'Patio Sur 1', 'F-1042', 'Patio Norte 2', 'Carretera 85D km 40'],
     variables: ['chofer', 'patio declarado', 'folio', 'patio asignado', 'última ubicación conocida'],
@@ -501,7 +525,7 @@ export const CATALOGO_PLANTILLAS: readonly PlantillaCatalogo[] = [
   {
     nombre: 'aviso_supervisor_estadia_descarga_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'agente5_ciclo',
     proposito: 'N09 · Avisar al supervisor que la descarga lleva la estadía de la pregunta de 2 h sin iniciar o sin respuesta del chofer.',
-    llamador: null,
+    llamador: 'src/lib/likida/conductor/alertas_estadia.ts',
     cuerpo: 'Atención, supervisor: {{1}} lleva {{2}} en {{3}} con el viaje {{4}}. Estado de la descarga: {{5}}. Se reportó con: {{6}}. Revisa la situación con el cliente.',
     ejemplos: ['Juan Pérez', '2 horas 10 minutos', 'Planta Escobedo', 'F-1042', 'el operador indica que no ha iniciado', 'Ana, andén 4'],
     variables: ['chofer', 'tiempo en el sitio', 'sitio de descarga', 'folio', 'estado de la descarga', 'contacto con quien se reportó (o «sin dato»)'],

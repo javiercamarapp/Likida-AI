@@ -61,15 +61,15 @@ describe('entrevista — no inventa fiscal', () => {
 
   it('ausente no abre el estímulo', () => {
     const p = { ...declararAusente(['dedicacionExclusivaCarga']), ...declararUmbralPeaje(true, false) };
-    expect(calificaEstimuloPeaje(p).elegible).toBe(true);
+    expect(calificaEstimuloPeaje(p, 2026).elegible).toBe(true);
     expect(onboardingFiscalListo(p)).toBe(true);
   });
 
   it('la bienvenida cita LIF 20-A y no supone', () => {
     const b = mensajeBienvenida(estadoEntrevista({}));
-    expect(b.texto).toMatch(/LIF 2026 art\. 20-A/);
+    expect(b.texto).toMatch(/LIF art\. 20-A/);
     expect(b.texto).toMatch(/no supongo|No supongo/i);
-    expect(b.chips.some((c) => c.valor === 'menor')).toBe(true);
+    expect(b.chips.map((c) => c.valor)).toEqual(expect.arrayContaining(['menor_250', 'entre_250_300', 'mayor']));
   });
 
   it('el catálogo cubre identidad fiscal, stack y operación WhatsApp, sin ids repetidos', () => {

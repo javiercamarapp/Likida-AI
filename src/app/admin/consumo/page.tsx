@@ -171,7 +171,7 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
             : partes.length === 0 ? <VacioCorto titulo={ta('consumo.sin_llamadas_registradas')} icono="coins" /> : (
               <>
                 <div className="bo-dona">
-                  <Dona partes={partes} centro={usd(totalModelos)} aria={tb('ia.dona')} />
+                  <Dona partes={partes} formato={usd} centro={usd(totalModelos)} aria={tb('ia.dona')} />
                   <Leyenda partes={partes.map((p) => ({ etiqueta: p.etiqueta, valor: porcentaje((p.valor / totalModelos) * 100, 0) }))} />
                 </div>
                 <p className="muted sm mt">{tb('ia.dona_nota')}</p>

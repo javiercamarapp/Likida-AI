@@ -104,10 +104,10 @@ export const ARTICULOS: Articulo[] = [
     slug: 'peajes-50-por-ciento-bitacora',
     titulo: 'El 50% de tus casetas es acreditable. La bitácora es lo que casi nadie arma.',
     resumen:
-      'La LIF 2026 permite acreditar el 50% del peaje pagado en la Red Nacional de Autopistas de Cuota. El requisito que tumba el estímulo no es la caseta: es la bitácora conciliada.',
+      'La LIF permite (2026 y 2027) acreditar el 50% del peaje pagado en la Red Nacional de Autopistas de Cuota. El requisito que tumba el estímulo no es la caseta: es la bitácora conciliada.',
     fecha: '2026-08-27',
     tema: 'peajes_y_casetas',
-    fundamento: ['LIF 2026, art. 20 apartado A (estímulo de peaje)', 'RMF 2026, regla 9.1.8 (requisitos y bitácora)', 'Red Nacional de Autopistas de Cuota (término fiscal, no coloquial)'],
+    fundamento: ['LIF 2026 y LIF 2027, art. 20 apartado A (estímulo de peaje; tope de ingresos de $300M en 2026 y $250M en 2027)', 'RMF 2026, regla 9.1.8 (requisitos y bitácora)', 'Red Nacional de Autopistas de Cuota (término fiscal, no coloquial)'],
     bloques: [
       {
         t: 'p',
@@ -154,7 +154,7 @@ export const ARTICULOS: Articulo[] = [
       'El estímulo IEPS de diésel es cuota semanal del DOF por litros. La cuota cambió de $7.36 a $2.09 en cinco meses: cualquier cifra en pesos sin fecha de cuota está inflada o vencida.',
     fecha: '2026-08-27',
     tema: 'diesel_y_combustible',
-    fundamento: ['LIF 2026, art. 20 apartado A (estímulo IEPS de diésel)', 'Criterio LIF-PI: la cuota aplicable es la DISMINUIDA semanal del DOF', 'LIF 20-A, cuarto párrafo (medios de pago admitidos)'],
+    fundamento: ['LIF 2026 y LIF 2027, art. 20 apartado A (estímulo IEPS de diésel)', 'Criterio LIF-PI: la cuota aplicable es la DISMINUIDA semanal del DOF', 'LIF 20-A, cuarto párrafo (medios de pago admitidos)'],
     bloques: [
       {
         t: 'p',

@@ -15,6 +15,7 @@ import type { Liquidacion } from '@/types/likida';
 // `litros` va con alias: este archivo tiene una VARIABLE con ese nombre (el
 // número de litros) y el import la haría sombra dentro de la función.
 import { mxn, litros as fmtLitros } from '@/lib/formato';
+import { citaLif, topeIngresosPeajeMxn } from '../normas/lif';
 
 
 /** `bueno` = cifra que el motor sostiene entera. `condicionado` = depende de
@@ -79,13 +80,20 @@ export const BASE_ESTIMULO_PEAJE =
  * cifra (`MEDIOS_ELECTRONICOS_PEAJE`); las otras dos corren por cuenta de la
  * flota y el papel lo dice.
  */
-export const CONDICIONES_ESTIMULO_PEAJE =
+export function condicionesEstimuloPeaje(anioEjercicio: number): string {
+  const tope = topeIngresosPeajeMxn(anioEjercicio);
+  return (
   'Likida NO verifica la elegibilidad. El estímulo exige las cuatro condiciones de la LIF: dedicarse EXCLUSIVAMENTE al ' +
   'transporte terrestre de carga, pasaje o turismo; que las casetas sean de la Red Nacional de Autopistas de Cuota; ' +
-  'ingresos anuales menores a $300 millones; y no ser parte relacionada (LISR art. 179). Y los tres requisitos de la ' +
+  (tope === null ? `ingresos anuales menores al tope de la ley del ejercicio ${anioEjercicio}` : `ingresos anuales menores a $${tope / 1_000_000} millones`) +
+  '; y no ser parte relacionada (LISR art. 179). Y los tres requisitos de la ' +
   'RMF 2026 regla 9.1.8: presentar en marzo el aviso con el inventario de vehículos (fr. I), llevar la bitácora de ' +
   'viaje conciliada con el estado de cuenta del TAG (fr. II) y pagar cada caseta por medio electrónico (fr. III). ' +
-  'La cifra de arriba solo incluye casetas cuyo CFDI declara pago electrónico; lo demás, confírmelo con su contador.';
+  'La cifra de arriba solo incluye casetas cuyo CFDI declara pago electrónico; lo demás, confírmelo con su contador.');
+}
+
+/** Las condiciones del ejercicio 2026: el texto de los PDF ya archivados no cambia. */
+export const CONDICIONES_ESTIMULO_PEAJE = condicionesEstimuloPeaje(2026);
 
 /** El estímulo del art. 20 ap. A es ingreso acumulable: el neto es menor. */
 export const NOTA_INGRESO_ACUMULABLE =
@@ -108,13 +116,15 @@ export const NOTA_LITROS_DIESEL =
  */
 export function filasAcreditables(
   liq: Pick<Liquidacion, 'ivaAcreditable' | 'peajeAcreditable' | 'litrosDieselAcreditables'>,
+  /** Ejercicio de los comprobantes: decide qué LIF se cita y qué tope se imprime. */
+  anioEjercicio = 2026,
 ): { filas: FilaAcreditable[]; piesGenerales: string[] } | null {
   const litros = liq.litrosDieselAcreditables ?? 0;
   const filas: FilaAcreditable[] = [];
 
   if (litros > 0) {
     filas.push({
-      label: 'Diésel elegible para el estímulo de IEPS (LIF 2026 art. 20, ap. A)',
+      label: `Diésel elegible para el estímulo de IEPS (${citaLif(anioEjercicio)} art. 20, ap. A)`,
       valor: fmtLitros(litros),
       tono: 'condicionado',
       pies: [NOTA_LITROS_DIESEL],
@@ -133,10 +143,10 @@ export function filasAcreditables(
       // La condición va en el LABEL y no solo en el pie: el renglón es lo que se
       // skimmea, y "Estímulo de peaje 50%" a secas se lee como un derecho ya
       // ganado.
-      label: 'Estímulo de peaje 50% (LIF 2026 art. 20, ap. A) — sujeto a elegibilidad',
+      label: `Estímulo de peaje 50% (${citaLif(anioEjercicio)} art. 20, ap. A) — sujeto a elegibilidad`,
       valor: mxn(liq.peajeAcreditable),
       tono: 'condicionado',
-      pies: [BASE_ESTIMULO_PEAJE, CONDICIONES_ESTIMULO_PEAJE],
+      pies: [BASE_ESTIMULO_PEAJE, condicionesEstimuloPeaje(anioEjercicio)],
     });
   }
 

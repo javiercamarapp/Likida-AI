@@ -7,7 +7,7 @@ import { telefonoJefeDe } from './contactos';
 import { polizaVigenteDe, contactoSiLesionadosDe } from './emergencias';
 import { leerConfigCobranza } from './agentes/cobranza';
 import { dentroDeVentana } from './agentes/cobranza_pura';
-import { sendButtons } from '@/lib/meta/client';
+import { enviarAvisoEmergencia, tipoParaPlantilla } from './asistencia_aviso';
 import { alertarOperador } from '@/lib/observability/alerta';
 import { fechaMx, hoyMx } from '@/lib/formato';
 
@@ -392,13 +392,20 @@ async function escalarUna(inc: IncidenciaEscalable, ahora: Date): Promise<'sin_c
 
   let avisado = false;
   if (telefono) {
-    avisado = Boolean(await sendButtons(telefono, texto, [{ id: `asi_ok:${inc.id}`, titulo: 'Ya lo atiendo' }]));
+    const minutos = Math.max(1, Math.round((ahora.getTime() - Date.parse(inc.abiertaEn)) / 60_000));
+    const envio = await enviarAvisoEmergencia(telefono, {
+      tenantId: inc.tenantId, contexto: 'asistencia.escalamiento', texto, ahora,
+      botones: [{ id: `asi_ok:${inc.id}`, titulo: 'Ya lo atiendo' }],
+      plantilla: 'siniestro_sin_atender_v1',
+      parametros: ['un operador de tu flota', `${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}`,
+        `${tipoParaPlantilla(inc.tipo, inc.hayLesionados === true)}, aviso ${objetivo} de ${NIVEL_MAXIMO} sin respuesta`],
+    });
+    avisado = envio.ok;
   }
 
   // Nivel 4, o CUALQUIER aviso que no salió: el operador de Likida se entera.
-  // La cascada plantilla→correo del plano llega cuando existan las plantillas
-  // de Meta (acto de Javier) — HOY el fallback honesto es la alerta directa,
-  // y la bitácora dice cuál de los dos caminos corrió.
+  // Fuera de la ventana de 24 h el aviso ya salió por plantilla
+  // (`asistencia_aviso.ts`); esto cubre el caso en que ni así salió.
   if (objetivo >= NIVEL_MAXIMO || !avisado) {
     await alertarOperador('asistencia.escalamiento', {
       error: !avisado

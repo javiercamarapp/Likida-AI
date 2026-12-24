@@ -16,6 +16,8 @@ import { esRfcValido, rfcChecksumOk } from '../intake/cfdi';
 import { calcularCaducidad, type Plazo } from '../facturacion/caducidad';
 import { identificarComercio } from '../facturacion/identificar';
 import { NORMAS } from '../normas/indice';
+import { citaRfa29 } from '../normas/consulta';
+import { citaLif } from '../normas/lif';
 import { evidenciaMonedero, notaTicketMonedero, type LineaEccRef } from '../intake/evidencia_monedero';
 import type { Gasto, Diferencia, Liquidacion, EstatusLiquidacion, TipoDiferencia } from '@/types/likida';
 // `formato.ts` no importa NADA: el motor sigue siendo puro y sin I/O.
@@ -789,6 +791,7 @@ export function proporcionesDeducibles(
 }
 
 export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'creadaEn'> {
+  const CITA_RFA29 = citaRfa29(input.anioEjercicio ?? input.hoy?.slice(0, 4));
   const umbral = input.umbralConfianza ?? 0.85;
   const diferencias: Diferencia[] = [];
 
@@ -971,10 +974,10 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
         const total = input.totalCombustibleEjercicio ?? 0;
         if (!mismoEjercicio || !(total > 0)) {
           const motivo = !(total > 0)
-            ? 'no se pudo calcular el total de combustible del ejercicio (el contador no respondió) — la facilidad del 15% (RFA 2026 regla 2.9) no se evaluó'
+            ? `no se pudo calcular el total de combustible del ejercicio (el contador no respondió) — la facilidad del 15% (${CITA_RFA29}) no se evaluó`
             : anioComprobante == null
               // El rótulo tiene que ser verdad: sin año no se puede decir «es de».
-              ? `este comprobante no trae fecha legible y la facilidad del 15% (RFA 2026 regla 2.9) se mide contra el ejercicio ${input.anioEjercicio} — se revisa aparte`
+              ? `este comprobante no trae fecha legible y la facilidad del 15% (${CITA_RFA29}) se mide contra el ejercicio ${input.anioEjercicio} — se revisa aparte`
               : `este comprobante es de ${anioComprobante} y la facilidad se mide contra el ejercicio ${input.anioEjercicio} — se revisa aparte`;
           diferencias.push({
             tipo: 'combustible_efectivo', concepto: g.concepto, monto: 0,
@@ -1014,14 +1017,14 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
               // deriva — sin él, si `totalCombustibleEjercicio` cambia después de
               // archivar esta liquidación, el TIPO sigue igual en ambos lados y la
               // deriva pasa desapercibida.
-              nota: `${etiqueta} ${medio} — deducible por la facilidad del 15% (RFA 2026 regla 2.9): el ejercicio lleva ${mxn(acumulado)} de ${mxn(total)} de combustible pagado con medios que la LISR 27-III no admite (${pct}% del total, tope 15%). No acredita IEPS.`,
+              nota: `${etiqueta} ${medio} — deducible por la facilidad del 15% (${CITA_RFA29}): el ejercicio lleva ${mxn(acumulado)} de ${mxn(total)} de combustible pagado con medios que la LISR 27-III no admite (${pct}% del total, tope 15%). No acredita IEPS.`,
               gastoId: g.id,
               esperado: acumulado,
             });
           } else {
             diferencias.push({
               tipo: 'efectivo_sobre_15', concepto: g.concepto, monto: excedenteDeEste,
-              nota: `${etiqueta} ${medio} — el ejercicio lleva ${mxn(acumulado)} de combustible pagado con medios que la LISR 27-III no admite, contra un tope de ${mxn(tope)} (15% de ${mxn(total)}); el excedente de ${mxn(excedenteDeEste)} de ESTE comprobante NO se deduce (RFA 2026 regla 2.9). No acredita IEPS. ${LECTURA_RFA_29_PRORRATEO}`,
+              nota: `${etiqueta} ${medio} — el ejercicio lleva ${mxn(acumulado)} de combustible pagado con medios que la LISR 27-III no admite, contra un tope de ${mxn(tope)} (15% de ${mxn(total)}); el excedente de ${mxn(excedenteDeEste)} de ESTE comprobante NO se deduce (${CITA_RFA29}). No acredita IEPS. ${LECTURA_RFA_29_PRORRATEO}`,
               gastoId: g.id,
               esperado: excedenteDeEste,
             });
@@ -1036,7 +1039,7 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
       } else {
         diferencias.push({
           tipo: 'combustible_efectivo', concepto: g.concepto, monto: 0,
-          nota: `${etiqueta} ${medio} — la facilidad del 15% (RFA 2026 regla 2.9) exige que la flota declare su dedicación y régimen al registrarla; sin esa declaración esto se revisa. No acredita IEPS.`,
+          nota: `${etiqueta} ${medio} — la facilidad del 15% (${CITA_RFA29}) exige que la flota declare su dedicación y régimen al registrarla; sin esa declaración esto se revisa. No acredita IEPS.`,
           gastoId: g.id,
         });
       }
@@ -1409,7 +1412,7 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
       : `${gastosSinPermisoCre.length} CFDI de combustible (${mxn(total)})`;
     diferencias.push({
       tipo: 'permiso_cre_no_verificable', concepto: 'diesel', monto: 0,
-      nota: `${sujeto} de combustible: LISR 27-III y RFA 2026 regla 2.9 exigen que conste el permiso CRE vigente del proveedor. El sistema todavía no lo valida — confírmalo con tu contador contra el CFDI.`,
+      nota: `${sujeto} de combustible: LISR 27-III y ${CITA_RFA29} exigen que conste el permiso CRE vigente del proveedor. El sistema todavía no lo valida — confírmalo con tu contador contra el CFDI.`,
       gastoId: gastosSinPermisoCre.length === 1 ? gastosSinPermisoCre[0].id : undefined,
     });
   }
@@ -1993,7 +1996,7 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
         // al panel, no a una decisión por viaje por WhatsApp: ver `cierre_aviso.ts`).
         const declaroQueNo = input.tarjetasEmpresa === false;
         const lit = `Los ${litros} L de ${etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined)} se pagaron con forma «${formaPagoEfectiva}» (tarjeta o monedero)`;
-        const ley = 'El medio de pago electrónico del estímulo debe ser de la cuenta del contribuyente (LIF 2026 art. 20-A fr. IV): no se acreditan esos litros';
+        const ley = `El medio de pago electrónico del estímulo debe ser de la cuenta del contribuyente (${citaLif(Number(input.anioEjercicio ?? input.hoy?.slice(0, 4) ?? 2026))} art. 20-A fr. IV): no se acreditan esos litros`;
         diferencias.push(declaroQueNo
           ? {
             tipo: 'tarjeta_no_empresa', concepto: g.concepto, monto: 0,
@@ -2028,7 +2031,7 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
         }
       }
       if (!(g.iepsTraslado ?? 0) && g.xmlVerificado) {
-        diferencias.push({ tipo: 'ieps_no_desglosado', concepto: g.concepto, monto: 0, nota: `El CFDI de ${etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined)} no desglosa el IEPS — es deducible, pero sin ese desglose se complica documentar el estímulo (LIF 2026 art. 20, ap. A).`, gastoId: g.id });
+        diferencias.push({ tipo: 'ieps_no_desglosado', concepto: g.concepto, monto: 0, nota: `El CFDI de ${etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined)} no desglosa el IEPS — es deducible, pero sin ese desglose se complica documentar el estímulo (${citaLif(Number(input.anioEjercicio ?? input.hoy?.slice(0, 4) ?? 2026))} art. 20, ap. A).`, gastoId: g.id });
       }
     }
   }

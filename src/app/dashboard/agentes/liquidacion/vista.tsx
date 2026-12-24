@@ -299,7 +299,7 @@ export async function BloqueDineroObservado({ porTipo: p }: { porTipo: Promise<D
     <Tarjeta titulo={tx('liquidacion.vista.dinero_observado')} info="liquidacion.dinero_observado">
       <p className="muted sm">{tx('liquidacion.vista.todas_las_diferencias_que_el')}</p>
       <div className="liqp-dona">
-        <Dona aria={tx('liquidacion.vista.dinero_observado_por_tipo_de')} partes={porTipo.map((t) => ({ etiqueta: rotuloTipo(t.tipo, tx), valor: t.monto }))} />
+        <Dona formato={(v) => mxn(v, tr.idioma)} aria={tx('liquidacion.vista.dinero_observado_por_tipo_de')} partes={porTipo.map((t) => ({ etiqueta: rotuloTipo(t.tipo, tx), valor: t.monto }))} />
         <b className="ag-grande">{mxn(totalObservado, tr.idioma)}</b>
       </div>
       <ul className="ag-sinlista liqp-lineas">

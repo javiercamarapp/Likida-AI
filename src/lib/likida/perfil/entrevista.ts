@@ -10,9 +10,10 @@
 // las demás.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { hoyMx } from '@/lib/formato';
 import { CONECTORES } from '@/lib/likida/conectores/registro';
 import {
-  calificaEstimuloPeaje, onboardingFiscalListo, umbralPeajeDeclarado,
+  calificaEstimuloPeaje, onboardingFiscalListo, rangoIngresos, umbralPeajeDeclarado,
   type DatosOnboarding, type RolAviso,
 } from './preguntas';
 
@@ -78,15 +79,16 @@ export const CATALOGO: PreguntaEntrevista[] = [
   {
     id: 'ingresosMenoresA300M',
     titulo: 'Ingresos del ejercicio',
-    pregunta: '¿Los ingresos totales anuales de la flota en el último ejercicio fueron menores a $300 millones de pesos?',
+    pregunta: '¿Los ingresos totales anuales de la flota en el último ejercicio fueron menores a $250 millones de pesos, de $250 a menos de $300 millones, o de $300 millones o más?',
     porQue: 'Sin esto el motor aplica el 50% de peaje a cualquier flota, también a una que no califica.',
     sustento: {
-      cita: 'LIF 2026 art. 20-A',
+      cita: 'LIF art. 20-A',
       normaId: 'lif-2026-art-20-A',
-      texto: 'El estímulo de peaje del 50% exige ingresos menores a $300 millones. $300 millones exactos ya no califican. Likida no verifica la dedicación exclusiva ni que las casetas sean de la Red Nacional: eso lo declara la flota.',
+      texto: 'El estímulo de peaje del 50% exige ingresos menores a $300 millones en 2026 y menores a $250 millones en 2027. El tope exacto ya no califica. Likida no verifica la dedicación exclusiva ni que las casetas sean de la Red Nacional: eso lo declara la flota.',
     },
     chips: [
-      { valor: 'menor', etiqueta: 'Menores a $300 millones' },
+      { valor: 'menor_250', etiqueta: 'Menores a $250 millones' },
+      { valor: 'entre_250_300', etiqueta: 'De $250 a menos de $300 millones' },
       { valor: 'mayor', etiqueta: '$300 millones o más' },
       { valor: 'no_se', etiqueta: 'No lo sé todavía' },
     ],
@@ -208,9 +210,9 @@ export const CATALOGO: PreguntaEntrevista[] = [
     id: 'tarjetasANombreEmpresa',
     titulo: 'Tarjetas a nombre de la empresa',
     pregunta: 'Cuando pagan con tarjeta o monedero, ¿están a nombre de la empresa (no del chofer ni de un tercero)?',
-    porQue: 'LIF 2026 art. 20-A fracción IV lo pide en literal para el estímulo de IEPS al diésel. “Con la suya y le reembolsamos” tumba el estímulo, y ningún ticket lo revela.',
+    porQue: 'La LIF art. 20-A fracción IV lo pide en literal para el estímulo de IEPS al diésel. “Con la suya y le reembolsamos” tumba el estímulo, y ningún ticket lo revela.',
     sustento: {
-      cita: 'LIF 2026 art. 20-A fr. IV',
+      cita: 'LIF art. 20-A fr. IV',
       normaId: 'lif-2026-art-20-A',
       texto: 'El medio de pago electrónico tiene que ser de la cuenta del contribuyente. Si el chofer paga con su tarjeta personal, no se afirma el estímulo aunque el XML diga 04 o 28.',
     },
@@ -223,7 +225,7 @@ export const CATALOGO: PreguntaEntrevista[] = [
     pregunta: 'Cuando el operador carga diésel en carretera, ¿con qué paga: tarjeta/monedero de la empresa, el suyo y se le reembolsa, o depende del viaje?',
     porQue: 'Ningún ticket dice de quién era la tarjeta. Si es reembolso al chofer, el IEPS de esa carga no se acredita aunque el papel se vea impecable.',
     sustento: {
-      cita: 'LIF 2026 art. 20-A fr. IV · LISR 27-III',
+      cita: 'LIF art. 20-A fr. IV · LISR 27-III',
       normaId: 'lisr-27-fr-III',
       texto: 'La clasificación del comprobante sigue siendo por el CFDI, no por esta respuesta. Esta declaración evita tratar un reembolso como pago empresarial.',
     },
@@ -252,9 +254,9 @@ export const CATALOGO: PreguntaEntrevista[] = [
     id: 'casetasRedNacional',
     titulo: 'Casetas de la Red Nacional',
     pregunta: '¿Las casetas que recorren son de la Red Nacional de Autopistas de Cuota? Likida NO lo verifica: lo declaras tú. El estímulo de peaje del 50% no aplica fuera de esa red.',
-    porQue: 'LIF 2026 20-A + RMF 9.1.8. Un “sí” cómodo acreditaría 50% de casetas que no califican.',
+    porQue: 'LIF 20-A + RMF 9.1.8. Un “sí” cómodo acreditaría 50% de casetas que no califican.',
     sustento: {
-      cita: 'LIF 2026 art. 20-A · RMF 9.1.8',
+      cita: 'LIF art. 20-A · RMF 9.1.8',
       normaId: 'rmf-2026-9.1.8',
       texto: 'Si no estás seguro, déjalo pendiente. El motor no infiere la red por el nombre de la caseta.',
     },
@@ -517,7 +519,7 @@ export function estadoEntrevista(perfilCrudo: unknown): EstadoEntrevista {
   }
   return {
     perfilListo: onboardingFiscalListo(perfilCrudo),
-    elegiblePeaje: calificaEstimuloPeaje(perfilCrudo).elegible,
+    elegiblePeaje: calificaEstimuloPeaje(perfilCrudo, Number(hoyMx().slice(0, 4))).elegible,
     pendientes,
     siguiente: pendientes[0] ?? null,
     declaradas,
@@ -553,19 +555,21 @@ function negadoCercaDeUmbral(s: string): boolean {
   return false;
 }
 
-function parseIngresos(t: string): boolean | undefined {
+function parseIngresos(t: string): ReturnType<typeof rangoIngresos> {
   const s = strip(t);
-  if (s === 'menor' || s === 'menores') return true;
-  if (s === 'mayor' || s === 'mayores') return false;
+  const chip = rangoIngresos(s === 'menores' ? 'menor' : s === 'mayores' ? 'mayor' : s);
+  if (chip) return chip;
   // A37-S53-04: «no fueron menores a 300 millones» NO es «menores». Con duda o negación (salvo la frase
   // «no llegamos a 300», que es afirmativa) no se declara nada: se vuelve a preguntar con los chips.
-  if (DUDA.test(s)) return undefined;
-  const sinFraseAfirmativa = s.replace(/no llegamos a 300/g, '');
-  if (negadoCercaDeUmbral(sinFraseAfirmativa)) return undefined;
-  if (/menos de 300|menores? (a|de) ?\$?300|abajo de 300|no llegamos a 300|bajos/.test(s)) return true;
-  if (/mas de 300|arriba de 300|300 millones o mas|superamos|mayores? (a|de) ?\$?300/.test(s)) return false;
-  // Un «sí» no es «menores a $300M». Los chips son menor/mayor/no_se.
-  return undefined;
+  if (DUDA.test(s)) return null;
+  const sinFraseAfirmativa = s.replace(/no llegamos a (250|300)/g, '');
+  if (negadoCercaDeUmbral(sinFraseAfirmativa)) return null;
+  if (/entre \$?250 (millones )?y \$?300/.test(s)) return rangoIngresos('entre_250_300');
+  if (/menos de \$?250|menores? (a|de) ?\$?250|abajo de \$?250|no llegamos a 250/.test(s)) return rangoIngresos('menor_250');
+  if (/menos de 300|menores? (a|de) ?\$?300|abajo de 300|no llegamos a 300|bajos/.test(s)) return rangoIngresos('menor');
+  if (/mas de 300|arriba de 300|300 millones o mas|superamos|mayores? (a|de) ?\$?300/.test(s)) return rangoIngresos('mayor');
+  // Un «sí» no es un rango. Los chips son los tres rangos y no_se.
+  return null;
 }
 
 function parseConector(t: string, categoria: 'Rastreo GPS' | 'ERP y contabilidad' | 'Peaje y monederos' | 'Portal de facturación', idsExtra: string[]): string | undefined {
@@ -746,8 +750,8 @@ function parseCampo(id: CampoEntrevista, texto: string): Parseo {
   switch (id) {
     case 'ingresosMenoresA300M': {
       const v = parseIngresos(texto);
-      if (v === undefined) return { ok: false, motivo: 'ambiguo', detalle: 'Necesito saber si fueron menores a $300 millones, o $300 millones o más.' };
-      return { ok: true, hechos: { ingresosMenoresA300M: v } };
+      if (!v) return { ok: false, motivo: 'ambiguo', detalle: 'Necesito saber si fueron menores a $250 millones, de $250 a menos de $300 millones, o $300 millones o más.' };
+      return { ok: true, hechos: v };
     }
     case 'parteRelacionada': {
       const v = DUDA.test(strip(texto)) ? undefined : parseSiNo(texto);
@@ -968,7 +972,7 @@ export function interpretarTurno(perfilCrudo: unknown, texto: string): {
   }
   if (estado.pendientes.some((p) => p.id === 'ingresosMenoresA300M') && !('ingresosMenoresA300M' in hechos) && actual?.id !== 'ingresosMenoresA300M') {
     const v = parseIngresos(texto);
-    if (v !== undefined && /300/.test(s)) hechos.ingresosMenoresA300M = v;
+    if (v && /250|300/.test(s)) Object.assign(hechos, v);
   }
 
   return { hechos, noSe, ambiguo: Object.keys(hechos).length > 0 ? null : ambiguo, preguntaDeTurno: actual };
@@ -1004,7 +1008,11 @@ export function mensajeConfirmacion(
   const lineas: string[] = [];
   if (hechos.ingresosMenoresA300M !== undefined) {
     lineas.push(hechos.ingresosMenoresA300M
-      ? 'Quedó declarado: ingresos del último ejercicio menores a $300 millones (LIF 2026 art. 20-A).'
+      ? hechos.ingresosMenoresA250M === true
+        ? 'Quedó declarado: ingresos del último ejercicio menores a $250 millones (LIF art. 20-A).'
+        : hechos.ingresosMenoresA250M === false
+          ? 'Quedó declarado: ingresos de $250 a menos de $300 millones. El estímulo de peaje del 50% aplica en 2026 y ya no en 2027 (LIF 2027 art. 20-A).'
+          : 'Quedó declarado: ingresos del último ejercicio menores a $300 millones. Para 2027 el tope baja a $250 millones: falta decir si están por debajo.'
       : 'Quedó declarado: ingresos de $300 millones o más. El estímulo de peaje del 50% no aplica.');
   }
   if (hechos.parteRelacionada !== undefined) {

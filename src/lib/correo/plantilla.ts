@@ -68,8 +68,8 @@ function base(): string {
  * además de allá.
  */
 const C = {
-  marca: '#18181b',   // --marca bajo .tema-neutro (el negro de las consolas)
-  tinta: '#17100d',   // --color-ink, el negro cálido de los titulares
+  marca: '#0e0e10',   // el negro del login y de los botones primarios (DESIGN.md §5, alto contraste)
+  tinta: '#0e0e10',   // titulares: el mismo negro que en pantalla
   muted: '#6b7280',   // --color-muted
   faint: '#73737c',   // --faint
   linea: '#ececef',   // --color-line
@@ -86,8 +86,8 @@ const C = {
  * el resto: quien las tenga instaladas ve el tipo del producto, y quien no, una
  * pila neutra que se le parece. Nunca se cae a Times.
  */
-const DISPLAY = `'Inter Tight',Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif`;
-const SANS = `Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif`;
+const DISPLAY = `Urbanist,'Inter Tight',Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif`;
+const SANS = `Urbanist,Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif`;
 /** La mono de los micro-rótulos de la app. Un código en proporcional se
  *  transcribe mal: el 1 y la l, el 0 y la O. */
 const MONO = `'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace`;
@@ -114,6 +114,15 @@ const ENTIDADES: Record<string, string> = { 'á': 'aacute', 'é': 'eacute', 'í'
 function escEntidades(texto: string): string {
   return esc(texto).replace(/[áéíóúñü¿¡]/g, (c) => `&${ENTIDADES[c]};`);
 }
+
+/**
+ * La portada del correo: un render por FAMILIA (`public/images/correo/<nombre>.jpg`, 1200×514, sin texto ni personas).
+ *
+ * Va ENLAZADA, no incrustada como el logo: es un adorno. Si el cliente bloquea imágenes queda una franja negra lisa del
+ * mismo alto —que combina con el resto— y no se pierde ningún dato. Por eso su `alt` va vacío y ningún texto vive en ella.
+ * La prospección en frío nunca la lleva (ver `armarHtml`): un correo a un desconocido con portada parece publicidad.
+ */
+export type ImagenCorreo = 'acceso' | 'seguridad' | 'aviso' | 'dinero' | 'documento' | 'viaje' | 'reporte';
 
 export interface Boton { texto: string; href: string }
 
@@ -149,6 +158,8 @@ export interface Correo {
    *  Va en un bloque aparte para que no se lea como parte del cuerpo. */
   nota?: string;
   tono?: TonoCorreo;
+  /** La portada de la familia. Sin ella, el correo sale sin imagen. */
+  imagen?: ImagenCorreo;
   /** Micro-rótulo sobre el título (solo plantilla corporativa): «DESGLOSE DE PAGO». */
   rotulo?: string;
   /** El archivo que va adjunto, destacado en su propio bloque (solo plantilla corporativa). */
@@ -237,15 +248,17 @@ export function armarHtml(c: Correo, op: OpcionesHtml = {}): string {
     ? `<p style="margin:0 0 14px 0;font-family:${SANS};font-size:10px;line-height:14px;font-weight:600;letter-spacing:0.11em;text-transform:uppercase;color:${tono.color};"><span style="color:${tono.color};">&#9679;</span>&nbsp;&nbsp;${esc(tr.t(tono.rotulo))}</p>`
     : '';
 
-  // El grid de datos, nivel documento: etiqueta en versalitas espaciadas a la
-  // izquierda, valor en seminegrita a la derecha, un pelo de línea por fila.
+  // Los datos, en un bloque de reposo: etiqueta a la izquierda, valor en seminegrita a la derecha, un pelo de línea por fila.
+  // `width="42%"` en la etiqueta: sin él, un valor largo (un UUID, un motivo) aplasta la etiqueta en el teléfono.
   const datos = c.datos?.length
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:30px 0 4px 0;border-collapse:collapse;">
-${c.datos.map(([k, v]) => `        <tr>
-          <td style="padding:13px 0;border-top:1px solid ${C.linea};font-family:${SANS};font-size:10.5px;line-height:16px;font-weight:600;letter-spacing:0.09em;text-transform:uppercase;color:${C.faint};">${esc(k)}</td>
-          <td align="right" style="padding:13px 0;border-top:1px solid ${C.linea};font-family:${SANS};font-size:14px;line-height:20px;color:${C.tinta};font-weight:600;">${esc(v)}</td>
-        </tr>`).join('\n')}
-        <tr><td colspan="2" style="border-top:1px solid ${C.linea};font-size:0;line-height:0;">&nbsp;</td></tr>
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:26px 0 4px 0;border-collapse:separate;border:1px solid ${C.linea};border-radius:14px;background-color:${C.lienzo};">
+${c.datos.map(([k, v], n) => {
+    const raya = n > 0 ? `border-top:1px solid ${C.linea};` : '';
+    return `        <tr>
+          <td width="42%" valign="top" style="padding:13px 8px 13px 18px;${raya}font-family:${SANS};font-size:13px;line-height:20px;color:${C.muted};">${esc(k)}</td>
+          <td align="right" valign="top" style="padding:13px 18px 13px 8px;${raya}font-family:${SANS};font-size:14px;line-height:20px;color:${C.tinta};font-weight:600;word-break:break-word;">${esc(v)}</td>
+        </tr>`;
+  }).join('\n')}
       </table>`
     : '';
 
@@ -253,7 +266,7 @@ ${c.datos.map(([k, v]) => `        <tr>
   const boton = c.boton
     ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:30px 0 4px 0;">
         <tr><td bgcolor="${C.marca}" style="border-radius:999px;">
-          <a href="${hrefSeguro(c.boton.href)}" style="display:inline-block;padding:13px 26px;font-family:${SANS};font-size:14px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:999px;">${esc(c.boton.texto)}</a>
+          <a href="${hrefSeguro(c.boton.href)}" style="display:inline-block;padding:15px 32px;font-family:${SANS};font-size:15px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:999px;">${esc(c.boton.texto)}</a>
         </td></tr>
       </table>`
     : '';
@@ -273,14 +286,14 @@ ${c.datos.map(([k, v]) => `        <tr>
   // rompe la tarjeta en Outlook.
   const ligaLiteral = c.boton && c.enlaceLiteral
     ? `<p style="margin:24px 0 0 0;font-family:${SANS};font-size:11.5px;line-height:18px;color:${C.faint};">${escEntidades(tr.t('pl.liga'))}<br>
-        <span style="word-break:break-all;">${esc(c.boton.href)}</span></p>`
+        <span style="word-break:break-all;overflow-wrap:anywhere;">${esc(c.boton.href)}</span></p>`
     : '';
 
   // LA NOTA DE SEGURIDAD, en su propio bloque. Dentro del cuerpo se leería
   // como un párrafo más y es justo lo que no puede pasar: es la línea que le
   // dice a alguien que no pidió esto que no tiene que hacer nada.
   const nota = c.nota
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:26px 0 0 0;border-collapse:collapse;">
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:26px 0 0 0;border-collapse:separate;">
         <tr><td bgcolor="${C.lienzo}" style="padding:15px 18px;border:1px solid ${C.linea};border-radius:10px;font-family:${SANS};font-size:12px;line-height:19px;color:${C.muted};">${esc(c.nota)}</td></tr>
       </table>`
     : '';
@@ -298,6 +311,15 @@ ${c.datos.map(([k, v]) => `        <tr>
   const parrafos = c.parrafos
     .map((p) => `<p style="margin:0 0 16px 0;font-family:${SANS};font-size:15px;line-height:24px;color:#52525b;">${esc(p)}</p>`)
     .join('\n      ');
+
+  // LA PORTADA. Alto y ancho en atributos para que el hueco exista aunque la imagen no cargue, y `bgcolor` para que ese
+  // hueco sea una franja negra y no un cuadro blanco. Nunca en prospección (`bajaHref`) ni con una base que no sea https
+  // (en local apuntaría a la máquina de quien prueba).
+  const portada = c.imagen && !c.bajaHref && base().startsWith('https://')
+    ? `<tr><td bgcolor="${C.marca}" style="background-color:${C.marca};border-radius:19px 19px 0 0;font-size:0;line-height:0;">
+        <img src="${base()}/images/correo/${c.imagen}.jpg" alt="" width="598" height="256" style="display:block;border:0;outline:none;width:100%;height:auto;border-radius:19px 19px 0 0;">
+      </td></tr>`
+    : '';
 
   // El relleno del avance: sin él, Gmail completa el preheader con el cuerpo
   // (y arrancaría con el alt del logo). Espacios de ancho cero, el estándar.
@@ -320,7 +342,11 @@ ${c.datos.map(([k, v]) => `        <tr>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:${C.lienzo};">
   <tr><td align="center" style="padding:44px 16px 36px 16px;">
 
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:600px;max-width:100%;border-collapse:collapse;">
+    <!-- 600px de TOPE, no de ancho: el <div> deja que la tarjeta se encoja al teléfono (una tabla de ancho fijo no lo hace
+         aunque lleve max-width) y la tabla condicional le da el ancho a Outlook, que no entiende max-width. -->
+    <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" align="center"><tr><td><![endif]-->
+    <div style="max-width:600px;margin:0 auto;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:separate;">
 
       <!-- EL LOGO REAL, arriba a la izquierda, INCRUSTADO (cid:) y no enlazado.
            Un <img src="https://…"> depende de que el cliente autorice imágenes
@@ -336,15 +362,20 @@ ${c.datos.map(([k, v]) => `        <tr>
           style="display:block;border:0;outline:none;text-decoration:none;height:23px;width:112px;font-family:${DISPLAY};font-size:15px;font-weight:600;letter-spacing:0.34em;color:${C.marca};">
       </td></tr>
 
-      <tr><td bgcolor="${C.papel}" style="padding:42px 44px 38px 44px;border:1px solid ${C.linea};border-radius:16px;">
+      <tr><td bgcolor="${C.papel}" style="border:1px solid ${C.linea};border-radius:20px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:separate;">
+      ${portada}
+      <tr><td style="padding:36px 32px 34px 32px;">
         ${rotulo}
-        <h1 style="margin:0 0 18px 0;font-family:${DISPLAY};font-size:26px;line-height:34px;font-weight:600;letter-spacing:-0.02em;color:${C.tinta};">${esc(c.titulo)}</h1>
+        <h1 style="margin:0 0 16px 0;font-family:${DISPLAY};font-size:28px;line-height:35px;font-weight:600;letter-spacing:-0.02em;color:${C.tinta};">${esc(c.titulo)}</h1>
       ${parrafos}
       ${codigo}
       ${datos}
       ${boton}
       ${ligaLiteral}
       ${nota}
+      </td></tr>
+      </table>
       </td></tr>
 
       <!-- El pie: la casa editorial del correo. Primera línea, quiénes somos;
@@ -354,11 +385,15 @@ ${c.datos.map(([k, v]) => `        <tr>
         <p style="margin:0 0 5px 0;font-family:${SANS};font-size:11px;line-height:18px;color:${C.faint};">${esc(c.porQueLoRecibes)}</p>
         <p style="margin:0;font-family:${SANS};font-size:11px;line-height:18px;color:${C.faint};">
           <a href="${base()}" style="color:${C.faint};text-decoration:underline;text-decoration-color:${C.linea};">${esc(base().replace(/^https?:\/\//, ''))}</a>
+          &nbsp;&#183;&nbsp; <a href="${base()}/privacidad" style="color:${C.faint};text-decoration:underline;text-decoration-color:${C.linea};">${escEntidades(tr.t('pl.pie.privacidad'))}</a>
+          &nbsp;&#183;&nbsp; <a href="${base()}/terminos" style="color:${C.faint};text-decoration:underline;text-decoration-color:${C.linea};">${escEntidades(tr.t('pl.pie.terminos'))}</a>
         </p>
         ${baja}
       </td></tr>
 
     </table>
+    </div>
+    <!--[if mso]></td></tr></table><![endif]-->
   </td></tr>
 </table>
 </body>

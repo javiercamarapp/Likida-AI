@@ -89,7 +89,8 @@ export function FormaOnboarding({
             valorInicial={inicial.ingresos}
             opciones={[
               { valor: '', texto: t('op.elige_una') },
-              { valor: 'menor', texto: t('op.menores_a_300_millones') },
+              { valor: 'menor_250', texto: t('op.menores_a_250_millones') },
+              { valor: 'entre_250_300', texto: t('op.entre_250_y_300_millones') },
               { valor: 'mayor', texto: t('op.300_millones_o_mas') },
             ]}
             ayuda={t('op.lif_2026_art_20_a_300')} />

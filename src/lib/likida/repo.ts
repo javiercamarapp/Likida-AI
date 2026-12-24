@@ -226,8 +226,9 @@ export async function guardarDeclaracionEstimuloPeaje(
   ingresosMenoresA300M: boolean,
   parteRelacionada: boolean,
   actualizadoPor: string | null,
+  ingresosMenoresA250M?: boolean,
 ): Promise<void> {
-  await guardarPerfilPatch(tenantId, declararUmbralPeaje(ingresosMenoresA300M, parteRelacionada), actualizadoPor);
+  await guardarPerfilPatch(tenantId, declararUmbralPeaje(ingresosMenoresA300M, parteRelacionada, ingresosMenoresA250M), actualizadoPor);
 }
 
 export async function getOperador(operadorId: string, tenantId: string): Promise<Operador | null> {
@@ -1972,7 +1973,7 @@ export async function resolverSolicitudArco(
     const { data: tenant } = await acotada(supabaseAdmin().from('tenant').select('razon_social').eq('id', tenantId).maybeSingle(), 'resolverSolicitudArco.tenant');
     const razonSocial = (tenant?.razon_social as string | null) ?? 'la flota';
     const { enviarRespuestaArco } = await import('@/lib/meta/client');
-    const r = await enviarRespuestaArco(telefono, `Tu solicitud de derechos ARCO fue atendida por ${razonSocial}: ${resolucion}`);
+    const r = await enviarRespuestaArco(telefono, `Tu solicitud de derechos ARCO fue atendida por ${razonSocial}: ${resolucion}`, { razonSocial });
     return r.ok ? { enviada: true } : { enviada: false, error: r.error };
   } catch (e) {
     return { enviada: false, error: e instanceof Error ? e.message : String(e) };
@@ -2126,10 +2127,20 @@ export async function ejecutarCancelacionArco(
   if (!telefono) return { ok: true, avisada: false, errorAviso: errorAuth ? `sin teléfono del titular; además el login de Auth no se pudo borrar (${errorAuth})` : 'sin teléfono del titular', ...(errorAuth ? { errorAuth } : {}), ...conEntregas };
   try {
     const { enviarRespuestaArco } = await import('@/lib/meta/client');
+    // La plantilla (fuera de la ventana de 24 h) nombra al RESPONSABLE del tratamiento. Si no se pudo leer, sale «la flota»: el aviso
+    // al titular no se detiene por eso.
+    let razonSocial: string | null = null;
+    try {
+      const { data: tenant } = await acotada(supabaseAdmin().from('tenant').select('razon_social').eq('id', tenantId).maybeSingle(), 'ejecutarCancelacionArco.tenant');
+      razonSocial = (tenant?.razon_social as string | null) ?? null;
+    } catch (e) {
+      logger.warn('arco.razon_social_no_leida', { tenant: tenantId, err: e instanceof Error ? e.message : String(e) });
+    }
     if (titularUserId) {
       const aviso = await enviarRespuestaArco(
         telefono,
         'Se sustituyeron tu nombre y tu correo de cuenta, se quitó tu teléfono y tu foto, se dio de baja tu acceso y se eliminaron tus conversaciones de WhatsApp, del analista y del copiloto. Se conservan la bitácora de auditoría (el registro de quién hizo qué en la plataforma) y la documentación fiscal de la flota (CFF art. 30).',
+        { razonSocial },
       );
       return aviso.ok
         ? { ok: true, avisada: true, ...(errorAuth ? { errorAuth } : {}), ...conEntregas }
@@ -2148,6 +2159,7 @@ export async function ejecutarCancelacionArco(
     const aviso = await enviarRespuestaArco(
       telefono,
       'Se sustituyeron tu nombre y tu teléfono en el registro operativo, se eliminaron tus conversaciones y el contacto de emergencia registrado sobre tu persona. Se conservan: tu identificador de operador, el correo de tu cuenta, la referencia del titular en la solicitud, la documentación fiscal, y los eventos de cámara, telemetría (se borran solos a los 180 días, o 365 si fueron graves) y jornada laboral ligados a tu persona. La flota debe revisar esos datos y los pasos pendientes con su responsable de privacidad.',
+      { razonSocial },
     );
     return aviso.ok ? { ok: true, avisada: true, ...conEntregas } : { ok: true, avisada: false, errorAviso: aviso.error, ...conEntregas };
   } catch (e) {
