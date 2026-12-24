@@ -172,6 +172,23 @@ describe('el material del juez de rúbrica', () => {
   });
 });
 
+describe('la existencia de una cita la decide el verificador, no la memoria del juez', () => {
+  it('toda regla con ficha propia está en el libro mayor', () => {
+    expect(j1VerificarCitas('RMF 2026 regla 2.7.1.48, RMF 2026 regla 3.3.1.7 y RFA 2026 regla 2.9').desconocidas).toEqual([]);
+  });
+
+  it('una fracción abre su artículo, pero «17-A» no abre el 17', () => {
+    expect(j1VerificarCitas('LFT art. 263').desconocidas).toEqual([]);
+    expect(libroMayorDeCitas().has('CFF 17-A')).toBe(true);
+    expect(libroMayorDeCitas().has('CFF 17')).toBe(false);
+  });
+
+  it('el mensaje separa lo que existe en el corpus de lo que no', () => {
+    const msg = mensajeJuez(BANCO_CONTADOR[0], 'Según la RMF 2026 regla 3.3.1.7 y la RMF 2026 regla 9.9.99');
+    expect(msg).toContain('existen en el corpus oficial: RMF 3.3.1.7; no están en el corpus: RMF 9.9.99.');
+  });
+});
+
 describe('SchemaDictamenJuez', () => {
   it('acepta la etiqueta con acento o mayúscula y sigue rechazando una que no existe', () => {
     expect(SchemaDictamenJuez.parse({ dictamen: 'Abstención', razones: 'x' }).dictamen).toBe('abstencion');

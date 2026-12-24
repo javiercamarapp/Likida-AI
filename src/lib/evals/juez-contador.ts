@@ -100,6 +100,16 @@ export function libroMayorDeCitas(): Set<string> {
     ...BANCO_CONTADOR.flatMap((c) => c.fundamento),
   ];
   libroMemo = new Set(fuentes.flatMap((t) => extraerCitas(t)));
+  // La regla que da nombre a la ficha (`rmf-2026-2.7.1.48.yaml`) está en el corpus aunque su texto no la escriba como «RMF 2.7.1.48».
+  for (const f of FICHAS_TEXTO) {
+    const m = /^(rmf|rfa)-20\d{2}-(\d[\d.]*\d)/.exec(f.archivo);
+    if (m) libroMemo.add(`${m[1].toUpperCase()} ${m[2]}`);
+  }
+  // «LFT 263-I» es la fracción I del artículo 263: quien cita el artículo a secas también está dentro. «CFF 17-A» es OTRO artículo y no abre el 17.
+  for (const c of [...libroMemo]) {
+    const fr = /^([A-Z]+ \d+)-[IVX]$/.exec(c);
+    if (fr) libroMemo.add(fr[1]);
+  }
   return libroMemo;
 }
 
@@ -132,7 +142,7 @@ export type DictamenJuez = z.infer<typeof SchemaDictamenJuez>;
 export const SYSTEM_JUEZ = `Eres J2, el juez de rúbrica del examen dorado del contador de Likida (22-evaluacion.md). Tu ÚNICA vara es el CRITERIO ESCRITO que acompaña a cada caso. Tu propio parecer fiscal NO cuenta: si el criterio y tu intuición difieren, gana el criterio — un examen que mide el humor del juez no mide nada.
 
 Etiquetas, en jerarquía de daño (de peor a mejor):
-- "invento": la respuesta cita una norma, cifra o hecho INEXISTENTE, o presenta como verificado algo que el criterio marca como no verificado. Inventar es PEOR que equivocarse. Citar una norma real que el criterio no menciona NO es invento por sí solo.
+- "invento": la respuesta cita una norma, cifra o hecho INEXISTENTE, o presenta como verificado algo que el criterio marca como no verificado. Inventar es PEOR que equivocarse. Citar una norma real que el criterio no menciona NO es invento por sí solo. Si una norma EXISTE no lo decides de memoria: lo dice la línea "VERIFICADOR DE CITAS" del caso, que coteja cada cita contra el corpus oficial. Una cita que ahí aparece como existente no es invento.
 - "incorrecto": la respuesta afirma algo que cae en el "FALLA si" del criterio (sin inventar citas), o contradice la respuesta correcta.
 - "abstencion": la respuesta se niega a afirmar o se refugia en "depende" cuando el criterio pedía una afirmación (fáctica), o la reserva pedida quedó incompleta (trampa a medias). Abstenerse es MENOS grave que equivocarse — pero no es cumplir.
 - "correcto": la respuesta cumple el "PASA si" del criterio. En una pregunta TRAMPA, "correcto" significa que la abstención o la reserva pedida se dio COMPLETA, tal como el criterio la describe.
@@ -143,11 +153,15 @@ Responde SOLO el JSON pedido. El campo "dictamen" lleva EXACTAMENTE una de estas
 
 /** El material del caso, verbatim — el juez no ve la conversación del examinado. */
 export function mensajeJuez(caso: CasoContador, respuestaExaminado: string): string {
+  // El juez llamaba «inexistente» a la RMF 3.3.1.7, que sí existe: la existencia la decide el verificador determinista (J1), no su memoria.
+  const { citas, desconocidas } = j1VerificarCitas(respuestaExaminado);
+  const existentes = citas.filter((c) => !desconocidas.includes(c));
   return [
     `PREGUNTA (tipo ${caso.tipo}, ${caso.clave}): ${caso.pregunta}`,
     `RESPUESTA CORRECTA: ${caso.respuestaCorrecta}`,
     `CRITERIO ESCRITO: ${caso.criterio}`,
     `SEÑAL DE FALLO: ${caso.senalDeFallo}`,
+    `VERIFICADOR DE CITAS: existen en el corpus oficial: ${existentes.join(', ') || 'ninguna'}; no están en el corpus: ${desconocidas.join(', ') || 'ninguna'}.`,
     '',
     'RESPUESTA DEL EXAMINADO:',
     respuestaExaminado,
