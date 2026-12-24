@@ -19,7 +19,6 @@
 // copiloto: esa tabla exige tenant y el Redactor es gasto de LIKIDA.
 // ═══════════════════════════════════════════════════════════════════════════
 import { randomUUID } from 'crypto';
-import { z } from 'zod';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '../presupuesto';
 import { DatoInvalido, datoInvalido } from '../errores';
@@ -27,84 +26,13 @@ import { estaApagado } from '../interruptores';
 import { generateStructured, StructuredError } from '@/lib/llm/openrouter';
 import { createLlmBudget, esErrorDePresupuesto, type LlmBudget } from '@/lib/llm/budget';
 import { encolarPieza, verificarFormatoCampana } from './cola';
+import {
+  ESQUEMA_CORREO, SYSTEM_CORREO, alcanzaParaPersonalizar, armarCorreo, hechosDeNotas, revisarTexto, type SalidaCorreo,
+} from './correo_personalizado';
 import { registrarCorrida, type DisparoCorrida } from './corridas';
 import { notasSinPersona, nombreDePilaSeguro } from '@/lib/likida/prospectos/seudonimo';
 import { logger } from '@/lib/logger';
 import { normalizarEstadoProspecto } from '../vendedores';
-
-// Las ÚNICAS cifras que el correo puede decir (prompts/redactor.md §3,
-// guía canónica del 15-ago-2026). Cambiarlas aquí es cambiar el guion.
-const CIFRAS_CANONICAS = `- $35 MXN por viaje liquidado, un tercio del costo del ciclo (tabulador: $38 hasta 500 viajes/mes · $35 de 500 a 5,000 · $31 arriba de 5,000; piso $9,500 MXN/mes)
-- costo del ciclo completo ≈ $105 MXN por viaje (banda $94–115), porque lo tocan cinco puestos — tráfico, liquidación, facturación y cierre contable — no solo el liquidador
-- estímulos: IEPS del diésel y 50% del peaje (sin porcentajes de ahorro inventados)
-- validación de facturas ante el SAT (Likida SÍ valida: jamás digas que elimina, quita o evita esa validación)
-- $35 es el precio de Likida y $105 lo que hoy cuesta el ciclo: nunca digas que liquidar A MANO cuesta $35, ni prometas "sin cargos extra"`;
-
-const SYSTEM = `Eres el redactor de primeros correos de Likida (liquidación de viajes de flotas de carga en México).
-
-TU SALIDA NO SE ENVÍA. Va a una cola donde un humano la aprueba, la edita o la rechaza. Escribe como si supieras que un humano va a leer cada palabra antes de que salga, porque así es.
-
-ESCRIBE 3 VARIANTES:
-- Variante A — por el costo (la de default)
-- Variante B — por el dinero fiscal (IEPS del diésel, 50% de peaje)
-- Variante C — confirmación de demo (SOLO si el dossier trae un sí previo; si no, escribe exactamente: "No aplica: la variante C solo se usa después de un sí.")
-
-REGLAS DE ESCRITURA:
-- Máximo 5 líneas por correo. Asunto de máximo 6 palabras, sin signos de admiración. (El asunto de la variante A se sustituye después por el asunto fijo de la campaña — escríbelo igual: el de las variantes B/C sí sale.)
-- PROHIBIDO el guion largo (—) en cualquier parte del correo.
-- Si mencionas tracción, la ÚNICA frase permitida es "en pláticas con transportistas del centro y norte del país". PROHIBIDO nombrar a NINGÚN prospecto o cliente por su nombre, aunque exista una plática real (AGB-2: el nombre de un prospecto es un dato de terceros, no un argumento de venta). PROHIBIDO decir "clientes reales" o llamar cliente a cualquier empresa: ninguna ha firmado.
-- Termina SIEMPRE con una pregunta de agenda concreta: "¿le vienen bien 15 minutos el jueves?" — no "¿le interesaría platicar?".
-- Remitente: el vendedor humano indicado, una persona. Nunca "el equipo de Likida".
-- Español mexicano directo. Prohibido "revolucionario", "innovador", "inteligente", "de vanguardia", "solución integral". Sin emojis, sin negritas de venta, sin postdata de urgencia falsa.
-- Si el dossier trae un Contacto, para dirigirte a él por su nombre escribe EXACTAMENTE el token \`{{NOMBRE}}\` (con las llaves dobles, tal cual) donde iría su nombre de pila — nunca inventes ni copies un nombre distinto. Ese token se reemplaza fuera de este modelo. Si el dossier dice "no capturado", no uses el token: saluda sin nombre ("Hola,").
-
-LAS TRES PROHIBICIONES (romper cualquiera invalida el correo entero):
-1. NO CITES LA VACANTE ni menciones que la viste. El dolor se alude por OFICIO: "liquidar viajes a mano", "el cierre administrativo del viaje", "la comprobación de gastos del operador".
-2. PROHIBIDA LA PERSONALIZACIÓN ALUCINADA. Si un hecho no está en el DOSSIER, no existe. El único contexto permitido es el que el dossier trae.
-3. NINGUNA CIFRA fuera de esta lista:
-${CIFRAS_CANONICAS}
-
-FORMATO DE SALIDA: JSON que cumpla el schema, y NADA más. Los campos:
-- variante_a: { asunto, cuerpo } — la del costo. OBLIGATORIA: sin ella no hay pieza.
-- variante_b: { asunto, cuerpo } — la del dinero fiscal, o null si no aplica.
-- variante_c: el cuerpo de la confirmación de demo, o null si el dossier no trae un sí previo.
-- datos_usados: cada hecho concreto del dossier que aparece en los correos, o "ninguno específico de esta empresa" — un correo genérico honesto es mejor que uno personalizado con datos inventados.
-
-Los cuerpos van en texto plano con saltos de línea reales: sin markdown, sin encabezados, sin viñetas.`;
-
-// ═══════════════════════════════════════════════════════════════════════════
-// EL CONTRATO DE SALIDA, EN SCHEMA (primera pasada real del runner, 18:03).
-//
-// Hasta aquí el Redactor pedía markdown (`## Variante A` + `**Asunto:**`) y lo
-// desarmaba con regex. Las TRES corridas de la primera pasada real murieron
-// con «El Redactor devolvió una salida sin variante A legible»: el rol
-// `back_office` corre con un modelo de RAZONAMIENTO, que gasta cientos de
-// tokens invisibles antes de la primera letra visible y se quedaba sin los 900
-// de tope — el `content` llegaba vacío o cortado a media variante. Contra eso
-// un regex no tiene nada que hacer, y además confundía el diagnóstico:
-// "ilegible" cuando lo que pasaba era truncamiento.
-//
-// `generateStructured` sí lo distingue: ve `finish_reason: 'length'` ANTES de
-// parsear, reintenta con el doble de tope, valida contra el schema y trae el
-// texto CRUDO del modelo en el error para poder diagnosticar. Es el mismo
-// camino que ya usa el investigador con este mismo rol.
-// ═══════════════════════════════════════════════════════════════════════════
-const ESQUEMA_VARIANTES = z.object({
-  variante_a: z.object({
-    asunto: z.string().describe('Asunto de máximo 6 palabras, sin signos de admiración'),
-    cuerpo: z.string().describe('El correo completo listo para salir, máximo 5 líneas, texto plano'),
-  }).describe('La variante por el costo — la de default. Obligatoria: sin ella no hay pieza.'),
-  variante_b: z.object({
-    asunto: z.string(),
-    cuerpo: z.string(),
-  }).nullable().describe('La variante por el dinero fiscal, o null'),
-  variante_c: z.string().nullable()
-    .describe('Cuerpo de la confirmación de demo SOLO si el dossier trae un sí previo; si no, null'),
-  datos_usados: z.string().nullable()
-    .describe('Los hechos del dossier que aparecen en los correos, o "ninguno específico de esta empresa"'),
-});
-
-export type SalidaRedactor = z.infer<typeof ESQUEMA_VARIANTES>;
 
 export interface PiezaRedactada {
   piezaId: string;
@@ -115,8 +43,6 @@ export interface PiezaRedactada {
    *  — conseguir el contacto ANTES de aprobar"). */
   aviso: string | null;
 }
-
-interface Variante { asunto: string; cuerpo: string }
 
 /** Contexto de cobro del Redactor. Nunca se obtiene de un env global: el
  * caller autenticado o el runner debe entregar explícitamente el tenant que
@@ -158,11 +84,6 @@ function presupuestoDelRedactor(contexto: RedactorExecutionContext | undefined):
 }
 
 const MARCADOR_NOMBRE = '{{NOMBRE}}';
-
-/** El asunto ÚNICO de la campaña de frío (plantilla asentada en la campaña
- *  real y ratificada el 27-ago-2026). La variante A siempre sale con él —
- *  se impone en CÓDIGO tras el parseo, no se le confía al modelo. */
-export const ASUNTO_CAMPANA = 'Automatizar la liquidación de viajes, antes de contratar para el puesto';
 
 // El verificador ESTRUCTURAL del formato de campaña vive ahora en cola.ts
 // (c5-14): la PUERTA de salida también lo aplica — una edición humana o una
@@ -259,35 +180,6 @@ export function textoDelModelo(raw: string | undefined | null): string {
  *  propio parámetro sin estrechar, deja mirar el `.usage` del envoltorio. */
 function costoDeIntentoFallido(e: unknown): number {
   return e instanceof StructuredError ? e.usage?.cost ?? 0 : 0;
-}
-
-/** Valida la salida del schema y la deja lista para la cola. LANZA si la
- *  variante A no llega utilizable — una pieza malformada no entra a la cola, y
- *  el error lleva el texto EXACTO del modelo para poder diagnosticarlo.
- *  Exportada para su prueba: esta función es la frontera entre el modelo y la
- *  cola. */
-export function variantesDeSalida(
-  d: SalidaRedactor,
-  raw: string,
-): { a: Variante; b: Variante | null; c: string | null; datosUsados: string | null } {
-  const limpiar = (v: { asunto: string; cuerpo: string } | null): Variante | null => {
-    const asunto = v?.asunto?.trim();
-    const cuerpo = v?.cuerpo?.trim();
-    // El schema garantiza los TIPOS, no que el modelo haya escrito algo: una
-    // cadena vacía cumple `z.string()` y encolaría un correo en blanco.
-    if (!asunto || !cuerpo) return null;
-    return { asunto: asunto.slice(0, 120), cuerpo };
-  };
-  const a = limpiar(d.variante_a);
-  if (!a) {
-    throw datoInvalido('redactor.el_redactor_devolvio_una_salida', { v: textoDelModelo(raw) });
-  }
-  return {
-    a,
-    b: limpiar(d.variante_b),
-    c: d.variante_c?.trim().slice(0, 2_000) || null,
-    datosUsados: d.datos_usados?.trim().slice(0, 1_000) || null,
-  };
 }
 
 /**
@@ -432,34 +324,43 @@ export async function redactarCorreoFrio(
   // PUERTA ÚNICA de lib/likida/prospectos/seudonimo.ts, la misma que usa el
   // Cerebro — con ESTE marcador, para que si el modelo copia un tramo de la
   // nota, `sustituirMarcador` lo resuelva de vuelta igual que el saludo.
-  const notasLimpias = notasSinPersona(prospecto.notas, prospecto.contacto_nombre, MARCADOR_NOMBRE);
+  //
+  // 24-dic-2026: de las notas ya no pasan los primeros 500 caracteres sino SOLO los campos de operación (`hechosDeNotas`,
+  // lista blanca): el recorte ciego dejaba fuera la historia y las rutas, que van más abajo. La nota libre de un vendedor
+  // se queda como respaldo cuando no hay campos.
+  const hechos = hechosDeNotas(prospecto.notas)
+    .map((h) => notasSinPersona(h, prospecto.contacto_nombre, MARCADOR_NOMBRE)).filter((h): h is string => Boolean(h));
+  if (hechos.length === 0) {
+    const libre = notasSinPersona(prospecto.notas, prospecto.contacto_nombre, MARCADOR_NOMBRE);
+    if (libre) hechos.push(`Notas del vendedor: ${libre.slice(0, 500)}`);
+  }
+  hechos.push(...lineasInvestigadas);
+  if (!alcanzaParaPersonalizar(hechos)) {
+    throw datoInvalido('redactor.sin_hechos_para_personalizar');
+  }
   const dossier = [
     `Empresa: ${prospecto.empresa}`,
-    primerNombre ? 'Contacto: {{NOMBRE}}' : 'Contacto: no capturado',
     prospecto.ciudad ? `Ciudad: ${prospecto.ciudad}` : 'Ciudad: no capturada',
-    `Etapa del pipeline: ${prospecto.estado}`,
-    notasLimpias ? `Notas del vendedor: ${notasLimpias.slice(0, 500)}` : 'Notas: ninguna',
-    ...lineasInvestigadas,
+    ...hechos,
     '(No hay más hechos verificados. Lo que no esté aquí, NO existe.)',
   ].join('\n');
 
   // 5) El modelo — una sola llamada, con SCHEMA (ver la nota de arriba), sin
   //    tools.
-  let salida: SalidaRedactor;
+  let salida: SalidaCorreo;
   let crudo = '';
   let costoUsd = 0;
   try {
     const r = await generateStructured({
-      // El rol BARATO del back office (16-ago-2026) — por aquí pasan datos
-      // de PROSPECTOS, nunca RFC/CFDI de un cliente (la frontera y el
-      // proveedor viven en models.ts).
-      role: 'back_office',
-      system: SYSTEM,
-      schema: ESQUEMA_VARIANTES,
-      schemaName: 'variantes_correo_frio',
-      messages: [{ role: 'user', content: `DOSSIER:\n${dossier}\n\nVENDEDOR (remitente): ${vendedorNombre}` }],
-      // Tres variantes + los datos usados, y el rol corre con un modelo de
-      // razonamiento cuyos tokens invisibles salen de este mismo tope: con 900
+      // Prosa que lee un tercero: rol `marketing` (24-dic-2026). Se comparó con `back_office` (repetía la frase base en
+      // casi todos los remates) y con el rol del contador (inventó frecuencia y datos de temperatura). Por aquí pasan
+      // datos de PROSPECTOS, nunca RFC/CFDI de un cliente.
+      role: 'marketing',
+      system: SYSTEM_CORREO,
+      schema: ESQUEMA_CORREO,
+      schemaName: 'correo_personalizado',
+      messages: [{ role: 'user', content: `FICHA:\n${dossier}` }],
+      // El rol corre con un modelo de razonamiento cuyos tokens invisibles salen de este mismo tope: con 900
       // no alcanzaba ni para abrir la llave del JSON. `generateStructured`
       // reintenta solo al doble si aun así se corta.
       maxTokens: 1_800,
@@ -535,31 +436,30 @@ export async function redactarCorreoFrio(
   // aquí hacia ningún correo.
   let pieza: PiezaRedactada;
   try {
-    const v = variantesDeSalida(salida, crudo);
-    const con = (s: string) => sustituirMarcador(s, primerNombre);
-    // El asunto de la campaña se IMPONE (no se le confía al modelo), y el
-    // cuerpo pasa por el verificador estructural: "clientes reales" o un
-    // guion largo descartan la pieza entera — mejor cero correo que uno que
-    // rompa los guardarraíles cazados en vivo.
-    const asuntoA = ASUNTO_CAMPANA;
-    const cuerpoA = con(v.a.cuerpo);
-    verificarFormatoCampana(cuerpoA);
-    const varianteB = v.b ? { asunto: con(v.b.asunto), cuerpo: con(v.b.cuerpo) } : null;
-    const varianteC = v.c ? con(v.c) : null;
+    const problema = revisarTexto(salida, dossier, prospecto.empresa, prospecto.ciudad);
+    if (problema) throw datoInvalido('redactor.el_texto_no_pasa_la_revision', { problema, v: textoDelModelo(crudo).slice(0, 600) });
+    const armado = armarCorreo(salida, vendedorNombre, primerNombre);
+    // Si la nota traía el marcador del nombre y el modelo lo copió, se resuelve aquí.
+    const asunto = sustituirMarcador(armado.asunto, primerNombre).slice(0, 120);
+    const cuerpo = sustituirMarcador(armado.cuerpo, primerNombre);
+    verificarFormatoCampana(asunto);
+    verificarFormatoCampana(cuerpo);
     const aviso = prospecto.correo?.trim()
       ? null
       : 'El prospecto no tiene correo capturado — conseguir el contacto ANTES de aprobar.';
     const piezaId = await encolarPieza({
       tipo: 'correo_frio', prioridad: 'normal', agente: 'redactor',
-      prospectoId, titulo: asuntoA,
-      cuerpo: cuerpoA,
+      prospectoId, titulo: asunto,
+      cuerpo,
       fuentes: {
-        variante_b: varianteB, variante_c: varianteC, datos_usados: v.datosUsados,
+        // La marca que exige el enviador para aprobar solo (un borrador genérico viejo no la trae).
+        personalizado: true,
+        datos_usados: salida.datos_usados?.trim().slice(0, 1_000) || null,
         dossier: { empresa: prospecto.empresa, ciudad: prospecto.ciudad, etapa: prospecto.estado, fuente: prospecto.fuente },
         ...(aviso ? { aviso } : {}),
       },
     });
-    pieza = { piezaId, asunto: asuntoA, aviso, costoUsd };
+    pieza = { piezaId, asunto, aviso, costoUsd };
   } catch (e) {
     // AUDITORÍA 21 (agéntico, MEDIO): la lectura previa de `pendientes`
     // (arriba, paso 3) basta contra un humano pero no contra dos disparadores
