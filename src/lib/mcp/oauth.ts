@@ -29,6 +29,7 @@ import { logger } from '@/lib/logger';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { hashDeLlave } from '@/lib/auth/llave-api';
 import { appUrl } from '@/lib/env';
+import { rateLimit } from '@/lib/ratelimit';
 import { tocaAvisoVisible } from '@/lib/seguridad/aviso_acotado_webhook';
 
 // ── Los tiempos ────────────────────────────────────────────────────────────
@@ -176,6 +177,21 @@ export function estadoInicialDe(uris: readonly string[]): EstadoCliente {
   return uris.length > 0 && uris.every(redirectUriDeConfianza) ? 'aprobado' : 'pendiente';
 }
 
+/** Lo que hay que leer de la fila del cliente para saber si HOY está aprobado. */
+interface FilaEstadoCliente { estado?: unknown; estado_por?: unknown; redirect_uris?: unknown }
+
+/**
+ * El estado que vale HOY (F66). Lo que aprobó una persona (`estado_por`) se respeta; una aprobación automática solo vale mientras sus
+ * direcciones sigan cumpliendo la regla actual: si la lista de callbacks cambia, las filas viejas no conservan una confianza que ya nadie
+ * les da. Falla cerrado: cualquier valor desconocido o ausente cuenta como pendiente.
+ */
+function estadoVigente(f: FilaEstadoCliente | null | undefined): EstadoCliente {
+  if (f?.estado === 'rechazado') return 'rechazado';
+  if (f?.estado !== 'aprobado') return 'pendiente';
+  if (typeof f.estado_por === 'string' && f.estado_por.length > 0) return 'aprobado';
+  return estadoInicialDe(Array.isArray(f.redirect_uris) ? f.redirect_uris.map(String) : []);
+}
+
 /** Los hosts DISTINTOS de una lista de redirect_uri, para enseñarlos. */
 export function anfitrionesDe(uris: readonly string[]): string[] {
   const vistos = new Set<string>();
@@ -248,14 +264,16 @@ export type ResultadoRegistro = { ok: true; cliente: ClienteRegistrado } | Fallo
 //     sí está concedido a la app y el DELETE no; la purga de `mantener_mcp_oauth` lo borra después). Si no alcanza, el
 //     registro falla CERRADO (503) y lo dice.
 //   · APROBADOS AUTOMÁTICOS (callbacks conocidos y loopback): `TOPE_APROBADOS_POR_HORA` en toda la plataforma. Un conector
-//     de Claude o ChatGPT se registra una vez, al darlo de alta: el techo está muy por encima de ese uso real. Con el
-//     techo lleno no se le cierra la puerta a quien ya se registró: si hay un alta automática de las últimas 24 h con el
-//     MISMO nombre y las MISMAS redirect_uris, se le reutiliza (un cliente público no tiene secreto: dos registros idénticos
-//     son intercambiables) y no se suma otra fila; solo un cliente NUEVO se queda fuera, con 503.
+//     de Claude o ChatGPT se registra una vez, al darlo de alta: el techo está muy por encima de ese uso real.
 //
-// Residual que se acepta y se avisa (visible, una vez por minuto): sin una credencial de quien se registra no hay forma de
-// distinguir al legítimo del que no lo es, así que quien llene un techo puede dejar sin cupo a los registros NUEVOS de ese
-// tipo mientras dure. A los pendientes el superadmin los ve todos (caben en la cola) y los rechaza para liberar cupo.
+// F76 (24-dic-2026): un solo origen podía llenar los dos techos. Tres cosas lo evitan:
+//   · un registro con los callbacks OFICIALES exactos reutiliza el que ya existe con el MISMO nombre y las MISMAS redirect_uris (un cliente
+//     público no tiene secreto: dos registros idénticos son intercambiables) ANTES de mirar ningún cupo y sin sumar fila;
+//   · cada origen tiene su propia cuota de altas nuevas, muy por debajo de los techos (`cupoDeOrigen`, la pone la ruta);
+//   · el superadmin ve las altas automáticas y puede retirar las que nunca se usaron (/admin/compliance), lo que libera el techo.
+//
+// Residual que se acepta y se avisa (visible, una vez por minuto): sin una credencial de quien se registra no hay forma de distinguir al
+// legítimo del que no lo es, así que muchos orígenes a la vez todavía pueden dejar sin cupo a los registros NUEVOS mientras dure.
 
 /** Tope de la cola del superadmin (A37-S60-09) Y techo de clientes pendientes a la vez (F18): una cola de revisión no
  *  necesita 200 filas, y si pudiera haber más pendientes que filas visibles, los de más abajo no se podrían aprobar. */
@@ -287,24 +305,12 @@ async function contarClientes(cola: 'pendientes' | 'aprobados_automaticos'): Pro
 }
 
 /**
- * Libera cupo en la cola: marca `rechazado` lo pendiente que nadie revisó en 7 días y que NO tiene ningún token (un
- * pendiente con tokens es un cliente de antes de la 0440 que el superadmin aún tiene que decidir: ese no se toca). Si
- * no se puede asegurar que un candidato no tiene tokens, no se toca nada. Devuelve cuántos liberó.
+ * Marca `rechazado` a los candidatos que NO tienen ningún token y siguen en `estado`. Si no se puede asegurar que un candidato no tiene
+ * tokens, no se toca nada. `null` = no se pudo; si no, cuántos cambió.
  */
-async function liberarPendientesViejos(): Promise<number> {
+async function rechazarSinTokens(ids: string[], estado: 'pendiente' | 'aprobado', porUserId: string | null): Promise<number | null> {
+  if (ids.length === 0) return 0;
   const db = supabaseAdmin();
-  const corte = new Date(Date.now() - VIDA_PENDIENTE_SIN_REVISAR_MS).toISOString();
-  const { data: viejos, error: errViejos } = await db
-    .from('mcp_oauth_cliente')
-    .select('id')
-    .eq('estado', 'pendiente')
-    .lt('creado_en', corte)
-    .order('creado_en', { ascending: true })
-    .order('id')
-    .limit(LOTE_LIBERACION);
-  if (errViejos || !viejos || viejos.length === 0) return 0;
-  const ids = viejos.map((f) => String(f.id));
-
   const LIMITE_FILAS_DE_TOKEN = 1_000; // el tope por omisión de PostgREST: llegar a él es «quizá faltan filas», no «no hay más»
   const { data: conToken, error: errToken } = await db
     .from('mcp_oauth_token')
@@ -312,47 +318,98 @@ async function liberarPendientesViejos(): Promise<number> {
     .in('cliente_id', ids)
     // orden-no-importa: solo se pregunta si ALGÚN token pertenece a esos clientes; al llegar al tope no se actúa y debajo del tope vienen todas las filas
     .limit(LIMITE_FILAS_DE_TOKEN);
-  if (errToken || !conToken || conToken.length >= LIMITE_FILAS_DE_TOKEN) return 0;
+  if (errToken || !conToken || conToken.length >= LIMITE_FILAS_DE_TOKEN) return null;
   const usados = new Set(conToken.map((f) => String(f.cliente_id)));
   const liberables = ids.filter((id) => !usados.has(id));
   if (liberables.length === 0) return 0;
 
   const { data: hechos, error: errActualizar } = await db
     .from('mcp_oauth_cliente')
-    .update({ estado: 'rechazado', estado_en: new Date().toISOString() })
+    .update({ estado: 'rechazado', estado_en: new Date().toISOString(), ...(porUserId ? { estado_por: porUserId } : {}) })
     .in('id', liberables)
-    .eq('estado', 'pendiente')
+    .eq('estado', estado)
     .select('id');
   if (errActualizar) {
     logger.error('mcp.oauth.registro_liberar', { err: errActualizar.message });
-    return 0;
+    return null;
   }
   return hechos?.length ?? 0;
 }
 
 /**
- * Un alta automática de las últimas 24 h con el MISMO nombre y las MISMAS redirect_uris, en el mismo orden (o `null`).
- * Solo se mira lo nacido `aprobado` sin decisión humana: lo que un superadmin rechazó o aprobó a mano no se reutiliza.
- * Ventana de 24 h: así la fila reutilizada nunca está cerca de la purga de 90 días de los clientes sin tokens.
+ * Libera cupo en la cola: rechaza lo pendiente que nadie revisó en 7 días y que NO tiene ningún token (un pendiente con tokens es un
+ * cliente que el superadmin aún tiene que decidir: ese no se toca). Devuelve cuántos liberó.
+ */
+async function liberarPendientesViejos(): Promise<number> {
+  const corte = new Date(Date.now() - VIDA_PENDIENTE_SIN_REVISAR_MS).toISOString();
+  const { data: viejos, error: errViejos } = await supabaseAdmin()
+    .from('mcp_oauth_cliente')
+    .select('id')
+    .eq('estado', 'pendiente')
+    .lt('creado_en', corte)
+    .order('creado_en', { ascending: true })
+    .order('id')
+    .limit(LOTE_LIBERACION);
+  if (errViejos || !viejos) return 0;
+  return (await rechazarSinTokens(viejos.map((f) => String(f.id)), 'pendiente', null)) ?? 0;
+}
+
+/** Un alta de hace menos de esto puede estar a media conexión: no se retira. */
+const GRACIA_ALTA_NUEVA_MS = 15 * 60_000;
+/** Lotes por clic: 20 × 50 = 1,000 altas; si quedan más, la pantalla lo dice y se repite. */
+const LOTES_LIMPIEZA = 20;
+
+/**
+ * F76: retira las altas automáticas que nunca se usaron (sin consentimiento y sin tokens). Es lo que deja una inundación de registros, y
+ * mientras siguen `aprobado` ocupan el techo. No toca lo que aprobó una persona ni lo registrado hace unos minutos.
+ */
+export async function limpiarAltasAutomaticas(porUserId: string): Promise<{ ok: true; retiradas: number; quedan: boolean } | FalloOauth> {
+  const corte = new Date(Date.now() - GRACIA_ALTA_NUEVA_MS).toISOString();
+  let retiradas = 0;
+  let ultimoId: string | null = null;
+  for (let i = 0; i < LOTES_LIMPIEZA; i++) {
+    const base = supabaseAdmin()
+      .from('mcp_oauth_cliente')
+      .select('id')
+      .eq('estado', 'aprobado')
+      .is('estado_por', null)
+      .is('ultimo_uso_en', null)
+      .lt('creado_en', corte);
+    const { data, error } = await (ultimoId === null ? base : base.gt('id', ultimoId)).order('id').limit(LOTE_LIBERACION);
+    const n = error || !data ? null : await rechazarSinTokens(data.map((f) => String(f.id)), 'aprobado', porUserId);
+    if (n === null || !data) {
+      logger.error('mcp.oauth.limpiar_altas', { err: error?.message ?? 'no se pudo comprobar o retirar un lote', retiradas });
+      return { ok: false, error: 'no_disponible', detalle: `No se pudo terminar la limpieza (${retiradas} retiradas). Intenta de nuevo.` };
+    }
+    retiradas += n;
+    if (data.length < LOTE_LIBERACION) return { ok: true, retiradas, quedan: false };
+    ultimoId = String(data[data.length - 1].id);
+  }
+  return { ok: true, retiradas, quedan: true };
+}
+
+/** Cuánto se reutiliza un registro oficial: por debajo de la purga de 90 días de los clientes sin tokens (0265). */
+const VIDA_REUTILIZABLE_MS = 60 * 24 * 60 * 60_000;
+
+/**
+ * Un alta automática con el MISMO nombre y las MISMAS redirect_uris, en el mismo orden (o `null`). La igualdad la decide la base, así que
+ * no hay una ventana de filas que se pueda llenar con otras del mismo nombre. Solo se mira lo nacido `aprobado` sin decisión humana: lo que
+ * un superadmin rechazó o aprobó a mano no se reutiliza.
  */
 async function altaAutomaticaEquivalente(nombre: string | null, uris: readonly string[]): Promise<ClienteRegistrado | null> {
-  const desde = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
   const base = supabaseAdmin()
     .from('mcp_oauth_cliente')
-    .select('id, nombre, redirect_uris')
+    .select('id')
     .eq('estado', 'aprobado')
     .is('estado_por', null)
-    .gte('creado_en', desde);
+    .eq('redirect_uris', JSON.stringify(uris))
+    .gte('creado_en', new Date(Date.now() - VIDA_REUTILIZABLE_MS).toISOString());
   const { data, error } = await (nombre === null ? base.is('nombre', null) : base.eq('nombre', nombre))
     .order('creado_en', { ascending: false })
     .order('id')
-    .limit(200);
-  if (error || !Array.isArray(data)) return null;
-  const igual = data.find((f) => {
-    const guardadas: unknown = f.redirect_uris;
-    return Array.isArray(guardadas) && guardadas.length === uris.length && guardadas.every((u, i) => u === uris[i]);
-  });
-  return igual ? { clientId: String(igual.id), nombre, redirectUris: [...uris], estado: 'aprobado' } : null;
+    .limit(1);
+  if (error || !Array.isArray(data) || data.length === 0) return null;
+  return { clientId: String(data[0].id), nombre, redirectUris: [...uris], estado: 'aprobado' };
 }
 
 /** El aviso de un registro sin cupo: lo puede provocar CUALQUIERA, así que el nivel visible (Sentry) sale una vez por ventana. */
@@ -362,20 +419,26 @@ function avisarSinCupo(cola: 'pendientes' | 'aprobados_automaticos', tope: numbe
   else logger.info('mcp.oauth.registro_sin_cupo', datos);
 }
 
+/** ¿Todas son callbacks oficiales exactos (no loopback)? */
+function sonCallbacksOficiales(uris: readonly string[]): boolean {
+  return uris.every((u) => CALLBACKS_CONOCIDOS.includes(u));
+}
+
+const SIN_CUPO: FalloOauth = { ok: false, error: 'no_disponible', detalle: 'El registro de clientes está saturado en este momento. Intenta de nuevo más tarde.' };
+
 /** ¿Cabe un cliente más de este estado? Falla CERRADO: si no se puede medir, no se registra. `reutilizar` = ya hay uno idéntico: no se inserta otro. */
 async function hayCupoParaRegistrar(
   estado: EstadoCliente,
   nombre: string | null,
   uris: readonly string[],
 ): Promise<{ ok: true; reutilizar?: ClienteRegistrado } | FalloOauth> {
-  const saturado: FalloOauth = { ok: false, error: 'no_disponible', detalle: 'El registro de clientes está saturado en este momento. Intenta de nuevo más tarde.' };
   if (estado === 'aprobado') {
     const n = await contarClientes('aprobados_automaticos');
     if (n === null) return NO_SE_PUDO_REGISTRAR;
     if (n < TOPE_APROBADOS_POR_HORA) return { ok: true };
     avisarSinCupo('aprobados_automaticos', TOPE_APROBADOS_POR_HORA);
     const igual = await altaAutomaticaEquivalente(nombre, uris);
-    return igual ? { ok: true, reutilizar: igual } : saturado;
+    return igual ? { ok: true, reutilizar: igual } : SIN_CUPO;
   }
   let pendientes = await contarClientes('pendientes');
   if (pendientes === null) return NO_SE_PUDO_REGISTRAR;
@@ -386,10 +449,15 @@ async function hayCupoParaRegistrar(
     if (pendientes < TOPE_PENDIENTES) return { ok: true };
   }
   avisarSinCupo('pendientes', TOPE_PENDIENTES);
-  return saturado;
+  return SIN_CUPO;
 }
 
-export async function registrarCliente(nombre: unknown, redirectUris: unknown): Promise<ResultadoRegistro> {
+export interface OpcionesRegistro {
+  /** F76: ¿a este origen le queda cuota de altas NUEVAS? La pone la ruta (conoce la IP) y se cobra solo si se va a insertar. */
+  cupoDeOrigen?: () => Promise<boolean>;
+}
+
+export async function registrarCliente(nombre: unknown, redirectUris: unknown, opciones: OpcionesRegistro = {}): Promise<ResultadoRegistro> {
   if (!Array.isArray(redirectUris) || redirectUris.length === 0 || redirectUris.length > 10) {
     return { ok: false, error: 'no_valido', detalle: 'redirect_uris tiene que ser una lista de 1 a 10 URIs.' };
   }
@@ -403,6 +471,12 @@ export async function registrarCliente(nombre: unknown, redirectUris: unknown): 
   const nombreLimpio = typeof nombre === 'string' && nombre.trim().length > 0 ? nombre.trim().slice(0, 120) : null;
 
   const estado = estadoInicialDe(uris);
+  // F76: el conector oficial de Claude o ChatGPT no depende de ningún cupo si ya hay un registro idéntico.
+  if (sonCallbacksOficiales(uris)) {
+    const igual = await altaAutomaticaEquivalente(nombreLimpio, uris);
+    if (igual) return { ok: true, cliente: igual };
+  }
+  if (opciones.cupoDeOrigen && !(await opciones.cupoDeOrigen())) return SIN_CUPO;
   // F18: los techos GLOBALES, antes de escribir nada (ver «Techos GLOBALES del registro anónimo»).
   const cupo = await hayCupoParaRegistrar(estado, nombreLimpio, uris);
   if (!cupo.ok) return cupo;
@@ -425,7 +499,7 @@ export async function leerCliente(clientId: string): Promise<{ ok: true; cliente
   }
   const { data, error } = await supabaseAdmin()
     .from('mcp_oauth_cliente')
-    .select('id, nombre, redirect_uris, estado')
+    .select('id, nombre, redirect_uris, estado, estado_por')
     .eq('id', clientId)
     .maybeSingle();
   if (error) {
@@ -434,9 +508,7 @@ export async function leerCliente(clientId: string): Promise<{ ok: true; cliente
   }
   if (!data) return { ok: false, error: 'no_valido', detalle: 'client_id desconocido.' };
   const uris = Array.isArray(data.redirect_uris) ? data.redirect_uris.map(String) : [];
-  // Fallar cerrado: cualquier valor que no sea EXACTAMENTE un estado conocido
-  // (columna ausente en una base sin la 0440 incluida) cuenta como pendiente.
-  const estado: EstadoCliente = data.estado === 'aprobado' || data.estado === 'rechazado' ? data.estado : 'pendiente';
+  const estado = estadoVigente(data);
   return { ok: true, cliente: { clientId: String(data.id), nombre: (data.nombre as string) ?? null, redirectUris: uris, estado } };
 }
 
@@ -502,7 +574,11 @@ export interface ParTokens {
   scope: string;
 }
 
-export type ResultadoCanje = { ok: true; tokens: ParTokens } | FalloOauth;
+export type ResultadoCanje =
+  | { ok: true; tokens: ParTokens }
+  | FalloOauth
+  /** Demasiadas rotaciones de la MISMA conexión en un minuto: no es un token malo, el cliente debe esperar. */
+  | { ok: false; error: 'limite'; detalle: string };
 
 /** El texto ÚNICO del 401 de canje. Distinguir «no existe» de «expiró» de
  *  «verifier mal» le diría a quien prueba códigos cuál mitad acertó. */
@@ -521,37 +597,48 @@ interface FilaCodigo {
   familia: string;
   expira_en: string;
   usado_en: string | null;
-  /** 0440: el embed del cliente. Ausente o distinto de 'aprobado' = se niega. */
-  cliente?: { estado?: unknown } | Array<{ estado?: unknown }> | null;
+  /** 0440: el embed del cliente. Ausente o sin aprobación vigente = se niega. */
+  cliente?: FilaEstadoCliente | FilaEstadoCliente[] | null;
 }
 
-/** ¿El cliente del embed está aprobado? Falla cerrado: sin embed, no. */
+/** Las columnas del embed que necesita `estadoVigente`. */
+const EMBED_CLIENTE = 'cliente:cliente_id(estado, estado_por, redirect_uris)';
+
+/** ¿El cliente del embed está aprobado HOY? Falla cerrado: sin embed, no. */
 function clienteAprobado(c: FilaCodigo['cliente']): boolean {
   const uno = Array.isArray(c) ? c[0] : c;
-  return uno?.estado === 'aprobado';
+  return estadoVigente(uno) === 'aprobado';
 }
 
+/**
+ * La emisión de un par, en UNA función de la base (1053): marca usado el código (o revoca el refresco viejo) e inserta el par en la misma
+ * transacción, bajo el candado que también toma la revocación (F106). Por eso una revocación nunca deja nacer un par después de cortar, y
+ * si el insert falla no se quema nada: el cliente reintenta con lo que tiene (BE-18, BAJO-308).
+ *
+ * `reuso` y `no_vigente` ya dejaron revocada la familia; para quien llama son el mismo `invalid_grant` opaco de siempre.
+ */
 async function emitirPar(
-  f: Pick<FilaCodigo, 'cliente_id' | 'user_id' | 'user_email' | 'tenant_id' | 'rol' | 'familia'>,
+  de: { fn: 'mcp_oauth_canjear_codigo'; p_codigo: string } | { fn: 'mcp_oauth_rotar_refresco'; p_token: string },
+  invalido: string,
 ): Promise<ResultadoCanje> {
   const acceso = secreto(PREFIJO_ACCESO);
   const refresco = secreto(PREFIJO_REFRESCO);
   const ahora = Date.now();
-  const base = {
-    cliente_id: f.cliente_id,
-    user_id: f.user_id,
-    user_email: f.user_email,
-    tenant_id: f.tenant_id,
-    rol: f.rol,
-    familia: f.familia,
-  };
-  const { error } = await supabaseAdmin().from('mcp_oauth_token').insert([
-    { ...base, token_hash: hashDeLlave(acceso), tipo: 'acceso', expira_en: new Date(ahora + ACCESO_TTL_MS).toISOString() },
-    { ...base, token_hash: hashDeLlave(refresco), tipo: 'refresco', expira_en: new Date(ahora + REFRESCO_TTL_MS).toISOString() },
-  ]);
+  const { fn, ...origen } = de;
+  const { data, error } = await supabaseAdmin().rpc(fn, {
+    ...origen,
+    p_acceso_hash: hashDeLlave(acceso),
+    p_acceso_expira: new Date(ahora + ACCESO_TTL_MS).toISOString(),
+    p_refresco_hash: hashDeLlave(refresco),
+    p_refresco_expira: new Date(ahora + REFRESCO_TTL_MS).toISOString(),
+  });
   if (error) {
-    logger.error('mcp.oauth.token_emision', { err: error.message });
+    logger.error('mcp.oauth.token_emision', { fn, err: error.message });
     return { ok: false, error: 'no_disponible', detalle: 'No se pudieron emitir los tokens. Intenta de nuevo.' };
+  }
+  if (data !== 'ok') {
+    logger.warn('mcp.oauth.emision_negada', { fn, motivo: String(data) });
+    return { ok: false, error: 'no_valido', detalle: invalido };
   }
   return {
     ok: true,
@@ -559,16 +646,29 @@ async function emitirPar(
   };
 }
 
-/** Revoca la familia entera. Best-effort: se usa al detectar reuso, y el
- *  fallo se loguea sin tumbar la respuesta (que ya va a ser un 401). */
-async function revocarFamilia(familia: string, motivo: string): Promise<void> {
-  const { error } = await supabaseAdmin()
-    .from('mcp_oauth_token')
-    .update({ revocado_en: new Date().toISOString() })
-    .eq('familia', familia)
-    .is('revocado_en', null);
-  if (error) logger.error('mcp.oauth.revocar_familia', { motivo, err: error.message });
-  else logger.warn('mcp.oauth.familia_revocada', { motivo });
+/**
+ * CORTA TODO EL ACCESO MCP DE UNA PERSONA EN UNA FLOTA (F106), en una sola transacción de la base:
+ *   · revoca sus tokens de acceso y de refresco;
+ *   · borra sus códigos de autorización sin canjear;
+ *   · espera a la emisión que esté en curso y revoca también el par que haya nacido de ella; la que llegue después encuentra el código
+ *     borrado o el refresco revocado y no emite nada.
+ *
+ * `tokens` y `codigos` son lo que seguía sirviendo; 0 y 0 = no había nada. Un error NO es «cortado»: quien llama lo dice y se reintenta
+ * (repetirla es inofensivo). La RPC de siempre, `revocar_mcp_oauth_usuario`, hace lo mismo y solo devuelve los tokens.
+ */
+export async function revocarAccesosMcpDeUsuario(
+  tenantId: string,
+  userId: string,
+): Promise<{ ok: true; tokens: number; codigos: number } | FalloOauth> {
+  const { data, error } = await supabaseAdmin().rpc('revocar_accesos_mcp_usuario', { p_tenant: tenantId, p_usuario: userId });
+  const r = data as { tokens?: unknown; codigos?: unknown } | null;
+  const tokens = Number(r?.tokens ?? NaN);
+  const codigos = Number(r?.codigos ?? NaN);
+  if (error || !Number.isFinite(tokens) || !Number.isFinite(codigos)) {
+    logger.error('mcp.oauth.revocar_usuario', { err: error?.message ?? 'la base no devolvió el conteo' });
+    return { ok: false, error: 'no_disponible', detalle: error?.message ?? 'No se pudo confirmar la revocación.' };
+  }
+  return { ok: true, tokens, codigos };
 }
 
 export async function canjearCodigo(
@@ -582,7 +682,7 @@ export async function canjearCodigo(
   }
   const { data, error } = await supabaseAdmin()
     .from('mcp_oauth_codigo')
-    .select('id, cliente_id, user_id, user_email, tenant_id, rol, redirect_uri, code_challenge, resource, familia, expira_en, usado_en, cliente:cliente_id(estado)')
+    .select(`id, cliente_id, user_id, user_email, tenant_id, rol, redirect_uri, code_challenge, resource, familia, expira_en, usado_en, ${EMBED_CLIENTE}`)
     .eq('codigo_hash', hashDeLlave(codigo))
     .maybeSingle();
   if (error) {
@@ -590,7 +690,7 @@ export async function canjearCodigo(
     return { ok: false, error: 'no_disponible', detalle: 'No se pudo verificar el código. Intenta de nuevo.' };
   }
   if (!data) return { ok: false, error: 'no_valido', detalle: CANJE_INVALIDO };
-  const fila = data as FilaCodigo;
+  const fila = data as unknown as FilaCodigo;
 
   // Reuso = robo (RFC 6749 §4.1.2): el segundo canje no solo se niega — tumba
   // lo que el primero emitió.
@@ -605,8 +705,9 @@ export async function canjearCodigo(
       && typeof codeVerifier === 'string'
       && codeVerifier.length >= 43 && codeVerifier.length <= 128
       && retoS256(codeVerifier) === fila.code_challenge;
-    if (pruebaDelReuso) await revocarFamilia(fila.familia, 'codigo_reusado');
-    else logger.warn('mcp.oauth.reuso_sin_prueba', { cliente: fila.cliente_id === clientId ? 'ok' : 'distinto' });
+    // La función de la base ve el código usado y revoca la familia, bajo el mismo candado que una rotación en curso.
+    if (pruebaDelReuso) return emitirPar({ fn: 'mcp_oauth_canjear_codigo', p_codigo: fila.id }, CANJE_INVALIDO);
+    logger.warn('mcp.oauth.reuso_sin_prueba', { cliente: fila.cliente_id === clientId ? 'ok' : 'distinto' });
     return { ok: false, error: 'no_valido', detalle: CANJE_INVALIDO };
   }
   if (fila.cliente_id !== clientId) return { ok: false, error: 'no_valido', detalle: CANJE_INVALIDO };
@@ -622,24 +723,8 @@ export async function canjearCodigo(
     return { ok: false, error: 'no_valido', detalle: CANJE_INVALIDO };
   }
 
-  // Marcar usado con la condición EN la base: dos canjes simultáneos del mismo
-  // código compiten por este UPDATE y solo uno encuentra la fila con
-  // `usado_en` null. El perdedor recibe cero filas y se niega.
-  const selloUso = new Date().toISOString();
-  const marcado = await supabaseAdmin()
-    .from('mcp_oauth_codigo')
-    .update({ usado_en: selloUso })
-    .eq('id', fila.id)
-    .is('usado_en', null)
-    .select('id');
-  if (marcado.error) {
-    logger.error('mcp.oauth.canje_marca', { err: marcado.error.message });
-    return { ok: false, error: 'no_disponible', detalle: 'No se pudo canjear el código. Intenta de nuevo.' };
-  }
-  if (!marcado.data || marcado.data.length === 0) {
-    await revocarFamilia(fila.familia, 'codigo_carrera');
-    return { ok: false, error: 'no_valido', detalle: CANJE_INVALIDO };
-  }
+  // Dos canjes simultáneos del mismo código compiten dentro de la base: solo uno emite; el otro es reuso.
+  const par = await emitirPar({ fn: 'mcp_oauth_canjear_codigo', p_codigo: fila.id }, CANJE_INVALIDO);
 
   // Limpieza best-effort de códigos ya inservibles (expirados hace más de un
   // día). No condiciona la respuesta.
@@ -649,34 +734,13 @@ export async function canjearCodigo(
     .lt('expira_en', new Date(Date.now() - 24 * 60 * 60_000).toISOString())
     .then(({ error: e }) => { if (e) logger.warn('mcp.oauth.limpieza_codigos', { err: e.message }); });
 
-  const par = await emitirPar(fila);
-
-  // BAJO-308 (auditoría 25): mismo BE-18 que `refrescarTokens`, aplicado a la
-  // mitad del archivo que la 24 no revisó. Si `emitirPar` falla (parpadeo del
-  // insert), el código ya quedó quemado (`usado_en` puesto arriba) y el 503
-  // que el RFC le dice al cliente que puede reintentar entraba por el camino
-  // de "código reusado": `revocarFamilia` de una familia que nunca emitió
-  // nada, e `invalid_grant` — el contralor tiene que rehacer el flujo de
-  // autorización completo. Se destraba SOLO si sigue siendo el sello que
-  // pusimos aquí (`usado_en` = `selloUso`): si otro canje ganó la carrera en
-  // medio, no se toca nada.
-  if (!par.ok) {
-    const vuelta = await supabaseAdmin()
-      .from('mcp_oauth_codigo')
-      .update({ usado_en: null })
-      .eq('id', fila.id)
-      .eq('usado_en', selloUso)
-      .select('id');
-    if (vuelta.error) {
-      logger.error('mcp.oauth.canje_sin_deshacer', { err: vuelta.error.message });
-    } else if (!vuelta.data || vuelta.data.length === 0) {
-      logger.warn('mcp.oauth.canje_sin_deshacer', { motivo: 'la fila ya no traía nuestro sello' });
-    }
-  }
   return par;
 }
 
 // ── El refresco: rotación con detección de reuso ───────────────────────────
+
+/** F144: rotaciones por minuto de UNA conexión. Un cliente sano rota cada 8 horas. */
+const TASA_ROTACION_FAMILIA = 30;
 
 const REFRESCO_INVALIDO = 'El token de refresco no es válido, ya rotó o expiró. Vuelve a conectar Likida desde tu cliente.';
 
@@ -684,107 +748,36 @@ export async function refrescarTokens(refresco: string, clientId: string): Promi
   if (!refresco.startsWith(PREFIJO_REFRESCO)) {
     return { ok: false, error: 'no_valido', detalle: REFRESCO_INVALIDO };
   }
-  const { data, error } = await supabaseAdmin()
+  const { data: cruda, error } = await supabaseAdmin()
     .from('mcp_oauth_token')
-    .select('id, cliente_id, user_id, user_email, tenant_id, rol, familia, expira_en, revocado_en, tipo, cliente:cliente_id(estado)')
+    .select(`id, cliente_id, familia, expira_en, revocado_en, tipo, ${EMBED_CLIENTE}`)
     .eq('token_hash', hashDeLlave(refresco))
     .maybeSingle();
   if (error) {
     logger.error('mcp.oauth.refresco_lectura', { err: error.message });
     return { ok: false, error: 'no_disponible', detalle: 'No se pudo verificar el token. Intenta de nuevo.' };
   }
+  const data = cruda as unknown as {
+    id: string; cliente_id: string; familia: string; expira_en: string; revocado_en: string | null; tipo: string; cliente: FilaCodigo['cliente'];
+  } | null;
   if (!data || data.tipo !== 'refresco') return { ok: false, error: 'no_valido', detalle: REFRESCO_INVALIDO };
   if (data.cliente_id !== clientId) return { ok: false, error: 'no_valido', detalle: REFRESCO_INVALIDO };
   // 0440: el refresco de un cliente que ya no está aprobado no rota.
-  if (!clienteAprobado(data.cliente as FilaCodigo['cliente'])) {
+  if (!clienteAprobado(data.cliente)) {
     return { ok: false, error: 'no_valido', detalle: REFRESCO_INVALIDO };
   }
 
-  // Un refresco YA ROTADO que vuelve a aparecer es la señal de robo: tumba la
-  // familia entera (OAuth 2.1 §4.3.1).
-  if (data.revocado_en !== null) {
-    await revocarFamilia(String(data.familia), 'refresco_reusado');
-    return { ok: false, error: 'no_valido', detalle: REFRESCO_INVALIDO };
-  }
-  if (Date.parse(String(data.expira_en)) <= Date.now()) {
-    return { ok: false, error: 'no_valido', detalle: REFRESCO_INVALIDO };
-  }
-
-  // AUDITORÍA FINAL 2026-08-29, HALLAZGO 1: la identidad congelada en el
-  // token (tenant_id, rol) puede llevar meses sin ser cierta — un usuario
-  // dado de baja o con el rol cambiado en `app_user` no borra su fila (el FK
-  // cascade sí la borraría, pero nada en el producto hace la baja hoy). Sin
-  // esto, cada rotación renovaba el refresco otros 60 días para siempre.
-  // Se revalida contra la base ANTES de rotar, y un desajuste se trata
-  // EXACTAMENTE como el reuso de un refresco: se tumba la familia entera y
-  // se contesta el mismo `invalid_grant` (mcp_oauth_usuario_vigente, 0265).
-  const vigente = await supabaseAdmin().rpc('mcp_oauth_usuario_vigente', {
-    p_user_id: data.user_id,
-    p_tenant_id: data.tenant_id,
-    p_rol: data.rol,
-  });
-  if (vigente.error) {
-    logger.error('mcp.oauth.revalidacion', { err: vigente.error.message });
-    return { ok: false, error: 'no_disponible', detalle: 'No se pudo verificar el usuario. Intenta de nuevo.' };
-  }
-  if (vigente.data !== true) {
-    await revocarFamilia(String(data.familia), 'usuario_no_vigente');
-    return { ok: false, error: 'no_valido', detalle: REFRESCO_INVALIDO };
-  }
-
-  // Rotar = revocar ESTE refresco con condición en la base (mismo patrón de
-  // carrera que el canje del código) y emitir el par nuevo.
-  const selloRotacion = new Date().toISOString();
-  const marcado = await supabaseAdmin()
-    .from('mcp_oauth_token')
-    .update({ revocado_en: selloRotacion })
-    .eq('id', data.id)
-    .is('revocado_en', null)
-    .select('id');
-  if (marcado.error) {
-    logger.error('mcp.oauth.refresco_marca', { err: marcado.error.message });
-    return { ok: false, error: 'no_disponible', detalle: 'No se pudo rotar el token. Intenta de nuevo.' };
-  }
-  if (!marcado.data || marcado.data.length === 0) {
-    await revocarFamilia(String(data.familia), 'refresco_carrera');
-    return { ok: false, error: 'no_valido', detalle: REFRESCO_INVALIDO };
-  }
-
-  const par = await emitirPar({
-    cliente_id: String(data.cliente_id),
-    user_id: String(data.user_id),
-    user_email: (data.user_email as string) ?? null,
-    tenant_id: String(data.tenant_id),
-    rol: String(data.rol),
-    familia: String(data.familia),
-  });
-
-  // AUDITORÍA 24, BE-18: el refresco viejo quedaba revocado aunque el par
-  // nuevo NO llegara a existir. El cliente recibía `no_disponible` (503),
-  // reintentaba con el ÚNICO refresco que tiene —el viejo—, y arriba lo leía
-  // como reuso: `revocarFamilia('refresco_reusado')` e `invalid_grant`. Un
-  // parpadeo de la base le costaba al contralor reautorizar el MCP desde el
-  // panel, justo lo contrario de lo que promete `token/route.ts`.
-  //
-  // El insert de `emitirPar` es UNA sola sentencia de dos renglones: si falló,
-  // no hay par nuevo y devolver el refresco viejo a la vida no deja dos
-  // refrescos vivos. Se devuelve SOLO si sigue siendo el que revocamos aquí
-  // (`revocado_en` = el sello que pusimos): si otra rotación ganó la carrera
-  // en medio, no se toca nada.
-  if (!par.ok) {
-    const vuelta = await supabaseAdmin()
-      .from('mcp_oauth_token')
-      .update({ revocado_en: null })
-      .eq('id', data.id)
-      .eq('revocado_en', selloRotacion)
-      .select('id');
-    if (vuelta.error) {
-      logger.error('mcp.oauth.rotacion_sin_deshacer', { err: vuelta.error.message });
-    } else if (!vuelta.data || vuelta.data.length === 0) {
-      logger.warn('mcp.oauth.rotacion_sin_deshacer', { motivo: 'la fila ya no traía nuestro sello' });
+  // Vencido y sin usar: nada que tumbar. Un refresco YA ROTADO que reaparece sí sigue: la función de la base lo ve revocado y tumba la
+  // familia entera (señal de robo, OAuth 2.1 §4.3.1), igual que cuando la identidad congelada en el token (flota, rol, cuenta activa) ya
+  // no es la de `app_user` (AUDITORÍA FINAL 2026-08-29, HALLAZGO 1).
+  if (data.revocado_en === null) {
+    if (Date.parse(data.expira_en) <= Date.now()) return { ok: false, error: 'no_valido', detalle: REFRESCO_INVALIDO };
+    // Por conexión, no por IP: los clientes hospedados salen todos por las mismas direcciones (F144).
+    if (!(await rateLimit(`mcp:oauth:familia:${data.familia}`, TASA_ROTACION_FAMILIA, 60_000, { fallaCerrado: false }))) {
+      return { ok: false, error: 'limite', detalle: `Máximo ${TASA_ROTACION_FAMILIA} renovaciones por minuto por conexión.` };
     }
   }
-  return par;
+  return emitirPar({ fn: 'mcp_oauth_rotar_refresco', p_token: data.id }, REFRESCO_INVALIDO);
 }
 
 // ── Validar un acceso (el camino caliente de /api/mcp) ─────────────────────
@@ -818,15 +811,19 @@ export async function validarAcceso(token: string): Promise<ResultadoAcceso> {
   // `app_user` que cambia de tenant/rol DESPUÉS de emitido el token, sin que
   // nadie llame `revocar_mcp_oauth_usuario` — para que deje de servir en el
   // acto, no solo en el siguiente refresco.
-  const { data, error } = await supabaseAdmin()
+  const { data: cruda, error } = await supabaseAdmin()
     .from('mcp_oauth_token')
-    .select('id, tipo, user_id, user_email, tenant_id, rol, expira_en, revocado_en, app_user:user_id(tenant_id, rol, activo), cliente:cliente_id(estado)')
+    .select(`id, tipo, user_id, user_email, tenant_id, rol, expira_en, revocado_en, app_user:user_id(tenant_id, rol, activo), ${EMBED_CLIENTE}`)
     .eq('token_hash', hashDeLlave(token))
     .maybeSingle();
   if (error) {
     logger.error('mcp.oauth.acceso_lectura', { err: error.message });
     return { ok: false, error: 'no_disponible', detalle: 'No se pudo verificar el token. Intenta de nuevo.' };
   }
+  const data = cruda as unknown as {
+    id: string; tipo: string; user_id: string; user_email: string | null; tenant_id: string; rol: string; expira_en: string;
+    revocado_en: string | null; app_user: { tenant_id: string; rol: string; activo?: boolean } | null; cliente: FilaCodigo['cliente'];
+  } | null;
   if (!data || data.tipo !== 'acceso') return { ok: false, error: 'no_valido', detalle: ACCESO_INVALIDO };
   if (data.revocado_en !== null) return { ok: false, error: 'no_valido', detalle: ACCESO_INVALIDO };
   if (Date.parse(String(data.expira_en)) <= Date.now()) {
@@ -835,15 +832,12 @@ export async function validarAcceso(token: string): Promise<ResultadoAcceso> {
   // A37-S07-02: el acceso de un cliente que ya no está `aprobado` (rechazado,
   // aunque la revocación de sus tokens haya fallado a medias) NO sirve. Falla
   // cerrado: sin embed, no — igual que el canje y el refresco (0440).
-  if (!clienteAprobado(data.cliente as FilaCodigo['cliente'])) {
+  if (!clienteAprobado(data.cliente)) {
     logger.warn('mcp.oauth.cliente_no_aprobado', { tokenId: String(data.id) });
     return { ok: false, error: 'no_valido', detalle: ACCESO_INVALIDO };
   }
-  // supabase-js sin tipos generados infiere el embed como arreglo por
-  // default; en runtime, PostgREST devuelve un objeto (o null) porque la FK
-  // es de mcp_oauth_token HACIA app_user (muchos-a-uno) — de ahí el paso por
-  // `unknown` que el propio compilador pide.
-  const identidadActual = data.app_user as unknown as { tenant_id: string; rol: string; activo?: boolean } | null;
+  // PostgREST devuelve un objeto (o null): la FK es de mcp_oauth_token HACIA app_user.
+  const identidadActual = data.app_user;
 
   // AUDITORÍA 25, SEG-A1 (ALTO): la BAJA también cierra el token MCP.
   // `desactivarUsuario` escribe `activo=false`, banea en Auth, y la pantalla
@@ -901,6 +895,8 @@ export interface ClienteParaRevision {
   anfitriones: string[];
   estado: EstadoCliente;
   creadoEn: string;
+  /** `false` = nació aprobado por su dirección de retorno; nadie lo revisó. */
+  aprobadoPorPersona: boolean;
   /**
    * Tokens OAuth vivos (acceso y refresco, sin revocar) que tiene este
    * cliente AHORA MISMO — AUDITORÍA ADVERSARIAL, HALLAZGO ALTO #1: el diálogo
@@ -966,10 +962,25 @@ async function contarTokensVivosDe(clientIds: string[]): Promise<Map<string, num
  *  Trae también, por cliente, sus tokens vivos (ver `ClienteParaRevision`) con
  *  UN conteo agrupado, no uno por fila (A37-S60-09). */
 export async function listarClientesPendientes(limite = TOPE_PENDIENTES): Promise<ClienteParaRevision[]> {
+  return listarClientes('pendiente', limite);
+}
+
+/**
+ * F66/F76: los clientes con acceso concedido, los más nuevos primero (hasta 50) y cuántos hay en total. Sin esta lista, un cliente aprobado
+ * solo no se podía ver ni retirar. LANZA si la base falla, igual que la cola.
+ */
+export async function listarClientesAprobados(limite = TOPE_PENDIENTES): Promise<{ clientes: ClienteParaRevision[]; total: number }> {
+  const clientes = await listarClientes('aprobado', limite);
+  const { count, error } = await supabaseAdmin().from('mcp_oauth_cliente').select('id', { count: 'exact', head: true }).eq('estado', 'aprobado');
+  if (error || typeof count !== 'number') throw new Error(`mcp_oauth_cliente: ${error?.message ?? 'PostgREST no devolvió el conteo'}`);
+  return { clientes, total: count };
+}
+
+async function listarClientes(estado: 'pendiente' | 'aprobado', limite: number): Promise<ClienteParaRevision[]> {
   const { data, error } = await supabaseAdmin()
     .from('mcp_oauth_cliente')
-    .select('id, nombre, redirect_uris, estado, creado_en')
-    .eq('estado', 'pendiente')
+    .select('id, nombre, redirect_uris, estado, estado_por, creado_en')
+    .eq('estado', estado)
     .order('creado_en', { ascending: false })
     .order('id')
     .limit(Math.max(1, Math.min(limite, TOPE_PENDIENTES)));
@@ -984,8 +995,9 @@ export async function listarClientesPendientes(limite = TOPE_PENDIENTES): Promis
       nombre: (f.nombre as string) ?? null,
       redirectUris: uris,
       anfitriones: anfitrionesDe(uris),
-      estado: 'pendiente' as const,
+      estado,
       creadoEn: String(f.creado_en),
+      aprobadoPorPersona: estado === 'aprobado' && f.estado_por != null,
       tokensVivos: vivos.get(clientId) ?? 0,
     };
   });

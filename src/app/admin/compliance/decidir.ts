@@ -1,6 +1,6 @@
 import { revalidatePath } from 'next/cache';
 import { requireSuperadmin } from '@/lib/auth/guard';
-import { decidirCliente } from '@/lib/mcp/oauth';
+import { decidirCliente, limpiarAltasAutomaticas } from '@/lib/mcp/oauth';
 import { anotarBitacora } from '@/lib/likida/bitacora_escritura';
 import { logger } from '@/lib/logger';
 import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
@@ -47,4 +47,21 @@ export async function decidirYAnotar(
     };
   }
   return { ok };
+}
+
+/** F76: retira las altas automáticas que nadie usó y deja rastro de cuántas. */
+export async function limpiarYAnotar(): Promise<ResultadoAccion> {
+  const s = await requireSuperadmin();
+  const { t } = await getT('resto');
+  const r = await limpiarAltasAutomaticas(s.userId);
+  revalidatePath('/admin/compliance');
+  if (!r.ok) return { error: r.detalle };
+  const entrada = {
+    tenantId: s.tenantId ?? null, actor: { id: s.userId }, accion: 'mcp.altas_automaticas_retiradas',
+    entidad: 'mcp_oauth_cliente' as const, entidadId: 'altas_automaticas', detalle: { retiradas: r.retiradas, quedan: r.quedan },
+  };
+  const opciones = { evento: 'mcp.bitacora' };
+  const anotada = r.retiradas === 0 || (await anotarBitacora(entrada, opciones)) || (await anotarBitacora(entrada, opciones));
+  const ok = r.quedan ? t('ctl.mcp_ok_limpieza_parcial', { n: r.retiradas }) : t('ctl.mcp_ok_limpieza', { n: r.retiradas });
+  return { ok: anotada ? ok : `${ok} ${t('ctl.mcp_sin_bitacora', { clientId: '—', accion: entrada.accion })}` };
 }

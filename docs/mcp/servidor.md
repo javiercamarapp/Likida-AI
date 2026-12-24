@@ -78,8 +78,12 @@ meses después, vuelve a mirar la especificación antes de asumir nada.
 6. **Bitácora**: cada `tools/call` (y cada intento negado por área) se
    anota en `bitacora_auditoria` con actor y herramienta; los intentos
    negados además en `evento_seguridad`.
-7. **Tasa**: 60/min por IP sin identificar, 240/min por flota (las mismas
-   de /v1), 10/min el registro DCR, 30/min el endpoint de token.
+7. **Tasa**: 60/min por IP sin credencial; con credencial, 600/min por IP
+   (solo contra inundaciones: Claude y ChatGPT comparten IP entre flotas),
+   240/min por flota y 30/min por IP para las credenciales que no abren.
+   Endpoint de token: 600/min por IP, 30/min por IP para lo que falla (nunca
+   detiene a una conexión buena) y 30/min por conexión. Registro DCR: 10/min,
+   y 12 altas nuevas por hora y 30 por día por origen.
 8. **Este servidor no gasta modelo.** Si una herramienta futura lo hiciera,
    su presupuesto es `createLlmBudget` con propósito **`fondo`** — nunca
    `interactivo`, que tiene reserva para el chofer.
@@ -92,6 +96,14 @@ meses después, vuelve a mirar la especificación antes de asumir nada.
 | Token de acceso | `lk_mcp_at_` | 8 horas | expiración, revocación de familia |
 | Token de refresco | `lk_mcp_rt_` | 60 días, rota en cada uso | rotación, reuso (revoca la familia), expiración |
 | Llave de API | `lk_live_` | hasta revocarla | revocación en el panel |
+
+Cortar a una persona: `revocarAccesosMcpDeUsuario(tenantId, userId)`
+(`lib/mcp/oauth.ts`, función `revocar_accesos_mcp_usuario` de la 1053). Quema
+también los códigos sin canjear y comparte candado con el canje y la rotación:
+una renovación en curso no emite un par después del corte.
+
+Las apps con acceso concedido se ven y se rechazan en
+`/admin/compliance?vista=apps`.
 
 Revocación de emergencia de un consentimiento OAuth (superadmin, SQL):
 `update mcp_oauth_token set revocado_en = now() where tenant_id = '…' and revocado_en is null;`

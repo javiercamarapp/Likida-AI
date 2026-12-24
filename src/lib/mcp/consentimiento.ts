@@ -22,7 +22,7 @@ export interface PerfilDestino {
   host: string;
   /** Solo el nombre de host (sin puerto): lo que se teclea en la confirmación. */
   hostname: string;
-  /** ¿Es un destino de la lista de Likida (claude.ai, chatgpt.com…) o loopback? */
+  /** ¿Es un callback OFICIAL de la lista de Likida? El loopback no: cualquier programa puede pedirlo con el nombre que quiera (F142). */
   conocido: boolean;
   /** Loopback: el código no sale de la máquina de quien consiente. */
   loopback: boolean;
@@ -38,7 +38,7 @@ export function perfilDeDestino(redirectUri: string): PerfilDestino | null {
   const host = anfitrionDeUri(redirectUri);
   if (!host) return null;
   const loopback = u.protocol === 'http:';
-  return { host, hostname: u.hostname, conocido: redirectUriDeConfianza(redirectUri), loopback };
+  return { host, hostname: u.hostname, conocido: !loopback && redirectUriDeConfianza(redirectUri), loopback };
 }
 
 /** El área de dinero (cuadres, facturación, estado fiscal) exige confirmación
@@ -47,12 +47,24 @@ export function requiereConfirmacionReforzada(areas: readonly string[]): boolean
   return areas.includes('dinero');
 }
 
-/** ¿Lo que tecleó la persona es EXACTAMENTE el host de destino? (sin distinguir
- *  mayúsculas, espacios ni punto final; sin aceptar subcadenas). */
+/**
+ * F142: en loopback, teclear «localhost» no confirma nada (no dice QUÉ programa lo pide). Se pide que la persona afirme lo único que
+ * Likida no puede comprobar: que ella acaba de iniciar la conexión. Vale en los dos idiomas de la pantalla.
+ */
+export const FRASES_LOOPBACK = { es: 'yo inicié esta conexión', en: 'i started this connection' } as const;
+
+const sinAcentos = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/** ¿Lo que tecleó la persona es EXACTAMENTE lo que se le pidió? El host de destino o, en loopback, la frase (sin distinguir
+ *  mayúsculas, acentos, espacios ni punto final; sin aceptar subcadenas). */
 export function confirmacionValida(redirectUri: string, texto: string | null | undefined): boolean {
   const perfil = perfilDeDestino(redirectUri);
   if (!perfil || typeof texto !== 'string') return false;
   const limpio = texto.trim().toLowerCase().replace(/\.$/, '');
+  if (perfil.loopback) {
+    const frase = sinAcentos(limpio).replace(/\s+/g, ' ');
+    return Object.values(FRASES_LOOPBACK).some((f) => sinAcentos(f) === frase);
+  }
   return limpio.length > 0 && (limpio === perfil.hostname.toLowerCase() || limpio === perfil.host.toLowerCase());
 }
 

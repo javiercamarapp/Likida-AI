@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LA PUERTA HTTP DE /api/mcp — los tres fallos que el encargo exige probar,
@@ -18,6 +18,7 @@ vi.mock('@/lib/ratelimit', () => ({
   clientIp: () => '203.0.113.7',
 }));
 
+import { rateLimit } from '@/lib/ratelimit';
 import { hashDeLlave } from '@/lib/auth/llave-api';
 import { POST, GET, DELETE } from './route';
 
@@ -75,6 +76,35 @@ const RPC = (method: string, params: unknown = {}, id: number | null = 1) =>
 
 beforeEach(() => {
   sbMock.mockReset();
+});
+
+// F143: los asistentes hospedados comparten IP entre flotas; el cubo chico por IP dejaba que uno agotara el cupo de todos.
+describe('límites: por IP solo contra inundaciones, por credencial lo demás', () => {
+  const agotados = (...llenos: string[]) => vi.mocked(rateLimit).mockImplementation(async (k) => !llenos.some((l) => k.startsWith(l)));
+  afterEach(() => { vi.mocked(rateLimit).mockReset().mockResolvedValue(true); });
+
+  it('con los cubos anónimo y de credenciales fallidas agotados en esa IP, una credencial buena SÍ pasa', async () => {
+    agotados('mcp:ip:', 'mcp:ip-fallida:');
+    conTablas({ tenant_api_key: [OK([FILA_LLAVE])] });
+    expect((await POST(peticion(RPC('tools/list')))).status).toBe(200);
+    expect(vi.mocked(rateLimit).mock.calls.map(([k]) => k.split(':').slice(0, 2).join(':'))).not.toContain('mcp:ip');
+  });
+
+  it('las credenciales inválidas repetidas se frenan con 429 y Retry-After; sin credencial, sigue el cubo de siempre', async () => {
+    agotados('mcp:ip-fallida:');
+    conTablas({ tenant_api_key: [OK([])] });
+    const mala = await POST(peticion(RPC('tools/list')));
+    expect(mala.status).toBe(429);
+    expect(mala.headers.get('Retry-After')).toBe('60');
+    agotados('mcp:ip:');
+    expect((await POST(peticion(RPC('tools/list'), null))).status).toBe(429);
+  });
+
+  it('el tope de inundación por IP sí vale para todas', async () => {
+    agotados('mcp:ip-bearer:');
+    expect((await POST(peticion(RPC('tools/list')))).status).toBe(429);
+    expect(sbMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('sin autorización', () => {

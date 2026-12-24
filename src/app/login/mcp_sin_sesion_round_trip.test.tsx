@@ -75,11 +75,18 @@ const signInWithOtp = vi.fn(async (_args: { email: string; options: { emailRedir
 const signInWithOAuth = vi.fn(async (_args: { provider: string; options: { redirectTo: string } }) => ({ data: { url: 'https://accounts.google.com/o/oauth2/x' } as { url: string } | null, error: null as { message: string } | null }));
 const exchangeCodeForSession = vi.fn(async (_code: string) => ({ error: null as { message: string } | null }));
 vi.mock('@/lib/supabase/server', () => ({
-  supabaseServer: async () => ({ auth: { signInWithOtp, signInWithOAuth, exchangeCodeForSession } }),
+  supabaseServer: async () => ({ auth: {
+    signInWithOtp, signInWithOAuth, exchangeCodeForSession,
+    // Sin segundo factor inscrito: no se le pide (F40).
+    mfa: {
+      listFactors: async () => ({ data: { totp: [] }, error: null }),
+      getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1' }, error: null }),
+    },
+  } }),
 }));
 
 const SESION_VALIDA = {
-  userId: 'u1', tenantId: 't1', rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null,
+  userId: 'u1', factorInscrito: false, tenantId: 't1', rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null,
 };
 const getSessionTenant = vi.fn(async (): Promise<typeof SESION_VALIDA | null> => null);
 vi.mock('@/lib/auth/session', async (importOriginal) => {
