@@ -12,10 +12,12 @@ import { rico } from '@/lib/i18n/rico';
 import type { BuscarCatalogo } from '../combo-catalogo';
 import { PanelRevision, type GastoAjustable } from './revision-panel';
 import { FormaReasignar } from './reasignar-forma';
+import { PanelDiferencias } from './diferencias-panel';
 import { ReabrirForma } from './reabrir-forma';
 import type { RevisionDetalle } from '@/lib/likida/revision';
+import type { DecisionesLiquidacion } from '@/lib/likida/diferencia_decision';
 import {
-  Diferencia, LineaDeTiempo, PillRenglon, estadoRenglon, etiquetaFormaPago, plural, TIPOS_TOPE, TONO_INSIGNIA, type Hito,
+  LineaDeTiempo, PillRenglon, estadoRenglon, etiquetaFormaPago, plural, TIPOS_TOPE, TONO_INSIGNIA, type Hito,
 } from './vista';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -80,11 +82,19 @@ export interface PropsDetalle {
     /** A37-P-01: corregir el monto de un comprobante disputado por el operador. `null` = sin permiso. */
     corregir?: ((previo: ResultadoAccion, fd: FormData) => Promise<ResultadoAccion>) | null;
   } | null;
+  /** Qué se decidió sobre cada diferencia (mig. 1046). `estado` null = no se pudo leer: se ven las diferencias, sin botones. */
+  decisiones?: {
+    estado: DecisionesLiquidacion | null;
+    /** `null` = el rol las ve pero no decide. */
+    accion: ((previo: ResultadoAccion, fd: FormData) => Promise<ResultadoAccion>) | null;
+    /** El CSV del contador, solo si el rol puede exportar. */
+    exportar: { ocultos: ReadonlyArray<readonly [string, string]>; desde: string; hasta: string } | null;
+  };
   /** El traductor del namespace «dinero» (la página lo obtiene con `getT`); sin él, español. */
   tr?: Tr;
 }
 
-export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfHref, revisionIlegible, reintentarPdf, wa, reasignar, reabrir, revision, tr = trEs }: PropsDetalle) {
+export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfHref, revisionIlegible, reintentarPdf, wa, reasignar, reabrir, revision, decisiones, tr = trEs }: PropsDetalle) {
   // LA FOTO DEL TICKET SE GUARDA (CFF art. 30, conservación 5 años) PERO NO SE
   // ENSEÑA AQUÍ. El aviso de privacidad (privacidad.ts:498) le promete al
   // operador que un dato sensible que aparezca por accidente en su ticket "no
@@ -271,14 +281,8 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
         </Tarjeta>
       )}
 
-      {d.diferencias.length > 0 && (
-        <Tarjeta clase="mt" titulo={`${tr('liquidacion.detalle.diferenciasTitulo')} · ${d.diferencias.length}`}>
-          <ul className="liqp-lista">
-            {d.diferencias.map((df, i) => <Diferencia key={i} nota={df.nota} monto={df.monto} tr={tr} />)}
-          </ul>
-          <p className="muted sm">{tr('liquidacion.detalle.aprobarDescontarRazon')}</p>
-        </Tarjeta>
-      )}
+      <PanelDiferencias diferencias={d.diferencias} decisiones={decisiones?.estado ?? null}
+        accion={decisiones?.accion ?? null} exportar={decisiones?.exportar ?? null} />
 
       {/* ── Comprobantes ── Los renglones son los mismos que imprime el PDF (duplicados y montos inválidos fuera) y el total va al pie. */}
       <Tarjeta clase="mt" variante="flush" titulo={tr('liquidacion.detalle.comprobantesTitulo')}>

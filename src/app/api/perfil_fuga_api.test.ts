@@ -153,7 +153,7 @@ const EXPORT_PERMITIDOS = [
   'peajes-candidatos', 'peajes-vinculos',
   'vigia-faqs', // A4, encendido 18-oct-2026
 ];
-const EXPORT_VIVOS_POR_DECIDIR = ['liquidaciones', 'pdf'];
+const EXPORT_VIVOS_POR_DECIDIR = ['liquidaciones', 'pdf', 'decisiones-diferencias']; // decisiones-diferencias (mig. 1046) sale de la misma pantalla, /dashboard/[id]
 const V1_STAND_BY = ['clientes'];
 const EXPORT_STAND_BY = ['poliza', 'facturas-proveedor', 'convenios', 'jornada', 'bitacora-peaje', 'bitacora-conciliada', 'peajes-reclamacion'];
 
@@ -230,10 +230,10 @@ beforeEach(() => {
 describe('(0) el inventario de rutas está clasificado a mano', () => {
   it('se encontraron las rutas esperadas (si el glob falla, la prueba no probaría nada)', () => {
     expect(RUTAS.filter((r) => r.raiz === 'v1').length).toBeGreaterThanOrEqual(13);
-    expect(RUTAS.filter((r) => r.raiz === 'export').length).toBe(16);
+    expect(RUTAS.filter((r) => r.raiz === 'export').length).toBe(17);
     expect(V1.length).toBeGreaterThanOrEqual(25);
-    // 16 recursos; facturas-proveedor suma el POST que marca exportadas (CT-SEG-17: GET puro, POST escribe).
-    expect(EXPORT.length).toBe(17);
+    // 17 recursos; facturas-proveedor suma el POST que marca exportadas (CT-SEG-17: GET puro, POST escribe).
+    expect(EXPORT.length).toBe(18);
   });
 
   it('cada recurso de /v1 y /export está en una de las listas de esta prueba (una ruta nueva sin clasificar la pone en rojo)', () => {

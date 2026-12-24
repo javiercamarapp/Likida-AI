@@ -175,12 +175,13 @@ describe('detalle de liquidación · comprobantes y estados', () => {
     expect(pintar({}, { ...D, comprobantesExcluidos: 1 })).toMatch(/1 comprobante excluido del total/);
   });
 
-  it('las diferencias se listan con su nota y monto, y «Aprobar / Descontar» está deshabilitado con su razón', () => {
+  it('las diferencias se listan con su nota; sin decisiones legibles no se ofrece decidir ni se afirma que estén pendientes', () => {
     const h = pintar();
     expect(h).toContain('La caseta de Querétaro no trae factura');
     expect(h).toContain('Alimentación sobre el tope de la política');
-    expect(h).toMatch(/<button[^>]*disabled[^>]*>[^<]*Aprobar \/ Descontar|<button[^>]*>[^<]*Aprobar \/ Descontar/);
-    expect(h).toMatch(/Todavía no se puede aprobar ni descontar desde el panel/);
+    expect(h).toContain('No se pudieron leer las decisiones');
+    expect(h).not.toContain('Guardar decisión');
+    expect(h).not.toContain('>Pendiente<');
     expect(pintar({}, { ...D, diferencias: [] })).not.toContain('Diferencias detectadas');
   });
 

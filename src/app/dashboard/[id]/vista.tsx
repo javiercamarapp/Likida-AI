@@ -1,6 +1,6 @@
 import { Insignia, type TonoInsignia } from '@/app/ui-proto/piezas';
-import { Boton, Tooltip, type TonoEstado } from '../agentes/piezas';
-import { mxn, fechaHoraMx } from '@/lib/formato';
+import { type TonoEstado } from '../agentes/piezas';
+import { fechaHoraMx } from '@/lib/formato';
 import { trEs, type Tr } from '@/lib/i18n/dinero_tr';
 import type { ClavePlural, Variables } from '@/lib/i18n/traducir';
 import type { DiccionarioDe } from '@/lib/i18n/catalogo';
@@ -62,25 +62,6 @@ export function LineaDeTiempo({ hitos, tr = trEs }: { hitos: Hito[]; tr?: Tr }) 
         </li>
       ))}
     </ol>
-  );
-}
-
-// ── Diferencias ──────────────────────────────────────────────────────────
-
-export function Diferencia({ nota, monto, tr = trEs }: { nota: string; monto: number; tr?: Tr }) {
-  return (
-    <li className="row liqp-dif">
-      <span>{nota}</span>
-      {monto > 0 && <span className="liqp-num">{mxn(monto)}</span>}
-      {/* No existe todavía la acción de aprobar/descontar una diferencia
-          desde el panel (el cuadre es del motor y el descuento de nómina
-          vive en el PDF del contralor). El botón se ve para que el flujo se
-          entienda, y está deshabilitado con la razón a la vista: un botón
-          que parece funcionar y no hace nada es un rótulo que miente. */}
-      <Tooltip texto={tr('liquidacion.detalle.aprobarDescontarRazon')}><Boton disabled variante="secondary" tamano="sm">
-        {tr('liquidacion.detalle.aprobarDescontar')}
-      </Boton></Tooltip>
-    </li>
   );
 }
 

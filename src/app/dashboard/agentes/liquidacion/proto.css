@@ -52,6 +52,9 @@
 .liqp-dif{justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .liqp-dif>span:first-child{flex:1 1 260px;min-width:0}
 .liqp-dif:last-child{border-bottom:0}
+.liqp-dec{display:flex;flex-direction:column;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.liqp-dec:last-child{border-bottom:0}
+.liqp-dec>.liqp-dif{border-bottom:0;padding-bottom:0}
 .liqp-rev{display:grid;gap:20px;align-items:start}
 .liqp-rev[data-dos]{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
 .liqp-monto{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(110px,160px);gap:10px;align-items:center;font-size:14px}
