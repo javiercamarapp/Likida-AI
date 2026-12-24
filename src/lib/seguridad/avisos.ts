@@ -99,6 +99,7 @@ export async function barrerAvisosSeguridad(opciones: { ahora?: Date } = {}): Pr
       datos: filas.map(lineaDe),
       boton: { texto: 'Ver eventos de seguridad', href: `${appUrl()}/admin/compliance?vista=seguridad` },
       tono: 'urgente',
+      imagen: 'seguridad',
       porQueLoRecibes: 'Recibes este aviso porque tu dirección está en SEGURIDAD_EMAIL (o en ALERTA_EMAIL si no hay otra): es el canal de seguridad del operador del sistema, no de una flota.',
     });
     if (!r.ok) {

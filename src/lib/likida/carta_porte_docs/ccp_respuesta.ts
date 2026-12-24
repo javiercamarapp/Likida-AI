@@ -201,6 +201,7 @@ export function correoCcpTimbrado(uuid: string, folio: string | null): Correo {
       ...(f ? [`Folio: ${f}.`] : []),
     ],
     datos: [['UUID fiscal', uuid]],
+    imagen: 'documento',
     tono: 'neutral',
     porQueLoRecibes: 'Recibes este correo porque nos enviaste el documento de embarque de este servicio; la respuesta se genera cuando el sistema registra el timbrado.',
   };

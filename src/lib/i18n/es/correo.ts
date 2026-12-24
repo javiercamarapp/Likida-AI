@@ -10,6 +10,8 @@ export const correo = {
   'pl.codigo.rotulo': 'Código de un solo uso',
   'pl.liga': '¿El botón no abre? Copia esta liga en tu navegador:',
   'pl.pie.marca': 'Liquidación de viajes por WhatsApp',
+  'pl.pie.privacidad': 'Privacidad',
+  'pl.pie.terminos': 'Términos',
   'pl.baja.enlace': 'Darme de baja de estos correos',
   'pl.baja.texto': 'Darte de baja',
 
@@ -120,7 +122,7 @@ export const correo = {
   'au.login.avance': 'Entra sin contraseña. El enlace sirve una vez y caduca en {dura}.',
   'au.login.titulo': 'Entra a Likida',
   'au.login.p1': 'Likida no usa contraseña: este enlace es la llave. Ábrelo desde el mismo dispositivo donde quieres trabajar.',
-  'au.login.p2': 'Sirve UNA sola vez y caduca en {dura}. Si se te pasa, pide otro desde la pantalla de inicio de sesión.',
+  'au.login.p2': 'Sirve una sola vez y caduca en {dura}. Si se te pasa, pide otro desde la pantalla de inicio de sesión.',
   'au.login.boton': 'Entrar a Likida',
   'au.signup.asunto': 'Confirma tu correo — Likida',
   'au.signup.avance': 'Un clic para confirmar tu dirección. Caduca en {dura}.',

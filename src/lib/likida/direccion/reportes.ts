@@ -722,6 +722,7 @@ async function enviarReporte(asunto: string, titulo: string, cuerpo: string): Pr
     titulo,
     parrafos: cuerpo.split('\n\n'),
     tono: 'neutral',
+    imagen: 'reporte',
     porQueLoRecibes: `Recibes este reporte porque ALERTA_EMAIL apunta a esta dirección: es el canal del operador del sistema. ${PIE_CANAL}`,
   });
   if (r.ok) return { ok: true };
