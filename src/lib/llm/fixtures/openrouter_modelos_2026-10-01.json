@@ -1,7 +1,7 @@
 {
   "capturado": "2026-10-01",
   "fuente": "GET https://openrouter.ai/api/v1/models (API pública, sin llave)",
-  "nota": "Foto de lo que Likida usa. Regenerar con scripts/verificar-modelos-openrouter.ts. Precios en USD por millón de tokens.",
+  "nota": "Foto de lo que Likida usa. Regenerar con scripts/verificar-modelos-openrouter.ts. Precios en USD por millón de tokens. El 23-dic-2026 se agregó claude-haiku-5.5 y se re-verificaron gemini-3.6-flash, gpt-5.6-terra, gpt-5.6-luna y gpt-oss-120b.",
   "modelos": {
     "anthropic/claude-haiku-4.5": {
       "entrada": [
@@ -156,8 +156,8 @@
       "entrada": [
         "text"
       ],
-      "precioEntradaUsdM": 0.037,
-      "precioSalidaUsdM": 0.17
+      "precioEntradaUsdM": 0.09,
+      "precioSalidaUsdM": 0.36
     },
     "openai/gpt-oss-20b": {
       "entrada": [
@@ -165,6 +165,15 @@
       ],
       "precioEntradaUsdM": 0.018,
       "precioSalidaUsdM": 0.09
+    },
+    "anthropic/claude-haiku-5.5": {
+      "entrada": [
+        "file",
+        "image",
+        "text"
+      ],
+      "precioEntradaUsdM": 0.1,
+      "precioSalidaUsdM": 0.5
     }
   }
 }
