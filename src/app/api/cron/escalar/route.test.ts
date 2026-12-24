@@ -68,6 +68,7 @@ const ejecutarMantenimientoCalcom = vi.fn(async () => ({
   cortadasPorReloj: 0,
   ledger: { configured: true, revisados: 0, recuperados: 0, restantes: 0 },
 }));
+vi.mock('@/lib/llm/saldo', () => ({ revisarSaldoIa: vi.fn(async () => ({ estado: 'ok', restanteUsd: 50 })) }));
 vi.mock('@/lib/admin/calcom', () => ({
   ejecutarMantenimientoCalcom: (...a: unknown[]) => ejecutarMantenimientoCalcom(...(a as [])),
 }));

@@ -141,6 +141,7 @@ const PRESUPUESTO_VENCIMIENTOS_MS = 20_000;
 const PRESUPUESTO_REGLAS_MS = 20_000;
 const PRESUPUESTO_ORQUESTADOR_MS = 20_000;
 const PRESUPUESTO_HUERFANOS_MS = 20_000;
+const PRESUPUESTO_SALDO_IA_MS = 18_000;
 
 /** El testigo del corte individual. Un `Symbol` y no `null`/`undefined` para
  *  que un barrido que legítimamente resolviera a un valor nulo no se
@@ -588,6 +589,20 @@ async function correr(req: Request) {
       await alertarOperador('cron.huerfanos', { error, codigo });
       resultado.huerfanos = { error };
       marcarFallo('huerfanos', codigo);
+    }
+
+    // ── EL SALDO DE LA IA ───────────────────────────────────────────────────
+    // Una consulta por hora, sin costo, que avisa ANTES de que se agote. Es un aviso, no un motor: si falla se anota y la corrida
+    // sigue en verde (la llave muerta o sin saldo ya tiene su propia alerta en `lib/llm/credencial.ts`).
+    enVuelo = 'saldo_ia';
+    try {
+      const { revisarSaldoIa } = await import('@/lib/llm/saldo');
+      const saldo = await conTimeoutIndividual(revisarSaldoIa(), PRESUPUESTO_SALDO_IA_MS);
+      resultado.saldoIa = saldo === CORTE_INDIVIDUAL ? { estado: 'inalcanzable' } : { estado: saldo.estado };
+      logger.info('cron.saldo_ia.ok', resultado.saldoIa as Record<string, unknown>);
+    } catch (e) {
+      logger.warn('cron.saldo_ia.fallo', { err: e instanceof Error ? e.message : String(e) });
+      resultado.saldoIa = { estado: 'sin_dato' };
     }
 
     enVuelo = null;

@@ -7,9 +7,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 //
 //   1. Sin `ALERTA_EMAIL` no se manda nada y NO es un error — es un canal
 //      opcional, como Sentry sin DSN.
-//   2. Con ella, sale UN correo por evento por hora. Un cron horario que falla
-//      siempre mandaría 24 correos iguales al día, que es cómo se enseña a
-//      ignorar el canal (mismo piso que `PISO_ENTRE_AVISOS_MS`).
+//   2. Con ella, la misma alerta abierta sale ya, a la hora, a las 6 h y luego
+//      cada 24 h. Un cron horario que falla siempre mandaba 24 correos iguales
+//      al día, que es cómo se enseña a ignorar el canal.
 //   3. Un fallo del envío NUNCA propaga al cron que estaba avisando.
 //
 // `enviarCorreo` se mockea: aquí se prueba el canal, no Resend.
@@ -138,6 +138,47 @@ describe('alertarOperador — el piso de una hora por evento', () => {
   });
 });
 
+describe('la misma alerta abierta se espacia: 1 h, 6 h, 24 h', () => {
+  const H = 3_600_000;
+  const correr = async (horas: number[], texto: (i: number) => string = () => 'x') => {
+    vi.useFakeTimers();
+    vi.stubEnv('ALERTA_EMAIL', 'operador@example.com');
+    const { alertarOperador } = await cargar();
+    const t0 = Date.parse('2026-08-14T09:00:00Z');
+    const salieron: number[] = [];
+    for (const [i, h] of horas.entries()) {
+      vi.setSystemTime(new Date(t0 + h * H));
+      if (await alertarOperador('cron.ejemplo', { error: texto(i) })) salieron.push(h);
+    }
+    return salieron;
+  };
+
+  it('un cron horario que falla tres días manda 5 correos, no 73', async () => {
+    expect(await correr(Array.from({ length: 73 }, (_, i) => i))).toEqual([0, 1, 7, 31, 55]);
+  });
+  it('un cron diario avisa todos los días aunque arranque unos minutos antes', async () => {
+    expect(await correr([0, 23.95, 47.9, 71.85, 95.8])).toEqual([0, 23.95, 47.9, 71.85, 95.8]);
+  });
+  it('si el error cambia, avisa de inmediato; si solo cambian milisegundos o ids, no', async () => {
+    expect(await correr([0, 1, 2, 2.1, 2.2], (i) => (i < 3 ? `tardó ${1200 + i}ms en req-a${i}f` : 'permiso denegado'))).toEqual([0, 1, 2.1]);
+  });
+  it('si dejó de fallar un rato y vuelve, avisa de inmediato y la escalera empieza de nuevo', async () => {
+    // Falla 0-3 h, sana 4 y 5, vuelve a las 6: es otro incidente aunque el siguiente peldaño fuera a las 7.
+    expect(await correr([0, 1, 2, 3, 6, 6.5, 7])).toEqual([0, 1, 6, 7]);
+  });
+  it('un error que cambia de texto en cada llamada se detiene en cinco por hora; incidentes distintos no se estorban', async () => {
+    const letras = 'abcdefghij'.split('');
+    expect(await correr(letras.map((_, i) => i * 0.01), (i) => `falla ${letras[i]}`)).toHaveLength(5);
+    const { alertarOperador } = await cargar();
+    let n = 0;
+    for (let i = 0; i < 8; i++) if (await alertarOperador('cron.ejemplo', { error: 'x', viaje: `10000000-0000-4000-8000-00000000000${i}` })) n++;
+    expect(n).toBe(8);
+  });
+  it('dos avisos de la misma corrida no hacen creer que se repite cada minuto', async () => {
+    expect(await correr([0, 0.01, 1, 1.01, 2, 2.01, 3])).toEqual([0, 1]);
+  });
+});
+
 describe('alertarOperador — el canal nunca tumba al cron', () => {
   it('si enviarCorreo revienta, no propaga: queda un warn y se sigue', async () => {
     vi.stubEnv('ALERTA_EMAIL', 'javier@likida.ai');
@@ -174,43 +215,36 @@ describe('alertarOperador — el detalle viaja redactado', () => {
 
 // AUDITORÍA PROD (22-ago-2026), RES-17: el piso de una hora vivía en un Map
 // por instancia. Con N instancias calientes, N correos iguales por hora. Ahora
-// la reserva es un `SET NX PX` en Upstash —atómico y compartido— y el Map es
-// el respaldo cuando Redis no contesta.
+// la decisión es un solo EVAL en Upstash —atómico y compartido— y el Map es el
+// respaldo cuando Redis no contesta.
 describe('alertarOperador — el piso vive en Redis, compartido entre instancias', () => {
-  function redisFalso() {
-    const llaves = new Map<string, number>();
-    const cuerpos: unknown[] = [];
-    const fn = vi.fn(async (_url: string, init: RequestInit) => {
-      const cmd = JSON.parse(String(init.body)) as [string, string, string, string, number, string];
-      cuerpos.push(cmd);
-      const [verbo, llave, , px, ms, nx] = cmd;
-      expect(verbo).toBe('SET'); expect(px).toBe('PX'); expect(nx).toBe('NX');
-      const viva = (llaves.get(llave) ?? 0) > Date.now();
-      if (viva) return new Response(JSON.stringify({ result: null }), { status: 200 });
-      llaves.set(llave, Date.now() + ms);
-      return new Response(JSON.stringify({ result: 'OK' }), { status: 200 });
+  function redisFalso(decidir: typeof import('./alerta').decidirAlerta) {
+    const llaves = new Map<string, import('./alerta').EstadoAlerta>();
+    return vi.fn(async (_url: string, init: RequestInit) => {
+      const [verbo, script, n, llave, ahora] = JSON.parse(String(init.body)) as [string, string, number, string, string];
+      expect(verbo).toBe('EVAL'); expect(n).toBe(1); expect(script).toContain('PEXPIRE');
+      const { sale, estado } = decidir(llaves.get(llave) ?? null, Number(ahora));
+      llaves.set(llave, estado);
+      return new Response(JSON.stringify({ result: sale ? 1 : 0 }), { status: 200 });
     });
-    return { fn, cuerpos };
   }
 
   it('dos "instancias" (módulos frescos) con el mismo evento: sale UN correo', async () => {
     vi.stubEnv('ALERTA_EMAIL', 'javier@likida.ai');
     vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://fake.upstash.io');
     vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', 'tok');
-    const { fn } = redisFalso();
+    const a = await cargar();
+    const fn = redisFalso(a.decidirAlerta);
     vi.stubGlobal('fetch', fn);
 
-    const a = await cargar();
     await a.alertarOperador('cron.purgar', { error: 'x' });
     const b = await cargar(); // otra instancia: Map vacío
     await b.alertarOperador('cron.purgar', { error: 'x' });
 
     expect(enviarCorreo).toHaveBeenCalledTimes(1);
     expect(fn).toHaveBeenCalledTimes(2);
-    // La llave lleva el evento y el TTL es el piso.
     const cmd = JSON.parse(String((fn.mock.calls[0] as [string, RequestInit])[1].body)) as unknown[];
-    expect(cmd[1]).toBe('likida:alerta:cron.purgar');
-    expect(cmd[4]).toBe(a.PISO_ALERTA_MS);
+    expect(cmd[3]).toMatch(/^likida:alerta:esc:cron\.purgar\|/);
   });
 
   it('si Redis no contesta, cae al Map local y el correo sale igual (nunca silencio, nunca lanza)', async () => {
