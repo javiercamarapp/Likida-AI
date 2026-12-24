@@ -75,6 +75,7 @@ async function perfilBestEffort(tenantId: string): Promise<unknown> {
 // propósito, en vez de copiar la fecha, para que el panel y el PDF prendan
 // el veredicto duro el mismo día.
 import { NORMAS } from './normas/indice';
+import { citaLif } from './normas/lif';
 
 // ── La fila de `gasto` leída con ojos de contador ──────────────────────────
 
@@ -389,7 +390,7 @@ export function ventanaLitrosElegibles(hoy: string): {
     rotulo: 'Litros elegibles para el estímulo',
     // La ventana VA EN EL RÓTULO, no en un comentario del código: es la regla
     // «toda ventana declarada en el rótulo».
-    nota: `LIF 2026, Art. 20-A — ${periodo.etiqueta.toLowerCase()}, del ${desde} a hoy`,
+    nota: `${citaLif(Number(desde.slice(0, 4)))}, Art. 20-A — ${periodo.etiqueta.toLowerCase()}, del ${desde} a hoy`,
   };
 }
 

@@ -6,6 +6,7 @@ articulo_o_regla: "20, apartado A (estímulos fiscales)"
 titulo: "Estímulo de IEPS de diésel para transporte, y estímulo del 50% de peaje"
 citas_en_codigo: ["LIF 2026 Art. 20", "LIF 2026 Art. 20-A", "LIF Art. 20-A fr. IV"]
 fecha_publicacion: 2025-11-07
+fecha_vigencia_hasta: 2026-12-31
 fuente_url: "http://www.diputados.gob.mx/LeyesBiblio/pdf/LIF_2026.pdf"
 fuente_tipo: diputados_oficial
 estado_verificacion: verificado_fuente_primaria

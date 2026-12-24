@@ -226,8 +226,9 @@ export async function guardarDeclaracionEstimuloPeaje(
   ingresosMenoresA300M: boolean,
   parteRelacionada: boolean,
   actualizadoPor: string | null,
+  ingresosMenoresA250M?: boolean,
 ): Promise<void> {
-  await guardarPerfilPatch(tenantId, declararUmbralPeaje(ingresosMenoresA300M, parteRelacionada), actualizadoPor);
+  await guardarPerfilPatch(tenantId, declararUmbralPeaje(ingresosMenoresA300M, parteRelacionada, ingresosMenoresA250M), actualizadoPor);
 }
 
 export async function getOperador(operadorId: string, tenantId: string): Promise<Operador | null> {

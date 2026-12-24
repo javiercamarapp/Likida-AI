@@ -344,7 +344,9 @@ export async function generarLiquidacionPDF(
   // ─── De lo comprobado, cuánto sobrevive una revisión ────────────────────────
   // Indentado bajo el total porque es su desglose: los tres renglones suman
   // exactamente el total comprobado (probado en deducibilidad.test.ts).
-  const deduc = filasDeducibilidad(liq);
+  // Mismo ancla que el cuadre (`desde_db.ts`): el ejercicio es el del viaje, no el del día en que se cierra.
+  const anioEjercicio = (viaje.fechaInicio ?? liq.gastos?.find((g) => g.fecha)?.fecha ?? liq.creadaEn ?? '2026').slice(0, 4);
+  const deduc = filasDeducibilidad(liq, anioEjercicio);
   if (deduc) {
     for (const f of deduc) {
       // `condicionado` en INK, no AMBER: mismo criterio que `acreditable.ts`
@@ -402,7 +404,7 @@ export async function generarLiquidacionPDF(
   // `concepto === 'caseta'` a secas— ni sobre cuál de las dos bases posibles
   // usó. Una flota con ingresos ≥ $300M, o parte relacionada, se llevaba
   // impreso un estímulo al que no tiene derecho.
-  const acreditable = filasAcreditables(liq);
+  const acreditable = filasAcreditables(liq, Number(anioEjercicio) || 2026);
   if (acreditable) {
     y -= 10;
     asegurar(90);

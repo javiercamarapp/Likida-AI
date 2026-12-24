@@ -17,6 +17,7 @@ import { calcularCaducidad, type Plazo } from '../facturacion/caducidad';
 import { identificarComercio } from '../facturacion/identificar';
 import { NORMAS } from '../normas/indice';
 import { citaRfa29 } from '../normas/consulta';
+import { citaLif } from '../normas/lif';
 import { evidenciaMonedero, notaTicketMonedero, type LineaEccRef } from '../intake/evidencia_monedero';
 import type { Gasto, Diferencia, Liquidacion, EstatusLiquidacion, TipoDiferencia } from '@/types/likida';
 // `formato.ts` no importa NADA: el motor sigue siendo puro y sin I/O.
@@ -1995,7 +1996,7 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
         // al panel, no a una decisión por viaje por WhatsApp: ver `cierre_aviso.ts`).
         const declaroQueNo = input.tarjetasEmpresa === false;
         const lit = `Los ${litros} L de ${etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined)} se pagaron con forma «${formaPagoEfectiva}» (tarjeta o monedero)`;
-        const ley = 'El medio de pago electrónico del estímulo debe ser de la cuenta del contribuyente (LIF 2026 art. 20-A fr. IV): no se acreditan esos litros';
+        const ley = `El medio de pago electrónico del estímulo debe ser de la cuenta del contribuyente (${citaLif(Number(input.anioEjercicio ?? input.hoy?.slice(0, 4) ?? 2026))} art. 20-A fr. IV): no se acreditan esos litros`;
         diferencias.push(declaroQueNo
           ? {
             tipo: 'tarjeta_no_empresa', concepto: g.concepto, monto: 0,
@@ -2030,7 +2031,7 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
         }
       }
       if (!(g.iepsTraslado ?? 0) && g.xmlVerificado) {
-        diferencias.push({ tipo: 'ieps_no_desglosado', concepto: g.concepto, monto: 0, nota: `El CFDI de ${etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined)} no desglosa el IEPS — es deducible, pero sin ese desglose se complica documentar el estímulo (LIF 2026 art. 20, ap. A).`, gastoId: g.id });
+        diferencias.push({ tipo: 'ieps_no_desglosado', concepto: g.concepto, monto: 0, nota: `El CFDI de ${etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined)} no desglosa el IEPS — es deducible, pero sin ese desglose se complica documentar el estímulo (${citaLif(Number(input.anioEjercicio ?? input.hoy?.slice(0, 4) ?? 2026))} art. 20, ap. A).`, gastoId: g.id });
       }
     }
   }

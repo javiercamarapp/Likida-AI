@@ -58,39 +58,39 @@ describe('contador: declaración del estímulo de peaje', () => {
   it('un rol sin la ruta de dinero queda rechazado y no guarda', async () => {
     const a = await cargar();
     m.veRuta = false;
-    expect((await a(null, fd({ ingresos: 'menor', parte: 'no' }))).error).toMatch(/no puede declarar/);
+    expect((await a(null, fd({ ingresos: 'menor_250', parte: 'no' }))).error).toMatch(/no puede declarar/);
     expect(m.guardarPeaje).not.toHaveBeenCalled();
   });
   it('si la sesión ya no es la de la flota pintada, avisa y no guarda', async () => {
     const a = await cargar();
     m.atado = null;
-    expect((await a(null, fd({ ingresos: 'menor', parte: 'no' }))).error).toBe('cambio de flota');
+    expect((await a(null, fd({ ingresos: 'menor_250', parte: 'no' }))).error).toBe('cambio de flota');
     expect(m.guardarPeaje).not.toHaveBeenCalled();
   });
   it('exige las dos respuestas y no adivina una', async () => {
     const a = await cargar();
-    expect((await a(null, fd({ ingresos: '', parte: 'no' }))).error).toMatch(/\$300 millones/);
-    expect((await a(null, fd({ ingresos: 'menor', parte: '' }))).error).toMatch(/parte relacionada/);
+    expect((await a(null, fd({ ingresos: '', parte: 'no' }))).error).toMatch(/en qué rango/);
+    expect((await a(null, fd({ ingresos: 'menor_250', parte: '' }))).error).toMatch(/parte relacionada/);
     expect(m.guardarPeaje).not.toHaveBeenCalled();
   });
-  it('menor y no relacionada: guarda (true, false) con el usuario y dice que se acredita', async () => {
+  it('menor a $250M y no relacionada: guarda los dos topes con el usuario y dice que se acredita', async () => {
     const a = await cargar();
-    const r = await a(null, fd({ ingresos: 'menor', parte: 'no' }));
-    expect(m.guardarPeaje).toHaveBeenCalledWith('t1', true, false, 'u1');
+    const r = await a(null, fd({ ingresos: 'menor_250', parte: 'no' }));
+    expect(m.guardarPeaje).toHaveBeenCalledWith('t1', true, false, 'u1', true);
     expect(r.ok).toMatch(/50% de peaje se acreditará/);
   });
   it('mayor o relacionada: guarda y dice que NO califica (estímulo en $0)', async () => {
     const a = await cargar();
     const r = await a(null, fd({ ingresos: 'mayor', parte: 'no' }));
-    expect(m.guardarPeaje).toHaveBeenCalledWith('t1', false, false, 'u1');
+    expect(m.guardarPeaje).toHaveBeenCalledWith('t1', false, false, 'u1', false);
     expect(r.ok).toMatch(/no califica/);
-    const r2 = await a(null, fd({ ingresos: 'menor', parte: 'si' }));
+    const r2 = await a(null, fd({ ingresos: 'menor_250', parte: 'si' }));
     expect(r2.ok).toMatch(/no califica/);
   });
   it('un fallo al guardar regresa el error, no un éxito', async () => {
     m.guardarPeaje.mockRejectedValueOnce(new Error('base'));
     const a = await cargar();
-    expect((await a(null, fd({ ingresos: 'menor', parte: 'no' }))).error).toMatch(/fallo/);
+    expect((await a(null, fd({ ingresos: 'menor_250', parte: 'no' }))).error).toMatch(/fallo/);
   });
   it('si no se pudo leer el perfil, NO ofrece el formulario (no reescribir una declaración real)', async () => {
     m.perfilFalla = true;
