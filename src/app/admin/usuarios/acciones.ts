@@ -5,7 +5,8 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import { mensajeDeFalla } from '../mensaje-falla';
 import { appUrl } from '@/lib/env';
 import { nombreDeRolTr } from '@/lib/i18n/rotulos_tr';
-import { mensajeDeBaja } from '@/lib/auth/mensaje_baja';
+import { avisoDeDegradacion, frasesDeCredenciales, mensajeDeBaja } from '@/lib/auth/mensaje_baja';
+import { integracionesPorDecidir, leerDecisionIntegraciones } from '@/lib/auth/revocacion';
 import { pasoExtraSuperadmin } from '@/lib/admin/acciones_riesgo';
 import {
   cambiarRolDesdeAdmin, darDeBajaDesdeAdmin, reactivarDesdeAdmin, reenviarAccesoDesdeAdmin, cerrarSesionesDesdeAdmin,
@@ -34,25 +35,29 @@ export async function accionCambiarRolUsuario(_previo: ResultadoAccion, fd: Form
   const pasoMfa = await pasoExtraSuperadmin('cambio_rol', s);
   if (pasoMfa) return { error: pasoMfa };
   try {
-    const r = await cambiarRolDesdeAdmin(id(fd), String(fd.get('rol') ?? ''), s);
+    const r = await cambiarRolDesdeAdmin(id(fd), String(fd.get('rol') ?? ''), s, leerDecisionIntegraciones(fd));
     refrescar();
     const llaves = r.llavesApiSinRevocar
       ? t('usuarios_acciones.atencion_no_se_pudieron_revocar_sus')
       : (r.llavesApiRevocadas?.length ? t('usuarios_acciones.se_revocaron_sus_llaves_de_api', { r: r.llavesApiRevocadas.join(', ') }) : '');
-    return { ok: t('usuarios_acciones.rol_cambiado_de_a_aplica_en', { nombreDeRol: nombreDeRolTr(r.de, t), nombreDeRol2: nombreDeRolTr(r.a, t), llaves }) };
+    const aviso = avisoDeDegradacion(r);
+    const texto = t('usuarios_acciones.rol_cambiado_de_a_aplica_en', { nombreDeRol: nombreDeRolTr(r.de, t), nombreDeRol2: nombreDeRolTr(r.a, t), llaves }) + aviso.extra;
+    // El rol ya cambió, pero algo que debía cortarse sigue vivo: se enseña como error, no como un listo.
+    return aviso.falla ? { error: texto } : { ok: texto };
   } catch (e) {
-    return { error: await mensajeDeFalla(e, 'verbo.usr_cambiar_rol') };
+    return { error: await mensajeDeFalla(e, 'verbo.usr_cambiar_rol'), ...integracionesPorDecidir(e) };
   }
 }
 
 export async function accionDarDeBajaUsuario(_previo: ResultadoAccion, fd: FormData): Promise<ResultadoAccion> {
   const s = await requireSuperadmin();
   try {
-    const r = await darDeBajaDesdeAdmin(id(fd), s);
+    const r = await darDeBajaDesdeAdmin(id(fd), s, leerDecisionIntegraciones(fd));
     refrescar();
-    return { ok: mensajeDeBaja(r).mensaje };
+    const m = mensajeDeBaja(r);
+    return m.ok ? { ok: m.mensaje } : { error: m.error };
   } catch (e) {
-    return { error: await mensajeDeFalla(e, 'verbo.usr_baja_cuenta') };
+    return { error: await mensajeDeFalla(e, 'verbo.usr_baja_cuenta'), ...integracionesPorDecidir(e) };
   }
 }
 
@@ -112,14 +117,17 @@ export async function accionDarDeBajaPersonalLikida(_previo: ResultadoAccion, fd
   const pasoMfa = await pasoExtraSuperadmin('cambio_rol', s);
   if (pasoMfa) return { error: pasoMfa };
   try {
-    const r = await darDeBajaPersonalLikida(id(fd), s);
+    const r = await darDeBajaPersonalLikida(id(fd), s, leerDecisionIntegraciones(fd));
     refrescar();
     const sesion = r.sesionRevocada
       ? t('usuarios_acciones.sus_sesiones_quedaron_cerradas')
       : t('usuarios_acciones.la_cuenta_quedo_de_baja_pero');
-    return { ok: t('usuarios_acciones.baja_hecha', { rol: nombreDeRolTr(r.rol, t), sesion, asiento: r.bitacora ? '' : sinAsiento(t) }) };
+    // F41: sus llaves de API de todas las flotas y las integraciones que conocía: qué se cortó, qué sigue vivo y qué falló.
+    const c = frasesDeCredenciales(r);
+    const texto = [t('usuarios_acciones.baja_hecha', { rol: nombreDeRolTr(r.rol, t), sesion, asiento: r.bitacora ? '' : sinAsiento(t) }), ...c.frases].join(' ');
+    return r.sesionRevocada && !c.sinRevocar ? { ok: texto } : { error: texto };
   } catch (e) {
-    return { error: await mensajeDeFalla(e, 'verbo.usr_baja_personal') };
+    return { error: await mensajeDeFalla(e, 'verbo.usr_baja_personal'), ...integracionesPorDecidir(e) };
   }
 }
 

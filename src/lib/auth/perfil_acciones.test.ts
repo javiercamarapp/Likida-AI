@@ -88,7 +88,7 @@ const { reiniciarCachePerfil } = await import('./perfil_tenant');
 const { rutaPermitidaEnPerfil } = await import('./visibilidad');
 
 const CON = 'tenant-sintetico-con-perfil';
-const dueno = (tenantId: string) => ({ userId: 'u1', tenantId, rol: 'flota_admin', nombre: 'Persona Sintetica', operadorId: null, avatarUrl: null });
+const dueno = (tenantId: string) => ({ userId: 'u1', factorInscrito: false, tenantId, rol: 'flota_admin', nombre: 'Persona Sintetica', operadorId: null, avatarUrl: null });
 
 // ═══════════════════════════════════════════════════════════════════════════
 // (a) ESCANEO

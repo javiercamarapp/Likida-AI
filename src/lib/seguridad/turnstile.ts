@@ -25,6 +25,8 @@ import { logger } from '@/lib/logger';
 //                   proyecto estatico): hasta que la landing cargue el widget y mande
 //                   `turnstile_token` en el JSON, agregarla a TURNSTILE_SUPERFICIES
 //                   bloquearia a todos los prospectos. Por eso arranca en observacion.
+//   · calculadora   POST /api/marketing/prospecto. La pagina aun no carga el widget: arranca en observacion, como `lead`. En las dos,
+//                   un token verificado hace que un envio pasado el cupo diario entre como alta normal y no por revisar.
 //   · mcp_register  POST /api/mcp/oauth/registro (registro dinamico de clientes OAuth, RFC 7591).
 //                   Lo llaman maquinas (Claude, ChatGPT) que NO pueden resolver un reto: se
 //                   deja en observacion y NO se recomienda bloquearla; su defensa real es el
@@ -45,7 +47,7 @@ import { logger } from '@/lib/logger';
 // en siteverify y es un dato personal que no hace falta).
 // ═══════════════════════════════════════════════════════════════════════════
 
-export type SuperficieTurnstile = 'login' | 'lead' | 'mcp_register' | 'reenvio';
+export type SuperficieTurnstile = 'login' | 'lead' | 'calculadora' | 'mcp_register' | 'reenvio';
 export type ModoTurnstile = 'apagado' | 'observar' | 'bloquear';
 type Env = Record<string, string | undefined>;
 

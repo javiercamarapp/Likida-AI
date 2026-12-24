@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  exigirStepUpAccion, rolConStepUp, topeSesionMfaMin, totpEscalonadoActivo, veredictoEscalonado, veredictoStepUp,
+  evaluarStepUpAccion, exigirStepUpAccion, rolConStepUp, topeSesionMfaMin, totpEscalonadoActivo, veredictoEscalonado, veredictoStepUp,
   ACCIONES_RIESGO, TOPE_SESION_MIN_POR_OMISION, cambioFiscalExigeStepUp, rolAsignableExigeStepUp,
 } from './stepup';
 
@@ -60,11 +60,38 @@ describe('veredictoEscalonado (pura)', () => {
 });
 
 describe('veredictoStepUp / exigirStepUpAccion', () => {
-  it('apagado: ok sin tocar Supabase', async () => {
-    let tocado = false;
-    const v = await veredictoStepUp('flota_admin', { env: {}, sbDe: async () => { tocado = true; throw new Error('no'); } });
-    expect(v).toBe('ok');
-    expect(tocado).toBe(false);
+  // F40 (escaneo 24-dic-2026): decía «apagado: ok sin tocar Supabase», o sea que a quien ya había inscrito su factor no se le pedía nunca.
+  describe('sin la palanca «obligatorio»', () => {
+    const nadie = async () => { throw new Error('no debe consultarse'); };
+    const entro = { method: 'otp', timestamp: seg(3 * 3_600_000) };
+    const v = (o: Parameters<typeof veredictoStepUp>[1]) => veredictoStepUp('flota_admin', { env: {}, ahoraMs: AHORA, ...o });
+
+    it('sin factor inscrito no cambia nada', async () => {
+      expect(await v({ sbDe: sbCon({ totp: [] }) })).toBe('ok');
+      expect(await v({ sbDe: sbCon({ totp: [{ id: 'a-medias', status: 'unverified', created_at: iso(60_000) }] }) })).toBe('ok');
+      expect(await v({ factorInscrito: false, sbDe: nadie })).toBe('ok');
+    });
+    it('con factor: sin el código (o con uno vencido) lo pide; con el código vigente pasa', async () => {
+      expect(await v({ sbDe: sbCon({ totp: verificado, aal: 'aal1', metodos: [entro] }) })).toBe('retar');
+      expect(await v({ sbDe: sbCon({ totp: verificado, aal: 'aal2', metodos: [entro, { method: 'totp', timestamp: seg(13 * 3_600_000) }] }) })).toBe('retar');
+      expect(await v({ sbDe: sbCon({ totp: verificado, aal: 'aal2', metodos: [entro, { method: 'totp', timestamp: seg(5 * 60_000) }] }) })).toBe('ok');
+    });
+    it('quien acaba de inscribir su factor en esta sesión no se queda fuera', async () => {
+      const sb = sbCon({ totp: [{ id: 'nuevo', status: 'verified', created_at: iso(4 * 60_000) }], aal: 'aal2', metodos: [entro, { method: 'totp', timestamp: seg(3 * 60_000) }] });
+      expect(await v({ factorInscrito: true, sbDe: sb })).toBe('ok');
+    });
+    it('las pantallas operativas no lo piden y ni preguntan', async () => {
+      expect(await v({ alcance: 'panel', factorInscrito: true, sbDe: nadie })).toBe('ok');
+    });
+    it('si Auth no contesta en una acción sensible, cierra', async () => {
+      expect(await v({ sbDe: sbCon({ roto: true }) })).toBe('no_verificable');
+      expect(await v({ factorInscrito: true, sbDe: nadie })).toBe('no_verificable');
+    });
+    it('el rechazo de la acción trae el texto y a dónde ir a verificar', async () => {
+      const r = await evaluarStepUpAccion('contador', 'exporte_dinero', {}, { env: {}, ahoraMs: AHORA, sbDe: sbCon({ totp: verificado, aal: 'aal1', metodos: [entro] }) });
+      expect(r).toMatchObject({ veredicto: 'retar', verificar: '/dashboard/mi-perfil?exige=retar' });
+      expect(r!.mensaje).toMatch(/Escribe el código de tu app/);
+    });
   });
   it('rol fuera del alcance: ok sin tocar Supabase', async () => {
     expect(await veredictoStepUp('encargado', { env: ON, sbDe: async () => { throw new Error('no'); } })).toBe('ok');
@@ -183,13 +210,6 @@ describe('F23: el factor tiene que ser anterior a la sesión', () => {
         totp: [...verificado, { id: 'a-medias', status: 'unverified', created_at: iso(60_000) }], aal: 'aal2', metodos: [entro, verificoHaceCinco],
       });
       expect(await pedir('cambio_rol', sb)).toBeNull();
-    });
-
-    it('apagado: ni siquiera pregunta (la regla nueva no toca nada con la palanca apagada)', async () => {
-      let tocado = false;
-      const v = await veredictoStepUp('flota_admin', { env: {}, sbDe: async () => { tocado = true; throw new Error('no'); } });
-      expect(v).toBe('ok');
-      expect(tocado).toBe(false);
     });
   });
 });

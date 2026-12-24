@@ -50,7 +50,7 @@ const { RUTAS_STAND_BY_PERFIL_CINCO_AGENTES, RUTAS_PERFIL_CINCO_AGENTES, rutaPro
 
 const CON = 'tenant-con-perfil';
 const SIN = 'tenant-sin-perfil';
-const dueno = (tenantId: string) => ({ userId: 'u1', tenantId, rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null });
+const dueno = (tenantId: string) => ({ userId: 'u1', factorInscrito: false, tenantId, rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null });
 
 beforeEach(() => {
   reiniciarCachePerfil();

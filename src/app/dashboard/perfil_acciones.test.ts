@@ -258,7 +258,8 @@ describe('escaneo de server actions bajo el perfil cinco_agentes', () => {
     const { rutas, dinamicas } = rutasDePuertas(readFileSync(join(RAIZ, a), 'utf8'));
     if (a === 'agentes/seccion-notificaciones.tsx') {
       // Gatea con la ruta del agente del que se configuran los avisos: se prueba abajo contra el catálogo.
-      expect([...new Set(dinamicas)]).toEqual(['objetivo.ruta']);
+      // `agente.ruta` es la misma, al pintar: la sección no se enseña a quien no puede configurar avisos (F70).
+      expect([...new Set(dinamicas)].sort()).toEqual(['agente.ruta', 'objetivo.ruta']);
       return;
     }
     expect(dinamicas, 'argumento de puerta no resoluble: usa una constante RUTA o un literal').toEqual([]);

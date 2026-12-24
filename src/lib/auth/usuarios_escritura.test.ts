@@ -54,12 +54,16 @@ function builder(tabla: string) {
   b.eq = (c: string, v: unknown) => { r.eq.push([c, v]); return b; };
   b.neq = (c: string, v: unknown) => { r.neq.push([c, v]); return b; };
   b.is = (c: string, v: unknown) => { r.eq.push([`${c} is`, v]); return b; };
+  b.not = (c: string, op: string, v: unknown) => { r.neq.push([`${c} ${op}`, v]); return b; };
+  b.order = () => b;
+  b.limit = () => b;
   b.maybeSingle = async () => contestar(tabla);
   b.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
     Promise.resolve(contestar(tabla)).then(res, rej);
   return b;
 }
 
+vi.mock('@/lib/likida/conectores/cofre', async (i) => ({ ...(await i<object>()), cifrar: () => 'cifrado' }));
 const updateUserById = vi.fn(async (..._a: unknown[]): Promise<{ error: { message: string } | null }> => ({ error: null }));
 // SEC-3 (auditoría 25, MEDIO, re-auditoría): `revocar_mcp_oauth_usuario` —
 // la RPC hermana de `mcp_oauth_usuario_vigente` (0265) que tumba de un tiro
@@ -85,6 +89,7 @@ const {
   cambiarRolUsuario, desactivarUsuario, reactivarUsuario, reenviarAcceso, enviarCorreoDeAcceso, cerrarSesionesUsuario,
   BAN_PERMANENTE,
 } = await import('./usuarios_escritura');
+const { integracionesPorDecidir } = await import('./revocacion');
 const { DatoInvalido } = await import('@/lib/likida/errores');
 
 const TENANT = 't-flota-1';
@@ -95,6 +100,17 @@ const ACTOR = { id: OTRO, email: 'duena@flota.mx' };
 const fila = (extra: Record<string, unknown> = {}) =>
   ({ id: U, email: 'conta@flota.mx', nombre: 'Ana', rol: 'contador', activo: true, ...extra });
 
+/** Esa RPC falla; las demás contestan bien. */
+function fallaRpc(nombre: string) {
+  rpc.mockImplementation(async (...a: unknown[]) => (a[0] === nombre
+    ? { data: null, error: { message: 'rpc caída' } }
+    : { data: String(a[0]).startsWith('equipo_') ? 'ok' : 2, error: null }));
+}
+const ingesta = (extra: Record<string, unknown> = {}) => ({
+  id: 'k-ing', tenant_id: TENANT, nombre: 'TMS', area: 'ingesta_liquidaciones', ultimo_uso_en: '2026-12-23T18:00:00Z', expira_en: null, ...extra,
+});
+const nombresRpc = () => rpc.mock.calls.map((c) => c[0]);
+
 function updatesDe(tabla: string) { return llamadas.filter((l) => l.tabla === tabla && l.op === 'update'); }
 
 beforeEach(() => {
@@ -102,7 +118,7 @@ beforeEach(() => {
   colas.clear();
   updateUserById.mockClear();
   updateUserById.mockResolvedValue({ error: null });
-  rpc.mockClear();
+  rpc.mockReset();
   rpc.mockResolvedValue({ data: 2, error: null });
   anotarBitacora.mockClear();
   enviarCorreo.mockClear();
@@ -191,7 +207,8 @@ describe('cambiarRolUsuario', () => {
 
   it('F33: si la revocacion de llaves falla, el cambio de rol YA quedo hecho y se DICE (llavesApiSinRevocar) y se loguea; no se finge', async () => {
     colas.set('app_user', [{ data: fila({ rol: 'flota_admin' }) }]);
-    colas.set('tenant_api_key', [{ data: null, error: { message: 'base caida' } }]);
+    // La primera respuesta es la lista de integraciones (se lee antes de tocar nada); la segunda, el UPDATE que falla.
+    colas.set('tenant_api_key', [{ data: [], error: null }, { data: null, error: { message: 'base caida' } }]);
     rpc.mockResolvedValueOnce({ data: 'ok', error: null });
     const r = await cambiarRolUsuario(TENANT, U, 'contador', ACTOR);
     expect(r).toEqual({ de: 'flota_admin', a: 'contador', llavesApiRevocadas: [], llavesApiSinRevocar: true });
@@ -363,7 +380,8 @@ describe('desactivarUsuario — la baja en tres capas', () => {
 
   it('CT-SEG-23: si no se pueden revocar las llaves, la baja queda y se DICE (llavesApiSinRevocar) en resultado, log y bitácora', async () => {
     colas.set('app_user', [{ data: fila() }]);
-    colas.set('tenant_api_key', [{ data: null, error: { message: 'base caída' } }]);
+    // La primera respuesta es la lista de integraciones (se lee antes de tocar nada); la segunda, el UPDATE que falla.
+    colas.set('tenant_api_key', [{ data: [], error: null }, { data: null, error: { message: 'base caída' } }]);
     rpc.mockResolvedValueOnce({ data: 'ok', error: null });
     const r = await desactivarUsuario(TENANT, U, ACTOR);
     expect(r.llavesApiSinRevocar).toBe(true);
@@ -501,7 +519,7 @@ describe('cerrarSesionesUsuario', () => {
 
   it('si la RPC falla, se DICE (sesionesCerradas=false) y queda en el log y en la bitácora — no se finge', async () => {
     colas.set('app_user', [{ data: fila() }]);
-    rpc.mockResolvedValueOnce({ data: null, error: { message: 'rpc caída' } });
+    fallaRpc('revocar_sesiones_usuario');
     const r = await cerrarSesionesUsuario(TENANT, U, ACTOR);
     expect(r).toEqual({ sesionesCerradas: false });
     expect(logger.error).toHaveBeenCalledWith('equipo.sesiones_cerrar_fallo', expect.objectContaining({ usuario: U }));
@@ -513,6 +531,124 @@ describe('cerrarSesionesUsuario', () => {
   it('un id que no es UUID se rechaza ANTES de leer nada', async () => {
     await expect(cerrarSesionesUsuario(TENANT, 'no-es-uuid', ACTOR)).rejects.toBeInstanceOf(DatoInvalido);
     expect(llamadas).toHaveLength(0);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
+// Escaneo 24-dic-2026: una sola revocación completa para cierre de sesiones, baja y degradación.
+describe('revocación completa', () => {
+  it('F10/F11: cerrar sesiones también corta las conexiones MCP; si eso falla no se afirma el cierre', async () => {
+    colas.set('app_user', [{ data: fila() }]);
+    await cerrarSesionesUsuario(TENANT, U, ACTOR);
+    expect(nombresRpc()).toEqual(expect.arrayContaining(['revocar_mcp_oauth_usuario', 'revocar_sesiones_usuario']));
+    // Cerrar sesiones no es una baja: la cuenta no se bloquea y sus llaves siguen.
+    expect(updateUserById).not.toHaveBeenCalled();
+    expect(updatesDe('tenant_api_key')).toHaveLength(0);
+
+    fallaRpc('revocar_mcp_oauth_usuario');
+    expect(await cerrarSesionesUsuario(TENANT, U, ACTOR)).toEqual({ sesionesCerradas: false });
+    expect(nombresRpc().at(-1)).toBe('revocar_sesiones_usuario'); // el fallo de una no impide la otra
+  });
+
+  it('F62: la baja borra las sesiones además del bloqueo, y sin confirmarlo no dice que quedaron revocadas', async () => {
+    colas.set('app_user', [{ data: fila() }]);
+    fallaRpc('revocar_sesiones_usuario');
+    expect(await desactivarUsuario(TENANT, U, ACTOR)).toMatchObject({ sesionRevocada: false });
+    expect(updateUserById).toHaveBeenCalledWith(U, { ban_duration: BAN_PERMANENTE });
+  });
+
+  it('F62: reactivar borra lo de antes PRIMERO; si no se confirma, la cuenta sigue de baja y bloqueada', async () => {
+    for (const nombre of ['revocar_sesiones_usuario', 'revocar_mcp_oauth_usuario']) {
+      llamadas.length = 0;
+      colas.set('app_user', [{ data: fila({ activo: false }) }, { data: [{ id: U }] }]);
+      fallaRpc(nombre);
+      await expect(reactivarUsuario(TENANT, U, ACTOR)).rejects.toThrow(/No se reactivó/);
+      expect(updatesDe('app_user')).toHaveLength(0);
+      expect(updateUserById).not.toHaveBeenCalled();
+    }
+  });
+
+  it('F11: la baja dice que las conexiones MCP no se cortaron', async () => {
+    colas.set('app_user', [{ data: fila() }]);
+    fallaRpc('revocar_mcp_oauth_usuario');
+    expect(await desactivarUsuario(TENANT, U, ACTOR)).toMatchObject({ mcpSinRevocar: true });
+    expect(anotarBitacora).toHaveBeenCalledWith(expect.objectContaining({ detalle: expect.objectContaining({ mcp_sin_revocar: true }) }), expect.anything());
+  });
+
+  it('F41/F91: con una integración EN USO y sin decisión no se toca nada, y la lista viaja con su último uso', async () => {
+    colas.set('tenant_api_key', [{ data: [ingesta(), ingesta({ id: 'k-per', nombre: 'Tablero', area: 'dinero' })] }]);
+    colas.set('gps_push_secreto', [{ data: [{ tenant_id: TENANT, ultima_recepcion_en: '2026-12-24T10:00:00Z' }] }]);
+    colas.set('peaje_ingesta_config', [{ data: [{ tenant_id: TENANT }] }]);
+    colas.set('peaje_ingesta_archivo', [{ data: null }]);
+    for (const accion of [
+      () => desactivarUsuario(TENANT, U, ACTOR),
+      () => cambiarRolUsuario(TENANT, U, 'contador', ACTOR),
+      // Decidir sobre una lista vieja (sin el buzón) tampoco vale: se vuelve a preguntar.
+      () => desactivarUsuario(TENANT, U, ACTOR, { vistas: ['llave:k-ing', `gps:${TENANT}`], cortar: [] }),
+    ]) {
+      colas.set('app_user', [{ data: fila({ rol: 'flota_admin' }) }]);
+      const e = await accion().catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(DatoInvalido);
+      expect(integracionesPorDecidir(e).integraciones?.map((i) => [i.id, i.ultimoUsoEn])).toEqual([
+        ['llave:k-ing', '2026-12-23T18:00:00Z'], [`gps:${TENANT}`, '2026-12-24T10:00:00Z'], [`buzon:${TENANT}`, null],
+      ]);
+    }
+    expect(rpc).not.toHaveBeenCalled();
+    expect(updateUserById).not.toHaveBeenCalled();
+    expect(llamadas.filter((l) => l.op === 'update')).toHaveLength(0);
+  });
+
+  it('una cuenta que nunca entró (invitación sin usar) se da de baja o cambia de rol sin preguntar por las integraciones de la flota', async () => {
+    fallaRpc('ninguna');
+    colas.set('app_user', [{ data: fila({ rol: 'flota_admin' }) }]);
+    colas.set('tenant_api_key', [{ data: [] }]);
+    expect((await desactivarUsuario(TENANT, U, ACTOR, 'nunca_entro')).sesionRevocada).toBe(true);
+    colas.set('app_user', [{ data: fila({ rol: 'flota_admin' }) }]);
+    colas.set('tenant_api_key', [{ data: [] }]);
+    expect((await cambiarRolUsuario(TENANT, U, 'contador', ACTOR, undefined, 'nunca_entro')).a).toBe('contador');
+    // Ni se leen ni se tocan los secretos de la flota; sus llaves, si las hubiera, se revocan igual.
+    expect(llamadas.some((l) => l.tabla === 'gps_push_secreto' || l.tabla === 'peaje_ingesta_config')).toBe(false);
+    expect(updatesDe('tenant_api_key')).toHaveLength(2);
+  });
+
+  it('lo que se decide conservar sigue vivo y se dice; las llaves personales caen igual', async () => {
+    fallaRpc('ninguna');
+    colas.set('app_user', [{ data: fila() }]);
+    colas.set('tenant_api_key', [{ data: [ingesta()] }, { data: [{ id: 'k-per', nombre: 'Tablero' }] }]);
+    const r = await desactivarUsuario(TENANT, U, ACTOR, { vistas: ['llave:k-ing'], cortar: [] });
+    expect(r).toMatchObject({ llavesApiRevocadas: ['Tablero'], integracionesConservadas: ['llave «TMS»'] });
+    expect(updatesDe('tenant_api_key')[0].neq).toEqual([['id in', '(k-ing)']]);
+    expect(anotarBitacora).toHaveBeenCalledWith(
+      expect.objectContaining({ detalle: expect.objectContaining({ integraciones_conservadas: ['llave «TMS»'] }) }), expect.anything());
+  });
+
+  it('lo que se decide cortar se corta: la llave entra al mismo UPDATE y el GPS pierde el secreto vigente Y el previo', async () => {
+    fallaRpc('ninguna');
+    colas.set('app_user', [{ data: fila({ rol: 'flota_admin' }) }]);
+    colas.set('tenant_api_key', [{ data: [ingesta()] }, { data: [{ id: 'k-ing', nombre: 'TMS' }] }]);
+    colas.set('gps_push_secreto', [{ data: [{ tenant_id: TENANT, ultima_recepcion_en: null }] }, { data: { version: 4 } }, { data: [{ tenant_id: TENANT }] }]);
+    const ids = ['llave:k-ing', `gps:${TENANT}`];
+    const r = await cambiarRolUsuario(TENANT, U, 'contador', ACTOR, undefined, { vistas: ids, cortar: ids }).catch((e) => e);
+    expect(rpc).toHaveBeenCalledWith('equipo_cambiar_rol', expect.anything());
+    expect(r).toMatchObject({ llavesApiRevocadas: ['TMS'], integracionesCortadas: ['secreto del GPS'] });
+    expect(updatesDe('tenant_api_key')[0].neq).toEqual([]);
+    const [gps] = updatesDe('gps_push_secreto');
+    expect(gps.payload).toMatchObject({ secreto_previo_cifrado: null, previo_vence_en: null, version: 5 });
+    expect(gps.eq).toEqual(expect.arrayContaining([['tenant_id', TENANT], ['version', 4]]));
+  });
+
+  it('una llave de ingesta que nadie ha usado, o ya vencida, no es una integración viva: se revoca sin preguntar', async () => {
+    fallaRpc('ninguna');
+    colas.set('app_user', [{ data: fila() }]);
+    colas.set('tenant_api_key', [{ data: [ingesta({ ultimo_uso_en: null }), ingesta({ id: 'k2', expira_en: '2026-01-01T00:00:00Z' })] }, { data: [] }]);
+    await expect(desactivarUsuario(TENANT, U, ACTOR)).resolves.toMatchObject({ llavesApiSinRevocar: false });
+    expect(updatesDe('tenant_api_key')[0].neq).toEqual([]);
+  });
+
+  it('si no se puede leer la lista de integraciones, no se da la baja a ciegas', async () => {
+    colas.set('app_user', [{ data: fila() }]);
+    colas.set('tenant_api_key', [{ data: null, error: { message: 'base caída' } }]);
+    await expect(desactivarUsuario(TENANT, U, ACTOR)).rejects.toThrow('base caída');
     expect(rpc).not.toHaveBeenCalled();
   });
 });

@@ -47,7 +47,7 @@ describe('acciones de personas en /admin', () => {
 
   it('cambiar rol: pasa el id, el rol y el actor; sin segundo factor no se ejecuta', async () => {
     const r = await accionCambiarRolUsuario(null, fd({ id: 'u-1', rol: 'encargado' }));
-    expect(d.rol).toHaveBeenCalledWith('u-1', 'encargado', expect.objectContaining({ userId: 'adm-1' }));
+    expect(d.rol).toHaveBeenCalledWith('u-1', 'encargado', expect.objectContaining({ userId: 'adm-1' }), { vistas: [], cortar: [] });
     expect(r).toEqual({ ok: expect.stringContaining('Rol cambiado') });
     d.paso.mockResolvedValue('exige tu segundo factor');
     d.rol.mockClear();
@@ -64,9 +64,11 @@ describe('acciones de personas en /admin', () => {
   it('baja: dice la verdad de las revocaciones; reactivar sin levantar el ban es error, no éxito', async () => {
     d.baja.mockResolvedValue({ sesionRevocada: false, llavesApiRevocadas: ['k1'], llavesApiSinRevocar: true });
     const b = await accionDarDeBajaUsuario(null, fd({ id: 'u-1' }));
-    expect(b.ok).toMatch(/NO se pudo confirmar/);
-    expect(b.ok).toMatch(/k1/);
-    expect(b.ok).toMatch(/siguen vivas/);
+    // Algo que debía cortarse sigue vivo: sale como error, no como éxito (escaneo 24-dic-2026).
+    expect(b.ok).toBeUndefined();
+    expect(b.error).toMatch(/NO se pudo confirmar/);
+    expect(b.error).toMatch(/k1/);
+    expect(b.error).toMatch(/siguen vivas/);
     d.react.mockResolvedValue({ accesoRestaurado: false });
     expect((await accionReactivarUsuario(null, fd({ id: 'u-1' }))).error).toMatch(/no confirmó levantar el bloqueo/);
   });
@@ -104,8 +106,14 @@ describe('4b: personal de Likida', () => {
   it('la baja dice la verdad de la bitácora y de las sesiones', async () => {
     d.bajaL.mockResolvedValue({ rol: 'vendedor', sesionRevocada: true, bitacora: false, candado: 'rpc' });
     const r = await baja(null, fd({ id: 'u-9' }));
-    expect(d.bajaL).toHaveBeenCalledWith('u-9', expect.objectContaining({ userId: 'adm-1' }));
+    expect(d.bajaL).toHaveBeenCalledWith('u-9', expect.objectContaining({ userId: 'adm-1' }), { vistas: [], cortar: [] });
     expect(r.ok).toContain('NO se pudo escribir en la bitácora');
+  });
+  it('F41: una llave que no se pudo revocar no se presenta como baja completa', async () => {
+    d.bajaL.mockResolvedValue({ rol: 'superadmin', sesionRevocada: true, bitacora: true, candado: 'rpc', llavesApiRevocadas: [], llavesApiSinRevocar: true });
+    const r = await baja(null, fd({ id: 'u-9' }));
+    expect(r.ok).toBeUndefined();
+    expect(r.error).toMatch(/NO se pudieron revocar sus llaves de API/);
   });
   it('un candado que rechaza sale como error en pantalla', async () => {
     d.bajaL.mockRejectedValue(new DatoInvalido('Es el único superadmin activo.'));

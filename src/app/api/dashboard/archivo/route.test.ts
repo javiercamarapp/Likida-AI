@@ -25,7 +25,7 @@ import { peticionStream } from '@/lib/pruebas/peticion_stream';
 // porque el proxy no cubre /api.
 // ═══════════════════════════════════════════════════════════════════════════
 
-let sesion: { userId: string; tenantId: string | null; rol: string; nombre: string } | null = null;
+let sesion: { userId: string; factorInscrito?: boolean; tenantId: string | null; rol: string; nombre: string } | null = null;
 vi.mock('@/lib/auth/session', () => ({ getSessionTenant: async () => sesion }));
 vi.mock('@/lib/auth/visibilidad', () => ({ puedeVerArea: (rol: string) => rol !== 'operador' }));
 
@@ -46,12 +46,12 @@ function postear(cuerpo: unknown, cabeceras: Record<string, string> = {}) {
 }
 
 beforeEach(() => {
-  sesion = { userId: 'u-1', tenantId: 't-1', rol: 'contador', nombre: 'C' };
+  sesion = { userId: 'u-1', factorInscrito: false, tenantId: 't-1', rol: 'contador', nombre: 'C' };
   leer.mockClear();
 });
 
 it('corta campos ignorados del JSON chunked antes de materializar el cuerpo', async () => {
-  sesion = { userId: 'u-stream', tenantId: 't-1', rol: 'contador', nombre: 'C' };
+  sesion = { userId: 'u-stream', factorInscrito: false, tenantId: 't-1', rol: 'contador', nombre: 'C' };
   const p = peticionStream('https://app.likida.ai/api/dashboard/archivo', JSON.stringify({
     nombre: 'a.csv', contenido: 'data:text/csv;base64,QUJD', ignorado: 'x'.repeat(MAX_BASE64 + 200_000),
   }));
@@ -83,7 +83,7 @@ describe('la puerta', () => {
   });
 
   it('sin área de dinero: 403 — el archivo del contralor trae montos', async () => {
-    sesion = { userId: 'u-2', tenantId: 't-1', rol: 'operador', nombre: 'O' };
+    sesion = { userId: 'u-2', factorInscrito: false, tenantId: 't-1', rol: 'operador', nombre: 'O' };
     expect((await postear({ nombre: 'a.csv', contenido: 'x' })).status).toBe(403);
     expect(leer).not.toHaveBeenCalled();
   });
@@ -93,7 +93,7 @@ describe('el freno de FRECUENCIA (auditoría 21 — la ruta calcó la autorizaci
   // Sin mock del ratelimit a propósito: en pruebas no hay credenciales de
   // Redis y el módulo cae a su Map local — la ráfaga de verdad se topa.
   it(`la petición ${LECTURAS_POR_MINUTO + 1} dentro del minuto: 429 y el archivo NO se parsea`, async () => {
-    sesion = { userId: 'u-rafaga', tenantId: 't-1', rol: 'contador', nombre: 'C' };
+    sesion = { userId: 'u-rafaga', factorInscrito: false, tenantId: 't-1', rol: 'contador', nombre: 'C' };
     for (let i = 0; i < LECTURAS_POR_MINUTO; i++) {
       expect((await postear({ nombre: 'a.csv', contenido: 'data:text/csv;base64,QUJD' })).status).toBe(200);
     }
@@ -157,4 +157,17 @@ describe('un archivo que el lector rechaza por demasiado grande (F40)', () => {
     expect(r.status).toBe(413);
     expect((await r.json()).error).toMatch(/libro/i);
   });
+});
+
+it('un archivo rechazado por su contenido dice qué hacer, no «no se pudo leer»', async () => {
+  const { LibroRechazado } = await import('@/lib/archivos/libro_seguro');
+  const { leerLibroSeguro } = await import('@/lib/archivos/libro_seguro');
+  sesion = { userId: 'u-html', factorInscrito: false, tenantId: 't-1', rol: 'contador', nombre: 'C' };
+  let rechazo: unknown;
+  try { leerLibroSeguro(Buffer.from('<html><table><tr><td>1</td></tr></table></html>'), {} as never); } catch (e) { rechazo = e; }
+  expect(rechazo).toBeInstanceOf(LibroRechazado);
+  leer.mockRejectedValueOnce(rechazo);
+  const res = await postear({ nombre: 'corte.xls', contenido: `data:application/vnd.ms-excel;base64,${Buffer.from('x').toString('base64')}` });
+  expect(res.status).toBe(422);
+  expect((await res.json()).error).toMatch(/\.xlsx/);
 });

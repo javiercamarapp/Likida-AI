@@ -24,23 +24,26 @@ function secreto(): string | null {
   return s && s.length >= 8 ? s : null;
 }
 
-function firmar(clave: string, correoB64: string, expira: number): string {
-  return createHmac('sha256', clave).update(`${ETIQUETA}|${correoB64}|${expira}`).digest('base64url');
+function firmar(clave: string, correoB64: string, expira: number, proposito: string): string {
+  return createHmac('sha256', clave).update(`${proposito}|${correoB64}|${expira}`).digest('base64url');
 }
 
-/** Valor firmado para guardar en la cookie, o null si no hay secreto configurado. */
-export function firmarCorreoCookie(email: string, vidaSegundos: number, ahoraMs = Date.now()): string | null {
+/**
+ * Valor firmado para guardar en la cookie, o null si no hay secreto configurado. `proposito` entra en la firma: una cookie emitida para una
+ * cosa no vale para otra.
+ */
+export function firmarCorreoCookie(email: string, vidaSegundos: number, ahoraMs = Date.now(), proposito = ETIQUETA): string | null {
   const clave = secreto();
   if (!clave) return null;
   // El correo va como encodeURIComponent con el punto escapado (el punto separa los campos). Sin `Buffer.from`:
   // el guardia de la frontera de datos cuenta ese idioma como una consulta a Supabase.
   const correoB64 = encodeURIComponent(email).replace(/\./g, '%2E');
   const expira = Math.floor(ahoraMs / 1000) + vidaSegundos;
-  return `v1.${correoB64}.${expira}.${firmar(clave, correoB64, expira)}`;
+  return `v1.${correoB64}.${expira}.${firmar(clave, correoB64, expira, proposito)}`;
 }
 
 /** El correo si la cookie es auténtica y vigente; '' en cualquier otro caso. */
-export function leerCorreoCookie(valor: string | undefined, ahoraMs = Date.now()): string {
+export function leerCorreoCookie(valor: string | undefined, ahoraMs = Date.now(), proposito = ETIQUETA): string {
   const clave = secreto();
   if (!valor || !clave) return '';
   const partes = valor.split('.');
@@ -48,7 +51,7 @@ export function leerCorreoCookie(valor: string | undefined, ahoraMs = Date.now()
   const [, correoB64, expiraTxt, firma] = partes;
   const expira = Number(expiraTxt);
   if (!Number.isInteger(expira) || expira * 1000 < ahoraMs) return '';
-  const esperada = new TextEncoder().encode(firmar(clave, correoB64, expira));
+  const esperada = new TextEncoder().encode(firmar(clave, correoB64, expira, proposito));
   const recibida = new TextEncoder().encode(firma);
   if (esperada.length !== recibida.length || !timingSafeEqual(esperada, recibida)) return '';
   try {

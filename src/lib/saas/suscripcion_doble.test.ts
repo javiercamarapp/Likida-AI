@@ -26,14 +26,16 @@ const TABLAS: Record<string, Fila[]> = {};
 const inserts: Array<{ tabla: string; valores: Fila }> = [];
 
 function tabla(nombre: string) {
+  // `.is('stripe_subscription_id', null)` = «la fila que no lleva Stripe»; se puede sembrar aparte.
+  let filas = nombre;
   const api: Record<string, unknown> = {
     select: () => api,
     eq: () => api,
-    is: () => api,
+    is: () => { if (TABLAS[`${nombre}:sin_stripe`]) filas = `${nombre}:sin_stripe`; return api; },
     in: () => api,
     limit: () => api,
     order: () => api,
-    maybeSingle: () => Promise.resolve({ data: (TABLAS[nombre] ?? [])[0] ?? null, error: null }),
+    maybeSingle: () => Promise.resolve({ data: (TABLAS[filas] ?? [])[0] ?? null, error: null }),
     insert: (v: Fila) => { inserts.push({ tabla: nombre, valores: v }); return Promise.resolve({ error: null }); },
     update: () => api,
     upsert: () => Promise.resolve({ error: null }),
@@ -46,7 +48,7 @@ vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: (t: strin
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 vi.mock('@/lib/logger', () => ({ logger }));
 
-const { cambiarPlan } = await import('./suscripcion');
+const { aplicarSuscripcion, cambiarPlan } = await import('./suscripcion');
 import type { Suscripcion } from './suscripcion';
 
 const FISCALES = {
@@ -221,5 +223,25 @@ describe('DAT-04 · la clave de idempotencia ya no lleva el price', () => {
 
     expect(claves[0]).toMatch(/^customer-t-1-[0-9a-f]{16}$/);
     expect(claves[1]).not.toBe(claves[0]);
+  });
+});
+
+describe('F111 · la pausa que pone Likida no se levanta contratando', () => {
+  it('no habla con Stripe ni cierra la fila pausada', async () => {
+    const llamadas = stubFetch(() => respuesta({}));
+    await expect(cambiarPlan({
+      tenantId: 't-1', priceId: 'price_nuevo', fiscales: FISCALES, suscripcionActual: { ...SIN_SUB_LOCAL, estado: 'pausada' },
+    })).rejects.toThrow(/en pausa/);
+    expect(llamadas).toHaveLength(0);
+    expect(inserts).toHaveLength(0);
+  });
+
+  it('si la pausa llega mientras Stripe avisa de una suscripción nueva, se detiene con aviso y no la abre', async () => {
+    TABLAS['suscripcion:sin_stripe'] = [{ id: 's-1', estado: 'pausada' }];
+    await expect(aplicarSuscripcion({
+      tenantId: 't-1', planClave: 'flota', estado: 'activa', stripeSubscriptionId: 'sub_nueva', stripeCustomerId: 'cus_1',
+    } as Parameters<typeof aplicarSuscripcion>[0])).rejects.toThrow(/pausada por Likida/);
+    expect(logger.error).toHaveBeenCalledWith('stripe.suscripcion_pausada_por_likida', { tenantId: 't-1' });
+    expect(inserts).toHaveLength(0);
   });
 });

@@ -11,6 +11,7 @@ import { mxn, litros } from '@/lib/formato';
 import { Logo, LogoIcono } from '../../logo';
 import { CampoPixeles } from '../pixeles';
 import type { OpcionChip } from '@/lib/likida/perfil/entrevista';
+import { avisoSegundoFactor } from '@/lib/auth/segundo_factor_codigo';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
@@ -74,7 +75,7 @@ type Filas = Array<[string, string]>;
 
 interface Turno {
   q: string;
-  r: { texto: string; chips?: OpcionChip[]; pendiente?: boolean; filas?: Filas };
+  r: { texto: string; chips?: OpcionChip[]; pendiente?: boolean; filas?: Filas; verificar?: string };
 }
 
 function DatosRespuesta({ filas }: { filas: Filas }) {
@@ -143,6 +144,8 @@ export function ChatEntrevista({
           signal: AbortSignal.timeout(75_000),
         });
         const d = await resp.json().catch(() => null);
+        const paso = resp.ok ? null : avisoSegundoFactor(d);
+        if (paso) { setHistorial((h) => [...h, { q: etiqueta, r: { texto: paso.mensaje, verificar: paso.verificar } }]); return; }
         if (!resp.ok || !d?.extracto) {
           setHistorial((h) => [...h, { q: etiqueta, r: { texto: d?.error ?? t('op.no_se_pudo_leer_el_archivo') } }]);
           return;
@@ -178,6 +181,8 @@ export function ChatEntrevista({
         body: JSON.stringify({ imagen: dataUrl }),
       });
       const d = await resp.json().catch(() => null);
+      const paso = resp.ok ? null : avisoSegundoFactor(d);
+      if (paso) { setHistorial((h) => [...h, { q: etiquetaQ, r: { texto: paso.mensaje, verificar: paso.verificar } }]); return; }
       if (!resp.ok || !d) {
         setHistorial((h) => [...h, { q: etiquetaQ, r: { texto: d?.error ?? t('op.no_se_pudo_leer_la_imagen') } }]);
         return;
@@ -297,14 +302,17 @@ export function ChatEntrevista({
       // imprimían tal cual en la burbuja de chat sin distinguir 401/403
       // (sesión muerta, necesita recargar) de un 400 (algo del cliente,
       // recuperable con reintentar). Nunca se muestra `d.error` crudo.
-      const respuesta = resp.ok && d && typeof d.texto === 'string'
+      const paso = resp.ok ? null : avisoSegundoFactor(d);
+      const respuesta = paso ? paso.mensaje : resp.ok && d && typeof d.texto === 'string'
         ? d.texto
+        : d?.codigo === 'solo_lectura' && typeof d.error === 'string'
+          ? d.error
         : resp.status === 401 || resp.status === 403
           ? t('op.tu_sesion_expiro_recarga_la_pagina')
           : t('op.no_pude_guardar_eso_y_prefiero');
       setHistorial((h) => [...h.slice(0, -1), {
         q: mostrado,
-        r: { texto: respuesta, chips: Array.isArray(d?.chips) ? d.chips as OpcionChip[] : undefined },
+        r: { texto: respuesta, ...(paso ? { verificar: paso.verificar } : {}), chips: Array.isArray(d?.chips) ? d.chips as OpcionChip[] : undefined },
       }]);
       if (d && (typeof d.siguienteId === 'string' || d.siguienteId === null)) setPreguntaId(d.siguienteId as string | null);
       if (d?.perfilListo === true) setListo(true);
@@ -423,6 +431,7 @@ export function ChatEntrevista({
                     ) : (
                       <div className="rv-ob__r-texto">{h.r.texto}</div>
                     )}
+                    {h.r.verificar && <BotonEnlace href={h.r.verificar} variante="secondary" tamano="sm">{t('ch.verificar_segundo_factor')}</BotonEnlace>}
                     {h.r.filas && <DatosRespuesta filas={h.r.filas} />}
                   </div>
                 </div>

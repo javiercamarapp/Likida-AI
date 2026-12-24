@@ -32,6 +32,7 @@ import { esperarRegistro } from '@/lib/seguridad/esperar_registro';
 import { registrarAccesoSuperadmin } from '@/lib/seguridad/acceso_superadmin';
 import { hoyMx } from '@/lib/formato';
 import type { SessionTenant } from './session';
+import { exigirEscrituraPermitida } from './ver_como';
 
 export interface TenantEfectivo extends SessionTenant {
   tenantId: string;
@@ -287,5 +288,8 @@ export async function resolverTenantAtado(
   tenantRenderizado: string,
 ): Promise<TenantEfectivo | null> {
   const s = await resolverTenantEfectivo(destino, sp);
-  return s.tenantId === tenantRenderizado ? s : null;
+  if (s.tenantId !== tenantRenderizado) return null;
+  // F138: igual que sus hermanas de `tenant-atado.ts`, en «ver como» de solo lectura la acción no llega a escribir.
+  exigirEscrituraPermitida(s);
+  return s;
 }
