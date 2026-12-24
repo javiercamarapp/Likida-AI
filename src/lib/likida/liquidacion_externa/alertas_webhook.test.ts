@@ -47,9 +47,12 @@ describe('reglas puras', () => {
   it('silencio: nunca ha recibido (llave sin uso) NO alerta', () => {
     expect(evaluarSilencioWebhook([], AHORA)).toMatchObject({ estado: 'sin_uso', flotas: [] });
   });
-  it('silencio: 20 horas hábiles sin recepción alertan; menos no', () => {
+  it('silencio: tras un día hábil completo sin recepción alerta; el mismo día no', () => {
     const hace = (h: number) => new Date(AHORA - h * 3_600_000).toISOString();
     expect(evaluarSilencioWebhook([{ tenantId: 'aaaaaaaa-1', ultima: hace(2) }], AHORA).estado).toBe('ok');
+    // La última ayer a las 18:05 (corte de la tarde): hoy a las 12:00 llevan 4 h hábiles y el corte de las 14:00 aún no toca.
+    expect(evaluarSilencioWebhook([{ tenantId: 'aaaaaaaa-1', ultima: new Date(lunes8 + (2 * 24 + 10) * 3_600_000 + 300_000).toISOString() }], AHORA).estado).toBe('ok');
+    expect(evaluarSilencioWebhook([{ tenantId: 'aaaaaaaa-1', ultima: new Date(lunes8 + (24 + 10) * 3_600_000).toISOString() }], AHORA).estado).toBe('alerta');
     // lunes 8:00 → jueves 12:00 = 3 días hábiles completos + 4 h = 34 h hábiles
     const r = evaluarSilencioWebhook([{ tenantId: 'aaaaaaaa-1', ultima: new Date(lunes8).toISOString() }], AHORA);
     expect(r).toMatchObject({ estado: 'alerta', flotas: [{ flota: 'aaaaaaaa', horasHabiles: 34 }] });
