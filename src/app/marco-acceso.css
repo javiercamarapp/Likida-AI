@@ -15,3 +15,5 @@
 .acceso-pie{display:grid;gap:8px;justify-items:center;max-width:720px;text-align:center} .acceso-pie nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px} .acceso-pie a{display:inline-flex;align-items:center;min-height:32px;text-decoration:underline;text-underline-offset:2px}
 @media (pointer:coarse){.acceso-pie a{min-height:44px} .acceso-tarjeta .inp,.acceso-tarjeta .sel{font-size:16px}}
 @media (max-width:480px){.acceso-tarjeta{padding:22px 18px}}
+.acceso-archivo{position:relative;overflow-wrap:anywhere} .acceso-archivo:has(input:focus-visible) .btn{outline:2px solid var(--ink);outline-offset:2px}
+.acceso-motivo{white-space:normal;overflow-wrap:anywhere;min-width:170px;max-width:300px}

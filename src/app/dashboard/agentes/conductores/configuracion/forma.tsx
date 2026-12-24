@@ -6,9 +6,11 @@ import { Save } from 'lucide-react';
 import {
   AvisoResultado, BarraFiltros, Boton, CampoSelect, CampoTexto, Casilla as CasillaV2, Disclosure, Fieldset, FiltroBusqueda, Icono, Radio, type ResultadoUI,
 } from '@/app/dashboard/agentes/piezas';
-import { FILAS_NUEVAS_CONTACTO, NOMBRES_DIA, OPCIONES_PERFIL, avisoZona } from '@/lib/likida/conductor/config_forma';
+import { FILAS_NUEVAS_CONTACTO, FUNCIONES_FASE2, NOMBRES_DIA, OPCIONES_PERFIL, avisoZona } from '@/lib/likida/conductor/config_forma';
 import type { ConfigConductor } from '@/lib/likida/conductor/config';
 import type { ContactoTrafico } from '@/lib/likida/conductor/escalamiento';
+import type { RequisitosFase2 } from '@/lib/likida/conductor/fase2_requisitos';
+import { FuncionesFase2 } from './funciones_fase2';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { rico } from '../../i18n-agentes';
@@ -51,7 +53,7 @@ function Guardar() {
   );
 }
 
-export function FormaConfigConductor({ accion, config, valores, contactos, patios, puedeEditar, puedeForzarPreflight = false }: {
+export function FormaConfigConductor({ accion, config, valores, contactos, patios, puedeEditar, puedeForzarPreflight = false, clientes = [], requisitosFase2 = {}, compuertaFija = false }: {
   accion: AccionConfig;
   config: ConfigConductor;
   /** Los textos de los campos (ver `valoresDeForma`). */
@@ -61,6 +63,12 @@ export function FormaConfigConductor({ accion, config, valores, contactos, patio
   puedeEditar: boolean;
   /** T-A5-25: solo para el soporte de Likida (QA). */
   puedeForzarPreflight?: boolean;
+  /** Clientes activos (tiempo de descarga por cliente). */
+  clientes?: Array<{ id: string; nombre: string }>;
+  /** Lo que hoy le falta a cada función opcional. */
+  requisitosFase2?: RequisitosFase2;
+  /** El perfil de la flota obliga la compuerta de movimiento. */
+  compuertaFija?: boolean;
 }) {
   const { t } = useT('agentes', agentesEs);
   const [estado, enviar] = useActionState(accion, null);
@@ -167,6 +175,10 @@ export function FormaConfigConductor({ accion, config, valores, contactos, patio
           <Numero nombre="estadiaAlertaCargaMin" etiqueta={t('conductores.forma.alerta_de_estadia_en_carga')} valor={valores.estadiaAlertaCargaMin} deshabilitada={off} placeholder={t('conductores.forma.vacio_sin_alerta')} ayuda={t('conductores.forma.de_15_a_4_320')} />
           <Numero nombre="estadiaAlertaDescargaMin" etiqueta={t('conductores.forma.alerta_de_estadia_en_descarga')} valor={valores.estadiaAlertaDescargaMin} deshabilitada={off} placeholder={t('conductores.forma.vacio_sin_alerta')} />
         </div>
+      </Seccion>
+
+      <Seccion id="cfg-fase2" titulo={t('conductores.f2.titulo')} resumen={t('conductores.f2.resumen', { n: FUNCIONES_FASE2.filter((k) => config[k] === true).length, total: FUNCIONES_FASE2.length })}>
+        <FuncionesFase2 config={config} valores={valores} clientes={clientes} requisitos={requisitosFase2} compuertaFija={compuertaFija} deshabilitada={off} />
       </Seccion>
 
       <Seccion id="cfg-contactos" titulo={t('conductores.forma.a_quien_se_escala')}>

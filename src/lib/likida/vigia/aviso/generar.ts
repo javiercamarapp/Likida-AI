@@ -35,7 +35,7 @@ import {
 import {
   AvisoSinMigrar, PAGINA_FILAS, type ConfigAviso, type FilaDelPrograma, type NuevoAviso, type RepoAviso,
 } from './repo';
-import { resolverFila, type DepsResolver, type FilaResuelta, type OperadorResuelto } from './resolver';
+import { resolverDestinatario, resolverFila, type DepsResolver, type FilaResuelta, type OperadorResuelto } from './resolver';
 import type { ContextoAutonomia } from './politica';
 import type { Ccp, Transito } from '../programa/normalizar';
 
@@ -51,6 +51,10 @@ export interface DepsGenerar {
   /** Accesos de la flota a resolver; su `tenantId` debe ser el de la pasada. */
   resolver: DepsResolver;
   politica?: PoliticaPrivacidad | null;
+  /** Lee la política al empezar la pasada (gana a `politica`). Si lanza, la flota no arma nada: sin saber qué se puede decir, no se dice. */
+  cargarPolitica?: () => Promise<PoliticaPrivacidad | null>;
+  /** `true` = ya no hay tiempo en esta corrida: se deja de trabajar entre fila y fila y la siguiente pasada sigue. */
+  sinTiempo?: () => boolean;
   compositor?: ConfigCompositor;
   /**
    * ¿Puede ESTE aviso salir solo? Lo decide la política de T-A4-20 (`crearAutonomoPermitido` en `politica.ts`):
@@ -80,14 +84,18 @@ export interface ResultadoGeneracion {
   omitidas: number;
   /** A37-A4-02: copias del MISMO servicio (otra terminal por un typo) que no generaron un segundo aviso. */
   repetidasPorClave: number;
-  /** true si se alcanzó algún tope (de proceso o de lectura). */
+  /** Servicios de antes de encender el armado: no se avisan hacia atrás. */
+  anteriores?: number;
+  /** Avisos `sin_destinatario` que ya tienen a quién ir (se ligó el cliente o se dio de alta el contacto). */
+  recuperados?: number;
+  /** true si se alcanzó algún tope (de proceso, de lectura o de tiempo). */
   acotada: boolean;
 }
 
 function vacio(estado: ResultadoGeneracion['estado']): ResultadoGeneracion {
   return {
     estado, leidas: 0, yaTenian: 0, noListas: 0, muyTemprano: 0, citaPasada: 0, creados: 0,
-    pendientesConfirmacion: 0, aprobados: 0, sinDestinatario: 0, duplicados: 0, omitidas: 0, repetidasPorClave: 0, acotada: false,
+    pendientesConfirmacion: 0, aprobados: 0, sinDestinatario: 0, duplicados: 0, omitidas: 0, repetidasPorClave: 0, anteriores: 0, recuperados: 0, acotada: false,
   };
 }
 
@@ -96,7 +104,7 @@ export function fechaLocal(instante: Date, zona: string): string {
   return diaEnZona(instante, zona);
 }
 
-function zonaValida(zona: string): boolean {
+export function zonaValida(zona: string): boolean {
   try { diaEnZona(new Date(0), zona); return true; } catch { return false; }
 }
 
@@ -121,6 +129,44 @@ export function evaluarTiempo(citaEn: string | null, horasAntes: number | null, 
   if (t > cita) return 'cita_pasada';
   if (horasAntes != null && t < cita - horasAntes * 3_600_000) return 'muy_temprano';
   return 'ahora';
+}
+
+/**
+ * ¿El servicio es de antes de encender el armado? Con cita legible decide la cita (`evaluarTiempo` descarta la que ya pasó). Sin cita
+ * no se sabe si ya salió: si la fila ya estaba en el programa y su día no es posterior al de encender, no se avisa hacia atrás.
+ */
+export function esAnteriorAlArmado(f: Pick<FilaDelPrograma, 'fecha' | 'citaEn' | 'primeraVez'>, armarDesde: string | null | undefined, zona: string): boolean {
+  if (!armarDesde || (f.citaEn && !Number.isNaN(Date.parse(f.citaEn)))) return false;
+  const corte = new Date(armarDesde);
+  if (f.fecha > fechaLocal(corte, zona)) return false;
+  return !f.primeraVez || !(Date.parse(f.primeraVez) > corte.getTime());
+}
+
+/**
+ * Los `sin_destinatario` de la ventana que YA tienen a quién ir vuelven a esperar confirmación (nunca se aprueban solos). El texto se
+ * compuso sin saber el cliente: si la política de ese cliente oculta algo de lo que lleva, el aviso se queda donde está.
+ */
+async function recuperarSinDestinatario(
+  tenantId: string, filas: readonly FilaDelPrograma[], horasAntes: number | null, ahora: Date, deps: DepsGenerar,
+): Promise<number> {
+  const { repo } = deps;
+  if (!repo.sinDestinatario || !repo.asignarDestinatario || filas.length === 0) return 0;
+  const porId = new Map(filas.map((f) => [f.id, f]));
+  let n = 0;
+  for (const a of await repo.sinDestinatario(tenantId, [...porId.keys()])) {
+    if (deps.sinTiempo?.()) break;
+    const fila = porId.get(a.filaId);
+    if (!fila || evaluarTiempo(fila.citaEn, horasAntes, ahora) === 'cita_pasada') continue;
+    const d = await resolverDestinatario(fila, deps.resolver);
+    if (!d.clienteId || !d.contacto) continue;
+    const visibles: ReadonlySet<string> = camposVisibles(deps.politica, d.clienteId);
+    const lleva = Array.isArray(a.datos.campos) ? a.datos.campos.map(String) : null;
+    if (!lleva || lleva.some((c) => !visibles.has(c))) continue;
+    const faltantes = (Array.isArray(a.datos.faltantes) ? a.datos.faltantes.map(String) : [])
+      .filter((x) => x !== 'sin_cliente' && x !== 'cliente_ambiguo' && x !== 'sin_contacto');
+    if (await repo.asignarDestinatario(tenantId, a.id, d.clienteId, { ...a.datos, faltantes })) n++;
+  }
+  return n;
 }
 
 function paraListo(f: FilaDelPrograma): FilaParaListo {
@@ -233,7 +279,8 @@ async function armarAviso(
   };
 }
 
-export async function generarAvisos(tenantId: string, ahora: Date, deps: DepsGenerar): Promise<ResultadoGeneracion> {
+export async function generarAvisos(tenantId: string, ahora: Date, entrada: DepsGenerar): Promise<ResultadoGeneracion> {
+  let deps = entrada;
   if (deps.resolver.tenantId !== tenantId) {
     throw new Error('generarAvisos: el resolver pertenece a otra flota');
   }
@@ -246,6 +293,7 @@ export async function generarAvisos(tenantId: string, ahora: Date, deps: DepsGen
     throw e;
   }
   if (!config || !config.habilitado) return vacio('apagado');
+  if (deps.cargarPolitica) deps = { ...deps, politica: await deps.cargarPolitica() };
 
   const zona = zonaValida(config.zona) ? config.zona : TZ_MX;
   const desde = fechaLocal(ahora, zona);
@@ -284,7 +332,8 @@ export async function generarAvisos(tenantId: string, ahora: Date, deps: DepsGen
     const t = evaluarTiempo(fila.citaEn, config.horasAntesCita, ahora);
     if (t === 'muy_temprano') { r.muyTemprano++; continue; }
     if (t === 'cita_pasada') { r.citaPasada++; continue; }
-    if (r.creados + r.duplicados >= TOPE_FILAS_POR_PASADA) { r.omitidas++; r.acotada = true; continue; }
+    if (esAnteriorAlArmado(fila, config.armarDesde, zona)) { r.anteriores = (r.anteriores ?? 0) + 1; continue; }
+    if (r.creados + r.duplicados >= TOPE_FILAS_POR_PASADA || deps.sinTiempo?.()) { r.omitidas++; r.acotada = true; continue; }
 
     const aviso = await armarAviso(tenantId, fila, config, ev.motivo, deps, ahora);
     const res = await deps.repo.insertarAviso(tenantId, aviso);
@@ -295,11 +344,12 @@ export async function generarAvisos(tenantId: string, ahora: Date, deps: DepsGen
     else if (aviso.estado === 'sin_destinatario') r.sinDestinatario++;
     else r.pendientesConfirmacion++;
   }
+  r.recuperados = await recuperarSinDestinatario(tenantId, todas.filter((f) => existentes.has(f.id)), config.horasAntesCita, ahora, deps);
   // Una pasada sin novedad (lo normal, cada 5 min) no escribe nada; con novedad, solo números.
-  if (r.creados > 0 || r.duplicados > 0 || r.omitidas > 0 || r.acotada) {
+  if (r.creados > 0 || r.recuperados > 0 || r.duplicados > 0 || r.omitidas > 0 || r.acotada) {
     logger.info('vigia.aviso.generado', {
       tenant: tenantId, creados: r.creados, pendientesConfirmacion: r.pendientesConfirmacion, aprobados: r.aprobados,
-      sinDestinatario: r.sinDestinatario, duplicados: r.duplicados, omitidas: r.omitidas, acotada: r.acotada,
+      sinDestinatario: r.sinDestinatario, recuperados: r.recuperados, duplicados: r.duplicados, omitidas: r.omitidas, acotada: r.acotada,
     });
   }
   return r;

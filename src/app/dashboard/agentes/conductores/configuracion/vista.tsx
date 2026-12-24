@@ -1,5 +1,6 @@
 import type { ConfigConductor } from '@/lib/likida/conductor/config';
 import type { ContactoTrafico } from '@/lib/likida/conductor/escalamiento';
+import type { RequisitosFase2 } from '@/lib/likida/conductor/fase2_requisitos';
 import type { ResultadoPreflight } from '@/lib/likida/conductor/preflight_piloto';
 import { PanelPreflight } from './preflight';
 import { FormaImportarRutas } from './forma_rutas';
@@ -13,7 +14,7 @@ import {
 } from '@/app/dashboard/agentes/piezas';
 import { type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 
-export function VistaConfigConductor({ pestanas, sufijo, config, valores, contactos, patios, puedeEditar, accionGuardar, voluntarios, accionAlta, accionBaja, preflight, puedeForzarPreflight, accionImportarRutas, rutasPendientes, totalRutas = 0, diasRevisionRutas = 90, accionRutaRevisada, documentosCliente, clientes, accionAltaDocumento, accionBajaDocumento, plegados, tr = TR_ES }: {
+export function VistaConfigConductor({ pestanas, sufijo, config, valores, contactos, patios, puedeEditar, accionGuardar, voluntarios, accionAlta, accionBaja, preflight, puedeForzarPreflight, accionImportarRutas, rutasPendientes, totalRutas = 0, diasRevisionRutas = 90, accionRutaRevisada, documentosCliente, clientes, accionAltaDocumento, accionBajaDocumento, plegados, requisitosFase2, compuertaFija, tr = TR_ES }: {
   /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
   pestanas?: React.ReactNode;
   sufijo: string;
@@ -45,6 +46,10 @@ export function VistaConfigConductor({ pestanas, sufijo, config, valores, contac
   clientes?: Array<{ id: string; nombre: string }>;
   accionAltaDocumento?: AccionSitio;
   accionBajaDocumento?: AccionSitio;
+  /** Lo que hoy le falta a cada función opcional (`requisitosFase2`). */
+  requisitosFase2?: RequisitosFase2;
+  /** El perfil de la flota obliga la compuerta de movimiento. */
+  compuertaFija?: boolean;
   /** Indicadores, resultados, estrategia, actividad y notificaciones, ya renderizados y plegados: se consultan de vez en cuando. */
   plegados?: React.ReactNode; tr?: TrAgentes;
 }) {
@@ -55,7 +60,8 @@ export function VistaConfigConductor({ pestanas, sufijo, config, valores, contac
       <LineaEstado>{tx('rest.lo_que_guardes_aplica_desde_la')}</LineaEstado>
       {preflight !== undefined && <PanelPreflight tr={tr} preflight={preflight} sufijo={sufijo} />}
       {legible ? (
-        <FormaConfigConductor accion={accionGuardar} config={config} valores={valores} contactos={contactos} patios={patios} puedeEditar={puedeEditar} puedeForzarPreflight={puedeForzarPreflight} />
+        <FormaConfigConductor accion={accionGuardar} config={config} valores={valores} contactos={contactos} patios={patios} puedeEditar={puedeEditar} puedeForzarPreflight={puedeForzarPreflight}
+          clientes={clientes} requisitosFase2={requisitosFase2} compuertaFija={compuertaFija} />
       ) : (
         <EstadoError compacto>{tx('rest.no_se_pudo_leer_la_configuracion_4')}</EstadoError>
       )}

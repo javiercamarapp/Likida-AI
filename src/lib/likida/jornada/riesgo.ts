@@ -8,7 +8,7 @@ import {
   LEYENDA_SIN_DICTAMEN,
   type TipoJornadaLFT,
 } from './topes';
-import { componerJornada, sinRegistroDeclarado, type JornadaCompuesta } from './modelo';
+import { componerJornada, ROTULO_PROCEDENCIA, sinRegistroDeclarado, type JornadaCompuesta } from './modelo';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LAS ALERTAS DE RIESGO — y las tres cosas que este motor NUNCA dice.
@@ -126,7 +126,7 @@ export function evaluarRiesgoDia(
       esExceso: false,
       dice:
         'El inicio y el fin de este día vienen de fuentes distintas ' +
-        `(${jornada.inicio.procedencia} y ${jornada.fin.procedencia}). ` +
+        `(inicio: ${ROTULO_PROCEDENCIA[jornada.inicio.procedencia].replace(/^[CD]/, (c) => c.toLowerCase())}; fin: ${ROTULO_PROCEDENCIA[jornada.fin.procedencia].replace(/^[CD]/, (c) => c.toLowerCase())}). ` +
         'La diferencia entre los dos no es una sola medición.',
       fundamento: null,
     });

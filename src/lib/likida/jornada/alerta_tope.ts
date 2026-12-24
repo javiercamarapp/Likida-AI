@@ -383,7 +383,8 @@ export async function correrAlertasTope(p: PuertosAlerta, opts: { ahora?: Date; 
       const op = await p.datosDelOperador(f.tenantId, f.operadorId);
       const datos: DatosAviso = {
         nombreOperador: op?.nombre ?? '', nivel, minutos: curso.minutos, topeMin, cotaInferior: curso.cotaInferior,
-        fuente: curso.fuente, descansoSinCierre: curso.descansoSinCierre, liga: `${p.appUrl()}/dashboard/operadores`,
+        fuente: curso.fuente, descansoSinCierre: curso.descansoSinCierre, // A la jornada concreta en la ficha del operador (la pantalla general de Jornada se retiró).
+        liga: `${p.appUrl()}/dashboard/operadores/${f.operadorId}?abrir=${f.jornadaId}#jornada`,
       };
 
       // ── ENCARGADO ──

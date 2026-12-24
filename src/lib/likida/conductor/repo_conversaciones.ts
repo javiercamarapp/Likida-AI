@@ -1,16 +1,22 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '../presupuesto';
 import { exigir, traerPorIds } from '../pg';
-import { cargarContactosTrafico } from './repo';
+import { variantesTelefono } from '../telefono_variantes';
+import { logger } from '@/lib/logger';
+import { cargarContactosTrafico, COLUMNAS_VIAJE_CTX, filaAViajeCtx, type ViajeContexto } from './repo';
+import { contieneDatoDeSeguridad } from './guardia_seguridad';
 import { telefonoAlcanzable } from './preflight_piloto';
 import { TIPOS_HITO, type TipoHito } from './tipos';
-import type { AvisoHilo, ContactoAtencion, EscalacionHilo, EventoHilo, HitoEstadoConv, HitoHilo, ValidacionHilo, ViajeConv } from './conversaciones';
-import { contactosDeAtencion } from './conversaciones';
+import type { AvisoHilo, ContactoAtencion, EntranteHilo, EscalacionHilo, EventoHilo, HitoEstadoConv, HitoHilo, MensajeOficinaHilo, MotivoFalloOficina, ValidacionHilo, ViajeConv } from './conversaciones';
+import { claseDeEntrante, contactosDeAtencion } from './conversaciones';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// LECTORES DE «CONVERSACIONES». Solo LEEN, siempre de UN tenant, y LANZAN si la base no contesta (una base caída no es «no hay
-// conversaciones»). Sin tablas nuevas: viaje, viaje_hito, viaje_hito_aviso, viaje_hito_validacion, viaje_hito_evento,
-// orquestador_escalacion y conductor_contacto_trafico.
+// DATOS DE «CONVERSACIONES». Siempre de UN tenant, y los lectores del hilo LANZAN si la base no contesta (una base caída no es «no hay
+// conversaciones»): viaje, viaje_hito, viaje_hito_aviso, viaje_hito_validacion, viaje_hito_evento, orquestador_escalacion y
+// conductor_contacto_trafico.
+//
+// Lo de la 1044 (mensajes de la oficina y su interruptor) y los entrantes de la bandeja durable (0119) son un añadido: si fallan o la
+// tabla aún no existe, el hilo de siempre se sigue viendo y la pantalla dice qué parte no se pudo leer.
 // ═══════════════════════════════════════════════════════════════════════════
 
 type Fila = Record<string, unknown>;
@@ -35,6 +41,12 @@ function sinTelefonoDe(rel: unknown): boolean | null {
   if (!r || typeof r !== 'object' || !('telefono' in r)) return null;
   const tel = (r as { telefono?: unknown }).telefono;
   return typeof tel !== 'string' || !telefonoAlcanzable(tel);
+}
+
+function telefonoDe(rel: unknown): string | null {
+  const r = Array.isArray(rel) ? rel[0] : rel;
+  const tel = r && typeof r === 'object' ? (r as { telefono?: unknown }).telefono : null;
+  return typeof tel === 'string' && telefonoAlcanzable(tel) ? tel : null;
 }
 
 export function filaAViajeConv(f: Fila): ViajeConv {
@@ -85,6 +97,10 @@ export interface DatosConversacion {
   eventos: EventoHilo[];
   escalaciones: EscalacionHilo[];
   atencion: ContactoAtencion[];
+  /** Lo que la oficina le escribió (1044). `null` = no se pudo leer. */
+  oficina: MensajeOficinaHilo[] | null;
+  /** Lo que el operador mandó por WhatsApp y sigue en la bandeja durable (30 días). `null` = no se pudo leer. */
+  entrantes: EntranteHilo[] | null;
 }
 
 /** El hilo de UN viaje de la flota; `null` si el viaje no es de esta flota (o no existe). */
@@ -95,6 +111,9 @@ export async function leerConversacion(tenantId: string, viajeId: string): Promi
   const fv = ((exigir(rv as never, 'conversaciones.viaje') ?? []) as unknown as Fila[])[0];
   if (!fv) return null;
   const viaje = filaAViajeConv(fv);
+  const telefono = telefonoDe(fv.operador);
+  const pOficina = leerMensajesOficina(tenantId, viajeId);
+  const pEntrantes = telefono ? leerEntrantesDelOperador(tenantId, telefono, viaje.avisadoEn) : Promise.resolve([]);
   const [rh, ra, rval, rev, resc, contactos] = await Promise.all([
     acotada(supabaseAdmin().from('viaje_hito')
       .select('id, tipo, estado, fuente, mensaje_en, recibido_en, texto_chofer, lat, lng, evidencia_ruta, contacto_nombre, sin_contacto, validado_en, validado_por, omitido_motivo, escalado_en, escalacion_nivel, escalacion_atendida_en')
@@ -137,5 +156,139 @@ export async function leerConversacion(tenantId: string, viajeId: string): Promi
     resumen: String(x.resumen), en: String(x.creada_en), atendidaEn: s(x.atendida_en), nota: s(x.nota_atencion),
   }));
   const atencion = contactosDeAtencion(contactos.map((c) => ({ nombre: c.nombre, nivel: c.nivel, terminalId: c.terminalId, ult4: c.telefono.slice(-4) })), viaje.terminalId);
-  return { viaje, hitos, avisos, validaciones, eventos, escalaciones, atencion };
+  const [oficina, entrantes] = await Promise.all([pOficina, pEntrantes]);
+  return { viaje, hitos, avisos, validaciones, eventos, escalaciones, atencion, oficina, entrantes };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RESPONDER AL OPERADOR (1044)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Tabla o función que aún no existe (la 1044 sin aplicar): se trata como «apagado», nunca como error de pantalla. */
+const SIN_1044 = new Set(['42P01', 'PGRST205', '42883', 'PGRST202']);
+const falta1044 = (e: unknown): boolean => SIN_1044.has((e as { code?: string } | null)?.code ?? '');
+
+const MOTIVOS_FALLO: readonly string[] = ['ventana', 'vencido', 'plan', 'linea', 'telefono', 'whatsapp'];
+const TOPE_MENSAJES_HILO = 200;
+const TOPE_ENTRANTES = 100;
+/** Sin fecha de aviso no se sabe desde cuándo se habla de ESTE viaje: solo lo del último día. */
+const HORAS_ENTRANTES_SIN_AVISO = 24;
+
+/** Los mensajes de la oficina en un viaje, con el nombre ACTUAL de quien escribió (no se congela: respeta un borrado ARCO). `null` = no se pudo leer. */
+export async function leerMensajesOficina(tenantId: string, viajeId: string): Promise<MensajeOficinaHilo[] | null> {
+  try {
+    const { data, error } = await acotada(supabaseAdmin().from('conductor_mensaje_oficina')
+      .select('id, texto, estado, motivo, creado_en, vence_en, autor:autor_id(nombre, email)')
+      .eq('tenant_id', tenantId).eq('viaje_id', viajeId).order('creado_en', { ascending: false }).order('id').limit(TOPE_MENSAJES_HILO), 'conversaciones.oficina');
+    if (error) {
+      if (falta1044(error)) return [];
+      throw new Error(error.message);
+    }
+    return ((data ?? []) as unknown as Fila[]).map((f) => {
+      const rel = (Array.isArray(f.autor) ? f.autor[0] : f.autor) as { nombre?: unknown; email?: unknown } | null | undefined;
+      const estado = f.estado === 'enviado' || f.estado === 'entregado' || f.estado === 'fallo' ? f.estado : 'en_cola';
+      return {
+        id: String(f.id), texto: String(f.texto), autor: s(rel?.nombre) ?? s(rel?.email), estado,
+        motivo: MOTIVOS_FALLO.includes(String(f.motivo)) ? (f.motivo as MotivoFalloOficina) : null, en: String(f.creado_en), venceEn: String(f.vence_en),
+      };
+    });
+  } catch (e) {
+    logger.warn('conversaciones.oficina_ilegible', { tenantId, err: e instanceof Error ? e.message : String(e) });
+    return null;
+  }
+}
+
+/**
+ * Lo que el operador mandó por WhatsApp desde que se le avisó del viaje, de la bandeja durable. Esa tabla no tiene `tenant_id`: un
+ * mensaje cuenta solo si entró por la línea de ESTA flota, o por la de plataforma cuando ninguna otra flota tiene ese teléfono.
+ * Un dato de seguridad (clave de amago) nunca se enseña: se dice que llegó y se omite. `null` = no se pudo leer.
+ */
+export async function leerEntrantesDelOperador(tenantId: string, telefono: string, avisadoEn: string | null, ahora: Date = new Date()): Promise<EntranteHilo[] | null> {
+  try {
+    const variantes = variantesTelefono(telefono);
+    const desde = avisadoEn ?? new Date(ahora.getTime() - HORAS_ENTRANTES_SIN_AVISO * 3_600_000).toISOString();
+    const [otras, eventos] = await Promise.all([
+      // orden-no-importa: solo comprueba si existe alguna fila de otra flota
+      acotada(supabaseAdmin().from('operador').select('id').neq('tenant_id', tenantId).in('telefono', variantes).limit(1), 'conversaciones.telefono_ajeno'),
+      acotada(supabaseAdmin().from('wa_evento_pendiente')
+        .select('id, recibido_en, tipo:evento->>type, texto:evento->>text, flota:evento->>tenantId, hora:evento->timestampMs')
+        .in('evento->>from', variantes).gte('recibido_en', desde).order('recibido_en', { ascending: false }).order('id').limit(TOPE_ENTRANTES), 'conversaciones.entrantes'),
+    ]);
+    const compartido = ((exigir(otras as never, 'conversaciones.telefono_ajeno') ?? []) as unknown[]).length > 0;
+    const filas = (exigir(eventos as never, 'conversaciones.entrantes') ?? []) as unknown as Fila[];
+    return filas
+      .filter((f) => (s(f.flota) === null ? !compartido : f.flota === tenantId))
+      .map((f) => {
+        const texto = s(f.texto);
+        const reservado = contieneDatoDeSeguridad(texto);
+        const hora = num(f.hora);
+        const clase = claseDeEntrante(String(f.tipo), texto);
+        return { id: String(f.id), clase, texto: reservado || clase === 'boton' ? null : texto, reservado, en: hora !== null && hora > 0 ? new Date(hora).toISOString() : String(f.recibido_en) };
+      });
+  } catch (e) {
+    logger.warn('conversaciones.entrantes_ilegibles', { tenantId, err: e instanceof Error ? e.message : String(e) });
+    return null;
+  }
+}
+
+/** ¿Esta flota encendió las respuestas de la oficina? `no_disponible` = la 1044 no está aplicada. Lanza si la base no contesta. */
+export async function leerInterruptorOficina(tenantId: string): Promise<'encendido' | 'apagado' | 'no_disponible'> {
+  const { data, error } = await acotada(supabaseAdmin().from('conductor_oficina_config').select('responde').eq('tenant_id', tenantId).maybeSingle(), 'conversaciones.interruptor');
+  if (error) {
+    if (falta1044(error)) return 'no_disponible';
+    throw new Error(`conversaciones.interruptor: ${error.message}`);
+  }
+  return (data as { responde?: unknown } | null)?.responde === true ? 'encendido' : 'apagado';
+}
+
+export async function guardarInterruptorOficina(tenantId: string, responde: boolean, usuarioId: string): Promise<void> {
+  const { error } = await acotada(supabaseAdmin().from('conductor_oficina_config')
+    .upsert({ tenant_id: tenantId, responde, actualizado_por: usuarioId, actualizado_en: new Date().toISOString() }, { onConflict: 'tenant_id' }), 'conversaciones.interruptor_guardar');
+  if (error) throw new Error(`conversaciones.interruptor_guardar: ${error.message}`);
+}
+
+export interface ViajeParaResponder { viaje: ViajeContexto; vivo: boolean; operadorActivo: boolean; operadorConOposicion: boolean }
+
+/** El viaje y su operador tal como están AHORA en la base (nunca lo que dice el formulario); `null` si no es de esta flota. Lanza si no se puede leer. */
+export async function leerViajeParaResponder(tenantId: string, viajeId: string): Promise<ViajeParaResponder | null> {
+  if (!UUID.test(viajeId)) return null;
+  const r = await acotada(supabaseAdmin().from('viaje').select(COLUMNAS_VIAJE_CTX).eq('tenant_id', tenantId).eq('id', viajeId).maybeSingle(), 'conversaciones.viaje_responder');
+  const f = exigir(r as never, 'conversaciones.viaje_responder') as Fila | null;
+  if (!f) return null;
+  const op = (Array.isArray(f.operador) ? f.operador[0] : f.operador) as { activo?: unknown; oposicion_automatizada?: unknown } | null;
+  return { viaje: filaAViajeCtx(f), vivo: VIVOS.includes(String(f.estatus)), operadorActivo: op?.activo === true, operadorConOposicion: Boolean(op?.oposicion_automatizada) };
+}
+
+export const RESULTADOS_ENCOLAR = ['encolado', 'repetido', 'llave_usada', 'apagado', 'viaje_no_disponible', 'operador_no_disponible', 'limite'] as const;
+export type ResultadoEncolar = (typeof RESULTADOS_ENCOLAR)[number];
+
+/** Guarda el mensaje y su salida de WhatsApp en UNA transacción. Lanza si la base no lo confirmó. */
+export async function encolarMensajeOficina(e: { tenantId: string; viajeId: string; autorId: string; texto: string; llave: string; payload: Record<string, unknown>; venceEn: Date }): Promise<ResultadoEncolar> {
+  const { data, error } = await acotada(supabaseAdmin().rpc('encolar_mensaje_oficina', {
+    p_tenant: e.tenantId, p_viaje: e.viajeId, p_autor: e.autorId, p_texto: e.texto, p_llave: e.llave, p_payload: e.payload, p_vence_en: e.venceEn.toISOString(),
+  }), 'conversaciones.encolar');
+  if (error) throw new Error(`conversaciones.encolar: ${error.message}`);
+  const r = (data as { resultado?: unknown } | null)?.resultado;
+  const conocido = RESULTADOS_ENCOLAR.find((x) => x === r);
+  if (!conocido) throw new Error('conversaciones.encolar: respuesta inválida');
+  return conocido;
+}
+
+/** Tras un mensaje de la oficina, cuánto espera el agente antes de volver a escribirle por su cuenta al mismo operador. */
+export const MINUTOS_PERSONA_ATENDIENDO = 30;
+
+/**
+ * ¿Una persona le escribió hace poco al operador con ESTE teléfono? Mientras tanto el agente no le manda solicitudes ni
+ * recordatorios de hitos (lo demás no se toca). Sin la 1044 es `false`: el agente sigue como hoy. Lanza si no se puede leer (quien llama NO envía).
+ */
+export async function hayPersonaAtendiendo(tenantId: string, telefono: string, ahora: Date = new Date()): Promise<boolean> {
+  const desde = new Date(ahora.getTime() - MINUTOS_PERSONA_ATENDIENDO * 60_000).toISOString();
+  // orden-no-importa: solo comprueba si existe alguna fila
+  const { data, error } = await acotada(supabaseAdmin().from('conductor_mensaje_oficina').select('id, operador:operador_id!inner(telefono)')
+    .eq('tenant_id', tenantId).neq('estado', 'fallo').gte('creado_en', desde).in('operador.telefono', variantesTelefono(telefono)).limit(1), 'conversaciones.persona_atendiendo');
+  if (error) {
+    if (falta1044(error)) return false;
+    throw new Error(`conversaciones.persona_atendiendo: ${error.message}`);
+  }
+  return (data ?? []).length > 0;
 }

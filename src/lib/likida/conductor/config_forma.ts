@@ -1,4 +1,4 @@
-import type { ConfigConductor } from './config';
+import { CONFIG_CONDUCTOR_DEFAULT, type ConfigConductor } from './config';
 import { TZ_MX } from '@/lib/formato';
 import type { ContactoTrafico } from './escalamiento';
 
@@ -31,6 +31,17 @@ export const NUMEROS_UMBRALES: ReadonlyArray<keyof ConfigConductor> = ['gpsObsol
 /** Alertas de estadía: vacío = apagada (null), no 0. */
 export const NUMEROS_OPCIONALES: ReadonlyArray<keyof ConfigConductor> = ['estadiaAlertaCargaMin', 'estadiaAlertaDescargaMin'];
 
+/** Las funciones opcionales que se encienden por flota, en el orden en que se pintan. */
+export const FUNCIONES_FASE2 = [
+  'asignacionBotonesActiva', 'gastosEtcActiva', 'exigirSelloInicio', 'compuertaMovimientoActiva', 'deteccionParadaActiva',
+  'reporteLlegadaActivo', 'patioEntregaActivo', 'estadiaDescargaInteractiva', 'resultadoDescargaActivo', 'pedirDocumentosCierreActivo', 'constanciaReportesActiva',
+] as const satisfies ReadonlyArray<keyof ConfigConductor>;
+export type FuncionFase2 = typeof FUNCIONES_FASE2[number];
+/** Las funciones opcionales (0927 y 0870). Solo viajan si el formulario trae su sección (marca `f_fase2`): sin ella se conservan las vigentes. */
+export const CASILLAS_FASE2: ReadonlyArray<keyof ConfigConductor> = [...FUNCIONES_FASE2, 'sinGpsPermite'];
+/** Cuántas filas en blanco se ofrecen para el tiempo de descarga por cliente. */
+export const FILAS_NUEVAS_DESCARGA = 2;
+
 export const NOMBRES_DIA = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'] as const;
 
 /** Los dos perfiles de seguimiento, con las palabras con que se le presentan al dueño de la flota. */
@@ -49,6 +60,7 @@ export function avisoZona(zona: string, esperada: string = TZ_MX): string | null
 }
 
 type Origen = { get(k: string): unknown };
+const marcada = (fd: Origen, k: string): boolean => fd.get(k) !== null && fd.get(k) !== undefined && fd.get(k) !== 'no';
 const texto = (fd: Origen, k: string): string => (typeof fd.get(k) === 'string' ? (fd.get(k) as string).trim() : '');
 
 /** «0, 15, 30, 45» → [0, 15, 30, 45]. Un valor que no es número entero no se descarta: se avisa. */
@@ -76,10 +88,25 @@ export function leerFilasContacto(fd: Origen): FilaContactoForma[] {
   return filas;
 }
 
+/** El tiempo de descarga por cliente: vaciar los minutos de una fila es QUITARLA. Una fila sin cliente o un cliente repetido se dice. */
+export function leerDescargaPorCliente(fd: Origen): { ok: Record<string, string> } | { error: string } {
+  const n = Math.min(Math.max(Number(texto(fd, 'e_filas')) || 0, 0), 1000);
+  const ok: Record<string, string> = {};
+  for (let i = 0; i < n; i++) {
+    const cliente = texto(fd, `e_cliente_${i}`).toLowerCase();
+    const minutos = texto(fd, `e_min_${i}`);
+    if (minutos === '') continue;
+    if (cliente === '') return { error: 'Elige el cliente al que le corresponde ese tiempo de descarga, o deja vacíos los minutos.' };
+    if (cliente in ok) return { error: 'Hay un cliente repetido en el tiempo de descarga por cliente: deja una sola fila.' };
+    ok[cliente] = minutos;
+  }
+  return { ok };
+}
+
 /** El cuerpo con la forma de `PUT /v1/conductor/config`, o el error de lectura en palabras. */
 export function cuerpoDesdeFormulario(fd: Origen): { ok: Record<string, unknown> } | { error: string } {
   const cuerpo: Record<string, unknown> = {};
-  for (const k of CASILLAS) cuerpo[k] = fd.get(`f_${k}`) !== null && fd.get(`f_${k}`) !== undefined && fd.get(`f_${k}`) !== 'no';
+  for (const k of CASILLAS) cuerpo[k] = marcada(fd, `f_${k}`);
   for (const k of NUMEROS) cuerpo[k] = texto(fd, `f_${k}`);
   for (const k of NUMEROS_OPCIONALES) {
     const t = texto(fd, `f_${k}`);
@@ -89,8 +116,18 @@ export function cuerpoDesdeFormulario(fd: Origen): { ok: Record<string, unknown>
   const perfil = texto(fd, 'f_perfilSeguimiento');
   if (perfil !== '') {
     cuerpo.perfilSeguimiento = perfil;
-    for (const k of CASILLAS_PERFIL) cuerpo[k] = fd.get(`f_${k}`) !== null && fd.get(`f_${k}`) !== undefined && fd.get(`f_${k}`) !== 'no';
+    for (const k of CASILLAS_PERFIL) cuerpo[k] = marcada(fd, `f_${k}`);
     for (const k of NUMEROS_UMBRALES) cuerpo[k] = texto(fd, `f_${k}`);
+  }
+  if (texto(fd, 'f_fase2') !== '') {
+    for (const k of CASILLAS_FASE2) cuerpo[k] = marcada(fd, `f_${k}`);
+    cuerpo.patioQueManda = texto(fd, 'f_patioQueManda');
+    cuerpo.estadiaDescargaSinRespuestaMin = texto(fd, 'f_estadiaDescargaSinRespuestaMin');
+    cuerpo.detencionEscalaSinRespuestaMin = texto(fd, 'f_detencionEscalaSinRespuestaMin') || null;
+    cuerpo.cohortePiloto = texto(fd, 'f_cohortePiloto') || null;
+    const porCliente = leerDescargaPorCliente(fd);
+    if ('error' in porCliente) return { error: porCliente.error };
+    cuerpo.estadiaDescargaMinPorCliente = porCliente.ok;
   }
   const esc = leerEscalera(texto(fd, 'f_solicitudesMin'));
   if ('error' in esc) return { error: esc.error };
@@ -109,6 +146,10 @@ export function valoresDeForma(c: ConfigConductor): Record<string, string> {
   for (const k of NUMEROS_OPCIONALES) v[k] = c[k] === null ? '' : String(c[k]);
   v.perfilSeguimiento = c.perfilSeguimiento;
   for (const k of NUMEROS_UMBRALES) v[k] = String(c[k] as number);
+  v.patioQueManda = c.patioQueManda ?? 'entregar_en';
+  v.estadiaDescargaSinRespuestaMin = String(c.estadiaDescargaSinRespuestaMin ?? CONFIG_CONDUCTOR_DEFAULT.estadiaDescargaSinRespuestaMin);
+  v.detencionEscalaSinRespuestaMin = c.detencionEscalaSinRespuestaMin === undefined ? '' : String(c.detencionEscalaSinRespuestaMin);
+  v.cohortePiloto = c.cohortePiloto ?? '';
   return v;
 }
 

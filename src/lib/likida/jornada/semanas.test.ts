@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { componerJornada, type Asiento, type TipoAsiento } from './modelo';
-import { evaluarSemanas, lunesDe, type EntradaDiaSemana } from './semanas';
+import { evaluarSemanas, lunesDe, ventanaDeSemanas, type EntradaDiaSemana } from './semanas';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TABLEROS AL DÍA (28-ago-2026) — el eje semanal LFT gana su primer llamador.
@@ -148,5 +148,21 @@ describe('evaluarSemanas — solo semanas enteras, y los huecos no son cero', ()
     ];
     const semanas = evaluarSemanas(entradas, null, LUNES, '2026-08-23');
     expect(semanas.map((s) => s.operadorId)).toEqual(['o-1', 'o-2']);
+  });
+});
+
+describe('ventanaDeSemanas — la ventana de la ficha del operador', () => {
+  const HOY = '2026-12-24'; // jueves
+
+  it('sin pedido: tres semanas que empiezan en lunes y llegan a hoy', () => {
+    expect(ventanaDeSemanas(undefined, HOY)).toEqual({ desde: '2026-12-07', hasta: HOY, anterior: '2026-12-06', siguiente: null });
+  });
+  it('anterior y siguiente son contiguas: ningún día se salta ni se repite', () => {
+    const previa = ventanaDeSemanas('2026-12-06', HOY);
+    expect(previa).toEqual({ desde: '2026-11-16', hasta: '2026-12-06', anterior: '2026-11-15', siguiente: HOY });
+    expect(ventanaDeSemanas(previa.anterior, HOY)).toMatchObject({ desde: '2026-10-26', siguiente: '2026-12-06' });
+  });
+  it('una fecha futura, imposible o ajena cae a hoy', () => {
+    for (const p of ['2027-01-01', '2026-02-30', 'ayer', '']) expect(ventanaDeSemanas(p, HOY).hasta, p).toBe(HOY);
   });
 });

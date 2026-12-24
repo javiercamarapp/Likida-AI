@@ -74,6 +74,16 @@ describe('proxy · gate de /dashboard sin sesión', () => {
     expect(res.headers.get('Cache-Control')).toContain('no-store');
   });
 
+  it('el portal del proveedor es público (sin login de Supabase), con CSP y sin caché', async () => {
+    usuario = null;
+    for (const ruta of ['/proveedor', '/proveedor/invitacion/prv_x']) {
+      const res = await pedir(ruta);
+      expect(res.headers.get('location')).toBeNull();
+      expect(res.headers.get('Cache-Control')).toContain('no-store');
+      expect(res.headers.get('Content-Security-Policy')).toBeTruthy();
+    }
+  });
+
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

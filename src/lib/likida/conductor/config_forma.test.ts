@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CONFIG_CONDUCTOR_DEFAULT } from './config';
-import { avisoZona, cuerpoDesdeFormulario, leerEscalera, leerFilasContacto, llavesCambiadas, mismosContactos, valoresDeForma } from './config_forma';
+import { CASILLAS_FASE2, avisoZona, cuerpoDesdeFormulario, leerEscalera, leerFilasContacto, llavesCambiadas, mismosContactos, valoresDeForma } from './config_forma';
 import { validarCambioConfig } from './lectura';
 
 /** Un FormData de verdad (lo que llega a la acción de servidor) con los valores por omisión de la pantalla. */
@@ -167,5 +167,56 @@ describe('perfil, umbrales y zona en la pantalla (T-A5-10)', () => {
   it('avisoZona: nada si es la esperada; texto llano si es otra', () => {
     expect(avisoZona('America/Mexico_City')).toBeNull();
     expect(avisoZona('America/Matamoros')).toContain('America/Matamoros');
+  });
+});
+
+describe('las funciones opcionales (sección `f_fase2`)', () => {
+  const A = '11111111-1111-4111-8111-111111111111';
+  const B = '22222222-2222-4222-8222-222222222222';
+  const validar = (fd: FormData, actual = { ...CONFIG_CONDUCTOR_DEFAULT }) => {
+    const c = cuerpoDesdeFormulario(fd);
+    if (!('ok' in c)) throw new Error(c.error);
+    return validarCambioConfig(c.ok, actual);
+  };
+
+  it('sin la marca, un formulario viejo NO apaga lo que ya estaba encendido', () => {
+    const v = validar(formulario(), { ...CONFIG_CONDUCTOR_DEFAULT, gastosEtcActiva: true, cohortePiloto: 'voluntarios_abiertos', estadiaDescargaMinPorCliente: { [A]: 240 } });
+    expect(v).toMatchObject({ ok: { config: { gastosEtcActiva: true, cohortePiloto: 'voluntarios_abiertos', estadiaDescargaMinPorCliente: { [A]: 240 } } } });
+  });
+
+  it('con la marca y nada tocado reproduce la config por omisión: abrir y guardar no enciende nada', () => {
+    const v = validar(formulario({ f_fase2: 'si' }));
+    if (!('ok' in v)) throw new Error(v.error);
+    expect(llavesCambiadas({ ...CONFIG_CONDUCTOR_DEFAULT }, v.ok.config)).toEqual([]);
+  });
+
+  it('cada casilla enciende SU llave y ninguna otra', () => {
+    for (const k of CASILLAS_FASE2) {
+      const v = validar(formulario({ f_fase2: 'si', [`f_${k}`]: 'si' }));
+      if (!('ok' in v)) throw new Error(v.error);
+      expect(llavesCambiadas({ ...CONFIG_CONDUCTOR_DEFAULT }, v.ok.config), k).toEqual([k]);
+    }
+  });
+
+  it('desmarcar apaga, y vaciar la cohorte y el aviso por falta de respuesta los deja sin definir', () => {
+    const v = validar(formulario({ f_fase2: 'si', f_cohortePiloto: '', f_detencionEscalaSinRespuestaMin: '' }),
+      { ...CONFIG_CONDUCTOR_DEFAULT, deteccionParadaActiva: true, detencionEscalaSinRespuestaMin: 30, cohortePiloto: 'voluntarios_abiertos' });
+    if (!('ok' in v)) throw new Error(v.error);
+    expect(v.ok.config.deteccionParadaActiva).toBe(false);
+    expect(v.ok.config.detencionEscalaSinRespuestaMin).toBeUndefined();
+    expect(v.ok.config.cohortePiloto).toBeUndefined();
+  });
+
+  it('minutos por cliente: se guardan, vaciarlos los quita, y lo incompleto, repetido o fuera de rango se dice', () => {
+    const filas = (f: Array<[string, string]>) => formulario({ f_fase2: 'si', e_filas: String(f.length), ...Object.fromEntries(f.flatMap(([c, m], i) => [[`e_cliente_${i}`, c], [`e_min_${i}`, m]])) });
+    expect(validar(filas([[A, '240'], [B, '']]))).toMatchObject({ ok: { config: { estadiaDescargaMinPorCliente: { [A]: 240 } } } });
+    expect(cuerpoDesdeFormulario(filas([['', '240']]))).toMatchObject({ error: expect.stringContaining('Elige el cliente') });
+    expect(cuerpoDesdeFormulario(filas([[A, '240'], [A, '120']]))).toMatchObject({ error: expect.stringContaining('repetido') });
+    expect(validar(filas([[A, '5']]))).toMatchObject({ error: expect.stringContaining('15 a 4,320') });
+  });
+
+  it('un formulario forjado no puede habilitar al agente: `agenteChoferHabilitado` no viaja', () => {
+    const c = cuerpoDesdeFormulario(formulario({ f_fase2: 'si', f_agenteChoferHabilitado: 'si' }));
+    expect('ok' in c && 'agenteChoferHabilitado' in c.ok).toBe(false);
   });
 });

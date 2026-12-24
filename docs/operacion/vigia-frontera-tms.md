@@ -44,6 +44,11 @@ stand-by; no se borra.** La orquestadora aplica la nota correspondiente en la fi
   promete nada.
 - No se promete fecha de sistemas. No se envía ningún correo al cliente final con el Vigía en «Próximamente».
 
+### Cómo se respeta hoy (24-dic-2026)
+
+El respaldo (b) ya está conectado, apagado en todas las flotas. Como la marca por servicio no existe, el envío sin revisión solo se enciende si la dueña de la
+flota declara que su sistema no manda ya esos datos al cliente (queda en la bitácora). Con el solo armado, cada aviso lo decide una persona.
+
 ## Preguntas para sistemas (máximo 5, cada una con fecha)
 
 Las fechas son el día en que pedimos la respuesta, no un compromiso de sistemas.

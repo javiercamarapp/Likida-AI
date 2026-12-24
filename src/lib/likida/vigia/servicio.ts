@@ -36,6 +36,7 @@ import { enviarAlCliente, MAX_TEXTO_AL_CLIENTE } from './enviar';
 import { nombreDeAdjunto } from './adjuntos';
 import { textoDerivado, avisarAprobacion, avisarEscalamiento, interpretarBoton, textoSinDatoUnidad, type DecisionBoton } from './avisos';
 import { generarAvisos } from './aviso/generar';
+import { procesarCambios } from './aviso/cambios';
 import { entregarAviso } from './aviso/entrega';
 import { contarPendientesViejos, TOPE_PENDIENTES_LEIDOS } from './aviso/cola';
 import { clasificar } from './clasificador';
@@ -1078,6 +1079,8 @@ export const MINUTOS_APROBADO_ATORADO = 5;
  */
 export async function barridoVigia(deps: DepsVigia, opciones: {
   limite?: number; vencePorReloj?: number; mantenimiento?: boolean;
+  /** Reloj propio de la pasada de avisos (una entrega cuesta más que un escalamiento). Sin él, usa `vencePorReloj`. */
+  vencenAvisos?: number;
   /** Flotas con perfil (A4 en «Próximamente», fase 1): NINGUNA pasada del barrido las mira, les manda ni les cierra nada. */
   saltar?: ReadonlySet<string>;
 } = {}): Promise<ResultadoBarrido> {
@@ -1150,8 +1153,8 @@ export async function barridoVigia(deps: DepsVigia, opciones: {
     return 0;
   });
   // T-A4-21: la pasada de avisos va AL FINAL (después del escalamiento, que es lo que corre contra el reloj de un cliente) y
-  // respeta el mismo reloj. Aislada: un error aquí no tumba nada de lo anterior.
-  await pasadaAvisos(deps, ahora, r, opciones.vencePorReloj, saltar);
+  // respeta su propio reloj (`vencenAvisos`). Aislada: un error aquí no tumba nada de lo anterior.
+  await pasadaAvisos(deps, ahora, r, opciones.vencenAvisos ?? opciones.vencePorReloj, saltar);
   return r;
 }
 
@@ -1164,6 +1167,7 @@ async function pasadaAvisos(deps: DepsVigia, ahora: Date, r: ResultadoBarrido, v
   const sinTiempo = () => !!vencePorReloj && Date.now() >= vencePorReloj;
   try {
     const flotas = sinTenantsDePerfil(await deps.avisos.flotas(MAX_FLOTAS_AVISOS), saltar, (f) => f.tenantId);
+    if (deps.avisos.huboError?.()) r.avisosConError = true;
     for (const f of flotas) {
       if (sinTiempo()) { r.cortadoPorReloj = true; return; }
       try {
@@ -1176,6 +1180,18 @@ async function pasadaAvisos(deps: DepsVigia, ahora: Date, r: ResultadoBarrido, v
           r.avisosConError = true;
           logger.error('vigia.aviso.generar_fallo', { tenant: f.tenantId, codigo: codigoDeError(err) });
         }
+        // Antes de entregar: lo que cambió o se canceló en el programa no debe salir con los datos viejos. Si esta revisión falla,
+        // la entrega sigue: `aprobados` no lista un aviso cuya fila ya no coincide.
+        if (f.cambios && !sinTiempo()) {
+          try {
+            const c = await procesarCambios(f.tenantId, ahora, { ...f.generar, cambios: f.cambios });
+            r.avisosCreados += c.reenvios + c.cancelaciones;
+          } catch (err) {
+            r.avisosConError = true;
+            logger.error('vigia.aviso.cambios_fallo', { tenant: f.tenantId, codigo: codigoDeError(err) });
+          }
+        }
+        if (sinTiempo()) { r.cortadoPorReloj = true; return; }
         const aprobados = await f.aprobados(MAX_AVISOS_ENTREGADOS_POR_FLOTA);
         for (const a of aprobados) {
           if (sinTiempo()) { r.cortadoPorReloj = true; return; }

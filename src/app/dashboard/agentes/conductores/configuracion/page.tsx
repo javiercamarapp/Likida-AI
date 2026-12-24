@@ -3,8 +3,10 @@ import { revalidatePath } from 'next/cache';
 import { resolverTenantEfectivo, resolverTenantAtado, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-efectivo';
 import { puedeVerRuta, puedeOperarAgente } from '@/lib/auth/visibilidad';
 import { puedeAdministrar } from '@/lib/auth/permisos';
+import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { logger } from '@/lib/logger';
 import { valoresDeForma } from '@/lib/likida/conductor/config_forma';
+import { requisitosFase2 } from '@/lib/likida/conductor/fase2_requisitos';
 import { guardarConfigDelPanel } from '@/lib/likida/conductor/acciones_config';
 import { altaVoluntarioDelPanel, bajaVoluntarioDelPanel, telefonoDePilotoValido } from '@/lib/likida/conductor/acciones_voluntarios';
 import { buscarCandidatosVoluntarios, cargarContactosTrafico, leerAgenteChoferHabilitado, leerConfigConductor, leerDatosConstancia, leerDocumentosCliente, leerDatosPreflight, leerEntradaInsights, leerRutasAutorizadas, leerTopeVoluntarios, listarVoluntarios } from '@/lib/likida/conductor/repo';
@@ -13,7 +15,7 @@ import { altaDocumentoDelPanel, bajaDocumentoDelPanel } from '@/lib/likida/condu
 import { DIAS_REVISION_RUTAS_DEFAULT, hoyDeLaFlota, MAX_BYTES_CSV_RUTAS, rutasPendientesDeRevision } from '@/lib/likida/conductor/rutas';
 import { evaluarPreflight } from '@/lib/likida/conductor/preflight_piloto';
 import { emailDeUsuario } from '@/lib/likida/conductor/trabajo';
-import { leerCatalogosFiltro, leerIndicadores } from '@/lib/likida/conductor/repo_validacion';
+import { leerCatalogosFiltro, leerIndicadores, listarSitios } from '@/lib/likida/conductor/repo_validacion';
 import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import { sufijoTenant } from '../../../sufijo';
 import { ahoraMs } from '@/lib/saludo';
@@ -222,6 +224,13 @@ export default async function PaginaConfigConductor({ searchParams }: { searchPa
     return ejecutarImportarRutas(sp, tenantId, fd);
   }
 
+  // Funciones opcionales: qué le falta hoy a cada una. Lo que no se pudo leer es `null` y no se afirma que falte.
+  const [patiosCargados, perfilFlota] = await Promise.all([
+    leerONull('dashboard.conductores_config.sin_patios', async () => (await listarSitios(tenantId, { tipo: 'patio', limite: 1, soloActivas: true })).sitios.length),
+    perfilDeTenant(tenantId),
+  ]);
+  const requisitos = config ? requisitosFase2({ config, patios: patiosCargados, documentos: documentosCliente ? documentosCliente.length : null }) : undefined;
+
   const tr = await getT('agentes');
   return (
     <VistaConfigConductor
@@ -260,6 +269,7 @@ export default async function PaginaConfigConductor({ searchParams }: { searchPa
       sufijo={sufijoTenant(sp)} config={config} valores={config ? valoresDeForma(config) : null} contactos={contactos}
       patios={catalogos?.terminales ?? []} puedeEditar={puedeAdministrar(rol)} accionGuardar={accionGuardar}
       voluntarios={voluntarios} accionAlta={accionAlta} accionBaja={accionBaja}
+      requisitosFase2={requisitos} compuertaFija={perfilFlota === 'cinco_agentes'}
       preflight={preflight} puedeForzarPreflight={rol === 'superadmin'}
       accionImportarRutas={puedeOperarAgente(rol, 'conductor') ? accionImportarRutas : undefined}
       rutasPendientes={rutasPendientes} totalRutas={totalRutas} diasRevisionRutas={DIAS_REVISION_RUTAS_DEFAULT}

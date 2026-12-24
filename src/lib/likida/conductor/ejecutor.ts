@@ -14,6 +14,7 @@ import { cerrarHitosDeViajesVencidos, contarEnviadosPorChofer, leerAvisosDeHitos
 import type { MuestraGps, SitiosViaje, UnidadDeViaje } from './ciclo_gps';
 import { clavesPoleoDe, lapsoMaxCompuertaMin, puedeEscribirAlChofer } from './compuerta_movimiento';
 import { aplicarCompuertaAgente, conCompuertaAlChofer } from './compuerta_agente';
+import { hayPersonaAtendiendo } from './repo_conversaciones';
 import { leerSenalesDeUnidades, senalesApagadas, type SenalesConduccion } from './senales_conduccion';
 import { planificar, type AccionPlan, type AvisoReclamado, type MotivoNada } from './planificador';
 import { armarEscalacion, armarRecordatorio, armarSolicitud, type MensajeSaliente, type MotivoEscalacion } from './solicitudes';
@@ -483,7 +484,7 @@ export function puertosReales(): PuertosConductor {
     marcarEscalado: marcarHitoEscalado,
     enviar: conCompuertaAlChofer((telefono, m, contexto, tenantId, ahora) => enviarConFallback(telefono, {
       texto: m.texto, botones: m.botones, plantilla: m.plantilla, contexto, tenantId, ahora,
-    }), leerAgenteChoferHabilitado, { emergencia: hayEmergenciaDeTelefono, voluntario: esVoluntarioDePiloto }),
+    }), leerAgenteChoferHabilitado, { emergencia: hayEmergenciaDeTelefono, voluntario: esVoluntarioDePiloto, personaAtendiendo: hayPersonaAtendiendo }),
     destinatarios: destinatariosEscalacion,
     ubicacion: ubicacionConocida,
     evento: (h, evento, detalle) => registrarEvento(h, evento, detalle),

@@ -219,13 +219,10 @@ describe('bandeja (BA): tira de 2 y UNA tarjeta de lista', () => {
   });
 });
 
-// CT-A345-03: mientras el armado automático esté por conectar, la bandeja no promete que los avisos «aparecerán».
-describe('Avisos de viaje: armado automático por conectar (CT-A345-03)', () => {
-  it('dice que el armado automático está por conectar y el vacío no promete que aparecerán', () => {
-    const html = pintar([]);
-    expect(html).toContain('data-testid="por-conectar"');
-    expect(html).toContain('por conectar');
-    expect(html).not.toContain('aparecerán aquí');
+// CT-A345-03: el armado ya está conectado; lo que la bandeja dice depende de si ESTA flota lo encendió.
+describe('Avisos de viaje: conectado, y apagado hasta que la flota lo encienda (CT-A345-03)', () => {
+  it('ya no dice «por conectar»; con el aviso apagado explica que nada se arma', () => {
+    expect(pintar([])).not.toContain('por conectar');
+    expect(pintar([], { avisoEncendido: false })).toContain('no se arman ni se envían avisos nuevos');
   });
 });
-

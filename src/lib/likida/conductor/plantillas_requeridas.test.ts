@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CATALOGO_PLANTILLAS, plantillaDeCatalogo } from '@/lib/meta/plantillas_catalogo';
 import { CONFIG_CONDUCTOR_DEFAULT } from './config';
 import {
-  APROBADAS, compararConAprobadas, listaCopiableParaMeta, perfilDePlantilla, plantillasRequeridas,
+  APROBADAS, ESTADO_PROVEEDOR, compararConAprobadas, estadoEnProveedor, listaCopiableParaMeta, perfilDePlantilla, plantillasRequeridas,
 } from './plantillas_requeridas';
 
 const RAIZ = process.cwd();
@@ -72,6 +72,18 @@ describe('plantillasRequeridas', () => {
 describe('compararConAprobadas y la lista copiable', () => {
   it('APROBADAS solo trae nombres del catálogo', () => {
     for (const n of APROBADAS) expect(plantillaDeCatalogo(n)).toBeDefined();
+  });
+
+  it('cada plantilla del catálogo declara su estado en Meta, y no sobra ninguna', () => {
+    expect(Object.keys(ESTADO_PROVEEDOR).sort()).toEqual(CATALOGO_PLANTILLAS.map((p) => p.nombre).sort());
+    expect(APROBADAS).toHaveLength(47);
+    expect(CATALOGO_PLANTILLAS.filter((p) => estadoEnProveedor(p.nombre) !== 'aprobada').map((p) => p.nombre).sort()).toEqual(['conductor_como_descarga_v1', 'conductor_rampa_descarga_v1']);
+    expect(estadoEnProveedor('una_que_no_existe')).toBe('no_enviada');
+  });
+
+  it('las que exige el preflight pueden quedar en verde: hitos, recordatorios, aviso al jefe y señal de vida', () => {
+    const todas = plantillasRequeridas({ ...base, perfilSeguimiento: 'completo', avisarSenalVida: true });
+    expect(compararConAprobadas(todas, APROBADAS)).toMatchObject({ faltantes: [], lista: true });
   });
 
   it('con ninguna aprobada, todas faltan y la flota no está lista', () => {

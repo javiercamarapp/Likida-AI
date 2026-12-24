@@ -27,6 +27,7 @@ import { acotada } from '@/lib/likida/presupuesto';
 /** Lo que `entidad` puede decir. Ampliar AQUÍ, no en el llamador. */
 export type EntidadBitacora =
   // Back-office propio de Likida (15-nov-2026): cada acto de dinero, cierre o contrato del superadmin deja rastro.
+  | 'vigia_cliente_alias'
   | 'bo_entidad'
   | 'bo_cierre'
   | 'bo_gasto'
@@ -64,6 +65,8 @@ export type EntidadBitacora =
   | 'portal_pago_liga'
   | 'portal_pago_propuesta'
   | 'rep_emitido'
+  // 1045: a qué proveedor se le dio acceso al portal, quién lo invitó y quién lo revocó.
+  | 'proveedor_acceso'
   // 0231: la descarga masiva del SAT. Quién declaró CUÁL RFC se descarga y
   // quién pidió QUÉ periodo son los dos actos que hay que poder reconstruir:
   // el primero decide de qué contribuyente se lee el buzón, y el segundo

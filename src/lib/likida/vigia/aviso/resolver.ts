@@ -90,8 +90,8 @@ export interface DepsResolver {
   contactosDeCliente(clienteId: string): Promise<Contacto[]>;
   unidadesPorNumero(numero: string): Promise<UnidadCatalogo[]>;
   cajaPorNumero(numero: string): Promise<CajaDelCatalogo | null>;
-  /** Operador del viaje abierto de esa unidad, si el conector del TMS ya lo trajo. */
-  operadorDeUnidad(unidadId: string): Promise<OperadorDato | null>;
+  /** Operador del viaje abierto de esa unidad (el de `fecha`, si se da), si el conector del TMS ya lo trajo. */
+  operadorDeUnidad(unidadId: string, fecha?: string | null): Promise<OperadorDato | null>;
   datoManual(filaId: string): Promise<DatoViajeManual | null>;
   /** Operador del catálogo, para completar una captura manual que solo trae su id. */
   operadorPorId?(operadorId: string): Promise<OperadorDato | null>;
@@ -144,14 +144,14 @@ function limpio(v: string | null | undefined): string | null {
 
 const mayus = (v: string) => v.trim().toUpperCase();
 
-function elegirContacto(contactos: readonly Contacto[], tenantId: string, clienteId: string): ContactoResuelto | null {
+/** El contacto al que sale el aviso de un cliente: la entrega usa ESTA misma regla para no mandar a otro del que se resolvió. */
+export function elegirContacto(contactos: readonly Contacto[], tenantId: string, clienteId: string): Contacto | null {
   // A37-S58-10: sin consentimiento el envío falla cerrado (enviar.ts → sin_consentimiento); elegirlo solo
   // fabricaba un destinatario «resuelto» no enviable. Sin consentimiento, el cliente queda sin_contacto.
   const elegibles = contactos
     .filter((c) => c.tenantId === tenantId && c.clienteId === clienteId && c.estado === 'activo' && !c.optoutEn && !!c.consentimientoEn)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const c = elegibles[0];
-  return c ? { id: c.id, telefono: c.telefono, nombre: c.nombre } : null;
+  return elegibles[0] ?? null;
 }
 
 /** ¿El viaje abierto de la unidad es el servicio de ESTA fila? REQUE si ambos lo traen; si no, la fecha; sin ninguno de los dos, NO. */
@@ -186,7 +186,7 @@ async function resolverOperador(
   }
   // 2. El del viaje abierto de la unidad, SOLO si es el servicio de esta fila.
   if (unidadId) {
-    const s = await deps.operadorDeUnidad(unidadId);
+    const s = await deps.operadorDeUnidad(unidadId, fila.fecha ?? null);
     if (s && s.tenantId === deps.tenantId && mismoServicio(s, fila) && (limpio(s.nombre) || limpio(s.telefono) || limpio(s.licencia))) {
       return { nombre: limpio(s.nombre), licencia: limpio(s.licencia), vence: s.licenciaVence, telefono: limpio(s.telefono), fuente: 'sistema' };
     }
@@ -194,7 +194,12 @@ async function resolverOperador(
   return null;
 }
 
-export async function resolverFila(fila: FilaParaResolver, deps: DepsResolver): Promise<FilaResuelta> {
+export type DestinatarioResuelto = Pick<FilaResuelta, 'clienteId' | 'estadoCliente' | 'contacto' | 'faltantes'>;
+
+/** Solo A QUIÉN va el aviso de la fila (cliente por alias y su contacto con consentimiento). */
+export async function resolverDestinatario(
+  fila: Pick<FilaParaResolver, 'cliente' | 'consignatario'>, deps: DepsResolver,
+): Promise<DestinatarioResuelto> {
   const faltantes: FaltanteResolucion[] = [];
   const campo: CampoAlias = deps.campoCliente ?? 'cliente';
 
@@ -213,9 +218,15 @@ export async function resolverFila(fila: FilaParaResolver, deps: DepsResolver): 
 
   let contacto: ContactoResuelto | null = null;
   if (clienteId) {
-    contacto = elegirContacto(await deps.contactosDeCliente(clienteId), deps.tenantId, clienteId);
-    if (!contacto) faltantes.push('sin_contacto');
+    const c = elegirContacto(await deps.contactosDeCliente(clienteId), deps.tenantId, clienteId);
+    if (c) contacto = { id: c.id, telefono: c.telefono, nombre: c.nombre };
+    else faltantes.push('sin_contacto');
   }
+  return { clienteId, estadoCliente, contacto, faltantes };
+}
+
+export async function resolverFila(fila: FilaParaResolver, deps: DepsResolver): Promise<FilaResuelta> {
+  const { clienteId, estadoCliente, contacto, faltantes } = await resolverDestinatario(fila, deps);
 
   const manual = limpio(fila.filaId) ? await deps.datoManual(fila.filaId as string) : null;
   const datoManual = manual && manual.tenantId === deps.tenantId && manual.filaId === fila.filaId ? manual : null;

@@ -7,7 +7,6 @@ import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Check, ClipboardCopy, Send, Trash2, Truck } from 'lucide-react';
 import type { GrupoDia, TarjetaAviso } from '@/lib/likida/vigia/aviso/bandeja';
-import { AVISO_AUTOMATICO_CONECTADO, TEXTO_AVISO_AUTOMATICO_POR_CONECTAR, VACIO_BANDEJA_POR_CONECTAR } from '@/lib/likida/vigia/aviso/conexion';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { type TAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
@@ -36,9 +35,7 @@ export const politicaPrivacidad = (tx: TAgentes = TR_ES.t) => (tx('rest.privacid
   + tx('rest.de_la_flota_no_los_habilite'));
 export const POLITICA_PRIVACIDAD = politicaPrivacidad();
 
-const vacioTodos = (tx: TAgentes = TR_ES.t) => (AVISO_AUTOMATICO_CONECTADO
-  ? tx('rest.aun_no_hay_avisos_de_viaje')
-  : VACIO_BANDEJA_POR_CONECTAR);
+const vacioTodos = (tx: TAgentes = TR_ES.t) => tx('rest.aun_no_hay_avisos_de_viaje');
 const vacioPendientes = (tx: TAgentes = TR_ES.t) => (tx('rest.no_hay_avisos_esperando_a_nadie'));
 
 /** AAAA-MM-DD → DD/MM/AAAA, sin pasar por Date. */
@@ -258,7 +255,6 @@ export function VistaAvisosVigia({ pestanas, sufijo, grupos, total, hayMas = fal
   if (sinMigrar) avisosArriba.push(<Aviso key="migrar">{tx('rest.la_base_de_datos_todavia_no')}</Aviso>);
   if (errorLectura) avisosArriba.push(<Aviso key="error">{errorLectura}</Aviso>);
   // Rediseño (Fase 4b): lo que explica por qué nada sale solo es UNA línea gris con un punto ámbar, no un recuadro de color.
-  if (!AVISO_AUTOMATICO_CONECTADO) avisosArriba.push(<LineaEstado key="por-conectar" testId="por-conectar" tono="warn">{TEXTO_AVISO_AUTOMATICO_POR_CONECTAR}</LineaEstado>);
   if (avisoEncendido === false) avisosArriba.push(<LineaEstado key="apagado" tono="warn">{tx('rest.el_aviso_de_viaje_esta_apagado_4')}</LineaEstado>);
   // Sin un solo aviso (ni pendiente ni cargado) no se pintan dos cifras en cero: el vacío de la lista ya lo dice.
   const sinNada = !sinLectura && total === 0 && (nPend === null || nPend === 0);

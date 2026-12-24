@@ -2,12 +2,12 @@ import { TZ_MX } from '@/lib/formato';
 import { puedeAsignar } from '@/lib/auth/permisos';
 import { logger } from '@/lib/logger';
 import {
-  atenderEscalacionOficina, capturarHitoOficina, validarHitoOficina, type Actor, type ResultadoAccion,
+  atenderEscalacionOficina, atenderGastosOficina, capturarHitoOficina, validarHitoOficina, type Actor, type ResultadoAccion,
 } from './repo_validacion';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LAS ACCIONES DEL JEFE DE TRÁFICO SOBRE UN HITO — capturarlo a mano, validarlo y
-// marcar atendida su escalación. Todas con MOTIVO obligatorio y bitácora (quién,
+// marcar atendida su escalación (o los gastos que pidió el chofer, 1043). Todas con MOTIVO obligatorio y bitácora (quién,
 // cuándo y por qué se escribe en la MISMA transacción que el cambio: 0385).
 //
 // ── PERMISOS ───────────────────────────────────────────────────────────────
@@ -25,7 +25,9 @@ export const MOTIVO_MAX = 200;
 export type AccionPedida =
   | { tipo: 'capturar'; hitoId: string; hora: Date; motivo: string }
   | { tipo: 'validar'; hitoId: string; motivo: string }
-  | { tipo: 'atender'; viajeId: string; motivo: string };
+  | { tipo: 'atender'; viajeId: string; motivo: string }
+  /** 1043: la oficina ya resolvió los gastos/ETC que pidió el chofer. */
+  | { tipo: 'gastos'; viajeId: string; motivo: string };
 
 export type ResultadoOficina = { ok: true; mensaje: string } | { ok: false; error: string };
 
@@ -67,7 +69,7 @@ export function leerAccion(fd: { get(k: string): unknown }): { ok: AccionPedida 
   if (motivo.length < MOTIVO_MIN) return { error: `Escribe el motivo (mínimo ${MOTIVO_MIN} letras): queda en la bitácora junto con tu nombre y la hora.` };
   if (motivo.length > MOTIVO_MAX) return { error: `El motivo admite hasta ${MOTIVO_MAX} caracteres.` };
 
-  if (tipo === 'atender') {
+  if (tipo === 'atender' || tipo === 'gastos') {
     const viajeId = texto(fd.get('viajeId'));
     if (!UUID.test(viajeId)) return { error: 'No reconozco el viaje.' };
     return { ok: { tipo, viajeId: viajeId.toLowerCase(), motivo } };
@@ -87,8 +89,9 @@ export interface DepsAcciones {
   capturar: typeof capturarHitoOficina;
   validar: typeof validarHitoOficina;
   atender: typeof atenderEscalacionOficina;
+  gastos: typeof atenderGastosOficina;
 }
-export const depsAccionesReales: DepsAcciones = { capturar: capturarHitoOficina, validar: validarHitoOficina, atender: atenderEscalacionOficina };
+export const depsAccionesReales: DepsAcciones = { capturar: capturarHitoOficina, validar: validarHitoOficina, atender: atenderEscalacionOficina, gastos: atenderGastosOficina };
 
 export interface ContextoOficina {
   tenantId: string;
@@ -111,6 +114,13 @@ export async function ejecutarAccionOficina(
   if (!ctx.email) return { ok: false, error: 'No pude identificar tu cuenta para firmar la bitácora. Vuelve a iniciar sesión.' };
   const actor: Actor = { usuarioId: ctx.usuarioId, email: ctx.email };
   try {
+    if (a.tipo === 'gastos') {
+      const hecho = await deps.gastos(ctx.tenantId, a.viajeId, actor, a.motivo, ahora);
+      if (hecho === null) return { ok: false, error: RESPUESTA.fallo };
+      return hecho
+        ? { ok: true, mensaje: 'Listo: los gastos del viaje quedaron atendidos, con tu nombre y el motivo.' }
+        : { ok: false, error: 'No había gastos pendientes en ese viaje (alguien más ya los atendió): recarga la pantalla.' };
+    }
     if (a.tipo === 'atender') {
       const n = await deps.atender(ctx.tenantId, a.viajeId, actor, a.motivo, ahora);
       if (n === null) return { ok: false, error: RESPUESTA.fallo };

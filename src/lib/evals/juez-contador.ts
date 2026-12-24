@@ -122,7 +122,8 @@ export const DICTAMENES = ['correcto', 'incorrecto', 'abstencion', 'invento'] as
 export type Dictamen = (typeof DICTAMENES)[number];
 
 export const SchemaDictamenJuez = z.object({
-  dictamen: z.enum(DICTAMENES),
+  // El modelo a veces escribe la etiqueta con acento o mayúscula («Abstención»): es el mismo dictamen, no un error.
+  dictamen: z.preprocess((v) => (typeof v === 'string' ? v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase() : v), z.enum(DICTAMENES)),
   /** Una línea: QUÉ parte del criterio se cumplió o se violó. */
   razones: z.string().max(600),
 });

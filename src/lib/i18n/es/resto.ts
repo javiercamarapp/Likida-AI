@@ -921,6 +921,7 @@ export const resto = {
   'op.patio_de_entrega_distinto': 'Patio de entrega distinto',
   'op.pendiente_de_cruce_por_mucho_tiempo': 'Pendiente de cruce por mucho tiempo',
   'op.salida_del_tms_sin_confirmar': 'Salida del TMS sin confirmar',
+  'op.gastos_solicitados': 'Pidió gastos o ETC',
   'op.sin_ruta_autorizada': 'Sin ruta autorizada',
   'op.urgente': 'Urgente',
   'op.revisar': 'Revisar',

@@ -402,7 +402,8 @@ export async function decidirFacturaProveedor(
   facturaId: string,
   decision: 'aprobada' | 'rechazada',
   decididoPor: string,
-  opciones: { confirmarAdvertencias?: boolean; actorId?: string } = {},
+  /** `motivoProveedor` lo lee el PROVEEDOR en su portal (1045); solo cuenta al rechazar. */
+  opciones: { confirmarAdvertencias?: boolean; motivoProveedor?: string; actorId?: string } = {},
 ): Promise<{ error?: string; requiereConfirmacion?: boolean }> {
   let avisos: string[] = [];
   let conConflicto = true; // ¿la base ya trae `xml_conflicto` (1059)?
@@ -464,9 +465,14 @@ export async function decidirFacturaProveedor(
       }
     } else avisos = [];
   }
+  const motivo = decision === 'rechazada' ? (opciones.motivoProveedor?.trim().slice(0, 300).trim() ?? '') : '';
   let consulta = supabaseAdmin()
     .from('factura_proveedor')
-    .update({ estado: decision, decidido_por: decididoPor, decidido_en: new Date().toISOString() })
+    .update({
+      estado: decision, decidido_por: decididoPor, decidido_en: new Date().toISOString(),
+      // Solo viaja si hay motivo: sin él, rechazar funciona igual en una base sin la 1045.
+      ...(motivo ? { motivo_rechazo_proveedor: motivo } : {}),
+    })
     .eq('id', facturaId)
     .eq('tenant_id', tenantId)
     .eq('estado', 'pendiente');

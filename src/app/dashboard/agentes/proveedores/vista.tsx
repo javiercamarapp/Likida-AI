@@ -28,7 +28,7 @@ import { TR_ES, type TrAgentes, rico } from '../i18n-agentes';
  */
 export function VistaAgenteProveedores({ pestanas,
   facturas, rfcFlota, sufijo, acciones, notificaciones, ficha,
-  buzon, dominioConfigurado, puedeAdministrarBuzon, entrega, recepcion, params = {}, tr = TR_ES,
+  buzon, dominioConfigurado, puedeAdministrarBuzon, entrega, recepcion, portal, conMotivo = false, params = {}, tr = TR_ES,
 }: {
   /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
   pestanas?: React.ReactNode;
@@ -51,6 +51,10 @@ export function VistaAgenteProveedores({ pestanas,
    *  datos, porque esas secciones traen el repositorio del buzón (`supabaseAdmin`). */
   entrega?: React.ReactNode;
   recepcion?: React.ReactNode;
+  /** El portal de proveedores (1045), ya renderizado: solo se pasa a quien administra. */
+  portal?: React.ReactNode;
+  /** ¿La base ya guarda el motivo del rechazo para el proveedor (1045)? Sin eso el campo no se ofrece. */
+  conMotivo?: boolean;
   /** La ficha de corridas ya renderizada (`FichaCorridas`). ReactNode y no
    *  datos por la misma razón que las notificaciones: esta vista no debe
    *  importar el módulo de corridas, que trae `supabaseAdmin`. */
@@ -118,7 +122,7 @@ export function VistaAgenteProveedores({ pestanas,
           <>
             <TablaLista<FacturaProveedor>
               etiqueta={tx('proveedores.vista.bandeja_de_facturas_de_proveedor')}
-              columnas={columnasBandeja(acciones, tr)}
+              columnas={columnasBandeja(acciones, tr, conMotivo)}
               filas={[...pendientes, ...aprobadas, ...rechazadas]}
               idFila={(f) => f.id}
               base="/dashboard/agentes/proveedores"
@@ -162,6 +166,8 @@ export function VistaAgenteProveedores({ pestanas,
       />
 
         </FilaTarjetas>
+
+      {portal}
 
       {/* Se configura una vez y se consulta de vez en cuando: plegado, debajo del trabajo. */}
       <Disclosure titulo={tx('ag.co.recepcion')}>
@@ -233,7 +239,7 @@ const ORDEN_ESTADO = { pendiente: 0, aprobada: 1, rechazada: 2 } as const;
 
 /** Las columnas de la bandeja. Por omisión el orden es el de siempre (pendientes arriba, luego aprobadas y rechazadas); cada cabecera
  *  con dato se puede ordenar (`?orden=total&dir=desc`), y la página (`?pag=2`) vive en la URL junto con tenant/vista/rol. */
-function columnasBandeja(acciones: { decidir: AccionProveedores; resolverXml?: AccionProveedores; verPdf?: AccionProveedores; comprobarPdf?: AccionProveedores }, tr: TrAgentes): ColumnaTabla<FacturaProveedor>[] {
+function columnasBandeja(acciones: { decidir: AccionProveedores; resolverXml?: AccionProveedores; verPdf?: AccionProveedores; comprobarPdf?: AccionProveedores }, tr: TrAgentes, conMotivo: boolean): ColumnaTabla<FacturaProveedor>[] {
   const { t: tx } = tr;
   const idioma = tr.idioma;
   return [
@@ -309,7 +315,7 @@ function columnasBandeja(acciones: { decidir: AccionProveedores; resolverXml?: A
       celda: (f) => f.xmlConflicto && acciones.resolverXml
         ? <BotonesXmlConflicto facturaId={f.id} resolver={acciones.resolverXml} />
         : f.estado === 'pendiente'
-        ? <BotonesDecision facturaId={f.id} decidir={acciones.decidir} />
+        ? <BotonesDecision facturaId={f.id} decidir={acciones.decidir} conMotivo={conMotivo} />
         : <span className="ag-sub">{f.decididoPor ?? '—'}{f.decididoEn ? ` · ${fechaCorta(f.decididoEn, idioma)}` : ''}</span>,
     },
   ];

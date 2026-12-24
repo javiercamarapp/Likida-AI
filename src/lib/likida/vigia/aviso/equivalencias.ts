@@ -35,7 +35,8 @@ export function normalizarAlias(texto: string | null | undefined): string {
     .toUpperCase()
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, LARGO_MAX_ALIAS);
+    .slice(0, LARGO_MAX_ALIAS)
+    .trimEnd();
 }
 
 /**

@@ -2,7 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { acotada } from '../presupuesto';
 import { exigir, traerHastaTope, traerPorIds, traerTodo } from '../pg';
-import { COLUMNAS_HITO, cargarContactosTrafico, filaAHito, leerEventosPatio, type TransitoViaje } from './repo';
+import { COLUMNAS_HITO, cargarContactosTrafico, filaAHito, leerEventosPatio, leerGastosPendientes, type GastosPendiente, type TransitoViaje } from './repo';
 import { excepcionesPatio, type ExcepcionPatio } from './patio_regla';
 import type { NivelSinDestino } from './escalamiento';
 import { coordenadasValidas } from './geo';
@@ -564,6 +564,15 @@ export async function atenderEscalacionOficina(tenantId: string, viajeId: string
   return Number(data ?? 0);
 }
 
+/** 1043: marca atendida la petición de gastos del viaje, con firma y motivo en la misma fila. `false` = no había nada pendiente; `null` = falló. */
+export async function atenderGastosOficina(tenantId: string, viajeId: string, actor: Actor, motivo: string, ahora: Date): Promise<boolean | null> {
+  const { data, error } = await acotada(supabaseAdmin().from('viaje_gastos_respuesta')
+    .update({ atendido_en: ahora.toISOString(), atendido_por: actor.usuarioId, atendido_email: actor.email, atendido_motivo: motivo })
+    .eq('viaje_id', viajeId).eq('tenant_id', tenantId).eq('respuesta', 'si').is('atendido_en', null).select('viaje_id'), 'oficina.atender_gastos');
+  if (error) { logger.error('conductor.atender_gastos_fallo', { viaje: viajeId, err: error.message }); return null; }
+  return (data ?? []).length > 0;
+}
+
 export interface AccionOficinaFila {
   hitoId: string;
   viajeId: string;
@@ -680,6 +689,8 @@ export interface DatosTablero {
   sinDestino?: NivelSinDestino[];
   /** T-A5-44: patios de entrega distintos del esperado que el supervisor aún no atendió. Ausente = no se pudo leer: no se inventa una alerta. */
   patiosDistintos?: ExcepcionPatio[];
+  /** 1043: viajes cuyo chofer pidió gastos o ETC y nadie ha atendido. Ausente = no se pudo leer: no se inventa ni se niega. */
+  gastosPendientes?: GastosPendiente[];
   /** T-A5-69: el resumen de documentos de cierre (T-A5-53/54) por viaje, para el tablero. Ausente = no se pudo leer (ver `leerDocumentosCierrePorViajes`): el tablero no afirma nada. Presente = una entrada por cada viaje listado, aunque sea `usaCatalogo: false`. */
   documentosCierre?: Map<string, ResumenDocumentosCierre>;
 }
@@ -747,6 +758,12 @@ export async function leerDatosTablero(tenantId: string, f: FiltrosTablero = {})
   } catch (e) {
     logger.warn('conductor.tablero_patio_no_leido', { err: e instanceof Error ? e.message : String(e) });
   }
+  let gastosPendientes: GastosPendiente[] | undefined;
+  try {
+    gastosPendientes = await leerGastosPendientes(tenantId, ids);
+  } catch (e) {
+    logger.warn('conductor.tablero_gastos_no_leido', { err: e instanceof Error ? e.message : String(e) });
+  }
   // T-A5-69: el resumen de documentos de cierre, por viaje. Si la lectura falla (sin migrar, base caída) no se
   // afirma nada: `documentosCierre` queda ausente y el tablero no pinta un «0 de 0» inventado.
   let documentosCierre: Map<string, ResumenDocumentosCierre> | undefined;
@@ -755,7 +772,7 @@ export async function leerDatosTablero(tenantId: string, f: FiltrosTablero = {})
   } catch (e) {
     logger.warn('conductor.tablero_documentos_cierre_no_leido', { err: e instanceof Error ? e.message : String(e) });
   }
-  return { viajes, hayMas, hitos: hitosCrudos.map(filaAHito), veredictos, evidencias, acciones, sitios, sitioCodigos, sitiosCoords, posiciones, sinDestino, patiosDistintos, documentosCierre };
+  return { viajes, hayMas, hitos: hitosCrudos.map(filaAHito), veredictos, evidencias, acciones, sitios, sitioCodigos, sitiosCoords, posiciones, sinDestino, patiosDistintos, gastosPendientes, documentosCierre };
 }
 
 export interface CatalogosFiltro {

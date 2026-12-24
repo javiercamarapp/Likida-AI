@@ -336,9 +336,22 @@ const SILENCIO_VIAJES_ABIERTOS = ".from('viaje').select('id', { count: 'exact', 
 const WEBHOOK_LIQ_RECHAZOS = ".from('evento_seguridad').select('repeticiones, detalle').eq('origen', 'api_v1').eq('tipo', 'otro').eq('detalle->>recurso', RECURSO_WEBHOOK_LIQ).gte('creado_en', desdeVentana).order('creado_en', { ascending: false }).order('id').limit(1000)";
 const WEBHOOK_LIQ_LLAVES = ".from('evento_seguridad').select('repeticiones').eq('origen', 'api_v1').eq('tipo', 'llave_invalida').eq('detalle->>ruta', RUTA_WEBHOOK_LIQ).gte('creado_en', desdeVentana).order('creado_en', { ascending: false }).order('id').limit(1000)";
 const CONSOLIDADO_GUARDAR_LINEAS = ".from('cfdi_consolidado_linea').upsert(filasLinea, { onConflict: 'cfdi_xml_id,indice', ignoreDuplicates: !puede })";
+// Portal del proveedor (1045): las tres consultas que corren ANTES de saber de qué flota es quien toca la puerta.
+const PORTAL_INVITACION_VER = ".from('proveedor_acceso').select(COLUMNAS).eq('invitacion_hash', hash).is('invitacion_usada_en', null).is('revocado_en', null).gt('invitacion_expira_en', ahora.toISOString()).limit(1)";
+const PORTAL_INVITACION_CONSUMIR = ".from('proveedor_acceso').update({ invitacion_usada_en: iso, activado_en: iso }).eq('invitacion_hash', hash).is('invitacion_usada_en', null).is('revocado_en', null).gt('invitacion_expira_en', iso).select(COLUMNAS)";
+const PORTAL_ACCESOS_CORREO = ".from('proveedor_acceso').select(COLUMNAS).eq('correo', correo).is('revocado_en', null).not('activado_en', 'is', null).order('ultimo_acceso_en', { ascending: false, nullsFirst: false }).order('id').limit(50)";
 const EXENCIONES_CONSULTA = [{
   archivo: 'src/lib/likida/intake/consolidado.ts', tabla: 'cfdi_consolidado_linea', cadena: CONSOLIDADO_GUARDAR_LINEAS,
   razon: 'Escritura: cada fila de `filasLinea` lleva `tenant_id: tenantId`, armada unas líneas arriba (el escaneo pierde la función porque su firma abarca varias líneas). El conflicto es por cfdi_xml_id, el id del XML que esa misma llamada guardó para esa flota, y la llave foránea compuesta (cfdi_xml_id, tenant_id) de la 0145 impide que una línea apunte al XML de otra. Lo vigila la prueba de más abajo; no exime ninguna otra consulta del archivo.'
+}, {
+  archivo: 'src/lib/likida/portal_proveedor/repo.ts', tabla: 'proveedor_acceso', cadena: PORTAL_INVITACION_VER,
+  razon: 'Invitación del portal del proveedor: el enlace trae 32 bytes al azar y su sha256 es ÚNICO en la tabla; de esa fila sale la flota, así que no hay tenant por el cual filtrar antes de leerla. Solo devuelve una invitación viva, sin usar y sin revocar.'
+}, {
+  archivo: 'src/lib/likida/portal_proveedor/repo.ts', tabla: 'proveedor_acceso', cadena: PORTAL_INVITACION_CONSUMIR,
+  razon: 'Consumo de la invitación del portal del proveedor: mismo sha256 único que la consulta de arriba, en un UPDATE condicionado a que siga viva; a lo más toca la fila del propio enlace y de ella sale la flota.'
+}, {
+  archivo: 'src/lib/likida/portal_proveedor/repo.ts', tabla: 'proveedor_acceso', cadena: PORTAL_ACCESOS_CORREO,
+  razon: 'Entrada del portal del proveedor: una persona puede atender a varias flotas con el mismo correo y todavía no se sabe a cuál entra. Lo que devuelve solo decide a qué correo se manda el código (sin decirle a nadie si existe) y a qué accesos de ESE correo ya verificado puede pasar la sesión. Las facturas se leen después, ancladas a la flota y el RFC del acceso.'
 }, {
   archivo: 'src/lib/likida/fuentes/leer.ts', tabla: 'viaje', cadena: SILENCIO_VIAJES_ABIERTOS,
   razon: 'F19, regla de silencio del webhook de WhatsApp: el webhook es UNO para todas las flotas (un solo número de Likida), así que cuenta (head:true, sin devolver filas ni datos de nadie) los viajes abiertos de TODAS las flotas para decidir si el canal callado es una alerta; la pantalla de salud de /admin (superadmin) la llama sin flota; el panel de una flota (conexiones) pasa su tenant_id y la consulta se acota a sus viajes. Las demás lecturas de leer.ts llevan .eq(tenant_id).'

@@ -876,6 +876,64 @@ export async function leerEventosPatio(tenantId: string, viajeIds: string[]): Pr
   }));
 }
 
+// ── La respuesta de gastos/ETC (1043, `viaje_gastos_respuesta`) ─────────────
+
+const TABLA_GASTOS = /viaje_gastos_respuesta|responder_gastos_viaje/i;
+/** La base todavía no tiene la 1043 (tabla o función). */
+const sin1043 = (e: { code?: string | null; message?: string | null } | null | undefined): boolean =>
+  faltaEsquema(e, TABLA_GASTOS) || (!!e && (e.code === 'PGRST202' || e.code === '42883') && TABLA_GASTOS.test(e.message ?? ''));
+
+/** Guarda la primera respuesta del viaje. La base comprueba flota, viaje y operador. `sin_almacen` = base sin la 1043. */
+export async function guardarRespuestaGastos(
+  tenantId: string, viajeId: string, operadorId: string, respuesta: 'si' | 'no', ahora: Date,
+): Promise<'guardado' | 'ya_respondio' | 'no_encontrado' | 'sin_almacen' | 'fallo'> {
+  const { data, error } = await acotada(supabaseAdmin().rpc('responder_gastos_viaje', {
+    p_tenant: tenantId, p_viaje: viajeId, p_operador: operadorId, p_respuesta: respuesta, p_ahora: ahora.toISOString(),
+  }), 'conductor.gastos_guardar');
+  if (error) {
+    if (sin1043(error)) return 'sin_almacen';
+    logger.error('conductor.gastos_guardar_fallo', { viaje: viajeId, err: error.message });
+    return 'fallo';
+  }
+  return data === 'guardado' || data === 'ya_respondio' || data === 'no_encontrado' ? data : 'fallo';
+}
+
+/** Reclama el aviso a la oficina: UNA vez por viaje, solo si pidió gastos y nadie lo ha atendido. */
+export async function reclamarAvisoGastos(tenantId: string, viajeId: string, ahora: Date): Promise<'ganado' | 'perdido' | 'fallo'> {
+  const { data, error } = await acotada(supabaseAdmin().from('viaje_gastos_respuesta').update({ aviso_reclamado_en: ahora.toISOString() })
+    .eq('viaje_id', viajeId).eq('tenant_id', tenantId).eq('respuesta', 'si').is('aviso_reclamado_en', null).is('atendido_en', null).select('viaje_id'), 'conductor.gastos_reclamar');
+  if (error) { logger.error('conductor.gastos_reclamar_fallo', { viaje: viajeId, err: error.message }); return 'fallo'; }
+  return data && data.length > 0 ? 'ganado' : 'perdido';
+}
+
+/** Deja en la fila si el aviso salió y, si no, por qué. */
+export async function cerrarAvisoGastos(tenantId: string, viajeId: string, c: { ok: boolean; motivo: string | null }): Promise<void> {
+  const { error } = await acotada(supabaseAdmin().from('viaje_gastos_respuesta').update({ aviso_ok: c.ok, aviso_motivo: c.motivo ? c.motivo.slice(0, 200) : null })
+    .eq('viaje_id', viajeId).eq('tenant_id', tenantId).not('aviso_reclamado_en', 'is', null), 'conductor.gastos_cerrar_aviso');
+  if (error) logger.warn('conductor.gastos_cerrar_aviso_fallo', { viaje: viajeId, err: error.message });
+}
+
+export interface GastosPendiente {
+  viajeId: string;
+  /** Cuándo lo pidió el chofer (ISO). */
+  desde: string;
+  /** `true` = el aviso a la oficina salió; `false` = no se pudo; `null` = sin resultado todavía. */
+  avisoOk: boolean | null;
+}
+
+/** Los viajes de esa lista cuyo chofer pidió gastos y nadie ha atendido. Lanza si la base falla; sin la 1043, ninguno (nadie pudo responder). */
+export async function leerGastosPendientes(tenantId: string, viajeIds: string[]): Promise<GastosPendiente[]> {
+  if (viajeIds.length === 0) return [];
+  const filas = await leerPorViajeIds<string>(viajeIds, async (tanda, despues) => {
+    let q = supabaseAdmin().from('viaje_gastos_respuesta').select('viaje_id, respondido_en, aviso_ok')
+      .eq('tenant_id', tenantId).in('viaje_id', tanda).eq('respuesta', 'si').is('atendido_en', null);
+    if (despues) q = q.gt('viaje_id', despues);
+    const r = await acotada(q.order('viaje_id', { ascending: true }).limit(1000), 'conductor.gastos_pendientes');
+    return (r.error && sin1043(r.error) ? { data: [], error: null } : r) as never;
+  }, (f) => String(f.viaje_id), 'conductor.gastos_pendientes');
+  return filas.map((f) => ({ viajeId: String(f.viaje_id), desde: String(f.respondido_en), avisoOk: typeof f.aviso_ok === 'boolean' ? f.aviso_ok : null }));
+}
+
 /** T-A5-46: la bitácora del resultado de la descarga de esos viajes DE ESA FLOTA (mismo formato que la del patio), del más viejo al más nuevo. Lanza si la base falla. */
 export async function leerEventosResultadoDescarga(tenantId: string, viajeIds: string[]): Promise<EventoPatioFila[]> {
   if (viajeIds.length === 0) return [];

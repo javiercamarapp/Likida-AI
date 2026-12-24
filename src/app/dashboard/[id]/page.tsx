@@ -25,7 +25,8 @@ import {
   leerRevision, revisarLiquidacion, normalizarAjustes, puedeFirmarLiquidacion,
   type AccionRevision, type RevisionDetalle,
 } from '@/lib/likida/revision';
-import { litros as fmtLitros, mxn } from '@/lib/formato';
+import { decidirDiferencia, leerDecisiones, type AccionDiferencia, type DecisionesLiquidacion } from '@/lib/likida/diferencia_decision';
+import { hoyMx, litros as fmtLitros, mxn } from '@/lib/formato';
 import { reintentarPdfAjustado } from '@/lib/likida/revision_recalculo';
 import { logger } from '@/lib/logger';
 import { confirmarLitrosGasto, corregirMontoGasto } from '@/lib/likida/gasto_correccion';
@@ -339,6 +340,43 @@ export default async function Detalle({
     }
   }
 
+  // Las decisiones por diferencia (mig. 1046). Un fallo de lectura —también una base sin la migración— no tumba el detalle: se ven las
+  // diferencias, se dice que no se pudo leer y no se ofrece decidir.
+  let decisiones: DecisionesLiquidacion | null = null;
+  try {
+    decisiones = await leerDecisiones(tenantId, id);
+  } catch (err) {
+    logger.error('dashboard.detalle.decisiones_ilegibles', {
+      tenantId, liquidacion: id, err: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  /**
+   * Aprobar, proponer para descuento o revertir UNA diferencia. Mismo permiso que firmar, con el rol REAL y la flota de la sesión. No
+   * toca la liquidación ni el PDF: la base (`decidir_diferencia`) relee la diferencia, compara lo que vio la pantalla y guarda la fila.
+   */
+  async function decidir(_previo: ResultadoAccion, fd: FormData): Promise<ResultadoAccion> {
+    'use server';
+    const { t: tra, idioma } = await getT('dinero');
+    const s = await requireSessionTenant(`/dashboard/${id}`, sp);
+    if (!puedeVerArea(s.rol, 'dinero') || !puedeFirmarLiquidacion(s.rol)) return { error: tra('liquidacion.decision.sinPermiso') };
+    let t = s.tenantId;
+    if (s.rol === 'superadmin' && sp?.tenant) t = await resolverTenantPedido(supabaseAdmin(), t, sp.tenant);
+    if (!exigirFlotaPintada(t, tenantId)) return { error: MENSAJE_FLOTA_CAMBIO };
+    const accion = String(fd.get('accion') ?? '');
+    try {
+      const r = await decidirDiferencia({
+        tenantId: t, liquidacionId: id, huella: String(fd.get('huella') ?? ''), accion, motivo: String(fd.get('motivo') ?? ''),
+        previa: String(fd.get('previa') ?? '') || null, actorId: s.userId,
+      });
+      if (!r.ok) return { error: tra(`liquidacion.decision.error.${r.motivo}`) };
+      revalidatePath(`/dashboard/${id}`);
+      return { ok: tra(`liquidacion.decision.ok.${accion as AccionDiferencia}`) };
+    } catch (err) {
+      return { error: mensajeParaPantalla(err, 'guardar lo decidido', idioma) };
+    }
+  }
+
   /**
    * A37-P-01 (S45-01): corrige el monto de un comprobante que el operador disputó. Mismo permiso que firmar. `corregirMontoGasto`
    * exige actor y motivo, deja el historial en `ocr_extra` y la bitácora, y el trigger de la base rechaza un viaje con liquidación
@@ -461,6 +499,13 @@ export default async function Detalle({
         }
         : null}
       reabrir={puedeReabrir ? reabrir : null}
+      decisiones={{
+        estado: decisiones,
+        accion: puedeFirmar ? decidir : null,
+        exportar: puedeExportar(rol)
+          ? { ocultos: rolReal === 'superadmin' && sp?.tenant ? [['tenant', tenantId]] : [], desde: `${hoyMx().slice(0, 8)}01`, hasta: hoyMx() }
+          : null,
+      }}
       revision={revisionEstado ? {
         estado: revisionEstado,
         // Solo los comprobantes CON id se pueden ajustar: sin id no hay a qué

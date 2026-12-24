@@ -109,8 +109,8 @@ export async function ejecutarContador(opts: {
     role: 'contador',
     system: opts.system ?? promptContador(),
     messages: [{ role: 'user', content: opts.pregunta }],
-    // Una opinión fundada cabe holgada; el corpus no se re-escribe en la salida.
-    maxTokens: 900,
+    // Con 900 el examen del 24-dic-2026 cortó 24 de 32 respuestas a la mitad: el modelo gasta parte de la salida antes de contestar.
+    maxTokens: 4000,
     temperature: 0,
     budget: opts.budget,
     signal: opts.signal,

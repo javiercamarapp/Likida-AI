@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CONFIG_CONDUCTOR_DEFAULT } from '@/lib/likida/conductor/config';
-import { valoresDeForma } from '@/lib/likida/conductor/config_forma';
+import { FUNCIONES_FASE2, valoresDeForma } from '@/lib/likida/conductor/config_forma';
 import { VistaConfigConductor } from './vista';
 
 const accion = async () => null;
@@ -165,5 +165,45 @@ describe('«Operadores con el agente» en la configuración (antes «del piloto�
     const html = pintar();
     expect(html).not.toContain('Operadores del piloto');
     expect(html).toContain('Guardar configuración');
+  });
+});
+
+describe('las funciones opcionales', () => {
+  it('pinta las once con su casilla, apagadas de origen, y no ofrece habilitar al agente', () => {
+    const html = pintar();
+    expect(html).toContain('name="f_fase2"');
+    expect(FUNCIONES_FASE2).toHaveLength(11);
+    for (const k of FUNCIONES_FASE2) {
+      expect(campo(html, `f_${k}`), k).not.toBe('');
+      expect(campo(html, `f_${k}`), k).not.toContain('checked');
+    }
+    expect(html).toContain('0 de 11 encendidas');
+    expect(html).not.toContain('agenteChoferHabilitado');
+  });
+
+  it('dice lo que falta solo donde falta', () => {
+    expect(pintar({ requisitosFase2: { patioEntregaActivo: ['patios'] } })).toContain('Faltan patios en el catálogo');
+    expect(pintar({ requisitosFase2: {} })).not.toContain('Faltan patios en el catálogo');
+  });
+
+  it('con el perfil que obliga la compuerta: va encendida, no se puede apagar y no se ofrece escribir sin GPS', () => {
+    const config = { ...CONFIG_CONDUCTOR_DEFAULT, compuertaMovimientoActiva: true };
+    const html = pintar({ config, valores: valoresDeForma(config), compuertaFija: true });
+    expect(campo(html, 'f_compuertaMovimientoActiva')).toContain('type="hidden"');
+    expect(campo(html, 'f_sinGpsPermite')).toBe('');
+    expect(html).toContain('no se puede apagar');
+  });
+
+  it('quien no administra las ve deshabilitadas', () => {
+    const html = pintar({ puedeEditar: false });
+    for (const k of FUNCIONES_FASE2) expect(campo(html, `f_${k}`), k).toContain('disabled');
+  });
+
+  it('conserva el tiempo de un cliente que ya no está en la lista', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const config = { ...CONFIG_CONDUCTOR_DEFAULT, estadiaDescargaMinPorCliente: { [id]: 240 } };
+    const html = pintar({ config, valores: valoresDeForma(config) });
+    expect(html).toContain('Cliente que ya no está en la lista');
+    expect(campo(html, 'e_min_0')).toContain('value="240"');
   });
 });

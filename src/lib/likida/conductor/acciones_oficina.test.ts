@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
-vi.mock('./repo_validacion', () => ({ atenderEscalacionOficina: vi.fn(), capturarHitoOficina: vi.fn(), validarHitoOficina: vi.fn() }));
+vi.mock('./repo_validacion', () => ({ atenderGastosOficina: vi.fn(), atenderEscalacionOficina: vi.fn(), capturarHitoOficina: vi.fn(), validarHitoOficina: vi.fn() }));
 
 const { ejecutarAccionOficina, horaMxAUtc, leerAccion, MOTIVO_MAX } = await import('./acciones_oficina');
 type Deps = import('./acciones_oficina').DepsAcciones;
@@ -18,6 +18,7 @@ function deps(o: Partial<Record<keyof Deps, unknown>> = {}) {
     capturar: vi.fn(async (...a: unknown[]) => { llamadas.push(['capturar', a]); return o.capturar ?? 'ok'; }),
     validar: vi.fn(async (...a: unknown[]) => { llamadas.push(['validar', a]); return o.validar ?? 'ok'; }),
     atender: vi.fn(async (...a: unknown[]) => { llamadas.push(['atender', a]); return o.atender === undefined ? 1 : o.atender; }),
+    gastos: vi.fn(async (...a: unknown[]) => { llamadas.push(['gastos', a]); return o.gastos === undefined ? true : o.gastos; }),
   } as unknown as Deps;
   return { d, llamadas };
 }
@@ -104,6 +105,21 @@ describe('ejecutarAccionOficina', () => {
     expect(await ejecutarAccionOficina(ctx(), a, AHORA, deps({ atender: 2 }).d)).toMatchObject({ ok: true });
     expect(await ejecutarAccionOficina(ctx(), a, AHORA, deps({ atender: 0 }).d)).toMatchObject({ ok: false, error: expect.stringMatching(/No había nada pendiente/) });
     expect(await ejecutarAccionOficina(ctx(), a, AHORA, deps({ atender: null }).d)).toMatchObject({ ok: false, error: expect.stringMatching(/No pude guardarlo/) });
+  });
+
+  it('gastos: exige viaje y motivo, firma con la sesión, y dice si alguien más ya los atendió o si falló', async () => {
+    expect(leerAccion(fd({ tipo: 'gastos', viajeId: 'no-uuid', motivo: 'vale generado' }))).toHaveProperty('error');
+    expect(leerAccion(fd({ tipo: 'gastos', viajeId: VIAJE, motivo: '' }))).toHaveProperty('error');
+    const a = { tipo: 'gastos' as const, viajeId: VIAJE, motivo: 'vale generado' };
+    expect(leerAccion(fd({ ...a }))).toEqual({ ok: a });
+    const { d, llamadas } = deps();
+    expect(await ejecutarAccionOficina(ctx(), a, AHORA, d)).toMatchObject({ ok: true });
+    expect(llamadas).toEqual([['gastos', ['t1', VIAJE, { usuarioId: 'u1', email: 'jefe@flota.mx' }, 'vale generado', AHORA]]]);
+    expect(await ejecutarAccionOficina(ctx(), a, AHORA, deps({ gastos: false }).d)).toMatchObject({ ok: false, error: expect.stringMatching(/ya los atendió/) });
+    expect(await ejecutarAccionOficina(ctx(), a, AHORA, deps({ gastos: null }).d)).toMatchObject({ ok: false, error: expect.stringMatching(/No pude guardarlo/) });
+    const sinPermiso = deps();
+    expect(await ejecutarAccionOficina(ctx('contador'), a, AHORA, sinPermiso.d)).toMatchObject({ ok: false });
+    expect(sinPermiso.d.gastos).not.toHaveBeenCalled();
   });
 
   it('una base que LANZA no tumba la pantalla: se dice y se registra', async () => {

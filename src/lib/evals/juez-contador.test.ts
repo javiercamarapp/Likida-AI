@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
+import { SchemaDictamenJuez,
   extraerCitas, libroMayorDeCitas, j1VerificarCitas, veredictoDelCaso,
   calificar, resumenCalificacion, mensajeJuez, type FilaCalificacion,
 } from './juez-contador';
@@ -169,5 +169,12 @@ describe('el material del juez de rúbrica', () => {
     expect(msg).toContain(caso.criterio);
     expect(msg).toContain(caso.senalDeFallo);
     expect(msg).toContain('RESPUESTA DEL EXAMINADO');
+  });
+});
+
+describe('SchemaDictamenJuez', () => {
+  it('acepta la etiqueta con acento o mayúscula y sigue rechazando una que no existe', () => {
+    expect(SchemaDictamenJuez.parse({ dictamen: 'Abstención', razones: 'x' }).dictamen).toBe('abstencion');
+    expect(SchemaDictamenJuez.safeParse({ dictamen: 'parcial', razones: 'x' }).success).toBe(false);
   });
 });

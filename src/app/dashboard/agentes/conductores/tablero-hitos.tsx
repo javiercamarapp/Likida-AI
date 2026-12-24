@@ -47,7 +47,7 @@ const excepcion = (tx: TAgentes = TR_ES.t, tb: TB = trDashboardBEs): Record<Tipo
   escalado_sin_atender: tx('rest.escalado_sin_atender'), sin_reporte: tx('rest.sin_reporte'), atrasado: tx('rest.atrasado'), sin_coincidencia: tx('rest.ubicacion_sin_coincidencia_2'),
   llegada_sin_confirmar: tx('rest.llegada_sin_confirmar'), llegada_sin_sitio: tx('rest.llegada_sin_sitio_para_conciliar'),
   estadia_excedida: tx('rest.estadia_excedida'), horas_incoherentes: tx('rest.horas_incoherentes'), sin_a_quien_escalar: tx('rest.sin_a_quien_escalar'), patio_entrega_distinto: tx('rest.patio_de_entrega_distinto'),
-  pendiente_cruce_largo: tx('rest.pendiente_de_cruce_por_mucho_tiempo'), salida_tms_discrepante: tx('rest.salida_del_tms_sin_confirmar'), local_abierto_sin_ccp: tb('th.sin_ccp'), sin_ruta_autorizada: tx('rest.sin_ruta_autorizada'),
+  pendiente_cruce_largo: tx('rest.pendiente_de_cruce_por_mucho_tiempo'), salida_tms_discrepante: tx('rest.salida_del_tms_sin_confirmar'), local_abierto_sin_ccp: tb('th.sin_ccp'), sin_ruta_autorizada: tx('rest.sin_ruta_autorizada'), gastos_solicitados: tx('ag.cd.gastos_solicitados'),
 });
 const gravedad = (tb: TB = trDashboardBEs): Record<1 | 2 | 3, string> => ({ 3: tb('th.grav.3'), 2: tb('th.grav.2'), 1: tb('th.grav.1') });
 
@@ -138,6 +138,7 @@ export function FiltrosTablero({ f, catalogos, ocultos, accionUrl, tr = TR_ES }:
 function modosDeExcepcion(e: Excepcion): ModoAccion[] {
   switch (e.tipo) {
     case 'escalado_sin_atender': return ['atender', 'capturar'];
+    case 'gastos_solicitados': return ['gastos'];
     case 'sin_reporte':
     case 'atrasado': return e.hitoId ? ['capturar'] : [];
     case 'sin_coincidencia':

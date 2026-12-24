@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { Send } from 'lucide-react';
 import { fechaHoraEnZona, numero, TZ_MX } from '@/lib/formato';
 import {
   conteosConv, ESTADOS_CONV, armarHilo, type EntradaHilo, type EstadoConv, type FilaConv,
@@ -7,10 +6,11 @@ import {
 import type { DatosConversacion } from '@/lib/likida/conductor/repo_conversaciones';
 import type { CatalogosFiltro } from '@/lib/likida/conductor/repo_validacion';
 import type { TipoHito } from '@/lib/likida/conductor/tipos';
-import { Boton,
-  Aviso, BarraPeriodo, EstadoError, EstadoVacio, hrefConParams, Icono, PantallaAgente, StatusChip, Tarjeta,
+import {
+  Aviso, BarraPeriodo, EstadoError, EstadoVacio, hrefConParams, PantallaAgente, StatusChip, Tarjeta,
 } from '@/app/dashboard/agentes/piezas';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
+import { ResponderOperador, type PropsResponder } from './responder-forma';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CONVERSACIONES CON OPERADORES — izquierda la lista (los que NO responden arriba), derecha el hilo del viaje abierto.
@@ -79,7 +79,25 @@ function Entrada({ e, tx, zona }: { e: EntradaHilo; tx: TAgentes; zona: string }
   const lineas: string[] = [];
   let aparte: string | null = null;
   let tono: 'ok' | 'warn' | 'bad' | undefined;
+  let quien: string = tx(`cop.actor.${e.actor}`);
   switch (e.tipo) {
+    case 'oficina': {
+      const m = e.mensaje;
+      quien = m.autor ?? tx('cop.of.persona');
+      lineas.push(...m.texto.split('\n'));
+      aparte = m.estado === 'fallo' ? tx('cop.of.fallo', { motivo: tx(`cop.of.motivo.${m.motivo ?? 'whatsapp'}`) }) : tx(`cop.of.${m.estado}`);
+      if (m.estado === 'fallo') tono = 'bad';
+      break;
+    }
+    case 'entrante': {
+      const m = e.entrante;
+      if (m.reservado) lineas.push(tx('cop.ent.reservado'));
+      else {
+        if (m.clase !== 'texto' || !m.texto) lineas.push(tx(`cop.ent.${m.clase}`));
+        if (m.texto) lineas.push(...m.texto.split('\n'));
+      }
+      break;
+    }
     case 'aviso_viaje':
       lineas.push(tx('cop.m.aviso_viaje'));
       if (e.avisos > 1) aparte = tx('cop.m.aviso_viaje_n', { n: numero(e.avisos) });
@@ -149,7 +167,7 @@ function Entrada({ e, tx, zona }: { e: EntradaHilo; tx: TAgentes; zona: string }
   }
   return (
     <li className="ag-msg" data-actor={e.actor}>
-      <span className="ag-cab"><strong>{tx(`cop.actor.${e.actor}`)}</strong><time dateTime={e.en}>{hora}</time></span>
+      <span className="ag-cab"><strong>{quien}</strong><time dateTime={e.en}>{hora}</time></span>
       <span className="ag-burbuja" data-tono={tono}>
         {lineas.map((l, i) => <span key={i} className="ag-sub-linea">{l}</span>)}
         {aparte ? <span className="ag-micro">{aparte}</span> : null}
@@ -158,7 +176,7 @@ function Entrada({ e, tx, zona }: { e: EntradaHilo; tx: TAgentes; zona: string }
   );
 }
 
-function Hilo({ datos, tx, zona, hrefLista }: { datos: DatosConversacion; tx: TAgentes; zona: string; hrefLista: string }) {
+function Hilo({ datos, tx, zona, hrefLista, respuesta }: { datos: DatosConversacion; tx: TAgentes; zona: string; hrefLista: string; respuesta: PropsResponder | null }) {
   const entradas = armarHilo(datos);
   const v = datos.viaje;
   const folio = v.folio ?? tx('cop.lista.sin_folio');
@@ -177,6 +195,8 @@ function Hilo({ datos, tx, zona, hrefLista }: { datos: DatosConversacion; tx: TA
           {entradas.map((e) => <Entrada key={e.clave} e={e} tx={tx} zona={zona} />)}
         </ol>
       )}
+      {datos.entrantes === null ? <Aviso tono="warn">{tx('cop.ent.ilegible')}</Aviso> : null}
+      {datos.oficina === null ? <Aviso tono="warn">{tx('cop.of.ilegible')}</Aviso> : null}
       <p className="ag-nota">{tx('cop.hilo.nota')}</p>
       <div className="ag-atencion">
         <p className="ag-rotulo">{tx('cop.at.titulo')}</p>
@@ -191,20 +211,13 @@ function Hilo({ datos, tx, zona, hrefLista }: { datos: DatosConversacion; tx: TA
         )}
         <p className="ag-micro">{tx('cop.at.nota')}</p>
       </div>
-      {/* Nada se envía desde aquí: el campo existe para mostrar a dónde llegará, deshabilitado hasta conectar la línea. */}
-      <div className="ag-responder">
-        <label className="ag-rotulo" htmlFor="conv-resp">{tx('cop.resp.titulo')}</label>
-        <div className="ag-responder-fila">
-          <textarea id="conv-resp" className="txt" rows={2} disabled placeholder={tx('cop.resp.placeholder')} aria-describedby="conv-resp-nota" />
-          <Boton variante="primary" disabled aria-disabled="true"><Icono icono={Send} tam={14} />{tx('cop.resp.enviar')}</Boton>
-        </div>
-        <p id="conv-resp-nota" className="ag-micro">{tx('cop.resp.placeholder')}</p>
-      </div>
+      {/* La llave por viaje: al cambiar de conversación no se arrastra lo escrito para otro operador. */}
+      {respuesta ? <ResponderOperador key={respuesta.viajeId} {...respuesta} /> : null}
     </Tarjeta>
   );
 }
 
-export function VistaConversaciones({ pestanas, filtros, catalogos, filas, hayMas, error, seleccion, hilo, hiloError, ocultos, zonaHoraria = TZ_MX, tr = TR_ES }: {
+export function VistaConversaciones({ pestanas, filtros, catalogos, filas, hayMas, error, seleccion, hilo, hiloError, ocultos, zonaHoraria = TZ_MX, tr = TR_ES, respuesta = null }: {
   /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
   pestanas?: React.ReactNode;
   filtros: FiltrosConversaciones; catalogos: CatalogosFiltro | null;
@@ -212,6 +225,8 @@ export function VistaConversaciones({ pestanas, filtros, catalogos, filas, hayMa
   filas: FilaConv[]; hayMas: boolean; error: string | null;
   seleccion: string; hilo: DatosConversacion | null; hiloError: boolean;
   ocultos: Record<string, string>; zonaHoraria?: string; tr?: TrAgentes;
+  /** Si se le puede escribir al operador del hilo, por qué no, y las acciones. */
+  respuesta?: PropsResponder | null;
 }) {
   const { t: tx } = tr;
   const todos = { valor: '', rotulo: tx('cop.f.todos') };
@@ -264,7 +279,7 @@ export function VistaConversaciones({ pestanas, filtros, catalogos, filas, hayMa
             {!seleccion ? (
               <Tarjeta titulo={tx('cop.titulo')}><EstadoVacio titulo={tx('cop.hilo.elige_titulo')} contenido>{tx('cop.hilo.elige_texto')}</EstadoVacio></Tarjeta>
             ) : hilo ? (
-              <Hilo datos={hilo} tx={tx} zona={zonaHoraria} hrefLista={hrefDe(null)} />
+              <Hilo datos={hilo} tx={tx} zona={zonaHoraria} hrefLista={hrefDe(null)} respuesta={respuesta} />
             ) : (
               <Tarjeta titulo={tx('cop.titulo')}>{hiloError
                 ? <EstadoError compacto>{tx('cop.lista.error')}</EstadoError>

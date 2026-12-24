@@ -37,7 +37,7 @@ function seguro(f: () => Promise<void>): Promise<void> {
 // dinero de /api/v1 con la cookie. Los de jornada, FAQs del vigía, convenios, carta porte y el PDF suelto no son «de dinero» y no se
 // registran: el ruido no es cobertura. Única excepción (F38): el XML de carta porte TIMBRADO (`?timbrado=1`), que `registrarExporteDinero`
 // sí registra por llevar flete, IVA y retención.
-const EXPORTE_DINERO = /^\/api\/export\/(liquidaciones|liquidaciones-externas|poliza|facturas-proveedor|bitacora-conciliada|bitacora-peaje|peajes-[a-z]+)(\/|$)/;
+const EXPORTE_DINERO = /^\/api\/export\/(liquidaciones|liquidaciones-externas|decisiones-diferencias|poliza|facturas-proveedor|bitacora-conciliada|bitacora-peaje|peajes-[a-z]+)(\/|$)/;
 
 // F47 (escaneo 2-dic-2026): el dinero que se lee por /api/v1 con la COOKIE del panel es el mismo de /api/export (`/api/v1/liquidaciones` espeja
 // `/api/export/liquidaciones`, `/api/v1/peajes/exportacion` la bitácora conciliada...) y no dejaba huella. Son las rutas de /api/v1 que declaran

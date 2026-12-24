@@ -1466,4 +1466,6 @@ export const admin_sistema: Record<keyof typeof admin_sistemaEs, string> = {
   'f4f.accesos_mcp': 'Apps with access',
   'f4f.accesos_mcp_frase': 'MCP clients awaiting approval: {n}. Approve only hosts you recognize: they would get read access to any fleet that consents.',
   'f4f.bitacora_frase_hoy': 'Action log entries today: {n}.',
+  // Portal del proveedor (1045)
+  'bitacora_etiquetas.portal_de_proveedores': 'Supplier portal',
 };

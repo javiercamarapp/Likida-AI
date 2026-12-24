@@ -923,6 +923,7 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'op.patio_de_entrega_distinto': 'Different delivery yard',
   'op.pendiente_de_cruce_por_mucho_tiempo': 'Pending match for too long',
   'op.salida_del_tms_sin_confirmar': 'TMS departure not confirmed',
+  'op.gastos_solicitados': 'Asked for expenses or ETC',
   'op.sin_ruta_autorizada': 'No authorized route',
   'op.urgente': 'Urgent',
   'op.revisar': 'Review',

@@ -7,12 +7,15 @@ import { codigoDeError } from '@/lib/observability/sentry';
 import { alertarOperador } from '@/lib/observability/alerta';
 import { puertaCron, registrarLatido } from '@/lib/admin/salud';
 import { UMBRAL_FALLIDOS_ALERTA } from '@/lib/likida/vigia/aviso/cola';
+import { crearPuertoAvisosCron } from '@/lib/likida/vigia/aviso/puerto_cron';
+import { margenUnidadAtomicaMs } from '@/lib/likida/presupuesto';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-// Una pasada barre ≤100 conversaciones en espera: lecturas y, a lo más, un aviso de WhatsApp por
-// escalamiento nuevo. Segundos, no minutos; el reloj de abajo corta antes de los 60 s.
-export const maxDuration = 60;
+// Dos relojes. El ESCALAMIENTO (≤100 conversaciones en espera) sigue cortando antes de los 60 s, como siempre, porque corre cada
+// minuto. La pasada de AVISOS DE VIAJE va después, solo en minutos múltiplo de 5, y reserva el peor caso completo de una entrega:
+// los 240 s dan ese espacio y quedan por debajo de los 5 min, así que dos pasadas de avisos nunca se enciman.
+export const maxDuration = 240;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EL BARRIDO DEL VIGÍA DE SERVICIO AL CLIENTE (0400).
@@ -28,7 +31,7 @@ export const maxDuration = 60;
 //   · marca como fallidos los «aprobados» que se quedaron sin enviar (no se
 //     reenvían a ciegas: podrían haber salido);
 //   · cierra los hilos de ciclo muerto (7 días) y corre la retención (`vigia_purgar`);
-//   · al final, la pasada de avisos de viaje (genera y entrega los aprobados), con el mismo reloj y aislada: si falla,
+//   · al final, la pasada de avisos de viaje (arma, revisa cambios y entrega los aprobados), con su propio reloj y aislada: si falla,
 //     el escalamiento ya corrió y el latido sale `parcial`.
 //
 // Respeta la palanca `global` y falla CERRADO si no puede leerla, igual que sus
@@ -37,8 +40,15 @@ export const maxDuration = 60;
 // encendidas.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** El barrido corta antes de que Vercel mate la función (la ruta no escribiría latido). */
+/** El escalamiento corta a los 48 s: la corrida del minuto siguiente ya viene. */
+const RELOJ_ESCALAMIENTO_MS = 60_000;
 const MARGEN_MS = 12_000;
+/**
+ * Peor caso de UNA entrega, sin poder cortarla a la mitad (el mensaje podría salir y el aviso quedar sin cerrar): contexto (4 lecturas),
+ * llave y reclamo (2), contacto (1), ventana de 24 h y cola de salida (2), cierre con reintentos (3); texto y plantilla (2 envíos). Armar
+ * un aviso cuesta menos.
+ */
+const MARGEN_AVISOS_MS = margenUnidadAtomicaMs({ consultas: 12, envios: 2 });
 
 export async function GET(req: Request) {
   const inicio = Date.now();
@@ -62,9 +72,12 @@ export async function GET(req: Request) {
 
   try {
     // El Vigía (A4) se encendió para las flotas con perfil el 18-oct-2026: el barrido ya las mira y les escala igual que a cualquier otra.
-    const deps = crearDepsVigia();
+    // Los avisos de viaje solo corren en las flotas con su llave encendida: una para armarlos y otra para enviarlos sin revisión (`llaves.ts`).
+    const vencenAvisos = inicio + maxDuration * 1000 - MARGEN_AVISOS_MS;
+    const deps = crearDepsVigia({ avisos: crearPuertoAvisosCron({ sinTiempo: () => Date.now() >= vencenAvisos }) });
     const r = await barridoVigia(deps, {
-      vencePorReloj: inicio + maxDuration * 1000 - MARGEN_MS,
+      vencePorReloj: inicio + RELOJ_ESCALAMIENTO_MS - MARGEN_MS,
+      vencenAvisos,
       mantenimiento: new Date(inicio).getUTCMinutes() % 5 === 0,
     });
     logger.info('cron.vigia.ok', { ...r });

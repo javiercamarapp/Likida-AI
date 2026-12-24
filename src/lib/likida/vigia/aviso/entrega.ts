@@ -279,6 +279,8 @@ async function enviarAlClienteConPlantilla(
       ...op,
       plantilla: { nombre: nombrePlantilla, ...opcionesDeEnvio(nombrePlantilla, { cuerpo }) },
       contexto: 'vigia.aviso',
+      // Es un aviso que iniciamos nosotros, no la respuesta a alguien que acaba de escribir: sin dato de la ventana va la plantilla.
+      esRespuesta: false,
     });
     visto.ultimo = resp;
     return resp;
@@ -295,6 +297,10 @@ async function enviarAlClienteConPlantilla(
     if (cierre === 'cerrado') return { estado: 'enviado', via: r.via };
     if (cierre === 'sin_cierre') logger.error('vigia.aviso.salio_sin_cierre', { avisoId: a.id, tenantId: a.tenantId });
     return { estado: 'arriendo_perdido' };
+  }
+  // Meta pidió esperar y el mensaje quedó en la cola de salida: puede salir solo. Decir «no se envió» invitaría a mandarlo dos veces.
+  if (visto.ultimo?.ok === false && visto.ultimo.encolado) {
+    return cerrarFallido(deps, a, token, 'en_cola', 'WhatsApp pidió esperar: el mensaje quedó en cola y puede salir solo.');
   }
   // Rechazo de plantilla no aprobada (132001): queda registrado con su código y SIN texto libre de respaldo desde aquí.
   const u = visto.ultimo;

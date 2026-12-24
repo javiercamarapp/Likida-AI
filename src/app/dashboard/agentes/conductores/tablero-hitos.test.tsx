@@ -512,3 +512,17 @@ describe('Seguimiento: la cola fundida en la tabla y los faltantes dichos una ve
     expect(html).toContain('tenant=t-9&amp;terminal=tm1&amp;ver=2');
   });
 });
+
+describe('el tablero de hitos — gastos que pidió el chofer (1043)', () => {
+  const d = () => datos([V('1')], H('1', {}), { gastosPendientes: [{ viajeId: '1', desde: hace(20), avisoOk: true }] });
+  it('se ve como pendiente y quien asigna puede marcarlo atendido', () => {
+    const html = pintar(d());
+    expect(html).toContain('pidió gastos de viaje o ETC');
+    expect(html).toContain('name="tipo" value="gastos"');
+  });
+  it('quien solo mira lo ve, sin el formulario', () => {
+    const html = pintar(d(), { puedeActuar: false });
+    expect(html).toContain('pidió gastos de viaje o ETC');
+    expect(html).not.toContain('value="gastos"');
+  });
+});
