@@ -14,7 +14,7 @@ import { SeccionPolitica } from '../../../politicas/seccion';
 import { SeccionFormato } from '../formato/seccion';
 import { MarcoLiquidaciones } from '../marco-liquidaciones';
 import { SeccionEnvio } from './seccion';
-import { SeccionUmbralesJornada } from './jornada';
+import { SeccionAlertaJornada, SeccionUmbralesJornada } from './jornada';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('agentes');
@@ -63,6 +63,7 @@ export default async function PaginaConfiguracionLiquidacion({ searchParams }: {
         {cuadre ? <SeccionParametros sp={sp} tenantId={tenantId} /> : null}
         {politica ? <SeccionPolitica sp={sp} tenantId={tenantId} rol={rol} /> : null}
         {jornada ? <SeccionUmbralesJornada sp={sp} tenantId={tenantId} /> : null}
+        {jornada ? <SeccionAlertaJornada sp={sp} tenantId={tenantId} /> : null}
       </div>
     </MarcoLiquidaciones>
   );
