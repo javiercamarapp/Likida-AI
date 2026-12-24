@@ -35,6 +35,7 @@ const dominioTr = (t: TSistema = T_SISTEMA_ES): Record<string, string> => ({
   pago: t('bitacora_etiquetas.pago'),
   plan: t('bitacora_etiquetas.plan'),
   portal_pago: t('bitacora_etiquetas.portal_de_pago'),
+  proveedor_portal: t('bitacora_etiquetas.portal_de_proveedores'),
   portal_relogin: t('bitacora_etiquetas.reconexion_de_portal'),
   prospectos: t('mapa_prospectos_cerebro.prospectos'),
   regla: t('bitacora_etiquetas.regla_de_vigilancia'),

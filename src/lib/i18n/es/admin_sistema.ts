@@ -1453,4 +1453,6 @@ export const admin_sistema = {
   'f4f.accesos_mcp': 'Apps con acceso',
   'f4f.accesos_mcp_frase': 'Clientes MCP por aprobar: {n}. Aprueba solo los hosts que reconozcas: recibirían lectura de cualquier flota que consienta.',
   'f4f.bitacora_frase_hoy': 'Entradas de hoy en la bitácora de acciones: {n}.',
+  // Portal del proveedor (1045)
+  'bitacora_etiquetas.portal_de_proveedores': 'Portal de proveedores',
 } as const;

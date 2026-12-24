@@ -405,7 +405,8 @@ export async function decidirFacturaProveedor(
   facturaId: string,
   decision: 'aprobada' | 'rechazada',
   decididoPor: string,
-  opciones: { confirmarAdvertencias?: boolean } = {},
+  /** `motivoProveedor` lo lee el PROVEEDOR en su portal (1045); solo cuenta al rechazar. */
+  opciones: { confirmarAdvertencias?: boolean; motivoProveedor?: string } = {},
 ): Promise<{ error?: string; requiereConfirmacion?: boolean }> {
   if (decision === 'aprobada') {
     const { data: previa, error: errPrevia } = await acotada(supabaseAdmin()
@@ -444,9 +445,14 @@ export async function decidirFacturaProveedor(
       }
     }
   }
+  const motivo = decision === 'rechazada' ? (opciones.motivoProveedor?.trim().slice(0, 300).trim() ?? '') : '';
   const { data, error } = await acotada(supabaseAdmin()
     .from('factura_proveedor')
-    .update({ estado: decision, decidido_por: decididoPor, decidido_en: new Date().toISOString() })
+    .update({
+      estado: decision, decidido_por: decididoPor, decidido_en: new Date().toISOString(),
+      // Solo viaja si hay motivo: sin él, rechazar funciona igual en una base sin la 1045.
+      ...(motivo ? { motivo_rechazo_proveedor: motivo } : {}),
+    })
     .eq('id', facturaId)
     .eq('tenant_id', tenantId)
     .eq('estado', 'pendiente')

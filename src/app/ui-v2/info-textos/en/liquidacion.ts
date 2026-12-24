@@ -288,6 +288,12 @@ export const INFO_LIQUIDACION_EN: Record<keyof typeof INFO_LIQUIDACION, InfoText
     'Your fleet’s unique address. Only the fleet owner generates or rotates the address; if the mailbox could not be read, the section says so.',
     'Give the address to your suppliers or forward their invoices there.',
   ),
+  'proveedores.portal': V(
+    'Supplier portal', 'Suppliers that can check their invoices and upload XML and PDF files without an account in your fleet.',
+    'It calculates nothing: it shows who you invited, whether they accepted, when their invitation expires and when they last signed in. Each supplier signs in with a code sent by email and only sees invoices issued with its RFC: never internal notes or who decided.',
+    'Live accesses of your fleet, up to 200. Only the owner invites, resends or revokes. The portal does not say whether an invoice was paid, because that is not recorded.',
+    'Invite the suppliers that ask you most about their invoices; revoke access when you stop working with one.',
+  ),
   'proveedores.bandeja': V(
     'The inbox', 'List of supplier invoices with their status, their SAT validation and who decided.',
     'Shows the 100 most recent invoices and all pending ones, up to 500, with the pending ones on top. Each row indicates the date and source, the issuer RFC, the concept, the total, the status and the SAT check made when the invoice was ingested. What was read by vision is marked for review.',

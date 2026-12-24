@@ -269,6 +269,14 @@ export function clasificar(elementos, raiz = RAIZ_DEFECTO) {
             : { veredicto: NO_CLASIFICADO, nota: 'sin perfilRestringido' };
           break;
         }
+        if (e.archivo === 'src/app/proveedor/acciones.ts') {
+          // Portal del proveedor (1045): terceros sin cuenta. No tiene rol ni perfil que negar; el acceso solo nace si el dueño invita desde el panel.
+          const f = fuente(e.archivo);
+          r = /sesionProveedor\(/.test(f) && /rateLimit\(/.test(f) && !/supabaseServer|requireSession|resolverTenant/.test(f)
+            ? { veredicto: 'permitido', nota: 'portal del proveedor: sesión propia (sesionProveedor) y límite de intentos; no usa la sesión del panel' }
+            : { veredicto: NO_CLASIFICADO, nota: 'el portal del proveedor no usa su propia sesión' };
+          break;
+        }
         if (e.archivo.startsWith('src/app/dashboard/') || ACCIONES_RUTA_EXPLICITA[e.archivo]) {
           // A37-S04-06: clasificar por la carpeta no prueba nada si el archivo no llama a la puerta. Se exige, al menos a
           // nivel de archivo, una llamada a la puerta de sesión/flota (la comprobación por acción exportada requiere un

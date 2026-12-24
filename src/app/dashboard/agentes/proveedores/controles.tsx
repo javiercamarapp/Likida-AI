@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { Upload, Check, X, Copy, Mail } from 'lucide-react';
 import { validarArchivoElegido } from '@/lib/http/subidas_formulario';
 import {
-  Boton, CampoArchivo, Disclosure, Icono, Tooltip,
+  Boton, CampoArchivo, CampoTexto, Disclosure, Icono, Tooltip,
 } from '@/app/dashboard/agentes/piezas';
 import { ZonaSoltar } from '../zona-soltar';
 import { useT } from '@/lib/i18n/proveedor';
@@ -96,7 +96,7 @@ export function SubirFotoFactura({ subirFoto }: { subirFoto: AccionProveedores }
 
 /** Aprobar / rechazar, con confirmación de dos pasos en el rechazo (aprobar
  *  es reversible en el ERP; rechazar la saca del export sin vuelta aquí). */
-export function BotonesDecision({ facturaId, decidir }: { facturaId: string; decidir: AccionProveedores }) {
+export function BotonesDecision({ facturaId, decidir, conMotivo = false }: { facturaId: string; decidir: AccionProveedores; conMotivo?: boolean }) {
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, accion] = useActionState(decidir, null);
   const [confirmando, setConfirmando] = useState(false);
@@ -106,7 +106,9 @@ export function BotonesDecision({ facturaId, decidir }: { facturaId: string; dec
       {confirmando ? (
         <form action={accion} onSubmit={() => setConfirmando(false)} className="row">
           <input type="hidden" name="facturaId" value={facturaId} />
-          <input type="hidden" name="decision" value="rechazada" />{ricoT(tx('rest.e0_rechazarla_e0'), { e0: (c) => <span className="ag-nota">{c}</span> })}<BotonMini texto={tx('rest.si')} pendienteTexto="…" destructivo />
+          <input type="hidden" name="decision" value="rechazada" />
+          {conMotivo && <CampoTexto etiqueta={tx('ppv.motivo')} ayuda={tx('ppv.motivo.ayuda')} name="motivo" maxLength={300} autoComplete="off" />}
+          {ricoT(tx('rest.e0_rechazarla_e0'), { e0: (c) => <span className="ag-nota">{c}</span> })}<BotonMini texto={tx('rest.si')} pendienteTexto="…" destructivo />
           <Boton tamano="sm" onClick={() => setConfirmando(false)}>No</Boton>
         </form>
       ) : (
