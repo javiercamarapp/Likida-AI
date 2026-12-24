@@ -62,6 +62,15 @@ describe('la cita de la RFA 2.9 dice la verdad sobre su vigencia (A71-FIS-01)', 
     }
   });
 
+  it('ejercicio 2027 sin total de combustible: la nota de «no se evaluó» tampoco la da por vigente', () => {
+    const r = cuadrarViaje({
+      viajeId: 'v1', anticipo: 30_000, politica, estimulos: EST, hoy: '2027-01-08',
+      facilidad15: true, anioEjercicio: '2027', gastos: [diesel('2027-01-05')],
+    });
+    const nota = r.diferencias.map((d) => d.nota ?? '').find((n) => n.includes('no se evaluó'));
+    expect(nota).toMatch(/VENCIDA el 2026-12-31/);
+  });
+
   it('el ejercicio 2027 sigue midiendo el 15% igual (el arreglo no cambia la aritmética)', () => {
     const r2026 = cuadrar('2026', '2026-12-20', '2027-01-08');
     const r2027 = cuadrar('2027', '2027-01-05', '2027-01-08');

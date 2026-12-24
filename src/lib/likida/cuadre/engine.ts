@@ -1001,7 +1001,7 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
         const total = input.totalCombustibleEjercicio ?? 0;
         if (!mismoEjercicio || !(total > 0)) {
           const motivo = !(total > 0)
-            ? 'no se pudo calcular el total de combustible del ejercicio (el contador no respondió) — la facilidad del 15% (RFA 2026 regla 2.9) no se evaluó'
+            ? `no se pudo calcular el total de combustible del ejercicio (el contador no respondió) — la facilidad del 15% (${CITA_RFA29}) no se evaluó`
             : anioComprobante == null
               // El rótulo tiene que ser verdad: sin año no se puede decir «es de».
               ? `este comprobante no trae fecha legible y la facilidad del 15% (${CITA_RFA29}) se mide contra el ejercicio ${input.anioEjercicio} — se revisa aparte`
