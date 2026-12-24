@@ -7,6 +7,7 @@ import { leerTextoAcotado } from '@/lib/http/cuerpo_acotado';
 // `estado` de una pieza aprobada.
 // ═══════════════════════════════════════════════════════════════════════════
 import { NextResponse } from 'next/server';
+import { objetoDePieza, tipoDePreview } from '@/lib/worker/objeto_pieza';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { resolverLlaveWorker, type CapacidadWorker } from '@/lib/worker/llaves';
 import { logger } from '@/lib/logger';
@@ -102,7 +103,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ accion: string
       }
       case 'pieza': {
         const carpeta = typeof cuerpo?.carpeta === 'string' ? cuerpo.carpeta.slice(0, 300) : '';
-        if (!carpeta) return NextResponse.json({ error: 'Falta carpeta.' }, { status: 400 });
+        // Se valida aunque no traiga media: `carpeta` es la llave de la pieza y no debe guardarse una ruta que luego no se pueda usar.
+        if (!carpeta || objetoDePieza(carpeta, 'preview.png') === null) return NextResponse.json({ error: 'Falta carpeta.' }, { status: 400 });
         let mediaPath: string | null = null;
         let media: Buffer | null = null;
         let objeto: string | null = null;
@@ -112,10 +114,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ accion: string
           media = Buffer.from(b64, 'base64');
           if (media.toString('base64') !== b64) return NextResponse.json({ error: 'La media no es base64 válido.' }, { status: 400 });
           if (media.length > TOPE_MEDIA) return NextResponse.json({ error: 'La vista previa pasa de 3 MB. Reduce la imagen.' }, { status: 413 });
-          // El path lo arma el SERVIDOR con la carpeta declarada — el nombre
-          // se sanea: un ../ aquí escribiría fuera de piezas/.
-          const nombre = String(cuerpo?.mediaNombre ?? 'preview.png').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120);
-          objeto = `piezas/${carpeta.replace(/\.\./g, '_')}/${nombre}`;
+          // El path lo arma el SERVIDOR y solo con caracteres seguros: el cliente de Storage lo pega tal cual a la URL.
+          objeto = objetoDePieza(carpeta, String(cuerpo?.mediaNombre ?? 'preview.png'));
         }
         const copyNuevo = typeof cuerpo?.copyMd === 'string' ? cuerpo.copyMd.slice(0, 4000) : null;
         // A37-S12-06: si la pieza YA fue resuelta (aprobada/descartada/publicada) y llega con otro copy u otra imagen, vuelve a
@@ -140,7 +140,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ accion: string
         }
         if (media && objeto) {
           const up = await admin.storage.from('bus').upload(objeto, media, {
-            contentType: typeof cuerpo?.mediaMime === 'string' ? cuerpo.mediaMime : 'application/octet-stream',
+            // El tipo sale de los bytes, no de lo que declare el worker.
+            contentType: tipoDePreview(media),
             upsert: true,
           });
           if (!up.error) mediaPath = objeto;

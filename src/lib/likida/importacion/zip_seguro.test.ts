@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { deflateRawSync } from 'node:zlib';
 import { utils as xlsxUtils, write as escribirLibro } from 'xlsx';
 import { validarZipDeLibro, ArchivoPeligroso, MAX_PARTE_BYTES, MAX_PARTES } from './zip_seguro';
+import { LibroRechazado } from '@/lib/archivos/libro_seguro';
 import { matrizDeArchivo, COLUMNAS_MAX_LECTURA } from './archivo';
 import { zipArtesanal, armarEntrada, armarFin, ceros, bytesDe, unirBytes } from './zip_artesanal.test.util';
 
@@ -125,7 +126,7 @@ describe('validarZipDeLibro: mide lo REALMENTE inflado, no lo que el archivo dec
   });
   it('de punta a punta: matrizDeArchivo rechaza la bomba mentirosa ANTES de dársela a SheetJS', () => {
     const z = zipArtesanal([miente()]);
-    expect(() => matrizDeArchivo(z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength) as ArrayBuffer)).toThrow(ArchivoPeligroso);
+    expect(() => matrizDeArchivo(z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength) as ArrayBuffer)).toThrow(LibroRechazado);
   });
 });
 

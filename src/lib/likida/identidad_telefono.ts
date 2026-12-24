@@ -23,6 +23,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { acotada } from './presupuesto';
 import { OperadorAmbiguo } from './conv';
+import { canonicoDeRemitente } from './telefono_variantes';
 
 export type ResultadoIdentidad = 'ninguna' | 'unica' | 'misma_flota' | 'ambigua' | 'sin_migrar' | 'no_consultada';
 
@@ -50,6 +51,8 @@ const vacia = (resultado: ResultadoIdentidad): IdentidadDeTelefono => ({ resulta
 
 /** El veredicto de la base para este número. Nunca lanza: lo que no se pudo leer se dice, no se inventa. */
 export async function identidadDeTelefono(telefono: string): Promise<IdentidadDeTelefono> {
+  // La base completa diez dígitos con la lada de México. Un remitente así es de otro país: preguntarle daría la identidad de otra persona.
+  if (canonicoDeRemitente(telefono) === null && telefono.replace(/[^\d]/g, '').length === 10) return vacia('ninguna');
   const primera = await leerIdentidad(telefono);
   // Un blip (timeout, red) no abre la compuerta: se reintenta UNA vez antes de rendirse a `no_consultada`.
   return primera.resultado === 'no_consultada' ? leerIdentidad(telefono) : primera;

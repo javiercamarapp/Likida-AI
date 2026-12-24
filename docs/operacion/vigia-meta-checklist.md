@@ -127,10 +127,10 @@ Actualización del aviso de viaje de {{1}}: la asignación quedó con {{2}} (caj
 
 ## 5. Comprobar el estado (lo corre Javier, no el bucle ni CI)
 
-1. En seco (no toca la red; imprime el plan): `npx tsx scripts/verificar-plantillas-meta.ts`
-2. Consultar a Meta (solo lectura, `GET /{WABA}/message_templates`; necesita las dos variables del paso 1.5 en el entorno): `npx tsx scripts/verificar-plantillas-meta.ts --consultar`
+1. En seco (no toca la red; imprime el plan): `node scripts/correr-ts.mjs scripts/verificar-plantillas-meta.ts`
+2. Consultar a Meta (solo lectura, `GET /{WABA}/message_templates`; necesita las dos variables del paso 1.5 en el entorno): `node scripts/correr-ts.mjs scripts/verificar-plantillas-meta.ts --consultar`
 3. El script compara estado de aprobación, categoría, idioma, cuerpo y botones contra el catálogo y marca desviaciones.
-4. Someter las que Meta no tenga: `npx tsx scripts/verificar-plantillas-meta.ts --consultar --crear --confirmo-meta-real`. Escribe en la cuenta real de Meta, por eso exige las tres banderas juntas (sin alguna, el script sale con código 2 y no somete nada); es decisión de Javier. Se puede someter a mano desde el Administrador de WhatsApp copiando los textos de la sección 3.
+4. Someter las que Meta no tenga: `node scripts/correr-ts.mjs scripts/verificar-plantillas-meta.ts --consultar --crear --confirmo-meta-real`. Escribe en la cuenta real de Meta, por eso exige las tres banderas juntas (sin alguna, el script sale con código 2 y no somete nada); es decisión de Javier. Se puede someter a mano desde el Administrador de WhatsApp copiando los textos de la sección 3.
 
 ## 6. Qué no hace este paquete
 

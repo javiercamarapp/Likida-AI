@@ -1,6 +1,6 @@
 // Replay LOCAL de un chat exportado de WhatsApp contra el clasificador y `decidirAccion` del Vigía. Script MANUAL, fuera de CI.
 //
-//   npx tsx scripts/vigia/replay-chat.ts "<ruta al .txt exportado>" \
+//   node scripts/correr-ts.mjs scripts/vigia/replay-chat.ts "<ruta al .txt exportado>" \
 //     --equipo "Nombre uno,Nombre dos"      # nombres, tal como salen en el chat, de la gente de la flota (el resto es cliente)
 //     [--sal "<texto>"]                     # sal del hash de autor (por omisión una sal local; el hash no se imprime)
 //     [--umbral-min 60]                     # minutos sin respuesta a partir de los cuales un mensaje cuenta como «lento»

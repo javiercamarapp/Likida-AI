@@ -3,10 +3,8 @@
 // número ya era de un chofer, de una cuenta de oficina o de un contacto del Vigía de cualquier flota (guardián de 0951) y «Listo» cuando
 // estaba libre: un dueño podía barrer números de la competencia a la velocidad que quisiera (el tope es de 20 altas por hora y flota).
 //
-// RESIDUAL conocido (revisión independiente, 3-dic): esto cierra la PANTALLA (texto y reloj), no todos los canales. Quien invita elige el
-// correo del invitado: con un buzón propio ve si el correo de acceso llega (número libre) o no (número de otra flota), y la lista «Tu
-// equipo» también enseña si apareció. El cierre completo es no atar el teléfono al invitar y confirmarlo por un código de WhatsApp que
-// reciba su titular: decisión de producto pendiente, no de esta prueba.
+// Desde la 1049 el teléfono ya no se ata al invitar (queda por confirmar por su titular), así que el choque no debería ocurrir; la lista
+// del equipo la cubre invitaciones.test.ts (F80). Esta prueba queda como segunda barrera.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement, ReactNode } from 'react';
 import { readFileSync } from 'node:fs';
@@ -14,6 +12,12 @@ import { readFileSync } from 'node:fs';
 const m = vi.hoisted(() => ({
   provisionar: vi.fn(async (..._a: unknown[]) => {}),
   correo: vi.fn(async (..._a: unknown[]): Promise<{ enviado: boolean; motivo?: string }> => ({ enviado: true })),
+}));
+vi.mock('@/lib/supabase/server', () => ({
+  supabaseServer: async () => ({ auth: { mfa: {
+    listFactors: async () => ({ data: { totp: [] }, error: null }), // sin segundo factor inscrito: no se le pide (F40)
+    getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1' }, error: null }),
+  } } }),
 }));
 vi.mock('next/navigation', () => ({ redirect: () => { throw new Error('REDIRECT'); } }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
@@ -25,6 +29,10 @@ vi.mock('@/lib/auth/tenant-efectivo', () => ({
 }));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({ from: () => ({ select: () => ({ eq: () => ({ order: () => ({ order: async () => ({ data: [], error: null }) }) }) }) }) }),
+}));
+vi.mock('@/lib/auth/invitaciones', async (original) => ({
+  ...(await original<Record<string, unknown>>()), // las puras son las reales
+  leerInvitaciones: async () => [], cuentaPropia: async () => null, anotarInvitacion: async () => 'inv-1', cerrarInvitacion: async () => {}, marcarAceptadas: async () => {},
 }));
 vi.mock('@/lib/auth/provisionar', () => ({ provisionarUsuario: (...a: unknown[]) => m.provisionar(...a) }));
 vi.mock('@/lib/auth/usuarios_escritura', () => ({
@@ -108,7 +116,7 @@ describe('F24 el piso de tiempo envuelve el alta y el correo de acceso', () => {
   it('provisionarUsuario y enviarCorreoDeAcceso corren DENTRO del cierre de conPisoDeTiempo', () => {
     const abre = PAGINA.indexOf('conPisoDeTiempo(async');
     const provisiona = PAGINA.indexOf('provisionarUsuario(s.tenantId', abre);
-    const correo = PAGINA.indexOf('enviarCorreoDeAcceso(v.email', abre);
+    const correo = PAGINA.indexOf('enviarCorreoDeAcceso(v.email', provisiona);
     // La línea que sigue al cierre del piso: lo que quede antes de ella corre dentro del piso.
     const cierra = PAGINA.indexOf('if (!r.ok) return { ok: false, error: r.error };', abre);
     expect(abre, 'la acción invitar debe usar conPisoDeTiempo').toBeGreaterThan(0);

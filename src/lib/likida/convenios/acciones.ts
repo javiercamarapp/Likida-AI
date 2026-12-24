@@ -1,6 +1,7 @@
 import { puedeAsignar } from '@/lib/auth/permisos';
 import { puedeVerArea } from '@/lib/auth/visibilidad';
 import { logger } from '@/lib/logger';
+import { mensajeDeLibro } from '@/lib/archivos/libro_seguro';
 import { avisoDeTope, matrizDeArchivo, MAX_ARCHIVO_BYTES } from '../importacion/archivo';
 import { parsearMatrizConvenios } from './importador';
 import { despacharInstrucciones, type ResultadoEnvioInstrucciones } from './envio';
@@ -72,8 +73,8 @@ export async function importarArchivoDelPanel(
   let matriz: unknown[][];
   try {
     matriz = matrizDeArchivo(bytesParaLector(bytes));
-  } catch {
-    return { ok: false, error: 'No pude leer el archivo. Guárdalo como CSV o como Excel (.xlsx) y vuelve a subirlo.' };
+  } catch (e) {
+    return { ok: false, error: mensajeDeLibro(e, 'No pude leer el archivo. Guárdalo como CSV o como Excel (.xlsx) y vuelve a subirlo.') };
   }
   const tope = avisoDeTope(matriz);
   if (tope) return { ok: false, error: tope.motivo };

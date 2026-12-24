@@ -20,11 +20,14 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { envPuesta } from '@/lib/env';
 import { logger } from '@/lib/logger';
+import { rateLimit } from '@/lib/ratelimit';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { acotada } from '../presupuesto';
 import { IDS_POR_TANDA } from '../pg';
 import { telefonoDeUsuario, telefonoJefeDe } from '../contactos';
-import { variantesTelefono } from '../telefono_variantes';
+import { telefonosRechazados } from '../telefono_pendiente';
+import { trMensajes } from '@/lib/i18n/mensajes_tr';
+import { variantesRemitente } from '../telefono_variantes';
 import { normalizarTelefonoWa } from '../wa_ventana';
 import { hashTelefono } from './servicio';
 import { MAX_DIRECTORES_POR_NIVEL, unirDestinatarios, type ValoresDirector } from './respaldo_correo';
@@ -87,7 +90,7 @@ export function aContacto(f: Fila): Contacto {
   return {
     id: String(f.id), tenantId: String(f.tenant_id), clienteId: String(f.cliente_id), telefono: String(f.telefono),
     nombre: str(f.nombre), gerenteUserId: str(f.gerente_user_id),
-    estado: (f.estado === 'baja' || f.estado === 'suprimido' ? f.estado : 'activo') as Contacto['estado'],
+    estado: (f.estado === 'baja' || f.estado === 'suprimido' || f.estado === 'pendiente' ? f.estado : 'activo') as Contacto['estado'],
     consentimientoEn: str(f.consentimiento_en), optoutEn: str(f.optout_en), avisoPrivacidadEn: str(f.aviso_privacidad_en),
   };
 }
@@ -581,7 +584,7 @@ export function crearRepoVigia(): RepoVigia {
     // Cruza flotas cuando el mensaje entró por el número de la plataforma (el webhook solo trae el número): cada fila vuelve con SU flota y el
     // llamador solo la usa si el mensaje del botón es de esa misma flota.
     async quienPuedeTomar(telefono, tenantId) {
-      const tels = variantesTelefono(telefono);
+      const tels = variantesRemitente(telefono);
       const db = supabaseAdmin();
       const por = new Map<string, QuienToma>();
       const anotar = (f: Fila, userId: string | null) => {
@@ -1425,6 +1428,9 @@ export interface AltaContacto {
   consentimiento: boolean;
 }
 
+/** Altas de contacto por flota y hora: sobra para capturar clientes a mano y no sirve para probar listas de números. */
+const ALTAS_CONTACTO_POR_HORA = 60;
+
 export async function altaContactoVigia(tenantId: string, userId: string, a: AltaContacto): Promise<Validacion<{ id: string }>> {
   if (!a.consentimiento) return { ok: false, error: 'Confirma que el cliente autorizó recibir mensajes por WhatsApp: sin esa constancia no se le escribe.' };
   const tel = telefonoDeAllowlist(a.telefono);
@@ -1439,24 +1445,39 @@ export async function altaContactoVigia(tenantId: string, userId: string, a: Alt
     const g = exigir('alta_gerente', await acotada(db.from('app_user').select('id').eq('id', a.gerenteUserId).eq('tenant_id', tenantId).maybeSingle(), 'vigia.alta_gerente')) as Fila | null;
     if (!g) return { ok: false, error: 'Ese responsable no es de tu flota.' };
   }
+  // F67/F90 (1049): la casilla dice que el cliente autorizó, no que el número sea suyo. Queda pendiente hasta que confirme desde ese
+  // WhatsApp, esté o no en otra flota, y la respuesta es la misma: aquí solo se mira la propia flota.
+  if (!(await rateLimit(`vigia-alta:${tenantId}`, ALTAS_CONTACTO_POR_HORA, 3_600_000))) {
+    return { ok: false, error: 'Demasiados contactos registrados en poco tiempo. Espera una hora y vuelve a intentar.' };
+  }
+  const propios = (exigir('alta_propios', await acotada(db.from('vigia_contacto').select('id, estado').eq('tenant_id', tenantId).eq('telefono', tel)
+    .in('estado', ['activo', 'pendiente']).order('id').limit(5), 'vigia.alta_propios')) as Fila[] | null) ?? [];
+  if (propios.some((c) => c.estado === 'activo')) return { ok: false, error: 'Ese número ya está autorizado en tu flota.' };
+  // La misma regla que en Operadores: quien dijo «no la conozco» no recibe otra solicitud de esta flota durante el plazo.
+  if ((await telefonosRechazados(tenantId, [tel])).has(tel)) return { ok: false, error: trMensajes('es').t('adm.telefono_rechazado_por_titular') };
+  if (propios.length > 0) {
+    // Volver a registrarlo renueva el plazo para confirmar y corrige sus datos.
+    exigir('alta_renueva', await acotada(db.from('vigia_contacto')
+      .update({ cliente_id: a.clienteId, nombre, gerente_user_id: a.gerenteUserId, updated_at: new Date().toISOString() })
+      .eq('id', String(propios[0].id)).eq('tenant_id', tenantId).eq('estado', 'pendiente').select('id'), 'vigia.alta_renueva'));
+    return { ok: true, valor: { id: String(propios[0].id) } };
+  }
   const { data, error } = await acotada(db.from('vigia_contacto').insert({
     tenant_id: tenantId, cliente_id: a.clienteId, telefono: tel, telefono_hash: hashTelefono(tel), nombre, gerente_user_id: a.gerenteUserId,
-    estado: 'activo', consentimiento_en: new Date().toISOString(), consentimiento_origen: 'alta_flota',
+    estado: 'pendiente', consentimiento_origen: 'alta_flota',
   }).select('id').single(), 'vigia.alta_contacto');
   if (error) {
-    // Mensaje genérico: no se revela en qué otra flota está ese número.
-    if (error.code === '23505') return { ok: false, error: 'Ese número no se pudo dar de alta (ya está en uso). Si es de tu cliente, escríbenos a soporte.' };
     throw new Error(`vigia.alta_contacto: ${error.message}`);
   }
   const id = String((data as Fila).id);
-  await crearRepoVigia().evento(tenantId, { tipo: 'alta', actorUserId: userId, destinatarioHash: hashTelefono(tel), detalle: { contacto: id } });
+  await crearRepoVigia().evento(tenantId, { tipo: 'alta', actorUserId: userId, destinatarioHash: hashTelefono(tel), detalle: { contacto: id, por_confirmar: true } });
   return { ok: true, valor: { id } };
 }
 
 export async function bajaManualContacto(tenantId: string, userId: string, contactoId: string): Promise<boolean> {
   const filas = exigir('baja_manual', await acotada(supabaseAdmin().from('vigia_contacto')
     .update({ estado: 'baja', optout_en: new Date().toISOString(), updated_at: new Date().toISOString() })
-    .eq('id', contactoId).eq('tenant_id', tenantId).eq('estado', 'activo').select('telefono_hash'), 'vigia.baja_manual')) as Fila[] | null;
+    .eq('id', contactoId).eq('tenant_id', tenantId).in('estado', ['activo', 'pendiente']).select('telefono_hash'), 'vigia.baja_manual')) as Fila[] | null;
   if (!filas || filas.length === 0) return false;
   await crearRepoVigia().evento(tenantId, { tipo: 'baja_manual', actorUserId: userId, destinatarioHash: String(filas[0].telefono_hash) });
   // Sus hilos abiertos se cierran: nadie más le escribe.

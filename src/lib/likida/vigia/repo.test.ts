@@ -46,6 +46,8 @@ vi.mock('../contactos', () => ({
 }));
 
 const repoMod = await import('./repo');
+const cupo = vi.hoisted(() => vi.fn(async () => true));
+vi.mock('@/lib/ratelimit', () => ({ rateLimit: cupo }));
 const { crearRepoVigia, estatusViajeReal, aConfig, aContacto, validarConfig, telefonoDeAllowlist, altaContactoVigia, bajaManualContacto, suprimirContactoVigia, cargarTablero, cargarHiloConversacion, guardarDirectorVigia, quitarDirectorVigia, guardarConfigVigia, validarServicio, guardarServicioVigia, quitarServicioVigia, fijarTurnoDirector, listarFestivos, guardarFestivo } = repoMod;
 const { T1, T2, CLIENTE_A, VIAJE_1 } = await import('./datos.fixture');
 const { reiniciarCachePerfil } = await import('@/lib/auth/perfil_tenant');
@@ -570,7 +572,7 @@ describe('altaContactoVigia', () => {
     expect(r).toEqual({ ok: false, error: 'Ese responsable no es de tu flota.' });
     expect(tiene(llamadas.find((l) => l.tabla === 'app_user')!, 'eq', 'tenant_id', T1)).toBe(true);
   });
-  it('alta correcta: teléfono normalizado, consentimiento fechado, hash y bitácora SIN el teléfono', async () => {
+  it('alta correcta: queda PENDIENTE hasta que el titular confirme (F90), con hash y bitácora SIN el teléfono', async () => {
     respuesta = (l) => {
       if (l.tabla === 'cliente') return { data: [{ id: CLIENTE_A }], error: null };
       if (l.tabla === 'vigia_contacto' && l.op === 'insert') return { data: { id: 'nuevo' }, error: null };
@@ -579,31 +581,59 @@ describe('altaContactoVigia', () => {
     const r = await altaContactoVigia(T1, 'u-dueno', alta);
     expect(r).toEqual({ ok: true, valor: { id: 'nuevo' } });
     const ins = llamadas.find((l) => l.tabla === 'vigia_contacto' && l.op === 'insert')!;
-    expect(ins.valores).toMatchObject({ tenant_id: T1, cliente_id: CLIENTE_A, telefono: '525511110001', nombre: 'María', estado: 'activo', consentimiento_origen: 'alta_flota' });
+    expect(ins.valores).toMatchObject({ tenant_id: T1, cliente_id: CLIENTE_A, telefono: '525511110001', nombre: 'María', estado: 'pendiente', consentimiento_origen: 'alta_flota' });
     expect((ins.valores as Record<string, unknown>).telefono_hash).toMatch(/^[0-9a-f]{64}$/);
-    expect((ins.valores as Record<string, unknown>).consentimiento_en).toEqual(expect.any(String));
+    expect(ins.valores).not.toHaveProperty('consentimiento_en'); // la fecha la pone la confirmación del titular, no la casilla
     const ev = llamadas.find((l) => l.tabla === 'vigia_evento')!;
     expect(JSON.stringify(ev.valores)).not.toContain('525511110001');
     expect(ev.valores).toMatchObject({ tipo: 'alta', actor_user_id: 'u-dueno' });
   });
-  it('un número ya en uso (23505): mensaje GENÉRICO, sin decir en qué otra flota está', async () => {
+  // F67: sustituye a la prueba del 23505 («ya está en uso»), que contestaba si el número era contacto de otra flota.
+  it('solo mira la propia flota: ahí dice si ya está autorizado, y un pendiente propio se renueva sin duplicar', async () => {
+    let propio: unknown[] = [{ id: 'c1', estado: 'activo' }];
     respuesta = (l) => {
       if (l.tabla === 'cliente') return { data: [{ id: CLIENTE_A }], error: null };
-      if (l.op === 'insert') return { data: null, error: { message: 'duplicate key value violates unique constraint "vigia_contacto_telefono_activo_uq"', code: '23505' } };
-      return { data: [], error: null };
+      if (l.tabla === 'vigia_contacto' && l.op === 'select') return { data: propio, error: null };
+      return { data: [{ id: 'c1' }], error: null };
     };
-    const r = await altaContactoVigia(T1, 'u', alta);
-    expect(r).toMatchObject({ ok: false });
-    expect((r as { error: string }).error).not.toMatch(/flota|tenant|uq|unique/i);
+    expect(await altaContactoVigia(T1, 'u', alta)).toEqual({ ok: false, error: 'Ese número ya está autorizado en tu flota.' });
+    const lectura = llamadas.find((l) => l.tabla === 'vigia_contacto')!;
+    expect(tiene(lectura, 'eq', 'tenant_id', T1)).toBe(true);
+    propio = [{ id: 'c1', estado: 'pendiente' }];
+    llamadas = [];
+    expect(await altaContactoVigia(T1, 'u', alta)).toEqual({ ok: true, valor: { id: 'c1' } });
+    expect(llamadas.some((l) => l.op === 'insert')).toBe(false);
+  });
+  it('a quien le dijo «no la conozco» a esta flota no se le vuelve a registrar ni se le renueva', async () => {
+    for (const propio of [[], [{ id: 'c1', estado: 'pendiente' }]]) {
+      llamadas = [];
+      respuesta = (l) => {
+        if (l.tabla === 'cliente') return { data: [{ id: CLIENTE_A }], error: null };
+        if (l.tabla === 'rpc:telefonos_rechazados') return { data: ['525511110001'], error: null };
+        return { data: propio, error: null };
+      };
+      expect(await altaContactoVigia(T1, 'u', alta)).toMatchObject({ ok: false, error: expect.stringMatching(/no reconoce el registro/) });
+      expect(llamadas.find((l) => l.op === 'rpc')!.valores).toEqual({ p_tenant: T1, p_telefonos: ['525511110001'] });
+      expect(llamadas.some((l) => l.op === 'insert' || l.op === 'update')).toBe(false);
+    }
+  });
+  it('con el cupo por hora agotado no consulta contactos ni escribe', async () => {
+    cupo.mockResolvedValueOnce(false);
+    respuesta = (l) => (l.tabla === 'cliente' ? { data: [{ id: CLIENTE_A }], error: null } : { data: [], error: null });
+    expect(await altaContactoVigia(T1, 'u', alta)).toMatchObject({ ok: false, error: expect.stringMatching(/Demasiados contactos/) });
+    expect(llamadas.some((l) => l.tabla === 'vigia_contacto')).toBe(false);
+  });
+  it('un contacto pendiente se lee como pendiente, nunca como activo', () => {
+    expect(aContacto({ id: 'c', tenant_id: T1, cliente_id: CLIENTE_A, telefono: '525511110001', estado: 'pendiente' }).estado).toBe('pendiente');
   });
 });
 
 describe('baja manual y supresión ARCO', () => {
-  it('baja manual: solo contactos ACTIVOS de la flota; cierra sus hilos; bitácora con hash', async () => {
+  it('baja manual: solo contactos activos o por confirmar de la flota; cierra sus hilos; bitácora con hash', async () => {
     respuesta = (l) => (l.tabla === 'vigia_contacto' ? { data: [{ telefono_hash: 'a'.repeat(64) }], error: null } : { data: [], error: null });
     expect(await bajaManualContacto(T1, 'u', 'ct1')).toBe(true);
     const upd = llamadas.find((l) => l.tabla === 'vigia_contacto')!;
-    expect(tiene(upd, 'eq', 'tenant_id', T1) && tiene(upd, 'eq', 'estado', 'activo')).toBe(true);
+    expect(tiene(upd, 'eq', 'tenant_id', T1) && tiene(upd, 'in', 'estado', ['activo', 'pendiente'])).toBe(true);
     const conv = llamadas.find((l) => l.tabla === 'vigia_conversacion')!;
     expect(tiene(conv, 'eq', 'tenant_id', T1)).toBe(true);
     expect(llamadas.find((l) => l.tabla === 'vigia_evento')!.valores).toMatchObject({ tipo: 'baja_manual', destinatario_hash: 'a'.repeat(64) });
