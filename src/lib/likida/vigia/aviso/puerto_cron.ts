@@ -85,7 +85,7 @@ export function crearResolverReal(tenantId: string): DepsResolver & { contacto(c
   const alias = conMemoria(async (clave) => {
     const [campo, texto] = JSON.parse(clave) as [CampoAlias, string];
     const fs = filasOpcionales('alias', await acotada(db().from('vigia_cliente_alias')
-      .select('cliente_id, campo, texto_normalizado').eq('tenant_id', tenantId).eq('campo', campo).eq('texto_normalizado', texto).limit(5), 'aviso.puerto.alias'));
+      .select('cliente_id, campo, texto_normalizado').eq('tenant_id', tenantId).eq('campo', campo).eq('texto_normalizado', texto).order('id').limit(5), 'aviso.puerto.alias'));
     return fs.map((f): AliasCliente => ({ tenantId, clienteId: String(f.cliente_id), campo, textoNormalizado: String(f.texto_normalizado) }));
   });
   const contactosDeCliente = conMemoria(async (clienteId) => filas('contactos', await acotada(db().from('vigia_contacto')

@@ -48,7 +48,7 @@ export async function leerAlias(tenantId: string, desde: string, hasta: string):
   const db = supabaseAdmin();
   const [alias, filas, clientes] = await Promise.all([
     acotada(db.from('vigia_cliente_alias').select('id, texto_normalizado, cliente_id').eq('tenant_id', tenantId).eq('campo', 'cliente')
-      .order('texto_normalizado').limit(TOPE_ALIAS), 'aviso.alias.listar'),
+      .order('texto_normalizado').order('id').limit(TOPE_ALIAS), 'aviso.alias.listar'),
     acotada(db.from('programa_despacho_fila').select('cliente').eq('tenant_id', tenantId).eq('visible', true)
       .gte('fecha', desde).lte('fecha', hasta).order('fecha').order('id').limit(TOPE_FILAS_ALIAS), 'aviso.alias.programa'),
     acotada(db.from('cliente').select('id, nombre').eq('tenant_id', tenantId).order('nombre').order('id').limit(TOPE_CLIENTES_ALIAS), 'aviso.alias.clientes'),

@@ -37,7 +37,7 @@ async function contextoAccion(sp: { vista?: string; tenant?: string; rol?: strin
   const s = await resolverTenantAtado(RUTA, sp, tenantId);
   if (!s) return MENSAJE_FLOTA_CAMBIO;
   if (!puedeVerRuta(s.rol, RUTA)) return (await getT('agentes')).t('cop.resp.no.sin_permiso');
-  return { tenantId: s.tenantId, rol: s.rol, usuarioId: s.userId, email: await emailDeUsuario(s.userId).catch(() => null) };
+  return { tenantId: s.tenantId, rol: s.rol, usuarioId: s.userId, email: await leerONull('conversaciones.sin_correo_de_quien_firma', () => emailDeUsuario(s.userId)) };
 }
 
 function textoError(t: Awaited<ReturnType<typeof getT<'agentes'>>>['t'], motivo: ErrorRespuesta): string {
