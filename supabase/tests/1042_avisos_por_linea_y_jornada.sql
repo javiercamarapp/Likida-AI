@@ -3,8 +3,8 @@
 --   (a) la ventana es por (línea, contacto): abrirla en una línea no la abre en otra; la hora solo avanza;
 --   (b) el respaldo se reclama UNA vez y, si el acuse de fallo llegó antes de guardarlo, quien guarda se entera;
 --   (c) 131049 espera 24 h, sobrevive a la vigencia y se reintenta una sola vez; otro error conserva su espera;
---   (d) jornada: una flota con perfil no crea trabajos, no se reclama y no cuenta en `hay_mas`; los sobrantes se borran sin tocar
---       los de otra flota; (e) quitar «Próximamente» deja en la bitácora a quien quitó, no a quien marcó;
+--   (d) jornada: una flota con perfil no crea trabajos, no se reclama y no cuenta en `hay_mas`; los sobrantes se quedan sin contar
+--       y la otra flota sigue igual; (e) quitar «Próximamente» deja en la bitácora a quien quitó, no a quien marcó;
 --   (f) RLS encendida y sin acceso para anon/authenticated; (g) reaplicar no falla.
 begin;
 
@@ -105,7 +105,7 @@ begin
   if r.de_perfil <> 0 then raise exception '1042(d): se reclamó trabajo de una flota con perfil'; end if;
   if r.mas is not false then raise exception '1042(d): el sobrante de la flota con perfil cuenta como hay_mas (%)', r.mas; end if;
 end $$;
--- (g) reaplicar; y su limpieza se lleva el sobrante sin tocar el de la otra flota.
+-- (g) reaplicar: no borra el sobrante ni crea otro.
 \i supabase/migrations/1042_avisos_por_linea_y_jornada.sql
 do $$
 declare a int; b int;
@@ -113,7 +113,7 @@ begin
   perform public.sincronizar_jornadas_por_derivar(clock_timestamp(), 3);
   select count(*) filter (where tenant_id = '10420000-0000-4000-8000-0000000000a1'), count(*) filter (where tenant_id = '10420000-0000-4000-8000-0000000000b1')
     into a, b from public.jornada_derivacion_trabajo;
-  if a <> 0 then raise exception '1042(d): la flota con perfil conserva o vuelve a crear % trabajos', a; end if;
+  if a <> 1 then raise exception '1042(d): la flota con perfil tiene % trabajos; se esperaba solo el sobrante', a; end if;
   if b <> 1 then raise exception '1042(d): la flota sin perfil quedó con % trabajos', b; end if;
 end $$;
 

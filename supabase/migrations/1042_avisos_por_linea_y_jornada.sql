@@ -1,7 +1,7 @@
 -- REVERSA:
 --   drop trigger if exists jornada_derivacion_omite_perfil on public.jornada_derivacion_trabajo;
 --   drop function if exists public.jornada_derivacion_omite_perfil();
---   -- y volver a crear reclamar_jornadas_por_derivar con el cuerpo de la 0325 (los trabajos borrados se rehacen solos si la flota deja el perfil);
+--   -- y volver a crear reclamar_jornadas_por_derivar con el cuerpo de la 0325 (los trabajos que falten se rehacen solos si la flota deja el perfil);
 --   drop trigger if exists wa_outbox_pausa_mercadotecnia on public.wa_outbox;
 --   drop function if exists public.wa_outbox_pausa_mercadotecnia();
 --   drop function if exists public.registrar_entrante_wa_linea(text, text, timestamptz, text), public.ventana_estado_wa_linea(text, text, timestamptz), public.purgar_wa_ventana_linea(integer, integer);
@@ -380,12 +380,7 @@ begin
 end;
 $$;
 
--- Los sobrantes de flotas con perfil. La cola es reconstruible (0325) y nadie los iba a procesar; los de las demás flotas no se
--- tocan, ni los que alguien tenga reclamados en este momento.
-delete from public.jornada_derivacion_trabajo j
- using public.tenant_perfil tp
- where tp.tenant_id = j.tenant_id
-   and (j.claim_token is null or j.lease_expires_at <= clock_timestamp());
+-- Los sobrantes de flotas con perfil se quedan: ya nadie los reclama ni los cuenta. Esta migración no borra nada.
 
 -- ── 5. «Próximamente» con registro de quién quita ───────────────────────────
 -- Igual que en la 1038, salvo la baja: `old.cambiado_por` es quien MARCÓ el agente; quien lo quita llega en `likida.actor`.
