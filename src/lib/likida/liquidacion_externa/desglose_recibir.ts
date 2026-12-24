@@ -44,7 +44,7 @@ import {
 import {
   leerConfigCorreo, leerContactoOperador, listarCoordinadores, insertarDesglose, insertarEntregas, abrirExcepcion, subirXlsx,
   recibirDesgloseAtomico, desgloseIncompleto, listarExcepciones, resolverExcepcion, CONFIG_CORREO_POR_DEFECTO, modoPrimerMesVigente,
-  omitirEntregasPendientes,
+  omitirEntregasPendientes, guardarPropuestaCorreccion, borrarPropuestaCorreccion,
   type PedidoRecepcionAtomica, type RecepcionAtomica, type Lectura, type ConfigCorreo, type ContactoOperador, type Coordinador, type MetaDesglose, type NuevaEntrega, type TipoExcepcion,
 } from './repo_correo';
 
@@ -93,6 +93,10 @@ export interface DependenciasDesglose {
    * que falla vale `false`: sigue reteniéndose como antes.
    */
   leerPolizaProvisional?: (tenantId: string) => Promise<boolean>;
+  /** 1040: guarda, privada, la versión distinta que reenvió el origen, para confirmarla desde el panel. Opcional: sin ella solo queda la excepción. */
+  guardarPropuesta?: (tenantId: string, liquidacionId: string, p: { huella: string; desglose: DesgloseBitacora; sistemaOrigen: string }, ahora: Date) => Promise<void>;
+  /** 1040: borra la propuesta recibida hasta `hasta` (ya se aplicó una corrección). */
+  borrarPropuesta?: (tenantId: string, liquidacionId: string, hasta: Date) => Promise<void>;
 }
 
 /** Valor que se usa en la vista previa (nada se escribe): un id con forma de uuid que no existe. */
@@ -166,6 +170,8 @@ export const dependenciasDesglosePorOmision: DependenciasDesglose = {
   desgloseIncompleto,
   omitirPendientes: omitirEntregasPendientes,
   leerPolizaProvisional,
+  guardarPropuesta: guardarPropuestaCorreccion,
+  borrarPropuesta: borrarPropuestaCorreccion,
 };
 
 // ── Resultado ───────────────────────────────────────────────────────────────
@@ -195,7 +201,8 @@ export type ResultadoDesglose =
    * Solo con `opciones.simular` (vista previa de la carga del panel): lo que PASARÍA, sin escribir nada (ni Storage, ni base, ni excepciones).
    * `correos` = correos que saldrían de verdad (0 si se omite); `omitidas` = entregas que nacerían `omitida`.
    */
-  | { estado: 'simulada'; claveExterna: string; correos: number; omitidas: number; retenida: boolean; omitida: MotivoOmision | null; /** Por qué quedaría retenida (vacío si no). */ motivos?: MotivoRetencion[] }
+  | { estado: 'simulada'; claveExterna: string; correos: number; omitidas: number; retenida: boolean; omitida: MotivoOmision | null; /** Por qué quedaría retenida (vacío si no). */ motivos?: MotivoRetencion[];
+      /** Solo al simular una corrección: a quién le llegaría (vacío si se omite). */ destinatarios?: Array<{ rol: string; correo: string }> }
   /** Misma clave y mismo contenido: no se hizo nada. */
   | { estado: 'idempotente'; liquidacionId: string; claveExterna: string }
   /** Misma clave, otro contenido: nada se sobrescribió ni se envió; hay una excepción abierta. */
@@ -343,6 +350,7 @@ export async function recibirDesglose(
   let rescate: LiquidacionExterna | null = null;
   if (existente) {
     if (mismaHuella(existente.huella, liq)) {
+      if (existente.fueraDeTotales) return { estado: 'idempotente', liquidacionId: existente.id, claveExterna };
       if (!deps.desgloseIncompleto || !(await deps.desgloseIncompleto(tenantId, existente.id))) {
         return { estado: 'idempotente', liquidacionId: existente.id, claveExterna };
       }
@@ -354,10 +362,13 @@ export async function recibirDesglose(
   // A37-A1-02: una persona que administra decidió mandar la corrección → liquidación nueva `<clave>-R<n>`, idempotente.
   let correccionDe: string | null = null;
   let correccionN = 0;
+  /** La versión que hoy vale (la última corrección, o la original). */
+  let vigente = existente;
   /** A1-02: la original y las correcciones anteriores de esta bitácora: lo que la nueva corrección REEMPLAZA (sus claves, para cerrar excepciones). */
   const reemplazadas: Array<{ id: string; clave: string }> = [];
   if (existente && opciones.correccion) {
     const base = claveExterna;
+    if (existente.fueraDeTotales === 'cancelada') throw datoInvalido('desglose_recib.cancelada');
     reemplazadas.push({ id: existente.id, clave: base });
     let n = 1;
     for (; n <= MAX_CORRECCIONES; n++) {
@@ -369,6 +380,7 @@ export async function recibirDesglose(
         if (!opciones.simular) await omitirReemplazadas(tenantId, deps, reemplazadas);
         return { estado: 'idempotente', liquidacionId: previa.id, claveExterna: claveR };
       }
+      if (previa.fueraDeTotales === 'cancelada') throw datoInvalido('desglose_recib.cancelada');
       reemplazadas.push({ id: previa.id, clave: claveR });
     }
     if (n > MAX_CORRECCIONES) throw datoInvalido('desglose_recib.esta_bitacora_ya_tiene_correcciones', { MAX_CORRECCIONES });
@@ -379,11 +391,32 @@ export async function recibirDesglose(
     huella = huellaDesglose(liq);
     existente = null;
   }
-  if (existente) {
+  if (existente && vigente && existente.fueraDeTotales === 'reemplazada') {
+    // Ya hay correcciones: lo que reenvía el origen se compara contra la ÚLTIMA. Si es esa misma, no hay nada que decidir.
+    for (let n = 1; n <= MAX_CORRECCIONES; n++) {
+      const previa = await deps.buscarPorClave(tenantId, `${claveExterna}-R${n}`);
+      if (!previa) break;
+      vigente = previa;
+    }
+    if (mismaHuella(vigente.huella, { ...liq, claveExterna: vigente.claveExterna })) {
+      return { estado: 'idempotente', liquidacionId: vigente.id, claveExterna: vigente.claveExterna };
+    }
+  }
+  if (existente && vigente) {
+    // Una cancelada no se corrige ni se reactiva: la excepción avisa que el origen la sigue mandando, sin versión propuesta.
+    const cancelada = vigente.fueraDeTotales === 'cancelada';
+    if (!cancelada && !opciones.simular && deps.guardarPropuesta) {
+      try {
+        await deps.guardarPropuesta(tenantId, existente.id, { huella, desglose: d, sistemaOrigen: liq.sistemaOrigen ?? SISTEMA_ORIGEN_DEFECTO }, ahora);
+      } catch (e) {
+        // La excepción importa más que la vista previa: sin propuesta, la corrección se manda por la API como siempre.
+        logger.error('liqcorreo.propuesta_no_guardada', { clave: claveExterna, err: e instanceof Error ? e.message : String(e) });
+      }
+    }
     // A37-A1-liquidaciones-15: el detalle de la excepción NO guarda importes (la migración 0786 promete «ids y motivos»; esta tabla
     // no tiene purga): la persona compara contra el origen. Solo se anota QUÉ cambió y que cambió el importe, sin la cifra.
     await deps.abrirExcepcion(tenantId, claveExterna, 'correccion_pendiente', {
-      bitacora: d.bitacora, cambioElNeto: existente.total !== liq.total,
+      bitacora: d.bitacora, cambioElNeto: vigente.total !== liq.total, ...(cancelada ? { cancelada: true } : {}),
     }, ahora);
     logger.warn('liqcorreo.correccion_pendiente', { clave: claveExterna });
     return { estado: 'correccion_pendiente', liquidacionId: existente.id, claveExterna };
@@ -486,6 +519,7 @@ export async function recibirDesglose(
     return {
       estado: 'simulada', claveExterna, retenida, omitida: omision, motivos: retenida ? decision.motivos : [],
       correos: omision ? 0 : entregasPedidas.length, omitidas: omision ? entregasPedidas.length : 0,
+      ...(opciones.correccion ? { destinatarios: omision ? [] : entregasPedidas.map((x) => ({ rol: x.rol, correo: x.correo })) } : {}),
     };
   }
   // A1-02: la corrección REEMPLAZA a la original (y a las correcciones anteriores): lo que de ellas siga esperando salir (ventana de
@@ -566,6 +600,11 @@ export async function recibirDesglose(
 
   // La corrección ya salió (o quedó retenida con su excepción): la pendiente de la original se cierra, y con ella las excepciones de
   // RETENCIÓN de la original y de las correcciones anteriores (A1-02: un original retenido quedaba «liberable» después de corregido).
+  if (correccionDe && deps.borrarPropuesta) {
+    try { await deps.borrarPropuesta(tenantId, reemplazadas[0].id, ahora); } catch (e) {
+      logger.warn('liqcorreo.propuesta_no_borrada', { clave: correccionDe, err: e instanceof Error ? e.message : String(e) });
+    }
+  }
   if (correccionDe && deps.resolverExcepciones) {
     for (const r of reemplazadas) {
       for (const tipo of ['correccion_pendiente', 'neto_negativo', 'concepto_prohibido', 'tipo_sin_regla'] as const) {

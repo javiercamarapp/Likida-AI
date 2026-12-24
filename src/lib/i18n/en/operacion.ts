@@ -295,6 +295,8 @@ export const operacion: Record<keyof typeof operacionEs, string> = {
   'imp.opocupado.otros': '{n} trips skipped because their driver already has an open trip ({folios}); close or settle it first.',
   'imp.unocupada.uno': '{n} trip skipped because its unit already has an open trip ({folios}): close or reassign it before importing this one.',
   'imp.unocupada.otros': '{n} trips skipped because their unit already has an open trip ({folios}): close or reassign it before importing this one.',
+  'imp.llegada.uno': '{n} trip already existed and its arrival date could not be saved ({folios}). Upload the file again.',
+  'imp.llegada.otros': '{n} trips already existed and their arrival date could not be saved ({folios}). Upload the file again.',
   'imp.rechazadas.uno': '{n} trip was not created because the database rejected its date or an amount ({folios}). Fix those rows and upload the file again: those already created are skipped automatically.',
   'imp.rechazadas.otros': '{n} trips were not created because the database rejected a date or an amount ({folios}). Fix those rows and upload the file again: those already created are skipped automatically.',
   'imp.sinunidad.uno': '{n} trip was not created because its unit is not registered ({folios}){extra}. Register it in Units and upload the file again: those already created are skipped automatically.',

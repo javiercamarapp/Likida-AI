@@ -97,7 +97,8 @@ export async function GET(req: Request) {
   // ── CSV del periodo ──────────────────────────────────────────────────────
   const periodo = leerPeriodo(params);
   if (!periodo.ok) return new NextResponse(periodo.motivo, { status: 400 });
-  const filtro: FiltroListado = { desde: params.get('desde')!, hasta: params.get('hasta')! };
+  // 1040: sin reemplazadas ni canceladas; quien suma el archivo no debe contar dos veces una bitácora corregida.
+  const filtro: FiltroListado = { desde: params.get('desde')!, hasta: params.get('hasta')!, soloVigentes: true };
   const estado = params.get('estado');
   if (estado) {
     if (!(ESTADOS as readonly string[]).includes(estado)) {

@@ -51,7 +51,7 @@ export async function trabajoPendiente(limite: number, ahoraIso: string): Promis
   const soloCorreo = await tenantsSoloCorreo();
   let consulta = supabaseAdmin().from('liquidacion_externa')
     .select(COLUMNAS)
-    .or(`estado.eq.en_cola,and(estado.eq.pendiente,proximo_intento_en.lte.${ahoraIso})`);
+    .or(`estado.eq.en_cola,and(estado.eq.pendiente,fuera_de_totales.is.null,proximo_intento_en.lte.${ahoraIso})`);
   // Gate por canal: las flotas que reciben el desglose por correo no entran al lote de WhatsApp. `ambos` y sin config, sí.
   if (soloCorreo.length > 0) consulta = consulta.not('tenant_id', 'in', `(${soloCorreo.join(',')})`);
   const res = await acotada(consulta.order('proximo_intento_en', { ascending: true }).order('id').limit(limite), 'liqext.trabajo');

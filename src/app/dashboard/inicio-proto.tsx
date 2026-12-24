@@ -17,11 +17,10 @@ import {
 import { Barras, Dona, Leyenda, Linea } from '@/app/ui-proto/graficas';
 import { Periodos } from '@/app/ui-proto/graficas-cliente';
 import type { DiaDeSerie } from '@/lib/likida/periodos_grafica';
-import type { Analisis } from '@/lib/likida/liquidacion_externa/analisis';
 import type { TrAgentes } from '@/app/dashboard/agentes/i18n-agentes';
 import { panelesLiquidado, panelesViajes } from './periodos-liquidado';
 import { CuadreLiquidaciones } from './agentes/liquidacion/cuadre';
-import { leerAnalisis } from './agentes/liquidacion/analisis/lectura';
+import { leerCuadre, type CuadreAnalisis } from './agentes/liquidacion/analisis/lectura';
 import { Cifra } from '@/app/ui-proto/cifra';
 import type { NombreIcono } from '@/app/ui-proto/iconos';
 import { AvisoSinFlota } from './sin-flota';
@@ -65,7 +64,7 @@ const ROTULO_SENAL = {
 const ICONO_FILA: Record<FilaAtencion['severidad'], NombreIcono> = { accion: 'alert', atencion: 'clock', info: 'list' };
 
 /** La tarjeta negra de una flota que recibe sus bitácoras: el total de TODAS, repartido por estado (suma exacta), y su historia por la fecha en que terminan. */
-function TarjetaTodas({ datos, hoy, veDinero, hrefs, idioma, t, tra }: { datos: Analisis; hoy: string; veDinero: boolean; hrefs: { analisis: string | null; atencion: string | null }; idioma: IdiomaFormato; t: T; tra: TrAgentes }) {
+function TarjetaTodas({ datos, hoy, veDinero, hrefs, idioma, t, tra }: { datos: CuadreAnalisis; hoy: string; veDinero: boolean; hrefs: { analisis: string | null; atencion: string | null }; idioma: IdiomaFormato; t: T; tra: TrAgentes }) {
   const paneles = panelesLiquidado({ serie: datos.serie, hoy, veDinero, idioma, t, conCifra: false });
   return (
     <Tarjeta variante="dark" titulo={t('ini.todas.titulo')} accion={hrefs.analisis ? <BotonEnlace href={hrefs.analisis} variante="g" tam="sm">{t('ini.todas.ver')}</BotonEnlace> : null}>
@@ -175,7 +174,7 @@ export async function InicioProto({
     leerEncendidos(tenantId, fichas.filter((f) => proximamenteDeFicha(perfil, f.href, proximos) === null).map((f) => f.clave), tenantNombre),
     leerSerieLiquidada(tenantId, hoy),
     veOperacion ? leerSerieViajes(tenantId, hoy) : Promise.resolve(null),
-    leerAnalisis(tenantId),
+    leerCuadre(tenantId),
     getT('agentes'),
   ]);
   const panelesV = viajesSerie ? panelesViajes({ viajes: viajesSerie, hoy, idioma, t }) : [];

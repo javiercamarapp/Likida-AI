@@ -47,9 +47,18 @@ export type ResultadoEnvio =
   /** No hay llave: no es un error, es que no está encendido. */
   | { ok: false; motivo: 'sin_configurar' }
   /** `status`: el código HTTP de Resend cuando fue ÉL quien rechazó (429 y 5xx son transitorios; el resto, de configuración o de datos). */
-  | { ok: false; motivo: 'rechazado'; detalle: string; status?: number }
+  | {
+    ok: false; motivo: 'rechazado'; detalle: string; status?: number;
+    /** El 429 es por la CUOTA del plan (diaria o mensual), no por mandar muy rápido: reintentar en minutos no sirve. Ver `reinicioDeCuota`. */
+    cuota?: true;
+  }
   /** `previoAConexion`: el fallo ocurrió ANTES de hablar con Resend (DNS, conexión rechazada): el correo NO salió. Sin la bandera (timeout, corte a media respuesta) es AMBIGUO. */
   | { ok: false; motivo: 'red'; detalle: string; previoAConexion?: true };
+
+/** Cuándo vuelve a haber cuota diaria: Resend la reinicia a medianoche UTC (18:00 en el centro de México). Con 5 min de margen. */
+export function reinicioDeCuota(ahora: Date): Date {
+  return new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate() + 1, 0, 5));
+}
 
 /** ¿Está el canal encendido? Lo usa la pantalla de Conexiones para decir la
  *  verdad en vez de pintar un semáforo. */
@@ -305,7 +314,8 @@ export async function enviarCorreo(
         return typeof n === 'string' ? n.replace(/[^\w.-]/g, '').slice(0, 60) : null;
       }).catch(() => null);
       logger.error('correo.rechazado', { status: r.status, codigo, asunto: correo.asunto });
-      return { ok: false, motivo: 'rechazado', detalle: `HTTP ${r.status}`, status: r.status };
+      const cuota = r.status === 429 && (codigo === 'daily_quota_exceeded' || codigo === 'monthly_quota_exceeded');
+      return { ok: false, motivo: 'rechazado', detalle: `HTTP ${r.status}`, status: r.status, ...(cuota ? { cuota: true as const } : {}) };
     }
 
     const json = (await r.json().catch(() => null)) as { id?: string } | null;

@@ -15,6 +15,7 @@ export const admin_resto: Record<keyof typeof admin_restoEs, string> = {
   'verbo.flotas_asignar_plan': 'assign the plan',
   'verbo.flotas_guardar_declaracion': 'save the declaration',
   'verbo.plan_mover_plan': 'move the fleet plan',
+  'verbo.agente_proximamente': 'change “Coming soon” for that agent',
   'verbo.apr_rechazar_pieza': 'reject the piece',
   'verbo.apr_aprobar_pieza': 'approve the piece',
   'verbo.apr_enviar_pieza': 'send the piece',

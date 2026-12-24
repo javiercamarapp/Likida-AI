@@ -46,6 +46,9 @@ vi.mock('@/lib/supabase/admin', () => ({
     },
   }),
 }));
+vi.mock('../wa_ventana', () => ({
+  ventanaDeContacto: async () => ({ estado: 'abierta', ultimoEntranteEn: null, expiraEn: null }), registrarDecisionEnvio: async () => {},
+}));
 vi.mock('../presupuesto', async (orig) => ({ ...(await orig<typeof import('../presupuesto')>()), acotada: (q: unknown) => q }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
@@ -166,7 +169,7 @@ describe('feliz: POST → cron → WhatsApp → «Recibida»', () => {
 });
 
 describe('fallo', () => {
-  it('ventana cerrada: cae UNA vez a la plantilla aprobada y sale', async () => {
+  it('la ventana se cerró sin que el registro lo supiera: cae UNA vez a la plantilla aprobada y sale', async () => {
     const liq = await post('t-a');
     await procesarLiquidacionesExternas(deps);
     drenarMeta(false);

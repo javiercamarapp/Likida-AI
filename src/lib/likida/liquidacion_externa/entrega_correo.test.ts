@@ -5,7 +5,7 @@ vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: 
 import { logger } from '@/lib/logger';
 
 import {
-  procesarEntregasCorreo, armarCorreoDesglose, enmascararCorreo, esperaCorreoMs, inicioVentanaHoy, llaveIdempotencia,
+  procesarEntregasCorreo, esperaCuota, armarCorreoDesglose, enmascararCorreo, esperaCorreoMs, inicioVentanaHoy, llaveIdempotencia,
   rangoCorto, MAX_INTENTOS_CORREO,
   type DependenciasEntregaCorreo,
 } from './entrega_correo';
@@ -651,5 +651,51 @@ describe('rol «revisor» del modo primer mes (0933)', () => {
     expect(a).not.toBe(b);
     expect(a).not.toContain('ejemplo');
     expect(llaveIdempotencia({ liquidacionExternaId: 'L1', generacion: 1, rol: 'operador', correo: 'x@ejemplo.test' })).toBe('liqcorreo:L1:g1:operador');
+  });
+});
+
+describe('la cuota diaria del proveedor', () => {
+  const CUOTA: ResultadoEnvio = { ok: false, motivo: 'rechazado', detalle: 'HTTP 429', status: 429, cuota: true };
+  const REINICIO = new Date('2026-10-15T00:05:00.000Z');
+
+  it('espera al reinicio SIN gastar intento ni quedar fallida, aunque fuera el último', async () => {
+    const { e, deps } = montar(CUOTA, {}, [entrega({ intentos: MAX_INTENTOS_CORREO - 1 })]);
+    const r = await procesarEntregasCorreo(deps, 10);
+    expect(r).toMatchObject({ sinCuota: 1, fallidas: 0, reintentar: 0, enviadas: 0 });
+    expect(e.reprogramadas).toEqual([expect.objectContaining({ intentos: MAX_INTENTOS_CORREO - 1, proximo: REINICIO })]);
+    expect(e.fallidas).toEqual([]);
+    expect(e.excepciones).toEqual([]);
+  });
+  it('agotada, el resto de la pasada (sueltas y lote de RH) ya no lo intenta', async () => {
+    const cola = [entrega(), entrega({ id: 'e-2', claimToken: 'tok-2' }), entrega({ id: 'e-3', claimToken: 'tok-3', rol: 'rh', correo: 'rh@ejemplo.test' })];
+    const { e, deps } = montar(CUOTA, {}, cola);
+    deps.agruparRh = true;
+    expect(await procesarEntregasCorreo(deps, 10)).toMatchObject({ sinCuota: 3, fallidas: 0 });
+    expect(e.llamadasEnviar).toHaveLength(1);
+    expect(e.reprogramadas.map((x) => x.id).sort()).toEqual(['e-1', 'e-2', 'e-3']);
+  });
+  it('en el lote de RH tampoco gasta intento', async () => {
+    const { e, deps } = montar(CUOTA, {}, [entrega({ rol: 'rh', correo: 'rh@ejemplo.test' })]);
+    deps.agruparRh = true;
+    expect(await procesarEntregasCorreo(deps, 10)).toMatchObject({ sinCuota: 1, fallidas: 0 });
+    expect(e.reprogramadas.at(-1)).toMatchObject({ intentos: 0, proximo: REINICIO });
+  });
+  it('una que pudo haber salido no espera más que la vigencia de su llave', () => {
+    expect(esperaCuota(AHORA, null)).toEqual(REINICIO);
+    const desde = new Date(AHORA.getTime() - 20 * 3600_000);
+    expect(esperaCuota(AHORA, desde).getTime()).toBeLessThan(REINICIO.getTime());
+    expect(esperaCuota(AHORA, desde).getTime()).toBeGreaterThan(AHORA.getTime());
+  });
+  it('el 429 por mandar muy rápido sigue reintentando en minutos', async () => {
+    const { e, deps } = montar({ ok: false, motivo: 'rechazado', detalle: 'HTTP 429', status: 429 });
+    expect(await procesarEntregasCorreo(deps, 10)).toMatchObject({ reintentar: 1 });
+    expect(e.reprogramadas[0].proximo.getTime()).toBe(AHORA.getTime() + 2 * 60_000);
+  });
+  it('cancelada o reemplazada mientras estaba tomada: no se envía', async () => {
+    const { e, deps } = montar({ ok: true, id: 're_1' });
+    deps.leerContexto = async () => ({ claveExterna: 'BIT-T01-1228', periodoDesde: '2026-10-09', periodoHasta: '2026-10-14', fueraDeTotales: true });
+    expect(await procesarEntregasCorreo(deps, 10)).toMatchObject({ enviadas: 0, fallidas: 0 });
+    expect(e.llamadasEnviar).toEqual([]);
+    expect(e.reprogramadas).toHaveLength(1);
   });
 });

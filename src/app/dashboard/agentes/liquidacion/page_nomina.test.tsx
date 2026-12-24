@@ -238,3 +238,32 @@ describe('las acciones de servidor con la sesión en nomina', () => {
     expect(m.buscarCatalogo).toHaveBeenCalledWith('t-1', 'operador', 'x');
   });
 });
+
+// Corregir y cancelar (mig. 1040): solo quien administra. Nómina no las ve, y tampoco puede invocarlas por POST directo.
+describe('corregir y cancelar una bitácora', () => {
+  const ID = '0b6f2c1e-7d3a-4c8e-9f10-123456789abc';
+  const panelDe = async (rol: string) => {
+    m.resolver.mockResolvedValue({ tenantId: 't-1', rol, userId: 'u' });
+    return buscarEl(await pedir({ des_det: ID }), PanelDetalleDesglose)!.props as unknown as {
+      acciones: Record<string, ((fd: FormData) => Promise<void>) | undefined>; correccion: unknown;
+    };
+  };
+
+  it('a Nómina no se le ofrecen ni se le lee la versión propuesta; al dueño sí', async () => {
+    const n = await panelDe('nomina');
+    expect(n.acciones.corregir).toBeUndefined();
+    expect(n.acciones.cancelar).toBeUndefined();
+    expect(n.correccion).toBeNull();
+    const d = await panelDe('flota_admin');
+    expect(d.acciones.corregir).toBeTypeOf('function');
+    expect(d.acciones.cancelar).toBeTypeOf('function');
+    expect(d.correccion).not.toBeNull();
+  });
+  it.each(['corregir', 'cancelar'])('«%s» con la sesión ya en nomina se rechaza en el servidor', async (accion) => {
+    const { acciones } = await panelDe('flota_admin');
+    m.resolver.mockResolvedValue({ tenantId: 't-1', rol: 'nomina', userId: 'u-n' });
+    const fd = new FormData();
+    fd.set('id', ID); fd.set('huella', 'h'); fd.set('motivo', 'un motivo');
+    await expect(acciones[accion]!(fd)).rejects.toThrow(/redirect:.*r_solo_administra/);
+  });
+});

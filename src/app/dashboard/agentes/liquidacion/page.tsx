@@ -27,6 +27,8 @@ import {
 import { reintentarLiquidacionExterna, reenviarCopiaAJefe, reavisarDiscrepancia, canalDeEntregaPorOmision } from '@/lib/likida/liquidacion_externa/servicio';
 import { reenviarDesglose, type DestinoReenvio, type MotivoReenvio } from '@/lib/likida/liquidacion_externa/reenvio_correo';
 import { liberarEnvio } from '@/lib/likida/liquidacion_externa/liberar_envio';
+import { aplicarCorreccion, cancelarLiquidacion, prepararCorreccion } from '@/lib/likida/liquidacion_externa/corregir_cancelar';
+import { puedeMandarCorreccion } from '@/lib/likida/liquidacion_externa/correccion_permiso';
 import { bitacoraVisible } from '@/lib/likida/liquidacion_externa/desglose_contrato';
 import { leerFormatoFlota, leerTelefonosFlota } from '@/lib/likida/liquidacion_externa/repo';
 import { importarLiquidacionesDeArchivo } from '@/lib/likida/liquidacion_externa/importar_archivo';
@@ -53,7 +55,7 @@ import { leerSerieLiquidada } from '@/lib/likida/inicio_lecturas';
 import { Tarjeta } from '@/app/ui-proto/piezas';
 import { MarcoLiquidaciones, RUTA_LIQ } from './marco-liquidaciones';
 import { CuadreLiquidaciones } from './cuadre';
-import { leerAnalisis } from './analisis/lectura';
+import { leerCuadre } from './analisis/lectura';
 import { FraseDiaCorreo, FraseDiaWhatsapp } from './frase-dia';
 import type { TrAgentes } from '@/app/dashboard/agentes/i18n-agentes';
 import { hoyMx, inicioDiaMx, finDiaMx } from '@/lib/formato';
@@ -220,7 +222,7 @@ async function cargarDesgloses(
         const fila: FilaDesglose = {
           liquidacionId: d.liquidacionExternaId, bitacora: bitacoraVisible(d), operador: liq?.operadorNombre ?? null,
           periodoDesde: liq?.periodoDesde ?? null, periodoHasta: liq?.periodoHasta ?? null, neto: liq?.neto ?? null,
-          moneda: liq?.moneda ?? 'MXN', creadoEn: d.creadoEn, terminal: d.terminal || null, rabon: d.tipoOperador === 'rabon', destinos: destinosDe(ent.valor, d.retenidaMotivo, { soloRh, siempreRh }),
+          moneda: liq?.moneda ?? 'MXN', creadoEn: d.creadoEn, terminal: d.terminal || null, rabon: d.tipoOperador === 'rabon', fuera: liq?.fueraDeTotales ?? null, destinos: destinosDe(ent.valor, d.retenidaMotivo, { soloRh, siempreRh }),
         };
         return { d, fila };
       }));
@@ -352,6 +354,46 @@ export default async function PaginaAgenteLiquidacion({
     return volverAlDetalle(contexto, id, codigo);
   }
 
+  /** Manda como corrección la versión que se vio (`huella`). El permiso y la versión se vuelven a comprobar en la librería. */
+  async function corregirDesgloseExterno(fd: FormData): Promise<void> {
+    'use server';
+    const s = await resolverTenantAtadoAccion('/dashboard/agentes/liquidacion', sp, tenantId);
+    if (!s) throw new Error(MENSAJE_FLOTA_CAMBIO);
+    if (!puedeOperarLiquidacion(s.rol)) throw await falla('lq.rol_no_ve');
+    const id = leerIdDetalle(String(fd.get('id') ?? ''));
+    if (!id) return volverAlDetalle(contexto, null, 'r_entrada');
+    let destino = id;
+    let codigo: string;
+    try {
+      const r = await aplicarCorreccion(s.tenantId, id, String(fd.get('huella') ?? ''), String(fd.get('motivo') ?? ''), { userId: s.userId, rol: s.rol });
+      if (r.estado === 'corregida') destino = r.liquidacionId;
+      codigo = r.estado === 'corregida' ? (r.retenida ? 'corregido_retenido' : 'corregido_ok') : r.motivo === 'sin_permiso' ? 'r_solo_administra' : `r_${r.motivo}`;
+    } catch {
+      codigo = 'r_error';
+    }
+    return volverAlDetalle(contexto, destino, codigo);
+  }
+
+  /** Cancela la bitácora, también una ya enviada. No revierte pagos hechos en otro sistema. */
+  async function cancelarDesgloseExterno(fd: FormData): Promise<void> {
+    'use server';
+    const s = await resolverTenantAtadoAccion('/dashboard/agentes/liquidacion', sp, tenantId);
+    if (!s) throw new Error(MENSAJE_FLOTA_CAMBIO);
+    if (!puedeOperarLiquidacion(s.rol)) throw await falla('lq.rol_no_ve');
+    const id = leerIdDetalle(String(fd.get('id') ?? ''));
+    if (!id) return volverAlDetalle(contexto, null, 'r_entrada');
+    let codigo: string;
+    try {
+      const r = await cancelarLiquidacion(s.tenantId, id, String(fd.get('motivo') ?? ''), { userId: s.userId, rol: s.rol });
+      codigo = r.estado === 'cancelada' ? (r.salieron + r.enCurso > 0 ? 'cancelado_avisa' : 'cancelado_ok')
+        : r.estado === 'ya_cancelada' ? 'ya_cancelada'
+          : r.motivo === 'sin_permiso' ? 'r_solo_administra' : r.motivo === 'reemplazado' ? 'r_ya_reemplazada' : `r_${r.motivo}`;
+    } catch {
+      codigo = 'r_error';
+    }
+    return volverAlDetalle(contexto, id, codigo);
+  }
+
   // ── CARGAS POR ARCHIVO (Ola 1 · A1) ─────────────────────────────────────
   // Mientras el sistema del cliente no manda los desgloses solo: el export de bitácoras (mismo camino que POST /v1/liquidaciones-externas/
   // desgloses) y los correos de operadores/coordinadores (mismo camino que POST /v1/liquidaciones-externas/contactos). Solo el dueño
@@ -465,7 +507,11 @@ export default async function PaginaAgenteLiquidacion({
         {idDetalle && (
           <Bloque mensaje={tx('rest.no_se_pudo_leer_el_detalle')} esqueleto={null}>
             <PanelDetalleDesglose
-              lectura={cargarDetalle(tenantId, idDetalle)} acciones={{ reenviar: reenviarDesgloseExterno, liberar: liberarEnvioExterno }}
+              lectura={cargarDetalle(tenantId, idDetalle)} acciones={{
+                reenviar: reenviarDesgloseExterno, liberar: liberarEnvioExterno,
+                ...(puedeMandarCorreccion(rol) ? { corregir: corregirDesgloseExterno, cancelar: cancelarDesgloseExterno } : {}),
+              }}
+              correccion={puedeMandarCorreccion(rol) ? prepararCorreccion(tenantId, idDetalle) : null}
               mensaje={leerMensajeDesglose(sp.des_msg, tx)} contexto={contexto} params={paramsLista}
               hrefPdf={exporta ? (id) => `/api/export/liquidaciones-externas?${new URLSearchParams([...deTenant, ['pdf', id]]).toString()}` : null}
             />
@@ -760,9 +806,9 @@ async function CuadreEsperado({ resumen, enviadas, tr }: { resumen: Promise<Resu
 
 /** Todas las bitácoras repartidas en un solo grupo cada una: la suma es la de «Análisis». */
 async function CuadreTotal({ tenantId, conMonto, sufijo, contexto, tr }: { tenantId: string; conMonto: boolean; sufijo: string; contexto: Array<[string, string]>; tr: TrAgentes }) {
-  const datos = await leerAnalisis(tenantId);
+  const datos = await leerCuadre(tenantId);
   if (datos === null) return <Tarjeta titulo={tr.t('cua.titulo')} clase="mt"><p className="muted sm" role="alert">{tr.t('ana.error')}</p></Tarjeta>;
-  if (datos.n === 0) return null;
+  if (datos.n === 0 && !datos.canceladas) return null;
   const atencion = `${RUTA_LIQ}/atencion${sufijo}`;
   return (
     <Tarjeta titulo={tr.t('cua.titulo')} clase="mt">

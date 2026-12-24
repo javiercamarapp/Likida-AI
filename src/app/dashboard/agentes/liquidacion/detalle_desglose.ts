@@ -14,6 +14,7 @@ import { bitacoraVisible } from '@/lib/likida/liquidacion_externa/desglose_contr
 import type { LiquidacionExterna } from '@/lib/likida/liquidacion_externa/repo';
 import { conceptosLegibles } from '@/lib/likida/liquidacion_externa/conceptos_legibles';
 import type { ConfigCorreo, Desglose, EntregaCorreo, Excepcion, TipoExcepcion } from '@/lib/likida/liquidacion_externa/repo_correo';
+import { ACCION_CANCELAR } from '@/lib/likida/liquidacion_externa/atencion';
 import type { DestinoVista, EstadoDestino } from './desgloses';
 
 export type RolDetalle = 'operador' | 'coordinador' | 'rh' | 'archivo' | 'revisor';
@@ -39,7 +40,14 @@ export interface ExcepcionDetalle { tipo: TipoExcepcion; desde: string; /** Solo
 
 export interface RenglonDetalle { descripcion: string; monto: number }
 
+/** 1040: por qué ya no cuenta. `vigenteId`: la versión que hoy vale. */
+export type FueraDetalle =
+  | { tipo: 'cancelada'; en: string | null; por: string | null; motivo: string | null }
+  | { tipo: 'reemplazada'; vigenteId: string | null };
+
 export interface DetalleDesglose {
+  /** Cancelada o reemplazada por una corrección: no se reenvía, no se libera y no suma. */
+  fuera?: FueraDetalle | null;
   liquidacionId: string;
   bitacora: string;
   terminal: string | null;
@@ -105,6 +113,7 @@ export interface EntradaDetalle {
   excepciones: Excepcion[];
   descargaUrl: string | null;
   sinArchivo?: boolean;
+  fuera?: FueraDetalle | null;
 }
 
 export function armarDetalle(e: EntradaDetalle): DetalleDesglose {
@@ -141,7 +150,7 @@ export function armarDetalle(e: EntradaDetalle): DetalleDesglose {
   for (const x of entregas) if (x.rol !== 'archivo' && x.rol !== 'revisor' && EN_CURSO.has(x.estado)) enCurso[x.rol] = true;
 
   const abiertas = e.excepciones.filter((x) => x.resueltaEn === null);
-  const retenido = desglose.retenidaMotivo
+  const retenido = desglose.retenidaMotivo && !e.fuera
     ? {
       por: (desglose.poliza === POLIZA_PROVISIONAL ? 'poliza_provisional' : /neto/i.test(desglose.retenidaMotivo) ? 'neto' : 'revision') as 'neto' | 'revision' | 'poliza_provisional',
       liberable: abiertas.filter((x) => ['neto_negativo', 'tipo_sin_regla', 'concepto_prohibido'].includes(x.tipo)).every((x) => LIBERABLES.includes(x.tipo)),
@@ -155,6 +164,7 @@ export function armarDetalle(e: EntradaDetalle): DetalleDesglose {
     ...conceptos, recibidaEn: liq.creadaEn ?? null, pdf: !!liq.pdfRuta,
     destinatarios, generaciones, enCurso, retenido,
     excepciones: abiertas.map((x) => ({ tipo: x.tipo, desde: x.primeraVez, ...(x.detalle && typeof x.detalle.motivo === 'string' ? { detalle: { motivo: x.detalle.motivo } } : {}) })),
+    ...(e.fuera ? { fuera: e.fuera } : {}),
     descargaUrl: e.descargaUrl, ...(e.sinArchivo ? { sinArchivo: true } : {}), descargaNombre: nombreDescarga(bitacoraVisible(desglose)),
   };
 }
@@ -163,6 +173,23 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const leerIdDetalle = (v: string | undefined): string | null => (v && UUID.test(v) ? v.toLowerCase() : null);
 
 const DIA_SEG = 24 * 3600;
+
+/** Quién la canceló, cuándo y por qué (del evento de la base), o cuál es la versión que la reemplazó. */
+async function leerFuera(tenantId: string, liq: LiquidacionExterna): Promise<FueraDetalle | null> {
+  if (!liq.fueraDeTotales) return null;
+  const [repo, rc] = await Promise.all([import('@/lib/likida/liquidacion_externa/repo'), import('@/lib/likida/liquidacion_externa/repo_correo')]);
+  if (liq.fueraDeTotales === 'reemplazada') {
+    const vigente = (await repo.versionesDe(tenantId, liq.claveExterna)).at(-1);
+    return { tipo: 'reemplazada', vigenteId: vigente && vigente.id !== liq.id ? vigente.id : null };
+  }
+  const { nombresDeActores } = await import('@/lib/likida/liquidacion_externa/atencion_lectura');
+  const ev = (await rc.leerEventosAtencionDe(tenantId, [liq.id], [ACCION_CANCELAR])).at(-1);
+  const actor = typeof ev?.detalle.actor === 'string' ? ev.detalle.actor : null;
+  return {
+    tipo: 'cancelada', en: liq.canceladaEn ?? null, por: actor ? ((await nombresDeActores(tenantId, [actor])).get(actor) ?? null) : null,
+    motivo: typeof ev?.detalle.nota === 'string' ? ev.detalle.nota : null,
+  };
+}
 
 /**
  * Lee y arma el detalle de UN desglose de esta flota. `error` si algo no se pudo leer (nunca un detalle recortado);
@@ -195,7 +222,7 @@ export async function cargarDetalle(tenantId: string, id: string): Promise<Lectu
     }
     // Los nombres legibles son un agregado: si la configuración no se lee, el detalle sigue con los nombres del sistema de la flota.
     const config = await rc.leerConfigCorreo(tenantId).then((c) => (c.ok ? c.valor : null)).catch(() => null);
-    return { estado: 'ok', detalle: armarDetalle({ config, liq, desglose: cab.valor, entregas: ent.valor, excepciones: exc.valor, descargaUrl, sinArchivo }) };
+    return { estado: 'ok', detalle: armarDetalle({ config, liq, desglose: cab.valor, entregas: ent.valor, excepciones: exc.valor, descargaUrl, sinArchivo, fuera: await leerFuera(tenantId, liq) }) };
   } catch {
     return { estado: 'error' };
   }

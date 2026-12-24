@@ -498,6 +498,7 @@ export const datosEs = {
   'comercial.el_asunto_es_obligatorio_max': 'El asunto es obligatorio (máx. 200 caracteres).',
   'comercial.esa_categoria_no_existe': 'Esa categoría no existe.',
   'comercial.esa_prioridad_no_existe': 'Esa prioridad no existe.',
+  'desglose_recib.cancelada': 'Esta bitácora se canceló: una cancelada no se corrige ni se reactiva.',
   'desglose_recib.esta_bitacora_ya_tiene_correcciones': 'Esta bitácora ya tiene {MAX_CORRECCIONES} correcciones: revisa la integración, algo la está reenviando distinta cada vez.',
   'enviador.el_envio_autonomo_de_campana': 'El envío autónomo de campaña arranca APAGADO por decisión explícita — enciéndelo con LIKIDA_ENVIADOR_ENCENDIDO=true cuando decidas que puede empezar.',
   'enviador.el_enviador_esta_apagado_se': 'El enviador está apagado — se enciende desde /admin/agentes o ⌘K.',

@@ -41,6 +41,7 @@ function crearBuilder(tabla: string) {
   // ADM-3: `.not(col, 'ilike', patron)` — getResumenNegocio excluye los
   // tenants sintéticos 'ZZZ %' que una corrida de QA abortada conserva.
   const filtrosNot: Array<[string, RegExp]> = [];
+  const filtrosNulos: string[] = [];
   // ADM-6: `.in(col, vals)` — la resolución del nombre de quién movió la
   // palanca (`getInterruptoresPipelineDeTenant`) lo necesita de verdad.
   const filtrosIn: Array<[string, unknown[]]> = [];
@@ -58,6 +59,7 @@ function crearBuilder(tabla: string) {
       todas = todas.filter((f) => re.test(String(f[col] ?? '')));
     }
     for (const [col, re] of filtrosNot) todas = todas.filter((f) => !re.test(String(f[col] ?? '')));
+    for (const col of filtrosNulos) todas = todas.filter((f) => col.split('.').reduce<unknown>((x, k) => (x as Record<string, unknown> | null | undefined)?.[k], f) == null);
     for (const [col, vals] of filtrosIn) todas = todas.filter((f) => vals.includes(f[col]));
     return todas;
   };
@@ -65,6 +67,8 @@ function crearBuilder(tabla: string) {
   b.order = () => b; // el orden lo simula el fixture: se declara ya ordenado
   b.eq = (col: string, val: unknown) => { filtros.push([col, val]); return b; };
   b.in = (col: string, vals: unknown[]) => { filtrosIn.push([col, vals]); return b; };
+  // `.is('tabla.columna', null)` sobre un embebido: el valor del fixture vive anidado; ausente cuenta como null.
+  b.is = (col: string, _val: null) => { filtrosNulos.push(col); return b; };
   b.limit = (n: number) => { tope = n; return b; };
   b.upsert = (payload: Record<string, unknown> | Array<Record<string, unknown>>) => {
     esEscritura = true;
@@ -735,7 +739,7 @@ describe('getConteosPlataforma', () => {
   it('cuenta las liquidaciones externas y, aparte, los desgloses retenidos (esperan a una persona)', async () => {
     respuestas.set('liquidacion_externa', { data: [{ id: 'e1' }, { id: 'e2' }, { id: 'e3' }], error: null });
     respuestas.set('liquidacion_desglose', {
-      data: [{ liquidacion_externa_id: 'e1', retenida_motivo: 'neto negativo' }, { liquidacion_externa_id: 'e2', retenida_motivo: null }, { liquidacion_externa_id: 'e3', retenida_motivo: null }],
+      data: [{ liquidacion_externa_id: 'e1', retenida_motivo: 'neto negativo' }, { liquidacion_externa_id: 'e0', retenida_motivo: 'neto negativo', liquidacion_externa: { fuera_de_totales: 'cancelada' } }, { liquidacion_externa_id: 'e2', retenida_motivo: null }, { liquidacion_externa_id: 'e3', retenida_motivo: null }],
       error: null,
     });
     const r = await getConteosPlataforma();

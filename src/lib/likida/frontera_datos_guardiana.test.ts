@@ -369,7 +369,9 @@ import { join, relative } from 'node:path';
 // de líneas. No cabe en `repo.ts` (datos de flota con tenant_id): es la puerta MFA de la consola. Funcionalidad nueva, no código migrado; las 2 llamadas caben en el techo.
 // Rediseño, inicio del cliente (b7f2cfdcd, 21-dic-2026): +1 archivo (370 -> 371), `app/dashboard/inicio-mapa-datos.ts`: la lectura del mapa de seguimiento del inicio,
 // anclada al tenant. Se registra al medirlo en la Fase 3 (no lo subió esa fase).
-const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 371;
+// Avisos de WhatsApp por línea (24-dic-2026, mig. 1042): +1 archivo (371 -> 372), `lib/meta/respaldo_envio.ts`: guarda y reclama, por wamid, con qué respaldar un
+// mensaje que Meta aceptó y después reportó fallido. Dos RPC de service_role por `acotada`; no es dato de una sola pantalla ni de un solo agente.
+const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 372;
 // Agente 4 (Vigía), T-A4-06: +1 archivo (288 → 289), `vigia/programa/repo.ts`: el acceso a datos del programa de despacho (0795: carga, filas, cambios). Es su propio
 // `repo.ts` por frente pero la frontera de este guardia solo exime el de la raíz; todo pasa por `acotada`/`traerTodo` con `tenant_id`. Funcionalidad nueva. Un techo de integración es la SUMA de los tramos.
 // WS1 «perfil de tenant» (0770): +1 archivo y +1 llamada (288 → 289 y 1,916 → 1,917). El módulo nuevo es `lib/auth/perfil_tenant.ts`: la lectura de
@@ -804,7 +806,16 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 371;
 // con `tenant_id`. Funcionalidad nueva, no código migrado.
 // 23-dic-2026: 2709 → 2712. «Pregúntale» por periodo (`orquestador/fuentes_reales.ts`): si la flota tiene archivos de peaje, cuáles, y sus renglones;
 // las tres con `tenant_id` y `acotada`, y las listas completas por `traerTodo`. Funcionalidad nueva, no código migrado.
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_712;
+// 24-dic-2026: 2712 → 2718. Corregir y cancelar bitácoras (mig. 1040): versiones, cancelación (RPC) y canceladas recientes en `liquidacion_externa/repo.ts`;
+// guardar, leer y borrar la versión propuesta en `repo_correo.ts`. Las seis con `tenant_id` y `acotada`. Funcionalidad nueva, no código migrado.
+// 24-dic-2026: 2718 → 2728. Avisos de WhatsApp por línea (mig. 1042): la ventana por línea (`wa_ventana.ts`, 2), el respaldo de lo que Meta reporta tarde
+// (`meta/respaldo_envio.ts`, 2), quién puede tomar y corregir un envío (`vigia/repo.ts`, 5) y poner o quitar «Próximamente» (`perfil_tenant.ts`, 1). Todas por
+// `acotada`; las de vigia llevan `tenant_id` salvo la búsqueda por teléfono de quien toma, que devuelve la flota de cada fila. Funcionalidad nueva.
+// 24-dic-2026: 2728 → 2744 (medido al integrar). Carta Porte (mig. 1041): regla y sitios del tramo mexicano y alta de clientes desde el catálogo
+// (`carta_porte_docs/{repo,tramo_puerto,clientes_puerto}.ts`). Peajes: llegada que sella el TMS (`importar_viajes.ts`), lista completa de archivos
+// (`intake/desglose_peaje.ts`), hallazgos guardados y contraste con bitácoras (`peajes/repo.ts`) y zona de la flota (`peajes/viajes_fuente.ts`).
+// Todas por `acotada` y con `tenant_id`. Funcionalidad nueva, no código migrado.
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_744;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.

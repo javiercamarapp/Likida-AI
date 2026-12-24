@@ -282,3 +282,23 @@ describe('liberarSinReglaEnBloque', () => {
     expect(log.liberar.map((x) => (x as { id: string }).id)).toEqual([LIQ]);
   });
 });
+
+describe('fuera de totales (mig. 1040)', () => {
+  it('una cancelada no se libera ni se descarta', async () => {
+    for (const accion of ['liberar', 'descartar'] as const) {
+      const { d, log } = deps();
+      d.leerLiquidacion = async () => ({ ...liq, fueraDeTotales: 'cancelada' });
+      expect(await decidirAtencion(T, { tipo: 'liquidacion', id: LIQ }, accion, ADMIN, 'motivo', d)).toEqual({ estado: 'rechazado', motivo: 'cancelada' });
+      expect([log.liberar, log.eventos, log.omitidas]).toEqual([[], [], []]);
+    }
+  });
+  it('descartar la versión distinta borra la propuesta guardada; dejarla pendiente la conserva', async () => {
+    const x = excepcion({ tipo: 'correccion_pendiente', detalle: { bitacora: 'B-0007' } });
+    const { d } = deps({ exc: x });
+    d.borrarPropuesta = vi.fn(async () => {});
+    await decidirAtencion(T, { tipo: 'excepcion', id: x.id }, 'pendiente', ADMIN, 'lo reviso', d);
+    expect(d.borrarPropuesta).not.toHaveBeenCalled();
+    expect(await decidirAtencion(T, { tipo: 'excepcion', id: x.id }, 'descartar', ADMIN, 'se queda la anterior', d)).toMatchObject({ estado: 'ok' });
+    expect(d.borrarPropuesta).toHaveBeenCalledWith(T, x.claveExterna, new Date('2026-11-30T12:00:00Z'));
+  });
+});

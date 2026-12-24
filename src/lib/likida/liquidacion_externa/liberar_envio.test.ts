@@ -207,3 +207,14 @@ describe('«Necesitan atención» (30-nov-2026)', () => {
     expect(await liberarEnvio(TENANT, LIQ, ADMIN, c.deps)).toMatchObject({ estado: 'rechazado', motivo: 'no_disponible' });
   });
 });
+
+describe('fuera de totales (mig. 1040)', () => {
+  it.each([['cancelada', 'cancelada'], ['reemplazada', 'reemplazado']] as const)('una %s no se libera: ni entregas ni evento', async (fueraDeTotales, motivo) => {
+    const { log, deps } = montar();
+    const leer = deps.leerLiquidacion;
+    deps.leerLiquidacion = async (t, id) => ({ ...(await leer(t, id))!, fueraDeTotales });
+    expect(await liberarEnvio(TENANT, LIQ, ADMIN, deps)).toMatchObject({ estado: 'rechazado', motivo });
+    expect(log.insertadas).toEqual([]);
+    expect(log.eventos).toEqual([]);
+  });
+});

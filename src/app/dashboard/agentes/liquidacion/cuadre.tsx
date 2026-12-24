@@ -5,10 +5,10 @@ import type { TrAgentes } from '@/app/dashboard/agentes/i18n-agentes';
 
 /**
  * El cuadre: cada bitácora en UN grupo (enviada, por salir, en revisión, sin entregar, no enviada), con cuántas son, qué parte y su monto. La última
- * fila es la suma, y es el mismo total de «Análisis». Sin acceso al dinero no lleva montos.
+ * fila es la suma, y es el mismo total de «Análisis». Las canceladas van DEBAJO del total: no se suman. Sin acceso al dinero no lleva montos.
  */
 export function CuadreLiquidaciones({ datos, conMonto, href, tr }: {
-  datos: Analisis; conMonto: boolean; tr: TrAgentes;
+  datos: Pick<Analisis, 'cuadre' | 'n' | 'neto' | 'canceladas'>; conMonto: boolean; tr: TrAgentes;
   /** A dónde lleva cada grupo, si quien mira lo puede abrir. */
   href?: Partial<Record<GrupoCuadre, string | null>>;
 }) {
@@ -33,6 +33,7 @@ export function CuadreLiquidaciones({ datos, conMonto, href, tr }: {
         </tbody>
         <tfoot><tr><th scope="row">{t('cua.total')}</th><td>{n(datos.n)}</td><td>{pct(datos.n > 0 ? 100 : 0)}</td>{conMonto ? <td>{mxn(datos.neto, idioma)}</td> : null}</tr></tfoot>
       </table>
+      {datos.canceladas ? <p className="muted sm mt-s">{conMonto ? t('cua.canceladas_monto', { n: n(datos.canceladas.n), monto: mxn(datos.canceladas.neto, idioma) }) : t('cua.canceladas', { n: n(datos.canceladas.n) })}</p> : null}
       {extra > 0 ? <p className="muted sm mt-s">{t('cua.extra', { n: n(extra) })}</p> : null}
     </>
   );

@@ -50,6 +50,8 @@ export interface DependenciasDecision {
   omitirPendientes: (tenantId: string, ids: string[], motivo: string) => Promise<number>;
   leerExcepcion: (tenantId: string, id: number) => Promise<Excepcion | null>;
   anotarDecisionExcepcion: (tenantId: string, x: Excepcion, decision: Record<string, unknown>, cerrar: boolean, ahora: Date) => Promise<boolean>;
+  /** 1040: al descartar una corrección pendiente, borra la versión propuesta. Opcional (pruebas). */
+  borrarPropuesta?: (tenantId: string, clave: string, hasta: Date) => Promise<void>;
   /** N7: toma la decisión final con un UPDATE condicionado. `false` = otra persona ya la tomó; `null` = sin candado (base sin 1026). */
   tomarDecisionFinal?: (tenantId: string, id: string, accion: 'liberar' | 'descartar', ahora: Date) => Promise<boolean | null>;
   /** N7: la suelta si la acción tomada no se completó. */
@@ -73,6 +75,10 @@ export async function dependenciasDecisionPorOmision(): Promise<DependenciasDeci
     omitirPendientes: rc.omitirEntregasPendientes,
     leerExcepcion: rc.leerExcepcionPorId,
     anotarDecisionExcepcion: rc.anotarDecisionExcepcion,
+    borrarPropuesta: async (t, clave, hasta) => {
+      const l = await repo.buscarPorClave(t, clave);
+      if (l) await rc.borrarPropuestaCorreccion(t, l.id, hasta);
+    },
     tomarDecisionFinal: rc.tomarDecisionFinal,
     soltarDecisionFinal: rc.soltarDecisionFinal,
     ahora: () => new Date(),
@@ -104,6 +110,7 @@ async function decidirLiquidacion(
 ): Promise<ResultadoDecision> {
   const liq = await deps.leerLiquidacion(tenantId, id);
   if (!liq) return rechazo('no_encontrada');
+  if (liq.fueraDeTotales) return rechazo(liq.fueraDeTotales === 'cancelada' ? 'cancelada' : 'reemplazado');
   const [cab, eventos] = await Promise.all([deps.leerDesglose(tenantId, id), deps.eventos(tenantId, id)]);
   if (!cab || !eventos) return rechazo('no_disponible');
   if (!cab.desglose) return rechazo('no_encontrada');
@@ -160,6 +167,7 @@ async function decidirExcepcion(
   if (accion === 'liberar') return rechazo('no_aplica');
   const decision = { accion, actor: actor.userId, rol: actor.rol, nota, en: deps.ahora().toISOString() };
   const ok = await deps.anotarDecisionExcepcion(tenantId, x, decision, accion === 'descartar', deps.ahora());
+  if (ok && accion === 'descartar' && x.tipo === 'correccion_pendiente' && deps.borrarPropuesta) await deps.borrarPropuesta(tenantId, x.claveExterna, deps.ahora());
   return ok ? { estado: 'ok', accion } : rechazo('conflicto');
 }
 

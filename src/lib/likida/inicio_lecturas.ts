@@ -75,7 +75,7 @@ const filasEnviadas = (tenantId: string, desde: string, etiqueta: string) =>
   traerTodo<{ total: unknown; moneda: unknown; enviada_en: unknown; estado: unknown }>(
     (d, h) => acotada(supabaseAdmin().from('liquidacion_externa')
       .select('id, total, moneda, enviada_en, estado', conteo(d))
-      .eq('tenant_id', tenantId).in('estado', ['enviada', 'acusada']).gte('enviada_en', desde)
+      .eq('tenant_id', tenantId).is('fuera_de_totales', null).in('estado', ['enviada', 'acusada']).gte('enviada_en', desde)
       .order('enviada_en').order('id').range(d, h), etiqueta),
     etiqueta,
   );

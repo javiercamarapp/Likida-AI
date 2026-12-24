@@ -250,8 +250,8 @@ describe('FALLO', () => {
     expect(store.get(liq.id)).toMatchObject({ estado: 'enviada', via: 'plantilla' });
   });
 
-  it('ventana desconocida: la sesión muere por 131047 → cae a plantilla UNA vez', async () => {
-    ventana = 'desconocida';
+  it('la ventana estaba registrada como abierta pero la sesión muere por 131047 → cae a plantilla UNA vez', async () => {
+    ventana = 'abierta';
     const liq = await entrar();
     await serv.intentarEntrega(liq, deps);
     cronOutbox({ dead: 'terminal:HTTP 400: {"error":{"code":131047,"message":"Re-engagement message"}}' });

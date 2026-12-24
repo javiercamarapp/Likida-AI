@@ -28,7 +28,7 @@ describe('trabajoPendiente', () => {
   it('pide las en_cola y las pendientes cuyo reintento ya toca, con tope y orden', async () => {
     await trabajoPendiente(50, '2026-09-08T12:00:00.000Z');
     expect(ops[0]).toEqual(['from', 'liquidacion_externa']);
-    expect(ops).toContainEqual(['or', 'estado.eq.en_cola,and(estado.eq.pendiente,proximo_intento_en.lte.2026-09-08T12:00:00.000Z)']);
+    expect(ops).toContainEqual(['or', 'estado.eq.en_cola,and(estado.eq.pendiente,fuera_de_totales.is.null,proximo_intento_en.lte.2026-09-08T12:00:00.000Z)']);
     expect(ops).toContainEqual(['limit', 50]);
     expect(ops.find((o) => o[0] === 'order')).toEqual(['order', 'proximo_intento_en', { ascending: true }]);
   });
