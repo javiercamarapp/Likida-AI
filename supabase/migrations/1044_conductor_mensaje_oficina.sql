@@ -32,8 +32,8 @@ comment on table public.conductor_oficina_config is
 create table if not exists public.conductor_mensaje_oficina (
   id           uuid primary key default gen_random_uuid(),
   tenant_id    uuid not null references public.tenant(id) on delete cascade,
-  viaje_id     uuid not null references public.viaje(id) on delete cascade,
-  operador_id  uuid not null references public.operador(id) on delete cascade,
+  viaje_id     uuid not null,
+  operador_id  uuid not null,
   autor_id     uuid references public.app_user(id) on delete set null,
   texto        text not null constraint conductor_mensaje_oficina_texto_largo check (char_length(texto) between 1 and 1000),
   llave        uuid not null,
@@ -44,7 +44,10 @@ create table if not exists public.conductor_mensaje_oficina (
   creado_en    timestamptz not null default now(),
   vence_en     timestamptz not null,
   actualizado_en timestamptz not null default now(),
-  constraint conductor_mensaje_oficina_llave_unica unique (tenant_id, llave)
+  constraint conductor_mensaje_oficina_llave_unica unique (tenant_id, llave),
+  -- Con la flota en la llave: un mensaje no puede colgar del viaje ni del operador de otra.
+  constraint conductor_mensaje_oficina_viaje_fkey foreign key (viaje_id, tenant_id) references public.viaje (id, tenant_id) on delete cascade,
+  constraint conductor_mensaje_oficina_operador_fkey foreign key (operador_id, tenant_id) references public.operador (id, tenant_id) on delete cascade
 );
 create index if not exists conductor_mensaje_oficina_viaje_idx on public.conductor_mensaje_oficina (tenant_id, viaje_id, creado_en);
 create index if not exists conductor_mensaje_oficina_operador_idx on public.conductor_mensaje_oficina (operador_id, creado_en);

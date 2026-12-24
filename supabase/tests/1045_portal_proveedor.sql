@@ -67,7 +67,7 @@ begin
   if exists (select 1 from verificar_codigo_proveedor('a@x.mx', repeat('f', 64), repeat('7', 64), now() + interval '1 hour')) then raise exception '1045(e): acceso sin activar'; end if;
 
   -- (g)
-  insert into factura_proveedor (tenant_id, cfdi_uuid, total, estado) values (ta, '10450000-0000-4000-8000-00000000f001', 10, 'pendiente') returning id into fac;
+  insert into factura_proveedor (tenant_id, cfdi_uuid, total, estado, xml_crudo) values (ta, '10450000-0000-4000-8000-00000000f001', 10, 'pendiente', '<prueba/>') returning id into fac;
   begin update factura_proveedor set motivo_rechazo_proveedor = 'Falta la orden' where id = fac; raise exception '1045(g): motivo en una pendiente';
   exception when check_violation then null; end;
   update factura_proveedor set estado = 'rechazada', motivo_rechazo_proveedor = 'Falta la orden' where id = fac;
