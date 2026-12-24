@@ -440,7 +440,7 @@ export const CATALOGO_PLANTILLAS: readonly PlantillaCatalogo[] = [
   },
   // ── Agente 5 — ciclo del conductor con botones (T-A5-59, N03–N12 de la reunión del 15-oct) ──
   // N01 y N02 ya están arriba (`viaje_asignado_confirmar_v1`, `viaje_instrucciones_ruta_v1`). Estas no tienen llamador todavía:
-  // las cablea cada tarea de su ficha (T-A5-39, 44, 45, 46, 51, 53…). Meta: ver `ESTADO_PROVEEDOR_CICLO`.
+  // las cablea cada tarea de su ficha (T-A5-39, 44, 45, 46, 51, 53…). Meta: ver `ESTADO_PROVEEDOR`.
   {
     nombre: 'viaje_gastos_etc_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'agente5_ciclo',
     proposito: 'N03 · Preguntar antes de iniciar el viaje si el chofer requiere gastos de viaje o ETC para generar su vale. Solo flotas con la perilla (requiere definir qué es ETC).',

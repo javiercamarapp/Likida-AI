@@ -478,6 +478,18 @@ export const BASES_EXPLICITAS = {
     a: { telefono: '529990000001', via: 'texto', plantilla: '{}' },
     b: { telefono: '529990000002', via: 'texto', plantilla: '{}' },
   },
+  // 1043: respuesta del dominio; sin aviso ni atención (sus CHECK los exigen completos o nulos).
+  'public.viaje_gastos_respuesta': { a: { respuesta: 'si' }, b: { respuesta: 'no' } },
+  // 1045: el motivo para el proveedor solo cabe en una rechazada, y toda factura exige su XML o la confianza de la lectura (0108).
+  'public.factura_proveedor': {
+    a: { estado: 'rechazada', xml_crudo: '<banco/>', motivo_rechazo_proveedor: 'banco' },
+    b: { estado: 'rechazada', xml_crudo: '<banco/>', motivo_rechazo_proveedor: 'banco' },
+  },
+  // 1045: RFC con forma, correo en minúsculas y enlace guardado como sha256 único.
+  'public.proveedor_acceso': {
+    a: { rfc: 'AAA010101AAA', correo: 'banco-a@ejemplo.test', invitacion_hash: 'a'.repeat(64) },
+    b: { rfc: 'BBB010101BBB', correo: 'banco-b@ejemplo.test', invitacion_hash: 'b'.repeat(64) },
+  },
 };
 
 /**

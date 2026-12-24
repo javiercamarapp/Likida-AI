@@ -159,3 +159,28 @@ describe('A39-A5-02: última barrera del puerto de envío — voluntario vigente
     expect(enviar).toHaveBeenCalledOnce();
   });
 });
+
+describe('1044: una persona de la oficina está hablando con el chofer', () => {
+  const armar = (persona: () => Promise<boolean>) => {
+    const enviar = vi.fn(async () => OK);
+    return { enviar, gate: conCompuertaAlChofer(enviar as never, async () => ({ habilitado: true, razon: 'habilitado' }) as LecturaCompuerta, { personaAtendiendo: persona }) };
+  };
+  it('la solicitud y el recordatorio esperan (y se sueltan para la siguiente pasada); también si no se pudo comprobar', async () => {
+    for (const persona of [async () => true, async () => { throw new Error('base caída'); }]) {
+      for (const contexto of ['conductor.solicitud', 'conductor.recordatorio']) {
+        const { enviar, gate } = armar(persona);
+        expect(await gate('525500000001', MSG, contexto, 't1', new Date())).toMatchObject({ ok: false, bloqueadoPorCompuerta: true });
+        expect(enviar).not.toHaveBeenCalled();
+      }
+    }
+  });
+  it('no frena lo que no se repite ni los avisos a supervisores, ni nada si nadie escribió', async () => {
+    const a = armar(async () => true);
+    await a.gate('525500000001', MSG, 'conductor.asignacion_instrucciones', 't1', new Date());
+    await a.gate('525500000001', MSG, 'conductor.escalacion_n1', 't1', new Date());
+    expect(a.enviar).toHaveBeenCalledTimes(2);
+    const b = armar(async () => false);
+    await b.gate('525500000001', MSG, 'conductor.recordatorio', 't1', new Date());
+    expect(b.enviar).toHaveBeenCalledTimes(1);
+  });
+});

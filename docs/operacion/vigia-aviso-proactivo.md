@@ -6,6 +6,9 @@ la decisión sobre grupos de WhatsApp, en [vigia-grupos-decision.md](vigia-grupo
 
 > Estado al 15-oct-2026: construido y probado con dobles y contra una base local de pruebas. Las migraciones 0795–0799 **no están aplicadas en una base
 > real**, el aviso no ha salido a ningún cliente real y las plantillas de Meta no están sometidas. Nada de lo de abajo es «en producción».
+>
+> Desde el 24-dic-2026 el cron arma y entrega de verdad (`aviso/puerto_cron.ts`), pero **solo en las flotas que enciendan sus llaves** (migración 1047).
+> Las dos nacen apagadas en todas, también en las que ya tenían el aviso «encendido» cuando no hacía nada.
 
 ## Qué es
 
@@ -36,7 +39,9 @@ enviado  ──(si el programa cambia)──►  nueva versión «cambió la uni
 ```
 
 Quién lo mueve: el cron `/api/cron/vigia`. La pasada de avisos (generar, entregar lo aprobado y contar la cola atorada) corre **al final de la pasada de
-mantenimiento, cada 5 minutos**, no cada minuto, con el mismo reloj que el escalamiento y aislada: si falla, lo demás del Vigía sigue.
+mantenimiento, cada 5 minutos**, no cada minuto, con su propio reloj (la función dura hasta 240 s y reserva el peor caso de una entrega) y aislada: si
+falla, lo demás del Vigía sigue. Todo sale de nuestra base (programa, catálogos, captura a mano y los viajes abiertos, incluidos los que el conector del
+TMS ya importó); no llama a ningún sistema externo salvo WhatsApp.
 
 Estados de un aviso (`vigia_aviso.estado`; las transiciones las hace cumplir la base):
 `borrador → pendiente_confirmacion → aprobado → enviado | fallido`; `sin_destinatario` (no se supo a quién mandarlo: queda visible);
@@ -72,7 +77,7 @@ La licencia, su vigencia y el teléfono del operador **no salen al cliente** sal
 - **No contesta solo.** El alcance inicial es avisar y priorizar (`vigia_config.solo_avisar`, 0798). El aviso de viaje es un mensaje **estructurado** (plantilla),
   no texto libre, y no abre conversación.
 - **No envía sin una persona al inicio.** El modo `confirmar` es el de nacimiento; el modo `autonomo` se gana por cliente (ver abajo) y aun así nunca aplica a un aviso
-  incompleto, a un cliente con su interruptor apagado ni a una cancelación.
+  incompleto, a un reenvío por cambio ni a una cancelación.
 - **No manda cancelaciones ni correcciones solo.** Si el servicio se cancela tras haber avisado, queda un borrador «Se canceló el servicio…» por confirmar.
 - **No «des-envía».** Un aviso enviado no se puede retirar (ver [vigia-aviso-rollback.md](vigia-aviso-rollback.md)).
 - **No toma el estatus de importación de una fuente que no existe.** El estatus por caja (patio, pendiente de cruce, en ruta) se deriva del programa; el
@@ -90,23 +95,31 @@ Un aviso dado puede quedar viejo («todavía me los pueden cambiar», por ejempl
   y no se reenvía lo que no cambia nada visible. Pasado el máximo no se manda nada: queda una **alerta interna** «cambia demasiado» en la bandeja.
 - El cambio de color o de estatus **no** cuenta como cambio visible (decisión abierta con el cliente).
 - El cambio de la cita no tiene renglón en el texto del aviso y no genera reenvío.
-- Durante la primera ventana de autonomía de un cliente (`diasCambioOperadorConfirma`, 7 días), un reenvío por cambio de operador exige confirmación humana.
+- Todo reenvío por cambio espera confirmación humana, también con el envío sin revisión encendido.
 
 ## Modo, canal y ventana de envío
 
 | Ajuste | Valores | Por omisión | Dónde |
 |---|---|---|---|
-| Encendido | `habilitado` | **apagado** (sin fila de configuración = apagado) | pantalla de avisos, solo la dueña (`flota_admin`) |
+| Llave 1: armar y dejar en la bandeja | `habilitado` **y** `vigia_aviso_automatico.armar_desde` | **apagado** (sin fila de configuración = apagado) | pantalla de avisos, solo la dueña (`flota_admin`) |
 | Modo | `confirmar` / `autonomo` | `confirmar` | ídem |
+| Llave 2: enviar sin revisión | modo `autonomo` **y** `vigia_aviso_automatico.enviar_desde` | **apagada** | ídem |
 | Canal | `ejecutivo_copia` / `cliente_1a1` | `ejecutivo_copia` | ídem |
 | Horas antes de la cita (`horas_antes_cita`) | 0–72, vacío = en cuanto esté listo | vacío | ídem |
 | Ventana de envío (`ventana_envio`) | `{}` sin restricción, o `{ desde, hasta }` en HH:MM; si desde > hasta cruza la medianoche | sin restricción | ídem |
 | Zona horaria (`zona`) | zona IANA | `America/Mexico_City` | base |
 | Reenvíos y calma | `max_reenvios` 0–20, `debounce_min` 0–1440 | 3 y 10 | pantalla |
-| Confirmaciones para ganar el autónomo | `autonomo_min_confirmaciones` 0–1000 | 5 | pantalla |
+| Confirmaciones para ganar el autónomo | `autonomo_min_confirmaciones` 0–1000 | 5 | base |
 
-- **Modo autónomo.** Se gana por cliente: hacen falta N confirmaciones consecutivas **sin editar**; cualquier edición humana o fallo reinicia la cuenta. El interruptor
-  de un cliente lo devuelve siempre a confirmar. Hasta tener evidencia, dejar `confirmar`.
+- **Las dos llaves.** `habilitado` y `modo` por sí solos no son permiso: hace falta la llave, que guarda quién y a qué hora la encendió. Esa hora es también el
+  corte: no se arma nada de un servicio cuya cita ya pasó, ni de uno sin hora que ya estaba en el programa ese día o antes. La llave 2 no existe sin la 1, solo
+  aplica al canal `cliente_1a1` y no se ofrece bajo el perfil `cinco_agentes`. Apagarla detiene lo que se aprobó solo y no ha salido: queda en la bandeja para
+  que una persona lo confirme. Sin la 1047 en la base, ninguna se puede encender.
+- **El sistema de transporte.** No hay marca por servicio de «el TMS ya mandó el correo» ([vigia-frontera-tms.md](vigia-frontera-tms.md)). Por eso la llave 2
+  exige que la dueña declare que su sistema no manda ya esos datos; la declaración queda en la bitácora. Si un día el TMS empieza a mandarlos, hay que apagarla.
+
+- **Modo autónomo.** Se gana por cliente: hacen falta N confirmaciones consecutivas **sin editar**; cualquier edición humana, descarte o fallo
+  reinicia la cuenta. Cuentan las de WhatsApp directo; las copias a mano, no. Hasta tener evidencia, dejar `confirmar`.
 - **Ventana de envío.** Lo que impide enviar por la hora **no consume** el aviso: sigue `aprobado` y sale en la pasada siguiente dentro de la ventana. Una
   ventana ilegible se trata como cerrada (falla cerrado).
 - **Tiempos de generación** con N = `horas_antes_cita` y cita C: antes de C − N no se genera; después de C ya no (avisar un equipo de un viaje que salió no sirve);
@@ -134,18 +147,18 @@ borra a mano por solicitud.
 
 Nada de esto se hace sin la autorización del dueño de la plataforma; cada paso tiene su verificación.
 
-1. **Migraciones.** Aplicar 0795 a 0799 en orden, con copia de seguridad de la base antes (ver [vigia-aviso-rollback.md](vigia-aviso-rollback.md)). Verificar que `/api/health`
+1. **Migraciones.** Aplicar 0795 a 0799 y la 1047 en orden, con copia de seguridad de la base antes (ver [vigia-aviso-rollback.md](vigia-aviso-rollback.md)). Verificar que `/api/health`
    dice que la base no va atrás de `supabase/migrations`.
 2. **Plantillas.** Someter a Meta las del Vigía ([vigia-meta-checklist.md](vigia-meta-checklist.md)). Sin ellas el canal `cliente_1a1` solo sirve dentro de la ventana de 24 h;
    el canal `ejecutivo_copia` no las necesita.
 3. **Programa.** En `/dashboard/agentes/vigia/programa`, subir el archivo del día de una terminal y leer lo que se entendió (filas, días, las que no se pudieron leer y por qué).
    Si el resumen no coincide con el archivo, no seguir.
-4. **Clientes y contactos.** Dar de alta los clientes con su alias (es lo que une una fila del programa con un cliente) y su contacto autorizado, con constancia de consentimiento.
-   Un alias repetido deja el aviso en «cliente ambiguo»: no se adivina.
+4. **Clientes y contactos.** Dar de alta los clientes y su contacto autorizado, con constancia de consentimiento. En la configuración del aviso, tarjeta «Clientes del programa
+   de despacho», ligar cada nombre del programa con su cliente: es lo que une una fila con un cliente y no se adivina.
 5. **Catálogo.** Cargar las unidades y las cajas (número, placas, estado) y, para los operadores que el sistema no conoce, la captura a mano por servicio.
 6. **Privacidad.** Revisar la regla general de la flota. Dejar licencia, vigencia y teléfono apagados.
 7. **Configuración.** En `/dashboard/agentes/vigia/avisos` (solo la dueña): modo `confirmar`, canal `ejecutivo_copia`, el conjunto de carta porte que cuenta como listo,
-   las horas antes de la cita y la ventana de envío. **Encender al final.**
+   las horas antes de la cita y la ventana de envío. **Encender al final** la casilla «Armar los avisos de viaje y dejarlos en la bandeja».
 8. **Primera pasada.** Esperar hasta 5 minutos. Los avisos aparecen en la bandeja como `pendiente_confirmacion`. Revisar uno por uno contra el programa.
 9. **Seguimiento.** Vigilar `/admin/crons`: el latido del Vigía cuenta `avisosCreados`, `avisosEnviados`, `avisosFallidos` y `avisosPendientesViejos`.
 10. **Pasar a `cliente_1a1` o a `autonomo` solo con evidencia**: plantillas aprobadas, avisos confirmados sin editar, y el visto bueno del cliente.
@@ -162,13 +175,15 @@ Nada de esto se hace sin la autorización del dueño de la plataforma; cada paso
 | «Aún no hay avisos de viaje. Cuando el programa del día tenga servicios con caja y unidad, aparecerán aquí para que los revises.» | No hay filas listas en hoy ni en las próximas 48 h, o el aviso está apagado | Subir el programa; revisar el conjunto de carta porte «listo» y que el aviso esté encendido |
 | «El aviso de viaje está apagado: no se arman ni se envían avisos nuevos hasta que el dueño lo encienda.» | Sin fila de configuración o `habilitado = false` | La dueña lo enciende en la pantalla de avisos |
 | «No hay avisos esperando a nadie.» | Todo lo armado ya se envió o se descartó | Nada |
-| Aviso en `sin_destinatario` | No se resolvió a quién mandarlo: `sin_cliente`, `cliente_ambiguo`, `sin_contacto` | Dar de alta el alias o el contacto autorizado y después pasar el aviso otra vez a confirmación (la base permite `sin_destinatario` → `pendiente_confirmacion`); la generación no lo rehace sola, porque una fila que ya tiene un aviso no genera otro |
+| Aviso en `sin_destinatario` | No se resolvió a quién mandarlo: `sin_cliente`, `cliente_ambiguo`, `sin_contacto` | Ligar el nombre o dar de alta el contacto autorizado: en la siguiente pasada el aviso pasa solo a `pendiente_confirmacion` (nunca a aprobado), salvo que lleve un dato que ese cliente tiene oculto |
 | Aviso con campos pendientes (`sin_unidad`, `unidad_no_registrada`, `unidad_ambigua`, `sin_caja`, `sin_operador`) | Falta el dato en el programa o en el catálogo | Completarlo (catálogo o captura a mano) y revisar la tarjeta en la bandeja; si el contenido cambia, nace otra versión |
+| Aviso `fallido` que dice «se interrumpió» o «quedó en cola» | La corrida se cortó a mitad del envío, o WhatsApp pidió esperar: pudo haber salido | Confirmar con el cliente antes de copiarlo; el sistema no lo reenvía solo |
 | Aviso `fallido` | Falló el envío: sin consentimiento, plantilla no aprobada (132001), número sin WhatsApp, rechazo de Meta | Leer el motivo en la tarjeta, corregir y volver a aprobar |
 | Aviso `pendiente_confirmacion` por más de 2 horas | Nadie lo revisó; cuenta en `avisosPendientesViejos` y el latido queda `parcial` | Revisar la bandeja; si es recurrente, ver quién confirma y a qué hora |
 | Latido `parcial` con `avisosFallidos` | Hubo fallos de envío en la pasada. Con 3 o más en la misma pasada se avisa por correo al operador del sistema (a lo sumo uno por hora) | Revisar la bandeja de fallidos |
 | «Cambia demasiado» (alerta interna) | Una fila superó `max_reenvios` | Revisar el programa con el ejecutivo; no se envía más solo |
 | «La base de datos todavía no está lista para guardar el programa» o «…para los avisos de viaje. Avísale a soporte.» | 42P01 / PGRST205: la 0795 o la 0797 no están en esa base | Aplicar las migraciones |
+| «Tu configuración anterior decía «encendido»…» | El `habilitado` es de antes de la 1047 y nadie encendió la llave | La dueña marca la casilla y guarda, o guarda sin marcarla para quitar el aviso |
 | No salen avisos pero todo está encendido | Fuera de la ventana de envío, o la pasada de 5 minutos aún no corrió | Revisar `ventana_envio` y la zona; esperar la siguiente pasada |
 
 ---

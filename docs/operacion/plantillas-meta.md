@@ -29,57 +29,67 @@ WhatsApp solo entrega texto libre y botones interactivos dentro de las **24 h po
    - `jornada_aviso_operador_v1`
    Con ellas WhatsApp puede contestar 131049 (tope de mercadotecnia hacia esa persona: se espera 24 h) o 131050 (la persona no acepta mercadotecnia: no se reintenta).
 
-## Lista consolidada por someter a Meta (39)
+## Estado de cada plantilla (47 aprobadas, 2 por aprobar)
 
-Todas las que siguen en estado «nueva para aprobación»: el código ya las nombra (o las nombrará) y, mientras Meta no las apruebe, el envío fuera de la ventana de 24 h devuelve `132001`, queda dicho en `wa_envio_registro` y NO se reintenta en cada pasada. Las funciones que las usan nacen **apagadas por defecto** y se encienden por flota; no hace falta aprobar todas para el demo, solo las de lo que se vaya a enseñar en vivo.
+Lo asentado a mano en `ESTADO_PROVEEDOR` (`src/lib/likida/conductor/plantillas_requeridas.ts`); lo contrasta `scripts/verificar-plantillas-meta.ts --consultar`. Mientras Meta no apruebe una, el envío fuera de la ventana de 24 h devuelve `132001`, queda dicho en `wa_envio_registro` y NO se reintenta en cada pasada. Las funciones que las usan nacen **apagadas por defecto** y se encienden por flota.
 
-| # | Plantilla | Agente | Perfil (esenciales / completo) | Llamador en código | Variables | Botones | Texto |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `cobranza_gastos_v1` | Chofer — cobranza de comprobantes / recordatorio de aceptación | — | `src/lib/likida/agentes/cobranza_gasto.ts` | 3 | — | autoritativo |
-| 2 | `regla_aviso_v1` | Mis reglas (vigilante) | — | `src/lib/likida/reglas/vigilante.ts` | 3 | — | autoritativo |
-| 3 | `conductor_solicitud_llegada_carga_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 4 | «Ya llegué», «Voy con retraso», «Compartir ubicación» | autoritativo |
-| 4 | `conductor_contacto_anden_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/alertas_llegada.ts` | 3 | «Aún no tengo contacto» | autoritativo |
-| 5 | `conductor_rampa_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Opcional: solo con el reporte de llegada encendido | `src/lib/likida/conductor/alertas_llegada.ts` | 2 | «Sí, me dieron rampa», «No», «Más opciones» | autoritativo |
-| 6 | `conductor_como_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Opcional: solo con el reporte de llegada encendido | `src/lib/likida/conductor/alertas_llegada.ts` | 2 | «Omitir» | autoritativo |
-| 7 | `conductor_salida_carga_v1` | Agente 5 — Conductor | Esenciales y completo | `src/lib/likida/conductor/ejecutor.ts` | 2 | «Ya salí», «Sigo cargando» | autoritativo |
-| 8 | `conductor_llegada_descarga_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 3 | «Ya llegué», «Compartir ubicación» | autoritativo |
-| 9 | `conductor_salida_descarga_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 2 | «Ya salí», «Sigo descargando» | autoritativo |
-| 10 | `conductor_recordatorio_1_v1` | Agente 5 — Conductor | Esenciales y completo | `src/lib/likida/conductor/ejecutor.ts` | 3 | «Registrar ahora», «Tengo un problema» | autoritativo |
-| 11 | `conductor_recordatorio_2_v1` | Agente 5 — Conductor | Esenciales y completo | `src/lib/likida/conductor/ejecutor.ts` | 4 | «Registrar ahora», «Tengo un problema» | autoritativo |
-| 12 | `conductor_recordatorio_3_v1` | Agente 5 — Conductor | Esenciales y completo | `src/lib/likida/conductor/ejecutor.ts` | 4 | «Registrar ahora», «Tengo un problema» | autoritativo |
-| 13 | `conductor_llegada_carga_sin_cita_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 3 | «Ya llegué», «Voy con retraso», «Compartir ubicación» | autoritativo |
-| 14 | `conductor_solicitud_regreso_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 2 | «Voy de regreso», «Aún no» | autoritativo |
-| 15 | `convenio_instrucciones_despacho_v1` | Agente 5 — Conductor | — | `src/lib/likida/convenios/envio.ts` | 4 | — | autoritativo |
-| 16 | `convenio_instrucciones_acercamiento_v1` | Agente 5 — Conductor | — | `src/lib/likida/convenios/acercamiento.ts` | 4 | — | autoritativo |
-| 17 | `aviso_jefe_trafico_v1` | Agente 5 — Conductor | Esenciales y completo | `src/lib/likida/conductor/ejecutor.ts` | 5 | «Ya lo atiendo», «Abrir tablero» | autoritativo |
-| 18 | `conductor_llegada_sin_confirmar_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/alertas_llegada.ts` | 4 | — | autoritativo |
-| 19 | `conductor_senal_vida_v1` | Agente 5 — Conductor | Ambos, si la señal de vida está encendida | `src/lib/likida/conductor/senal_vida.ts` | 3 | «Sí, estoy», «Voy a cargar», «Estoy bien» | autoritativo |
-| 20 | `aviso_jefe_senal_vida_v1` | Agente 5 — Conductor | Ambos, si la señal de vida está encendida | `src/lib/likida/conductor/senal_vida.ts` | 4 | «Ya lo atiendo», «Abrir tablero» | autoritativo |
-| 21 | `viaje_gastos_etc_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: solo cinco_agentes | `src/lib/likida/conductor/gastos_etc.ts` | 2 | «Sí, necesito gastos», «No necesito» | autoritativo |
-| 22 | `conductor_foto_sello_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: piloto y cinco_agentes | sin llamador todavía | 3 | «Ya salí», «Tengo un problema» | autoritativo |
-| 23 | `conductor_detencion_sin_aviso_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: piloto y cinco_agentes | `src/lib/likida/conductor/deteccion_parada.ts` | 3 | «Todo bien», «Registrar motivo», «Necesito apoyo» | autoritativo |
-| 24 | `conductor_confirma_patio_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: piloto y cinco_agentes | sin llamador todavía | 3 | «Sí, es ese patio», «Estoy en otro patio», «Compartir ubicación» | autoritativo |
-| 25 | `conductor_estadia_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: solo cinco_agentes | `src/lib/likida/conductor/alertas_estadia.ts` | 4 | «Ya inició», «Aún no inicia», «Tengo un problema» | autoritativo |
-| 26 | `aviso_supervisor_patio_distinto_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: piloto y cinco_agentes | `src/lib/likida/conductor/patio_regla.ts` | 5 | «Ya lo atiendo», «Abrir tablero» | autoritativo |
-| 27 | `aviso_supervisor_estadia_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: piloto y cinco_agentes | `src/lib/likida/conductor/alertas_estadia.ts` | 6 | «Ya lo atiendo», «Abrir tablero» | autoritativo |
-| 28 | `aviso_supervisor_caja_cargada_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: solo cinco_agentes | sin llamador todavía | 5 | «Ya lo atiendo», «Abrir tablero» | autoritativo |
-| 29 | `conductor_pedir_evidencia_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: solo cinco_agentes | sin llamador todavía | 3 | «Ya los envié», «Me falta uno» | autoritativo |
-| 30 | `conductor_llegada_detectada_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: opcional (ningún perfil la exige) | sin llamador todavía | 3 | «Sí, es correcto», «No es correcto» | autoritativo |
-| 31 | `operador_invitacion_v1` | Alta de operadores (invitación del chofer) | — | `src/lib/likida/invitacion_operador.ts` | 2 | — | autoritativo |
-| 32 | `vigia_respuesta_cliente_v1` | Agente 4 — Vigía de servicio al cliente | — | `src/lib/likida/vigia/enviar.ts` | 2 | — | autoritativo |
-| 33 | `vigia_aprobacion_v1` | Agente 4 — Vigía de servicio al cliente | — | `src/lib/likida/vigia/avisos.ts` | 3 | «Enviar», «No enviar», «Yo me encargo» | autoritativo |
-| 34 | `vigia_escalamiento_v1` | Agente 4 — Vigía de servicio al cliente | — | `src/lib/likida/vigia/avisos.ts` | 4 | «Yo me encargo» | autoritativo |
-| 35 | `vigia_aviso_viaje_v1` | Agente 4 — Vigía de servicio al cliente | — | `src/lib/likida/vigia/aviso/entrega.ts` | 5 | — | reconstruido: cotejar |
-| 36 | `vigia_aviso_cambio_v1` | Agente 4 — Vigía de servicio al cliente | — | `src/lib/likida/vigia/aviso/entrega.ts` | 5 | — | reconstruido: cotejar |
-| 37 | `liquidacion_externa_v1` | Agente 1 — Liquidación externa (entrega al chofer) | — | `src/lib/likida/liquidacion_externa/entrega.ts` | 4 | «Recibida», «No coincide» | autoritativo |
-| 38 | `jornada_aviso_encargado_v1` | Agente 12 — Jornada (alerta de tope) | — | `src/lib/likida/jornada/alerta_tope.ts` | 5 | — | autoritativo |
-| 39 | `jornada_aviso_operador_v1` | Agente 12 — Jornada (alerta de tope) | — | `src/lib/likida/jornada/alerta_tope.ts` | 3 | — | autoritativo |
+| # | Plantilla | Agente | Perfil (esenciales / completo) | Llamador en código | Variables | Botones | Texto | Estado en Meta |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `viaje_asignado` | Chofer — asignación de viaje | — | `src/lib/likida/notificar.ts` | 4 | — | reconstruido: cotejar | aprobada |
+| 2 | `viaje_asignado_confirmar_v1` | Chofer — asignación de viaje | Ciclo del chofer: piloto y cinco_agentes | `src/lib/likida/notificar.ts` | 6 | «Acepto el viaje», «No puedo tomarlo» | autoritativo | aprobada |
+| 3 | `viaje_instrucciones_ruta_v1` | Chofer — asignación de viaje | Ciclo del chofer: piloto y cinco_agentes | `src/lib/likida/conductor/asignacion.ts` | 8 | «Entendido» | autoritativo | aprobada |
+| 4 | `recordatorio_cierre` | Chofer — cobranza de comprobantes / recordatorio de aceptación | — | `src/lib/likida/agentes/cobranza.ts`, `src/lib/likida/escalar_viaje.ts` | 2 | — | reconstruido: cotejar | aprobada |
+| 5 | `cobranza_gastos_v1` | Chofer — cobranza de comprobantes / recordatorio de aceptación | — | `src/lib/likida/agentes/cobranza_gasto.ts` | 3 | — | autoritativo | aprobada |
+| 6 | `aviso_operacion_v1` | Oficina / jefe de tráfico | — | `src/lib/meta/aviso_oficina.ts` | 3 | — | reconstruido: cotejar | aprobada |
+| 7 | `plazo_factura` | Facturación | — | `src/lib/likida/facturacion/avisar.ts` | 1 | — | reconstruido: cotejar | aprobada |
+| 8 | `respuesta_arco_v2` | Privacidad (ARCO) | — | `src/lib/meta/client.ts (enviarRespuestaArco)` | 2 | — | reconstruido: cotejar | aprobada |
+| 9 | `gps_alerta_critica` | GPS | — | `src/lib/meta/client.ts (encolarBotonesWhatsApp)` | 1 | «Enterado» | reconstruido: cotejar | aprobada |
+| 10 | `siniestro_reportado_v1` | Asistencia en carretera | — | `src/lib/likida/asistencia_wa.ts` | 3 | — | autoritativo | aprobada |
+| 11 | `siniestro_sin_atender_v1` | Asistencia en carretera | — | `src/lib/likida/asistencia_escalamiento.ts` | 3 | — | autoritativo | aprobada |
+| 12 | `regla_aviso_v1` | Mis reglas (vigilante) | — | `src/lib/likida/reglas/vigilante.ts` | 3 | — | autoritativo | aprobada |
+| 13 | `conductor_solicitud_llegada_carga_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 4 | «Ya llegué», «Voy con retraso», «Compartir ubicación» | autoritativo | aprobada |
+| 14 | `conductor_contacto_anden_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/alertas_llegada.ts` | 3 | «Aún no tengo contacto» | autoritativo | aprobada |
+| 15 | `conductor_rampa_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Opcional: solo con el reporte de llegada encendido | `src/lib/likida/conductor/alertas_llegada.ts` | 2 | «Sí, me dieron rampa», «No», «Más opciones» | autoritativo | no enviada |
+| 16 | `conductor_como_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Opcional: solo con el reporte de llegada encendido | `src/lib/likida/conductor/alertas_llegada.ts` | 2 | «Omitir» | autoritativo | no enviada |
+| 17 | `conductor_salida_carga_v1` | Agente 5 — Conductor | Esenciales y completo | `src/lib/likida/conductor/ejecutor.ts` | 2 | «Ya salí», «Sigo cargando» | autoritativo | aprobada |
+| 18 | `conductor_llegada_descarga_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 3 | «Ya llegué», «Compartir ubicación» | autoritativo | aprobada |
+| 19 | `conductor_salida_descarga_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 2 | «Ya salí», «Sigo descargando» | autoritativo | aprobada |
+| 20 | `conductor_recordatorio_1_v1` | Agente 5 — Conductor | Esenciales y completo | `src/lib/likida/conductor/ejecutor.ts` | 3 | «Registrar ahora», «Tengo un problema» | autoritativo | aprobada |
+| 21 | `conductor_recordatorio_2_v1` | Agente 5 — Conductor | Esenciales y completo | `src/lib/likida/conductor/ejecutor.ts` | 4 | «Registrar ahora», «Tengo un problema» | autoritativo | aprobada |
+| 22 | `conductor_recordatorio_3_v1` | Agente 5 — Conductor | Esenciales y completo | `src/lib/likida/conductor/ejecutor.ts` | 4 | «Registrar ahora», «Tengo un problema» | autoritativo | aprobada |
+| 23 | `conductor_llegada_carga_sin_cita_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 3 | «Ya llegué», «Voy con retraso», «Compartir ubicación» | autoritativo | aprobada |
+| 24 | `conductor_solicitud_regreso_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 2 | «Voy de regreso», «Aún no» | autoritativo | aprobada |
+| 25 | `convenio_instrucciones_despacho_v1` | Agente 5 — Conductor | — | `src/lib/likida/convenios/envio.ts` | 4 | — | autoritativo | aprobada |
+| 26 | `convenio_instrucciones_acercamiento_v1` | Agente 5 — Conductor | — | `src/lib/likida/convenios/acercamiento.ts` | 4 | — | autoritativo | aprobada |
+| 27 | `aviso_jefe_trafico_v1` | Agente 5 — Conductor | Esenciales y completo | `src/lib/likida/conductor/ejecutor.ts` | 5 | «Ya lo atiendo», «Abrir tablero» | autoritativo | aprobada |
+| 28 | `conductor_llegada_sin_confirmar_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/alertas_llegada.ts` | 4 | — | autoritativo | aprobada |
+| 29 | `conductor_senal_vida_v1` | Agente 5 — Conductor | Ambos, si la señal de vida está encendida | `src/lib/likida/conductor/senal_vida.ts` | 3 | «Sí, estoy», «Voy a cargar», «Estoy bien» | autoritativo | aprobada |
+| 30 | `aviso_jefe_senal_vida_v1` | Agente 5 — Conductor | Ambos, si la señal de vida está encendida | `src/lib/likida/conductor/senal_vida.ts` | 4 | «Ya lo atiendo», «Abrir tablero» | autoritativo | aprobada |
+| 31 | `viaje_gastos_etc_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: solo cinco_agentes | `src/lib/likida/conductor/gastos_etc.ts` | 2 | «Sí, necesito gastos», «No necesito» | autoritativo | aprobada |
+| 32 | `conductor_foto_sello_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: piloto y cinco_agentes | sin llamador todavía | 3 | «Ya salí», «Tengo un problema» | autoritativo | aprobada |
+| 33 | `conductor_detencion_sin_aviso_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: piloto y cinco_agentes | `src/lib/likida/conductor/deteccion_parada.ts` | 3 | «Todo bien», «Registrar motivo», «Necesito apoyo» | autoritativo | aprobada |
+| 34 | `conductor_confirma_patio_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: piloto y cinco_agentes | sin llamador todavía | 3 | «Sí, es ese patio», «Estoy en otro patio», «Compartir ubicación» | autoritativo | aprobada |
+| 35 | `conductor_estadia_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: solo cinco_agentes | `src/lib/likida/conductor/alertas_estadia.ts` | 4 | «Ya inició», «Aún no inicia», «Tengo un problema» | autoritativo | aprobada |
+| 36 | `aviso_supervisor_patio_distinto_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: piloto y cinco_agentes | `src/lib/likida/conductor/patio_regla.ts` | 5 | «Ya lo atiendo», «Abrir tablero» | autoritativo | aprobada |
+| 37 | `aviso_supervisor_estadia_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: piloto y cinco_agentes | `src/lib/likida/conductor/alertas_estadia.ts` | 6 | «Ya lo atiendo», «Abrir tablero» | autoritativo | aprobada |
+| 38 | `aviso_supervisor_caja_cargada_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: solo cinco_agentes | sin llamador todavía | 5 | «Ya lo atiendo», «Abrir tablero» | autoritativo | aprobada |
+| 39 | `conductor_pedir_evidencia_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: solo cinco_agentes | sin llamador todavía | 3 | «Ya los envié», «Me falta uno» | autoritativo | aprobada |
+| 40 | `conductor_llegada_detectada_v1` | Agente 5 — Conductor (ciclo con botones) | Ciclo del chofer: opcional (ningún perfil la exige) | sin llamador todavía | 3 | «Sí, es correcto», «No es correcto» | autoritativo | aprobada |
+| 41 | `operador_invitacion_v1` | Alta de operadores (invitación del chofer) | — | `src/lib/likida/invitacion_operador.ts` | 2 | — | autoritativo | aprobada |
+| 42 | `vigia_respuesta_cliente_v1` | Agente 4 — Vigía de servicio al cliente | — | `src/lib/likida/vigia/enviar.ts` | 2 | — | autoritativo | aprobada |
+| 43 | `vigia_aprobacion_v1` | Agente 4 — Vigía de servicio al cliente | — | `src/lib/likida/vigia/avisos.ts` | 3 | «Enviar», «No enviar», «Yo me encargo» | autoritativo | aprobada |
+| 44 | `vigia_escalamiento_v1` | Agente 4 — Vigía de servicio al cliente | — | `src/lib/likida/vigia/avisos.ts` | 4 | «Yo me encargo» | autoritativo | aprobada |
+| 45 | `vigia_aviso_viaje_v1` | Agente 4 — Vigía de servicio al cliente | — | `src/lib/likida/vigia/aviso/entrega.ts` | 5 | — | reconstruido: cotejar | aprobada |
+| 46 | `vigia_aviso_cambio_v1` | Agente 4 — Vigía de servicio al cliente | — | `src/lib/likida/vigia/aviso/entrega.ts` | 5 | — | reconstruido: cotejar | aprobada |
+| 47 | `liquidacion_externa_v1` | Agente 1 — Liquidación externa (entrega al chofer) | — | `src/lib/likida/liquidacion_externa/entrega.ts` | 4 | «Recibida», «No coincide» | autoritativo | aprobada |
+| 48 | `jornada_aviso_encargado_v1` | Agente 12 — Jornada (alerta de tope) | — | `src/lib/likida/jornada/alerta_tope.ts` | 5 | — | autoritativo | aprobada |
+| 49 | `jornada_aviso_operador_v1` | Agente 12 — Jornada (alerta de tope) | — | `src/lib/likida/jornada/alerta_tope.ts` | 3 | — | autoritativo | aprobada |
 
 El cuerpo exacto, las variables con su ejemplo y los botones de cada una están en el bloque de más abajo (los mismos que `scripts/verificar-plantillas-meta.ts --crear` manda a Meta).
 
 ## Las 12 plantillas del ciclo del conductor (N01–N12)
 
-Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es opcional. La columna «Estado en el proveedor» es lo asentado a mano en `ESTADO_PROVEEDOR_CICLO` (`src/lib/likida/conductor/plantillas_requeridas.ts`): no se consulta a Meta al generar este documento; `scripts/verificar-plantillas-meta.ts --consultar` lo contrasta.
+Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es opcional. La columna «Estado en el proveedor» es lo asentado a mano en `ESTADO_PROVEEDOR` (`src/lib/likida/conductor/plantillas_requeridas.ts`): no se consulta a Meta al generar este documento; `scripts/verificar-plantillas-meta.ts --consultar` lo contrasta.
 
 - **Antes de crear nada en Meta:** comparar con la lista existente (`whatsapp_biz_list_templates`) para no duplicar; el script solo somete las que Meta no tiene.
 - **Versionado:** una aprobada no se edita. Si Meta rechaza una o su texto debe cambiar, se corrige el catálogo con nombre nuevo, sufijo `_v2` (`siguienteVersion`), y se marca aquí el estado de la nueva.
@@ -89,18 +99,18 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 | --- | --- | --- | --- | --- | --- | --- |
 | N01 | `viaje_asignado_confirmar_v1` | P0 | sí | sí | aprobada | `src/lib/likida/notificar.ts` |
 | N02 | `viaje_instrucciones_ruta_v1` | P0 | sí | sí | aprobada | `src/lib/likida/conductor/asignacion.ts` |
-| N03 | `viaje_gastos_etc_v1` | P1 | no | sí | no enviada | `src/lib/likida/conductor/gastos_etc.ts` |
+| N03 | `viaje_gastos_etc_v1` | P1 | no | sí | aprobada | `src/lib/likida/conductor/gastos_etc.ts` |
 | N04 | `conductor_foto_sello_v1` | P0 | sí | sí | aprobada | sin llamador todavía |
 | N05 | `conductor_detencion_sin_aviso_v1` | P0 | sí | sí | aprobada | `src/lib/likida/conductor/deteccion_parada.ts` |
 | N06 | `conductor_confirma_patio_v1` | P0 | sí | sí | aprobada | sin llamador todavía |
-| N07 | `conductor_estadia_descarga_v1` | P1 | no | sí | no enviada | `src/lib/likida/conductor/alertas_estadia.ts` |
+| N07 | `conductor_estadia_descarga_v1` | P1 | no | sí | aprobada | `src/lib/likida/conductor/alertas_estadia.ts` |
 | N08 | `aviso_supervisor_patio_distinto_v1` | P0 | sí | sí | aprobada | `src/lib/likida/conductor/patio_regla.ts` |
 | N09 | `aviso_supervisor_estadia_descarga_v1` | P0 | sí | sí | aprobada | `src/lib/likida/conductor/alertas_estadia.ts` |
-| N10 | `aviso_supervisor_caja_cargada_v1` | P1 | no | sí | no enviada | sin llamador todavía |
-| N11 | `conductor_pedir_evidencia_v1` | P1 | no | sí | no enviada | sin llamador todavía |
-| N12 | `conductor_llegada_detectada_v1` | P2 | no | no | no enviada | sin llamador todavía |
+| N10 | `aviso_supervisor_caja_cargada_v1` | P1 | no | sí | aprobada | sin llamador todavía |
+| N11 | `conductor_pedir_evidencia_v1` | P1 | no | sí | aprobada | sin llamador todavía |
+| N12 | `conductor_llegada_detectada_v1` | P2 | no | no | aprobada | sin llamador todavía |
 
-## Plantillas en uso (10)
+## Plantillas aprobadas (47)
 
 ### `viaje_asignado`
 
@@ -195,6 +205,26 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 | --- | --- | --- |
 | `{{1}}` | nombre del chofer | Juan Pérez |
 | `{{2}}` | folio | F-1042 |
+
+- **Botones:** ninguno
+
+### `cobranza_gastos_v1`
+
+- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
+- **Agente / uso:** Chofer — cobranza de comprobantes / recordatorio de aceptación. Cobranza por GASTO (Agente 7): avisar al chofer, con un solo mensaje fusionado, cuántos gastos suyos siguen sin comprobante y cuál es el primero, cuando su ventana de 24 h está cerrada.
+- **Llamador en código:** src/lib/likida/agentes/cobranza_gasto.ts
+- **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)
+- **Cuerpo exacto:**
+
+  ```text
+  Recordatorio de Likida: {{1}}, tienes pendientes los comprobantes de {{2}} de tus gastos. El primero: {{3}}. Manda por aquí la foto del ticket o el XML de la factura.
+  ```
+
+| Variable | Qué es | Ejemplo para Meta |
+| --- | --- | --- |
+| `{{1}}` | nombre del chofer | Juan Pérez |
+| `{{2}}` | cuántos gastos | 2 |
+| `{{3}}` | el gasto más atrasado y qué comprobante le falta (una sola línea) | Diésel $1,200.00 del 29 sept: falta la factura (CFDI) |
 
 - **Botones:** ninguno
 
@@ -313,28 +343,6 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 
 - **Botones:** ninguno
 
-## Plantillas nuevas, listas para enviar a aprobación (39)
-
-### `cobranza_gastos_v1`
-
-- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
-- **Agente / uso:** Chofer — cobranza de comprobantes / recordatorio de aceptación. Cobranza por GASTO (Agente 7): avisar al chofer, con un solo mensaje fusionado, cuántos gastos suyos siguen sin comprobante y cuál es el primero, cuando su ventana de 24 h está cerrada.
-- **Llamador en código:** src/lib/likida/agentes/cobranza_gasto.ts
-- **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)
-- **Cuerpo exacto:**
-
-  ```text
-  Recordatorio de Likida: {{1}}, tienes pendientes los comprobantes de {{2}} de tus gastos. El primero: {{3}}. Manda por aquí la foto del ticket o el XML de la factura.
-  ```
-
-| Variable | Qué es | Ejemplo para Meta |
-| --- | --- | --- |
-| `{{1}}` | nombre del chofer | Juan Pérez |
-| `{{2}}` | cuántos gastos | 2 |
-| `{{3}}` | el gasto más atrasado y qué comprobante le falta (una sola línea) | Diésel $1,200.00 del 29 sept: falta la factura (CFDI) |
-
-- **Botones:** ninguno
-
 ### `regla_aviso_v1`
 
 - **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
@@ -395,44 +403,6 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 | `{{3}}` | folio | F-1042 |
 
 - **Botones:** «Aún no tengo contacto» (respuesta rápida, payload `hito_sin_contacto_anden:<viaje_id>`)
-
-### `conductor_rampa_descarga_v1`
-
-- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
-- **Agente / uso:** Agente 5 — Conductor (ciclo con botones). Preguntar al llegar a descargar si ya le asignaron rampa (respaldo fuera de la ventana de 24 h).
-- **Llamador en código:** src/lib/likida/conductor/alertas_llegada.ts
-- **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)
-- **Cuerpo exacto:**
-
-  ```text
-  Hola {{1}}, sobre la entrega del viaje {{2}}: ¿ya te asignaron rampa de descarga? Toca una opción.
-  ```
-
-| Variable | Qué es | Ejemplo para Meta |
-| --- | --- | --- |
-| `{{1}}` | nombre del chofer | Juan |
-| `{{2}}` | folio | F-1042 |
-
-- **Botones:** «Sí, me dieron rampa» (respuesta rápida, payload `rampa_estado_si:<viaje_id>`); «No» (respuesta rápida, payload `rampa_estado_no:<viaje_id>`); «Más opciones» (respuesta rápida, payload `rampa_mas:<viaje_id>`)
-
-### `conductor_como_descarga_v1`
-
-- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
-- **Agente / uso:** Agente 5 — Conductor (ciclo con botones). Pregunta opcional de cómo descarga cuando no hay rampa (respaldo fuera de la ventana de 24 h).
-- **Llamador en código:** src/lib/likida/conductor/alertas_llegada.ts
-- **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)
-- **Cuerpo exacto:**
-
-  ```text
-  Hola {{1}}, en el viaje {{2}} anotamos una entrega sin rampa. Si quieres, responde cómo descargas, por ejemplo a pie de calle o a granel. Es opcional.
-  ```
-
-| Variable | Qué es | Ejemplo para Meta |
-| --- | --- | --- |
-| `{{1}}` | nombre del chofer | Juan |
-| `{{2}}` | folio | F-1042 |
-
-- **Botones:** «Omitir» (respuesta rápida, payload `rampa_como_omitir:<viaje_id>`)
 
 ### `conductor_salida_carga_v1`
 
@@ -1112,4 +1082,44 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 | `{{3}}` | tope en horas | 12 h |
 
 - **Botones:** ninguno
+
+## Plantillas por aprobar (2)
+
+### `conductor_rampa_descarga_v1`
+
+- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
+- **Agente / uso:** Agente 5 — Conductor (ciclo con botones). Preguntar al llegar a descargar si ya le asignaron rampa (respaldo fuera de la ventana de 24 h).
+- **Llamador en código:** src/lib/likida/conductor/alertas_llegada.ts
+- **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)
+- **Cuerpo exacto:**
+
+  ```text
+  Hola {{1}}, sobre la entrega del viaje {{2}}: ¿ya te asignaron rampa de descarga? Toca una opción.
+  ```
+
+| Variable | Qué es | Ejemplo para Meta |
+| --- | --- | --- |
+| `{{1}}` | nombre del chofer | Juan |
+| `{{2}}` | folio | F-1042 |
+
+- **Botones:** «Sí, me dieron rampa» (respuesta rápida, payload `rampa_estado_si:<viaje_id>`); «No» (respuesta rápida, payload `rampa_estado_no:<viaje_id>`); «Más opciones» (respuesta rápida, payload `rampa_mas:<viaje_id>`)
+
+### `conductor_como_descarga_v1`
+
+- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
+- **Agente / uso:** Agente 5 — Conductor (ciclo con botones). Pregunta opcional de cómo descarga cuando no hay rampa (respaldo fuera de la ventana de 24 h).
+- **Llamador en código:** src/lib/likida/conductor/alertas_llegada.ts
+- **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)
+- **Cuerpo exacto:**
+
+  ```text
+  Hola {{1}}, en el viaje {{2}} anotamos una entrega sin rampa. Si quieres, responde cómo descargas, por ejemplo a pie de calle o a granel. Es opcional.
+  ```
+
+| Variable | Qué es | Ejemplo para Meta |
+| --- | --- | --- |
+| `{{1}}` | nombre del chofer | Juan |
+| `{{2}}` | folio | F-1042 |
+
+- **Botones:** «Omitir» (respuesta rápida, payload `rampa_como_omitir:<viaje_id>`)
 

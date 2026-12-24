@@ -7,7 +7,7 @@ import {
 import { renderizarDocPlantillas } from '@/lib/meta/plantillas_doc';
 import { armarComponentesPlantilla } from '@/lib/meta/plantilla_payload';
 import {
-  APROBADAS, PLANTILLAS_CICLO, ESTADO_PROVEEDOR_CICLO, plantillasDelCicloPorPerfil, faltantesPorAprobar, siguienteVersion,
+  APROBADAS, PLANTILLAS_CICLO, ESTADO_PROVEEDOR, plantillasDelCicloPorPerfil, faltantesPorAprobar, siguienteVersion,
   perfilDePlantilla,
 } from './plantillas_requeridas';
 
@@ -113,23 +113,13 @@ describe('T-A5-59: las 12 plantillas del ciclo del conductor (N01–N12)', () =>
 });
 
 describe('T-A5-59: estado en el proveedor y requeridas por perfil', () => {
-  it('cada una de las 12 tiene un estado en el proveedor válido y el de Meta al 15-oct se refleja', () => {
-    const validos = ['no_enviada', 'pendiente', 'aprobada', 'rechazada'];
-    for (const n of NOMBRES) expect(validos, n).toContain(ESTADO_PROVEEDOR_CICLO[n]);
-    const aprobadas = NOMBRES.filter((n) => ESTADO_PROVEEDOR_CICLO[n] === 'aprobada');
-    expect(aprobadas.sort()).toEqual([
-      'aviso_supervisor_estadia_descarga_v1', 'aviso_supervisor_patio_distinto_v1', 'conductor_confirma_patio_v1',
-      'conductor_detencion_sin_aviso_v1', 'conductor_foto_sello_v1', 'viaje_asignado_confirmar_v1', 'viaje_instrucciones_ruta_v1',
-    ].sort());
-    expect(NOMBRES.filter((n) => ESTADO_PROVEEDOR_CICLO[n] === 'no_enviada').sort()).toEqual([
-      'aviso_supervisor_caja_cargada_v1', 'conductor_estadia_descarga_v1', 'conductor_llegada_detectada_v1',
-      'conductor_pedir_evidencia_v1', 'viaje_gastos_etc_v1',
-    ].sort());
+  it('las 12 están aprobadas en Meta (24-dic-2026)', () => {
+    expect(NOMBRES.filter((n) => ESTADO_PROVEEDOR[n] !== 'aprobada')).toEqual([]);
   });
 
   it('APROBADAS (lo que lee el preflight) contiene exactamente las marcadas aprobadas y solo nombres del catálogo', () => {
     for (const n of APROBADAS) expect(plantillaDeCatalogo(n), n).toBeDefined();
-    for (const n of NOMBRES) expect(APROBADAS.includes(n), n).toBe(ESTADO_PROVEEDOR_CICLO[n] === 'aprobada');
+    for (const n of NOMBRES) expect(APROBADAS.includes(n), n).toBe(ESTADO_PROVEEDOR[n] === 'aprobada');
   });
 
   it('perfil piloto = las 7 P0; cinco_agentes = P0 + P1 (11); la P2 (llegada detectada) no la exige ningún perfil', () => {
@@ -146,15 +136,14 @@ describe('T-A5-59: estado en el proveedor y requeridas por perfil', () => {
     expect(faltantesPorAprobar('piloto')).toEqual([]);
     // con una P0 en cualquier otro estado, el piloto queda con faltantes
     for (const estado of ['no_enviada', 'pendiente', 'rechazada'] as const) {
-      const f = faltantesPorAprobar('piloto', { ...ESTADO_PROVEEDOR_CICLO, conductor_foto_sello_v1: estado });
+      const f = faltantesPorAprobar('piloto', { ...ESTADO_PROVEEDOR, conductor_foto_sello_v1: estado });
       expect(f, estado).toEqual(['conductor_foto_sello_v1']);
     }
   });
 
-  it('cinco_agentes hoy NO está listo: faltan las P1 sin enviar (esperan al cliente)', () => {
-    expect(faltantesPorAprobar('cinco_agentes').sort()).toEqual([
-      'aviso_supervisor_caja_cargada_v1', 'conductor_estadia_descarga_v1', 'conductor_pedir_evidencia_v1', 'viaje_gastos_etc_v1',
-    ].sort());
+  it('cinco_agentes está listo; si Meta pausa una P1 vuelve a tener faltantes', () => {
+    expect(faltantesPorAprobar('cinco_agentes')).toEqual([]);
+    expect(faltantesPorAprobar('cinco_agentes', { ...ESTADO_PROVEEDOR, viaje_gastos_etc_v1: 'rechazada' })).toEqual(['viaje_gastos_etc_v1']);
   });
 
   it('regla de versionado: un cambio o rechazo se reenvía con sufijo _v2 (nunca se edita el nombre aprobado)', () => {
@@ -179,7 +168,7 @@ describe('T-A5-59: el documento regenerado es coherente con el catálogo y el es
     for (const p of PLANTILLAS_CICLO) {
       const fila = md.split('\n').find((l) => l.startsWith('| ') && l.includes(`| ${p.codigo} |`) && l.includes(`\`${p.nombre}\``));
       expect(fila, `${p.codigo} sin fila`).toBeDefined();
-      expect(fila).toContain(` ${ESTADO_PROVEEDOR_CICLO[p.nombre].replace('_', ' ')} `);
+      expect(fila).toContain(` ${ESTADO_PROVEEDOR[p.nombre].replace('_', ' ')} `);
       expect(md).toContain(`### \`${p.nombre}\``);
     }
   });

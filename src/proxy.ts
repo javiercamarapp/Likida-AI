@@ -169,6 +169,9 @@ export async function proxy(req: NextRequest) {
     res.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
   }
 
+  // El portal del proveedor (1045) tiene sesión propia, no la de Supabase: sus páginas llevan facturas y tampoco se guardan en caché.
+  if (path === '/proveedor' || path.startsWith('/proveedor/')) res.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+
   return withSecurityHeaders(res, csp);
 }
 

@@ -11,6 +11,7 @@ const PAGINAS: ReadonlyArray<readonly [string, number]> = [
   ['src/app/dashboard/agentes/conductores/page.tsx', 2],
   ['src/app/dashboard/agentes/conductores/sitios/page.tsx', 3],
   ['src/app/dashboard/agentes/conductores/configuracion/page.tsx', 7],
+  ['src/app/dashboard/agentes/conductores/conversaciones/page.tsx', 1],
 ];
 const sinComentarios = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 

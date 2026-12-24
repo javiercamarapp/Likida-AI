@@ -50,7 +50,7 @@ vi.mock('../presupuesto', () => ({ acotada: <T,>(q: T) => q }));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: (t: string) => crearBuilder(t) }) }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
-const { anularAsiento, cerrarDia, sellarConformidad } = await import('./repo');
+const { anularAsiento, cerrarDia, operadorDeJornada, RECHAZOS_DEL_REGISTRO, sellarConformidad } = await import('./repo');
 
 const TENANT = 'tenant-1';
 
@@ -136,5 +136,30 @@ describe('sellarConformidad — el candado is(conforme_operador_en, null)', () =
     respuestas.set('jornada_dia#update', { data: null, error: { message: 'caída' } });
     const r = await sellarConformidad(args);
     expect(r).toBe('fallo');
+  });
+});
+
+describe('operadorDeJornada — a qué ficha lleva un enlace viejo', () => {
+  it('busca por id Y flota', async () => {
+    respuestas.set('jornada_dia#select', { data: { operador_id: 'op-1', dia: '2026-12-10' }, error: null });
+    expect(await operadorDeJornada(TENANT, 'jd-1')).toEqual({ operadorId: 'op-1', dia: '2026-12-10' });
+    expect(llamadas[0].eq).toEqual([['tenant_id', TENANT], ['id', 'jd-1']]);
+  });
+  it('inexistente o base caída: null, nunca una ficha supuesta', async () => {
+    respuestas.set('jornada_dia#select', { data: null, error: null });
+    expect(await operadorDeJornada(TENANT, 'jd-1')).toBeNull();
+    respuestas.set('jornada_dia#select', { data: null, error: { message: 'caída' } });
+    expect(await operadorDeJornada(TENANT, 'jd-1')).toBeNull();
+  });
+});
+
+describe('RECHAZOS_DEL_REGISTRO — qué puede leer una persona', () => {
+  it('trae los rechazos propios y no el texto de la base', async () => {
+    respuestas.set('jornada_dia#update', { data: [], error: null });
+    const r = await cerrarDia({ tenantId: TENANT, jornadaId: 'jd-1', usuarioId: 'u1', usuarioEmail: 'u@x.com' });
+    expect(!r.ok && RECHAZOS_DEL_REGISTRO.has(r.error)).toBe(true);
+    respuestas.set('jornada_dia#update', { data: null, error: { message: 'timeout' } });
+    const caida = await cerrarDia({ tenantId: TENANT, jornadaId: 'jd-1', usuarioId: 'u1', usuarioEmail: 'u@x.com' });
+    expect(!caida.ok && RECHAZOS_DEL_REGISTRO.has(caida.error)).toBe(false);
   });
 });

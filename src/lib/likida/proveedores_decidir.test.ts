@@ -123,3 +123,17 @@ describe('A37-S55-03 — aprobar comprueba CFDI cancelado y receptor ajeno en el
     expect(actualizaciones()).toHaveLength(0);
   });
 });
+
+describe('decidirFacturaProveedor — el motivo que lee el proveedor (1045)', () => {
+  const escrito = () => llamadas.find((l) => l.op === 'update')!.fila!;
+  it('viaja solo al rechazar y solo si lo escribieron', async () => {
+    await decidirFacturaProveedor(TENANT, 'fp-1', 'rechazada', 'u1', { motivoProveedor: '  Falta la orden de compra  ' });
+    expect(escrito().motivo_rechazo_proveedor).toBe('Falta la orden de compra');
+    llamadas.length = 0;
+    await decidirFacturaProveedor(TENANT, 'fp-1', 'rechazada', 'u1', { motivoProveedor: '   ' });
+    expect(escrito()).not.toHaveProperty('motivo_rechazo_proveedor');
+    llamadas.length = 0;
+    await decidirFacturaProveedor(TENANT, 'fp-1', 'aprobada', 'u1', { motivoProveedor: 'no aplica' });
+    expect(escrito()).not.toHaveProperty('motivo_rechazo_proveedor');
+  });
+});

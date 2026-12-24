@@ -694,7 +694,7 @@ export const API_PERFIL_CINCO_AGENTES: Readonly<Record<'v1' | 'export' | 'dashbo
     'hitos', 'estadias', 'sitios', 'conductor', 'evidencias', // A5 (encendido 18-oct-2026)
   ],
   export: [
-    'liquidaciones', 'liquidaciones-externas', 'pdf', // A1
+    'liquidaciones', 'liquidaciones-externas', 'pdf', 'decisiones-diferencias', // A1
     'peajes-revision', 'peajes-candidatos', 'peajes-vinculos', // A2 (T-A2-31: bitacora-peaje, bitacora-conciliada y peajes-reclamacion son stand-by: estímulo RMF 9.1.8 y evidencia GPS)
     'carta-porte-docs', 'carta-porte-xml',      // A3
     'vigia-faqs',                                // A4 (encendido 18-oct-2026)

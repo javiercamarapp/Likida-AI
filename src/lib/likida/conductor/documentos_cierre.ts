@@ -39,13 +39,9 @@ import type { ViajeContexto } from './repo';
 //      (p. ej. si `sharp` no pudo leer la imagen) la foto se acepta como
 //      legible, igual que siempre: esto nunca bloquea el viaje.
 //
-// ── APAGADA HASTA APROBAR N11 (R24/plantillas-meta.md) ──────────────────────
-// `pedirDocumentosCierreActivo` nace `false` (sin columna en
-// `agente_conductor_config` todavía: mismo «construido y apagado» que
-// `resultadoDescargaActivo`/`patioEntregaActivo` antes de su migración). La
-// plantilla `conductor_pedir_evidencia_v1` (N11) sigue `nueva_para_aprobacion`
-// en el catálogo de Meta: aunque se encienda la perilla, un envío fuera de la
-// ventana de 24 h se rechaza con 132001 hasta que Meta la apruebe.
+// ── APAGADA POR OMISIÓN ─────────────────────────────────────────────────────
+// `pedirDocumentosCierreActivo` (columna en la 0927) nace `false` y se enciende por flota desde la configuración del Conductor. Fuera de
+// la ventana de 24 h usa la plantilla `conductor_pedir_evidencia_v1` (N11); su estado en Meta vive en `plantillas_requeridas.ts`.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export type EstadoDocumentoCierre = 'pendiente' | 'recibido' | 'revisar';

@@ -29,6 +29,10 @@ import { parsearDestinatarios, validarConfigEntrega, type ConfigEntrega } from '
 import { listarRecepciones, conteoBuzon, descartarRecepcion, urlPdfDeRecepcion, urlPdfDeFactura } from '@/lib/likida/buzon/repo';
 import { SeccionEntrega, SeccionRecepcion } from './seccion_buzon';
 import { VistaAgenteProveedores } from './vista';
+import { SeccionPortal } from './seccion_portal';
+import { listarAccesos, PortalProveedorSinMigrar, type Acceso } from '@/lib/likida/portal_proveedor/repo';
+import { invitarProveedor, reenviarInvitacion, revocarProveedor } from '@/lib/likida/portal_proveedor/servicio';
+import { rateLimit } from '@/lib/ratelimit';
 import { SeccionNotificaciones } from '../seccion-notificaciones';
 import { MAX_ARCHIVO_SUBIDA_BYTES, MENSAJE_ARCHIVO_GRANDE } from '@/lib/http/subidas_formulario';
 import type { Metadata } from 'next';
@@ -79,6 +83,19 @@ async function exigirControlBuzon(sp: SpFlota, tenantId: string): Promise<{ erro
   return { userId: sesion.userId };
 }
 
+/** Quién tiene acceso al portal: la lista, `sin_migrar` (base sin la 1045) o `null` si la lectura falló. */
+async function accesosDelPortal(tenantId: string): Promise<Acceso[] | 'sin_migrar' | null> {
+  try { return await listarAccesos(tenantId); }
+  catch (e) {
+    if (e instanceof PortalProveedorSinMigrar) return 'sin_migrar';
+    logger.error('proveedores.portal_lectura', { tenantId, err: e instanceof Error ? e.message : String(e) });
+    return null;
+  }
+}
+
+/** Tope de correos de invitación por flota: un clic repetido no se vuelve un envío masivo. */
+const cabeInvitacion = (tenantId: string) => rateLimit(`proveedor-invitar:${tenantId}`, 30, 60 * 60_000);
+
 /**
  * Agente de Proveedores (F6 del plan) — la factura del taller o la
  * refaccionaria que hoy se captura a mano en el ERP. Entra el XML (dato
@@ -127,6 +144,7 @@ export default async function PaginaAgenteProveedores({
   const rfcFlota = fiscal?.flota?.rfc || null;
   const dominioConfigurado = dominioBuzon() !== null;
   const puedeAdministrarBuzon = puedeAdministrar(rol);
+  const accesos = await accesosDelPortal(tenantId);
 
   async function subirFactura(
     _prev: { error?: string; aviso?: string } | null,
@@ -223,7 +241,9 @@ export default async function PaginaAgenteProveedores({
     const decision = fd.get('decision');
     if (!facturaId || (decision !== 'aprobada' && decision !== 'rechazada')) return { error: tx('rest.decision_incompleta') };
 
-    const r = await decidirFacturaProveedor(tenantId, facturaId, decision, permiso.quien, { confirmarAdvertencias: fd.get('confirmar') === '1' });
+    const r = await decidirFacturaProveedor(tenantId, facturaId, decision, permiso.quien, {
+      confirmarAdvertencias: fd.get('confirmar') === '1', motivoProveedor: typeof fd.get('motivo') === 'string' ? (fd.get('motivo') as string) : undefined,
+    });
     if (r.error) return { error: r.error, ...(r.requiereConfirmacion ? { confirmar: true } : {}) };
     logger.info('proveedores.decidida', { tenantId, facturaId, decision });
     redirect(`/dashboard/agentes/proveedores${sufijo}`);
@@ -373,8 +393,56 @@ export default async function PaginaAgenteProveedores({
     redirect(url);
   }
 
+  /** Invitar manda un correo a un tercero y abre un acceso: CONTROL, solo el dueño. */
+  async function invitarAlPortal(_prev: Estado, fd: FormData): Promise<Estado> {
+    'use server';
+    const { t: tx } = await getT('agentes');
+    const permiso = await exigirControlBuzon(sp, tenantId);
+    if ('error' in permiso) return { error: permiso.error };
+    if (!(await cabeInvitacion(tenantId))) return { error: tx('ppv.err.limite') };
+    try {
+      const rfc = (await leerONull('dashboard.proveedores.sin_fiscal', getFiscalDeFlota(tenantId)))?.flota?.rfc || null;
+      const r = await invitarProveedor(tenantId, permiso.userId, {
+        rfc: fd.get('rfc'), correo: fd.get('correo'), nombre: fd.get('nombre'), idioma: fd.get('idioma'),
+      }, rfc);
+      if (!r.ok) return { error: tx(`ppv.err.${r.motivo}`) };
+      return { aviso: r.enviado ? tx('ppv.ok.enviada', { correo: String(fd.get('correo')).trim() }) : tx('ppv.err.no_salio') };
+    } catch (e) { return { error: mensajeParaPantalla(e, tx('ppv.hacer.invitar'), await idiomaActual()) }; }
+  }
+
+  async function reenviarAlPortal(_prev: Estado, fd: FormData): Promise<Estado> {
+    'use server';
+    const { t: tx } = await getT('agentes');
+    const permiso = await exigirControlBuzon(sp, tenantId);
+    if ('error' in permiso) return { error: permiso.error };
+    const id = idDelForm(fd, 'id');
+    if (!id) return { error: tx('ppv.err.no_existe') };
+    if (!(await cabeInvitacion(tenantId))) return { error: tx('ppv.err.limite') };
+    try {
+      const r = await reenviarInvitacion(tenantId, permiso.userId, id);
+      if (!r) return { error: tx('ppv.err.no_existe') };
+      return { aviso: r.enviado ? tx('ppv.ok.reenviada') : tx('ppv.err.no_salio') };
+    } catch (e) { return { error: mensajeParaPantalla(e, tx('ppv.hacer.reenviar'), await idiomaActual()) }; }
+  }
+
+  async function revocarDelPortal(_prev: Estado, fd: FormData): Promise<Estado> {
+    'use server';
+    const { t: tx } = await getT('agentes');
+    const permiso = await exigirControlBuzon(sp, tenantId);
+    if ('error' in permiso) return { error: permiso.error };
+    const id = idDelForm(fd, 'id');
+    if (!id) return { error: tx('ppv.err.no_existe') };
+    try {
+      return (await revocarProveedor(tenantId, permiso.userId, id)) ? { aviso: tx('ppv.ok.revocado') } : { error: tx('ppv.err.no_existe') };
+    } catch (e) { return { error: mensajeParaPantalla(e, tx('ppv.hacer.revocar'), await idiomaActual()) }; }
+  }
+
   return (
     <VistaAgenteProveedores
+      conMotivo={Array.isArray(accesos)}
+      portal={puedeAdministrarBuzon
+        ? <SeccionPortal tr={tr} accesos={accesos} ahora={new Date()} acciones={{ invitar: invitarAlPortal, reenviar: reenviarAlPortal, revocar: revocarDelPortal }} />
+        : undefined}
       pestanas={<PestanasAgente ficha="comprobantes" activa="proveedores" sp={sp} rol={rol} tenantId={tenantId} />}
       tr={tr}
       facturas={facturas}

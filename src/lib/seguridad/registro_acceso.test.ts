@@ -19,7 +19,7 @@ beforeEach(() => {
 
 describe('esExporteDeDinero', () => {
   it('reconoce los exportes de dinero y no los demás', () => {
-    for (const p of ['/api/export/liquidaciones', '/api/export/poliza', '/api/export/facturas-proveedor', '/api/export/liquidaciones-externas',
+    for (const p of ['/api/export/liquidaciones', '/api/export/poliza', '/api/export/facturas-proveedor', '/api/export/liquidaciones-externas', '/api/export/decisiones-diferencias',
       '/api/export/bitacora-conciliada', '/api/export/peajes-reclamacion', '/api/export/liquidaciones/'])
       expect(mod.esExporteDeDinero(p), p).toBe(true);
     for (const p of ['/api/export/jornada', '/api/export/vigia-faqs', '/api/v1/viajes', '/api/export/liquidacionesX/x']) expect(mod.esExporteDeDinero(p), p).toBe(false);

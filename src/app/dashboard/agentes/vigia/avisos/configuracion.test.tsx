@@ -68,6 +68,9 @@ vi.mock('@/lib/supabase/admin', () => ({
   }),
 }));
 
+const alias = vi.hoisted(() => ({ leerAlias: vi.fn(), ligarAlias: vi.fn(), quitarAlias: vi.fn() }));
+vi.mock('@/lib/likida/vigia/aviso/alias', async () => ({ ...(await vi.importActual<typeof import('@/lib/likida/vigia/aviso/alias')>('@/lib/likida/vigia/aviso/alias')), ...alias }));
+
 const { reiniciarCachePerfil } = await import('@/lib/auth/perfil_tenant');
 const Pagina = (await import('./page')).default;
 const { VistaConfiguracionAviso, TEXTO_COLORES } = await import('./configuracion');
@@ -94,23 +97,28 @@ const guardar = async (campos: Array<[string, string]>): Promise<Resultado> => {
 function forma(cambios: Record<string, string | string[] | null> = {}): Array<[string, string]> {
   const base: Record<string, string | string[]> = {
     habilitado: '1', modo: 'confirmar', canal: 'ejecutivo_copia', ccp: ['listo', 'despachado'], seccion: ['IMPORTACION', 'EXPORTACION'],
-    horas_antes: '', ventana_desde: '', ventana_hasta: '', debounce_min: '10', max_reenvios: '3',
+    horas_antes: '', ventana_desde: '', ventana_hasta: '', debounce_min: '10', max_reenvios: '3', tms_no_emite: '1',
   };
   const out: Record<string, string | string[]> = { ...base };
   for (const [k, v] of Object.entries(cambios)) { if (v === null) delete out[k]; else out[k] = v; }
   return Object.entries(out).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x): [string, string] => [k, x]) : [[k, v] as [string, string]]));
 }
 const sesionComo = (rol: string) => { sesion = { ...sesion, rol }; };
+const llave = (o: Record<string, unknown> = {}) => ({ tenant_id: 't-sesion', armar_desde: '2026-10-01T00:00:00Z', armar_por: 'u-duena', enviar_desde: null, enviar_por: null, ...o });
+const filaLlave = () => tablas.datos.vigia_aviso_automatico?.find((r) => r.tenant_id === 't-sesion');
 const filaConfig = (t = 't-sesion') => tablas.datos.vigia_aviso_config?.find((r) => r.tenant_id === t);
 
 beforeEach(() => {
   sesion = { tenantId: 't-sesion', rol: 'encargado', userId: 'u-sesion' };
   vi.clearAllMocks();
-  tablas.datos = { vigia_aviso_config: [], vigia_politica_datos: [] };
+  tablas.datos = { vigia_aviso_config: [], vigia_politica_datos: [], vigia_aviso_automatico: [] };
   tablas.fallan.clear();
   tablas.codigoError = 'XX000';
   tablas.escrituras = [];
+  alias.leerAlias.mockResolvedValue({ sinLigar: [{ texto: 'CLIENTE DOS', servicios: 3 }], ligados: [{ id: LIGA, texto: 'CLIENTE UNO', cliente: 'Uno' }], clientes: [{ id: CLIENTE, nombre: 'Dos' }] });
 });
+const LIGA = '55555555-5555-4555-8555-555555555555';
+const CLIENTE = '66666666-6666-4666-8666-666666666666';
 
 describe('la pantalla renderizada', () => {
   const html = (p: Partial<Props> = {}) => renderToStaticMarkup(<VistaConfiguracionAviso {...({} as Props)} {...p} pestanas={undefined} />);
@@ -122,9 +130,9 @@ describe('la pantalla renderizada', () => {
     const p = await base();
     expect(p.config).toMatchObject({ habilitado: false, modo: 'confirmar', canalDefault: 'ejecutivo_copia', operador: { licencia: false, vigencia: false, telefono: false } });
     const h = html(p);
-    expect(h).toContain('Aviso de viaje encendido');
+    expect(h).toContain('Armar los avisos de viaje y dejarlos en la bandeja');
     expect(entradas(h, 'habilitado')[0]).not.toContain('checked');
-    expect(h).toContain('Confirmar cada aviso (recomendado)');
+    expect(h).toContain('Revisar cada aviso antes de enviarlo (recomendado)');
   });
   it('el mapa de colores está deshabilitado y dice «Esperando el archivo con colores»', async () => {
     const h = html(await base());
@@ -178,9 +186,6 @@ describe('la pantalla renderizada', () => {
     expect(h).toContain('licencia');
     expect(h).toContain('dueña de la flota');
   });
-  it('los alias sin ligar tienen su lugar con una explicación honesta', async () => {
-    expect(html(await base())).toContain('data-testid="alias"');
-  });
   it('error de lectura, migración pendiente y horario ilegible se dicen en llano', async () => {
     const p = await base();
     expect(html({ ...p, config: null, errorLectura: 'No pude leer la configuración. Intenta de nuevo en un momento.' })).toContain('No pude leer la configuración');
@@ -191,6 +196,7 @@ describe('la pantalla renderizada', () => {
 
 describe('la página', () => {
   it('lee la configuración DE LA FLOTA de la sesión y no la de otra', async () => {
+    tablas.datos.vigia_aviso_automatico = [llave({ enviar_desde: '2026-10-01T00:00:00Z', enviar_por: 'u-duena' })];
     tablas.datos.vigia_aviso_config = [
       { tenant_id: 't-sesion', habilitado: true, modo: 'autonomo', canal_default: 'cliente_1a1', ccp_listos: ['listo'], exigir_transito: true, secciones: ['EXPORTACION'], horas_antes_cita: 6, ventana_envio: { desde: '08:00', hasta: '20:00' }, max_reenvios: 4, debounce_min: 15 },
       { tenant_id: 't-otra', habilitado: false, modo: 'confirmar', canal_default: 'ejecutivo_copia', ccp_listos: [], exigir_transito: false, secciones: [], horas_antes_cita: null, ventana_envio: {}, max_reenvios: 9, debounce_min: 99 },
@@ -372,6 +378,7 @@ describe('A37-S15-05: encender, modo y canal son de la dueña', () => {
     expect(anotarBitacora).not.toHaveBeenCalled();
   });
   it('el encargado sí ajusta lo demás cuando ya está encendido (los tres valores viajan iguales a lo guardado)', async () => {
+    tablas.datos.vigia_aviso_automatico = [llave()];
     tablas.datos.vigia_aviso_config = [{ tenant_id: 't-sesion', habilitado: true, modo: 'confirmar', canal_default: 'cliente_1a1', ccp_listos: ['listo', 'despachado'], secciones: ['IMPORTACION', 'EXPORTACION'], max_reenvios: 3, debounce_min: 10, ventana_envio: {} }];
     const r = await guardar(forma({ canal: 'cliente_1a1', max_reenvios: '5' }));
     expect(r).toMatchObject({ ok: true });
@@ -398,6 +405,106 @@ describe('A37-S15-05: encender, modo y canal son de la dueña', () => {
     expect(h).toMatch(/<input[^>]*type="hidden"[^>]*name="habilitado"[^>]*value="1"/);
     expect(h).toMatch(/<input[^>]*type="hidden"[^>]*name="canal"[^>]*value="cliente_1a1"/);
     expect(h).toMatch(/<input[^>]*type="hidden"[^>]*name="modo"[^>]*value="confirmar"/);
+  });
+});
+
+describe('clientes del programa (alias)', () => {
+  const mandar = async (campos: Record<string, string>) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(campos)) fd.append(k, v);
+    return (await props()).alias!.accion(null, fd);
+  };
+  it('muestra lo que falta por ligar y lo ligado; un fallo de lectura no se pinta como «no hay»', async () => {
+    const h = renderToStaticMarkup(<VistaConfiguracionAviso {...await props()} pestanas={undefined} />);
+    expect(h).toContain('CLIENTE DOS (3)');
+    expect(h).toContain('CLIENTE UNO: Uno');
+    alias.leerAlias.mockRejectedValue(new Error('timeout'));
+    const roto = renderToStaticMarkup(<VistaConfiguracionAviso {...await props()} pestanas={undefined} />);
+    expect(roto).toContain('No pude leer los nombres del programa');
+    expect(roto).not.toContain('No hay nombres sin ligar');
+  });
+  it('liga con la flota y la persona de la SESIÓN, y la bitácora no lleva el nombre', async () => {
+    alias.ligarAlias.mockResolvedValue('ligado');
+    expect(await mandar({ que: 'ligar', texto: 'CLIENTE DOS', cliente: CLIENTE, tenant_id: 't-otra' })).toMatchObject({ ok: true });
+    expect(alias.ligarAlias).toHaveBeenCalledWith('t-sesion', 'u-sesion', 'CLIENTE DOS', CLIENTE);
+    expect(anotarBitacora).toHaveBeenCalledWith(expect.objectContaining({ accion: 'vigia_cliente_alias.ligar', entidadId: CLIENTE }), expect.anything());
+    expect(JSON.stringify(anotarBitacora.mock.calls)).not.toContain('CLIENTE DOS');
+  });
+  it('cliente ajeno, nombre ya ligado, id inválido y rol que solo mira: se rechazan sin bitácora', async () => {
+    for (const r of ['cliente_ajeno', 'ya_ligado']) { alias.ligarAlias.mockResolvedValue(r); expect(await mandar({ que: 'ligar', texto: 'X', cliente: CLIENTE })).toMatchObject({ ok: false }); }
+    expect(await mandar({ que: 'quitar', id: 'no-uuid' })).toMatchObject({ ok: false });
+    sesionComo('contador_ve');
+    alias.quitarAlias.mockResolvedValue(true);
+    expect(await mandar({ que: 'quitar', id: LIGA })).toMatchObject({ ok: false });
+    expect(alias.quitarAlias).not.toHaveBeenCalled();
+    expect(anotarBitacora).not.toHaveBeenCalled();
+  });
+  it('quitar una liga', async () => {
+    alias.quitarAlias.mockResolvedValue(true);
+    expect(await mandar({ que: 'quitar', id: LIGA })).toMatchObject({ ok: true });
+    expect(alias.quitarAlias).toHaveBeenCalledWith('t-sesion', LIGA);
+  });
+});
+
+describe('las dos llaves (mig. 1047)', () => {
+  const VIEJA = { tenant_id: 't-sesion', habilitado: true, modo: 'autonomo', canal_default: 'cliente_1a1', ccp_listos: ['listo', 'despachado'], secciones: ['IMPORTACION', 'EXPORTACION'], max_reenvios: 3, debounce_min: 10, ventana_envio: {} };
+  beforeEach(() => { sesionComo('flota_admin'); reiniciarCachePerfil(); });
+
+  it('el «encendido» y el «autónomo» de antes se ven APAGADOS y se pide confirmarlos', async () => {
+    tablas.datos.vigia_aviso_config = [{ ...VIEJA }];
+    const p = await props();
+    expect(p.config).toMatchObject({ habilitado: false, modo: 'confirmar' });
+    expect(p.sinLlave).toBe(true);
+    expect(renderToStaticMarkup(<VistaConfiguracionAviso {...p} pestanas={undefined} />)).toContain('data-testid="sin-llave"');
+  });
+  it('encender el armado enciende SOLO la llave 1, con quién y cuándo', async () => {
+    tablas.datos.vigia_aviso_config = [{ ...VIEJA }];
+    expect(await guardar(forma({ canal: 'cliente_1a1' }))).toMatchObject({ ok: true });
+    expect(filaLlave()).toMatchObject({ armar_por: 'u-sesion', enviar_desde: null, enviar_por: null });
+    expect(filaLlave()?.armar_desde).toEqual(expect.any(String));
+    expect(filaConfig()).toMatchObject({ habilitado: true, modo: 'confirmar' });
+  });
+  it('guardar otra cosa no mueve la hora de la llave', async () => {
+    tablas.datos.vigia_aviso_config = [{ ...VIEJA, modo: 'confirmar' }];
+    tablas.datos.vigia_aviso_automatico = [llave()];
+    await guardar(forma({ canal: 'cliente_1a1', max_reenvios: '7' }));
+    expect(filaLlave()).toMatchObject({ armar_desde: '2026-10-01T00:00:00Z', armar_por: 'u-duena' });
+  });
+  it('enviar sin revisión exige el armado; apagar el armado apaga las dos, y la llave se apaga ANTES que la configuración', async () => {
+    expect(await guardar(forma({ habilitado: null, modo: 'autonomo' }))).toMatchObject({ ok: false, error: expect.stringContaining('primero enciende') });
+    expect(tablas.escrituras).toEqual([]);
+    await guardar(forma({ modo: 'autonomo' }));
+    expect(filaLlave()?.enviar_desde).toEqual(expect.any(String));
+    expect(tablas.escrituras.map((e) => e.tabla)).toEqual(['vigia_aviso_config', 'vigia_aviso_automatico']);
+    tablas.escrituras = [];
+    expect(await guardar(forma({ habilitado: null, modo: 'autonomo' }))).toMatchObject({ ok: true });
+    expect(filaLlave()).toMatchObject({ armar_desde: null, enviar_desde: null });
+    expect(tablas.escrituras.map((e) => e.tabla)).toEqual(['vigia_aviso_automatico', 'vigia_aviso_config']);
+  });
+  it('enviar sin revisión exige declarar que el sistema de transporte no manda ya esos datos; queda en la bitácora', async () => {
+    expect(await guardar(forma({ modo: 'autonomo', tms_no_emite: null }))).toMatchObject({ ok: false, error: expect.stringContaining('sistema de transporte') });
+    expect(tablas.escrituras).toEqual([]);
+    await guardar(forma({ modo: 'autonomo' }));
+    expect((anotarBitacora.mock.calls[0] as unknown as [{ detalle: Record<string, unknown> }])[0].detalle.declaro_tms_no_emite).toBe(true);
+  });
+  it('sin la 1047 no se puede encender y no se escribe nada', async () => {
+    tablas.fallan.add('vigia_aviso_automatico:select'); tablas.codigoError = '42P01';
+    expect(await guardar(forma())).toMatchObject({ ok: false, error: expect.stringContaining('todavía no está lista') });
+    expect(tablas.escrituras).toEqual([]);
+  });
+  it('si la llave no se pudo guardar, la bitácora no dice que se encendió', async () => {
+    tablas.fallan.add('vigia_aviso_automatico:upsert');
+    expect(await guardar(forma({ max_reenvios: '5' }))).toMatchObject({ ok: false });
+    const [e] = anotarBitacora.mock.calls[0] as unknown as [{ detalle: { cambios: Array<{ campo: string }> } }];
+    expect(e.detalle.cambios.map((c) => c.campo)).toEqual(['max_reenvios']);
+    expect((await props()).config).toMatchObject({ habilitado: false });
+  });
+  it('la dueña que guarda sin marcar la casilla limpia el «encendido» viejo', async () => {
+    tablas.datos.vigia_aviso_config = [{ ...VIEJA }];
+    await guardar(forma({ habilitado: null, canal: 'cliente_1a1' }));
+    expect(filaConfig()).toMatchObject({ habilitado: false, modo: 'confirmar' });
+    expect((await props()).sinLlave).toBe(false);
+    expect(filaLlave()).toBeUndefined();
   });
 });
 

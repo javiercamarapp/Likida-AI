@@ -52,6 +52,8 @@ export interface Habilitacion {
   /** Campos sensibles que se habilitan (los no sensibles ya están visibles; los desconocidos se ignoran). */
   campos: readonly string[];
   constancia: ConstanciaHabilitacion | null;
+  /** Campos de los visibles por omisión que la flota decidió NO dar. Ocultar no necesita constancia. */
+  ocultos?: readonly string[];
 }
 
 export interface PoliticaPrivacidad {
@@ -86,11 +88,42 @@ export function camposVisibles(
     !!clienteId && !!propias && Object.prototype.hasOwnProperty.call(propias, clienteId) && propias[clienteId] != null;
   const aplicable = tieneEntradaPropia ? propias![clienteId as string] : politica.general;
 
+  for (const campo of aplicable?.ocultos ?? []) visibles.delete(campo as CampoAviso);
   if (!aplicable || !constanciaValida(aplicable.constancia) || !Array.isArray(aplicable.campos)) return visibles;
   for (const campo of aplicable.campos) {
     if (esCampoSensible(campo)) visibles.add(campo);
   }
   return visibles;
+}
+
+/** Una fila de `vigia_politica_datos` (0796). `clienteId` null = regla general de la flota. */
+export interface ReglaPolitica { clienteId: string | null; campo: string; visible: boolean; por: string | null; cuando: string | null }
+
+/** Los nombres de campo de la tabla que no coinciden con los del aviso. */
+const CAMPO_DE_TABLA: Readonly<Record<string, string>> = { operador: 'operador_nombre', telefono: 'telefono_operador' };
+
+/**
+ * Las reglas guardadas → política. Campo por campo, la regla del cliente manda sobre la general (como `vigia_dato_visible`, 0796).
+ * Solo la dueña puede escribir estas reglas (lo verifica la pantalla en el servidor), así que la constancia es quién y cuándo de la
+ * fila; un campo sensible cuya fila no diga quién NO se habilita.
+ */
+export function politicaDeReglas(reglas: readonly ReglaPolitica[]): PoliticaPrivacidad {
+  const armar = (rs: ReadonlyMap<string, ReglaPolitica>): Habilitacion => {
+    const todas = [...rs.values()];
+    const dan = todas.filter((r) => r.visible && !!r.por && !!r.cuando);
+    return {
+      campos: dan.map((r) => CAMPO_DE_TABLA[r.campo] ?? r.campo),
+      constancia: dan.length > 0 ? { por: dan[0].por as string, rol: 'flota_admin', cuando: dan[0].cuando as string } : null,
+      ocultos: todas.filter((r) => !r.visible).map((r) => CAMPO_DE_TABLA[r.campo] ?? r.campo),
+    };
+  };
+  const general = new Map(reglas.filter((r) => r.clienteId === null).map((r) => [r.campo, r]));
+  const porCliente: Record<string, Habilitacion> = {};
+  for (const id of new Set(reglas.map((r) => r.clienteId))) {
+    if (id === null) continue;
+    porCliente[id] = armar(new Map([...general, ...reglas.filter((r) => r.clienteId === id).map((r) => [r.campo, r] as const)]));
+  }
+  return { general: armar(general), porCliente };
 }
 
 /** Copia del operador sin lo que el cliente no puede ver (los campos ocultos quedan en `null`). */

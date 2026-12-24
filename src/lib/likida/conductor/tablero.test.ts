@@ -346,6 +346,24 @@ describe('indicadoresVista', () => {
   });
 });
 
+describe('excepción «gastos solicitados» (1043)', () => {
+  const de = (gastosPendientes: Array<{ viajeId: string; desde: string; avisoOk: boolean | null }>) =>
+    armarTablero(datos([viaje('1')], hitos('1', {}), { gastosPendientes }), cfg(), AHORA).excepciones.filter((e) => e.tipo === 'gastos_solicitados');
+
+  it('un renglón por viaje que pidió gastos; dice si no se pudo avisar a la oficina', () => {
+    const [e] = de([{ viajeId: viaje('1').id, desde: '2026-10-02T10:00:00.000Z', avisoOk: true }]);
+    expect(e).toMatchObject({ gravedad: 2, desde: '2026-10-02T10:00:00.000Z', hitoId: null });
+    expect(e.texto).toMatch(/pidió gastos de viaje o ETC/);
+    expect(e.texto).not.toMatch(/No se pudo avisar/);
+    expect(de([{ viajeId: viaje('1').id, desde: '2026-10-02T10:00:00.000Z', avisoOk: false }])[0].texto).toMatch(/No se pudo avisar/);
+  });
+
+  it('nada pendiente, o un viaje que no está en la lista: ningún renglón', () => {
+    expect(de([])).toEqual([]);
+    expect(de([{ viajeId: 'otro', desde: '2026-10-02T10:00:00.000Z', avisoOk: null }])).toEqual([]);
+  });
+});
+
 describe('excepción «sin a quién escalar» (T-A5-23)', () => {
   const hs = hitos('1', {});
   const faltan = nivelesSinDestino([], null, 'tm1', 'Tlaquepaque');

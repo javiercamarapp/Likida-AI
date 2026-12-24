@@ -3,7 +3,7 @@
 // salida. Regenerar: `npx tsx scripts/generar-doc-plantillas.ts`.
 import { CATALOGO_PLANTILLAS, type PlantillaCatalogo, type BotonCatalogo } from './plantillas_catalogo';
 import {
-  perfilDePlantilla, PLANTILLAS_CICLO, ESTADO_PROVEEDOR_CICLO, plantillasDelCicloPorPerfil, type EstadoProveedor,
+  perfilDePlantilla, PLANTILLAS_CICLO, estadoEnProveedor, plantillasDelCicloPorPerfil, type EstadoProveedor,
 } from '@/lib/likida/conductor/plantillas_requeridas';
 
 const AGENTES: Record<PlantillaCatalogo['agente'], string> = {
@@ -55,16 +55,16 @@ function bloque(p: PlantillaCatalogo): string {
   return l.join('\n');
 }
 
-/** La lista corta para quien somete: una fila por plantilla pendiente, sin el cuerpo (que vive en el bloque de abajo). */
-function tablaPorSometer(nuevas: readonly PlantillaCatalogo[]): string[] {
+/** Una fila por plantilla del catálogo con su estado ante Meta, sin el cuerpo (que vive en el bloque de abajo). */
+function tablaEstado(plantillas: readonly PlantillaCatalogo[]): string[] {
   const l: string[] = [];
-  l.push('| # | Plantilla | Agente | Perfil (esenciales / completo) | Llamador en código | Variables | Botones | Texto |');
-  l.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
-  nuevas.forEach((p, i) => {
+  l.push('| # | Plantilla | Agente | Perfil (esenciales / completo) | Llamador en código | Variables | Botones | Texto | Estado en Meta |');
+  l.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  plantillas.forEach((p, i) => {
     const botones = p.botones.length === 0 ? '—' : p.botones.map((b) => `«${b.texto}»`).join(', ');
     const llamador = p.llamador === null ? 'sin llamador todavía' : p.llamador.split(', ').map((x) => `\`${x}\``).join(', ');
     const texto = p.textoVerificado ? 'autoritativo' : 'reconstruido: cotejar';
-    l.push(`| ${i + 1} | \`${p.nombre}\` | ${AGENTES[p.agente]} | ${perfilDePlantilla(p.nombre)} | ${llamador} | ${p.variables.length} | ${botones} | ${texto} |`);
+    l.push(`| ${i + 1} | \`${p.nombre}\` | ${AGENTES[p.agente]} | ${perfilDePlantilla(p.nombre)} | ${llamador} | ${p.variables.length} | ${botones} | ${texto} | ${ESTADO_TEXTO[estadoEnProveedor(p.nombre)]} |`);
   });
   return l;
 }
@@ -80,7 +80,7 @@ function seccionCiclo(catalogo: readonly PlantillaCatalogo[]): string[] {
   const cinco = new Set(plantillasDelCicloPorPerfil('cinco_agentes'));
   l.push('## Las 12 plantillas del ciclo del conductor (N01–N12)');
   l.push('');
-  l.push('Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es opcional. La columna «Estado en el proveedor» es lo asentado a mano en `ESTADO_PROVEEDOR_CICLO` (`src/lib/likida/conductor/plantillas_requeridas.ts`): no se consulta a Meta al generar este documento; `scripts/verificar-plantillas-meta.ts --consultar` lo contrasta.');
+  l.push('Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es opcional. La columna «Estado en el proveedor» es lo asentado a mano en `ESTADO_PROVEEDOR` (`src/lib/likida/conductor/plantillas_requeridas.ts`): no se consulta a Meta al generar este documento; `scripts/verificar-plantillas-meta.ts --consultar` lo contrasta.');
   l.push('');
   l.push('- **Antes de crear nada en Meta:** comparar con la lista existente (`whatsapp_biz_list_templates`) para no duplicar; el script solo somete las que Meta no tiene.');
   l.push('- **Versionado:** una aprobada no se edita. Si Meta rechaza una o su texto debe cambiar, se corrige el catálogo con nombre nuevo, sufijo `_v2` (`siguienteVersion`), y se marca aquí el estado de la nueva.');
@@ -91,15 +91,15 @@ function seccionCiclo(catalogo: readonly PlantillaCatalogo[]): string[] {
   for (const c of PLANTILLAS_CICLO) {
     const p = catalogo.find((x) => x.nombre === c.nombre);
     const llamador = p === undefined ? 'fuera del catálogo' : p.llamador === null ? 'sin llamador todavía' : `\`${p.llamador}\``;
-    l.push(`| ${c.codigo} | \`${c.nombre}\` | ${c.prioridad} | ${piloto.has(c.nombre) ? 'sí' : 'no'} | ${cinco.has(c.nombre) ? 'sí' : 'no'} | ${ESTADO_TEXTO[ESTADO_PROVEEDOR_CICLO[c.nombre]]} | ${llamador} |`);
+    l.push(`| ${c.codigo} | \`${c.nombre}\` | ${c.prioridad} | ${piloto.has(c.nombre) ? 'sí' : 'no'} | ${cinco.has(c.nombre) ? 'sí' : 'no'} | ${ESTADO_TEXTO[estadoEnProveedor(c.nombre)]} | ${llamador} |`);
   }
   l.push('');
   return l;
 }
 
 export function renderizarDocPlantillas(catalogo: readonly PlantillaCatalogo[] = CATALOGO_PLANTILLAS): string {
-  const enUso = catalogo.filter((p) => p.estado === 'en_uso');
-  const nuevas = catalogo.filter((p) => p.estado === 'nueva_para_aprobacion');
+  const aprobadas = catalogo.filter((p) => estadoEnProveedor(p.nombre) === 'aprobada');
+  const porAprobar = catalogo.filter((p) => estadoEnProveedor(p.nombre) !== 'aprobada');
   const l: string[] = [];
   l.push('# Plantillas de WhatsApp (Meta) — catálogo versionado');
   l.push('');
@@ -127,20 +127,20 @@ export function renderizarDocPlantillas(catalogo: readonly PlantillaCatalogo[] =
   for (const p of catalogo.filter((x) => x.categoriaEnMeta)) l.push(`   - \`${p.nombre}\``);
   l.push('   Con ellas WhatsApp puede contestar 131049 (tope de mercadotecnia hacia esa persona: se espera 24 h) o 131050 (la persona no acepta mercadotecnia: no se reintenta).');
   l.push('');
-  l.push(`## Lista consolidada por someter a Meta (${nuevas.length})`);
+  l.push(`## Estado de cada plantilla (${aprobadas.length} aprobadas, ${porAprobar.length} por aprobar)`);
   l.push('');
-  l.push('Todas las que siguen en estado «nueva para aprobación»: el código ya las nombra (o las nombrará) y, mientras Meta no las apruebe, el envío fuera de la ventana de 24 h devuelve `132001`, queda dicho en `wa_envio_registro` y NO se reintenta en cada pasada. Las funciones que las usan nacen **apagadas por defecto** y se encienden por flota; no hace falta aprobar todas para el demo, solo las de lo que se vaya a enseñar en vivo.');
+  l.push('Lo asentado a mano en `ESTADO_PROVEEDOR` (`src/lib/likida/conductor/plantillas_requeridas.ts`); lo contrasta `scripts/verificar-plantillas-meta.ts --consultar`. Mientras Meta no apruebe una, el envío fuera de la ventana de 24 h devuelve `132001`, queda dicho en `wa_envio_registro` y NO se reintenta en cada pasada. Las funciones que las usan nacen **apagadas por defecto** y se encienden por flota.');
   l.push('');
-  l.push(...tablaPorSometer(nuevas));
+  l.push(...tablaEstado(catalogo));
   l.push('');
   l.push('El cuerpo exacto, las variables con su ejemplo y los botones de cada una están en el bloque de más abajo (los mismos que `scripts/verificar-plantillas-meta.ts --crear` manda a Meta).');
   l.push('');
   l.push(...seccionCiclo(catalogo));
-  l.push(`## Plantillas en uso (${enUso.length})`);
+  l.push(`## Plantillas aprobadas (${aprobadas.length})`);
   l.push('');
-  for (const p of enUso) l.push(bloque(p));
-  l.push(`## Plantillas nuevas, listas para enviar a aprobación (${nuevas.length})`);
+  for (const p of aprobadas) l.push(bloque(p));
+  l.push(`## Plantillas por aprobar (${porAprobar.length})`);
   l.push('');
-  for (const p of nuevas) l.push(bloque(p));
+  for (const p of porAprobar) l.push(bloque(p));
   return l.join('\n');
 }

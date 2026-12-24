@@ -193,10 +193,16 @@ describe('Confirmar y enviar', () => {
     expect(r?.ok).toBe(true);
     expect(bandeja.aprobar).toHaveBeenCalledWith('t-sesion', ID, 'pendiente_confirmacion', 'u-sesion', expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/));
     expect(entregarAviso).not.toHaveBeenCalled();
-    // CT-A345-03: el envío automático está por conectar, así que la confirmación NO promete que salga sola.
-    expect(r && r.ok && r.mensaje).toMatch(/por conectar.*no sale solo/);
-    expect(r && r.ok && r.mensaje).not.toMatch(/siguiente revisión automática/);
+    expect(r && r.ok && r.mensaje).toMatch(/siguiente revisión automática/);
     expect(revalidatePath).toHaveBeenCalledWith('/dashboard/agentes/vigia/avisos');
+  });
+  it('uno que se aprobó solo y no ha salido también se puede confirmar; uno que ya confirmó una persona, no', async () => {
+    const { accion } = await props();
+    bandeja.obtener.mockResolvedValue(aviso({ estado: 'aprobado', aprobadoPor: null }));
+    expect((await accion(null, forma({ id: ID, accion: 'confirmar' })))?.ok).toBe(true);
+    expect(bandeja.aprobar).toHaveBeenCalledWith('t-sesion', ID, 'aprobado', 'u-sesion', expect.any(String));
+    bandeja.obtener.mockResolvedValue(aviso({ estado: 'aprobado', aprobadoPor: 'u1' }));
+    expect((await accion(null, forma({ id: ID, accion: 'confirmar' })))?.ok).toBe(false);
   });
   it('solo aplica a un aviso de WhatsApp directo que espera confirmación', async () => {
     const { accion } = await props();

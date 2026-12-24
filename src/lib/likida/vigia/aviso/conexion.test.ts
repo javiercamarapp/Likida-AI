@@ -6,16 +6,12 @@ import { crearDepsVigia } from '../deps';
 
 // CT-A345-03: la bandera de las pantallas debe decir lo mismo que el cableado real.
 describe('el aviso automático de viaje: la bandera dice lo que el cableado hace', () => {
-  it('crearDepsVigia() sin puerto real deja avisos en null: la pasada de avisos no corre y la bandera es false', () => {
-    const sinPuerto = crearDepsVigia().avisos == null;
-    expect(AVISO_AUTOMATICO_CONECTADO).toBe(!sinPuerto);
+  it('la ruta real del cron pasa el puerto de avisos a crearDepsVigia, y la bandera lo dice', () => {
+    const ruta = readFileSync(join(process.cwd(), 'src/app/api/cron/vigia/route.ts'), 'utf8');
+    expect(AVISO_AUTOMATICO_CONECTADO).toBe(/crearDepsVigia\(\{\s*avisos:\s*crearPuertoAvisosCron\(/.test(ruta));
   });
 
-  it('la ruta real del cron llama crearDepsVigia() sin puerto de avisos (si se cablea ahí, esta prueba obliga a subir la bandera)', () => {
-    const ruta = readFileSync(join(process.cwd(), 'src/app/api/cron/vigia/route.ts'), 'utf8');
-    const llamadas = ruta.match(/crearDepsVigia\(([^)]*)\)/g) ?? [];
-    expect(llamadas.length).toBeGreaterThan(0);
-    const conPuerto = llamadas.some((l) => !/^crearDepsVigia\(\s*\)$/.test(l));
-    expect(AVISO_AUTOMATICO_CONECTADO).toBe(conPuerto);
+  it('fuera del cron nadie lo recibe: crearDepsVigia() a secas (webhook, panel) no corre la pasada de avisos', () => {
+    expect(crearDepsVigia().avisos).toBeNull();
   });
 });

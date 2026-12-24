@@ -314,3 +314,12 @@ describe('A37-S47-06: el candado «ya enviado» se fija tras el primer envío, n
     expect(p.cerrar).toHaveBeenCalled();
   });
 });
+
+describe('la liga del aviso', () => {
+  it('lleva a la jornada concreta en la ficha del operador, en el texto y en la plantilla', async () => {
+    const p = puertos([a('inicio_jornada', hace(10))]);
+    await correrAlertasTope(p, { ahora: AHORA });
+    const enviado = JSON.stringify(vi.mocked(p.enviarWa).mock.calls);
+    expect(enviado.split('https://app.test/dashboard/operadores/o1?abrir=j1#jornada').length - 1).toBe(2);
+  });
+});

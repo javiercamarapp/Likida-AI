@@ -77,7 +77,7 @@ export interface ReporteLlegadaVista {
 }
 
 export type TipoExcepcion =
-  | 'escalado_sin_atender' | 'sin_reporte' | 'atrasado' | 'sin_coincidencia' | 'llegada_sin_confirmar' | 'llegada_sin_sitio' | 'estadia_excedida' | 'horas_incoherentes' | 'sin_a_quien_escalar' | 'pendiente_cruce_largo' | 'salida_tms_discrepante' | 'patio_entrega_distinto' | 'local_abierto_sin_ccp' | 'sin_ruta_autorizada';
+  | 'escalado_sin_atender' | 'sin_reporte' | 'atrasado' | 'sin_coincidencia' | 'llegada_sin_confirmar' | 'llegada_sin_sitio' | 'estadia_excedida' | 'horas_incoherentes' | 'sin_a_quien_escalar' | 'pendiente_cruce_largo' | 'salida_tms_discrepante' | 'patio_entrega_distinto' | 'gastos_solicitados' | 'local_abierto_sin_ccp' | 'sin_ruta_autorizada';
 
 export interface Excepcion {
   tipo: TipoExcepcion;
@@ -497,6 +497,17 @@ export function armarTablero(datos: DatosTablero, config: ConfigConductor, ahora
     excepciones.push({
       viajeId: viaje.id, folio: viaje.folio, chofer: null, hitoId: f.hitoId, hitoTipo: 'llegada_descarga',
       tipo: 'patio_entrega_distinto', gravedad: 3, desde: f.desde, texto: f.texto,
+    });
+  }
+
+  // ── 1043: el chofer pidió gastos de viaje o ETC y nadie de la oficina lo ha atendido ──
+  for (const g of datos.gastosPendientes ?? []) {
+    const viaje = datos.viajes.find((v) => v.id === g.viajeId);
+    if (!viaje) continue;
+    excepciones.push({
+      viajeId: viaje.id, folio: viaje.folio, chofer: viaje.operadorNombre, hitoId: null, hitoTipo: null,
+      tipo: 'gastos_solicitados', gravedad: 2, desde: g.desde,
+      texto: `${nombreChofer(viaje)} pidió gastos de viaje o ETC. Genera el vale y márcalo atendido.${g.avisoOk === false ? ' No se pudo avisar por WhatsApp a la oficina.' : ''}`,
     });
   }
 

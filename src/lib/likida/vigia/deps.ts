@@ -23,7 +23,7 @@ export function crearDepsVigia(extra: { avisos?: PuertoAvisosCron | null } = {})
   return {
     decisionSombra: (tenantId: string) => sombraActiva(process.env.VIGIA_SOMBRA_DECISION, tenantId),
     repo: crearRepoVigia(),
-    // T-A4-21: sin puerto real de avisos todavía (accesos de la flota al resolver/entrega), la pasada de avisos no corre.
+    // Solo el cron trae el puerto (`crearPuertoAvisosCron`); sin él, la pasada de avisos no corre.
     avisos: extra.avisos ?? null,
     datosUnidad,
     enStandBy: (tenantId) => moduloEnStandBy(tenantId, 'vigia'),

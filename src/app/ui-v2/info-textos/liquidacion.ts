@@ -287,6 +287,12 @@ export const INFO_LIQUIDACION = {
     'Dirección única de tu flota. Generar o rotar la dirección lo hace solo el dueño de la flota; si no se pudo leer el buzón, la sección lo dice.',
     'Da la dirección a tus proveedores o reenvía ahí sus facturas.',
   ),
+  'proveedores.portal': V(
+    'Portal de proveedores', 'Proveedores que pueden consultar sus facturas y subir XML y PDF sin tener cuenta en tu flota.',
+    'No calcula nada: muestra a quién invitaste, si aceptó, cuándo vence su invitación y cuándo entró por última vez. Cada proveedor entra con un código que le llega por correo y solo ve las facturas emitidas con su RFC: nunca las notas internas ni quién decidió.',
+    'Accesos vivos de tu flota, hasta 200. Solo el dueño invita, reenvía o revoca. El portal no dice si una factura se pagó, porque ese dato no se registra.',
+    'Invita a los proveedores que más te preguntan por sus facturas; revoca el acceso cuando dejes de trabajar con uno.',
+  ),
   'proveedores.bandeja': V(
     'La bandeja', 'Lista de facturas de proveedor con su estado, su validación ante el SAT y quién decidió.',
     'Muestra las 100 facturas más recientes y todas las pendientes, hasta 500, con las pendientes arriba. Cada fila indica la fecha y el origen, el RFC emisor, el concepto, el total, el estado y la consulta al SAT hecha al ingerir la factura. Lo leído por visión se marca para revisarse.',

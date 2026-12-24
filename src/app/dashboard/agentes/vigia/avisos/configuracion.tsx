@@ -4,17 +4,18 @@ import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Save } from 'lucide-react';
 import {
-  Aviso as AvisoV2, AvisoResultado, Boton, BotonEnlace, Campo, CampoSelect, CampoTexto, Casilla, Icono, PantallaAgente, Tarjeta,
+  Aviso as AvisoV2, AvisoResultado, Boton, BotonEnlace, Campo, CampoSelect, CampoTexto, Casilla, Icono, LineaEstado, PantallaAgente, Tarjeta,
 } from '@/app/dashboard/agentes/piezas';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { type TAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
+import { TarjetaAlias, type LecturaAlias } from './alias';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CONFIGURACIÓN DEL AVISO DE VIAJE (Agente 4, T-A4-23). Requisitos E4, E5 y E6.
 //
-//  · E5: por defecto NINGÚN aviso sale sin una persona; el modo autónomo es una decisión de la flota y aun así se gana por
-//    cliente (T-A4-20). Aquí solo se enciende/apaga y se elige el modo.
+//  · E5: dos llaves, apagadas al nacer (mig. 1047, `aviso/llaves.ts`): la casilla ARMA los avisos y los deja en la bandeja; el modo
+//    «sin revisión» los ENVÍA, y aun así se gana por cliente (T-A4-20). Lo que se pinta es lo efectivo, no lo que la 0797 decía.
 //  · E4: «listo» = caja + unidad + carta porte en el conjunto que la flota elija (lista editable). El mapa de colores NO se
 //    inventa: queda deshabilitado con «Esperando el archivo con colores» hasta que exista la leyenda real (B1).
 //  · E6: licencia, vigencia y teléfono del operador son datos personales de un tercero: apagados por defecto y solo la
@@ -60,9 +61,6 @@ export interface OpcionesConfigPantalla {
 /** Texto del mapa de colores mientras no exista la leyenda real (B1, E4). */
 export const textoColores = (tx: TAgentes = TR_ES.t) => (tx('rest.esperando_el_archivo_con_colores'));
 export const TEXTO_COLORES = textoColores();
-export const textoAlias = (tx: TAgentes = TR_ES.t) => (tx('rest.aqui_se_veran_los_nombres_del')
-  + tx('rest.la_tabla_de_equivalencias_aun_no'));
-export const TEXTO_ALIAS = textoAlias();
 export const textoPrivacidad = (tx: TAgentes = TR_ES.t) => (tx('rest.al_cliente_siempre_le_llegan_la')
   + tx('rest.la_licencia_su_vigencia_y_el')
   + tx('rest.los_habilita_aqui_y_el_cambio'));
@@ -98,7 +96,7 @@ function Casillas({ nombre, opciones, marcadas, deshabilitado }: { nombre: strin
 }
 
 export function VistaConfiguracionAviso({
-  pestanas, sufijo, config, opciones, puedeEditar, puedeEditarPrivacidad, puedeEditarEnvio, ventanaIlegible, errorLectura, sinMigrar, accion,
+  pestanas, sufijo, config, opciones, puedeEditar, puedeEditarPrivacidad, puedeEditarEnvio, ventanaIlegible, errorLectura, sinMigrar, accion, sinLlave = false, alias,
 }: {
   pestanas?: React.ReactNode;
   sufijo: string;
@@ -118,6 +116,10 @@ export function VistaConfiguracionAviso({
   errorLectura: string | null;
   sinMigrar: boolean;
   accion: AccionConfig;
+  /** La configuración vieja decía «encendido», pero nadie encendió la llave (mig. 1047): sigue apagado y se pide confirmarlo. */
+  sinLlave?: boolean;
+  /** Los nombres del programa y su cliente (tarjeta aparte, con su propio formulario). */
+  alias?: { lectura: LecturaAlias; accion: AccionConfig };
 }) {
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, despachar] = useActionState(accion, null);
@@ -150,6 +152,7 @@ export function VistaConfiguracionAviso({
                 <p className="ag-nota">{tx('rest.solo_la_duena_de_la_flota')}</p>
               </>
             ) : null}
+            {sinLlave ? <LineaEstado tono="warn" testId="sin-llave">{tx('vgllave.sin_confirmar')}</LineaEstado> : null}
             <p className="ag-nota">{tx('rest.apagado_no_se_arma_ni_se')}</p>
             <div className="ag-cuad">
               <CampoSelect id="cfg-modo" etiqueta={tx('rest.modo')} name={sdEnvio ? undefined : 'modo'} defaultValue={config.modo} disabled={sdEnvio}>
@@ -161,6 +164,8 @@ export function VistaConfiguracionAviso({
                 <option value="cliente_1a1">{tx('rest.whatsapp_directo_al_cliente')}</option>
               </CampoSelect>
             </div>
+            <p className="ag-nota">{tx('vgllave.sin_revision_nota')}</p>
+            {!sdEnvio && config.modo !== 'autonomo' ? <Casilla name="tms_no_emite" value="1" etiqueta={tx('vgllave.tms_no_emite')} /> : null}
             <div className="ag-cuad">
               <Campo id="cfg-desde" etiqueta={tx('rest.enviar_desde_hora')}><input name="ventana_desde" type="time" defaultValue={config.ventana?.desde ?? ''} disabled={sd} className="inp" /></Campo>
               <Campo id="cfg-hasta" etiqueta={tx('rest.enviar_hasta_hora')}><input name="ventana_hasta" type="time" defaultValue={config.ventana?.hasta ?? ''} disabled={sd} className="inp" /></Campo>
@@ -210,14 +215,11 @@ export function VistaConfiguracionAviso({
             ) : null}
           </Seccion>
 
-          <Seccion id="cfg-alias" titulo={tx('rest.clientes_sin_ligar')}>
-            <p className="ag-nota" data-testid="alias">{textoAlias(tx)}</p>
-          </Seccion>
-
           {puedeEditar ? <div><Guardar /></div> : null}
           {estado ? <AvisoResultado estado={estado} /> : null}
         </form>
       ) : null}
+      {config && alias ? <TarjetaAlias lectura={alias.lectura} puedeEditar={puedeEditar} accion={alias.accion} /> : null}
     </PantallaAgente>
   );
 }

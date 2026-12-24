@@ -1,0 +1,71 @@
+// Los umbrales de jornada de la flota: solo quien administra, vacío = null (nunca 0), y sin poder leerlos no se ofrece guardar encima.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+const m = vi.hoisted(() => ({
+  rol: 'flota_admin', perfil: null as string | null, correo: 'dueno@flota.test' as string | null, cae: false,
+  politica: null as unknown, guardar: vi.fn(), bitacora: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({ redirect: () => { throw new Error('REDIRECT'); }, useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('@/lib/auth/tenant-efectivo', () => ({ resolverTenantEfectivo: async () => ({ tenantId: 't1', rol: m.rol, userId: 'u1' }) }));
+vi.mock('@/lib/auth/perfil_tenant', () => ({ perfilDeTenant: async () => m.perfil }));
+vi.mock('@/lib/likida/jornada/firma', () => ({ correoDelUsuario: async () => m.correo }));
+vi.mock('@/lib/likida/bitacora_escritura', () => ({ anotarBitacora: (...a: unknown[]) => m.bitacora(...a) }));
+vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+vi.mock('@/lib/likida/jornada/repo', () => ({
+  leerPolitica: async () => { if (m.cae) throw new Error('caída'); return m.politica; },
+  guardarPolitica: (...a: unknown[]) => m.guardar(...a),
+}));
+
+const { SeccionUmbralesJornada } = await import('./jornada');
+type Guardar = Parameters<typeof import('./jornada-forma').FormaUmbralesJornada>[0]['guardar'];
+const seccion = async () => await SeccionUmbralesJornada({ sp: {}, tenantId: 't1' }) as ReactElement<{ children: ReactElement<{ guardar: Guardar }> }>;
+const guardar = async (c: Record<string, string>) => {
+  const f = new FormData(); for (const [k, v] of Object.entries(c)) f.set(k, v);
+  return (await seccion()).props.children.props.guardar(null, f);
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  Object.assign(m, { rol: 'flota_admin', perfil: null, correo: 'dueno@flota.test', cae: false, politica: null });
+  m.guardar.mockResolvedValue({ ok: true });
+});
+
+describe('umbrales de jornada de la flota', () => {
+  it('el dueño guarda; lo vacío viaja como null', async () => {
+    expect(await guardar({ horasMaxJornada: '10.5', minutosMinDescanso: '', horasMinEntreJornadas: '', fundamento: ' Cláusula 14 ' })).toMatchObject({ ok: true });
+    expect(m.guardar).toHaveBeenCalledWith({
+      tenantId: 't1', horasMaxJornada: 10.5, minutosMinDescanso: null, horasMinEntreJornadas: null, fundamento: 'Cláusula 14',
+      usuarioId: 'u1', usuarioEmail: 'dueno@flota.test',
+    });
+    expect(m.bitacora.mock.calls[0][0]).toMatchObject({ accion: 'jornada.politica_declarada', tenantId: 't1' });
+  });
+
+  it('encargado, contador, sin correo o con el perfil de cinco agentes: no escribe', async () => {
+    for (const rol of ['encargado', 'contador']) { m.rol = rol; expect(await guardar({ horasMaxJornada: '10' })).toMatchObject({ ok: false }); }
+    m.rol = 'flota_admin'; m.correo = null;
+    expect(await guardar({ horasMaxJornada: '10' })).toMatchObject({ ok: false });
+    m.correo = 'dueno@flota.test'; m.perfil = 'cinco_agentes';
+    expect(await guardar({ horasMaxJornada: '10' })).toMatchObject({ ok: false });
+    expect(m.guardar).not.toHaveBeenCalled();
+  });
+
+  it('rechaza lo que la base rebotaría (y lo que no es número) en vez de guardarlo como «no declarado»', async () => {
+    const malos: Array<Record<string, string>> = [{ horasMaxJornada: '0' }, { horasMaxJornada: '25' }, { horasMaxJornada: 'diez' }, { minutosMinDescanso: '30.5' }, { minutosMinDescanso: '1441' }, { horasMinEntreJornadas: '-1' }];
+    for (const c of malos) {
+      expect(await guardar(c), JSON.stringify(c)).toMatchObject({ ok: false });
+    }
+    expect(m.guardar).not.toHaveBeenCalled();
+  });
+
+  it('un fallo de la base se dice sin su texto crudo; una lectura caída no ofrece la forma', async () => {
+    m.guardar.mockResolvedValue({ ok: false, error: 'deadlock detected' });
+    expect(await guardar({ horasMaxJornada: '10' })).toMatchObject({ ok: false, error: expect.not.stringContaining('deadlock') });
+    m.cae = true;
+    const h = renderToStaticMarkup(await seccion());
+    expect(h).toContain('No se pudieron leer los umbrales');
+    expect(h).not.toContain('<form');
+  });
+});

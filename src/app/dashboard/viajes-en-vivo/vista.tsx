@@ -32,7 +32,7 @@ export const etiquetaExcepcion = (t: TResto = T_RESTO_ES): Record<TipoExcepcionV
   escalado_sin_atender: t('op.escalado_sin_atender'), sin_reporte: t('op.sin_reporte'), atrasado: t('op.atrasado'), sin_coincidencia: t('op.ubicacion_sin_coincidencia'),
   llegada_sin_confirmar: t('op.llegada_sin_confirmar'), llegada_sin_sitio: t('op.llegada_sin_sitio_para_conciliar'), estadia_excedida: t('op.estadia_excedida'), horas_incoherentes: t('op.horas_incoherentes'),
   sin_senal_de_vida: t('op.sin_senal_de_vida'), gps_obsoleto: t('op.gps_obsoleto'), sin_posicion: t('op.sin_posicion'), sin_unidad: t('op.sin_tractor_asignado'), sin_a_quien_escalar: t('op.sin_a_quien_escalar'), patio_entrega_distinto: t('op.patio_de_entrega_distinto'),
-  pendiente_cruce_largo: t('op.pendiente_de_cruce_por_mucho_tiempo'), salida_tms_discrepante: t('op.salida_del_tms_sin_confirmar'), local_abierto_sin_ccp: 'Sin Carta Porte (viaje local abierto)', sin_ruta_autorizada: t('op.sin_ruta_autorizada'),
+  pendiente_cruce_largo: t('op.pendiente_de_cruce_por_mucho_tiempo'), salida_tms_discrepante: t('op.salida_del_tms_sin_confirmar'), local_abierto_sin_ccp: 'Sin Carta Porte (viaje local abierto)', sin_ruta_autorizada: t('op.sin_ruta_autorizada'), gastos_solicitados: t('op.gastos_solicitados'),
 });
 export const ETIQUETA_EXCEPCION = etiquetaExcepcion();
 const gravedadTr = (t: TResto = T_RESTO_ES): Record<1 | 2 | 3, { texto: string; tono: TonoEstado }> => ({
