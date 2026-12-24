@@ -85,9 +85,9 @@ const ACTIVAS_EN_META: readonly string[] = [
  */
 export const ESTADO_PROVEEDOR: Readonly<Record<string, EstadoProveedor>> = {
   ...Object.fromEntries(ACTIVAS_EN_META.map((n) => [n, 'aprobada' as const])),
-  // Posteriores al 24-dic-2026: todavía no se envían a Meta.
-  conductor_rampa_descarga_v1: 'no_enviada',
-  conductor_como_descarga_v1: 'no_enviada',
+  // Enviadas a revisión de Meta el 24-dic-2026. Al aprobarse, pasan a `aprobada` y se regenera el documento.
+  conductor_rampa_descarga_v1: 'pendiente',
+  conductor_como_descarga_v1: 'pendiente',
 };
 
 /** El estado asentado de una plantilla. Una que nadie ha asentado se lee como no enviada (falla cerrado). */
