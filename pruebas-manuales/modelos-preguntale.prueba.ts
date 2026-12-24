@@ -84,7 +84,7 @@ it('compite', async () => {
   const tareas = Array.from({ length: Number(process.env.REP ?? 2) }, () => CASOS).flat();
   const salida: any[] = [];
   let k = 0;
-  await Promise.all(Array.from({ length: 8 }, async () => {
+  await Promise.all(Array.from({ length: Number(process.env.PAR ?? 8) }, async () => {
     while (k < tareas.length) {
       const c = tareas[k++]; const t0 = Date.now();
       try {

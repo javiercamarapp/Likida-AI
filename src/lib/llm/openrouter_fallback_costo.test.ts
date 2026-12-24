@@ -23,8 +23,8 @@ const { modelFor } = await import('./models');
 
 // Se leen del registro real: fijar los slugs a mano haría que este test dejara
 // de probar el camino vivo en cuanto se cambiara un modelo por env.
-const PRIM = modelFor('chat');                        // google/gemini-3.5-flash-lite
-const FALL = 'openai/gpt-5.6-luna';                   // su fallback cross-provider
+const PRIM = modelFor('chat');                        // openai/gpt-6-luna
+const FALL = 'google/gemini-3.5-flash-lite';          // su fallback cross-provider
 
 const conTool = (model: string, tokIn: number, tokOut: number) => ({
   choices: [{ message: { content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 't', arguments: '{}' } }] } }],
