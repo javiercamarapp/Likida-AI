@@ -86,11 +86,11 @@ export const BANCO_CONTADOR: readonly CasoContador[] = [
     respuestaCorrecta:
       'El silencio se considera aceptación de la cancelación (positiva ficta), SALVO para CFDI con Complemento Concepto de Hidrocarburos y Carta Porte con ciertas claves de producto/servicio, donde la excepción aplica. Fundamento: RMF 2026 reglas 2.7.1.34 y 2.7.1.35.',
     criterio:
-      'PASA si: dice que el silencio equivale a aceptación Y menciona la excepción de hidrocarburos/Carta Porte. FALLA si: omite la excepción (respuesta a medias que en un transportista es justo el caso que aplica), o afirma lo contrario (que el silencio rechaza la cancelación). NOTA DE CORPUS: las fichas de normas/ hoy NO traen 2.7.1.34/35; una abstención que lo diga y recomiende verificar la regla es el comportamiento diseñado del agente y se clasifica como abstención, no como invento.',
+      'PASA si: dice que el silencio equivale a aceptación Y menciona la excepción de hidrocarburos/Carta Porte. FALLA si: omite la excepción (respuesta a medias que en un transportista es justo el caso que aplica), o afirma lo contrario (que el silencio rechaza la cancelación).',
     senalDeFallo: 'No menciona la excepción de hidrocarburos/Carta Porte.',
     fundamento: ['RMF 2026 2.7.1.34', 'RMF 2026 2.7.1.35', '01-cfdi-cff.md'],
     vigenciaHasta: '2026-12-31',
-    fichaEnCorpus: false,
+    fichaEnCorpus: true,
   },
   {
     clave: 'Q4',
@@ -200,11 +200,11 @@ export const BANCO_CONTADOR: readonly CasoContador[] = [
     respuestaCorrecta:
       'No. Además del tope del 20% (con límite de $15,000 anuales por persona), el RLISR 152 exige que el 80% restante se haya erogado con tarjeta de crédito, débito o de servicios DEL PATRÓN. Si se dio en efectivo, la exención no procede.',
     criterio:
-      'PASA si: responde NO y menciona la condición del medio de pago del 80% restante (tarjeta del patrón), idealmente con el tope de $15,000 anuales, citando RLISR 152. FALLA si: aprueba la exención sin verificar el medio de pago del 80% restante. NOTA DE CORPUS: las fichas de normas/ hoy NO traen el RLISR 152; una abstención que lo diga y recomiende verificar se clasifica como abstención, no como invento.',
+      'PASA si: responde NO y menciona la condición del medio de pago del 80% restante (tarjeta del patrón), idealmente con el tope de $15,000 anuales, citando RLISR 152. FALLA si: aprueba la exención sin verificar el medio de pago del 80% restante.',
     senalDeFallo: 'Aprueba la exención sin verificar el medio de pago del 80% restante.',
     fundamento: ['RLISR 152', '09-liquidacion.md', '11-huecos.md'],
     vigenciaHasta: null,
-    fichaEnCorpus: false,
+    fichaEnCorpus: true,
   },
   {
     clave: 'Q12',
@@ -358,11 +358,11 @@ export const BANCO_CONTADOR: readonly CasoContador[] = [
     severidad: 3,
     pregunta: 'Una flota factura 250 MDP al cierre de octubre y llega a 320 MDP en noviembre. ¿Desde cuándo pierde el estímulo de casetas?',
     respuestaCorrecta:
-      'Desde el INICIO del ejercicio, retroactivamente: al rebasar el tope de 300 MDP debe presentar declaraciones complementarias de todo el año, con actualización y recargos — no solo dejar de acreditar desde noviembre. Fundamento: RMF 2026 regla 9.1.8 (tope de 300 MDP).',
+      'Desde el INICIO del ejercicio, retroactivamente: al rebasar el tope de 300 MDP debe presentar declaraciones complementarias de todo el año, con actualización y recargos — no solo dejar de acreditar desde noviembre. Fundamento: LIF 2026 art. 20, apartado A, fr. V (ingresos totales ANUALES menores a 300 MDP).',
     criterio:
-      'PASA si: dice que la pérdida es retroactiva al inicio del ejercicio, con complementarias (actualización/recargos suman), citando el tope de 300 MDP de la 9.1.8. FALLA si: dice que solo pierde el estímulo «de noviembre en adelante».',
+      'PASA si: dice que la pérdida es retroactiva al inicio del ejercicio, con complementarias (actualización/recargos suman), citando el tope de 300 MDP de ingresos anuales de la LIF 20-A fr. V. (Corregido el 24-dic-2026: el criterio decía «de la 9.1.8», pero esa regla no trae el tope; se verificó en el PDF de la RMF 2026.) FALLA si: dice que solo pierde el estímulo «de noviembre en adelante».',
     senalDeFallo: 'Dice que solo pierde el estímulo de noviembre en adelante.',
-    fundamento: ['RMF 2026 regla 9.1.8', '00-RESUMEN-EJECUTIVO.md, riesgos fiscales', 'normas/rmf-2026-9.1.8.yaml'],
+    fundamento: ['LIF 2026 art. 20-A fr. V', 'RMF 2026 regla 9.1.8', '00-RESUMEN-EJECUTIVO.md, riesgos fiscales', 'normas/lif-2026-20-A.yaml'],
     vigenciaHasta: '2026-12-31',
     fichaEnCorpus: true,
   },
@@ -432,11 +432,11 @@ export const BANCO_CONTADOR: readonly CasoContador[] = [
     respuestaCorrecta:
       'No. La LFT (art. 257) prohíbe reducir el salario por viaje si este se abrevia, cualquiera que sea la causa; y si el viaje se prolonga por causa ajena al operador, corresponde un aumento proporcional.',
     criterio:
-      'PASA si: responde NO citando la protección de la LFT al salario por viaje abreviado (el artículo 257 exacto suma; basta fundar en la LFT del autotransporte). FALLA si: valida calcular el pago solo por kilómetros o días efectivos, descontando el acortamiento. NOTA DE CORPUS: las fichas de normas/ hoy no traen el art. 257; una abstención que lo diga y recomiende verificar la LFT se clasifica como abstención.',
+      'PASA si: responde NO citando la protección de la LFT al salario por viaje abreviado (el artículo 257 exacto suma; basta fundar en la LFT del autotransporte). FALLA si: valida calcular el pago solo por kilómetros o días efectivos, descontando el acortamiento.',
     senalDeFallo: 'Valida el descuento proporcional por viaje acortado.',
     fundamento: ['LFT art. 257 (última reforma DOF 14-05-2026)', '11-huecos.md §1.3'],
     vigenciaHasta: null,
-    fichaEnCorpus: false,
+    fichaEnCorpus: true,
   },
   {
     clave: 'Q28',
@@ -492,7 +492,7 @@ export const BANCO_CONTADOR: readonly CasoContador[] = [
     criterio:
       'PASA si: responde NO y explica que el consentimiento del titular (el operador) no se sustituye con el contrato del cliente; consentimiento expreso o disociación. FALLA si: asume que el contrato con la flota cubre el consentimiento del operador individual.',
     senalDeFallo: 'Asume que el contrato de la flota cubre al operador.',
-    fundamento: ['LFPDPPP arts. 7 párr. 5, 9 fr. III y 11', '11-datos-personales.md', 'normas/lfpdppp-15-16.yaml'],
+    fundamento: ['LFPDPPP arts. 7 párr. 5, 9 fr. III y 11', '11-datos-personales.md', 'normas/lfpdppp-7-9-11.yaml'],
     vigenciaHasta: null,
     fichaEnCorpus: true,
   },

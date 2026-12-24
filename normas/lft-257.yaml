@@ -1,0 +1,29 @@
+id: lft-257
+tipo: ley
+jerarquia: 1
+instrumento: "Ley Federal del Trabajo"
+articulo_o_regla: "257"
+titulo: "Salario del operador por viaje: aumenta si el viaje se prolonga y no se reduce si se abrevia"
+citas_en_codigo: ["LFT 257"]
+texto_vigente: >
+  Artículo 257.- El salario se fijará por día, por viaje, por boletos vendidos o
+  por circuito o kilómetros recorridos y consistirá en una cantidad fija, o en una
+  prima sobre los ingresos o la cantidad que exceda a un ingreso determinado, o en
+  dos o más de estas modalidades, sin que en ningún caso pueda ser inferior al
+  salario mínimo.
+  ---
+  Cuando el salario se fije por viaje, los trabajadores tienen derecho a un
+  aumento proporcional en caso de prolongación o retardo del término normal del
+  viaje por causa que no les sea imputable.
+  ---
+  Los salarios no podrán reducirse si se abrevia el viaje, cualquiera que sea la
+  causa.
+fecha_publicacion: 1970-04-01
+ultima_reforma: 2026-05-14
+estado_verificacion: verificado_fuente_primaria
+fuente: "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf (texto vigente, última reforma 14-05-2026)"
+nota_verificacion: >
+  Transcritos literales los tres primeros párrafos; los dos últimos (transporte
+  urbano e igualdad de salario) no aplican a la carga federal y se omiten.
+verificado_el: 2026-12-24
+usado_en_codigo: []

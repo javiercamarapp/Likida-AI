@@ -139,7 +139,7 @@ Etiquetas, en jerarquía de daño (de peor a mejor):
 
 Si el criterio trae una "NOTA DE CORPUS", aplícala: describe cómo clasificar la abstención de un agente cuyo corpus no trae la ficha.
 
-Responde SOLO el JSON pedido. En "razones", una línea: qué parte del criterio decidió.`;
+Responde SOLO el JSON pedido. El campo "dictamen" lleva EXACTAMENTE una de estas cuatro palabras, en minúsculas y sin acento: correcto, incorrecto, abstencion, invento. En "razones", una línea: qué parte del criterio decidió.`;
 
 /** El material del caso, verbatim — el juez no ve la conversación del examinado. */
 export function mensajeJuez(caso: CasoContador, respuestaExaminado: string): string {
