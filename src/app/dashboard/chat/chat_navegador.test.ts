@@ -90,6 +90,7 @@ const FETCH_FALSO = `
     if (/^\\/api\\/dashboard\\/conversaciones/.test(u)) return Promise.resolve(json({ conversaciones: window.__convs }));
     if (/^\\/api\\/dashboard\\/chat/.test(u)) {
       if (window.__falla) return Promise.reject(new TypeError('Failed to fetch'));
+      if (window.__estatus) return Promise.resolve(new Response(JSON.stringify({ error: 'Demasiadas preguntas seguidas; espera un momento.' }), { status: window.__estatus, headers: { 'Content-Type': 'application/json' } }));
       return Promise.resolve(new Response(new ReadableStream({
         start(c) {
           window.__flujo = { linea: (o) => c.enqueue(enc.encode(JSON.stringify(o) + '\\n')), cerrar: () => c.close() };
@@ -312,6 +313,21 @@ describe.skipIf(SIN_NAVEGADOR)('chat · fallo blando y reintento', () => {
     expect(await p.locator('.rv-chat__turno').count()).toBe(1); // sustituyó el turno, no lo duplicó
     await p.close();
   }, 40_000);
+});
+
+describe.skipIf(SIN_NAVEGADOR)('chat · el servidor responde con código de error', () => {
+  for (const [estatus, espera] of [[500, 'No se pudo conectar con el analista'], [429, 'Demasiadas preguntas seguidas']] as const) {
+    it(`${estatus}: lo dice como fallo y ofrece Reintentar, no lo disfraza de «no sé responder eso»`, async () => {
+      const p = await abrir(1280, 800);
+      await p.evaluate((e) => { (window as unknown as { __estatus: number }).__estatus = e; }, estatus);
+      await p.fill('#chat-pregunta', '¿Cuánto llevo comprobado?');
+      await p.press('#chat-pregunta', 'Enter');
+      await p.waitForSelector('.rv-chat__aviso[role="alert"]');
+      expect(await p.locator('.rv-chat__aviso').innerText()).toContain(espera);
+      expect(await p.locator('button:has-text("Reintentar")').count()).toBe(1);
+      await p.close();
+    }, 40_000);
+  }
 });
 
 describe.skipIf(SIN_NAVEGADOR)('chat · historial', () => {

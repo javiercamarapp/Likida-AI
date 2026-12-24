@@ -259,7 +259,13 @@ export function useAnalista({ kpis, acred, endpoint = '/api/dashboard/chat' }: {
       });
       // H4 (auditoría 24): cuando el analista falla de verdad, el servidor manda `{t:'error', error:'...'}` con `resp.ok` en 200 (el
       // fallo va DENTRO del NDJSON). `respuestaLocal` declara el fallo antes de dar la respuesta de reserva — «fallar cerrado y decirlo».
-      const motivo = d && d.t === 'error' && typeof d.error === 'string' ? d.error : null;
+      // Un código de error (401, 403, 429, 5xx) también es un fallo: antes caía en «todavía no sé responder eso», como si la pregunta
+      // no tuviera respuesta. Se dice el motivo del servidor solo en 429 (es para la persona); los demás son internos.
+      const motivo = d && d.t === 'error' && typeof d.error === 'string'
+        ? d.error
+        : !resp.ok
+          ? (resp.status === 429 && d && typeof d.error === 'string' ? d.error : tx('ch.no_se_pudo_conectar_con_el'))
+          : null;
       const bloques = resp.ok && d && Array.isArray(d.bloques) ? (d.bloques as Array<Record<string, unknown>>) : null;
       const delAnalista = bloques !== null;
       const r: Respuesta = bloques
