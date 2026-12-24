@@ -1911,7 +1911,7 @@ export async function contrasteConBitacoras(tenantId: string, desgloseId: string
   const lineas = await traerTodo<{ fecha: unknown; unidad_archivo: unknown }>(
     (d, h) => acotada(supabaseAdmin().from('desglose_peaje_linea').select('id, fecha, unidad_archivo', conteo(d))
       .eq('tenant_id', tenantId).eq('desglose_id', desgloseId).order('indice').order('id').range(d, h), 'peajes.contraste_lineas'),
-    'peajes.contraste_lineas',
+    'peajes.contraste_lineas', { paralelas: 5 },
   );
   const cobros = lineas.map((l) => ({
     unidad: typeof l.unidad_archivo === 'string' ? l.unidad_archivo : null,
@@ -2235,9 +2235,11 @@ export async function guardarMargenLejosM(tenantId: string, entrada: unknown): P
  * previo. Solo se LEEN las líneas de los que caen en la ventana (`ventanaMeses` hacia atrás desde
  * `periodoDesde`); los demás viajan sin líneas para que el motor puro diga por qué no se consultaron.
  * Solo existen las líneas de la hoja principal (la hoja repetida de utilitarios no se guarda). Lanza ante error.
+ * `fechas`: los días de los cobros tardíos que se buscan. «El mismo cobro» exige la misma fecha (`claveCobro`), así que las demás
+ * líneas no pueden coincidir y no se leen (en una flota con nueve archivos eran 62,000 filas para comparar 27).
  */
 export async function lineasPreviasDeFlota(
-  tenantId: string, desgloseActualId: string, periodoDesde: string, ventanaMeses: number,
+  tenantId: string, desgloseActualId: string, periodoDesde: string, ventanaMeses: number, fechas: readonly string[],
 ): Promise<ArchivoPrevio[]> {
   const metas = await traerTodo<Record<string, unknown>>(
     (d, h) => acotada(supabaseAdmin().from('desglose_peaje')
@@ -2254,10 +2256,10 @@ export async function lineasPreviasDeFlota(
     const hasta = (m.periodo_oficial_hasta as string | null) ?? null;
     const fin = hasta ?? desde;
     const enVentana = desde !== null && fin !== null && desde < periodoDesde && fin >= limite;
-    const filas = enVentana ? await traerTodo<Record<string, unknown>>(
+    const filas = enVentana && fechas.length > 0 ? await traerTodo<Record<string, unknown>>(
       (d, h) => acotada(supabaseAdmin().from('desglose_peaje_linea')
         .select('indice, fecha, hora, caseta, tag, monto', conteo(d))
-        .eq('tenant_id', tenantId).eq('desglose_id', id).order('indice').order('id').range(d, h), 'peajes.previos.lineas'),
+        .eq('tenant_id', tenantId).eq('desglose_id', id).in('fecha', [...fechas]).order('indice').order('id').range(d, h), 'peajes.previos.lineas'),
       'peajes.previos.lineas',
     ) : [];
     previos.push({
@@ -2956,7 +2958,7 @@ export async function lineasDeDesglose(tenantId: string, desgloseId: string) {
     (d, h) => acotada(supabaseAdmin().from('desglose_peaje_linea')
       .select('indice, fecha, hora, caseta, tag, monto, clase, unidad_archivo, unidad_id', conteo(d))
       .eq('tenant_id', tenantId).eq('desglose_id', desgloseId).order('indice').order('id').range(d, h), 'revision_cobros.lineas'),
-    'revision_cobros.lineas',
+    'revision_cobros.lineas', { paralelas: 5 },
   );
 }
 
@@ -3161,9 +3163,10 @@ export async function revisionDeDesglose(
   }
   const atipicos = sinSenalesApagadas(detectarAtipicos(lineas, conCoords, umbralesFlota), apagadas);
   // Solo se leen los desgloses previos si hay periodo y al menos un extemporáneo que buscar.
-  const hayExtemporaneos = periodoOficialDesde !== null && lineas.some((l) => l.fecha !== null && l.fecha < periodoOficialDesde);
-  const previos = hayExtemporaneos && periodoOficialDesde !== null
-    ? await lineasPreviasDeFlota(tenantId, desgloseId, periodoOficialDesde, ventanaMeses) : [];
+  const fechasTardias = periodoOficialDesde === null ? []
+    : [...new Set(lineas.flatMap((l) => (l.fecha !== null && l.fecha < periodoOficialDesde ? [l.fecha] : [])))].sort();
+  const previos = fechasTardias.length > 0 && periodoOficialDesde !== null
+    ? await lineasPreviasDeFlota(tenantId, desgloseId, periodoOficialDesde, ventanaMeses, fechasTardias) : [];
   const dobleEntreArchivos = revisarDobleEntreArchivos(lineas, previos, { periodoDesde: periodoOficialDesde, archivoActualId: desgloseId, ventanaMeses });
   return {
     desgloseId, proveedor: (d.proveedor as string | null) ?? null, archivoNombre: (d.archivo_nombre as string | null) ?? null,

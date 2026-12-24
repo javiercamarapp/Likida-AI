@@ -186,6 +186,23 @@ describe.skipIf(SIN_NAVEGADOR)('chat · portada y medidas', () => {
     await p.close();
   }, 30_000);
 
+  it('la respuesta de cada pregunta nueva queda a la vista, sin bajar a mano', async () => {
+    const p = await abrir(1280, 560);
+    for (let i = 0; i < 2; i++) {
+      await preguntar(p, `Prueba ${i}`);
+      await p.evaluate((fin) => { const f = (window as unknown as { __flujo: { linea: (o: unknown) => void; cerrar: () => void } }).__flujo; f.linea(fin); f.cerrar(); }, FIN_COMPLETO);
+      await expect.poll(() => p.locator('[data-tipo="dona"]').count()).toBe(i + 1);
+    }
+    await expect.poll(() => p.evaluate(() => {
+      const c = document.querySelector('.rv-chat__hilo')!;
+      const t = [...document.querySelectorAll('[data-turno-id]')].at(-1)!;
+      const falta = t.getBoundingClientRect().top - c.getBoundingClientRect().top;
+      const alFondo = c.scrollHeight - c.scrollTop - c.clientHeight < 2;
+      return falta >= 0 && (falta <= 24 || alFondo);
+    })).toBe(true);
+    await p.close();
+  }, 60_000);
+
   it.each([[390, 844], [360, 740]])('%i×%i con avisos abajo: lienzo de 480 px o más, se desplaza la página y nada tapa las sugerencias', async (w, h) => {
     const p = await abrir(w, h);
     await p.evaluate(() => {
