@@ -13,7 +13,7 @@ values ('00000000-0000-4000-8000-0000000a1948', '00000000-0000-4000-8000-0000000
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000a1948","role":"authenticated"}', true);
 
--- 1. La lectura exacta del producto devuelve la fila propia (y la RLS deja ver al compañero de la misma flota).
+-- 1. La lectura exacta del producto devuelve la fila propia y SOLO la propia (1052): el compañero de la misma flota no se ve.
 do $$
 declare n int; r record;
 begin
@@ -23,7 +23,7 @@ begin
     raise exception 'LOGIN_0947(1): no se pudo leer la fila propia de app_user bajo los grants de la 0947 (%)', r;
   end if;
   select count(*) into n from public.app_user where tenant_id = '00000000-0000-4000-8000-0000000a1947';
-  if n <> 2 then raise exception 'LOGIN_0947(2): app_user_self debía mostrar 2 filas de la flota y mostró %', n; end if;
+  if n <> 1 then raise exception 'LOGIN_0947(2): app_user_self debía mostrar solo la fila propia y mostró %', n; end if;
   -- Los ayudantes de RLS siguen ejecutables por authenticated.
   perform public.get_user_tenant_ids();
   perform public.is_superadmin();

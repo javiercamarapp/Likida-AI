@@ -327,6 +327,7 @@ const APP_USER_EXISTE_POR_CORREO = ".from('app_user').select('id').eq('email', e
 const CORRIDAS_PAUSA_POR_FALLOS = ".from('agente_corrida').select('estado, inicio, error').eq('agente', agente).order('inicio', { ascending: false }).order('id', { ascending: false }).limit(FALLOS_PARA_PAUSA)";
 // Personal de LIKIDA (superadmin/vendedor): sus filas de app_user no tienen flota (tenant_id NULL), así que filtrar por tenant_id las ocultaría.
 const BAJA_CONTAR_SUPERADMINS = ".from('app_user').select('id').eq('rol', 'superadmin').eq('activo', true)";
+const BAJA_REVOCAR_LLAVES = ".from('tenant_api_key').update({ revocada_en: new Date().toISOString() }).eq('creada_por', usuarioId)";
 const BITACORA_PERSONAS_LIKIDA = ".from('app_user').select('id, nombre').in('rol', ['superadmin', 'vendedor']).order('nombre').order('id').limit(200)";
 const BITACORA_NOMBRES_ACTORES = ".from('app_user').select('id, nombre').in('id', actores)";
 const SOPORTE_AVISOS_SLA = ".from('bitacora_auditoria').select('entidad_id, ocurrio_en').eq('accion', ACCIONES_AVISO.sla).in('entidad_id', [...ticketIds].slice(0, 200)).order('ocurrio_en', { ascending: false }).order('id', { ascending: false }).limit(500)";
@@ -334,12 +335,19 @@ const SILENCIO_VIAJES_ABIERTOS = ".from('viaje').select('id', { count: 'exact', 
 // Alertas del webhook de liquidaciones de entrada (guardia): rechazos y llaves inválidas contra UNA ruta, de cualquier flota o de ninguna.
 const WEBHOOK_LIQ_RECHAZOS = ".from('evento_seguridad').select('repeticiones, detalle').eq('origen', 'api_v1').eq('tipo', 'otro').eq('detalle->>recurso', RECURSO_WEBHOOK_LIQ).gte('creado_en', desdeVentana).order('creado_en', { ascending: false }).order('id').limit(1000)";
 const WEBHOOK_LIQ_LLAVES = ".from('evento_seguridad').select('repeticiones').eq('origen', 'api_v1').eq('tipo', 'llave_invalida').eq('detalle->>ruta', RUTA_WEBHOOK_LIQ).gte('creado_en', desdeVentana).order('creado_en', { ascending: false }).order('id').limit(1000)";
+const CONSOLIDADO_GUARDAR_LINEAS = ".from('cfdi_consolidado_linea').upsert(filasLinea, { onConflict: 'cfdi_xml_id,indice', ignoreDuplicates: !puede })";
 const EXENCIONES_CONSULTA = [{
+  archivo: 'src/lib/likida/intake/consolidado.ts', tabla: 'cfdi_consolidado_linea', cadena: CONSOLIDADO_GUARDAR_LINEAS,
+  razon: 'Escritura: cada fila de `filasLinea` lleva `tenant_id: tenantId`, armada unas líneas arriba (el escaneo pierde la función porque su firma abarca varias líneas). El conflicto es por cfdi_xml_id, el id del XML que esa misma llamada guardó para esa flota, y la llave foránea compuesta (cfdi_xml_id, tenant_id) de la 0145 impide que una línea apunte al XML de otra. Lo vigila la prueba de más abajo; no exime ninguna otra consulta del archivo.'
+}, {
   archivo: 'src/lib/likida/fuentes/leer.ts', tabla: 'viaje', cadena: SILENCIO_VIAJES_ABIERTOS,
   razon: 'F19, regla de silencio del webhook de WhatsApp: el webhook es UNO para todas las flotas (un solo número de Likida), así que cuenta (head:true, sin devolver filas ni datos de nadie) los viajes abiertos de TODAS las flotas para decidir si el canal callado es una alerta; la pantalla de salud de /admin (superadmin) la llama sin flota; el panel de una flota (conexiones) pasa su tenant_id y la consulta se acota a sus viajes. Las demás lecturas de leer.ts llevan .eq(tenant_id).'
 }, {
   archivo: 'src/lib/auth/baja_acceso.ts', tabla: 'app_user', cadena: BAJA_CONTAR_SUPERADMINS,
   razon: 'El candado «nunca el último superadmin activo» cuenta superadmins de LIKIDA, que no tienen flota (app_user.tenant_id es NULL para ellos): un filtro por tenant_id devolvería siempre 0 y el candado no protegería nada. Solo lo alcanza la acción de baja de /admin/usuarios, detrás de requireSuperadmin y del segundo factor reciente.'
+}, {
+  archivo: 'src/lib/auth/revocacion.ts', tabla: 'tenant_api_key', cadena: BAJA_REVOCAR_LLAVES,
+  razon: 'Revoca las llaves que emitió UNA persona, ancladas por creada_por. Para una cuenta de flota la línea siguiente añade .eq(tenant_id) (lo prueba usuarios_escritura.test.ts); para el personal de Likida, que no tiene flota y puede emitir en cualquiera, tienen que caer las de todas (F41). Solo revoca: no lee ni devuelve datos de una flota.'
 }, {
   archivo: 'src/lib/admin/bitacora.ts', tabla: 'app_user', cadena: BITACORA_PERSONAS_LIKIDA,
   razon: 'Opciones del filtro «actor» de /admin/bitacora: lista al personal de LIKIDA (superadmin y vendedor), que no tiene flota. La página es solo de superadmin (layout de /admin) y la consulta no devuelve nada de ninguna flota: id y nombre de personal propio.'
@@ -454,6 +462,14 @@ describe('capa 2 · toda consulta con supabaseAdmin contra una tabla con tenant_
         `\n\nSi es un olvido real del filtro: agrégalo. Si es a propósito (como ` +
         `\`lib/admin/negocio.ts\`): añade el archivo al ALLOWLIST de este archivo, con la razón.`,
     ).toEqual([]);
+  });
+});
+
+describe('exención estrecha de las líneas del CFDI consolidado', () => {
+  it('sigue siendo verdad: las filas que se escriben llevan la flota', () => {
+    const fuente = sinComentarios(readFileSync('src/lib/likida/intake/consolidado.ts', 'utf8'));
+    expect(fuente).toMatch(/const filasLinea = resueltos\.map\(\(r\) => \(\{\s*tenant_id: tenantId,/);
+    expect(fuente.match(/\.upsert\(filasLinea\b/g)).toHaveLength(1);
   });
 });
 

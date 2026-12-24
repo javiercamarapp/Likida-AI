@@ -16,7 +16,7 @@ insert into public.tenant (id, nombre) values ('00000000-0000-0000-0000-00000008
 insert into public.factura_proveedor (id, tenant_id, cfdi_uuid, total, estado, decidido_por, decidido_en, xml_crudo, ocr_confianza, fuente_datos)
 values (
   '00000000-0000-0000-0000-00000008451a', '00000000-0000-0000-0000-00000008450a',
-  'cfdi-0845-aaaa-bbbb-cccc', 1160.00, 'aprobada', 'ana@flota.mx', now(), null, 0.55, 'pdf_vision'
+  '00000000-0000-4000-8000-000000084500', 1160.00, 'aprobada', 'ana@flota.mx', now(), null, 0.55, 'pdf_vision'
 )
 on conflict do nothing;
 

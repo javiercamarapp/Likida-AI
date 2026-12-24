@@ -77,7 +77,7 @@ declare
     'bo_contrato', 'bo_contrato_aviso', 'bo_cuenta', 'bo_entidad', 'bo_folio_contador', 'bo_gasto',
     'bo_obligacion_cumplimiento', 'bo_obligacion_fiscal', 'bo_pago_vendedor', 'bo_periodo_contable',
     'bo_periodo_reapertura', 'bo_proveedor', 'bo_tesoreria_cuenta', 'bo_tesoreria_mov', 'bo_update_inversionistas',
-    'buzon_recepcion', 'calcom_sincronizacion_estado', 'candidato', 'ccp_timbre', 'cfdi_pago', 'cobranza_gasto_contacto',
+    'buzon_recepcion', 'calcom_sincronizacion_estado', 'candidato', 'ccp_timbre', 'cfdi_pago', 'cfdi_reconsulta', 'cfdi_xml_version', 'cobranza_gasto_contacto',
     'conector_poll_estado', 'contacto_emergencia', 'coordinacion_proveedor', 'correo_suprimido', 'cotizador_config',
     'cp_ccp_timbrado', 'cp_cliente_referencia', 'cp_distancia', 'cp_documento_embarque', 'cp_documento_evento',
     'cp_envio_tms', 'cp_salida_config', 'cp_sat_catalogo', 'cp_tramo_regla', 'cp_tramo_sitio', 'cp_viaje_referencia', 'despliegue_visto', 'estado_dia',
