@@ -189,7 +189,8 @@ export function preguntaEstadiaDescarga(viaje: { id: string; folio: string | nul
   };
 }
 
-export type RespuestaEstadia = 'si' | 'no';
+/** `problema`: el tercer botón de la plantilla N07. Avisa al supervisor igual que «no», con su propio motivo. */
+export type RespuestaEstadia = 'si' | 'no' | 'problema';
 
 /** El acuse al chofer según lo que contestó y lo que pasó al registrarlo. */
 export function acuseEstadiaDescarga(r: RespuestaEstadia, avisado: boolean): Salida {

@@ -163,6 +163,8 @@ export function perfilDePlantilla(nombre: string): string {
   }
   const base: EntradaPlantillas = { perfilSeguimiento: 'esenciales', avisarSenalVida: false, solicitudesMin: [0, 1, 2, 3] };
   if ((PLANTILLAS_SENAL_VIDA as readonly string[]).includes(nombre)) return 'Ambos, si la señal de vida está encendida';
+  // Respaldo de dos preguntas opcionales: ningún perfil las exige y el ciclo sigue sin ellas.
+  if (nombre === 'conductor_rampa_descarga_v1' || nombre === 'conductor_como_descarga_v1') return 'Opcional: solo con el reporte de llegada encendido';
   if (plantillasRequeridas(base).includes(nombre)) return 'Esenciales y completo';
   if (plantillasRequeridas({ ...base, perfilSeguimiento: 'completo' }).includes(nombre)) return 'Solo completo';
   return '—';

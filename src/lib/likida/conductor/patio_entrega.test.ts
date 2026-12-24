@@ -114,6 +114,18 @@ describe('reglas puras', () => {
   });
 });
 
+describe('la plantilla N08 cuadra con el texto aprobado en Meta', () => {
+  it('manda las cinco variables en su orden y dice «sin dato» cuando no hay ubicación', () => {
+    const v = { id: V1, tenantId: 't1', folio: 'F-1', operadorNombre: 'Juan Pérez' } as never;
+    const c = { resultado: 'distinto', elegido: 'Patio Bravo', esperado: 'Patio Alfa' } as never;
+    expect(regla.armarAvisoPatioDistinto(v, c).plantilla).toMatchObject({
+      parametros: ['Juan Pérez', 'Patio Bravo', 'F-1', 'Patio Alfa', 'sin dato'],
+      botones: [{ tipo: 'respuesta_rapida', indice: 0, payload: `jefe_atiendo:${V1}` }],
+    });
+    expect((regla.armarAvisoPatioDistinto(v, c, '25.67000, -100.31000').plantilla as { parametros: string[] }).parametros[4]).toBe('25.67000, -100.31000');
+  });
+});
+
 describe('cableado: llegada a descargar → pregunta → respuesta', () => {
   it('con la perilla apagada (por omisión) no se pregunta nada', async () => {
     const { dice } = await escenario({}, {}, { patioEntregaActivo: false });

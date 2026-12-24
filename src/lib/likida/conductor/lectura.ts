@@ -205,7 +205,9 @@ const LLAVES_CONFIG: readonly (keyof ConfigConductor)[] = [
   'compuertaMovimientoActiva', 'sinGpsPermite', 'cohortePiloto',
   'exigirSelloInicio', 'patioEntregaActivo', 'patioQueManda', 'estadiaDescargaInteractiva', 'estadiaDescargaMinPorCliente', 'estadiaDescargaSinRespuestaMin',
   'reporteLlegadaActivo', 'constanciaReportesActiva', 'resultadoDescargaActivo', 'pedirDocumentosCierreActivo', 'asignacionBotonesActiva',
-  'gastosEtcActiva', 'deteccionParadaActiva', 'detencionEscalaSinRespuestaMin',
+  // `gastosEtcActiva` NO está: la respuesta del chofer todavía no tiene dónde guardarse (`gastos_etc.ts`, decisión D-7). Encenderla
+  // haría que el chofer pida gastos, lea «recibí tu respuesta» y nadie en la flota se entere.
+  'deteccionParadaActiva', 'detencionEscalaSinRespuestaMin',
 ];
 
 export const MAX_CONTACTOS_TRAFICO = 20;
@@ -226,6 +228,9 @@ export function validarCambioConfig(cuerpo: unknown, actual: ConfigConductor): {
   if (!cuerpo || typeof cuerpo !== 'object' || Array.isArray(cuerpo)) return { error: 'El cuerpo tiene que ser un objeto JSON.' };
   const o = cuerpo as Record<string, unknown>;
   const desconocidas = Object.keys(o).filter((k) => k !== 'contactos' && !(LLAVES_CONFIG as readonly string[]).includes(k));
+  if (desconocidas.includes('gastosEtcActiva')) {
+    return { error: '`gastosEtcActiva` todavía no se puede encender: falta definir dónde se registra la respuesta del chofer.' };
+  }
   if (desconocidas.length > 0) {
     return { error: `Llaves desconocidas: ${desconocidas.slice(0, 5).join(', ')}. Las válidas son: ${[...LLAVES_CONFIG, 'contactos'].join(', ')}.` };
   }
