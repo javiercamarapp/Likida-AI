@@ -297,7 +297,12 @@ import { join, relative, sep } from 'node:path';
 //   (CRON_SECRET, tiempo constante; sin él 500 + alerta; bearer equivocado 401 sin escribir nada), palanca `global` fail-closed (ilegible = 500 +
 //   latido `fallo`) y latido en todo camino de salida. No acepta cuerpo ni parámetros; solo GET/HEAD a fuentes públicas (SIDOF, SAT, diputados)
 //   con User-Agent genérico; nunca toca fichas ni `normas/`. Prueba: `cron/vigilancia-normativa/route.test.ts`.
-const RUTAS_APP_REVISADAS = 119;
+// 119 → 120 (portal del proveedor, 1045): `api/proveedor/subir/route.ts` — POST público del proveedor. Su puerta: mismo origen, tamaño declarado,
+//   límite por IP antes de leer el cuerpo, cookie firmada y sesión releída en la base (no vencida, no revocada, acceso vivo). La flota y el RFC
+//   salen de esa fila, nunca de la petición. Prueba: `api/proveedor/subir/route.test.ts`.
+// 120 → 121 (24-dic-2026, mig. 1046): `api/export/decisiones-diferencias/route.ts` — lo decidido sobre cada diferencia, para el contador: sesión → flota →
+// área `dinero` → `puedeExportar`, periodo de máximo 3 meses, solo lectura. Prueba: `route.test.ts` a su lado.
+const RUTAS_APP_REVISADAS = 121;
 
 function rutasApp(): string[] {
   const raiz = join(process.cwd(), 'src', 'app');

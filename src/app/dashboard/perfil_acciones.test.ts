@@ -50,6 +50,7 @@ const ARCHIVOS: Record<string, Clase> = {
   'agentes/vigia/importacion/page.tsx': 'permitido',
   'agentes/vigia/programa/page.tsx': 'permitido',
   'agentes/conductores/configuracion/page.tsx': 'permitido',
+  'agentes/conductores/conversaciones/page.tsx': 'permitido',
   'agentes/conductores/page.tsx': 'permitido',
   'agentes/conductores/sitios/page.tsx': 'permitido',
   'agentes/carta-porte/catalogo/actions.ts': 'permitido',  // importación CSV del catálogo por cliente (A3, T-A3-21)
@@ -69,6 +70,9 @@ const ARCHIVOS: Record<string, Clase> = {
   'marco/buscar.ts': 'permitido',                            // marco del prototipo: Ctrl K en viajes y operadores (solo lectura, gateado por rol y perfil)
   'puesta-en-marcha/acciones.ts': 'permitido',               // rediseño UI v2: prueba de correo al propio usuario (asistente de puesta en marcha)
   'operadores/page.tsx': 'permitido',
+  // Jornada (stand-by bajo el perfil): gatean con la ruta de su pantalla y ADEMÁS niegan con `/dashboard/jornada` + perfil (ver `jornada.test.tsx`).
+  'operadores/[id]/jornada.tsx': 'permitido',
+  'agentes/liquidacion/configuracion/jornada.tsx': 'permitido',
   'soporte/page.tsx': 'permitido',
   'unidades/page.tsx': 'permitido',
   'unidades/taller.tsx': 'permitido',

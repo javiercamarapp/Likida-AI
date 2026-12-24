@@ -478,6 +478,8 @@ export const BASES_EXPLICITAS = {
     a: { telefono: '529990000001', via: 'texto', plantilla: '{}' },
     b: { telefono: '529990000002', via: 'texto', plantilla: '{}' },
   },
+  // 1043: respuesta del dominio; sin aviso ni atención (sus CHECK los exigen completos o nulos).
+  'public.viaje_gastos_respuesta': { a: { respuesta: 'si' }, b: { respuesta: 'no' } },
 };
 
 /**
