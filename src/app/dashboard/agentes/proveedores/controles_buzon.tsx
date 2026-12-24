@@ -85,7 +85,7 @@ export function BotonEnviarAhora({ enviar, disponibles }: { enviar: AccionProvee
   useRefrescarAlAvisar(estado);
   return (
     <form action={accion}>
-      <Boton texto={`Enviar ahora (${disponibles})`} pendiente={tx('rest.enviando')} icono={<Icono icono={Send} tam={14} />} />
+      <Boton texto={tx('rest.enviar_ahora_n', { n: disponibles })} pendiente={tx('rest.enviando')} icono={<Icono icono={Send} tam={14} />} />
       <Mensaje estado={estado} />
     </form>
   );

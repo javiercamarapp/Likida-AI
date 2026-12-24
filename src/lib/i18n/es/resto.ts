@@ -1049,6 +1049,7 @@ export const resto = {
   'op.recordatorio_a_operador': 'Recordatorio de comprobación a {operador}',
   'ch.comprueba_que_estos_avisos_llegan_de': 'Comprueba que estos avisos llegan de verdad: la prueba va solo a tu correo, no al reparto.',
   'ch.el_correo_no_esta_configurado_en': 'El correo no está configurado en este entorno',
+  'ch.mandando': 'Mandando…',
   'ch.mandate_una_prueba': 'Mándate una prueba',
   'ch.guardar_estrategia': 'Guardar estrategia',
   'ch.estrategia_del_agente': 'Estrategia del agente',

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { mxnEntero, numero, porcentaje } from '@/lib/formato';
+import { useT } from '@/lib/i18n/proveedor';
+import { proto as protoEs } from '@/lib/i18n/es/proto';
 import { useInfoTexto, type InfoClave } from './info';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -23,6 +25,7 @@ const DURACION_MS = 650;
 /** `info`: la clave del catálogo de ⓘ (`ui-v2/info-catalogo.ts`) que explica qué es la cifra y de dónde sale; se ofrece como `title`. */
 export function Cifra({ valor, formato = 'num', info }: { valor: number | null | undefined; formato?: FormatoCifra; info: InfoClave }) {
   const ayuda = useInfoTexto(info);
+  const { t } = useT('proto', protoEs);
   const fmt = FMT[formato];
   const fin = typeof valor === 'number' && Number.isFinite(valor) ? valor : null;
   const [texto, setTexto] = useState(() => (fin === null ? '' : fmt(fin)));
@@ -44,7 +47,7 @@ export function Cifra({ valor, formato = 'num', info }: { valor: number | null |
   }, [fin, fmt]);
 
   const titulo = `${ayuda.titulo}: ${ayuda.queEs}`;
-  if (fin === null) return <span className="sd" title={titulo}>sin dato</span>;
+  if (fin === null) return <span className="sd" title={titulo}>{t('ag.sin_dato')}</span>;
   // El lector de pantalla oye el valor final, no la cuenta.
   return <span title={titulo}><span className="sr">{fmt(fin)}</span><span aria-hidden="true">{texto}</span></span>;
 }

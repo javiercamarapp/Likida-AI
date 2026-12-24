@@ -1051,6 +1051,7 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'op.recordatorio_a_operador': 'Receipt reminder to {operador}',
   'ch.comprueba_que_estos_avisos_llegan_de': 'Check that these alerts really arrive: the test goes only to your email, not to the distribution list.',
   'ch.el_correo_no_esta_configurado_en': 'Email is not configured in this environment',
+  'ch.mandando': 'Sending…',
   'ch.mandate_una_prueba': 'Send yourself a test',
   'ch.guardar_estrategia': 'Save strategy',
   'ch.estrategia_del_agente': 'Agent strategy',
