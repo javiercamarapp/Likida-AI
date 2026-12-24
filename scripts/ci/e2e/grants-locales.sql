@@ -78,7 +78,7 @@ declare
     'bo_obligacion_cumplimiento', 'bo_obligacion_fiscal', 'bo_pago_vendedor', 'bo_periodo_contable',
     'bo_periodo_reapertura', 'bo_proveedor', 'bo_tesoreria_cuenta', 'bo_tesoreria_mov', 'bo_update_inversionistas',
     'buzon_recepcion', 'calcom_sincronizacion_estado', 'candidato', 'ccp_timbre', 'cfdi_pago', 'cfdi_reconsulta', 'cfdi_xml_version', 'cobranza_gasto_contacto',
-    'conector_poll_estado', 'contacto_emergencia', 'coordinacion_proveedor', 'correo_suprimido', 'cotizador_config',
+    'conector_poll_estado', 'contacto_emergencia', 'coordinacion_proveedor', 'correo_respuesta_pendiente', 'correo_suprimido', 'cotizador_config',
     'cp_ccp_timbrado', 'cp_cliente_referencia', 'cp_distancia', 'cp_documento_embarque', 'cp_documento_evento',
     'cp_envio_tms', 'cp_salida_config', 'cp_sat_catalogo', 'cp_tramo_regla', 'cp_tramo_sitio', 'cp_viaje_referencia', 'despliegue_visto', 'estado_dia',
     'evento_seguridad_cuarentena', 'evento_seguridad_flota', 'finanzas_config', 'flota_fiscal', 'flota_poliza',
@@ -95,7 +95,7 @@ declare
     'qa_corrida_foto', 'qa_corrida_paso', 'qa_foto', 'qa_foto_lectura', 'regla_aviso', 'regla_disparo', 'regla_vigilancia',
     'rep_emitido', 'reporte_direccion', 'rutina_mantenimiento', 'sat_cfdi_descargado', 'sat_cfdi_resolucion',
     'sat_descarga_config', 'sat_descarga_solicitud', 'sat_paquete_xml', 'sitio_evento', 'superadmin_acceso', 'superadmin_alta_factor', 'superadmin_factor_aprobado',
-    'tenant_exportacion', 'tenant_whatsapp_linea', 'tms_ingesta', 'tms_mapeo', 'tms_sincronizacion', 'vacante',
+    'telefono_rechazo', 'tenant_exportacion', 'tenant_whatsapp_linea', 'tms_ingesta', 'tms_mapeo', 'tms_sincronizacion', 'vacante',
     'viaje_gastos_respuesta', 'viaje_lock', 'viaje_mercancia', 'vigia_sin_atender_config', 'wa_conversacion', 'wa_drenado_cadena', 'wa_meta_receipt',
     'wa_outbox', 'wa_ventana_contacto',
     'bitacora_auditoria'

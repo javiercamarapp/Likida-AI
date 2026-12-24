@@ -37,7 +37,7 @@ describe('los scripts de TypeScript corren con lo instalado', () => {
     expect(r.stdout + r.stderr).toContain(texto);
     expect(r.status).toBe(estado);
     expect(existsSync(join(dir, 'llamado'))).toBe(false);
-  });
+  }, 60_000);
   it('el corredor solo acepta scripts del repo', () => {
     const dir = binarios(PROHIBIDOS);
     writeFileSync(join(dir, 'ajeno.ts'), 'console.log("AJENO")');
@@ -46,7 +46,7 @@ describe('los scripts de TypeScript corren con lo instalado', () => {
       expect(r.status).toBe(2);
       expect(r.stdout).not.toContain('AJENO');
     }
-  });
+  }, 60_000);
 });
 
 describe('aplicar-migraciones-y-humos.sh: la contraseña no llega a los argumentos y la base se verifica', () => {

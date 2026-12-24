@@ -43,7 +43,7 @@ function builder(tabla: string) {
 }
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: (t: string) => builder(t) }) }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock('../presupuesto', () => ({ acotada: (q: unknown) => q }));
+vi.mock('../presupuesto', async (real) => ({ ...(await real<typeof import('../presupuesto')>()), acotada: (q: unknown) => q }));
 
 const registrar = vi.fn(async () => undefined);
 vi.mock('../agentes/corridas', () => ({ registrarCorrida: (...a: unknown[]) => registrar(...(a as [])) }));

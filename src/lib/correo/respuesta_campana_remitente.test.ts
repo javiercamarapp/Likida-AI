@@ -265,9 +265,9 @@ describe('N-2: la verificación lee el From con la dirección estricta', () => {
     expect(plan.opciones).toEqual({ bajaSinVerificar: true, verificacion: 'rechazado' });
   });
 
-  it('con dos direcciones en ángulo la estricta lee la ÚLTIMA y la tolerante la PRIMERA: lo verificado no sería lo suprimido, no verifica', () => {
+  it('con dos direcciones en ángulo la estricta no se queda con ninguna: no verifica', () => {
     const from = '<victima@empresa.mx> <atacante@evil.mx>';
-    expect(direccionDeRemitente(from), 'la estricta lee la última').toBe('atacante@evil.mx');
+    expect(direccionDeRemitente(from), 'dos direcciones no son un remitente').toBeNull();
     expect(extraerCorreo(from), 'la tolerante, la primera: es la que suprimiría procesarRespuestaCampana').toBe('victima@empresa.mx');
     expect(verificarRemitenteDeRespuesta({ from, authentication: DMARC_PASS })).toEqual(NO_VERIFICADO);
     expect(verificarRemitenteDeRespuesta({ from, text: `BAJA\n> ${urlBaja('victima@empresa.mx')}` }), 'ni con la liga de la víctima').toEqual(NO_VERIFICADO);

@@ -202,7 +202,12 @@ begin
             where p.schemaname = 'public' and p.tablename = t.table_name
               and (coalesce(p.qual, '') ilike '%tenant_id%'
                    or coalesce(p.with_check, '') ilike '%tenant_id%')
-         );
+         )
+     -- `app_user` (1052) es más estrecha que la flota: cada cuenta lee solo SU fila. Se admite por nombre, y solo mientras siga anclada a auth.uid()
+     -- y sea su única política.
+     and not (t.table_name = 'app_user'
+              and (select count(*) = 1 and bool_and(p.policyname = 'app_user_self' and p.cmd = 'SELECT' and p.qual ilike '%id = ( select auth.uid()%' and p.qual ilike '%activo%')
+                     from pg_policies p where p.schemaname = 'public' and p.tablename = 'app_user'));
 
   if n > 0 then
     raise notice 'tablas con tenant_id, con política, pero ninguna filtra por tenant_id: %', huerfanas;

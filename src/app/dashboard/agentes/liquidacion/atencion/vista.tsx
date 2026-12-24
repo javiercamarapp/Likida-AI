@@ -516,7 +516,7 @@ function DetalleExcepcion({ d, p, tx }: { d: DetalleAtencionExcepcion; p: PropsD
       {final ? <p className="muted sm">{tx('atn.acc.final')}</p> : reemplazado && p.puedeDecidir ? (
         <form action={p.decidir} className="liqp-bloque">
           <Ocultos objetivo={`exc:${d.excepcionId}`} accion="liberar" />
-          <button type="submit" className="btn btn-p">{tx('atn.acc.visto')}</button>
+          <Boton type="submit" variante="primary">{tx('atn.acc.visto')}</Boton>
         </form>
       ) : cambioCorreo && p.puedeDecidir ? (
         <section>
