@@ -473,6 +473,11 @@ export const BASES_EXPLICITAS = {
     a: { rol: 'operador', correo: 'banco-a@ejemplo.test' },
     b: { rol: 'operador', correo: 'banco-b@ejemplo.test' },
   },
+  // 1042: teléfono en formato internacional (8 a 15 dígitos, sin cero inicial), vía del dominio y plantilla como objeto.
+  'public.wa_envio_respaldo': {
+    a: { telefono: '529990000001', via: 'texto', plantilla: '{}' },
+    b: { telefono: '529990000002', via: 'texto', plantilla: '{}' },
+  },
 };
 
 /**
