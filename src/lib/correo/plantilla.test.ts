@@ -308,6 +308,7 @@ describe('la portada es un adorno que puede faltar sin perder nada', () => {
   it('cada familia tiene su archivo publicado', () => {
     const familias: ImagenCorreo[] = ['acceso', 'seguridad', 'aviso', 'dinero', 'documento', 'viaje', 'reporte'];
     for (const f of familias) {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- ruta fija del repo; `f` sale de la lista de arriba
       const bytes = statSync(`public/images/correo/${f}.jpg`).size;
       expect(bytes, f).toBeGreaterThan(5_000);
       expect(bytes, `${f}: pesa demasiado para un correo`).toBeLessThan(90_000);
