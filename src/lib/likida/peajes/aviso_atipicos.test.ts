@@ -333,6 +333,22 @@ describe('correo de avisos de la flota (además o en vez del teléfono)', () => 
     expect(await A.avisarAtipicosDesglose(T, DES, { ...deps(), correo: correo(true) })).toBe('enviado');
     expect(db.tablas.peaje_atipico!.every((f) => f.estado === 'avisado')).toBe(true);
   });
+  it('B3: la fecha de corte vale también para el teléfono: conciliar un archivo viejo no manda historial', async () => {
+    const cfg = { tenant_id: T, activo: true, umbrales: { aviso: { telefono: TEL }, correo_avisos: { activo: false, destinatarios: [], asunto: null, noEnviarAntes: '2026-12-01' } } };
+    base({ desglose_peaje: desglose('2026-11-30'), peaje_atipico_config: [cfg] });
+    expect(await A.almacenAvisoAtipicos.desglosesPendientes(5)).toEqual([]);
+    const enCorte = async (_t: string, hasta: string | null) => hasta !== null && hasta >= '2026-12-01';
+    expect(await A.avisarAtipicosDesglose(T, DES, { ...deps(), enCorte })).toBe('no_requerido');
+    expect(avisarOk).not.toHaveBeenCalled();
+    expect(db.tablas.peaje_atipico!.every((f) => f.estado === 'nuevo' && !(f.detalle as { aviso?: unknown }).aviso)).toBe(true);
+    base({ desglose_peaje: desglose('2026-12-10'), peaje_atipico_config: [cfg] });
+    expect(await A.almacenAvisoAtipicos.desglosesPendientes(5)).toEqual([{ tenantId: T, desgloseId: DES }]);
+    expect(await A.avisarAtipicosDesglose(T, DES, { ...deps(), enCorte })).toBe('enviado');
+  });
+  it('B7: el aviso lleva al archivo y a la pestaña donde se cierran los casos', async () => {
+    await A.avisarAtipicosDesglose(T, DES, deps());
+    expect(String(avisarOk.mock.calls[0]![1])).toContain(`/dashboard/agentes/peajes?tab=excepciones&desglose=${DES}`);
+  });
   it('un archivo anterior a la fecha de corte no se avisa por correo ni ocupa el barrido', async () => {
     base({ desglose_peaje: desglose('2026-11-30'), peaje_atipico_config: [conCorreo()] });
     expect(await A.almacenAvisoAtipicos.desglosesPendientes(5)).toEqual([]);

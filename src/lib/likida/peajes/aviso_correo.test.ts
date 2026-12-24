@@ -125,6 +125,13 @@ describe('presupuesto de tiempo y ruido', () => {
 });
 
 describe('armarCorreoAviso', () => {
+  it('C1: el aviso de cruces inusuales no termina en «Revísalos:» sin nada después', () => {
+    const texto = `⚠️ Peajes: 2 casos inusuales en 1 unidad (ECO-1): 2 casos con muchas pasadas por la misma caseta. Es una señal para revisar, no afirma que algo sea indebido. Revísalos: ${aviso.liga}`;
+    const c = M.armarCorreoAviso({ ...aviso, tipo: 'atipicos', texto }, 'A');
+    expect(c.parrafos[0]).toMatch(/no afirma que algo sea indebido\.$/);
+    expect(c.parrafos[0]).not.toMatch(/Rev[ií]salo/i);
+    expect(M.armarCorreoAviso(aviso, 'A').parrafos[0]).toMatch(/indebido\.$/);
+  });
   it('datos parciales (solo emoji/puntuación o texto trunco): «sin datos», no un correo a medias', () => {
     expect(M.armarCorreoAviso({ ...aviso, texto: `⏰ Peajes: ${aviso.liga}` }, 'A').parrafos[0]).toMatch(/Sin datos/);
     expect(M.armarCorreoAviso({ ...aviso, texto: '⏰ 123 ...' }, 'A').parrafos[0]).toMatch(/Sin datos/);

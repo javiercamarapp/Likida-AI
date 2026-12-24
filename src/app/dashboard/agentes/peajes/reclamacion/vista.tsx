@@ -11,6 +11,8 @@ import type { ResumenSeguimiento } from '@/lib/likida/peajes/reclamos_seguimient
 import { SeccionRevisionCobros, SeccionCierreMensual, SeccionSeguimiento, type AccionesSeguimiento, type PropuestaNota } from './revision';
 import { TablaCandidatosCobros, type AccionDecidir } from '../candidatos-tabla';
 import { BarraExcepciones, GruposExcepciones } from '../excepciones-grupos';
+import { InusualesDelAviso } from '../inusuales-aviso';
+import type { AtipicoGuardado } from '@/lib/likida/peajes/repo';
 import type { TablaCandidatos, AccionCandidato, FilaCandidato } from '@/lib/likida/peajes/candidatos_tabla';
 import {
   AvisoCompacto, Boton, BotonEnlace, CampoTexto, Disclosure, Icono, StatusChip, TablaBase, Tarjeta,
@@ -26,6 +28,8 @@ export interface ExtrasReclamacion {
   revision: ReporteRevision | null;
   /** La tabla de candidatos con sus acciones (T-A2-28). */
   candidatos?: { tabla: TablaCandidatos | null; filas?: FilaCandidato[] | null; error: boolean; decidir?: AccionDecidir; aplicables?: Record<AccionCandidato, number> };
+  /** Los cruces inusuales guardados del archivo, los mismos del aviso (`null` = no se pudieron leer). */
+  inusuales?: { filas: AtipicoGuardado[] | null; marcar?: (fd: FormData) => Promise<void> };
   /** El reporte con GPS no se pudo leer (la revisión de cobros sí). */
   errorGps?: boolean;
   mes: string | null;
@@ -78,6 +82,7 @@ export function VistaReclamacionPeajes({ sufijo, desglose, estado, reporte, extr
       {verExcepciones && estado === 'ok' && !reporte && extras?.errorGps && <AvisoCompacto tono="error" resumen={tx('rest.el_reporte_con_evidencia_de_gps')} />}
 
       {verExcepciones && desglose && archivos && <BarraExcepciones tr={tr} filas={filas} estado={f?.estado ?? ''} sufijo={sufijo} desglose={desglose} archivos={archivos} />}
+      {verExcepciones && desglose && extras?.inusuales && <InusualesDelAviso tr={tr} filas={extras.inusuales.filas} desglose={desglose} marcar={extras.inusuales.marcar} />}
       {verExcepciones && estado === 'ok' && extras?.candidatos && desglose && (filas && !conFiltro
         ? <GruposExcepciones tr={tr} filas={filas} sufijo={sufijo} desglose={desglose} decidir={decidir} />
         : <TablaCandidatosCobros tr={tr} tabla={extras.candidatos.tabla} error={extras.candidatos.error} desglose={desglose} sufijo={sufijo} decidir={decidir} aplicables={extras.candidatos.aplicables} />)}

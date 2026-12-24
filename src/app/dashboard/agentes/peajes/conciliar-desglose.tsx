@@ -6,9 +6,12 @@ import { useRouter } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 import { Boton, Icono } from '../piezas';
 import './peajes.css';
+import { numero } from '@/lib/formato';
 import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
+
+import type { PasoAtipicos, PasoVinculos } from '@/lib/likida/peajes/conciliar_completo';
 
 export type ResumenCruce = {
   total: number;
@@ -20,6 +23,9 @@ export type ResumenCruce = {
   gpsConfirma?: number;
   gpsNoCoincide?: number;
   gpsSinDatos?: number;
+  /** B3: los otros dos pasos de «Conciliar» y si corrieron. */
+  atipicos?: PasoAtipicos;
+  vinculos?: PasoVinculos;
 };
 export type EstadoConciliar = { error?: string; resumen?: ResumenCruce } | null;
 export type AccionConciliar = (prev: EstadoConciliar, fd: FormData) => Promise<EstadoConciliar>;
@@ -69,7 +75,24 @@ export function BotonConciliar({ conciliar, desgloseId }: {
           )}.
         </p>
       )}
+      {r && !confirmando && <AcusePasos atipicos={r.atipicos} vinculos={r.vinculos} />}
     </div>
+  );
+}
+
+/** Qué pasó con los cruces inusuales y con el vínculo a viajes: corrió, está apagado o no se pudo. Nunca se calla. */
+export function AcusePasos({ atipicos: a, vinculos: v }: Pick<ResumenCruce, 'atipicos' | 'vinculos'>) {
+  const { t: tx } = useT('agentes', agentesEs);
+  const malo = (e: string) => (e === 'fallo' || e === 'sin_tiempo' ? 'rv-pj-sub rv-pj-malo' : 'rv-pj-sub');
+  return (
+    <>
+      {a && <p className={malo(a.estado)}>{a.estado === 'ok' ? tx('pjp.re.inusuales_ok', { n: numero(a.hallazgos), nuevos: numero(a.nuevos) }) : tx(`pjp.re.inusuales_${a.estado}`)}</p>}
+      {v && (
+        <p className={malo(v.estado)}>{v.estado === 'ok'
+          ? tx('pjp.re.viajes_ok', { ligados: numero(v.ligados), ambiguos: numero(v.ambiguos), conflictos: numero(v.conflictos), sinViaje: numero(v.sinViaje), sinUnidad: numero(v.sinUnidad) })
+          : tx(`pjp.re.viajes_${v.estado}`)}</p>
+      )}
+    </>
   );
 }
 

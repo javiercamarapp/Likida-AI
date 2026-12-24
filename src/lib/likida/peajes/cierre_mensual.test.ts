@@ -57,7 +57,10 @@ describe('cierre mensual: 3 decenas de un mes', () => {
     const mar = archivo('mar1', '2026-03-01', '2026-03-10', [repetido, lin({ fecha: '2026-03-02', hora: '09:00:00' })]);
     const c = cierreMensual('2026-03', [feb, mar]);
     if ('error' in c) throw new Error(c.error);
-    expect(c.mesAnteriorCargado).toBe(true);
+    // Con solo la tercera decena de febrero no se puede afirmar que lo demás no esté repetido: se nombran las que faltan.
+    expect(c.mesAnteriorCargado).toBe(false);
+    expect(c.decenasFaltantesMesAnterior).toEqual(['1 a 10', '11 a 20']);
+    expect(c.avisos.join(' ')).toMatch(/faltan las decenas 1 a 10 y 11 a 20 de 2026-02.*no es concluyente/);
     expect(c.tardios).toHaveLength(1);
     expect(c.tardios[0]).toMatchObject({ tipo: 'mes_anterior', monto: 777, yaCobradoEn: 'feb3' });
     expect(c.repetidosEntreArchivos).toHaveLength(1);
@@ -65,6 +68,26 @@ describe('cierre mensual: 3 decenas de un mes', () => {
     // el cobro de febrero NO suma a los totales de marzo
     expect(c.cruces).toBe(2);
     expect(c.avisos.join(' ')).toMatch(/aparecen en más de un archivo/);
+  });
+});
+
+describe('B6: el mes anterior solo cuenta como cargado con sus tres decenas', () => {
+  const tardio = lin({ fecha: '2026-02-27', hora: '08:15:30' });
+  const mar = archivo('mar1', '2026-03-01', '2026-03-10', [tardio]);
+  it('con las tres decenas no hay aviso; un archivo mensual también las cubre', () => {
+    const tres = [archivo('f1', '2026-02-01', '2026-02-10', []), archivo('f2', '2026-02-11', '2026-02-20', []), archivo('f3', '2026-02-21', '2026-02-28', [])];
+    for (const previos of [tres, [archivo('feb', '2026-02-01', '2026-02-28', [])]]) {
+      const c = cierreMensual('2026-03', [...previos, mar]);
+      if ('error' in c) throw new Error(c.error);
+      expect(c.mesAnteriorCargado).toBe(true);
+      expect(c.decenasFaltantesMesAnterior).toEqual([]);
+      expect(c.avisos.join(' ')).not.toMatch(/2026-02/);
+    }
+  });
+  it('sin cobros del mes anterior no se pide nada', () => {
+    const c = cierreMensual('2026-03', [archivo('mar1', '2026-03-01', '2026-03-10', [lin({})])]);
+    if ('error' in c) throw new Error(c.error);
+    expect(c.avisos.join(' ')).not.toMatch(/2026-02/);
   });
 });
 

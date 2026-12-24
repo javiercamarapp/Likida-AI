@@ -29,7 +29,7 @@
 import { logger } from '@/lib/logger';
 import { createHash } from 'node:crypto';
 import { quedoEnCola } from './aviso_en_cola';
-import { canalCorreoPeajes, correoCubreArchivo } from './aviso_correo';
+import { canalCorreoPeajes, correoCubreArchivo, corteCubreArchivo } from './aviso_correo';
 import type { AvisoPeajes } from './aviso_canal';
 import { appUrl } from '@/lib/env';
 import { supabaseAdmin } from '@/lib/supabase/admin';
@@ -85,9 +85,15 @@ export interface DepsAvisoAtipicos {
     cubre: (tenantId: string, periodoHasta: string | null) => Promise<boolean>;
     enviar: (aviso: AvisoPeajes) => Promise<boolean>;
   };
+  /**
+   * ¿El archivo entra en la fecha de corte de la flota? Se aplica también al teléfono: conciliar de nuevo un archivo viejo busca
+   * sus cruces inusuales, pero no manda el historial. Ausente = sin corte.
+   */
+  enCorte?: (tenantId: string, periodoHasta: string | null) => Promise<boolean>;
 }
 
-const liga = () => `${appUrl()}/dashboard/agentes/peajes`;
+/** Lleva al archivo y a la pestaña donde se ven (y se cierran) los mismos hallazgos del aviso. */
+const liga = (desgloseId?: string) => `${appUrl()}/dashboard/agentes/peajes${desgloseId ? `?tab=excepciones&desglose=${desgloseId}` : ''}`;
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
@@ -98,7 +104,7 @@ const MOTIVO_REGLA: Record<ReglaAtipica, [string, string]> = {
 };
 
 /** El texto del resumen (puro, para probarlo). `null` si no hay casos. Sin montos ni acusaciones. */
-export function textoAvisoAtipicos(hallazgos: ReadonlyArray<Pick<HallazgoPendiente, 'regla' | 'unidad'>>): string | null {
+export function textoAvisoAtipicos(hallazgos: ReadonlyArray<Pick<HallazgoPendiente, 'regla' | 'unidad'>>, desgloseId?: string): string | null {
   if (hallazgos.length === 0) return null;
   const unidades = [...new Set(hallazgos.map((h) => h.unidad))].sort();
   const porRegla = new Map<ReglaAtipica, number>();
@@ -110,7 +116,7 @@ export function textoAvisoAtipicos(hallazgos: ReadonlyArray<Pick<HallazgoPendien
     ? ` (${unidades.join(', ')})`
     : ` (${unidades.slice(0, MAX_UNIDADES_EN_TEXTO).join(', ')} y ${unidades.length - MAX_UNIDADES_EN_TEXTO} más)`;
   return `⚠️ Peajes: ${plural(hallazgos.length, 'caso inusual', 'casos inusuales')} en ${plural(unidades.length, 'unidad', 'unidades')}${lista}: ${partes.join('; ')}. `
-    + `Es una señal para revisar, no afirma que algo sea indebido. Revísalos: ${liga()}`;
+    + `Es una señal para revisar, no afirma que algo sea indebido. Revísalos: ${liga(desgloseId)}`;
 }
 
 /** Normaliza un teléfono capturado a solo dígitos; `null` si no parece un teléfono. */
@@ -222,7 +228,7 @@ export const almacenAvisoAtipicos: AlmacenAvisoAtipicos = {
     // agotados, hasta juntar `limite` desgloses que SÍ se pueden avisar o agotar las páginas.
     const vistos = new Map<string, { tenantId: string; desgloseId: string }>();
     const conDestinatario = new Map<string, boolean>();
-    const porCorreo = new Map<string, boolean>();
+    const seAvisa = new Map<string, boolean>();
     for (let pagina = 0; pagina < MAX_PAGINAS_BARRIDO && vistos.size < limite; pagina++) {
       const { data, error } = await acotada(supabaseAdmin().from('peaje_atipico')
         .select('id, tenant_id, desglose_id, detalle')
@@ -235,14 +241,13 @@ export const almacenAvisoAtipicos: AlmacenAvisoAtipicos = {
         const tenantId = String(f.tenant_id);
         if (!conDestinatario.has(tenantId)) conDestinatario.set(tenantId, (await almacenAvisoAtipicos.destinatario(tenantId)) !== null);
         const k = `${tenantId}|${f.desglose_id}`;
-        // Sin teléfono decide el correo, archivo por archivo: uno anterior a la fecha de corte no se avisa y no debe ocupar el lugar de otro.
-        if (!conDestinatario.get(tenantId)) {
-          if (!porCorreo.has(k)) {
-            const d = await almacenAvisoAtipicos.estadoDesglose(tenantId, String(f.desglose_id));
-            porCorreo.set(k, d !== null && !d.anulado && await correoAtipicos.cubre(tenantId, d.periodoHasta ?? null));
-          }
-          if (!porCorreo.get(k)) continue;
+        // Se decide archivo por archivo: uno anterior a la fecha de corte no se avisa por ningún canal y no debe ocupar el lugar de otro.
+        if (!seAvisa.has(k)) {
+          const d = await almacenAvisoAtipicos.estadoDesglose(tenantId, String(f.desglose_id));
+          const hasta = d?.periodoHasta ?? null;
+          seAvisa.set(k, d !== null && !d.anulado && await (conDestinatario.get(tenantId) ? enCorte(tenantId, hasta) : correoAtipicos.cubre(tenantId, hasta)));
         }
+        if (!seAvisa.get(k)) continue;
         if (!vistos.has(k)) vistos.set(k, { tenantId, desgloseId: String(f.desglose_id) });
         if (vistos.size >= limite) break;
       }
@@ -275,6 +280,7 @@ async function anotarAviso(
 }
 
 const leerCorreo = async (tenantId: string) => (await import('./repo')).leerCorreoAvisos(tenantId);
+const enCorte = async (tenantId: string, periodoHasta: string | null): Promise<boolean> => corteCubreArchivo(await leerCorreo(tenantId), periodoHasta);
 const correoAtipicos: NonNullable<DepsAvisoAtipicos['correo']> = {
   cubre: async (tenantId, periodoHasta) => correoCubreArchivo(await leerCorreo(tenantId), periodoHasta),
   async enviar(aviso) {
@@ -288,7 +294,7 @@ const correoAtipicos: NonNullable<DepsAvisoAtipicos['correo']> = {
 const claveDe = (desgloseId: string, ids: readonly string[]): string =>
   `${desgloseId}:${createHash('sha256').update([...ids].sort().join(',')).digest('hex').slice(0, 12)}`;
 
-const depsPorOmision: DepsAvisoAtipicos = { almacen: almacenAvisoAtipicos, avisar: avisarOficina, correo: correoAtipicos };
+const depsPorOmision: DepsAvisoAtipicos = { almacen: almacenAvisoAtipicos, avisar: avisarOficina, correo: correoAtipicos, enCorte };
 
 /** Evalúa y, si hay casos nuevos, manda UN resumen del desglose. Nunca lanza. */
 export async function avisarAtipicosDesglose(
@@ -305,8 +311,11 @@ export async function avisarAtipicosDesglose(
     const vivos = todos.filter((h) => h.intentos < MAX_INTENTOS_AVISO_ATIPICOS);
     if (vivos.length === 0) return 'agotado';
 
-    const tel = await almacen.destinatario(tenantId);
+    const telefono = await almacen.destinatario(tenantId);
+    const tel = telefono && (!deps.enCorte || await deps.enCorte(tenantId, desglose.periodoHasta ?? null)) ? telefono : null;
     const porCorreo = deps.correo ? await deps.correo.cubre(tenantId, desglose.periodoHasta ?? null) : false;
+    // Hay a quién avisarle, pero el archivo es anterior a la fecha de corte: el caso queda en pantalla y no se manda.
+    if (telefono && !tel && !porCorreo) return 'no_requerido';
     if (!tel && !porCorreo) {
       await almacen.marcarSinDestinatario(tenantId, vivos.map((h) => h.id));
       logger.warn('peajes.atipicos_aviso_sin_destinatario', { tenant: tenantId, desglose: desgloseId, casos: vivos.length });
@@ -317,14 +326,14 @@ export async function avisarAtipicosDesglose(
     if (reservados.size === 0) return 'ocupado';
     const mios = vivos.filter((h) => reservados.has(h.id));
 
-    const texto = textoAvisoAtipicos(mios)!;
+    const texto = textoAvisoAtipicos(mios, desgloseId)!;
     const unidades = new Set(mios.map((h) => h.unidad)).size;
     const resumen = `${plural(mios.length, 'caso inusual', 'casos inusuales')} en ${plural(unidades, 'unidad', 'unidades')}`;
     // Cada canal por su cuenta: basta con que UNO lo acepte. El correo nunca lanza hacia afuera ni tumba lo que ya salió por WhatsApp.
     let correoSalio = false;
     if (porCorreo) {
       try {
-        correoSalio = await deps.correo!.enviar({ tenantId, tipo: 'atipicos', texto, resumen, liga: liga(), clave: claveDe(desgloseId, mios.map((h) => h.id)) });
+        correoSalio = await deps.correo!.enviar({ tenantId, tipo: 'atipicos', texto, resumen, liga: liga(desgloseId), clave: claveDe(desgloseId, mios.map((h) => h.id)) });
       } catch (e) {
         logger.error('peajes.atipicos_aviso_correo', { tenant: tenantId, desglose: desgloseId, err: e instanceof Error ? e.message : String(e) });
       }
@@ -342,7 +351,7 @@ export async function avisarAtipicosDesglose(
       return 'rechazado';
     }
     const r = await deps.avisar(tel, texto, {
-      parametros: parametrosAvisoOficina('Peajes: cruces inusuales', resumen, liga()),
+      parametros: parametrosAvisoOficina('Peajes: cruces inusuales', resumen, liga(desgloseId)),
       contexto: { tenantId, agente: 'peajes', desglose: desgloseId },
     });
     // A37-S51-04: en cola del outbox = enviado (la reserva NO se libera: saldrá solo y otro barrido lo duplicaría).

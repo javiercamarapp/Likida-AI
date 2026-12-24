@@ -107,10 +107,15 @@ const ASUNTO_POR_TIPO: Record<AvisoPeajes['tipo'], string> = {
   atipicos: 'Peajes: cruces inusuales por revisar',
 };
 
+/** ¿El archivo entra en la fecha de corte? Vale para TODOS los canales. Con corte y sin fecha del archivo no se sabe si es historial: no entra. */
+export function corteCubreArchivo(cfg: Pick<ConfigCorreoAvisos, 'noEnviarAntes'>, periodoHasta: string | null): boolean {
+  return cfg.noEnviarAntes === null || (periodoHasta !== null && periodoHasta >= cfg.noEnviarAntes);
+}
+
 /** ¿El correo de esta flota debe avisar de un archivo cuyo periodo terminó ese día? Sin fecha del archivo no se sabe si es historial: no se avisa. */
 export function correoCubreArchivo(cfg: ConfigCorreoAvisos, periodoHasta: string | null): boolean {
   if (!cfg.activo || cfg.destinatarios.length === 0) return false;
-  return cfg.noEnviarAntes === null || (periodoHasta !== null && periodoHasta >= cfg.noEnviarAntes);
+  return corteCubreArchivo(cfg, periodoHasta);
 }
 
 /** El asunto: el de la flota o uno sobrio por tipo. Nunca lleva importes. */
@@ -125,7 +130,7 @@ export function armarCorreoAviso(aviso: AvisoPeajes, asunto: string): Correo {
   const cuerpo = aviso.texto
     .split(aviso.liga).join('')
     .replace(/^[^\p{L}\p{N}$]+/u, '')
-    .replace(/\s*Rev[ií]salo:\s*\.?\s*$/i, '')
+    .replace(/\s*Rev[ií]salos?:\s*\.?\s*$/i, '')
     .replace(/:\s*\.\s*/g, '. ')
     .replace(/\s+/g, ' ').trim();
   return {

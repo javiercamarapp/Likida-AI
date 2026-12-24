@@ -159,6 +159,7 @@ export default async function PaginaViajes({
         sinUnidad: r.sinUnidad,
         clientesSinAmarrar: r.clientesSinAmarrar,
         sinCliente: r.sinCliente,
+        llegadaSinGuardar: r.llegadaSinGuardar ?? [],
         seguimientoActivado: r.seguimientoActivado,
         seguimientoOmitidoSinVoluntario: r.seguimientoOmitidoSinVoluntario,
         seguimientoNoDisponible: r.seguimientoNoDisponible,

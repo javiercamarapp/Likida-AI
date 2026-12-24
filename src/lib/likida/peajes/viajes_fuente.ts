@@ -1,6 +1,8 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '../presupuesto';
 import { traerTodo, conteo } from '../pg';
+import { TZ_MX } from '@/lib/formato';
+import { finParaCobros, MARCAS_FIN_VIAJE, type ViajeConMarcas } from '../fin_viaje';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CONTRATO DEL CONSUMIDOR DE VIAJES Y POSICIONES CON `Icident` (T-A2-18).
@@ -116,11 +118,22 @@ export async function desdeConectorTms(
   return { viajes: validarLote(v, validarViajeFuente), posiciones: validarLote(p, validarPosicionConViaje) };
 }
 
+const COLUMNAS_VIAJE = `id, folio, unidad_id, fecha_inicio, fecha_fin, origen, destino, despacho_ref, estatus, ${MARCAS_FIN_VIAJE.join(', ')}` as '*';
+
+/** La zona de la flota (0325). Un error de lectura se lanza: con la zona equivocada el día del fin puede correrse. */
+async function zonaDeLaFlota(tenantId: string): Promise<string> {
+  const { data, error } = await acotada(supabaseAdmin().from('tenant').select('zona_horaria').eq('id', tenantId).maybeSingle(), 'peajes.viajes_fuente_zona');
+  if (error) throw new Error(`desdeTablaViajeLocal.zona: ${error.message}`);
+  const z = (data as { zona_horaria?: unknown } | null)?.zona_horaria;
+  return typeof z === 'string' && z.trim() !== '' ? z : TZ_MX;
+}
+
 /**
  * Viajes de la tabla local `viaje` cuyo [inicio, fin] toca el rango. Solo
  * lectura. `unidad_id` → `numero_economico`; un viaje sin unidad o con
  * unidad sin número se aparta en `sinUnidad` (no se inventa una).
- * El viaje abierto (sin fecha_fin) cuenta si empezó antes del fin del rango.
+ * El viaje abierto (sin fecha_fin) cuenta si empezó antes del fin del rango. El fin se deduce al leer (`fin_viaje.ts`): ningún
+ * flujo escribe `fecha_fin`, y sin fin el cobro del tercer día en adelante quedaba «sin viaje».
  */
 export async function desdeTablaViajeLocal(
   tenantId: string, rango: RangoFechas,
@@ -128,17 +141,22 @@ export async function desdeTablaViajeLocal(
   if (!fechaReal(rango.desde) || !fechaReal(rango.hasta) || rango.hasta < rango.desde) throw new Error('rango de fechas inválido');
   const filas = await traerTodo<Record<string, unknown>>(
     (d, h) => acotada(supabaseAdmin()
-      .from('viaje').select('id, folio, unidad_id, fecha_inicio, fecha_fin, origen, destino, despacho_ref', conteo(d))
+      .from('viaje').select(COLUMNAS_VIAJE, conteo(d))
       .eq('tenant_id', tenantId).lte('fecha_inicio', rango.hasta)
       // A37-S53-09: cota inferior en la base (mismo criterio que el filtro de abajo: abierto, o terminó desde `desde`).
       .or(`fecha_fin.is.null,fecha_fin.gte.${rango.desde}`).order('id').range(d, h), 'peajes.viajes_fuente'),
     'peajes.viajes_fuente',
   );
+  // La zona solo hace falta para saber el día de una marca con hora: sin marcas no se lee.
+  const zona = filas.some((f) => f.fecha_fin == null && MARCAS_FIN_VIAJE.some((m) => f[m] != null)) ? await zonaDeLaFlota(tenantId) : TZ_MX;
+  const fines = new Map<unknown, string | null>();
   const tocan = filas.filter((f) => {
     const ini = typeof f.fecha_inicio === 'string' ? f.fecha_inicio.slice(0, 10) : null;
     if (!ini) return false;
-    const fin = typeof f.fecha_fin === 'string' ? f.fecha_fin.slice(0, 10) : null;
-    return fin === null || fin >= rango.desde;
+    const fin = finParaCobros(f as unknown as ViajeConMarcas, ini, zona);
+    fines.set(f.id, fin);
+    // El número de despacho liga sin mirar la ventana: un viaje sin `fecha_fin` que lo trae se conserva aunque su fin deducido sea anterior.
+    return fin === null || fin >= rango.desde || (f.fecha_fin == null && f.despacho_ref != null);
   });
   const ids = [...new Set(tocan.map((f) => f.unidad_id).filter((x): x is string => typeof x === 'string'))];
   const numeros = new Map<string, string>();
@@ -158,7 +176,7 @@ export async function desdeTablaViajeLocal(
     const num = typeof f.unidad_id === 'string' ? numeros.get(f.unidad_id) : undefined;
     const v = num ? validarViajeFuente({
       id: String(f.id), folio: f.folio ?? null, icident: f.despacho_ref ?? null, unidadNumero: num,
-      inicio: String(f.fecha_inicio).slice(0, 10), fin: typeof f.fecha_fin === 'string' ? f.fecha_fin.slice(0, 10) : null,
+      inicio: String(f.fecha_inicio).slice(0, 10), fin: fines.get(f.id) ?? null,
       origen: f.origen ?? null, destino: f.destino ?? null,
     }) : null;
     if (v && v.ok) viajes.push(v.valor);

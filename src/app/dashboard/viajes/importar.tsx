@@ -34,6 +34,8 @@ export interface ResultadoImportarUI {
     clientesSinAmarrar: string[];
     /** Folios NO creados porque su cliente no se pudo amarrar. */
     sinCliente: string[];
+    /** Folios que ya existían y cuya llegada del TMS no se pudo guardar. */
+    llegadaSinGuardar?: string[];
     /** Seguimiento del agente (T-A5-04): ausentes si no se intentó. */
     seguimientoActivado?: number;
     seguimientoOmitidoSinVoluntario?: number;
@@ -102,6 +104,9 @@ export function ImportarViajes({ importar, verDinero = false }: { importar: Acci
             <p className="rv-imp__warn">
               {tp('imp.rechazadas', r.rechazadasPorBase!.length, { folios: r.rechazadasPorBase!.map((x) => x.folio).join(', ') })}
             </p>
+          )}
+          {(r.llegadaSinGuardar?.length ?? 0) > 0 && (
+            <p className="rv-imp__warn">{tp('imp.llegada', r.llegadaSinGuardar!.length, { folios: r.llegadaSinGuardar!.join(', ') })}</p>
           )}
           {r.sinUnidad.length > 0 && (
             <p className="rv-imp__warn">

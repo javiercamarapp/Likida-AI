@@ -73,8 +73,10 @@ export interface CierreMensual {
   tardiosDecenaAnterior: { n: number; monto: number };
   /** Cobros que aparecen en dos o más archivos de los cargados. */
   repetidosEntreArchivos: Array<{ fecha: string; caseta: string | null; tag: string | null; monto: number; archivos: string[] }>;
-  /** Mes anterior contra el que se compararon los tardíos: `true` si se cargó al menos un archivo suyo. */
+  /** Mes anterior contra el que se compararon los tardíos: `true` solo si sus tres decenas están cubiertas. */
   mesAnteriorCargado: boolean;
+  /** Decenas del mes anterior sin archivo: mientras falte alguna, «no aparece repetido» no es concluyente. */
+  decenasFaltantesMesAnterior: string[];
   /**
    * A37-A2-10: cobros que están en DOS o más archivos del propio mes (mensual solapado con decenales, o un corte reemitido
    * con otros bytes) y que `cruces`/`monto` suman más de una vez: lo que sobra del total, sin quitarlo a ciegas.
@@ -174,9 +176,15 @@ export function cierreMensual(mes: string, archivos: readonly ArchivoCierre[]): 
     const f = tardios.filter((x) => x.tipo === t);
     return { n: f.length, monto: r2(f.reduce((s, x) => s + x.monto, 0)) };
   };
-  const mesAnteriorCargado = delPrevio.length > 0;
+  // «No aparece repetido» solo se sostiene con el mes anterior COMPLETO: con una sola decena cargada, el cobro pudo estar en otra.
+  const decenasFaltantesMesAnterior = decenasDelMes(previo)
+    .filter((d) => !delPrevio.some((a) => (a.periodoDesde as string) <= d.hasta && (a.periodoHasta as string) >= d.desde))
+    .map((d) => d.etiqueta);
+  const mesAnteriorCargado = decenasFaltantesMesAnterior.length === 0;
   if (tardios.some((t) => t.tipo === 'mes_anterior') && !mesAnteriorCargado) {
-    avisos.push(`Hay cobros de ${previo} en este mes, pero no cargaste los archivos de ${previo}: no se puede comprobar si ya se habían cobrado allá. Súbelos para descartar cobros repetidos.`);
+    avisos.push(delPrevio.length === 0
+      ? `Hay cobros de ${previo} en este mes, pero no cargaste los archivos de ${previo}: no se puede comprobar si ya se habían cobrado allá. Súbelos para descartar cobros repetidos.`
+      : `Hay cobros de ${previo} en este mes y faltan las decenas ${decenasFaltantesMesAnterior.join(' y ')} de ${previo}: que un cobro no aparezca repetido no es concluyente. Súbelas para descartar cobros repetidos.`);
   }
 
   // ── Repetidos entre archivos (dentro del mes o contra el mes anterior) ───
@@ -223,7 +231,7 @@ export function cierreMensual(mes: string, archivos: readonly ArchivoCierre[]): 
     mes, decenas, decenasFaltantes, archivosSinPeriodo,
     cruces, monto: r2(monto),
     tardios, tardiosMesAnterior: suma('mes_anterior'), tardiosDecenaAnterior: suma('decena_anterior'),
-    repetidosEntreArchivos: repetidos, mesAnteriorCargado,
+    repetidosEntreArchivos: repetidos, mesAnteriorCargado, decenasFaltantesMesAnterior,
     dobleConteo,
     completo: decenasFaltantes.length === 0 && archivosSinPeriodo.length === 0 && dobleN === 0,
     avisos,

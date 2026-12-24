@@ -6,7 +6,9 @@ import {
   crearReclamoDeCategoria, marcarReclamoEnviado, registrarNotaDeCredito, marcarReclamoRechazado, justificarCruce,
 } from '@/lib/likida/peajes/revision_cobros';
 import { CATEGORIAS_COBRO, type CategoriaCobro } from '@/lib/likida/peajes/reglas_cobro';
-import { guardarMargenLejosM } from '@/lib/likida/peajes/datos';
+import { guardarMargenLejosM, marcarAtipico } from '@/lib/likida/peajes/datos';
+import { actorDePanel } from '@/lib/likida/peajes/actor_panel';
+import { logger } from '@/lib/logger';
 import { filtrosAQuery, normalizarFiltros } from '@/lib/likida/peajes/candidatos_tabla';
 import { getT } from '@/lib/i18n/servidor';
 import { ejecutarAccionDeFormulario } from '../acciones-candidatos';
@@ -116,6 +118,28 @@ export function accionesDeReclamos(spCompleto: { vista?: string; tenant?: string
     const r = await guardarMargenLejosM(tenantId, /^\d{1,5}$/.test(texto) ? Number(texto) : null);
     volverReclamos('excepciones', sufijo, r.ok ? tx('rest.margen_guardado_m_vuelve_a_conciliar', { valor: r.valor }) : `error:${r.motivo}`, volver);
   }
+  // B7: cierra el hallazgo guardado que originó el aviso (revisado o justificado). Mientras no se cierre, un aviso pendiente sale igual.
+  async function accionMarcarInusual(fd: FormData) {
+    'use server';
+    const { t: tx } = await getT('agentes');
+    const no = await puertaReclamos(sp, tenantId);
+    const desgloseId = String(fd.get('desglose') ?? '').trim().toLowerCase();
+    const volver = UUID.test(desgloseId) ? desgloseId : undefined;
+    if (no) volverReclamos('excepciones', sufijo, `error:${no}`, volver);
+    const id = String(fd.get('hallazgo') ?? '').trim().toLowerCase();
+    const estado = String(fd.get('estado') ?? '');
+    if (!UUID.test(id) || (estado !== 'revisado' && estado !== 'justificado')) return volverReclamos('excepciones', sufijo, `error:${tx('pjp.i.falta')}`, volver);
+    // Quién lo cierra sale de la sesión, nunca del formulario.
+    const sesion = await resolverTenantAtadoOLanza(RUTA, sp, tenantId);
+    let r: Awaited<ReturnType<typeof marcarAtipico>>;
+    try {
+      r = await marcarAtipico(tenantId, id, { estado, por: actorDePanel(sesion), nota: String(fd.get('motivo') ?? '') });
+    } catch (e) {
+      logger.error('peajes.marcar_inusual', { tenant: tenantId, err: e instanceof Error ? e.message : String(e) });
+      r = { ok: false, motivo: tx('pjp.i.no_se_pudo') };
+    }
+    return volverReclamos('excepciones', sufijo, r.ok ? tx(estado === 'revisado' ? 'pjp.i.ok_revisado' : 'pjp.i.ok_justificado') : `error:${r.motivo}`, volver);
+  }
   async function accionRechazar(fd: FormData) {
     'use server';
     const { t: tx } = await getT('agentes');
@@ -128,5 +152,5 @@ export function accionesDeReclamos(spCompleto: { vista?: string; tenant?: string
           : tx('rest.error_no_se_pudo_actualizar_el'));
   }
 
-  return { accionCrearReclamo, accionMarcarEnviado, accionRegistrarNota, accionJustificarCruce, accionDecidirCandidato, accionGuardarMargen, accionRechazar };
+  return { accionCrearReclamo, accionMarcarEnviado, accionRegistrarNota, accionJustificarCruce, accionDecidirCandidato, accionGuardarMargen, accionRechazar, accionMarcarInusual };
 }

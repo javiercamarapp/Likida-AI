@@ -725,7 +725,7 @@ export const entregasReales: Entregas = {
     if (r.error) throw new Error(`importarViajes: ${r.error}`);
     // Lo que la puerta no pudo amarrar (operador, unidad, cliente) NO se marca como entregado: se dice y se reintenta
     // cuando el catálogo lo permita. Los folios ya existentes (`saltados`) sí cuentan como hechos.
-    const noHechos = new Set<string>([...r.sinOperador, ...r.sinUnidad, ...r.sinCliente, ...r.operadorOcupado, ...(r.unidadOcupada ?? [])]);
+    const noHechos = new Set<string>([...r.sinOperador, ...r.sinUnidad, ...r.sinCliente, ...r.operadorOcupado, ...(r.unidadOcupada ?? []), ...(r.llegadaSinGuardar ?? [])]);
     // A37-TRANSVERSAL-02: la fila pendiente más antigua marca hasta dónde NO puede avanzar el `desde`.
     const fechas = filas.filter((f) => noHechos.has(f.folio)).map((f) => Date.parse(f.salida_en)).filter(Number.isFinite);
     // A37-TRANSVERSAL-01: el aviso dice la causa real (antes culpaba siempre al catálogo).
@@ -735,6 +735,7 @@ export const entregasReales: Entregas = {
       r.sinCliente.length > 0 ? `${r.sinCliente.length} con cliente que no existe en el catálogo` : '',
       r.operadorOcupado.length > 0 ? `${r.operadorOcupado.length} con el operador ya en un viaje abierto` : '',
       (r.unidadOcupada?.length ?? 0) > 0 ? `${r.unidadOcupada?.length} con la unidad ya en un viaje abierto` : '',
+      (r.llegadaSinGuardar?.length ?? 0) > 0 ? `${r.llegadaSinGuardar?.length} que ya existían y cuya llegada no se pudo guardar` : '',
     ].filter(Boolean);
     return {
       hechas: filas.map((f) => f.folio).filter((f) => !noHechos.has(f)),

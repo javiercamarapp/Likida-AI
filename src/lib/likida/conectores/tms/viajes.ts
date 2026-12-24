@@ -102,6 +102,7 @@ export async function leerViajes(
       fechaInicio: utcALocal(new Date(c.salida_en), zona).slice(0, 10),
       anticipo: null, operadorNombre: c.operadorNombre?.trim() ? c.operadorNombre.trim().slice(0, 120) : null, unidadEco: c.unidadEco, clienteNombre: null, ingresoFlete: null, kmRecorridos: null,
       despacho_ref: c.despacho_ref, salida_en: c.salida_en, llegada_en: c.llegada_en ?? null,
+      ...(c.llegada_en ? { tmsLlegadaEn: c.llegada_en } : {}),
     });
   }
   for (const [ref, n] of porRef) {
