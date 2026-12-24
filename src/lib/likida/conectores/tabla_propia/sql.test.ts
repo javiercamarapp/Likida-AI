@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ErrorTablaPropia } from './contrato';
-import { afirmarSelectSeguro, construirSelect, crearEjecutorPg, type ConexionSql, frasePorCodigo, normalizarCaPem, resolverHostPublico, vistaValida } from './sql';
+import { afirmarSelectSeguro, construirSelect, crearEjecutorPg, type ConexionSql, frasePorCodigo, normalizarCaPem, normalizarHuellasCert, resolverHostPublico, vistaValida } from './sql';
 
 const COLS = { unidad: 'eco', lat: 'latitud', lon: 'longitud', fecha_hora: 'ts', velocidad_kmh: 'vel', ignicion: 'motor' };
 
@@ -202,4 +202,13 @@ describe('normalizarCaPem', () => {
     expect(normalizarCaPem('hola')).toHaveProperty('error');
     expect(normalizarCaPem('-----BEGIN CERTIFICATE-----\n<<<>>>\n-----END CERTIFICATE-----')).toHaveProperty('error');
   });
+});
+
+describe('la huella del certificado', () => {
+  const H = 'ab'.repeat(32);
+  it('acepta con o sin «:», con el rótulo de openssl y varias por coma', () => {
+    expect(normalizarHuellasCert('AB:'.repeat(31) + 'AB')).toEqual({ ok: [H] });
+    expect(normalizarHuellasCert(`sha256 Fingerprint=${H}, ${'cd'.repeat(32)}`)).toEqual({ ok: [H, 'cd'.repeat(32)] });
+  });
+  it.each(['', 'ab', 'zz'.repeat(32), Array(6).fill(H).join(',')])('rechaza %j', (t) => { expect('error' in normalizarHuellasCert(t)).toBe(true); });
 });

@@ -22,6 +22,8 @@ describe('análisis de liquidaciones', () => {
   it('una bitácora corregida cuenta una sola vez, con su última corrección', () => {
     expect(sinReemplazadas([f('A'), f('A-R2', { neto: 3 }), f('A-R1')]).map((x) => x.neto)).toEqual([3]);
     expect(analizar([f('A'), f('A-R1', { neto: 90 })], TODO)).toMatchObject({ n: 1, neto: 90 });
+    // Una bitácora que solo se LLAMA así (ordinal guardado 0) no reemplaza a otra.
+    expect(sinReemplazadas([f('A'), f('A-R1', { neto: 90, correccionN: 0 })])).toHaveLength(2);
   });
   it('filtra por fecha y tipo; otra moneda se cuenta y no se suma', () => {
     expect(analizar([f('A'), f('B', { fecha: '2026-11-30' }), f('C', { tipo: 'local' })], { desde: '2026-12-01', hasta: '2026-12-31', tipo: 'foraneo' }).n).toBe(1);

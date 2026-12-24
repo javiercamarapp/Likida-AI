@@ -23,6 +23,7 @@ import { MARCA_RETENIDA_OMITIDA } from './desglose_reglas';
 import { randomUUID } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
+import { anotarBitacora } from '@/lib/likida/bitacora_escritura';
 import { acotada } from '../presupuesto';
 import { exigir, traerTodo, traerPorIds, type RespuestaPg } from '../pg';
 import { DatoInvalido } from '../errores';
@@ -153,6 +154,8 @@ export interface Desglose extends Required<Omit<MetaDesglose, 'retenidaMotivo' |
   numeroLiquidacion?: string | null;
   numeroPago?: string | null;
   bitacoras?: string[] | null;
+  /** 0929: 0 = original; n ≥ 1 = su corrección. Ausente = no se leyó. */
+  correccionN?: number;
   enviadoOrigenEn: string | null;
   retenidaMotivo: string | null;
   creadoEn: string;
@@ -464,6 +467,18 @@ export async function leerContactoOperador(tenantId: string, operadorId: string)
   };
 }
 
+/** Deja en la auditoría un acto sobre el correo de un operador. NUNCA recibe el correo: solo ids. Mejor esfuerzo, no lanza. */
+export async function auditarCorreoOperador(tenantId: string, operadorId: string, accion: string, detalle: Record<string, unknown>): Promise<boolean> {
+  return anotarBitacora({ tenantId, actor: 'sistema', accion, entidad: 'operador', entidadId: operadorId, detalle });
+}
+
+/** Pone el correo SOLO si el operador no tiene uno que funcione (vacío o con rebote). `false` = ya lo tiene (alguien lo puso entre tanto): no se toca. */
+export async function registrarCorreoSinVigente(tenantId: string, operadorId: string, correo: string): Promise<boolean> {
+  const res = await acotada(supabaseAdmin().from('operador').update({ correo: normalizarCorreo(correo, 'correo'), correo_rebotado_en: null })
+    .eq('tenant_id', tenantId).eq('id', operadorId).or('correo.is.null,correo.eq.,correo_rebotado_en.not.is.null').select('id'), 'liqcorreo.operador_primer_correo');
+  return (exigirEscritura(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.operador_primer_correo') ?? []).length > 0;
+}
+
 /** Cambia el correo y/o el coordinador. Un correo nuevo borra el rebote anterior (era del correo viejo). */
 export async function guardarContactoOperador(
   tenantId: string, operadorId: string, cambios: { correo?: string | null; coordinadorId?: string | null },
@@ -664,7 +679,7 @@ export async function insertarDesglose(tenantId: string, m: MetaDesglose): Promi
 }
 
 const COLS_DESGLOSE =
-  'liquidacion_externa_id, bitacora, folio_origen, terminal, poliza, unidad, tipo_operador, dias, total_origen, enviado_origen_en, retenida_motivo, created_at';
+  'liquidacion_externa_id, bitacora, folio_origen, terminal, poliza, unidad, tipo_operador, dias, total_origen, enviado_origen_en, retenida_motivo, correccion_n, created_at';
 
 function aDesglose(r: Fila): Desglose {
   return {
@@ -673,6 +688,7 @@ function aDesglose(r: Fila): Desglose {
     unidad: (r.unidad as string | null) ?? null, tipoOperador: (r.tipo_operador as Desglose['tipoOperador']) ?? null,
     dias: r.dias == null ? null : Number(r.dias), totalOrigen: r.total_origen as 'tms' | 'calculado',
     enviadoOrigenEn: (r.enviado_origen_en as string | null) ?? null, retenidaMotivo: (r.retenida_motivo as string | null) ?? null,
+    ...(r.correccion_n != null ? { correccionN: Number(r.correccion_n) } : {}),
     creadoEn: String(r.created_at),
   };
 }
@@ -1183,7 +1199,7 @@ export interface ResultadoEntregaCorreo {
   operadorMarcado?: boolean;
 }
 
-const enmascarar = (c: string): string => {
+export const enmascarar = (c: string): string => {
   const [u = '', d = ''] = c.split('@');
   return `${u.slice(0, 1)}***@${d}`;
 };

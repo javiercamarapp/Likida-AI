@@ -519,6 +519,12 @@ describe('A37-A1-02: el correo de una corrección se rotula CORRECCIÓN', () => 
     expect(n.asunto).not.toMatch(/CORRECCIÓN/);
     expect(n.parrafos.join(' ')).not.toMatch(/CORRECCIÓN/);
   });
+
+  it('manda lo guardado, no el texto de la clave: el ordinal 0 no se rotula aunque la clave termine en «-R1»', () => {
+    const base = { periodoDesde: '2026-10-09', periodoHasta: '2026-10-14' };
+    expect(armarCorreoDesglose({ claveExterna: 'BIT-T01-9-R1', correccionN: 0, ...base }).correo.asunto).not.toMatch(/CORRECCIÓN/);
+    expect(armarCorreoDesglose({ claveExterna: 'BIT-T01-9-R1', correccionN: 1, ...base }).correo.asunto).toMatch(/^CORRECCIÓN/);
+  });
 });
 
 describe('correo del desglose: la etiqueta superior no repite el título', () => {

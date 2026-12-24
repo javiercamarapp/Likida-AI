@@ -112,6 +112,8 @@ export interface ContextoLiquidacion {
   retenidaMotivo?: string | null;
   /** El desglose se guardó con póliza provisional: el asunto y el cuerpo lo dicen (decisión del dueño). */
   polizaProvisional?: boolean;
+  /** 0929: el ordinal guardado de la corrección (0 = original). Sin él (sin encabezado) se mira la clave. */
+  correccionN?: number;
   /** A37-A1-liquidaciones-10: la bitácora REAL del desglose (`liquidacion_desglose.bitacora`). Sin ella se infiere de la clave. */
   bitacora?: string;
   /** Nombre del operador: nombra el adjunto como lo hace la nómina del cliente («NOMBRE DEL OPERADOR.xlsx», 26-nov-2026). */
@@ -295,12 +297,15 @@ function sinSaltos(t: string): string { return t.replace(/\s+/g, ' ').trim().sli
 /** Datos de la copia de revisión (rol `revisor`, 0933): el departamento del revisor y si el desglose quedó retenido. */
 export interface RevisionCorreo { departamento: string | null; retenidoMotivo: string | null }
 
+/** ¿Es la corrección de un desglose anterior? Manda lo GUARDADO: el texto de la clave lo elige quien envía. */
+const esCorreccionDe = (ctx: ContextoLiquidacion): boolean => (ctx.correccionN !== undefined ? ctx.correccionN > 0 : /-R\d+$/.test(ctx.claveExterna));
+
 /** Asunto neutro y cuerpo de 3 líneas. NINGUNA cifra de dinero ni nombre de empresa: el dato va en el adjunto. */
 export function armarCorreoDesglose(ctx: ContextoLiquidacion, revision?: RevisionCorreo): { correo: Correo; nombreAdjunto: string } {
   const bitacora = ctx.bitacora && ctx.bitacora.trim() !== '' ? ctx.bitacora.trim() : bitacoraDeClave(ctx.claveExterna);
   const rango = rangoCorto(ctx.periodoDesde, ctx.periodoHasta);
-  // A37-A1-02: una clave terminada en `-R<n>` es la CORRECCIÓN de un desglose ya enviado: el operador debe saberlo de inmediato.
-  const esCorreccion = /-R\d+$/.test(ctx.claveExterna);
+  // A37-A1-02: es la CORRECCIÓN de un desglose ya enviado: el operador debe saberlo de inmediato.
+  const esCorreccion = esCorreccionDe(ctx);
   const provisional = ctx.polizaProvisional === true;
   const asunto = `${revision ? '[Revisión] ' : ''}${revision?.retenidoMotivo ? 'RETENIDO — ' : ''}${provisional ? `${MARCA_POLIZA_PROVISIONAL.toUpperCase()} — ` : ''}${esCorreccion ? 'CORRECCIÓN — ' : ''}Desglose de pago — bitácora ${bitacora}${rango ? ` — ${rango}` : ''}`;
   const nombreAdjunto = nombreAdjuntoDesglose(bitacora, ctx.operadorNombre);
@@ -387,7 +392,7 @@ export function armarCorreoLoteRh(items: ReadonlyArray<ItemLote>, ahora: Date, p
   const fecha = rangoCorto(hoyMx(ahora), hoyMx(ahora));
   const desde = items.map((i) => i.ctx.periodoDesde.slice(0, 10)).sort()[0] ?? '';
   const hasta = items.map((i) => i.ctx.periodoHasta.slice(0, 10)).sort().slice(-1)[0] ?? '';
-  const correcciones = items.filter((i) => /-R\d+$/.test(i.ctx.claveExterna)).length;
+  const correcciones = items.filter((i) => esCorreccionDe(i.ctx)).length;
   const provisionales = items.filter((i) => i.ctx.polizaProvisional === true).length;
   const sufijoParte = partes > 1 ? ` (parte ${parte} de ${partes})` : partes === 0 ? ` (parte ${parte})` : '';
   const palabra = n === 1 ? 'desglose' : 'desgloses';
@@ -488,19 +493,21 @@ export function dependenciasEntregaCorreo(): DependenciasEntregaCorreo {
       let bitacora: string | undefined;
       let retenidaMotivo: string | null = null;
       let polizaProvisional = false;
+      let correccionN: number | undefined;
       try {
         const d = await leerDesglose(tenantId, id);
         // 1003: el folio de origen (lo que conoce el operador) manda sobre el identificador interno.
         if (d.ok && d.valor?.bitacora) bitacora = bitacoraVisible(d.valor);
         if (d.ok && d.valor?.retenidaMotivo) retenidaMotivo = d.valor.retenidaMotivo;
         if (d.ok && esPolizaProvisional(d.valor?.poliza)) polizaProvisional = true;
+        if (d.ok) correccionN = d.valor?.correccionN;
       } catch { /* sin encabezado: se usa la clave */ }
       // El nombre solo nombra el adjunto: si no se puede leer, el desglose sale igual con `desglose-<bitácora>.xlsx`.
       const contacto = l.operadorId ? await leerContactoOperador(tenantId, l.operadorId).catch(() => null) : null;
       const operadorNombre = contacto?.ok ? contacto.valor?.nombre : undefined;
       return {
         claveExterna: l.claveExterna, periodoDesde: l.periodoDesde, periodoHasta: l.periodoHasta, retenidaMotivo,
-        ...(polizaProvisional ? { polizaProvisional } : {}), ...(bitacora ? { bitacora } : {}), ...(operadorNombre ? { operadorNombre } : {}),
+        ...(polizaProvisional ? { polizaProvisional } : {}), ...(correccionN !== undefined ? { correccionN } : {}), ...(bitacora ? { bitacora } : {}), ...(operadorNombre ? { operadorNombre } : {}),
         ...(l.fueraDeTotales ? { fueraDeTotales: true } : {}),
       };
     },

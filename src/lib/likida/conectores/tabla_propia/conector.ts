@@ -26,8 +26,9 @@ const CAMPOS: readonly CampoCredencial[] = [
   { clave: 'sql_base', rotulo: 'SQL: base de datos', forma: 'texto', requerida: false, ayuda: 'El nombre de la base.', ejemplo: 'flota' },
   { clave: 'sql_usuario', rotulo: 'SQL: usuario de SOLO LECTURA', forma: 'texto', requerida: false, ayuda: 'Un usuario que solo pueda leer la vista de posiciones (SELECT sobre esa vista y nada más; el bloque SQL para crearlo está en docs/operacion/gps-proveedores.md). Aun así, Likida abre cada lectura en una transacción de solo lectura, con tiempo máximo y tope de filas y de bytes.', ejemplo: 'likida_lectura' },
   { clave: 'sql_clave', rotulo: 'SQL: contraseña', forma: 'secreto', requerida: false, ayuda: 'La contraseña de ese usuario. Se guarda cifrada y no vuelve a mostrarse.' },
-  { clave: 'sql_ssl', rotulo: 'SQL: certificado', forma: 'texto', requerida: false, ayuda: '«verificar» (por omisión) exige un certificado válido (o firmado por la CA de sql_ca); «sin_verificar» cifra pero acepta uno propio sin verificarlo (equivale a sslmode=require). La conexión SIEMPRE va cifrada (TLS): si el servidor no lo ofrece, no se lee.', ejemplo: 'verificar' },
+  { clave: 'sql_ssl', rotulo: 'SQL: certificado', forma: 'texto', requerida: false, ayuda: '«verificar» (por omisión) exige un certificado válido (o firmado por la CA de sql_ca); «sin_verificar» acepta un certificado propio, pero solo el de la huella que capture en sql_huella. La conexión SIEMPRE va cifrada (TLS): si el servidor no lo ofrece, no se lee.', ejemplo: 'verificar' },
   { clave: 'sql_ca', rotulo: 'SQL: CA de su servidor (opcional)', forma: 'secreto', requerida: false, ayuda: 'Si su servidor usa un certificado de una CA propia, pegue aquí el certificado de esa CA (PEM, de «-----BEGIN CERTIFICATE-----» a «-----END CERTIFICATE-----»; se acepta pegado en una sola línea). Con ella el certificado se verifica contra SU CA. No pegue nunca una llave privada.' },
+  { clave: 'sql_huella', rotulo: 'SQL: huella del certificado (obligatoria con «sin_verificar»)', forma: 'texto', requerida: false, ayuda: 'La huella SHA-256 del certificado de su servidor, la que muestra «openssl x509 -in server.crt -noout -fingerprint -sha256». Con ella solo nos conectamos a SU servidor. Admite varias separadas por coma para cambiar el certificado sin cortar la lectura.', ejemplo: 'AB:CD:…' },
   { clave: 'vista', rotulo: 'SQL: vista de posiciones', forma: 'texto', requerida: false, ayuda: 'El nombre de la vista (nombre o esquema.nombre). Solo se hace SELECT sobre ella.', ejemplo: 'esquema.vista_posiciones' },
   { clave: 'columnas', rotulo: 'SQL: columnas de la vista (JSON)', forma: 'texto', requerida: false, ayuda: 'Qué columna es cada dato: unidad (su número económico), lat, lon, fecha_hora, y opcionalmente velocidad_kmh e ignicion.', ejemplo: '{"unidad":"...","lat":"..."}' },
   { clave: 'vista_geocercas', rotulo: 'SQL: vista de geocercas (opcional)', forma: 'texto', requerida: false, ayuda: 'Para importar sus geocercas como sitios.', ejemplo: 'esquema.vista_geocercas' },
@@ -68,10 +69,11 @@ export async function probarTablaPropia(valores: ValoresCredencial, http: Http, 
     const minutosLeidos = Math.max(c.config.ventanaMinutos, 60);
     const r = await c.lector.leerPosiciones({ desdeUtc: new Date(ahora() - minutosLeidos * 60_000) });
     const resumen = resumirTablaCombinada(r.filas, c.config.zona, ahora());
+    const sinHuella = c.config.modo === 'sql_solo_lectura' && c.config.conexion.ssl === 'sin_verificar' && !c.config.conexion.huellas;
     const motivos = [...new Set(r.rechazadas.map((x) => x.motivo))].slice(0, 3).join('; ');
     return {
       ok: true,
-      detalle: `Se leyó su tabla: ${r.filas.length} posición(es) válida(s) en los últimos ${minutosLeidos} min${r.rechazadas.length ? ` y ${r.rechazadas.length} fila(s) rechazada(s) (${motivos})` : ''}.${r.filas.length === 0 ? ' Cero filas no es error, pero confirma que la vista trae datos recientes.' : ''}${resumen.frases.length ? ` ${resumen.frases.join(' ')}` : ''}`,
+      detalle: `Se leyó su tabla: ${r.filas.length} posición(es) válida(s) en los últimos ${minutosLeidos} min${r.rechazadas.length ? ` y ${r.rechazadas.length} fila(s) rechazada(s) (${motivos})` : ''}.${r.filas.length === 0 ? ' Cero filas no es error, pero confirma que la vista trae datos recientes.' : ''}${resumen.frases.length ? ` ${resumen.frases.join(' ')}` : ''}${sinHuella ? ' Atención: el certificado del servidor SQL no se está comprobando; captura su huella (sql_huella) o su CA (sql_ca).' : ''}`,
       verificadoContra: contra,
       sobreLaCredencial: 'sirve',
     };

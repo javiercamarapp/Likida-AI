@@ -78,7 +78,7 @@ export const dependenciasLiberarPorOmision = (): DependenciasLiberar => ({
   liberarRetencion: liberarRetencionDesglose,
   resolverExcepcion,
   existeCorreccionSiguiente: async (t, clave) => {
-    try { return (await buscarPorClave(t, claveSiguienteCorreccion(clave))) !== null; } catch { return null; }
+    return hayCorreccionSiguiente(t, clave);
   },
   registrarEvento,
   descartada: async (t, id) => {
@@ -95,6 +95,19 @@ export const dependenciasLiberarPorOmision = (): DependenciasLiberar => ({
 export function claveSiguienteCorreccion(clave: string): string {
   const m = /^(.*)-R(\d+)$/.exec(clave);
   return m ? `${m[1]}-R${Number(m[2]) + 1}` : `${clave}-R1`;
+}
+
+/**
+ * ¿La corrección siguiente existe de verdad? Una fila con esa clave cuenta solo si quedó GUARDADA como corrección (`correccion_n`): si
+ * no, cualquier bitácora cuyo número termine en `-R1` impediría liberar o reenviar otra. `null` = no se pudo leer.
+ */
+export async function hayCorreccionSiguiente(tenantId: string, clave: string): Promise<boolean | null> {
+  try {
+    const l = await buscarPorClave(tenantId, claveSiguienteCorreccion(clave));
+    if (!l) return false;
+    const d = await leerDesglose(tenantId, l.id);
+    return d.ok ? d.valor?.correccionN !== 0 : null;
+  } catch { return null; }
 }
 
 const rechazo = (motivo: MotivoRechazoLiberar, mensaje: string): ResultadoLiberar => ({ estado: 'rechazado', motivo, mensaje });

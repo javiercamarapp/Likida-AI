@@ -139,6 +139,11 @@ export function lectorPosiciones(sesion: SesionTms, opciones: OpcionesPosiciones
 const MAX_UNIDADES = 50_000;
 const PAGINA_UNIDADES = 1_000;
 const TIEMPOS_POR_UPDATE = 200;
+/**
+ * Actualizaciones por corrida. La referencia ya viaja en el alta por lotes; esto solo completa filas que existían SIN ella, y como los
+ * grupos (unidad, referencia) los decide el origen, sin tope cada posición costaba una escritura en serie.
+ */
+export const MAX_GRUPOS_DESPACHO = 200;
 
 /** Económico normalizado → id de unidad ACTIVA de ESTA flota. Los ambiguos quedan fuera. `null` = no se pudo leer. */
 async function unidadesPorEconomico(tenantId: string): Promise<Map<string, string> | null> {
@@ -171,6 +176,8 @@ export interface ResultadoDespachoRef {
   actualizadas: number;
   /** Lecturas que traían referencia pero cuya unidad no se pudo ligar por económico. */
   sinUnidad: number;
+  /** Grupos (unidad, referencia) que no se revisaron por el tope o por el reloj. Solo afecta a filas que ya existían sin referencia. */
+  omitidos?: number;
   error?: string;
 }
 
@@ -178,11 +185,13 @@ export interface ResultadoDespachoRef {
  * Estampa `posicion.despacho_ref` en las posiciones YA asentadas, por (tenant, unidad, medida_en). Solo toca filas
  * que existen (las que la compuerta de privacidad no dejó guardar no existen: no se crean aquí), solo con
  * referencia que viene, y no pisa una referencia ya asentada. No cambia la ruta única de escritura: no inserta.
+ * Acotado por `MAX_GRUPOS_DESPACHO` y por el reloj de la flota.
  */
-export async function asentarDespachoRef(tenantId: string, lecturas: readonly PosicionTms[]): Promise<ResultadoDespachoRef> {
+export async function asentarDespachoRef(tenantId: string, lecturas: readonly PosicionTms[], reloj: { venceEn?: number; ahora?: () => number } = {}): Promise<ResultadoDespachoRef> {
   const base: ResultadoDespachoRef = { actualizadas: 0, sinUnidad: 0 };
   const conRef = lecturas.filter((l) => l.despacho_ref !== undefined && l.despacho_ref !== '');
-  if (conRef.length === 0) return base;
+  const sinTiempo = () => reloj.venceEn !== undefined && (reloj.ahora ?? Date.now)() >= reloj.venceEn;
+  if (conRef.length === 0 || sinTiempo()) return base;
 
   const porEco = await unidadesPorEconomico(tenantId);
   if (porEco === null) return { ...base, error: 'no se pudieron leer las unidades de la flota' };
@@ -198,9 +207,16 @@ export async function asentarDespachoRef(tenantId: string, lecturas: readonly Po
     grupos.set(k, g);
   }
 
+  let updates = 0; let vistos = 0;
   for (const g of grupos.values()) {
     const tiempos = [...g.tiempos];
     for (let i = 0; i < tiempos.length; i += TIEMPOS_POR_UPDATE) {
+      if (updates >= MAX_GRUPOS_DESPACHO || sinTiempo()) {
+        base.omitidos = grupos.size - vistos;
+        logger.info('tms.posiciones.despacho_ref_tope', { tenantId, omitidos: base.omitidos });
+        return base;
+      }
+      updates += 1;
       const { data, error } = await acotada(
         supabaseAdmin().from('posicion')
           .update({ despacho_ref: g.ref })
@@ -217,6 +233,7 @@ export async function asentarDespachoRef(tenantId: string, lecturas: readonly Po
       }
       base.actualizadas += (data ?? []).length;
     }
+    vistos += 1;
   }
   return base;
 }
@@ -238,7 +255,7 @@ export async function asentarPosicionesTms(
 ): Promise<ResultadoSync & { despachoRef: ResultadoDespachoRef }> {
   const asentar = deps.asentar ?? asentarLecturas;
   const sellar = deps.despachoRef ?? asentarDespachoRef;
-  const lecturas: Lectura[] = lectura.filas.map(({ despacho_ref: _ref, ...l }) => l);
+  const lecturas: Lectura[] = lectura.filas.map(({ despacho_ref, ...l }) => ({ ...l, despachoRef: despacho_ref ?? null }));
   const r = await asentar(tenantId, PROVEEDOR_TMS_POSICIONES, lecturas, {
     // Las coordenadas inválidas ya se descartaron y contaron al leer; aquí se suman al conteo, no se repiten.
     invalidasDelLector: lectura.descartadasPorCoordenada,
@@ -248,7 +265,7 @@ export async function asentarPosicionesTms(
   });
   // Si el asentador cortó antes de guardar nada, no hay filas a las que estampar.
   const despachoRef = r.guardadas > 0 || r.error === undefined
-    ? await sellar(tenantId, lectura.filas)
+    ? await sellar(tenantId, lectura.filas, { venceEn: opciones.venceEn, ahora: opciones.reloj ?? opciones.ahora })
     : { actualizadas: 0, sinUnidad: 0 };
   return { ...r, despachoRef };
 }

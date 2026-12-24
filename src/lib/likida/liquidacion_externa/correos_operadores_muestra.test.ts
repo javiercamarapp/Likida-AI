@@ -34,6 +34,38 @@ describe('aplicarCorreosDeMuestra', () => {
   it('un correo distinto al guardado lo reemplaza: manda la fuente', async () => {
     expect((await correr([{ n: '1002', e: 'nuevo@ejemplo.test' }])).guardar).toEqual([['b', 'nuevo@ejemplo.test']]);
   });
+  it('con la llave de solo ingesta: el primero se guarda igual; cambiar uno registrado no se guarda y queda por aprobar', async () => {
+    const guardar = vi.fn(async () => {}); const retenerCambio = vi.fn(async () => {});
+    const con = (simular: boolean) => aplicarCorreosDeMuestra('t', { bitacoras: [{ EmailOperador: 'uno@ejemplo.test' }, { EmailOperador: 'nuevo@ejemplo.test' }, { EmailOperador: 'dos@ejemplo.test' }].slice(0, 2) },
+      { desgloses: ['1001', '1002'].map((n) => ({ bitacora: `B-${n}`, operador: { numeroEmpleado: n } }) as unknown as DesgloseBitacora), indices: [0, 1] }, { simular },
+      { porNumero: async (_t, ns) => OPS.filter((x) => ns.includes(x.numeroEmpleado)), porCorreo: async () => [], rebotados: async () => [], guardar, retenerCambio });
+    const r = await con(false);
+    expect(guardar.mock.calls).toEqual([['t', 'a', 'uno@ejemplo.test']]);
+    expect(retenerCambio.mock.calls).toEqual([['t', { operadorId: 'b', numeroEmpleado: '1002', correo: 'nuevo@ejemplo.test', bitacora: 'B-1002' }]]);
+    expect([...r.avisos]).toEqual([[1, { codigo: 'correo_por_aprobar', campo: 'EmailOperador' }]]);
+    expect(r.guardados).toBe(1);
+    retenerCambio.mockClear();
+    await con(true);
+    expect(retenerCambio).not.toHaveBeenCalled();
+  });
+  describe('los tres casos con la llave de solo ingesta', () => {
+    const caso = async (ficha: Pick<OperadorConCorreo, 'correo' | 'rebotado'>, email: string) => {
+      const guardar = vi.fn(async () => {}); const retenerCambio = vi.fn(async () => {}); const reemplazarRebotado = vi.fn(async () => {});
+      const r = await aplicarCorreosDeMuestra('t', { bitacoras: [{ EmailOperador: email }] },
+        { desgloses: [{ bitacora: 'B', operador: { numeroEmpleado: '1' } } as unknown as DesgloseBitacora], indices: [0] }, { simular: false },
+        { porNumero: async () => [{ id: 'x', numeroEmpleado: '1', ...ficha }], porCorreo: async () => [], rebotados: async () => [], guardar, retenerCambio, reemplazarRebotado });
+      return [guardar, reemplazarRebotado, retenerCambio].map((f) => f.mock.calls.length).concat(r.avisos.size);
+    };
+    it('sin correo se registra; con rebote se reemplaza; si funciona se retiene', async () => {
+      expect(await caso({ correo: null }, 'n@ejemplo.test')).toEqual([1, 0, 0, 0]);
+      expect(await caso({ correo: '  ' }, 'n@ejemplo.test')).toEqual([1, 0, 0, 0]);
+      expect(await caso({ correo: 'v@ejemplo.test', rebotado: true }, 'n@ejemplo.test')).toEqual([0, 1, 0, 0]);
+      expect(await caso({ correo: 'v@ejemplo.test', rebotado: false }, 'n@ejemplo.test')).toEqual([0, 0, 1, 1]);
+    });
+    it('solo mayúsculas o espacios distintos no son un cambio', async () => {
+      expect(await caso({ correo: ' V@Ejemplo.test' }, '  v@EJEMPLO.test ')).toEqual([0, 0, 0, 0]);
+    });
+  });
   it('el correo de otro operador no se guarda, ni dos operadores con el mismo en el lote', async () => {
     expect(await correr([{ n: '1001', e: 'dos@ejemplo.test' }])).toMatchObject({ guardar: [], avisos: [[0, 'correo_repetido']] });
     expect(await correr([{ n: '1001', e: 'x@ejemplo.test' }, { n: '1003', e: 'x@ejemplo.test' }])).toMatchObject({ guardar: [], avisos: [[0, 'correo_repetido'], [1, 'correo_repetido']] });

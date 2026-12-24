@@ -241,3 +241,39 @@ describe('paginar', () => {
     expect(s.peticiones).toHaveLength(0);
   });
 });
+
+describe('presupuesto de datos de una lectura', () => {
+  const abrir = (http: Http) => new SesionTms({ http, base: BASE, login: LOGIN, credenciales: CRED, reloj: { ahora: () => 1, dormir: async () => undefined } });
+  const PAG: ConfigPaginacion = { tipo: 'pagina', tamano: 10 };
+
+  it('por filas: se corta con backlog y continúa sin repetir ni perder', async () => {
+    const s = servidor(filasDe(45), 'pagina', 10);
+    const a = await paginar(abrir(s.http), MAPEO, VENTANA, { paginacion: PAG, maxFilas: 20 });
+    if (!a.ok) throw new Error(a.motivo);
+    expect(a).toMatchObject({ backlog: true, completa: false, reanudar: { tipo: 'pagina', pagina: 3 } });
+    const b = await paginar(abrir(s.http), MAPEO, { ...VENTANA, reanudar: a.reanudar }, { paginacion: PAG });
+    if (!b.ok) throw new Error(b.motivo);
+    expect([...folios(a), ...folios(b)]).toEqual(filasDe(45).map((f) => f.folio));
+  });
+
+  it('por bytes: la página que ya no cabe no se procesa y es la primera de la siguiente corrida', async () => {
+    const s = servidor(filasDe(45), 'pagina', 10);
+    const peso = JSON.stringify({ data: { items: filasDe(10) } }).length;
+    const a = await paginar(abrir(s.http), MAPEO, VENTANA, { paginacion: PAG, maxBytes: Math.floor(peso * 2.5) });
+    if (!a.ok) throw new Error(a.motivo);
+    expect(a.filas).toHaveLength(20);
+    expect(a.reanudar).toEqual({ tipo: 'pagina', pagina: 3 });
+  });
+
+  it('una sola página más grande que el tope es falla de formato, no un ciclo que nunca avanza', async () => {
+    const r = await paginar(abrir(servidor(filasDe(10), 'pagina', 10).http), MAPEO, VENTANA, { paginacion: PAG, maxBytes: 50 });
+    expect(r).toMatchObject({ ok: false, falla: 'formato' });
+  });
+
+  it('la cuenta se comparte entre llamadas de la misma lectura', async () => {
+    const presupuesto = { bytes: 0, filas: 0 };
+    await paginar(abrir(servidor(filasDe(20), 'pagina', 10).http), MAPEO, VENTANA, { paginacion: PAG, maxFilas: 20, presupuesto });
+    const b = await paginar(abrir(servidor(filasDe(20), 'pagina', 10).http), MAPEO, VENTANA, { paginacion: PAG, maxFilas: 20, presupuesto });
+    expect(b).toMatchObject({ ok: true, paginas: 0, backlog: true });
+  });
+});

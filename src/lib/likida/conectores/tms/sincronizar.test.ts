@@ -432,6 +432,42 @@ describe('presupuesto de la corrida y reanudación', () => {
   });
 });
 
+describe('reparto del reloj entre flotas', () => {
+  it('una flota cuyo servidor nunca termina gasta su parte, no la de las demás', async () => {
+    const reloj = nuevoReloj(); const datos = origenSintetico({ viajes: 5 });
+    const buena = crearOrigen(datos, reloj, { avanzarMs: 100 });
+    const fin = T0 + 100_000; const pedidas: string[] = []; const intentos: string[] = [];
+    // El servidor de la primera entrega siempre otra página con filas nuevas, despacio.
+    const http: Http = async (pet) => {
+      if (!pet.url.startsWith('https://lenta.')) return buena.http(pet);
+      if (new URL(pet.url).pathname === '/api/login') return { estado: 200, encabezados: {}, cuerpo: JSON.stringify({ token: 't' }) };
+      reloj.t += 9_000; pedidas.push(pet.url);
+      return { estado: 200, encabezados: {}, cuerpo: JSON.stringify({ data: { items: [{ ...datos.viajes[0], Icident: `X-${pedidas.length}` }] } }) };
+    };
+    const una = (tenantId: string, base_url: string): FlotaTms => ({ tenantId, valores: { ...VALORES, base_url }, mapeos: { viajes: MAPEO_VIAJES_SUPUESTO } });
+    const m = crearMundo(() => [una('t-lenta', 'https://lenta.ejemplo.test'), una('t-buena', VALORES.base_url)], buena, reloj);
+    m.deps.http = http;
+    m.deps.marcarIntento = async (t) => { intentos.push(t); };
+    const r = await sincronizarTms(m.deps, { venceEn: fin });
+    expect(rec(r, 'viajes', 0)).toMatchObject({ estado: 'parcial', backlog: true });
+    expect(rec(r, 'viajes', 1)).toMatchObject({ estado: 'ok', entregadas: 5 });
+    expect(reloj.t).toBeLessThan(T0 + 65_000);
+    expect(intentos).toEqual(['t-lenta', 't-buena']);
+  });
+
+  it('las posiciones reciben el reloj de su flota, y si no se guardaron no se adelanta el punto de reanudación', async () => {
+    const reloj = nuevoReloj(); const o = crearOrigen(origenSintetico({ posiciones: 40 }), reloj, { tam: 10, avanzarMs: 10_000 });
+    const solo: FlotaTms = { tenantId: TENANT, valores: { ...VALORES }, mapeos: { posiciones: MAPEO_POSICIONES_SUPUESTO } };
+    const m = crearMundo(() => [solo], o, reloj);
+    const vistos: Array<number | undefined> = [];
+    m.deps.entregas.posiciones = async (_t, _l, venceEn) => { vistos.push(venceEn); return { guardadas: 0, error: 'quedaron posiciones por guardar' }; };
+    const r = await sincronizarTms(m.deps, { venceEn: T0 + 30_000 });
+    expect(vistos).toEqual([T0 + 30_000]);
+    expect(rec(r, 'posiciones').estado).not.toBe('ok');
+    expect((m.estados.get(`${TENANT}|posiciones`) as EstadoSync).cursor).toBeNull();
+  });
+});
+
 describe('métricas', () => {
   it('cuenta las peticiones al origen y las sesiones renovadas tras un 401', async () => {
     const reloj = nuevoReloj(); const o = crearOrigen(origenSintetico(), reloj, { primerTokenVencido: true });
@@ -620,19 +656,26 @@ describe('depsReales: quién entra (opt-in) y cómo se guarda el avance', () => 
     expect(leerCredencial).toHaveBeenCalledWith('t-buena', 'tms_api_lectura');
   });
 
-  it('A37-TRANSVERSAL-08: el turno ROTA: va primero la flota que lleva más tiempo sin una lectura exitosa (o sin estado)', async () => {
+  it('A37-TRANSVERSAL-08: el turno ROTA por el último INTENTO: quien nunca termina no se queda siempre al frente', async () => {
     tablas.conector_credencial = ['t-a', 't-b', 't-c', 't-d'].map((t) => cred(t));
     tablas.tms_mapeo = ['t-a', 't-b', 't-c', 't-d'].map((t) => mapeo(t, 'viajes'));
     tablas.tms_sincronizacion = [
-      { tenant_id: 't-a', recurso: 'viajes', ultima_ok_en: '2026-10-15T11:50:00.000Z' }, // la más reciente: al final
-      { tenant_id: 't-b', recurso: 'viajes', ultima_ok_en: '2026-10-15T08:00:00.000Z' }, // la más vieja con éxito
-      { tenant_id: 't-c', recurso: 'viajes', ultima_ok_en: null },                         // nunca terminó: primero
-      // t-d sin estado: también primero; el empate entre t-c y t-d se rompe por id
+      { tenant_id: 't-a', recurso: 'viajes', ultima_ok_en: '2026-10-15T11:40:00.000Z', actualizado_en: '2026-10-15T11:40:00.000Z' },
+      { tenant_id: 't-b', recurso: 'viajes', ultima_ok_en: '2026-10-15T08:00:00.000Z', actualizado_en: '2026-10-15T08:00:00.000Z' }, // el intento más viejo
+      { tenant_id: 't-c', recurso: 'viajes', ultima_ok_en: null, actualizado_en: '2026-10-15T11:50:00.000Z' },                         // nunca terminó, pero acaba de tener turno: al final
+      // t-d sin estado: nunca ha tenido turno, va primero
     ];
     leerCredencial.mockResolvedValue({ ...VALORES });
     const flotas = await depsReales().listarFlotas();
-    expect(flotas.map((f) => f.tenantId)).toEqual(['t-c', 't-d', 't-b', 't-a']);
+    expect(flotas.map((f) => f.tenantId)).toEqual(['t-d', 't-b', 't-a', 't-c']);
     expect(flotas.find((f) => f.tenantId === 't-b')?.ultimaOkEn).toBe('2026-10-15T08:00:00.000Z');
+    expect(flotas.find((f) => f.tenantId === 't-c')?.ultimaOkEn).toBeNull(); // la alarma de atraso sigue viendo que nunca terminó
+  });
+
+  it('marcar el intento solo manda la marca de tiempo: no pisa el avance guardado', async () => {
+    await depsReales().marcarIntento!('t-a', ['viajes', 'peajes']);
+    expect(upserts).toHaveLength(1);
+    for (const f of upserts[0].filas as Array<Record<string, unknown>>) expect(Object.keys(f).sort()).toEqual(['actualizado_en', 'recurso', 'tenant_id']);
   });
 
   it('A37-TRANSVERSAL-08: una flota sin turno de reloj y con horas sin lectura exitosa queda en `atrasadas`; la reciente no', async () => {
