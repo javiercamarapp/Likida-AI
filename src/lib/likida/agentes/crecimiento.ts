@@ -218,14 +218,11 @@ function yaEstaba(agente: AgenteCrecimiento, que: string): ResultadoCrecimiento 
 // un PR — el mismo circuito que los artículos.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** Filas de `sitio_evento` que una ventana lee. Muy por encima de la escala
- *  real; si se llena, el parte lo DICE en vez de callar lo que no cupo. */
-export const TOPE_EVENTOS_SITIO = 20_000;
-
 export interface FilaEmbudo {
   pagina: string;
   evento: 'pageview' | 'conversion';
-  dia: string;
+  /** Cuántos eventos representa la fila; ausente = uno. */
+  n?: number;
 }
 
 export interface EmbudoPagina {
@@ -243,8 +240,8 @@ export function armarEmbudo(filas: FilaEmbudo[]): EmbudoPagina[] {
   const acc = new Map<string, { vistas: number; conversiones: number }>();
   for (const f of filas) {
     const a = acc.get(f.pagina) ?? { vistas: 0, conversiones: 0 };
-    if (f.evento === 'pageview') a.vistas += 1;
-    else a.conversiones += 1;
+    if (f.evento === 'pageview') a.vistas += f.n ?? 1;
+    else a.conversiones += f.n ?? 1;
     acc.set(f.pagina, a);
   }
   return [...acc.entries()]
@@ -326,7 +323,7 @@ export function proponerMejoras(embudo: EmbudoPagina[], articulos: number): Prop
 /** El cuerpo del parte del lead magnet. PURO. */
 export function armarParteLeadMagnet(
   embudo: EmbudoPagina[], props: Propuesta[], desde: string, hasta: string,
-  totalFilas: number, truncado: boolean,
+  totalFilas: number,
 ): string {
   const l: string[] = [
     `LEAD MAGNET — el embudo de la semana del ${desde} (ventana cerrada: ${desde} a ${hasta})`,
@@ -345,11 +342,7 @@ export function armarParteLeadMagnet(
       l.push(`  · ${e.pagina} — ${numero(e.vistas)} vista(s) · ${numero(e.conversiones)} conversión(es) · ${tasa}`);
     }
     l.push('');
-    l.push(`Total de eventos leídos en la ventana: ${numero(totalFilas)}.`);
-  }
-  if (truncado) {
-    l.push('');
-    l.push(`VENTANA TRUNCADA A ${numero(TOPE_EVENTOS_SITIO)} EVENTOS: la semana tuvo más de los que este parte alcanzó a leer. Todo lo de arriba se afirma sobre los leídos; las cifras son un PISO, no el total.`);
+    l.push(`Total de eventos en la ventana: ${numero(totalFilas)}.`);
   }
   l.push('');
   if (props.length === 0) {
@@ -370,30 +363,16 @@ export function armarParteLeadMagnet(
   return l.join('\n');
 }
 
-/** Los eventos de la ventana. LANZA si no se pueden leer: un embudo sobre una
- *  tabla ciega afirmaría «nadie visitó». */
-async function leerEventos(desdeIso: string, hastaIso: string): Promise<{ filas: FilaEmbudo[]; truncado: boolean }> {
-  const { data, error, count } = await acotada(supabaseAdmin()
-    .from('sitio_evento')
-    // `count: 'exact'` y no `length === tope`: PostgREST recorta a `max_rows`
-    // sin avisar, así que comparar el largo contra el `.limit()` no detecta
-    // nada (la lección ESC-8, ya aprendida en backoffice.ts).
-    .select('pagina, evento, created_at', { count: 'exact' })
-    .gte('created_at', desdeIso)
-    .lt('created_at', hastaIso)
-    .order('created_at', { ascending: false })
-    .limit(TOPE_EVENTOS_SITIO), 'crecimiento.embudo');
-  if (error) throw new Error(`leerEventos: ${error.message}`);
-  const crudas = (data ?? []) as Array<Record<string, unknown>>;
-  const truncado = typeof count === 'number' ? count > crudas.length : crudas.length >= TOPE_EVENTOS_SITIO;
-  return {
-    filas: crudas.map((f) => ({
-      pagina: String(f.pagina),
-      evento: f.evento === 'conversion' ? 'conversion' : 'pageview',
-      dia: String(f.created_at).slice(0, 10),
-    })),
-    truncado,
-  };
+/** El embudo de la ventana, contado EN LA BASE (`embudo_sitio`, 1062). LANZA si no se puede leer: un embudo sobre una tabla ciega
+ *  afirmaría «nadie visitó». F104: antes se leían filas con tope, y un exceso de vistas sacaba las conversiones de la lectura. */
+async function leerEmbudo(desdeIso: string, hastaIso: string): Promise<{ filas: FilaEmbudo[]; total: number }> {
+  const { data, error } = await acotada(
+    supabaseAdmin().rpc('embudo_sitio', { p_desde: desdeIso, p_hasta: hastaIso }), 'crecimiento.embudo');
+  if (error) throw new Error(`leerEmbudo: ${error.message}`);
+  const filas = ((data ?? []) as Array<{ pagina: string; evento: string; n: number | string }>).map((f): FilaEmbudo => ({
+    pagina: String(f.pagina), evento: f.evento === 'conversion' ? 'conversion' : 'pageview', n: Number(f.n),
+  }));
+  return { filas, total: filas.reduce((t, f) => t + (f.n ?? 1), 0) };
 }
 
 async function correrLeadMagnet(disparo: DisparoCorrida, hoy: string): Promise<ResultadoCrecimiento> {
@@ -407,18 +386,17 @@ async function correrLeadMagnet(disparo: DisparoCorrida, hoy: string): Promise<R
       await anotarCorrida(agente, inicio, 'ok', disparo, { pieza: 'ya_existia', titulo });
       return yaEstaba(agente, 'el parte del embudo de la semana cerrada');
     }
-    const { filas, truncado } = await leerEventos(inicioDiaMx(desde), inicioDiaMx(lunes));
+    const { filas, total } = await leerEmbudo(inicioDiaMx(desde), inicioDiaMx(lunes));
     const embudo = armarEmbudo(filas);
     const props = proponerMejoras(embudo, ARTICULOS.length);
-    const cuerpo = armarParteLeadMagnet(embudo, props, desde, masDias(lunes, -1), filas.length, truncado);
+    const cuerpo = armarParteLeadMagnet(embudo, props, desde, masDias(lunes, -1), total);
     const res = await encolarPiezaCrecimiento(agente, 'embudo_lead_magnet', titulo, cuerpo, {
       ventana: { desde, hasta: lunes },
       embudo: embudo.map((e) => ({ pagina: e.pagina, vistas: e.vistas, conversiones: e.conversiones, tasa_pct: e.tasaPct })),
       propuestas: props.map((p) => p.clave),
-      truncado,
       consultas: ['sitio_evento (ventana cerrada)'],
     });
-    await anotarCorrida(agente, inicio, 'ok', disparo, { pieza: res, paginas: embudo.length, eventos: filas.length, propuestas: props.length });
+    await anotarCorrida(agente, inicio, 'ok', disparo, { pieza: res, paginas: embudo.length, eventos: total, propuestas: props.length });
     return { resultado: 'corrio', piezas: res === 'encolada' ? 1 : 0, motivo: res === 'ya_existia' ? 'otra corrida ganó el periodo' : undefined, costoUsd: 0 };
   } catch (e) {
     await anotarCorrida(agente, inicio, 'fallo', disparo, { titulo }, {

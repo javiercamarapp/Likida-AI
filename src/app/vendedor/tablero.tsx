@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { numero } from '@/lib/formato';
+import { fechaHoraMx, numero } from '@/lib/formato';
 import { Cajon } from '@/app/ui-proto/capas';
 import { Boton, ChipBoton, Insignia, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { CampoArea } from '@/app/admin/bo/campos';
@@ -30,6 +30,8 @@ export interface TarjetaProspecto {
   vendedorId: string | null;
   /** Resuelto por el servidor; `null` = sin asignar. */
   vendedorNombre: string | null;
+  /** Alguien reservó con el correo de este prospecto y falta confirmarlo con la persona. */
+  citaPorConfirmar?: { inicio: string | null } | null;
 }
 
 export interface ColumnaTablero {
@@ -61,7 +63,7 @@ function Detalle({ p, orden, transiciones, rotulos, mover, guardarNota, conVende
   alMover: () => void;
 }) {
   const { t: tr } = useT('admin_sistema', admin_sistemaEs);
-  const { t } = useT('ui_comun', ui_comunEs);
+  const { t, idioma } = useT('ui_comun', ui_comunEs);
   const [pendiente, empezar] = useTransition();
   const [respuesta, setRespuesta] = useState<ResultadoAccion | null>(null);
   const [nota, setNota] = useState(p.notas ?? '');
@@ -90,6 +92,7 @@ function Detalle({ p, orden, transiciones, rotulos, mover, guardarNota, conVende
         {conVendedor ? <><dt>{t('vend.vendedor')}</dt><dd>{p.vendedorNombre ?? t('vend.sin_asignar')}</dd></> : null}
         <dt>{t('vend.ciudad')}</dt><dd>{p.ciudad ?? sinDato}</dd>
         <dt>{t('vend.vacante')}</dt><dd>{p.vacante ?? sinDato}</dd>
+        {p.citaPorConfirmar ? <><dt>{t('vend.cita_por_confirmar')}</dt><dd>{p.citaPorConfirmar.inicio ? `${fechaHoraMx(p.citaPorConfirmar.inicio, idioma)}. ` : ''}{t('vend.cita_por_confirmar_nota')}</dd></> : null}
       </dl>
 
       {destinos.length > 0 ? (

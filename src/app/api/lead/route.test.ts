@@ -11,9 +11,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 //    llevarse el prospecto.
 //  · El canal se deduce de la atribución, y un click id manda sobre el utm_*
 //    porque lo pega la plataforma, no quien armó la URL.
-//  · Un lead sobre un prospecto que YA existe NO escribe nada y contesta LO MISMO
-//    que un alta (F20: ni sobrescribe, ni rellena huecos, ni da un oráculo de
-//    existencia).
+//  · Un lead sobre un prospecto que YA existe no toca esa fila (F20) y se guarda
+//    aparte, por revisar (F72); contesta LO MISMO que un alta, sin oráculo.
 //  · El cupo global diario de altas lo cobra solo quien va a insertar, y una IP
 //    sola no lo gasta (F1).
 //  · El correo que escribe un anónimo se guarda solo si tiene forma de correo
@@ -22,6 +21,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const llamadas: Array<{ op: string; payload: Record<string, unknown> }> = [];
 const respuestas: Array<{ data: unknown; error: { message: string } | null }> = [];
+const filtros: Array<[string, unknown]> = [];
 
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
@@ -29,7 +29,7 @@ vi.mock('@/lib/supabase/admin', () => ({
       const b: Record<string, unknown> = {};
       Object.assign(b, {
         select: () => b,
-        eq: () => b,
+        eq: (c: string, v: unknown) => { filtros.push([c, v]); return b; },
         limit: () => b,
         update: (p: Record<string, unknown>) => { llamadas.push({ op: 'update', payload: p }); return b; },
         insert: (p: Record<string, unknown>) => { llamadas.push({ op: 'insert', payload: p }); return b; },
@@ -80,7 +80,7 @@ const LEAD = {
 /** Cola: primero la lectura de duplicados, luego la escritura. */
 function nuevoLead() { respuestas.push({ data: [], error: null }, { data: null, error: null }); }
 
-beforeEach(() => { llamadas.length = 0; respuestas.length = 0; contadores.clear(); ipActual = '1.2.3.4'; vi.mocked(logger.info).mockClear(); vi.mocked(logger.warn).mockClear(); });
+beforeEach(() => { filtros.length = 0; llamadas.length = 0; respuestas.length = 0; contadores.clear(); ipActual = '1.2.3.4'; vi.mocked(logger.info).mockClear(); vi.mocked(logger.warn).mockClear(); });
 
 describe('CORS: la lista de orígenes es cerrada', () => {
   it('likida.ai sí recibe la cabecera', async () => {
@@ -193,7 +193,7 @@ describe('deduplicar sin destruir', () => {
     expect(llamadas.filter((l) => l.op === 'insert')).toHaveLength(1);
   });
 
-  it('la llave del doble clic es el correo (o la empresa, sin correo): otra empresa no se bloquea', async () => {
+  it('la llave del doble clic es el envío entero: otra empresa no se bloquea', async () => {
     nuevoLead(); nuevoLead();
     await postear(LEAD);
     await postear({ ...LEAD, empresa: 'Fletes del Norte', correo: 'x@norte.mx' });
@@ -204,26 +204,71 @@ describe('deduplicar sin destruir', () => {
     nuevoLead();
     await postear(LEAD);
     const llaves = [...contadores.keys()];
-    const dobleClic = llaves.filter((k) => k.startsWith('lead:llave:'));
-    expect(dobleClic, 'se cobró la llave natural del doble clic').toHaveLength(1);
-    expect(dobleClic[0]).toMatch(/^lead:llave:[0-9a-f]{32}$/);
+    const dobleClic = llaves.filter((k) => k.startsWith('lead:envio:'));
+    expect(dobleClic, 'la llave en vuelo y la de «ya guardado»').toHaveLength(2);
+    for (const k of dobleClic) expect(k).toMatch(/^lead:envio:[0-9a-f]{32}(:guardado)?$/);
     for (const k of llaves) {
       expect(k.toLowerCase(), `llave «${k}»`).not.toContain(String(LEAD.correo).toLowerCase());
       expect(k.toLowerCase(), `llave «${k}»`).not.toContain(String(LEAD.empresa).toLowerCase());
     }
   });
 
-  it('un correo conocido NO inserta un segundo prospecto NI escribe nada (F20)', async () => {
-    respuestas.push({ data: [{ id: 'p-1', estado: 'negociacion' }], error: null });
+  it('un correo conocido se guarda APARTE, marcado para revisión y ligado al original (F72)', async () => {
+    respuestas.push({ data: [{ id: 'p-1', estado: 'negociacion' }], error: null }, { data: null, error: null });
     const r = await postear(LEAD);
     expect(r.status).toBe(200);
-    expect(llamadas).toEqual([]); // ni insert ni update
+    expect(llamadas.map((l) => l.op)).toEqual(['insert']); // nunca update
+    expect(llamadas[0].payload).toMatchObject({
+      por_revisar: 'repetido', coincide_con: 'p-1', lead_clave: null, estado: 'nuevo', telefono: LEAD.whatsapp,
+    });
+    expect(String(llamadas[0].payload.notas)).toContain('POR REVISAR');
   });
+
+  it('el correo se guarda y se busca normalizado: «A@GAL.MX» es «a@gal.mx» (F121)', async () => {
+    nuevoLead();
+    await postear({ ...LEAD, correo: '  A@GAL.MX ' });
+    expect(filtros).toContainEqual(['correo_normalizado', 'a@gal.mx']);
+    expect(llamadas[0].payload.correo).toBe('a@gal.mx');
+  });
+
+  it('otra red que manda antes el mismo correo no ocupa el lugar del envío verdadero (F103)', async () => {
+    nuevoLead();
+    ipActual = '5.5.5.5';
+    await postear({ empresa: 'Cualquiera', correo: LEAD.correo });
+    ipActual = '1.2.3.4';
+    respuestas.push({ data: [{ id: 'p-ajeno' }], error: null }, { data: null, error: null });
+    expect((await postear(LEAD)).status).toBe(200);
+    expect(llamadas).toHaveLength(2);
+    expect(llamadas[1].payload).toMatchObject({ empresa: LEAD.empresa, telefono: LEAD.whatsapp, coincide_con: 'p-ajeno' });
+  });
+
+  it('el reintento tras un 503 se guarda: la llave del doble clic no contesta 200 por algo que nunca se escribió (F103)', async () => {
+    respuestas.push({ data: null, error: { message: 'db down' } });
+    expect((await postear(LEAD)).status).toBe(503);
+    nuevoLead();
+    expect((await postear(LEAD)).status).toBe(200);
+    expect(llamadas.filter((l) => l.op === 'insert')).toHaveLength(1);
+  }, 15_000);
 
   it('buscar al prospecto pide solo `id`: no depende de columnas que una migración sin correr haría fallar', async () => {
     respuestas.push({ data: [{ id: 'p-1' }], error: null });
     const r = await postear(LEAD);
     expect(r.status).toBe(200);
+  });
+});
+
+describe('la red de seguridad de la 1061', () => {
+  it('sin las columnas de la 1061 el envío repetido se guarda igual y la nota dice que está por revisar', async () => {
+    respuestas.push(
+      { data: [{ id: 'p-1' }], error: null },
+      { data: null, error: { message: "Could not find the 'coincide_con' column of 'prospecto' in the schema cache" } },
+      { data: null, error: { message: "Could not find the 'por_revisar' column of 'prospecto' in the schema cache" } },
+      { data: null, error: null },
+    );
+    expect((await postear(LEAD)).status).toBe(200);
+    const ultima = llamadas[llamadas.length - 1].payload;
+    expect(ultima).not.toHaveProperty('por_revisar');
+    expect(String(ultima.notas)).toContain('POR REVISAR');
   });
 });
 
@@ -307,10 +352,10 @@ describe('el lead nunca falla en silencio', () => {
 // anónimo escriba el teléfono AL QUE LLAMA EL VENDEDOR, y la nota «sin verificar» se anteponía a las notas del vendedor y las
 // recortaba a 4,000 caracteres (unas cuantas peticiones bastaban para borrarlas).
 //
-// La regla de ahora: una petición pública solo CREA filas. Sobre un prospecto que existe no escribe nada, y contesta lo
-// mismo que un alta (sin oráculo de «¿este correo ya está en el CRM?»).
+// La regla de ahora: una petición pública solo CREA filas. Al prospecto que existe no se le toca; el envío queda aparte, por
+// revisar (F72: antes se tiraba con un 200), y contesta lo mismo que un alta (sin oráculo de «¿este correo ya está en el CRM?»).
 // ═══════════════════════════════════════════════════════════════════════════
-describe('F20 — un lead público solo CREA filas; sobre un prospecto que existe no escribe nada', () => {
+describe('F20 — un lead público solo CREA filas; al prospecto que existe no se le toca', () => {
   /** Un prospecto que YA tiene todo, como el que viene del censo o el que un vendedor ya trabajó. */
   const YA_TIENE = {
     id: 'p-1', estado: 'negociacion', empresa: 'Transportes GAL',
@@ -326,29 +371,31 @@ describe('F20 — un lead público solo CREA filas; sobre un prospecto que exist
       unidades: '250+', empleados: '30+', urgencia: 'inmediata', atribucion: { fbclid: 'z' },
     });
     expect(r.status).toBe(200);
-    expect(llamadas, 'ningún insert ni update sobre un prospecto existente').toEqual([]);
+    expect(llamadas.map((l) => l.op), 'ningún update; el envío va en su propia fila').toEqual(['insert']);
+    expect(llamadas[0].payload).toMatchObject({ por_revisar: 'repetido', coincide_con: 'p-1' });
   });
 
   it('un HUECO tampoco se rellena: antes el anónimo escribía el teléfono al que llama el vendedor', async () => {
     respuestas.push({ data: [{ ...YA_TIENE, telefono: null, unidades: '' }], error: null });
     await postear(LEAD);
-    expect(llamadas).toEqual([]);
+    expect(llamadas.map((l) => l.op)).toEqual(['insert']);
   });
 
-  it('reenviar el formulario una y otra vez no toca las notas del vendedor (0 escrituras en 6 reenvíos)', async () => {
+  it('reenviar el formulario una y otra vez no toca las notas del vendedor (0 updates en 6 reenvíos)', async () => {
     for (let i = 0; i < 6; i++) {
       contadores.clear(); // pasa el tiempo: ni el doble clic ni los topes por IP son lo que se prueba aquí
       respuestas.push({ data: [YA_TIENE], error: null });
       await postear({ ...LEAD, whatsapp: `55000000${i}0`, empresa: `Otra ${i}` });
     }
-    expect(llamadas).toEqual([]);
+    expect(llamadas.filter((l) => l.op === 'update')).toEqual([]);
   });
 
   it('sin correo, un lead con el nombre de una empresa que ya existe tampoco la toca', async () => {
     respuestas.push({ data: [YA_TIENE], error: null });
     const r = await postear({ ...LEAD, correo: undefined, whatsapp: '5500000000' });
     expect(r.status).toBe(200);
-    expect(llamadas).toEqual([]);
+    expect(llamadas.map((l) => l.op)).toEqual(['insert']);
+    expect(llamadas[0].payload).toMatchObject({ por_revisar: 'empresa_repetida', coincide_con: 'p-1' });
   });
 
   it('la respuesta de un alta y la de un prospecto que YA existe son IDÉNTICAS (sin oráculo de existencia)', async () => {
@@ -365,21 +412,21 @@ describe('F20 — un lead público solo CREA filas; sobre un prospecto que exist
     expect(existente.headers.get('Access-Control-Allow-Origin')).toBe(alta.headers.get('Access-Control-Allow-Origin'));
   });
 
-  it('queda constancia en el log (sin escribir en la base) de que llegó un lead sobre un prospecto existente', async () => {
+  it('queda constancia en el log de que llegó un lead sobre un prospecto existente', async () => {
     respuestas.push({ data: [YA_TIENE], error: null });
     await postear(LEAD);
-    expect(logger.info).toHaveBeenCalledWith('lead.existente_sin_cambios', expect.objectContaining({ empresa: 'Transportes GAL' }));
+    expect(logger.info).toHaveBeenCalledWith('lead.por_revisar', expect.objectContaining({ empresa: 'Transportes GAL', motivo: 'repetido' }));
   });
 
-  it('la carrera entre dos instancias la gana el índice único de la base: 200 y NINGÚN update de reconciliación', async () => {
+  it('la carrera entre dos instancias la gana el índice único de la base: este envío se guarda aparte, sin update', async () => {
     respuestas.push(
       { data: [], error: null }, // las dos instancias leyeron vacío…
       { data: null, error: { message: 'duplicate key value violates unique constraint "prospecto_lead_clave_unica"' } }, // …y la otra ya insertó
     );
     const r = await postear(LEAD);
     expect(r.status).toBe(200);
-    expect(llamadas.map((l) => l.op)).toEqual(['insert']);
-    expect(logger.info).toHaveBeenCalledWith('lead.duplicado_durable', expect.any(Object));
+    expect(llamadas.map((l) => l.op)).toEqual(['insert', 'insert']);
+    expect(llamadas[1].payload).toMatchObject({ por_revisar: 'repetido', lead_clave: null });
   });
 });
 
@@ -471,14 +518,14 @@ describe('F1 — el cupo global diario de altas no se gasta desde una sola IP', 
 
     it('con el cupo global lleno, un correo que existe y uno que no reciben EXACTAMENTE lo mismo', async () => {
       contadores.set(LLAVE_TOPE_ALTAS, TOPE_ALTAS_LEAD_DIA);
-      respuestas.push({ data: [EXISTE], error: null });
+      respuestas.push({ data: [EXISTE], error: null }, { data: null, error: null });
       const existente = await postear(LEAD);
       const nuevo = await postear({ ...LEAD, empresa: 'Nadie SA', correo: 'nadie@nadie.mx' });
-      expect(existente.status).toBe(429);
+      // F77: el cupo lleno ya no rechaza; los dos se guardan, marcados.
+      expect(existente.status).toBe(200);
       expect(nuevo.status).toBe(existente.status);
       expect(await nuevo.json()).toEqual(await existente.json());
-      expect(llamadas).toEqual([]);
-      expect(respuestas, 'tampoco se buscó al prospecto').toHaveLength(1);
+      expect(llamadas.map((l) => l.payload.por_revisar)).toEqual(['repetido', 'sobre_cupo']);
     });
   });
 });

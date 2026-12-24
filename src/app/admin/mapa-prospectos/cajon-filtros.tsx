@@ -128,6 +128,7 @@ export function CajonFiltros({ c, abierto, alCerrar }: { c: EstadoCartera; abier
         <Opcion activo={filtros.soloDecisor} onClick={() => poner({ soloDecisor: !filtros.soloDecisor })}>{tx('mapa_prospectos_cerebro.con_decisor')}</Opcion>
         <Opcion activo={filtros.soloMensajeIA} onClick={() => poner({ soloMensajeIA: !filtros.soloMensajeIA })}>{tx('mapa_prospectos_cerebro.mensaje_listo')}</Opcion>
         <Opcion activo={filtros.soloVacante} onClick={() => poner({ soloVacante: !filtros.soloVacante })}>{tx('mapa_prospectos_cerebro.con_vacante')}</Opcion>
+        <Opcion activo={filtros.soloPendientes} onClick={() => poner({ soloPendientes: !filtros.soloPendientes })}>{tx('cer61.filtro')}</Opcion>
       </Grupo>
       <Grupo titulo={tx('mapa_prospectos_cerebro.urgencia_minima')}>
         <Elige valor={filtros.minUrgencia} valores={[0, 50, 70] as const} rotulo={minimo} onChange={(v) => poner({ minUrgencia: v })} />

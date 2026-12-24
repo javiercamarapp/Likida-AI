@@ -22,7 +22,7 @@ import { nombreEtapa, tonoEtapa } from '../etapas';
 import { hrefWa, hrefCorreo, mensajeWa, correoProspecto } from '../mensajes';
 import { leerRespuestaMensaje } from '../respuesta_mensaje';
 import { Seguimiento, type AccionesSeguimiento } from '../seguimiento';
-import { BarraPct, EnlaceCorreo } from '../tarjeta-prospecto';
+import { AvisoPendiente, BarraPct, EnlaceCorreo } from '../tarjeta-prospecto';
 import '../cerebro.css';
 
 const CONFIANZA_TONO: Record<string, TonoInsignia> = { alta: 'ok', media: 'alerta', baja: 'gris' };
@@ -91,6 +91,7 @@ export function Detalle({ p, acciones, vendedores = null }: {
           <BotonEnlace href={`/admin/mapa-prospectos?vista=mapa&p=${encodeURIComponent(p.id)}`} icono="target">{t('ven21.ver_en_mapa')}</BotonEnlace>
         </>
       )} />
+      <AvisoPendiente pendiente={p.pendiente} />
       {/* Los tres % son estimaciones deterministas, no mediciones: lo dice cada cifra. */}
       <FilaKpi>
         <Kpi tono="dark" etiqueta={t('mapa_prospectos_detalle.urgencia')} valor={pct(p.urgencia)} sub={estimado} />

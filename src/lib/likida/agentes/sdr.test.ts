@@ -119,17 +119,29 @@ describe('candidatosDeSeguimiento', () => {
     await expect(candidatosDeSeguimiento(5)).rejects.toThrow(/historial/);
   });
 
-  it('una lectura de historial que llega al tope pudo truncarse: LANZA, no decide', async () => {
+  it('F93: un prospecto con el historial al tope se salta él solo (no se decide con datos truncados) y los demás siguen', async () => {
     sembrar({
-      prospectos: [PROSPECTO],
-      contactos: Array.from({ length: 1_000 }, () => ({ prospecto_id: 'pr-1', direccion: 'salida' as const, ocurrio_en: hace(4) })),
+      prospectos: [PROSPECTO, { ...PROSPECTO, id: 'pr-2' }, { ...PROSPECTO, id: 'pr-3' }],
+      contactos: [
+        ...Array.from({ length: 1_000 }, () => ({ prospecto_id: 'pr-1', canal: 'correo', direccion: 'salida' as const, ocurrio_en: hace(4) })),
+        { prospecto_id: 'pr-2', canal: 'correo', direccion: 'salida' as const, ocurrio_en: hace(4) },
+        { prospecto_id: 'pr-3', canal: 'correo', direccion: 'salida' as const, ocurrio_en: hace(4) },
+      ],
     });
-    await expect(candidatosDeSeguimiento(5)).rejects.toThrow(/truncarse/);
+    expect((await candidatosDeSeguimiento(5)).map((c) => c.id)).toEqual(['pr-2', 'pr-3']);
   });
 });
 
 describe('c5-14 — el formato se verifica sobre el TEXTO FINAL, asunto incluido', () => {
   const candidato = () => sembrar({ prospectos: [PROSPECTO], contactos: [{ prospecto_id: 'pr-1', canal: 'correo', direccion: 'salida', ocurrio_en: hace(4) }] });
+
+  it('F135/F183: un enlace ajeno en el seguimiento descarta la pieza', async () => {
+    candidato();
+    generar.mockResolvedValue({ text: '**Asunto:** Seguimiento\nLe escribí hace unos días. Confirme en ejemplo.com/registro.', cost: 0.001 });
+    const r = await correrSdr('cron', 5);
+    expect(r.piezas).toBe(0);
+    expect(encolar).not.toHaveBeenCalled();
+  });
 
   it('un guion largo en el ASUNTO descarta la pieza — antes salía igual', async () => {
     candidato();
