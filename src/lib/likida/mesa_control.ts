@@ -216,6 +216,10 @@ async function rotulos(
 
 export type ResultadoMesa = { ok: string } | { error: string };
 
+// El id llega de un formulario: lo que no es UUID ni se consulta, y el texto de la base va a la bitácora técnica, no a la pantalla.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NO_EXISTE = 'Esa incidencia ya no existe en esta flota — recarga la mesa.';
+
 /**
  * Tomar el control = RECONOCER la incidencia desde la mesa. El UPDATE
  * condicional sobre `reconocida_en is null` hace que dos personas dándole
@@ -227,6 +231,7 @@ export type ResultadoMesa = { ok: string } | { error: string };
 export async function tomarControlMesa(
   tenantId: string, incidenciaId: string, userId: string,
 ): Promise<ResultadoMesa> {
+  if (!UUID.test(incidenciaId)) return { error: NO_EXISTE };
   const { data, error } = await acotada(supabaseAdmin()
     .from('incidencia')
     .update({
@@ -240,7 +245,10 @@ export async function tomarControlMesa(
     .is('reconocida_en', null)
     .neq('estado', 'resuelta')
     .select('id'), 'mesa.tomarControl');
-  if (error) return { error: `No pude tomar el control: ${error.message}` };
+  if (error) {
+    logger.error('mesa_control.tomar', { err: error.message });
+    return { error: 'No pude tomar el control. Inténtalo de nuevo.' };
+  }
   if ((data ?? []).length === 0) {
     // O ya la tiene alguien, o ya se resolvió — se dice cuál.
     const quien = await quienLaTiene(tenantId, incidenciaId);
@@ -257,10 +265,11 @@ export async function tomarControlMesa(
 
 async function quienLaTiene(tenantId: string, incidenciaId: string): Promise<string> {
   try {
-    const { data } = await acotada(supabaseAdmin()
+    const { data, error } = await acotada(supabaseAdmin()
       .from('incidencia').select('estado, reconocida_por')
       .eq('id', incidenciaId).eq('tenant_id', tenantId)
       .limit(1), 'mesa.quienLaTiene');
+    if (error) return 'Ya la tomó alguien más o cambió de estado — recarga la mesa.';
     const f = (data ?? [])[0];
     if (!f) return 'Esa incidencia ya no existe.';
     if (f.estado === 'resuelta') return 'Esa incidencia ya se resolvió — recarga la mesa.';
@@ -290,6 +299,7 @@ export async function resolverDesdeMesa(
   if (limpia.length < 5) {
     return { error: 'La nota de cierre es obligatoria: di cómo terminó (quién atendió, con qué resultado).' };
   }
+  if (!UUID.test(incidenciaId)) return { error: NO_EXISTE };
   // A37-S50-08: ANTES de anotar, la incidencia tiene que ser de ESTE tenant y seguir
   // abierta. Antes el evento se insertaba con un `incidenciaId` del formulario sin
   // validar (ajeno, inexistente o ya resuelto) y el UPDATE de abajo era lo único que
@@ -299,9 +309,12 @@ export async function resolverDesdeMesa(
     .eq('id', incidenciaId).eq('tenant_id', tenantId)
     .order('id', { ascending: true })
     .limit(1), 'mesa.resolver_previa');
-  if (errPrevia) return { error: 'No pude verificar la incidencia — inténtalo de nuevo.' };
+  if (errPrevia) {
+    logger.error('mesa_control.resolver_previa', { err: errPrevia.message });
+    return { error: 'No pude verificar la incidencia — inténtalo de nuevo.' };
+  }
   const actual = (previa ?? [])[0] as { estado?: string } | undefined;
-  if (!actual) return { error: 'Esa incidencia ya no existe en esta flota — recarga la mesa.' };
+  if (!actual) return { error: NO_EXISTE };
   if (actual.estado === 'resuelta') return { error: 'Esa incidencia ya estaba resuelta — recarga la mesa.' };
   // La NOTA va ANTES del cierre (c4-8): si la bitácora no la pudo escribir,
   // la incidencia NO se cierra — "cerrada con su nota" tiene que ser verdad
@@ -321,7 +334,10 @@ export async function resolverDesdeMesa(
     .eq('tenant_id', tenantId)
     .neq('estado', 'resuelta')
     .select('id'), 'mesa.resolver');
-  if (error) return { error: `Tu nota quedó en el expediente, pero el cierre no se aplicó: ${error.message}. Inténtalo de nuevo.` };
+  if (error) {
+    logger.error('mesa_control.resolver', { err: error.message });
+    return { error: 'Tu nota quedó en el expediente, pero el cierre no se aplicó. Inténtalo de nuevo.' };
+  }
   if ((data ?? []).length === 0) return { error: 'Esa incidencia ya estaba resuelta — recarga la mesa.' };
   // Y sus coordinaciones de proveedor (0213) se cierran con ella (c4-2): una
   // gestión viva de una emergencia muerta bloquea al mismo gruero para la
@@ -342,6 +358,7 @@ export async function reescalarDesdeMesa(
   if (!Number.isInteger(nivel) || nivel < 1 || nivel > NIVEL_MAXIMO) {
     return { error: `El nivel debe ser un entero entre 1 y ${NIVEL_MAXIMO}.` };
   }
+  if (!UUID.test(incidenciaId)) return { error: NO_EXISTE };
   const { data, error } = await acotada(supabaseAdmin()
     .from('incidencia')
     .update({ nivel_escalado: nivel })
@@ -350,7 +367,10 @@ export async function reescalarDesdeMesa(
     .lt('nivel_escalado', nivel)
     .neq('estado', 'resuelta')
     .select('id'), 'mesa.reescalar');
-  if (error) return { error: `No pude reescalar: ${error.message}` };
+  if (error) {
+    logger.error('mesa_control.reescalar', { err: error.message });
+    return { error: 'No pude cambiar el nivel de escalamiento. Inténtalo de nuevo.' };
+  }
   if ((data ?? []).length === 0) {
     return { error: 'La incidencia ya está en ese nivel o más arriba (el nivel solo sube), o ya se resolvió.' };
   }

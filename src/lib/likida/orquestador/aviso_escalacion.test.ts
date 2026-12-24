@@ -45,7 +45,7 @@ function armar(inicial: TareaParaAviso[], sobre: Partial<DepsAvisoEscalacion> & 
     // esta prueba, los avisos de esta flota marcados `enviado` desde `desde` — igual que la consulta real a
     // `orquestador_escalacion` (`avisada_en >= desde`).
     async avisosRecientes(tenantId, desde) {
-      return [...filas.values()].filter((f) => f.tenantId === tenantId && f.avisoEstado === 'enviado' && f.avisadaEn !== null && f.avisadaEn.getTime() >= desde.getTime()).length;
+      return [...filas.values()].filter((f) => f.tenantId === tenantId && !esUrgente(f.motivo) && f.avisoEstado === 'enviado' && f.avisadaEn !== null && f.avisadaEn.getTime() >= desde.getTime()).length;
     },
     ahora: () => reloj,
     ...sobre,
@@ -234,7 +234,7 @@ describe('R10: el tope es UN SOLO contador real, compartido por el barrido y por
     const barrido = await avisarEscalacionesPendientes(delBarrido.map((t) => ({ tenantId: T, id: t.id })), r.deps);
     expect(barrido.enviadas).toBe(3);
     // el asistente, en caliente, escala un incidente DISTINTO de la MISMA flota justo después: el cupo ya se gastó
-    const enCaliente = tarea({ id: 'caliente', motivo: 'posible_emergencia', destino: 'mesa_de_control', resumen: 'Una emergencia nueva y distinta' });
+    const enCaliente = tarea({ id: 'caliente', motivo: 'cliente_molesto', destino: 'mesa_de_control', resumen: 'Un asunto nuevo y distinto' });
     r.filas.set('caliente', { ...enCaliente, reclamada: false, detalle: null, avisadaEn: null });
     expect(await avisarEscalacion(T, 'caliente', r.deps)).toBe('topado');
     expect(r.enviados).toHaveLength(3);
@@ -260,3 +260,23 @@ describe('el texto del aviso', () => {
 });
 
 vi.mock('@/lib/correo/enviar', () => ({ correoConfigurado: () => true, enviarCorreo: async () => ({ ok: true }) }));
+
+describe('F123: una posible emergencia no espera cupo', () => {
+  it('con el cupo de la hora gastado por tareas normales, la emergencia sale; y no gasta el cupo de las demás', async () => {
+    const normales = Array.from({ length: 5 }, (_, i) => tarea({ id: `n${i}`, motivo: 'otro', destino: 'jefe_de_trafico' }));
+    const r = armar([...normales, tarea({ id: 'e1', motivo: 'posible_emergencia' }), tarea({ id: 'e2', motivo: 'posible_emergencia' })]);
+    expect(await avisarEscalacion(T, 'e1', r.deps)).toBe('enviado');
+    const dadas: string[] = [];
+    for (const t of normales) dadas.push(await avisarEscalacion(T, t.id, r.deps));
+    expect(dadas).toEqual(['enviado', 'enviado', 'enviado', 'topado', 'topado']);
+    expect(await avisarEscalacion(T, 'e2', r.deps)).toBe('enviado');
+  });
+
+  it('en el barrido, más emergencias que el tope por flota salen todas y las normales conservan su tope', async () => {
+    const urg = Array.from({ length: 5 }, (_, i) => tarea({ id: `u${i}`, motivo: 'posible_emergencia' }));
+    const nor = Array.from({ length: 4 }, (_, i) => tarea({ id: `n${i}`, motivo: 'otro', destino: 'jefe_de_trafico' }));
+    const r = armar([...urg, ...nor]);
+    const res = await avisarEscalacionesPendientes([...urg.map((t) => ({ tenantId: T, id: t.id, urgente: true })), ...nor.map((t) => ({ tenantId: T, id: t.id, urgente: false }))], r.deps);
+    expect(res).toMatchObject({ enviadas: 5 + TOPE_AVISOS_POR_FLOTA_Y_CORRIDA, topadas: 1 });
+  });
+});

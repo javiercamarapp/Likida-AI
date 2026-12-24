@@ -3,7 +3,7 @@
 // A MANO al cambiar prompt/modelo (la regla de re-examen de 22-evaluacion.md;
 // /admin/evals acusa el drift si se te olvida):
 //
-//   npx tsx scripts/evals/correr-analista.ts
+//   node scripts/correr-ts.mjs scripts/evals/correr-analista.ts
 //
 // JUECES (el escalamiento del diseño):
 //  · determinista (aquí): excepción o cero bloques = FALLO; una fáctica que

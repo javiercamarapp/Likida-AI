@@ -2,8 +2,8 @@
 // IMPORTA EL LEDGER DEL PANEL DE QA — de los JSON de Storage a las tablas de
 // la migración 0185.
 //
-//   npx tsx scripts/qa/importar-ledger.ts            # dice qué haría
-//   npx tsx scripts/qa/importar-ledger.ts --aplicar  # lo hace
+//   node scripts/correr-ts.mjs scripts/qa/importar-ledger.ts            # dice qué haría
+//   node scripts/correr-ts.mjs scripts/qa/importar-ledger.ts --aplicar  # lo hace
 //
 // La Fase A guardaba el banco en `qa-fotos/banco/manifiesto.json` y cada
 // corrida en `qa-evidencia/corridas/<id>/corrida.json`. La 0185 creó las

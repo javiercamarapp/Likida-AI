@@ -23,12 +23,13 @@ import { cargarTablero } from '../vigia/repo';
 import { estadoLatidos } from '@/lib/admin/salud';
 import { registrarFuentesReales, type Fuentes, type ResultadoCrearEscalacion } from './fuentes';
 import { AGENTES_VIGILADOS, type CorridaVista, type EntradaSalud, type LatidoVisto } from './salud_agentes';
-import { PATRON_FOLIO, llaveDedupe, type Destino, type Motivo, type TareaAbierta } from './escalamiento';
+import { MOTIVO_EMERGENCIA, PATRON_FOLIO, llaveDedupe, type Destino, type Motivo, type TareaAbierta } from './escalamiento';
 import { MAX_INTENTOS_AVISO, REINTENTO_AVISO_MIN, TOPE_AVISOS_POR_FLOTA_Y_CORRIDA, avisarEscalacion, depsDeCorreo, type DepsAvisoEscalacion, type TareaParaAviso } from './aviso_escalacion';
 import { NOTA_RESUELTO_SOLO, PREFIJO_BARRIDO, type DepsBarrido } from './barrido_salud';
 import type { PuertoCicloVivo } from './ciclo_cron';
 import { posicionesDeGps } from './tablero_viajes';
 import { DESTINOS_DE_DINERO, MOTIVOS_DE_DINERO } from './permisos';
+import { puedeVerArea } from '@/lib/auth/visibilidad';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LAS FUENTES REALES — solo COMPONEN los lectores que cada agente ya tiene (con su
@@ -91,6 +92,26 @@ function aTarea(f: Record<string, unknown>): TareaAbierta {
     id: String(f.id), creadaEn: String(f.creada_en), destino: String(f.destino) as Destino, motivo: String(f.motivo) as Motivo,
     viajeFolio: f.viaje_folio == null ? null : String(f.viaje_folio), resumen: String(f.resumen), pedidaPorRol: String(f.pedida_por_rol),
   };
+}
+
+type AlcanceTareas = 'todas' | 'dinero' | 'operacion';
+
+/** Qué tareas lee un rol (el mismo criterio que `rolPuedeLeerTarea`), para filtrar EN LA CONSULTA. `null` = ninguna. Sin rol: todas. */
+function alcanceDeTareas(rol: string | undefined): AlcanceTareas | null {
+  if (rol === undefined) return 'todas';
+  const dinero = puedeVerArea(rol, 'dinero');
+  const operacion = puedeVerArea(rol, 'operacion');
+  return dinero && operacion ? 'todas' : dinero ? 'dinero' : operacion ? 'operacion' : null;
+}
+
+const LISTA_DESTINOS_DINERO = `(${[...DESTINOS_DE_DINERO].join(',')})`;
+const LISTA_MOTIVOS_DINERO = `(${[...MOTIVOS_DE_DINERO].join(',')})`;
+
+/** A37-S17-03: el filtro va en la consulta (mismo criterio que `tareaEsDeDinero`), no después del límite. */
+function conAlcance<Q extends { or(f: string): Q; not(c: string, op: string, v: unknown): Q }>(q: Q, alcance: AlcanceTareas): Q {
+  if (alcance === 'dinero') return q.or(`destino.in.${LISTA_DESTINOS_DINERO},motivo.in.${LISTA_MOTIVOS_DINERO}`);
+  if (alcance === 'operacion') return q.not('destino', 'in', LISTA_DESTINOS_DINERO).not('motivo', 'in', LISTA_MOTIVOS_DINERO);
+  return q;
 }
 
 export function crearFuentesReales(): Fuentes {
@@ -175,6 +196,7 @@ export function crearFuentesReales(): Fuentes {
         viajeId = ((v.data ?? []) as Array<{ id: string }>)[0]?.id ?? null;
         if (!viajeId) return { estado: 'folio_no_encontrado' };
       }
+      if (e.motivo !== MOTIVO_EMERGENCIA && await rebasaTopeDeTareas(tenantId, quien.usuarioId)) return { estado: 'tope' };
       const r = await insertarTarea(tenantId, {
         destino: e.destino, motivo: e.motivo, viajeId, viajeFolio: e.viajeFolio, resumen: e.resumen,
         rol: quien.rol, usuarioId: quien.usuarioId, dedupe: llaveDedupe(e, viajeId),
@@ -270,13 +292,41 @@ export function crearFuentesReales(): Fuentes {
     },
 
     async escalacionesAbiertas(tenantId, limite = 20, filtro = {}) {
-      let q = supabaseAdmin().from('orquestador_escalacion').select(FILA_ESCALACION).eq('tenant_id', tenantId).eq('estado', 'abierta');
-      // A37-S17-03: las tareas de dinero se filtran en la consulta (mismo criterio que `tareaEsDeDinero`), no después del límite.
-      if (filtro.soloDinero) q = q.or(`destino.in.(${[...DESTINOS_DE_DINERO].join(',')}),motivo.in.(${[...MOTIVOS_DE_DINERO].join(',')})`);
-      const r = await acotada(q.order('creada_en', { ascending: false }).order('id').limit(limite), 'orquestador.abiertas');
+      const alcance = filtro.soloDinero ? 'dinero' : alcanceDeTareas(filtro.rol);
+      if (alcance === null) return [];
+      // F124: las posibles emergencias se leen aparte y van arriba; con un solo orden por fecha, muchas tareas nuevas las sacaban de la pantalla.
+      const leer = async (urgentes: boolean, tope: number): Promise<TareaAbierta[] | null> => {
+        const abiertas = supabaseAdmin().from('orquestador_escalacion').select(FILA_ESCALACION).eq('tenant_id', tenantId).eq('estado', 'abierta');
+        const q = conAlcance(urgentes ? abiertas.eq('motivo', MOTIVO_EMERGENCIA) : abiertas.neq('motivo', MOTIVO_EMERGENCIA), alcance);
+        const r = await acotada(q.order('creada_en', { ascending: false }).order('id').limit(tope), 'orquestador.abiertas');
+        if (esSinTabla(r.error)) return null;
+        if (r.error) throw new Error(`orquestador.abiertas: ${r.error.message}`);
+        return ((r.data ?? []) as Array<Record<string, unknown>>).map(aTarea);
+      };
+      const urgentes = await leer(true, limite);
+      if (urgentes === null) return null;
+      if (urgentes.length >= limite) return urgentes;
+      const resto = await leer(false, limite - urgentes.length);
+      return resto === null ? null : [...urgentes, ...resto];
+    },
+
+    async contarEscalacionesAbiertas(tenantId, rol) {
+      const alcance = alcanceDeTareas(rol);
+      if (alcance === null) return 0;
+      const r = await acotada(conAlcance(supabaseAdmin().from('orquestador_escalacion').select('id', { count: 'exact', head: true })
+        .eq('tenant_id', tenantId).eq('estado', 'abierta'), alcance), 'orquestador.abiertas_conteo');
       if (esSinTabla(r.error)) return null;
-      if (r.error) throw new Error(`orquestador.abiertas: ${r.error.message}`);
-      return ((r.data ?? []) as Array<Record<string, unknown>>).map(aTarea);
+      if (r.error || typeof r.count !== 'number') throw new Error(`orquestador.abiertas_conteo: ${r.error?.message ?? 'sin conteo'}`);
+      return r.count;
+    },
+
+    async escalacionAbierta(tenantId, id) {
+      // orden-no-importa: filtra por `id` exacto dentro de la flota; la consulta deja una sola fila.
+      const r = await acotada(supabaseAdmin().from('orquestador_escalacion').select(FILA_ESCALACION)
+        .eq('tenant_id', tenantId).eq('id', id).eq('estado', 'abierta').limit(1), 'orquestador.abierta_por_id');
+      if (r.error) throw new Error(`orquestador.abierta_por_id: ${r.error.message}`);
+      const f = ((r.data ?? []) as Array<Record<string, unknown>>)[0];
+      return f ? aTarea(f) : null;
     },
 
     async atenderEscalacion(tenantId, id, quien) {
@@ -293,6 +343,27 @@ export function crearFuentesReales(): Fuentes {
 // ── La tarea (0650): un solo camino de inserción para el asistente y para el barrido de salud ───────────────────────
 
 interface TareaNueva { destino: Destino; motivo: Motivo; viajeId: string | null; viajeFolio: string | null; resumen: string; rol: string; usuarioId: string | null; dedupe: string }
+
+/** F123/F124/F94: cuántas tareas puede dejar el asistente en una hora. Las posibles emergencias y las del barrido de salud no cuentan ni se topan. */
+export const TOPE_TAREAS_USUARIO_HORA = 12;
+export const TOPE_TAREAS_FLOTA_HORA = 40;
+
+async function rebasaTopeDeTareas(tenantId: string, usuarioId: string | null): Promise<boolean> {
+  const desde = new Date(Date.now() - 3_600_000).toISOString();
+  const r = await acotada(supabaseAdmin().from('orquestador_escalacion').select('pedida_por_usuario')
+    .eq('tenant_id', tenantId).gte('creada_en', desde).neq('motivo', MOTIVO_EMERGENCIA).neq('pedida_por_rol', 'sistema')
+    .order('creada_en', { ascending: false }).order('id').limit(TOPE_TAREAS_FLOTA_HORA), 'orquestador.tope_tareas');
+  if (r.error) {
+    // Sin conteo se deja pasar: perder el pase a una persona es peor que una tarea de más.
+    if (!esSinTabla(r.error)) logger.warn('orquestador.tope_tareas_sin_leer', { tenantId, err: r.error.message });
+    return false;
+  }
+  const filas = (r.data ?? []) as Array<{ pedida_por_usuario: string | null }>;
+  const suyas = filas.filter((f) => f.pedida_por_usuario === usuarioId).length;
+  const rebasa = filas.length >= TOPE_TAREAS_FLOTA_HORA || suyas >= TOPE_TAREAS_USUARIO_HORA;
+  if (rebasa) logger.warn('orquestador.tope_tareas', { tenantId, deLaFlota: filas.length, delUsuario: suyas });
+  return rebasa;
+}
 
 async function insertarTarea(tenantId: string, t: TareaNueva): Promise<ResultadoCrearEscalacion> {
   const db = supabaseAdmin();
@@ -359,11 +430,12 @@ export function depsAvisoReales(): DepsAvisoEscalacion {
       return r.error ? null : ((r.data ?? []) as Array<{ nombre: string | null }>)[0]?.nombre ?? null;
     },
     async avisosRecientes(tenantId, desde) {
+      // Las posibles emergencias no gastan este cupo (F123).
       // El contador real compartido por el barrido y la escalación en caliente (ver `aviso_escalacion.ts`): cuántos
       // avisos de ESTA flota quedaron `enviado` desde `desde`. Sin la 0651 (la columna `avisada_en`) no hay tope que
       // aplicar: se dice 0 y el aviso sigue su curso normal, igual que el resto de los lectores de esta tabla.
       const r = await acotada(supabaseAdmin().from('orquestador_escalacion').select('id', { count: 'exact', head: true })
-        .eq('tenant_id', tenantId).eq('aviso_estado', 'enviado').gte('avisada_en', desde.toISOString()), 'orquestador.aviso_recientes');
+        .eq('tenant_id', tenantId).eq('aviso_estado', 'enviado').neq('motivo', MOTIVO_EMERGENCIA).gte('avisada_en', desde.toISOString()), 'orquestador.aviso_recientes');
       if (esSinTabla(r.error)) return 0;
       if (r.error || typeof r.count !== 'number') throw new Error(`orquestador.aviso_recientes: ${r.error?.message ?? 'sin conteo'}`);
       return r.count;
@@ -388,29 +460,15 @@ export function puertoCicloVivoReal(): PuertoCicloVivo {
       if (r.error && !esSinTabla(r.error)) throw new Error(`orquestador.barrido_registrar: ${r.error.message}`);
     },
     async pendientesDeAviso(limite) {
-      // R09-4: las más viejas primero, PERO con el mismo tope por flota que luego aplica el aviso. Con un solo `limit(limite)` una flota con
-      // `limite` tareas pendientes acaparaba toda la lectura y las demás no recibían aviso hasta que ella se vaciara. Se lee por páginas
-      // y se descartan las que sobran de cada flota (esas esperan a la corrida siguiente, sin perderse).
-      const PAGINA = Math.max(1, limite) * 5;
-      const MAX_PAGINAS = 5;
-      const porFlota = new Map<string, number>();
-      const elegidas: Array<{ tenantId: string; id: string }> = [];
-      for (let p = 0; p < MAX_PAGINAS && elegidas.length < limite; p++) {
-        const r = await acotada(supabaseAdmin().from('orquestador_escalacion').select('tenant_id, id')
-          .eq('estado', 'abierta').eq('aviso_estado', 'pendiente').order('creada_en').order('id').range(p * PAGINA, (p + 1) * PAGINA - 1), 'orquestador.aviso_pendientes');
-        if (esSinTabla(r.error)) return null;
-        if (r.error) throw new Error(`orquestador.aviso_pendientes: ${r.error.message}`);
-        const filas = (r.data ?? []) as Array<{ tenant_id: string; id: string }>;
-        for (const f of filas) {
-          const t = String(f.tenant_id);
-          if ((porFlota.get(t) ?? 0) >= TOPE_AVISOS_POR_FLOTA_Y_CORRIDA) continue;
-          porFlota.set(t, (porFlota.get(t) ?? 0) + 1);
-          elegidas.push({ tenantId: t, id: String(f.id) });
-          if (elegidas.length >= limite) break;
-        }
-        if (filas.length < PAGINA) break;
+      // F94: el reparto por flota va EN LA BASE (1064). Repartir después de leer un número fijo de filas dejaba que una sola flota con
+      // muchas tareas llenara la lectura y las demás no recibieran aviso.
+      const r = await acotada(supabaseAdmin().rpc('orquestador_avisos_pendientes', { p_limite: limite, p_por_flota: TOPE_AVISOS_POR_FLOTA_Y_CORRIDA }), 'orquestador.aviso_pendientes');
+      if (esSinTabla(r.error)) {
+        logger.error('orquestador.avisos_pendientes_sin_migrar', { err: r.error?.message });
+        return null;
       }
-      return elegidas;
+      if (r.error) throw new Error(`orquestador.aviso_pendientes: ${r.error.message}`);
+      return ((r.data ?? []) as Array<{ tenant_id: string; id: string; urgente: boolean }>).map((f) => ({ tenantId: String(f.tenant_id), id: String(f.id), urgente: f.urgente === true }));
     },
   };
 }

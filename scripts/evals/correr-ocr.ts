@@ -1,11 +1,11 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // EL EXAMEN DORADO DEL OCR (F17). Modos:
 //
-//   npx tsx scripts/evals/correr-ocr.ts --check            deriva, SIN red (es lo que corre CI vía vitest)
-//   npx tsx scripts/evals/correr-ocr.ts                    corre el DOBLE realista y escribe el informe
-//   npx tsx scripts/evals/correr-ocr.ts --sabotaje         el doble saboteado: DEBE salir en fallo
-//   npx tsx scripts/evals/correr-ocr.ts --congelar-doble   re-congela las lecturas del doble
-//   npx tsx scripts/evals/correr-ocr.ts --real --max-usd N corrida REAL (APAGADA: ver ocr-real.ts, D25)
+//   node scripts/correr-ts.mjs scripts/evals/correr-ocr.ts --check            deriva, SIN red (es lo que corre CI vía vitest)
+//   node scripts/correr-ts.mjs scripts/evals/correr-ocr.ts                    corre el DOBLE realista y escribe el informe
+//   node scripts/correr-ts.mjs scripts/evals/correr-ocr.ts --sabotaje         el doble saboteado: DEBE salir en fallo
+//   node scripts/correr-ts.mjs scripts/evals/correr-ocr.ts --congelar-doble   re-congela las lecturas del doble
+//   node scripts/correr-ts.mjs scripts/evals/correr-ocr.ts --real --max-usd N corrida REAL (APAGADA: ver ocr-real.ts, D25)
 //       con LIKIDA_OCR_CORPUS_REAL_DIR=<carpeta fuera de git> usa el corpus real redactado.
 //
 // Un doble prueba el arnés, no al modelo. Solo --real mide al proveedor.

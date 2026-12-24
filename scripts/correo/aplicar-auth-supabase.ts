@@ -1,9 +1,9 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // DEJA EL CORREO DE ACCESO CONFIGURADO EN SUPABASE, POR API. Un solo comando.
 //
-//   SUPABASE_ACCESS_TOKEN=sbp_xxx npx vite-node scripts/correo/aplicar-auth-supabase.ts --ref=gngoqsvrxdguxvsizpbw
-//   SUPABASE_ACCESS_TOKEN=sbp_xxx npx vite-node scripts/correo/aplicar-auth-supabase.ts --ref=gngoqsvrxdguxvsizpbw --con-hook
-//   SUPABASE_ACCESS_TOKEN=sbp_xxx npx vite-node scripts/correo/aplicar-auth-supabase.ts --ref=gngoqsvrxdguxvsizpbw --afinar
+//   SUPABASE_ACCESS_TOKEN=sbp_xxx node scripts/correr-ts.mjs scripts/correo/aplicar-auth-supabase.ts --ref=gngoqsvrxdguxvsizpbw
+//   SUPABASE_ACCESS_TOKEN=sbp_xxx node scripts/correr-ts.mjs scripts/correo/aplicar-auth-supabase.ts --ref=gngoqsvrxdguxvsizpbw --con-hook
+//   SUPABASE_ACCESS_TOKEN=sbp_xxx node scripts/correr-ts.mjs scripts/correo/aplicar-auth-supabase.ts --ref=gngoqsvrxdguxvsizpbw --afinar
 //
 // Sin bandera: sube las TRECE plantillas y sus asuntos (Authentication →
 // Emails): las seis con liga o código, y los siete avisos de seguridad. Es
@@ -223,7 +223,7 @@ if (fallas) {
 // ── 2. El hook, con su candado ────────────────────────────────────────────
 if (!conHook) {
   console.log('\nPlantillas listas. Para encender el hook (correo por Resend, logo incrustado):');
-  console.log('  SUPABASE_ACCESS_TOKEN=… npx vite-node scripts/correo/aplicar-auth-supabase.ts --con-hook');
+  console.log('  SUPABASE_ACCESS_TOKEN=… node scripts/correr-ts.mjs scripts/correo/aplicar-auth-supabase.ts --con-hook');
   process.exit(0);
 }
 

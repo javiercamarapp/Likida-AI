@@ -46,7 +46,7 @@ mandar() {
   local nombre="$1" cuerpo="$2" ejemplo_json="$3"
   echo "→ $nombre"
   curl -sS -X POST "https://graph.facebook.com/v21.0/${WABA_ID}/message_templates" \
-    -H "Authorization: Bearer ${TOKEN}" \
+    -H @- \
     -H "Content-Type: application/json" \
     -d "{
       \"name\": \"${nombre}\",
@@ -59,7 +59,7 @@ mandar() {
           \"example\": { \"body_text\": [${ejemplo_json}] }
         }
       ]
-    }" | tee /dev/stderr | grep -q '"id"' && echo "  ✔ enviada a aprobación" || echo "  ✘ revisar error arriba"
+    }" <<<"Authorization: Bearer ${TOKEN}" | tee /dev/stderr | grep -q '"id"' && echo "  ✔ enviada a aprobación" || echo "  ✘ revisar error arriba"
   echo
 }
 

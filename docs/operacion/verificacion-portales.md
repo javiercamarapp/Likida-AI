@@ -1,6 +1,6 @@
 # Verificación de portales de autofactura (runbook)
 
-> Generado desde el código por `npx tsx scripts/generar-doc-verificacion.ts`. **No lo edites a mano**: una prueba falla si difiere del render.
+> Generado desde el código por `node scripts/correr-ts.mjs scripts/generar-doc-verificacion.ts`. **No lo edites a mano**: una prueba falla si difiere del render.
 
 ## Qué significa «verificado»
 
@@ -18,8 +18,8 @@ Si alguien cambia un selector después de la corrida, la huella de la tabla ya n
 ## Cómo se corre (una persona, una visita, solo lectura)
 
 ```bash
-npx tsx scripts/verificar-portal.mjs --listar
-npx tsx scripts/verificar-portal.mjs <clave> --visita-real --yo "Nombre Apellido"
+node scripts/correr-ts.mjs scripts/verificar-portal.mjs --listar
+node scripts/correr-ts.mjs scripts/verificar-portal.mjs <clave> --visita-real --yo "Nombre Apellido"
 ```
 
 1. Exige `--visita-real` y `--yo`, una terminal interactiva (no corre en CI ni redirigido) y que teclees la frase `VISITAR <CLAVE> EN EL PORTAL REAL`.
@@ -29,7 +29,7 @@ npx tsx scripts/verificar-portal.mjs <clave> --visita-real --yo "Nombre Apellido
 5. **Revisa el diff antes de commitear**: el DOM saneado va a git (`sanearHtml` quita scripts, valores, tokens, correos y RFC, pero es la primera barrera, no la única).
 6. Con el portal verificado, la emisión real sigue el flujo supervisado de `docs/operacion/agente-autofactura.md` (bandera por flota, límites, confirmación humana por lote).
 
-Si sale `no_graduar_selectores`, el reporte lista cuáles faltaron y el inventario real de la página: corrige los candidatos en `portales.ts`, regenera fixtures (`npx tsx scripts/generar-fixtures-portales.ts`) y vuelve a correr. Si sale `no_graduar_captcha`, ese portal va por vinculación asistida / modo asistido, no por emisión automática.
+Si sale `no_graduar_selectores`, el reporte lista cuáles faltaron y el inventario real de la página: corrige los candidatos en `portales.ts`, regenera fixtures (`node scripts/correr-ts.mjs scripts/generar-fixtures-portales.ts`) y vuelve a correr. Si sale `no_graduar_captcha`, ese portal va por vinculación asistida / modo asistido, no por emisión automática.
 
 ## Estado por portal
 
@@ -70,7 +70,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - XML: `button:has-text("XML"), input[type="submit"][value*="XML" i]` o `a[href$=".xml"]` (solo tras emitir)
 - Selectores derivados de la etiqueta del campo (hipótesis): el pre-vuelo puede no resolver todo.
-- Comando: `npx tsx scripts/verificar-portal.mjs office_depot --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs office_depot --visita-real --yo "Nombre Apellido"`
 
 ### ControlNet (multi-comercio: Walmart, Alsea, OXXO, gasolineras) — `controlnet`
 
@@ -82,7 +82,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - XML: `button:has-text("XML"), input[type="submit"][value*="XML" i]` o `a[href$=".xml"]` (solo tras emitir)
 - Selectores derivados de la etiqueta del campo (hipótesis): el pre-vuelo puede no resolver todo.
-- Comando: `npx tsx scripts/verificar-portal.mjs controlnet --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs controlnet --visita-real --yo "Nombre Apellido"`
 
 ### Enerser (gasolineras: Efigas, Palmira, Bahía Asunción…) — `enerser`
 
@@ -93,7 +93,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - XML: `button:has-text("XML"), input[type="submit"][value*="XML" i]` o `a[href$=".xml"]` (solo tras emitir)
 - Selectores derivados de la etiqueta del campo (hipótesis): el pre-vuelo puede no resolver todo.
-- Comando: `npx tsx scripts/verificar-portal.mjs enerser --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs enerser --visita-real --yo "Nombre Apellido"`
 
 ### AutoZone México (refacciones) — `autozone`
 
@@ -106,7 +106,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - XML: `button:has-text("XML"), input[type="submit"][value*="XML" i]` o `a[href$=".xml"]` (solo tras emitir)
 - Selectores derivados de la etiqueta del campo (hipótesis): el pre-vuelo puede no resolver todo.
 - **No se automatiza**: muro_anti_bot — Recon 28-ago-2026: 403 Forbidden en tres intentos con tres configuraciones distintas (Chromium headless con UA real; el mismo con Accept-Language es-MX y navigator.webdriver neutralizado; WebFetch). Bloqueo del borde, no caída. No se insistió con evasión.
-- Comando: `npx tsx scripts/verificar-portal.mjs autozone --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs autozone --visita-real --yo "Nombre Apellido"`
 
 ### FacturaGAS® / ControlGAS (estaciones Pemex independientes) — `facturagas`
 
@@ -118,7 +118,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - XML: `button:has-text("XML"), input[type="submit"][value*="XML" i]` o `a[href$=".xml"]` (solo tras emitir)
 - Selectores copiados del DOM real el 2026-08-28 (RECON-PORTALES-20.md §2.2); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs facturagas --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs facturagas --visita-real --yo "Nombre Apellido"`
 
 ### Sevafusa (24 estaciones de servicio del noroeste) — `sevafusa`
 
@@ -130,7 +130,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - XML: `button:has-text("XML"), input[type="submit"][value*="XML" i]` o `a[href$=".xml"]` (solo tras emitir)
 - Selectores copiados del DOM real el 2026-08-28 (RECON-PORTALES-20.md §2.5); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs sevafusa --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs sevafusa --visita-real --yo "Nombre Apellido"`
 
 ### Gogas — `gogas`
 
@@ -141,7 +141,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Botón de emitir (apuesta): `#Button_Insert` o `button:has-text("Solicitar Factura"), input[type="submit"][value*="Solicitar Factura" i]`
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - Selectores copiados del DOM real el 2026-08-28 (RECON-PORTALES-17.md §2.3); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs gogas --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs gogas --visita-real --yo "Nombre Apellido"`
 
 ### OXXO (tienda) — `oxxo`
 
@@ -153,7 +153,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - XML: `button:has-text("XML"), input[type="submit"][value*="XML" i]` o `a[href$=".xml"]` (solo tras emitir)
 - Selectores copiados del DOM real el 2026-08-28 (RECON-PORTALES-17.md §2.5); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs oxxo --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs oxxo --visita-real --yo "Nombre Apellido"`
 
 ### Red Estatal de Autopistas de Nuevo León (REANL) — `red_estatal_autopistas`
 
@@ -165,7 +165,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - XML: `button:has-text("XML"), input[type="submit"][value*="XML" i]` o `a[href$=".xml"]` (solo tras emitir)
 - Selectores copiados del DOM real el 2026-08-28 (RECON-PORTALES-17.md §2.15); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs red_estatal_autopistas --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs red_estatal_autopistas --visita-real --yo "Nombre Apellido"`
 
 ### Super Carreteras del Norte (Allende–Agujita, Premier) — `supercarreteras`
 
@@ -176,7 +176,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - XML: `button:has-text("XML"), input[type="submit"][value*="XML" i]` o `a[href$=".xml"]` (solo tras emitir)
 - Selectores copiados del DOM real el 2026-08-28 (RECON-PORTALES-20.md §2.6); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs supercarreteras --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs supercarreteras --visita-real --yo "Nombre Apellido"`
 
 ### ARCO Chihuahua (Petrol / ADFSA) — `arco_chihuahua`
 
@@ -187,7 +187,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Botón de emitir (apuesta): `#BtnFacturar` o `input[value="Generar Factura"]`
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - Selectores copiados del DOM real el 2026-08-28 (RECON-PORTALES-20.md §2.1); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs arco_chihuahua --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs arco_chihuahua --visita-real --yo "Nombre Apellido"`
 
 ### Circle K México — `circle_k`
 
@@ -199,7 +199,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - XML: `button:has-text("XML"), input[type="submit"][value*="XML" i]` o `a[href$=".xml"]` (solo tras emitir)
 - Selectores copiados del DOM real el 2026-08-28 (RECON-PORTALES-20.md §2.3); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs circle_k --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs circle_k --visita-real --yo "Nombre Apellido"`
 
 ### Red de Carreteras de Occidente (9 autopistas) — `redviacorta`
 
@@ -211,7 +211,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - XML: `button:has-text("XML"), input[type="submit"][value*="XML" i]` o `a[href$=".xml"]` (solo tras emitir)
 - Selectores copiados del DOM real el 2026-08-28 (RECON-PORTALES-20.md §2.4); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs redviacorta --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs redviacorta --visita-real --yo "Nombre Apellido"`
 
 ### Libramientos META / Quadrum / Valoran (San Luis Potosí) — `libramientos_meta`
 
@@ -223,7 +223,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - XML: `button:has-text("XML"), input[type="submit"][value*="XML" i]` o `a[href$=".xml"]` (solo tras emitir)
 - Selectores copiados del DOM real el 2026-08-28 (RECON-PORTALES-17.md §2.4 (paso 1); el paso 2 NO se leyó); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs libramientos_meta --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs libramientos_meta --visita-real --yo "Nombre Apellido"`
 
 ### McDonald's México — `mcdonalds`
 
@@ -233,7 +233,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Botón de emitir (apuesta): `#facturar` o `button:has-text("Realizar facturación"), input[type="submit"][value*="Realizar facturación" i]`
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - Selectores copiados del DOM real el 2026-08-29 (lectura de campo del 2026-08-29 (archivo privado, fuera del repo)); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs mcdonalds --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs mcdonalds --visita-real --yo "Nombre Apellido"`
 
 ### Los Bisquets Bisquets Obregón (BB del Sur) — `lbbo`
 
@@ -244,7 +244,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Botón de emitir (apuesta): `button:has-text("Generar Factura"), input[type="submit"][value*="Generar Factura" i]` o `button:has-text("Emitir"), input[type="submit"][value*="Emitir" i]`
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - Selectores copiados del DOM real el 2026-08-29 (lectura de campo del 2026-08-29 (archivo privado, fuera del repo)); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs lbbo --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs lbbo --visita-real --yo "Nombre Apellido"`
 
 ### Tim Hortons México — `tim_hortons`
 
@@ -255,7 +255,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Botón de emitir (apuesta): `button:has-text("Facturar"), input[type="submit"][value*="Facturar" i]` o `button:has-text("Generar"), input[type="submit"][value*="Generar" i]`
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - Selectores copiados del DOM real el 2026-08-29 (lectura de campo del 2026-08-29 (archivo privado, fuera del repo)); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs tim_hortons --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs tim_hortons --visita-real --yo "Nombre Apellido"`
 
 ### The Home Depot México — `home_depot`
 
@@ -266,7 +266,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Botón de emitir (apuesta): `button:has-text("Facturar"), input[type="submit"][value*="Facturar" i]` o `button:has-text("Generar"), input[type="submit"][value*="Generar" i]`
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - Selectores copiados del DOM real el 2026-08-29 (lectura de campo del 2026-08-29 (archivo privado, fuera del repo)); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs home_depot --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs home_depot --visita-real --yo "Nombre Apellido"`
 
 ### Lo de Mored (Fomento Gasolinero, Mérida) — `lodemored`
 
@@ -277,7 +277,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Botón de emitir (apuesta): `#lnkBtnFacturar` o `button:has-text("GENERAR FACTURA"), input[type="submit"][value*="GENERAR FACTURA" i]`
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - Selectores copiados del DOM real el 2026-08-29 (lectura de campo del 2026-08-29 (archivo privado, fuera del repo)); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs lodemored --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs lodemored --visita-real --yo "Nombre Apellido"`
 
 ### Parrot (plataforma de punto de venta para restaurantes) — `parrot`
 
@@ -287,7 +287,7 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Botón de emitir (apuesta): `button:has-text("Facturar"), input[type="submit"][value*="Facturar" i]` o `button:has-text("Generar"), input[type="submit"][value*="Generar" i]` o `button[type="submit"]`
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - Selectores copiados del DOM real el 2026-08-29 (lectura de campo del 2026-08-29 (archivo privado, fuera del repo)); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs parrot --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs parrot --visita-real --yo "Nombre Apellido"`
 
 ### El Globo (Tradición en Pastelerías) — `el_globo`
 
@@ -297,5 +297,5 @@ Lo que hay que mirar en cada visita. «Apuestas» son los elementos que el formu
 - Botón de emitir (apuesta): `button:has-text("Generar"), input[type="submit"][value*="Generar" i]` o `button:has-text("Facturar"), input[type="submit"][value*="Facturar" i]` o `button:has-text("Confirmar"), input[type="submit"][value*="Confirmar" i]`
 - Contenedor del UUID (apuesta, solo se ve emitiendo): `.uuid, [class*="folio-fiscal" i], [data-uuid]`
 - Selectores copiados del DOM real el 2026-08-29 (lectura de campo del 2026-08-29 (archivo privado, fuera del repo)); el pre-vuelo debería confirmarlos.
-- Comando: `npx tsx scripts/verificar-portal.mjs el_globo --visita-real --yo "Nombre Apellido"`
+- Comando: `node scripts/correr-ts.mjs scripts/verificar-portal.mjs el_globo --visita-real --yo "Nombre Apellido"`
 

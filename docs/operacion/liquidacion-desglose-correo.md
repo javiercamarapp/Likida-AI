@@ -231,7 +231,9 @@ Una persona decide mandar la corrección: vuelve a enviar la bitácora corregida
 con `"correccion": { "motivo": "…" }` en el sobre (llave de administración). Entra como liquidación nueva con la clave terminada en `-R1`
 (`-R2`, etc.), con su archivo nuevo; el operador la recibe con el asunto «CORRECCIÓN — Desglose de pago…» y el aviso de que reemplaza
 al anterior; la original queda como constancia y la excepción `correccion_pendiente` se cierra. Reintentar la misma corrección no
-crea otra. (Una bitácora cuyo nombre original ya termine en `-R<n>` se rotularía como corrección sin serlo: evita ese sufijo.)
+crea otra. Ese sufijo es de Likida: un desglose que llegue con
+un número terminado en `-R<n>` no entra como corrección; se compara contra la bitácora original (y queda `correccion_pendiente`) y, si no
+hay original, queda retenido en «Necesitan atención» sin guardarse ni enviarse.
 
 **Retenido por una guarda.** Un neto negativo o un tipo de operador sin regla dejan el desglose guardado sin entregas y
 con su excepción. Quien administra la flota puede **liberar el envío** desde el detalle (queda en la auditoría quién y

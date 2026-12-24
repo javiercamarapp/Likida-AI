@@ -3,7 +3,7 @@ import { avisoEscalacionAsistente } from '@/lib/correo/avisos';
 import { logger } from '@/lib/logger';
 import { fechaHoraMx } from '@/lib/formato';
 import { agentePorId, leerConfigNotificaciones, MAX_DESTINATARIOS, repartoDe, usuariosAvisables, type ConfigNotificaciones, type UsuarioAvisable } from '../agentes/notificaciones';
-import { ETIQUETA_DESTINO, ETIQUETA_MOTIVO, type Destino, type Motivo } from './escalamiento';
+import { ETIQUETA_DESTINO, ETIQUETA_MOTIVO, MOTIVO_EMERGENCIA, type Destino, type Motivo } from './escalamiento';
 import { rolPuedeLeerTarea } from './permisos';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -35,6 +35,8 @@ import { rolPuedeLeerTarea } from './permisos';
 //     modelo que parafrasea el mismo incidente (el `resumen` cambia la huella de `llaveDedupe`) abría una tarea NUEVA
 //     cada vez y cada una mandaba su correo sin límite, mientras el barrido sí respetaba el suyo — dos contadores
 //     independientes de 3 suman 6, no el tope real que la flota espera.
+//     LAS POSIBLES EMERGENCIAS NO ESPERAN CUPO NI LO GASTAN (F123): con un solo contador, tres tareas de rutina dejaban la emergencia
+//     detrás de toda la cola. El contador es de las demás; en el barrido van primero (mig. 1064).
 //  6. NUNCA LANZA y nunca decide nada: manda un correo con el resumen YA limpio (sin teléfonos, correos ni ligas).
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -76,7 +78,7 @@ export interface DepsAvisoEscalacion {
   nombreFlota(tenantId: string): Promise<string | null>;
   /**
    * Cuántos avisos de ESTA flota quedaron `enviado` desde `desde` (la propia tabla: `aviso_estado = 'enviado' AND
-   * avisada_en >= desde`). El contador real que el barrido y la escalación en caliente COMPARTEN: ninguno de los
+   * avisada_en >= desde`), SIN las posibles emergencias. El contador real que el barrido y la escalación en caliente COMPARTEN: ninguno de los
    * dos manda si ya se alcanzó `TOPE_AVISOS_POR_FLOTA_Y_CORRIDA` entre los dos caminos juntos.
    */
   avisosRecientes(tenantId: string, desde: Date): Promise<number>;
@@ -84,7 +86,7 @@ export interface DepsAvisoEscalacion {
 }
 
 /** Los motivos que no admiten esperar a la siguiente revisión: el correo sale con tono urgente. */
-const MOTIVOS_URGENTES: ReadonlySet<Motivo> = new Set<Motivo>(['posible_emergencia']);
+const MOTIVOS_URGENTES: ReadonlySet<Motivo> = new Set<Motivo>([MOTIVO_EMERGENCIA]);
 export const esUrgente = (m: Motivo): boolean => MOTIVOS_URGENTES.has(m);
 
 /** Armado puro del correo de una tarea (para probar el texto y para el aviso). */
@@ -168,8 +170,9 @@ export async function avisarEscalacion(tenantId: string, tareaId: string, deps: 
 
     // El tope: el MISMO contador real para el barrido y para la escalación en caliente (ver el bloque de arriba).
     // No se reclama ni se consume un intento: la tarea sigue pendiente y se reintenta sola en la siguiente ventana.
+    // Una posible emergencia no pasa por el tope (F123).
     const desdeTope = new Date(deps.ahora().getTime() - VENTANA_TOPE_AVISOS_MIN * 60_000);
-    if ((await deps.avisosRecientes(tenantId, desdeTope)) >= TOPE_AVISOS_POR_FLOTA_Y_CORRIDA) {
+    if (!esUrgente(t.motivo) && (await deps.avisosRecientes(tenantId, desdeTope)) >= TOPE_AVISOS_POR_FLOTA_Y_CORRIDA) {
       logger.info('orquestador.aviso_topado', { tenantId, tarea: t.id, motivo: t.motivo });
       return 'topado';
     }
@@ -213,11 +216,12 @@ async function sellarEnviado(deps: DepsAvisoEscalacion, tenantId: string, id: st
 export interface ResumenAvisos { revisadas: number; enviadas: number; omitidas: number; reintentables: number; agotadas: number; topadas: number }
 
 /**
- * El barrido del cron: las tareas abiertas con el aviso pendiente, más viejas primero, con tope por flota y por corrida.
+ * El barrido del cron: las tareas abiertas con el aviso pendiente, en el orden que da la base (emergencias primero), con tope por flota y por
+ * corrida para las que no son urgentes.
  * `venceEn` corta ANTES de cada envío (el correo no se manda con el reloj vencido).
  */
 export async function avisarEscalacionesPendientes(
-  pendientes: ReadonlyArray<{ tenantId: string; id: string }>,
+  pendientes: ReadonlyArray<{ tenantId: string; id: string; urgente?: boolean }>,
   deps: DepsAvisoEscalacion,
   opciones: { venceEn?: number; tope?: number } = {},
 ): Promise<ResumenAvisos> {
@@ -226,10 +230,10 @@ export async function avisarEscalacionesPendientes(
   const mandadas = new Map<string, number>();
   for (const p of pendientes) {
     if (opciones.venceEn !== undefined && Date.now() >= opciones.venceEn) break;
-    if ((mandadas.get(p.tenantId) ?? 0) >= tope) { r.topadas++; continue; }
+    if (!p.urgente && (mandadas.get(p.tenantId) ?? 0) >= tope) { r.topadas++; continue; }
     r.revisadas++;
     const res = await avisarEscalacion(p.tenantId, p.id, deps);
-    if (res === 'enviado') { r.enviadas++; mandadas.set(p.tenantId, (mandadas.get(p.tenantId) ?? 0) + 1); }
+    if (res === 'enviado') { r.enviadas++; if (!p.urgente) mandadas.set(p.tenantId, (mandadas.get(p.tenantId) ?? 0) + 1); }
     else if (res.startsWith('omitido')) r.omitidas++;
     else if (res === 'reintentara') r.reintentables++;
     else if (res === 'agotado') r.agotadas++;

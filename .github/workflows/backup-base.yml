@@ -32,6 +32,11 @@ jobs:
     timeout-minutes: 30
     environment: production-backup
     steps:
+      # Solo para el certificado raíz de Supabase y el script que arma la conexión; no se conserva la credencial de git.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
       - name: Fail closed si faltan secretos o destino remoto
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
@@ -68,8 +73,25 @@ jobs:
           umask 077
           SELLO=$(date -u +%Y-%m-%d_%H%M)
           ARCHIVO="$RUNNER_TEMP/likida-$SELLO.dump.age"
+          # F140: TLS con el servidor verificado (certificado raíz del repo) y la cadena fuera de los argumentos. El archivo se borra al salir.
+          CONEXION=$(mktemp -d "$RUNNER_TEMP/conexion.XXXXXX")
+          trap 'rm -rf "$CONEXION"' EXIT
+          node scripts/ci/respaldo-base-conexion.mjs "$CONEXION/servicio"
+          unset DB_URL
+          export PGSERVICEFILE="$CONEXION/servicio"
+          # Se prueba la conexión ANTES del volcado para decir qué falló, sin repetir el error del servidor (el log es público).
+          if ! /usr/lib/postgresql/17/bin/psql -X -tAc 'select 1' 'service=respaldo' >/dev/null 2>"$CONEXION/error"; then
+            if grep -qiE 'certificate|SSL|TLS' "$CONEXION/error"; then
+              echo "::error::La base no presentó un certificado válido de Supabase (o su nombre no coincide con el host del secreto). No se volcó nada. Ver scripts/ci/certs/README.md."
+            elif grep -qiE 'password authentication|no password supplied|SCRAM' "$CONEXION/error"; then
+              echo "::error::La base rechazó el usuario o la contraseña de SUPABASE_DB_URL. No se volcó nada."
+            else
+              echo "::error::No se pudo conectar a la base (red, DNS, host o puerto de SUPABASE_DB_URL). No se volcó nada."
+            fi
+            exit 1
+          fi
           # El volcado va directo a age: nunca existe un archivo en claro.
-          /usr/lib/postgresql/17/bin/pg_dump --format=custom --no-owner --no-privileges --dbname="$DB_URL" \
+          /usr/lib/postgresql/17/bin/pg_dump --format=custom --no-owner --no-privileges --dbname='service=respaldo' \
             | age -r "$AGE_R" -o "$ARCHIVO"
           BYTES=$(stat -c %s "$ARCHIVO")
           # Un respaldo que no se comprueba no es respaldo: la base pesa cientos de MB; menos de 1 MB es un volcado vacío.
