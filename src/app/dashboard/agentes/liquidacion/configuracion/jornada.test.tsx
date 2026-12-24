@@ -106,9 +106,9 @@ describe('aviso de tope de jornada', () => {
   });
 
   it('rechaza porcentajes invertidos, tope fuera de rango, correo faltante y encenderlo sin nadie a quien avisar', async () => {
-    const malos = [{ umbralAvisoPct: '95', umbralCriticoPct: '80' }, { umbralAvisoPct: '' }, { topeHoras: '0' }, { topeHoras: '13' }, { topeHoras: 'ocho' },
+    const malos: Record<string, string>[] = [{ umbralAvisoPct: '95', umbralCriticoPct: '80' }, { umbralAvisoPct: '' }, { topeHoras: '0' }, { topeHoras: '13' }, { topeHoras: 'ocho' },
       { canalEncargado: 'ambos' }, { activa: 'on', canalEncargado: 'ninguno' }];
-    for (const c of malos) expect(await guardarAlerta({ ...base, ...c } as Record<string, string>), JSON.stringify(c)).toMatchObject({ ok: false });
+    for (const c of malos) expect(await guardarAlerta({ ...base, ...c }), JSON.stringify(c)).toMatchObject({ ok: false });
     expect(m.guardarAlerta).not.toHaveBeenCalled();
   });
 
