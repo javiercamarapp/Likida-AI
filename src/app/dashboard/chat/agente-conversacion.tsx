@@ -107,12 +107,27 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
     setLejosDelFondo(el.scrollHeight - el.scrollTop - el.clientHeight > UMBRAL_FONDO_PX);
   }, []);
 
-  // Cada turno nuevo se abre por el principio de SU pregunta: su crecimiento nunca arrastra al lector (como Vexa). Un historial
+  // El turno que todavía no llega arriba: al preguntar aún no hay alto que recorrer, y sin esto la respuesta quedaba tapada por el recuadro.
+  const porSubir = useRef<string | null>(null);
+  const soltar = useCallback(() => { porSubir.current = null; }, []);
+  const acompanar = useCallback(() => {
+    const c = hilo.current;
+    const el = c && porSubir.current ? c.querySelector<HTMLElement>(`[data-turno-id="${porSubir.current}"]`) : null;
+    if (c && el) {
+      const top = Math.max(0, c.scrollTop + el.getBoundingClientRect().top - c.getBoundingClientRect().top - 12);
+      c.scrollTop = top;
+      if (c.scrollHeight - c.clientHeight >= top) porSubir.current = null;
+    }
+    medirFondo();
+  }, [medirFondo]);
+
+  // Cada turno nuevo se abre por el principio de SU pregunta y, ya arriba, su crecimiento no arrastra al lector (como Vexa). Un historial
   // reabierto arranca arriba. Con movimiento reducido el scroll salta (`auto`).
   useEffect(() => {
     const c = hilo.current;
     if (!c || !ultimo) return;
-    if (!ultimo.nuevo) { c.scrollTop = 0; return; }
+    if (!ultimo.nuevo) { porSubir.current = null; c.scrollTop = 0; return; }
+    porSubir.current = String(ultimo.id);
     const el = c.querySelector<HTMLElement>(`[data-turno-id="${ultimo.id}"]`);
     if (!el) return;
     const top = Math.max(0, c.scrollTop + el.getBoundingClientRect().top - c.getBoundingClientRect().top - 12);
@@ -124,10 +139,10 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
   useEffect(() => {
     const dentro = hiloIn.current;
     if (!dentro || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(medirFondo);
+    const ro = new ResizeObserver(acompanar);
     ro.observe(dentro);
     return () => ro.disconnect();
-  }, [hay, medirFondo]);
+  }, [hay, acompanar]);
 
   // Teclado en pantalla (celular): el alto útil se reduce con `--teclado` y la barra inferior cede, así el recuadro nunca queda tapado.
   // Solo CSSOM (`setProperty` / `dataset`): no es un `style=` ni se bloquea con la CSP.
@@ -203,7 +218,8 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
           )}
           {hay && (
             <div className="rv-chat__hilo-caja">
-              <div ref={hilo} className="rv-chat__hilo" role="log" aria-live="polite" tabIndex={0} aria-label={tl('cfg.conversacion')} onScroll={medirFondo}>
+              <div ref={hilo} className="rv-chat__hilo" role="log" aria-live="polite" tabIndex={0} aria-label={tl('cfg.conversacion')} onScroll={medirFondo}
+                onWheel={soltar} onTouchMove={soltar} onPointerDown={soltar} onKeyDown={soltar}>
                 <div ref={hiloIn} className="rv-chat__hilo-in">
                   {a.historial.map((t, i) => (
                     <div key={t.id} data-turno-id={t.id} className="rv-chat__turno">
