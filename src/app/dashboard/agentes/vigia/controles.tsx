@@ -100,11 +100,12 @@ export function FormaConfig({ accion, valores, standby = false }: {
       <Casilla name="habilitado" defaultChecked={valores.habilitado}
         etiqueta={<>{ricoT(tx('rest.strong_vigia_encendido_strong_apagado_ningun'), { strong: (c) => <strong>{c}</strong> })}</>} />
       <div className="ag-cuad">
-        <CampoSelect id="cfg-modo" etiqueta={tx('rest.modo_de_aprobacion')} name="modoAprobacion" defaultValue={standby ? 'siempre' : valores.modoAprobacion}
+        <CampoSelect id="cfg-modo" etiqueta={tx('rest.modo_de_aprobacion')} name="modoAprobacion" defaultValue={standby && valores.modoAprobacion === 'autoenviar_bajo_riesgo' ? 'siempre' : valores.modoAprobacion}
           ayuda={standby
-            ? tx('rest.el_vigia_solo_avisa_y_propone')
+            ? tx('rest.directo_o_solo_avisa')
             : tx('rest.aun_en_autoenvio_una_queja_un')}>
           <option value="siempre">{tx('rest.siempre_aprobar_recomendado_al_empezar')}</option>
+          <option value="directo">{tx('rest.contestar_directo_y_derivar')}</option>
           {!standby && <option value="autoenviar_bajo_riesgo">{tx('rest.autoenviar_solo_preguntas_de_bajo_riesgo')}</option>}
         </CampoSelect>
         {standby ? (

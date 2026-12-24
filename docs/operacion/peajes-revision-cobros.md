@@ -67,13 +67,12 @@ nunca «cobro indebido» ni un importe a favor.
 
 ## Configurar atípicos y destinatario
 
-- **Atípicos**: hoy corren con los valores por omisión (cuatro cruces de la misma caseta en seis horas, velocidad máxima
-  plausible de 130 km/h, cinco minutos mínimos entre cruces; sin franja de horario anómalo). No hay pantalla para
-  cambiarlos: los umbrales existen en código (`UMBRALES_ATIPICOS_DEFAULT`) y se validan con `validarUmbrales`.
-  Configurarlos por flota es trabajo pendiente.
-- **Destinatario del aviso**: hoy el aviso a la oficina de cobros sin respaldo o con GPS que no coincide va por
-  WhatsApp a quien ve dinero (dueña o dueño, o contador; nunca al encargado). Elegir otro destinatario o canal por
-  flota es trabajo pendiente.
+El aviso de cruces inusuales sale al teléfono de la flota, al correo de avisos de Peajes (con su fecha de corte) o a los dos; basta con uno.
+
+- **Atípicos**: los umbrales se cambian por flota en `/dashboard/agentes/peajes/configuracion`. Sin capturar nada corren los valores por
+  omisión (`CONFIG_ATIPICOS_DEFAULT`).
+- **Destinatario**: en la misma pantalla se capturan el teléfono y el correo de avisos, con su fecha de corte. El aviso de cobros sin
+  respaldo o con GPS que no coincide sigue saliendo por WhatsApp a quien ve dinero (dueña o dueño, o contador; nunca al encargado).
 
 ## El plazo de reclamo
 
@@ -95,7 +94,6 @@ vista para que finanzas vea que están las tres decenas y qué falta.
 
 ## Qué queda oculto o apagado
 
-- Lo no construido (tarifario, vínculos con viaje, recordatorio de plazo, configuración de atípicos y de destinatario)
-  no tiene pantalla ni botón: no hay nada que ocultar.
+- Lo no construido no tiene pantalla ni botón: no hay nada que ocultar.
 - Con el interruptor `agente:peajes` apagado, ninguna acción de subir, importar, conciliar o barrer corre y la pantalla
   lo avisa. Lo ya guardado no se pierde.

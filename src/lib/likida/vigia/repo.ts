@@ -46,7 +46,7 @@ import type {
 } from './puertos';
 import {
   configApagada, configParaCliente, type ConfigVigia, type Contacto, type Conversacion, type DatosAvisoCorreo, type DestinatarioAviso, type Director,
-  type Intencion, type MensajeVigia, type ModoAprobacion, type NivelDirector,
+  esModoAprobacion, type Intencion, type MensajeVigia, type ModoAprobacion, type NivelDirector,
 } from './tipos';
 
 type Fila = Record<string, unknown>;
@@ -65,7 +65,7 @@ export function aConfig(f: Fila): ConfigVigia {
   return {
     tenantId: String(f.tenant_id),
     habilitado: f.habilitado === true,
-    modoAprobacion: (f.modo_aprobacion === 'autoenviar_bajo_riesgo' ? 'autoenviar_bajo_riesgo' : 'siempre') as ModoAprobacion,
+    modoAprobacion: esModoAprobacion(f.modo_aprobacion) ? f.modo_aprobacion : 'siempre',
     autoenviarMinAprobaciones: num(f.autoenviar_min_aprobaciones) || 5,
     slaRespuestaMin: num(f.sla_respuesta_min) || 30,
     escalarNivel2Min: num(f.escalar_nivel2_min) || 60,
@@ -77,7 +77,8 @@ export function aConfig(f: Fila): ConfigVigia {
     // 0673: sin migrar la columna no existe → apagado.
     respaldoCorreo: f.respaldo_correo === true,
     // 0798: sin migrar la columna no existe → false (el copiloto de siempre, comportamiento idéntico).
-    soloAvisar: f.solo_avisar === true,
+    // 1039: `directo` contesta, así que manda sobre «solo avisar» (que se conserva para cuando la flota salga de ese modo).
+    soloAvisar: f.solo_avisar === true && f.modo_aprobacion !== 'directo',
   };
 }
 
@@ -561,7 +562,8 @@ export function crearRepoVigia(): RepoVigia {
       const c = aConfig(f);
       // CT-A345-23 (IN4-23): el autoenvio se bloquea al GUARDAR bajo el perfil, pero una fila que llegue con `autoenviar_bajo_riesgo` por otra
       // via se autoenviaria. Aqui, en la lectura que alimenta a toda la politica, se fuerza `siempre` (falla cerrado: perfil ilegible = restrictivo).
-      if (c.modoAprobacion !== 'siempre' && (await perfilDeTenant(tenantId)) === 'cinco_agentes') return { ...c, modoAprobacion: 'siempre' };
+      // `directo` SÍ vale bajo el perfil: lo eligió la flota y no depende de aprobaciones previas.
+      if (c.modoAprobacion === 'autoenviar_bajo_riesgo' && (await perfilDeTenant(tenantId)) === 'cinco_agentes') return { ...c, modoAprobacion: 'siempre' };
       return c;
     },
 
@@ -1197,7 +1199,7 @@ const entero = (v: unknown, min: number, max: number): number | null => {
 };
 
 export function validarConfig(c: Record<string, unknown>): Validacion<ValoresConfig> {
-  const modo = c.modoAprobacion === 'autoenviar_bajo_riesgo' ? 'autoenviar_bajo_riesgo' : c.modoAprobacion === 'siempre' ? 'siempre' : null;
+  const modo = esModoAprobacion(c.modoAprobacion) ? c.modoAprobacion : null;
   if (!modo) return { ok: false, error: 'Elige un modo de aprobación válido.' };
   const min = entero(c.autoenviarMinAprobaciones, 1, 100);
   if (min === null) return { ok: false, error: 'Las aprobaciones previas deben ser un número entre 1 y 100.' };

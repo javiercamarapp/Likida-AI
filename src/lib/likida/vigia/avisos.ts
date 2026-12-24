@@ -106,6 +106,11 @@ export function textoSinDatoUnidad(faltantes: readonly string[], folio: string |
   return `preguntó por ${lista}${de} y no los tengo registrados`;
 }
 
+/** Lo que lee el coordinador cuando el agente mandó al cliente a su grupo: la solicitud tal cual, recortada. */
+export function textoDerivado(solicitud: string | null): string {
+  return `${solicitud ? `pidió «${recortar(solicitud, 110)}»` : 'mandó un archivo'} y le pedí solicitarlo en su grupo`;
+}
+
 export interface EntradaAvisoEscalamiento {
   tenantId: string;
   telefonoDestino: string;
@@ -121,6 +126,8 @@ export interface EntradaAvisoEscalamiento {
    * que ya existe, con «servicio al cliente» donde va el nivel (no hay plantilla propia: ver notas de la tarea).
    */
   servicio?: { detalle: string };
+  /** 1039: en vez del motivo genérico, qué pidió el cliente y que ya se le mandó a su grupo. */
+  detalle?: string;
 }
 
 export async function avisarEscalamiento(e: EntradaAvisoEscalamiento, enviar: Enviador = enviarConFallback): Promise<ResultadoEnvioConFallback> {
@@ -142,7 +149,7 @@ export async function avisarEscalamiento(e: EntradaAvisoEscalamiento, enviar: En
       tenantId: e.tenantId,
     });
   }
-  const motivo = textoDeMotivoEscalamiento(e.motivo, e.minutosEsperando);
+  const motivo = e.detalle ? recortar(e.detalle, 220) : textoDeMotivoEscalamiento(e.motivo, e.minutosEsperando);
   const texto = `Servicio al cliente: el cliente ${cliente} necesita atención (${motivo}). Nivel ${e.nivel} de escalamiento. Revísalo en ${liga} o toca «Yo me encargo».`;
   return enviar(e.telefonoDestino, {
     texto,

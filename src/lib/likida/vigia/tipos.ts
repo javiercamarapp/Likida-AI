@@ -34,7 +34,12 @@ export interface Clasificacion {
   senales: string[];
 }
 
-export type ModoAprobacion = 'siempre' | 'autoenviar_bajo_riesgo';
+/**
+ * `directo` (1039): el cliente escribe al número del agente. Contesta solo lo que tiene confirmado; en lo demás le pide que lo solicite
+ * en su grupo de servicio al cliente y avisa al coordinador. Lo decide la flota y nace apagado.
+ */
+export type ModoAprobacion = 'siempre' | 'autoenviar_bajo_riesgo' | 'directo';
+export const esModoAprobacion = (x: unknown): x is ModoAprobacion => x === 'siempre' || x === 'autoenviar_bajo_riesgo' || x === 'directo';
 
 export interface ConfigVigia {
   tenantId: string;

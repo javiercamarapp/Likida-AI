@@ -80,7 +80,7 @@ export default async function PaginaAgenteVigia({
     });
     if (!v.ok) return { ok: false, error: v.error };
     // El perfil se relee en el servidor: un formulario armado a mano no puede encender el autoenvío (stand-by).
-    if (v.valor.modoAprobacion !== 'siempre' && (await perfilDeTenant(a.tenantId)) === 'cinco_agentes') return { ok: false, error: tx('rest.el_autoenvio_no_esta_disponible_en') };
+    if (v.valor.modoAprobacion === 'autoenviar_bajo_riesgo' && (await perfilDeTenant(a.tenantId)) === 'cinco_agentes') return { ok: false, error: tx('rest.el_autoenvio_no_esta_disponible_en') };
     try {
       await guardarConfigVigia(a.tenantId, a.userId, v.valor);
       revalidatePath(RUTA);

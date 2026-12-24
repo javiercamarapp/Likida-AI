@@ -120,7 +120,7 @@ export async function BloqueConfiguracion({ datos: p, puedeAdministrar, acciones
       ) : (
         <ul className="ag-puntos">
           <li>{tx('vigia.vista.vigia', { v0: config.habilitado ? 'encendido' : 'apagado' })}</li>
-          {!standby && <li>{tx('vigia.vista.modo', { v0: config.modoAprobacion === 'siempre' ? 'siempre aprobar' : 'autoenviar solo bajo riesgo ya validado' })}</li>}
+          {(!standby || config.modoAprobacion === 'directo') && <li>{tx('vigia.vista.modo', { v0: config.modoAprobacion === 'siempre' ? 'siempre aprobar' : config.modoAprobacion === 'directo' ? tx('rest.contestar_directo_y_derivar') : 'autoenviar solo bajo riesgo ya validado' })}</li>}
           <li>{tx('vigia.vista.sla_de_respuesta_min_dueno', { slaRespuestaMin: numero(config.slaRespuestaMin), v1: numero(config.slaRespuestaMin + config.escalarNivel2Min), v2: numero(Math.min(config.slaRespuestaMin, config.slaCriticoMin)) })}</li>
           <li>{tx('vigia.vista.retencion_dias', { retencionDias: numero(config.retencionDias) })}</li>
           <li className="muted">{tx('vigia.vista.solo_el_dueno_de_la')}</li>

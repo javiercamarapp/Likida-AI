@@ -296,6 +296,12 @@ function pieDePrimerContacto(nombreFlota: string, url: string | null): string {
   return `\n\nTus mensajes se atienden con apoyo de un asistente automatizado de ${nombreFlota}.${url ? ` Aviso de privacidad: ${url}.` : ''} Para dejar de recibir mensajes escribe BAJA.`;
 }
 
+/** `directo` (1039): lo que no se puede contestar aquí. No repite lo que pidió ni promete plazo; «ya le avisé» solo si el aviso salió. */
+export function textoDerivacion(e: Pick<EntradaRedaccion, 'nombreContacto' | 'nombreFlota' | 'primerContacto' | 'avisoPrivacidadUrl'>, avisado: boolean): string {
+  const pie = e.primerContacto ? pieDePrimerContacto(e.nombreFlota, e.avisoPrivacidadUrl) : '';
+  return `${SALUDA(e.nombreContacto)}, eso no lo puedo resolver por este medio. Por favor solicítalo en tu grupo de servicio al cliente de ${e.nombreFlota}.${avisado ? ' Ya le avisé a tu coordinador.' : ''}${pie}`;
+}
+
 const DATO: readonly Intencion[] = ['ubicacion', 'eta', 'documentos', 'factura_pod', 'datos_unidad'];
 
 /**

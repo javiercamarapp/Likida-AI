@@ -2746,6 +2746,8 @@ export const agentes = {
   'rest.dentro_de_las_24_h_del': 'Dentro de las 24 h del último mensaje del cliente sale como texto; fuera de esa ventana sale solo con la plantilla aprobada de Meta.',
   'rest.enviar_respuesta': 'Enviar respuesta',
   'rest.strong_vigia_encendido_strong_apagado_ningun': '<strong>Agente encendido.</strong> Apagado, ningún cliente recibe respuesta de este agente (queda silencio, no «no te tengo registrado»).',
+  'rest.contestar_directo_y_derivar': 'Contestar directo; lo demás, a su grupo y al coordinador',
+  'rest.directo_o_solo_avisa': '«Siempre aprobar»: solo avisa y propone. «Contestar directo»: responde lo que tiene confirmado; en lo demás pide al cliente solicitarlo en su grupo y avisa al coordinador.',
   'rest.modo_de_aprobacion': 'Modo de aprobación',
   'rest.el_vigia_solo_avisa_y_propone': 'El agente solo avisa y propone: cada respuesta espera tu toque antes de salir.',
   'rest.aun_en_autoenvio_una_queja_un': 'Aun en autoenvío, una queja, un cliente molesto, un dato faltante o un mensaje raro siempre esperan tu toque.',

@@ -30,6 +30,19 @@ cron /api/cron/vigia (cada minuto): SLA → nivel 1 (responsable) → nivel 2 (d
 Código: `src/lib/likida/vigia/` (`servicio.ts` orquesta; `repo.ts` es el único acceso a datos).
 Tablero: `/dashboard/agentes/vigia`. Cron: `/api/cron/vigia` (`* * * * *`).
 
+## Número directo (1039)
+
+`vigia_config.modo_aprobacion = 'directo'`, desde Configuración del agente. El cliente le escribe al número del agente, sin grupos:
+
+- **Contesta solo** ubicación, ETA, documentos, saludo y datos de la unidad del viaje del propio cliente, cuando el dato está registrado,
+  la clasificación es confiable y el texto salió de plantilla (`politica.ts`, `motivoParaDerivar`).
+- **Todo lo demás lo deriva**: le pide que lo solicite en su grupo de servicio al cliente y avisa al coordinador (nivel 1) con lo que
+  pidió. Quejas, cambios, cobros, fotos y audios entran aquí. Al cliente se le repite como mucho cada 10 minutos.
+- El coordinador recibe el aviso ANTES de que se le conteste al cliente; si nadie lo recibió, el texto no dice que se avisó.
+- Nace apagado y no cambia a ninguna flota. Mientras rige, `solo_avisar` no aplica. El contacto debe estar autorizado y con consentimiento.
+- De Meta sigue haciendo falta el número en la API, el método de pago y las plantillas `vigia_respuesta_cliente_v1` y
+  `vigia_escalamiento_v1`. No hacen falta grupos.
+
 ## Aviso proactivo y alcance inicial (0795-0799)
 
 Estado del Vigía al 15-oct-2026. El alcance que pidió el cliente al inicio es **avisar y priorizar, no contestar**: el Vigía clasifica, calcula molestia y prioridad y
