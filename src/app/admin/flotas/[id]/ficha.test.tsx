@@ -67,3 +67,14 @@ it('el arranque pinta las casillas con su enlace de resolución', () => {
   expect(html).toContain('/dashboard/politicas?tenant=t-1');
   expect(html).toContain('Sin dato');
 });
+
+it('los agentes en «Próximamente»: se nombran, se pueden cambiar, y si no se pudieron leer se dice y no se ofrece el botón', () => {
+  const accion = vi.fn();
+  const con = renderToStaticMarkup(<Ficha360 f={FICHA} agentesProximamente={['peajes']} accionAgenteProximamente={accion} />);
+  expect(con).toContain('Agentes en «Próximamente»');
+  expect(con).toContain('Conciliación de peajes');
+  expect(con).toContain('Cambiar');
+  const ilegible = renderToStaticMarkup(<Ficha360 f={FICHA} agentesProximamente={null} accionAgenteProximamente={accion} />);
+  expect(ilegible).toContain('No se pudo leer');
+  expect(ilegible).not.toContain('Cambiar');
+});

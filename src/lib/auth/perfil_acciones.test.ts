@@ -160,6 +160,7 @@ const FUERA_DEL_PERFIL: Record<string, Clase> = {
   'admin/flotas/[id]/page.tsx': 'consola_superadmin',
   'admin/flotas/acciones.ts': 'consola_superadmin',
   'admin/flotas/acciones-plan.ts': 'consola_superadmin',
+  'admin/flotas/acciones-proximamente.ts': 'consola_superadmin',
   'admin/mapa-prospectos/acciones-exportar.ts': 'consola_superadmin',
   'admin/mi-perfil/page.tsx': 'consola_superadmin',
   'admin/soporte/page.tsx': 'consola_superadmin',

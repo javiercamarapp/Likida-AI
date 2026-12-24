@@ -23,6 +23,8 @@ import { Declaracion15 } from './declaracion-15';
 import { etiquetaInterruptor } from '../../observabilidad/etiquetas';
 import { getPlanes } from '@/lib/saas/suscripcion';
 import { accionGestionarPlan } from '../acciones-plan';
+import { accionAgenteProximamente } from '../acciones-proximamente';
+import { leerAgentesProximamente } from '@/lib/auth/perfil_tenant';
 import { Ficha360, encabezadoFicha, cifrasFicha } from './ficha';
 import { GestionPlan } from './gestion-plan';
 import { AvisoPlanEnPausa } from '../../../dashboard/aviso-plan-en-pausa';
@@ -118,6 +120,9 @@ export default async function PaginaFicha({ params, searchParams }: { params: Pr
   // Los planes, resiliente por su lado: `null` = no se pudieron leer (se dice), nunca una lista vacía que parezca «no hay planes».
   const planes = await leerONull('admin.flota_ficha.sin_planes', getPlanes().then((l) => l.map((p) => ({ clave: p.clave, nombre: p.nombre }))));
 
+  // Los agentes en «Próximamente»: `null` = no se pudo leer, y entonces no se ofrece cambiarlos.
+  const agentesProximamente = await leerONull('admin.flota_ficha.sin_proximamente', leerAgentesProximamente(id));
+
   // Arranque y equipo, cada lectura por su lado: una que falle deja SU sección en «no se pudo leer» y la ficha sigue.
   const [resumen, onboarding, telefonos, personasTodas] = await Promise.all([
     leerONull('admin.flota_ficha.sin_resumen', getResumenNegocio()),
@@ -155,6 +160,7 @@ export default async function PaginaFicha({ params, searchParams }: { params: Pr
       arranque={arranque}
       interruptoresPipeline={interruptoresPipeline} accionInterruptorPipeline={accionInterruptorPipeline}
       agenteChofer={agenteChofer} accionAgenteChofer={accionAgenteChofer}
+      agentesProximamente={agentesProximamente} accionAgenteProximamente={accionAgenteProximamente}
       gestionPlan={<GestionPlan tenantId={id} planes={planes} accion={accionGestionarPlan} />}
     />
     </PantallaFicha>
