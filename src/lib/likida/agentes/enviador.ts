@@ -167,6 +167,51 @@ export function enviadorEncendido(): boolean {
   return process.env.LIKIDA_ENVIADOR_ENCENDIDO === 'true';
 }
 
+/**
+ * El horario del correo automático: lunes a viernes de 9:00 a 18:00, hora de México, y nunca el 25 de diciembre ni el 1 de
+ * enero. El runner corre cada 4 horas, también de madrugada. PURA.
+ */
+export function enHorarioDeEnvio(ahora: Date): boolean {
+  const partes = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Mexico_City', weekday: 'short', hour: '2-digit', hourCycle: 'h23', month: '2-digit', day: '2-digit',
+  }).formatToParts(ahora);
+  const de = (t: string) => partes.find((p) => p.type === t)?.value ?? '';
+  if (['Sat', 'Sun'].includes(de('weekday'))) return false;
+  if (['12-25', '01-01'].includes(`${de('month')}-${de('day')}`)) return false;
+  const hora = Number(de('hour'));
+  return hora >= 9 && hora < 18;
+}
+
+/** El freno de reputación: dos quejas, o tres rebotes que pasen del 8 % de lo enviado. PURA. */
+export function frenaPorEntrega(x: { total: number; rebotes: number; quejas: number }): boolean {
+  return x.quejas >= 2 || (x.rebotes >= 3 && x.rebotes / Math.max(1, x.total) > 0.08);
+}
+
+const DIAS_ENTREGA = 14;
+const TOPE_LECTURA_ENTREGA = 1_000;
+
+/** Lee cómo llegaron los correos de campaña recientes y LANZA si hay que parar. Sin lectura no se envía. */
+async function exigirEntregaSana(): Promise<void> {
+  const desde = new Date(Date.now() - DIAS_ENTREGA * 86_400_000).toISOString();
+  const { data, error } = await acotada(supabaseAdmin()
+    .from('cola_aprobacion').select('id, entrega_estado')
+    .in('tipo', [...TIPOS_CAMPANA])
+    .gte('enviado_en', desde)
+    .order('id', { ascending: true })
+    .limit(TOPE_LECTURA_ENTREGA), 'enviador.entrega');
+  if (error) throw datoInvalido('enviador.no_se_pudo_leer_la_entrega');
+  const filas = (data ?? []) as Array<{ entrega_estado: string | null }>;
+  const x = {
+    total: filas.length,
+    rebotes: filas.filter((f) => f.entrega_estado === 'rebotado').length,
+    quejas: filas.filter((f) => f.entrega_estado === 'queja').length,
+  };
+  if (frenaPorEntrega(x)) {
+    logger.error('enviador.freno_por_entrega', x);
+    throw datoInvalido('enviador.freno_por_entrega', x);
+  }
+}
+
 export interface ResultadoEnviador {
   piezasEnviadas: number;
   destinatarios: number;
@@ -181,6 +226,7 @@ interface PiezaCandidata {
   id: string;
   tipo: string;
   estado: 'pendiente' | 'aprobado';
+  fuentes: Record<string, unknown> | null;
   prospecto_id: string | null;
   prospecto: { empresa?: string; correo?: string } | null;
 }
@@ -221,6 +267,11 @@ export async function correrEnviador(
     return { piezasEnviadas: 0, destinatarios: 0, saltadas: 0, motivos: ['canal sin configurar'], sinTurno: 0 };
   }
 
+  if (!enHorarioDeEnvio(new Date())) {
+    return { piezasEnviadas: 0, destinatarios: 0, saltadas: 0, motivos: ['fuera del horario de envío (lunes a viernes, 9:00 a 18:00)'], sinTurno: 0 };
+  }
+  await exigirEntregaSana();
+
   // Las candidatas son DOS clases (c5-6): las pendientes maduras (la ventana
   // de revisión ya pasó) y las que ESTA máquina ya aprobó pero cuyo envío
   // rebotó en un candado (tope diario, cadencia, fallo definitivo de Resend)
@@ -237,7 +288,7 @@ export async function correrEnviador(
   const autoaprobar = autoaprobarActivo();
   const corte = new Date(Date.now() - ventanaRevisionMin() * 60_000).toISOString();
   const filtroCandidatas = autoaprobar
-    ? `and(estado.eq.pendiente,creado_en.lte.${corte}),and(estado.eq.aprobado,enviado_en.is.null,resuelto_por_email.eq.${RESOLUTOR_AUTOMATICO})`
+    ? `and(estado.eq.pendiente,creado_en.lte.${corte},or(tipo.eq.correo_seguimiento,fuentes->>personalizado.eq.true)),and(estado.eq.aprobado,enviado_en.is.null,resuelto_por_email.eq.${RESOLUTOR_AUTOMATICO})`
     : `and(estado.eq.aprobado,enviado_en.is.null,resuelto_por.not.is.null)`;
   // AGB-3 (auditoría 24): antes esta consulta traía las N más viejas SIN
   // filtrar por correo — medido en producción, las 10 más viejas eran
@@ -248,7 +299,7 @@ export async function correrEnviador(
   // ventana avanza sola hacia las que sí son enviables.
   const { data, error } = await acotada(supabaseAdmin()
     .from('cola_aprobacion')
-    .select('id, tipo, estado, prospecto_id, prospecto:prospecto_id!inner(empresa, correo)')
+    .select('id, tipo, estado, fuentes, prospecto_id, prospecto:prospecto_id!inner(empresa, correo)')
     .or(filtroCandidatas)
     .in('tipo', [...TIPOS_CAMPANA])
     .not('prospecto.correo', 'is', null)
@@ -318,6 +369,10 @@ export async function correrEnviador(
       // su default ('no'), se rechaza en vez de aprobarla sola.
       if (pieza.estado === 'pendiente' && !autoaprobar) {
         throw datoInvalido('enviador.autoaprobacion_desactivada_likida_enviador_autoaprobar');
+      }
+      // Mismo candado que la consulta, en profundidad: un primer correo genérico no se aprueba solo.
+      if (pieza.estado === 'pendiente' && pieza.tipo === 'correo_frio' && pieza.fuentes?.personalizado !== true) {
+        throw datoInvalido('enviador.sin_marca_de_personalizado');
       }
       if (pieza.estado === 'pendiente') {
         const { data: ap, error: errAp } = await supabaseAdmin()
