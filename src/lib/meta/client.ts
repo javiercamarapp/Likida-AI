@@ -6,6 +6,7 @@
 import crypto from 'crypto';
 import { logger } from '@/lib/logger';
 import type { Canal } from './canal';
+import { canalDelTurno } from './canal_turno';
 import { alertarOperador } from '@/lib/observability/alerta';
 import {
   encolarSalidaWhatsApp, encolarSalidaWhatsAppDedupe, RETRASO_AMBIGUO_SEGUNDOS,
@@ -92,11 +93,12 @@ export class ImagenDemasiadoPesadaError extends Error {
 /**
  * La línea (phone_number_id + token) por la que sale/entra un mensaje. Sin `canal` es el entorno global de
  * siempre (IDÉNTICO a antes de las líneas por tenant); con `canal` (resuelto por `resolverCanal`, ver canal.ts)
- * es el de la línea propia del tenant. Cada función de este archivo acepta `opts.canal`.
+ * es el de la línea propia del tenant. Cada función de este archivo acepta `opts.canal`; sin él, dentro de un turno que
+ * entró por la línea de una flota, se usa ESA línea (`canal_turno.ts`).
  */
 export interface OpcionesCanal { canal?: Canal }
 
-function token(canal?: Canal): string {
+function token(canal: Canal | undefined = canalDelTurno()): string {
   if (canal) {
     if (!canal.token) throw new Error('el canal no trae token');
     return canal.token;
@@ -105,7 +107,7 @@ function token(canal?: Canal): string {
   if (!t) throw new Error('WHATSAPP_ACCESS_TOKEN no configurado');
   return t;
 }
-function phoneNumberId(canal?: Canal): string {
+function phoneNumberId(canal: Canal | undefined = canalDelTurno()): string {
   if (canal) {
     if (!canal.phoneNumberId) throw new Error('el canal no trae phone_number_id');
     return canal.phoneNumberId;
@@ -120,7 +122,7 @@ function phoneNumberId(canal?: Canal): string {
  * un reintento sale por la MISMA línea aunque el tenant cambie de número después. Sin línea propia devuelve el
  * payload tal cual (mismo objeto): el outbox de siempre.
  */
-export function conCanal<T extends Record<string, unknown>>(payload: T, canal?: Canal): T {
+export function conCanal<T extends Record<string, unknown>>(payload: T, canal: Canal | undefined = canalDelTurno()): T {
   if (!canal || canal.origen !== 'tenant') return payload;
   return { ...payload, _canal: { phoneNumberId: canal.phoneNumberId, lineaId: canal.lineaId } };
 }
@@ -269,7 +271,7 @@ export type EnvioWhatsApp =
 //   · 130429 — rate limit de la cuenta (mensajes por segundo).
 //   · 131056 — pair rate limit: demasiados mensajes a ESE par en poco tiempo.
 //   · 131048 — límite por spam: la calidad del número frenó los envíos.
-//   · 131049 — "healthy ecosystem": Meta decidió no entregar este marketing hoy.
+//   · 131049 — "healthy ecosystem": Meta decidió no entregar este marketing hoy. La cola espera 24 h (disparador de la 1042).
 //   · 132015 / 132016 — plantilla pausada / deshabilitada por calidad.
 //   · 133016 — cuenta temporalmente bloqueada.
 //   · 368 / 80007 — bloqueo temporal por políticas / límite de la API.
@@ -315,7 +317,7 @@ export function esTokenMetaInvalido(codigo?: number, status?: number): boolean {
 export const RETRASO_TOKEN_SEGUNDOS = 600;
 
 async function alFallarPorToken(
-  payload: Record<string, unknown>, codigo: number | undefined, status: number | undefined, crudo: string, canal?: Canal,
+  payload: Record<string, unknown>, codigo: number | undefined, status: number | undefined, crudo: string, canal: Canal | undefined = canalDelTurno(),
 ): Promise<void> {
   await encolarSalidaWhatsApp(conCanal(payload, canal), `token:HTTP ${status ?? '?'}: ${crudo}`, RETRASO_TOKEN_SEGUNDOS);
   await avisarTokenVencido('envio', codigo, status, canal);
@@ -744,7 +746,8 @@ export async function encolarBotonesWhatsApp(
   };
   // La llave de idempotencia incluye la línea: el mismo aviso por dos líneas distintas son dos salidas distintas.
   // Sin línea propia la llave queda EXACTAMENTE como antes.
-  const llave = opts.canal?.origen === 'tenant' ? `${dedupeKey}:l${opts.canal.lineaId ?? opts.canal.phoneNumberId}` : dedupeKey;
+  const canal = opts.canal ?? canalDelTurno();
+  const llave = canal?.origen === 'tenant' ? `${dedupeKey}:l${canal.lineaId ?? canal.phoneNumberId}` : dedupeKey;
   if (llave.length > 300) {
     logger.error('wa.encolarButtons.invalido', { dedupeKey: 'inválida' });
     return null;
@@ -848,6 +851,8 @@ export function motivoDeFalloWhatsApp(error: string, codigo?: number): string {
       return 'La plantilla no está aprobada todavía en Meta. Mientras siga en revisión, este mensaje no puede salir.';
     case 131030:
       return 'Ese número no está en la lista de pruebas de la cuenta de WhatsApp. Mientras la cuenta esté en modo prueba, solo entrega a los teléfonos dados de alta a mano en Meta.';
+    case 131042:
+      return 'WhatsApp frenó los envíos por un problema de pago en la cuenta de Meta. Revisa el método de pago en el administrador de WhatsApp.';
     case 131047:
       return 'Pasaron más de 24 h desde el último mensaje del chofer y la plantilla no pudo abrir la conversación.';
     case 190:
@@ -1119,7 +1124,7 @@ export async function enviarRespuestaArco(telefono: string, respuesta: string, o
   if (res.status === 400 || res.status === 403) {
     try {
       const j = JSON.parse(crudo) as { error?: { code?: number } };
-      const FUERA_VENTANA = [131047, 131026, 131042];
+      const FUERA_VENTANA = [131047, 131026];
       if (j.error?.code && FUERA_VENTANA.includes(j.error.code)) {
         // La respuesta ARCO suele traer saltos de línea: sin aplanar, Meta
         // contesta 132018 y el titular nunca recibe su respuesta.

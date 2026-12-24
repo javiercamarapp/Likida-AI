@@ -1,5 +1,6 @@
 import { logger } from '@/lib/logger';
 import type { Canal } from './canal';
+import { canalDelTurnoDe } from './canal_turno';
 
 /**
  * La línea de WhatsApp por la que sale el aviso de este tenant. Sin `tenantId`, o sin línea propia (`origen:
@@ -10,6 +11,9 @@ import type { Canal } from './canal';
  */
 export async function canalDeEnvio(tenantId: string | null | undefined): Promise<{ canal?: Canal } | { error: string }> {
   if (!tenantId) return { canal: undefined };
+  // Dentro de un turno de esta flota, se sale por la línea por la que entró (aunque la flota tenga varias).
+  const delTurno = canalDelTurnoDe(tenantId);
+  if (delTurno) return delTurno.token ? { canal: delTurno } : { error: 'La línea de WhatsApp por la que entró el mensaje no está disponible: no se envió.' };
   try {
     const { resolverCanal } = await import('./canal');
     const c = await resolverCanal(tenantId);

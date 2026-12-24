@@ -77,6 +77,8 @@ export interface EstatusViaje {
   etapa: EtapaViaje;
   ultimoHito: HitoViaje | null;
   posicion: PosicionViaje | null;
+  /** Desde cuándo está en curso (la fecha de inicio; si no hay, cuándo se dio de alta). Sirve para no dar por vivo un viaje que nadie cerró. */
+  abiertoDesde?: string | null;
   /**
    * T-A4-39: avance sobre la ruta calculado por el adaptador GPS / geocodificador (A5 o conector; hoy NADIE lo llena,
    * bloqueo B12). Solo es creíble junto con una `posicion` vigente y un `destino` geocodificado; el redactor lo revalida.

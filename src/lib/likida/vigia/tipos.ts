@@ -203,3 +203,6 @@ export interface DatosAvisoCorreo {
 }
 
 export type EstadoCorreo = 'enviando' | 'enviado' | 'sin_configurar' | 'rechazado' | 'red';
+
+/** Roles de cuenta que pueden tomar un hilo con «Yo me encargo». Aprobar o descartar una respuesta sigue siendo de encargado y dueño. */
+export const ROLES_QUE_TOMAN = ['flota_admin', 'encargado', 'servicio_cliente'] as const;

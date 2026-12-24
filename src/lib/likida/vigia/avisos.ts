@@ -14,6 +14,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { opcionesDeEnvio, PLANTILLA } from '@/lib/meta/plantillas_catalogo';
 import { enviarConFallback, type ResultadoEnvioConFallback } from '@/lib/meta/enviar_con_fallback';
+import type { ReferenciaEnvio } from '@/lib/meta/respaldo_envio';
 import { appUrl } from '@/lib/env';
 import { aLineaPlantilla } from './redactor';
 import type { Enviador } from './enviar';
@@ -128,6 +129,8 @@ export interface EntradaAvisoEscalamiento {
   servicio?: { detalle: string };
   /** 1039: en vez del motivo genérico, qué pidió el cliente y que ya se le mandó a su grupo. */
   detalle?: string;
+  /** Qué corregir (y a qué correo pasar) si Meta acepta el aviso y después reporta que no lo entregó. */
+  referencia?: Extract<ReferenciaEnvio, { tipo: 'vigia_escalamiento' }>;
 }
 
 export async function avisarEscalamiento(e: EntradaAvisoEscalamiento, enviar: Enviador = enviarConFallback): Promise<ResultadoEnvioConFallback> {
@@ -147,6 +150,7 @@ export async function avisarEscalamiento(e: EntradaAvisoEscalamiento, enviar: En
       },
       contexto: 'vigia.escalamiento',
       tenantId: e.tenantId,
+      ...(e.referencia ? { referencia: e.referencia } : {}),
     });
   }
   const motivo = e.detalle ? recortar(e.detalle, 220) : textoDeMotivoEscalamiento(e.motivo, e.minutosEsperando);
@@ -163,6 +167,7 @@ export async function avisarEscalamiento(e: EntradaAvisoEscalamiento, enviar: En
     },
     contexto: 'vigia.escalamiento',
     tenantId: e.tenantId,
+    ...(e.referencia ? { referencia: e.referencia } : {}),
   });
 }
 

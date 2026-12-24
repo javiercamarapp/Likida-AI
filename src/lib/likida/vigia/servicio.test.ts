@@ -1362,6 +1362,42 @@ describe('«sin dato / sin caja» escala a servicio al cliente, en privado (T-A4
 describe('1039 «directo»: el cliente escribe al número del agente', () => {
   const directo = () => escenario({ modoAprobacion: 'directo' });
 
+  it('C1: el saludo no ofrece la factura (la ve una persona en el grupo)', async () => {
+    const { repo } = directo();
+    const { deps, alCliente } = armar(repo);
+    await atenderMensajeCliente(msg('hola'), deps);
+    expect(alCliente).toHaveLength(1);
+    expect(alCliente[0].texto).not.toMatch(/factura/i);
+    expect(alCliente[0].texto).toContain('cita de llegada');
+  });
+
+  it.each([
+    ['la cita de llegada ya pasó', '¿a qué hora llega?', { etaIso: '2026-10-01T15:00:00.000Z', etaFuente: 'cita' as const }, 'cita_vencida'],
+    ['la cita pasó hace días y pregunta dónde va', '¿Dónde va mi viaje?', { etaIso: '2026-09-28T15:00:00.000Z', etaFuente: 'cita' as const }, 'cita_vencida'],
+    ['el viaje lleva semanas abierto sin novedad', '¿Dónde va mi viaje?', { abiertoDesde: '2026-09-01' }, 'viaje_sin_cierre'],
+  ])('B5: %s: no lo contesta, deriva', async (_n, pregunta, extra, motivo) => {
+    const { repo } = directo();
+    repo.estatus.agregar(T1, CLIENTE_A, estatus(extra));
+    const { deps, alCliente } = armar(repo);
+    await atenderMensajeCliente(msg(pregunta), deps);
+    expect(alCliente).toHaveLength(1);
+    expect(alCliente[0].texto).toContain('solicítalo en tu grupo');
+    expect(repo.eventosDe('sin_dato').map((e) => e.detalle?.motivo)).toContain(motivo);
+  });
+
+  it('B5: una cita futura, o un viaje que apenas va con retraso y pregunta dónde va, sí se contesta', async () => {
+    for (const [pregunta, extra] of [
+      ['¿a qué hora llega?', { etaIso: '2026-10-02T15:00:00.000Z', etaFuente: 'cita' as const, abiertoDesde: '2026-09-01' }],
+      ['¿Dónde va mi viaje?', { etaIso: '2026-10-01T15:00:00.000Z', etaFuente: 'cita' as const }],
+    ] as const) {
+      const { repo } = directo();
+      repo.estatus.agregar(T1, CLIENTE_A, estatus(extra));
+      const { deps, alCliente } = armar(repo);
+      await atenderMensajeCliente(msg(pregunta), deps);
+      expect(alCliente[0].texto).toContain('F-1042');
+    }
+  });
+
   it('con el dato confirmado contesta solo, sin pedir aprobación ni molestar al coordinador', async () => {
     const { repo } = directo();
     repo.estatus.agregar(T1, CLIENTE_A, estatus());

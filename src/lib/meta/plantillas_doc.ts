@@ -33,7 +33,7 @@ function bloque(p: PlantillaCatalogo): string {
   const l: string[] = [];
   l.push(`### \`${p.nombre}\``);
   l.push('');
-  l.push(`- **Categoría:** ${p.categoria} · **Idioma:** \`${p.idioma}\` · **Versión:** ${p.version}`);
+  l.push(`- **Categoría:** ${p.categoria}${p.categoriaEnMeta ? ` (Meta la reclasificó como ${p.categoriaEnMeta})` : ''} · **Idioma:** \`${p.idioma}\` · **Versión:** ${p.version}`);
   l.push(`- **Agente / uso:** ${AGENTES[p.agente]}. ${p.proposito}`);
   l.push(`- **Llamador en código:** ${p.llamador ?? 'ninguno todavía (la usará el Agente 5)'}`);
   l.push(`- **Texto verificado contra Meta:** ${p.textoVerificado ? 'sí (texto autoritativo del catálogo)' : '**NO** — reconstruido del código; cotejar con `scripts/verificar-plantillas-meta.ts`'}`);
@@ -107,7 +107,7 @@ export function renderizarDocPlantillas(catalogo: readonly PlantillaCatalogo[] =
   l.push('');
   l.push('## Por qué hay plantillas');
   l.push('');
-  l.push('WhatsApp solo entrega texto libre y botones interactivos dentro de las **24 h posteriores al último mensaje del usuario**. Fuera de esa ventana, lo único que entra es una plantilla **aprobada por Meta**. Likida registra ese último mensaje por contacto (migración 0368, `wa_ventana_contacto`) y el selector `enviarConFallback` (`src/lib/meta/enviar_con_fallback.ts`) decide: ventana abierta → texto o botones; cerrada → plantilla; desconocida → texto y, si Meta lo rechaza por ventana (131047/131026/131042), plantilla. Cada decisión queda en `wa_envio_registro` con su motivo.');
+  l.push('WhatsApp solo entrega texto libre y botones interactivos dentro de las **24 h posteriores al último mensaje del usuario**. Fuera de esa ventana, lo único que entra es una plantilla **aprobada por Meta**. Likida registra ese último mensaje por contacto y por línea (migración 0368, `wa_ventana_contacto`, para la de plataforma; 1042, `wa_ventana_linea`, para la propia de cada flota) y el selector `enviarConFallback` (`src/lib/meta/enviar_con_fallback.ts`) decide: ventana abierta → texto o botones; cerrada o desconocida → plantilla (solo lo que contesta a quien acaba de escribir intenta el texto sin dato de ventana). Si Meta acepta el texto y después reporta que no lo entregó por ventana (131047/131026), se manda la plantilla. El 131042 es un problema de pago de la cuenta: ninguna plantilla lo arregla. Cada decisión queda en `wa_envio_registro` con su motivo.');
   l.push('');
   l.push('## Reglas del catálogo');
   l.push('');
@@ -123,7 +123,9 @@ export function renderizarDocPlantillas(catalogo: readonly PlantillaCatalogo[] =
   l.push('1. **Verificar el estado** de todas (solo lectura, `GET /{WABA}/message_templates`): `npx tsx scripts/verificar-plantillas-meta.ts` — sin credenciales muestra el plan en seco; con `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_BUSINESS_ACCOUNT_ID` y la bandera `--consultar` consulta a Meta y compara estado de aprobación, categoría, idioma, cuerpo y botones contra este catálogo.');
   l.push('2. **Someter las nuevas**: el mismo script con `--crear --confirmo-meta-real` hace `POST /{WABA}/message_templates` SOLO de las que Meta no tiene. Sin esas dos banderas no escribe nada.');
   l.push('3. Aprobación: Meta tarda de minutos a 2–5 días hábiles. Hasta que una plantilla esté `APPROVED`, el envío devuelve `132001` y el selector lo reporta con ese motivo (fail-closed y dicho).');
-  l.push('4. Si Meta reclasifica una plantilla a MARKETING, el script lo marca como desviación: sale más cara y con más límites; hay que apelar o reescribir.');
+  l.push('4. Si Meta reclasifica una plantilla a MARKETING, el script lo marca como desviación: sale más cara y con más límites; hay que apelar o reescribir. Las que ya se aceptaron así llevan `categoriaEnMeta` en el catálogo y no cuentan como desviación:');
+  for (const p of catalogo.filter((x) => x.categoriaEnMeta)) l.push(`   - \`${p.nombre}\``);
+  l.push('   Con ellas WhatsApp puede contestar 131049 (tope de mercadotecnia hacia esa persona: se espera 24 h) o 131050 (la persona no acepta mercadotecnia: no se reintenta).');
   l.push('');
   l.push(`## Lista consolidada por someter a Meta (${nuevas.length})`);
   l.push('');

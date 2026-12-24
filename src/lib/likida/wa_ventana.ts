@@ -8,10 +8,14 @@
 //
 // ── ES UNA CACHÉ DE UNA VERDAD QUE ES DE META ──────────────────────────────
 // Por eso NADA de este archivo lanza, y un fallo de lectura es `desconocida`, no
-// `cerrada`: el selector, ante la duda, prueba texto y cae a plantilla (lo que
-// hacía `avisarOficina` antes de existir esta tabla). Fallar «cerrado» aquí
-// significaría mandar plantillas —que se cobran— a quien sí tiene ventana, o
-// peor, no mandar nada.
+// `cerrada`. Con `desconocida`, lo que iniciamos nosotros va por plantilla (Meta
+// acepta el texto y reporta el rechazo DESPUÉS, por el webhook) y lo que contesta
+// a quien acaba de escribir va por texto. Lo decide `enviarConFallback`.
+//
+// ── LA VENTANA ES POR LÍNEA ────────────────────────────────────────────────
+// Meta la lleva por (número de negocio, contacto). La línea de plataforma vive en
+// `wa_ventana_contacto` (0368); la propia de cada flota, en `wa_ventana_linea`
+// (1042). Un mensaje que entró por una no abre la ventana de la otra.
 //
 // ── ORDEN Y DUPLICADOS ─────────────────────────────────────────────────────
 // Meta reentrega el POST completo y puede entregar fuera de orden. La función SQL
@@ -57,14 +61,17 @@ export function estadoDeVentana(ultimoEntrante: Date | null, ahora: Date): Venta
   };
 }
 
-/** ¿Está abierta la ventana de este contacto? Nunca lanza; sin dato → `desconocida`. */
-export async function ventanaDeContacto(telefono: string, ahora: Date = new Date()): Promise<VentanaContacto> {
+/**
+ * ¿Está abierta la ventana de este contacto? Nunca lanza; sin dato → `desconocida`.
+ * `lineaPropia`: el `phone_number_id` de la línea de la flota por la que va a salir el mensaje; sin él, la de plataforma.
+ */
+export async function ventanaDeContacto(telefono: string, ahora: Date = new Date(), lineaPropia?: string | null): Promise<VentanaContacto> {
   const desconocida: VentanaContacto = { estado: 'desconocida', ultimoEntranteEn: null, expiraEn: null };
   try {
     if (!FORMA_TELEFONO.test(normalizarTelefonoWa(telefono))) return desconocida;
-    const { data, error } = await acotada(supabaseAdmin().rpc('ventana_estado_wa', {
-      p_telefono: telefono, p_ahora: ahora.toISOString(),
-    }), 'wa.ventana.leer');
+    const { data, error } = await acotada(lineaPropia
+      ? supabaseAdmin().rpc('ventana_estado_wa_linea', { p_phone_number_id: lineaPropia, p_telefono: telefono, p_ahora: ahora.toISOString() })
+      : supabaseAdmin().rpc('ventana_estado_wa', { p_telefono: telefono, p_ahora: ahora.toISOString() }), 'wa.ventana.leer');
     if (error) {
       logger.warn('wa.ventana.lectura_fallo', { err: error.message });
       return desconocida;
@@ -89,11 +96,13 @@ export interface EntranteVentana {
   timestampMs?: number;
   recibidoMs?: number;
   waMessageId?: string;
+  /** Presente cuando entró por la línea PROPIA de una flota: la ventana que abre es la de esa línea. */
+  linea?: { phoneNumberId: string; origen?: string } | null;
 }
 
 /**
  * Anota el último mensaje entrante de cada contacto del lote. Un RPC por
- * teléfono (el más reciente del lote); idempotente y a prueba de desorden — ver
+ * (línea, teléfono) (el más reciente del lote); idempotente y a prueba de desorden — ver
  * la cabecera. NUNCA lanza ni bloquea al webhook: el 200 a Meta no depende de
  * esto, y la caché se rehace con el siguiente mensaje.
  */
@@ -101,23 +110,26 @@ export async function registrarEntrantesWhatsApp(
   mensajes: EntranteVentana[],
   ahora: () => number = Date.now,
 ): Promise<{ registrados: number; fallidos: number }> {
-  const porTelefono = new Map<string, { en: number; wamid?: string }>();
+  const porContacto = new Map<string, { tel: string; linea: string | null; en: number; wamid?: string }>();
   for (const m of mensajes) {
     const tel = normalizarTelefonoWa(m.from);
     if (!FORMA_TELEFONO.test(tel)) continue;
     const bruto = m.timestampMs ?? m.recibidoMs ?? ahora();
     // Una hora ilegible o futura no puede alargar la ventana (la base también la recorta).
     const en = Number.isFinite(bruto) && bruto > 0 ? Math.min(bruto, ahora()) : ahora();
-    const previo = porTelefono.get(tel);
-    if (!previo || en > previo.en) porTelefono.set(tel, { en, wamid: m.waMessageId });
+    const linea = m.linea?.phoneNumberId || null;
+    const llave = `${linea ?? ''}|${tel}`;
+    const previo = porContacto.get(llave);
+    if (!previo || en > previo.en) porContacto.set(llave, { tel, linea, en, wamid: m.waMessageId });
   }
   let registrados = 0;
   let fallidos = 0;
-  await Promise.all([...porTelefono.entries()].map(async ([tel, v]) => {
+  await Promise.all([...porContacto.values()].map(async (v) => {
     try {
-      const { error } = await acotada(supabaseAdmin().rpc('registrar_entrante_wa', {
-        p_telefono: tel, p_en: new Date(v.en).toISOString(), p_wamid: v.wamid ?? null,
-      }), 'wa.ventana.registrar');
+      const datos = { p_telefono: v.tel, p_en: new Date(v.en).toISOString(), p_wamid: v.wamid ?? null };
+      const { error } = await acotada(v.linea
+        ? supabaseAdmin().rpc('registrar_entrante_wa_linea', { p_phone_number_id: v.linea, ...datos })
+        : supabaseAdmin().rpc('registrar_entrante_wa', datos), 'wa.ventana.registrar');
       if (error) { fallidos++; logger.warn('wa.ventana.registro_fallo', { err: error.message }); }
       else registrados++;
     } catch (e) {

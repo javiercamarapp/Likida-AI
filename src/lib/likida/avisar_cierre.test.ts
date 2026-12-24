@@ -43,6 +43,10 @@ vi.mock('@/lib/meta/client', async (importOriginal) => {
   };
 });
 vi.mock('@/lib/observability/alerta', () => ({ alertarOperador }));
+// Ventana abierta según el registro: el texto se intenta. Sin dato iría directo a la plantilla (enviar_con_fallback.test.ts).
+vi.mock('@/lib/likida/wa_ventana', () => ({
+  ventanaDeContacto: async () => ({ estado: 'abierta', ultimoEntranteEn: null, expiraEn: null }), registrarDecisionEnvio: async () => {},
+}));
 vi.mock('./contactos', () => ({ telefonoParaDineroDe, telefonoJefeDe }));
 
 const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };

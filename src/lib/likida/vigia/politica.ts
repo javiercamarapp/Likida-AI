@@ -66,6 +66,8 @@ function motivoParaDerivar(e: EntradaPolitica): string | null {
   if (e.borrador.origen !== 'plantilla') return 'redaccion_de_modelo';
   // «medio» solo por lo que en este modo sí se contesta: los datos de la unidad, o preguntar de cuál de SUS viajes habla.
   const r = e.borrador.respaldo ?? {};
+  // La cita ya pasó o el viaje lleva días sin cierre: lo que diríamos puede ser viejo.
+  if (r.vigenciaDudosa) return String(r.vigenciaDudosa);
   if (e.borrador.riesgo === 'alto' || r.recortada === true) return 'riesgo_no_bajo';
   if (e.borrador.riesgo === 'medio' && !r.datosUnidad && !Array.isArray(r.viajes)) return 'riesgo_no_bajo';
   if (e.conversacion.molestiaNivel > 0) return 'conversacion_con_molestia';
@@ -87,6 +89,7 @@ export function decidirEnvio(e: EntradaPolitica): DecisionEnvio {
   if (e.clasificacion.senales.length > 0) return { accion: 'aprobar', motivo: 'clasificacion_con_senales' };
   if (e.clasificacion.confianza < CONFIANZA_MINIMA_AUTOENVIO) return { accion: 'aprobar', motivo: 'confianza_baja' };
   if (e.borrador.riesgo !== 'bajo') return { accion: 'aprobar', motivo: 'riesgo_no_bajo' };
+  if (e.borrador.respaldo?.vigenciaDudosa) return { accion: 'aprobar', motivo: String(e.borrador.respaldo.vigenciaDudosa) };
   if (e.borrador.requiereHumano) return { accion: 'aprobar', motivo: 'requiere_humano' };
   if (e.borrador.faltantes.length > 0 || e.borrador.tareas.length > 0) return { accion: 'aprobar', motivo: 'faltan_datos_o_hay_tareas' };
   if (e.borrador.origen !== 'plantilla') return { accion: 'aprobar', motivo: 'redaccion_de_modelo' };

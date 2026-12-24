@@ -66,7 +66,14 @@ export type AgenteDestino =
 export interface PlantillaCatalogo {
   nombre: string;
   version: number;
+  /** La categoría que se PIDE al someterla. */
   categoria: CategoriaPlantilla;
+  /**
+   * Meta la aprobó pero la reclasificó. Se admite SOLO donde está escrito aquí: sale más cara, y WhatsApp puede no entregarla
+   * (131049 tope de mercadotecnia por persona, 131050 la persona no acepta mercadotecnia). Una reclasificación que no esté
+   * anotada sigue saliendo como desviación.
+   */
+  categoriaEnMeta?: 'MARKETING';
   /** Idioma con el que se APRUEBA y con el que hay que pedirla al enviar. */
   idioma: 'es_MX' | 'es';
   agente: AgenteDestino;
@@ -141,7 +148,7 @@ export const CATALOGO_PLANTILLAS: readonly PlantillaCatalogo[] = [
     botones: [], textoVerificado: true, estado: 'nueva_para_aprobacion',
   },
   {
-    nombre: 'aviso_operacion_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'oficina',
+    nombre: 'aviso_operacion_v1', version: 1, categoria: 'UTILITY', categoriaEnMeta: 'MARKETING', idioma: ES_MX, agente: 'oficina',
     proposito: 'Aviso genérico de operación al jefe/oficina cuando su ventana está cerrada (asistencia, cierre de liquidación).',
     llamador: 'src/lib/meta/aviso_oficina.ts',
     cuerpo: 'Aviso de operación de {{1}}: {{2}}. Detalle en {{3}}. Likida.',
@@ -272,7 +279,7 @@ export const CATALOGO_PLANTILLAS: readonly PlantillaCatalogo[] = [
     textoVerificado: true, estado: 'nueva_para_aprobacion',
   },
   {
-    nombre: 'conductor_recordatorio_1_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'agente5_conductor',
+    nombre: 'conductor_recordatorio_1_v1', version: 1, categoria: 'UTILITY', categoriaEnMeta: 'MARKETING', idioma: ES_MX, agente: 'agente5_conductor',
     proposito: 'Recordatorio escalonado 1 de 3: un hito del viaje sigue sin registrarse.',
     llamador: 'src/lib/likida/conductor/ejecutor.ts',
     cuerpo: 'Hola {{1}}, todavía no tenemos registrado «{{2}}» del viaje {{3}}. Toca «Registrar ahora» o responde por aquí.',
@@ -285,7 +292,7 @@ export const CATALOGO_PLANTILLAS: readonly PlantillaCatalogo[] = [
     textoVerificado: true, estado: 'nueva_para_aprobacion',
   },
   {
-    nombre: 'conductor_recordatorio_2_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'agente5_conductor',
+    nombre: 'conductor_recordatorio_2_v1', version: 1, categoria: 'UTILITY', categoriaEnMeta: 'MARKETING', idioma: ES_MX, agente: 'agente5_conductor',
     proposito: 'Recordatorio escalonado 2 de 3.',
     llamador: 'src/lib/likida/conductor/ejecutor.ts',
     cuerpo: 'Hola {{1}}, segundo aviso: sigue pendiente «{{2}}» del viaje {{3}} desde hace {{4}}. Si ya lo hiciste, toca «Registrar ahora»; si tienes un problema, dinos qué pasó.',
@@ -381,7 +388,7 @@ export const CATALOGO_PLANTILLAS: readonly PlantillaCatalogo[] = [
     textoVerificado: true, estado: 'nueva_para_aprobacion',
   },
   {
-    nombre: 'conductor_senal_vida_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'agente5_conductor',
+    nombre: 'conductor_senal_vida_v1', version: 1, categoria: 'UTILITY', categoriaEnMeta: 'MARKETING', idioma: ES_MX, agente: 'agente5_conductor',
     proposito: 'Preguntarle al chofer «¿sigues bien?» cuando el GPS de su tractor en tránsito queda sin reportar o detenido fuera de un sitio (primer y segundo aviso). Apagado por omisión: lo enciende cada flota en la configuración del Conductor.',
     llamador: 'src/lib/likida/conductor/senal_vida.ts',
     cuerpo: 'Hola {{1}}, sobre tu viaje {{2}}: {{3}}. ¿Sigues bien? Toca un botón para avisarnos.',
@@ -580,7 +587,7 @@ export const CATALOGO_PLANTILLAS: readonly PlantillaCatalogo[] = [
     nombre: 'vigia_escalamiento_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'vigia_cliente',
     proposito: 'Escalar al gerente responsable (nivel 1) o al dueño (nivel 2) un cliente molesto, que pide un humano o que lleva más del SLA sin respuesta.',
     llamador: 'src/lib/likida/vigia/avisos.ts',
-    cuerpo: 'Vigía de servicio: el cliente {{1}} necesita atención ({{2}}). Nivel {{3}} de escalamiento. Revísalo en {{4}} o toca «Yo me encargo».',
+    cuerpo: 'Vigía de servicio: el cliente {{1}} necesita atención, {{2}}. Nivel {{3}} de escalamiento. Revísalo en {{4}} o toca «Yo me encargo».',
     ejemplos: ['Compras Acme', 'lleva 45 minutos sin respuesta', '1', 'https://app.likida.ai/dashboard/agentes/vigia'],
     variables: ['cliente', 'motivo (sin respuesta, molestia, pide un humano…)', 'nivel (1 o 2)', 'liga al tablero del Vigía'],
     botones: [{ tipo: 'QUICK_REPLY', texto: 'Yo me encargo', payloadPrefijo: 'vig_tomo' }],
@@ -619,7 +626,7 @@ export const CATALOGO_PLANTILLAS: readonly PlantillaCatalogo[] = [
     textoVerificado: true, estado: 'nueva_para_aprobacion',
   },
   {
-    nombre: 'jornada_aviso_encargado_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'jornada',
+    nombre: 'jornada_aviso_encargado_v1', version: 1, categoria: 'UTILITY', categoriaEnMeta: 'MARKETING', idioma: ES_MX, agente: 'jornada',
     proposito: 'Avisar al encargado que la jornada en curso de un operador llegó al umbral de aviso, al umbral crítico o rebasó el tope que la flota configuró (LFT 132 fr. XXXIV, 68).',
     llamador: 'src/lib/likida/jornada/alerta_tope.ts',
     cuerpo: 'Aviso de jornada (LFT) de {{1}}: {{2}}. Horas registradas: {{3}} de un tope de {{4}}. Revísalo en {{5}}. Likida.',
@@ -628,7 +635,7 @@ export const CATALOGO_PLANTILLAS: readonly PlantillaCatalogo[] = [
     botones: [], textoVerificado: true, estado: 'nueva_para_aprobacion',
   },
   {
-    nombre: 'jornada_aviso_operador_v1', version: 1, categoria: 'UTILITY', idioma: ES_MX, agente: 'jornada',
+    nombre: 'jornada_aviso_operador_v1', version: 1, categoria: 'UTILITY', categoriaEnMeta: 'MARKETING', idioma: ES_MX, agente: 'jornada',
     proposito: 'Avisar al operador que su jornada de hoy se acerca o rebasó el tope, e indicarle cómo marcar su fin o su descanso por WhatsApp.',
     llamador: 'src/lib/likida/jornada/alerta_tope.ts',
     cuerpo: 'Hola {{1}}, tu jornada de hoy registra {{2}} de un máximo de {{3}}. Si ya terminaste, escribe «fin de mi jornada»; si vas a descansar, «voy a descansar». Aviso informativo de Likida.',

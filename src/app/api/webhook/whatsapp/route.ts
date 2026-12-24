@@ -8,6 +8,7 @@ import { randomUUID } from 'crypto';
 import { verifyWebhookChallenge, verifySignature, sendText, esReintentableMeta } from '@/lib/meta/client';
 import { processInbound, type InboundMessage, type ResultadoInbound } from '@/lib/likida/processor';
 import { rateLimit, bodyExcede } from '@/lib/ratelimit';
+import { enLineaDelMensaje } from '@/lib/meta/canal_turno';
 import { logger } from '@/lib/logger';
 import { registrarEventoSeguridad } from '@/lib/seguridad/eventos';
 import { flushObservabilidad, codigoDeError } from '@/lib/observability/sentry';
@@ -166,11 +167,8 @@ async function manejarPOST(req: NextRequest) {
   // limit o apagado: la ventana es un hecho de WhatsApp, no del procesamiento.
   // Idempotente y a prueba de reentregas/desorden (la hora solo avanza); nunca
   // lanza ni cambia el código de respuesta — es una caché, no un requisito.
-  // Los entrantes de una línea PROPIA de tenant NO se registran aquí: la clave de la tabla es solo el teléfono del
-  // contacto (la ventana de 24 h es por NÚMERO de negocio + contacto) y mezclarla marcaría «abierta» la ventana de la
-  // plataforma con un mensaje que entró por otra línea. Queda pendiente de migración (ver resumen del paquete W).
-  const entrantesPlataforma = messages.filter((m) => !m.tenantId);
-  if (entrantesPlataforma.length) await registrarEntrantesWhatsApp(entrantesPlataforma);
+  // La ventana es por NÚMERO de negocio + contacto: lo que entró por la línea propia de una flota se anota en ESA línea (1042).
+  if (messages.length) await registrarEntrantesWhatsApp(messages);
   // ── RATE LIMIT POR TELÉFONO (no por IP: todo Meta viene de sus IPs) ────────
   //
   // LO QUE PASA DE ESTE TECHO YA NO SE DESCARTA: SE APLAZA. Es el cambio del
@@ -521,7 +519,7 @@ async function manejarPOST(req: NextRequest) {
       // alcanzó a procesar este webhook (que puede venir reintentado).
       ahora: instanteEstadoMeta(e.timestamp),
       error: e.status === 'failed'
-        ? `${esReintentableMeta(e.errors?.[0]?.code) ? 'retryable:' : 'terminal:'}${e.errors?.[0]?.title ?? e.errors?.[0]?.message ?? 'Meta failed'}`
+        ? `${esReintentableMeta(e.errors?.[0]?.code) ? 'retryable:' : 'terminal:'}${e.errors?.[0]?.code !== undefined ? `${e.errors[0].code} ` : ''}${e.errors?.[0]?.title ?? e.errors?.[0]?.message ?? 'Meta failed'}`
         : null,
     }));
     const esperados = new Set(lote.map((e) => e.wamid.trim())).size;
@@ -551,6 +549,20 @@ async function manejarPOST(req: NextRequest) {
 
   if (fallosEstado > 0) {
     return NextResponse.json({ received: permitidos.length, estados: estados.length, error: 'acuse no persistido' }, { status: 503, headers: { 'Retry-After': '30' } });
+  }
+
+  // Meta aceptó el mensaje y ahora dice que no lo entregó: se manda por plantilla o correo y se corrige lo que decía «enviado»
+  // (`envio_tardio.ts`). Con el acuse ya persistido y después de contestar; se reclama una sola vez aunque Meta reentregue.
+  const fallidos = estados.filter((e) => e.status === 'failed' && e.id);
+  if (fallidos.length > 0) {
+    after(async () => {
+      // Import tardío: arrastra al Vigía entero y casi ningún lote trae acuses fallidos.
+      const { atenderEnvioFallido } = await import('@/lib/likida/envio_tardio');
+      for (const e of fallidos) {
+        const err = e.errors?.[0];
+        await enLineaDelMensaje(e.ruta, () => atenderEnvioFallido(e.id, err?.code, err?.title ?? err?.message ?? 'Meta failed'));
+      }
+    });
   }
 
   // ── EL CÓDIGO DE SALIDA ES LA COLA ────────────────────────────────────────
@@ -662,8 +674,9 @@ async function avisarMantenimiento(mensajes: InboundMessage[]): Promise<void> {
   for (const [tel, cuando] of avisadosDeApagado) {
     if (ahora - cuando > VENTANA_AVISO_APAGADO_MS) avisadosDeApagado.delete(tel);
   }
-  const numeros = [...new Set(mensajes.map((m) => m.from).filter(Boolean))];
-  for (const numero of numeros) {
+  // Uno por número; se contesta por la línea por la que escribió (la de su flota, si entró por ella).
+  const porNumero = new Map(mensajes.filter((m) => m.from).map((m) => [m.from, m]));
+  for (const [numero, mensaje] of porNumero) {
     if (avisadosDeApagado.has(numero)) continue;
     // Para evitar dos envíos simultáneos del mismo POST se reserva el número ya, pero A37-S12-08: si el envío FALLA, la marca se
     // acorta a un enfriamiento de 1 min (antes quedaba 30 min sin que el chofer se enterara de nada).
@@ -671,7 +684,7 @@ async function avisarMantenimiento(mensajes: InboundMessage[]): Promise<void> {
     try {
       // DECISIÓN (A37-S12-08): el texto es fijo, sin datos de nadie, y contesta a quien escribió (ventana de 24 h abierta); no se
       // filtra por «operador activo» porque justo en el apagado la base puede estar inestable y callar al chofer es peor.
-      await sendText(numero, 'Estamos en *mantenimiento* ahorita 🛠️. Lo que me mandes queda guardado y lo proceso en cuanto vuelva — no lo mandes otra vez. Si es una emergencia, márcale directo a tu oficina. 🙏');
+      await enLineaDelMensaje(mensaje, () => sendText(numero, 'Estamos en *mantenimiento* ahorita 🛠️. Lo que me mandes queda guardado y lo proceso en cuanto vuelva — no lo mandes otra vez. Si es una emergencia, márcale directo a tu oficina. 🙏'));
     } catch (e) {
       avisadosDeApagado.set(numero, ahora - VENTANA_AVISO_APAGADO_MS + COOLDOWN_REINTENTO_AVISO_MS);
       logger.warn('wa.aviso_apagado_falló', { err: e instanceof Error ? e.message : String(e) });
@@ -729,12 +742,17 @@ function esDeNuestroNumero(value: ValorWebhook): boolean {
   return value ? (rutasPorValor.get(value) ?? null) !== null : true;
 }
 
-function extractStatuses(p: WaWebhook): WaEstado[] {
-  const out: WaEstado[] = [];
+/** El acuse con la línea por la que salió el mensaje: su respaldo sale por la misma. */
+type EstadoConLinea = WaEstado & { ruta: { tenantId?: string; linea?: { phoneNumberId: string; lineaId: string | null } } };
+
+function extractStatuses(p: WaWebhook): EstadoConLinea[] {
+  const out: EstadoConLinea[] = [];
   for (const entry of p.entry ?? []) {
     for (const change of entry.changes ?? []) {
       if (!esDeNuestroNumero(change.value)) continue;
-      for (const s of change.value?.statuses ?? []) out.push(s);
+      const r = change.value ? rutasPorValor.get(change.value) : null;
+      const ruta = r?.origen === 'tenant' ? { tenantId: r.tenantId, linea: { phoneNumberId: r.phoneNumberId, lineaId: r.lineaId } } : {};
+      for (const s of change.value?.statuses ?? []) out.push({ ...s, ruta });
     }
   }
   return out;

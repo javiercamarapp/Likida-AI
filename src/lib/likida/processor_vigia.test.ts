@@ -127,6 +127,8 @@ vi.mock('./vigia/servicio', () => ({
   atenderMensajeCliente: (...a: unknown[]) => atenderMensajeCliente(...a),
   atenderDecisionVigia: (...a: unknown[]) => atenderDecisionVigia(...a),
 }));
+const atenderTomaPorAviso = vi.fn();
+vi.mock('./vigia/tomar_por_aviso', () => ({ atenderTomaPorAviso: (...a: unknown[]) => atenderTomaPorAviso(...a) }));
 vi.mock('./vigia/deps', () => ({ crearDepsVigia: () => ({ repo: 'repo-falso' }) }));
 vi.mock('./vigia/repo', () => ({ crearRepoVigia: () => ({ contactoPorTelefono: async () => null }) }));
 
@@ -147,6 +149,7 @@ beforeEach(() => {
   atenderMedioProveedorSinTexto.mockResolvedValue(null);
   atenderMensajeCliente.mockResolvedValue('no_es_cliente');
   atenderDecisionVigia.mockResolvedValue(null);
+  atenderTomaPorAviso.mockResolvedValue(null);
 });
 
 describe('un número que no es chofer, oficina ni proveedor', () => {
@@ -224,5 +227,31 @@ describe('los botones del gerente (oficina)', () => {
     atenderDecisionVigia.mockRejectedValue(new Error('boom'));
     await processInbound(texto(GERENTE, 'vig_ok:12345678-1234-4234-8234-123456789abc'));
     expect(logger.error).toHaveBeenCalledWith('oficina.vigia_error', expect.any(Object));
+  });
+});
+
+describe('«Yo me encargo» de quien recibe los avisos (B1)', () => {
+  const boton = 'vig_tomo:12345678-1234-4234-8234-123456789abc';
+
+  it('un número listado sin cuenta toma el hilo y recibe la confirmación, no «no te tengo registrado»', async () => {
+    atenderTomaPorAviso.mockResolvedValue('Listo, el hilo es tuyo.');
+    await processInbound(texto(DESCONOCIDO, boton));
+    expect(atenderTomaPorAviso).toHaveBeenCalledWith({ telefono: DESCONOCIDO, texto: boton, tenantId: null }, expect.anything());
+    expect(respuestas()).toEqual(['Listo, el hilo es tuyo.']);
+    expect(atenderMensajeCliente).not.toHaveBeenCalled();
+  });
+
+  it('si no está autorizado sigue el camino normal; «Próximamente» se consume callado', async () => {
+    await processInbound(texto(DESCONOCIDO, boton));
+    expect(respuestas().some((t) => t.includes('no te tengo registrado'))).toBe(true);
+    sendText.mockClear();
+    atenderTomaPorAviso.mockResolvedValue('');
+    await processInbound(texto(DESCONOCIDO, boton));
+    expect(respuestas()).toEqual([]);
+  });
+
+  it('otro texto no consulta la lista', async () => {
+    await processInbound(texto(DESCONOCIDO, 'hola'));
+    expect(atenderTomaPorAviso).not.toHaveBeenCalled();
   });
 });

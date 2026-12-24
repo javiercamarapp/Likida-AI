@@ -68,6 +68,17 @@ describe('compararConMeta', () => {
     expect(veredicto(r, 'plazo_factura').desviaciones.join()).toMatch(/MARKETING.*más/);
   });
 
+  it('las que Meta reclasificó y ya se aceptaron así no son desviación, ni en MARKETING ni si las regresa a UTILITY; otra categoría sí', () => {
+    const aceptadas = ['jornada_aviso_operador_v1', 'jornada_aviso_encargado_v1', 'conductor_senal_vida_v1', 'conductor_recordatorio_1_v1', 'conductor_recordatorio_2_v1', 'aviso_operacion_v1'];
+    expect(CATALOGO_PLANTILLAS.filter((p) => p.categoriaEnMeta).map((p) => p.nombre).sort()).toEqual([...aceptadas].sort());
+    for (const categoria of ['MARKETING', 'UTILITY']) {
+      const r = compararConMeta(TODAS.map((m) => (aceptadas.includes(m.name) ? { ...m, category: categoria } : m)));
+      for (const n of aceptadas) expect(veredicto(r, n).veredicto, n).toBe('aprobada');
+    }
+    const r = compararConMeta(TODAS.map((m) => (m.name === 'aviso_operacion_v1' ? { ...m, category: 'AUTHENTICATION' } : m)));
+    expect(veredicto(r, 'aviso_operacion_v1').veredicto).toBe('aprobada_con_desviaciones');
+  });
+
   it('botones distintos o ausentes en Meta', () => {
     const r = compararConMeta(TODAS.map((m) => (m.name === 'conductor_salida_carga_v1'
       ? { ...m, components: m.components!.filter((c) => c.type !== 'BUTTONS') } : m)));

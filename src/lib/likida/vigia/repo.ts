@@ -24,6 +24,7 @@ import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { acotada } from '../presupuesto';
 import { IDS_POR_TANDA } from '../pg';
 import { telefonoDeUsuario, telefonoJefeDe } from '../contactos';
+import { variantesTelefono } from '../telefono_variantes';
 import { normalizarTelefonoWa } from '../wa_ventana';
 import { hashTelefono } from './servicio';
 import { MAX_DIRECTORES_POR_NIVEL, unirDestinatarios, type ValoresDirector } from './respaldo_correo';
@@ -42,11 +43,11 @@ import { mezclarEstatus, parteDelConductor } from './desde_conductor';
 import { adjuntosDeRespaldo, nombreDeAdjunto, nombreDeArchivo, pieDeAdjunto, rutaEsDeLaFlota, SEGUNDOS_URL_ADJUNTO, type ArchivoParaEnviar } from './adjuntos';
 import { hoyMx } from '@/lib/formato';
 import type {
-  CambioReclamo, CorreoVencido, Destinatario, FilaEnEspera, NuevoEvento, NuevoSaliente, RepoVigia, ResultadoRecibir,
+  CambioReclamo, CorreoVencido, Destinatario, FilaEnEspera, NuevoEvento, NuevoSaliente, QuienToma, RepoVigia, ResultadoRecibir,
 } from './puertos';
 import {
   configApagada, configParaCliente, type ConfigVigia, type Contacto, type Conversacion, type DatosAvisoCorreo, type DestinatarioAviso, type Director,
-  esModoAprobacion, type Intencion, type MensajeVigia, type ModoAprobacion, type NivelDirector,
+  esModoAprobacion, ROLES_QUE_TOMAN, type Intencion, type MensajeVigia, type ModoAprobacion, type NivelDirector,
 } from './tipos';
 
 type Fila = Record<string, unknown>;
@@ -163,7 +164,7 @@ export function crearEstatusViajeReal(d: DepsEstatusReal): ServicioEstatusViaje 
     const db = supabaseAdmin();
     // El viaje SOLO si es de ese cliente en esa flota: es el candado de aislamiento.
     const v = exigir('estatus_viaje', await acotada(db.from('viaje')
-      .select('id, folio, origen, destino, estatus, unidad_id, llegada_en, descarga_en, regreso_en')
+      .select('id, folio, origen, destino, estatus, unidad_id, llegada_en, descarga_en, regreso_en, fecha_inicio, created_at')
       .eq('id', viajeId).eq('tenant_id', tenantId).eq('cliente_id', clienteId).maybeSingle(), 'vigia.estatus_viaje')) as Fila | null;
     if (!v) return null;
 
@@ -247,7 +248,7 @@ export function crearEstatusViajeReal(d: DepsEstatusReal): ServicioEstatusViaje 
 
     return {
       viajeId: String(v.id), folio: str(v.folio), origen: str(v.origen), destino: str(v.destino),
-      etapa: mezcla.etapa, ultimoHito: mezcla.ultimoHito, posicion,
+      etapa: mezcla.etapa, ultimoHito: mezcla.ultimoHito, posicion, abiertoDesde: str(v.fecha_inicio) ?? str(v.created_at),
       etaIso: yaLlego ? null : parte.etaIso, etaFuente: yaLlego ? null : parte.etaFuente,
       citaCarga: parte.citaCarga, enAnden: parte.enAnden,
       adjuntos: podRecibido === true ? [{ clave: 'pod', nombre: nombreDeAdjunto('pod') }] : [],
@@ -577,6 +578,32 @@ export function crearRepoVigia(): RepoVigia {
       return lista.find((c) => c.estado === 'activo') ?? lista[0] ?? null;
     },
 
+    // Cruza flotas cuando el mensaje entró por el número de la plataforma (el webhook solo trae el número): cada fila vuelve con SU flota y el
+    // llamador solo la usa si el mensaje del botón es de esa misma flota.
+    async quienPuedeTomar(telefono, tenantId) {
+      const tels = variantesTelefono(telefono);
+      const db = supabaseAdmin();
+      const por = new Map<string, QuienToma>();
+      const anotar = (f: Fila, userId: string | null) => {
+        const t = str(f.tenant_id);
+        if (!t || (tenantId && t !== tenantId)) return;
+        const previo = por.get(t);
+        por.set(t, { tenantId: t, userId: previo?.userId ?? userId, nombre: previo?.nombre ?? str(f.nombre) });
+      };
+      const qCuentas = db.from('app_user').select('id, tenant_id, nombre, activo').in('telefono', tels).in('rol', [...ROLES_QUE_TOMAN]).or('activo.is.null,activo.eq.true');
+      const cuentas = exigir('toma_cuenta', await acotada((tenantId ? qCuentas.eq('tenant_id', tenantId) : qCuentas).order('id').limit(20), 'vigia.toma_cuenta')) as Fila[] | null;
+      for (const f of cuentas ?? []) if (f.activo !== false) anotar(f, str(f.id));
+      const qDirs = db.from('vigia_director').select('tenant_id, nombre').in('telefono', tels);
+      const dirs = await acotada((tenantId ? qDirs.eq('tenant_id', tenantId) : qDirs).order('id').limit(20), 'vigia.toma_director');
+      if (dirs.error && !sinMigrar(dirs.error)) throw new Error(`vigia.toma_director: ${dirs.error.message}`);
+      for (const f of (dirs.error ? [] : dirs.data ?? []) as Fila[]) anotar(f, null);
+      const qServ = db.from('vigia_servicio_cliente').select('tenant_id, nombre').in('telefono', tels).eq('activo', true);
+      const serv = await acotada((tenantId ? qServ.eq('tenant_id', tenantId) : qServ).order('id').limit(20), 'vigia.toma_servicio');
+      if (serv.error && !sinMigrar(serv.error)) throw new Error(`vigia.toma_servicio: ${serv.error.message}`);
+      for (const f of (serv.error ? [] : serv.data ?? []) as Fila[]) anotar(f, null);
+      return [...por.values()];
+    },
+
     async nombreFlota(tenantId) {
       const f = exigir('nombre_flota', await acotada(supabaseAdmin().from('tenant')
         .select('nombre, razon_social').eq('id', tenantId).maybeSingle(), 'vigia.nombre_flota')) as Fila | null;
@@ -684,6 +711,23 @@ export function crearRepoVigia(): RepoVigia {
       const { error } = await acotada(supabaseAdmin().from('vigia_mensaje')
         .update({ estado: 'fallido', error: err.slice(0, 300) }).eq('id', mensajeId).eq('tenant_id', tenantId), 'vigia.marcar_fallido');
       if (error) throw new Error(`vigia.marcar_fallido: ${error.message}`);
+    },
+
+    async corregirEnvio(tenantId, mensajeId, wamid, cambio) {
+      const parche = 'error' in cambio
+        ? { estado: 'fallido', error: cambio.error.slice(0, 300) }
+        : { via: cambio.via, wamid: cambio.wamid };
+      const { data, error } = await acotada(supabaseAdmin().from('vigia_mensaje')
+        .update(parche).eq('id', mensajeId).eq('tenant_id', tenantId).eq('estado', 'enviado').eq('wamid', wamid).select('id'), 'vigia.corregir_envio');
+      if (error) throw new Error(`vigia.corregir_envio: ${error.message}`);
+      return ((data ?? []) as Fila[]).length > 0;
+    },
+
+    async reanudarEspera(tenantId, conversacionId, desde) {
+      const { error } = await acotada(supabaseAdmin().from('vigia_conversacion')
+        .update({ sin_respuesta_desde: desde.toISOString(), updated_at: new Date().toISOString() })
+        .eq('id', conversacionId).eq('tenant_id', tenantId).eq('estado', 'activa').is('sin_respuesta_desde', null), 'vigia.reanudar_espera');
+      if (error) throw new Error(`vigia.reanudar_espera: ${error.message}`);
     },
 
     async marcarAvisoGerente(tenantId, mensajeId, ahora) {

@@ -9,9 +9,15 @@
 //                            ventana (el registro estaba viejo), plantilla.
 //   · ventana CERRADA      → plantilla directa. Se evita la llamada de texto que
 //                            Meta rechazaría con 131047 y la latencia que cuesta.
-//   · ventana DESCONOCIDA  → texto y, si Meta lo rechaza por ventana, plantilla
-//                            (el comportamiento de `avisarOficina` de siempre:
-//                            un contacto sin fila puede tener la ventana abierta).
+//   · ventana DESCONOCIDA  → plantilla: Meta suele ACEPTAR el texto (200) y reportar
+//                            el rechazo después, por el webhook, cuando ya se dio
+//                            por enviado. Si la plantilla no está aprobada, texto
+//                            como último recurso. Excepción: `esRespuesta` (contesta
+//                            a quien acaba de escribir), que intenta el texto primero.
+//
+// La ventana se lee POR LÍNEA: la de la flota si sale por la suya, si no la de la
+// plataforma. Lo que Meta acepta y después reporta fallido lo atiende
+// `lib/likida/envio_tardio.ts` con lo que aquí se guarda (mig. 1042).
 //
 // ── LO QUE NO CAMBIA ───────────────────────────────────────────────────────
 //   · Nunca lanza.
@@ -19,6 +25,8 @@
 //     plantilla: si es reintentable el texto ya quedó en `wa_outbox`, y mandar
 //     además la plantilla duplicaría el aviso. El llamador recibe `reintentable`
 //     para no consumir un sello/tier (RES-1).
+//   · 131042 es un problema de PAGO de la cuenta de WhatsApp, no de ventana: una
+//     plantilla no lo arregla. Se reporta tal cual.
 //   · `ok:true` solo si Meta ACEPTÓ el mensaje (aceptado ≠ entregado).
 //   · Cada decisión deja una fila en `wa_envio_registro` (motivo, canal, ventana)
 //     y una línea de log — sin el teléfono completo.
@@ -27,16 +35,19 @@ import { logger } from '@/lib/logger';
 import { ventanaDeContacto, registrarDecisionEnvio, type EstadoVentana } from '@/lib/likida/wa_ventana';
 import { encolarSalidaWhatsAppDedupe, leerSalidasPorLlave } from '@/lib/likida/wa_outbox';
 import { canalDeEnvio } from './canal_envio';
+import type { Canal } from './canal';
 import {
   enviarTexto, enviarBotones, sendTemplate, esReintentableMeta, motivoDeFalloWhatsApp,
   payloadBotones, payloadPlantilla, motivoDocumentoInvalido, conCanal,
   type BotonAcuse, type EnvioWhatsApp, type DocumentoEncabezado,
 } from './client';
 import { armarComponentesPlantilla, type OpcionesPlantilla } from './plantilla_payload';
+import { canalDelTurno } from './canal_turno';
+import { guardarRespaldoEnvio, codigoDeAcuse, type ReferenciaEnvio } from './respaldo_envio';
 
 /** Rechazos de Meta que significan «fuera de la ventana de 24 h / el destinatario
  *  no abrió conversación»: solo una plantilla los atraviesa. */
-export const CODIGOS_FUERA_VENTANA: readonly number[] = [131047, 131026, 131042];
+export const CODIGOS_FUERA_VENTANA: readonly number[] = [131047, 131026];
 
 export function esFueraDeVentana(codigo?: number): boolean {
   return codigo !== undefined && CODIGOS_FUERA_VENTANA.includes(codigo);
@@ -64,6 +75,8 @@ export type MotivoEnvio =
   | 'ventana_abierta_rechazada_por_meta'
   | 'ventana_desconocida_rechazada_por_meta'
   | 'ventana_cerrada_plantilla_no_aprobada_texto'
+  | 'ventana_desconocida_plantilla'
+  | 'ventana_desconocida_plantilla_no_aprobada_texto'
   | 'rechazo_no_ventana'
   | 'plantilla_rechazada';
 
@@ -92,6 +105,10 @@ export interface OpcionesEnvioConFallback {
   contexto: string;
   tenantId?: string | null;
   ahora?: Date;
+  /** Contesta a alguien que acaba de escribir (no es un aviso que iniciamos): sin dato de la ventana, el texto va primero. */
+  esRespuesta?: boolean;
+  /** Qué registro corregir si Meta acepta el mensaje y después reporta que no lo entregó. */
+  referencia?: ReferenciaEnvio;
 }
 
 export type ResultadoEnvioConFallback =
@@ -117,13 +134,18 @@ export type ResultadoEnvioConFallback =
     ventana: EstadoVentana;
   };
 
+/** La ventana de la línea por la que va a salir: la propia de la flota (o la del turno en curso) o la de plataforma. */
+function leerVentana(telefono: string, ahora: Date | undefined, canal: Canal | undefined) {
+  const c = canal ?? canalDelTurno();
+  return c?.origen === 'tenant' ? ventanaDeContacto(telefono, ahora, c.phoneNumberId) : ventanaDeContacto(telefono, ahora);
+}
+
 export async function enviarConFallback(
   telefono: string,
   op: OpcionesEnvioConFallback,
 ): Promise<ResultadoEnvioConFallback> {
-  const ventana = await ventanaDeContacto(telefono, op.ahora);
-
   const elegido = await canalDeEnvio(op.tenantId);
+  const ventana = await leerVentana(telefono, op.ahora, 'error' in elegido ? undefined : elegido.canal);
   if ('error' in elegido) {
     // Fallo cerrado y REINTENTABLE (no consume sellos/tiers): nada salió ni quedó en `wa_outbox`.
     return {
@@ -143,6 +165,19 @@ export async function enviarConFallback(
   const viaLibre: 'texto' | 'botones' = op.botones && op.botones.length > 0 ? 'botones' : 'texto';
   const { nombre, idioma, ...resto } = conDocumento(op.plantilla, op.documento);
 
+  // Lo que Meta aceptó, por si después reporta que no lo entregó. Devuelve el error si ese acuse YA llegó.
+  const guardar = (wamid: string | null | undefined, via: 'texto' | 'botones' | 'plantilla') => (wamid ? guardarRespaldoEnvio({
+    wamid, tenantId: op.tenantId ?? null, contexto: op.contexto, telefono, via,
+    plantilla: { nombre, ...(idioma ? { idioma } : {}), ...resto }, referencia: op.referencia ?? null,
+  }) : Promise.resolve(null));
+  const libreConRespaldo = async (): Promise<EnvioWhatsApp> => {
+    const t = await enviarLibre();
+    if (!t.ok) return t;
+    const tardio = codigoDeAcuse(await guardar(t.id, viaLibre));
+    // El acuse de fallo se adelantó a la respuesta del envío: es un rechazo como cualquier otro.
+    return tardio !== null && esFueraDeVentana(tardio) ? { ok: false, error: 'Meta reportó el mensaje como no entregado', codigo: tardio, status: 400 } : t;
+  };
+
   const registrar = async (r: ResultadoEnvioConFallback, canal: 'texto' | 'botones' | 'plantilla' | 'ninguno', codigo?: number) => {
     logger.info('wa.envio_con_fallback', {
       contexto: op.contexto, ventana: ventana.estado, canal, motivo: r.motivo, ok: r.ok, codigo,
@@ -156,16 +191,22 @@ export async function enviarConFallback(
 
   const conPlantilla = async (motivoOk: MotivoEnvio, estadoTexto?: { codigo?: number; status?: number }): Promise<ResultadoEnvioConFallback> => {
     const p = await sendTemplate(telefono, nombre, { idioma, ...resto, ...(canal ? { canal } : {}) });
-    if (p.ok) return registrar({ ok: true, via: 'plantilla', id: p.id, motivo: motivoOk, ventana: ventana.estado }, 'plantilla');
+    if (p.ok) {
+      if (op.referencia) await guardar(p.id, 'plantilla');
+      return registrar({ ok: true, via: 'plantilla', id: p.id, motivo: motivoOk, ventana: ventana.estado }, 'plantilla');
+    }
 
-    // Plantilla sin aprobar con la ventana «cerrada» según el registro: el registro
-    // puede estar viejo (el webhook anota con mejor esfuerzo). Un texto cuesta una
+    // Plantilla sin aprobar con la ventana «cerrada» o «desconocida» según el registro: el
+    // registro puede estar viejo (el webhook anota con mejor esfuerzo). Un texto cuesta una
     // llamada y es lo único que aún podría entregar; si de verdad está cerrada,
     // Meta contesta 131047 y se reporta el motivo de la plantilla.
-    if (ventana.estado === 'cerrada' && p.codigo === PLANTILLA_NO_APROBADA) {
-      const t = await enviarLibre();
+    if (!estadoTexto && p.codigo === PLANTILLA_NO_APROBADA) {
+      const t = await libreConRespaldo();
       if (t.ok) {
-        return registrar({ ok: true, via: viaLibre, id: t.id, motivo: 'ventana_cerrada_plantilla_no_aprobada_texto', ventana: ventana.estado }, viaLibre);
+        return registrar({
+          ok: true, via: viaLibre, id: t.id, ventana: ventana.estado,
+          motivo: ventana.estado === 'cerrada' ? 'ventana_cerrada_plantilla_no_aprobada_texto' : 'ventana_desconocida_plantilla_no_aprobada_texto',
+        }, viaLibre);
       }
     }
 
@@ -180,8 +221,9 @@ export async function enviarConFallback(
 
   try {
     if (ventana.estado === 'cerrada') return await conPlantilla('ventana_cerrada');
+    if (ventana.estado === 'desconocida' && !op.esRespuesta) return await conPlantilla('ventana_desconocida_plantilla');
 
-    const t = await enviarLibre();
+    const t = await libreConRespaldo();
     if (t.ok) {
       return await registrar({
         ok: true, via: viaLibre, id: t.id,
@@ -236,10 +278,10 @@ function conDocumento(p: PlantillaRespaldo, d?: DocumentoEncabezado): PlantillaR
 // reclama, reintenta con backoff y concilia los recibos.
 //
 // La decisión es la del selector directo, adaptada a una cola:
-//   · ventana CERRADA            → se encola DIRECTO la plantilla (sin gastar el
-//                                  intento de sesión que Meta rechazaría).
-//   · ABIERTA o DESCONOCIDA      → se encola la sesión (botones con documento).
-//   · la sesión murió por ventana (131047/131026/131042/re-engagement) → se
+//   · ventana CERRADA o          → se encola DIRECTO la plantilla (sin gastar el
+//     DESCONOCIDA                  intento de sesión que Meta rechazaría).
+//   · ABIERTA                    → se encola la sesión (botones con documento).
+//   · la sesión murió por ventana (131047/131026/re-engagement) → se
 //     encola la plantilla, UNA vez (la llave lo garantiza aunque dos cron
 //     coincidan). Si murió por otra causa NO se cae a plantilla: no la arreglaría.
 // Cada decisión deja su fila en `wa_envio_registro`.
@@ -336,8 +378,9 @@ export async function enviarConFallbackDurable(
     if (sesion) return aResultado(sesion, 'sesion', null);
 
     // 4. Nada encolado: se decide el canal por la ventana registrada.
-    const ventana = await ventanaDeContacto(telefono, op.ahora);
+    const ventana = await leerVentana(telefono, op.ahora, canal);
     if (ventana.estado === 'cerrada') return await encolarPlantilla('ventana_cerrada', ventana.estado);
+    if (ventana.estado === 'desconocida' && !op.esRespuesta) return await encolarPlantilla('ventana_desconocida_plantilla', ventana.estado);
 
     if (!op.botones || op.botones.length === 0) {
       return { estado: 'fallida', via: 'sesion', error: 'el modo durable exige botones para el mensaje de sesión', reintentable: false, ventana: ventana.estado };

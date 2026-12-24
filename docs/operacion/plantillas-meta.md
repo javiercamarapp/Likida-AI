@@ -4,7 +4,7 @@
 
 ## Por qué hay plantillas
 
-WhatsApp solo entrega texto libre y botones interactivos dentro de las **24 h posteriores al último mensaje del usuario**. Fuera de esa ventana, lo único que entra es una plantilla **aprobada por Meta**. Likida registra ese último mensaje por contacto (migración 0368, `wa_ventana_contacto`) y el selector `enviarConFallback` (`src/lib/meta/enviar_con_fallback.ts`) decide: ventana abierta → texto o botones; cerrada → plantilla; desconocida → texto y, si Meta lo rechaza por ventana (131047/131026/131042), plantilla. Cada decisión queda en `wa_envio_registro` con su motivo.
+WhatsApp solo entrega texto libre y botones interactivos dentro de las **24 h posteriores al último mensaje del usuario**. Fuera de esa ventana, lo único que entra es una plantilla **aprobada por Meta**. Likida registra ese último mensaje por contacto y por línea (migración 0368, `wa_ventana_contacto`, para la de plataforma; 1042, `wa_ventana_linea`, para la propia de cada flota) y el selector `enviarConFallback` (`src/lib/meta/enviar_con_fallback.ts`) decide: ventana abierta → texto o botones; cerrada o desconocida → plantilla (solo lo que contesta a quien acaba de escribir intenta el texto sin dato de ventana). Si Meta acepta el texto y después reporta que no lo entregó por ventana (131047/131026), se manda la plantilla. El 131042 es un problema de pago de la cuenta: ninguna plantilla lo arregla. Cada decisión queda en `wa_envio_registro` con su motivo.
 
 ## Reglas del catálogo
 
@@ -20,7 +20,14 @@ WhatsApp solo entrega texto libre y botones interactivos dentro de las **24 h po
 1. **Verificar el estado** de todas (solo lectura, `GET /{WABA}/message_templates`): `npx tsx scripts/verificar-plantillas-meta.ts` — sin credenciales muestra el plan en seco; con `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_BUSINESS_ACCOUNT_ID` y la bandera `--consultar` consulta a Meta y compara estado de aprobación, categoría, idioma, cuerpo y botones contra este catálogo.
 2. **Someter las nuevas**: el mismo script con `--crear --confirmo-meta-real` hace `POST /{WABA}/message_templates` SOLO de las que Meta no tiene. Sin esas dos banderas no escribe nada.
 3. Aprobación: Meta tarda de minutos a 2–5 días hábiles. Hasta que una plantilla esté `APPROVED`, el envío devuelve `132001` y el selector lo reporta con ese motivo (fail-closed y dicho).
-4. Si Meta reclasifica una plantilla a MARKETING, el script lo marca como desviación: sale más cara y con más límites; hay que apelar o reescribir.
+4. Si Meta reclasifica una plantilla a MARKETING, el script lo marca como desviación: sale más cara y con más límites; hay que apelar o reescribir. Las que ya se aceptaron así llevan `categoriaEnMeta` en el catálogo y no cuentan como desviación:
+   - `aviso_operacion_v1`
+   - `conductor_recordatorio_1_v1`
+   - `conductor_recordatorio_2_v1`
+   - `conductor_senal_vida_v1`
+   - `jornada_aviso_encargado_v1`
+   - `jornada_aviso_operador_v1`
+   Con ellas WhatsApp puede contestar 131049 (tope de mercadotecnia hacia esa persona: se espera 24 h) o 131050 (la persona no acepta mercadotecnia: no se reintenta).
 
 ## Lista consolidada por someter a Meta (37)
 
@@ -191,7 +198,7 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 
 ### `aviso_operacion_v1`
 
-- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
+- **Categoría:** UTILITY (Meta la reclasificó como MARKETING) · **Idioma:** `es_MX` · **Versión:** 1
 - **Agente / uso:** Oficina / jefe de tráfico. Aviso genérico de operación al jefe/oficina cuando su ventana está cerrada (asistencia, cierre de liquidación).
 - **Llamador en código:** src/lib/meta/aviso_oficina.ts
 - **Texto verificado contra Meta:** **NO** — reconstruido del código; cotejar con `scripts/verificar-plantillas-meta.ts`
@@ -447,7 +454,7 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 
 ### `conductor_recordatorio_1_v1`
 
-- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
+- **Categoría:** UTILITY (Meta la reclasificó como MARKETING) · **Idioma:** `es_MX` · **Versión:** 1
 - **Agente / uso:** Agente 5 — Conductor. Recordatorio escalonado 1 de 3: un hito del viaje sigue sin registrarse.
 - **Llamador en código:** src/lib/likida/conductor/ejecutor.ts
 - **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)
@@ -467,7 +474,7 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 
 ### `conductor_recordatorio_2_v1`
 
-- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
+- **Categoría:** UTILITY (Meta la reclasificó como MARKETING) · **Idioma:** `es_MX` · **Versión:** 1
 - **Agente / uso:** Agente 5 — Conductor. Recordatorio escalonado 2 de 3.
 - **Llamador en código:** src/lib/likida/conductor/ejecutor.ts
 - **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)
@@ -633,7 +640,7 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 
 ### `conductor_senal_vida_v1`
 
-- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
+- **Categoría:** UTILITY (Meta la reclasificó como MARKETING) · **Idioma:** `es_MX` · **Versión:** 1
 - **Agente / uso:** Agente 5 — Conductor. Preguntarle al chofer «¿sigues bien?» cuando el GPS de su tractor en tránsito queda sin reportar o detenido fuera de un sitio (primer y segundo aviso). Apagado por omisión: lo enciende cada flota en la configuración del Conductor.
 - **Llamador en código:** src/lib/likida/conductor/senal_vida.ts
 - **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)
@@ -946,7 +953,7 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 - **Cuerpo exacto:**
 
   ```text
-  Vigía de servicio: el cliente {{1}} necesita atención ({{2}}). Nivel {{3}} de escalamiento. Revísalo en {{4}} o toca «Yo me encargo».
+  Vigía de servicio: el cliente {{1}} necesita atención, {{2}}. Nivel {{3}} de escalamiento. Revísalo en {{4}} o toca «Yo me encargo».
   ```
 
 | Variable | Qué es | Ejemplo para Meta |
@@ -1026,7 +1033,7 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 
 ### `jornada_aviso_encargado_v1`
 
-- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
+- **Categoría:** UTILITY (Meta la reclasificó como MARKETING) · **Idioma:** `es_MX` · **Versión:** 1
 - **Agente / uso:** Agente 12 — Jornada (alerta de tope). Avisar al encargado que la jornada en curso de un operador llegó al umbral de aviso, al umbral crítico o rebasó el tope que la flota configuró (LFT 132 fr. XXXIV, 68).
 - **Llamador en código:** src/lib/likida/jornada/alerta_tope.ts
 - **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)
@@ -1048,7 +1055,7 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 
 ### `jornada_aviso_operador_v1`
 
-- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
+- **Categoría:** UTILITY (Meta la reclasificó como MARKETING) · **Idioma:** `es_MX` · **Versión:** 1
 - **Agente / uso:** Agente 12 — Jornada (alerta de tope). Avisar al operador que su jornada de hoy se acerca o rebasó el tope, e indicarle cómo marcar su fin o su descanso por WhatsApp.
 - **Llamador en código:** src/lib/likida/jornada/alerta_tope.ts
 - **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)

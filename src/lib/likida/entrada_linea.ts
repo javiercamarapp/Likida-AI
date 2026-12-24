@@ -18,6 +18,7 @@ import { acotada } from './presupuesto';
 import { variantesTelefono } from './telefono_variantes';
 import { crearRepoVigia } from './vigia/repo';
 import { resolverCanal } from '@/lib/meta/canal';
+import { canalDelTurnoDe } from '@/lib/meta/canal_turno';
 import { destinatarioWhatsApp, destinatarioEnmascarado } from '@/lib/meta/client';
 import { logger } from '@/lib/logger';
 
@@ -49,7 +50,7 @@ export async function remitenteEnTenant(tenantId: string, telefono: string): Pro
 /** Responde texto por la línea del tenant (nunca por la de plataforma). Best-effort: no lanza. */
 export async function responderPorLinea(tenantId: string, telefono: string, texto: string): Promise<boolean> {
   try {
-    const canal = await resolverCanal(tenantId);
+    const canal = canalDelTurnoDe(tenantId) ?? await resolverCanal(tenantId);
     const res = await fetch(`${GRAPH}/${encodeURIComponent(canal.phoneNumberId)}/messages`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${canal.token}`, 'Content-Type': 'application/json' },
