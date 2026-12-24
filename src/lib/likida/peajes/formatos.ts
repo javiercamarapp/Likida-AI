@@ -19,6 +19,14 @@ import { round2, TZ_MX } from '@/lib/formato';
 
 export type Celda = string | number | boolean | null | undefined;
 
+/**
+ * Largo máximo de una celda que se normaliza o se pasa por una expresión. Se corta ANTES de tocarla: un archivo de pocos KB puede
+ * repetir una cadena de decenas de miles de letras en miles de celdas. Un nombre, encabezado o importe real no se acerca.
+ */
+export const LARGO_MAX_CELDA = 2_000;
+/** Un TAG o un importe legible no pasa de 40; el margen es para espacios, guiones y moneda. */
+const LARGO_MAX_VALOR = 200;
+
 const sinAcentos = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 // Caracteres de la zona 0x80–0x9F de Windows-1252 → su byte. Los cinco huecos
@@ -54,7 +62,7 @@ export function repararMojibake(s: string): string {
 
 /** Minúsculas, sin acentos ni signos, espacios colapsados. La llave de comparación de nombres. */
 export function normalizarNombre(v: Celda): string {
-  return sinAcentos(repararMojibake(String(v ?? '')))
+  return sinAcentos(repararMojibake(String(v ?? '').slice(0, LARGO_MAX_CELDA)))
     .toLowerCase()
     .replace(/[^a-z0-9ñ\s]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -68,7 +76,20 @@ export function normalizarNombre(v: Celda): string {
  * «unidad (numero economico)»): sin esto ninguna reconocía su propia plantilla.
  */
 export function normalizarEncabezado(v: Celda): string {
-  return normalizarNombre(String(v ?? '').replace(/\([^)]*\)/g, ' ')).replace(/\s+opcional$/, '').trim();
+  return normalizarNombre(sinParentesis(String(v ?? '').slice(0, LARGO_MAX_CELDA))).replace(/ opcional$/, '').trim();
+}
+
+/** Cambia cada «(…)» (hasta su primer «)») por un espacio, en una pasada: la expresión equivalente era cuadrática con muchos «(» sin cerrar. */
+function sinParentesis(s: string): string {
+  let salida = '';
+  let desde = 0;
+  for (;;) {
+    const abre = s.indexOf('(', desde);
+    const cierra = abre < 0 ? -1 : s.indexOf(')', abre);
+    if (cierra < 0) return salida + s.slice(desde);
+    salida += `${s.slice(desde, abre)} `;
+    desde = cierra + 1;
+  }
 }
 
 /** Las plantillas que se le mandan al cliente traen una fila de EJEMPLO («EJEMPLO PERIFERICO», «EJEMPLO 0012345678»): no es un dato. */
@@ -90,7 +111,9 @@ export function llaveUnidad(v: Celda): string {
  * «-» o un «N/A» en la columna del TAG no es un TAG.
  */
 export function normalizarTag(v: Celda): string | null {
-  const t = sinAcentos(String(v ?? '')).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const crudo = String(v ?? '').trim();
+  if (crudo.length > LARGO_MAX_VALOR) return null;
+  const t = sinAcentos(crudo).toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (t.length < 4 || t.length > 40) return null;
   if (/^(NA|NULL|NINGUNO|SINTAG|NOAPLICA|NODISPONIBLE)$/.test(t)) return null;
   return t;
@@ -264,7 +287,9 @@ function offsetMxMinutos(utcMs: number): number {
  */
 export function montoDeCelda(v: Celda): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? round2(v) : null;
-  let s = String(v ?? '').replace(/mxn|mn|pesos?|\$|\s/gi, '');
+  const crudo = String(v ?? '').trim();
+  if (crudo.length > LARGO_MAX_VALOR) return null;
+  let s = crudo.replace(/mxn|mn|pesos?|\$|\s/gi, '');
   if (!s || s.length > 40) return null;
   let negativo = false;
   const par = /^\((.*)\)$/.exec(s);

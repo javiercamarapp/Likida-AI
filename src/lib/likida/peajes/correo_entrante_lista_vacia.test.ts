@@ -24,7 +24,7 @@ process.env.RESEND_API_KEY = 'x';
 const { atenderCorreoPeajes } = await import('./correo_entrante');
 
 const TOKEN = 'a'.repeat(24);
-const correo = (from: string) => ({ emailId: 'e1', from, attachments: [{ id: 'a1', filename: 'corte.csv' }] }) as never;
+const correo = (from: string) => ({ emailId: 'e1', from, authentication: { dmarc: 'pass' }, attachments: [{ id: 'a1', filename: 'corte.csv' }] }) as never;
 const descargas: string[] = [];
 const deps = { descargar: async (_e: string, id: string) => { descargas.push(id); return { ok: true as const, bytes: new Uint8Array([1, 2, 3]) }; } };
 

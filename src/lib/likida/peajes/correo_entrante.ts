@@ -14,7 +14,10 @@
 // lista tampoco entra nadie (200 «sin_remitentes_autorizados», S-06): el token
 // más un From declarado no bastan como credencial.
 //
-// Cada adjunto Excel/CSV/PDF se encola con `recibirArchivoPeaje(…, 'correo')`:
+// Estar en la lista tampoco basta (F84): el `from` lo escribe quien manda. Solo entra directo a la cola lo que el proveedor de correo
+// COMPROBÓ (`authentication.dmarc`). Lo demás no se pierde ni se procesa solo: queda «por revisar» y una persona lo acepta en el panel.
+//
+// Cada adjunto Excel/CSV/PDF comprobado se encola con `recibirArchivoPeaje(…, 'correo')`:
 // la huella sha256 hace inocuo el «al menos una vez» de Resend. El cron
 // `/api/cron/peajes` lo importa y lo cruza como cualquier otro.
 //
@@ -28,11 +31,11 @@ import { esTokenValido } from '@/lib/correo/buzon';
 import { estaApagado } from '../interruptores';
 import { reclamarCorreo, finalizarCorreo } from '../carta_porte_docs/repo';
 import { remitenteReconocido, direccionDeRemitente, contenidoEntreAngulos, SIN_REMITENTES_AUTORIZADOS } from '@/lib/correo/remitente';
-import { autenticacionDeRemitente, type CabecerasEntrantes } from '@/lib/correo/autenticacion_entrante';
-import type { CorreoEntrante, DescargaAdjunto } from '../carta_porte_docs/correo_entrante';
+import { autenticacionDeRemitente, evaluarRemitente, type CabecerasEntrantes } from '@/lib/correo/autenticacion_entrante';
+import type { CorreoEntrante, DescargaAdjunto, LecturaCuerpo } from '../carta_porte_docs/correo_entrante';
 import { buzonCorreoPeajesPorToken } from './datos';
 import { registrarCorrida } from '../agentes/corridas';
-import { recibirArchivoPeaje, MAX_ARCHIVO_INGESTA_BYTES } from './ingesta';
+import { recibirArchivoPeaje, retenerArchivoPeaje, MAX_ARCHIVO_INGESTA_BYTES } from './ingesta';
 
 export const PREFIJO_PJ = 'pj-';
 export const MAX_ADJUNTOS_PEAJES = 5;
@@ -73,6 +76,8 @@ export function nombreAdjuntoSeguro(nombre: string | null | undefined): string {
 export interface DepsCorreoPeajes {
   /** Baja un adjunto de Resend (con su timeout). El real vive en la ruta; las pruebas pasan un doble. */
   descargar: (emailId: string, adjuntoId: string) => Promise<DescargaAdjunto>;
+  /** Consulta el correo al proveedor: de ahí sale quién lo mandó de verdad (el webhook no lo trae). El real: `leerCorreoRecibido`. */
+  leerCuerpo?: (emailId: string) => Promise<Extract<LecturaCuerpo, { ok: true }> | { ok: false; transitorio?: boolean }>;
   /** Para pruebas: reemplaza `estaApagado('agente:peajes')`. */
   apagado?: () => Promise<boolean>;
 }
@@ -107,16 +112,11 @@ export async function atenderCorreoPeajes(token: string, correo: CorreoEntrante,
     return { status: 200, cuerpo: { ok: true, ignorado: 'remitente_no_permitido' } };
   }
 
-  // SPF/DKIM: el From se falsifica en dos líneas. Si el proveedor entregó resultados de autenticación, se exige que SPF o DKIM
-  // hayan pasado (falla cerrado). Sin esa información se conserva el comportamiento anterior, pero queda dicho en el log.
+  // Una cabecera que ya dice que SPF y DKIM fallaron descarta el correo; una que dice que pasaron NO lo aprueba: la puede escribir quien manda.
   const dir = direccionDeRemitente(correo.from);
-  const autenticacion = autenticacionDeRemitente(correo.headers as CabecerasEntrantes, dir ? dir.slice(dir.lastIndexOf('@') + 1) : null);
-  if (autenticacion === 'rechazado') {
+  if (autenticacionDeRemitente(correo.headers as CabecerasEntrantes, dir ? dir.slice(dir.lastIndexOf('@') + 1) : null) === 'rechazado') {
     logger.warn('peajes_correo.remitente_sin_spf_dkim', { emailId: correo.emailId, tenantId });
     return { status: 200, cuerpo: { ok: true, ignorado: 'remitente_no_autenticado' } };
-  }
-  if (autenticacion === 'sin_informacion') {
-    logger.warn('peajes_correo.autenticacion_no_verificable', { emailId: correo.emailId, tenantId });
   }
 
   // El interruptor ANTES de consumir el correo: 503 para que vuelva cuando lo enciendan (un 200 lo perdería).
@@ -132,6 +132,23 @@ export async function atenderCorreoPeajes(token: string, correo: CorreoEntrante,
   const claim = await reclamarCorreo(correo.emailId);
   if (claim.resultado === 'applied') return { status: 200, cuerpo: { ok: true, ignorado: 'ya_procesado' } };
   if (claim.resultado === 'busy') return { status: 503, cuerpo: { error: 'correo en proceso' } };
+
+  let authentication = correo.authentication;
+  if (authentication === undefined && deps.leerCuerpo) {
+    const c = await deps.leerCuerpo(correo.emailId);
+    if (c.ok) authentication = c.authentication;
+    else if (c.transitorio) {
+      // El proveedor no contestó: se reintenta. Mandarlo a revisión haría trabajar a una persona por un tropiezo de red.
+      await finalizarCorreo(correo.emailId, claim.token, false, 'no se pudo consultar la autenticación del correo');
+      return { status: 503, cuerpo: { error: 'no se pudo comprobar el remitente' } };
+    }
+  }
+  const veredicto = evaluarRemitente(correo.from, authentication, buzon.remitentes);
+  if (!veredicto.reconocido) logger.warn('peajes_correo.autenticacion_no_verificable', { emailId: correo.emailId, tenantId, autenticacion: veredicto.autenticacion });
+  const motivoRevision = veredicto.autenticacion === 'rechazado'
+    ? 'Por revisar: la comprobación del correo dice que NO salió del dominio del remitente. Confírmalo con tu proveedor antes de procesarlo.'
+    : 'Por revisar: no se pudo comprobar que el correo salió de verdad de ese remitente. Si lo esperabas, procésalo; si no, déjalo así.';
+  const porRevisar: string[] = [];
 
   const inicio = new Date();
   let recibidos = 0; let duplicados = 0; let ignorados = 0; let transitorios = 0;
@@ -151,8 +168,16 @@ export async function atenderCorreoPeajes(token: string, correo: CorreoEntrante,
         descartados.push(`«${nombreAdjuntoSeguro(a.filename)}» pasa de ${MAX_ARCHIVO_INGESTA_BYTES / 1024 / 1024} MB`);
         continue;
       }
-      const r = await recibirArchivoPeaje(tenantId, { nombre: nombreAdjuntoSeguro(a.filename), proveedor: null, contenido: Buffer.from(d.bytes) }, 'correo');
-      if (r.ok) { if (r.duplicado) duplicados++; else recibidos++; continue; }
+      const archivo = { nombre: nombreAdjuntoSeguro(a.filename), proveedor: null, contenido: Buffer.from(d.bytes) };
+      const r = veredicto.reconocido
+        ? await recibirArchivoPeaje(tenantId, archivo, 'correo')
+        : await retenerArchivoPeaje(tenantId, archivo, 'correo', motivoRevision);
+      if (r.ok) {
+        if (r.duplicado) duplicados++;
+        else if (veredicto.reconocido) recibidos++;
+        else porRevisar.push(archivo.nombre);
+        continue;
+      }
       // Cola llena o la base no contestó: reintentable (la huella evita duplicar lo ya guardado).
       logger.warn('peajes_correo.no_encolado', { emailId: correo.emailId, codigo: r.codigo });
       transitorios++;
@@ -168,6 +193,13 @@ export async function atenderCorreoPeajes(token: string, correo: CorreoEntrante,
     return { status: 503, cuerpo: { error: 'no se pudieron recibir todos los adjuntos' } };
   }
   if (!(await finalizarCorreo(correo.emailId, claim.token, true))) return { status: 503, cuerpo: { error: 'no se pudo finalizar el correo' } };
+  if (porRevisar.length > 0) {
+    await registrarCorrida(tenantId, 'peajes', {
+      inicio, fin: new Date(), estado: 'parcial', disparo: 'correo',
+      resumen: { recibidos, duplicados, ignorados, por_revisar: porRevisar.length },
+      error: `Llegó por correo un archivo de un remitente que no se pudo comprobar y no se procesó: ${porRevisar.map((n) => `«${n}»`).join(', ')}. Revísalo en Peajes → Catálogo → Conexión, en «Archivos recibidos».`.slice(0, 500),
+    });
+  }
   if (descartados.length > 0) {
     // Solo tras finalizar: si el correo se reintenta, la corrida no se duplica. Sin responder al remitente (fail-closed: es una dirección sin verificar).
     await registrarCorrida(tenantId, 'peajes', {
@@ -176,6 +208,6 @@ export async function atenderCorreoPeajes(token: string, correo: CorreoEntrante,
       error: `Correo con archivos que no se recibieron: ${descartados.join('; ')}. Pídele al proveedor que lo divida en archivos de hasta ${MAX_ARCHIVO_INGESTA_BYTES / 1024 / 1024} MB.`.slice(0, 500),
     });
   }
-  logger.info('peajes_correo.procesado', { emailId: correo.emailId, tenantId, recibidos, duplicados, ignorados });
-  return { status: 200, cuerpo: { ok: true, recibidos, duplicados, ignorados } };
+  logger.info('peajes_correo.procesado', { emailId: correo.emailId, tenantId, recibidos, duplicados, ignorados, porRevisar: porRevisar.length });
+  return { status: 200, cuerpo: { ok: true, recibidos, duplicados, ignorados, ...(porRevisar.length > 0 ? { por_revisar: porRevisar.length } : {}) } };
 }

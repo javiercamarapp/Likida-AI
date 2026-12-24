@@ -182,6 +182,36 @@ export async function recibirArchivoPeaje(tenantId: string, c: CuerpoIngesta, or
     // Con la 0861 el rearme respeta el MISMO tope de 50 que un archivo nuevo: cola llena = el canal reintenta después.
     if (rearmado === 'cola_llena') return { ok: false, codigo: 'cola_llena', motivo: `Hay ${MAX_PENDIENTES_POR_FLOTA} archivos pendientes de procesar; espera a que se vacíe la cola.` };
   }
+  // El mismo contenido esperaba revisión (llegó por un correo sin comprobar) y ahora llega por un canal comprobado: ya se puede procesar,
+  // con el nombre y el proveedor que declara ESTE canal.
+  if (fila.duplicado && fila.estado === 'en_revision') {
+    const res = await acotada(admin.from('peaje_ingesta_archivo')
+      .update({ estado: 'pendiente', nombre: c.nombre, proveedor: c.proveedor, origen, intentos: 0, proximo_intento_en: new Date().toISOString(), ultimo_error: null })
+      .eq('tenant_id', tenantId).eq('id', String(fila.id)).eq('estado', 'en_revision').select('id'), 'peajes.ingesta.liberar_revision');
+    if (res.error) return { ok: false, codigo: 'error', motivo: res.error.message };
+    if ((res.data ?? []).length > 0) return { ok: true, id: String(fila.id), duplicado: false, estado: 'pendiente' };
+  }
+  return { ok: true, id: String(fila.id), duplicado: Boolean(fila.duplicado), estado: String(fila.estado) };
+}
+
+/** Tope de archivos por revisar de una flota (mismo número en `peaje_archivo_retener`, 1058): cambian juntos. */
+export const MAX_EN_REVISION_POR_FLOTA = 50;
+
+/**
+ * F84: guarda un archivo de un remitente SIN comprobar en `en_revision`: completo y a la vista de la flota, sin procesarse hasta que una
+ * persona lo acepte (`reintentarArchivoPeaje`) o el mismo contenido llegue por un canal comprobado. `duplicado` = ya estaba (no se toca).
+ */
+export async function retenerArchivoPeaje(tenantId: string, c: CuerpoIngesta, origen: OrigenArchivoPeaje, motivo: string): Promise<ResultadoRecepcion> {
+  const r = await acotada(supabaseAdmin().rpc('peaje_archivo_retener', {
+    p_tenant: tenantId, p_huella: huellaDe(c.contenido), p_nombre: c.nombre, p_proveedor: c.proveedor,
+    p_origen: origen, p_bytes: c.contenido.length, p_contenido: byteaDeBuffer(c.contenido), p_motivo: motivo,
+  }), 'peajes.ingesta.retener');
+  if (r.error) {
+    if (r.error.code === '54000') return { ok: false, codigo: 'cola_llena', motivo: `Hay ${MAX_EN_REVISION_POR_FLOTA} archivos por revisar; revísalos en el panel.` };
+    return { ok: false, codigo: 'error', motivo: r.error.message };
+  }
+  const fila = ((r.data ?? []) as FilaEncolar[])[0];
+  if (!fila) return { ok: false, codigo: 'error', motivo: 'peaje_archivo_retener no devolvió fila' };
   return { ok: true, id: String(fila.id), duplicado: Boolean(fila.duplicado), estado: String(fila.estado) };
 }
 
@@ -360,9 +390,39 @@ export async function posProcesarDesglose(
   }
 }
 
+/** Lo que un solo archivo puede ocupar de una corrida: pasado, vuelve a la cola (con su intento contado) y siguen los demás. */
+const PLAZO_ARCHIVO_MS = 90_000;
+
+interface ArchivoReclamado { id: string; tenant_id: string; nombre: string; proveedor: string | null; intentos: number; reclamo: string }
+
+/**
+ * Toma UN archivo. El intento se cuenta al tomarlo, así que se toma justo antes de trabajarlo: tomar varios de golpe le gastaba el
+ * intento a los que esperaban detrás de uno que tumbaba el proceso. `propio` = el de la subida manual, sin tocar los de otras flotas.
+ */
+async function reclamarArchivo(lease: number, propio?: { tenantId: string; archivoId: string }): Promise<ArchivoReclamado | null> {
+  const admin = supabaseAdmin();
+  if (propio) {
+    const r = await acotada(admin.rpc('peaje_archivo_reclamar_propio', { p_tenant: propio.tenantId, p_archivo: propio.archivoId, p_lease_segundos: lease }), 'peajes.cola.reclamar_propio');
+    if (!r.error) return ((r.data ?? []) as ArchivoReclamado[])[0] ?? null;
+    if (!rpcInexistente(r.error)) throw new Error(`peajes.cola.reclamar_propio: ${r.error.message}`);
+    // Falta la migración 1057: el archivo se queda en la cola y lo toma el cron.
+    logger.warn('peajes.cola.reclamar_propio_no_disponible', { tenant: propio.tenantId });
+    return null;
+  }
+  const claim = await acotada(admin.rpc('peaje_archivo_reclamar', { p_limite: 1, p_lease_segundos: lease }), 'peajes.cola.reclamar');
+  if (claim.error) throw new Error(`peajes.cola.reclamar: ${claim.error.message}`);
+  return ((claim.data ?? []) as ArchivoReclamado[])[0] ?? null;
+}
+
 export async function procesarColaPeajes(
   opciones: {
-    limite?: number; leaseSegundos?: number; venceEn?: number;
+    limite?: number; leaseSegundos?: number;
+    /** Después de este instante no se EMPIEZA otro archivo. */
+    venceEn?: number;
+    /** El proceso muere en este instante: el plazo de cada archivo nunca lo rebasa. */
+    terminaEn?: number;
+    /** Solo este archivo de esta flota (la subida manual). */
+    propio?: { tenantId: string; archivoId: string };
     avisar?: (tenantId: string, desgloseId: string) => Promise<unknown>;
     avisarDiscrepancias?: typeof avisarDiscrepanciasDesglose;
   } = {},
@@ -371,97 +431,107 @@ export async function procesarColaPeajes(
   const avisarDiscrepancias = opciones.avisarDiscrepancias ?? avisarDiscrepanciasDesglose;
   const limite = opciones.limite ?? 5;
   const lease = opciones.leaseSegundos ?? LEASE_SEGUNDOS;
-  const admin = supabaseAdmin();
   const r: ResumenCola = { tomados: 0, procesados: 0, fallidos: 0, reintentar: 0, claimPerdido: 0 };
 
   // Antes de reclamar: lo agotado se cierra (y se avisa) para que no ocupe el lote ni la ventana de la corrida.
   r.barrido = await barrerColaPeajes();
 
-  const claim = await acotada(admin.rpc('peaje_archivo_reclamar', { p_limite: limite, p_lease_segundos: lease }), 'peajes.cola.reclamar');
-  if (claim.error) throw new Error(`peajes.cola.reclamar: ${claim.error.message}`);
-  const filas = (claim.data ?? []) as Array<{ id: string; tenant_id: string; nombre: string; proveedor: string | null; intentos: number; reclamo: string }>;
-  r.tomados = filas.length;
-
-  for (const a of filas) {
-    // El reloj: lo que no alcanza se queda con su lease y el siguiente cron lo recupera.
+  for (let n = 0; n < (opciones.propio ? 1 : limite); n++) {
     if (opciones.venceEn !== undefined && Date.now() > opciones.venceEn) break;
-    const cerrar = async (cambios: Record<string, unknown>): Promise<boolean> => {
-      const res = await acotada(admin.from('peaje_ingesta_archivo').update(cambios)
-        .eq('id', a.id).eq('tenant_id', a.tenant_id).eq('reclamo', a.reclamo).eq('estado', 'procesando').select('id'), 'peajes.cola.cerrar');
-      if (res.error) throw new Error(`peajes.cola.cerrar: ${res.error.message}`);
-      const cerrado = (res.data ?? []).length > 0;
-      if (!cerrado) {
-        r.claimPerdido++;
-        logger.warn('peajes.cola.claim_perdido', { archivo: a.id, tenant: a.tenant_id });
-      }
-      return cerrado;
-    };
-
-    const inicio = new Date();
-    try {
-      const cont = await acotada(admin.from('peaje_ingesta_archivo').select('contenido')
-        .eq('id', a.id).eq('tenant_id', a.tenant_id).maybeSingle(), 'peajes.cola.contenido');
-      if (cont.error) throw new Error(cont.error.message);
-      const buffer = bufferDeBytea(cont.data?.contenido);
-      if (!buffer) throw new Error('el archivo en cola no tiene contenido legible');
-
-      const imp = await importarDesglose(a.tenant_id, { nombre: a.nombre, buffer, proveedor: a.proveedor ?? undefined, ingestaArchivoId: a.id });
-      // La base no dejó guardar: es de infraestructura, NO del archivo. Va por el
-      // camino del reintento con backoff, no a «fallida» por formato.
-      if (!imp.ok && imp.causa === 'infraestructura') throw new Error(imp.motivo);
-      if (!imp.ok) {
-        // El formato no se entendió: reintentar no lo arregla. Queda fallida CON el
-        // motivo (nombra los encabezados leídos) y conserva el contenido para
-        // reprocesarlo desde el panel cuando se declare el mapeo.
-        if (await cerrar({ estado: 'fallida', ultimo_error: imp.motivo.slice(0, 1000), reclamado_hasta: null })) {
-          r.fallidos++;
-          await registrarCorrida(a.tenant_id, 'peajes', {
-            inicio, fin: new Date(), estado: 'fallo', disparo: 'cron',
-            error: `${`No se pudo leer «${a.nombre}»: ${imp.motivo}`.slice(0, 420)} Corrige el archivo y vuelve a subirlo.`,
-          });
-        }
-        continue;
-      }
-      const cruce = await conciliarDesglose(a.tenant_id, imp.desgloseId, 'cron');
-      // A2P-06: un cruce que dejó líneas sin escribir NO cierra el archivo ni avisa sobre datos a medias: va por el reintento con backoff
-      // (reimportar no duplica: el desglose se reconoce por `ingesta_archivo_id`).
-      if (cruce.noEscritas > 0) throw new Error(`el cruce dejó ${cruce.noEscritas} líneas sin escribir; se reintenta`);
-      if (await cerrar({
-        estado: 'procesada', contenido: null, desglose_id: imp.desgloseId, procesada_en: new Date().toISOString(),
-        ultimo_error: null, reclamo: null, reclamado_hasta: null,
-      })) {
-        r.procesados++;
-        await posProcesarDesglose(a.tenant_id, imp.desgloseId, a.id, r, 'cron', avisar, avisarDiscrepancias);
-      }
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      logger.error('peajes.cola.fallo', { archivo: a.id, tenant: a.tenant_id, intentos: a.intentos, codigo: codigoDeError(e) });
-      const agotado = a.intentos >= MAX_INTENTOS;
-      const cambios = agotado
-        ? { estado: 'fallida', ultimo_error: `Se agotaron ${MAX_INTENTOS} intentos: ${msg}`.slice(0, 1000), reclamado_hasta: null }
-        : {
-          estado: 'pendiente', ultimo_error: msg.slice(0, 1000), reclamo: null, reclamado_hasta: null,
-          proximo_intento_en: minutos(BACKOFF_MIN[Math.min(a.intentos - 1, BACKOFF_MIN.length - 1)] ?? 30),
-        };
-      try {
-        if (await cerrar(cambios)) {
-          if (agotado) {
-            r.fallidos++;
-            // Quien ve la bitácora no lee el error de la base: causa + qué hacer, sin el mensaje técnico.
-            await registrarCorrida(a.tenant_id, 'peajes', {
-              inicio, fin: new Date(), estado: 'fallo', disparo: 'cron',
-              error: `No se pudo procesar «${a.nombre}» después de ${MAX_INTENTOS} intentos por un problema temporal del sistema. Vuelve a subirlo; si se repite, avisa a soporte.`.slice(0, 500),
-            });
-          } else r.reintentar++;
-        }
-      } catch (e2) {
-        // Ni siquiera se pudo anotar: el lease vence solo y el siguiente cron lo recupera.
-        logger.error('peajes.cola.fallo_al_cerrar', { archivo: a.id, err: e2 instanceof Error ? e2.message : String(e2) });
-        r.reintentar++;
-      }
+    let a: ArchivoReclamado | null;
+    try { a = await reclamarArchivo(lease, opciones.propio); } catch (e) {
+      if (n === 0) throw e;
+      logger.error('peajes.cola.reclamar', { codigo: codigoDeError(e) }); // lo ya procesado en esta corrida sí cuenta
+      break;
     }
+    if (!a) break;
+    await procesarArchivoReclamado(a, r, Math.min(Date.now() + PLAZO_ARCHIVO_MS, opciones.terminaEn ?? Infinity), avisar, avisarDiscrepancias);
   }
   return r;
+}
+
+/** Importa, cruza y cierra UN archivo ya tomado. No lanza: su fallo es solo suyo. */
+async function procesarArchivoReclamado(
+  a: ArchivoReclamado, r: ResumenCola, venceEn: number,
+  avisar: (tenantId: string, desgloseId: string) => Promise<unknown>, avisarDiscrepancias: typeof avisarDiscrepanciasDesglose,
+): Promise<void> {
+  const admin = supabaseAdmin();
+  r.tomados++;
+  const cerrar = async (cambios: Record<string, unknown>): Promise<boolean> => {
+    const res = await acotada(admin.from('peaje_ingesta_archivo').update(cambios)
+      .eq('id', a.id).eq('tenant_id', a.tenant_id).eq('reclamo', a.reclamo).eq('estado', 'procesando').select('id'), 'peajes.cola.cerrar');
+    if (res.error) throw new Error(`peajes.cola.cerrar: ${res.error.message}`);
+    const cerrado = (res.data ?? []).length > 0;
+    if (!cerrado) {
+      r.claimPerdido++;
+      logger.warn('peajes.cola.claim_perdido', { archivo: a.id, tenant: a.tenant_id });
+    }
+    return cerrado;
+  };
+
+  const inicio = new Date();
+  try {
+    const cont = await acotada(admin.from('peaje_ingesta_archivo').select('contenido')
+      .eq('id', a.id).eq('tenant_id', a.tenant_id).maybeSingle(), 'peajes.cola.contenido');
+    if (cont.error) throw new Error(cont.error.message);
+    const buffer = bufferDeBytea(cont.data?.contenido);
+    if (!buffer) throw new Error('el archivo en cola no tiene contenido legible');
+
+    const imp = await importarDesglose(a.tenant_id, { nombre: a.nombre, buffer, proveedor: a.proveedor ?? undefined, ingestaArchivoId: a.id, venceEn });
+    // La base no dejó guardar: es de infraestructura, NO del archivo. Va por el
+    // camino del reintento con backoff, no a «fallida» por formato.
+    if (!imp.ok && imp.causa === 'infraestructura') throw new Error(imp.motivo);
+    if (!imp.ok) {
+      // El formato no se entendió: reintentar no lo arregla. Queda fallida CON el
+      // motivo (nombra los encabezados leídos) y conserva el contenido para
+      // reprocesarlo desde el panel cuando se declare el mapeo.
+      if (await cerrar({ estado: 'fallida', ultimo_error: imp.motivo.slice(0, 1000), reclamado_hasta: null })) {
+        r.fallidos++;
+        await registrarCorrida(a.tenant_id, 'peajes', {
+          inicio, fin: new Date(), estado: 'fallo', disparo: 'cron',
+          error: `${`No se pudo leer «${a.nombre}»: ${imp.motivo}`.slice(0, 420)} Corrige el archivo y vuelve a subirlo.`,
+        });
+      }
+      return;
+    }
+    const cruce = await conciliarDesglose(a.tenant_id, imp.desgloseId, 'cron', venceEn);
+    // A2P-06: un cruce que dejó líneas sin escribir NO cierra el archivo ni avisa sobre datos a medias: va por el reintento con backoff
+    // (reimportar no duplica: el desglose se reconoce por `ingesta_archivo_id`).
+    if (cruce.noEscritas > 0) throw new Error(`el cruce dejó ${cruce.noEscritas} líneas sin escribir; se reintenta`);
+    if (await cerrar({
+      estado: 'procesada', contenido: null, desglose_id: imp.desgloseId, procesada_en: new Date().toISOString(),
+      ultimo_error: null, reclamo: null, reclamado_hasta: null,
+    })) {
+      r.procesados++;
+      await posProcesarDesglose(a.tenant_id, imp.desgloseId, a.id, r, 'cron', avisar, avisarDiscrepancias);
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    logger.error('peajes.cola.fallo', { archivo: a.id, tenant: a.tenant_id, intentos: a.intentos, codigo: codigoDeError(e) });
+    const agotado = a.intentos >= MAX_INTENTOS;
+    const cambios = agotado
+      ? { estado: 'fallida', ultimo_error: `Se agotaron ${MAX_INTENTOS} intentos: ${msg}`.slice(0, 1000), reclamado_hasta: null }
+      : {
+        estado: 'pendiente', ultimo_error: msg.slice(0, 1000), reclamo: null, reclamado_hasta: null,
+        proximo_intento_en: minutos(BACKOFF_MIN[Math.min(a.intentos - 1, BACKOFF_MIN.length - 1)] ?? 30),
+      };
+    try {
+      if (await cerrar(cambios)) {
+        if (agotado) {
+          r.fallidos++;
+          // Quien ve la bitácora no lee el error de la base: causa + qué hacer, sin el mensaje técnico.
+          await registrarCorrida(a.tenant_id, 'peajes', {
+            inicio, fin: new Date(), estado: 'fallo', disparo: 'cron',
+            error: `No se pudo procesar «${a.nombre}» después de ${MAX_INTENTOS} intentos por un problema temporal del sistema. Vuelve a subirlo; si se repite, avisa a soporte.`.slice(0, 500),
+          });
+        } else r.reintentar++;
+      }
+    } catch (e2) {
+      // Ni siquiera se pudo anotar: el lease vence solo y el siguiente cron lo recupera.
+      logger.error('peajes.cola.fallo_al_cerrar', { archivo: a.id, err: e2 instanceof Error ? e2.message : String(e2) });
+      r.reintentar++;
+    }
+  }
 }
 
 // ── La subida manual del panel (A37-A2-09) ──────────────────────────────────
@@ -501,13 +571,15 @@ export async function subirDesglosePorCola(
   }
   if (rec.duplicado) {
     if (rec.estado === 'procesada') return { ok: false, motivo: 'Este mismo archivo ya se recibió y se procesó (por el panel, el correo u otro canal). Si ese desglose estaba mal, anúlalo y vuelve a subir el archivo.' };
-    if (rec.estado === 'fallida') return { ok: false, motivo: 'Este mismo archivo ya se recibió y no se pudo leer. Revisa el motivo en Configuración → archivos recibidos y usa «Reintentar».' };
+    // Con la sesión de la flota, el mismo archivo que estaba por revisar ya pasó a la cola en `recibirArchivoPeaje` (no llega aquí como duplicado).
+    if (rec.estado === 'fallida') return { ok: false, motivo: 'Este mismo archivo ya se recibió y no se pudo leer. Revisa el motivo en Catálogo → Conexión, en «Archivos recibidos», y usa «Reintentar».' };
     return { ok: false, motivo: 'Este mismo archivo ya está en la cola de procesamiento; no hace falta subirlo otra vez.' };
   }
 
   const procesar = deps.procesar ?? procesarColaPeajes;
   try {
-    await procesar({ limite: 3, venceEn: Date.now() + 45_000 });
+    // F109: solo el archivo que subió esta persona. Antes tomaba «los siguientes de la cola», que podían ser de otra flota.
+    await procesar({ propio: { tenantId, archivoId: rec.id }, terminaEn: Date.now() + 45_000 });
   } catch (e) {
     // Si el proceso en línea falla, el archivo sigue en cola y el cron lo toma: no se pierde.
     logger.error('peajes.panel.proceso_en_linea', { tenant: tenantId, codigo: codigoDeError(e) });
@@ -517,7 +589,7 @@ export async function subirDesglosePorCola(
   if (error || !fila) return { ok: true, estado: 'en_cola', mensaje: 'Archivo recibido. Se procesa en el siguiente ciclo (hasta 15 min); lo verás en la lista de desgloses.' };
   if (fila.estado === 'fallida') {
     const motivo = typeof fila.ultimo_error === 'string' && fila.ultimo_error ? fila.ultimo_error : 'No se pudo leer el archivo.';
-    return { ok: false, motivo: `${motivo} El archivo quedó en «archivos recibidos» (Configuración) para reintentarlo cuando se corrija el mapeo.` };
+    return { ok: false, motivo: `${motivo} El archivo quedó en Catálogo → Conexión, en «Archivos recibidos», para reintentarlo cuando se corrija el mapeo.` };
   }
   if (fila.estado !== 'procesada' || typeof fila.desglose_id !== 'string') {
     return {
@@ -539,7 +611,7 @@ export async function subirDesglosePorCola(
 }
 
 /**
- * Devuelve a la cola un archivo fallido (p. ej. tras declarar el mapeo de columnas). A37-A2-01: los archivos de correo
+ * Devuelve a la cola un archivo fallido (p. ej. tras declarar el mapeo de columnas) o acepta uno que estaba por revisar (F84). A37-A2-01: los archivos de correo
  * y SFTP entran con proveedor null y su mapeo se busca POR proveedor, así que sin poder declararlo aquí fallaban igual
  * en cada reintento; `proveedor` (opcional) lo fija antes de reencolar. Vacío o ausente = se conserva el que tenía.
  */
@@ -551,7 +623,7 @@ export async function reintentarArchivoPeaje(tenantId: string, archivoId: string
       estado: 'pendiente', intentos: 0, proximo_intento_en: new Date().toISOString(), ultimo_error: null, reclamo: null, reclamado_hasta: null,
       ...(prov ? { proveedor: prov } : {}),
     })
-    .eq('tenant_id', tenantId).eq('id', archivoId).eq('estado', 'fallida').not('contenido', 'is', null).select('id'), 'peajes.cola.reintentar');
+    .eq('tenant_id', tenantId).eq('id', archivoId).in('estado', ['fallida', 'en_revision']).not('contenido', 'is', null).select('id'), 'peajes.cola.reintentar');
   if (res.error) {
     logger.error('peajes.cola.reintentar', { tenant: tenantId, err: res.error.message });
     return false;
