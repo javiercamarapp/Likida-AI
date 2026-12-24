@@ -17,7 +17,7 @@ import { sha256Hex } from './puro';
 // ═══════════════════════════════════════════════════════════════════════════
 
 export type ResultadoArchivo =
-  | 'recibida' | 'en_revision' | 'ya_estaba' | 'otro_rfc' | 'sin_rfc' | 'no_cfdi' | 'no_factura' | 'moneda' | 'tipo' | 'ilegible' | 'no_registrable' | 'no_disponible';
+  | 'recibida' | 'en_revision' | 'datos_distintos' | 'ya_estaba' | 'otro_rfc' | 'sin_rfc' | 'no_cfdi' | 'no_factura' | 'moneda' | 'tipo' | 'ilegible' | 'no_registrable' | 'no_disponible';
 export interface ArchivoSubido { nombre: string; resultado: ResultadoArchivo }
 
 // La ruta tiene 120 s: la revisión previa (que puede leer imágenes) termina a los 60 y la ingesta a los 105.
@@ -84,7 +84,8 @@ async function revisar(a: Alcance, f: AdjuntoBuzon, base: DepsBuzon, pdf: Puerto
   }
   if (!esPdf(f.bytes)) return 'tipo';
   const t = await pdf.leerTexto(f.bytes);
-  if (!t.ok) return 'ilegible';
+  // Lo que no se abrió por peso o por no poder medirse puede ser una factura buena: la ingesta lo guarda para que lo mire una persona.
+  if (!t.ok) return t.motivo === 'pesado' || t.motivo === 'sin_medir' ? null : 'ilegible';
   if (esDeOtro(extraerDeTexto(t.texto).rfcEmisor, a.rfc)) return 'otro_rfc';
   const uuids = uuidsEnTexto(t.texto);
   if (uuids.some((u) => delEnvio.has(u))) return null;
@@ -104,6 +105,15 @@ async function revisar(a: Alcance, f: AdjuntoBuzon, base: DepsBuzon, pdf: Puerto
 const DE_INGESTA: Record<ResultadoDoc['estado'], ResultadoArchivo> = {
   procesada: 'recibida', duplicada: 'ya_estaba', revision: 'en_revision', descartada: 'ilegible', rechazada: 'ilegible', ignorada: 'no_cfdi', error: 'no_disponible',
 };
+
+/** ¿La factura quedó detenida porque hay dos XML con ese folio y datos distintos (1059)? Lo ya registrado no cambia si no se puede leer. */
+async function enConflicto(deps: DepsBuzon, a: Acceso, uuid: string): Promise<boolean> {
+  try { return Boolean((await deps.repo.facturaPorUuid(a.tenantId, uuid))?.xmlConflicto); }
+  catch (e) {
+    logger.warn('portal_proveedor.conflicto_ilegible', { tenantId: a.tenantId, acceso: a.id, err: e instanceof Error ? e.message : String(e) });
+    return false;
+  }
+}
 
 export async function subirDelProveedor(
   a: Acceso, archivos: readonly AdjuntoBuzon[], rfcFlota: string | null, base: DepsBuzon = depsBuzonReales(a.tenantId),
@@ -140,7 +150,10 @@ export async function subirDelProveedor(
   const docs = [...r.documentos];
   for (const { i, envio } of aceptados) {
     const k = docs.findIndex((d) => d.nombre === envio.nombre);
-    if (k >= 0) salida[i].resultado = DE_INGESTA[docs.splice(k, 1)[0].estado];
+    if (k < 0) continue;
+    const doc = docs.splice(k, 1)[0];
+    salida[i].resultado = DE_INGESTA[doc.estado];
+    if (doc.estado === 'duplicada' && doc.cfdiUuid && await enConflicto(deps, a, doc.cfdiUuid)) salida[i].resultado = 'datos_distintos';
   }
   logger.info('portal_proveedor.subida', { tenantId: a.tenantId, acceso: a.id, archivos: archivos.length, guardadas: r.guardadas, caidas: r.caidas });
   return salida;

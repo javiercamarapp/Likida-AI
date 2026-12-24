@@ -363,6 +363,7 @@ export default async function Detalle({
     let t = s.tenantId;
     if (s.rol === 'superadmin' && sp?.tenant) t = await resolverTenantPedido(supabaseAdmin(), t, sp.tenant);
     if (!exigirFlotaPintada(t, tenantId)) return { error: MENSAJE_FLOTA_CAMBIO };
+    if (escrituraVedadaEnVerComo(s.rol, t)) return { error: MENSAJE_VER_COMO_SOLO_LECTURA };
     const accion = String(fd.get('accion') ?? '');
     try {
       const r = await decidirDiferencia({

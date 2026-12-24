@@ -333,6 +333,7 @@ export const publico = {
   'prv.subir.resultado': 'Resultado del envío',
   'prv.r.recibida': 'Recibida.',
   'prv.r.en_revision': 'Recibido. No se pudo leer solo: lo revisará una persona. Si tienes el XML, súbelo.',
+  'prv.r.datos_distintos': 'Hay dos XML con este folio fiscal y datos distintos. La empresa decidirá cuál es el bueno.',
   'prv.r.ya_estaba': 'Ya la teníamos: no se registró dos veces.',
   'prv.r.otro_rfc': 'El emisor no es el RFC de tu acceso. No se recibió.',
   'prv.r.sin_rfc': 'No se distingue el RFC emisor en el PDF. Sube el XML.',

@@ -255,6 +255,21 @@ describe('llave 2: enviar sin revisión', () => {
     expect(enviar).not.toHaveBeenCalled();
     expect(avisos().at(-1)!.estado).toBe('aprobado');
   });
+  it('el contacto se vuelve a leer en cada envío: si se dio de baja a media pasada, lo siguiente ya no sale', async () => {
+    base.t.vigia_aviso_automatico = [llaves({ enviar_desde: AYER })];
+    base.t.vigia_aviso = confirmados(5);
+    base.t.programa_despacho_fila = [filaProg(), filaProg({ id: 'f2', caja: 'CJ-2', unidad: 'U-102' })];
+    base.t.unidad.push({ ...base.t.unidad[0], id: 'un2', numero_economico: 'U-102' });
+    base.t.vigia_caja.push({ ...base.t.vigia_caja[0], id: 'cj2', numero: 'CJ-2' });
+    base.t.viaje.push({ ...base.t.viaje[0], id: 'v2', unidad_id: 'un2' });
+    enviar.mockImplementation(async () => {
+      Object.assign(base.t.vigia_contacto[0], { estado: 'baja', optout_en: AHORA.toISOString() });
+      return { ok: true, via: 'plantilla', id: 'wamid' };
+    });
+    await correr();
+    expect(avisos().filter((a) => a.creado_en === AHORA.toISOString()).map((a) => a.estado).sort()).toEqual(['enviado', 'fallido']);
+    expect(enviar).toHaveBeenCalledTimes(1);
+  });
   it('si se apaga entre listar y reclamar, tampoco sale', async () => {
     base.t.vigia_aviso = confirmados(5); base.t.vigia_aviso_config[0].ventana_envio = { desde: '09:00', hasta: '18:00' };
     await correr();

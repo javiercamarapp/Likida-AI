@@ -99,6 +99,8 @@ export interface FilaFacturaPortal {
   id: string; cfdi_uuid: string; fecha: string | null; total: number | string; estado: string; created_at: string;
   requiere_revision: boolean | null; fuente_datos: string | null; ocr_confianza: number | string | null; pdf_ruta: string | null;
   receptor_es_flota: boolean | null; motivo_rechazo_proveedor: string | null;
+  /** 1059: dos XML con el mismo folio, sin decidir. El texto es interno: aquí solo cuenta si hay algo. */
+  xml_conflicto: string | null;
 }
 export type EstadoPortal = 'recibida' | 'en_revision' | 'aprobada' | 'rechazada';
 export type Faltante = 'xml' | 'receptor';
@@ -109,7 +111,8 @@ export interface FacturaPortal {
 
 /** Traduce la fila a lo que el proveedor puede saber. NO hay «pagada»: el sistema no registra el pago a proveedores. */
 export function aFacturaPortal(f: FilaFacturaPortal): FacturaPortal {
-  const estado: EstadoPortal = f.estado === 'aprobada' ? 'aprobada' : f.estado === 'rechazada' ? 'rechazada'
+  // Con dos XML por decidir la factura está detenida aunque ya se hubiera aprobado.
+  const estado: EstadoPortal = f.estado === 'rechazada' ? 'rechazada' : f.xml_conflicto ? 'en_revision' : f.estado === 'aprobada' ? 'aprobada'
     : f.requiere_revision ? 'en_revision' : 'recibida';
   // Filas anteriores a la 0530 no traen la fuente: sin lectura por imagen, entraron por XML.
   const tieneXml = f.fuente_datos === 'xml' || (f.fuente_datos === null && f.ocr_confianza === null);

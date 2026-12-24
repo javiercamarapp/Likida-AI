@@ -220,7 +220,8 @@ function crearFlota(tenantId: string, o: Required<OpcionesPuerto>): ContextoAvis
       return base.reclamar(avisoId);
     },
     cerrar: base.cerrar,
-    contactoDeCliente: (clienteId) => resolver.contacto(clienteId),
+    // Sin la memoria de la pasada: entre armar y enviar pasan minutos, y quien se dio de baja en medio ya no recibe nada.
+    contactoDeCliente: (clienteId) => crearResolverReal(tenantId).contacto(clienteId),
   };
 
   return {

@@ -323,6 +323,7 @@ export const publico: Record<keyof typeof publicoEs, string> = {
   'prv.subir.resultado': 'Upload result',
   'prv.r.recibida': 'Received.',
   'prv.r.en_revision': 'Received. It could not be read automatically: a person will review it. If you have the XML, upload it.',
+  'prv.r.datos_distintos': 'There are two XML files with this fiscal folio and different data. The company will decide which one is correct.',
   'prv.r.ya_estaba': 'We already had it: it was not registered twice.',
   'prv.r.otro_rfc': 'The issuer is not the RFC of your access. It was not received.',
   'prv.r.sin_rfc': 'The issuer RFC cannot be read in the PDF. Upload the XML.',
