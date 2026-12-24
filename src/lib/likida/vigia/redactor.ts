@@ -48,6 +48,8 @@ export interface EntradaRedaccion {
    * mensaje («otro»); en cualquier otra intención se ignora: un dato del viaje se contesta con el dato de ese viaje.
    */
   respuestaRapida?: { id: string; tema: string; texto: string; similitud: number } | null;
+  /** Modo `directo` (1039): la factura la ve una persona en el grupo, así que el saludo no la ofrece. */
+  directo?: boolean;
 }
 
 export interface Borrador {
@@ -64,6 +66,31 @@ export interface Borrador {
   /** Los datos exactos con los que se escribió (para la bitácora y la auditoría). */
   respaldo: Record<string, unknown>;
   origen: 'plantilla' | 'modelo' | 'respuesta_rapida';
+}
+
+/** Días sin novedad (alta, último registro del operador o cita) tras los que un viaje «en curso» se da por no cerrado, no por vivo. */
+export const DIAS_VIAJE_SIN_CIERRE = 7;
+/** Horas de una cita de llegada vencida, sin registro de llegada, tras las que tampoco se afirma dónde va el viaje. */
+export const HORAS_CITA_VENCIDA = 24;
+
+const ETAPAS_TERMINADAS: ReadonlySet<string> = new Set(['en_destino', 'descargando', 'entregado', 'regresando', 'cerrado']);
+
+/**
+ * ¿El estatus ya no es confiable para decírselo al cliente sin que lo vea una persona? Un viaje cuya fuente no manda el cierre se queda
+ * «en curso» para siempre: daría como próxima una cita que ya pasó, o la ubicación de una unidad que ya va con otra carga. PURA.
+ *   · `cita_vencida`: preguntó por la llegada y la hora registrada ya pasó, o pasó hace más de `HORAS_CITA_VENCIDA` (cualquier pregunta);
+ *   · `viaje_sin_cierre`: más de `DIAS_VIAJE_SIN_CIERRE` días sin nada nuevo.
+ * Un viaje que ya reportó su llegada se puede contar tal cual.
+ */
+export function vigenciaDudosa(e: EstatusViaje, intenciones: readonly Intencion[], ahora: Date): 'cita_vencida' | 'viaje_sin_cierre' | null {
+  if (ETAPAS_TERMINADAS.has(e.etapa)) return null;
+  const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);
+  const cita = ms(e.etaIso);
+  const pasada = ahora.getTime() - cita;
+  if (pasada > 0 && (intenciones.includes('eta') || pasada > HORAS_CITA_VENCIDA * 3_600_000)) return 'cita_vencida';
+  const novedades = [cita, ms(e.citaCarga?.en), ms(e.ultimoHito?.en), ms(e.abiertoDesde)].filter((n) => Number.isFinite(n));
+  if (novedades.length > 0 && ahora.getTime() - Math.max(...novedades) > DIAS_VIAJE_SIN_CIERRE * 86_400_000) return 'viaje_sin_cierre';
+  return null;
 }
 
 export const MAX_RESPUESTA = 700;
@@ -296,6 +323,12 @@ function pieDePrimerContacto(nombreFlota: string, url: string | null): string {
   return `\n\nTus mensajes se atienden con apoyo de un asistente automatizado de ${nombreFlota}.${url ? ` Aviso de privacidad: ${url}.` : ''} Para dejar de recibir mensajes escribe BAJA.`;
 }
 
+/** `directo` (1039): lo que no se puede contestar aquí. No repite lo que pidió ni promete plazo; «ya le avisé» solo si el aviso salió. */
+export function textoDerivacion(e: Pick<EntradaRedaccion, 'nombreContacto' | 'nombreFlota' | 'primerContacto' | 'avisoPrivacidadUrl'>, avisado: boolean): string {
+  const pie = e.primerContacto ? pieDePrimerContacto(e.nombreFlota, e.avisoPrivacidadUrl) : '';
+  return `${SALUDA(e.nombreContacto)}, eso no lo puedo resolver por este medio. Por favor solicítalo en tu grupo de servicio al cliente de ${e.nombreFlota}.${avisado ? ' Ya le avisé a tu coordinador.' : ''}${pie}`;
+}
+
 const DATO: readonly Intencion[] = ['ubicacion', 'eta', 'documentos', 'factura_pod', 'datos_unidad'];
 
 /**
@@ -322,7 +355,7 @@ export function redactarBorrador(e: EntradaRedaccion): Borrador {
       : `${saludo}, claro. Ya avisé a tu ejecutivo en ${e.nombreFlota} para que se comunique contigo.`;
     riesgo = 'alto'; requiereHumano = true;
   } else if (intencion === 'saludo') {
-    cuerpo = `${saludo}, soy el asistente de ${e.nombreFlota}. Puedo decirte dónde va tu viaje, qué documentos tiene pendientes o el estado de tu factura. ¿Qué necesitas?`;
+    cuerpo = `${saludo}, soy el asistente de ${e.nombreFlota}. Puedo decirte ${e.directo ? 'dónde va tu viaje, su cita de llegada o qué documentos tiene pendientes' : 'dónde va tu viaje, qué documentos tiene pendientes o el estado de tu factura'}. ¿Qué necesitas?`;
   } else if (intencion === 'otro' && e.respuestaRapida && !e.clasificacion.senales.includes('inyeccion') && !e.clasificacion.senales.includes('no_texto')) {
     // Lo que el Vigía no entendió, pero el gerente ya aprobó una respuesta para una pregunta que se le parece: va ese texto,
     // tal cual, y SIEMPRE a aprobación (riesgo medio, nunca autoenviable): el gerente ve si de verdad contesta lo que se preguntó.
@@ -352,6 +385,8 @@ export function redactarBorrador(e: EntradaRedaccion): Borrador {
     const estatus = e.viaje.estatus;
     respaldo.viajeId = estatus.viajeId;
     respaldo.folio = estatus.folio;
+    const dudosa = vigenciaDudosa(estatus, [intencion, ...e.clasificacion.secundarias], e.ahora);
+    if (dudosa) respaldo.vigenciaDudosa = dudosa;
     const secciones: string[] = [];
     for (const i of [intencion, ...e.clasificacion.secundarias]) {
       if (i === 'ubicacion') secciones.push(seccionUbicacion(estatus, e.ahora, faltantes, respaldo));

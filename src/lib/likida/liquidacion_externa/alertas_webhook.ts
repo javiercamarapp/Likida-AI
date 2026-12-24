@@ -12,8 +12,8 @@ import type { SenalesWebhookLiq } from '../repo';
 //   1. FALLOS: en la última hora, ≥ 3 respuestas 5xx, o ≥ 10 rechazos de otra clase (400 validación, 403, 409, 429). Los rechazos
 //      los deja la propia ruta en `evento_seguridad` (origen api_v1, tipo otro, detalle.recurso = webhook_liquidaciones).
 //   2. TOKEN: ≥ 5 llaves inválidas (401) contra esta ruta en la última hora. Ya las registra la puerta común (`llave_invalida`).
-//   3. SILENCIO: una flota que YA recibió por el webhook y lleva ≥ 20 horas HÁBILES (lun-vie 8:00-18:00 hora de México = dos días
-//      hábiles) sin una recepción nueva. Una flota que nunca ha recibido NO está en silencio (no hay «primer uso» todavía): `sin_uso`.
+//   3. SILENCIO: una flota que YA recibió por el webhook y lleva ≥ 11 horas HÁBILES (lun-vie 8:00-18:00 hora de México) sin una
+//      recepción nueva: pasó un día hábil completo y el aviso sale a las 9:00 del siguiente. Con 20 se perdían dos días de envíos. Una flota que nunca ha recibido NO está en silencio (no hay «primer uso» todavía): `sin_uso`.
 //
 // DEGRADA CON ELEGANCIA. Sin ALERTA_EMAIL/ALERTA_WA `alertarOperador` devuelve false y no pasa nada grave: la regla queda en `alerta`
 // con `avisado: false`, el latido lo guarda, /api/health lo refleja (campo `webhooks`, sin tumbar su status) y en cuanto exista el
@@ -27,7 +27,7 @@ export const UMBRAL_5XX = 3;
 export const UMBRAL_RECHAZOS = 10;
 export const UMBRAL_LLAVES_INVALIDAS = 5;
 /** Horas hábiles sin recepción para declarar silencio. Se puede afinar con `WEBHOOK_LIQ_SILENCIO_HORAS_HABILES`. */
-export const HORAS_HABILES_SILENCIO = 20;
+export const HORAS_HABILES_SILENCIO = 11;
 const HORA_ABRE = 8;
 const HORA_CIERRA = 18;
 /** México no tiene horario de verano desde 2022: UTC-6 fijo todo el año. */

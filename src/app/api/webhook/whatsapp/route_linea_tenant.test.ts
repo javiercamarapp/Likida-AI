@@ -125,11 +125,11 @@ describe('entrada por phone_number_id', () => {
     for (const m of ms) { expect(m.tenantId).toBeUndefined(); expect(m.linea).toBeUndefined(); }
   });
 
-  it('la ventana de 24 h solo registra entrantes de plataforma (la clave actual no distingue línea)', async () => {
+  it('la ventana de 24 h registra cada entrante con SU línea (1042)', async () => {
     await postear(payload(cambio('PLATAFORMA', 'wamid.P2'), cambio('LINEA_A', 'wamid.A2')));
     expect(registrar).toHaveBeenCalledTimes(1);
-    const arg = registrar.mock.calls[0][0] as Array<{ waMessageId: string }>;
-    expect(arg.map((m) => m.waMessageId)).toEqual(['wamid.P2']);
+    const arg = registrar.mock.calls[0][0] as Array<{ waMessageId: string; linea?: { phoneNumberId: string } | null }>;
+    expect(arg.map((m) => [m.waMessageId, m.linea?.phoneNumberId ?? null])).toEqual([['wamid.P2', null], ['wamid.A2', 'LINEA_A']]);
   });
 
   it('los estados (statuses) también se filtran por línea: de tenant pasan, de ajeno no', async () => {

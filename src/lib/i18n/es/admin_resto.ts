@@ -13,6 +13,7 @@ export const admin_resto = {
   'verbo.flotas_asignar_plan': 'asignar el plan',
   'verbo.flotas_guardar_declaracion': 'guardar la declaración',
   'verbo.plan_mover_plan': 'mover el plan de la flota',
+  'verbo.agente_proximamente': 'cambiar «Próximamente» de ese agente',
   'verbo.apr_rechazar_pieza': 'rechazar la pieza',
   'verbo.apr_aprobar_pieza': 'aprobar la pieza',
   'verbo.apr_enviar_pieza': 'enviar la pieza',

@@ -4,11 +4,11 @@
 // flota, reclamo condicional de estado y aislamiento por tenant en TODA lectura.
 // SOLO para pruebas (`.fixture.ts`).
 import type {
-  CambioReclamo, CorreoVencido, Destinatario, FilaEnEspera, NuevoEvento, NuevoSaliente, RepoVigia, ResultadoRecibir,
+  CambioReclamo, CorreoVencido, Destinatario, FilaEnEspera, NuevoEvento, NuevoSaliente, QuienToma, RepoVigia, ResultadoRecibir,
 } from './puertos';
 import type { EstatusViaje, ResumenViaje, ServicioEstatusViaje } from './estatus_viaje';
 import {
-  configApagada, configParaCliente, type ConfigVigia, type Contacto, type Conversacion, type DatosAvisoCorreo, type DestinatarioAviso, type EstadoCorreo, type EstadoMensajeSaliente, type Intencion, type MensajeVigia, type TipoEvento,
+  configApagada, configParaCliente, type ConfigVigia, type Contacto, type Conversacion, type DatosAvisoCorreo, type DestinatarioAviso, type EstadoCorreo, type EstadoMensajeSaliente, type Intencion, type MensajeVigia, ROLES_QUE_TOMAN, type TipoEvento,
 } from './tipos';
 import { CLIENTE_A, T1 } from './datos.fixture';
 import { seleccionarEnEspera } from './escalamiento';
@@ -102,6 +102,21 @@ export class RepoEnMemoria implements RepoVigia {
   async contactoPorTelefono(telefono: string): Promise<Contacto | null> {
     this.verifica('contactoPorTelefono');
     return [...this.contactos.values()].find((c) => c.telefono === telefono && (c.estado === 'activo' || c.estado === 'baja')) ?? null;
+  }
+  /** Cuentas con teléfono y rol (para «Yo me encargo»). */
+  cuentasPorTelefono: Array<QuienToma & { telefono: string; rol: string; activo?: boolean }> = [];
+  async quienPuedeTomar(telefono: string, tenantId: string | null): Promise<QuienToma[]> {
+    this.verifica('quienPuedeTomar');
+    const por = new Map<string, QuienToma>();
+    const anotar = (t: string, userId: string | null, nombre: string | null) => {
+      if (tenantId && t !== tenantId) return;
+      const p = por.get(t);
+      por.set(t, { tenantId: t, userId: p?.userId ?? userId, nombre: p?.nombre ?? nombre });
+    };
+    for (const c of this.cuentasPorTelefono) if (c.telefono === telefono && c.activo !== false && (ROLES_QUE_TOMAN as readonly string[]).includes(c.rol)) anotar(c.tenantId, c.userId, c.nombre);
+    for (const [k, l] of this.directores) for (const d of l) if (d.telefono === telefono) anotar(k.split('|')[0], null, d.nombre);
+    for (const [t, l] of this.servicio) for (const d of l) if (d.telefono === telefono && d.activo) anotar(t, null, d.nombre);
+    return [...por.values()];
   }
   async nombreFlota(tenantId: string): Promise<string> { return this.flotas.get(tenantId) ?? 'Transportes del Norte'; }
   async nombreCliente(tenantId: string, clienteId: string): Promise<string | null> { return this.clientes.get(`${tenantId}|${clienteId}`) ?? 'Compras Acme'; }
@@ -202,6 +217,16 @@ export class RepoEnMemoria implements RepoVigia {
     const m = this.mensajes.get(mensajeId);
     if (!m || m.tenantId !== tenantId) return;
     m.estado = 'fallido'; m.error = error;
+  }
+  async corregirEnvio(tenantId: string, mensajeId: string, wamid: string, cambio: Parameters<RepoVigia['corregirEnvio']>[3]): Promise<boolean> {
+    const m = this.mensajes.get(mensajeId);
+    if (!m || m.tenantId !== tenantId || m.estado !== 'enviado' || m.wamid !== wamid) return false;
+    if ('error' in cambio) { m.estado = 'fallido'; m.error = cambio.error; } else { m.via = cambio.via; m.wamid = cambio.wamid; }
+    return true;
+  }
+  async reanudarEspera(tenantId: string, conversacionId: string, desde: Date): Promise<void> {
+    const c = this.conversaciones.get(conversacionId);
+    if (c && c.tenantId === tenantId && c.sinRespuestaDesde === null) c.sinRespuestaDesde = desde.toISOString();
   }
   async marcarAvisoGerente(): Promise<void> { /* sin efecto observable aquí */ }
   async aprobacionesSinEditar(tenantId: string, intencion: Intencion): Promise<number> {

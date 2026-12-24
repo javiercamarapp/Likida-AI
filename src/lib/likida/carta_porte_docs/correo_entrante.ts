@@ -75,7 +75,7 @@ export function tokenCpDeDestinatarios(direcciones: readonly string[], dominio: 
   return t.size === 1 ? [...t][0] : null;
 }
 
-export interface AdjuntoEntrante { id?: string; filename?: string; content_type?: string }
+export interface AdjuntoEntrante { id?: string; filename?: string; content_type?: string; content_disposition?: string }
 export interface CorreoEntrante {
   emailId: string;
   from?: string;
@@ -87,11 +87,22 @@ export interface CorreoEntrante {
   headers?: unknown;
 }
 
+/** El cuerpo de un correo recibido. `ok: false` = no se pudo consultar: el correo se vuelve a pedir, nunca se da por vacío. */
+export type LecturaCuerpo = { ok: true; text: string; html: string } | { ok: false };
+
+/** Una imagen incrustada (logo de la firma): no cuenta como «el documento viene adjunto». */
+const esImagenIncrustada = (a: AdjuntoEntrante): boolean => a.content_disposition === 'inline' && /^image\//i.test(a.content_type ?? '');
+
 export type DescargaAdjunto = { ok: true; bytes: Uint8Array } | { ok: false; transitorio: boolean };
 
 export interface DepsCorreo extends DepsServicio {
   /** Baja un adjunto de Resend (con su timeout). El real vive en la ruta; las pruebas pasan un doble. */
   descargar: (emailId: string, adjuntoId: string) => Promise<DescargaAdjunto>;
+  /**
+   * Pide a Resend el cuerpo del correo. El webhook `email.received` trae solo metadatos: sin esto, un embarque escrito en el cuerpo se
+   * descartaba como «sin contenido». Opcional: un doble sin él decide con lo que traiga el correo.
+   */
+  leerCuerpo?: (emailId: string) => Promise<LecturaCuerpo>;
   /** Milisegundos de reloj que quedan para procesar documentos (después de recibirlos todos). */
   restanteMs: () => number;
   /** Tiempo mínimo que debe quedar para intentar extraer un documento más. */
@@ -105,11 +116,24 @@ function htmlATexto(html: string): string {
     .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
 }
 
+/** 503 si el agente está apagado o si hay que hablar con Resend y no hay llave; `null` = adelante. */
+async function frenoDelCanal(tenantId: string, emailId: string, deps: DepsCorreo, usaResend: boolean): Promise<RespuestaCorreo | null> {
+  if (await (deps.apagado ?? (() => estaApagado('agente:carta_porte')))()) {
+    logger.warn('cp_correo.agente_apagado', { emailId, tenantId });
+    return { status: 503, cuerpo: { error: 'el agente de Carta Porte está apagado' } };
+  }
+  if (usaResend && !process.env.RESEND_API_KEY) {
+    logger.error('cp_correo.sin_llave', { emailId });
+    return { status: 503, cuerpo: { error: 'canal no configurado' } };
+  }
+  return null;
+}
+
 /**
  * Atiende un correo YA verificado (firma Svix) cuyo destinatario es un buzón de carta porte.
  * Devuelve el status y el cuerpo; la ruta solo los envuelve en una respuesta HTTP.
  *   200 = terminado (o nada que hacer: reintentar no cambia nada)
- *   503 = reintentable (Resend lo vuelve a mandar): descarga caída, claim ocupado, canal sin configurar o agente apagado.
+ *   503 = reintentable (Resend lo vuelve a mandar): descarga o cuerpo que no se pudo consultar, claim ocupado, canal sin configurar o agente apagado.
  */
 export async function atenderCorreoCartaPorte(token: string, correo: CorreoEntrante, deps: DepsCorreo): Promise<RespuestaCorreo> {
   const buzon = await repo.buzonPorToken(token);
@@ -137,7 +161,20 @@ export async function atenderCorreoCartaPorte(token: string, correo: CorreoEntra
   const adjuntos = candidatos.slice(0, MAX_ADJUNTOS);
   // A37-S31-03: lo que pasa de MAX_ADJUNTOS o de MAX_ADJUNTO_BYTES no se lee; eso se DICE (evento a la oficina), no se calla.
   const sobrantes = candidatos.length - adjuntos.length;
-  const cuerpoTexto = (correo.text && correo.text.trim().length > 0 ? correo.text : htmlATexto(correo.html ?? '')).trim();
+  // El cuerpo se pide cuando es lo único que puede traer el embarque: sin adjuntos, o con puras imágenes incrustadas de la firma. Con un
+  // documento adjunto se lee el adjunto, como siempre. Lo que no se pudo consultar NO es «sin contenido»: 503 y Resend lo reintenta.
+  let { text, html } = correo;
+  if (deps.leerCuerpo && !text?.trim() && !html?.trim() && adjuntos.every(esImagenIncrustada)) {
+    const freno = await frenoDelCanal(tenantId, correo.emailId, deps, true);
+    if (freno) return freno;
+    const c = await deps.leerCuerpo(correo.emailId);
+    if (!c.ok) {
+      logger.warn('cp_correo.cuerpo_no_consultado', { emailId: correo.emailId, tenantId });
+      return { status: 503, cuerpo: { error: 'no se pudo consultar el cuerpo del correo' } };
+    }
+    ({ text, html } = c);
+  }
+  const cuerpoTexto = (text && text.trim().length > 0 ? text : htmlATexto(html ?? '')).trim();
   const hayCuerpo = cuerpoTexto.length >= MIN_CUERPO_CHARS;
   if (adjuntos.length === 0 && !hayCuerpo) {
     // Un cuerpo de menos de 80 caracteres no es documento, pero tampoco desaparece sin rastro.
@@ -147,14 +184,8 @@ export async function atenderCorreoCartaPorte(token: string, correo: CorreoEntra
   }
 
   // El interruptor ANTES de consumir el correo: 503 para que vuelva cuando lo enciendan (un 200 lo perdería).
-  if (await (deps.apagado ?? (() => estaApagado('agente:carta_porte')))()) {
-    logger.warn('cp_correo.agente_apagado', { emailId: correo.emailId, tenantId });
-    return { status: 503, cuerpo: { error: 'el agente de Carta Porte está apagado' } };
-  }
-  if (adjuntos.length > 0 && !process.env.RESEND_API_KEY) {
-    logger.error('cp_correo.sin_llave', { emailId: correo.emailId });
-    return { status: 503, cuerpo: { error: 'canal no configurado' } };
-  }
+  const freno = await frenoDelCanal(tenantId, correo.emailId, deps, adjuntos.length > 0);
+  if (freno) return freno;
 
   const claim = await repo.reclamarCorreo(correo.emailId);
   if (claim.resultado === 'applied') return { status: 200, cuerpo: { ok: true, ignorado: 'ya_procesado' } };

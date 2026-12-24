@@ -18,8 +18,9 @@ vi.mock('@/lib/likida/peajes/revision_cobros', () => ({
   revisionDeDesglose: vi.fn(), cierreMensualDeFlota: vi.fn(), crearReclamoDeCategoria: vi.fn(), marcarReclamoEnviado: vi.fn(),
   registrarNotaDeCredito: vi.fn(), marcarReclamoRechazado: vi.fn(), justificarCruce: vi.fn(), listarReclamos: async () => ({ reclamos: [], resumen: {} }),
 }));
+const marcarAtipico = vi.fn(async () => ({ ok: true as const, estado: 'revisado' as const }));
 vi.mock('@/lib/likida/peajes/bitacora_conciliada', () => ({ reporteReclamacion: vi.fn() }));
-vi.mock('@/lib/likida/peajes/datos', () => ({ listarDecisionesCandidatos: vi.fn(), leerMargenLejosM: vi.fn(), guardarMargenLejosM: vi.fn() }));
+vi.mock('@/lib/likida/peajes/datos', () => ({ listarDecisionesCandidatos: vi.fn(), leerMargenLejosM: vi.fn(), guardarMargenLejosM: vi.fn(), marcarAtipico: (...a: unknown[]) => marcarAtipico(...(a as [])) }));
 const ejecutarAccionDeFormulario = vi.fn(async () => ({ ok: true as const, aplicadas: 1, omitidas: 0, reclamos: 0, mensaje: 'hecho' }));
 vi.mock('../acciones-candidatos', () => ({ aplicablesDelFiltro: () => [], ejecutarAccionDeFormulario: (...a: unknown[]) => ejecutarAccionDeFormulario(...(a as [])) }));
 
@@ -62,5 +63,35 @@ describe('accionDecidirCandidato: puerta de perfil propia', () => {
     const decidir = await accion();
     await expect(decidir(formulario())).rejects.toThrow('NEXT_REDIRECT'); // termina en redirect de volverReclamos
     expect(ejecutarAccionDeFormulario).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('B7 · accionMarcarInusual: puerta propia y quién lo cierra', () => {
+  const HALLAZGO = '22222222-2222-4222-8222-222222222222';
+  const fd = (o: Record<string, string> = {}) => { const f = formulario(); for (const [k, v] of Object.entries({ hallazgo: HALLAZGO, estado: 'revisado', ...o })) f.set(k, v); return f; };
+  const marcar = () => accionesDeReclamos({}, 'tenant-1', '').accionMarcarInusual;
+  const destino = () => decodeURIComponent(String(redirect.mock.calls.at(-1)?.[0]));
+  beforeEach(() => { marcarAtipico.mockClear(); marcarAtipico.mockResolvedValue({ ok: true, estado: 'revisado' }); });
+
+  it('cierra el caso en la flota pintada, con el actor de la sesión (no el del formulario)', async () => {
+    requireSessionTenant.mockResolvedValue({ rol: 'flota_admin', tenantId: 'tenant-1', userId: 'u-1' });
+    await expect(marcar()(fd({ por: 'otra persona', estado: 'justificado', motivo: 'Ruta corta' }))).rejects.toThrow('NEXT_REDIRECT');
+    expect(marcarAtipico).toHaveBeenCalledWith('tenant-1', HALLAZGO, { estado: 'justificado', por: 'panel:flota_admin:u-1', nota: 'Ruta corta' });
+    expect(destino()).toContain('tab=excepciones');
+  });
+  it('sin permiso, con flota ajena o con un estado que no es de la pantalla no escribe', async () => {
+    requireSessionTenant.mockResolvedValue({ rol: 'operador', tenantId: 'tenant-1' });
+    await expect(marcar()(fd())).rejects.toThrow('NEXT_REDIRECT');
+    requireSessionTenant.mockResolvedValue({ rol: 'flota_admin', tenantId: 'tenant-2' });
+    await expect(marcar()(fd())).rejects.toThrow(/cambió desde que abriste/);
+    requireSessionTenant.mockResolvedValue({ rol: 'flota_admin', tenantId: 'tenant-1' });
+    await expect(marcar()(fd({ estado: 'nuevo' }))).rejects.toThrow('NEXT_REDIRECT');
+    await expect(marcar()(fd({ hallazgo: 'x' }))).rejects.toThrow('NEXT_REDIRECT');
+    expect(marcarAtipico).not.toHaveBeenCalled();
+  });
+  it('si la base falla se dice, no se da por cerrado', async () => {
+    marcarAtipico.mockRejectedValue(new Error('timeout'));
+    await expect(marcar()(fd())).rejects.toThrow('NEXT_REDIRECT');
+    expect(destino()).toContain('error=');
   });
 });

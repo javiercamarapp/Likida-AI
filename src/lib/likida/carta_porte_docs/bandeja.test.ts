@@ -203,6 +203,26 @@ describe('asignarCliente (OLA1-A3)', () => {
     expect(doc().version).toBe(v + 1);
     expect(estado.eventos.at(-1)).toMatchObject({ tipo: 'campo_corregido', detalle: { cliente_asignado: true } });
   });
+  it('también completa la distancia y aplica la regla del tramo mexicano de ese cliente; un fallo de las rutas no pierde la asignación', async () => {
+    const { id, doc } = await documentoBoreal();
+    estado.clientes.push({ tenantId: A, id: 'cli-1', nombre: 'Acme' });
+    const e = estado.docs.get(id)!.extraccion!;
+    e.campos.regimen_aduanero = { valor: 'IMD', confianza: 1, evidencia: null, origen: 'humano' };
+    delete e.campos.distancia_km;
+    const destino = String(e.campos.destino_cp.valor);
+    estado.tramoReglas.push({ tenantId: A, clienteId: 'cli-1', regla: { origenImportacion: 'patio_propio' } });
+    estado.tramoSitios.push({
+      tenantId: A, clienteId: 'cli-1', tipo: 'patio_propio', alias: 'Patio Ejemplo', razonSocial: null, rfc: null, idFiscalExtranjero: null, calle: null, numExt: null, numInt: null, coloniaClave: null, colonia: null,
+      cp: '66600', localidadClave: null, localidad: null, municipioClave: null, municipio: null, estado: 'NLE', pais: 'MEX', contacto: null, telefono: null, correo: null,
+    });
+    await asignarCliente(A, id, doc().version, 'cli-1', ACTOR.id, { rutasDistancia: async () => [{ tenantId: A, clienteId: 'cli-1', tipo: 'cp', origen: '66600', destino, km: 321 }] });
+    expect(doc().extraccion!.campos.origen_nombre).toMatchObject({ valor: 'Patio Ejemplo', origen: 'catalogo' });
+    expect(doc().extraccion!.campos.distancia_km).toMatchObject({ valor: '321', origen: 'catalogo' });
+    await asignarCliente(A, id, doc().version, null, ACTOR.id);
+    await asignarCliente(A, id, doc().version, 'cli-1', ACTOR.id, { rutasDistancia: async () => { throw new Error('caída'); } });
+    expect(doc().clienteId).toBe('cli-1');
+    expect(doc().extraccion!.meta!.avisos.join(' ')).toMatch(/No se pudo leer el catálogo de distancias/);
+  });
   it('rechaza cliente ajeno, versión vieja y documento aprobado', async () => {
     const { id, doc } = await documentoBoreal();
     estado.clientes.push({ tenantId: B, id: 'cli-b', nombre: 'Ajeno' });

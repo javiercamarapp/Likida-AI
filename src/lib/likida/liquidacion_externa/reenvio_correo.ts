@@ -42,7 +42,7 @@ export interface OpcionesReenvio {
 
 export type MotivoRechazo =
   | 'sin_permiso' | 'no_encontrada' | 'correo_invalido' | 'correo_nuevo_no_aplica' | 'en_curso' | 'limite_diario'
-  | 'sin_destinatarios' | 'sin_archivo' | 'no_disponible' | 'reemplazado';
+  | 'sin_destinatarios' | 'sin_archivo' | 'no_disponible' | 'reemplazado' | 'cancelada';
 
 export type ResultadoReenvio =
   | { estado: 'reenviado'; generacion: number; entregas: number; roles: RolDestinatario[]; avisos: string[] }
@@ -109,6 +109,8 @@ export async function reenviarDesglose(
 
   const liq = await deps.leerLiquidacion(tenantId, liquidacionId);
   if (!liq) return rechazo('no_encontrada', 'No encontré ese desglose en tu flota.');
+  if (liq.fueraDeTotales === 'cancelada') return rechazo('cancelada', 'Esta bitácora se canceló: ya no se reenvía.');
+  if (liq.fueraDeTotales === 'reemplazada') return rechazo('reemplazado', 'Este desglose ya fue reemplazado por una corrección: reenvía la corrección, no el original.');
 
   // Validar el correo nuevo ANTES de tocar nada.
   let correoNuevo: string | null = null;

@@ -66,6 +66,7 @@ describe('leerViajes', () => {
     if (!r.ok) throw new Error(r.motivo);
     expect(r.filas[0].salida_en).toBe('2026-03-10T14:05:09.000Z');
     expect(r.filas[0].llegada_en).toBe('2026-03-11T02:30:45.000Z');
+    expect(r.filas[0].tmsLlegadaEn).toBe('2026-03-11T02:30:45.000Z');
   });
 
   it('fechaInicio es el día LOCAL de la salida, no el del instante UTC', async () => {
@@ -123,6 +124,7 @@ describe('leerViajes', () => {
     if (!r.ok) throw new Error(r.motivo);
     expect(r.filas).toHaveLength(1);
     expect(r.filas[0].llegada_en).toBeNull();
+    expect(r.filas[0]).not.toHaveProperty('tmsLlegadaEn');
     expect(r.rechazadas.map((x) => x.motivo)).toEqual([expect.stringContaining('anterior a la salida')]);
   });
 

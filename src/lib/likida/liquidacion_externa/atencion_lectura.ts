@@ -141,6 +141,8 @@ export interface DetalleAtencionLiquidacion {
   /** El cron la marcó como extraordinaria. */
   marcada: boolean;
   estado: EstadoDecision;
+  /** 1040: cancelada o reemplazada por una corrección: ya no se decide sobre ella. */
+  fueraDeTotales?: 'cancelada' | 'reemplazada';
   decisiones: DecisionVista[];
   avisadaEn: string | null;
   excepciones: Excepcion[];
@@ -178,7 +180,7 @@ export type LecturaDetalleAtencion =
 
 const DIA_SEG = 24 * 3600;
 
-async function nombresDeActores(tenantId: string, ids: Array<string | null>): Promise<Map<string, string>> {
+export async function nombresDeActores(tenantId: string, ids: Array<string | null>): Promise<Map<string, string>> {
   if (!ids.some(Boolean)) return new Map();
   try {
     const { usuariosAvisables } = await import('@/lib/likida/agentes/notificaciones');
@@ -234,7 +236,7 @@ export async function cargarDetalleLiquidacion(tenantId: string, id: string): Pr
         ...renglones, pdf: !!liq.pdfRuta,
         viajes: liq.foliosViaje, creadoEn: liq.creadaEn, retenidaMotivo: desglose.retenidaMotivo, motivos,
         extraordinaria, marcada, estado: estadoDeDecisiones(decisiones), decisiones: conNombres(decisiones, nombres), avisadaEn: aviso,
-        excepciones: abiertas,
+        excepciones: abiertas, ...(liq.fueraDeTotales ? { fueraDeTotales: liq.fueraDeTotales } : {}),
         liberable: desglose.retenidaMotivo !== null && !abiertas.some((x) => x.tipo === 'concepto_prohibido'),
         descargaUrl, ...(sinArchivo ? { sinArchivo: true } : {}), descargaNombre: nombreDescarga(visible),
       },

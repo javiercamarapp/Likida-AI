@@ -23,7 +23,7 @@ beforeEach(() => {
     viaje: [
       { id: 'v1', tenant_id: T, folio: 'F-1', unidad_id: U1, fecha_inicio: '2026-09-02', fecha_fin: '2026-09-04', origen: 'Origen A', destino: 'Destino B' },
       { id: 'v2', tenant_id: T, folio: null, unidad_id: null, fecha_inicio: '2026-09-05', fecha_fin: '2026-09-06', origen: null, destino: null },
-      { id: 'v3', tenant_id: T, folio: 'F-3', unidad_id: U2, fecha_inicio: '2026-09-10', fecha_fin: null, origen: 'Origen C', destino: 'Destino D' },
+      { id: 'v3', tenant_id: T, folio: 'F-3', unidad_id: U2, fecha_inicio: '2026-09-10', fecha_fin: null, estatus: 'abierto', origen: 'Origen C', destino: 'Destino D' },
       { id: 'v4', tenant_id: T, folio: 'F-4', unidad_id: U1, fecha_inicio: '2026-08-01', fecha_fin: '2026-08-03', origen: null, destino: null },
       { id: 'v5', tenant_id: T, folio: 'F-5', unidad_id: U1, fecha_inicio: '2026-10-02', fecha_fin: '2026-10-03', origen: null, destino: null },
       { id: 'v6', tenant_id: OTRO, folio: 'F-6', unidad_id: 'u-x', fecha_inicio: '2026-09-02', fecha_fin: '2026-09-03', origen: null, destino: null },
@@ -57,6 +57,23 @@ describe('adaptador de la tabla local de viajes', () => {
     expect(ids).not.toContain('v6');
     expect(ids).not.toContain('v4');
     expect(ids).not.toContain('v5');
+  });
+
+  it('B1: el fin se deduce de las marcas, sin escribir fecha_fin', async () => {
+    const base = { tenant_id: T, unidad_id: U1, fecha_fin: null, origen: null, destino: null };
+    db.tablas.viaje = [
+      { ...base, id: 'liq', folio: 'L', estatus: 'liquidado', fecha_inicio: '2026-09-02', llegada_en: '2026-09-04T18:00:00Z', regreso_en: '2026-09-06T03:00:00Z' },
+      { ...base, id: 'vivo', folio: 'V', estatus: 'abierto', fecha_inicio: '2026-09-10', tms_llegada_en: '2026-09-13T20:00:00Z' },
+      { ...base, id: 'sinmarca', folio: 'S', estatus: 'liquidado', fecha_inicio: '2026-09-15' },
+      { ...base, id: 'viejo', folio: 'O', estatus: 'liquidado', fecha_inicio: '2026-06-01', llegada_en: '2026-06-03T18:00:00Z' },
+      { ...base, id: 'viejodesp', folio: 'D', estatus: 'liquidado', fecha_inicio: '2026-06-01', llegada_en: '2026-06-03T18:00:00Z', despacho_ref: '5551' },
+    ];
+    db.tablas.tenant = [{ id: T, zona_horaria: 'America/Mexico_City' }];
+    const r = await V.desdeTablaViajeLocal(T, RANGO);
+    const fin = Object.fromEntries(r.viajes.map((v) => [v.id, v.fin]));
+    // El regreso de las 03:00 UTC del 6 es todavía el día 5 en la zona de la flota.
+    expect(fin).toEqual({ liq: '2026-09-05', vivo: '2026-09-13', sinmarca: '2026-09-15', viejodesp: '2026-06-03' });
+    expect(db.llamadas.every((l) => l.op === 'select')).toBe(true);
   });
 
   it('es solo lectura', async () => {

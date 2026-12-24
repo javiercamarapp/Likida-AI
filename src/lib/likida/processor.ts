@@ -60,6 +60,8 @@ import { interpretarAsistencia, atenderAsistenciaChofer, atenderReconocimientoAs
 import { atenderCoordinacionOficina, atenderMensajeProveedor, atenderMedioProveedorSinTexto } from '@/lib/likida/asistencia_coordinacion';
 import { atenderMensajeCliente, atenderDecisionVigia } from './vigia/servicio';
 import { crearDepsVigia } from './vigia/deps';
+import { atenderTomaPorAviso } from './vigia/tomar_por_aviso';
+import { enLineaDelMensaje } from '@/lib/meta/canal_turno';
 import { crearRepoVigia } from './vigia/repo';
 import { esCaptionPod, guardarPodDelChofer, mensajePod } from '@/lib/likida/pod_wa';
 import { atenderInformeOficina } from '@/lib/likida/informes_wa';
@@ -1560,7 +1562,12 @@ async function cerrarRafagasPorCorte(telefono: string): Promise<void> {
   }
 }
 
-export async function processInbound(msg: InboundMessage, opts: OpcionesInbound = {}): Promise<ResultadoInbound> {
+/** B2: el turno entero corre en la línea por la que entró el mensaje; todo lo que conteste sale por ella. */
+export function processInbound(msg: InboundMessage, opts: OpcionesInbound = {}): Promise<ResultadoInbound> {
+  return enLineaDelMensaje(msg, () => atenderInbound(msg, opts));
+}
+
+async function atenderInbound(msg: InboundMessage, opts: OpcionesInbound): Promise<ResultadoInbound> {
   // ── RELOJ COMPARTIDO, desde la primera línea ─────────────────────────────
   // Las etapas de abajo pedían su tope fijo sin saber que comparten UNA
   // invocación: 20s de barrera + 12s de mutex + 40s de agente = 72s contra un
@@ -1690,6 +1697,16 @@ async function procesarTurno(msg: InboundMessage, reloj: Presupuesto, soltarClai
     // otro camino, acuse del jefe y operador). Si el número identifica a personas de MÁS DE UNA flota no se elige: lanza
     // `OperadorAmbiguo`, que el `catch` de este turno contesta ("tu número aparece dado de alta más de una vez… avísale a tu
     // flota") con el número enmascarado. Con la base sin migrar (0952) no hace nada nuevo; un fallo de lectura se reintenta una vez.
+    // «Yo me encargo» de quien recibe los avisos de Servicio al cliente. Va ANTES de exigir registro: esa persona puede estar solo en la
+    // lista «A quién avisa». El permiso se comprueba adentro, contra la flota del mensaje del botón; si no aplica, sigue su camino.
+    if (msg.type === 'text' && msg.text?.trim().startsWith('vig_tomo:')) {
+      const toma = await atenderTomaPorAviso({ telefono: msg.from, texto: msg.text, tenantId: msg.tenantId ?? null }, crearDepsVigia());
+      if (toma !== null) {
+        logger.info('vigia.toma_por_aviso', { id: msg.waMessageId });
+        if (toma) await sendText(msg.from, toma);
+        return;
+      }
+    }
     // Línea propia de un tenant: el remitente tiene que existir DENTRO de ese tenant. Si no, se le dice por ESA línea y se corta
     // (nunca se busca en otras flotas). Un fallo de lectura lanza y lo contesta el `catch` general.
     if (msg.tenantId && !(await remitenteEnTenant(msg.tenantId, msg.from))) {

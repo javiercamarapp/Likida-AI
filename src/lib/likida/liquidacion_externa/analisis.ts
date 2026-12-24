@@ -11,6 +11,11 @@ import { MARCA_RETENIDA_OMITIDA } from './desglose_reglas';
 /** enviada: ya salió · cola: por salir · negativo / otro: detenida para revisión · fallida: no se pudo entregar · no_enviada: anterior al arranque o descartada. */
 export const GRUPOS = ['enviada', 'cola', 'negativo', 'otro', 'fallida', 'no_enviada'] as const;
 export type GrupoCuadre = (typeof GRUPOS)[number];
+/** Cada grupo en palabras (para el chat; las pantallas usan su i18n). */
+export const MOTIVO_GRUPO: Record<GrupoCuadre, string> = {
+  enviada: 'Enviada', cola: 'Por salir', negativo: 'Detenida: neto negativo', otro: 'Detenida: por revisar', fallida: 'No se pudo entregar',
+  no_enviada: 'No se envía (anterior al arranque o descartada)',
+};
 
 export function grupoDe(f: { estado: string; enviadaEn: string | null; retenidaMotivo: string | null; decisionFinal: string | null; entregas: readonly string[]; neto: number }): GrupoCuadre {
   if (f.enviadaEn !== null || f.estado === 'enviada' || f.estado === 'acusada') return 'enviada';
@@ -34,9 +39,14 @@ export function porcentajesExactos(ns: readonly number[]): number[] {
 }
 
 export interface FilaAnalisis {
+  id?: string;
   grupo: GrupoCuadre; extraordinaria: boolean;
+  /** 1040: una persona la canceló. No entra en ninguna suma: se cuenta aparte. */
+  cancelada?: boolean;
   claveExterna: string; operadorId: string; operador: string | null; tipo: string | null; fecha: string; neto: number; moneda: string;
   conceptos: Array<{ tipo: string; descripcion: string; monto: number }>;
+  /** Día de México en que Likida la recibió y el texto de la retención: solo los pide el chat. */
+  recibida?: string | null; retenidaMotivo?: string | null;
 }
 export interface FiltroAnalisis { desde: string | null; hasta: string | null; tipo: string | null }
 export interface OperadorAnalisis { operadorId: string; operador: string | null; tipo: string | null; n: number; neto: number; ultima: string }
@@ -44,6 +54,8 @@ export interface MontoDe { etiqueta: string; valor: number; n: number }
 export interface Analisis {
   n: number; enviadas: number; neto: number; percepciones: number; deducciones: number; otraMoneda: number;
   cuadre: ParteCuadre[]; serie: DiaDeSerie[]; porTipo: MontoDe[]; percepcionesDe: MontoDe[]; deduccionesDe: MontoDe[]; operadores: OperadorAnalisis[];
+  /** Las canceladas del mismo filtro, FUERA de todo lo anterior. */
+  canceladas?: { n: number; neto: number };
 }
 
 const centavos = (x: number) => Math.round(x * 100) / 100;
@@ -61,8 +73,10 @@ export function sinReemplazadas<T extends { claveExterna: string }>(filas: reado
 }
 
 export function analizar(todas: readonly FilaAnalisis[], filtro: FiltroAnalisis): Analisis {
-  const filas = sinReemplazadas(todas).filter((f) =>
+  const delFiltro = sinReemplazadas(todas).filter((f) =>
     (!filtro.desde || f.fecha >= filtro.desde) && (!filtro.hasta || f.fecha <= filtro.hasta) && (!filtro.tipo || f.tipo === filtro.tipo));
+  const filas = delFiltro.filter((f) => !f.cancelada);
+  const canceladas = delFiltro.filter((f) => f.cancelada);
   const pesos = filas.filter((f) => f.moneda === 'MXN' && Number.isFinite(f.neto));
   const dias = new Map<string, DiaDeSerie>();
   const ops = new Map<string, OperadorAnalisis>();
@@ -98,6 +112,7 @@ export function analizar(todas: readonly FilaAnalisis[], filtro: FiltroAnalisis)
     otraMoneda: filas.length - pesos.length, cuadre: partes.map((p, i) => ({ ...p, pct: pcts[i] })), serie: [...dias.values()], porTipo: lista(tipos),
     percepcionesDe: lista(conceptos.percepcion), deduccionesDe: lista(conceptos.deduccion),
     operadores: [...ops.values()].map((o) => ({ ...o, neto: centavos(o.neto) })).sort((a, b) => b.neto - a.neto),
+    ...(canceladas.length > 0 ? { canceladas: { n: canceladas.length, neto: centavos(canceladas.reduce((a, f) => a + (f.moneda === 'MXN' && Number.isFinite(f.neto) ? f.neto : 0), 0)) } } : {}),
   };
 }
 

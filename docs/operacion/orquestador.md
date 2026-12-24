@@ -20,6 +20,8 @@ en un **executor envuelto** que falla cerrado (solo corre lo que está en el map
 | `convenio_viaje` | operación | el convenio ligado a un viaje abierto y sus instrucciones de planta (la foto que se le dijo al operador); sin tarifas |
 | `estado_jornada` | operación | conteo del registro de jornada de 7 días: expedientes, abiertos, cerrados, cerrados sin conformidad; sin nombres ni horas por persona |
 | `estado_liquidacion_externa` | dinero | la **entrega** de la liquidación al chofer: conteos por estado, «no coincide», fallidas recientes; sin montos ni teléfonos |
+| `consultar_bitacoras` | dinero | bitácoras por periodo (fin de la bitácora o recepción): estado, neto, detenidas con su motivo, por operador, concepto o día; ofrece el CSV cuando la ventana es de recepción |
+| `consultar_peajes` | dinero | cobros de caseta por periodo: total, casetas, unidades y por revisar; ofrece el Excel de revisión de cada archivo |
 | `reclamacion_peajes` | dinero | último desglose de peajes cruzado con GPS y geocercas: reclamables, monto, motivos, principales cruces (una señal, no una acusación) |
 | `escalar_a_persona` | cualquier rol de panel | **única acción**: abre una tarea para una persona (ver abajo) |
 | las del analista de dinero | dinero | KPIs, liquidaciones, fiscal, series… (sin cambios; `consultar_carta_porte` pasó a operación) |

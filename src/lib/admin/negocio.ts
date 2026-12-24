@@ -752,8 +752,9 @@ export interface ConteosPlataforma {
  */
 async function contarFilas(tabla: 'operador' | 'liquidacion' | 'wa_conversacion' | 'liquidacion_externa' | 'liquidacion_desglose'): Promise<number> {
   // `liquidacion_desglose` (C08) se cuenta SOLO retenida: lo que espera que una persona lo libere. Su llave es `liquidacion_externa_id`.
-  const base = supabaseAdmin().from(tabla).select(tabla === 'liquidacion_desglose' ? 'liquidacion_externa_id' : 'id', { count: 'exact', head: true });
-  const q = tabla === 'liquidacion_desglose' ? base.not('retenida_motivo', 'is', null) : base;
+  // Una cancelada o reemplazada (`fuera_de_totales`, 1040) ya no espera a nadie.
+  const base = supabaseAdmin().from(tabla).select(tabla === 'liquidacion_desglose' ? 'liquidacion_externa_id, liquidacion_externa!inner(id)' : 'id', { count: 'exact', head: true });
+  const q = tabla === 'liquidacion_desglose' ? base.not('retenida_motivo', 'is', null).is('liquidacion_externa.fuera_de_totales', null) : base;
   const { count, error } = await acotada(q, `getConteosPlataforma/${tabla}`);
   if (error) throw new Error(`getConteosPlataforma/${tabla}: ${error.message}`);
   if (typeof count !== 'number') {

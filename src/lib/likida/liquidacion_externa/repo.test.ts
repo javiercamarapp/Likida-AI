@@ -21,7 +21,7 @@ function constructor(tabla: string) {
   const ll: Llamada = { tabla, ops: [] };
   llamadas.push(ll);
   const b: Record<string, unknown> = {};
-  for (const m of ['select', 'insert', 'update', 'delete', 'eq', 'in', 'gte', 'lt', 'or', 'order', 'range', 'limit', 'neq']) {
+  for (const m of ['select', 'insert', 'update', 'delete', 'eq', 'in', 'gte', 'lt', 'or', 'order', 'range', 'limit', 'neq', 'is']) {
     b[m] = (...a: unknown[]) => { ll.ops.push([m, ...a]); return b; };
   }
   const resolver = () => respuestas.shift() ?? { data: [], error: null, count: 0 };

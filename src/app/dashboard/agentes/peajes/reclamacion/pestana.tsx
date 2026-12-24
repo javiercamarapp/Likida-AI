@@ -18,7 +18,7 @@ import type { ResumenSeguimiento } from '@/lib/likida/peajes/reclamos_seguimient
 import { casarNota } from '@/lib/likida/peajes/notas_credito';
 import type { PropuestaNota } from './revision';
 import { superficiePeajesDeTenant } from '@/lib/likida/peajes/superficie_perfil';
-import { leerMargenLejosM, reclamosParaCasar } from '@/lib/likida/peajes/datos';
+import { leerMargenLejosM, listarAtipicosDeDesglose, reclamosParaCasar, type AtipicoGuardado } from '@/lib/likida/peajes/datos';
 import { MOTIVOS_VISIBLES_CINCO_AGENTES } from '@/lib/likida/peajes/reclamacion_perfil';
 import { filasDeCandidatos, normalizarFiltros, tablaDeCandidatos, type TablaCandidatos, type AccionCandidato, type DecisionGuardada, type FilaCandidato } from '@/lib/likida/peajes/candidatos_tabla';
 import { aplicablesDelFiltro } from '../acciones-candidatos';
@@ -55,7 +55,7 @@ export async function PestanaReclamos({ sp, cual, previo, archivos }: {
   // todo como candidato, sin geocercas ni cursos). La revisión de cobros y el seguimiento siempre.
   const superficie = await superficiePeajesDeTenant(tenantId);
 
-  const { accionCrearReclamo, accionMarcarEnviado, accionRegistrarNota, accionJustificarCruce, accionDecidirCandidato, accionGuardarMargen, accionRechazar } = accionesDeReclamos(sp, tenantId, sufijo);
+  const { accionCrearReclamo, accionMarcarEnviado, accionRegistrarNota, accionJustificarCruce, accionDecidirCandidato, accionGuardarMargen, accionRechazar, accionMarcarInusual } = accionesDeReclamos(sp, tenantId, sufijo);
 
   const puedeOperar = puedeOperarAgente(rol, 'peajes');
   const desglose = (sp.desglose ?? '').trim();
@@ -113,6 +113,13 @@ export async function PestanaReclamos({ sp, cual, previo, archivos }: {
     for (const a of ['reclamado', 'descartado', 'justificado'] as const) aplicables[a] = aplicablesDelFiltro(filas, filtros, a).length;
   }
   const errorTabla = cual === 'excepciones' && tabla === null;
+  // Los hallazgos guardados (los del aviso). `null` = no se pudieron leer, y se dice.
+  let inusuales: AtipicoGuardado[] | null = null;
+  if (cual === 'excepciones' && desgloseValido) {
+    try { inusuales = await listarAtipicosDeDesglose(tenantId, desgloseValido); } catch (e) {
+      logger.error('peajes.inusuales_pagina', { tenant: tenantId, err: e instanceof Error ? e.message : String(e) });
+    }
+  }
   const seguimiento = previo.seguimiento;
   const errorSeguimiento = seguimiento === null;
 
@@ -147,6 +154,7 @@ export async function PestanaReclamos({ sp, cual, previo, archivos }: {
     <VistaReclamacionPeajes tr={tr} cual={cual} archivos={archivos}
       sufijo={sufijo} desglose={desgloseValido} estado={estado} reporte={reporte} candidato={candidato}
       extras={{
+        inusuales: cual === 'excepciones' && desgloseValido ? { filas: inusuales, marcar: puedeOperar ? accionMarcarInusual : undefined } : undefined,
         revision, candidatos: { tabla, filas, error: errorTabla, decidir: puedeOperar ? accionDecidirCandidato : undefined, aplicables }, errorGps, mes, cierre, errorCierre, mesesOpciones: mesesRecientes(hoyMx()), dosMeses, cierreDos, seguimiento, errorSeguimiento, propuestaNota,
         acciones: { crearReclamo: accionCrearReclamo, marcarEnviado: accionMarcarEnviado, registrarNota: accionRegistrarNota, rechazar: accionRechazar, justificarCruce: accionJustificarCruce },
       }}

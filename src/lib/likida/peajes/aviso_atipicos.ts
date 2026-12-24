@@ -8,9 +8,10 @@
 // `textoAvisoDesglose`).
 //
 // DESTINATARIO CONFIGURABLE, NO ADIVINADO. A quién le llega, cada cuánto y por qué canal
-// es una pregunta abierta del cliente (BLOQUEO EXTERNO). Mientras la flota no capture un
-// teléfono (`umbrales.aviso.telefono` de `peaje_atipico_config`) NO se envía a nadie: ni
-// al dueño ni al contador «por lo menos». Los hallazgos quedan marcados «sin_destinatario»
+// lo decide la flota en su Configuración: un teléfono (`umbrales.aviso.telefono` de
+// `peaje_atipico_config`), el correo de avisos de Peajes (`umbrales.correo_avisos`, con su
+// fecha de corte) o los dos. Sin ninguno NO se envía a nadie: ni al dueño ni al contador
+// «por lo menos». Los hallazgos quedan marcados «sin_destinatario»
 // en su detalle (visible en pantalla) y siguen pendientes; en cuanto se configure, el
 // siguiente barrido los avisa.
 //
@@ -26,7 +27,10 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { logger } from '@/lib/logger';
+import { createHash } from 'node:crypto';
 import { quedoEnCola } from './aviso_en_cola';
+import { canalCorreoPeajes, correoCubreArchivo, corteCubreArchivo } from './aviso_correo';
+import type { AvisoPeajes } from './aviso_canal';
 import { appUrl } from '@/lib/env';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { avisarOficina, parametrosAvisoOficina } from '@/lib/meta/aviso_oficina';
@@ -54,7 +58,7 @@ export interface HallazgoPendiente {
 
 export interface AlmacenAvisoAtipicos {
   /** `null` si el desglose no existe en esa flota. */
-  estadoDesglose: (tenantId: string, desgloseId: string) => Promise<{ anulado: boolean } | null>;
+  estadoDesglose: (tenantId: string, desgloseId: string) => Promise<{ anulado: boolean; periodoHasta?: string | null } | null>;
   /** Hallazgos «nuevos» (no avisados) del desglose. */
   pendientes: (tenantId: string, desgloseId: string) => Promise<HallazgoPendiente[]>;
   destinatario: (tenantId: string) => Promise<string | null>;
@@ -75,9 +79,21 @@ export interface AlmacenAvisoAtipicos {
 export interface DepsAvisoAtipicos {
   almacen: AlmacenAvisoAtipicos;
   avisar: typeof avisarOficina;
+  /** El correo de avisos de la flota. Ausente = solo teléfono. */
+  correo?: {
+    /** ¿Hay correo encendido que cubra un archivo con ese fin de periodo? */
+    cubre: (tenantId: string, periodoHasta: string | null) => Promise<boolean>;
+    enviar: (aviso: AvisoPeajes) => Promise<boolean>;
+  };
+  /**
+   * ¿El archivo entra en la fecha de corte de la flota? Se aplica también al teléfono: conciliar de nuevo un archivo viejo busca
+   * sus cruces inusuales, pero no manda el historial. Ausente = sin corte.
+   */
+  enCorte?: (tenantId: string, periodoHasta: string | null) => Promise<boolean>;
 }
 
-const liga = () => `${appUrl()}/dashboard/agentes/peajes`;
+/** Lleva al archivo y a la pestaña donde se ven (y se cierran) los mismos hallazgos del aviso. */
+const liga = (desgloseId?: string) => `${appUrl()}/dashboard/agentes/peajes${desgloseId ? `?tab=excepciones&desglose=${desgloseId}` : ''}`;
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
@@ -88,7 +104,7 @@ const MOTIVO_REGLA: Record<ReglaAtipica, [string, string]> = {
 };
 
 /** El texto del resumen (puro, para probarlo). `null` si no hay casos. Sin montos ni acusaciones. */
-export function textoAvisoAtipicos(hallazgos: ReadonlyArray<Pick<HallazgoPendiente, 'regla' | 'unidad'>>): string | null {
+export function textoAvisoAtipicos(hallazgos: ReadonlyArray<Pick<HallazgoPendiente, 'regla' | 'unidad'>>, desgloseId?: string): string | null {
   if (hallazgos.length === 0) return null;
   const unidades = [...new Set(hallazgos.map((h) => h.unidad))].sort();
   const porRegla = new Map<ReglaAtipica, number>();
@@ -100,7 +116,7 @@ export function textoAvisoAtipicos(hallazgos: ReadonlyArray<Pick<HallazgoPendien
     ? ` (${unidades.join(', ')})`
     : ` (${unidades.slice(0, MAX_UNIDADES_EN_TEXTO).join(', ')} y ${unidades.length - MAX_UNIDADES_EN_TEXTO} más)`;
   return `⚠️ Peajes: ${plural(hallazgos.length, 'caso inusual', 'casos inusuales')} en ${plural(unidades.length, 'unidad', 'unidades')}${lista}: ${partes.join('; ')}. `
-    + `Es una señal para revisar, no afirma que algo sea indebido. Revísalos: ${liga()}`;
+    + `Es una señal para revisar, no afirma que algo sea indebido. Revísalos: ${liga(desgloseId)}`;
 }
 
 /** Normaliza un teléfono capturado a solo dígitos; `null` si no parece un teléfono. */
@@ -120,9 +136,9 @@ const intentosDe = (d: Detalle): number => Math.max(0, Math.floor(Number(avisoDe
 export const almacenAvisoAtipicos: AlmacenAvisoAtipicos = {
   async estadoDesglose(tenantId, desgloseId) {
     const { data, error } = await acotada(supabaseAdmin().from('desglose_peaje')
-      .select('anulado_en').eq('tenant_id', tenantId).eq('id', desgloseId).maybeSingle(), 'peajes.atipicos_aviso_desglose');
+      .select('anulado_en, periodo_hasta').eq('tenant_id', tenantId).eq('id', desgloseId).maybeSingle(), 'peajes.atipicos_aviso_desglose');
     if (error) throw new Error(`avisoAtipicos.estadoDesglose: ${error.message}`);
-    return data ? { anulado: data.anulado_en != null } : null;
+    return data ? { anulado: data.anulado_en != null, periodoHasta: (data.periodo_hasta as string | null) ?? null } : null;
   },
 
   async pendientes(tenantId, desgloseId) {
@@ -212,6 +228,7 @@ export const almacenAvisoAtipicos: AlmacenAvisoAtipicos = {
     // agotados, hasta juntar `limite` desgloses que SÍ se pueden avisar o agotar las páginas.
     const vistos = new Map<string, { tenantId: string; desgloseId: string }>();
     const conDestinatario = new Map<string, boolean>();
+    const seAvisa = new Map<string, boolean>();
     for (let pagina = 0; pagina < MAX_PAGINAS_BARRIDO && vistos.size < limite; pagina++) {
       const { data, error } = await acotada(supabaseAdmin().from('peaje_atipico')
         .select('id, tenant_id, desglose_id, detalle')
@@ -223,8 +240,14 @@ export const almacenAvisoAtipicos: AlmacenAvisoAtipicos = {
         if (intentosDe(comoDetalle(f.detalle)) >= MAX_INTENTOS_AVISO_ATIPICOS) continue;
         const tenantId = String(f.tenant_id);
         if (!conDestinatario.has(tenantId)) conDestinatario.set(tenantId, (await almacenAvisoAtipicos.destinatario(tenantId)) !== null);
-        if (!conDestinatario.get(tenantId)) continue;
         const k = `${tenantId}|${f.desglose_id}`;
+        // Se decide archivo por archivo: uno anterior a la fecha de corte no se avisa por ningún canal y no debe ocupar el lugar de otro.
+        if (!seAvisa.has(k)) {
+          const d = await almacenAvisoAtipicos.estadoDesglose(tenantId, String(f.desglose_id));
+          const hasta = d?.periodoHasta ?? null;
+          seAvisa.set(k, d !== null && !d.anulado && await (conDestinatario.get(tenantId) ? enCorte(tenantId, hasta) : correoAtipicos.cubre(tenantId, hasta)));
+        }
+        if (!seAvisa.get(k)) continue;
         if (!vistos.has(k)) vistos.set(k, { tenantId, desgloseId: String(f.desglose_id) });
         if (vistos.size >= limite) break;
       }
@@ -256,7 +279,22 @@ async function anotarAviso(
   }
 }
 
-const depsPorOmision: DepsAvisoAtipicos = { almacen: almacenAvisoAtipicos, avisar: avisarOficina };
+const leerCorreo = async (tenantId: string) => (await import('./repo')).leerCorreoAvisos(tenantId);
+const enCorte = async (tenantId: string, periodoHasta: string | null): Promise<boolean> => corteCubreArchivo(await leerCorreo(tenantId), periodoHasta);
+const correoAtipicos: NonNullable<DepsAvisoAtipicos['correo']> = {
+  cubre: async (tenantId, periodoHasta) => correoCubreArchivo(await leerCorreo(tenantId), periodoHasta),
+  async enviar(aviso) {
+    const canal = canalCorreoPeajes({ leerConfig: leerCorreo });
+    const dest = await canal.destinatario(aviso.tenantId);
+    return dest !== null && await canal.enviar(dest, aviso);
+  },
+};
+
+/** La clave del correo: el archivo y los hallazgos exactos. Un reintento la repite (no se duplica); hallazgos nuevos son otro aviso. */
+const claveDe = (desgloseId: string, ids: readonly string[]): string =>
+  `${desgloseId}:${createHash('sha256').update([...ids].sort().join(',')).digest('hex').slice(0, 12)}`;
+
+const depsPorOmision: DepsAvisoAtipicos = { almacen: almacenAvisoAtipicos, avisar: avisarOficina, correo: correoAtipicos, enCorte };
 
 /** Evalúa y, si hay casos nuevos, manda UN resumen del desglose. Nunca lanza. */
 export async function avisarAtipicosDesglose(
@@ -273,8 +311,12 @@ export async function avisarAtipicosDesglose(
     const vivos = todos.filter((h) => h.intentos < MAX_INTENTOS_AVISO_ATIPICOS);
     if (vivos.length === 0) return 'agotado';
 
-    const tel = await almacen.destinatario(tenantId);
-    if (!tel) {
+    const telefono = await almacen.destinatario(tenantId);
+    const tel = telefono && (!deps.enCorte || await deps.enCorte(tenantId, desglose.periodoHasta ?? null)) ? telefono : null;
+    const porCorreo = deps.correo ? await deps.correo.cubre(tenantId, desglose.periodoHasta ?? null) : false;
+    // Hay a quién avisarle, pero el archivo es anterior a la fecha de corte: el caso queda en pantalla y no se manda.
+    if (telefono && !tel && !porCorreo) return 'no_requerido';
+    if (!tel && !porCorreo) {
       await almacen.marcarSinDestinatario(tenantId, vivos.map((h) => h.id));
       logger.warn('peajes.atipicos_aviso_sin_destinatario', { tenant: tenantId, desglose: desgloseId, casos: vivos.length });
       return 'sin_destinatario';
@@ -284,12 +326,18 @@ export async function avisarAtipicosDesglose(
     if (reservados.size === 0) return 'ocupado';
     const mios = vivos.filter((h) => reservados.has(h.id));
 
-    const texto = textoAvisoAtipicos(mios)!;
+    const texto = textoAvisoAtipicos(mios, desgloseId)!;
     const unidades = new Set(mios.map((h) => h.unidad)).size;
-    const r = await deps.avisar(tel, texto, {
-      parametros: parametrosAvisoOficina('Peajes: cruces inusuales', `${plural(mios.length, 'caso inusual', 'casos inusuales')} en ${plural(unidades, 'unidad', 'unidades')}`, liga()),
-      contexto: { tenantId, agente: 'peajes', desglose: desgloseId },
-    });
+    const resumen = `${plural(mios.length, 'caso inusual', 'casos inusuales')} en ${plural(unidades, 'unidad', 'unidades')}`;
+    // Cada canal por su cuenta: basta con que UNO lo acepte. El correo nunca lanza hacia afuera ni tumba lo que ya salió por WhatsApp.
+    let correoSalio = false;
+    if (porCorreo) {
+      try {
+        correoSalio = await deps.correo!.enviar({ tenantId, tipo: 'atipicos', texto, resumen, liga: liga(desgloseId), clave: claveDe(desgloseId, mios.map((h) => h.id)) });
+      } catch (e) {
+        logger.error('peajes.atipicos_aviso_correo', { tenant: tenantId, desglose: desgloseId, err: e instanceof Error ? e.message : String(e) });
+      }
+    }
     // H759-8: el aviso YA salió (o está en el outbox). Si `confirmar` lanza (p. ej. el timeout de `acotada`), NO se cae al catch exterior (que dejaría
     // la reserva sin confirmar y repetiría el aviso a los 10 min): se anota y se responde `enviado`.
     const confirmarSeguro = async (): Promise<void> => {
@@ -297,6 +345,15 @@ export async function avisarAtipicosDesglose(
         logger.error('peajes.atipicos_aviso_confirmar_fallo', { tenant: tenantId, desglose: desgloseId, err: e instanceof Error ? e.message : String(e) });
       }
     };
+    if (!tel) {
+      if (correoSalio) { await confirmarSeguro(); return 'enviado'; }
+      await almacen.liberar(tenantId, mios.map((h) => h.id), 'correo rechazado');
+      return 'rechazado';
+    }
+    const r = await deps.avisar(tel, texto, {
+      parametros: parametrosAvisoOficina('Peajes: cruces inusuales', resumen, liga(desgloseId)),
+      contexto: { tenantId, agente: 'peajes', desglose: desgloseId },
+    });
     // A37-S51-04: en cola del outbox = enviado (la reserva NO se libera: saldrá solo y otro barrido lo duplicaría).
     if (quedoEnCola(r)) {
       logger.warn('peajes.atipicos_aviso_en_cola', { tenant: tenantId, desglose: desgloseId, motivo: r.ok ? null : r.motivo, codigo: r.ok ? null : r.codigo });
@@ -305,6 +362,7 @@ export async function avisarAtipicosDesglose(
     }
     if (!r.ok) {
       logger.error('peajes.atipicos_aviso_fallo', { tenant: tenantId, desglose: desgloseId, motivo: r.motivo, codigo: r.codigo });
+      if (correoSalio) { await confirmarSeguro(); return 'enviado'; }
       await almacen.liberar(tenantId, mios.map((h) => h.id), String(r.motivo ?? 'envío rechazado'));
       return 'rechazado';
     }

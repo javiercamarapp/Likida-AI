@@ -35,8 +35,8 @@ const preguntar = () => ejecutarAnalista({ tenantId: 't-1', nombreFlota: 'Flota'
 describe('analista bajo el perfil cinco_agentes', () => {
   it('ofrece solo las herramientas de los cinco agentes, nunca lo fiscal, el gasto ni la cobranza', async () => {
     await preguntar();
-    for (const h of ['kpis_flota', 'consultar_carta_porte', 'estado_vigia', 'tablero_viajes', 'entregar_respuesta']) expect(ofrecidas, h).toContain(h);
-    for (const h of ['motor_fiscal', 'acreditables_periodo', 'serie_gasto', 'estado_cobranza', 'estado_autofactura', 'estado_buzon', 'top_rutas', 'escalar_a_persona']) expect(ofrecidas, h).not.toContain(h);
+    for (const h of ['consultar_bitacoras', 'consultar_peajes', 'consultar_carta_porte', 'estado_vigia', 'tablero_viajes', 'entregar_respuesta']) expect(ofrecidas, h).toContain(h);
+    for (const h of ['kpis_flota', 'liquidaciones_flota', 'motor_fiscal', 'acreditables_periodo', 'serie_gasto', 'estado_cobranza', 'estado_autofactura', 'estado_buzon', 'top_rutas', 'escalar_a_persona']) expect(ofrecidas, h).not.toContain(h);
   });
 
   it('una herramienta inventada fuera del perfil se niega dentro del ejecutor, sin devolver datos', async () => {

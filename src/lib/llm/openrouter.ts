@@ -125,6 +125,7 @@ const FALLBACK: Record<string, string> = {
   // GPT-6 Luna: respaldo cruzado del rol `conductor_hito` (ver FALLBACK_POR_ROL);
   // su propio respaldo regresa a Google.
   'openai/gpt-6-luna': 'google/gemini-3.5-flash-lite',
+  'anthropic/claude-haiku-5.5': 'google/gemini-3.5-flash-lite',
 };
 
 /**
@@ -231,7 +232,8 @@ export function isTransientError(err: unknown): boolean {
 
 // Precios [in, out] por 1M tokens — safety net; ver models.ts para el stack.
 const PRICES: Record<string, [number, number]> = {
-  'google/gemini-3.6-flash': [1.5, 7.5],
+  // Re-verificados contra el catálogo público de OpenRouter el 23-dic-2026: 3.6 Flash, terra, 5.6 Luna y gpt-oss-120b.
+  'google/gemini-3.6-flash': [0.75, 3.75],
   // Verificado contra el catálogo público de OpenRouter el 12-ago-2026.
   'openai/gpt-5-nano': [0.05, 0.4],
   'google/gemini-3.5-flash-lite': [0.3, 2.5],
@@ -254,18 +256,19 @@ const PRICES: Record<string, [number, number]> = {
   'anthropic/claude-sonnet-5': [2, 10],
   'anthropic/claude-opus-5': [5, 25],
   'anthropic/claude-haiku-4.5': [1, 5],
-  'openai/gpt-5.6-terra': [1, 6],
-  // Luna re-verificada el 16-ago-2026: bajó a $0.10/$0.60 (la entrada
-  // anterior [1,6] era de su lanzamiento) — es el rol `analisis`.
-  'openai/gpt-5.6-luna': [0.10, 0.60],
+  'openai/gpt-5.6-terra': [2, 12],
+  // Es el rol `analisis`.
+  'openai/gpt-5.6-luna': [0.20, 1.20],
   // El stack barato del back office (open-weight de OpenAI) — verificado
   // contra el catálogo público de OpenRouter el 16-ago-2026.
-  'openai/gpt-oss-120b': [0.03, 0.17],
+  'openai/gpt-oss-120b': [0.09, 0.36],
   'openai/gpt-oss-20b': [0.03, 0.13],
   // GPT-6 Luna (22-sep-2026), estándar: $0.10/$0.50 por M (catálogo de OpenRouter
   // y developers.openai.com/api/docs/pricing, 1-oct-2026). Mide el respaldo del
   // rol `conductor_hito`.
   'openai/gpt-6-luna': [0.10, 0.50],
+  // Candidato económico de «Pregúntale» (pruebas-manuales/modelos-preguntale.prueba.ts): se enciende con LIKIDA_MODEL_CHAT, ya medido.
+  'anthropic/claude-haiku-5.5': [0.10, 0.50],
 };
 
 /**

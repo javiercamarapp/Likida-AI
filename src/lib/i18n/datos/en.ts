@@ -497,6 +497,7 @@ export const datosEn: Record<keyof typeof import('./es').datosEs, string> = {
   'comercial.el_asunto_es_obligatorio_max': 'The subject is required (max. 200 characters).',
   'comercial.esa_categoria_no_existe': 'That category does not exist.',
   'comercial.esa_prioridad_no_existe': 'That priority does not exist.',
+  'desglose_recib.cancelada': 'This log was cancelled: a cancelled one cannot be corrected or reactivated.',
   'desglose_recib.esta_bitacora_ya_tiene_correcciones': 'This log already has {MAX_CORRECCIONES} corrections: check the integration, something is resending it differently each time.',
   'enviador.el_envio_autonomo_de_campana': 'Autonomous campaign sending starts OFF by explicit decision - switch it on with LIKIDA_ENVIADOR_ENCENDIDO=true when you decide it can begin.',
   'enviador.el_enviador_esta_apagado_se': 'The sender is off - it is switched on from /admin/agentes or ⌘K.',

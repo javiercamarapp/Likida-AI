@@ -44,6 +44,8 @@ export const PLAZOS_AGENTES = {
   vigiaDatosPersonalesDias: 90,
   waVentanaDias: 7,
   waEnvioRegistroDias: 90,
+  /** 1042: con qué respaldar un envío que Meta reporta fallido después. Los acuses llegan en horas; lleva teléfono. Piso: 2. */
+  waEnvioRespaldoDias: 3,
   liquidacionExternaMeses: 60,
   peajeFallidosDias: 30,
   liquidacionEntregaCorreoMeses: 13,
@@ -73,6 +75,18 @@ const LLAMADAS = (ahora: string): Llamada[] => [
     nombre: 'wa_envio_registro', rpc: 'purgar_wa_envio_registro',
     args: { p_dias: PLAZOS_AGENTES.waEnvioRegistroDias, p_limite: PLAZOS_AGENTES.limite },
     leer: (d) => ({ filas: numero(d), parcial: numero(d) !== null && (numero(d) as number) >= PLAZOS_AGENTES.limite }),
+  },
+  {
+    nombre: 'wa_ventana_linea', rpc: 'purgar_wa_ventana_linea',
+    args: { p_dias: PLAZOS_AGENTES.waVentanaDias, p_limite: PLAZOS_AGENTES.limite },
+    leer: (d) => ({ filas: numero(d), parcial: numero(d) !== null && (numero(d) as number) >= PLAZOS_AGENTES.limite }),
+    toleraAusencia: true,
+  },
+  {
+    nombre: 'wa_envio_respaldo', rpc: 'purgar_wa_envio_respaldo',
+    args: { p_dias: PLAZOS_AGENTES.waEnvioRespaldoDias, p_limite: PLAZOS_AGENTES.limite },
+    leer: (d) => ({ filas: numero(d), parcial: numero(d) !== null && (numero(d) as number) >= PLAZOS_AGENTES.limite }),
+    toleraAusencia: true,
   },
   {
     nombre: 'liquidacion_externa', rpc: 'purgar_liquidacion_externa',

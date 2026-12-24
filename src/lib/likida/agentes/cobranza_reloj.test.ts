@@ -75,7 +75,7 @@ vi.mock('@/lib/meta/client', async (original) => ({
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 // El selector (enviarConFallback) lee la caché de la ventana y registra su
 // decisión por la base: aquí no interesa, y sus inserts contaminarían los
-// conteos de `claims`. Sin registro de ventana → «desconocida»: texto primero y
+// conteos de `claims`. Por omisión la ventana está «abierta»: texto primero y
 // plantilla si Meta lo rechaza por ventana (el comportamiento que estas pruebas fijan).
 vi.mock('@/lib/likida/wa_ventana', () => ({
   ventanaDeContacto: async () => ({ estado: estadoVentana, ultimoEntranteEn: null, expiraEn: null }),
@@ -93,7 +93,7 @@ beforeEach(() => {
   sendText.mockReset();
   sendText.mockResolvedValue('wamid.OK');
   sendTemplate.mockReset();
-  rechazoTexto = { codigo: 131047, status: 400 }; estadoVentana = 'desconocida';
+  rechazoTexto = { codigo: 131047, status: 400 }; estadoVentana = 'abierta';
   sendTemplate.mockResolvedValue({ ok: true, id: 'wamid.PLANTILLA' });
 });
 

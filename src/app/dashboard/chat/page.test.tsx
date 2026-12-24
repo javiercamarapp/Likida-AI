@@ -114,7 +114,7 @@ it('flota con perfil cinco_agentes: lo fiscal NI SE LEE ni se ofrece como tema; 
   const temas = chat.props.temas as Array<{ categoria: string }>;
   expect(temas.map((x) => x.categoria)).not.toContain('Fiscal y acreditables');
   expect(temas.map((x) => (x as { clave?: string }).clave)).not.toContain('fiscal'); // se filtra por clave, no por el texto
-  expect(temas.map((x) => x.categoria)).toContain('Cuadre y liquidaciones');
+  expect(temas.map((x) => x.categoria)).toEqual(['Bitácoras', 'Peajes', 'Agentes']);
 });
 
 it('sin perfil el chat conserva todos sus temas (no pasa `temas`)', async () => {

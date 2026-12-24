@@ -71,6 +71,7 @@ describe('POST /api/correo/entrante con un buzón de Carta Porte', () => {
     expect(token).toBe(TOKEN);
     expect(correo).toMatchObject({ emailId: 'e1', from: 'Ana <ana@cliente.example>', subject: 'Embarque', text: 'cuerpo', attachments: [{ id: 'a1', filename: 'plan.xlsx' }] });
     expect(typeof deps.descargar).toBe('function');
+    expect(typeof deps.leerCuerpo).toBe('function'); // el webhook trae solo metadatos: el agente pide el cuerpo
     expect(deps.restanteMs()).toBeGreaterThan(30_000);
     expect(rpcs).toEqual([]); // jamás tocó el claim del buzón de facturas
   });

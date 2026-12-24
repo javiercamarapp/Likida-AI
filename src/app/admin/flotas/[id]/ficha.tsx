@@ -4,7 +4,7 @@ import type { FichaCliente } from '@/lib/admin/ficha-cliente';
 import type { InterruptorPipelineTenant } from '@/lib/admin/negocio';
 import type { CasillaArranque } from '@/lib/admin/arranque';
 import type { Persona } from '@/lib/admin/personas';
-import { nombreDeRol } from '@/lib/auth/roles';
+import { NOMBRE_AGENTE, nombreDeRol, type AgenteCliente } from '@/lib/auth/roles';
 import {
   BotonEnlace, FilaLista, Insignia, Lista, Rejilla, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia,
 } from '@/app/ui-proto/piezas';
@@ -13,6 +13,7 @@ import { CampoTexto, FormaConAviso } from '../../bo/formas-compat';
 import { SeccionInterruptores } from '../../observabilidad/interruptores-ui';
 import { BotonCapa } from '../../bo/capas-bo';
 import { SeccionesFicha } from './secciones';
+import { AgentesProximamente } from './agentes-proximamente';
 
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { trAdminFlotasEs } from '@/lib/i18n/tr_admin';
@@ -37,7 +38,7 @@ export interface DatosArranque {
 
 export function Ficha360({
   f, seccionInicial = 'resumen', personas, accesoLegible, arranque, interruptoresPipeline, accionInterruptorPipeline,
-  agenteChofer, accionAgenteChofer, gestionPlan, t = trAdminFlotasEs,
+  agenteChofer, accionAgenteChofer, agentesProximamente, accionAgenteProximamente, gestionPlan, t = trAdminFlotasEs,
 }: {
   f: FichaCliente;
   seccionInicial?: string;
@@ -54,7 +55,10 @@ export function Ficha360({
   accionInterruptorPipeline?: AccionDeForma;
   /** A5-01: la compuerta `agente_chofer_habilitado` (0859) de esta flota. */
   agenteChofer?: { habilitado: boolean; razon: 'habilitado' | 'apagado' | 'compuerta_ilegible' };
-  accionAgenteChofer?: AccionDeForma; t?: TrDe<'admin_flotas'>;
+  accionAgenteChofer?: AccionDeForma;
+  /** Los agentes que esta flota ve como «Próximamente» (1038). `undefined` = no se monta (previews); `null` = la lectura falló. */
+  agentesProximamente?: readonly AgenteCliente[] | null;
+  accionAgenteProximamente?: AccionDeForma; t?: TrDe<'admin_flotas'>;
 }) {
 
   const error = (texto: string) => <Vacio titulo={texto} icono="alert" />;
@@ -175,7 +179,7 @@ export function Ficha360({
     </Tarjeta>
   );
 
-  const hayControles = (interruptoresPipeline !== undefined && accionInterruptorPipeline) || (agenteChofer !== undefined && accionAgenteChofer) || arranque?.declaracion !== undefined;
+  const hayControles = (interruptoresPipeline !== undefined && accionInterruptorPipeline) || (agenteChofer !== undefined && accionAgenteChofer) || (agentesProximamente !== undefined && accionAgenteProximamente) || arranque?.declaracion !== undefined;
   const apagados = interruptoresPipeline?.filter((i) => i.apagado).length ?? 0;
   const controles = !hayControles ? null : (
     <Tarjeta etiqueta={t('flotas_ficha.controles')}>
@@ -183,6 +187,15 @@ export function Ficha360({
         {arranque?.declaracion !== undefined ? (
           <FilaLista icono="doc" titulo={t('flotas_ficha.declaracion_del_15_rfa')}
             fin={<BotonCapa texto={t('px.editar')} titulo={t('flotas_ficha.declaracion_del_15_rfa')} tam="sm">{arranque.declaracion}</BotonCapa>} />
+        ) : null}
+        {agentesProximamente !== undefined && accionAgenteProximamente ? (
+          <FilaLista icono="agent" titulo={t('prox.titulo')}
+            sub={agentesProximamente === null ? t('px.no_se_pudo_leer') : agentesProximamente.length === 0 ? t('prox.ninguno') : agentesProximamente.map((a) => NOMBRE_AGENTE[a]).join(', ')}
+            fin={agentesProximamente ? (
+              <BotonCapa texto={t('px.cambiar')} titulo={t('prox.titulo')} tam="sm">
+                <AgentesProximamente tenantId={f.tenant.id} marcados={agentesProximamente} accion={accionAgenteProximamente} />
+              </BotonCapa>
+            ) : null} />
         ) : null}
         {interruptoresPipeline !== undefined && accionInterruptorPipeline ? (
           <FilaLista icono="sliders" titulo={t('flotas_ficha.pipeline_del_chofer_palancas')}

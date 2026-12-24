@@ -26,8 +26,8 @@ export const dynamic = 'force-dynamic';
 
 const RUTA = '/dashboard/agentes/vigia/bandeja';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Quien decide por los clientes: el dueño y el encargado (igual que el panel del Vigía). El resto solo mira. */
-const DECIDE = ['flota_admin', 'encargado'];
+/** Quien decide por los clientes: el dueño, el encargado y la persona de Servicio al cliente (es su trabajo). El resto solo mira. */
+const DECIDE = ['flota_admin', 'encargado', 'servicio_cliente'];
 
 type Busqueda = { vista?: string; tenant?: string; rol?: string; chat?: string; estado?: string; prioridad?: string; cliente?: string; origen?: string };
 

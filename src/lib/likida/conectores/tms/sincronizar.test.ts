@@ -470,6 +470,15 @@ describe('entregasReales.viajes', () => {
     expect(e.detalle).toMatch(/1 con unidad que no existe/);
   });
 
+  it('B1: un viaje que ya existía y cuya llegada no se pudo guardar queda pendiente, con su causa', async () => {
+    importarViajes.mockResolvedValue(importacion({ saltados: ['IC-1', 'IC-2'], llegadaSinGuardar: ['IC-2'] }));
+    const e = await entregasReales.viajes(TENANT, [viaje('IC-1'), viaje('IC-2')]);
+    expect(e.hechas).toEqual(['IC-1']);
+    expect(e.pendientes).toBe(1);
+    expect(e.pendientesDesde).toBe('2026-10-14T14:05:09.000Z');
+    expect(e.detalle).toMatch(/1 que ya existían y cuya llegada no se pudo guardar/);
+  });
+
   it('un error de la puerta se propaga: nada se marca como hecho', async () => {
     importarViajes.mockResolvedValue(importacion({ error: 'base caída' }));
     await expect(entregasReales.viajes(TENANT, [viaje('IC-1')])).rejects.toThrow(/base caída/);

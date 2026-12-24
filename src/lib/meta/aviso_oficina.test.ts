@@ -37,7 +37,7 @@ const rechazo = (code: number) => ({ status: 400, body: { error: { code, message
 const { avisarOficina, parametrosAvisoOficina, esFueraDeVentana } = await import('./aviso_oficina');
 
 beforeEach(() => {
-  salientes.length = 0; respuestas = []; estadoVentana = 'desconocida';
+  salientes.length = 0; respuestas = []; estadoVentana = 'abierta';
   encolar.mockClear(); logger.error.mockReset(); logger.info.mockReset();
   vi.stubGlobal('fetch', fetchSpy);
   process.env.WHATSAPP_ACCESS_TOKEN = 'tok'; process.env.WHATSAPP_PHONE_NUMBER_ID = '1';
@@ -64,11 +64,19 @@ describe('avisarOficina — texto, y plantilla cuando la ventana de 24 h está c
     expect(encolar).not.toHaveBeenCalled();
   });
 
-  it.each([131026, 131042])('%s también cuenta como fuera de ventana', async (code) => {
-    respuestas = [rechazo(code)];
+  it('131026 también cuenta como fuera de ventana', async () => {
+    respuestas = [rechazo(131026)];
     const r = await avisarOficina('5219991110001', 'x', { parametros: params });
     expect(r.ok).toBe(true);
     expect(salientes.map((s) => s.type)).toEqual(['text', 'template']);
+  });
+
+  it('131042 es un problema de pago: sin plantilla, y el motivo lo dice', async () => {
+    respuestas = [rechazo(131042)];
+    const r = await avisarOficina('5219991110001', 'x', { parametros: params });
+    expect(r).toMatchObject({ ok: false, fueraDeVentana: false, codigo: 131042 });
+    expect(r.ok === false && r.motivo).toMatch(/pago/i);
+    expect(salientes.map((s) => s.type)).toEqual(['text']);
   });
 
   it('si la plantilla tampoco sale (132001, no aprobada), ok:false CON motivo y fueraDeVentana: nadie afirma «ya se la pasé»', async () => {
@@ -110,7 +118,7 @@ describe('parametrosAvisoOficina', () => {
     expect(resumen.endsWith('…')).toBe(true);
     expect(liga).toBe('https://app');
   });
-  it('esFueraDeVentana reconoce el trío y nada más', () => {
+  it('esFueraDeVentana reconoce los dos códigos y nada más', () => {
     expect(esFueraDeVentana(131047)).toBe(true);
     expect(esFueraDeVentana(130429)).toBe(false);
     expect(esFueraDeVentana(undefined)).toBe(false);
@@ -124,6 +132,11 @@ describe('con el registro de ventana (0368)', () => {
     expect(r).toMatchObject({ ok: true, via: 'plantilla' });
     expect(salientes.map((x) => x.type)).toEqual(['template']);
     expect(salientes[0].template?.name).toBe('aviso_operacion_v1');
+  });
+  it('ventana DESCONOCIDA: también plantilla directa', async () => {
+    estadoVentana = 'desconocida';
+    expect(await avisarOficina('5219990000001', 'texto largo', { parametros: params })).toMatchObject({ ok: true, via: 'plantilla' });
+    expect(salientes.map((x) => x.type)).toEqual(['template']);
   });
   it('ventana ABIERTA: un solo POST de texto', async () => {
     estadoVentana = 'abierta';

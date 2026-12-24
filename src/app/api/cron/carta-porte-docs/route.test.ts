@@ -98,6 +98,7 @@ describe('la corrida', () => {
     ['una excepción por documento', { errores: 1 }],
     ['el reloj cortó la pasada', { cortadosPorReloj: 2 }],
     ['el presupuesto de IA se agotó', { paradaPorPresupuesto: true }],
+    ['la IA sin saldo o con la llave rechazada', { paradaPorCredencial: true }],
     ['un aviso a la oficina rechazado', { avisosFallidos: 1 }],
     ['la base sin la 0641 (avisos apagados)', { avisosSinMigracion: true }],
   ])('%s deja el latido PARCIAL', async (_n, cambio) => {

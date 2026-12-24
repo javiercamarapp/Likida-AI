@@ -5,13 +5,14 @@ import { puedeVerRuta, puedeVerArea, puedeOperarAgente } from '@/lib/auth/visibi
 import { getLineasPorConciliar } from '@/lib/likida/analytics';
 import { parseCfdiXml, esConsolidado } from '@/lib/likida/intake/cfdi_xml';
 import { guardarYConciliarConsolidado, barrerPorConciliar, type ResumenBarrido } from '@/lib/likida/intake/consolidado';
-import { conciliarDesglose, listarDesgloses } from '@/lib/likida/intake/desglose_peaje';
+import { listarArchivosDesglose, resumenConciliacion } from '@/lib/likida/intake/desglose_peaje';
 import {
   anularDesgloseDb, listarTarifas, declararPeriodoDesglose, listarTags, listarCasetas, lineasDeDesglose, listarReglasCasetas,
-  cobrosDeArchivo, montosPorDia, limpiarBusquedaCobros, FILTROS_COBROS, type FiltroCobros,
+  cobrosDeArchivo, montosPorDia, contrasteConBitacoras, limpiarBusquedaCobros, FILTROS_COBROS, type FiltroCobros,
 } from '@/lib/likida/peajes/datos';
 import { evaluarContraTarifa } from '@/lib/likida/peajes/reglas_tarifa';
 import { filasDeCandidatos } from '@/lib/likida/peajes/candidatos_tabla';
+import { conciliarCompleto } from '@/lib/likida/peajes/conciliar_completo';
 import { subirDesglosePorCola } from '@/lib/likida/peajes/ingesta';
 import { revisionDeDesglose, listarReclamos, listarDecisionesCandidatos } from '@/lib/likida/peajes/revision_cobros';
 import { validarPeriodoDeclarado } from '@/lib/likida/peajes/periodo';
@@ -62,6 +63,9 @@ const MAX_XML_BYTES = 4 * 1024 * 1024;
 
 const MAX_DESGLOSE_BYTES = MAX_ARCHIVO_SUBIDA_BYTES;
 
+/** «Datos que faltan» lee las líneas de cada archivo: se mide sobre los más recientes (la pantalla dice cuántos). */
+const ARCHIVOS_DATOS_FALTANTES = 8;
+
 function safe<T>(fn: () => Promise<T>): Promise<T | null> {
   return leerONull('dashboard.peajes.seccion_sin_leer', fn);
 }
@@ -104,19 +108,21 @@ export default async function PaginaAgentePeajes({
   // T-A2-31: qué del stand-by se lee y se pinta. Con perfil `cinco_agentes` (o sin poder leerlo: falla cerrado) nada de eso.
   const superficie = await superficiePeajesDeTenant(tenantId);
 
-  const [cola, desglosesProveedor, seguimiento] = await Promise.all([
+  const [cola, archivosProveedor, seguimiento] = await Promise.all([
     superficie.cfdiYTickets ? safe(() => getLineasPorConciliar(tenantId)) : Promise.resolve(null),
     // Los desgloses del proveedor (F5): null = no se pudo leer, y se dice.
-    safe(() => listarDesgloses(tenantId)),
+    safe(() => listarArchivosDesglose(tenantId)),
     safe(() => listarReclamos(tenantId, hoyMx())),
   ]);
 
   // El desglose abierto en detalle: el de `?desglose=` SOLO si aparece en la
   // lista del tenant (la lista ya viene acotada a la flota — un uuid ajeno en
-  // la URL cae al más reciente, no a datos de otro), o el más reciente.
-  const desgloseSel = desglosesProveedor?.find((d) => d.desgloseId === spCompleto.desglose)
-    ?? desglosesProveedor?.[0]
+  // la URL cae al más reciente, no a datos de otro), o el del periodo más reciente.
+  const archivoSel = archivosProveedor?.find((d) => d.desgloseId === spCompleto.desglose)
+    ?? archivosProveedor?.[0]
     ?? null;
+  // Los conteos solo del archivo abierto. `null` con archivo elegido = no se pudo leer, y se dice (nunca «sin archivos»).
+  const desgloseSel = archivoSel ? await safe(() => resumenConciliacion(tenantId, archivoSel.desgloseId)) : null;
   // Cada lectura con `safe()`: un fallo degrada SOLO lo que depende de ella y nunca bloquea subir, anular o conciliar.
   const [reporteCobros, decisionesSel] = desgloseSel
     ? await Promise.all([
@@ -243,7 +249,9 @@ export default async function PaginaAgentePeajes({
   /**
    * «Conciliar» a demanda: re-corre el cruce COMPLETO de un desglose contra
    * los gastos de caseta que hay HOY (los tickets rezagados llegan durante la
-   * semana). Idempotente: es anotación recalculable, no sello fiscal. La
+   * semana) y, si la flota los tiene encendidos, busca los cruces inusuales y
+   * recalcula el vínculo con viajes de ESE archivo. No manda avisos.
+   * Idempotente: es anotación recalculable, no sello fiscal. La
    * corrida queda en la bitácora del agente (la registra `conciliarDesglose`).
    */
   async function conciliarDesgloseAhora(_prev: EstadoConciliar, fd: FormData): Promise<EstadoConciliar> {
@@ -262,8 +270,8 @@ export default async function PaginaAgentePeajes({
     try {
       // `conciliarDesglose` acota al tenant de la SESIÓN: un id ajeno en el
       // form no alcanza datos de otra flota — truena como "no existe".
-      const r = await conciliarDesglose(tenantId, desgloseId, 'manual');
-      return { resumen: { total: r.total, cuadra: r.cuadra, noCuadra: r.noCuadra, sinContraparte: r.sinContraparte, noEscritas: r.noEscritas, gpsConfirma: r.gpsConfirma, gpsNoCoincide: r.gpsNoCoincide, gpsSinDatos: r.gpsSinDatos } };
+      const { cruce: r, atipicos, vinculos } = await conciliarCompleto(tenantId, desgloseId);
+      return { resumen: { atipicos, vinculos, total: r.total, cuadra: r.cuadra, noCuadra: r.noCuadra, sinContraparte: r.sinContraparte, noEscritas: r.noEscritas, gpsConfirma: r.gpsConfirma, gpsNoCoincide: r.gpsNoCoincide, gpsSinDatos: r.gpsSinDatos } };
     } catch (e) {
       logger.error('peajes.conciliar_desglose_fallo', { tenantId, err: e instanceof Error ? e.message : String(e) });
       return { error: tx('rest.no_se_pudo_correr_el_cruce') };
@@ -371,26 +379,26 @@ export default async function PaginaAgentePeajes({
       ) : seccion === 'casetas' ? (
         // «Datos que faltan»: un fallo se pinta como «no se pudo calcular» (null), nunca como «nada falta».
         <DatosFaltantes tr={tr} datos={await safe(() => leerDatosFaltantes(
-          tenantId, desglosesProveedor?.map((d) => d.desgloseId) ?? null,
+          tenantId, archivosProveedor?.slice(0, ARCHIVOS_DATOS_FALTANTES).map((d) => d.desgloseId) ?? null,
           { listarTags, listarCasetas: (t) => listarCasetas(t, false), listarTarifas, lineasDeDesglose },
         ))} />
       ) : undefined} />
     );
   } else if (tab === 'reclamaciones') {
     cuerpo = <PestanaReclamos cual="reclamaciones" sp={{ ...spCompleto, desglose: desgloseSel?.desgloseId }} previo={{ revision: reporteCobros, decisiones: decisionesSel, seguimiento }} />;
-  } else if (desglosesProveedor === null) {
+  } else if (archivosProveedor === null || (archivoSel && !desgloseSel)) {
     cuerpo = <EstadoError reintentar>{tr.t('peajes.vista.no_se_pudo_leer_la_3')}</EstadoError>;
   } else if (desgloseSel === null) {
     cuerpo = <TarjetaProto><Vacio titulo={tr.t('pjp.sin_archivos')} sub={tr.t('pjp.sin_archivos_sub')} icono="toll" /></TarjetaProto>;
   } else if (tab === 'excepciones') {
     cuerpo = (
       <PestanaReclamos cual="excepciones" sp={{ ...spCompleto, desglose: desgloseSel.desgloseId }} previo={{ revision: reporteCobros, decisiones: decisionesSel, seguimiento }}
-        archivos={opcionesDeArchivo(desglosesProveedor, tr)} />
+        archivos={opcionesDeArchivo(archivosProveedor, tr)} />
     );
   } else {
     const filtro: FiltroCobros = FILTROS_COBROS.find((f) => f === spCompleto.f) ?? 'sin_conciliar';
     const busqueda = limpiarBusquedaCobros(spCompleto.q ?? '');
-    const [pagina, porDia, tarifas, casetas] = await Promise.all([
+    const [pagina, porDia, tarifas, casetas, contraste] = await Promise.all([
       // Sin saber qué se reclamó, el filtro «En reclamación» no puede decir «no hay»: se dice que no se pudo leer.
       filtro === 'reclamacion' && reclamados === null ? Promise.resolve(null)
         : safe(() => cobrosDeArchivo(tenantId, desgloseSel.desgloseId, { filtro, busqueda, pagina: Number(spCompleto.p) || 1, reclamados: reclamados ?? [] })),
@@ -398,6 +406,7 @@ export default async function PaginaAgentePeajes({
         : safe(() => montosPorDia(tenantId, desgloseSel.desgloseId, { filtro, busqueda, reclamados: reclamados ?? [] })),
       safe(() => listarTarifas(tenantId)),
       safe(() => listarReglasCasetas(tenantId)),
+      safe(() => contrasteConBitacoras(tenantId, desgloseSel.desgloseId)),
     ]);
     // Lo esperado sale del tarifario de la flota (con la misma regla de clase de la reclamación). Sin tarifa vigente: «sin dato».
     const evaluadas = pagina && tarifas ? evaluarContraTarifa(
@@ -407,10 +416,11 @@ export default async function PaginaAgentePeajes({
     const porIndice = new Map(evaluadas.flatMap((e) => (e.importeEsperado === null ? [] : [[e.indice, { importe: e.importeEsperado, confirmada: e.tarifaOrigen === 'confirmada', clase: e.claseEsperada }] as const])));
     const puedeDecidir = puedeOperarAgente(rol, 'peajes') && puedeVerRuta(rol, '/dashboard/agentes/peajes/reclamacion');
     cuerpo = (
-      <PestanaConciliacion tr={tr} sufijo={sufijo} archivos={desglosesProveedor} sel={desgloseSel} filtro={filtro} busqueda={busqueda}
-        pagina={pagina && { ...pagina, filas: filasDeCobros(pagina.filas, { tarifas: porIndice, candidatos: candidatos ?? [], reclamados: new Set(reclamados ?? []), idioma: tr.idioma, t: tr.t }) }}
+      <PestanaConciliacion tr={tr} sufijo={sufijo} archivos={archivosProveedor} sel={desgloseSel} filtro={filtro} busqueda={busqueda}
+        pagina={pagina && { ...pagina, filas: filasDeCobros(pagina.filas, { tarifas: porIndice, candidatos: candidatos ?? [], reclamados: new Set(reclamados ?? []), idioma: tr.idioma, t: tr.t, bitacora: contraste?.estado === 'ok' ? contraste.clasificar : undefined }) }}
         reclamados={reclamados ? reclamados.length : null} porDia={porDia} porTipo={candidatos && tiposDeDiferencia(candidatos, desgloseSel, tr.t)}
         topCasetas={candidatos && casetasConMasDiferencias(candidatos)}
+        contraste={contraste === null ? null : contraste.estado === 'ok' ? contraste.resumen : undefined}
         periodoOficial={reporteCobros ? { desde: reporteCobros.periodoOficialDesde, hasta: reporteCobros.periodoOficialHasta } : null}
         superficie={superficie} puedeAnular={puedeVerArea(rol, 'administracion')}
         conciliar={conciliarDesgloseAhora} anular={anularDesgloseAhora} declararPeriodo={declararPeriodoAhora}
@@ -423,8 +433,8 @@ export default async function PaginaAgentePeajes({
   const periodo = oficial ?? medido;
   return (
     <VistaAgentePeajes
-      tr={tr} tab={tab} pestanas={pestanas} sufijo={sufijo} desgloseId={desgloseSel?.desgloseId ?? null}
-      archivos={desglosesProveedor === null ? null : desglosesProveedor.length}
+      tr={tr} tab={tab} pestanas={pestanas} sufijo={sufijo} desgloseId={archivoSel?.desgloseId ?? null}
+      archivos={archivosProveedor === null ? null : archivosProveedor.length}
       cifras={{
         importe: reporteCobros?.revision.montoRevisado ?? null, periodo: periodo ? `${fechaCorta(periodo[0], tr.idioma)} – ${fechaCorta(periodo[1], tr.idioma)}` : null,
         conciliadoPct: desgloseSel?.pctCuadra ?? null, cobros: desgloseSel?.total ?? null, porRevisar: pendientes,

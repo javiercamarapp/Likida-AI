@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { resolverTenantAtadoFirmado, CAMPO_FLOTA_PINTADA, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
+import { puedeAdministrar } from '@/lib/auth/permisos';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { rateLimit } from '@/lib/ratelimit';
 import { logger } from '@/lib/logger';
@@ -36,7 +37,7 @@ export async function fijarRespuestaCcp(_previo: ResultadoAccion, fd: FormData):
   // es compartida entre pestañas). Sin firma válida —o con otra flota— no se escribe nada.
   const s = await resolverTenantAtadoFirmado(RUTA, fd.get(CAMPO_FLOTA_PINTADA));
   if (!s) return { ok: false, error: MENSAJE_FLOTA_CAMBIO };
-  if (!puedeVerRuta(s.rol, RUTA)) return { ok: false, error: sinPermiso(tx) };
+  if (!puedeVerRuta(s.rol, RUTA) || !puedeAdministrar(s.rol)) return { ok: false, error: sinPermiso(tx) };
   try {
     if (!(await rateLimit(`cp-ccp-activo:${s.tenantId}`, 20, 60_000))) return { ok: false, error: tx('rest.demasiados_cambios_en_poco_tiempo_espera') };
     const activo = String(fd.get('activo') ?? '') === 'si';
@@ -61,7 +62,7 @@ export async function confirmarRespuestaCcp(_previo: ResultadoAccion, fd: FormDa
   // es compartida entre pestañas). Sin firma válida —o con otra flota— no se escribe nada.
   const s = await resolverTenantAtadoFirmado(RUTA, fd.get(CAMPO_FLOTA_PINTADA));
   if (!s) return { ok: false, error: MENSAJE_FLOTA_CAMBIO };
-  if (!puedeVerRuta(s.rol, RUTA)) return { ok: false, error: sinPermiso(tx) };
+  if (!puedeVerRuta(s.rol, RUTA) || !puedeAdministrar(s.rol)) return { ok: false, error: sinPermiso(tx) };
   try {
     if (!(await rateLimit(`cp-ccp-confirmar:${s.tenantId}`, 30, 60_000))) return { ok: false, error: tx('rest.demasiadas_confirmaciones_en_poco_tiempo_espera') };
     const id = String(fd.get('ccpId') ?? '');

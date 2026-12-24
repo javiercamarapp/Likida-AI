@@ -357,3 +357,29 @@ export function aplicarTramoMexicano(
   }
   return res;
 }
+
+/** La evidencia con que `aplicarTramoMexicano` marca un extremo que salió de un sitio del cliente. */
+const deTramo = (c: { evidencia?: string | null } | undefined): boolean => (c?.evidencia ?? '').endsWith('(tramo mexicano)');
+
+/**
+ * Lo que la regla del cliente todavía exige de un documento YA leído. Se recalcula en cada revalidación, así que no se pierde al corregir otro
+ * campo. Con el extremo escrito por una persona, o ya tomado del sitio, no pide nada.
+ *   · el sitio no está capturado → bloqueo;
+ *   · el sitio existe pero el documento se leyó antes de capturarlo → por confirmar (se confirma el extremo o se vuelve a asignar el cliente).
+ */
+export function pendientesDeTramo(
+  extraccion: Extraccion, regla: ReglaTramoCliente, sitios: SitioCat[], contexto: ContextoCatalogo,
+): Array<{ campo: string; severidad: 'bloqueo' | 'confirmar'; codigo: string; mensaje: string }> {
+  const op = tipoOperacion(extraccion);
+  if (op !== 'exportacion' && op !== 'importacion') return [];
+  const campo = op === 'exportacion' ? 'destino_nombre' : 'origen_nombre';
+  const actual = extraccion.campos[campo];
+  if ((actual?.origen === 'humano' && (actual.valor ?? '').trim() !== '') || deTramo(actual)) return [];
+  const r = aplicarTramoMexicano(extraccion, regla, { ...catalogoVacio(), sitios }, contexto);
+  const faltan = r.bloqueos.filter((b) => b.codigo !== 'tramo_sin_regla'); // ese ya lo dice `validarExtraccion` con la regla
+  if (faltan.length > 0) return faltan.map((b) => ({ ...b, severidad: 'bloqueo' as const }));
+  return r.aplicados.length === 0 ? [] : [{
+    campo, severidad: 'confirmar', codigo: 'tramo_sin_aplicar',
+    mensaje: `El cliente tiene una regla del tramo mexicano que este documento no trae aplicada: se leyó antes de capturarla. Confirma el ${op === 'exportacion' ? 'destino' : 'origen'} o vuelve a asignar el cliente.`,
+  }];
+}

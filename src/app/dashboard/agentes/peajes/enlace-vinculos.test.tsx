@@ -17,11 +17,11 @@ const base: ResumenDesglose = {
   desgloseId: 'd1', proveedor: 'PASE', archivoNombre: 'corte.csv', periodoDesde: '2026-08-01', periodoHasta: '2026-08-10',
   creadoEn: '2026-08-11T00:00:00Z', total: 10, cuadra: 6, noCuadra: 1, sinContraparte: 3, pctCuadra: 60,
 };
-const pintar = (o: { sufijo?: string; sel?: Partial<ResumenDesglose>; perfil?: boolean; anular?: boolean; pagina?: Parameters<typeof PestanaConciliacion>[0]['pagina']; porDia?: Parameters<typeof PestanaConciliacion>[0]['porDia'] } = {}) => {
+const pintar = (o: { sufijo?: string; sel?: Partial<ResumenDesglose>; perfil?: boolean; anular?: boolean; pagina?: Parameters<typeof PestanaConciliacion>[0]['pagina']; porDia?: Parameters<typeof PestanaConciliacion>[0]['porDia']; contraste?: Parameters<typeof PestanaConciliacion>[0]['contraste'] } = {}) => {
   const sel = { ...base, ...o.sel };
   return renderToStaticMarkup(
     <PestanaConciliacion sufijo={o.sufijo ?? ''} archivos={[sel]} sel={sel} filtro="sin_conciliar" busqueda=""
-      pagina={o.pagina === undefined ? { filas: [], total: 0, pagina: 1, paginas: 1 } : o.pagina} reclamados={null} porDia={o.porDia === undefined ? [] : o.porDia} porTipo={null} topCasetas={null} periodoOficial={null}
+      pagina={o.pagina === undefined ? { filas: [], total: 0, pagina: 1, paginas: 1 } : o.pagina} reclamados={null} porDia={o.porDia === undefined ? [] : o.porDia} porTipo={null} topCasetas={null} contraste={o.contraste} periodoOficial={null}
       superficie={o.perfil ? SUPERFICIE_PEAJES_RESTRINGIDA : SUPERFICIE_PEAJES_COMPLETA} puedeAnular={o.anular ?? false}
       conciliar={accion} anular={accion} declararPeriodo={accion} />,
   );
@@ -52,6 +52,13 @@ describe('descargas del archivo abierto', () => {
 });
 
 describe('honestidad de la pestaña', () => {
+  it('B2: el contraste con bitácoras cuenta, aclara que no es un viaje y no aparece si no aplica', () => {
+    const html = pintar({ contraste: { una: 5, varias: 2, ninguna: 3, sinUnidad: 0 } });
+    for (const x of ['Cubierto por bitácora', 'Varias bitácoras', 'Ninguna bitácora', 'No indica a qué viaje pertenece ni cambia lo conciliado']) expect(html).toContain(x);
+    expect(html).not.toContain('Sin unidad o fecha');
+    expect(pintar()).not.toContain('Contraste con bitácoras');
+    expect(pintar({ contraste: null })).toContain('No se pudo comparar con las bitácoras');
+  });
   it('sin lectura de los cobros o de la revisión lo dice; no pinta una lista vacía ni «sin diferencias»', () => {
     const html = pintar({ pagina: null });
     expect(html).toContain('role="alert"');

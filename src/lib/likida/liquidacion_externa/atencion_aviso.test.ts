@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 import {
-  armarCorreoAtencion, avisarAtencionFlota, marcarExtraordinariasRecientes, procesarAtencion, MAX_LISTADAS_AVISO,
+  armarCorreoAtencion, avisarAtencionFlota, marcarExtraordinariasRecientes, procesarAtencion, recordarRetenidasFlota, MAX_LISTADAS_AVISO,
   type DependenciasAtencion,
 } from './atencion_aviso';
 import type { EventoAtencion, ResumenLiquidacionFila } from './repo_correo';
@@ -151,5 +151,59 @@ describe('la fase del cron', () => {
     d.retenidas = async (t) => { if (t === 'rota') throw new Error('caída'); return retenidas(t); };
     expect(await procesarAtencion(['rota', T], d)).toEqual({ flotas: 2, marcadas: 0, avisos: 1, errores: 1 });
     expect(await procesarAtencion([T, 'otra'], d, Date.now() - 1)).toEqual({ flotas: 0, marcadas: 0, avisos: 0, errores: 0, cortadasPorReloj: 2 });
+  });
+});
+
+describe('el recordatorio semanal de retenidas sin decidir', () => {
+  const DIA = 24 * 3600_000;
+  const hace = (dias: number) => new Date(AHORA.getTime() - dias * DIA).toISOString();
+  function montar(retenidas: ResumenLiquidacionFila[], extra: Partial<DependenciasAtencion> = {}) {
+    const x = doble({ retenidas });
+    let ahora = AHORA;
+    Object.assign(x.d, {
+      ahora: () => ahora, recordatorioActivo: async () => true,
+      eventos: async (_t: string, acciones: readonly string[], desde?: string) => x.eventos.filter((e) => acciones.includes(String(e.detalle.accion)) && (!desde || e.creadoEn >= desde)),
+      registrarEvento: async (_t: string, id: string, tipo: string, detalle: Record<string, unknown>) => { x.eventos.push({ id: x.eventos.length, liquidacionId: id, tipo, detalle, creadoEn: ahora.toISOString() }); },
+    } satisfies Partial<DependenciasAtencion>, extra);
+    return { ...x, avanzar: (dias: number) => { ahora = new Date(ahora.getTime() + dias * DIA); } };
+  }
+
+  it('agrupa en UN correo las de más de 3 días, las más viejas primero y sin importes; las recientes no entran', async () => {
+    const m = montar([fila('nueva', { creadoEn: hace(2) }), fila('1', { creadoEn: hace(4) }), fila('2', { creadoEn: hace(9) })]);
+    expect(await recordarRetenidasFlota(T, m.d)).toEqual({ estado: 'enviado', bitacoras: 2, destinatarios: 2 });
+    expect(m.correos).toHaveLength(1);
+    expect(m.correos[0].texto.indexOf('B-2')).toBeLessThan(m.correos[0].texto.indexOf('B-1'));
+    expect(m.correos[0].texto).not.toMatch(/B-nueva|1[,.]?234|\$|MXN/);
+  });
+  it('una vez por semana: a los 6 días no, a los 8 sí', async () => {
+    const m = montar([fila('1', { creadoEn: hace(4) })]);
+    await recordarRetenidasFlota(T, m.d);
+    m.avanzar(6);
+    expect(await recordarRetenidasFlota(T, m.d)).toEqual({ estado: 'ya_recordado' });
+    m.avanzar(2);
+    expect(await recordarRetenidasFlota(T, m.d)).toMatchObject({ estado: 'enviado' });
+    expect(m.correos).toHaveLength(2);
+  });
+  it('no entran las decididas ni el histórico; una «pendiente con nota» sí', async () => {
+    const m = montar([fila('1', { creadoEn: hace(5) }), fila('2', { creadoEn: hace(5) }), fila('3', { creadoEn: hace(5), retenidaMotivo: 'NO SE ENVÍA (histórico omitido): x' })]);
+    m.eventos.push({ id: 90, liquidacionId: '1', tipo: 'reintento_manual', detalle: { accion: 'atencion_descartar' }, creadoEn: hace(4) });
+    m.eventos.push({ id: 91, liquidacionId: '2', tipo: 'reintento_manual', detalle: { accion: 'atencion_pendiente', nota: 'x' }, creadoEn: hace(4) });
+    expect(await recordarRetenidasFlota(T, m.d)).toMatchObject({ estado: 'enviado', bitacoras: 1 });
+    expect(m.correos[0].texto).toContain('B-2');
+  });
+  it('no sale antes de las 8:00 de México, ni con el envío apagado; si el correo falla no se marca', async () => {
+    const vieja = [fila('1', { creadoEn: hace(5) })];
+    expect(await recordarRetenidasFlota(T, montar(vieja, { ahora: () => new Date('2026-11-30T13:59:00Z') }).d)).toEqual({ estado: 'no_aplica' });
+    expect(await recordarRetenidasFlota(T, montar(vieja, { recordatorioActivo: async () => false }).d)).toEqual({ estado: 'no_aplica' });
+    const m = montar(vieja, { enviar: async () => ({ ok: false, motivo: 'sin_configurar' }) });
+    expect(await recordarRetenidasFlota(T, m.d)).toMatchObject({ estado: 'no_enviado' });
+    expect(m.eventos).toEqual([]);
+  });
+  it('la fase lo corre junto con el aviso de cancelación, y que uno falle no tumba al otro', async () => {
+    const cancelaciones = vi.fn(async () => { throw new Error('x'); });
+    const m = montar([fila('1', { creadoEn: hace(5) })], { cancelaciones });
+    expect(await procesarAtencion([T], m.d)).toMatchObject({ flotas: 1, errores: 0 });
+    expect(cancelaciones).toHaveBeenCalledWith(T);
+    expect(m.eventos.some((e) => e.detalle.accion === 'recordatorio_atencion')).toBe(true);
   });
 });

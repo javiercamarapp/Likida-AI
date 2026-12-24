@@ -11,7 +11,11 @@ import { leerConfigConductor } from '../conductor/repo';
 import { leerCatalogosFiltro, leerDatosTablero } from '../conductor/repo_validacion';
 import { leerGrupos } from '../vigia/historial/repo';
 import { ConveniosNoDisponibles, leerLigado, listarViajesConConvenio } from '../convenios/repo';
-import { contarNoCoincide, contarPorEstado, listarLiquidacionesExternas } from '../liquidacion_externa/repo';
+import { contarNoCoincide, contarPorEstado, filasParaAnalisis, listarLiquidacionesExternas } from '../liquidacion_externa/repo';
+import { conteo, traerTodo, traerTodoEnParalelo } from '../pg';
+import { revisionDeDesglose } from '../peajes/revision_cobros';
+import type { CategoriaCobro } from '../peajes/reglas_cobro';
+import { MAX_ARCHIVOS_PEAJE, elegirArchivos, type ArchivoPeaje } from './consultas_periodo';
 import { reporteReclamacion } from '../peajes/bitacora_conciliada';
 import { JornadaIlegible, leerJornadas } from '../jornada/repo';
 import { hoyMx } from '@/lib/formato';
@@ -208,6 +212,38 @@ export function crearFuentesReales(): Fuentes {
       // Todos los conteos nulos = la tabla no existe (base sin la 0370) o la base no contestó: no se pinta como ceros.
       if (Object.values(porEstado).every((n) => n === null)) return null;
       return { porEstado, noCoincide, fallidas: fallidas ? fallidas.filas : null, conAcuseNoCoincide: conAcuse ? conAcuse.filas : null };
+    },
+
+    async bitacoras(tenantId) {
+      // Sin la tabla, `contarPorEstado` da todo nulo; con ella, la lectura completa lanza si no demuestra que trajo todo.
+      if (Object.values(await contarPorEstado(tenantId)).every((n) => n === null)) return null;
+      return filasParaAnalisis(tenantId);
+    },
+
+    async cobrosPeaje(tenantId, v, conLineas) {
+      const prueba = await acotada(supabaseAdmin().from('desglose_peaje').select('id').eq('tenant_id', tenantId).order('id').limit(1), 'orquestador.peajes_hay');
+      if (esSinTabla(prueba.error)) return null;
+      const todos = await traerTodo<Record<string, string | null>>((d, h) => acotada(supabaseAdmin().from('desglose_peaje')
+        .select('id, archivo_nombre, proveedor, periodo_oficial_desde, periodo_oficial_hasta, periodo_desde, periodo_hasta', conteo(d))
+        .eq('tenant_id', tenantId).is('anulado_en', null).order('id').range(d, h), 'orquestador.peajes_archivos'), 'orquestador.peajes_archivos');
+      const e = elegirArchivos(todos.map((f): ArchivoPeaje => ({
+        id: String(f.id), nombre: f.archivo_nombre, proveedor: f.proveedor, desde: f.periodo_oficial_desde, hasta: f.periodo_oficial_hasta, medidoDesde: f.periodo_desde, medidoHasta: f.periodo_hasta,
+      })), v);
+      if (e.archivos.length > MAX_ARCHIVOS_PEAJE) return 'demasiados';
+      const lineas = !conLineas ? [] : (await Promise.all(e.archivos.map(async (a) => (await traerTodoEnParalelo<Record<string, unknown>>(
+        (d, h) => acotada(supabaseAdmin().from('desglose_peaje_linea').select('fecha, caseta, unidad_archivo, monto', conteo(d))
+          .eq('tenant_id', tenantId).eq('desglose_id', a.id).order('indice').order('id').range(d, h), 'orquestador.peajes_lineas'), 'orquestador.peajes_lineas',
+      )).map((l) => ({
+        archivoId: a.id, fecha: (l.fecha as string | null) ?? null, caseta: (l.caseta as string | null) ?? null, unidad: (l.unidad_archivo as string | null) ?? null, monto: Number(l.monto ?? 0),
+      }))))).flat();
+      return { ...e, lineas };
+    },
+
+    async revisionPeaje(tenantId, archivoId) {
+      const r = await revisionDeDesglose(tenantId, archivoId);
+      if (!r) return null;
+      const { lineasConCandidato, montoConCandidato, porCategoria } = r.revision;
+      return { lineasConCandidato, montoConCandidato, porCategoria: (Object.entries(porCategoria) as Array<[CategoriaCobro, { n: number; monto: number }]>).map(([categoria, x]) => ({ categoria, n: x.n, monto: x.monto })) };
     },
 
     async reclamacionPeajes(tenantId) {

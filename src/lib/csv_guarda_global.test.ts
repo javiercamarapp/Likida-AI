@@ -25,7 +25,6 @@ const RAIZ = new URL('../', import.meta.url).pathname.replace(/\/$/, '');
 /** Serializadores que escapan comillas SIN guarda propia, con la razón por la que no la necesitan. */
 const EXENTOS: Record<string, string> = {
   'lib/likida/liquidacion_externa/importar_archivo.ts': 'Re-serializa la hoja SUBIDA a texto para el lector interno (no es una descarga): nadie la abre en una hoja de cálculo.',
-  'lib/likida/carta_porte_docs/catalogo_distancias.ts': 'Plantilla descargable con una fila de ejemplo CONSTANTE del código; ningún texto del usuario entra.',
   'lib/likida/carta_porte_docs/documentos_sinteticos.fixture.ts': 'Fixture sintético de pruebas.',
 };
 

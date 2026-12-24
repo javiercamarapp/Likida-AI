@@ -23,6 +23,8 @@ vi.mock('@/lib/meta/client', () => ({
   esReintentableMeta: () => false,
   verifySignature: () => true,          // la firma no es lo que se prueba aquí
 }));
+const atender = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => 'por_plantilla'));
+vi.mock('@/lib/likida/envio_tardio', () => ({ atenderEnvioFallido: atender }));
 vi.mock('next/server', async (orig) => {
   const actual = (await orig()) as Record<string, unknown>;
   return { ...actual, after: (fn: () => unknown) => fn() };
@@ -53,7 +55,7 @@ const conStatuses = (statuses: Array<Record<string, unknown>>) => ({
   } }] }],
 });
 
-beforeEach(() => { logger.info.mockReset(); logger.warn.mockReset(); logger.error.mockReset(); rpc.mockReset(); rpc.mockResolvedValue({ data: 1, error: null }); });
+beforeEach(() => { logger.info.mockReset(); logger.warn.mockReset(); logger.error.mockReset(); rpc.mockReset(); rpc.mockResolvedValue({ data: 1, error: null }); atender.mockClear(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('acuses de entrega de WhatsApp', () => {
@@ -76,6 +78,13 @@ describe('acuses de entrega de WhatsApp', () => {
     await pedir(conStatus('failed', { errors: [{ code: 131047 }] }));
     const [, meta] = logger.error.mock.calls[0] as [string, { id: string }];
     expect(meta.id).toBe('wamid.PDF123');
+  });
+
+  it('un fallo que llega tarde se atiende con su código; lo entregado no', async () => {
+    await pedir(conStatus('failed', { errors: [{ code: 131047, title: 'Re-engagement message' }] }));
+    await vi.waitFor(() => expect(atender).toHaveBeenCalledWith('wamid.PDF123', 131047, 'Re-engagement message'));
+    await pedir(conStatus('delivered'));
+    expect(atender).toHaveBeenCalledTimes(1);
   });
 
   it('los acuses normales se registran sin gritar', async () => {

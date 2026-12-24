@@ -190,6 +190,24 @@ export function reiniciarCacheProximamente(): void {
   ultimoProx.clear();
 }
 
+/** Para /admin: lo que dice la base AHORA, sin caché. LANZA si no se puede leer: la pantalla lo dice en vez de enseñar un estado inventado. */
+export async function leerAgentesProximamente(tenantId: string): Promise<readonly AgenteCliente[]> {
+  const { data, error } = await acotada(leerFilasProx(tenantId), 'leerAgentesProximamente');
+  if (error) throw new Error(`leerAgentesProximamente: ${error.message}`);
+  return comoAgentesProximamente((data ?? []).map((f) => (f as { agente?: unknown }).agente));
+}
+
+/** Pone o quita «Próximamente» (1042): la función de la base deja en la bitácora a `actorId`, también al quitar. `false` = ya estaba así.
+ *  Quien llama YA validó al superadmin. Las demás instancias toman el cambio al vencer su caché (`TTL_PERFIL_MS`). */
+export async function fijarAgenteProximamente(tenantId: string, agente: AgenteCliente, proximamente: boolean, actorId: string): Promise<boolean> {
+  const { data, error } = await acotada(supabaseAdmin().rpc('fijar_agente_proximamente', {
+    p_tenant: tenantId, p_agente: agente, p_proximamente: proximamente, p_actor: actorId,
+  }), 'fijarAgenteProximamente');
+  if (error) throw new Error(`fijarAgenteProximamente: ${error.message}`);
+  cacheProx.delete(tenantId);
+  return data === true;
+}
+
 /** Los agentes en «Próximamente» para una flota (vacío = todos operan). Cacheado (`TTL_PERFIL_MS`). Nunca lanza. */
 export async function agentesProximamenteDeTenant(
   tenantId: string | null | undefined,

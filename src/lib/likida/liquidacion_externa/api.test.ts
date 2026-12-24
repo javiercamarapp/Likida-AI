@@ -16,7 +16,7 @@ describe('motivoDeFallo', () => {
   it.each([
     ['terminal:HTTP 400: {"error":{"code":131047,"message":"Re-engagement message"}}', 'fuera_de_ventana'],
     ['HTTP 400 131026 message undeliverable', 'fuera_de_ventana'],
-    ['131042', 'fuera_de_ventana'],
+    ['131042', 'canal_whatsapp'],
     ['terminal:HTTP 400: {"error":{"code":132001,"message":"Template name does not exist"}}', 'plantilla_no_aprobada'],
     ['code 132012 parameter format mismatch', 'plantilla_no_aprobada'],
     ['terminal:HTTP 400: {"error":{"code":131030,"message":"Recipient phone number not in allowed list"}}', 'numero_no_permitido'],

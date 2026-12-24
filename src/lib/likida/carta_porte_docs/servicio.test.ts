@@ -8,6 +8,8 @@ import { A, B, lecturaAtlas, llmBoreal, sembrarFlotas, sinAgenteApagado, subir, 
 import { DIAS_RETENCION, MAX_INTENTOS, nombreArchivoSeguro, procesarDocumento, recibirDocumento, validarDocumento } from './servicio';
 import { defectuosos, excelAtlas, fotoRemision, pdfBoreal, pdfEscaneado, xmlCartaPorte, csvAtlas, correoTexto, extraccionAtlasOk, RFC } from './documentos_sinteticos.fixture';
 import { llmFalso, lecturaBoreal, salida } from './llm_falso.fixture';
+import type { SitioCat } from './catalogo_cliente';
+import { enEsperaDeIa } from './espera_ia';
 import * as repo from './repo';
 
 // T-A3-68 f: el orden por omisión pasó a 3.8 Flash → Sonnet (niveles 2, 3). Estas pruebas ejercitan la escalera completa de tres
@@ -263,6 +265,23 @@ describe('procesarDocumento', () => {
     expect(estado.docs.get(r.documentoId)!.ultimoError).toMatch(/presupuesto de IA de hoy/);
     // El techo de IA no es culpa del documento: no gasta uno de sus 5 intentos (el worker lo reintenta con espera).
     expect(estado.docs.get(r.documentoId)).toMatchObject({ estado: 'fallido', intentos: 0 });
+  });
+
+  it.each([[401, /rechazó la llave/], [402, /no tiene saldo/], [403, /negó el permiso/]] as const)('IA sin servicio (%i): queda en espera, dice la causa y no gasta intentos por más que se repita', async (status, causa) => {
+    const r = await subir(A, await pdfBoreal());
+    const retencion = estado.docs.get(r.documentoId)!.retenerHasta;
+    const sinServicio = llmFalso(() => { throw new Error('Falló generación estructurada', { cause: Object.assign(new Error('proveedor'), { status }) }); });
+    for (let i = 0; i < MAX_INTENTOS + 2; i++) {
+      const p = await procesarDocumento(A, r.documentoId, { ...sinAgenteApagado, llm: () => sinServicio });
+      expect(p).toMatchObject({ ok: false, motivo: 'credencial', permanente: false });
+    }
+    const d = estado.docs.get(r.documentoId)!;
+    expect(d).toMatchObject({ estado: 'fallido', intentos: 0, retenerHasta: retencion });
+    expect(d.ultimoError).toMatch(causa);
+    expect(d.ultimoError).not.toMatch(/no pudo leer/);
+    expect(enEsperaDeIa(d)).toBe(true);
+    // En cuanto vuelve el servicio se lee sin que nadie lo suba de nuevo.
+    expect((await procesarDocumento(A, r.documentoId, { ...sinAgenteApagado, llm: () => llmBoreal() })).ok).toBe(true);
   });
 
   it('ADVERSARIAL 07: el tope POR DOCUMENTO (scope run) SÍ gasta el intento; el techo de la flota (tenant) no', async () => {
@@ -529,5 +548,47 @@ describe('procesarDocumento · cableado OLA1-A3', () => {
     const d = estado.docs.get(e0.documentoId)!;
     expect(d.extraccion!.campos.distancia_km).toMatchObject({ valor: '874.11', origen: 'catalogo' });
     expect(d.extraccion!.meta!.avisos.join(' ')).toMatch(/distancia salió del catálogo/);
+  });
+});
+
+describe('procesarDocumento · tramo mexicano (1041)', () => {
+  const patio = (tenantId: string, clienteId: string): SitioCat => ({
+    tenantId, clienteId, tipo: 'patio_propio', alias: 'Patio Ejemplo', razonSocial: 'Patio Ejemplo SA', rfc: null, idFiscalExtranjero: null, calle: 'Calle Ejemplo', numExt: '1', numInt: null,
+    coloniaClave: null, colonia: null, cp: '64000', localidadClave: null, localidad: null, municipioClave: null, municipio: null, estado: 'NLE', pais: 'MEX', contacto: null, telefono: null, correo: null,
+  });
+  const leer = async (llenar: () => void) => {
+    estado.clientes.push({ tenantId: A, id: 'cli-1', nombre: 'Acme' });
+    llenar();
+    const lectura = lecturaAtlas();
+    lectura.mercancias[0].campos.push({ ...lectura.mercancias[0].campos[0], clave: 'regimen_aduanero', valor: 'EXD' });
+    const e0 = await subir(A, await excelAtlas(), 'a.xlsx', { clienteId: 'cli-1' });
+    const rutas: string[] = [];
+    await procesarDocumento(A, e0.documentoId, {
+      ...sinAgenteApagado, llm: () => llmFalso(() => lectura),
+      rutasDistancia: async () => { rutas.push('x'); return [{ tenantId: A, clienteId: 'cli-1', tipo: 'cp', origen: '44100', destino: '64000', km: 790 }]; },
+    });
+    return estado.docs.get(e0.documentoId)!;
+  };
+
+  it('sin regla capturada nada cambia: el destino es el del documento y no aparece ningún hallazgo del tramo', async () => {
+    const d = await leer(() => { estado.tramoSitios.push(patio(A, 'cli-1')); });
+    expect(d.extraccion!.campos.destino_nombre.valor).toBe('Comercializadora Monterrey SA de CV');
+    expect(d.validacion!.hallazgos.filter((h) => h.codigo.startsWith('tramo'))).toEqual([]);
+  });
+
+  it('con regla y sitio, el destino sale del patio del cliente y queda el aviso de que el documento decía otro', async () => {
+    const d = await leer(() => { estado.tramoReglas.push({ tenantId: A, clienteId: 'cli-1', regla: { destinoExportacion: 'patio_propio' } }); estado.tramoSitios.push(patio(A, 'cli-1')); });
+    expect(d.extraccion!.campos.destino_nombre).toMatchObject({ valor: 'Patio Ejemplo SA', origen: 'catalogo' });
+    expect(d.validacion!.hallazgos.map((h) => h.codigo)).toContain('destino_distinto_documento');
+    expect(d.validacion!.hallazgos.filter((h) => h.codigo.startsWith('tramo'))).toEqual([]);
+  });
+
+  it('con regla pero sin el sitio (o con el de otra flota) se detiene; una regla de otra flota no aplica', async () => {
+    const d = await leer(() => { estado.tramoReglas.push({ tenantId: A, clienteId: 'cli-1', regla: { destinoExportacion: 'patio_propio' } }); estado.tramoSitios.push(patio(B, 'cli-1')); });
+    expect(d.validacion).toMatchObject({ listoParaAprobar: false });
+    expect(d.validacion!.hallazgos).toContainEqual(expect.objectContaining({ codigo: 'tramo_sitio_faltante', severidad: 'bloqueo' }));
+    reset(); sembrarFlotas();
+    const ajena = await leer(() => { estado.tramoReglas.push({ tenantId: B, clienteId: 'cli-1', regla: { destinoExportacion: 'patio_propio' } }); });
+    expect(ajena.validacion!.hallazgos.filter((h) => h.codigo.startsWith('tramo'))).toEqual([]);
   });
 });

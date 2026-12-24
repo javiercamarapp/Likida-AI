@@ -28,8 +28,9 @@ import { normalizarValor } from './normalizar';
 import { aprender, claveDePerfil, dominioDe, firmaDe } from './perfiles';
 import { MENSAJE_FUNCION_NO_DISPONIBLE, flotaBajoPerfil, prepararEnvioTms, type ResultadoEnvio } from './envio';
 import { aplicarSalidaViaje, type ResultadoSalida } from './salida';
-import { DIAS_RETENCION, reintentarDocumento, validarDocumento } from './servicio';
-import { enriquecer, avisosDelCatalogo } from './catalogo_cliente';
+import { DIAS_RETENCION, reintentarDocumento, rutasPorDefecto, validarDocumento, type DepsServicio } from './servicio';
+import { aplicarTramoMexicano, enriquecer, avisosDelCatalogo } from './catalogo_cliente';
+import { completarDistancias } from './catalogo_distancias';
 import { CODIGOS_SUMA, confianzaMinimaCritica, conservarHallazgosTms, type Hallazgo, type ResultadoValidacion } from './validacion';
 import * as repo from './repo';
 import { asignarAlLlegarARevision } from './revisor';
@@ -153,10 +154,11 @@ export async function corregirCampos(
  * OLA1-A3 · Asigna (o quita) el cliente de un documento por revisar y le aplica el catálogo de ESE cliente a lo ya leído.
  * Es la salida para los documentos de correo/WhatsApp cuyo remitente no se reconoció solo. Lo escrito por una persona no se
  * pisa (lo garantiza `enriquecer`); revalida y deja el evento. Quitar el cliente no deshace lo que el catálogo ya llenó:
- * eso se corrige campo a campo.
+ * eso se corrige campo a campo. Aplica lo mismo que la lectura con cliente: catálogo, regla del tramo mexicano y distancias.
  */
 export async function asignarCliente(
   tenantId: string, id: string, versionVista: number, clienteId: string | null, actorId: string | null,
+  deps: Pick<DepsServicio, 'rutasDistancia'> = {},
 ): Promise<DocumentoFila> {
   const d = await cargar(tenantId, id);
   exigirEditable(d);
@@ -173,8 +175,28 @@ export async function asignarCliente(
     extraccion = e.extraccion;
     aplicados = e.aplicados.length;
     avisos = [...avisos, ...avisosDelCatalogo(e, catalogo.truncado === true)];
+    const tramo = await repo.cargarTramoCliente(tenantId, clienteId);
+    if (tramo.regla) {
+      const t = aplicarTramoMexicano(extraccion, tramo.regla, { ...catalogo, sitios: tramo.sitios }, { tenantId, clienteId });
+      extraccion = t.extraccion;
+      aplicados += t.aplicados.length;
+      avisos = [...avisos, ...t.avisos];
+    }
+    try {
+      const rutas = await (deps.rutasDistancia ?? rutasPorDefecto)(tenantId, clienteId);
+      if (rutas.length > 0) {
+        const dist = completarDistancias(extraccion, rutas, { tenantId, clienteId });
+        extraccion = dist.extraccion;
+        aplicados += dist.completados.length;
+        if (dist.completados.length > 0) avisos = [...avisos, `La distancia salió del catálogo del cliente (${dist.completados.length}): confírmala.`];
+      }
+    } catch (err) {
+      // La asignación no se pierde por esto: la distancia queda como venía y se dice.
+      logger.warn('carta_porte_docs.distancias_fallo', { tenantId, documentoId: id, err: err instanceof Error ? err.message : String(err) });
+      avisos = [...avisos, 'No se pudo leer el catálogo de distancias del cliente: la distancia quedó como venía.'];
+    }
   }
-  const validacion = conservarHallazgosTms(await validarDocumento(tenantId, d, extraccion), d.validacion);
+  const validacion = conservarHallazgosTms(await validarDocumento(tenantId, { ...d, clienteId }, extraccion), d.validacion);
   const guardada = await repo.actualizarDocumento(tenantId, id, versionVista, {
     cliente_id: clienteId,
     extraccion: { campos: extraccion.campos, mercancias: extraccion.mercancias, meta: meta ? { ...meta, avisos } : meta },

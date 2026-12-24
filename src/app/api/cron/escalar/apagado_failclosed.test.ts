@@ -80,6 +80,7 @@ vi.mock('@/lib/likida/avisar_huerfanos', () => ({
 }));
 // El barrido CRM comparte cron desde 0323; este arnés aísla la lectura real
 // de interruptores. Su contrato y sus errores se prueban en route.test.ts.
+vi.mock('@/lib/llm/saldo', () => ({ revisarSaldoIa: vi.fn(async () => ({ estado: 'ok', restanteUsd: 50 })) }));
 vi.mock('@/lib/admin/calcom', () => ({
   ejecutarMantenimientoCalcom: async () => ({
     configured: true, completa: true, provisionado: false, revisadas: 0,

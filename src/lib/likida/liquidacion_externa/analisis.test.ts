@@ -51,3 +51,12 @@ describe('análisis de liquidaciones', () => {
     expect(fechasDe('semana', '2026-12-23')).toEqual({ desde: '2026-12-17', hasta: '2026-12-23' });
   });
 });
+
+describe('canceladas', () => {
+  it('salen de todas las sumas y quedan en su grupo aparte; la reemplazada no aparece dos veces', () => {
+    const a = analizar([f('A'), f('B', { cancelada: true, neto: 70 }), f('C'), f('C-R1', { cancelada: true, neto: 30 })], TODO);
+    expect(a).toMatchObject({ n: 1, neto: 100.1, canceladas: { n: 2, neto: 100 } });
+    expect(a.cuadre.reduce((s, p) => s + p.n, 0)).toBe(1);
+    expect(analizar([f('A')], TODO).canceladas).toBeUndefined();
+  });
+});

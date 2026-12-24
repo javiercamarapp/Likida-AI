@@ -110,7 +110,7 @@ describe('el CSV', () => {
   it('filtra por la FLOTA DE LA SESIÓN y por el periodo pedido', async () => {
     await get(`${PERIODO}&estado=fallida`);
     expect(listar.mock.calls[0][0]).toBe('t-1');
-    expect(listar.mock.calls[0][1]).toEqual({ desde: '2026-09-01', hasta: '2026-09-30', estado: 'fallida' });
+    expect(listar.mock.calls[0][1]).toEqual({ desde: '2026-09-01', hasta: '2026-09-30', estado: 'fallida', soloVigentes: true });
   });
 
   it('un estado inválido es 400', async () => {

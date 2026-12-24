@@ -295,6 +295,8 @@ export const operacion = {
   'imp.opocupado.otros': '{n} viajes saltados porque su operador ya trae un viaje abierto ({folios}); ciérralo o liquídalo primero.',
   'imp.unocupada.uno': '{n} viaje saltado porque su unidad ya tiene un viaje abierto ({folios}): ciérralo o reasígnalo antes de importar este.',
   'imp.unocupada.otros': '{n} viajes saltados porque su unidad ya tiene un viaje abierto ({folios}): ciérralo o reasígnalo antes de importar este.',
+  'imp.llegada.uno': '{n} viaje ya existía y no se pudo guardar su fecha de llegada ({folios}). Vuelve a subir el archivo.',
+  'imp.llegada.otros': '{n} viajes ya existían y no se pudo guardar su fecha de llegada ({folios}). Vuelve a subir el archivo.',
   'imp.rechazadas.uno': '{n} viaje no se creó porque la base rechazó su fecha o un importe ({folios}). Corrige esas filas y vuelve a subir el archivo: los ya creados se saltan solos.',
   'imp.rechazadas.otros': '{n} viajes no se crearon porque la base rechazó su fecha o un importe ({folios}). Corrige esas filas y vuelve a subir el archivo: los ya creados se saltan solos.',
   'imp.sinunidad.uno': '{n} viaje no se creó porque su unidad no está dada de alta ({folios}){extra}. Regístrala en Unidades y vuelve a subir el archivo: los ya creados se saltan solos.',

@@ -36,7 +36,10 @@ const RUTA = '/dashboard/agentes/vigia/avisos';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Quien decide por los clientes: el dueño y el encargado (igual que el tablero del Vigía). El resto solo mira. */
-const DECIDE = ['flota_admin', 'encargado'];
+/** Quién confirma, edita o descarta un aviso: también la persona de Servicio al cliente. */
+const DECIDE = ['flota_admin', 'encargado', 'servicio_cliente'];
+/** Quién cambia la configuración de los avisos: solo dueño y encargado. */
+const CONFIGURA = ['flota_admin', 'encargado'];
 const EDITABLES: readonly EstadoAviso[] = ['pendiente_confirmacion', 'sin_destinatario', 'fallido'];
 
 type Busqueda = { vista?: string; config?: string; tenant?: string; rol?: string; pendientes?: string };
@@ -335,7 +338,7 @@ const falloCfg = (error: string): ResultadoConfig => ({ ok: false, error });
 /** Vuelve a resolver la sesión y devuelve al actor con su rol (dueño o encargado). El tenant sale de la SESIÓN. */
 async function actorConfig(sp: Busqueda, tenantId: string) {
   const s = await resolverTenantAtadoOLanza(RUTA, sp, tenantId);
-  if (!puedeVerRuta(s.rol, RUTA) || !DECIDE.includes(s.rol)) return null;
+  if (!puedeVerRuta(s.rol, RUTA) || !CONFIGURA.includes(s.rol)) return null;
   return { tenantId: s.tenantId, userId: s.userId, rol: s.rol };
 }
 
@@ -435,7 +438,7 @@ export default async function PaginaAvisosVigia({ searchParams }: { searchParams
         sufijo={sufijoTenant(sp)}
         config={leida?.config ?? null}
         opciones={opcionesConfig(tx)}
-        puedeEditar={puedeDecidir}
+        puedeEditar={CONFIGURA.includes(rol)}
         puedeEditarPrivacidad={rol === DUENA}
         puedeEditarEnvio={rol === DUENA}
         ventanaIlegible={leida?.ventanaIlegible ?? false}

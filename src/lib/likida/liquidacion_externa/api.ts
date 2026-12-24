@@ -24,7 +24,7 @@ export type CodigoFallo =
 export function motivoDeFallo(ultimoError: string | null): { codigo: CodigoFallo; texto: string } | null {
   if (!ultimoError) return null;
   const e = ultimoError;
-  if (/\b(131047|131026|131042)\b|re-?engagement/i.test(e)) {
+  if (/\b(131047|131026)\b|re-?engagement/i.test(e)) {
     return { codigo: 'fuera_de_ventana', texto: 'Pasaron más de 24 h desde el último mensaje del chofer y la plantilla no pudo abrir la conversación.' };
   }
   if (/\b132001\b|\b132000\b|\b132012\b/.test(e)) {
@@ -33,7 +33,7 @@ export function motivoDeFallo(ultimoError: string | null): { codigo: CodigoFallo
   if (/\b131030\b/.test(e)) {
     return { codigo: 'numero_no_permitido', texto: 'El número del chofer no está autorizado en la cuenta de WhatsApp (modo prueba).' };
   }
-  if (/\b190\b|\b133016\b/.test(e)) {
+  if (/\b190\b|\b133016\b|\b131042\b/.test(e)) {
     return { codigo: 'canal_whatsapp', texto: 'El canal de WhatsApp tiene un problema de credenciales; Likida ya lo está atendiendo.' };
   }
   if (/^terminal:/.test(e) || /HTTP [45]\d\d/.test(e)) {

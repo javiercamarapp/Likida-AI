@@ -2,6 +2,7 @@ import { fechaCorta, mxn, type IdiomaFormato } from '@/lib/formato';
 import type { CobroDeArchivo } from '@/lib/likida/peajes/repo';
 import { ETIQUETA_ESTADO_CANDIDATO, aplicaAccion, type FilaCandidato } from '@/lib/likida/peajes/candidatos_tabla';
 import type { TAgentes } from '../i18n-agentes';
+import type { Cobertura } from '@/lib/likida/peajes/cobertura_bitacora';
 
 // Puro: del renglón de la base (y su tarifa, si la hay) a lo que pinta la tabla de Conciliación. `null` se pinta «sin dato», nunca 0.
 
@@ -17,6 +18,8 @@ const MOTIVOS = ['sin_fecha', 'sin_gastos_en_ventana', 'contraparte_ya_reclamada
 
 export function filasDeCobros(cobros: readonly CobroDeArchivo[], o: {
   tarifas: ReadonlyMap<number, TarifaDeCobro>; candidatos: readonly FilaCandidato[]; reclamados: ReadonlySet<number>; idioma: IdiomaFormato; t: TAgentes;
+  /** B2: solo cuando la flota no tiene viajes y sí bitácoras. Es un renglón del detalle; no toca el estado. */
+  bitacora?: (unidad: string | null, fecha: string | null) => Cobertura | null;
 }): FilaCobro[] {
   const { t, idioma } = o;
   return cobros.map((c) => {
@@ -36,6 +39,7 @@ export function filasDeCobros(cobros: readonly CobroDeArchivo[], o: {
         [t('pjp.d.fecha'), c.fecha ? `${fechaCorta(c.fecha, idioma)}${c.hora ? ` ${c.hora}` : ''}` : null],
         [t('pjp.col.unidad'), unidad], ['TAG', c.tag], [t('pjp.d.clase'), c.clase === null ? null : String(c.clase)],
         [t('pjp.d.viaje'), c.viajeFolio ?? (c.tieneViaje ? t('pjp.d.viaje_sin_folio') : t('pjp.d.sin_viaje'))],
+        ...(o.bitacora ? [[t('pjp.b.rotulo'), textoCobertura(o.bitacora(c.unidadArchivo, c.fecha), t)] as [string, string | null]] : []),
         [t('pjp.col.cobrado'), mxn(c.monto, idioma)],
         [t('pjp.d.tarifa'), tarifa ? `${mxn(tarifa.importe, idioma)} · ${nota}` : null],
         [t('pjp.d.contra_gasto'), c.diferencia === null ? null : mxn(c.diferencia, idioma)],
@@ -47,6 +51,8 @@ export function filasDeCobros(cobros: readonly CobroDeArchivo[], o: {
     };
   });
 }
+
+const textoCobertura = (c: Cobertura | null, t: TAgentes): string | null => (c === null ? null : t(`pjp.b.${c}`));
 
 /** Las casetas con más candidatos pendientes (máx. 5). */
 export function casetasConMasDiferencias(filas: readonly FilaCandidato[], tope = 5): Array<{ etiqueta: string; valor: number }> {

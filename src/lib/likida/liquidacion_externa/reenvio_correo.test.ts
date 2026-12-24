@@ -306,3 +306,13 @@ describe('reenviarDesglose: original reemplazado por una corrección', () => {
     expect(await reenviarDesglose(TENANT, LIQ, op(), conClave(deps, false))).toMatchObject({ estado: 'reenviado' });
   });
 });
+
+describe('fuera de totales (mig. 1040)', () => {
+  it.each([['cancelada', 'cancelada'], ['reemplazada', 'reemplazado']] as const)('una %s no se reenvía ni guarda el correo nuevo', async (fueraDeTotales, motivo) => {
+    const { e, deps } = montar();
+    const leer = deps.leerLiquidacion;
+    deps.leerLiquidacion = async (t, id) => ({ ...(await leer(t, id))!, fueraDeTotales });
+    expect(await reenviarDesglose(TENANT, LIQ, op({ correoNuevo: 'otra@ejemplo.test', motivo: 'correccion_de_correo' }), deps)).toMatchObject({ estado: 'rechazado', motivo });
+    expect(e.orden).toEqual([]);
+  });
+});

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { cifrar } from '../likida/conectores/cofre';
+import { cifrar, descifrar } from '../likida/conectores/cofre';
 import { contextoCredencial } from '../likida/conectores/contexto_credencial';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -12,6 +12,9 @@ import { contextoCredencial } from '../likida/conectores/contexto_credencial';
 // EL TOKEN: lo entrega `leerToken` (un diálogo OCULTO de macOS en el script). Nunca viaja por argumentos ni por variables de entorno
 // y nunca se imprime: toda la salida pasa por `redactar`, que además tapa cualquier aparición literal del token y de las llaves.
 // Contra Meta solo se hacen LECTURAS (GET); contra la base, un insert (y, con --activar, un update y la rpc de principal).
+//
+// UNA LÍNEA YA REGISTRADA no se da de alta otra vez: `--renovar-token` le cambia el token (y la reactiva si estaba en «token
+// vencido») y `--activar-existente` la pasa a activa tras verificar el webhook. Se pueden usar juntas.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const PROPOSITOS = ['servicio_cliente', 'operadores', 'oficina', 'general'] as const;
@@ -28,11 +31,17 @@ export type ArgsAlta = {
   principal: boolean;
   activar: boolean;
   dryRun: boolean;
+  /** Sobre una línea que YA existe: cambiarle el token. */
+  renovarToken?: boolean;
+  /** Sobre una línea que YA existe: activarla. */
+  activarExistente?: boolean;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ID_META = /^\d{6,32}$/;
-const BANDERAS = new Set(['--principal', '--activar', '--dry-run']);
+const BANDERAS = new Set(['--principal', '--activar', '--dry-run', '--renovar-token', '--activar-existente']);
+/** Lo que solo tiene sentido al dar de alta. */
+const SOLO_ALTA = ['--numero', '--etiqueta', '--proposito', '--terminal', '--activar'];
 const CON_VALOR = new Set(['--tenant', '--phone-number-id', '--waba-id', '--numero', '--etiqueta', '--proposito', '--terminal']);
 
 export const USO = [
@@ -46,6 +55,8 @@ export const USO = [
   '  --terminal <uuid>          terminal a la que sirve la línea',
   '  --principal                línea por omisión de la flota',
   '  --activar                  tras verificar el webhook, pasa la línea a activa',
+  '  --renovar-token            línea YA registrada: guarda un token nuevo (y la reactiva si estaba en «token vencido»)',
+  '  --activar-existente        línea YA registrada: verifica el webhook y la activa, con su token guardado',
   '  --dry-run                  valida todo y no escribe nada',
   'El token permanente se pide en un diálogo oculto: nunca por argumentos.',
 ].join('\n');
@@ -83,6 +94,13 @@ export function parsearArgumentos(argv: readonly string[]): ResultadoArgs {
     return { ok: false, error: `--proposito debe ser uno de: ${PROPOSITOS.join(', ')}` };
   }
   const activar = banderas.has('--activar');
+  const renovarToken = banderas.has('--renovar-token');
+  const activarExistente = banderas.has('--activar-existente');
+  if (renovarToken || activarExistente) {
+    const sobra = SOLO_ALTA.find((f) => valores.has(f) || banderas.has(f));
+    if (sobra) return { ok: false, error: `${sobra} es del alta: no va con --renovar-token ni --activar-existente` };
+    if (banderas.has('--principal') && !activarExistente) return { ok: false, error: '--principal va con --activar-existente' };
+  }
   if (activar && wabaId === null) return { ok: false, error: '--activar necesita --waba-id (la verificación del webhook se hace sobre esa cuenta)' };
   const etiqueta = valores.get('--etiqueta')?.trim() || null;
   if (etiqueta !== null && etiqueta.length > 80) return { ok: false, error: '--etiqueta pasa de 80 caracteres' };
@@ -95,6 +113,7 @@ export function parsearArgumentos(argv: readonly string[]): ResultadoArgs {
       tenantId: tenantId.toLowerCase(), phoneNumberId, wabaId, numeroVisible, etiqueta,
       proposito: proposito as Proposito | null, terminalId: terminalId?.toLowerCase() ?? null,
       principal: banderas.has('--principal'), activar, dryRun: banderas.has('--dry-run'),
+      ...(renovarToken ? { renovarToken } : {}), ...(activarExistente ? { activarExistente } : {}),
     },
   };
 }
@@ -108,6 +127,8 @@ export type Dependencias = {
   escribir: (linea: string) => void;
   /** Cifrado del cofre; por omisión el de la app (`cifrar` v2). Inyectable en pruebas. */
   cifrar?: (valores: { token: string }, contexto: string) => string;
+  /** Lo inverso, para activar con el token ya guardado. Inyectable en pruebas. */
+  descifrar?: (cifrado: string, contexto: string) => Record<string, unknown>;
 };
 
 export type ResultadoAlta = { codigo: 0 | 1 | 2; lineaId: string | null };
@@ -161,6 +182,8 @@ export async function ejecutarAlta(args: ArgsAlta, deps: Dependencias): Promise<
   if (deps.env.WHATSAPP_PHONE_NUMBER_ID && deps.env.WHATSAPP_PHONE_NUMBER_ID === args.phoneNumberId) {
     return falla('Ese número es el de la plataforma: no se registra como línea de una flota.');
   }
+
+  if (args.renovarToken || args.activarExistente) return sobreExistente(args, deps, conexion, secretos, salida, falla);
 
   try { token = (await deps.leerToken()).trim(); } catch { return falla('No se pudo leer el token (diálogo cancelado).'); }
   if (token.length < UMBRAL_TOKEN) return falla('El token está vacío o es demasiado corto.');
@@ -235,7 +258,7 @@ export async function ejecutarAlta(args: ArgsAlta, deps: Dependencias): Promise<
     const r = await getMeta(deps.fetch, `${encodeURIComponent(args.wabaId as string)}/subscribed_apps`, token);
     const apps = Array.isArray(r.json?.data) ? (r.json?.data as unknown[]) : [];
     if (!r.ok || apps.length === 0) {
-      return falla(`El webhook NO está verificado: la cuenta ${args.wabaId} no tiene la app suscrita (HTTP ${r.status}${codigoMeta(r)}). La línea queda PENDIENTE; suscribe la app y repite con la herramienta de activación.`, 2, lineaId);
+      return falla(`El webhook NO está verificado: la cuenta ${args.wabaId} no tiene la app suscrita (HTTP ${r.status}${codigoMeta(r)}). La línea queda PENDIENTE; suscribe la app y repite con --activar-existente.`, 2, lineaId);
     }
   } catch {
     return falla('No se pudo verificar el webhook con Meta. La línea queda PENDIENTE.', 2, lineaId);
@@ -257,6 +280,111 @@ export async function ejecutarAlta(args: ArgsAlta, deps: Dependencias): Promise<
   }
   salida(`Línea ACTIVA${args.principal ? ' y principal' : ''}: el tenant envía y recibe por ese número.`);
   return { codigo: 0, lineaId };
+}
+
+type LineaGuardada = { id: string; waba_id: string | null; estado: string; token_cifrado: string; token_pistas: string | null };
+
+/**
+ * Renovar el token y/o activar una línea que ya está en la base. Mismos códigos que el alta; 2 = quedó algo a medias y se dice qué.
+ * El orden protege lo que ya funciona: primero se valida todo contra Meta y solo entonces se escribe, en UNA sola escritura.
+ */
+async function sobreExistente(
+  args: ArgsAlta, deps: Dependencias, conexion: { url: string; llave: string }, secretos: string[],
+  salida: (l: string) => void, falla: (m: string, codigo?: 1 | 2, lineaId?: string | null) => ResultadoAlta,
+): Promise<ResultadoAlta> {
+  const cab = { apikey: conexion.llave, Authorization: `Bearer ${conexion.llave}`, 'Content-Type': 'application/json' };
+  const rest = (ruta: string) => `${conexion.url}/rest/v1/${ruta}`;
+  const contexto = contextoCredencial(args.tenantId, args.phoneNumberId);
+  // La flota va en el filtro: con el número de otra flota no se encuentra nada.
+  const filtro = `tenant_whatsapp_linea?tenant_id=eq.${args.tenantId}&phone_number_id=eq.${encodeURIComponent(args.phoneNumberId)}`;
+
+  let linea: LineaGuardada;
+  try {
+    const r = await deps.fetch(rest(`${filtro}&select=id,waba_id,estado,token_cifrado,token_pistas&limit=1`), { method: 'GET', headers: cab });
+    const filas = r.ok ? ((await r.json()) as LineaGuardada[]) : null;
+    if (!filas) return falla(`No se pudo leer la línea (HTTP ${r.status}). No se cambió nada.`);
+    if (!filas[0]) return falla('Esa flota no tiene registrado ese phone_number_id. Para darlo de alta, corre el script sin --renovar-token ni --activar-existente.');
+    linea = filas[0];
+  } catch {
+    return falla('No se pudo consultar la base. No se cambió nada.');
+  }
+  secretos.push(linea.token_cifrado);
+  salida(`Línea encontrada: estado ${linea.estado}, token ${linea.token_pistas ?? 'sin pista'}.`);
+
+  let token: string;
+  if (args.renovarToken) {
+    try { token = (await deps.leerToken()).trim(); } catch { return falla('No se pudo leer el token (diálogo cancelado). No se cambió nada.'); }
+    if (token.length < UMBRAL_TOKEN) return falla('El token está vacío o es demasiado corto. No se cambió nada.');
+  } else {
+    try { token = String((deps.descifrar ?? descifrar)(linea.token_cifrado, contexto).token ?? ''); } catch { token = ''; }
+    if (!token) return falla('El token guardado no se pudo abrir con esta LIKIDA_COFRE_LLAVE. Repite con --renovar-token. No se cambió nada.');
+  }
+  secretos.push(token);
+
+  try {
+    const r = await getMeta(deps.fetch, `${encodeURIComponent(args.phoneNumberId)}?fields=id,display_phone_number,verified_name`, token);
+    if (!r.ok || String(r.json?.id ?? '') !== args.phoneNumberId) {
+      return falla(`Meta no validó el token para ese phone_number_id (HTTP ${r.status}${codigoMeta(r)}).${args.renovarToken ? '' : ' Repite con --renovar-token.'} No se cambió nada.`);
+    }
+    salida(`Meta validó el token. Número visible: ${String(r.json?.display_phone_number ?? 'sin dato')}.`);
+  } catch {
+    return falla('No se pudo consultar a Meta. No se cambió nada.');
+  }
+
+  // Se activa si se pidió, o si lo único que la tenía detenida era el token.
+  const activar = args.activarExistente === true || linea.estado === 'token_vencido';
+  const waba = args.wabaId ?? linea.waba_id;
+  if (args.activarExistente) {
+    if (!waba) return falla('La línea no tiene guardada su cuenta de WhatsApp Business: agrega --waba-id. No se cambió nada.');
+    try {
+      const r = await getMeta(deps.fetch, `${encodeURIComponent(waba)}/subscribed_apps`, token);
+      const apps = Array.isArray(r.json?.data) ? (r.json?.data as unknown[]) : [];
+      if (!r.ok || apps.length === 0) return falla(`El webhook NO está verificado: la cuenta ${waba} no tiene la app suscrita (HTTP ${r.status}${codigoMeta(r)}). No se cambió nada.`);
+    } catch {
+      return falla('No se pudo verificar el webhook con Meta. No se cambió nada.');
+    }
+  }
+
+  const parche: Record<string, unknown> = {};
+  if (args.renovarToken) {
+    try { parche.token_cifrado = (deps.cifrar ?? cifrar)({ token }, contexto); } catch { return falla('El cofre no pudo cifrar el token (revisa LIKIDA_COFRE_LLAVE). No se cambió nada.'); }
+    if (!String(parche.token_cifrado).startsWith('v2.')) return falla('El cofre no devolvió formato v2. No se cambió nada.');
+    secretos.push(String(parche.token_cifrado));
+    parche.token_pistas = pistas(token);
+  }
+  if (args.wabaId) parche.waba_id = args.wabaId;
+  if (activar) Object.assign(parche, { estado: 'activa', verificada_en: new Date().toISOString(), ultimo_error: null });
+
+  if (args.dryRun) {
+    const { token_cifrado: cifrado, ...visible } = parche;
+    salida(`DRY-RUN: no se escribió nada. Se cambiaría${cifrado ? ' el token (cifrado v2 omitido) y' : ''}: ${JSON.stringify(visible)}${args.principal ? ', y quedaría como principal' : ''}`);
+    return { codigo: 0, lineaId: linea.id };
+  }
+
+  try {
+    // Con el estado leído como guarda: si alguien la pausó mientras tanto, no se reactiva por encima.
+    const u = await deps.fetch(rest(`${filtro}&id=eq.${linea.id}&estado=eq.${linea.estado}`), {
+      method: 'PATCH', headers: { ...cab, Prefer: 'return=representation' }, body: JSON.stringify(parche),
+    });
+    if (!u.ok) return falla(`La base rechazó el cambio (HTTP ${u.status}). No se cambió nada.`, 1, linea.id);
+    const filas = (await u.json()) as unknown[];
+    if (filas.length === 0) return falla('La línea cambió de estado mientras se validaba. No se cambió nada: vuelve a correrlo.', 1, linea.id);
+  } catch {
+    return falla('No se pudo escribir en la base. Revisa el estado de la línea antes de repetir.', 2, linea.id);
+  }
+  if (args.renovarToken) salida(`Token renovado (${pistas(token)}).`);
+  if (args.principal) {
+    try {
+      const p = await deps.fetch(rest('rpc/tenant_whatsapp_linea_hacer_principal'), { method: 'POST', headers: cab, body: JSON.stringify({ p_linea_id: linea.id }) });
+      if (!p.ok || (await p.json()) !== true) return falla('La línea quedó ACTIVA pero no se pudo marcar como principal; repite con --activar-existente --principal.', 2, linea.id);
+    } catch {
+      return falla('La línea quedó ACTIVA pero no se pudo marcar como principal; repite con --activar-existente --principal.', 2, linea.id);
+    }
+  }
+  salida(activar
+    ? `Línea ACTIVA${args.principal ? ' y principal' : ''}: el tenant envía y recibe por ese número. La app toma el cambio en menos de un minuto.`
+    : `La línea sigue ${linea.estado === 'activa' ? 'ACTIVA' : `en «${linea.estado}»: usa --activar-existente para activarla`}.`);
+  return { codigo: 0, lineaId: linea.id };
 }
 
 /** Huella corta (no reversible) para citar un valor en un reporte sin mostrarlo. */

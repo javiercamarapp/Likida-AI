@@ -5,6 +5,10 @@
 //   ! node scripts/conectar-linea-whatsapp.mjs --tenant <uuid> --phone-number-id <id> --waba-id <id> \
 //       --numero "+52 55 1234 5678" --etiqueta "Servicio al cliente" --proposito servicio_cliente --principal [--activar] [--dry-run]
 //
+// UNA LÍNEA YA REGISTRADA (las dos se pueden juntar; con --dry-run validan todo y no escriben):
+//   ! node scripts/conectar-linea-whatsapp.mjs --tenant <uuid> --phone-number-id <id> --renovar-token
+//   ! node scripts/conectar-linea-whatsapp.mjs --tenant <uuid> --phone-number-id <id> --activar-existente [--principal] [--waba-id <id>]
+//
 // Entorno (NO se imprime): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, LIKIDA_COFRE_LLAVE.
 // El token permanente se pide en un diálogo OCULTO de macOS: nunca por argumentos ni por logs.
 // Contra Meta solo lee (GET). Guarda la línea PENDIENTE; --activar la pasa a activa solo si el webhook está verificado.

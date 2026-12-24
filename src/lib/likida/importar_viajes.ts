@@ -59,6 +59,8 @@ export interface FilaViajeImportada {
   transito?: ResultadoTransito;
   /** T-A5-22: «Fecha Salida» que sella el TMS, con hora, como instante UTC (ISO). Solo existe si la celda trae fecha CON hora (la fecha sola no es una marca). Va a `viaje.tms_salida_en` (0804): es un candidato a hito, no un hito. */
   tmsSalidaEn?: string;
+  /** «Fecha Llegada» que sella el TMS, con hora, como instante UTC (ISO). Va a `viaje.tms_llegada_en` (0804), también en folios que ya existen: el TMS la sella después de que el viaje entró. Nunca toca `fecha_fin`. */
+  tmsLlegadaEn?: string;
 }
 
 export interface LecturaImportacion {
@@ -73,7 +75,7 @@ export interface LecturaImportacion {
 /** Encabezados que el mundo real usa. Minúsculas, sin acentos. */
 const COLUMNAS: Record<
   'folio' | 'origen' | 'destino' | 'fecha' | 'anticipo' | 'operadorNombre'
-  | 'unidad' | 'cliente' | 'ingreso' | 'km' | 'citaOrigen' | 'citaDestino' | 'despachoRef' | 'transito' | 'tmsSalida',
+  | 'unidad' | 'cliente' | 'ingreso' | 'km' | 'citaOrigen' | 'citaDestino' | 'despachoRef' | 'transito' | 'tmsSalida' | 'tmsLlegada',
   string[]
 > = {
   folio: ['folio', 'viaje', 'no viaje', 'no. viaje', 'numero de viaje', 'id viaje', 'referencia'],
@@ -96,6 +98,7 @@ const COLUMNAS: Record<
   // T-A5-22: la salida que sella el TMS (con segundos). «fecha salida» TAMBIÉN alimenta `fecha` (la fecha del viaje, como siempre):
   // la misma celda se lee dos veces, una como día y otra —solo si trae hora— como marca del TMS.
   tmsSalida: ['fecha salida', 'fecha de salida', 'fecha y hora de salida', 'salida tms', 'fecha salida tms'],
+  tmsLlegada: ['fecha llegada', 'fecha de llegada', 'fecha y hora de llegada', 'llegada tms', 'fecha llegada tms'],
 };
 
 function normalizarEncabezado(v: unknown): string {
@@ -172,7 +175,7 @@ export function leerFechaImportada(v: unknown): string | null | 'ilegible' {
 /** ¿El archivo trae columnas de cita? Solo entonces hace falta conocer la zona de la flota (T-A5-05). */
 export function archivoTraeCitas(matriz: unknown[][]): boolean {
   const enc = (matriz[0] ?? []).map(normalizarEncabezado);
-  return enc.some((e) => COLUMNAS.citaOrigen.includes(e) || COLUMNAS.citaDestino.includes(e) || COLUMNAS.tmsSalida.includes(e));
+  return enc.some((e) => COLUMNAS.citaOrigen.includes(e) || COLUMNAS.citaDestino.includes(e) || COLUMNAS.tmsSalida.includes(e) || COLUMNAS.tmsLlegada.includes(e));
 }
 
 /**
@@ -310,6 +313,7 @@ export function interpretarFilasViajes(
     const transito = normalizarEstadoTransito(celda('transito'), opciones.diccionarioTransito);
     // T-A5-22: solo una fecha CON hora es una marca del TMS; el día solo ya quedó en `fechaInicio` y aquí no se inventa una hora.
     const tmsSalida = leerFechaHoraImportada(celda('tmsSalida'), opciones.zona);
+    const tmsLlegada = leerFechaHoraImportada(celda('tmsLlegada'), opciones.zona);
 
     viajes.push({
       folio,
@@ -327,6 +331,7 @@ export function interpretarFilasViajes(
       ...(despachoRef !== null ? { despachoRef } : {}),
       ...(transito !== null ? { transito } : {}),
       ...(tmsSalida !== null && tmsSalida !== 'ilegible' ? { tmsSalidaEn: tmsSalida } : {}),
+      ...(tmsLlegada !== null && tmsLlegada !== 'ilegible' ? { tmsLlegadaEn: tmsLlegada } : {}),
     });
   }
 
@@ -393,6 +398,8 @@ export interface ResultadoImportacion {
   seguimientoOmitidoSinVoluntario?: number;
   /** `true` si la base aún no tiene el seguimiento (migración 0800 sin aplicar) o falló: se importó igual, sin seguimiento. */
   seguimientoNoDisponible?: boolean;
+  /** Folios que ya existían y cuya llegada del TMS NO se pudo guardar: no están completos, hay que volver a mandarlos. Ausente si no hubo. */
+  llegadaSinGuardar?: string[];
   error?: string;
 }
 
@@ -437,6 +444,35 @@ export function esChoqueUnidadAbierta(e: { code?: string; message?: string }): b
   return e.code === '23505' && (e.message ?? '').includes('uq_viaje_abierto_por_unidad');
 }
 
+/** Cuántas llegadas se guardan a la vez. */
+const LLEGADAS_EN_PARALELO = 10;
+
+/**
+ * Guarda la llegada que sella el TMS en viajes que YA existían (al insertarlos aún no había llegado). Folio por folio, anclado a la
+ * flota y solo si cambió: escribe `tms_llegada_en` y nada más (`fecha_fin` está protegida en viajes liquidados, 0283). Devuelve los
+ * folios que no se pudieron guardar; no lanza: los viajes nuevos ya entraron.
+ */
+async function guardarLlegadas(
+  tenantId: string, filas: readonly FilaViajeImportada[], guardadas: ReadonlyMap<string, string | null>,
+): Promise<string[]> {
+  const pendientes = filas.filter((f) => f.tmsLlegadaEn && Date.parse(guardadas.get(f.folio) ?? '') !== Date.parse(f.tmsLlegadaEn));
+  const fallidos: string[] = [];
+  for (let i = 0; i < pendientes.length; i += LLEGADAS_EN_PARALELO) {
+    await Promise.all(pendientes.slice(i, i + LLEGADAS_EN_PARALELO).map(async (f) => {
+      try {
+        const { error } = await acotada(supabaseAdmin().from('viaje')
+          .update({ tms_llegada_en: f.tmsLlegadaEn }).eq('tenant_id', tenantId).eq('folio', f.folio), 'importarViajes.llegada');
+        if (error) throw new Error(error.message);
+      } catch (e) {
+        fallidos.push(f.folio);
+        logger.error('importar_viajes.llegada_fallo', { tenantId, folio: f.folio, err: e instanceof Error ? e.message : String(e) });
+      }
+    }));
+  }
+  if (pendientes.length > 0) logger.info('importar_viajes.llegadas', { tenantId, guardadas: pendientes.length - fallidos.length, fallidas: fallidos.length });
+  return fallidos;
+}
+
 async function analizarTrasImport(tenantId: string, creados: number): Promise<void> {
   try {
     const { error } = await acotada(supabaseAdmin().rpc('analizar_tablas_operacion'), 'importarViajes.analyze');
@@ -462,13 +498,13 @@ export async function importarViajes(tenantId: string, filas: FilaViajeImportada
   // 12 meses de una flota de 5,000 viajes/mes, y `LecturaIncompleta` al pasar de
   // 100,000 (mes ~20) — la importación dejaba de funcionar (ronda 16, carga 250).
   const foliosDelArchivo = [...new Set(filas.map((f) => f.folio))];
-  const existentes = new Set(
-    (await traerPorIds<{ folio: unknown }>(
+  const existentes = new Map<string, string | null>(
+    (await traerPorIds<{ folio: unknown; tms_llegada_en?: unknown }>(
       foliosDelArchivo,
-      (tanda) => acotada(supabaseAdmin().from('viaje').select('folio')
+      (tanda) => acotada(supabaseAdmin().from('viaje').select('folio, tms_llegada_en')
         .eq('tenant_id', tenantId).in('folio', tanda), 'importarViajes.folios'),
       'importarViajes.folios',
-    )).map((v) => String(v.folio)),
+    )).map((v) => [String(v.folio), typeof v.tms_llegada_en === 'string' ? v.tms_llegada_en : null]),
   );
 
   const saltados = filas.filter((f) => existentes.has(f.folio)).map((f) => f.folio);
@@ -698,6 +734,7 @@ export async function importarViajes(tenantId: string, filas: FilaViajeImportada
       ...(f.transito ? { transito_estado: f.transito.estado, transito_texto_origen: f.transito.textoOrigen, transito_actualizado_en: new Date().toISOString() } : {}),
       // T-A5-22: la marca del TMS es informativa (candidato a hito); la clave ausente no toca la columna.
       ...(f.tmsSalidaEn ? { tms_salida_en: f.tmsSalidaEn } : {}),
+      ...(f.tmsLlegadaEn ? { tms_llegada_en: f.tmsLlegadaEn } : {}),
       estatus: 'abierto',
     }));
     // Upsert que IGNORA duplicados contra `viaje_folio_unico` (0092): el que
@@ -783,6 +820,10 @@ export async function importarViajes(tenantId: string, filas: FilaViajeImportada
     }
   }
 
+  // La llegada del TMS en los folios que ya estaban (incluidos los que otro envío creó a la vez).
+  const yaEstaban = new Set(saltados);
+  const llegadaSinGuardar = await guardarLlegadas(tenantId, filas.filter((f) => yaEstaban.has(f.folio)), existentes);
+
   logger.info('importar_viajes.ok', {
     tenantId, creados, saltados: saltados.length,
     sinOperador: sinOperador.length, operadorOcupado: operadorOcupado.length,
@@ -804,5 +845,6 @@ export async function importarViajes(tenantId: string, filas: FilaViajeImportada
     clientesSinAmarrar: [...clientesSinAmarrar], sinCliente,
     ...campoUnidadOcupada(),
     ...campoSeguimiento(),
+    ...(llegadaSinGuardar.length > 0 ? { llegadaSinGuardar } : {}),
   };
 }

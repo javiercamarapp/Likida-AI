@@ -183,7 +183,7 @@ beforeEach(() => {
   from.mockClear();
   registrarCorrida.mockReset();
   registrarCorrida.mockResolvedValue(undefined);
-  rechazoTexto = { codigo: 131047, status: 400 }; estadoVentana = 'desconocida';
+  rechazoTexto = { codigo: 131047, status: 400 }; estadoVentana = 'abierta';
   sendText.mockReset();
   // `null` por defecto: fuera de la ventana de 24 h, que es el caso probable de
   // alguien que lleva 5 horas sin contestar. Así se ejerce la ruta real —texto
@@ -973,6 +973,15 @@ describe('escalarViajesSinAceptar — con el registro de la ventana y el selecto
     expect(sendTemplate).toHaveBeenCalledWith(TEL['t-1'], 'recordatorio_cierre', expect.objectContaining({ parametros: ['Juan Pérez', 'VJ-104'] }));
     // Ni el texto al jefe ni el recordatorio de texto al chofer se intentan (ambas ventanas cerradas).
     expect(sendText).not.toHaveBeenCalled();
+    expect(avisarAlChofer).toHaveBeenCalledWith('t-1', 'o-1', 'v-1');
+  });
+
+  it('ventana DESCONOCIDA: también plantilla directa, a los dos', async () => {
+    estadoVentana = 'desconocida';
+    lectura = { data: [fila({ operador: { nombre: 'Juan Pérez', telefono: '529990000009' } })], error: null };
+    await escalarViajesSinAceptar({ telefonoJefePorTenant: TEL, ahora: AHORA });
+    expect(sendText).not.toHaveBeenCalled();
+    expect(sendTemplate).toHaveBeenCalled();
     expect(avisarAlChofer).toHaveBeenCalledWith('t-1', 'o-1', 'v-1');
   });
 

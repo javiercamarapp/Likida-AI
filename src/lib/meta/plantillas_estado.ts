@@ -57,7 +57,8 @@ const norm = (t: string | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
 
 function desviaciones(p: PlantillaCatalogo, m: PlantillaMeta): string[] {
   const d: string[] = [];
-  if ((m.category ?? '').toUpperCase() !== p.categoria) {
+  const categoria = (m.category ?? '').toUpperCase();
+  if (categoria !== p.categoria && categoria !== p.categoriaEnMeta) {
     d.push(`categoría en Meta: ${m.category ?? 'desconocida'} (catálogo: ${p.categoria}) — una plantilla reclasificada a MARKETING cuesta más y tiene más límites`);
   }
   const cuerpo = m.components?.find((c) => c.type === 'BODY');

@@ -10,7 +10,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type * as Real from './repo';
-import type { CatalogoCliente, NumeroClienteCat, ParteCat, ProductoCat } from './catalogo_cliente';
+import type { CatalogoCliente, NumeroClienteCat, ParteCat, ProductoCat, SitioCat } from './catalogo_cliente';
+import type { ReglaTramoCliente } from './perfiles';
 import type { DocumentoFila, MercanciaInsertar, OperadorMin, PerfilFila, ViajeMin } from './repo';
 
 interface Viaje extends ViajeMin { tenantId: string }
@@ -41,6 +42,8 @@ export const estado = {
   catalogoNumeros: [] as NumeroClienteCat[],
   catalogoProductos: [] as ProductoCat[],
   catalogoPartes: [] as ParteCat[],
+  tramoReglas: [] as Array<{ tenantId: string; clienteId: string; regla: ReglaTramoCliente }>,
+  tramoSitios: [] as SitioCat[],
   correos: new Map<string, { estado: 'claimed' | 'applied'; token: string }>(),
   /** 0640: avisos a la oficina reclamados por documento ({tipo: instante}). */
   avisos: new Map<string, Record<string, string>>(),
@@ -76,7 +79,7 @@ export const estado = {
 export function reset(): void {
   estado.docs.clear(); estado.archivos.clear(); estado.eventos.length = 0; estado.correcciones.length = 0; estado.ccp.length = 0; estado.buzones.clear();
   estado.perfiles.clear(); estado.versiones.length = 0; estado.exportConfigs.length = 0; estado.viajes.length = 0; estado.mercancias.length = 0;
-  estado.catalogoNumeros.length = 0; estado.catalogoProductos.length = 0; estado.catalogoPartes.length = 0; estado.operadores.length = 0; estado.unidades.length = 0; estado.clientes.length = 0; estado.correos.clear(); estado.avisos.clear(); estado.embarques.length = 0; estado.sinMigracion = false; estado.sinDivision = false; estado.antesDeDividir = null; estado.fallar.clear(); estado.llamadas.length = 0; estado.salidaConfigs.clear(); estado.catalogosSat.clear(); estado.consultasCatalogoSat.length = 0; estado.envios.length = 0; estado.usuarios.length = 0; estado.revisores.clear(); estado.sinColumnaRevisor = false; estado.primerMes.clear();
+  estado.catalogoNumeros.length = 0; estado.catalogoProductos.length = 0; estado.catalogoPartes.length = 0; estado.tramoReglas.length = 0; estado.tramoSitios.length = 0; estado.operadores.length = 0; estado.unidades.length = 0; estado.clientes.length = 0; estado.correos.clear(); estado.avisos.clear(); estado.embarques.length = 0; estado.sinMigracion = false; estado.sinDivision = false; estado.antesDeDividir = null; estado.fallar.clear(); estado.llamadas.length = 0; estado.salidaConfigs.clear(); estado.catalogosSat.clear(); estado.consultasCatalogoSat.length = 0; estado.envios.length = 0; estado.usuarios.length = 0; estado.revisores.clear(); estado.sinColumnaRevisor = false; estado.primerMes.clear();
   estado.seq = 0; estado.reloj.ahora = () => new Date();
 }
 
@@ -296,6 +299,15 @@ export const api: typeof Real = {
   },
   async leerPrimerMes(tenantId) { return estado.primerMes.get(tenantId) ?? null; },
   async guardarPrimerMes(tenantId, c) { estado.primerMes.set(tenantId, c); },
+  async cargarTramoCliente(tenantId, clienteId) {
+    falla('cargarTramoCliente');
+    const propio = (x: { tenantId: string; clienteId: string }): boolean => x.tenantId === tenantId && x.clienteId === clienteId;
+    return { regla: estado.tramoReglas.find(propio)?.regla ?? null, sitios: estado.tramoSitios.filter(propio) };
+  },
+  async datosDeCliente(tenantId, clienteId) {
+    const c = estado.clientes.find((x) => x.tenantId === tenantId && x.id === clienteId);
+    return c ? { id: c.id, nombre: c.nombre, rfc: null, correo: c.correo ?? null } : null;
+  },
   async clientesConCorreo(tenantId) { return estado.clientes.filter((c) => c.tenantId === tenantId && c.correo).map((c) => ({ id: c.id, correo: c.correo ?? null })); },
   async listarClientes(tenantId) { return estado.clientes.filter((c) => c.tenantId === tenantId).map(({ tenantId: _t, ...c }) => c); },
   async insertarViaje(tenantId, v) {

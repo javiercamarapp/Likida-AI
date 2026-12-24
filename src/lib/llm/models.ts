@@ -77,7 +77,9 @@ const DEFAULTS: Record<ModelRole, string> = {
   // #1 del Intelligence Index. Solo se dispara, no es el default de cada cuadre.
   cuadre_fallback: 'anthropic/claude-opus-5',
   // Chat de alto volumen con el operador (español MX, latencia baja).
-  chat: 'google/gemini-3.5-flash-lite',
+  // GPT-6 Luna (23-dic-2026): 63 de 64 en `pruebas-manuales/modelos-preguntale.prueba.ts` (16 preguntas ficticias, 4 vueltas), ~US$1.05 por
+  // 1,000 preguntas y mediana de 2 a 3 s. Haiku 5.5: 29/32; gpt-5.6-luna: 29/32. Respaldo: gemini-3.5-flash-lite (FALLBACK, otro proveedor).
+  chat: 'openai/gpt-6-luna',
   // Clasificador de intención por mensaje entrante.
   // BACK OFFICE / agentes internos de LIKIDA (Redactor C5, runner nivel 2).
   // REGLA FINAL DE JAVIER (16-ago-2026): TODO el stack que vive en este repo

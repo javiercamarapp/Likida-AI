@@ -4,10 +4,11 @@ import { firmarFlotaPintada } from '@/lib/auth/tenant-atado';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { logger } from '@/lib/logger';
 import * as repo from '@/lib/likida/carta_porte_docs/repo';
-import { filasDeCatalogo } from '@/lib/likida/carta_porte_docs/catalogo_pantalla';
+import { cargarDistanciasCliente } from '@/lib/likida/carta_porte_docs/catalogo_distancias_puerto';
+import { filaDeSitio, filasDeCatalogo } from '@/lib/likida/carta_porte_docs/catalogo_pantalla';
 import { sufijoTenant } from '../../../sufijo';
-import { guardarFilaCatalogo, importarCatalogoCsv } from './actions';
-import { VistaCatalogo, type CatalogoVista, type ClienteVista } from './vista';
+import { guardarClienteCatalogo, guardarFilaCatalogo, guardarReglaTramoCatalogo, guardarSitioTramoCatalogo, importarCatalogoCsv } from './actions';
+import { VistaCatalogo, type CatalogoVista, type ClienteVista, type DatosClienteVista, type FilaDistancia, type TramoVista } from './vista';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
 export async function generateMetadata(): Promise<Metadata> {
@@ -43,14 +44,24 @@ export default async function PaginaCatalogoCliente({
 
   let catalogo: CatalogoVista | null = null;
   let lecturaFallida = false;
+  let datos: DatosClienteVista | null = null;
+  // `null` = no se pudo leer: cada recuadro lo dice, sin esconder el resto del catálogo.
+  let distancias: FilaDistancia[] | null = null;
+  let tramo: TramoVista | null = null;
   if (elegido) {
     try {
-      const c = await repo.cargarCatalogoCliente(tenantId, elegido.id);
+      const [c, d] = await Promise.all([repo.cargarCatalogoCliente(tenantId, elegido.id), repo.datosDeCliente(tenantId, elegido.id)]);
+      datos = d;
       catalogo = { ...filasDeCatalogo(c), truncado: c.truncado === true };
     } catch (e) {
       lecturaFallida = true;
       logger.error('carta_porte_docs.catalogo_pantalla', { tenantId, error: e instanceof Error ? e.message : String(e) });
     }
+    const [dist, tr] = await Promise.allSettled([cargarDistanciasCliente(tenantId, elegido.id), repo.cargarTramoCliente(tenantId, elegido.id)]);
+    if (dist.status === 'fulfilled') distancias = dist.value.map(({ tipo, origen, destino, km }) => ({ tipo, origen, destino, km }));
+    else logger.error('carta_porte_docs.catalogo_distancias', { tenantId, error: dist.reason instanceof Error ? dist.reason.message : String(dist.reason) });
+    if (tr.status === 'fulfilled') tramo = { regla: tr.value.regla ?? {}, sitios: Object.fromEntries(tr.value.sitios.map((x) => [x.tipo, filaDeSitio(x)])) };
+    else logger.error('carta_porte_docs.catalogo_tramo', { tenantId, error: tr.reason instanceof Error ? tr.reason.message : String(tr.reason) });
   }
 
   return (
@@ -58,10 +69,13 @@ export default async function PaginaCatalogoCliente({
       clientes={clientes}
       clienteId={elegido?.id ?? null}
       catalogo={catalogo}
+      datos={datos}
+      distancias={distancias}
+      tramo={tramo}
       lecturaFallida={lecturaFallida}
       sufijo={sufijoTenant(sp)}
       ver={{ ...(sp.tenant ? { tenant: sp.tenant } : {}), ...(sp.rol ? { rol: sp.rol } : {}), ...(sp.vista ? { vista: sp.vista } : {}), ...(flotaPintada ? { flota: flotaPintada } : {}) }}
-      acciones={{ guardarFila: guardarFilaCatalogo, importar: importarCatalogoCsv }}
+      acciones={{ guardarFila: guardarFilaCatalogo, importar: importarCatalogoCsv, guardarCliente: guardarClienteCatalogo, guardarRegla: guardarReglaTramoCatalogo, guardarSitio: guardarSitioTramoCatalogo }}
     />
   );
 }

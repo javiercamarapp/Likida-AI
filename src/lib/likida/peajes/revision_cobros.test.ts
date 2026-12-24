@@ -142,7 +142,8 @@ describe('cierreMensualDeFlota', () => {
     expect(c.completo).toBe(true);
     expect(c.cruces).toBe(d1.esperado.cruces + d2.esperado.cruces + d3.esperado.cruces);
     expect(c.monto).toBe(d1.esperado.monto + d2.esperado.monto + d3.esperado.monto);
-    expect(c.mesAnteriorCargado).toBe(true);
+    expect(c.mesAnteriorCargado).toBe(false); // de febrero solo está la tercera decena
+    expect(c.decenasFaltantesMesAnterior).toEqual(['1 a 10', '11 a 20']);
     expect(c.tardiosMesAnterior.n + c.tardiosDecenaAnterior.n).toBe(40);
     expect(c.decenas.map((d) => d.cubierta)).toEqual([true, true, true]);
   }, 60_000);

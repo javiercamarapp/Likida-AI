@@ -14,6 +14,8 @@ import { Icono } from '@/app/ui-proto/iconos';
 import { Aviso, TablaBase, type TonoEstado } from '../piezas/basicas';
 import { BotonConfirmar, CampoTexto } from '../piezas/cliente';
 import { CajonUrl } from './cajon-url';
+import { AvisoFuera, SeccionCancelar, SeccionCorreccion } from './corregir-cancelar';
+import type { LecturaCorreccion } from '@/lib/likida/liquidacion_externa/corregir_cancelar';
 import { getT } from '@/lib/i18n/servidor';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
@@ -64,6 +66,8 @@ export interface FilaDesglose {
   numeroPago?: string | null;
   /** El operador es de tipo rabón: se marca en la lista. */
   rabon?: boolean;
+  /** 1040: cancelada o reemplazada por una corrección: se sigue viendo, pero ya no suma. */
+  fuera?: 'cancelada' | 'reemplazada' | null;
   destinos: Record<RolVisible, DestinoVista>;
 }
 
@@ -104,11 +108,16 @@ export interface DesglosesProps {
 export interface AccionesDetalle {
   reenviar: (fd: FormData) => Promise<void>;
   liberar: (fd: FormData) => Promise<void>;
+  /** Solo si el rol administra la flota (`puedeMandarCorreccion`); sin ellas no se ofrecen. */
+  corregir?: (fd: FormData) => Promise<void>;
+  cancelar?: (fd: FormData) => Promise<void>;
 }
 
 export interface PanelDetalleProps {
   lectura: Promise<LecturaDetalle>;
   acciones: AccionesDetalle;
+  /** La versión distinta que mandó el sistema de la flota, si hay una por confirmar. Solo se lee para quien puede corregir. */
+  correccion?: Promise<LecturaCorreccion> | null;
   /** El código del resultado de la última acción (`des_msg`), ya validado con `leerMensajeDesglose`. */
   mensaje: MensajeDesglose | null;
   /** Los campos de la query a conservar (`tenant`, `vista`, `rol`). */
@@ -339,7 +348,7 @@ export async function SeccionDesgloses(p: DesglosesProps) {
               { titulo: tx('liqp.col.neto'), num: true }, { titulo: tx('proveedores.vista.estado') }, { titulo: tx('liqp.col.entrega') },
             ]}
             filas={filas.map((f) => {
-              const e = estadoDesglose(f.destinos, tx);
+              const e = f.fuera ? { rotulo: tx(f.fuera === 'cancelada' ? 'liqc.cancelada' : 'liqc.reemplazada'), tono: 'muted' as const } : estadoDesglose(f.destinos, tx);
               return {
                 clave: f.liquidacionId,
                 href: `${query(p.contexto, [...params, ['des_det', f.liquidacionId]])}#detalle-desglose`,
@@ -501,6 +510,20 @@ const mensajes = (tx: TAgentes = TR_ES.t): Record<string, MensajeDesglose> => ({
   r_reemplazado: { texto: tx('rest.este_desglose_ya_fue_reemplazado_por'), tono: 'bad' },
   r_no_liberable: { texto: tx('rest.este_desglose_trae_un_concepto_que'), tono: 'bad' },
   r_descartada: { texto: tx('atn.msg.r_descartada'), tono: 'bad' },
+  corregido_ok: { texto: tx('liqc.msg.corregido_ok'), tono: 'ok' },
+  corregido_retenido: { texto: tx('liqc.msg.corregido_retenido'), tono: 'ok' },
+  cancelado_ok: { texto: tx('liqc.msg.cancelado_ok'), tono: 'ok' },
+  cancelado_avisa: { texto: tx('liqc.msg.cancelado_avisa'), tono: 'ok' },
+  ya_cancelada: { texto: tx('liqc.msg.ya_cancelada'), tono: 'ok' },
+  r_cancelada: { texto: tx('liqc.msg.r_cancelada'), tono: 'bad' },
+  r_solo_administra: { texto: tx('liqc.msg.r_solo_administra'), tono: 'bad' },
+  r_motivo_obligatorio: { texto: tx('liqc.msg.r_motivo_obligatorio'), tono: 'bad' },
+  r_sin_propuesta: { texto: tx('liqc.msg.r_sin_propuesta'), tono: 'bad' },
+  r_version_cambio: { texto: tx('liqc.msg.r_version_cambio'), tono: 'bad' },
+  r_ya_reemplazada: { texto: tx('liqc.msg.r_ya_reemplazada'), tono: 'bad' },
+  r_sin_poliza: { texto: tx('liqc.bloqueada_poliza'), tono: 'bad' },
+  r_operador_no_encontrado: { texto: tx('liqc.bloqueada_operador'), tono: 'bad' },
+  r_dato_invalido: { texto: tx('liqc.msg.r_dato_invalido'), tono: 'bad' },
 });
 
 /** Solo los códigos conocidos: un texto inventado en la URL no se pinta. */
@@ -668,6 +691,7 @@ export async function PanelDetalleDesglose(p: PanelDetalleProps) {
   if (lectura.estado === 'no_encontrado') return marco(<p className="muted">{tx('rest.no_encontre_ese_desglose_en_tu')}</p>);
 
   const d = lectura.detalle;
+  const correccion = d.fuera || !p.acciones.corregir || !p.correccion ? null : await p.correccion;
   const motivo = d.retenido
     ? (d.retenido.por === 'neto' ? tx('liqp.det.retenido_neto') : d.retenido.por === 'poliza_provisional' ? tx('rest.retenido_poliza_provisional') : tx('rest.retenido_pide_revision'))
     : null;
@@ -695,6 +719,10 @@ export async function PanelDetalleDesglose(p: PanelDetalleProps) {
           {tx('vigia.vista.bitacora')} {d.bitacora} · {`${fechaCorta(d.periodoDesde)} – ${fechaCorta(d.periodoHasta)}`}{d.terminal ? ` · ${d.terminal}` : ''}
         </span>
       </div>
+      {d.fuera ? <AvisoFuera fuera={d.fuera} tx={tx} hrefVersion={(id) => `${query(p.contexto, [...p.params, ['des_det', id]])}#detalle-desglose`} /> : null}
+      {correccion && p.acciones.corregir ? (
+        <SeccionCorreccion lectura={correccion} liquidacionId={d.liquidacionId} bitacora={d.bitacora} corregir={p.acciones.corregir} rotuloRol={ROTULO_ROL_DETALLE} tx={tx} />
+      ) : null}
       {d.retenido ? (
         <Tarjeta variante="soft">
           <b>{tx('liqp.det.por_que')}</b><br />
@@ -708,13 +736,14 @@ export async function PanelDetalleDesglose(p: PanelDetalleProps) {
         <p className="muted sm">{d.descargaUrl ? tx('liqp.det.vigencia', { nombre: d.descargaNombre }) : d.sinArchivo ? tx('liqp.det.sin_archivo') : tx('rest.no_se_pudo_preparar_la_descarga')}</p>
       </section>
       <Recorrido d={d} tx={tx} />
-      <Reenviar d={d} accion={p.acciones.reenviar} />
+      {d.fuera ? null : <Reenviar d={d} accion={p.acciones.reenviar} />}
       {d.excepciones.length > 0 ? (
         <section>
           <h3 className="liqp-h">{tx('vigia.vista.excepciones')}</h3>
           <ListaExcepciones items={d.excepciones} />
         </section>
       ) : null}
+      {!d.fuera && p.acciones.cancelar ? <SeccionCancelar liquidacionId={d.liquidacionId} bitacora={d.bitacora} cancelar={p.acciones.cancelar} tx={tx} /> : null}
     </>,
     `${tx('vigia.vista.bitacora')} ${d.bitacora}`, pie,
   );

@@ -74,6 +74,25 @@ describe('ventanaDeContacto', () => {
   });
 });
 
+describe('la ventana es por LÍNEA y contacto (1042)', () => {
+  it('con línea propia lee la suya, no la de plataforma', async () => {
+    rpc.mockResolvedValue({ data: [{ estado: 'cerrada', ultimo_entrante_en: null, expira_en: null }], error: null });
+    expect((await ventanaDeContacto('5215512345678', AHORA, '111111')).estado).toBe('cerrada');
+    expect(rpc).toHaveBeenCalledWith('ventana_estado_wa_linea', { p_phone_number_id: '111111', p_telefono: '5215512345678', p_ahora: AHORA.toISOString() });
+  });
+  it('el mismo contacto por dos líneas abre dos ventanas distintas', async () => {
+    rpc.mockResolvedValue({ data: 'x', error: null });
+    await registrarEntrantesWhatsApp([
+      { from: '5215512345678', timestampMs: hace(1).getTime(), waMessageId: 'w.1', linea: { phoneNumberId: '111111' } },
+      { from: '5215512345678', timestampMs: hace(2).getTime(), waMessageId: 'w.2' },
+    ], () => AHORA.getTime());
+    expect(rpc.mock.calls.map(([f, a]) => [f, a.p_phone_number_id ?? null, a.p_wamid])).toEqual(expect.arrayContaining([
+      ['registrar_entrante_wa_linea', '111111', 'w.1'], ['registrar_entrante_wa', null, 'w.2'],
+    ]));
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('registrarEntrantesWhatsApp', () => {
   const ahoraMs = () => AHORA.getTime();
   it('usa la hora de META (timestampMs), normaliza el teléfono y manda el wamid', async () => {

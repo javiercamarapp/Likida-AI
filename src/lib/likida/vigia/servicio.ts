@@ -31,9 +31,10 @@ import { codigoDeError } from '@/lib/observability/sentry';
 import { appUrl } from '@/lib/env';
 import { normalizarTelefonoWa } from '@/lib/likida/wa_ventana';
 import { sendDocument } from '@/lib/meta/client';
+import { canalDeEnvio } from '@/lib/meta/canal_envio';
 import { enviarAlCliente, MAX_TEXTO_AL_CLIENTE } from './enviar';
 import { nombreDeAdjunto } from './adjuntos';
-import { avisarAprobacion, avisarEscalamiento, interpretarBoton, textoSinDatoUnidad, type DecisionBoton } from './avisos';
+import { textoDerivado, avisarAprobacion, avisarEscalamiento, interpretarBoton, textoSinDatoUnidad, type DecisionBoton } from './avisos';
 import { generarAvisos } from './aviso/generar';
 import { entregarAviso } from './aviso/entrega';
 import { contarPendientesViejos, TOPE_PENDIENTES_LEIDOS } from './aviso/cola';
@@ -47,7 +48,7 @@ import { evaluarMolestia } from './molestia';
 import { prioridadDe } from './prioridad';
 import { decidirEnvio } from './politica';
 import { claveCorreo, debeRespaldarPorCorreo, hashCorreo, reintentarCorreosVencidos, respaldarPorCorreo, unirDestinatarios } from './respaldo_correo';
-import { pulirBorrador, redactarBorrador, type ViajeParaRedactar } from './redactor';
+import { textoDerivacion, pulirBorrador, redactarBorrador, type ViajeParaRedactar } from './redactor';
 import { elegirRespuestaRapida } from './respuestas_rapidas';
 import { evaluarDecisionSombra, type DecisionSombra } from './sombra';
 import type { ContextoAvisosFlota, DepsVigia, GuardaConversacion, RepoVigia } from './puertos';
@@ -376,20 +377,30 @@ async function procesarEntrante(c: ContextoEntrante, deps: DepsVigia): Promise<v
     clasificacion: { intencion: cl.intencion, secundarias: cl.secundarias, senales },
     nombreContacto: contacto.nombre, nombreFlota, viaje, ahora,
     primerContacto: !contacto.avisoPrivacidadEn, avisoPrivacidadUrl: config.avisoPrivacidadUrl ?? `${appUrl()}/privacidad`,
-    respuestaRapida,
+    respuestaRapida, directo: config.modoAprobacion === 'directo',
   });
   const folio = viaje.tipo === 'uno' ? viaje.estatus.folio : null;
-  const pulido = await pulirBorrador(borrador, c.texto, folio, deps.pulir, tenantId);
+  // En `directo` nadie lee el texto antes que el cliente: sale la plantilla, sin que un modelo la reescriba.
+  const pulido = await pulirBorrador(borrador, c.texto, folio, config.modoAprobacion === 'directo' ? null : deps.pulir, tenantId);
   borrador = pulido.borrador;
   if (pulido.motivoDescartado) logger.info('vigia.pulido_descartado', { tenant: tenantId, motivo: pulido.motivoDescartado });
 
   // ── Política: ¿sale sola o la aprueba el gerente? ───────────────────────
   const aprobaciones = await repo.aprobacionesSinEditar(tenantId, cl.intencion);
   const decision = decidirEnvio({
-    config, clasificacion: { intencion: cl.intencion, confianza: cl.confianza, senales },
+    config, clasificacion: { intencion: cl.intencion, secundarias: cl.secundarias, confianza: cl.confianza, senales },
     borrador, conversacion: convActual, aprobacionesSinEditar: aprobaciones,
   });
   if (decision.accion === 'ninguna') return;
+  if (decision.accion === 'derivar') {
+    const disparo = senales.includes('folio_ajeno') ? 'folio_ajeno' : cl.intencion === 'pide_humano' ? 'pide_humano' : 'sin_dato';
+    await derivarAlGrupo({
+      ctx: { tenantId, conv: convActual, contacto, config, nombreCliente: nombreCliente ?? contacto.nombre, detalle: textoDerivado(c.tipo === 'texto' ? c.texto : null) },
+      mensajeId: recibido.mensajeId, intencion: cl.intencion, senales, disparo, motivo: decision.motivo, nombreFlota,
+      primerContacto: !contacto.avisoPrivacidadEn, avisoPrivacidadUrl: config.avisoPrivacidadUrl ?? `${appUrl()}/privacidad`,
+    }, deps);
+    return;
+  }
 
   // ¿Ya hay otra respuesta esperando al gerente en este hilo? Entonces el cliente que escribe varias
   // veces seguidas no le dispara un aviso por cada mensaje: ya fue avisado y el tablero las junta.
@@ -555,6 +566,7 @@ async function enviarSaliente(e: EntradaEnviarSaliente, deps: DepsVigia): Promis
   const enviarCliente = deps.enviarCliente ?? enviarAlCliente;
   const r = await enviarCliente({
     tenantId: e.tenantId, contacto: e.contacto, texto: e.texto, nombreFlota: e.nombreFlota, agenteHabilitado: e.config.habilitado,
+    registro: { conversacionId: e.conversacionId, mensajeId: e.mensajeId },
   }, deps.enviar);
   if (r.ok) {
     await repo.marcarEnviado(e.tenantId, e.mensajeId, { via: r.via, wamid: r.id, ahora });
@@ -572,6 +584,15 @@ async function enviarSaliente(e: EntradaEnviarSaliente, deps: DepsVigia): Promis
   await repo.marcarFallido(e.tenantId, e.mensajeId, `${r.motivo}: ${r.mensaje}`.slice(0, 300));
   await repo.evento(e.tenantId, { conversacionId: e.conversacionId, tipo: 'fallo_envio', detalle: { motivo: r.motivo, reintentable: r.reintentable } });
   return { ok: false, motivo: r.mensaje };
+}
+
+/** El archivo sale por la MISMA línea que el texto (el de la flota, si tiene); con esa línea caída no sale por otra. */
+function documentoPorLaLinea(tenantId: string): NonNullable<DepsVigia['enviarDocumento']> {
+  return async (telefono, link, nombre, pie) => {
+    const c = await canalDeEnvio(tenantId);
+    if ('error' in c) return { ok: false, error: c.error };
+    return c.canal ? sendDocument(telefono, link, nombre, pie, { canal: c.canal }) : sendDocument(telefono, link, nombre, pie);
+  };
 }
 
 /**
@@ -593,7 +614,7 @@ async function entregarAdjuntos(e: EntradaEnviarSaliente, via: 'texto' | 'botone
       await repo.evento(e.tenantId, { ...base, tipo: 'adjunto_fallo', detalle: { adjunto: adj.clave, motivo: 'archivo_no_disponible' } });
       continue;
     }
-    const mandar = deps.enviarDocumento ?? sendDocument;
+    const mandar = deps.enviarDocumento ?? documentoPorLaLinea(e.tenantId);
     const r = await mandar(e.contacto.telefono, archivo.url, archivo.nombre, archivo.pie);
     if (r.ok) await repo.evento(e.tenantId, { ...base, tipo: 'adjunto_enviado', clave, detalle: { adjunto: adj.clave } });
     else await repo.evento(e.tenantId, { ...base, tipo: 'adjunto_fallo', detalle: { adjunto: adj.clave, motivo: 'rechazado', codigo: r.codigo ?? null } });
@@ -605,6 +626,8 @@ async function entregarAdjuntos(e: EntradaEnviarSaliente, via: 'texto' | 'botone
 // ═══════════════════════════════════════════════════════════════════════════
 
 interface ContextoEscalamiento {
+  /** 1039: lo que lee el coordinador en vez del motivo genérico. */
+  detalle?: string;
   tenantId: string;
   conv: Pick<Conversacion, 'id' | 'sinRespuestaDesde'>;
   contacto: Contacto;
@@ -614,6 +637,46 @@ interface ContextoEscalamiento {
 
 /** `obsoleto`: el hilo ya no esperaba (o cambió de ciclo) cuando el barrido llegó a escribir; no se avisa ni se toca. */
 export type ResultadoEscalamiento = 'avisado' | 'registrado' | 'sin_destinatario' | 'duplicado' | 'fallo_envio' | 'obsoleto';
+
+/** Cada cuánto, como mucho, se le repite al mismo cliente que lo pida en su grupo (el coordinador sí se entera de cada ciclo). */
+const REPETIR_DERIVACION_MS = 10 * 60_000;
+
+/**
+ * Modo `directo`: no hay dato confirmado (o es algo que decide una persona). PRIMERO se avisa al coordinador y después se le contesta al
+ * cliente: contestar cierra el ciclo de espera, y un aviso que no salió tiene que poder reintentarlo el barrido. Si nadie recibió el
+ * aviso, el texto no dice que se avisó.
+ */
+async function derivarAlGrupo(e: {
+  ctx: Omit<ContextoEscalamiento, 'conv'> & { conv: Conversacion }; mensajeId: string; intencion: Clasificacion['intencion']; senales: string[]; motivo: string; nombreFlota: string;
+  disparo: Extract<MotivoEscalamiento, 'pide_humano' | 'sin_dato' | 'folio_ajeno'>; primerContacto: boolean; avisoPrivacidadUrl: string;
+}, deps: DepsVigia): Promise<void> {
+  const { repo } = deps;
+  const { tenantId, conv, contacto, config } = e.ctx;
+  const ahora = ahoraDe(deps);
+  const accion = evaluarEscalamiento({
+    conversacion: { ...conv, estado: 'activa', sinRespuestaDesde: conv.sinRespuestaDesde ?? ahora.toISOString() },
+    config, ahoraMs: ahora.getTime(), disparoInmediato: e.disparo,
+  });
+  let avisado = false;
+  if (accion) {
+    // Una molestia crítica salta al nivel 2: el coordinador (nivel 1) también se entera, con la misma clave que usaría el barrido.
+    if (accion.nivel === 2 && conv.escalamientoNivel < 1 && !conv.atendidaEn) {
+      avisado = (await ejecutarEscalamiento({ ...accion, nivel: 1, clave: accion.clave.replace(/:n2$/, ':n1') }, e.ctx, deps)) === 'avisado';
+    }
+    avisado = (await ejecutarEscalamiento(accion, e.ctx, deps)) === 'avisado' || avisado;
+  }
+  const primera = await repo.evento(tenantId, {
+    conversacionId: conv.id, tipo: 'sin_dato', clave: `${conv.id}:derivada:${Math.floor(ahora.getTime() / REPETIR_DERIVACION_MS)}`, detalle: { decision: 'derivar', motivo: e.motivo, avisado },
+  });
+  if (!primera) return;
+  const texto = textoDerivacion({ nombreContacto: contacto.nombre, nombreFlota: e.nombreFlota, primerContacto: e.primerContacto, avisoPrivacidadUrl: e.avisoPrivacidadUrl }, avisado);
+  const saliente = await repo.crearSaliente(tenantId, {
+    conversacionId: conv.id, respuestaA: e.mensajeId, autor: 'agente', texto, estado: 'aprobado', intencion: e.intencion, riesgo: 'bajo',
+    datosRespaldo: { derivada: true }, senales: e.senales, autoenviado: true, aprobadoPor: null,
+  });
+  if (!saliente.creado) return;
+  await enviarSaliente({ tenantId, mensajeId: saliente.id, texto, contacto, config, conversacionId: conv.id, nombreFlota: e.nombreFlota, autoenviado: true, adjuntos: [] }, deps);
+}
 
 async function ejecutarEscalamiento(
   a: AccionEscalamiento, c: ContextoEscalamiento, deps: DepsVigia, opciones: { enviar: boolean; guardaCiclo?: boolean } = { enviar: true },
@@ -705,7 +768,12 @@ async function avisarADestinatario(
   if (d.telefono) {
     const r = await avisarEscalamiento({
       tenantId: c.tenantId, telefonoDestino: d.telefono, mensajeId: ultimo, nombreCliente: c.nombreCliente ?? 'Un cliente',
-      motivo: a.motivo, minutosEsperando: a.minutosEsperando, nivel: a.nivel, ...(servicio ? { servicio } : {}),
+      motivo: a.motivo, minutosEsperando: a.minutosEsperando, nivel: a.nivel, ...(servicio ? { servicio } : {}), ...(c.detalle ? { detalle: c.detalle } : {}),
+      referencia: {
+        tipo: 'vigia_escalamiento', conversacionId: c.conv.id, nivel: nivelEv, destinatarioHash: hash, servicio: Boolean(servicio),
+        correo: !servicio && d.correo && c.config.respaldoCorreo
+          ? { clave: claveCorreo(a.clave, d.correo), directorId: d.directorId, correo: d.correo, datos: datosCorreo } : null,
+      },
     }, deps.enviar);
     if (r.ok) {
       entregado = true;
@@ -810,6 +878,9 @@ async function destinatariosDe(repo: RepoVigia, tenantId: string, contacto: Cont
 
 export interface Actor { tenantId: string; userId: string }
 
+/** Quien toma un hilo: una cuenta, o alguien de la lista de avisos sin cuenta (`userId` null; queda su nombre en la bitácora). */
+export interface ActorToma { tenantId: string; userId: string | null; porAviso?: { nombre: string | null; destinatarioHash: string } }
+
 export type ResultadoDecision =
   | { ok: true; mensaje: string }
   | { ok: false; motivo: 'no_encontrado' | 'ya_atendido' | 'texto_invalido' | 'agente_apagado' | 'envio_fallido' | 'contacto'; mensaje: string };
@@ -870,7 +941,7 @@ export async function rechazarMensaje(actor: Actor, mensajeId: string, deps: Dep
 }
 
 /** «Yo me encargo»: el hilo pasa a manos humanas y el agente deja de redactar. */
-export async function tomarConversacion(actor: Actor, conversacionId: string, deps: DepsVigia): Promise<ResultadoDecision> {
+export async function tomarConversacion(actor: ActorToma, conversacionId: string, deps: DepsVigia): Promise<ResultadoDecision> {
   const { repo } = deps;
   const conv = await repo.conversacion(actor.tenantId, conversacionId);
   if (!conv || conv.estado !== 'activa') return { ok: false, motivo: 'no_encontrado', mensaje: 'No encuentro esa conversación activa en tu flota.' };
@@ -880,7 +951,10 @@ export async function tomarConversacion(actor: Actor, conversacionId: string, de
   });
   // Los borradores pendientes de ese hilo quedan sin efecto: ya los lleva una persona.
   await descartarPendientes(actor.tenantId, conv.id, deps);
-  await repo.evento(actor.tenantId, { conversacionId: conv.id, tipo: 'tomada', actorUserId: actor.userId });
+  await repo.evento(actor.tenantId, { conversacionId: conv.id, tipo: 'tomada', actorUserId: actor.userId,
+    ...(actor.porAviso ? { destinatarioHash: actor.porAviso.destinatarioHash, detalle: { via: 'aviso_whatsapp', nombre: actor.porAviso.nombre } } : {}) });
+  // Sin cuenta no hay tablero que abrir: se le dice qué sigue, no una liga que le va a negar el paso.
+  if (!actor.userId) return { ok: true, mensaje: 'Listo, el hilo es tuyo: el agente ya no contesta ahí. Atiende al cliente directamente; quedó registrado que lo tomaste.' };
   return { ok: true, mensaje: `Listo, el hilo es tuyo: el agente ya no redacta ahí. Contesta desde ${appUrl()}/dashboard/agentes/vigia.` };
 }
 

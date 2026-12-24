@@ -168,6 +168,7 @@ export function leerFormularioConfig(fd: FormData, tx: TAgentes = TR_ES.t, ta: T
         rhCorreos,
         archivoCorreo: correo(tx('rest.buzon_de_archivo'), String(fd.get('archivoCorreo') ?? '')),
         enviaCoordinador: fd.get('enviaCoordinador') === 'on',
+        recordatorioRetenidas: fd.get('recordatorioRetenidas') === 'on',
         enviaRh: rhCorreos.length > 0,
         etiquetaViaje: etiquetaViaje || 'Pago de viaje',
         agruparViaje,
@@ -239,6 +240,7 @@ export function VistaConfiguracionLiquidacion({ error, config, hayFila, disponib
             <CampoTexto tipo="email" etiqueta={tx('rest.buzon_de_archivo')} name="archivoCorreo" defaultValue={config.archivoCorreo ?? ''} maxLength={MAX_CORREO} placeholder={tx('rest.sin_definir')} disabled={off}
               ayuda={tx('rest.recibe_una_copia_de_cada_desglose')} />
             <Casilla etiqueta={tx('rest.enviar_tambien_al_coordinador_del_operador')} name="enviaCoordinador" defaultChecked={config.enviaCoordinador} disabled={off} />
+            <Casilla etiqueta={tx('rest.recordatorio_semanal_de_retenidas')} name="recordatorioRetenidas" defaultChecked={config.recordatorioRetenidas === true} disabled={off} />
             <Fieldset leyenda={tx('rest.tipos_de_operador_que_reciben_su')} ayuda={tx('rest.un_tipo_que_no_marques_o')}>
               {tiposOperador(tx).map((t) => (
                 <Casilla key={t.valor} etiqueta={t.etiqueta} name="tiposQueReciben" value={t.valor} defaultChecked={config.tiposQueReciben.includes(t.valor)} disabled={off} />

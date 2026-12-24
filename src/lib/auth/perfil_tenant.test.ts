@@ -18,8 +18,10 @@ let colgarLista = false;
 /** «Próximamente» por flota (1038): filas de `tenant_agente_proximamente` por tenant (sin entrada = ninguna). */
 let proxPorTenant = new Map<string, Resp>();
 let lecturasProx = 0;
+const rpc = vi.fn(async (_f: string, _a: Record<string, unknown>): Promise<Resp> => ({ data: true, error: null }));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
+    rpc: (f: string, a: Record<string, unknown>) => rpc(f, a),
     from: (t: string) => {
       if (t === 'tenant_agente_proximamente') {
         const q: Record<string, unknown> = {};
@@ -231,6 +233,26 @@ describe('moduloEnStandBy: la puerta del WhatsApp de la fase 1 de «Próximament
     expect(await m.moduloEnStandBy(SIN, 'conductor')).toBe(true);
     expect(await m.moduloEnStandBy(SIN, 'liquidacion')).toBe(false);
     expect(await m.moduloEnStandBy(CON, 'vigia')).toBe(false);
+  });
+});
+
+describe('poner y quitar «Próximamente» desde /admin (1042)', () => {
+  it('pasa la flota, el agente y QUIÉN lo hizo, y la siguiente lectura ya ve el cambio', async () => {
+    await m.agentesProximamenteDeTenant(CON, 1000);
+    proxPorTenant.set(CON, { data: [{ agente: 'peajes' }], error: null });
+    expect(await m.fijarAgenteProximamente(CON, 'peajes', true, 'admin-1')).toBe(true);
+    expect(rpc).toHaveBeenLastCalledWith('fijar_agente_proximamente', { p_tenant: CON, p_agente: 'peajes', p_proximamente: true, p_actor: 'admin-1' });
+    expect(await m.agentesProximamenteDeTenant(CON, 1001)).toEqual(['peajes']);
+  });
+  it('sin cambio lo dice; con error lanza, no finge', async () => {
+    rpc.mockResolvedValueOnce({ data: false, error: null });
+    expect(await m.fijarAgenteProximamente(CON, 'peajes', false, 'admin-1')).toBe(false);
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'x' } });
+    await expect(m.fijarAgenteProximamente(CON, 'peajes', false, 'admin-1')).rejects.toThrow();
+  });
+  it('la lectura de /admin lanza si la base falla: no enseña un estado inventado', async () => {
+    proxPorTenant.set(CON, { data: null, error: { message: 'caída' } });
+    await expect(m.leerAgentesProximamente(CON)).rejects.toThrow();
   });
 });
 

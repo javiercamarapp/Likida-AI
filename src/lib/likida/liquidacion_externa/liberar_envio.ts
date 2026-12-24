@@ -37,7 +37,9 @@ export type MotivoRechazoLiberar =
   /** H759-M5: una corrección (-R<n>) lo reemplazó: lo que se libera es la corrección, no este original. */
   | 'reemplazado'
   /** 30-nov-2026: una persona lo DESCARTÓ desde «Necesitan atención» (decisión final): ya no se libera. */
-  | 'descartada';
+  | 'descartada'
+  /** 1040: alguien la canceló. */
+  | 'cancelada';
 
 export type ResultadoLiberar =
   | { estado: 'liberado'; entregas: number; roles: string[] }
@@ -106,6 +108,8 @@ export async function liberarEnvio(
 
   const liq = await deps.leerLiquidacion(tenantId, liquidacionId);
   if (!liq) return rechazo('no_encontrada', 'No encontré ese desglose en tu flota.');
+  if (liq.fueraDeTotales === 'cancelada') return rechazo('cancelada', 'Esta bitácora se canceló: ya no se envía.');
+  if (liq.fueraDeTotales === 'reemplazada') return rechazo('reemplazado', 'Este desglose ya fue reemplazado por una corrección: libera la corrección, no el original.');
 
   const [cab, config, entregas, excepciones] = await Promise.all([
     deps.leerDesglose(tenantId, liquidacionId), deps.leerConfig(tenantId), deps.entregas(tenantId, liquidacionId),

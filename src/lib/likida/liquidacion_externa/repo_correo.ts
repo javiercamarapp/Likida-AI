@@ -78,6 +78,8 @@ export interface ConfigCorreo {
    * Ausente (base sin la 1017, o quien arma la config a mano) = `true`, el comportamiento de siempre.
    */
   enviaOperador?: boolean;
+  /** 1040: recordatorio semanal a quienes revisan con las retenidas sin decidir. Apagado mientras la flota no lo encienda; ausente = apagado. */
+  recordatorioRetenidas?: boolean;
   etiquetaViaje: string;
   agruparViaje: boolean;
   conceptosViaje: string[];
@@ -249,6 +251,9 @@ const COLS_CONFIG_SIN_0940 = `${COLS_CONFIG_BASE}, ${COLS_CONFIG_0933}`;
 const COLS_CONFIG = `${COLS_CONFIG_SIN_0940}, ${COLS_CONFIG_0940}`;
 /** C09: la columna de la migración 1017 (modo «solo RH»). Con una base que aún no la tiene se lee sin ella (el operador sigue recibiendo). */
 const COLS_CONFIG_CON_1017 = `${COLS_CONFIG}, envia_operador`;
+/** 1040: el recordatorio semanal. Con una base que aún no la tiene se lee sin ella (apagado). */
+const COLS_CONFIG_CON_1040 = `${COLS_CONFIG_CON_1017}, recordatorio_retenidas`;
+const faltaColumna1040 = (e: ErrorPg): boolean => !!e && /recordatorio_retenidas/.test(e.message ?? '');
 const faltaColumna1017 = (e: ErrorPg): boolean => !!e && /envia_operador/.test(e.message ?? '');
 const faltaColumna0933 = (e: ErrorPg): boolean => !!e && /remitente_correo|revisores|primer_mes_hasta/.test(e.message ?? '');
 const faltaColumna0940 = (e: ErrorPg): boolean => !!e && /no_enviar_antes_de/.test(e.message ?? '');
@@ -280,6 +285,7 @@ function aConfig(r: Fila): ConfigCorreo {
     enviaCoordinador: r.envia_coordinador !== false,
     enviaRh: r.envia_rh !== false,
     enviaOperador: r.envia_operador !== false,
+    recordatorioRetenidas: r.recordatorio_retenidas === true,
     etiquetaViaje: String(r.etiqueta_viaje ?? CONFIG_CORREO_POR_DEFECTO.etiquetaViaje),
     agruparViaje: r.agrupar_viaje === true,
     conceptosViaje: lista(r.conceptos_viaje),
@@ -296,7 +302,11 @@ export async function leerConfigCorreo(tenantId: string): Promise<Lectura<Config
   // Una sola consulta con las columnas que se pidan: cada respaldo de abajo solo cambia la lista.
   const leerCon = (cols: string) => acotada(supabaseAdmin().from('liquidacion_correo_config')
     .select(cols).eq('tenant_id', tenantId).maybeSingle(), 'liqcorreo.config_leer');
-  let res = await leerCon(COLS_CONFIG_CON_1017);
+  let res = await leerCon(COLS_CONFIG_CON_1040);
+  if (faltaColumna1040((res as unknown as { error: ErrorPg }).error)) {
+    logger.warn('liqcorreo.config_sin_1040', {});
+    res = await leerCon(COLS_CONFIG_CON_1017);
+  }
   // C09: una base sin la 1017 (modo «solo RH») se lee con todo lo demás; el operador sigue recibiendo como siempre.
   if (faltaColumna1017((res as unknown as { error: ErrorPg }).error)) {
     logger.warn('liqcorreo.config_sin_1017', {});
@@ -379,6 +389,7 @@ export async function guardarConfigCorreo(tenantId: string, c: ConfigCorreo, por
     archivo_correo: normalizarCorreo(c.archivoCorreo, 'archivo_correo'),
     envia_coordinador: c.enviaCoordinador,
     envia_rh: c.enviaRh,
+    ...(c.recordatorioRetenidas === undefined ? {} : { recordatorio_retenidas: c.recordatorioRetenidas }),
     etiqueta_viaje: c.etiquetaViaje,
     agrupar_viaje: c.agruparViaje,
     conceptos_viaje: c.conceptosViaje,
@@ -725,11 +736,13 @@ export async function listarDesgloses(
   tenantId: string, filtro: FiltroDesgloses = {}, cursor: CursorLista | null = null,
 ): Promise<Lectura<{ items: Desglose[]; siguiente: CursorLista | null }>> {
   const limite = Math.min(Math.max(Math.trunc(filtro.limite ?? 50), 1), 200);
-  let q = supabaseAdmin().from('liquidacion_desglose').select(COLS_DESGLOSE).eq('tenant_id', tenantId);
+  let q = supabaseAdmin().from('liquidacion_desglose')
+    .select(filtro.soloRetenidos ? `${COLS_DESGLOSE}, liquidacion_externa!inner(fuera_de_totales)` : COLS_DESGLOSE).eq('tenant_id', tenantId);
   if (filtro.bitacora) q = q.eq('bitacora', filtro.bitacora);
   if (filtro.terminal) q = q.eq('terminal', filtro.terminal);
   // Retenido de verdad: el histórico omitido lleva motivo pero ni se envía ni espera a nadie (decisión del dueño, 23-dic-2026).
-  if (filtro.soloRetenidos) q = q.not('retenida_motivo', 'is', null).not('retenida_motivo', 'like', `${MARCA_RETENIDA_OMITIDA}%`);
+  if (filtro.soloRetenidos) q = q.not('retenida_motivo', 'is', null).not('retenida_motivo', 'like', `${MARCA_RETENIDA_OMITIDA}%`)
+    .is('liquidacion_externa.fuera_de_totales', null);
   if (cursor) {
     q = q.or(`created_at.lt.${cursor.creadoEn},and(created_at.eq.${cursor.creadoEn},liquidacion_externa_id.lt.${cursor.id})`);
   }
@@ -1322,6 +1335,35 @@ export async function abrirExcepcion(
   return { id: Number(filas[0]?.id), nueva: true };
 }
 
+// ── La versión propuesta de una bitácora (1040): PRIVADA, trae importes ─────
+
+export interface PropuestaCorreccion { huella: string; desglose: unknown; sistemaOrigen: string | null; recibidaEn: string }
+
+/** Guarda (o reemplaza) la versión distinta que reenvió el origen. Una por bitácora: vale la última que llegó. */
+export async function guardarPropuestaCorreccion(
+  tenantId: string, liquidacionId: string, p: { huella: string; desglose: unknown; sistemaOrigen: string }, ahora: Date,
+): Promise<void> {
+  const res = await acotada(supabaseAdmin().from('liquidacion_correccion_propuesta').upsert({
+    liquidacion_externa_id: liquidacionId, tenant_id: tenantId, huella: p.huella, desglose: p.desglose,
+    sistema_origen: p.sistemaOrigen.slice(0, 60), recibida_en: ahora.toISOString(),
+  }, { onConflict: 'liquidacion_externa_id' }).select('liquidacion_externa_id'), 'liqcorreo.propuesta_guardar');
+  exigirEscritura(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.propuesta_guardar');
+}
+
+export async function leerPropuestaCorreccion(tenantId: string, liquidacionId: string): Promise<PropuestaCorreccion | null> {
+  const res = await acotada(supabaseAdmin().from('liquidacion_correccion_propuesta').select('huella, desglose, sistema_origen, recibida_en')
+    .eq('tenant_id', tenantId).eq('liquidacion_externa_id', liquidacionId).maybeSingle(), 'liqcorreo.propuesta_leer');
+  const r = exigirEscritura(res as unknown as { data: Fila | null; error: ErrorPg }, 'liqcorreo.propuesta_leer');
+  return r ? { huella: String(r.huella), desglose: r.desglose, sistemaOrigen: (r.sistema_origen as string | null) ?? null, recibidaEn: String(r.recibida_en) } : null;
+}
+
+/** Borra la propuesta recibida hasta `hasta`: una más nueva, que llegó mientras se aplicaba la anterior, se conserva. */
+export async function borrarPropuestaCorreccion(tenantId: string, liquidacionId: string, hasta: Date): Promise<void> {
+  const res = await acotada(supabaseAdmin().from('liquidacion_correccion_propuesta').delete()
+    .eq('tenant_id', tenantId).eq('liquidacion_externa_id', liquidacionId).lte('recibida_en', hasta.toISOString()).select('liquidacion_externa_id'), 'liqcorreo.propuesta_borrar');
+  exigirEscritura(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.propuesta_borrar');
+}
+
 export async function resolverExcepcion(tenantId: string, id: number, ahora: Date): Promise<boolean> {
   const res = await acotada(supabaseAdmin().from('liquidacion_excepcion').update({ resuelta_en: ahora.toISOString() })
     .eq('tenant_id', tenantId).eq('id', id).is('resuelta_en', null).select('id'), 'liqcorreo.excepcion_resolver');
@@ -1466,12 +1508,14 @@ export async function firmarXlsx(tenantId: string, ruta: string, ttlSegundos: nu
 
 /** Lo mínimo de una liquidación con su encabezado y su operador (la fila de la bandeja). */
 export interface ResumenLiquidacionFila {
+  /** 1040: ausente = cuenta en totales. */
+  fueraDeTotales?: 'cancelada' | 'reemplazada';
   id: string; claveExterna: string; bitacora: string; operadorId: string | null; operadorNombre: string | null; numeroEmpleado: string | null;
   periodoDesde: string | null; periodoHasta: string | null; neto: number | null; moneda: 'MXN' | 'USD'; creadoEn: string;
   retenidaMotivo: string | null; poliza: string | null; tipoOperador: string | null; unidad: string | null;
 }
 
-const COLS_RESUMEN_BASE = 'id, clave_externa, operador_id, total, moneda, periodo_desde, periodo_hasta, created_at, operador:operador_id(nombre, numero_empleado)';
+const COLS_RESUMEN_BASE = 'id, clave_externa, operador_id, total, moneda, periodo_desde, periodo_hasta, created_at, fuera_de_totales, operador:operador_id(nombre, numero_empleado)';
 const COLS_DESGLOSE_RESUMEN = 'bitacora, folio_origen, poliza, unidad, tipo_operador, retenida_motivo';
 
 /** El encabezado embebido puede venir como objeto (uno a uno) o como lista de uno: se aceptan los dos. */
@@ -1494,6 +1538,7 @@ function aResumenFila(r: Fila): ResumenLiquidacionFila {
     neto: r.total == null ? null : Number(r.total), moneda: r.moneda === 'USD' ? 'USD' : 'MXN', creadoEn: String(r.created_at),
     retenidaMotivo: d ? ((d.retenida_motivo as string | null) ?? null) : null, poliza: d ? ((d.poliza as string | null) ?? null) : null,
     tipoOperador: d ? ((d.tipo_operador as string | null) ?? null) : null, unidad: d ? ((d.unidad as string | null) ?? null) : null,
+    ...(r.fuera_de_totales ? { fueraDeTotales: r.fuera_de_totales as 'cancelada' | 'reemplazada' } : {}),
   };
 }
 
@@ -1502,7 +1547,7 @@ export async function leerRetenidasAtencion(tenantId: string): Promise<ResumenLi
   const filas = await traerTodo<Fila>(
     (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
       .select(`${COLS_RESUMEN_BASE}, liquidacion_desglose!inner(${COLS_DESGLOSE_RESUMEN})`, a === 0 ? { count: 'exact' } : {})
-      .eq('tenant_id', tenantId).not('liquidacion_desglose.retenida_motivo', 'is', null).order('id').range(a, b), 'liqcorreo.atencion_retenidas') as never,
+      .eq('tenant_id', tenantId).is('fuera_de_totales', null).not('liquidacion_desglose.retenida_motivo', 'is', null).order('id').range(a, b), 'liqcorreo.atencion_retenidas') as never,
     'liqcorreo.atencion_retenidas');
   return filas.map(aResumenFila);
 }
@@ -1568,7 +1613,7 @@ export async function leerHistorialOperadores(
     const filas = await traerTodo<Fila>(
       (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
         .select('id, operador_id, total, conceptos, created_at', a === 0 ? { count: 'exact' } : {})
-        .eq('tenant_id', tenantId).in('operador_id', tanda).gte('created_at', desde).order('id').range(a, b), 'liqcorreo.atencion_historial') as never,
+        .eq('tenant_id', tenantId).is('fuera_de_totales', null).in('operador_id', tanda).gte('created_at', desde).order('id').range(a, b), 'liqcorreo.atencion_historial') as never,
       'liqcorreo.atencion_historial');
     for (const r of filas) {
       salida.push({
@@ -1587,7 +1632,7 @@ export async function leerDesglosesRecientes(
   const filas = await traerTodo<Fila>(
     (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
       .select('id, operador_id, total, conceptos, created_at, liquidacion_desglose!inner(retenida_motivo)', a === 0 ? { count: 'exact' } : {})
-      .eq('tenant_id', tenantId).gte('created_at', desde).order('id').range(a, b), 'liqcorreo.atencion_recientes') as never,
+      .eq('tenant_id', tenantId).is('fuera_de_totales', null).gte('created_at', desde).order('id').range(a, b), 'liqcorreo.atencion_recientes') as never,
     'liqcorreo.atencion_recientes');
   return filas.map((r) => ({
     id: String(r.id), operadorId: String(r.operador_id), total: Number(r.total), creadoEn: String(r.created_at),
@@ -1605,7 +1650,7 @@ export async function leerLlegadasDesde(tenantId: string, desde: string): Promis
   const filas = await traerTodo<Fila>(
     (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
       .select('id, clave_externa, created_at, liquidacion_desglose!inner(bitacora, folio_origen, retenida_motivo)', a === 0 ? { count: 'exact' } : {})
-      .eq('tenant_id', tenantId).gte('created_at', desde).order('id').range(a, b), 'liqcorreo.corrida_llegadas') as never,
+      .eq('tenant_id', tenantId).is('fuera_de_totales', null).gte('created_at', desde).order('id').range(a, b), 'liqcorreo.corrida_llegadas') as never,
     'liqcorreo.corrida_llegadas');
   return filas.map(aResumenFila);
 }
@@ -1714,7 +1759,7 @@ export async function historialCompletoOperador(
   const filas = await traerTodo<Fila>(
     (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
       .select('id, total, moneda, conceptos, created_at, liquidacion_desglose(unidad, tipo_operador, retenida_motivo)', a === 0 ? { count: 'exact' } : {})
-      .eq('tenant_id', tenantId).eq('operador_id', operadorId).order('id').range(a, b), 'liqcorreo.operador_historial') as never,
+      .eq('tenant_id', tenantId).is('fuera_de_totales', null).eq('operador_id', operadorId).order('id').range(a, b), 'liqcorreo.operador_historial') as never,
     'liqcorreo.operador_historial');
   return filas.map((r) => {
     const d = embebido(r.liquidacion_desglose);
@@ -1747,7 +1792,7 @@ export interface TotalNetoMoneda { moneda: 'MXN' | 'USD'; neto: number; desglose
 function netosDesde(tenantId: string, columna: 'created_at' | 'enviada_en', desde: string, hasta: string | null, consulta: string): Promise<Fila[]> {
   return traerTodo<Fila>((a, b) => {
     const q = supabaseAdmin().from('liquidacion_externa')
-      .select('id, total, moneda, enviada_en', a === 0 ? { count: 'exact' } : {}).eq('tenant_id', tenantId).gte(columna, desde);
+      .select('id, total, moneda, enviada_en', a === 0 ? { count: 'exact' } : {}).eq('tenant_id', tenantId).is('fuera_de_totales', null).gte(columna, desde);
     return acotada((hasta === null ? q : q.lt(columna, hasta)).order('id').range(a, b), consulta) as never;
   }, consulta);
 }

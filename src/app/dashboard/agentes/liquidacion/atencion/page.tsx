@@ -16,6 +16,7 @@ import { MarcoLiquidaciones } from '../marco-liquidaciones';
 import { getT } from '@/lib/i18n/servidor';
 import { cargarBandeja, cargarDetalleExcepcion, cargarDetalleLiquidacion, leerItemsAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
 import { decidirAtencion, dependenciasDecisionPorOmision, liberarSinReglaEnBloque } from '@/lib/likida/liquidacion_externa/atencion_decision';
+import { puedeMandarCorreccion } from '@/lib/likida/liquidacion_externa/correccion_permiso';
 import type { AccionDecision } from '@/lib/likida/liquidacion_externa/atencion';
 import {
   PanelDetalleAtencion, RUTA_ATENCION, VistaAtencion, claveObjetivo, leerFiltroAtencion, leerMensajeAtencion, leerObjetivo, paramsDeFiltro,
@@ -147,6 +148,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
             hrefOperador={verOperadores ? (id) => `/dashboard/operadores/${id}${sufijo}` : null}
             hrefCerrar={`${RUTA_ATENCION}${qs(paramsLista)}#bandeja`}
             hrefLiquidacion={(id) => `${RUTA_ATENCION}${qs([...paramsLista, ['det', `liq:${id}`]])}#detalle-atencion`}
+            hrefCorregir={puedeMandarCorreccion(rol) ? (id) => `${RUTA_PADRE}${qs([['des_det', id]])}#detalle-desglose` : undefined}
             hrefPdf={exporta ? (id) => `/api/export/liquidaciones-externas?${new URLSearchParams([...contexto.filter(([k]) => k === 'tenant'), ['pdf', id]]).toString()}` : null}
           />
         )}

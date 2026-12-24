@@ -23,7 +23,10 @@ import type { ContextoCatalogo } from './catalogo_cliente';
 import { llaveTexto } from './catalogos';
 import { normalizarNumero } from './normalizar';
 import { campoDestino, MAX_DESTINOS } from './plantilla_tms';
+import { COLUMNAS_DISTANCIA, plantillaDistanciasCsv } from './plantillas_extra';
 import type { Hallazgo } from './validacion';
+
+export { COLUMNAS_DISTANCIA, plantillaDistanciasCsv };
 
 export type TipoRuta = 'cp' | 'municipio';
 
@@ -193,7 +196,6 @@ export const ROTULO_DISTANCIA = campoDoc('distancia_km')?.rotulo ?? 'Distancia (
 
 // ── Importación CSV (misma mecánica que T-A3-21) ────────────────────────────
 
-export const COLUMNAS_DISTANCIA = ['cliente', 'tipo', 'origen', 'destino', 'km'] as const;
 export const TABLA_DISTANCIA = 'cp_distancia';
 export const CONFLICTO_DISTANCIA = 'tenant_id,cliente_id,tipo,origen,destino';
 
@@ -205,14 +207,6 @@ export interface PuertoDistancias {
   clientes(tenantId: string): Promise<Array<{ id: string; nombre: string }>>;
   existentes(tenantId: string, clienteIds: string[]): Promise<RegistroDistancia[]>;
   aplicarLote(tenantId: string, registros: RegistroDistancia[], actorId: string): Promise<void>;
-}
-
-const EJEMPLO = ['Cliente de ejemplo', 'cp', '00000', '00001', '100'];
-const celdaCsv = (v: string): string => (/[",;\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-
-/** El CSV vacío: encabezado + UNA fila sintética (su cliente no existe: hay que cambiarla). */
-export function plantillaDistanciasCsv(): string {
-  return `﻿${COLUMNAS_DISTANCIA.join(',')}\r\n${EJEMPLO.map(celdaCsv).join(',')}\r\n`;
 }
 
 export const claveDeRuta = (r: Pick<RegistroDistancia, 'cliente_id' | 'tipo' | 'origen' | 'destino'>): string =>

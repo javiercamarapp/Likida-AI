@@ -39,6 +39,7 @@ import '@/lib/likida/orquestador/herramientas';
 import '@/lib/likida/orquestador/fuentes_reales';
 import { conPermisos } from '@/lib/likida/orquestador/herramientas';
 import { herramientasDelRol, herramientasDelPerfil, herramientaPermitidaEnPerfil } from '@/lib/likida/orquestador/permisos';
+import { reportesDe } from '@/lib/likida/orquestador/consultas_periodo';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 
 // ── El contrato de bloques ──────────────────────────────────────────────────
@@ -48,7 +49,9 @@ export type Bloque =
   | { tipo: 'cifra'; valor: number; formato?: 'mxn' | 'litros' | 'numero'; nota?: string }
   | { tipo: 'tabla'; filas: Array<[string, string | number]> }
   | { tipo: 'dona'; segmentos: Array<{ etiqueta: string; valor: number }> }
-  | { tipo: 'serie'; puntos: Array<{ dia: string; valor: number }>; formato?: 'mxn' | 'numero' };
+  | { tipo: 'serie'; puntos: Array<{ dia: string; valor: number }>; formato?: 'mxn' | 'numero' }
+  /** Un reporte descargable. Lo agrega el SERVIDOR con lo que ofreció una herramienta; si lo escribe el modelo, `validarBloques` lo descarta. */
+  | { tipo: 'reporte'; etiqueta: string; ruta: string };
 
 const TOOLS_LECTURA = [
   'kpis_flota', 'acreditables_periodo', 'motor_fiscal', 'viajes_flota',
@@ -60,6 +63,8 @@ const TOOLS_LECTURA = [
   'estado_autofactura', 'salud_agentes',
   // P6: convenio e instrucciones de un viaje, entrega de la liquidación externa, reclamación de peajes y jornada.
   'convenio_viaje', 'estado_liquidacion_externa', 'reclamacion_peajes', 'estado_jornada',
+  // Bitácoras y peajes por fechas (23-dic).
+  'consultar_bitacoras', 'consultar_peajes',
 ];
 
 /** La única herramienta del chat que ESCRIBE (abre una tarea para una persona): jamás se cachea entre rondas. */
@@ -264,7 +269,7 @@ export function cifrasRespaldadas(bloques: Bloque[], respaldo: Set<number>): boo
     else if (b.tipo === 'cifra') { usadas.add(Math.round(b.valor * 100) / 100); if (b.nota) extraerCifrasUsadas(b.nota, usadas); }
     else if (b.tipo === 'tabla') extraerCifrasUsadas(b.filas, usadas);
     else if (b.tipo === 'dona') for (const s of b.segmentos) usadas.add(Math.round(s.valor * 100) / 100);
-    else for (const p of b.puntos) usadas.add(Math.round(p.valor * 100) / 100);
+    else if (b.tipo === 'serie') for (const p of b.puntos) usadas.add(Math.round(p.valor * 100) / 100);
   }
   for (const n of usadas) {
     if (BLANCOS.has(n)) continue;
@@ -613,8 +618,10 @@ export async function ejecutarAnalista(opts: {
       logger.warn('chat.guardia_fundamento_fail', { err: e instanceof Error ? e.message : String(e) });
     }
 
+    // Los reportes los ofrece la herramienta que leyó el dato, con su ruta comprobada; el modelo no puede escribir uno.
+    const reportes = reportesDe(res.toolCalls.filter((t) => !t.error).map((t) => t.result));
     return {
-      bloques,
+      bloques: [...bloques, ...reportes.map((r): Bloque => ({ tipo: 'reporte', ...r }))],
       toolsUsadas: res.toolCalls.map((t) => t.toolName),
       costoUsd: res.cost,
       costoPorModelo: res.costoPorModelo,

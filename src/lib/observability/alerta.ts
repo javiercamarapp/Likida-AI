@@ -13,11 +13,12 @@
 //   1. NUNCA lanza. Un fallo del canal de alerta no puede tumbar el cron que
 //      está intentando avisar que falló — sería sumarle un fallo al fallo. Todo
 //      termina en `logger.warn` y se sigue.
-//   2. Rate limit por evento: máximo un correo por evento por hora (el mismo
-//      piso de `PISO_ENTRE_AVISOS_MS` en notificaciones.ts, y por la misma
-//      razón: un cron horario que falla siempre mandaría 24 correos iguales al
-//      día, que es cómo se enseña a ignorar el canal). El piso vive en REDIS
-//      (Upstash, `SET NX PX`) para que sea uno entre todas las instancias; sin
+//   2. La MISMA alerta, mientras siga abierta, se espacia: la primera sale ya,
+//      la segunda 1 h después, la tercera a las 6 h y de ahí en adelante cada
+//      24 h (`ESCALERA_ALERTA_MS`). Un cron horario que falla siempre mandaba 24
+//      correos iguales al día, que es cómo se enseña a ignorar el canal. Si el
+//      texto CAMBIA, o si dejó de fallar y vuelve, sale de inmediato. El estado
+//      vive en REDIS (Upstash) para que sea uno entre todas las instancias; sin
 //      Redis cae a un mapa por instancia, que es de mejor esfuerzo (RES-17).
 //      El respaldo contra el silencio es Sentry, cuyo fingerprint agrupa.
 //   3. Sin `ALERTA_EMAIL` no manda y NO es un error: es un canal opcional, como
@@ -42,6 +43,72 @@ export function alertaConfigurada(): boolean {
  *  `PISO_ENTRE_AVISOS_MS` de notificaciones.ts. */
 export const PISO_ALERTA_MS = 60 * 60 * 1000;
 
+/** Cuánto se espera después del 1.º, del 2.º y del 3.er correo (y siguientes) de la misma alerta abierta. */
+export const ESCALERA_ALERTA_MS: readonly number[] = [PISO_ALERTA_MS, 6 * PISO_ALERTA_MS, 24 * PISO_ALERTA_MS];
+/** Un cron diario no corre a la misma hora exacta: en los peldaños largos se perdonan unos minutos para no saltarse el día. */
+const TOLERANCIA_MS = 10 * 60_000;
+/**
+ * Nadie avisa «ya se arregló», así que la recuperación se deduce del silencio: si pasó más de vez y media lo que esa alerta tardaba
+ * en repetirse (y al menos esto), dejó de fallar un rato, y si vuelve es un incidente nuevo. El mínimo es holgado porque quien
+ * consulta /api/health no lo hace con reloj.
+ */
+const SILENCIO_MIN_MS = 90 * 60_000;
+/** Dos avisos tan juntos son la misma corrida: no dicen cada cuánto se repite. */
+const MISMA_CORRIDA_MS = 10 * 60_000;
+/** Cuánto se recuerda una alerta que ya no se repite. */
+const MEMORIA_MS = 48 * PISO_ALERTA_MS;
+
+export interface EstadoAlerta {
+  /** Correos que ya salieron en este incidente. */
+  n: number;
+  /** Cuándo salió el último. */
+  enviada: number;
+  /** Cuándo se vio por última vez, haya salido correo o no. */
+  vista: number;
+  /** Cada cuánto se venía repitiendo; 0 = todavía no se sabe. */
+  cada: number;
+}
+
+/** ¿Sale el correo ahora? PURA. Es la misma cuenta que `LUA_ESCALERA`: si cambia una, cambia la otra. */
+export function decidirAlerta(previo: EstadoAlerta | null, ahora: number): { sale: boolean; estado: EstadoAlerta } {
+  if (!previo) return { sale: true, estado: { n: 1, enviada: ahora, vista: ahora, cada: 0 } };
+  const silencio = ahora - previo.vista;
+  const cada = silencio >= MISMA_CORRIDA_MS ? Math.min(silencio, 24 * PISO_ALERTA_MS) : previo.cada;
+  if (silencio > Math.max(SILENCIO_MIN_MS, previo.cada * 1.5)) return { sale: true, estado: { n: 1, enviada: ahora, vista: ahora, cada } };
+  const peldano = Math.min(previo.n, ESCALERA_ALERTA_MS.length) - 1;
+  const espera = ESCALERA_ALERTA_MS[peldano] - (peldano > 0 ? TOLERANCIA_MS : 0);
+  if (ahora - previo.enviada < espera) return { sale: false, estado: { ...previo, vista: ahora, cada } };
+  return { sale: true, estado: { n: previo.n + 1, enviada: ahora, vista: ahora, cada } };
+}
+
+/** `decidirAlerta` dentro de Redis, para que dos instancias no manden el mismo correo a la vez. */
+const LUA_ESCALERA = `
+local ahora = tonumber(ARGV[1])
+local v = redis.call('HMGET', KEYS[1], 'n', 'enviada', 'vista', 'cada')
+local n, enviada, vista, cada = tonumber(v[1] or ''), tonumber(v[2] or ''), tonumber(v[3] or ''), tonumber(v[4] or '') or 0
+local sale = 1
+if n and enviada and vista then
+  local silencio = ahora - vista
+  local tope = math.max(${SILENCIO_MIN_MS}, cada * 1.5)
+  if silencio >= ${MISMA_CORRIDA_MS} then cada = math.min(silencio, ${24 * PISO_ALERTA_MS}) end
+  if silencio > tope then n = 0
+  else
+    local esperas = {${ESCALERA_ALERTA_MS.map((ms, i) => ms - (i > 0 ? TOLERANCIA_MS : 0)).join(', ')}}
+    if ahora - enviada < esperas[math.min(n, #esperas)] then sale = 0 end
+  end
+else n = 0; cada = 0 end
+if sale == 1 then n = n + 1; enviada = ahora end
+redis.call('HSET', KEYS[1], 'n', string.format('%.0f', n), 'enviada', string.format('%.0f', enviada), 'vista', string.format('%.0f', ahora), 'cada', string.format('%.0f', cada))
+redis.call('PEXPIRE', KEYS[1], ${MEMORIA_MS})
+return sale`;
+
+/** Correos del MISMO incidente (evento + identidad), cada uno con otro texto, que esta instancia manda por hora. */
+const TOPE_TEXTOS_HORA = 5;
+const textosPorIncidente = new Map<string, number[]>();
+
+/** Respaldo de la escalera cuando no hay Redis: por instancia. */
+const escaleraLocal = new Map<string, EstadoAlerta>();
+
 /** Última alerta que salió, por evento. Por instancia: es el RESPALDO del
  *  piso en Redis (abajo), no el piso. */
 const ultimaAlerta = new Map<string, number>();
@@ -65,7 +132,10 @@ const TIMEOUT_REDIS_MS = 1200;
  * `null` = Redis no pudo decirlo (sin credenciales, red, timeout) — el
  * llamador cae al Map local.
  */
-async function reservarPisoRedis(evento: string, ahora: number, pisoMs: number): Promise<boolean | null> {
+const reservarPisoRedis = (evento: string, ahora: number, pisoMs: number): Promise<boolean | null> =>
+  comandoRedis(evento, ['SET', `${PREFIJO_PISO}${evento}`, String(ahora), 'PX', pisoMs, 'NX'], (r) => r === 'OK');
+
+async function comandoRedis(evento: string, comando: unknown[], leer: (r: unknown) => boolean): Promise<boolean | null> {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token) return null;
@@ -73,7 +143,7 @@ async function reservarPisoRedis(evento: string, ahora: number, pisoMs: number):
     const r = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(['SET', `${PREFIJO_PISO}${evento}`, String(ahora), 'PX', pisoMs, 'NX']),
+      body: JSON.stringify(comando),
       signal: AbortSignal.timeout(TIMEOUT_REDIS_MS),
     });
     const json = (await r.json()) as { result?: unknown; error?: string };
@@ -81,18 +151,26 @@ async function reservarPisoRedis(evento: string, ahora: number, pisoMs: number):
       logger.warn('alerta.piso_redis_fallo', { evento, status: r.status, err: json.error });
       return null;
     }
-    return json.result === 'OK';
+    return leer(json.result);
   } catch (e) {
     logger.warn('alerta.piso_redis_fallo', { evento, err: e instanceof Error ? e.message : String(e) });
     return null;
   }
 }
 
-/** El piso entre dos correos del MISMO evento: `PISO_ALERTA_MS` por omisión
- *  (una hora), o el que pase el llamador — ver `alertarHuecoConfiguracion`,
- *  que usa uno mucho más largo. Redis si contesta, el Map de la instancia si
- *  no. */
-async function reservarPiso(evento: string, ahora: number, pisoMs: number = PISO_ALERTA_MS): Promise<boolean> {
+/** La escalera de `alertarOperador`. Redis si contesta, el Map de la instancia si no. */
+async function reservarEnEscalera(llave: string, ahora: number): Promise<boolean> {
+  const local = decidirAlerta(escaleraLocal.get(llave) ?? null, ahora);
+  const redis = await comandoRedis(llave.split('|')[0], ['EVAL', LUA_ESCALERA, 1, `${PREFIJO_PISO}esc:${llave}`, String(ahora)], (r) => Number(r) === 1);
+  // El Map se mantiene al día igual: si Redis se cae a media hora, el respaldo no arranca de cero en esta instancia.
+  escaleraLocal.set(llave, redis === null || redis === local.sale ? local.estado : { n: 1, enviada: ahora, vista: ahora, cada: local.estado.cada });
+  if (escaleraLocal.size > 500) for (const [k, e] of escaleraLocal) if (ahora - e.vista > MEMORIA_MS) escaleraLocal.delete(k);
+  return redis ?? local.sale;
+}
+
+/** El piso fijo entre dos correos con la misma llave: el de `alertarHuecoConfiguracion`. Redis si contesta, el Map de la instancia
+ *  si no. */
+async function reservarPiso(evento: string, ahora: number, pisoMs: number): Promise<boolean> {
   const redis = await reservarPisoRedis(evento, ahora, pisoMs);
   if (redis !== null) {
     // El Map se mantiene al día igual: si Redis se cae a media hora, el
@@ -141,6 +219,13 @@ export function huellaDeDetalle(detalle: Record<string, unknown>): string {
   }
   if (ids.size > 0) partes.push(`ids=${[...ids].sort().slice(0, 8).join(',')}`);
   return partes.length > 0 ? partes.sort().join('&') : '_';
+}
+
+/** Lo que la alerta DICE, sin lo que varía sola entre una corrida y otra (milisegundos, contadores, ids, fechas): si esto cambia,
+ *  es información nueva y no espera. */
+export function textoDeAlerta(detalle: Record<string, unknown>): string {
+  return Object.entries(detalle).filter(([, v]) => typeof v === 'string').map(([k, v]) => `${k}=${String(v)}`).sort().join(' ')
+    .replace(/\S*\d\S*/g, '#').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 /**
@@ -239,7 +324,7 @@ const APP = appUrl();
 
 /**
  * Manda UN correo a `ALERTA_EMAIL` diciendo que `evento` falló, con el
- * `detalle` y la hora MX. Respeta el piso de una hora por evento y nunca lanza.
+ * `detalle` y la hora MX. Espacia la misma alerta (`ESCALERA_ALERTA_MS`) y nunca lanza.
  * Devuelve `true` solo si el aviso SALIÓ por algún canal (M5, ronda 19): sin canal configurado, descartado por el piso o
  * con el envío rechazado es `false`, y quien lleva un dedup («ya lo avisé») no debe darlo por avisado.
  *
@@ -289,7 +374,7 @@ export async function alertarOperador(evento: string, detalle: Record<string, un
     // La marca se pone ANTES del envío, no después: si el envío falla no se
     // reintenta dentro de la hora (enviar.ts ya decidió no reintentar), y dos
     // corridas casi simultáneas —en la misma instancia o en dos— no mandan dos
-    // correos: la reserva en Redis es atómica (SET NX).
+    // correos: la decisión en Redis es atómica (un solo EVAL).
     // ── AUDITORÍA 22, OP-A3 (ALTO): EL PISO ERA POR NOMBRE DE EVENTO ───────
     // `carta_porte_timbre.ts` manda cinco alertas distintas bajo el mismo
     // `evento`, así que el SEGUNDO incidente de la hora se descartaba en
@@ -297,8 +382,14 @@ export async function alertarOperador(evento: string, detalle: Record<string, un
     // `huellaDeDetalle`: código, identidades y los UUIDs del texto), así que
     // dos incidentes distintos son dos alarmas y el mismo repitiéndose es una.
     // Sin nada saliente que distinguir, la llave se queda como estaba.
-    const huella = huellaDeDetalle(detalle);
-    if (!(await reservarPiso(huella === '_' ? evento : `${evento}|${huella}`, ahora))) return false;
+    const incidente = huellaDeDetalle(detalle);
+    // Un error cuyo texto cambia en cada llamada pasaría siempre por «nuevo». Se mira ANTES de reservar: lo que no cupo sale después.
+    const llave = `${evento}|${incidente}`;
+    const recientes = (textosPorIncidente.get(llave) ?? []).filter((t) => ahora - t < PISO_ALERTA_MS);
+    if (recientes.length >= TOPE_TEXTOS_HORA) return false;
+    if (!(await reservarEnEscalera(`${llave}|${huella(textoDeAlerta(detalle))}`, ahora))) return false;
+    if (textosPorIncidente.size > 500) textosPorIncidente.clear();
+    textosPorIncidente.set(llave, [...recientes, ahora]);
 
     // PRU-A3: en un evento de timbrado el UUID que el texto nombra como
     // «uuid»/«folio» es el folio fiscal y se conserva; el resto se redacta igual.
@@ -325,7 +416,7 @@ export async function alertarOperador(evento: string, detalle: Record<string, un
         titulo: informativo?.titulo ?? `Falló ${evento}`,
         parrafos: informativo?.parrafos ?? [
           'Un proceso de fondo del sistema no completó su corrida. El trabajo se reintenta en la siguiente corrida programada; lo que este correo pide es mirar POR QUÉ falló, porque un cron que falla en silencio puede llevar días fallando.',
-          'De este evento no va a llegar otro correo en la próxima hora aunque siga fallando; la serie completa está en Sentry.',
+          'Mientras siga fallando igual, el siguiente aviso llega en 1 hora, luego a las 6 y después una vez al día. Si el error cambia, o se arregla y vuelve, avisa de inmediato. La serie completa está en Sentry.',
         ],
         datos,
         boton: { texto: 'Ver salud del sistema', href: `${APP}/admin/salud-sistema` },

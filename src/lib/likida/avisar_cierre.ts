@@ -79,7 +79,7 @@ export interface ResultadoAvisoCierre {
    */
   pdfEstado: 'enviado' | 'encolado' | 'definitivo' | null;
   /**
-   * A39-S30-03: el documento libre no entró (ventana de 24 h cerrada: 131047/131026/131042) y el jefe SÍ quedó avisado por la
+   * A39-S30-03: el documento libre no entró (ventana de 24 h cerrada: 131047/131026) y el jefe SÍ quedó avisado por la
    * plantilla `aviso_operacion_v1` con la liga al panel, donde está el PDF. `pdfEstado` sigue en `definitivo` (el documento no
    * llegó) pero el llamador sabe que nadie se quedó sin enterarse.
    */

@@ -4,7 +4,8 @@ import { configApagada } from '../vigia/tipos';
 import type { EscalacionValida, TareaAbierta } from './escalamiento';
 import { llaveDedupe } from './escalamiento';
 import { tareaEsDeDinero } from './permisos';
-import type { EntradaTableroConCatalogos, Fuentes, ResultadoCrearEscalacion } from './fuentes';
+import type { CobrosPeaje, EntradaTableroConCatalogos, Fuentes, ResultadoCrearEscalacion, RevisionPeaje } from './fuentes';
+import { MAX_ARCHIVOS_PEAJE, elegirArchivos, type ArchivoPeaje } from './consultas_periodo';
 import type { PosicionUnidad } from './tablero_viajes';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -31,6 +32,9 @@ export interface MundoFlota {
   liquidacionExterna?: Awaited<ReturnType<Fuentes['liquidacionExterna']>>;
   reclamacionPeajes?: Awaited<ReturnType<Fuentes['reclamacionPeajes']>>;
   jornada?: Awaited<ReturnType<Fuentes['jornada']>>;
+  bitacoras?: Awaited<ReturnType<Fuentes['bitacoras']>>;
+  /** Todos los archivos con sus cobros: la elección por ventana corre de verdad. */
+  peajes?: { archivos: ArchivoPeaje[]; lineas: CobrosPeaje['lineas']; revisiones?: Record<string, RevisionPeaje> };
   /** Folios que existen (para escalar con folio). */
   folios?: string[];
   /** false = la tabla de escalaciones no existe (base sin migrar). */
@@ -89,6 +93,16 @@ export function crearFuentesEnMemoria(mundos: Record<string, MundoFlota>) {
     async convenioDeViaje(t, folio) { const m = mundo('convenioDeViaje', t); return m.convenios === undefined ? null : (m.convenios[folio] ?? 'sin_viaje'); },
     async liquidacionExterna(t) { return mundo('liquidacionExterna', t).liquidacionExterna ?? null; },
     async reclamacionPeajes(t) { return mundo('reclamacionPeajes', t).reclamacionPeajes ?? null; },
+    async bitacoras(t) { return mundo('bitacoras', t).bitacoras ?? null; },
+    async cobrosPeaje(t, v, conLineas) {
+      const p = mundo('cobrosPeaje', t).peajes;
+      if (!p) return null;
+      const e = elegirArchivos(p.archivos, v);
+      if (e.archivos.length > MAX_ARCHIVOS_PEAJE) return 'demasiados';
+      const ids = new Set(e.archivos.map((a) => a.id));
+      return { ...e, lineas: conLineas ? p.lineas.filter((l) => ids.has(l.archivoId)) : [] };
+    },
+    async revisionPeaje(t, id) { return mundo('revisionPeaje', t).peajes?.revisiones?.[id] ?? null; },
     async jornada(t) { return mundo('jornada', t).jornada ?? null; },
     async escalacionesAbiertas(t, limite, filtro) {
       // Como la base (A37-S17-03): el filtro de dinero se aplica ANTES del límite, de la más reciente a la más antigua.

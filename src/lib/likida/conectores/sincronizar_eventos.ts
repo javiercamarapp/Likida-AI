@@ -32,6 +32,7 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { diaEnZona, TZ_MX } from '@/lib/formato';
+import { finEfectivoDelViaje, MARCAS_FIN_VIAJE } from '../fin_viaje';
 import { acotada } from '../presupuesto';
 import { PAGINA } from '../pg';
 import { descifrar } from './cofre';
@@ -151,39 +152,14 @@ interface DrenajeGraves {
 
 
 
-/** Marcas de actividad que, en un viaje cerrado sin `fecha_fin`, dicen hasta cuándo estuvo en marcha (0090, 0385, 0804). */
-const MARCAS_FIN_VIAJE = ['regreso_en', 'descarga_en', 'llegada_en', 'tms_llegada_en'] as const;
 const COLUMNAS_VIAJE_HISTORICO = `id, folio, unidad_id, operador_id, fecha_inicio, fecha_fin, aceptado_en, estatus, ${MARCAS_FIN_VIAJE.join(', ')}`;
 /** 20 páginas de 1,000: si una ventana necesita más, es una lectura que no se puede demostrar completa y se falla cerrado. */
 const MAX_PAGINAS_VIAJES_HISTORICOS = 20;
-const ESTATUS_VIAJE_VIVO = new Set(['abierto', 'en_cuadre']);
 
 interface ViajeHistorico {
   id: unknown; folio: unknown; unidad_id: unknown; operador_id: unknown;
   fecha_inicio: unknown; fecha_fin: unknown; aceptado_en: unknown; estatus?: unknown;
   regreso_en?: unknown; descarga_en?: unknown; llegada_en?: unknown; tms_llegada_en?: unknown;
-}
-
-/**
- * A39-S38-02. Hasta qué DÍA (zona del tenant, inclusive) cubre un viaje; `null` = sigue en marcha (sin fin).
- * `fecha_fin` manda si existe. Como ningún flujo la escribe, un viaje abierto o en cuadre cubre sin fin y uno cerrado cubre hasta
- * su última marca de actividad (regreso, descarga, llegada, llegada del TMS) o, sin marcas, solo su día de inicio: nunca «para
- * siempre». Un viaje viejo liquidado del chofer A ya no «cubre» el evento de hoy de B (fail-open de privacidad), y los viajes
- * históricos dejan de ser ambiguos entre sí.
- */
-function finEfectivoDelViaje(v: ViajeHistorico, inicio: string, zona: string): string | null {
-  if (v.fecha_fin != null) return String(v.fecha_fin).slice(0, 10);
-  if (ESTATUS_VIAJE_VIVO.has(String(v.estatus))) return null;
-  let fin = inicio;
-  for (const marca of MARCAS_FIN_VIAJE) {
-    const valor = v[marca];
-    if (valor == null) continue;
-    const ms = Date.parse(String(valor));
-    if (!Number.isFinite(ms)) continue;
-    const dia = diaEnZona(new Date(ms), zona);
-    if (dia > fin) fin = dia;
-  }
-  return fin;
 }
 
 /**

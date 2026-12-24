@@ -58,7 +58,7 @@ const msg = (p: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
-  outbox.clear(); encolados.length = 0; decisiones.length = 0; outboxCaido = false; lecturaFalla = false; ventanaEstado = 'desconocida';
+  outbox.clear(); encolados.length = 0; decisiones.length = 0; outboxCaido = false; lecturaFalla = false; ventanaEstado = 'abierta';
 });
 
 describe('los payloads cumplen los límites de Meta', () => {
@@ -241,8 +241,12 @@ describe('el fallback a plantilla', () => {
     expect((encolados.at(-1)!.payload as { type: string }).type).toBe('template');
   });
 
-  it('los tres códigos de ventana (131047, 131026, 131042) y el texto «re-engagement» disparan el fallback', () => {
-    for (const e of ['code":131047', '131026', 'HTTP 400 131042', 'Re-engagement message', 'reengagement']) {
+  it('131042 (pago) no es ventana: una plantilla no lo arregla', () => {
+    expect(murioPorVentana('HTTP 400 131042')).toBe(false);
+  });
+
+  it('los dos códigos de ventana (131047, 131026) y el texto «re-engagement» disparan el fallback', () => {
+    for (const e of ['code":131047', '131026', 'Re-engagement message', 'reengagement']) {
       expect(murioPorVentana(e), e).toBe(true);
     }
   });

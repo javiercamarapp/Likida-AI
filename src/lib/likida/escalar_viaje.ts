@@ -7,6 +7,7 @@ import { avisoEscalados } from '@/lib/correo/avisos';
 import { avisarAlChofer } from './operacion';
 import { resolverJefes } from './contactos';
 import { enviarTexto } from '@/lib/meta/client';
+import { canalDeEnvio } from '@/lib/meta/canal_envio';
 import { enviarConFallback, fueEncoladoPorMeta } from '@/lib/meta/enviar_con_fallback';
 import { PLANTILLA } from '@/lib/meta/plantillas_catalogo';
 import { ventanaDeContacto } from './wa_ventana';
@@ -424,12 +425,14 @@ export async function escalarViajesSinAceptar(args: {
     if (v.operadorId) {
       try {
         let recordado = false;
-        // P0-B (0368): si el registro dice que la ventana del chofer está CERRADA no
-        // se gasta el intento de texto que Meta rechazaría con 131047: va directo a
-        // la plantilla de asignación. Con la ventana abierta o sin dato, el texto
-        // primero, como siempre.
-        if (v.operadorTelefono && (await ventanaDeContacto(v.operadorTelefono, args.ahora)).estado !== 'cerrada') {
-          const t = await enviarTexto(v.operadorTelefono, armarRecordatorioChofer(v, horasDe(v.tenantId)));
+        // El texto solo sale con la ventana ABIERTA en la línea por la que se le escribe. Cerrada o sin dato, va directo a la
+        // plantilla de asignación: Meta suele aceptar el texto y reportar minutos después que no lo entregó, y el chofer se
+        // quedaría sin aviso.
+        const linea = v.operadorTelefono ? await canalDeEnvio(v.tenantId) : null;
+        if (v.operadorTelefono && linea && !('error' in linea)
+          && (await ventanaDeContacto(v.operadorTelefono, args.ahora, linea.canal?.phoneNumberId)).estado === 'abierta') {
+          const texto = armarRecordatorioChofer(v, horasDe(v.tenantId));
+          const t = linea.canal ? await enviarTexto(v.operadorTelefono, texto, { canal: linea.canal }) : await enviarTexto(v.operadorTelefono, texto);
           // Lo que el cliente de Meta YA dejó en `wa_outbox` (un rechazo reintentable —timeout, 429, 5xx— Y el token vencido
           // 190/401, que no es «vuelve más tarde» pero sí se encola: es la regla del campo `encolado`) lo entrega el outbox con
           // su backoff: caer a la plantilla de asignación mandaría un segundo aviso al chofer (con el token vencido, dos

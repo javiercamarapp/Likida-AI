@@ -125,6 +125,11 @@ export const ACCION_LIBERAR_ENVIO = 'liberar_envio';
 export const ACCION_MARCA_EXTRAORDINARIA = 'marca_extraordinaria';
 /** El aviso al encargado ya incluyó esta bitácora (evento `aviso_oficina`): no se repite. */
 export const ACCION_AVISO_ATENCION = 'aviso_atencion';
+/** 1040: el recordatorio semanal de retenidas sin decidir (evento `aviso_oficina`, uno por correo). */
+export const ACCION_RECORDATORIO_ATENCION = 'recordatorio_atencion';
+/** 1040: cancelación (la escribe la base) y aviso a quien ya la había recibido (uno por dirección, con su huella en `destino`). */
+export const ACCION_CANCELAR = 'cancelar';
+export const ACCION_AVISO_CANCELACION = 'aviso_cancelacion';
 /** Todas las `detalle.accion` que son una decisión humana. */
 export const ACCIONES_DECISION: readonly string[] = [ACCION_LIBERAR_ENVIO, ...Object.values(ACCION_EVENTO)];
 

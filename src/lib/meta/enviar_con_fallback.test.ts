@@ -15,6 +15,8 @@ vi.mock('./client', async () => {
 const ventanaDeContacto = vi.hoisted(() => vi.fn());
 const registrarDecisionEnvio = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => {}));
 vi.mock('@/lib/likida/wa_ventana', () => ({ ventanaDeContacto, registrarDecisionEnvio }));
+const guardarRespaldoEnvio = vi.hoisted(() => vi.fn(async (_r: Record<string, unknown>): Promise<string | null> => null));
+vi.mock('./respaldo_envio', async () => ({ ...(await vi.importActual<typeof import('./respaldo_envio')>('./respaldo_envio')), guardarRespaldoEnvio }));
 const logger = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
 vi.mock('@/lib/logger', () => ({ logger }));
 
@@ -28,6 +30,7 @@ const OK = (id = 'wamid.OK') => ({ ok: true as const, id });
 const KO = (codigo?: number, status?: number, error = 'rechazo') => ({ ok: false as const, error, codigo, status });
 
 beforeEach(() => {
+  guardarRespaldoEnvio.mockReset(); guardarRespaldoEnvio.mockResolvedValue(null);
   [enviarTexto, enviarBotones, sendTemplate, ventanaDeContacto, registrarDecisionEnvio, ...Object.values(logger)].forEach((f) => f.mockReset());
   enviarTexto.mockResolvedValue(OK()); enviarBotones.mockResolvedValue(OK('wamid.BTN')); sendTemplate.mockResolvedValue(OK('wamid.TPL'));
   registrarDecisionEnvio.mockResolvedValue(undefined);
@@ -69,16 +72,26 @@ describe('ventana ABIERTA', () => {
   });
 });
 
-describe('ventana DESCONOCIDA (contacto sin registro): se comporta como avisarOficina de siempre', () => {
-  it('texto OK', async () => {
+describe('ventana DESCONOCIDA (contacto sin registro)', () => {
+  it('un aviso que iniciamos nosotros va por plantilla: el texto lo aceptaría Meta y luego no lo entregaría', async () => {
     ventana('desconocida');
-    expect(await enviarConFallback(TEL, OP)).toMatchObject({ ok: true, via: 'texto', motivo: 'ventana_desconocida' });
+    expect(await enviarConFallback(TEL, OP)).toMatchObject({ ok: true, via: 'plantilla', motivo: 'ventana_desconocida_plantilla' });
+    expect(enviarTexto).not.toHaveBeenCalled();
+  });
+  it('con la plantilla sin aprobar, el texto es el último recurso', async () => {
+    ventana('desconocida');
+    sendTemplate.mockResolvedValue({ ok: false, error: 'no aprobada', codigo: 132001 });
+    expect(await enviarConFallback(TEL, OP)).toMatchObject({ ok: true, via: 'texto', motivo: 'ventana_desconocida_plantilla_no_aprobada_texto' });
+  });
+  it('contestarle a quien acaba de escribir: texto primero', async () => {
+    ventana('desconocida');
+    expect(await enviarConFallback(TEL, { ...OP, esRespuesta: true })).toMatchObject({ ok: true, via: 'texto', motivo: 'ventana_desconocida' });
     expect(sendTemplate).not.toHaveBeenCalled();
   });
   it.each(CODIGOS_FUERA_VENTANA)('texto rechazado con %i → plantilla', async (codigo) => {
     ventana('desconocida');
     enviarTexto.mockResolvedValue(KO(codigo, 400));
-    expect(await enviarConFallback(TEL, OP)).toMatchObject({ ok: true, via: 'plantilla', motivo: 'ventana_desconocida_rechazada_por_meta' });
+    expect(await enviarConFallback(TEL, { ...OP, esRespuesta: true })).toMatchObject({ ok: true, via: 'plantilla', motivo: 'ventana_desconocida_rechazada_por_meta' });
   });
 });
 
@@ -138,7 +151,7 @@ describe('rechazos que NO son de ventana: nunca caen a plantilla (duplicaría lo
     expect(sendTemplate).not.toHaveBeenCalled();
   });
   it('bloqueo temporal 133016: reintentable, sin plantilla', async () => {
-    ventana('desconocida');
+    ventana('abierta');
     enviarTexto.mockResolvedValue(KO(133016, 400));
     expect(await enviarConFallback(TEL, OP)).toMatchObject({ ok: false, reintentable: true });
     expect(sendTemplate).not.toHaveBeenCalled();
@@ -151,6 +164,14 @@ describe('rechazos que NO son de ventana: nunca caen a plantilla (duplicaría lo
     expect(!r.ok && r.mensaje).toMatch(/lista de pruebas/);
     expect(sendTemplate).not.toHaveBeenCalled();
   });
+  it('131042 (pago de la cuenta de WhatsApp): sin plantilla y dicho como pago', async () => {
+    ventana('abierta');
+    enviarTexto.mockResolvedValue(KO(131042, 400));
+    const r = await enviarConFallback(TEL, OP);
+    expect(r).toMatchObject({ ok: false, reintentable: false, fueraDeVentana: false, codigo: 131042 });
+    expect(!r.ok && r.mensaje).toMatch(/pago/i);
+    expect(sendTemplate).not.toHaveBeenCalled();
+  });
   it('error de red del texto (status 503 sin código): reintentable', async () => {
     ventana('abierta');
     enviarTexto.mockResolvedValue(KO(undefined, 503, 'No se pudo contactar a WhatsApp: x'));
@@ -160,7 +181,7 @@ describe('rechazos que NO son de ventana: nunca caen a plantilla (duplicaría lo
 
 describe('ventana rechazada y la plantilla además da 429', () => {
   it('reintentable (la plantilla quedó en el outbox por sendTemplate)', async () => {
-    ventana('desconocida');
+    ventana('abierta');
     enviarTexto.mockResolvedValue(KO(131047, 400));
     sendTemplate.mockResolvedValue({ ok: false, error: 'limit', codigo: 130429 });
     const r = await enviarConFallback(TEL, OP);
@@ -197,6 +218,29 @@ describe('ADVERSARIAL 07: lo que el cliente de Meta YA encoló (`encolado`) aunq
   });
 });
 
+describe('lo que Meta acepta y después reporta fallido', () => {
+  const REF = { tipo: 'vigia_mensaje' as const, conversacionId: 'c-1', mensajeId: 'm-1' };
+  it('guarda, por wamid, la plantilla de respaldo y el registro que habría que corregir', async () => {
+    ventana('abierta');
+    await enviarConFallback(TEL, { ...OP, referencia: REF });
+    expect(guardarRespaldoEnvio).toHaveBeenCalledWith(expect.objectContaining({
+      wamid: 'wamid.OK', tenantId: 't-1', via: 'texto', plantilla: expect.objectContaining({ nombre: 'aviso_operacion_v1' }), referencia: REF,
+    }));
+  });
+  it('si el acuse de «fuera de ventana» se adelantó a la respuesta del envío, manda la plantilla ahí mismo', async () => {
+    ventana('abierta');
+    guardarRespaldoEnvio.mockResolvedValueOnce('terminal:131047 Re-engagement message');
+    expect(await enviarConFallback(TEL, OP)).toMatchObject({ ok: true, via: 'plantilla', motivo: 'ventana_abierta_rechazada_por_meta' });
+  });
+  it('una plantilla solo se guarda cuando hay un registro que corregir', async () => {
+    ventana('cerrada');
+    await enviarConFallback(TEL, OP);
+    expect(guardarRespaldoEnvio).not.toHaveBeenCalled();
+    await enviarConFallback(TEL, { ...OP, referencia: REF });
+    expect(guardarRespaldoEnvio).toHaveBeenCalledWith(expect.objectContaining({ via: 'plantilla', wamid: 'wamid.TPL' }));
+  });
+});
+
 describe('robustez', () => {
   it('si un envío lanza (p. ej. falta WHATSAPP_ACCESS_TOKEN), devuelve ok:false y no lanza', async () => {
     ventana('abierta');
@@ -213,7 +257,7 @@ describe('robustez', () => {
   it('esFueraDeVentana', () => {
     expect(esFueraDeVentana(131047)).toBe(true);
     expect(esFueraDeVentana(131026)).toBe(true);
-    expect(esFueraDeVentana(131042)).toBe(true);
+    expect(esFueraDeVentana(131042)).toBe(false); // es un problema de pago: una plantilla no lo arregla
     expect(esFueraDeVentana(132001)).toBe(false);
     expect(esFueraDeVentana(undefined)).toBe(false);
   });
@@ -291,16 +335,21 @@ describe('enviarConFallbackDurable', () => {
     });
   });
 
-  it('ventana abierta o desconocida: encola la SESIÓN (botones con documento) y no llama a Meta', async () => {
+  it('ventana abierta: encola la SESIÓN (botones con documento) y no llama a Meta', async () => {
     const { enviarConFallbackDurable } = await import('./enviar_con_fallback');
-    for (const est of ['abierta', 'desconocida'] as const) {
-      cola.clear(); encolados.length = 0; ventana(est);
-      expect(await enviarConFallbackDurable(TEL, OPD)).toMatchObject({ estado: 'en_cola', via: 'sesion' });
-      expect(encolados.map((e) => e.llave)).toEqual(['liqext:1:g1:sesion']);
-      expect((encolados[0].payload as { interactive: { header: { type: string } } }).interactive.header.type).toBe('document');
-    }
+    ventana('abierta');
+    expect(await enviarConFallbackDurable(TEL, OPD)).toMatchObject({ estado: 'en_cola', via: 'sesion' });
+    expect(encolados.map((e) => e.llave)).toEqual(['liqext:1:g1:sesion']);
+    expect((encolados[0].payload as { interactive: { header: { type: string } } }).interactive.header.type).toBe('document');
     expect(enviarBotones).not.toHaveBeenCalled();
     expect(sendTemplate).not.toHaveBeenCalled();
+  });
+
+  it('ventana desconocida: encola DIRECTO la plantilla', async () => {
+    const { enviarConFallbackDurable } = await import('./enviar_con_fallback');
+    ventana('desconocida');
+    expect(await enviarConFallbackDurable(TEL, OPD)).toMatchObject({ estado: 'en_cola', via: 'plantilla' });
+    expect(registrarDecisionEnvio).toHaveBeenCalledWith(expect.objectContaining({ motivo: 'ventana_desconocida_plantilla' }));
   });
 
   it('ventana cerrada: encola DIRECTO la plantilla con el documento en el encabezado', async () => {

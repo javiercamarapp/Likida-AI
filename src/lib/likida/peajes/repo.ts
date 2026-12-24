@@ -75,6 +75,7 @@ import {
   type EstadoConciliado, type MotivoVerificacion, type ResumenVerificacion,
 } from './verificacion';
 import { vincularPorIcident, type CruceIcident } from './vincular_viaje';
+import { clasificadorDeBitacoras, resumirCobertura, type ResumenCobertura } from './cobertura_bitacora';
 import { posicionesConDespacho, type FilaPosicionDespacho } from './fuente_despacho';
 import { desdeTablaViajeLocal, type ViajeFuente, type PosicionConViaje, type RangoFechas } from './viajes_fuente';
 import { esFechaReal } from './fecha_real';
@@ -1859,6 +1860,92 @@ export async function marcarAtipico(
   // A37-S53-08: si otra pestaña lo cambió entre la lectura y el UPDATE, 0 filas coinciden: no es éxito.
   if ((cambiadas ?? []).length === 0) return { ok: false, motivo: 'El hallazgo cambió de estado mientras lo revisabas: recarga la lista.' };
   return { ok: true, estado: cambio.estado };
+}
+
+/** Un hallazgo guardado de la búsqueda de cruces inusuales: el mismo del que habla el aviso. */
+export interface AtipicoGuardado {
+  id: string; regla: string; unidad: string; monto: number; estado: EstadoAtipico;
+  desde: string | null; hasta: string | null; nCruces: number | null; quePaso: string | null; queHacer: string | null;
+  /** Lo último que pasó con el aviso: `sin_destinatario`, `fallo_envio`, `reserva_vencida` o nada. */
+  avisoEstado: string | null;
+  nota: string | null; revisadoEn: string | null;
+}
+
+/** Los hallazgos guardados de un archivo, primero los que nadie ha revisado. Lanza ante error de base. */
+export async function listarAtipicosDeDesglose(tenantId: string, desgloseId: string): Promise<AtipicoGuardado[]> {
+  const filas = await traerTodo<Record<string, unknown>>(
+    (d, h) => acotada(supabaseAdmin().from('peaje_atipico')
+      .select('id, regla, unidad_archivo, monto, estado, detalle, nota, revisado_en', conteo(d))
+      .eq('tenant_id', tenantId).eq('desglose_id', desgloseId).order('creado_en').order('id').range(d, h), 'peajes.atipicos_de_desglose'),
+    'peajes.atipicos_de_desglose',
+  );
+  const texto = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+  const cerrado = (e: EstadoAtipico) => (exigeRevisor(e) ? 1 : 0);
+  return filas.map((f): AtipicoGuardado => {
+    const d = (f.detalle && typeof f.detalle === 'object' && !Array.isArray(f.detalle) ? f.detalle : {}) as Record<string, unknown>;
+    const aviso = (d.aviso && typeof d.aviso === 'object' ? d.aviso : {}) as Record<string, unknown>;
+    return {
+      id: String(f.id), regla: String(f.regla), unidad: String(f.unidad_archivo), monto: Number(f.monto) || 0,
+      estado: esEstadoAtipico(f.estado) ? f.estado : 'nuevo',
+      desde: texto(d.desdeLocal), hasta: texto(d.hastaLocal), nCruces: typeof d.nCruces === 'number' ? d.nCruces : null,
+      quePaso: texto(d.quePaso), queHacer: texto(d.queHacer), avisoEstado: texto(aviso.estado), nota: texto(f.nota), revisadoEn: texto(f.revisado_en),
+    };
+  }).sort((a, b) => cerrado(a.estado) - cerrado(b.estado) || b.monto - a.monto);
+}
+
+export type ContrasteBitacoras =
+  /** La flota ya tiene viajes: el contraste bueno es el vínculo con el viaje, no la bitácora. */
+  | { estado: 'hay_viajes' }
+  /** Ninguna bitácora recibida toca las fechas del archivo. */
+  | { estado: 'sin_bitacoras' }
+  | { estado: 'ok'; resumen: ResumenCobertura; clasificar: ReturnType<typeof clasificadorDeBitacoras> };
+
+/**
+ * B2: los cobros de un archivo contra las bitácoras recibidas de la MISMA flota (unidad y periodo), solo si la flota no tiene viajes.
+ * Solo lectura: no liga a un viaje ni toca lo conciliado. Lanza ante error de base.
+ */
+export async function contrasteConBitacoras(tenantId: string, desgloseId: string): Promise<ContrasteBitacoras> {
+  const { data: viaje, error } = await acotada(supabaseAdmin().from('viaje').select('id').eq('tenant_id', tenantId).order('id').limit(1), 'peajes.contraste_viajes');
+  if (error) throw new Error(`contrasteConBitacoras: ${error.message}`);
+  if ((viaje ?? []).length > 0) return { estado: 'hay_viajes' };
+  const lineas = await traerTodo<{ fecha: unknown; unidad_archivo: unknown }>(
+    (d, h) => acotada(supabaseAdmin().from('desglose_peaje_linea').select('id, fecha, unidad_archivo', conteo(d))
+      .eq('tenant_id', tenantId).eq('desglose_id', desgloseId).order('indice').order('id').range(d, h), 'peajes.contraste_lineas'),
+    'peajes.contraste_lineas',
+  );
+  const cobros = lineas.map((l) => ({
+    unidad: typeof l.unidad_archivo === 'string' ? l.unidad_archivo : null,
+    fecha: typeof l.fecha === 'string' ? l.fecha.slice(0, 10) : null,
+  }));
+  const fechas = cobros.flatMap((c) => (c.fecha ? [c.fecha] : [])).sort();
+  if (fechas.length === 0) return { estado: 'sin_bitacoras' };
+  const bitacoras = await traerTodo<Record<string, unknown>>(
+    (d, h) => acotada(supabaseAdmin().from('liquidacion_externa')
+      .select('id, operador_id, periodo_desde, periodo_hasta, liquidacion_desglose!inner(unidad, bitacora, terminal, correccion_n, decision_final)', conteo(d))
+      .eq('tenant_id', tenantId).is('fuera_de_totales', null).lte('periodo_desde', fechas[fechas.length - 1]).gte('periodo_hasta', fechas[0]).order('id').range(d, h), 'peajes.contraste_bitacoras'),
+    'peajes.contraste_bitacoras',
+  );
+  // El embebido 1:1 llega como objeto o como arreglo de uno, según la versión de PostgREST. Una descartada, cancelada o
+  // reemplazada (`fuera_de_totales`, 1040) no cubre nada; de una bitácora
+  // corregida solo cuenta la última versión (si no, la misma se leería como «varias»).
+  type Emb = { unidad?: unknown; bitacora?: unknown; terminal?: unknown; correccion_n?: unknown; decision_final?: unknown };
+  const vigentes = new Map<string, { b: Record<string, unknown>; e: Emb; n: number }>();
+  for (const b of bitacoras) {
+    const e = ((Array.isArray(b.liquidacion_desglose) ? b.liquidacion_desglose[0] : b.liquidacion_desglose) ?? {}) as Emb;
+    if (e.decision_final === 'descartar') continue;
+    const k = JSON.stringify([e.terminal ?? '', e.bitacora ?? b.id]);
+    const n = Number(e.correccion_n) || 0;
+    const previa = vigentes.get(k);
+    if (!previa || n > previa.n) vigentes.set(k, { b, e, n });
+  }
+  if (vigentes.size === 0) return { estado: 'sin_bitacoras' };
+  const clasificar = clasificadorDeBitacoras([...vigentes.values()].map(({ b, e }) => {
+    return {
+      operadorId: String(b.operador_id), unidad: typeof e.unidad === 'string' ? e.unidad : null,
+      desde: String(b.periodo_desde).slice(0, 10), hasta: String(b.periodo_hasta).slice(0, 10),
+    };
+  }));
+  return { estado: 'ok', resumen: resumirCobertura(cobros, clasificar), clasificar };
 }
 
 /** Reclamos enviados con saldo por acreditar: contra ellos se casa una nota de crédito (`notas_credito.ts`). Solo lectura; lanza ante error de base. */

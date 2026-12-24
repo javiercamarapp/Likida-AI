@@ -88,7 +88,7 @@ export function textoMotivo(m: MotivoAtencion, moneda: 'MXN' | 'USD', tx: TAgent
 
 const rotuloMotivoFiltro = (m: TipoMotivo, tx: TAgentes) => tx(`atn.motf.${m}` as 'atn.motf.otro');
 
-const DATOS_CONOCIDOS = ['bitacora', 'motivo', 'numeroEmpleado', 'desde', 'hasta', 'unidades', 'cambioElNeto', 'campo', 'error'] as const;
+const DATOS_CONOCIDOS = ['bitacora', 'motivo', 'numeroEmpleado', 'desde', 'hasta', 'unidades', 'cambioElNeto', 'cancelada', 'campo', 'error'] as const;
 /** El rótulo de un dato del detalle de una excepción; uno desconocido se enseña con su nombre técnico (no se esconde). */
 const etiquetaDato = (k: string, tx: TAgentes): string =>
   ((DATOS_CONOCIDOS as readonly string[]).includes(k) ? tx(`atn.dato.${k}` as 'atn.dato.bitacora') : k);
@@ -130,7 +130,7 @@ export interface MensajeAtencion { texto: string; tono: 'ok' | 'bad' }
 const CODIGOS = [
   'ok_liberar', 'ok_pendiente', 'ok_descartar', 'r_sin_permiso', 'r_nota_obligatoria', 'r_no_encontrada', 'r_ya_decidida', 'r_no_aplica',
   'r_no_disponible', 'r_conflicto', 'r_error', 'r_entrada', 'r_sin_destinatarios', 'r_omitido_por_corte', 'r_reemplazado', 'r_no_liberable',
-  'r_no_retenida', 'r_descartada', 'ok_bloque', 'ok_bloque_resto', 'r_bloque_parcial', 'r_nada_que_liberar',
+  'r_no_retenida', 'r_descartada', 'r_cancelada', 'ok_bloque', 'ok_bloque_resto', 'r_bloque_parcial', 'r_nada_que_liberar',
 ] as const;
 
 /** Solo los códigos conocidos: un texto inventado en la URL no se pinta. */
@@ -288,6 +288,8 @@ export interface PropsDetalleAtencion {
   hrefCerrar: string;
   /** Enlace al detalle de otra liquidación de la bandeja (la versión ya guardada de una corrección). */
   hrefLiquidacion: (id: string) => string;
+  /** El detalle del desglose en Liquidaciones, donde se compara la versión nueva y se manda la corrección. */
+  hrefCorregir?: (liquidacionId: string) => string;
   /** El PDF guardado; solo si el rol puede exportar dinero (la ruta lo vuelve a comprobar). */
   hrefPdf?: ((id: string) => string) | null;
   tr?: TrAgentes;
@@ -451,7 +453,8 @@ function DetalleLiquidacion({ d, p, tx }: { d: DetalleAtencionLiquidacion; p: Pr
         </section>
       )}
       <Historial decisiones={d.decisiones} tx={tx} />
-      {esEstadoFinal(d.estado) ? <p className="muted sm">{tx('atn.acc.final')}</p> : p.puedeDecidir ? (
+      {d.fueraDeTotales ? <p className="muted sm">{tx(d.fueraDeTotales === 'cancelada' ? 'liqc.msg.r_cancelada' : 'liqc.reemplazada_sub')}</p>
+        : esEstadoFinal(d.estado) ? <p className="muted sm">{tx('atn.acc.final')}</p> : p.puedeDecidir ? (
         <Decisiones
           objetivo={`liq:${d.liquidacionId}`} bitacora={d.bitacora} decidir={p.decidir} tx={tx}
           liberar={d.retenidaMotivo !== null ? (d.liberable ? 'retenida' : 'bloqueada') : extraordinaria ? 'revisar' : 'no'}
@@ -475,6 +478,8 @@ function DetalleExcepcion({ d, p, tx }: { d: DetalleAtencionExcepcion; p: PropsD
         <p>{textoMotivo(d.motivo, 'MXN', tx)}</p>
         <p className="sm">{tx('atn.det.explica.excepcion')}</p>
         {d.liquidacionExistenteId && <Link href={p.hrefLiquidacion(d.liquidacionExistenteId)} className="ag-enlace">{tx('atn.det.ver_existente')}</Link>}
+        {d.liquidacionExistenteId && d.tipoExcepcion === 'correccion_pendiente' && !final && p.hrefCorregir
+          ? <p><Link href={p.hrefCorregir(d.liquidacionExistenteId)} className="ag-enlace">{tx('liqc.comparar')}</Link></p> : null}
       </Tarjeta>
       <dl className="liqp-datos">
         <Dato rotulo={tx('atn.det.numero')}>{d.numeroEmpleado ?? '—'}</Dato>

@@ -38,6 +38,8 @@ export interface EntradaEnvioCliente {
   texto: string;
   nombreFlota: string;
   agenteHabilitado: boolean;
+  /** El registro del mensaje, para corregirlo si Meta reporta después que no lo entregó. */
+  registro?: { conversacionId: string; mensajeId: string };
 }
 
 export type Enviador = (telefono: string, op: Parameters<typeof enviarConFallback>[1]) => Promise<ResultadoEnvioConFallback>;
@@ -81,6 +83,9 @@ export async function enviarAlCliente(
     },
     contexto: 'vigia.cliente',
     tenantId: e.tenantId,
+    // El Vigía solo escribe a clientes que le escribieron: es una respuesta, no un aviso que iniciamos.
+    esRespuesta: true,
+    ...(e.registro ? { referencia: { tipo: 'vigia_mensaje' as const, ...e.registro } } : {}),
   });
   if (r.ok) return { ok: true, via: r.via, id: r.id, ventana: r.ventana };
   return { ok: false, motivo: 'rechazado_por_meta', mensaje: r.mensaje, reintentable: r.reintentable };

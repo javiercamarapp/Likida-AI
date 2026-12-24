@@ -60,12 +60,16 @@ export function claveCorreo(claveAviso: string, correo: string): string {
   return `${claveAviso}:c:${hashCorreo(correo).slice(0, 16)}`;
 }
 
+const PASAN_A_CORREO = [131049, 131050];
+
 /**
  * ¿El aviso por WhatsApp que falló merece el respaldo por correo? Sí si NO salió y NO quedó en camino. Un rechazo «vuelve más
  * tarde» (429, bloqueo temporal) o un mensaje que el cliente de Meta ya dejó en la cola de reintento (`encolado`) saldrá solo:
- * mandar además un correo duplicaría el aviso. PURA.
+ * mandar además un correo duplicaría el aviso. Excepción: 131049 (Meta topó la mercadotecnia hacia esa persona) espera 24 h, y un
+ * escalamiento no puede esperar tanto; 131050 (no acepta mercadotecnia) no va a salir nunca. PURA.
  */
 export function debeRespaldarPorCorreo(r: ResultadoEnvioConFallback): boolean {
+  if (!r.ok && [r.codigo, r.codigoTexto].some((c) => c !== undefined && PASAN_A_CORREO.includes(c))) return true;
   return !r.ok && !r.reintentable && r.encolado !== true;
 }
 

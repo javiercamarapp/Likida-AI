@@ -43,6 +43,9 @@ export const AREA_POR_HERRAMIENTA = {
   estado_jornada: 'operacion',
   estado_liquidacion_externa: 'dinero',
   reclamacion_peajes: 'dinero',
+  // Bitácoras y peajes por fechas, operador, caseta o unidad (23-dic-2026).
+  consultar_bitacoras: 'dinero',
+  consultar_peajes: 'dinero',
   // Escalar es DERIVAR: cualquier rol con sesión puede pedir que una persona decida (el contador también
   // escala una diferencia de liquidación). No lee nada de otra área.
   escalar_a_persona: null,
@@ -72,8 +75,9 @@ export function rolPuedeUsar(rol: string | undefined, herramienta: string): bool
  * (son del stand-by) y se niega también dentro del ejecutor. Lista cerrada: una herramienta nueva no entra sola.
  */
 export const HERRAMIENTAS_PERFIL_CINCO_AGENTES: readonly string[] = [
-  'kpis_flota', 'liquidaciones_flota', 'serie_liquidado', // A1
-  'estado_liquidacion_externa', 'reclamacion_peajes',      // A1 / A2
+  // `kpis_flota`, `liquidaciones_flota` y `serie_liquidado` leen el motor de viajes, que estas flotas no usan: contestaban con ceros (23-dic).
+  'consultar_bitacoras', 'estado_liquidacion_externa',     // A1
+  'consultar_peajes', 'reclamacion_peajes',                // A2
   'consultar_carta_porte',                                 // A3
   'estado_vigia',                                          // A4
   'tablero_viajes', 'detalle_viaje', 'salud_agentes',      // base y A5

@@ -1,5 +1,6 @@
 import { fechaCorta, mxn, numero } from '@/lib/formato';
-import type { ResumenDesglose } from '@/lib/likida/intake/desglose_peaje';
+import type { ResumenCobertura } from '@/lib/likida/peajes/cobertura_bitacora';
+import type { ArchivoDesglose, ResumenDesglose } from '@/lib/likida/intake/desglose_peaje';
 import type { SuperficiePeajes } from '@/lib/likida/peajes/superficie_perfil';
 import { BotonEnlace, Chips, SinDato, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { Barras, BarrasH } from '@/app/ui-proto/graficas';
@@ -14,8 +15,8 @@ import type { FilaCobro } from './cobros-modelo';
 
 export type FiltroVista = 'sin_conciliar' | 'reclamacion' | 'conciliados' | 'todos';
 
-/** Las opciones del selector de archivo: proveedor o nombre, y su periodo medido. */
-export function opcionesDeArchivo(ds: readonly ResumenDesglose[], tr: TrAgentes): Array<{ valor: string; rotulo: string }> {
+/** Las opciones del selector de archivo: proveedor o nombre, y su periodo. */
+export function opcionesDeArchivo(ds: readonly ArchivoDesglose[], tr: TrAgentes): Array<{ valor: string; rotulo: string }> {
   return ds.map((d) => ({
     valor: d.desgloseId,
     rotulo: [d.proveedor ?? d.archivoNombre ?? tr.t('pjp.archivo'), d.periodoDesde && d.periodoHasta ? `${fechaCorta(d.periodoDesde, tr.idioma)} – ${fechaCorta(d.periodoHasta, tr.idioma)}` : null].filter(Boolean).join(' · '),
@@ -29,9 +30,9 @@ function Descarga({ href, children }: { href: string; children: React.ReactNode 
 }
 
 export function PestanaConciliacion({
-  tr = TR_ES, sufijo, archivos, sel, filtro, busqueda, pagina, reclamados, porDia, porTipo, topCasetas, periodoOficial, superficie, puedeAnular, conciliar, anular, declararPeriodo, decidir,
+  tr = TR_ES, sufijo, archivos, sel, filtro, busqueda, pagina, reclamados, porDia, porTipo, topCasetas, contraste, periodoOficial, superficie, puedeAnular, conciliar, anular, declararPeriodo, decidir,
 }: {
-  tr?: TrAgentes; sufijo: string; archivos: ResumenDesglose[]; sel: ResumenDesglose; filtro: FiltroVista; busqueda: string;
+  tr?: TrAgentes; sufijo: string; archivos: ArchivoDesglose[]; sel: ResumenDesglose; filtro: FiltroVista; busqueda: string;
   /** La página de cobros ya leída; `null` = no se pudo leer (y se dice). */
   pagina: { filas: FilaCobro[]; total: number; pagina: number; paginas: number } | null;
   /** Cuántos renglones del archivo ya se reclamaron; `null` = no se pudo leer. */
@@ -41,6 +42,8 @@ export function PestanaConciliacion({
   /** `null` en las dos = la revisión del archivo no se pudo leer. */
   porTipo: Array<{ etiqueta: string; valor: number }> | null;
   topCasetas: Array<{ etiqueta: string; valor: number }> | null;
+  /** B2: contraste con las bitácoras recibidas; ausente = no aplica (hay viajes o no hay bitácoras); `null` = no se pudo leer. */
+  contraste?: ResumenCobertura | null;
   periodoOficial: { desde: string | null; hasta: string | null } | null;
   superficie: SuperficiePeajes; puedeAnular: boolean;
   conciliar: AccionConciliar; anular: AccionAnular; declararPeriodo: AccionPeriodo; decidir?: (fd: FormData) => Promise<void>;
@@ -117,6 +120,17 @@ export function PestanaConciliacion({
             {porTipo === null ? <EstadoError>{t('pjp.error_revision')}</EstadoError>
               : porTipo.length === 0 ? <Vacio titulo={t('pjp.sin_diferencias')} sub={t('pjp.g.sin_tipos')} icono="checkc" /> : <BarrasH filas={porTipo} />}
           </Tarjeta>
+          {contraste !== undefined && (
+            <Tarjeta titulo={t('pjp.b.titulo')}>
+              {contraste === null ? <EstadoError>{t('pjp.b.error')}</EstadoError> : (
+                <div className="stack">
+                  <BarrasH filas={([['una', contraste.una], ['varias', contraste.varias], ['ninguna', contraste.ninguna], ['sin_unidad', contraste.sinUnidad]] as const)
+                    .filter(([k, v]) => k !== 'sin_unidad' || v > 0).map(([k, v]) => ({ etiqueta: t(`pjp.b.${k}`), valor: v }))} />
+                  <p className="muted sm">{t('pjp.b.nota')}</p>
+                </div>
+              )}
+            </Tarjeta>
+          )}
           <Tarjeta titulo={t('pjp.casetas_top')}>
             {topCasetas === null ? <EstadoError>{t('pjp.error_revision')}</EstadoError>
               : topCasetas.length === 0 ? <Vacio titulo={t('pjp.sin_diferencias')} sub={t('pjp.sin_diferencias_sub')} icono="checkc" /> : <BarrasH filas={topCasetas} />}

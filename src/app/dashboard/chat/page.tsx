@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { puedeVerArea } from '@/lib/auth/visibilidad';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
-import { CATALOGO_CONSULTA, FUERA_DEL_PLAN, type AcreditablesOFuera } from './respuestas';
+import { FUERA_DEL_PLAN, catalogoCincoAgentes, type AcreditablesOFuera } from './respuestas';
 import { getKpis, getAcreditables, type DashboardKpis, type Acreditables } from '@/lib/likida/analytics';
 import { ventanaLitrosElegibles } from '@/lib/likida/fiscal';
 import { hoyMx } from '@/lib/formato';
@@ -57,7 +57,7 @@ export default async function PaginaChat({
     getKpis(tenantId).catch((): DashboardKpis | null => null),
     perfil ? Promise.resolve<AcreditablesOFuera>(FUERA_DEL_PLAN) : getAcreditables(tenantId, vl.dias).catch((): Acreditables | null => null),
   ]);
-  const temas = perfil ? CATALOGO_CONSULTA.filter((x) => x.clave !== 'fiscal') : undefined;
+  const temas = perfil ? catalogoCincoAgentes(t) : undefined;
 
   return (
     // `rv-chat-pagina`: la pantalla del agente llena el alto del marco SIN scroll de página (el hilo scrollea por dentro; ui-proto/chat.css

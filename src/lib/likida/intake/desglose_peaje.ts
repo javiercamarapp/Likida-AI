@@ -1562,6 +1562,41 @@ export async function listarDesgloses(tenantId: string, limite = 8): Promise<Res
   return out;
 }
 
+/** Un archivo del proveedor, solo su identidad: lo que hace falta para elegirlo. */
+export interface ArchivoDesglose {
+  desgloseId: string;
+  proveedor: string | null;
+  archivoNombre: string | null;
+  /** El periodo oficial si se conoce; si no, el medido (primer y último cobro). */
+  periodoDesde: string | null;
+  periodoHasta: string | null;
+}
+
+/**
+ * TODOS los archivos vigentes de la flota, del periodo más reciente al más antiguo (sin periodo, al final). Sin conteos: el resumen se
+ * mide solo del que se abre (`resumenConciliacion`), así que la lista no tiene que recortarse. Antes la pantalla usaba
+ * `listarDesgloses`, que trae 8: al subir el noveno, el primero ya no se podía abrir, anular ni descargar.
+ */
+export async function listarArchivosDesglose(tenantId: string): Promise<ArchivoDesglose[]> {
+  const filas = await traerTodo<Record<string, unknown>>(
+    (d, h) => acotada(supabaseAdmin().from('desglose_peaje')
+      .select('id, proveedor, archivo_nombre, periodo_desde, periodo_hasta, periodo_oficial_desde, periodo_oficial_hasta, creado_en', conteo(d))
+      .eq('tenant_id', tenantId).is('anulado_en', null).order('creado_en', { ascending: false }).order('id').range(d, h), 'desglose_peaje.listar_archivos'),
+    'desglose_peaje.listar_archivos',
+  );
+  const texto = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+  const archivos = filas.map((f): ArchivoDesglose => {
+    const oficial = texto(f.periodo_oficial_desde) !== null && texto(f.periodo_oficial_hasta) !== null;
+    return {
+      desgloseId: String(f.id), proveedor: texto(f.proveedor), archivoNombre: texto(f.archivo_nombre),
+      periodoDesde: texto(oficial ? f.periodo_oficial_desde : f.periodo_desde), periodoHasta: texto(oficial ? f.periodo_oficial_hasta : f.periodo_hasta),
+    };
+  });
+  // `sort` es estable: con el mismo periodo queda primero el que se cargó después.
+  const desc = (a: string | null, b: string | null): number => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? 1 : -1);
+  return archivos.sort((a, b) => desc(a.periodoHasta, b.periodoHasta) || desc(a.periodoDesde, b.periodoDesde));
+}
+
 /** Desgloses cuyo resumen se mide a la vez en `listarDesgloses` (cada uno lanza 4 conteos en paralelo). */
 const CONCURRENCIA_RESUMEN = 5;
 

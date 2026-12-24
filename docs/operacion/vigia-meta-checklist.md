@@ -67,7 +67,7 @@ Botones de respuesta rápida: «Enviar», «No enviar», «Yo me encargo».
 Cuerpo:
 
 ```text
-Vigía de servicio: el cliente {{1}} necesita atención ({{2}}). Nivel {{3}} de escalamiento. Revísalo en {{4}} o toca «Yo me encargo».
+Vigía de servicio: el cliente {{1}} necesita atención, {{2}}. Nivel {{3}} de escalamiento. Revísalo en {{4}} o toca «Yo me encargo».
 ```
 
 | Variable | Qué es | Ejemplo para Meta |

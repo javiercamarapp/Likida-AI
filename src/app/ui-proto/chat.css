@@ -444,3 +444,12 @@ summary.btn.rv-chat__resumen::marker { content: ""; }
   /* Al llegar al tope de las sugerencias o del hilo, el gesto sigue con la página. */
   .rv-chat-pagina :is(.rv-chat__portada, .rv-chat__hilo) { overscroll-behavior: auto; }
 }
+
+/* Descarga del reporte que sustenta la respuesta: ancho de su texto, completo en el celular y cómodo de tocar. */
+.rv-chat .btn.rv-chat__reporte {
+  display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; justify-self: start; justify-content: flex-start;
+  width: fit-content; max-width: 100%; height: auto; min-height: 40px; padding: 8px 14px; border: 1px solid var(--line2);
+  background: transparent; color: var(--ink); font-size: 13px; line-height: 1.35; white-space: normal; text-align: left;
+}
+.rv-chat .btn.rv-chat__reporte svg { width: 16px; height: 16px; flex: none; }
+@media (max-width: 767px) { .rv-chat .btn.rv-chat__reporte { min-height: 44px; } }

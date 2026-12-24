@@ -7,7 +7,7 @@ import { FILAS_VISIBLES, FRASE_SIN_CATALOGO, VistaCatalogo, type AccionesCatalog
 const C1 = 'cccccccc-cccc-4ccc-8ccc-cccccccccc01';
 const C2 = 'cccccccc-cccc-4ccc-8ccc-cccccccccc02';
 const CLIENTES: ClienteVista[] = [{ id: C1, nombre: 'Cliente Uno Ejemplo' }, { id: C2, nombre: 'Cliente Dos Ejemplo' }];
-const ACCIONES: AccionesCatalogo = { guardarFila: async () => null, importar: async () => null };
+const ACCIONES: AccionesCatalogo = { guardarFila: async () => null, importar: async () => null, guardarCliente: async () => null, guardarRegla: async () => null, guardarSitio: async () => null };
 const VACIO: CatalogoVista = { numero: null, productos: [], partes: [], truncado: false };
 
 const producto = (n: number) => ({
@@ -33,12 +33,14 @@ describe('Pantalla «Catálogo del cliente»', () => {
     expect(html).not.toMatch(/>SKU-\d/); // la fila de ejemplo de las plantillas viaja en un data: URI, no como fila del catálogo
   });
 
-  it('ofrece las tres plantillas CSV para descargar y la importación con vista previa y confirmación', () => {
+  it('ofrece las cinco plantillas CSV para descargar y la importación con vista previa y confirmación', () => {
     const html = pintar();
     expect(html).toContain('download="plantilla-productos.csv"');
     expect(html).toContain('download="plantilla-remitentes-destinatarios.csv"');
     expect(html).toContain('download="plantilla-cliente-numero.csv"');
-    expect((html.match(/href="data:text\/csv;charset=utf-8,/g) ?? []).length).toBe(3);
+    expect((html.match(/href="data:text\/csv;charset=utf-8,/g) ?? []).length).toBe(5);
+    expect(html).toContain('download="plantilla-clientes.csv"');
+    expect(html).toContain('download="plantilla-distancias.csv"');
     expect(html).toContain('Ver vista previa');
     expect(html).toContain('Confirmar e importar');
     expect(html).toContain('nada se guarda hasta que confirmes');
@@ -84,6 +86,32 @@ describe('Pantalla «Catálogo del cliente»', () => {
     const caida = pintar({ catalogo: null, lecturaFallida: true });
     expect(caida).toContain('No se pudo leer el catálogo de Cliente Uno Ejemplo');
     expect(caida).not.toContain(FRASE_SIN_CATALOGO);
+  });
+
+  it('da de alta clientes (también sin ninguno todavía) y corrige los datos del elegido', () => {
+    const sinClientes = pintar({ clientes: [], clienteId: null, catalogo: null });
+    expect(sinClientes).toContain('Nuevo cliente');
+    const html = pintar({ datos: { nombre: 'Cliente Uno Ejemplo', rfc: null, correo: 'uno@cliente.example' } });
+    expect(html).toContain('Datos del cliente');
+    expect(html).toContain('value="uno@cliente.example"');
+  });
+
+  it('distancias: lista las rutas, dice que no hay o que no se pudieron leer', () => {
+    expect(pintar({ distancias: [{ tipo: 'cp', origen: '64000', destino: '78000', km: 1812.5 }] })).toMatch(/64000 → 78000.*1,812\.5 km/);
+    expect(pintar({ distancias: [] })).toContain('Sin distancias cargadas');
+    expect(pintar({ distancias: null })).toContain('No se pudieron leer las distancias');
+  });
+
+  it('tramo mexicano: sin regla no exige nada; con una regla cuyo sitio falta, lo dice; si no se leyó, no finge «sin regla»', () => {
+    const libre = pintar({ tramo: { regla: {}, sitios: {} } });
+    expect(libre).toContain('Sin regla');
+    expect(libre).not.toContain('falta su domicilio');
+    const media = pintar({ tramo: { regla: { destinoExportacion: 'frontera' }, sitios: {} } });
+    expect(media).toContain('La frontera: La regla usa este sitio y falta su domicilio');
+    expect(media).toContain('Con una sola regla capturada');
+    const fallo = pintar({ tramo: null });
+    expect(fallo).toContain('No se pudo leer la regla');
+    expect(fallo).not.toContain('Sin regla');
   });
 
   it('avisa cuando el catálogo se leyó incompleto (tope de filas)', () => {

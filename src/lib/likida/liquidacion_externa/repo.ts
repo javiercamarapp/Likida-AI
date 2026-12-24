@@ -9,6 +9,7 @@
 //     invocaciones concurrentes no pueden pisarse el estado.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { hoyMx } from '@/lib/formato';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { acotada } from '../presupuesto';
@@ -60,13 +61,17 @@ export interface LiquidacionExterna {
   /** Cuándo el sistema del cliente confirmó que ya leyó el acuse (0561). */
   acuseConfirmadoEn: string | null;
   creadaEn: string;
+  /** 1040: una corrección tomó su lugar o una persona la canceló. Ausente o `null` = cuenta en totales. */
+  fueraDeTotales?: FueraDeTotales | null;
+  canceladaEn?: string | null;
 }
+export type FueraDeTotales = 'reemplazada' | 'cancelada';
 
 export const COLUMNAS =
   'id, tenant_id, clave_externa, huella, sistema_origen, operador_id, folios_viaje, viaje_ids, '
   + 'periodo_desde, periodo_hasta, conceptos, total, moneda, pdf_ruta, pdf_origen, estado, via, '
   + 'generacion, intentos, proximo_intento_en, ultimo_error, wamid, enviada_en, acuse_tipo, acuse_en, acuse_confirmado_en, '
-  + 'created_at, operador:operador_id(nombre, telefono)';
+  + 'created_at, fuera_de_totales, cancelada_en, operador:operador_id(nombre, telefono)';
 
 export type Fila = Record<string, unknown> & { operador?: { nombre?: string | null; telefono?: string | null } | null };
 
@@ -102,6 +107,8 @@ export function aLiquidacionExterna(r: Fila): LiquidacionExterna {
     acuseEn: (r.acuse_en as string | null) ?? null,
     acuseConfirmadoEn: (r.acuse_confirmado_en as string | null) ?? null,
     creadaEn: String(r.created_at),
+    fueraDeTotales: (r.fuera_de_totales as FueraDeTotales | null | undefined) ?? null,
+    canceladaEn: (r.cancelada_en as string | null | undefined) ?? null,
   };
 }
 
@@ -472,6 +479,40 @@ export async function leerPorId(tenantId: string, id: string): Promise<Liquidaci
   return fila ? aLiquidacionExterna(fila) : null;
 }
 
+/** `<base>-R<n>` → `<base>`: la clave con la que nació la bitácora. */
+export const claveBase = (clave: string): string => clave.replace(/-R\d+$/, '');
+const numeroDeVersion = (clave: string): number => Number(/-R(\d+)$/.exec(clave)?.[1] ?? 0);
+
+/** La bitácora y sus correcciones, de la original a la más nueva. */
+export async function versionesDe(tenantId: string, clave: string): Promise<LiquidacionExterna[]> {
+  const base = claveBase(clave);
+  const claves = [base, ...Array.from({ length: 20 }, (_, i) => `${base}-R${i + 1}`)];
+  const res = await acotada(supabaseAdmin().from('liquidacion_externa')
+    .select(COLUMNAS).eq('tenant_id', tenantId).in('clave_externa', claves), 'liqext.versiones');
+  const filas = (exigir(res, 'liqext.versiones') ?? []) as unknown as Fila[];
+  return filas.map(aLiquidacionExterna).sort((a, b) => numeroDeVersion(a.claveExterna) - numeroDeVersion(b.claveExterna));
+}
+
+export type ResultadoCancelacion = { resultado: 'cancelada' | 'ya_cancelada' | 'reemplazada' | 'no_encontrada'; omitidas: number; salieron: number; enCurso: number };
+
+/** Cancela en UNA transacción (RPC 1040): la saca de totales, omite lo pendiente, cierra excepciones y deja quién, cuándo y por qué. */
+export async function cancelarLiquidacionExterna(tenantId: string, id: string, actor: string, motivo: string, ahora: Date): Promise<ResultadoCancelacion> {
+  const res = await acotada(supabaseAdmin().rpc('cancelar_liquidacion_externa', {
+    p_tenant: tenantId, p_liquidacion: id, p_actor: actor, p_motivo: motivo, p_ahora: ahora.toISOString(),
+  }), 'liqext.cancelar');
+  const d = exigir(res, 'liqext.cancelar') as unknown as Record<string, unknown> | null;
+  const r = String(d?.resultado ?? '');
+  if (!['cancelada', 'ya_cancelada', 'reemplazada', 'no_encontrada'].includes(r)) throw new Error('liqext.cancelar: respuesta inesperada de la base');
+  return { resultado: r as ResultadoCancelacion['resultado'], omitidas: Number(d?.omitidas ?? 0), salieron: Number(d?.salieron ?? 0), enCurso: Number(d?.enCurso ?? 0) };
+}
+
+/** Las canceladas desde `desde`, de la más antigua a la más nueva (el aviso a quien ya la recibió). */
+export async function leerCanceladasDesde(tenantId: string, desde: string): Promise<LiquidacionExterna[]> {
+  const res = await acotada(supabaseAdmin().from('liquidacion_externa')
+    .select(COLUMNAS).eq('tenant_id', tenantId).eq('fuera_de_totales', 'cancelada').gte('cancelada_en', desde).order('cancelada_en').order('id').limit(200), 'liqext.canceladas');
+  return ((exigir(res, 'liqext.canceladas') ?? []) as unknown as Fila[]).map(aLiquidacionExterna);
+}
+
 export interface FiltroListado {
   estado?: EstadoLiquidacionExterna;
   /** Lo que apretó el chofer. Filtra por `acuse_tipo` (y por sí solo ya implica
@@ -482,6 +523,8 @@ export interface FiltroListado {
   /** Día de México, inclusivo. Filtra por `created_at`. */
   desde?: string;
   hasta?: string;
+  /** 1040: solo lo que cuenta en totales (sin reemplazadas ni canceladas). El listado de pantalla y API las sigue mostrando. */
+  soloVigentes?: boolean;
 }
 
 export interface Cursor { creadoEn: string; id: string }
@@ -497,6 +540,7 @@ export async function listarLiquidacionesExternas(
   let q = supabaseAdmin().from('liquidacion_externa')
     .select(COLUMNAS, conConteo ? { count: 'exact' } : {})
     .eq('tenant_id', tenantId);
+  if (filtro.soloVigentes) q = q.is('fuera_de_totales', null);
   if (filtro.estado) q = q.eq('estado', filtro.estado);
   if (filtro.acuseTipo) q = q.eq('acuse_tipo', filtro.acuseTipo);
   if (filtro.operadorId) q = q.eq('operador_id', filtro.operadorId);
@@ -526,7 +570,7 @@ export async function contarPorEstado(tenantId: string): Promise<Record<EstadoLi
   const salida = {} as Record<EstadoLiquidacionExterna, number | null>;
   await Promise.all(ESTADOS.map(async (estado) => {
     const res = await acotada(supabaseAdmin().from('liquidacion_externa')
-      .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('estado', estado), 'liqext.contar');
+      .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('estado', estado).is('fuera_de_totales', null), 'liqext.contar');
     salida[estado] = res.error || typeof res.count !== 'number' ? null : res.count;
   }));
   return salida;
@@ -538,7 +582,7 @@ export async function contarPorEstado(tenantId: string): Promise<Record<EstadoLi
 export async function contarNoCoincide(tenantId: string): Promise<number | null> {
   const res = await acotada(supabaseAdmin().from('liquidacion_externa')
     .select('id', { count: 'exact', head: true })
-    .eq('tenant_id', tenantId).eq('estado', 'acusada').eq('acuse_tipo', 'no_coincide'), 'liqext.contar_no_coincide');
+    .eq('tenant_id', tenantId).eq('estado', 'acusada').eq('acuse_tipo', 'no_coincide').is('fuera_de_totales', null), 'liqext.contar_no_coincide');
   return res.error || typeof res.count !== 'number' ? null : res.count;
 }
 
@@ -933,11 +977,11 @@ export async function confirmarAcuses(
 }
 
 /** Las liquidaciones para exportar a SAP/CSV (mismos filtros que el listado),
- *  más viejas primero y con tope duro. */
+ *  más viejas primero y con tope duro. Sin reemplazadas ni canceladas (1040): el archivo se suma en el sistema del cliente. */
 export async function listarParaExportacion(
   tenantId: string, filtro: FiltroListado & { sinConfirmar?: boolean }, tope: number,
 ): Promise<{ filas: LiquidacionExterna[]; truncado: boolean }> {
-  let q = supabaseAdmin().from('liquidacion_externa').select(COLUMNAS).eq('tenant_id', tenantId);
+  let q = supabaseAdmin().from('liquidacion_externa').select(COLUMNAS).eq('tenant_id', tenantId).is('fuera_de_totales', null);
   if (filtro.estado) q = q.eq('estado', filtro.estado);
   if (filtro.acuseTipo) q = q.eq('acuse_tipo', filtro.acuseTipo);
   if (filtro.operadorId) q = q.eq('operador_id', filtro.operadorId);
@@ -955,13 +999,31 @@ export async function listarParaExportacion(
   return { filas: filas.slice(0, tope).map(aLiquidacionExterna), truncado: filas.length > tope };
 }
 
-/** TODAS las liquidaciones de la flota con lo que pide el análisis (operador, tipo, fecha, neto y conceptos). Completo o lanza. */
-export async function filasParaAnalisis(tenantId: string, extraordinarias: ReadonlySet<string> = new Set()): Promise<FilaAnalisis[]> {
+export interface OpcionesFilasAnalisis {
+  /** Fin de periodo, inclusivo (AAAA-MM-DD). La base solo devuelve ese rango. */
+  desde?: string | null; hasta?: string | null;
+  /** `false` = sin conceptos ni nombre del operador, que pesan más que todo lo demás: basta para el cuadre y la serie. */
+  detalle?: boolean;
+  /** Las canceladas solo las pide quien las enseña aparte (`cancelada: true`); nadie más las recibe. */
+  conCanceladas?: boolean;
+}
+
+/** Las liquidaciones de la flota con lo que pide el análisis, sin las reemplazadas por una corrección. Completo o lanza. */
+export async function filasParaAnalisis(
+  tenantId: string, extraordinarias: ReadonlySet<string> = new Set(), op: OpcionesFilasAnalisis = {},
+): Promise<FilaAnalisis[]> {
   const uno = (x: unknown) => (Array.isArray(x) ? x[0] : x) as Record<string, unknown> | null | undefined;
+  const columnas = 'id, clave_externa, operador_id, periodo_hasta, created_at, total, moneda, estado, enviada_en, fuera_de_totales, '
+    + `${op.detalle === false ? '' : 'conceptos, operador:operador_id(nombre), '}`
+    + 'liquidacion_desglose(tipo_operador, retenida_motivo, decision_final), liquidacion_entrega_correo(estado)';
   const filas = await traerTodo<Record<string, unknown>>(
-    (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
-      .select('id, clave_externa, operador_id, periodo_hasta, total, moneda, estado, enviada_en, conceptos, operador:operador_id(nombre), liquidacion_desglose(tipo_operador, retenida_motivo, decision_final), liquidacion_entrega_correo(estado)', a === 0 ? { count: 'exact' } : {})
-      .eq('tenant_id', tenantId).order('id').range(a, b), 'liquidacion_externa.analisis') as never,
+    (a, b) => {
+      let q = supabaseAdmin().from('liquidacion_externa').select(columnas, a === 0 ? { count: 'exact' } : {}).eq('tenant_id', tenantId);
+      q = op.conCanceladas ? q.or('fuera_de_totales.is.null,fuera_de_totales.eq.cancelada') : q.is('fuera_de_totales', null);
+      if (op.desde) q = q.gte('periodo_hasta', op.desde);
+      if (op.hasta) q = q.lte('periodo_hasta', op.hasta);
+      return acotada(q.order('id').range(a, b), 'liquidacion_externa.analisis') as never;
+    },
     'liquidacion_externa.analisis');
   return filas.map((r) => ({
     grupo: grupoDe({
@@ -970,10 +1032,13 @@ export async function filasParaAnalisis(tenantId: string, extraordinarias: Reado
       decisionFinal: (uno(r.liquidacion_desglose)?.decision_final as string | null | undefined) ?? null,
       entregas: (Array.isArray(r.liquidacion_entrega_correo) ? r.liquidacion_entrega_correo : []).map((e) => String((e as { estado?: unknown }).estado)),
     }),
-    extraordinaria: extraordinarias.has(String(r.id)),
+    id: String(r.id), extraordinaria: extraordinarias.has(String(r.id)),
+    ...(r.fuera_de_totales === 'cancelada' ? { cancelada: true } : {}),
     claveExterna: String(r.clave_externa), operadorId: String(r.operador_id), operador: (uno(r.operador)?.nombre as string | null | undefined) ?? null,
     tipo: (uno(r.liquidacion_desglose)?.tipo_operador as string | null | undefined) ?? null, fecha: String(r.periodo_hasta).slice(0, 10),
     neto: r.total == null ? Number.NaN : Number(r.total), moneda: String(r.moneda ?? 'MXN'),
+    recibida: typeof r.created_at === 'string' ? hoyMx(new Date(r.created_at)) : null,
+    retenidaMotivo: (uno(r.liquidacion_desglose)?.retenida_motivo as string | null | undefined) ?? null,
     conceptos: (Array.isArray(r.conceptos) ? r.conceptos : []).map((c) => {
       const x = c as { tipo?: unknown; descripcion?: unknown; monto?: unknown };
       return { tipo: String(x.tipo ?? ''), descripcion: String(x.descripcion ?? ''), monto: x.monto == null ? Number.NaN : Number(x.monto) };

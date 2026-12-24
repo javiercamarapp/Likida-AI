@@ -22,8 +22,8 @@ describe('de dónde sale el costo del OCR', () => {
     const entrada = calcCost(OCR, 4076, 0);
     const salida = calcCost(OCR, 0, 1536);
     expect(salida).toBeGreaterThan(entrada);
-    // Y el total reproduce lo medido en producción ($0.0176 por llamada).
-    expect(calcCost(OCR, 4076, 1536)).toBeCloseTo(0.0176, 4);
+    // En producción se midieron $0.0176 por llamada con $1.50/$7.50 por millón; el precio bajó a la mitad (catálogo del 23-dic-2026).
+    expect(calcCost(OCR, 4076, 1536)).toBeCloseTo(0.0176 / 2, 4);
   });
 
   it('sin razonamiento el JSON son ~100 tokens y la llamada baja ~61%', () => {

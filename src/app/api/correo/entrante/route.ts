@@ -8,7 +8,7 @@ import { verificarFirma, mensajeDeRechazo } from '@/lib/correo/firma_entrante';
 import { tokenDeDestinatarios, tokensDeDestinatarios, dominioBuzon } from '@/lib/correo/buzon';
 import { atenderCorreoCartaPorte, tokenCpDeDestinatarios } from '@/lib/likida/carta_porte_docs/correo_entrante';
 import { atenderCorreoPeajes, tokenPjDeDestinatarios } from '@/lib/likida/peajes/correo_entrante';
-import { descargadorResend } from '@/lib/likida/carta_porte_docs/resend';
+import { descargadorResend, lectorCuerpoResend } from '@/lib/likida/carta_porte_docs/resend';
 import { direccionDeCampana, esRespuestaACampana, procesarRespuestaCampana } from '@/lib/correo/respuesta_campana';
 import { planDeRespuesta } from '@/lib/correo/respuesta_campana_remitente';
 import { atenderAdjuntosBuzon, registrarAdjuntoDescartado, type AdjuntoBuzon } from '@/lib/likida/buzon/servicio';
@@ -89,8 +89,8 @@ interface EventoCorreo {
     subject?: string;
     /** El webhook `email.received` de Resend trae SOLO metadatos (email_id, from, to, subject, message_id y los
      *  metadatos de los adjuntos): según su documentación NO trae el cuerpo, ni las cabeceras, ni `authentication`; los
-     *  tres solo salen de GET https://api.resend.com/emails/receiving/{email_id}, que este archivo todavía NO llama
-     *  (decisión pendiente de Javier). `text` y `html` se leen aquí por si llegan, pero no se puede contar con ellos:
+     *  tres solo salen de GET https://api.resend.com/emails/receiving/{email_id}, que hoy solo consulta el canal de carta
+     *  porte (`cp-`) para leer el cuerpo; los demás canales todavía NO lo llaman. `text` y `html` se leen aquí por si llegan, pero no se puede contar con ellos:
      *  en el circuito de respuestas de campaña (c5-2) eso significa que una BAJA solo se detecta por el asunto y que
      *  ninguna vía de verificación del remitente puede dispararse hoy (toda BAJA queda en revisión manual: falla cerrado). */
     text?: string;
@@ -293,7 +293,10 @@ export async function POST(req: Request) {
     const r = await atenderCorreoCartaPorte(
       tokenCp,
       { emailId, from: d.from, subject: d.subject, text: d.text, html: d.html, attachments: d.attachments },
-      { descargar: descargadorResend(process.env.RESEND_API_KEY ?? '', restanteCp), restanteMs: restanteCp },
+      {
+        descargar: descargadorResend(process.env.RESEND_API_KEY ?? '', restanteCp),
+        leerCuerpo: lectorCuerpoResend(process.env.RESEND_API_KEY ?? '', restanteCp), restanteMs: restanteCp,
+      },
     );
     return NextResponse.json(r.cuerpo, { status: r.status });
   }
@@ -533,7 +536,7 @@ export async function POST(req: Request) {
       if (restanteMs() === 0) { caidas++; return null; }
 
       const meta = await httpsPublico({
-        url: `https://api.resend.com/emails/${encodeURIComponent(emailId)}/attachments/${encodeURIComponent(adj.id)}`,
+        url: `https://api.resend.com/emails/receiving/${encodeURIComponent(emailId)}/attachments/${encodeURIComponent(adj.id)}`,
         metodo: 'GET',
         encabezados: { Authorization: `Bearer ${llave}`, Accept: 'application/json' },
       }, restanteMs());

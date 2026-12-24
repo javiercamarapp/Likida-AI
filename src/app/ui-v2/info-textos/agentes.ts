@@ -10,6 +10,21 @@ export const INFO_AGENTES = {
     'No calcula nada: muestra el número guardado y permite capturarlo o corregirlo. Si falta, el documento no se liga y el agente no lo inventa.',
     'Catálogo de tu flota para el cliente elegido. Lo editan los roles con permiso en esta pantalla.',
   ),
+  'carta_porte_catalogo.cliente': V(
+    'Datos del cliente', 'Nombre, RFC y correo del cliente elegido.',
+    'No calcula nada: muestra lo guardado y permite corregirlo. El correo es con lo que el agente reconoce de quién es un documento que llega solo.',
+    'Clientes de tu flota. No cambia su crédito, contacto ni teléfono.',
+  ),
+  'carta_porte_catalogo.distancias': V(
+    'Distancias por ruta', 'Kilómetros de cada ruta del cliente, por código postal o por municipio.',
+    'Lista las rutas guardadas del cliente elegido. Una ruta es de ida: el regreso es otra fila. Se dibujan hasta 200 filas a la vez.',
+    'Catálogo de tu flota para ese cliente. Se carga con un CSV.',
+  ),
+  'carta_porte_catalogo.tramo': V(
+    'Tramo mexicano', 'Dónde termina una exportación y dónde empieza una importación de este cliente.',
+    'Con una regla capturada, el agente usa ese extremo antes de revisar el documento. Sin regla deja el origen y el destino como vienen.',
+    'Regla y domicilios de tu flota para ese cliente.',
+  ),
   'carta_porte_catalogo.productos': V(
     'Productos del cliente', 'Productos del cliente con su clave SAT, unidad, embalaje y fracción.',
     'Lista las filas guardadas del cliente elegido y las ordena por SKU. El filtro busca en SKU, descripción, clave, unidad y fracción; se dibujan hasta 200 filas a la vez.',

@@ -80,7 +80,7 @@ export default async function PaginaAgenteVigia({
     });
     if (!v.ok) return { ok: false, error: v.error };
     // El perfil se relee en el servidor: un formulario armado a mano no puede encender el autoenvío (stand-by).
-    if (v.valor.modoAprobacion !== 'siempre' && (await perfilDeTenant(a.tenantId)) === 'cinco_agentes') return { ok: false, error: tx('rest.el_autoenvio_no_esta_disponible_en') };
+    if (v.valor.modoAprobacion === 'autoenviar_bajo_riesgo' && (await perfilDeTenant(a.tenantId)) === 'cinco_agentes') return { ok: false, error: tx('rest.el_autoenvio_no_esta_disponible_en') };
     try {
       await guardarConfigVigia(a.tenantId, a.userId, v.valor);
       revalidatePath(RUTA);
@@ -111,7 +111,7 @@ export default async function PaginaAgenteVigia({
       const r = await guardarDirectorVigia(a.tenantId, a.userId, id || null, v.valor);
       if (!r.ok) return { ok: false, error: r.error };
       revalidatePath(RUTA);
-      return { ok: true, mensaje: id ? 'Cambios guardados.' : 'Agregado a la lista.' };
+      return { ok: true, mensaje: id ? tx('rest.cambios_guardados') : tx('rest.agregado_a_la_lista') };
     } catch (e) {
       logger.error('vigia.accion_director_fallo', { tenant: a.tenantId, err: e instanceof Error ? e.message : String(e) });
       return { ok: false, error: mensajeParaPantalla(e, tx('rest.guardar_la_lista_de_avisos')) };
@@ -141,7 +141,7 @@ export default async function PaginaAgenteVigia({
       const r = await guardarServicioVigia(a.tenantId, a.userId, id || null, v.valor);
       if (!r.ok) return { ok: false, error: r.error };
       revalidatePath(RUTA);
-      return { ok: true, mensaje: id ? 'Cambios guardados.' : 'Agregado a servicio al cliente.' };
+      return { ok: true, mensaje: id ? tx('rest.cambios_guardados') : tx('rest.agregado_a_servicio') };
     } catch (e) {
       logger.error('vigia.accion_servicio_fallo', { tenant: a.tenantId, err: e instanceof Error ? e.message : String(e) });
       return { ok: false, error: mensajeParaPantalla(e, tx('rest.guardar_la_lista_de_servicio_al')) };

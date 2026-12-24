@@ -18,7 +18,7 @@ import { avisarOficina, parametrosAvisoOficina } from '@/lib/meta/aviso_oficina'
 
 export interface AvisoPeajes {
   tenantId: string;
-  tipo: 'plazo' | 'recordatorio_archivo';
+  tipo: 'plazo' | 'recordatorio_archivo' | 'atipicos';
   /** El texto completo (WhatsApp en ventana; correo). */
   texto: string;
   /** ≤ 60 caracteres: el parámetro de la plantilla de WhatsApp. */

@@ -13,6 +13,8 @@
 //      (`aviso_atencion`): la siguiente pasada no la repite. La llave de idempotencia del proveedor es la huella del conjunto: si
 //      el correo salió y anotar falló, el reintento no duplica el correo.
 //
+//   3. RECUERDA, una vez por semana y en UN correo, las retenidas que llevan más de `DIAS_SIN_DECIDIR` días sin decisión.
+//
 // El mecanismo de `avisar` de los agentes (`agentes/notificaciones.ts`) NO se usa aquí: sus eventos los limita un CHECK de la base
 // (0097: `corrida_fallida`, `cola_atorada`, `escalado`) y agregar `requiere_atencion` exigía migración; además su anti-ruido es por
 // marcas de magnitud y aquí la regla es «una vez por bitácora».
@@ -23,12 +25,14 @@ import { logger } from '@/lib/logger';
 import type { Correo } from '@/lib/correo/plantilla';
 import type { ResultadoEnvio, OpcionesEnvio } from '@/lib/correo/enviar';
 import {
-  ACCION_AVISO_ATENCION, ACCION_MARCA_EXTRAORDINARIA, ACCIONES_DECISION, UMBRAL_EXTRAORDINARIA, decisionDeEvento, esEstadoFinal,
+  ACCION_AVISO_ATENCION, ACCION_MARCA_EXTRAORDINARIA, ACCION_RECORDATORIO_ATENCION, ACCIONES_DECISION, UMBRAL_EXTRAORDINARIA, decisionDeEvento, esEstadoFinal,
   estadoDeDecisiones, evaluarLote, motivosDeMarca, motivosDeRetencion,
   type BitacoraHistorial, type DecisionRegistrada, type MotivoAtencion, type MotivoExtraordinaria,
 } from './atencion';
 import { MARCA_RETENIDA_OMITIDA } from './desglose_reglas';
 import type { EventoAtencion, ResumenLiquidacionFila } from './repo_correo';
+import { hoyMx } from '@/lib/formato';
+import { aInstanteMx } from '../peajes/formatos';
 
 /** Ventana de lo que se evalúa como «extraordinaria» en cada pasada (lo reciente; lo viejo ya se evaluó). */
 export const HORAS_MARCA = 72;
@@ -39,6 +43,10 @@ export const DIAS_AVISO = 7;
 /** Cuántas bitácoras se listan en el correo; las demás se cuentan («y N más»). */
 export const MAX_LISTADAS_AVISO = 40;
 const HORA_MS = 3600_000;
+/** Recordatorio: cuántos días lleva retenida una bitácora sin decidir para entrar, cada cuánto se repite y desde qué hora de México sale. */
+export const DIAS_SIN_DECIDIR = 3;
+export const DIAS_ENTRE_RECORDATORIOS = 7;
+export const HORA_RECORDATORIO = 8;
 
 export interface ItemAviso { liquidacionId: string; bitacora: string; operador: string | null; motivos: MotivoAtencion[] }
 
@@ -95,6 +103,10 @@ export interface DependenciasAtencion {
    * lote ni copia). Best-effort: si lanza, solo se registra. Opcional: sin ella no corre. Ver `avisarCorridaSinEnvios`.
    */
   corridaSinEnvios?: (tenantId: string) => Promise<unknown>;
+  /** ¿La flota encendió el recordatorio semanal y tiene activo el envío de desgloses? Sin ella, o apagado, no sale. */
+  recordatorioActivo?: (tenantId: string) => Promise<boolean>;
+  /** 1040: el aviso de cancelación a quien ya había recibido el desglose. Opcional: sin ella no corre. Ver `avisarCancelaciones`. */
+  cancelaciones?: (tenantId: string) => Promise<unknown>;
 }
 
 export async function dependenciasAtencionPorOmision(): Promise<DependenciasAtencion> {
@@ -121,6 +133,11 @@ export async function dependenciasAtencionPorOmision(): Promise<DependenciasAten
       const ec = await import('./entrega_correo');
       return ec.avisarCorridaSinEnvios(t, ec.dependenciasEntregaCorreo());
     },
+    recordatorioActivo: async (t) => {
+      const c = await rc.leerConfigCorreo(t);
+      return c.ok && c.valor.recordatorioRetenidas === true && c.valor.activa && c.valor.canal !== 'whatsapp';
+    },
+    cancelaciones: async (t) => (await import('./corregir_cancelar')).avisarCancelaciones(t),
   };
 }
 
@@ -215,6 +232,68 @@ export async function avisarAtencionFlota(tenantId: string, deps: DependenciasAt
   return { estado: 'enviado', bitacoras: lista.length, destinatarios: para.length };
 }
 
+/** El correo del recordatorio semanal. Puro. Sin importes. Las más viejas primero. */
+export function armarCorreoRecordatorio(items: ReadonlyArray<ItemAviso & { dias: number }>, enlace: string): Correo {
+  const n = items.length;
+  const resto = n - MAX_LISTADAS_AVISO;
+  return {
+    asunto: `Liquidaciones: ${n} ${n === 1 ? 'bitácora retenida sigue' : 'bitácoras retenidas siguen'} sin decidir`,
+    avance: `${n === 1 ? 'Lleva' : 'Llevan'} más de ${DIAS_SIN_DECIDIR} días sin una decisión y no se ${n === 1 ? 'ha' : 'han'} enviado.`,
+    titulo: 'Bitácoras retenidas sin decidir',
+    parrafos: [
+      `${n === 1 ? 'Esta bitácora lleva' : `Estas ${n} bitácoras llevan`} más de ${DIAS_SIN_DECIDIR} días ${n === 1 ? 'retenida' : 'retenidas'}. No se envían a nadie hasta que alguien las libere o las descarte.`,
+      ...items.slice(0, MAX_LISTADAS_AVISO).map((i) => `Bitácora ${i.bitacora}${i.operador ? ` · ${i.operador}` : ''} · ${i.dias} días · ${i.motivos.map(motivoSinImporte).join('; ')}`.slice(0, 400)),
+      ...(resto > 0 ? [`Y ${resto} más en la bandeja.`] : []),
+      'Este recordatorio sale una vez por semana mientras quede alguna sin decidir.',
+    ],
+    boton: { texto: 'Abrir «Necesitan atención»', href: enlace },
+    porQueLoRecibes: 'Recibes este correo porque administras la flota o eres revisor de los desgloses de pago.',
+  };
+}
+
+export type ResultadoRecordatorio = ResultadoAvisoAtencion | { estado: 'no_aplica' } | { estado: 'ya_recordado' };
+
+/** Paso 3: UN correo por semana y flota con las retenidas que nadie ha decidido en más de `DIAS_SIN_DECIDIR` días. */
+export async function recordarRetenidasFlota(tenantId: string, deps: DependenciasAtencion): Promise<ResultadoRecordatorio> {
+  const ahora = deps.ahora();
+  const fecha = hoyMx(ahora);
+  const abre = Date.parse(aInstanteMx(fecha, `${String(HORA_RECORDATORIO).padStart(2, '0')}:00:00`) ?? '');
+  if (!Number.isFinite(abre) || ahora.getTime() < abre) return { estado: 'no_aplica' };
+  if (!deps.recordatorioActivo || !(await deps.recordatorioActivo(tenantId))) return { estado: 'no_aplica' };
+  const limite = ahora.getTime() - DIAS_SIN_DECIDIR * 24 * HORA_MS;
+  const viejas = (await deps.retenidas(tenantId)).filter((r) => r.retenidaMotivo && !r.retenidaMotivo.startsWith(MARCA_RETENIDA_OMITIDA) && Date.parse(r.creadoEn) < limite);
+  if (viejas.length === 0) return { estado: 'sin_pendientes' };
+  const [recordatorios, eventos] = await Promise.all([
+    deps.eventos(tenantId, [ACCION_RECORDATORIO_ATENCION], new Date(ahora.getTime() - DIAS_ENTRE_RECORDATORIOS * 24 * HORA_MS).toISOString()),
+    deps.eventos(tenantId, ACCIONES_DECISION),
+  ]);
+  if (recordatorios.length > 0) return { estado: 'ya_recordado' };
+  const decisiones = new Map<string, DecisionRegistrada[]>();
+  for (const e of eventos) {
+    const d = decisionDeEvento(e);
+    if (d) decisiones.set(e.liquidacionId, [...(decisiones.get(e.liquidacionId) ?? []), d]);
+  }
+  const items = viejas.filter((r) => !esEstadoFinal(estadoDeDecisiones(decisiones.get(r.id) ?? [])))
+    .sort((a, b) => (a.creadoEn < b.creadoEn ? -1 : 1))
+    .map((r) => ({
+      liquidacionId: r.id, bitacora: r.bitacora, operador: r.operadorNombre, dias: Math.floor((ahora.getTime() - Date.parse(r.creadoEn)) / (24 * HORA_MS)),
+      motivos: motivosDeRetencion(String(r.retenidaMotivo), { neto: null, poliza: r.poliza }),
+    }));
+  if (items.length === 0) return { estado: 'sin_pendientes' };
+  const para = await deps.destinatarios(tenantId);
+  if (para.length === 0) return { estado: 'sin_destinatarios', bitacoras: items.length };
+  const res = await deps.enviar(para, armarCorreoRecordatorio(items, deps.enlaceBandeja()), { tenantId, idempotencyKey: `liqrecordatorio:${tenantId}:${fecha}` });
+  if (!res.ok) {
+    logger.warn('liqext.recordatorio_no_enviado', { tenantId, motivo: res.motivo });
+    return { estado: 'no_enviado', bitacoras: items.length, motivo: res.motivo };
+  }
+  // Un solo evento (en la más vieja): es la marca de la semana para toda la flota.
+  await deps.registrarEvento(tenantId, items[0].liquidacionId, 'aviso_oficina', {
+    accion: ACCION_RECORDATORIO_ATENCION, bitacoras: items.length, destinatarios: para.length, correo: res.id,
+  });
+  return { estado: 'enviado', bitacoras: items.length, destinatarios: para.length };
+}
+
 export interface ResumenFaseAtencion { flotas: number; marcadas: number; avisos: number; errores: number; cortadasPorReloj?: number }
 
 /** La fase completa del cron: cada flota aislada (una que falla no tumba a las demás) y respetando el reloj de la corrida. */
@@ -222,9 +301,16 @@ export async function procesarAtencion(
   flotas: string[], deps: DependenciasAtencion, venceEn?: number,
 ): Promise<ResumenFaseAtencion> {
   const r: ResumenFaseAtencion = { flotas: 0, marcadas: 0, avisos: 0, errores: 0 };
+  // Cada aviso aparte: que uno falle no tumba a los demás ni cuenta como error de la flota; la siguiente pasada lo repite.
+  const aislado = async (tenantId: string, evento: string, fn: (() => Promise<unknown>) | null): Promise<void> => {
+    if (!fn || (venceEn !== undefined && Date.now() >= venceEn)) return;
+    try { await fn(); } catch (err) { logger.warn(evento, { tenantId, err: err instanceof Error ? err.message : String(err) }); }
+  };
   for (const tenantId of flotas) {
     if (venceEn !== undefined && Date.now() >= venceEn) { r.cortadasPorReloj = (r.cortadasPorReloj ?? 0) + 1; continue; }
     r.flotas += 1;
+    // Primero lo que urge a una persona: quien recibió una bitácora cancelada tiene que saberlo.
+    await aislado(tenantId, 'liqext.cancelaciones_fallo', deps.cancelaciones ? () => deps.cancelaciones!(tenantId) : null);
     try {
       r.marcadas += (await marcarExtraordinariasRecientes(tenantId, deps)).marcadas;
       if (venceEn !== undefined && Date.now() >= venceEn) { r.cortadasPorReloj = (r.cortadasPorReloj ?? 0) + 1; continue; }
@@ -234,6 +320,7 @@ export async function procesarAtencion(
       if (deps.corridaSinEnvios) {
         await deps.corridaSinEnvios(tenantId).catch((err) => logger.warn('liqext.corrida_sin_envios_fallo', { tenantId, err: err instanceof Error ? err.message : String(err) }));
       }
+      await aislado(tenantId, 'liqext.recordatorio_fallo', () => recordarRetenidasFlota(tenantId, deps));
     } catch (e) {
       r.errores += 1;
       logger.error('liqext.atencion_flota_fallo', { tenantId, err: e instanceof Error ? e.message : String(e) });

@@ -128,6 +128,8 @@ describe('guardia: ninguna escritura del código real toca un importe', () => {
       // 0857: la recepción del desglose en una transacción. Inserta las MISMAS filas que antes insertaba `recibirDesglose`
       // (con el importe de la fuente, sin recalcular) y solo completa lo que falta con la misma huella; nunca actualiza un importe.
       'recibir_desglose_atomico',
+      // 1040: cancelar. Marca la liquidación, omite sus entregas pendientes y deja el evento; no toca importes.
+      'cancelar_liquidacion_externa',
     ]);
     const vistos = new Set<string>();
     for (const f of FUENTES) for (const m of f.texto.matchAll(/\.rpc\(\s*['"]([a-z_0-9]+)['"]/g)) vistos.add(m[1]!);
@@ -172,6 +174,10 @@ describe('guardia: enumeración de rutas y acciones de servidor', () => {
       'formato/seccion.tsx#accionQuitar',
       'formato/seccion.tsx#accionSubirMuestra',
       'page.tsx#buscarFiltro',
+      // 24-dic-2026: corregir y cancelar (solo quien administra, `puedeMandarCorreccion`). Corregir aplica por `recibirDesglose` la versión que YA mandó
+      // el sistema de origen (mismos importes, liquidación nueva); cancelar solo marca y omite pendientes. Ninguna recibe un importe del formulario.
+      'page.tsx#cancelarDesgloseExterno',
+      'page.tsx#corregirDesgloseExterno',
       'page.tsx#guardarEstrategia',
       'page.tsx#liberarEnvioExterno',
       'page.tsx#reavisarExterna',

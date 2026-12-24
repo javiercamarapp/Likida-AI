@@ -13,7 +13,7 @@
 
 import type { CampoValor, Extraccion } from './campos';
 import { llaveTexto } from './catalogos';
-import { productosQueCoinciden, type CatalogoCliente, type ProductoCat } from './catalogo_cliente';
+import { catalogoVacio, productosQueCoinciden, type CatalogoCliente, type ProductoCat, type SitioCat } from './catalogo_cliente';
 import { columnasDePlantilla, validarFilas, type Registro, type TipoPlantilla } from './catalogo_import';
 
 // ── Filas de la pantalla ────────────────────────────────────────────────────
@@ -56,6 +56,12 @@ export const columnasDeFila = (tipo: TipoPlantilla): string[] => columnasDePlant
 
 /** Las columnas que forman la clave natural: no se editan en una fila que ya existe (cambiarlas sería crear otra). */
 export const COLUMNAS_CLAVE: Readonly<Record<TipoPlantilla, readonly string[]>> = { producto: ['sku'], parte: ['rol', 'alias'], cliente_numero: [] };
+
+/** Un sitio del tramo mexicano como fila editable (las columnas de un remitente, sin el rol). */
+export function filaDeSitio({ tipo: _tipo, ...domicilio }: SitioCat): Registro {
+  const { rol: _rol, ...fila } = filasDeCatalogo({ ...catalogoVacio(), partes: [{ ...domicilio, rol: 'remitente' }] }).partes[0];
+  return fila;
+}
 
 const textoDe = (v: Registro[string] | undefined): string => (v === null || v === undefined ? '' : typeof v === 'boolean' ? (v ? 'si' : 'no') : v);
 

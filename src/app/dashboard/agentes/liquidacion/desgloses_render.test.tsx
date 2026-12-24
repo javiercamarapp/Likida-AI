@@ -645,3 +645,50 @@ describe('claves de columna únicas', () => {
     }
   });
 });
+
+// ── Corregir y cancelar (mig. 1040) ─────────────────────────────────────────
+import type { VistaCorreccion } from '@/lib/likida/liquidacion_externa/corregir_cancelar';
+
+describe('corregir y cancelar desde el detalle', () => {
+  const nada = async () => {};
+  const todas = { ...accionesNulas, corregir: nada, cancelar: nada };
+  const vista: VistaCorreccion = {
+    huella: 'huella-vista', recibidaEn: '2026-10-05T18:00:00Z', moneda: 'MXN', netoAntes: 2600, netoDespues: 2900,
+    cambios: [{ tipo: 'percepcion', descripcion: 'Sueldo base', antes: 3000, despues: 3300 }],
+    periodoAntes: { desde: '2026-09-28', hasta: '2026-10-04' }, periodoDespues: { desde: '2026-09-28', hasta: '2026-10-04' },
+    operadorDespues: 'Operador Sintético Uno', destinatarios: [{ rol: 'rh', correo: 'recursos@ejemplo.test' }], retenida: false, omitida: false,
+  };
+  const vigente = (): LecturaDetalle => ({ estado: 'ok', detalle: detalleDe() });
+  const correccion = (v: Partial<VistaCorreccion> = {}) => Promise.resolve({ estado: 'ok' as const, vista: { ...vista, ...v } });
+
+  it('compara vigente y nueva, dice a quién llegará (enmascarado) y pide motivo', async () => {
+    const html = await panel(vigente(), { acciones: todas, correccion: correccion() });
+    for (const t of ['Llegó una versión distinta', '$3,000.00', '$3,300.00', '$2,600.00', '$2,900.00', 'huella-vista', 'Motivo de la corrección']) expect(html).toContain(t);
+    expect(html).not.toContain('recursos@ejemplo.test');
+    expect(html).toMatch(/<textarea[^>]*name="motivo"[^>]*required|<textarea[^>]*required[^>]*name="motivo"/);
+  });
+  it('retenida: dice que no sale a nadie todavía', async () => {
+    expect(await panel(vigente(), { acciones: todas, correccion: correccion({ retenida: true, destinatarios: [] }) })).toContain('A nadie por ahora');
+  });
+  it('cancelar advierte que no revierte un pago; sin las acciones (Nómina) no aparece', async () => {
+    const html = await panel(vigente(), { acciones: todas });
+    expect(html).toContain('Cancelar la bitácora');
+    expect(html).toContain('no revierte un pago hecho en otro sistema');
+    expect(await panel(vigente())).not.toContain('Cancelar la bitácora');
+  });
+  it('ya cancelada: quién, cuándo y motivo, sin reenviar, corregir ni cancelar', async () => {
+    const detalle = { ...detalleDe(), fuera: { tipo: 'cancelada' as const, en: '2026-10-06T18:00:00Z', por: 'Persona Sintética', motivo: 'viaje anulado' } };
+    const html = await panel({ estado: 'ok', detalle }, { acciones: todas, correccion: correccion() });
+    expect(html).toContain('La canceló Persona Sintética');
+    expect(html).toContain('viaje anulado');
+    expect(html).not.toContain('name="motivo"');
+    expect(html).not.toMatch(/>\s*Reenviar/);
+  });
+  it('reemplazada: lleva a la vigente; en la lista se distingue', async () => {
+    const detalle = { ...detalleDe(), fuera: { tipo: 'reemplazada' as const, vigenteId: '11111111-1111-4111-8111-111111111111' } };
+    const html = await panel({ estado: 'ok', detalle }, { acciones: todas });
+    expect(html).toContain('11111111-1111-4111-8111-111111111111');
+    expect(html).not.toContain('name="motivo"');
+    expect(await pintar(ok([fila({ fuera: 'cancelada' })]))).toContain('Cancelada');
+  });
+});

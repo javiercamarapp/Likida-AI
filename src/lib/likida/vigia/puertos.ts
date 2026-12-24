@@ -69,6 +69,9 @@ export interface FilaEnEspera {
   config: ConfigVigia;
 }
 
+/** Una persona autorizada a tomar hilos de una flota. `userId` null = solo está en la lista de avisos (sin cuenta en el panel). */
+export interface QuienToma { tenantId: string; userId: string | null; nombre: string | null }
+
 export interface Destinatario {
   userId: string | null;
   telefono: string;
@@ -106,6 +109,11 @@ export interface RepoVigia {
   clienteCritico(tenantId: string, clienteId: string): Promise<boolean>;
   /** El contacto ACTIVO o dado de baja de ese número; `null` si no está en ninguna allowlist (o está suprimido). */
   contactoPorTelefono(telefono: string): Promise<Contacto | null>;
+  /**
+   * Quién es este número para apretar «Yo me encargo»: las personas de la lista de avisos (coordinador, director, servicio al cliente) y las
+   * cuentas activas con un rol que puede tomar hilos. Una fila por flota; con `tenantId` solo mira ESA flota. Sin ninguna, `[]`.
+   */
+  quienPuedeTomar(telefono: string, tenantId: string | null): Promise<QuienToma[]>;
   nombreFlota(tenantId: string): Promise<string>;
   nombreCliente(tenantId: string, clienteId: string): Promise<string | null>;
 
@@ -123,6 +131,13 @@ export interface RepoVigia {
   reclamarEstado(tenantId: string, mensajeId: string, de: EstadoMensajeSaliente[], a: EstadoMensajeSaliente, cambio?: CambioReclamo): Promise<MensajeVigia | null>;
   marcarEnviado(tenantId: string, mensajeId: string, a: { via: 'texto' | 'botones' | 'plantilla'; wamid: string | null; ahora: Date }): Promise<void>;
   marcarFallido(tenantId: string, mensajeId: string, error: string): Promise<void>;
+  /**
+   * Meta reportó DESPUÉS que ese envío no se entregó: el mensaje pasa a la plantilla que lo respaldó o a fallido. Solo si sigue
+   * «enviado» con ESE wamid (si una persona ya lo reenvió, no se toca). `false` si no aplicó.
+   */
+  corregirEnvio(tenantId: string, mensajeId: string, wamid: string, cambio: { via: 'plantilla'; wamid: string | null } | { error: string }): Promise<boolean>;
+  /** La respuesta nunca llegó: el cliente vuelve a estar esperando (si nadie más le contestó ni hay ya un reloj corriendo). */
+  reanudarEspera(tenantId: string, conversacionId: string, desde: Date): Promise<void>;
   marcarAvisoGerente(tenantId: string, mensajeId: string, ahora: Date): Promise<void>;
   aprobacionesSinEditar(tenantId: string, intencion: Intencion): Promise<number>;
   /** Ids de los salientes del hilo que siguen pendientes de decisión. */
