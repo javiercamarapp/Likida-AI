@@ -24,7 +24,9 @@ export function crearPuertosPdf(tenantId: string): PuertosPdf {
       } catch (e) {
         // Lo que no se pudo medir o es demasiado grande no es un ataque probado: lo mira una persona. Lo que se infla de más, sí se rechaza.
         if (e instanceof PdfRechazado) {
-          return { ok: false, motivo: e.motivo === 'inflado' || e.motivo === 'lienzo' ? 'inseguro' : e.motivo === 'sin_medir' ? 'sin_medir' : 'pesado' };
+          if (e.motivo === 'inflado' || e.motivo === 'lienzo') return { ok: false, motivo: 'inseguro' };
+          // Sin lector no se sabe nada del archivo: tampoco se rechaza.
+          return { ok: false, motivo: e.motivo === 'sin_medir' || e.motivo === 'no_disponible' ? 'sin_medir' : 'pesado' };
         }
         const nombre = e instanceof Error ? `${e.name} ${e.message}` : '';
         return { ok: false, motivo: /password/i.test(nombre) ? 'protegido' : 'corrupto' };

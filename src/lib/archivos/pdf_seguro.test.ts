@@ -1,7 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { deflateSync } from 'node:zlib';
-import { readFileSync } from 'node:fs';
-import { abrirPdfSeguro, medirPdf, PdfRechazado, type LimitesPdf, type MotivoPdfRechazado } from './pdf_seguro';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { abrirProcesoPdf, RECURSOS_PDF, RUTA_TRABAJADOR } from './pdf_proceso';
+import { abrirPdfSeguro, medirPdf, PdfRechazado, type LimitesPdf, type MotivoPdfRechazado, LIMITES_PDF } from './pdf_seguro';
 
 const L = (s: string): Buffer => Buffer.from(s, 'latin1');
 interface Pieza { dic: string; datos: Buffer }
@@ -166,5 +169,113 @@ describe('medirPdf: archivos chicos que se descomprimen de más', () => {
     try { await expect(muchas.texto({ last: 25 })).rejects.toMatchObject({ motivo: 'paginas' }); } finally { await muchas.cerrar(); }
     const plana = await abrirPdfSeguro(pdf(flate(TEXTO), { caja: '0 0 0.001 100000' }));
     try { await expect(plana.imagenes({ paginas: 1, ancho: 1_400 })).rejects.toMatchObject({ motivo: 'lienzo' }); } finally { await plana.cerrar(); }
+  });
+});
+
+// F57: archivos de pocos KB que piden memoria o CPU sin medida. Los topes de `medirPdf` detienen algunos; el proceso lector, todos.
+describe('el proceso lector contiene lo que la medición no ve', () => {
+  const MIB = 2 ** 24;
+  const hex = (n: number): string => n.toString(16).padStart(8, '0');
+  const mapa = (n: number): Buffer => L(`/CIDInit /ProcSet findresource begin\nbegincmap\n1 begincodespacerange\n<00000000> <FFFFFFFF>\nendcodespacerange\n${
+    Array.from({ length: n }, (_, i) => `1 begincidrange\n<${hex(i * MIB)}> <${hex(i * MIB + MIB - 1)}> 0\nendcidrange\n`).join('')}endcmap`);
+  /** La fuente de la página usa el mapa del objeto 9. */
+  const conMapa = (m: Buffer, comprimido = true): Buffer => pdf(
+    { dic: '/Resources 6 0 R', datos: L('BT /F2 12 Tf 72 720 Td <00000001> Tj ET') },
+    { sueltos: [
+      L('<</Font<</F2 7 0 R>>>>'),
+      L('<</Type/Font/Subtype/Type0/BaseFont/Helvetica/Encoding 9 0 R/DescendantFonts[8 0 R]>>'),
+      L('<</Type/Font/Subtype/CIDFontType2/BaseFont/Helvetica/CIDSystemInfo<</Registry(A)/Ordering(B)/Supplement 0>>/FontDescriptor 10 0 R/DW 500>>'),
+      Buffer.concat([L(`<</Type/CMap/CMapName/X${comprimido ? '/Filter/FlateDecode' : ''}/Length ${comprimido ? deflateSync(m).length : m.length}>>\nstream\n`), comprimido ? deflateSync(m) : m, L('\nendstream')]),
+      L('<</Type/FontDescriptor/FontName/Helvetica/Flags 32/FontBBox[0 0 1000 1000]/ItalicAngle 0/Ascent 800/Descent -200/CapHeight 700/StemV 80>>'),
+    ] },
+  );
+  const enPagina = (b: Buffer): Buffer => L(b.toString('latin1').replace('/Resources<</Font<</F1 5 0 R>>>>', '/Resources 6 0 R'.padEnd(32)));
+
+  /** Lee `b` vigilando este proceso: que su memoria no crezca y que su hilo principal no se detenga. */
+  async function vigilado<T>(tarea: () => Promise<T>): Promise<{ r: T | unknown; pausa: number; crecio: number }> {
+    const base = process.memoryUsage.rss(); let pico = base; let pausa = 0; let ultimo = performance.now();
+    const reloj = setInterval(() => { const n = performance.now(); pausa = Math.max(pausa, n - ultimo); ultimo = n; pico = Math.max(pico, process.memoryUsage.rss()); }, 20);
+    try { return { r: await tarea().catch((e: unknown) => e), pausa, crecio: (pico - base) / 1024 / 1024 }; } finally { clearInterval(reloj); }
+  }
+
+  it.each([[true], [false]])('un mapa de caracteres que cubre más códigos de los que existen se rechaza sin abrirlo (comprimido: %s)', async (c) => {
+    const b = enPagina(conMapa(mapa(200), c));
+    expect(b.length).toBeLessThan(20_000);
+    expect(await motivo(b)).toBe('inflado');
+  });
+
+  it('un mapa que cubre Unicode entero sí pasa', async () => {
+    const todo = L('begincmap\n2 beginbfrange\n<0000> <FFFF> <0000>\n<00010000> <0010FFFF> <0041>\nendbfrange\nendcmap');
+    await expect(medirPdf(pdf(flate(TEXTO), { extra: [flate(todo)] }))).resolves.toMatchObject({ flujos: 2 });
+  });
+
+  it('si la medición lo dejara pasar, se agota la memoria del lector y no la de este proceso', async () => {
+    const lector = await abrirPdfSeguro(enPagina(conMapa(mapa(200))), { maxCodigosMapa: Infinity });
+    try {
+      const { r, crecio } = await vigilado(() => lector.texto({ first: 1 }));
+      expect(r).toBeInstanceOf(PdfRechazado);
+      expect(r).toMatchObject({ motivo: 'memoria' });
+      expect(crecio).toBeLessThan(200);
+      await expect(lector.imagenes({ paginas: 1, ancho: 700 })).rejects.toMatchObject({ motivo: 'memoria' }); // ya no hay lector
+    } finally { await lector.cerrar(); }
+  }, 60_000);
+
+  it('una página que no termina de dibujarse se corta en su plazo, y el hilo principal sigue libre', async () => {
+    const w = 3_000; const h = 3_000;
+    const b = L(pdf({ dic: '', datos: L(Array.from({ length: 4_000 }, () => 'q 500 0 0 500 10 10 cm /I Do Q').join('\n')) }, {
+      extra: [{ dic: `/Type/XObject/Subtype/Image/Width ${w}/Height ${h}/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/FlateDecode`, datos: deflateSync(Buffer.alloc(w * h, 200)) }],
+    }).toString('latin1').replace('/Font<</F1 5 0 R>>', '/XObject<</I 6 0 R>>'.slice(0, 21)));
+    const lector = await abrirPdfSeguro(b, {}, { msDocumento: 2_500 });
+    try {
+      const antes = performance.now();
+      const { r, pausa } = await vigilado(() => lector.imagenes({ paginas: 1, ancho: 1_400 }));
+      expect(r).toMatchObject({ name: 'PdfRechazado', motivo: 'tiempo' });
+      expect(performance.now() - antes).toBeLessThan(10_000);
+      expect(pausa).toBeLessThan(1_000);
+    } finally { await lector.cerrar(); }
+  }, 60_000);
+
+  it('sin rango pedido no se procesan más páginas que el tope, y se dice', async () => {
+    const lector = await abrirPdfSeguro(readFileSync('scripts/demo/cinco-agentes/archivos-muestra/carta_porte/orden_c05_1.pdf'), { maxPaginasLectura: 0 });
+    try { await expect(lector.texto()).resolves.toMatchObject({ recortado: true, total: 1 }); } finally { await lector.cerrar(); }
+  });
+
+  it('miles de flujos con el filtro escrito en otro objeto se miden sin recorrer el archivo por cada uno', async () => {
+    const d = deflateSync(L('BT ET')).toString('latin1');
+    const b = L(`%PDF-1.4\n900000 0 obj\n/FlateDecode\nendobj\n${Array.from({ length: 8_000 }, (_, i) => `${i + 1} 0 obj\n<</Filter 900000 0 R/Length ${d.length}>>\nstream\n${d}\nendstream\nendobj\n`).join('')}`);
+    const antes = performance.now();
+    await expect(medirPdf(b)).resolves.toMatchObject({ flujos: 8_000 });
+    expect(performance.now() - antes).toBeLessThan(8_000);
+  });
+
+  it('la medición tiene plazo', async () => {
+    expect(await motivo(pdf(flate(TEXTO)), { msMedicion: -1 })).toBe('tiempo');
+  });
+
+  it('si el lector no arranca se falla con ese motivo: el PDF nunca se abre en este proceso', async () => {
+    const lector = abrirProcesoPdf(pdf(flate(TEXTO)), LIMITES_PDF, { ruta: `${RUTA_TRABAJADOR}.no-existe` });
+    try { await expect(lector.texto()).rejects.toMatchObject({ motivo: 'no_disponible' }); } finally { await lector.cerrar(); }
+  });
+
+  it('más documentos que turnos: esperan y todos se leen; cerrar libera el turno', async () => {
+    const lecturas = Array.from({ length: RECURSOS_PDF.maxSimultaneos * 2 + 1 }, async () => {
+      const lector = await abrirPdfSeguro(pdf(flate(TEXTO)));
+      try { return (await lector.texto()).texto; } finally { await lector.cerrar(); }
+    });
+    for (const t of await Promise.all(lecturas)) expect(t).toContain('Caseta Silao 189.50');
+  }, 60_000);
+
+  it('el proceso lector no recibe las llaves del entorno', async () => {
+    const carpeta = mkdtempSync(join(tmpdir(), 'lector-pdf-'));
+    const ruta = join(carpeta, 'entorno.mjs');
+    writeFileSync(ruta, "process.on('message', (m) => { if (m.tipo === 'pedir') process.send({ tipo: 'respuesta', id: m.id, valor: Object.keys(process.env) }); });");
+    vi.stubEnv('LLAVE_DE_PRUEBA', 'x');
+    const lector = abrirProcesoPdf(pdf(flate(TEXTO)), LIMITES_PDF, { ruta });
+    try {
+      const visto = (await lector.texto()) as unknown as string[];
+      expect(visto).not.toContain('LLAVE_DE_PRUEBA');
+      expect(visto).not.toContain('NODE_OPTIONS');
+      expect(visto.length).toBeLessThan(12);
+    } finally { await lector.cerrar(); vi.unstubAllEnvs(); rmSync(carpeta, { recursive: true, force: true }); }
   });
 });

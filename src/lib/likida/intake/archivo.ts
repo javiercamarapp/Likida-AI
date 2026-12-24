@@ -86,18 +86,17 @@ function extensionDe(nombre: string): string {
 // ── PDF ─────────────────────────────────────────────────────────────────────
 
 async function leerPdf(nombre: string, buffer: Buffer): Promise<ArchivoLeido> {
-  // F40: el PDF lo analiza pdfjs EN PROCESO. Sin topes, un PDF hostil agotaba bytes, tiempo o ambos. Lo que lo acota DE VERDAD: el tope
+  // F40/F57: `abrirPdfSeguro` corre pdfjs en otro proceso, con tope de memoria y de tiempo. Además lo acotan el tope
   // de bytes (se rechaza lo que pesa de más ANTES de abrirlo), lo que sus flujos se inflan (`abrirPdfSeguro` lo mide antes de que pdfjs
-  // vea un byte), `isEvalSupported: false` (cierra la evaluación dinámica de pdfjs), `last` (solo las últimas páginas) y el `maxDuration` de la ruta, que es el límite DURO. El plazo de abajo solo corta una lectura que cede al
-  // event loop (falla cerrado, con un error que dice que fue el tiempo): la CPU síncrona de pdfjs no se interrumpe desde aquí, y por eso
-  // al vencer el plazo tampoco se espera a que pdfjs cierre.
+  // vea un byte), `isEvalSupported: false` (cierra la evaluación dinámica de pdfjs), `last` (solo las últimas páginas) y el plazo de abajo, más corto que el del lector
+  // (falla cerrado, con un error que dice que fue el tiempo). Al vencer, `cerrar()` termina el proceso y no se espera a que acabe.
   if (buffer.length > MAX_BYTES_PDF_LECTOR) {
     throw new ArchivoDemasiadoGrande(`el PDF pesa más de ${MAX_BYTES_PDF_LECTOR / 1024 / 1024} MB`, 'pdf');
   }
   let lector: PdfSeguro;
   try { lector = await abrirPdfSeguro(buffer, { maxBytes: MAX_BYTES_PDF_LECTOR }); } catch (e) {
     if (!(e instanceof PdfRechazado)) throw e;
-    if (e.motivo !== 'sin_medir') throw new ArchivoDemasiadoGrande(e.message, 'pdf');
+    if (e.motivo !== 'sin_medir') throw new ArchivoDemasiadoGrande(e.message, 'pdf', e.motivo === 'tiempo' ? 'plazo' : 'peso');
     // Protegido: no se pudo comprobar lo que trae. Se dice, no se finge haberlo leído.
     return {
       clase: 'pdf', titulo: nombre,
@@ -133,10 +132,11 @@ async function leerPdf(nombre: string, buffer: Buffer): Promise<ArchivoLeido> {
       meta: [['Páginas leídas', paginas], ['Caracteres leídos', Math.min(texto.length, MAX_EXTRACTO)]],
     };
   } catch (e) {
-    throw e instanceof PdfRechazado ? new ArchivoDemasiadoGrande(e.message, 'pdf') : e;
+    if (!(e instanceof PdfRechazado) || e.motivo === 'no_disponible') throw e;
+    throw new ArchivoDemasiadoGrande(e.message, 'pdf', e.motivo === 'tiempo' ? 'plazo' : 'peso');
   } finally {
     clearTimeout(temporizador);
-    // Vencido el plazo, pdfjs sigue ocupado y su cierre puede no terminar nunca: no se espera (la respuesta sale ya; el rechazo del
+    // Vencido el plazo no se espera al cierre (la respuesta sale ya; el rechazo del
     // cierre queda manejado). En una lectura normal sí se espera, como siempre.
     const cierre = lector.cerrar().catch(() => {});
     if (!vencio) await cierre;

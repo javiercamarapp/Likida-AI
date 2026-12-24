@@ -1,8 +1,9 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// LECTOR SEGURO DE PDF: la puerta a `pdf-parse` (pdfjs, EN PROCESO) para un archivo que llega de fuera.
+// LECTOR SEGURO DE PDF: la puerta a `pdf-parse` (pdfjs) para un archivo que llega de fuera.
 //
 // POR QUÉ. El tope de bytes acota el archivo, no lo que se descomprime: un flujo de pocos KB puede inflarse a GB, y pdfjs no tiene tope.
-// Tampoco lo tiene el lienzo: una página declara el tamaño que quiera. Aquí se mide ANTES de abrir y se acota lo que se dibuja.
+// Tampoco lo tiene el lienzo: una página declara el tamaño que quiera. Aquí se mide ANTES de abrir y se acota lo que se dibuja. Y como medir
+// bytes no dice cuánto trabajo pide un documento, pdfjs corre en OTRO PROCESO (`pdf_proceso.ts`) con tope de memoria y de tiempo.
 //
 // API (firmas exactas)
 //   abrirPdfSeguro(bytes: Uint8Array, limites?: Partial<LimitesPdf>): Promise<PdfSeguro>
@@ -10,7 +11,7 @@
 //     .imagenes(o: { paginas: number; ancho: number }): Promise<string[]>            → data URL PNG de las primeras `paginas`
 //     .cerrar(): Promise<void>                                                       → SIEMPRE en `finally`
 //   medirPdf(bytes: Uint8Array, limites?: Partial<LimitesPdf>): Promise<MedicionPdf> → { flujos, bytesInflados, bytesSinMedir }
-//   class PdfRechazado extends Error { motivo: 'peso' | 'inflado' | 'sin_medir' | 'paginas' | 'lienzo' }
+//   class PdfRechazado extends Error { motivo: 'peso' | 'inflado' | 'sin_medir' | 'paginas' | 'lienzo' | 'tiempo' | 'memoria' | 'no_disponible' }
 //   LIMITES_PDF: Readonly<LimitesPdf>
 //
 // USO
@@ -19,15 +20,18 @@
 //   · Un PDF dañado o con contraseña lanza el error de pdf-parse TAL CUAL (el de contraseña trae «password» en `name`/`message`).
 //   · `sin_medir`: el contenido viene cifrado (abre sin contraseña, pero sus flujos no se pueden medir) y es demasiado grande para
 //     aceptarlo a ciegas. No es un archivo dañado: mándalo a revisión humana o pide una versión sin protección.
+//   · `no_disponible`: el lector no arrancó en este entorno. No dice nada del archivo: queda registrado y se puede reintentar.
 //
 // QUÉ GARANTIZA: bytes del archivo; bytes inflados por flujo y en total; filtros de expansión encadenados fuera; número de páginas; ancho,
 // alto y área del lienzo (la página se dibuja más chica si hace falta); píxeles por imagen incrustada; texto devuelto; sin `eval` de pdfjs.
-// QUÉ NO: el tiempo. pdfjs corre en el hilo principal y un contenido enredado puede gastar CPU: el llamador conserva su plazo y el
-// `maxDuration` de la ruta.
+// Que un PDF no agota la memoria ni ocupa el hilo principal: lo que pase adentro termina con el proceso lector (`tiempo` o `memoria`).
+// QUÉ NO: que un documento legítimo pero enorme se lea; si pasa de los topes se rechaza y lo mira una persona.
 // ═══════════════════════════════════════════════════════════════════════════
 import { createInflate } from 'node:zlib';
+import { setImmediate as cederTurno } from 'node:timers/promises';
+import { abrirProcesoPdf, ErrorDelLector, LectorPdfCaido, type RecursosPdf } from './pdf_proceso';
 
-export type MotivoPdfRechazado = 'peso' | 'inflado' | 'sin_medir' | 'paginas' | 'lienzo';
+export type MotivoPdfRechazado = 'peso' | 'inflado' | 'sin_medir' | 'paginas' | 'lienzo' | 'tiempo' | 'memoria' | 'no_disponible';
 
 const MENSAJES: Record<MotivoPdfRechazado, string> = {
   peso: 'El PDF pesa demasiado para leerse.',
@@ -35,6 +39,9 @@ const MENSAJES: Record<MotivoPdfRechazado, string> = {
   sin_medir: 'El PDF viene protegido y no se pudo comprobar su contenido. Guarda una copia sin protección (Imprimir, Guardar como PDF) y súbela.',
   paginas: 'El PDF declara demasiadas páginas para leerse.',
   lienzo: 'Una página del PDF tiene un tamaño que no se puede dibujar.',
+  tiempo: 'El PDF tardó demasiado en leerse. Súbelo con menos páginas o en una versión más ligera.',
+  memoria: 'El PDF es demasiado complejo para leerse con seguridad.',
+  no_disponible: 'El lector de PDF no está disponible en este momento. Inténtalo de nuevo más tarde.',
 };
 
 export class PdfRechazado extends Error {
@@ -54,11 +61,16 @@ export interface LimitesPdf {
   /** Tope supuesto para lo que no se puede medir, tomando la peor razón posible de cada filtro. */
   maxBytesSinMedir: number;
   maxPaginas: number;
+  /** Páginas que se procesan en una lectura, aunque el documento tenga más o no se pida un rango. */
+  maxPaginasLectura: number;
   /** Lado y área del lienzo, en píxeles. */
   maxLadoLienzo: number;
   maxAreaLienzo: number;
   maxPixelesImagen: number;
   maxCaracteresTexto: number;
+  /** Códigos que puede cubrir por rangos un mapa de caracteres. Unicode entero son 1.1 millones. */
+  maxCodigosMapa: number;
+  msMedicion: number;
 }
 
 const MB = 1024 * 1024;
@@ -69,10 +81,13 @@ export const LIMITES_PDF: Readonly<LimitesPdf> = {
   maxBytesTotal: 384 * MB,
   maxBytesSinMedir: 256 * MB,
   maxPaginas: 5_000,
+  maxPaginasLectura: 200,
   maxLadoLienzo: 16_000,
   maxAreaLienzo: 24_000_000,
   maxPixelesImagen: 60_000_000,
   maxCaracteresTexto: 5_000_000,
+  maxCodigosMapa: 2_000_000,
+  msMedicion: 15_000,
 };
 
 export interface MedicionPdf { flujos: number; bytesInflados: number; bytesSinMedir: number }
@@ -89,22 +104,41 @@ const FILTROS: Record<string, Filtro> = {
 };
 const expande = (f: Filtro): f is keyof typeof PEOR_RAZON => f !== 'a85' && f !== 'ahx';
 
+/** Un mapa de caracteres más largo no se revisa aquí: de lo que pida se encarga el tope de memoria del proceso lector. */
+const MAX_BYTES_MAPA = 2 * MB;
+
+/** ¿Los rangos de este mapa de caracteres (si lo es) cubren más códigos de los que existen? Pocos bytes piden una tabla de ese tamaño. */
+function mapaExcesivo(d: Buffer, maxCodigos: number): boolean {
+  if (!d.includes('begincidrange') && !d.includes('beginbfrange')) return false;
+  let codigos = 0;
+  for (const bloque of d.toString('latin1').split(/begin(?:cid|bf)range/).slice(1)) {
+    for (const r of bloque.split('end', 1)[0].matchAll(/<([0-9a-f]{1,8})>\s{0,8}<([0-9a-f]{1,8})>\s{0,8}(?=[<[\d])/gi)) {
+      codigos += Math.max(0, parseInt(r[2], 16) - parseInt(r[1], 16) + 1);
+      if (codigos > maxCodigos) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Cuenta lo que infla un flujo zlib sin guardarlo. Un flujo cortado o dañado cuenta lo que alcanzó a salir (pdfjs también lo usa). Si lo que
  * sale empieza como OTRO flujo zlib se guarda (`interior`) para medirlo también: el segundo filtro puede estar escrito donde aquí no se ve.
  */
-function contarFlate(datos: Buffer, tope: number): Promise<{ salida: number; leidos: number; interior: Buffer | null }> {
+function contarFlate(datos: Buffer, tope: number, maxCodigos: number): Promise<{ salida: number; leidos: number; interior: Buffer | null }> {
   return new Promise((resolver, fallar) => {
     let salida = 0;
     let trozos: Buffer[] | null = [];
+    let mapa: Buffer[] | null = []; // lo que sale, mientras quepa en lo que ocupa un mapa de caracteres
     const z = createInflate();
     const listo = (): void => {
+      if (mapa !== null && mapaExcesivo(Buffer.concat(mapa), maxCodigos)) { fallar(new PdfRechazado('inflado')); return; }
       const dentro = trozos === null ? null : Buffer.concat(trozos);
       resolver({ salida, leidos: z.bytesWritten, interior: dentro !== null && cabeceraZlib(dentro) ? dentro : null });
     };
     z.on('data', (trozo: Buffer) => {
       salida += trozo.length;
       if (salida > tope) { z.destroy(); fallar(new PdfRechazado('inflado')); return; }
+      if (mapa !== null) { if (salida > MAX_BYTES_MAPA) mapa = null; else mapa.push(trozo); }
       if (trozos !== null) { trozos.push(trozo); if (salida >= 2 && trozos.length === 1 && !cabeceraZlib(trozo)) trozos = null; }
     });
     z.on('end', listo);
@@ -222,31 +256,56 @@ function leerDiccionario(ventana: string): DiccionarioFlujo {
     else if ('objeto' in v) { if (cuenta) objetos.push(v.objeto); }
     else if (v.filtros.length > 0) listas.set(v.filtros.join(), v.filtros);
   }
+  let columnas = 0;
+  for (const c of t.matchAll(/\/Columns\s{0,20}(\d{1,15})/g)) columnas = Math.max(columnas, Number(c[1]));
   return {
     listas: [...listas.values()], objetos, ilegible,
     imagen: /\/Subtype\s{0,20}\/Image\b/.test(t),
     anticipo: /\/EarlyChange\s{0,20}0\b/.test(t) ? 0 : 1,
-    columnas: Math.max(0, ...[...t.matchAll(/\/Columns\s{0,20}(\d{1,15})/g)].map((m) => Number(m[1]))),
+    columnas,
   };
 }
 
+/** Dónde empieza cada objeto del archivo. Se arma UNA vez por documento: recorrerlo por cada flujo costaría el cuadrado. */
+type IndiceObjetos = { texto: string; donde: Map<number, number[]> };
+const MAX_OBJETOS = 300_000;
+
 /**
- * Los filtros escritos en otro objeto. Solo se da por bueno si no hay forma de que el lector encuentre OTRA definición de ese objeto: sin objetos
- * guardados dentro de un flujo («/W» es la llave de su índice) y con todos los encabezados «6 0 obj» a la vista. Si no, `null`.
+ * Solo hay índice si no hay forma de que el lector encuentre OTRA definición de un objeto: sin objetos guardados dentro de un flujo («/W» es la
+ * llave de su índice) y con todos los encabezados «6 0 obj» a la vista. Si no, `null`.
  */
-function filtrosDeObjetos(texto: string, objetos: readonly number[]): Filtro[][] | null {
-  const encabezados = [...texto.matchAll(/(?<![\w.+-])(\d{1,10})\s+\d{1,5}\s+obj/g)];
-  if (/\/W(?=[\s/[%])/.test(texto) || encabezados.length !== [...texto.matchAll(/(?<!end)obj/g)].length) return null;
-  const listas: Filtro[][] = [];
+function indiceDeObjetos(texto: string): IndiceObjetos | null {
+  if (/\/W(?=[\s/[%])/.test(texto)) return null;
+  const donde = new Map<number, number[]>();
+  let encabezados = 0; let palabras = 0;
+  for (const e of texto.matchAll(/(?<![\w.+-])(\d{1,10})\s+\d{1,5}\s+obj/g)) {
+    if ((encabezados += 1) > MAX_OBJETOS) return null;
+    const n = Number(e[1]);
+    const lugares = donde.get(n);
+    if (lugares) lugares.push(e.index + e[0].length); else donde.set(n, [e.index + e[0].length]);
+  }
+  for (const _ of texto.matchAll(/(?<!end)obj/g)) if ((palabras += 1) > encabezados) return null;
+  return palabras === encabezados ? { texto, donde } : null;
+}
+
+/** Definiciones que se revisan por flujo; un PDF guardado muchas veces trae algunas por objeto, no miles. */
+const MAX_DEFINICIONES = 1_000;
+
+/** Los filtros escritos en otro objeto. `null` = no se puede saber cuáles son. */
+function filtrosDeObjetos(indice: IndiceObjetos | null, objetos: readonly number[]): Filtro[][] | null {
+  if (indice === null) return null;
+  const listas = new Map<string, Filtro[]>();
+  let revisadas = 0;
   for (const n of objetos) {
-    const definiciones = encabezados.filter((e) => Number(e[1]) === n).map((e) => leerValorFiltro(texto.slice(e.index + e[0].length, e.index + e[0].length + MAX_VALOR_FILTRO)));
-    if (definiciones.length === 0) return null;
-    for (const d of definiciones) {
+    const lugares = indice.donde.get(n) ?? [];
+    if (lugares.length === 0 || (revisadas += lugares.length) > MAX_DEFINICIONES) return null;
+    for (const lugar of lugares) {
+      const d = leerValorFiltro(indice.texto.slice(lugar, lugar + MAX_VALOR_FILTRO));
       if (d === null || 'objeto' in d) return null;
-      listas.push(d.filtros);
+      listas.set(d.filtros.join(), d.filtros);
     }
   }
-  return listas;
+  return [...listas.values()];
 }
 
 const unirDiccionarios = (a: DiccionarioFlujo, b: DiccionarioFlujo): DiccionarioFlujo => ({
@@ -262,14 +321,19 @@ export async function medirPdf(bytes: Uint8Array, limites: Partial<LimitesPdf> =
   if (b.length > l.maxBytes) throw new PdfRechazado('peso');
   const m: MedicionPdf = { flujos: 0, bytesInflados: 0, bytesSinMedir: 0 };
   let inicioDic = 0; let finVentana = 0; let dic: DiccionarioFlujo = leerDiccionario('');
-  let entero: string | null = null; // el archivo como texto: solo si un filtro está escrito en otro objeto
+  let indice: IndiceObjetos | null | undefined; // solo se arma si un filtro está escrito en otro objeto
   let finPrevio = -1; // primer `endstream` después del flujo anterior
   // Presupuestos de TRABAJO: la palabra «stream» repetida, o varios flujos que terminan en los mismos bytes, harían recorrer el archivo
   // una vez por cada uno. Un PDF honesto recorre cada tramo una sola vez.
   let leido = 0; let vistos = 0; let finDeLinea = -1; let inicioPrevio = -1;
   const presupuesto = 4 * b.length + 32 * MB;
+  const empezo = performance.now(); let cedido = empezo;
   for (let p = b.indexOf('stream'); p >= 0; p = b.indexOf('stream', p + 6)) {
     if (p >= 3 && b.toString('latin1', p - 3, p) === 'end') continue;
+    // Se mide en el hilo principal: se le devuelve el turno seguido, y hay un plazo para todo el archivo.
+    const ahora = performance.now();
+    if (ahora - empezo > l.msMedicion) throw new PdfRechazado('tiempo');
+    if (ahora - cedido > 20) { await cederTurno(); cedido = performance.now(); }
     // El diccionario va entre el fin del flujo anterior y este. Si no hubo fin de por medio, la palabra anterior pudo no abrir un flujo: lo que
     // ya se leyó sigue contando y solo se lee lo nuevo (con un traslape, por si la palabra cayó en medio de un valor).
     const sigue = finPrevio >= p;
@@ -281,8 +345,8 @@ export async function medirPdf(bytes: Uint8Array, limites: Partial<LimitesPdf> =
     const nuevo = leerDiccionario(b.toString('latin1', inicioVentana, p));
     dic = sigue ? unirDiccionarios(dic, nuevo) : nuevo;
     if (dic.objetos.length > 0) {
-      entero ??= textoDePdf(b.toString('latin1'));
-      const listas = filtrosDeObjetos(entero, dic.objetos);
+      if (indice === undefined) indice = indiceDeObjetos(textoDePdf(b.toString('latin1')));
+      const listas = filtrosDeObjetos(indice, dic.objetos);
       dic = unirDiccionarios({ ...dic, objetos: [], ilegible: dic.ilegible || listas === null }, { ...dic, objetos: [], listas: (listas ?? []).filter((x) => x.length > 0) });
     }
     // Los datos empiezan tras el salto de línea que sigue a la palabra, como los toma pdfjs.
@@ -326,15 +390,18 @@ async function medirFlujo(desde: Buffer, largo: number, lista: readonly Filtro[]
     return finito.length;
   }
   if (cabeceraZlib(datos)) {
-    let tramo = await contarFlate(datos, tope); // se delimita solo: no depende del `/Length` declarado
+    let tramo = await contarFlate(datos, tope, l.maxCodigosMapa); // se delimita solo: no depende del `/Length` declarado
     let trabajo = tramo.leidos;
     m.bytesInflados += tramo.salida;
     while (tramo.interior !== null) {
       trabajo += tramo.interior.length;
-      tramo = await contarFlate(tramo.interior, tope);
+      tramo = await contarFlate(tramo.interior, tope, l.maxCodigosMapa);
       m.bytesInflados += tramo.salida;
     }
     return trabajo;
+  }
+  if (filtro === undefined && mapaExcesivo((datos === desde ? datos.subarray(0, largo) : datos).subarray(0, MAX_BYTES_MAPA), l.maxCodigosMapa)) {
+    throw new PdfRechazado('inflado');
   }
   if (filtro === 'flate') {
     // Contenido cifrado: no se puede medir, se supone la peor razón.
@@ -345,61 +412,28 @@ async function medirFlujo(desde: Buffer, largo: number, lista: readonly Filtro[]
 
 // ── Lectura ─────────────────────────────────────────────────────────────────
 
-interface DocumentoPdfjs {
-  numPages: number;
-  getPage(n: number): Promise<{ getViewport(o: { scale: number }): { width: number; height: number }; cleanup?: () => unknown }>;
-}
-
 export interface PdfSeguro {
   texto(paginas?: { first?: number; last?: number }): Promise<TextoPdf>;
   imagenes(o: { paginas: number; ancho: number }): Promise<string[]>;
   cerrar(): Promise<void>;
 }
 
-/** Mide el PDF y prepara su lectura. Lanza `PdfRechazado` antes de que pdfjs vea un solo byte. */
-export async function abrirPdfSeguro(bytes: Uint8Array, limites: Partial<LimitesPdf> = {}): Promise<PdfSeguro> {
+/** Lo que un proceso lector caído o un tope suyo significa para quien llama. El error propio de pdfjs sale tal cual. */
+function traducir(e: unknown): unknown {
+  if (e instanceof LectorPdfCaido) return new PdfRechazado(e.motivo);
+  if (e instanceof ErrorDelLector && e.motivo !== null && e.motivo in MENSAJES) return new PdfRechazado(e.motivo as MotivoPdfRechazado);
+  return e;
+}
+
+/** Mide el PDF y prepara su lectura. Lanza `PdfRechazado` antes de que pdfjs vea un solo byte; el proceso lector arranca en la primera lectura. */
+export async function abrirPdfSeguro(bytes: Uint8Array, limites: Partial<LimitesPdf> = {}, recursos: Partial<RecursosPdf> = {}): Promise<PdfSeguro> {
   const l: LimitesPdf = { ...LIMITES_PDF, ...limites };
   await medirPdf(bytes, l);
-  const { PDFParse } = await import('pdf-parse');
-  // Copia propia: pdfjs se queda con el búfer que recibe y lo puede dejar vacío para quien lo mandó.
-  const parser = new PDFParse({ data: Buffer.from(bytes), isEvalSupported: false, maxImageSize: l.maxPixelesImagen });
-
-  /** El documento abierto (pdf-parse lo tiene como método privado; los dobles de prueba no lo traen). */
-  const documento = async (): Promise<DocumentoPdfjs | null> => {
-    const abrir = (parser as unknown as { load?: () => Promise<DocumentoPdfjs> }).load;
-    if (typeof abrir !== 'function') return null;
-    const doc = await abrir.call(parser);
-    if (!(doc.numPages <= l.maxPaginas)) throw new PdfRechazado('paginas');
-    return doc;
-  };
-
+  const lector = abrirProcesoPdf(bytes, l, recursos);
+  const traducido = async <T>(lectura: Promise<T>): Promise<T> => { try { return await lectura; } catch (e) { throw traducir(e); } };
   return {
-    async texto(paginas = {}) {
-      await documento();
-      const r = await parser.getText({ ...paginas });
-      const completo = r.text ?? '';
-      return {
-        texto: completo.length > l.maxCaracteresTexto ? completo.slice(0, l.maxCaracteresTexto) : completo,
-        paginasLeidas: r.pages?.length ?? 0, total: r.total ?? r.pages?.length ?? 0, recortado: completo.length > l.maxCaracteresTexto,
-      };
-    },
-    async imagenes({ paginas, ancho }) {
-      const doc = await documento();
-      const salida: string[] = [];
-      for (let i = 1; i <= Math.min(paginas, doc?.numPages ?? 0); i += 1) {
-        const pagina = await doc!.getPage(i);
-        const { width, height } = pagina.getViewport({ scale: 1 });
-        if (!(width > 0 && height > 0 && Number.isFinite(width * height))) throw new PdfRechazado('lienzo');
-        // Al ancho pedido, salvo que el alto o el área no quepan: un ticket muy largo se dibuja más chico, no se pierde.
-        const pedida = ancho / width;
-        const escala = Math.min(pedida, l.maxLadoLienzo / width, l.maxLadoLienzo / height, Math.sqrt(l.maxAreaLienzo / (width * height)));
-        if (width * escala < 1 || height * escala < 1) throw new PdfRechazado('lienzo');
-        const r = await parser.getScreenshot({ partial: [i], scale: escala, imageDataUrl: true, imageBuffer: false });
-        const url = r.pages?.[0]?.dataUrl;
-        if (url) salida.push(url);
-      }
-      return salida;
-    },
-    cerrar: () => parser.destroy(),
+    texto: (paginas) => traducido(lector.texto(paginas)),
+    imagenes: (o) => traducido(lector.imagenes(o)),
+    cerrar: () => lector.cerrar(),
   };
 }

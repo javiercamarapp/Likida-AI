@@ -337,6 +337,18 @@ describe('procesarDocumento', () => {
     expect((await procesarDocumento(A, r.documentoId, { ...sinAgenteApagado, llm: () => llmBoreal() })).ok).toBe(true);
   });
 
+  it('si el lector de PDF no está disponible: transitorio, el documento no se da por ilegible', async () => {
+    const r = await subir(A, await pdfBoreal());
+    const lector = await import('@/lib/archivos/pdf_proceso');
+    const espia = vi.spyOn(lector, 'abrirProcesoPdf').mockReturnValue({
+      texto: async () => { throw new lector.LectorPdfCaido('no_disponible'); }, imagenes: async () => [], cerrar: async () => {},
+    });
+    const p = await procesarDocumento(A, r.documentoId, { ...sinAgenteApagado, llm: () => llmBoreal() });
+    espia.mockRestore();
+    expect(p).toMatchObject({ ok: false, motivo: 'archivo', permanente: false });
+    expect((await procesarDocumento(A, r.documentoId, { ...sinAgenteApagado, llm: () => llmBoreal() })).ok).toBe(true);
+  });
+
   it('un lease vencido (worker muerto) se recupera con un intento más', async () => {
     const r = await subir(A, await pdfBoreal());
     const d = estado.docs.get(r.documentoId)!;

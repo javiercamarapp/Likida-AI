@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { deflateSync } from 'node:zlib';
 import { crearPuertosPdf } from './pdf_adaptador';
@@ -55,5 +55,18 @@ describe('F58 — el PDF se mide antes de abrirse', () => {
   it('uno de más de 10 MB no se abre: queda para revisión', async () => {
     const grande = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(10 * 1024 * 1024 + 1)]);
     expect(await crearPuertosPdf('t-1').leerTexto(grande)).toEqual({ ok: false, motivo: 'pesado' });
+  });
+});
+
+describe('F57: lo que detiene al proceso lector va a una persona, no se rechaza', () => {
+  it.each([['tiempo', 'pesado'], ['memoria', 'pesado'], ['no_disponible', 'sin_medir']] as const)('%s → %s', async (caida, motivo) => {
+    const proceso = await import('@/lib/archivos/pdf_proceso');
+    const cae = async (): Promise<never> => { throw new proceso.LectorPdfCaido(caida); };
+    const espia = vi.spyOn(proceso, 'abrirProcesoPdf').mockReturnValue({ texto: cae, imagenes: cae, cerrar: async () => {} });
+    try {
+      const puertos = crearPuertosPdf('t1');
+      expect(await puertos.leerTexto(Buffer.from('%PDF-1.4 x'))).toEqual({ ok: false, motivo });
+      expect(await puertos.imagenes(Buffer.from('%PDF-1.4 x'))).toEqual([]);
+    } finally { espia.mockRestore(); }
   });
 });

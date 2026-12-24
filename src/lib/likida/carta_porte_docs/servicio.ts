@@ -12,6 +12,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { createHash, randomUUID } from 'node:crypto';
+import { PdfRechazado } from '@/lib/archivos/pdf_seguro';
 import { logger } from '@/lib/logger';
 import type { AutenticacionRemitente } from '@/lib/correo/autenticacion_entrante';
 import { direccionDeRemitente } from '@/lib/correo/remitente';
@@ -441,7 +442,10 @@ export async function procesarDocumento(
     const d = detectarFormato(bytes);
     if (!d.ok) return await fallar('ilegible', d.motivo, true);
     let contenido;
-    try { contenido = await prepararContenido(bytes, d.clase); } catch (e) { return await fallar('ilegible', resumenError(e), true); }
+    try { contenido = await prepararContenido(bytes, d.clase); } catch (e) {
+      const sinLector = e instanceof PdfRechazado && e.motivo === 'no_disponible';
+      return await fallar(sinLector ? 'archivo' : 'ilegible', resumenError(e), !sinLector);
+    }
 
     const perfiles = await repo.listarPerfiles(tenantId);
 

@@ -588,6 +588,7 @@ export async function prepararContenido(bytes: Uint8Array, clase: ClaseDoc): Pro
     }
   } catch (e) {
     // Los lectores seguros ya dicen por qué (demasiado grande, protegido, formato que no es); un libro dañado sigue con la frase de siempre.
+    if (e instanceof PdfRechazado && e.motivo === 'no_disponible') throw e; // no es culpa del archivo: quien llama lo reintenta
     if (e instanceof PdfRechazado || (e instanceof LibroRechazado && e.motivo !== 'corrupto')) throw new Error(e.message);
     const m = e instanceof Error ? e.message : String(e);
     // Los errores propios ya son frases; los de las librerías (pdf.js, sharp, xlsx) no.
