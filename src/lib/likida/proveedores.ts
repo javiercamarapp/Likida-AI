@@ -5,6 +5,11 @@ import { acotada } from './presupuesto';
 import { traerTodo, conteo, IDS_POR_TANDA } from './pg';
 import type { CfdiXmlData } from './intake/cfdi_xml';
 import { consultarCFDI, type EstadoSat } from './intake/sat';
+import { esUuidValido } from './intake/cfdi';
+import {
+  declaraIva, descuadreDeCfdi, fechaDeCfdi, importeGuardable, leerDescripcionPrimerConcepto, leerEmisorNombre,
+} from './intake/cfdi_detalle';
+import { anotarBitacora } from './bitacora_escritura';
 import { createLlmBudget } from '@/lib/llm/budget';
 import type { Gasto } from '@/types/likida';
 
@@ -23,6 +28,8 @@ import type { Gasto } from '@/types/likida';
 // espera credenciales de un cliente y está documentado en
 // la documentación interna — ninguna función lo afirma.
 // ═══════════════════════════════════════════════════════════════════════════
+
+export { leerDescripcionPrimerConcepto, leerEmisorNombre };
 
 export interface FacturaProveedor {
   id: string;
@@ -55,10 +62,14 @@ export interface FacturaProveedor {
   /** 0530: la lectura (PDF/foto) de baja confianza que una persona debe cotejar. */
   requiereRevision: boolean;
   revisionMotivo: string | null;
+  /** 1059: llegó otro XML con el mismo folio fiscal y cifras o RFC distintos. Mientras no se decida, no se aprueba ni sale al ERP. */
+  xmlConflicto: string | null;
   /** 0530: xml = dato duro; pdf_texto / pdf_vision / foto = lectura. null = fila anterior, no rastreada. */
   fuenteDatos: 'xml' | 'pdf_texto' | 'pdf_vision' | 'foto' | null;
   /** 0530: hay un PDF emparejado en el bucket del buzón. */
   tienePdf: boolean;
+  /** 1059: ese PDF no llegó con su XML; solo cita los mismos datos y nadie lo ha revisado. */
+  pdfSinComprobar?: boolean;
   /** 0531: lote de entrega al contador que la reservó, y cuándo salió. */
   entregaId: string | null;
   entregadaEn: string | null;
@@ -68,43 +79,13 @@ export type ResultadoIngesta =
   | { ok: true; facturaId: string; receptorEsFlota: boolean | null }
   | { ok: false; motivo: 'duplicada' | 'error' | 'no_es_compra' | 'moneda_no_mxn' };
 
-/** La Descripcion del PRIMER Concepto, directo del XML crudo — el parser de
- *  cfdi_xml.ts no la extrae (su ciclo no la necesita) y es el campo más
- *  humano de la bandeja. Regex sobre atributo, con las cinco entidades XML
- *  básicas decodificadas. null = el XML no la trae. */
-export function leerDescripcionPrimerConcepto(xmlCrudo: string): string | null {
-  const m = /<(?:cfdi:)?Concepto\b[^>]*\bDescripcion="([^"]*)"/i.exec(xmlCrudo);
-  if (!m) return null;
-  const texto = m[1]
-    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-    .trim();
-  return texto ? texto.slice(0, 200) : null;
-}
-
-function decodificarEntidades(t: string): string {
-  return t.replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-}
-
-/** A37-S55-09: la razón social del emisor (`Emisor/@Nombre`), que SAP (CardName)
- *  y CONTPAQi (nombre_proveedor) esperan y `cfdi_xml.ts` no extrae. null = el
- *  XML no la trae: no se inventa. */
-export function leerEmisorNombre(xmlCrudo: string): string | null {
-  const m = /<(?:cfdi:)?Emisor\b[^>]*?\bNombre="([^"]*)"/i.exec(xmlCrudo);
-  if (!m) return null;
-  const texto = decodificarEntidades(m[1]).trim();
-  return texto ? texto.slice(0, 200) : null;
-}
-
 /** A37-S55-09: el IVA trasladado de la factura. `ivaTraslado` vale 0 tanto
  *  cuando el CFDI declara IVA a tasa 0 % (un `Traslado` 002 con `Importe`)
  *  como cuando no trae IVA (exento, no desglosado): se distinguen mirando el
  *  XML. 0 solo si el CFDI lo DECLARA; si no, null (= dato no traído). */
 export function ivaDeFactura(ivaTraslado: number | undefined, xmlCrudo: string): number | null {
   if (typeof ivaTraslado === 'number' && ivaTraslado > 0) return ivaTraslado;
-  const declaraIva = /<(?:cfdi:)?Traslado\b(?=[^>]*\bImpuesto="002")(?=[^>]*\bImporte="[^"]+")[^>]*>/i.test(xmlCrudo);
-  return declaraIva ? 0 : null;
+  return declaraIva(xmlCrudo) ? 0 : null;
 }
 
 /** ¿El receptor del CFDI es el RFC de la flota? `null` cuando falta
@@ -116,10 +97,29 @@ export function compararReceptor(rfcReceptor: string | null | undefined, rfcFlot
 }
 
 /** Lo MÍNIMO que un CFDI necesita para entrar a la bandeja: folio fiscal
- *  (la llave del dedup) y total (la cifra que se aprueba). PURA para que la
- *  prueba fije el contrato sin tocar la base. */
+ *  (la llave del dedup) y total (la cifra que se aprueba). El folio tiene que
+ *  tener FORMA de UUID: con cualquier texto como llave, la misma factura
+ *  entraría varias veces. PURA para que la prueba fije el contrato sin tocar la base. */
 export function cfdiIngresable(xml: Pick<CfdiXmlData, 'uuid' | 'total'>): boolean {
-  return Boolean(xml.uuid) && typeof xml.total === 'number';
+  return esUuidValido(xml.uuid?.trim()) && importeGuardable(xml.total) && xml.total > 0;
+}
+
+/** Las columnas de `factura_proveedor` que salen de un XML. Las comparten la entrada nueva, la que completa a un PDF y el reemplazo tras un conflicto. */
+export function camposDeXml(xml: CfdiXmlData, xmlCrudo: string, rfcFlota: string | null) {
+  return {
+    emisor_rfc: xml.rfcEmisor ?? null,
+    emisor_nombre: leerEmisorNombre(xmlCrudo),
+    receptor_rfc: xml.rfcReceptor ?? null,
+    receptor_es_flota: compararReceptor(xml.rfcReceptor, rfcFlota),
+    fecha: fechaDeCfdi(xml.fecha),
+    // Un importe negativo o fuera de rango no se guarda como cifra: queda vacío y el descuadre manda a revisión.
+    sub_total: importeGuardable(xml.subTotal) ? xml.subTotal : null,
+    iva: importeGuardable(xml.ivaTraslado ?? 0) ? ivaDeFactura(xml.ivaTraslado, xmlCrudo) : null,
+    total: xml.total,
+    descripcion: leerDescripcionPrimerConcepto(xmlCrudo),
+    conceptos: Math.max(1, xml.conceptos.length),
+    xml_crudo: xmlCrudo,
+  };
 }
 
 /**
@@ -173,22 +173,14 @@ export async function guardarFacturaProveedor(
     return { ok: false, motivo: 'moneda_no_mxn' };
   }
 
-  const receptorEsFlota = compararReceptor(xml.rfcReceptor, rfcFlota);
+  const campos = camposDeXml(xml, xmlCrudo, rfcFlota);
+  const receptorEsFlota = campos.receptor_es_flota;
+  const descuadre = descuadreDeCfdi(xml, xmlCrudo);
 
   const fila = {
     tenant_id: tenantId,
-    cfdi_uuid: xml.uuid,
-    emisor_rfc: xml.rfcEmisor ?? null,
-    emisor_nombre: leerEmisorNombre(xmlCrudo),
-    receptor_rfc: xml.rfcReceptor ?? null,
-    receptor_es_flota: receptorEsFlota,
-    fecha: xml.fecha ? xml.fecha.slice(0, 10) : null,
-    sub_total: typeof xml.subTotal === 'number' ? xml.subTotal : null,
-    iva: ivaDeFactura(xml.ivaTraslado, xmlCrudo),
-    total: xml.total,
-    descripcion: leerDescripcionPrimerConcepto(xmlCrudo),
-    conceptos: Math.max(1, xml.conceptos.length),
-    xml_crudo: xmlCrudo,
+    cfdi_uuid: (xml.uuid as string).trim().toLowerCase(),
+    ...campos,
     origen,
     estado_sat: estadoSat,
   };
@@ -196,7 +188,10 @@ export async function guardarFacturaProveedor(
   // El XML es el dato duro del CFDI (0530): se rotula `fuente_datos: 'xml'`, no se deja al «NULL = no rastreado» de
   // las filas viejas. Sobre una base SIN migrar (42703, la columna no existe) se guarda sin el rótulo: el buzón
   // sigue recibiendo facturas como antes en vez de rechazar cada correo.
-  let { data, error } = await insertar({ ...fila, fuente_datos: 'xml' });
+  let { data, error } = await insertar({
+    ...fila, fuente_datos: 'xml',
+    ...(descuadre ? { requiere_revision: true, revision_motivo: descuadre.slice(0, 300) } : {}),
+  });
   if (error?.code === '42703') ({ data, error } = await insertar(fila));
 
   if (error) {
@@ -233,8 +228,8 @@ export function validarFotoParaIngreso(
   legible: boolean,
 ): { ok: true } | { ok: false; motivo: MotivoFotoInvalida } {
   if (!legible) return { ok: false, motivo: 'ilegible' };
-  if (!g.cfdiUuid) return { ok: false, motivo: 'sin_uuid' };
-  if (!(g.monto > 0)) return { ok: false, motivo: 'sin_total' };
+  if (!esUuidValido(g.cfdiUuid?.trim())) return { ok: false, motivo: 'sin_uuid' };
+  if (!(g.monto > 0) || !importeGuardable(g.monto)) return { ok: false, motivo: 'sin_total' };
   return { ok: true };
 }
 
@@ -276,13 +271,13 @@ export async function ingresarFacturaDesdeFoto(
     .from('factura_proveedor')
     .insert({
       tenant_id: tenantId,
-      cfdi_uuid: g.cfdiUuid,
+      cfdi_uuid: (g.cfdiUuid as string).trim().toLowerCase(),
       emisor_rfc: g.rfcEmisor ?? null,
       emisor_nombre: null,
       receptor_rfc: g.rfcReceptor ?? null,
       receptor_es_flota: receptorEsFlota,
-      fecha: g.fecha ? g.fecha.slice(0, 10) : null,
-      sub_total: typeof g.subTotal === 'number' ? g.subTotal : null,
+      fecha: fechaDeCfdi(g.fecha),
+      sub_total: importeGuardable(g.subTotal) ? g.subTotal : null,
       iva: null,
       total: g.monto,
       descripcion: producto,
@@ -307,7 +302,7 @@ export async function ingresarFacturaDesdeFoto(
 
 /** Las columnas que leen la bandeja y el export — UNA lista para que no se
  *  separen. */
-export const COLUMNAS_FACTURA = 'id, cfdi_uuid, emisor_rfc, emisor_nombre, receptor_rfc, receptor_es_flota, fecha, sub_total, iva, total, descripcion, conceptos, estado, decidido_por, decidido_en, created_at, origen, ocr_confianza, estado_sat, exportada_en, requiere_revision, revision_motivo, fuente_datos, pdf_ruta, entrega_id, entregada_en';
+export const COLUMNAS_FACTURA = 'id, cfdi_uuid, emisor_rfc, emisor_nombre, receptor_rfc, receptor_es_flota, fecha, sub_total, iva, total, descripcion, conceptos, estado, decidido_por, decidido_en, created_at, origen, ocr_confianza, estado_sat, exportada_en, requiere_revision, revision_motivo, fuente_datos, pdf_ruta, entrega_id, entregada_en, xml_conflicto, pdf_sin_comprobar';
 
 /** La lista de ANTES de la 0530/0531: si la base aún no está migrada (42703 columna inexistente) se lee con
  *  ésta y las marcas nuevas salen en su valor neutro (aFactura las defaultea). */
@@ -339,8 +334,10 @@ export function aFactura(f: Record<string, unknown>): FacturaProveedor {
     exportadaEn: (f.exportada_en as string) ?? null,
     requiereRevision: f.requiere_revision === true,
     revisionMotivo: (f.revision_motivo as string) ?? null,
+    xmlConflicto: (f.xml_conflicto as string) ?? null,
     fuenteDatos: (f.fuente_datos as FacturaProveedor['fuenteDatos']) ?? null,
     tienePdf: typeof f.pdf_ruta === 'string' && f.pdf_ruta !== '',
+    pdfSinComprobar: f.pdf_sin_comprobar === true,
     entregaId: (f.entrega_id as string) ?? null,
     entregadaEn: (f.entregada_en as string) ?? null,
   };
@@ -394,69 +391,101 @@ export async function listarBandejaProveedor(
  * anti-carrera: dos personas decidiendo la misma factura — el segundo clic
  * se entera, no pisa al primero.
  *
- * A37-S55-03: APROBAR comprueba en el servidor lo que la pantalla solo avisaba. Un CFDI
- * `cancelado` no se aprueba nunca; uno `no_encontrado` o cuyo receptor NO es la flota exige
- * `confirmarAdvertencias` (una persona que lo vio y lo acepta). Si el estatus guardado es
- * una foto vieja (`pendiente`/null) se RECONSULTA al SAT ahora: un CFDI cancelado después
- * de la ingesta ya no se aprueba. Rechazar no se condiciona: sacar una factura mala del export es siempre válido.
+ * A37-S55-03: APROBAR comprueba en el servidor lo que la pantalla solo avisaba. El SAT se consulta SIEMPRE en
+ * este momento: el estatus guardado es una foto del día en que llegó, y el emisor puede cancelar después. Un CFDI
+ * `cancelado` no se aprueba nunca. Todo lo demás que no quedó comprobado (el SAT no contestó, no lo encuentra, el
+ * receptor no es la flota, los importes no cuadran o la lectura pide revisión) exige `confirmarAdvertencias`: una
+ * persona lo vio, lo aceptó y queda en la bitácora. Rechazar no se condiciona: sacar una factura mala es siempre válido.
  */
 export async function decidirFacturaProveedor(
   tenantId: string,
   facturaId: string,
   decision: 'aprobada' | 'rechazada',
   decididoPor: string,
-  opciones: { confirmarAdvertencias?: boolean } = {},
+  opciones: { confirmarAdvertencias?: boolean; actorId?: string } = {},
 ): Promise<{ error?: string; requiereConfirmacion?: boolean }> {
+  let avisos: string[] = [];
+  let conConflicto = true; // ¿la base ya trae `xml_conflicto` (1059)?
   if (decision === 'aprobada') {
-    const { data: previa, error: errPrevia } = await acotada(supabaseAdmin()
+    const BASE = 'cfdi_uuid, emisor_rfc, receptor_rfc, total, estado, estado_sat, receptor_es_flota';
+    const leer = (columnas: string) => acotada(supabaseAdmin()
       .from('factura_proveedor')
-      .select('cfdi_uuid, emisor_rfc, receptor_rfc, total, estado, estado_sat, receptor_es_flota')
+      .select(columnas)
       .eq('id', facturaId)
       .eq('tenant_id', tenantId)
       .maybeSingle(), 'proveedores.decidir_leer');
+    let { data: previa, error: errPrevia } = await leer(`${BASE}, requiere_revision, revision_motivo, xml_conflicto, pdf_sin_comprobar`);
+    if (columnaFaltante(errPrevia)) {
+      conConflicto = false;
+      ({ data: previa, error: errPrevia } = await leer(BASE));
+    }
     if (errPrevia) {
       logger.error('proveedores.decidir_leer_fallo', { tenantId, facturaId, err: errPrevia.message });
       return { error: 'No se pudo comprobar la factura antes de aprobarla. Inténtalo de nuevo.' };
     }
-    const p = previa as { cfdi_uuid?: string | null; emisor_rfc?: string | null; receptor_rfc?: string | null; total?: number | null; estado?: string; estado_sat?: EstadoSat | null; receptor_es_flota?: boolean | null } | null;
+    const p = previa as unknown as {
+      cfdi_uuid?: string | null; emisor_rfc?: string | null; receptor_rfc?: string | null; total?: number | string | null; estado?: string;
+      estado_sat?: EstadoSat | null; receptor_es_flota?: boolean | null; requiere_revision?: boolean | null; revision_motivo?: string | null; xml_conflicto?: string | null;
+      pdf_sin_comprobar?: boolean | null;
+    } | null;
     if (p && p.estado === 'pendiente') {
+      if (p.xml_conflicto) {
+        return { error: 'Llegó otro XML con este mismo folio fiscal y datos distintos. Decide primero cuál es el bueno.' };
+      }
       let estadoSat: EstadoSat | null = p.estado_sat ?? null;
-      if ((estadoSat === null || estadoSat === 'pendiente') && p.cfdi_uuid && p.emisor_rfc && p.receptor_rfc && typeof p.total === 'number') {
-        const r = await consultarCFDI({ re: p.emisor_rfc, rr: p.receptor_rfc, tt: p.total, id: p.cfdi_uuid });
+      let contesto = false;
+      const total = Number(p.total);
+      const consultable = Boolean(p.cfdi_uuid && p.emisor_rfc && p.receptor_rfc) && p.total !== null && Number.isFinite(total);
+      // Cancelado es definitivo: si ya consta, no hay respuesta del SAT que lo reabra.
+      if (consultable && estadoSat !== 'cancelado') {
+        const r = await consultarCFDI({ re: p.emisor_rfc as string, rr: p.receptor_rfc as string, tt: total, id: p.cfdi_uuid as string });
         if (r.estado !== 'pendiente') {
+          contesto = true;
+          if (r.estado !== estadoSat) {
+            // Best effort: dejar el dato fresco para la bandeja y el export.
+            const { error: errSat } = await acotada(supabaseAdmin().from('factura_proveedor').update({ estado_sat: r.estado })
+              .eq('id', facturaId).eq('tenant_id', tenantId).eq('estado', 'pendiente').select('id'), 'proveedores.decidir_estado_sat');
+            if (errSat) logger.warn('proveedores.decidir_estado_sat_fallo', { tenantId, facturaId, err: errSat.message });
+          }
           estadoSat = r.estado;
-          // Best effort: dejar el dato fresco para la bandeja y el export.
-          const { error: errSat } = await acotada(supabaseAdmin().from('factura_proveedor').update({ estado_sat: r.estado })
-            .eq('id', facturaId).eq('tenant_id', tenantId).eq('estado', 'pendiente').select('id'), 'proveedores.decidir_estado_sat');
-          if (errSat) logger.warn('proveedores.decidir_estado_sat_fallo', { tenantId, facturaId, err: errSat.message });
         }
       }
       if (estadoSat === 'cancelado') {
         return { error: 'El SAT reporta este CFDI como CANCELADO: no se puede aprobar. Recházala.' };
       }
-      if (!opciones.confirmarAdvertencias) {
-        const avisos: string[] = [];
-        if (estadoSat === 'no_encontrado') avisos.push('el SAT no encuentra este CFDI');
-        if (p.receptor_es_flota === false) avisos.push('el receptor del CFDI NO es el RFC de tu flota');
-        if (avisos.length > 0) {
-          return { error: `Ojo: ${avisos.join(' y ')}. Confirma si aun así quieres aprobarla.`, requiereConfirmacion: true };
-        }
+      if (!consultable) avisos.push('faltan datos (folio, RFC o total) para consultarla en el SAT: no está comprobada');
+      else if (!contesto) avisos.push('el SAT no contestó ahora: no se pudo comprobar si sigue vigente');
+      if (estadoSat === 'no_encontrado') avisos.push('el SAT no encuentra este CFDI');
+      if (p.receptor_es_flota === false) avisos.push('el receptor del CFDI NO es el RFC de tu flota');
+      if (p.requiere_revision) avisos.push(p.revision_motivo ?? 'la lectura pide cotejarla contra el documento');
+      if (p.pdf_sin_comprobar) avisos.push('el PDF adjunto está sin comprobar: no llegó junto con su XML, ábrelo y cotéjalo');
+      if (avisos.length > 0 && !opciones.confirmarAdvertencias) {
+        return { error: `Ojo: ${avisos.join('; ')}. Confirma si aun así quieres aprobarla.`, requiereConfirmacion: true };
       }
-    }
+    } else avisos = [];
   }
-  const { data, error } = await acotada(supabaseAdmin()
+  let consulta = supabaseAdmin()
     .from('factura_proveedor')
     .update({ estado: decision, decidido_por: decididoPor, decidido_en: new Date().toISOString() })
     .eq('id', facturaId)
     .eq('tenant_id', tenantId)
-    .eq('estado', 'pendiente')
-    .select('id'), 'proveedores.decidir');
+    .eq('estado', 'pendiente');
+  // Un XML distinto que haya llegado mientras se consultaba al SAT tampoco se aprueba a ciegas.
+  if (decision === 'aprobada' && conConflicto) consulta = consulta.is('xml_conflicto', null);
+  const { data, error } = await acotada(consulta.select('id'), 'proveedores.decidir');
   if (error) {
     logger.error('proveedores.decidir_fallo', { tenantId, facturaId, err: error.message });
     return { error: 'No se pudo guardar la decisión. Inténtalo de nuevo.' };
   }
   if (!data || data.length === 0) {
     return { error: 'Esa factura ya no está pendiente — alguien más la decidió. Recarga la página.' };
+  }
+  if (avisos.length > 0) {
+    // `decidido_por` ya firma en la factura; aquí queda QUÉ se le advirtió a quien la aprobó.
+    await anotarBitacora({
+      tenantId, actor: opciones.actorId ? { id: opciones.actorId } : { email: decididoPor }, accion: 'aprobada_con_advertencias', entidad: 'factura_proveedor', entidadId: facturaId,
+      detalle: { advertencias: avisos },
+    }, { evento: 'proveedores.bitacora_fallo' });
   }
   return {};
 }
@@ -606,6 +635,9 @@ export function mapaDeFormato(formato: FormatoExport): (f: FacturaProveedor) => 
   return formato === 'sap_b1' ? aFilaSapB1 : formato === 'contpaqi' ? aFilaContpaqi : aFilaExportProveedor;
 }
 
+/** Una aprobada cancelada ante el SAT, o con otro XML del mismo folio sin resolver, no sale ni al ERP ni al contador. */
+export const sePuedeEntregar = (f: FacturaProveedor): boolean => f.estadoSat !== 'cancelado' && f.xmlConflicto === null;
+
 /**
  * Las filas del export en el layout pedido, con los ids para poder marcarlas
  * después. Trae TODAS las aprobadas — también las ya exportadas, porque el
@@ -622,7 +654,7 @@ export async function exportarAprobadas(
 ): Promise<{ filas: Record<string, string | number>[]; ids: string[] }> {
   // A37-S55-03: una aprobada cuyo estatus SAT guardado es `cancelado` (aprobada antes de este
   // candado, o cancelada y refrescada después) NO sale al ERP.
-  const aprobadas = (await listarAprobadasCompletas(tenantId)).filter((f) => f.estadoSat !== 'cancelado');
+  const aprobadas = (await listarAprobadasCompletas(tenantId)).filter(sePuedeEntregar);
   const mapa = mapaDeFormato(formato);
   return {
     filas: aprobadas.map(mapa),

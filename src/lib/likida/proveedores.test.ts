@@ -9,6 +9,8 @@ import { toCsv } from './export';
 // (unique + eq estado, verificaciones 66 y 86); aquí se fijan los contratos
 // que romperían al cliente sin hacer ruido.
 
+const UUID_OK = 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEE1';
+
 describe('leerDescripcionPrimerConcepto', () => {
   it('lee el primer Concepto, con y sin prefijo cfdi:', () => {
     expect(leerDescripcionPrimerConcepto('<cfdi:Concepto Descripcion="CAMBIO DE LLANTA 22.5" Importe="2300"/>'))
@@ -43,15 +45,25 @@ describe('compararReceptor — la bandera que no adivina', () => {
 
 describe('cfdiIngresable — la puerta de la vía XML', () => {
   it('con UUID y total entra; sin cualquiera de los dos, no', () => {
-    expect(cfdiIngresable({ uuid: 'AAAA-BBBB', total: 100 })).toBe(true);
+    expect(cfdiIngresable({ uuid: UUID_OK, total: 100 })).toBe(true);
     expect(cfdiIngresable({ uuid: undefined, total: 100 })).toBe(false);
-    expect(cfdiIngresable({ uuid: 'AAAA-BBBB', total: undefined })).toBe(false);
+    expect(cfdiIngresable({ uuid: UUID_OK, total: undefined })).toBe(false);
+  });
+});
+
+describe('el folio fiscal tiene que tener forma de UUID (F35)', () => {
+  it.each(['AAAA-BBBB', `${UUID_OK}x`, `${UUID_OK} 2`, 'x'.repeat(36)])('«%s» no es llave de dedup', (uuid) => {
+    expect(cfdiIngresable({ uuid, total: 100 })).toBe(false);
+    expect(validarFotoParaIngreso({ cfdiUuid: uuid, monto: 100 }, true)).toEqual({ ok: false, motivo: 'sin_uuid' });
+  });
+  it.each([0, -5, NaN, Infinity, 1e12])('un total de %s tampoco entra', (total) => {
+    expect(cfdiIngresable({ uuid: UUID_OK, total })).toBe(false);
   });
 });
 
 describe('validarFotoParaIngreso — las tres puertas de la vía de foto', () => {
   it('ilegible: el modelo dijo que no pudo leer, y eso manda', () => {
-    expect(validarFotoParaIngreso({ cfdiUuid: 'U-1', monto: 100 }, false))
+    expect(validarFotoParaIngreso({ cfdiUuid: UUID_OK, monto: 100 }, false))
       .toEqual({ ok: false, motivo: 'ilegible' });
   });
 
@@ -61,12 +73,12 @@ describe('validarFotoParaIngreso — las tres puertas de la vía de foto', () =>
   });
 
   it('un total en cero leído por OCR no es una cifra, es la ausencia de una', () => {
-    expect(validarFotoParaIngreso({ cfdiUuid: 'U-1', monto: 0 }, true))
+    expect(validarFotoParaIngreso({ cfdiUuid: UUID_OK, monto: 0 }, true))
       .toEqual({ ok: false, motivo: 'sin_total' });
   });
 
   it('feliz: legible, con UUID y con total', () => {
-    expect(validarFotoParaIngreso({ cfdiUuid: 'U-1', monto: 2668 }, true)).toEqual({ ok: true });
+    expect(validarFotoParaIngreso({ cfdiUuid: UUID_OK, monto: 2668 }, true)).toEqual({ ok: true });
   });
 });
 
@@ -77,7 +89,7 @@ const FACTURA: FacturaProveedor = {
   conceptos: 2, estado: 'aprobada', decididoPor: 'ana@flota.mx',
   decididoEn: '2026-08-14T17:00:00Z', creadoEn: '2026-08-14T16:00:00Z',
   origen: 'correo', ocrConfianza: null, estadoSat: 'vigente', exportadaEn: null,
-  requiereRevision: false, revisionMotivo: null, fuenteDatos: 'xml', tienePdf: false, entregaId: null, entregadaEn: null,
+  requiereRevision: false, revisionMotivo: null, xmlConflicto: null, fuenteDatos: 'xml', tienePdf: false, entregaId: null, entregadaEn: null,
 };
 
 describe('aFilaExportProveedor — el contrato del layout genérico', () => {

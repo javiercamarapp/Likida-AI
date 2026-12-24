@@ -1,8 +1,11 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { acotada } from '../presupuesto';
-import { leerDescripcionPrimerConcepto, compararReceptor } from '../proveedores';
+import { camposDeXml, compararReceptor } from '../proveedores';
+import { descuadreDeCfdi, fechaDeCfdi, importeGuardable } from '../intake/cfdi_detalle';
+import { anotarBitacora } from '../bitacora_escritura';
 import type { CfdiXmlData } from '../intake/cfdi_xml';
+import { leerCfdiSeguro } from './xml_seguro';
 import type { EstadoSat } from '../intake/sat';
 import { aBuffer } from './bytes';
 import type { DatosPdfFactura } from './pdf_factura';
@@ -139,6 +142,10 @@ export interface FacturaExistente {
   id: string; estado: 'pendiente' | 'aprobada' | 'rechazada'; tieneXml: boolean; tienePdf: boolean;
   /** Para cotejar el PDF que se quiere colgar (A37-S30-05). Opcionales: sin ellos no hay con qué cotejar. */
   total?: number | null; emisorRfc?: string | null;
+  /** Ya salió (o está reservada) en un lote de entrega al contador. */
+  enEntrega?: boolean;
+  /** 1059: llegó otro XML con el mismo folio y datos distintos, sin decidir. */
+  xmlConflicto?: string | null;
 }
 
 export async function facturaPorUuid(tenantId: string, uuid: string): Promise<FacturaExistente | null> {
@@ -149,30 +156,58 @@ export async function facturaPorUuid(tenantId: string, uuid: string): Promise<Fa
     .eq('cfdi_uuid', uuid.toLowerCase())
     // orden-no-importa: (tenant_id, cfdi_uuid) es único en factura_proveedor: a lo más una fila
     .limit(1), 'buzon.factura_por_uuid');
-  let { data, error } = await leer('id, estado, xml_crudo, pdf_ruta, total, emisor_rfc');
+  let { data, error } = await leer('id, estado, xml_crudo, pdf_ruta, total, emisor_rfc, entrega_id, xml_conflicto');
   // Base sin la 0530 (no existe `pdf_ruta`): se lee con las columnas de antes; ninguna fila tiene PDF.
   if (faltaMigracion(error)) ({ data, error } = await leer('id, estado, xml_crudo, total, emisor_rfc'));
   if (error) throw new Error(`facturaPorUuid: ${error.message}`);
-  const f = ((data ?? []) as unknown as Array<Record<string, unknown>>)[0] as { id: string; estado: FacturaExistente['estado']; xml_crudo: string | null; pdf_ruta: string | null; total?: unknown; emisor_rfc?: unknown } | undefined;
+  const f = ((data ?? []) as unknown as Array<Record<string, unknown>>)[0] as { id: string; estado: FacturaExistente['estado']; xml_crudo: string | null; pdf_ruta: string | null; total?: unknown; emisor_rfc?: unknown; entrega_id?: unknown; xml_conflicto?: unknown } | undefined;
   if (!f) return null;
   const total = f.total === null || f.total === undefined ? null : Number(f.total);
   return {
     id: f.id, estado: f.estado, tieneXml: f.xml_crudo !== null, tienePdf: typeof f.pdf_ruta === 'string',
     total: total !== null && Number.isFinite(total) ? total : null, emisorRfc: typeof f.emisor_rfc === 'string' ? f.emisor_rfc : null,
+    enEntrega: Boolean(f.entrega_id), xmlConflicto: typeof f.xml_conflicto === 'string' ? f.xml_conflicto : null,
   };
 }
 
-/** Cuelga el PDF de una factura que aún no lo tiene. `false` = ya tenía uno (no se pisa). */
+/**
+ * ¿Este PDF, que llegó por correo sin autenticar, puede colgarse SOLO de esta factura? Citar su folio fiscal o llamarse igual que su XML
+ * no basta: el total y el RFC del emisor que trae el PDF tienen que coincidir con los guardados, y la factura seguir sin decidir y sin
+ * otro PDF. Devuelve `null` si procede, o el motivo para que lo mire una persona. Un dato que falta NO cuenta como coincidencia.
+ */
+export function motivoParaNoAdjuntar(
+  pdf: { totales: readonly number[]; rfcEmisor: string | null; texto?: string }, f: FacturaExistente | null,
+): string | null {
+  if (!f) return 'no se encontró la factura para cotejarlo';
+  if (f.tienePdf) return 'la factura ya tiene otro PDF';
+  if (f.enEntrega) return 'la factura ya se entregó al contador';
+  if (f.estado !== 'pendiente') return `la factura ya está ${f.estado}`;
+  const total = f.total;
+  if (typeof total !== 'number' || pdf.totales.length === 0) return 'no se pudo leer un total que cotejar';
+  if (!pdf.totales.some((n) => Math.abs(n - total) <= 0.01)) return 'el total del PDF es distinto';
+  const rfc = f.emisorRfc?.trim().toUpperCase();
+  if (!rfc) return 'la factura no tiene RFC de emisor que cotejar';
+  if (pdf.rfcEmisor ? pdf.rfcEmisor.trim().toUpperCase() !== rfc : !(pdf.texto ?? '').toUpperCase().includes(rfc)) {
+    return pdf.rfcEmisor ? 'el RFC emisor del PDF es distinto' : 'no se encontró el RFC del emisor en el PDF';
+  }
+  return null;
+}
+
+/** Cuelga el PDF de una factura que aún no lo tiene. `sinComprobar`: no llegó con su XML; citar los mismos datos no prueba que sea suyo.
+ *  `false` = ya tenía uno (no se pisa) o ya la decidió una persona. */
 export async function adjuntarPdfAFactura(
-  tenantId: string, facturaId: string, pdf: { ruta: string; sha256: string; nombre: string },
+  tenantId: string, facturaId: string, pdf: { ruta: string; sha256: string; nombre: string; sinComprobar: boolean },
 ): Promise<boolean> {
   const { data, error } = await acotada(supabaseAdmin()
     .from('factura_proveedor')
-    .update({ pdf_ruta: pdf.ruta, pdf_sha256: pdf.sha256, pdf_nombre: nombreVisible(pdf.nombre) })
+    .update({ pdf_ruta: pdf.ruta, pdf_sha256: pdf.sha256, pdf_nombre: nombreVisible(pdf.nombre), ...(pdf.sinComprobar ? { pdf_sin_comprobar: true } : {}) })
     .eq('tenant_id', tenantId)
     .eq('id', facturaId)
+    .eq('estado', 'pendiente')
     .is('pdf_ruta', null)
     .select('id'), 'buzon.adjuntar_pdf');
+  // Sin la 1059 no hay dónde marcarlo: no se cuelga como si estuviera comprobado, queda en revisión.
+  if (faltaMigracion(error) && pdf.sinComprobar) return false;
   if (faltaMigracion(error)) throw new BuzonSinMigrar('factura_proveedor sin columnas de PDF');
   if (error) throw new Error(`adjuntarPdfAFactura: ${error.message}`);
   return (data ?? []).length > 0;
@@ -236,7 +271,7 @@ export async function completarFacturaConXml(
   // que antes de este cambio — no se abre ninguna ventana de carrera nueva.
   const previa = await acotada(supabaseAdmin()
     .from('factura_proveedor')
-    .select('total, sub_total, iva, emisor_rfc, receptor_rfc')
+    .select('total, sub_total, iva, emisor_rfc, receptor_rfc, pdf_ruta')
     .eq('tenant_id', tenantId)
     .eq('cfdi_uuid', uuid.toLowerCase())
     .eq('estado', 'pendiente')
@@ -247,11 +282,12 @@ export async function completarFacturaConXml(
   if (previa.error) throw new Error(`completarFacturaConXml (previa): ${previa.error.message}`);
   const filaPrevia = ((previa.data ?? []) as unknown as Array<Record<string, unknown>>)[0] as {
     total: number | null; sub_total: number | null; iva: number | null;
-    emisor_rfc: string | null; receptor_rfc: string | null;
+    emisor_rfc: string | null; receptor_rfc: string | null; pdf_ruta?: string | null;
   } | undefined;
 
-  const nuevoSubTotal = typeof xml.subTotal === 'number' ? xml.subTotal : null;
-  const nuevoIva = xml.ivaTraslado || null;
+  const campos = camposDeXml(xml, xmlCrudo, rfcFlota);
+  const nuevoSubTotal = campos.sub_total;
+  const nuevoIva = campos.iva;
   const discrepancias: string[] = [];
   if (filaPrevia) {
     if (difiereMonto(filaPrevia.total, xml.total)) discrepancias.push(`total leído del PDF ${filaPrevia.total} vs XML ${xml.total}`);
@@ -260,26 +296,23 @@ export async function completarFacturaConXml(
     if (difiereRfc(filaPrevia.emisor_rfc, xml.rfcEmisor ?? null)) discrepancias.push(`RFC emisor leído del PDF ${filaPrevia.emisor_rfc} vs XML ${xml.rfcEmisor}`);
     if (difiereRfc(filaPrevia.receptor_rfc, xml.rfcReceptor ?? null)) discrepancias.push(`RFC receptor leído del PDF ${filaPrevia.receptor_rfc} vs XML ${xml.rfcReceptor}`);
   }
-  const hayDiscrepancia = discrepancias.length > 0;
+  const descuadre = descuadreDeCfdi(xml, xmlCrudo);
+  const motivoRevision = [
+    ...(discrepancias.length > 0 ? [`el XML no coincide con lo leído del PDF: ${discrepancias.join('; ')}`] : []),
+    ...(descuadre ? [descuadre] : []),
+  ].join('. ').slice(0, 300);
 
   const { data, error } = await acotada(supabaseAdmin()
     .from('factura_proveedor')
     .update({
-      xml_crudo: xmlCrudo, fuente_datos: 'xml',
+      ...campos, fuente_datos: 'xml',
       // Si el PDF y el XML no cuadran, la revisión NO se apaga — se FUERZA, con el motivo exacto, para que un
       // humano compare ambas lecturas antes de tratar esta fila como una factura normal.
-      requiere_revision: hayDiscrepancia,
-      revision_motivo: hayDiscrepancia
-        ? `el XML no coincide con lo leído del PDF: ${discrepancias.join('; ')}`.slice(0, 300)
-        : null,
-      emisor_rfc: xml.rfcEmisor ?? null, receptor_rfc: xml.rfcReceptor ?? null,
-      receptor_es_flota: compararReceptor(xml.rfcReceptor, rfcFlota),
-      fecha: xml.fecha ? xml.fecha.slice(0, 10) : null,
-      sub_total: nuevoSubTotal,
-      iva: nuevoIva, total: xml.total,
-      descripcion: leerDescripcionPrimerConcepto(xmlCrudo),
-      conceptos: Math.max(1, xml.conceptos.length),
+      requiere_revision: motivoRevision !== '',
+      revision_motivo: motivoRevision || null,
       estado_sat: estadoSat,
+      // El PDF llegó antes y por su cuenta: que el XML diga lo mismo no prueba que ese PDF sea el suyo.
+      ...(filaPrevia?.pdf_ruta ? { pdf_sin_comprobar: true } : {}),
     })
     .eq('tenant_id', tenantId)
     .eq('cfdi_uuid', uuid.toLowerCase())
@@ -290,6 +323,9 @@ export async function completarFacturaConXml(
   if (faltaMigracion(error)) return 'sin_cambio';
   if (error) throw new Error(`completarFacturaConXml: ${error.message}`);
   if ((data ?? []).length > 0) return 'completada';
+
+  const yaEstaba = await cotejarXmlRepetido(tenantId, uuid, xml, xmlCrudo, campos, estadoSat);
+  if (yaEstaba) return 'sin_cambio';
 
   // La fila no era PENDIENTE-sin-XML (ya decidida, o ya tenía XML de otra vía): el CFDI real no se descarta.
   // `.is('xml_crudo_tardio', null)`: solo la PRIMERA llegada tardía se queda con la fecha — un reintento del
@@ -307,6 +343,123 @@ export async function completarFacturaConXml(
   return (tardio.data ?? []).length > 0 ? 'guardado_tardio' : 'sin_cambio';
 }
 
+type CamposXml = ReturnType<typeof camposDeXml>;
+
+/**
+ * Otro XML llegó con el folio de una factura que ya tenía datos. El primero en llegar no es por eso el bueno: se comparan, y si no dicen lo
+ * mismo la factura queda marcada (`xml_conflicto`, 1059) y no se aprueba ni sale al ERP hasta que una persona elija. No se marca cuando el
+ * SAT ya desmintió al que llega (no encuentra esa combinación de RFC, total y folio) y reconoce al guardado: si no, cualquiera que conozca
+ * un folio podría detener una factura buena. Devuelve `true` si es exactamente un XML ya guardado: no hay nada que hacer.
+ */
+async function cotejarXmlRepetido(
+  tenantId: string, uuid: string, xml: CfdiXmlData, xmlCrudo: string, nuevos: CamposXml, estadoSat: EstadoSat | null,
+): Promise<boolean> {
+  const { data, error } = await acotada(supabaseAdmin()
+    .from('factura_proveedor')
+    .select('id, total, sub_total, iva, emisor_rfc, receptor_rfc, fecha, estado_sat, xml_crudo, xml_crudo_tardio, xml_conflicto')
+    .eq('tenant_id', tenantId)
+    .eq('cfdi_uuid', uuid.toLowerCase())
+    // orden-no-importa: tenant_id+cfdi_uuid es único: a lo más una fila
+    .limit(1), 'buzon.xml_repetido');
+  if (faltaMigracion(error)) return false;
+  if (error) throw new Error(`cotejarXmlRepetido: ${error.message}`);
+  const f = ((data ?? []) as unknown as Array<Record<string, unknown>>)[0];
+  if (!f) return false;
+  if (f.xml_crudo === xmlCrudo || f.xml_crudo_tardio === xmlCrudo) return true;
+
+  const distinto: string[] = [];
+  // Entre dos XML, el dato que solo trae uno también es una diferencia (un IVA ausente vale 0). Lo leído de un PDF o una foto no trae todo.
+  const entreXml = typeof f.xml_crudo === 'string';
+  const rfcAusente = (viejo: unknown, nuevo: string | null) => entreXml && Boolean(viejo) !== Boolean(nuevo);
+  const monto = (rotulo: string, viejoCrudo: unknown, nuevoCrudo: number | null | undefined) => {
+    const viejo = entreXml ? viejoCrudo ?? 0 : viejoCrudo;
+    const nuevo = entreXml ? nuevoCrudo ?? 0 : nuevoCrudo;
+    if (viejo === null || viejo === undefined || nuevo === null || nuevo === undefined) return;
+    if (Math.abs(Number(viejo) - nuevo) > 0.01) distinto.push(`${rotulo} ${Number(viejo).toFixed(2)} y ${nuevo.toFixed(2)}`);
+  };
+  monto('total', f.total, xml.total);
+  monto('subtotal', f.sub_total, nuevos.sub_total);
+  monto('IVA', f.iva, nuevos.iva);
+  if (difiereRfc(f.emisor_rfc as string | null, nuevos.emisor_rfc) || rfcAusente(f.emisor_rfc, nuevos.emisor_rfc)) distinto.push(`RFC emisor ${f.emisor_rfc ?? 'ausente'} y ${nuevos.emisor_rfc ?? 'ausente'}`);
+  if (difiereRfc(f.receptor_rfc as string | null, nuevos.receptor_rfc) || rfcAusente(f.receptor_rfc, nuevos.receptor_rfc)) distinto.push(`RFC receptor ${f.receptor_rfc ?? 'ausente'} y ${nuevos.receptor_rfc ?? 'ausente'}`);
+  if (f.fecha && nuevos.fecha && String(f.fecha).slice(0, 10) !== nuevos.fecha) distinto.push(`fecha ${String(f.fecha).slice(0, 10)} y ${nuevos.fecha}`);
+  if (distinto.length === 0) return false;
+  if (estadoSat === 'no_encontrado' && f.estado_sat === 'vigente') return false;
+
+  const sat = estadoSat === 'vigente' ? ' El SAT reconoce el que llegó después.' : '';
+  // El hueco del segundo XML puede tenerlo uno que el SAT desmiente: dos con el mismo folio y distinto total o emisor no pueden ser válidos
+  // a la vez, así que el que el SAT reconoce ocupa su lugar. Es el que la persona podrá elegir.
+  let guardar: Record<string, unknown> = {};
+  if (estadoSat === 'vigente' && typeof f.xml_crudo_tardio === 'string') {
+    const otro = leerCfdiSeguro(aBuffer(new TextEncoder().encode(f.xml_crudo_tardio)));
+    if (otro.ok && (otro.cfdi.total !== xml.total || difiereRfc(otro.cfdi.rfcEmisor, xml.rfcEmisor) || difiereRfc(otro.cfdi.rfcReceptor, xml.rfcReceptor))) {
+      guardar = { xml_crudo_tardio: xmlCrudo, recibido_tardio_en: new Date().toISOString() };
+    }
+  }
+  const marca = await acotada(supabaseAdmin()
+    .from('factura_proveedor')
+    .update({ xml_conflicto: `Dos XML con el mismo folio fiscal: ${distinto.join('; ')}.${sat}`.slice(0, 300), ...guardar })
+    .eq('tenant_id', tenantId)
+    .eq('id', f.id as string)
+    .select('id'), 'buzon.marcar_conflicto_xml');
+  if (marca.error) throw new Error(`cotejarXmlRepetido (marcar): ${marca.error.message}`);
+  logger.warn('buzon.xml_en_conflicto', { tenantId, facturaId: f.id as string, estadoSat });
+  return false;
+}
+
+/**
+ * Una persona decide entre los dos XML. `conservar`: la factura se queda como está. `usar_nuevo`: el XML que llegó después sustituye los datos
+ * y la factura vuelve a pendiente para aprobarse con las cifras buenas; el anterior queda guardado como el segundo (evidencia, CFF 30).
+ * Una factura que ya está en un lote para el contador no cambia de cifras: primero se cancela el lote.
+ */
+export async function resolverConflictoXml(
+  tenantId: string, facturaId: string, eleccion: 'conservar' | 'usar_nuevo', rfcFlota: string | null, actorId: string,
+): Promise<{ error?: string }> {
+  const { data, error } = await acotada(supabaseAdmin()
+    .from('factura_proveedor')
+    .select('id, cfdi_uuid, xml_crudo, xml_crudo_tardio, xml_conflicto, entrega_id, pdf_ruta')
+    .eq('tenant_id', tenantId)
+    .eq('id', facturaId)
+    .maybeSingle(), 'buzon.conflicto_leer');
+  if (error) {
+    logger.error('buzon.conflicto_leer_fallo', { tenantId, facturaId, err: error.message });
+    return { error: 'No se pudo leer la factura. Inténtalo de nuevo.' };
+  }
+  const f = data as { cfdi_uuid: string; xml_crudo: string | null; xml_crudo_tardio: string | null; xml_conflicto: string | null; entrega_id: string | null; pdf_ruta?: string | null } | null;
+  if (!f?.xml_conflicto) return { error: 'Esa factura ya no tiene XML por decidir. Recarga la página.' };
+
+  let cambio: Record<string, unknown> = { xml_conflicto: null };
+  if (eleccion === 'usar_nuevo') {
+    if (f.entrega_id) return { error: 'La factura ya está en un envío al contador. Cancela ese envío o corrígela directamente con él.' };
+    const leido = f.xml_crudo_tardio ? leerCfdiSeguro(aBuffer(new TextEncoder().encode(f.xml_crudo_tardio))) : null;
+    if (!leido?.ok || leido.cfdi.uuid?.toLowerCase() !== f.cfdi_uuid || !importeGuardable(leido.cfdi.total)) {
+      return { error: 'No se guardó un segundo XML que se pueda usar. Pide el XML al proveedor y rechaza esta factura si no es la buena.' };
+    }
+    const descuadre = descuadreDeCfdi(leido.cfdi, leido.texto);
+    cambio = {
+      ...camposDeXml(leido.cfdi, leido.texto, rfcFlota), fuente_datos: 'xml', ocr_confianza: null, estado_sat: null,
+      estado: 'pendiente', decidido_por: null, decidido_en: null, exportada_en: null,
+      requiere_revision: descuadre !== null, revision_motivo: descuadre ? descuadre.slice(0, 300) : null, xml_conflicto: null,
+      xml_crudo_tardio: f.xml_crudo, recibido_tardio_en: f.xml_crudo ? new Date().toISOString() : null,
+      // El PDF que tenía se cotejó contra el XML que se deja.
+      ...(f.pdf_ruta ? { pdf_sin_comprobar: true } : {}),
+    };
+  }
+  let q = supabaseAdmin().from('factura_proveedor').update(cambio)
+    .eq('tenant_id', tenantId).eq('id', facturaId).eq('xml_conflicto', f.xml_conflicto);
+  if (eleccion === 'usar_nuevo') q = q.is('entrega_id', null);
+  const r = await acotada(q.select('id'), 'buzon.conflicto_resolver');
+  if (r.error) {
+    logger.error('buzon.conflicto_resolver_fallo', { tenantId, facturaId, err: r.error.message });
+    return { error: 'No se pudo guardar la decisión. Inténtalo de nuevo.' };
+  }
+  if ((r.data ?? []).length === 0) return { error: 'La factura cambió mientras decidías. Recarga la página.' };
+  await anotarBitacora({
+    tenantId, actor: { id: actorId }, accion: eleccion === 'conservar' ? 'xml_conservado' : 'xml_reemplazado', entidad: 'factura_proveedor', entidadId: facturaId,
+  }, { evento: 'buzon.bitacora_fallo' });
+  return {};
+}
+
 export type ResultadoFacturaPdf = { ok: true; facturaId: string; receptorEsFlota: boolean | null } | { ok: false; motivo: 'duplicada' | 'error' };
 
 /** Guarda la factura leída de un PDF: la cifra es LECTURA (ocr_confianza), nunca dato duro, y el IVA no se
@@ -322,7 +475,7 @@ export async function guardarFacturaDePdf(
     .insert({
       tenant_id: tenantId, cfdi_uuid: d.uuid.toLowerCase(), emisor_rfc: d.rfcEmisor, emisor_nombre: null,
       receptor_rfc: d.rfcReceptor, receptor_es_flota: receptorEsFlota,
-      fecha: d.fecha ? d.fecha.slice(0, 10) : null, sub_total: d.subTotal, iva: null, total: d.total,
+      fecha: fechaDeCfdi(d.fecha), sub_total: importeGuardable(d.subTotal) ? d.subTotal : null, iva: null, total: d.total,
       descripcion: null, conceptos: 1, xml_crudo: null, origen: 'correo',
       ocr_confianza: Math.round(d.confianza * 100) / 100,
       fuente_datos: d.fuente,
@@ -466,6 +619,60 @@ export async function descartarRecepcion(tenantId: string, id: string, por: stri
       if (errRuta) logger.warn('buzon.descartar_ruta_fallo', { tenantId, id, err: errRuta.message });
     }
   }
+  return {};
+}
+
+/**
+ * Una persona, con el PDF a la vista, lo cuelga de la factura cuyo folio cita. Es la salida de lo que la ingesta no quiso adjuntar sola.
+ * Si la factura ya tenía otro PDF, pide confirmación antes de sustituirlo (el anterior sigue en su recepción).
+ */
+export async function adjuntarRecepcionAFactura(
+  tenantId: string, id: string, por: string, actorId: string, reemplazar: boolean,
+): Promise<{ error?: string; requiereConfirmacion?: boolean }> {
+  const leida = await acotada(supabaseAdmin().from('buzon_recepcion')
+    .select('id, nombre, sha256, storage_ruta, cfdi_uuid')
+    .eq('tenant_id', tenantId).eq('id', id).eq('estado', 'revision').is('factura_id', null).maybeSingle(), 'buzon.adjuntar_leer');
+  if (leida.error) {
+    logger.error('buzon.adjuntar_leer_fallo', { tenantId, id, err: leida.error.message });
+    return { error: 'No se pudo leer el archivo. Inténtalo de nuevo.' };
+  }
+  const r = leida.data as { nombre: string; sha256: string; storage_ruta: string | null; cfdi_uuid: string | null } | null;
+  if (!r?.storage_ruta || !r.cfdi_uuid) return { error: 'Ese archivo ya no está esperando revisión o no cita una factura.' };
+  const f = await facturaPorUuid(tenantId, r.cfdi_uuid).catch(() => undefined);
+  if (f === undefined) return { error: 'No se pudo leer la factura. Inténtalo de nuevo.' };
+  if (f === null) return { error: 'No hay una factura con ese folio fiscal en la bandeja.' };
+  if (f.enEntrega) return { error: 'La factura ya está en un envío al contador: su PDF no se puede cambiar.' };
+  if (f.tienePdf && !reemplazar) return { error: 'La factura ya tiene otro PDF. Confirma si quieres sustituirlo por este.', requiereConfirmacion: true };
+  let q = supabaseAdmin().from('factura_proveedor')
+    .update({ pdf_ruta: r.storage_ruta, pdf_sha256: r.sha256, pdf_nombre: nombreVisible(r.nombre), pdf_sin_comprobar: false })
+    .eq('tenant_id', tenantId).eq('id', f.id).is('entrega_id', null);
+  if (!reemplazar) q = q.is('pdf_ruta', null);
+  const u = await acotada(q.select('id'), 'buzon.adjuntar_a_mano');
+  if (u.error || (u.data ?? []).length === 0) {
+    if (u.error) logger.error('buzon.adjuntar_a_mano_fallo', { tenantId, id, err: u.error.message });
+    return { error: 'No se pudo adjuntar el PDF. Recarga la página e inténtalo de nuevo.' };
+  }
+  const c = await acotada(supabaseAdmin().from('buzon_recepcion')
+    .update({ estado: 'procesada', factura_id: f.id, decidido_por: por, decidido_en: new Date().toISOString() })
+    .eq('tenant_id', tenantId).eq('id', id), 'buzon.adjuntar_cerrar');
+  if (c.error) logger.warn('buzon.adjuntar_cerrar_fallo', { tenantId, id, err: c.error.message });
+  await anotarBitacora({
+    tenantId, actor: { id: actorId }, accion: f.tienePdf ? 'pdf_sustituido' : 'pdf_adjuntado', entidad: 'factura_proveedor', entidadId: f.id,
+  }, { evento: 'buzon.bitacora_fallo' });
+  return {};
+}
+
+/** Una persona abrió el PDF y dice que es el de esa factura: deja de salir como «sin comprobar». */
+export async function comprobarPdfDeFactura(tenantId: string, facturaId: string, actorId: string): Promise<{ error?: string }> {
+  const { data, error } = await acotada(supabaseAdmin().from('factura_proveedor')
+    .update({ pdf_sin_comprobar: false })
+    .eq('tenant_id', tenantId).eq('id', facturaId).eq('pdf_sin_comprobar', true).is('entrega_id', null).select('id'), 'buzon.comprobar_pdf');
+  if (error) {
+    logger.error('buzon.comprobar_pdf_fallo', { tenantId, facturaId, err: error.message });
+    return { error: 'No se pudo guardar. Inténtalo de nuevo.' };
+  }
+  if ((data ?? []).length === 0) return { error: 'Ese PDF ya no espera revisión. Recarga la página.' };
+  await anotarBitacora({ tenantId, actor: { id: actorId }, accion: 'pdf_comprobado', entidad: 'factura_proveedor', entidadId: facturaId }, { evento: 'buzon.bitacora_fallo' });
   return {};
 }
 

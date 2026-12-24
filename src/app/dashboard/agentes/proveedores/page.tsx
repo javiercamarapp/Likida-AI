@@ -26,7 +26,7 @@ import {
 import { armarLote, enviarLote } from '@/lib/likida/buzon/entrega';
 import { depsEntregaReales } from '@/lib/likida/buzon/servicio';
 import { parsearDestinatarios, validarConfigEntrega, type ConfigEntrega } from '@/lib/likida/buzon/entrega_pura';
-import { listarRecepciones, conteoBuzon, descartarRecepcion, urlPdfDeRecepcion, urlPdfDeFactura } from '@/lib/likida/buzon/repo';
+import { listarRecepciones, conteoBuzon, descartarRecepcion, urlPdfDeRecepcion, urlPdfDeFactura, resolverConflictoXml, adjuntarRecepcionAFactura, comprobarPdfDeFactura } from '@/lib/likida/buzon/repo';
 import { SeccionEntrega, SeccionRecepcion } from './seccion_buzon';
 import { VistaAgenteProveedores } from './vista';
 import { SeccionNotificaciones } from '../seccion-notificaciones';
@@ -51,13 +51,13 @@ const idDelForm = (fd: FormData, campo: string) => (typeof fd.get(campo) === 'st
 
 /** El gateo de las actions — helper de módulo (una action solo captura
  *  valores serializables). */
-async function exigirPermiso(sp: SpFlota, tenantId: string): Promise<{ error: string } | { quien: string }> {
+async function exigirPermiso(sp: SpFlota, tenantId: string): Promise<{ error: string } | { quien: string; userId: string }> {
   const { t: tx } = await getT('agentes');
   // MX-002: la flota que se pintó es la que escribe (el superadmin ya no se salta el cruce).
   const sesion = await resolverTenantAtadoAccion('/dashboard/agentes/proveedores', sp, tenantId);
   if (!sesion) return { error: MENSAJE_FLOTA_CAMBIO };
   if (!puedeOperarAgente(sesion.rol, 'comprobantes')) return { error: tx('rest.tu_rol_no_puede_operar_facturas') };
-  return { quien: sesion.nombre ?? sesion.userId };
+  return { quien: sesion.nombre ?? sesion.userId, userId: sesion.userId };
 }
 
 /**
@@ -223,9 +223,24 @@ export default async function PaginaAgenteProveedores({
     const decision = fd.get('decision');
     if (!facturaId || (decision !== 'aprobada' && decision !== 'rechazada')) return { error: tx('rest.decision_incompleta') };
 
-    const r = await decidirFacturaProveedor(tenantId, facturaId, decision, permiso.quien, { confirmarAdvertencias: fd.get('confirmar') === '1' });
+    const r = await decidirFacturaProveedor(tenantId, facturaId, decision, permiso.quien, { confirmarAdvertencias: fd.get('confirmar') === '1', actorId: permiso.userId });
     if (r.error) return { error: r.error, ...(r.requiereConfirmacion ? { confirmar: true } : {}) };
     logger.info('proveedores.decidida', { tenantId, facturaId, decision });
+    redirect(`/dashboard/agentes/proveedores${sufijo}`);
+  }
+
+  /** Dos XML con el mismo folio fiscal: la persona dice cuál es el bueno. */
+  async function resolverXml(_prev: { error?: string } | null, fd: FormData): Promise<{ error?: string } | null> {
+    'use server';
+    const { t: tx } = await getT('agentes');
+    const permiso = await exigirPermiso(sp, tenantId);
+    if ('error' in permiso) return { error: permiso.error };
+    const facturaId = idDelForm(fd, 'facturaId');
+    const eleccion = fd.get('eleccion');
+    if (!facturaId || (eleccion !== 'conservar' && eleccion !== 'usar_nuevo')) return { error: tx('rest.decision_incompleta') };
+    const rfc = (await leerONull('dashboard.proveedores.sin_fiscal', getFiscalDeFlota(tenantId)))?.flota?.rfc || null;
+    const r = await resolverConflictoXml(tenantId, facturaId, eleccion, rfc, permiso.userId);
+    if (r.error) return { error: r.error };
     redirect(`/dashboard/agentes/proveedores${sufijo}`);
   }
 
@@ -354,6 +369,30 @@ export default async function PaginaAgenteProveedores({
     return r.error ? { error: r.error } : { aviso: tx('rest.archivo_descartado') };
   }
 
+  /** El PDF que la ingesta no quiso colgar sola: lo adjunta quien ya lo vio. */
+  async function adjuntarArchivo(_prev: Estado, fd: FormData): Promise<{ error?: string; aviso?: string; confirmar?: boolean } | null> {
+    'use server';
+    const { t: tx } = await getT('agentes');
+    const permiso = await exigirPermiso(sp, tenantId);
+    if ('error' in permiso) return { error: permiso.error };
+    const id = idDelForm(fd, 'id');
+    if (!id) return { error: tx('rest.falta_el_archivo') };
+    const r = await adjuntarRecepcionAFactura(tenantId, id, permiso.quien, permiso.userId, fd.get('confirmar') === '1');
+    if (r.error) return { error: r.error, ...(r.requiereConfirmacion ? { confirmar: true } : {}) };
+    return { aviso: tx('rest.pdf_adjuntado') };
+  }
+
+  async function comprobarPdf(_prev: Estado, fd: FormData): Promise<Estado> {
+    'use server';
+    const { t: tx } = await getT('agentes');
+    const permiso = await exigirPermiso(sp, tenantId);
+    if ('error' in permiso) return { error: permiso.error };
+    const facturaId = idDelForm(fd, 'facturaId');
+    if (!facturaId) return { error: tx('rest.falta_el_archivo') };
+    const r = await comprobarPdfDeFactura(tenantId, facturaId, permiso.userId);
+    return r.error ? { error: r.error } : { aviso: tx('rest.pdf_comprobado') };
+  }
+
   /** «Ver PDF» de una factura o de una recepción: URL firmada de 5 min del bucket privado, siempre por tenant. */
   async function verPdf(_prev: Estado, fd: FormData): Promise<Estado> {
     'use server';
@@ -384,8 +423,8 @@ export default async function PaginaAgenteProveedores({
       buzon={buzon}
       dominioConfigurado={dominioConfigurado}
       puedeAdministrarBuzon={puedeAdministrarBuzon}
-      acciones={{ subirFactura, subirFoto, decidir, generarBuzon: generarBuzonAccion, rotarBuzon: rotarBuzonAccion, verPdf }}
-      recepcion={<SeccionRecepcion tr={tr} recepciones={recepciones} conteo={conteo} acciones={{ descartar: descartarArchivo, verPdf }} />}
+      acciones={{ subirFactura, subirFoto, decidir, resolverXml, generarBuzon: generarBuzonAccion, rotarBuzon: rotarBuzonAccion, verPdf, comprobarPdf }}
+      recepcion={<SeccionRecepcion tr={tr} recepciones={recepciones} conteo={conteo} acciones={{ descartar: descartarArchivo, adjuntar: adjuntarArchivo, verPdf }} />}
       entrega={
         <SeccionEntrega tr={tr}
           config={entregaCfg?.config ?? null} disponible={entregaCfg?.disponible ?? true}

@@ -126,6 +126,26 @@ export function BotonesDecision({ facturaId, decidir }: { facturaId: string; dec
   );
 }
 
+/** Dos XML con el mismo folio fiscal: conservar el guardado o usar el que llegó después (la factura vuelve a pendiente). */
+export function BotonesXmlConflicto({ facturaId, resolver }: { facturaId: string; resolver: AccionProveedores }) {
+  const { t: tx } = useT('agentes', agentesEs);
+  const [estado, accion] = useActionState(resolver, null);
+  return (
+    <div className="ag-decision">
+      <div className="row">
+        {(['conservar', 'usar_nuevo'] as const).map((eleccion) => (
+          <form key={eleccion} action={accion}>
+            <input type="hidden" name="facturaId" value={facturaId} />
+            <input type="hidden" name="eleccion" value={eleccion} />
+            <BotonMini texto={tx(eleccion === 'conservar' ? 'rest.xml_conservar' : 'rest.xml_usar_nuevo')} pendienteTexto="…" />
+          </form>
+        ))}
+      </div>
+      {estado?.error && <p role="alert" className="ag-nota" data-tono="bad">{estado.error}</p>}
+    </div>
+  );
+}
+
 /** La dirección del buzón en mono con su botón de copiar — el mismo patrón
  *  `copiar()` de la cola del jefe: confirmación de 1.5 s, sin alertas. */
 export function DireccionBuzon({ direccion }: { direccion: string }) {

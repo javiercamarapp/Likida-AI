@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { createLlmBudget } from '@/lib/llm/budget';
-import { aBuffer } from './bytes';
 import type { PuertosPdf, LecturaVision } from './pdf_factura';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// LOS PUERTOS REALES DEL PDF: `pdf-parse` (texto y rendido a imagen) y el lector de
+// LOS PUERTOS REALES DEL PDF: el lector seguro (`lib/archivos/pdf_seguro.ts`: texto e imagen, medido antes de abrir) y el lector de
 // visión del producto (`extraerComprobante`, con su presupuesto de IA cobrado a la
 // flota). Todo con import dinámico: ni el texto ni el rendido ni la visión se cargan
 // hasta que un PDF llega al buzón. Las pruebas de la orquestación usan dobles; la
@@ -17,29 +16,33 @@ const MAX_PAGINAS_IMAGEN = 2;
 export function crearPuertosPdf(tenantId: string): PuertosPdf {
   return {
     async leerTexto(bytes) {
-      const { PDFParse } = await import('pdf-parse');
-      const parser = new PDFParse({ data: aBuffer(bytes) });
+      const { abrirPdfSeguro, PdfRechazado } = await import('@/lib/archivos/pdf_seguro');
+      let pdf: Awaited<ReturnType<typeof abrirPdfSeguro>> | null = null;
       try {
-        const r = await parser.getText({ first: MAX_PAGINAS_TEXTO });
-        return { ok: true, texto: r.text ?? '' };
+        pdf = await abrirPdfSeguro(bytes);
+        return { ok: true, texto: (await pdf.texto({ first: MAX_PAGINAS_TEXTO })).texto };
       } catch (e) {
+        // Lo que no se pudo medir o es demasiado grande no es un ataque probado: lo mira una persona. Lo que se infla de más, sí se rechaza.
+        if (e instanceof PdfRechazado) {
+          return { ok: false, motivo: e.motivo === 'inflado' || e.motivo === 'lienzo' ? 'inseguro' : e.motivo === 'sin_medir' ? 'sin_medir' : 'pesado' };
+        }
         const nombre = e instanceof Error ? `${e.name} ${e.message}` : '';
         return { ok: false, motivo: /password/i.test(nombre) ? 'protegido' : 'corrupto' };
       } finally {
-        await parser.destroy().catch(() => {});
+        await pdf?.cerrar().catch(() => {});
       }
     },
 
     async imagenes(bytes) {
-      const { PDFParse } = await import('pdf-parse');
-      const parser = new PDFParse({ data: aBuffer(bytes) });
+      const { abrirPdfSeguro } = await import('@/lib/archivos/pdf_seguro');
+      let pdf: Awaited<ReturnType<typeof abrirPdfSeguro>> | null = null;
       try {
-        const s = await parser.getScreenshot({ first: MAX_PAGINAS_IMAGEN, desiredWidth: 1400, imageDataUrl: true, imageBuffer: false });
-        return (s.pages ?? []).map((p: { dataUrl?: string }) => p.dataUrl).filter((u: string | undefined): u is string => !!u);
+        pdf = await abrirPdfSeguro(bytes);
+        return await pdf.imagenes({ paginas: MAX_PAGINAS_IMAGEN, ancho: 1400 });
       } catch {
         return [];
       } finally {
-        await parser.destroy().catch(() => {});
+        await pdf?.cerrar().catch(() => {});
       }
     },
 

@@ -13,9 +13,9 @@ import {
 const TOPE_FACTURAS = 100;
 /** Tope de pendientes que la página lee APARTE de las recientes (A37-S15-02). */
 const TOPE_PENDIENTES = 500;
-import { BotonVerPdf } from './controles_buzon';
+import { BotonPdfRevisado, BotonVerPdf } from './controles_buzon';
 import {
-  SubirFactura, SubirFotoFactura, BotonesDecision, DireccionBuzon, GenerarBuzon, RotarBuzon,
+  SubirFactura, SubirFotoFactura, BotonesDecision, BotonesXmlConflicto, DireccionBuzon, GenerarBuzon, RotarBuzon,
   type AccionProveedores,
 } from './controles';
 import { TR_ES, type TrAgentes, rico } from '../i18n-agentes';
@@ -40,8 +40,12 @@ export function VistaAgenteProveedores({ pestanas,
   acciones: {
     subirFactura: AccionProveedores; subirFoto: AccionProveedores; decidir: AccionProveedores;
     generarBuzon: AccionProveedores; rotarBuzon: AccionProveedores;
+    /** Decidir entre dos XML con el mismo folio fiscal. */
+    resolverXml?: AccionProveedores;
     /** «Ver PDF» de una factura del buzón (URL firmada). Sin ella no se pinta el botón. */
     verPdf?: AccionProveedores;
+    /** Confirmar que un PDF «sin comprobar» sí es el de la factura. */
+    comprobarPdf?: AccionProveedores;
   };
   /** La entrega al contador y lo recibido por correo (Agente 9), ya renderizadas por la página: ReactNode y no
    *  datos, porque esas secciones traen el repositorio del buzón (`supabaseAdmin`). */
@@ -229,7 +233,7 @@ const ORDEN_ESTADO = { pendiente: 0, aprobada: 1, rechazada: 2 } as const;
 
 /** Las columnas de la bandeja. Por omisión el orden es el de siempre (pendientes arriba, luego aprobadas y rechazadas); cada cabecera
  *  con dato se puede ordenar (`?orden=total&dir=desc`), y la página (`?pag=2`) vive en la URL junto con tenant/vista/rol. */
-function columnasBandeja(acciones: { decidir: AccionProveedores; verPdf?: AccionProveedores }, tr: TrAgentes): ColumnaTabla<FacturaProveedor>[] {
+function columnasBandeja(acciones: { decidir: AccionProveedores; resolverXml?: AccionProveedores; verPdf?: AccionProveedores; comprobarPdf?: AccionProveedores }, tr: TrAgentes): ColumnaTabla<FacturaProveedor>[] {
   const { t: tx } = tr;
   const idioma = tr.idioma;
   return [
@@ -251,6 +255,8 @@ function columnasBandeja(acciones: { decidir: AccionProveedores; verPdf?: Accion
           {f.receptorEsFlota === false && (
             <StatusChip tono="bad">{tx('proveedores.vista.receptor_ajeno')}</StatusChip>
           )}
+          {/* El folio fiscal: dos renglones con el mismo proveedor y total solo se distinguen por él. */}
+          <span className="ag-sub ag-mono-corto" title={f.cfdiUuid}>{f.cfdiUuid}</span>
           {f.receptorEsFlota === null && <span className="ag-sub">{tx('proveedores.vista.receptor_sin_validar')}</span>}
         </>
       ),
@@ -267,11 +273,16 @@ function columnasBandeja(acciones: { decidir: AccionProveedores; verPdf?: Accion
           )}
           {/* Cifra leída por VISIÓN, no del XML: se dice siempre, con su
               confianza, para que nadie apruebe un OCR como dato duro. */}
+          {f.xmlConflicto && <StatusChip tono="bad">{f.xmlConflicto}</StatusChip>}
           {f.requiereRevision && (
             <StatusChip tono="warn">{f.revisionMotivo ?? tx('proveedores.vista.lectura_de_pdf_cotejala_antes')}</StatusChip>
           )}
+          {f.tienePdf && f.pdfSinComprobar && <StatusChip tono="warn">{tx('proveedores.vista.pdf_sin_comprobar')}</StatusChip>}
           {f.tienePdf && acciones.verPdf && (
             <span className="ag-linea-b"><BotonVerPdf campo="facturaId" id={f.id} ver={acciones.verPdf} /></span>
+          )}
+          {f.tienePdf && f.pdfSinComprobar && !f.entregaId && acciones.comprobarPdf && (
+            <span className="ag-linea-b"><BotonPdfRevisado id={f.id} comprobar={acciones.comprobarPdf} /></span>
           )}
           {f.ocrConfianza !== null && (
             <StatusChip tono="warn">{tx('proveedores.vista.leida_de_ocr_revisa_contra', { fuente: f.fuenteDatos === 'pdf_texto' || f.fuenteDatos === 'pdf_vision' ? tx('proveedores.vista.fuente_pdf') : tx('proveedores.vista.fuente_foto'), ocrConfianza: numero(f.ocrConfianza) })}</StatusChip>
@@ -279,14 +290,25 @@ function columnasBandeja(acciones: { decidir: AccionProveedores; verPdf?: Accion
         </>
       ),
     },
-    { id: 'total', titulo: tx('proveedores.vista.total'), alinear: 'der', valor: (f) => f.total, celda: (f) => <span className="ag-num">{mxn(f.total, idioma)}</span> },
+    {
+      id: 'total', titulo: tx('proveedores.vista.total'), alinear: 'der', valor: (f) => f.total,
+      celda: (f) => (
+        <>
+          <span className="ag-num">{mxn(f.total, idioma)}</span>
+          {/* El SAT solo confirma el total: subtotal e IVA van al ERP y quien aprueba los tiene que ver. */}
+          <span className="ag-sub">{tx('proveedores.vista.subtotal_iva', { subtotal: f.subTotal === null ? '—' : mxn(f.subTotal, idioma), iva: f.iva === null ? '—' : mxn(f.iva, idioma) })}</span>
+        </>
+      ),
+    },
     {
       id: 'estado', titulo: tx('proveedores.vista.estado'), corta: true, valor: (f) => ORDEN_ESTADO[f.estado],
       celda: (f) => (<><PillEstado f={f} tr={tr} /><NotaSat estadoSat={f.estadoSat} tr={tr} /></>),
     },
     {
       id: 'decidir', titulo: tx('proveedores.vista.decidir'), alinear: 'der',
-      celda: (f) => f.estado === 'pendiente'
+      celda: (f) => f.xmlConflicto && acciones.resolverXml
+        ? <BotonesXmlConflicto facturaId={f.id} resolver={acciones.resolverXml} />
+        : f.estado === 'pendiente'
         ? <BotonesDecision facturaId={f.id} decidir={acciones.decidir} />
         : <span className="ag-sub">{f.decididoPor ?? '—'}{f.decididoEn ? ` · ${fechaCorta(f.decididoEn, idioma)}` : ''}</span>,
     },

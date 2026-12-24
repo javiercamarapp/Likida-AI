@@ -126,6 +126,8 @@ export async function ultimoLoteAutomaticoEn(tenantId: string): Promise<string |
   return ((data ?? [])[0] as { creado_en: string } | undefined)?.creado_en ?? null;
 }
 
+const NO_CANCELADA = 'estado_sat.is.null,estado_sat.neq.cancelado';
+
 /** Las aprobadas que aún no viajan en ningún lote, las más viejas primero. */
 export async function facturasSinEntregar(tenantId: string, limite: number): Promise<FacturaProveedor[]> {
   const { data, error } = await acotada(supabaseAdmin()
@@ -134,6 +136,9 @@ export async function facturasSinEntregar(tenantId: string, limite: number): Pro
     .eq('tenant_id', tenantId)
     .eq('estado', 'aprobada')
     .is('entrega_id', null)
+    // Ni canceladas ante el SAT ni con dos XML sin decidir: el contador no recibe lo que el export tampoco saca.
+    .is('xml_conflicto', null)
+    .or(NO_CANCELADA)
     .order('created_at', { ascending: true })
     .order('id', { ascending: true })
     .limit(limite), 'buzon_entrega.sin_entregar');
@@ -145,7 +150,7 @@ export async function contarSinEntregar(tenantId: string): Promise<number> {
   const { count, error } = await acotada(supabaseAdmin()
     .from('factura_proveedor')
     .select('id', { count: 'exact', head: true })
-    .eq('tenant_id', tenantId).eq('estado', 'aprobada').is('entrega_id', null), 'buzon_entrega.contar_sin_entregar');
+    .eq('tenant_id', tenantId).eq('estado', 'aprobada').is('entrega_id', null).is('xml_conflicto', null).or(NO_CANCELADA), 'buzon_entrega.contar_sin_entregar');
   if (error || typeof count !== 'number') throw new Error(`contarSinEntregar: ${error?.message ?? 'sin conteo'}`);
   return count;
 }
@@ -170,7 +175,7 @@ export async function reservarFacturas(tenantId: string, entregaId: string, ids:
   const { data, error } = await acotada(supabaseAdmin()
     .from('factura_proveedor')
     .update({ entrega_id: entregaId })
-    .eq('tenant_id', tenantId).eq('estado', 'aprobada').is('entrega_id', null)
+    .eq('tenant_id', tenantId).eq('estado', 'aprobada').is('entrega_id', null).is('xml_conflicto', null).or(NO_CANCELADA)
     .in('id', ids)
     .select('id'), 'buzon_entrega.reservar');
   if (error) throw new Error(`reservarFacturas: ${error.message}`);

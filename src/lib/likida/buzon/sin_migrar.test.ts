@@ -31,14 +31,14 @@ beforeEach(() => {
 });
 
 describe('proveedores sin la 0530', () => {
-  const xml = { uuid: 'u-1', total: 1160, subTotal: 1000, ivaTraslado: 160, rfcEmisor: 'AAA010101AAA', rfcReceptor: 'BBB010101BBB', fecha: '2026-09-30T10:00:00', conceptos: [{}] } as never;
+  const xml = { uuid: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee09', total: 1160, subTotal: 1000, ivaTraslado: 160, rfcEmisor: 'AAA010101AAA', rfcReceptor: 'BBB010101BBB', fecha: '2026-09-30T10:00:00', conceptos: [{}] } as never;
 
   it('guardar un CFDI sin la columna fuente_datos reintenta SIN el rótulo y la factura entra (no se pierde el correo)', async () => {
     estado.db.fallarProxima('factura_proveedor', 'insert', NO_COLUMNA);
     const r = await guardarFacturaProveedor(T, xml, '<x/>', 'BBB010101BBB', 'correo', 'vigente');
     expect(r.ok).toBe(true);
     const fila = estado.db.tabla('factura_proveedor')[0];
-    expect(fila.cfdi_uuid).toBe('u-1');
+    expect(fila.cfdi_uuid).toBe('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee09');
     expect('fuente_datos' in fila).toBe(false);
   });
 

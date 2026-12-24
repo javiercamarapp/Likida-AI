@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { deflateSync } from 'node:zlib';
 import { crearPuertosPdf } from './pdf_adaptador';
 import { leerPdfFactura } from './pdf_factura';
 
@@ -39,4 +40,20 @@ describe('crearPuertosPdf — texto real', () => {
     const r = await leerPdfFactura(pdf.subarray(0, Math.floor(pdf.length / 2)), crearPuertosPdf('t-1'), { signal: AbortSignal.timeout(20_000) });
     expect(r.ok).toBe(false);
   }, 30_000);
+});
+
+describe('F58 — el PDF se mide antes de abrirse', () => {
+  const conFlujo = (datos: Buffer) => Buffer.concat([
+    Buffer.from(`%PDF-1.4\n1 0 obj\n<</Type/Catalog>>\nendobj\n2 0 obj\n<</Filter/FlateDecode/Length ${datos.length}>>\nstream\n`), datos, Buffer.from('\nendstream\nendobj\ntrailer\n<</Root 1 0 R>>\n%%EOF'),
+  ]);
+  it('uno chico que se infla sin medida se rechaza como inseguro, sin abrirlo', async () => {
+    const hostil = conFlujo(deflateSync(Buffer.alloc(300 * 1024 * 1024)));
+    expect(hostil.length).toBeLessThan(1024 * 1024);
+    expect(await crearPuertosPdf('t-1').leerTexto(hostil)).toEqual({ ok: false, motivo: 'inseguro' });
+    expect(await crearPuertosPdf('t-1').imagenes(hostil)).toEqual([]);
+  }, 30_000);
+  it('uno de más de 10 MB no se abre: queda para revisión', async () => {
+    const grande = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(10 * 1024 * 1024 + 1)]);
+    expect(await crearPuertosPdf('t-1').leerTexto(grande)).toEqual({ ok: false, motivo: 'pesado' });
+  });
 });

@@ -209,6 +209,6 @@ describe('N-1: lo que hace la ruta de la campaña con un encabezado hostil', () 
     let plan: ReturnType<typeof planDeRespuesta> | undefined;
     expect(ms(() => { plan = planDeRespuesta({ from, subject: 'BAJA', authentication: { dmarc: 'pass' } }); })).toBeLessThan(MAX_MS);
     expect(plan?.revisionManual).toBe(true);
-    expect(plan?.opciones).toEqual({ bajaSinVerificar: true });
+    expect(plan?.opciones).toEqual({ bajaSinVerificar: true, verificacion: 'rechazado' });
   });
 });

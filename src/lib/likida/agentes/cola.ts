@@ -16,6 +16,7 @@
 
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { anotarBitacora } from '@/lib/likida/bitacora_escritura';
+import { correosConBajaPendiente } from '@/lib/correo/respuesta_pendiente';
 import { acotada } from '../presupuesto';
 import { traerTodo, conteo } from '../pg';
 import { DatoInvalido, datoInvalido } from '../errores';
@@ -102,7 +103,9 @@ export async function filtrarSuprimidos(correos: string[]): Promise<string[]> {
     .in('correo', limpios), 'cola.suprimidos');
   if (error) throw new Error(`filtrarSuprimidos: ${error.message}`);
   const fuera = new Set(((data ?? []) as Array<{ correo: string }>).map((f) => f.correo));
-  return limpios.filter((c) => !fuera.has(c));
+  // 1060: una BAJA por confirmar también detiene el envío a esa dirección hasta que una persona decida.
+  const enPausa = await correosConBajaPendiente(limpios);
+  return limpios.filter((c) => !fuera.has(c) && !enPausa.has(c));
 }
 
 /**
@@ -563,7 +566,7 @@ export async function enviarPiezaPorCorreo(
     throw datoInvalido('cola.no_se_pudo_leer_la');
   }
   if (!vivos.includes(destinatario.trim().toLowerCase())) {
-    await revertir('El correo principal está en la lista de bajas.');
+    await revertir('El correo principal está en la lista de bajas o tiene una baja por confirmar.');
     throw datoInvalido('cola.el_correo_principal_de_este');
   }
 
