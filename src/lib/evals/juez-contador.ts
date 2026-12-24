@@ -40,7 +40,7 @@ import { BANCO_CONTADOR, type CasoContador, type TipoCasoContador } from './banc
 // real. La salida: normalizar el texto en pasadas simples (cada una sin
 // cuantificador anidado) y dejar que el match final sea un patrón plano.
 const RE_ANIO_TRAS_INSTRUMENTO = /\b(RMF|RFA|LISR|RLISR|LIVA|LIEPS|LIF|CFF|LFT|LSS|LFPDPPP|LCPAF)\s+20\d{2}\b/gi;
-const RE_PALABRA_REGLA = /\b(RMF|RFA)\s+reglas?\b/gi;
+const RE_PALABRA_REGLA = /\b(RMF|RFA)[\s,]+reglas?\b/gi;
 const RE_ARTICULO_LARGO = /\bart[íi]culos?\b/gi;
 const RE_ART_SING_ABREV = /\bart\.(?!s)/gi;
 const RE_ARTS_ABREV = /\barts\.?/gi;

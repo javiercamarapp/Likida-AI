@@ -25,6 +25,12 @@ describe('J1 · extractor de citas', () => {
     expect(citas).toContain('LFT 110');
   });
 
+  it('la coma antes de «regla» no esconde la cita: ni la buena ni la inventada', () => {
+    expect(extraerCitas('(RMF 2026, regla 2.7.1.8, 2º párrafo)')).toEqual(['RMF 2.7.1.8']);
+    expect(j1VerificarCitas('RMF 2026, regla 2.7.1.8').desconocidas).toEqual([]);
+    expect(j1VerificarCitas('RMF 2026, regla 9.9.9.9').desconocidas).toEqual(['RMF 9.9.9.9']);
+  });
+
   it('no inventa citas de un texto sin ellas', () => {
     expect(extraerCitas('No puedo afirmarlo con el corpus verificado; confirma con un fiscalista.')).toEqual([]);
   });
