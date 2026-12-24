@@ -88,6 +88,18 @@ jobs:
       - name: Sembrar identidades E2E y PDF de la liquidación
         run: node scripts/ci/e2e/sembrar-e2e.mjs
 
+      # Igual que en e2e-navegador.yml (C16): sin esta autorización el superadmin sintético no puede inscribir su segundo factor y
+      # `preparar` falla. Faltaba aquí y el nocturno quedó en rojo desde el 30-nov-2026 sin que el producto tuviera falla.
+      - name: Autorizar el primer factor del superadmin sintético (solo pila local)
+        run: |
+          id=$(PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -tA -v ON_ERROR_STOP=1 \
+            -c "select id from public.app_user where email = 'superadmin.e2e@likida.test' and rol = 'superadmin'")
+          if ! printf '%s' "$id" | grep -Eq '^[0-9a-f-]{36}$'; then
+            echo "::error::No se encontró el superadmin sintético sembrado para autorizar su primer factor."
+            exit 1
+          fi
+          echo "LIKIDA_SUPERADMIN_ALTA_FACTOR=$id" >> "$GITHUB_ENV"
+
       # Build PROPIO de este workflow: las NEXT_PUBLIC_* se hornean en el
       # bundle del cliente, así que el build de ci.yml (placeholders) no
       # sirve aquí — este apunta al Supabase del runner.
