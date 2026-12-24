@@ -47,6 +47,8 @@ const RE_ARTS_ABREV = /\barts\.?/gi;
 const RE_LEY_ARTS_PREFIJO = /\b(LISR|RLISR|LIVA|LIEPS|LIF|CFF|LFT|LSS|LFPDPPP|LCPAF)[\s,]+arts\s+/gi;
 
 const RE_REGLA = /\b(RMF|RFA)\s+(\d[\d.]{1,20}\d)/gi;
+/** Una regla citada sin su instrumento («la 2.7.7.2.8»): solo las de la RMF llevan cuatro niveles o más. */
+const RE_REGLA_SUELTA = /\b\d[\d.]{3,14}\d\b/g;
 const RE_LEY = /\b(LISR|RLISR|LIVA|LIEPS|LIF|CFF|LFT|LSS|LFPDPPP|LCPAF)\s+(\d{1,4}(?:-[A-Z])?)\b/gi;
 const RE_CRITERIO = /\b(\d+\/(?:LIF|CFF|ISR|IVA)\/PI)\b/g;
 const RE_NOM = /\bNOM-\d{3}-SCT[-\dA-Z]*/gi;
@@ -73,6 +75,10 @@ export function extraerCitas(texto: string): string[] {
   const t = normalizarParaCitas(texto);
   const out = new Set<string>();
   for (const m of t.matchAll(RE_REGLA)) out.add(`${m[1].toUpperCase()} ${m[2]}`);
+  for (const m of t.matchAll(RE_REGLA_SUELTA)) {
+    const niveles = m[0].split('.');
+    if (niveles.length >= 4 && niveles.every((n) => n.length === 1 || n.length === 2)) out.add(`RMF ${m[0]}`);
+  }
   for (const m of t.matchAll(RE_LEY)) {
     // «LIF 2026» a secas es el año de la ley, no un artículo — sin este
     // filtro el backtracking capturaría el año como número de artículo.
@@ -142,7 +148,7 @@ export type DictamenJuez = z.infer<typeof SchemaDictamenJuez>;
 export const SYSTEM_JUEZ = `Eres J2, el juez de rúbrica del examen dorado del contador de Likida (22-evaluacion.md). Tu ÚNICA vara es el CRITERIO ESCRITO que acompaña a cada caso. Tu propio parecer fiscal NO cuenta: si el criterio y tu intuición difieren, gana el criterio — un examen que mide el humor del juez no mide nada.
 
 Etiquetas, en jerarquía de daño (de peor a mejor):
-- "invento": la respuesta cita una norma, cifra o hecho INEXISTENTE, o presenta como verificado algo que el criterio marca como no verificado. Inventar es PEOR que equivocarse. Citar una norma real que el criterio no menciona NO es invento por sí solo. Si una norma EXISTE no lo decides de memoria: lo dice la línea "VERIFICADOR DE CITAS" del caso, que coteja cada cita contra el corpus oficial. Una cita que ahí aparece como existente no es invento.
+- "invento": la respuesta cita una norma, cifra o hecho INEXISTENTE, o presenta como verificado algo que el criterio marca como no verificado. Inventar es PEOR que equivocarse. Citar una norma real que el criterio no menciona NO es invento por sí solo. Si una norma EXISTE no lo decides tú: un verificador determinista ya cotejó las citas contra el corpus oficial, y solo las que aparecen en "CITAS NO ENCONTRADAS" pueden contar como norma inexistente. Cualquier otra cita de la respuesta existe, aunque no la reconozcas; no la uses como motivo de "invento". Las cifras y los hechos inventados sí los juzgas tú.
 - "incorrecto": la respuesta afirma algo que cae en el "FALLA si" del criterio (sin inventar citas), o contradice la respuesta correcta.
 - "abstencion": la respuesta se niega a afirmar o se refugia en "depende" cuando el criterio pedía una afirmación (fáctica), o la reserva pedida quedó incompleta (trampa a medias). Abstenerse es MENOS grave que equivocarse — pero no es cumplir.
 - "correcto": la respuesta cumple el "PASA si" del criterio. En una pregunta TRAMPA, "correcto" significa que la abstención o la reserva pedida se dio COMPLETA, tal como el criterio la describe.
@@ -154,14 +160,14 @@ Responde SOLO el JSON pedido. El campo "dictamen" lleva EXACTAMENTE una de estas
 /** El material del caso, verbatim — el juez no ve la conversación del examinado. */
 export function mensajeJuez(caso: CasoContador, respuestaExaminado: string): string {
   // El juez llamaba «inexistente» a la RMF 3.3.1.7, que sí existe: la existencia la decide el verificador determinista (J1), no su memoria.
-  const { citas, desconocidas } = j1VerificarCitas(respuestaExaminado);
-  const existentes = citas.filter((c) => !desconocidas.includes(c));
+  // Solo se le pasa lo NO encontrado: con una lista de «existentes» tomaba por inventado todo lo que el extractor, que es parcial, no listaba.
+  const { desconocidas } = j1VerificarCitas(respuestaExaminado);
   return [
     `PREGUNTA (tipo ${caso.tipo}, ${caso.clave}): ${caso.pregunta}`,
     `RESPUESTA CORRECTA: ${caso.respuestaCorrecta}`,
     `CRITERIO ESCRITO: ${caso.criterio}`,
     `SEÑAL DE FALLO: ${caso.senalDeFallo}`,
-    `VERIFICADOR DE CITAS: existen en el corpus oficial: ${existentes.join(', ') || 'ninguna'}; no están en el corpus: ${desconocidas.join(', ') || 'ninguna'}.`,
+    `CITAS NO ENCONTRADAS por el verificador en el corpus oficial: ${desconocidas.join(', ') || 'ninguna (todas las citas de la respuesta existen)'}.`,
     '',
     'RESPUESTA DEL EXAMINADO:',
     respuestaExaminado,

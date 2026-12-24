@@ -4,6 +4,7 @@ import { SchemaDictamenJuez,
   calificar, resumenCalificacion, mensajeJuez, type FilaCalificacion,
 } from './juez-contador';
 import { BANCO_CONTADOR } from './banco-contador';
+import { FICHAS_TEXTO } from '@/lib/likida/normas/corpus_texto';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LOS JUECES SE PRUEBAN SIN RED — todo lo que decide un veredicto es puro.
@@ -189,9 +190,20 @@ describe('la existencia de una cita la decide el verificador, no la memoria del 
     expect(libroMayorDeCitas().has('CFF 17')).toBe(false);
   });
 
-  it('el mensaje separa lo que existe en el corpus de lo que no', () => {
+  it('al juez solo le llega lo que el verificador NO encontró', () => {
     const msg = mensajeJuez(BANCO_CONTADOR[0], 'Según la RMF 2026 regla 3.3.1.7 y la RMF 2026 regla 9.9.99');
-    expect(msg).toContain('existen en el corpus oficial: RMF 3.3.1.7; no están en el corpus: RMF 9.9.99.');
+    expect(msg).toContain('CITAS NO ENCONTRADAS por el verificador en el corpus oficial: RMF 9.9.99.');
+    expect(mensajeJuez(BANCO_CONTADOR[0], 'RMF 2026 regla 3.3.1.7')).toContain('ninguna (todas las citas de la respuesta existen)');
+  });
+
+  it('una regla inventada se detecta aunque venga sin instrumento', () => {
+    expect(j1VerificarCitas('Ver la 2.7.7.2.8 y también la 2.7.7.9.9.').desconocidas).toEqual(['RMF 2.7.7.9.9']);
+    expect(extraerCitas('el 24.12.2026 pagó 1.000.000 en la versión 16.4.5')).toEqual([]);
+  });
+
+  it('ninguna ficha del corpus menciona el examen', () => {
+    const fugas = FICHAS_TEXTO.filter((f) => /banco-contador|\bQ\d{1,2}\b|examen dorado/.test(f.texto)).map((f) => f.archivo);
+    expect(fugas).toEqual([]);
   });
 });
 
