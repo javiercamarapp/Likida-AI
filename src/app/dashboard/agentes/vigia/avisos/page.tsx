@@ -15,12 +15,15 @@ import { crearRepoCambios, type FilaActual } from '@/lib/likida/vigia/aviso/camb
 import { entregarAviso } from '@/lib/likida/vigia/aviso/entrega';
 import {
   agruparPorDia, armarTarjeta, crearDepsCopia, crearRepoBandeja, DIAS_BANDEJA, MAX_TEXTO_AVISO, TOPE_AVISOS_BANDEJA, paraEntrega, validarDatoManual,
-  type AvisoBandeja,
+  esperaPersona, type AvisoBandeja,
 } from '@/lib/likida/vigia/aviso/bandeja';
-import { AVISO_AUTOMATICO_CONECTADO } from '@/lib/likida/vigia/aviso/conexion';
+import { AliasSinMigrar, DIAS_PROGRAMA_ALIAS, leerAlias, ligarAlias, quitarAlias } from '@/lib/likida/vigia/aviso/alias';
+import { fijarLlaves, leerLlaves } from '@/lib/likida/vigia/aviso/llaves';
+import { hoyMx } from '@/lib/formato';
 import { PestanasAgente } from '@/app/dashboard/agentes/piezas/pestanas';
 import { sufijoTenant } from '../../../sufijo';
 import { VistaAvisosVigia, type ResultadoAviso } from './vista';
+import type { LecturaAlias } from './alias';
 import { VistaConfiguracionAviso, type ConfigPantalla, type OpcionesConfigPantalla, type ResultadoConfig } from './configuracion';
 import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
@@ -74,13 +77,10 @@ async function ejecutar(a: { tenantId: string; userId: string }, fd: FormData): 
   const interno = av.datos.interno === true;
 
   if (que === 'confirmar') {
-    if (interno || av.canal !== 'cliente_1a1' || av.estado !== 'pendiente_confirmacion') return fallo(tx('rest.este_aviso_ya_no_espera_tu'));
+    if (interno || av.canal !== 'cliente_1a1' || !esperaPersona(av)) return fallo(tx('rest.este_aviso_ya_no_espera_tu'));
     const cfg = await crearRepoAviso().leerConfig(a.tenantId);
     if (!cfg || !cfg.habilitado) return fallo(tx('rest.el_aviso_de_viaje_esta_apagado'));
-    if (!(await repo.aprobar(a.tenantId, id, 'pendiente_confirmacion', a.userId, ahora.toISOString()))) return fallo(carrera(tx));
-    if (!AVISO_AUTOMATICO_CONECTADO) {
-      return bien(tx('rest.confirmado_pero_el_envio_automatico_esta'));
-    }
+    if (!(await repo.aprobar(a.tenantId, id, av.estado, a.userId, ahora.toISOString()))) return fallo(carrera(tx));
     return bien(tx('rest.confirmado_sale_en_la_siguiente_revision'));
   }
 
@@ -132,7 +132,6 @@ async function ejecutar(a: { tenantId: string; userId: string }, fd: FormData): 
     if (!v.ok) return fallo(v.error);
     const r = await repo.guardarDatoManual(a.tenantId, av.filaId, a.userId, v.valor);
     if (r === 'fila_ajena') return fallo(tx('rest.no_encuentro_ese_servicio_en_tu'));
-    if (!AVISO_AUTOMATICO_CONECTADO) return bien(tx('rest.datos_guardados_se_usaran_cuando_el'));
     return bien(tx('rest.datos_guardados_el_aviso_se_rehace'));
   }
 
@@ -201,7 +200,17 @@ const CONFIG_DEFECTO: ConfigPantalla = {
   operador: { licencia: false, vigencia: false, telefono: false },
 };
 
-async function leerConfiguracion(tenantId: string): Promise<{ config: ConfigPantalla; ventanaIlegible: boolean }> {
+interface ConfiguracionLeida {
+  /** Lo EFECTIVO: encendido y modo solo cuentan con su llave (1047). */
+  config: ConfigPantalla;
+  ventanaIlegible: boolean;
+  /** La 0797 dice «encendido» pero nadie encendió la llave. */
+  sinLlave: boolean;
+  /** `false` = la base aún no tiene la 1047: no se puede encender. */
+  llavesDisponibles: boolean;
+}
+
+async function leerConfiguracion(tenantId: string): Promise<ConfiguracionLeida> {
   const db = supabaseAdmin();
   const c = await acotada(db.from('vigia_aviso_config').select(COLS_CONFIG).eq('tenant_id', tenantId).maybeSingle(), 'aviso_config.leer');
   exigirBase('leer', c.error);
@@ -210,15 +219,19 @@ async function leerConfiguracion(tenantId: string): Promise<{ config: ConfigPant
   const visible = (campo: string) => ((p.data ?? []) as Array<{ campo: string; visible: boolean }>).some((r) => r.campo === campo && r.visible === true);
   const operador = { licencia: visible('licencia'), vigencia: visible('vigencia'), telefono: visible('telefono') };
   const r = c.data as Record<string, unknown> | null;
-  if (!r) return { config: { ...CONFIG_DEFECTO, operador }, ventanaIlegible: false };
+  const llaves = await leerLlaves(tenantId);
+  const estado = { sinLlave: r?.habilitado === true && llaves.armarDesde === null, llavesDisponibles: llaves.disponible };
+  if (!r) return { config: { ...CONFIG_DEFECTO, operador }, ventanaIlegible: false, ...estado };
+  const armar = r.habilitado === true && llaves.armarDesde !== null;
   const { ventana, ilegible } = leerVentana(r.ventana_envio);
   const ccp = lista(r.ccp_listos);
   const secciones = lista(r.secciones);
   return {
     ventanaIlegible: ilegible,
+    ...estado,
     config: {
-      habilitado: r.habilitado === true,
-      modo: r.modo === 'autonomo' ? 'autonomo' : 'confirmar',
+      habilitado: armar,
+      modo: armar && r.modo === 'autonomo' && llaves.enviarDesde !== null ? 'autonomo' : 'confirmar',
       canalDefault: r.canal_default === 'cliente_1a1' ? 'cliente_1a1' : 'ejecutivo_copia',
       ccpListos: ccp.length > 0 ? ccp : CCP_DEFECTO,
       exigirTransito: r.exigir_transito === true,
@@ -353,8 +366,12 @@ async function ejecutarConfig(a: { tenantId: string; userId: string; rol: string
 
   const previo = await leerConfiguracion(a.tenantId);
   const nuevo: ConfigPantalla = { ...v.valor, operador: v.operador && esDuena ? v.operador : previo.config.operador };
+  // Apagar el armado apaga también el envío sin revisión.
+  if (!nuevo.habilitado && previo.config.habilitado) nuevo.modo = 'confirmar';
   const cambios = cambiosDeConfig(previo.config, previo.ventanaIlegible, nuevo);
-  if (cambios.config.length === 0 && cambios.operador.length === 0) return bien(tx('rest.no_hay_cambios_que_guardar_la'));
+  // La dueña que guarda sin marcar la casilla está diciendo «no»: el «encendido» viejo de la 0797 se limpia y deja de preguntarse.
+  const limpia = previo.sinLlave && esDuena;
+  if (!limpia && cambios.config.length === 0 && cambios.operador.length === 0) return bien(tx('rest.no_hay_cambios_que_guardar_la'));
 
   // ── A37-S15-05: ENCENDER, MODO Y CANAL SON DE LA DUEÑA ─────────────────────
   // La configuración del Vigía (../page.tsx, `actor(sp, tenantId, 'administra')`) exige `flota_admin` y le cierra el autoenvío al
@@ -368,26 +385,75 @@ async function ejecutarConfig(a: { tenantId: string; userId: string; rol: string
     return falloCfg(tx('rest.el_modo_autonomo_no_esta_disponible'));
   }
 
+  // Las dos llaves: enviar sin revisión no existe sin armar, y nada se enciende si la base no puede guardar la llave.
+  if (nuevo.modo === 'autonomo' && !nuevo.habilitado) return falloCfg(tx('vgllave.primero_armar'));
+  // Frontera con el sistema de transporte (docs/operacion/vigia-frontera-tms.md): no hay marca por servicio de «el TMS ya lo mandó»,
+  // así que la dueña declara que su sistema no manda estos datos. Sin eso el cliente podría recibirlos dos veces.
+  const enciendeEnvio = nuevo.modo === 'autonomo' && previo.config.modo !== 'autonomo';
+  if (enciendeEnvio && fd.get('tms_no_emite') !== '1') return falloCfg(tx('vgllave.falta_tms'));
+  const quiere = { armar: nuevo.habilitado, enviar: nuevo.modo === 'autonomo' };
+  const tocaLlaves = nuevo.habilitado !== previo.config.habilitado || nuevo.modo !== previo.config.modo;
+  const enciende = tocaLlaves && ((quiere.armar && !previo.config.habilitado) || enciendeEnvio);
+  if (enciende && !previo.llavesDisponibles) return falloCfg(tx('rest.la_base_de_datos_todavia_no'));
+  const deLlave = cambios.config.filter((c) => c.campo === 'habilitado' || c.campo === 'modo');
+
   const hechos: CambioConfig[] = [];
   try {
     if (cambios.operador.length > 0) {
       await guardarPoliticaOperador(a.tenantId, a.userId, nuevo.operador, cambios.operador.map((c) => c.campo.replace('operador_', '')));
       hechos.push(...cambios.operador);
     }
-    if (cambios.config.length > 0) {
-      await guardarConfigBase(a.tenantId, a.userId, v.valor);
-      hechos.push(...cambios.config);
+    // Al apagar, la llave va PRIMERO (si algo falla después, ya no sale nada); al encender, va AL FINAL.
+    if (tocaLlaves && !enciende) { await fijarLlaves(a.tenantId, a.userId, quiere); hechos.push(...deLlave); }
+    if (limpia || cambios.config.length > 0) {
+      await guardarConfigBase(a.tenantId, a.userId, nuevo);
+      hechos.push(...cambios.config.filter((c) => !deLlave.includes(c)));
     }
+    if (enciende) { await fijarLlaves(a.tenantId, a.userId, quiere); hechos.push(...deLlave); }
   } finally {
     if (hechos.length > 0) {
       await anotarBitacora(
-        { tenantId: a.tenantId, actor: { id: a.userId }, accion: 'vigia_aviso_config.cambiar', entidad: 'vigia_aviso_config', entidadId: a.tenantId, detalle: { rol: a.rol, cambios: hechos } },
+        { tenantId: a.tenantId, actor: { id: a.userId }, accion: 'vigia_aviso_config.cambiar', entidad: 'vigia_aviso_config', entidadId: a.tenantId, detalle: { rol: a.rol, cambios: hechos, ...(enciendeEnvio ? { declaro_tms_no_emite: true } : {}) } },
         { evento: 'vigia.aviso_config_bitacora_no_escribio' },
       );
     }
   }
-  if (!AVISO_AUTOMATICO_CONECTADO) return bien(tx('rest.configuracion_guardada_los_avisos_la_usaran'));
   return bien(tx('rest.configuracion_guardada_los_avisos_nuevos_la'));
+}
+
+/** Liga o quita un nombre del programa. El cliente y la liga se comprueban contra la flota de la SESIÓN. */
+async function ejecutarAlias(a: { tenantId: string; userId: string; rol: string }, fd: FormData): Promise<ResultadoConfig> {
+  const { t: tx } = await getT('agentes');
+  const anotar = (accion: 'vigia_cliente_alias.ligar' | 'vigia_cliente_alias.quitar', entidadId: string) => anotarBitacora(
+    // Sin el nombre del programa: puede ser el de una persona.
+    { tenantId: a.tenantId, actor: { id: a.userId }, accion, entidad: 'vigia_cliente_alias', entidadId, detalle: { rol: a.rol } },
+    { evento: 'vigia.aviso_alias_bitacora_no_escribio' },
+  );
+  if (texto(fd, 'que') === 'quitar') {
+    const id = texto(fd, 'id');
+    if (!UUID.test(id) || !(await quitarAlias(a.tenantId, id))) return falloCfg(tx('vgalias.ya_no_estaba'));
+    await anotar('vigia_cliente_alias.quitar', id);
+    return bien(tx('vgalias.quitado'));
+  }
+  if (texto(fd, 'que') !== 'ligar') return falloCfg(tx('rest.accion_no_valida'));
+  const clienteId = texto(fd, 'cliente');
+  if (!UUID.test(clienteId)) return falloCfg(tx('vgalias.elige_los_dos'));
+  const r = await ligarAlias(a.tenantId, a.userId, texto(fd, 'texto'), clienteId);
+  if (r === 'texto_vacio' || r === 'cliente_ajeno') return falloCfg(tx('vgalias.elige_los_dos'));
+  if (r === 'ya_ligado') return falloCfg(tx('vgalias.ya_ligado'));
+  await anotar('vigia_cliente_alias.ligar', clienteId);
+  return bien(tx('vgalias.ligado'));
+}
+
+async function leerAliasPantalla(tenantId: string): Promise<LecturaAlias> {
+  try {
+    const ahora = ahoraMs();
+    return await leerAlias(tenantId, hoyMx(new Date(ahora)), hoyMx(new Date(ahora + DIAS_PROGRAMA_ALIAS * 86_400_000)));
+  } catch (e) {
+    if (e instanceof AliasSinMigrar) return 'sin_migrar';
+    logger.error('vigia.aviso_alias_lectura_fallo', { tenant: tenantId, err: e instanceof Error ? e.message : String(e) });
+    return 'error';
+  }
 }
 
 /**
@@ -419,7 +485,24 @@ export default async function PaginaAvisosVigia({ searchParams }: { searchParams
     }
   }
 
+  async function guardarAlias(_p: ResultadoConfig, fd: FormData): Promise<ResultadoConfig> {
+    'use server';
+    const { t: tx } = await getT('agentes');
+    const a = await actorConfig(sp, tenantId);
+    if (!a) return falloCfg(tx('rest.solo_el_dueno_o_el_encargado_2'));
+    try {
+      const r = await ejecutarAlias(a, fd);
+      if (r?.ok) revalidatePath(RUTA);
+      return r;
+    } catch (e) {
+      if (e instanceof AliasSinMigrar) return falloCfg(tx('rest.la_base_de_datos_todavia_no'));
+      logger.error('vigia.aviso_alias_fallo', { tenant: a.tenantId, err: e instanceof Error ? e.message : String(e) });
+      return falloCfg(mensajeParaPantalla(e, tx('vgalias.guardar_la_liga')));
+    }
+  }
+
   if (sp.config === '1') {
+    const lecturaAlias = await leerAliasPantalla(tenantId);
     let leida: Awaited<ReturnType<typeof leerConfiguracion>> | null = null;
     let sinMigrarCfg = false;
     let errorCfg: string | null = null;
@@ -445,6 +528,8 @@ export default async function PaginaAvisosVigia({ searchParams }: { searchParams
         errorLectura={errorCfg}
         sinMigrar={sinMigrarCfg}
         accion={guardarConfiguracion}
+        sinLlave={leida?.sinLlave ?? false}
+        alias={{ lectura: lecturaAlias, accion: guardarAlias }}
       />
     );
   }

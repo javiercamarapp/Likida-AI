@@ -21,13 +21,16 @@ const base = { revisadas: 3, escaladas: 1, duplicadas: 0, sinDestinatario: 0, fa
 const barrido = vi.fn(async (..._a: unknown[]): Promise<Record<string, unknown>> => ({ ...base }));
 vi.mock('@/lib/likida/vigia/servicio', () => ({ barridoVigia: (...a: unknown[]) => barrido(...a) }));
 const filasEnEspera = [{ config: { tenantId: 'con-perfil' } }, { config: { tenantId: 'libre' } }];
-vi.mock('@/lib/likida/vigia/deps', () => ({ crearDepsVigia: () => ({ repo: { conversacionesEnEspera: async () => filasEnEspera } }) }));
+const crearDeps = vi.fn();
+vi.mock('@/lib/likida/vigia/aviso/puerto_cron', () => ({ crearPuertoAvisosCron: (o: unknown) => ({ marca: 'puerto', o }) }));
+vi.mock('@/lib/likida/vigia/deps', () => ({ crearDepsVigia: (e: unknown) => (crearDeps(e), { repo: { conversacionesEnEspera: async () => filasEnEspera } }) }));
 const alertarOperador = vi.fn(async (..._a: unknown[]) => {});
 vi.mock('@/lib/observability/alerta', () => ({ alertarOperador: (...a: unknown[]) => alertarOperador(...a) }));
 vi.mock('@/lib/observability/sentry', () => ({ codigoDeError: () => 'cod' }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
-const { GET } = await import('./route');
+const { GET, maxDuration } = await import('./route');
+import { margenUnidadAtomicaMs } from '@/lib/likida/presupuesto';
 import { UMBRAL_FALLIDOS_ALERTA } from '@/lib/likida/vigia/aviso/cola';
 const llamar = () => GET(new Request('https://app.likida.ai/api/cron/vigia'));
 const j = async (r: Response) => (await r.json()) as Record<string, unknown>;
@@ -104,6 +107,17 @@ describe('la corrida', () => {
 });
 
 describe('la pasada de avisos de viaje (T-A4-21)', () => {
+  it('recibe el puerto real, con un reloj propio que reserva una entrega completa y no alcanza la pasada siguiente', async () => {
+    const antes = Date.now();
+    await llamar();
+    const { avisos } = crearDeps.mock.calls.at(-1)![0] as { avisos: { marca: string; o: { sinTiempo: () => boolean } } };
+    expect(avisos.marca).toBe('puerto');
+    expect(avisos.o.sinTiempo()).toBe(false);
+    const { vencenAvisos } = barrido.mock.calls[0][1] as { vencenAvisos: number };
+    expect(vencenAvisos - antes).toBeGreaterThan(60_000);
+    expect(antes + maxDuration * 1000 - vencenAvisos).toBeGreaterThanOrEqual(margenUnidadAtomicaMs({ consultas: 12, envios: 2 }) - 1_000);
+    expect(maxDuration).toBeLessThan(300);
+  });
   const conAvisos = { avisosCreados: 2, avisosEnviados: 1, avisosFallidos: 0, avisosOmitidos: 3, avisosConError: false };
   it('el resultado incluye los contadores de avisos y el latido sale `ok` si todo fue bien', async () => {
     barrido.mockResolvedValue({ ...base, ...conAvisos });

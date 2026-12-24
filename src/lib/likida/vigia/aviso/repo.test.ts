@@ -82,13 +82,28 @@ describe('lectura de la configuración', () => {
 
   it('traduce la fila y cae a lo conservador ante valores raros', async () => {
     respuesta = () => ({
-      data: [{ habilitado: true, modo: 'raro', canal_default: 'raro', ccp_listos: ['listo', 3], exigir_transito: true, secciones: null, horas_antes_cita: 3, zona: '' }],
+      data: [{ habilitado: true, modo: 'raro', canal_default: 'raro', ccp_listos: ['listo', 3], exigir_transito: true, secciones: null, horas_antes_cita: 3, zona: '', armar_desde: '2026-10-01T00:00:00Z' }],
       error: null,
     });
     expect(await crearRepoAviso().leerConfig(T1)).toEqual({
       habilitado: true, modo: 'confirmar', canalDefault: 'ejecutivo_copia', ccpListos: ['listo'], exigirTransito: true,
-      secciones: [], horasAntesCita: 3, zona: 'America/Mexico_City',
+      secciones: [], horasAntesCita: 3, zona: 'America/Mexico_City', armarDesde: '2026-10-01T00:00:00Z', enviarDesde: null,
     });
+  });
+
+  it('encendido y autónomo guardados NO son permiso sin su llave (1047), ni si la tabla no existe', async () => {
+    const cfg = { habilitado: true, modo: 'autonomo' };
+    for (const error of [null, { message: 'no existe', code: '42P01' }]) {
+      respuesta = (l) => (l.tabla === 'vigia_aviso_config' ? { data: [cfg], error: null } : { data: null, error });
+      expect(await crearRepoAviso().leerConfig(T1)).toMatchObject({ habilitado: false, modo: 'confirmar', armarDesde: null, enviarDesde: null });
+    }
+    respuesta = (l) => ({ data: [l.tabla === 'vigia_aviso_config' ? cfg : { armar_desde: '2026-10-01T00:00:00Z', enviar_desde: null }], error: null });
+    expect(await crearRepoAviso().leerConfig(T1)).toMatchObject({ habilitado: true, modo: 'confirmar' });
+    expect(llamadas.every(tieneTenant)).toBe(true);
+  });
+  it('una llave ilegible LANZA: no se decide a ciegas', async () => {
+    respuesta = (l) => (l.tabla === 'vigia_aviso_config' ? { data: [{ habilitado: true }], error: null } : { data: null, error: { message: 'timeout' } });
+    await expect(crearRepoAviso().leerConfig(T1)).rejects.toThrow('aviso.leer_llaves');
   });
 
   it('un habilitado que no es exactamente true cuenta como apagado', async () => {

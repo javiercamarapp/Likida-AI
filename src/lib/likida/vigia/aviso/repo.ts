@@ -13,6 +13,7 @@ import { TZ_MX } from '@/lib/formato';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '../../presupuesto';
 import { IDS_POR_TANDA } from '../../pg';
+import { leerLlaves } from './llaves';
 
 const SIN_0797 = new Set(['42P01', 'PGRST205']);
 
@@ -37,10 +38,20 @@ export type EstadoAviso =
   | 'borrador' | 'pendiente_confirmacion' | 'aprobado' | 'enviado' | 'fallido'
   | 'descartado' | 'reemplazado' | 'sin_destinatario';
 
-/** Configuración del aviso de una flota. Sin fila = apagado (el repo devuelve `null`). */
+/**
+ * Configuración EFECTIVA del aviso de una flota. Sin fila = apagado (el repo devuelve `null`). `habilitado` y `modo` ya pasaron por
+ * las dos llaves de la 1047: lo guardado en la 0797 sin su llave cuenta como apagado / `confirmar`.
+ */
 export interface ConfigAviso {
   habilitado: boolean;
   modo: ModoAviso;
+  /** Cuándo se encendió el armado (ISO). Corte: lo anterior no se arma ni sale. */
+  armarDesde?: string | null;
+  /** Cuándo se encendió el envío sin revisión (ISO); `null` = apagado. */
+  enviarDesde?: string | null;
+  autonomoMinConfirmaciones?: number;
+  /** Tal cual está guardada; la interpreta `ventanaPermite` (otra forma = cerrada). */
+  ventanaEnvio?: unknown;
   canalDefault: CanalAviso;
   ccpListos: string[];
   exigirTransito: boolean;
@@ -62,6 +73,8 @@ export interface FilaDelPrograma {
   citaTexto: string | null;
   transito: string;
   ccp: string;
+  /** Cuándo entró la fila al programa (ISO). */
+  primeraVez?: string | null;
 }
 
 export interface AvisoExistente {
@@ -83,6 +96,8 @@ export interface NuevoAviso {
   aprobadoEn?: string | null;
 }
 
+export interface AvisoSinDestinatario { id: string; filaId: string; datos: Record<string, unknown> }
+
 export interface RepoAviso {
   /** `null` = la flota no tiene fila de configuración = APAGADO. */
   leerConfig(tenantId: string): Promise<ConfigAviso | null>;
@@ -97,12 +112,16 @@ export interface RepoAviso {
    * `limite`. Opcional: sin él la pasada no cuenta la cola atorada (no inventa un cero).
    */
   pendientesConfirmacion?(tenantId: string, limite: number): Promise<Array<{ creadoEn: string; cita: string | null }>>;
+  /** Avisos `sin_destinatario` (no los internos) de esas filas: cuando alguien liga el cliente o da de alta el contacto, se recuperan. */
+  sinDestinatario?(tenantId: string, filaIds: string[]): Promise<AvisoSinDestinatario[]>;
+  /** `sin_destinatario` → `pendiente_confirmacion` con su cliente; condicional al estado. */
+  asignarDestinatario?(tenantId: string, avisoId: string, clienteId: string, datos: Record<string, unknown>): Promise<boolean>;
 }
 
 export const PAGINA_FILAS = 500;
 
-const COLS_CONFIG = 'habilitado, modo, canal_default, ccp_listos, exigir_transito, secciones, horas_antes_cita, zona';
-const COLS_FILA = 'id, fecha, tipo, cliente, consignatario, caja, unidad, cita_en, cita_texto, transito, ccp';
+const COLS_CONFIG = 'habilitado, modo, canal_default, ccp_listos, exigir_transito, secciones, horas_antes_cita, zona, ventana_envio, autonomo_min_confirmaciones';
+const COLS_FILA = 'id, fecha, tipo, cliente, consignatario, caja, unidad, cita_en, cita_texto, transito, ccp, primera_vez';
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
 const lista = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -117,6 +136,8 @@ function aConfig(r: Record<string, unknown>): ConfigAviso {
     secciones: lista(r.secciones),
     horasAntesCita: typeof r.horas_antes_cita === 'number' ? r.horas_antes_cita : null,
     zona: str(r.zona) ?? TZ_MX,
+    ventanaEnvio: r.ventana_envio,
+    autonomoMinConfirmaciones: typeof r.autonomo_min_confirmaciones === 'number' ? r.autonomo_min_confirmaciones : undefined,
   };
 }
 
@@ -125,7 +146,7 @@ function aFila(r: Record<string, unknown>): FilaDelPrograma {
     id: String(r.id), fecha: String(r.fecha), tipo: String(r.tipo),
     cliente: str(r.cliente), consignatario: str(r.consignatario), caja: str(r.caja), unidad: str(r.unidad),
     citaEn: str(r.cita_en), citaTexto: str(r.cita_texto),
-    transito: String(r.transito ?? 'vacio'), ccp: String(r.ccp ?? 'vacio'),
+    transito: String(r.transito ?? 'vacio'), ccp: String(r.ccp ?? 'vacio'), primeraVez: str(r.primera_vez),
   };
 }
 
@@ -135,7 +156,13 @@ export function crearRepoAviso(): RepoAviso {
       const { data, error } = await acotada(supabaseAdmin().from('vigia_aviso_config')
         .select(COLS_CONFIG).eq('tenant_id', tenantId).maybeSingle(), 'aviso.leer_config');
       exigir('leer_config', error);
-      return data ? aConfig(data as Record<string, unknown>) : null;
+      if (!data) return null;
+      const c = aConfig(data as Record<string, unknown>);
+      // El ÚNICO sitio donde la configuración se vuelve permiso: `habilitado`/`modo` sin su llave (1047) no encienden nada.
+      const { armarDesde, enviarDesde } = await leerLlaves(tenantId);
+      const armar = c.habilitado && armarDesde !== null;
+      const enviar = armar && c.modo === 'autonomo' && enviarDesde !== null;
+      return { ...c, habilitado: armar, modo: enviar ? 'autonomo' : 'confirmar', armarDesde: armar ? armarDesde : null, enviarDesde: enviar ? enviarDesde : null };
     },
 
     async filasVisibles(tenantId, desde, hasta, desplazamiento, limite) {
@@ -179,6 +206,30 @@ export function crearRepoAviso(): RepoAviso {
         .order('creado_en').range(0, limite - 1), 'aviso.pendientes_confirmacion');
       exigir('pendientes_confirmacion', error);
       return ((data ?? []) as Record<string, unknown>[]).map((r) => ({ creadoEn: String(r.creado_en), cita: str(r.cita) }));
+    },
+
+    async sinDestinatario(tenantId, filaIds) {
+      const out: AvisoSinDestinatario[] = [];
+      for (let i = 0; i < filaIds.length; i += IDS_POR_TANDA) {
+        const { data, error } = await acotada(supabaseAdmin().from('vigia_aviso')
+          .select('id, fila_id, datos').eq('tenant_id', tenantId).eq('estado', 'sin_destinatario')
+          .in('fila_id', filaIds.slice(i, i + IDS_POR_TANDA)), 'aviso.sin_destinatario');
+        exigir('sin_destinatario', error);
+        for (const r of (data ?? []) as Record<string, unknown>[]) {
+          const d = r.datos;
+          const datos = typeof d === 'object' && d !== null && !Array.isArray(d) ? (d as Record<string, unknown>) : {};
+          if (datos.interno !== true) out.push({ id: String(r.id), filaId: String(r.fila_id), datos });
+        }
+      }
+      return out;
+    },
+
+    async asignarDestinatario(tenantId, avisoId, clienteId, datos) {
+      const { data, error } = await acotada(supabaseAdmin().from('vigia_aviso')
+        .update({ cliente_id: clienteId, estado: 'pendiente_confirmacion', datos })
+        .eq('tenant_id', tenantId).eq('id', avisoId).eq('estado', 'sin_destinatario').select('id'), 'aviso.asignar_destinatario');
+      exigir('asignar_destinatario', error);
+      return Array.isArray(data) && data.length > 0;
     },
   };
 }

@@ -52,6 +52,8 @@ export interface AvisoBandeja {
   error: string | null;
   creadoEn: string;
   aprobadoEn: string | null;
+  /** Quién lo aprobó; `null` = se aprobó solo (envío sin revisión). */
+  aprobadoPor?: string | null;
   enviadoEn: string | null;
 }
 
@@ -66,10 +68,10 @@ export interface DatoManualEntrada {
   estadoCaja?: string | null;
 }
 
-const COLS = 'id, fila_id, cliente_id, version, estado, canal, texto, datos, motivo, error, creado_en, aprobado_en, enviado_en';
+export const COLS_AVISO_BANDEJA = 'id, fila_id, cliente_id, version, estado, canal, texto, datos, motivo, error, creado_en, aprobado_en, aprobado_por, enviado_en';
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
 
-function aAviso(r: Record<string, unknown>): AvisoBandeja {
+export function aAviso(r: Record<string, unknown>): AvisoBandeja {
   const d = r.datos;
   return {
     id: String(r.id), filaId: String(r.fila_id), clienteId: str(r.cliente_id), version: Number(r.version ?? 1),
@@ -77,7 +79,7 @@ function aAviso(r: Record<string, unknown>): AvisoBandeja {
     texto: String(r.texto ?? ''),
     datos: typeof d === 'object' && d !== null && !Array.isArray(d) ? (d as Record<string, unknown>) : {},
     motivo: str(r.motivo), error: str(r.error), creadoEn: String(r.creado_en),
-    aprobadoEn: str(r.aprobado_en), enviadoEn: str(r.enviado_en),
+    aprobadoEn: str(r.aprobado_en), aprobadoPor: str(r.aprobado_por), enviadoEn: str(r.enviado_en),
   };
 }
 
@@ -101,7 +103,7 @@ export interface RepoBandeja {
 export function crearRepoBandeja(): RepoBandeja {
   return {
     async listar(tenantId, desdeIso, soloPendientes) {
-      let q = supabaseAdmin().from('vigia_aviso').select(COLS).eq('tenant_id', tenantId);
+      let q = supabaseAdmin().from('vigia_aviso').select(COLS_AVISO_BANDEJA).eq('tenant_id', tenantId);
       q = soloPendientes
         ? q.in('estado', [...ESTADOS_PENDIENTES])
         // Lo ya resuelto solo los últimos días; lo que espera a una persona se ve sin importar su edad.
@@ -113,7 +115,7 @@ export function crearRepoBandeja(): RepoBandeja {
 
     async obtener(tenantId, id) {
       const { data, error } = await acotada(supabaseAdmin().from('vigia_aviso')
-        .select(COLS).eq('tenant_id', tenantId).eq('id', id).maybeSingle(), 'bandeja.obtener');
+        .select(COLS_AVISO_BANDEJA).eq('tenant_id', tenantId).eq('id', id).maybeSingle(), 'bandeja.obtener');
       exigir('obtener', error);
       return data ? aAviso(data as Record<string, unknown>) : null;
     },
@@ -366,6 +368,11 @@ function objeto(v: unknown): Record<string, unknown> {
 /** «No pude enviar: …» en llano, con el camino que sigue (copiar y mandarlo por el grupo). */
 export function errorEnLlano(error: string | null): string {
   const e = (error ?? '').toLowerCase();
+  if (/en cola|interrumpi/.test(e)) {
+    return e.includes('en cola')
+      ? 'WhatsApp pidió esperar: el mensaje quedó en cola y puede salir solo. Antes de reenviarlo, confirma con el cliente si le llegó.'
+      : 'El envío se interrumpió y no sé si salió. Antes de reenviarlo, confirma con el cliente si le llegó.';
+  }
   let causa: string;
   if (/consentimiento|baja|no est[aá] activo|sin_consent|con_baja/.test(e)) causa = 'este cliente no autorizó mensajes por WhatsApp';
   else if (/132001|plantilla/.test(e)) causa = 'la plantilla del aviso todavía no está aprobada en WhatsApp';
@@ -376,6 +383,11 @@ export function errorEnLlano(error: string | null): string {
 }
 
 const PENDIENTE_DATO: readonly CampoAviso[] = ['placas_unidad', 'placas_caja', 'estado_caja', 'operador_nombre', 'licencia', 'vigencia', 'telefono_operador'];
+
+/** ¿Le falta el visto bueno de una persona? También a uno que se aprobó solo y no ha salido (p. ej. se apagó el envío sin revisión). */
+export function esperaPersona(a: Pick<AvisoBandeja, 'estado' | 'aprobadoPor'>): boolean {
+  return a.estado === 'pendiente_confirmacion' || (a.estado === 'aprobado' && a.aprobadoPor === null);
+}
 
 export function armarTarjeta(a: AvisoBandeja, fila: Pick<FilaActual, 'fecha' | 'cliente' | 'consignatario' | 'caja' | 'unidad' | 'citaTexto' | 'citaEn'> | null, soloLectura: boolean): TarjetaAviso {
   const datos = a.datos;
@@ -409,7 +421,7 @@ export function armarTarjeta(a: AvisoBandeja, fila: Pick<FilaActual, 'fecha' | '
   const editable = EDITABLES.includes(a.estado) && !soloLectura;
   const accionable = !soloLectura && !interno;
   const puede = {
-    confirmar: accionable && a.canal === 'cliente_1a1' && a.estado === 'pendiente_confirmacion',
+    confirmar: accionable && a.canal === 'cliente_1a1' && esperaPersona(a),
     copiar: accionable && (
       (a.canal === 'ejecutivo_copia' && (a.estado === 'pendiente_confirmacion' || a.estado === 'aprobado'))
       || a.estado === 'fallido' || a.estado === 'sin_destinatario'

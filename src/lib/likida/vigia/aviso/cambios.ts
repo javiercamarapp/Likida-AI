@@ -47,6 +47,11 @@ type Valores = Partial<Record<CampoAviso, string | null>>;
 /** Estados en los que un aviso todavía no salió y puede cerrarse por una versión posterior. */
 /** Motivo con el que la pasada descarta una versión pendiente cuando el dato volvió a lo ya avisado. */
 const MOTIVO_REVERTIDO = 'el dato volvió a lo ya avisado';
+const MOTIVO_CANCELADO = 'el servicio se canceló o ya no viene en el programa';
+const MOTIVO_EXCEDIDO = 'tope de reenvíos excedido: se revisa a mano';
+export const MOTIVO_VENCIDO = 'la cita pasó y el aviso no alcanzó a salir';
+/** Descartes de la máquina: no dicen nada de si una persona estuvo de acuerdo con el aviso. */
+export const MOTIVOS_DE_LA_PASADA: ReadonlySet<string> = new Set([MOTIVO_REVERTIDO, MOTIVO_CANCELADO, MOTIVO_EXCEDIDO, MOTIVO_VENCIDO]);
 
 const SIN_ENVIAR: readonly EstadoAviso[] = ['borrador', 'pendiente_confirmacion', 'aprobado', 'fallido'];
 
@@ -210,7 +215,8 @@ function refFila(base: Valores | null): string {
 
 // ── La pasada ───────────────────────────────────────────────────────────────
 
-export async function procesarCambios(tenantId: string, ahora: Date, deps: DepsCambios): Promise<ResultadoCambios> {
+export async function procesarCambios(tenantId: string, ahora: Date, entrada: DepsCambios): Promise<ResultadoCambios> {
+  let deps = entrada;
   if (deps.resolver.tenantId !== tenantId) {
     throw new Error('procesarCambios: el resolver pertenece a otra flota');
   }
@@ -226,6 +232,7 @@ export async function procesarCambios(tenantId: string, ahora: Date, deps: DepsC
     throw e;
   }
   if (!params) return vacio('apagado');
+  if (deps.cargarPolitica) deps = { ...deps, politica: await deps.cargarPolitica() };
 
   const r = vacio('ok');
   const desdeIso = new Date(ahora.getTime() - DIAS_REVISION * 86_400_000).toISOString();
@@ -252,6 +259,7 @@ export async function procesarCambios(tenantId: string, ahora: Date, deps: DepsC
   let trabajadas = 0;
 
   for (const [filaId, grupo] of porFila) {
+    if (deps.sinTiempo?.()) { r.acotada = true; break; }
     const versiones = grupo.filter(paraCliente);
     // A37-S58-05: una versión que la propia pasada descartó porque el dato volvió a lo ya avisado no es «la vigente»: si el valor
     // vuelve a oscilar, la base de comparación sigue siendo lo último avisado y la versión nueva debe poder crearse.
@@ -274,7 +282,7 @@ export async function procesarCambios(tenantId: string, ahora: Date, deps: DepsC
       if (trabajadas >= TOPE_FILAS_POR_PASADA) { r.omitidas++; r.acotada = true; continue; }
       trabajadas++;
       for (const a of sinEnviar) {
-        if (await deps.cambios.cambiarEstado(tenantId, a.id, a.estado, 'descartado', 'el servicio se canceló o ya no viene en el programa')) {
+        if (await deps.cambios.cambiarEstado(tenantId, a.id, a.estado, 'descartado', MOTIVO_CANCELADO)) {
           r.descartadosPorCancelacion++;
         } else r.carreras++;
       }
@@ -342,7 +350,7 @@ export async function procesarCambios(tenantId: string, ahora: Date, deps: DepsC
       r.excedidos++;
       // Lo pendiente lleva datos viejos y su botón «confirmar» seguiría activo: al exceder se cierra (la alerta interna avisa).
       for (const a of sinEnviar) {
-        if (!(await deps.cambios.cambiarEstado(tenantId, a.id, a.estado, 'descartado', 'tope de reenvíos excedido: se revisa a mano'))) r.carreras++;
+        if (!(await deps.cambios.cambiarEstado(tenantId, a.id, a.estado, 'descartado', MOTIVO_EXCEDIDO))) r.carreras++;
       }
       if (grupo.some((a) => tipoDe(a) === 'alerta_cambia_demasiado')) continue;
       const texto = recorta(

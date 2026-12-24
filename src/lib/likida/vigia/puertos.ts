@@ -22,6 +22,7 @@ import type {
 } from './tipos';
 import type { enviarCorreo } from '@/lib/correo/enviar';
 import type { DepsGenerar } from './aviso/generar';
+import type { RepoCambios } from './aviso/cambios';
 import type { AvisoParaEntrega, DepsEntrega } from './aviso/entrega';
 
 export interface ResultadoRecibir {
@@ -206,6 +207,8 @@ export interface RepoVigia {
 export interface ContextoAvisosFlota {
   tenantId: string;
   generar: DepsGenerar;
+  /** Con esto la pasada también revisa si cambió lo ya avisado (`procesarCambios`). Sin esto, no lo revisa. */
+  cambios?: RepoCambios;
   entrega: DepsEntrega;
   /** Avisos `aprobado` listos para entregar (a lo más `limite`); la entrega vuelve a verificar el estado. */
   aprobados(limite: number): Promise<AvisoParaEntrega[]>;
@@ -214,6 +217,8 @@ export interface ContextoAvisosFlota {
 /** Puerto de la pasada de avisos: las flotas con el aviso encendido, ya con sus accesos. Sin él, el cron no corre avisos. */
 export interface PuertoAvisosCron {
   flotas(limite: number): Promise<ContextoAvisosFlota[]>;
+  /** `true` = alguna flota no se pudo leer en la última llamada a `flotas` (se saltó; las demás siguieron). */
+  huboError?(): boolean;
 }
 
 export interface DepsVigia {
