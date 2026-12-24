@@ -31,7 +31,9 @@ export function ciudadEstadoCp(l: string): { estado: string; cp: string } | null
 }
 const PESO_LIBRE = /^(\d[\d.,]*)\s*(KGM|KGS?|KILOS?|KILOGRAMOS?|TON\w*|TNE|LBS?|LBR|LIBRAS?)\b\.?$/i;
 const CANTIDAD_LIBRE = /^(\d[\d.,]*)\s*(piezas?|pzas?|pz|cajas?|bultos?|cartones?|tarimas?|pallets?)\b\.?$/i;
+// eslint-disable-next-line security/detect-unsafe-regex -- separador opcional sin tramos ambiguos y renglón acotado (renglones.ts); lineal en renglones.test.ts
 const PRODUCTO_LIBRE = /^clave\s+(?:de\s+)?producto(?:\s+sat)?\s*(?::\s*)?(\d{8})\b\s*(.*)$/i;
+// eslint-disable-next-line security/detect-unsafe-regex -- separador opcional sin tramos ambiguos y renglón acotado (renglones.ts); lineal en renglones.test.ts
 const ENCABEZADO_LUGAR = /^lugar\s+de\s+(origen|destino)\s*(?::\s*)?$/i;
 
 /** Lee el domicilio en líneas sueltas que sigue a «Lugar de origen:» / «Lugar de destino:». */

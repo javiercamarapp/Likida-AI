@@ -14,11 +14,14 @@ import type { ResultadoLector } from '../derivar';
 import { leerRotulosCorreo, rotuloDeLinea, separarInterfaz } from '../rotulos';
 import { CONF_CORREO, CONF_TEXTO_LIBRE, campoDeTexto, cerrarLectorCorreo, resolucionDe, sinTexto, textoDeCorreo, type OpcionesLectorCorreo } from './correo';
 
+// eslint-disable-next-line security/detect-unsafe-regex -- separador opcional sin tramos ambiguos y renglón acotado (renglones.ts); lineal en renglones.test.ts
 const CAJA = /^caja\s*(?:(?:no\.?|#|n[uú]m(?:ero)?\.?)\s*)?(?:[:.]\s*)?([A-Z0-9][A-Z0-9-]{2,13})$/i;
 const ROTULO_TEL = /^(?:tel(?:[eé]fono)?|cel(?:ular)?)/i;
 /** Lo que sigue al rótulo: separador, «+» opcional y al menos 7 signos de teléfono. Un solo reparto posible: no retrocede. */
+// eslint-disable-next-line security/detect-unsafe-regex -- separador opcional sin tramos ambiguos y renglón acotado (renglones.ts); lineal en renglones.test.ts
 const CUERPO_TEL = /^(?:\.?\s*(?:[:.]\s*)?\+|\.?\s*:)?[\d\s().-]{7,}$/;
 const ATENCION = /^(?:ant|atn|attn|atenci[oó]n)\.?\s*[:.]?\s*(.+)$/i;
+// eslint-disable-next-line security/detect-unsafe-regex -- separador opcional sin tramos ambiguos y renglón acotado (renglones.ts); lineal en renglones.test.ts
 const CP = /\bC\.?\s?P\.?\s*(?::\s*)?(\d{5})\b/i;
 
 /** El teléfono de «TEL. +52 …», solo dígitos y «+»; `null` si la línea no es un teléfono. */

@@ -39,6 +39,7 @@ function fechaEnEspanol(t: string): string {
 }
 
 const REGEX = {
+  // eslint-disable-next-line security/detect-unsafe-regex -- separador opcional sin tramos ambiguos y renglón acotado (renglones.ts); lineal en renglones.test.ts
   folio: /^(?:bol|b\/l)\s*(?:#|no\.?|number)\s*(?:[:.]\s*)?(.+)$/i,
   salida: /^ship(?:ping)?\s*date\s*:\s*(.+)$/i,
   llegada: /^(?:delivery|deliver|due)\s*date\s*:\s*(.+)$/i,
@@ -46,7 +47,9 @@ const REGEX = {
   consignee: /^consignee\s*:\s*(.+)$/i,
   piezas: /^(?:pieces|pcs|qty|quantity)\s*:\s*(.+)$/i,
   descripcion: /^(?:description(?:\s+of\s+(?:articles|goods))?|commodity)\s*:\s*(.+)$/i,
+  // eslint-disable-next-line security/detect-unsafe-regex -- separador opcional sin tramos ambiguos y renglón acotado (renglones.ts); lineal en renglones.test.ts
   peso: /^(?:gross\s+)?weight\s*(?:\(\s*lbs?\s*\)\s*)?:\s*(.+)$/i,
+  // eslint-disable-next-line security/detect-unsafe-regex -- separador opcional sin tramos ambiguos y renglón acotado (renglones.ts); lineal en renglones.test.ts
   pesoTotal: /^total\s+(?:gross\s+)?weight\s*(?:\(\s*lbs?\s*\)\s*)?:\s*(.+)$/i,
   hm: /^hm\s*:\s*(.+)$/i,
   notes: /^notes?\s*:\s*(.*)$/i,
@@ -65,6 +68,7 @@ export function partirNombreYDomicilio(t: string): { nombre: string; domicilio: 
 
 /** El número y su unidad («14502 lb», «14,502 LBS», «6577 kg», «14502»). */
 function pesoYUnidad(t: string): { numero: string; unidad: string | null } | null {
+  // eslint-disable-next-line security/detect-unsafe-regex -- separador opcional sin tramos ambiguos y renglón acotado (renglones.ts); lineal en renglones.test.ts
   const m = /^([\d.,]+)\s*([a-z]{1,8}\.?)?$/i.exec(t.trim());
   return m ? { numero: m[1], unidad: m[2] ? m[2].replace(/\.$/, '') : null } : null;
 }

@@ -243,6 +243,7 @@ function aplicarPar(par: Par, valor: string, fila: Fila, docCampos: Record<strin
     const f = /^(.*\S)\s+(\d{8})$/.exec(valor);
     if (f && !/^\d{8}\b/.test(valor)) { poner(fila, 'bienes_transp', f[2], conf2); poner(fila, 'descripcion', f[1], conf2); return; }
     // «BIENES TRANSPORTADOS»: a veces antepone la clave de 8 dígitos a la descripción.
+    // eslint-disable-next-line security/detect-unsafe-regex -- separador opcional sin tramos ambiguos y renglón acotado (renglones.ts); lineal en renglones.test.ts
     const m = /^(\d{8})\s*(?:[-–:]\s*)?(\S[^]*)$/.exec(valor.trim());
     if (m) { poner(fila, 'bienes_transp', m[1], conf2); poner(fila, 'descripcion', m[2], conf2); return; }
   }
