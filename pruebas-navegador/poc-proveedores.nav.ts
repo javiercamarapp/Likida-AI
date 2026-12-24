@@ -86,7 +86,12 @@ test.describe('PoC B: decisión humana de proveedor y CSV SAP con marca de expor
     await expect(aprobada.getByRole('button', { name: 'Aprobar', exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath('bandeja-sintetica.png'), fullPage: true });
     await aprobada.getByRole('button', { name: 'Aprobar', exact: true }).click();
-    await expect(aprobada.getByText('Aprobada', { exact: true })).toBeVisible();
+    // Al aprobar se vuelve a consultar al SAT; esta factura es sintética, así que hay que confirmarlo a propósito.
+    const deTodosModos = aprobada.getByRole('button', { name: 'Aprobar de todos modos', exact: true });
+    await expect(deTodosModos).toBeVisible({ timeout: 25_000 });
+    expect((await filas()).find(f => f.id === APROBADA)?.estado).toBe('pendiente');
+    await deTodosModos.click();
+    await expect(aprobada.getByText('Aprobada', { exact: true })).toBeVisible({ timeout: 25_000 });
     await rechazada.getByRole('button', { name: 'Rechazar', exact: true }).click();
     await rechazada.getByRole('button', { name: 'No', exact: true }).click();
     expect((await filas()).find(f => f.id === RECHAZADA)?.estado).toBe('pendiente');
