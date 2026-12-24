@@ -25,6 +25,10 @@ export function Barras({ valores, etiquetas = [], ancho = 360, alto = 150, hi, a
   textos?: string[];
 }) {
   const mx = Math.max(...valores, 1);
+  // Un neto puede ser negativo: la base baja lo necesario y esa barra cuelga de ella. Sin negativos, todo queda igual.
+  const mn = Math.min(...valores, 0);
+  const porUnidad = (alto - 26) / (mx - mn);
+  const base = alto - 20 + mn * porUnidad;
   const bw = ancho / Math.max(valores.length, 1);
   const paso = Math.ceil(valores.length / Math.max(4, Math.floor(ancho / 34)));
   const fuera = ancho >= ANCHO_ETIQUETAS_FUERA;
@@ -39,11 +43,11 @@ export function Barras({ valores, etiquetas = [], ancho = 360, alto = 150, hi, a
   const svg = (
     <Globo forma="barras"><svg className="chart" viewBox={`0 0 ${ancho} ${fuera ? alto - 20 : alto}`} preserveAspectRatio={fuera ? 'none' : undefined} role={aria ? 'img' : undefined} aria-label={aria} aria-hidden={aria ? undefined : true}>
       {valores.map((v, i) => {
-        const bh = (v / mx) * (alto - 26);
+        const bh = Math.max(Math.abs(v) * porUnidad, 1);
         return (
           <g key={i}>
-            <rect className={hi === i ? 'bar hi' : 'bar'} style={{ ['--i' as string]: i }} x={f1(i * bw + bw * 0.16)} y={f1(alto - 20 - bh)}
-              width={f1(bw * 0.68)} height={f1(Math.max(bh, 1))} rx="4">
+            <rect className={hi === i ? 'bar hi' : 'bar'} style={{ ['--i' as string]: i }} x={f1(i * bw + bw * 0.16)} y={f1(v < 0 ? base : base - v * porUnidad)}
+              width={f1(bw * 0.68)} height={f1(bh)} rx="4">
               <title>{textos?.[i] ?? `${etiquetas[i] ?? ''}: ${formato(v)}`}</title>
             </rect>
             {!fuera && rotula(i) ? <text className="axis" x={f1(i * bw + bw / 2)} y={alto - 4} textAnchor="middle">{etiquetas[i] ?? ''}</text> : null}
@@ -106,7 +110,7 @@ export function Linea({ valores, etiquetas = [], ancho = 360, alto = 150, aria, 
 export interface ParteDona { etiqueta: string; valor: number }
 
 /** Dona (`.donut`): arcos en la rampa neutra y una cifra al centro. */
-export function Dona({ partes, centro, lado = 124, aria }: { partes: ParteDona[]; centro?: string; lado?: number; aria?: string }) {
+export function Dona({ partes, centro, lado = 124, aria, formato = (v: number) => numero(v) }: { partes: ParteDona[]; centro?: string; lado?: number; aria?: string; formato?: (v: number) => string }) {
   const r = lado / 2 - 12;
   const tot = partes.reduce((a, x) => a + x.valor, 0) || 1;
   const largos = partes.map((x) => (x.valor / tot) * 100);
@@ -119,7 +123,7 @@ export function Dona({ partes, centro, lado = 124, aria }: { partes: ParteDona[]
           return (
             <circle key={i} className={`arc a${i % 6}`} cx={lado / 2} cy={lado / 2} r={r} pathLength={100}
               strokeDasharray={`${visible.toFixed(2)} ${(100 - visible).toFixed(2)}`} strokeDashoffset={(-inicios[i]).toFixed(2)}>
-              <title>{`${x.etiqueta}: ${numero(x.valor)} (${Math.round(largos[i])}%)`}</title>
+              <title>{`${x.etiqueta}: ${formato(x.valor)} (${Math.round(largos[i])}%)`}</title>
             </circle>
           );
         })}
@@ -144,13 +148,15 @@ export function Leyenda({ partes }: { partes: Array<{ etiqueta: string; valor: n
 
 /** Barras horizontales (`.hbars`) que se dibujan de izquierda a derecha. */
 export function BarrasH({ filas, formato = (v: number) => numero(v) }: { filas: Array<{ etiqueta: string; valor: number }>; formato?: (v: number) => string }) {
-  const mx = Math.max(...filas.map((r) => r.valor), 1);
+  // El ancho mide el TAMAÑO del valor. Uno negativo daba un ancho inválido y el navegador pintaba la barra llena: el
+  // cliente que pierde dinero parecía el mejor. Ahora se escala por tamaño y se pinta en rojo.
+  const mx = Math.max(...filas.map((r) => Math.abs(r.valor)), 1);
   return (
     <Globo forma="filas"><div className="hbars">
       {filas.map((r, i) => (
         <div className="hb" key={i}>
           <span>{r.etiqueta}</span>
-          <span className="hb-t"><i style={{ ['--i' as string]: i, width: `${((r.valor / mx) * 100).toFixed(1)}%` }} /></span>
+          <span className="hb-t"><i style={{ ['--i' as string]: i, width: `${((Math.abs(r.valor) / mx) * 100).toFixed(1)}%`, ...(r.valor < 0 ? { background: 'var(--bad)' } : {}) }} /></span>
           <span className="hb-v">{formato(r.valor)}</span>
         </div>
       ))}
