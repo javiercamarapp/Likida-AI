@@ -168,6 +168,8 @@ describe('guardia: enumeración de rutas y acciones de servidor', () => {
       // (mismo permiso, candado N7 y destinatarios); la lista se recalcula en el servidor y nunca toca un importe ni un renglón.
       'atencion/page.tsx#liberarEnBloque',
       // 21-dic-2026: las mismas acciones, ahora en la sección que la pestaña «Configuración» monta junto a las demás.
+      // 24-dic-2026: los umbrales de la jornada de la flota (horas y descansos). No lee ni escribe liquidaciones ni importes.
+      'configuracion/jornada.tsx#guardar',
       'configuracion/seccion.tsx#accionGuardar',
       'formato/seccion.tsx#accionGuardarAjustes',
       'formato/seccion.tsx#accionGuardarTelefonos',

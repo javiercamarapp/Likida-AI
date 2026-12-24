@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
+import { puedeAdministrar } from '@/lib/auth/permisos';
 import { leerFlash } from '@/lib/likida/mensaje_flash';
 import { getT } from '@/lib/i18n/servidor';
 import { Chips } from '@/app/ui-proto/piezas';
@@ -13,6 +14,7 @@ import { SeccionPolitica } from '../../../politicas/seccion';
 import { SeccionFormato } from '../formato/seccion';
 import { MarcoLiquidaciones } from '../marco-liquidaciones';
 import { SeccionEnvio } from './seccion';
+import { SeccionUmbralesJornada } from './jornada';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('agentes');
@@ -24,7 +26,8 @@ export const dynamic = 'force-dynamic';
 const RUTA = '/dashboard/agentes/liquidacion/configuracion';
 
 /**
- * Configuración de Liquidaciones, junta: envío, conceptos y retención, formato, parámetros de cuadre y política de gasto. Cada sección
+ * Configuración de Liquidaciones, junta: envío, conceptos y retención, formato, parámetros de cuadre, política de gasto y umbrales de
+ * jornada (los operadores viven en este mismo marco). Cada sección
  * conserva la puerta de SU ruta: la que el rol no abre no se pinta (Nómina y el contador no ven los parámetros de cuadre), y sus acciones
  * vuelven a comprobar la sesión.
  */
@@ -39,6 +42,8 @@ export default async function PaginaConfiguracionLiquidacion({ searchParams }: {
   const formato = ve('/dashboard/agentes/liquidacion/formato');
   const cuadre = ve('/dashboard/configuracion');
   const politica = ve('/dashboard/politicas');
+  const jornada = puedeAdministrar(rol) && ve('/dashboard/jornada');
+  const { t: to } = await getT('operacion');
   return (
     <MarcoLiquidaciones activa="configuracion" rol={rol} tenantId={tenantId} sufijo={sufijoTenant(sp)} sub={tx('liqp.cfg.sub')}>
       {flash.aviso ? <div className="liqp-avisos"><AvisoCompacto tono="ok" resumen={flash.aviso} /></div> : null}
@@ -49,6 +54,7 @@ export default async function PaginaConfiguracionLiquidacion({ searchParams }: {
           ...(formato ? [{ href: '#formato', nombre: tx('liqp.cfg.formato') }] : []),
           ...(cuadre ? [{ href: '#cuadre', nombre: tx('liqp.cfg.cuadre') }] : []),
           ...(politica ? [{ href: '#politica', nombre: tx('liqp.cfg.politica') }] : []),
+          ...(jornada ? [{ href: '#jornada', nombre: to('opj.cfg.chip') }] : []),
         ]} />
       </div>
       <div className="stack">
@@ -56,6 +62,7 @@ export default async function PaginaConfiguracionLiquidacion({ searchParams }: {
         {formato ? <SeccionFormato sp={sp} tenantId={tenantId} rol={rol} ruta={RUTA} /> : null}
         {cuadre ? <SeccionParametros sp={sp} tenantId={tenantId} /> : null}
         {politica ? <SeccionPolitica sp={sp} tenantId={tenantId} rol={rol} /> : null}
+        {jornada ? <SeccionUmbralesJornada sp={sp} tenantId={tenantId} /> : null}
       </div>
     </MarcoLiquidaciones>
   );

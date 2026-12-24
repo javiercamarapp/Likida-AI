@@ -142,6 +142,24 @@ export async function idDeJornada(tenantId: string, operadorId: string, dia: str
   return data ? String(data.id) : null;
 }
 
+/**
+ * De quién y de qué día es un expediente (para llevar un enlace viejo `?abrir=<jornada>` a la ficha del operador). Anclado al tenant.
+ * `null` si no existe en la flota o la base no contestó: quien llama cae a la lista de operadores, nunca a una ficha supuesta.
+ */
+export async function operadorDeJornada(tenantId: string, jornadaId: string): Promise<{ operadorId: string; dia: string } | null> {
+  const { data, error } = await acotada(
+    supabaseAdmin().from('jornada_dia').select('operador_id, dia')
+      .eq('tenant_id', tenantId).eq('id', jornadaId).maybeSingle(),
+    'jornada.dia.operador',
+  );
+  if (error) {
+    logger.error('jornada.operador_de_dia_ilegible', { tenant: tenantId, jornada: jornadaId, err: error.message });
+    return null;
+  }
+  const f = data as { operador_id: string; dia: string } | null;
+  return f ? { operadorId: String(f.operador_id), dia: String(f.dia) } : null;
+}
+
 /** El día (AAAA-MM-DD) de un expediente, anclado al tenant. `null` si no existe
  *  o la base no contestó: quien llama FALLA CERRADO (A37-S19-01). */
 export async function diaDeJornada(tenantId: string, jornadaId: string): Promise<string | null> {
@@ -687,6 +705,16 @@ async function retirarConformidad(tenantId: string, jornadaId: string): Promise<
   return null;
 }
 
+const SIN_MOTIVO = 'Una anulación sin motivo no es una anotación: es una edición anónima.';
+const MARCA_NO_VIVA = 'Esa marca no existe en tu flota o ya estaba anulada.';
+const CONFORMIDAD_SIN_RETIRAR = 'La marca quedó anulada, pero no pude retirar la conformidad del operador. Avisa a soporte antes de exportar el reporte de ese día.';
+const DIA_NO_ABIERTO = 'Ese día no existe en tu flota o ya estaba cerrado.';
+/**
+ * Los rechazos escritos para una persona. Lo que `anularAsiento` y `cerrarDia` devuelvan FUERA de esta lista es el texto crudo de la
+ * base: va al log, no a la pantalla.
+ */
+export const RECHAZOS_DEL_REGISTRO: ReadonlySet<string> = new Set([SIN_MOTIVO, MARCA_NO_VIVA, CONFORMIDAD_SIN_RETIRAR, DIA_NO_ABIERTO]);
+
 /**
  * Anula una marca. NO la borra: le pone motivo, autor y hora, y la deja en el
  * expediente. Es la mitad de una corrección; la otra mitad es `asentarMarca`
@@ -704,7 +732,7 @@ export async function anularAsiento(args: {
   ahora?: Date;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const motivo = args.motivo.trim();
-  if (motivo === '') return { ok: false, error: 'Una anulación sin motivo no es una anotación: es una edición anónima.' };
+  if (motivo === '') return { ok: false, error: SIN_MOTIVO };
 
   // A37-S48-03: la jornada del asiento y la conformidad que tenía, ANTES de anular, para dejar el sello retirado escrito en el motivo.
   const previo = await acotada(
@@ -746,12 +774,12 @@ export async function anularAsiento(args: {
     return { ok: false, error: error.message };
   }
   if (!data || data.length === 0) {
-    return { ok: false, error: 'Esa marca no existe en tu flota o ya estaba anulada.' };
+    return { ok: false, error: MARCA_NO_VIVA };
   }
   if (jornadaId && conforme.sello) {
     const fallo = await retirarConformidad(args.tenantId, jornadaId);
     if (fallo) {
-      return { ok: false, error: 'La marca quedó anulada, pero no pude retirar la conformidad del operador. Avisa a soporte antes de exportar el reporte de ese día.' };
+      return { ok: false, error: CONFORMIDAD_SIN_RETIRAR };
     }
   }
   return { ok: true };
@@ -783,7 +811,7 @@ export async function cerrarDia(args: {
     logger.error('jornada.cierre_fallo', { jornada: args.jornadaId, err: error.message });
     return { ok: false, error: error.message };
   }
-  if (!data || data.length === 0) return { ok: false, error: 'Ese día no existe en tu flota o ya estaba cerrado.' };
+  if (!data || data.length === 0) return { ok: false, error: DIA_NO_ABIERTO };
   return { ok: true };
 }
 

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import '../../agentes/liquidacion/proto.css';
 import { fechaCorta, fechaHoraMx, fechaMx, numero } from '@/lib/formato';
 import { importe } from '@/lib/likida/liquidacion_externa/presentacion';
@@ -25,7 +26,7 @@ const qs = (contexto: Array<[string, string]>, extra: Array<[string, string]> = 
   return p ? `?${p}` : '';
 };
 
-export function FichaOperador({ lectura, contexto, conDinero, puedeEditar, verLiquidaciones, tr = TR_OPERACION_ES }: {
+export function FichaOperador({ lectura, contexto, conDinero, puedeEditar, verLiquidaciones, jornada = null, tr = TR_OPERACION_ES }: {
   lectura: LecturaFicha;
   contexto: Array<[string, string]>;
   /** ¿El rol ve el área `dinero`? Sin ella no llega ni un importe (ya vienen en `null` desde el servidor). */
@@ -34,6 +35,8 @@ export function FichaOperador({ lectura, contexto, conDinero, puedeEditar, verLi
   puedeEditar: boolean;
   /** ¿El rol abre Liquidaciones? Sin eso, la bitácora no enlaza a su detalle. */
   verLiquidaciones: boolean;
+  /** La sección de jornada (`jornada.tsx`), o `null` si este rol o el perfil de la flota no la abre. */
+  jornada?: ReactNode;
   tr?: TrOperacion;
 }) {
   const { t, idioma } = tr;
@@ -96,6 +99,7 @@ export function FichaOperador({ lectura, contexto, conDinero, puedeEditar, verLi
           )}
         </Tarjeta>
       </div>
+      {jornada}
       <Tarjeta id="historial" variante="flush" clase="mt liqp-sec" titulo={t('opf.historial')}>
         {filas.length === 0 ? <Vacio icono="receipt" titulo={t('opf.historial.vacio')} /> : (
           <>

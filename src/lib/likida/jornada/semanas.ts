@@ -70,6 +70,28 @@ export function lunesDe(dia: string): string {
   return fecha(ms - ((dow + 6) % 7) * DIA_MS);
 }
 
+export interface VentanaSemanas {
+  desde: string;
+  hasta: string;
+  /** El `hasta` de la ventana anterior: siempre un domingo, para que sus semanas salgan completas. */
+  anterior: string;
+  /** El `hasta` de la ventana siguiente, o `null` si ésta ya llega a hoy. */
+  siguiente: string | null;
+}
+
+/**
+ * La ventana de la ficha del operador: `semanas` semanas que EMPIEZAN en lunes y terminan en `pedido` (o en hoy si no se pide, no es una
+ * fecha que exista o cae en el futuro). Empezar en lunes importa: `evaluarSemanas` solo evalúa semanas completas.
+ */
+export function ventanaDeSemanas(pedido: string | null | undefined, hoy: string, semanas = 3): VentanaSemanas {
+  const p = pedido ?? '';
+  const existe = /^\d{4}-\d{2}-\d{2}$/.test(p) && Number.isFinite(utc(p)) && fecha(utc(p)) === p;
+  const hasta = existe && p <= hoy ? p : hoy;
+  const desde = fecha(utc(lunesDe(hasta)) - (semanas - 1) * 7 * DIA_MS);
+  const sig = fecha(utc(lunesDe(hasta)) + (semanas * 7 + 6) * DIA_MS);
+  return { desde, hasta, anterior: fecha(utc(desde) - DIA_MS), siguiente: hasta >= hoy ? null : sig < hoy ? sig : hoy };
+}
+
 /**
  * Evalúa cada (operador × semana completa) de la ventana visible.
  *
