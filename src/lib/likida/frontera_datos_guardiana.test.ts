@@ -802,7 +802,9 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 371;
 // de pantallas: operadores sin teléfono bien contados (`administracion.ts`) y el filtro de avisos de conductores (`conductor/repo.ts`).
 // 23-dic-2026: 2708 → 2709. «Análisis» de Liquidaciones (`liquidacion_externa/repo.ts`): todas las bitácoras de la flota, por `acotada` y `traerTodo`,
 // con `tenant_id`. Funcionalidad nueva, no código migrado.
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_709;
+// 23-dic-2026: 2709 → 2712. «Pregúntale» por periodo (`orquestador/fuentes_reales.ts`): si la flota tiene archivos de peaje, cuáles, y sus renglones;
+// las tres con `tenant_id` y `acotada`, y las listas completas por `traerTodo`. Funcionalidad nueva, no código migrado.
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_712;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.

@@ -8,7 +8,7 @@ import { armarTableroViajes, posicionesDeGps } from '@/lib/likida/orquestador/ta
 // Datos 100 % sintéticos.
 const d = vi.hoisted(() => ({ posiciones: vi.fn(), filtros: [] as Array<[string, unknown, unknown?]>, resultado: { data: [] as unknown[], error: null as null | { message: string } } }));
 vi.mock('@/lib/likida/comercial', () => ({ getUltimasPosiciones: (...a: unknown[]) => d.posiciones(...a) }));
-vi.mock('@/lib/likida/presupuesto', () => ({ acotada: (q: unknown) => q }));
+vi.mock('@/lib/likida/presupuesto', async (orig) => ({ ...((await orig()) as object), acotada: (q: unknown) => q }));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => {
     const q: Record<string, unknown> = {};

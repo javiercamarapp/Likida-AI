@@ -9,6 +9,7 @@ import { resumirSalud } from './salud_agentes';
 import { armarTableroViajes, textoAntiguedad, type FilaViaje, type TableroViajes } from './tablero_viajes';
 import { ETIQUETA_DESTINO, DESTINOS, MOTIVOS, MAX_RESUMEN, PATRON_FOLIO, validarEscalacion } from './escalamiento';
 import { hoyMx } from '@/lib/formato';
+import { BASES_BITACORAS, ENFOQUES_BITACORAS, ENFOQUES_PEAJES, MAX_ARCHIVOS_PEAJE, consultarBitacoras, consultarPeajes, leerVentana } from './consultas_periodo';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LAS HERRAMIENTAS DEL ORQUESTADOR — la «pestaña tipo chat» sobre las fuentes
@@ -220,6 +221,56 @@ registrar('estado_liquidacion_externa',
     const e = await fuentes().liquidacionExterna(ctx.tenantId);
     if (e === null) return { disponible: false, nota: 'La liquidación externa todavía no está activa en esta cuenta. No inventes cifras.' };
     return resumirLiquidacionExterna(e, ahora());
+  });
+
+const FECHAS = {
+  desde: { type: 'string', maxLength: 10, description: 'Primer día, AAAA-MM-DD. Resuelve tú «este mes», «ayer» o «diciembre» con la fecha de hoy. Omítelo para no poner límite.' },
+  hasta: { type: 'string', maxLength: 10, description: 'Último día, AAAA-MM-DD, incluido.' },
+} as const;
+
+registrar('consultar_bitacoras',
+  'Las BITÁCORAS (liquidaciones de operadores) por fechas y por operador: cuántas hay, monto neto, percepciones y deducciones, cuántas se enviaron, están por salir, detenidas o no se envían, y por qué. Es la herramienta para TODA pregunta de bitácoras, liquidaciones, pagos a operadores, retenidas, negativos o conceptos. SOLO LECTURA.',
+  {
+    type: 'object',
+    properties: {
+      ...FECHAS,
+      base: { type: 'string', enum: [...BASES_BITACORAS], description: 'Qué fecha se filtra. recepcion = cuándo LLEGÓ a Likida (úsala si preguntan «recibimos», «llegaron», «entraron»). fin_de_bitacora = cuándo termina la bitácora (por omisión).' },
+      enfoque: { type: 'string', enum: [...ENFOQUES_BITACORAS], description: 'resumen (por omisión: totales y estados) · detenidas (lista con operador y motivo) · operadores (los de mayor neto) · conceptos (percepciones y deducciones) · por_dia (serie).' },
+      operador: { type: 'string', maxLength: 80, description: 'Nombre de UN operador, si preguntan por alguien.' },
+    },
+    additionalProperties: false,
+  },
+  async (args, ctx) => {
+    const v = leerVentana(args);
+    if (!v.ok) return v.error;
+    const filas = await fuentes().bitacoras(ctx.tenantId);
+    if (filas === null) return { disponible: false, nota: 'Las bitácoras todavía no están activas en esta cuenta. No inventes cifras.' };
+    return consultarBitacoras(filas, args);
+  });
+
+registrar('consultar_peajes',
+  'El GASTO DE PEAJES (casetas) por fechas: total cobrado, número de cobros, casetas y unidades con más gasto, gasto por día y cobros por revisar con el proveedor. Es la herramienta para TODA pregunta de casetas, peajes, TAG, IAVE o PASE. Sin fechas usa el último archivo recibido. SOLO LECTURA.',
+  {
+    type: 'object',
+    properties: {
+      ...FECHAS,
+      enfoque: { type: 'string', enum: [...ENFOQUES_PEAJES], description: 'resumen (por omisión) · casetas · unidades · por_dia (serie) · por_revisar (cobros señalados por las reglas y su motivo).' },
+      caseta: { type: 'string', maxLength: 60, description: 'Solo los cobros de esta caseta.' },
+      unidad: { type: 'string', maxLength: 60, description: 'Solo los cobros de este número económico.' },
+    },
+    additionalProperties: false,
+  },
+  async (args, ctx) => {
+    const v = leerVentana(args);
+    if (!v.ok) return v.error;
+    const revisar = args.enfoque === 'por_revisar';
+    const c = await fuentes().cobrosPeaje(ctx.tenantId, v.valor, !revisar);
+    if (c === null) return { disponible: false, nota: 'Los peajes todavía no están activos en esta cuenta. No inventes cifras.' };
+    if (c === 'demasiados') return { error: 'rango_muy_amplio', instruccion: `Esa ventana abarca más de ${MAX_ARCHIVOS_PEAJE} archivos (unos dos meses). Pide a la persona un rango más corto.` };
+    if (c.archivos.length === 0) return { cobros: 0, nota: 'No hay ningún archivo de peajes en esa ventana. Dilo así; no uses cifras de otro periodo.', ver: '/dashboard/agentes/peajes' };
+    if (!revisar) return consultarPeajes(c, args, v.valor, null);
+    const r = await Promise.all(c.archivos.map((a) => fuentes().revisionPeaje(ctx.tenantId, a.id)));
+    return consultarPeajes(c, args, v.valor, r.filter((x) => x !== null));
   });
 
 registrar('reclamacion_peajes',

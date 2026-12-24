@@ -9,6 +9,7 @@
 //     invocaciones concurrentes no pueden pisarse el estado.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { hoyMx } from '@/lib/formato';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { acotada } from '../presupuesto';
@@ -960,7 +961,7 @@ export async function filasParaAnalisis(tenantId: string, extraordinarias: Reado
   const uno = (x: unknown) => (Array.isArray(x) ? x[0] : x) as Record<string, unknown> | null | undefined;
   const filas = await traerTodo<Record<string, unknown>>(
     (a, b) => acotada(supabaseAdmin().from('liquidacion_externa')
-      .select('id, clave_externa, operador_id, periodo_hasta, total, moneda, estado, enviada_en, conceptos, operador:operador_id(nombre), liquidacion_desglose(tipo_operador, retenida_motivo, decision_final), liquidacion_entrega_correo(estado)', a === 0 ? { count: 'exact' } : {})
+      .select('id, clave_externa, operador_id, periodo_hasta, created_at, total, moneda, estado, enviada_en, conceptos, operador:operador_id(nombre), liquidacion_desglose(tipo_operador, retenida_motivo, decision_final), liquidacion_entrega_correo(estado)', a === 0 ? { count: 'exact' } : {})
       .eq('tenant_id', tenantId).order('id').range(a, b), 'liquidacion_externa.analisis') as never,
     'liquidacion_externa.analisis');
   return filas.map((r) => ({
@@ -974,6 +975,8 @@ export async function filasParaAnalisis(tenantId: string, extraordinarias: Reado
     claveExterna: String(r.clave_externa), operadorId: String(r.operador_id), operador: (uno(r.operador)?.nombre as string | null | undefined) ?? null,
     tipo: (uno(r.liquidacion_desglose)?.tipo_operador as string | null | undefined) ?? null, fecha: String(r.periodo_hasta).slice(0, 10),
     neto: r.total == null ? Number.NaN : Number(r.total), moneda: String(r.moneda ?? 'MXN'),
+    recibida: typeof r.created_at === 'string' ? hoyMx(new Date(r.created_at)) : null,
+    retenidaMotivo: (uno(r.liquidacion_desglose)?.retenida_motivo as string | null | undefined) ?? null,
     conceptos: (Array.isArray(r.conceptos) ? r.conceptos : []).map((c) => {
       const x = c as { tipo?: unknown; descripcion?: unknown; monto?: unknown };
       return { tipo: String(x.tipo ?? ''), descripcion: String(x.descripcion ?? ''), monto: x.monto == null ? Number.NaN : Number(x.monto) };

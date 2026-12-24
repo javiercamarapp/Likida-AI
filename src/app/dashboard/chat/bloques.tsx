@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { mxn, numero } from '@/lib/formato';
 import { Dona, Leyenda, Linea } from '@/app/ui-proto/graficas';
+import { useSearchParams } from 'next/navigation';
+import { Icono } from '@/app/ui-proto/iconos';
 import type { Visual } from './respuestas';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 
@@ -18,6 +20,12 @@ function LineaAlAncho(p: Omit<ComponentProps<typeof Linea>, 'ancho'>) {
     return () => ro.disconnect();
   }, []);
   return <div ref={caja}><Linea {...p} ancho={ancho} /></div>;
+}
+
+/** Descarga de un reporte del panel. Quien previsualiza una flota (`?tenant=`) baja el de ESA flota; la ruta de export valida sesión y permiso. */
+function EnlaceReporte({ etiqueta, ruta }: { etiqueta: string; ruta: string }) {
+  const tenant = useSearchParams()?.get('tenant');
+  return <a className="chip rv-chat__fuente" data-tipo="reporte" href={tenant ? `${ruta}&tenant=${encodeURIComponent(tenant)}` : ruta} download>{etiqueta}<Icono nombre="download" /></a>;
 }
 
 /**
@@ -36,6 +44,7 @@ export default function BloqueRespuesta({ v, indice, nuevo = false, t = T_RESTO_
       </section>
     );
   }
+  if (v.tipo === 'reporte') return <EnlaceReporte etiqueta={v.etiqueta} ruta={v.ruta} />;
   if (v.tipo === 'dona') {
     const total = v.segmentos.reduce((s, x) => s + x.valor, 0);
     return (

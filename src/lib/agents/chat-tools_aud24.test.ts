@@ -31,7 +31,7 @@ vi.mock('@/lib/likida/fiscal', () => ({ resolverPeriodo: vi.fn(), getGastosFisca
 vi.mock('@/lib/likida/carta_porte_datos', () => ({ getEstadoCartaPorte: vi.fn() }));
 vi.mock('@/lib/saludo', () => ({ ahoraMs: () => Date.parse('2026-09-01T18:00:00Z') }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock('@/lib/likida/presupuesto', () => ({ acotada: (q: unknown) => q }));
+vi.mock('@/lib/likida/presupuesto', async (orig) => ({ ...((await orig()) as object), acotada: (q: unknown) => q }));
 const tablasConsultadas: string[] = [];
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
@@ -101,7 +101,9 @@ describe('TC-N3 · `total` es el conteo real de la flota, no el límite de la co
 
 /** Texto libre permitido: se resuelve contra datos de la flota YA cargados en memoria, nunca contra la base. */
 // P6: `convenio_viaje.folio` es el mismo caso que `detalle_viaje.folio`: valida con el patrón estricto de folio y se busca EN MEMORIA entre los viajes abiertos ya cargados.
-const PARAMS_TEXTO_RESUELTOS_EN_MEMORIA = new Set(['tablero_viajes.terminal', 'tablero_viajes.cliente', 'detalle_viaje.folio', 'convenio_viaje.folio']);
+const PARAMS_TEXTO_RESUELTOS_EN_MEMORIA = new Set(['tablero_viajes.terminal', 'tablero_viajes.cliente', 'detalle_viaje.folio', 'convenio_viaje.folio',
+  // 23-dic: operador, caseta y unidad se comparan EN MEMORIA contra filas ya leídas; las fechas pasan por `leerVentana` (AAAA-MM-DD que exista) antes de tocar nada.
+  'consultar_bitacoras.operador', 'consultar_bitacoras.desde', 'consultar_bitacoras.hasta', 'consultar_peajes.caseta', 'consultar_peajes.unidad', 'consultar_peajes.desde', 'consultar_peajes.hasta']);
 
 describe('TC-N6 · la lista del analista sale del código, no de una lista a mano', () => {
   /** `TOOLS_LECTURA` de analista.ts, leída del fuente: es la lista que el chat de verdad recibe. */

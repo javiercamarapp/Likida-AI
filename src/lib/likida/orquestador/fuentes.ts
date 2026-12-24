@@ -14,6 +14,9 @@ import type { EstadoLiquidacionExterna } from '../liquidacion_externa/esquema';
 import type { LiquidacionExterna } from '../liquidacion_externa/repo';
 import type { ReporteReclamacion } from '../peajes/reclamacion';
 import type { FilaJornadaDia } from '../jornada/repo';
+import type { FilaAnalisis } from '../liquidacion_externa/analisis';
+import type { CategoriaCobro } from '../peajes/reglas_cobro';
+import type { ArchivoPeaje, Ventana } from './consultas_periodo';
 import type { ResultadoAvisoTarea } from './aviso_escalacion';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -59,7 +62,20 @@ export interface EntregaLiquidacionExterna {
 /** El último desglose de peajes (no anulado) con su reporte de reclamación PASE × GPS × geocerca. `null` reporte = no hay desglose. */
 export interface ReclamacionPeajes { desglose: { id: string; proveedor: string | null; periodoDesde: string | null; periodoHasta: string | null } | null; reporte: ReporteReclamacion | null }
 
+/** Los cobros de los archivos de peaje que contestan una ventana, y con qué criterio se eligieron. */
+export interface CobrosPeaje {
+  criterio: 'archivo' | 'cruce'; archivos: ArchivoPeaje[];
+  lineas: Array<{ archivoId: string; fecha: string | null; caseta: string | null; unidad: string | null; monto: number }>;
+}
+/** Lo que las reglas de cobro señalan en un archivo. */
+export interface RevisionPeaje { lineasConCandidato: number; montoConCandidato: number; porCategoria: Array<{ categoria: CategoriaCobro; n: number; monto: number }> }
+
 export interface Fuentes {
+  /** TODAS las bitácoras de la flota (completo o lanza). `null` = la base no tiene la liquidación externa. */
+  bitacoras(tenantId: string): Promise<FilaAnalisis[] | null>;
+  /** Archivos de peaje de la ventana con sus cobros. `'demasiados'` = más archivos de los que se leen por pregunta; `null` = la base no tiene peajes. */
+  cobrosPeaje(tenantId: string, v: Ventana, conLineas: boolean): Promise<CobrosPeaje | 'demasiados' | null>;
+  revisionPeaje(tenantId: string, archivoId: string): Promise<RevisionPeaje | null>;
   entradaTablero(tenantId: string, ahora: Date): Promise<EntradaTableroConCatalogos>;
   vigia(tenantId: string, ahora: Date): Promise<{ datos: DatosVigia; grupos: GrupoVigia[] | null }>;
   buzon(tenantId: string, ahora: Date): Promise<{ conteo: ConteoBuzon; entregas: EntregasBuzon | null }>;

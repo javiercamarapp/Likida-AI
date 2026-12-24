@@ -11,6 +11,11 @@ import { MARCA_RETENIDA_OMITIDA } from './desglose_reglas';
 /** enviada: ya salió · cola: por salir · negativo / otro: detenida para revisión · fallida: no se pudo entregar · no_enviada: anterior al arranque o descartada. */
 export const GRUPOS = ['enviada', 'cola', 'negativo', 'otro', 'fallida', 'no_enviada'] as const;
 export type GrupoCuadre = (typeof GRUPOS)[number];
+/** Cada grupo en palabras (para el chat; las pantallas usan su i18n). */
+export const MOTIVO_GRUPO: Record<GrupoCuadre, string> = {
+  enviada: 'Enviada', cola: 'Por salir', negativo: 'Detenida: neto negativo', otro: 'Detenida: por revisar', fallida: 'No se pudo entregar',
+  no_enviada: 'No se envía (anterior al arranque o descartada)',
+};
 
 export function grupoDe(f: { estado: string; enviadaEn: string | null; retenidaMotivo: string | null; decisionFinal: string | null; entregas: readonly string[]; neto: number }): GrupoCuadre {
   if (f.enviadaEn !== null || f.estado === 'enviada' || f.estado === 'acusada') return 'enviada';
@@ -37,6 +42,8 @@ export interface FilaAnalisis {
   grupo: GrupoCuadre; extraordinaria: boolean;
   claveExterna: string; operadorId: string; operador: string | null; tipo: string | null; fecha: string; neto: number; moneda: string;
   conceptos: Array<{ tipo: string; descripcion: string; monto: number }>;
+  /** Día de México en que Likida la recibió y el texto de la retención: solo los pide el chat. */
+  recibida?: string | null; retenidaMotivo?: string | null;
 }
 export interface FiltroAnalisis { desde: string | null; hasta: string | null; tipo: string | null }
 export interface OperadorAnalisis { operadorId: string; operador: string | null; tipo: string | null; n: number; neto: number; ultima: string }

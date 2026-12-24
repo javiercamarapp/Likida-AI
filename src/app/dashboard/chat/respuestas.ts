@@ -1,6 +1,7 @@
 import type { DashboardKpis, Acreditables } from '@/lib/likida/analytics';
 import { mxn, litros, numero } from '@/lib/formato';
 import { etiquetaToolAdmin } from './etiquetas-copiloto';
+import { esRutaDeReporte } from '@/lib/likida/orquestador/ruta_reporte';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { trBCompleto, trDashboardBEs } from '@/lib/i18n/tr_dashboard_b';
@@ -24,7 +25,8 @@ export type Visual =
   | { tipo: 'tabla'; filas: Array<[string, string]> }
   | { tipo: 'dona'; segmentos: Array<{ etiqueta: string; valor: number }> }
   | { tipo: 'cifra'; valor: string; nota?: string }
-  | { tipo: 'serie'; puntos: Array<{ dia: string; valor: number }>; formato: 'mxn' | 'numero' };
+  | { tipo: 'serie'; puntos: Array<{ dia: string; valor: number }>; formato: 'mxn' | 'numero' }
+  | { tipo: 'reporte'; etiqueta: string; ruta: string };
 
 /** Un paso REAL del agente (tool) con lo que midió este navegador: el tiempo entre su `inicio` y su `fin`. Nunca texto del modelo. */
 export interface PasoTraza { tool: string; listo: boolean; ms?: number }
@@ -84,6 +86,8 @@ export const etiquetaTool = (t: TResto = T_RESTO_ES): Record<string, string> => 
   convenio_viaje: t('ch.revisando_el_convenio_del_viaje'),
   estado_liquidacion_externa: t('ch.revisando_la_entrega_de_liquidaciones'),
   reclamacion_peajes: t('ch.revisando_los_cobros_de_peajes'),
+  consultar_bitacoras: t('ch.leyendo_las_bitacoras'),
+  consultar_peajes: t('ch.sumando_los_peajes'),
   estado_jornada: t('ch.revisando_el_registro_de_jornada'),
   escalar_a_persona: t('ch.dejando_la_tarea_para_la_persona'),
   entregar_respuesta: t('op.armando_la_respuesta'),
@@ -122,6 +126,8 @@ export function respuestaDeBloques(bloques: Array<Record<string, unknown>>, tb: 
       visuales.push({ tipo: 'dona', segmentos: b.segmentos as Array<{ etiqueta: string; valor: number }> });
     } else if (b.tipo === 'serie' && Array.isArray(b.puntos)) {
       visuales.push({ tipo: 'serie', puntos: b.puntos as Array<{ dia: string; valor: number }>, formato: b.formato === 'mxn' ? 'mxn' : 'numero' });
+    } else if (b.tipo === 'reporte' && typeof b.etiqueta === 'string' && esRutaDeReporte(b.ruta)) {
+      visuales.push({ tipo: 'reporte', etiqueta: b.etiqueta, ruta: b.ruta });
     } else if (b.tipo === 'accion' && typeof b.accion === 'string') {
       // Solo el copiloto de superadmin emite este bloque; el modo cliente nunca lo pinta (`acciones` apagado).
       accion = b as unknown as AccionPropuesta;
@@ -167,6 +173,13 @@ export const catalogoConsulta = (t: TResto = T_RESTO_ES): Array<{ categoria: str
   },
 ]);
 export const CATALOGO_CONSULTA = catalogoConsulta();
+
+/** Los temas de una flota con perfil `cinco_agentes`: sus bitácoras llegan de su sistema, así que «lo comprobado» y «la tasa de cuadre» no aplican. */
+export const catalogoCincoAgentes = (t: TResto = T_RESTO_ES): Array<{ categoria: string; preguntas: string[] }> => ([
+  { categoria: t('ch.p5.bitacoras'), preguntas: [t('ch.p5.b1'), t('ch.p5.b2'), t('ch.p5.b3')] },
+  { categoria: t('ch.p5.peajes'), preguntas: [t('ch.p5.p1'), t('ch.p5.p2'), t('ch.p5.p3')] },
+  { categoria: t('ch.p5.agentes'), preguntas: [t('ch.p5.a1'), t('ch.p5.a2')] },
+]);
 
 /** `acred` de una flota con perfil: lo fiscal está FUERA DEL PLAN (no se leyó). Distinto de `null` = «no hay datos / no se pudo leer». */
 export const FUERA_DEL_PLAN = 'fuera_del_plan' as const;

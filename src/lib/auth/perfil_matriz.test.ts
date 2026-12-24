@@ -92,8 +92,8 @@ describe('matriz: lo permitido es exactamente la lista del perfil', () => {
 
   it('el chat (abierto el 11-nov) solo conserva las herramientas de los cinco agentes; lo fiscal, el gasto y la cobranza figuran negados', () => {
     const porId = new Map(deSuperficie('herramienta del chat').map((f) => [f.id, f.veredicto]));
-    for (const h of ['kpis_flota', 'liquidaciones_flota', 'consultar_carta_porte', 'estado_vigia', 'tablero_viajes', 'salud_agentes']) expect(porId.get(h), h).toBe('permitido');
-    for (const h of ['acreditables_periodo', 'motor_fiscal', 'serie_gasto', 'estado_cobranza', 'estado_autofactura', 'estado_buzon', 'top_rutas']) expect(porId.get(h), h).toBe('negado');
+    for (const h of ['consultar_bitacoras', 'consultar_peajes', 'consultar_carta_porte', 'estado_vigia', 'tablero_viajes', 'salud_agentes']) expect(porId.get(h), h).toBe('permitido');
+    for (const h of ['kpis_flota', 'liquidaciones_flota', 'serie_liquidado', 'acreditables_periodo', 'motor_fiscal', 'serie_gasto', 'estado_cobranza', 'estado_autofactura', 'estado_buzon', 'top_rutas']) expect(porId.get(h), h).toBe('negado');
     expect(deSuperficie('analista del chat').every((f) => f.veredicto === 'permitido')).toBe(true);
   });
 
