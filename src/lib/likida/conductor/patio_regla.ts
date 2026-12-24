@@ -1,4 +1,5 @@
 import type { BotonAcuse } from '@/lib/meta/client';
+import { opcionesDeEnvio } from '@/lib/meta/plantillas_catalogo';
 import type { Salida } from './mensajes';
 import type { EventoPatioFila, ViajeContexto } from './repo';
 import { resolverSitio, normalizarNombre, type SitioCatalogo } from './sitio_derivado';
@@ -153,18 +154,19 @@ export function excepcionesPatio(eventos: readonly EventoPatioFila[]): Excepcion
   return salida;
 }
 
-export function armarAvisoPatioDistinto(v: ViajeContexto, c: Comparacion): MensajeSaliente {
+export function armarAvisoPatioDistinto(v: ViajeContexto, c: Comparacion, ubicacion: string | null = null): MensajeSaliente {
   const chofer = una(v.operadorNombre ?? 'El chofer', 60) || 'El chofer';
   const folio = v.folio || v.id.slice(0, 8);
   const esperado = c.esperado ?? 'el patio indicado';
   return {
     texto: `Aviso para el supervisor: ${chofer} dice que entrega en «${c.elegido}» (viaje ${folio}), pero la instrucción dice «${esperado}». Confírmalo antes de que la caja quede en el patio equivocado y genere estadías.`,
     botones: [{ id: `${PREFIJO_BOTON.jefeAtiendo}:${v.id}`, titulo: 'Ya lo atiendo' }],
-    // N08 (aviso_supervisor_patio_distinto_v1): aprobada en Meta; su entrada de catálogo la deja T-A5-59 (aquí no se toca el catálogo).
+    // N08, aprobada en Meta. Por `opcionesDeEnvio`: valida el número y el orden de las variables contra el texto aprobado.
     plantilla: {
       nombre: 'aviso_supervisor_patio_distinto_v1',
-      parametros: [chofer, folio, una(c.elegido, 60), una(esperado, 60)],
-      botones: [{ tipo: 'respuesta_rapida', indice: 0, payload: `${PREFIJO_BOTON.jefeAtiendo}:${v.id}` }],
+      ...opcionesDeEnvio('aviso_supervisor_patio_distinto_v1', {
+        cuerpo: [chofer, una(c.elegido, 60) || 'otro patio', folio, una(esperado, 60), ubicacion ?? 'sin dato'], idsBotones: v.id,
+      }),
     },
   };
 }

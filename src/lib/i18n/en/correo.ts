@@ -8,6 +8,8 @@ export const correo: Record<keyof typeof correoEs, string> = {
   'pl.codigo.rotulo': 'One-time code',
   'pl.liga': 'Button not opening? Copy this link into your browser:',
   'pl.pie.marca': 'Trip settlement over WhatsApp',
+  'pl.pie.privacidad': 'Privacy',
+  'pl.pie.terminos': 'Terms',
   'pl.baja.enlace': 'Unsubscribe from these emails',
   'pl.baja.texto': 'Unsubscribe',
 

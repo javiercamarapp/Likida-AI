@@ -26,6 +26,8 @@
 // estímulo que no le toca.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { topeIngresosPeajeMxn } from '../normas/lif';
+
 type Procedencia = 'declarado' | 'detectado' | 'inferido' | 'default' | 'ausente';
 
 interface CampoPerfil<T> {
@@ -40,6 +42,8 @@ interface Perfil {
    *  una cifra fabricada. El monto exacto (`ingresosAnualesMxn`) gana si
    *  alguien lo declara después. */
   ingresosMenoresA300M?: CampoPerfil<boolean>;
+  /** El tope de la LIF 2027 (fr. V) bajó a $250M: el sí/no de 300 no lo contesta. */
+  ingresosMenoresA250M?: CampoPerfil<boolean>;
   parteRelacionada?: CampoPerfil<boolean>;
   dedicacionExclusivaCarga?: CampoPerfil<boolean>;
   regimenElegible?: CampoPerfil<boolean>;
@@ -109,7 +113,7 @@ function leerPerfil(perfilCrudo: unknown): Perfil {
 }
 
 export const PREGUNTA_ESTIMULO_PEAJE =
-  '¿Los ingresos totales anuales de la flota en el último ejercicio fueron menores a $300 millones, y es parte relacionada de otra empresa (LISR art. 179)? De eso depende el estímulo de peaje del 50% (LIF 2026 art. 20-A). Likida no verifica la dedicación exclusiva ni que las casetas sean de la Red Nacional.';
+  '¿Los ingresos totales anuales de la flota en el último ejercicio fueron menores a $250 millones, de $250 a menos de $300 millones, o de $300 millones o más, y es parte relacionada de otra empresa (LISR art. 179)? De eso depende el estímulo de peaje del 50% (LIF art. 20-A: tope de $300 millones en 2026 y de $250 millones en 2027). Likida no verifica la dedicación exclusiva ni que las casetas sean de la Red Nacional.';
 
 export interface ElegibilidadEstimuloPeaje {
   /** `null` = el perfil todavía no lo declara. El motor lo trata como no
@@ -123,13 +127,24 @@ export interface ElegibilidadEstimuloPeaje {
  * archivo. `perfilCrudo` es `tenant.perfil` tal cual sale de la base —
  * quien llama nunca necesita saber su forma interna.
  */
-export function calificaEstimuloPeaje(perfilCrudo: unknown): ElegibilidadEstimuloPeaje {
+export function calificaEstimuloPeaje(perfilCrudo: unknown, anioEjercicio: number): ElegibilidadEstimuloPeaje {
   const perfil = leerPerfil(perfilCrudo);
-  const ingresos = decidir(perfil.ingresosAnualesMxn);
-  const menoresA300M = ingresos !== undefined ? ingresos < 300_000_000 : decidir(perfil.ingresosMenoresA300M);
+  const menores = menoresAlTope(perfil, anioEjercicio);
   const parteRelacionada = decidir(perfil.parteRelacionada);
-  if (menoresA300M === undefined || parteRelacionada === undefined) return { elegible: null };
-  return { elegible: menoresA300M && !parteRelacionada };
+  if (menores === undefined || parteRelacionada === undefined) return { elegible: null };
+  return { elegible: menores && !parteRelacionada };
+}
+
+/** ¿Los ingresos declarados están bajo el tope de ESE ejercicio? `undefined` = lo declarado no alcanza para decirlo. */
+function menoresAlTope(perfil: Perfil, anioEjercicio: number): boolean | undefined {
+  const tope = topeIngresosPeajeMxn(anioEjercicio);
+  if (tope === null) return undefined;
+  const ingresos = decidir(perfil.ingresosAnualesMxn);
+  if (ingresos !== undefined) return ingresos < tope;
+  const a300 = decidir(perfil.ingresosMenoresA300M);
+  if (tope === 300_000_000) return a300;
+  // «Menores a $300M» a secas no dice si están bajo $250M; «$300M o más» sí lo contesta.
+  return a300 === false ? false : decidir(perfil.ingresosMenoresA250M);
 }
 
 /**
@@ -203,6 +218,7 @@ export function declararIngresosYParteRelacionada(ingresosAnualesMxn: number, pa
  *  puede afirmar (ausente, inferido o default). Nunca expone el campo crudo. */
 export function umbralPeajeDeclarado(perfilCrudo: unknown): {
   ingresosMenoresA300M: boolean | null;
+  ingresosMenoresA250M: boolean | null;
   parteRelacionada: boolean | null;
 } {
   const perfil = leerPerfil(perfilCrudo);
@@ -210,6 +226,7 @@ export function umbralPeajeDeclarado(perfilCrudo: unknown): {
   const menores = ingresos !== undefined ? ingresos < 300_000_000 : decidir(perfil.ingresosMenoresA300M);
   return {
     ingresosMenoresA300M: menores ?? null,
+    ingresosMenoresA250M: menoresAlTope(perfil, 2027) ?? null,
     parteRelacionada: decidir(perfil.parteRelacionada) ?? null,
   };
 }
@@ -218,9 +235,27 @@ function campo<T>(valor: T): CampoPerfil<T> {
   return { valor, procedencia: 'declarado' };
 }
 
-export function declararUmbralPeaje(ingresosMenoresA300M: boolean, parteRelacionada: boolean): Record<string, unknown> {
+/** Los tres rangos del formulario. `menor` es la respuesta de antes de la LIF 2027 (solo «menores a $300M»). */
+export function rangoIngresos(v: string): Pick<DatosOnboarding, 'ingresosMenoresA300M' | 'ingresosMenoresA250M'> | null {
+  if (v === 'menor_250') return { ingresosMenoresA300M: true, ingresosMenoresA250M: true };
+  if (v === 'entre_250_300') return { ingresosMenoresA300M: true, ingresosMenoresA250M: false };
+  if (v === 'mayor') return { ingresosMenoresA300M: false, ingresosMenoresA250M: false };
+  if (v === 'menor') return { ingresosMenoresA300M: true };
+  return null;
+}
+
+/** El inverso, para prellenar el select. Vacío = falta contestar (también si solo consta «menores a $300M»). */
+export function valorRangoIngresos(u: { ingresosMenoresA300M: boolean | null; ingresosMenoresA250M: boolean | null }): string {
+  if (u.ingresosMenoresA300M === false) return 'mayor';
+  if (u.ingresosMenoresA250M === true) return 'menor_250';
+  if (u.ingresosMenoresA300M === true && u.ingresosMenoresA250M === false) return 'entre_250_300';
+  return '';
+}
+
+export function declararUmbralPeaje(ingresosMenoresA300M: boolean, parteRelacionada: boolean, ingresosMenoresA250M?: boolean): Record<string, unknown> {
   return {
     ingresosMenoresA300M: campo(ingresosMenoresA300M),
+    ...(ingresosMenoresA250M !== undefined ? { ingresosMenoresA250M: campo(ingresosMenoresA250M) } : {}),
     parteRelacionada: campo(parteRelacionada),
   };
 }
@@ -229,6 +264,7 @@ export function declararUmbralPeaje(ingresosMenoresA300M: boolean, parteRelacion
  *  no contestó: no se inventa un "no" por un select vacío. */
 export interface DatosOnboarding {
   ingresosMenoresA300M: boolean;
+  ingresosMenoresA250M?: boolean;
   parteRelacionada: boolean;
   dedicacionExclusivaCarga?: boolean;
   regimenElegible?: boolean;
@@ -264,7 +300,7 @@ export interface DatosOnboarding {
   poliza?: { aseguradora: string; numero?: string; telefono800?: string };}
 
 export function declararOnboarding(d: DatosOnboarding): Record<string, unknown> {
-  const patch: Record<string, unknown> = { ...declararUmbralPeaje(d.ingresosMenoresA300M, d.parteRelacionada) };
+  const patch: Record<string, unknown> = { ...declararUmbralPeaje(d.ingresosMenoresA300M, d.parteRelacionada, d.ingresosMenoresA250M) };
   if (d.dedicacionExclusivaCarga !== undefined) patch.dedicacionExclusivaCarga = campo(d.dedicacionExclusivaCarga);
   if (d.regimenElegible !== undefined) patch.regimenElegible = campo(d.regimenElegible);
   if (d.transporteDedicado !== undefined) patch.transporteDedicado = campo(d.transporteDedicado);
@@ -311,9 +347,10 @@ function parcheHechosExtra(d: Partial<DatosOnboarding>): Record<string, unknown>
 export function declararHechos(d: Partial<DatosOnboarding>): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   if (d.ingresosMenoresA300M !== undefined && d.parteRelacionada !== undefined) {
-    Object.assign(patch, declararUmbralPeaje(d.ingresosMenoresA300M, d.parteRelacionada));
+    Object.assign(patch, declararUmbralPeaje(d.ingresosMenoresA300M, d.parteRelacionada, d.ingresosMenoresA250M));
   } else {
     if (d.ingresosMenoresA300M !== undefined) patch.ingresosMenoresA300M = campo(d.ingresosMenoresA300M);
+    if (d.ingresosMenoresA250M !== undefined) patch.ingresosMenoresA250M = campo(d.ingresosMenoresA250M);
     if (d.parteRelacionada !== undefined) patch.parteRelacionada = campo(d.parteRelacionada);
   }
   if (d.dedicacionExclusivaCarga !== undefined) patch.dedicacionExclusivaCarga = campo(d.dedicacionExclusivaCarga);
@@ -336,7 +373,9 @@ export function declararHechos(d: Partial<DatosOnboarding>): Record<string, unkn
 /** El umbral de peaje ya está declarado (las dos preguntas). Es el corte
  *  que desbloquea el panel del dueño: lo demás del onboarding es opcional. */
 export function onboardingFiscalListo(perfilCrudo: unknown): boolean {
-  return calificaEstimuloPeaje(perfilCrudo).elegible !== null;
+  // Sin mirar el año: que cambie el tope el 1-ene no puede volver a cerrar un panel ya abierto.
+  const u = umbralPeajeDeclarado(perfilCrudo);
+  return u.ingresosMenoresA300M !== null && u.parteRelacionada !== null;
 }
 
 /** Llave de `tenant.perfil` donde queda la decisión «lo confirmo con mi contador». */

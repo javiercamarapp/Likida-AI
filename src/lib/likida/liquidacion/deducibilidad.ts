@@ -9,6 +9,7 @@
 // resumen. Un número que no llega a quien decide no arregla nada.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { citaRfa29 } from '../normas/consulta';
 import type { Gasto, Liquidacion } from '@/types/likida';
 import { pagoPendiente, LEYENDA_PAGO_PENDIENTE } from '../cuadre/engine';
 
@@ -51,6 +52,8 @@ export function filasDeducibilidad(
      */
     gastos?: Array<Pick<Gasto, 'formaPago' | 'pagadoEn' | 'monto'>>;
   },
+  /** Ejercicio de los comprobantes («2026»): decide si la RFA citada sigue rigiendo. */
+  anioEjercicio?: string,
 ): FilaDeducibilidad[] | null {
   if (!(liq.totalComprobado > 0)) return null;
   // Las tres cubetas TIENEN que sumar el total comprobado. Si no suman, algo
@@ -75,7 +78,7 @@ export function filasDeducibilidad(
           label: 'Deducible para ISR — sujeto a permiso CRE vigente',
           monto: liq.totalDeducible,
           tono: 'condicionado',
-          pie: 'LISR 27-III y RFA 2026 regla 2.9 exigen que el CFDI de combustible consigne el permiso CRE vigente del proveedor. El sistema no lo valida — confírmelo con su contador.',
+          pie: `LISR 27-III y ${citaRfa29(anioEjercicio)} exigen que el CFDI de combustible consigne el permiso CRE vigente del proveedor. El sistema no lo valida — confírmelo con su contador.`,
         }
       : { label: 'Deducible para ISR', monto: liq.totalDeducible, tono: 'bueno' });
   }

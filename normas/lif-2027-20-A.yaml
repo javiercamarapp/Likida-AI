@@ -1,0 +1,84 @@
+id: lif-2027-art-20-A
+tipo: ley
+jerarquia: 1
+instrumento: "Ley de Ingresos de la Federación para el Ejercicio Fiscal de 2027"
+articulo_o_regla: "20, apartado A (estímulos fiscales)"
+titulo: "Estímulo de IEPS de diésel para transporte, y estímulo del 50% de peaje (ejercicio 2027)"
+citas_en_codigo: ["LIF 2027 Art. 20", "LIF 2027 Art. 20-A"]
+fecha_publicacion: 2026-11-13
+fecha_vigencia_desde: 2027-01-01
+fecha_vigencia_hasta: 2027-12-31
+fuente_url: "https://www.diputados.gob.mx/LeyesBiblio/pdf/LIF_2027.pdf"
+fuente_tipo: diputados_oficial
+estado_verificacion: verificado_fuente_primaria
+nota_verificacion: >
+  Texto extraído del PDF oficial de la Cámara de Diputados (nueva ley, DOF
+  13-nov-2026; transitorio Primero: en vigor el 1-ene-2027) y cotejado palabra por
+  palabra contra el art. 20 de la LIF 2026. Solo rige el ejercicio 2027: para
+  2026 se cita la ficha lif-2026-art-20-A.
+
+# ── QUÉ CAMBIÓ FRENTE A 2026 EN LO QUE USA LIKIDA ────────────────────────────
+cambios_frente_a_2026:
+  - "Fr. V (peaje 50%): el tope de ingresos totales anuales BAJA de 300 a 250 millones de pesos. Una flota de $250 a menos de $300 millones calificaba en 2026 y YA NO califica en 2027."
+  - "Fr. IV (IEPS de diésel): sin cambios de fondo ni en los medios de pago."
+
+estimulo_diesel_transporte:
+  texto_vigente: >
+    Se otorga un estímulo fiscal a las personas contribuyentes que importen o
+    adquieran diésel o biodiésel y sus mezclas para su consumo final y que sea para
+    uso automotriz en vehículos que se destinen exclusivamente al transporte público
+    y privado, de personas o de carga, así como el turístico, consistente en permitir
+    el acreditamiento de un monto equivalente al impuesto especial sobre producción y
+    servicios que las personas que enajenen diésel o biodiésel y sus mezclas en
+    territorio nacional hayan causado por la enajenación de estos combustibles...
+    ---
+    el monto que se podrá acreditar será el que resulte de multiplicar la cuota del
+    impuesto especial sobre producción y servicios que corresponda según el tipo de
+    combustible... con los ajustes que, en su caso, correspondan, vigente en el
+    momento en que se haya realizado la importación o adquisición del diésel..., por
+    el número de litros importados o adquiridos.
+    ---
+    El acreditamiento a que se refiere esta fracción únicamente podrá efectuarse
+    contra el impuesto sobre la renta causado en el ejercicio que tenga la persona
+    contribuyente, correspondiente al mismo ejercicio en que se importe o adquiera el
+    diésel o biodiésel y sus mezclas, utilizando la forma oficial que mediante reglas
+    de carácter general dé a conocer el Servicio de Administración Tributaria; en
+    caso de no hacerlo, perderá el derecho a realizarlo con posterioridad.
+    ---
+    Para que proceda el acreditamiento a que se refiere esta fracción, el pago por la
+    importación o adquisición de diésel o de biodiésel y sus mezclas a distribuidores
+    o estaciones de servicio, deberá efectuarse con: monedero electrónico autorizado
+    por el Servicio de Administración Tributaria; tarjeta de crédito, débito o de
+    servicios, expedida a favor de la persona contribuyente que pretenda hacer el
+    acreditamiento; con cheque nominativo expedido por la persona importadora o
+    adquirente para abono en cuenta del enajenante, o bien, transferencia electrónica
+    de fondos desde cuentas abiertas a nombre de la persona contribuyente en
+    instituciones que componen el sistema financiero y las entidades que para tal
+    efecto autorice el Banco de México.
+  como_se_calcula: "cuota IEPS vigente al momento de la compra × LITROS. No es el IEPS trasladado en el CFDI."
+
+estimulo_peaje:
+  texto_vigente: >
+    Se otorga un estímulo fiscal a las personas contribuyentes que se dediquen
+    exclusivamente al transporte terrestre público y privado, de carga o pasaje, así
+    como el turístico, que utilizan la Red Nacional de Autopistas de Cuota, que
+    obtengan en el ejercicio fiscal en el que hagan uso de la infraestructura
+    carretera de cuota, ingresos totales anuales para los efectos del impuesto sobre
+    la renta menores a 250 millones de pesos, consistente en permitir un
+    acreditamiento de los gastos realizados en el pago de los servicios por el uso de
+    la infraestructura mencionada hasta en un 50 por ciento del gasto total erogado
+    por este concepto. El estímulo será aplicable únicamente cuando se cumplan con
+    los requisitos que mediante reglas de carácter general establezca el Servicio de
+    Administración Tributaria. El estímulo no podrá ser aplicable por las personas
+    morales que se consideran partes relacionadas de acuerdo con el artículo 179 de
+    la Ley del Impuesto sobre la Renta.
+  condiciones:
+    - "Dedicarse EXCLUSIVAMENTE al transporte terrestre de carga, pasaje o turístico"
+    - "Usar la RED NACIONAL DE AUTOPISTAS DE CUOTA (no cualquier caseta)"
+    - "Ingresos totales anuales del ejercicio MENORES a $250,000,000"
+    - "No ser parte relacionada (LISR art. 179)"
+verificado_el: 2026-12-24
+usado_en_codigo:
+  - "normas/lif.ts — citaLif y topeIngresosPeajeMxn por ejercicio"
+  - "perfil/preguntas.ts — calificaEstimuloPeaje"
+  - "liquidacion/acreditable.ts — condiciones impresas en el PDF"

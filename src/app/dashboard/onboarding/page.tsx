@@ -7,7 +7,7 @@ import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { CONECTORES } from '@/lib/likida/conectores/registro';
 import type { CategoriaConector } from '@/lib/likida/conectores/tipos';
 import {
-  onboardingFiscalListo, umbralPeajeDeclarado, stackDeclarado,
+  onboardingFiscalListo, umbralPeajeDeclarado, valorRangoIngresos, stackDeclarado,
   declararOnboarding, formularioDeclarado, LLAVE_ONBOARDING_POSPUESTO,
 } from '@/lib/likida/perfil/preguntas';
 import { puedeAdministrar } from '@/lib/auth/permisos';
@@ -127,7 +127,7 @@ export default async function OnboardingFlotaPage({
         accion={accion}
         gps={gps} erp={erp} tag={tag} monedero={monedero}
         inicial={{
-          ingresos: umbral.ingresosMenoresA300M === null ? '' : umbral.ingresosMenoresA300M ? 'menor' : 'mayor',
+          ingresos: valorRangoIngresos(umbral),
           parte: umbral.parteRelacionada === null ? '' : umbral.parteRelacionada ? 'si' : 'no',
           gps: stack.gps ?? '',
           erp: stack.erp ?? '',

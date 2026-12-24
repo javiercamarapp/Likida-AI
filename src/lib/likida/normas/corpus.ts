@@ -234,6 +234,22 @@ export const NORMAS: readonly Norma[] = [
     ]
   },
   {
+    "archivo": "lif-2027-20-A.yaml",
+    "id": "lif-2027-art-20-A",
+    "tipo": "ley",
+    "instrumento": "Ley de Ingresos de la Federación para el Ejercicio Fiscal de 2027",
+    "articulo_o_regla": "20, apartado A (estímulos fiscales)",
+    "titulo": "Estímulo de IEPS de diésel para transporte, y estímulo del 50% de peaje (ejercicio 2027)",
+    "estado_verificacion": "verificado_fuente_primaria",
+    "fuente_url": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LIF_2027.pdf",
+    "verificado_el": "2026-12-24",
+    "jerarquia": 1,
+    "citasEnCodigo": [
+      "LIF 2027 Art. 20",
+      "LIF 2027 Art. 20-A"
+    ]
+  },
+  {
     "archivo": "lisr-27-III.yaml",
     "id": "lisr-27-fr-III",
     "tipo": "ley",

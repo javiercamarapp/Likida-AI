@@ -460,7 +460,7 @@ async function atenderEstadia(
     if (viaje.estatus === 'liquidado') return { mensajes: [{ texto: 'Ese viaje ya está cerrado. 👍' }] };
     const config = await deps.config(e.tenantId);
     const hitos = await deps.cargarHitos(e.tenantId, viaje.id);
-    const respuesta = (boton.opcion === 'no' ? 'no' : 'si') as RespuestaEstadia;
+    const respuesta = (boton.opcion === 'no' || boton.opcion === 'problema' ? boton.opcion : 'si') as RespuestaEstadia;
     const mensajes = await responderEstadiaDescarga(deps.estadia ?? puertosEstadiaReales(), { viaje, hitos, config, respuesta, ahora });
     return { mensajes };
   } catch (err) {

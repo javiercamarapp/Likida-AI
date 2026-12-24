@@ -63,7 +63,7 @@ export interface ResultadoAlertasEstadia {
 
 /** El texto y la plantilla del aviso. Texto con la hora exacta; plantilla = la genérica de operación. */
 /** T-A5-45: por qué se avisa a la descarga interactiva y con quién se reportó el chofer (dato de ejecución, nunca del repo). */
-export interface ExtraAvisoEstadia { motivo?: 'no_inicio' | 'sin_respuesta'; contacto?: string | null }
+export interface ExtraAvisoEstadia { motivo?: 'no_inicio' | 'sin_respuesta' | 'problema'; contacto?: string | null }
 
 export function armarAlertaEstadia(v: ViajeContexto, e: Estancia, umbralMin: number, ahora: Date, zona?: string, extra: ExtraAvisoEstadia = {}): MensajeSaliente {
   const chofer = (v.operadorNombre ?? 'El chofer').replace(/\s+/g, ' ').trim().slice(0, 60) || 'El chofer';
@@ -75,11 +75,21 @@ export function armarAlertaEstadia(v: ViajeContexto, e: Estancia, umbralMin: num
   const contacto = (extra.contacto ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
   const conContacto = contacto ? ` Se reportó con ${contacto}.` : '';
   const texto = extra.motivo
-    ? `Estadía en la descarga: ${chofer} lleva ${duracion} en ${lugar}${sitio ? ` de ${sitio}` : ''} (viaje ${folio}) y ${extra.motivo === 'no_inicio' ? 'contestó que la descarga AÚN NO inicia' : 'no contestó si ya inició la descarga'}.${conContacto} Llegó a las ${llegada} (hora de su mensaje). Llámale o apóyalo con el cliente; está en el tablero.`
+    ? `Estadía en la descarga: ${chofer} lleva ${duracion} en ${lugar}${sitio ? ` de ${sitio}` : ''} (viaje ${folio}) y ${extra.motivo === 'no_inicio' ? 'contestó que la descarga AÚN NO inicia' : extra.motivo === 'problema' ? 'reporta un PROBLEMA para descargar' : 'no contestó si ya inició la descarga'}.${conContacto} Llegó a las ${llegada} (hora de su mensaje). Llámale o apóyalo con el cliente; está en el tablero.`
     : `Estadía larga: ${chofer} lleva ${duracion} en ${lugar}${sitio ? ` de ${sitio}` : ''} (viaje ${folio}). Llegó a las ${llegada} (hora de su mensaje) y no ha avisado su salida. Tu alerta está en ${textoTiempo(umbralMin)}. Revísalo en el tablero.`;
-  const resumen = extra.motivo === 'no_inicio' ? `descarga sin iniciar, ${duracion} (${folio})`
-    : extra.motivo === 'sin_respuesta' ? `sin respuesta, ${duracion} en descarga (${folio})`
-    : `lleva ${duracion} en ${lugar} (${folio})`;
+  // N09 (aprobada): la de la descarga, con su estado y el contacto. La estadía larga sin pregunta sigue con la genérica.
+  if (extra.motivo) {
+    const estado = extra.motivo === 'no_inicio' ? 'el operador indica que no ha iniciado'
+      : extra.motivo === 'problema' ? 'el operador reporta un problema' : 'el operador no ha contestado';
+    return {
+      texto, botones: [],
+      plantilla: {
+        nombre: 'aviso_supervisor_estadia_descarga_v1',
+        ...opcionesDeEnvio('aviso_supervisor_estadia_descarga_v1', { cuerpo: [chofer, duracion, sitio || 'el sitio de descarga', folio, estado, contacto || 'sin dato'], idsBotones: v.id }),
+      },
+    };
+  }
+  const resumen = `lleva ${duracion} en ${lugar} (${folio})`;
   return {
     texto,
     botones: [],
@@ -149,16 +159,23 @@ async function avisarEstadia(
   }
 }
 
-/** La pregunta «¿ya inició la descarga?» al chofer (con respaldo de plantilla N07, aún sin entrada en el catálogo: la deja T-A5-59). */
+/** La pregunta «¿ya inició la descarga?» al chofer, con respaldo de la plantilla N07 (por aprobar: si Meta la rechaza, el supervisor se entera por «sin respuesta»). */
 export function armarPreguntaEstadia(v: ViajeContexto, e: Estancia): MensajeSaliente {
   const s: Salida = preguntaEstadiaDescarga(v, textoTiempo(e.minutos ?? 0));
   const folio = v.folio || v.id.slice(0, 8);
   return {
     texto: s.texto,
     botones: s.botones ?? [],
-    // N07 (conductor_estadia_descarga_v1) todavía NO está en el catálogo ni aprobada por Meta: si Meta la rechaza (132001), la pregunta
-    // queda sin entregar y el aviso al supervisor sale igual por «sin respuesta». No se usa `opcionesDeEnvio` (lanzaría fuera del catálogo).
-    plantilla: { nombre: 'conductor_estadia_descarga_v1', idioma: 'es_MX', parametros: [(v.operadorNombre ?? 'chofer').split(' ')[0].slice(0, 40), folio, textoTiempo(e.minutos ?? 0)] },
+    plantilla: {
+      nombre: 'conductor_estadia_descarga_v1',
+      ...opcionesDeEnvio('conductor_estadia_descarga_v1', {
+        cuerpo: [
+          (v.operadorNombre ?? '').trim().split(/\s+/)[0].slice(0, 40) || 'chofer', textoTiempo(e.minutos ?? 0),
+          (v.destino ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'la descarga', folio,
+        ],
+        idsBotones: v.id,
+      }),
+    },
   };
 }
 
@@ -289,7 +306,7 @@ export async function responderEstadiaDescarga(p: PuertosEstadia, x: EntradaResp
     }
 
     const r: ResultadoAlertasEstadia = { revisadas: 1, alertas: 0, yaReclamadas: 0, sinDestinatario: 0, fueraDeVentana: 0, rechazosReintentables: 0, fallos: [] };
-    const res = await avisarEstadia(p, v, hl, e, umbralDe(config, 'descarga', v.clienteId) ?? 0, config, ahora, r, { motivo: 'no_inicio', contacto: hl.contactoNombre });
+    const res = await avisarEstadia(p, v, hl, e, umbralDe(config, 'descarga', v.clienteId) ?? 0, config, ahora, r, { motivo: x.respuesta === 'problema' ? 'problema' : 'no_inicio', contacto: hl.contactoNombre });
     return [acuseEstadiaDescarga('no', res === 'entregado' || res === 'en_cola')];
   } catch (err) {
     logger.error('conductor.estadia_respuesta_fallo', { viaje: v.id, err: err instanceof Error ? err.message : String(err) });

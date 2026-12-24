@@ -228,13 +228,13 @@ export function armarPreguntaContacto(v: ViajeContexto, h: HitoFila): MensajeSal
 }
 
 /**
- * La plantilla de reserva de los pasos de rampa y «¿cómo descargas?». Todavía NO existe en el catálogo ni está aprobada por Meta (la deja
- * T-A5-59, como la N07 de la estadía): fuera de la ventana de 24 h la pregunta no se entrega, el claim queda cerrado y el ciclo del viaje
+ * La plantilla de reserva de los pasos de rampa y «¿cómo descargas?», con los mismos botones que el mensaje. Mientras Meta no la apruebe, fuera de la ventana de 24 h la pregunta no se entrega, el claim queda cerrado y el ciclo del viaje
  * sigue sin ella (la pregunta es de excepción y nunca bloquea). Dentro de la ventana —lo normal, el chofer acaba de escribir «ya llegué»—
  * sale como texto con botones.
  */
-const plantillaPendiente = (nombre: string, v: ViajeContexto) => ({
-  nombre, idioma: 'es_MX', parametros: [una(v.operadorNombre ?? 'chofer', 40).split(' ')[0] || 'chofer', v.folio || v.id.slice(0, 8)],
+const plantillaReporte = (nombre: string, v: ViajeContexto) => ({
+  nombre,
+  ...opcionesDeEnvio(nombre, { cuerpo: [una(v.operadorNombre ?? 'chofer', 40).split(' ')[0] || 'chofer', v.folio || v.id.slice(0, 8)], idsBotones: v.id }),
 });
 
 /** El mensaje del paso que decidió `decidirReporteLlegada`, listo para `enviar`. `pagina` solo importa en la rampa. */
@@ -243,11 +243,11 @@ export function armarPreguntaReporte(paso: PasoReporte, v: ViajeContexto, h: Hit
     case 'contacto': return armarPreguntaContacto(v, h);
     case 'rampa': {
       const s = preguntaRampa(v.id, pagina);
-      return { texto: s.texto, botones: s.botones ?? [], plantilla: plantillaPendiente('conductor_rampa_descarga_v1', v) };
+      return { texto: s.texto, botones: s.botones ?? [], plantilla: plantillaReporte('conductor_rampa_descarga_v1', v) };
     }
     case 'como_descarga': {
       const s = mensajePreguntaComoDescarga(contextoDe(v));
-      return { texto: s.texto, botones: s.botones ?? [], plantilla: plantillaPendiente('conductor_como_descarga_v1', v) };
+      return { texto: s.texto, botones: s.botones ?? [], plantilla: plantillaReporte('conductor_como_descarga_v1', v) };
     }
   }
 }

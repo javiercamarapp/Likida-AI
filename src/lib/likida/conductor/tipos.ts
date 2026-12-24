@@ -121,6 +121,10 @@ export const PREFIJO_BOTON = {
   patioEntrega: 'hito_patio',
   /** T-A5-45: respuesta al «¿ya inició la descarga?» (2 h en el cliente). Tercer segmento: `si` o `no`. */
   estadiaDescarga: 'estadia_descarga',
+  /** Los botones de la plantilla N07 (respaldo fuera de ventana de la misma pregunta). Se leen como `estadia_descarga` con su opción. */
+  descargaInicio: 'descarga_inicio',
+  descargaNoInicia: 'descarga_no_inicia',
+  descargaProblema: 'descarga_problema',
   /** T-A5-46: respuesta al «¿cómo terminó la descarga?». Tercer segmento: `completa`, `no_recibida` o `caja_cargada`. */
   resultadoDescarga: 'resultado_descarga',
   /** T-A5-47: botones de la plantilla N01 («Acepto el viaje» / «No puedo tomarlo») y «Entendido» de las instrucciones (N02). Solo `<prefijo>:<viaje>`. */
@@ -149,6 +153,10 @@ export interface BotonLeido {
 }
 
 /** Los botones que, además del viaje, nombran EL HITO que se recordó: así un recordatorio viejo no registra otro hito. */
+const OPCION_N07: Readonly<Record<string, 'si' | 'no' | 'problema'>> = {
+  [PREFIJO_BOTON.descargaInicio]: 'si', [PREFIJO_BOTON.descargaNoInicia]: 'no', [PREFIJO_BOTON.descargaProblema]: 'problema',
+};
+
 const PREFIJOS_CON_HITO: readonly string[] = [PREFIJO_BOTON.recordatorioRegistrar, PREFIJO_BOTON.recordatorioProblema];
 
 /**
@@ -184,6 +192,8 @@ export function leerBotonConductor(texto: string | undefined): BotonLeido | null
     if (!PREFIJOS_CON_HITO.includes(prefijo) || !esTipoHito(hito)) return null;
     return { prefijo, viajeId: viajeId.toLowerCase(), hito };
   }
+  const opcionN07 = OPCION_N07[prefijo];
+  if (opcionN07) return { prefijo: PREFIJO_BOTON.estadiaDescarga, viajeId: viajeId.toLowerCase(), hito: null, opcion: opcionN07 };
   return { prefijo, viajeId: viajeId.toLowerCase(), hito: null };
 }
 

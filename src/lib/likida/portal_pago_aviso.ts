@@ -70,7 +70,7 @@ export function correoDePropuesta(a: AvisoPropuesta): Correo {
     titulo: 'Un cliente registró un pago en tu portal',
     parrafos: [
       `${a.cliente} entró al enlace de pago de la factura ${a.identificaFactura} y dejó registrado un depósito.`,
-      'Todavía NO está aplicado a la factura: el saldo de tu cartera no se movió. Es lo que tu cliente afirma haber pagado, y queda esperando a que lo cruces contra tu estado de cuenta. Cuando lo concilies, Likida crea el abono real y la factura se actualiza.',
+      'Todavía no está aplicado a la factura: el saldo de tu cartera no se movió. Es lo que tu cliente afirma haber pagado, y queda esperando a que lo cruces contra tu estado de cuenta. Cuando lo concilies, Likida crea el abono real y la factura se actualiza.',
     ],
     datos: [
       ['Cliente', a.cliente],
@@ -82,6 +82,7 @@ export function correoDePropuesta(a: AvisoPropuesta): Correo {
     ],
     boton: { texto: 'Abrir Likida', href: `${appUrl()}/dashboard` },
     tono: 'atencion',
+    imagen: 'dinero',
     porQueLoRecibes: `Recibes este correo porque administras la facturación de ${a.flota} en Likida y un cliente registró un pago en su enlace.`,
   };
 }

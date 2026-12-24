@@ -201,7 +201,9 @@ function palabrasClave(s: string): Set<string> {
  */
 function oracionesConCita(texto: string, patrones: readonly RegExp[]): string[] {
   return texto
-    .split(/(?:(?<!\d)\.|\.(?!\d))+|[\n;]+/)
+    // El punto de una abreviatura («Art. 20-A», «fr. IV») tampoco: dejaba «LIF 2026 Art» por un lado y «20-A» por el
+    // otro, y una ley vencida citada así no se detectaba.
+    .split(/(?:(?<!\d|\bart|\bfr|\bap)\.|(?<!\bart|\bfr|\bap)\.(?!\d))+|[\n;]+/i)
     .map((s) => s.trim())
     .filter((s) => s.length > 0 && patrones.some((p) => p.test(s)));
 }
@@ -471,6 +473,25 @@ function citaVencidaEnPresente(id: string, reply: string): boolean {
 }
 
 /**
+ * La LIF es anual y su art. 20-A se llama igual cada año: «LIF 20-A» casa con la ficha de 2026 Y con la de 2027.
+ * Si el texto dice el año, manda el año. Si no lo dice, se atribuye a UNA: la que trajo la tool y rige hoy (o, si
+ * ninguna la trajo, la que rige hoy). Sin esto se borraba una cita correcta por culpa de la ley del otro año.
+ */
+function unaLifPorAnio(citadas: string[], texto: string, permitidas: Set<string>, dia: string): string[] {
+  const familia = citadas.filter((id) => /^lif-\d{4}-/.test(id));
+  if (familia.length === 0) return citadas;
+  const anioDe = (id: string) => id.slice(4, 8);
+  const nombrados = new Set([...texto.matchAll(/\bLIF[\s-]*(20\d\d)|Ejercicio Fiscal de (20\d\d)/gi)].map((m) => m[1] ?? m[2]));
+  const elegidas = familia.some((id) => nombrados.has(anioDe(id)))
+    ? familia.filter((id) => nombrados.has(anioDe(id)))
+    : [familia.find((id) => permitidas.has(id) && anioDe(id) === dia.slice(0, 4))
+      ?? familia.find((id) => permitidas.has(id))
+      ?? familia.find((id) => anioDe(id) === dia.slice(0, 4))
+      ?? familia[0]];
+  return citadas.filter((id) => !familia.includes(id) || elegidas.includes(id));
+}
+
+/**
  * Quita del texto toda cita normativa que no venga de `permitidas` NI sea, por
  * su ORACIÓN, la misma afirmación que ya se entregó en `historial`.
  *
@@ -490,7 +511,8 @@ export function guardiaFundamento(reply: string, permitidas: string[], historial
   const OBLIGA = /\b(?:est[áa]s?\s+obligad\w*|es\s+obligatorio|la\s+ley\s+exige|por\s+ley)\b/i;
   const suavizar = noVinculantes.length > 0 && OBLIGA.test(reply);
 
-  const citadas = citasEnTexto(reply);
+  const dia = hoyMx(hoy);
+  const citadas = unaLifPorAnio(citasEnTexto(reply), reply, ok, dia);
   // MEMORIA POR TEMA: una cita que ninguna tool trajo este turno se admite si,
   // y SOLO si, la oración que la trae ahora habla del mismo asunto que la
   // oración que la trajo antes. El id solo no basta — ver comentario arriba de
@@ -500,7 +522,6 @@ export function guardiaFundamento(reply: string, permitidas: string[], historial
   }
   // A39-S50-01: una ficha cuyo `exigibleHasta` ya pasó (RFA 2026 desde el 1-ene-2027) se puede NOMBRAR para decir que ya no rige,
   // nunca para sostener una afirmación en presente. Una oración que la cita sin marca de pasado se trata como cita no autorizada.
-  const dia = hoyMx(hoy);
   // W43: lo que se quita por vencida se AVISA (vigencia por confirmar); sin sucesora verificada no se inventa otra vigencia.
   const finesDeVigencia = new Set<string>();
   for (const id of citadas) {

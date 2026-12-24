@@ -153,15 +153,17 @@ describe('cron asistencia — el reloj reserva la unidad atómica (REN-31-C1)', 
   //   5. telefonoDeRol('flota_admin')                      → 1 consulta
   //   6. telefonoJefeDe (el dueño sin teléfono)            → 1 consulta
   //   7. anotarEventoIncidencia                            → 1 consulta
-  //   8. sendButtons al destinatario                       → 1 envío
+  //   8. enviarAvisoEmergencia: línea, ventana, respaldo
+  //      y registro del envío                              → 4 consultas
+  //      mensaje con botones y, si rebota, la plantilla    → 2 envíos
   //   9. alertarOperador (nivel 4 o aviso fallido) que,
   //      con ALERTA_WA puesto, manda WhatsApp              → 1 envío
-  //                                        TOTAL: 8 consultas, 2 envíos
+  //                                        TOTAL: 12 consultas, 3 envíos
   //
   // La octava (la ventana de cobranza) la encontró la continuación 2 de la
   // auditoría 31: el `{consultas: 7}` original no la contaba, y el auditor de
   // pruebas demostró que una consulta de más pasaba con 31/31 verdes.
-  const PEOR_CASO_ESCALADA_MS = 8 * TECHO_PASO_CONSULTA_MS + 2 * TECHO_ENVIO_WHATSAPP_MS;
+  const PEOR_CASO_ESCALADA_MS = 12 * TECHO_PASO_CONSULTA_MS + 3 * TECHO_ENVIO_WHATSAPP_MS;
 
   it('una escalada admitida en el último instante cabe ENTERA antes del maxDuration', async () => {
     const antes = Date.now();
@@ -189,7 +191,7 @@ describe('cron asistencia — el reloj reserva la unidad atómica (REN-31-C1)', 
     // El hachazo de Vercel cuenta desde que ENTRÓ la petición. Anclar `venceEn`
     // después del prólogo le regala a la corrida todo lo que el prólogo tardó.
     demoraInterruptorMs = 60;
-    const margen = margenUnidadAtomicaMs({ consultas: 8, envios: 2, extraMs: EXTRA_LATIDO_MS });
+    const margen = margenUnidadAtomicaMs({ consultas: 12, envios: 3, extraMs: EXTRA_LATIDO_MS });
     const antes = Date.now();
     await GET(new Request(URL_CRON, CON_SECRETO));
     demoraInterruptorMs = 0;
@@ -219,7 +221,7 @@ describe('cron asistencia — el reloj reserva la unidad atómica (REN-31-C1)', 
     ).toBeLessThanOrEqual(antes + maxDuration * 1000 - margen + TOLERANCIA_DESPACHO_MS);
   });
 
-  it('el peor caso REAL cabe entero: 8 consultas —la ventana de cobranza es la octava—, 2 envíos y el latido del cierre', async () => {
+  it('el peor caso REAL cabe entero: 12 consultas, 3 envíos y el latido del cierre', async () => {
     // Dos cosas que la cuenta de `f4fde69` dejaba fuera:
     //  · `escalarUna` consulta `leerConfigCobranza` en el camino ámbar
     //    (`asistencia_escalamiento.ts:278`) ANTES del claim — una octava
@@ -227,7 +229,7 @@ describe('cron asistencia — el reloj reserva la unidad atómica (REN-31-C1)', 
     //  · `registrarLatido` corre DESPUÉS del bucle y es una escritura a
     //    Supabase: cuesta hasta `TECHO_PASO_CONSULTA_MS`, no los 5.0 s que
     //    `COLCHON_LATIDO_CRON_MS` reserva.
-    const PEOR_CASO_REAL_MS = 8 * TECHO_PASO_CONSULTA_MS + 2 * TECHO_ENVIO_WHATSAPP_MS;
+    const PEOR_CASO_REAL_MS = 12 * TECHO_PASO_CONSULTA_MS + 3 * TECHO_ENVIO_WHATSAPP_MS;
 
     // AUDITORÍA 32 (continuación 17-sep), PRU32C-A1. Esta prueba era una moneda
     // al aire: medida sobre HEAD pristino, **4 de 10 corridas en rojo** (la 32 la
@@ -267,7 +269,7 @@ describe('cron asistencia — el reloj reserva la unidad atómica (REN-31-C1)', 
   });
 
   it('usa el margen DERIVADO de los techos, no un literal que se le parezca', async () => {
-    const margen = margenUnidadAtomicaMs({ consultas: 8, envios: 2, extraMs: EXTRA_LATIDO_MS });
+    const margen = margenUnidadAtomicaMs({ consultas: 12, envios: 3, extraMs: EXTRA_LATIDO_MS });
     expect(margen, 'el margen derivado tiene que cubrir el peor caso de la cadena')
       .toBeGreaterThan(PEOR_CASO_ESCALADA_MS);
 

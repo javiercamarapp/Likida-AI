@@ -8,6 +8,7 @@ import { rateLimit } from '@/lib/ratelimit';
 import { logger } from '@/lib/logger';
 import { guardarCorreoParaReenvio } from '@/lib/auth/reenvio_enlace';
 import { registrarLoginFallido } from '@/lib/seguridad/registro_acceso';
+import { destinoDeLogin } from '@/lib/auth/destino_login';
 import { respuestaOtp, conPisoDeTiempo } from './respuesta_otp';
 import { VistaLogin } from './vista-login';
 import { getT } from '@/lib/i18n/servidor';
@@ -116,21 +117,6 @@ async function dentroDelLimiteCodigo(email: string): Promise<boolean> {
   return porIp && global;
 }
 
-/**
- * La allowlist de PREFIJOS DE RUTA PROPIOS a la que este login honra `next`
- * — mismo criterio, y las mismas dos rutas, que `destinoExplicito` en
- * `auth/callback/route.ts`. Antes de esto SOLO admitía `/dashboard`: quien
- * llegaba a `/mcp/autorizar` sin sesión (el consentimiento OAuth del
- * servidor MCP) rebotaba aquí con `next=/mcp/autorizar?...`, este gate lo
- * recortaba a `/dashboard`, y `/auth/callback` — que SÍ sabe volver a
- * `/mcp/autorizar` — nunca llegaba a intentarlo: el `next` que le tocaba ya
- * había muerto tres pasos antes. Claude/ChatGPT se quedaban esperando el
- * `code` que jamás llegaba (auditoría E.28, F-1).
- */
-function destinoPermitido(n: string): boolean {
-  return n.startsWith('/dashboard') || n.startsWith('/mcp/autorizar');
-}
-
 // El anti-oráculo de la auditoría 10 vivía aquí y enumeraba el caso "la cuenta
 // no existe"; AUDITORÍA 18 (M24) invirtió la regla en `respuesta_otp.ts`: solo
 // un conjunto cerrado de fallos que NO dependen de la cuenta sale como error.
@@ -141,14 +127,14 @@ export default async function Login({
   searchParams: Promise<{ next?: string; enviado?: string; reenviado?: string; error?: string }>;
 }) {
   const sp = await searchParams;
-  const next = sp?.next && destinoPermitido(sp.next) ? sp.next : '/dashboard';
+  const next = destinoDeLogin(sp?.next) ?? '/dashboard';
   // Idioma de la pantalla (i18n P1): cookie > preferencia > es. Nunca lanza: ante cualquier fallo, español.
   const tr = await getT('login');
 
   async function entrarConGoogle(formData: FormData) {
     'use server';
     const rawNext = String(formData.get('next') ?? '/dashboard');
-    const dest = destinoPermitido(rawNext) ? rawNext : '/dashboard';
+    const dest = destinoDeLogin(rawNext) ?? '/dashboard';
     if (!(await dentroDelLimite('login:google'))) {
       redirect(`/login?next=${encodeURIComponent(dest)}&error=1`);
     }
@@ -167,7 +153,7 @@ export default async function Login({
   async function entrarConEmail(formData: FormData) {
     'use server';
     const rawNext = String(formData.get('next') ?? '/dashboard');
-    const dest = destinoPermitido(rawNext) ? rawNext : '/dashboard';
+    const dest = destinoDeLogin(rawNext) ?? '/dashboard';
     // AUDITORÍA 31 v2 · SEG-LOGIN-MAYUSCULAS: `.toLowerCase()` además de
     // `.trim()`, igual que `invitar.ts:81` al crear la cuenta — sin esto,
     // ENTRAR y DAR DE ALTA normalizaban el correo de forma distinta. Se lee
@@ -239,7 +225,7 @@ export default async function Login({
   async function entrarConCodigo(formData: FormData) {
     'use server';
     const rawNext = String(formData.get('next') ?? '/dashboard');
-    const dest = destinoPermitido(rawNext) ? rawNext : '/dashboard';
+    const dest = destinoDeLogin(rawNext) ?? '/dashboard';
     const volver = (): never => redirect(`/login?next=${encodeURIComponent(dest)}&error=codigo`);
     const email = String(formData.get('email') ?? '').trim().toLowerCase();
     const codigo = String(formData.get('codigo') ?? '').replace(/\s+/g, '');

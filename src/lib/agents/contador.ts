@@ -53,7 +53,8 @@ export function corpusContador(hoy: Date = new Date()): string {
       // A39-S50-01: una ficha con `fecha_vigencia_hasta` ya pasada (la RFA 2026 desde el 1-ene-2027) NO es material afirmable como vigente.
       // Antes del vencimiento el encabezado (y por tanto el hash del prompt) no cambia.
       const hasta = /^fecha_vigencia_hasta:\s*"?(\d{4}-\d{2}-\d{2})/m.exec(f.texto)?.[1] ?? null;
-      const marca = exigibleVencida(hasta, dia) ? ` — VENCIDA el ${hasta}: NO la afirmes como vigente; solo di que ya no rige` : '';
+      const desde = /^fecha_vigencia_desde:\s*"?(\d{4}-\d{2}-\d{2})/m.exec(f.texto)?.[1] ?? null;
+      const marca = desde && dia < desde ? ` — RIGE DESDE el ${desde}: todavía NO está en vigor; no la apliques a hechos anteriores` : exigibleVencida(hasta, dia) ? ` — VENCIDA el ${hasta}: NO la afirmes como vigente; solo di que ya no rige` : '';
       return `───────── FICHA ${f.archivo}${marca} ─────────\n${f.texto.trim()}`;
     })
     .join('\n\n');

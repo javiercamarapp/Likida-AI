@@ -8,30 +8,30 @@ const declarado = (ingresosAnualesMxn: number, parteRelacionada: boolean) => ({
 
 describe('calificaEstimuloPeaje — FASE 3', () => {
   it('perfil vacío (nunca se preguntó) → elegible null, no se afirma nada', () => {
-    expect(calificaEstimuloPeaje({})).toEqual({ elegible: null });
+    expect(calificaEstimuloPeaje({}, 2026)).toEqual({ elegible: null });
   });
 
   it('perfil ausente (undefined/null crudo) → elegible null, no lanza', () => {
-    expect(calificaEstimuloPeaje(undefined)).toEqual({ elegible: null });
-    expect(calificaEstimuloPeaje(null)).toEqual({ elegible: null });
+    expect(calificaEstimuloPeaje(undefined, 2026)).toEqual({ elegible: null });
+    expect(calificaEstimuloPeaje(null, 2026)).toEqual({ elegible: null });
   });
 
   it('declarado: ingresos bajos y sin parte relacionada → elegible true', () => {
-    expect(calificaEstimuloPeaje(declarado(50_000_000, false))).toEqual({ elegible: true });
+    expect(calificaEstimuloPeaje(declarado(50_000_000, false), 2026)).toEqual({ elegible: true });
   });
 
   it('declarado: ingresos ≥ $300M → elegible false, aunque no sea parte relacionada', () => {
-    expect(calificaEstimuloPeaje(declarado(300_000_000, false))).toEqual({ elegible: false });
-    expect(calificaEstimuloPeaje(declarado(500_000_000, false))).toEqual({ elegible: false });
+    expect(calificaEstimuloPeaje(declarado(300_000_000, false), 2026)).toEqual({ elegible: false });
+    expect(calificaEstimuloPeaje(declarado(500_000_000, false), 2026)).toEqual({ elegible: false });
   });
 
   it('declarado: parte relacionada → elegible false, aunque los ingresos sean bajos', () => {
-    expect(calificaEstimuloPeaje(declarado(1_000_000, true))).toEqual({ elegible: false });
+    expect(calificaEstimuloPeaje(declarado(1_000_000, true), 2026)).toEqual({ elegible: false });
   });
 
   it('solo un campo declarado (falta el otro) → elegible null, no se adivina el que falta', () => {
-    expect(calificaEstimuloPeaje({ ingresosAnualesMxn: { valor: 1_000_000, procedencia: 'declarado' } })).toEqual({ elegible: null });
-    expect(calificaEstimuloPeaje({ parteRelacionada: { valor: false, procedencia: 'declarado' } })).toEqual({ elegible: null });
+    expect(calificaEstimuloPeaje({ ingresosAnualesMxn: { valor: 1_000_000, procedencia: 'declarado' } }, 2026)).toEqual({ elegible: null });
+    expect(calificaEstimuloPeaje({ parteRelacionada: { valor: false, procedencia: 'declarado' } }, 2026)).toEqual({ elegible: null });
   });
 
   it('EL CANDADO: procedencia "inferido" NUNCA decide, aunque el valor exista', () => {
@@ -39,7 +39,7 @@ describe('calificaEstimuloPeaje — FASE 3', () => {
       ingresosAnualesMxn: { valor: 50_000_000, procedencia: 'inferido' },
       parteRelacionada: { valor: false, procedencia: 'declarado' },
     };
-    expect(calificaEstimuloPeaje(perfilInferido)).toEqual({ elegible: null });
+    expect(calificaEstimuloPeaje(perfilInferido, 2026)).toEqual({ elegible: null });
   });
 
   it('procedencia "ausente" se trata igual que no contestado', () => {
@@ -47,7 +47,7 @@ describe('calificaEstimuloPeaje — FASE 3', () => {
       ingresosAnualesMxn: { valor: 0, procedencia: 'ausente' },
       parteRelacionada: { valor: false, procedencia: 'declarado' },
     };
-    expect(calificaEstimuloPeaje(perfil)).toEqual({ elegible: null });
+    expect(calificaEstimuloPeaje(perfil, 2026)).toEqual({ elegible: null });
   });
 
   it('procedencia "default" (relleno de Likida) NUNCA decide — es el bug de getConfig()', () => {
@@ -55,13 +55,13 @@ describe('calificaEstimuloPeaje — FASE 3', () => {
       ingresosAnualesMxn: { valor: 1, procedencia: 'default' },
       parteRelacionada: { valor: false, procedencia: 'default' },
     };
-    expect(calificaEstimuloPeaje(perfil)).toEqual({ elegible: null });
+    expect(calificaEstimuloPeaje(perfil, 2026)).toEqual({ elegible: null });
   });
 
   it('umbral binario declarado (la pregunta del plan, sin inventar un monto) → decide', () => {
-    expect(calificaEstimuloPeaje(declararUmbralPeaje(true, false))).toEqual({ elegible: true });
-    expect(calificaEstimuloPeaje(declararUmbralPeaje(false, false))).toEqual({ elegible: false });
-    expect(calificaEstimuloPeaje(declararUmbralPeaje(true, true))).toEqual({ elegible: false });
+    expect(calificaEstimuloPeaje(declararUmbralPeaje(true, false), 2026)).toEqual({ elegible: true });
+    expect(calificaEstimuloPeaje(declararUmbralPeaje(false, false), 2026)).toEqual({ elegible: false });
+    expect(calificaEstimuloPeaje(declararUmbralPeaje(true, true), 2026)).toEqual({ elegible: false });
   });
 });
 
@@ -95,20 +95,20 @@ describe('declararIngresosYParteRelacionada', () => {
 
   it('el patch, aplicado, hace que calificaEstimuloPeaje ya pueda decidir', () => {
     const patch = declararIngresosYParteRelacionada(120_000_000, false);
-    expect(calificaEstimuloPeaje(patch)).toEqual({ elegible: true });
+    expect(calificaEstimuloPeaje(patch, 2026)).toEqual({ elegible: true });
   });
 });
 
 describe('umbralPeajeDeclarado', () => {
   it('vacío → null/null, no se afirma', () => {
-    expect(umbralPeajeDeclarado({})).toEqual({ ingresosMenoresA300M: null, parteRelacionada: null });
+    expect(umbralPeajeDeclarado({})).toEqual({ ingresosMenoresA300M: null, ingresosMenoresA250M: null, parteRelacionada: null });
   });
 
   it('un default no se enseña como respuesta del cliente', () => {
     expect(umbralPeajeDeclarado({
       ingresosMenoresA300M: { valor: true, procedencia: 'default' },
       parteRelacionada: { valor: false, procedencia: 'default' },
-    })).toEqual({ ingresosMenoresA300M: null, parteRelacionada: null });
+    })).toEqual({ ingresosMenoresA300M: null, ingresosMenoresA250M: null, parteRelacionada: null });
   });
 });
 

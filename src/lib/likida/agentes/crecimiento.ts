@@ -643,7 +643,7 @@ export function beneficiosVerificados(hoy: string): BeneficioVerificado[] {
         // sale a la calle con la marca encima.
         medido: `con ${mxn(CASETAS_SONDA)} de casetas el motor devuelve ${mxn(sonda.peaje.subtotalEstimadoMes)} de subtotal y ${mxn(sonda.peaje.estimuloMesMxn)} de estímulo, o sea un factor de ${porcentaje(factor * 100, 0)}`,
       },
-      fundamento: ['LIF 2026 art. 20 apartado A', 'RMF 2026 regla 9.1.8'],
+      fundamento: ['LIF art. 20 apartado A', 'RMF 2026 regla 9.1.8'],
     });
   }
 
@@ -659,7 +659,7 @@ export function beneficiosVerificados(hoy: string): BeneficioVerificado[] {
           ? `con ${numero(LITROS_SONDA)} litros el motor devuelve ${numero(d.litrosMes)} litros y NINGUNA cifra en pesos: la cuota registrada (${CUOTA_DOF.registradaEl}) ya venció y el candado la retiró sola`
           : `con ${numero(LITROS_SONDA)} litros el motor devuelve ${numero(d.litrosMes)} litros y la estimación en pesos SIEMPRE fechada con la cuota del ${d.cuota.registradaEl}`,
       },
-      fundamento: ['LIF 2026 art. 20 apartado A', 'Criterio sobre la cuota DISMINUIDA del DOF'],
+      fundamento: ['LIF art. 20 apartado A', 'Criterio sobre la cuota DISMINUIDA del DOF'],
     });
   }
 
@@ -673,7 +673,7 @@ export function beneficiosVerificados(hoy: string): BeneficioVerificado[] {
         simbolo: 'marketing/calculadora.ts → advertencias',
         medido: `el resultado del motor SIEMPRE trae la advertencia «${acumulable.slice(0, 80)}…», no como tooltip`,
       },
-      fundamento: ['LIF 2026 art. 20 apartado A (el estímulo acumula)'],
+      fundamento: ['LIF art. 20 apartado A (el estímulo acumula)'],
     });
   }
 

@@ -81,6 +81,7 @@ export function correoDeEscalamiento(d: DatosAvisoCorreo): Correo {
     asunto: `Servicio al cliente: ${cliente} necesita atención (nivel ${d.nivel})`,
     avance: `${cliente} ${motivo}.`,
     titulo: 'Un cliente necesita atención',
+    imagen: 'aviso',
     parrafos: [
       `El cliente ${cliente} ${motivo}. Es un aviso de nivel ${d.nivel} de escalamiento de Servicio al cliente.`,
       'Te llega por correo porque el aviso por WhatsApp no pudo entregarse. Revisa la conversación y atiéndela, o tómala desde el tablero.',

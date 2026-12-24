@@ -132,7 +132,7 @@ describe('aceptaPolitica', () => {
 describe('declararOnboarding → el motor de peaje', () => {
   it('con ingresos altos apaga el estímulo', () => {
     const patch = declararOnboarding({ ingresosMenoresA300M: false, parteRelacionada: false });
-    expect(calificaEstimuloPeaje(patch)).toEqual({ elegible: false });
+    expect(calificaEstimuloPeaje(patch, 2026)).toEqual({ elegible: false });
     expect(onboardingFiscalListo(patch)).toBe(true);
   });
 

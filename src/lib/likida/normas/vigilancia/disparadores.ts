@@ -41,7 +41,7 @@ const RFA = ['rfa-2026-2.1.yaml', 'rfa-2026-2.2.yaml', 'rfa-2026-2.3.yaml', 'rfa
 const CFF = ['cff-29-A.yaml', 'cff-30.yaml', 'cff-69-B.yaml', 'cff-89-90.yaml', 'criterio-1-CFF-PI.yaml'] as const;
 const ISR = ['lisr-27-III.yaml', 'lisr-28-V.yaml', 'lisr-28-XX.yaml', 'lisr-72-73.yaml', 'rlisr-57.yaml'] as const;
 const IVA = ['liva-5.yaml', 'rliva-3-fr-II.yaml'] as const;
-const LIF = ['lif-2026-20-A.yaml', 'criterio-1-LIF-PI.yaml'] as const;
+const LIF = ['lif-2026-20-A.yaml', 'lif-2027-20-A.yaml', 'criterio-1-LIF-PI.yaml'] as const;
 const DATOS = ['lfpdppp-15-16.yaml', 'lfpdppp-2-XII-XX.yaml', 'lfpdppp-26-II.yaml', 'lfpdppp-59.yaml'] as const;
 const AUTOTRANSPORTE = ['tesis-autotransporte.yaml', 'nom-087-sct-2-2017.yaml', 'reglamento-transito-83.yaml', 'red-nacional-autopistas.yaml'] as const;
 
@@ -63,7 +63,7 @@ export const DISPARADORES: readonly Disparador[] = [
 
 /** Etiqueta del aviso de la cuota semanal del IEPS al diésel. No se calcula nada: solo se señala. */
 export const ETIQUETA_DIESEL = 'cuota diésel';
-const FICHAS_DIESEL = ['lif-2026-20-A.yaml'] as const;
+const FICHAS_DIESEL = ['lif-2026-20-A.yaml', 'lif-2027-20-A.yaml'] as const;
 
 function contiene(normalizado: string, frase: string, palabra: boolean): boolean {
   if (!palabra) return normalizado.includes(frase);

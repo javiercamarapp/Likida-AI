@@ -1,5 +1,5 @@
 import type { DatosOnboarding } from './preguntas';
-import { declararOnboarding } from './preguntas';
+import { declararOnboarding, rangoIngresos } from './preguntas';
 
 /** Interpreta un select de sí/no. Vacío = no declarado (no se inventa un no). */
 export function siNo(v: string): boolean | undefined {
@@ -24,10 +24,10 @@ export function regimenElegibleDeClave(clave: string): boolean | undefined {
 export function parseOnboarding(fd: {
   get(name: string): FormDataEntryValue | null;
 }): { ok: true; datos: DatosOnboarding } | { ok: false; error: string } {
-  const ingresos = String(fd.get('ingresos') ?? '');
+  const ingresos = rangoIngresos(String(fd.get('ingresos') ?? ''));
   const parte = String(fd.get('parte') ?? '');
-  if (ingresos !== 'menor' && ingresos !== 'mayor') {
-    return { ok: false, error: 'Falta decir si los ingresos del último ejercicio fueron menores a $300 millones.' };
+  if (!ingresos) {
+    return { ok: false, error: 'Falta decir en qué rango cayeron los ingresos del último ejercicio (menores a $250 millones, de $250 a menos de $300 millones, o más).' };
   }
   if (parte !== 'si' && parte !== 'no') {
     return { ok: false, error: 'Falta decir si la flota es parte relacionada (LISR art. 179).' };
@@ -53,7 +53,7 @@ export function parseOnboarding(fd: {
   return {
     ok: true,
     datos: {
-      ingresosMenoresA300M: ingresos === 'menor',
+      ...ingresos,
       parteRelacionada: parte === 'si',
       dedicacionExclusivaCarga: siNo(String(fd.get('dedicacion') ?? '')),
       regimenSat,

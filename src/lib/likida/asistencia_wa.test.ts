@@ -61,6 +61,7 @@ const telefonoJefeDe = vi.fn();
 vi.mock('./contactos', () => ({ telefonoJefeDe: (...a: unknown[]) => telefonoJefeDe(...a) }));
 const sendText = vi.fn();
 const sendButtons = vi.fn();
+const rechazo = { codigo: 131030 };
 // AGEN-5 / WA-4: el reenvío al jefe sale por `avisarOficina` (texto →
 // plantilla fuera de la ventana de 24 h); estos son sus dos bordes.
 const enviarTexto = vi.fn();
@@ -68,12 +69,19 @@ const sendTemplate = vi.fn();
 vi.mock('@/lib/meta/client', () => ({
   MAX_CUERPO_BOTONES: 1024,
   sendText: (...a: unknown[]) => sendText(...a),
-  sendButtons: (...a: unknown[]) => sendButtons(...a),
+  // El 🚨 sale por `enviarConFallback` (botones y, fuera de ventana, plantilla): `sendButtons` sigue siendo el borde que mueve cada caso.
+  enviarBotones: async (...a: unknown[]) => {
+    const id = await sendButtons(...a);
+    return id ? { ok: true, id } : { ok: false, error: 'rechazo', codigo: rechazo.codigo };
+  },
+  esReintentableMeta: () => false,
   enviarTexto: (...a: unknown[]) => enviarTexto(...a),
   sendTemplate: (...a: unknown[]) => sendTemplate(...a),
   motivoDeFalloWhatsApp: (e: string) => e,
 }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+vi.mock('@/lib/meta/canal_envio', () => ({ canalDeEnvio: async () => ({ canal: undefined }) }));
+vi.mock('@/lib/meta/respaldo_envio', () => ({ guardarRespaldoEnvio: async () => null, codigoDeAcuse: () => null }));
 // Capa C: la cascada se mockea para probar el CABLEADO (que viaja en el 🚨 y
 // que en mudo ni se consulta); el motor tiene sus pruebas propias en
 // asistencia_proveedor.test.ts.
@@ -112,6 +120,7 @@ function baseFeliz() {
   };
   telefonoJefeDe.mockResolvedValue('5215550000009');
   sendButtons.mockResolvedValue('wamid.BTN');
+  rechazo.codigo = 131030;
   sendText.mockResolvedValue('wamid.TXT');
   enviarTexto.mockReset();
   enviarTexto.mockResolvedValue({ ok: true, id: 'wamid.JEFE' });
@@ -685,6 +694,22 @@ describe('c4-1: el 🚨 JAMÁS se pierde por la cascada', () => {
     const alJefe = sendText.mock.calls.find((c) => c[0] === '5215550000009');
     expect(alJefe).toBeTruthy();
     expect(alJefe![1] as string).toContain('Mesa de control');
+  });
+
+  it('con la ventana de 24 h del jefe cerrada, el aviso sale por la plantilla de siniestro (antes no llegaba)', async () => {
+    baseFeliz();
+    recomendacionCascada.mockResolvedValue(null);
+    sendButtons.mockResolvedValue(null);
+    rechazo.codigo = 131047;
+    sendTemplate.mockResolvedValue({ ok: true, id: 'wamid.TPL' });
+    const r = await atenderAsistenciaChofer({
+      tenantId: 't1', viajeId: 'v1', operadorId: 'op1', texto: 'nos están asaltando', asistencia: { nivel: 'rojo', modoMudo: true },
+    });
+    expect(r.respuesta).toContain('Tu jefe ya lo sabe');
+    const [, nombre, op] = sendTemplate.mock.calls[0] as [string, string, { parametros: string[] }];
+    expect(nombre).toBe('siniestro_reportado_v1');
+    expect(op.parametros[1]).toContain('no le marques al operador');
+    expect(sendText).not.toHaveBeenCalled();
   });
 });
 

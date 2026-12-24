@@ -58,10 +58,10 @@ export const NORMA_POR_DIFERENCIA: Partial<Record<TipoDiferencia, string[]>> = {
   cfdi_pendiente: ['cff-29-A'],
   complemento_hidrocarburos: ['rmf-2026-2.7.1.48'],
   complemento_no_verificable: ['rmf-2026-2.7.1.48'],
-  ieps_no_desglosado: ['lif-2026-art-20-A', 'criterio-1-LIF-PI'],
+  ieps_no_desglosado: ['lif-2026-art-20-A', 'lif-2027-art-20-A', 'criterio-1-LIF-PI'],
   // El medio de pago electrónico del estímulo debe ser de la cuenta del contribuyente.
-  tarjeta_no_empresa: ['lif-2026-art-20-A'],
-  tarjeta_sin_declarar: ['lif-2026-art-20-A'],
+  tarjeta_no_empresa: ['lif-2026-art-20-A', 'lif-2027-art-20-A'],
+  tarjeta_sin_declarar: ['lif-2026-art-20-A', 'lif-2027-art-20-A'],
   factura_por_vencer: ['rmf-2026-2.7.1.21', 'politica-portales-plazos-facturacion'],
   // Mismas dos fichas que `combustible_efectivo`: LISR 27-III es la que exige el
   // permiso vigente del proveedor, y RFA 2026 regla 2.9 lo repite como condición
@@ -157,10 +157,10 @@ export function normasDe(tipos: TipoDiferencia[]): string[] {
  * borrando, que es la posición segura.
  */
 const NORMA_POR_CONCEPTO: Record<string, string[]> = {
-  diesel: ['lisr-27-fr-III', 'rfa-2026-2.9', 'lif-2026-art-20-A'],
+  diesel: ['lisr-27-fr-III', 'rfa-2026-2.9', 'lif-2026-art-20-A', 'lif-2027-art-20-A'],
   // AUDITORÍA 18, A7: la regla que instrumenta el estímulo (aviso, bitácora,
   // pago electrónico, base sin IVA) no se podía citar al explicar una caseta.
-  caseta: ['lif-2026-art-20-A', 'rmf-2026-9.1.8'],
+  caseta: ['lif-2026-art-20-A', 'lif-2027-art-20-A', 'rmf-2026-9.1.8'],
   alimentacion: ['lisr-28-fr-V'],
   hospedaje: ['lisr-28-fr-V'],
   transporte: ['lisr-28-fr-V'],

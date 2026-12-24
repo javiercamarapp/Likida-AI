@@ -5,11 +5,14 @@ import { resolverTenantAtadoAccion, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tena
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import {
   calificaEstimuloPeaje,
-  preguntaPendienteEstimuloPeaje,
+  declararHechos,
+  rangoIngresos,
   umbralPeajeDeclarado,
+  valorRangoIngresos,
 } from '@/lib/likida/perfil/preguntas';
 import { getPerfilCrudo, guardarDeclaracionEstimuloPeaje } from '@/lib/likida/repo';
 import { mensajeParaPantalla } from '@/lib/likida/administracion';
+import { hoyMx } from '@/lib/formato';
 import { logger } from '@/lib/logger';
 import { CampoSelect, FormaConAviso, Tarjeta, type ResultadoAccion } from '@/app/dashboard/agentes/piezas';
 
@@ -21,8 +24,8 @@ import { CampoSelect, FormaConAviso, Tarjeta, type ResultadoAccion } from '@/app
  * (fail-closed). Vive en el panel del contador porque
  * el dato es fiscal y esa ruta es `dinero` (contador, dueño, superadmin).
  *
- * La pregunta es binaria a propósito: pedir un monto exacto invita a
- * inventar una cifra. El umbral legal es "menores a $300 millones".
+ * La pregunta va por rangos a propósito: pedir un monto exacto invita a
+ * inventar una cifra. El tope legal es $300 millones en 2026 y $250 en 2027.
  */
 export async function EstimuloPeaje({
   searchParams,
@@ -50,10 +53,10 @@ export async function EstimuloPeaje({
     perfil = {};
     logger.warn('estimulo_peaje.perfil_no_leido', { tenantId, err: e instanceof Error ? e.message : String(e) });
   }
-  const { elegible } = calificaEstimuloPeaje(perfil);
-  const pendiente = preguntaPendienteEstimuloPeaje(perfil);
+  const { elegible } = calificaEstimuloPeaje(perfil, Number(hoyMx().slice(0, 4)));
+  const pendiente = elegible === null;
   const declarado = umbralPeajeDeclarado(perfil);
-  const umbralInicial = declarado.ingresosMenoresA300M === null ? '' : declarado.ingresosMenoresA300M ? 'menor' : 'mayor';
+  const umbralInicial = valorRangoIngresos(declarado);
   const parteInicial = declarado.parteRelacionada === null ? '' : declarado.parteRelacionada ? 'si' : 'no';
 
   async function accion(_previo: ResultadoAccion, fd: FormData): Promise<ResultadoAccion> {
@@ -64,9 +67,9 @@ export async function EstimuloPeaje({
     if (!puedeVerRuta(s.rol, '/dashboard/contador')) {
       return { error: tr('contador.estimuloPeaje.tuRolNoPuede') };
     }
-    const ingresos = String(fd.get('ingresos') ?? '');
+    const ingresos = rangoIngresos(String(fd.get('ingresos') ?? ''));
     const parte = String(fd.get('parte') ?? '');
-    if (ingresos !== 'menor' && ingresos !== 'mayor') {
+    if (!ingresos) {
       return { error: tr('contador.estimuloPeaje.faltaDecirSiLos') };
     }
     if (parte !== 'si' && parte !== 'no') {
@@ -75,15 +78,17 @@ export async function EstimuloPeaje({
     try {
       await guardarDeclaracionEstimuloPeaje(
         s.tenantId,
-        ingresos === 'menor',
+        ingresos.ingresosMenoresA300M,
         parte === 'si',
         s.userId,
+        ingresos.ingresosMenoresA250M,
       );
     } catch (e) {
       return { error: mensajeParaPantalla(e, tr('contador.estimuloPeaje.operacionGuardar'), idioma) };
     }
     revalidatePath('/dashboard/contador');
-    const califica = ingresos === 'menor' && parte === 'no';
+    const declaracion = declararHechos({ ...ingresos, parteRelacionada: parte === 'si' });
+    const califica = calificaEstimuloPeaje(declaracion, Number(hoyMx().slice(0, 4))).elegible === true;
     return {
       ok: califica
         ? tr('contador.estimuloPeaje.declaracionGuardadaEl50')
@@ -110,7 +115,8 @@ export async function EstimuloPeaje({
               defaultValue={umbralInicial}
               ayuda={tr('contador.estimuloPeaje.elUmbralLegalEs')}>
               <option value="">{tr('contador.estimuloPeaje.eligeUna')}</option>
-              <option value="menor">{tr('contador.estimuloPeaje.menoresA300Millones')}</option>
+              <option value="menor_250">{tr('contador.estimuloPeaje.menoresA250Millones')}</option>
+              <option value="entre_250_300">{tr('contador.estimuloPeaje.entre250Y300Millones')}</option>
               <option value="mayor">{tr('contador.estimuloPeaje.300MillonesOMas')}</option>
             </CampoSelect>
             <CampoSelect id="parte" name="parte" etiqueta={tr('contador.estimuloPeaje.esParteRelacionadaDe')} obligatorio

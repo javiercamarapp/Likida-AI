@@ -74,8 +74,8 @@ export function VistaHistorialVigia({ pestanas, sufijo, grupos, clientes, report
   const columnasGrupos: readonly ColumnaBase<GrupoVigia>[] = [
     { id: 'cliente', titulo: tx('vigia.vista.cliente'), principal: true, celda: (g) => g.clienteNombre ?? '—' },
     { id: 'grupo', titulo: tx('cartaporte.vista.grupo'), celda: (g) => <Link href={`/dashboard/agentes/vigia/historial?grupo=${g.id}${sufijo ? `&${sufijo.slice(1)}` : ''}`} className="ag-enlace">{g.nombre}</Link> },
-    { id: 'critico', titulo: tx('rest.critico'), celda: (g) => (g.critico ? <StatusChip tono="warn">{tx('rest.si')}</StatusChip> : 'No') },
-    { id: 'historico', titulo: tx('rest.historico'), celda: (g) => (g.importaciones === 0 ? 'Sin subir' : `${numero(g.mensajes)} mensajes · ${g.ultimaImportacion ? fechaHoraMx(g.ultimaImportacion) : ''}`) },
+    { id: 'critico', titulo: tx('rest.critico'), celda: (g) => (g.critico ? <StatusChip tono="warn">{tx('rest.si')}</StatusChip> : tx('rest.no')) },
+    { id: 'historico', titulo: tx('rest.historico'), celda: (g) => (g.importaciones === 0 ? tx('rest.sin_subir') : `${tx('rest.n_mensajes', { n: numero(g.mensajes) })} · ${g.ultimaImportacion ? fechaHoraMx(g.ultimaImportacion) : ''}`) },
     {
       id: 'acciones', titulo: tx('rest.acciones'), alinear: 'der',
       celda: (g) => (puedeEditar ? <span className="row"><FilaCritico accion={acciones.critico} grupoId={g.id} critico={g.critico} /><FilaBorrar accion={acciones.borrar} grupoId={g.id} /></span> : null),
