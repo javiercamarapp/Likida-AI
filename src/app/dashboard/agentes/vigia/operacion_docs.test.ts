@@ -166,8 +166,8 @@ describe('guía de operación = migraciones y código', () => {
     for (const l of doc.split('\n').filter((x) => /en vivo/i.test(x))) expect(l, l).toMatch(/\b(no|nunca|ni|sin)\b/i);
     expect(doc).toMatch(/\*\*No contesta solo\.\*\*/);
     expect(doc).toMatch(/\*\*No «des-envía»\.\*\*/);
-    expect(doc).toMatch(/Estado al 15-oct-2026/);
-    expect(doc).toMatch(/no están aplicadas en una base\s+(>\s+)?real/);
+    expect(doc).toMatch(/Estado al 24-dic-2026/);
+    expect(doc).toMatch(/Falta una línea de WhatsApp activa, y el aviso todavía no ha salido a ningún cliente real/);
   });
 });
 
