@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { armarHilo, armarListaConv, conteosConv, contactosDeAtencion, estadoDe, filtrarConv, prioridadDe, type DatosHilo, type HitoEstadoConv, type ViajeConv } from './conversaciones';
+import { armarHilo, armarListaConv, claseDeEntrante, conteosConv, contactosDeAtencion, estadoDe, filtrarConv, mensajeOficinaAlDia, prioridadDe, type DatosHilo, type HitoEstadoConv, type ViajeConv } from './conversaciones';
 
 const AHORA = new Date('2026-11-17T18:00:00.000Z');
 const hace = (m: number) => new Date(AHORA.getTime() - m * 60_000).toISOString();
@@ -89,5 +89,36 @@ describe('hilo', () => {
       { nombre: 'Jefe', nivel: 2, terminalId: null, ult4: '1111' }, { nombre: 'Patio A', nivel: 1, terminalId: 't1', ult4: '2222' }, { nombre: 'Otro patio', nivel: 1, terminalId: 't9', ult4: '3333' },
     ], 't1');
     expect(c.map((x) => x.nombre)).toEqual(['Patio A', 'Jefe']);
+  });
+});
+
+describe('1044: mensajes de la oficina y entrantes en el hilo', () => {
+  const AHORA_1044 = new Date('2026-12-20T18:00:00.000Z');
+  const hace = (m: number) => new Date(AHORA_1044.getTime() - m * 60_000).toISOString();
+  it('un botón no se confunde con texto que lleva dos puntos o un enlace', () => {
+    expect(claseDeEntrante('text', 'coo_si:10440000-0000-4000-8000-0000000000d1')).toBe('boton');
+    expect(claseDeEntrante('text', 'https://maps.app.goo.gl/abc')).toBe('texto');
+    expect(claseDeEntrante('text', 'hora:10')).toBe('texto');
+    expect(claseDeEntrante('text', 'ya llegué')).toBe('texto');
+    expect(claseDeEntrante('image', null)).toBe('foto');
+    expect(claseDeEntrante('sticker', null)).toBe('otro');
+  });
+  it('lo que venció en la cola se dice fallido aunque la cola siga detenida', () => {
+    const m = { id: 'm', texto: 'x', autor: null, estado: 'en_cola' as const, motivo: null, en: hace(20), venceEn: hace(10) };
+    expect(mensajeOficinaAlDia(m, AHORA_1044)).toMatchObject({ estado: 'fallo', motivo: 'vencido' });
+    expect(mensajeOficinaAlDia({ ...m, venceEn: hace(-5) }, AHORA_1044).estado).toBe('en_cola');
+    expect(mensajeOficinaAlDia({ ...m, estado: 'entregado' }, AHORA_1044).estado).toBe('entregado');
+  });
+  it('ordena por hora, y lo que ya está como hito no se repite', () => {
+    const entrantes = [
+      { id: 'w1', clase: 'texto' as const, texto: 'ya llegué', reservado: false, en: hace(30) },
+      { id: 'w2', clase: 'texto' as const, texto: '¿qué andén?', reservado: false, en: hace(25) },
+    ];
+    const oficina = [{ id: 'm1', texto: 'Andén 4', autor: 'A', estado: 'enviado' as const, motivo: null, en: hace(20), venceEn: hace(10) }];
+    const hito = { id: 'h1', tipo: 'llegada_carga', texto: 'ya llegué', mensajeEn: hace(30), recibidoEn: hace(30) } as unknown as DatosHilo['hitos'][number];
+    const claves = armarHilo({ viaje: v('1', { avisadoEn: hace(60) }), hitos: [hito], avisos: [], validaciones: [], eventos: [], escalaciones: [], oficina, entrantes }, AHORA_1044).map((e) => e.clave);
+    expect(claves).not.toContain('entrante-w1');
+    expect(claves.indexOf('entrante-w2')).toBeLessThan(claves.indexOf('oficina-m1'));
+    expect(claves).toContain('oficina-m1');
   });
 });

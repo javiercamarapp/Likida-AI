@@ -4,9 +4,10 @@ import type { TipoHito } from './tipos';
 // CONVERSACIONES CON OPERADORES — el modelo de vista (puro, sin I/O).
 //
 // De los viajes vivos y sus hitos arma la LISTA (estado de respuesta, tiempo sin respuesta, urgencia por cita) y, de las
-// tablas de la bitácora del agente, el HILO de un viaje. NO existe una tabla con el texto de cada mensaje: el hilo se
+// tablas de la bitácora del agente, el HILO de un viaje. NO existe una tabla con el texto de cada aviso del agente: el hilo se
 // reconstruye de lo que el sistema sí guardó (avisos enviados por clase, hitos con el texto del operador, veredictos
-// contra la ubicación, eventos, escalaciones). Lo que no se guardó no se pinta.
+// contra la ubicación, eventos, escalaciones, lo que escribió la oficina —1044— y lo que mandó el operador mientras siga en la
+// bandeja durable). Lo que no se guardó no se pinta.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export type EstadoConv = 'escalado' | 'sin_respuesta' | 'sin_telefono' | 'acepto';
@@ -152,7 +153,38 @@ export interface EventoHilo { id: number; hitoTipo: TipoHito; evento: string; en
 export interface EscalacionHilo { id: string; destino: string; motivo: string; estado: 'abierta' | 'atendida'; resumen: string; en: string; atendidaEn: string | null; nota: string | null }
 export interface ContactoAtencion { nombre: string; nivel: 1 | 2; alcance: 'terminal' | 'flota'; ult4: string }
 
+export type MotivoFalloOficina = 'ventana' | 'vencido' | 'plan' | 'linea' | 'telefono' | 'whatsapp';
+/** Lo que una persona de la flota le escribió al operador. `en_cola`: guardado, sale en la siguiente vuelta de la cola (cada minuto). */
+export interface MensajeOficinaHilo {
+  id: string; texto: string; autor: string | null; estado: 'en_cola' | 'enviado' | 'entregado' | 'fallo'; motivo: MotivoFalloOficina | null; en: string; venceEn: string;
+}
+
+export type ClaseEntrante = 'texto' | 'boton' | 'foto' | 'documento' | 'ubicacion' | 'audio' | 'otro';
+/** Lo que mandó el operador. `reservado`: traía un dato de seguridad y su texto no se enseña. */
+export interface EntranteHilo { id: string; clase: ClaseEntrante; texto: string | null; reservado: boolean; en: string }
+
+const CLASE_POR_TIPO: Readonly<Record<string, ClaseEntrante>> = { image: 'foto', document: 'documento', location: 'ubicacion', audio: 'audio' };
+
+/** Un botón llega como texto con su identificador interno («hito_llegue:<id>»): se dice que tocó un botón, no se enseña el código. */
+export function claseDeEntrante(tipo: string, texto: string | null): ClaseEntrante {
+  if (tipo !== 'text') return CLASE_POR_TIPO[tipo] ?? 'otro';
+  return texto !== null && (/^[a-z0-9_]+:\S*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]+\S*$/i.test(texto) || /^[a-z0-9]+_[a-z0-9_]+$/.test(texto)) ? 'boton' : 'texto';
+}
+
+/** Lo que venció en la cola ya no sale aunque la cola siga detenida: se dice «falló», no «en cola» para siempre. */
+export function mensajeOficinaAlDia(m: MensajeOficinaHilo, ahora: Date): MensajeOficinaHilo {
+  return m.estado === 'en_cola' && Date.parse(m.venceEn) <= ahora.getTime() ? { ...m, estado: 'fallo', motivo: 'vencido' } : m;
+}
+
+/** El mismo mensaje ya está como hito (con su texto): no se pinta dos veces. */
+const MS_MISMO_MENSAJE = 2 * 60_000;
+function yaEsHito(m: EntranteHilo, hitos: readonly HitoHilo[]): boolean {
+  return m.texto !== null && hitos.some((h) => h.texto === m.texto && Math.abs(Date.parse(h.mensajeEn ?? h.recibidoEn ?? '') - Date.parse(m.en)) <= MS_MISMO_MENSAJE);
+}
+
 export type EntradaHilo =
+  | { clave: string; en: string; actor: 'trafico'; tipo: 'oficina'; mensaje: MensajeOficinaHilo }
+  | { clave: string; en: string; actor: 'operador'; tipo: 'entrante'; entrante: EntranteHilo }
   | { clave: string; en: string; actor: 'agente'; tipo: 'aviso_viaje'; avisos: number }
   | { clave: string; en: string; actor: 'agente'; tipo: 'aviso'; aviso: AvisoHilo }
   | { clave: string; en: string; actor: 'operador'; tipo: 'acepto'; origen: string | null }
@@ -175,11 +207,15 @@ export interface DatosHilo {
   validaciones: ValidacionHilo[];
   eventos: EventoHilo[];
   escalaciones: EscalacionHilo[];
+  oficina?: MensajeOficinaHilo[] | null;
+  entrantes?: EntranteHilo[] | null;
 }
 
 /** El hilo en orden cronológico (lo más viejo arriba, como un chat). Entradas sin fecha válida se omiten: no se les inventa una. */
-export function armarHilo(d: DatosHilo): EntradaHilo[] {
+export function armarHilo(d: DatosHilo, ahora: Date = new Date()): EntradaHilo[] {
   const e: EntradaHilo[] = [];
+  for (const m of d.oficina ?? []) e.push({ clave: `oficina-${m.id}`, en: m.en, actor: 'trafico', tipo: 'oficina', mensaje: mensajeOficinaAlDia(m, ahora) });
+  for (const m of d.entrantes ?? []) if (!yaEsHito(m, d.hitos)) e.push({ clave: `entrante-${m.id}`, en: m.en, actor: 'operador', tipo: 'entrante', entrante: m });
   const v = d.viaje;
   const tipoDe = new Map(d.hitos.map((h) => [h.id, h.tipo] as const));
   if (v.avisadoEn) e.push({ clave: 'aviso-viaje', en: v.avisadoEn, actor: 'agente', tipo: 'aviso_viaje', avisos: v.avisosEnviados });

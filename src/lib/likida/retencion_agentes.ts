@@ -46,6 +46,8 @@ export const PLAZOS_AGENTES = {
   waEnvioRegistroDias: 90,
   /** 1042: con qué respaldar un envío que Meta reporta fallido después. Los acuses llegan en horas; lleva teléfono. Piso: 2. */
   waEnvioRespaldoDias: 3,
+  /** 1044: lo que la oficina le escribió a un operador (texto libre). Piso de la función: 30. */
+  mensajeOficinaDias: 180,
   liquidacionExternaMeses: 60,
   peajeFallidosDias: 30,
   liquidacionEntregaCorreoMeses: 13,
@@ -85,6 +87,12 @@ const LLAMADAS = (ahora: string): Llamada[] => [
   {
     nombre: 'wa_envio_respaldo', rpc: 'purgar_wa_envio_respaldo',
     args: { p_dias: PLAZOS_AGENTES.waEnvioRespaldoDias, p_limite: PLAZOS_AGENTES.limite },
+    leer: (d) => ({ filas: numero(d), parcial: numero(d) !== null && (numero(d) as number) >= PLAZOS_AGENTES.limite }),
+    toleraAusencia: true,
+  },
+  {
+    nombre: 'conductor_mensaje_oficina', rpc: 'purgar_conductor_mensaje_oficina',
+    args: { p_dias: PLAZOS_AGENTES.mensajeOficinaDias, p_limite: PLAZOS_AGENTES.limite },
     leer: (d) => ({ filas: numero(d), parcial: numero(d) !== null && (numero(d) as number) >= PLAZOS_AGENTES.limite }),
     toleraAusencia: true,
   },

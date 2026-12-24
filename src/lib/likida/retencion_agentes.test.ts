@@ -28,7 +28,7 @@ describe('mantenerDatosAgentes', () => {
     respuestas.set('purgar_programa_despacho', { data: { cambios: 5, comentariosVaciados: 2, cargas: 1, parcial: false }, error: null });
     const r = await mantenerDatosAgentes(new Date('2026-10-01T12:00:00Z'));
     expect(r.map((x) => [x.nombre, x.ok, x.filas])).toEqual([
-      ['wa_ventana_contacto', true, 12], ['wa_envio_registro', true, 3], ['wa_ventana_linea', true, 0], ['wa_envio_respaldo', true, 0], ['liquidacion_externa', true, 2], ['peaje_archivos_fallidos', true, 1], ['liquidacion_entrega_correo', true, 4],
+      ['wa_ventana_contacto', true, 12], ['wa_envio_registro', true, 3], ['wa_ventana_linea', true, 0], ['wa_envio_respaldo', true, 0], ['conductor_mensaje_oficina', true, 0], ['liquidacion_externa', true, 2], ['peaje_archivos_fallidos', true, 1], ['liquidacion_entrega_correo', true, 4],
       ['liquidacion_entrega_correo_residuos', true, 3], ['programa_despacho', true, 8], ['vigia_datos_personales', true, 0],
       ['cuerpo_webhook_tms', true, 0],
     ]);
@@ -71,7 +71,7 @@ describe('mantenerDatosAgentes', () => {
     respuestas.set('purgar_programa_despacho', { data: { cambios: 0, comentariosVaciados: 0, cargas: 0, parcial: false }, error: null });
     r = await mantenerDatosAgentes();
     expect(r.find((x) => x.nombre === 'liquidacion_entrega_correo')).toMatchObject({ ok: false, filas: null, error: 'no existe la función' });
-    expect(r.filter((x) => x.ok)).toHaveLength(10);
+    expect(r.filter((x) => x.ok)).toHaveLength(11);
     respuestas.set('purgar_liquidacion_entrega_correo', { data: {}, error: null });
     r = await mantenerDatosAgentes();
     expect(r.find((x) => x.nombre === 'liquidacion_entrega_correo')).toMatchObject({ ok: false, error: 'respuesta_invalida' });
@@ -95,11 +95,11 @@ describe('mantenerDatosAgentes', () => {
     respuestas.set('purgar_liquidacion_externa', 'lanza');
     respuestas.set('purgar_peaje_archivos_fallidos', { data: { vaciados: 0, parcial: false }, error: null });
     const r = await mantenerDatosAgentes();
-    expect(r).toHaveLength(11);
+    expect(r).toHaveLength(12);
     expect(r[1]).toMatchObject({ nombre: 'wa_envio_registro', ok: false, filas: null, error: 'boom' });
-    expect(r[4]).toMatchObject({ nombre: 'liquidacion_externa', ok: false, filas: null, error: 'red caída' });
+    expect(r[5]).toMatchObject({ nombre: 'liquidacion_externa', ok: false, filas: null, error: 'red caída' });
     expect(r[0].ok).toBe(true);
-    expect(r[5].ok).toBe(true);
+    expect(r[6].ok).toBe(true);
     expect(logger.error).toHaveBeenCalledTimes(2);
   });
 
@@ -108,7 +108,7 @@ describe('mantenerDatosAgentes', () => {
     respuestas.set('purgar_peaje_archivos_fallidos', { data: {}, error: null });
     const r = await mantenerDatosAgentes();
     expect(r[0]).toMatchObject({ ok: false, error: 'respuesta_invalida', filas: null });
-    expect(r[5]).toMatchObject({ ok: false, error: 'respuesta_invalida', filas: null });
+    expect(r[6]).toMatchObject({ ok: false, error: 'respuesta_invalida', filas: null });
   });
 
   it('A37-S62-07/08: las purgas nuevas (0890) marcan parcial, suman todas sus partes y una respuesta incompleta no es «cero»', async () => {

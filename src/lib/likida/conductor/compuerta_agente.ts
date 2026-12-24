@@ -29,6 +29,12 @@ const PREFIJOS_AL_CHOFER = [
 /** Los que llevan sufijo (`conductor.senal_vida_n1`, `convenios.acercamiento_origen`). */
 const PREFIJOS_CON_SUFIJO: readonly string[] = ['conductor.senal_vida_n', 'convenios.acercamiento'];
 
+/**
+ * Los que ceden el paso cuando una persona de la oficina está hablando con el chofer. Solo estos dos: su motor suelta el reclamo y los
+ * vuelve a intentar en la siguiente pasada. Los demás (instrucciones del viaje, señal de vida) no se repiten: frenarlos sería perderlos.
+ */
+const ESPERAN_A_LA_PERSONA: ReadonlySet<string> = new Set(['conductor.solicitud', 'conductor.recordatorio']);
+
 /** ¿Este contexto de envío le escribe al chofer? (`conductor.senal_vida_n1`, `conductor.solicitud`, …). */
 export function esEnvioAlChofer(contexto: string): boolean {
   return PREFIJOS_AL_CHOFER.some((p) => contexto === p || (PREFIJOS_CON_SUFIJO.includes(p) && contexto.startsWith(p)));
@@ -59,6 +65,8 @@ export function conCompuertaAlChofer(
     emergencia?: (tenantId: string, telefono: string) => Promise<boolean>;
     /** A39-A5-02: ¿el chofer de este teléfono es voluntario vigente del piloto? `false` o lanzar = NO se envía. Sin él no se comprueba (pruebas). */
     voluntario?: (tenantId: string, telefono: string) => Promise<boolean>;
+    /** 1044: ¿una persona de la oficina le está escribiendo a este chofer? `true` o lanzar = la solicitud o el recordatorio espera a la siguiente pasada. */
+    personaAtendiendo?: (tenantId: string, telefono: string) => Promise<boolean>;
   } = {},
 ): Enviar {
   const ttl = opts.ttlMs ?? 30_000;
@@ -97,6 +105,19 @@ export function conCompuertaAlChofer(
             mensaje: razon === 'no_voluntario'
               ? 'No se envió: el chofer no es voluntario vigente del piloto (o se dio de baja).'
               : 'No se envió: no se pudo comprobar si el chofer es voluntario vigente del piloto.',
+          };
+        }
+      }
+      if (opts.personaAtendiendo && ESPERAN_A_LA_PERSONA.has(contexto)) {
+        let razon: 'persona_atendiendo' | 'persona_ilegible' | null = null;
+        try { if (await opts.personaAtendiendo(tenantId, telefono)) razon = 'persona_atendiendo'; } catch { razon = 'persona_ilegible'; }
+        if (razon) {
+          logger.info('conductor.envio_en_espera_persona', { tenant: tenantId, contexto, razon });
+          return {
+            ok: false, motivo: 'rechazo_no_ventana', fueraDeVentana: false, reintentable: false, ventana: 'desconocida', bloqueadoPorCompuerta: true,
+            mensaje: razon === 'persona_atendiendo'
+              ? 'No se envió: una persona de la oficina le escribió hace poco a este chofer.'
+              : 'No se envió: no se pudo comprobar si una persona de la oficina está hablando con el chofer.',
           };
         }
       }
