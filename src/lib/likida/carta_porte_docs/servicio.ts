@@ -13,6 +13,8 @@
 
 import { createHash, randomUUID } from 'node:crypto';
 import { logger } from '@/lib/logger';
+import type { AutenticacionRemitente } from '@/lib/correo/autenticacion_entrante';
+import { direccionDeRemitente } from '@/lib/correo/remitente';
 import { esErrorDePresupuesto } from '@/lib/llm/budget';
 import { claseDeStatus, statusDeCredencial, type ClaseCredencial } from '@/lib/llm/credencial';
 import { estaApagado } from '../interruptores';
@@ -39,6 +41,11 @@ import type { CanalDoc, DocumentoFila, MetaExtraccion } from './repo';
 
 export const DIAS_RETENCION = { recibido: 180, aprobado: 365, cerrado: 90 } as const;
 export const MAX_INTENTOS = 5;
+/**
+ * Lecturas que pueden MORIR a medias (el proceso se cayó o la función se cortó) antes de dejar el documento a una persona. Menos que
+ * MAX_INTENTOS: un archivo que tumba el proceso se lleva también el turno de las demás flotas de esa pasada.
+ */
+export const MAX_INTERRUPCIONES = 2;
 
 const diasDespues = (d: Date, dias: number): string => new Date(d.getTime() + dias * 86_400_000).toISOString();
 
@@ -83,6 +90,12 @@ export function nombreArchivoSeguro(nombre: string | null | undefined): string {
   return limpio === '' || limpio === '.' || limpio === '..' ? 'documento' : limpio;
 }
 
+/** El From tal cual si cabe; si un nombre visible kilométrico lo desborda, solo la dirección real (cortarlo a ciegas la perdería). */
+function remitenteAGuardar(remitente: string | null | undefined): string | null {
+  if (remitente === null || remitente === undefined) return null;
+  return remitente.length <= 320 ? remitente : (direccionDeRemitente(remitente) ?? remitente.slice(0, 320));
+}
+
 export interface EntradaDocumento {
   canal: CanalDoc;
   nombre: string;
@@ -91,6 +104,8 @@ export interface EntradaDocumento {
   asunto?: string | null;
   clienteId?: string | null;
   remitenteReconocido?: boolean | null;
+  /** Qué comprobó el proveedor de correo sobre el From: queda en la bitácora del documento. */
+  autenticacionRemitente?: AutenticacionRemitente;
   actorId?: string | null;
   /** El CUERPO de un correo no se detecta por bytes (podría parecer CSV): se declara. */
   formatoForzado?: 'correo';
@@ -128,7 +143,7 @@ export async function recibirDocumento(tenantId: string, e: EntradaDocumento, de
   await repo.subirArchivo(ruta, e.bytes, d.mime);
   const { documento, duplicado } = await repo.insertarDocumento(tenantId, {
     id: randomUUID(), canal: e.canal, formato, nombreArchivo: nombreArchivoSeguro(e.nombre), mime: d.mime, bytes: e.bytes.length, sha256,
-    storageRuta: ruta, clienteId, remitente: e.remitente?.slice(0, 320) ?? null, asunto: e.asunto?.slice(0, 300) ?? null,
+    storageRuta: ruta, clienteId, remitente: remitenteAGuardar(e.remitente), asunto: e.asunto?.slice(0, 300) ?? null,
     remitenteReconocido: e.remitenteReconocido ?? null, retenerHasta: diasDespues(ahora, DIAS_RETENCION.recibido),
   });
   // A37-A3-17: el duplicado de un documento ya purgado (sin storage_ruta) no vuelve a guardar el archivo: lo recién subido
@@ -137,7 +152,7 @@ export async function recibirDocumento(tenantId: string, e: EntradaDocumento, de
     try { await repo.borrarArchivo(ruta); } catch (err) { logger.warn('cpdocs.huerfano_no_borrado', { tenantId, error: err instanceof Error ? err.message : String(err) }); }
   }
   await repo.registrarEvento(tenantId, documento.id, duplicado ? 'duplicado_recibido' : 'recibido', e.actorId ?? null,
-    duplicado ? { canal: e.canal } : { canal: e.canal, formato, bytes: e.bytes.length, ...(clienteVia ? { cliente_auto: clienteVia } : {}) });
+    duplicado ? { canal: e.canal } : { canal: e.canal, formato, bytes: e.bytes.length, ...(e.autenticacionRemitente ? { autenticacion_remitente: e.autenticacionRemitente } : {}), ...(clienteVia ? { cliente_auto: clienteVia } : {}) });
   // A37-S33-05: el documento previo con esa huella ya se purgó (sin archivo): el archivo recién subido no tiene dueño ni entra a la purga
   // por retención. Se borra y se dice la verdad; reabrir el embarque (que pudo estar aprobado) lo decide una persona.
   if (duplicado && !documento.storageRuta) {
@@ -367,6 +382,19 @@ function resultadoSinLectura(avisos: string[], aviso: string): ResultadoExtracci
   };
 }
 
+/**
+ * Cuántas lecturas SEGUIDAS empezaron y no dejaron ningún desenlace. El intento se cuenta al reclamar y «extraccion_iniciada» se anota
+ * antes de abrir el archivo, así que un proceso que muere deja su rastro aunque no alcance a escribir nada más.
+ */
+async function lecturasInterrumpidas(tenantId: string, documentoId: string): Promise<number> {
+  let n = 0;
+  for (const ev of await repo.listarEventos(tenantId, documentoId)) {
+    if (ev.tipo === 'extraccion_iniciada') n++;
+    else if (ev.tipo === 'extraccion_fallida' || ev.tipo === 'extraccion_ok' || ev.tipo === 'reabierto') n = 0;
+  }
+  return n;
+}
+
 export async function procesarDocumento(
   tenantId: string, documentoId: string, deps: DepsServicio & { signal?: AbortSignal } = {},
 ): Promise<ResultadoProceso> {
@@ -401,6 +429,9 @@ export async function procesarDocumento(
   };
 
   try {
+    if (claim.intentos > MAX_INTERRUPCIONES && await lecturasInterrumpidas(tenantId, documentoId) >= MAX_INTERRUPCIONES) {
+      return await fallar('ilegible', `La lectura de este archivo se interrumpió ${MAX_INTERRUPCIONES} veces sin terminar. Ya no se intenta sola: revísalo a mano, captura el viaje o pide el archivo en otro formato.`, true);
+    }
     await repo.registrarEvento(tenantId, documentoId, 'extraccion_iniciada', null, { intento: claim.intentos });
     if (!doc.storageRuta) return await fallar('archivo', 'El archivo ya se purgó por retención.', true);
 
@@ -557,6 +588,8 @@ export async function procesarDocumento(
     // Cualquier otra cosa (la base, la bitácora): el documento NO se queda «procesando» para siempre; el lease vence solo
     // y el contador de intentos ya subió. Se relanza para que el llamador lo vea.
     logger.error('carta_porte_docs.proceso_roto', { tenantId, documentoId, err: resumenError(e) });
+    // Fue un error nuestro, no el archivo tumbando el proceso: se deja dicho (si la base contesta) para que no cuente como interrupción.
+    await repo.registrarEvento(tenantId, documentoId, 'extraccion_fallida', null, { motivo: 'interno', permanente: false, intento: claim.intentos }).catch(() => {});
     throw e;
   }
 }

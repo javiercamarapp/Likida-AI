@@ -14,11 +14,28 @@ import type { ResultadoLector } from '../derivar';
 import { leerRotulosCorreo, rotuloDeLinea, separarInterfaz } from '../rotulos';
 import { CONF_CORREO, CONF_TEXTO_LIBRE, campoDeTexto, cerrarLectorCorreo, resolucionDe, sinTexto, textoDeCorreo, type OpcionesLectorCorreo } from './correo';
 
-const CAJA = /^caja\s*(?:no\.?|#|n[uú]m(?:ero)?\.?)?\s*[:.]?\s*([A-Z0-9][A-Z0-9-]{2,13})$/i;
-const TEL = /^(?:tel(?:[eé]fono)?|cel(?:ular)?)\.?\s*[:.]?\s*(\+?[\d\s().-]{7,})$/i;
+const CAJA = /^caja\s*(?:(?:no\.?|#|n[uú]m(?:ero)?\.?)\s*)?(?:[:.]\s*)?([A-Z0-9][A-Z0-9-]{2,13})$/i;
+const ROTULO_TEL = /^(?:tel(?:[eé]fono)?|cel(?:ular)?)/i;
+/** Lo que sigue al rótulo: separador, «+» opcional y al menos 7 signos de teléfono. Un solo reparto posible: no retrocede. */
+const CUERPO_TEL = /^(?:\.?\s*(?:[:.]\s*)?\+|\.?\s*:)?[\d\s().-]{7,}$/;
 const ATENCION = /^(?:ant|atn|attn|atenci[oó]n)\.?\s*[:.]?\s*(.+)$/i;
-const CP = /\bC\.?\s?P\.?\s*:?\s*(\d{5})\b/i;
-const CIUDAD_ESTADO = /^([^,\d]+?)\s*,\s*([^,\d]+)$/;
+const CP = /\bC\.?\s?P\.?\s*(?::\s*)?(\d{5})\b/i;
+
+/** El teléfono de «TEL. +52 …», solo dígitos y «+»; `null` si la línea no es un teléfono. */
+export function telefonoDe(l: string): string | null {
+  const rotulo = ROTULO_TEL.exec(l)?.[0];
+  if (rotulo === undefined) return null;
+  const resto = l.slice(rotulo.length);
+  return CUERPO_TEL.test(resto) ? resto.replace(/[^\d+]/g, '') : null;
+}
+
+/** El estado de «ciudad, estado»: una sola coma, sin dígitos y con algo a cada lado. */
+export function estadoDe(l: string): string | null {
+  const [ciudad, estado, ...mas] = l.split(',');
+  if (estado === undefined || mas.length > 0 || ciudad === '' || estado.trim() === '' || /\d/.test(l)) return null;
+  return estado.trim();
+}
+
 
 export function leerCorreoF3(c: ContenidoDoc, o: OpcionesLectorCorreo = {}): ResultadoLector {
   const { texto, transcrita } = textoDeCorreo(c, o);
@@ -35,10 +52,12 @@ export function leerCorreoF3(c: ContenidoDoc, o: OpcionesLectorCorreo = {}): Res
   for (const l of arriba) {
     let m: RegExpExecArray | null;
     if ((m = CAJA.exec(l))) { const k = campoDeTexto('caja_numero', false, m[1], l, CONF_CORREO, transcrita); if (k) e.campos.caja_numero = k; continue; }
-    if ((m = TEL.exec(l))) { tel = m[1].replace(/[^\d+]/g, ''); const k = campoDeTexto('contacto_destino_telefono', false, tel, l, CONF_CORREO, transcrita); if (k) e.campos.contacto_destino_telefono = k; continue; }
+    const numero = telefonoDe(l);
+    if (numero !== null) { tel = numero; const k = campoDeTexto('contacto_destino_telefono', false, tel, l, CONF_CORREO, transcrita); if (k) e.campos.contacto_destino_telefono = k; continue; }
     if ((m = ATENCION.exec(l))) { const k = campoDeTexto('contacto_destino_nombre', false, m[1].trim(), l, CONF_TEXTO_LIBRE, transcrita); if (k) e.campos.contacto_destino_nombre = k; continue; }
     if ((m = CP.exec(l))) { cp = m[1]; const k = campoDeTexto('destino_cp', false, cp, l, CONF_CORREO, transcrita); if (k) e.campos.destino_cp = k; continue; }
-    if ((m = CIUDAD_ESTADO.exec(l))) { const k = campoDeTexto('destino_estado', false, m[2].trim(), l, CONF_TEXTO_LIBRE, transcrita); if (k && /^[A-Z]{2,3}$/.test(k.valor ?? '')) e.campos.destino_estado = k; }
+    const estado = estadoDe(l);
+    if (estado !== null) { const k = campoDeTexto('destino_estado', false, estado, l, CONF_TEXTO_LIBRE, transcrita); if (k && /^[A-Z]{2,3}$/.test(k.valor ?? '')) e.campos.destino_estado = k; }
     direccion.push(l);
   }
   // Solo si de verdad hay un domicilio (código postal o teléfono): sin eso, «Buen día, equipo» no es un destinatario.

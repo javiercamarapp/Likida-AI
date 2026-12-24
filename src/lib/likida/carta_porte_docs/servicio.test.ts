@@ -345,6 +345,32 @@ describe('procesarDocumento', () => {
     expect(estado.docs.get(r.documentoId)!.intentos).toBe(2);
   });
 
+  it('un archivo que interrumpe la lectura dos veces seguidas pasa a una persona, sin volver a abrirlo', async () => {
+    const r = await subir(A, await pdfBoreal());
+    const d = estado.docs.get(r.documentoId)!;
+    const muere = async () => {
+      d.estado = 'procesando'; d.intentos += 1; d.procesandoHasta = new Date(Date.now() - 1000).toISOString();
+      await repo.registrarEvento(A, d.id, 'extraccion_iniciada', null, { intento: d.intentos });
+    };
+    await muere(); await muere();
+    const llm = vi.fn(() => llmBoreal());
+    expect(await procesarDocumento(A, d.id, { ...sinAgenteApagado, llm })).toMatchObject({ ok: false, motivo: 'ilegible', permanente: true });
+    expect(llm).not.toHaveBeenCalled();
+    expect(estado.docs.get(d.id)).toMatchObject({ estado: 'fallido', intentos: MAX_INTENTOS });
+    expect(estado.docs.get(d.id)!.ultimoError).toMatch(/se interrumpió/);
+  });
+
+  it('los intentos que terminaron con un error nuestro no cuentan como interrupciones', async () => {
+    const r = await subir(A, await pdfBoreal());
+    const d = estado.docs.get(r.documentoId)!;
+    for (let i = 0; i < 3; i++) {
+      await repo.registrarEvento(A, d.id, 'extraccion_iniciada', null, {});
+      await repo.registrarEvento(A, d.id, 'extraccion_fallida', null, { motivo: 'interno' });
+    }
+    d.intentos = 3; d.estado = 'procesando'; d.procesandoHasta = new Date(Date.now() - 1000).toISOString();
+    expect((await procesarDocumento(A, d.id, { ...sinAgenteApagado, llm: () => llmBoreal() })).ok).toBe(true);
+  });
+
   it('un lease vigente NO se pisa', async () => {
     const r = await subir(A, await pdfBoreal());
     const d = estado.docs.get(r.documentoId)!;

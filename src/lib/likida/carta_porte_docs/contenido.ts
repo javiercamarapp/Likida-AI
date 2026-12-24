@@ -12,11 +12,14 @@
 
 import * as XLSX from 'xlsx';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { leerLibroSeguro, LibroRechazado } from '@/lib/archivos/libro_seguro';
+import { abrirPdfSeguro, PdfRechazado } from '@/lib/archivos/pdf_seguro';
+import { sinEspaciosAntesDeSalto } from '@/lib/archivos/texto_seguro';
 import { llaveTexto } from './catalogos';
 import { exigirZipAcotado } from './zip_seguro';
 import { acotarRangoHoja, celdaDeDireccion, type RangoHoja } from '../importacion/lectura_acotada_libro';
 import { ETIQUETA_HTML, quitarScriptYEstilo } from './html_quitar';
-import { aBuffer, textoDeBase64, textoDeBytes, utf8DeLatin1 } from './bytes';
+import { aBuffer, bytesDeTexto, textoDeBase64, textoDeBytes, utf8DeLatin1 } from './bytes';
 
 export type FormatoDoc = 'pdf_texto' | 'pdf_escaneado' | 'imagen' | 'excel' | 'csv' | 'xml' | 'correo' | 'json';
 
@@ -213,31 +216,30 @@ const conPerdidas = (c: ContenidoDoc): ContenidoDoc => {
 };
 
 const recortar = (s: string, max: number): string => (s.length > max ? s.slice(0, max) : s);
+/** Lo que se limpia de un texto antes de quedarse con MAX_TEXTO_GUARDADO: con holgura para los blancos y las citas que la limpieza quita. */
+const MAX_TEXTO_CRUDO = 2_000_000;
 
 /** Quita el ruido que pdf-parse agrega entre páginas. */
 function limpiarTextoPdf(t: string): string {
-  return t.replace(/^-- \d+ of \d+ --$/gm, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return sinEspaciosAntesDeSalto(recortar(t, MAX_TEXTO_CRUDO).replace(/^-- \d+ of \d+ --$/gm, '')).replace(/\n{3,}/g, '\n\n').trim();
 }
 
 async function prepararPdf(bytes: Uint8Array, avisos: string[]): Promise<ContenidoDoc> {
-  const { PDFParse } = await import('pdf-parse');
-  const parser = new PDFParse({ data: aBuffer(bytes) });
+  const pdf = await abrirPdfSeguro(bytes, { maxBytes: MAX_BYTES_DOC });
   try {
-    const r = await parser.getText({ first: MAX_PAGINAS_TEXTO });
-    const texto = limpiarTextoPdf(r.text ?? '');
-    const paginas = r.pages?.length ?? 0;
-    if (r.total && r.total > MAX_PAGINAS_TEXTO) avisarPerdida(avisos, `El PDF tiene ${r.total} páginas; se leyeron las primeras ${MAX_PAGINAS_TEXTO}: las mercancías de las páginas siguientes no se leyeron.`, true);
+    const r = await pdf.texto({ first: MAX_PAGINAS_TEXTO });
+    const texto = limpiarTextoPdf(r.texto);
+    if (r.total > MAX_PAGINAS_TEXTO) avisarPerdida(avisos, `El PDF tiene ${r.total} páginas; se leyeron las primeras ${MAX_PAGINAS_TEXTO}: las mercancías de las páginas siguientes no se leyeron.`, true);
     if (texto.replace(/\s+/g, '').length >= 80) {
       return { formato: 'pdf_texto', texto: recortar(texto, MAX_TEXTO_GUARDADO), imagenes: [], tabla: null, xml: null, avisos };
     }
     // Sin capa de texto: es un escaneo. Se rinde a imagen para el modelo de visión.
-    const s = await parser.getScreenshot({ first: MAX_PAGINAS_IMAGEN, desiredWidth: 1400, imageDataUrl: true, imageBuffer: false });
-    const imagenes = (s.pages ?? []).map((p: { dataUrl?: string }) => p.dataUrl).filter((u: string | undefined): u is string => !!u);
+    const imagenes = await pdf.imagenes({ paginas: MAX_PAGINAS_IMAGEN, ancho: 1400 });
     if (imagenes.length === 0) throw new Error('El PDF no tiene texto ni se pudo convertir a imagen.');
-    if ((r.total ?? paginas) > MAX_PAGINAS_IMAGEN) avisarPerdida(avisos, `PDF escaneado de ${r.total} páginas: se leyeron las primeras ${MAX_PAGINAS_IMAGEN}: las mercancías de las páginas siguientes no se leyeron.`, true);
+    if (r.total > MAX_PAGINAS_IMAGEN) avisarPerdida(avisos, `PDF escaneado de ${r.total} páginas: se leyeron las primeras ${MAX_PAGINAS_IMAGEN}: las mercancías de las páginas siguientes no se leyeron.`, true);
     return { formato: 'pdf_escaneado', texto: null, imagenes, tabla: null, xml: null, avisos };
   } finally {
-    await parser.destroy().catch(() => {});
+    await pdf.cerrar().catch(() => {});
   }
 }
 
@@ -258,10 +260,13 @@ async function prepararImagen(bytes: Uint8Array, avisos: string[]): Promise<Cont
   return { formato: 'imagen', texto: null, imagenes: [`data:image/jpeg;base64,${buf.toString('base64')}`], tabla: null, xml: null, ...(resolucion ? { resolucion } : {}), avisos };
 }
 
+/** Se corta ANTES de recorrerla: la misma cadena de millones de letras puede estar en cada fila. La holgura cubre los espacios de delante. */
+const MAX_CARACTERES_CELDA_CRUDA = 4_000;
+
 function celdaATexto(v: unknown): string {
   if (v === null || v === undefined) return '';
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? '' : v.toISOString().slice(0, 19).replace('T', ' ').replace(/ 00:00:00$/, '');
-  return String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').trim().slice(0, 300);
+  return String(v).slice(0, MAX_CARACTERES_CELDA_CRUDA).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').trim().slice(0, 300);
 }
 
 // ── Filas CON CONTENIDO (P1) ────────────────────────────────────────────────
@@ -370,8 +375,14 @@ function hojaAFilas(ws: XLSX.WorkSheet, avisos: string[], nombre: string, filasD
 }
 
 export function tablaATexto(hojas: Hoja[], maxChars = MAX_TEXTO_GUARDADO): string {
-  const partes = hojas.map((h) => `### Hoja: ${h.nombre}\n${h.filas.map((f) => f.join(' | ')).join('\n')}`);
-  return recortar(partes.join('\n\n'), maxChars);
+  // Se arma hasta el tope y ahí se deja: cinco hojas llenas suman cientos de MB que no se van a guardar.
+  let texto = '';
+  for (const h of hojas) {
+    texto += `${texto === '' ? '' : '\n\n'}### Hoja: ${h.nombre}\n`;
+    for (let i = 0; i < h.filas.length && texto.length < maxChars; i++) texto += `${i === 0 ? '' : '\n'}${h.filas[i].join(' | ')}`;
+    if (texto.length >= maxChars) break;
+  }
+  return recortar(texto, maxChars);
 }
 
 // ── Libro con la plantilla del TMS (T-A3-47): sus hojas que no son datos no cuentan contra MAX_HOJAS ──
@@ -396,6 +407,9 @@ export function hojasDeDatos(nombres: readonly string[]): string[] {
   return esLibroPlantillaTms(nombres) ? nombres.filter((n) => !esHojaIgnorada(n)) : [...nombres];
 }
 
+/** Una línea ancha se recorta a MAX_COLUMNAS con aviso, no se rechaza; lo que acota la memoria es el tope de CELDAS del lector seguro. */
+const MAX_COLUMNAS_CSV = 2_000_000;
+
 function prepararHoja(bytes: Uint8Array, esCsv: boolean, avisos: string[]): ContenidoDoc {
   let libro: XLSX.WorkBook;
   let filasDelCsv: number | undefined;
@@ -406,13 +420,12 @@ function prepararHoja(bytes: Uint8Array, esCsv: boolean, avisos: string[]): Cont
     const reducido = reducirCsv(texto);
     if (reducido?.filasConDatos === 0) throw new Error('El archivo no trae filas con datos.');
     filasDelCsv = reducido?.filasConDatos;
-    const opciones = { type: 'string' as const, raw: true, cellDates: false, sheetRows: MAX_FILAS_HOJA + 1, ...(reducido ? { FS: reducido.separador } : {}) };
-    libro = XLSX.read(reducido?.texto ?? texto, opciones);
+    libro = leerLibroSeguro(bytesDeTexto(reducido?.texto ?? texto), { raw: true, cellDates: false, sheetRows: MAX_FILAS_HOJA + 1, separador: reducido?.separador, formatos: ['csv'], rango: 'sin_tocar', limites: { maxColumnas: MAX_COLUMNAS_CSV } }).libro;
   } else {
     exigirZipAcotado(bytes, MAX_BYTES_LIBRO_INFLADO); // A37-S31-05: antes de descomprimir nada
     // Sin `sheetRows`: cortaba por filas físicas y los datos de después de un hueco se perdían, a veces sin aviso (la `!ref` no los declaraba). Como se
     // interpretan TODAS las filas, la cota de CPU y memoria es el tope inflado de arriba (con 96 MB de XML: 23 s y 2 GB).
-    libro = XLSX.read(aBuffer(bytes), { type: 'buffer', cellDates: true, cellFormula: false, cellHTML: false, cellStyles: false });
+    libro = leerLibroSeguro(bytes, { cellDates: true, cellStyles: false, formatos: ['xlsx', 'xls'], rango: 'sin_tocar' }).libro;
   }
   const nombresDatos = esCsv ? libro.SheetNames : hojasDeDatos(libro.SheetNames);
   if (nombresDatos.length < libro.SheetNames.length) avisos.push(`Plantilla del TMS: se ignoraron las hojas que no son datos (${libro.SheetNames.filter(esHojaIgnorada).join(', ')}).`);
@@ -501,6 +514,9 @@ function cabecera(cab: string, nombre: string): string | null {
   return m ? m[1].replace(/\r?\n[ \t]+/g, ' ').trim().slice(0, 300) : null;
 }
 
+/** Un correo real trae unas cuantas partes; más allá de esto no se siguen abriendo. */
+const MAX_PARTES_MIME = 200;
+
 function cuerpoMime(crudo: string, profundidad = 0): string {
   const corte = crudo.search(/\r?\n\r?\n/);
   const cab = corte === -1 ? crudo : crudo.slice(0, corte);
@@ -514,7 +530,7 @@ function cuerpoMime(crudo: string, profundidad = 0): string {
   };
   const frontera = /boundary="?([^";\s]+)"?/i.exec(cabecera(cab, 'Content-Type') ?? '')?.[1];
   if (tipo.startsWith('multipart/') && frontera && profundidad < 3) {
-    const partes = cuerpo.split(`--${frontera}`).slice(1).filter((p) => !p.startsWith('--'));
+    const partes = cuerpo.split(`--${frontera}`, MAX_PARTES_MIME + 1).slice(1).filter((p) => !p.startsWith('--'));
     const textos: string[] = [];
     let html: string | null = null;
     for (const p of partes) {
@@ -550,7 +566,7 @@ function prepararCorreo(bytes: Uint8Array, avisos: string[]): ContenidoDoc {
   } else {
     cuerpo = crudo;
   }
-  cuerpo = cuerpo.replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  cuerpo = sinEspaciosAntesDeSalto(recortar(cuerpo, MAX_TEXTO_CRUDO).replace(/\r/g, '')).replace(/\n{3,}/g, '\n\n').trim();
   if (cuerpo.length < 10) throw new Error('El correo no trae texto legible.');
   const encabezado = [de ? `De: ${de}` : null, asunto ? `Asunto: ${asunto}` : null, fecha ? `Fecha: ${fecha}` : null].filter(Boolean).join('\n');
   const texto = recortar(encabezado ? `${encabezado}\n\n${cuerpo}` : cuerpo, MAX_TEXTO_GUARDADO);
@@ -571,6 +587,8 @@ export async function prepararContenido(bytes: Uint8Array, clase: ClaseDoc): Pro
       case 'json': return conPerdidas(prepararJson(bytes, avisos));
     }
   } catch (e) {
+    // Los lectores seguros ya dicen por qué (demasiado grande, protegido, formato que no es); un libro dañado sigue con la frase de siempre.
+    if (e instanceof PdfRechazado || (e instanceof LibroRechazado && e.motivo !== 'corrupto')) throw new Error(e.message);
     const m = e instanceof Error ? e.message : String(e);
     // Los errores propios ya son frases; los de las librerías (pdf.js, sharp, xlsx) no.
     if (/^(El|Las|Los|PDF|No )/.test(m) && m.length < 200) throw new Error(m);

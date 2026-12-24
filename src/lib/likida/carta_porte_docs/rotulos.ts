@@ -17,6 +17,7 @@
 import { campoDoc, campoMercancia, extraccionVacia, type CampoValor, type Extraccion, type Origen } from './campos';
 import { llaveTexto } from './catalogos';
 import { normalizarValor } from './normalizar';
+import { partirRotulo, renglonesAcotados } from './renglones';
 
 /** Confianza de un valor leído por rótulo, en texto limpio (≥ UMBRAL_CRITICO: no obliga a confirmar). */
 export const CONF_ROTULO = 0.93;
@@ -132,7 +133,7 @@ export const rotuloDe = (texto: string): RotuloDef | null => MAPA_ROTULOS[llaveR
 // ── La interfaz del correo ──────────────────────────────────────────────────
 
 /** Botones y avisos de la interfaz de correo que la captura arrastra. */
-const CHROME_LINEA = /^(?:[\W_]*)(resumir este correo|resumir|responder(?: a todos)?|reenviar|archivar|eliminar|mover(?: a)?|marcar como (?:le[ií]do|no le[ií]do)|etiquetas?|m[aá]s|ver (?:todo|mensaje|original)|descargar|imprimir|traducir|enviado desde mi \w+|bandeja de entrada|mensaje (?:de|para)|resumen generado por ia|\d+ de \d+)(?:[\W_]*)$/i;
+const CHROME_LINEA = /^(?:[\W_]*)(resumir este correo|resumir|responder(?: a todos)?|reenviar|archivar|eliminar|mover(?: a)?|marcar como (?:le[ií]do|no le[ií]do)|etiquetas?|m[aá]s|ver (?:todo|mensaje|original)|descargar|imprimir|traducir|enviado desde mi \w+(?!\w)|bandeja de entrada|mensaje (?:de|para)|resumen generado por ia|\d+ de \d+)(?:[\W_]*)$/i;
 /** Encabezados del correo que no son datos de carga. */
 const CABECERA_CORREO = /^[\s|*•-]*(de|para|cc|cco|bcc|enviado|enviado el|fecha|from|to|sent|date)\s*:/i;
 const LINEA_ASUNTO = /^[\s|*•-]*(?:asunto|subject|re|rv|fwd)\s*:\s*(.*)$/i;
@@ -179,8 +180,7 @@ const ES_TITULO_TABLA = (l: string): boolean => /\bdatos de la mercancia\b/.test
 export function rotuloDeLinea(l: string): RotuloDef | null {
   const t = l.trim();
   if (/[|\t]/.test(t)) { const c = celdasDe(t).filter((x) => x !== ''); if (c.length >= 2 && rotuloDe(c[0])) return rotuloDe(c[0]); }
-  const m = /^[\s|*•-]*([^:]{2,60}?)\s*:/.exec(t);
-  return rotuloDe(m ? m[1] : t);
+  return rotuloDe(partirRotulo(t)?.rotulo ?? t);
 }
 
 function celdasDe(linea: string): string[] {
@@ -243,7 +243,7 @@ function aplicarPar(par: Par, valor: string, fila: Fila, docCampos: Record<strin
     const f = /^(.*\S)\s+(\d{8})$/.exec(valor);
     if (f && !/^\d{8}\b/.test(valor)) { poner(fila, 'bienes_transp', f[2], conf2); poner(fila, 'descripcion', f[1], conf2); return; }
     // «BIENES TRANSPORTADOS»: a veces antepone la clave de 8 dígitos a la descripción.
-    const m = /^(\d{8})\s*[-–:]?\s*(.+)$/.exec(valor);
+    const m = /^(\d{8})\s*(?:[-–:]\s*)?(\S[^]*)$/.exec(valor.trim());
     if (m) { poner(fila, 'bienes_transp', m[1], conf2); poner(fila, 'descripcion', m[2], conf2); return; }
   }
   if (clave === 'tipo_materia') {
@@ -279,7 +279,7 @@ export interface InterfazSeparada { asunto: string | null; chrome: string[]; lin
 
 /** Separa lo que es de la interfaz del correo (asunto, botones, cabeceras) de las líneas del cuerpo. */
 export function separarInterfaz(texto: string): InterfazSeparada {
-  const lineasCrudas = texto.replace(/\r/g, '').split('\n');
+  const lineasCrudas = renglonesAcotados(texto);
   const chrome: string[] = [];
   let asunto: string | null = null;
   const lineas: string[] = [];
@@ -370,9 +370,9 @@ export function leerRotulosCorreo(texto: string | null | undefined, opciones: { 
     let rotulo: string; let valor: string;
     if (celdas.length >= 2 && rotuloDe(celdas[0])) { rotulo = celdas[0]; valor = celdas.slice(1).join(' ').trim(); }
     else {
-      const m = /^[\s|*•-]*([^:]{2,60}?)\s*:\s*(.*)$/.exec(l);
-      rotulo = (m ? m[1] : l).trim();
-      valor = m ? m[2].trim() : '';
+      const m = partirRotulo(l);
+      rotulo = (m ? m.rotulo : l).trim();
+      valor = m ? m.valor.trim() : '';
     }
     const def = rotuloDe(rotulo);
     if (llaveRotulo(rotulo) === 'datos para cp') firma = true;

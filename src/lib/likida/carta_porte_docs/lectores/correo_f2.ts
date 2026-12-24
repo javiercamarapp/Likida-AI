@@ -16,11 +16,23 @@ import { CONF_CORREO, CONF_TEXTO_LIBRE, campoDeTexto, cerrarLectorCorreo, resolu
 
 const RFC = '[A-ZÑ&]{3,4}\\d{6}[A-Z0-9]{3}';
 const EMPRESA = /(?:\bS\.?\s?A\.?\s?P\.?\s?I\.?|\bS\.?\s?A\.?|\bS\.?\s?de\s?R\.?\s?L\.?|\bINC\b\.?|\bLLC\b|\bCORP\b\.?)(?:\s*de\s*C\.?\s?V\.?)?\s*$/i;
-const CIUDAD_ESTADO_CP = /^(.*?),\s*([^,\d]+?)\s+(\d{5})$/;
+/** «Ciudad, Estado 00000»: el código al final, y antes el tramo sin comas ni dígitos que sigue a la última coma. Sin retroceso. */
+export function ciudadEstadoCp(l: string): { estado: string; cp: string } | null {
+  const cp = /\d{5}$/.exec(l)?.[0];
+  if (!cp) return null;
+  const antes = l.slice(0, -5);
+  const resto = antes.trimEnd();
+  const coma = resto.lastIndexOf(',');
+  if (resto.length === antes.length || coma < 0) return null;
+  const estado = resto.slice(coma + 1).trim();
+  // «, 01000» sin estado: el código vale y el estado queda vacío (hacen falta dos espacios para que sea un hueco).
+  if (estado === '') return antes.length - resto.length >= 2 ? { estado, cp } : null;
+  return /\d/.test(estado) ? null : { estado, cp };
+}
 const PESO_LIBRE = /^(\d[\d.,]*)\s*(KGM|KGS?|KILOS?|KILOGRAMOS?|TON\w*|TNE|LBS?|LBR|LIBRAS?)\b\.?$/i;
 const CANTIDAD_LIBRE = /^(\d[\d.,]*)\s*(piezas?|pzas?|pz|cajas?|bultos?|cartones?|tarimas?|pallets?)\b\.?$/i;
-const PRODUCTO_LIBRE = /^clave\s+(?:de\s+)?producto(?:\s+sat)?\s*:?\s*(\d{8})\b\s*(.*)$/i;
-const ENCABEZADO_LUGAR = /^lugar\s+de\s+(origen|destino)\s*:?\s*$/i;
+const PRODUCTO_LIBRE = /^clave\s+(?:de\s+)?producto(?:\s+sat)?\s*(?::\s*)?(\d{8})\b\s*(.*)$/i;
+const ENCABEZADO_LUGAR = /^lugar\s+de\s+(origen|destino)\s*(?::\s*)?$/i;
 
 /** Lee el domicilio en líneas sueltas que sigue a «Lugar de origen:» / «Lugar de destino:». */
 function leerLugar(lineas: string[], desde: number, prefijo: 'origen' | 'destino', e: Extraccion, transcrita: boolean): void {
@@ -29,12 +41,12 @@ function leerLugar(lineas: string[], desde: number, prefijo: 'origen' | 'destino
   let k = desde + 1;
   for (; k < lineas.length && lineas[k].trim() !== ''; k++) {
     const l = lineas[k].trim();
-    const rfc = new RegExp(`^(?:RFC|R\\.F\\.C\\.?)\\s*:?\\s*(${RFC})\\b`, 'i').exec(l);
+    const rfc = new RegExp(`^(?:RFC|R\\.F\\.C\\.?)\\s*(?::\\s*)?(${RFC})\\b`, 'i').exec(l);
     if (rfc) { const cv = campoDeTexto(`${prefijo}_rfc`, false, rfc[1], l, CONF_CORREO, transcrita); if (cv) e.campos[`${prefijo}_rfc`] = cv; continue; }
-    const ce = CIUDAD_ESTADO_CP.exec(l);
+    const ce = ciudadEstadoCp(l);
     if (ce) {
-      const cp = campoDeTexto(`${prefijo}_cp`, false, ce[3], l, CONF_CORREO, transcrita); if (cp) e.campos[`${prefijo}_cp`] = cp;
-      const st = campoDeTexto(`${prefijo}_estado`, false, ce[2], l, CONF_TEXTO_LIBRE, transcrita); if (st) e.campos[`${prefijo}_estado`] = st;
+      const cp = campoDeTexto(`${prefijo}_cp`, false, ce.cp, l, CONF_CORREO, transcrita); if (cp) e.campos[`${prefijo}_cp`] = cp;
+      const st = campoDeTexto(`${prefijo}_estado`, false, ce.estado, l, CONF_TEXTO_LIBRE, transcrita); if (st) e.campos[`${prefijo}_estado`] = st;
       piezas.push(l);
       continue;
     }

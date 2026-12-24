@@ -931,7 +931,7 @@ export function validarExtraccion(e: Extraccion, op: OpcionesValidacion = {}): R
     reg({ campo: 'documento', renglon: null, severidad: 'bloqueo', codigo: 'captura_incompleta', mensaje: `La captura del correo llegó cortada: termina en «${op.capturaIncompleta.ultimoRotulo}» sin valor, así que faltan datos (fracción, pedimento…). Pide al cliente el texto copiado del correo o una captura completa.` });
   }
   if (op.remitenteReconocido === false) {
-    reg({ campo: 'documento', renglon: null, severidad: 'aviso', codigo: 'remitente_no_reconocido', mensaje: 'El documento llegó de un remitente que no está en la lista del buzón. Revisa que de verdad sea de tu cliente.' });
+    reg({ campo: 'documento', renglon: null, severidad: 'aviso', codigo: 'remitente_no_reconocido', mensaje: 'Remitente sin verificar: su dirección no está en la lista del buzón, o el correo llegó sin una autenticación que pruebe que salió de ahí. Comprueba con tu cliente que él lo mandó; si es suyo y el documento no tiene cliente, usa «Asignar cliente».' });
   }
   if (op.riesgoInyeccion) {
     reg({ campo: 'documento', renglon: null, severidad: 'aviso', codigo: 'inyeccion', mensaje: 'El documento trae texto con forma de instrucción para un modelo de IA. Se ignoró; confirma a mano cada dato crítico.' });
