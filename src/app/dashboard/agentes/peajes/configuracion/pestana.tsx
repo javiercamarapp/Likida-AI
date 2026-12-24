@@ -64,7 +64,8 @@ function safe<T>(fn: () => Promise<T>): Promise<T | null> {
 async function puertaConfig(sp: { vista?: string; tenant?: string; rol?: string } | undefined, tenantId: string, area: 'dinero' | 'administracion' = 'dinero'): Promise<string | null> {
   const { t: tx } = await getT('agentes');
   const sesion = await resolverTenantAtadoOLanza(RUTA, sp, tenantId);
-  if (!puedeVerArea(sesion.rol, area)) return tx('rest.tu_rol_no_puede_hacer_esto');
+  // El catálogo lo mantiene quien opera el agente (`finanzas`); lo de `administracion` (buzón, correo, avisos, umbrales) sigue siendo del dueño.
+  if (!puedeVerArea(sesion.rol, area) && !(area === 'dinero' && puedeOperarAgente(sesion.rol, 'peajes'))) return tx('rest.tu_rol_no_puede_hacer_esto');
   if (sesion.rol !== 'superadmin' && sesion.tenantId !== tenantId) return tx('rest.esta_configuracion_no_es_de_tu');
   return null;
 }
@@ -534,7 +535,7 @@ export async function PestanaCatalogo({ sp: spPagina, extras }: { sp: { vista?: 
     const { t: tx } = await getT('agentes');
     const no = await puertaConfig(sp, tenantId);
     if (no) return volverConfig(sufijo, `error:${no}`);
-    return volverConfig(sufijo, (await quitarInmovilizada(tenantId, String(fd.get('ventana') ?? ''))) ? 'Ventana quitada.' : tx('rest.error_no_se_pudo_quitar_la_3'));
+    return volverConfig(sufijo, (await quitarInmovilizada(tenantId, String(fd.get('ventana') ?? ''))) ? tx('rest.ventana_quitada') : tx('rest.error_no_se_pudo_quitar_la_3'));
   }
 
   // ── Clases del cobro por flota: utilitarios y clase 1 (0936) ──

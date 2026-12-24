@@ -62,8 +62,8 @@ export function puedeVerArea(rol: string, area: Area): boolean {
 // evalúa en `puedeVerRuta` ANTES que las áreas. Una pantalla nueva que nadie agregue aquí está prohibida para estos roles.
 //
 // Quedan FUERA a propósito: `/dashboard/soporte` (sus tickets se filtran por flota, no por usuario), `/dashboard/[id]` (el
-// detalle de una liquidación trae acciones del dueño), todo `/api/*` de sesión (`resolverTenantApi` lo niega por rol: sus
-// vistas se arman en el servidor) y cualquier otra pantalla de otro agente.
+// detalle de una liquidación trae acciones del dueño), todo `/api/*` de sesión (`resolverTenantApi` lo niega por rol, salvo
+// las descargas de su propio agente, `descargaDeSuAgente`) y cualquier otra pantalla de otro agente.
 //
 // VER NO ES OPERAR: lo que un rol puede HACER encima de lo que ve lo decide `puedeOperarAgente` (abajo) y, en cada acción, las
 // puertas de `permisos.ts` (configurar sigue siendo del dueño).
@@ -101,9 +101,12 @@ export const RUTAS_POR_AGENTE: Readonly<Record<AgenteCliente, readonly string[]>
 /** Lo de la persona: lo abre todo rol de agente. */
 const RUTAS_PERSONALES_ROL_AGENTE = ['/dashboard/notificaciones', '/dashboard/mi-perfil'] as const;
 
-/** La lista cerrada de cada ROL de agente: su agente + lo de la persona. */
+/** Pestañas de un agente que solo abre quien administra la flota: aquí se elige a dónde sale la información y si se responde al cliente. */
+const SOLO_ADMINISTRA: ReadonlySet<string> = new Set(['/dashboard/agentes/carta-porte/configuracion']);
+
+/** La lista cerrada de cada ROL de agente: su agente (sin lo que solo administra el dueño) + lo de la persona. */
 export const RUTAS_POR_ROL_DE_AGENTE: Readonly<Record<string, ReadonlySet<string>>> = Object.fromEntries(
-  Object.entries(AGENTE_DE_ROL).map(([rol, agente]) => [rol, new Set([...RUTAS_POR_AGENTE[agente], ...RUTAS_PERSONALES_ROL_AGENTE])]),
+  Object.entries(AGENTE_DE_ROL).map(([rol, agente]) => [rol, new Set([...RUTAS_POR_AGENTE[agente].filter((r) => !SOLO_ADMINISTRA.has(r)), ...RUTAS_PERSONALES_ROL_AGENTE])]),
 );
 
 /** Donde aterriza cada rol de agente: la primera pestaña de su agente. */

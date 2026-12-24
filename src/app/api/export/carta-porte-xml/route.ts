@@ -7,6 +7,7 @@ import { rateLimit, clientIp } from '@/lib/ratelimit';
 import { resolverTenantApi } from '@/lib/auth/tenant-api';
 import { getSessionTenant } from '@/lib/auth/session';
 import { puedeExportar } from '@/lib/auth/permisos';
+import { descargaDeSuAgente } from '@/lib/auth/roles';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '@/lib/likida/presupuesto';
@@ -54,7 +55,7 @@ export async function GET(req: Request) {
     logger.warn('export.ccp_xml_area_sin_permiso', { rol: t.rol });
     return new NextResponse('Tu rol no ve la Carta Porte de la flota.', { status: 403 });
   }
-  if (!puedeExportar(t.rol)) {
+  if (!puedeExportar(t.rol) && !descargaDeSuAgente(t.rol, '/api/export/carta-porte-xml')) {
     logger.warn('export.ccp_xml_rol_sin_permiso', { rol: t.rol });
     return new NextResponse('Tu rol no puede descargar este documento.', { status: 403 });
   }

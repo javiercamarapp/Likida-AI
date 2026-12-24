@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AGENTE_DE_ROL, AGENTES_CLIENTE, ROLES_DE_AGENTE, ROTULOS_ROL, agenteDeRol, esRolDeAgente, type AgenteCliente } from './roles';
+import { AGENTE_DE_ROL, AGENTES_CLIENTE, ROLES_DE_AGENTE, ROTULOS_ROL, agenteDeRol, descargaDeSuAgente, esRolDeAgente, type AgenteCliente } from './roles';
 import {
   RUTAS_POR_AGENTE, RUTAS_POR_ROL_DE_AGENTE, INICIO_POR_ROL_DE_AGENTE, agenteDeRuta, agenteProximamenteDeRuta, comoAgentesProximamente,
   inicioDe, puedeOperarAgente, puedeVerRuta,
@@ -18,6 +18,8 @@ const ROLES_ESPERADOS: Record<string, AgenteCliente> = {
   servicio_cliente: 'vigia', monitoreo: 'conductor', comprobantes: 'comprobantes',
 };
 const PERSONALES = ['/dashboard/notificaciones', '/dashboard/mi-perfil'];
+/** Pestañas del agente que solo abre quien administra la flota. */
+const SOLO_DUENO = ['/dashboard/agentes/carta-porte/configuracion'];
 const OFICINA = ['superadmin', 'flota_admin', 'contador', 'encargado'];
 const FUERA = ['/dashboard', '/dashboard/viajes', '/dashboard/usuarios', '/dashboard/configuracion', '/dashboard/soporte', '/dashboard/0f8fad5b-d9cb-469f-a165-70867728950e'];
 
@@ -44,10 +46,12 @@ describe('el mapa de roles por agente', () => {
   for (const perfil of [null, 'cinco_agentes'] as const) {
     it(`con perfil=${String(perfil)}: cada rol ve SOLO su agente (todas sus pestañas) y lo de la persona; su casa es su agente`, () => {
       for (const [rol, agente] of Object.entries(ROLES_ESPERADOS)) {
-        const propias = new Set([...RUTAS_POR_AGENTE[agente], ...PERSONALES]);
+        const deSuRol = RUTAS_POR_AGENTE[agente].filter((r) => !SOLO_DUENO.includes(r));
+        const propias = new Set([...deSuRol, ...PERSONALES]);
         expect(RUTAS_POR_ROL_DE_AGENTE[rol]).toEqual(propias);
         // El perfil solo resta: lo que ve con perfil es lo suyo que el perfil deja ver.
-        for (const r of RUTAS_POR_AGENTE[agente]) if (!perfil) expect(puedeVerRuta(rol, r, perfil), `${rol} ${r}`).toBe(true);
+        for (const r of SOLO_DUENO) expect(puedeVerRuta(rol, r, perfil), `${rol} ${r}`).toBe(false);
+        for (const r of deSuRol) if (!perfil) expect(puedeVerRuta(rol, r, perfil), `${rol} ${r}`).toBe(true);
         for (const otro of AGENTES_CLIENTE.filter((a) => a !== agente)) {
           for (const r of RUTAS_POR_AGENTE[otro]) expect(puedeVerRuta(rol, r, perfil), `${rol} ${r}`).toBe(false);
         }
@@ -90,6 +94,26 @@ describe('puedeOperarAgente: los botones (reenviar, liberar, aprobar, timbrar) s
       expect(puedeOperarAgente('vendedor', a), a).toBe(false);
       expect(puedeOperarAgente('desconocido', a), a).toBe(false);
     }
+  });
+});
+
+describe('descargaDeSuAgente: la lista cerrada de descargas de cada rol de agente', () => {
+  it('Peajes, Carta Porte y Servicio al cliente bajan lo de SU agente y nada de otro', () => {
+    expect(descargaDeSuAgente('finanzas', '/api/export/peajes-reclamacion')).toBe(true);
+    expect(descargaDeSuAgente('captura_cp', '/api/export/carta-porte-docs')).toBe(true);
+    expect(descargaDeSuAgente('servicio_cliente', '/api/export/vigia-faqs')).toBe(true);
+    expect(descargaDeSuAgente('finanzas', '/api/export/carta-porte-docs')).toBe(false);
+    expect(descargaDeSuAgente('captura_cp', '/api/export/peajes-reclamacion')).toBe(false);
+  });
+
+  it('Nómina no exporta; ninguna otra API entra; los roles de oficina no pasan por esta lista', () => {
+    expect(descargaDeSuAgente('nomina', '/api/export/liquidaciones-externas')).toBe(false);
+    for (const rol of Object.keys(ROLES_ESPERADOS)) {
+      for (const r of ['/api/export/liquidaciones', '/api/export/poliza', '/api/dashboard/chat', '/api/v1/viajes', '/api/export/peajes-revision/otra']) {
+        expect(descargaDeSuAgente(rol, r), `${rol} ${r}`).toBe(false);
+      }
+    }
+    for (const rol of [...OFICINA, 'vendedor', '', null]) expect(descargaDeSuAgente(rol, '/api/export/peajes-revision'), String(rol)).toBe(false);
   });
 });
 

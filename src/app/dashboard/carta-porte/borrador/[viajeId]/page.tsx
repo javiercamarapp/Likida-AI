@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { Download } from 'lucide-react';
 import { redirect, notFound } from 'next/navigation';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
+import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { puedeVerRuta, puedeVerArea } from '@/lib/auth/visibilidad';
 import { getBorradorViaje, type ViajeCcp } from '@/lib/likida/carta_porte_datos';
 import { numero } from '@/lib/formato';
@@ -59,6 +60,7 @@ export default async function PaginaBorradorCcp({
   const validacion = b.borrador === null ? tr('cartaPorte.borrador.viajeId.page.cifraSinArmar') : b.fallas.length === 0 ? tr('cartaPorte.borrador.viajeId.page.cifraPasa') : tr('cartaPorte.borrador.viajeId.page.cifraFallas', { n: numero(b.fallas.length) });
   const veredicto = v.decision.necesita === 'si' ? tr('cartaPorte.borrador.viajeId.page.necesitaComplemento') : v.decision.necesita === 'no' ? tr('cartaPorte.borrador.viajeId.page.sinComplementoSegunLo') : tr('cartaPorte.borrador.viajeId.page.faltaDeclararParaDecidir');
 
+  const veComprobante = puedeVerArea(rol, 'dinero') && puedeVerRuta(rol, RUTA_TIMBRADO, await perfilDeTenant(tenantId));
   return (
     <FichaCartaPorte
       titulo={tr('cartaPorte.borrador.viajeId.page.borradorDeComplementoCarta', { rotulo })}
@@ -161,8 +163,8 @@ export default async function PaginaBorradorCcp({
       </div>
 
       {/* El comprobante es del contador (área `dinero`), no del jefe de tráfico: solo se pinta el camino, y solo para quien ve esa área. Aquí
-          tampoco se timbra: eso pasa en el sistema del cliente. */}
-      {puedeVerArea(rol, 'dinero') && (
+          tampoco se timbra: eso pasa en el sistema del cliente. Si el perfil de la flota no incluye el timbrado, el camino no existe. */}
+      {veComprobante && (
         <div className="print:hidden">
           <Tarjeta titulo={tr('cp3.comprobante')}
             acciones={<BotonEnlace href={`${RUTA_TIMBRADO}/${v.viajeId}${sufijoTenant(sp)}`} variante="secondary" tamano="sm">{tr('cp3.ver_comprobante')}</BotonEnlace>}>

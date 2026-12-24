@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { logger } from '@/lib/logger';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
+import { puedeAdministrar } from '@/lib/auth/permisos';
 import { getEstadoCartaPorte, type EstadoCartaPorte } from '@/lib/likida/carta_porte_datos';
 import { ultimasCorridas } from '@/lib/likida/agentes/corridas';
 import * as repoDocs from '@/lib/likida/carta_porte_docs/repo';
@@ -102,7 +103,10 @@ export default async function PaginaCartaPorte({ searchParams }: { searchParams:
   ], { cliente, q });
   const pagina = Math.min(Math.max(1, Math.floor(Number(spc.pag)) || 1), Math.max(1, Math.ceil(todas.length / POR_PAGINA)));
 
-  const accDocs = accionesDeDocumentos(sp, tenantId);
+  // La configuración es de quien administra la cuenta (la acción lo vuelve a exigir): a los demás no se les ofrece un botón que rechaza.
+  const todasAcc = accionesDeDocumentos(sp, tenantId);
+  const accDocs = puedeAdministrar(rol) ? todasAcc
+    : { ...todasAcc, activarBuzon: null, guardarRemitentes: null, guardarExport: null, borrarExport: null, volverVersion: null };
   const sel = viajes?.viajes.find((v) => v.viajeId === spc.viaje) ?? null;
   const filtrosUrl = { ...base, tab, ...(cliente ? { cliente: cliente.id } : {}), ...(q ? { q } : {}), ...(pagina > 1 ? { pag: String(pagina) } : {}) };
   const casos = mios && docs && asignacion && userId ? await leerMisCasos(tenantId, docs.filas, asignacion.asignados, userId) : null;

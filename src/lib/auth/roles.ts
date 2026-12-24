@@ -55,6 +55,25 @@ export function esRolDeAgente(rol: string | null | undefined): boolean {
   return agenteDeRol(rol) !== null;
 }
 
+/**
+ * Las descargas de cada agente que su propio rol puede pedir. Lista CERRADA y por ruta exacta: es lo único de `/api` de sesión
+ * que un rol de agente alcanza (`resolverTenantApi` niega el resto). Liquidación queda vacía a propósito: Nómina no exporta.
+ */
+const EXPORTES_POR_AGENTE: Readonly<Record<AgenteCliente, readonly string[]>> = {
+  liquidacion: [],
+  peajes: ['/api/export/peajes-revision', '/api/export/peajes-candidatos', '/api/export/peajes-vinculos', '/api/export/peajes-reclamacion'],
+  carta_porte: ['/api/export/carta-porte-docs', '/api/export/carta-porte-xml'],
+  vigia: ['/api/export/vigia-faqs'],
+  conductor: [],
+  comprobantes: [],
+};
+
+/** ¿Es una descarga del agente de este rol? Siempre `false` para los roles de oficina: esos pasan por área y `puedeExportar`. */
+export function descargaDeSuAgente(rol: string | null | undefined, ruta: string): boolean {
+  const agente = agenteDeRol(rol);
+  return agente !== null && EXPORTES_POR_AGENTE[agente].includes(ruta);
+}
+
 /** Cómo se llama cada agente en pantalla (el mismo nombre que su entrada del menú). */
 export const NOMBRE_AGENTE: Readonly<Record<AgenteCliente, string>> = {
   liquidacion: 'Liquidación automática',

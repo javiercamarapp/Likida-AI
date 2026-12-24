@@ -13,7 +13,7 @@ import type { ReactElement } from 'react';
 
 let sesion: { tenantId: string; rol: string; userId: string } = { tenantId: 't-sesion', rol: 'encargado', userId: 'u-sesion' };
 vi.mock('@/lib/auth/tenant-efectivo', () => ({ resolverTenantEfectivo: vi.fn(async () => sesion) }));
-vi.mock('@/lib/auth/visibilidad', () => ({ puedeVerRuta: (rol: string) => ['superadmin', 'flota_admin', 'encargado', 'contador_ve'].includes(rol) }));
+vi.mock('@/lib/auth/visibilidad', () => ({ puedeVerRuta: (rol: string) => ['superadmin', 'flota_admin', 'encargado', 'servicio_cliente', 'contador_ve'].includes(rol) }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn((u: string) => { throw new Error(`REDIRECT ${u}`); }) }));
 const revalidatePath = vi.hoisted(() => vi.fn());
 vi.mock('next/cache', () => ({ revalidatePath }));
@@ -111,6 +111,8 @@ describe('la página', () => {
   it('el dueño y el encargado deciden; quien solo mira recibe la lista sin botones y sin teléfonos completos', async () => {
     expect((await props()).puedeDecidir).toBe(true);
     sesion = { ...sesion, rol: 'flota_admin' };
+    expect((await props()).puedeDecidir).toBe(true);
+    sesion = { ...sesion, rol: 'servicio_cliente' };
     expect((await props()).puedeDecidir).toBe(true);
     sesion = { ...sesion, rol: 'contador_ve' };
     const p = await props();

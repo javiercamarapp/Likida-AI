@@ -7,6 +7,7 @@ import { leerRazonSocial } from '@/lib/likida/liquidacion_externa/repo';
 import { rateLimit, clientIp } from '@/lib/ratelimit';
 import { resolverTenantApi } from '@/lib/auth/tenant-api';
 import { puedeExportar } from '@/lib/auth/permisos';
+import { descargaDeSuAgente } from '@/lib/auth/roles';
 import { puedeVerArea } from '@/lib/auth/visibilidad';
 import { logger } from '@/lib/logger';
 
@@ -35,11 +36,11 @@ export async function GET(req: Request) {
   if (!(await rateLimit(`export-vigia-faqs:tenant:${t.tenantId}`, 10, 60_000))) {
     return new NextResponse('Demasiadas peticiones', { status: 429 });
   }
-  if (!puedeVerArea(t.rol, 'operacion')) {
+  if (!puedeVerArea(t.rol, 'operacion') && !descargaDeSuAgente(t.rol, '/api/export/vigia-faqs')) {
     logger.warn('export.vigia_faqs_area_sin_permiso', { rol: t.rol });
     return new NextResponse('Tu rol no ve la operación de la flota.', { status: 403 });
   }
-  if (!puedeExportar(t.rol)) {
+  if (!puedeExportar(t.rol) && !descargaDeSuAgente(t.rol, '/api/export/vigia-faqs')) {
     logger.warn('export.vigia_faqs_rol_sin_permiso', { rol: t.rol });
     return new NextResponse('Tu rol no puede descargar este documento.', { status: 403 });
   }

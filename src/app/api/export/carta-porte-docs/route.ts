@@ -3,6 +3,7 @@ import { rateLimit, clientIp } from '@/lib/ratelimit';
 import { resolverTenantApi } from '@/lib/auth/tenant-api';
 import { getSessionTenant } from '@/lib/auth/session';
 import { puedeExportar } from '@/lib/auth/permisos';
+import { descargaDeSuAgente } from '@/lib/auth/roles';
 import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { vieneDeNuestraPantalla } from '@/lib/auth/csrf';
 import { logger } from '@/lib/logger';
@@ -58,7 +59,7 @@ export async function GET(req: Request) {
     logger.warn('export.cp_docs_area_sin_permiso', { rol: t.rol });
     return new NextResponse('Tu rol no ve los documentos de Carta Porte de la flota.', { status: 403 });
   }
-  if (!puedeExportar(t.rol)) {
+  if (!puedeExportar(t.rol) && !descargaDeSuAgente(t.rol, '/api/export/carta-porte-docs')) {
     logger.warn('export.cp_docs_rol_sin_permiso', { rol: t.rol });
     return new NextResponse('Tu rol no puede descargar este archivo.', { status: 403 });
   }

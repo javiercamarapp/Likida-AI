@@ -203,6 +203,15 @@ describe('resolverTenantApi — el rol nomina (0949) no tiene ninguna API de ses
     }
   });
 
+  it('un rol de agente solo pasa a las descargas de SU agente, con la flota de su sesión', async () => {
+    getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'finanzas', userId: 'u-f', nombre: 'Peajes' });
+    expect(await resolverTenantApi('https://x/api/export/peajes-reclamacion?tenant=t-otra')).toEqual({ ok: true, tenantId: 't-sesion', rol: 'finanzas' });
+    for (const url of [...URLS, 'https://x/api/export/carta-porte-docs']) {
+      const r = await resolverTenantApi(url);
+      expect(r.ok, url).toBe(false);
+    }
+  });
+
   it('los demás roles de oficina siguen resolviendo igual', async () => {
     for (const rol of ['flota_admin', 'contador', 'encargado']) {
       getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol, userId: 'u-1', nombre: 'X' });

@@ -5,7 +5,7 @@ import { leerSeleccionFlota } from './admin-context';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { mfaSuperadminObligatorio, veredictoMfaSuperadmin } from './mfa';
 import { apiDenegadaPorPerfil, MOTIVO_PERFIL_API } from './perfil_tenant';
-import { esRolDeAgente } from './roles';
+import { descargaDeSuAgente, esRolDeAgente } from './roles';
 import { exigirStepUpAccion, type AccionRiesgo } from './stepup';
 import { registrarAccesoSuperadmin } from '@/lib/seguridad/acceso_superadmin';
 import { exporteExigeStepUp, registrarExporteDinero, registrarMfaFallido } from '@/lib/seguridad/registro_acceso';
@@ -53,10 +53,11 @@ export async function resolverTenantApi(url: string, metodo?: string): Promise<R
   const s = await getSessionTenant();
   if (!s) return { ok: false, status: 401, motivo: 'Necesitas iniciar sesión.' };
 
-  // Los roles de agente (`nomina` 0949 y los de la 1037) NO tienen ninguna API de sesión: sus vistas se arman en el servidor, sin pasar por /api. Se niega aquí,
+  // Los roles de agente (`nomina` 0949 y los de la 1037) NO tienen API de sesión, salvo la lista cerrada de descargas de SU agente
+  // (`descargaDeSuAgente`): sus vistas se arman en el servidor, sin pasar por /api. Lo demás se niega aquí,
   // en la puerta común de /api/export/*, /api/v1 por cookie y /api/dashboard/*, antes de resolver siquiera la flota: deny-by-default,
   // sin depender de que cada ruta se acuerde de revisar el área.
-  if (esRolDeAgente(s.rol)) return { ok: false, status: 403, motivo: 'Tu rol no tiene acceso a esta parte del producto.' };
+  if (esRolDeAgente(s.rol) && !descargaDeSuAgente(s.rol, new URL(url).pathname)) return { ok: false, status: 403, motivo: 'Tu rol no tiene acceso a esta parte del producto.' };
 
   // AUDITORÍA 25, SEGURIDAD (ALTO, línea 166, REINCIDENTE). `guard.ts` cierra
   // /admin con el segundo factor (SEG-3, auditoría 24) cuando

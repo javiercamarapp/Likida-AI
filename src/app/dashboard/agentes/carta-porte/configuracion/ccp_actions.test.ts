@@ -31,6 +31,11 @@ describe('fijarRespuestaCcp', () => {
     expect(await fijarRespuestaCcp(null, forma({ activo: 'si' }))).toMatchObject({ ok: false });
     expect(fijar).not.toHaveBeenCalled();
   });
+  it('quien captura Carta Porte tampoco: encender la respuesta al cliente es del dueño', async () => {
+    resolver.mockImplementation(async () => ({ ...sesion.actual, rol: 'captura_cp' }));
+    expect(await fijarRespuestaCcp(null, forma({ activo: 'si' }))).toMatchObject({ ok: false });
+    expect(fijar).not.toHaveBeenCalled();
+  });
   it('enciende con el tenant de la SESIÓN (no el del formulario) y deja bitácora', async () => {
     fijar.mockResolvedValue('ok');
     const r = await fijarRespuestaCcp(null, forma({ activo: 'si', tenant_id: 'ajeno' }));

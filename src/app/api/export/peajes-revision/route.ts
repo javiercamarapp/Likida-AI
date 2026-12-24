@@ -4,6 +4,7 @@ import { revisionAExcel } from '@/lib/likida/peajes/revision_archivos';
 import { rateLimit, clientIp } from '@/lib/ratelimit';
 import { resolverTenantApi } from '@/lib/auth/tenant-api';
 import { puedeExportar } from '@/lib/auth/permisos';
+import { descargaDeSuAgente } from '@/lib/auth/roles';
 import { puedeVerArea } from '@/lib/auth/visibilidad';
 import { logger } from '@/lib/logger';
 import { LecturaIncompleta } from '@/lib/likida/pg';
@@ -33,11 +34,11 @@ export async function GET(req: Request) {
   if (!(await rateLimit(`export-peajes-revision:tenant:${t.tenantId}`, 10, 60_000))) {
     return new NextResponse('Demasiadas peticiones', { status: 429 });
   }
-  if (!puedeVerArea(t.rol, 'dinero')) {
+  if (!puedeVerArea(t.rol, 'dinero') && !descargaDeSuAgente(t.rol, '/api/export/peajes-revision')) {
     logger.warn('export.peajes_revision_area_sin_permiso', { rol: t.rol });
     return new NextResponse('Tu rol no ve las cifras de dinero de la flota.', { status: 403 });
   }
-  if (!puedeExportar(t.rol)) {
+  if (!puedeExportar(t.rol) && !descargaDeSuAgente(t.rol, '/api/export/peajes-revision')) {
     logger.warn('export.peajes_revision_rol_sin_permiso', { rol: t.rol });
     return new NextResponse('Tu rol no puede descargar este documento.', { status: 403 });
   }

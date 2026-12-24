@@ -111,7 +111,7 @@ export default async function PaginaAgenteVigia({
       const r = await guardarDirectorVigia(a.tenantId, a.userId, id || null, v.valor);
       if (!r.ok) return { ok: false, error: r.error };
       revalidatePath(RUTA);
-      return { ok: true, mensaje: id ? 'Cambios guardados.' : 'Agregado a la lista.' };
+      return { ok: true, mensaje: id ? tx('rest.cambios_guardados') : tx('rest.agregado_a_la_lista') };
     } catch (e) {
       logger.error('vigia.accion_director_fallo', { tenant: a.tenantId, err: e instanceof Error ? e.message : String(e) });
       return { ok: false, error: mensajeParaPantalla(e, tx('rest.guardar_la_lista_de_avisos')) };
@@ -141,7 +141,7 @@ export default async function PaginaAgenteVigia({
       const r = await guardarServicioVigia(a.tenantId, a.userId, id || null, v.valor);
       if (!r.ok) return { ok: false, error: r.error };
       revalidatePath(RUTA);
-      return { ok: true, mensaje: id ? 'Cambios guardados.' : 'Agregado a servicio al cliente.' };
+      return { ok: true, mensaje: id ? tx('rest.cambios_guardados') : tx('rest.agregado_a_servicio') };
     } catch (e) {
       logger.error('vigia.accion_servicio_fallo', { tenant: a.tenantId, err: e instanceof Error ? e.message : String(e) });
       return { ok: false, error: mensajeParaPantalla(e, tx('rest.guardar_la_lista_de_servicio_al')) };
