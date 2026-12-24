@@ -20,15 +20,16 @@ import { type TAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 
 export type ResultadoOficina = { ok: true; mensaje: string } | { ok: false; error: string } | null;
 export type AccionOficinaServidor = (previo: ResultadoOficina, fd: FormData) => Promise<ResultadoOficina>;
-export type ModoAccion = 'capturar' | 'validar' | 'atender';
+export type ModoAccion = 'capturar' | 'validar' | 'atender' | 'gastos';
 
 
-const TITULO: Record<ModoAccion, string> = { capturar: 'Capturar a mano', validar: 'Validar', atender: 'Marcar atendido' };
-const BOTON: Record<ModoAccion, string> = { capturar: 'Guardar captura', validar: 'Validar hito', atender: 'Marcar atendido' };
+const TITULO: Record<ModoAccion, string> = { capturar: 'Capturar a mano', validar: 'Validar', atender: 'Marcar atendido', gastos: 'Marcar atendido' };
+const BOTON: Record<ModoAccion, string> = { capturar: 'Guardar captura', validar: 'Validar hito', atender: 'Marcar atendido', gastos: 'Marcar atendido' };
 const ayuda = (tx: TAgentes = TR_ES.t): Record<ModoAccion, string> => ({
   capturar: tx('rest.el_chofer_no_aviso_y_tu'),
   validar: tx('rest.confirmas_que_el_aviso_del_chofer'),
   atender: tx('rest.ya_hablaste_con_el_chofer_o'),
+  gastos: tx('ag.cd.gastos_ayuda'),
 });
 
 function Enviar({ texto }: { texto: string }) {
@@ -56,14 +57,14 @@ function FormaAccion({ modo, accion, hitoId, viajeId }: { modo: ModoAccion; acci
     <Disclosure titulo={TITULO[modo]} variante="linea">
       <form action={enviar} className="ag-pila">
         <input type="hidden" name="tipo" value={modo} />
-        {modo === 'atender' ? <input type="hidden" name="viajeId" value={viajeId} /> : <input type="hidden" name="hitoId" value={hitoId ?? ''} />}
+        {modo === 'atender' || modo === 'gastos' ? <input type="hidden" name="viajeId" value={viajeId} /> : <input type="hidden" name="hitoId" value={hitoId ?? ''} />}
         <p className="ag-micro">{ayuda(tx)[modo]}</p>
         {modo === 'capturar' && (
           <Campo etiqueta={tx('rest.hora_del_hito_hora_de_mexico')}>
             <input type="datetime-local" name="hora" required className="inp" />
           </Campo>
         )}
-        <CampoTexto etiqueta={tx('rest.motivo_queda_en_la_bitacora_con')} name="motivo" required minLength={5} maxLength={200} placeholder={tx('rest.p_ej_aviso_por_radio')} />
+        <CampoTexto etiqueta={tx('rest.motivo_queda_en_la_bitacora_con')} name="motivo" required minLength={5} maxLength={200} placeholder={tx(modo === 'gastos' ? 'ag.cd.gastos_ejemplo' : 'rest.p_ej_aviso_por_radio')} />
         <div className="row">
           <Enviar texto={BOTON[modo]} />
           <Resultado r={estado} />

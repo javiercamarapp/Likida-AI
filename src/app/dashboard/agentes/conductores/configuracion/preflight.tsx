@@ -31,9 +31,9 @@ type Guia = { quien: Parameters<TAgentes>[0]; ir?: { ancla?: string; ruta?: stri
 const GUIA: Record<IdComprobacion, Guia> = {
   activo: { quien: 'f26d2.pre.quien_dueno_trafico', ir: { ancla: '#cfg-estado' } },
   agente_habilitado: { quien: 'f26d2.pre.quien_likida' },
-  compuerta_movimiento: { quien: 'f26d2.pre.quien_dueno_trafico', ir: { ancla: '#cfg-ubicacion' } },
+  compuerta_movimiento: { quien: 'f26d2.pre.quien_dueno', ir: { ancla: '#cfg-fase2' } },
   zona: { quien: 'f26d2.pre.quien_dueno', ir: { ruta: '/dashboard/configuracion' } },
-  cohorte: { quien: 'f26d2.pre.quien_dueno_trafico', ir: { ancla: '#cfg-voluntarios' } },
+  cohorte: { quien: 'f26d2.pre.quien_dueno', ir: { ancla: '#cfg-fase2' } },
   voluntarios: { quien: 'f26d2.pre.quien_dueno_trafico', ir: { ancla: '#cfg-voluntarios' } },
   sitios: { quien: 'f26d2.pre.quien_dueno_trafico', ir: { ruta: '/dashboard/agentes/conductores/sitios' } },
   gps_unidades: { quien: 'f26d2.pre.quien_dueno_trafico', ir: { ruta: '/dashboard/conexiones' } },

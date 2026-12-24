@@ -9,7 +9,7 @@ vi.mock('@/lib/meta/client', () => ({ enviarSolicitudUbicacion: vi.fn(async () =
 const { atenderConductor } = await import('./atender');
 const { crearMemoria, viajeBase } = await import('./memoria.fixture');
 const { leerBotonConductor, PREFIJO_BOTON } = await import('./tipos');
-const { armarPreguntaGastos, responderGastos, puertosGastosReales } = await import('./gastos_etc');
+const { armarAvisoGastos, armarPreguntaGastos, responderGastos, puertosGastosReales } = await import('./gastos_etc');
 const { plantillaDeCatalogo, validarCatalogo } = await import('@/lib/meta/plantillas_catalogo');
 const { validarConfigConductor, CONFIG_CONDUCTOR_DEFAULT } = await import('./config');
 import type { PuertosAsignacion } from './asignacion';
@@ -21,13 +21,15 @@ const base = { tenantId: 't1', operadorId: 'o1', telefono: '5219990000001', viaj
 
 interface Envio { tel: string; texto: string; botones: Array<{ id: string; titulo: string }>; plantilla: { nombre: string; parametros?: string[] }; contexto: string }
 
-function escenario(opts: { perilla: boolean; guardar?: ResultadoGuardarGastos; guardarLanza?: boolean; envioOk?: boolean }) {
+function escenario(opts: { perilla: boolean; guardar?: ResultadoGuardarGastos; guardarLanza?: boolean; envioOk?: boolean; reclamo?: 'ganado' | 'perdido' | 'fallo'; destinos?: string[] }) {
   const m = crearMemoria({
     viajes: [viajeBase({ id: V1, aceptadoEn: null, citaOrigenEn: '2026-10-16T14:00:00.000Z', entregarEn: 'Patio Norte 2' })],
     config: { validarUbicacion: false, asignacionBotonesActiva: true, gastosEtcActiva: opts.perilla },
   });
   const enviados: Envio[] = [];
   const guardados: Array<{ viajeId: string; operadorId: string; respuesta: string }> = [];
+  const cierres: Array<{ ok: boolean; motivo: string | null }> = [];
+  const reclamos: string[] = [];
   const enviar: PuertosAsignacion['enviar'] = async (tel, msg, contexto) => {
     enviados.push({ tel, texto: msg.texto, botones: msg.botones, plantilla: msg.plantilla as never, contexto });
     return opts.envioOk === false
@@ -45,10 +47,13 @@ function escenario(opts: { perilla: boolean; guardar?: ResultadoGuardarGastos; g
       guardados.push({ viajeId, operadorId, respuesta });
       return opts.guardar ?? 'guardado';
     },
+    destinatarios: async () => (opts.destinos ?? ['5213300000001']).map((telefono) => ({ nombre: 'Supervisor', telefono })) as never,
+    reclamarAviso: async (_t, viajeId) => { reclamos.push(viajeId); return opts.reclamo ?? 'ganado'; },
+    cerrarAviso: async (_t, _v, c) => { cierres.push(c); },
   };
   m.deps.gastos = gastos;
   const toca = (prefijo: string) => atenderConductor({ ...base, texto: `${prefijo}:${V1}`, waMessageId: `wa-${Math.random()}` }, m.deps);
-  return { m, enviados, guardados, toca };
+  return { m, enviados, guardados, cierres, reclamos, toca };
 }
 const textos = (r: Awaited<ReturnType<typeof atenderConductor>>) => (r?.mensajes ?? []).map((x) => x.texto).join('\n');
 
@@ -148,7 +153,7 @@ describe('la respuesta del chofer (cableado de entrada)', () => {
   it('contestar otra vez no cambia lo ya guardado: se le dice que ya quedó', async () => {
     const { toca } = escenario({ perilla: true, guardar: 'ya_respondio' });
     const r = await toca('gastos_no');
-    expect(textos(r)).toMatch(/ya tengo tu respuesta/i);
+    expect(textos(r)).toMatch(/ya tengo la respuesta/i);
   });
 
   it('un botón de un viaje que no es suyo o que ya no existe no guarda nada', async () => {
@@ -168,7 +173,7 @@ describe('la respuesta del chofer (cableado de entrada)', () => {
   it('viaje liquidado: no se guarda', async () => {
     const m = crearMemoria({ viajes: [viajeBase({ id: V1, estatus: 'liquidado' })], config: { gastosEtcActiva: true } });
     const guardados: string[] = [];
-    m.deps.gastos = { enviar: async () => ({ ok: true, via: 'botones', id: 'x', motivo: 'ventana_abierta', ventana: 'abierta' as never }), guardar: async (_t, v) => { guardados.push(v); return 'guardado'; } };
+    m.deps.gastos = { enviar: async () => ({ ok: true, via: 'botones', id: 'x', motivo: 'ventana_abierta', ventana: 'abierta' as never }), guardar: async (_t, v) => { guardados.push(v); return 'guardado'; }, destinatarios: async () => [], reclamarAviso: async () => 'perdido', cerrarAviso: async () => undefined };
     const r = await atenderConductor({ ...base, texto: `gastos_si:${V1}`, waMessageId: 'wa-z' }, m.deps);
     expect(textos(r)).toMatch(/cerrado/);
     expect(guardados).toEqual([]);
@@ -180,7 +185,7 @@ describe('la respuesta del chofer (cableado de entrada)', () => {
     expect(textos(r)).toMatch(/no pude anotarlo/i);
   });
 
-  it('sin dónde guardar (falta el slot de migración) no finge que quedó anotado', async () => {
+  it('sin dónde guardar (la 1043 sin aplicar) no finge que quedó anotado', async () => {
     const { toca } = escenario({ perilla: true, guardar: 'sin_almacen' });
     const r = await toca('gastos_si');
     expect(textos(r)).toMatch(/recibí tu respuesta/i);
@@ -188,14 +193,66 @@ describe('la respuesta del chofer (cableado de entrada)', () => {
   });
 });
 
+describe('la oficina se entera cuando el chofer pide gastos', () => {
+  const avisos = (e: Envio[]) => e.filter((x) => x.contexto === 'conductor.gastos_etc_pedido');
+
+  it('«sí»: un aviso por supervisor, con la plantilla genérica de respaldo, y se cierra el reclamo', async () => {
+    const { toca, enviados, cierres } = escenario({ perilla: true, destinos: ['5213300000001', '5213300000002'] });
+    const r = await toca('gastos_si');
+    expect(avisos(enviados).map((e) => e.tel)).toEqual(['5213300000001', '5213300000002']);
+    expect(avisos(enviados)[0].plantilla.nombre).toBe('aviso_operacion_v1');
+    expect(avisos(enviados)[0].texto).toContain('F-1042');
+    expect(cierres).toEqual([{ ok: true, motivo: null }]);
+    expect(textos(r)).toMatch(/ya le avisé a tu supervisor/i);
+  });
+
+  it('«no»: ni reclama ni avisa', async () => {
+    const { toca, enviados, reclamos } = escenario({ perilla: true });
+    await toca('gastos_no');
+    expect(reclamos).toEqual([]);
+    expect(avisos(enviados)).toEqual([]);
+  });
+
+  it('sin supervisor a quien avisar: queda el motivo y al chofer no se le dice que se avisó', async () => {
+    const { toca, cierres } = escenario({ perilla: true, destinos: [] });
+    const r = await toca('gastos_si');
+    expect(cierres).toEqual([{ ok: false, motivo: 'sin_destinatario' }]);
+    expect(textos(r)).toMatch(/no pude avisarle a tu supervisor/i);
+  });
+
+  it('el envío rechazado se cierra como fallido, con su motivo', async () => {
+    const { toca, cierres } = escenario({ perilla: true, envioOk: false });
+    await toca('gastos_si');
+    expect(cierres).toEqual([{ ok: false, motivo: 'rechazado' }]);
+  });
+
+  it('reclamo perdido (otra corrida ya avisó): no se manda dos veces', async () => {
+    const { toca, enviados } = escenario({ perilla: true, reclamo: 'perdido', guardar: 'ya_respondio' });
+    await toca('gastos_si');
+    expect(avisos(enviados)).toEqual([]);
+  });
+
+  it('repetir «sí» retoma el aviso que nunca se reclamó', async () => {
+    const { toca, enviados } = escenario({ perilla: true, guardar: 'ya_respondio' });
+    await toca('gastos_si');
+    expect(avisos(enviados)).toHaveLength(1);
+  });
+
+  it('el aviso no trae montos y sus parámetros cumplen las reglas de Meta', () => {
+    const a = armarAvisoGastos(viajeBase({ id: V1 }));
+    expect(a.texto).not.toMatch(/\$|monto/i);
+    expect(a.plantilla.parametros!.every((x) => x !== '' && !/\n|\t| {4}/.test(x))).toBe(true);
+  });
+});
+
 describe('puertos reales', () => {
-  it('hasta que exista el slot de migración, guardar devuelve sin_almacen y NO toca la base', async () => {
-    const p = puertosGastosReales();
-    await expect(p.guardar('t1', V1, 'o1', 'si', AHORA)).resolves.toBe('sin_almacen');
+  it('guardar, reclamar y cerrar son los del repositorio (ya no un «sin almacén» fijo)', async () => {
+    const repo = await import('./repo');
+    expect(puertosGastosReales()).toMatchObject({ guardar: repo.guardarRespuestaGastos, reclamarAviso: repo.reclamarAvisoGastos, cerrarAviso: repo.cerrarAvisoGastos });
   });
 
   it('responderGastos nunca lanza aunque el puerto lance', async () => {
-    const p: PuertosGastos = { enviar: async () => { throw new Error('x'); }, guardar: async () => { throw new Error('x'); } };
+    const p: PuertosGastos = { enviar: async () => { throw new Error('x'); }, guardar: async () => { throw new Error('x'); }, destinatarios: async () => [], reclamarAviso: async () => 'fallo', cerrarAviso: async () => undefined };
     const r = await responderGastos(p, { viaje: viajeBase({ id: V1 }), respuesta: 'si', ahora: AHORA });
     expect(r[0].texto).toMatch(/no pude anotarlo/i);
   });

@@ -7,7 +7,7 @@ import type { TipoHito } from './tipos';
 //
 // Fuera de la ventana de 24 h solo entra una plantilla APROBADA; mientras Meta no la apruebe el envío devuelve 132001 y el
 // agente calla. Esta función dice, para una configuración, cuáles hay que tener aprobadas ANTES de encender al conductor, y
-// las compara con la lista de las aprobadas (`APROBADAS`, que se actualiza a mano cuando Meta aprueba). Los nombres son los
+// las compara con las aprobadas (`APROBADAS`, derivada de `ESTADO_PROVEEDOR`, que se actualiza a mano cuando Meta aprueba). Los nombres son los
 // del catálogo (`src/lib/meta/plantillas_catalogo.ts`) y NO cambian: una plantilla aprobada no se edita.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -62,26 +62,36 @@ export const PLANTILLAS_CICLO: readonly PlantillaCiclo[] = [
   { codigo: 'N12', nombre: 'conductor_llegada_detectada_v1', prioridad: 'P2' },
 ];
 
+/** Activas en la cuenta de Meta el 24-dic-2026: las 47 que el catálogo tenía ese día (commit 51d45fe90). */
+const ACTIVAS_EN_META: readonly string[] = [
+  'viaje_asignado', 'viaje_asignado_confirmar_v1', 'viaje_instrucciones_ruta_v1', 'recordatorio_cierre', 'cobranza_gastos_v1',
+  'aviso_operacion_v1', 'plazo_factura', 'respuesta_arco_v2', 'gps_alerta_critica', 'siniestro_reportado_v1', 'siniestro_sin_atender_v1',
+  'regla_aviso_v1', 'conductor_solicitud_llegada_carga_v1', 'conductor_contacto_anden_v1', 'conductor_salida_carga_v1',
+  'conductor_llegada_descarga_v1', 'conductor_salida_descarga_v1', 'conductor_recordatorio_1_v1', 'conductor_recordatorio_2_v1',
+  'conductor_recordatorio_3_v1', 'conductor_llegada_carga_sin_cita_v1', 'conductor_solicitud_regreso_v1',
+  'convenio_instrucciones_despacho_v1', 'convenio_instrucciones_acercamiento_v1', 'aviso_jefe_trafico_v1',
+  'conductor_llegada_sin_confirmar_v1', 'conductor_senal_vida_v1', 'aviso_jefe_senal_vida_v1', 'viaje_gastos_etc_v1',
+  'conductor_foto_sello_v1', 'conductor_detencion_sin_aviso_v1', 'conductor_confirma_patio_v1', 'conductor_estadia_descarga_v1',
+  'aviso_supervisor_patio_distinto_v1', 'aviso_supervisor_estadia_descarga_v1', 'aviso_supervisor_caja_cargada_v1',
+  'conductor_pedir_evidencia_v1', 'conductor_llegada_detectada_v1', 'operador_invitacion_v1', 'vigia_respuesta_cliente_v1',
+  'vigia_aprobacion_v1', 'vigia_escalamiento_v1', 'vigia_aviso_viaje_v1', 'vigia_aviso_cambio_v1', 'liquidacion_externa_v1',
+  'jornada_aviso_encargado_v1', 'jornada_aviso_operador_v1',
+];
+
 /**
- * Estado ante Meta de cada una de las 12, según lo asentado por Javier el 15-oct (RESPUESTAS-javier.md: 7 enviadas a revisión,
- * aprobadas ese mismo día). Las otras 5 esperan respuestas del cliente (gastos/ETC, estadía, caja cargada, evidencia, llegada
- * detectada). NO se consulta a Meta desde aquí: `scripts/verificar-plantillas-meta.ts --consultar` lo contrasta. Si una se
- * rechaza o su texto cambia, se corrige el catálogo con nombre nuevo (`siguienteVersion`) y se marca aquí la nueva.
+ * Estado ante Meta de CADA plantilla del catálogo (una prueba exige que no falte ni sobre ninguna). Se asienta a mano: NO se consulta a
+ * Meta desde aquí, `scripts/verificar-plantillas-meta.ts --consultar` lo contrasta. Al someter una, márcala `pendiente`; cuando Meta la
+ * apruebe, `aprobada`. Si se rechaza o su texto cambia, se corrige el catálogo con nombre nuevo (`siguienteVersion`) y se agrega aquí.
  */
-export const ESTADO_PROVEEDOR_CICLO: Readonly<Record<string, EstadoProveedor>> = {
-  viaje_asignado_confirmar_v1: 'aprobada',
-  viaje_instrucciones_ruta_v1: 'aprobada',
-  viaje_gastos_etc_v1: 'no_enviada',
-  conductor_foto_sello_v1: 'aprobada',
-  conductor_detencion_sin_aviso_v1: 'aprobada',
-  conductor_confirma_patio_v1: 'aprobada',
-  conductor_estadia_descarga_v1: 'no_enviada',
-  aviso_supervisor_patio_distinto_v1: 'aprobada',
-  aviso_supervisor_estadia_descarga_v1: 'aprobada',
-  aviso_supervisor_caja_cargada_v1: 'no_enviada',
-  conductor_pedir_evidencia_v1: 'no_enviada',
-  conductor_llegada_detectada_v1: 'no_enviada',
+export const ESTADO_PROVEEDOR: Readonly<Record<string, EstadoProveedor>> = {
+  ...Object.fromEntries(ACTIVAS_EN_META.map((n) => [n, 'aprobada' as const])),
+  // Posteriores al 24-dic-2026: todavía no se envían a Meta.
+  conductor_rampa_descarga_v1: 'no_enviada',
+  conductor_como_descarga_v1: 'no_enviada',
 };
+
+/** El estado asentado de una plantilla. Una que nadie ha asentado se lee como no enviada (falla cerrado). */
+export const estadoEnProveedor = (nombre: string): EstadoProveedor => ESTADO_PROVEEDOR[nombre] ?? 'no_enviada';
 
 /** Las del ciclo que exige un perfil: piloto = P0; cinco_agentes = P0 y P1; la P2 no la exige ninguno. */
 export function plantillasDelCicloPorPerfil(perfil: PerfilPlantillas): string[] {
@@ -90,7 +100,7 @@ export function plantillasDelCicloPorPerfil(perfil: PerfilPlantillas): string[] 
 }
 
 /** Las del perfil que NO están aprobadas (vacío = el perfil puede encenderse en lo que a plantillas toca). */
-export function faltantesPorAprobar(perfil: PerfilPlantillas, estados: Readonly<Record<string, EstadoProveedor>> = ESTADO_PROVEEDOR_CICLO): string[] {
+export function faltantesPorAprobar(perfil: PerfilPlantillas, estados: Readonly<Record<string, EstadoProveedor>> = ESTADO_PROVEEDOR): string[] {
   return plantillasDelCicloPorPerfil(perfil).filter((n) => estados[n] !== 'aprobada');
 }
 
@@ -100,12 +110,8 @@ export function siguienteVersion(nombre: string): string {
   return m ? `${m[1]}_v${Number(m[2]) + 1}` : `${nombre}_v2`;
 }
 
-/**
- * Las plantillas que Meta ya aprobó: las 7 del ciclo asentadas por Javier el 15-oct (se derivan de `ESTADO_PROVEEDOR_CICLO`;
- * una prueba exige que sean del catálogo). Las demás del Conductor siguen «nueva para aprobación» en
- * docs/operacion/plantillas-meta.md. Javier marca aquí la aprobación cuando Meta la da.
- */
-export const APROBADAS: readonly string[] = PLANTILLAS_CICLO.filter((p) => ESTADO_PROVEEDOR_CICLO[p.nombre] === 'aprobada').map((p) => p.nombre);
+/** Las plantillas que Meta ya aprobó, de cualquier agente (se derivan de `ESTADO_PROVEEDOR`). Es lo que lee el preflight del piloto. */
+export const APROBADAS: readonly string[] = Object.keys(ESTADO_PROVEEDOR).filter((n) => ESTADO_PROVEEDOR[n] === 'aprobada');
 
 export type EntradaPlantillas = Pick<ConfigConductor, 'perfilSeguimiento' | 'avisarSenalVida' | 'solicitudesMin'>;
 
