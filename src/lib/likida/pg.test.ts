@@ -501,3 +501,35 @@ describe('traerHastaTope — lecturas con tope mayor que max_rows', () => {
     await expect(traerHastaTope(() => Promise.resolve(++n === 2 ? { data: null, error: { message: 'boom' } } : { data: tabla.slice(0, 1000), error: null }), 3001, 'x')).rejects.toThrow('x: boom');
   });
 });
+
+describe('traerTodo — páginas a la vez (filas que ya no cambian)', () => {
+  it('trae lo mismo y en el mismo orden que en serie, sin pasar del tope a la vez', async () => {
+    const base = baseFalsa(8_504);
+    let vivas = 0; let pico = 0;
+    const filas = await traerTodo<Fila>(async (d, h) => {
+      pico = Math.max(pico, ++vivas);
+      await new Promise((ok) => setTimeout(ok, d === 1_000 ? 15 : 1)); // la segunda página llega al final de su tanda
+      vivas--;
+      return base.consultar(d, h, conteo(d));
+    }, 'x', { paralelas: 5 });
+    expect(filas.map((f) => f.id)).toEqual(Array.from({ length: 8_504 }, (_, i) => i));
+    expect(pico).toBe(5);
+    expect(base.rangos).toHaveLength(9);
+  });
+  it('si el servidor entrega páginas más cortas, no se salta filas', async () => {
+    const base = baseFalsa(3_200, 700);
+    expect((await traerTodo<Fila>((d, h) => base.consultar(d, h, conteo(d)), 'x', { paralelas: 5 })).map((f) => f.id)).toEqual(Array.from({ length: 3_200 }, (_, i) => i));
+  });
+  it('una página corta a media tanda se completa desde ahí', async () => {
+    const base = baseFalsa(4_500);
+    const filas = await traerTodo<Fila>(async (d, h) => {
+      const r = await base.consultar(d, h, conteo(d));
+      return d === 2_000 ? { ...r, data: r.data.slice(0, 300) } : r;
+    }, 'x', { paralelas: 5 });
+    expect(filas.map((f) => f.id)).toEqual(Array.from({ length: 4_500 }, (_, i) => i));
+  });
+  it('una página que falla lanza: nunca una lectura parcial', async () => {
+    const base = baseFalsa(4_500);
+    await expect(traerTodo<Fila>((d, h) => (d === 3_000 ? Promise.resolve({ data: null, error: { message: 'caída' } }) : base.consultar(d, h, conteo(d))), 'x', { paralelas: 5 })).rejects.toThrow('caída');
+  });
+});

@@ -203,7 +203,8 @@ export async function traerPorIds<T>(
 export async function traerTodo<T>(
   construir: (desde: number, hasta: number) => PromiseLike<RespuestaPg<T[]>>,
   consulta: string,
-  opts: { venceEn?: number } = {},
+  /** `paralelas`: páginas que se piden a la vez. SOLO para filas que ya no cambian (un archivo cargado) y con `count` en la primera. */
+  opts: { venceEn?: number; paralelas?: number } = {},
 ): Promise<T[]> {
   // REN-32C3-C1: mismo techo estructural que `traerTodoDesdeId` —
   // `MAX_PAGINAS × PAGINA` son 100,000 filas— y el mismo motivo para acotarlo:
@@ -241,6 +242,24 @@ export async function traerTodo<T>(
     // Completa Y DEMOSTRADA. (`>=`, no `===`: entre la primera página y la
     // última pudo entrar una fila nueva; sobrar no es el fallo que se persigue.)
     if (esperadas !== null && filas.length >= esperadas) return filas;
+
+    // El resto a la vez, si la primera vino llena y se sabe cuántas faltan. Una página corta corta la tanda: lo que siga se pide
+    // desde la última fila leída, en serie, con las mismas comprobaciones.
+    if (pagina === 0 && opts.paralelas && opts.paralelas > 1 && venceEn === undefined && esperadas !== null && pag.length === PAGINA) {
+      const total = Math.min(esperadas, MAX_PAGINAS * PAGINA);
+      let seguidas = true;
+      while (seguidas && filas.length < total) {
+        const inicio = filas.length;
+        const desdes = Array.from({ length: opts.paralelas }, (_, i) => inicio + i * PAGINA).filter((x) => x < total);
+        const tanda = await Promise.all(desdes.map((x) => construir(x, x + PAGINA - 1)));
+        for (const [i, r] of tanda.entries()) {
+          const p = exigir(r, consulta) ?? [];
+          filas.push(...p);
+          if (p.length < Math.min(PAGINA, total - desdes[i])) { seguidas = false; break; }
+        }
+      }
+      if (filas.length >= esperadas) return filas;
+    }
 
     if (pag.length === 0) {
       // Una página vacía prueba que no hay nada después del cursor. Es la única
