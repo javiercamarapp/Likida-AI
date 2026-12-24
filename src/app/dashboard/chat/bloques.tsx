@@ -25,7 +25,7 @@ function LineaAlAncho(p: Omit<ComponentProps<typeof Linea>, 'ancho'>) {
 /** Descarga de un reporte del panel. Quien previsualiza una flota (`?tenant=`) baja el de ESA flota; la ruta de export valida sesión y permiso. */
 function EnlaceReporte({ etiqueta, ruta }: { etiqueta: string; ruta: string }) {
   const tenant = useSearchParams()?.get('tenant');
-  return <a className="chip rv-chat__fuente" data-tipo="reporte" href={tenant ? `${ruta}&tenant=${encodeURIComponent(tenant)}` : ruta} download>{etiqueta}<Icono nombre="download" /></a>;
+  return <a className="btn rv-chat__reporte" data-tipo="reporte" href={tenant ? `${ruta}&tenant=${encodeURIComponent(tenant)}` : ruta} download>{etiqueta}<Icono nombre="download" /></a>;
 }
 
 /**

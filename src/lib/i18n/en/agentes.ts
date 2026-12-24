@@ -2748,7 +2748,7 @@ export const agentes: Record<keyof typeof agentesEs, string> = {
   'rest.dentro_de_las_24_h_del': 'Within 24 h of the customer\'s last message it goes out as text; outside that window it goes out only with Meta\'s approved template.',
   'rest.enviar_respuesta': 'Send reply',
   'rest.strong_vigia_encendido_strong_apagado_ningun': '<strong>Agent on.</strong> When off, no customer receives a reply from this agent (there is silence, not "I don\'t have you registered").',
-  'rest.contestar_directo_y_derivar': 'Answer directly; send the rest to their group and the coordinator',
+  'rest.contestar_directo_y_derivar': 'Answer directly',
   'rest.directo_o_solo_avisa': '“Always approve”: only alerts and suggests. “Answer directly”: replies with confirmed data; otherwise it asks the customer to request it in their group and alerts the coordinator.',
   'rest.modo_de_aprobacion': 'Approval mode',
   'rest.el_vigia_solo_avisa_y_propone': 'The agent only alerts and proposes: each reply waits for your touch before going out.',
