@@ -14,12 +14,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { logger } from '@/lib/logger';
 import { esErrorDePresupuesto } from '@/lib/llm/budget';
+import { claseDeStatus, statusDeCredencial, type ClaseCredencial } from '@/lib/llm/credencial';
 import { estaApagado } from '../interruptores';
 import { MAX_BYTES_DOC, detectarFormato, prepararContenido, type FormatoDoc } from './contenido';
 import { extraerDocumento, type LlmExtractor, type ResultadoExtraccion } from './extractor';
-import { avisosDelCatalogo, enriquecer } from './catalogo_cliente';
+import { aplicarTramoMexicano, avisosDelCatalogo, enriquecer, pendientesDeTramo } from './catalogo_cliente';
 import { convertirExtraccion, FORMATOS_CONVERTIBLES, type FormatoConvertible } from './convertidor';
 import { completarDistancias, type RutaDistancia } from './catalogo_distancias';
+import { MENSAJE_ESPERA_IA } from './espera_ia';
 import { leerPlantillaTms } from './lector_plantilla_tms';
 import { precargarCatalogosSat } from './catalogos_sat';
 import type { SalidaTms } from './tms_puerto';
@@ -54,7 +56,8 @@ export interface DepsServicio {
   rutasDistancia?: (tenantId: string, clienteId: string) => Promise<RutaDistancia[]>;
 }
 
-async function rutasPorDefecto(tenantId: string, clienteId: string): Promise<RutaDistancia[]> {
+/** Las rutas del catálogo de distancias de un cliente, leídas de la base. También las usa `asignarCliente`. */
+export async function rutasPorDefecto(tenantId: string, clienteId: string): Promise<RutaDistancia[]> {
   const { cargarDistanciasCliente } = await import('./catalogo_distancias_puerto');
   return cargarDistanciasCliente(tenantId, clienteId);
 }
@@ -194,7 +197,7 @@ function perdida(contenido: { avisos: string[]; perdidas?: Array<{ mensaje: stri
  */
 export async function validarDocumento(
   tenantId: string,
-  doc: Pick<DocumentoFila, 'id' | 'riesgoInyeccion' | 'remitenteReconocido'> & { capturaIncompleta?: { ultimoRotulo: string } | null; lecturaIncompleta?: Array<{ mensaje: string; bloquea: boolean }>; requiereCapturaManual?: MetaExtraccion['requiereCapturaManual']; extraccion?: DocumentoFila['extraccion'] },
+  doc: Pick<DocumentoFila, 'id' | 'riesgoInyeccion' | 'remitenteReconocido'> & { clienteId?: string | null; capturaIncompleta?: { ultimoRotulo: string } | null; lecturaIncompleta?: Array<{ mensaje: string; bloquea: boolean }>; requiereCapturaManual?: MetaExtraccion['requiereCapturaManual']; extraccion?: DocumentoFila['extraccion'] },
   e: Extraccion,
   opc: { tms?: SalidaTms } = {},
 ): Promise<ResultadoValidacion> {
@@ -202,8 +205,15 @@ export async function validarDocumento(
   const catalogosSat = await precargarCatalogosSat(e, (catalogo, claves) => repo.cargarCatalogoSat(catalogo, claves), { tms: opc.tms });
   // T-A3-53: el corte de la captura vive en lo guardado (meta) para que la revalidación tras una corrección y la de «aprobar» lo vean.
   const capturaIncompleta = doc.capturaIncompleta ?? doc.extraccion?.meta?.capturaIncompleta ?? null;
-  const base = validarExtraccion(e, { riesgoInyeccion: doc.riesgoInyeccion, remitenteReconocido: doc.remitenteReconocido, catalogosSat, capturaIncompleta });
+  // 1041: la regla del tramo mexicano solo cuenta si el cliente la tiene capturada; sin ella (`undefined`) no se evalúa.
+  const tramo = doc.clienteId ? await repo.cargarTramoCliente(tenantId, doc.clienteId) : null;
+  const base = validarExtraccion(e, {
+    riesgoInyeccion: doc.riesgoInyeccion, remitenteReconocido: doc.remitenteReconocido, catalogosSat, capturaIncompleta, ...(tramo?.regla ? { reglaTramo: tramo.regla } : {}),
+  });
   const extra: Hallazgo[] = [];
+  if (tramo?.regla) {
+    for (const p of pendientesDeTramo(e, tramo.regla, tramo.sitios, { tenantId, clienteId: doc.clienteId ?? null })) extra.push({ ...p, renglon: null });
+  }
   // T-A3-67: lo que el lector no pudo leer se declara en cada revalidación (no se pierde al corregir un campo).
   const manual = doc.requiereCapturaManual ?? doc.extraccion?.meta?.requiereCapturaManual ?? null;
   // A37-A3-03: lo que la lectura dejó fuera (embarques, páginas, filas) se declara en cada revalidación, también tras corregir un campo.
@@ -223,9 +233,13 @@ export async function validarDocumento(
     if (viaje) extra.push({ campo: 'folio_cliente', renglon: null, severidad: 'aviso', codigo: 'viaje_existente', mensaje: `Ya existe un viaje con el folio ${folio}: al aprobar se le completarán solo los datos que le falten.` });
   }
   if (extra.length === 0) return base;
-  // Los extras de aquí son avisos, salvo `requiere_captura_manual`, que SÍ bloquea: se recuentan para que `listoParaAprobar` no mienta.
+  // Los extras que bloquean se recuentan para que `listoParaAprobar` no mienta; el tramo sin aplicar además queda por confirmar.
   const bloqueos = base.bloqueos + extra.filter((h) => h.severidad === 'bloqueo').length;
-  return { ...base, hallazgos: [...base.hallazgos, ...extra], bloqueos, listoParaAprobar: base.listoParaAprobar && bloqueos === 0 };
+  const tramoPorConfirmar = extra.filter((h) => h.codigo === 'tramo_sin_aplicar').length;
+  return {
+    ...base, hallazgos: [...base.hallazgos, ...extra], bloqueos, porConfirmar: base.porConfirmar + tramoPorConfirmar,
+    listoParaAprobar: base.listoParaAprobar && bloqueos === 0 && tramoPorConfirmar === 0,
+  };
 }
 
 // ── Procesar ────────────────────────────────────────────────────────────────
@@ -241,7 +255,9 @@ export type ResultadoProceso =
     sinArchivo?: number;
   }
   | {
-    ok: false; motivo: 'no_reclamable' | 'perdi_el_lease' | 'archivo' | 'ilegible' | 'presupuesto' | 'modelo'; mensaje: string; permanente: boolean;
+    ok: false; motivo: 'no_reclamable' | 'perdi_el_lease' | 'archivo' | 'ilegible' | 'presupuesto' | 'credencial' | 'modelo'; mensaje: string; permanente: boolean;
+    /** Solo con `motivo: 'credencial'`: el servicio de IA no tiene saldo, rechazó la llave o negó el permiso. No gasta un intento. */
+    credencial?: ClaseCredencial;
     /** Solo con `motivo: 'presupuesto'`: qué techo se topó. `run` es el tope POR DOCUMENTO (culpa del archivo, cuenta como
      *  intento); `tenant` y `proposito` son de la FLOTA (no son culpa del documento ni afectan a otras flotas). */
     alcance?: 'run' | 'tenant' | 'proposito';
@@ -362,23 +378,26 @@ export async function procesarDocumento(
 
   let version = claim.version;
   const fallar = async (
-    motivo: 'archivo' | 'ilegible' | 'presupuesto' | 'modelo', mensaje: string, permanente: boolean, alcance?: 'run' | 'tenant' | 'proposito',
+    motivo: 'archivo' | 'ilegible' | 'presupuesto' | 'credencial' | 'modelo', mensaje: string, permanente: boolean, alcance?: 'run' | 'tenant' | 'proposito', credencial?: ClaseCredencial,
   ): Promise<ResultadoProceso> => {
     const nueva = await repo.actualizarDocumento(tenantId, documentoId, version, {
-      estado: 'fallido', ultimo_error: mensaje, procesando_hasta: null, retener_hasta: diasDespues(ahora, DIAS_RETENCION.cerrado),
+      estado: 'fallido', ultimo_error: mensaje, procesando_hasta: null,
+      // En espera de la IA el documento sigue vivo: conserva la retención con que llegó.
+      ...(motivo === 'credencial' ? {} : { retener_hasta: diasDespues(ahora, DIAS_RETENCION.cerrado) }),
       // Un archivo que no se deja leer no mejora reintentando: se agota el contador para que nadie lo reclame de nuevo.
       ...(permanente ? { intentos: MAX_INTENTOS } : {}),
       // El techo de la FLOTA (diario o de fondo) no es culpa del documento: no gasta uno de sus intentos (el worker lo
       // reintenta con su espera, y el día que se amplíe el techo sigue vivo en vez de quedar terminal). PERO el tope POR
       // DOCUMENTO (`run`) SÍ lo es: un archivo cuyo escalamiento rebasa el tope lo rebasará cada vez y pagaría los niveles
       // anteriores en cada pasada. Ese cuenta su intento, para llegar al estado terminal y avisar a la oficina.
-      ...(motivo === 'presupuesto' && alcance !== 'run' ? { intentos: Math.max(0, claim.intentos - 1) } : {}),
+      // Sin saldo o con la llave rechazada tampoco: ningún documento se deja leer hasta que alguien lo resuelva.
+      ...((motivo === 'presupuesto' && alcance !== 'run') || motivo === 'credencial' ? { intentos: Math.max(0, claim.intentos - 1) } : {}),
     });
     if (nueva) {
       await repo.registrarEvento(tenantId, documentoId, 'extraccion_fallida', null, { motivo, permanente, intento: claim.intentos });
     }
     logger.warn('carta_porte_docs.extraccion_fallida', { tenantId, documentoId, motivo, permanente, intento: claim.intentos });
-    return { ok: false, motivo, mensaje, permanente, ...(alcance ? { alcance } : {}) };
+    return { ok: false, motivo, mensaje, permanente, ...(alcance ? { alcance } : {}), ...(credencial ? { credencial } : {}) };
   };
 
   try {
@@ -441,6 +460,11 @@ export async function procesarDocumento(
         }
         return await fallar('presupuesto', 'El presupuesto de IA de hoy se agotó. El documento queda en la bandeja y se puede reintentar mañana o cuando se amplíe el techo.', false, alcance);
       }
+      const status = statusDeCredencial(e);
+      if (status !== null) {
+        const clase = claseDeStatus(status);
+        return await fallar('credencial', MENSAJE_ESPERA_IA[clase], false, undefined, clase);
+      }
       // A37-A3-06: la respuesta del modelo no cupo en su tope de salida (estimado: ~40 renglones o más). Reintentar da lo
       // mismo (temperatura 0, ya se probó con el doble de tope) y cada intento paga varias llamadas: se cierra aquí, con el
       // motivo claro, para que la oficina divida el documento o lo capture a mano.
@@ -458,12 +482,14 @@ export async function procesarDocumento(
     // OLA1-A3: los formatos que se CONVIERTEN (remisión, BOL, orden de agente, correos, JSON) pasan por el convertidor: completa
     // cliente interno, claves de domicilio y régimen desde el catálogo, marca lo inferido y dice qué falta. Es un borrador para
     // revisión (nada se envía solo). Si falla, cae al catálogo de siempre.
+    // 1041: con regla capturada, el extremo del tramo mexicano sale de ella; sin regla todo sigue como venía.
+    const tramo = doc.clienteId ? await repo.cargarTramoCliente(tenantId, doc.clienteId) : null;
     const convertible = formatoConvertible(r, contenido.formato);
     let convertido = false;
     if (convertible) {
       try {
         const catalogo = doc.clienteId ? await repo.cargarCatalogoCliente(tenantId, doc.clienteId) : null;
-        const b = convertirExtraccion({ formato: convertible, extraccion, catalogo, contexto: { tenantId, clienteId: doc.clienteId } });
+        const b = convertirExtraccion({ formato: convertible, extraccion, catalogo, contexto: { tenantId, clienteId: doc.clienteId }, ...(tramo?.regla ? { tramoMexicano: () => null } : {}) });
         extraccion = b.extraccion;
         catalogoAplicados = b.inferidos.length;
         avisosCatalogo.push(...b.avisos, ...b.bloqueos.slice(0, 10).map((x) => `Falta para la plantilla: ${x.mensaje}`));
@@ -476,6 +502,13 @@ export async function procesarDocumento(
       extraccion = e.extraccion;
       catalogoAplicados = e.aplicados.length;
       avisosCatalogo.push(...avisosDelCatalogo(e, catalogo.truncado === true));
+    }
+    // Después del convertidor (que infiere el régimen) y antes de la distancia (que depende del extremo ya resuelto).
+    if (tramo?.regla) {
+      const t = aplicarTramoMexicano(extraccion, tramo.regla, { numero: null, productos: [], partes: [], sitios: tramo.sitios }, { tenantId, clienteId: doc.clienteId });
+      extraccion = t.extraccion;
+      catalogoAplicados += t.aplicados.length;
+      avisosCatalogo.push(...t.avisos);
     }
     // OLA1-A3: la distancia sale del catálogo de distancias del cliente cuando el documento no la trae (nunca pisa lo leído).
     if (doc.clienteId) {
@@ -491,7 +524,7 @@ export async function procesarDocumento(
 
     const requiereCapturaManual: MetaExtraccion['requiereCapturaManual'] = sinVision ? { formato: 'C', motivo: 'sin_vision' } : null;
     const lecturaIncompleta = contenido.perdidas ?? [];
-    const docVista = { id: doc.id, riesgoInyeccion: r.riesgoInyeccion, remitenteReconocido: doc.remitenteReconocido, capturaIncompleta: r.capturaIncompleta, requiereCapturaManual, lecturaIncompleta };
+    const docVista = { id: doc.id, riesgoInyeccion: r.riesgoInyeccion, remitenteReconocido: doc.remitenteReconocido, clienteId: doc.clienteId, capturaIncompleta: r.capturaIncompleta, requiereCapturaManual, lecturaIncompleta };
     const validacion = await validarDocumento(tenantId, docVista, extraccion);
     const meta: MetaExtraccion = {
       origen: r.origen, nivel: r.nivel, escalamientos: r.escalamientos, ...(r.revisionHumana.length > 0 ? { revisionHumana: r.revisionHumana } : {}), ...(r.caidas.length > 0 ? { caidas: r.caidas } : {}), avisos: [...r.avisos, ...avisosCatalogo], notasModelo: r.notasModelo, indiciosInyeccion: r.indiciosInyeccion,

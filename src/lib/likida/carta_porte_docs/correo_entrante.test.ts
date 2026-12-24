@@ -283,3 +283,44 @@ describe('S-06 / CT-SEG-06: la lista de remitentes vacía no acepta a cualquiera
     expect(estado.docs.size).toBe(0);
   });
 });
+
+describe('el cuerpo se pide a Resend cuando el webhook trae solo metadatos', () => {
+  const base = { emailId: 'em-9', from: 'Logística <logistica@cliente.example>', subject: 'Embarque CG-5521' };
+  beforeEach(async () => { await repo.configurarBuzon(A, { remitentesPermitidos: ['cliente.example'] }); });
+  const con = (r: Awaited<ReturnType<NonNullable<DepsCorreo['leerCuerpo']>>>) => vi.fn(async () => r);
+
+  it('un embarque escrito en el cuerpo entra como documento de la flota del buzón', async () => {
+    const leerCuerpo = con({ ok: true, text: correoTexto(), html: '' });
+    const r = await atenderCorreoCartaPorte(TOKEN_A, base, deps({}, { leerCuerpo }));
+    expect(leerCuerpo).toHaveBeenCalledWith('em-9');
+    expect(r).toMatchObject({ status: 200, cuerpo: { recibidos: 1 } });
+    expect([...estado.docs.values()]).toMatchObject([{ tenantId: A, canal: 'correo', formato: 'correo' }]);
+  });
+
+  it('si no se pudo consultar: 503, sin consumir el correo ni darlo por vacío', async () => {
+    expect(await atenderCorreoCartaPorte(TOKEN_A, base, deps({}, { leerCuerpo: con({ ok: false }) }))).toMatchObject({ status: 503 });
+    expect(estado.correos.size).toBe(0);
+    expect(estado.docs.size).toBe(0);
+  });
+
+  it('consultado y corto: ahora sí es «sin contenido»', async () => {
+    expect(await atenderCorreoCartaPorte(TOKEN_A, base, deps({}, { leerCuerpo: con({ ok: true, text: 'Gracias.', html: '' }) }))).toMatchObject({ status: 200, cuerpo: { ignorado: 'sin_contenido' } });
+  });
+
+  it('con un documento adjunto no se consulta; con puras imágenes incrustadas de la firma, sí', async () => {
+    const leerCuerpo = con({ ok: true, text: correoTexto(), html: '' });
+    await atenderCorreoCartaPorte(TOKEN_A, { ...base, attachments: [{ id: 'a1', filename: 'plan.xlsx', content_disposition: 'attachment' }] }, deps({ a1: excelAtlas() }, { leerCuerpo }));
+    expect(leerCuerpo).not.toHaveBeenCalled();
+    await atenderCorreoCartaPorte(TOKEN_A, { ...base, emailId: 'em-10', attachments: [{ id: 'l1', filename: 'logo.png', content_type: 'image/png', content_disposition: 'inline' }] }, deps({ l1: 'permanente' }, { leerCuerpo }));
+    expect(leerCuerpo).toHaveBeenCalledTimes(1);
+    expect([...estado.docs.values()].map((d) => d.formato).sort()).toEqual(['correo', 'excel']);
+  });
+
+  it('sin remitentes autorizados o con el agente apagado no se llama a Resend', async () => {
+    const leerCuerpo = con({ ok: true, text: correoTexto(), html: '' });
+    expect(await atenderCorreoCartaPorte(TOKEN_A, base, deps({}, { leerCuerpo, apagado: async () => true }))).toMatchObject({ status: 503 });
+    await repo.configurarBuzon(A, { remitentesPermitidos: [] });
+    expect(await atenderCorreoCartaPorte(TOKEN_A, base, deps({}, { leerCuerpo }))).toMatchObject({ status: 200 });
+    expect(leerCuerpo).not.toHaveBeenCalled();
+  });
+});

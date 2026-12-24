@@ -11,6 +11,21 @@ export const INFO_AGENTES_EN: Record<keyof typeof INFO_AGENTES, InfoTexto> = {
     'It calculates nothing: it shows the saved number and lets you enter or correct it. If it is missing, the document is not linked and the agent does not make it up.',
     'Your fleet’s catalog for the chosen customer. Roles with permission on this screen edit it.',
   ),
+  'carta_porte_catalogo.cliente': V(
+    'Customer details', 'Name, RFC and email of the chosen customer.',
+    'It calculates nothing: it shows what is saved and lets you correct it. The agent uses the email to recognize who an incoming document belongs to.',
+    'Your fleet’s customers. It does not change their credit, contact or phone.',
+  ),
+  'carta_porte_catalogo.distancias': V(
+    'Route distances', 'Kilometers for each of the customer’s routes, by postal code or by municipality.',
+    'Lists the saved routes of the chosen customer. A route is one way: the return is another row. Up to 200 rows are drawn at a time.',
+    'Your fleet’s catalog for that customer. It is loaded with a CSV.',
+  ),
+  'carta_porte_catalogo.tramo': V(
+    'Mexican leg', 'Where an export ends and where an import starts for this customer.',
+    'With a rule saved, the agent uses that end before checking the document. Without a rule it leaves origin and destination as they appear.',
+    'Your fleet’s rule and addresses for that customer.',
+  ),
   'carta_porte_catalogo.productos': V(
     'Customer products', 'The customer’s products with their SAT code, unit, packaging and tariff fraction.',
     'Lists the saved rows of the chosen customer and sorts them by SKU. The filter searches SKU, description, code, unit and fraction; up to 200 rows are drawn at a time.',

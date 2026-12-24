@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aplicarTramoMexicano, catalogoVacio, type CatalogoCliente, type SitioCat } from './catalogo_cliente';
+import { aplicarTramoMexicano, catalogoVacio, pendientesDeTramo, type CatalogoCliente, type SitioCat } from './catalogo_cliente';
 import { leerReglaTramo } from './perfiles';
 import { validarExtraccion } from './validacion';
 import { cv } from './documentos_sinteticos.fixture';
@@ -163,5 +163,20 @@ describe('leerReglaTramo', () => {
     expect(leerReglaTramo({ destinoExportacion: 'cualquiera', origenImportacion: 7 })).toEqual({});
     expect(leerReglaTramo(null)).toEqual({});
     expect(leerReglaTramo('x')).toEqual({});
+  });
+});
+
+describe('pendientesDeTramo (lo que se revisa en cada revalidación)', () => {
+  const regla = { destinoExportacion: 'patio_propio' } as const;
+  it('sin el sitio bloquea; leído antes de la regla pide confirmar; ya aplicado o escrito por una persona no pide nada', () => {
+    expect(pendientesDeTramo(expo(), regla, [], ctx)).toMatchObject([{ campo: 'destino_nombre', severidad: 'bloqueo', codigo: 'tramo_sitio_faltante' }]);
+    const sitios = [sitio('patio_propio', 'Patio Ejemplo')];
+    expect(pendientesDeTramo(expo(), regla, sitios, ctx)).toMatchObject([{ campo: 'destino_nombre', severidad: 'confirmar', codigo: 'tramo_sin_aplicar' }]);
+    const aplicado = aplicarTramoMexicano(expo(), regla, cat(sitios), ctx).extraccion;
+    expect(pendientesDeTramo(aplicado, regla, sitios, ctx)).toEqual([]);
+    const humano = expo();
+    humano.campos.destino_nombre = { ...humano.campos.destino_nombre, origen: 'humano' };
+    expect(pendientesDeTramo(humano, regla, [], ctx)).toEqual([]);
+    expect(pendientesDeTramo(expo(), { destinoExportacion: 'documento' }, sitios, ctx)).toEqual([]);
   });
 });

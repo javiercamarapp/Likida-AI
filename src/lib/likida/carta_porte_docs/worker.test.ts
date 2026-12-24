@@ -13,7 +13,7 @@ type ResultadoAvisoOficina = import('@/lib/meta/aviso_oficina').ResultadoAvisoOf
 const T = 'tenant-a';
 const URL = 'https://app.test/dashboard/carta-porte/documentos';
 const OK: ResultadoProceso = { ok: true, estado: 'por_revisar', origen: 'llm', nivel: 1, costoUsd: 0.01, listoParaAprobar: true };
-const falla = (motivo: 'archivo' | 'ilegible' | 'presupuesto' | 'modelo', permanente = false, alcance?: 'run' | 'tenant' | 'proposito'): ResultadoProceso => ({ ok: false, motivo, mensaje: `fallo ${motivo}`, permanente, ...(alcance ? { alcance } : {}) });
+const falla = (motivo: 'archivo' | 'ilegible' | 'presupuesto' | 'credencial' | 'modelo', permanente = false, alcance?: 'run' | 'tenant' | 'proposito'): ResultadoProceso => ({ ok: false, motivo, mensaje: `fallo ${motivo}`, permanente, ...(alcance ? { alcance } : {}) });
 
 const doc = (over: Partial<DocumentoFila> = {}): DocumentoFila => ({
   id: 'd1', tenantId: T, canal: 'correo', formato: 'pdf_texto', nombreArchivo: 'orden.pdf', mime: 'application/pdf', bytes: 10, sha256: 'x', storageRuta: 'r',
@@ -107,6 +107,19 @@ describe('procesar lo pendiente', () => {
     const r = await correrWorkerCartaPorte(m.deps, opts(m));
     expect(m.procesados).toEqual(['a']);
     expect(r).toMatchObject({ paradaPorPresupuesto: true, fallidos: 1, omitidosPorPresupuesto: 2 });
+  });
+
+  it('sin saldo o con la llave rechazada la pasada se detiene al primero; un 403 no la detiene por sí solo', async () => {
+    const espera = (credencial: 'sin_saldo' | 'llave_invalida' | 'sin_permiso'): ResultadoProceso => ({ ok: false, motivo: 'credencial', mensaje: 'En espera', permanente: false, credencial });
+    for (const c of ['sin_saldo', 'llave_invalida'] as const) {
+      const m = mundo({ pendientes: ['a', 'b', 'c'], proceso: () => espera(c) });
+      const r = await correrWorkerCartaPorte(m.deps, opts(m));
+      expect(m.procesados).toEqual(['a']);
+      expect(r).toMatchObject({ paradaPorCredencial: true, cortadosPorReloj: 2 });
+    }
+    const m = mundo({ pendientes: ['a', 'b'], proceso: (id) => (id === 'a' ? espera('sin_permiso') : OK) });
+    const r = await correrWorkerCartaPorte(m.deps, opts(m));
+    expect(r).toMatchObject({ paradaPorCredencial: false, procesados: 1 });
   });
 
   it(`${TOPE_FALLOS_MODELO_SEGUIDOS} fallos de modelo seguidos paran la pasada; uno bueno reinicia la racha`, async () => {

@@ -20,7 +20,13 @@ vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: 
 vi.mock('@/lib/likida/bitacora_escritura', () => ({ anotarBitacora: bitacora }));
 vi.mock('@/lib/likida/carta_porte_docs/catalogo_puerto', () => ({ puertoSupabase: () => puerto }));
 
-import { guardarFilaCatalogo } from './actions';
+const nuevos = vi.hoisted(() => ({ actualizar: vi.fn(), clientes: { actuales: vi.fn(), crear: vi.fn(), cambiar: vi.fn() }, distancias: { clientes: vi.fn(), existentes: vi.fn(), aplicarLote: vi.fn() }, regla: vi.fn(), sitio: vi.fn(), crear: vi.fn() }));
+vi.mock('@/lib/likida/carta_porte_docs/clientes_puerto', () => ({ puertoClientesSupabase: () => nuevos.clientes, actualizarDatosCliente: nuevos.actualizar }));
+vi.mock('@/lib/likida/carta_porte_docs/catalogo_distancias_puerto', () => ({ puertoDistanciasSupabase: () => nuevos.distancias }));
+vi.mock('@/lib/likida/carta_porte_docs/tramo_puerto', () => ({ TIPOS_SITIO: ['patio_propio', 'frontera'], guardarReglaTramo: nuevos.regla, guardarSitioTramo: nuevos.sitio }));
+vi.mock('@/lib/likida/clientes', async (orig) => ({ ...(await orig<typeof import('@/lib/likida/clientes')>()), crearCliente: nuevos.crear }));
+
+import { guardarClienteCatalogo, guardarFilaCatalogo, guardarReglaTramoCatalogo, guardarSitioTramoCatalogo, importarCatalogoCsv } from './actions';
 
 const fd = (c: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(c)) f.set(k, v); return f; };
 const PRODUCTO = { tipo: 'producto', cliente_id: C1, modo: 'nuevo', c_sku: 'SKU-1', c_bienes_transp: '25172500', c_clave_unidad: 'H87', c_material_peligroso: 'no' };
@@ -32,6 +38,7 @@ beforeEach(() => {
   puerto.clientes.mockImplementation(async () => [{ id: C1, nombre: 'Cliente Uno' }]);
   puerto.existentes.mockImplementation(async () => []);
   puerto.aplicarLote.mockImplementation(async () => {});
+  nuevos.crear.mockResolvedValue('cli-nuevo'); nuevos.actualizar.mockResolvedValue(undefined); nuevos.regla.mockResolvedValue(undefined); nuevos.sitio.mockResolvedValue(undefined);
 });
 
 describe('guardarFilaCatalogo', () => {
@@ -104,5 +111,69 @@ describe('guardarFilaCatalogo', () => {
     const r = await guardarFilaCatalogo(null, fd(PRODUCTO));
     expect(r?.ok).toBe(false);
     expect(JSON.stringify(r)).not.toContain('10.0.0.1');
+  });
+});
+
+describe('las tres formas nuevas: cliente, regla y sitio', () => {
+  const ACCIONES = [
+    ['cliente', guardarClienteCatalogo, { modo: 'nuevo', nombre: 'Cliente Tres' }, () => nuevos.crear],
+    ['regla', guardarReglaTramoCatalogo, { cliente_id: C1, destinoExportacion: 'frontera' }, () => nuevos.regla],
+    ['sitio', guardarSitioTramoCatalogo, { cliente_id: C1, tipo_sitio: 'frontera', c_alias: 'Cruce' }, () => nuevos.sitio],
+  ] as const;
+
+  it.each(ACCIONES)('%s: sin la flota firmada o con un rol sin acceso no escribe; con acceso usa el tenant de la sesión', async (_n, accion, campos, espia) => {
+    resolver.mockImplementationOnce(async () => null);
+    expect(await accion(null, fd(campos))).toMatchObject({ ok: false });
+    sesion.actual.rol = 'contador';
+    expect(await accion(null, fd(campos))).toMatchObject({ ok: false });
+    expect(espia()).not.toHaveBeenCalled();
+    sesion.actual.rol = 'flota_admin';
+    expect(await accion(null, fd({ ...campos, tenant_id: 'otra-flota' }))).toMatchObject({ ok: true });
+    expect(espia().mock.calls[0][0]).toBe('t-sesion');
+  });
+
+  it('regla, sitio y edición de un cliente que no es de la flota se rechazan', async () => {
+    for (const [accion, campos] of [[guardarReglaTramoCatalogo, { destinoExportacion: 'frontera' }], [guardarSitioTramoCatalogo, { tipo_sitio: 'frontera', c_alias: 'X' }], [guardarClienteCatalogo, { modo: 'editar', nombre: 'Cliente Tres' }]] as const) {
+      expect(await accion(null, fd({ ...campos, cliente_id: CAJENO }))).toEqual({ ok: false, error: 'Ese cliente no es de tu flota.' });
+    }
+    expect(nuevos.regla).not.toHaveBeenCalled(); expect(nuevos.sitio).not.toHaveBeenCalled(); expect(nuevos.actualizar).not.toHaveBeenCalled();
+  });
+
+  it('alta con número interno: queda ligado al cliente nuevo; si el número falla, se dice que el alta sí quedó', async () => {
+    const campos = { modo: 'nuevo', nombre: 'Cliente Tres', correo: 'tres@cliente.example', numero_interno: '300' };
+    expect(await guardarClienteCatalogo(null, fd(campos))).toMatchObject({ ok: true });
+    expect(puerto.aplicarLote).toHaveBeenCalledWith('t-sesion', 'cliente_numero', [{ cliente_id: 'cli-nuevo', numero_interno: '300' }], 'u-sesion');
+    puerto.aplicarLote.mockImplementationOnce(async () => { throw new Error('caída'); });
+    expect(await guardarClienteCatalogo(null, fd(campos))).toMatchObject({ ok: false, error: expect.stringContaining('quedó dado de alta') });
+  });
+
+  it('editar solo manda nombre, RFC y correo (no toca crédito ni contacto) y dice el choque con otro cliente; la bitácora no lleva datos', async () => {
+    const campos = { modo: 'editar', cliente_id: C1, nombre: 'Cliente Uno', correo: 'uno@cliente.example' };
+    expect(await guardarClienteCatalogo(null, fd(campos))).toEqual({ ok: true, mensaje: 'Datos del cliente guardados.' });
+    expect(nuevos.actualizar).toHaveBeenCalledWith('t-sesion', C1, { nombre: 'Cliente Uno', rfc: null, correo: 'uno@cliente.example' });
+    expect(JSON.stringify(bitacora.mock.calls)).not.toContain('uno@cliente');
+    nuevos.actualizar.mockRejectedValueOnce(Object.assign(new Error('duplicate key'), { code: '23505' }));
+    expect(await guardarClienteCatalogo(null, fd(campos))).toEqual({ ok: false, error: 'Ya tienes otro cliente con ese nombre o ese RFC.' });
+    expect(await guardarClienteCatalogo(null, fd({ ...campos, correo: 'sin-arroba' }))).toMatchObject({ ok: false });
+  });
+
+  it('una regla que no es de la lista no borra la guardada; vacía sí la quita', async () => {
+    expect(await guardarReglaTramoCatalogo(null, fd({ cliente_id: C1, destinoExportacion: 'otra' }))).toMatchObject({ ok: false });
+    expect(nuevos.regla).not.toHaveBeenCalled();
+    expect(await guardarReglaTramoCatalogo(null, fd({ cliente_id: C1 }))).toMatchObject({ ok: true, mensaje: expect.stringContaining('Regla quitada') });
+    expect(nuevos.regla).toHaveBeenCalledWith('t-sesion', C1, {}, 'u-sesion');
+  });
+});
+
+describe('importarCatalogoCsv: clientes y distancias', () => {
+  const csv = (tipo: string, texto: string, intencion: string) => { const f = fd({ tipo, intencion }); f.set('archivo', new File([texto], 'x.csv', { type: 'text/csv' })); return f; };
+  it('clientes y distancias van a su propio importador; previsualizar no escribe', async () => {
+    nuevos.clientes.actuales.mockResolvedValue([]);
+    expect(await importarCatalogoCsv(null, csv('cliente', 'nombre\nCliente Tres\n', 'previsualizar'))).toMatchObject({ ok: true, aplicado: false, nuevas: 1, tipo: 'cliente' });
+    expect(nuevos.clientes.crear).not.toHaveBeenCalled();
+    nuevos.distancias.clientes.mockResolvedValue([{ id: C1, nombre: 'Cliente Uno' }]); nuevos.distancias.existentes.mockResolvedValue([]);
+    expect(await importarCatalogoCsv(null, csv('distancia', 'cliente,tipo,origen,destino,km\nCliente Uno,cp,64000,78000,812\n', 'confirmar'))).toMatchObject({ ok: true, aplicado: true, tipo: 'distancia' });
+    expect(nuevos.distancias.aplicarLote).toHaveBeenCalledWith('t-sesion', [expect.objectContaining({ cliente_id: C1, km: '812' })], 'u-sesion');
+    expect(puerto.aplicarLote).not.toHaveBeenCalled();
   });
 });

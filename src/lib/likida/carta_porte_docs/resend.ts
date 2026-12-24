@@ -15,7 +15,7 @@
 // verificación HMAC/Svix), pero la `download_url` la fabrica Resend — sigue siendo una URL dinámica
 // que esta función no controla — y el mismo estándar aplica.
 import { httpsPublico } from '@/lib/http/https_publico';
-import { MAX_ADJUNTO_BYTES, type DescargaAdjunto } from './correo_entrante';
+import { MAX_ADJUNTO_BYTES, type DescargaAdjunto, type LecturaCuerpo } from './correo_entrante';
 
 /** El presupuesto por descarga: nunca más de 8 s ni más de lo que queda del reloj de la función. */
 const TOPE_DESCARGA_MS = 8_000;
@@ -30,7 +30,8 @@ export function descargadorResend(llave: string, restanteMs: () => number): (ema
     try {
       if (plazo() === 0) return { ok: false, transitorio: true };
       const meta = await httpsPublico({
-        url: `https://api.resend.com/emails/${encodeURIComponent(emailId)}/attachments/${encodeURIComponent(adjuntoId)}`,
+        // Los adjuntos de un correo RECIBIDO viven bajo `/emails/receiving/`; `/emails/{id}/attachments` es el de los enviados y contesta 404.
+        url: `https://api.resend.com/emails/receiving/${encodeURIComponent(emailId)}/attachments/${encodeURIComponent(adjuntoId)}`,
         metodo: 'GET',
         encabezados: { Authorization: `Bearer ${llave}` },
       }, plazo());
@@ -59,6 +60,30 @@ export function descargadorResend(llave: string, restanteMs: () => number): (ema
       const msg = e instanceof Error ? e.message : '';
       if (declarado > MAX_ADJUNTO_BYTES || /supera el límite/.test(msg)) return { ok: false, transitorio: false };
       return { ok: false, transitorio: true };
+    }
+  };
+}
+
+/**
+ * El cuerpo de un correo recibido: GET /emails/receiving/{id}. El webhook solo trae metadatos. `html_format=cid` evita que las imágenes
+ * incrustadas viajen en base64 dentro del HTML. Cualquier tropiezo (también un 404: el correo puede no estar listo aún) es `ok: false`.
+ */
+export function lectorCuerpoResend(llave: string, restanteMs: () => number): (emailId: string) => Promise<LecturaCuerpo> {
+  return async (emailId) => {
+    const plazo = Math.max(0, Math.min(TOPE_DESCARGA_MS, restanteMs()));
+    if (plazo === 0) return { ok: false };
+    try {
+      const r = await httpsPublico({
+        url: `https://api.resend.com/emails/receiving/${encodeURIComponent(emailId)}?html_format=cid`,
+        metodo: 'GET',
+        encabezados: { Authorization: `Bearer ${llave}` },
+      }, plazo);
+      if (r.estado < 200 || r.estado >= 300) return { ok: false };
+      const c = JSON.parse(r.cuerpo) as { text?: unknown; html?: unknown } | null;
+      if (!c || typeof c !== 'object') return { ok: false };
+      return { ok: true, text: typeof c.text === 'string' ? c.text : '', html: typeof c.html === 'string' ? c.html : '' };
+    } catch {
+      return { ok: false };
     }
   };
 }

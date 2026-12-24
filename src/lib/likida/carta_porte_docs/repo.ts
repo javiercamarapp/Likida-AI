@@ -24,8 +24,8 @@ import type { Extraccion } from './campos';
 import type { ResultadoValidacion } from './validacion';
 import type { FormatoDoc } from './contenido';
 import { folioComparable, viajesLigadosPorFolio, type FolioVisto, type ViajeSalido } from './viajes_sin_ccp';
-import type { FirmaPerfil, Mapeo, EjemploPerfil, Perfil } from './perfiles';
-import { TOPE_FILAS_CATALOGO, catalogoVacio, type CatalogoCliente, type ParteCat, type ProductoCat } from './catalogo_cliente';
+import { leerReglaTramo, type FirmaPerfil, type Mapeo, type EjemploPerfil, type Perfil, type ReglaTramoCliente } from './perfiles';
+import { TOPE_FILAS_CATALOGO, catalogoVacio, type CatalogoCliente, type ParteCat, type ProductoCat, type SitioCat } from './catalogo_cliente';
 
 export const BUCKET = 'cartaporte-docs';
 
@@ -621,6 +621,45 @@ export function tablaAusente(error: { message?: string; code?: string } | null |
   return error.code === 'PGRST205' || error.code === '42P01' || /could not find the table|relation .* does not exist/i.test(error.message ?? '');
 }
 
+/** Las columnas de domicilio y contacto que comparten `cp_catalogo_parte` (0792) y `cp_tramo_sitio` (1041). */
+const COLS_DOMICILIO = 'alias, razon_social, rfc, id_fiscal_extranjero, calle, num_ext, num_int, colonia_clave, colonia, cp, localidad_clave, localidad, municipio_clave, municipio, estado, pais, contacto, telefono, correo';
+const aDomicilio = (tenantId: string, clienteId: string, f: Fila): Omit<ParteCat, 'rol'> => ({
+  tenantId, clienteId, alias: String(f.alias), razonSocial: s(f.razon_social), rfc: s(f.rfc), idFiscalExtranjero: s(f.id_fiscal_extranjero),
+  calle: s(f.calle), numExt: s(f.num_ext), numInt: s(f.num_int), coloniaClave: s(f.colonia_clave), colonia: s(f.colonia), cp: s(f.cp),
+  localidadClave: s(f.localidad_clave), localidad: s(f.localidad), municipioClave: s(f.municipio_clave), municipio: s(f.municipio),
+  estado: s(f.estado), pais: s(f.pais), contacto: s(f.contacto), telefono: s(f.telefono), correo: s(f.correo),
+});
+
+export interface TramoCliente {
+  /** `null` = el cliente no tiene regla: el documento se trata como siempre. */
+  regla: ReglaTramoCliente | null;
+  sitios: SitioCat[];
+}
+
+/** La regla del tramo mexicano de UN cliente y sus sitios (1041). Sin la 1041 aplicada, «sin regla» (nada cambia) y se registra. */
+export async function cargarTramoCliente(tenantId: string, clienteId: string): Promise<TramoCliente> {
+  const [r, q] = await Promise.all([
+    acotada(supabaseAdmin().from('cp_tramo_regla').select('destino_exportacion, origen_importacion').eq('tenant_id', tenantId).eq('cliente_id', clienteId).maybeSingle(), 'cpdocs.tramo_regla'),
+    acotada(supabaseAdmin().from('cp_tramo_sitio').select(`tipo, ${COLS_DOMICILIO}`).eq('tenant_id', tenantId).eq('cliente_id', clienteId).order('id').limit(10), 'cpdocs.tramo_sitios'),
+  ]);
+  if (tablaAusente(r.error) || tablaAusente(q.error)) {
+    logger.warn('cartaporte_docs.tramo_sin_migracion', { tenantId });
+    return { regla: null, sitios: [] };
+  }
+  const f = exigir(r, 'cpdocs.tramo_regla') as unknown as Fila | null;
+  const regla = f ? leerReglaTramo({ destinoExportacion: f.destino_exportacion, origenImportacion: f.origen_importacion }) : null;
+  return {
+    regla: regla && Object.keys(regla).length > 0 ? regla : null,
+    sitios: ((exigir(q, 'cpdocs.tramo_sitios') ?? []) as unknown as Fila[]).map((x): SitioCat => ({ ...aDomicilio(tenantId, clienteId, x), tipo: x.tipo === 'frontera' ? 'frontera' : 'patio_propio' })),
+  };
+}
+
+/** Los datos del cliente que se corrigen desde el catálogo. `null` = no es de esta flota. */
+export async function datosDeCliente(tenantId: string, clienteId: string): Promise<{ id: string; nombre: string; rfc: string | null; correo: string | null } | null> {
+  const r = await acotada(supabaseAdmin().from('cliente').select('id, nombre, rfc, correo').eq('tenant_id', tenantId).eq('id', clienteId).maybeSingle(), 'cpdocs.cliente_datos');
+  const f = exigir(r, 'cpdocs.cliente_datos') as unknown as Fila | null;
+  return f ? { id: String(f.id), nombre: String(f.nombre), rfc: s(f.rfc), correo: s(f.correo) } : null;
+}
 
 /**
  * El catálogo de UN cliente de UNA flota: número interno, productos y partes, con tope de filas por tabla. Siempre
@@ -629,7 +668,7 @@ export function tablaAusente(error: { message?: string; code?: string } | null |
 export async function cargarCatalogoCliente(tenantId: string, clienteId: string): Promise<CatalogoCliente> {
   // A37-S31-01: `.limit(5000)` lo recortaba PostgREST a max_rows (1,000) sin avisar; se pagina con range() y el tope es real.
   const COLS_PRODUCTO = 'sku, descripcion_patron, bienes_transp, clave_unidad, embalaje, fraccion, tipo_materia, material_peligroso, clave_material_peligroso';
-  const COLS_PARTE = 'rol, alias, razon_social, rfc, id_fiscal_extranjero, calle, num_ext, num_int, colonia_clave, colonia, cp, localidad_clave, localidad, municipio_clave, municipio, estado, pais, contacto, telefono, correo';
+  const COLS_PARTE = `rol, ${COLS_DOMICILIO}`;
   const [n, p, q] = await Promise.all([
     acotada(supabaseAdmin().from('cp_cliente_numero').select('numero_interno, numero_pagador, activo').eq('tenant_id', tenantId).eq('cliente_id', clienteId).maybeSingle(), 'cpdocs.catalogo_numero'),
     leerConTope<Fila>((d, h, primera) => acotada(supabaseAdmin().from('cp_catalogo_producto')
@@ -648,12 +687,7 @@ export async function cargarCatalogoCliente(tenantId: string, clienteId: string)
     tenantId, clienteId, sku: String(f.sku), descripcionPatron: s(f.descripcion_patron), bienesTransp: String(f.bienes_transp), claveUnidad: String(f.clave_unidad),
     embalaje: s(f.embalaje), fraccion: s(f.fraccion), tipoMateria: s(f.tipo_materia), materialPeligroso: f.material_peligroso === true, claveMaterialPeligroso: s(f.clave_material_peligroso),
   }));
-  const partes = ((exigir(q, 'cpdocs.catalogo_partes') ?? []) as unknown as Fila[]).map((f): ParteCat => ({
-    tenantId, clienteId, rol: f.rol === 'destinatario' ? 'destinatario' : 'remitente', alias: String(f.alias), razonSocial: s(f.razon_social), rfc: s(f.rfc), idFiscalExtranjero: s(f.id_fiscal_extranjero),
-    calle: s(f.calle), numExt: s(f.num_ext), numInt: s(f.num_int), coloniaClave: s(f.colonia_clave), colonia: s(f.colonia), cp: s(f.cp),
-    localidadClave: s(f.localidad_clave), localidad: s(f.localidad), municipioClave: s(f.municipio_clave), municipio: s(f.municipio),
-    estado: s(f.estado), pais: s(f.pais), contacto: s(f.contacto), telefono: s(f.telefono), correo: s(f.correo),
-  }));
+  const partes = ((exigir(q, 'cpdocs.catalogo_partes') ?? []) as unknown as Fila[]).map((f): ParteCat => ({ ...aDomicilio(tenantId, clienteId, f), rol: f.rol === 'destinatario' ? 'destinatario' : 'remitente' }));
   const truncado = p.truncado || q.truncado;
   if (truncado) logger.warn('cartaporte_docs.catalogo_truncado', { tenantId, productos: productos.length, partes: partes.length });
   return {

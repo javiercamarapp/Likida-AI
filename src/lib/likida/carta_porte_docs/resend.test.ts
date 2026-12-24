@@ -12,7 +12,7 @@ import { MAX_ADJUNTO_BYTES } from './correo_entrante';
 // fallo de red) que corre en producción, no una reimplementación aparte.
 vi.mock('@/lib/http/https_publico', () => ({ httpsPublico: vi.fn() }));
 const { httpsPublico } = await import('@/lib/http/https_publico');
-const { descargadorResend } = await import('./resend');
+const { descargadorResend, lectorCuerpoResend } = await import('./resend');
 
 interface RespSim { estado?: number; headers?: Record<string, string>; cuerpo?: string; bytes?: Uint8Array; lanzar?: boolean }
 type PeticionSim = {
@@ -57,7 +57,7 @@ describe('descargadorResend', () => {
     });
     const r = await descargadorResend('re_llave', () => 60_000)('em 1', 'a/1');
     expect(r).toEqual({ ok: true, bytes: new Uint8Array([1, 2, 3]) });
-    expect(llamadas[0][0]).toBe('https://api.resend.com/emails/em%201/attachments/a%2F1');
+    expect(llamadas[0][0]).toBe('https://api.resend.com/emails/receiving/em%201/attachments/a%2F1');
     expect(llamadas[0][1].encabezados?.Authorization).toBe('Bearer re_llave');
   });
 
@@ -90,5 +90,24 @@ describe('descargadorResend', () => {
       ? { cuerpo: JSON.stringify({ download_url: 'https://cdn.test/x' }) }
       : { bytes: new Uint8Array(MAX_ADJUNTO_BYTES + 5) }));
     expect(await descargadorResend('k', () => 60_000)('e', 'a')).toEqual({ ok: false, transitorio: false });
+  });
+});
+
+describe('lectorCuerpoResend', () => {
+  it('pide el correo recibido con la llave y devuelve su texto y su HTML', async () => {
+    const llamadas: PeticionSim[] = [];
+    stubHttp((_url, _ms, p) => { llamadas.push(p); return { cuerpo: JSON.stringify({ id: 'em 1', text: 'hola', html: null }) }; });
+    expect(await lectorCuerpoResend('re_llave', () => 60_000)('em 1')).toEqual({ ok: true, text: 'hola', html: '' });
+    expect(llamadas[0].url).toBe('https://api.resend.com/emails/receiving/em%201?html_format=cid');
+    expect(llamadas[0].encabezados?.Authorization).toBe('Bearer re_llave');
+  });
+
+  it('404, 5xx, red caída, respuesta que no es JSON o sin tiempo: no se pudo consultar (nunca «vacío»)', async () => {
+    for (const r of [{ estado: 404 }, { estado: 500 }, { lanzar: true }, { cuerpo: 'no es json' }, { cuerpo: 'null' }] as RespSim[]) {
+      stubHttp(() => r);
+      expect(await lectorCuerpoResend('k', () => 60_000)('e')).toEqual({ ok: false });
+    }
+    stubHttp(() => ({ cuerpo: '{}' }));
+    expect(await lectorCuerpoResend('k', () => 0)('e')).toEqual({ ok: false });
   });
 });

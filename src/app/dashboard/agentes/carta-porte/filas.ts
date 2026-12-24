@@ -1,6 +1,7 @@
 import type { DocumentoFila, EstadoEnvioTms } from '@/lib/likida/carta_porte_docs/repo';
 import type { ViajeCcp } from '@/lib/likida/carta_porte_datos';
 import { ROTULO_CANAL, ROTULO_FORMATO } from '@/lib/likida/carta_porte_docs/presentacion';
+import { enEsperaDeIa } from '@/lib/likida/carta_porte_docs/espera_ia';
 import { fechaHoraMx, numero, pesoArchivo } from '@/lib/formato';
 import type { TonoInsignia } from '@/app/ui-proto/piezas';
 import type { TAgentes } from '../i18n-agentes';
@@ -103,8 +104,8 @@ export function filaDeDocumento(d: DocumentoFila, c: ContextoFilas): FilaCp {
   if (c.asignados) detalle.push([t('cpp.d.asignado'), c.asignados[d.id] ? c.revisores?.get(c.asignados[d.id]) ?? t('cpp.d.otra_persona') : t('cpp.d.todos')]);
   return {
     clave: `d-${d.id}`, tipo: 'documento', id: d.id, documento: d.nombreArchivo, cliente, clienteId: d.clienteId, viaje,
-    estado: envio === 'rechazado_tms' ? t('cpp.envio.rechazado_tms') : envio === 'enviado' || envio === 'subido_a_mano' ? rotuloEnvio(envio, c.sinConexion, t) : t(`cpp.e.${d.estado}`),
-    tono: envio === 'rechazado_tms' ? 'critico' : TONO_DOC[d.estado], falta,
+    estado: enEsperaDeIa(d) ? t('cpp.e.en_espera') : envio === 'rechazado_tms' ? t('cpp.envio.rechazado_tms') : envio === 'enviado' || envio === 'subido_a_mano' ? rotuloEnvio(envio, c.sinConexion, t) : t(`cpp.e.${d.estado}`),
+    tono: enEsperaDeIa(d) ? 'alerta' : envio === 'rechazado_tms' ? 'critico' : TONO_DOC[d.estado], falta,
     pendientes: [
       ...(v?.hallazgos ?? []).filter((h) => h.severidad !== 'aviso').map((h) => h.mensaje),
       ...(d.riesgoInyeccion ? [t('cpp.f.instrucciones')] : []),

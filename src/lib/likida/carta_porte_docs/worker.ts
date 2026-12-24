@@ -116,6 +116,8 @@ export interface ResultadoWorker {
   /** Documentos NO intentados por el techo de su flota (ya agotado en esta pasada). */
   omitidosPorPresupuesto: number;
   paradaPorFallosSeguidos: boolean;
+  /** El servicio de IA no tiene saldo o rechazó la llave: es de todas las flotas, así que la pasada deja de intentar. */
+  paradaPorCredencial: boolean;
   agotados: number;
   /** M3: documentos `procesando` sin intentos y con el lease vencido que esta pasada cerró como fallidos. */
   zombisCerrados: number;
@@ -138,7 +140,7 @@ export interface ResultadoWorker {
 
 const vacio = (): ResultadoWorker => ({
   pendientes: 0, procesados: 0, fallidos: 0, yaTomados: 0, divididos: 0, errores: 0, cortadosPorReloj: 0, paradaPorPresupuesto: false, omitidosPorPresupuesto: 0,
-  paradaPorFallosSeguidos: false, agotados: 0, zombisCerrados: 0, divisionesAvisadas: 0, hallazgos: 0, avisosEnviados: 0, avisosPorCorreo: 0, avisosEnCola: 0, avisosFallidos: 0, avisosPerdidos: 0,
+  paradaPorFallosSeguidos: false, paradaPorCredencial: false, agotados: 0, zombisCerrados: 0, divisionesAvisadas: 0, hallazgos: 0, avisosEnviados: 0, avisosPorCorreo: 0, avisosEnCola: 0, avisosFallidos: 0, avisosPerdidos: 0,
   sinTelefono: 0, avisosSinMigracion: false, fallos: [],
 });
 
@@ -222,7 +224,14 @@ async function procesarPendientes(deps: DepsWorker, opts: OpcionesWorker, r: Res
         if (p.alcance !== 'run') { r.paradaPorPresupuesto = true; flotasSinPresupuesto.add(d.tenantId); }
         continue;
       }
-      if (p.motivo === 'modelo') {
+      if (p.motivo === 'credencial' && p.credencial !== 'sin_permiso') {
+        r.paradaPorCredencial = true;
+        r.cortadosPorReloj = lista.length - i - 1;
+        logger.error('cp_worker.sin_servicio_ia', { clase: p.credencial ?? null, pendientes: r.cortadosPorReloj });
+        break;
+      }
+      // Un 403 puede ser de UN documento o de UN modelo: cuenta como fallo seguido, pero no para la pasada por sí solo.
+      if (p.motivo === 'modelo' || p.motivo === 'credencial') {
         modeloSeguidos++;
         if (modeloSeguidos >= TOPE_FALLOS_MODELO_SEGUIDOS) {
           r.paradaPorFallosSeguidos = true;
