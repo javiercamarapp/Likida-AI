@@ -1,4 +1,4 @@
-import { unstable_cache } from 'next/cache';
+import { cacheFresco } from '@/lib/likida/cache_fresco';
 import { logger } from '@/lib/logger';
 import { filasParaAnalisis } from '@/lib/likida/liquidacion_externa/repo';
 import { leerEventosAtencion } from '@/lib/likida/liquidacion_externa/repo_correo';
@@ -15,7 +15,7 @@ async function calcular(tenantId: string, desde: string | null, hasta: string | 
   return detalle ? a : { ...a, operadores: [] };
 }
 // El resultado (ya resumido) se guarda un minuto. Un fallo lanza y por eso nunca se guarda.
-const conCache = process.env.NEXT_RUNTIME === 'nodejs' ? unstable_cache(calcular, ['liquidacion-analisis-v3'], { revalidate: 60 }) : calcular;
+const conCache = cacheFresco(calcular, 'liquidacion-analisis-v4', 60);
 
 const SIN_FILTRO = { desde: null, hasta: null, tipo: null };
 
