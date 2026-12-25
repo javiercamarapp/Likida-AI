@@ -148,6 +148,9 @@ export const NORMAS: Record<string, Norma> = {
     // transcrito y cotejado contra el Anexo 3 (DOF 9-ene-2026), rescatado de
     // `rutina-fiscal-wip` (investigación del 20-ago-2026, nunca mergeada).
     estado: "verificado_fuente_primaria",
+    // A83-FIS-02: instrumento ANUAL. Sin esta fecha `exigibleVencida` falla
+    // abierto y la ficha se da por vigente para siempre.
+    exigibleHasta: '2026-12-31',
     ficha: "normas/criterio-1-CFF-PI.yaml",
   },
   'criterio-1-LIF-PI': {
@@ -158,6 +161,9 @@ export const NORMAS: Record<string, Norma> = {
     citas: ["1/LIF/PI"],
     jerarquia: 5,
     estado: "evidencia_corroborante",
+    // A83-FIS-02: instrumento ANUAL. Sin esta fecha `exigibleVencida` falla
+    // abierto y la ficha se da por vigente para siempre.
+    exigibleHasta: '2026-12-31',
     ficha: "normas/criterio-1-LIF-PI.yaml",
   },
   'lfpdppp-2025-art-15-16': {
@@ -442,6 +448,9 @@ export const NORMAS: Record<string, Norma> = {
     citas: ["RMF 2.7.1.21"],
     jerarquia: 3,
     estado: "evidencia_corroborante",
+    // A83-FIS-02: instrumento ANUAL. Sin esta fecha `exigibleVencida` falla
+    // abierto y la ficha se da por vigente para siempre.
+    exigibleHasta: '2026-12-31',
     ficha: "normas/rmf-2026-2.7.1.21.yaml",
   },
   'rmf-2026-2.7.1.29': {
@@ -453,6 +462,9 @@ export const NORMAS: Record<string, Norma> = {
     jerarquia: 3,
     estado: "verificado_fuente_primaria",
     exigibleDesde: "2026-01-01",
+    // A83-FIS-02: instrumento ANUAL. Sin esta fecha `exigibleVencida` falla
+    // abierto y la ficha se da por vigente para siempre.
+    exigibleHasta: '2026-12-31',
     ficha: "normas/rmf-2026-2.7.1.29.yaml",
   },
   'rmf-2026-2.7.1.48': {
@@ -469,6 +481,9 @@ export const NORMAS: Record<string, Norma> = {
     // puede estar latente. Mientras esto sea null, `cuadre/engine.ts` avisa pero
     // NO declara no deducible por falta de complemento.
     exigibleDesde: null,
+    // A83-FIS-02: instrumento ANUAL. Sin esta fecha `exigibleVencida` falla
+    // abierto y la ficha se da por vigente para siempre.
+    exigibleHasta: '2026-12-31',
     ficha: "normas/rmf-2026-2.7.1.48.yaml",
   },
   'rmf-2026-9.1.8': {
@@ -500,6 +515,9 @@ export const NORMAS: Record<string, Norma> = {
     // 17-jul-2024). No hay periodo de gracia en 2026: se leyeron los 25
     // transitorios de la RMF 2026 y la 1a Modificación no tocó la 2.7.7.
     exigibleDesde: '2024-07-17',
+    // A83-FIS-02: instrumento ANUAL. Sin esta fecha `exigibleVencida` falla
+    // abierto y la ficha se da por vigente para siempre.
+    exigibleHasta: '2026-12-31',
     ficha: "normas/rmf-2026-2.7.7.yaml",
   },
   'rmf-2026-3.3.1.7': {
@@ -511,6 +529,9 @@ export const NORMAS: Record<string, Norma> = {
     jerarquia: 3,
     estado: "evidencia_corroborante",
     exigibleDesde: '2026-01-01',
+    // A83-FIS-02: instrumento ANUAL. Sin esta fecha `exigibleVencida` falla
+    // abierto y la ficha se da por vigente para siempre.
+    exigibleHasta: '2026-12-31',
     ficha: "normas/rmf-2026-3.3.1.7.yaml",
   },
   // Rescatadas de `rutina-fiscal-wip` (rama huérfana del 21-ago, nunca
@@ -560,6 +581,9 @@ export const NORMAS: Record<string, Norma> = {
     jerarquia: 3,
     estado: "verificado_fuente_primaria",
     exigibleDesde: '2026-01-01',
+    // A83-FIS-02: instrumento ANUAL. Sin esta fecha `exigibleVencida` falla
+    // abierto y la ficha se da por vigente para siempre.
+    exigibleHasta: '2026-12-31',
     ficha: "normas/rmf-2026-9.1.7.yaml",
   },
   'criterios-imss-sbc': {
