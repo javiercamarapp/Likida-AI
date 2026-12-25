@@ -163,6 +163,33 @@ export function citaRfa29(anioEjercicio: string | null | undefined): string {
   return `${CITA} — VENCIDA el ${hasta}, ya no rige el ejercicio ${anioEjercicio}; confírmalo con tu contador contra la RFA vigente`;
 }
 
+/**
+ * El aviso de que la **RMF 2026 regla 9.1.8** ya no rige un ejercicio, o `''`
+ * si todavía lo rige.
+ *
+ * A83-FIS-01: `b5e0c9680` («cada papel cita la ley de su ejercicio») hizo
+ * año-consciente la LIF y el tope de ingresos del estímulo de peaje, y dejó
+ * intactos los DOS literales de «RMF 2026 regla 9.1.8» de los pies de ese
+ * mismo renglón — uno de ellos dos líneas más abajo del tope que sí arregló.
+ * La RMF es ANUAL: la de 2026 murió el 2026-12-31. El papel de un viaje de
+ * enero de 2027 citaba la ley correcta y, al lado, en PRESENTE, la regla que
+ * fija su base y sus requisitos y que ya no existe.
+ *
+ * Devuelve un SUFIJO y no la cita entera a propósito: la cita va incrustada a
+ * media frase («Así lo fija la RMF 2026 regla 9.1.8 fr. IV…») y meter ahí una
+ * oración de vigencia parte la lectura. El aviso cierra la frase.
+ *
+ * Igual que `citaRfa29`, se mide contra el **EJERCICIO** y no contra el día
+ * del proceso: liquidar en enero de 2027 un gasto del ejercicio 2026 cita la
+ * RMF 2026 con razón, y marcarla ahí sería un falso aviso.
+ */
+export function avisoRmf918(anioEjercicio: number | string | null | undefined): string {
+  const hasta = NORMAS['rmf-2026-9.1.8']?.exigibleHasta ?? null;
+  if (!hasta || anioEjercicio === null || anioEjercicio === undefined) return '';
+  if (!exigibleVencida(hasta, `${anioEjercicio}-01-01`)) return '';
+  return ` ATENCIÓN: la RMF 2026 regla 9.1.8 está VENCIDA el ${hasta} y ya no rige el ejercicio ${anioEjercicio}; confírmalo con tu contador contra la RMF vigente.`;
+}
+
 function aConsultada(n: Norma, hoy: Date): NormaConsultada {
   // A37-S50-04: `exigibleHasta` no lo leía nadie; desde 2027 el chat seguiría
   // afirmando facilidades de la RFA 2026 como vigentes. Vencida => no afirmable.

@@ -483,6 +483,9 @@ export const NORMAS: Record<string, Norma> = {
     // La fr. IV RESUELVE el hallazgo H4 de la ficha LIF: la base del
     // acreditamiento es el importe SIN IVA — lo que el motor ya aplicaba.
     exigibleDesde: '2026-01-01',
+    // A83-FIS-01: la RMF es ANUAL. Sin esta fecha, `exigibleVencida` falla
+    // ABIERTO y el papel de 2027 cita la regla de 2026 en presente.
+    exigibleHasta: '2026-12-31',
     ficha: "normas/rmf-2026-9.1.8.yaml",
   },
   'rmf-2026-2.7.7': {
