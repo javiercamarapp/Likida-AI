@@ -676,6 +676,8 @@ export const agentes = {
   'proveedores.vista.est_rechazada': 'Rechazada',
   'proveedores.vista.estado': 'Estado',
   'proveedores.vista.facturas_de_proveedores': 'Facturas de proveedores',
+  'proveedores.vista.origen_correo': 'por correo',
+  'proveedores.vista.origen_subida': 'archivo subido',
   'proveedores.vista.fecha': 'Fecha',
   'proveedores.vista.fuente_foto': 'foto',
   'proveedores.vista.fuente_pdf': 'PDF',

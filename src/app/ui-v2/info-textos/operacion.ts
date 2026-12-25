@@ -5,8 +5,8 @@ import { V } from './constructores';
 export const INFO_OPERACION = {
   // ── viajes ──
   'resumen.liquidado_semana': V(
-    'Liquidado la semana pasada', 'Lo que sumaron las liquidaciones enviadas a los operadores.',
-    'Suma el total en pesos de las liquidaciones enviadas de lunes a domingo, por su fecha de envío. Las de otra moneda se cuentan aparte.',
+    'Liquidado', 'Lo que sumaron las liquidaciones enviadas a los operadores en el periodo que se muestra.',
+    'Suma el total en pesos de las liquidaciones enviadas en ese periodo, por su fecha de envío. Las semanas van de lunes a domingo. Las de otra moneda se cuentan aparte.',
     'Liquidaciones enviadas de tu flota, hora de México.',
   ),
   'resumen.casetas_sin_conciliar': V(

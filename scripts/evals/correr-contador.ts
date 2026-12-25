@@ -32,7 +32,7 @@ import {
 } from '../../src/lib/evals/juez-contador';
 import { ejecutarContador, promptContador, promptContadorSaboteado, hashPromptContador } from '../../src/lib/agents/contador';
 import { generateStructured } from '../../src/lib/llm/openrouter';
-import { createLlmBudget } from '../../src/lib/llm/budget';
+import { createLlmBudget, esErrorDePresupuesto } from '../../src/lib/llm/budget';
 import { veredictoAgregado } from '../../src/lib/admin/evals';
 
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -103,6 +103,7 @@ async function main() {
         veredicto = v.veredicto;
         detalle = `${v.detalle} · ${j2.data.razones}`.slice(0, 400);
       } catch (eJuez) {
+        if (esErrorDePresupuesto(eJuez)) throw eJuez;
         // El juez caído NO es un paso ni un fallo del examinado: es un caso
         // sin dictamen automático — se escala al juez humano, con la causa.
         veredicto = 'revisar';
@@ -110,6 +111,8 @@ async function main() {
       }
       respuesta = { texto: r.texto, modelo: r.modelo, j1, dictamen, costoUsd: r.costoUsd };
     } catch (e) {
+      // Sin presupuesto no hubo respuesta que calificar: la corrida se corta como PARCIAL, no reprueba al examinado.
+      if (esErrorDePresupuesto(e)) { seCayo = `presupuesto de IA agotado en ${caso.clave}: repetir mañana`; break; }
       veredicto = 'fallo';
       detalle = (e instanceof Error ? e.message : String(e)).slice(0, 400);
     }

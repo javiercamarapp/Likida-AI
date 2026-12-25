@@ -163,6 +163,14 @@ estimulo_peaje:
     - "Usar la RED NACIONAL DE AUTOPISTAS DE CUOTA (no cualquier caseta)"
     - "Ingresos totales anuales del ejercicio MENORES a $300,000,000"
     - "No ser parte relacionada (LISR art. 179)"
+  lectura_de_la_casa_sobre_el_limite: >
+    El límite se mide con los ingresos TOTALES ANUALES del ejercicio, no mes a mes:
+    quien llega a 300 millones o más en cualquier mes deja de cumplir la condición
+    para TODO el ejercicio, desde su inicio, y no solo de ese mes en adelante. Lo que
+    ya se hubiera acreditado en ese ejercicio se corrige con declaraciones
+    complementarias (CFF 32), con actualización y recargos (CFF 17-A y 21). La ley no
+    describe ese procedimiento paso a paso: es la consecuencia de que la condición sea
+    anual. El límite vive en esta fracción V, no en la regla 9.1.8 de la RMF.
 
 hallazgos_que_el_codigo_tiene_MAL:
   - id: H4

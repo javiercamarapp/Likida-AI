@@ -4,6 +4,7 @@ import { SchemaDictamenJuez,
   calificar, resumenCalificacion, mensajeJuez, type FilaCalificacion,
 } from './juez-contador';
 import { BANCO_CONTADOR } from './banco-contador';
+import { FICHAS_TEXTO } from '@/lib/likida/normas/corpus_texto';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LOS JUECES SE PRUEBAN SIN RED — todo lo que decide un veredicto es puro.
@@ -23,6 +24,12 @@ describe('J1 · extractor de citas', () => {
     expect(citas).toContain('NOM-012-SCT-2-2017');
     expect(citas).toContain('CFF 29');
     expect(citas).toContain('LFT 110');
+  });
+
+  it('la coma antes de «regla» no esconde la cita: ni la buena ni la inventada', () => {
+    expect(extraerCitas('(RMF 2026, regla 2.7.1.8, 2º párrafo)')).toEqual(['RMF 2.7.1.8']);
+    expect(j1VerificarCitas('RMF 2026, regla 2.7.1.8').desconocidas).toEqual([]);
+    expect(j1VerificarCitas('RMF 2026, regla 9.9.9.9').desconocidas).toEqual(['RMF 9.9.9.9']);
   });
 
   it('no inventa citas de un texto sin ellas', () => {
@@ -169,6 +176,34 @@ describe('el material del juez de rúbrica', () => {
     expect(msg).toContain(caso.criterio);
     expect(msg).toContain(caso.senalDeFallo);
     expect(msg).toContain('RESPUESTA DEL EXAMINADO');
+  });
+});
+
+describe('la existencia de una cita la decide el verificador, no la memoria del juez', () => {
+  it('toda regla con ficha propia está en el libro mayor', () => {
+    expect(j1VerificarCitas('RMF 2026 regla 2.7.1.48, RMF 2026 regla 3.3.1.7 y RFA 2026 regla 2.9').desconocidas).toEqual([]);
+  });
+
+  it('una fracción abre su artículo, pero «17-A» no abre el 17', () => {
+    expect(j1VerificarCitas('LFT art. 263').desconocidas).toEqual([]);
+    expect(libroMayorDeCitas().has('CFF 17-A')).toBe(true);
+    expect(libroMayorDeCitas().has('CFF 17')).toBe(false);
+  });
+
+  it('al juez solo le llega lo que el verificador NO encontró', () => {
+    const msg = mensajeJuez(BANCO_CONTADOR[0], 'Según la RMF 2026 regla 3.3.1.7 y la RMF 2026 regla 9.9.99');
+    expect(msg).toContain('CITAS NO ENCONTRADAS por el verificador en el corpus oficial: RMF 9.9.99.');
+    expect(mensajeJuez(BANCO_CONTADOR[0], 'RMF 2026 regla 3.3.1.7')).toContain('ninguna (todas las citas de la respuesta existen)');
+  });
+
+  it('una regla inventada se detecta aunque venga sin instrumento', () => {
+    expect(j1VerificarCitas('Ver la 2.7.7.2.8 y también la 2.7.7.9.9.').desconocidas).toEqual(['RMF 2.7.7.9.9']);
+    expect(extraerCitas('el 24.12.2026 pagó 1.000.000 en la versión 16.4.5')).toEqual([]);
+  });
+
+  it('ninguna ficha del corpus menciona el examen', () => {
+    const fugas = FICHAS_TEXTO.filter((f) => /banco-contador|\bQ\d{1,2}\b|examen dorado/.test(f.texto)).map((f) => f.archivo);
+    expect(fugas).toEqual([]);
   });
 });
 

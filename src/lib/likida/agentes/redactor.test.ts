@@ -40,16 +40,11 @@ vi.mock('../interruptores', () => ({ estaApagado: async () => apagado }));
 // La salida REALISTA del modelo: desde la primera pasada real del runner el
 // Redactor pide JSON por schema, no markdown parseado con regex.
 const SALIDA_MODELO = {
-  variante_a: {
-    asunto: 'El cierre del viaje, sin liquidador',
-    cuerpo: 'Buen día. Le escribo de Likida: trabajamos el cierre administrativo del viaje.\n¿Le vienen bien 15 minutos el jueves?',
-  },
-  variante_b: {
-    asunto: 'El IEPS del diésel y el peaje',
-    cuerpo: 'Buen día. ¿Hoy están recuperando el IEPS del diésel y el 50% del peaje?\n¿Le vienen bien 15 minutos el jueves?',
-  },
-  variante_c: 'No aplica: la variante C solo se usa después de un sí.',
-  datos_usados: 'ninguno específico de esta empresa.',
+  asunto: 'El cierre de cada viaje desde Apodaca',
+  apertura: 'Transportes X hace autotransporte de carga general desde Apodaca. En ese tipo de operación el cierre del viaje junta papeles de varias áreas.',
+  entrada_areas: 'En Transportes X empezaría por esto:',
+  areas: [{ clave: 'liquidaciones', detalle: 'viaje por viaje' }, { clave: 'operadores', detalle: null }],
+  datos_usados: 'giro y ciudad',
 };
 const respuestaModelo = (data: unknown) => ({
   data, raw: JSON.stringify(data), model: 'prueba', tokensIn: 100, tokensOut: 200, cost: 0.001,
@@ -98,13 +93,14 @@ vi.mock('./cola', async () => {
 const registrarCorrida = vi.fn(async (..._a: unknown[]) => undefined);
 vi.mock('./corridas', () => ({ registrarCorrida: (...a: unknown[]) => registrarCorrida(...a) }));
 
-const { redactarCorreoFrio, variantesDeSalida, primerNombreDelContacto, sustituirMarcador, pasaCompuertaIcp, nombreDePilaSeguro } = await import('./redactor');
+const { redactarCorreoFrio, primerNombreDelContacto, sustituirMarcador, pasaCompuertaIcp, nombreDePilaSeguro } = await import('./redactor');
 const CONTEXTO = { tenantId: 'tenant-redactor-a', runId: '00000000-0000-4000-8000-000000000001' };
 const { DatoInvalido } = await import('../errores');
 
 const PROSPECTO = {
   id: 'pr-1', empresa: 'Transportes X', contacto_nombre: null, correo: 'c@x.mx',
-  ciudad: 'Apodaca', estado: 'nuevo', fuente: 'censo', notas: null,
+  ciudad: 'Apodaca', estado: 'nuevo', fuente: 'censo',
+  notas: 'CANACAR (directorio de socios): Autotransporte de Carga General · 11 a 50 personas\nHISTORIA: Mueve carga seca desde Apodaca.',
   // AGB-6: SCIAN 484 = "Autotransporte de carga" (INEGI) — pasa la compuerta
   // de ICP de por sí, para que el resto de este archivo (que prueba OTRA
   // cosa) no tenga que preocuparse por ella. La compuerta en sí tiene sus
@@ -118,51 +114,6 @@ beforeEach(() => {
   generateStructured.mockClear();
   encolarPieza.mockClear();
   registrarCorrida.mockClear();
-});
-
-describe('variantesDeSalida — la frontera entre el modelo y la cola', () => {
-  it('toma A/B/C y los datos usados del schema', () => {
-    const v = variantesDeSalida(SALIDA_MODELO, JSON.stringify(SALIDA_MODELO));
-    expect(v.a.asunto).toBe('El cierre del viaje, sin liquidador');
-    expect(v.a.cuerpo).toContain('cierre administrativo');
-    expect(v.b?.asunto).toContain('IEPS');
-    expect(v.c).toContain('No aplica');
-    expect(v.datosUsados).toContain('ninguno específico');
-  });
-
-  it('B/C ausentes son null, no un hueco: la pieza sale igual con solo la A', () => {
-    const v = variantesDeSalida(
-      { ...SALIDA_MODELO, variante_b: null, variante_c: null, datos_usados: null },
-      '{}',
-    );
-    expect(v.b).toBeNull();
-    expect(v.c).toBeNull();
-    expect(v.datosUsados).toBeNull();
-    expect(v.a.cuerpo).toContain('cierre administrativo');
-  });
-
-  // ── PRIMERA PASADA REAL DEL RUNNER (18:03): los 3 fallos del Redactor ──
-  it('sin variante A legible, LANZA — y el error trae el texto EXACTO del modelo', () => {
-    const crudo = '{"variante_a":{"asunto":"","cuerpo":""}}';
-    expect(() => variantesDeSalida(
-      { ...SALIDA_MODELO, variante_a: { asunto: '', cuerpo: '' } }, crudo,
-    )).toThrow(DatoInvalido);
-    expect(() => variantesDeSalida(
-      { ...SALIDA_MODELO, variante_a: { asunto: '', cuerpo: '' } }, crudo,
-    )).toThrow(crudo);
-  });
-
-  it('un cuerpo en blanco cumple el schema pero NO se encola: correo vacío no es correo', () => {
-    expect(() => variantesDeSalida(
-      { ...SALIDA_MODELO, variante_a: { asunto: 'Un asunto', cuerpo: '   \n  ' } }, 'crudo-del-modelo',
-    )).toThrow(/sin variante A legible/);
-  });
-
-  it('el modelo que no devolvió NADA se dice con palabras, no con un error mudo', () => {
-    expect(() => variantesDeSalida(
-      { ...SALIDA_MODELO, variante_a: { asunto: '', cuerpo: '' } }, '',
-    )).toThrow(/vacío — el modelo no devolvió texto/);
-  });
 });
 
 describe('redactarCorreoFrio', () => {
@@ -255,25 +206,31 @@ describe('redactarCorreoFrio', () => {
     expect(r.piezaId).toBe('pieza-1');
   });
 
-  it('el camino feliz: encola la variante A como cuerpo, B/C en fuentes, agente redactor — y corrida ok', async () => {
+  it('el camino feliz: encola el correo armado, con su marca de personalizado y corrida ok', async () => {
     respuestas.set('prospecto', [{ data: PROSPECTO, error: null }]);
     respuestas.set('prospecto_contacto', [{ data: [], error: null }]);
     respuestas.set('cola_aprobacion', [{ data: [], error: null }]);
     const r = await redactarCorreoFrio('pr-1', 'Javier', 'manual', CONTEXTO);
-    // 0217: el asunto de la campaña se IMPONE en código — el del modelo no sale.
-    expect(r).toMatchObject({ piezaId: 'pieza-1', asunto: 'Automatizar la liquidación de viajes, antes de contratar para el puesto', aviso: null });
+    expect(r).toMatchObject({ piezaId: 'pieza-1', asunto: SALIDA_MODELO.asunto, aviso: null });
 
     expect(encolarPieza).toHaveBeenCalledTimes(1);
     const pieza = encolarPieza.mock.calls[0][0] as {
       tipo: string; prioridad: string; agente: string; prospectoId: string;
       titulo: string; cuerpo: string; fuentes: Record<string, unknown>;
     };
-    expect(pieza).toMatchObject({ tipo: 'correo_frio', prioridad: 'normal', agente: 'redactor', prospectoId: 'pr-1' });
-    expect(pieza.cuerpo).toContain('cierre administrativo');
-    expect(pieza.cuerpo).not.toContain('Variante B');
-    expect(pieza.fuentes.variante_b).toBeTruthy();
+    expect(pieza).toMatchObject({ tipo: 'correo_frio', prioridad: 'normal', agente: 'redactor', prospectoId: 'pr-1', titulo: SALIDA_MODELO.asunto });
+    expect(pieza.cuerpo).toContain('Transportes X hace autotransporte');
+    expect(pieza.cuerpo).toContain('trabajamos dentro de una flota mexicana de carga');
+    expect(pieza.cuerpo).toContain('Soy Javier, de Likida.');
+    expect(pieza.fuentes.personalizado).toBe(true);
     expect(registrarCorrida).toHaveBeenCalledWith(null, 'redactor', expect.objectContaining({ estado: 'ok' }));
     expect(generateStructured).toHaveBeenCalledWith(expect.objectContaining({ budget: expect.objectContaining({ tenantId: 'tenant-redactor-a' }) }));
+  });
+
+  it('sin datos propios del prospecto no se gasta modelo ni se escribe un correo genérico', async () => {
+    respuestas.set('prospecto', [{ data: { ...PROSPECTO, notas: null }, error: null }]);
+    await expect(redactarCorreoFrio('pr-1', 'Javier', 'manual', CONTEXTO)).rejects.toThrow(/datos suficientes/);
+    expect(generateStructured).not.toHaveBeenCalled();
   });
 
   it('sin correo capturado: la pieza entra IGUAL pero el aviso viaja con ella', async () => {
@@ -413,20 +370,9 @@ describe('F28 — nombreDePilaSeguro: lo que sí es un nombre pasa, lo que no, n
 });
 
 describe('redactarCorreoFrio — el modelo NUNCA ve el nombre real del contacto', () => {
-  const SALIDA_CON_MARCADOR = {
-    variante_a: {
-      asunto: 'El cierre del viaje, sin liquidador',
-      cuerpo: 'Hola {{NOMBRE}}, le escribo de Likida sobre el cierre administrativo del viaje.\n¿Le vienen bien 15 minutos el jueves?',
-    },
-    variante_b: {
-      asunto: 'El IEPS del diésel y el peaje',
-      cuerpo: 'Hola {{NOMBRE}}, ¿hoy están recuperando el IEPS del diésel?\n¿Le vienen bien 15 minutos el jueves?',
-    },
-    variante_c: 'No aplica: la variante C solo se usa después de un sí.',
-    datos_usados: 'ninguno específico de esta empresa.',
-  };
+  const SALIDA_CON_MARCADOR = SALIDA_MODELO;
 
-  it('el dossier que recibe el modelo lleva el marcador, NUNCA el nombre real', async () => {
+  it('la ficha que recibe el modelo NUNCA lleva el nombre real', async () => {
     respuestas.set('prospecto', [{ data: { ...PROSPECTO, contacto_nombre: 'Juan Pérez López' }, error: null }]);
     respuestas.set('prospecto_contacto', [{ data: [], error: null }]);
     respuestas.set('cola_aprobacion', [{ data: [], error: null }]);
@@ -436,7 +382,6 @@ describe('redactarCorreoFrio — el modelo NUNCA ve el nombre real del contacto'
 
     const llamada = generateStructured.mock.calls[0][0] as { messages: Array<{ content: string }> };
     const dossierEnviado = llamada.messages[0].content;
-    expect(dossierEnviado).toContain('{{NOMBRE}}');
     expect(dossierEnviado).not.toContain('Juan');
     expect(dossierEnviado).not.toContain('Pérez');
   });
@@ -505,33 +450,25 @@ describe('redactarCorreoFrio — el modelo NUNCA ve el nombre real del contacto'
 
     await redactarCorreoFrio('pr-1', 'Javier', 'manual', CONTEXTO);
 
-    const pieza = encolarPieza.mock.calls[0][0] as { titulo: string; cuerpo: string; fuentes: { variante_b: { cuerpo: string } | null } };
-    expect(pieza.cuerpo).toContain('Hola Juan,');
+    const pieza = encolarPieza.mock.calls[0][0] as { titulo: string; cuerpo: string; fuentes: unknown };
+    expect(pieza.cuerpo).toContain('Buen día, Juan:');
     expect(pieza.cuerpo).not.toContain('{{NOMBRE}}');
-    expect(pieza.fuentes.variante_b?.cuerpo).toContain('Hola Juan,');
   });
 
-  it('F28: un «nombre» con forma de enlace NO llega a la pieza que aprueba un humano (ni al asunto de la variante B)', async () => {
+  it('F28: un «nombre» con forma de enlace NO llega a la pieza que aprueba un humano', async () => {
     respuestas.set('prospecto', [{ data: { ...PROSPECTO, contacto_nombre: 'https://sitio-malo.example/pago Pérez' }, error: null }]);
     respuestas.set('prospecto_contacto', [{ data: [], error: null }]);
     respuestas.set('cola_aprobacion', [{ data: [], error: null }]);
-    generateStructured.mockResolvedValueOnce(respuestaModelo({
-      ...SALIDA_CON_MARCADOR,
-      variante_b: { asunto: 'Hola {{NOMBRE}}, el IEPS del diésel', cuerpo: SALIDA_CON_MARCADOR.variante_b.cuerpo },
-    }));
+    generateStructured.mockResolvedValueOnce(respuestaModelo(SALIDA_CON_MARCADOR));
 
     await redactarCorreoFrio('pr-1', 'Javier', 'manual', CONTEXTO);
 
-    // El modelo ve «no capturado», como si no hubiera contacto: el nombre dudoso no se usa ni de marcador.
-    const llamada = generateStructured.mock.calls[0][0] as { messages: Array<{ content: string }> };
-    expect(llamada.messages[0].content).toContain('Contacto: no capturado');
-    const pieza = encolarPieza.mock.calls[0][0] as { cuerpo: string; fuentes: { variante_b: { asunto: string; cuerpo: string } | null } };
+    const pieza = encolarPieza.mock.calls[0][0] as { cuerpo: string };
     const todo = JSON.stringify(pieza);
     expect(todo).not.toContain('sitio-malo');
     expect(todo).not.toContain('{{NOMBRE}}');
     // El saludo queda correcto, sin nombre:
-    expect(pieza.cuerpo).toContain('Hola, le escribo de Likida');
-    expect(pieza.fuentes.variante_b?.asunto).toBe('Hola, el IEPS del diésel');
+    expect(pieza.cuerpo).toMatch(/^Buen día:/);
     expect(logger.warn).toHaveBeenCalledWith('redactor.nombre_pila_descartado', { prospecto: 'pr-1' });
   });
 
@@ -544,18 +481,7 @@ describe('redactarCorreoFrio — el modelo NUNCA ve el nombre real del contacto'
     await redactarCorreoFrio('pr-1', 'Javier', 'manual', CONTEXTO);
 
     const pieza = encolarPieza.mock.calls[0][0] as { cuerpo: string };
-    expect(pieza.cuerpo).toContain('Hola María-José,');
-  });
-
-  it('sin contacto capturado: el dossier dice "no capturado" y no hay marcador que sustituir', async () => {
-    respuestas.set('prospecto', [{ data: PROSPECTO, error: null }]); // contacto_nombre: null
-    respuestas.set('prospecto_contacto', [{ data: [], error: null }]);
-    respuestas.set('cola_aprobacion', [{ data: [], error: null }]);
-
-    await redactarCorreoFrio('pr-1', 'Javier', 'manual', CONTEXTO);
-
-    const llamada = generateStructured.mock.calls[0][0] as { messages: Array<{ content: string }> };
-    expect(llamada.messages[0].content).toContain('Contacto: no capturado');
+    expect(pieza.cuerpo).toContain('Buen día, María-José:');
   });
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -629,7 +555,7 @@ describe('verificarFormatoCampana — los guardarraíles son código, no prompt'
     respuestas.set('cola_aprobacion', [{ data: [], error: null }]);
     generateStructured.mockResolvedValueOnce(respuestaModelo({
       ...SALIDA_MODELO,
-      variante_a: { ...SALIDA_MODELO.variante_a, cuerpo: 'Buen día. Ya lo usan clientes reales.' },
+      apertura: `${SALIDA_MODELO.apertura} Ya lo usan clientes reales.`,
     }));
     await expect(redactarCorreoFrio('pr-1', 'Javier', 'manual', CONTEXTO)).rejects.toThrow(/clientes reales/);
     expect(encolarPieza).not.toHaveBeenCalled();
@@ -658,9 +584,9 @@ describe('el Redactor pide SCHEMA, no markdown (los 3 fallos de la primera pasad
     const llamada = generateStructured.mock.calls[0][0] as {
       schema: unknown; schemaName: string; maxTokens: number; role: string; system: string;
     };
-    expect(llamada.schemaName).toBe('variantes_correo_frio');
+    expect(llamada.schemaName).toBe('correo_personalizado');
     expect(llamada.schema).toBeTruthy();
-    expect(llamada.role).toBe('back_office');
+    expect(llamada.role).toBe('marketing');
     // 900 era el tope que mató las tres corridas: no alcanzaba ni para abrir
     // la llave del JSON después del razonamiento invisible.
     expect(llamada.maxTokens).toBeGreaterThan(900);
@@ -711,12 +637,12 @@ describe('el Redactor pide SCHEMA, no markdown (los 3 fallos de la primera pasad
     expect(encolarPieza).not.toHaveBeenCalled();
   });
 
-  it('una variante A vacía que SÍ cumple el schema tampoco se encola — jamás basura en la cola', async () => {
+  it('un texto vacío que SÍ cumple el schema tampoco se encola — jamás basura en la cola', async () => {
     listo();
     generateStructured.mockResolvedValueOnce(respuestaModelo({
-      ...SALIDA_MODELO, variante_a: { asunto: '', cuerpo: '' },
+      ...SALIDA_MODELO, asunto: '', apertura: '',
     }));
-    await expect(redactarCorreoFrio('pr-1', 'Javier', 'cron', CONTEXTO)).rejects.toThrow(/sin variante A legible/);
+    await expect(redactarCorreoFrio('pr-1', 'Javier', 'cron', CONTEXTO)).rejects.toThrow(/no pasó la revisión/);
     expect(encolarPieza).not.toHaveBeenCalled();
     expect(registrarCorrida).toHaveBeenCalledWith(null, 'redactor', expect.objectContaining({ estado: 'fallo' }));
   });

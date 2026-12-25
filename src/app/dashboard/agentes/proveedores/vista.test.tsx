@@ -122,7 +122,7 @@ describe('VistaAgenteProveedores — lo nuevo de la 0108 se dice', () => {
     const html = pintarVista([{ ...BASE, id: 'foto', cfdiUuid: 'CCCC-DDDD', origen: 'subida', ocrConfianza: 0.62 }]);
     expect(html).toContain('leída de foto (OCR 0.62)');
     expect(html).toContain('revisa contra el papel');
-    expect(html).toContain('subida a mano');
+    expect(html).toContain('archivo subido');
   });
 
   it('un CFDI Cancelado ante el SAT grita; uno vigente lo dice en calma', () => {

@@ -49,8 +49,8 @@ Lo asentado a mano en `ESTADO_PROVEEDOR` (`src/lib/likida/conductor/plantillas_r
 | 12 | `regla_aviso_v1` | Mis reglas (vigilante) | — | `src/lib/likida/reglas/vigilante.ts` | 3 | — | autoritativo | aprobada |
 | 13 | `conductor_solicitud_llegada_carga_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 4 | «Ya llegué», «Voy con retraso», «Compartir ubicación» | autoritativo | aprobada |
 | 14 | `conductor_contacto_anden_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/alertas_llegada.ts` | 3 | «Aún no tengo contacto» | autoritativo | aprobada |
-| 15 | `conductor_rampa_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Opcional: solo con el reporte de llegada encendido | `src/lib/likida/conductor/alertas_llegada.ts` | 2 | «Sí, me dieron rampa», «No», «Más opciones» | autoritativo | no enviada |
-| 16 | `conductor_como_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Opcional: solo con el reporte de llegada encendido | `src/lib/likida/conductor/alertas_llegada.ts` | 2 | «Omitir» | autoritativo | no enviada |
+| 15 | `conductor_rampa_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Opcional: solo con el reporte de llegada encendido | `src/lib/likida/conductor/alertas_llegada.ts` | 2 | «Sí, me dieron rampa», «No», «Más opciones» | autoritativo | pendiente |
+| 16 | `conductor_como_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Opcional: solo con el reporte de llegada encendido | `src/lib/likida/conductor/alertas_llegada.ts` | 2 | «Omitir» | autoritativo | pendiente |
 | 17 | `conductor_salida_carga_v1` | Agente 5 — Conductor | Esenciales y completo | `src/lib/likida/conductor/ejecutor.ts` | 2 | «Ya salí», «Sigo cargando» | autoritativo | aprobada |
 | 18 | `conductor_llegada_descarga_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 3 | «Ya llegué», «Compartir ubicación» | autoritativo | aprobada |
 | 19 | `conductor_salida_descarga_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 2 | «Ya salí», «Sigo descargando» | autoritativo | aprobada |

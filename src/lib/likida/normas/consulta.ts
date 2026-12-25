@@ -55,19 +55,20 @@ export const TEMAS: Record<TemaNormativo, readonly string[]> = {
   ],
   carta_porte: ['rmf-2026-2.7.7', 'rliva-3-fr-II'],
   viaticos_y_efectivo: [
-    'lisr-27-fr-III', 'lisr-28-fr-V', 'lisr-28-fr-XX', 'rlisr-57',
+    'lisr-27-fr-III', 'lisr-28-fr-V', 'lisr-28-fr-XX', 'rlisr-57', 'rlisr-152',
     'rfa-2026-2.2', 'lft-110-111-263',
   ],
   cfdi_y_facturacion: [
     'cff-29-A', 'criterio-1-CFF-PI', 'cff-69-B', 'rmf-2026-2.7.1.21', 'rmf-2026-2.7.1.29',
-    'rmf-2026-2.7.1.48', 'politica-portales-plazos-facturacion',
+    'rmf-2026-2.7.1.34-35', 'rmf-2026-2.7.1.48', 'politica-portales-plazos-facturacion',
   ],
   iva_acreditable: ['liva-art-5', 'lif-2026-art-20-A', 'lif-2027-art-20-A', 'rliva-3-fr-II'],
   nomina_imss_y_descuentos: [
-    'lss-27', 'criterios-imss-sbc', 'lft-110-111-263', 'rlisr-57',
-    'rfa-2026-2.1',
+    'lss-27', 'criterios-imss-sbc', 'lft-110-111-263', 'lft-257', 'rlisr-57',
+    'rlisr-152', 'rfa-2026-2.1',
   ],
   privacidad_de_datos: [
+    'lfpdppp-2025-art-7-9-11',
     'lfpdppp-2025-art-15-16', 'lfpdppp-2025-art-2-fr-XII-XX',
     'lfpdppp-2025-art-26-fr-II', 'lfpdppp-2025-art-59',
   ],

@@ -245,7 +245,7 @@ function columnasBandeja(acciones: { decidir: AccionProveedores; verPdf?: Accion
         <span className="muted ag-nowrap">
           {f.fecha ? fechaCorta(f.fecha, idioma) : '—'}
           {/* NULL = fila anterior al rastreo de origen (0108): no se adivina. */}
-          {f.origen && <span className="ag-sub">{f.origen === 'correo' ? 'por correo' : 'subida a mano'}</span>}
+          {f.origen && <span className="ag-sub">{tx(f.origen === 'correo' ? 'proveedores.vista.origen_correo' : 'proveedores.vista.origen_subida')}</span>}
         </span>
       ),
     },

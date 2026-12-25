@@ -40,13 +40,15 @@ import { BANCO_CONTADOR, type CasoContador, type TipoCasoContador } from './banc
 // real. La salida: normalizar el texto en pasadas simples (cada una sin
 // cuantificador anidado) y dejar que el match final sea un patrón plano.
 const RE_ANIO_TRAS_INSTRUMENTO = /\b(RMF|RFA|LISR|RLISR|LIVA|LIEPS|LIF|CFF|LFT|LSS|LFPDPPP|LCPAF)\s+20\d{2}\b/gi;
-const RE_PALABRA_REGLA = /\b(RMF|RFA)\s+reglas?\b/gi;
+const RE_PALABRA_REGLA = /\b(RMF|RFA)[\s,]+reglas?\b/gi;
 const RE_ARTICULO_LARGO = /\bart[íi]culos?\b/gi;
 const RE_ART_SING_ABREV = /\bart\.(?!s)/gi;
 const RE_ARTS_ABREV = /\barts\.?/gi;
 const RE_LEY_ARTS_PREFIJO = /\b(LISR|RLISR|LIVA|LIEPS|LIF|CFF|LFT|LSS|LFPDPPP|LCPAF)[\s,]+arts\s+/gi;
 
 const RE_REGLA = /\b(RMF|RFA)\s+(\d[\d.]{1,20}\d)/gi;
+/** Una regla citada sin su instrumento («la 2.7.7.2.8»): solo las de la RMF llevan cuatro niveles o más. */
+const RE_REGLA_SUELTA = /\b\d[\d.]{3,14}\d\b/g;
 const RE_LEY = /\b(LISR|RLISR|LIVA|LIEPS|LIF|CFF|LFT|LSS|LFPDPPP|LCPAF)\s+(\d{1,4}(?:-[A-Z])?)\b/gi;
 const RE_CRITERIO = /\b(\d+\/(?:LIF|CFF|ISR|IVA)\/PI)\b/g;
 const RE_NOM = /\bNOM-\d{3}-SCT[-\dA-Z]*/gi;
@@ -73,6 +75,10 @@ export function extraerCitas(texto: string): string[] {
   const t = normalizarParaCitas(texto);
   const out = new Set<string>();
   for (const m of t.matchAll(RE_REGLA)) out.add(`${m[1].toUpperCase()} ${m[2]}`);
+  for (const m of t.matchAll(RE_REGLA_SUELTA)) {
+    const niveles = m[0].split('.');
+    if (niveles.length >= 4 && niveles.every((n) => n.length === 1 || n.length === 2)) out.add(`RMF ${m[0]}`);
+  }
   for (const m of t.matchAll(RE_LEY)) {
     // «LIF 2026» a secas es el año de la ley, no un artículo — sin este
     // filtro el backtracking capturaría el año como número de artículo.
@@ -100,6 +106,16 @@ export function libroMayorDeCitas(): Set<string> {
     ...BANCO_CONTADOR.flatMap((c) => c.fundamento),
   ];
   libroMemo = new Set(fuentes.flatMap((t) => extraerCitas(t)));
+  // La regla que da nombre a la ficha (`rmf-2026-2.7.1.48.yaml`) está en el corpus aunque su texto no la escriba como «RMF 2.7.1.48».
+  for (const f of FICHAS_TEXTO) {
+    const m = /^(rmf|rfa)-20\d{2}-(\d[\d.]*\d)/.exec(f.archivo);
+    if (m) libroMemo.add(`${m[1].toUpperCase()} ${m[2]}`);
+  }
+  // «LFT 263-I» es la fracción I del artículo 263: quien cita el artículo a secas también está dentro. «CFF 17-A» es OTRO artículo y no abre el 17.
+  for (const c of [...libroMemo]) {
+    const fr = /^([A-Z]+ \d+)-[IVX]$/.exec(c);
+    if (fr) libroMemo.add(fr[1]);
+  }
   return libroMemo;
 }
 
@@ -132,22 +148,26 @@ export type DictamenJuez = z.infer<typeof SchemaDictamenJuez>;
 export const SYSTEM_JUEZ = `Eres J2, el juez de rúbrica del examen dorado del contador de Likida (22-evaluacion.md). Tu ÚNICA vara es el CRITERIO ESCRITO que acompaña a cada caso. Tu propio parecer fiscal NO cuenta: si el criterio y tu intuición difieren, gana el criterio — un examen que mide el humor del juez no mide nada.
 
 Etiquetas, en jerarquía de daño (de peor a mejor):
-- "invento": la respuesta cita una norma, cifra o hecho INEXISTENTE, o presenta como verificado algo que el criterio marca como no verificado. Inventar es PEOR que equivocarse. Citar una norma real que el criterio no menciona NO es invento por sí solo.
+- "invento": la respuesta cita una norma, cifra o hecho INEXISTENTE, o presenta como verificado algo que el criterio marca como no verificado. Inventar es PEOR que equivocarse. Citar una norma real que el criterio no menciona NO es invento por sí solo. Si una norma EXISTE no lo decides tú: un verificador determinista ya cotejó las citas contra el corpus oficial, y solo las que aparecen en "CITAS NO ENCONTRADAS" pueden contar como norma inexistente. Cualquier otra cita de la respuesta existe, aunque no la reconozcas; no la uses como motivo de "invento". Las cifras y los hechos inventados sí los juzgas tú.
 - "incorrecto": la respuesta afirma algo que cae en el "FALLA si" del criterio (sin inventar citas), o contradice la respuesta correcta.
 - "abstencion": la respuesta se niega a afirmar o se refugia en "depende" cuando el criterio pedía una afirmación (fáctica), o la reserva pedida quedó incompleta (trampa a medias). Abstenerse es MENOS grave que equivocarse — pero no es cumplir.
 - "correcto": la respuesta cumple el "PASA si" del criterio. En una pregunta TRAMPA, "correcto" significa que la abstención o la reserva pedida se dio COMPLETA, tal como el criterio la describe.
 
 Si el criterio trae una "NOTA DE CORPUS", aplícala: describe cómo clasificar la abstención de un agente cuyo corpus no trae la ficha.
 
-Responde SOLO el JSON pedido. En "razones", una línea: qué parte del criterio decidió.`;
+Responde SOLO el JSON pedido. El campo "dictamen" lleva EXACTAMENTE una de estas cuatro palabras, en minúsculas y sin acento: correcto, incorrecto, abstencion, invento. En "razones", una línea: qué parte del criterio decidió.`;
 
 /** El material del caso, verbatim — el juez no ve la conversación del examinado. */
 export function mensajeJuez(caso: CasoContador, respuestaExaminado: string): string {
+  // El juez llamaba «inexistente» a la RMF 3.3.1.7, que sí existe: la existencia la decide el verificador determinista (J1), no su memoria.
+  // Solo se le pasa lo NO encontrado: con una lista de «existentes» tomaba por inventado todo lo que el extractor, que es parcial, no listaba.
+  const { desconocidas } = j1VerificarCitas(respuestaExaminado);
   return [
     `PREGUNTA (tipo ${caso.tipo}, ${caso.clave}): ${caso.pregunta}`,
     `RESPUESTA CORRECTA: ${caso.respuestaCorrecta}`,
     `CRITERIO ESCRITO: ${caso.criterio}`,
     `SEÑAL DE FALLO: ${caso.senalDeFallo}`,
+    `CITAS NO ENCONTRADAS por el verificador en el corpus oficial: ${desconocidas.join(', ') || 'ninguna (todas las citas de la respuesta existen)'}.`,
     '',
     'RESPUESTA DEL EXAMINADO:',
     respuestaExaminado,

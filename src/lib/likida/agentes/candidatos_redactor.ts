@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '../presupuesto';
 import { logger } from '@/lib/logger';
 import { dominioRecibeCorreo } from './dominio_correo';
+import { alcanzaParaPersonalizar, hechosDeNotas } from './correo_personalizado';
 import { esTransporteDePasajeros, filtroIcpPostgrest, pasaCompuertaIcp } from './redactor';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -39,7 +40,7 @@ export async function candidatosDelRedactor(limite: number): Promise<CandidatoRe
     // AGB-3: sin correo capturado no hay pieza enviable. A37-S28-01: sin pasar la compuerta de ICP, tampoco.
     let q = supabaseAdmin()
       .from('prospecto')
-      .select('id, created_at, empresa, correo, scian, fuente, similitud_icp_pct, vendedor:vendedor_id(nombre)')
+      .select('id, created_at, empresa, correo, scian, fuente, similitud_icp_pct, notas, vendedor:vendedor_id(nombre)')
       .is('duplicado_de', null)
       .eq('estado', 'nuevo')
       .not('correo', 'is', null)
@@ -52,6 +53,7 @@ export async function candidatosDelRedactor(limite: number): Promise<CandidatoRe
     if (error) throw new Error(`loteRedactor.candidatos: ${error.message}`);
     const pagina = (data ?? []) as Array<{
       id: string; created_at: string; empresa: string | null; correo: string | null; scian: string | null; fuente: string; similitud_icp_pct: number | null;
+      notas?: string | null;
       vendedor: { nombre?: string } | null;
     }>;
     if (pagina.length === 0) break;
@@ -93,6 +95,8 @@ export async function candidatosDelRedactor(limite: number): Promise<CandidatoRe
       // manda la de código.
       if (!pasaCompuertaIcp({ scian: f.scian, fuente: f.fuente, similitudIcpPct: f.similitud_icp_pct })) continue;
       if (esTransporteDePasajeros(f)) continue;
+      // Sin hechos propios no hay correo personalizado: se salta aquí para que no ocupe turno en cada vuelta.
+      if (!alcanzaParaPersonalizar(hechosDeNotas(f.notas ?? null))) continue;
       if (f.correo && !(await dominioRecibeCorreo(f.correo))) continue;
       encontrados.push({ id: f.id, vendedor: f.vendedor });
     }

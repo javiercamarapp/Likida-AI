@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 const m = vi.hoisted(() => ({
   rol: 'flota_admin', perfil: null as string | null, correo: 'dueno@flota.test' as string | null, cae: false,
-  politica: null as unknown, guardar: vi.fn(), bitacora: vi.fn(),
+  politica: null as unknown, guardar: vi.fn(), bitacora: vi.fn(), alerta: null as unknown, guardarAlerta: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ redirect: () => { throw new Error('REDIRECT'); }, useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
@@ -19,7 +19,12 @@ vi.mock('@/lib/likida/jornada/repo', () => ({
   guardarPolitica: (...a: unknown[]) => m.guardar(...a),
 }));
 
-const { SeccionUmbralesJornada } = await import('./jornada');
+vi.mock('@/lib/likida/jornada/alerta_tope_datos', () => ({
+  leerConfigAlerta: async () => { if (m.cae) throw new Error('caída'); return m.alerta; },
+  guardarConfigAlerta: (...a: unknown[]) => m.guardarAlerta(...a),
+}));
+
+const { SeccionAlertaJornada, SeccionUmbralesJornada } = await import('./jornada');
 type Guardar = Parameters<typeof import('./jornada-forma').FormaUmbralesJornada>[0]['guardar'];
 const seccion = async () => await SeccionUmbralesJornada({ sp: {}, tenantId: 't1' }) as ReactElement<{ children: ReactElement<{ guardar: Guardar }> }>;
 const guardar = async (c: Record<string, string>) => {
@@ -29,8 +34,9 @@ const guardar = async (c: Record<string, string>) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(m, { rol: 'flota_admin', perfil: null, correo: 'dueno@flota.test', cae: false, politica: null });
+  Object.assign(m, { rol: 'flota_admin', perfil: null, correo: 'dueno@flota.test', cae: false, politica: null, alerta: null });
   m.guardar.mockResolvedValue({ ok: true });
+  m.guardarAlerta.mockResolvedValue(null);
 });
 
 describe('umbrales de jornada de la flota', () => {
@@ -67,5 +73,47 @@ describe('umbrales de jornada de la flota', () => {
     const h = renderToStaticMarkup(await seccion());
     expect(h).toContain('No se pudieron leer los umbrales');
     expect(h).not.toContain('<form');
+  });
+});
+
+describe('aviso de tope de jornada', () => {
+  const base = { umbralAvisoPct: '80', umbralCriticoPct: '95', canalEncargado: 'whatsapp', canalOperador: 'ninguno' };
+  const alerta = async () => await SeccionAlertaJornada({ sp: {}, tenantId: 't1' }) as ReactElement<{ children: ReactElement<{ guardar: Guardar }> }>;
+  const guardarAlerta = async (c: Record<string, string>) => {
+    const f = new FormData(); for (const [k, v] of Object.entries(c)) f.set(k, v);
+    return (await alerta()).props.children.props.guardar(null, f);
+  };
+
+  it('sin fila sale apagado; con el aviso encendido la forma lo muestra y guardar sin la casilla lo apaga', async () => {
+    expect(renderToStaticMarkup(await alerta())).not.toContain('checked');
+    m.alerta = { activa: true, topeHoras: 8, umbralAvisoPct: 70, umbralCriticoPct: 90, canalEncargado: 'correo', canalOperador: 'ninguno', correoEncargado: 'jefe@flota.test' };
+    const h = renderToStaticMarkup(await alerta());
+    expect(h).toContain('checked');
+    expect(h).toContain('jefe@flota.test');
+    expect(await guardarAlerta(base)).toMatchObject({ ok: true, mensaje: expect.stringContaining('apagado') });
+    expect(m.guardarAlerta).toHaveBeenCalledWith('t1', {
+      activa: false, topeHoras: null, umbralAvisoPct: 80, umbralCriticoPct: 95, canalEncargado: 'whatsapp', canalOperador: 'ninguno', correoEncargado: null,
+    }, { id: 'u1', email: 'dueno@flota.test' });
+  });
+
+  it('solo quien administra; con cinco agentes o sin correo confirmado no escribe', async () => {
+    for (const rol of ['encargado', 'contador']) { m.rol = rol; expect(await guardarAlerta({ ...base, activa: 'on' })).toMatchObject({ ok: false }); }
+    m.rol = 'flota_admin'; m.correo = null;
+    expect(await guardarAlerta(base)).toMatchObject({ ok: false });
+    m.correo = 'dueno@flota.test'; m.perfil = 'cinco_agentes';
+    expect(await guardarAlerta(base)).toMatchObject({ ok: false });
+    expect(m.guardarAlerta).not.toHaveBeenCalled();
+  });
+
+  it('rechaza porcentajes invertidos, tope fuera de rango, correo faltante y encenderlo sin nadie a quien avisar', async () => {
+    const malos: Record<string, string>[] = [{ umbralAvisoPct: '95', umbralCriticoPct: '80' }, { umbralAvisoPct: '' }, { topeHoras: '0' }, { topeHoras: '13' }, { topeHoras: 'ocho' },
+      { canalEncargado: 'ambos' }, { activa: 'on', canalEncargado: 'ninguno' }];
+    for (const c of malos) expect(await guardarAlerta({ ...base, ...c }), JSON.stringify(c)).toMatchObject({ ok: false });
+    expect(m.guardarAlerta).not.toHaveBeenCalled();
+  });
+
+  it('una lectura caída no ofrece la forma', async () => {
+    m.cae = true;
+    expect(renderToStaticMarkup(await alerta())).not.toContain('<form');
   });
 });
