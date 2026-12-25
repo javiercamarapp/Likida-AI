@@ -124,7 +124,7 @@ export const proto: Record<keyof typeof es, string> = {
   'ini.p.mes': 'Months',
   'ini.p.anio': 'Years',
   'ini.p.t.dia': 'Last {n} days',
-  'ini.p.t.semana': 'Last week',
+  'ini.p.t.semana': 'This week',
   'ini.p.t.mes': 'This month',
   'ini.p.t.anio': 'This year',
   'ini.p.liq.uno': '{n} settlement',

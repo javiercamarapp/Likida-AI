@@ -45,8 +45,8 @@ export function panelesLiquidado({ serie, hoy, veDinero, idioma, t, ancho, alto 
 }): PanelPeriodo[] {
   return periodosDisponibles(serie, hoy).map(({ clave, barras }) => {
     const rotulos = barras.map((b) => rotulo(b, clave, idioma, t));
-    // Semanas: la última completa. Días: la suma de los que se ven. Mes y año: el que va corriendo.
-    const hi = !conResumen ? barras.length - 1 : clave === 'semana' ? barras.length - 2 : clave === 'dia' ? barras.reduce((u, b, i) => (b.enviadas > 0 ? i : u), 0) : barras.length - 1;
+    // Días: la suma de los que se ven. Semana, mes y año: el que va corriendo, para que lo recibido hoy se vea hoy.
+    const hi = !conResumen ? barras.length - 1 : clave === 'dia' ? barras.reduce((u, b, i) => (b.enviadas > 0 ? i : u), 0) : barras.length - 1;
     const cuentan = clave === 'dia' ? barras : [barras[hi]];
     const suma = (k: 'monto' | 'enviadas' | 'acusadas' | 'otraMoneda') => Math.round(cuentan.reduce((a, b) => a + b[k], 0) * 100) / 100;
     const [monto, enviadas, acusadas, otra] = [suma('monto'), suma('enviadas'), suma('acusadas'), suma('otraMoneda')];
