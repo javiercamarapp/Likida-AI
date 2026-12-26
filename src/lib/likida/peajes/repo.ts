@@ -1485,17 +1485,32 @@ export async function anularDesgloseDb(tenantId: string, desgloseId: string, mot
     // A37-S11-05: el desglose ya estaba anulado, pero una anulación anterior pudo cortarse entre el UPDATE
     // de `anulado_en` y el de la huella: reintentar REPARA liberando las huellas aún pendientes (idempotente).
     await liberarHuellasDeDesglose(tenantId, desgloseId);
+    await rechazarReclamosDeDesglose(tenantId, desgloseId);
     return 'ya_anulado';
   }
   await liberarHuellasDeDesglose(tenantId, desgloseId);
-  // A37-A2-07: los reclamos PREPARADOS (aún no enviados) de un desglose anulado dejan de contar como pendientes (plazo, KPI
-  // «por vencer», totales): pasan a `rechazado` con la causa, lo que además libera el único parcial por categoría para
-  // reclamar de nuevo con el archivo correcto. Los ya ENVIADOS al proveedor no se tocan: son hechos externos que una persona decide.
-  const rec = await acotada(supabaseAdmin().from('peaje_reclamo')
-    .update({ estado: 'rechazado', notas: 'Anulado: el desglose de origen se anuló (archivo subido por error).', actualizado_en: ahora })
-    .eq('tenant_id', tenantId).eq('desglose_id', desgloseId).eq('estado', 'preparado'), 'peajes.anular_reclamos');
-  if (rec.error) logger.error('peajes.anular_reclamos', { tenant: tenantId, err: rec.error.message });
+  await rechazarReclamosDeDesglose(tenantId, desgloseId);
   return 'anulado';
+}
+
+/**
+ * A37-A2-07: los reclamos PREPARADOS (aún no enviados) de un desglose anulado dejan de contar como pendientes (plazo, KPI
+ * «por vencer», totales): pasan a `rechazado` con la causa, lo que además libera el único parcial por categoría para
+ * reclamar de nuevo con el archivo correcto. Los ya ENVIADOS al proveedor no se tocan: son hechos externos que una persona decide.
+ *
+ * A84-BAK-02: esta escritura mueve una cifra de DINERO que el contralor ve (`reclamos_seguimiento.ts` suma los `preparado`
+ * al total «por reclamar»), así que su fallo no puede quedarse en el log: igual que `liberarHuellasDeDesglose`, LANZA con
+ * el `desglose_id` adentro (la API contesta error y el integrador reintenta, que cae en `ya_anulado` y REPARA) en vez de
+ * prometer «anulado» con los reclamos todavía en pie. Idempotente: el filtro `estado = 'preparado'` solo toma lo pendiente.
+ */
+async function rechazarReclamosDeDesglose(tenantId: string, desgloseId: string): Promise<void> {
+  const rec = await acotada(supabaseAdmin().from('peaje_reclamo')
+    .update({ estado: 'rechazado', notas: 'Anulado: el desglose de origen se anuló (archivo subido por error).', actualizado_en: new Date().toISOString() })
+    .eq('tenant_id', tenantId).eq('desglose_id', desgloseId).eq('estado', 'preparado'), 'peajes.anular_reclamos');
+  if (rec.error) {
+    logger.error('peajes.anular_reclamos', { tenant: tenantId, desglose: desgloseId, err: rec.error.message });
+    throw new Error(`anularDesglose: no se pudieron rechazar los reclamos del desglose ${desgloseId}: ${rec.error.message}`);
+  }
 }
 
 /**
