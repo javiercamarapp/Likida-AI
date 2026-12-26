@@ -11,7 +11,7 @@ const d = vi.hoisted(() => ({
   llamadas: [] as Array<{ tabla: string; ops: Array<[string, ...unknown[]]> }>,
   solicitud: null as Record<string, unknown> | null,
   operador: null as Record<string, unknown> | null,
-  falla: false,
+  falla: false, fallaNombre: false,
 }));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({
   rpc: d.rpc,
@@ -21,7 +21,11 @@ vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({
     d.llamadas.push(ll);
     const b: Record<string, unknown> = {};
     for (const m of ['select', 'update', 'eq', 'in', 'is', 'neq', 'ilike', 'order', 'limit']) b[m] = (...a: unknown[]) => { ll.ops.push([m, ...a]); return b; };
-    b.maybeSingle = async () => ({ data: tabla === 'operador' ? d.operador : d.solicitud, error: null });
+    b.maybeSingle = async () => {
+      // `acotada` reporta su tope POR VALOR: {data:null, error:{...}}, no lanza.
+      if (d.fallaNombre && tabla === 'operador') return { data: null, error: { message: 'sin respuesta en 8000 ms (tope de consulta)' } };
+      return { data: tabla === 'operador' ? d.operador : d.solicitud, error: null };
+    };
     b.then = (res: (v: unknown) => unknown) => {
       if (d.falla && tabla === 'regla_disparo') return res({ data: null, error: { message: 'caído' } });
       return res({ data: [], error: null });
@@ -38,6 +42,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   d.llamadas.length = 0;
   d.falla = false;
+  d.fallaNombre = false;
   d.solicitud = { titular_ref: '5299', tipo: 'cancelacion', titular_user_id: null, operador_id: 'op-1' };
   d.operador = { nombre: 'Operador Sintetico' };
   d.rpc.mockResolvedValue({ data: { ok: true }, error: null });
@@ -79,6 +84,21 @@ describe('ejecutarCancelacionArco — evidencia de reglas (A37-S56-06)', () => {
     d.solicitud = { titular_ref: '5299', tipo: 'cancelacion', titular_user_id: 'u-1', operador_id: null };
     await ejecutarCancelacionArco('t-1', 's-1');
     expect(updates()).toHaveLength(0);
+  });
+
+  // A84-BAK-01 (REINCIDENTE de la 77): la lectura del NOMBRE también reporta su
+  // fallo por valor. Si se descarta, `nombre` queda null, la pasada por nombre se
+  // salta en silencio y el titular recibe «se sustituyeron tu nombre y tu
+  // teléfono» sobre una fila que lo sigue citando en claro.
+  it('si no se pudo LEER el nombre, la pasada por nombre no corre y la cancelación lo DICE', async () => {
+    d.fallaNombre = true;
+    const r = await ejecutarCancelacionArco('t-1', 's-1');
+    expect(r.ok).toBe(true);
+    // la pasada por objeto_id sí corre: no depende del nombre.
+    expect(updates()).toHaveLength(1);
+    expect(updates()[0].ops).toContainEqual(['eq', 'objeto_id', 'op-1']);
+    // y NO se afirma en silencio un borrado que no ocurrió.
+    expect(r.errorEvidencia).toMatch(/nombre/i);
   });
 
   it('si falla, la cancelación sigue ok pero lo DICE (errorEvidencia)', async () => {
