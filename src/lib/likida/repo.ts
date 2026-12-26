@@ -2057,16 +2057,23 @@ export async function ejecutarCancelacionArco(
   // A37-S56-06: el nombre HAY que leerlo antes de la RPC (que lo seudonimiza)
   // para poder encontrar en `regla_disparo.evidencia` el texto que lo cita.
   let nombreOperador: string | null = null;
+  // A84-BAK-01: `acotada` reporta su tope POR VALOR (`{data:null, error:{…}}`),
+  // así que descartar `error` convertía una lectura caída en «no tiene nombre»,
+  // y la pasada por nombre se saltaba en silencio. Se guarda el fallo para
+  // DECIRLO: sin el nombre no se puede afirmar que la evidencia quedó limpia.
+  let errorNombre: string | undefined;
   if (operadorId) {
     try {
-      const { data: op } = await acotada(supabaseAdmin()
+      const { data: op, error: eNombre } = await acotada(supabaseAdmin()
         .from('operador').select('nombre').eq('id', operadorId).eq('tenant_id', tenantId).maybeSingle(),
         'ejecutarCancelacionArco.nombre');
+      if (eNombre) errorNombre = eNombre.message;
       const n = ((op as { nombre?: unknown } | null)?.nombre);
       nombreOperador = typeof n === 'string' && n.trim().length >= 3 ? n.trim() : null;
     } catch (e) {
-      logger.warn('arco.nombre_operador_no_leido', { tenant: tenantId, err: e instanceof Error ? e.message : String(e) });
+      errorNombre = e instanceof Error ? e.message : String(e);
     }
+    if (errorNombre) logger.warn('arco.nombre_operador_no_leido', { tenant: tenantId, err: errorNombre });
   }
 
   const { data, error } = await acotada(supabaseAdmin().rpc('ejecutar_arco_cancelacion', {
@@ -2095,6 +2102,11 @@ export async function ejecutarCancelacionArco(
   let errorEvidencia: string | undefined;
   if (operadorId) {
     errorEvidencia = await anonimizarEvidenciaReglasDeOperador(tenantId, operadorId, nombreOperador);
+    // A84-BAK-01: la pasada por objeto_id corre igual, pero la del NOMBRE no pudo
+    // correr. Falla cerrado y se dice: no se afirma un borrado que no ocurrió.
+    if (!errorEvidencia && errorNombre) {
+      errorEvidencia = `no se pudo leer el nombre del operador, la evidencia que lo cite por nombre NO se anonimizó: ${errorNombre}`;
+    }
     if (errorEvidencia) logger.error('arco.evidencia_reglas_no_anonimizada', { tenant: tenantId, err: errorEvidencia });
   }
   const conEntregas = {
