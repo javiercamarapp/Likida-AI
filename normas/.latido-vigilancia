@@ -1,36 +1,56 @@
 ---
-fecha_corrida: 2026-09-20 (domingo)
+fecha_corrida: 2026-12-26 (sábado)
 ultimo_dia_barrido: 2026-09-10
-rango_pendiente: 2026-09-11 — 2026-09-19 (9 días, incluye 3 viernes:
-  11, 18-sep, y el 12 previamente reportado) sin barrer. Sigue
-  arrancando en 09-11 para la próxima corrida.
+  # sin cambio: no se pudo avanzar el cursor, mismo bloqueo que las
+  # corridas de sep-2026. La próxima corrida debe seguir arrancando en
+  # 09-11.
+rango_pendiente: 2026-09-11 — 2026-12-25 (107 días, ~76 hábiles, incluye
+  >15 viernes de cuota de diésel, la temporada de cierre de año — alta
+  probabilidad de RMF 2027/anexos — y el 1-oct y 1-ene de deriva de ley)
+  sin barrer. Cursor sigue en 09-10 para la próxima corrida.
 notas_revisadas: 0 — ningún endpoint respondió.
 anti_silencio: no_evaluable — sin acceso a notas/ ni a diarios/porFecha
   no hay con qué cruzar.
 fichas_disparadas: 0 — no evaluable, no confirmado "sin cambios".
-cuota_diesel: no_evaluable_hoy — hoy no es viernes, y las cuotas de los
-  viernes 11 y 18-sep tampoco se pudieron verificar (mismo bloqueo).
-  Sigue sin verificar desde el 05-sep.
-etag_sat: no_aplica_hoy — no es lunes.
-deriva_ley_check: no_aplica — no es día 1 de trimestre (próxima: 01-oct-2026)
+cuota_diesel: no_evaluable_hoy — hoy no es viernes; además el bloqueo de
+  red hace no_evaluable cualquier viernes del rango pendiente.
+etag_sat: no_aplica_hoy — no es lunes (hoy sábado 26-dic-2026). El
+  minisitio del SAT tampoco se pudo golpear igual por el mismo bloqueo.
+deriva_ley_check: no_aplica_hoy — no es día 1 de trimestre (próxima:
+  01-ene-2027). Si para esa fecha sigue el mismo bloqueo, esta corrida
+  tampoco la podrá hacer.
 estado: >
-  INFRA — TERCERA corrida consecutiva bloqueada (12-sep y 15-sep
-  reportaron el mismo corte; ver latido anterior). Probado con dos rutas
-  de red independientes: curl directo por HTTPS_PROXY y la herramienta
-  WebFetch (infraestructura propia de Anthropic, no el proxy de la
-  sesión) — AMBAS devuelven bloqueo de política de egreso, no timeout ni
-  reset. curl: "CONNECT tunnel failed, response 403" contra
-  sidofqa.segob.gob.mx (notas y diarios/porFecha) y www.google.com como
-  control (también 403 — confirma que el bloqueo cubre dominios no
-  permitidos en general, no que el sitio del SIDOF esté caído). WebFetch:
-  {"error_type":"EGRESS_BLOCKED","domain":"sidofqa.segob.gob.mx"} contra
-  el mismo endpoint. /root/.ccr/__agentproxy/status muestra
-  recentRelayFailures vacío, o sea no es una caída de conexión sino un
-  rechazo de política. Per README del proxy: un 403 de política no se
-  reintenta ni se rodea, se reporta. No se leyó ninguna nota del DOF en
-  esta corrida ni en las dos anteriores. No se tocó ninguna ficha de
-  normas/. El rango sin verificar ya cubre 9 días hábiles y 3 viernes de
-  cuota de diésel. Requiere intervención humana: permitir
-  sidofqa.segob.gob.mx (y el resto de references/fuentes.md) en la
-  política de egreso de este entorno programado, o correr esta rutina
-  desde un entorno con esos dominios permitidos.
+  INFRA — CUARTA corrida consecutiva documentada bloqueada por política
+  de egreso del entorno (ver corridas de 12-sep, 15-sep y 20-sep-2026 en
+  el historial de este archivo vía git). Re-probado hoy con DOS rutas
+  independientes, igual que en sep: curl por HTTPS_PROXY y WebFetch
+  (infraestructura propia de Anthropic, no el proxy de la sesión).
+  curl: "CONNECT tunnel failed, response 403" contra
+  sidofqa.segob.gob.mx/dof/sidof/notas/25-12-2026 y contra
+  www.google.com como control (ambos 403 → confirma bloqueo de política
+  general del entorno, no caída puntual del SIDOF). WebFetch: error
+  "getaddrinfo ENOTFOUND sidofqa.segob.gob.mx", mensaje del propio
+  harness indicando que el host no está en los dominios permitidos de
+  esta sesión. No se probaron individualmente SAT minisitio ni los PDF
+  de diputados.gob.mx porque el control con google.com ya demuestra que
+  el bloqueo es de red completa de la sesión, no por dominio — repetir
+  el golpe contra cada host hubiera sido ruido, no nueva evidencia.
+  Per /root/.ccr/README.md: un 403/407 de política no se reintenta ni se
+  rodea, se reporta. No se leyó ninguna nota del DOF en esta corrida.
+  No se tocó ninguna ficha de normas/.
+
+  CONTEXTO (ver .claude/skills/vigilancia-normativa/SKILL.md, nota del
+  14-nov-2026): desde esa fecha existe un cron de producción en
+  /api/cron/vigilancia-normativa que hace esta misma vigilancia desde el
+  entorno de Vercel (que sí tiene salida a estos hosts) y manda correo al
+  operador; esta rutina remota quedó como RESPALDO. Ese respaldo lleva
+  ~3.5 meses sin poder correr ni una vez (última corrida exitosa parcial:
+  nunca; el último latido previo a este es del 20-sep-2026, también
+  INFRA). Si el cron de producción también falla algún día, no hay red
+  de contención real — nadie lo vería hasta revisar este archivo.
+
+  Requiere intervención humana: permitir sidofqa.segob.gob.mx,
+  www.sat.gob.mx y diputados.gob.mx (ver references/fuentes.md) en la
+  configuración de red de ESTE entorno programado, o aceptar
+  explícitamente que esta rutina queda inoperante y que la vigilancia
+  real depende por completo del cron de producción.
