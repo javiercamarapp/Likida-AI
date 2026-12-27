@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { EsqTabla } from '../../bloque';
 
 // Lo que ocupa cada bloque de Liquidaciones mientras llega su consulta: las mismas clases que lo real, para que al llegar no se mueva la lista.
 const Barra = ({ a }: { a: 'xs' | 's' | 'm' | 'l' }) => <i className="sk-esq" data-a={a} />;
@@ -20,5 +21,14 @@ function EsqTarjeta({ children }: { children: ReactNode }) {
 }
 /** «Todas las bitácoras por estado»: la barra, los seis grupos y el total. */
 export const EsqReparto = () => <EsqTarjeta><i className="sk-esq-bloque" style={{ height: 264 }} /></EsqTarjeta>;
+/** El recibo del desglose elegido: nombre, renglones y entrega. */
+export const EsqRecibo = () => <section className="card liqp-recibo" aria-hidden="true"><div className="liqp-recibo-c"><Barra a="m" /><i className="sk-esq-bloque" style={{ height: 420, marginTop: 14 }} /></div></section>;
+/** La lista y su recibo: las veinte filas de una página, para que las gráficas de abajo no salten al llegar. */
+export const EsqMaestro = ({ elegido }: { elegido: boolean }) => (
+  <div className="liqp-maestro mt" data-elegido={elegido ? '' : undefined}>
+    <div className="liqp-lista-des"><i className="sk-esq-bloque" style={{ height: 74, marginBottom: 14 }} /><EsqTabla filas={20} /></div>
+    <div className="liqp-recibo-w"><EsqRecibo /></div>
+  </div>
+);
 /** «Neto enviado»: el selector de periodo y sus barras. */
 export const EsqNeto = () => <EsqTarjeta><i className="sk-esq-bloque" data-alto="l" /></EsqTarjeta>;

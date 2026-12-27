@@ -91,7 +91,8 @@ export function VistaAgenteCobranza({ pestanas,
       )}
     >
       <div className="stack">
-      <FilaTarjetas variante="8-4">
+      {/* Con todos los teléfonos capturados la cifra de arriba ya dice 0: la cola va a todo el ancho, sin una tarjeta vacía al lado. */}
+      <FilaTarjetas variante={cola.sinTelefono.length > 0 ? '8-4' : '12'}>
         {/* ── La cola honesta ── */}
         <Tarjeta
           titulo={tx('cobranza.vista.los_va_a_contactar')}
@@ -120,15 +121,13 @@ export function VistaAgenteCobranza({ pestanas,
               <TablaBase etiqueta={tx('cobranza.vista.viajes_en_cobranza_con_su')} columnas={columnasCola(tx)} filas={cola.paraContactar} idFila={(f) => f.viajeId} densa tarjetaMovil />
             </>
           )}
+          {cola.sinTelefono.length === 0 && <p className="ag-nota">{tx('cobranza.vista.todos_los_operadores_con_viajes')}</p>}
         </Tarjeta>
 
         {/* A quién NO puede — la mitad honesta de la cola */}
-        <Tarjeta
+        {cola.sinTelefono.length > 0 && <Tarjeta
           titulo={tx('cobranza.vista.a_quien_no_puede_escribirle')}
           info="cobranza.sin_telefono"
-          estado={cola.sinTelefono.length === 0 ? 'vacio' : 'ok'}
-          mensaje={tx('cobranza.vista.todos_tienen_telefono')}
-          detalle={tx('cobranza.vista.todos_los_operadores_con_viajes')}
         >
           <p className="ag-nota">{tx('cobranza.vista.alcanzaron_un_tier_pero_el')}</p>
           <ul className="ag-puntos">
@@ -141,7 +140,7 @@ export function VistaAgenteCobranza({ pestanas,
               </li>
             ))}
           </ul>
-        </Tarjeta>
+        </Tarjeta>}
       </FilaTarjetas>
 
       {/* Bitácora — lo que ya hizo, con sus fallos a la vista */}

@@ -25,6 +25,7 @@ const m = vi.hoisted(() => {
     resumen: vi.fn(async (..._a: unknown[]) => [] as unknown[]),
     leerPorId: vi.fn(async (..._a: unknown[]) => null),
     entregas: vi.fn(async (..._a: unknown[]) => ({ ok: true, valor: [] as unknown[] })),
+    entregasVarias: vi.fn(async (..._a: unknown[]) => new Map<string, unknown[]>()),
   };
 });
 
@@ -65,6 +66,7 @@ vi.mock('@/lib/likida/liquidacion_externa/repo_correo', async (orig) => ({
   leerConfigCorreo: m.leerConfigCorreo,
   listarDesgloses: (...a: unknown[]) => m.listar(...a),
   entregasDe: (...a: unknown[]) => m.entregas(...a),
+  entregasDeVarias: (...a: unknown[]) => m.entregasVarias(...a),
   leerResumenLiquidaciones: (...a: unknown[]) => m.resumen(...a),
   contarParaInsights: async () => ({ ok: true, valor: { desgloses: 0, entregasPorEstado: {}, excepcionesAbiertas: 0 } }),
   listarExcepciones: async () => ({ ok: true, valor: [] }),
@@ -203,6 +205,7 @@ describe('C22: la lista de desgloses lee los encabezados por lote, no fila por f
     ]);
     m.leerPorId.mockClear();
     m.entregas.mockClear();
+    m.entregasVarias.mockReset().mockResolvedValue(new Map());
   });
 
   it('una sola lectura de encabezados para el lote y ninguna por fila', async () => {
@@ -220,5 +223,19 @@ describe('C22: la lista de desgloses lee los encabezados por lote, no fila por f
     const l = await leerLista();
     expect(l.ok).toBe(true);
     expect(l.filas?.map((f) => f.operador)).toEqual([null, null, null]);
+  });
+
+  it('las entregas del lote van en UNA lectura (de esta flota y con todos los ids), ninguna por fila', async () => {
+    const entregada = { rol: 'operador', generacion: 1, estado: 'entregada', enviadaEn: null, entregadaEn: '2026-10-01T12:05:00Z', rebotadaEn: null };
+    m.entregasVarias.mockResolvedValue(new Map<string, unknown[]>([['a', []], ['b', [entregada]], ['c', []]]));
+    const l = await leerLista() as { ok: boolean; filas?: Array<{ destinos: { operador: { estado: string } } }> };
+    expect(m.entregas).not.toHaveBeenCalled();
+    expect(m.entregasVarias.mock.calls).toEqual([['t-1', ['a', 'b', 'c']]]);
+    expect(l.filas?.map((f) => f.destinos.operador.estado)).toEqual(['sin_correo', 'entregado', 'sin_correo']);
+  });
+
+  it('si las entregas no se pueden leer la lista NO sale: ningún estado de entrega se inventa', async () => {
+    m.entregasVarias.mockRejectedValue(new Error('caída'));
+    expect(await leerLista()).toEqual({ ok: false });
   });
 });

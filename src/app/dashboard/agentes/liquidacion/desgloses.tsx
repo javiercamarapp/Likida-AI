@@ -14,7 +14,8 @@ import { DIAS_NETO, type NetoPorDia } from '@/lib/likida/liquidacion_externa/net
 import { Icono } from '@/app/ui-proto/iconos';
 import { Aviso, TablaBase, type TonoEstado } from '../piezas/basicas';
 import { BotonConfirmar, CampoTexto } from '../piezas/cliente';
-import { CajonUrl } from './cajon-url';
+import { ReciboUrl } from './recibo-url';
+import { trVisual } from './tr-visual';
 import { AvisoFuera, SeccionCancelar, SeccionCorreccion } from './corregir-cancelar';
 import type { LecturaCorreccion } from '@/lib/likida/liquidacion_externa/corregir_cancelar';
 import { getT } from '@/lib/i18n/servidor';
@@ -103,6 +104,13 @@ export interface DesglosesProps {
   hasta: string | null;
   /** Los campos de la query a conservar (`tenant`, `vista`, `rol`). */
   contexto: Array<[string, string]>;
+  /** La página de la lista que se está viendo (`des_cursor`): elegir un renglón no regresa a la primera. */
+  cursor?: string | null;
+  /** El desglose elegido en la URL y su recibo, que la puerta empezó a leer sin esperar a la lista. */
+  elegido?: string | null;
+  recibo?: React.ReactNode;
+  /** El recibo de otro desglose: sin elección se enseña el del primero de la lista. */
+  reciboDe?: (id: string) => React.ReactNode;
 }
 
 /** Las acciones de servidor del detalle (las define la puerta, que re-valida la sesión en cada una). */
@@ -119,6 +127,8 @@ export interface PanelDetalleProps {
   acciones: AccionesDetalle;
   /** La versión distinta que mandó el sistema de la flota, si hay una por confirmar. Solo se lee para quien puede corregir. */
   correccion?: Promise<LecturaCorreccion> | null;
+  /** `false` = nadie lo eligió, es el primero de la lista. */
+  elegido?: boolean;
   /** El código del resultado de la última acción (`des_msg`), ya validado con `leerMensajeDesglose`. */
   mensaje: MensajeDesglose | null;
   /** Los campos de la query a conservar (`tenant`, `vista`, `rol`). */
@@ -287,6 +297,13 @@ function Entrega({ destinos, tx }: { destinos: Record<RolVisible, DestinoVista>;
 export async function SeccionDesgloses(p: DesglosesProps) {
   const { t: tx } = await getT('agentes');
   const lectura = await p.lectura;
+  const enRecibo = p.elegido ?? (p.reciboDe && lectura.ok ? lectura.filas[0]?.liquidacionId : undefined) ?? null;
+  const conRecibo = (lista: React.ReactNode) => (enRecibo === null ? lista : (
+    <div className="liqp-maestro mt" data-elegido={p.elegido ? '' : undefined}>
+      {lista}
+      <div className="liqp-recibo-w">{p.elegido ? p.recibo : p.reciboDe?.(enRecibo)}</div>
+    </div>
+  ));
   const params: Array<[string, string]> = [
     ...(p.filtro ? [['des_estado', p.filtro] as [string, string]] : []),
     ...(p.desde ? [['des_desde', p.desde] as [string, string]] : []),
@@ -295,12 +312,12 @@ export async function SeccionDesgloses(p: DesglosesProps) {
 
   if (!lectura.ok) {
     // Primaria: una lista que no se pudo leer enseña su error, jamás «ningún desglose».
-    return (
+    return conRecibo(
       <div id="desgloses">
         <Tarjeta>
           <Aviso tono="error" acciones={<Enlace href={`${query(p.contexto, params)}#desgloses`} tam="sm">{tx('rest.reintentar')}</Enlace>}>{tx('rest.no_se_pudieron_leer_los_desgloses')}</Aviso>
         </Tarjeta>
-      </div>
+      </div>,
     );
   }
 
@@ -327,8 +344,8 @@ export async function SeccionDesgloses(p: DesglosesProps) {
     </div>
   );
 
-  return (
-    <div id="desgloses">
+  return conRecibo(
+    <div id="desgloses" className="liqp-lista-des">
       {barra}
       <Tarjeta variante="flush">
         {p.filtro === 'sin_poliza' ? (
@@ -352,9 +369,9 @@ export async function SeccionDesgloses(p: DesglosesProps) {
               const e = f.fuera ? { rotulo: tx(f.fuera === 'cancelada' ? 'liqc.cancelada' : 'liqc.reemplazada'), tono: 'muted' as const } : estadoDesglose(f.destinos, tx);
               return {
                 clave: f.liquidacionId,
-                href: `${query(p.contexto, [...params, ['des_det', f.liquidacionId]])}#detalle-desglose`,
+                href: `${query(p.contexto, [...params, ...(p.cursor ? [['des_cursor', p.cursor] as [string, string]] : []), ['des_det', f.liquidacionId]])}#detalle-desglose`,
                 celdas: [
-                  <b key="b">{f.bitacora}</b>,
+                  <b key="b" aria-current={f.liquidacionId === enRecibo ? 'true' : undefined}>{f.bitacora}</b>,
                   f.creadoEn ? fechaHoraMx(f.creadoEn) : <SinDato key="f" texto={tx('liqp.sin_dato')} />,
                   <span key="o" className="row">{f.operador ?? <SinDato texto={tx('liqp.sin_dato')} />}{f.rabon ? <Insignia tono="gris">{tx('atn.insignia.rabon')}</Insignia> : null}</span>,
                   f.neto === null ? <span key="n">—</span> : <b key="n" className={f.neto < 0 ? 'liqp-neg' : undefined}>{importe(f.neto, f.moneda)}</b>,
@@ -380,7 +397,7 @@ export async function SeccionDesgloses(p: DesglosesProps) {
           ) : null}
         </div>
       ) : null}
-    </div>
+    </div>,
   );
 }
 
@@ -674,16 +691,19 @@ function ListaExcepciones({ items, tr = TR_ES }: { items: Array<{ tipo: TipoExce
 }
 
 export async function PanelDetalleDesglose(p: PanelDetalleProps) {
-  const { t: tx } = await getT('agentes');
+  const { t: tx, idioma } = await getT('agentes');
+  const v = trVisual(idioma);
   const lectura = await p.lectura;
   const cerrar = `${query(p.contexto, p.params)}#desgloses`;
   const marco = (cuerpo: React.ReactNode, titulo = tx('liqp.det.titulo'), pie?: React.ReactNode) => (
-    <CajonUrl titulo={titulo} hrefCerrar={cerrar} pie={pie}>
-      <div id="detalle-desglose" className="liqp-det">
-        {p.mensaje ? <Mensaje m={p.mensaje} /> : null}
-        {cuerpo}
-      </div>
-    </CajonUrl>
+    <div id="detalle-desglose" className="liqp-ancla">
+      <ReciboUrl clave={titulo} titulo={titulo} hrefCerrar={cerrar} cerrar={v('liq.recibo.cerrar')} elegido={p.elegido ?? true} pie={pie}>
+        <div className="liqp-det">
+          {p.mensaje ? <Mensaje m={p.mensaje} /> : null}
+          {cuerpo}
+        </div>
+      </ReciboUrl>
+    </div>
   );
 
   if (lectura.estado === 'error') {
@@ -732,7 +752,7 @@ export async function PanelDetalleDesglose(p: PanelDetalleProps) {
           {tx('rest.este_desglose_no_se_ha_enviado')} {d.retenido.liberable ? tx('rest.si_el_monto_esta_bien_puedes') : tx('rest.corrigelo_en_el_sistema_de_tu')}
         </Tarjeta>
       ) : null}
-      <section>
+      <section className="liqp-renglones">
         <h3 className="liqp-h">{tx('liqp.det.desglose')}</h3>
         <TablaRenglones d={d} tx={tx} />
         {d.totalOrigen === 'calculado' ? <p className="muted sm">{tx('rest.tu_sistema_no_mando_su_propio')}</p> : null}
@@ -748,7 +768,7 @@ export async function PanelDetalleDesglose(p: PanelDetalleProps) {
       ) : null}
       {!d.fuera && p.acciones.cancelar ? <SeccionCancelar liquidacionId={d.liquidacionId} bitacora={d.bitacora} cancelar={p.acciones.cancelar} tx={tx} /> : null}
     </>,
-    `${tx('vigia.vista.bitacora')} ${d.bitacora}`, pie,
+    `${tx('vigia.vista.bitacora')} ${d.bitacora}`, (p.hrefPdf && d.pdf) || d.descargaUrl || d.retenido?.liberable ? pie : null,
   );
 }
 
