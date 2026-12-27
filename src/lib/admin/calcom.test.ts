@@ -501,9 +501,9 @@ describe('ejecutarMantenimientoCalcom — call-site productivo durable', () => {
       venceEn: Date.now() + 30_000, entregar: async () => {},
     })).resolves.toMatchObject({
       completa: true,
-      // La fuente terminó, pero la deuda durable sigue siendo visible y debe
-      // mantener parcial el latido hasta que el barrido la recupere.
-      cortadasPorReloj: 1,
+      // La fuente terminó: la deuda durable no reclamable sigue visible en el
+      // ledger, pero no es un corte por reloj ni debe dejar parcial el latido.
+      cortadasPorReloj: 0,
       ledger: { restantes: 1 },
     });
     expect(orden).toContain('finalizar_sincronizacion_calcom');
