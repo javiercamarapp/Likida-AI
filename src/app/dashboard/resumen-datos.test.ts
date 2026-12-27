@@ -86,6 +86,19 @@ describe('filas de atención', () => {
   });
 });
 
+describe('lecturas caídas de «Requiere tu atención» (A85-FRO-01)', () => {
+  it('nombra lo que el rol ve y no se leyó; un cero medido no es una caída', () => {
+    expect(R.lecturasCaidas([
+      { rotulo: 'Liquidaciones', aplica: true, valor: null },
+      { rotulo: 'Casetas', aplica: true, valor: 0 },
+      { rotulo: 'Cartas Porte', aplica: false, valor: null },
+    ])).toEqual(['Liquidaciones']);
+  });
+  it('todo leído: ninguna', () => {
+    expect(R.lecturasCaidas([{ rotulo: 'Casetas', aplica: true, valor: 3 }])).toEqual([]);
+  });
+});
+
 describe('siguiente acción', () => {
   it('prioridad fija: puesta en marcha, alerta urgente, escalados, por revisar', () => {
     const filas = R.filasAtencion({ kpis: { viajesLiquidados: 1, montoComprobado: 0, diferenciaDetectada: 0, conDiferencias: 0, porRevisar: 1, tasaCuadre: 0 }, escalados: 1 }, [insight('liquidacion', 'urgente')], '');

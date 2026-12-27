@@ -147,6 +147,8 @@ export const proto = {
   'ini.a.lista': 'Pendientes',
   'ini.a.vacio': 'Nada pendiente',
   'ini.a.vacio_sub': 'Cuando algo necesite una decisión, aparecerá aquí.',
+  'ini.a.caidas': 'No todo se pudo leer',
+  'ini.a.caidas_sub': 'Sin lectura ahora: {cuales}. Puede haber pendientes que no se ven; vuelve a cargar en un momento.',
   'ini.a.liq.uno': '{n} liquidación necesita una decisión',
   'ini.a.liq.otros': '{n} liquidaciones necesitan una decisión',
   'ini.a.liq_sub': '{n} retenidas: no salen hasta que alguien decida',

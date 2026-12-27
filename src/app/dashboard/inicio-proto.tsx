@@ -24,7 +24,7 @@ import { leerCuadre, type CuadreAnalisis } from './agentes/liquidacion/analisis/
 import { Cifra } from '@/app/ui-proto/cifra';
 import type { NombreIcono } from '@/app/ui-proto/iconos';
 import { AvisoSinFlota } from './sin-flota';
-import { filasAtencion, leerDatosResumen, conSufijo, type FilaAtencion } from './resumen-datos';
+import { filasAtencion, lecturasCaidas, leerDatosResumen, conSufijo, type FilaAtencion } from './resumen-datos';
 import { leerUltimasCorridas, leerViajesEnCurso } from './inicio-cinco-lectores';
 import { fichasVisiblesInicio, proximamenteDeFicha } from './inicio-agentes-estado';
 import { leerEncendidos } from '@/lib/likida/agentes/encendido';
@@ -357,11 +357,21 @@ export async function InicioProto({
   for (const x of tareas) pendientes.push({ id: x.id, icono: 'clock', titulo: x.titulo, sub: x.sub, href: null });
   // «Por revisar» es el estatus que dejó el agente; con decisiones pendientes ya contadas arriba, dos números de lo mismo solo confunden.
   for (const f of filasAtencion(d, principales, sufijo, 0, { puede, fallidos }, tr)) if (!f.sinPendiente && !(f.id === 'por-revisar' && porDecidir)) pendientes.push({ id: f.id, icono: ICONO_FILA[f.severidad], titulo: f.titulo, sub: f.detalle, href: f.href });
+  // Una lectura caída no es un cero: se nombra, y mientras exista la tarjeta no afirma «Nada pendiente».
+  const caidas = lecturasCaidas([
+    { rotulo: t('ini.k.decidir'), aplica: veAtencion, valor: porDecidir },
+    { rotulo: t('ini.k.revisar'), aplica: !veAtencion, valor: porRevisar },
+    { rotulo: t('ini.k.casetas'), aplica: vePeajes, valor: sinConciliar },
+    { rotulo: t('ini.k.cp'), aplica: puede(RUTA_CP), valor: cpPorAtender },
+    { rotulo: t('ini.g.titulo'), aplica: veOperacion && mapa !== null, valor: sinSenal },
+    { rotulo: t('ini.k.escalados'), aplica: true, valor: d.escalados },
+  ]);
   const atencion = (
     <Tarjeta clase="ini-atencion" titulo={t('ini.a.titulo')} accion={pendientes.length ? <Insignia tono="alerta">{t(pendientes.length === 1 ? 'ini.a.n.uno' : 'ini.a.n.otros', { n: n(pendientes.length) })}</Insignia> : null}>
-      {pendientes.length === 0 ? <Vacio titulo={t('ini.a.vacio')} sub={t('ini.a.vacio_sub')} icono="checkc" /> : (
+      {pendientes.length === 0 && caidas.length === 0 ? <Vacio titulo={t('ini.a.vacio')} sub={t('ini.a.vacio_sub')} icono="checkc" /> : (
         <Lista etiqueta={t('ini.a.lista')}>
           {pendientes.map((f) => <FilaLista key={f.id} href={f.href} icono={f.icono} titulo={f.titulo} sub={f.sub} chevron={Boolean(f.href)} />)}
+          {caidas.length > 0 ? <FilaLista icono="alert" titulo={t('ini.a.caidas')} sub={t('ini.a.caidas_sub', { cuales: caidas.join(', ') })} href={null} /> : null}
         </Lista>
       )}
     </Tarjeta>

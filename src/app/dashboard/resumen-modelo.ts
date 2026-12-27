@@ -289,6 +289,16 @@ export function filasAtencion(
   return filas;
 }
 
+// ── Lo que no se pudo leer ─────────────────────────────────────────────────
+
+/** Una lectura que alimenta «Requiere tu atención»: `aplica` = este rol la ve en esta flota; `valor` null = falló. */
+export interface LecturaDeAtencion { rotulo: string; aplica: boolean; valor: number | null }
+
+/** Los rótulos de lo que este rol debía ver y no se pudo leer. Con uno solo, la tarjeta no puede afirmar «Nada pendiente» (A85-FRO-01). Pura. */
+export function lecturasCaidas(lecturas: readonly LecturaDeAtencion[]): string[] {
+  return [...new Set(lecturas.filter((l) => l.aplica && l.valor === null).map((l) => l.rotulo))];
+}
+
 // ── «Siguiente mejor acción» ──────────────────────────────────────────────
 
 /** `href` null = hay un pendiente real pero este rol no abre la pantalla que lo resuelve: se dice QUÉ pasa, sin botón que rebote. */

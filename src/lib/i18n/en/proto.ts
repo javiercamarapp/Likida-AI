@@ -148,6 +148,8 @@ export const proto: Record<keyof typeof es, string> = {
   'ini.a.lista': 'Pending items',
   'ini.a.vacio': 'Nothing pending',
   'ini.a.vacio_sub': 'When something needs a decision, it will show up here.',
+  'ini.a.caidas': 'Not everything could be read',
+  'ini.a.caidas_sub': 'No reading right now: {cuales}. There may be pending items you cannot see; reload in a moment.',
   'ini.a.liq.uno': '{n} settlement needs a decision',
   'ini.a.liq.otros': '{n} settlements need a decision',
   'ini.a.liq_sub': '{n} held: they are not sent until someone decides',
