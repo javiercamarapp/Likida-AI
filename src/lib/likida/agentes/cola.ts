@@ -25,6 +25,7 @@ import { enviarCorreo } from '@/lib/correo/enviar';
 import { urlBaja } from '@/lib/correo/baja';
 import { pieAvisoProspectos } from '@/lib/likida/privacidad';
 import { hoyMx } from '@/lib/formato';
+import { correoPrincipal } from './correo_libre';
 import { TRACCION_PUBLICABLE, nombreTraccionNoAutorizado } from '../traccion';
 import { PATRON_LIKE_CUENTA_DEMO } from '@/lib/saas/cuenta_demo';
 
@@ -33,7 +34,7 @@ import { PATRON_LIKE_CUENTA_DEMO } from '@/lib/saas/cuenta_demo';
  *  config (env), no hardcodeado, para ajustarse sin tocar código. */
 export function topeCorreoFrioDia(): number {
   const v = Number(process.env.LIKIDA_TOPE_CORREO_FRIO_DIA);
-  return Number.isFinite(v) && v > 0 ? Math.floor(v) : 30;
+  return Number.isFinite(v) && v > 0 ? Math.floor(v) : 50;
 }
 
 /** Los tipos de pieza que son CAMPAÑA de prospección — los únicos que el
@@ -491,7 +492,7 @@ export async function enviarPiezaPorCorreo(
   }
   const fila = data[0] as Record<string, unknown>;
   const prospecto = fila.prospecto as { empresa?: string; correo?: string; fuente?: string; vacante?: string } | null;
-  const destinatario = prospecto?.correo?.trim() ?? '';
+  const destinatario = correoPrincipal(prospecto?.correo);
   const esCampana = (TIPOS_CAMPANA as readonly string[]).includes(String(fila.tipo));
 
   const revertir = async (motivo: string) => {

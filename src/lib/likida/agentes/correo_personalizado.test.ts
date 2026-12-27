@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AREAS, CASO, alcanzaParaPersonalizar, armarCorreo, hechosDeNotas, rematePropio, revisarTexto, type SalidaCorreo } from './correo_personalizado';
+import { AREAS, CASO, HALLAZGOS, alcanzaParaPersonalizar, armarCorreo, hechosDeNotas, rematePropio, revisarTexto, type SalidaCorreo } from './correo_personalizado';
 import { NOMBRES_TRACCION_CAZADOS } from '../traccion';
 
 const NOTAS = `CANACAR (directorio de socios) 17-ago-2026: Autotransporte de Carga General · 11 a 50 personas · Calle Falsa 1 · 31 sucursales registradas en CANACAR (Ahome, Sinaloa)
@@ -14,6 +14,7 @@ OTROS CONTACTOS: 6641234567`;
 const BUENO: SalidaCorreo = {
   asunto: 'Contenedores entre el puerto y Mexicali',
   apertura: 'Fletes Ejemplo arrastra contenedores entre el puerto y Mexicali. En ese servicio el cliente pregunta por la caja hasta que entra al patio.',
+  necesidad: 'Para quien lleva los viajes, sirve saber dónde va cada contenedor sin llamarle a nadie.',
   entrada_areas: 'En Fletes Ejemplo lo vería así:',
   areas: [{ clave: 'servicio_cliente', detalle: 'por contenedor' }, { clave: 'liquidaciones', detalle: null }],
   datos_usados: 'historia',
@@ -69,6 +70,10 @@ describe('revisarTexto', () => {
     ['clientes', { apertura: `${BUENO.apertura} Lo usan nuestros clientes.` }],
     ['temperatura', { areas: [{ clave: 'servicio_cliente', detalle: 'con la temperatura a la mano' }, BUENO.areas[1]] }],
     ['folleto', { asunto: 'Gestión integral en Mexicali para todos' }],
+    ['le dice su puesto', { necesidad: 'Usted, como director de la empresa, necesita ver los viajes que no cuadran.' }],
+    ['supone un puesto', { necesidad: 'Desde la dirección sirve ver qué viajes no cuadran sin pedir el reporte.' }],
+    ['necesidad vacía', { necesidad: 'Le sirve.' }],
+    ['marcador', { apertura: `${BUENO.apertura} {{NOMBRE}} ya lo sabe.` }],
     ['un área', { areas: [BUENO.areas[0]] }],
     ['área repetida', { areas: [BUENO.areas[0], BUENO.areas[0]] }],
     ['genérico', { asunto: 'La liquidación de sus viajes', apertura: 'Su empresa hace transporte de carga y seguramente alguien junta los comprobantes al final de cada viaje a mano.', entrada_areas: 'Empezaría por esto:' }],
@@ -84,8 +89,18 @@ describe('armarCorreo', () => {
     expect(cuerpo).toContain('reclamar, en cada tramo.');
     expect(cuerpo).not.toContain('{{');
   });
+  it('solo cuenta lo que vimos en las áreas que se le proponen', () => {
+    const { cuerpo } = armarCorreo(BUENO, 'Javier Cámara', null);
+    expect(cuerpo).toContain(HALLAZGOS.servicio_cliente);
+    expect(cuerpo).not.toContain(HALLAZGOS.casetas);
+    expect(cuerpo).toContain(BUENO.necesidad);
+  });
+  it('con el área de la persona en la ficha, sí puede hablarle desde ahí', () => {
+    const d = { ...BUENO, necesidad: 'Desde la dirección sirve ver qué viajes no cuadran sin pedir el reporte.' };
+    expect(revisarTexto(d, '', 'Fletes Ejemplo', null, 'dirección general o dueño de la empresa')).toBeNull();
+  });
   it('el texto fijo no trae nombres, cifras ni guion largo', () => {
-    const fijo = [...CASO, ...Object.values(AREAS)].join('\n');
+    const fijo = [...CASO, ...Object.values(HALLAZGOS), ...Object.values(AREAS)].join('\n');
     for (const n of NOMBRES_TRACCION_CAZADOS) expect(fijo.toLowerCase()).not.toContain(n.toLowerCase());
     expect(fijo).not.toMatch(/\d|—|%|\$/);
   });
