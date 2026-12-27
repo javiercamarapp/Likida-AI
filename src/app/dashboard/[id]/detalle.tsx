@@ -187,7 +187,7 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
   const detallada = d.comprobantesCuadran && conceptos.length > 0 && suman(conceptos.map((c) => -c.valor), d.totalComprobado);
   const resto = conceptos.slice(MAX_CONCEPTOS);
   const pasos: PasoCascada[] = !detallada ? [{ etiqueta: vis.t('det.comprobado'), valor: -d.totalComprobado }]
-    : resto.length > 1 ? [...conceptos.slice(0, MAX_CONCEPTOS), { etiqueta: vis.t('det.otros'), valor: resto.reduce((s, c) => s + c.valor, 0) }]
+    : resto.length > 1 ? [...conceptos.slice(0, MAX_CONCEPTOS), { etiqueta: vis.t('det.resto'), valor: resto.reduce((s, c) => s + c.valor, 0) }]
       : conceptos;
   const hayCascada = (d.totalAnticipo !== 0 || d.totalComprobado !== 0) && suman([d.totalAnticipo, ...pasos.map((p) => p.valor)], d.diferencia);
 

@@ -7,7 +7,7 @@ export const vis_operacion: Record<keyof typeof vis_operacionEs, string> = {
   'det.dinero.nota': 'Advance minus documented expenses. These are the same figures shown above and in the PDF.',
   'det.anticipo': 'Advance',
   'det.comprobado': 'Documented',
-  'det.otros': 'Other items',
+  'det.resto': 'Other items',
   'det.sobrante': 'Left over',
   'det.faltante': 'Shortfall',
   'det.saldo': 'Balance',

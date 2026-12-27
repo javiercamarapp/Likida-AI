@@ -6,7 +6,7 @@ export const vis_operacion = {
   'det.dinero.nota': 'Anticipo menos lo comprobado. Son las mismas cifras de arriba y del PDF.',
   'det.anticipo': 'Anticipo',
   'det.comprobado': 'Comprobado',
-  'det.otros': 'Otros conceptos',
+  'det.resto': 'Otros conceptos',
   'det.sobrante': 'Sobrante',
   'det.faltante': 'Faltante',
   'det.saldo': 'Saldo',
