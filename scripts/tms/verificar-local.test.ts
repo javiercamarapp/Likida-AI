@@ -2,7 +2,10 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+
+// Cada caso levanta un proceso de Node: con la máquina cargada pasa de los 5 s de siempre sin que nada esté mal (falló así en CI el 26 y el 27-dic-2026).
+vi.setConfig({ testTimeout: 120_000 });
 
 // T-TMS-17: el verificador local imprime SOLO conteos. Todo sintético; las credenciales de prueba son inventadas.
 const SCRIPT = resolve(process.cwd(), 'scripts/tms/verificar-local.mjs');
