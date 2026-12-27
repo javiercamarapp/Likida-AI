@@ -1120,7 +1120,7 @@ export async function enviarRespuestaArco(telefono: string, respuesta: string, o
 
   // 2. Fuera de la ventana, Meta exige plantilla. La plantilla `respuesta_arco_v2`
   //    (creada 6-ago-2026) lleva {{1}} = razón social de la flota y {{2}} = la
-  //    respuesta; aún en revisión de Meta — falla cerrado si no está aprobada.
+  //    respuesta; si Meta la retira, falla cerrado.
   if (res.status === 400 || res.status === 403) {
     try {
       const j = JSON.parse(crudo) as { error?: { code?: number } };

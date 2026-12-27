@@ -11,9 +11,13 @@ describe('requisitosFase2', () => {
   it('solo nombra plantillas del catálogo', () => {
     for (const n of TODAS) expect(plantillaDeCatalogo(n), n).toBeDefined();
   });
-  it('hoy: la única función con plantilla sin aprobar es la del reporte de llegada (rampa y cómo descarga)', () => {
-    const r = requisitosFase2({ config, patios: 2, documentos: 2 });
-    expect(FUNCIONES_FASE2.filter((f) => r[f]?.includes('plantilla'))).toEqual(['reporteLlegadaActivo']);
+  it('hoy: ninguna función espera una plantilla; si a una le falta la suya, la nombra', () => {
+    const conPlantillaPendiente = (aprobadas?: readonly string[]) => {
+      const r = requisitosFase2({ config, patios: 2, documentos: 2, aprobadas });
+      return FUNCIONES_FASE2.filter((f) => r[f]?.includes('plantilla'));
+    };
+    expect(conPlantillaPendiente()).toEqual([]);
+    expect(conPlantillaPendiente(TODAS.filter((n) => n !== 'conductor_rampa_descarga_v1'))).toEqual(['reporteLlegadaActivo']);
   });
   it('dice qué falta: patios, documentos y umbral; con todo cargado no queda nada', () => {
     expect(requisitosFase2({ config, patios: 0, documentos: 0, aprobadas: TODAS })).toEqual({
