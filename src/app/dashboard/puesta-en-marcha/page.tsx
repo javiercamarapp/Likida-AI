@@ -33,6 +33,7 @@ export default async function PaginaPuestaEnMarcha({
   searchParams: Promise<{ vista?: string; tenant?: string; rol?: string; paso?: string }>;
 }) {
   const { t } = await getT('resto');
+  const { t: tv } = await getT('vis_cuenta');
   const sp = await searchParams;
   const s = await resolverTenantEfectivo(RUTA, sp);
   if (!puedeVerRuta(s.rol, RUTA)) redirect('/dashboard');
@@ -60,7 +61,7 @@ export default async function PaginaPuestaEnMarcha({
         pasoInicial={PASOS.find((x) => x === sp.paso)}
       />
       <div className="rv-pem rv-pem--listo">
-        <SeccionListo lecturas={lecturasListo} sufijo={sufijo} />
+        <SeccionListo lecturas={lecturasListo} sufijo={sufijo} t={t} tv={tv} />
       </div>
     </MarcoConexiones>
   );

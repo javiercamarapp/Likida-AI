@@ -23,6 +23,7 @@ import { estadoEntrevista, mensajeBienvenida, CATALOGO } from '@/lib/likida/perf
 import { Boton, Disclosure, StatusChip, type ResultadoAccion } from '@/app/dashboard/agentes/piezas';
 import { MarcoConexiones, pestanasConexiones } from '../conexiones/marco-conexiones';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
+import { Anillo } from '@/app/ui-proto/visual/graficas-visual';
 import './entrevista.css';
 import { getT } from '@/lib/i18n/servidor';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
@@ -50,6 +51,7 @@ export default async function OnboardingFlotaPage({
   searchParams: Promise<{ vista?: string; tenant?: string; rol?: string }>;
 }) {
   const { t } = await getT('resto');
+  const { t: tv } = await getT('vis_cuenta');
   const sp = await searchParams;
   const s = await resolverTenantEfectivo('/dashboard/onboarding', sp);
   if (!puedeVerRuta(s.rol, '/dashboard/onboarding')) redirect('/dashboard');
@@ -159,9 +161,9 @@ export default async function OnboardingFlotaPage({
         />
         <div className="rv-ob__fl">
         {/* Indicador de avance (plantilla FL de Rovaq): cuántos datos del perfil ya están declarados, contados del perfil guardado, nunca estimados. */}
-        <div className="rv-ob__avance" role="group" aria-label={t('op.ob.avance', { n: entrevista.declaradas.length, total: CATALOGO.length })}>
-          <progress className="rv-ob__avance-barra" max={CATALOGO.length} value={entrevista.declaradas.length} aria-hidden="true" />
-          <span className="rv-ob__avance-txt">{t('op.ob.avance', { n: entrevista.declaradas.length, total: CATALOGO.length })}</span>
+        <div className="rv-ob__avance">
+          <Anillo hecho={entrevista.declaradas.length} total={CATALOGO.length} lado={96} aria={tv('perfil.anillo')}
+            sub={<span className="rv-ob__avance-txt">{t('op.ob.avance', { n: entrevista.declaradas.length, total: CATALOGO.length })}</span>} />
         </div>
         {/* Pasos de la entrevista (plantilla FL): una tarjeta por dato del perfil con su chip de estado y el paso actual con borde. Todo sale del perfil guardado. */}
         <Disclosure titulo={t('op.ob.ver')} variante="linea">

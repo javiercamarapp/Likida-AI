@@ -10,7 +10,7 @@ import {
 import './puesta.css';
 import { anclaTour, useProgresoTour, useTourOpcional } from '@/app/ui-v2/movimiento/tour';
 import {
-  armarPasosCincoAgentes, etiquetaGlobal, MOTIVO_MINIMO, ROTULO_ESTADO, RESPONSABLES_POR_OMISION,
+  armarPasosCincoAgentes, etiquetaGlobal, MOTIVO_MINIMO, RESPONSABLES_POR_OMISION,
   type Declaraciones, type EstadoAsistente, type IdPaso, type PasoAsistente, type Responsables, type SenalesAsistente,
 } from '@/lib/likida/asistente/pasos_cinco_agentes';
 import { cartaAutorizacion, solicitudParaTi } from '@/lib/likida/asistente/textos_solicitud';
@@ -20,8 +20,11 @@ import { enviarPruebaCorreo, type ResultadoPruebaCorreo } from './acciones';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
 import { onboarding as onboardingEs } from '@/lib/i18n/es/onboarding';
+import { vis_cuenta as visCuentaEs } from '@/lib/i18n/es/vis_cuenta';
 import { rico } from '@/lib/i18n/rico';
 import { Boton as BotonProto } from '@/app/ui-proto/piezas';
+import { EscenaRuta } from '@/app/ui-proto/visual/escena-ruta';
+import { Recorrido } from '@/app/ui-proto/visual/graficas-visual';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // PUESTA EN MARCHA — la pantalla del asistente (PLAN-MAESTRO §2.5).
@@ -30,6 +33,9 @@ import { Boton as BotonProto } from '@/app/ui-proto/piezas';
 // armar los pasos con la MISMA función pura, así que lo medido nunca se guarda y lo declarado siempre se ve etiquetado.
 // Sin estado guardado (servidor, Safari privado) todo se renderiza igual, solo sin las declaraciones.
 // ═══════════════════════════════════════════════════════════════════════════
+
+/** Los seis pasos de la ruta crítica: los únicos con nombre corto para el recorrido. */
+type PasoCorto = 'equipo' | 'tms' | 'correo' | 'catalogos' | 'carta_porte' | 'simulacro';
 
 const ESTADO_VISUAL: Record<EstadoAsistente, { tono: TonoChip; Icono: typeof Check }> = {
   listo: { tono: 'ok', Icono: Check },
@@ -43,14 +49,13 @@ const ESTADO_VISUAL: Record<EstadoAsistente, { tono: TonoChip; Icono: typeof Che
 };
 
 function EstadoChip({ estado }: { estado: EstadoAsistente }) {
-  const { t } = useT('resto', restoEs);
+  const { t: tv } = useT('vis_cuenta', visCuentaEs);
   const { tono, Icono } = ESTADO_VISUAL[estado];
   // Mismo vocabulario que la lista de /dashboard/arranque («Hecho» / «Para revisar»): una sola puesta en marcha, no dos idiomas de estado.
-  const rotulo = estado === 'listo' ? t('cfg.paso.hecho') : estado === 'pendiente' ? t('cfg.paso.para_revisar') : ROTULO_ESTADO[estado];
   return (
     <Chip tono={tono}>
       <Icono width={12} height={12} strokeWidth={2.2} aria-hidden="true" />
-      {rotulo}
+      {tv(`pem.estado.${estado}`)}
     </Chip>
   );
 }
@@ -86,10 +91,12 @@ export function VistaPuestaEnMarcha({ senales, ambito, tenantId, sufijo, soloLec
   responsables?: Responsables;
 }) {
   const { t } = useT('resto', restoEs);
+  const { t: tv } = useT('vis_cuenta', visCuentaEs);
   const { declaraciones, cambiar } = useDeclaraciones(ambito, soloLectura);
 
   const r = useMemo(() => armarPasosCincoAgentes(senales, declaraciones, responsables), [senales, declaraciones, responsables]);
   const idActual: IdPaso = pasoInicial ?? r.siguiente ?? r.rutaCritica[0].id;
+  const siguiente = r.rutaCritica.find((p) => p.id === r.siguiente);
 
   // La insignia del menú sale de una cookie con solo «listos/total» (el layout la lee en el servidor). Nada de negocio.
   useEffect(() => {
@@ -107,14 +114,19 @@ export function VistaPuestaEnMarcha({ senales, ambito, tenantId, sufijo, soloLec
       )}
 
       <div className="rv-pem__cuerpo" role="group" aria-label={t('op.tus_pasos')}>
-        <section className="rv-pem__avance" {...anclaTour('asistente.avance')}>
-          <progress className="rv-pem__barra" max={r.total || 1} value={r.listos} aria-label={t('cfg.avance_de_la_puesta_en_marcha')} />
-          <div>
-            <p className="rv-pem__avance-num">{r.listos} de {r.total}</p>
-            <p className="rv-pem__avance-txt">
-              {etiquetaGlobal(r) ?? (r.listos === 0 ? t('op.aun_no_hay_pasos_terminados') : 'pasos terminados')}
-            </p>
+        <section className="card rv-pem__avance" {...anclaTour('asistente.avance')}>
+          <div className="rv-pem__portada">
+            <div>
+              <p className="rv-pem__avance-num">{tv('pem.avance', { n: r.listos, total: r.total })}</p>
+              <p className="rv-pem__avance-txt">{etiquetaGlobal(r) ?? (r.listos === 0 ? t('op.aun_no_hay_pasos_terminados') : tv('pem.terminados'))}</p>
+              {siguiente ? <p className="rv-pem__sigue">{tv('pem.sigue', { paso: siguiente.titulo })}</p> : null}
+            </div>
+            <EscenaRuta alt={tv('pem.escena')} />
           </div>
+          <Recorrido aria={t('cfg.avance_de_la_puesta_en_marcha')} hitos={r.rutaCritica.map((p) => ({
+            etiqueta: tv(`pem.corto.${p.id as PasoCorto}`), detalle: tv(`pem.estado.${p.estado}`),
+            estado: p.estado === 'listo' ? 'hecho' : p.id === idActual ? 'ahora' : p.estado === 'atencion' || p.estado === 'sin_dato' ? 'alerta' : 'falta',
+          }))} />
         </section>
 
         <ol className="rv-pem__pasos" {...anclaTour('asistente.lista')}>
@@ -159,6 +171,7 @@ function DetallePaso({ paso, sufijo, soloLectura, declaraciones, onCambiar, resp
   onCambiar: (d: Declaraciones) => void; responsables: Responsables;
 }) {
   const { t } = useT('resto', restoEs);
+  const { t: tv } = useT('vis_cuenta', visCuentaEs);
   const [drawer, setDrawer] = useState(false);
   const [omitiendo, setOmitiendo] = useState(false);
   const [motivo, setMotivo] = useState('');
@@ -174,7 +187,7 @@ function DetallePaso({ paso, sufijo, soloLectura, declaraciones, onCambiar, resp
   return (
     <article className="card rv-pem__paso">
       <header className="rv-pem__paso-cab">
-        <p className="rv-pem__paso-rotulo">{paso.numero ? `Paso ${paso.numero}` : t('op.despues')}</p>
+        <p className="rv-pem__paso-rotulo">{paso.numero ? tv('pem.paso_n', { n: paso.numero }) : t('op.despues')}</p>
         <h2 className="rv-pem__paso-titulo">{paso.titulo}</h2>
         <p className="rv-pem__paso-resumen">{paso.resumen}</p>
         <div className="rv-pem__paso-estado">
@@ -186,7 +199,7 @@ function DetallePaso({ paso, sufijo, soloLectura, declaraciones, onCambiar, resp
       {paso.causa && <Aviso tono="warn" titulo={t('op.que_paso')}>{paso.causa}</Aviso>}
 
       <p className="rv-pem__evidencia" data-tipo={paso.evidencia.tipo}>
-        <span className="rv-pem__evidencia-sello">{paso.evidencia.tipo === 'medido' ? 'Lo vimos nosotros' : paso.evidencia.tipo === 'declarado' ? t('op.lo_dijiste_tu') : 'Sin comprobar'}</span>
+        <span className="rv-pem__evidencia-sello">{paso.evidencia.tipo === 'medido' ? tv('pem.medido') : paso.evidencia.tipo === 'declarado' ? t('op.lo_dijiste_tu') : tv('pem.sin_comprobar')}</span>
         {paso.evidencia.texto}
       </p>
 
@@ -261,6 +274,7 @@ function DetallePaso({ paso, sufijo, soloLectura, declaraciones, onCambiar, resp
 
 function DrawerSolicitud({ abierto, onCerrar, responsables }: { abierto: boolean; onCerrar: () => void; responsables: Responsables }) {
   const { t } = useT('resto', restoEs);
+  const { t: tv } = useT('vis_cuenta', visCuentaEs);
   const nombres = { paraTi: responsables.ti_tms, gerencia: responsables.gerencia, flota: 'nuestra flota' };
   const solicitud = solicitudParaTi(nombres);
   const carta = cartaAutorizacion(nombres);
@@ -278,14 +292,14 @@ function DrawerSolicitud({ abierto, onCerrar, responsables }: { abierto: boolean
         <h3>{t('op.para_el_area_de_sistemas')}</h3>
         <textarea className="txt" readOnly rows={11} value={solicitud} aria-label={t('op.solicitud_para_el_area_de_sistemas')} />
         <Boton variante="secondary" icono={<Copy />} onClick={() => copiar('solicitud', solicitud)}>
-          {copiado === 'solicitud' ? 'Copiado' : `Copiar solicitud para ${responsables.ti_tms}`}
+          {copiado === 'solicitud' ? tv('pem.copiado') : tv('pem.copiar_para', { quien: responsables.ti_tms })}
         </Boton>
       </div>
       <div className="rv-pem__texto-bloque">
         <h3>{t('op.para_gerencia')}</h3>
         <textarea className="txt" readOnly rows={10} value={carta} aria-label={t('op.carta_de_autorizacion_para_gerencia')} />
         <Boton variante="secondary" icono={<Copy />} onClick={() => copiar('carta', carta)}>
-          {copiado === 'carta' ? 'Copiado' : t('op.copiar_carta_de_autorizacion')}
+          {copiado === 'carta' ? tv('pem.copiado') : t('op.copiar_carta_de_autorizacion')}
         </Boton>
       </div>
     </Drawer>
