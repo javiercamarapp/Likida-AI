@@ -265,7 +265,7 @@ export async function InicioProto({
       {viajes === null ? <Vacio titulo={t('ini.sin_dato')} sub={t('ini.t.error')} icono="truck" /> : (
         <Tabla
           etiqueta={t('ini.t.titulo')}
-          columnas={[{ titulo: t('ini.t.viaje') }, { titulo: t('ini.t.ruta') }, { titulo: t('ini.t.operador') }, { titulo: <span title={t('ini.t.avance_ayuda')}>{t('ini.t.avance')}</span>, num: true }, { titulo: t('ini.t.gps') }]}
+          columnas={[{ titulo: t('ini.t.viaje'), movil: 'c' }, { titulo: t('ini.t.ruta'), movil: 'a' }, { titulo: t('ini.t.operador') }, { titulo: <span title={t('ini.t.avance_ayuda')}>{t('ini.t.avance')}</span>, num: true, movil: 'b' }, { titulo: t('ini.t.gps'), movil: 'd' }]}
           vacio={{ titulo: t('ini.t.vacio'), sub: t('ini.t.vacio_sub'), icono: 'truck' }}
           filas={abiertos.map((v) => ({
             clave: v.id, href: enlace(RUTA_VIAJES) ? conSufijo(`${RUTA_VIAJES}?q=${encodeURIComponent(v.folio)}`, sufijo) : null,

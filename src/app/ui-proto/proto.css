@@ -426,3 +426,4 @@ main:has(.sk-esq,.sk-esq-bloque,.ag-esq) .sk-avisos:not(.sk-avisos-alto){visibil
 .tbl-m tbody td{grid-column:1/-1;height:auto;padding:0;border:0;white-space:normal;text-align:left;font-size:13px;color:var(--muted);overflow-wrap:anywhere} .tbl-m tbody tr:hover td{background:none}
 .tbl-m tbody td.m-a{grid-area:1/1;font-size:14px;font-weight:600;color:var(--ink)} .tbl-m tbody td.m-b{grid-area:1/2;font-size:14.5px;font-weight:600;color:var(--ink);text-align:right;white-space:nowrap} .tbl-m tbody td.m-c{grid-area:2/1} .tbl-m tbody td.m-d{grid-area:2/2;text-align:right;justify-self:end} .tbl-m tbody td.m-no{display:none}}
 .sk-avisos-alto{margin:0 0 14px}
+@media (max-width:640px){.kpi-v:not(.kpi-t,.cifra-g){font-size:24px} .tbl-m .pj-abrir{min-height:0!important}}

@@ -96,4 +96,4 @@
 :is(.liqp-neto,.liqp-ana) .chart-caja:has(.chart-dias>span:first-child:nth-last-child(-n+2)){max-width:170px}
 @media (max-width:700px){:is(.liqp,.liqp-ana) :is(.vz-franja-l,.cuadre th) a{display:inline-flex;align-items:center;min-height:44px}}
 .liqp-ancla{scroll-margin-top:84px}
-@media (max-width:640px){.liqp-atn-fin>.row{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%} .liqp-atn-fin>.row>*{width:100%;min-width:0} .liqp-atn-fin>.row>form:last-child{grid-column:1/-1;order:-1} .liqp-atn-fin>.row .btn{width:100%;justify-content:center}}
+@media (max-width:640px){.liqp-atn-fin>.row{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%} .liqp-atn-fin>.row>*{width:100%;min-width:0} .liqp-atn-fin>.row>form:last-child{grid-column:1/-1;order:-1} .liqp-atn-fin>.row>a:first-child{grid-column:1/-1;order:2} .liqp-atn-fin>.row .btn{width:100%;justify-content:center}}

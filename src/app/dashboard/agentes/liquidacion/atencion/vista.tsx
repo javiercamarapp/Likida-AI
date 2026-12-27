@@ -51,7 +51,7 @@ export function paramsDeFiltro(f: FiltroAtencion): Array<[string, string]> {
 /** Los tipos llegan sin acento desde la fuente; en pantalla se leen bien escritos. */
 const tipoLegible = (t: string, tx: TAgentes) => (t === 'foraneo' ? tx('atn.tipo.foraneo') : t === 'rabon' ? tx('atn.tipo.rabon') : t);
 
-const TONO_ESTADO: Record<EstadoDecision, TonoInsignia> = { sin_revisar: 'critico', pendiente: 'alerta', liberada: 'ok', descartada: 'gris' };
+const TONO_ESTADO: Record<EstadoDecision, TonoInsignia> = { sin_revisar: 'gris', pendiente: 'alerta', liberada: 'ok', descartada: 'gris' };
 const TONO_TIPO: Record<TipoAtencion, TonoInsignia> = { retenida: 'alerta', excepcion: 'critico', extraordinaria: 'gris' };
 
 export function rotuloEstado(e: EstadoDecision, tx: TAgentes = TR_ES.t): string {
