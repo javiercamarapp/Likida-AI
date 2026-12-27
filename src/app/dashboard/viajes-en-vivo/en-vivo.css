@@ -40,12 +40,19 @@
 .vv .item-sel{width:100%;text-align:left;font:inherit;color:inherit;background:none;border-width:0 0 1px}
 .vv .item-sel.on{background:var(--accent-soft)}
 .vv .item-sel .sp{min-width:0}
-.vv .vv-t{display:block}
-.vv .vv-fin{display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right;white-space:nowrap}
+.vv .vv-t{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vv .vv-l{display:flex;align-items:center;justify-content:space-between;gap:10px;white-space:nowrap}
 .vv .vv-vieja{font-weight:650;color:var(--warn)}
 .vv .item-sel[data-mas-vieja]:not(.on){background:var(--warn-bg)}
 .vv .vv-cab{padding:14px 16px;border-bottom:1px solid var(--line)} .vv .vv-cab .vz-franja-l{grid-template-columns:repeat(2,minmax(0,1fr))}
-.vv .vv-det{padding:14px 16px}
+.vv .vv-det{min-width:0}
+.vv .vv-ruta{font-size:16px;font-weight:650;line-height:1.25;color:var(--ink)}
+.vv .vv-det .kv{margin-top:12px}
+.vv .vv-split{grid-template-areas:"lista mapa" "ficha ficha"} .vv .vv-split>.lst{grid-area:lista} .vv .vv-split>.vv-det{grid-area:ficha} .vv .vv-split>.vv-mapa{grid-area:mapa}
+@media (min-width:1200px){.vv .vv-split{grid-template-columns:minmax(290px,330px) minmax(0,1fr) minmax(270px,300px);grid-template-areas:"lista mapa ficha"} .vv .vv-mapa .mleg{flex-direction:column;align-items:flex-start;gap:4px} .vv .vv-split>.vv-det{max-height:calc(100vh - 210px);overflow:auto}}
+@media (max-width:1000px){.vv .vv-split{grid-template-areas:"lista" "ficha" "mapa"}}
+@media (prefers-reduced-motion:no-preference){.vv.anim .vv-det-c{animation:vv-ficha .22s var(--ease) both}}
+@keyframes vv-ficha{from{opacity:0;transform:translateX(8px)}}
 .vv .vv-det .row{margin-bottom:8px}
 .vv .vv-exc{list-style:none;margin:10px 0 0;padding:0}
 .vv .vv-exc li{padding:10px 0;border-top:1px solid var(--line)}

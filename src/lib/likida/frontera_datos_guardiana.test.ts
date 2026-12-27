@@ -379,7 +379,8 @@ import { join, relative } from 'node:path';
 // confirmar (`correo/`), número por confirmar (`telefono_pendiente.ts`), consolidados en espera, reconsulta y confirmación del SAT (`intake/`, `sat_descarga/`). Todo por `acotada`.
 // 27-dic-2026: 388 → 341, medido. El rediseño sumó `Array.from(` de gráficas y el conteo los tomaba por consultas; `ACCESO_DIRECTO` ya excluye los
 // `Array`/`Buffer` del lenguaje. No es holgura: baja al número real, sin ninguna consulta nueva.
-const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 341;
+// Segunda ola visual (27-dic-2026): +1 archivo (341 → 342), `viaje_vehiculo.ts`: qué camión se dibuja en el detalle de un viaje. Solo lectura, por `acotada` y con `tenant_id`.
+const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 342;
 // Agente 4 (Vigía), T-A4-06: +1 archivo (288 → 289), `vigia/programa/repo.ts`: el acceso a datos del programa de despacho (0795: carga, filas, cambios). Es su propio
 // `repo.ts` por frente pero la frontera de este guardia solo exime el de la raíz; todo pasa por `acotada`/`traerTodo` con `tenant_id`. Funcionalidad nueva. Un techo de integración es la SUMA de los tramos.
 // WS1 «perfil de tenant» (0770): +1 archivo y +1 llamada (288 → 289 y 1,916 → 1,917). El módulo nuevo es `lib/auth/perfil_tenant.ts`: la lectura de
@@ -839,7 +840,9 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 341;
 // con orden y límite. `cola_aprobacion` es de Likida, no de una flota. Funcionalidad nueva, no código migrado.
 // 27-dic-2026: 2,878 → 2,754, medido. El rediseño sumó `Array.from(` de gráficas y el conteo los tomaba por consultas; `ACCESO_DIRECTO` ya excluye los
 // `Array`/`Buffer` del lenguaje. No es holgura: baja al número real, sin ninguna consulta nueva.
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_754;
+// 27-dic-2026: +3 (2754 → 2757). Segunda ola visual: configuración de la unidad y conteo de mercancía en `viaje_vehiculo.ts` (+2), y las entregas de varias liquidaciones en una
+// consulta por tanda en `liquidacion_externa/repo_correo.ts` (+1), que sustituye a una por fila. Todas por `acotada` y con `tenant_id`.
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_757;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.

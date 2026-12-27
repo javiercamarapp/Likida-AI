@@ -49,24 +49,28 @@ export default async function PaginaViajesEnVivo({ searchParams }: {
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
 
   const ahora = new Date(ahoraMs());
-  const entrada = await fuentes().entradaTablero(tenantId, ahora);
+  // Las cuatro lecturas no dependen entre sí: van a la vez, y cada una falla como antes.
+  // F124: el rol se filtra en la consulta y las posibles emergencias van primero; se pide UNA de más para decir si hay más de las que se pintan.
+  // A37-L-docs-ux-calidad-01: un fallo de lectura NO es «base sin la 0650» (`null`): se distingue y se dice en pantalla.
+  const [entrada, { tareas, hayMas: hayMasTareas, conError: tareasConError }, totalEnCurso, chatDenegado, vis] = await Promise.all([
+    fuentes().entradaTablero(tenantId, ahora),
+    fuentes().escalacionesAbiertas(tenantId, TOPE_TAREAS + 1, { rol })
+      .then((l) => {
+        const legibles = l && l.filter((t) => rolPuedeLeerTarea(rol, t));
+        return { tareas: legibles && legibles.slice(0, TOPE_TAREAS), hayMas: (legibles?.length ?? 0) > TOPE_TAREAS, conError: false };
+      })
+      .catch((e) => {
+        logger.warn('viajes_en_vivo.tareas_sin_leer', { tenantId, err: e instanceof Error ? e.message : String(e) });
+        return { tareas: null, hayMas: false, conError: true };
+      }),
+    contarViajesEnCurso(tenantId, 'viajes_en_vivo.contarEnCurso'),
+    apiDenegadaPorPerfil(tenantId, '/api/dashboard/chat'),
+    getT('vis_operacion'),
+  ]);
   const terminalId = sp.terminal && UUID.test(sp.terminal) && entrada.terminales.some((t) => t.id === sp.terminal) ? sp.terminal : '';
   const clienteId = sp.cliente && UUID.test(sp.cliente) && entrada.clientes.some((c) => c.id === sp.cliente) ? sp.cliente : '';
   const soloExcepciones = sp.vista === 'excepciones';
   const tablero = armarTableroViajes({ ...entrada, filtros: { terminalId: terminalId || null, clienteId: clienteId || null, soloExcepciones } });
-  // F124: el rol se filtra en la consulta y las posibles emergencias van primero; se pide UNA de más para decir si hay más de las que se pintan.
-  // A37-L-docs-ux-calidad-01: un fallo de lectura NO es «base sin la 0650» (`null`): se distingue y se dice en pantalla.
-  const { tareas, hayMas: hayMasTareas, conError: tareasConError } = await fuentes().escalacionesAbiertas(tenantId, TOPE_TAREAS + 1, { rol })
-    .then((l) => {
-      const legibles = l && l.filter((t) => rolPuedeLeerTarea(rol, t));
-      return { tareas: legibles && legibles.slice(0, TOPE_TAREAS), hayMas: (legibles?.length ?? 0) > TOPE_TAREAS, conError: false };
-    })
-    .catch((e) => {
-      logger.warn('viajes_en_vivo.tareas_sin_leer', { tenantId, err: e instanceof Error ? e.message : String(e) });
-      return { tareas: null, hayMas: false, conError: true };
-    });
-
-  const totalEnCurso = await contarViajesEnCurso(tenantId, 'viajes_en_vivo.contarEnCurso');
   // Viajes en curso que existen pero el tablero del conductor aún no sigue: la pantalla lo dice, no niega el viaje. Con filtros activos no se afirma.
   const sinSeguimiento = !terminalId && !clienteId && !soloExcepciones && typeof totalEnCurso === 'number' ? Math.max(0, totalEnCurso - tablero.filas.length) : 0;
 
@@ -75,7 +79,7 @@ export default async function PaginaViajesEnVivo({ searchParams }: {
   if (sp.rol) ocultos.rol = sp.rol;
   const puedeAtender = puedeAsignar(rol);
   // MX-006: la caja habla con /api/dashboard/chat; bajo un perfil que lo niega (cinco_agentes) ese POST da 403, asi que no se monta.
-  const conChat = !(await apiDenegadaPorPerfil(tenantId, '/api/dashboard/chat'));
+  const conChat = !chatDenegado;
 
   async function atender(fd: FormData): Promise<void> {
     'use server';
@@ -103,7 +107,7 @@ export default async function PaginaViajesEnVivo({ searchParams }: {
 
   return (
     <>
-      <VistaViajesEnVivo t={tx} vis={await getT('vis_operacion')}
+      <VistaViajesEnVivo t={tx} vis={vis}
         tablero={tablero}
         filtros={{ terminalId, clienteId, soloExcepciones }}
         catalogo={{ terminales: entrada.terminales, clientes: entrada.clientes }}

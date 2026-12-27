@@ -146,7 +146,18 @@ describe('detalle de liquidación · comprobantes y estados', () => {
     const h = pintar({ etiqueta: (g) => ({ diesel: 'Diésel', caseta: 'Caseta', alimentacion: 'Alimentación' })[g.concepto] ?? g.concepto });
     for (const t of ['Diésel', 'Caseta', 'Alimentación', 'A-77', 'AAAA-BBBB-CCCC', 'Transferencia', 'Efectivo', '$3,500.00', '$600.00', '$1,100.00']) expect(h).toContain(t);
     expect(h).toContain('Foto archivada');
-    expect(h).not.toMatch(/<img/);
+    // La foto del ticket no se enseña (aviso de privacidad). Las únicas imágenes de la pantalla son los dibujos del camión.
+    const imagenes = [...h.matchAll(/<img[^>]*>/g)].map((m) => m[0]);
+    expect(imagenes.filter((i) => !/\bsrc="\/images\/visual\/perfil-[a-z-]+-800\.webp"/.test(i))).toEqual([]);
+  });
+
+  it('el remolque se abre solo con mercancía capturada; sin ella se dice, y no poder leerla no es «sin capturar»', () => {
+    const con = pintar({ vehiculo: { configVehicular: 'T3S2', mercancia: true } });
+    expect(con).toContain('perfil-tractocamion-carga'); expect(con).toContain('Capturada');
+    const sin = pintar({ vehiculo: { configVehicular: 'C2', mercancia: false } });
+    expect(sin).not.toContain('-carga'); expect(sin).toContain('perfil-rabon'); expect(sin).toContain('Sin capturar');
+    const ilegible = pintar({ vehiculo: { configVehicular: null, mercancia: null } });
+    expect(ilegible).not.toContain('-carga'); expect(ilegible).toContain('No se pudo leer');
   });
 
   it('el estado de cada renglón sale del motor: vigente, sin CFDI, sobre tope', () => {

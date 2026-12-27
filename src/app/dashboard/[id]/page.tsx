@@ -5,6 +5,7 @@ import { requireSessionTenant } from '@/lib/auth/guard';
 import { puedeVerArea, inicioDe, rolEfectivo } from '@/lib/auth/visibilidad';
 import { notFound, redirect } from 'next/navigation';
 import { getLiquidacionDetalle } from '@/lib/likida/analytics';
+import { getVehiculoDeViaje } from '@/lib/likida/viaje_vehiculo';
 import { etiquetaConcepto } from '@/lib/likida/cuadre/engine';
 import { puedeExportar, puedeAsignar, puedeAdministrar } from '@/lib/auth/permisos';
 import { instruccionesAlCambiarOperador } from '@/lib/likida/convenios/envio';
@@ -275,16 +276,39 @@ export default async function Detalle({
   // falló, y `pdfHref` (abajo) seguía ofreciendo la descarga (BE-A1/FE-M2).
   // Mismo criterio que `totalOperadores`/`contarCatalogo` unas líneas abajo:
   // separar "no hay dato" de "no se pudo leer el dato" en vez de igualarlos.
-  let revisionEstado: RevisionDetalle | null = null;
-  let revisionIlegible = false;
-  try {
-    revisionEstado = await leerRevision(tenantId, id);
-  } catch (err) {
-    logger.error('dashboard.detalle.revision_ilegible', {
-      tenantId, liquidacion: id, err: err instanceof Error ? err.message : String(err),
-    });
-    revisionIlegible = true;
-  }
+  //
+  // Las lecturas de aquí no dependen entre sí y van a la vez; cada una conserva su propia salida cuando falla.
+  const leerRevisionODecirlo = async (): Promise<{ estado: RevisionDetalle | null; ilegible: boolean }> => {
+    try {
+      return { estado: await leerRevision(tenantId, id), ilegible: false };
+    } catch (err) {
+      logger.error('dashboard.detalle.revision_ilegible', {
+        tenantId, liquidacion: id, err: err instanceof Error ? err.message : String(err),
+      });
+      return { estado: null, ilegible: true };
+    }
+  };
+  // Las decisiones por diferencia (mig. 1046). Un fallo de lectura —también una base sin la migración— no tumba el detalle: se ven las
+  // diferencias, se dice que no se pudo leer y no se ofrece decidir.
+  const leerDecisionesONull = async (): Promise<DecisionesLiquidacion | null> => {
+    try {
+      return await leerDecisiones(tenantId, id);
+    } catch (err) {
+      logger.error('dashboard.detalle.decisiones_ilegibles', {
+        tenantId, liquidacion: id, err: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }
+  };
+  const [{ estado: revisionEstado, ilegible: revisionIlegible }, decisiones, totalOperadores, vehiculo, vis] = await Promise.all([
+    leerRevisionODecirlo(),
+    leerDecisionesONull(),
+    // Cuántos choferes activos hay — `count exact, head`, cero filas de vuelta. Solo para la pista «20 de N» y para no pintar el control
+    // cuando de verdad no hay ninguno. `null` (no se pudo contar) NO apaga el control: no saber cuántos hay no es saber que no hay.
+    puedeAsignar(rol) ? contarCatalogo(tenantId, 'operador') : Promise.resolve(0),
+    getVehiculoDeViaje(tenantId, d.viajeId),
+    getT('vis_operacion'),
+  ]);
   const puedeFirmar = puedeFirmarLiquidacion(rol);
 
   /**
@@ -338,17 +362,6 @@ export default async function Detalle({
     } catch (err) {
       return { error: mensajeParaPantalla(err, 'firmar la liquidación', idioma) };
     }
-  }
-
-  // Las decisiones por diferencia (mig. 1046). Un fallo de lectura —también una base sin la migración— no tumba el detalle: se ven las
-  // diferencias, se dice que no se pudo leer y no se ofrece decidir.
-  let decisiones: DecisionesLiquidacion | null = null;
-  try {
-    decisiones = await leerDecisiones(tenantId, id);
-  } catch (err) {
-    logger.error('dashboard.detalle.decisiones_ilegibles', {
-      tenantId, liquidacion: id, err: err instanceof Error ? err.message : String(err),
-    });
   }
 
   /**
@@ -467,16 +480,11 @@ export default async function Detalle({
     } catch (error) { return { error: mensajeParaPantalla(error, 'regenerar el PDF', idioma) }; }
   }
 
-  // Cuántos choferes activos hay — `count exact, head`, cero filas de vuelta.
-  // Solo para la pista "20 de N" y para no pintar el control cuando de verdad
-  // no hay ninguno. `null` (no se pudo contar) NO apaga el control: no saber
-  // cuántos hay no es saber que no hay.
-  const totalOperadores = puedeAsignar(rol) ? await contarCatalogo(tenantId, 'operador') : 0;
-
   return (
     <DetalleLiquidacion
       tr={tr}
-      vis={await getT('vis_operacion')}
+      vis={vis}
+      vehiculo={vehiculo}
       d={d}
       sufijo={sufijo}
       volverA={puedeVerArea(rol, 'operacion') ? 'viajes' : 'contador'}

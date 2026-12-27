@@ -152,7 +152,7 @@ export function VistaOperadores({ tr = TR_OPERACION_ES, filas, pag, totalConocid
                 : <Vacio icono="user" titulo={t('op.vacio.titulo')} sub={puedeEditar ? t('op.vacio.admin') : t('op.vacio.otro')} />
             ) : (
               <Tabla etiqueta={t('op.tabla.etiqueta')}
-                columnas={[{ titulo: t('op.col.operador') }, { titulo: t('opf.correo') }, { titulo: t('opp.coordinador') }, { titulo: t('op.col.telefono') }]}
+                columnas={[{ titulo: t('op.col.operador'), movil: 'a' }, { titulo: t('opf.correo'), movil: 'no' }, { titulo: t('opp.coordinador'), movil: 'c' }, { titulo: t('op.col.telefono'), movil: 'd' }]}
                 filas={filas.map((f) => ({
                   clave: f.operadorId,
                   href: url({ editar: f.operadorId }),
