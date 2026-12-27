@@ -3,7 +3,7 @@ import {
   detectarColumnas, fechaDeCelda, montoDeCelda,
   parsearDesgloseHoja, parsearDesgloseTextoPdf,
   cruzarLineasDesglose, TOLERANCIA_CENTAVOS_MXN,
-  filasBitacora, bitacoraACsv, LEYENDAS_BITACORA_RMF_918,
+  filasBitacora, bitacoraACsv, leyendasBitacora918, ejercicioDeBitacora,
   type GastoCaseta, type BitacoraRmf918,
 } from './desglose_peaje';
 import { llaveUnidadDia } from '../peajes/evidencia_gps';
@@ -395,7 +395,7 @@ describe('filasBitacora', () => {
 });
 
 describe('la leyenda de la bitácora — dice qué cumple y qué NO afirma', () => {
-  const todo = LEYENDAS_BITACORA_RMF_918.join(' ');
+  const todo = leyendasBitacora918(2026).join(' ');
 
   it('nombra la fracción II como lo que este documento ES', () => {
     expect(todo).toContain('fracción II');
@@ -414,11 +414,27 @@ describe('la leyenda de la bitácora — dice qué cumple y qué NO afirma', () 
   });
 });
 
+describe('la leyenda no presenta como vigente una RMF vencida (A85-FIS-01)', () => {
+  it('ejercicio 2026: sin aviso de vencida', () => {
+    expect(leyendasBitacora918(2026).join(' ')).not.toContain('VENCIDA');
+  });
+  it('ejercicio 2027: los dos renglones que se apoyan en la RMF 2026 lo dicen', () => {
+    const vencidos = leyendasBitacora918(2027).filter((l) => l.includes('VENCIDA el 2026-12-31'));
+    expect(vencidos).toHaveLength(2);
+    expect(vencidos[0]).toContain('ejercicio 2027');
+  });
+  it('el ejercicio sale del periodo o de los cruces, y manda el año más nuevo', () => {
+    expect(ejercicioDeBitacora('2027-01-05', [{ fecha: '2026-12-30' }])).toBe(2027);
+    expect(ejercicioDeBitacora(null, [{ fecha: '2026-12-30' }, { fecha: '2027-01-02' }])).toBe(2027);
+    expect(ejercicioDeBitacora(null, [{ fecha: null }])).toBeNull();
+  });
+});
+
 describe('bitacoraACsv', () => {
   const bitacora: BitacoraRmf918 = {
     desgloseId: 'd-1', proveedor: 'IAVE', periodoDesde: '2026-08-01', periodoHasta: '2026-08-10',
     filas: [{ viajeFolio: 'F-001', origen: 'CDMX', destino: 'Querétaro', fechaCruce: '2026-08-05', caseta: 'Tepotzotlán', tag: 'IMDM12345678', montoConciliado: 189, posicionesGpsDia: 87, diferenciaAdmitida: null }],
-    leyendas: LEYENDAS_BITACORA_RMF_918,
+    leyendas: leyendasBitacora918(2026),
   };
 
   it('la leyenda viaja DENTRO del archivo, antes de la tabla', () => {
@@ -454,7 +470,7 @@ describe('bitacoraACsv', () => {
 describe('bitacoraACsv — texto del proveedor no se abre como fórmula en Excel', () => {
   it('neutraliza =, +, - y @ en caseta, tag, folio, origen y destino; los montos no se tocan', () => {
     const b: BitacoraRmf918 = {
-      desgloseId: 'd1', proveedor: 'PASE', periodoDesde: '2026-08-01', periodoHasta: '2026-08-02', leyendas: LEYENDAS_BITACORA_RMF_918,
+      desgloseId: 'd1', proveedor: 'PASE', periodoDesde: '2026-08-01', periodoHasta: '2026-08-02', leyendas: leyendasBitacora918(2026),
       filas: [{
         viajeFolio: '=1+1', origen: '+52 55', destino: '@SUM(A1)', fechaCruce: '2026-08-01', caseta: '-cmd|calc', tag: 'IMDM1',
         montoConciliado: -189.5, posicionesGpsDia: null, diferenciaAdmitida: null,
@@ -471,7 +487,7 @@ describe('bitacoraACsv — texto del proveedor no se abre como fórmula en Excel
 // empieza con «#».
 describe('bitacoraACsv — el renglón «# Desglose» con texto libre del proveedor (F31)', () => {
   const base: BitacoraRmf918 = {
-    desgloseId: 'd-1', proveedor: 'IAVE', periodoDesde: '2026-08-01', periodoHasta: '2026-08-10', filas: [], leyendas: LEYENDAS_BITACORA_RMF_918,
+    desgloseId: 'd-1', proveedor: 'IAVE', periodoDesde: '2026-08-01', periodoHasta: '2026-08-10', filas: [], leyendas: leyendasBitacora918(2026),
   };
   const renglonDesglose = (b: BitacoraRmf918): string[] => bitacoraACsv(b).split('\n').filter((l) => l.startsWith('# Desglose'));
 
