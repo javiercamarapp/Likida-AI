@@ -104,14 +104,14 @@ export function VistaCrons({ latidos, t = T_SISTEMA_ES, tb = T_BO_ES, tv = TV_ES
 
           <Tarjeta variante="flush" etiqueta={t('crons_vista.relojes_del_sistema_uno_por_uno')}>
             {/* Un punto por reloj, con los mismos tres grupos de las cifras: los que piden revisión van primero, igual que en la tabla. */}
-            <div className="bo-pie">
+            {[sinLatir.length, conFallo.length, parciales.length, lista.length - malos.size - parciales.length].filter((n) => n > 0).length > 1 ? <div className="bo-pie">
               <Puntos aria={t('crons_vista.relojes_del_sistema_uno_por_uno')} partes={[
                 { etiqueta: t('crons_vista.kpi_sin_latir'), valor: sinLatir.length, tono: 'tinta' },
                 { etiqueta: t('crons_vista.kpi_con_fallo'), valor: conFallo.length, tono: 'critico' },
                 { etiqueta: t('crons_vista.kpi_parciales'), valor: parciales.length, tono: 'alerta' },
                 { etiqueta: tv('crons.al_dia'), valor: lista.length - malos.size - parciales.length, tono: 'claro' },
               ]} />
-            </div>
+            </div> : null}
             <Tabla
               etiqueta={t('crons_vista.relojes_del_sistema_uno_por_uno')}
               columnas={[

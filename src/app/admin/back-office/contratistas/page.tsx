@@ -139,7 +139,7 @@ export default async function ContratistasPage() {
               { titulo: t('contratistas.f_nombre') }, { titulo: t('contratistas.f_esquema') }, { titulo: t('contratistas.f_cfdi') }, { titulo: t('contratistas.f_rfc') },
               { titulo: t('contratistas.f_constancia') }, { titulo: t('contratistas.f_estado') }, { titulo: <span className="sr">{t('contratistas.acciones')}</span>, num: true },
             ]}
-            vacio={{ titulo: t('contratistas.sin_contratistas'), sub: t('contratistas.sin_contratistas_detalle'), icono: 'users' }}
+            vacio={{ titulo: t('contratistas.sin_contratistas'), sub: t('contratistas.sin_contratistas_detalle'), icono: 'list' }}
             filas={todos.map((c) => {
               const e = estadoCfdiHonorarios(c);
               return {
