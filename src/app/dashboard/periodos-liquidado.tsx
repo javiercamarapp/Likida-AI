@@ -45,6 +45,8 @@ export function panelesLiquidado({ serie, hoy, veDinero, idioma, t, ancho, alto 
 }): PanelPeriodo[] {
   return periodosDisponibles(serie, hoy).map(({ clave, barras }) => {
     const rotulos = barras.map((b) => rotulo(b, clave, idioma, t));
+    // Dos o tres barras estiradas a todo lo ancho salían como bloques: se les da un ancho propio.
+    const angosto = barras.length <= 3 ? barras.length * 90 : undefined;
     // Días: la suma de los que se ven. Semana, mes y año: el que va corriendo, para que lo recibido hoy se vea hoy.
     const hi = !conResumen ? barras.length - 1 : clave === 'dia' ? barras.reduce((u, b, i) => (b.enviadas > 0 ? i : u), 0) : barras.length - 1;
     const cuentan = clave === 'dia' ? barras : [barras[hi]];
@@ -66,8 +68,8 @@ export function panelesLiquidado({ serie, hoy, veDinero, idioma, t, ancho, alto 
               </p>
             </>
           ) : !conResumen ? null : <p className="muted sm">{`${titulo}: ${veDinero ? `${mxn(monto, idioma)} · ` : ''}${cuantas(enviadas)}`}</p>}
-          <div className="mt-s">
-            <Barras valores={barras.map((b) => (veDinero ? b.monto : b.enviadas))} etiquetas={rotulos.map((r) => r.corto)} hi={hi} ancho={ancho} alto={alto}
+          <div className="mt-s" style={angosto ? { maxWidth: angosto } : undefined}>
+            <Barras valores={barras.map((b) => (veDinero ? b.monto : b.enviadas))} etiquetas={rotulos.map((r) => r.corto)} hi={hi} ancho={angosto ?? ancho} alto={alto}
               aria={titulo} textos={barras.map((b, i) => `${rotulos[i].largo}: ${veDinero ? `${mxn(b.monto, idioma)} · ` : ''}${cuantas(b.enviadas)}`)} />
           </div>
         </>

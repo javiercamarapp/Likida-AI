@@ -203,29 +203,29 @@ export async function InicioProto({
   const kpis = (
     <FilaKpi>
       {!veOperacion ? (
-        <Kpi tono="acc" etiqueta={t('ini.k.enviadas')} valor={<Cifra valor={semanaActual?.enviadas ?? null} info="resumen.desgloses_enviados" />} href={enlace(RUTA_LIQ)}
+        <Kpi tono="acc" etiqueta={t('ini.k.enviadas')} icono="mail" valor={<Cifra valor={semanaActual?.enviadas ?? null} info="resumen.desgloses_enviados" />} href={enlace(RUTA_LIQ)}
           sub={semanaActual ? t('ini.k.enviadas_sub', { n: n(semanaActual.acusadas) }) : t('ini.no_se_leyo')} />
-      ) : <Kpi tono="acc" etiqueta={t('ini.k.ruta')} valor={<Cifra valor={enRuta} info="viajes.abiertos" />} href={enlace(HREF_VIVO)}
+      ) : <Kpi tono="acc" etiqueta={t('ini.k.ruta')} icono="truck" valor={<Cifra valor={enRuta} info="viajes.abiertos" />} href={enlace(HREF_VIVO)}
         sub={enRuta === null ? t('ini.no_se_leyo') : salidas !== null ? t('ini.k.ruta_sub', { n: n(salidas) }) : t('ini.k.ruta_ahora')} />}
       {veAtencion ? (
-        <Kpi etiqueta={t('ini.k.decidir')} valor={<Cifra valor={porDecidir} info="resumen.desgloses_atencion" />} href={enlace(RUTA_ATENCION)}
+        <Kpi etiqueta={t('ini.k.decidir')} icono="receipt" valor={<Cifra valor={porDecidir} info="resumen.desgloses_atencion" />} href={enlace(RUTA_ATENCION)}
           sub={porDecidir === null ? t('ini.no_se_leyo') : semanaActual && retenidas !== null
             ? t('ini.k.decidir_sub', { enviadas: n(semanaActual.enviadas), retenidas: n(retenidas) }) : t('ini.k.decidir_solo')} />
       ) : (
-        <Kpi etiqueta={t('ini.k.revisar')} valor={<Cifra valor={porRevisar} info="resumen.por_firmar" />} href={enlace(RUTA_LIQ) ?? enlace(RUTA_LIQ_OPERACION)}
+        <Kpi etiqueta={t('ini.k.revisar')} icono="receipt" valor={<Cifra valor={porRevisar} info="resumen.por_firmar" />} href={enlace(RUTA_LIQ) ?? enlace(RUTA_LIQ_OPERACION)}
           sub={porRevisar === null ? t('ini.no_se_leyo') : t('ini.k.decidir_rev')} />
       )}
       {vePeajes ? (
-        <Kpi etiqueta={t('ini.k.casetas')} valor={<Cifra valor={sinConciliar} info="resumen.casetas_sin_conciliar" />} href={enlace(RUTA_PEAJES)}
+        <Kpi etiqueta={t('ini.k.casetas')} icono="toll" valor={<Cifra valor={sinConciliar} info="resumen.casetas_sin_conciliar" />} href={enlace(RUTA_PEAJES)}
           sub={casetas === null ? t('ini.no_se_leyo') : casetas.cruces === 0 ? t('ini.k.casetas_vacio') : montoCasetas ?? t('ini.d.periodo')} />
       ) : (
-        <Kpi etiqueta={t('ini.k.escalados')} valor={<Cifra valor={d.escalados} info="resumen.viajes_escalados" />} href={enlace(RUTA_VIAJES)}
+        <Kpi etiqueta={t('ini.k.escalados')} icono="alert" valor={<Cifra valor={d.escalados} info="resumen.viajes_escalados" />} href={enlace(RUTA_VIAJES)}
           sub={d.escalados === null ? t('ini.no_se_leyo') : t('ini.k.escalados_sub')} />
       )}
       {!veOperacion ? (
-        <Kpi etiqueta={t('ini.k.retenidas')} valor={<Cifra valor={retenidas} info="resumen.desgloses_atencion" />} href={enlace(RUTA_ATENCION)}
+        <Kpi etiqueta={t('ini.k.retenidas')} icono="clock" valor={<Cifra valor={retenidas} info="resumen.desgloses_atencion" />} href={enlace(RUTA_ATENCION)}
           sub={retenidas === null ? t('ini.no_se_leyo') : t('ini.k.retenidas_sub')} />
-      ) : <Kpi etiqueta={t('ini.k.cp')} valor={<Cifra valor={cpPorAtender} info="resumen.carta_porte_completas" />} href={enlace(RUTA_CP)}
+      ) : <Kpi etiqueta={t('ini.k.cp')} icono="doc" valor={<Cifra valor={cpPorAtender} info="resumen.carta_porte_completas" />} href={enlace(RUTA_CP)}
         sub={cp ? t('ini.k.cp_sub', { listas: n(cp.completas), total: n(cp.total) }) : t('ini.no_se_leyo')} />}
     </FilaKpi>
   );
