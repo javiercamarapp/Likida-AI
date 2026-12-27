@@ -17,15 +17,17 @@ const respuestas = new Map<string, Array<{ data: unknown; error: { message: stri
 // tiene que quedar en la consulta real, no solo filtrarse en memoria).
 const llamadas: Array<{ tabla: string; metodo: string; args: unknown[] }> = [];
 function builder(tabla: string) {
+  // La lectura del freno (`gte('enviado_en')`) tiene su propia cola: no debe gastar la respuesta de las candidatas.
+  let clave = tabla;
   const responder = () => {
-    const cola = respuestas.get(tabla);
+    const cola = respuestas.get(clave);
     return cola && cola.length > 0 ? cola.shift()! : { data: [], error: null };
   };
   const b: Record<string, unknown> = {};
   const encadenar = (metodo: string) => (...args: unknown[]) => { llamadas.push({ tabla, metodo, args }); return b; };
   Object.assign(b, {
     select: encadenar('select'), eq: encadenar('eq'), is: encadenar('is'), in: encadenar('in'),
-    lte: encadenar('lte'), or: encadenar('or'), not: encadenar('not'),
+    gte: () => { clave = `${tabla}:entrega`; return b; }, lte: encadenar('lte'), or: encadenar('or'), not: encadenar('not'),
     limit: () => b, order: encadenar('order'), update: () => b, insert: () => b,
     then: (res: (x: unknown) => unknown, rej: (e: unknown) => unknown) =>
       Promise.resolve().then(responder).then(res, rej),
@@ -61,10 +63,10 @@ vi.mock('./cola', () => ({
 const registrarCorrida = vi.fn(async (..._a: unknown[]) => undefined);
 vi.mock('./corridas', () => ({ registrarCorrida: (...a: unknown[]) => registrarCorrida(...a) }));
 
-const { correrEnviador, filtrarSuprimidos, suprimirCorreo, suprimirCorreoConfirmado, ventanaRevisionMin, autoaprobarActivo } = await import('./enviador');
+const { correrEnviador, filtrarSuprimidos, suprimirCorreo, suprimirCorreoConfirmado, ventanaRevisionMin, autoaprobarActivo, enHorarioDeEnvio, frenaPorEntrega } = await import('./enviador');
 
 const PIEZA = {
-  id: 'pieza-0000-1111', tipo: 'correo_frio', estado: 'pendiente', prospecto_id: 'pr-1',
+  id: 'pieza-0000-1111', tipo: 'correo_frio', estado: 'pendiente', fuentes: { personalizado: true }, prospecto_id: 'pr-1',
   prospecto: { empresa: 'Transportes X', correo: 'c@x.mx' },
 };
 
@@ -72,6 +74,7 @@ const ENCENDIDO_ANTES = process.env.LIKIDA_ENVIADOR_ENCENDIDO;
 const VENTANA_ANTES = process.env.LIKIDA_ENVIADOR_VENTANA_MIN;
 const AUTOAPROBAR_ANTES = process.env.LIKIDA_ENVIADOR_AUTOAPROBAR;
 afterAll(() => {
+  vi.useRealTimers();
   if (ENCENDIDO_ANTES === undefined) delete process.env.LIKIDA_ENVIADOR_ENCENDIDO;
   else process.env.LIKIDA_ENVIADOR_ENCENDIDO = ENCENDIDO_ANTES;
   if (VENTANA_ANTES === undefined) delete process.env.LIKIDA_ENVIADOR_VENTANA_MIN;
@@ -81,6 +84,8 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+  // Un martes a las 10:00 de México: dentro del horario de envío.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T16:00:00Z') });
   respuestas.clear();
   llamadas.length = 0;
   apagado = false;
@@ -369,7 +374,7 @@ describe('AGB-3 — la consulta de candidatas excluye prospectos sin correo en l
   it('la consulta a cola_aprobacion trae el join !inner y el filtro not-is-null sobre prospecto.correo', async () => {
     respuestas.set('cola_aprobacion', [{ data: [], error: null }]);
     await correrEnviador();
-    const select = llamadas.find((l) => l.tabla === 'cola_aprobacion' && l.metodo === 'select');
+    const select = llamadas.find((l) => l.tabla === 'cola_aprobacion' && l.metodo === 'select' && String(l.args[0]).includes('prospecto_id'));
     expect(select?.args[0]).toContain('prospecto:prospecto_id!inner(');
     const not = llamadas.find((l) => l.tabla === 'cola_aprobacion' && l.metodo === 'not');
     expect(not?.args).toEqual(['prospecto.correo', 'is', null]);
@@ -380,9 +385,55 @@ describe('A37-S26-01 — las piezas con fallo previo no hacen cola delante de la
   it('la consulta de candidatas ordena primero las SIN envio_error (nulls first), luego antigüedad', async () => {
     respuestas.set('cola_aprobacion', [{ data: [], error: null }]);
     await correrEnviador();
-    const ordenes = llamadas.filter((l) => l.tabla === 'cola_aprobacion' && l.metodo === 'order');
+    const ordenes = llamadas.filter((l) => l.tabla === 'cola_aprobacion' && l.metodo === 'order')
+      .slice(1) /* la primera es la del freno por entrega */;
     expect(ordenes[0].args[0]).toBe('envio_error');
     expect(ordenes[0].args[1]).toMatchObject({ ascending: true, nullsFirst: true });
     expect(ordenes[1].args[0]).toBe('creado_en');
+  });
+});
+
+describe('horario, freno por entrega y marca de personalizado (24-dic-2026)', () => {
+  it('solo sale de lunes a viernes de 9 a 18, hora de México, y no en Navidad ni Año Nuevo', () => {
+    expect(enHorarioDeEnvio(new Date('2026-12-15T16:00:00Z'))).toBe(true);   // martes 10:00
+    expect(enHorarioDeEnvio(new Date('2026-12-15T08:00:00Z'))).toBe(false);  // martes 02:00
+    expect(enHorarioDeEnvio(new Date('2026-12-16T00:00:00Z'))).toBe(false);  // martes 18:00
+    expect(enHorarioDeEnvio(new Date('2026-12-19T16:00:00Z'))).toBe(false);  // sábado
+    expect(enHorarioDeEnvio(new Date('2026-12-25T16:00:00Z'))).toBe(false);
+    expect(enHorarioDeEnvio(new Date('2027-01-01T16:00:00Z'))).toBe(false);
+  });
+  it('de madrugada no toca la cola', async () => {
+    vi.setSystemTime(new Date('2026-12-15T08:00:00Z'));
+    const r = await correrEnviador();
+    expect(r.piezasEnviadas).toBe(0);
+    expect(r.motivos.join(' ')).toMatch(/horario/);
+    expect(enviarPiezaPorCorreo).not.toHaveBeenCalled();
+  });
+  it('el freno: dos quejas, o tres rebotes que pasen del 8 %', () => {
+    expect(frenaPorEntrega({ total: 100, rebotes: 0, quejas: 1 })).toBe(false);
+    expect(frenaPorEntrega({ total: 100, rebotes: 0, quejas: 2 })).toBe(true);
+    expect(frenaPorEntrega({ total: 10, rebotes: 2, quejas: 0 })).toBe(false);
+    expect(frenaPorEntrega({ total: 10, rebotes: 3, quejas: 0 })).toBe(true);
+    expect(frenaPorEntrega({ total: 100, rebotes: 5, quejas: 0 })).toBe(false);
+  });
+  it('con muchos rebotes, o sin poder leerlos, no sale nada', async () => {
+    respuestas.set('cola_aprobacion:entrega', [
+      { data: [1, 2, 3].map((id) => ({ id, entrega_estado: 'rebotado' })), error: null },
+      { data: null, error: { message: 'db down' } },
+    ]);
+    await expect(correrEnviador()).rejects.toThrow(/detenido/);
+    await expect(correrEnviador()).rejects.toThrow(/entregas/);
+    expect(enviarPiezaPorCorreo).not.toHaveBeenCalled();
+  });
+  it('un primer correo genérico no se aprueba solo, aunque la palanca esté encendida', async () => {
+    process.env.LIKIDA_ENVIADOR_AUTOAPROBAR = 'si';
+    respuestas.set('cola_aprobacion', [{ data: [{ ...PIEZA, fuentes: { variante_b: null } }], error: null }]);
+    respuestas.set('prospecto_correo', [{ data: [], error: null }]);
+    respuestas.set('correo_suprimido', [{ data: [], error: null }]);
+    const r = await correrEnviador();
+    expect(r.motivos.join(' ')).toMatch(/no es personalizado/);
+    expect(enviarPiezaPorCorreo).not.toHaveBeenCalled();
+    const filtro = llamadas.find((l) => l.tabla === 'cola_aprobacion' && l.metodo === 'or')?.args[0];
+    expect(filtro).toContain('fuentes->>personalizado.eq.true');
   });
 });

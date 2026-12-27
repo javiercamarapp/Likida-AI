@@ -1,4 +1,4 @@
-import { unstable_cache } from 'next/cache';
+import { cacheFresco } from '@/lib/likida/cache_fresco';
 import { puedeVerArea } from '@/lib/auth/visibilidad';
 import { ultimasCorridas, type CorridaRegistrada } from '@/lib/likida/agentes/corridas';
 import { contarViajes } from '@/lib/likida/analytics';
@@ -41,13 +41,7 @@ async function leerPesos(tenantId: string): Promise<PesosLeidos | null> {
   return { cifras, leidoEn: new Date().toISOString() };
 }
 
-// Mismo guard que `lib/admin/negocio.ts`: fuera de Next (pruebas, scripts) `unstable_cache` lanza.
-function conCache(): (tenantId: string) => Promise<PesosLeidos | null> {
-  return process.env.NEXT_RUNTIME === 'nodejs'
-    ? unstable_cache(leerPesos, ['inicio-cinco-pesos'], { revalidate: SEGUNDOS_CACHE_PESOS })
-    : leerPesos;
-}
-const leerPesosConCache = conCache();
+const leerPesosConCache = cacheFresco(leerPesos, 'inicio-cinco-pesos', SEGUNDOS_CACHE_PESOS);
 
 /**
  * Las cifras en pesos del Inicio. `null` = no corresponde (rol sin dinero o flota sin perfil): la puerta está ANTES del cache y

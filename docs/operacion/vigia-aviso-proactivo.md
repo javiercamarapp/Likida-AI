@@ -4,8 +4,8 @@ Guía de operación del aviso de viaje (Agente 4). Qué hace, cómo se enciende,
 está en [vigia-cliente.md](vigia-cliente.md); el apagado de emergencia y la reversión de las migraciones, en [vigia-aviso-rollback.md](vigia-aviso-rollback.md);
 la decisión sobre grupos de WhatsApp, en [vigia-grupos-decision.md](vigia-grupos-decision.md); las plantillas de Meta, en [vigia-meta-checklist.md](vigia-meta-checklist.md).
 
-> Estado al 15-oct-2026: construido y probado con dobles y contra una base local de pruebas. Las migraciones 0795–0799 **no están aplicadas en una base
-> real**, el aviso no ha salido a ningún cliente real y las plantillas de Meta no están sometidas. Nada de lo de abajo es «en producción».
+> Estado al 24-dic-2026: las migraciones 0795–0799 y la 1047 están aplicadas y las plantillas del Vigía están aprobadas por Meta
+> ([plantillas-meta.md](plantillas-meta.md)). Falta una línea de WhatsApp activa, y el aviso todavía no ha salido a ningún cliente real.
 >
 > Desde el 24-dic-2026 el cron arma y entrega de verdad (`aviso/puerto_cron.ts`), pero **solo en las flotas que enciendan sus llaves** (migración 1047).
 > Las dos nacen apagadas en todas, también en las que ya tenían el aviso «encendido» cuando no hacía nada.
@@ -149,7 +149,7 @@ Nada de esto se hace sin la autorización del dueño de la plataforma; cada paso
 
 1. **Migraciones.** Aplicar 0795 a 0799 y la 1047 en orden, con copia de seguridad de la base antes (ver [vigia-aviso-rollback.md](vigia-aviso-rollback.md)). Verificar que `/api/health`
    dice que la base no va atrás de `supabase/migrations`.
-2. **Plantillas.** Someter a Meta las del Vigía ([vigia-meta-checklist.md](vigia-meta-checklist.md)). Sin ellas el canal `cliente_1a1` solo sirve dentro de la ventana de 24 h;
+2. **Plantillas.** Las del Vigía ya están aprobadas; comprobar que sigan activas ([vigia-meta-checklist.md](vigia-meta-checklist.md)). Sin ellas el canal `cliente_1a1` solo sirve dentro de la ventana de 24 h;
    el canal `ejecutivo_copia` no las necesita.
 3. **Programa.** En `/dashboard/agentes/vigia/programa`, subir el archivo del día de una terminal y leer lo que se entendió (filas, días, las que no se pudieron leer y por qué).
    Si el resumen no coincide con el archivo, no seguir.

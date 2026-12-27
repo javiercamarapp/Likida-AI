@@ -267,7 +267,7 @@ describe('los cuatro candados', () => {
     const r = await correrRunner();
     expect(r.agentes[0].resultado).toBe('corrio');
     // El redactor recibió el contexto de plataforma, no un tenant inventado.
-    expect(redactar).toHaveBeenCalledWith('pr-1', 'Javier', 'cron', { plataforma: true });
+    expect(redactar).toHaveBeenCalledWith('pr-1', 'Javier Cámara', 'cron', { plataforma: true });
   });
 
   it('plataforma con el techo diario ya gastado: saltado con el motivo (c5-10)', async () => {

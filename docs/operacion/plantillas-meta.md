@@ -29,7 +29,7 @@ WhatsApp solo entrega texto libre y botones interactivos dentro de las **24 h po
    - `jornada_aviso_operador_v1`
    Con ellas WhatsApp puede contestar 131049 (tope de mercadotecnia hacia esa persona: se espera 24 h) o 131050 (la persona no acepta mercadotecnia: no se reintenta).
 
-## Estado de cada plantilla (47 aprobadas, 2 por aprobar)
+## Estado de cada plantilla (49 aprobadas, 0 por aprobar)
 
 Lo asentado a mano en `ESTADO_PROVEEDOR` (`src/lib/likida/conductor/plantillas_requeridas.ts`); lo contrasta `scripts/verificar-plantillas-meta.ts --consultar`. Mientras Meta no apruebe una, el envío fuera de la ventana de 24 h devuelve `132001`, queda dicho en `wa_envio_registro` y NO se reintenta en cada pasada. Las funciones que las usan nacen **apagadas por defecto** y se encienden por flota.
 
@@ -49,8 +49,8 @@ Lo asentado a mano en `ESTADO_PROVEEDOR` (`src/lib/likida/conductor/plantillas_r
 | 12 | `regla_aviso_v1` | Mis reglas (vigilante) | — | `src/lib/likida/reglas/vigilante.ts` | 3 | — | autoritativo | aprobada |
 | 13 | `conductor_solicitud_llegada_carga_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 4 | «Ya llegué», «Voy con retraso», «Compartir ubicación» | autoritativo | aprobada |
 | 14 | `conductor_contacto_anden_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/alertas_llegada.ts` | 3 | «Aún no tengo contacto» | autoritativo | aprobada |
-| 15 | `conductor_rampa_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Opcional: solo con el reporte de llegada encendido | `src/lib/likida/conductor/alertas_llegada.ts` | 2 | «Sí, me dieron rampa», «No», «Más opciones» | autoritativo | no enviada |
-| 16 | `conductor_como_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Opcional: solo con el reporte de llegada encendido | `src/lib/likida/conductor/alertas_llegada.ts` | 2 | «Omitir» | autoritativo | no enviada |
+| 15 | `conductor_rampa_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Opcional: solo con el reporte de llegada encendido | `src/lib/likida/conductor/alertas_llegada.ts` | 2 | «Sí, me dieron rampa», «No», «Más opciones» | autoritativo | aprobada |
+| 16 | `conductor_como_descarga_v1` | Agente 5 — Conductor (ciclo con botones) | Opcional: solo con el reporte de llegada encendido | `src/lib/likida/conductor/alertas_llegada.ts` | 2 | «Omitir» | autoritativo | aprobada |
 | 17 | `conductor_salida_carga_v1` | Agente 5 — Conductor | Esenciales y completo | `src/lib/likida/conductor/ejecutor.ts` | 2 | «Ya salí», «Sigo cargando» | autoritativo | aprobada |
 | 18 | `conductor_llegada_descarga_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 3 | «Ya llegué», «Compartir ubicación» | autoritativo | aprobada |
 | 19 | `conductor_salida_descarga_v1` | Agente 5 — Conductor | Solo completo | `src/lib/likida/conductor/ejecutor.ts` | 2 | «Ya salí», «Sigo descargando» | autoritativo | aprobada |
@@ -110,7 +110,7 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 | N11 | `conductor_pedir_evidencia_v1` | P1 | no | sí | aprobada | sin llamador todavía |
 | N12 | `conductor_llegada_detectada_v1` | P2 | no | no | aprobada | sin llamador todavía |
 
-## Plantillas aprobadas (47)
+## Plantillas aprobadas (49)
 
 ### `viaje_asignado`
 
@@ -403,6 +403,44 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 | `{{3}}` | folio | F-1042 |
 
 - **Botones:** «Aún no tengo contacto» (respuesta rápida, payload `hito_sin_contacto_anden:<viaje_id>`)
+
+### `conductor_rampa_descarga_v1`
+
+- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
+- **Agente / uso:** Agente 5 — Conductor (ciclo con botones). Preguntar al llegar a descargar si ya le asignaron rampa (respaldo fuera de la ventana de 24 h).
+- **Llamador en código:** src/lib/likida/conductor/alertas_llegada.ts
+- **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)
+- **Cuerpo exacto:**
+
+  ```text
+  Hola {{1}}, sobre la entrega del viaje {{2}}: ¿ya te asignaron rampa de descarga? Toca una opción.
+  ```
+
+| Variable | Qué es | Ejemplo para Meta |
+| --- | --- | --- |
+| `{{1}}` | nombre del chofer | Juan |
+| `{{2}}` | folio | F-1042 |
+
+- **Botones:** «Sí, me dieron rampa» (respuesta rápida, payload `rampa_estado_si:<viaje_id>`); «No» (respuesta rápida, payload `rampa_estado_no:<viaje_id>`); «Más opciones» (respuesta rápida, payload `rampa_mas:<viaje_id>`)
+
+### `conductor_como_descarga_v1`
+
+- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
+- **Agente / uso:** Agente 5 — Conductor (ciclo con botones). Pregunta opcional de cómo descarga cuando no hay rampa (respaldo fuera de la ventana de 24 h).
+- **Llamador en código:** src/lib/likida/conductor/alertas_llegada.ts
+- **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)
+- **Cuerpo exacto:**
+
+  ```text
+  Hola {{1}}, en el viaje {{2}} anotamos una entrega sin rampa. Si quieres, responde cómo descargas, por ejemplo a pie de calle o a granel. Es opcional.
+  ```
+
+| Variable | Qué es | Ejemplo para Meta |
+| --- | --- | --- |
+| `{{1}}` | nombre del chofer | Juan |
+| `{{2}}` | folio | F-1042 |
+
+- **Botones:** «Omitir» (respuesta rápida, payload `rampa_como_omitir:<viaje_id>`)
 
 ### `conductor_salida_carga_v1`
 
@@ -1083,43 +1121,5 @@ Perfil **piloto** exige las P0; perfil **cinco_agentes** exige P0 y P1; la P2 es
 
 - **Botones:** ninguno
 
-## Plantillas por aprobar (2)
-
-### `conductor_rampa_descarga_v1`
-
-- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
-- **Agente / uso:** Agente 5 — Conductor (ciclo con botones). Preguntar al llegar a descargar si ya le asignaron rampa (respaldo fuera de la ventana de 24 h).
-- **Llamador en código:** src/lib/likida/conductor/alertas_llegada.ts
-- **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)
-- **Cuerpo exacto:**
-
-  ```text
-  Hola {{1}}, sobre la entrega del viaje {{2}}: ¿ya te asignaron rampa de descarga? Toca una opción.
-  ```
-
-| Variable | Qué es | Ejemplo para Meta |
-| --- | --- | --- |
-| `{{1}}` | nombre del chofer | Juan |
-| `{{2}}` | folio | F-1042 |
-
-- **Botones:** «Sí, me dieron rampa» (respuesta rápida, payload `rampa_estado_si:<viaje_id>`); «No» (respuesta rápida, payload `rampa_estado_no:<viaje_id>`); «Más opciones» (respuesta rápida, payload `rampa_mas:<viaje_id>`)
-
-### `conductor_como_descarga_v1`
-
-- **Categoría:** UTILITY · **Idioma:** `es_MX` · **Versión:** 1
-- **Agente / uso:** Agente 5 — Conductor (ciclo con botones). Pregunta opcional de cómo descarga cuando no hay rampa (respaldo fuera de la ventana de 24 h).
-- **Llamador en código:** src/lib/likida/conductor/alertas_llegada.ts
-- **Texto verificado contra Meta:** sí (texto autoritativo del catálogo)
-- **Cuerpo exacto:**
-
-  ```text
-  Hola {{1}}, en el viaje {{2}} anotamos una entrega sin rampa. Si quieres, responde cómo descargas, por ejemplo a pie de calle o a granel. Es opcional.
-  ```
-
-| Variable | Qué es | Ejemplo para Meta |
-| --- | --- | --- |
-| `{{1}}` | nombre del chofer | Juan |
-| `{{2}}` | folio | F-1042 |
-
-- **Botones:** «Omitir» (respuesta rápida, payload `rampa_como_omitir:<viaje_id>`)
+## Plantillas por aprobar (0)
 

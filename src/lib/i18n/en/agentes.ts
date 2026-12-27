@@ -678,6 +678,8 @@ export const agentes: Record<keyof typeof agentesEs, string> = {
   'proveedores.vista.est_rechazada': 'Rejected',
   'proveedores.vista.estado': 'Status',
   'proveedores.vista.facturas_de_proveedores': 'Supplier invoices',
+  'proveedores.vista.origen_correo': 'by email',
+  'proveedores.vista.origen_subida': 'uploaded file',
   'proveedores.vista.fecha': 'Date',
   'proveedores.vista.fuente_foto': 'photo',
   'proveedores.vista.fuente_pdf': 'PDF',

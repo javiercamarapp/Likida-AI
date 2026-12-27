@@ -188,7 +188,7 @@ export function armarCorreoEncargado(d: DatosAviso): Correo {
       LEYENDA,
     ],
     datos: [['Operador', nombre], ['Horas registradas', horasTexto(d.minutos, d.cotaInferior)], ['Tope', topeTexto(d.topeMin)], ['Fuente del inicio', ROTULO_PROCEDENCIA[d.fuente]]],
-    boton: { texto: 'Abrir el tablero de jornada', href: d.liga },
+    boton: { texto: 'Ver la jornada del operador', href: d.liga },
     tono: d.nivel === 'exceso' ? 'urgente' : 'atencion',
     imagen: 'viaje',
     porQueLoRecibes: 'Tu flota activó las alertas de tope de jornada y te eligió como destinatario.',

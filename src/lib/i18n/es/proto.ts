@@ -123,7 +123,7 @@ export const proto = {
   'ini.p.mes': 'Meses',
   'ini.p.anio': 'Años',
   'ini.p.t.dia': 'Últimos {n} días',
-  'ini.p.t.semana': 'La semana pasada',
+  'ini.p.t.semana': 'Esta semana',
   'ini.p.t.mes': 'Este mes',
   'ini.p.t.anio': 'Este año',
   'ini.p.liq.uno': '{n} liquidación',

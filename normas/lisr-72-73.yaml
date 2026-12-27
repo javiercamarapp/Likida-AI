@@ -151,7 +151,7 @@ nota_verificacion: >
   RENTA", pie de página "Última Reforma DOF 01-04-2024"), convertido con pdftotext -layout y
   transcritos literalmente los artículos 72 y 73 completos (Capítulo VII, "DE LOS COORDINADOS",
   páginas 84-86 de 313 del PDF). Es la ficha que faltaba: el código (`administracion.ts`,
-  `entrevista.ts`, `fiscal.ts`) y los evals (`banco-contador.ts`) citan "LISR 72-73" desde antes de la
+  `entrevista.ts`, `fiscal.ts`) citan "LISR 72-73" desde antes de la
   auditoría 18-c2, pero no existía una ficha propia — solo se llegaba a este fundamento a través de
   las fichas de la RFA (rfa-2026-2.9), que lo mencionan de pasada. Ahora la ley que sostiene el
   régimen de coordinados tiene su propia ficha verificada, independiente de la RFA que lo
@@ -200,4 +200,3 @@ usado_en_codigo:
   - "src/lib/likida/repo.ts — actualizarFacilidad15 coteja la declaración manual de /admin/flotas contra la clave antes de conceder (auditoría 29, FIS-C1)"
   - "src/lib/likida/perfil/entrevista.ts — la pregunta de régimen SAT que deriva regimenElegible, y detectarRegimen (mapea texto libre a 624/601/612)"
   - "src/lib/saas/fiscal.ts — catálogo REGIMENES (601/603/612/621/624/626) usado al capturar el receptor del CFDI de la mensualidad"
-  - "src/lib/evals/banco-contador.ts — Q8 (tope de $1,000,000 de la RFA 2.2 ¿por coordinado o por integrante?) y Q16 (RFA vs. Carta Porte, pruebas independientes)"

@@ -678,7 +678,7 @@ async function loteRedactor(
       // Sin budget = modo PLATAFORMA (c5-10): gasto de Likida, techo vigilado
       // por el runner contra el gasto medido del día — el mismo contrato que
       // investigador/SDR/enviador.
-      const r = await redactarCorreoFrio(c.id, c.vendedor?.nombre?.trim() || 'Javier', 'cron', budget ? {
+      const r = await redactarCorreoFrio(c.id, c.vendedor?.nombre?.trim() || 'Javier Cámara', 'cron', budget ? {
         tenantId: budget.tenantId,
         budget,
       } : { plataforma: true });

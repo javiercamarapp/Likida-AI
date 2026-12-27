@@ -170,6 +170,7 @@ describe('guardia: enumeración de rutas y acciones de servidor', () => {
       // 21-dic-2026: las mismas acciones, ahora en la sección que la pestaña «Configuración» monta junto a las demás.
       // 24-dic-2026: los umbrales de la jornada de la flota (horas y descansos). No lee ni escribe liquidaciones ni importes.
       'configuracion/jornada.tsx#guardar',
+      'configuracion/jornada.tsx#guardarAlerta',
       'configuracion/seccion.tsx#accionGuardar',
       'formato/seccion.tsx#accionGuardarAjustes',
       'formato/seccion.tsx#accionGuardarTelefonos',

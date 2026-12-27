@@ -6,8 +6,8 @@ import { V } from './constructores';
 export const INFO_OPERACION_EN: Record<keyof typeof INFO_OPERACION, InfoTexto> = {
   // ── trips ──
   'resumen.liquidado_semana': V(
-    'Settled last week', 'What the settlements sent to the drivers added up to.',
-    'Adds the total in pesos of the settlements sent from Monday to Sunday, by send date. Other currencies are counted apart.',
+    'Settled', 'What the settlements sent to the drivers added up to.',
+    'Adds the total in pesos of the settlements sent in that period, by send date. Weeks run Monday to Sunday. Other currencies are counted apart.',
     'Settlements sent by your fleet, Mexico time.',
   ),
   'resumen.casetas_sin_conciliar': V(
