@@ -148,7 +148,7 @@ export default async function PaginaAgenteConductores({
         </Bloque>
       }
       tablero={
-        <Bloque mensaje={tx('rest.no_se_pudo_leer_el_tablero')} esqueleto={<EsqBloque />}>
+        <Bloque mensaje={tx('rest.no_se_pudo_leer_el_tablero')} esqueleto={<EsqBloque alto={420} />}>
           <BloqueTableroHitos
             pTablero={pTablero} pCatalogos={pCatalogos} pSitios={pSitios} pEpisodios={pEpisodios} filtros={filtrosVista} ocultos={ocultos}
             verId={uuidONada(sp.ver)} pagina={sp.pag} hrefOperadores={puedeVerRuta(rol, '/dashboard/operadores', perfil) ? `/dashboard/operadores${sufijoTenant(sp)}` : null}

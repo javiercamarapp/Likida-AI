@@ -76,7 +76,7 @@ export function VistaBandeja({ pestanas, exportados, tr, datos, hilo, chat, filt
           ],
         }} />
       )}>
-      <Bloque mensaje={tx('bj.error')} esqueleto={<EsqBloque />}>
+      <Bloque mensaje={tx('bj.error')} esqueleto={<EsqBloque alto={640} />}>
         {exportados ?? <ContenidoBandeja tr={tr} datos={datos} hilo={hilo} chat={chat} filtros={filtros} ahoraMs={ahoraMs} puedeDecidir={puedeDecidir} acciones={acciones} ocultos={ocultos} standby={standby} demo={demo} />}
       </Bloque>
     </PantallaAgente>
@@ -143,7 +143,7 @@ export async function ContenidoBandeja({ tr, datos, hilo, chat, filtros, ahoraMs
               {tx('bj.vacio_filtro.detalle')}
             </VacioAgente>
           ) : (<>
-            {!hayFiltros && <Franja partes={PRIORIDADES_BANDEJA.map((p) => ({ etiqueta: tx(`bj.prio.${p}`), valor: cifras.porPrioridad[p], tono: PARTE_PRIORIDAD[p] }))} total={todas.length} aria={trVisCuenta(tr.idioma)('bandeja.franja')} />}
+            {!hayFiltros && PRIORIDADES_BANDEJA.filter((p) => cifras.porPrioridad[p] > 0).length > 1 && <Franja partes={PRIORIDADES_BANDEJA.map((p) => ({ etiqueta: tx(`bj.prio.${p}`), valor: cifras.porPrioridad[p], tono: PARTE_PRIORIDAD[p] }))} total={todas.length} aria={trVisCuenta(tr.idioma)('bandeja.franja')} />}
             {PRIORIDADES_BANDEJA.map((p) => {
               const grupo = visibles.filter((f) => f.prioridad === p);
               if (grupo.length === 0) return null;

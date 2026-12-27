@@ -106,7 +106,7 @@ export function PestanaConciliacion({
               <Franja aria={v('pj.reparto.titulo')} formato={n} total={sel.total} partes={[
                 { etiqueta: v('pj.reparto.conciliados'), valor: sel.cuadra, tono: 'ok' },
                 { etiqueta: v('pj.reparto.no_cuadra'), valor: sel.noCuadra, tono: 'alerta' },
-                { etiqueta: v('pj.reparto.sin_gasto'), valor: sel.sinContraparte, tono: 'critico' },
+                { etiqueta: v('pj.reparto.sin_gasto'), valor: sel.sinContraparte, tono: 'medio' },
                 ...(porComparar > 0 ? [{ etiqueta: v('pj.reparto.por_revisar'), valor: porComparar, tono: 'claro' as const }] : []),
               ]} />
             </Tarjeta>

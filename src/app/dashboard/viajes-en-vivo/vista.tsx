@@ -200,7 +200,7 @@ export function VistaViajesEnVivo({ tablero, filtros, catalogo, accionUrl, ocult
   const sinSenal = filas.filter((f) => !tieneSenal(f.posicion?.frescura)).length;
   const vacio = filas.length === 0;
   // Un punto por viaje sobre la lista; con más de 60 no caben y el conteo se queda en la frase del encabezado.
-  const conPuntos = tablero.gpsDisponible && !vacio && filas.length <= MAX_PUNTOS;
+  const conPuntos = tablero.gpsDisponible && !vacio && filas.length <= MAX_PUNTOS && sinSenal > 0 && sinSenal < filas.length;
   const sub = vacio && n === 0 && !hayFiltro ? t('vv.sub.vacio') : [
     t('vv.sub.ruta', { n: numero(n, idioma) }),
     tablero.gpsDisponible && !vacio && !conPuntos ? t('vv.sub.sin_senal', { n: numero(sinSenal, idioma) }) : null,

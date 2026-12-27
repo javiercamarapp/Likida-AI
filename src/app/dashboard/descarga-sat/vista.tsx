@@ -307,8 +307,9 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
       cifras={buzonVacio ? undefined : cifras}
       etiquetaCifras={tr('descargaSat.vista.buzonDelSat')}
     >
-      {/* Con alguna lectura caída no se dibuja: un paso «por hacer» que en realidad no se pudo leer mandaría a repetir lo ya hecho. */}
-      {!datos.incompleta && c ? (
+      {/* Con alguna lectura caída no se dibuja: un paso «por hacer» que en realidad no se pudo leer mandaría a repetir lo ya hecho.
+          Con facturas bajadas y el buzón sin declarar (llegaron por otra vía) tampoco: el camino no sería cierto. */}
+      {!datos.incompleta && c && (buzonVacio || caminoSat(cfg, c, hoy, v)[1]?.estado === 'hecho') ? (
         <Tarjeta titulo={v('sat.camino.titulo')}>
           <Recorrido aria={v('sat.camino.titulo')} hitos={caminoSat(cfg, c, hoy, v)} />
         </Tarjeta>

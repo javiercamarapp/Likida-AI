@@ -36,7 +36,7 @@ const FORMAS: Readonly<Record<string, () => ReactNode>> = {
         <div className="grid g3">
           {veces(6, (i) => (
             <div key={i} className="card agente">
-              <div className="top"><span className="ico" /><div className="sp"><Barra a="m" /></div></div>
+              <div className="top"><span className="ico ico-r" /><div className="sp"><Barra a="m" /></div></div>
               <p><Barra a="full" /><br /><Barra a="l" /></p>
               <div className="met">{veces(3, (k) => <div key={k}><b><Barra a="xs" /></b><span><Barra a="s" /></span></div>)}</div>
               <span className="btn"><Barra a="s" /></span>

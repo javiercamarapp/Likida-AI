@@ -8,6 +8,7 @@ import { getSuscripcion } from '@/lib/saas/suscripcion';
 import { agenteProximamenteDeRuta, moduloProximamenteDeRuta, puedeVerArea, puedeVerRuta, type AgenteCliente, type PerfilTenant } from '@/lib/auth/visibilidad';
 import { getT } from '@/lib/i18n/servidor';
 import { BotonEnlace, EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, SinDato, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
+import { Ilustracion, type NombreRender } from '@/app/ui-proto/visual/ilustracion';
 import { Barras, Spark } from '@/app/ui-proto/graficas';
 import { Cifra } from '@/app/ui-proto/cifra';
 import { Icono } from '@/app/ui-proto/iconos';
@@ -21,6 +22,10 @@ import { leerActividadPortada, leerComprobantesPortada, leerConductoresPortada, 
 import { leerEncendidos } from '@/lib/likida/agentes/encendido';
 import { QueHara } from './que-hara';
 
+/** El objeto que representa a cada agente en su tarjeta. */
+const RENDER_AGENTE: Readonly<Record<string, NombreRender>> = {
+  liquidacion: 'liquidacion', peajes: 'caseta', carta_porte: 'expediente', vigia: 'diadema', conductor: 'telefono', comprobantes: 'comprobantes',
+};
 const RUTA_ATENCION = '/dashboard/agentes/liquidacion/atencion';
 const RUTA_CONEXIONES = '/dashboard/conexiones';
 
@@ -109,7 +114,7 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
   // Las dos cifras de arriba son de agentes que ESTE rol abre: primero Liquidación; sin ella, lo que sí trabaja. Que el rol no abra un
   // agente no dice nada del agente, así que nunca se pinta como apagado ni como «sin dato».
   const cifras = [
-    opera('liquidacion') ? <Kpi key="enviadas" icono="send" grafica={semanas && semanas.length > 1 ? <Spark valores={semanas.map((s) => s.enviadas)} /> : undefined} etiqueta={t('ag.k.enviadas')} valor={<Cifra valor={semana?.enviadas ?? null} info="resumen.desgloses_enviados" />}
+    opera('liquidacion') ? <Kpi key="enviadas" icono="send" grafica={semanas && semanas.length > 3 ? <Spark valores={semanas.map((s) => s.enviadas)} /> : undefined} etiqueta={t('ag.k.enviadas')} valor={<Cifra valor={semana?.enviadas ?? null} info="resumen.desgloses_enviados" />}
       sub={semana ? t('ini.k.enviadas_sub', { n: n(semana.acusadas) }) : t('ini.no_se_leyo')} /> : null,
     veAtencion ? <Kpi key="decidir" icono="flag" etiqueta={t('ag.k.decidir')} valor={<Cifra valor={porDecidir} info="resumen.desgloses_atencion" />} href={conSufijo(RUTA_ATENCION, sufijo)}
       sub={porDecidir === null ? t('ini.no_se_leyo') : t('ag.k.decidir_sub')} /> : null,
@@ -138,7 +143,7 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
             return (
               <article key={f.clave} className="card agente">
                 <div className="top">
-                  <span className="ico"><Icono nombre={ICONO_AGENTE[f.clave] ?? 'agent'} /></span>
+                  {RENDER_AGENTE[f.clave] ? <span className="ico ico-r"><Ilustracion nombre={RENDER_AGENTE[f.clave]} lado={64} /></span> : <span className="ico"><Icono nombre={ICONO_AGENTE[f.clave] ?? 'agent'} /></span>}
                   <div className="sp"><h2>{f.nombre}</h2></div>
                   {encendidos[f.clave] === 'apagado' ? <Insignia>{t('ini.ag.apagado')}</Insignia>
                     : encendidos[f.clave] === 'sin_lectura' ? <Insignia tono="alerta">{t('ini.no_se_leyo')}</Insignia>

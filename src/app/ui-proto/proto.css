@@ -94,7 +94,7 @@
   --rail-w:60px;
   font:400 var(--fs)/1.45 var(--font);color:var(--txt);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums lining-nums;
 }
-@media (pointer:coarse){.sk-app,.sk-capa{--h-ctl:44px;--h-btn:44px;--h-chip:36px;--h-tab:40px;--h-row:44px}}
+@media (pointer:coarse){.sk-app,.sk-capa{--h-ctl:44px;--h-btn:44px;--h-chip:44px;--h-tab:44px;--h-row:44px}}
 /* El fondo del documento es el del tema (el marco lo pide con `:has`, sin tocar login ni páginas públicas). */
 /* El lienzo del documento (overscroll de iOS) también es el del prototipo. */
 html:root:has(.sk-app){--bg:#F6F6F7;--ink:#0E0E10}
@@ -221,7 +221,7 @@ html:has(.sk-app) body{background:radial-gradient(1200px 520px at 85% -10%,#ECEC
 .chart-caja{container-type:inline-size} .chart-caja .chart{min-height:120px} .chart-dias{display:flex;margin-top:5px;font:12px var(--font);color:var(--muted)} .chart-dias span{flex:1 1 0;min-width:0;display:flex;justify-content:center;white-space:nowrap} @container (max-width:560px){.chart-dias .salta{visibility:hidden}}
 .globo-caja{position:relative;display:block} .globo-caja.dona{display:inline-block;flex:none;line-height:0} .globo-capa{position:absolute;inset:0;z-index:1;cursor:crosshair;touch-action:pan-y} .globo-franja{position:absolute;top:0;bottom:0;border-radius:6px;background:currentColor;opacity:.08;pointer-events:none}
 .globo{position:absolute;z-index:5;transform:translateY(calc(-100% - 8px));padding:6px 10px;border-radius:8px;background:var(--ink);color:#fff;border:1px solid rgba(255,255,255,.28);font:600 12.5px/1.35 var(--font);white-space:nowrap;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.25)}
-.periodos{display:inline-flex;gap:2px;margin-bottom:12px;padding:3px;border-radius:99px;background:rgba(127,127,135,.16)} .periodos button{height:26px;padding:0 11px;border:0;border-radius:99px;background:none;color:inherit;font:600 12px var(--font);cursor:pointer;opacity:.75} .periodos button:hover{opacity:1} .periodos button.on{background:var(--ink);color:#fff;opacity:1} .card.dark .periodos button.on{background:#fff;color:#111} @media (pointer:coarse){.periodos button{height:36px}}
+.periodos{display:inline-flex;gap:2px;margin-bottom:12px;padding:3px;border-radius:99px;background:rgba(127,127,135,.16)} .periodos button{height:26px;padding:0 11px;border:0;border-radius:99px;background:none;color:inherit;font:600 12px var(--font);cursor:pointer;opacity:.75} .periodos button:hover{opacity:1} .periodos button.on{background:var(--ink);color:#fff;opacity:1} .card.dark .periodos button.on{background:#fff;color:#111} @media (pointer:coarse){.periodos button{height:44px}}
 .spark{display:block} .spark-line{fill:none;stroke:var(--c1);stroke-width:2;stroke-linejoin:round} .spark-fill{fill:var(--accent-soft)}
 .donut{flex:none} .donut .arc{fill:none;stroke-width:14;transform-origin:center} .donut .a0{stroke:var(--c1)} .donut .a1{stroke:var(--c2)} .donut .a2{stroke:var(--c4)} .donut .a3{stroke:var(--c3)} .donut .a4{stroke:var(--c5)} .donut .a5{stroke:var(--c6)} .donut-n{fill:var(--ink);font:650 20px var(--font)}
 .leyenda{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:8px} .leyenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px;box-shadow:inset 0 0 0 1px var(--chart-borde)}
@@ -415,4 +415,8 @@ html:has(.sk-app) .rv-toasts .rv-aviso__icono{flex:none;margin-top:3px} html:has
 .anim[data-vista] :is(.card,.kpi,.chart *,.donut .arc,.hb-t i,.fun-b i,.prog i,.spark *,.vz-render,.vz-franja-b i,.vz-cascada-p i,.vz-cmp-p i,.vz-puntos-g i,.vz-cal-c,.vz-rec li,.vz-anillo-v){animation:none} .anim[data-vista] :is(.chart .ln,.spark-line){stroke-dashoffset:0}
 .sk-carga{min-height:calc(100vh - 120px)}
 @media (min-width:701px){.vz-rec{flex-wrap:wrap;row-gap:18px} .vz-rec li{flex:1 1 124px}}
-@media (pointer:coarse){.vz-franja-l li{min-height:44px} .vz-franja-l a{display:flex;align-items:center;min-height:44px}}
+@media (pointer:coarse){.btn-sm{height:44px;padding:0 15px;font-size:13.5px} .vz-franja-l li{min-height:44px} .vz-franja-l a{display:flex;align-items:center;min-height:44px}}
+@media (min-width:701px){.vz-franja-l{display:flex;flex-wrap:wrap;gap:4px 28px}}
+.agente .ico.ico-r{width:76px;height:76px;border-radius:20px;background:linear-gradient(160deg,var(--panel),var(--bg2));border:1px solid var(--line)}
+/* Los avisos del pie esperan a que termine de llegar la pantalla: si no, quedan a la vista a media página y brincan. */
+main:has(.sk-esq,.sk-esq-bloque,.ag-esq) .sk-avisos{visibility:hidden}
