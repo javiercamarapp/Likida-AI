@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToReadableStream } from 'react-dom/server';
 
 // LA PORTADA «AGENTES»: cada tarjeta dice las cifras de la ficha de su agente (leídas con el lector de esa ficha), «sin dato» solo si la
 // lectura falla, y la actividad cuenta corridas reales por día de los agentes que el usuario abre.
@@ -49,7 +49,12 @@ const tablero = (n = 3) => ({
   config: { slaRespuestaMin: 30 }, gerentes: [], pendientes: [{ conversacionId: 'c0' }],
   conversaciones: Array.from({ length: n }, (_, i) => hilo(`c${i}`, i < 2 ? '2026-12-21T17:00:00Z' : null)),
 });
-const pintar = async (rol = 'flota_admin') => renderToStaticMarkup(await VistaAgentes({ tenantId: 't-1', rol, perfil: null, proximos: [], sufijo: '' }));
+/** Cada tarjeta llega con su lectura: se espera el flujo completo y se lee la pantalla ya armada. */
+const pintar = async (rol = 'flota_admin') => {
+  const flujo = await renderToReadableStream(await VistaAgentes({ tenantId: 't-1', rol, perfil: null, proximos: [], sufijo: '' }), { progressiveChunkSize: Infinity });
+  await flujo.allReady;
+  return (await new Response(flujo).text()).replace(/<!--.*?-->/g, '');
+};
 /** El texto de la tarjeta que abre `href`. */
 const tarjeta = (html: string, href: string) => (html.match(/<article[\s\S]*?<\/article>/g) ?? []).find((a) => a.includes(`href="${href}"`))?.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|') ?? '';
 

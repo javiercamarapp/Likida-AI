@@ -68,3 +68,33 @@ p.rv-cp__linea, .rv-cp__linea-cab { display: block; }
 .cpp-filtro-tabla { width: 220px; }
 .cpp-tabla .card.soft .card-b { padding: 14px 18px; } /* el cajón vive dentro de la tarjeta sin relleno */
 .cpp-avisos:not(:empty) { margin-bottom: 14px; }
+
+/* ── El renglón elegido y su protagonista al lado de la tabla. ── */
+.cpp-filtro { flex-wrap: nowrap; }
+.cpp-prota { display: none; }
+@media (max-width: 1180px) { .cpp-filtro { flex-wrap: wrap; } }
+@media (min-width: 1181px) {
+  .cpp .cpp-filtro .inp[type=search] { min-width: 0; width: 230px; }
+  .g21 > .cpp-tabla { align-self: start; }
+  .cpp-tabla .tbl tr[data-elegida] > td { background: var(--bg2); }
+  .cpp-tabla .tbl tr[data-elegida] > td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
+  .cpp-tabla .tbl tbody tr { cursor: pointer; }
+  .cpp-prota { display: grid; gap: 12px; padding: 18px; background: radial-gradient(75% 40% at 50% 30%, var(--panel), transparent), var(--bg2); }
+}
+.cpp-prota-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.cpp-prota-h > div { min-width: 0; }
+.cpp-prota-h h2 { font-size: 20px; line-height: 1.15; letter-spacing: -.4px; overflow-wrap: anywhere; }
+.cpp-prota-h p { margin-top: 2px; font-size: 13px; color: var(--muted); }
+.cpp-prota-r { display: grid; place-items: center; }
+.cpp-prota-f { margin: 0; padding: 10px 12px; list-style: none; display: grid; gap: 4px; border-radius: var(--radius-s); box-shadow: inset 0 0 0 1px var(--line2); background: var(--panel); font-size: 13px; font-weight: 600; color: var(--ink); }
+.cpp-prota-d { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin: 0; }
+.cpp-prota-d dt { font-size: 12px; color: var(--muted); }
+.cpp-prota-d dd { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.cpp-prota-c { padding-top: 10px; border-top: 1px solid var(--line); }
+.cpp-prota-c h3 { font-size: 14px; }
+.cpp-prota-c ul { margin: 6px 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; }
+.cpp-prota-c li { display: flex; justify-content: space-between; gap: 12px; }
+.cpp-prota-c li > span { min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; overflow-wrap: anywhere; }
+.cpp-prota-c li > b { flex: none; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* Con altura de sobra, la columna acompaña a la lista: el renglón elegido y su detalle se ven juntos aunque la lista sea larga. */
+@media (min-width: 1181px) and (min-height: 860px) { .cpp-lado { position: sticky; top: 76px; align-self: start; } }

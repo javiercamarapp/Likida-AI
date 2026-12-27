@@ -149,7 +149,12 @@ export default async function OnboardingFlotaPage({
         {puedeAdministrar(s.rol) && !onboardingFiscalListo(perfil) && (
           <form action={posponer} className="rv-ob__pospuesto">{t('op.no_tienes_a_la_mano_tus')}{' '}<Boton type="submit" variante="ghost" tamano="sm">{t('op.lo_confirmo_con_mi_contador')}</Boton>{' '}{t('op.el_resumen_se_abre_con_un')}</form>
         )}
-        {/* El asistente va primero; el avance y sus datos, plegados, después. */}
+        {/* Primero cuánto falta; luego el asistente, y sus datos plegados al final. */}
+        {/* Indicador de avance (plantilla FL de Rovaq): cuántos datos del perfil ya están declarados, contados del perfil guardado, nunca estimados. */}
+        <div className="rv-ob__avance">
+          <Anillo hecho={entrevista.declaradas.length} total={CATALOGO.length} lado={64} aria={tv('perfil.anillo')}
+            sub={<span className="rv-ob__avance-txt">{t('op.ob.avance', { n: entrevista.declaradas.length, total: CATALOGO.length })}</span>} />
+        </div>
         <ChatEntrevista
           preguntaInicial={preguntaInicial}
           preguntaIdInicial={entrevista.siguiente?.id ?? null}
@@ -160,11 +165,6 @@ export default async function OnboardingFlotaPage({
           formulario={formulario}
         />
         <div className="rv-ob__fl">
-        {/* Indicador de avance (plantilla FL de Rovaq): cuántos datos del perfil ya están declarados, contados del perfil guardado, nunca estimados. */}
-        <div className="rv-ob__avance">
-          <Anillo hecho={entrevista.declaradas.length} total={CATALOGO.length} lado={96} aria={tv('perfil.anillo')}
-            sub={<span className="rv-ob__avance-txt">{t('op.ob.avance', { n: entrevista.declaradas.length, total: CATALOGO.length })}</span>} />
-        </div>
         {/* Pasos de la entrevista (plantilla FL): una tarjeta por dato del perfil con su chip de estado y el paso actual con borde. Todo sale del perfil guardado. */}
         <Disclosure titulo={t('op.ob.ver')} variante="linea">
         <ol className="rv-ob__pasos-fl" aria-label={t('op.ob.pasos')}>

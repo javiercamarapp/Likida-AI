@@ -3,7 +3,7 @@
 .rv-ob__pospuesto, .rv-ob__fl, .rv-ob__portada, .rv-ob__listo { position: relative; z-index: 1; }
 .rv-ob__pospuesto { padding-bottom: 12px; text-align: center; font-size: 13px; color: var(--muted); }
 .rv-ob__fl { width: 100%; max-width: 780px; margin: 24px auto 0; }
-.rv-ob__avance { margin-bottom: 12px; }
+.rv-ob__avance { position: relative; z-index: 1; align-self: center; margin-bottom: 4px; }
 .rv-ob__avance-txt { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .rv-ob__pasos-fl { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 8px; margin: 0; padding: 0; }
 .rv-ob__paso-fl { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); font-size: 14px; }

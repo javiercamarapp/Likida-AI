@@ -4,19 +4,14 @@ import type { ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { CargaPagina } from '@/app/ui-proto/cargas';
 import { textoUi } from '@/app/ui-proto/logica/texto-ui';
+import { Barra, HuecoAgente, HuecoCifra } from './huecos-portada';
+import './portada.css';
 
 // Mientras carga un agente (CT-CAL-06: sin esto cada navegación dejaba la pantalla anterior congelada). Tres pantallas llevan su propia
 // forma porque la común reservaba otra altura y todo brincaba al llegar los datos; las demás usan `CargaPagina`.
 
-const Barra = ({ a }: { a: 'xs' | 's' | 'm' | 'l' | 'full' }) => <i className="sk-esq" data-a={a} />;
 const veces = (n: number, f: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => f(i));
 
-const HuecoCifra = ({ oscura }: { oscura?: boolean }) => (
-  <div className={oscura ? 'kpi dark' : 'kpi'}>
-    <span className="kpi-c"><span className="kpi-l"><Barra a="m" /></span><span className="vz-placa vz-placa-s" /></span>
-    <b className="kpi-v"><Barra a="s" /></b><span className="kpi-s"><Barra a="l" /></span>
-  </div>
-);
 const Encabezado = ({ acciones }: { acciones: number }) => (
   <div className="ph">
     <div><div className="sk-carga-h"><Barra a="m" /></div><div className="ph-s"><Barra a="l" /></div></div>
@@ -34,14 +29,7 @@ const FORMAS: Readonly<Record<string, () => ReactNode>> = {
       <div className="kpis k3">{veces(3, (i) => <HuecoCifra key={i} />)}</div>
       <div className="mt">
         <div className="grid g3">
-          {veces(6, (i) => (
-            <div key={i} className="card agente">
-              <div className="top"><span className="ico ico-r" /><div className="sp"><Barra a="m" /></div></div>
-              <p><Barra a="full" /><br /><Barra a="l" /></p>
-              <div className="met">{veces(3, (k) => <div key={k}><b><Barra a="xs" /></b><span><Barra a="s" /></span></div>)}</div>
-              <span className="btn"><Barra a="s" /></span>
-            </div>
-          ))}
+          {veces(6, (i) => <HuecoAgente key={i} />)}
         </div>
       </div>
     </>
