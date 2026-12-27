@@ -171,7 +171,7 @@ function Filtros({ filtro, contexto, tx }: { filtro: FiltroAtencion; contexto: A
         ...TIPOS_ATENCION.map((t) => ({ href: ruta({ tipo: t }), nombre: rotuloTipo(t, tx), activo: filtro.tipo === t })),
       ]} />
       <span className="sp" />
-      <form method="get" action={RUTA_ATENCION} className="liqp-fechas" aria-label={tx('atn.f.etiqueta')}>
+      <form key={query([], paramsDeFiltro(filtro))} method="get" action={RUTA_ATENCION} className="liqp-fechas" aria-label={tx('atn.f.etiqueta')}>
         {[...contexto, ...(filtro.tipo ? [['tipo', filtro.tipo] as [string, string]] : [])].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <select className="sel" name="motivo" aria-label={tx('atn.f.motivo')} defaultValue={filtro.motivo ?? ''}>
           <option value="">{tx('liqp.atn.todo_motivo')}</option>

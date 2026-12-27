@@ -218,7 +218,7 @@ export async function PanelVendedor({
             )}
           </div>
           <Pila>
-          {etapas.length > 0 ? <Tarjeta titulo={esVendedor ? tVis('vend.embudo') : tVis('vend.embudo_todos')}><Embudo filas={etapas} /></Tarjeta> : null}
+          {etapas.length > 1 ? <Tarjeta titulo={esVendedor ? tVis('vend.embudo') : tVis('vend.embudo_todos')}><Embudo filas={etapas} /></Tarjeta> : null}
           <Tarjeta titulo={tu('vend.tu_comision')}>
             <p className="vnd-regla">
               <span>{tu('vend.regla_primer', { pct: porcentaje(COMISION_PRIMER_MES * 100, 0, idioma) })}</span>
