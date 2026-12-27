@@ -98,6 +98,8 @@ export interface DependenciasAtencion {
   destinatarios: (tenantId: string) => Promise<string[]>;
   enviar: (para: string[], correo: Correo, op: OpcionesEnvio) => Promise<ResultadoEnvio>;
   enlaceBandeja: () => string;
+  /** ¿La flota tiene el plan en pausa o cancelado? Entonces su correo no puede salir: no se intenta. Sin ella se intenta siempre. */
+  planDetenido?: (tenantId: string) => Promise<boolean>;
   /**
    * 1-dic-2026: el aviso a la oficina cuando la corrida de hoy solo trajo retenidas y no salió ningún desglose a RH (sin entregas no hay
    * lote ni copia). Best-effort: si lanza, solo se registra. Opcional: sin ella no corre. Ver `avisarCorridaSinEnvios`.
@@ -128,6 +130,11 @@ export async function dependenciasAtencionPorOmision(): Promise<DependenciasAten
       return [...new Set([...admins, ...revisores].map((c) => c.trim().toLowerCase()).filter((c) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c)))].slice(0, 20);
     },
     enviar: correo.enviarCorreo,
+    // `ilegible` NO cuenta como detenido: ahí se sigue intentando y avisando, para no callar por una lectura fallida.
+    planDetenido: async (t) => {
+      const v = await (await import('@/lib/saas/salidas_flota')).veredictoSalidasDeFlota(t);
+      return v.estado === 'pausada' || v.estado === 'cancelada';
+    },
     enlaceBandeja: () => `${url.appUrl()}/dashboard/agentes/liquidacion/atencion`,
     corridaSinEnvios: async (t) => {
       const ec = await import('./entrega_correo');
@@ -179,6 +186,7 @@ export function detalleMarca(motivos: MotivoExtraordinaria[]): Record<string, un
 
 export type ResultadoAvisoAtencion =
   | { estado: 'sin_pendientes' }
+  | { estado: 'plan_detenido'; bitacoras: number }
   | { estado: 'sin_destinatarios'; bitacoras: number }
   | { estado: 'enviado'; bitacoras: number; destinatarios: number }
   | { estado: 'no_enviado'; bitacoras: number; motivo: string };
@@ -213,6 +221,8 @@ export async function avisarAtencionFlota(tenantId: string, deps: DependenciasAt
   if (items.size === 0) return { estado: 'sin_pendientes' };
 
   const lista = [...items.values()].sort((a, b) => (a.operador ?? '').localeCompare(b.operador ?? '', 'es') || a.bitacora.localeCompare(b.bitacora));
+  // Una flota en pausa (las demos) no puede recibir correo: intentarlo cada 5 minutos solo llenaba el log. Al reactivarla, sale solo.
+  if (await deps.planDetenido?.(tenantId)) return { estado: 'plan_detenido', bitacoras: lista.length };
   const para = await deps.destinatarios(tenantId);
   if (para.length === 0) {
     logger.warn('liqext.atencion_sin_destinatarios', { tenantId, bitacoras: lista.length });

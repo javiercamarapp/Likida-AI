@@ -15,6 +15,7 @@ import { clasificarTitulo } from './disparadores';
 import { evaluarDia, type RespuestaHttp } from './dof';
 import { aFormatoSidof, diasEntre, diaDeSemana, hoyMx, sumarDias } from './fechas';
 import { TOPE_PENDIENTES, TOPE_VISTOS, type Aviso, type EstadoVigilancia } from './estado';
+import { esFestivoOficialMx } from '@/lib/likida/vigia/turnos';
 
 export const URL_SIDOF = 'https://sidofqa.segob.gob.mx/dof/sidof';
 export const URL_SAT: Record<string, string> = {
@@ -177,9 +178,11 @@ export async function ejecutarVigilancia(entrada: Entrada): Promise<Resultado> {
     // Un día hábil que `diarios` Y `notas` dicen vacío, corrida tras corrida, es un feriado sin DOF y no una caída:
     // el SIDOF no da un tercer testigo. Solo en ese caso, y tras INTENTOS_FERIADO corridas, se acepta como día sin
     // edición (queda declarado en `diasSinEdicion` y en el latido). Cualquier otro fallo se retiene siempre.
+    // Si además el día es descanso obligatorio (LFT art. 74), el calendario ES el tercer testigo y se acepta a la primera:
+    // el 25-dic-2026 dejó el latido en `fallo` y el pulso de salud en rojo sin que nada estuviera roto.
     if (r.fallo && !hayFalloLineal && r.fallo.codigo === 'dia_habil_sin_notas' && r.fallo.diariosSinEdicion) {
       const intentos = (previo.retenido?.dia === dia ? previo.retenido.intentos : 0) + 1;
-      if (intentos >= INTENTOS_FERIADO) {
+      if (intentos >= INTENTOS_FERIADO || esFestivoOficialMx(dia)) {
         r = { ...r, fallo: null };
         estado.diasSinEdicion = [...estado.diasSinEdicion, dia].slice(-10);
       } else {
