@@ -174,11 +174,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
           ruta. El servidor decide tenant (sesión) y pantalla (catálogo
           cerrado); el superadmin en preview se descarta allá. */}
       <PulsoProducto />
+      {/* La excepción: con el plan en pausa nada sale, y eso no puede quedar al final de la página. */}
+      {sinPuertaMfa ? null : <div className="sk-avisos sk-avisos-alto"><AvisoPlanEnPausa tenantId={tenantDelMenu} /></div>}
       {children}
       {/* Después de la pantalla, no antes: el aviso no bloquea y no debe quedar por encima del título de cada página. */}
       <div className="sk-avisos">
         <AvisoLegalPendiente sesion={sesion} />
-        {sinPuertaMfa ? null : <AvisoPlanEnPausa tenantId={tenantDelMenu} />}
       </div>
     </>
   );

@@ -154,7 +154,7 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
                   {m ? m.map(([valor, rotulo]) => <div key={rotulo}><b>{valor ?? <SinDato texto={t('ag.sin_dato')} />}</b><span>{rotulo}</span></div>)
                     : <div><b><SinDato texto={t('ag.sin_dato')} /></b><span>{e.texto}</span></div>}
                 </div>
-                <BotonEnlace href={conSufijo(f.href, sufijo)} variante="p" etiqueta={t('ag.abrir_a', { nombre: f.nombre })}>{t('ag.abrir')}<Icono nombre="arrow" /></BotonEnlace>
+                <BotonEnlace href={conSufijo(f.href, sufijo)} variante={encendidos[f.clave] === 'apagado' ? 's' : 'p'} etiqueta={t('ag.abrir_a', { nombre: f.nombre })}>{t('ag.abrir')}<Icono nombre="arrow" /></BotonEnlace>
               </article>
             );
           })}
@@ -166,7 +166,7 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
           {actividad === null ? <Vacio titulo={t('ini.no_se_leyo')} icono="chartbar" />
               : <Barras valores={actividad.map((d) => d.corridas)} etiquetas={actividad.map((d) => d.dia.slice(8))} hi={actividad.length - 1} ancho={820}
                 aria={t('ag.act.aria', { n: n(totalActividad) })} formato={n} />}
-          <p className="muted sm">{t('ag.act.nota', { agentes: conCorridas.map((c) => c.nombre).join(', ') })}</p>
+          <p className="muted sm">{t(actividad?.at(-1)?.corridas === 0 ? 'ag.act.nota_sin_hoy' : 'ag.act.nota', { agentes: conCorridas.map((c) => c.nombre).join(', ') })}</p>
         </Tarjeta>
       ) : null}
       {enEspera.length ? (

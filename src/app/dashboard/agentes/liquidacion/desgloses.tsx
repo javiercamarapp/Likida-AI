@@ -345,8 +345,8 @@ export async function SeccionDesgloses(p: DesglosesProps) {
         ) : (
           <Tabla etiqueta={tx('rest.desgloses_de_liquidacion')}
             columnas={[
-              { titulo: tx('vigia.vista.bitacora') }, { titulo: tx('liqp.col.fecha') }, { titulo: tx('conductores.forma.operador') },
-              { titulo: tx('liqp.col.neto'), num: true }, { titulo: tx('proveedores.vista.estado') }, { titulo: tx('liqp.col.entrega') },
+              { titulo: tx('vigia.vista.bitacora'), movil: 'c' }, { titulo: tx('liqp.col.fecha') }, { titulo: tx('conductores.forma.operador'), movil: 'a' },
+              { titulo: tx('liqp.col.neto'), num: true, movil: 'b' }, { titulo: tx('proveedores.vista.estado'), movil: 'd' }, { titulo: tx('liqp.col.entrega'), movil: 'no' },
             ]}
             filas={filas.map((f) => {
               const e = f.fuera ? { rotulo: tx(f.fuera === 'cancelada' ? 'liqc.cancelada' : 'liqc.reemplazada'), tono: 'muted' as const } : estadoDesglose(f.destinos, tx);

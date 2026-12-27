@@ -251,7 +251,7 @@ export async function InicioProto({
       {veAtencion && bandeja === null ? <Vacio titulo={t('ini.sin_dato')} sub={t('ini.l.error')} icono="receipt" /> : (
         <Tabla
           etiqueta={t('ini.k.decidir')}
-          columnas={[{ titulo: t('ini.b.liq') }, { titulo: t('ini.t.operador') }, { titulo: t('ini.b.fecha') }, { titulo: t('ini.b.neto'), num: true }]}
+          columnas={[{ titulo: t('ini.b.liq'), movil: 'c' }, { titulo: t('ini.t.operador'), movil: 'a' }, { titulo: t('ini.b.fecha'), movil: 'd' }, { titulo: t('ini.b.neto'), num: true, movil: 'b' }]}
           vacio={{ titulo: t('ini.a.vacio'), sub: t('ini.a.vacio_sub'), icono: 'checkc' }}
           filas={porResolver.map((i) => ({
             clave: i.clave, href: enlace(RUTA_ATENCION),

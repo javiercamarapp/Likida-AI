@@ -1504,6 +1504,7 @@ export const resto: Record<keyof typeof restoEs, string> = {
   'vv.sub.vacio': 'Here you will see each truck on the map while it is on route.',
   'vv.sub.ruta': '{n} trips in progress',
   'vv.sub.sin_senal': '{n} without GPS signal',
+  'vv.sub.con_senal': '{n} with GPS signal',
   'vv.vacio.titulo': 'No trucks on route',
   'vv.vacio.sub': 'When a trip departs and the GPS reports a position, it will show on this map.',
   'vv.vacio.sin_seguimiento': 'There are trips in progress without tracking',

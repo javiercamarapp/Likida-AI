@@ -415,8 +415,14 @@ html:has(.sk-app) .rv-toasts .rv-aviso__icono{flex:none;margin-top:3px} html:has
 .anim[data-vista] :is(.card,.kpi,.chart *,.donut .arc,.hb-t i,.fun-b i,.prog i,.spark *,.vz-render,.vz-franja-b i,.vz-cascada-p i,.vz-cmp-p i,.vz-puntos-g i,.vz-cal-c,.vz-rec li,.vz-anillo-v){animation:none} .anim[data-vista] :is(.chart .ln,.spark-line){stroke-dashoffset:0}
 .sk-carga{min-height:calc(100vh - 120px)}
 @media (min-width:701px){.vz-rec{flex-wrap:wrap;row-gap:18px} .vz-rec li{flex:1 1 124px}}
-@media (pointer:coarse){.btn-sm{height:44px;padding:0 15px;font-size:13.5px} .vz-franja-l li{min-height:44px} .vz-franja-l a{display:flex;align-items:center;min-height:44px}}
+@media (pointer:coarse){.sk-app main table :is(button,summary):not(.btn),.sk-app .rv-mapa__estilos button{min-height:44px} .sk-app main table td a:not(.btn){padding-block:12px} .btn-sm{height:44px;padding:0 15px;font-size:13.5px} .vz-franja-l li{min-height:44px} .vz-franja-l a{display:flex;align-items:center;min-height:44px}}
 @media (min-width:701px){.vz-franja-l{display:flex;flex-wrap:wrap;gap:4px 28px}}
 .agente .ico.ico-r{width:76px;height:76px;border-radius:20px;background:linear-gradient(160deg,var(--panel),var(--bg2));border:1px solid var(--line)}
 /* Los avisos del pie esperan a que termine de llegar la pantalla: si no, quedan a la vista a media página y brincan. */
-main:has(.sk-esq,.sk-esq-bloque,.ag-esq) .sk-avisos{visibility:hidden}
+main:has(.sk-esq,.sk-esq-bloque,.ag-esq) .sk-avisos:not(.sk-avisos-alto){visibility:hidden}
+/* Tabla que en el celular se vuelve ficha: quién y cuánto arriba, folio y estado debajo. Nada se desliza a un lado para ver el dinero. */
+@media (max-width:640px){.tbl.tbl-m{display:block;min-width:0} .tbl-m tbody{display:block} .tbl-m thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.tbl-m tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line)} .tbl-m tbody tr:last-child{border-bottom:0} .tbl-m tbody tr:has(>td>.vacio-box){display:block;padding:0}
+.tbl-m tbody td{grid-column:1/-1;height:auto;padding:0;border:0;white-space:normal;text-align:left;font-size:13px;color:var(--muted);overflow-wrap:anywhere} .tbl-m tbody tr:hover td{background:none}
+.tbl-m tbody td.m-a{grid-area:1/1;font-size:14px;font-weight:600;color:var(--ink)} .tbl-m tbody td.m-b{grid-area:1/2;font-size:14.5px;font-weight:600;color:var(--ink);text-align:right;white-space:nowrap} .tbl-m tbody td.m-c{grid-area:2/1} .tbl-m tbody td.m-d{grid-area:2/2;text-align:right;justify-self:end} .tbl-m tbody td.m-no{display:none}}
+.sk-avisos-alto{margin:0 0 14px}

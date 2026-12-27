@@ -211,6 +211,7 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
             {wa && (
               <BotonEnlace href={wa} target="_blank" rel="noopener noreferrer" icono={<Icono nombre="chat" />}>{tr('liquidacion.detalle.verWhatsapp')}</BotonEnlace>
             )}
+            {revision?.accion && revision.estado.firmable ? <BotonEnlace variante={pdfHref ? 'secondary' : 'primary'} href="#firma">{vis.t('det.ir_a_firmar')}</BotonEnlace> : null}
             {/* El PDF existía, estaba autenticado y no había forma de llegar a él (auditoría 5, frontend, MEDIO 5). */}
             {pdfHref && <BotonEnlace variante="primary" href={pdfHref} icono={<Icono nombre="download" />}>{tr('liquidacion.detalle.descargarPdf')}</BotonEnlace>}
           </>
@@ -270,8 +271,8 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
         {hayCascada ? (
           <Tarjeta titulo={vis.t('det.dinero')}>
             <Cascada aria={vis.t('det.dinero.aria')} formato={(v) => mxn(v)} inicio={{ etiqueta: vis.t('det.anticipo'), valor: d.totalAnticipo }} pasos={pasos}
-              fin={{ etiqueta: vis.t(d.diferencia > 0 ? 'det.sobrante' : d.diferencia < 0 ? 'det.faltante' : 'det.saldo'), valor: d.diferencia }} />
-            <p className="muted sm mt-s">{vis.t('det.dinero.nota')}</p>
+              fin={{ etiqueta: vis.t(d.diferencia > 0 ? 'det.sobrante' : d.diferencia < 0 ? 'det.faltante' : 'det.saldo'), valor: d.diferencia, texto: mxn(Math.abs(d.diferencia)) }} />
+            <p className="muted sm mt-s">{vis.t(d.pdfPath ? 'det.dinero.nota' : 'det.dinero.nota_sin_pdf')}</p>
           </Tarjeta>
         ) : null}
       </div>
@@ -330,8 +331,8 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
           <>
             <Tabla etiqueta={tr('liquidacion.detalle.renglonesTabla')}
               columnas={[
-                { titulo: tr('liquidacion.detalle.colConcepto') }, { titulo: tr('liquidacion.detalle.colFolio') }, { titulo: tr('liquidacion.detalle.colFecha') },
-                { titulo: tr('liquidacion.detalle.colFormaPago') }, { titulo: tr('liquidacion.detalle.colMonto'), num: true }, { titulo: tr('liquidacion.detalle.colEstado') },
+                { titulo: tr('liquidacion.detalle.colConcepto'), movil: 'a' }, { titulo: tr('liquidacion.detalle.colFolio') }, { titulo: tr('liquidacion.detalle.colFecha'), movil: 'c' },
+                { titulo: tr('liquidacion.detalle.colFormaPago') }, { titulo: tr('liquidacion.detalle.colMonto'), num: true, movil: 'b' }, { titulo: tr('liquidacion.detalle.colEstado'), movil: 'd' },
               ]}
               filas={d.gastos.map((g, i) => ({
                 clave: g.id ?? `${i}-${g.concepto}`,
@@ -349,13 +350,13 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
             </div>
           </>
         )}
-        {!d.comprobantesCuadran && d.gastos.length > 0 && <p className="muted sm liqp-pad">{tr('liquidacion.detalle.noCuadran', { total: mxn(d.totalComprobado) })}</p>}
+        {!d.comprobantesCuadran && d.gastos.length > 0 && <p className="muted sm liqp-pad">{tr(Math.abs(sumaRenglones - d.totalComprobado) < 0.005 ? 'liquidacion.detalle.noCuadranIguales' : 'liquidacion.detalle.noCuadran', { total: mxn(d.totalComprobado) })}</p>}
       </Tarjeta>
 
       {/* La firma va ANTES de «reabrir»: es lo que se hace todos los días; reabrir es lo excepcional y destructivo. */}
       {revision && (
-        <PanelRevision estado={revision.estado} gastos={revision.gastos}
-          accion={revision.accion} folio={d.folio} corregir={revision.corregir ?? null} confirmarLitros={revision.confirmarLitros ?? null} />
+        <div id="firma" className="liqp-ancla"><PanelRevision estado={revision.estado} gastos={revision.gastos}
+          accion={revision.accion} folio={d.folio} corregir={revision.corregir ?? null} confirmarLitros={revision.confirmarLitros ?? null} /></div>
       )}
 
       {reabrir && (

@@ -203,7 +203,9 @@ export function VistaViajesEnVivo({ tablero, filtros, catalogo, accionUrl, ocult
   const conPuntos = tablero.gpsDisponible && !vacio && filas.length <= MAX_PUNTOS && sinSenal > 0 && sinSenal < filas.length;
   const sub = vacio && n === 0 && !hayFiltro ? t('vv.sub.vacio') : [
     t('vv.sub.ruta', { n: numero(n, idioma) }),
-    tablero.gpsDisponible && !vacio && !conPuntos ? t('vv.sub.sin_senal', { n: numero(sinSenal, idioma) }) : null,
+    // Si hay viajes que el tablero aún no sigue, «0 sin señal» sonaría a cobertura total: se dice cuántos sí la tienen.
+    !tablero.gpsDisponible || vacio || conPuntos ? null
+      : (sinSeguimiento ?? 0) > 0 ? t('vv.sub.con_senal', { n: numero(filas.length - sinSenal, idioma) }) : t('vv.sub.sin_senal', { n: numero(sinSenal, idioma) }),
   ].filter(Boolean).join(' · ');
   return (
     <div className="vv anim">

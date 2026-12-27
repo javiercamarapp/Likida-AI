@@ -57,7 +57,7 @@ export function Anillo({ hecho, total, sub, lado = 132, aria }: { hecho: number;
 export interface PasoCascada { etiqueta: string; valor: number }
 
 /** CASCADA: de un monto inicial al final, sumando y restando. Si la cuenta no da el final, no se dibuja. */
-export function Cascada({ inicio, pasos, fin, formato = nf, aria }: { inicio: PasoCascada; pasos: readonly PasoCascada[]; fin: PasoCascada; formato?: Formato; aria: string }) {
+export function Cascada({ inicio, pasos, fin, formato = nf, aria }: { inicio: PasoCascada; pasos: readonly PasoCascada[]; fin: PasoCascada & { texto?: string }; formato?: Formato; aria: string }) {
   if (!suman([inicio.valor, ...pasos.map((p) => p.valor)], fin.valor)) return null;
   const filas: Array<{ etiqueta: string; de: number; a: number; valor: number; clase: string }> = [{ etiqueta: inicio.etiqueta, de: 0, a: inicio.valor, valor: inicio.valor, clase: 'medio' }];
   let va = inicio.valor;
@@ -72,7 +72,7 @@ export function Cascada({ inicio, pasos, fin, formato = nf, aria }: { inicio: Pa
         <li key={`${n}-${f.etiqueta}`} className={n === filas.length - 1 ? 'fin' : undefined}>
           <span>{f.etiqueta}</span>
           <span className="vz-cascada-p" aria-hidden="true"><i className={`vz-t-${f.clase}`} style={{ ...i(n), left: `${((Math.min(f.de, f.a) - mn) / span) * 100}%`, width: `${Math.max((Math.abs(f.a - f.de) / span) * 100, 0.6)}%` }} /></span>
-          <b>{formato(f.valor)}</b>
+          <b>{n === filas.length - 1 && fin.texto ? fin.texto : formato(f.valor)}</b>
         </li>
       ))}
     </ul>

@@ -186,24 +186,30 @@ export function FilaLista({ href, icono, titulo, sub, fin, chevron = false }: {
   return href ? <Enlace href={href} className="li" role="listitem">{cuerpo}</Enlace> : <div className="li" role="listitem">{cuerpo}</div>;
 }
 
-export interface ColumnaTabla { titulo: ReactNode; num?: boolean }
+/** `movil`: dónde cae la celda cuando la fila se vuelve ficha en el celular (`a` arriba a la izquierda, `b` arriba a la derecha, `c` y `d`
+ *  debajo; `no` = solo en la ficha que abre la fila). Sin él, la celda ocupa su propio renglón. */
+export interface ColumnaTabla { titulo: ReactNode; num?: boolean; movil?: 'a' | 'b' | 'c' | 'd' | 'no' }
 export interface FilaTabla { clave: string; href?: string | null; celdas: ReactNode[] }
 
 /** Tabla del prototipo (`.tbl`). Con `href` la primera celda es el enlace a la ficha. Sin filas: el vacío dice qué falta. */
 export function Tabla({ columnas, filas, vacio, etiqueta }: {
   columnas: ColumnaTabla[]; filas: FilaTabla[]; vacio?: { titulo: string; sub?: string; icono?: NombreIcono }; etiqueta?: string;
 }) {
+  // En ficha la tabla cambia de `display` y el navegador le quita su semántica: se declara a mano.
+  const ficha = columnas.some((c) => c.movil);
+  const rol = (r: string) => (ficha ? { role: r } : {});
+  const clase = (c: ColumnaTabla | undefined) => une(c?.num && 'num', c?.movil && `m-${c.movil}`) || undefined;
   return (
     <div className="tbl-w">
-      <table className="tbl" aria-label={etiqueta}>
-        <thead>
-          <tr>{columnas.map((c, i) => <th key={i} scope="col" className={c.num ? 'num' : undefined}>{c.titulo}</th>)}</tr>
+      <table className={une('tbl', ficha && 'tbl-m')} aria-label={etiqueta} {...rol('table')}>
+        <thead {...rol('rowgroup')}>
+          <tr {...rol('row')}>{columnas.map((c, i) => <th key={i} scope="col" className={clase(c)} {...rol('columnheader')}>{c.titulo}</th>)}</tr>
         </thead>
         <FilasQueAbren>
           {filas.length ? filas.map((f) => (
-            <tr key={f.clave} data-href={f.href}>
+            <tr key={f.clave} data-href={f.href} {...rol('row')}>
               {f.celdas.map((c, i) => (
-                <td key={i} className={columnas[i]?.num ? 'num' : undefined}>
+                <td key={i} className={clase(columnas[i])} {...rol('cell')}>
                   {i === 0 && f.href ? <Enlace href={f.href}>{c}</Enlace> : c}
                 </td>
               ))}

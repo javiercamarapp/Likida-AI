@@ -109,7 +109,7 @@ export function VistaAnalisis({ datos, filtros, rango, contexto, paneles, hrefOp
         </form>
         <Tarjeta variante="flush">
           <Tabla etiqueta={t('ana.ops')} vacio={{ titulo: t('ana.sin') }}
-            columnas={[{ titulo: t('ana.c.op') }, { titulo: t('ana.c.tipo') }, { titulo: t('ana.c.n'), num: true }, { titulo: t('ana.c.neto'), num: true }, { titulo: t('ana.c.prom'), num: true }, { titulo: t('ana.c.ult') }]}
+            columnas={[{ titulo: t('ana.c.op'), movil: 'a' }, { titulo: t('ana.c.tipo'), movil: 'c' }, { titulo: t('ana.c.n'), num: true, movil: 'no' }, { titulo: t('ana.c.neto'), num: true, movil: 'b' }, { titulo: t('ana.c.prom'), num: true, movil: 'no' }, { titulo: t('ana.c.ult') }]}
             filas={encontrados.slice((p - 1) * POR_PAGINA, p * POR_PAGINA).map((o) => ({
               clave: o.operadorId, href: hrefOperador?.(o.operadorId),
               celdas: [o.operador ?? '—', rotuloTipo(o.tipo), n(o.n), mxn(o.neto, idioma), mxn(o.neto / o.n, idioma), fechaMx(o.ultima, idioma)],

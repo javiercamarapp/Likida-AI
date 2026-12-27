@@ -1502,6 +1502,7 @@ export const resto = {
   'vv.sub.vacio': 'Aquí verás cada camión sobre el mapa mientras esté en ruta.',
   'vv.sub.ruta': '{n} viajes en curso',
   'vv.sub.sin_senal': '{n} sin señal GPS',
+  'vv.sub.con_senal': '{n} con señal GPS',
   'vv.vacio.titulo': 'No hay camiones en ruta',
   'vv.vacio.sub': 'Cuando salga un viaje y el GPS reporte posición, aparecerá en este mapa.',
   'vv.vacio.sin_seguimiento': 'Hay viajes en curso sin seguimiento',
