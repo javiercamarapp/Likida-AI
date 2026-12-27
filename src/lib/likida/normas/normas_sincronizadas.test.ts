@@ -174,9 +174,18 @@ describe('índice de normas vs fichas', () => {
   // nadie dé de alta una ficha anual nueva sin su caducidad.
   it('todo instrumento ANUAL de 2026 declara su fecha de muerte', () => {
     const anuales = Object.values(NORMAS).filter(
-      (n) => /^(rmf-2026|rfa-2026|criterio-1-)/.test(n.id) || n.id === 'lif-2026-20-A',
+      (n) => /^(rmf-2026|rfa-2026|criterio-1-)/.test(n.id) || n.id === 'lif-2026-art-20-A',
     );
     expect(anuales.length, 'el filtro dejó de encontrar las fichas anuales').toBeGreaterThan(10);
+    // A85-FIS-02: el censo tiene que CONTENER de verdad la ficha de la LIF, no
+    // sólo creer que la contiene. La cláusula de abajo nombraba `lif-2026-20-A`,
+    // que es el NOMBRE DEL ARCHIVO (`normas/lif-2026-20-A.yaml`) y no el `id`
+    // (`lif-2026-art-20-A`), así que nunca fue verdadera: la red cubría 16
+    // fichas y declaraba cubrir 17.
+    expect(
+      anuales.map((n) => n.id),
+      'la ficha de la LIF 2026 debe entrar al censo de instrumentos ANUALES',
+    ).toContain('lif-2026-art-20-A');
     const sinCaducidad = anuales.filter((n) => typeof n.exigibleHasta !== 'string').map((n) => n.id);
     expect(
       sinCaducidad,
