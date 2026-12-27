@@ -9,6 +9,7 @@ import { Icono } from '@/app/ui-proto/iconos';
 import {
   Boton, BotonEnlace, EncabezadoPagina, FilaKpi, FilaLista, Insignia, Kpi, Lista, Pila, Rejilla, Tabla, Tarjeta, Vacio, type TonoInsignia,
 } from '@/app/ui-proto/piezas';
+import { Puntos } from '@/app/ui-proto/visual/graficas-visual';
 import { CifraBo } from '../bo/cifra-bo';
 import { CampoArea } from '../bo/campos';
 import { ConfirmarBo } from '../bo/capas-bo';
@@ -18,6 +19,10 @@ import './tu-turno.css';
 
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { trAdminInicioEs } from '@/lib/i18n/tr_admin';
+import { crearTraductor } from '@/lib/i18n/traducir';
+import { vis_admin } from '@/lib/i18n/es/vis_admin';
+
+const TV_ES: TrDe<'vis_admin'> = crearTraductor('es', vis_admin, vis_admin).t;
 
 /** El tope de piezas pendientes que trae `leerEstadoBus` (lib/admin/bus.ts).
  *  Se declara aquí porque es la vista quien tiene que confesarlo: con la cola
@@ -57,11 +62,11 @@ const fallo = (r: RutinaBus): boolean => r.ultimaCorrida !== null && r.ultimaCor
  * server actions que llegan por props, patrón de agentes/peajes.
  *
  * Fase 4f: una frase con el total de pendientes de hoy, tres cifras de lo que vive AQUÍ (piezas, cambios, rutinas con falla) y las listas.
- * Los envíos y las escalaciones se listan sin conteo: su cifra vive en Aprobaciones y en Escalaciones (una cifra en un solo lugar).
+ * Las escalaciones se listan sin conteo (su cifra vive en su pantalla); de los envíos se dice solo cuántos urgen, para saber por dónde empezar.
  */
 export function VistaTuTurno({
   bus, escalaciones, envios, prs, ahora, aviso, error,
-  accionPieza, accionOrden, cola, t = trAdminInicioEs,
+  accionPieza, accionOrden, cola, t = trAdminInicioEs, tv = TV_ES,
 }: {
   bus: EstadoBus;
   escalaciones: BandejaEscalaciones;
@@ -77,6 +82,7 @@ export function VistaTuTurno({
   /** Estado de la bandeja de aprobación: si frena al runner, una línea lo dice y lleva a Aprobaciones. `null` = no se pudo leer. */
   cola?: ResumenBandejaCola | null;
   t?: TrDe<'admin_inicio'>;
+  tv?: TrDe<'vis_admin'>;
 }) {
   // ADM-4: tres de las seis fuentes vienen topadas; el total sale de los conteos REALES. Lectura caída = null, nunca 0.
   const totalEscalaciones = totalEscalacionesLegible(escalaciones);
@@ -99,6 +105,9 @@ export function VistaTuTurno({
   const frase = (total === 0 ? t('f4f.tt_frase_nada') : total === 1 && !piezasTopadas ? t('f4f.tt_frase_uno') : t('f4f.tt_frase', { n: totalTexto }))
     + (hayCiegas ? ` ${t('turno.titular_sin_lectura')}` : '');
 
+  // Por dónde empezar: un punto por envío, lo urgente primero (la misma lista de abajo; con más de 60 no se dibuja).
+  const urgentes = envios.filter((p) => p.prioridad === 'urgente').length;
+
   const sinDato = t('f4f.tt_sin_dato');
   const cifra = (valor: number | null) => <CifraBo valor={valor} sinDato={sinDato} />;
 
@@ -118,11 +127,11 @@ export function VistaTuTurno({
 
         {/* Cifras REALES de lo que vive en esta pantalla. Una fuente que no se pudo leer es «sin dato», no un cero. */}
         <FilaKpi columnas={3}>
-          <Kpi etiqueta={t('tu_turno_vista.piezas_para_tu_tap')} valor={cifra(piezasSinDato ? null : bus.piezasPendientes.length)}
+          <Kpi icono="box" etiqueta={t('tu_turno_vista.piezas_para_tu_tap')} valor={cifra(piezasSinDato ? null : bus.piezasPendientes.length)}
             sub={piezasSinDato ? t('tu_turno_vista.no_se_pudo_leer_2') : piezasTopadas ? t('tu_turno_vista.se_cuentan_las_mas', { TOPE_PIEZAS }) : undefined} />
-          <Kpi etiqueta={t('tu_turno_vista.cambios_por_aprobar')} valor={cifra(prs.estado === 'ok' ? prs.prs.length : null)}
+          <Kpi icono="layers" etiqueta={t('tu_turno_vista.cambios_por_aprobar')} valor={cifra(prs.estado === 'ok' ? prs.prs.length : null)}
             sub={prs.estado === 'ok' ? undefined : prs.estado === 'sin_token' ? t('tu_turno_vista.falta_conectar_github') : t('tu_turno_vista.github_no_contesto')} />
-          <Kpi etiqueta={t('f4f.tt_rutinas_falla')} valor={cifra(rutinasSinDato ? null : conFalla)} sub={rutinasSinDato ? t('f4f.tt_rutinas_sin_leer') : undefined} />
+          <Kpi icono="alert" etiqueta={t('f4f.tt_rutinas_falla')} valor={cifra(rutinasSinDato ? null : conFalla)} sub={rutinasSinDato ? t('f4f.tt_rutinas_sin_leer') : undefined} />
         </FilaKpi>
 
         {/* ── 1 · Piezas de las rutinas — el tap de publicar. FE-13: `leerEstadoBus` trae 50 como tope. */}
@@ -162,15 +171,18 @@ export function VistaTuTurno({
             )}
         </Tarjeta>
 
-        {/* ── 2 · Envíos y escalaciones: lo más reciente, sin conteo (su cifra vive en su pantalla) ── */}
+        {/* ── 2 · Envíos (cuántos urgen) y escalaciones: lo más reciente ── */}
         <Rejilla cols="g2">
           <Tarjeta titulo={t('tu_turno_vista.envios_por_aprobar')} accion={<BotonEnlace href="/admin/aprobaciones" tam="sm">{t('tu_turno_vista.revisar_y_aprobar_en')}</BotonEnlace>}>
             {envios.length === 0 ? <Vacio icono="mail" titulo={t('tu_turno_vista.nada_redactado_esperando_tu')} /> : (
+              <>
+              <div className="mb"><Puntos aria={tv('turno.prioridad')} partes={[{ etiqueta: tv('turno.urgentes'), valor: urgentes, tono: 'alerta' }, { etiqueta: tv('turno.normales'), valor: envios.length - urgentes, tono: 'claro' }]} /></div>
               <Lista etiqueta={t('tu_turno_vista.envios_por_aprobar')}>
                 {envios.slice(0, 5).map((p) => (
                   <FilaLista key={p.id} titulo={p.titulo} sub={p.prospectoEmpresa ?? p.agente} fin={<Insignia tono={p.prioridad === 'urgente' ? 'alerta' : 'gris'}>{p.prioridad}</Insignia>} />
                 ))}
               </Lista>
+              </>
             )}
           </Tarjeta>
           <Tarjeta titulo={t('tu_turno_vista.escalaciones')} accion={<BotonEnlace href="/admin/escalaciones" tam="sm">{t('tu_turno_vista.la_cola_completa')}</BotonEnlace>}>

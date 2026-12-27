@@ -18,6 +18,7 @@ export default async function CronsPage() {
   await requireSuperadmin();
   const { t, idioma } = await getT('admin_sistema');
   const { t: tb } = await getT('admin_bo');
+  const { t: tv } = await getT('vis_admin');
   // El `.catch(() => null)` de la casa: `null` significa «no se pudo leer», y
   // la vista lo DICE. Lo que no se hace es devolver una tabla vacía — una
   // tabla de renglones grises se leería como relojes tranquilos, que es la
@@ -27,7 +28,7 @@ export default async function CronsPage() {
     return null;
   });
 
-  return <VistaCrons latidos={latidos} t={t} tb={tb} idioma={idioma} />;
+  return <VistaCrons latidos={latidos} t={t} tb={tb} tv={tv} idioma={idioma} />;
 }
 
 export async function generateMetadata(): Promise<Metadata> {

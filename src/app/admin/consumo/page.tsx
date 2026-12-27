@@ -13,6 +13,7 @@ import { diaEnZona, hoyMx, numero, porcentaje, usd } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { Barras, Dona, Leyenda, Progreso } from '@/app/ui-proto/graficas';
+import { Comparacion } from '@/app/ui-proto/visual/graficas-visual';
 import { Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { CifraBo } from '../bo/cifra-bo';
 import { GraficaMes, Plegado, VacioCorto } from '../bo/por-mes';
@@ -77,6 +78,7 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
   await requireSuperadmin();
   const { t: ta } = await getT('admin_dinero');
   const { t: tb, idioma } = await getT('admin_bo');
+  const { t: tv } = await getT('vis_admin');
   const sp: ParamsPagina = (await searchParams) ?? {};
   const hoy = hoyMx();
   // La serie viene por día UTC: el último día es el UTC de ahora, para no perder lo gastado después de las 18:00 de México.
@@ -139,6 +141,9 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
   const totalModelos = suma(partes.map((p) => p.valor));
 
   const porDia = new Map((producto?.porDia ?? []).map((d) => [d.dia, d.costoUsd]));
+  // Los 30 días anteriores salen de la lectura de doce meses; sin ella, o sin gasto en ese tramo, no hay contra qué comparar.
+  const desdeAntes = restarDias(dias[0], DIAS);
+  const antes30 = anual === null ? null : suma(anual.porDia.filter((d) => d.dia >= desdeAntes && d.dia < dias[0]).map((d) => d.costoUsd));
   const serie = dias.map((d) => porDia.get(d) ?? 0);
 
   return (
@@ -154,9 +159,9 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
       <AvisosIa lista={producto === null && agentes === null ? [{ critico: true, titulo: ta('consumo.no_se_pudo_leer') }, ...lista] : lista} ver={tb('ia.ver_avisos')} />
 
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={tb('ia.k_30')} valor={<CifraBo valor={total30} formato="usd" sinDato={tb('comun.sin_dato')} />} sub={tb('ia.k_30_sub', { p: parte(producto30), a: parte(agentes30) })} />
-        <Kpi etiqueta={tb('ia.k_hoy')} valor={<CifraBo valor={flotasHoy === null || agentesHoy === null ? null : flotasHoy + agentesHoy} formato="usd" sinDato={tb('comun.sin_dato')} />} sub={tb('ia.k_hoy_sub')} />
-        <Kpi etiqueta={tb('ia.k_tope')} valor={<CifraBo valor={usoTope} formato="pct" sinDato={tb('comun.sin_dato')} />} sub={usoTope === null ? undefined : <><Progreso pct={usoTope} etiqueta={tb('ia.k_tope')} />{tb('ia.k_tope_sub', { n: numero(cerca ?? 0) })}</>} />
+        <Kpi icono="coins" tono="dark" etiqueta={tb('ia.k_30')} valor={<CifraBo valor={total30} formato="usd" sinDato={tb('comun.sin_dato')} />} sub={tb('ia.k_30_sub', { p: parte(producto30), a: parte(agentes30) })} />
+        <Kpi icono="clock" etiqueta={tb('ia.k_hoy')} valor={<CifraBo valor={flotasHoy === null || agentesHoy === null ? null : flotasHoy + agentesHoy} formato="usd" sinDato={tb('comun.sin_dato')} />} sub={tb('ia.k_hoy_sub')} />
+        <Kpi icono="sliders" etiqueta={tb('ia.k_tope')} valor={<CifraBo valor={usoTope} formato="pct" sinDato={tb('comun.sin_dato')} />} sub={usoTope === null ? undefined : <><Progreso pct={usoTope} etiqueta={tb('ia.k_tope')} />{tb('ia.k_tope_sub', { n: numero(cerca ?? 0) })}</>} />
         <CreditoKpi c={credito} ta={ta} tb={tb} detalle={cred.titulo} />
       </FilaKpi>
 
@@ -165,6 +170,12 @@ export default async function ConsumoPage({ searchParams }: { searchParams?: Pro
           {producto === null ? <Vacio titulo={tb('comun.no_se_pudo_leer')} icono="alert" />
             : suma(serie) === 0 ? <Vacio titulo={ta('consumo.sin_llamadas_registradas')} sub={tb('ia.diario_vacio')} icono="coins" />
               : <><Barras valores={serie} etiquetas={dias.map((d) => d.slice(8))} ancho={820} alto={170} hi={DIAS - 1} aria={tb('ia.diario')} formato={(v) => usd(v)} /><p className="muted sm mt">{tb('ia.diario_nota')}</p></>}
+          {producto30 !== null && antes30 !== null && antes30 > 0 ? (
+            <div className="mt">
+              <p className="strong sm">{tv('consumo.compara')}</p>
+              <Comparacion actual={{ etiqueta: tv('consumo.actual'), valor: producto30 }} anterior={{ etiqueta: tv('consumo.anterior'), valor: antes30 }} formato={(v) => usd(v)} />
+            </div>
+          ) : null}
         </Tarjeta>
         <Tarjeta titulo={tb('ia.dona')}>
           {producto === null ? <VacioCorto titulo={tb('comun.no_se_pudo_leer')} icono="alert" />
@@ -240,11 +251,11 @@ function CreditoKpi({ c, ta, tb, detalle }: { c: EstadoCreditoIa; ta: Ta; tb: TB
   const etiqueta = ta('consumo.credito_del_proveedor');
   if (c.clave === 'ok') {
     return c.restanteUsd === null
-      ? <Kpi etiqueta={etiqueta} valor={ta('consumo.con_credito')} sub={ta('consumo.el_proveedor_no_reporta')} />
-      : <Kpi etiqueta={etiqueta} valor={<CifraBo valor={c.restanteUsd} formato="usd" sinDato={tb('comun.sin_dato')} />} sub={ta('consumo.saldo_restante_que_reporta')} />;
+      ? <Kpi icono="wallet" etiqueta={etiqueta} valor={ta('consumo.con_credito')} sub={ta('consumo.el_proveedor_no_reporta')} />
+      : <Kpi icono="wallet" etiqueta={etiqueta} valor={<CifraBo valor={c.restanteUsd} formato="usd" sinDato={tb('comun.sin_dato')} />} sub={ta('consumo.saldo_restante_que_reporta')} />;
   }
   const caido = c.clave === 'sin_saldo' || c.clave === 'llave_invalida' || c.clave === 'sin_llave';
-  return <Kpi etiqueta={etiqueta} valor={caido ? ta('consumo.ia_caida') : <span className="sd">{tb('comun.sin_dato')}</span>} sub={detalle} />;
+  return <Kpi icono="wallet" etiqueta={etiqueta} valor={caido ? ta('consumo.ia_caida') : <span className="sd">{tb('comun.sin_dato')}</span>} sub={detalle} />;
 }
 
 function AvisosDeTope({ avisos, encendidos, ta, tb }: { avisos: FilaAlertaTope[] | null; encendidos: boolean; ta: Ta; tb: TBo }) {

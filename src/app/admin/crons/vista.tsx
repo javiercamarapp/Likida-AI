@@ -3,6 +3,9 @@ import { CRONS, type CronId, type LatidoDetallado } from '@/lib/admin/salud';
 import { FilaKpi, FilaLista, Insignia, Kpi, Lista, Tabla, Tarjeta, Vacio, EncabezadoPagina, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { crearTraductor } from '@/lib/i18n/traducir';
 import { admin_bo } from '@/lib/i18n/es/admin_bo';
+import { vis_admin } from '@/lib/i18n/es/vis_admin';
+import type { TrDe } from '@/lib/i18n/tr_tipos';
+import { Puntos } from '@/app/ui-proto/visual/graficas-visual';
 import { CifraBo } from '../bo/cifra-bo';
 import { PestanasBo, type TBo } from '../bo/piezas-bo';
 import {
@@ -44,10 +47,11 @@ const chipUltimo = (t: TSistema = T_SISTEMA_ES): Record<string, { tono: TonoInsi
 });
 
 const T_BO_ES: TBo = crearTraductor('es', admin_bo, admin_bo).t;
+const TV_ES: TrDe<'vis_admin'> = crearTraductor('es', vis_admin, vis_admin).t;
 
 type Fila = { cron: CronId; l: LatidoDetallado };
 
-export function VistaCrons({ latidos, t = T_SISTEMA_ES, tb = T_BO_ES, idioma }: { latidos: Record<CronId, LatidoDetallado> | null; t?: TSistema; tb?: TBo; idioma?: Idioma }) {
+export function VistaCrons({ latidos, t = T_SISTEMA_ES, tb = T_BO_ES, tv = TV_ES, idioma }: { latidos: Record<CronId, LatidoDetallado> | null; t?: TSistema; tb?: TBo; tv?: TrDe<'vis_admin'>; idioma?: Idioma }) {
   const lista: Fila[] = latidos === null ? [] : CRONS.map((c) => ({ cron: c, l: latidos[c] }));
   const { sinLatir, conFallo, parciales } = resumenRelojes(lista);
   const malos = new Set([...sinLatir, ...conFallo]);
@@ -71,9 +75,9 @@ export function VistaCrons({ latidos, t = T_SISTEMA_ES, tb = T_BO_ES, idioma }: 
       ) : (
         <>
           <FilaKpi columnas={3}>
-            <Kpi etiqueta={t('crons_vista.kpi_sin_latir')} valor={<CifraBo valor={sinLatir.length} sinDato={sinDato} />} />
-            <Kpi etiqueta={t('crons_vista.kpi_con_fallo')} valor={<CifraBo valor={conFallo.length} sinDato={sinDato} />} />
-            <Kpi etiqueta={t('crons_vista.kpi_parciales')} valor={<CifraBo valor={parciales.length} sinDato={sinDato} />} />
+            <Kpi icono="clock" etiqueta={t('crons_vista.kpi_sin_latir')} valor={<CifraBo valor={sinLatir.length} sinDato={sinDato} />} />
+            <Kpi icono="alert" etiqueta={t('crons_vista.kpi_con_fallo')} valor={<CifraBo valor={conFallo.length} sinDato={sinDato} />} />
+            <Kpi icono="layers" etiqueta={t('crons_vista.kpi_parciales')} valor={<CifraBo valor={parciales.length} sinDato={sinDato} />} />
           </FilaKpi>
 
           {guias.length > 0 ? (
@@ -99,6 +103,15 @@ export function VistaCrons({ latidos, t = T_SISTEMA_ES, tb = T_BO_ES, idioma }: 
           ) : null}
 
           <Tarjeta variante="flush" etiqueta={t('crons_vista.relojes_del_sistema_uno_por_uno')}>
+            {/* Un punto por reloj, con los mismos tres grupos de las cifras: los que piden revisión van primero, igual que en la tabla. */}
+            <div className="bo-pie">
+              <Puntos aria={t('crons_vista.relojes_del_sistema_uno_por_uno')} partes={[
+                { etiqueta: t('crons_vista.kpi_sin_latir'), valor: sinLatir.length, tono: 'tinta' },
+                { etiqueta: t('crons_vista.kpi_con_fallo'), valor: conFallo.length, tono: 'critico' },
+                { etiqueta: t('crons_vista.kpi_parciales'), valor: parciales.length, tono: 'alerta' },
+                { etiqueta: tv('crons.al_dia'), valor: lista.length - malos.size - parciales.length, tono: 'claro' },
+              ]} />
+            </div>
             <Tabla
               etiqueta={t('crons_vista.relojes_del_sistema_uno_por_uno')}
               columnas={[
