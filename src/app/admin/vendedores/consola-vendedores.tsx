@@ -51,10 +51,10 @@ export async function ConsolaVendedores() {
         )}
       />
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={t('ven21.v_activos')} valor={<CifraBo valor={vendedores === null ? null : vendedores.length - deBaja} sinDato={sd} />} sub={deBaja > 0 ? t('ven21.v_de_baja_n', { n: deBaja }) : t('ven21.v_activos_sub')} />
-        <Kpi etiqueta={t('ven21.v_demos')} valor={<CifraBo valor={suma((v) => v.conteos.demo)} sinDato={sd} />} sub={t('ven21.v_demos_sub')} />
-        <Kpi etiqueta={t('ven21.v_cerradas')} valor={<CifraBo valor={suma((v) => v.cerrados)} sinDato={sd} />} sub={t('ven21.v_cerradas_sub')} />
-        <Kpi etiqueta={t('ven21.v_base')} valor={baseCent === null ? <SinDato texto={sd} /> : mxn(baseCent / 100)} sub={baseCent === null ? t('ven21.v_base_sin') : t('ven21.v_base_sub', { mes })} />
+        <Kpi icono="users" tono="dark" etiqueta={t('ven21.v_activos')} valor={<CifraBo valor={vendedores === null ? null : vendedores.length - deBaja} sinDato={sd} />} sub={deBaja > 0 ? t('ven21.v_de_baja_n', { n: deBaja }) : t('ven21.v_activos_sub')} />
+        <Kpi icono="eye" etiqueta={t('ven21.v_demos')} valor={<CifraBo valor={suma((v) => v.conteos.demo)} sinDato={sd} />} sub={t('ven21.v_demos_sub')} />
+        <Kpi icono="award" etiqueta={t('ven21.v_cerradas')} valor={<CifraBo valor={suma((v) => v.cerrados)} sinDato={sd} />} sub={t('ven21.v_cerradas_sub')} />
+        <Kpi icono="coins" etiqueta={t('ven21.v_base')} valor={baseCent === null ? <SinDato texto={sd} /> : mxn(baseCent / 100)} sub={baseCent === null ? t('ven21.v_base_sin') : t('ven21.v_base_sub', { mes })} />
       </FilaKpi>
       <Tarjeta variante="flush" clase="mt" etiqueta={t('vendedores.vendedores')}>
         {vendedores === null ? <div role="alert"><Vacio titulo={t('cer17.vendedores_sin_lectura')} icono="alert" /></div> : (

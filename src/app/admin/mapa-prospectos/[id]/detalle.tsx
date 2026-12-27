@@ -94,10 +94,10 @@ export function Detalle({ p, acciones, vendedores = null }: {
       <AvisoPendiente pendiente={p.pendiente} />
       {/* Los tres % son estimaciones deterministas, no mediciones: lo dice cada cifra. */}
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={t('mapa_prospectos_detalle.urgencia')} valor={pct(p.urgencia)} sub={estimado} />
-        <Kpi etiqueta={t('mapa_prospectos_detalle.cierre')} valor={pct(p.cierre)} sub={estimado} />
-        <Kpi etiqueta={t('mapa_prospectos_cerebro.datos_completos')} valor={pct(p.completitud)} sub={estimado} />
-        <Kpi etiqueta={t('ven21.ultimo_contacto')} valor={p.ultimoToque ? fechaHoraMx(p.ultimoToque, idioma) : <SinDato texto={t('ven21.sin_contacto')} />} />
+        <Kpi icono="flag" tono="dark" etiqueta={t('mapa_prospectos_detalle.urgencia')} valor={pct(p.urgencia)} sub={estimado} />
+        <Kpi icono="target" etiqueta={t('mapa_prospectos_detalle.cierre')} valor={pct(p.cierre)} sub={estimado} />
+        <Kpi icono="list" etiqueta={t('mapa_prospectos_cerebro.datos_completos')} valor={pct(p.completitud)} sub={estimado} />
+        <Kpi icono="clock" etiqueta={t('ven21.ultimo_contacto')} valor={p.ultimoToque ? fechaHoraMx(p.ultimoToque, idioma) : <SinDato texto={t('ven21.sin_contacto')} />} />
       </FilaKpi>
 
       <Rejilla cols={acciones ? 'g3' : 'g2'} clase="mt">
