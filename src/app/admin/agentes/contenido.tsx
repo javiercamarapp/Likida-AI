@@ -227,8 +227,8 @@ export async function PanelAgentesContenido({ accionPalanca, accionConfig, param
         <Tabla
           etiqueta={t('agentes_contenido.agentes_del_catalogo')}
           columnas={[
-            { titulo: t('agentes_contenido.agente') }, { titulo: t('agentes_contenido.estado_real') }, { titulo: t('agentes_contenido.ultima_corrida') },
-            { titulo: t('agentes_contenido.costo_de_ia_30'), num: true }, { titulo: tb('sal.interruptor') }, { titulo: <span className="sr">{t('agentes_contenido.acciones')}</span>, num: true },
+            { titulo: t('agentes_contenido.agente'), movil: 'a' }, { titulo: t('agentes_contenido.estado_real') }, { titulo: t('agentes_contenido.ultima_corrida'), movil: 'c' },
+            { titulo: t('agentes_contenido.costo_de_ia_30'), num: true, movil: 'd' }, { titulo: tb('sal.interruptor'), movil: 'b' }, { titulo: <span className="sr">{t('agentes_contenido.acciones')}</span>, num: true },
           ]}
           vacio={nFiltros > 0
             ? { titulo: t('agentes_contenido.bf_ninguno'), sub: t('agentes_contenido.bf_quita'), icono: 'filter' }

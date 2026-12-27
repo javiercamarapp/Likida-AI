@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => '/admin/crons', useSearchParams: () => new URLSearchParams() }));
 import { CRONS, type CronId, type LatidoDetallado } from '@/lib/admin/salud';
 import { VistaCrons, resumenRelojes, cadaCuanto, desdeHace, resumenDetalle } from './vista';
+import { NOMBRE_RELOJ } from './estado-relojes';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TABLEROS AL DÍA (28-ago-2026) — el bug que esta prueba caza, medido: el
@@ -170,4 +171,16 @@ describe('F26 ronda 3: la tira de relojes lleva varias cifras, no una sola estir
     const html = renderToStaticMarkup(<VistaCrons latidos={null} />);
     expect(html).not.toContain('class="kpi"');
   });
+});
+
+it('por revisar va por gravedad (falló, nunca latió, a medias) y lo que va al día queda plegado', () => {
+  const html = renderToStaticMarkup(<VistaCrons latidos={todos({
+    [CRONS[0]]: { ultimoEstado: 'parcial' }, [CRONS[1]]: { estado: 'sin_latido', ultimoLatido: null, ultimoEstado: null, haceMin: null }, [CRONS[2]]: { ultimoEstado: 'fallo' },
+  })} />);
+  const [arriba, plegado] = html.slice(html.indexOf('<table')).split('Tareas correctas:');
+  const lugar = (i: number) => arriba.indexOf(`<b>${NOMBRE_RELOJ[CRONS[i]]}</b>`);
+  expect(lugar(2)).toBeGreaterThan(-1);
+  expect(lugar(2)).toBeLessThan(lugar(1));
+  expect(lugar(1)).toBeLessThan(lugar(0));
+  expect(plegado).toContain(`<b>${NOMBRE_RELOJ[CRONS[5]]}</b>`);
 });

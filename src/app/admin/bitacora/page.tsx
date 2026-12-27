@@ -119,8 +119,8 @@ export default async function BitacoraPage({ searchParams }: { searchParams: Pro
             <Tabla
               etiqueta={t('bitacora.acciones_registradas')}
               columnas={[
-                { titulo: t('bitacora.cuando') }, { titulo: t('bitacora.que_se_hizo') }, { titulo: t('bitacora.quien') },
-                { titulo: t('bitacora.flota') }, { titulo: t('bitacora.sobre_que') }, { titulo: ts('bitacora.col_registro'), num: true },
+                { titulo: t('bitacora.cuando'), movil: 'c' }, { titulo: t('bitacora.que_se_hizo'), movil: 'a' }, { titulo: t('bitacora.quien') },
+                { titulo: t('bitacora.flota'), movil: 'd' }, { titulo: t('bitacora.sobre_que') }, { titulo: ts('bitacora.col_registro'), num: true, movil: 'b' },
               ]}
               vacio={nFiltros > 0
                 ? { titulo: t('bitacora.ninguna_entrada_con_ese'), sub: t('bitacora.quita_un_filtro_o'), icono: 'filter' }

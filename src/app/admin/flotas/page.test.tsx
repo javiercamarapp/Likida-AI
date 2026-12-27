@@ -89,13 +89,28 @@ it('filtra por estado y por texto', async () => {
   expect(await render({ q: 'acm' })).not.toContain('Demo transportes');
 });
 
-it('el cajón trae el detalle, sus últimas facturas, la ficha y el panel del jefe', async () => {
+it('el detalle trae sus últimas facturas, la ficha y el panel del jefe', async () => {
   d.fac.mockResolvedValue([{ id: 'f-1', periodoInicio: '2026-01-01', periodoFin: '2026-01-31', monto: 8700, estado: 'pendiente' }]);
   const html = await render({ ver: 'tn-1' });
   expect(d.fac).toHaveBeenCalledWith('tn-1', 4);
   expect(html).toContain('/admin/flotas/tn-1');
   expect(html).toContain('/dashboard?tenant=tn-1&amp;rol=encargado');
   expect(html).toContain('Vencida');
+});
+
+it('sin elegir, la primera de la lista visible sale grande; un filtro la cambia y sin coincidencias no hay detalle', async () => {
+  const html = await render();
+  expect(html).toContain('<h2>ACME</h2>');
+  expect(html.match(/aria-current="true"[^>]*href="[^"]*ver=[^"]*|href="[^"]*ver=[^"]*"[^>]*aria-current="true"/g)).toHaveLength(1);
+  expect(await render({ q: 'demo' })).toContain('<h2>Demo transportes</h2>');
+  expect(await render({ q: 'zzz' })).not.toContain('class="fl-cab"');
+});
+
+it('con menos de dos meses de datos no hay cajas de gráfica ni selector: una línea lo dice', async () => {
+  const html = await render();
+  expect(html).not.toContain('meses=6');
+  expect(html).toContain('Aún no hay dos meses con datos.');
+  expect(await render({ meses: '3' })).toContain('meses=6'); // un recorte puesto a mano se puede deshacer
 });
 
 it('la lista caída es error con reintento, no «sin flotas»; vacía dice qué falta', async () => {

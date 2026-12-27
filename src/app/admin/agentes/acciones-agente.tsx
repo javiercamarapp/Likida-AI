@@ -26,14 +26,16 @@ export interface ConfigActual {
   modeloRol: string | null;
 }
 
-/** Una capa con su `useActionState` propio: se cierra sola cuando llega un resultado ok NUEVO (derivado, sin setState en un efecto). */
+/** Una capa con su `useActionState` propio: se cierra sola cuando llega un resultado ok NUEVO (derivado, sin setState en un efecto).
+ *  `montada`: la ventana y su formulario se arman la primera vez que se abre; con más de 60 agentes, pintarlas cerradas era la mayor parte del HTML. */
 function useDialogo(accion: AccionFila) {
   const [abiertoEn, setAbiertoEn] = useState<{ base: ResultadoAccion } | null>(null);
+  const [montada, setMontada] = useState(false);
   const [estado, enviar, pendiente] = useActionState<ResultadoAccion, FormData>(accion, null);
   const ok = estado !== null && typeof estado === 'object' && 'ok' in estado && Boolean(estado.ok);
   const abierto = abiertoEn !== null && !(ok && estado !== abiertoEn.base);
-  const setAbierto = (v: boolean) => setAbiertoEn(v ? { base: estado } : null);
-  return { estado, enviar, pendiente, abierto, setAbierto };
+  const setAbierto = (v: boolean) => { if (v) setMontada(true); setAbiertoEn(v ? { base: estado } : null); };
+  return { estado, enviar, pendiente, abierto, montada, setAbierto };
 }
 
 /** Apagar o encender UNA palanca (`agente:<id>` o `global`), siempre con motivo. */
@@ -45,7 +47,7 @@ export function BotonPalanca({ palanca, nombre, apagado, accion }: { palanca: st
   return (
     <>
       <Boton variante={apagado ? 'p' : 's'} tam="sm" aria-haspopup="dialog" onClick={() => pal.setAbierto(true)}>{verbo}<span className="sr"> {nombre}</span></Boton>
-      <Modal
+      {pal.montada ? <Modal
         abierto={pal.abierto} titulo={`${verbo} ${nombre}`} alCerrar={() => pal.setAbierto(false)}
         pie={(
           <>
@@ -61,7 +63,7 @@ export function BotonPalanca({ palanca, nombre, apagado, accion }: { palanca: st
           <CampoArea etiqueta={t('agentes_acciones_agente.motivo')} name="motivo" required rows={2} placeholder={apagado ? t('agentes_acciones_agente.por_que_se_enciende') : t('agentes_acciones_agente.por_que_se_apaga')} />
           <RespuestaBo estado={pal.estado as ResultadoBo} />
         </form>
-      </Modal>
+      </Modal> : null}
     </>
   );
 }
@@ -77,7 +79,7 @@ export function BotonConfigurar({ id, nombre, accion, estados, actual }: {
   return (
     <>
       <Boton variante="g" tam="sm" icono="settings" aria-haspopup="dialog" onClick={() => cfg.setAbierto(true)}>{t('agentes_acciones_agente.configurar_corto')}<span className="sr"> {nombre}</span></Boton>
-      <Cajon
+      {cfg.montada ? <Cajon
         abierto={cfg.abierto} titulo={t('agentes_acciones_agente.configurar', { nombre })} alCerrar={() => cfg.setAbierto(false)}
         pie={(
           <>
@@ -109,7 +111,7 @@ export function BotonConfigurar({ id, nombre, accion, estados, actual }: {
           <CampoArea etiqueta={t('agentes_acciones_agente.motivo')} name="motivo" required rows={2} placeholder={t('agentes_acciones_agente.por_que_se_hace')} />
           <RespuestaBo estado={cfg.estado as ResultadoBo} />
         </form>
-      </Cajon>
+      </Cajon> : null}
     </>
   );
 }

@@ -5,6 +5,10 @@ import type { ResumenBandejaCola } from '@/lib/admin/cola-aprobacion';
 import { fechaHoraMx, numero } from '@/lib/formato';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { trAdminInicioEs, trAdminDineroEs } from '@/lib/i18n/tr_admin';
+import { crearTraductor } from '@/lib/i18n/traducir';
+import { vis_admin } from '@/lib/i18n/es/vis_admin';
+
+const TV_ES: TrDe<'vis_admin'> = crearTraductor('es', vis_admin, vis_admin).t;
 /** Cuántas filas quedan a la vista; las demás van plegadas debajo y el conteo de arriba es de TODOS los parados. */
 export const TOPE_PARADOS = 8;
 
@@ -42,10 +46,11 @@ export function contarPorCausa(parados: ReadonlyArray<AgenteParado>): { causa: s
  * saltados del último latido del runner). Lectura caída = se dice, NO «ningún agente parado». NO toca `LIKIDA_RUNNER_TOPE_BANDEJA_GLOBAL`:
  * la contrapresión es un freno correcto y aquí solo se hace visible, con la salida legítima (resolver la bandeja) enlazada.
  */
-export function BloqueAgentesParados({ datos, cola, t = trAdminInicioEs, td = trAdminDineroEs, tope = TOPE_PARADOS }: {
+export function BloqueAgentesParados({ datos, cola, t = trAdminInicioEs, td = trAdminDineroEs, tv = TV_ES, tope = TOPE_PARADOS }: {
   datos: AgentesParados | null; cola: ResumenBandejaCola | null; t?: TrDe<'admin_inicio'>;
   /** Traductor de «admin_dinero» para los textos propios del bloque (sin él, español). */
   td?: TrDe<'admin_dinero'>;
+  tv?: TrDe<'vis_admin'>;
   /** Cuántas filas quedan a la vista antes del plegado. */
   tope?: number;
 }) {
@@ -63,18 +68,21 @@ export function BloqueAgentesParados({ datos, cola, t = trAdminInicioEs, td = tr
     );
   }
   const porCausa = contarPorCausa(parados);
+  const porQue = (p: AgenteParado) => (p.causa === null && p.motivo === null
+    ? t(datos.latidoDelRunner === null ? 'escalaciones_agentes_parados.sin_dato_no_se' : 'escalaciones_agentes_parados.sin_dato_no_figura')
+    : <span key="m">{etiquetaCausa(p.causa, t)}{p.motivo ? <span className="muted sm"><br />{p.motivo}</span> : null}</span>);
+  // Si todos comparten causa y motivo, se dice una vez arriba y la columna sobra.
+  const mismoMotivo = parados.length > 1 && parados.every((p) => p.causa === parados[0].causa && p.motivo === parados[0].motivo);
   const tabla = (filas: readonly AgenteParado[]) => (
     <Tabla
       etiqueta={titulo}
-      columnas={[{ titulo: t('escalaciones_agentes_parados.agente') }, { titulo: t('escalaciones_agentes_parados.ultima_corrida') }, { titulo: t('escalaciones_agentes_parados.por_que') }]}
+      columnas={[{ titulo: t('escalaciones_agentes_parados.agente'), movil: 'a' }, { titulo: t('escalaciones_agentes_parados.ultima_corrida') }, ...(mismoMotivo ? [] : [{ titulo: t('escalaciones_agentes_parados.por_que') }])]}
       filas={filas.map((p) => ({
         clave: p.agente,
         celdas: [
           <b key="a">{p.nombre ?? p.agente}</b>,
           p.ultimaCorrida ? `${fechaHoraMx(p.ultimaCorrida)} · ${haceHoras(p.horasSinCorrer, t)}` : t('escalaciones_agentes_parados.nunca_ha_corrido'),
-          p.causa === null && p.motivo === null
-            ? t(datos.latidoDelRunner === null ? 'escalaciones_agentes_parados.sin_dato_no_se' : 'escalaciones_agentes_parados.sin_dato_no_figura')
-            : <span key="m">{etiquetaCausa(p.causa, t)}{p.motivo ? <span className="muted sm"><br />{p.motivo}</span> : null}</span>,
+          ...(mismoMotivo ? [] : [porQue(p)]),
         ],
       }))}
     />
@@ -85,7 +93,7 @@ export function BloqueAgentesParados({ datos, cola, t = trAdminInicioEs, td = tr
         {cola?.frenaAlRunner ? (
           <div className="row mb" role="alert"><b>{td('neg5.bandeja_frena_titulo')}</b><span className="sp" /><BotonEnlace href="/admin/aprobaciones" tam="sm">{td('neg5.ir_a_aprobaciones')}</BotonEnlace></div>
         ) : null}
-        <p className="muted sm">{porCausa.map((c) => `${etiquetaCausa(c.causa, t) ?? t('turno.sin_dato_del_motivo')} (${numero(c.n)})`).join(' · ')}</p>
+        {mismoMotivo ? <p>{tv('salud.mismo_motivo')} {porQue(parados[0])}</p> : <p className="muted sm">{porCausa.map((c) => `${etiquetaCausa(c.causa, t) ?? t('turno.sin_dato_del_motivo')} (${numero(c.n)})`).join(' · ')}</p>}
       </div>
       {tabla(parados.slice(0, tope))}
       {parados.length > tope ? <Plegado clase="" titulo={t('parados.ver_resto', { n: numero(parados.length - tope) })}>{tabla(parados.slice(tope))}</Plegado> : null}

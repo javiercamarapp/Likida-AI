@@ -252,7 +252,7 @@ export default async function SoportePage({
           <Tabla
             etiqueta={ta('soporte.cola_de_soporte')}
             columnas={[
-              { titulo: ta('soporte.asunto') }, { titulo: ta('soporte.flota') }, { titulo: ta('soporte.prioridad') }, { titulo: ta('soporte.estado') },
+              { titulo: ta('soporte.asunto'), movil: 'a' }, { titulo: ta('soporte.flota'), movil: 'c' }, { titulo: ta('soporte.prioridad'), movil: 'b' }, { titulo: ta('soporte.estado') },
               { titulo: ta('soporte.abierto') }, { titulo: ts('soporte_cola.sla') },
             ]}
             vacio={{ titulo: tickets.length === 0 ? ta('soporte.la_cola_esta_vacia') : ta('soporte.nada_en_esta_vista'), icono: 'checkc' }}
