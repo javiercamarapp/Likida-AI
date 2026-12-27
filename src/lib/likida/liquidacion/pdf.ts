@@ -7,7 +7,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { sanearWinAnsi } from './winansi';
-import { agrupar, altoFranja, cuadraFranja, franjaPdf, renderEncabezado } from './pdf_visual';
+import { agrupar, altoFranja, cuadraFranja, franjaPdf, cuerpoNombre, renderEncabezado } from './pdf_visual';
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 import { resumenOmitidos, filasImprimibles } from './omitidos';
 import { filasDeducibilidad } from './deducibilidad';
@@ -233,13 +233,16 @@ export async function generarLiquidacionPDF(
   // es que un nombre NUNCA se inventa, y poner "Tu flota" o el nombre comercial
   // adivinado en un documento archivable sería justo eso.
   const encabezado = razonSocial?.trim() || null;
-  text(encabezado ?? 'Likida', M, y, encabezado ? 17 : 20, bold, INK);
+  const nombre = wa(encabezado ?? 'Likida');
+  const xCamion = 595.28 - M - 150;
+  const cuerpoTitulo = cuerpoNombre(nombre, M, xCamion, bold, encabezado ? 17 : 20);
+  text(nombre, M, y, cuerpoTitulo, bold, INK);
   if (encabezado) {
     // Debajo y en gris: presente, verificable, y sin competirle al nombre del
     // cliente en su propio documento.
     text('Procesado por Likida', M, y - 13, 7.5, font, MUTED);
   }
-  await renderEncabezado(doc, page, 595.28 - M - 150, y - 16);
+  await renderEncabezado(doc, page, xCamion, y - 16, M + bold.widthOfTextAtSize(nombre, cuerpoTitulo));
   right('LIQUIDACIÓN DE VIAJE', 595.28 - M, y + 5, 9, bold, MUTED);
   // El folio en su CHIP: caja de superficie con borde de pelo — el dato que
   // el contralor busca primero, con jerarquía propia.

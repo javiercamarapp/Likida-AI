@@ -10,8 +10,17 @@ const TINTA = rgb(0.06, 0.06, 0.09);
 const GRIS = rgb(0.45, 0.47, 0.52);
 const TONOS = [rgb(0.055, 0.055, 0.063), rgb(0.52, 0.52, 0.553), rgb(0.725, 0.725, 0.749), rgb(0.353, 0.353, 0.38), rgb(0.85, 0.85, 0.87)];
 
-/** El camión del encabezado, a la derecha y lejos de las cifras. Si el JPEG no se pudiera incrustar, el papel sale sin él. */
-export async function renderEncabezado(doc: PDFDocument, page: PDFPage, xDerecha: number, y: number, alto = 30): Promise<void> {
+/** Lo que el camión y su aire ocupan a la izquierda de `xDerecha`. */
+const ANCHO_RENDER = 62;
+
+/** Tamaño del nombre de la empresa: el pedido, o el que lo deja caber junto al camión (nunca menos de 12). */
+export const cuerpoNombre = (nombre: string, x: number, xDerecha: number, font: PDFFont, pedido: number): number =>
+  Math.min(pedido, Math.max(12, Math.floor((pedido * (xDerecha - ANCHO_RENDER - x)) / font.widthOfTextAtSize(nombre, pedido) * 10) / 10));
+
+/** El camión del encabezado, a la derecha y lejos de las cifras. Si el nombre llega hasta él (`xNombre`), o el JPEG no se pudiera
+ *  incrustar, el papel sale sin él: el nombre de la empresa manda. */
+export async function renderEncabezado(doc: PDFDocument, page: PDFPage, xDerecha: number, y: number, xNombre: number, alto = 30): Promise<void> {
+  if (xNombre > xDerecha - ANCHO_RENDER + 1) return;
   try {
     const img = await doc.embedJpg(Uint8Array.from(atob(RENDER_PDF_BASE64), (c) => c.charCodeAt(0)));
     const ancho = (img.width / img.height) * alto;

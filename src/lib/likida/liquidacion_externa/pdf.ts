@@ -10,7 +10,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
-import { agrupar, altoFranja, cuadraFranja, franjaPdf, renderEncabezado } from '../liquidacion/pdf_visual';
+import { agrupar, altoFranja, cuadraFranja, franjaPdf, cuerpoNombre, renderEncabezado } from '../liquidacion/pdf_visual';
 import { dinero, periodoTexto } from './presentacion';
 import type { LiquidacionExternaNormalizada } from './esquema';
 
@@ -102,8 +102,11 @@ export async function generarPdfLiquidacionExterna(d: DatosPdfExterno): Promise<
   // Encabezado: el papel es de la flota; sin razón social se conserva «Likida»
   // (un nombre nunca se inventa en un documento que se archiva).
   const encabezado = d.razonSocial?.trim() || null;
-  text(encabezado ?? 'Likida', M, y, encabezado ? 17 : 20, bold);
-  await renderEncabezado(doc, page, A4[0] - M - 150, y - 16);
+  const nombre = wa(encabezado ?? 'Likida');
+  const xCamion = A4[0] - M - 150;
+  const cuerpoTitulo = cuerpoNombre(nombre, M, xCamion, bold, encabezado ? 17 : 20);
+  text(nombre, M, y, cuerpoTitulo, bold);
+  await renderEncabezado(doc, page, xCamion, y - 16, M + bold.widthOfTextAtSize(nombre, cuerpoTitulo));
   right('LIQUIDACIÓN', A4[0] - M, y + 5, 9, bold, MUTED);
   right(`Folio ${liq.claveExterna}`, A4[0] - M, y - 9, 9, bold);
   y -= 30;
