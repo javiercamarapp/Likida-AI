@@ -13,10 +13,16 @@
 import { z } from 'zod';
 
 export const CASO: readonly string[] = [
-  'Soy {{VENDEDOR}}, de Likida. Desde hace unos meses trabajamos dentro de una flota mexicana de carga. Nos sentamos con varias áreas para ver cómo liquidan los viajes, cómo concilian las casetas, cómo arman la Carta Porte y cómo atienden a sus clientes.',
-  'Lo que más se repitió en ese levantamiento: el dato ya existe en algún sistema, pero alguien lo vuelve a buscar, a copiar o a mandar a mano. Muchos mensajes de los clientes preguntan algo que la empresa ya sabe, cada cliente manda sus instrucciones en un formato distinto y los cobros de caseta hay que compararlos contra la unidad y el viaje correctos.',
-  'Hoy Likida revisa cada liquidación de esa flota, detiene las que no cuadran para que una persona las vea y le manda al operador su desglose por correo. Casetas, Carta Porte y servicio al cliente son lo que sigue.',
+  'Soy {{VENDEDOR}}, de Likida. Desde hace unos meses trabajamos dentro de una flota mexicana de carga: hoy revisamos cada liquidación, detenemos las que no cuadran para que una persona las vea y le mandamos al operador su desglose por correo. Casetas, Carta Porte y servicio al cliente son lo que sigue.',
+  'Al sentarnos con sus áreas, lo que más se repitió es que el dato ya existe en algún sistema, pero alguien lo vuelve a buscar, a copiar o a mandar a mano.',
 ];
+
+/** Lo que vimos en esa flota, por área: al correo solo entra lo de las áreas que se le proponen a ESTA empresa. */
+export const HALLAZGOS: Partial<Record<string, string>> = {
+  servicio_cliente: 'Muchos mensajes de los clientes preguntan algo que la empresa ya sabe.',
+  carta_porte: 'Cada cliente manda sus instrucciones en un formato distinto.',
+  casetas: 'Los cobros de caseta hay que compararlos contra la unidad y el viaje correctos.',
+};
 
 export const AREAS = {
   liquidaciones: 'Liquidaciones: revisar cada una antes de que salga, detener las que no cuadran y mandar el desglose al operador',
@@ -36,6 +42,7 @@ const CIERRE = '¿Le quedan bien 20 minutos la próxima semana? Traiga un viaje 
 export const ESQUEMA_CORREO = z.object({
   asunto: z.string().describe('Asunto de 4 a 9 palabras sobre la operación de esta empresa'),
   apertura: z.string().describe('Dos o tres frases sobre ESTA empresa, con hechos de la ficha'),
+  necesidad: z.string().describe('Una o dos frases: qué le sirve tener a la mano a quien recibe el correo, desde su puesto, en esta operación'),
   entrada_areas: z.string().describe('Una línea corta que presenta la lista y termina en dos puntos, p. ej. "En Transportes X empezaría por esto:"'),
   areas: z.array(z.object({
     clave: z.enum(CLAVES),
@@ -55,6 +62,7 @@ QUÉ ESCRIBES
 - apertura: dos o tres frases. La primera dice qué mueve esta empresa y entre qué lugares, con hechos de la FICHA y su nombre comercial corto (sin "S.A. de C.V."). Las otras cuentan UNA escena concreta de oficina que deja ESE tipo de carga o de ruta. Piensa qué la hace distinta: en refrigerado el cliente pregunta en cada parada; en última milla hay muchas entregas y muchos comprobantes chicos; en cruce fronterizo hay gastos de dos lados; en material peligroso un dato mal capturado detiene la unidad; en unidades que viajan rodando el operador regresa por su cuenta y trae sus propios gastos; en varias plazas cada una liquida a su modo.
 - Habla del tipo de operación, no de ellos: "en ese servicio...". No digas que hacen algo mal.
 - No enumeres "liquidaciones, casetas y comprobantes": eso ya lo dice la lista.
+- necesidad: una o dos frases para la persona que recibe el correo. La FICHA dice su área en "Quien recibe el correo". Di qué le sirve ver o resolver desde ahí, en ESTA operación, con algo propio de su carga o su ruta. Dirección o dueño: saber qué viajes cuadran y cuáles no sin pedir el reporte. Operaciones: que el viaje no se quede abierto por un papel. Tráfico y logística: contestarle al cliente sin buscar en tres lados. Administración y finanzas: que lo pagado tenga su comprobante. Comercial: responderle al cliente con el dato en la mano. Son ideas, no copies la frase. No digas que conoces su puesto ni escribas "como director". Si no se sabe su puesto, háblale a quien ve los viajes todos los días, sin suponer cargo. No repitas la apertura.
 - entrada_areas: una línea que presenta la lista, con el nombre de la empresa, y termina en dos puntos. Ejemplo: "En Fletes del Puerto empezaría por esto:". Si la empresa es el nombre de una persona, escribe "En su operación empezaría por esto:"
 - areas: dos o tres claves, las que más sirven a esta operación, la principal primero.
 - detalle: un remate que ata el área a esta operación y NO repite la frase base. Va después de una coma. Ejemplos: "con los gastos de cada tramo", "parada por parada", "aunque el operador esté a dos días de camino". Si no tienes algo propio, null.
@@ -125,17 +133,21 @@ function mencionaALaEmpresa(texto: string, empresa: string, ciudad: string | nul
 }
 
 /** Por qué NO puede salir lo que escribió el modelo, o null si pasa. PURA. */
-export function revisarTexto(d: SalidaCorreo, ficha: string, empresa: string, ciudad: string | null): string | null {
+export function revisarTexto(d: SalidaCorreo, ficha: string, empresa: string, ciudad: string | null, cargo: string | null = null): string | null {
   const detalles = d.areas.map((a) => a.detalle ?? '');
-  const todo = [d.asunto, d.apertura, d.entrada_areas, ...detalles].join('\n');
+  const todo = [d.asunto, d.apertura, d.necesidad, d.entrada_areas, ...detalles].join('\n');
   if (d.asunto.trim().length < 10 || d.asunto.trim().length > 90) return 'el asunto quedó muy corto o muy largo';
   if (d.apertura.trim().length < 80 || d.apertura.trim().length > 600) return 'la apertura quedó muy corta o muy larga';
+  if (d.necesidad.trim().length < 40 || d.necesidad.trim().length > 380) return 'lo que le sirve a quien recibe quedó muy corto o muy largo';
+  if (/\bcomo (director|due[ñn]o|gerente|propietari|president|titular|encargad|responsable)/i.test(todo)) return 'le dice a la persona cuál es su puesto';
+  if (!cargo && /\bdesde (la )?(direcci[oó]n|gerencia|operaciones|administraci[oó]n|tr[aá]fico|finanzas)\b/i.test(d.necesidad)) return 'supone un puesto que no consta';
   if (d.entrada_areas.trim().length > 140) return 'la línea que presenta las áreas quedó muy larga';
   if (detalles.some((x) => x.length > 130)) return 'un remate quedó muy largo';
   const claves = new Set(d.areas.map((a) => a.clave));
   if (claves.size !== d.areas.length || d.areas.length < 2 || d.areas.length > 3) return 'deben ser dos o tres áreas distintas';
   if (/[$%]|https?:|www\.|@|[—¡!]/i.test(todo)) return 'trae precio, porcentaje, liga, correo o signos que no van';
   if (/\p{Extended_Pictographic}/u.test(todo)) return 'trae emojis';
+  if (todo.includes('{{')) return 'copió un marcador de la ficha';
   if (/\b(optimiz\w*|gesti[oó]n (integral|administrativa)|m[uú]ltiples|eficien\w*|potenci\w*|proponemos)\b/i.test(todo)) {
     return 'usa palabras de folleto';
   }
@@ -171,7 +183,9 @@ export function armarCorreo(d: SalidaCorreo, vendedor: string, primerNombre: str
   const cuerpo = [
     primerNombre ? `Buen día, ${primerNombre}:` : 'Buen día:',
     d.apertura.trim().replace(/\s*\n+\s*/g, ' '),
-    ...CASO.map((p) => p.replace('{{VENDEDOR}}', vendedor)),
+    CASO[0].replace('{{VENDEDOR}}', vendedor),
+    [CASO[1], ...d.areas.map((a) => HALLAZGOS[a.clave])].filter(Boolean).join(' '),
+    d.necesidad.trim().replace(/\s*\n+\s*/g, ' '),
     entrada,
     ...areas,
     LEVANTAMIENTO,

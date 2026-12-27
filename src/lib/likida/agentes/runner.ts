@@ -41,7 +41,7 @@ import { candidatosDelRedactor } from './candidatos_redactor';
 import { AGENTES_FINANCIEROS, correrAgenteFinanciero, esAgenteFinanciero } from './finanzas';
 import { candidatosSinDossier, investigarProspecto } from './investigador';
 import { correrSdr } from './sdr';
-import { correrEnviador } from './enviador';
+import { autoaprobarActivo, correrEnviador, enviadorEncendido } from './enviador';
 import { leerPausaPorFallos } from './corridas';
 import { logger } from '@/lib/logger';
 
@@ -56,8 +56,14 @@ export function topePiezasPorCorrida(): number {
  *  la señal de parar. */
 export function topePendientesBandeja(): number {
   const v = Number(process.env.LIKIDA_RUNNER_TOPE_PENDIENTES);
-  return Number.isFinite(v) && v > 0 ? Math.floor(v) : 20;
+  return Number.isFinite(v) && v > 0 ? Math.floor(v) : 100;
 }
+
+/** Los 50 correos diarios (Javier, 27-dic-2026). Seis vueltas al día redactan; solo dos caen en el horario de envío, así que
+ *  cada una puede mandar más de la mitad y la segunda completa lo que falte. El techo del día lo pone `topeCorreoFrioDia`. La
+ *  bandeja guarda día y medio de borradores porque cada pieza espera 24 h a que alguien la pueda vetar. */
+export const CORREOS_REDACTADOS_POR_VUELTA = 12;
+export const CORREOS_ENVIADOS_POR_VUELTA = 30;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // AGB-5 (auditoría 24, 1-sep-2026) — CONTRAPRESIÓN GLOBAL de la bandeja.
@@ -123,13 +129,17 @@ export const PATRON_PARTE_INFORMATIVO = 'parte_%';
  *  "sin atender", el mismo criterio que el resto del runner. */
 async function leerBandejaGlobalSinAtender(): Promise<string | null> {
   const tope = topeBandejaGlobal();
-  const { data, error } = await supabaseAdmin()
+  // Con el envío automático encendido, el correo frío se aprueba solo a las 24 h: no espera a nadie y tiene su propio freno.
+  const correoSeResuelveSolo = enviadorEncendido() && autoaprobarActivo();
+  let q = supabaseAdmin()
     .from('cola_aprobacion')
     .select('creado_en')
     .eq('estado', 'pendiente')
     // C21 (auditoría 30-nov-2026): los partes informativos (`parte_*`) se leen, no salen a un tercero; contarlos frenaba a 34 de 49
     // agentes por piezas que nadie tiene que aprobar. La contrapresión mira solo lo que sí espera una decisión.
-    .not('tipo', 'like', PATRON_PARTE_INFORMATIVO)
+    .not('tipo', 'like', PATRON_PARTE_INFORMATIVO);
+  if (correoSeResuelveSolo) q = q.not('tipo', 'eq', 'correo_frio');
+  const { data, error } = await q
     .order('creado_en', { ascending: true })
     .order('id', { ascending: true })
     .limit(tope);
@@ -595,7 +605,7 @@ async function loteRedactor(
   /** EL RELOJ DE LA VUELTA, adentro del motor (c7-1). Ver la nota del `for`. */
   venceEn: number,
 ): Promise<{ piezas: number; saltados: number; costoUsd: number | null; sinTurno: number; motivoCorte: string | null }> {
-  const tope = topePiezasPorCorrida();
+  const tope = CORREOS_REDACTADOS_POR_VUELTA;
   // ── EL OVERFETCH: era ×4 (20 candidatos para 5 piezas), ahora ×2 (10) ──────
   //
   // La razón original del overfetch SIGUE SIENDO VÁLIDA y por eso no se quita:
@@ -674,6 +684,14 @@ async function loteRedactor(
     }
     if (piezas >= tope) break;
     if (budget && budget.reservadoRunUsd >= budget.maxRunUsd) break;
+    // Primero se lee su sitio: lo que diga entra a la ficha del correo. Si no contesta, quedan los hechos de las notas.
+    if (c.porInvestigar) {
+      try {
+        await investigarProspecto(c.id, 'cron');
+      } catch (e) {
+        logger.info('runner.redactor.sin_investigar', { prospecto: c.id, motivo: e instanceof Error ? e.message.slice(0, 160) : String(e) });
+      }
+    }
     try {
       // Sin budget = modo PLATAFORMA (c5-10): gasto de Likida, techo vigilado
       // por el runner contra el gasto medido del día — el mismo contrato que
@@ -1295,7 +1313,7 @@ export async function correrRunner(
           });
           if (r.sinTurno > 0) saltadosPorReloj.push(a.id);
         } else {
-          const r = await correrEnviador('cron', topePiezasPorCorrida() * 2, venceEn);
+          const r = await correrEnviador('cron', CORREOS_ENVIADOS_POR_VUELTA, venceEn);
           agentes.push({
             agente: a.id, resultado: 'corrio', piezas: r.piezasEnviadas, saltados: r.saltadas, costoUsd: 0,
             ...(r.sinTurno > 0 ? { motivo: motivoLoteCortado(r.sinTurno) } : {}),

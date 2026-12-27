@@ -20,7 +20,7 @@ const hace = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOStr
 
 const prospecto = (id: string, i: number, extra: Record<string, unknown> = {}) => ({
   id, empresa: id, correo: `${id}@x.mx`, estado: 'nuevo', duplicado_de: null, vendedor: null,
-  created_at: `2026-01-01T00:00:${pad(i).slice(2)}Z`, scian: null, fuente: 'computrabajo', similitud_icp_pct: null,
+  created_at: `2026-01-01T00:00:${pad(i).slice(2)}Z`, scian: null, fuente: 'computrabajo', similitud_icp_pct: null, contacto_nombre: null,
   notas: 'HISTORIA: Mueve carga seca entre el puerto y la capital.', ...extra,
 });
 
@@ -75,6 +75,16 @@ describe('A37-S28-01 — el lote del Redactor alcanza a los que SÍ califican', 
       prospecto('carga', 1, { scian: '484' }),
     ];
     expect((await candidatosDelRedactor(10)).map((c) => c.id)).toEqual(['carga']);
+  });
+
+  it('van primero los que tienen persona capturada, y dice a quién falta leerle el sitio', async () => {
+    TABLAS.prospecto = [
+      prospecto('sin-persona', 1, { scian: '484', sitio_web: 'https://x.example' }),
+      prospecto('con-persona', 2, { scian: '484', contacto_nombre: 'Ana Ejemplo', sitio_web: 'https://y.example', dossier: { prospecto_id: 'con-persona' } }),
+    ];
+    expect(await candidatosDelRedactor(10)).toEqual([
+      { id: 'con-persona', vendedor: null, porInvestigar: false }, { id: 'sin-persona', vendedor: null, porInvestigar: true },
+    ]);
   });
 
   it('sin correo o duplicado: no entran; respeta el límite pedido', async () => {

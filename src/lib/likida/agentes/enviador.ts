@@ -56,7 +56,7 @@ import { enviarPiezaPorCorreo, topeCorreoFrioDia, filtrarSuprimidos, TIPOS_CAMPA
 import { registrarCorrida, type DisparoCorrida } from './corridas';
 import { anotarBitacora } from '../bitacora_escritura';
 import { logger } from '@/lib/logger';
-import { esDominioDeCorreoLibre } from './correo_libre';
+import { correoPrincipal, esDominioDeCorreoLibre } from './correo_libre';
 import { TZ_MX } from '@/lib/formato';
 
 // La lista de bajas vive ahora en la PUERTA (cola.ts, c5-1) para que el
@@ -169,15 +169,14 @@ export function enviadorEncendido(): boolean {
 }
 
 /**
- * El horario del correo automático: lunes a viernes de 9:00 a 18:00, hora de México, y nunca el 25 de diciembre ni el 1 de
- * enero. El runner corre cada 4 horas, también de madrugada. PURA.
+ * El horario del correo automático: todos los días de 9:00 a 18:00, hora de México (Javier, 27-dic-2026), salvo el 25 de
+ * diciembre y el 1 de enero. El runner corre cada 4 horas, también de madrugada. PURA.
  */
 export function enHorarioDeEnvio(ahora: Date): boolean {
   const partes = new Intl.DateTimeFormat('en-US', {
-    timeZone: TZ_MX, weekday: 'short', hour: '2-digit', hourCycle: 'h23', month: '2-digit', day: '2-digit',
+    timeZone: TZ_MX, hour: '2-digit', hourCycle: 'h23', month: '2-digit', day: '2-digit',
   }).formatToParts(ahora);
   const de = (t: string) => partes.find((p) => p.type === t)?.value ?? '';
-  if (['Sat', 'Sun'].includes(de('weekday'))) return false;
   if (['12-25', '01-01'].includes(`${de('month')}-${de('day')}`)) return false;
   const hora = Number(de('hour'));
   return hora >= 9 && hora < 18;
@@ -269,7 +268,7 @@ export async function correrEnviador(
   }
 
   if (!enHorarioDeEnvio(new Date())) {
-    return { piezasEnviadas: 0, destinatarios: 0, saltadas: 0, motivos: ['fuera del horario de envío (lunes a viernes, 9:00 a 18:00)'], sinTurno: 0 };
+    return { piezasEnviadas: 0, destinatarios: 0, saltadas: 0, motivos: ['fuera del horario de envío (todos los días, 9:00 a 18:00)'], sinTurno: 0 };
   }
   await exigirEntregaSana();
 
@@ -334,7 +333,7 @@ export async function correrEnviador(
     }
     const pieza = candidatas[i];
     try {
-      const principal = pieza.prospecto?.correo?.trim().toLowerCase() ?? '';
+      const principal = correoPrincipal(pieza.prospecto?.correo);
       if (!principal) throw datoInvalido('enviador.el_prospecto_no_tiene_correo');
 
       // Las copias: TODOS los correos hallados de la empresa (0217), menos

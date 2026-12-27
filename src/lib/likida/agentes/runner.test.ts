@@ -282,9 +282,9 @@ describe('los cuatro candados', () => {
 
   it('backpressure: la bandeja llena frena la fábrica', async () => {
     respuestas.set('agente_definicion', [{ data: [REDACTOR], error: null }]);
-    respuestas.set('cola_aprobacion', [{ data: null, error: null, count: 25 }]);
+    respuestas.set('cola_aprobacion', [{ data: null, error: null, count: 100 }]);
     const r = await correrRunner(undefined, TENANT);
-    expect(r.agentes[0].motivo).toMatch(/bandeja con 25/);
+    expect(r.agentes[0].motivo).toMatch(/bandeja con 100/);
     expect(redactar).not.toHaveBeenCalled();
   });
 });
@@ -294,7 +294,7 @@ describe('el lote', () => {
     respuestas.set('agente_definicion', [{ data: [REDACTOR], error: null }]);
     respuestas.set('cola_aprobacion', [{ data: null, error: null, count: 0 }]);
     respuestas.set('prospecto', [{
-      data: Array.from({ length: 8 }, (_, i) => ({ id: `pr-${i}`, vendedor: null })), error: null,
+      data: Array.from({ length: 15 }, (_, i) => ({ id: `pr-${i}`, vendedor: null })), error: null,
     }]);
     // El segundo candidato rebota en la guarda (cadencia) — el lote sigue.
     redactar.mockImplementation(async (id: unknown) => {
@@ -303,19 +303,29 @@ describe('el lote', () => {
     });
     const r = await correrRunner(undefined, TENANT);
     expect(r.agentes[0].motivo).toBeUndefined();
-    expect(r.agentes[0]).toMatchObject({ resultado: 'corrio', piezas: 5, saltados: 1 });
+    expect(r.agentes[0]).toMatchObject({ resultado: 'corrio', piezas: 12, saltados: 1 });
+  });
+
+  it('si el sitio de la empresa no se pudo investigar, el correo se escribe igual con lo que ya consta', async () => {
+    respuestas.set('agente_definicion', [{ data: [REDACTOR], error: null }]);
+    respuestas.set('cola_aprobacion', [{ data: null, error: null, count: 0 }]);
+    respuestas.set('prospecto', [{ data: [{ id: 'pr-1', vendedor: null, porInvestigar: true }], error: null }]);
+    const r = await correrRunner(undefined, TENANT);
+    const { logger } = await import('@/lib/logger');
+    expect(vi.mocked(logger.info).mock.calls.some((c) => c[0] === 'runner.redactor.sin_investigar')).toBe(true);
+    expect(r.agentes[0]).toMatchObject({ resultado: 'corrio', piezas: 1, saltados: 0 });
   });
 
   it('el lote recibe un único presupuesto central por toda la corrida', async () => {
     respuestas.set('agente_definicion', [{ data: [{ id: 'redactor', presupuesto_dia_usd: 0.005 }], error: null }]);
     respuestas.set('cola_aprobacion', [{ data: null, error: null, count: 0 }]);
     respuestas.set('prospecto', [{
-      data: Array.from({ length: 8 }, (_, i) => ({ id: `pr-${i}`, vendedor: null })), error: null,
+      data: Array.from({ length: 15 }, (_, i) => ({ id: `pr-${i}`, vendedor: null })), error: null,
     }]);
     redactar.mockResolvedValue({ piezaId: 'p', asunto: 'x', aviso: null, costoUsd: 0.002 });
     const r = await correrRunner(undefined, TENANT);
     expect(r.agentes[0].motivo).toBeUndefined();
-    expect(r.agentes[0].piezas).toBe(5);
+    expect(r.agentes[0].piezas).toBe(12);
     expect(redactar.mock.calls.every((call) => (call[3] as { tenantId?: string }).tenantId === TENANT)).toBe(true);
   });
 
@@ -777,11 +787,11 @@ describe('el reloj adentro del lote', () => {
   });
 
   it('una vuelta que cabe entera NO reporta corte y el lote no lleva motivo', async () => {
-    conRedactorHabilitado(6);
+    conRedactorHabilitado(13);
     const r = await correrRunner(undefined, TENANT);
     expect(r.saltadosPorReloj).toEqual([]);
     expect(r.agentes[0].motivo).toBeUndefined();
-    expect(r.agentes[0]).toMatchObject({ resultado: 'corrio', piezas: 5 });
+    expect(r.agentes[0]).toMatchObject({ resultado: 'corrio', piezas: 12 });
   });
 
   // ── LA SOBRE-LECTURA ×4 ──────────────────────────────────────────────────
@@ -1412,6 +1422,18 @@ describe('el candado 5 (AGB-5) en correrRunner', () => {
       expect(alertarOperador.mock.calls.some((c) => c[0] === 'bandeja.sin_atender')).toBe(false);
     });
   });
+
+  it.each([['encendido', 'true', 'si', true], ['apagado', 'false', 'no', false]])(
+    'con el correo automático %s, el correo frío en espera %s cuenta para la contrapresión global', async (_n, maestro, solo, fuera) => {
+      vi.stubEnv('LIKIDA_ENVIADOR_ENCENDIDO', maestro);
+      vi.stubEnv('LIKIDA_ENVIADOR_AUTOAPROBAR', solo);
+      filtrosNot.length = 0;
+      respuestas.set('agente_definicion', [{ data: [{ id: 'talento', presupuesto_dia_usd: 0.1 }], error: null }]);
+      respuestas.set('cola_aprobacion', [{ data: [], error: null }]);
+      await correrRunner(undefined, TENANT);
+      vi.unstubAllEnvs();
+      expect(filtrosNot.some(([t, col, , valor]) => t === 'cola_aprobacion' && col === 'tipo' && valor === 'correo_frio')).toBe(fuera);
+    });
 
   it('C21: la lectura de la bandeja global deja fuera los partes informativos (parte_*)', async () => {
     filtrosNot.length = 0;

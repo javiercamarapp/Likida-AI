@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '../presupuesto';
 import { logger } from '@/lib/logger';
+import { correoPrincipal } from './correo_libre';
 import { dominioRecibeCorreo } from './dominio_correo';
 import { alcanzaParaPersonalizar, hechosDeNotas } from './correo_personalizado';
 import { esTransporteDePasajeros, filtroIcpPostgrest, pasaCompuertaIcp } from './redactor';
@@ -28,9 +29,18 @@ export const DIAS_RECHAZO_REDACTOR = 30;
 export interface CandidatoRedactor {
   id: string;
   vendedor: { nombre?: string } | null;
+  /** Tiene sitio propio y nadie lo ha leído todavía: se investiga antes de escribirle. */
+  porInvestigar: boolean;
 }
 
+/** Primero los prospectos con una persona capturada (se les puede escribir por su nombre y su puesto); luego los demás. */
 export async function candidatosDelRedactor(limite: number): Promise<CandidatoRedactor[]> {
+  const conPersona = await buscarCandidatos(limite, true);
+  if (conPersona.length >= limite) return conPersona;
+  return [...conPersona, ...await buscarCandidatos(limite - conPersona.length, false)];
+}
+
+async function buscarCandidatos(limite: number, conPersona: boolean): Promise<CandidatoRedactor[]> {
   const encontrados: CandidatoRedactor[] = [];
   let cursor: { createdAt: string; id: string } | null = null;
   let escaneadas = 0;
@@ -38,13 +48,14 @@ export async function candidatosDelRedactor(limite: number): Promise<CandidatoRe
   const haceRechazo = new Date(Date.now() - DIAS_RECHAZO_REDACTOR * 86_400_000).toISOString();
   while (encontrados.length < limite && escaneadas < TOPE_FILAS_ESCANEADAS_REDACTOR) {
     // AGB-3: sin correo capturado no hay pieza enviable. A37-S28-01: sin pasar la compuerta de ICP, tampoco.
-    let q = supabaseAdmin()
+    const nuevos = supabaseAdmin()
       .from('prospecto')
-      .select('id, created_at, empresa, correo, scian, fuente, similitud_icp_pct, notas, vendedor:vendedor_id(nombre)')
+      .select('id, created_at, empresa, correo, scian, fuente, similitud_icp_pct, notas, sitio_web, dossier:prospecto_dossier(prospecto_id), vendedor:vendedor_id(nombre)')
       .is('duplicado_de', null)
       // 1061: un envío público repetido o sin verificar espera a una persona; aquí no abre un hilo de campaña.
       .is('por_revisar', null)
-      .eq('estado', 'nuevo')
+      .eq('estado', 'nuevo');
+    let q = (conPersona ? nuevos.not('contacto_nombre', 'is', null) : nuevos.is('contacto_nombre', null))
       .not('correo', 'is', null)
       .or(filtroIcpPostgrest())
       .order('created_at', { ascending: true })
@@ -55,7 +66,7 @@ export async function candidatosDelRedactor(limite: number): Promise<CandidatoRe
     if (error) throw new Error(`loteRedactor.candidatos: ${error.message}`);
     const pagina = (data ?? []) as Array<{
       id: string; created_at: string; empresa: string | null; correo: string | null; scian: string | null; fuente: string; similitud_icp_pct: number | null;
-      notas?: string | null;
+      notas?: string | null; sitio_web?: string | null; dossier?: unknown;
       vendedor: { nombre?: string } | null;
     }>;
     if (pagina.length === 0) break;
@@ -99,14 +110,15 @@ export async function candidatosDelRedactor(limite: number): Promise<CandidatoRe
       if (esTransporteDePasajeros(f)) continue;
       // Sin hechos propios no hay correo personalizado: se salta aquí para que no ocupe turno en cada vuelta.
       if (!alcanzaParaPersonalizar(hechosDeNotas(f.notas ?? null))) continue;
-      if (f.correo && !(await dominioRecibeCorreo(f.correo))) continue;
-      encontrados.push({ id: f.id, vendedor: f.vendedor });
+      if (!(await dominioRecibeCorreo(correoPrincipal(f.correo)))) continue;
+      const sinDossier = Array.isArray(f.dossier) ? f.dossier.length === 0 : !f.dossier;
+      encontrados.push({ id: f.id, vendedor: f.vendedor, porInvestigar: sinDossier && /^https?:\/\//i.test(f.sitio_web?.trim() ?? '') });
     }
 
     const ultima = pagina[pagina.length - 1];
     cursor = { createdAt: ultima.created_at, id: ultima.id };
     if (pagina.length < PAGINA_REDACTOR) break;
   }
-  if (encontrados.length < limite) logger.info('runner.redactor.candidatos_agotados', { encontrados: encontrados.length, escaneadas });
+  if (encontrados.length < limite) logger.info('runner.redactor.candidatos_agotados', { encontrados: encontrados.length, escaneadas, conPersona });
   return encontrados;
 }
