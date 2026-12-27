@@ -28,11 +28,32 @@ vi.mock('@/lib/likida/presupuesto', async (importOriginal) => {
   return { ...actual, acotada: (q: unknown) => q };
 });
 
+const avisarTicketNuevo = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => ({})));
+vi.mock('@/lib/likida/soporte-avisos', () => ({ avisarTicketNuevo }));
+
 const { abrirTicket, SLA_HORAS_POR_PRIORIDAD, PRIORIDADES_TICKET } = await import('./comercial');
 // AG-M1: `semaforoTicket` es la prueba de verdad de que `vence_en` quedó
 // escrito de forma que el reloj de SLA funciona — no solo que la columna
 // tenga un valor, sino que ESE valor deja de leerse como SIN_SLA.
 const { semaforoTicket } = await import('./agentes/exito');
+
+describe('abrirTicket: avisa al equipo de Likida', () => {
+  const T = { asunto: ' No abre ', descripcion: '', categoria: 'tecnico', prioridad: 'alta' };
+  beforeEach(() => { insertado.mockReset(); avisarTicketNuevo.mockReset().mockResolvedValue({}); });
+
+  it('lo abrió el cliente: sale el aviso con su ticket', async () => {
+    await abrirTicket('t-1', 'usuario-real', T);
+    expect(avisarTicketNuevo).toHaveBeenCalledWith(expect.objectContaining({ ticketId: 'ticket-1', tenantId: 't-1', asunto: 'No abre', prioridad: 'alta' }));
+  });
+  it('lo abrió Likida: no se avisa a sí misma', async () => {
+    await abrirTicket('t-1', null, T);
+    expect(avisarTicketNuevo).not.toHaveBeenCalled();
+  });
+  it('un aviso caído no tumba el ticket ya guardado', async () => {
+    avisarTicketNuevo.mockRejectedValue(new Error('correo caído'));
+    await expect(abrirTicket('t-1', 'usuario-real', T)).resolves.toBe('ticket-1');
+  });
+});
 
 describe('abrirTicket: la puerta de abierto_por (señal de PMF #3)', () => {
   beforeEach(() => insertado.mockReset());
