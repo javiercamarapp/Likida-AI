@@ -9,7 +9,8 @@ import { Boton } from '../ui-v2/componentes/boton';
 import { Chip } from '../ui-v2/componentes/chip';
 import { comportamientoScroll, useMovimientoReducido } from '@/app/dashboard/chat/movimiento';
 import '../legal/publico-r2.css';
-import '../legal/flujo-publico.css';
+import { EscenarioPublico } from '../escenario-publico';
+import './demo.css';
 
 interface Comprobante { concepto: 'diesel' | 'caseta' | 'factura'; monto: number; folio?: string; cfdiUuid?: string; rfcReceptor?: string; clave: 'diesel1' | 'diesel2' | 'caseta' | 'factura' }
 interface Bubble { from: 'op' | 'likida'; text: string }
@@ -86,45 +87,49 @@ export default function Demo() {
     }
   };
 
+  const comprobado = added.reduce((n, c) => n + c.monto, 0);
   return (
-    <MarcoPublico
-      rotulo={t('dem.rotulo')}
-      titulo={t('dem.titulo')}
-      apoyo={t('dem.apoyo')}
-      ancho="estrecho"
-    >
-      <div className="rv-flujo" aria-hidden="true" />
-      {/* Teléfono */}
-      <div className="rv-demo" role="region" aria-label={t('dem.region')}>
-        <div className="rv-demo__cab">
-          <div className="rv-demo__avatar" aria-hidden="true">L</div>
-          <div>
-            <div className="rv-demo__nombre">Likida</div>
-            <div className="rv-pub__nota">{t('dem.en_linea')}</div>
-          </div>
-          {/* F16: todo lo que se ve aquí es de demostración (viaje, montos, folios y RFC ficticios): se rotula SIEMPRE. */}
-          <Chip tono="warn" className="ml-auto"><span data-testid="etiqueta-ejemplo">{t('dem.ejemplo')}</span></Chip>
-        </div>
+    <MarcoPublico rotulo={t('dem.rotulo')} titulo={t('dem.titulo')} apoyo={t('dem.apoyo')} ancho="ancho">
+      <div className="dem">
+        {/* F16: todo lo que se ve aquí es de demostración (viaje, montos, folios y RFC ficticios): se rotula SIEMPRE. */}
+        <EscenarioPublico titulo={t('dem.viaje')} estado={<Chip tono="warn"><span data-testid="etiqueta-ejemplo">{t('dem.ejemplo')}</span></Chip>}>
+          <dl className="esc-pub__datos">
+            <div><dt>{t('dem.anticipo')}</dt><dd>{mxn(ANTICIPO)}</dd></div>
+            <div><dt>{t('dem.comprobado')}</dt><dd>{mxn(comprobado)}</dd></div>
+          </dl>
+        </EscenarioPublico>
 
-        <div ref={scrollRef} className="rv-demo__hilo" aria-live="polite">
-          {bubbles.map((b, i) => (
-            <div key={i} className="rv-demo__fila" data-de={b.from}>
-              <div className="rv-demo__burbuja" data-de={b.from}>{b.text}</div>
+        {/* Teléfono */}
+        <div className="rv-demo" role="region" aria-label={t('dem.region')}>
+          <div className="rv-demo__cab">
+            <div className="rv-demo__avatar" aria-hidden="true">L</div>
+            <div>
+              <div className="rv-demo__nombre">Likida</div>
+              <div className="rv-pub__nota">{t('dem.en_linea')}</div>
             </div>
-          ))}
+          </div>
+          <div ref={scrollRef} className="rv-demo__hilo" aria-live="polite">
+            {bubbles.map((b, i) => (
+              <div key={i} className="rv-demo__fila" data-de={b.from}>
+                <div className="rv-demo__burbuja" data-de={b.from}>{b.text}</div>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
 
-      {/* Controles */}
-      <div className="rv-pub__acciones">
-        {PRESETS.map((p, i) => (
-          <Boton key={i} tamano="sm" onClick={() => add(p)}>{t(`dem.p.${p.clave}`)}</Boton>
-        ))}
-      </div>
-      <div className="rv-pub__acciones">
-        <Boton variante="primary" onClick={cerrar} disabled={loading || !added.length} loading={loading}>
-          {loading ? t('dem.cuadrando') : t('dem.cerrar')}
-        </Boton>
+        <section className="dem__controles" aria-label={t('dem.manda')}>
+          <h2 className="dem__manda">{t('dem.manda')}</h2>
+          <div className="dem__presets">
+            {PRESETS.map((p, i) => (
+              <Boton key={i} tamano="sm" onClick={() => add(p)}>{t(`dem.p.${p.clave}`)}</Boton>
+            ))}
+          </div>
+          <div className="dem__cerrar">
+            <Boton variante="primary" onClick={cerrar} disabled={loading || !added.length} loading={loading}>
+              {loading ? t('dem.cuadrando') : t('dem.cerrar')}
+            </Boton>
+          </div>
+        </section>
       </div>
     </MarcoPublico>
   );

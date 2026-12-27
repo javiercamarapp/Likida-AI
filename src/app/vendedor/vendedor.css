@@ -7,6 +7,19 @@
 .vnd-recortes{list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 4px 0;padding:0}
 .vnd-recortes a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
 .vnd-regla{display:flex;flex-direction:column;gap:4px;color:var(--ink);font-weight:600}
-/* A 390 px la ciudad se lee en el cajón: la tabla queda en empresa y etapa, sin desplazamiento lateral. */
-@media (max-width:640px){.vnd-tabla .tbl :is(th,td):nth-child(n+3){display:none}}
+/* La lista y, al lado, el prospecto elegido (se queda a la vista al bajar una lista larga). Bajo 1100 px el detalle va en el cajón. */
+.vnd-dos,.vnd-lista{display:grid;gap:var(--gap);min-width:0;align-content:start} .vnd-lista .toolbar{margin:0}
+.vnd-elegido{display:none}
+@media (min-width:1100px){
+  .vnd-dos{grid-template-columns:minmax(0,6fr) minmax(0,5fr);align-items:start}
+  .vnd-elegido{display:block;position:sticky;top:calc(var(--top-h) + 12px);padding:24px}
+  .vnd-tabla tr:has(.vnd-abrir[aria-pressed=true]) td{background:var(--accent-soft)}
+  .vnd-tabla tr:has(.vnd-abrir[aria-pressed=true]) td:first-child{box-shadow:inset 3px 0 0 var(--ink)}
+}
+.vnd-cab{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin-bottom:12px} .vnd-cab h2{font-size:26px;line-height:1.15;letter-spacing:-.5px;overflow-wrap:anywhere;min-width:0}
+.vnd-camino{display:flex;gap:4px;margin-bottom:18px} .vnd-camino i{flex:1;height:6px;border-radius:99px;background:var(--bg2)} .vnd-camino i.on{background:var(--ink)}
+.vnd-cita{margin-bottom:16px;padding:10px 12px;border-radius:var(--radius-s);background:var(--warn-bg);color:var(--warn);font-size:13px}
+.vnd-paso{margin-bottom:18px;padding:14px 16px;border-radius:var(--radius-m);background:var(--canvas)}
+.vnd-datos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px;margin:0 0 18px} .vnd-datos dt{font-size:12px;color:var(--muted)} .vnd-datos dd{margin:1px 0 0;font-size:14px;font-weight:550;color:var(--ink);overflow-wrap:anywhere} .vnd-datos a{text-decoration:underline;text-underline-offset:2px}
+@media (pointer:coarse){.vnd-datos a{display:inline-flex;align-items:center;min-height:44px}}
 .vnd-respuesta{height:auto;padding:6px 12px;margin-top:12px;white-space:normal;line-height:1.4}

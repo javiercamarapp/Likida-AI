@@ -6,7 +6,6 @@ import { fechaHoraMx, numero } from '@/lib/formato';
 import Link from 'next/link';
 import { MarcoPublico } from '../ui-v2/componentes/marco-publico';
 import '../legal/publico-r2.css';
-import '../legal/flujo-publico.css';
 import './estado.css';
 import { headers } from 'next/headers';
 import { cargarEstadoPublico, estadoMemoizado, type EstadoPublico } from './datos';
@@ -87,7 +86,6 @@ export default async function PaginaEstado() {
       apoyo={t('est.apoyo')}
       ancho="ancho"
     >
-      <div className="rv-flujo" aria-hidden="true" />
         <section aria-live="polite" className="rv-estado__general" data-estado={general.estado}>
           <h2>{general.titulo}</h2>
           <Etiqueta estado={general.estado} t={t} />

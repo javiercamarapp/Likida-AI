@@ -23,6 +23,7 @@ import { KindBadge } from '../ui-v2/graficas/kind-badge';
 // El marco público no carga las piezas del panel: sin esto `.rv-campo` (rótulo sobre campo, ayuda debajo) y el sello de dato no tienen estilo.
 import '../ui-v2/piezas.css';
 import '../ui-v2/graficas.css';
+import { EscenarioPublico } from '../escenario-publico';
 import './calculadora.css';
 import { atribucionDeUrl } from '@/lib/marketing/atribucion';
 import { useIdioma, useT } from '@/lib/i18n/proveedor';
@@ -131,9 +132,35 @@ export function Calculadora() {
       </section>
       </Bloque>
 
+      <EscenarioPublico>
+        {r ? null : <p className="rv-calc__espera">{t('cal.total.sin_datos')}</p>}
+      </EscenarioPublico>
+
       {/* ── El resultado — antes de pedir nada ── */}
       {r && (
         <section className="rv-calc__resultado">
+          {/* Total + advertencias: primero lo que vino a buscar, con sus supuestos en el mismo bloque */}
+          <Bloque titulo={t('cal.total.titulo')} acciones={r.totalAnualMxn !== null ? <KindBadge tipo="estimado" /> : <KindBadge tipo="sin_dato" />}>
+            <div className="rv-calc__pila">
+              <p className="rv-calc__cifra rv-calc__cifra--total">
+                {r.totalAnualMxn !== null ? mxn(r.totalAnualMxn) : t('cal.total.sin_datos')}
+              </p>
+              <p className="rv-calc__texto">{r.notaDelTotal}</p>
+              {r.supuestos.length > 0 && (
+                <>
+                  <p className="rv-calc__rotulo">{t('cal.supuestos')}</p>
+                  <ul className="rv-calc__lista">
+                    {r.supuestos.map((s, i) => <li key={i}>{s}</li>)}
+                  </ul>
+                </>
+              )}
+              <p className="rv-calc__rotulo">{t('cal.advertencias')}</p>
+              <ul className="rv-calc__lista">
+                {r.advertencias.map((a, i) => <li key={i}>{a}</li>)}
+              </ul>
+            </div>
+          </Bloque>
+
           {/* Diésel */}
           <Bloque titulo={t('cal.dsl.titulo')} acciones={'faltante' in r.diesel ? undefined : <KindBadge tipo="estimado" />}>
             {'faltante' in r.diesel ? (
@@ -170,28 +197,6 @@ export function Calculadora() {
                 </ul>
               </div>
             )}
-          </Bloque>
-
-          {/* Total + advertencias */}
-          <Bloque titulo={t('cal.total.titulo')} acciones={r.totalAnualMxn !== null ? <KindBadge tipo="estimado" /> : <KindBadge tipo="sin_dato" />}>
-            <div className="rv-calc__pila">
-              <p className="rv-calc__cifra rv-calc__cifra--total">
-                {r.totalAnualMxn !== null ? mxn(r.totalAnualMxn) : t('cal.total.sin_datos')}
-              </p>
-              <p className="rv-calc__texto">{r.notaDelTotal}</p>
-              {r.supuestos.length > 0 && (
-                <>
-                  <p className="rv-calc__rotulo">{t('cal.supuestos')}</p>
-                  <ul className="rv-calc__lista">
-                    {r.supuestos.map((s, i) => <li key={i}>{s}</li>)}
-                  </ul>
-                </>
-              )}
-              <p className="rv-calc__rotulo">{t('cal.advertencias')}</p>
-              <ul className="rv-calc__lista">
-                {r.advertencias.map((a, i) => <li key={i}>{a}</li>)}
-              </ul>
-            </div>
           </Bloque>
 
           {/* ── El contacto — después del resultado, nunca antes ── */}
