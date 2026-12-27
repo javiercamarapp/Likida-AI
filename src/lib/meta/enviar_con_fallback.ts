@@ -31,6 +31,7 @@
 //   · Cada decisión deja una fila en `wa_envio_registro` (motivo, canal, ventana)
 //     y una línea de log — sin el teléfono completo.
 // ═══════════════════════════════════════════════════════════════════════════
+import { conFlotaQueEnvia } from '@/lib/saas/flota_que_envia';
 import { logger } from '@/lib/logger';
 import { ventanaDeContacto, registrarDecisionEnvio, type EstadoVentana } from '@/lib/likida/wa_ventana';
 import { encolarSalidaWhatsAppDedupe, leerSalidasPorLlave } from '@/lib/likida/wa_outbox';
@@ -140,7 +141,12 @@ function leerVentana(telefono: string, ahora: Date | undefined, canal: Canal | u
   return c?.origen === 'tenant' ? ventanaDeContacto(telefono, ahora, c.phoneNumberId) : ventanaDeContacto(telefono, ahora);
 }
 
-export async function enviarConFallback(
+export function enviarConFallback(telefono: string, op: OpcionesEnvioConFallback): Promise<ResultadoEnvioConFallback> {
+  // El freno por plan se decide con la flota que manda, no con todas las que tienen ese teléfono.
+  return conFlotaQueEnvia(op.tenantId, () => enviarConFallbackDeFlota(telefono, op));
+}
+
+async function enviarConFallbackDeFlota(
   telefono: string,
   op: OpcionesEnvioConFallback,
 ): Promise<ResultadoEnvioConFallback> {

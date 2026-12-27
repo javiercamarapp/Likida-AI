@@ -39,8 +39,11 @@ export interface DatosPdfFactura {
   notas: string[];
 }
 
+/** `pesado` y `sin_medir` van a revisión humana; `inseguro` (se infla más de lo que se puede leer) se rechaza. */
+export type MotivoLecturaPdf = 'corrupto' | 'protegido' | 'pesado' | 'sin_medir' | 'inseguro';
+
 export type MotivoPdfFallido =
-  | 'no_es_pdf' | 'demasiado_grande' | 'corrupto' | 'protegido'
+  | 'no_es_pdf' | 'demasiado_grande' | MotivoLecturaPdf
   | 'ilegible' | 'sin_uuid' | 'sin_total' | 'sin_imagenes' | 'transitorio';
 
 export type ResultadoPdf = { ok: true; datos: DatosPdfFactura } | { ok: false; motivo: MotivoPdfFallido };
@@ -58,7 +61,7 @@ export interface LecturaVision {
 
 export interface PuertosPdf {
   /** El texto de las primeras páginas. `corrupto` también cubre «no es un PDF que se pueda abrir». */
-  leerTexto(bytes: Uint8Array): Promise<{ ok: true; texto: string } | { ok: false; motivo: 'corrupto' | 'protegido' }>;
+  leerTexto(bytes: Uint8Array): Promise<{ ok: true; texto: string } | { ok: false; motivo: MotivoLecturaPdf }>;
   /** Las primeras páginas como data-URL de imagen. Vacío = no se pudo rendir. */
   imagenes(bytes: Uint8Array): Promise<string[]>;
   /** El lector de visión. LANZA si el proveedor falló (transitorio) o se agotó el presupuesto. */

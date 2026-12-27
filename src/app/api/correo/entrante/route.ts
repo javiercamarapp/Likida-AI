@@ -9,7 +9,10 @@ import { tokenDeDestinatarios, tokensDeDestinatarios, dominioBuzon } from '@/lib
 import { atenderCorreoCartaPorte, tokenCpDeDestinatarios } from '@/lib/likida/carta_porte_docs/correo_entrante';
 import { atenderCorreoPeajes, tokenPjDeDestinatarios } from '@/lib/likida/peajes/correo_entrante';
 import { descargadorResend, lectorCuerpoResend } from '@/lib/likida/carta_porte_docs/resend';
-import { direccionDeCampana, esRespuestaACampana, procesarRespuestaCampana } from '@/lib/correo/respuesta_campana';
+import { avisarCorreoIlegible } from '@/lib/correo/aviso_correo_ilegible';
+import { direccionDeCampana, esBaja, esRespuestaACampana, extraerCorreo, procesarRespuestaCampana, resolverProspectoPorCorreo } from '@/lib/correo/respuesta_campana';
+import { guardarRespuestaPendiente } from '@/lib/correo/respuesta_pendiente';
+import { leerCorreoRecibido } from '@/lib/correo/recibido_resend';
 import { planDeRespuesta } from '@/lib/correo/respuesta_campana_remitente';
 import { atenderAdjuntosBuzon, registrarAdjuntoDescartado, type AdjuntoBuzon } from '@/lib/likida/buzon/servicio';
 import { perfilRestringido } from '@/lib/auth/perfil_tenant';
@@ -50,15 +53,9 @@ export const dynamic = 'force-dynamic';
 //     siquiera cobra cupo: se contesta 200 sin gastar nada de lo compartido.
 //     El buzón de campaña (avisos@, abierto a cualquiera) tiene su cubeta
 //     propia, para que su basura no le quite cupo a los buzones de flota.
-//     RESIDUO CONOCIDO (R3-4): esa cubeta (`correo-entrante:campana`) es UNA para todo avisos@:
-//     la comparten la basura que cualquiera le mande —llega como webhook bien firmado— y
-//     las BAJAS reales. Al agotarse, todo recibe 429 y Resend reintenta (se retrasa, no se
-//     descarta). Una inundación sostenida por más tiempo del que dura el calendario de
-//     reintentos de Resend puede hacer que se pierda una BAJA real; el aviso visible de
-//     tope (`correo_entrante.rate_limit`, canal `campana`) lo hace evidente, y quien la
-//     mandó aún puede usar la liga de baja de un clic del pie de nuestro correo, que va
-//     por otra ruta (/api/correo/baja) con su propio tope. No se separa la BAJA de la
-//     basura antes de cobrar el cupo porque habría que leer el cuerpo, y el webhook no lo trae.
+//     Dentro de ella (F100), cada remitente gasta primero SU cuota chica; si la común se
+//     agota, un prospecto conocido tiene otra aparte, y su BAJA pedida en el asunto se
+//     guarda por confirmar aunque ya no quepa: no depende de los reintentos de Resend.
 //  4. TENANT, y desde el DESTINATARIO —el buzón al que escribieron—,
 //     nunca desde el remitente. El `from` de un correo se falsifica en dos
 //     líneas; el token del destinatario no se adivina.
@@ -89,10 +86,8 @@ interface EventoCorreo {
     subject?: string;
     /** El webhook `email.received` de Resend trae SOLO metadatos (email_id, from, to, subject, message_id y los
      *  metadatos de los adjuntos): según su documentación NO trae el cuerpo, ni las cabeceras, ni `authentication`; los
-     *  tres solo salen de GET https://api.resend.com/emails/receiving/{email_id}, que hoy solo consulta el canal de carta
-     *  porte (`cp-`) para leer el cuerpo; los demás canales todavía NO lo llaman. `text` y `html` se leen aquí por si llegan, pero no se puede contar con ellos:
-     *  en el circuito de respuestas de campaña (c5-2) eso significa que una BAJA solo se detecta por el asunto y que
-     *  ninguna vía de verificación del remitente puede dispararse hoy (toda BAJA queda en revisión manual: falla cerrado). */
+     *  tres solo salen de GET https://api.resend.com/emails/receiving/{email_id}, que consultan el canal de carta porte
+     *  (`cp-`) y el de respuestas de campaña. `text` y `html` se leen aquí por si llegan, pero no se puede contar con ellos. */
     text?: string;
     html?: string;
     attachments?: AdjuntoEntrante[];
@@ -133,10 +128,26 @@ const TASA_FIRMA_INVALIDA_IP = 30;
 const TASA_BUZON = 60;
 /** Respuestas por minuto al buzón de campaña (avisos@), que está abierto a cualquiera: cubeta propia y holgada. */
 const TASA_CAMPANA = 120;
+/** Lo que un solo remitente puede gastar de esa cubeta por minuto, y la cubeta aparte de quien sí es prospecto cuando la común se agota (F100). */
+const TASA_CAMPANA_REMITENTE = 10;
+const TASA_CAMPANA_PROSPECTO = 60;
 const VENTANA_MS = 60_000;
 
 /** El token del buzón es lo único que autoriza escribirle a la flota: a Redis solo va su huella. */
 const huellaDeToken = (token: string): string => createHash('sha256').update(token).digest('hex').slice(0, 16);
+
+/** 503: Resend vuelve a mandar la respuesta de campaña que no se pudo leer o guardar. */
+const respuestaSinRegistrar = (): NextResponse => NextResponse.json({ error: 'no se pudo registrar la respuesta' }, { status: 503 });
+
+/** ¿Cabe esta respuesta? Primero la cuota del remitente, para que uno solo no gaste la de todos; luego la común; y si esa se agotó, la de los prospectos. */
+async function cupoDeCampana(remitente: string): Promise<'cabe' | 'agotado' | 'agotado_prospecto'> {
+  const propia = await rateLimit(`correo-entrante:campana:de:${huellaDeToken(remitente)}`, TASA_CAMPANA_REMITENTE, VENTANA_MS);
+  if (propia && await rateLimit('correo-entrante:campana', TASA_CAMPANA, VENTANA_MS)) return 'cabe';
+  const r = await resolverProspectoPorCorreo(remitente);
+  if ('error' in r || !r.prospectoId) return 'agotado';
+  if (propia && await rateLimit('correo-entrante:campana:prospecto', TASA_CAMPANA_PROSPECTO, VENTANA_MS)) return 'cabe';
+  return 'agotado_prospecto';
+}
 
 /** 429 de cupo ya con firma válida: Resend reintenta (se retrasa, no se pierde). El aviso visible sale una vez por ventana. */
 function cupoAgotado(canal: string): NextResponse {
@@ -292,7 +303,7 @@ export async function POST(req: Request) {
     const restanteCp = () => finCp - Date.now();
     const r = await atenderCorreoCartaPorte(
       tokenCp,
-      { emailId, from: d.from, subject: d.subject, text: d.text, html: d.html, attachments: d.attachments },
+      { emailId, from: d.from, subject: d.subject, text: d.text, html: d.html, attachments: d.attachments, authentication: d.authentication },
       {
         descargar: descargadorResend(process.env.RESEND_API_KEY ?? '', restanteCp),
         leerCuerpo: lectorCuerpoResend(process.env.RESEND_API_KEY ?? '', restanteCp), restanteMs: restanteCp,
@@ -310,8 +321,8 @@ export async function POST(req: Request) {
     const restantePj = () => finPj - Date.now();
     const r = await atenderCorreoPeajes(
       tokenPj,
-      { emailId, from: d.from, subject: d.subject, text: d.text, html: d.html, attachments: d.attachments, headers: d.headers },
-      { descargar: descargadorResend(process.env.RESEND_API_KEY ?? '', restantePj) },
+      { emailId, from: d.from, subject: d.subject, text: d.text, html: d.html, attachments: d.attachments, headers: d.headers, authentication: d.authentication },
+      { descargar: descargadorResend(process.env.RESEND_API_KEY ?? '', restantePj), leerCuerpo: (id) => leerCorreoRecibido(process.env.RESEND_API_KEY, id) },
     );
     return NextResponse.json(r.cuerpo, { status: r.status });
   }
@@ -327,22 +338,51 @@ export async function POST(req: Request) {
     const buzonCampana = direccionDeCampana();
     if (buzonCampana && esRespuestaACampana(destinatarios, buzonCampana)) {
       // F9: este buzón está abierto a cualquiera; su cubeta es propia para que su basura no gaste la de las flotas.
-      if (!(await rateLimit('correo-entrante:campana', TASA_CAMPANA, VENTANA_MS))) return cupoAgotado('campana');
+      const remitente = extraerCorreo(d.from);
+      const bajaEnAsunto = esBaja((d.subject ?? '').slice(0, 200), null);
+      const cupo = remitente ? await cupoDeCampana(remitente) : 'cabe';
+      if (cupo !== 'cabe' && remitente) {
+        // La BAJA de un prospecto no espera a los reintentos de Resend; lo demás sí.
+        if (cupo !== 'agotado_prospecto' || !bajaEnAsunto) return cupoAgotado('campana');
+        const guardada = await guardarRespuestaPendiente({ correo: remitente, tipo: 'baja', verificacion: 'sin_informacion', emailId });
+        return guardada
+          ? NextResponse.json({ ok: true, campana: 'baja_sin_verificar', revision_manual: true })
+          : respuestaSinRegistrar();
+      }
       // F6: el `From` de un correo no prueba quién lo escribió. Una BAJA solo suprime y borra con el remitente
       // VERIFICADO (`authentication.dmarc` 'pass' del proveedor, o la liga de baja firmada de nuestro propio correo);
-      // si no, entra como BAJA SIN VERIFICAR —cadencia detenida, aviso propio al operador por prospecto— y queda en
-      // revisión humana, sin tocar nada. Las cabeceras (`d.headers`) NO se pasan: las escribe el remitente.
-      const plan = planDeRespuesta({ from: d.from, subject: d.subject, text: d.text, html: d.html, authentication: d.authentication });
+      // si no, queda por confirmar —envíos a esa dirección en pausa, aviso propio al operador— sin tocar nada más. F92:
+      // una respuesta común sin verificar tampoco entra al historial ni detiene los seguimientos. Las cabeceras (`d.headers`) NO se pasan: las escribe el remitente.
+      let { text, html, authentication } = d;
+      let cuerpoIlegible = false;
+      if (remitente && authentication === undefined) {
+        const recibido = await leerCorreoRecibido(process.env.RESEND_API_KEY, emailId);
+        if (recibido.ok) {
+          authentication = recibido.authentication;
+          text = recibido.text || text;
+          html = recibido.html || html;
+        } else if (recibido.transitorio && !bajaEnAsunto) {
+          // Sin el cuerpo no se sabe si pide la baja ni quién escribió: se reintenta. Una BAJA ya clara por su asunto no espera.
+          return respuestaSinRegistrar();
+        } else {
+          cuerpoIlegible = !text && !html;
+          if (tocaAvisoVisible('correo_entrante.recibido_ilegible')) logger.warn('correo_entrante.recibido_ilegible', { emailId, transitorio: recibido.transitorio });
+          // Lo transitorio se reintenta o ya traía la BAJA en el asunto; lo demás no se arregla solo.
+          if (!recibido.transitorio) await avisarCorreoIlegible(recibido.estado);
+        }
+      }
+      const plan = planDeRespuesta({ from: d.from, subject: d.subject, text, html, authentication, cuerpoIlegible });
       if (plan.revisionManual) {
         const motivo = plan.verificacion.verificado ? null : plan.verificacion.motivo;
         // Cualquiera puede mandar esto: el aviso visible (Sentry) sale una vez por ventana.
-        if (tocaAvisoVisible('correo_entrante.baja_sin_verificar')) logger.warn('correo_entrante.baja_sin_verificar', { emailId, motivo });
-        else logger.info('correo_entrante.baja_sin_verificar', { emailId, motivo });
+        const evt = plan.opciones.bajaSinVerificar ? 'correo_entrante.baja_sin_verificar' : 'correo_entrante.respuesta_sin_verificar';
+        if (tocaAvisoVisible(evt)) logger.warn(evt, { emailId, motivo });
+        else logger.info(evt, { emailId, motivo });
       }
-      const r = await procesarRespuestaCampana(plan.evento, plan.opciones);
+      const r = await procesarRespuestaCampana(plan.evento, { ...plan.opciones, emailId });
       if (!r.ok) {
         logger.error('correo_entrante.respuesta_campana', { emailId, motivo: r.motivo });
-        return NextResponse.json({ error: 'no se pudo registrar la respuesta' }, { status: 503 });
+        return respuestaSinRegistrar();
       }
       return NextResponse.json({ ok: true, campana: r.resultado, ...(plan.revisionManual ? { revision_manual: true } : {}) });
     }

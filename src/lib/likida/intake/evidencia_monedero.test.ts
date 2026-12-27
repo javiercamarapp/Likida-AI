@@ -40,6 +40,13 @@ describe('evidenciaMonedero — FASE 2, sin adivinar', () => {
     )).toEqual({ tipo: 'ninguna' });
   });
 
+  it('F79: una línea ya ligada a otro gasto no es evidencia sobre éste; sobre el suyo sí', () => {
+    const linea = { fecha: '2026-07-20', monto: 5000, estacionRfc: 'EST010101AAA', gastoId: 'g1' };
+    const g = { rfcEmisor: 'EST010101AAA', fecha: '2026-07-20', monto: 5000 };
+    expect(evidenciaMonedero({ ...g, id: 'g2' }, [linea]).tipo).toBe('ninguna');
+    expect(evidenciaMonedero({ ...g, id: 'g1' }, [linea]).tipo).toBe('ecc');
+  });
+
   it('la nota cita RMF 3.3.1.7 y no promete factura de estación', () => {
     const s = evidenciaMonedero({ rfcEmisor: 'PUN9810229R0', monto: 1, fecha: '2026-07-20' });
     expect(s.tipo).toBe('padron');

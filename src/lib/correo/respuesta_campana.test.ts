@@ -28,7 +28,10 @@ function builder(tabla: string) {
     ilike: (k: string, v: unknown) => { filtros[k] = v; ilikes.push({ tabla, col: k, patron: v }); return b; },
     is: (k: string, v: unknown) => { filtros[k] = v; return b; },
     or: () => b,
+    gte: () => b,
     limit: () => b,
+    order: () => b,
+    not: (k: string, op: string, v: unknown) => { filtros[`not:${k}`] = `${op}:${String(v)}`; return b; },
     insert: (p: Record<string, unknown>) => { inserts.push({ tabla, payload: p }); return b; },
     update: (p: Record<string, unknown>) => { op = 'update'; payload = p; return b; },
     delete: () => { op = 'delete'; return b; },
@@ -42,8 +45,8 @@ function builder(tabla: string) {
   return b;
 }
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: (t: string) => builder(t) }) }));
-const suprimir = vi.fn(async () => {});
-vi.mock('@/lib/likida/agentes/enviador', () => ({ suprimirCorreo: (...a: unknown[]) => suprimir(...(a as [])) }));
+const suprimir = vi.fn(async (): Promise<{ ok: true } | { ok: false; reintentable: boolean; motivo: string }> => ({ ok: true }));
+vi.mock('@/lib/likida/agentes/enviador', () => ({ suprimirCorreoConfirmado: (...a: unknown[]) => suprimir(...(a as [])) }));
 const alertas: Array<{ evento: string }> = [];
 vi.mock('@/lib/observability/alerta', () => ({ alertarOperador: async (evento: string) => { alertas.push({ evento }); } }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
@@ -129,8 +132,10 @@ describe('procesarRespuestaCampana', () => {
     expect(borraPersona?.filtros).toMatchObject({ prospecto_id: 'pr-1', correo: 'laura@transportesdelnorte.mx' });
     const borraCopia = deletes.find((d) => d.tabla === 'prospecto_correo');
     expect(borraCopia?.filtros).toMatchObject({ prospecto_id: 'pr-1' });
-    const anonimiza = updates.find((u) => u.tabla === 'prospecto');
+    const anonimiza = updates.find((u) => u.tabla === 'prospecto' && 'id' in u.filtros);
     expect(anonimiza?.filtros).toMatchObject({ id: 'pr-1' });
+    // 1061: y los envíos repetidos del formulario con ese mismo correo.
+    expect(updates.some((u) => u.tabla === 'prospecto' && u.filtros['not:por_revisar'] === 'is:null' && 'correo_normalizado' in u.filtros)).toBe(true);
     expect(anonimiza?.payload).toMatchObject({ contacto_nombre: null, telefono: null, correo: null });
   });
 
@@ -234,7 +239,7 @@ describe('procesarRespuestaCampana', () => {
   it('borrarDatosPersonaPorBajaPorCorreo (la liga de un clic) resuelve el prospecto y borra igual', async () => {
     respuestas.set('prospecto', [{ data: [{ id: 'pr-9' }], error: null }]);
     await borrarDatosPersonaPorBajaPorCorreo('otra@empresa.mx');
-    const anonimiza = updates.find((u) => u.tabla === 'prospecto');
+    const anonimiza = updates.find((u) => u.tabla === 'prospecto' && 'id' in u.filtros);
     expect(anonimiza?.filtros).toMatchObject({ id: 'pr-9' });
   });
 

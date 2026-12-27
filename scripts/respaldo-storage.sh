@@ -67,7 +67,9 @@ leer_env_local() {
 URL="${URL:-$(leer_env_local NEXT_PUBLIC_SUPABASE_URL)}"
 LLAVE="${LLAVE:-$(leer_env_local SUPABASE_SERVICE_ROLE_KEY)}"
 [ -n "$URL" ] || { echo "ERROR: falta NEXT_PUBLIC_SUPABASE_URL." >&2; exit 2; }
+LLAVE="${LLAVE%$'\n'}"; LLAVE="${LLAVE%$'\r'}"
 [ -n "$LLAVE" ] || { echo "ERROR: falta SUPABASE_SERVICE_ROLE_KEY." >&2; exit 2; }
+case "$LLAVE" in *[[:space:]]*|*[[:cntrl:]]*) echo "ERROR: SUPABASE_SERVICE_ROLE_KEY trae espacios o saltos de línea." >&2; exit 2 ;; esac
 command -v jq >/dev/null || { echo "ERROR: falta jq." >&2; exit 2; }
 command -v curl >/dev/null || { echo "ERROR: falta curl." >&2; exit 2; }
 
@@ -80,6 +82,27 @@ sha256_file() {
     echo "ERROR: se necesita sha256sum o shasum." >&2
     exit 2
   fi
+}
+
+# F136: los logs de Actions de este repo son públicos y las rutas llevan identificadores de flotas y de documentos. En una terminal
+# se dice la ruta completa; en un log, solo el bucket y una huella corta de la ruta.
+nombrar() {
+  if [ -t 2 ]; then printf '%s/%s' "$1" "$2"; else
+    printf '%s (objeto %.12s)' "$1" "$(printf '%s' "$1/$2" | sha256_file -)"
+  fi
+}
+
+# aws sin rutas en la salida: solo dice qué paso falló y los códigos de error. El detalle completo, solo en una terminal.
+aws_callado() {
+  local paso="$1" estado=0 detalle="$TMP_DIR/aws.err"
+  shift
+  aws "$@" --only-show-errors >/dev/null 2>"$detalle" || estado=$?
+  [ "$estado" -eq 0 ] && return 0
+  echo "ERROR: falló $paso (aws salió con $estado, $(wc -l < "$detalle" | tr -d '[:space:]') línea(s) de error)." >&2
+  if [ -t 2 ]; then cat "$detalle" >&2; else
+    sed -nE 's/.*An error occurred \(([A-Za-z0-9]+)\).*/  código: \1/p' "$detalle" | sort | uniq -c >&2
+  fi
+  return "$estado"
 }
 
 validar_bucket() {
@@ -107,19 +130,19 @@ crear_directorio_confinado() {
   IFS='/' read -r -a partes <<< "$relativa"
   for parte in "${partes[@]}"; do
     [ -n "$parte" ] && [ "$parte" != "." ] && [ "$parte" != ".." ] || {
-      echo "ERROR: componente de ruta inseguro: $relativa" >&2
+      echo "ERROR: componente de ruta inseguro: $(nombrar "${relativa%%/*}" "${relativa#*/}")" >&2
       return 1
     }
     actual="$actual/$parte"
-    [ ! -L "$actual" ] || { echo "ERROR: directorio destino es symlink: $actual" >&2; return 1; }
+    [ ! -L "$actual" ] || { echo "ERROR: directorio destino es symlink: $(nombrar "${relativa%%/*}" "${relativa#*/}")" >&2; return 1; }
     if [ -e "$actual" ]; then
-      [ -d "$actual" ] || { echo "ERROR: componente destino no es directorio: $actual" >&2; return 1; }
+      [ -d "$actual" ] || { echo "ERROR: componente destino no es directorio: $(nombrar "${relativa%%/*}" "${relativa#*/}")" >&2; return 1; }
     else
       mkdir -- "$actual"
     fi
   done
   actual="$(cd "$actual" && pwd -P)"
-  ruta_dentro "$actual" "$raiz" || { echo "ERROR: directorio fuera del backup: $actual" >&2; return 1; }
+  ruta_dentro "$actual" "$raiz" || { echo "ERROR: directorio fuera del backup: $(nombrar "${relativa%%/*}" "${relativa#*/}")" >&2; return 1; }
   printf '%s' "$actual"
 }
 
@@ -145,6 +168,11 @@ TMP_BASE="${TMPDIR:-/tmp}"
 TMP_DIR="$(mktemp -d "${TMP_BASE%/}/likida-respaldo.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 OBJETOS="$TMP_DIR/objetos.tsv"
+# F114: la llave va en un archivo solo del dueño y nunca en los argumentos de curl, que ve cualquier proceso del equipo. `printf` es
+# interno de bash, así que tampoco pasa por ahí. El trap de arriba borra el archivo al salir.
+CABECERAS="$TMP_DIR/cabeceras"
+( umask 077; printf 'Authorization: Bearer %s\napikey: %s\n' "$LLAVE" "$LLAVE" > "$CABECERAS" )
+unset LLAVE SUPABASE_SERVICE_ROLE_KEY
 : > "$OBJETOS"
 
 listar_bucket() {
@@ -158,18 +186,18 @@ listar_bucket() {
     while :; do
       respuesta="$(curl -sS -f --retry 3 --retry-delay 1 -X POST \
         "$URL/storage/v1/object/list/$bucket" \
-        -H "Authorization: Bearer $LLAVE" -H "apikey: $LLAVE" \
+        -H "@$CABECERAS" \
         -H 'Content-Type: application/json' \
         -d "$(jq -nc --arg p "$prefijo" --argjson o "$offset" \
           '{prefix:$p,limit:1000,offset:$o,sortBy:{column:"name",order:"asc"}}')")" \
-        || { echo "ERROR: falló el listado de $bucket/$prefijo." >&2; exit 1; }
+        || { echo "ERROR: falló el listado de $(nombrar "$bucket" "$prefijo")." >&2; exit 1; }
       [ "$(jq -r 'type' <<<"$respuesta")" = "array" ] || {
-        echo "ERROR: Storage devolvió un error al listar $bucket: $(jq -c . <<<"$respuesta")" >&2
+        echo "ERROR: Storage devolvió un error al listar $bucket: $(jq -r 'if type == "object" then (.message // .error // "sin mensaje") else type end' <<<"$respuesta")" >&2
         exit 1
       }
       jq -e 'all(.[]; (.name | type) == "string" and (.name | length) > 0 and ((.name | test("[\\t\\n\\r]")) | not))' \
         <<<"$respuesta" >/dev/null || {
-        echo "ERROR: Storage devolvió un nombre no representable en $bucket/$prefijo." >&2
+        echo "ERROR: Storage devolvió un nombre no representable en $(nombrar "$bucket" "$prefijo")." >&2
         exit 1
       }
       n="$(jq 'length' <<<"$respuesta")"
@@ -178,7 +206,7 @@ listar_bucket() {
         ruta="${prefijo:+$prefijo/}$nombre"
         case "/$ruta/" in
           *'//'*|*'/../'*|*'/./'*|*$'\t'*|*$'\n'*|*$'\r'*)
-            echo "ERROR: ruta de Storage insegura o no representable: $bucket/$ruta" >&2
+            echo "ERROR: ruta de Storage insegura o no representable: $(nombrar "$bucket" "$ruta")" >&2
             exit 1
             ;;
         esac
@@ -214,12 +242,12 @@ BAJADOS=0
 VERIFICADOS=0
 while IFS=$'\t' read -r bucket ruta bytes; do
   validar_bucket "$bucket"
-  case "$bytes" in ''|*[!0-9]*) echo "ERROR: tamaño inválido: $bucket/$ruta" >&2; exit 1 ;; esac
+  case "$bytes" in ''|*[!0-9]*) echo "ERROR: tamaño inválido: $(nombrar "$bucket" "$ruta")" >&2; exit 1 ;; esac
   destino="$DESTINO/$bucket/$ruta"
   destino_padre="$(crear_directorio_confinado "$DESTINO" "$(dirname "$bucket/$ruta")")"
   destino="$destino_padre/$(basename "$ruta")"
-  [ ! -L "$destino" ] || { echo "ERROR: destino local es symlink: $bucket/$ruta" >&2; exit 1; }
-  [ ! -e "$destino" ] || [ -f "$destino" ] || { echo "ERROR: destino local no es archivo: $bucket/$ruta" >&2; exit 1; }
+  [ ! -L "$destino" ] || { echo "ERROR: destino local es symlink: $(nombrar "$bucket" "$ruta")" >&2; exit 1; }
+  [ ! -e "$destino" ] || [ -f "$destino" ] || { echo "ERROR: destino local no es archivo: $(nombrar "$bucket" "$ruta")" >&2; exit 1; }
 
   # Nunca se reutiliza un archivo solo porque tiene el mismo tamaño: dos
   # versiones distintas pueden medir lo mismo. Se descarga a temporal, se
@@ -227,12 +255,12 @@ while IFS=$'\t' read -r bucket ruta bytes; do
   temporal="$(mktemp "$TMP_DIR/objeto.XXXXXX")"
   ruta_url="$(codificar_ruta_url "$ruta")"
   curl -sS -f --retry 3 --retry-delay 1 -o "$temporal" \
-    -H "Authorization: Bearer $LLAVE" -H "apikey: $LLAVE" \
+    -H "@$CABECERAS" \
     "$URL/storage/v1/object/$bucket/$ruta_url" \
-    || { echo "ERROR: no se pudo descargar $bucket/$ruta." >&2; exit 1; }
+    || { echo "ERROR: no se pudo descargar $(nombrar "$bucket" "$ruta")." >&2; exit 1; }
   actual_bytes="$(wc -c < "$temporal" | tr -d '[:space:]')"
   actual_sha="$(sha256_file "$temporal")"
-  [ "$actual_bytes" = "$bytes" ] || { echo "ERROR: tamaño inconsistente: $bucket/$ruta" >&2; exit 1; }
+  [ "$actual_bytes" = "$bytes" ] || { echo "ERROR: tamaño inconsistente: $(nombrar "$bucket" "$ruta")" >&2; exit 1; }
   mv "$temporal" "$destino"
   BAJADOS=$((BAJADOS + 1))
   printf '%s\t%s\t%s\t%s\n' "$bucket" "$ruta" "$bytes" "$actual_sha" >> "$TSV_TMP"
@@ -257,21 +285,21 @@ if [ -n "${RESPALDO_S3_DESTINO:-}" ]; then
     s3://?*) ;;
     *) echo "ERROR: RESPALDO_S3_DESTINO debe ser una URI s3:// explícita." >&2; exit 2 ;;
   esac
-  echo "Sincronizando respaldo remoto sin --delete: $REMOTE_BASE"
+  echo "Sincronizando respaldo remoto sin --delete."
   # Los controles se publican después de los objetos y la marca va AL FINAL:
   # nunca existe un respaldo remoto declarado completo con objetos a medias.
-  aws s3 sync "$DESTINO/" "$REMOTE_BASE/" --no-progress \
+  aws_callado 'la sincronización de los objetos' s3 sync "$DESTINO/" "$REMOTE_BASE/" \
     --exclude 'MANIFIESTO.*' --exclude 'RESPALDO_COMPLETADO_UTC'
-  aws s3 cp "$DESTINO/MANIFIESTO.tsv" "$REMOTE_BASE/MANIFIESTO.tsv" --no-progress
-  aws s3 cp "$DESTINO/MANIFIESTO.json" "$REMOTE_BASE/MANIFIESTO.json" --no-progress
-  aws s3 cp "$DESTINO/MANIFIESTO.sha256" "$REMOTE_BASE/MANIFIESTO.sha256" --no-progress
+  aws_callado 'la copia de MANIFIESTO.tsv' s3 cp "$DESTINO/MANIFIESTO.tsv" "$REMOTE_BASE/MANIFIESTO.tsv"
+  aws_callado 'la copia de MANIFIESTO.json' s3 cp "$DESTINO/MANIFIESTO.json" "$REMOTE_BASE/MANIFIESTO.json"
+  aws_callado 'la copia de MANIFIESTO.sha256' s3 cp "$DESTINO/MANIFIESTO.sha256" "$REMOTE_BASE/MANIFIESTO.sha256"
   REMOTE_CHECK="$TMP_DIR/manifiesto-remoto.json"
-  aws s3 cp "$REMOTE_BASE/MANIFIESTO.json" "$REMOTE_CHECK" --no-progress
+  aws_callado 'la relectura del manifiesto remoto' s3 cp "$REMOTE_BASE/MANIFIESTO.json" "$REMOTE_CHECK"
   cmp -s "$DESTINO/MANIFIESTO.json" "$REMOTE_CHECK" || {
     echo "ERROR: el manifiesto remoto no coincide con el local." >&2
     exit 1
   }
-  aws s3 cp "$DESTINO/RESPALDO_COMPLETADO_UTC" "$REMOTE_BASE/RESPALDO_COMPLETADO_UTC" --no-progress
+  aws_callado 'la copia de RESPALDO_COMPLETADO_UTC' s3 cp "$DESTINO/RESPALDO_COMPLETADO_UTC" "$REMOTE_BASE/RESPALDO_COMPLETADO_UTC"
 elif [ "$REQUIRE_REMOTE" = "true" ]; then
   echo "ERROR: RESPALDO_REQUIRE_REMOTE=true exige RESPALDO_S3_DESTINO." >&2
   exit 2

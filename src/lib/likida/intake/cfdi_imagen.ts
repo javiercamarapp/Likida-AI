@@ -12,6 +12,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import sharp from 'sharp';
+import { ENTRADA_SEGURA, reducirA } from '@/lib/archivos/imagen_segura';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -142,7 +143,7 @@ export async function decodificarCodigosYReducir(image: Buffer): Promise<Codigos
     const vistos = new Map<string, CodigoLeido>();
     let reducida: Buffer | null = null;
     for (const ancho of [ANCHO_PRINCIPAL_PX, 1000]) {
-      const buf = await sharp(image).rotate().resize({ width: ancho, withoutEnlargement: true }).jpeg().toBuffer();
+      const buf = await sharp(image, ENTRADA_SEGURA).rotate().resize(reducirA(ancho)).jpeg().toBuffer();
       if (ancho === ANCHO_PRINCIPAL_PX) reducida = buf;
       const leidos = await readBarcodes(new Blob([new Uint8Array(buf)]), { tryHarder: true });
       for (const r of leidos) {
@@ -181,7 +182,7 @@ export async function decodeCodigosFromImage(image: Buffer): Promise<CodigoLeido
  * de `openrouter.ts`.
  */
 export async function redimensionarParaVision(image: Buffer): Promise<Buffer> {
-  return sharp(image).rotate().resize({ width: ANCHO_PRINCIPAL_PX, withoutEnlargement: true }).jpeg().toBuffer();
+  return sharp(image, ENTRADA_SEGURA).rotate().resize(reducirA(ANCHO_PRINCIPAL_PX)).jpeg().toBuffer();
 }
 
 /**

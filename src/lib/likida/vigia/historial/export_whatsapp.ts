@@ -54,9 +54,19 @@ const INVISIBLES = /[\u200e\u200f\u202a-\u202e\ufeff]/g;
 const ESPACIOS_RAROS = /[\u202f\u00a0]/g;
 
 const FECHA = String.raw`(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})`;
-const HORA = String.raw`(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?\.?\s?m?\.?`;
-const ENCABEZADO_IOS = new RegExp(String.raw`^\[${FECHA},?\s+${HORA}\]\s*(.*)$`, 'i');
-const ENCABEZADO_ANDROID = new RegExp(String.raw`^${FECHA},?\s+${HORA}\s+-\s+(.*)$`, 'i');
+// Espacios ACOTADOS (WhatsApp pone uno): con `\s*` y `\s+` seguidos, una línea con hora y miles de espacios probaba todas las formas de
+// repartirlos. Los patrones solo cubren el encabezado; el resto de la línea se toma con `slice`, no con `(.*)$`.
+const HORA = String.raw`(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s{0,3}([ap])\.?\s?m?\.?)?`;
+const ENCABEZADO_IOS = new RegExp(String.raw`^\[${FECHA},?\s{1,3}${HORA}\]`, 'i');
+const ENCABEZADO_ANDROID = new RegExp(String.raw`^${FECHA},?\s{1,3}${HORA}\s{1,3}-\s`, 'i');
+
+interface Encabezado { formato: 'ios' | 'android'; g: RegExpMatchArray; resto: string }
+
+function leerEncabezado(linea: string): Encabezado | null {
+  const ios = linea.match(ENCABEZADO_IOS);
+  const g = ios ?? linea.match(ENCABEZADO_ANDROID);
+  return g ? { formato: ios ? 'ios' : 'android', g, resto: linea.slice(g[0].length).trimStart() } : null;
+}
 
 const MEDIO_OMITIDO = /^(imagen|video|audio|sticker|gif|documento|contacto|ubicacion) omitid[oa]s?$/;
 /** iOS y Android con el teléfono en inglés: «image omitted», «Contact card omitted»… (ya sin «<>» ni punto ni mayúsculas). */
@@ -128,7 +138,7 @@ export function hashAutor(sal: string, nombre: string): string {
 
 interface Partes { d: number; m: number; a: number; h: number; mi: number; s: number; resto: string }
 
-function partesDe(g: RegExpMatchArray, ordenDiaMes: 'dm' | 'md'): Partes | null {
+function partesDe({ g, resto }: Encabezado, ordenDiaMes: 'dm' | 'md'): Partes | null {
   const n1 = Number(g[1]); const n2 = Number(g[2]); let a = Number(g[3]);
   if (a < 100) a += 2000;
   let h = Number(g[4]); const mi = Number(g[5]); const s = g[6] ? Number(g[6]) : 0;
@@ -137,7 +147,7 @@ function partesDe(g: RegExpMatchArray, ordenDiaMes: 'dm' | 'md'): Partes | null 
   if (ampm === 'a' && h === 12) h = 0;
   const [d, m] = ordenDiaMes === 'dm' ? [n1, n2] : [n2, n1];
   if (m < 1 || m > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 59) return null;
-  return { d, m, a, h, mi, s, resto: g[8] ?? '' };
+  return { d, m, a, h, mi, s, resto };
 }
 
 function isoMexico(p: Partes): string | null {
@@ -159,12 +169,11 @@ export function leerExportWhatsapp(crudo: string, opciones: { equipo: readonly s
   let formato: ResultadoExport['formato'] = 'desconocido';
   let primerMayor = false; let segundoMayor = false;
   for (const l of lineas) {
-    const ios = l.match(ENCABEZADO_IOS); const and = ios ? null : l.match(ENCABEZADO_ANDROID);
-    const g = ios ?? and;
-    if (!g) continue;
-    if (formato === 'desconocido') formato = ios ? 'ios' : 'android';
-    if (Number(g[1]) > 12) primerMayor = true;
-    if (Number(g[2]) > 12) segundoMayor = true;
+    const e = leerEncabezado(l);
+    if (!e) continue;
+    if (formato === 'desconocido') formato = e.formato;
+    if (Number(e.g[1]) > 12) primerMayor = true;
+    if (Number(e.g[2]) > 12) segundoMayor = true;
   }
   const orden: 'dm' | 'md' = segundoMayor && !primerMayor ? 'md' : 'dm';
 
@@ -195,11 +204,10 @@ export function leerExportWhatsapp(crudo: string, opciones: { equipo: readonly s
   };
 
   for (const l of lineas) {
-    const ios = l.match(ENCABEZADO_IOS); const and = ios ? null : l.match(ENCABEZADO_ANDROID);
-    const g = ios ?? and;
-    if (g) {
+    const e = leerEncabezado(l);
+    if (e) {
       cerrar();
-      const p = partesDe(g, orden);
+      const p = partesDe(e, orden);
       const iso = p ? isoMexico(p) : null;
       if (!p || !iso) { fechasInvalidas += 1; continue; }
       const dos = p.resto.indexOf(': ');

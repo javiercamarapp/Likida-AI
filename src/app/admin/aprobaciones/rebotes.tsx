@@ -5,6 +5,10 @@ import { fechaHoraMx } from '@/lib/formato';
 import type { PiezaEnCola, CorreoSuprimido } from '@/lib/likida/agentes/cola';
 import { FilaLista, Insignia, Lista, Vacio } from '@/app/ui-proto/piezas';
 
+import type { RespuestaPendiente } from '@/lib/correo/respuesta_pendiente';
+import type { AccionPieza } from './forma-pieza';
+import { FormaRespuesta } from './por-confirmar';
+import { TOPE_POR_CONFIRMAR } from './tope-por-confirmar';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { trAdminInicioEs } from '@/lib/i18n/tr_admin';
 /**
@@ -18,12 +22,27 @@ import { trAdminInicioEs } from '@/lib/i18n/tr_admin';
  * Exportada para poder probar el render sin Next (patrón
  * `seccion-credenciales.test.tsx`).
  */
-export function RebotesYBajas({ rebotes, suprimidos, t = trAdminInicioEs }: {
+export function RebotesYBajas({ rebotes, suprimidos, porConfirmar = [], decidir, t = trAdminInicioEs }: {
   rebotes: PiezaEnCola[] | null;
-  suprimidos: CorreoSuprimido[] | null; t?: TrDe<'admin_inicio'>;
+  suprimidos: CorreoSuprimido[] | null;
+  porConfirmar?: RespuestaPendiente[] | null; decidir?: AccionPieza; t?: TrDe<'admin_inicio'>;
 }) {
   return (
     <>
+      <h3 className="mb">{t('aprobaciones_rebotes.por_confirmar_titulo')}</h3>
+      {porConfirmar === null ? (
+        <Vacio icono="alert" titulo={t('aprobaciones_rebotes.por_confirmar_ilegible')} />
+      ) : porConfirmar.length === 0 ? (
+        <p className="muted">{t('aprobaciones_rebotes.por_confirmar_vacio')}</p>
+      ) : (
+        <>
+          <p className="muted mb">{t('aprobaciones_rebotes.por_confirmar_sub')}</p>
+          <Lista>{porConfirmar.map((r) => <FormaRespuesta key={r.id} respuesta={r} accion={decidir} />)}</Lista>
+          {porConfirmar.length >= TOPE_POR_CONFIRMAR ? <p className="muted sm">{t('aprobaciones_rebotes.por_confirmar_tope', { n: TOPE_POR_CONFIRMAR })}</p> : null}
+        </>
+      )}
+
+      <h3 className="mt mb">{t('aprobaciones_rebotes.rebotes_quejas_y_bajas_2')}</h3>
       <p className="muted mb">{t('aprobaciones_rebotes.lo_que_el_proveedor')}</p>
       {rebotes === null ? (
         <Vacio icono="alert" titulo={t('aprobaciones_rebotes.no_se_pudieron_leer')} />

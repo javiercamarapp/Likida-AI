@@ -14,7 +14,7 @@ const tablasTocadas: string[] = [];
 // F6: la respuesta de campaña corre con la función REAL (`procesarRespuestaCampana`); el doble de la base solo contesta lo
 // justo y ANOTA lo que se le pide (altas en el historial y borrados), y sus dos efectos externos —suprimir y avisar al
 // operador— son dobles para poder afirmar que NO ocurrieron.
-const TABLAS_DE_CAMPANA = new Set(['prospecto', 'prospecto_persona', 'prospecto_correo', 'prospecto_toque', 'prospecto_dossier', 'cola_aprobacion', 'prospecto_contacto']);
+const TABLAS_DE_CAMPANA = new Set(['prospecto', 'prospecto_persona', 'prospecto_correo', 'prospecto_toque', 'prospecto_dossier', 'cola_aprobacion', 'prospecto_contacto', 'correo_respuesta_pendiente']);
 const insertsCampana: Array<{ tabla: string; payload: Record<string, unknown> }> = [];
 const borradosCampana: string[] = [];
 /** El prospecto que el doble «encuentra» para el remitente (cada prueba puede cambiarlo). */
@@ -23,19 +23,20 @@ function constructorCampana(tabla: string) {
   let op: 'select' | 'update' | 'delete' = 'select';
   const b: Record<string, unknown> = {};
   Object.assign(b, {
-    select: () => b, eq: () => b, ilike: () => b, is: () => b, or: () => b, limit: () => b,
+    select: () => b, eq: () => b, ilike: () => b, is: () => b, or: () => b, limit: () => b, order: () => b, not: () => b, gte: () => b,
+    upsert: (payload: Record<string, unknown>) => { insertsCampana.push({ tabla, payload }); return b; },
     insert: (payload: Record<string, unknown>) => { insertsCampana.push({ tabla, payload }); return b; },
     update: () => { op = 'update'; return b; },
     delete: () => { op = 'delete'; return b; },
     then: (res: (x: unknown) => unknown, rej: (e: unknown) => unknown) =>
       Promise.resolve().then(() => {
         if (op === 'delete') borradosCampana.push(tabla);
-        return tabla === 'prospecto' && op === 'select' ? { data: [{ id: prospectoCampana }], error: null } : { data: [], error: null };
+        return tabla === 'prospecto' && op === 'select' ? { data: prospectoCampana ? [{ id: prospectoCampana }] : [], error: null } : { data: [], error: null };
       }).then(res, rej),
   });
   return b;
 }
-const suprimirMock = vi.fn(async (_correo: string, _motivo: string) => {});
+const suprimirMock = vi.fn(async (_correo: string, _motivo: string) => ({ ok: true as const }));
 const alertaMock = vi.fn(async (_evento: string, _ctx: unknown) => {});
 // `correo_procesado` CON ESTADO: el RPC imita el lease durable. La entrega
 // concurrente recibe `busy` (503), no el falso 200 que perdió el correo A/B.
@@ -85,7 +86,7 @@ vi.mock('@/lib/supabase/admin', () => ({
   }),
 }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock('@/lib/likida/agentes/enviador', async (orig) => ({ ...(await orig<typeof import('@/lib/likida/agentes/enviador')>()), suprimirCorreo: suprimirMock }));
+vi.mock('@/lib/likida/agentes/enviador', async (orig) => ({ ...(await orig<typeof import('@/lib/likida/agentes/enviador')>()), suprimirCorreoConfirmado: suprimirMock }));
 vi.mock('@/lib/observability/alerta', async (orig) => ({ ...(await orig<typeof import('@/lib/observability/alerta')>()), alertarOperador: alertaMock }));
 // F9: un limitador de ventana fija DE VERDAD (cuenta por llave y niega al pasar el límite), con la CONSULTA que no cobra
 // (`limiteAgotado`) y la IP de cada petición controlable. `cobros` anota cada llave que se COBRÓ, en orden.
@@ -381,6 +382,7 @@ describe('F9 — el cupo real sale del buzón, con la firma ya válida', () => {
 
   it('el buzón de campaña (abierto a cualquiera) tiene su cubeta: su basura no le quita cupo a las flotas', async () => {
     const respuesta = (i: number) => evento({ email_id: `em_c${i}`, from: `x${i}@lead.mx`, to: ['avisos@mail.likida.ai'], subject: 'Hola', text: 'sí, llámame', attachments: [] });
+    prospectoCampana = '';
     let negadas = 0;
     for (let i = 0; i < 130; i++) if ((await POST(pedir(respuesta(i)))).status === 429) negadas++;
     expect(negadas, 'tope de 120 respuestas por minuto').toBe(10);
@@ -396,8 +398,8 @@ describe('F9 — el cupo real sale del buzón, con la firma ya válida', () => {
 // VERIFICADO: el `authentication.dmarc` 'pass' que calcula el servidor receptor del proveedor, o la liga de baja firmada de
 // nuestro propio correo. Si no, queda en revisión (R3-1: ya NO se lee ningún `Authentication-Results`, que escribe el remitente;
 // R3-3: con aviso propio por prospecto). Estas pruebas corren la `procesarRespuestaCampana` REAL: lo que se afirma es que NO se
-// suprimió ni se borró nada. HOY el webhook de Resend no trae `authentication` ni el cuerpo (solo la API de correos recibidos),
-// así que en producción toda BAJA cae en revisión; estas pruebas fijan lo que pasaría el día que se consulte.
+// suprimió ni se borró nada. El webhook no trae `authentication` ni el cuerpo: la ruta los pide a la API de correos recibidos
+// (F100, abajo); aquí el evento los trae puestos o el doble de esa API no contesta un JSON.
 // ═══════════════════════════════════════════════════════════════════════════
 describe('F6 — una BAJA por respuesta solo actúa con el remitente verificado', () => {
   const OK_DEL_PROVEEDOR = { spf: 'pass', dkim: 'pass', dmarc: 'pass' };
@@ -414,20 +416,19 @@ describe('F6 — una BAJA por respuesta solo actúa con el remitente verificado'
   const avisosDeBajaSinVerificar = () => alertaMock.mock.calls.filter((c) => c[0] === 'campania.baja_sin_verificar');
 
   it('un From falsificado (sin autenticación) pide BAJA: NO suprime, NO borra; queda en revisión manual y a la vista', async () => {
-    const { RESUMEN_BAJA_SIN_VERIFICAR } = await import('@/lib/correo/respuesta_campana');
     const r = await POST(pedir(baja()));
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ ok: true, campana: 'baja_sin_verificar', revision_manual: true });
     expect(suprimirMock).not.toHaveBeenCalled();
     expect(borradosCampana).toEqual([]);
-    // La cadencia del SDR se detiene (es reversible), con un texto FIJO: nada de lo que escribió el remitente se guarda.
-    expect(insertsCampana).toEqual([expect.objectContaining({ tabla: 'prospecto_contacto', payload: expect.objectContaining({ direccion: 'respuesta', resumen: RESUMEN_BAJA_SIN_VERIFICAR }) })]);
+    // F92: ya no entra al historial (eso detenía los seguimientos); espera en la lista por confirmar, sin nada de lo que escribió el remitente.
+    expect(insertsCampana).toEqual([{ tabla: 'correo_respuesta_pendiente', payload: { correo: 'persona@empresa.mx', tipo: 'baja', verificacion: 'sin_informacion', email_id: 'em_baja' } }]);
     // El operador se entera con un aviso PROPIO (R3-3), con el prospecto, y no con el de una respuesta común.
     expect(alertaMock).toHaveBeenCalledWith('campania.baja_sin_verificar', expect.objectContaining({ codigo: 'campania_baja_sin_verificar', prospectoId: 'p-1' }), expect.anything());
     expect(alertaMock).not.toHaveBeenCalledWith('campania.respuesta', expect.anything());
-    expect(cobros, 'el cupo de la cubeta de campaña y el tope por hora de estos avisos').toEqual(['correo-entrante:campana', 'campania:baja_sin_verificar:avisos']);
+    expect(cobros, 'el cupo de la cubeta de campaña y el tope por hora de estos avisos').toEqual([expect.stringMatching(/^correo-entrante:campana:de:[0-9a-f]{16}$/), 'correo-entrante:campana', 'campania:baja_sin_verificar:avisos']);
     expect(logger.warn).toHaveBeenCalledWith('correo_entrante.baja_sin_verificar', expect.objectContaining({ emailId: 'em_baja', motivo: 'sin_informacion' }));
-    expect(JSON.stringify([insertsCampana, alertaMock.mock.calls]), 'ni la dirección del remitente viaja al historial ni al aviso').not.toContain('persona@empresa.mx');
+    expect(JSON.stringify(alertaMock.mock.calls), 'la dirección del remitente no viaja al aviso').not.toContain('persona@empresa.mx');
   });
 
   it('el authentication del proveedor con dmarc «pass»: la BAJA actúa como siempre', async () => {
@@ -440,7 +441,7 @@ describe('F6 — una BAJA por respuesta solo actúa con el remitente verificado'
     expect(insertsCampana[0].payload).toMatchObject({ resumen: 'Pidió BAJA' });
     expect(alertaMock).toHaveBeenCalledWith('campania.respuesta', expect.objectContaining({ codigo: 'campania_baja' }));
     expect(avisosDeBajaSinVerificar(), 'una BAJA verificada no es una BAJA sin verificar').toEqual([]);
-    expect(cobros, 'y no gasta el tope de avisos de BAJA sin verificar').toEqual(['correo-entrante:campana']);
+    expect(cobros, 'y no gasta el tope de avisos de BAJA sin verificar').not.toContain('campania:baja_sin_verificar:avisos');
   });
 
   // N-2: con dmarc «pass» el From ambiguo NO autoriza. «<persona@empresa.mx@evil.com>»: la lectura tolerante daba «persona@empresa.mx»;
@@ -509,11 +510,11 @@ describe('F6 — una BAJA por respuesta solo actúa con el remitente verificado'
     prospectoCampana = 'p-dos';
     await POST(pedir(baja({ from: 'Otra <otra@empresa.mx>' })));
     expect(avisosDeBajaSinVerificar().map((c) => (c[1] as { prospectoId: string }).prospectoId)).toEqual(['p-uno', 'p-dos']);
-    expect(insertsCampana.map((i) => i.payload.prospecto_id)).toEqual(['p-uno', 'p-dos']);
+    expect(insertsCampana.map((i) => i.payload.correo)).toEqual(['persona@empresa.mx', 'otra@empresa.mx']);
     expect(suprimirMock).not.toHaveBeenCalled();
   });
 
-  it('R3-3: pasado el tope por hora, las BAJAS sin verificar siguen entrando al historial pero el aviso es UNO agregado, no uno por prospecto', async () => {
+  it('R3-3: pasado el tope por hora, las BAJAS sin verificar siguen quedando por confirmar pero el aviso es UNO agregado, no uno por prospecto', async () => {
     const { TOPE_AVISOS_BAJA_SIN_VERIFICAR_HORA: tope } = await import('@/lib/correo/respuesta_campana');
     for (let i = 0; i < tope + 3; i++) {
       prospectoCampana = `p-${i}`;
@@ -523,28 +524,101 @@ describe('F6 — una BAJA por respuesta solo actúa con el remitente verificado'
     const detalles = avisosDeBajaSinVerificar().map((c) => (c[1] as { codigo: string }).codigo);
     expect(detalles.filter((c) => c === 'campania_baja_sin_verificar')).toHaveLength(tope);
     expect(detalles.filter((c) => c === 'campania_baja_sin_verificar_tope'), 'tras el tope, el aviso agregado (que el piso de la alerta reduce a uno por hora)').toHaveLength(3);
-    expect(insertsCampana, 'ninguna respuesta se pierde del historial').toHaveLength(tope + 3);
+    expect(insertsCampana, 'ninguna baja se pierde').toHaveLength(tope + 3);
     expect(suprimirMock).not.toHaveBeenCalled();
     expect(borradosCampana).toEqual([]);
   });
 
-  it('una respuesta que NO pide la baja entra igual, verificada o no: nada que verificar', async () => {
-    const r = await POST(pedir(baja({ subject: 'Re: propuesta', text: 'sí, llámame mañana' })));
+  it('F92: una respuesta que NO pide la baja solo entra al historial (y detiene los seguimientos) con el remitente verificado', async () => {
+    const sin = await POST(pedir(baja({ subject: 'Re: propuesta', text: 'sí, llámame mañana' })));
+    expect(await sin.json()).toMatchObject({ ok: true, campana: 'respuesta_sin_verificar', revision_manual: true });
+    expect(insertsCampana.map((i) => i.tabla)).toEqual(['correo_respuesta_pendiente']);
+    expect(alertaMock).toHaveBeenCalledWith('campania.respuesta', expect.objectContaining({ codigo: 'campania_respuesta_sin_verificar', prospectoId: 'p-1' }));
+
+    insertsCampana.length = 0;
+    const r = await POST(pedir(baja({ subject: 'Re: propuesta', text: 'sí, llámame mañana', authentication: OK_DEL_PROVEEDOR })));
+    expect(insertsCampana.map((i) => i.tabla)).toEqual(['prospecto_contacto']);
     const cuerpo = await r.json();
     expect(cuerpo).toMatchObject({ ok: true, campana: 'respuesta_registrada' });
     expect(cuerpo).not.toHaveProperty('revision_manual');
     expect(suprimirMock).not.toHaveBeenCalled();
     expect(alertaMock).toHaveBeenCalledWith('campania.respuesta', expect.objectContaining({ codigo: 'campania_respuesta' }));
     expect(avisosDeBajaSinVerificar()).toEqual([]);
-    expect(cobros).toEqual(['correo-entrante:campana']);
     expect(logger.warn).not.toHaveBeenCalledWith('correo_entrante.baja_sin_verificar', expect.anything());
   });
 
-  it('el asunto solo (lo único que trae hoy el webhook de Resend, sin cuerpo ni authentication) pide BAJA: queda en revisión, sin suprimir', async () => {
+  it('el asunto solo pide BAJA y el correo no se pudo leer en Resend: queda en revisión, sin suprimir', async () => {
     const r = await POST(pedir(evento({ email_id: 'em_asunto', from: 'persona@empresa.mx', to: ['avisos@mail.likida.ai'], subject: 'Re: BAJA', attachments: [] })));
     expect(await r.json()).toMatchObject({ ok: true, campana: 'baja_sin_verificar', revision_manual: true });
     expect(suprimirMock).not.toHaveBeenCalled();
     expect(borradosCampana).toEqual([]);
+  });
+});
+
+describe('F100 — la respuesta de campaña: quién la escribió se pregunta a Resend y nadie gasta la cuota de los demás', () => {
+  const respuesta = (extra: Record<string, unknown> = {}) => evento({
+    email_id: 'em_r', from: 'persona@empresa.mx', to: ['avisos@mail.likida.ai'], subject: 'Re: hola', text: undefined, attachments: [], ...extra,
+  });
+  const recibido = (r: RespSim) => stubHttp((url) => (url.includes('/emails/receiving/') ? r : { cuerpo: '{}' }));
+  const llenarCubeta = async () => {
+    const antes = prospectoCampana;
+    prospectoCampana = '';
+    for (let i = 0; i < 120; i++) await POST(pedir(respuesta({ email_id: `em_b${i}`, from: `basura${i}@otro.mx` })));
+    prospectoCampana = antes; insertsCampana.length = 0;
+  };
+
+  it('el cuerpo y la autenticación salen del correo recibido: una BAJA escrita solo en el cuerpo se honra', async () => {
+    recibido({ cuerpo: JSON.stringify({ text: 'BAJA por favor', html: null, authentication: { dmarc: 'pass' } }) });
+    expect(await (await POST(pedir(respuesta()))).json()).toMatchObject({ campana: 'baja_registrada' });
+    expect(suprimirMock).toHaveBeenCalledWith('persona@empresa.mx', expect.any(String));
+  });
+
+  it('si Resend tropieza, la respuesta se reintenta (503); una BAJA clara por su asunto no espera y queda por confirmar', async () => {
+    recibido({ estado: 500, cuerpo: '' });
+    expect((await POST(pedir(respuesta()))).status).toBe(503);
+    expect(insertsCampana).toEqual([]);
+    expect(await (await POST(pedir(respuesta({ subject: 'BAJA' })))).json()).toMatchObject({ campana: 'baja_sin_verificar' });
+    expect(insertsCampana.map((i) => i.payload.tipo)).toEqual(['baja']);
+  });
+
+  it('si la llave no puede leer correos recibidos no se reintenta para siempre: queda por confirmar', async () => {
+    recibido({ estado: 401, cuerpo: '{}' });
+    expect(await (await POST(pedir(respuesta()))).json()).toMatchObject({ campana: 'respuesta_sin_verificar', revision_manual: true });
+    // El cuerpo podía pedir la baja: queda marcado como no leído (pausa los envíos) y el operador recibe el aviso, no solo el registro.
+    expect(insertsCampana.map((i) => i.payload.tipo)).toEqual(['ilegible']);
+    const codigos = alertaMock.mock.calls.map((c) => ((c as unknown[])[1] as { codigo: string }).codigo);
+    expect(codigos).toEqual(['correo_recibido_sin_permiso', 'campania_respuesta_ilegible']);
+  });
+
+  it('sin permiso de lectura y de alguien que no es prospecto: el operador también se entera', async () => {
+    recibido({ estado: 403, cuerpo: '{}' }); prospectoCampana = '';
+    expect(await (await POST(pedir(respuesta()))).json()).toMatchObject({ campana: 'respuesta_sin_prospecto' });
+    expect(alertaMock).toHaveBeenCalledWith('correo_entrante.recibido_ilegible', expect.objectContaining({ codigo: 'correo_recibido_sin_permiso' }), expect.anything());
+  });
+
+  it('un solo remitente no agota la cubeta de todos', async () => {
+    recibido({ cuerpo: JSON.stringify({ authentication: { dmarc: 'pass' } }) });
+    let negadas = 0;
+    for (let i = 0; i < 200; i++) if ((await POST(pedir(respuesta({ email_id: `em_u${i}` })))).status === 429) negadas++;
+    expect(negadas).toBe(190);
+    expect((await POST(pedir(respuesta({ from: 'otra@empresa.mx' })))).status).toBe(200);
+  });
+
+  it('con la cubeta común agotada, un prospecto todavía cabe y un desconocido recibe 429', async () => {
+    recibido({ cuerpo: JSON.stringify({ authentication: { dmarc: 'pass' } }) });
+    await llenarCubeta();
+    expect(await (await POST(pedir(respuesta()))).json()).toMatchObject({ campana: 'respuesta_registrada' });
+    prospectoCampana = '';
+    expect((await POST(pedir(respuesta({ from: 'nadie@otro.mx' })))).status).toBe(429);
+  });
+
+  it('la BAJA de un prospecto no se pierde aunque ya no quede cupo', async () => {
+    recibido({ cuerpo: '{}' });
+    for (let i = 0; i < 10; i++) await POST(pedir(respuesta({ email_id: `em_p${i}` })));
+    insertsCampana.length = 0;
+    const r = await POST(pedir(respuesta({ email_id: 'em_ultima', subject: 'BAJA' })));
+    expect(r.status).toBe(200);
+    expect(insertsCampana).toEqual([{ tabla: 'correo_respuesta_pendiente', payload: expect.objectContaining({ correo: 'persona@empresa.mx', tipo: 'baja' }) }]);
   });
 });
 

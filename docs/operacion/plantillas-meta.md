@@ -1,6 +1,6 @@
 # Plantillas de WhatsApp (Meta) — catálogo versionado
 
-> Generado desde `src/lib/meta/plantillas_catalogo.ts`. **No editar a mano**: una prueba falla si difiere. Regenerar con `npx tsx scripts/generar-doc-plantillas.ts`.
+> Generado desde `src/lib/meta/plantillas_catalogo.ts`. **No editar a mano**: una prueba falla si difiere. Regenerar con `node scripts/correr-ts.mjs scripts/generar-doc-plantillas.ts`.
 
 ## Por qué hay plantillas
 
@@ -17,7 +17,7 @@ WhatsApp solo entrega texto libre y botones interactivos dentro de las **24 h po
 
 ## Cómo someterlas y verificarlas (sin ejecutar nada contra Meta desde CI)
 
-1. **Verificar el estado** de todas (solo lectura, `GET /{WABA}/message_templates`): `npx tsx scripts/verificar-plantillas-meta.ts` — sin credenciales muestra el plan en seco; con `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_BUSINESS_ACCOUNT_ID` y la bandera `--consultar` consulta a Meta y compara estado de aprobación, categoría, idioma, cuerpo y botones contra este catálogo.
+1. **Verificar el estado** de todas (solo lectura, `GET /{WABA}/message_templates`): `node scripts/correr-ts.mjs scripts/verificar-plantillas-meta.ts` — sin credenciales muestra el plan en seco; con `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_BUSINESS_ACCOUNT_ID` y la bandera `--consultar` consulta a Meta y compara estado de aprobación, categoría, idioma, cuerpo y botones contra este catálogo.
 2. **Someter las nuevas**: el mismo script con `--crear --confirmo-meta-real` hace `POST /{WABA}/message_templates` SOLO de las que Meta no tiene. Sin esas dos banderas no escribe nada.
 3. Aprobación: Meta tarda de minutos a 2–5 días hábiles. Hasta que una plantilla esté `APPROVED`, el envío devuelve `132001` y el selector lo reporta con ese motivo (fail-closed y dicho).
 4. Si Meta reclasifica una plantilla a MARKETING, el script lo marca como desviación: sale más cara y con más límites; hay que apelar o reescribir. Las que ya se aceptaron así llevan `categoriaEnMeta` en el catálogo y no cuentan como desviación:

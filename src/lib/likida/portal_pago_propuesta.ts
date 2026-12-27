@@ -33,9 +33,9 @@ import type { PropuestaValida } from './portal_pago';
 // ── LA IDEMPOTENCIA ES DEL ÍNDICE, NO DE UN `if` ──────────────────────────
 //
 // No se pregunta "¿ya existe?" antes de insertar: entre la pregunta y el
-// insert cabe el segundo clic. Se inserta, y si la base contesta 23505 sobre
-// `portal_pago_propuesta_unica` (0228) se contesta "ya lo tenemos" en vez de un
-// error. La ventana no existe porque no hay dos pasos.
+// insert cabe el segundo clic. Se inserta, y si choca con el índice
+// `portal_pago_propuesta_unica_pendiente` (0237) la función de la 1063 contesta
+// "repetida" en vez de un error. La ventana no existe porque no hay dos pasos.
 //
 // ── Y LO QUE NO HACE ──────────────────────────────────────────────────────
 //
@@ -45,8 +45,7 @@ import type { PropuestaValida } from './portal_pago';
 // un humano lo cruce contra su estado de cuenta.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** El código que Postgres devuelve al chocar contra un índice único. */
-const CHOQUE_UNICO = '23505';
+const NO_REGISTRADO = 'No pudimos registrar tu pago en este momento. Vuelve a intentarlo en unos minutos.';
 
 /**
  * A37-S54-04: cuántas propuestas PENDIENTES admite una misma factura. Cada propuesta dispara un correo a la flota y
@@ -60,7 +59,7 @@ export type ResultadoPropuesta =
   /** La misma fecha, monto y referencia ya estaban. No es un error: es el
    *  segundo clic, o el cliente comprobando que sí quedó. */
   | { ok: true; id: null; repetida: true }
-  /** `limite: true` = se rebasó el tope de propuestas por hora (A37-L-06): la ruta contesta 429, no 503. */
+  /** `limite: true` = se rebasó un tope (por hora o de pendientes por factura): la ruta contesta 429, no 503. */
   | { ok: false; motivo: string; limite?: true };
 
 /** A37-L-06: tope de propuestas por LIGA y por FLOTA en la última hora (cada una manda un correo al contralor). */
@@ -79,22 +78,6 @@ export async function registrarPropuesta(
   v: PropuestaValida,
 ): Promise<ResultadoPropuesta> {
   try {
-    // El tope va ANTES del insert y del correo. Sin poder contar, no se registra (falla cerrado):
-    // el cliente reintenta; lo que no se permite es un correo al contralor sin tope.
-    const desde = new Date(Date.now() - 3_600_000).toISOString();
-    const reciente = await acotada(supabaseAdmin().from('portal_pago_propuesta').select('liga_id')
-      .eq('tenant_id', liga.tenantId).gte('registrada_en', desde).order('id').limit(TOPE_PROPUESTAS_FLOTA_HORA + 1), 'registrarPropuesta.tope');
-    if (reciente.error) {
-      logger.error('portal_pago.propuesta_tope', { err: reciente.error.message });
-      return { ok: false, motivo: 'No pudimos registrar tu pago en este momento. Vuelve a intentarlo en unos minutos.' };
-    }
-    const filas = Array.isArray(reciente.data) ? (reciente.data as Array<{ liga_id?: unknown }>) : [];
-    const deLaLiga = filas.filter((f) => String(f.liga_id) === liga.ligaId).length;
-    if (deLaLiga >= TOPE_PROPUESTAS_LIGA_HORA || filas.length >= TOPE_PROPUESTAS_FLOTA_HORA) {
-      logger.warn('portal_pago.propuesta_tope_rebasado', { tenant: liga.tenantId, deLaLiga, deLaFlota: filas.length });
-      return { ok: false, limite: true, motivo: 'Ya hay varios pagos registrados por confirmar en esta factura. Espera a que quien te la emitió los revise, o escríbele directamente.' };
-    }
-
     // A37-S54-02: el índice único solo cubre las PENDIENTES. Si ese depósito (misma fecha, monto y referencia equivalente) ya
     // tiene su abono —conciliado o capturado a mano—, no entra otra pendiente que acabe en un segundo abono real: se contesta
     // lo mismo que al segundo clic. Si no se puede preguntar NO se bloquea al cliente (queda el índice y la revisión del
@@ -107,40 +90,38 @@ export async function registrarPropuesta(
     } catch (e) {
       logger.warn('portal_pago.propuesta_duplicado_no_comprobado', { err: e instanceof Error ? e.message : String(e) });
     }
-    // La lectura del tope es de cortesía: si no se puede hacer NO se bloquea al cliente (el insert de abajo dirá si la
-    // base está caída); lo que sí se rechaza es pasarse del tope CONOCIDO.
-    try {
-      const { count, error: errTope } = await acotada(supabaseAdmin().from('portal_pago_propuesta')
-        .select('id', { count: 'exact', head: true })
-        .eq('tenant_id', liga.tenantId).eq('factura_id', liga.facturaId).eq('estado', 'pendiente'),
-      'registrarPropuesta.tope');
-      if (!errTope && typeof count === 'number' && count >= TOPE_PENDIENTES_POR_FACTURA) {
-        logger.warn('portal_pago.propuesta_tope', { facturaId: liga.facturaId, pendientes: count });
-        return { ok: false, motivo: 'Esta factura ya tiene varios pagos registrados por conciliar. Avísale a tu contacto en la empresa para que los revise.' };
-      }
-    } catch (e) {
-      logger.warn('portal_pago.propuesta_tope_ilegible', { err: e instanceof Error ? e.message : String(e) });
-    }
-    const { data, error } = await acotada(supabaseAdmin().from('portal_pago_propuesta').insert({
-      tenant_id: liga.tenantId,
-      liga_id: liga.ligaId,
-      factura_id: liga.facturaId,
-      fecha: v.fecha,
-      monto: v.monto,
-      referencia: v.referencia,
-      metodo: v.metodo,
-      estado: 'pendiente',
-    }).select('id').single(), 'registrarPropuesta');
-
+    // F102: contar e insertar es UN paso en la base, bajo un candado por flota (1063). Separados, varias peticiones a la vez leían el
+    // mismo conteo y entraban todas, cada una con su correo. Si la función no contesta, no se registra: el cliente reintenta.
+    const { data, error } = await acotada(supabaseAdmin().rpc('portal_pago_propuesta_registrar', {
+      p_tenant: liga.tenantId,
+      p_liga: liga.ligaId,
+      p_factura: liga.facturaId,
+      p_fecha: v.fecha,
+      p_monto: v.monto,
+      p_referencia: v.referencia,
+      p_metodo: v.metodo,
+      p_tope_liga_hora: TOPE_PROPUESTAS_LIGA_HORA,
+      p_tope_flota_hora: TOPE_PROPUESTAS_FLOTA_HORA,
+      p_tope_factura: TOPE_PENDIENTES_POR_FACTURA,
+    }), 'registrarPropuesta');
     if (error) {
-      if (error.code === CHOQUE_UNICO) return { ok: true, id: null, repetida: true };
       logger.error('portal_pago.propuesta', { err: error.message });
-      return { ok: false, motivo: 'No pudimos registrar tu pago en este momento. Vuelve a intentarlo en unos minutos.' };
+      return { ok: false, motivo: NO_REGISTRADO };
     }
-    const id = (data as { id?: unknown } | null)?.id;
+    const r = (data ?? {}) as { codigo?: unknown; id?: unknown };
+    if (r.codigo === 'repetida') return { ok: true, id: null, repetida: true };
+    if (r.codigo === 'tope_hora') {
+      logger.warn('portal_pago.propuesta_tope_rebasado', { tenant: liga.tenantId });
+      return { ok: false, limite: true, motivo: 'Ya hay varios pagos registrados por confirmar en esta factura. Espera a que quien te la emitió los revise, o escríbele directamente.' };
+    }
+    if (r.codigo === 'tope_factura') {
+      logger.warn('portal_pago.propuesta_tope', { facturaId: liga.facturaId });
+      return { ok: false, limite: true, motivo: 'Esta factura ya tiene varios pagos registrados por conciliar. Avísale a tu contacto en la empresa para que los revise.' };
+    }
+    const id = r.codigo === 'creada' ? r.id : null;
     if (!id) {
-      logger.error('portal_pago.propuesta', { err: 'el insert no devolvió id' });
-      return { ok: false, motivo: 'No pudimos registrar tu pago en este momento. Vuelve a intentarlo en unos minutos.' };
+      logger.error('portal_pago.propuesta', { err: 'la base no devolvió el id de la propuesta' });
+      return { ok: false, motivo: NO_REGISTRADO };
     }
 
     // La bitácora del panel: el contralor tiene que poder ver el hecho aunque
@@ -159,7 +140,7 @@ export async function registrarPropuesta(
     return { ok: true, id: String(id), repetida: false };
   } catch (e) {
     logger.error('portal_pago.propuesta', { err: e instanceof Error ? e.message : String(e) });
-    return { ok: false, motivo: 'No pudimos registrar tu pago en este momento. Vuelve a intentarlo en unos minutos.' };
+    return { ok: false, motivo: NO_REGISTRADO };
   }
 }
 

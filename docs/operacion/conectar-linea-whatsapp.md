@@ -31,7 +31,8 @@ no se cae al número global.
    ```
 
    Quitar `--dry-run` cuando el resultado sea el esperado. El script relee a Meta (solo GET), cifra el token con el cofre v2 (atado a
-   `tenantId:phoneNumberId`) y guarda la línea `pendiente`. La primera vez baja `tsx` con `npx`.
+   `tenantId:phoneNumberId`) y guarda la línea `pendiente`. No descarga nada: usa las
+   dependencias del repo (`npm ci` antes, sin las llaves en el entorno).
 8. **Verificación entrante**: con la línea aún `pendiente`, un mensaje al número NO se procesa (se descarta a propósito). Activar y volver a probar.
 9. **Activar**: repetir con `--activar` en la alta, o pasar la línea a `activa` solo después de ver la suscripción del webhook. `--activar` exige
    `--waba-id`, verifica `subscribed_apps` y, con `--principal`, usa el cambio atómico de principal.

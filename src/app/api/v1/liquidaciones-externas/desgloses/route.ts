@@ -60,7 +60,8 @@ import {
   estadoDeConflicto, estadoDeRecepcion, leerSimulacion, type AdvertenciaResultado, type ResultadoBitacoraApi,
 } from '@/lib/likida/liquidacion_externa/desglose_resultados';
 import { aplicarCorreosDeMuestra } from '@/lib/likida/liquidacion_externa/correos_operadores_muestra';
-import { DesgloseEnConflicto, guardarContactoOperador, abrirExcepcion, listarExcepciones, resolverExcepcion, type ConfigCorreo } from '@/lib/likida/liquidacion_externa/repo_correo';
+import { reemplazarCorreoRebotado, retenerCambioDeCorreo } from '@/lib/likida/liquidacion_externa/cambio_correo';
+import { DesgloseEnConflicto, auditarCorreoOperador, enmascarar, guardarContactoOperador, registrarCorreoSinVigente, abrirExcepcion, listarExcepciones, resolverExcepcion, type ConfigCorreo } from '@/lib/likida/liquidacion_externa/repo_correo';
 import { claveDeBitacora, claveDeLiquidacion } from '@/lib/likida/liquidacion_externa/desglose_contrato';
 import {
   cerrarRevisionesResueltas, esFormatoMuestraTms, muestraTmsHabilitada, prepararMuestraTms, registrarRevisionesMuestra, resumenRevisiones, SISTEMA_ORIGEN_MUESTRA_TMS,
@@ -200,10 +201,30 @@ async function procesar(req: Request): Promise<Response> {
       enRevision = resumenRevisiones(m.revisiones);
       advertenciasMuestra = m.advertencias;
       // `EmailOperador`: se guarda antes de recibir, para que esta misma entrega ya lo use. Si falla, la bitácora entra igual.
+      // La llave de solo ingesta pone el primero; y corrige uno que rebota; cambiar uno que funciona lo aprueba quien administra (`cambio_correo.ts`).
+      const administra = puedeMandarCorreccion(acceso.rol);
       try {
         const c = await aplicarCorreosDeMuestra(acceso.tenantId, cuerpo.cuerpo, m, { simular }, {
           porNumero: (t, xs) => leerOperadoresConCorreo(t, 'numero_empleado', xs), porCorreo: (t, xs) => leerOperadoresConCorreo(t, 'correo', xs),
-          rebotados: correosRebotados, guardar: (t, id, correo) => guardarContactoOperador(t, id, { correo }),
+          rebotados: correosRebotados,
+          guardar: async (t, id, correo) => {
+            if (administra) await guardarContactoOperador(t, id, { correo });
+            else if (!(await registrarCorreoSinVigente(t, id, correo))) return;
+            await auditarCorreoOperador(t, id, 'operador.correo_desde_origen', { llave: acceso.llaveId ?? null });
+          },
+          ...(administra ? {} : {
+            retenerCambio: async (t: string, p: { operadorId: string; numeroEmpleado: string; correo: string; bitacora: string }) => {
+              await retenerCambioDeCorreo(t, { ...p, llaveId: acceso.llaveId ?? null }, {
+                listar: (x, clave) => listarExcepciones(x, { clave, tipo: 'correccion_pendiente', soloAbiertas: false, limite: 50 }),
+                abrir: abrirExcepcion, auditar: auditarCorreoOperador, ahora: () => new Date(),
+              });
+            },
+            reemplazarRebotado: async (t: string, p: { operadorId: string; numeroEmpleado: string; correo: string; bitacora: string }) => {
+              await reemplazarCorreoRebotado(t, { ...p, llaveId: acceso.llaveId ?? null }, {
+                registrar: registrarCorreoSinVigente, abrir: abrirExcepcion, auditar: auditarCorreoOperador, enmascarar, ahora: () => new Date(),
+              });
+            },
+          }),
         });
         for (const [i, a] of c.avisos) advertenciasMuestra.set(i, [...(advertenciasMuestra.get(i) ?? []), a]);
         if (c.guardados > 0 || c.avisos.size > 0) logger.info('v1.desgloses.correos_operador', { tenant: acceso.tenantId, simular, guardados: c.guardados, avisos: [...c.avisos.values()].map((a) => a.codigo) });

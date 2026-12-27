@@ -4,11 +4,17 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { numero } from '@/lib/formato';
 import { leerRespuesta, PREGUNTAS_OPERACION, textoDeBloques, type BloqueVista } from './respuesta';
-import { Boton, CampoTexto } from '@/app/dashboard/agentes/piezas';
+import { Boton, BotonEnlace, CampoTexto } from '@/app/dashboard/agentes/piezas';
 import { Dona, Serie } from './graficas';
 import './en-vivo.css';
+import { avisoSegundoFactor } from '@/lib/auth/segundo_factor_codigo';
 import { useT } from '@/lib/i18n/proveedor';
 import { operacion as operacionEs } from '@/lib/i18n/es/operacion';
+
+/** Un 403 que no trae JSON (un proxy, una página de error) no es el aviso del segundo factor: sigue como error a la vista. */
+function comoJson(texto: string): unknown {
+  try { return JSON.parse(texto); } catch { return undefined; }
+}
 
 /**
  * La caja de preguntas del asistente DENTRO de la pantalla de viajes en vivo: el jefe de tráfico le pregunta a la
@@ -24,18 +30,24 @@ export function PreguntaAlAsistente({ tenantParam }: { tenantParam: string | nul
   const [historial, setHistorial] = useState<Array<{ rol: 'usuario' | 'asistente'; texto: string }>>([]);
   const [bloques, setBloques] = useState<BloqueVista[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [verificar, setVerificar] = useState<string | null>(null);
 
   async function preguntar(pregunta: string) {
     const q = pregunta.trim();
     if (!q || ocupado) return;
-    setOcupado(true); setError(null); setBloques(null);
+    setOcupado(true); setError(null); setVerificar(null); setBloques(null);
     const mensajes = [...historial, { rol: 'usuario' as const, texto: q }].slice(-12);
     try {
       const resp = await fetch(`/api/dashboard/chat${tenantParam ? `?tenant=${encodeURIComponent(tenantParam)}` : ''}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mensajes }),
       });
+      const cuerpo = await resp.text();
+      if (resp.status === 403) {
+        const paso = avisoSegundoFactor(comoJson(cuerpo));
+        if (paso) { setError(paso.mensaje); setVerificar(paso.verificar); return; }
+      }
       if (!resp.ok) throw new Error(resp.status === 429 ? 'Demasiadas preguntas seguidas; espera un momento.' : t('vv.preg.error'));
-      const r = leerRespuesta(await resp.text());
+      const r = leerRespuesta(cuerpo);
       if (r.ok) {
         setBloques(r.bloques);
         setHistorial([...mensajes, { rol: 'asistente' as const, texto: textoDeBloques(r.bloques) }].slice(-12));
@@ -66,6 +78,7 @@ export function PreguntaAlAsistente({ tenantParam }: { tenantParam: string | nul
         <Boton type="submit" disabled={ocupado || !texto.trim()}>{ocupado ? t('vv.preg.consultando') : t('vv.preg.preguntar')}</Boton>
       </form>
       {error && <p role="alert" className="rv-vv__sub">{error}</p>}
+      {verificar && <BotonEnlace href={verificar} variante="secondary" tamano="sm">{t('vv.preg.verificar')}</BotonEnlace>}
       {bloques && (
         <div className="rv-vv__resp" aria-live="polite">
           {bloques.map((b, i) => b.tipo === 'texto'

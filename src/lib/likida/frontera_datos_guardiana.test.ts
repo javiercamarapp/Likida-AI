@@ -375,7 +375,9 @@ import { join, relative } from 'node:path';
 // Portal del proveedor (24-dic-2026, mig. 1045): +1 archivo (373 -> 374), `portal_proveedor/repo.ts`: el ÚNICO acceso a datos del portal, con la flota y el RFC en cada lectura.
 // Aviso de viaje automático del Vigía (24-dic-2026, mig. 1047): +3 archivos (374 -> 377), `vigia/aviso/{llaves,alias,puerto_cron}.ts`: las dos llaves por flota, la liga
 // nombre del programa → cliente y los accesos del cron. Todo por `acotada` y con `tenant_id`.
-const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 377;
+// Correcciones de seguridad (24-dic-2026, migs. 1048-1065): +11 archivos (377 -> 388): revocación completa de accesos y lista de invitaciones (`auth/`), respuestas de campaña por
+// confirmar (`correo/`), número por confirmar (`telefono_pendiente.ts`), consolidados en espera, reconsulta y confirmación del SAT (`intake/`, `sat_descarga/`). Todo por `acotada`.
+const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 388;
 // Agente 4 (Vigía), T-A4-06: +1 archivo (288 → 289), `vigia/programa/repo.ts`: el acceso a datos del programa de despacho (0795: carga, filas, cambios). Es su propio
 // `repo.ts` por frente pero la frontera de este guardia solo exime el de la raíz; todo pasa por `acotada`/`traerTodo` con `tenant_id`. Funcionalidad nueva. Un techo de integración es la SUMA de los tramos.
 // WS1 «perfil de tenant» (0770): +1 archivo y +1 llamada (288 → 289 y 1,916 → 1,917). El módulo nuevo es `lib/auth/perfil_tenant.ts`: la lectura de
@@ -829,7 +831,9 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 377;
 // entrantes de la bandeja durable y de quién es el teléfono, el interruptor (leer y guardar), el viaje a responder, encolar por RPC y si una persona está atendiendo.
 // 24-dic-2026: +24 (2779 → 2803). Aviso de viaje automático (mig. 1047): llaves, liga de clientes, resolver sobre la base, política y aprobados en `vigia/aviso/{llaves,alias,puerto_cron}.ts`,
 // y la recuperación de avisos sin destinatario en `vigia/aviso/repo.ts` (+2). Todas por `acotada` y con `tenant_id`. Funcionalidad nueva, no código migrado.
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_804;
+// 24-dic-2026: +73 (2804 → 2877). Correcciones de seguridad (migs. 1048-1065): los archivos nuevos de arriba y comprobaciones que antes no se hacían en archivos que ya contaban
+// (turnos de cola, conflictos de XML, procedencia del CFDI, topes atómicos). Por `acotada` y con `tenant_id`, o por RPC de service_role que lo recibe. No es código migrado.
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_877;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.

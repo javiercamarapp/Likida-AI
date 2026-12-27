@@ -292,3 +292,12 @@ it('una factura sin pagar tampoco se esconde, y una lectura caída no se confund
   dobles.getFacturasSaas.mockRejectedValue(new Error('caída'));
   await expect(SuscripcionPage({ searchParams: Promise.resolve({}) })).resolves.toBeTruthy();
 });
+
+it('F111 contratar: con el servicio en pausa la acción se niega aunque llegue por POST directo', async () => {
+  const pagina = await SuscripcionPage({ searchParams: SP });
+  const accion = accionDelBoton(pagina, /Contratar por transferencia/);
+  dobles.getSuscripcion.mockResolvedValue({ stripeSubscriptionId: null, stripeCustomerId: null, estado: 'pausada', planClave: 'pro', planNombre: 'Pro', inicio: '2026-01-01', periodoFin: null, vencida: false });
+  const r = await accion(null, fd({ plan: 'pro' }));
+  expect(r).toEqual({ error: expect.stringMatching(/en pausa/) });
+  expect(dobles.cambiarPlan).not.toHaveBeenCalled();
+});

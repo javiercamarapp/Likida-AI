@@ -14,6 +14,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import * as XLSX from 'xlsx';
+import { leerLibroSeguro, mensajeDeLibro } from '@/lib/archivos/libro_seguro';
 import { ErrorTablaPropia } from '../conectores/tabla_propia/contrato';
 import { leerGeocercasCsv, leerPosicionesCsv, partirCsv } from '../conectores/tabla_propia/csv';
 import { geocercasASitios } from '../conectores/tabla_propia/importar_geocercas';
@@ -188,12 +189,14 @@ function validarCartaPorte(nombre: string, bytes: Uint8Array): ResultadoValidaci
   }
   if (ext === 'xlsx' || ext === 'xls') {
     try {
-      const libro = XLSX.read(bytes, { type: 'array' });
+      const { libro } = leerLibroSeguro(bytes, { formatos: ['xlsx', 'xls'] });
       const hoja = libro.Sheets[libro.SheetNames[0]];
       const filas = hoja ? XLSX.utils.sheet_to_json<unknown[]>(hoja, { header: 1, defval: '' }).filter((f) => f.some((c) => String(c).trim() !== '')) : [];
       if (filas.length < 2) return res('carta_porte', [], ['la primera hoja no trae encabezados y al menos una fila']);
       return res('carta_porte', [`Excel con ${libro.SheetNames.length} hoja(s); la primera: ${filas.length - 1} fila(s) de datos; encabezados: ${(filas[0] as unknown[]).join(' | ')}`], []);
-    } catch { return res('carta_porte', [], ['no se pudo abrir el Excel (¿dañado o con contraseña?)']); }
+    } catch (e) {
+      return res('carta_porte', [], [mensajeDeLibro(e, 'no se pudo abrir el Excel (¿dañado o con contraseña?)')]);
+    }
   }
   if (ext === 'csv') {
     const m = partirCsv(decodificar(bytes));

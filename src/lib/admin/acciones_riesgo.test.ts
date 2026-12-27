@@ -8,10 +8,15 @@ import { anotarAccionAdmin, pasoExtraSuperadmin } from './acciones_riesgo';
 beforeEach(() => vi.clearAllMocks());
 
 describe('pasoExtraSuperadmin — reutiliza el step-up existente, no uno paralelo', () => {
-  it('con la palanca apagada (D8, por omisión) pasa sin tocar Supabase', async () => {
-    const sbDe = vi.fn(async () => { throw new Error('no debe llamarse'); });
-    expect(await pasoExtraSuperadmin('dinero_saas', { userId: 'u-1' }, null, { env: {}, sbDe: sbDe as never })).toBeNull();
-    expect(sbDe).not.toHaveBeenCalled();
+  // F40: antes, sin la palanca (D8), no se le pedía ni a quien ya tenía su factor inscrito.
+  it('sin la palanca: sin factor inscrito pasa igual que antes; con factor y sin el código, lo pide', async () => {
+    const auth = (totp: unknown[]) => (async () => ({ auth: { mfa: {
+      listFactors: async () => ({ data: { totp }, error: null }),
+      getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1', currentAuthenticationMethods: [] }, error: null }),
+    } } })) as never;
+    expect(await pasoExtraSuperadmin('dinero_saas', { userId: 'u-1' }, null, { env: {}, sbDe: auth([]) })).toBeNull();
+    const factor = { id: 'f1', status: 'verified', created_at: '2026-01-01T00:00:00Z' };
+    expect(await pasoExtraSuperadmin('dinero_saas', { userId: 'u-1' }, null, { env: {}, sbDe: auth([factor]) })).toMatch(/Escribe el código/);
   });
 
   it('encendida y sin factor TOTP inscrito: bloquea con el texto de la acción', async () => {

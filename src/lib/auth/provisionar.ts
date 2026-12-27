@@ -14,8 +14,9 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { destinatarioWhatsApp } from '@/lib/meta/client';
 import { logger } from '@/lib/logger';
-import { digitosTelefono } from '@/lib/likida/telefono_variantes';
-import { esCorreoYaRegistrado } from './invitar';
+import { digitosTelefono, variantesTelefono } from '@/lib/likida/telefono_variantes';
+import { columnasPendiente } from '@/lib/likida/telefono_pendiente';
+import { esCorreoYaRegistrado, esTelefonoYaIdentificado } from './invitar';
 import { ROTULOS_ROL } from './roles';
 
 /** El dominio de `app_user_rol_dominio` menos `operador` (sin login desde el
@@ -116,6 +117,17 @@ function normalizarTelefonoOficina(crudo: string): string {
   return destinatarioWhatsApp(soloDigitos.length === 10 ? `52${soloDigitos}` : soloDigitos);
 }
 
+/** Un usuario de Auth más nuevo que esto puede ser de otra invitación que está a medias (Auth creado, fila todavía no): no se toca. */
+const MARGEN_ALTA_SIMULTANEA_MS = 10 * 60_000;
+
+/** ¿El número ya es el WhatsApp vigente de un operador activo de ESTA flota (el dueño que maneja)? Entonces ya está probado. */
+async function esNumeroDeLaFlota(admin: ReturnType<typeof supabaseAdmin>, tenantId: string, telefono: string): Promise<boolean> {
+  const { data, error } = await admin.from('operador').select('id').eq('tenant_id', tenantId).eq('activo', true)
+    .in('telefono', variantesTelefono(telefono)).order('id').limit(1);
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+}
+
 /**
  * Resuelve, por correo, un `auth.users` que YA EXISTE pero que `createUser`
  * no puede devolver (solo regresa el usuario que ÉL crea). Hace falta porque
@@ -145,7 +157,7 @@ function normalizarTelefonoOficina(crudo: string): string {
 async function resolverAuthExistentePorCorreo(
   admin: ReturnType<typeof supabaseAdmin>,
   email: string,
-): Promise<{ id: string } | null> {
+): Promise<{ id: string } | { reemplazable: string } | null> {
   const { data, error } = await admin.auth.admin.generateLink({ type: 'recovery', email });
   if (error || !data.user) return null;
 
@@ -164,8 +176,10 @@ async function resolverAuthExistentePorCorreo(
   const identidades = u.identities ?? [];
   const soloGoogle = identidades.length > 0 && identidades.every((i) => i.provider === 'google');
   if (!u.email_confirmed_at || !soloGoogle) {
-    logger.warn('provisionar.huerfano_no_adoptado', { userId: u.id, confirmado: Boolean(u.email_confirmed_at), soloGoogle });
-    return null;
+    // F141: a nivel de alerta. Alguien registró este correo sin estar invitado y la invitación no podía surtir efecto.
+    logger.error('provisionar.huerfano_no_adoptado', { userId: u.id, confirmado: Boolean(u.email_confirmed_at), soloGoogle });
+    const creado = Date.parse(u.created_at ?? '');
+    return Number.isFinite(creado) && Date.now() - creado > MARGEN_ALTA_SIMULTANEA_MS ? { reemplazable: u.id } : null;
   }
   return { id: u.id };
 }
@@ -188,6 +202,9 @@ export async function provisionarUsuario(
   const email = emailCrudo.trim().toLowerCase();
 
   const admin = supabaseAdmin();
+  // F37 (1049): el WhatsApp que escribió quien invita no prueba de quién es. Queda por confirmar y no identifica, no recibe avisos ni le
+  // quita el número a nadie hasta que su titular lo acepte desde ese chat. El personal de Likida (sin flota) no pasa por el bot de flotas.
+  const directo = telefonoCanonico !== null && (tenantId === null || await esNumeroDeLaFlota(admin, tenantId, telefonoCanonico));
   const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
 
   let userId: string;
@@ -219,17 +236,34 @@ export async function provisionarUsuario(
     const resuelto = await resolverAuthExistentePorCorreo(admin, email);
     if (!resuelto) throw new Error(error.message);
 
-    userId = resuelto.id;
-    authEsNuestro = false;
+    if ('reemplazable' in resuelto) {
+      // F141: esa cuenta no tiene acceso a nada (sin fila en `app_user`) y no prueba ser del dueño del correo. Se retira y se crea la de la
+      // invitación, que solo se abre con el enlace que llega a ese buzón: ninguna contraseña ni sesión anterior sobrevive.
+      const { error: errRetiro } = await admin.auth.admin.deleteUser(resuelto.reemplazable);
+      if (errRetiro) {
+        logger.error('provisionar.huerfano_sin_retirar', { userId: resuelto.reemplazable, err: errRetiro.message });
+        throw new Error(error.message);
+      }
+      const nuevo = await admin.auth.admin.createUser({ email, email_confirm: true });
+      if (nuevo.error || !nuevo.data.user) throw new Error(nuevo.error?.message ?? 'no se pudo crear el usuario de Auth');
+      userId = nuevo.data.user.id;
+      authEsNuestro = true;
+    } else {
+      userId = resuelto.id;
+      authEsNuestro = false;
+    }
   } else {
     userId = data.user.id;
     authEsNuestro = true;
   }
 
-  const { error: errInsert } = await admin.from('app_user').insert({
-    id: userId, tenant_id: tenantId, email, nombre: nombre ?? null, rol,
-    telefono: telefonoCanonico,
-  });
+  const fila = { id: userId, email, nombre: nombre ?? null, rol };
+  const porConfirmar = telefonoCanonico === null ? {} : columnasPendiente(telefonoCanonico);
+  let { error: errInsert } = await admin.from('app_user').insert({ ...fila, tenant_id: tenantId, telefono: directo ? telefonoCanonico : null, ...(directo ? {} : porConfirmar) });
+  // El número propio choca con otro registro: no se dice cuál, queda por confirmar como cualquiera.
+  if (errInsert && directo && tenantId !== null && esTelefonoYaIdentificado(new Error(errInsert.message))) {
+    ({ error: errInsert } = await admin.from('app_user').insert({ ...fila, tenant_id: tenantId, telefono: null, ...porConfirmar }));
+  }
   if (errInsert) {
     if (authEsNuestro) {
       // ── ROLLBACK (auditoría 24, H6). Sin esto, un insert que rebota (el

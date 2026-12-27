@@ -22,7 +22,7 @@ const registrarCosto = vi.fn(async (..._a: unknown[]) => undefined);
 const ejecutarAnalista = vi.fn();
 
 vi.mock('@/lib/auth/session', () => ({
-  getSessionTenant: vi.fn(async () => ({ userId: 'u1', tenantId: 't1', rol: 'flota_admin', nombre: 'Ana' })),
+  getSessionTenant: vi.fn(async () => ({ userId: 'u1', factorInscrito: false, tenantId: 't1', rol: 'flota_admin', nombre: 'Ana' })),
 }));
 vi.mock('./tenant', () => ({
   tenantEfectivoChat: vi.fn(async () => ({ tenantId: 't1', nombreFlota: 'Flota Demo' })),

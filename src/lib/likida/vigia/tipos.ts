@@ -85,7 +85,8 @@ export function configParaCliente(config: ConfigVigia, critico: boolean): Config
   return critico ? { ...config, slaRespuestaMin: Math.min(config.slaRespuestaMin, config.slaCriticoMin) } : config;
 }
 
-export type EstadoContacto = 'activo' | 'baja' | 'suprimido';
+/** `pendiente` (1049): registrado, pero su titular aún no confirma desde ese WhatsApp. No se atiende ni se guarda lo que escriba. */
+export type EstadoContacto = 'pendiente' | 'activo' | 'baja' | 'suprimido';
 
 export interface Contacto {
   id: string;

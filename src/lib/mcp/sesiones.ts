@@ -3,6 +3,7 @@ import { anotarBitacora } from '@/lib/likida/bitacora_escritura';
 import { acotada } from '@/lib/likida/presupuesto';
 import { datoInvalido } from '@/lib/likida/errores';
 import { esUuidValido } from '@/lib/likida/intake/cfdi';
+import { revocarAccesosMcpDeUsuario } from './oauth';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LAS SESIONES MCP DE UNA FLOTA — ver quién tiene conectado qué, y cortarlo.
@@ -251,8 +252,8 @@ export async function listarSesionesMcp(tenantId: string): Promise<SesionMcpUsua
 /**
  * CORTA todos los accesos MCP de un usuario en esta flota.
  *
- * Es el primer llamador de `revocar_mcp_oauth_usuario` (0265). El aislamiento
- * lo garantiza la función misma —su `update` lleva `tenant_id = p_tenant` en
+ * Tokens y códigos sin canjear (`revocarAccesosMcpDeUsuario`, 1053). El aislamiento
+ * lo garantiza la función de la base —su `update` lleva `tenant_id = p_tenant` en
  * el `where`—, y `p_tenant` viene del `tenantId` de la sesión del servidor,
  * nunca del formulario: con el uuid de un usuario de OTRA flota el update toca
  * CERO filas y aquí se contesta con un `DatoInvalido`, no con un «listo».
@@ -260,7 +261,7 @@ export async function listarSesionesMcp(tenantId: string): Promise<SesionMcpUsua
  * Que devuelva 0 no es éxito silencioso, por el mismo motivo que en
  * `revocarLlaveApi`: sin mirar el conteo, la pantalla diría «cortado» sobre un
  * acceso que sigue vivo — y sobre credenciales esa mentira es la peor de
- * todas. Devuelve cuántos tokens tumbó para poder decirlo en pantalla.
+ * todas. Devuelve cuántos accesos cortó para poder decirlo en pantalla.
  */
 export async function revocarSesionesMcp(
   tenantId: string,
@@ -271,15 +272,12 @@ export async function revocarSesionesMcp(
     throw datoInvalido('sesiones.no_se_reconoce_a_ese');
   }
 
-  const { data, error } = await acotada(supabaseAdmin()
-    .rpc('revocar_mcp_oauth_usuario', { p_tenant: tenantId, p_usuario: usuarioId }),
-    'revocarSesionesMcp');
-
-  if (error) throw new Error(`revocarSesionesMcp: ${error.message}`);
-  // `bigint` vuelve como número o como cadena según el serializador; las dos
-  // formas dicen lo mismo y `Number` las cubre.
-  const tumbados = Number(data ?? 0);
-  if (!Number.isFinite(tumbados) || tumbados <= 0) {
+  const r = await acotada(revocarAccesosMcpDeUsuario(tenantId, usuarioId), 'revocarSesionesMcp');
+  // Sin `ok` (la base no confirmó, o `acotada` agotó su tope) no se afirma que se cortó.
+  if (!r.ok) throw new Error(`revocarSesionesMcp: ${r.detalle ?? 'sin respuesta de la base'}`);
+  // Un código sin canjear también es un acceso (F106): si solo había eso, sí se cortó algo.
+  const cortados = r.tokens + r.codigos;
+  if (cortados <= 0) {
     throw datoInvalido('sesiones.no_hay_ninguna_sesion_mcp');
   }
 
@@ -294,10 +292,10 @@ export async function revocarSesionesMcp(
       accion: 'mcp.sesiones_revocadas',
       entidad: 'mcp_oauth_token',
       entidadId: usuarioId,
-      detalle: { tokens: tumbados },
+      detalle: { tokens: r.tokens, codigos_sin_canjear: r.codigos },
     },
     { evento: 'mcp.sesiones.bitacora_no_escribio' },
   );
 
-  return tumbados;
+  return cortados;
 }

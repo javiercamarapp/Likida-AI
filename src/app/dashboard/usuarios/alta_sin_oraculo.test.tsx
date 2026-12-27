@@ -7,6 +7,12 @@ const m = vi.hoisted(() => ({
   provisionar: vi.fn(async (..._a: unknown[]) => {}),
   correo: vi.fn(async (..._a: unknown[]): Promise<{ enviado: boolean; motivo?: string }> => ({ enviado: true })),
 }));
+vi.mock('@/lib/supabase/server', () => ({
+  supabaseServer: async () => ({ auth: { mfa: {
+    listFactors: async () => ({ data: { totp: [] }, error: null }), // sin segundo factor inscrito: no se le pide (F40)
+    getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1' }, error: null }),
+  } } }),
+}));
 vi.mock('next/navigation', () => ({ redirect: () => { throw new Error('REDIRECT'); } }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/env', () => ({ appUrl: () => 'https://app.sintetica.test' }));
@@ -17,6 +23,10 @@ vi.mock('@/lib/auth/tenant-efectivo', () => ({
 }));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({ from: () => ({ select: () => ({ eq: () => ({ order: () => ({ order: async () => ({ data: [], error: null }) }) }) }) }) }),
+}));
+vi.mock('@/lib/auth/invitaciones', async (original) => ({
+  ...(await original<Record<string, unknown>>()), // las puras son las reales
+  leerInvitaciones: async () => [], cuentaPropia: async () => null, anotarInvitacion: async () => 'inv-1', cerrarInvitacion: async () => {}, marcarAceptadas: async () => {},
 }));
 vi.mock('@/lib/auth/provisionar', () => ({ provisionarUsuario: (...a: unknown[]) => m.provisionar(...a) }));
 vi.mock('@/lib/auth/usuarios_escritura', () => ({

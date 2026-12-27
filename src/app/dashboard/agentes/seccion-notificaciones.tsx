@@ -1,6 +1,7 @@
 import { Disclosure } from '@/app/dashboard/agentes/piezas';
 import './agentes.css';
 import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
+import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { correoConfigurado, enviarCorreo } from '@/lib/correo/enviar';
 import { avisoDePrueba } from '@/lib/correo/avisos';
 import { supabaseAdmin } from '@/lib/supabase/admin';
@@ -59,6 +60,18 @@ async function leerUsuarios(tenantId: string, agenteId: string): Promise<Lectura
   }
 }
 
+/** Cuántas cuentas hay por rol y cuántas sin correo: es todo lo que el formulario necesita, así que es todo lo que se le manda. */
+function conteoPorRol(usuarios: readonly UsuarioAvisable[]): Record<string, { total: number; sinCorreo: number }> {
+  const m: Record<string, { total: number; sinCorreo: number }> = {};
+  for (const u of usuarios) {
+    const c = m[u.rol] ?? { total: 0, sinCorreo: 0 };
+    c.total++;
+    if (!u.email?.trim()) c.sinCorreo++;
+    m[u.rol] = c;
+  }
+  return m;
+}
+
 export async function SeccionNotificaciones({ tenantId, agenteId, sp }: {
   tenantId: string;
   /** Los `?tenant=`/`?vista=`/`?rol=` de la página: las acciones los reusan para atarse a la flota pintada (MX-002). */
@@ -71,6 +84,10 @@ export async function SeccionNotificaciones({ tenantId, agenteId, sp }: {
   // existe no puede tener config: se calla en vez de renderizar una pantalla
   // que escribiría a una llave inventada.
   if (!agente) return null;
+
+  // F70: la lista de cuentas de la flota (nombres y correos) es de quien decide los avisos. Quien no puede configurarlos no ve la sección:
+  // las páginas de agente también las abren roles acotados, y lo que se pasa a un componente de cliente viaja entero al navegador.
+  if (puedeConfigurarAvisos(await resolverTenantEfectivo(agente.ruta, sp), tenantId, agente)) return null;
 
   const [lectura, usuarios] = await Promise.all([
     leerConfigNotificaciones(tenantId, agente),
@@ -210,7 +227,7 @@ export async function SeccionNotificaciones({ tenantId, agenteId, sp }: {
           errorConfig,
           configDefault: CONFIG_NOTIF_DEFAULT,
           rolesPosibles: rolesQuePueden(agente),
-          usuarios: usuarios.ok ? usuarios.usuarios : [],
+          porRol: conteoPorRol(usuarios.ok ? usuarios.usuarios : []),
           reparto,
           canalListo: correoConfigurado(),
           antiRuido: {

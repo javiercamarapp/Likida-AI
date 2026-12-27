@@ -112,7 +112,7 @@ export async function sembrarCondiciones(): Promise<void> {
     sla_horas: 24, abierto_en: hace(120), vence_en: hace(96),
   }, { onConflict: 'id' })).error, 'ticket vencido');
   // Una factura de proveedor por aprobar: aviso de «escalaciones» que SÍ se puede marcar como leído (el ARCO, no).
-  exigir((await db.from('factura_proveedor').upsert({ id: FACTURA, tenant_id: TENANT_A, cfdi_uuid: 'e2e-avisos-0001', total: 1160, xml_crudo: '<x/>', estado: 'pendiente' }, { onConflict: 'id' })).error, 'factura de proveedor');
+  exigir((await db.from('factura_proveedor').upsert({ id: FACTURA, tenant_id: TENANT_A, cfdi_uuid: '0e2e0a15-0000-4000-8000-000000000001', total: 1160, xml_crudo: '<x/>', estado: 'pendiente' }, { onConflict: 'id' })).error, 'factura de proveedor');
 }
 
 /** Quita lo sembrado y deja el viaje como estaba. */

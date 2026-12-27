@@ -10,6 +10,8 @@ const CATEGORIA_POR_FUENTE: Record<string, Categoria> = {
   escalados: 'operacion',
   huerfanos: 'dinero',
   duplicados: 'dinero',
+  cfdi: 'dinero',
+  'peajes-archivo': 'dinero',
   'por-revisar': 'dinero',
 };
 

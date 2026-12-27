@@ -4,10 +4,11 @@ import { resolverTenantAtadoOLanza } from '@/lib/auth/tenant-atado';
 import { puedeVerRuta, puedeVerArea, puedeOperarAgente } from '@/lib/auth/visibilidad';
 import { getLineasPorConciliar } from '@/lib/likida/analytics';
 import { parseCfdiXml, esConsolidado } from '@/lib/likida/intake/cfdi_xml';
-import { guardarYConciliarConsolidado, barrerPorConciliar, type ResumenBarrido } from '@/lib/likida/intake/consolidado';
+import { guardarYConciliarConsolidado, mensajeConsolidadoRecibido, barrerPorConciliar, type ResumenBarrido } from '@/lib/likida/intake/consolidado';
+import { listarConsolidadosEnEspera, aplicarConsolidadoDeChofer, descartarConsolidadoDeChofer } from '@/lib/likida/intake/consolidados_en_espera';
 import { listarArchivosDesglose, resumenConciliacion } from '@/lib/likida/intake/desglose_peaje';
 import {
-  anularDesgloseDb, listarTarifas, declararPeriodoDesglose, listarTags, listarCasetas, lineasDeDesglose, listarReglasCasetas,
+  anularDesgloseDb, contarArchivosPorRevisar, listarTarifas, declararPeriodoDesglose, listarTags, listarCasetas, lineasDeDesglose, listarReglasCasetas,
   cobrosDeArchivo, montosPorDia, contrasteConBitacoras, limpiarBusquedaCobros, FILTROS_COBROS, type FiltroCobros,
 } from '@/lib/likida/peajes/datos';
 import { evaluarContraTarifa } from '@/lib/likida/peajes/reglas_tarifa';
@@ -40,6 +41,7 @@ import { fechaCorta, hoyMx } from '@/lib/formato';
 import { reclamosAbiertos } from './frase-dia';
 import { leerDatosFaltantes } from '@/lib/likida/peajes/datos_faltantes';
 import type { EstadoImportar } from './subir-desglose';
+import type { EstadoConsolidadoChofer } from './consolidados-chofer';
 import type { EstadoConciliar } from './conciliar-desglose';
 import type { EstadoAnular } from './anular-desglose';
 import type { EstadoPeriodo } from './declarar-periodo';
@@ -108,11 +110,13 @@ export default async function PaginaAgentePeajes({
   // T-A2-31: qué del stand-by se lee y se pinta. Con perfil `cinco_agentes` (o sin poder leerlo: falla cerrado) nada de eso.
   const superficie = await superficiePeajesDeTenant(tenantId);
 
-  const [cola, archivosProveedor, seguimiento] = await Promise.all([
+  const [cola, archivosProveedor, seguimiento, consolidadosChofer, porRevisarCorreo] = await Promise.all([
     superficie.cfdiYTickets ? safe(() => getLineasPorConciliar(tenantId)) : Promise.resolve(null),
     // Los desgloses del proveedor (F5): null = no se pudo leer, y se dice.
     safe(() => listarArchivosDesglose(tenantId)),
     safe(() => listarReclamos(tenantId, hoyMx())),
+    superficie.cfdiYTickets ? safe(() => listarConsolidadosEnEspera(tenantId)) : Promise.resolve([]),
+    safe(() => contarArchivosPorRevisar(tenantId)),
   ]);
 
   // El desglose abierto en detalle: el de `?desglose=` SOLO si aparece en la
@@ -166,12 +170,39 @@ export default async function PaginaAgentePeajes({
     }
 
     try {
-      const r = await guardarYConciliarConsolidado(tenantId, xml, texto);
-      logger.info('peajes.desglose_subido', { tenantId, uuid: xml.uuid, lineas: r.totalLineas, conciliadas: r.conciliadas });
+      const r = await guardarYConciliarConsolidado(tenantId, xml, texto, 'oficina');
+      logger.info('peajes.desglose_subido', { tenantId, uuid: xml.uuid, lineas: r.totalLineas, conciliadas: r.conciliadas, aviso: r.aviso });
+      // Cancelado, de otro RFC, sin respuesta del SAT…: se dice tal cual, nunca con la cara de «listo».
+      if (r.aviso) return { error: mensajeConsolidadoRecibido(r).replaceAll('*', '') };
       return { resumen: { totalLineas: r.totalLineas, conciliadas: r.conciliadas, porConciliar: r.porConciliar } };
     } catch (e) {
       logger.error('peajes.desglose_fallo', { tenantId, err: e instanceof Error ? e.message : String(e) });
       return { error: tx('rest.no_se_pudo_procesar_el_estado') };
+    }
+  }
+
+  /** El consolidado que mandó un chofer: la oficina lo aplica desde el XML ya guardado, o lo descarta. Misma guarda que subirlo. */
+  async function resolverConsolidadoDeChofer(_prev: EstadoConsolidadoChofer, fd: FormData): Promise<EstadoConsolidadoChofer> {
+    'use server';
+    const { t: tx } = await getT('agentes');
+    const sesion = await resolverTenantAtadoOLanza('/dashboard/agentes/peajes', sp, tenantId);
+    if (!puedeOperarAgente(sesion.rol, 'peajes')) return { error: tx('rest.tu_rol_no_puede_subir_estados') };
+    if (sesion.rol !== 'superadmin' && sesion.tenantId !== tenantId) return { error: tx('rest.este_agente_no_es_de_tu') };
+    if (!(await superficiePeajesDeTenant(tenantId)).cfdiYTickets) return { error: MOTIVO_STAND_BY_PERFIL };
+    const apagado = await avisoAgentePeajesApagado();
+    if (apagado) return { error: apagado };
+    const id = String(fd.get('id') ?? '');
+    try {
+      if (fd.get('que') === 'descartar') {
+        return (await descartarConsolidadoDeChofer(tenantId, id, { id: sesion.userId })) ? { ok: tx('pjc.descartado') } : { error: tx('pjc.ya_no') };
+      }
+      const r = await aplicarConsolidadoDeChofer(tenantId, id, { id: sesion.userId });
+      if (!r) return { error: tx('pjc.ya_no') };
+      if (r.aviso) return { error: mensajeConsolidadoRecibido(r).replaceAll('*', '') };
+      return { ok: tx('pjc.aplicado', { c: r.conciliadas, t: r.totalLineas }) };
+    } catch (e) {
+      logger.error('peajes.consolidado_chofer_fallo', { tenantId, err: e instanceof Error ? e.message : String(e) });
+      return { error: tx('pjc.fallo') };
     }
   }
 
@@ -444,6 +475,8 @@ export default async function PaginaAgentePeajes({
       conteos={{ conciliacion: desgloseSel?.total, excepciones: pendientes, reclamaciones: abiertos }}
       avisos={{ aviso: spCompleto.aviso?.slice(0, 300), error: spCompleto.error?.slice(0, 300) }}
       superficie={superficie} colaTickets={cola === null ? null : cola.total}
+      porRevisarCorreo={porRevisarCorreo}
+      deChofer={{ archivos: consolidadosChofer, resolver: resolverConsolidadoDeChofer }}
       subirDesglose={subirDesglose} ejecutarAhora={ejecutarAhora} importarDesglose={importarYCruzarDesglose}
     >
       {cuerpo}

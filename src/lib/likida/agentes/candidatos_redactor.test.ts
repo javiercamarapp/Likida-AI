@@ -38,6 +38,13 @@ describe('A37-S28-01 — el lote del Redactor alcanza a los que SÍ califican', 
     expect(r.map((c) => c.id)).toEqual(['ok-1', 'ok-2', 'ok-3']);
   });
 
+  it('1061: un envío público por revisar no recibe redacción automática hasta que alguien lo revise', async () => {
+    TABLAS.prospecto = [
+      prospecto('copia', 1, { scian: '484', por_revisar: 'repetido' }), prospecto('libre', 2, { scian: '484', por_revisar: null }),
+    ];
+    expect((await candidatosDelRedactor(10)).map((c) => c.id)).toEqual(['libre']);
+  });
+
   it('un prospecto con pieza PENDIENTE o RECHAZADA hace poco no vuelve a la cola; el rechazo viejo sí', async () => {
     TABLAS.prospecto = [
       prospecto('pend', 1, { scian: '484' }), prospecto('rech', 2, { scian: '484' }),

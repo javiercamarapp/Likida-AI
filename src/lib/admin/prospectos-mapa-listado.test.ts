@@ -44,14 +44,14 @@ const FILAS = [
     sitio_verificado: false, num_unidades: null, similitud_icp_pct: 10, necesidad_pct: 0,
   },
   {
-    // Duplicado: la marca la escribe el deduplicador dentro de `notas` (0139).
+    // Duplicado: la marca es la columna `duplicado_de` (F113: un texto en `notas` ya no cuenta).
     // No sale en el mapa, pero SÍ tiene que mover la marca de agua — si no, el
     // siguiente latido volvería a pedirlo, y el siguiente, para siempre.
     id: '33333333-3333-3333-3333-333333333333',
     empresa: 'Fletes del Norte SA', ciudad: null, lat: null, lng: null,
     telefono: null, correo: null, contacto_nombre: null,
     vacante: null, estado: 'nuevo', fuente: 'denue',
-    notas: 'DUPLICADO: de 1111', scian: null,
+    notas: null, duplicado_de: '11111111-1111-1111-1111-111111111111', scian: null,
     mensaje_wa: null, mensaje_correo_asunto: null, mensaje_correo: null,
     mensajes_generados_en: null,
     updated_at: '2026-08-22T11:00:00.000Z',
@@ -73,7 +73,7 @@ const espia: {
  *  módulo: paginada (`.range`), de conteo (`head: true`) y por ids (`.in`). */
 function consulta() {
   let filtroGt: { col: string; val: string } | null = null;
-  let filtroIlike: string | null = null;
+  let soloVivos = false;
   let filtroIds: string[] | null = null;
   let head = false;
   let pedirConteo = false;
@@ -81,7 +81,7 @@ function consulta() {
   const vigentes = () => {
     let f = FILAS;
     if (filtroGt) f = f.filter((x) => x.updated_at > filtroGt!.val);
-    if (filtroIlike) f = f.filter((x) => (x.notas ?? '').includes('DUPLICADO:'));
+    if (soloVivos) f = f.filter((x) => !('duplicado_de' in x && x.duplicado_de));
     if (filtroIds) f = f.filter((x) => filtroIds!.includes(x.id));
     return f;
   };
@@ -94,7 +94,8 @@ function consulta() {
       return b;
     },
     gt(col: string, val: string) { filtroGt = { col, val }; espia.gt.push({ col, val }); return b; },
-    ilike(_col: string, patron: string) { filtroIlike = patron; return b; },
+    // Solo el conteo de cabecera filtra aquí: en el listado la fila copia llega igual, para probar el segundo candado (`esDuplicado`).
+    is(col: string, _v: null) { if (col === 'duplicado_de' && head) soloVivos = true; return b; },
     in(_col: string, ids: string[]) { filtroIds = ids; espia.ids.push(ids); return b; },
     order() { return b; },
     // Carga completa por cursor: las 3 filas caben en una página; el orden es created_at desc, id asc.
@@ -167,6 +168,19 @@ describe('la carga inicial es LIGERA — los textos largos no viajan', () => {
     expect(p.mensajesGeneradosEn).toBe('2026-08-20T10:00:00.000Z');
   });
 
+  it('1061: lo que espera a una persona viaja hasta la tarjeta; una nota que dice «DUPLICADO:» no esconde la fila (F113)', async () => {
+    const f = FILAS[1] as Record<string, unknown>;
+    const antes = { ...f };
+    Object.assign(f, { por_revisar: 'repetido', notas: 'DUPLICADO: escrito a mano' });
+    try {
+      const datos = await getDatosMapa();
+      expect(datos.filas.map((x) => x[0])).toContain(FILAS[1].id);
+      expect(datos.filas.map(desempacar).map((x) => x.pendiente)).toEqual([undefined, 'revisar']);
+      Object.assign(f, { cita_por_confirmar: { reserva: 'uid:B', aliases: ['uid:B'] } });
+      expect((await getDatosMapa()).filas.map(desempacar)[1].pendiente).toBe('cita');
+    } finally { delete f.por_revisar; delete f.cita_por_confirmar; Object.assign(f, antes); }
+  });
+
   it('el duplicado no sale en el mapa, pero sí mueve la marca de agua', async () => {
     const datos = await getDatosMapa();
     expect(datos.filas.map((f) => f[0])).toEqual([FILAS[0].id, FILAS[1].id]);
@@ -215,10 +229,9 @@ describe('el refresco es un DELTA — solo lo que cambió desde la marca', () =>
 
   it('el delta trae el conteo del servidor — es lo único que delata una BAJA', async () => {
     const datos = await getDatosMapa({ desde: '2026-08-22T00:00:00.000Z' });
-    // total = todo (3) menos los duplicados (1). Dos preguntas de cabecera,
-    // ninguna fila viajando.
+    // total = los vivos (3 menos 1 duplicado). Una pregunta de cabecera, ninguna fila viajando.
     expect(datos.total).toBe(2);
-    expect(espia.conteos).toBe(2);
+    expect(espia.conteos).toBe(1);
   });
 
   it('una marca vacía NO es una marca: se trata como carga completa', async () => {

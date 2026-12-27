@@ -150,7 +150,7 @@ function useEstadoCartera({ resumen = null, inicial, estadoInicial, prospecto = 
         minUrgencia: filtros.minUrgencia, soloTel: filtros.soloTel, soloDecisor: filtros.soloDecisor,
         orden: filtros.orden, minCompletitud: filtros.minCompletitud,
         minSimilitud: filtros.minSimilitud, minNecesidad: filtros.minNecesidad,
-        sinToqueDias: filtros.sinToqueDias, soloMensajeIA: filtros.soloMensajeIA, soloVacante: filtros.soloVacante,
+        sinToqueDias: filtros.sinToqueDias, soloMensajeIA: filtros.soloMensajeIA, soloVacante: filtros.soloVacante, soloPendientes: filtros.soloPendientes,
         radioKm: filtros.radioKm, entidad, vendedor: vendedor || null, busqueda: q.trim() || null,
       });
       // La columna `notas` no viene en el listado: se pide para las filas que se van a exportar (en tandas) ANTES de armar el archivo.

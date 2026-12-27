@@ -1,17 +1,17 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // LO COMÚN A TODO IMPORTADOR DE ARCHIVO (auditoría 24, ADM-2).
 //
-// El lector de CSV/XLSX es el MISMO que usa `dashboard/viajes` (la librería
-// `xlsx` del repo, `read` + `sheet_to_json` con `header: 1`): un segundo
-// parser sería una segunda opinión sobre qué es una celda vacía. Aquí viven
+// El lector de CSV/XLSX es el MISMO que usa `dashboard/viajes` (el lector
+// seguro del repo, `leerLibroSeguro` + `sheet_to_json` con `header: 1`): un
+// segundo parser sería una segunda opinión sobre qué es una celda vacía. Aquí viven
 // la detección de columnas por encabezado (minúsculas, sin acentos), el tope
 // de filas DICHO (no mudo, FE-15) y la plantilla descargable.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { read as leerLibro, utils as xlsxUtils } from 'xlsx';
+import { utils as xlsxUtils } from 'xlsx';
+import { leerLibroSeguro } from '@/lib/archivos/libro_seguro';
 import { numero } from '@/lib/formato';
 import { celdaCsvSegura } from '@/lib/csv_seguro';
-import { validarZipDeLibro } from './zip_seguro';
 
 /** Cuántas filas de datos se leen de un archivo, COMO MÁXIMO. Mismo tope que
  *  el importador de viajes: por encima se DICE con la cifra y se pide partir
@@ -50,10 +50,9 @@ export function normalizarEncabezado(v: unknown): string {
 /** La matriz cruda (fila 0 = encabezados) de un CSV o Excel. Lanza si el
  *  archivo no se puede leer — el llamador lo dice en palabras. */
 export function matrizDeArchivo(buffer: ArrayBuffer): unknown[][] {
-  // A37-S45-09: `sheetRows` no acota la descompresión de la hoja ni de las
-  // cadenas compartidas; el zip se mide ANTES de dárselo al parser.
-  validarZipDeLibro(buffer);
-  const libro = leerLibro(buffer, { type: 'array', sheetRows: FILAS_MAX_LECTURA });
+  // `sheetRows` no acota la descompresión (A37-S45-09), ni las repeticiones de un ODS, ni los otros formatos que la librería abre por
+  // sus primeros bytes: el lector seguro identifica el formato y mide todo eso ANTES de interpretarlo.
+  const { libro } = leerLibroSeguro(buffer, { sheets: 0, sheetRows: FILAS_MAX_LECTURA, cellText: false, rango: 'sin_tocar' });
   const hoja = libro.Sheets[libro.SheetNames[0]];
   if (!hoja) return [];
   // Y tampoco acota las COLUMNAS: una hoja de miles de columnas por 10,000

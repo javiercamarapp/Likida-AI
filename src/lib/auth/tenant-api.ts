@@ -6,7 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { mfaSuperadminObligatorio, veredictoMfaSuperadmin } from './mfa';
 import { apiDenegadaPorPerfil, MOTIVO_PERFIL_API } from './perfil_tenant';
 import { descargaDeSuAgente, esRolDeAgente } from './roles';
-import { exigirStepUpAccion, type AccionRiesgo } from './stepup';
+import { evaluarStepUpAccion, rutaVerificacion, CODIGO_SEGUNDO_FACTOR, type AccionRiesgo } from './stepup';
 import { registrarAccesoSuperadmin } from '@/lib/seguridad/acceso_superadmin';
 import { exporteExigeStepUp, registrarExporteDinero, registrarMfaFallido } from '@/lib/seguridad/registro_acceso';
 
@@ -37,7 +37,11 @@ import { exporteExigeStepUp, registrarExporteDinero, registrarMfaFallido } from 
 
 export type ResultadoTenantApi =
   | { ok: true; tenantId: string; rol: string }
-  | { ok: false; status: 401 | 403 | 503; motivo: string };
+  | {
+    ok: false; status: 401 | 403 | 503; motivo: string;
+    /** Presentes solo cuando lo que falta es el segundo factor: código estable y pantalla donde se teclea. */
+    codigo?: typeof CODIGO_SEGUNDO_FACTOR; verificar?: string;
+  };
 
 /**
  * Resuelve la flota de una petición de API.
@@ -74,7 +78,7 @@ export async function resolverTenantApi(url: string, metodo?: string): Promise<R
       logger.warn('mfa.superadmin_exigido_api', { veredicto });
       // CT-SEG-11: el segundo factor que no está al día deja evento (best-effort, no espera).
       void registrarMfaFallido({ veredicto, destino: new URL(url).pathname, via: 'api', userId: s.userId });
-      return { ok: false, status: 403, motivo: 'Verifica tu segundo factor para continuar.' };
+      return { ok: false, status: 403, motivo: 'Verifica tu segundo factor para continuar.', codigo: CODIGO_SEGUNDO_FACTOR, verificar: rutaVerificacion(veredicto) };
     }
   }
 
@@ -126,7 +130,7 @@ export async function resolverTenantApi(url: string, metodo?: string): Promise<R
     return { ok: false, status: 403, motivo: MOTIVO_PERFIL_API };
   }
 
-  // F9 (CT-SEG-05) + F5/F43/F47/F48 + F32 + F38: el segundo factor escalonado (bandera apagada por omisión, D8) cubre TODA petición que
+  // F9 (CT-SEG-05) + F5/F43/F47/F48 + F32 + F38: el segundo factor (obligatorio con la bandera D8; sin ella, a quien ya lo inscribió, F40) cubre TODA petición que
   // llega aquí por cookie, no una lista de rutas. Antes solo lo pedía `exporteExigeStepUp(url)` y lo demás —/api/v1 por cookie
   // (dinero y escrituras), el exporte de jornada, el XML timbrado— se quedaba con la cookie sola mientras el panel ya exigía el
   // código: una cookie AAL1 robada leía márgenes y liquidaciones por /api/v1. Lista de permitidos por URL = una ruta nueva se cuela;
@@ -134,8 +138,8 @@ export async function resolverTenantApi(url: string, metodo?: string): Promise<R
   // el superadmin tiene su propia puerta arriba, y la LLAVE de API no pasa nunca por esta función (`abrir()` resuelve el Bearer
   // antes), así que el TMS de un cliente no cambia.
   const accion: AccionRiesgo = exporteExigeStepUp(url) ? 'exporte_dinero' : 'acceso_api';
-  const pasoMfa = await exigirStepUpAccion(s.rol, accion, { tenantId, userId: s.userId });
-  if (pasoMfa) return { ok: false, status: 403, motivo: pasoMfa };
+  const pasoMfa = await evaluarStepUpAccion(s.rol, accion, { tenantId, userId: s.userId }, { factorInscrito: s.factorInscrito });
+  if (pasoMfa) return { ok: false, status: 403, motivo: pasoMfa.mensaje, codigo: CODIGO_SEGUNDO_FACTOR, verificar: pasoMfa.verificar };
 
   // F9 (CT-ENT-01): lectura/descarga de un superadmin sobre una flota real, en la bitácora 0997 (apagada por omisión, best-effort).
   if (s.rol === 'superadmin' && tenantId !== tenantDemo()) {

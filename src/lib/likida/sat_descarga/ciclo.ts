@@ -28,6 +28,8 @@ import type { Gasto } from '@/types/likida';
 import { parseCfdiXml } from '../intake/cfdi_xml';
 import { guardarYConciliarConsolidado } from '../intake/consolidado';
 import { saveCfdiXmlRaw } from '../repo';
+import { PROCEDENCIA_SAT } from '../intake/procedencia_cfdi';
+import { confirmarGastoConSat } from './confirma_sat';
 import { ligarGastoAutomatico } from './liga_campos';
 import { resolverDescargaSat, estadoDescargaSat } from './index';
 import { decidirCruce } from './cruce';
@@ -415,7 +417,7 @@ async function ingerir(
       // vuelve a entrar aquí y retoma justo donde se quedó, en vez de saltarlo
       // para siempre. Se reintenta siempre, no solo cuando es nuevo.
       try {
-        await guardarYConciliarConsolidado(cfg.tenantId, cfdi, xml, venceEn);
+        await guardarYConciliarConsolidado(cfg.tenantId, cfdi, xml, 'sat', venceEn);
         // AG-C1 (auditoría 30): `marcar` va FUERA del `if (!yaDescargado)`.
         // Reintentar la conciliación y no cerrar el ciclo es peor que no
         // reintentarla: el sello nace en 'disponible' —que es literalmente
@@ -447,11 +449,28 @@ async function ingerir(
     // (sin gasto que le corresponda) simplemente se reevalúa: es idempotente.
     if (yaDescargado && !(await sigueSinProcesar(cfg.tenantId, uuid))) continue;
 
+    // ¿Algún gasto ya traía este CFDI? Entonces el XML del SAT corrige lo que copió el archivo que llegó antes.
+    const previo = await confirmarGastoConSat(cfg.tenantId, uuid, cfdi);
+    if (previo.estado === 'fallo') {
+      r.errores.push(`No se pudo revisar si el CFDI ${uuid} ya estaba en un gasto; se reintenta en la siguiente vuelta.`);
+      hayFallo = true;
+      continue;
+    }
+    if (previo.estado !== 'sin_gasto') {
+      if (!await saveCfdiXmlRaw(cfg.tenantId, uuid, previo.gastoId, xml, PROCEDENCIA_SAT)) hayFallo = true;
+      if (previo.estado === 'revisar') {
+        r.errores.push(`El CFDI ${uuid} ya está en un gasto que no se pudo actualizar con el XML del SAT (${previo.motivo}): revísalo a mano.`);
+      }
+      if (!await marcar(cfg.tenantId, uuid, 'casado', previo.gastoId, null)) hayFallo = true;
+      r.casados++;
+      continue;
+    }
+
     if (decision.destino === 'casado') {
       const res = await ligar(cfg.tenantId, decision.gastoId, uuid, xml);
       if (res === 'ligado') {
         fondo.delete(decision.gastoId);
-        if (!await saveCfdiXmlRaw(cfg.tenantId, uuid, decision.gastoId, xml)) {
+        if (!await saveCfdiXmlRaw(cfg.tenantId, uuid, decision.gastoId, xml, PROCEDENCIA_SAT)) {
           hayFallo = true;
           r.errores.push(`No se pudo guardar el XML del CFDI ${uuid} (ya ligado al gasto ${decision.gastoId}); se reintenta en la siguiente vuelta.`);
         }
@@ -466,7 +485,7 @@ async function ingerir(
         // XML crudo) en vez de perderlo. Sin migración no hay estatus
         // 'pendiente_reintento'; este es el más cercano que la base acepta.
         const g = fondo.get(decision.gastoId);
-        if (!await saveCfdiXmlRaw(cfg.tenantId, uuid, null, xml)) hayFallo = true;
+        if (!await saveCfdiXmlRaw(cfg.tenantId, uuid, null, xml, PROCEDENCIA_SAT)) hayFallo = true;
         if (!await marcar(cfg.tenantId, uuid, 'ambiguo', null, {
           motivo: 'No se pudo ligar automáticamente por un fallo temporal (no porque el gasto ya tuviera comprobante). Liga con un clic al gasto sugerido.',
           candidatos: [{ gastoId: decision.gastoId, monto: g?.monto ?? null, fecha: g?.fecha ?? null, concepto: g?.concepto ?? null }],
@@ -476,7 +495,7 @@ async function ingerir(
       } else {
         // Perdió la carrera: alguien ya le pegó su comprobante a ese ticket.
         // Queda disponible y se dice — jamás se pisa un CFDI existente.
-        if (!await saveCfdiXmlRaw(cfg.tenantId, uuid, null, xml)) hayFallo = true;
+        if (!await saveCfdiXmlRaw(cfg.tenantId, uuid, null, xml, PROCEDENCIA_SAT)) hayFallo = true;
         if (!await marcar(cfg.tenantId, uuid, 'disponible', null, {
           motivo: 'El gasto que le correspondía ya tenía comprobante cuando se intentó ligar (llegó por otro camino).',
         })) hayFallo = true;
@@ -488,13 +507,13 @@ async function ingerir(
     if (decision.destino === 'ambiguo') {
       // El XML crudo se conserva también aquí: si el contralor resuelve a mano,
       // `ligarComprobante` lo lee para copiar los campos fiscales (R04-fiscal-01).
-      if (!await saveCfdiXmlRaw(cfg.tenantId, uuid, null, xml)) hayFallo = true;
+      if (!await saveCfdiXmlRaw(cfg.tenantId, uuid, null, xml, PROCEDENCIA_SAT)) hayFallo = true;
       if (!await marcar(cfg.tenantId, uuid, 'ambiguo', null, { candidatos: decision.candidatos })) hayFallo = true;
       r.ambiguos++;
       continue;
     }
 
-    if (!await saveCfdiXmlRaw(cfg.tenantId, uuid, null, xml)) hayFallo = true;
+    if (!await saveCfdiXmlRaw(cfg.tenantId, uuid, null, xml, PROCEDENCIA_SAT)) hayFallo = true;
     if (!await marcar(cfg.tenantId, uuid, 'disponible', null, { motivo: decision.motivo })) hayFallo = true;
     r.disponibles++;
   }

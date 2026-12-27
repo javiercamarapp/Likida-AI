@@ -383,7 +383,13 @@ export async function resolverOperadorDestino(
       const res = await acotada(supabaseAdmin().from('operador')
         .select('id, nombre, telefono, activo')
         .eq('tenant_id', tenantId).in('telefono', variantes).order('id').limit(5), 'liqext.operador_tel');
-      const filas = (exigir(res, 'liqext.operador_tel') ?? []) as Array<{ id: string; nombre: string; telefono: string; activo: boolean }>;
+      let filas = (exigir(res, 'liqext.operador_tel') ?? []) as Array<{ id: string; nombre: string; telefono: string; activo: boolean }>;
+      if (filas.length === 0) {
+        // Un alta cuyo número sigue por confirmar (1049) es de esta flota: la liquidación se recibe, y no sale por WhatsApp hasta que confirme.
+        const espera = await acotada(supabaseAdmin().from('operador').select('id, nombre, telefono, activo')
+          .eq('tenant_id', tenantId).eq('telefono_pendiente', base).is('telefono_rechazado_en', null).order('id').limit(5), 'liqext.operador_tel_pendiente');
+        filas = (exigir(espera, 'liqext.operador_tel_pendiente') ?? []) as typeof filas;
+      }
       return filas.map((f) => ({ id: String(f.id), nombre: String(f.nombre), telefono: String(f.telefono), activo: f.activo === true }));
     })());
   }
@@ -436,12 +442,12 @@ export async function leerPadronOperadores(tenantId: string): Promise<Array<{ nu
     ? [{ numeroEmpleado: typeof f.numero_empleado === 'string' ? f.numero_empleado.trim() : '', nombre: f.nombre }] : []));
 }
 
-const aOperadorConCorreo = (r: Fila) => ({ id: String(r.id), numeroEmpleado: String(r.numero_empleado ?? ''), correo: (r.correo as string | null) ?? null });
+const aOperadorConCorreo = (r: Fila) => ({ id: String(r.id), numeroEmpleado: String(r.numero_empleado ?? ''), correo: (r.correo as string | null) ?? null, rebotado: r.correo_rebotado_en != null });
 
 /** Operadores de la flota por número de empleado o por correo (para guardar el correo que manda la fuente). Lanza si no se pudo leer. */
 export async function leerOperadoresConCorreo(tenantId: string, por: 'numero_empleado' | 'correo', valores: string[]) {
   if (valores.length === 0) return [];
-  const res = await acotada(supabaseAdmin().from('operador').select('id, numero_empleado, correo')
+  const res = await acotada(supabaseAdmin().from('operador').select('id, numero_empleado, correo, correo_rebotado_en')
     .eq('tenant_id', tenantId).in(por, valores).order('id').limit(500), 'liqcorreo.operadores_correo');
   return ((exigir(res, 'liqcorreo.operadores_correo') ?? []) as unknown as Fila[]).map(aOperadorConCorreo);
 }
@@ -1015,7 +1021,7 @@ export async function filasParaAnalisis(
   const uno = (x: unknown) => (Array.isArray(x) ? x[0] : x) as Record<string, unknown> | null | undefined;
   const columnas = 'id, clave_externa, operador_id, periodo_hasta, created_at, total, moneda, estado, enviada_en, fuera_de_totales, '
     + `${op.detalle === false ? '' : 'conceptos, operador:operador_id(nombre), '}`
-    + 'liquidacion_desglose(tipo_operador, retenida_motivo, decision_final), liquidacion_entrega_correo(estado)';
+    + 'liquidacion_desglose(tipo_operador, retenida_motivo, decision_final, correccion_n), liquidacion_entrega_correo(estado)';
   const filas = await traerTodo<Record<string, unknown>>(
     (a, b) => {
       let q = supabaseAdmin().from('liquidacion_externa').select(columnas, a === 0 ? { count: 'exact' } : {}).eq('tenant_id', tenantId);
@@ -1034,6 +1040,7 @@ export async function filasParaAnalisis(
     }),
     id: String(r.id), extraordinaria: extraordinarias.has(String(r.id)),
     ...(r.fuera_de_totales === 'cancelada' ? { cancelada: true } : {}),
+    ...(uno(r.liquidacion_desglose)?.correccion_n != null ? { correccionN: Number(uno(r.liquidacion_desglose)?.correccion_n) } : {}),
     claveExterna: String(r.clave_externa), operadorId: String(r.operador_id), operador: (uno(r.operador)?.nombre as string | null | undefined) ?? null,
     tipo: (uno(r.liquidacion_desglose)?.tipo_operador as string | null | undefined) ?? null, fecha: String(r.periodo_hasta).slice(0, 10),
     neto: r.total == null ? Number.NaN : Number(r.total), moneda: String(r.moneda ?? 'MXN'),

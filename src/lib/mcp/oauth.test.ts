@@ -9,7 +9,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 //   · PKCE es S256 y el vector de prueba del RFC 7636 cuadra;
 //   · un código expirado, con verifier malo o con otra redirect_uri se niega
 //     SIEMPRE con el mismo texto (no se regala cuál mitad falló);
-//   · el REUSO de un código o de un refresco ya rotado revoca la familia;
+//   · el REUSO de un código o de un refresco ya rotado llega a la función de
+//     la base que revoca la familia;
 //   · «la base no contestó» es `no_disponible`, JAMÁS `no_valido` — un bache
 //     de red no puede hacer que Claude tire un token bueno;
 //   · las redirect_uris: https exacto, loopback con puerto libre, y nada de
@@ -33,6 +34,7 @@ import {
   retoS256, redirectUriAceptable, redirectUriRegistrada,
   canjearCodigo, refrescarTokens, validarAcceso, registrarCliente, leerCliente,
   estadoInicialDe, redirectUriDeConfianza, decidirCliente, listarClientesPendientes,
+  revocarAccesosMcpDeUsuario, limpiarAltasAutomaticas, listarClientesAprobados,
   CALLBACKS_CONOCIDOS, TOPE_PENDIENTES, TOPE_APROBADOS_POR_HORA,
   PREFIJO_CODIGO, PREFIJO_ACCESO, PREFIJO_REFRESCO,
 } from './oauth';
@@ -63,27 +65,32 @@ function cadena(resultado: Resultado): unknown {
 }
 
 /** Respuestas por tabla, consumidas en orden; la última se repite. Y, por
- *  RPC (`porRpc`), para `mcp_oauth_usuario_vigente` — la revalidación del
- *  hallazgo 1 no pasa por `.from()`. */
+ *  RPC (`porRpc`): la emisión y la revocación son funciones de la base (1053);
+ *  su comportamiento real se prueba en `supabase/tests/1053_…sql`. */
 function conTablas(porTabla: Record<string, Resultado[]>, porRpc: Record<string, Resultado[]> = {}) {
   const usados: Record<string, number> = {};
   const usadosRpc: Record<string, number> = {};
+  const llamadas: Array<{ fn: string; args: Record<string, unknown> }> = [];
+  const tablas: string[] = [];
   sbMock.mockReturnValue({
     from(tabla: string) {
+      tablas.push(tabla);
       const r = porTabla[tabla];
       if (!r) return cadena(OK([]));
       const i = usados[tabla] ?? 0;
       usados[tabla] = i + 1;
       return cadena(r[Math.min(i, r.length - 1)]);
     },
-    rpc(fn: string) {
+    rpc(fn: string, args: Record<string, unknown>) {
+      llamadas.push({ fn, args });
       const r = porRpc[fn];
-      if (!r) return cadena(OK(true));
+      if (!r) return cadena(OK('ok'));
       const i = usadosRpc[fn] ?? 0;
       usadosRpc[fn] = i + 1;
       return cadena(r[Math.min(i, r.length - 1)]);
     },
   });
+  return { llamadas, tablas };
 }
 
 beforeEach(() => {
@@ -105,7 +112,7 @@ function filaCodigo(extra: Record<string, unknown> = {}) {
     tenant_id: 't-1', rol: 'contador', redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
     code_challenge: CHALLENGE_RFC, resource: null, familia: 'fam-1',
     expira_en: FUTURO, usado_en: null,
-    cliente: { estado: 'aprobado' },
+    cliente: { estado: 'aprobado', estado_por: 'sa-1' },
     ...extra,
   };
 }
@@ -150,17 +157,28 @@ describe('redirectUriRegistrada', () => {
 });
 
 describe('canjearCodigo', () => {
-  it('canje limpio: marca usado y emite el par', async () => {
-    conTablas({
-      mcp_oauth_codigo: [OK(filaCodigo()), OK([{ id: 'cod-1' }])],
-      mcp_oauth_token: [OK(null)],
-    });
+  it('canje limpio: UNA función de la base marca usado y emite; a ella solo viajan los hashes', async () => {
+    const { llamadas, tablas } = conTablas({ mcp_oauth_codigo: [OK(filaCodigo())] });
     const r = await canjearCodigo(CODIGO, 'cli-1', 'https://claude.ai/api/mcp/auth_callback', VERIFIER_RFC);
     expect(r.ok).toBe(true);
-    if (r.ok) {
-      expect(r.tokens.acceso.startsWith(PREFIJO_ACCESO)).toBe(true);
-      expect(r.tokens.refresco.startsWith(PREFIJO_REFRESCO)).toBe(true);
-      expect(r.tokens.expiraEnSegundos).toBeGreaterThan(0);
+    if (!r.ok) return;
+    expect(r.tokens.acceso.startsWith(PREFIJO_ACCESO)).toBe(true);
+    expect(r.tokens.refresco.startsWith(PREFIJO_REFRESCO)).toBe(true);
+    expect(r.tokens.expiraEnSegundos).toBeGreaterThan(0);
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0]).toMatchObject({
+      fn: 'mcp_oauth_canjear_codigo',
+      args: { p_codigo: 'cod-1', p_acceso_hash: hashDeLlave(r.tokens.acceso), p_refresco_hash: hashDeLlave(r.tokens.refresco) },
+    });
+    // F106: ninguna escritura suelta sobre los tokens, que es lo que dejaba nacer un par después de la revocación.
+    expect(tablas).not.toContain('mcp_oauth_token');
+  });
+
+  it('F106: si la base dice que ya no procede (revocado, usado, cuenta no vigente) no hay tokens y el texto es el de siempre', async () => {
+    for (const motivo of ['reuso', 'no_vigente', 'no_valido', null, true]) {
+      conTablas({ mcp_oauth_codigo: [OK(filaCodigo())] }, { mcp_oauth_canjear_codigo: [OK(motivo)] });
+      expect(await canjearCodigo(CODIGO, 'cli-1', 'https://claude.ai/api/mcp/auth_callback', VERIFIER_RFC))
+        .toEqual({ ok: false, error: 'no_valido', detalle: 'El código de autorización no es válido, ya se usó o expiró.' });
     }
   });
 
@@ -185,54 +203,23 @@ describe('canjearCodigo', () => {
     expect(textos.size).toBe(1);
   });
 
-  it('el REUSO revoca la familia y se niega', async () => {
-    const updates: string[] = [];
-    sbMock.mockReturnValue({
-      from(tabla: string) {
-        if (tabla === 'mcp_oauth_codigo') return cadena(OK(filaCodigo({ usado_en: PASADO })));
-        if (tabla === 'mcp_oauth_token') {
-          updates.push('revocar');
-          return cadena(OK([]));
-        }
-        return cadena(OK([]));
-      },
-    });
+  it('el REUSO llega a la función que revoca la familia y se niega', async () => {
+    const { llamadas } = conTablas({ mcp_oauth_codigo: [OK(filaCodigo({ usado_en: PASADO }))] }, { mcp_oauth_canjear_codigo: [OK('reuso')] });
     const r = await canjearCodigo(CODIGO, 'cli-1', 'https://claude.ai/api/mcp/auth_callback', VERIFIER_RFC);
     expect(r.ok).toBe(false);
-    expect(updates).toContain('revocar');
+    expect(llamadas.map((l) => l.fn)).toEqual(['mcp_oauth_canjear_codigo']);
   });
 
   // A37-S60-08: con solo el código (visible en la URL de redirección) no se puede tumbar
   // la sesión viva de otra persona.
   it('A37-S60-08: reuso SIN el verifier correcto o con otro cliente NO revoca la familia', async () => {
     for (const [cliente, verifier] of [['cli-1', 'x'.repeat(50)], ['cli-ajeno', VERIFIER_RFC]] as const) {
-      const updates: string[] = [];
-      sbMock.mockReturnValue({
-        from(tabla: string) {
-          if (tabla === 'mcp_oauth_codigo') return cadena(OK(filaCodigo({ usado_en: PASADO })));
-          if (tabla === 'mcp_oauth_token') {
-            updates.push('revocar');
-            return cadena(OK([]));
-          }
-          return cadena(OK([]));
-        },
-      });
+      const { llamadas, tablas } = conTablas({ mcp_oauth_codigo: [OK(filaCodigo({ usado_en: PASADO }))] });
       const r = await canjearCodigo(CODIGO, cliente, 'https://claude.ai/api/mcp/auth_callback', verifier);
       expect(r.ok).toBe(false);
-      expect(updates, `${cliente}/${verifier.slice(0, 4)}`).not.toContain('revocar');
+      expect(llamadas, `${cliente}/${verifier.slice(0, 4)}`).toEqual([]);
+      expect(tablas).toEqual(['mcp_oauth_codigo']);
     }
-  });
-
-  it('la CARRERA (dos canjes simultáneos): el que no marcó la fila se niega', async () => {
-    conTablas({
-      // La lectura ve el código libre… pero el UPDATE condicionado no
-      // encuentra fila (el otro canje ganó): cero filas devueltas.
-      mcp_oauth_codigo: [OK(filaCodigo()), OK([])],
-      mcp_oauth_token: [OK(null)],
-    });
-    const r = await canjearCodigo(CODIGO, 'cli-1', 'https://claude.ai/api/mcp/auth_callback', VERIFIER_RFC);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toBe('no_valido');
   });
 
   it('la base que no contesta es no_disponible, no no_valido', async () => {
@@ -242,67 +229,14 @@ describe('canjearCodigo', () => {
     if (!r.ok) expect(r.error).toBe('no_disponible');
   });
 
-  // ═══════════════════════════════════════════════════════════════════════
-  // BAJO-308 (auditoría 25) — mismo BE-18 que `refrescarTokens`, en la mitad
-  // del archivo que la 24 no revisó. El código se marcaba `usado_en` ANTES
-  // de emitir el par. Si `emitirPar` fallaba (503, reintentable por RFC), el
-  // cliente reintentaba con el ÚNICO código que tiene —el mismo, ya
-  // quemado— y arriba se leía como REUSO: familia entera abajo e
-  // `invalid_grant`. El contralor tenía que rehacer el flujo de autorización
-  // completo desde su cliente MCP en vez de reintentar.
-  // ═══════════════════════════════════════════════════════════════════════
-  describe('BAJO-308 — una emisión fallida no quema el código', () => {
-    /** Cadena que ADEMÁS anota, por TABLA, qué método se llamó con qué. */
-    function cadenaEspia(resultado: Resultado, anotar: (m: string, args: unknown[]) => void): unknown {
-      const p = Promise.resolve(resultado);
-      const proxy: unknown = new Proxy({}, {
-        get(_t, prop) {
-          if (typeof prop === 'symbol') return undefined;
-          if (prop === 'then') return p.then.bind(p);
-          if (prop === 'catch') return p.catch.bind(p);
-          if (prop === 'finally') return p.finally.bind(p);
-          return (...args: unknown[]) => { anotar(String(prop), args); return proxy; };
-        },
-      });
-      return proxy;
-    }
-
-    it('REPRO: si `emitirPar` falla, el código vuelve a `usado_en = null`', async () => {
-      const pasos: Array<{ tabla: string; metodo: string; args: unknown[] }> = [];
-      // Por `mcp_oauth_codigo`: 1) lectura  2) UPDATE que marca usado
-      // 3) DELETE de limpieza (fire-and-forget)  4) UPDATE que deshace.
-      const porCodigo = [OK(filaCodigo()), OK([{ id: 'cod-1' }]), OK([]), OK([{ id: 'cod-1' }])];
-      let iCodigo = 0;
-      sbMock.mockReturnValue({
-        from: (tabla: string) => {
-          const resultado = tabla === 'mcp_oauth_token'
-            ? FALLA('la base no contestó') // el INSERT del par, dentro de emitirPar
-            : porCodigo[Math.min(iCodigo++, porCodigo.length - 1)];
-          return cadenaEspia(resultado, (m, a) => pasos.push({ tabla, metodo: m, args: a }));
-        },
-      });
-
-      const r = await canjearCodigo(CODIGO, 'cli-1', 'https://claude.ai/api/mcp/auth_callback', VERIFIER_RFC);
-
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.error).toBe('no_disponible'); // reintentable, no `invalid_grant`
-      const updatesCodigo = pasos.filter((x) => x.tabla === 'mcp_oauth_codigo' && x.metodo === 'update').map((x) => x.args[0]);
-      expect(updatesCodigo).toHaveLength(2);
-      // El primero puso el sello (`usado_en`); el ÚLTIMO lo quitó.
-      expect(updatesCodigo[1]).toEqual({ usado_en: null });
-      // Y se deshizo anclando por ESE sello, no a ciegas.
-      const anclas = pasos.filter((x) => x.tabla === 'mcp_oauth_codigo' && x.metodo === 'eq').map((x) => x.args);
-      expect(anclas).toContainEqual(['usado_en', (updatesCodigo[0] as { usado_en: string }).usado_en]);
-    });
-
-    it('una emisión BUENA no deshace nada', async () => {
-      conTablas({
-        mcp_oauth_codigo: [OK(filaCodigo()), OK([{ id: 'cod-1' }]), OK([])],
-        mcp_oauth_token: [OK(null)],
-      });
-      const r = await canjearCodigo(CODIGO, 'cli-1', 'https://claude.ai/api/mcp/auth_callback', VERIFIER_RFC);
-      expect(r.ok).toBe(true);
-    });
+  // BAJO-308 (auditoría 25): un 503 al emitir no puede quemar el código. Lo garantiza la base (una sola transacción: si el insert falla, el
+  // código sigue sin usar; caso (d) de `supabase/tests/1053_…sql`); aquí, que se conteste reintentable y no `invalid_grant`.
+  it('BAJO-308: si la emisión falla, es no_disponible y no se toca el código desde aquí', async () => {
+    const { tablas } = conTablas({ mcp_oauth_codigo: [OK(filaCodigo())] }, { mcp_oauth_canjear_codigo: [FALLA()] });
+    const r = await canjearCodigo(CODIGO, 'cli-1', 'https://claude.ai/api/mcp/auth_callback', VERIFIER_RFC);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe('no_disponible');
+    expect(tablas.filter((t) => t === 'mcp_oauth_token')).toEqual([]);
   });
 });
 
@@ -312,26 +246,46 @@ describe('refrescarTokens', () => {
     id: 'tok-r', cliente_id: 'cli-1', user_id: 'u-1', user_email: null,
     tenant_id: 't-1', rol: 'contador', familia: 'fam-1',
     expira_en: FUTURO, revocado_en: null, tipo: 'refresco',
-    cliente: { estado: 'aprobado' },
+    cliente: { estado: 'aprobado', estado_por: 'sa-1' },
     ...extra,
   });
 
-  it('rota: revoca el viejo y emite el par nuevo', async () => {
-    conTablas({
-      mcp_oauth_token: [OK(filaRefresco()), OK([{ id: 'tok-r' }]), OK(null)],
-    });
+  it('rota en UNA función de la base (revoca el viejo y emite el par)', async () => {
+    const { llamadas, tablas } = conTablas({ mcp_oauth_token: [OK(filaRefresco())] });
     const r = await refrescarTokens(REFRESCO, 'cli-1');
     expect(r.ok).toBe(true);
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0]).toMatchObject({ fn: 'mcp_oauth_rotar_refresco', args: { p_token: 'tok-r' } });
+    // Una sola lectura y ninguna escritura suelta (F106).
+    expect(tablas).toEqual(['mcp_oauth_token']);
   });
 
-  it('un refresco YA ROTADO que reaparece tumba la familia', async () => {
-    const llamadas: Resultado[] = [OK(filaRefresco({ revocado_en: PASADO })), OK([])];
-    let i = 0;
-    sbMock.mockReturnValue({ from: () => cadena(llamadas[Math.min(i++, llamadas.length - 1)]) });
+  it('un refresco YA ROTADO que reaparece llega a la función que tumba la familia', async () => {
+    const { llamadas } = conTablas({ mcp_oauth_token: [OK(filaRefresco({ revocado_en: PASADO }))] }, { mcp_oauth_rotar_refresco: [OK('reuso')] });
     const r = await refrescarTokens(REFRESCO, 'cli-1');
     expect(r.ok).toBe(false);
-    // La segunda llamada fue el update de revocación de la familia.
-    expect(i).toBeGreaterThanOrEqual(2);
+    if (!r.ok) expect(r.error).toBe('no_valido');
+    expect(llamadas.map((l) => l.fn)).toEqual(['mcp_oauth_rotar_refresco']);
+  });
+
+  it('vencido y sin usar: se niega sin llamar a la función', async () => {
+    const { llamadas } = conTablas({ mcp_oauth_token: [OK(filaRefresco({ expira_en: PASADO }))] });
+    expect((await refrescarTokens(REFRESCO, 'cli-1')).ok).toBe(false);
+    expect(llamadas).toEqual([]);
+  });
+
+  it('F144: el tope es por CONEXIÓN — agotar una no frena a otra, y no se confunde con un token malo', async () => {
+    const { reiniciarLimites } = await import('@/lib/ratelimit');
+    reiniciarLimites();
+    for (let i = 0; i < 30; i++) {
+      conTablas({ mcp_oauth_token: [OK(filaRefresco({ familia: 'fam-ruidosa' }))] });
+      expect((await refrescarTokens(REFRESCO, 'cli-1')).ok).toBe(true);
+    }
+    const { llamadas } = conTablas({ mcp_oauth_token: [OK(filaRefresco({ familia: 'fam-ruidosa' }))] });
+    expect(await refrescarTokens(REFRESCO, 'cli-1')).toMatchObject({ ok: false, error: 'limite' });
+    expect(llamadas).toEqual([]);
+    conTablas({ mcp_oauth_token: [OK(filaRefresco({ familia: 'fam-de-otra-flota' }))] });
+    expect((await refrescarTokens(REFRESCO, 'cli-1')).ok).toBe(true);
   });
 
   it('un token de ACCESO donde va el refresco no se acepta', async () => {
@@ -340,126 +294,37 @@ describe('refrescarTokens', () => {
     expect(r.ok).toBe(false);
   });
 
-  // AUDITORÍA FINAL 2026-08-29, HALLAZGO 1: la identidad congelada se
-  // revalida contra app_user (mcp_oauth_usuario_vigente) ANTES de rotar.
-  describe('revalidación de identidad (hallazgo 1)', () => {
-    it('usuario dado de baja o con el rol/tenant cambiado: tumba la familia y niega, igual que el reuso', async () => {
-      const updates: string[] = [];
-      sbMock.mockReturnValue({
-        from(tabla: string) {
-          if (tabla === 'mcp_oauth_token') {
-            updates.push('token');
-            return cadena(OK(filaRefresco()));
-          }
-          return cadena(OK([]));
-        },
-        rpc(fn: string) {
-          if (fn === 'mcp_oauth_usuario_vigente') {
-            updates.push('vigente');
-            return cadena(OK(false));
-          }
-          return cadena(OK(true));
-        },
-      });
-      const r = await refrescarTokens(REFRESCO, 'cli-1');
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.error).toBe('no_valido');
-      // Se llamó la revalidación, y el SIGUIENTE `.from('mcp_oauth_token')`
-      // (tras negarse) fue el UPDATE de `revocarFamilia` — la misma rama que
-      // el reuso de un refresco ya rotado.
-      expect(updates).toEqual(['token', 'vigente', 'token']);
-    });
-
-    it('usuario vigente (mismo tenant y rol): rota normal', async () => {
-      conTablas(
-        { mcp_oauth_token: [OK(filaRefresco()), OK([{ id: 'tok-r' }]), OK(null)] },
-        { mcp_oauth_usuario_vigente: [OK(true)] },
-      );
-      const r = await refrescarTokens(REFRESCO, 'cli-1');
-      expect(r.ok).toBe(true);
-    });
-
-    it('la base que no contesta la revalidación es no_disponible, no no_valido', async () => {
-      conTablas(
-        { mcp_oauth_token: [OK(filaRefresco())] },
-        { mcp_oauth_usuario_vigente: [FALLA()] },
-      );
-      const r = await refrescarTokens(REFRESCO, 'cli-1');
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.error).toBe('no_disponible');
-    });
+  // AUDITORÍA FINAL 2026-08-29, HALLAZGO 1: la identidad congelada se revalida contra app_user dentro de la misma función (caso (b) de
+  // `supabase/tests/1053_…sql`); 'no_vigente' ya tumbó la familia y aquí se contesta igual que el reuso.
+  it('usuario dado de baja o con el rol/tenant cambiado: se niega igual que el reuso', async () => {
+    conTablas({ mcp_oauth_token: [OK(filaRefresco())] }, { mcp_oauth_rotar_refresco: [OK('no_vigente')] });
+    const r = await refrescarTokens(REFRESCO, 'cli-1');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe('no_valido');
   });
 
-  // ═══════════════════════════════════════════════════════════════════════
-  // AUDITORÍA 24, BE-18 — se revocaba el refresco viejo ANTES de emitir el
-  // par nuevo. Si la emisión fallaba (503), el cliente reintentaba con el
-  // único refresco que tiene —el viejo, ya marcado— y arriba se leía como
-  // REUSO: familia entera abajo e `invalid_grant`. Un parpadeo de la base le
-  // costaba al contralor reautorizar el MCP a mano.
-  // ═══════════════════════════════════════════════════════════════════════
-  describe('BE-18 — una emisión fallida no quema el refresco', () => {
-    /** Cadena que ADEMÁS anota qué método se llamó con qué. */
-    function cadenaEspia(resultado: Resultado, anotar: (m: string, args: unknown[]) => void): unknown {
-      const p = Promise.resolve(resultado);
-      const proxy: unknown = new Proxy({}, {
-        get(_t, prop) {
-          if (typeof prop === 'symbol') return undefined;
-          if (prop === 'then') return p.then.bind(p);
-          if (prop === 'catch') return p.catch.bind(p);
-          if (prop === 'finally') return p.finally.bind(p);
-          return (...args: unknown[]) => { anotar(String(prop), args); return proxy; };
-        },
-      });
-      return proxy;
+  // AUDITORÍA 24, BE-18: un parpadeo de la base no puede costar la reconexión. La rotación es una transacción: si falla, el refresco viejo
+  // sigue vivo y el 503 es reintentable.
+  it('BE-18: la base que no contesta al rotar es no_disponible, no no_valido', async () => {
+    conTablas({ mcp_oauth_token: [OK(filaRefresco())] }, { mcp_oauth_rotar_refresco: [FALLA()] });
+    const r = await refrescarTokens(REFRESCO, 'cli-1');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe('no_disponible');
+  });
+});
+
+// F106: la función que comparten la baja, «cerrar sesiones» y Mi perfil.
+describe('revocarAccesosMcpDeUsuario', () => {
+  it('una sola llamada a la base, con la flota y la persona; cuenta tokens y códigos', async () => {
+    const { llamadas } = conTablas({}, { revocar_accesos_mcp_usuario: [OK({ tokens: '3', codigos: 1 })] });
+    expect(await revocarAccesosMcpDeUsuario('t-1', 'u-1')).toEqual({ ok: true, tokens: 3, codigos: 1 });
+    expect(llamadas).toEqual([{ fn: 'revocar_accesos_mcp_usuario', args: { p_tenant: 't-1', p_usuario: 'u-1' } }]);
+  });
+  it('sin confirmación de la base NO se afirma que se cortó', async () => {
+    for (const r of [FALLA('caída'), OK(null), OK({}), OK({ tokens: 1 })]) {
+      conTablas({}, { revocar_accesos_mcp_usuario: [r] });
+      expect(await revocarAccesosMcpDeUsuario('t-1', 'u-1')).toMatchObject({ ok: false, error: 'no_disponible' });
     }
-
-    it('REPRO: si `emitirPar` falla, el refresco viejo vuelve a `revocado_en = null`', async () => {
-      const pasos: Array<{ metodo: string; args: unknown[] }> = [];
-      // 1) lectura del refresco  2) UPDATE de rotación  3) INSERT del par
-      // (revienta)  4) UPDATE que deshace la rotación.
-      const respuestas = [OK(filaRefresco()), OK([{ id: 'tok-r' }]), FALLA('la base no contestó'), OK([{ id: 'tok-r' }])];
-      let i = 0;
-      sbMock.mockReturnValue({
-        from: () => cadenaEspia(respuestas[Math.min(i++, respuestas.length - 1)], (m, a) => pasos.push({ metodo: m, args: a })),
-        rpc: () => cadenaEspia(OK(true), () => {}),
-      });
-
-      const r = await refrescarTokens(REFRESCO, 'cli-1');
-
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.error).toBe('no_disponible'); // reintentable, no `invalid_grant`
-      const updates = pasos.filter((x) => x.metodo === 'update').map((x) => x.args[0]);
-      expect(updates).toHaveLength(2);
-      // El primero puso el sello; el ÚLTIMO lo quitó.
-      expect(updates[1]).toEqual({ revocado_en: null });
-      // Y se deshizo anclando por ESE sello, no a ciegas.
-      const anclas = pasos.filter((x) => x.metodo === 'eq').map((x) => x.args);
-      expect(anclas).toContainEqual(['revocado_en', (updates[0] as { revocado_en: string }).revocado_en]);
-    });
-
-    it('si el propio deshacer falla, se nombra en el log y el error sigue siendo reintentable', async () => {
-      conTablas({
-        mcp_oauth_token: [OK(filaRefresco()), OK([{ id: 'tok-r' }]), FALLA(), FALLA('no se pudo deshacer')],
-      });
-      const r = await refrescarTokens(REFRESCO, 'cli-1');
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.error).toBe('no_disponible');
-    });
-
-    it('una emisión BUENA no deshace nada', async () => {
-      const pasos: Array<{ metodo: string; args: unknown[] }> = [];
-      const respuestas = [OK(filaRefresco()), OK([{ id: 'tok-r' }]), OK(null)];
-      let i = 0;
-      sbMock.mockReturnValue({
-        from: () => cadenaEspia(respuestas[Math.min(i++, respuestas.length - 1)], (m, a) => pasos.push({ metodo: m, args: a })),
-        rpc: () => cadenaEspia(OK(true), () => {}),
-      });
-
-      const r = await refrescarTokens(REFRESCO, 'cli-1');
-
-      expect(r.ok).toBe(true);
-      expect(pasos.filter((x) => x.metodo === 'update')).toHaveLength(1);
-    });
   });
 });
 
@@ -472,7 +337,7 @@ describe('validarAcceso', () => {
     // app_user coincide exactamente con la congelada en el token — los tests
     // de desalineación de abajo la desajustan a propósito.
     app_user: { tenant_id: 't-1', rol: 'contador' },
-    cliente: { estado: 'aprobado' },
+    cliente: { estado: 'aprobado', estado_por: 'sa-1' },
     ...extra,
   });
 
@@ -715,7 +580,7 @@ interface EstadoRegistro {
   conToken?: string[] | 'falla';
   /** El UPDATE que los libera falla. */
   actualizar?: 'falla';
-  /** Altas automáticas de las últimas 24 h que el falso devuelve a la búsqueda de un registro idéntico. */
+  /** Altas automáticas que el falso devuelve a la búsqueda de un registro idéntico. */
   equivalentes?: Array<{ id: string; nombre: string | null; redirect_uris: unknown }> | 'falla';
 }
 
@@ -754,7 +619,9 @@ function registroFalso(est: EstadoRegistro = {}) {
           return est.viejos === 'falla' ? FALLA() : OK((est.viejos ?? []).map((id) => ({ id })));
         }
         if (tuvo(ops, 'eq', 'estado', 'aprobado') && tuvo(ops, 'is', 'estado_por', null)) {
-          return est.equivalentes === 'falla' ? FALLA() : OK(est.equivalentes ?? []);
+          // La igualdad de las redirect_uris la decide la base (jsonb, en orden).
+          const uris = String(ops.find((o) => o.m === 'eq' && o.a[0] === 'redirect_uris')?.a[1]);
+          return est.equivalentes === 'falla' ? FALLA() : OK((est.equivalentes ?? []).filter((e) => JSON.stringify(e.redirect_uris) === uris));
         }
         return OK([]);
       };
@@ -941,13 +808,13 @@ describe('F18 — techos globales del registro anónimo de clientes', () => {
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.cliente).toEqual({ clientId: 'c-previo', nombre: 'Claude', redirectUris: CLAUDE, estado: 'aprobado' });
     expect(f.insertados).toHaveLength(0);
-    // La búsqueda se hace sobre altas automáticas (no sobre lo que un superadmin aprobó o rechazó a mano) de las últimas 24 h.
+    // La búsqueda se hace sobre altas automáticas (no sobre lo que un superadmin aprobó o rechazó a mano), por debajo de la purga de 90 días.
     const busqueda = f.consultas.find((c) => tuvo(c.ops, 'eq', 'nombre', 'Claude'));
     expect(tuvo(busqueda?.ops ?? [], 'eq', 'estado', 'aprobado')).toBe(true);
     expect(tuvo(busqueda?.ops ?? [], 'is', 'estado_por', null)).toBe(true);
     const desde = Date.parse(String(busqueda?.ops.find((o) => o.m === 'gte')?.a[1]));
-    expect(Date.now() - desde).toBeGreaterThanOrEqual(24 * 60 * 60_000 - 1_000);
-    expect(Date.now() - desde).toBeLessThan(24 * 60 * 60_000 + 60_000);
+    expect(Date.now() - desde).toBeGreaterThan(24 * 60 * 60_000);
+    expect(Date.now() - desde).toBeLessThan(90 * 24 * 60 * 60_000);
   });
 
   it('altas automáticas: sin nombre, la búsqueda del registro idéntico pregunta por nombre nulo', async () => {
@@ -1008,6 +875,45 @@ describe('F18 — techos globales del registro anónimo de clientes', () => {
     expect(vi.mocked(logger.info).mock.calls.filter(([evento]) => evento === 'mcp.oauth.registro_sin_cupo')).toHaveLength(5);
   });
 
+  // F76 (24-dic-2026): un solo origen llenaba el techo de toda la plataforma y dejaba sin conexión nueva a las demás flotas.
+  it('F76: con un registro oficial idéntico se reutiliza ANTES de mirar cupo alguno, ni el del origen ni el global', async () => {
+    const f = registroFalso({ aprobadosHora: 'falla', equivalentes: [{ id: 'c-previo', nombre: 'Claude', redirect_uris: CLAUDE }] });
+    const cupoDeOrigen = vi.fn(async () => false);
+    const r = await registrarCliente('Claude', CLAUDE, { cupoDeOrigen });
+    expect(r.ok && r.cliente.clientId).toBe('c-previo');
+    expect(cupoDeOrigen).not.toHaveBeenCalled();
+    expect(f.insertados).toHaveLength(0);
+    // Una fila, por igualdad en la base: no hay una ventana de filas con el mismo nombre que se pueda llenar.
+    expect(tuvo(f.consultas[0].ops, 'eq', 'redirect_uris', JSON.stringify(CLAUDE))).toBe(true);
+    expect(tuvo(f.consultas[0].ops, 'limit', 1)).toBe(true);
+  });
+
+  it('F76: un origen sin cuota no inserta (ni pendientes ni loopback) aunque haya lugar en los techos', async () => {
+    for (const uris of [ATACANTE, ['http://localhost:1/x']]) {
+      const f = registroFalso();
+      const r = await registrarCliente('Claude', uris, { cupoDeOrigen: async () => false });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toBe('no_disponible');
+      expect(f.insertados).toHaveLength(0);
+    }
+  });
+
+  it('F76: limpiar altas automáticas retira solo lo que nadie usó, deja lo recién registrado y lo aprobado por una persona', async () => {
+    const f = registroFalso({ viejos: ['a1', 'a2', 'a3'], conToken: ['a2'] });
+    expect(await limpiarAltasAutomaticas('sa-1')).toEqual({ ok: true, retiradas: 2, quedan: false });
+    expect(f.actualizados[0].ids).toEqual(['a1', 'a3']);
+    expect(f.actualizados[0].valores).toMatchObject({ estado: 'rechazado', estado_por: 'sa-1' });
+    const ops = f.consultas[0].ops;
+    expect(tuvo(ops, 'eq', 'estado', 'aprobado') && tuvo(ops, 'is', 'estado_por', null) && tuvo(ops, 'is', 'ultimo_uso_en', null)).toBe(true);
+    expect(Date.parse(String(ops.find((o) => o.m === 'lt')?.a[1]))).toBeLessThan(Date.now() - 10 * 60_000);
+  });
+
+  it('F76: si no se puede comprobar que no tienen tokens, la limpieza no toca nada y lo dice', async () => {
+    const f = registroFalso({ viejos: ['a1'], conToken: 'falla' });
+    expect(await limpiarAltasAutomaticas('sa-1')).toMatchObject({ ok: false, error: 'no_disponible' });
+    expect(f.actualizados).toHaveLength(0);
+  });
+
   it('el registro inválido se rechaza ANTES de medir nada: ni una consulta a la base', async () => {
     const f = registroFalso({ pendientes: TOPE_PENDIENTES });
     expect((await registrarCliente('X', ['http://ejemplo.com/cb'])).ok).toBe(false);
@@ -1018,7 +924,18 @@ describe('F18 — techos globales del registro anónimo de clientes', () => {
 describe('leerCliente y estado (falla cerrado)', () => {
   const ID = '11111111-1111-4111-8111-111111111111';
   it('devuelve el estado de la base', async () => {
-    conTablas({ mcp_oauth_cliente: [OK({ id: ID, nombre: 'X', redirect_uris: ['https://claude.ai/cb'], estado: 'aprobado' })] });
+    conTablas({ mcp_oauth_cliente: [OK({ id: ID, nombre: 'X', redirect_uris: ['https://claude.ai/api/mcp/auth_callback'], estado: 'aprobado', estado_por: null })] });
+    const r = await leerCliente(ID);
+    expect(r.ok && r.cliente.estado).toBe('aprobado');
+  });
+  // F66: las filas aprobadas por la regla vieja (host entero) conservaban la confianza para siempre.
+  it('F66: una aprobación automática cuyas URIs ya no cumplen la regla cuenta como PENDIENTE; la que decidió una persona se respeta', async () => {
+    for (const uris of [['https://chatgpt.com/otra/ruta'], ['https://claude.ai/api/mcp/auth_callback', 'https://openai.com/x'], [], null]) {
+      conTablas({ mcp_oauth_cliente: [OK({ id: ID, nombre: 'X', redirect_uris: uris, estado: 'aprobado', estado_por: null })] });
+      const r = await leerCliente(ID);
+      expect(r.ok && r.cliente.estado, JSON.stringify(uris)).toBe('pendiente');
+    }
+    conTablas({ mcp_oauth_cliente: [OK({ id: ID, nombre: 'X', redirect_uris: ['https://ejemplo.test/cb'], estado: 'aprobado', estado_por: 'sa-1' })] });
     const r = await leerCliente(ID);
     expect(r.ok && r.cliente.estado).toBe('aprobado');
   });
@@ -1031,11 +948,13 @@ describe('leerCliente y estado (falla cerrado)', () => {
 
 describe('canje y refresco exigen cliente aprobado', () => {
   it('canje: cliente pendiente, rechazado o sin embed → mismo texto, no se marca nada', async () => {
-    for (const cliente of [{ estado: 'pendiente' }, { estado: 'rechazado' }, null, undefined]) {
-      conTablas({ mcp_oauth_codigo: [OK(filaCodigo({ cliente }))] });
+    const reglaVieja = { estado: 'aprobado', estado_por: null, redirect_uris: ['https://chatgpt.com/otra/ruta'] }; // F66
+    for (const cliente of [{ estado: 'pendiente' }, { estado: 'rechazado' }, reglaVieja, null, undefined]) {
+      const { llamadas } = conTablas({ mcp_oauth_codigo: [OK(filaCodigo({ cliente }))] });
       const r = await canjearCodigo(CODIGO, 'cli-1', 'https://claude.ai/api/mcp/auth_callback', VERIFIER_RFC);
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.error).toBe('no_valido');
+      expect(llamadas).toEqual([]);
     }
   });
   it('refresco: cliente rechazado no rota', async () => {
@@ -1165,5 +1084,18 @@ describe('listarClientesPendientes', () => {
       { contar_tokens_mcp_vivos: [faltante] },
     );
     await expect(listarClientesPendientes()).rejects.toThrow();
+  });
+});
+
+// F66: sin esta lista, un cliente aprobado solo no se podía encontrar ni rechazar.
+describe('listarClientesAprobados', () => {
+  it('dice cuántos hay en total y cómo se aprobó cada uno; la base caída LANZA', async () => {
+    const fila = (id: string, estado_por: string | null) => ({ id, nombre: 'X', redirect_uris: ['http://localhost/cb'], estado: 'aprobado', estado_por, creado_en: '2026-12-01T00:00:00Z' });
+    conTablas({ mcp_oauth_cliente: [OK([fila('c1', null), fila('c2', 'sa-1')]), CONTEO(73)] }, { contar_tokens_mcp_vivos: [OK([{ cliente_id: 'c1', vivos: 2 }])] });
+    const r = await listarClientesAprobados();
+    expect(r.total).toBe(73);
+    expect(r.clientes.map((c) => [c.clientId, c.aprobadoPorPersona, c.tokensVivos, c.estado])).toEqual([['c1', false, 2, 'aprobado'], ['c2', true, 0, 'aprobado']]);
+    conTablas({ mcp_oauth_cliente: [FALLA()] });
+    await expect(listarClientesAprobados()).rejects.toThrow();
   });
 });

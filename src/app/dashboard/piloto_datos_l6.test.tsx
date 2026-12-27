@@ -180,7 +180,7 @@ const f = (n: number, e: Partial<FacturaProveedor> = {}): FacturaProveedor => ({
   id: `fac-${n}`, cfdiUuid: `uuid-${n}`, emisorRfc: `RFC${String(n).padStart(3, '0')}`, emisorNombre: null, receptorRfc: null, receptorEsFlota: true,
   fecha: `2026-10-${String((n % 28) + 1).padStart(2, '0')}`, subTotal: null, iva: null, total: n * 100, descripcion: `Servicio ${n}`, conceptos: 1,
   estado: 'pendiente', decididoPor: null, decididoEn: null, creadoEn: '2026-10-01T00:00:00Z', origen: 'correo', ocrConfianza: null, estadoSat: 'vigente',
-  exportadaEn: null, requiereRevision: false, revisionMotivo: null, entregadaEn: null, tienePdf: false, fuenteDatos: 'xml', ...e,
+  exportadaEn: null, requiereRevision: false, revisionMotivo: null, xmlConflicto: null, entregadaEn: null, tienePdf: false, fuenteDatos: 'xml', ...e,
 } as FacturaProveedor);
 const acc = async () => null;
 const pintarBandeja = (facturas: FacturaProveedor[], params: Record<string, string> = {}) => renderToStaticMarkup(

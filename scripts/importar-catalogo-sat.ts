@@ -1,6 +1,6 @@
 // Importa un catálogo SAT de Carta Porte a `cp_sat_catalogo` (migración 0793) desde un archivo LOCAL.
 //
-//   npx tsx scripts/importar-catalogo-sat.ts <archivo.xls|.xlsx|.csv> [--catalogo c_ClaveProdServCP]
+//   node scripts/correr-ts.mjs scripts/importar-catalogo-sat.ts <archivo.xls|.xlsx|.csv> [--catalogo c_ClaveProdServCP]
 //
 // · Lee SOLO el archivo que se le pasa (el catálogo oficial del SAT o la exportación del TMS). Nunca descarga
 //   nada de la red.
@@ -121,7 +121,7 @@ export function filasDesdeMatriz(matriz: unknown[][], catalogoForzado?: string):
 }
 
 function abrirLibro(ruta: string) {
-  if (!ruta) throw new ErrorImportacion('Falta el archivo. Uso: npx tsx scripts/importar-catalogo-sat.ts <archivo.xls|.xlsx|.csv>');
+  if (!ruta) throw new ErrorImportacion('Falta el archivo. Uso: node scripts/correr-ts.mjs scripts/importar-catalogo-sat.ts <archivo.xls|.xlsx|.csv>');
   if (!existsSync(ruta)) throw new ErrorImportacion(`No existe el archivo «${ruta}». Revisa la ruta; el importador solo lee archivos locales.`);
   try {
     // Un CSV se decodifica como UTF-8 a mano: leído como buffer, xlsx lo toma por Latin-1 y rompe los acentos.

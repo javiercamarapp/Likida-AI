@@ -134,6 +134,32 @@ Monto: $2,450.00`;
   });
 });
 
+describe('texto libre largo: los lectores no crecen con las corridas de espacios', () => {
+  const hechosDe = (campo: Parameters<typeof perfilHasta>[0], texto: string) => {
+    const antes = performance.now();
+    const { hechos } = interpretarTurno(perfilHasta(campo), texto);
+    expect(performance.now() - antes, texto.slice(0, 40)).toBeLessThan(2_000);
+    return hechos;
+  };
+  const E = ' '.repeat(60_000);
+  it('operadores, topes, ventana, orden de avisos y correo', () => {
+    hechosDe('operadoresAlta', `Juan${E}x`);
+    hechosDe('operadoresAlta', `Juan ${'-'.repeat(60_000)}x`);
+    hechosDe('topesPolitica', `diesel${E}x`);
+    hechosDe('cobranzaVentana', `9${E}x`);
+    hechosDe('ordenAviso', 'encargado luego '.repeat(4_000));
+    hechosDe('operadoresAlta', 'a'.repeat(60_000));
+  });
+  it('y siguen entendiendo los espacios de más, el 52 y los saltos de línea', () => {
+    expect(hechosDe('operadoresAlta', 'Lista:\nJuan  Pérez   +52 5512345678\nMaría López - 55 no\nLuis Gil\t528112345678').operadoresAlta).toEqual([
+      { nombre: 'Juan Pérez', telefono: '5512345678' }, { nombre: 'Luis Gil', telefono: '8112345678' },
+    ]);
+    expect(hechosDe('topesPolitica', 'diésel :  $ 4,000 y caseta   1500').topesPolitica).toMatchObject({ diesel: 4000, caseta: 1500 });
+    expect(hechosDe('cobranzaVentana', 'de 9 :00  a  18').cobranzaVentana).toMatchObject({ horaInicio: 9, horaFin: 18 });
+    expect(hechosDe('ordenAviso', 'primero el encargado y luego yo').ordenAviso).toEqual(['encargado', 'flota_admin']);
+  });
+});
+
 describe('A37-S53-04/06/07 — texto libre fiscal y de catálogo, fail-closed', () => {
   it('S53-04: «no fueron menores a 300 millones» NO declara ingresos menores', () => {
     for (const frase of ['no fueron menores a $300 millones', 'no estoy seguro si somos menores a 300 millones', 'creo que menos de 300 millones']) {

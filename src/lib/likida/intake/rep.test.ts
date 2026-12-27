@@ -112,40 +112,51 @@ describe('metodoPagoSat — el atributo que dice si un CFDI espera un REP', () =
 
 // ── La ingesta: idempotencia y la regla fail-closed del sello ──────────────
 
-const upsert = vi.hoisted(() => vi.fn(async () => ({ error: null })));
-const update = vi.hoisted(() => vi.fn());
-// A37-S47-05: el sello ahora lleva un filtro `or(...)` por emisor; las pruebas lo registran y pueden vaciar el resultado.
-const filtroOr = vi.hoisted(() => vi.fn());
-const estado = vi.hoisted(() => ({ sellados: [{ id: 'g1' }] as Array<{ id: string }>, existentes: [] as Array<Record<string, unknown>> }));
+// La base es la falsa en memoria (`base_falsa.ts`): los filtros se aplican de verdad. `upsert` y `update` solo observan.
+const { base, consultarCFDI, upsert, update, fallas } = await vi.hoisted(async () => ({
+  base: (await import('./base_falsa')).crearBaseFalsa(),
+  consultarCFDI: vi.fn(), upsert: vi.fn(), update: vi.fn(),
+  fallas: { registro: false },
+}));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
-    from: (tabla: string) => tabla === 'cfdi_pago'
-      ? { upsert }
-      : tabla === 'cfdi_xml'
-        ? { upsert: () => ({ select: async () => ({ data: [{ id: 'x1' }], error: null }) }) }
-        : { // gasto
-            update: (fila: Record<string, unknown>) => {
-              update(fila);
-              const cierre = { select: async () => ({ data: estado.sellados, error: null }) };
-              return { eq: () => ({ eq: () => ({ is: () => ({ ...cierre, or: (f: string) => { filtroOr(f); return cierre; } }) }) }) };
-            },
-            select: () => ({ eq: () => ({ eq: () => ({ limit: async () => ({ data: estado.existentes, error: null }) }) }) }),
-          },
+    from: (tabla: string) => {
+      const nodo = base.cliente.from(tabla);
+      if (tabla === 'cfdi_pago') {
+        const real = nodo.upsert;
+        nodo.upsert = (f, o) => { upsert(f, o); return fallas.registro ? (Promise.resolve({ error: { message: 'boom' } }) as never) : real(f, o); };
+      }
+      if (tabla === 'gasto') { const real = nodo.update; nodo.update = (f) => { update(f); return real(f); }; }
+      return nodo;
+    },
   }),
 }));
+vi.mock('./sat', () => ({ consultarCFDI }));
+vi.mock('../config', () => ({ getConfig: async () => ({ empresa: { rfc: 'GMX0902279I1' } }) }));
+vi.mock('./cfdi', async (orig) => ({ ...(await orig<typeof import('./cfdi')>()), rfcChecksumOk: () => true }));
 vi.mock('@/lib/likida/presupuesto', () => ({ acotada: (q: unknown) => q }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
+/** El gasto cuya factura liquida REP_SINTETICO. */
+const sembrarGasto = (o: Record<string, unknown> = {}) => base.de('gasto').push({
+  id: 'g1', tenant_id: 't-1', cfdi_uuid: UUID_PPD.toLowerCase(), monto: 11600, rfc_emisor: 'EST010101AB1', pagado_en: null, ...o,
+});
+const elGasto = () => base.de('gasto')[0];
+function reiniciar() {
+  base.vaciar(); upsert.mockClear(); update.mockClear(); fallas.registro = false;
+  consultarCFDI.mockReset().mockResolvedValue({ estado: 'vigente', efos: false });
+}
+
 describe('ingerirRep — registro idempotente y sello fail-closed', () => {
-  beforeEach(() => { upsert.mockClear(); update.mockClear(); filtroOr.mockClear(); estado.sellados = [{ id: 'g1' }]; estado.existentes = []; });
+  beforeEach(() => { reiniciar(); sembrarGasto(); });
 
   it('registra el docto con la llave de idempotencia y sella el gasto liquidado', async () => {
     const { ingerirRep } = await import('./rep');
     const rep = parseRepXml(REP_SINTETICO)!;
-    const r = await ingerirRep('t-1', rep, REP_SINTETICO);
+    const r = await ingerirRep('t-1', rep, REP_SINTETICO, 'oficina');
     expect(upsert).toHaveBeenCalledTimes(1);
     const [fila, opts] = upsert.mock.calls[0] as unknown as [Record<string, unknown>, Record<string, unknown>];
-    expect(opts).toMatchObject({ onConflict: 'tenant_id,cfdi_uuid,docto_relacionado_uuid', ignoreDuplicates: true });
+    expect(opts).toMatchObject({ onConflict: 'tenant_id,cfdi_uuid,docto_relacionado_uuid', ignoreDuplicates: false });
     expect(fila).toMatchObject({
       tenant_id: 't-1',
       cfdi_uuid: UUID_REP.toLowerCase(),
@@ -153,6 +164,7 @@ describe('ingerirRep — registro idempotente y sello fail-closed', () => {
       fecha_pago: '2026-09-02',
       forma_pago_p: '03',
       iva_pagado: 1600,
+      verificado: true,
     });
     // El sello: pagado_en con la FECHA DEL PAGO y la forma real del REP.
     expect(update).toHaveBeenCalledWith({ pagado_en: '2026-09-02', pagado_forma: '03' });
@@ -164,26 +176,43 @@ describe('ingerirRep — registro idempotente y sello fail-closed', () => {
     const parcial = REP_SINTETICO
       .replace('ImpPagado="11600.00" ImpSaldoInsoluto="0"', 'ImpPagado="5800.00" ImpSaldoInsoluto="5800.00"');
     const rep = parseRepXml(parcial)!;
-    const r = await ingerirRep('t-1', rep, parcial);
+    const r = await ingerirRep('t-1', rep, parcial, 'oficina');
     expect(upsert).toHaveBeenCalledTimes(1);   // el rastro SÍ queda
     expect(update).not.toHaveBeenCalled();     // el gasto NO se sella
     expect(r).toMatchObject({ doctos: 1, sellados: 0, parciales: 1 });
+  });
+
+  it('dos parcialidades de la misma factura en un solo complemento la cubren entre las dos, en cualquier orden', async () => {
+    const { ingerirRep } = await import('./rep');
+    const leido = parseRepXml(REP_SINTETICO)!;
+    const [pago] = leido.pagos;
+    const parte = (fechaPago: string, impPagado: number, impSaldoInsoluto: number) =>
+      ({ ...pago, fechaPago, doctos: [{ ...pago.doctos[0], impPagado, impSaldoInsoluto, ivaPagado: impPagado / 11600 * 1600 }] });
+    const partes = [parte('2026-09-01T10:00:00', 5800, 5800), parte('2026-09-02T10:00:00', 5800, 0)];
+    for (const pagos of [partes, [...partes].reverse()]) {
+      reiniciar(); sembrarGasto();
+      const r = await ingerirRep('t-1', { ...leido, pagos }, REP_SINTETICO, 'oficina');
+      expect(r).toMatchObject({ sellados: 1, parciales: 1, rechazados: 0 });
+      expect(elGasto()).toMatchObject({ pagado_en: '2026-09-02' });
+      expect(base.de('cfdi_pago')).toHaveLength(1);
+      expect(base.de('cfdi_pago')[0]).toMatchObject({ imp_pagado: 11600, iva_pagado: 1600 });
+    }
   });
 
   it('un ImpSaldoInsoluto ilegible NO es cero: tampoco sella', async () => {
     const { ingerirRep } = await import('./rep');
     const roto = REP_SINTETICO.replace('ImpSaldoInsoluto="0"', 'ImpSaldoInsoluto="no-numero"');
     const rep = parseRepXml(roto)!;
-    const r = await ingerirRep('t-1', rep, roto);
+    const r = await ingerirRep('t-1', rep, roto, 'oficina');
     expect(update).not.toHaveBeenCalled();
     expect(r.sellados).toBe(0);
   });
 
   it('si el registro en cfdi_pago falla, ese docto NO se sella — sellar sin rastro sería un pago sin evidencia', async () => {
-    upsert.mockResolvedValueOnce({ error: { message: 'boom' } as never });
+    fallas.registro = true;
     const { ingerirRep } = await import('./rep');
     const rep = parseRepXml(REP_SINTETICO)!;
-    const r = await ingerirRep('t-1', rep, REP_SINTETICO);
+    const r = await ingerirRep('t-1', rep, REP_SINTETICO, 'oficina');
     expect(update).not.toHaveBeenCalled();
     expect(r).toMatchObject({ doctos: 0, sellados: 0 });
   });
@@ -191,36 +220,35 @@ describe('ingerirRep — registro idempotente y sello fail-closed', () => {
 
 // ── A37-S47-05: el sello no se fija con un REP que no es creíble ───────────
 describe('ingerirRep — fecha futura y emisor distinto no sellan (A37-S47-05)', () => {
-  beforeEach(() => { upsert.mockClear(); update.mockClear(); filtroOr.mockClear(); estado.sellados = [{ id: 'g1' }]; estado.existentes = []; });
+  beforeEach(() => { reiniciar(); sembrarGasto(); });
   it('un FechaPago futuro se registra pero NO sella: el IVA no se acredita en un mes que no llega', async () => {
     const { ingerirRep } = await import('./rep');
     const futuro = REP_SINTETICO.replace('FechaPago="2026-09-02T12:00:00"', 'FechaPago="2099-01-02T12:00:00"');
-    const r = await ingerirRep('t-1', parseRepXml(futuro)!, futuro);
+    const r = await ingerirRep('t-1', parseRepXml(futuro)!, futuro, 'oficina');
     expect(upsert).toHaveBeenCalledTimes(1);
     expect(update).not.toHaveBeenCalled();
     expect(r).toMatchObject({ doctos: 1, sellados: 0, rechazados: 1 });
   });
 
-  it('el sello solo aplica a un gasto sin RFC o del MISMO emisor que el REP', async () => {
+  it('un gasto sin RFC leído lo sella la oficina, no un correo', async () => {
     const { ingerirRep } = await import('./rep');
-    await ingerirRep('t-1', parseRepXml(REP_SINTETICO)!, REP_SINTETICO);
-    expect(filtroOr).toHaveBeenCalledWith('rfc_emisor.is.null,rfc_emisor.eq.EST010101AB1');
+    elGasto().rfc_emisor = null;
+    expect(await ingerirRep('t-1', parseRepXml(REP_SINTETICO)!, REP_SINTETICO, 'correo')).toMatchObject({ sellados: 0, rechazados: 1 });
+    expect(await ingerirRep('t-1', parseRepXml(REP_SINTETICO)!, REP_SINTETICO, 'oficina')).toMatchObject({ sellados: 1 });
   });
 
   it('si el gasto existe con OTRO emisor, no se selló: cuenta como rechazado, no como ligado', async () => {
     const { ingerirRep } = await import('./rep');
-    estado.sellados = [];
-    estado.existentes = [{ id: 'g1', rfc_emisor: 'OTR010101AB1', pagado_en: null }];
-    const r = await ingerirRep('t-1', parseRepXml(REP_SINTETICO)!, REP_SINTETICO);
+    elGasto().rfc_emisor = 'OTR010101AB1';
+    const r = await ingerirRep('t-1', parseRepXml(REP_SINTETICO)!, REP_SINTETICO, 'oficina');
     expect(r).toMatchObject({ sellados: 0, ligados: 0, rechazados: 1 });
     expect(mensajeRepRecibido(r)).toContain('NO se marcó como pagado');
   });
 
   it('un reenvío sobre un gasto ya sellado sigue contando como ligado, no como rechazado', async () => {
     const { ingerirRep } = await import('./rep');
-    estado.sellados = [];
-    estado.existentes = [{ id: 'g1', rfc_emisor: 'EST010101AB1', pagado_en: '2026-09-02' }];
-    const r = await ingerirRep('t-1', parseRepXml(REP_SINTETICO)!, REP_SINTETICO);
+    elGasto().pagado_en = '2026-09-02';
+    const r = await ingerirRep('t-1', parseRepXml(REP_SINTETICO)!, REP_SINTETICO, 'oficina');
     expect(r).toMatchObject({ ligados: 1, rechazados: 0 });
   });
 });
@@ -263,23 +291,29 @@ describe('mensajeRepRecibido — el acuse dice exactamente lo que pasó', () => 
 // idempotente: reenviar el MISMO REP más tarde retoma justo donde se cortó.
 // ═══════════════════════════════════════════════════════════════════════════
 describe('ingerirRep — corte por reloj (venceEn) y reanudación sin duplicar', () => {
-  beforeEach(() => { upsert.mockClear(); update.mockClear(); filtroOr.mockClear(); estado.sellados = [{ id: 'g1' }]; estado.existentes = []; });
+  beforeEach(() => { reiniciar(); sembrarGasto(); });
 
   /** 150 doctos sintéticos, cada uno liquidado por completo (impSaldoInsoluto=0). */
-  const repDeNDoctos = (n: number, prefijoUuid: string): RepXmlData => ({
-    uuid: UUID_REP.toLowerCase(),
+  const repDeNDoctos = (n: number, prefijoUuid: string): RepXmlData => {
+    base.tablas.gasto = Array.from({ length: n }, (_, i) => ({
+      id: `g${i}`, tenant_id: 't-1', cfdi_uuid: `${prefijoUuid}${String(i).padStart(4, '0')}`, monto: 100, rfc_emisor: 'EST010101AB1', pagado_en: null,
+    }));
+    return ({
+    uuid: UUID_REP.toLowerCase(), rfcEmisor: 'EST010101AB1', rfcReceptor: 'GMX0902279I1', total: 0,
     pagos: [{
       fechaPago: '2026-09-02T12:00:00',
       formaDePagoP: '03',
       doctos: Array.from({ length: n }, (_, i) => ({
         idDocumento: `${prefijoUuid}${String(i).padStart(4, '0')}`,
         impPagado: 100,
+        moneda: 'MXN',
         impSaldoInsoluto: 0,
         numParcialidad: 1,
         ivaPagado: 16,
       })),
     }],
   });
+  };
 
   it('corta ANTES del docto 64 cuando venceEn ya pasó — 63 procesados, 87 pendientes, nada a medias', async () => {
     const { ingerirRep } = await import('./rep');
@@ -291,7 +325,7 @@ describe('ingerirRep — corte por reloj (venceEn) y reanudación sin duplicar',
     const relojFalso = vi.spyOn(Date, 'now').mockImplementation(() => llamada++);
     try {
       const rep = repDeNDoctos(150, 'aaaaaaaa-0000-0000-0000-000000000');
-      const r = await ingerirRep('t-1', rep, 'xml-crudo', 63);
+      const r = await ingerirRep('t-1', rep, 'xml-crudo', 'oficina', 63);
       expect(r.doctos).toBe(63);
       expect(r.sellados).toBe(63);
       expect(r.pendientes).toBe(87);
@@ -314,11 +348,11 @@ describe('ingerirRep — corte por reloj (venceEn) y reanudación sin duplicar',
     // `update` siempre "encuentra" fila, así que lo que se verifica es que
     // NINGÚN docto se pierde entre las dos pasadas, no el conteo de sellados
     // de la segunda (eso depende del estado real de `gasto`, fuera del mock).
-    const r1 = await ingerirRep('t-1', rep, 'xml-crudo');
+    const r1 = await ingerirRep('t-1', rep, 'xml-crudo', 'oficina');
     expect(r1.doctos).toBe(150);
     expect(r1.pendientes).toBe(0);
     upsert.mockClear(); update.mockClear();
-    const r2 = await ingerirRep('t-1', rep, 'xml-crudo');
+    const r2 = await ingerirRep('t-1', rep, 'xml-crudo', 'oficina');
     expect(r2.doctos).toBe(150); // upsert es ON CONFLICT DO NOTHING: reenviar no falla ni se salta
     expect(upsert).toHaveBeenCalledTimes(150);
   });
@@ -328,11 +362,120 @@ describe('ingerirRep — corte por reloj (venceEn) y reanudación sin duplicar',
     vi.spyOn(Date, 'now').mockReturnValue(Number.MAX_SAFE_INTEGER);
     try {
       const rep = repDeNDoctos(5, 'cccccccc-0000-0000-0000-000000000');
-      const r = await ingerirRep('t-1', rep, 'xml-crudo');
+      const r = await ingerirRep('t-1', rep, 'xml-crudo', 'oficina');
       expect(r.doctos).toBe(5);
       expect(r.pendientes).toBe(0);
     } finally {
       vi.restoreAllMocks();
     }
+  });
+});
+
+// ── F2: un complemento que el SAT no confirmó no acredita IVA ───────────────
+describe('ingerirRep — solo sella un complemento confirmado por el SAT', () => {
+  beforeEach(() => { reiniciar(); sembrarGasto(); });
+  const ingerir = async (xml: string, origen: 'oficina' | 'correo' | 'chofer' | 'sat') => (await import('./rep')).ingerirRep('t-1', parseRepXml(xml)!, xml, origen);
+
+  it.each([
+    ['no_encontrado', 'sat_no_encontrado'], ['cancelado', 'sat_cancelado'], ['pendiente', 'sat_pendiente'],
+  ])('SAT «%s»: queda registrado y nada se marca como pagado', async (estado, aviso) => {
+    consultarCFDI.mockResolvedValue({ estado, efos: null });
+    const r = await ingerir(REP_SINTETICO, 'oficina');
+    expect(r).toMatchObject({ doctos: 1, sellados: 0, aviso });
+    expect(elGasto().pagado_en).toBeNull();
+    expect(base.de('cfdi_pago')[0].verificado).toBe(false);
+    expect(mensajeRepRecibido(r)).toContain('No marqué ninguna factura como pagada');
+  });
+
+  it('el de un chofer espera a la oficina; cuando ella lo entrega, sella', async () => {
+    expect(await ingerir(REP_SINTETICO, 'chofer')).toMatchObject({ sellados: 0, aviso: 'espera_oficina' });
+    expect(elGasto().pagado_en).toBeNull();
+    expect(await ingerir(REP_SINTETICO, 'oficina')).toMatchObject({ sellados: 1 });
+    expect(base.de('cfdi_pago')).toHaveLength(1);
+    expect(base.de('cfdi_pago')[0].verificado).toBe(true);
+  });
+
+  it('un complemento a nombre de otra empresa no sella', async () => {
+    expect(await ingerir(REP_SINTETICO.replace('GMX0902279I1', 'OTR010101AB1'), 'correo')).toMatchObject({ sellados: 0, aviso: 'otro_receptor' });
+  });
+
+  it('un pago que no cubre la factura no sella aunque declare saldo cero', async () => {
+    elGasto().monto = 50_000;
+    expect(await ingerir(REP_SINTETICO, 'oficina')).toMatchObject({ sellados: 0, rechazados: 1 });
+    expect(elGasto().pagado_en).toBeNull();
+  });
+
+  it('si los gastos de la factura no caben en la lectura, la suma no prueba nada y no sella', async () => {
+    base.de('gasto').length = 0;
+    for (let i = 0; i < 1001; i++) sembrarGasto({ id: `g${i}`, monto: i === 1000 ? 50_000 : 1 });
+    expect(await ingerir(REP_SINTETICO, 'oficina')).toMatchObject({ sellados: 0, rechazados: 1 });
+    expect(base.de('gasto').every((g) => g.pagado_en === null)).toBe(true);
+  });
+
+  it('el confirmado corrige un sello que ninguno confirmado respalda, y no pisa el de otro confirmado', async () => {
+    elGasto().pagado_en = '2026-07-01';
+    base.de('cfdi_pago').push({ id: 'p0', tenant_id: 't-1', cfdi_uuid: 'otro', docto_relacionado_uuid: UUID_PPD.toLowerCase(), imp_pagado: 11600, imp_saldo_insoluto: 0, verificado: null });
+    await ingerir(REP_SINTETICO, 'oficina');
+    expect(elGasto().pagado_en).toBe('2026-09-02');
+    base.de('cfdi_pago')[0].verificado = true;
+    elGasto().pagado_en = '2026-07-01';
+    await ingerir(REP_SINTETICO, 'oficina');
+    expect(elGasto().pagado_en).toBe('2026-07-01');
+  });
+
+  it('el archivo que mandó antes un chofer no estorba al verdadero, que lo sustituye', async () => {
+    const alterado = REP_SINTETICO.replace('ImpSaldoAnt="11600.00"', 'ImpSaldoAnt="1.00"');
+    await ingerir(alterado, 'chofer');
+    expect(await ingerir(REP_SINTETICO, 'oficina')).toMatchObject({ sellados: 1 });
+    expect(base.de('cfdi_xml')[0].xml).toBe(REP_SINTETICO);
+  });
+
+  /** El mismo pago con la factura en `dr`, pagada en `p`. */
+  const conMonedas = (dr: string, equiv: string, p: string, importe: string) => REP_SINTETICO
+    .replace('MonedaP="MXN"', p).replace('MonedaDR="MXN" EquivalenciaDR="1"', `${dr} ${equiv}`)
+    .replace('ImpPagado="11600.00"', `ImpPagado="${importe}"`);
+
+  it('una factura en dólares no queda cubierta por el mismo número en pesos, ni al revés', async () => {
+    elGasto().ocr_extra = { moneda: 'USD' };
+    const r = await ingerir(REP_SINTETICO, 'oficina');
+    expect(r).toMatchObject({ doctos: 1, sellados: 0, rechazados: 1 });
+    expect(mensajeRepRecibido(r)).toContain('otra moneda');
+    reiniciar(); sembrarGasto();
+    expect(await ingerir(conMonedas('MonedaDR="USD"', '', 'MonedaP="USD"', '11600.00'), 'oficina')).toMatchObject({ sellados: 0, rechazados: 1 });
+    expect(elGasto().pagado_en).toBeNull();
+    expect(base.de('cfdi_pago')[0]).toMatchObject({ imp_pagado: 11600, moneda: 'USD', imp_pagado_mxn: null });
+  });
+
+  it('en la moneda de la factura se compara directo, se haya pagado en la que sea', async () => {
+    elGasto().ocr_extra = { moneda: 'USD' };
+    expect(await ingerir(conMonedas('MonedaDR="USD"', 'EquivalenciaDR="0.0555555556"', 'MonedaP="MXN"', '11600.00'), 'oficina')).toMatchObject({ sellados: 1 });
+    reiniciar(); sembrarGasto();
+    expect(await ingerir(conMonedas('MonedaDR="MXN"', 'EquivalenciaDR="18"', 'MonedaP="USD" TipoCambioP="18"', '11600.00'), 'oficina')).toMatchObject({ sellados: 1 });
+  });
+
+  it.each([
+    ['pagada en pesos: la equivalencia', 'EquivalenciaDR="0.05"', 'MonedaP="MXN"'],
+    ['pagada en dólares: el tipo de cambio', 'EquivalenciaDR="1"', 'MonedaP="USD" TipoCambioP="20"'],
+    ['pagada en euros: los dos', 'EquivalenciaDR="1.25"', 'MonedaP="EUR" TipoCambioP="25"'],
+  ])('el gasto está en pesos y la factura en dólares, %s del complemento decide', async (_n, equiv, p) => {
+    expect(await ingerir(conMonedas('MonedaDR="USD"', equiv, p, '580.00'), 'oficina')).toMatchObject({ sellados: 1 });
+    expect(base.de('cfdi_pago')[0]).toMatchObject({ imp_pagado: 580, moneda: 'USD', imp_pagado_mxn: 11600 });
+    reiniciar(); sembrarGasto();
+    expect(await ingerir(conMonedas('MonedaDR="USD"', equiv, p, '500.00'), 'oficina')).toMatchObject({ sellados: 0, rechazados: 1 });
+  });
+
+  it('sin moneda declarada, o con las parcialidades en monedas distintas, no se compara', async () => {
+    expect(await ingerir(conMonedas('', '', 'MonedaP="MXN"', '11600.00'), 'oficina')).toMatchObject({ sellados: 0, rechazados: 1 });
+    reiniciar(); sembrarGasto({ ocr_extra: { moneda: 'USD' } });
+    const leido = parseRepXml(REP_SINTETICO)!;
+    const [pago] = leido.pagos;
+    const parte = (moneda: string, impSaldoInsoluto: number) => ({ ...pago, doctos: [{ ...pago.doctos[0], moneda, impPagado: 5800, impSaldoInsoluto }] });
+    const r = await (await import('./rep')).ingerirRep('t-1', { ...leido, pagos: [parte('MXN', 5800), parte('USD', 0)] }, REP_SINTETICO, 'oficina');
+    expect(r).toMatchObject({ sellados: 0, rechazados: 1 });
+  });
+
+  it('un folio fiscal o un RFC sin forma válida no es un REP', () => {
+    expect(parseRepXml(REP_SINTETICO.replace(UUID_REP, 'x&id=1'))).toBeNull();
+    expect(parseRepXml(REP_SINTETICO.replace('EST010101AB1', 'EST&amp;re=X'))).toBeNull();
   });
 });

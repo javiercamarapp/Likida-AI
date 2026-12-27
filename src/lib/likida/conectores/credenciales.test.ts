@@ -695,6 +695,13 @@ describe('guardarCredencial — tabla_propia sql_solo_lectura', () => {
     expect(toquesDeCredencial()).toHaveLength(0);
   });
 
+  it('«sin_verificar» solo se guarda con la huella del certificado del servidor', async () => {
+    respuestas.set('conector_credencial', { data: { id: 'cred-1' }, error: null });
+    await expect(guardarCredencial(TENANT, 'tabla_propia', { ...SQL, sql_ssl: 'sin_verificar' })).rejects.toThrow(/huella/);
+    expect(toquesDeCredencial()).toHaveLength(0);
+    await expect(guardarCredencial(TENANT, 'tabla_propia', { ...SQL, sql_ssl: 'sin_verificar', sql_huella: 'AB:'.repeat(31) + 'AB' })).resolves.toBe('cred-1');
+  });
+
   it('rechaza una configuración SQL incompleta (sin usuario) en vez de guardar algo que el poller no podrá leer', async () => {
     await expect(guardarCredencial(TENANT, 'tabla_propia', { ...SQL, sql_usuario: '' })).rejects.toThrow(/configuración SQL/);
   });

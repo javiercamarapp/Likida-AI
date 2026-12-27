@@ -19,6 +19,9 @@ import { CifraBo } from '../bo/cifra-bo';
 import { conParams, PestanasBo, uno, type ParamsPagina } from '../bo/piezas-bo';
 import { FormaPieza, FormaEnvio, FormaLiberarAmbiguo, type ResultadoPieza } from './forma-pieza';
 import { RebotesYBajas } from './rebotes';
+import { TOPE_POR_CONFIRMAR } from './tope-por-confirmar';
+import { listarRespuestasPendientes } from '@/lib/correo/respuesta_pendiente';
+import { decidirRespuestaPendiente, type DecisionRespuesta } from '@/lib/correo/respuesta_pendiente_decidir';
 import { LimpiezaLote, type ResultadoConteo, type ResultadoVaciado } from './lote';
 import { leerEsperadas, leerParametrosLote } from './lote-parametros';
 import '../bo/bo.css';
@@ -53,13 +56,14 @@ export default async function PaginaAprobaciones({ searchParams }: { searchParam
   const ahora = ahoraMs();
 
   // Cada lectura cae POR SU LADO: la urgente caída no esconde la normal ni al revés, y «no se pudo leer» jamás se pinta como «no hay nada».
-  const [urgente, normal, porEnviar, resueltas, rebotes, suprimidos, estadoBandeja, vencidas, escalaciones] = await Promise.all([
+  const [urgente, normal, porEnviar, resueltas, rebotes, suprimidos, porConfirmar, estadoBandeja, vencidas, escalaciones] = await Promise.all([
     leerONull('admin.aprobaciones.sin_urgentes', bandejaPendiente('urgente')),
     leerONull('admin.aprobaciones.sin_normales', bandejaPendiente('normal')),
     leerONull('admin.aprobaciones.sin_por_enviar', aprobadasSinEnviar()),
     leerONull('admin.aprobaciones.sin_resueltas', ultimasResueltas(8)),
     leerONull('admin.aprobaciones.sin_rebotes', rebotesRecientes(15)),
     leerONull('admin.aprobaciones.sin_suprimidos', correosSuprimidos(25)),
+    leerONull('admin.aprobaciones.sin_por_confirmar', listarRespuestasPendientes(TOPE_POR_CONFIRMAR)),
     leerResumenBandeja(ahora),
     leerONull('admin.aprobaciones.sin_vencidas', contarVencidas({ dias: DIAS_VENCIDA_POR_OMISION })),
     leerONull('admin.aprobaciones.sin_escalaciones', getBandejaEscalaciones(ahora)),
@@ -124,6 +128,25 @@ export default async function PaginaAprobaciones({ searchParams }: { searchParam
     }
   }
 
+  // 1060: la respuesta de campaña cuyo remitente no se pudo comprobar la decide una persona.
+  async function accionRespuesta(_previo: ResultadoPieza, fd: FormData): Promise<ResultadoPieza> {
+    'use server';
+    const { t } = await getT('admin_inicio');
+    const s = await requireSuperadmin();
+    const hecho: Record<DecisionRespuesta, string> = {
+      dar_de_baja: t('aprobaciones_rebotes.baja_hecha'), es_real: t('aprobaciones_rebotes.real_hecha'), descartar: t('aprobaciones_rebotes.descartada'),
+    };
+    const decision = String(fd.get('decision') ?? '');
+    if (!Object.hasOwn(hecho, decision)) return { error: t('aprobaciones.esa_operacion_no_existe') };
+    try {
+      const estaba = await decidirRespuestaPendiente(String(fd.get('respuesta') ?? ''), decision as DecisionRespuesta, s.userId);
+      revalidatePath('/admin/aprobaciones');
+      return { ok: estaba ? hecho[decision as DecisionRespuesta] : t('aprobaciones_rebotes.ya_no_estaba') };
+    } catch (e) {
+      return { error: await mensajeDeFalla(e, 'verbo.apr_decidir_respuesta') };
+    }
+  }
+
   // ── Vaciado por lotes (auditoría admin, P0). Contar NO escribe; ejecutar re-cuenta y se niega si la cifra cambió. ──
   async function accionContarLote(_previo: ResultadoConteo, fd: FormData): Promise<ResultadoConteo> {
     'use server';
@@ -182,7 +205,7 @@ export default async function PaginaAprobaciones({ searchParams }: { searchParam
         titulo={tb('ban.titulo')} sub={tb('ban.sub')}
         acciones={(
           <>
-            <BotonCapa texto={tb('ban.rebotes')} titulo={tb('ban.rebotes')} tipo="cajon" icono="mail"><RebotesYBajas rebotes={rebotes} suprimidos={suprimidos} t={t} /></BotonCapa>
+            <BotonCapa texto={porConfirmar?.length ? `${tb('ban.rebotes')} (${porConfirmar.length})` : tb('ban.rebotes')} titulo={tb('ban.rebotes')} tipo="cajon" icono="mail"><RebotesYBajas rebotes={rebotes} suprimidos={suprimidos} porConfirmar={porConfirmar} decidir={accionRespuesta} t={t} /></BotonCapa>
             <BotonCapa texto={tb('ban.vaciar')} titulo={tb('ban.vaciar')} icono="trash" ancho={560}>
               <LimpiezaLote contar={accionContarLote} vaciar={accionVaciarLote} bandeja={estadoBandeja ?? null} />
             </BotonCapa>

@@ -4,7 +4,9 @@ import { datoInvalido } from '@/lib/likida/errores';
 import { esUuidValido } from '@/lib/likida/intake/cfdi';
 import { logger } from '@/lib/logger';
 import { anotarAccionAdmin, type ActorAdmin } from '@/lib/admin/acciones_riesgo';
-import { BAN_PERMANENTE } from './usuarios_escritura';
+import {
+  credencialesDe, detalleCredenciales, exigirDecision, integracionesVivas, revocarAccesos, type DecisionIntegraciones, type ResultadoCredenciales,
+} from './revocacion';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // BAJA Y REACTIVACIÓN DEL PERSONAL DE LIKIDA (superadmin y vendedor) — SUB-ENTREGA 4b, MARCADA PARA REVISIÓN DEL DUEÑO.
@@ -37,9 +39,9 @@ export type RolPersonalLikida = (typeof ROLES_PERSONAL_LIKIDA)[number];
 
 interface FilaPersonal { id: string; rol: string; activo: boolean; tenant_id: string | null }
 
-export interface ResultadoBajaLikida {
+export interface ResultadoBajaLikida extends ResultadoCredenciales {
   rol: RolPersonalLikida;
-  /** `true` si Auth aceptó el ban (el refresco de su sesión muere). `false` = la fila quedó de baja pero el ban no entró: reintentar. */
+  /** `true` si Auth aceptó el ban y se borraron sus sesiones. `false` = la fila quedó de baja pero algo no entró: reintentar. */
   sesionRevocada: boolean;
   /** `false` = la baja se hizo pero la bitácora no pudo escribir; quien llama lo dice en pantalla. */
   bitacora: boolean;
@@ -80,12 +82,18 @@ function rpcNoExiste(error: { code?: string; message?: string }): boolean {
   return error.code === 'PGRST202' || error.code === '42883' || m.includes('could not find the function') || m.includes('does not exist');
 }
 
-export async function darDeBajaPersonalLikida(usuarioId: string, actor: ActorAdmin): Promise<ResultadoBajaLikida> {
+export async function darDeBajaPersonalLikida(
+  usuarioId: string, actor: ActorAdmin, decision?: DecisionIntegraciones,
+): Promise<ResultadoBajaLikida> {
   if (!bajaPersonalLikidaHabilitada()) throw datoInvalido('baja_acceso.apagada');
   exigirUuid(usuarioId);
   if (usuarioId === actor.userId) throw datoInvalido('baja_acceso.uno_mismo');
   const objetivo = await leerPersonal(usuarioId);
   if (!objetivo.activo) throw datoInvalido('usuarios_escri.esa_cuenta_ya_esta_dada');
+
+  // F41/F91: sus llaves viven en cualquier flota, y un superadmin pudo ver el secreto del GPS y del buzón de todas. Se decide antes de tocar nada.
+  const integraciones = await integracionesVivas({ usuarioId, tenantId: null, rol: objetivo.rol });
+  exigirDecision(integraciones, decision);
 
   let candado: 'rpc' | 'aplicacion' = 'rpc';
   const { data: veredicto, error } = await acotada(
@@ -103,24 +111,16 @@ export async function darDeBajaPersonalLikida(usuarioId: string, actor: ActorAdm
     throw datoInvalido('baja_acceso.conflicto');
   }
 
-  // La revocación REAL (misma que `desactivarUsuario`): sin el ban, la cookie sigue refrescándose. Best-effort DESPUÉS de la fila: si
-  // falla, se DICE; no se revierte la baja por ello.
-  let sesionRevocada = true;
-  try {
-    const { error: errBan } = await supabaseAdmin().auth.admin.updateUserById(usuarioId, { ban_duration: BAN_PERMANENTE });
-    if (errBan) { sesionRevocada = false; logger.error('baja_likida.ban_fallo', { usuario: usuarioId, err: errBan.message }); }
-    const { error: errSes } = await supabaseAdmin().rpc('revocar_sesiones_usuario', { p_usuario: usuarioId });
-    if (errSes) { sesionRevocada = false; logger.error('baja_likida.sesiones_fallo', { usuario: usuarioId, err: errSes.message }); }
-  } catch (e) {
-    sesionRevocada = false;
-    logger.error('baja_likida.revocar_fallo', { usuario: usuarioId, err: e instanceof Error ? e.message : String(e) });
-  }
+  // La revocación REAL (la misma que `desactivarUsuario`), después de la fila: si algo falla se DICE; no se revierte la baja por ello.
+  const rev = await revocarAccesos({ usuarioId, tenantId: null, banear: true, credenciales: { integraciones, decision } });
+  const sesionRevocada = rev.ban && rev.sesiones;
+  const credenciales = credencialesDe(rev);
 
   const bitacora = await anotarAccionAdmin({
     actor, tenantId: null, accion: 'usuario.desactivado', entidad: 'app_user', entidadId: usuarioId,
-    detalle: { rol: objetivo.rol, ambito: 'likida', sesion_revocada: sesionRevocada, candado },
+    detalle: { rol: objetivo.rol, ambito: 'likida', sesion_revocada: sesionRevocada, candado, ...detalleCredenciales(credenciales) },
   });
-  return { rol: objetivo.rol, sesionRevocada, bitacora, candado };
+  return { rol: objetivo.rol, sesionRevocada, bitacora, candado, ...credenciales };
 }
 
 /** Camino de respaldo (sin la migración 1000): cuenta, escribe condicionado, RECUENTA y revierte si dejó a Likida sin superadmin. */
@@ -159,6 +159,9 @@ export async function reactivarPersonalLikida(usuarioId: string, actor: ActorAdm
   exigirUuid(usuarioId);
   const objetivo = await leerPersonal(usuarioId);
   if (objetivo.activo) throw datoInvalido('usuarios_escri.esa_cuenta_ya_esta_activa');
+
+  // F62: las sesiones de antes de la baja no vuelven con la cuenta; si no se pueden borrar, sigue de baja.
+  if (!(await revocarAccesos({ usuarioId, tenantId: null })).sesiones) throw datoInvalido('usuarios_escri.no_se_cerraron_las_previas');
 
   const { data, error } = await acotada(supabaseAdmin().from('app_user')
     .update({ activo: true, desactivado_en: null, desactivado_por: null })

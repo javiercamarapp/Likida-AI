@@ -79,7 +79,7 @@ Y al mirar la configuración después, dos cosas más:
 Las dos se corrigen con:
 
 ```bash
-SUPABASE_ACCESS_TOKEN=sbp_xxx npx vite-node scripts/correo/aplicar-auth-supabase.ts --afinar
+SUPABASE_ACCESS_TOKEN=sbp_xxx node scripts/correr-ts.mjs scripts/correo/aplicar-auth-supabase.ts --afinar
 ```
 
 ## Lo que falta: un comando
@@ -89,10 +89,10 @@ Un token personal de Supabase (`sbp_…`), que se genera en
 
 ```bash
 # 1. Sube las seis plantillas (reversible, no toca el camino de entrada)
-SUPABASE_ACCESS_TOKEN=sbp_xxx npx vite-node scripts/correo/aplicar-auth-supabase.ts
+SUPABASE_ACCESS_TOKEN=sbp_xxx node scripts/correr-ts.mjs scripts/correo/aplicar-auth-supabase.ts
 
 # 2. Y enciende el hook (correo por Resend, logo incrustado)
-SUPABASE_ACCESS_TOKEN=sbp_xxx npx vite-node scripts/correo/aplicar-auth-supabase.ts --con-hook
+SUPABASE_ACCESS_TOKEN=sbp_xxx node scripts/correr-ts.mjs scripts/correo/aplicar-auth-supabase.ts --con-hook
 ```
 
 El script tiene tres candados: no enciende el hook si el endpoint no contesta
@@ -103,7 +103,7 @@ minutos que el correo promete.
 ## A mano (si se prefiere el panel)
 
 ```bash
-npx vite-node scripts/correo/plantillas-auth.ts
+node scripts/correr-ts.mjs scripts/correo/plantillas-auth.ts
 ```
 
 Deja seis archivos en `docs/correo-auth/`. En **Supabase → Authentication →
@@ -181,7 +181,7 @@ minutos es peor que uno que no promete nada.
 ## Cómo se mira el render
 
 ```bash
-npx vite-node scripts/correo/plantillas-auth.ts
+node scripts/correr-ts.mjs scripts/correo/plantillas-auth.ts
 open node_modules/.cache/correo-vista-previa/magic-link.html
 ```
 

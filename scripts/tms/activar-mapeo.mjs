@@ -79,6 +79,26 @@ export function validarArchivo(recurso, json, validarMapeo) {
   return errores;
 }
 
+/**
+ * La configuración del cliente `pg`. En una base remota, TLS con el certificado raíz de Supabase verificado (el mismo del preflight): sin él
+ * la contraseña y el mapeo viajarían en claro o hacia un servidor sin comprobar. `pg` deja que los parámetros de la URL pisen `ssl`, así que
+ * los de TLS se quitan y uno que pida apagar o relajar la verificación se rechaza.
+ */
+export function configuracionPg(url, { local, ca }) {
+  if (local) return { connectionString: url };
+  let u;
+  try { u = new URL(url); } catch { return { error: 'DATABASE_URL no es una URL de Postgres válida.' }; }
+  for (const [k, v] of u.searchParams) {
+    const clave = k.toLowerCase();
+    if (clave === 'sslmode' && !['require', 'verify-ca', 'verify-full'].includes(v.toLowerCase())) return { error: `DATABASE_URL pide sslmode=${v}: una base remota exige TLS verificado. Quita ese parámetro.` };
+    if (clave === 'host' || clave === 'port') return { error: `DATABASE_URL trae ${clave}= en los parámetros: cambia el destino que se valida. Quítalo.` };
+  }
+  for (const k of [...u.searchParams.keys()]) if (/^(ssl|uselibpqcompat)/i.test(k)) u.searchParams.delete(k);
+  return { connectionString: u.toString(), ssl: { ca, rejectUnauthorized: true } };
+}
+
+const ERRORES_TLS = new Set(['SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'ERR_TLS_CERT_ALTNAME_INVALID', 'CERT_HAS_EXPIRED']);
+
 export const huella = (obj) => createHash('sha256').update(JSON.stringify(obj)).digest('hex').slice(0, 16);
 
 /**
@@ -149,8 +169,19 @@ async function main() {
     if (errores.length > 0) salir(1, `El mapeo NO valida; no se escribió nada (${errores.length}):`, ...errores.map((e) => `  - ${e}`));
   }
 
-  const cliente = new Client({ connectionString: process.env.DATABASE_URL });
-  await cliente.connect();
+  const conf = configuracionPg(process.env.DATABASE_URL, {
+    local: ent.local, ca: ent.local ? null : readFileSync(join(raiz, 'scripts/ci/certs/supabase-root-2021.crt'), 'utf8'),
+  });
+  if (conf.error) salir(2, conf.error);
+  const cliente = new Client(conf);
+  try {
+    await cliente.connect();
+  } catch (e) {
+    // Solo el código: el mensaje del controlador puede traer el host o el usuario.
+    salir(1, ERRORES_TLS.has(e?.code)
+      ? `El certificado de la base no se pudo verificar (${e.code}). No se envió nada; revisa scripts/ci/certs/README.md.`
+      : `No se pudo conectar a la base (${e?.code ?? 'sin código'}). No se hizo nada.`);
+  }
   let codigo = 0;
   try {
     const ten = (await cliente.query('select 1 from public.tenant where id = $1', [o.tenant])).rowCount;

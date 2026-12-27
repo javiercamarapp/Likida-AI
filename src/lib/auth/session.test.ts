@@ -40,7 +40,17 @@ describe('getSessionTenant', () => {
     expect(from).toHaveBeenCalledWith('app_user');
     expect(select).toHaveBeenCalledWith('tenant_id, rol, nombre, operador_id, avatar_url, activo');
     expect(eq).toHaveBeenCalledWith('id', 'u-1');
-    expect(r).toEqual({ userId: 'u-1', tenantId: 't-1', rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null });
+    expect(r).toEqual({ userId: 'u-1', tenantId: 't-1', rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null, factorInscrito: false });
+  });
+
+  it('F40: dice si la cuenta tiene un factor VERIFICADO (uno a medias no cuenta)', async () => {
+    maybeSingle.mockResolvedValue({ data: { tenant_id: 't-1', rol: 'flota_admin', nombre: 'Ana' } });
+    for (const [factors, esperado] of [
+      [[{ factor_type: 'totp', status: 'verified' }], true], [[{ factor_type: 'totp', status: 'unverified' }], false], [undefined, false],
+    ] as const) {
+      getUser.mockResolvedValue({ data: { user: { id: 'u-1', factors } } });
+      expect((await getSessionTenant())!.factorInscrito).toBe(esperado);
+    }
   });
 
   it('A39-S16-01: un nombre vacío o de solo espacios sale como null (el marco no truena)', async () => {
@@ -64,7 +74,7 @@ describe('getSessionTenant', () => {
     getUser.mockResolvedValue({ data: { user: { id: 'u-2' } } });
     maybeSingle.mockResolvedValue({ data: null });
     const r = await getSessionTenant();
-    expect(r).toEqual({ userId: 'u-2', tenantId: null, rol: SIN_ROL, nombre: null, operadorId: null, avatarUrl: null });
+    expect(r).toEqual({ userId: 'u-2', tenantId: null, rol: SIN_ROL, nombre: null, operadorId: null, avatarUrl: null, factorInscrito: false });
     expect(r!.rol, 'el default era el rol del dueño de la flota').not.toBe('flota_admin');
   });
 
@@ -109,21 +119,21 @@ describe('getSessionTenant', () => {
     getUser.mockResolvedValue({ data: { user: { id: 'u-3' } } });
     maybeSingle.mockResolvedValue({ data: { tenant_id: null, rol: 'superadmin', nombre: 'Ana' } });
     const r = await getSessionTenant();
-    expect(r).toEqual({ userId: 'u-3', tenantId: null, rol: 'superadmin', nombre: 'Ana', operadorId: null, avatarUrl: null });
+    expect(r).toEqual({ userId: 'u-3', tenantId: null, rol: 'superadmin', nombre: 'Ana', operadorId: null, avatarUrl: null, factorInscrito: false });
   });
 
   it('una fila con operador_id lo trae en operadorId (columna viva, aunque el login del chofer ya no exista)', async () => {
     getUser.mockResolvedValue({ data: { user: { id: 'u-4' } } });
     maybeSingle.mockResolvedValue({ data: { tenant_id: 't-1', rol: 'operador', nombre: 'Juan', operador_id: 'o-9' } });
     const r = await getSessionTenant();
-    expect(r).toEqual({ userId: 'u-4', tenantId: 't-1', rol: 'operador', nombre: 'Juan', operadorId: 'o-9', avatarUrl: null });
+    expect(r).toEqual({ userId: 'u-4', tenantId: 't-1', rol: 'operador', nombre: 'Juan', operadorId: 'o-9', avatarUrl: null, factorInscrito: false });
   });
 
   it('con avatar_url en app_user, lo trae en avatarUrl', async () => {
     getUser.mockResolvedValue({ data: { user: { id: 'u-6' } } });
     maybeSingle.mockResolvedValue({ data: { tenant_id: null, rol: 'superadmin', nombre: 'Javier', avatar_url: 'https://x/avatares/u-6/foto.jpg' } });
     const r = await getSessionTenant();
-    expect(r).toEqual({ userId: 'u-6', tenantId: null, rol: 'superadmin', nombre: 'Javier', operadorId: null, avatarUrl: 'https://x/avatares/u-6/foto.jpg' });
+    expect(r).toEqual({ userId: 'u-6', tenantId: null, rol: 'superadmin', nombre: 'Javier', operadorId: null, avatarUrl: 'https://x/avatares/u-6/foto.jpg', factorInscrito: false });
   });
 
   // ── SEG-1 (auditoría 24, 0294): la baja cierra la puerta de app ────────
@@ -149,7 +159,7 @@ describe('getSessionTenant', () => {
     getUser.mockRejectedValueOnce(new Error('fetch failed')).mockResolvedValue({ data: { user: { id: 'u-5' } } });
     maybeSingle.mockResolvedValue({ data: { tenant_id: 't-1', rol: 'superadmin', nombre: 'Javier' } });
     const r = await getSessionTenant();
-    expect(r).toEqual({ userId: 'u-5', tenantId: 't-1', rol: 'superadmin', nombre: 'Javier', operadorId: null, avatarUrl: null });
+    expect(r).toEqual({ userId: 'u-5', tenantId: 't-1', rol: 'superadmin', nombre: 'Javier', operadorId: null, avatarUrl: null, factorInscrito: false });
   });
 });
 

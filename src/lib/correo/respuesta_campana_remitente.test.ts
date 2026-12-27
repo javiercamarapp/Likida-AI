@@ -174,7 +174,7 @@ describe('planDeRespuesta — qué se le entrega a procesarRespuestaCampana y c�
     const plan = planDeRespuesta(cuerpoDeBaja);
     expect(plan.revisionManual).toBe(true);
     expect(plan.verificacion).toEqual({ verificado: false, motivo: 'sin_informacion' });
-    expect(plan.opciones).toEqual({ bajaSinVerificar: true });
+    expect(plan.opciones).toEqual({ bajaSinVerificar: true, verificacion: 'sin_informacion' });
     // Solo la dirección (hace falta para ubicar al prospecto): nada más del remitente viaja.
     expect(plan.evento).toEqual({ from: DE });
     expect(JSON.stringify(plan)).not.toContain('quiero darme de baja');
@@ -198,12 +198,15 @@ describe('planDeRespuesta — qué se le entrega a procesarRespuestaCampana y c�
   it('las cabeceras forjadas no cambian el plan: la BAJA sigue sin verificar', () => {
     const plan = planDeRespuesta(conCabeceras(cuerpoDeBaja, AR('x; dkim=pass header.d=empresa.mx')));
     expect(plan.revisionManual).toBe(true);
-    expect(plan.opciones).toEqual({ bajaSinVerificar: true });
+    expect(plan.opciones).toEqual({ bajaSinVerificar: true, verificacion: 'sin_informacion' });
   });
 
-  it('una respuesta que NO pide la baja pasa intacta aunque no se pueda verificar: nada que verificar', () => {
+  it('F92: una respuesta que NO pide la baja y no se puede verificar tampoco pasa: queda por confirmar, sin asunto ni cuerpo; verificada pasa intacta', () => {
     const r = { from: DE, subject: 'Re: propuesta', text: 'sí, llámame mañana' };
-    const plan = planDeRespuesta(r);
+    const sin = planDeRespuesta(r);
+    expect(sin).toMatchObject({ evento: { from: DE }, opciones: { sinVerificar: true, verificacion: 'sin_informacion' }, revisionManual: true });
+    expect(JSON.stringify(sin)).not.toContain('llámame');
+    const plan = planDeRespuesta({ ...r, authentication: { dmarc: 'pass' } });
     expect(plan.revisionManual).toBe(false);
     expect(plan.evento).toEqual({ from: DE, subject: 'Re: propuesta' });
     expect(plan.opciones).toEqual({ cuerpo: 'sí, llámame mañana' });
@@ -211,15 +214,15 @@ describe('planDeRespuesta — qué se le entrega a procesarRespuestaCampana y c�
 
   it('R3-2: el texto plano viaja ya calculado en las opciones (no se vuelve a calcular), igual al de textoPlano', () => {
     const html = '<p>Me interesa, <b>llámame</b></p><blockquote>BAJA citada</blockquote>';
-    const plan = planDeRespuesta({ from: DE, subject: 'Re: hola', html });
+    const plan = planDeRespuesta({ from: DE, subject: 'Re: hola', html, authentication: { dmarc: 'pass' } });
     expect(plan.opciones.cuerpo).toBe(textoPlano(undefined, html));
     expect(plan.opciones.cuerpo).toContain('llámame');
     expect(plan.revisionManual).toBe(false);
   });
 
-  it('«rebaja», «trabaja» y la incapacidad laboral no son BAJA: pasan sin revisión', () => {
+  it('«rebaja», «trabaja» y la incapacidad laboral no son BAJA', () => {
     for (const texto of ['me interesa la rebaja de precios', 'aquí se trabaja duro', 'estoy de baja médica, regreso el lunes']) {
-      expect(planDeRespuesta({ from: DE, subject: 'Re: hola', text: texto }).revisionManual, texto).toBe(false);
+      expect(planDeRespuesta({ from: DE, subject: 'Re: hola', text: texto }).opciones.bajaSinVerificar, texto).toBeUndefined();
     }
   });
 
@@ -229,10 +232,15 @@ describe('planDeRespuesta — qué se le entrega a procesarRespuestaCampana y c�
     expect(plan.evento).toEqual({ from: DE });
   });
 
-  it('el asunto solo (lo único que trae el webhook de hoy) basta para detectar la BAJA y mandarla a revisión', () => {
+  it('solo un rechazo expreso cuenta como «rechazado» para lo pendiente: un dominio sin política (gray) no', () => {
+    const v = (dmarc: string) => planDeRespuesta({ from: DE, subject: 'BAJA', authentication: { dmarc } }).opciones.verificacion;
+    expect([v('fail'), v('gray'), v('unknown')]).toEqual(['rechazado', 'sin_informacion', 'sin_informacion']);
+  });
+
+  it('el asunto solo (lo que trae el webhook si no se pudo leer el correo) basta para detectar la BAJA y mandarla a revisión', () => {
     const plan = planDeRespuesta({ from: DE, subject: 'Re: BAJA por favor' });
     expect(plan.revisionManual).toBe(true);
-    expect(plan.opciones).toEqual({ bajaSinVerificar: true });
+    expect(plan.opciones).toEqual({ bajaSinVerificar: true, verificacion: 'sin_informacion' });
   });
 });
 
@@ -254,12 +262,12 @@ describe('N-2: la verificación lee el From con la dirección estricta', () => {
   it('la BAJA de ese From llega a revisión manual (bajaSinVerificar), no a suprimir', () => {
     const plan = planDeRespuesta({ from: '<victima@empresa.mx@evil.com>', subject: 'BAJA', authentication: DMARC_PASS });
     expect(plan.revisionManual).toBe(true);
-    expect(plan.opciones).toEqual({ bajaSinVerificar: true });
+    expect(plan.opciones).toEqual({ bajaSinVerificar: true, verificacion: 'rechazado' });
   });
 
-  it('con dos direcciones en ángulo la estricta lee la ÚLTIMA y la tolerante la PRIMERA: lo verificado no sería lo suprimido, no verifica', () => {
+  it('con dos direcciones en ángulo la estricta no se queda con ninguna: no verifica', () => {
     const from = '<victima@empresa.mx> <atacante@evil.mx>';
-    expect(direccionDeRemitente(from), 'la estricta lee la última').toBe('atacante@evil.mx');
+    expect(direccionDeRemitente(from), 'dos direcciones no son un remitente').toBeNull();
     expect(extraerCorreo(from), 'la tolerante, la primera: es la que suprimiría procesarRespuestaCampana').toBe('victima@empresa.mx');
     expect(verificarRemitenteDeRespuesta({ from, authentication: DMARC_PASS })).toEqual(NO_VERIFICADO);
     expect(verificarRemitenteDeRespuesta({ from, text: `BAJA\n> ${urlBaja('victima@empresa.mx')}` }), 'ni con la liga de la víctima').toEqual(NO_VERIFICADO);

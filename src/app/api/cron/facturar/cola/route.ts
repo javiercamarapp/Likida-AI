@@ -5,7 +5,6 @@ import { logger } from '@/lib/logger';
 import { appUrl } from '@/lib/env';
 import { hoyMx } from '@/lib/formato';
 import { estaApagado } from '@/lib/likida/interruptores';
-import { registrarLatido } from '@/lib/admin/salud';
 import { procesarLoteEnCola, type FilaCola } from '../lote';
 import { leerTextoAcotado } from '@/lib/http/cuerpo_acotado';
 
@@ -38,11 +37,9 @@ export async function POST(req: NextRequest) {
   const nextKey = process.env.QSTASH_NEXT_SIGNING_KEY;
   if (!token || !currentKey || !nextKey) {
     logger.error('qstash.cola.sin_config', { token: !!token, current: !!currentKey, next: !!nextKey });
-    // AUDITORÍA 24, BE-6 (b): este 503 era MUDO. El cron latía `ok` por
-    // encolar, QStash reintentaba dos veces contra esta puerta y tiraba el
-    // lote; /api/health seguía en verde con cero CFDI. El latido `fallo`
-    // aquí es lo que pinta el tablero de rojo en la primera corrida.
-    await registrarLatido('facturar', 'fallo', { codigo: 'qstash_config_ausente', token: !!token, current: !!currentKey, next: !!nextKey });
+    // NADIE se ha identificado todavía: esta salida (y las 401 de abajo) solo dejan log. Escribir aquí el latido
+    // permitía que cualquiera pisara el estado del cron. La configuración a medias y la cola muda (llave rotada) las
+    // detecta el lado de confianza: `../route.ts`, con `qstash_a_medias` y `cola_sin_procesar`.
     return NextResponse.json({ error: 'QStash no configurado' }, { status: 503 });
   }
 
@@ -69,14 +66,10 @@ export async function POST(req: NextRequest) {
     });
     if (!valido) {
       logger.warn('qstash.cola.firma_invalida', {});
-      // BE-6 (b): una signing key rotada en QStash y no en Vercel se ve
-      // EXACTAMENTE así — cada lote rebota 401 y nadie factura. También late.
-      await registrarLatido('facturar', 'fallo', { codigo: 'qstash_firma_invalida' });
       return NextResponse.json({ error: 'Firma inválida' }, { status: 401 });
     }
   } catch (e) {
     logger.warn('qstash.cola.verificacion_error', { err: e instanceof Error ? e.message : String(e) });
-    await registrarLatido('facturar', 'fallo', { codigo: 'qstash_firma_invalida' });
     return NextResponse.json({ error: 'No se pudo verificar la firma' }, { status: 401 });
   }
 

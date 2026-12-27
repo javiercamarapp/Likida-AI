@@ -100,7 +100,7 @@ const BASE: FacturaProveedor = {
   conceptos: 1, estado: 'pendiente', decididoPor: null, decididoEn: null,
   creadoEn: '2026-08-14T16:00:00Z',
   origen: 'correo', ocrConfianza: null, estadoSat: 'vigente', exportadaEn: null,
-  requiereRevision: false, revisionMotivo: null, fuenteDatos: 'xml', tienePdf: false, entregaId: null, entregadaEn: null,
+  requiereRevision: false, revisionMotivo: null, xmlConflicto: null, fuenteDatos: 'xml', tienePdf: false, entregaId: null, entregadaEn: null,
 };
 
 function pintarVista(facturas: FacturaProveedor[]) {
@@ -123,6 +123,11 @@ describe('VistaAgenteProveedores — lo nuevo de la 0108 se dice', () => {
     expect(html).toContain('leída de foto (OCR 0.62)');
     expect(html).toContain('revisa contra el papel');
     expect(html).toContain('subida a mano');
+  });
+
+  it('F74: un PDF sin comprobar se dice en la bandeja; uno comprobado no', () => {
+    expect(pintarVista([{ ...BASE, tienePdf: true, pdfSinComprobar: true }])).toContain('PDF sin comprobar');
+    expect(pintarVista([{ ...BASE, tienePdf: true }])).not.toContain('PDF sin comprobar');
   });
 
   it('un CFDI Cancelado ante el SAT grita; uno vigente lo dice en calma', () => {

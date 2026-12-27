@@ -20,10 +20,12 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, chmodSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { flotasDelEntorno } from './flotas.mjs';
 import { generarFlota } from './generador.mjs';
 import { sqlSiembra, sqlRespaldo, sqlReversa, sqlReversaNueva } from './sql.mjs';
 
+const COMUN = fileURLToPath(new URL('../../perfil/_comun-cinco-agentes.sh', import.meta.url));
 const PROYECTO_PROD = 'gngoqsvrxdguxvsizpbw';
 
 /** Política de gasto de las demos (tenant.config, solo al CREAR la flota; una existente conserva la suya). */
@@ -102,7 +104,7 @@ function produccion() {
 #   SUPABASE_SERVICE_ROLE_KEY='<llave service_role de producción>' \\
 #   CONFIRMO='SEMBRAR DEMOS ${PROYECTO_PROD}' ./aplicar-produccion.sh
 # Orden: comprobaciones → respaldo de la flota B (esquema ${esquema}) → usuarios en Auth → siembra A → siembra B.
-# Reversa: psql "$PROD_DATABASE_URL" -v ON_ERROR_STOP=1 -f reversa-flota-B.sql   (y reversa-flota-A.sql para quitar la A).
+# Reversa: con las mismas variables, ./aplicar-produccion.sh reversa-flota-B.sql   (y reversa-flota-A.sql para quitar la A).
 set -euo pipefail
 cd "$(dirname "$0")"
 : "\${PROD_DATABASE_URL:?falta PROD_DATABASE_URL}"
@@ -110,7 +112,22 @@ cd "$(dirname "$0")"
 [ "\${CONFIRMO:-}" = "SEMBRAR DEMOS ${PROYECTO_PROD}" ] || { echo "Falta CONFIRMO='SEMBRAR DEMOS ${PROYECTO_PROD}'"; exit 1; }
 case "$PROD_DATABASE_URL" in *${PROYECTO_PROD}*) ;; *) echo "PROD_DATABASE_URL no es del proyecto ${PROYECTO_PROD}"; exit 1;; esac
 API="https://${PROYECTO_PROD}.supabase.co"
-P() { psql "$PROD_DATABASE_URL" -X -v ON_ERROR_STOP=1 "$@"; }
+# Ni la contraseña ni la llave van en argumentos (los ve cualquier proceso del equipo), y la base se verifica por TLS.
+DB="$PROD_DATABASE_URL"
+. '${COMUN.replace(/'/g, `'\\''`)}'
+perfil_rechazar_url_ambigua
+perfil_guardar_contrasena
+perfil_exigir_tls
+LLAVE="$SUPABASE_SERVICE_ROLE_KEY"
+unset PROD_DATABASE_URL SUPABASE_SERVICE_ROLE_KEY
+P() { psql "$DB" -X -v ON_ERROR_STOP=1 "$@"; }
+case "\${1:-}" in
+  '') ;;
+  reversa-flota-A.sql|reversa-flota-B.sql) P -f "$1"; echo "✓ Reversa aplicada: $1"; exit 0 ;;
+  *) echo "Argumento desconocido: $1"; exit 2 ;;
+esac
+RESPUESTA="$(mktemp)"
+trap 'rm -rf "$RESPUESTA" "\${PERFIL_DIR_SECRETO:-/nonexistent}"' EXIT
 
 echo "▸ Comprobaciones previas"
 P -Atc "select 'migración 1037 (roles por agente): ' || case when pg_get_constraintdef(oid) like '%captura_cp%' then 'ok' else 'FALTA' end from pg_constraint where conname = 'app_user_rol_dominio'" | tee /dev/stderr | grep -q ': ok$' || { echo "Aplica primero la migración 1037."; exit 1; }
@@ -125,13 +142,13 @@ P -f 01-respaldo-flota-B.sql
 echo "▸ 2/4 Usuarios demo en Auth (@likida.test, sin contraseña)"
 while read -r correo; do
   [ -n "$correo" ] || continue
-  codigo=$(curl -sS -o /tmp/flotas-demo-auth.json -w '%{http_code}' -X POST "$API/auth/v1/admin/users" \\
-    -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H 'Content-Type: application/json' \\
-    -d "{\\"email\\":\\"$correo\\",\\"email_confirm\\":true}")
+  codigo=$(curl -sS -o "$RESPUESTA" -w '%{http_code}' -X POST "$API/auth/v1/admin/users" \\
+    -H @- -H 'Content-Type: application/json' \\
+    -d "{\\"email\\":\\"$correo\\",\\"email_confirm\\":true}" <<<"apikey: $LLAVE"$'\\n'"Authorization: Bearer $LLAVE")
   case "$codigo" in
     200|201) echo "  · $correo creado";;
-    422) grep -qiE 'already|registered|exists' /tmp/flotas-demo-auth.json && echo "  · $correo ya existía" || { cat /tmp/flotas-demo-auth.json; exit 1; };;
-    *) echo "Auth respondió $codigo para $correo"; cat /tmp/flotas-demo-auth.json; exit 1;;
+    422) grep -qiE 'already|registered|exists' "$RESPUESTA" && echo "  · $correo ya existía" || { cat "$RESPUESTA"; exit 1; };;
+    *) echo "Auth respondió $codigo para $correo"; cat "$RESPUESTA"; exit 1;;
   esac
 done < usuarios.txt
 

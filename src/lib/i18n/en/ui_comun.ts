@@ -102,6 +102,8 @@ export const ui_comun: Record<keyof typeof ui_comunEs, string> = {
   'vend.vacante': 'Vacancy',
   'vend.vendedor': 'Sales rep',
   'vend.sin_asignar': 'Unassigned',
+  'vend.cita_por_confirmar': 'Appointment to confirm',
+  'vend.cita_por_confirmar_nota': 'Someone booked with this email, unverified. Confirm it with the person and move the record to appointment.',
   'vend.sin_dato': 'no data',
   'vend.mover_a': 'Move to',
   'vend.movido': 'Stage updated.',

@@ -58,6 +58,28 @@ export async function generarSecretoPush(tenantId: string): Promise<{ secreto: s
   return { secreto, version: Number(data) };
 }
 
+/**
+ * Corta el secreto vigente Y el previo al instante, sin las 24 h de gracia de `generarSecretoPush`: es para cuando se va alguien que lo
+ * conocía. Queda uno aleatorio que nadie ha visto; el dueño genera el suyo en Conexiones cuando reconfigure su sistema. `false` = no había
+ * secreto o alguien lo rotó en medio (no se confirma nada).
+ */
+export async function cortarSecretoPush(tenantId: string): Promise<boolean> {
+  const { data: fila, error } = await acotada(
+    supabaseAdmin().from('gps_push_secreto').select('version').eq('tenant_id', tenantId).maybeSingle(), 'gps_push.cortar_leer');
+  if (error) throw new Error(`gps_push.cortar_leer: ${error.message}`);
+  if (!fila) return false;
+  const version = Number(fila.version);
+  const { data, error: errEscribir } = await acotada(
+    supabaseAdmin().from('gps_push_secreto').update({
+      secreto_cifrado: cifrar({ secreto: `lkd_gps_${randomBytes(32).toString('hex')}` }),
+      secreto_previo_cifrado: null, previo_vence_en: null, version: version + 1, rotado_en: new Date().toISOString(),
+    }).eq('tenant_id', tenantId).eq('version', version).select('tenant_id'),
+    'gps_push.cortar',
+  );
+  if (errEscribir) throw new Error(`gps_push.cortar: ${errEscribir.message}`);
+  return (data ?? []).length > 0;
+}
+
 export interface EstadoPush {
   configurado: boolean;
   version: number | null;

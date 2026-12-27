@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
 import { resolverTenantAtadoAccion, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
 import { puedeVerArea, puedeVerRuta } from '@/lib/auth/visibilidad';
-import { puedeDecidirAtencion, puedeExportar } from '@/lib/auth/permisos';
+import { puedeAdministrar, puedeDecidirAtencion, puedeExportar } from '@/lib/auth/permisos';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { numero } from '@/lib/formato';
 import { contarExcepcionesAbiertasPorTipo, listarExcepciones } from '@/lib/likida/liquidacion_externa/repo_correo';
@@ -81,7 +81,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
       try {
         const r = await decidirAtencion(s.tenantId, obj, accionCruda as AccionDecision, { userId: s.userId, rol: s.rol }, String(fd.get('nota') ?? ''),
           await dependenciasDecisionPorOmision());
-        codigo = r.estado === 'ok' ? `ok_${r.accion}` : `r_${r.motivo}`;
+        codigo = r.estado === 'ok' ? (r.correo ? 'ok_correo' : `ok_${r.accion}`) : `r_${r.motivo}`;
       } catch {
         codigo = 'r_error';
       }
@@ -144,7 +144,7 @@ export default async function PaginaAtencion({ searchParams }: { searchParams: P
         liberarEnBloque={decide ? liberarEnBloque : undefined} decidir={decide ? decidir : undefined}
         detalle={detalle && (
           <PanelDetalleAtencion
-            tr={tr} lectura={detalle} decidir={decidir} puedeDecidir={decide}
+            tr={tr} lectura={detalle} decidir={decidir} puedeDecidir={decide} puedeAprobarCorreo={puedeAdministrar(rol)}
             hrefOperador={verOperadores ? (id) => `/dashboard/operadores/${id}${sufijo}` : null}
             hrefCerrar={`${RUTA_ATENCION}${qs(paramsLista)}#bandeja`}
             hrefLiquidacion={(id) => `${RUTA_ATENCION}${qs([...paramsLista, ['det', `liq:${id}`]])}#detalle-atencion`}

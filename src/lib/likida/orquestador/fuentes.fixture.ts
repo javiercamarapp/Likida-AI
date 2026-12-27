@@ -3,7 +3,7 @@ import type { DatosTablero } from '../conductor/repo_validacion';
 import { configApagada } from '../vigia/tipos';
 import type { EscalacionValida, TareaAbierta } from './escalamiento';
 import { llaveDedupe } from './escalamiento';
-import { tareaEsDeDinero } from './permisos';
+import { rolPuedeLeerTarea, tareaEsDeDinero } from './permisos';
 import type { CobrosPeaje, EntradaTableroConCatalogos, Fuentes, ResultadoCrearEscalacion, RevisionPeaje } from './fuentes';
 import { MAX_ARCHIVOS_PEAJE, elegirArchivos, type ArchivoPeaje } from './consultas_periodo';
 import type { PosicionUnidad } from './tablero_viajes';
@@ -104,11 +104,18 @@ export function crearFuentesEnMemoria(mundos: Record<string, MundoFlota>) {
     },
     async revisionPeaje(t, id) { return mundo('revisionPeaje', t).peajes?.revisiones?.[id] ?? null; },
     async jornada(t) { return mundo('jornada', t).jornada ?? null; },
+    async contarEscalacionesAbiertas(t, rol) { return (tareas.get(t) ?? []).filter((x) => rolPuedeLeerTarea(rol, x)).length; },
+    async escalacionAbierta(t, id) { return (tareas.get(t) ?? []).find((x) => x.id === id) ?? null; },
     async escalacionesAbiertas(t, limite, filtro) {
       // Como la base (A37-S17-03): el filtro de dinero se aplica ANTES del límite, de la más reciente a la más antigua.
       // Sin límite ni filtro se conserva el orden de inserción de siempre.
       let l = (tareas.get(t) ?? []).map(({ dedupe: _d, tenantId: _t, usuarioId: _u, ...x }) => x);
       if (filtro?.soloDinero) l = l.filter(tareaEsDeDinero);
+      if (filtro?.rol !== undefined) {
+        l = l.filter((x) => rolPuedeLeerTarea(filtro.rol, x))
+          .sort((a, b) => Number(b.motivo === 'posible_emergencia') - Number(a.motivo === 'posible_emergencia') || b.creadaEn.localeCompare(a.creadaEn))
+          .slice(0, limite);
+      }
       if (limite !== undefined && filtro?.soloDinero) l = [...l].sort((a, b) => (a.creadaEn < b.creadaEn ? 1 : a.creadaEn > b.creadaEn ? -1 : 0)).slice(0, limite);
       return l;
     },

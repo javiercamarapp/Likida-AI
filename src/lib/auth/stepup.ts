@@ -5,10 +5,11 @@ import type { VeredictoMfaSuperadmin } from './mfa';
 // TOTP ESCALONADO PARA ACCIONES DE RIESGO — F9, CT-SEG-05 / CT-ENT-01.
 //
 // DECISIÓN PENDIENTE DE JAVIER: D8 («TOTP para dueño y contador», fila 10 de
-// TAREAS-JAVIER.md). Hasta que la apruebe, TODO este módulo está APAGADO por
-// omisión: con la palanca apagada no hace ninguna llamada a Supabase y ninguna
-// acción cambia de comportamiento (la política incremental de `mfa.ts` sigue
-// siendo la única vigente). Se enciende con `LIKIDA_TOTP_ESCALONADO=obligatorio`.
+// TAREAS-JAVIER.md). Lo que esa decisión enciende es la OBLIGACIÓN DE INSCRIBIRSE
+// (`LIKIDA_TOTP_ESCALONADO=obligatorio`). Sin la variable rige la política
+// incremental (F40): quien YA inscribió un factor verificado lo teclea en las
+// acciones sensibles y en las lecturas de dinero —es lo que Mi perfil le promete
+// al activarlo—, y a quien no tiene factor no le cambia nada.
 //
 // QUÉ HACE ENCENDIDO. Para el dueño (`flota_admin`) y el contador:
 //   · las cinco acciones de riesgo —emitir CFDI, llaves de API, cambio de
@@ -28,7 +29,7 @@ import type { VeredictoMfaSuperadmin } from './mfa';
 //
 // FALLAR CERRADO: si no se pudo preguntar (Supabase Auth caído), no pasa.
 //
-// ESCAPES QUE SE CERRARON (escaneo de seguridad, 2-dic-2026; con la palanca apagada nada de esto cambia nada):
+// ESCAPES QUE SE CERRARON (escaneo de seguridad, 2-dic-2026):
 //   · F5/F43/F47/F48/F32/F38: la puerta común de /api por cookie (`tenant-api.ts`) pedía el paso solo a una lista de rutas de
 //     exporte; /api/v1 por cookie, el exporte de jornada y el XML timbrado quedaban fuera. Ahora lo pide a TODA petición por cookie
 //     de dueño o contador (`acceso_api` para lo que no es dinero). La llave de API (Bearer) no pasa por esa puerta y no cambia.
@@ -129,13 +130,28 @@ export function veredictoEscalonado(
   if (!i.legible) return 'no_verificable';
   if (!i.inscrito) return 'inscribir';
   if (!factoresAnterioresALaSesion(i)) return 'factor_reciente';
-  if (i.aal !== 'aal2') return 'retar';
-  // AAL2 sin marca de tiempo legible: no se puede probar que sea reciente. Cerrado.
-  if (i.totpVerificadoEn === null) return 'retar';
+  return aal2Vigente(i, ahoraMs, topeMin) ? 'ok' : 'retar';
+}
+
+/** PURA. ¿Hay un código tecleado en esta sesión y sigue dentro del tope? AAL2 sin marca legible no se prueba reciente: cerrado. */
+function aal2Vigente(i: InstantaneaMfa, ahoraMs: number, topeMin: number): boolean {
+  if (i.aal !== 'aal2' || i.totpVerificadoEn === null) return false;
   const edadMs = ahoraMs - i.totpVerificadoEn * 1000;
   // Un reloj adelantado del lado de Auth (marca futura) no es «reciente de sobra»: tolerancia de un minuto, más allá se cierra.
-  if (edadMs < -60_000) return 'retar';
-  return edadMs <= topeMin * 60_000 ? 'ok' : 'retar';
+  return edadMs >= -60_000 && edadMs <= topeMin * 60_000;
+}
+
+/**
+ * PURA (F40). El veredicto cuando la inscripción NO es obligatoria: sin factor pasa; con factor, el código vigente.
+ *
+ * No aplica `factor_reciente`: ahí la inscripción es optativa, así que un factor dado de alta en esta sesión no abre nada que no
+ * estuviera ya abierto, y sumar un segundo factor a una cuenta que ya tiene uno exige AAL2 en Auth. Pedir salir y volver a entrar a
+ * quien acaba de activarlo solo estorbaría.
+ */
+export function veredictoIncremental(i: InstantaneaMfa, ahoraMs: number, topeMin: number): VeredictoEscalonado {
+  if (!i.legible) return 'no_verificable';
+  if (!i.inscrito) return 'ok';
+  return aal2Vigente(i, ahoraMs, topeMin) ? 'ok' : 'retar';
 }
 
 /** Las marcas (epoch s) de `amr` en el formato con fecha. El formato RFC (solo nombres) no trae marcas: devuelve []. */
@@ -215,15 +231,35 @@ export function mensajeStepUp(accion: AccionRiesgo, veredicto: Exclude<Veredicto
 }
 
 /**
- * Veredicto de la sesión actual para un rol. `ok` sin tocar Supabase cuando la palanca está apagada o el rol no está alcanzado.
- * `sbDe` se inyecta para las pruebas; en producción es el cliente de la cookie.
+ * Qué se está abriendo:
+ *  · `sensible`: una acción de riesgo o una lectura de dinero. Rige siempre, también para quien se inscribió por su cuenta (F40).
+ *  · `panel`: el resto del panel. Solo pide el factor cuando es obligatorio (D8).
  */
+export type AlcanceStepUp = 'sensible' | 'panel';
+
+export interface OpcionesStepUp {
+  env?: Record<string, string | undefined>;
+  ahoraMs?: number;
+  /** Se inyecta para las pruebas; en producción es el cliente de la cookie. */
+  sbDe?: () => Promise<SupabaseClient>;
+  /** Por omisión `sensible`: quien no lo diga queda del lado cerrado. */
+  alcance?: AlcanceStepUp;
+  /**
+   * `SessionTenant.factorInscrito`: lo que Auth contestó al leer la sesión de ESTA petición. `false` ahorra la segunda ida a Auth de
+   * quien no tiene factor; `undefined` = no se sabe, y entonces se pregunta.
+   */
+  factorInscrito?: boolean;
+}
+
+/** Veredicto de la sesión actual para un rol. `ok` sin preguntar a Auth cuando el rol o la política no lo alcanzan. */
 export async function veredictoStepUp(
   rol: string | null | undefined,
-  opts: { env?: Record<string, string | undefined>; ahoraMs?: number; sbDe?: () => Promise<SupabaseClient> } = {},
+  opts: OpcionesStepUp = {},
 ): Promise<VeredictoEscalonado> {
   const env = opts.env ?? process.env;
-  if (!totpEscalonadoActivo(env) || !rolConStepUp(rol)) return 'ok';
+  if (!rolConStepUp(rol)) return 'ok';
+  const obligatorio = totpEscalonadoActivo(env);
+  if (!obligatorio && (opts.alcance === 'panel' || opts.factorInscrito === false)) return 'ok';
   const sbDe = opts.sbDe ?? (async () => (await import('@/lib/supabase/server')).supabaseServer());
   let instantanea: InstantaneaMfa;
   try {
@@ -231,19 +267,34 @@ export async function veredictoStepUp(
   } catch {
     return 'no_verificable';
   }
-  return veredictoEscalonado(instantanea, opts.ahoraMs ?? Date.now(), topeSesionMfaMin(env));
+  const evaluar = obligatorio ? veredictoEscalonado : veredictoIncremental;
+  return evaluar(instantanea, opts.ahoraMs ?? Date.now(), topeSesionMfaMin(env));
+}
+
+/** El código estable con que las rutas de API dicen «falta tu segundo factor» (la interfaz ramifica sobre él, no sobre el texto). */
+export { CODIGO_SEGUNDO_FACTOR } from './segundo_factor_codigo';
+
+/** A dónde se manda a la persona a inscribir o teclear su código. */
+export function rutaVerificacion(veredicto: Exclude<VeredictoEscalonado, 'ok'>): string {
+  return `/dashboard/mi-perfil?exige=${veredicto}`;
+}
+
+export interface RechazoStepUp {
+  veredicto: Exclude<VeredictoEscalonado, 'ok'>;
+  mensaje: string;
+  verificar: string;
 }
 
 /**
- * La guarda de una acción de riesgo: `null` si pasa, o el texto para la pantalla si no. Deja huella `step_up_rechazado`
- * (best-effort, sin esperar) para que el rechazo sea visible en Trust & Safety.
+ * La guarda de una acción de riesgo, con lo que una API necesita para mandar a verificar: `null` si pasa. Deja huella
+ * `step_up_rechazado` (best-effort, sin esperar) para que el rechazo sea visible en Trust & Safety.
  */
-export async function exigirStepUpAccion(
+export async function evaluarStepUpAccion(
   rol: string | null | undefined,
   accion: AccionRiesgo,
   ctx: { tenantId?: string | null; userId?: string | null } = {},
-  opts: Parameters<typeof veredictoStepUp>[1] = {},
-): Promise<string | null> {
+  opts: OpcionesStepUp = {},
+): Promise<RechazoStepUp | null> {
   const v = await veredictoStepUp(rol, opts);
   if (v === 'ok') return null;
   void (async () => {
@@ -256,7 +307,17 @@ export async function exigirStepUpAccion(
       });
     } catch { /* best-effort total */ }
   })();
-  return mensajeStepUp(accion, v);
+  return { veredicto: v, mensaje: mensajeStepUp(accion, v), verificar: rutaVerificacion(v) };
+}
+
+/** Lo mismo para una server action: `null` si pasa, o el texto para la pantalla si no. */
+export async function exigirStepUpAccion(
+  rol: string | null | undefined,
+  accion: AccionRiesgo,
+  ctx: { tenantId?: string | null; userId?: string | null } = {},
+  opts: OpcionesStepUp = {},
+): Promise<string | null> {
+  return (await evaluarStepUpAccion(rol, accion, ctx, opts))?.mensaje ?? null;
 }
 
 /**

@@ -27,6 +27,7 @@ const intakeDelta = vi.fn();
 const sendText = vi.fn();
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
 
+vi.mock('@/lib/ratelimit', async (original) => ({ ...(await original<Record<string, unknown>>()), rateLimit: vi.fn(async () => true) }));
 vi.mock('@/lib/agents/run', () => ({ runAgent: vi.fn() }));
 const anclarUbicacionIncidencia = vi.fn();
 vi.mock('@/lib/likida/asistencia_wa', async (original) => ({

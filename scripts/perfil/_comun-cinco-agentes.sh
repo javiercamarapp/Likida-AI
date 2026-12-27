@@ -25,6 +25,61 @@ perfil_requerir_db() {
   [ -n "$DB" ] || perfil_uso_error "❌ Falta DATABASE_URL (o --env-file <ruta>)."
   command -v psql >/dev/null 2>&1 || perfil_uso_error "❌ Falta psql."
   perfil_rechazar_url_ambigua   # antes de leer el host: cubre aplicar, revertir y verificar (también en solo lectura)
+  perfil_guardar_contrasena
+  perfil_exigir_tls
+}
+
+# F115: los argumentos de un proceso los ve cualquier usuario del equipo. La contraseña sale de la URL y pasa a psql en un archivo de
+# contraseñas temporal, solo del dueño, que se borra al salir; `$DB` queda sin ella y ya se puede usar como argumento.
+perfil_guardar_contrasena() {
+  local esquema="${DB%%://*}" resto="${DB#*://}" authority cola usuario clave
+  authority="${resto%%[/?]*}"; cola="${resto#"$authority"}"
+  case "$authority" in *@*) ;; *) return 0 ;; esac
+  usuario="${authority%@*}"
+  case "$usuario" in *:*) ;; *) return 0 ;; esac
+  clave="${usuario#*:}"
+  DB="$esquema://${usuario%%:*}@${authority##*@}$cola"
+  [ -n "$clave" ] || return 0
+  # De la forma de URL (%XX) al texto real; las diagonales inversas propias se protegen antes de interpretar.
+  clave="$(printf '%s' "$clave" | sed -e 's/\\/\\\\/g' -e 's/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g')"
+  clave="$(printf '%b.' "$clave")"; clave="${clave%.}"
+  case "$clave" in *$'\n'*|*$'\r'*) perfil_uso_error "❌ La contraseña de DATABASE_URL trae un salto de línea." ;; esac
+  # En ese archivo `:` y la diagonal inversa van escapados.
+  clave="$(printf '%s' "$clave" | sed -e 's/\\/\\\\/g' -e 's/:/\\:/g')"
+  PERFIL_DIR_SECRETO="$(mktemp -d "${TMPDIR:-/tmp}/likida-perfil.XXXXXX")"
+  trap 'rm -rf "$PERFIL_DIR_SECRETO"' EXIT
+  trap 'exit 130' INT TERM HUP
+  ( umask 077; printf '*:*:*:*:%s\n' "$clave" > "$PERFIL_DIR_SECRETO/pgpass" )
+  export PGPASSFILE="$PERFIL_DIR_SECRETO/pgpass"
+  unset PGPASSWORD DATABASE_URL
+}
+
+# TLS verificado contra toda base que no esté en esta máquina: sin él, quien esté en medio de la red puede hacerse pasar por la base. En
+# libpq los parámetros de la URL mandan sobre las variables PGSSL*, así que los ssl* que traiga se quitan y aquí se fijan los buenos; las
+# variables se dejan iguales para la CLI de Supabase. El loopback sigue como estaba (la pila local no habla TLS; un túnel ya va cifrado).
+# PERFIL_SSLROOTCERT: el certificado raíz de una base que no sea de Supabase.
+perfil_exigir_tls() {
+  local ca base query parte resto ruta
+  case "$(perfil_host)" in 127.0.0.1|localhost|::1) return 0 ;; esac
+  ca="${PERFIL_SSLROOTCERT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/ci/certs/supabase-root-2021.crt}"
+  if [ ! -r "$ca" ]; then
+    echo "❌ No se puede leer el certificado raíz ($ca). Sin él no se comprueba con qué base se habla, y no se conecta." >&2; exit 4
+  fi
+  base="${DB%%\?*}"; query=""
+  case "$DB" in *\?*) resto="${DB#*\?}&" ;; *) resto="" ;; esac
+  while [ -n "$resto" ]; do
+    parte="${resto%%&*}"; resto="${resto#*&}"
+    [ -n "$parte" ] || continue
+    # El nombre se compara ya decodificado: `%73slmode` también es sslmode.
+    case "$(printf '%b' "$(printf '%s' "${parte%%=*}" | sed 's/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g')" | tr '[:upper:]' '[:lower:]')" in
+      ssl*|gssencmode|requiressl) ;;
+      *) query="$query$parte&" ;;
+    esac
+  done
+  ruta="$(printf '%s' "$ca" | sed -e 's/%/%25/g' -e 's/ /%20/g' -e 's/&/%26/g' -e 's/?/%3F/g' -e 's/=/%3D/g')"
+  DB="$base?${query}sslmode=verify-full&sslrootcert=$ruta"
+  export PGSSLMODE=verify-full PGSSLROOTCERT="$ca"
+  echo "Conexión con TLS verificado. Si la base no presenta un certificado de esa raíz, psql lo dirá y no se hace nada." >&2
 }
 
 # Host de la URL (sin usuario ni contraseña): postgres://u:p@HOST:5432/db -> HOST
@@ -78,11 +133,13 @@ perfil_rechazar_url_ambigua() {
   case "$sin_esquema" in *\?*) query="${sin_esquema#*\?}" ;; *) query="" ;; esac
   if [ -n "$query" ]; then
     decodificada="$(printf '%b' "$(printf '%s' "$query" | sed 's/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g')" | tr '[:upper:]' '[:lower:]')"
-    if printf '%s' "$decodificada" | grep -Eq '(^|&)[[:space:]]*(host|hostaddr|service)[[:space:]]*='; then
-      echo "❌ La URL trae host=, hostaddr= o service= en la query: libpq se conectaría a un host distinto del que se valida. Quítalo." >&2
+    if printf '%s' "$decodificada" | grep -Eq '(^|&)[[:space:]]*(host|hostaddr|service|password|passfile)[[:space:]]*='; then
+      echo "❌ La URL trae host=, hostaddr=, service=, password= o passfile= en la query: cambian el destino que se valida o dejan la contraseña a la vista. Quítalo." >&2
       exit 4
     fi
   fi
+  # Las variables de libpq que cambian el destino por fuera de la URL no se heredan.
+  unset PGHOST PGHOSTADDR PGSERVICE PGSERVICEFILE
   resto="${authority#*@}"
   case "$resto" in *@*) echo "❌ La URL tiene más de un '@' en el authority; ambigua." >&2; exit 4 ;; esac
 }

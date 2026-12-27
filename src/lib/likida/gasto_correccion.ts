@@ -32,6 +32,7 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '@/lib/likida/presupuesto';
 import { anotarBitacora } from '@/lib/likida/bitacora_escritura';
+import { litrosPorConfirmar } from '@/lib/likida/litros_declarados';
 import { logger } from '@/lib/logger';
 
 export interface CorreccionDeMonto {
@@ -195,6 +196,50 @@ export async function corregirMontoGasto(c: CorreccionDeMonto): Promise<Resultad
   }, { evento: 'gasto.correccion_sin_bitacora' });
 
   return { ok: true, antes, despues: montoNuevo };
+}
+
+export type ResultadoLitros =
+  | { ok: true; litros: number }
+  | { ok: false; motivo: 'sin_motivo' | 'sin_actor' | 'sin_pendiente' | 'error' };
+
+/**
+ * La oficina da por buenos los litros de una factura que no coincidían con el ticket. NUNCA lanza.
+ *
+ * Confirma las DOS cifras que tenía a la vista: si entre tanto llegó otro archivo ya no son ésas y sigue pendiente. No toca montos
+ * ni la liquidación cerrada: cuenta cuando el viaje se vuelve a cuadrar.
+ */
+export async function confirmarLitrosGasto(c: {
+  tenantId: string; gastoId: string; visto: { factura: number; ticket: number };
+  actor: { id?: string | null; email?: string | null }; motivo: string;
+}): Promise<ResultadoLitros> {
+  const motivo = c.motivo.trim().slice(0, 500);
+  const por = c.actor.email ?? c.actor.id ?? null;
+  if (!motivo) return { ok: false, motivo: 'sin_motivo' };
+  if (!por) return { ok: false, motivo: 'sin_actor' };
+  const { data: fila, error } = await acotada(
+    supabaseAdmin().from('gasto').select('id, viaje_id, ocr_extra').eq('id', c.gastoId).eq('tenant_id', c.tenantId).maybeSingle(),
+    'confirmarLitrosGasto.leer',
+  );
+  if (error) {
+    logger.error('gasto.litros_lectura', { tenant: c.tenantId, gasto: c.gastoId, err: error.message });
+    return { ok: false, motivo: 'error' };
+  }
+  const p = litrosPorConfirmar(fila?.ocr_extra as Record<string, unknown> | null | undefined);
+  if (!fila || !p || p.factura !== c.visto.factura || p.ticket !== c.visto.ticket) return { ok: false, motivo: 'sin_pendiente' };
+  const r = await mezclarOcrExtraAtomico({
+    tenantId: c.tenantId, gastoId: c.gastoId, contexto: 'confirmarLitrosGasto.mezclar',
+    parche: { litrosConfirmados: { ...p, motivo, por, en: new Date().toISOString() } },
+  });
+  if (!r || 'error' in r) {
+    logger.error('gasto.litros_error', { tenant: c.tenantId, gasto: c.gastoId, err: r?.error.message ?? 'sin la función de mezcla' });
+    return { ok: false, motivo: 'error' };
+  }
+  if (r.filas === 0) return { ok: false, motivo: 'sin_pendiente' };
+  await anotarBitacora({
+    tenantId: c.tenantId, actor: c.actor, accion: 'gasto.confirmar_litros', entidad: 'gasto', entidadId: c.gastoId,
+    detalle: { litros_factura: p.factura, litros_ticket: p.ticket, motivo, viaje: fila.viaje_id },
+  }, { evento: 'gasto.litros_sin_bitacora' });
+  return { ok: true, litros: p.factura };
 }
 
 /**

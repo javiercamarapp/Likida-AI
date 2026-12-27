@@ -56,9 +56,16 @@ export const LIMITES_ZIP: LimitesZip = {
   maxBytesZip: 12 * 1024 * 1024,
 };
 
+/**
+ * Lo que queda por descomprimir entre TODOS los zip de un mismo correo. Los límites de arriba son por archivo: sin una cuenta común, un
+ * correo con sesenta zips dentro de norma sumaría sesenta veces el máximo en memoria. Se va gastando al leer, también en lo que se rechaza.
+ */
+export interface PresupuestoZip { bytes: number; entradas: number }
+export const presupuestoZipDeCorreo = (): PresupuestoZip => ({ bytes: 48 * 1024 * 1024, entradas: 200 });
+
 export type MotivoZipRechazado =
   | 'no_es_zip' | 'zip64' | 'multidisco' | 'corrupto' | 'demasiado_grande' | 'demasiadas_entradas'
-  | 'solapado' | 'bomba';
+  | 'solapado' | 'bomba' | 'presupuesto_del_correo';
 
 export type MotivoEntradaOmitida =
   | 'ruta_peligrosa' | 'cifrado' | 'metodo_no_soportado' | 'entrada_grande' | 'crc_no_coincide'
@@ -118,6 +125,7 @@ interface CtxZip {
   lim: LimitesZip;
   bytesTotales: number;
   entradasVistas: number;
+  presupuesto: PresupuestoZip;
 }
 
 interface EntradaCd {
@@ -201,6 +209,8 @@ function leerNivel(buf: Buffer, profundidad: number, ctx: CtxZip, salida: Result
 
   ctx.entradasVistas += cd.entradas.length;
   if (ctx.entradasVistas > lim.maxEntradas) return 'demasiadas_entradas';
+  if (cd.entradas.length > ctx.presupuesto.entradas) return 'presupuesto_del_correo';
+  ctx.presupuesto.entradas -= cd.entradas.length;
 
   // SOLAPES: ningún par de entradas puede compartir bytes de datos (bomba de solape).
   const rangos: Array<{ inicio: number; fin: number }> = [];
@@ -229,6 +239,9 @@ function leerNivel(buf: Buffer, profundidad: number, ctx: CtxZip, salida: Result
     if (e.tamano > lim.maxBytesEntrada) { salida.omitidas.push({ ruta, motivo: 'entrada_grande' }); continue; }
     if (e.tamano > lim.pisoRazon && e.tamano / Math.max(1, e.comprimido) > lim.maxRazon) return 'bomba';
     if (ctx.bytesTotales + e.tamano > lim.maxBytesTotal) return 'bomba';
+    if (e.tamano > ctx.presupuesto.bytes) return 'presupuesto_del_correo';
+    // Se descuenta ANTES de descomprimir: lo que resulte dañado o mentiroso también costó.
+    ctx.presupuesto.bytes -= e.tamano;
     if (e.metodo === 0 && e.comprimido !== e.tamano) { salida.omitidas.push({ ruta, motivo: 'corrupta' }); continue; }
 
     const { inicio, fin } = rangos[i];
@@ -275,13 +288,15 @@ function leerNivel(buf: Buffer, profundidad: number, ctx: CtxZip, salida: Result
  * Lee un zip con todos los límites. NUNCA lanza: cualquier problema es un `rechazado` (zip entero) o una
  * entrada en `omitidas`. Si `rechazado` no es null, `entradas` viene VACÍO.
  */
-export function leerZipSeguro(bytes: Uint8Array, limites: Partial<LimitesZip> = {}): ResultadoZip {
+export function leerZipSeguro(
+  bytes: Uint8Array, limites: Partial<LimitesZip> = {}, presupuesto: PresupuestoZip = presupuestoZipDeCorreo(),
+): ResultadoZip {
   const lim = { ...LIMITES_ZIP, ...limites };
   const salida: ResultadoZip = { entradas: [], omitidas: [], rechazado: null };
   try {
     const buf = aBuffer(bytes);
     if (!pareceZip(buf)) { salida.rechazado = 'no_es_zip'; return salida; }
-    const motivo = leerNivel(buf, 0, { lim, bytesTotales: 0, entradasVistas: 0 }, salida);
+    const motivo = leerNivel(buf, 0, { lim, bytesTotales: 0, entradasVistas: 0, presupuesto }, salida);
     if (motivo) return { entradas: [], omitidas: salida.omitidas, rechazado: motivo };
     return salida;
   } catch {

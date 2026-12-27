@@ -37,7 +37,7 @@ vi.mock('@/lib/correo/enviar', () => ({ correoConfigurado: dobles.correoConfigur
 vi.mock('@/lib/likida/conectores/cofre', () => ({ cofreConfigurado: dobles.cofreConfigurado }));
 vi.mock('@/lib/env', () => ({ envHealth: dobles.envHealth, faltantes: dobles.faltantes }));
 vi.mock('@/lib/ratelimit', () => ({ redisConfigurado: dobles.redisConfigurado }));
-vi.mock('@/lib/likida/presupuesto', () => ({ acotada: dobles.acotada }));
+vi.mock('@/lib/likida/presupuesto', async (importar) => ({ ...(await importar<typeof import('@/lib/likida/presupuesto')>()), acotada: dobles.acotada }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => '/admin/salud-sistema', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/admin/salud', async (importar) => ({ ...(await importar<typeof import('@/lib/admin/salud')>()), detalleLatidos: dobles.detalleLatidos, leerEstado30Dias: dobles.leerEstado30Dias }));
 vi.mock('@/lib/admin/slo', () => ({ getSLOs: dobles.getSLOs }));

@@ -29,7 +29,7 @@ export function renderizarDocVerificacion(guiones: readonly GuionPortal[], regis
   const out: string[] = [];
   out.push('# Verificación de portales de autofactura (runbook)');
   out.push('');
-  out.push('> Generado desde el código por `npx tsx scripts/generar-doc-verificacion.ts`. **No lo edites a mano**: una prueba falla si difiere del render.');
+  out.push('> Generado desde el código por `node scripts/correr-ts.mjs scripts/generar-doc-verificacion.ts`. **No lo edites a mano**: una prueba falla si difiere del render.');
   out.push('');
   out.push('## Qué significa «verificado»');
   out.push('');
@@ -47,8 +47,8 @@ export function renderizarDocVerificacion(guiones: readonly GuionPortal[], regis
   out.push('## Cómo se corre (una persona, una visita, solo lectura)');
   out.push('');
   out.push('```bash');
-  out.push('npx tsx scripts/verificar-portal.mjs --listar');
-  out.push('npx tsx scripts/verificar-portal.mjs <clave> --visita-real --yo "Nombre Apellido"');
+  out.push('node scripts/correr-ts.mjs scripts/verificar-portal.mjs --listar');
+  out.push('node scripts/correr-ts.mjs scripts/verificar-portal.mjs <clave> --visita-real --yo "Nombre Apellido"');
   out.push('```');
   out.push('');
   out.push('1. Exige `--visita-real` y `--yo`, una terminal interactiva (no corre en CI ni redirigido) y que teclees la frase `VISITAR <CLAVE> EN EL PORTAL REAL`.');
@@ -58,7 +58,7 @@ export function renderizarDocVerificacion(guiones: readonly GuionPortal[], regis
   out.push('5. **Revisa el diff antes de commitear**: el DOM saneado va a git (`sanearHtml` quita scripts, valores, tokens, correos y RFC, pero es la primera barrera, no la única).');
   out.push('6. Con el portal verificado, la emisión real sigue el flujo supervisado de `docs/operacion/agente-autofactura.md` (bandera por flota, límites, confirmación humana por lote).');
   out.push('');
-  out.push('Si sale `no_graduar_selectores`, el reporte lista cuáles faltaron y el inventario real de la página: corrige los candidatos en `portales.ts`, regenera fixtures (`npx tsx scripts/generar-fixtures-portales.ts`) y vuelve a correr. Si sale `no_graduar_captcha`, ese portal va por vinculación asistida / modo asistido, no por emisión automática.');
+  out.push('Si sale `no_graduar_selectores`, el reporte lista cuáles faltaron y el inventario real de la página: corrige los candidatos en `portales.ts`, regenera fixtures (`node scripts/correr-ts.mjs scripts/generar-fixtures-portales.ts`) y vuelve a correr. Si sale `no_graduar_captcha`, ese portal va por vinculación asistida / modo asistido, no por emisión automática.');
   out.push('');
   out.push('## Estado por portal');
   out.push('');
@@ -88,7 +88,7 @@ export function renderizarDocVerificacion(guiones: readonly GuionPortal[], regis
     if (g.lecturaDeCampo) out.push(`- Selectores copiados del DOM real el ${g.lecturaDeCampo.fecha} (${g.lecturaDeCampo.acta}); el pre-vuelo debería confirmarlos.`);
     else out.push('- Selectores derivados de la etiqueta del campo (hipótesis): el pre-vuelo puede no resolver todo.');
     if (ficha?.noAutomatizable) out.push(`- **No se automatiza**: ${ficha.noAutomatizable.razon} — ${ficha.noAutomatizable.nota}`);
-    out.push(`- Comando: \`npx tsx scripts/verificar-portal.mjs ${g.comercio} --visita-real --yo "Nombre Apellido"\``);
+    out.push(`- Comando: \`node scripts/correr-ts.mjs scripts/verificar-portal.mjs ${g.comercio} --visita-real --yo "Nombre Apellido"\``);
     out.push('');
   }
   return `${out.join('\n')}\n`;

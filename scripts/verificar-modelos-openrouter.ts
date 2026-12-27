@@ -1,7 +1,7 @@
 // Verifica contra la API PÚBLICA de OpenRouter (sin llave) que cada modelo que Likida usa EXISTE y
 // que sus precios y modalidades siguen siendo los de la foto `src/lib/llm/fixtures/openrouter_modelos_*.json`.
-//   npx tsx scripts/verificar-modelos-openrouter.ts            # solo reporta
-//   npx tsx scripts/verificar-modelos-openrouter.ts --escribir # reescribe la foto con lo de hoy
+//   node scripts/correr-ts.mjs scripts/verificar-modelos-openrouter.ts            # solo reporta
+//   node scripts/correr-ts.mjs scripts/verificar-modelos-openrouter.ts --escribir # reescribe la foto con lo de hoy
 // No corre en CI (necesita red): úsalo antes de cambiar un modelo y al re-verificar precios (p. ej. el
 // 1-ene-2027, cuando gemini-3.8-flash duplica su precio).
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';

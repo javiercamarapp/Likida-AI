@@ -29,6 +29,12 @@ const resolverCuentaOficina = vi.fn(async (): Promise<Record<string, unknown> | 
 const guardarConsolidado = vi.fn(async () => ({ cfdiXmlId: 'xml', totalLineas: 3, conciliadas: 3, porConciliar: 0 }));
 const getGastos = vi.fn(async (..._a: unknown[]) => [] as unknown[]);
 
+// El SAT contesta lo que cada prueba necesite; por omisión, que el CFDI está vigente.
+const comprobarCfdi = vi.fn(async (_c: unknown, origen: string) => ({ origen, confianza: 2, estadoSat: 'vigente', efos: false, efosRevisar: false }) as Record<string, unknown>);
+vi.mock('@/lib/likida/intake/procedencia_cfdi', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  comprobarCfdi: (...a: unknown[]) => comprobarCfdi(...(a as [unknown, string])),
+}));
 vi.mock('@/lib/agents/run', () => ({ runAgent: vi.fn() }));
 vi.mock('@/lib/likida/intake/cfdi_xml', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -54,6 +60,7 @@ vi.mock('@/lib/likida/repo', () => ({
   resolverHuerfanos: vi.fn(), marcarHuerfanosOfrecidos: vi.fn(),
   addGasto: (...a: unknown[]) => addGasto(...a),
   getGastos: (...a: unknown[]) => getGastos(...a), updateGastoCfdiXml: (...a: unknown[]) => updateGastoCfdiXml(...a),
+  leerXmlGuardado: vi.fn(async () => null),
   saveCfdiXmlRaw: (...a: unknown[]) => saveCfdiXmlRaw(...a),
   gastoExistePorHash: vi.fn(async () => false), gastoPorHash: vi.fn(async () => null),
   enriquecerGastoConCodigo: vi.fn(), guardarCodigoPendiente: vi.fn(),
@@ -161,7 +168,7 @@ describe('una nota de crédito (TipoDeComprobante=E) no es un gasto deducible', 
   it('el XML SÍ se conserva (CFF 30) sin ligarlo a ningún gasto', async () => {
     parseCfdiXml.mockReturnValue(notaCredito());
     await processInbound(xmlMsg);
-    expect(saveCfdiXmlRaw).toHaveBeenCalledWith('t1', notaCredito().uuid, null, expect.any(String));
+    expect(saveCfdiXmlRaw).toHaveBeenCalledWith('t1', notaCredito().uuid, null, expect.any(String), expect.objectContaining({ origen: 'chofer', confianza: 0 }));
   });
 
   it('se le dice al operador que es una nota de crédito, no un gasto', async () => {
@@ -202,7 +209,7 @@ describe('nota de crédito multiconcepto: las tres puertas conservan sin concili
     expect(guardarConsolidado).not.toHaveBeenCalled();
     expect(addGasto).not.toHaveBeenCalled();
     expect(updateGastoCfdiXml).not.toHaveBeenCalled();
-    expect(saveCfdiXmlRaw).toHaveBeenCalledExactlyOnceWith('t1', notaCredito().uuid, null, '<cfdi:Comprobante/>');
+    expect(saveCfdiXmlRaw).toHaveBeenCalledExactlyOnceWith('t1', notaCredito().uuid, null, '<cfdi:Comprobante/>', expect.objectContaining({ origen: p === 'oficina' ? 'oficina' : 'chofer' }));
     expect(salientes).toHaveLength(1);
     expect(salientes[0]).toMatch(/nota de crédito/i);
     expect(salientes[0]).toMatch(/guard[eé].*archivo/i);

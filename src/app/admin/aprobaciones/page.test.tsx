@@ -36,7 +36,13 @@ const dobles = vi.hoisted(() => ({
   vaciarVencidas: vi.fn(),
   leerResumenBandeja: vi.fn(),
   getBandejaEscalaciones: vi.fn(),
+  listarRespuestasPendientes: vi.fn(),
+  decidirRespuestaPendiente: vi.fn(),
 }));
+vi.mock('@/lib/correo/respuesta_pendiente', async (importar) => ({
+  ...(await importar<typeof import('@/lib/correo/respuesta_pendiente')>()), listarRespuestasPendientes: dobles.listarRespuestasPendientes,
+}));
+vi.mock('@/lib/correo/respuesta_pendiente_decidir', () => ({ decidirRespuestaPendiente: dobles.decidirRespuestaPendiente }));
 vi.mock('@/lib/admin/cola-aprobacion', async (importar) => ({
   ...(await importar<typeof import('@/lib/admin/cola-aprobacion')>()),
   contarVencidas: dobles.contarVencidas,
@@ -66,6 +72,7 @@ vi.mock('@/lib/likida/agentes/cola', async (importar) => ({
 
 import { FormaEnvio, FormaLiberarAmbiguo, FormaPieza } from './forma-pieza';
 import { LimpiezaLote } from './lote';
+import { RebotesYBajas } from './rebotes';
 import PaginaAprobaciones from './page';
 
 /** Recorre el árbol ya renderizado (sin montar DOM) y junta cada elemento
@@ -103,6 +110,7 @@ beforeEach(() => {
   dobles.ultimasResueltas.mockResolvedValue([]);
   dobles.rebotesRecientes.mockResolvedValue([]);
   dobles.correosSuprimidos.mockResolvedValue([]);
+  dobles.listarRespuestasPendientes.mockResolvedValue([]);
   dobles.leerResumenBandeja.mockResolvedValue(null);
   dobles.contarVencidas.mockResolvedValue(RESUMEN);
   dobles.getBandejaEscalaciones.mockRejectedValue(new Error('sin doble'));
@@ -302,4 +310,22 @@ it('los filtros por tipo solo salen si hay más de uno y recortan la lista', asy
   const html = await pintar({ tipo: 'parte_diario' });
   expect(html).toContain('Pieza B');
   expect(html).not.toContain('Pieza A');
+});
+
+it('1060 — la respuesta por confirmar la decide un superadmin; una decisión inventada no llega a la base', async () => {
+  dobles.listarRespuestasPendientes.mockResolvedValue([{ id: 'r-1', correo: 'p@x.mx', tipo: 'baja', verificacion: 'sin_informacion', recibidaEn: '2026-12-24T18:00:00Z' }]);
+  dobles.decidirRespuestaPendiente.mockResolvedValue(true);
+  const [lista] = buscarElementos(await PaginaAprobaciones({ searchParams: Promise.resolve({}) }), RebotesYBajas);
+  expect(lista.props.porConfirmar).toHaveLength(1);
+  const accion = lista.props.decidir as AccionEnviar;
+
+  expect((await accion(null, fd({ respuesta: 'r-1', decision: 'constructor' }))).error).toBeTruthy();
+  expect(dobles.decidirRespuestaPendiente).not.toHaveBeenCalled();
+  expect((await accion(null, fd({ respuesta: 'r-1', decision: 'dar_de_baja' }))).ok).toBeTruthy();
+  expect(dobles.decidirRespuestaPendiente).toHaveBeenCalledWith('r-1', 'dar_de_baja', 'admin-1');
+
+  dobles.decidirRespuestaPendiente.mockRejectedValue(new Error('base caída'));
+  expect((await accion(null, fd({ respuesta: 'r-1', decision: 'dar_de_baja' }))).error).toBeTruthy();
+  dobles.requireSuperadmin.mockRejectedValueOnce(new Error('REDIRECT:/dashboard'));
+  await expect(accion(null, fd({ respuesta: 'r-1', decision: 'descartar' }))).rejects.toThrow('REDIRECT');
 });

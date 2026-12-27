@@ -1,5 +1,5 @@
 import type { Http, PeticionHttp, ValoresCredencial } from '../tipos';
-import { aNumero, jsonCualquiera, llamar, relojDe, MAX_PAGINAS_DEFENSIVO, type OpcionesLecturaPaginada, type PosicionLeida, type ResultadoPosiciones } from '../posiciones_comun';
+import { aNumero, cursorAcotado, jsonCualquiera, llamar, relojDeLectura, MAX_PAGINAS_DEFENSIVO, type OpcionesLecturaPaginada, type PosicionLeida, type Reloj, type ResultadoPosiciones } from '../posiciones_comun';
 import { porRuta } from '../posiciones_proveedores';
 import {
   ErrorTablaPropia, PROVEEDOR_TABLA_PROPIA, type CursoTablaPropia, type FallaTablaPropia, type GeocercaTablaPropia, type LectorTablaPropia,
@@ -23,6 +23,14 @@ export interface DepsLector { http: Http; ejecutor?: EjecutorSql; sftp?: Cliente
 
 const UNIDADES_KMH = { kmh: 1, mph: 1.609344, ms: 3.6, nudos: 1.852 } as const;
 const MAX_FILAS_HTTP = 200_000;
+/**
+ * Lo más largo que se retiene de un valor. Cada tope queda por ENCIMA de lo que el juez de filas acepta, así que recortar nunca
+ * vuelve buena una fila mala: el WKT admite 200,000 caracteres y un curso 200 casetas de 120.
+ */
+const MAX_TEXTO_CAMPO = 1_000;
+const MAX_TEXTO_WKT = 200_001;
+const MAX_TEXTO_CASETAS = 30_000;
+const MAX_ELEMENTOS_CASETAS = 1_000;
 
 function filtrarVentana(r: ResultadoLectura<PosicionTablaPropia>, o: OpcionesLecturaPosiciones, zona: string): ResultadoLectura<PosicionTablaPropia> {
   const unidades = o.unidades ? new Set(o.unidades.map(llaveEconomico)) : null;
@@ -88,8 +96,8 @@ function peticion(url: string, a: Autenticacion, extra: Record<string, string> =
 }
 
 /** Una llamada GET con la política común (5xx/429 con backoff dentro del presupuesto) y la clasificación de estados. */
-async function obtener(deps: DepsLector, p: PeticionHttp): Promise<string> {
-  const l = await llamar(deps.http, p, 'El sistema de la flota', relojDe(deps.reloj ?? {}));
+async function obtener(deps: DepsLector, p: PeticionHttp, reloj: Reloj = relojDeLectura(deps.reloj ?? {})): Promise<string> {
+  const l = await llamar(deps.http, p, 'El sistema de la flota', reloj);
   if (!l.ok) throw new ErrorTablaPropia(l.motivo, l.falla ?? 'proveedor', l.backlog ?? false);
   const e = l.r.estado;
   if (e === 401 || e === 403) throw new ErrorTablaPropia(`El sistema de la flota rechazó la credencial (${e}).`, 'credencial');
@@ -109,28 +117,31 @@ function fechaDeEndpoint(valor: unknown, formato: MapeoEndpointPosicionesT['form
 
 async function leerListaJson(
   deps: DepsLector, url: string, auth: Autenticacion, lista: string | undefined,
-  paginacion: MapeoEndpointPosicionesT['paginacion'],
-): Promise<unknown[]> {
-  const todos: unknown[] = [];
+  paginacion: MapeoEndpointPosicionesT['paginacion'], campos: Record<string, string | undefined>,
+): Promise<Registro[]> {
+  const todos: Registro[] = [];
+  // UN presupuesto de bytes para todas las páginas; de cada fila solo se retienen los campos del mapeo, no el objeto que mandó el origen.
+  const reloj = relojDeLectura(deps.reloj ?? {});
   let cursor: string | null = null; let pagina = paginacion?.tipo === 'pagina' ? paginacion.inicio : 0;
   const cursores = new Set<string>();
   for (let n = 0; n < MAX_PAGINAS_DEFENSIVO; n++) {
     const extra: Record<string, string> = {};
     if (paginacion?.tipo === 'cursor' && cursor) extra[paginacion.param] = cursor;
     if (paginacion?.tipo === 'pagina') { extra[paginacion.param] = String(pagina); if (paginacion.tamano_param) extra[paginacion.tamano_param] = String(paginacion.tamano); }
-    const cuerpo = await obtener(deps, peticion(url, auth, extra));
+    const cuerpo = await obtener(deps, peticion(url, auth, extra), reloj);
     const crudo = jsonCualquiera(cuerpo);
     if (crudo === undefined) throw new ErrorTablaPropia('El endpoint contestó 200 con un cuerpo que no es JSON.', 'formato');
     const l = lista ? porRuta(crudo, lista) : crudo;
     if (!Array.isArray(l)) throw new ErrorTablaPropia(`La respuesta no trae la lista en «${lista ?? 'raíz'}»: el mapeo no corresponde a lo que contesta el endpoint.`, 'formato');
-    todos.push(...l);
-    if (todos.length > MAX_FILAS_HTTP) throw new ErrorTablaPropia(`El endpoint entregó más de ${MAX_FILAS_HTTP} filas; la lectura no se declara completa.`, 'formato', true);
+    if (todos.length + l.length > MAX_FILAS_HTTP) throw new ErrorTablaPropia(`El endpoint entregó más de ${MAX_FILAS_HTTP} filas; la lectura no se declara completa.`, 'formato', true);
+    for (const it of l) todos.push(aRegistroPorCampos(it, campos));
     if (!paginacion) return todos;
     if (paginacion.tipo === 'cursor') {
       const sig = porRuta(crudo, paginacion.ruta_siguiente);
       if (sig === null || sig === undefined || sig === '' || sig === false) return todos;
       const s = String(sig);
       if (s === cursor || cursores.has(s)) throw new ErrorTablaPropia('El endpoint repitió un cursor: la lectura no es completa.', 'formato', true);
+      if (!cursorAcotado(s)) throw new ErrorTablaPropia('El endpoint entregó un cursor fuera de tamaño: la lectura no es completa.', 'formato');
       cursores.add(s); cursor = s;
     } else {
       if (l.length < paginacion.tamano || l.length === 0) return todos;
@@ -140,9 +151,19 @@ async function leerListaJson(
   throw new ErrorTablaPropia('El endpoint excedió el fusible de páginas; la lectura no se declaró completa.', 'proveedor', true);
 }
 
+/** Un objeto no es un valor de campo (el juez de filas lo toma como vacío) y un texto enorme no se retiene. Solo `casetas` puede ser lista. */
+function valorAcotado(alias: string, v: unknown): unknown {
+  const texto = (x: string, tope: number) => (x.length > tope ? x.slice(0, tope) : x);
+  if (typeof v === 'string') return texto(v, alias.endsWith('_wkt') ? MAX_TEXTO_WKT : alias === 'casetas' ? MAX_TEXTO_CASETAS : MAX_TEXTO_CAMPO);
+  if (alias === 'casetas' && Array.isArray(v)) {
+    return v.slice(0, MAX_ELEMENTOS_CASETAS).map((x: unknown) => (typeof x === 'string' ? texto(x, MAX_TEXTO_CAMPO) : typeof x === 'object' ? null : x));
+  }
+  return typeof v === 'object' ? undefined : v;
+}
+
 function aRegistroPorCampos(item: unknown, campos: Record<string, string | undefined>): Registro {
   const r: Registro = {};
-  for (const [alias, ruta] of Object.entries(campos)) r[alias] = ruta ? porRuta(item, ruta) : undefined;
+  for (const [alias, ruta] of Object.entries(campos)) r[alias] = ruta ? valorAcotado(alias, porRuta(item, ruta)) : undefined;
   return r;
 }
 
@@ -152,9 +173,8 @@ export class LectorTablaPropiaEndpoint implements LectorTablaPropia {
 
   async leerPosiciones(o: OpcionesLecturaPosiciones = {}): Promise<ResultadoLectura<PosicionTablaPropia>> {
     const m = this.cfg.mapeo;
-    const items = await leerListaJson(this.deps, this.cfg.url, this.cfg.auth, m.lista, m.paginacion);
-    const registros = items.map((it) => {
-      const r = aRegistroPorCampos(it, m.campos);
+    const items = await leerListaJson(this.deps, this.cfg.url, this.cfg.auth, m.lista, m.paginacion, m.campos);
+    const registros = items.map((r) => {
       r.fecha_hora = fechaDeEndpoint(r.fecha_hora, m.formato_fecha);
       const vel = aNumero(r.velocidad_kmh);
       if (vel !== null && FACTOR(m) !== 1) r.velocidad_kmh = Math.round(vel * FACTOR(m) * 10) / 10;
@@ -166,15 +186,15 @@ export class LectorTablaPropiaEndpoint implements LectorTablaPropia {
   async leerGeocercas(): Promise<ResultadoLectura<GeocercaTablaPropia>> {
     const m: MapeoEndpointGeocercasT | undefined = this.cfg.mapeoGeocercas;
     if (!this.cfg.urlGeocercas || !m) throw new ErrorTablaPropia('no hay endpoint de geocercas configurado', 'formato');
-    const items = await leerListaJson(this.deps, this.cfg.urlGeocercas, this.cfg.auth, m.lista, m.paginacion);
-    return registrosAGeocercas(items.map((it) => aRegistroPorCampos(it, m.campos)));
+    const items = await leerListaJson(this.deps, this.cfg.urlGeocercas, this.cfg.auth, m.lista, m.paginacion, m.campos);
+    return registrosAGeocercas(items);
   }
 
   async leerCursos(): Promise<ResultadoLectura<CursoTablaPropia>> {
     const m: MapeoEndpointCursosT | undefined = this.cfg.mapeoCursos;
     if (!this.cfg.urlCursos || !m) throw new ErrorTablaPropia('no hay endpoint de cursos configurado', 'formato');
-    const items = await leerListaJson(this.deps, this.cfg.urlCursos, this.cfg.auth, m.lista, m.paginacion);
-    return registrosACursos(items.map((it) => aRegistroPorCampos(it, m.campos)));
+    const items = await leerListaJson(this.deps, this.cfg.urlCursos, this.cfg.auth, m.lista, m.paginacion, m.campos);
+    return registrosACursos(items);
   }
 }
 

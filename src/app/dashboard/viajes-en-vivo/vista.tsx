@@ -121,8 +121,10 @@ const avisoAtencion = (t: TResto = T_RESTO_ES): Record<string, string> => ({
   no_se_pudo: t('op.no_pude_confirmar_la_tarea_intenta'),
 });
 
-export function TareasAbiertas({ tareas, accion, ocultos, aviso = null, errorLectura = false, t = T_RESTO_ES }: {
+export function TareasAbiertas({ tareas, accion, ocultos, aviso = null, errorLectura = false, hayMas = false, t = T_RESTO_ES }: {
   tareas: TareaAbierta[] | null;
+  /** Hay más tareas abiertas de las que se pintan: se dice. */
+  hayMas?: boolean;
   aviso?: string | null;
   accion: ((fd: FormData) => Promise<void>) | null;
   ocultos: Record<string, string>;
@@ -162,6 +164,7 @@ export function TareasAbiertas({ tareas, accion, ocultos, aviso = null, errorLec
             ))}
           </ul>
         )}
+      {hayMas && tareas.length > 0 && <p role="note" className="rv-vv__sub">{t('op.hay_mas_tareas_abiertas', { n: tareas.length })}</p>}
     </Tarjeta>
   );
 }

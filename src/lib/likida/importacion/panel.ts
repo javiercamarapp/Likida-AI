@@ -23,7 +23,9 @@ import type { AlcancePatio } from '@/lib/auth/patio';
 import { getTerminales } from '../terminales';
 import { invitarOperadores, LIMITE_POR_LLAMADA } from '../invitacion_operador';
 import { MAX_ARCHIVO_BYTES, matrizDeArchivo, TOPE_FILAS_IMPORTACION } from './archivo';
+import { mensajeDeLibro } from '@/lib/archivos/libro_seguro';
 import { asignarPatios } from './patios';
+import { anotarBitacora } from '../bitacora_escritura';
 import { permiteAltaSinTelefono } from '../operador_sin_telefono_canal';
 import { interpretarFilasOperadores, planificarOperadores, importarOperadores, type OperadorImportado } from './operadores';
 import { interpretarFilasUnidades, planificarUnidades, importarUnidades, type UnidadImportada } from './unidades';
@@ -59,8 +61,8 @@ async function leerArchivo(datos: FormData): Promise<Leido> {
   try {
     const matriz = matrizDeArchivo(bytes);
     return { ok: true, matriz, huella: huellaDe(bytes), nombre: archivo.name.replace(/[^\p{L}\p{N}._ -]/gu, '').slice(0, 80) || 'archivo' };
-  } catch {
-    return { ok: false, error: 'No pude leer el archivo — asegúrate de que sea CSV o Excel y no esté protegido con contraseña.' };
+  } catch (e) {
+    return { ok: false, error: mensajeDeLibro(e, 'No pude leer el archivo — asegúrate de que sea CSV o Excel y no esté protegido con contraseña.') };
   }
 }
 
@@ -127,7 +129,14 @@ export async function cargarOperadoresDesdeArchivo(e: EntradaImportacion): Promi
   };
   if (excedeTope && lectura.error) base.avisos.push(lectura.error);
 
-  if (paso === 'previsualizar') return base;
+  if (paso === 'previsualizar') {
+    // F9: revisar un archivo de teléfonos no escribía nada y tampoco dejaba rastro. Solo cifras: ni números ni nombres.
+    await anotarBitacora({
+      tenantId: e.tenantId, actor: e.actor ?? {}, accion: 'operador.importacion_revisada', entidad: 'tenant', entidadId: e.tenantId,
+      detalle: { filas: conPatio.filas.length, nuevas: plan.nuevas.length, yaEstaban: plan.duplicados.length, conProblema: total },
+    });
+    return base;
+  }
 
   // ── Confirmar ──
   if (excedeTope) return { ...base, error: 'El archivo rebasa el tope de filas: parte el archivo y vuelve a subirlo. No importé nada.' };
@@ -148,6 +157,10 @@ export async function cargarOperadoresDesdeArchivo(e: EntradaImportacion): Promi
     nuevas: r.creados.length, yaEstaban: r.duplicados.length,
     conProblema: problemasFinales.total, problemas: problemasFinales.problemas,
   };
+
+  if (r.porConfirmar) {
+    resultado.avisos = [...base.avisos, `${r.porConfirmar} ${r.porConfirmar === 1 ? 'número queda' : 'números quedan'} por confirmar: cada operador tiene que escribirle a Likida desde su WhatsApp y aceptar que es de tu flota. Hasta entonces no recibe mensajes de viajes ni liquidaciones por ahí.`];
+  }
 
   if (e.datos.get('invitar') === 'on' && r.creados.length > 0) {
     const inv = await invitarOperadores(e.tenantId, {

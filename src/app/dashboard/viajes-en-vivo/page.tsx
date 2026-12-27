@@ -29,6 +29,7 @@ export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RUTA = '/dashboard/viajes-en-vivo';
+const TOPE_TAREAS = 20;
 
 /**
  * El tablero de VIAJES EN VIVO (Ola 3b, orquestador): todos los viajes en curso con su último hito del
@@ -53,13 +54,16 @@ export default async function PaginaViajesEnVivo({ searchParams }: {
   const clienteId = sp.cliente && UUID.test(sp.cliente) && entrada.clientes.some((c) => c.id === sp.cliente) ? sp.cliente : '';
   const soloExcepciones = sp.vista === 'excepciones';
   const tablero = armarTableroViajes({ ...entrada, filtros: { terminalId: terminalId || null, clienteId: clienteId || null, soloExcepciones } });
-  // Se pide de más y se filtra por rol: una tarea de dinero no la lee quien no ve dinero (y el recorte a 20 va DESPUÉS).
+  // F124: el rol se filtra en la consulta y las posibles emergencias van primero; se pide UNA de más para decir si hay más de las que se pintan.
   // A37-L-docs-ux-calidad-01: un fallo de lectura NO es «base sin la 0650» (`null`): se distingue y se dice en pantalla.
-  const { tareas, conError: tareasConError } = await fuentes().escalacionesAbiertas(tenantId, 60)
-    .then((l) => ({ tareas: l && l.filter((t) => rolPuedeLeerTarea(rol, t)).slice(0, 20), conError: false }))
+  const { tareas, hayMas: hayMasTareas, conError: tareasConError } = await fuentes().escalacionesAbiertas(tenantId, TOPE_TAREAS + 1, { rol })
+    .then((l) => {
+      const legibles = l && l.filter((t) => rolPuedeLeerTarea(rol, t));
+      return { tareas: legibles && legibles.slice(0, TOPE_TAREAS), hayMas: (legibles?.length ?? 0) > TOPE_TAREAS, conError: false };
+    })
     .catch((e) => {
       logger.warn('viajes_en_vivo.tareas_sin_leer', { tenantId, err: e instanceof Error ? e.message : String(e) });
-      return { tareas: null, conError: true };
+      return { tareas: null, hayMas: false, conError: true };
     });
 
   const totalEnCurso = await contarViajesEnCurso(tenantId, 'viajes_en_vivo.contarEnCurso');
@@ -82,10 +86,11 @@ export default async function PaginaViajesEnVivo({ searchParams }: {
     if (!UUID.test(id)) return;
     // A37-S21-05: el rol se aplica a LA FILA (no solo al pintar la lista) y el resultado se le dice a quien pulsó:
     // si otra persona ya la cerró, su nota no se pierde en silencio.
-    const abiertas = await leerONull('dashboard.viajes_en_vivo.sin_escalaciones_abiertas', () => fuentes().escalacionesAbiertas(s.tenantId, 200));
-    const fila = abiertas?.find((t) => t.id === id);
+    // F124: se busca por su id, no dentro de una lista con tope: ahí una tarea vieja parecía «ya atendida».
+    const leida = await leerONull('dashboard.viajes_en_vivo.sin_escalaciones_abiertas', async () => ({ fila: await fuentes().escalacionAbierta(s.tenantId, id) }));
+    const fila = leida?.fila;
     let motivo: string | null = null;
-    if (!abiertas) motivo = 'no_se_pudo';
+    if (!leida) motivo = 'no_se_pudo';
     else if (!fila) motivo = 'ya_atendida';
     else if (!rolPuedeLeerTarea(s.rol, fila)) motivo = 'sin_permiso';
     else {
@@ -108,7 +113,7 @@ export default async function PaginaViajesEnVivo({ searchParams }: {
         totalEnCurso={totalEnCurso}
         idioma={idioma}
         pregunta={conChat ? <PreguntaAlAsistente tenantParam={sp.tenant ?? null} /> : null}
-        tareas={<TareasAbiertas t={tx} tareas={tareas} errorLectura={tareasConError} aviso={sp.atencion ?? null} accion={puedeAtender ? atender : null} ocultos={ocultos} />}
+        tareas={<TareasAbiertas t={tx} tareas={tareas} hayMas={hayMasTareas} errorLectura={tareasConError} aviso={sp.atencion ?? null} accion={puedeAtender ? atender : null} ocultos={ocultos} />}
         // A quién le llega el aviso de una tarea nueva (apagado por defecto): solo el dueño decide quién recibe los correos de la flota.
         notificaciones={puedeAdministrar(rol) ? (
           <Bloque mensaje={tx('op.no_se_pudo_leer_la_configuracion')} esqueleto={<EsqTabla filas={4} />}>

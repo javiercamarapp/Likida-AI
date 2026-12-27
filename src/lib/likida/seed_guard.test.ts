@@ -156,7 +156,9 @@ describe('scripts/seed.sh — detecta una pila LOCAL y deja .env.local listo', (
     const dir = repoFalso({ supabaseCliStatus: 'local' });
     const { salida } = correrEn(dir);
     expect(salida).toMatch(/Pila LOCAL de Supabase detectada/);
-    expect(salida).toContain('postgresql://postgres:postgres@127.0.0.1:54322/postgres');
+    // La contraseña viaja en un archivo privado, nunca en los argumentos de psql.
+    expect(salida).toContain('postgresql://postgres@127.0.0.1:54322/postgres');
+    expect(salida).not.toContain('postgres:postgres@');
   });
 
   it('crea .env.local a partir de .env.example y lo llena con las llaves reales de la pila local', () => {

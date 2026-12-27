@@ -1,5 +1,5 @@
 // Regenera docs/operacion/plantillas-meta.md desde el catálogo.
-//   npx tsx scripts/generar-doc-plantillas.ts
+//   node scripts/correr-ts.mjs scripts/generar-doc-plantillas.ts
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderizarDocPlantillas } from '@/lib/meta/plantillas_doc';

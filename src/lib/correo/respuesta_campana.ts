@@ -27,12 +27,14 @@
 //      respuesta.
 //
 // Una BAJA cuyo remitente NO se pudo verificar (`respuesta_campana_remitente.ts`: el `From` de un correo lo
-// falsifica cualquiera) entra con `{ bajaSinVerificar: true }` y es el caso inverso: NO suprime ni borra nada. Solo
-// detiene la cadencia (reversible) y manda un aviso PROPIO por prospecto (R3-3) para que una persona verifique al
-// remitente; nada de lo que escribió el remitente llega al historial ni al aviso.
+// falsifica cualquiera) entra con `{ bajaSinVerificar: true }` y es el caso inverso: NO suprime ni borra nada. Queda en
+// `correo_respuesta_pendiente` (1060) —que pausa los envíos a esa dirección— con un aviso PROPIO por prospecto (R3-3)
+// para que una persona decida. Una respuesta común sin verificar (`sinVerificar`) también espera ahí: no entra al historial,
+// así que no detiene los seguimientos de nadie. Nada de lo que escribió el remitente se guarda ni se avisa.
 // ═══════════════════════════════════════════════════════════════════════════
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { suprimirCorreo } from '@/lib/likida/agentes/enviador';
+import { suprimirCorreoConfirmado } from '@/lib/likida/agentes/enviador';
+import { borrarRespuestasPendientes, guardarRespuestaPendiente, type VerificacionPendiente } from '@/lib/correo/respuesta_pendiente';
 import { alertarOperador, type TextoInformativo } from '@/lib/observability/alerta';
 import { rateLimit } from '@/lib/ratelimit';
 import { logger } from '@/lib/logger';
@@ -312,14 +314,20 @@ export async function borrarDatosPersonaPorBaja(prospectoId: string, correo: str
   // de cabecera son de OTRA persona y no se tocan — ni la ficha del
   // prospecto que cuelga de esa misma cabecera (dossier, piezas en cola).
   if (esContactoPrincipal) {
-    const { error: errPrincipal } = await db.from('prospecto')
-      .update({
-        contacto_nombre: null, telefono: null, correo: null, notas: null,
-        lead_clave: null, mensaje_wa: null, mensaje_correo_asunto: null,
-        mensaje_correo: null, mensajes_generados_en: null, mensajes_modelo: null,
-        atribucion: null, updated_at: ahoraIso,
-      })
-      .eq('id', prospectoId);
+    const sinPersona = {
+      contacto_nombre: null, telefono: null, correo: null, notas: null,
+      lead_clave: null, mensaje_wa: null, mensaje_correo_asunto: null,
+      mensaje_correo: null, mensajes_generados_en: null, mensajes_modelo: null,
+      atribucion: null, updated_at: ahoraIso,
+    };
+    // 1061: los envíos repetidos del formulario se guardan aparte con el mismo correo; la baja también los alcanza. Primero las
+    // copias: si esto falla, el prospecto principal conserva el correo y el reintento vuelve a encontrarlos.
+    const { error: errCopias } = await db.from('prospecto').update(sinPersona)
+      .eq('correo_normalizado', correo.trim().toLowerCase()).not('por_revisar', 'is', null);
+    fallo('campania.baja_copias_no_anonimizadas', errCopias);
+    if (errCopias) return false;
+
+    const { error: errPrincipal } = await db.from('prospecto').update(sinPersona).eq('id', prospectoId);
     fallo('campania.baja_prospecto_no_anonimizado', errPrincipal);
 
     // 0258 (bloque `prospecto_dossier`): telefonos/datos son lo personal; el
@@ -355,7 +363,9 @@ export interface ProspectoPorCorreo {
 export async function resolverProspectoPorCorreo(correo: string): Promise<ProspectoPorCorreo | { error: string }> {
   const { data: porPrincipal, error: errPrincipal } = await supabaseAdmin()
     .from('prospecto').select('id')
-    .ilike('correo', escaparLike(correo)).is('duplicado_de', null).limit(1);
+    .ilike('correo', escaparLike(correo)).is('duplicado_de', null)
+    // 1061: con un envío repetido del mismo correo, manda el prospecto ya trabajado y no la copia por revisar.
+    .order('por_revisar', { ascending: true, nullsFirst: true }).order('created_at', { ascending: true }).limit(1);
   if (errPrincipal) return { error: `prospecto ilegible: ${errPrincipal.message}` };
   const idPrincipal = (porPrincipal?.[0] as { id: string } | undefined)?.id ?? null;
   if (idPrincipal) return { prospectoId: idPrincipal, esContactoPrincipal: true };
@@ -387,10 +397,12 @@ export async function borrarDatosPersonaPorBajaPorCorreo(correo: string): Promis
     // A37-S25-03: borrado incompleto → la liga responde 500 y el cliente reintenta.
     throw new Error('borrado incompleto de datos personales');
   }
+  // Ya está suprimida: lo que estuviera por confirmar de esa dirección sobra. Si falla, solo queda una fila de más por revisar.
+  await borrarRespuestasPendientes(correo);
 }
 
 export type ResultadoRespuesta =
-  | { ok: true; resultado: 'respuesta_registrada' | 'baja_registrada' | 'baja_sin_prospecto' | 'respuesta_sin_prospecto' | 'baja_sin_verificar' | 'sin_remitente' }
+  | { ok: true; resultado: 'respuesta_registrada' | 'baja_registrada' | 'baja_sin_prospecto' | 'respuesta_sin_prospecto' | 'baja_sin_verificar' | 'respuesta_sin_verificar' | 'sin_remitente' }
   /** El historial no se pudo escribir: el llamador contesta 503 para que el
    *  proveedor reintente — perder la respuesta deja al SDR insistiéndole a
    *  quien ya contestó. La supresión de una BAJA es idempotente, así que el
@@ -405,36 +417,40 @@ export interface OpcionesRespuestaCampana {
    */
   cuerpo?: string;
   /**
-   * La respuesta pide la BAJA pero el remitente NO quedó verificado: no se suprime ni se borra nada. Se registra como una
-   * respuesta (la cadencia del SDR se detiene; eso es reversible) con un texto FIJO —del asunto o del cuerpo del remitente no
-   * se guarda nada— y el operador recibe un aviso propio por prospecto para verificar al remitente y, si es real, suprimirlo.
+   * La respuesta pide la BAJA pero el remitente NO quedó verificado: no se suprime ni se borra nada. Queda por confirmar
+   * —del asunto o del cuerpo del remitente no se guarda nada— y el operador recibe un aviso propio por prospecto.
    */
   bajaSinVerificar?: boolean;
+  /** Respuesta común cuyo remitente NO quedó verificado: queda por confirmar, sin tocar el historial ni detener la cadencia. */
+  sinVerificar?: boolean;
+  /** Junto con `sinVerificar`: el cuerpo no se pudo leer. Puede pedir la baja, así que se pausan los envíos hasta que alguien lo lea. */
+  cuerpoIlegible?: boolean;
+  /** Con cualquiera de las dos anteriores: qué dijo el servidor receptor del remitente. */
+  verificacion?: VerificacionPendiente;
+  /** El id del correo en Resend, para poder leerlo ahí. */
+  emailId?: string;
 }
-
-/** Lo que el historial guarda de una BAJA sin verificar: fijo, sin una sola palabra del remitente (puede ser un tercero). */
-export const RESUMEN_BAJA_SIN_VERIFICAR = 'Escribió pidiendo BAJA: remitente SIN verificar; no se suprimió nada, revisar a mano';
 
 /**
  * Cuántos avisos de «BAJA sin verificar» (uno por prospecto) salen por hora. Los provoca un remitente ANÓNIMO —el buzón es
  * abierto y el `From` se falsifica—: sin tope, quien conozca direcciones de prospectos le mandaría al operador un correo por
  * cada una (el mismo defecto que F55 cerró en la calculadora) y gastaría la cuota de Resend que comparten los correos que sí
- * importan. Pasado el tope sale UN aviso agregado por hora y cada respuesta sigue quedando en el historial del prospecto.
+ * importan. Pasado el tope sale UN aviso agregado por hora y cada baja sigue por confirmar en Aprobaciones.
  */
 export const TOPE_AVISOS_BAJA_SIN_VERIFICAR_HORA = 10;
 const HORA_MS = 60 * 60 * 1000;
 const LLAVE_TOPE_AVISOS_BAJA_SIN_VERIFICAR = 'campania:baja_sin_verificar:avisos';
 
 const DETALLE_BAJA_SIN_VERIFICAR =
-  'BAJA SIN VERIFICAR: un prospecto contestó pidiendo la baja y no se pudo comprobar que el mensaje fuera suyo; no se suprimió nada ni se borró ningún dato. Verifica al remitente y, si es real, suprímelo a mano.';
+  'BAJA SIN VERIFICAR: un prospecto contestó pidiendo la baja y no se pudo comprobar que el mensaje fuera suyo; no se suprimió nada ni se borró ningún dato. Decide en Aprobaciones, «Rebotes y bajas».';
 
 const TEXTO_BAJA_SIN_VERIFICAR: TextoInformativo = {
   asunto: '[Likida] BAJA SIN VERIFICAR: revisar a mano',
   titulo: 'BAJA sin verificar',
   avance: 'Un prospecto contestó pidiendo la baja y no se pudo comprobar que fuera él; no se suprimió nada.',
   parrafos: [
-    'BAJA SIN VERIFICAR: alguien contestó un correo de campaña pidiendo la baja, pero no se pudo comprobar que el mensaje venga de esa persona (el remitente de un correo lo falsifica cualquiera). No se suprimió ninguna dirección ni se borró ningún dato: solo se detuvo la cadencia de envíos, que se puede reanudar.',
-    'Verifica al remitente (escríbele por otro canal desde el Cerebro de ventas) y, si la baja es real, suprímelo a mano: hoy no hay un botón para eso, es una fila en la tabla correo_suprimido. La liga de baja de un clic que va en el pie de cada correo sí actúa sola.',
+    'BAJA SIN VERIFICAR: alguien contestó un correo de campaña pidiendo la baja, pero no se pudo comprobar que el mensaje venga de esa persona (el remitente de un correo lo falsifica cualquiera). No se borró ningún dato. Si el servidor de correo no rechazó al remitente, los envíos a esa dirección quedan en pausa hasta que decidas.',
+    'En el panel de Likida, Aprobaciones, «Rebotes y bajas»: ahí puedes darla de baja o descartarla. Ante la duda, dala de baja. La liga de baja de un clic que va en el pie de cada correo sí actúa sola.',
   ],
 };
 
@@ -444,7 +460,7 @@ const TEXTO_TOPE_BAJA_SIN_VERIFICAR: TextoInformativo = {
   avance: `Llegaron más de ${TOPE_AVISOS_BAJA_SIN_VERIFICAR_HORA} respuestas que piden la baja sin poder verificar al remitente en una hora.`,
   parrafos: [
     `BAJAS SIN VERIFICAR: en la última hora llegaron más de ${TOPE_AVISOS_BAJA_SIN_VERIFICAR_HORA} respuestas a la campaña que piden la baja sin que se pudiera comprobar al remitente. Puede ser un envío masivo falso. No se suprimió nada ni se borró ningún dato.`,
-    'Cada respuesta quedó en el historial de su prospecto: revísalas en el Cerebro de ventas y suprime a mano (tabla correo_suprimido) las que sean reales. Para no llenar tu bandeja, hasta dentro de una hora no saldrá otro aviso de este tipo.',
+    'Todas esperan en Aprobaciones, «Rebotes y bajas». Para no llenar tu bandeja, hasta dentro de una hora no saldrá otro aviso de este tipo.',
   ],
 };
 
@@ -469,6 +485,46 @@ async function avisarBajaSinVerificar(prospectoId: string): Promise<void> {
 }
 
 /**
+ * El aviso de una respuesta común, por prospecto (F122): con la hora compartida entre todos, unas cuantas respuestas falsas escondían la
+ * de un prospecto real. Las comprobadas y las que no llevan topes separados; pasado el tope, uno agregado por hora. Nunca lanza.
+ */
+async function avisarRespuesta(prospectoId: string, codigo: string, tope: string, detalle: string, agregado: string): Promise<void> {
+  const cabe = await rateLimit(tope, TOPE_AVISOS_RESPUESTA_HORA, HORA_MS, { fallaCerrado: false });
+  await alertarOperador('campania.respuesta', cabe ? { codigo, prospectoId, error: detalle } : { codigo: `${codigo}_tope`, error: agregado });
+}
+/** Avisos de respuesta por hora, contados aparte para las comprobadas y las que no. */
+export const TOPE_AVISOS_RESPUESTA_HORA = 20;
+/** Una respuesta más del mismo prospecto dentro de este plazo no agrega otra fila al historial: la primera ya detuvo la cadencia (F93). */
+const VENTANA_RESPUESTA_REPETIDA_MS = 24 * 60 * 60 * 1000;
+
+/** Lo que no se pudo comprobar: queda por confirmar y se avisa. No escribe en el historial, no suprime y no borra. */
+async function dejarPorConfirmar(remitente: string, prospectoId: string | null, opciones: OpcionesRespuestaCampana): Promise<ResultadoRespuesta> {
+  const baja = opciones.bajaSinVerificar === true;
+  // Una respuesta común de quien no es prospecto no tiene qué confirmar; una BAJA es de la persona, esté o no en nuestra lista.
+  if (!prospectoId && !baja) {
+    logger.info('campania.respuesta_sin_prospecto', { baja: false, sinVerificar: true });
+    return { ok: true, resultado: 'respuesta_sin_prospecto' };
+  }
+  const ilegible = !baja && opciones.cuerpoIlegible === true;
+  const guardada = await guardarRespuestaPendiente({
+    correo: remitente, tipo: baja ? 'baja' : ilegible ? 'ilegible' : 'respuesta', verificacion: opciones.verificacion ?? 'sin_informacion', emailId: opciones.emailId,
+  });
+  if (!guardada) return { ok: false, motivo: 'la respuesta por confirmar no se pudo guardar' };
+  if (prospectoId && baja) await avisarBajaSinVerificar(prospectoId);
+  if (prospectoId && ilegible) {
+    await avisarRespuesta(prospectoId, 'campania_respuesta_ilegible', 'campania:respuesta_ilegible:avisos',
+      'Contestó un prospecto y NO se pudo leer su correo: puede estar pidiendo la baja. Los envíos a esa dirección están en pausa; léelo en Resend y decide en Aprobaciones, «Rebotes y bajas».',
+      'Llegaron muchas respuestas que no se pudieron leer en una hora; alguna puede pedir la baja. Esperan en Aprobaciones, «Rebotes y bajas».');
+  } else if (prospectoId && !baja) {
+    await avisarRespuesta(prospectoId, 'campania_respuesta_sin_verificar', 'campania:respuesta_sin_verificar:avisos',
+      'Llegó una respuesta a nombre de un prospecto y NO se pudo comprobar el remitente. Los seguimientos no se detuvieron: confírmala o descártala en Aprobaciones, «Rebotes y bajas».',
+      'Llegaron muchas respuestas sin comprobar en una hora. Esperan en Aprobaciones, «Rebotes y bajas».');
+  }
+  logger.info('campania.respuesta', { prospecto: prospectoId, baja: false, sinVerificar: true });
+  return { ok: true, resultado: baja ? 'baja_sin_verificar' : 'respuesta_sin_verificar' };
+}
+
+/**
  * Procesa UNA respuesta al buzón de campaña. La supresión va PRIMERO (la
  * promesa del pie no puede depender de que encontremos al prospecto); el
  * historial después; el aviso al operador al final, best-effort.
@@ -478,19 +534,25 @@ export async function procesarRespuestaCampana(d: RespuestaCampanaEvento, opcion
   if (!remitente) return { ok: true, resultado: 'sin_remitente' };
 
   // BAJA sin verificar: del remitente no se lee ni el asunto ni el cuerpo (no se guardan, y no se vuelve a decidir nada con ellos).
-  const sinVerificar = opciones.bajaSinVerificar === true;
+  const sinVerificar = opciones.bajaSinVerificar === true || opciones.sinVerificar === true;
   const asunto = sinVerificar ? '' : (d.subject ?? '').slice(0, 200);
   const baja = !sinVerificar && esBaja(asunto, opciones.cuerpo ?? textoPlano(d.text, d.html));
-  if (baja) await suprimirCorreo(remitente, 'baja pedida (respuesta de campaña)');
+  if (baja) {
+    const s = await suprimirCorreoConfirmado(remitente, 'baja pedida (respuesta de campaña)');
+    // Sin la fila guardada no hay baja: se reintenta en vez de contestar que ya quedó.
+    if (!s.ok && s.reintentable) return { ok: false, motivo: 'la baja no se pudo guardar' };
+  }
 
   // El prospecto: por su correo principal o por cualquiera de los hallados.
   const resuelto = await resolverProspectoPorCorreo(remitente);
   if ('error' in resuelto) return { ok: false, motivo: resuelto.error };
   const { prospectoId, esContactoPrincipal } = resuelto;
+  if (sinVerificar) return dejarPorConfirmar(remitente, prospectoId, opciones);
+  if (baja) await borrarRespuestasPendientes(remitente);
 
   if (!prospectoId) {
-    logger.info('campania.respuesta_sin_prospecto', { baja, bajaSinVerificar: sinVerificar });
-    return { ok: true, resultado: baja ? 'baja_sin_prospecto' : sinVerificar ? 'baja_sin_verificar' : 'respuesta_sin_prospecto' };
+    logger.info('campania.respuesta_sin_prospecto', { baja });
+    return { ok: true, resultado: baja ? 'baja_sin_prospecto' : 'respuesta_sin_prospecto' };
   }
 
   // AUDITORÍA 25 (ALTO): el borrado real, ANTES del historial — la promesa
@@ -510,8 +572,15 @@ export async function procesarRespuestaCampana(d: RespuestaCampanaEvento, opcion
   // adelantó), pero el prospecto sigue sin calificar para la purga por este
   // mismo renglón — es un efecto del filtro de frialdad de 0258, no de esta
   // función, y no se corrige aquí porque exigiría tocar esa migración.
-  const resumen = sinVerificar ? RESUMEN_BAJA_SIN_VERIFICAR : baja ? 'Pidió BAJA' : `Contestó: «${asunto || 'sin asunto'}»`;
-  const { error: errContacto } = await supabaseAdmin().from('prospecto_contacto').insert({
+  const resumen = baja ? 'Pidió BAJA' : `Contestó: «${asunto || 'sin asunto'}»`;
+  const { data: recientes, error: errRecientes } = await supabaseAdmin().from('prospecto_contacto').select('id')
+    .eq('prospecto_id', prospectoId).eq('direccion', 'respuesta').eq('canal', 'correo')
+    .gte('ocurrio_en', new Date(Date.now() - VENTANA_RESPUESTA_REPETIDA_MS).toISOString())
+    // orden-no-importa: solo se mira si existe alguna, no cuál es
+    .limit(1);
+  if (errRecientes) return { ok: false, motivo: `historial ilegible: ${errRecientes.message}` };
+  const repetida = !baja && (recientes ?? []).length > 0;
+  const { error: errContacto } = repetida ? { error: null } : await supabaseAdmin().from('prospecto_contacto').insert({
     prospecto_id: prospectoId, canal: 'correo', direccion: 'respuesta',
     resumen: resumen.slice(0, 300),
     actor_id: null,
@@ -519,18 +588,15 @@ export async function procesarRespuestaCampana(d: RespuestaCampanaEvento, opcion
   if (errContacto) return { ok: false, motivo: `historial no escrito: ${errContacto.message}` };
 
   // El humano toma la conversación — la máquina jamás contesta.
-  if (sinVerificar) {
-    // R3-3: aviso PROPIO (código y piso por prospecto): con el de «respuesta común» compartía la hora con cualquier contestación.
-    await avisarBajaSinVerificar(prospectoId);
-    logger.info('campania.respuesta', { prospecto: prospectoId, baja: false, bajaSinVerificar: true });
-    return { ok: true, resultado: 'baja_sin_verificar' };
+  if (baja) {
+    await alertarOperador('campania.respuesta', {
+      error: 'Un prospecto contestó pidiendo BAJA — quedó suprimido; nada que hacer salvo tomar nota.', codigo: 'campania_baja', prospectoId,
+    });
+  } else {
+    await avisarRespuesta(prospectoId, 'campania_respuesta', 'campania:respuesta:avisos',
+      `Un prospecto CONTESTÓ un correo de campaña («${asunto || 'sin asunto'}», remitente comprobado) — la cadencia se detuvo; la conversación es tuya.`,
+      'Contestaron muchos prospectos en una hora: están en su historial, en el Cerebro de ventas.');
   }
-  await alertarOperador('campania.respuesta', {
-    error: baja
-      ? 'Un prospecto contestó pidiendo BAJA — quedó suprimido; nada que hacer salvo tomar nota.'
-      : `Un prospecto CONTESTÓ un correo de campaña («${asunto || 'sin asunto'}») — la cadencia se detuvo; la conversación es tuya.`,
-    codigo: baja ? 'campania_baja' : 'campania_respuesta',
-  });
   logger.info('campania.respuesta', { prospecto: prospectoId, baja });
   return { ok: true, resultado: baja ? 'baja_registrada' : 'respuesta_registrada' };
 }

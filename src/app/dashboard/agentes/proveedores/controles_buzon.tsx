@@ -131,6 +131,35 @@ export function BotonDescartar({ id, descartar }: { id: string; descartar: Accio
   );
 }
 
+/** Colgar a mano un PDF de la factura cuyo folio cita. Si ya tenía otro, el siguiente clic confirma la sustitución. */
+export function BotonAdjuntar({ id, adjuntar }: { id: string; adjuntar: AccionProveedores }) {
+  const { t: tx } = useT('agentes', agentesEs);
+  const [estado, accion] = useActionState(adjuntar, null);
+  useRefrescarAlAvisar(estado);
+  return (
+    <form action={accion} className="row">
+      <input type="hidden" name="id" value={id} />
+      {estado?.confirmar && <input type="hidden" name="confirmar" value="1" />}
+      <Boton texto={estado?.confirmar ? tx('rest.sustituir_el_pdf') : tx('rest.adjuntar_a_la_factura')} pendiente="…" suave icono={<Icono icono={FileText} tam={14} />} />
+      <Mensaje estado={estado} />
+    </form>
+  );
+}
+
+/** El PDF que se adjuntó sin su XML: quien ya lo abrió dice que sí es el de la factura. */
+export function BotonPdfRevisado({ id, comprobar }: { id: string; comprobar: AccionProveedores }) {
+  const { t: tx } = useT('agentes', agentesEs);
+  const [estado, accion] = useActionState(comprobar, null);
+  useRefrescarAlAvisar(estado);
+  return (
+    <form action={accion} className="row">
+      <input type="hidden" name="facturaId" value={id} />
+      <Boton texto={tx('rest.pdf_si_es')} pendiente="…" suave icono={<Icono icono={Check} tam={14} />} />
+      <Mensaje estado={estado} />
+    </form>
+  );
+}
+
 /** «Ver PDF»: la action firma una URL de 5 minutos del bucket privado y redirige. `campo` dice qué id viaja. */
 export function BotonVerPdf({ campo, id, ver }: { campo: 'facturaId' | 'recepcionId'; id: string; ver: AccionProveedores }) {
   const { t: tx } = useT('agentes', agentesEs);

@@ -41,6 +41,8 @@ export async function candidatosDelRedactor(limite: number): Promise<CandidatoRe
       .from('prospecto')
       .select('id, created_at, empresa, correo, scian, fuente, similitud_icp_pct, vendedor:vendedor_id(nombre)')
       .is('duplicado_de', null)
+      // 1061: un envío público repetido o sin verificar espera a una persona; aquí no abre un hilo de campaña.
+      .is('por_revisar', null)
       .eq('estado', 'nuevo')
       .not('correo', 'is', null)
       .or(filtroIcpPostgrest())

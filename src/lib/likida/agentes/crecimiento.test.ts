@@ -96,16 +96,16 @@ describe('el catálogo de crecimiento', () => {
 
 describe('lead_magnet: el embudo real, con null ≠ 0', () => {
   it('sin vistas la tasa es NULL, no 0%', () => {
-    const e = armarEmbudo([{ pagina: 'calculadora', evento: 'conversion', dia: HOY }]);
+    const e = armarEmbudo([{ pagina: 'calculadora', evento: 'conversion' }]);
     expect(e[0]).toMatchObject({ vistas: 0, conversiones: 1, tasaPct: null });
   });
 
   it('con vistas la tasa se calcula y ordena por vistas descendente', () => {
     const e = armarEmbudo([
-      { pagina: 'calculadora', evento: 'pageview', dia: HOY },
-      { pagina: 'calculadora', evento: 'pageview', dia: HOY },
-      { pagina: 'calculadora', evento: 'conversion', dia: HOY },
-      { pagina: 'blog', evento: 'pageview', dia: HOY },
+      { pagina: 'calculadora', evento: 'pageview' },
+      { pagina: 'calculadora', evento: 'pageview' },
+      { pagina: 'calculadora', evento: 'conversion' },
+      { pagina: 'blog', evento: 'pageview' },
     ]);
     expect(e.map((x) => x.pagina)).toEqual(['calculadora', 'blog']);
     expect(e[0].tasaPct).toBe(50);
@@ -113,7 +113,7 @@ describe('lead_magnet: el embudo real, con null ≠ 0', () => {
   });
 
   it('el parte de una ventana VACÍA nombra las DOS lecturas y no afirma un cero', () => {
-    const cuerpo = armarParteLeadMagnet([], [], '2026-08-17', '2026-08-23', 0, false);
+    const cuerpo = armarParteLeadMagnet([], [], '2026-08-17', '2026-08-23', 0);
     expect(cuerpo).toContain('NI UNA SOLA FILA');
     expect(cuerpo).toContain('nadie entró al sitio');
     expect(cuerpo).toContain('el pulso del sitio no está reportando');
@@ -122,16 +122,18 @@ describe('lead_magnet: el embudo real, con null ≠ 0', () => {
 
   it('el parte declara que cuenta EVENTOS y no usuarios', () => {
     const cuerpo = armarParteLeadMagnet(
-      armarEmbudo([{ pagina: 'blog', evento: 'pageview', dia: HOY }]), [], '2026-08-17', '2026-08-23', 1, false,
+      armarEmbudo([{ pagina: 'blog', evento: 'pageview' }]), [], '2026-08-17', '2026-08-23', 1,
     );
     expect(cuerpo).toContain('cuenta EVENTOS');
     expect(cuerpo).toContain('sería inventada');
   });
 
-  it('la ventana truncada se DICE y las cifras se declaran un piso', () => {
-    const cuerpo = armarParteLeadMagnet([], [], '2026-08-17', '2026-08-23', 20_000, true);
-    expect(cuerpo).toContain('VENTANA TRUNCADA');
-    expect(cuerpo).toContain('un PISO, no el total');
+  it('F104: el embudo suma los conteos que trae la base, una fila por página y evento', () => {
+    const [a] = armarEmbudo([
+      { pagina: 'calculadora', evento: 'pageview', n: 40_000 },
+      { pagina: 'calculadora', evento: 'conversion', n: 12 },
+    ]);
+    expect(a).toMatchObject({ pagina: 'calculadora', vistas: 40_000, conversiones: 12 });
   });
 
   it('sin tráfico: propone mirar el tráfico, NO el copy, y admite que el pulso pudo fallar', () => {
@@ -142,12 +144,12 @@ describe('lead_magnet: el embudo real, con null ≠ 0', () => {
   });
 
   it('conversiones sin vistas: la contradicción se nombra en vez de promediarse', () => {
-    const props = proponerMejoras(armarEmbudo([{ pagina: 'calculadora', evento: 'conversion', dia: HOY }]), 9);
+    const props = proponerMejoras(armarEmbudo([{ pagina: 'calculadora', evento: 'conversion' }]), 9);
     expect(props[0].porque).toContain('contradictorio');
   });
 
   it('tráfico sobre el piso y cero capturas: propone copy CONCRETO con su disparador', () => {
-    const filas = Array.from({ length: MIN_VISTAS_PARA_TASA }, () => ({ pagina: 'calculadora', evento: 'pageview' as const, dia: HOY }));
+    const filas = Array.from({ length: MIN_VISTAS_PARA_TASA }, () => ({ pagina: 'calculadora', evento: 'pageview' as const }));
     const props = proponerMejoras(armarEmbudo(filas), 9);
     const p = props.find((x) => x.clave === 'trafico_sin_conversion');
     expect(p?.copy).toBeTruthy();
@@ -155,20 +157,20 @@ describe('lead_magnet: el embudo real, con null ≠ 0', () => {
   });
 
   it('bajo el piso de vistas NO se propone copy: 0 de 3 no es un problema de texto', () => {
-    const filas = Array.from({ length: 3 }, () => ({ pagina: 'calculadora', evento: 'pageview' as const, dia: HOY }));
+    const filas = Array.from({ length: 3 }, () => ({ pagina: 'calculadora', evento: 'pageview' as const }));
     const props = proponerMejoras(armarEmbudo(filas), 9);
     expect(props.find((x) => x.clave === 'trafico_sin_conversion')).toBeUndefined();
   });
 
   it('lectores del blog sin llegar a la calculadora: propone el puente con su texto', () => {
-    const props = proponerMejoras(armarEmbudo([{ pagina: 'blog:x', evento: 'pageview', dia: HOY }]), 9);
+    const props = proponerMejoras(armarEmbudo([{ pagina: 'blog:x', evento: 'pageview' }]), 9);
     const p = props.find((x) => x.clave === 'blog_sin_puente');
     expect(p?.copy).toContain('la calculadora de esta página');
   });
 
   it('la corrida encola el parte de la semana CERRADA y anota su corrida', async () => {
     respuestas.set('cola_aprobacion', [{ count: 0, error: null }]);
-    respuestas.set('sitio_evento', [{ data: [{ pagina: 'calculadora', evento: 'pageview', created_at: '2026-08-18T10:00:00Z' }], error: null, count: 1 }]);
+    respuestas.set('rpc:embudo_sitio', [{ data: [{ pagina: 'calculadora', evento: 'pageview', n: 1 }], error: null }]);
     const r = await correrAgenteCrecimiento('lead_magnet', 'cron', HOY);
     expect(r).toMatchObject({ resultado: 'corrio', piezas: 1, costoUsd: 0 });
     expect(ultimoTitulo()).toBe('Lead magnet — semana del 2026-08-17');
@@ -184,7 +186,7 @@ describe('lead_magnet: el embudo real, con null ≠ 0', () => {
 
   it('sitio_evento ilegible: la corrida FALLA en vez de reportar un embudo vacío', async () => {
     respuestas.set('cola_aprobacion', [{ count: 0, error: null }]);
-    respuestas.set('sitio_evento', [{ data: null, error: { message: 'base caída' } }]);
+    respuestas.set('rpc:embudo_sitio', [{ data: null, error: { message: 'base caída' } }]);
     await expect(correrAgenteCrecimiento('lead_magnet', 'cron', HOY)).rejects.toThrow(/base caída/);
     expect(encolar).not.toHaveBeenCalled();
     expect(registrar.mock.calls.at(-1)?.[2]).toMatchObject({ estado: 'fallo' });
@@ -654,7 +656,7 @@ describe('la regla que gobierna al departamento', () => {
       respuestas.set('cola_aprobacion', [{ count: 0, error: null }]);
       respuestas.set('aliado_objetivo', [{ data: [{ id: 'canacar', nombre: 'CANACAR', tipo: 'gremio', estado: 'sin_contacto', ultimo_toque_en: null, contacto_nota: null, notas: null }], error: null }]);
       respuestas.set('rpc:prospecto_mapa_ciudades', [{ data: { total: 0, sin_ciudad: 0, top: [] }, error: null }]);
-      respuestas.set('sitio_evento', [{ data: [], error: null, count: 0 }]);
+      respuestas.set('rpc:embudo_sitio', [{ data: [], error: null, count: 0 }]);
       await correrAgenteCrecimiento(agente, 'cron', HOY);
       expect(encolar, agente).toHaveBeenCalledTimes(1);
       expect(ultimoCuerpo(), agente).toContain('el tap de Javier');

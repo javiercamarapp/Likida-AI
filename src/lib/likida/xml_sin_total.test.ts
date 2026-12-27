@@ -24,6 +24,12 @@ const saveCfdiXmlRaw = vi.fn();
 const parseCfdiXml = vi.fn();
 const intakeDelta = vi.fn();
 
+// El SAT contesta lo que cada prueba necesite; por omisión, que el CFDI está vigente.
+const comprobarCfdi = vi.fn(async (_c: unknown, origen: string) => ({ origen, confianza: 2, estadoSat: 'vigente', efos: false, efosRevisar: false }) as Record<string, unknown>);
+vi.mock('@/lib/likida/intake/procedencia_cfdi', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  comprobarCfdi: (...a: unknown[]) => comprobarCfdi(...(a as [unknown, string])),
+}));
 vi.mock('@/lib/agents/run', () => ({ runAgent: vi.fn() }));
 vi.mock('@/lib/likida/intake/cfdi_xml', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -47,6 +53,7 @@ vi.mock('@/lib/likida/repo', () => ({
   resolverHuerfanos: vi.fn(), marcarHuerfanosOfrecidos: vi.fn(),
   addGasto: (...a: unknown[]) => addGasto(...a),
   getGastos: vi.fn(async () => []), updateGastoCfdiXml: vi.fn(),
+  leerXmlGuardado: vi.fn(async () => null),
   saveCfdiXmlRaw: (...a: unknown[]) => saveCfdiXmlRaw(...a),
   gastoExistePorHash: vi.fn(async () => false), gastoPorHash: vi.fn(async () => null),
   enriquecerGastoConCodigo: vi.fn(), guardarCodigoPendiente: vi.fn(),
@@ -122,6 +129,7 @@ function cfdi(total: number | undefined) {
 beforeEach(() => {
   salientes.length = 0;
   addGasto.mockReset(); addGasto.mockResolvedValue(undefined);
+  comprobarCfdi.mockClear();
   saveCfdiXmlRaw.mockReset(); saveCfdiXmlRaw.mockResolvedValue(undefined);
   parseCfdiXml.mockReset();
   intakeDelta.mockReset(); intakeDelta.mockResolvedValue(1);
@@ -165,6 +173,33 @@ describe('DAT-37 · un CFDI sin Total no entra como gasto de $0.00', () => {
     const g = addGasto.mock.calls[0][2] as { monto: number; xmlVerificado?: boolean };
     expect(g.monto).toBe(1234.5);
     expect(g.xmlVerificado).toBe(true);
+  });
+});
+
+describe('F5/F152 · el XML del chofer solo queda verificado si el SAT lo confirma', () => {
+  const responde = (estadoSat: string) => comprobarCfdi.mockResolvedValueOnce({ origen: 'chofer', confianza: 0, estadoSat, efos: null, efosRevisar: false });
+
+  it('si el SAT no contesta, el gasto entra pendiente, sin desglose ni litros, y se conserva el archivo', async () => {
+    responde('pendiente');
+    parseCfdiXml.mockReturnValue({ ...cfdi(1234.5), subTotal: 1000, ivaTraslado: 160 });
+    await processInbound(xmlMsg);
+    const g = addGasto.mock.calls[0][2] as Record<string, unknown> & { ocrExtra?: Record<string, unknown> };
+    expect(g).toMatchObject({ monto: 1234.5, xmlVerificado: false, estadoSat: 'pendiente' });
+    expect(g.subTotal).toBeUndefined();
+    expect(g.ivaTraslado).toBeUndefined();
+    expect(g.ocrExtra?.litros).toBeUndefined();
+    expect(saveCfdiXmlRaw).toHaveBeenCalledWith('t1', cfdi(1).uuid, expect.any(String), expect.any(String), expect.objectContaining({ confianza: 0 }));
+    expect(salientes.at(-1)).toMatch(/pendiente de verificar/i);
+  });
+
+  it.each(['cancelado', 'no_encontrado'])('%s: no abre un gasto, conserva el archivo y lo dice', async (estado) => {
+    responde(estado);
+    parseCfdiXml.mockReturnValue(cfdi(1234.5));
+    await processInbound(xmlMsg);
+    expect(addGasto).not.toHaveBeenCalled();
+    expect(saveCfdiXmlRaw).toHaveBeenCalledTimes(1);
+    expect(salientes).toHaveLength(1);
+    expect(salientes[0]).toMatch(/SAT/);
   });
 });
 

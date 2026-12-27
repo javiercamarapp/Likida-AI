@@ -187,7 +187,11 @@ export type MotivoAtencion =
   | { tipo: 'sin_poliza' }
   | MotivoExtraordinaria
   | { tipo: 'operador_no_encontrado'; motivo: string | null; numeroEmpleado: string | null; nombre: string | null }
-  | { tipo: 'correccion_pendiente'; cambioElNeto: boolean | null }
+  | { tipo: 'correccion_pendiente'; cambioElNeto: boolean | null; /** Se nombró como corrección de una bitácora que no existe. */ sinOriginal?: true }
+  /** La llave de ingesta pidió cambiar un correo ya registrado (`cambio_correo.ts`). `correo` = null si ya se decidió. */
+  | { tipo: 'cambio_correo'; numeroEmpleado: string | null; correo: string | null }
+  /** Aviso: el correo registrado rebotaba y se aceptó el que mandó el origen. `correo` va enmascarado. */
+  | { tipo: 'correo_reemplazado'; numeroEmpleado: string | null; correo: string | null }
   | { tipo: 'unidades_mezcladas'; unidades: string[] }
   | { tipo: 'mapeo_invalido'; detalle: string | null }
   | { tipo: 'otro'; texto: string };
@@ -195,7 +199,7 @@ export type MotivoAtencion =
 export type TipoMotivo = MotivoAtencion['tipo'];
 export const TIPOS_MOTIVO: readonly TipoMotivo[] = [
   'neto_negativo', 'concepto_prohibido', 'tipo_sin_regla', 'poliza_provisional', 'sin_poliza', 'neto_alto', 'concepto_nuevo',
-  'operador_no_encontrado', 'correccion_pendiente', 'unidades_mezcladas', 'mapeo_invalido', 'otro',
+  'operador_no_encontrado', 'correccion_pendiente', 'cambio_correo', 'correo_reemplazado', 'unidades_mezcladas', 'mapeo_invalido', 'otro',
 ];
 
 /**
@@ -246,12 +250,23 @@ export function esExcepcionSinDesglose(x: Pick<Excepcion, 'tipo' | 'detalle'>): 
 
 const texto = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 
+/** `detalle.motivo` de la `correccion_pendiente` que retiene un cambio de correo y no una bitácora. */
+export const MOTIVO_CAMBIO_CORREO = 'cambio_de_correo';
+export const esCambioDeCorreo = (x: Pick<Excepcion, 'tipo' | 'detalle'>): boolean =>
+  x.tipo === 'correccion_pendiente' && x.detalle.motivo === MOTIVO_CAMBIO_CORREO;
+/** El aviso de que se aceptó un correo nuevo porque el registrado rebotaba: no hay nada que aprobar, solo darlo por visto. */
+export const MOTIVO_CORREO_REEMPLAZADO = 'correo_reemplazado';
+export const esCorreoReemplazado = (x: Pick<Excepcion, 'tipo' | 'detalle'>): boolean =>
+  x.tipo === 'correccion_pendiente' && x.detalle.motivo === MOTIVO_CORREO_REEMPLAZADO;
+
 export function motivoDeExcepcion(x: Pick<Excepcion, 'tipo' | 'detalle'>): MotivoAtencion {
   const d = x.detalle;
+  if (esCambioDeCorreo(x)) return { tipo: 'cambio_correo', numeroEmpleado: texto(d.numeroEmpleado), correo: texto(d.correoPropuesto) };
+  if (esCorreoReemplazado(x)) return { tipo: 'correo_reemplazado', numeroEmpleado: texto(d.numeroEmpleado), correo: texto(d.correo) };
   switch (x.tipo) {
     case 'operador_no_encontrado':
       return { tipo: 'operador_no_encontrado', motivo: texto(d.motivo), numeroEmpleado: texto(d.numeroEmpleado), nombre: texto(d.nombreOperador) };
-    case 'correccion_pendiente': return { tipo: 'correccion_pendiente', cambioElNeto: typeof d.cambioElNeto === 'boolean' ? d.cambioElNeto : null };
+    case 'correccion_pendiente': return { tipo: 'correccion_pendiente', cambioElNeto: typeof d.cambioElNeto === 'boolean' ? d.cambioElNeto : null, ...(d.motivo === 'sin_original' ? { sinOriginal: true as const } : {}) };
     case 'unidades_mezcladas': return { tipo: 'unidades_mezcladas', unidades: Array.isArray(d.unidades) ? d.unidades.map(String) : [] };
     case 'sin_poliza': return { tipo: 'sin_poliza' };
     case 'mapeo_invalido': return { tipo: 'mapeo_invalido', detalle: texto(d.motivo) ?? texto(d.campo) ?? texto(d.error) };

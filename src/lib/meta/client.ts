@@ -97,6 +97,8 @@ export class ImagenDemasiadoPesadaError extends Error {
  * entró por la línea de una flota, se usa ESA línea (`canal_turno.ts`).
  */
 export interface OpcionesCanal { canal?: Canal }
+/** `sinCola`: una respuesta de cortesía que Meta rechaza se da por perdida, en vez de ocupar la cola de todas las flotas. */
+export interface OpcionesTexto extends OpcionesCanal { sinCola?: boolean }
 
 function token(canal: Canal | undefined = canalDelTurno()): string {
   if (canal) {
@@ -415,7 +417,7 @@ export async function sondearTokenWhatsApp(ahora: number = Date.now(), canal?: C
  * comportan igual, y quien necesita el código de Meta —la cobranza y la
  * escalación, para no consumir un tier por un 429— lo tiene.
  */
-export async function enviarTexto(to: string, body: string, opts: OpcionesCanal = {}): Promise<EnvioWhatsApp> {
+export async function enviarTexto(to: string, body: string, opts: OpcionesTexto = {}): Promise<EnvioWhatsApp> {
   if (esDestinatarioBloqueado(to)) return rechazarDemo(to, 'wa.sendText');
   { const freno = await frenoPlanDeFlota(to, 'wa.sendText'); if (freno) return freno; }
   const payload = { messaging_product: 'whatsapp', to: destinatarioWhatsApp(to), type: 'text', text: { body } };
@@ -433,7 +435,7 @@ export async function enviarTexto(to: string, body: string, opts: OpcionesCanal 
     // AUDITORÍA E.28 (H1): la respuesta NUNCA LLEGÓ — Meta pudo haber
     // aceptado el mensaje igual. Se encola con el retraso AMBIGUO, no con
     // reintento inmediato: ver `RETRASO_AMBIGUO_SEGUNDOS`.
-    await encolarSalidaWhatsApp(conCanal(payload, opts.canal), error, RETRASO_AMBIGUO_SEGUNDOS);
+    if (!opts.sinCola) await encolarSalidaWhatsApp(conCanal(payload, opts.canal), error, RETRASO_AMBIGUO_SEGUNDOS);
     // Un timeout o un socket caído NO es un veredicto sobre el destinatario:
     // se marca como reintentable con el status que lo dice.
     return { ok: false, error: `No se pudo contactar a WhatsApp: ${error}`, status: 503 };
@@ -447,8 +449,9 @@ export async function enviarTexto(to: string, body: string, opts: OpcionesCanal 
     const crudo = await res.text().catch(() => '');
     const { codigo, mensaje } = errorDeMeta(crudo);
     logger.error('wa.sendText', { para: destinatarioEnmascarado(to), status: res.status, codigo, body: crudo.slice(0, 400) });
-    if (esTokenMetaInvalido(codigo, res.status)) await alFallarPorToken(payload, codigo, res.status, crudo, opts.canal);
-      else if (esReintentableMeta(codigo, res.status)) await encolarSalidaWhatsApp(conCanal(payload, opts.canal), `HTTP ${res.status}: ${crudo}`);
+    if (opts.sinCola) { /* no se encola */ }
+    else if (esTokenMetaInvalido(codigo, res.status)) await alFallarPorToken(payload, codigo, res.status, crudo, opts.canal);
+    else if (esReintentableMeta(codigo, res.status)) await encolarSalidaWhatsApp(conCanal(payload, opts.canal), `HTTP ${res.status}: ${crudo}`);
     return { ok: false, error: mensaje || `HTTP ${res.status}`, codigo, status: res.status };
   }
   // El ÉXITO también deja rastro. Sin esta línea, "se envió" y "nunca se llamó"
@@ -477,7 +480,7 @@ export async function enviarTexto(to: string, body: string, opts: OpcionesCanal 
  * Meta y sin lanzar. Quien necesite saber POR QUÉ rechazó —para no consumir un
  * tier ante un 429— llama a `enviarTexto`.
  */
-export async function sendText(to: string, body: string, opts: OpcionesCanal = {}): Promise<string | null> {
+export async function sendText(to: string, body: string, opts: OpcionesTexto = {}): Promise<string | null> {
   const r = await enviarTexto(to, body, opts);
   return r.ok ? r.id : null;
 }

@@ -50,6 +50,8 @@ export async function recalcularParaAjuste(
   /** Fecha de cierre de la liquidación ajustada (`created_at`): una anterior a la
    *  vigencia de `tarjeta_no_empresa` no se recalcula con esa regla (A2). */
   cerradaEn?: string | null,
+  /** Sus `diferencias` guardadas: lo que se observó al cerrar no se reabre (`cuadre/vigencia_cfdi.ts`). */
+  diferenciasFirmadas?: unknown,
 ): Promise<ResultadoRecalculo> {
   const gastos = await getGastos(viajeId, tenantId);
   const porId = new Map(gastos.map((g) => [g.id, g]));
@@ -76,7 +78,7 @@ export async function recalcularParaAjuste(
   const gastosAjustados: Gasto[] = gastos.map((g) => (
     nuevos.has(g.id) ? { ...g, monto: nuevos.get(g.id)! } : g
   ));
-  const cuadre = await cuadrarDesdeDB(tenantId, viajeId, gastosAjustados, { cerradaEn });
+  const cuadre = await cuadrarDesdeDB(tenantId, viajeId, gastosAjustados, { cerradaEn, diferenciasFirmadas });
   return {
     cuadre,
     recalculo: {
@@ -187,7 +189,9 @@ export async function reintentarPdfAjustado(tenantId: string, liquidacionId: str
   const f = await filaPdf(tenantId, liquidacionId);
   if (f.revision !== 'ajustada' || !f.revisada_en) throw new Error('Esta liquidación no tiene un ajuste firmado pendiente de PDF');
   if (f.pdf_url) return { regenerado: true };
-  const cuadre = await cuadrarDesdeDB(tenantId, String(f.viaje_id), undefined, { cerradaEn: (f.created_at as string | null) ?? null });
+  const cuadre = await cuadrarDesdeDB(tenantId, String(f.viaje_id), undefined, {
+    cerradaEn: (f.created_at as string | null) ?? null, diferenciasFirmadas: f.diferencias ?? null,
+  });
   return regenerarPdfTrasAjuste(tenantId, String(f.viaje_id), liquidacionId, cuadre,
     String(f.revisada_por_email ?? 'Responsable de la flota'), String(f.revisada_en));
 }

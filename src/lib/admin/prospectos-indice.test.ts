@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // w15/perf (puntos 4, 5 y 6) — el ÍNDICE LIGERO de la cartera viva y el RESUMEN que comparten Ventas, Crecimiento y Adquisición.
-// Lo que se fija: UNA definición de «vivo» (sin `duplicado_de` y sin la marca DUPLICADO: en notas), una sola lectura compartida (el memo),
+// Lo que se fija: UNA definición de «vivo» (sin `duplicado_de`; un texto en `notas` no cuenta, F113), una sola lectura compartida (el memo),
 // que una lectura caída LANZA y no se queda cacheada, y que /admin/vendedores pide `notas` solo de las tarjetas que pinta.
 
 const d = vi.hoisted(() => ({
   indice: [] as Array<Record<string, unknown>>,
-  marcadas: [] as Array<{ id: string; notas: string | null }>,
   lecturas: [] as string[],
   falla: false,
   notas: new Map<string, string | null>(),
@@ -14,7 +13,7 @@ const d = vi.hoisted(() => ({
   conteoBruto: 0,
 }));
 
-// `conteoBruto` = lo que contesta el head count de cabecera (`duplicado_de is null`), que NO ve la marca DUPLICADO: de notas.
+// `conteoBruto` = lo que contesta el head count de cabecera (`duplicado_de is null`).
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({ from: () => ({ select: () => ({ is: async () => ({ count: d.conteoBruto, error: null }) }) }) }),
 }));
@@ -27,7 +26,7 @@ vi.mock('@/lib/likida/pg', async (importar) => ({
     d.lecturas.push(consulta);
     if (d.falla) throw new Error('base caída');
     if (consulta.includes('delta')) return [];
-    return consulta.includes('marcas de duplicado') ? d.marcadas : d.indice;
+    return d.indice;
   },
   traerPorIds: async (ids: string[]) => {
     d.idsPedidos.push(ids);
@@ -36,7 +35,7 @@ vi.mock('@/lib/likida/pg', async (importar) => ({
 }));
 
 import {
-  embudoCanonico, getDatosMapa, getPipelineVendedores, getResumenProspectos, indiceProspectos, reiniciarIndiceProspectos, resumirIndice,
+  embudoCanonico, getDatosMapa, getPipelineVendedores, getResumenProspectos, indiceProspectos, reiniciarIndiceProspectos,
 } from './prospectos-mapa';
 
 const fila = (id: string, o: Record<string, unknown> = {}) => ({
@@ -46,7 +45,7 @@ const fila = (id: string, o: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   reiniciarIndiceProspectos();
-  d.indice = []; d.marcadas = []; d.lecturas = []; d.falla = false; d.notas = new Map(); d.idsPedidos = [];
+  d.indice = []; d.lecturas = []; d.falla = false; d.notas = new Map(); d.idsPedidos = [];
 });
 
 describe('el resumen: UNA cifra de prospectos', () => {
@@ -75,12 +74,11 @@ describe('el resumen: UNA cifra de prospectos', () => {
     expect(r.conDecisor).toBe(1);
   });
 
-  it('un vivo marcado DUPLICADO: en notas queda fuera de TODAS las cifras (la definición que el mapa siempre aplicó)', async () => {
-    d.indice = [fila('a1'), fila('a2'), fila('a3')];
-    d.marcadas = [{ id: 'a2', notas: 'DUPLICADO: de a1' }, { id: 'a3', notas: 'duplicado: no es la marca (minúsculas)' }];
+  it('F113: escribir «DUPLICADO:» en la nota no saca a nadie de las cifras; solo lo hace la columna', async () => {
+    d.indice = [fila('a1'), fila('a2', { notas: 'DUPLICADO: de a1' }), fila('a3', { duplicado_de: 'a1' })];
     const { filas } = await indiceProspectos();
-    expect(filas.map((f) => f.id).sort()).toEqual(['a1', 'a3']);
-    expect(resumirIndice({ filas, generadoEn: 'x' }).total).toBe(2);
+    expect(filas.map((f) => f.id)).toContain('a2');
+    expect(d.lecturas).toEqual(['prospecto (indice)']); // ya no se leen notas para decidirlo
   });
 
   it('el índice no lleva `notas` ni ningún texto largo: solo lo que hace falta para contar y filtrar', async () => {
@@ -158,12 +156,11 @@ describe('el pipeline de /admin/vendedores', () => {
 });
 
 describe('el latido del Cerebro: su conteo usa LA definición de «vivo» de las filas que entrega', () => {
-  it('con 5 vivos marcados DUPLICADO: en notas, el total del servidor es 33,148 (no 33,153) y el cliente no pide la carga completa en cada latido', async () => {
+  it('el total del latido es el conteo de la columna, el mismo criterio que las filas', async () => {
     d.conteoBruto = 33_153;
-    d.marcadas = Array.from({ length: 5 }, (_, i) => ({ id: `d${i}`, notas: 'DUPLICADO: de otro' }));
     const r = await getDatosMapa({ desde: '2026-11-10T00:00:00.000Z' });
     expect(r.delta).toBe(true);
-    expect(r.total).toBe(33_148);
+    expect(r.total).toBe(33_153);
   });
 
   it('una lectura caída se dice (fallo: true): no se pinta como «sin cambios»', async () => {

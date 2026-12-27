@@ -38,12 +38,12 @@ vi.mock('@/lib/likida/analytics', () => ({
   detectarAnomalias: async () => [{ id: 'a-1' }, { id: 'a-2' }],
   contarEscalados: async () => 1,
 }));
-vi.mock('@/lib/likida/repo', () => ({ contarHuerfanosPendientes: async () => 3 }));
+vi.mock('@/lib/likida/repo', () => ({ contarHuerfanosPendientes: async () => 3, cfdiPorAtender: async () => ({ n: 0, viajes: [] }) }));
 vi.mock('@/lib/likida/conexiones', () => ({
   getConexiones: async () => [{ id: 'gps', nombre: 'Rastreo', estado: 'incompleto', falta: ['la credencial'] }],
 }));
 vi.mock('@/lib/likida/orquestador/fuentes', () => ({
-  fuentes: () => ({ escalacionesAbiertas: async () => [], entradaTablero: async () => ({}) }),
+  fuentes: () => ({ escalacionesAbiertas: async () => [], contarEscalacionesAbiertas: async () => 0, entradaTablero: async () => ({}) }),
 }));
 vi.mock('@/lib/likida/orquestador/fuentes_reales', () => ({}));
 vi.mock('@/lib/likida/orquestador/tablero_viajes', () => ({

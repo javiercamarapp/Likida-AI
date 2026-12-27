@@ -78,6 +78,7 @@ vi.mock('./presupuesto', () => ({
 }));
 
 const { updateGastoCfdiXml } = await import('./repo');
+const { PROCEDENCIA_SAT } = await import('./intake/procedencia_cfdi');
 
 /** El XML del emisor pegado al ticket: litros autoritativos, sin nodo de moneda. */
 const XML_LITROS = { claveUnidad: 'LTR', cantidad: 212, tipoComprobante: 'I' };
@@ -92,7 +93,7 @@ describe('updateGastoCfdiXml — el tope de la lectura previa NO borra ocr_extra
   it('REPRO: con la lectura agotando su tope, LANZA y no escribe nada — moneda, tipoCambio y montoDiscrepante sobreviven', async () => {
     errorLectura = { message: 'sin respuesta en 8000 ms (tope de consulta)' };
 
-    await expect(updateGastoCfdiXml('t-1', 'g-1', XML_LITROS))
+    await expect(updateGastoCfdiXml('t-1', 'g-1', XML_LITROS, PROCEDENCIA_SAT))
       .rejects.toThrow(/updateGastoCfdiXml\.leerOcrExtra/);
 
     // Fail-closed de verdad: CERO updates — no "un update sin ocr_extra".
@@ -103,14 +104,14 @@ describe('updateGastoCfdiXml — el tope de la lectura previa NO borra ocr_extra
 
   it('un error de Postgres en la lectura viaja con su `code` (mismo contrato que el update)', async () => {
     errorLectura = { message: 'permission denied for table gasto', code: '42501' };
-    const err = await updateGastoCfdiXml('t-1', 'g-1', XML_LITROS).catch((e: Error & { code?: string }) => e);
+    const err = await updateGastoCfdiXml('t-1', 'g-1', XML_LITROS, PROCEDENCIA_SAT).catch((e: Error & { code?: string }) => e);
     expect(err).toBeInstanceOf(Error);
     expect((err as Error & { code?: string }).code).toBe('42501');
     expect(updates).toEqual([]);
   });
 
   it('con la lectura sana, los litros del XML se FUSIONAN: 212 entra y la moneda extranjera sigue ahí', async () => {
-    await updateGastoCfdiXml('t-1', 'g-1', XML_LITROS);
+    await updateGastoCfdiXml('t-1', 'g-1', XML_LITROS, PROCEDENCIA_SAT);
 
     expect(updates).toHaveLength(1);
     expect(gastoEnBase.ocr_extra).toEqual({ ...OCR_EXTRA_INTAKE, litros: 212 });
@@ -122,7 +123,7 @@ describe('updateGastoCfdiXml — el tope de la lectura previa NO borra ocr_extra
   });
 
   it('la moneda del XML manda sobre la del OCR, sin tirar el resto del jsonb', async () => {
-    await updateGastoCfdiXml('t-1', 'g-1', { ...XML_LITROS, moneda: 'USD', tipoCambio: 19.05 });
+    await updateGastoCfdiXml('t-1', 'g-1', { ...XML_LITROS, moneda: 'USD', tipoCambio: 19.05 }, PROCEDENCIA_SAT);
     expect(gastoEnBase.ocr_extra).toEqual({ ...OCR_EXTRA_INTAKE, litros: 212, tipoCambio: 19.05 });
   });
 });

@@ -29,6 +29,8 @@ type Elemento = ReactElement<Record<string, unknown>>;
 const dobles = vi.hoisted(() => ({
   requireSuperadmin: vi.fn(),
   listarClientesPendientes: vi.fn(),
+  listarClientesAprobados: vi.fn(),
+  limpiarAltasAutomaticas: vi.fn(),
   decidirCliente: vi.fn(),
   anotarBitacora: vi.fn(),
   revalidatePath: vi.fn(),
@@ -40,12 +42,14 @@ vi.mock('@/lib/likida/bitacora_escritura', () => ({ anotarBitacora: dobles.anota
 vi.mock('@/lib/mcp/oauth', async (importar) => ({
   ...(await importar<typeof import('@/lib/mcp/oauth')>()),
   listarClientesPendientes: dobles.listarClientesPendientes,
+  listarClientesAprobados: dobles.listarClientesAprobados,
+  limpiarAltasAutomaticas: dobles.limpiarAltasAutomaticas,
   decidirCliente: dobles.decidirCliente,
 }));
 
 import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { FormaBo } from '../bo/campos';
-import { BloqueApps } from './bloque-apps';
+import { BloqueApps, BloqueAppsAprobadas } from './bloque-apps';
 import { FormaRechazarCliente } from './forma-rechazar';
 import CompliancePage from './page';
 
@@ -59,6 +63,7 @@ function buscarElementos(nodo: ReactNode, componente: unknown, salida: Elemento[
   if (Array.isArray(nodo)) { for (const hijo of nodo) buscarElementos(hijo, componente, salida); return salida; }
   if (!isValidElement<Record<string, unknown>>(nodo)) return salida;
   if (nodo.type === BloqueApps) return buscarElementos(BloqueApps(nodo.props as unknown as Parameters<typeof BloqueApps>[0]), componente, salida);
+  if (nodo.type === BloqueAppsAprobadas) return buscarElementos(BloqueAppsAprobadas(nodo.props as unknown as Parameters<typeof BloqueAppsAprobadas>[0]), componente, salida);
   if (nodo.type === componente) salida.push(nodo);
   buscarElementos(nodo.props.children as ReactNode, componente, salida);
   return salida;
@@ -73,6 +78,7 @@ const CLIENTE_PENDIENTE = {
   redirectUris: ['https://tableau.example/cb'],
   anfitriones: ['tableau.example'],
   estado: 'pendiente' as const,
+  aprobadoPorPersona: false,
   creadoEn: '2026-10-01T00:00:00Z',
   tokensVivos: 5,
 };
@@ -82,6 +88,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   dobles.requireSuperadmin.mockResolvedValue(SESION);
   dobles.listarClientesPendientes.mockResolvedValue([CLIENTE_PENDIENTE]);
+  dobles.listarClientesAprobados.mockResolvedValue({ clientes: [], total: 0 });
   dobles.anotarBitacora.mockResolvedValue(true);
 });
 
@@ -203,4 +210,36 @@ it('la vista avisa el riesgo de aprobar un dominio desconocido y dice a dónde i
   const caida = renderToStaticMarkup(await McpClientesPage());
   expect(caida).toContain('No significa que no haya clientes por aprobar');
   expect(caida).not.toContain('Sin clientes MCP pendientes');
+});
+
+// F66/F76: lo aprobado solo no se veía ni se podía retirar desde la consola.
+it('lista las apps con acceso concedido, dice cómo se aprobó cada una y cuántas hay, y cada una se puede rechazar', async () => {
+  dobles.listarClientesPendientes.mockResolvedValue([]);
+  dobles.listarClientesAprobados.mockResolvedValue({ total: 73, clientes: [
+    { ...CLIENTE_PENDIENTE, clientId: 'a-1', estado: 'aprobado', nombre: 'Sola', aprobadoPorPersona: false, tokensVivos: 2 },
+    { ...CLIENTE_PENDIENTE, clientId: 'a-2', estado: 'aprobado', nombre: 'A mano', aprobadoPorPersona: true, tokensVivos: 0 },
+  ] });
+  const pagina = await McpClientesPage();
+  expect(buscarElementos(pagina, FormaRechazarCliente).map((f) => f.props.clientId)).toEqual(['a-1', 'a-2']);
+  const html = renderToStaticMarkup(pagina);
+  expect(html).toContain('2 de 73');
+  expect(html).toContain('Aprobada sola');
+  expect(html).toContain('Aprobada por una persona');
+});
+
+it('retirar las altas sin uso: exige superadmin, dice cuántas y lo anota; con la lista caída no se ofrece', async () => {
+  dobles.listarClientesPendientes.mockResolvedValue([]);
+  dobles.listarClientesAprobados.mockResolvedValue({ total: 1, clientes: [{ ...CLIENTE_PENDIENTE, estado: 'aprobado', aprobadoPorPersona: false }] });
+  dobles.limpiarAltasAutomaticas.mockResolvedValue({ ok: true, retiradas: 118, quedan: false });
+  const [limpiar] = buscarElementos(await McpClientesPage(), FormaBo);
+  const accion = limpiar.props.accion as AccionRechazar;
+  expect(await accion(null, fd({}))).toEqual({ ok: 'Altas automáticas sin uso retiradas: 118.' });
+  expect(dobles.limpiarAltasAutomaticas).toHaveBeenCalledWith('admin-1');
+  expect(dobles.anotarBitacora).toHaveBeenCalledWith(expect.objectContaining({ accion: 'mcp.altas_automaticas_retiradas', detalle: { retiradas: 118, quedan: false } }), expect.anything());
+  dobles.requireSuperadmin.mockRejectedValueOnce(new Error('REDIRECT:/dashboard'));
+  await expect(accion(null, fd({}))).rejects.toThrow('REDIRECT:/dashboard');
+  expect(dobles.limpiarAltasAutomaticas).toHaveBeenCalledTimes(1);
+
+  dobles.listarClientesAprobados.mockRejectedValueOnce(new Error('caída'));
+  expect(buscarElementos(await McpClientesPage(), FormaBo)).toHaveLength(0);
 });

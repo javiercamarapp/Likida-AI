@@ -24,6 +24,10 @@ import { normalizarNombre, normalizarEncabezado, esFilaDeEjemplo, FILA_DE_EJEMPL
 export const CAJA_MEXICO = { latMin: 14, latMax: 33.5, lngMin: -119, lngMax: -86 } as const;
 export const RADIO_DEFAULT_M = 300;
 export const TOPE_CASETAS_IMPORTACION = 5_000;
+/** Casetas que puede acumular UNA flota entre todos sus archivos (la red nacional de cuota es mucho menor). */
+export const TOPE_CASETAS_FLOTA = 10_000;
+/** Un alias es otro NOMBRE de la caseta: el mismo largo máximo que el nombre. */
+const LARGO_MAX_ALIAS = 120;
 
 export interface CasetaImportada {
   fila: number;
@@ -120,7 +124,7 @@ export function parsearCasetasMatriz(matriz: Celda[][]): LecturaCasetas {
     const n = f + 1; // fila 1-based como la ve el usuario en su Excel
     const celda = (k: keyof typeof COLS) => (idx[k] === undefined ? undefined : fila[idx[k] as number]);
 
-    const nombre = String(celda('nombre') ?? '').trim().replace(/\s+/g, ' ');
+    const nombre = String(celda('nombre') ?? '').slice(0, 2_000).trim().replace(/\s+/g, ' ');
     if (!nombre) { rechazadas.push({ fila: n, motivo: 'sin nombre' }); continue; }
     if (esFilaDeEjemplo(nombre)) { rechazadas.push({ fila: n, motivo: FILA_DE_EJEMPLO }); continue; }
     if (nombre.length > 120) { rechazadas.push({ fila: n, motivo: 'nombre de más de 120 caracteres' }); continue; }
@@ -161,9 +165,10 @@ export function parsearCasetasMatriz(matriz: Celda[][]): LecturaCasetas {
     vistos.set(nombreNorm, n);
 
     const alias = String(celda('alias') ?? '')
+      .slice(0, 4_000)
       .split(/[|;]/)
       .map((a) => a.trim())
-      .filter((a) => a !== '' && normalizarNombre(a) !== nombreNorm)
+      .filter((a) => a !== '' && a.length <= LARGO_MAX_ALIAS && normalizarNombre(a) !== nombreNorm)
       .slice(0, 10);
     const fuente = String(celda('fuente') ?? '').trim().slice(0, 200) || null;
     const porPasada = idx.porPasada === undefined ? undefined : (booleanoDeCelda(celda('porPasada')) ?? false);
@@ -191,41 +196,110 @@ export type ResolucionCaseta =
   | { tipo: 'ambigua'; candidatas: string[] }
   | { tipo: 'ninguna' };
 
-function contienePalabras(texto: string, buscada: string): boolean {
-  if (buscada.length < 4) return false;
-  return (` ${texto} `).includes(` ${buscada} `);
+/** Lo que se mira del nombre que trae la línea (la importación ya lo guarda con 120): una celda desmedida no se normaliza completa. */
+const LARGO_MAX_NOMBRE_LINEA = 300;
+/** Con más casetas contenidas que estas la línea es ambigua sin mirar más: un alias que comparten miles de casetas no distingue ninguna. */
+const MAX_CONTENIDAS = 200;
+/** Nombres que se devuelven de una respuesta ambigua (se guarda una por texto distinto). */
+const MAX_CANDIDATAS = 20;
+
+function resolverContenidas(contiene: readonly CasetaCatalogo[]): ResolucionCaseta {
+  if (contiene.length === 0) return { tipo: 'ninguna' };
+  if (contiene.length === 1) return { tipo: 'unica', caseta: contiene[0], por: 'contiene' };
+  // Si una contiene a las otras («tlalpan» ⊂ «tlalpan norte») gana la más específica
+  // SOLO si el nombre de la línea la contiene completa; si no, es ambigua.
+  const maxLargo = contiene.reduce((m, c) => Math.max(m, c.nombreNorm.length), 0);
+  const largas = contiene.filter((c) => c.nombreNorm.length === maxLargo);
+  if (largas.length === 1 && contiene.every((c) => largas[0].nombreNorm.includes(c.nombreNorm))) {
+    return { tipo: 'unica', caseta: largas[0], por: 'contiene' };
+  }
+  return { tipo: 'ambigua', candidatas: contiene.slice(0, MAX_CANDIDATAS).map((c) => c.nombre) };
+}
+
+function agregar(m: Map<string, number[]>, llave: string, i: number): void {
+  const previos = m.get(llave);
+  if (!previos) m.set(llave, [i]);
+  else if (previos[previos.length - 1] !== i) previos.push(i);
 }
 
 /**
- * Casa el nombre que trae el desglose con UNA caseta del catálogo.
- * Orden: nombre exacto → alias exacto → el texto de la línea CONTIENE el nombre
- * (o un alias) como palabras completas. Dos casetas distintas en el mismo nivel
- * = ambigua: no se adivina (la línea queda sin evidencia espacial).
+ * Prepara el catálogo UNA vez y devuelve quien resuelve los nombres. Un archivo trae decenas de miles de líneas con pocas casetas
+ * distintas: recorrer el catálogo completo (y normalizar cada alias) por línea ocupaba el proceso minutos. Aquí cada nombre distinto
+ * se resuelve una vez, y buscar «contiene» cuesta según las palabras de la línea, no según el tamaño del catálogo.
+ *
+ * Orden: nombre exacto → alias exacto → el texto de la línea CONTIENE el nombre (o un alias) como palabras completas. Dos casetas
+ * distintas en el mismo nivel = ambigua: no se adivina (la línea queda sin evidencia espacial).
  */
-export function resolverCaseta(nombreLinea: string | null, catalogo: readonly CasetaCatalogo[]): ResolucionCaseta {
-  const norm = normalizarNombre(nombreLinea);
-  if (!norm) return { tipo: 'ninguna' };
-
-  const exactas = catalogo.filter((c) => c.nombreNorm === norm);
-  if (exactas.length === 1) return { tipo: 'unica', caseta: exactas[0], por: 'nombre' };
-  if (exactas.length > 1) return { tipo: 'ambigua', candidatas: exactas.map((c) => c.nombre) };
-
-  const porAlias = catalogo.filter((c) => c.alias.some((a) => normalizarNombre(a) === norm));
-  if (porAlias.length === 1) return { tipo: 'unica', caseta: porAlias[0], por: 'alias' };
-  if (porAlias.length > 1) return { tipo: 'ambigua', candidatas: porAlias.map((c) => c.nombre) };
-
-  const contiene = catalogo.filter((c) =>
-    contienePalabras(norm, c.nombreNorm) || c.alias.some((a) => contienePalabras(norm, normalizarNombre(a))));
-  if (contiene.length === 1) return { tipo: 'unica', caseta: contiene[0], por: 'contiene' };
-  if (contiene.length > 1) {
-    // Si una contiene a las otras («tlalpan» ⊂ «tlalpan norte») gana la más específica
-    // SOLO si el nombre de la línea la contiene completa; si no, es ambigua.
-    const maxLargo = Math.max(...contiene.map((c) => c.nombreNorm.length));
-    const largas = contiene.filter((c) => c.nombreNorm.length === maxLargo);
-    if (largas.length === 1 && contiene.every((c) => largas[0].nombreNorm.includes(c.nombreNorm))) {
-      return { tipo: 'unica', caseta: largas[0], por: 'contiene' };
+export function crearResolutorCasetas(catalogo: readonly CasetaCatalogo[]): (nombreLinea: string | null) => ResolucionCaseta {
+  const porNombre = new Map<string, number[]>();
+  const porAlias = new Map<string, number[]>();
+  /** Nombres y alias de 4 letras o más: lo que se busca DENTRO del texto de la línea. */
+  const frases = new Map<string, number[]>();
+  let maxPalabras = 0;
+  const frase = (f: string, i: number): void => {
+    if (f.length < 4) return;
+    agregar(frases, f, i);
+    maxPalabras = Math.max(maxPalabras, f.split(' ').length);
+  };
+  catalogo.forEach((c, i) => {
+    agregar(porNombre, c.nombreNorm, i);
+    frase(c.nombreNorm, i);
+    for (const a of c.alias) {
+      const alias = normalizarNombre(a);
+      agregar(porAlias, alias, i);
+      frase(alias, i);
     }
-    return { tipo: 'ambigua', candidatas: contiene.map((c) => c.nombre) };
-  }
-  return { tipo: 'ninguna' };
+  });
+
+  const exacta = (indices: number[] | undefined, por: 'nombre' | 'alias'): ResolucionCaseta | null => {
+    if (!indices) return null;
+    return indices.length === 1
+      ? { tipo: 'unica', caseta: catalogo[indices[0]], por }
+      : { tipo: 'ambigua', candidatas: indices.slice(0, MAX_CANDIDATAS).map((i) => catalogo[i].nombre) };
+  };
+
+  // Líneas distintas que contienen las MISMAS frases del catálogo tienen la misma respuesta.
+  const porFrases = new Map<string, ResolucionCaseta>();
+  const buscarContenidas = (norm: string): ResolucionCaseta => {
+    const palabras = norm.split(' ');
+    const halladas = new Set<string>();
+    for (let i = 0; i < palabras.length; i++) {
+      let texto = '';
+      for (let j = i; j < palabras.length && j - i < maxPalabras; j++) {
+        texto = j === i ? palabras[j] : `${texto} ${palabras[j]}`;
+        if (frases.has(texto)) halladas.add(texto);
+      }
+    }
+    if (halladas.size === 0) return { tipo: 'ninguna' };
+    const llave = [...halladas].sort().join('|');
+    const previa = porFrases.get(llave);
+    if (previa) return previa;
+    const indices = new Set<number>();
+    let demasiadas = false;
+    for (const f of halladas) {
+      for (const i of frases.get(f) ?? []) if (indices.add(i).size > MAX_CONTENIDAS) { demasiadas = true; break; }
+      if (demasiadas) break;
+    }
+    const contiene = [...indices].sort((a, b) => a - b).map((i) => catalogo[i]);
+    const r: ResolucionCaseta = demasiadas ? { tipo: 'ambigua', candidatas: contiene.slice(0, MAX_CANDIDATAS).map((c) => c.nombre) } : resolverContenidas(contiene);
+    porFrases.set(llave, r);
+    return r;
+  };
+
+  const vistos = new Map<string, ResolucionCaseta>();
+  return (nombreLinea) => {
+    const norm = normalizarNombre(nombreLinea === null ? null : nombreLinea.slice(0, LARGO_MAX_NOMBRE_LINEA));
+    if (!norm) return { tipo: 'ninguna' };
+    let r = vistos.get(norm);
+    if (!r) {
+      r = exacta(porNombre.get(norm), 'nombre') ?? exacta(porAlias.get(norm), 'alias') ?? buscarContenidas(norm);
+      vistos.set(norm, r);
+    }
+    return r;
+  };
+}
+
+/** Casa UN nombre contra el catálogo. Para varias líneas se usa `crearResolutorCasetas` una vez: esta prepara el catálogo en cada llamada. */
+export function resolverCaseta(nombreLinea: string | null, catalogo: readonly CasetaCatalogo[]): ResolucionCaseta {
+  return crearResolutorCasetas(catalogo)(nombreLinea);
 }
