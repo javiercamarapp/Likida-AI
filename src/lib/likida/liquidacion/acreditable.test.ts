@@ -148,3 +148,51 @@ describe('filasAcreditables — el peaje deja de afirmarse solo', () => {
     expect(src).not.toContain("acred('Estímulo de peaje");
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// A83-FIS-01 (auditoría 83) — EL PAPEL DE 2027 CITABA LA RMF 2026 COMO VIGENTE.
+//
+// `b5e0c9680` («cada papel cita la ley de su ejercicio») hizo año-consciente la
+// LIF y el tope de ingresos, y dejó intactos los DOS literales de «RMF 2026
+// regla 9.1.8» que viven en los mismos pies: uno en `BASE_ESTIMULO_PEAJE` y
+// otro dentro de `condicionesEstimuloPeaje`, dos líneas más abajo del tope que
+// sí se arregló. La RMF es ANUAL: la de 2026 dejó de regir el 2026-12-31.
+//
+// El contralor que archiva la liquidación de un viaje de enero de 2027 lee la
+// ley correcta (LIF 2027, tope $250 millones) y, al lado, una regla que ya no
+// existe presentada en PRESENTE como la que fija su base y sus requisitos.
+// Mismo defecto y mismo remedio que A71-FIS-01: fallar cerrado y DECIRLO.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('A83-FIS-01 — la RMF 2026 no se afirma vigente fuera de su ejercicio', () => {
+  const piesPeaje = (anio: number) => {
+    const r = filasAcreditables(liq({ peajeAcreditable: 5000 }), anio)!;
+    return r.filas.find((f) => f.label.includes('peaje'))!.pies!.join('\n');
+  };
+
+  it('ejercicio 2026: la cita va en presente, sin aviso (no es un falso aviso)', () => {
+    const pies = piesPeaje(2026);
+    expect(pies).toContain('RMF 2026');
+    expect(pies).toContain('9.1.8');
+    expect(pies).not.toMatch(/VENCIDA/);
+  });
+
+  it('ejercicio 2027: AMBOS literales dicen que la RMF 2026 ya no rige', () => {
+    const pies = piesPeaje(2027);
+    // Se sigue citando —es la norma que se aplicó al calcular— pero ya no
+    // puede leerse como vigente.
+    expect(pies).toContain('9.1.8');
+    // Las DOS apariciones tienen que venir marcadas, no solo una: son pies
+    // distintos del mismo renglón y el contralor los lee seguidos.
+    const marcas = pies.match(/VENCIDA el 2026-12-31/g) ?? [];
+    expect(
+      marcas.length,
+      `se esperaban 2 avisos de vigencia (base y condiciones), hubo ${marcas.length}:\n${pies}`,
+    ).toBe(2);
+    expect(pies).toContain('ejercicio 2027');
+  });
+
+  it('la ficha de la RMF 2026 declara su fecha de muerte (sin ella el aviso no puede existir)', () => {
+    const ficha = readFileSync('normas/rmf-2026-9.1.8.yaml', 'utf8');
+    expect(ficha).toMatch(/^fecha_vigencia_hasta:\s*2026-12-31\s*$/m);
+  });
+});

@@ -16,6 +16,7 @@ import type { Liquidacion } from '@/types/likida';
 // número de litros) y el import la haría sombra dentro de la función.
 import { mxn, litros as fmtLitros } from '@/lib/formato';
 import { citaLif, topeIngresosPeajeMxn } from '../normas/lif';
+import { avisoRmf918 } from '../normas/consulta';
 
 
 /** `bueno` = cifra que el motor sostiene entera. `condicionado` = depende de
@@ -52,10 +53,15 @@ export interface FilaAcreditable {
  * del cliente (criterio 1/LIF/PI del Anexo 3). El pie ahora dice cuál base se
  * usó, por qué no se toma la otra, y nada más.
  */
-export const BASE_ESTIMULO_PEAJE =
+export function baseEstimuloPeaje(anioEjercicio: number): string {
+  return (
   'Base usada: el importe SIN IVA de las casetas con CFDI verificado, por el factor 0.5. Así lo fija la RMF 2026 ' +
   'regla 9.1.8 fr. IV ("sin incluir el IVA"); la frase "50% del gasto total erogado" de la LIF no autoriza tomar el ' +
-  'total con IVA como base.';
+  'total con IVA como base.' + avisoRmf918(anioEjercicio));
+}
+
+/** La base del ejercicio 2026: el texto de los PDF ya archivados no cambia. */
+export const BASE_ESTIMULO_PEAJE = baseEstimuloPeaje(2026);
 
 /**
  * Las condiciones del estímulo de peaje que el papel tiene que nombrar.
@@ -89,7 +95,8 @@ export function condicionesEstimuloPeaje(anioEjercicio: number): string {
   '; y no ser parte relacionada (LISR art. 179). Y los tres requisitos de la ' +
   'RMF 2026 regla 9.1.8: presentar en marzo el aviso con el inventario de vehículos (fr. I), llevar la bitácora de ' +
   'viaje conciliada con el estado de cuenta del TAG (fr. II) y pagar cada caseta por medio electrónico (fr. III). ' +
-  'La cifra de arriba solo incluye casetas cuyo CFDI declara pago electrónico; lo demás, confírmelo con su contador.');
+  'La cifra de arriba solo incluye casetas cuyo CFDI declara pago electrónico; lo demás, confírmelo con su contador.' +
+  avisoRmf918(anioEjercicio));
 }
 
 /** Las condiciones del ejercicio 2026: el texto de los PDF ya archivados no cambia. */
@@ -146,7 +153,7 @@ export function filasAcreditables(
       label: `Estímulo de peaje 50% (${citaLif(anioEjercicio)} art. 20, ap. A) — sujeto a elegibilidad`,
       valor: mxn(liq.peajeAcreditable),
       tono: 'condicionado',
-      pies: [BASE_ESTIMULO_PEAJE, condicionesEstimuloPeaje(anioEjercicio)],
+      pies: [baseEstimuloPeaje(anioEjercicio), condicionesEstimuloPeaje(anioEjercicio)],
     });
   }
 
