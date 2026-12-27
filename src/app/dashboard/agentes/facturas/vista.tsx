@@ -10,6 +10,8 @@ import {
   BarList, Disclosure, FilaTarjetas, PantallaAgente, type PropsCifra, StatusChip, Tarjeta,
 } from '@/app/dashboard/agentes/piezas';
 import { TR_ES, rico, type TrAgentes } from '../i18n-agentes';
+import { Franja } from '@/app/ui-proto/visual/graficas-visual';
+import { trVisual } from '../liquidacion/tr-visual';
 
 /** Topes de las listas — declarados en pantalla cuando recortan, nunca en
  *  silencio (los encabezados suman la lista COMPLETA). */
@@ -122,10 +124,10 @@ export function VistaAgenteFacturas({ pestanas, tickets, extra, marcarFacturada,
   const bloqueados = teToca.filter((x) => (x.r as Extract<Ruta, { via: 'mensaje' }>).motivo === 'bloqueado');
 
   const cifras: PropsCifra[] = ([
-    { info: 'facturas.por_facturar', etiqueta: tx('facturas.vista.por_facturar'), valor: numero(ordenados.length), nota: tx('facturas.vista.tickets_sin_cfdi_hoy') },
-    { info: 'facturas.monto_sin_factura', etiqueta: tx('facturas.vista.monto_sin_factura'), valor: mxn(montoSinFactura, tr.idioma) },
-    { info: 'facturas.urgentes', etiqueta: tx('facturas.vista.urgentes_2_dias'), valor: numero(urgentes.length), tono: urgentes.length > 0 ? 'warn' : undefined },
-    { info: 'facturas.vencidos', etiqueta: tx('facturas.vista.vencidos'), valor: numero(vencidos.length), tono: vencidos.length > 0 ? 'bad' : undefined },
+    { placa: 'receipt', info: 'facturas.por_facturar', etiqueta: tx('facturas.vista.por_facturar'), valor: numero(ordenados.length), nota: tx('facturas.vista.tickets_sin_cfdi_hoy') },
+    { placa: 'wallet', info: 'facturas.monto_sin_factura', etiqueta: tx('facturas.vista.monto_sin_factura'), valor: mxn(montoSinFactura, tr.idioma) },
+    { placa: 'clock', info: 'facturas.urgentes', etiqueta: tx('facturas.vista.urgentes_2_dias'), valor: numero(urgentes.length), tono: urgentes.length > 0 ? 'warn' : undefined },
+    { placa: 'alert', info: 'facturas.vencidos', etiqueta: tx('facturas.vista.vencidos'), valor: numero(vencidos.length), tono: vencidos.length > 0 ? 'bad' : undefined },
   ] as PropsCifra[]);
 
   const emisionDisponible = extra.emisionDisponible ?? extra.emite;
@@ -134,6 +136,8 @@ export function VistaAgenteFacturas({ pestanas, tickets, extra, marcarFacturada,
     : tx('f4b.fa.frase', { n: numero(ordenados.length), monto: mxn(montoSinFactura, tr.idioma), urgentes: numero(urgentes.length), vencidos: numero(vencidos.length) });
   // Una tarjeta sin nada que decir no se pinta. La lectura caída del acumulado (`null`) sí: no es un cero.
   const hayTeToca = teToca.length > 0;
+  const v = trVisual(tr.idioma);
+  const hayReparto = [teToca, maquina, incompletos].filter((x) => x.length > 0).length > 1;
   const hayHizoSolo = extra.conCfdi === null || extra.conCfdi > 0 || bloqueados.length > 0;
   const nMonitoreo = [maquina, incompletos, donaComercios].filter((x) => x.length > 0).length;
   return (
@@ -144,6 +148,15 @@ export function VistaAgenteFacturas({ pestanas, tickets, extra, marcarFacturada,
       etiquetaCifras={tx('facturas.vista.sello_tickets_sin_cfdi')}
     >
       <div className="stack">
+      {hayReparto && (
+        <Tarjeta titulo={v('fact.quien.titulo')}>
+          <Franja aria={v('fact.quien.titulo')} total={ordenados.length} formato={(x) => numero(x, tr.idioma)} partes={[
+            { etiqueta: v('fact.quien.tu'), valor: teToca.length, tono: 'tinta' },
+            { etiqueta: v('fact.quien.sola'), valor: maquina.length, tono: 'medio' },
+            { etiqueta: v('fact.quien.faltan'), valor: incompletos.length, tono: 'alerta' },
+          ]} />
+        </Tarjeta>
+      )}
       {(hayTeToca || hayHizoSolo) && <FilaTarjetas variante={hayTeToca && hayHizoSolo ? '8-4' : '12'}>
         {/* ── TU COLA: lo único de esta página que espera una acción tuya ── */}
         {hayTeToca && <Tarjeta titulo={tx('facturas.vista.te_toca_a_ti')} info="facturas.te_toca">
