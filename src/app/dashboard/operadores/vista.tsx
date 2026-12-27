@@ -195,9 +195,9 @@ export function VistaOperadores({ tr = TR_OPERACION_ES, filas, pag, totalConocid
               <Insignia tono={abierto.activo ? 'ok' : 'gris'}>{abierto.activo ? t('op.activo') : t('op.inactivo')}</Insignia>
             </div>
             <FilaKpi columnas={3}>
-              <Kpi etiqueta={t('op.col.viajes')} valor={numero(abierto.viajes, idioma)} />
-              <Kpi etiqueta={t('op.col.licencia')} valor={<InsigniaLicencia f={abierto} hoy={hoy} tr={tr} />} />
-              <Kpi etiqueta={t('op.col.patio')} valor={<span className="sm">{abierto.terminalNombre ?? t('op.sinpatio')}</span>} />
+              <Kpi etiqueta={t('op.col.viajes')} icono="route" valor={numero(abierto.viajes, idioma)} />
+              <Kpi etiqueta={t('op.col.licencia')} icono="shield" valor={<InsigniaLicencia f={abierto} hoy={hoy} tr={tr} />} />
+              <Kpi etiqueta={t('op.col.patio')} icono="map" valor={<span className="sm">{abierto.terminalNombre ?? t('op.sinpatio')}</span>} />
             </FilaKpi>
             <dl className="liqp-datos">
               <div><dt>{t('opf.correo')}</dt><dd><Contacto c={abierto.contacto} dato="correo" tr={tr} /></dd></div>

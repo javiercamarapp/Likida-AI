@@ -303,6 +303,7 @@ export default async function PaginaUnidades({
   return (
     <VistaUnidades
       tr={tr}
+      vis={await getT('vis_operacion')}
       pestanas={pestanasViajes({ activa: 'unidades', rol, perfil: await perfilDeTenant(tenantId), sufijo, tr })}
         // Fase 9 (0209): el taller — órdenes de mantenimiento y rutinas preventivas de las mismas unidades. Va DENTRO del marco de la
         // pantalla (como hijo del esqueleto): fuera de él, el min-height del marco lo empujaba al fondo y dejaba un hueco de lienzo vacío.

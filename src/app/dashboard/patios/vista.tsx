@@ -5,10 +5,12 @@ import {
   FormaNuevoPatio, FormaEditarPatio, FormaJefe, FormaSinPatio, type AccionForma,
 } from './formas';
 import { FilaKpi, Kpi, Tabla, Tarjeta, Vacio, type ItemPestana } from '@/app/ui-proto/piezas';
+import { EscenaFija } from '@/app/ui-proto/visual/ilustracion';
 import { Cifra } from '@/app/ui-proto/cifra';
 import { CajonForma } from '../viajes/capas-url';
 import { MarcoViajes } from '../viajes/marco-viajes';
 import './patios.css';
+import { VIS_ES, type TrVis } from '../viajes/vis';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 
 export interface FilaPatio {
@@ -35,10 +37,10 @@ export interface FilaJefe { userId: string; etiqueta: string; terminalId: string
  * Quién administra: el DUEÑO. El jefe de tráfico ve los patios (para saber cuál
  * es el suyo) pero no los cambia: sería ampliarse a sí mismo el alcance.
  */
-export function VistaPatios({ tr = TR_OPERACION_ES,
+export function VistaPatios({ tr = TR_OPERACION_ES, vis = VIS_ES,
   patios, jefes, sinPatio, puedeAdministrar, ilegible, hrefOperadores, hrefUnidades,
   crear, editar, eliminar, asignarJefe, asignarSinPatio, patioDelJefe, pestanas,
-}: { tr?: TrOperacion;
+}: { tr?: TrOperacion; vis?: TrVis;
   /** `null` = no se pudieron leer (se dice; no se enseña «sin patios»). */
   patios: FilaPatio[] | null;
   /** `null` = no se pudieron leer o el rol no los administra. */
@@ -62,6 +64,7 @@ export function VistaPatios({ tr = TR_OPERACION_ES,
   const lista = patios ?? [];
   const opciones = lista.map((p) => ({ id: p.id, nombre: p.nombre }));
   const suma = (k: 'operadores' | 'unidades' | 'jefes') => (ilegible ? null : lista.reduce((n, p) => n + p[k], 0));
+  const sinPatios = !ilegible && lista.length === 0;
   const noLeyo = ilegible ? t('vj.noleyo') : null;
   return (
     <MarcoViajes titulo={t('patios.titulo')} pestanas={pestanas} tr={tr}
@@ -73,16 +76,18 @@ export function VistaPatios({ tr = TR_OPERACION_ES,
       ) : undefined}>
       {/* Cifras sobre los patios que SÍ se leyeron; si la lista no se pudo leer dicen «sin dato», nunca ceros de relleno. */}
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={t('patios.kpi')} valor={<Cifra valor={ilegible ? null : lista.length} info="patios.lista" />} sub={noLeyo ?? t('patios.p.kpi.sub')} />
-        <Kpi etiqueta={t('patios.col.operadores')} valor={<Cifra valor={suma('operadores')} info="patios.lista" />} sub={noLeyo ?? t('patios.p.con')} />
-        <Kpi etiqueta={t('patios.col.unidades')} valor={<Cifra valor={suma('unidades')} info="patios.lista" />} sub={noLeyo ?? t('patios.p.con')} />
-        <Kpi etiqueta={t('patios.cifra.jefes')} valor={<Cifra valor={suma('jefes')} info="patios.jefes" />} sub={noLeyo ?? t('patios.p.con')} />
+        <Kpi tono="dark" etiqueta={t('patios.kpi')} icono="map" valor={<Cifra valor={ilegible ? null : lista.length} info="patios.lista" />} sub={noLeyo ?? t('patios.p.kpi.sub')} />
+        <Kpi etiqueta={t('patios.col.operadores')} icono="user" valor={<Cifra valor={suma('operadores')} info="patios.lista" />} sub={noLeyo ?? t('patios.p.con')} />
+        <Kpi etiqueta={t('patios.col.unidades')} icono="truck" valor={<Cifra valor={suma('unidades')} info="patios.lista" />} sub={noLeyo ?? t('patios.p.con')} />
+        <Kpi etiqueta={t('patios.cifra.jefes')} icono="shield" valor={<Cifra valor={suma('jefes')} info="patios.jefes" />} sub={noLeyo ?? t('patios.p.con')} />
       </FilaKpi>
 
       <p className="vj-nota mb">{t('patios.aviso')}
         {patioDelJefe ? <> {t('patios.aviso.jefe.pre')} <strong>{patioDelJefe}</strong>{t('patios.aviso.jefe.post')}</> : null}
         {' '}{t('patios.p.aviso.mas')}</p>
 
+      {/* Sin patios todavía: la maqueta acompaña a la invitación; con patios, la lista manda. */}
+      <div className={sinPatios ? 'grid g2' : undefined}>
       <Tarjeta variante="flush" etiqueta={t('patios.tabla.etiqueta')}>
         {ilegible ? <Vacio titulo={t('vj.noleyo')} sub={t('patios.error.lista')} icono="alert" /> : (
           <Tabla etiqueta={t('patios.tabla.etiqueta')}
@@ -103,6 +108,8 @@ export function VistaPatios({ tr = TR_OPERACION_ES,
             }))} />
         )}
       </Tarjeta>
+      {sinPatios ? <EscenaFija escena="patio" alt={vis.t('pat.escena')} /> : null}
+      </div>
       <p className="vj-nota">
         {t('patios.nota.pre')} <Link href={hrefOperadores} className="vj-lnk">{t('patios.nota.operadores')}</Link> {t('comun.y')} <Link href={hrefUnidades} className="vj-lnk">{t('patios.nota.unidades')}</Link>{t('patios.nota.post')}
       </p>
