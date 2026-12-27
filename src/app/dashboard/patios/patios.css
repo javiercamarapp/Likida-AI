@@ -3,3 +3,21 @@
 .rv-pt__fila { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .rv-pt__fila > .btn { margin-bottom: 12px; }
 .rv-pt__selector { flex: 0 1 320px; min-width: min(224px, 100%); }
+/* Cada patio como objeto: su maqueta y sus conteos. */
+.rv-pt__patios { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: var(--gap); }
+.rv-pt__patio { position: relative; max-width: 640px; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: var(--radius); background: radial-gradient(75% 70% at 50% 45%, var(--panel), var(--bg2)); }
+.rv-pt__cab { padding-right: 84px; }
+.rv-pt__cab h2 { font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
+.rv-pt__cab p { color: var(--muted); font-size: 14px; }
+.rv-pt__cab .badge { margin-top: 6px; }
+.rv-pt__acc { position: absolute; top: 16px; right: 16px; }
+.rv-pt__escena { margin: -18px auto -14px; }
+.rv-pt__datos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: auto 0 0; }
+.rv-pt__datos > div { padding: 9px 12px; border-radius: var(--radius-s); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.rv-pt__datos dt { font-size: 12px; color: var(--muted); }
+.rv-pt__datos dd { margin: 1px 0 0; font-size: 18px; font-weight: 650; }
+@media (prefers-reduced-motion: no-preference) {
+  .anim:not([data-vista] *) .rv-pt__escena { animation: rv-pt-entra .5s var(--ease) both; }
+}
+@keyframes rv-pt-entra { from { opacity: 0; transform: translateY(10px); } }
+.rv-pt__vacio { align-items: center; }

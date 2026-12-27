@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { fraseUnidades } from '../frases-operacion';
 import type { UnidadRow, UnidadCruda } from '@/lib/likida/operacion';
 import { clasificarVigencia, DIAS_AVISO, type ConteoVigencias } from '@/lib/likida/vigencias';
@@ -7,8 +8,9 @@ import { FormaUnidad, type AccionForma, type ProveedorGps, type PatioOpcion } fr
 import { ImportadorMasivo, type AccionImportacion } from '../importador-masivo';
 import { AccionesEstadoUnidad, ReactivarUnidad, type AccionEstado } from './estado';
 import type { TonoEstado } from '../agentes/piezas';
-import { BotonEnlace, FilaKpi, FilaLista, Kpi, Lista, SinDato, Tabla, Tarjeta, type ItemPestana } from '@/app/ui-proto/piezas';
-import { Anillo } from '@/app/ui-proto/visual/graficas-visual';
+import { BotonEnlace, FilaKpi, FilaLista, Kpi, Lista, SinDato, Tarjeta, Vacio, type ItemPestana } from '@/app/ui-proto/piezas';
+import { EscenarioVehiculo } from '@/app/ui-proto/visual/vehiculo';
+import { EscenaElegida } from './escena';
 import { Cifra } from '@/app/ui-proto/cifra';
 import { CajonForma, CajonUrl, Paginas } from '../viajes/capas-url';
 import { Buscador, InsigniaEstado, MarcoViajes } from '../viajes/marco-viajes';
@@ -75,6 +77,12 @@ const INICIAL_VACIO: UnidadCruda = {
   gpsProveedor: '', gpsDeviceId: '',
 };
 
+/** Días de `hoy` a una fecha capturada; `null` si no hay fecha o no se puede interpretar (nunca 0: sería «vence hoy»). */
+function diasA(hoy: string, fecha: string | null): number | null {
+  const ms = Date.parse(`${(fecha ?? '').slice(0, 10)}T12:00:00Z`) - Date.parse(`${hoy}T12:00:00Z`);
+  return Number.isNaN(ms) ? null : Math.round(ms / 86_400_000);
+}
+
 /**
  * FE-12 (22-ago-2026): esta vista pintaba TODAS las unidades activas y, por
  * cada una, un `<FormaUnidad>` completo dentro de un `<details>`. Con 5,000
@@ -87,7 +95,7 @@ const INICIAL_VACIO: UnidadCruda = {
  * llevan un link — que es lo que un `<details>` cerrado siempre debió ser.
  */
 export function VistaUnidades({ tr = TR_OPERACION_ES, vis = VIS_ES,
-  pag, bajas, totalBajas, conteos, totalActivasConocido, puedeEditar, guardar, cambiarEstado, sufijo, camposOcultos, proveedoresGps,
+  pag, elegida, hoy, bajas, totalBajas, conteos, totalActivasConocido, puedeEditar, guardar, cambiarEstado, sufijo, camposOcultos, proveedoresGps,
   patios, patioDelJefe, terminalPorUnidad, editablePorUnidad, cargarUnidades, plantillaCsv, hrefPatios, taller, pestanas,
 }: { tr?: TrOperacion; vis?: TrVis;
   /** El bloque del taller (órdenes y rutinas), armado en el servidor; entra como hijo del esqueleto para no quedar fuera del marco. */
@@ -96,6 +104,10 @@ export function VistaUnidades({ tr = TR_OPERACION_ES, vis = VIS_ES,
    *  (auditoría 24). El `total` y el `filtrados` los CONTÓ la base; el largo
    *  de esta página no es ninguno de los dos. */
   pag: PaginaRegistroUI<UnidadRow>;
+  /** El id de la unidad del escenario, ya saneado contra las filas de esta página. */
+  elegida: string | null;
+  /** El día de México (`YYYY-MM-DD`) contra el que se cuentan los vencimientos. */
+  hoy: string;
   /** Una página de las dadas de baja. NO son todas: ver `totalBajas`. */
   bajas: readonly UnidadRow[];
   /** Cuántas hay dadas de baja EN TOTAL, para no llamar «5» a una lista
@@ -150,6 +162,8 @@ export function VistaUnidades({ tr = TR_OPERACION_ES, vis = VIS_ES,
   const vacio = !hayFiltro && pag.filtrados === 0 && totalBajas === 0;
 
   const hrefUnidad = (id: string | null) => urlRegistro('/dashboard/unidades', sufijo, { q: pag.q || null, p: pag.pagina, editar: id });
+  const hrefElegir = (id: string) => urlRegistro('/dashboard/unidades', sufijo, { q: pag.q || null, p: pag.pagina, unidad: id });
+  const actual = pag.filas.find((u) => u.id === elegida) ?? pag.filas[0];
   const editada = pag.editando ? pag.filas.find((u) => u.id === pag.editando) : undefined;
 
   const sd = <SinDato texto={t('vj.sindato')} />;
@@ -187,7 +201,69 @@ export function VistaUnidades({ tr = TR_OPERACION_ES, vis = VIS_ES,
   const ficha = (u: UnidadRow) => [u.marca, u.modelo, u.anio].filter(Boolean).join(' · ');
   const conPatios = patios.length > 0;
   const noLeyo = t('vj.noleyo');
-  const anillo = conteos !== null && conteos.activas > 0 && conteos.vigentes <= conteos.activas ? conteos : null;
+  // Si nadie en la página tiene papeles se dice una vez arriba, no en cada renglón.
+  const nadieConPapeles = pag.filas.every((u) => u.diasAlVencimiento === null);
+
+  /** Un papel con su fecha: el estado se escribe con palabras y la fecha va completa. */
+  const papel = (nombre: string, fecha: string | null) => {
+    const dias = diasA(hoy, fecha);
+    if (dias === null) return null;
+    const estadoPapel = clasificarVigencia(dias, nombre).estado;
+    const n = Math.abs(dias);
+    const texto = dias < 0 ? vis.tp('un.pap.vencido', n, { n: numero(n, idioma) }) : dias === 0 ? vis.t('un.pap.hoy')
+      : estadoPapel === 'por_vencer' ? vis.tp('un.pap.vence', n, { n: numero(n, idioma) }) : vis.t('un.pap.vigente');
+    return { nombre, fecha: fechaMx((fecha ?? '').slice(0, 10), idioma), insignia: <InsigniaEstado tono={TONO_VIGENCIA[estadoPapel]}>{texto}</InsigniaEstado> };
+  };
+
+  const escenario = (u: UnidadRow) => {
+    const tres = [
+      { nombre: vis.t('un.pap.poliza'), fecha: u.polizaVence }, { nombre: vis.t('un.pap.sict'), fecha: u.permisoSictVence }, { nombre: vis.t('un.pap.verificacion'), fecha: u.verificacionVence },
+    ].map((p) => ({ nombre: p.nombre, papel: papel(p.nombre, p.fecha) }));
+    const capturados = tres.flatMap((p) => (p.papel ? [p.papel] : []));
+    const falta = [
+      ...(u.placas ? [] : [vis.t('un.falta.placas')]), ...(u.marca || u.modelo ? [] : [vis.t('un.falta.vehiculo')]),
+      ...tres.filter((p) => !p.papel).map((p) => p.nombre), ...(u.gpsDeviceId ? [] : [vis.t('un.falta.gps')]),
+    ];
+    const corrige = puedeEditar && editablePorUnidad[u.id];
+    const sub = [u.placas, ficha(u)].filter(Boolean).join(' · ');
+    return (
+      <EscenarioVehiculo key={u.id} prioridad etiqueta={vis.t('un.esc')} titulo={u.numeroEconomico} sub={sub || vis.t('un.esc.solo')}
+        estado={(
+          <>
+            {estado(u)}
+            <BotonEnlace href={hrefUnidad(u.id)} tam="sm" variante={corrige && falta.length > 0 ? 'p' : 's'}>
+              {vis.t(!corrige ? 'un.verficha' : falta.length > 0 ? 'un.completar' : 'un.corregir.corto')}</BotonEnlace>
+          </>
+        )}
+        datos={[
+          ...(conPatios ? [{ etiqueta: t('un.col.patio'), valor: patio(u) }] : []),
+          { etiqueta: t('un.col.taller'), valor: taller_(u) },
+          { etiqueta: 'Km', valor: km(u) },
+          // Sin GPS ligado no se repite aquí: sale en «Falta capturar».
+          ...(u.gpsDeviceId ? [{ etiqueta: t('un.p.ultima'), valor: u.gpsVistoEn ? fechaMx(u.gpsVistoEn, idioma) : vis.t('un.gps.espera') }] : []),
+        ]}
+        lateral={(
+          <>
+            {capturados.length > 0 ? (
+              <div className="rv-un__bloque">
+                <h3>{t('un.col.papeles')}</h3>
+                <ul className="rv-un__papeles">
+                  {capturados.map((p) => <li key={p.nombre}><span><b>{p.nombre}</b><span className="muted sm">{p.fecha}</span></span>{p.insignia}</li>)}
+                </ul>
+              </div>
+            ) : null}
+            {falta.length > 0 ? (
+              <div className="rv-un__bloque">
+                <h3>{vis.t('un.falta')}</h3>
+                <ul className="rv-un__falta">{falta.map((f) => <li key={f}>{f}</li>)}</ul>
+                {capturados.length < tres.length ? <p className="muted sm">{vis.t('un.falta.nota')}</p> : null}
+              </div>
+            ) : null}
+          </>
+        )} />
+    );
+  };
+
   const enlacePagina = (p: number) => urlRegistro('/dashboard/unidades', sufijo, { q: pag.q || null, p, editar: null });
   const puedeCorregir = puedeEditar && editada !== undefined && editablePorUnidad[editada.id];
 
@@ -201,50 +277,54 @@ export function VistaUnidades({ tr = TR_OPERACION_ES, vis = VIS_ES,
         <Kpi etiqueta={t('un.cifra.sinpapeles')} icono="doc" valor={<Cifra valor={conteos?.sinDato} info="unidades.sin_papeles" />} sub={conteos ? t('un.p.sinpapeles.sub') : noLeyo} />
       </FilaKpi>
 
-      {anillo ? (
-        <Tarjeta clase="mt" titulo={vis.t('un.anillo')}>
-          <Anillo hecho={anillo.vigentes} total={anillo.activas} lado={112} aria={vis.t('un.anillo')}
-            sub={<><p>{vis.t('un.anillo.sub', { n: numero(anillo.vigentes, idioma), total: numero(anillo.activas, idioma) })}</p><p className="muted sm">{t('un.nota.papel')}</p></>} />
-        </Tarjeta>
-      ) : null}
-
-      <div className="toolbar mt">
-        {anillo ? null : <span className="muted sm">{t('un.nota.papel')}</span>}
-        <span className="sp" />
-        <Buscador accion="/dashboard/unidades" valor={pag.q} etiqueta={t('un.p.buscar')} placeholder={t('un.p.buscar.ph')} ocultos={camposOcultos} />
-      </div>
-      <Tarjeta variante="flush" etiqueta={t('un.tabla.etiqueta')}>
-        <Tabla etiqueta={t('un.tabla.etiqueta')}
-          columnas={[
-            { titulo: t('un.col.unidad') }, ...(conPatios ? [{ titulo: t('un.col.patio') }] : []), { titulo: t('un.col.estado') }, { titulo: t('un.col.papeles') },
-            { titulo: t('un.col.taller') }, { titulo: 'Km', num: true }, { titulo: t('un.p.ultima') },
-          ]}
-          vacio={vacio ? { titulo: t('un.vacio.titulo'), sub: `${t('un.vacio.nota')}${puedeEditar ? t('un.vacio.manual') : ''}`, icono: 'truck' }
-            : { titulo: t('un.vacio.sincoincidencias'), sub: hayFiltro ? t('un.vacio.busqueda', { q: pag.q }) : undefined, icono: 'truck' }}
-          filas={pag.filas.map((u) => ({
-            clave: u.id, href: hrefUnidad(u.id),
-            celdas: [
-              <span key="u" className="rv-un__ficha"><b>{u.numeroEconomico}</b>{u.placas ? <span className="vj-op"> · {u.placas}</span> : null}{ficha(u) ? <span className="vj-sub">{ficha(u)}</span> : null}</span>,
-              ...(conPatios ? [patio(u)] : []),
-              estado(u), papeles(u), taller_(u), km(u), u.gpsDeviceId && u.gpsVistoEn ? fechaMx(u.gpsVistoEn, idioma) : rastreo(u),
-            ],
-          }))} />
-      </Tarjeta>
-      {pag.filas.length > 0 ? (
-        <div className="vj-pie">
-          <span className="muted sm">
-            {hayFiltro
-              // Si no se pudo contar el parque entero, el «de N» sería un número inventado: se dice.
-              ? (totalActivasConocido ? t('un.p.coinciden', { n: numero(pag.filtrados, idioma), total: numero(pag.total, idioma) }) : t('un.aviso.parque'))
-              : t('viajes.pie.de', { n: numero(pag.filas.length, idioma), total: numero(pag.total, idioma) })}
-          </span>
-          <span className="sp" />
-          <Paginas anterior={pag.pagina > 1 ? enlacePagina(pag.pagina - 1) : null} siguiente={pag.pagina < pag.paginas ? enlacePagina(pag.pagina + 1) : null} />
+      {pag.filas.length === 0 ? (
+        <>
+          {hayFiltro ? <div className="toolbar mt"><span className="sp" />
+            <Buscador accion="/dashboard/unidades" valor={pag.q} etiqueta={t('un.p.buscar')} placeholder={t('un.p.buscar.ph')} ocultos={camposOcultos} /></div> : null}
+          <Tarjeta clase="mt" etiqueta={t('un.tabla.etiqueta')}>
+            {vacio ? <Vacio titulo={t('un.vacio.titulo')} sub={`${t('un.vacio.nota')}${puedeEditar ? t('un.vacio.manual') : ''}`} icono="truck">
+                {puedeEditar ? <BotonEnlace href={urlRegistro('/dashboard/unidades', sufijo, { abrir: 'alta' })}>{t('un.alta.titulo')}</BotonEnlace> : null}
+              </Vacio>
+              : <Vacio titulo={t('un.vacio.sincoincidencias')} sub={hayFiltro ? t('un.vacio.busqueda', { q: pag.q }) : undefined} icono="truck" />}
+          </Tarjeta>
+        </>
+      ) : (
+        <div className="rv-un__par mt">
+          <div className="rv-un__lado">
+            <section className="rv-un__lista" aria-label={t('un.tabla.etiqueta')}>
+              <div className="rv-un__lista-cab">
+                <Buscador accion="/dashboard/unidades" valor={pag.q} etiqueta={t('un.p.buscar')} placeholder={t('un.p.buscar.ph')} ocultos={camposOcultos} />
+                <p className="muted sm">{nadieConPapeles ? vis.t('un.lista.sinpapeles') : t('un.nota.papel')}</p>
+              </div>
+              <ul className="rv-un__filas">
+                {pag.filas.map((u) => (
+                  <li key={u.id}>
+                    <Link href={hrefElegir(u.id)} scroll={false} prefetch={false} aria-current={u.id === actual?.id ? 'true' : undefined} className="rv-un__fila">
+                      <span className="rv-un__linea"><span className="rv-un__eco"><b>{u.numeroEconomico}</b>{u.placas ? <span className="vj-op"> · {u.placas}</span> : null}</span>{estado(u)}</span>
+                      {nadieConPapeles && u.ordenesAbiertas === 0 ? null : (
+                        <span className="rv-un__linea">{nadieConPapeles ? null : papeles(u)}{u.ordenesAbiertas > 0 ? taller_(u) : null}</span>
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <div className="rv-un__lista-pie">
+                <span className="muted sm">
+                  {hayFiltro
+                    // Si no se pudo contar el parque entero, el «de N» sería un número inventado: se dice.
+                    ? (totalActivasConocido ? t('un.p.coinciden', { n: numero(pag.filtrados, idioma), total: numero(pag.total, idioma) }) : t('un.aviso.parque'))
+                    : t('viajes.pie.de', { n: numero(pag.filas.length, idioma), total: numero(pag.total, idioma) })}
+                </span>
+                <Paginas anterior={pag.pagina > 1 ? enlacePagina(pag.pagina - 1) : null} siguiente={pag.pagina < pag.paginas ? enlacePagina(pag.pagina + 1) : null} />
+              </div>
+            </section>
+          </div>
+          {actual ? <EscenaElegida id={actual.id}>{escenario(actual)}</EscenaElegida> : null}
         </div>
-      ) : null}
+      )}
 
       {editada ? (
-        <CajonUrl key={editada.id} titulo={t('un.p.ficha', { eco: editada.numeroEconomico })} ancho={puedeCorregir ? 640 : 480} hrefCerrar={hrefUnidad(null)}>
+        <CajonUrl key={editada.id} titulo={t('un.p.ficha', { eco: editada.numeroEconomico })} ancho={puedeCorregir ? 640 : 480} hrefCerrar={hrefElegir(editada.id)}>
           <dl className="kv">
             <dt>{t('un.p.placas')}</dt><dd>{editada.placas || sd}</dd>
             <dt>{t('un.p.vehiculo')}</dt><dd>{ficha(editada) || sd}</dd>
@@ -266,10 +346,6 @@ export function VistaUnidades({ tr = TR_OPERACION_ES, vis = VIS_ES,
             </>
           ) : null}
         </CajonUrl>
-      ) : null}
-
-      {vacio && puedeEditar ? (
-        <div className="row mt"><BotonEnlace href={urlRegistro('/dashboard/unidades', sufijo, { abrir: 'alta' })}>{t('un.alta.titulo')}</BotonEnlace></div>
       ) : null}
 
       {/* LAS QUE YA NO ESTÁN EN EL PARQUE: aparte y al final. No cuentan arriba ni se ofrecen en Despacho, pero SE VEN: su historial sigue completo. */}

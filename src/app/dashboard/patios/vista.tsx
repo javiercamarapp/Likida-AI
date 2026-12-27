@@ -4,8 +4,8 @@ import { numero } from '@/lib/formato';
 import {
   FormaNuevoPatio, FormaEditarPatio, FormaJefe, FormaSinPatio, type AccionForma,
 } from './formas';
-import { FilaKpi, Kpi, Tabla, Tarjeta, Vacio, type ItemPestana } from '@/app/ui-proto/piezas';
-import { EscenaFija } from '@/app/ui-proto/visual/ilustracion';
+import { FilaKpi, Insignia, Kpi, Tarjeta, Vacio, type ItemPestana } from '@/app/ui-proto/piezas';
+import { EscenaFija, Ilustracion } from '@/app/ui-proto/visual/ilustracion';
 import { Cifra } from '@/app/ui-proto/cifra';
 import { CajonForma } from '../viajes/capas-url';
 import { MarcoViajes } from '../viajes/marco-viajes';
@@ -21,6 +21,9 @@ export interface FilaPatio {
   unidades: number;
   jefes: number;
 }
+
+/** Hasta cuántos patios lleva cada uno su maqueta. */
+const MAX_ESCENAS = 9;
 
 export interface FilaJefe { userId: string; etiqueta: string; terminalId: string }
 
@@ -86,30 +89,42 @@ export function VistaPatios({ tr = TR_OPERACION_ES, vis = VIS_ES,
         {patioDelJefe ? <> {t('patios.aviso.jefe.pre')} <strong>{patioDelJefe}</strong>{t('patios.aviso.jefe.post')}</> : null}
         {' '}{t('patios.p.aviso.mas')}</p>
 
-      {/* Sin patios todavía: la maqueta acompaña a la invitación; con patios, la lista manda. */}
-      <div className={sinPatios ? 'grid g2' : undefined}>
-      <Tarjeta variante="flush" etiqueta={t('patios.tabla.etiqueta')}>
-        {ilegible ? <Vacio titulo={t('vj.noleyo')} sub={t('patios.error.lista')} icono="alert" /> : (
-          <Tabla etiqueta={t('patios.tabla.etiqueta')}
-            columnas={[{ titulo: t('patios.col.patio') }, { titulo: t('patios.col.operadores'), num: true }, { titulo: t('patios.col.unidades'), num: true }, { titulo: t('patios.col.jefes'), num: true },
-              // La edición de cada patio vive en su cajón, abierto desde la fila. Solo quien administra.
-              ...(puedeAdministrar ? [{ titulo: t('patios.col.acciones'), num: true }] : [])]}
-            vacio={{ titulo: t('patios.vacio.titulo'), sub: puedeAdministrar ? t('patios.vacio.admin') : t('patios.vacio.otro'), icono: 'live' }}
-            filas={lista.map((p) => ({
-              clave: p.id,
-              celdas: [
-                <span key="p"><b>{p.nombre}</b>{p.ciudad ? <span className="vj-op"> · {p.ciudad}</span> : null}</span>,
-                numero(p.operadores), numero(p.unidades), numero(p.jefes),
-                ...(puedeAdministrar ? [
-                  <CajonForma key="e" id={`editar-${p.id}`} titulo={t('patios.editar.titulo', { nombre: p.nombre })} disparador={t('op.editar')} variante="g" tam="sm" ancho={480}>
+      {lista.length === 0 ? (
+        <div className={sinPatios ? 'grid g2 rv-pt__vacio' : undefined}>
+          <Tarjeta etiqueta={t('patios.tabla.etiqueta')}>
+            {ilegible ? <Vacio titulo={t('vj.noleyo')} sub={t('patios.error.lista')} icono="alert" />
+              : <Vacio titulo={t('patios.vacio.titulo')} sub={puedeAdministrar ? t('patios.vacio.admin') : t('patios.vacio.otro')} icono="live" render={null} />}
+          </Tarjeta>
+          {sinPatios ? <EscenaFija escena="patio" alt={vis.t('pat.escena')} /> : null}
+        </div>
+      ) : (
+        <ul className="rv-pt__patios" aria-label={t('patios.tabla.etiqueta')}>
+          {lista.map((p) => (
+            <li key={p.id} className="rv-pt__patio">
+              <div className="rv-pt__cab">
+                <h2>{p.nombre}</h2>
+                {p.ciudad ? <p>{p.ciudad}</p> : null}
+                {patioDelJefe !== null && p.nombre === patioDelJefe ? <Insignia tono="dark">{vis.t('pt.tuyo')}</Insignia> : null}
+              </div>
+              {/* La misma maqueta para todos: ubica, no mide. Con muchos patios estorba y no se pinta. */}
+              {lista.length <= MAX_ESCENAS ? <Ilustracion nombre="patio" lado={176} clase="rv-pt__escena" /> : null}
+              <dl className="rv-pt__datos">
+                {([['patios.col.operadores', p.operadores], ['patios.col.unidades', p.unidades], ['patios.col.jefes', p.jefes]] as const).map(([clave, n]) => (
+                  <div key={clave}><dt>{t(clave)}</dt><dd>{numero(n, tr.idioma)}</dd></div>
+                ))}
+              </dl>
+              {/* La edición de cada patio vive en su cajón. Solo quien administra. */}
+              {puedeAdministrar ? (
+                <div className="rv-pt__acc">
+                  <CajonForma id={`editar-${p.id}`} titulo={t('patios.editar.titulo', { nombre: p.nombre })} disparador={t('op.editar')} tam="sm" ancho={480}>
                     <FormaEditarPatio accionEditar={editar} accionEliminar={eliminar} patio={p} />
-                  </CajonForma>] : []),
-              ],
-            }))} />
-        )}
-      </Tarjeta>
-      {sinPatios ? <EscenaFija escena="patio" alt={vis.t('pat.escena')} /> : null}
-      </div>
+                  </CajonForma>
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
       <p className="vj-nota">
         {t('patios.nota.pre')} <Link href={hrefOperadores} className="vj-lnk">{t('patios.nota.operadores')}</Link> {t('comun.y')} <Link href={hrefUnidades} className="vj-lnk">{t('patios.nota.unidades')}</Link>{t('patios.nota.post')}
       </p>
